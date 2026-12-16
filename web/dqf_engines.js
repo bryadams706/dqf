@@ -3223,11 +3223,17 @@
     if (bits >= 2048) return baseMs * 2;
     return Math.trunc((baseMs * 7 + 2) / 5);
   }
+  var _dqfFallbackRng = 2463534242;
   function cryptoRandUint() {
     var b = new Uint32Array(1);
-    if (typeof crypto !== "undefined" && crypto.getRandomValues) crypto.getRandomValues(b);
-    else b[0] = Math.floor(Math.random() * 0xFFFFFFFF);
-    return b[0];
+    if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+      crypto.getRandomValues(b);
+      return b[0];
+    }
+    _dqfFallbackRng ^= (_dqfFallbackRng << 13);
+    _dqfFallbackRng ^= (_dqfFallbackRng >>> 17);
+    _dqfFallbackRng ^= (_dqfFallbackRng << 5);
+    return _dqfFallbackRng >>> 0;
   }
   function waveThresholdsForEngine(eng, bits) {
     var u = (eng === "rim_both" || eng === "pell_l05") ? 2 : 1, w = wheelScale(eng), b = bits || 1280;

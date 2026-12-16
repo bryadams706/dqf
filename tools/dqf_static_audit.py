@@ -1,0 +1,295 @@
+#!/usr/bin/env python3
+"""
+dqf_static_audit.py — Zero-Dependency Build-Time Architectural Gatekeeper for DQF.
+
+Scans .js, .py, and standalone .html files (extracting inline <script> logic while
+ignoring CSS/SVG presentation markup and JSON data blocks) to enforce:
+  1. BigInt == 0 (no `BigInt` calls, `BigUint64Array`, or `123n` literals in JS)
+  2. ContinuousMath == 0 (no transcendental/float Math.* or Python math/cmath float ops)
+  3. FloatLiteral == 0 inside JS/Python code (catches disguised `0.4142` or `1.5` constants)
+  4. ExternalDependency == 0 in standalone .html files (catches `<script src="...">` leaks)
+"""
+
+from __future__ import annotations
+
+import argparse
+import pathlib
+import re
+import sys
+from dataclasses import dataclass
+from typing import Iterable, List, Sequence, Tuple
+
+
+@dataclass(frozen=True)
+class AuditViolation:
+    filepath: str
+    line_no: int
+    rule_id: str
+    token: str
+    line_excerpt: str
+
+
+# --- Strip strings & comments so prose/UI labels don't trigger false positives ---
+_JS_TOKEN_RE = re.compile(
+    r"""
+    (?P<str>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)
+    |(?P<slc>//[^\n]*)
+    |(?P<mlc>/\*[\s\S]*?\*/)
+    """,
+    re.VERBOSE,
+)
+
+_PY_TOKEN_RE = re.compile(
+    r"""
+    (?P<str>\"\"\"[\s\S]*?\"\"\"|\'\'\'[\s\S]*?\'\'\'|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')
+    |(?P<slc>\#[^\n]*)
+    """,
+    re.VERBOSE,
+)
+
+
+def _blank_preserving_newlines(match: re.Match[str]) -> str:
+    text = match.group(0)
+    if match.lastgroup == "str":
+        inner = re.sub(r"[^\n]", " ", text[1:-1])
+        return text[0] + inner + text[-1]
+    return re.sub(r"[^\n]", " ", text)
+
+
+def strip_js_comments_and_strings(code: str) -> str:
+    return _JS_TOKEN_RE.sub(_blank_preserving_newlines, code)
+
+
+def strip_py_comments_and_strings(code: str) -> str:
+    return _PY_TOKEN_RE.sub(_blank_preserving_newlines, code)
+
+
+# --- Forbidden Architectural Patterns ---
+JS_RULES: Sequence[Tuple[str, re.Pattern[str]]] = (
+    (
+        "NO_BIGINT_API",
+        re.compile(r"\b(?:BigInt|BigInt64Array|BigUint64Array)\b"),
+    ),
+    (
+        "NO_BIGINT_LITERAL",
+        re.compile(r"(?<![A-Za-z0-9_$])(?:0[xXbBoO][0-9a-fA-F]+|\d+)n\b"),
+    ),
+    (
+        "NO_CONTINUOUS_MATH",
+        re.compile(
+            r"\bMath\s*\.\s*(?:sqrt|cbrt|hypot|log|log2|log10|log1p|exp|expm1|pow|"
+            r"sin|cos|tan|asin|acos|atan|atan2|sinh|cosh|tanh|PI|E|SQRT2|SQRT1_2|"
+            r"LN2|LN10|LOG2E|LOG10E|random|fround)\b"
+        ),
+    ),
+    (
+        "NO_FLOAT_PARSE",
+        re.compile(r"\b(?:parseFloat)\b|\bNumber\s*\.\s*parseFloat\b"),
+    ),
+)
+
+JS_STRICT_FLOAT_RULE = (
+    "NO_FLOAT_LITERAL",
+    re.compile(r"(?<![A-Za-z0-9_$\.])\d+\.\d+(?:[eE][+-]?\d+)?\b"),
+)
+
+PY_RULES: Sequence[Tuple[str, re.Pattern[str]]] = (
+    (
+        "NO_CONTINUOUS_MATH_PY",
+        re.compile(
+            r"\b(?:math|cmath|numpy|np)\s*\.\s*(?:sqrt|log|log2|log10|exp|pow|"
+            r"sin|cos|tan|asin|acos|atan|atan2|sinh|cosh|tanh|pi|e|hypot|isclose)\b"
+        ),
+    ),
+    (
+        "NO_FLOAT_CAST_PY",
+        re.compile(r"\bfloat\s*\("),
+    ),
+)
+
+PY_STRICT_FLOAT_RULE = (
+    "NO_FLOAT_LITERAL_PY",
+    re.compile(r"(?<![A-Za-z0-9_\.])\d+\.\d+(?:[eE][+-]?\d+)?\b"),
+)
+
+HTML_EXTERNAL_RESOURCE_RE = re.compile(
+    r"""<(?:script|link)\b[^>]*?\b(?:src|href)\s*=\s*["'](?P<url>[^"']+)["'][^>]*>""",
+    re.IGNORECASE,
+)
+
+HTML_SCRIPT_BLOCK_RE = re.compile(
+    r"""<script(?P<attrs>\b[^>]*)>(?P<body>[\s\S]*?)</script>""",
+    re.IGNORECASE,
+)
+
+
+def _scan_lines(
+    cleaned_code: str,
+    raw_code: str,
+    filepath: str,
+    base_line: int,
+    rules: Sequence[Tuple[str, re.Pattern[str]]],
+) -> List[AuditViolation]:
+    violations: List[AuditViolation] = []
+    clean_lines = cleaned_code.splitlines()
+    raw_lines = raw_code.splitlines()
+    for idx, c_line in enumerate(clean_lines):
+        for rule_id, pattern in rules:
+            for m in pattern.finditer(c_line):
+                raw_excerpt = raw_lines[idx].strip() if idx < len(raw_lines) else c_line.strip()
+                violations.append(
+                    AuditViolation(
+                        filepath=filepath,
+                        line_no=base_line + idx,
+                        rule_id=rule_id,
+                        token=m.group(0).strip(),
+                        line_excerpt=raw_excerpt[:120],
+                    )
+                )
+    return violations
+
+
+def audit_js_source(
+    code: str,
+    filepath: str,
+    base_line: int = 1,
+    strict_float_literals: bool = True,
+) -> List[AuditViolation]:
+    cleaned = strip_js_comments_and_strings(code)
+    active_rules = list(JS_RULES)
+    if strict_float_literals:
+        active_rules.append(JS_STRICT_FLOAT_RULE)
+    return _scan_lines(cleaned, code, filepath, base_line, active_rules)
+
+
+def audit_py_source(
+    code: str,
+    filepath: str,
+    base_line: int = 1,
+    strict_float_literals: bool = True,
+) -> List[AuditViolation]:
+    cleaned = strip_py_comments_and_strings(code)
+    active_rules = list(PY_RULES)
+    if strict_float_literals:
+        active_rules.append(PY_STRICT_FLOAT_RULE)
+    return _scan_lines(cleaned, code, filepath, base_line, active_rules)
+
+
+def audit_html_source(
+    html: str,
+    filepath: str,
+    strict_float_literals: bool = True,
+) -> List[AuditViolation]:
+    violations: List[AuditViolation] = []
+    raw_lines = html.splitlines()
+
+    for m in HTML_EXTERNAL_RESOURCE_RE.finditer(html):
+        tag_text = m.group(0)
+        url = m.group("url").strip()
+        if tag_text.lower().startswith("<link") and "stylesheet" not in tag_text.lower():
+            continue
+        if url.startswith("data:") or url.startswith("#"):
+            continue
+        line_no = html.count("\n", 0, m.start()) + 1
+        excerpt = raw_lines[line_no - 1].strip() if line_no - 1 < len(raw_lines) else tag_text
+        violations.append(
+            AuditViolation(
+                filepath=filepath,
+                line_no=line_no,
+                rule_id="NO_EXTERNAL_HTML_DEP",
+                token=url,
+                line_excerpt=excerpt[:120],
+            )
+        )
+
+    for sm in HTML_SCRIPT_BLOCK_RE.finditer(html):
+        attrs = sm.group("attrs") or ""
+        if re.search(r"""\btype\s*=\s*["']application/(?:json|ld\+json)["']""", attrs, re.I):
+            continue
+        if re.search(r"""\bsrc\s*=""", attrs, re.I):
+            continue
+        body = sm.group("body")
+        body_start_line = html.count("\n", 0, sm.start("body")) + 1
+        violations.extend(
+            audit_js_source(
+                body,
+                filepath=filepath,
+                base_line=body_start_line,
+                strict_float_literals=strict_float_literals,
+            )
+        )
+
+    return violations
+
+
+def audit_file(
+    path: pathlib.Path,
+    strict_float_literals: bool = True,
+) -> List[AuditViolation]:
+    text = path.read_text(encoding="utf-8")
+    suffix = path.suffix.lower()
+    label = str(path)
+    if suffix in {".html", ".htm"}:
+        return audit_html_source(text, label, strict_float_literals=strict_float_literals)
+    if suffix in {".js", ".mjs", ".cjs"}:
+        return audit_js_source(text, label, strict_float_literals=strict_float_literals)
+    if suffix == ".py":
+        return audit_py_source(text, label, strict_float_literals=strict_float_literals)
+    return []
+
+
+def audit_paths(
+    paths: Iterable[pathlib.Path],
+    strict_float_literals: bool = True,
+) -> Tuple[int, List[AuditViolation]]:
+    checked = 0
+    all_violations: List[AuditViolation] = []
+    for p in paths:
+        if p.is_dir():
+            for child in sorted(p.rglob("*")):
+                if child.suffix.lower() in {".html", ".htm", ".js", ".mjs", ".py"}:
+                    if "archive" in child.parts or "node_modules" in child.parts:
+                        continue
+                    checked += 1
+                    all_violations.extend(audit_file(child, strict_float_literals))
+        elif p.is_file():
+            checked += 1
+            all_violations.extend(audit_file(p, strict_float_literals))
+    return checked, all_violations
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="DQF Zero-Float & Zero-BigInt Architectural Static Gatekeeper"
+    )
+    parser.add_argument(
+        "targets",
+        nargs="+",
+        type=pathlib.Path,
+        help="Files or directories to audit (.html, .js, .py)",
+    )
+    parser.add_argument(
+        "--allow-ui-floats",
+        action="store_true",
+        help="Allow decimal literals while still blocking BigInt, Math.*, and external scripts",
+    )
+    args = parser.parse_args(argv)
+
+    checked, violations = audit_paths(
+        args.targets,
+        strict_float_literals=not args.allow_ui_floats,
+    )
+
+    if not violations:
+        mode_tag = "CORE+UI STRICT" if not args.allow_ui_floats else "CORE STRICT (UI floats allowed)"
+        print(f"[DQF STATIC AUDIT PASS] {checked} file(s) verified ({mode_tag}): BigInt=0, ContinuousMath=0, ExternalDeps=0.")
+        return 0
+
+    print(f"[DQF STATIC AUDIT FAIL] {len(violations)} architectural violation(s) across {checked} file(s):", file=sys.stderr)
+    for v in violations:
+        print(f"  {v.filepath}:{v.line_no} [{v.rule_id}] token='{v.token}' -> {v.line_excerpt}", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

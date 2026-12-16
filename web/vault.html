@@ -827,7 +827,7 @@
     $("wireInput").addEventListener("input", renderBitMatrix);
     $("btnDecodeWire").addEventListener("click", decodeWireUI);
     $("btnCorruptBit").addEventListener("click", function () {
-      try { var b = D.hexToBytes($("wireInput").value); b[Math.floor(Math.random() * b.length)] ^= (1 << Math.floor(Math.random() * 8)); $("wireInput").value = "0x" + D.bytesToHex(b); renderBitMatrix(); decodeWireUI(); } catch (_) {}
+      try { var b = D.hexToBytes($("wireInput").value); if (b.length > 0) { var r = S.cryptoRandUint(); b[r % b.length] ^= (1 << ((r >>> 16) & 7)); $("wireInput").value = "0x" + D.bytesToHex(b); renderBitMatrix(); decodeWireUI(); } } catch (_) {}
     });
     $("btnHealWire").addEventListener("click", function () {
       try {

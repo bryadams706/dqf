@@ -6077,11 +6077,17 @@ table{width:100%;border-collapse:collapse;font-size:11px;}th,td{padding:7px 8px;
     if (bits >= 2048) return baseMs * 2;
     return Math.trunc((baseMs * 7 + 2) / 5);
   }
+  var _dqfFallbackRng = 2463534242;
   function cryptoRandUint() {
     var b = new Uint32Array(1);
-    if (typeof crypto !== "undefined" && crypto.getRandomValues) crypto.getRandomValues(b);
-    else b[0] = Math.floor(Math.random() * 0xFFFFFFFF);
-    return b[0];
+    if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+      crypto.getRandomValues(b);
+      return b[0];
+    }
+    _dqfFallbackRng ^= (_dqfFallbackRng << 13);
+    _dqfFallbackRng ^= (_dqfFallbackRng >>> 17);
+    _dqfFallbackRng ^= (_dqfFallbackRng << 5);
+    return _dqfFallbackRng >>> 0;
   }
   function waveThresholdsForEngine(eng, bits) {
     var u = (eng === "rim_both" || eng === "pell_l05") ? 2 : 1, w = wheelScale(eng), b = bits || 1280;
@@ -8424,10 +8430,20 @@ table{width:100%;border-collapse:collapse;font-size:11px;}th,td{padding:7px 8px;
       if (mode === "idle_only") useDuplex = (last.eng === "pell_l05" || last.eng === "rim_both");
       var winR = st.rungs.slice(Math.max(0, n - 8));
       var mLen = winR.length, cx = Math.trunc(W / 2) - 24, cy = Math.trunc(H / 2) + 2, sc = 68;
+      function polyDisc16(ctx2d, px0, py0, rPx) {
+        ctx2d.beginPath();
+        for (var pk = 0; pk < 16; pk++) {
+          var ka = pk << 4;
+          var vx = px0 + Math.trunc((rPx * hCos256(ka)) / 1024);
+          var vy = py0 + Math.trunc((rPx * hSin256(ka)) / 1024);
+          if (pk === 0) ctx2d.moveTo(vx, vy); else ctx2d.lineTo(vx, vy);
+        }
+        ctx2d.closePath();
+      }
 
       if (useDuplex) {
         var spT = projHelix3d(0, -104, 0, cx, cy, sc), spB = projHelix3d(0, 104, 0, cx, cy, sc);
-        g.strokeStyle = "rgba(148,163,184,0.22)"; g.lineWidth = 1.2;
+        g.strokeStyle = "rgba(148,163,184,0.22)"; g.lineWidth = 1;
         g.beginPath(); g.moveTo(spT[0], spT[1]); g.lineTo(spB[0], spB[1]); g.stroke();
         var sMin = [], sPls = [];
         for (var i = 0; i < mLen; i++) {
@@ -8441,7 +8457,7 @@ table{width:100%;border-collapse:collapse;font-size:11px;}th,td{padding:7px 8px;
           var mask = (typeof rg.openRailMask === "number" && rg.openRailMask > 0) ? rg.openRailMask : (rg.railSign >= 0 ? 2 : 1);
           var wRi = (typeof rg.railIdx === "number" && rg.railIdx >= 0) ? rg.railIdx : (rg.railSign >= 0 ? 1 : 0);
           g.strokeStyle = rg.twinRailOpen ? "rgba(52,211,153,0.62)" : (rg.isSniper ? "rgba(34,211,238,0.28)" : "rgba(251,113,133,0.45)");
-          g.lineWidth = (i === mLen - 1) ? 2.2 : 1.3;
+          g.lineWidth = (i === mLen - 1) ? 2 : 1;
           g.beginPath(); g.moveTo(pM[0], pM[1]); g.lineTo(pP[0], pP[1]); g.stroke();
           for (var bp = 0; bp < nPairs; bp++) {
             var fr = nPairs === 3 ? ((bp + 1) * 336) : 960;
@@ -8452,7 +8468,7 @@ table{width:100%;border-collapse:collapse;font-size:11px;}th,td{padding:7px 8px;
             var pairPts = [[qL, opL, bp * 2], [qR, opR, bp * 2 + 1]];
             for (var sd = 0; sd < 2; sd++) {
               var pt = pairPts[sd][0], isOp = pairPts[sd][1], rId = pairPts[sd][2], won = (wRi === rId) || (wRi >= 6 && (wRi & 1) === sd && bp === 2);
-              g.beginPath(); g.arc(pt[0], pt[1], won ? 4.4 : (isOp ? 2.9 : 1.6), 0, 7);
+              polyDisc16(g, pt[0], pt[1], won ? 5 : (isOp ? 3 : 2));
               g.fillStyle = won ? "#34d399" : (isOp ? (isGC ? "#22d3ee" : "#fbbf24") : "rgba(148,163,184,0.25)");
               g.fill();
             }
@@ -8507,7 +8523,7 @@ table{width:100%;border-collapse:collapse;font-size:11px;}th,td{padding:7px 8px;
         for (var j = 0; j < mLen; j++) {
           var rj = winR[j], yC = Math.trunc(-92 + (mLen > 1 ? (j * 184) / (mLen - 1) : 92));
           g.strokeStyle = (j === mLen - 1) ? "rgba(52,211,153,0.28)" : "rgba(148,163,184,0.14)";
-          g.lineWidth = 1.0;
+          g.lineWidth = 1;
           g.beginPath();
           for (var s0 = 0; s0 <= 32; s0++) {
             var kA = (s0 << 3) & 255;
@@ -8521,21 +8537,21 @@ table{width:100%;border-collapse:collapse;font-size:11px;}th,td{padding:7px 8px;
           if (rj.isSniper && rj.signedDrift !== 0 && Math.abs(rj.signedDrift) < 64) {
             var expTh = ((th - rj.signedDrift) % 64 + 64) & 63, kE = expTh << 2;
             var gp = projHelix3d(Math.trunc((radC * hCos256(kE)) / 1024), yC, Math.trunc((radC * hSin256(kE)) / 1024), cx, cy, sc);
-            g.strokeStyle = "rgba(251,191,36,0.55)"; g.lineWidth = 1.1;
+            g.strokeStyle = "rgba(251,191,36,0.55)"; g.lineWidth = 1;
             g.beginPath(); g.moveTo(gp[0], gp[1]); g.lineTo(hp[0], hp[1]); g.stroke();
-            g.beginPath(); g.arc(gp[0], gp[1], 2.2, 0, 7); g.fillStyle = "#fbbf24"; g.fill();
+            polyDisc16(g, gp[0], gp[1], 2); g.fillStyle = "#fbbf24"; g.fill();
           }
         }
         for (var u2 = 1; u2 < hPts.length; u2++) {
           var c0 = hPts[u2 - 1], c1 = hPts[u2];
           var isHot = String(c1.r.stage || "").indexOf("hot_reserve") >= 0;
           g.strokeStyle = !c1.r.isSniper ? "#fb7185" : (isHot ? "#22d3ee" : "#34d399");
-          g.lineWidth = (u2 === hPts.length - 1) ? 2.4 : 1.7;
+          g.lineWidth = (u2 === hPts.length - 1) ? 3 : 2;
           g.beginPath(); g.moveTo(c0.p[0], c0.p[1]); g.lineTo(c1.p[0], c1.p[1]); g.stroke();
         }
         for (var u3 = 0; u3 < hPts.length; u3++) {
           var nd = hPts[u3];
-          g.beginPath(); g.arc(nd.p[0], nd.p[1], u3 === hPts.length - 1 ? 4.8 : 3.3, 0, 7);
+          polyDisc16(g, nd.p[0], nd.p[1], u3 === hPts.length - 1 ? 5 : 3);
           g.fillStyle = !nd.r.isSniper ? "#fb7185" : (nd.r.mrs === 1 ? "#fbbf24" : "#34d399");
           g.fill();
           if (u3 === hPts.length - 1 || u3 === 0 || !nd.r.isSniper) {
@@ -10288,7 +10304,7 @@ table{width:100%;border-collapse:collapse;font-size:11px;}th,td{padding:7px 8px;
     $("wireInput").addEventListener("input", renderBitMatrix);
     $("btnDecodeWire").addEventListener("click", decodeWireUI);
     $("btnCorruptBit").addEventListener("click", function () {
-      try { var b = D.hexToBytes($("wireInput").value); b[Math.floor(Math.random() * b.length)] ^= (1 << Math.floor(Math.random() * 8)); $("wireInput").value = "0x" + D.bytesToHex(b); renderBitMatrix(); decodeWireUI(); } catch (_) {}
+      try { var b = D.hexToBytes($("wireInput").value); if (b.length > 0) { var r = S.cryptoRandUint(); b[r % b.length] ^= (1 << ((r >>> 16) & 7)); $("wireInput").value = "0x" + D.bytesToHex(b); renderBitMatrix(); decodeWireUI(); } } catch (_) {}
     });
     $("btnHealWire").addEventListener("click", function () {
       try {

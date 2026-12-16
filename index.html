@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Discrete Quadrature Framework (DQF v12.46) — Zero-Float Z[√2] Register ALU, Reversible Physics &amp; Benchmarks</title>
+  <title>Discrete Quadrature Framework (DQF v12.46) — Zero-Float Z[√2] Register ALU, Reversible Physics, Search &amp; Provers</title>
   <style>
     :root {
       --bg: #070d19;
@@ -18,7 +18,6 @@
       --emerald: #34d399;
       --amber: #fbbf24;
       --violet: #c084fc;
-      --rose: #fb7185;
       --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
     }
     body.theme-light {
@@ -34,7 +33,6 @@
       --emerald: #059669;
       --amber: #d97706;
       --violet: #7c3aed;
-      --rose: #e11d48;
       --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
     }
     * { box-sizing: border-box; }
@@ -51,11 +49,11 @@
     code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     a { color: var(--cyan); text-decoration: none; }
     a:hover { text-decoration: underline; }
-    .wrap { max-width: 1220px; margin: 0 auto; padding: 0 18px; }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 0 18px; }
 
     header {
       border-bottom: 1px solid var(--border);
-      background: rgba(7, 13, 25, 0.85);
+      background: rgba(7, 13, 25, 0.88);
       backdrop-filter: blur(10px);
       padding: 14px 0;
       position: sticky; top: 0; z-index: 20;
@@ -79,26 +77,26 @@
     .b-em { color: var(--emerald); border-color: rgba(52, 211, 153, 0.45); background: rgba(52, 211, 153, 0.12); }
     .b-cy { color: var(--cyan); border-color: rgba(34, 211, 238, 0.45); background: rgba(34, 211, 238, 0.12); }
     .b-vi { color: var(--violet); border-color: rgba(192, 132, 252, 0.45); background: rgba(192, 132, 252, 0.12); }
+    .b-am { color: var(--amber); border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.12); }
 
     .hero {
-      margin-top: 26px;
-      padding: 28px;
+      margin-top: 24px;
+      padding: 26px 28px;
       border-radius: 20px;
       background: var(--panel);
       border: 1px solid var(--border);
       box-shadow: var(--shadow);
     }
-    .hero h1 { margin: 0 0 10px; font-size: 26px; letter-spacing: -0.02em; }
-    .hero p { margin: 0; color: var(--muted); font-size: 15px; max-width: 940px; }
+    .hero h1 { margin: 0 0 10px; font-size: 25px; letter-spacing: -0.02em; }
+    .hero p { margin: 0; color: var(--muted); font-size: 14.8px; max-width: 980px; }
 
     .section-hdr {
-      margin: 30px 0 14px;
+      margin: 28px 0 14px;
       display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px;
     }
     .section-hdr h2 { margin: 0; font-size: 18px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
     .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
-    @media (max-width: 940px) { .grid-3, .grid-2 { grid-template-columns: 1fr; } }
+    @media (max-width: 920px) { .grid-2 { grid-template-columns: 1fr; } }
 
     .card {
       background: var(--panel);
@@ -141,7 +139,7 @@
         <div class="logo mono">Z[√2]</div>
         <div>
           <strong style="font-size:15px;">Discrete Quadrature Framework (DQF v12.46)</strong>
-          <div class="mono" style="font-size:11.2px;color:var(--muted);">Exact Quadratic-Integer Register ALU • Reversible DSP &amp; Physics • Deterministic Provers</div>
+          <div class="mono" style="font-size:11.2px;color:var(--muted);">Zero-Float Quadratic-Integer Register ALU • Reversible Physics, DSP, Search &amp; Provers</div>
         </div>
       </div>
       <div class="badges mono">
@@ -160,30 +158,29 @@
         Standard IEEE-754 floating-point and fixed-point CORDIC pipelines suffer cumulative rounding drift, cross-CPU multiplayer desync, and irreversible bit loss.
         <strong>DQF (<code>Z2RegisterALU</code>)</strong> represents algebraic state natively as exact integer pairs <code>(a, b) = a + b√2</code> with exact integer norm
         <code>N = a² − 2b²</code>, executing multiplier-free wire swaps, 1-bit shifts, division-free <code>OP0..OP7</code> reversible state transitions, and 16-bit
-        <code>FermatECC16</code> single-bit packet healing directly in browser WebAssembly / <code>Int32Array</code> registers.
+        <code>FermatECC16</code> single-bit packet healing directly in WebAssembly and <code>Int32Array</code> limb registers.
       </p>
     </section>
 
-    <!-- TRACK A: CORE Z[sqrt(2)] REGISTER ALU, REVERSIBLE PHYSICS & PROVERS -->
     <div class="section-hdr">
-      <h2>Track A — Live Interactive Browser Benchmarks &amp; Hardware ALU Demos</h2>
-      <span class="mono" style="font-size:12px;color:var(--emerald);">100% Client-Side • Zero External Dependencies • Runs Offline</span>
+      <h2>Live Interactive Browser Benchmarks &amp; Engines</h2>
+      <span class="mono" style="font-size:12px;color:var(--emerald);">100% Client-Side • Zero External Dependencies • Static Audit Verified</span>
     </div>
 
-    <div class="grid-3">
+    <div class="grid-2">
       <article class="card">
         <div>
-          <span class="badge b-cy mono">Interactive Physics &amp; Netcode</span>
-          <h3>1. Z2-Reversible-Physics v1.0</h3>
+          <span class="badge b-cy mono">1 • Reversible Physics &amp; Rollback Netcode</span>
+          <h3>Z2-Reversible-Physics v1.0</h3>
           <p>
             Smash an 11-ball octagonal crystal rack into chaos, propagate a 1,536-node double-slit spin wave, or inject 60% UDP bit-flips across a 12-frame delayed multiplayer link — then press <code>R</code> to rewind entropy to <code>t = 0</code> bit-for-bit storing <strong>0 bytes of snapshots</strong>.
           </p>
         </div>
         <div>
           <div class="metrics mono" style="margin-bottom:12px;">
-            • Whole-App Audit: <strong style="color:var(--emerald);">0 Floats • 0 Trig • 0 BigInt</strong><br/>
-            • 20,000-Tick Rewind: <strong>0 bits</strong> vs. 262 px lossy miss<br/>
-            • Rollback Netcode: <strong>48/48</strong> bit-flips healed in 0 retries
+            • Static Audit: <strong style="color:var(--emerald);">CORE+UI STRICT PASS (0 Floats • 0 Trig • 0 BigInt)</strong><br/>
+            • 20,000-Tick Rewind: <strong>0 bits error</strong> vs. 262 px lossy shatter<br/>
+            • Rollback Netcode: <strong>48/48</strong> bit-flips healed locally in 0 retries
           </div>
           <a class="btn-launch" style="width:100%;" href="benchmarks/z2_physics_sandbox/z2_reversible_physics.html">▶ Launch Reversible Physics Sandbox</a>
         </div>
@@ -191,8 +188,8 @@
 
       <article class="card">
         <div>
-          <span class="badge b-em mono">DSP &amp; Robotics Shootout</span>
-          <h3>2. Z2-Reversible-Bench v1.1</h3>
+          <span class="badge b-em mono">2 • DSP &amp; Robotics Shootout</span>
+          <h3>Z2-Reversible-Bench v1.1</h3>
           <p>
             Head-to-head split-screen benchmark comparing <code>Z2RegisterALU</code> (inline WASM <code>i64</code>) against IEEE-754 Float64 and 13-stage Q24 CORDIC across 10M-cycle phase rotation, a 4-joint robotic arm with <code>135°</code> watchdog clamping, and 48-bit <code>FermatECC16</code> telemetry.
           </p>
@@ -201,7 +198,7 @@
           <div class="metrics mono" style="margin-bottom:12px;">
             • WASM Throughput: <strong style="color:var(--cyan);">257.9M micro-steps/sec</strong><br/>
             • 20M-Step Drift: <strong style="color:var(--emerald);">0 bits</strong> vs. Float64 random walk<br/>
-            • Self-Documenting: Guided Tour (<code>Alt+G</code>) &amp; Wire Stepper
+            • Self-Documenting: Guided Tour (<code>Alt+G</code>) &amp; Wire-Swap Stepper
           </div>
           <a class="btn-launch" style="width:100%;" href="benchmarks/z2_reversible_bench/z2_reversible_bench.html">▶ Launch DSP &amp; Kinematics Shootout</a>
         </div>
@@ -209,8 +206,26 @@
 
       <article class="card">
         <div>
-          <span class="badge b-vi mono">Deterministic Number Theory</span>
-          <h3>3. DQF v12.46 Prime Suite (Rosetta L05)</h3>
+          <span class="badge b-am mono">3 • Deterministic Game-Tree &amp; Bitboard Engine</span>
+          <h3>DQF Chess &amp; Lattice Lab v1.6</h3>
+          <p>
+            Zero-float, zero-<code>BigInt</code> <code>Uint32Array</code>-limb chess engine featuring Principal Variation Search, Sieve-Gate LMR, 16-subtype <code>WC_COMP</code> tie-breaking, <code>SharedArrayBuffer</code> 24k off-thread worker cancellation, <code>HELIX_SIN_Q64</code> 3D drag-orbit telemetry, and 48-bit <code>Chiral16</code> ply healing.
+          </p>
+        </div>
+        <div>
+          <div class="metrics mono" style="margin-bottom:12px;">
+            • Static Audit: <strong style="color:var(--emerald);">CORE+UI STRICT PASS (0 Floats • 0 BigInt)</strong><br/>
+            • Boot Self-Check: Perft, Zobrist, <code>S20</code> 24b FIR &amp; <strong>192/192</strong> wire heals in 16 ms<br/>
+            • Modes: Live Sparring Coach, 5-Rung Ladder, Worker Arena &amp; GM Audit
+          </div>
+          <a class="btn-launch" style="width:100%;" href="web/dqf_chess_v1_6_standalone.html">▶ Launch DQF Chess &amp; Lattice Lab v1.6</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <div>
+          <span class="badge b-vi mono">4 • Deterministic Number Theory</span>
+          <h3>DQF v12.46 Prime Suite (Rosetta L05)</h3>
           <p>
             Zero-<code>BigInt</code> <code>WasmALU</code> + <code>NafRho</code> primality suite featuring the hardened 6/10-rail Rosetta <code>L05</code> Pell engine (<code>0x44..0x4D</code>), antiparallel <code>5′→3′</code>/<code>3′←5′</code> duplex pinches, fixed-discriminant Morrison–Lucas &amp; Pocklington proofs, and live 3D Helix Scopes.
           </p>
@@ -218,53 +233,45 @@
         <div>
           <div class="metrics mono" style="margin-bottom:12px;">
             • Browser Speed: <strong style="color:var(--emerald);">42.3 proven primes/sec @ 1024b</strong><br/>
-            • Multi-Rail Wobble: 0.1–1.0 ms sibling prime bursts<br/>
-            • Modes: Single-File Standalone or 7-Worker Modular
+            • Zero-Reseed Stepping: <code>O(1)</code> wheel/caliper shifts across corridors<br/>
+            • Modes: Single-File Standalone or 7-Worker Modular Lab
           </div>
           <div style="display:flex;gap:8px;">
-            <a class="btn-launch" style="flex:1;" href="web/DQF_v12.30_Standalone_Suite.html">▶ Standalone Suite</a>
-            <a class="btn-alt" href="web/ladder.html" title="7-Worker Modular Ladder Lab">7-Worker</a>
+            <a class="btn-launch" style="flex:1;" href="web/DQF_v12.30_Standalone_Suite.html">▶ Standalone Prime Suite</a>
+            <a class="btn-alt" href="web/ladder.html" title="7-Worker Modular Ladder Lab">7-Worker Lab</a>
           </div>
         </div>
       </article>
     </div>
 
-    <!-- ARCHITECTURE SPECS VS EXPLORATORY RESEARCH PARTITION -->
     <div class="section-hdr">
-      <h2>Two-Track Specification &amp; Research Partition</h2>
-      <span class="mono" style="font-size:12px;color:var(--muted);">Core Hardware/ALU Engineering cleanly separated from Exploratory Lattice Labs</span>
+      <h2>Hardware Architecture Specifications &amp; Build Verification</h2>
+      <span class="mono" style="font-size:12px;color:var(--muted);">Formal ISA • RTL &amp; Spintronics (64/109,394) • Static Gatekeeper</span>
     </div>
 
     <div class="grid-2">
       <section class="card">
         <div>
-          <span class="badge b-em mono">Track A • Core Engineering &amp; Formal ISA</span>
-          <h3>Hardware ALU, Spintronics (64/109,394) &amp; Prover Specifications</h3>
-          <p style="margin-bottom:10px;">
-            Self-contained digital RTL, 24-bit bounded 8-tap multiplier-free FIR control, 3-terminal <code>SOT-VCMA-MTJ</code> spintronic hardware embodiment, and closed-form 2-adic Montgomery primality proofs:
-          </p>
-          <div style="display:flex;flex-direction:column;gap:7px;" class="mono">
+          <span class="badge b-em mono">Formal Specifications (PDF &amp; Markdown)</span>
+          <h3>Hardware ALU, Spintronics &amp; Prover Reference</h3>
+          <div style="display:flex;flex-direction:column;gap:7px;margin-top:10px;" class="mono">
             <a class="btn-alt" style="text-align:left;" href="release/zenodo_v12.30/upload_to_zenodo/01_DQF_Documentation_Hub_and_Glossary_v12.46.pdf">📄 01 — Documentation Hub &amp; Plain-English ↔ Systems Glossary (PDF)</a>
             <a class="btn-alt" style="text-align:left;" href="release/zenodo_v12.30/upload_to_zenodo/02_DQF_Foreword_and_Readers_Guide_v12.46.pdf">📄 02 — Foreword &amp; Zero-Float Z[√2] Reader's Guide (PDF)</a>
             <a class="btn-alt" style="text-align:left;" href="release/zenodo_v12.30/upload_to_zenodo/03_DQF_Hardware_ISA_DSP_and_Spintronics_v12.46.pdf">📄 03 — Hardware ISA, Bounded FIR &amp; SOT-VCMA-MTJ Spintronics (PDF)</a>
             <a class="btn-alt" style="text-align:left;" href="release/zenodo_v12.30/upload_to_zenodo/04_DQF_Prime_Engines_Antiparallel_PLL_and_Benchmarks_v12.46.pdf">📄 04 — Rosetta L05 Pell Prover, Antiparallel PLL &amp; Benchmarks (PDF)</a>
-            <a class="btn-alt" style="text-align:left;" href="docs/DQF%20-%20Rosetta.txt">⚙️ Kernel — DQF - Rosetta.txt (_dqf 6.2, L01..L12, S08..S39)</a>
           </div>
         </div>
       </section>
 
       <section class="card">
         <div>
-          <span class="badge b-vi mono">Track B • Exploratory Cross-Domain Labs</span>
-          <h3>Chiral Lattice Classifications &amp; Symbolic Bus Archive</h3>
-          <p style="margin-bottom:10px;">
-            Partitioned exploratory investigations mapping <code>(CRC_v2, D_snap)</code> trace invariants across physical shell tables, biological codon algebra, and compact non-alphabetic symbolic state machines:
-          </p>
-          <div style="display:flex;flex-direction:column;gap:7px;" class="mono">
-            <a class="btn-alt" style="text-align:left;" href="release/zenodo_v12.30/upload_to_zenodo/05_DQF_Cross_Domain_Chiral_Lattice_Labs_v12.46.pdf">🧪 05 — Cross-Domain Chiral Lattice Labs: S28–S33 &amp; Chess Audit (PDF)</a>
-            <a class="btn-alt" style="text-align:left;" href="release/zenodo_v12.30/upload_to_zenodo/06_DQF_ZLQ12_Symbolic_Bus_and_Narrative_Compiler_v12.46.pdf">🔣 06 — ZLQ-12 v3.6 Symbolic Kinematic Bus &amp; FSM Compiler (PDF)</a>
-            <a class="btn-alt" style="text-align:left;" href="https://doi.org/10.5281/zenodo.25269668" target="_blank" rel="noopener">🏛️ Zenodo Archival Record — DOI 10.5281/zenodo.25269668</a>
-            <a class="btn-alt" style="text-align:left;" href="https://github.com/bryadams706/dqf" target="_blank" rel="noopener">💻 Public GitHub Repository — github.com/bryadams706/dqf</a>
+          <span class="badge b-cy mono">Engineering Contracts &amp; Source</span>
+          <h3>Operator Contract, Frontier Systems &amp; Archival DOI</h3>
+          <div style="display:flex;flex-direction:column;gap:7px;margin-top:10px;" class="mono">
+            <a class="btn-alt" style="text-align:left;" href="https://github.com/bryadams706/dqf/blob/main/docs/DQF_DESIGN_PRINCIPLES.md" target="_blank" rel="noopener">🛡️ DQF Architectural Design Principles &amp; Native Operator Contract (v2)</a>
+            <a class="btn-alt" style="text-align:left;" href="https://github.com/bryadams706/dqf/blob/main/docs/04_Frontier_Engineering_Applications.md" target="_blank" rel="noopener">🚀 Frontier Systems: Clifford+T, 45° Robotics, Rollback/zkVM &amp; 8-PSK SDR</a>
+            <a class="btn-alt" style="text-align:left;" href="docs/DQF%20-%20Rosetta.txt">⚙️ Machine-Readable Kernel — DQF - Rosetta.txt (_dqf 6.2)</a>
+            <a class="btn-alt" style="text-align:left;" href="https://doi.org/10.5281/zenodo.25269668" target="_blank" rel="noopener">🏛️ Zenodo Archival Deposit — DOI 10.5281/zenodo.25269668</a>
           </div>
         </div>
       </section>
