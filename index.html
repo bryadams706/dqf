@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Discrete Quadrature Framework (DQF v12.46) — Zero-Float Z[√2] Register ALU, Reversible Physics &amp; Benchmarks</title>
+  <style>
+    :root {
+      --bg: #070d19;
+      --bg-grad: radial-gradient(circle at 18% 0%, #10254c 0%, #070d19 62%);
+      --panel: #0f172a;
+      --panel2: #16223b;
+      --sub: #0a1020;
+      --border: #233554;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --cyan: #22d3ee;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+      --violet: #c084fc;
+      --rose: #fb7185;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    body.theme-light {
+      --bg: #f1f5f9;
+      --bg-grad: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
+      --panel: #ffffff;
+      --panel2: #f1f5f9;
+      --sub: #f8fafc;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --cyan: #0284c7;
+      --emerald: #059669;
+      --amber: #d97706;
+      --violet: #7c3aed;
+      --rose: #e11d48;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg-grad);
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.55;
+      min-height: 100vh;
+      padding-bottom: 4rem;
+    }
+    code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    a { color: var(--cyan); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { max-width: 1220px; margin: 0 auto; padding: 0 18px; }
+
+    header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(7, 13, 25, 0.85);
+      backdrop-filter: blur(10px);
+      padding: 14px 0;
+      position: sticky; top: 0; z-index: 20;
+    }
+    body.theme-light header { background: rgba(255, 255, 255, 0.92); }
+    .hdr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 46px; height: 46px; border-radius: 12px;
+      border: 1.5px solid var(--emerald);
+      background: rgba(52, 211, 153, 0.14);
+      color: var(--emerald); font-weight: 800; font-size: 13px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .badges { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+    .badge {
+      font-size: 11.5px; font-weight: 700; padding: 4px 10px;
+      border-radius: 8px; border: 1px solid var(--border);
+      background: var(--panel2); color: var(--muted);
+    }
+    .b-em { color: var(--emerald); border-color: rgba(52, 211, 153, 0.45); background: rgba(52, 211, 153, 0.12); }
+    .b-cy { color: var(--cyan); border-color: rgba(34, 211, 238, 0.45); background: rgba(34, 211, 238, 0.12); }
+    .b-vi { color: var(--violet); border-color: rgba(192, 132, 252, 0.45); background: rgba(192, 132, 252, 0.12); }
+
+    .hero {
+      margin-top: 26px;
+      padding: 28px;
+      border-radius: 20px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+    .hero h1 { margin: 0 0 10px; font-size: 26px; letter-spacing: -0.02em; }
+    .hero p { margin: 0; color: var(--muted); font-size: 15px; max-width: 940px; }
+
+    .section-hdr {
+      margin: 30px 0 14px;
+      display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px;
+    }
+    .section-hdr h2 { margin: 0; font-size: 18px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+    @media (max-width: 940px) { .grid-3, .grid-2 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+      display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+    }
+    .card h3 { margin: 6px 0 6px; font-size: 16.5px; }
+    .card p { margin: 0; font-size: 13.5px; color: var(--muted); }
+    .metrics {
+      background: var(--sub); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 12px; font-size: 12px;
+    }
+    .btn-launch {
+      display: inline-block; text-align: center;
+      background: linear-gradient(90deg, #059669, #0284c7);
+      color: #ffffff !important; font-weight: 700; font-size: 13.5px;
+      padding: 10px 16px; border-radius: 10px; text-decoration: none !important;
+    }
+    .btn-launch:hover { filter: brightness(1.1); }
+    .btn-alt {
+      display: inline-block; text-align: center;
+      background: var(--panel2); border: 1px solid var(--border);
+      color: var(--text) !important; font-weight: 600; font-size: 12.5px;
+      padding: 8px 13px; border-radius: 9px; text-decoration: none !important;
+    }
+    .btn-alt:hover { border-color: var(--cyan); }
+    button.theme-btn {
+      cursor: pointer; background: var(--panel2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px; padding: 5px 11px; font-weight: 700; font-size: 11.5px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap hdr">
+      <div class="brand">
+        <div class="logo mono">Z[√2]</div>
+        <div>
+          <strong style="font-size:15px;">Discrete Quadrature Framework (DQF v12.46)</strong>
+          <div class="mono" style="font-size:11.2px;color:var(--muted);">Exact Quadratic-Integer Register ALU • Reversible DSP &amp; Physics • Deterministic Provers</div>
+        </div>
+      </div>
+      <div class="badges mono">
+        <span class="badge b-em">0 Floats • 0 Trig • 0 BigInt</span>
+        <a class="badge b-cy" href="https://doi.org/10.5281/zenodo.25269668" target="_blank" rel="noopener">Zenodo DOI: 10.5281/zenodo.25269668</a>
+        <span class="badge b-vi">Patent Pending: 64/109,394</span>
+        <button type="button" id="btnTheme" class="theme-btn mono">☀️ Daylight (Alt+D)</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <h1>Exact <code>Z[√2]</code> Dual-Integer Computing — Zero Rounding Drift, Zero-Snapshot Time Reversal</h1>
+      <p>
+        Standard IEEE-754 floating-point and fixed-point CORDIC pipelines suffer cumulative rounding drift, cross-CPU multiplayer desync, and irreversible bit loss.
+        <strong>DQF (<code>Z2RegisterALU</code>)</strong> represents algebraic state natively as exact integer pairs <code>(a, b) = a + b√2</code> with exact integer norm
+        <code>N = a² − 2b²</code>, executing multiplier-free wire swaps, 1-bit shifts, division-free <code>OP0..OP7</code> reversible state transitions, and 16-bit
+        <code>FermatECC16</code> single-bit packet healing directly in browser WebAssembly / <code>Int32Array</code> registers.
+      </p>
+    </section>
+
+    <!-- TRACK A: CORE Z[sqrt(2)] REGISTER ALU, REVERSIBLE PHYSICS & PROVERS -->
+    <div class="section-hdr">
+      <h2>Track A — Live Interactive Browser Benchmarks &amp; Hardware ALU Demos</h2>
+      <span class="mono" style="font-size:12px;color:var(--emerald);">100% Client-Side • Zero External Dependencies • Runs Offline</span>
+    </div>
+
+    <div class="grid-3">
+      <article class="card">
+        <div>
+          <span class="badge b-cy mono">Interactive Physics &amp; Netcode</span>
+          <h3>1. Z2-Reversible-Physics v1.0</h3>
+          <p>
+            Smash an 11-ball octagonal crystal rack into chaos, propagate a 1,536-node double-slit spin wave, or inject 60% UDP bit-flips across a 12-frame delayed multiplayer link — then press <code>R</code> to rewind entropy to <code>t = 0</code> bit-for-bit storing <strong>0 bytes of snapshots</strong>.
+          </p>
+        </div>
+        <div>
+          <div class="metrics mono" style="margin-bottom:12px;">
+            • Whole-App Audit: <strong style="color:var(--emerald);">0 Floats • 0 Trig • 0 BigInt</strong><br/>
+            • 20,000-Tick Rewind: <strong>0 bits</strong> vs. 262 px lossy miss<br/>
+            • Rollback Netcode: <strong>48/48</strong> bit-flips healed in 0 retries
+          </div>
+          <a class="btn-launch" style="width:100%;" href="benchmarks/z2_physics_sandbox/z2_reversible_physics.html">▶ Launch Reversible Physics Sandbox</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <div>
+          <span class="badge b-em mono">DSP &amp; Robotics Shootout</span>
+          <h3>2. Z2-Reversible-Bench v1.1</h3>
+          <p>
+            Head-to-head split-screen benchmark comparing <code>Z2RegisterALU</code> (inline WASM <code>i64</code>) against IEEE-754 Float64 and 13-stage Q24 CORDIC across 10M-cycle phase rotation, a 4-joint robotic arm with <code>135°</code> watchdog clamping, and 48-bit <code>FermatECC16</code> telemetry.
+          </p>
+        </div>
+        <div>
+          <div class="metrics mono" style="margin-bottom:12px;">
+            • WASM Throughput: <strong style="color:var(--cyan);">257.9M micro-steps/sec</strong><br/>
+            • 20M-Step Drift: <strong style="color:var(--emerald);">0 bits</strong> vs. Float64 random walk<br/>
+            • Self-Documenting: Guided Tour (<code>Alt+G</code>) &amp; Wire Stepper
+          </div>
+          <a class="btn-launch" style="width:100%;" href="benchmarks/z2_reversible_bench/z2_reversible_bench.html">▶ Launch DSP &amp; Kinematics Shootout</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <div>
+          <span class="badge b-vi mono">Deterministic Number Theory</span>
+          <h3>3. DQF v12.46 Prime Suite (Rosetta L05)</h3>
+          <p>
+            Zero-<code>BigInt</code> <code>WasmALU</code> + <code>NafRho</code> primality suite featuring the hardened 6/10-rail Rosetta <code>L05</code> Pell engine (<code>0x44..0x4D</code>), antiparallel <code>5′→3′</code>/<code>3′←5′</code> duplex pinches, fixed-discriminant Morrison–Lucas &amp; Pocklington proofs, and live 3D Helix Scopes.
+          </p>
+        </div>
+        <div>
+          <div class="metrics mono" style="margin-bottom:12px;">
+            • Browser Speed: <strong style="color:var(--emerald);">42.3 proven primes/sec @ 1024b</strong><br/>
+            • Multi-Rail Wobble: 0.1–1.0 ms sibling prime bursts<br/>
+            • Modes: Single-File Standalone or 7-Worker Modular
+          </div>
+          <div style="display:flex;gap:8px;">
+            <a class="btn-launch" style="flex:1;" href="web/DQF_v12.30_Standalone_Suite.html">▶ Standalone Suite</a>
+            <a class="btn-alt" href="web/ladder.html" title="7-Worker Modular Ladder Lab">7-Worker</a>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <!-- ARCHITECTURE SPECS VS EXPLORATORY RESEARCH PARTITION -->
+    <div class="section-hdr">
+      <h2>Two-Track Specification &amp; Research Partition</h2>
+      <span class="mono" style="font-size:12px;color:var(--muted);">Core Hardware/ALU Engineering cleanly separated from Exploratory Lattice Labs</span>
+    </div>
+
+    <div class="grid-2">
+      <section class="card">
+        <div>
+          <span class="badge b-em mono">Track A • Core Engineering &amp; Formal ISA</span>
+          <h3>Hardware ALU, Spintronics (64/109,394) &amp; Prover Specifications</h3>
+          <p style="margin-bottom:10px;">
+            Self-contained digital RTL, 24-bit bounded 8-tap multiplier-free FIR control, 3-terminal <code>SOT-VCMA-MTJ</code> spintronic hardware embodiment, and closed-form 2-adic Montgomery primality proofs:
+          </p>
+          <div style="display:flex;flex-direction:column;gap:7px;" class="mono">
+            <a class="btn-alt" style="text-align:left;" href="release/zenodo_v12.30/upload_to_zenodo/01_DQF_Documentation_Hub_and_Glossary_v12.46.pdf">📄 01 — Documentation Hub &amp; Plain-English ↔ Systems Glossary (PDF)</a>
+            <a class="btn-alt" style="text-align:left;" href="release/zenodo_v12.30/upload_to_zenodo/02_DQF_Foreword_and_Readers_Guide_v12.46.pdf">📄 02 — Foreword &amp; Zero-Float Z[√2] Reader's Guide (PDF)</a>
+            <a class="btn-alt" style="text-align:left;" href="release/zenodo_v12.30/upload_to_zenodo/03_DQF_Hardware_ISA_DSP_and_Spintronics_v12.46.pdf">📄 03 — Hardware ISA, Bounded FIR &amp; SOT-VCMA-MTJ Spintronics (PDF)</a>
+            <a class="btn-alt" style="text-align:left;" href="release/zenodo_v12.30/upload_to_zenodo/04_DQF_Prime_Engines_Antiparallel_PLL_and_Benchmarks_v12.46.pdf">📄 04 — Rosetta L05 Pell Prover, Antiparallel PLL &amp; Benchmarks (PDF)</a>
+            <a class="btn-alt" style="text-align:left;" href="docs/DQF%20-%20Rosetta.txt">⚙️ Kernel — DQF - Rosetta.txt (_dqf 6.2, L01..L12, S08..S39)</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div>
+          <span class="badge b-vi mono">Track B • Exploratory Cross-Domain Labs</span>
+          <h3>Chiral Lattice Classifications &amp; Symbolic Bus Archive</h3>
+          <p style="margin-bottom:10px;">
+            Partitioned exploratory investigations mapping <code>(CRC_v2, D_snap)</code> trace invariants across physical shell tables, biological codon algebra, and compact non-alphabetic symbolic state machines:
+          </p>
+          <div style="display:flex;flex-direction:column;gap:7px;" class="mono">
+            <a class="btn-alt" style="text-align:left;" href="release/zenodo_v12.30/upload_to_zenodo/05_DQF_Cross_Domain_Chiral_Lattice_Labs_v12.46.pdf">🧪 05 — Cross-Domain Chiral Lattice Labs: S28–S33 &amp; Chess Audit (PDF)</a>
+            <a class="btn-alt" style="text-align:left;" href="release/zenodo_v12.30/upload_to_zenodo/06_DQF_ZLQ12_Symbolic_Bus_and_Narrative_Compiler_v12.46.pdf">🔣 06 — ZLQ-12 v3.6 Symbolic Kinematic Bus &amp; FSM Compiler (PDF)</a>
+            <a class="btn-alt" style="text-align:left;" href="https://doi.org/10.5281/zenodo.25269668" target="_blank" rel="noopener">🏛️ Zenodo Archival Record — DOI 10.5281/zenodo.25269668</a>
+            <a class="btn-alt" style="text-align:left;" href="https://github.com/bryadams706/dqf" target="_blank" rel="noopener">💻 Public GitHub Repository — github.com/bryadams706/dqf</a>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+  "use strict";
+  (function () {
+    var btn = document.getElementById("btnTheme");
+    function toggle() {
+      var light = !document.body.classList.contains("theme-light");
+      document.body.classList.toggle("theme-light", light);
+      btn.textContent = light ? "🌙 Dark Lab (Alt+D)" : "☀️ Daylight (Alt+D)";
+    }
+    btn.addEventListener("click", toggle);
+    window.addEventListener("keydown", function (e) {
+      if (e && e.altKey && e.key && e.key.toLowerCase() === "d") { e.preventDefault(); toggle(); }
+    });
+  })();
+  </script>
+</body>
+</html>

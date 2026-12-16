@@ -1,0 +1,2957 @@
+<!DOCTYPE html>
+<html lang="en" style="background:#050912;color:#e2e8f0;">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DQF Surgical Code Patcher &amp; Block Editor v1.2</title>
+  <style>
+    /* ============================================================================
+     * DQF CYBERNETIC LAB DESIGN SYSTEM (MATCHING dqf_exp_lab_v102.html)
+     * Zero external dependencies — 100% offline 0ms execution
+     * ============================================================================ */
+    :root {
+      --bg:#050912; --panel:#0c1323; --panel2:#121c33; --sub:#070c17;
+      --border:#1d2c4a; --text:#e2e8f0; --muted:#94a3b8;
+      --cyan:#22d3ee; --emerald:#34d399; --amber:#fbbf24; --rose:#fb7185; --violet:#c084fc;
+    }
+    * { box-sizing:border-box; }
+    body {
+      margin:0;
+      background:radial-gradient(circle at 18% 0%, #0e1e3a 0%, var(--bg) 62%);
+      background-color:#050912;
+      color:var(--text);
+      font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+      min-height:100vh;
+      line-height:1.45;
+      padding-bottom:2.8rem;
+    }
+    code, pre, textarea, input, select, .mono {
+      font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    }
+    .hidden { display:none !important; }
+    .wrap { max-width:1340px; margin:0 auto; padding:0 14px; }
+
+    header {
+      position:sticky; top:0; z-index:35;
+      background:rgba(5,9,18,0.95);
+      backdrop-filter:blur(10px);
+      border-bottom:1px solid var(--border);
+      padding:10px 0;
+    }
+    .hdr-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+    .brand { display:flex; align-items:center; gap:10px; }
+    .logo {
+      width:42px; height:40px; border-radius:10px;
+      background:rgba(34,211,238,0.14);
+      border:1px solid rgba(34,211,238,0.45);
+      color:var(--cyan); font-weight:800;
+      display:flex; align-items:center; justify-content:center;
+      font-size:11.5px; letter-spacing:-0.02em;
+    }
+    .badges { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:3px; }
+    .badge {
+      font-size:11px; padding:2px 8px; border-radius:6px;
+      border:1px solid var(--border); background:var(--panel2); color:var(--muted);
+      white-space:nowrap;
+    }
+    .b-cyan { background:rgba(34,211,238,0.13); color:var(--cyan); border-color:rgba(34,211,238,0.38); }
+    .b-em { background:rgba(52,211,153,0.13); color:var(--emerald); border-color:rgba(52,211,153,0.38); }
+    .b-amb { background:rgba(251,191,36,0.13); color:var(--amber); border-color:rgba(251,191,36,0.38); }
+    .b-rose { background:rgba(251,113,133,0.15); color:var(--rose); border-color:rgba(251,113,133,0.42); }
+    .b-vio { background:rgba(192,132,252,0.14); color:var(--violet); border-color:rgba(192,132,252,0.4); }
+
+    nav.tabs {
+      display:flex; flex-wrap:wrap; gap:5px;
+      background:var(--panel); padding:5px;
+      border-radius:12px; border:1px solid var(--border);
+    }
+    button.tab-btn {
+      background:transparent; color:var(--muted);
+      border:1px solid transparent; padding:7px 12px;
+      border-radius:8px; font-size:11.8px; font-weight:600; cursor:pointer;
+    }
+    button.tab-btn.active {
+      background:linear-gradient(90deg, rgba(34,211,238,0.28), rgba(52,211,153,0.22)) !important;
+      color:#fff !important; border-color:var(--cyan) !important;
+    }
+
+    .grid-12 { display:grid; grid-template-columns:repeat(12, 1fr); gap:14px; }
+    .col-4 { grid-column:span 4; }
+    .col-5 { grid-column:span 5; }
+    .col-6 { grid-column:span 6; }
+    .col-7 { grid-column:span 7; }
+    .col-8 { grid-column:span 8; }
+    .col-12 { grid-column:span 12; }
+    @media (max-width:960px) {
+      .col-4, .col-5, .col-6, .col-7, .col-8 { grid-column:span 12; }
+    }
+
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:14px 15px; }
+    .sub { background:var(--sub); border:1px solid var(--border); border-radius:11px; padding:9px 11px; }
+    h1 { font-size:15px; margin:0; color:#fff; font-weight:700; }
+    h2 { font-size:12.6px; margin:0; text-transform:uppercase; letter-spacing:0.05em; color:#fff; font-weight:700; }
+    p.desc { font-size:11.6px; color:var(--muted); margin:3px 0 0; }
+    label.lbl { display:block; font-size:10.8px; font-weight:600; color:var(--muted); margin-bottom:4px; }
+
+    input, select, textarea {
+      width:100%; background:var(--sub); color:#fff;
+      border:1px solid var(--border); border-radius:10px;
+      padding:7px 10px; font-size:12px; outline:none;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color:var(--cyan);
+      box-shadow:0 0 0 2px rgba(34,211,238,0.14);
+    }
+    input[type="checkbox"] { width:auto; accent-color:var(--cyan); cursor:pointer; }
+
+    button { font-family:inherit; cursor:pointer; transition:0.15s; }
+    button:disabled { opacity:0.42; cursor:not-allowed; }
+    .btn-pri {
+      background:linear-gradient(90deg, var(--cyan), var(--emerald));
+      color:#041019; border:none; border-radius:10px;
+      padding:8px 14px; font-weight:700; font-size:12.4px;
+    }
+    .btn-pri:hover:not(:disabled) { filter:brightness(1.08); }
+    .btn-vio {
+      background:linear-gradient(90deg, #a855f7, #ec4899);
+      color:#fff; border:none; border-radius:10px;
+      padding:8px 13px; font-weight:700; font-size:12px;
+    }
+    .btn-sec {
+      background:var(--panel2); color:var(--text);
+      border:1px solid var(--border); border-radius:9px;
+      padding:6px 10px; font-size:11.3px; font-weight:600;
+    }
+    .btn-sec:hover:not(:disabled) { border-color:var(--cyan); color:#fff; }
+    .btn-stop {
+      background:rgba(251,113,133,0.16); color:var(--rose);
+      border:1px solid rgba(251,113,133,0.45); border-radius:9px;
+      padding:6px 10px; font-weight:700; font-size:11.3px;
+    }
+    .btn-stop:hover:not(:disabled) { background:rgba(251,113,133,0.26); }
+
+    .row-2 { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+    .row-3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:9px; }
+    .row-4 { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; }
+    @media (max-width:680px) {
+      .row-2, .row-3, .row-4 { grid-template-columns:1fr; }
+    }
+
+    /* Drag & Drop Zone */
+    .drop-zone {
+      border:1.5px dashed rgba(34,211,238,0.42);
+      border-radius:12px;
+      padding:10px 12px;
+      background:rgba(7,12,23,0.75);
+      transition:0.15s;
+    }
+    .drop-zone.dragover {
+      border-color:var(--emerald);
+      background:rgba(52,211,153,0.12);
+      box-shadow:0 0 18px rgba(52,211,153,0.25);
+    }
+
+    /* Symbol Outline Pills */
+    .sym-list {
+      display:flex; flex-direction:column; gap:4px;
+      max-height:245px; overflow-y:auto; padding-right:2px;
+    }
+    .sym-item {
+      display:flex; align-items:center; justify-content:space-between; gap:6px;
+      background:var(--sub); border:1px solid var(--border); border-radius:8px;
+      padding:5px 8px; font-size:11px;
+    }
+    .sym-item:hover { border-color:rgba(34,211,238,0.45); background:rgba(34,211,238,0.06); }
+    .sym-name {
+      overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+      color:var(--text); font-weight:600; flex:1; cursor:pointer;
+    }
+    .sym-name:hover { color:var(--cyan); }
+
+    /* Patch Operation Cards */
+    .patch-card {
+      background:var(--sub);
+      border:1px solid var(--border);
+      border-radius:13px;
+      padding:11px 12px;
+      margin-bottom:10px;
+      transition:border-color 0.15s;
+    }
+    .patch-card.disabled-card { opacity:0.52; }
+    .patch-card.match-ok { border-color:rgba(52,211,153,0.45); }
+    .patch-card.match-multi { border-color:rgba(251,191,36,0.48); }
+    .patch-card.match-zero { border-color:rgba(251,113,133,0.52); }
+
+    /* Diff Hunk Renderer */
+    .diff-box {
+      background:#040811;
+      border:1px solid var(--border);
+      border-radius:12px;
+      max-height:560px;
+      overflow:auto;
+      font-size:11.5px;
+      line-height:1.48;
+    }
+    .diff-hunk-hdr {
+      background:rgba(34,211,238,0.11);
+      color:var(--cyan);
+      padding:5px 10px;
+      font-weight:700;
+      border-top:1px solid var(--border);
+      border-bottom:1px solid var(--border);
+      position:sticky; top:0; z-index:2;
+      backdrop-filter:blur(6px);
+    }
+    .diff-row {
+      display:grid;
+      grid-template-columns:46px 46px 22px 1fr;
+      white-space:pre;
+      border-bottom:1px solid rgba(29,44,74,0.28);
+    }
+    .diff-ln {
+      color:#64748b;
+      text-align:right;
+      padding:1px 6px;
+      user-select:none;
+      border-right:1px solid rgba(29,44,74,0.45);
+      font-size:10.5px;
+    }
+    .diff-sig {
+      text-align:center;
+      user-select:none;
+      font-weight:700;
+      padding:1px 0;
+    }
+    .diff-code {
+      padding:1px 8px;
+      overflow-x:visible;
+    }
+    .diff-del { background:rgba(251,113,133,0.14); color:#fecdd3; }
+    .diff-del .diff-sig { color:var(--rose); }
+    .diff-del .diff-ln { color:#fda4af; background:rgba(251,113,133,0.08); }
+    .diff-add { background:rgba(52,211,153,0.14); color:#d1fae5; }
+    .diff-add .diff-sig { color:var(--emerald); }
+    .diff-add .diff-ln { color:#6ee7b7; background:rgba(52,211,153,0.08); }
+    .diff-ctx { color:#cbd5e1; }
+
+    /* Side-by-Side Diff Table */
+    .sbs-grid {
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      border-bottom:1px solid rgba(29,44,74,0.3);
+      font-size:11.2px;
+    }
+    @media (max-width:820px) { .sbs-grid { grid-template-columns:1fr; } }
+    .sbs-cell {
+      display:grid;
+      grid-template-columns:44px 1fr;
+      white-space:pre;
+      overflow-x:auto;
+      border-right:1px solid rgba(29,44,74,0.45);
+    }
+
+    /* Virtualized / Windowed Code Inspector */
+    .code-viewport {
+      background:#040811;
+      border:1px solid var(--border);
+      border-radius:12px;
+      max-height:560px;
+      overflow:auto;
+      font-size:11.6px;
+      line-height:1.5;
+    }
+    .code-line {
+      display:grid;
+      grid-template-columns:54px 1fr;
+      border-bottom:1px solid rgba(29,44,74,0.22);
+      cursor:pointer;
+    }
+    .code-line:hover { background:rgba(34,211,238,0.07); }
+    .code-line.sel-line { background:rgba(34,211,238,0.17); }
+    .code-line.hit-line { background:rgba(251,191,36,0.2); }
+    .code-ln {
+      color:#64748b;
+      text-align:right;
+      padding:1px 8px;
+      border-right:1px solid rgba(29,44,74,0.5);
+      user-select:none;
+      font-size:10.6px;
+    }
+    .code-txt {
+      padding:1px 10px;
+      white-space:pre;
+    }
+
+    #toastBox {
+      position:fixed; right:14px; bottom:14px; z-index:80;
+      display:flex; flex-direction:column; gap:6px; max-width:360px;
+    }
+    .toast {
+      background:#0f172a; border:1px solid var(--cyan); color:var(--text);
+      padding:9px 13px; border-radius:10px; font-size:11.8px;
+      box-shadow:0 10px 25px rgba(0,0,0,0.65);
+    }
+  </style>
+</head>
+<body>
+  <div id="toastBox"></div>
+  <div id="bootErrorBanner" class="hidden" style="background:rgba(251,113,133,0.2);border-bottom:1px solid var(--rose);padding:8px 14px;color:#fff;font-size:12px;"></div>
+
+  <!-- ==================== STICKY HEADER ==================== -->
+  <header>
+    <div class="wrap hdr-row">
+      <div class="brand">
+        <div class="logo mono">PATCH</div>
+        <div>
+          <h1>DQF Surgical Code Patcher &amp; Block Editor <span class="badge mono b-em" style="vertical-align:middle;margin-left:6px;">v1.2 Order-Free</span></h1>
+          <div class="badges mono">
+            <span id="hdrFileBadge" class="badge b-cyan">sample_modular_app.html</span>
+            <span id="hdrStatsBadge" class="badge b-em">0 lines • 0 KB</span>
+            <span id="hdrHashBadge" class="badge b-vio">FNV32: #00000000</span>
+            <span id="hdrLangBadge" class="badge">HTML/JS</span>
+            <span id="hdrBalanceBadge" class="badge b-em">Syntax Guard: Balanced ✓</span>
+          </div>
+        </div>
+      </div>
+
+      <nav class="tabs">
+        <button type="button" class="tab-btn active" data-tab="workbench">🛠️ 1. Surgical Patch Workbench</button>
+        <button type="button" class="tab-btn" data-tab="inspector">🔎 2. Line Inspector &amp; Range Grabber</button>
+        <button type="button" class="tab-btn" data-tab="history" id="tabHistoryBtn">⏪ 3. Snapshots &amp; Recipes (1)</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap" style="margin-top:14px;">
+
+    <!-- ==================== TAB 1: SURGICAL PATCH WORKBENCH ==================== -->
+    <section id="tab-workbench">
+      <div class="grid-12">
+
+        <!-- TOP / LEFT COLUMN: FILE I/O, TELEMETRY & AUTO-OUTLINE NAVIGATOR -->
+        <div class="col-4" style="display:flex;flex-direction:column;gap:12px;">
+
+          <!-- 1. SOURCE WORKSPACE & FILE I/O -->
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <div>
+                <h2 style="color:var(--cyan);">📂 1. Source File &amp; I/O</h2>
+                <p class="desc">Drop or open huge 2,500+ line files — 100% local memory.</p>
+              </div>
+              <button type="button" id="btnToggleRawSource" class="btn-sec mono" style="font-size:10.6px;padding:4px 8px;">Edit Raw</button>
+            </div>
+
+            <div id="dropZone" class="drop-zone" style="margin-bottom:9px;">
+              <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;">
+                <label class="btn-pri mono" style="cursor:pointer;display:inline-flex;align-items:center;padding:7px 11px;font-size:11.4px;" title="Open a Source File OR an AI .dqfpatch.json Auto-Patch Bundle">
+                  📂 Open Source / Patch
+                  <input id="filePickerInput" type="file" accept=".html,.htm,.js,.jsx,.ts,.tsx,.py,.c,.cpp,.h,.css,.json,.patch,.diff,.txt,.md" class="hidden" />
+                </label>
+                <button type="button" id="btnLinkLocalFile" class="btn-sec mono" style="color:var(--emerald);border-color:rgba(52,211,153,0.45);" title="Link a local disk file (Chrome/Edge) for 0-download direct writeback">🔗 Link Disk</button>
+                <button type="button" id="btnPasteSource" class="btn-sec mono" title="Paste either raw source code OR an AI Auto-Patch Bundle JSON / SEARCH-REPLACE block">📋 Paste</button>
+                <button type="button" id="btnLoadSample" class="btn-sec mono" style="color:var(--amber);">🧪 Sample</button>
+              </div>
+              <div id="diskLinkStatus" class="mono" style="font-size:10.2px;color:var(--muted);margin-top:6px;text-align:center;">
+                Drop <strong>Source File</strong> &amp; <strong>AI <code>.dqfpatch.json</code> Bundle</strong> in <strong>ANY order</strong> — staged JSON auto-runs when source loads!
+              </div>
+            </div>
+
+            <!-- STAGED BUNDLE BANNER (Appears when JSON/Bundle is entered BEFORE target source file is loaded) -->
+            <div id="stagedBundleBanner" class="sub mono hidden" style="margin-bottom:9px;border-color:rgba(251,191,36,0.65);background:rgba(251,191,36,0.1);font-size:10.8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <span id="stagedBundleMsg" style="color:var(--amber);font-weight:700;">⏳ Staged Patch Bundle Ready</span>
+                <button type="button" id="btnClearStagedBundle" class="badge mono b-rose" style="cursor:pointer;">✕ Clear</button>
+              </div>
+            </div>
+
+            <!-- FILENAME & QUICK EXPORT -->
+            <div style="display:flex;gap:6px;margin-bottom:8px;">
+              <input id="fileNameInput" class="mono" type="text" value="sample_modular_app.html" placeholder="filename.html" style="font-size:11.4px;color:var(--cyan);" />
+              <button type="button" id="btnCopySourceNow" class="btn-sec mono" title="Copy current committed source code">📋 Copy</button>
+              <button type="button" id="btnDownloadSourceNow" class="btn-sec mono" style="color:var(--emerald);" title="Download current committed source file">⬇ Save</button>
+            </div>
+
+            <!-- COLLAPSIBLE RAW SOURCE EDITOR -->
+            <div id="rawSourceDrawer" class="hidden" style="margin-top:8px;">
+              <label class="lbl">Direct Raw Source Buffer (Live Sync)</label>
+              <textarea id="rawSourceTextarea" class="mono" rows="10" style="font-size:11px;line-height:1.4;white-space:pre;" spellcheck="false"></textarea>
+              <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:6px;">
+                <button type="button" id="btnApplyRawEdit" class="btn-pri mono" style="padding:5px 11px;font-size:11.2px;">Update Buffer</button>
+              </div>
+            </div>
+
+            <!-- LIVE SYNTAX BALANCE SANITY GUARD -->
+            <div class="sub mono" style="font-size:10.6px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                <span style="color:var(--amber);font-weight:700;">🛡️ SYNTAX BALANCE GUARD</span>
+                <span id="guardOverallPill" class="badge b-em" style="font-size:10px;">OK ✓</span>
+              </div>
+              <div id="guardDetailGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:3px 8px;color:var(--muted);"></div>
+            </div>
+          </div>
+
+          <!-- 2. AUTO-OUTLINE SYMBOL NAVIGATOR (JUMP & 1-CLICK BLOCK GRABBER) -->
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <div>
+                <h2 style="color:var(--emerald);">🧭 2. Auto-Outline &amp; Block Grabber</h2>
+                <p class="desc">Click name to inspect, or <strong>Grab {…}</strong> into a Patch Card!</p>
+              </div>
+              <span id="symbolCountBadge" class="badge mono b-em">0</span>
+            </div>
+
+            <input id="symbolFilterInput" class="mono" type="text" placeholder="Filter functions, sections, classes..." style="margin-bottom:8px;font-size:11.2px;padding:6px 9px;" />
+
+            <div id="symbolListBox" class="sym-list mono"></div>
+          </div>
+        </div>
+
+        <!-- CENTER / RIGHT COLUMN: AI DIFF PARSER, SURGICAL PATCH QUEUE & DRY-RUN DIFF PREVIEW -->
+        <div class="col-8" style="display:flex;flex-direction:column;gap:12px;">
+
+          <!-- 3. SURGICAL PATCH QUEUE + AI SEARCH/REPLACE AUTO-IMPORTER -->
+          <div class="card">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:9px;">
+              <div>
+                <h2 style="color:var(--amber);">✂️ 3. Surgical Patch Queue (Batch Replace / Insert / Delete)</h2>
+                <p class="desc">Queue multiple targeted edits safely — whitespace-tolerant matching ignores indentation drift.</p>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                <button type="button" id="btnToggleAiImporter" class="btn-vio mono" style="padding:6px 11px;font-size:11.3px;">🤖 Paste AI Diff / SEARCH-REPLACE</button>
+                <button type="button" id="btnAddPatchCard" class="btn-pri mono" style="padding:6px 12px;font-size:11.5px;">+ Add Change</button>
+                <button type="button" id="btnClearQueue" class="btn-stop mono" style="padding:6px 9px;font-size:11px;">Clear Queue</button>
+              </div>
+            </div>
+
+            <!-- COLLAPSIBLE AI SEARCH/REPLACE PARSER DRAWER -->
+            <div id="aiImporterDrawer" class="sub hidden" style="margin-bottom:11px;border-color:rgba(192,132,252,0.5);">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
+                <span class="mono" style="font-size:11px;font-weight:700;color:var(--violet);">
+                  🤖 AI PATCH AUTO-PARSER (Supports <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt; SEARCH ... ======= ... &gt;&gt;&gt;&gt;&gt;&gt;&gt; REPLACE</code>, <code>--- FIND --- / --- REPLACE ---</code>, or Unified <code>@@</code> Hunks)
+                </span>
+                <button type="button" id="btnLoadAiDemo" class="badge mono b-vio" style="cursor:pointer;">Load Sample AI Block</button>
+              </div>
+              <textarea id="aiDiffInput" class="mono" rows="6" placeholder="Paste raw LLM output containing <<<<<<< SEARCH ... ======= ... >>>>>>> REPLACE blocks here..." style="font-size:11.2px;margin-bottom:7px;" spellcheck="false"></textarea>
+              <div style="display:flex;wrap;justify-content:flex-end;gap:7px;">
+                <button type="button" id="btnParseAiAppend" class="btn-sec mono" style="color:var(--cyan);">+ Append to Queue</button>
+                <button type="button" id="btnParseAiReplace" class="btn-pri mono" style="padding:6px 12px;font-size:11.4px;">⚡ Replace Queue with Parsed Cards</button>
+              </div>
+            </div>
+
+            <!-- DYNAMIC PATCH CARDS CONTAINER -->
+            <div id="patchCardsContainer"></div>
+          </div>
+
+          <!-- 4. INTERACTIVE DRY-RUN DIFF PREVIEW & COMMIT BAR -->
+          <div class="card">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:9px;">
+              <div>
+                <h2 style="color:var(--emerald);">🔍 4. Dry-Run Diff Preview &amp; Post-Patch Syntax Audit</h2>
+                <p class="desc" id="diffSummaryDesc">Live simulation of queued edits before modifying your source buffer.</p>
+              </div>
+
+              <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                <select id="diffViewModeSel" class="mono" style="width:auto;padding:5px 8px;font-size:11px;color:var(--cyan);">
+                  <option value="unified" selected>Unified Diff</option>
+                  <option value="split">Side-by-Side</option>
+                </select>
+                <select id="diffContextSel" class="mono" style="width:auto;padding:5px 8px;font-size:11px;">
+                  <option value="3">±3 Context Lines</option>
+                  <option value="8" selected>±8 Context Lines</option>
+                  <option value="20">±20 Context Lines</option>
+                  <option value="999999">Full File</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- DRY-RUN AUDIT TELEMETRY STRIP -->
+            <div class="row-4 mono" style="margin-bottom:10px;font-size:11px;">
+              <div class="sub">
+                <div style="font-size:9.8px;color:var(--muted);">MATCHED CARDS</div>
+                <div id="drMatchedStat" style="font-size:13.5px;font-weight:700;color:var(--emerald);">0 / 0</div>
+              </div>
+              <div class="sub">
+                <div style="font-size:9.8px;color:var(--muted);">LINE DELTA</div>
+                <div id="drLineDelta" style="font-size:13.5px;font-weight:700;color:var(--cyan);">+0 / -0</div>
+              </div>
+              <div class="sub">
+                <div style="font-size:9.8px;color:var(--muted);">BYTE DELTA</div>
+                <div id="drByteDelta" style="font-size:13.5px;font-weight:700;color:var(--amber);">0 B</div>
+              </div>
+              <div class="sub">
+                <div style="font-size:9.8px;color:var(--muted);">POST-PATCH SYNTAX</div>
+                <div id="drSyntaxAudit" style="font-size:12.5px;font-weight:700;color:var(--emerald);">Balanced ✓</div>
+              </div>
+            </div>
+
+            <!-- COMMIT & EXPORT ACTION BAR -->
+            <div style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:10px;">
+              <button type="button" id="btnCommitPatches" class="btn-pri" style="flex:1;min-width:190px;">⚡ Commit Patch Queue to Source</button>
+              <button type="button" id="btnUndoCommit" class="btn-sec mono" style="color:var(--amber);" disabled>⏪ Undo</button>
+              <button type="button" id="btnRedoCommit" class="btn-sec mono" disabled>⏩ Redo</button>
+              <button type="button" id="btnCopyPatchedPreview" class="btn-sec mono" style="color:var(--cyan);">📋 Copy Patched Result</button>
+              <button type="button" id="btnDownloadPatchedPreview" class="btn-sec mono" style="color:var(--emerald);">⬇ Download Patched</button>
+            </div>
+
+            <!-- DIFF HUNK VIEWPORT -->
+            <div id="diffViewport" class="diff-box mono"></div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: LINE INSPECTOR & RANGE GRABBER ==================== -->
+    <section id="tab-inspector" class="hidden">
+      <div class="card">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
+          <div>
+            <h2 style="color:var(--cyan);">🔎 Fast Windowed Line Inspector &amp; Range Grabber</h2>
+            <p class="desc">Search text, jump to any line, or click start &amp; end lines (or enter a line range) to send straight into a Surgical Patch Card.</p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+            <span id="inspWindowBadge" class="badge mono b-cyan">Lines 1..400</span>
+            <button type="button" id="btnPrevWin" class="btn-sec mono">◀ Prev 400</button>
+            <button type="button" id="btnNextWin" class="btn-sec mono">Next 400 ▶</button>
+          </div>
+        </div>
+
+        <!-- SEARCH, GO-TO-LINE & RANGE SEND BAR -->
+        <div class="grid-12" style="margin-bottom:10px;">
+          <div class="col-5">
+            <div style="display:flex;gap:6px;">
+              <input id="inspSearchInput" class="mono" type="text" placeholder="Search in code..." />
+              <button type="button" id="btnInspFindPrev" class="btn-sec mono">▲</button>
+              <button type="button" id="btnInspFindNext" class="btn-sec mono">▼</button>
+              <span id="inspSearchCount" class="badge mono" style="display:inline-flex;align-items:center;">0 hits</span>
+            </div>
+          </div>
+          <div class="col-7">
+            <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;">
+              <input id="inspGotoInput" class="mono" type="number" min="1" placeholder="Go to Line #" style="width:115px;" />
+              <button type="button" id="btnInspGoto" class="btn-sec mono">Jump</button>
+              <span class="mono" style="color:var(--muted);font-size:11px;">Range:</span>
+              <input id="inspRangeStart" class="mono" type="number" min="1" value="1" style="width:78px;" title="Start Line" />
+              <span class="mono" style="color:var(--muted);">..</span>
+              <input id="inspRangeEnd" class="mono" type="number" min="1" value="12" style="width:78px;" title="End Line" />
+              <button type="button" id="btnSendRangeReplace" class="btn-pri mono" style="padding:7px 11px;font-size:11.3px;">✂️ Grab Block → Patch Card</button>
+              <button type="button" id="btnSendRangeLineMode" class="btn-sec mono" style="color:var(--amber);">📏 Grab as Line-Range</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="inspectorViewport" class="code-viewport mono"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: SNAPSHOT HISTORY & PATCH RECIPES ==================== -->
+    <section id="tab-history" class="hidden">
+      <div class="grid-12">
+        <!-- SNAPSHOT UNDO/RESTORE TIMELINE -->
+        <div class="col-6 card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <div>
+              <h2 style="color:var(--amber);">⏪ Source Snapshot Timeline (Multi-Level Restore)</h2>
+              <p class="desc">Every file load and patch commit saves an instant lossless restore point in memory.</p>
+            </div>
+            <button type="button" id="btnCreateManualSnap" class="btn-sec mono" style="color:var(--cyan);">+ Save Checkpoint</button>
+          </div>
+          <div id="snapshotListBox" style="display:flex;flex-direction:column;gap:7px;max-height:420px;overflow-y:auto;"></div>
+        </div>
+
+        <!-- REUSABLE PATCH RECIPE & AUTO-PATCH BUNDLE EXPORT / IMPORT -->
+        <div class="col-6 card">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+            <div>
+              <h2 style="color:var(--violet);">💾 Auto-Patch Bundles & Recipes (.dqfpatch.json)</h2>
+              <p class="desc">Single-file changes + execution instructions (<code>autoCommit</code>, <code>autoDownload</code>, <code>outputFile</code>).</p>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" id="btnExportRecipeJson" class="btn-pri mono" style="padding:6px 11px;font-size:11.3px;">⬇ Export .dqfpatch.json</button>
+              <label class="btn-sec mono" style="cursor:pointer;color:var(--emerald);">
+                ⬆ Run Bundle
+                <input id="recipeFileInput" type="file" accept=".json,.patch,.txt,.md" class="hidden" />
+              </label>
+            </div>
+          </div>
+          <div class="sub mono" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:8px;font-size:10.8px;">
+            <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:var(--emerald);">
+              <input type="checkbox" id="chkBundleAutoCommit" checked /> <code>autoCommit: true</code>
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:var(--cyan);">
+              <input type="checkbox" id="chkBundleAutoDownload" checked /> <code>autoDownload: true</code>
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:var(--amber);">
+              <input type="checkbox" id="chkBundleRequireSyntax" checked /> <code>requireBalancedSyntax: true</code>
+            </label>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
+            <span id="recipeBoxStatusBadge" class="badge mono b-cyan" style="font-size:10px;">Ready — Paste .dqfpatch.json Here Anytime</span>
+            <div style="display:flex;gap:5px;">
+              <button type="button" id="btnSyncJsonFromQueue" class="badge mono" style="cursor:pointer;" title="Generate JSON from current Patch Cards">↺ Sync from Cards</button>
+              <button type="button" id="btnClearRecipeJson" class="badge mono b-rose" style="cursor:pointer;" title="Clear JSON box">🧹 Clear JSON</button>
+            </div>
+          </div>
+          <textarea id="recipeJsonPreview" class="mono" rows="13" placeholder="Paste an AI .dqfpatch.json bundle here (BEFORE or AFTER loading your source file) — loading a source file will NEVER overwrite pasted JSON!" style="font-size:11px;color:var(--emerald);" spellcheck="false"></textarea>
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;margin-top:8px;">
+            <button type="button" id="btnCopyAiPromptSpec" class="btn-sec mono" style="color:var(--violet);" title="Copy a 1-paragraph instruction telling any AI how to output an auto-executing .dqfpatch.json bundle">🤖 Copy AI Bundle Prompt</button>
+            <div style="display:flex;gap:6px;">
+              <button type="button" id="btnCopyRecipeJson" class="btn-sec mono">📋 Copy JSON</button>
+              <button type="button" id="btnLoadRecipeFromBox" class="btn-pri mono" style="padding:6px 11px;font-size:11.2px;">⚡ Stage / Execute JSON</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+  (function () {
+    "use strict";
+
+    /* ==========================================================================
+     * 1. SAFE DOM HELPERS, CLIPBOARD & DIAGNOSTIC BOUNDARY
+     * ========================================================================== */
+    function $(id) { return document.getElementById(id); }
+    function escHtml(str) {
+      return String(str === undefined || str === null ? "" : str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+    function toast(msg) {
+      var box = $("toastBox");
+      if (!box) return;
+      var el = document.createElement("div");
+      el.className = "toast mono";
+      el.textContent = String(msg);
+      box.appendChild(el);
+      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 3200);
+    }
+    function copyToClipboard(text, label) {
+      var ta = document.createElement("textarea");
+      ta.value = String(text || "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        toast("Copied " + (label || "text") + "!");
+      } catch (_) {
+        toast("Clipboard copy blocked by iframe permissions.");
+      }
+      document.body.removeChild(ta);
+    }
+    function downloadBlob(filename, content, mime) {
+      var blob = new Blob([content], { type: mime || "text/plain;charset=utf-8" });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    /* ==========================================================================
+     * 2. REALISTIC ~160-LINE SAMPLE MODULAR CODEBASE & DEMO PATCHES
+     * ========================================================================== */
+    var SAMPLE_CODE = [
+      '<!DOCTYPE html>',
+      '<html lang="en">',
+      '<head>',
+      '  <meta charset="UTF-8" />',
+      '  <title>DQF Modular Bus Demo v1.0</title>',
+      '  <style>',
+      '    :root {',
+      '      --bg: #050912;',
+      '      --panel: #0c1323;',
+      '      --accent: #22d3ee;',
+      '    }',
+      '    body { margin: 0; background: var(--bg); color: #e2e8f0; font-family: system-ui, sans-serif; }',
+      '    .shell { max-width: 1080px; margin: 24px auto; padding: 16px; }',
+      '    .card { background: var(--panel); border: 1px solid #1d2c4a; border-radius: 14px; padding: 16px; }',
+      '  </style>',
+      '</head>',
+      '<body>',
+      '  <!-- === SECTION: HEADER & NAV === -->',
+      '  <header class="shell">',
+      '    <div class="card">',
+      '      <h1 id="appTitle">DQF Modular Transceiver v1.0</h1>',
+      '      <nav id="tabBar"></nav>',
+      '    </div>',
+      '  </header>',
+      '',
+      '  <!-- === SECTION: MAIN WORKSPACE === -->',
+      '  <main class="shell">',
+      '    <section id="view-codec" class="card">',
+      '      <h2>Lattice Wire Codec</h2>',
+      '      <div id="codecOutput">Ready.</div>',
+      '    </section>',
+      '',
+      '    <section id="view-legacy-debug" class="card">',
+      '      <h2>Deprecated Debug Dump</h2>',
+      '      <p>TODO: Remove this legacy debug panel before v1.1 release.</p>',
+      '    </section>',
+      '  </main>',
+      '',
+      '  <script>',
+      '  "use strict";',
+      '',
+      '  // === MODULE 1: CORE ALGEBRAIC BUS ===',
+      '  var RosettaBus = (function createRosettaBus() {',
+      '    var registry = [];',
+      '    var state = {',
+      '      version: "1.0.0",',
+      '      maxRetries: 2,',
+      '      timeoutMs: 1500,',
+      '      strictChiral: false',
+      '    };',
+      '',
+      '    function computeNormZ2(a, b) {',
+      '      return (a * a) - 2 * (b * b);',
+      '    }',
+      '',
+      '    function computeFastHash(input) {',
+      '      var s = String(input || "");',
+      '      var h = 0x811c9dc5;',
+      '      for (var i = 0; i < s.length; i++) {',
+      '        h ^= s.charCodeAt(i);',
+      '        h = Math.imul(h, 0x01000193) >>> 0;',
+      '      }',
+      '      return h.toString(16).padStart(8, "0");',
+      '    }',
+      '',
+      '    function registerCartridge(spec) {',
+      '      if (!spec || !spec.id) {',
+      '        throw new Error("Cartridge requires a valid id");',
+      '      }',
+      '      registry.push(spec);',
+      '      return spec.id;',
+      '    }',
+      '',
+      '    function dispatchSolve(seedA, seedB) {',
+      '      // Legacy unguarded solver loop',
+      '      var norm = computeNormZ2(seedA, seedB);',
+      '      var tag = computeFastHash(seedA + ":" + seedB);',
+      '      return {',
+      '        ok: true,',
+      '        norm: norm,',
+      '        tag: tag,',
+      '        timeoutMs: state.timeoutMs',
+      '      };',
+      '    }',
+      '',
+      '    return {',
+      '      state: state,',
+      '      computeNormZ2: computeNormZ2,',
+      '      computeFastHash: computeFastHash,',
+      '      registerCartridge: registerCartridge,',
+      '      dispatchSolve: dispatchSolve',
+      '    };',
+      '  })();',
+      '',
+      '  // === MODULE 2: UI CARTRIDGE MOUNT ===',
+      '  function mountWorkspace() {',
+      '    var out = document.getElementById("codecOutput");',
+      '    var res = RosettaBus.dispatchSolve(17, 12);',
+      '    if (out) {',
+      '      out.textContent = "Norm=" + res.norm + " | Tag=#" + res.tag;',
+      '    }',
+      '  }',
+      '',
+      '  window.addEventListener("DOMContentLoaded", mountWorkspace);',
+      '  <\/script>',
+      '</body>',
+      '</html>'
+    ].join("\n");
+
+    function createDemoPatchQueue() {
+      return [
+        {
+          id: 1,
+          _isSampleDemo: true,
+          enabled: true,
+          op: "replace",
+          matchMode: "ws_tolerant",
+          occurrence: "first",
+          autoIndent: true,
+          startLine: 1,
+          endLine: 5,
+          target: [
+            'var state = {',
+            '  version: "1.0.0",',
+            '  maxRetries: 2,',
+            '  timeoutMs: 1500,',
+            '  strictChiral: false',
+            '};'
+          ].join("\n"),
+          endAnchor: "",
+          replacement: [
+            'var state = {',
+            '  version: "1.1.0-surgical",',
+            '  maxRetries: 5,',
+            '  timeoutMs: 4000,',
+            '  strictChiral: true,',
+            '  chiralModulus: 65537',
+            '};'
+          ].join("\n")
+        },
+        {
+          id: 2,
+          _isSampleDemo: true,
+          enabled: true,
+          op: "delete",
+          matchMode: "ws_tolerant",
+          occurrence: "first",
+          autoIndent: true,
+          startLine: 1,
+          endLine: 5,
+          target: [
+            '<section id="view-legacy-debug" class="card">',
+            '  <h2>Deprecated Debug Dump</h2>',
+            '  <p>TODO: Remove this legacy debug panel before v1.1 release.</p>',
+            '</section>'
+          ].join("\n"),
+          endAnchor: "",
+          replacement: ""
+        },
+        {
+          id: 3,
+          _isSampleDemo: true,
+          enabled: true,
+          op: "insert_after",
+          matchMode: "ws_tolerant",
+          occurrence: "first",
+          autoIndent: true,
+          startLine: 1,
+          endLine: 5,
+          target: [
+            'function computeNormZ2(a, b) {',
+            '  return (a * a) - 2 * (b * b);',
+            '}'
+          ].join("\n"),
+          endAnchor: "",
+          replacement: [
+            '',
+            'function mulZ2(u0, u1, v0, v1) {',
+            '  return [u0 * v0 + 2 * u1 * v1, u0 * v1 + u1 * v0];',
+            '}'
+          ].join("\n")
+        }
+      ];
+    }
+
+    /* ==========================================================================
+     * 3. CORE HASHING, SYNTAX BALANCE GUARD & AUTO-OUTLINE SCANNER
+     * ========================================================================== */
+    function fnv1a32Hex(str) {
+      var s = String(str || "");
+      var h = 0x811c9dc5;
+      for (var i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 0x01000193) >>> 0;
+      }
+      return h.toString(16).toUpperCase().padStart(8, "0");
+    }
+
+    function detectLanguage(filename, code) {
+      var fn = String(filename || "").toLowerCase();
+      if (fn.endsWith(".html") || fn.endsWith(".htm") || /<!doctype html>|<html[\s>]/i.test(code)) return "HTML/JS";
+      if (fn.endsWith(".py")) return "Python";
+      if (fn.endsWith(".c") || fn.endsWith(".cpp") || fn.endsWith(".h")) return "C/C++";
+      if (fn.endsWith(".ts") || fn.endsWith(".tsx")) return "TypeScript";
+      if (fn.endsWith(".js") || fn.endsWith(".jsx")) return "JavaScript";
+      if (fn.endsWith(".css")) return "CSS";
+      if (fn.endsWith(".json")) return "JSON";
+      return "Code/Text";
+    }
+
+    // HTML5-aware & JS Regex-Literal-aware Brace, Bracket, Paren & Script/Style Tag Balance Scanner
+    var JS_REGEX_KW = { "return":1,"throw":1,"case":1,"delete":1,"void":1,"typeof":1,"yield":1,"await":1,"in":1,"of":1,"instanceof":1,"new":1,"else":1,"do":1 };
+
+    function extractHtmlScriptAndStyleBlocks(htmlStr) {
+      var n = htmlStr.length, i = 0;
+      var scriptOpen = 0, scriptClose = 0, styleOpen = 0, styleClose = 0;
+      var scripts = [];
+      while (i < n) {
+        if (htmlStr.slice(i, i + 4) === "<!--") {
+          var ec = htmlStr.indexOf("-->", i + 4);
+          i = ec !== -1 ? (ec + 3) : n;
+          continue;
+        }
+        if (htmlStr.charAt(i) === "<") {
+          var rem = htmlStr.slice(i);
+          var mSc = /^<script\b[^>]*>/i.exec(rem);
+          if (mSc) {
+            scriptOpen++;
+            var bStart = i + mSc[0].length;
+            var mEnd = /<\/script\s*>/i.exec(htmlStr.slice(bStart));
+            if (mEnd) {
+              scriptClose++;
+              scripts.push(htmlStr.slice(bStart, bStart + mEnd.index));
+              i = bStart + mEnd.index + mEnd[0].length;
+              continue;
+            } else {
+              scripts.push(htmlStr.slice(bStart));
+              break;
+            }
+          }
+          var mScClose = /^<\/script\s*>/i.exec(rem);
+          if (mScClose) { scriptClose++; i += mScClose[0].length; continue; }
+
+          var mSt = /^<style\b[^>]*>/i.exec(rem);
+          if (mSt) {
+            styleOpen++;
+            var sStart = i + mSt[0].length;
+            var sEnd = /<\/style\s*>/i.exec(htmlStr.slice(sStart));
+            if (sEnd) {
+              styleClose++;
+              i = sStart + sEnd.index + sEnd[0].length;
+              continue;
+            } else break;
+          }
+          var mStClose = /^<\/style\s*>/i.exec(rem);
+          if (mStClose) { styleClose++; i += mStClose[0].length; continue; }
+        }
+        i++;
+      }
+      return { scriptOpen: scriptOpen, scriptClose: scriptClose, styleOpen: styleOpen, styleClose: styleClose, scripts: scripts };
+    }
+
+    function auditSyntaxBalance(code, lang) {
+      var raw = String(code || "");
+      var scriptOpen = 0, scriptClose = 0, styleOpen = 0, styleClose = 0;
+      var s = raw;
+      if (lang === "HTML/JS") {
+        var hInfo = extractHtmlScriptAndStyleBlocks(raw);
+        scriptOpen = hInfo.scriptOpen; scriptClose = hInfo.scriptClose;
+        styleOpen = hInfo.styleOpen; styleClose = hInfo.styleClose;
+        s = hInfo.scripts.length ? hInfo.scripts.join("\n") : "";
+      }
+
+      var braces = 0, brackets = 0, parens = 0;
+      var inSingle = false, inDouble = false, inBacktick = false;
+      var inLineComment = false, inBlockComment = false;
+      var inRegex = false, inRegexClass = false;
+      var lastSig = "", identBuf = "";
+      var isJsLike = (lang === "HTML/JS" || lang === "JavaScript" || lang === "TypeScript");
+
+      for (var i = 0; i < s.length; i++) {
+        var ch = s.charAt(i);
+        var nxt = i + 1 < s.length ? s.charAt(i + 1) : "";
+
+        if (inLineComment) { if (ch === "\n") inLineComment = false; continue; }
+        if (inBlockComment) { if (ch === "*" && nxt === "/") { inBlockComment = false; i++; } continue; }
+        if (inRegex) {
+          if (ch === "\\") { i++; continue; }
+          if (ch === "[") inRegexClass = true;
+          else if (ch === "]" && inRegexClass) inRegexClass = false;
+          else if (ch === "/" && !inRegexClass) { inRegex = false; lastSig = "/"; }
+          else if (ch === "\n") { inRegex = false; inRegexClass = false; }
+          continue;
+        }
+        if (inSingle) { if (ch === "\\") { i++; continue; } if (ch === "'" || ch === "\n") { inSingle = false; lastSig = "'"; } continue; }
+        if (inDouble) { if (ch === "\\") { i++; continue; } if (ch === '"' || ch === "\n") { inDouble = false; lastSig = '"'; } continue; }
+        if (inBacktick) { if (ch === "\\") { i++; continue; } if (ch === "`") { inBacktick = false; lastSig = "`"; } continue; }
+
+        if (ch === "/" && nxt === "/") { inLineComment = true; identBuf = ""; i++; continue; }
+        if (ch === "/" && nxt === "*") { inBlockComment = true; identBuf = ""; i++; continue; }
+        if (lang === "Python" && ch === "#") { inLineComment = true; identBuf = ""; continue; }
+
+        if (ch === "/" && isJsLike) {
+          var canStartRx = (lastSig === "" || "({[=:;,!?&|+-*~%^<>".indexOf(lastSig) !== -1 || Boolean(JS_REGEX_KW[identBuf]));
+          if (canStartRx) { inRegex = true; inRegexClass = false; identBuf = ""; continue; }
+        }
+
+        if (ch === "'") { inSingle = true; identBuf = ""; continue; }
+        if (ch === '"') { inDouble = true; identBuf = ""; continue; }
+        if (ch === "`") { inBacktick = true; identBuf = ""; continue; }
+
+        if (/[A-Za-z0-9_$]/.test(ch)) { identBuf += ch; lastSig = ch; }
+        else if (!/\s/.test(ch)) { identBuf = ""; lastSig = ch; }
+
+        if (ch === "{") braces++;
+        else if (ch === "}") braces--;
+        else if (ch === "[") brackets++;
+        else if (ch === "]") brackets--;
+        else if (ch === "(") parens++;
+        else if (ch === ")") parens--;
+      }
+
+      var scriptDelta = scriptOpen - scriptClose;
+      var styleDelta = styleOpen - styleClose;
+
+      var issues = [];
+      if (braces !== 0) issues.push("{ } " + (braces > 0 ? "+" + braces : braces));
+      if (parens !== 0) issues.push("( ) " + (parens > 0 ? "+" + parens : parens));
+      if (brackets !== 0) issues.push("[ ] " + (brackets > 0 ? "+" + brackets : brackets));
+      if (lang === "HTML/JS") {
+        if (scriptDelta !== 0) issues.push("<script> " + (scriptDelta > 0 ? "+" + scriptDelta : scriptDelta));
+        if (styleDelta !== 0) issues.push("<style> " + (styleDelta > 0 ? "+" + styleDelta : styleDelta));
+      }
+
+      return {
+        ok: issues.length === 0,
+        braces: braces,
+        brackets: brackets,
+        parens: parens,
+        scriptOpen: scriptOpen,
+        scriptClose: scriptClose,
+        scriptDelta: scriptDelta,
+        styleDelta: styleDelta,
+        issues: issues
+      };
+    }
+
+    // Scans lines for functions, methods, sections, classes & extracts balanced block end lines
+    function scanCodeOutline(code) {
+      var lines = String(code || "").split("\n");
+      var symbols = [];
+
+      for (var i = 0; i < lines.length; i++) {
+        var ln = lines[i];
+        var trim = ln.trim();
+        if (!trim) continue;
+        var m = null;
+        var kind = "";
+        var label = "";
+
+        // 1. HTML Comment Landmark <!-- === ... === -->
+        if ((m = /^<!--\s*={2,}\s*(.+?)\s*={2,}\s*-->/.exec(trim))) {
+          kind = "SEC"; label = m[1];
+        }
+        // 2. JS/C Comment Landmark // === ... ===
+        else if ((m = /^\/\/\s*={2,}\s*(.+?)\s*={2,}/.exec(trim))) {
+          kind = "SEC"; label = m[1];
+        }
+        // 3. HTML <section id="..."> or <script id="cartridge-...">
+        else if ((m = /^<(section|header|main|nav|script)\b[^>]*\bid=["']([^"']+)["']/i.exec(trim))) {
+          kind = m[1].toLowerCase() === "script" ? "CART" : "HTML";
+          label = "<" + m[1].toLowerCase() + " #" + m[2] + ">";
+        }
+        // 4. JS standard function declaration
+        else if ((m = /^(?:async\s+)?function\s+([A-Za-z0-9_$]+)\s*\(/.exec(trim))) {
+          kind = "FN"; label = m[1] + "()";
+        }
+        // 5. Assigned function / method (e.g. D.solveTower = function, var foo = (function)
+        else if ((m = /^(?:var|let|const)?\s*([A-Za-z0-9_$.]+)\s*=\s*(?:async\s+)?(?:\(\s*)?function\b/.exec(trim))) {
+          kind = "FN"; label = m[1] + "()";
+        }
+        // 6. Class or Python def
+        else if ((m = /^(?:export\s+)?class\s+([A-Za-z0-9_$]+)/.exec(trim))) {
+          kind = "CLS"; label = "class " + m[1];
+        }
+        else if ((m = /^(?:async\s+)?def\s+([A-Za-z0-9_]+)\s*\(/.exec(trim))) {
+          kind = "PY"; label = "def " + m[1] + "()";
+        }
+
+        if (label) {
+          var endLine = estimateBlockEndLine(lines, i, kind);
+          symbols.push({
+            kind: kind,
+            label: label,
+            startLine: i + 1,
+            endLine: endLine
+          });
+        }
+      }
+      return symbols;
+    }
+
+    function estimateBlockEndLine(lines, startIdx, kind) {
+      var maxScan = Math.min(lines.length - 1, startIdx + 600);
+      if (kind === "SEC") {
+        for (var s = startIdx + 1; s <= maxScan; s++) {
+          if (/^(?:<!--\s*={2,}|\/\/\s*={2,})/.test(lines[s].trim())) return Math.max(startIdx + 1, s);
+        }
+        return Math.min(lines.length, startIdx + 25);
+      }
+      if (kind === "HTML" || kind === "CART") {
+        var tagM = /^<([a-z0-9]+)/i.exec(lines[startIdx].trim());
+        var tagName = tagM ? tagM[1].toLowerCase() : "section";
+        var openRx = new RegExp("<" + tagName + "\\b", "gi");
+        var closeRx = new RegExp("<\\/" + tagName + "\\s*>", "gi");
+        var depth = 0;
+        for (var h = startIdx; h <= maxScan; h++) {
+          depth += (lines[h].match(openRx) || []).length;
+          depth -= (lines[h].match(closeRx) || []).length;
+          if (depth <= 0 && h >= startIdx) return h + 1;
+        }
+        return Math.min(lines.length, startIdx + 20);
+      }
+      if (kind === "PY") {
+        var baseIndent = (lines[startIdx].match(/^\s*/)[0] || "").length;
+        var lastNonEmpty = startIdx;
+        for (var p = startIdx + 1; p <= maxScan; p++) {
+          var t = lines[p].trim();
+          if (!t || t.charAt(0) === "#") continue;
+          var ind = (lines[p].match(/^\s*/)[0] || "").length;
+          if (ind <= baseIndent) break;
+          lastNonEmpty = p;
+        }
+        return lastNonEmpty + 1;
+      }
+
+      // Brace-balanced scan for JS / C / Class functions
+      var bDepth = 0;
+      var sawOpen = false;
+      for (var i = startIdx; i <= maxScan; i++) {
+        var row = lines[i];
+        for (var c = 0; c < row.length; c++) {
+          var ch = row.charAt(c);
+          if (ch === "{") { bDepth++; sawOpen = true; }
+          else if (ch === "}") {
+            bDepth--;
+            if (sawOpen && bDepth <= 0) return i + 1;
+          }
+        }
+      }
+      return Math.min(lines.length, startIdx + 20);
+    }
+
+    /* ==========================================================================
+     * 4. SURGICAL BLOCK MATCHER & BATCH PATCH ENGINE
+     * Supports: Exact, Whitespace-Tolerant Line Match, Start..End Span, Regex, & Line-Range
+     * ========================================================================== */
+    function buildLineOffsets(code) {
+      var lines = code.split("\n");
+      var offsets = new Array(lines.length);
+      var pos = 0;
+      for (var i = 0; i < lines.length; i++) {
+        offsets[i] = pos;
+        pos += lines[i].length + 1; // +1 for \n
+      }
+      return { lines: lines, offsets: offsets };
+    }
+
+    function charIndexToLineNumber(offsets, charIdx) {
+      var lo = 0, hi = offsets.length - 1;
+      while (lo <= hi) {
+        var mid = (lo + hi) >>> 1;
+        if (offsets[mid] <= charIdx) lo = mid + 1;
+        else hi = mid - 1;
+      }
+      return Math.max(1, hi + 1);
+    }
+
+    function detectLeadingIndent(lineStr) {
+      var m = /^([ \t]*)/.exec(String(lineStr || ""));
+      return m ? m[1] : "";
+    }
+
+    function reindentReplacement(repText, targetAnchorIndent) {
+      var norm = String(repText || "").replace(/\r\n/g, "\n");
+      var lines = norm.split("\n");
+      if (lines.length === 0) return "";
+
+      // Find minimum common indent across non-empty lines of replacement snippet
+      var minIndent = null;
+      for (var i = 0; i < lines.length; i++) {
+        if (!lines[i].trim()) continue;
+        var ind = detectLeadingIndent(lines[i]).length;
+        if (minIndent === null || ind < minIndent) minIndent = ind;
+      }
+      if (minIndent === null) minIndent = 0;
+
+      return lines.map(function (ln) {
+        if (!ln.trim()) return "";
+        return targetAnchorIndent + ln.slice(minIndent);
+      }).join("\n");
+    }
+
+    // Finds all non-overlapping matches of a single Patch Card against `code` (normalized to \n)
+    function locateCardMatches(code, card) {
+      var meta = buildLineOffsets(code);
+      var lines = meta.lines;
+      var offsets = meta.offsets;
+      var matches = [];
+
+      if (card.op === "line_range") {
+        var sLine = Math.max(1, Math.floor(Number(card.startLine) || 1));
+        var eLine = Math.max(sLine, Math.floor(Number(card.endLine) || sLine));
+        if (sLine <= lines.length) {
+          var clampEnd = Math.min(lines.length, eLine);
+          var startChar = offsets[sLine - 1];
+          var endChar = clampEnd < lines.length
+            ? (offsets[clampEnd] - 1)
+            : code.length;
+          matches.push({
+            startChar: startChar,
+            endChar: endChar,
+            startLine: sLine,
+            endLine: clampEnd,
+            indent: detectLeadingIndent(lines[sLine - 1])
+          });
+        }
+        return matches;
+      }
+
+      var rawTarget = String(card.target || "").replace(/\r\n/g, "\n");
+      if (!rawTarget.trim() && card.matchMode !== "exact") return matches;
+      if (!rawTarget.length) return matches;
+
+      // Mode A: Exact Character Match
+      if (card.matchMode === "exact") {
+        var idx = 0;
+        while (idx <= code.length) {
+          var found = code.indexOf(rawTarget, idx);
+          if (found === -1) break;
+          var sLn = charIndexToLineNumber(offsets, found);
+          var eLn = charIndexToLineNumber(offsets, Math.max(found, found + rawTarget.length - 1));
+          matches.push({
+            startChar: found,
+            endChar: found + rawTarget.length,
+            startLine: sLn,
+            endLine: eLn,
+            indent: detectLeadingIndent(lines[sLn - 1])
+          });
+          idx = found + Math.max(1, rawTarget.length);
+        }
+        return matches;
+      }
+
+      // Mode B: Whitespace-Tolerant Line-by-Line Match (Default ★)
+      if (card.matchMode === "ws_tolerant") {
+        var tLines = rawTarget.split("\n");
+        // Trim leading/trailing blank lines from pasted snippet for cleaner matching
+        while (tLines.length > 0 && !tLines[0].trim()) tLines.shift();
+        while (tLines.length > 0 && !tLines[tLines.length - 1].trim()) tLines.pop();
+        if (!tLines.length) return matches;
+
+        var tTrimmed = tLines.map(function (l) { return l.trim(); });
+
+        for (var i = 0; i <= lines.length - tTrimmed.length; i++) {
+          var ok = true;
+          for (var j = 0; j < tTrimmed.length; j++) {
+            if (lines[i + j].trim() !== tTrimmed[j]) {
+              ok = false;
+              break;
+            }
+          }
+          if (ok) {
+            var endIdx = i + tTrimmed.length - 1;
+            var sChar = offsets[i];
+            var eChar = (endIdx + 1 < lines.length) ? (offsets[endIdx + 1] - 1) : code.length;
+            matches.push({
+              startChar: sChar,
+              endChar: eChar,
+              startLine: i + 1,
+              endLine: endIdx + 1,
+              indent: detectLeadingIndent(lines[i])
+            });
+            i = endIdx; // non-overlapping advance
+          }
+        }
+        return matches;
+      }
+
+      // Mode C: Start Anchor ... End Anchor Span
+      if (card.matchMode === "span_anchors") {
+        var startTrim = rawTarget.trim();
+        var endTrim = String(card.endAnchor || "").replace(/\r\n/g, "\n").trim();
+        if (!startTrim || !endTrim) return matches;
+
+        var startLines = startTrim.split("\n").map(function (l) { return l.trim(); });
+        var endLines = endTrim.split("\n").map(function (l) { return l.trim(); });
+
+        var cursor = 0;
+        while (cursor <= lines.length - startLines.length) {
+          var sMatch = true;
+          for (var a = 0; a < startLines.length; a++) {
+            if (lines[cursor + a].trim() !== startLines[a]) { sMatch = false; break; }
+          }
+          if (!sMatch) { cursor++; continue; }
+
+          var foundEnd = -1;
+          for (var e = cursor + startLines.length - 1; e <= lines.length - endLines.length; e++) {
+            var eMatch = true;
+            for (var b = 0; b < endLines.length; b++) {
+              if (lines[e + b].trim() !== endLines[b]) { eMatch = false; break; }
+            }
+            if (eMatch) { foundEnd = e + endLines.length - 1; break; }
+          }
+          if (foundEnd !== -1) {
+            var sc = offsets[cursor];
+            var ec = (foundEnd + 1 < lines.length) ? (offsets[foundEnd + 1] - 1) : code.length;
+            matches.push({
+              startChar: sc,
+              endChar: ec,
+              startLine: cursor + 1,
+              endLine: foundEnd + 1,
+              indent: detectLeadingIndent(lines[cursor])
+            });
+            cursor = foundEnd + 1;
+          } else {
+            break;
+          }
+        }
+        return matches;
+      }
+
+      // Mode D: Regular Expression
+      if (card.matchMode === "regex") {
+        try {
+          var rx = new RegExp(rawTarget, "gm");
+          var rm;
+          var safety = 0;
+          while ((rm = rx.exec(code)) !== null && safety++ < 5000) {
+            if (rm[0].length === 0) { rx.lastIndex++; continue; }
+            var rsLn = charIndexToLineNumber(offsets, rm.index);
+            var reLn = charIndexToLineNumber(offsets, rm.index + rm[0].length - 1);
+            matches.push({
+              startChar: rm.index,
+              endChar: rm.index + rm[0].length,
+              startLine: rsLn,
+              endLine: reLn,
+              indent: detectLeadingIndent(lines[rsLn - 1])
+            });
+          }
+        } catch (rxErr) {
+          matches.regexError = rxErr.message;
+        }
+        return matches;
+      }
+
+      return matches;
+    }
+
+    function filterSelectedOccurrences(matches, occRule) {
+      if (!matches || !matches.length) return [];
+      if (occRule === "all") return matches.slice();
+      if (occRule === "first") return [matches[0]];
+      if (occRule === "second") return matches.length >= 2 ? [matches[1]] : [];
+      if (occRule === "third") return matches.length >= 3 ? [matches[2]] : [];
+      if (occRule === "last") return [matches[matches.length - 1]];
+      return [matches[0]];
+    }
+
+    // Dry-run simulator: applies all enabled cards sequentially so chained edits compose cleanly!
+    function simulateBatchPatch(baseCode, queue) {
+      var curCode = String(baseCode || "").replace(/\r\n/g, "\n");
+      var cardReports = [];
+      var appliedCardCount = 0;
+      var activeCardCount = 0;
+
+      for (var i = 0; i < queue.length; i++) {
+        var card = queue[i];
+        if (!card.enabled) {
+          cardReports.push({ id: card.id, enabled: false, totalMatches: 0, appliedCount: 0, matches: [] });
+          continue;
+        }
+        activeCardCount++;
+        var allMatches = locateCardMatches(curCode, card);
+        var chosen = filterSelectedOccurrences(allMatches, card.occurrence || "first");
+
+        if (chosen.length > 0) {
+          appliedCardCount++;
+          // Apply bottom-up from highest char offset to lowest so earlier offsets stay intact
+          for (var m = chosen.length - 1; m >= 0; m--) {
+            var hit = chosen[m];
+            var rawRep = String(card.replacement || "").replace(/\r\n/g, "\n");
+            var formattedRep = (card.autoIndent && card.matchMode !== "exact")
+              ? reindentReplacement(rawRep, hit.indent)
+              : rawRep;
+
+            if (card.op === "replace" || card.op === "line_range") {
+              curCode = curCode.slice(0, hit.startChar) + formattedRep + curCode.slice(hit.endChar);
+            } else if (card.op === "insert_before") {
+              curCode = curCode.slice(0, hit.startChar) + formattedRep + "\n" + curCode.slice(hit.startChar);
+            } else if (card.op === "insert_after") {
+              curCode = curCode.slice(0, hit.endChar) + "\n" + formattedRep + curCode.slice(hit.endChar);
+            } else if (card.op === "delete") {
+              // Cleanly remove whole line newline if deleting a full-line block
+              var sCut = hit.startChar;
+              var eCut = hit.endChar;
+              if ((sCut === 0 || curCode.charAt(sCut - 1) === "\n") && curCode.charAt(eCut) === "\n") {
+                eCut += 1;
+              } else if (sCut > 0 && curCode.charAt(sCut - 1) === "\n" && eCut === curCode.length) {
+                sCut -= 1;
+              }
+              curCode = curCode.slice(0, sCut) + curCode.slice(eCut);
+            }
+          }
+        }
+
+        cardReports.push({
+          id: card.id,
+          enabled: true,
+          totalMatches: allMatches.length,
+          appliedCount: chosen.length,
+          matches: allMatches,
+          regexError: allMatches.regexError || null
+        });
+      }
+
+      return {
+        originalCode: String(baseCode || "").replace(/\r\n/g, "\n"),
+        patchedCode: curCode,
+        changed: curCode !== String(baseCode || "").replace(/\r\n/g, "\n"),
+        activeCardCount: activeCardCount,
+        appliedCardCount: appliedCardCount,
+        cardReports: cardReports
+      };
+    }
+
+    /* ==========================================================================
+     * 5. FAST LINE DIFF GENERATOR (PREFIX/SUFFIX TRIMMED WINDOWED MYERS/LCS)
+     * ========================================================================== */
+    function computeLineDiffOps(oldStr, newStr) {
+      var a = oldStr.split("\n");
+      var b = newStr.split("\n");
+      var n = a.length, m = b.length;
+
+      var start = 0;
+      while (start < n && start < m && a[start] === b[start]) start++;
+
+      var endA = n - 1, endB = m - 1;
+      while (endA >= start && endB >= start && a[endA] === b[endB]) {
+        endA--;
+        endB--;
+      }
+
+      var ops = [];
+      for (var p = 0; p < start; p++) {
+        ops.push({ type: "ctx", oldLn: p + 1, newLn: p + 1, text: a[p] });
+      }
+
+      var midA = a.slice(start, endA + 1);
+      var midB = b.slice(start, endB + 1);
+
+      if (midA.length > 0 || midB.length > 0) {
+        var midOps = diffMiddleSpan(midA, midB, start + 1, start + 1);
+        for (var k = 0; k < midOps.length; k++) ops.push(midOps[k]);
+      }
+
+      var tailLen = n - 1 - endA;
+      for (var t = 1; t <= tailLen; t++) {
+        ops.push({
+          type: "ctx",
+          oldLn: endA + t + 1,
+          newLn: endB + t + 1,
+          text: a[endA + t]
+        });
+      }
+
+      return ops;
+    }
+
+    // Anchored LCS for middle span (handles multi-thousand line files rapidly via unique-line anchors)
+    function diffMiddleSpan(arrA, arrB, baseOldLn, baseNewLn) {
+      var la = arrA.length, lb = arrB.length;
+      if (la === 0) {
+        return arrB.map(function (txt, idx) { return { type: "add", oldLn: null, newLn: baseNewLn + idx, text: txt }; });
+      }
+      if (lb === 0) {
+        return arrA.map(function (txt, idx) { return { type: "del", oldLn: baseOldLn + idx, newLn: null, text: txt }; });
+      }
+
+      // Exact DP LCS when span matrix <= 900,000 cells
+      if (la * lb <= 900000) {
+        var cols = lb + 1;
+        var dp = new Int32Array((la + 1) * cols);
+        for (var i = la - 1; i >= 0; i--) {
+          var rowOff = i * cols;
+          var nextRowOff = (i + 1) * cols;
+          for (var j = lb - 1; j >= 0; j--) {
+            if (arrA[i] === arrB[j]) dp[rowOff + j] = dp[nextRowOff + j + 1] + 1;
+            else {
+              var d1 = dp[nextRowOff + j], d2 = dp[rowOff + j + 1];
+              dp[rowOff + j] = d1 >= d2 ? d1 : d2;
+            }
+          }
+        }
+        var out = [];
+        var ia = 0, ib = 0;
+        while (ia < la && ib < lb) {
+          if (arrA[ia] === arrB[ib]) {
+            out.push({ type: "ctx", oldLn: baseOldLn + ia, newLn: baseNewLn + ib, text: arrA[ia] });
+            ia++; ib++;
+          } else if (dp[(ia + 1) * cols + ib] >= dp[ia * cols + ib + 1]) {
+            out.push({ type: "del", oldLn: baseOldLn + ia, newLn: null, text: arrA[ia] });
+            ia++;
+          } else {
+            out.push({ type: "add", oldLn: null, newLn: baseNewLn + ib, text: arrB[ib] });
+            ib++;
+          }
+        }
+        while (ia < la) { out.push({ type: "del", oldLn: baseOldLn + ia, newLn: null, text: arrA[ia] }); ia++; }
+        while (ib < lb) { out.push({ type: "add", oldLn: null, newLn: baseNewLn + ib, text: arrB[ib] }); ib++; }
+        return out;
+      }
+
+      // Large-file unique anchor split (Patience-style) for huge multi-hunk spans
+      var freqA = Object.create(null), idxA = Object.create(null);
+      var freqB = Object.create(null), idxB = Object.create(null);
+      for (var x = 0; x < la; x++) {
+        var ka = arrA[x].trim();
+        if (ka.length > 3) { freqA[ka] = (freqA[ka] || 0) + 1; idxA[ka] = x; }
+      }
+      for (var y = 0; y < lb; y++) {
+        var kb = arrB[y].trim();
+        if (kb.length > 3) { freqB[kb] = (freqB[kb] || 0) + 1; idxB[kb] = y; }
+      }
+      var midTarget = la >> 1, bestKey = null, bestDist = 1e9;
+      for (var k in freqA) {
+        if (freqA[k] === 1 && freqB[k] === 1) {
+          var dist = Math.abs(idxA[k] - midTarget);
+          if (dist < bestDist) { bestDist = dist; bestKey = k; }
+        }
+      }
+      if (bestKey !== null) {
+        var splitA = idxA[bestKey], splitB = idxB[bestKey];
+        var left = diffMiddleSpan(arrA.slice(0, splitA), arrB.slice(0, splitB), baseOldLn, baseNewLn);
+        var center = [{ type: "ctx", oldLn: baseOldLn + splitA, newLn: baseNewLn + splitB, text: arrA[splitA] }];
+        var right = diffMiddleSpan(arrA.slice(splitA + 1), arrB.slice(splitB + 1), baseOldLn + splitA + 1, baseNewLn + splitB + 1);
+        return left.concat(center, right);
+      }
+
+      // Fallback direct block replacement
+      var fb = [];
+      for (var d = 0; d < la; d++) fb.push({ type: "del", oldLn: baseOldLn + d, newLn: null, text: arrA[d] });
+      for (var a2 = 0; a2 < lb; a2++) fb.push({ type: "add", oldLn: null, newLn: baseNewLn + a2, text: arrB[a2] });
+      return fb;
+    }
+
+    function extractDiffHunks(ops, contextLines) {
+      var added = 0, removed = 0;
+      var changeIndices = [];
+      for (var i = 0; i < ops.length; i++) {
+        if (ops[i].type === "add") { added++; changeIndices.push(i); }
+        else if (ops[i].type === "del") { removed++; changeIndices.push(i); }
+      }
+      if (!changeIndices.length) return { added: 0, removed: 0, hunks: [] };
+
+      var hunks = [];
+      var curStart = Math.max(0, changeIndices[0] - contextLines);
+      var curEnd = Math.min(ops.length - 1, changeIndices[0] + contextLines);
+
+      for (var c = 1; c < changeIndices.length; c++) {
+        var idx = changeIndices[c];
+        var s = Math.max(0, idx - contextLines);
+        var e = Math.min(ops.length - 1, idx + contextLines);
+        if (s <= curEnd + 1) {
+          curEnd = Math.max(curEnd, e);
+        } else {
+          hunks.push(ops.slice(curStart, curEnd + 1));
+          curStart = s;
+          curEnd = e;
+        }
+      }
+      hunks.push(ops.slice(curStart, curEnd + 1));
+      return { added: added, removed: removed, hunks: hunks };
+    }
+
+    /* ==========================================================================
+     * 6. AI SEARCH/REPLACE & UNIFIED DIFF BLOCK PARSER
+     * ========================================================================== */
+    function parseAiPatchText(rawText) {
+      var text = String(rawText || "").replace(/\r\n/g, "\n");
+      var parsedCards = [];
+
+      // Format 1: <<<<<<< SEARCH ... ======= ... >>>>>>> REPLACE (handles empty replacements with 0 newlines cleanly!)
+      var srRx = /<{5,9}\s*(?:SEARCH|FIND|ORIGINAL)[^\n]*\r?\n([\s\S]*?)\r?\n={5,9}\r?\n([\s\S]*?)(?:\r?\n)?^>{5,9}\s*(?:REPLACE|UPDATED|NEW)?[^\n]*/gim;
+      var m;
+      while ((m = srRx.exec(text)) !== null) {
+        var targetPart = m[1];
+        var repPart = m[2];
+        parsedCards.push({
+          op: repPart.trim() === "" ? "delete" : "replace",
+          target: targetPart,
+          replacement: repPart
+        });
+      }
+      if (parsedCards.length > 0) return parsedCards;
+
+      // Format 2: --- FIND --- ... --- REPLACE --- ... --- END ---
+      var frRx = /---\s*(?:FIND|SEARCH)\s*---\n([\s\S]*?)\n---\s*(?:REPLACE|WITH)\s*---\n([\s\S]*?)(?=\n---\s*(?:END|FIND|SEARCH)\s*---|$)/gi;
+      while ((m = frRx.exec(text)) !== null) {
+        parsedCards.push({
+          op: m[2].trim() === "" ? "delete" : "replace",
+          target: m[1],
+          replacement: m[2]
+        });
+      }
+      if (parsedCards.length > 0) return parsedCards;
+
+      // Format 2B: DQF Surgical Comment Style (`// REPLACE FROM:` ... `// TO:` or `// ... REPLACE:` ... `// WITH:`)
+      var dqfRx = /(?:^|\n)\s*\/\/[^\n]*\bREPLACE(?:\s+FROM)?\s*:[^\n]*\n([\s\S]*?)\n\s*\/\/\s*(?:TO|WITH)\b[^\n]*\n([\s\S]*?)(?=\n\s*\/\/\s*(?:={5,}|\d+\.\s+|PATCH\b|REPLACE\b)|$)/gi;
+      while ((m = dqfRx.exec(text)) !== null) {
+        parsedCards.push({
+          op: m[2].trim() === "" ? "delete" : "replace",
+          target: m[1],
+          replacement: m[2]
+        });
+      }
+      if (parsedCards.length > 0) return parsedCards;
+
+      // Format 3: Unified Diff @@ -a,b +c,d @@ hunks
+      if (/^@@\s+-\d+/m.test(text)) {
+        var lines = text.split("\n");
+        var i = 0;
+        while (i < lines.length) {
+          if (lines[i].indexOf("@@ ") === 0) {
+            i++;
+            var oldBlock = [], newBlock = [];
+            while (i < lines.length && lines[i].indexOf("@@ ") !== 0 && lines[i].indexOf("diff --git") !== 0 && lines[i].indexOf("--- ") !== 0) {
+              var ln = lines[i];
+              if (ln.indexOf("+++ ") === 0 || ln.indexOf("\\ No newline") === 0) { i++; continue; }
+              if (ln.charAt(0) === "-") oldBlock.push(ln.slice(1));
+              else if (ln.charAt(0) === "+") newBlock.push(ln.slice(1));
+              else if (ln.charAt(0) === " ") { oldBlock.push(ln.slice(1)); newBlock.push(ln.slice(1)); }
+              i++;
+            }
+            if (oldBlock.length > 0) {
+              parsedCards.push({
+                op: newBlock.length === 0 ? "delete" : "replace",
+                target: oldBlock.join("\n"),
+                replacement: newBlock.join("\n")
+              });
+            }
+            continue;
+          }
+          i++;
+        }
+      }
+
+      return parsedCards;
+    }
+
+    /* ==========================================================================
+     * 7. APPLICATION STATE & UI RENDERING CONTROLLERS
+     * ========================================================================== */
+    var app = {
+      filename: "no_file_loaded.html",
+      sourceCode: "",
+      isSampleBuffer: true,
+      symbols: [],
+      patchQueue: [],
+      nextCardId: 1,
+      lastDryRun: null,
+      userJsonProtected: false,
+      stagedBundle: null,
+      snapshots: [],
+      snapCursor: -1,
+      // Inspector state
+      inspWindowStart: 1,
+      inspWindowSize: 400,
+      inspClickAnchor: null,
+      inspHits: [],
+      inspHitIdx: 0
+    };
+
+    function updateStagedBannerUI() {
+      var ban = $("stagedBundleBanner"), msg = $("stagedBundleMsg");
+      if (!ban || !msg) return;
+      if (app.stagedBundle) {
+        var tf = app.stagedBundle.targetFile ? (" for '" + app.stagedBundle.targetFile + "'") : "";
+        var cnt = Array.isArray(app.stagedBundle.patches) ? app.stagedBundle.patches.length : 0;
+        msg.textContent = "⏳ Staged JSON Bundle (" + cnt + " patch" + (cnt === 1 ? "" : "es") + tf + ") — Open or drop your source file now to auto-apply!";
+        ban.classList.remove("hidden");
+      } else {
+        ban.classList.add("hidden");
+      }
+    }
+
+    function setRecipeBoxBadge(mode, text) {
+      var b = $("recipeBoxStatusBadge");
+      if (!b) return;
+      b.textContent = text;
+      b.className = "badge mono " + (mode === "protected" ? "b-amb" : (mode === "synced" ? "b-em" : "b-cyan"));
+    }
+
+    function pushSnapshot(label, code) {
+      // Truncate redo tail if branching after an undo
+      if (app.snapCursor < app.snapshots.length - 1) {
+        app.snapshots = app.snapshots.slice(0, app.snapCursor + 1);
+      }
+      var clean = String(code || "").replace(/\r\n/g, "\n");
+      app.snapshots.push({
+        id: app.snapshots.length + 1,
+        time: new Date().toLocaleTimeString(),
+        label: label,
+        lines: clean.split("\n").length,
+        bytes: new Blob([clean]).size,
+        hash: fnv1a32Hex(clean),
+        code: clean
+      });
+      if (app.snapshots.length > 30) app.snapshots.shift();
+      app.snapCursor = app.snapshots.length - 1;
+      updateUndoRedoButtons();
+      renderSnapshotsTab();
+    }
+
+    function updateUndoRedoButtons() {
+      $("btnUndoCommit").disabled = app.snapCursor <= 0;
+      $("btnRedoCommit").disabled = app.snapCursor >= app.snapshots.length - 1;
+      $("tabHistoryBtn").textContent = "⏪ 3. Snapshots & Recipes (" + app.snapshots.length + ")";
+    }
+
+    function setSourceCode(newCode, filename, snapLabel, isSampleFlag) {
+      app.sourceCode = String(newCode || "").replace(/\r\n/g, "\n");
+      app.isSampleBuffer = Boolean(isSampleFlag);
+      if (filename) {
+        app.filename = filename;
+        $("fileNameInput").value = filename;
+      }
+      // If switching to a real user file, purge any lingering Sample Demo cards automatically
+      if (!isSampleFlag && app.patchQueue.length > 0 && app.patchQueue.every(function (c) { return c._isSampleDemo; })) {
+        app.patchQueue = [];
+        renderPatchCards();
+      }
+      $("rawSourceTextarea").value = app.sourceCode;
+      if (snapLabel) pushSnapshot(snapLabel, app.sourceCode);
+      refreshSourceTelemetryAndOutline();
+
+      // ORDER-INDEPENDENT AUTO-PATCH:
+      // 1. If user pasted JSON into Tab 3 box FIRST (without clicking Execute) and hasn't staged it yet, try staging it now!
+      if (!isSampleFlag && !app.stagedBundle && app.userJsonProtected && $("recipeJsonPreview")) {
+        var rawBox = $("recipeJsonPreview").value.trim();
+        var detBox = tryParseAutoPatchBundle(rawBox, "recipeBox.json");
+        if (detBox && detBox.bundle) {
+          app.stagedBundle = detBox.bundle;
+        }
+      }
+
+      // 2. If a bundle was staged FIRST (via Drop, Paste, or Tab 3 JSON box), auto-execute it against the newly loaded source file!
+      if (!isSampleFlag && app.stagedBundle) {
+        var pending = app.stagedBundle;
+        app.stagedBundle = null;
+        updateStagedBannerUI();
+        executePatchBundleObject(pending, "Staged Bundle", true);
+        return;
+      }
+
+      runDryRunAndRender();
+      renderInspectorViewport();
+    }
+
+    function refreshSourceTelemetryAndOutline() {
+      var code = app.sourceCode;
+      var lines = code.split("\n");
+      var bytes = new Blob([code]).size;
+      var kb = (bytes / 1024).toFixed(1);
+      var lang = detectLanguage(app.filename, code);
+      var hash = fnv1a32Hex(code);
+      var audit = auditSyntaxBalance(code, lang);
+
+      $("hdrFileBadge").textContent = app.filename;
+      $("hdrStatsBadge").textContent = lines.length.toLocaleString() + " lines • " + kb + " KB";
+      $("hdrHashBadge").textContent = "FNV32: #" + hash;
+      $("hdrLangBadge").textContent = lang;
+
+      if (audit.ok) {
+        $("hdrBalanceBadge").textContent = "Syntax Guard: Balanced ✓";
+        $("hdrBalanceBadge").className = "badge b-em";
+        $("guardOverallPill").textContent = "ALL BALANCED ✓";
+        $("guardOverallPill").className = "badge b-em";
+      } else {
+        $("hdrBalanceBadge").textContent = "Syntax Alert: " + audit.issues.join(", ");
+        $("hdrBalanceBadge").className = "badge b-rose";
+        $("guardOverallPill").textContent = "IMBALANCE !";
+        $("guardOverallPill").className = "badge b-rose";
+      }
+
+      $("guardDetailGrid").innerHTML = [
+        '<div>Braces <code>{ }</code>: <strong style="color:' + (audit.braces === 0 ? "var(--emerald)" : "var(--rose)") + ';">' + (audit.braces === 0 ? "0 ✓" : audit.braces) + "</strong></div>",
+        '<div>Parens <code>( )</code>: <strong style="color:' + (audit.parens === 0 ? "var(--emerald)" : "var(--rose)") + ';">' + (audit.parens === 0 ? "0 ✓" : audit.parens) + "</strong></div>",
+        '<div>Brackets <code>[ ]</code>: <strong style="color:' + (audit.brackets === 0 ? "var(--emerald)" : "var(--rose)") + ';">' + (audit.brackets === 0 ? "0 ✓" : audit.brackets) + "</strong></div>",
+        '<div><code>&lt;script&gt;</code>: <strong style="color:' + (audit.scriptDelta === 0 ? "var(--emerald)" : "var(--rose)") + ';">' + audit.scriptOpen + "/" + audit.scriptClose + "</strong></div>"
+      ].join("");
+
+      app.symbols = scanCodeOutline(code);
+      renderSymbolOutline();
+    }
+
+    function renderSymbolOutline() {
+      var filter = ($("symbolFilterInput").value || "").trim().toLowerCase();
+      var list = app.symbols.filter(function (s) {
+        return !filter || s.label.toLowerCase().indexOf(filter) !== -1 || s.kind.toLowerCase().indexOf(filter) !== -1;
+      });
+      $("symbolCountBadge").textContent = String(list.length);
+
+      var box = $("symbolListBox");
+      if (!list.length) {
+        box.innerHTML = '<div style="color:var(--muted);font-size:11px;padding:8px;text-align:center;">No matching landmarks detected.</div>';
+        return;
+      }
+
+      var kindBadgeMap = { SEC: "b-amb", HTML: "b-cyan", CART: "b-vio", FN: "b-em", CLS: "b-vio", PY: "b-em" };
+      box.innerHTML = list.map(function (sym, idx) {
+        var bCls = kindBadgeMap[sym.kind] || "";
+        return (
+          '<div class="sym-item">' +
+            '<span class="badge ' + bCls + '" style="font-size:9.5px;padding:1px 5px;">' + escHtml(sym.kind) + '</span>' +
+            '<span class="sym-name" data-sym-jump="' + idx + '" title="Jump to Line ' + sym.startLine + '">' + escHtml(sym.label) + '</span>' +
+            '<span style="color:var(--muted);font-size:10px;">L' + sym.startLine + '</span>' +
+            '<button type="button" class="badge b-cyan" data-sym-grab="' + idx + '" style="cursor:pointer;font-size:9.8px;" title="Auto-load entire block L' + sym.startLine + '..' + sym.endLine + ' into a Patch Card">Grab {…}</button>' +
+          '</div>'
+        );
+      }).join("");
+
+      var jumpEls = box.querySelectorAll("[data-sym-jump]");
+      for (var j = 0; j < jumpEls.length; j++) {
+        (function (node) {
+          node.addEventListener("click", function () {
+            var s = list[parseInt(node.getAttribute("data-sym-jump"), 10)];
+            if (!s) return;
+            jumpInspectorToLine(s.startLine, s.endLine);
+            switchTab("inspector");
+          });
+        })(jumpEls[j]);
+      }
+
+      var grabEls = box.querySelectorAll("[data-sym-grab]");
+      for (var g = 0; g < grabEls.length; g++) {
+        (function (node) {
+          node.addEventListener("click", function () {
+            var s = list[parseInt(node.getAttribute("data-sym-grab"), 10)];
+            if (!s) return;
+            grabLineRangeIntoPatchCard(s.startLine, s.endLine, "replace", s.label);
+          });
+        })(grabEls[g]);
+      }
+    }
+
+    /* ==========================================================================
+     * 8. PATCH QUEUE DOM BUILDER & LIVE EVENT BINDING
+     * ========================================================================== */
+    function renderPatchCards() {
+      var container = $("patchCardsContainer");
+      if (!app.patchQueue.length) {
+        container.innerHTML = '<div class="sub mono" style="text-align:center;color:var(--muted);padding:18px;">Queue is empty — click <strong>+ Add Change</strong>, grab a function from the <strong>Auto-Outline</strong>, or paste an AI diff!</div>';
+        return;
+      }
+
+      container.innerHTML = app.patchQueue.map(function (c, idx) {
+        var isLineRange = c.op === "line_range";
+        var isSpan = c.matchMode === "span_anchors";
+        var hideRep = c.op === "delete";
+
+        return (
+          '<div class="patch-card' + (c.enabled ? "" : " disabled-card") + '" id="pcard-' + c.id + '">' +
+            '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">' +
+              '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">' +
+                '<label class="mono" style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;color:var(--cyan);cursor:pointer;">' +
+                  '<input type="checkbox" data-act="toggle" data-id="' + c.id + '"' + (c.enabled ? " checked" : "") + ' />' +
+                  'Patch #' + (idx + 1) +
+                '</label>' +
+                '<select class="mono" data-act="op" data-id="' + c.id + '" style="width:auto;padding:4px 8px;font-size:11.2px;color:var(--amber);font-weight:700;">' +
+                  '<option value="replace"' + (c.op === "replace" ? " selected" : "") + '>🔄 Replace Block</option>' +
+                  '<option value="insert_before"' + (c.op === "insert_before" ? " selected" : "") + '>⬆️ Insert Before Anchor</option>' +
+                  '<option value="insert_after"' + (c.op === "insert_after" ? " selected" : "") + '>⬇️ Insert After Anchor</option>' +
+                  '<option value="delete"' + (c.op === "delete" ? " selected" : "") + '>🗑️ Remove / Delete Block</option>' +
+                  '<option value="line_range"' + (c.op === "line_range" ? " selected" : "") + '>📏 Replace Line Range (L1..L2)</option>' +
+                '</select>' +
+                '<span id="pmatch-badge-' + c.id + '" class="badge mono">Checking...</span>' +
+              '</div>' +
+
+              '<div style="display:flex;gap:5px;align-items:center;">' +
+                '<button type="button" class="btn-sec mono" data-act="dup" data-id="' + c.id + '" style="padding:3px 8px;font-size:10.5px;">Duplicate</button>' +
+                '<button type="button" class="btn-stop mono" data-act="del" data-id="' + c.id + '" style="padding:3px 8px;font-size:10.5px;">✕ Remove</button>' +
+              '</div>' +
+            '</div>' +
+
+            (isLineRange
+              ? (
+                '<div class="row-2 mono" style="margin-bottom:8px;">' +
+                  '<div><label class="lbl">Start Line #</label><input type="number" min="1" data-act="startLine" data-id="' + c.id + '" value="' + (c.startLine || 1) + '" /></div>' +
+                  '<div><label class="lbl">End Line # (Inclusive)</label><input type="number" min="1" data-act="endLine" data-id="' + c.id + '" value="' + (c.endLine || 5) + '" /></div>' +
+                '</div>'
+              )
+              : (
+                '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:7px;">' +
+                  '<div style="flex:1;min-width:190px;">' +
+                    '<select class="mono" data-act="matchMode" data-id="' + c.id + '" style="padding:4px 8px;font-size:11px;">' +
+                      '<option value="ws_tolerant"' + (c.matchMode === "ws_tolerant" ? " selected" : "") + '>★ Whitespace-Tolerant Line Match (Recommended)</option>' +
+                      '<option value="exact"' + (c.matchMode === "exact" ? " selected" : "") + '>Exact Character Match</option>' +
+                      '<option value="span_anchors"' + (c.matchMode === "span_anchors" ? " selected" : "") + '>Start Anchor ... End Anchor Span (Skip Middle)</option>' +
+                      '<option value="regex"' + (c.matchMode === "regex" ? " selected" : "") + '>Regular Expression (/.../gm)</option>' +
+                    '</select>' +
+                  '</div>' +
+                  '<div style="min-width:140px;">' +
+                    '<select class="mono" data-act="occurrence" data-id="' + c.id + '" style="padding:4px 8px;font-size:11px;">' +
+                      '<option value="first"' + (c.occurrence === "first" ? " selected" : "") + '>1st Match Only</option>' +
+                      '<option value="all"' + (c.occurrence === "all" ? " selected" : "") + '>All Matches</option>' +
+                      '<option value="second"' + (c.occurrence === "second" ? " selected" : "") + '>2nd Match</option>' +
+                      '<option value="third"' + (c.occurrence === "third" ? " selected" : "") + '>3rd Match</option>' +
+                      '<option value="last"' + (c.occurrence === "last" ? " selected" : "") + '>Last Match</option>' +
+                    '</select>' +
+                  '</div>' +
+                  '<label class="mono" style="display:inline-flex;align-items:center;gap:5px;font-size:10.8px;color:var(--muted);cursor:pointer;">' +
+                    '<input type="checkbox" data-act="autoIndent" data-id="' + c.id + '"' + (c.autoIndent ? " checked" : "") + ' />' +
+                    'Auto-Align Indent' +
+                  '</label>' +
+                '</div>'
+              )
+            ) +
+
+            '<div class="' + (hideRep || isLineRange ? "" : "row-2") + '">' +
+              (isLineRange ? "" : (
+                '<div>' +
+                  '<label class="lbl" style="color:var(--cyan);">' + (isSpan ? "Start Anchor Line(s) to Locate" : "Target / Anchor Block to Locate") + '</label>' +
+                  '<textarea class="mono" rows="' + (isSpan ? 2 : 4) + '" data-act="target" data-id="' + c.id + '" placeholder="Paste target lines to find..." style="font-size:11.2px;line-height:1.42;white-space:pre;" spellcheck="false">' + escHtml(c.target) + '</textarea>' +
+                  (isSpan ? (
+                    '<label class="lbl" style="color:var(--cyan);margin-top:5px;">End Anchor Line(s) (Inclusive)</label>' +
+                    '<textarea class="mono" rows="2" data-act="endAnchor" data-id="' + c.id + '" placeholder="Paste closing anchor line(s)..." style="font-size:11.2px;line-height:1.42;white-space:pre;" spellcheck="false">' + escHtml(c.endAnchor || "") + '</textarea>'
+                  ) : "") +
+                '</div>'
+              )) +
+
+              (hideRep ? "" : (
+                '<div>' +
+                  '<label class="lbl" style="color:var(--emerald);">' + (c.op.indexOf("insert") === 0 ? "Code Block to Insert" : "Replacement Code Block") + '</label>' +
+                  '<textarea class="mono" rows="' + (isSpan ? 5 : 4) + '" data-act="replacement" data-id="' + c.id + '" placeholder="Paste new replacement/insertion code..." style="font-size:11.2px;line-height:1.42;white-space:pre;" spellcheck="false">' + escHtml(c.replacement) + '</textarea>' +
+                '</div>'
+              )) +
+            '</div>' +
+          '</div>'
+        );
+      }).join("");
+
+      bindPatchCardEvents();
+    }
+
+    function findCardById(id) {
+      for (var i = 0; i < app.patchQueue.length; i++) {
+        if (app.patchQueue[i].id === id) return app.patchQueue[i];
+      }
+      return null;
+    }
+
+    function bindPatchCardEvents() {
+      var container = $("patchCardsContainer");
+      var controls = container.querySelectorAll("[data-act]");
+      for (var i = 0; i < controls.length; i++) {
+        (function (ctrl) {
+          var act = ctrl.getAttribute("data-act");
+          var id = parseInt(ctrl.getAttribute("data-id"), 10);
+
+          if (act === "del") {
+            ctrl.addEventListener("click", function () {
+              app.patchQueue = app.patchQueue.filter(function (c) { return c.id !== id; });
+              renderPatchCards();
+              runDryRunAndRender();
+            });
+          } else if (act === "dup") {
+            ctrl.addEventListener("click", function () {
+              var orig = findCardById(id);
+              if (!orig) return;
+              var copy = JSON.parse(JSON.stringify(orig));
+              copy.id = app.nextCardId++;
+              app.patchQueue.push(copy);
+              renderPatchCards();
+              runDryRunAndRender();
+              toast("Duplicated Patch Card!");
+            });
+          } else if (act === "toggle") {
+            ctrl.addEventListener("change", function () {
+              var c = findCardById(id);
+              if (c) { c.enabled = ctrl.checked; renderPatchCards(); runDryRunAndRender(); }
+            });
+          } else if (act === "op" || act === "matchMode") {
+            ctrl.addEventListener("change", function () {
+              var c = findCardById(id);
+              if (c) { c[act] = ctrl.value; renderPatchCards(); runDryRunAndRender(); }
+            });
+          } else if (act === "occurrence") {
+            ctrl.addEventListener("change", function () {
+              var c = findCardById(id);
+              if (c) { c.occurrence = ctrl.value; runDryRunAndRender(); }
+            });
+          } else if (act === "autoIndent") {
+            ctrl.addEventListener("change", function () {
+              var c = findCardById(id);
+              if (c) { c.autoIndent = ctrl.checked; runDryRunAndRender(); }
+            });
+          } else if (act === "target" || act === "replacement" || act === "endAnchor" || act === "startLine" || act === "endLine") {
+            ctrl.addEventListener("input", function () {
+              var c = findCardById(id);
+              if (!c) return;
+              if (act === "startLine" || act === "endLine") c[act] = parseInt(ctrl.value, 10) || 1;
+              else c[act] = ctrl.value;
+              // Update badges + dry-run diff live without rebuilding textarea focus!
+              runDryRunAndRender();
+            });
+          }
+        })(controls[i]);
+      }
+    }
+
+    /* ==========================================================================
+     * 9. DRY-RUN DIFF RENDERER (UNIFIED & SIDE-BY-SIDE) + POST-PATCH SYNTAX CHECK
+     * ========================================================================== */
+    function buildQueueBundleJsonString(activeCntOpt) {
+      var autoC = $("chkBundleAutoCommit") ? $("chkBundleAutoCommit").checked : true;
+      var autoD = $("chkBundleAutoDownload") ? $("chkBundleAutoDownload").checked : true;
+      var reqSyn = $("chkBundleRequireSyntax") ? $("chkBundleRequireSyntax").checked : true;
+      var actCnt = (activeCntOpt !== undefined) ? activeCntOpt : app.patchQueue.filter(function (c) { return c.enabled; }).length;
+      return JSON.stringify({
+        recipeVersion: "dqf-surgical-patch-v2",
+        summary: "Surgical auto-patch bundle (" + actCnt + " active op(s))",
+        targetFile: app.filename,
+        outputFile: patchedFilename(),
+        autoCommit: autoC,
+        autoDownload: autoD,
+        requireBalancedSyntax: reqSyn,
+        exportedAt: new Date().toISOString(),
+        patches: app.patchQueue.map(function (p) {
+          var cleanP = JSON.parse(JSON.stringify(p));
+          delete cleanP._isSampleDemo;
+          return cleanP;
+        })
+      }, null, 2);
+    }
+
+    function runDryRunAndRender() {
+      var sim = simulateBatchPatch(app.sourceCode, app.patchQueue);
+      app.lastDryRun = sim;
+
+      // Update per-card live match badges without losing cursor focus
+      for (var i = 0; i < sim.cardReports.length; i++) {
+        var rep = sim.cardReports[i];
+        var cardEl = $("pcard-" + rep.id);
+        var badgeEl = $("pmatch-badge-" + rep.id);
+        if (!cardEl || !badgeEl) continue;
+
+        cardEl.classList.remove("match-ok", "match-multi", "match-zero");
+        if (!rep.enabled) {
+          badgeEl.textContent = "Disabled";
+          badgeEl.className = "badge mono";
+        } else if (rep.regexError) {
+          badgeEl.textContent = "Regex Error";
+          badgeEl.className = "badge mono b-rose";
+          cardEl.classList.add("match-zero");
+        } else if (rep.totalMatches === 0) {
+          badgeEl.textContent = "0 Matches Found ✗";
+          badgeEl.className = "badge mono b-rose";
+          cardEl.classList.add("match-zero");
+        } else if (rep.totalMatches === 1) {
+          var m0 = rep.matches[0];
+          badgeEl.textContent = "1 Unique Match ✓ (L" + m0.startLine + (m0.endLine !== m0.startLine ? ".." + m0.endLine : "") + ")";
+          badgeEl.className = "badge mono b-em";
+          cardEl.classList.add("match-ok");
+        } else {
+          badgeEl.textContent = rep.totalMatches + " Matches → Applying " + rep.appliedCount;
+          badgeEl.className = "badge mono b-amb";
+          cardEl.classList.add("match-multi");
+        }
+      }
+
+      // Compute Diff Ops & Post-Patch Syntax Balance
+      var ctxLines = parseInt($("diffContextSel").value || "8", 10);
+      var viewMode = $("diffViewModeSel").value;
+      var ops = computeLineDiffOps(sim.originalCode, sim.patchedCode);
+      var hunkData = extractDiffHunks(ops, ctxLines);
+
+      var oldBytes = new Blob([sim.originalCode]).size;
+      var newBytes = new Blob([sim.patchedCode]).size;
+      var byteDiff = newBytes - oldBytes;
+
+      var lang = detectLanguage(app.filename, sim.patchedCode);
+      var postAudit = auditSyntaxBalance(sim.patchedCode, lang);
+
+      $("drMatchedStat").textContent = sim.appliedCardCount + " / " + sim.activeCardCount + " active";
+      $("drMatchedStat").style.color = (sim.appliedCardCount === sim.activeCardCount && sim.activeCardCount > 0) ? "var(--emerald)" : "var(--amber)";
+      $("drLineDelta").textContent = "+" + hunkData.added + " / -" + hunkData.removed;
+      $("drByteDelta").textContent = (byteDiff >= 0 ? "+" : "") + byteDiff.toLocaleString() + " B";
+
+      if (postAudit.ok) {
+        $("drSyntaxAudit").textContent = "Balanced ✓";
+        $("drSyntaxAudit").style.color = "var(--emerald)";
+      } else {
+        $("drSyntaxAudit").textContent = "Alert: " + postAudit.issues.join(", ");
+        $("drSyntaxAudit").style.color = "var(--rose)";
+      }
+
+      $("btnCommitPatches").disabled = !sim.changed;
+      if (!app.userJsonProtected) {
+        if (app.patchQueue.length === 0) {
+          $("recipeJsonPreview").value = "";
+          setRecipeBoxBadge("ready", "Empty — Paste .dqfpatch.json Here Anytime");
+        } else {
+          $("recipeJsonPreview").value = buildQueueBundleJsonString(sim.activeCardCount);
+          setRecipeBoxBadge("synced", "🔄 Auto-Synced from Queue (" + app.patchQueue.length + " card" + (app.patchQueue.length === 1 ? "" : "s") + ")");
+        }
+      }
+
+      var vp = $("diffViewport");
+      if (!sim.changed || !hunkData.hunks.length) {
+        vp.innerHTML = '<div style="padding:20px;text-align:center;color:var(--muted);">No net diff changes queued — edit a Patch Card above to preview live surgical hunks.</div>';
+        return;
+      }
+
+      if (viewMode === "split") {
+        vp.innerHTML = renderSideBySideHunks(hunkData.hunks);
+      } else {
+        vp.innerHTML = renderUnifiedHunks(hunkData.hunks);
+      }
+    }
+
+    function renderUnifiedHunks(hunks) {
+      var html = [];
+      for (var h = 0; h < hunks.length; h++) {
+        var hunk = hunks[h];
+        var firstOld = "—", firstNew = "—";
+        for (var k = 0; k < hunk.length; k++) {
+          if (firstOld === "—" && hunk[k].oldLn !== null) firstOld = hunk[k].oldLn;
+          if (firstNew === "—" && hunk[k].newLn !== null) firstNew = hunk[k].newLn;
+        }
+        html.push('<div class="diff-hunk-hdr">@@ Hunk #' + (h + 1) + ' • Source Line ' + firstOld + ' → Patched Line ' + firstNew + ' (' + hunk.length + ' lines shown) @@</div>');
+        for (var r = 0; r < hunk.length; r++) {
+          var row = hunk[r];
+          var cls = row.type === "add" ? "diff-add" : (row.type === "del" ? "diff-del" : "diff-ctx");
+          var sig = row.type === "add" ? "+" : (row.type === "del" ? "-" : " ");
+          html.push(
+            '<div class="diff-row ' + cls + '">' +
+              '<span class="diff-ln">' + (row.oldLn !== null ? row.oldLn : "") + '</span>' +
+              '<span class="diff-ln">' + (row.newLn !== null ? row.newLn : "") + '</span>' +
+              '<span class="diff-sig">' + sig + '</span>' +
+              '<span class="diff-code">' + escHtml(row.text) + '</span>' +
+            '</div>'
+          );
+        }
+      }
+      return html.join("");
+    }
+
+    function renderSideBySideHunks(hunks) {
+      var html = [];
+      for (var h = 0; h < hunks.length; h++) {
+        var hunk = hunks[h];
+        html.push('<div class="diff-hunk-hdr">@@ Side-by-Side Hunk #' + (h + 1) + ' (Left: Current Source | Right: Patched Result) @@</div>');
+        var i = 0;
+        while (i < hunk.length) {
+          if (hunk[i].type === "ctx") {
+            html.push(
+              '<div class="sbs-grid">' +
+                '<div class="sbs-cell diff-ctx"><span class="diff-ln">' + hunk[i].oldLn + '</span><span class="diff-code">' + escHtml(hunk[i].text) + '</span></div>' +
+                '<div class="sbs-cell diff-ctx"><span class="diff-ln">' + hunk[i].newLn + '</span><span class="diff-code">' + escHtml(hunk[i].text) + '</span></div>' +
+              '</div>'
+            );
+            i++;
+          } else {
+            var dels = [], adds = [];
+            while (i < hunk.length && hunk[i].type === "del") { dels.push(hunk[i]); i++; }
+            while (i < hunk.length && hunk[i].type === "add") { adds.push(hunk[i]); i++; }
+            var mx = Math.max(dels.length, adds.length);
+            for (var k = 0; k < mx; k++) {
+              var dl = dels[k], ad = adds[k];
+              html.push(
+                '<div class="sbs-grid">' +
+                  (dl ? ('<div class="sbs-cell diff-del"><span class="diff-ln">' + dl.oldLn + '</span><span class="diff-code">- ' + escHtml(dl.text) + '</span></div>')
+                      : '<div class="sbs-cell" style="background:rgba(15,23,42,0.4);"><span class="diff-ln"></span><span class="diff-code"></span></div>') +
+                  (ad ? ('<div class="sbs-cell diff-add"><span class="diff-ln">' + ad.newLn + '</span><span class="diff-code">+ ' + escHtml(ad.text) + '</span></div>')
+                      : '<div class="sbs-cell" style="background:rgba(15,23,42,0.4);"><span class="diff-ln"></span><span class="diff-code"></span></div>') +
+                '</div>'
+              );
+            }
+          }
+        }
+      }
+      return html.join("");
+    }
+
+    /* ==========================================================================
+     * 10. TAB 2: WINDOWED LINE INSPECTOR & 1-CLICK BLOCK GRABBER
+     * ========================================================================== */
+    function renderInspectorViewport() {
+      var lines = app.sourceCode.split("\n");
+      var total = lines.length;
+      var sLn = Math.max(1, Math.min(total, app.inspWindowStart));
+      var eLn = Math.min(total, sLn + app.inspWindowSize - 1);
+      app.inspWindowStart = sLn;
+
+      $("inspWindowBadge").textContent = "Lines " + sLn + ".." + eLn + " of " + total.toLocaleString();
+      $("btnPrevWin").disabled = sLn <= 1;
+      $("btnNextWin").disabled = eLn >= total;
+
+      var rStart = parseInt($("inspRangeStart").value, 10) || 0;
+      var rEnd = parseInt($("inspRangeEnd").value, 10) || 0;
+      var q = ($("inspSearchInput").value || "").trim().toLowerCase();
+
+      var html = [];
+      for (var ln = sLn; ln <= eLn; ln++) {
+        var txt = lines[ln - 1];
+        var isSel = ln >= Math.min(rStart, rEnd) && ln <= Math.max(rStart, rEnd);
+        var isHit = q.length > 0 && txt.toLowerCase().indexOf(q) !== -1;
+        var cls = "code-line" + (isSel ? " sel-line" : "") + (isHit ? " hit-line" : "");
+        html.push(
+          '<div class="' + cls + '" data-ln="' + ln + '">' +
+            '<span class="code-ln">' + ln + '</span>' +
+            '<span class="code-txt">' + escHtml(txt) + '</span>' +
+          '</div>'
+        );
+      }
+
+      var vp = $("inspectorViewport");
+      vp.innerHTML = html.join("");
+
+      var rows = vp.querySelectorAll(".code-line");
+      for (var i = 0; i < rows.length; i++) {
+        (function (rowEl) {
+          rowEl.addEventListener("click", function (ev) {
+            var clickedLn = parseInt(rowEl.getAttribute("data-ln"), 10);
+            if (ev.shiftKey && app.inspClickAnchor !== null) {
+              $("inspRangeStart").value = String(Math.min(app.inspClickAnchor, clickedLn));
+              $("inspRangeEnd").value = String(Math.max(app.inspClickAnchor, clickedLn));
+            } else if (app.inspClickAnchor === null) {
+              app.inspClickAnchor = clickedLn;
+              $("inspRangeStart").value = String(clickedLn);
+              $("inspRangeEnd").value = String(clickedLn);
+            } else {
+              $("inspRangeStart").value = String(Math.min(app.inspClickAnchor, clickedLn));
+              $("inspRangeEnd").value = String(Math.max(app.inspClickAnchor, clickedLn));
+              app.inspClickAnchor = null;
+            }
+            renderInspectorViewport();
+          });
+        })(rows[i]);
+      }
+    }
+
+    function jumpInspectorToLine(startLn, endLn) {
+      var lines = app.sourceCode.split("\n");
+      var s = Math.max(1, Math.min(lines.length, startLn));
+      var e = Math.max(s, Math.min(lines.length, endLn || s));
+      $("inspRangeStart").value = String(s);
+      $("inspRangeEnd").value = String(e);
+      app.inspWindowStart = Math.max(1, s - 15);
+      renderInspectorViewport();
+    }
+
+    function grabLineRangeIntoPatchCard(sLine, eLine, mode, labelHint) {
+      var lines = app.sourceCode.split("\n");
+      var s = Math.max(1, Math.min(lines.length, sLine));
+      var e = Math.max(s, Math.min(lines.length, eLine));
+      var snippet = lines.slice(s - 1, e).join("\n");
+
+      var newCard = {
+        id: app.nextCardId++,
+        enabled: true,
+        op: mode === "line_range" ? "line_range" : "replace",
+        matchMode: "ws_tolerant",
+        occurrence: "first",
+        autoIndent: true,
+        startLine: s,
+        endLine: e,
+        target: snippet,
+        endAnchor: "",
+        replacement: snippet
+      };
+      app.patchQueue.push(newCard);
+      renderPatchCards();
+      runDryRunAndRender();
+      switchTab("workbench");
+      toast("Grabbed L" + s + ".." + e + (labelHint ? " (" + labelHint + ")" : "") + " into Patch #" + app.patchQueue.length + "!");
+    }
+
+    /* ==========================================================================
+     * 11. TAB 3: SNAPSHOT TIMELINE RENDERER
+     * ========================================================================== */
+    function renderSnapshotsTab() {
+      var box = $("snapshotListBox");
+      if (!box) return;
+      if (!app.snapshots.length) {
+        box.innerHTML = '<div class="sub mono" style="color:var(--muted);">No snapshots yet.</div>';
+        return;
+      }
+      box.innerHTML = app.snapshots.slice().reverse().map(function (sn, revIdx) {
+        var realIdx = app.snapshots.length - 1 - revIdx;
+        var isCur = realIdx === app.snapCursor;
+        return (
+          '<div class="sub mono" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;' + (isCur ? "border-color:var(--emerald);background:rgba(52,211,153,0.08);" : "") + '">' +
+            '<div>' +
+              '<div style="font-weight:700;color:' + (isCur ? "var(--emerald)" : "#fff") + ';">' +
+                (isCur ? "★ ACTIVE: " : "") + escHtml(sn.label) +
+              '</div>' +
+              '<div style="font-size:10.4px;color:var(--muted);margin-top:2px;">' +
+                sn.time + " • " + sn.lines.toLocaleString() + " lines • #" + sn.hash +
+              '</div>' +
+            '</div>' +
+            '<button type="button" class="btn-sec mono" data-restore-idx="' + realIdx + '"' + (isCur ? " disabled" : "") + '>Restore</button>' +
+          '</div>'
+        );
+      }).join("");
+
+      var btns = box.querySelectorAll("[data-restore-idx]");
+      for (var i = 0; i < btns.length; i++) {
+        (function (b) {
+          b.addEventListener("click", function () {
+            var idx = parseInt(b.getAttribute("data-restore-idx"), 10);
+            var snap = app.snapshots[idx];
+            if (!snap) return;
+            app.snapCursor = idx;
+            app.sourceCode = snap.code;
+            $("rawSourceTextarea").value = app.sourceCode;
+            updateUndoRedoButtons();
+            refreshSourceTelemetryAndOutline();
+            runDryRunAndRender();
+            renderInspectorViewport();
+            renderSnapshotsTab();
+            toast("Restored snapshot: " + snap.label);
+          });
+        })(btns[i]);
+      }
+    }
+
+    /* ==========================================================================
+     * 12. NAVIGATION & GLOBAL EVENT WIRING
+     * ========================================================================== */
+    function switchTab(tabId) {
+      var tabs = ["workbench", "inspector", "history"];
+      for (var i = 0; i < tabs.length; i++) {
+        $("tab-" + tabs[i]).classList.toggle("hidden", tabs[i] !== tabId);
+      }
+      var btns = document.querySelectorAll(".tab-btn");
+      for (var b = 0; b < btns.length; b++) {
+        btns[b].classList.toggle("active", btns[b].getAttribute("data-tab") === tabId);
+      }
+      if (tabId === "inspector") renderInspectorViewport();
+      if (tabId === "history") renderSnapshotsTab();
+    }
+
+    var linkedFileHandle = null;
+
+    async function writeToLinkedDiskOrDownload(outFilename, content) {
+      if (linkedFileHandle && typeof linkedFileHandle.createWritable === "function") {
+        try {
+          var writable = await linkedFileHandle.createWritable();
+          await writable.write(content);
+          await writable.close();
+          toast("💾 Wrote patched output directly to linked disk file (" + linkedFileHandle.name + ")!");
+          return;
+        } catch (wErr) {
+          toast("Disk writeback fell back to download: " + wErr.message);
+        }
+      }
+      downloadBlob(outFilename, content, "text/plain;charset=utf-8");
+      toast("⬇ Auto-downloaded patched file: " + outFilename + "!");
+    }
+
+    // Detects whether a dropped/pasted string is an AI Auto-Patch Bundle (.dqfpatch.json) or raw SEARCH/REPLACE diff!
+    function tryParseAutoPatchBundle(content, fileNameHint) {
+      var trim = String(content || "").trim();
+      var fn = String(fileNameHint || "").toLowerCase();
+
+      // Strip ```json ... ``` markdown fences if pasted directly from AI chat!
+      var unfenced = trim.replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, "$1").trim();
+
+      if (unfenced.charAt(0) === "{") {
+        try {
+          var obj = JSON.parse(unfenced);
+          if (obj && Array.isArray(obj.patches) && (obj.recipeVersion || fn.indexOf("patch") !== -1 || obj.autoCommit !== undefined)) {
+            return { kind: "json_bundle", bundle: obj };
+          }
+        } catch (_) {}
+      }
+
+      // Also auto-detect dropped `.patch` / `.diff` files or pure `<<<<<<< SEARCH` blocks!
+      if (fn.endsWith(".patch") || fn.endsWith(".diff") || /^<{5,9}\s*(?:SEARCH|FIND)\b/m.test(unfenced)) {
+        var blocks = parseAiPatchText(unfenced);
+        if (blocks.length > 0) {
+          return {
+            kind: "diff_bundle",
+            bundle: {
+              recipeVersion: "dqf-surgical-patch-v2",
+              summary: "Auto-parsed AI SEARCH/REPLACE diff (" + blocks.length + " block(s))",
+              outputFile: patchedFilename(),
+              autoCommit: true,
+              autoDownload: false,
+              requireBalancedSyntax: true,
+              patches: blocks
+            }
+          };
+        }
+      }
+      return null;
+    }
+
+    function executePatchBundleObject(bundle, sourceLabel, fromStagedLoad) {
+      var list = Array.isArray(bundle) ? bundle : (bundle && Array.isArray(bundle.patches) ? bundle.patches : null);
+      if (!list || !list.length) throw new Error("Bundle contains 0 patch operations.");
+
+      // Preserve exact bundle JSON in Tab 3 box & mark protected so loading a source file NEVER wipes it!
+      if ($("recipeJsonPreview")) {
+        $("recipeJsonPreview").value = JSON.stringify(bundle, null, 2);
+        app.userJsonProtected = true;
+        setRecipeBoxBadge("protected", "📌 Loaded Bundle JSON (Protected across file loads)");
+      }
+
+      app.patchQueue = list.map(function (p) {
+        return {
+          id: app.nextCardId++,
+          enabled: p.enabled !== false,
+          op: p.op || "replace",
+          matchMode: p.matchMode || "ws_tolerant",
+          occurrence: p.occurrence || "first",
+          autoIndent: p.autoIndent !== false,
+          startLine: p.startLine || 1,
+          endLine: p.endLine || 5,
+          target: String(p.target || ""),
+          endAnchor: String(p.endAnchor || ""),
+          replacement: String(p.replacement || "")
+        };
+      });
+
+      renderPatchCards();
+      runDryRunAndRender();
+      switchTab("workbench");
+
+      var sim = app.lastDryRun;
+      var allMatched = sim && sim.activeCardCount > 0 && (sim.appliedCardCount === sim.activeCardCount);
+
+      // If user loaded/pasted the JSON bundle FIRST before opening any source file (or while another file is open and 0 cards match):
+      var noSourceYet = (!app.sourceCode.trim() || app.isSampleBuffer) && (!bundle.targetFile || bundle.targetFile !== app.filename);
+      var wrongTargetLoaded = (!fromStagedLoad && !allMatched && bundle.targetFile && bundle.targetFile !== app.filename);
+      if (noSourceYet || wrongTargetLoaded) {
+        app.stagedBundle = bundle;
+        updateStagedBannerUI();
+        var waitTarget = bundle.targetFile ? ("'" + bundle.targetFile + "'") : "your target source file";
+        toast("⏳ Staged " + list.length + " patch(es)! Now open or drop " + waitTarget + " to auto-apply.");
+        return;
+      }
+
+      if (bundle.targetFile && bundle.targetFile !== app.filename) {
+        toast("⚠️ Target note: Bundle lists '" + bundle.targetFile + "', applying against '" + app.filename + "'...");
+      }
+      if (bundle.expectedHash) {
+        var curHash = fnv1a32Hex(app.sourceCode).toUpperCase();
+        var expHash = String(bundle.expectedHash).replace(/^#/, "").toUpperCase();
+        if (curHash !== expHash) {
+          toast("⚠️ Hash notice: Source is #" + curHash + " (bundle expected #" + expHash + ") — checking matches...");
+        }
+      }
+
+      var lang = detectLanguage(app.filename, sim ? sim.patchedCode : app.sourceCode);
+      var postAudit = auditSyntaxBalance(sim ? sim.patchedCode : app.sourceCode, lang);
+      var requireSyn = bundle.requireBalancedSyntax !== false;
+
+      if (!bundle.autoCommit) {
+        app.stagedBundle = null;
+        updateStagedBannerUI();
+        toast("📋 Loaded " + app.patchQueue.length + " patch card(s) into Dry-Run Preview!");
+        return;
+      }
+
+      if (!allMatched) {
+        toast("🛑 Auto-Commit paused: only " + (sim ? sim.appliedCardCount : 0) + "/" + (sim ? sim.activeCardCount : 0) + " cards matched '" + app.filename + "'! Inspect red card(s).");
+        return;
+      }
+      if (requireSyn && !postAudit.ok) {
+        toast("🛑 Auto-Commit halted by Syntax Guard (" + postAudit.issues.join(", ") + ")! Review Dry-Run Diff.");
+        return;
+      }
+
+      // Safe to auto-commit!
+      app.stagedBundle = null;
+      updateStagedBannerUI();
+      app.sourceCode = sim.patchedCode;
+      $("rawSourceTextarea").value = app.sourceCode;
+      var outName = bundle.outputFile || patchedFilename();
+      if (bundle.outputFile) {
+        app.filename = bundle.outputFile;
+        $("fileNameInput").value = bundle.outputFile;
+      }
+      pushSnapshot("Auto-Patched: " + (bundle.summary || sourceLabel || (sim.appliedCardCount + " card(s)")), app.sourceCode);
+
+      // Disable one-shot committed cards so the post-commit view stays clean
+      for (var k = 0; k < app.patchQueue.length; k++) app.patchQueue[k].enabled = false;
+      setRecipeBoxBadge("synced", "✅ Committed Bundle (" + sim.appliedCardCount + " patch(es) applied)");
+      renderPatchCards();
+      refreshSourceTelemetryAndOutline();
+      runDryRunAndRender();
+      renderInspectorViewport();
+
+      if (bundle.autoDownload) {
+        writeToLinkedDiskOrDownload(outName, app.sourceCode);
+      } else {
+        toast("⚡ Auto-Committed " + sim.appliedCardCount + " surgical patch(es) (" + (bundle.summary || "Syntax Balanced ✓") + ")!");
+      }
+    }
+
+    function loadFileObject(file) {
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function (ev) {
+        var content = String(ev.target.result || "");
+        var detected = tryParseAutoPatchBundle(content, file.name);
+        if (detected) {
+          try {
+            executePatchBundleObject(detected.bundle, file.name);
+          } catch (bErr) {
+            toast("Bundle Error: " + bErr.message);
+          }
+          return;
+        }
+        setSourceCode(content, file.name, "Loaded file: " + file.name);
+        toast("Loaded source " + file.name + " (" + content.split("\n").length.toLocaleString() + " lines)!");
+      };
+      reader.readAsText(file);
+    }
+
+    function patchedFilename() {
+      var fn = ($("fileNameInput").value || app.filename || "code.html").trim();
+      var dot = fn.lastIndexOf(".");
+      if (dot > 0) return fn.slice(0, dot) + "_patched" + fn.slice(dot);
+      return fn + "_patched.txt";
+    }
+
+    function initApp() {
+      try {
+        // Tab buttons
+        var tabBtns = document.querySelectorAll(".tab-btn");
+        for (var i = 0; i < tabBtns.length; i++) {
+          (function (btn) {
+            btn.addEventListener("click", function () { switchTab(btn.getAttribute("data-tab")); });
+          })(tabBtns[i]);
+        }
+
+        // File Picker & Drag-Drop
+        $("filePickerInput").addEventListener("change", function (e) {
+          loadFileObject(e.target.files && e.target.files[0]);
+          e.target.value = "";
+        });
+
+        var dz = $("dropZone");
+        dz.addEventListener("dragover", function (e) { e.preventDefault(); dz.classList.add("dragover"); });
+        dz.addEventListener("dragleave", function () { dz.classList.remove("dragover"); });
+        dz.addEventListener("drop", function (e) {
+          e.preventDefault();
+          dz.classList.remove("dragover");
+          if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+            loadFileObject(e.dataTransfer.files[0]);
+          }
+        });
+
+        $("fileNameInput").addEventListener("input", function () {
+          app.filename = $("fileNameInput").value.trim() || "untitled.txt";
+          refreshSourceTelemetryAndOutline();
+          runDryRunAndRender();
+        });
+
+        $("btnLinkLocalFile").addEventListener("click", async function () {
+          if (typeof window.showOpenFilePicker !== "function") {
+            toast("Direct disk linking requires desktop Chrome/Edge (File System Access API). Use Open/Save in this browser.");
+            return;
+          }
+          try {
+            var handles = await window.showOpenFilePicker({ multiple: false });
+            if (!handles || !handles[0]) return;
+            linkedFileHandle = handles[0];
+            var file = await linkedFileHandle.getFile();
+            var txt = await file.text();
+            setSourceCode(txt, file.name, "Linked disk file: " + file.name);
+            $("diskLinkStatus").innerHTML = '🟢 <strong style="color:var(--emerald);">Disk-Linked: ' + escHtml(file.name) + '</strong> — dropping an AI <code>.dqfpatch.json</code> bundle writes straight to disk!';
+            toast("🔗 Linked " + file.name + " for live disk auto-patching!");
+          } catch (e) {
+            if (e && e.name !== "AbortError") toast("Disk link cancelled: " + e.message);
+          }
+        });
+
+        $("btnPasteSource").addEventListener("click", function () {
+          if (navigator.clipboard && navigator.clipboard.readText) {
+            navigator.clipboard.readText().then(function (txt) {
+              if (!txt) { toast("Clipboard is empty."); return; }
+              var detected = tryParseAutoPatchBundle(txt, "clipboard");
+              if (detected) {
+                executePatchBundleObject(detected.bundle, "Clipboard Bundle");
+                return;
+              }
+              setSourceCode(txt, app.filename, "Pasted from clipboard");
+              toast("Loaded source from clipboard!");
+            }).catch(function () {
+              $("aiImporterDrawer").classList.remove("hidden");
+              $("aiDiffInput").focus();
+              toast("Paste your AI bundle or diff into the AI Patch box on the right.");
+            });
+          } else {
+            $("rawSourceDrawer").classList.remove("hidden");
+            $("rawSourceTextarea").focus();
+            toast("Paste directly into the Raw Source Buffer box below.");
+          }
+        });
+
+        $("btnLoadSample").addEventListener("click", function () {
+          app.stagedBundle = null;
+          app.userJsonProtected = false;
+          updateStagedBannerUI();
+          app.patchQueue = createDemoPatchQueue();
+          app.nextCardId = 4;
+          renderPatchCards();
+          setSourceCode(SAMPLE_CODE, "sample_modular_app.html", "Loaded Sample Modular App", true);
+          toast("Loaded Sample App + 3 Demo Surgical Patches!");
+        });
+
+        if ($("btnClearStagedBundle")) {
+          $("btnClearStagedBundle").addEventListener("click", function () {
+            app.stagedBundle = null;
+            updateStagedBannerUI();
+            toast("Cleared staged bundle.");
+          });
+        }
+
+        $("btnToggleRawSource").addEventListener("click", function () {
+          $("rawSourceDrawer").classList.toggle("hidden");
+          $("rawSourceTextarea").value = app.sourceCode;
+        });
+
+        $("btnApplyRawEdit").addEventListener("click", function () {
+          setSourceCode($("rawSourceTextarea").value, app.filename, "Manual raw buffer edit");
+          toast("Updated source buffer!");
+        });
+
+        $("btnCopySourceNow").addEventListener("click", function () {
+          copyToClipboard(app.sourceCode, app.filename);
+        });
+        $("btnDownloadSourceNow").addEventListener("click", function () {
+          downloadBlob(app.filename, app.sourceCode, "text/plain;charset=utf-8");
+          toast("Saved " + app.filename + "!");
+        });
+
+        // Symbol Filter
+        $("symbolFilterInput").addEventListener("input", renderSymbolOutline);
+
+        // Patch Queue Controls
+        $("btnAddPatchCard").addEventListener("click", function () {
+          app.patchQueue.push({
+            id: app.nextCardId++,
+            enabled: true,
+            op: "replace",
+            matchMode: "ws_tolerant",
+            occurrence: "first",
+            autoIndent: true,
+            startLine: 1,
+            endLine: 5,
+            target: "",
+            endAnchor: "",
+            replacement: ""
+          });
+          renderPatchCards();
+          runDryRunAndRender();
+        });
+
+        $("btnClearQueue").addEventListener("click", function () {
+          app.patchQueue = [];
+          app.stagedBundle = null;
+          app.userJsonProtected = false;
+          updateStagedBannerUI();
+          renderPatchCards();
+          runDryRunAndRender();
+          toast("Cleared patch queue & staged JSON.");
+        });
+
+        // AI Diff Auto-Importer
+        $("btnToggleAiImporter").addEventListener("click", function () {
+          $("aiImporterDrawer").classList.toggle("hidden");
+        });
+
+        $("btnLoadAiDemo").addEventListener("click", function () {
+          $("aiDiffInput").value = [
+            "<<<<<<< SEARCH",
+            "    function dispatchSolve(seedA, seedB) {",
+            "      // Legacy unguarded solver loop",
+            "      var norm = computeNormZ2(seedA, seedB);",
+            "      var tag = computeFastHash(seedA + \":\" + seedB);",
+            "      return {",
+            "        ok: true,",
+            "        norm: norm,",
+            "        tag: tag,",
+            "        timeoutMs: state.timeoutMs",
+            "      };",
+            "    }",
+            "=======",
+            "    function dispatchSolve(seedA, seedB) {",
+            "      var norm = computeNormZ2(seedA, seedB);",
+            "      var tag = computeFastHash(seedA + \":\" + seedB);",
+            "      return {",
+            "        ok: Math.abs(norm) > 0,",
+            "        norm: norm,",
+            "        chiralTag: tag,",
+            "        strict: state.strictChiral,",
+            "        timeoutMs: state.timeoutMs",
+            "      };",
+            "    }",
+            ">>>>>>> REPLACE"
+          ].join("\n");
+        });
+
+        function importAiBlocks(replaceExisting) {
+          var raw = $("aiDiffInput").value;
+          var blocks = parseAiPatchText(raw);
+          if (!blocks.length) {
+            toast("No <<<<<<< SEARCH / ======= / >>>>>>> REPLACE or @@ hunks found.");
+            return;
+          }
+          if (replaceExisting) app.patchQueue = [];
+          for (var i = 0; i < blocks.length; i++) {
+            app.patchQueue.push({
+              id: app.nextCardId++,
+              enabled: true,
+              op: blocks[i].op,
+              matchMode: "ws_tolerant",
+              occurrence: "first",
+              autoIndent: true,
+              startLine: 1,
+              endLine: 5,
+              target: blocks[i].target,
+              endAnchor: "",
+              replacement: blocks[i].replacement
+            });
+          }
+          $("aiImporterDrawer").classList.add("hidden");
+          renderPatchCards();
+          runDryRunAndRender();
+          toast("Converted " + blocks.length + " AI patch block(s) into surgical cards!");
+        }
+
+        $("btnParseAiAppend").addEventListener("click", function () { importAiBlocks(false); });
+        $("btnParseAiReplace").addEventListener("click", function () { importAiBlocks(true); });
+
+        // Diff Options & Commit Controls
+        $("diffViewModeSel").addEventListener("change", runDryRunAndRender);
+        $("diffContextSel").addEventListener("change", runDryRunAndRender);
+
+        $("btnCommitPatches").addEventListener("click", function () {
+          var sim = simulateBatchPatch(app.sourceCode, app.patchQueue);
+          if (!sim.changed) { toast("No matching changes to commit."); return; }
+          // Disable committed one-time cards so they don't double-apply immediately, keeping history clean
+          var appliedCount = sim.appliedCardCount;
+          app.sourceCode = sim.patchedCode;
+          $("rawSourceTextarea").value = app.sourceCode;
+          pushSnapshot("Committed " + appliedCount + " surgical patch(es)", app.sourceCode);
+          refreshSourceTelemetryAndOutline();
+          runDryRunAndRender();
+          renderInspectorViewport();
+          toast("⚡ Committed " + appliedCount + " surgical patch(es) to source buffer!");
+        });
+
+        $("btnUndoCommit").addEventListener("click", function () {
+          if (app.snapCursor <= 0) return;
+          app.snapCursor--;
+          app.sourceCode = app.snapshots[app.snapCursor].code;
+          $("rawSourceTextarea").value = app.sourceCode;
+          updateUndoRedoButtons();
+          refreshSourceTelemetryAndOutline();
+          runDryRunAndRender();
+          renderInspectorViewport();
+          toast("⏪ Undid to: " + app.snapshots[app.snapCursor].label);
+        });
+
+        $("btnRedoCommit").addEventListener("click", function () {
+          if (app.snapCursor >= app.snapshots.length - 1) return;
+          app.snapCursor++;
+          app.sourceCode = app.snapshots[app.snapCursor].code;
+          $("rawSourceTextarea").value = app.sourceCode;
+          updateUndoRedoButtons();
+          refreshSourceTelemetryAndOutline();
+          runDryRunAndRender();
+          renderInspectorViewport();
+          toast("⏩ Redid to: " + app.snapshots[app.snapCursor].label);
+        });
+
+        $("btnCopyPatchedPreview").addEventListener("click", function () {
+          var out = app.lastDryRun ? app.lastDryRun.patchedCode : app.sourceCode;
+          copyToClipboard(out, "Patched Code (" + out.split("\n").length + " lines)");
+        });
+
+        $("btnDownloadPatchedPreview").addEventListener("click", function () {
+          var out = app.lastDryRun ? app.lastDryRun.patchedCode : app.sourceCode;
+          var fn = patchedFilename();
+          downloadBlob(fn, out, "text/plain;charset=utf-8");
+          toast("Downloaded " + fn + "!");
+        });
+
+        // Tab 2: Inspector Controls
+        $("btnPrevWin").addEventListener("click", function () {
+          app.inspWindowStart = Math.max(1, app.inspWindowStart - app.inspWindowSize);
+          renderInspectorViewport();
+        });
+        $("btnNextWin").addEventListener("click", function () {
+          var total = app.sourceCode.split("\n").length;
+          if (app.inspWindowStart + app.inspWindowSize <= total) {
+            app.inspWindowStart += app.inspWindowSize;
+            renderInspectorViewport();
+          }
+        });
+
+        function updateInspectorSearch() {
+          var q = ($("inspSearchInput").value || "").trim().toLowerCase();
+          app.inspHits = [];
+          app.inspHitIdx = 0;
+          if (q) {
+            var lines = app.sourceCode.split("\n");
+            for (var i = 0; i < lines.length; i++) {
+              if (lines[i].toLowerCase().indexOf(q) !== -1) app.inspHits.push(i + 1);
+            }
+          }
+          $("inspSearchCount").textContent = app.inspHits.length + " hits";
+          if (app.inspHits.length > 0) {
+            jumpInspectorToLine(app.inspHits[0], app.inspHits[0]);
+          } else {
+            renderInspectorViewport();
+          }
+        }
+        $("inspSearchInput").addEventListener("input", updateInspectorSearch);
+
+        $("btnInspFindNext").addEventListener("click", function () {
+          if (!app.inspHits.length) return;
+          app.inspHitIdx = (app.inspHitIdx + 1) % app.inspHits.length;
+          jumpInspectorToLine(app.inspHits[app.inspHitIdx], app.inspHits[app.inspHitIdx]);
+        });
+        $("btnInspFindPrev").addEventListener("click", function () {
+          if (!app.inspHits.length) return;
+          app.inspHitIdx = (app.inspHitIdx - 1 + app.inspHits.length) % app.inspHits.length;
+          jumpInspectorToLine(app.inspHits[app.inspHitIdx], app.inspHits[app.inspHitIdx]);
+        });
+
+        $("btnInspGoto").addEventListener("click", function () {
+          var ln = parseInt($("inspGotoInput").value, 10) || 1;
+          jumpInspectorToLine(ln, ln);
+        });
+
+        $("inspRangeStart").addEventListener("input", renderInspectorViewport);
+        $("inspRangeEnd").addEventListener("input", renderInspectorViewport);
+
+        $("btnSendRangeReplace").addEventListener("click", function () {
+          var s = parseInt($("inspRangeStart").value, 10) || 1;
+          var e = parseInt($("inspRangeEnd").value, 10) || s;
+          grabLineRangeIntoPatchCard(s, e, "replace");
+        });
+        $("btnSendRangeLineMode").addEventListener("click", function () {
+          var s = parseInt($("inspRangeStart").value, 10) || 1;
+          var e = parseInt($("inspRangeEnd").value, 10) || s;
+          grabLineRangeIntoPatchCard(s, e, "line_range");
+        });
+
+        // Tab 3: Snapshots & Recipes
+        $("btnCreateManualSnap").addEventListener("click", function () {
+          pushSnapshot("Manual checkpoint", app.sourceCode);
+          toast("Saved manual checkpoint!");
+        });
+
+        if ($("chkBundleAutoCommit")) $("chkBundleAutoCommit").addEventListener("change", runDryRunAndRender);
+        if ($("chkBundleAutoDownload")) $("chkBundleAutoDownload").addEventListener("change", runDryRunAndRender);
+        if ($("chkBundleRequireSyntax")) $("chkBundleRequireSyntax").addEventListener("change", runDryRunAndRender);
+
+        if ($("btnCopyAiPromptSpec")) {
+          $("btnCopyAiPromptSpec").addEventListener("click", function () {
+            var specPrompt = [
+              "Output your code changes as a single JSON Auto-Patch Bundle (`.dqfpatch.json`) for the DQF Surgical Code Patcher:",
+              "{",
+              '  "recipeVersion": "dqf-surgical-patch-v2",',
+              '  "summary": "Brief description of changes",',
+              '  "targetFile": "' + app.filename + '",',
+              '  "outputFile": "' + patchedFilename() + '",',
+              '  "autoCommit": true,',
+              '  "autoDownload": true,',
+              '  "requireBalancedSyntax": true,',
+              '  "patches": [',
+              '    { "op": "replace", "matchMode": "ws_tolerant", "occurrence": "first", "autoIndent": true, "target": "exact lines to find", "replacement": "new lines" }',
+              "  ]",
+              "}",
+              "Supported `op`: 'replace', 'insert_before', 'insert_after', 'delete'. Ensure every `target` matches a unique block in `" + app.filename + "`."
+            ].join("\n");
+            copyToClipboard(specPrompt, "AI Auto-Patch Bundle Prompt");
+          });
+        }
+
+        // Protect user-pasted / edited JSON in Tab 3 immediately on input or paste!
+        $("recipeJsonPreview").addEventListener("input", function () {
+          var val = $("recipeJsonPreview").value.trim();
+          if (!val) {
+            app.userJsonProtected = false;
+            app.stagedBundle = null;
+            updateStagedBannerUI();
+            setRecipeBoxBadge("ready", "Empty — Paste .dqfpatch.json Here Anytime");
+            return;
+          }
+          app.userJsonProtected = true;
+          var det = tryParseAutoPatchBundle(val, "recipeBox.json");
+          if (det && det.bundle) {
+            setRecipeBoxBadge("protected", "📌 Valid Bundle JSON Protected (Will auto-run on file load or click Stage/Execute)");
+          } else {
+            setRecipeBoxBadge("protected", "✍️ Custom JSON Edited (Protected from overwrite)");
+          }
+        });
+
+        if ($("btnSyncJsonFromQueue")) {
+          $("btnSyncJsonFromQueue").addEventListener("click", function () {
+            app.userJsonProtected = false;
+            $("recipeJsonPreview").value = app.patchQueue.length ? buildQueueBundleJsonString() : "";
+            setRecipeBoxBadge("synced", app.patchQueue.length ? ("🔄 Synced from Queue (" + app.patchQueue.length + " card(s))") : "Empty Queue");
+            toast("Synced JSON box from current Patch Cards!");
+          });
+        }
+
+        if ($("btnClearRecipeJson")) {
+          $("btnClearRecipeJson").addEventListener("click", function () {
+            app.userJsonProtected = false;
+            app.stagedBundle = null;
+            updateStagedBannerUI();
+            $("recipeJsonPreview").value = "";
+            setRecipeBoxBadge("ready", "Cleared — Paste .dqfpatch.json Here Anytime");
+            toast("Cleared JSON box.");
+          });
+        }
+
+        $("btnExportRecipeJson").addEventListener("click", function () {
+          var jsonOut = $("recipeJsonPreview").value.trim() || buildQueueBundleJsonString();
+          var base = app.filename.replace(/\.[^.]+$/, "");
+          downloadBlob(base + ".dqfpatch.json", jsonOut, "application/json");
+          toast("Exported " + base + ".dqfpatch.json!");
+        });
+        $("btnCopyRecipeJson").addEventListener("click", function () {
+          var jsonOut = $("recipeJsonPreview").value.trim() || buildQueueBundleJsonString();
+          copyToClipboard(jsonOut, "Auto-Patch Bundle JSON");
+        });
+
+        function applyRecipeJsonString(jsonStr) {
+          var unfenced = String(jsonStr || "").trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, "$1").trim();
+          if (!unfenced) throw new Error("JSON box is empty — paste a .dqfpatch.json bundle first.");
+          var obj = JSON.parse(unfenced);
+          executePatchBundleObject(obj, "JSON Box", false);
+        }
+
+        $("btnLoadRecipeFromBox").addEventListener("click", function () {
+          try { applyRecipeJsonString($("recipeJsonPreview").value); }
+          catch (err) { toast("Recipe Error: " + err.message); }
+        });
+
+        $("recipeFileInput").addEventListener("change", function (e) {
+          var f = e.target.files && e.target.files[0];
+          if (!f) return;
+          var r = new FileReader();
+          r.onload = function (ev) {
+            try { applyRecipeJsonString(String(ev.target.result || "")); }
+            catch (err) { toast("Import Error: " + err.message); }
+          };
+          r.readAsText(f);
+          e.target.value = "";
+        });
+
+        // Initial 0ms Clean Boot (Zero fake default JSON or fake patch cards! Click 🧪 Sample anytime for demo.)
+        renderPatchCards();
+        setSourceCode("", "no_file_loaded.html", "Ready — Open or drop source file & .dqfpatch.json in any order", true);
+      } catch (err) {
+        var b = $("bootErrorBanner");
+        if (b) {
+          b.textContent = "Boot Diagnostic: " + (err && err.message ? err.message : String(err));
+          b.classList.remove("hidden");
+        }
+      }
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", initApp);
+    } else {
+      initApp();
+    }
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+=== DQF CHESS LAB AUTO-SUITE (Output Dir: C:\Users\badam\Desktop\DQF Primes) ===
+
+[STEP 1: DQF-CHESS SELFCHECK OK in 92.7 ms]
+  Start Perft(1..3) : 20, 400, 8902 (Zobrist invariant preserved)
+  Kiwipete Perft(2) : 48, 2039 (Castling, EP, Pins & Promotions verified)
+  CRC16-Chiral16 48b: 192/192 single-bit flips detected & healed
+  PLL_64[0..11]     : (0, 6, 17, 34, 51, 1, 18, 35, 52, 2, 19, 36)
+
+[STEP 2: A/B MOVE-ORDERING SHOOTOUT | 16 Positions @ Depth 3 | 1.03s]
+  Minimax Score Mismatches : 0 / 16 (0 confirms identical search truth)
+  1. Linear 0..63 Scan     : 25,402 nodes (1,909 cutoffs)
+  2. Seeded Random Control : 20,853 nodes (1,681 cutoffs)
+  3. DQF Moat + PLL_64     : 20,379 nodes (1,726 cutoffs)
+  -> DQF Node Reduction    : 1.246x vs Linear | 1.023x vs Random
+
+[STEP 3: DQF HEADLESS SELF-PLAY BATCH | 16 Games (1,395 Plies) in 10.53s (133 plies/s)]
+  Outcomes                 : {'T1_Checkmate': 9, 'T0_MaxPly': 7}
+  Syracuse Tape Split      : P0 Glides = 272 (19.5%) | D_snap Choices = 1,123 (80.5%)
+  Sieve-Gate Destinations  : [█●█] Pin=171 (12.3%) | [█●○] Ent=146 (10.5%) | [○●█] Ext=129 (9.2%) | [○●○] Int=949 (68.0%)
+  4-Move Quartet Rhythm    : Flat AP-4=412 (31.7%) | Arch(^)=214 (16.5%) | Pinch(v)=147 (11.3%)
+  Peak Unanchored F_hat_N  : Winners mean=0.445 vs Losers mean=0.283 (Losers >= 0.4142 ceiling: 2/9)
+  Saved CSV ledger         : C:\Users\badam\Desktop\DQF Primes\dqf_chess_plies.csv
+  Saved JSON summary       : C:\Users\badam\Desktop\DQF Primes\dqf_chess_summary.json
+  Saved full log transcript: C:\Users\badam\Desktop\DQF Primes\dqf_chess_report.log

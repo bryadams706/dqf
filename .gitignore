@@ -1,0 +1,24 @@
+# Google Drive cloud virtual docs (cannot be read/hashed directly by Git)
+*.gdoc
+*.gsheet
+*.gslides
+*.gdraw
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Historical archives & pre-edit snapshots (kept on Drive, excluded from active Git tree)
+archive/
+
+# Private USPTO payment receipt containing home street address / card digits (kept on Drive, never pushed to public Git)
+patent/*Payment_Receipt*.pdf
+
+# OS & editor clutter
+Thumbs.db
+desktop.ini
+.DS_Store
+*.tmp
+*.bak

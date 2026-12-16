@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en" style="background:#050912;color:#e2e8f0;">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DQF v12.46 — Autonomous Matrix Fuzzer</title>
+  <style>
+    .chk-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:5px; }
+    .chk-pill { display:flex; align-items:center; gap:5px; background:var(--sub); border:1px solid var(--border); border-radius:8px; padding:5px 7px; font-size:10.5px; cursor:pointer; }
+    .chk-pill input { width:auto; margin:0; }
+  </style>
+  <script src="./dqf_core.js"></script>
+  <script src="./dqf_engines.js"></script>
+</head>
+<body>
+  <div id="dqfHeaderMount"></div>
+
+  <main class="wrap" style="margin-top:14px;">
+    <div class="grid-12">
+      <div class="col-5 card" style="display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <div>
+              <h2 style="color:var(--cyan);"><span class="f-lbl">🤖 Automated Strategy Comparison Setup</span><span class="t-sub">Autonomous Matrix Fuzzer • Phase-Locked vs. Moat vs. WebCrypto Random</span></h2>
+              <p class="desc">Benchmarks guided phase-locked stepping head-to-head against unguided random search across multiple bit tiers.</p>
+            </div>
+            <span id="fuzzBadge" class="badge mono b-em">READY</span>
+          </div>
+
+          <div class="row-3 mono" style="margin-bottom:8px;">
+            <div>
+              <label class="lbl" for="fuzzTier">Fast Bit Tier</label>
+              <select id="fuzzTier" class="mono" style="font-size:11px;">
+                <option value="blitz">⚡ Blitz (1024–2048b)</option>
+                <option value="sweet" selected>⚖️ Sweet (1280–2560b)</option>
+                <option value="med">🚀 Med (2048–4096b)</option>
+              </select>
+            </div>
+            <div>
+              <label class="lbl" for="fuzzCap">Timeout Cap</label>
+              <select id="fuzzCap" class="mono" style="font-size:11px;color:var(--amber);">
+                <option value="2000">2.0s Cap</option>
+                <option value="4000" selected>4.0s Cap</option>
+                <option value="8000">8.0s Cap</option>
+              </select>
+            </div>
+            <div>
+              <label class="lbl" for="fuzzPol">Vault Policy</label>
+              <select id="fuzzPol" class="mono" style="font-size:11px;color:var(--emerald);">
+                <option value="all" selected>📝 Save All</option>
+                <option value="oneshots">★ 1-MR Only</option>
+                <option value="none">🧪 Lab Only</option>
+              </select>
+            </div>
+          </div>
+
+          <label class="lbl"><span class="f-lbl">Engines in Rotation (Curated Leaders)</span><span class="t-sub">Active Benchmark Rotation (Obsolete Probable-Only Modes Archived)</span></label>
+          <div id="fuzzChecks" class="chk-grid mono" style="margin-bottom:9px;">
+            <label class="chk-pill" style="border-color:rgba(52,211,153,0.55);color:var(--emerald);"><input type="checkbox" value="pell_l05" checked /> 🌟 Rosetta L05 ★</label>
+            <label class="chk-pill"><input type="checkbox" value="cyc24_solinas" checked /> Solinas Φ₂₄</label>
+            <label class="chk-pill"><input type="checkbox" value="cyc40_solinas" checked /> Silver–Golden Φ₄₀</label>
+            <label class="chk-pill"><input type="checkbox" value="rev_ba3" checked /> Rev-Tape B(a)⁻³</label>
+            <label class="chk-pill"><input type="checkbox" value="proth" checked /> Proth k·2ⁿ+1</label>
+            <label class="chk-pill"><input type="checkbox" value="sec4d_5" checked /> Inert 4D Sec 5</label>
+            <label class="chk-pill"><input type="checkbox" value="cyc120_solinas" /> 15-Ring Φ₁₂₀ (Alg)</label>
+            <label class="chk-pill"><input type="checkbox" value="cyc384_solinas" /> Solinas Φ₃₈₄ (≥4k)</label>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:7px;">
+          <button type="button" id="btnStart" class="btn-pri" style="flex:1;">🤖 Start Fuzzer</button>
+          <button type="button" id="btnFuzzStop" class="btn-stop" disabled>⏹ Pause</button>
+          <button type="button" id="btnReset" class="btn-sec mono">Reset</button>
+        </div>
+      </div>
+
+      <div class="col-7 card" style="display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <div>
+              <h2 style="color:var(--emerald);"><span class="f-lbl">📡 Live Strategy Comparison Results</span><span class="t-sub">Matrix Fuzzer Telemetry • Mean MRs, Wall Time &amp; Open-Dot Ratio</span></h2>
+              <p class="desc" id="fuzzBanner">Idle — click Start Fuzzer.</p>
+            </div>
+            <button type="button" id="btnExportJson" class="btn-sec mono" style="color:var(--cyan);">⬇ Fuzzer JSON</button>
+          </div>
+          <div class="row-4 mono" style="margin-bottom:9px;">
+            <div class="sub"><div style="font-size:10px;color:var(--muted);">TRIALS</div><div id="fTrials" style="font-size:15px;font-weight:700;color:var(--cyan);">0</div></div>
+            <div class="sub"><div style="font-size:10px;color:var(--muted);">1-MR BULLSEYES</div><div id="fBull" style="font-size:15px;font-weight:700;color:var(--emerald);">0</div></div>
+            <div class="sub"><div style="font-size:10px;color:var(--muted);">OPEN DOTS [○●○]</div><div id="fDots" style="font-size:15px;font-weight:700;color:var(--amber);">0</div></div>
+            <div class="sub"><div style="font-size:10px;color:var(--muted);">TIMEOUT SKIPS</div><div id="fSkips" style="font-size:15px;font-weight:700;color:var(--violet);">0</div></div>
+          </div>
+          <div style="overflow-x:auto;border:1px solid var(--border);border-radius:11px;max-height:240px;overflow-y:auto;">
+            <table class="mono">
+              <thead><tr><th>Hypothesis</th><th>Runs</th><th>Mean MR</th><th>Mean Time</th><th>Open Dots [○●○]</th></tr></thead>
+              <tbody id="fBody"><tr><td colspan="5" style="text-align:center;color:var(--muted);padding:12px;">No trials yet.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+  "use strict";
+  window.DQFSuite.bootHeaderAndCore("fuzzer", "Autonomous Matrix Fuzzer", function (ctx) {
+    var S = window.DQFSuite, pool = ctx.pool, vaultMgr = ctx.vaultMgr, $ = ctx.$, toast = ctx.toast;
+    var THS = [
+      { id: "harmonic7", name: "🌊 Phase-Locked 7-Core", filt: 4, harm: true },
+      { id: "pure_prox", name: "⚪ Pure Proximity (Unsuppressed Dots)", filt: 5, harm: true },
+      { id: "moat_seq", name: "🧭 Moat-Shoreline Seq", filt: 4, harm: false },
+      { id: "random", name: "🎲 WebCrypto Random Control", filt: 0, harm: false }
+    ];
+    var fz = { running: false, cursor: 0, trials: [], skips: 0, bulls: 0, dots: 0, anchors: {}, vis: {}, meta: {}, hotRes: {}, railMask: {}, pairVis: {} };
+
+    function getEngs() {
+      var bs = $("fuzzChecks").querySelectorAll("input:checked"), out = [];
+      for (var i = 0; i < bs.length; i++) out.push(bs[i].value);
+      return out.length ? out : ["pell_l05"];
+    }
+    function render() {
+      $("fTrials").textContent = String(fz.trials.length);
+      $("fBull").textContent = String(fz.bulls);
+      $("fDots").textContent = String(fz.dots);
+      $("fSkips").textContent = String(fz.skips);
+      var mp = {};
+      THS.forEach(function (t) { mp[t.id] = { name: t.name, n: 0, mr: 0, ms: 0, dots: 0 }; });
+      fz.trials.forEach(function (r) { var x = mp[r.th]; if (x) { x.n++; x.mr += r.mr; x.ms += r.ms; if (r.tp === 4) x.dots++; } });
+      $("fBody").innerHTML = THS.map(function (t) {
+        var x = mp[t.id]; if (!x.n) return "";
+        return '<tr><td><strong>' + x.name + '</strong></td><td>' + x.n + '</td><td style="color:var(--amber);">' + (x.mr / x.n).toFixed(1) + '</td><td style="color:var(--emerald);">' + vaultMgr.formatMs(x.ms / x.n) + '</td><td style="color:var(--cyan);">' + x.dots + ' (' + Math.round((x.dots / x.n) * 100) + '%)</td></tr>';
+      }).join("");
+    }
+    async function loop() {
+      if (!fz.running) return;
+      var engs = getEngs(), idx = fz.cursor++, eng = engs[idx % engs.length];
+      var tier = $("fuzzTier").value, szs = tier === "blitz" ? [1024, 1536, 2048] : (tier === "sweet" ? [1280, 2048] : [2048, 3072]);
+      var bits = Math.max(eng === "cyc384_solinas" ? 2048 : 1024, szs[Math.floor(idx / engs.length) % szs.length]);
+      var th = THS[idx % THS.length], cap = parseInt($("fuzzCap").value || "4000", 10) || 4000;
+      var ak = eng + ":" + bits + ":" + th.id, prev = fz.anchors[ak];
+      var visArr = fz.vis[ak] || [];
+      if (!fz.hotRes[ak]) fz.hotRes[ak] = [];
+      if (!fz.railMask[ak]) fz.railMask[ak] = Object.create(null);
+      if (!fz.pairVis[ak]) fz.pairVis[ak] = Object.create(null);
+      var hotResZ = fz.hotRes[ak], railMaskZ = fz.railMask[ak], pairVisZ = fz.pairVis[ak];
+      function zPairKey(rObj) {
+        if (eng === "pell_l05" && rObj && typeof rObj.railIdx === "number" && rObj.railIdx >= 0) return (rObj.tStep << 4) | (rObj.railIdx & 15);
+        return rObj ? rObj.tStep : -1;
+      }
+      function pushZHotSibs(sibArr) {
+        if (!Array.isArray(sibArr)) return;
+        for (var hi = 0; hi < sibArr.length; hi++) {
+          var sb = sibArr[hi]; if (!sb) continue;
+          var pk = zPairKey(sb);
+          if (pairVisZ[pk] || (eng !== "pell_l05" && visArr.indexOf(sb.tStep) >= 0)) continue;
+          var dup = false;
+          for (var hj = 0; hj < hotResZ.length; hj++) if (zPairKey(hotResZ[hj]) === pk) { dup = true; break; }
+          if (!dup) { hotResZ.push(sb); if (hotResZ.length > 24) hotResZ.shift(); }
+        }
+      }
+      function popZHotReserve(refT) {
+        for (var k = hotResZ.length - 1; k >= 0; k--) {
+          var hObj = hotResZ[k];
+          if (!hObj || pairVisZ[zPairKey(hObj)] || (eng !== "pell_l05" && visArr.indexOf(hObj.tStep) >= 0)) hotResZ.splice(k, 1);
+        }
+        if (!hotResZ.length) return null;
+        var rT = (typeof refT === "number") ? refT : (prev || 0), bestI = 0, bestD = Math.abs(hotResZ[0].tStep - rT);
+        for (var j = 1; j < hotResZ.length; j++) {
+          var dj = Math.abs(hotResZ[j].tStep - rT);
+          if (dj < bestD) { bestD = dj; bestI = j; }
+        }
+        return hotResZ.splice(bestI, 1)[0];
+      }
+      var ceil = S.wireCeilingForEngine(eng, bits);
+      var rebPrev = (prev !== undefined && prev >= ceil) ? S.reboundIntoCorridor(eng, bits, prev, visArr.length + 1) : prev;
+      var isStep2 = (eng === "rim_both" || eng === "pell_l05");
+      var st0 = (th.id === "random" || rebPrev === undefined)
+        ? (eng === "proth" ? S.snapProthGroove(111 + (S.cryptoRandUint() % 7350), 111, ceil, true, null)
+          : (eng === "pell_l05" && th.id !== "random" ? S.snapL05Groove14(14 + (S.cryptoRandUint() % 14000), 7, ceil, null)
+          : ((eng === "cyc384" && bits < 1792) ? (16 + (S.cryptoRandUint() % 480)) : ((S.cryptoRandUint() & 0x1FFF) | (isStep2 ? 1 : 0)))))
+        : (rebPrev + (isStep2 ? 2 : 1));
+      $("fuzzBanner").textContent = "Trial #" + (fz.trials.length + 1) + " • " + eng + " @ " + bits + "b • " + th.name;
+      try {
+        var t0Z = performance.now();
+        if (eng.indexOf("cyc") === 0 || eng === "rim_both") {
+          var minG = eng === "rim_both" ? (bits >= 4096 ? 1048576 : (bits >= 2048 ? 524288 : 262144)) : 0;
+          await pool.ensureSharedSieve(bits, minG, function (t) { $("sieveBadge").textContent = t; });
+        }
+        var doHarvZ = (th.id === "harmonic7");
+        var mt = fz.meta[ak] || { hot: rebPrev, dlt: 0, wph: 0, ancq: { mrs: 1, drift: 0 }, sub: 12 };
+        var out;
+        if (doHarvZ && rebPrev !== undefined && hotResZ.length >= 6) {
+          var zPop = popZHotReserve(rebPrev);
+          if (zPop) {
+            var hdZ = zPop.tStep - rebPrev, czPop = {};
+            for (var hkz in zPop) if (Object.prototype.hasOwnProperty.call(zPop, hkz) && hkz !== "hotSiblings" && hkz !== "wobbleSiblings") czPop[hkz] = zPop[hkz];
+            czPop.mrCalls = 1;
+            czPop.wallMs = Math.max(0.1, performance.now() - t0Z);
+            czPop.stage = (hdZ === 0 ? "shell2_wobble_reserve(+0)" : ("shell2_hot_reserve(" + (hdZ >= 0 ? "+" : "") + hdZ + ")"));
+            out = { winner: czPop, winSlot: 0 };
+          }
+        }
+        if (!out) {
+          var spec = (th.harm && rebPrev !== undefined)
+            ? { anchorT: rebPrev, hotAnchorT: mt.hot || rebPrev, anchorSubId: mt.sub || 12, prevDelta: mt.dlt || 0, wavePhase: mt.wph, ancQ: mt.ancq, forbid: visArr.slice(), forbidRails: railMaskZ, harvestSiblings: doHarvZ, popHotReserve: doHarvZ ? popZHotReserve : null, timeoutMs: cap }
+            : (th.harm ? { forbid: visArr.slice(), forbidRails: railMaskZ, harvestSiblings: doHarvZ, timeoutMs: cap }
+            : (visArr.length > 0 && th.id !== "random" ? { noSnipers: true, forbid: visArr.slice(), forbidRails: railMaskZ, timeoutMs: cap } : cap));
+          out = await S.dispatchEngineRun(pool, eng, bits, 0, st0, th.filt, true, spec);
+        }
+        var w = out.winner, gi = S.ensureGateEdgeStr(w, eng);
+        if (doHarvZ && Array.isArray(w.hotSiblings)) pushZHotSibs(w.hotSiblings);
+        var dlt = rebPrev !== undefined ? (w.tStep - rebPrev) : 0;
+        var wt = S.waveThresholdsForEngine(eng, bits), ab = Math.abs(dlt);
+        var hitSn = Boolean(w.stage && (w.stage.indexOf("shell1_") === 0 || w.stage.indexOf("shell2_") === 0));
+        fz.anchors[ak] = w.tStep;
+        pairVisZ[zPairKey(w)] = true;
+        if (eng === "pell_l05" && typeof w.railIdx === "number" && w.railIdx >= 0 && th.id !== "random") {
+          railMaskZ[w.tStep] = (railMaskZ[w.tStep] || 0) | (1 << w.railIdx);
+          var allOpenZ = w.openRailMask ? ((railMaskZ[w.tStep] & w.openRailMask) === w.openRailMask) : false;
+          if (allOpenZ && visArr.indexOf(w.tStep) < 0) { visArr.push(w.tStep); if (visArr.length > 256) visArr.shift(); }
+        } else {
+          visArr.push(w.tStep); if (visArr.length > 256) visArr.shift();
+        }
+        fz.vis[ak] = visArr;
+        var sMinZ = (mt.ancq && Array.isArray(mt.ancq.strandMinusHist)) ? mt.ancq.strandMinusHist.slice() : [];
+        var sPlsZ = (mt.ancq && Array.isArray(mt.ancq.strandPlusHist)) ? mt.ancq.strandPlusHist.slice() : [];
+        if (eng === "pell_l05" && typeof w.railIdx === "number" && w.railIdx >= 0) {
+          var dstZ = ((w.railIdx & 1) === 0) ? sMinZ : sPlsZ;
+          var ixZ = dstZ.indexOf(w.tStep); if (ixZ >= 0) dstZ.splice(ixZ, 1);
+          dstZ.unshift(w.tStep); if (dstZ.length > 4) dstZ.length = 4;
+        }
+        fz.meta[ak] = {
+          hot: ((w.mrCalls || 99) <= 2 && w.tStep < ceil) ? w.tStep : (mt.hot || w.tStep),
+          dlt: dlt, wph: ab > wt.midLim ? 1 : (ab > wt.fineLim ? 2 : 0),
+          ancq: { mrs: w.mrCalls || 1, drift: hitSn ? 0 : 12, l05RailIdx: typeof w.railIdx === "number" ? w.railIdx : -1, strandMinusHist: sMinZ, strandPlusHist: sPlsZ }, sub: w.primeSubId || 12
+        };
+        if (w.mrCalls === 1) fz.bulls++;
+        var tp = w.primeTypeId || (gi ? gi.typeId : 1);
+        if (tp === 4) fz.dots++;
+        fz.trials.push({ trial: fz.trials.length + 1, eng: eng, bits: w.bits, th: th.id, mr: w.mrCalls || 1, ms: Number(w.wallMs.toFixed(2)), tp: tp, gate: w.gateEdgeStr, wire: w.wireHex, wireBits: w.wireBits || 56 });
+        var pol = $("fuzzPol").value;
+        if (pol === "all" || (pol === "oneshots" && w.mrCalls === 1)) { vaultMgr.logRun(w, {}); ctx.refreshNavCount(); }
+        render();
+      } catch (e) { if (e && e.isTimeout) { fz.skips++; render(); } }
+      if (fz.running) setTimeout(loop, 50);
+    }
+    $("btnStart").addEventListener("click", function () {
+      fz.running = true; $("btnStart").disabled = true; $("btnFuzzStop").disabled = false;
+      $("fuzzBadge").textContent = "RUNNING"; $("fuzzBadge").className = "badge mono b-cyan"; loop();
+    });
+    $("btnFuzzStop").addEventListener("click", function () {
+      fz.running = false; pool.abortSlots([0, 1, 2, 3, 4, 5, 6], "Paused");
+      $("btnStart").disabled = false; $("btnFuzzStop").disabled = true;
+      $("fuzzBadge").textContent = "PAUSED"; $("fuzzBadge").className = "badge mono b-amb";
+    });
+    $("btnReset").addEventListener("click", function () {
+      fz.running = false; pool.abortSlots([0, 1, 2, 3, 4, 5, 6], "Reset");
+      fz.trials = []; fz.skips = 0; fz.bulls = 0; fz.dots = 0; fz.anchors = {}; fz.vis = {}; fz.meta = {}; fz.hotRes = {}; fz.railMask = {}; fz.pairVis = {}; render();
+      $("btnStart").disabled = false; $("btnFuzzStop").disabled = true;
+    });
+    $("btnExportJson").addEventListener("click", function () {
+      S.downloadFile("dqf_fuzzer_v121_" + fz.trials.length + "t_" + S.timeStampTag() + ".json", JSON.stringify({ version: S.version, trials: fz.trials }, null, 2), "application/json");
+      toast("Saved Fuzzer JSON");
+    });
+  });
+  </script>
+</body>
+</html>
