@@ -4612,6 +4612,7 @@
           '<div class="brand"><div class="logo mono">' + SUITE_VERSION + '</div><div>' +
             '<h1><span class="f-lbl" id="hdrPageFriendly">' + pDual.f + '</span><span class="t-sub" id="hdrPageTech">' + pDual.t + '</span></h1>' +
             '<div class="badges mono">' +
+              '<a href="../index.html" class="badge b-em mono" style="text-decoration:none;" title="Return to DQF Suite Hub Menu">&larr; Suite Hub</a>' +
               '<span id="libBadge" class="badge b-cyan">Core Lib: Checking...</span>' +
               '<span id="poolBadge" class="badge b-amb">Pool: Standby</span>' +
               '<span id="sieveBadge" class="badge b-vio">Sieve: 131K</span>' +

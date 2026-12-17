@@ -464,6 +464,33 @@
       padding: 6px 9px;
       margin-bottom: 9px;
     }
+    .turn-hdr-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: nowrap;
+      gap: 8px;
+      height: 20px;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+    .eval-hdr-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: nowrap;
+      gap: 8px;
+      height: 18px;
+      overflow: hidden;
+      font-size: 11px;
+      margin-bottom: 4px;
+    }
+    .ellipsis-1 {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
     .eval-track {
       position: relative;
       height: 8px;
@@ -491,7 +518,10 @@
 <body>
   <!-- Strict 3-Zone Top Bar -->
   <header class="topbar">
-    <div class="brand">DQF Chess &amp; Lattice Lab v1.6</div>
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <a href="../index.html" class="navlink" style="text-decoration: none; border: 1px solid #d5d5cc; background: #f6f6f2;" title="Back to DQF Suite Hub (Alt+B)">&larr; Suite Hub</a>
+      <div class="brand">DQF Chess &amp; Lattice Lab v1.6</div>
+    </div>
 
     <nav class="topnav" aria-label="Workspace mode">
       <button type="button" id="nav-live" class="navlink navlink-active">Live Engine</button>
@@ -516,19 +546,19 @@
   <main class="workspace">
     <!-- Left Column: Interactive 8x8 Sieve-Gate Board & Engine Controls -->
     <section class="panel" aria-label="Chessboard and Engine Controls">
-      <div class="row-between" style="margin-bottom: 10px;">
-        <div>
+      <div class="turn-hdr-row">
+        <div class="ellipsis-1" style="flex-shrink: 0;">
           <span id="status-turn" style="font-weight: 600;">White to move</span>
           <span class="muted"> · </span>
           <span id="status-legal" class="muted tabular">20 legal</span>
         </div>
-        <span id="status-mode-label" class="mono muted" style="font-size: 11px;">Mode: Live DQF v1.6 · 8k Master</span>
+        <span id="status-mode-label" class="mono muted ellipsis-1" style="font-size: 11px; text-align: right;">Mode: Live DQF v1.6 · 8k Master</span>
       </div>
 
       <div class="eval-strip mono" aria-label="Live Position Advantage and Move Quality">
-        <div class="row-between-wrap" style="font-size: 11px; margin-bottom: 4px;">
-          <span id="eval-score-label" style="font-weight: 700;">+0 cp &middot; Balanced</span>
-          <span id="coach-verdict" class="muted" style="font-size: 10.5px;">Vs DQF [H] ON (8k Master) &middot; Tap any White piece to spar</span>
+        <div class="eval-hdr-row">
+          <span id="eval-score-label" style="font-weight: 700; flex-shrink: 0; white-space: nowrap;">+0 cp &middot; Balanced</span>
+          <span id="coach-verdict" class="muted ellipsis-1" style="font-size: 10.5px; text-align: right;">Vs DQF [H] ON (8k Master) &middot; Tap any White piece to spar</span>
         </div>
         <div class="eval-track" aria-hidden="true">
           <div id="eval-bar-white" class="eval-fill-w" style="width: 50%;"></div>
@@ -713,7 +743,7 @@
             <button type="button" id="ply-last" title="Last ply (End)">&gt;|</button>
           </div>
           <div id="ply-indicator" class="mono" style="font-size: 12px; font-weight: 600;">Ply 0 · Start</div>
-          <div class="muted" style="font-size: 11px;">Green beads: S20 8-Tap FIR · Red pillars: &gt;1.0000 Overclamp</div>
+          <div class="muted" style="font-size: 11px;" title="Red posts mark plies where check + cut-off escape squares push raw King confinement above 100% (clamped at 1.0000)">Green beads: S20 8-Tap FIR · Red posts: Check + King Suffocation (Mate Net)</div>
         </div>
       </div>
 
@@ -801,6 +831,7 @@
         <span class="muted">Step 48-bit Chiral16 fault-injection bit</span><span class="kbd mono">, / .</span>
         <span class="muted">Run Self-Check / Run Depth-3 Ordering Shootout</span><span class="kbd mono">B / S</span>
         <span class="muted">Export active game 14-column DQF CSV</span><span class="kbd mono">E</span>
+        <span class="muted">Return to DQF Suite Hub Menu</span><span class="kbd mono">Alt+B</span>
       </div>
     </div>
   </div>
@@ -3770,16 +3801,33 @@
 
       var scoreEl = document.getElementById("eval-score-label");
       var barEl = document.getElementById("eval-bar-white");
+      var activeMined = (appMode === "mined" && minedGames.length > 0 && minedGames[selectedMinedIdx]) ? minedGames[selectedMinedIdx] : null;
       if (isMateNow || Math.abs(cpWhite) >= 28000) {
-        scoreEl.textContent = cpWhite > 0 ? "MATE · White Wins" : "MATE · Black Wins";
-        scoreEl.className = cpWhite > 0 ? "sage" : "crimson";
-        barEl.style.width = (cpWhite > 0 ? 96 : 4) + "%";
+        var whiteWon = cpWhite > 0;
+        if (activeMined) {
+          var dqfWonMate = (whiteWon && activeMined.dqfIsWhite) || (!whiteWon && !activeMined.dqfIsWhite);
+          scoreEl.textContent = dqfWonMate
+            ? ("MATE · DQF (" + (whiteWon ? "W" : "B") + ") Wins!")
+            : ("MATE · Plain (" + (whiteWon ? "W" : "B") + ") Wins [DQF Lost]");
+          scoreEl.className = dqfWonMate ? "sage" : "crimson";
+        } else {
+          scoreEl.textContent = whiteWon ? "MATE · White Wins" : "MATE · Black Wins";
+          scoreEl.className = whiteWon ? "sage" : "crimson";
+        }
+        barEl.style.width = (whiteWon ? 96 : 4) + "%";
       } else {
         var absCp = Math.abs(cpWhite);
-        var sideWord = cpWhite >= 0 ? "White" : "Black";
+        var sideWord = cpWhite >= 0
+          ? (activeMined ? (activeMined.dqfIsWhite ? "DQF(W)" : "Plain(W)") : "White")
+          : (activeMined ? (activeMined.dqfIsWhite ? "Plain(B)" : "DQF(B)") : "Black");
         var tierWord = absCp < 35 ? "Balanced" : (absCp < 120 ? (sideWord + " Pull") : (absCp < 300 ? (sideWord + " Edge") : (sideWord + " Winning")));
         scoreEl.textContent = (cpWhite > 0 ? "+" : "") + cpWhite + " cp · " + tierWord;
-        scoreEl.className = absCp < 35 ? "" : (cpWhite > 0 ? "sage" : "crimson");
+        if (activeMined && absCp >= 35) {
+          var dqfAhead = (cpWhite > 0 && activeMined.dqfIsWhite) || (cpWhite < 0 && !activeMined.dqfIsWhite);
+          scoreEl.className = dqfAhead ? "sage" : "crimson";
+        } else {
+          scoreEl.className = absCp < 35 ? "" : (cpWhite > 0 ? "sage" : "crimson");
+        }
         var clampedCp = cpWhite < -900 ? -900 : (cpWhite > 900 ? 900 : cpWhite);
         var wPct = 50 + Math.trunc((clampedCp * 46) / 900);
         barEl.style.width = wPct + "%";
@@ -3788,17 +3836,21 @@
       var coachEl = document.getElementById("coach-verdict");
       if (appMode === "live" && selectedRowIdx === liveRows.length - 1 && lastCoachNote) {
         coachEl.textContent = lastCoachNote;
-        coachEl.className = lastCoachTone;
+        coachEl.className = lastCoachTone + " ellipsis-1";
       } else if (curRow) {
+        var whoMoved = activeMined
+          ? ((curRow.side === 0) ? (activeMined.dqfIsWhite ? "DQF(W) " : "Plain(W) ") : (activeMined.dqfIsWhite ? "Plain(B) " : "DQF(B) "))
+          : (curRow.side === 0 ? "W " : "B ");
         coachEl.textContent =
-          "Ply " + curRow.ply + " · " + (curRow.side === 0 ? "W " : "B ") + curRow.uci +
+          "Ply " + curRow.ply + " · " + whoMoved + curRow.uci +
           " · G" + curRow.gateId + (curRow.gateId === 1 ? " [Pinpoint]" : "") +
-          (curRow.isP0 ? " · Syracuse P0" : "");
-        coachEl.className = curRow.gateId === 1 ? "sage" : "muted";
+          (curRow.isP0 ? " · P0" : "");
+        coachEl.className = (curRow.gateId === 1 ? "sage" : "muted") + " ellipsis-1";
       } else {
         coachEl.textContent = vsDqfSpar ? ("Vs DQF [H] ON (" + TIER_LABELS[liveTier] + ") · Tap a piece") : "Press [Space] for engine move";
-        coachEl.className = "muted";
+        coachEl.className = "muted ellipsis-1";
       }
+      coachEl.title = coachEl.textContent;
     }
 
     function toggleVsDqfSpar() {
@@ -4069,6 +4121,7 @@
             stopAutoPlay();
             selectedMinedIdx = mIdx;
             appMode = "mined";
+            flipped = !minedGames[mIdx].dqfIsWhite;
             selectedRowIdx = minedGames[mIdx].rows.length > 0 ? (minedGames[mIdx].rows.length - 1) : 0;
             syncNavButtons();
             renderAll();
@@ -4200,8 +4253,12 @@
         var isSel = i === selectedRowIdx;
         var col = rw.overclamp ? "#dc2626" : (isSel ? "#161917" : (rw.isP0 ? "#2c644b" : "#8b938d"));
         var sw = isSel ? 3 : (rw.overclamp ? 2 : 1);
+        var postTip = "Ply " + rw.ply + " (" + (rw.side === 0 ? "W " : "B ") + rw.uci + ") · Gate G" + rw.gateId +
+          " · King-Ring Clamp " + fmtUnitBps(rw.kcBps) + " (Enemy DOF=" + rw.dof + ")" +
+          (rw.overclamp ? " [RED POST: Check + King Suffocation >= 1.0000]" : "");
         var gHtml =
           '<g data-idx="' + i + '" style="cursor:pointer">' +
+          '<title>' + postTip + '</title>' +
           '<line x1="' + base[0] + '" y1="' + base[1] + '" x2="' + top[0] + '" y2="' + top[1] + '" stroke="' + col + '" stroke-width="' + sw + '" />' +
           '<circle cx="' + s20Pt[0] + '" cy="' + s20Pt[1] + '" r="' + (isSel ? 3 : 2) + '" fill="#2c644b" />' +
           ((rw.overclamp || isSel)
@@ -4306,9 +4363,12 @@
       document.getElementById("nav-arena").className = "navlink" + (appMode === "mined" ? " navlink-active" : "");
       document.getElementById("nav-v13").className = "navlink" + (appMode === "v13" ? " navlink-active" : "");
       document.getElementById("nav-v12").className = "navlink" + (appMode === "v12" ? " navlink-active" : "");
+      var minedInfo = (appMode === "mined" && minedGames.length > 0 && minedGames[selectedMinedIdx])
+        ? (minedGames[selectedMinedIdx].dqfIsWhite ? "W: DQF vs B: Plain (DQF Bottom)" : "W: Plain vs B: DQF (DQF Bottom)")
+        : "Mode: Mined Arena";
       document.getElementById("status-mode-label").textContent =
         appMode === "live" ? ("Mode: Live DQF v1.6 · " + TIER_LABELS[liveTier])
-        : (appMode === "mined" ? "Mode: Mined Arena"
+        : (appMode === "mined" ? minedInfo
         : (appMode === "v13" ? "Mode: v1.3 Ledger" : "Mode: v1.2 Spikes"));
     }
 
@@ -4880,6 +4940,7 @@
           if (minedGames[i].dqfRes === "W") pickIdx = i;
         }
         selectedMinedIdx = pickIdx;
+        if (minedGames[pickIdx]) flipped = !minedGames[pickIdx].dqfIsWhite;
         selectedRowIdx = minedGames[pickIdx] && minedGames[pickIdx].rows.length > 0 ? (minedGames[pickIdx].rows.length - 1) : 0;
         syncNavButtons();
         document.getElementById("diag-output").textContent = buildArenaReportText(elapsed, engineTag);
@@ -5164,6 +5225,7 @@
       var tag = e.target && e.target.tagName ? e.target.tagName : "";
       if (e.key === "Escape") { helpModal.style.display = "none"; stopAutoPlay(); cancelLiveSearch(); renderAll(); return; }
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (e.altKey && (e.key === "b" || e.key === "B")) { e.preventDefault(); window.location.href = "../index.html"; return; }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       var k = e.key;
@@ -5198,6 +5260,7 @@
         e.preventDefault();
         if (appMode === "mined" && minedGames.length > 0) {
           selectedMinedIdx = selectedMinedIdx > 0 ? (selectedMinedIdx - 1) : (minedGames.length - 1);
+          flipped = !minedGames[selectedMinedIdx].dqfIsWhite;
           selectedRowIdx = minedGames[selectedMinedIdx].rows.length > 0 ? (minedGames[selectedMinedIdx].rows.length - 1) : 0;
           renderAll();
         } else {
@@ -5210,6 +5273,7 @@
         e.preventDefault();
         if (appMode === "mined" && minedGames.length > 0) {
           selectedMinedIdx = (selectedMinedIdx + 1) % minedGames.length;
+          flipped = !minedGames[selectedMinedIdx].dqfIsWhite;
           selectedRowIdx = minedGames[selectedMinedIdx].rows.length > 0 ? (minedGames[selectedMinedIdx].rows.length - 1) : 0;
           renderAll();
         } else {
