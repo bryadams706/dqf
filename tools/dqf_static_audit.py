@@ -93,6 +93,11 @@ JS_STRICT_FLOAT_RULE = (
     re.compile(r"(?<![A-Za-z0-9_$\.])\d+\.\d+(?:[eE][+-]?\d+)?\b"),
 )
 
+JS_STRICT_FLOAT_FORMAT_RULE = (
+    "NO_FLOAT_FORMATTER",
+    re.compile(r"\.\s*(?:toFixed|toPrecision|toExponential)\s*\("),
+)
+
 PY_RULES: Sequence[Tuple[str, re.Pattern[str]]] = (
     (
         "NO_CONTINUOUS_MATH_PY",
@@ -159,6 +164,7 @@ def audit_js_source(
     active_rules = list(JS_RULES)
     if strict_float_literals:
         active_rules.append(JS_STRICT_FLOAT_RULE)
+        active_rules.append(JS_STRICT_FLOAT_FORMAT_RULE)
     return _scan_lines(cleaned, code, filepath, base_line, active_rules)
 
 

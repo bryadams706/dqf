@@ -127,7 +127,10 @@
       fz.trials.forEach(function (r) { var x = mp[r.th]; if (x) { x.n++; x.mr += r.mr; x.ms += r.ms; if (r.tp === 4) x.dots++; } });
       $("fBody").innerHTML = THS.map(function (t) {
         var x = mp[t.id]; if (!x.n) return "";
-        return '<tr><td><strong>' + x.name + '</strong></td><td>' + x.n + '</td><td style="color:var(--amber);">' + (x.mr / x.n).toFixed(1) + '</td><td style="color:var(--emerald);">' + vaultMgr.formatMs(x.ms / x.n) + '</td><td style="color:var(--cyan);">' + x.dots + ' (' + Math.round((x.dots / x.n) * 100) + '%)</td></tr>';
+        var mr10 = Math.trunc((x.mr * 10 + (x.n >> 1)) / x.n);
+        var meanMs = Math.trunc((x.ms + (x.n >> 1)) / x.n);
+        var dotPct = Math.trunc((x.dots * 100 + (x.n >> 1)) / x.n);
+        return '<tr><td><strong>' + x.name + '</strong></td><td>' + x.n + '</td><td style="color:var(--amber);">' + S.fmtFixedInt(mr10, 1) + '</td><td style="color:var(--emerald);">' + vaultMgr.formatMs(meanMs) + '</td><td style="color:var(--cyan);">' + x.dots + ' (' + dotPct + '%)</td></tr>';
       }).join("");
     }
     async function loop() {
@@ -180,7 +183,7 @@
         : (rebPrev + (isStep2 ? 2 : 1));
       $("fuzzBanner").textContent = "Trial #" + (fz.trials.length + 1) + " • " + eng + " @ " + bits + "b • " + th.name;
       try {
-        var t0Z = performance.now();
+        var t0Z = S.nowUsInt();
         if (eng.indexOf("cyc") === 0 || eng === "rim_both") {
           var minG = eng === "rim_both" ? (bits >= 4096 ? 1048576 : (bits >= 2048 ? 524288 : 262144)) : 0;
           await pool.ensureSharedSieve(bits, minG, function (t) { $("sieveBadge").textContent = t; });
@@ -194,7 +197,8 @@
             var hdZ = zPop.tStep - rebPrev, czPop = {};
             for (var hkz in zPop) if (Object.prototype.hasOwnProperty.call(zPop, hkz) && hkz !== "hotSiblings" && hkz !== "wobbleSiblings") czPop[hkz] = zPop[hkz];
             czPop.mrCalls = 1;
-            czPop.wallMs = Math.max(1, Math.round(performance.now() - t0Z));
+            czPop.wallUs = S.elapsedUsInt(t0Z);
+            czPop.wallMs = S.elapsedMsInt(t0Z);
             czPop.stage = (hdZ === 0 ? "shell2_wobble_reserve(+0)" : ("shell2_hot_reserve(" + (hdZ >= 0 ? "+" : "") + hdZ + ")"));
             out = { winner: czPop, winSlot: 0 };
           }
@@ -236,7 +240,9 @@
         if (w.mrCalls === 1) fz.bulls++;
         var tp = w.primeTypeId || (gi ? gi.typeId : 1);
         if (tp === 4) fz.dots++;
-        fz.trials.push({ trial: fz.trials.length + 1, eng: eng, bits: w.bits, th: th.id, mr: w.mrCalls || 1, ms: Number(w.wallMs.toFixed(2)), tp: tp, gate: w.gateEdgeStr, wire: w.wireHex, wireBits: w.wireBits || 56 });
+        var wMsInt = Math.round(w.wallMs || 0);
+        var wUsInt = typeof w.wallUs === "number" ? Math.round(w.wallUs) : (wMsInt * 1000);
+        fz.trials.push({ trial: fz.trials.length + 1, eng: eng, bits: w.bits, th: th.id, mr: w.mrCalls || 1, ms: wMsInt, us: wUsInt, tp: tp, gate: w.gateEdgeStr, wire: w.wireHex, wireBits: w.wireBits || 56 });
         var pol = $("fuzzPol").value;
         if (pol === "all" || (pol === "oneshots" && w.mrCalls === 1)) { vaultMgr.logRun(w, {}); ctx.refreshNavCount(); }
         render();

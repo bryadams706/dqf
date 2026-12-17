@@ -299,8 +299,8 @@
       renderLanes(-1, eng.slice(0, 7));
 
       clearInterval(clockTimer);
-      var t0 = performance.now();
-      clockTimer = setInterval(function () { $("liveClock").textContent = vaultMgr.formatMs(performance.now() - t0); }, 50);
+      var t0 = S.nowUsInt();
+      clockTimer = setInterval(function () { $("liveClock").textContent = vaultMgr.formatMs(S.elapsedMsInt(t0)); }, 50);
 
       try {
         if (eng.indexOf("cyc") === 0 || eng === "rim_both") {
@@ -317,7 +317,8 @@
             var hdF = wPop.tStep - reb, cPop = {};
             for (var hkF in wPop) if (Object.prototype.hasOwnProperty.call(wPop, hkF) && hkF !== "hotSiblings" && hkF !== "wobbleSiblings") cPop[hkF] = wPop[hkF];
             cPop.mrCalls = 1;
-            cPop.wallMs = Math.max(1, Math.round(performance.now() - t0));
+            cPop.wallUs = S.elapsedUsInt(t0);
+            cPop.wallMs = S.elapsedMsInt(t0);
             cPop.stage = (hdF === 0 ? "shell2_wobble_reserve(+0)" : ("shell2_hot_reserve(" + (hdF >= 0 ? "+" : "") + hdF + ")"));
             out = { winner: cPop, winSlot: 0 };
           }

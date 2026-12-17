@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================================
- * DQF SHARED EXPERIMENTAL ENGINES & MODULAR SUITE RUNTIME v12.49
+ * DQF SHARED EXPERIMENTAL ENGINES & MODULAR SUITE RUNTIME v12.50
  * Works alongside unmodified `dqf_core.js` across:
  *   1. ladder.html      (Lean Ladder Walker & Phase-Lock Metrics)
  *   2. foundry.html     (Single Prime Foundry & Rosetta Inspector — No Canvas)
@@ -8,10 +8,33 @@
  *   4. fuzzer.html      (Autonomous Matrix Fuzzer)
  * ============================================================================ */
 (function initDQFSuiteV121(root) {
-  var SUITE_VERSION = "v12.49";
+  var SUITE_VERSION = "v12.50";
+
+  function nowUsInt() {
+    return (typeof performance !== "undefined" && performance.now) ? Math.trunc(performance.now() * 1000) : (Date.now() * 1000);
+  }
+  function elapsedUsInt(t0Us) {
+    return Math.max(0, nowUsInt() - t0Us);
+  }
+  function elapsedMsInt(t0Us) {
+    return Math.trunc((elapsedUsInt(t0Us) + 500) / 1000);
+  }
+  function fmtFixedInt(scaledVal, decimals) {
+    var v = Math.trunc(scaledVal), sign = v < 0 ? "-" : "", av = Math.abs(v);
+    if (decimals <= 0) return sign + String(av);
+    var p = decimals === 1 ? 10 : (decimals === 2 ? 100 : 1000);
+    return sign + Math.trunc(av / p) + "." + String(av % p).padStart(decimals, "0");
+  }
 
   function installExperimentalEngines(D) {
     if (!D) return;
+    D.nowUs = function () {
+      return (typeof performance !== "undefined" && performance.now) ? Math.trunc(performance.now() * 1000) : (Date.now() * 1000);
+    };
+    D.elapsedMs = function (t0Us) {
+      var du = Math.max(0, D.nowUs() - t0Us);
+      return Math.trunc((du + 500) / 1000);
+    };
     D._cancelArr = null; D._slotId = 0; D._cancelEpoch = 0; D._activeAncQ = null;
     D.checkCancel = function () {
       if (D._cancelArr && Atomics.load(D._cancelArr, D._slotId) !== D._cancelEpoch) {
@@ -299,7 +322,7 @@
     }
 
     D.solvePhi40SilverGolden = function (bits, fastSpp2, sieveGear, startStep, slotFilter, laneOffset, laneStride, maxMrCap) {
-      var t0 = performance.now(), kBase = 513;
+      var t0 = D.nowUs(), kBase = 513;
       var aExp = Math.max(4, Math.round((bits - 160) / 16));
       var rawStart = Math.floor(Number(startStep) || 0);
       var sp = D.parseProbeSpec(maxMrCap, Math.max(0, rawStart), 0);
@@ -370,7 +393,7 @@
 
       while (true) {
         var inSniper = (snIdx < snQueue.length), curSn = inSniper ? snQueue[snIdx] : null;
-        if (!inSniper && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+        if (!inSniper && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
         var curDir = inSniper ? (curSn.dir === -1 ? -1 : 1) : sp.dir;
         var curSegLen, exactLocal = -1, useRadial = false, incCenter = true;
         var snBudget = (inSniper && curSn.mrs) ? curSn.mrs : 1;
@@ -385,10 +408,10 @@
             else { segBase = curSn.t; exactLocal = 0; }
           }
         } else if (mrCap > 0 && sp.centered) {
-          if (didCentered) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+          if (didCentered) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
           didCentered = true; segBase = Math.max(sp.minStep, st0 - (SEG >> 1)); curSegLen = SEG; exactLocal = st0 - segBase; useRadial = true; incCenter = true;
         } else if (mrCap > 0 && curDir === -1) {
-          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: performance.now() - t0 };
+          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: D.elapsedMs(t0) };
           segBase = Math.max(sp.minStep, segTop - SEG + 1); curSegLen = segTop - segBase + 1; exactLocal = curSegLen - 1;
         } else { curSegLen = SEG; if (mrCap > 0) exactLocal = 0; }
 
@@ -439,12 +462,12 @@
                 mrCalls: mrs, fastCert: !isProven && Boolean(fastSpp2), isProven: isProven,
                 primeTypeId: D.classifyBlkType(blk, t, 1), primeSubId: D.classifyBlkSubtype(blk, t, 1), primeType: D.PRIME_TYPE_NAMES[D.classifyBlkType(blk, t, 1)],
                 stage: inSniper ? curSn.label : (snQueue.length ? "shell3_coherent_striped7" : "stage2_striped7"),
-                ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieve40Win), wallMs: performance.now() - t0
+                ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieve40Win), wallMs: D.elapsedMs(t0)
               };
             }
           }
           if (inSniper && testedInSniper >= snBudget) break;
-          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: performance.now() - t0 };
+          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: D.elapsedMs(t0) };
         }
         if (inSniper) { snIdx++; if (snIdx >= snQueue.length) segBase = (sp.fallbackStart >= 14336) ? (1024 + ((sp.fallbackStart * 2531 + lOff * 613) % 8192)) : sp.fallbackStart; }
         else if (mrCap > 0 && sp.dir === -1 && !sp.centered) segTop = segBase - 1;
@@ -454,7 +477,7 @@
             wraps40++;
             if (wraps40 < 4) segBase = Math.max(sp.minStep, 1024 + ((segBase * 2531 + (lOff + wraps40 * 7) * 613) % 9216));
           }
-          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: performance.now() - t0 };
+          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: D.elapsedMs(t0) };
         }
       }
     };
@@ -525,7 +548,7 @@
     };
 
     D.solvePhi120Pentadecet = function (bits, fastSpp2, sieveGear, startStep, slotFilter, laneOffset, laneStride, maxMrCap) {
-      var t0 = performance.now(), kBase = 513;
+      var t0 = D.nowUs(), kBase = 513;
       var aExp = Math.max(3, Math.round((bits - 320) / 32));
       var rawStart = Math.floor(Number(startStep) || 0);
       var sp = D.parseProbeSpec(maxMrCap, Math.max(0, rawStart), 0);
@@ -601,7 +624,7 @@
 
       while (true) {
         var inSniper = (snIdx < snQueue.length), curSn = inSniper ? snQueue[snIdx] : null;
-        if (!inSniper && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+        if (!inSniper && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
         var curDir = inSniper ? (curSn.dir === -1 ? -1 : 1) : sp.dir;
         var curSegLen, exactLocal = -1, useRadial = false, incCenter = true;
         var snBudget = (inSniper && curSn.mrs) ? curSn.mrs : 1;
@@ -616,10 +639,10 @@
             else { segBase = curSn.t; exactLocal = 0; }
           }
         } else if (mrCap > 0 && sp.centered) {
-          if (didCentered) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+          if (didCentered) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
           didCentered = true; segBase = Math.max(sp.minStep, st0 - (SEG >> 1)); curSegLen = SEG; exactLocal = st0 - segBase; useRadial = true; incCenter = true;
         } else if (mrCap > 0 && curDir === -1) {
-          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: performance.now() - t0 };
+          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: D.elapsedMs(t0) };
           segBase = Math.max(sp.minStep, segTop - SEG + 1); curSegLen = segTop - segBase + 1; exactLocal = curSegLen - 1;
         } else { curSegLen = SEG; if (mrCap > 0) exactLocal = 0; }
 
@@ -672,12 +695,12 @@
                 mrCalls: mrs, fastCert: !isProven && Boolean(fastSpp2), isProven: isProven,
                 primeTypeId: D.classifyBlkType(blk, t, 1), primeSubId: D.classifyBlkSubtype(blk, t, 1), primeType: D.PRIME_TYPE_NAMES[D.classifyBlkType(blk, t, 1)],
                 stage: inSniper ? curSn.label : (snQueue.length ? "shell3_coherent_striped7" : "stage2_striped7"),
-                ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieve120Win), wallMs: performance.now() - t0
+                ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieve120Win), wallMs: D.elapsedMs(t0)
               };
             }
           }
           if (inSniper && testedInSn >= snBudget) break;
-          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: performance.now() - t0 };
+          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: D.elapsedMs(t0) };
         }
         if (inSniper) { snIdx++; if (snIdx >= snQueue.length) segBase = (sp.fallbackStart >= 14336) ? (1024 + ((sp.fallbackStart * 2531 + lOff * 613) % 8192)) : sp.fallbackStart; }
         else if (mrCap > 0 && sp.dir === -1 && !sp.centered) segTop = segBase - 1;
@@ -687,7 +710,7 @@
             wraps120++;
             if (wraps120 < 4) segBase = Math.max(sp.minStep, 1024 + ((segBase * 2531 + (lOff + wraps120 * 7) * 613) % 9216));
           }
-          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: performance.now() - t0 };
+          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: D.elapsedMs(t0) };
         }
       }
     };
@@ -815,7 +838,7 @@
     };
 
     D.solveReverseBa3Solinas = function (bits, fastSpp2, sieveGear, startStep, slotFilter, laneOffset, laneStride, maxMrCap) {
-      var t0 = performance.now(), kBase = 513;
+      var t0 = D.nowUs(), kBase = 513;
       var aExp = Math.max(3, Math.trunc((bits - 120 + 6) / 12));
       var rawStart = Math.floor(Number(startStep) || 0);
       var sp = D.parseProbeSpec(maxMrCap, Math.max(0, rawStart), 0);
@@ -841,7 +864,7 @@
 
       while (true) {
         var inSniper = (snIdx < snQueue.length), curSn = inSniper ? snQueue[snIdx] : null;
-        if (!inSniper && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+        if (!inSniper && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
         var curDir = inSniper ? (curSn.dir === -1 ? -1 : 1) : sp.dir;
         var curSegLen, exactLocal = -1, useRadial = false, incCenter = true;
         var snBudget = (inSniper && curSn.mrs) ? curSn.mrs : 1, snWin = (inSniper && curSn.seg) ? curSn.seg : 64;
@@ -853,10 +876,10 @@
             curSegLen = Math.min(snWin, curSn.t - sp.minStep + 1); segBase = curSn.t - curSegLen + 1; exactLocal = curSegLen - 1;
           } else { segBase = curSn.t; curSegLen = snWin; exactLocal = 0; }
         } else if (mrCap > 0 && sp.centered) {
-          if (didCentered) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+          if (didCentered) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
           didCentered = true; segBase = Math.max(sp.minStep, st0 - (SEG >> 1)); curSegLen = SEG; exactLocal = st0 - segBase; useRadial = true;
         } else if (mrCap > 0 && curDir === -1) {
-          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: performance.now() - t0 };
+          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: D.elapsedMs(t0) };
           curSegLen = Math.min(SEG, segTop - sp.minStep + 1); segBase = segTop - curSegLen + 1; exactLocal = curSegLen - 1;
         } else { curSegLen = SEG; if (mrCap > 0) exactLocal = 0; }
 
@@ -897,12 +920,12 @@
                 freeSqrt2Str: rt2.toString(10), mrCalls: mrs, fastCert: false, isProven: true,
                 primeTypeId: tp, primeSubId: sub, primeType: D.PRIME_TYPE_NAMES[tp],
                 stage: inSniper ? curSn.label : (snQueue.length ? "shell3_coherent_striped7" : "stage2_striped7"),
-                ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieveBa3Win), wallMs: performance.now() - t0
+                ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieveBa3Win), wallMs: D.elapsedMs(t0)
               };
             }
           }
           if (inSniper && tested >= snBudget) break;
-          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: performance.now() - t0 };
+          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: D.elapsedMs(t0) };
         }
         if (inSniper) { snIdx++; if (snIdx >= snQueue.length) segBase = sp.fallbackStart; }
         else if (mrCap > 0 && curDir === -1) segTop = segBase - 1;
@@ -912,7 +935,7 @@
             wraps38++;
             if (wraps38 < 4) segBase = Math.max(sp.minStep, 1024 + ((segBase * 2531 + (lOff + wraps38 * 7) * 613) % 9216));
           }
-          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: performance.now() - t0 };
+          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: D.elapsedMs(t0) };
         }
       }
     };
@@ -1506,7 +1529,7 @@
 
     // 7. Solvers: Solinas Tower, Phase-Locked Proth (15-Groove Striped Fallback!), Classic Cyc Tower, 0-mod-64 Rim 15:8
     D.solveDyadicSolinasTower = function (bits, mLevel, sieveGear, startStep, slotFilter, laneOffset, laneStride, maxMrCap) {
-      var t0 = performance.now();
+      var t0 = D.nowUs();
       var mLvl = (mLevel === 6) ? 6 : ((mLevel === 4) ? 4 : 0);
       var hdrByte = (mLvl === 0) ? 0x31 : ((mLvl === 4) ? 0x34 : 0x35);
       var kBase = (mLvl === 0) ? 513 : 3;
@@ -1530,7 +1553,7 @@
 
       while (true) {
         var inSniper = (snIdx < snQueue.length), curSn = inSniper ? snQueue[snIdx] : null;
-        if (!inSniper && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+        if (!inSniper && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
         var curDir = inSniper ? (curSn.dir === -1 ? -1 : 1) : sp.dir;
         var curSegLen, exactLocal = -1, useRadial = false, incCenter = true;
         var snBudget = (inSniper && curSn.mrs) ? curSn.mrs : 1;
@@ -1545,10 +1568,10 @@
             else { segBase = curSn.t; exactLocal = 0; }
           }
         } else if (mrCap > 0 && sp.centered) {
-          if (didCentered) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+          if (didCentered) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
           didCentered = true; segBase = Math.max(sp.minStep, st0 - (SEG >> 1)); curSegLen = SEG; exactLocal = st0 - segBase; useRadial = true; incCenter = true;
         } else if (mrCap > 0 && curDir === -1) {
-          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: performance.now() - t0 };
+          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: D.elapsedMs(t0) };
           segBase = Math.max(sp.minStep, segTop - SEG + 1); curSegLen = segTop - segBase + 1; exactLocal = curSegLen - 1;
         } else { curSegLen = SEG; if (mrCap > 0) exactLocal = 0; }
 
@@ -1628,11 +1651,11 @@
               freeSqrt2Str: rt2.toString(10), mrCalls: mrs, fastCert: false, isProven: true,
               primeTypeId: D.classifyBlkType(blk, t, 1), primeSubId: D.classifyBlkSubtype(blk, t, 1), primeType: D.PRIME_TYPE_NAMES[D.classifyBlkType(blk, t, 1)],
               stage: inSniper ? curSn.label : (snQueue.length ? "shell3_coherent_striped7" : "stage2_striped7"),
-              ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieveSolWin), wallMs: performance.now() - t0
+              ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieveSolWin), wallMs: D.elapsedMs(t0)
             };
           }
           if (inSniper && testedInSniper >= snBudget) break;
-          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: performance.now() - t0 };
+          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: D.elapsedMs(t0) };
         }
         if (inSniper) { snIdx++; if (snIdx >= snQueue.length) segBase = (sp.fallbackStart >= 14336) ? (1024 + ((sp.fallbackStart * 2531 + lOff * 613) % 8192)) : sp.fallbackStart; }
         else if (mrCap > 0 && sp.dir === -1 && !sp.centered) segTop = segBase - 1;
@@ -1642,7 +1665,7 @@
             wrapsSol++;
             if (wrapsSol < 4) segBase = Math.max(sp.minStep, 1024 + ((segBase * 2531 + (lOff + wrapsSol * 7) * 613) % 9216));
           }
-          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: performance.now() - t0 };
+          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: D.elapsedMs(t0) };
         }
       }
     };
@@ -1650,7 +1673,7 @@
     // ★ v12.4 Unified u=1 Proth Solver with radTie (15|k, 3|k, 7|k, 11|k) inside Tight Radial/Pocket Rings:
     // Eliminates the dead 4-prime u=15 groove depletion stall (4.28x faster on multi-rung Proth climbs, 100% <=56b wires!).
     D.solveProthPrime = function (bits, startStep, slotFilter, laneOffset, laneStride, maxMrCap) {
-      var t0 = performance.now(), nExp = Math.max(16, bits - 10), mrs = 0;
+      var t0 = D.nowUs(), nExp = Math.max(16, bits - 10), mrs = 0;
       var rawStart = Math.floor(Number(startStep) || 0);
       var sp = D.parseProbeSpec(maxMrCap, Math.max(0, rawStart), 0);
       D._activeAncQ = sp.ancQ;
@@ -1679,7 +1702,7 @@
       while (true) {
         D.checkCancel();
         var inSniperP = (snIdx < snQueue.length), curSnP = inSniperP ? snQueue[snIdx] : null;
-        if (!inSniperP && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+        if (!inSniperP && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
         var curDirP = inSniperP ? (curSnP.dir === -1 ? -1 : 1) : sp.dir;
         var curSegP, exactLocalP = 0, useRadialP = false, incCenterP = true;
         var snBudgetP = (inSniperP && curSnP.mrs) ? curSnP.mrs : 8;
@@ -1694,10 +1717,10 @@
             else { segBase = curSnP.t; exactLocalP = 0; }
           }
         } else if (mrCap > 0 && sp.centered) {
-          if (didCenteredP) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+          if (didCenteredP) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
           didCenteredP = true; segBase = Math.max(sp.minStep, st0 - (SEG >> 1)); curSegP = SEG; exactLocalP = st0 - segBase; useRadialP = true; incCenterP = true;
         } else if (mrCap > 0 && curDirP === -1) {
-          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: performance.now() - t0 };
+          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: D.elapsedMs(t0) };
           segBase = Math.max(sp.minStep, segTop - SEG + 1); curSegP = segTop - segBase + 1; exactLocalP = curSegP - 1;
         } else { curSegP = SEG; if (mrCap > 0) exactLocalP = 0; }
 
@@ -1754,11 +1777,11 @@
               primeTypeId: tpP, primeSubId: subP, primeType: D.PRIME_TYPE_NAMES[tpP],
               grooveStepUnit: 1,
               stage: inSniperP ? curSnP.label : (snQueue.length ? "shell3_coherent_striped7" : "stage2_striped7"),
-              ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieveProthWin), wallMs: performance.now() - t0
+              ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieveProthWin), wallMs: D.elapsedMs(t0)
             };
           }
           if (inSniperP && testedSnP >= snBudgetP) break;
-          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: performance.now() - t0 };
+          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: D.elapsedMs(t0) };
         }
         if (inSniperP) { snIdx++; if (snIdx >= snQueue.length) segBase = initFb; }
         else if (mrCap > 0 && sp.dir === -1 && !sp.centered) segTop = segBase - 1;
@@ -1768,13 +1791,13 @@
             wrapsP++;
             if (wrapsP < 3) segBase = reboundProthBase(segBase, lOff + wrapsP * 7);
           }
-          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: performance.now() - t0 };
+          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: D.elapsedMs(t0) };
         }
       }
     };
 
     D.solveClassicCycTower = function (bits, mLevel, fastSpp2, sieveGear, startStep, slotFilter, laneOffset, laneStride, maxMrCap) {
-      var t0 = performance.now();
+      var t0 = D.nowUs();
       var mLvl = (mLevel === 6) ? 6 : ((mLevel === 4) ? 4 : 0);
       var hdrByte = (mLvl === 0) ? 0x30 : ((mLvl === 4) ? 0x32 : 0x33);
       var deg = 8 << mLvl, nCyc = 24 << mLvl;
@@ -1799,7 +1822,7 @@
 
       while (true) {
         var inSniperC = (snIdx < snQueue.length), curSnC = inSniperC ? snQueue[snIdx] : null;
-        if (!inSniperC && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+        if (!inSniperC && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
         var curDirC = inSniperC ? (curSnC.dir === -1 ? -1 : 1) : sp.dir;
         var curSegC, exactLocalC = -1, useRadialC = false, incCenterC = true;
         var snBudgetC = (inSniperC && curSnC.mrs) ? curSnC.mrs : 1;
@@ -1814,10 +1837,10 @@
             else { segBase = curSnC.t; exactLocalC = 0; }
           }
         } else if (mrCap > 0 && sp.centered) {
-          if (didCenteredC) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+          if (didCenteredC) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
           didCenteredC = true; segBase = Math.max(sp.minStep, st0 - (SEG >> 1)); curSegC = SEG; exactLocalC = st0 - segBase; useRadialC = true; incCenterC = true;
         } else if (mrCap > 0 && curDirC === -1) {
-          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: performance.now() - t0 };
+          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: D.elapsedMs(t0) };
           segBase = Math.max(sp.minStep, segTop - SEG + 1); curSegC = segTop - segBase + 1; exactLocalC = curSegC - 1;
         } else { curSegC = SEG; if (mrCap > 0) exactLocalC = 0; }
 
@@ -1855,11 +1878,11 @@
               fastCert: Boolean(fastSpp2),
               primeTypeId: D.classifyBlkType(blk, t, 1), primeSubId: D.classifyBlkSubtype(blk, t, 1), primeType: D.PRIME_TYPE_NAMES[D.classifyBlkType(blk, t, 1)],
               stage: inSniperC ? curSnC.label : (snQueue.length ? "shell3_coherent_striped7" : "stage2_striped7"),
-              ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieveClWin), wallMs: performance.now() - t0
+              ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieveClWin), wallMs: D.elapsedMs(t0)
             };
           }
           if (inSniperC && testedSnC >= snBudgetC) break;
-          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: performance.now() - t0 };
+          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: D.elapsedMs(t0) };
         }
         if (inSniperC) { snIdx++; if (snIdx >= snQueue.length) segBase = (sp.fallbackStart >= ceilCl - 256) ? (ceilCl >> 2) : sp.fallbackStart; }
         else if (mrCap > 0 && sp.dir === -1 && !sp.centered) segTop = segBase - 1;
@@ -1869,7 +1892,7 @@
             wrapsC++;
             if (wrapsC < 3) segBase = Math.max(sp.minStep, 32 + ((segBase * 2531 + (lOff + wrapsC * 7) * 193) % Math.max(256, Math.trunc((ceilCl * 3) / 5))));
           }
-          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: performance.now() - t0 };
+          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: D.elapsedMs(t0) };
         }
       }
     };
@@ -1878,7 +1901,7 @@
       var sFilt = 0, lOff = 0, lStr = 1, rawCapArg = 0;
       if (arguments.length >= 7) { sFilt = Number(slotFilterOrOff) || 0; lOff = laneOffsetOrStr || 0; lStr = laneStrideOrCap || 1; rawCapArg = optMaxMrCap; }
       else { lOff = slotFilterOrOff || 0; lStr = laneOffsetOrStr || 1; rawCapArg = laneStrideOrCap; }
-      var t0 = performance.now(), kg = (bits >> 1) - 1;
+      var t0 = D.nowUs(), kg = (bits >> 1) - 1;
       var bBase = D.zShl1(kg), aF = D.zShl1(kg + 1).add(D.Z1), aM = D.zShl1(kg + 1).sub(D.Z1);
       var rawD = Math.floor(Number(startStep) || 0);
       if (rawD >= 1 && (rawD & 1) === 0) rawD -= 1;
@@ -1937,7 +1960,7 @@
 
       while (true) {
         var inSniperR = (snIdx < snQueue.length), curSnR = inSniperR ? snQueue[snIdx] : null;
-        if (!inSniperR && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: dStart, wallMs: performance.now() - t0 };
+        if (!inSniperR && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: dStart, wallMs: D.elapsedMs(t0) };
         var curDirR = inSniperR ? (curSnR.dir === -1 ? -1 : 1) : sp.dir;
         var SEG, exactLocalR = -1, curMinD = sp.minStep, curMaxD = 1e15, useRadialR = false, incCenterR = true;
         var snBudgetR = (inSniperR && curSnR.mrs) ? curSnR.mrs : 1;
@@ -1951,10 +1974,10 @@
           } else if (curDirR === -1) { segOrigin = Math.max(1, (snT - snWinR + 2) | 1); exactLocalR = snT - segOrigin; curMaxD = snT; }
           else { segOrigin = Math.max(1, snT | 1); exactLocalR = snT - segOrigin; curMinD = snT; }
         } else if (mrCap > 0 && sp.centered) {
-          if (didCenteredR) return { hit: false, mrCalls: mrs, lastStep: dStart, wallMs: performance.now() - t0 };
+          if (didCenteredR) return { hit: false, mrCalls: mrs, lastStep: dStart, wallMs: D.elapsedMs(t0) };
           didCenteredR = true; SEG = SEG_BASE; segOrigin = Math.max(0, (dStart - (SEG >> 1)) & ~63); exactLocalR = dStart - segOrigin; useRadialR = true; incCenterR = true;
         } else if (mrCap > 0 && curDirR === -1) {
-          if (segTopD < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: performance.now() - t0 };
+          if (segTopD < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: D.elapsedMs(t0) };
           segOrigin = Math.max(0, (segTopD - SEG_BASE + 64) & ~63); SEG = Math.max(128, ((segTopD - segOrigin + 66) & ~1)); exactLocalR = segTopD - segOrigin; curMaxD = segTopD;
         } else { SEG = SEG_BASE; curMinD = dStart; if (mrCap > 0 && dStart >= segOrigin && (dStart - segOrigin) < SEG) exactLocalR = dStart - segOrigin; }
 
@@ -2021,11 +2044,11 @@
                 mrCalls: mrs, fastCert: Boolean(fastSpp2),
                 primeTypeId: rTypeId, primeSubId: rSubId, primeType: D.PRIME_TYPE_NAMES[rTypeId],
                 stage: inSniperR ? curSnR.label : (snQueue.length ? "shell3_coherent_striped7" : "stage2_striped7"),
-                ringMasks: D.extractTrue6RingMasks(cBlk, segOrigin, d, 1, rimSieveCb), wallMs: performance.now() - t0
+                ringMasks: D.extractTrue6RingMasks(cBlk, segOrigin, d, 1, rimSieveCb), wallMs: D.elapsedMs(t0)
               };
             }
             if (inSniperR && testedSnR >= snBudgetR) break;
-            if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: d, wallMs: performance.now() - t0 };
+            if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: d, wallMs: D.elapsedMs(t0) };
           }
           if (inSniperR && testedSnR >= snBudgetR) break;
         }
@@ -2037,7 +2060,7 @@
             wrapsR++;
             if (wrapsR < 6) { dStart = rebRimD(segOrigin, lOff + wrapsR * 7); segOrigin = dStart & ~63; }
           }
-          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segOrigin, wallMs: performance.now() - t0 };
+          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segOrigin, wallMs: D.elapsedMs(t0) };
         }
       }
     };
@@ -2049,7 +2072,7 @@
       var sFilt = 0, lOff = 0, lStr = 1, rawCapArg = 0;
       if (arguments.length >= 7) { sFilt = Number(slotFilterOrOff) || 0; lOff = laneOffsetOrStr || 0; lStr = laneStrideOrCap || 1; rawCapArg = optMaxMrCap; }
       else { lOff = slotFilterOrOff || 0; lStr = laneOffsetOrStr || 1; rawCapArg = laneStrideOrCap; }
-      var t0 = performance.now(), mExp = Math.max(4, (bits >> 1) - 16);
+      var t0 = D.nowUs(), mExp = Math.max(4, (bits >> 1) - 16);
       var rawD = Math.floor(Number(startStep) || 0);
       if (rawD >= 1 && (rawD & 1) === 0) rawD += 1;
       var sp = D.parseProbeSpec(rawCapArg, Math.max(1, rawD | 1), 1);
@@ -2276,7 +2299,7 @@
 
       while (true) {
         var inSniperL = (snIdx < snQueue.length), curSnL = inSniperL ? snQueue[snIdx] : null;
-        if (!inSniperL && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: dStart, wallMs: performance.now() - t0 };
+        if (!inSniperL && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: dStart, wallMs: D.elapsedMs(t0) };
         var curDirL = inSniperL ? (curSnL.dir === -1 ? -1 : 1) : sp.dir;
         var SEG, exactLocalL = -1, curMinD = sp.minStep, curMaxD = 1e15, useRadialL = false, incCenterL = true;
         var snBudgetL = (inSniperL && curSnL.mrs) ? curSnL.mrs : 1;
@@ -2290,10 +2313,10 @@
           } else if (curDirL === -1) { segOrigin = Math.max(1, (snT - snWinL + 2) | 1); exactLocalL = snT - segOrigin; curMaxD = snT; }
           else { segOrigin = Math.max(1, snT | 1); exactLocalL = snT - segOrigin; curMinD = snT; }
         } else if (mrCap > 0 && sp.centered) {
-          if (didCenteredL) return { hit: false, mrCalls: mrs, lastStep: dStart, wallMs: performance.now() - t0 };
+          if (didCenteredL) return { hit: false, mrCalls: mrs, lastStep: dStart, wallMs: D.elapsedMs(t0) };
           didCenteredL = true; SEG = SEG_BASE; segOrigin = Math.max(0, (dStart - (SEG >> 1)) & ~63); exactLocalL = dStart - segOrigin; useRadialL = true; incCenterL = true;
         } else if (mrCap > 0 && curDirL === -1) {
-          if (segTopD < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: performance.now() - t0 };
+          if (segTopD < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: D.elapsedMs(t0) };
           segOrigin = Math.max(0, (segTopD - SEG_BASE + 64) & ~63); SEG = Math.max(128, ((segTopD - segOrigin + 66) & ~1)); exactLocalL = segTopD - segOrigin; curMaxD = segTopD;
         } else { SEG = SEG_BASE; curMinD = dStart; if (mrCap > 0 && dStart >= segOrigin && (dStart - segOrigin) < SEG) exactLocalL = dStart - segOrigin; }
 
@@ -2449,7 +2472,7 @@
               is2D: true, isProven: true, fastCert: false, railIdx: riH, openRailMask: openMaskH, twinRailOpen: Boolean(!blks[riH ^ 1][sIdx]),
               coordsStr: [aH.toString(10), bH.toString(10)], freeSqrt2Str: freeRt2H.toString(10),
               mrCalls: mrH, primeTypeId: rTpH, primeSubId: rSbH, primeType: D.PRIME_TYPE_NAMES[rTpH],
-              stage: stgH, ringMasks: D.extractTrue6RingMasks(cBlkH, segOrigin, qVal, 1, railCbH), wallMs: performance.now() - t0
+              stage: stgH, ringMasks: D.extractTrue6RingMasks(cBlkH, segOrigin, qVal, 1, railCbH), wallMs: D.elapsedMs(t0)
             };
           }
           for (var rOi = 0; rOi < rOrd6.length; rOi++) {
@@ -2493,9 +2516,9 @@
               return winHitL;
             }
             if (inSniperL && testedSnL >= snBudgetL) break;
-            if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: qVal, wallMs: performance.now() - t0 };
+            if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: qVal, wallMs: D.elapsedMs(t0) };
             if (!inSniperL && sp.oneSeg && sp.oneSegMrCap > 0 && mrs >= sp.oneSegMrCap) {
-              return { hit: false, mrCalls: mrs, nextSegBase: (qVal + 2 * lStr) | 1, nextWraps: wrapsL, wallMs: performance.now() - t0 };
+              return { hit: false, mrCalls: mrs, nextSegBase: (qVal + 2 * lStr) | 1, nextWraps: wrapsL, wallMs: D.elapsedMs(t0) };
             }
           }
           if (inSniperL && testedSnL >= snBudgetL) break;
@@ -2509,7 +2532,7 @@
             wrapsL++;
             if (wrapsL < 6) { dStart = rebL05(segOrigin, lOff + wrapsL * 7); segOrigin = dStart & ~63; }
           }
-          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: dStart, nextWraps: wrapsL, wallMs: performance.now() - t0 };
+          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: dStart, nextWraps: wrapsL, wallMs: D.elapsedMs(t0) };
         }
       }
     };
@@ -2567,7 +2590,7 @@
     };
 
     D.solveSector4D = function (bits, secId, fastSpp2, startStep, slotFilterOrStride, laneOffset, laneStride, optMaxMrCap) {
-      var t0 = performance.now();
+      var t0 = D.nowUs();
       var isStripedCall = (arguments.length >= 7);
       var sFilt = isStripedCall ? (Number(slotFilterOrStride) || 0) : 4;
       var lOff = isStripedCall ? (laneOffset || 0) : 0;
@@ -2600,7 +2623,7 @@
 
       while (true) {
         var inSniper = (snIdx < snQueue.length), curSn = inSniper ? snQueue[snIdx] : null;
-        if (!inSniper && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+        if (!inSniper && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
         var curDir = inSniper ? (curSn.dir === -1 ? -1 : 1) : sp.dir;
         var curSegLen, exactLocal = -1, useRadial = false, incCenter = true;
         var snBudget = (inSniper && curSn.mrs) ? curSn.mrs : 1;
@@ -2615,10 +2638,10 @@
             else { segBase = curSn.t; exactLocal = 0; }
           }
         } else if (mrCap > 0 && sp.centered) {
-          if (didCentered) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+          if (didCentered) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
           didCentered = true; segBase = Math.max(sp.minStep, st0 - (SEG_BASE >> 1)); curSegLen = SEG_BASE; exactLocal = st0 - segBase; useRadial = true; incCenter = true;
         } else if (mrCap > 0 && curDir === -1) {
-          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: performance.now() - t0 };
+          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: D.elapsedMs(t0) };
           segBase = Math.max(sp.minStep, segTop - SEG_BASE + 1); curSegLen = segTop - segBase + 1; exactLocal = curSegLen - 1;
         } else { curSegLen = SEG_BASE; if (mrCap > 0) exactLocal = 0; }
 
@@ -2689,7 +2712,7 @@
             if (xh.le(D.Z0)) continue;
             var cand = xh.sqr().add(meta[3]), cBits = cand.bitLength();
             if (cBits !== bits) {
-              if (mrCap > 0 && ph === 0 && cBits > bits) return { hit: false, mrCalls: mrs, lastStep: ts, wallMs: performance.now() - t0 };
+              if (mrCap > 0 && ph === 0 && cBits > bits) return { hit: false, mrCalls: mrs, lastStep: ts, wallMs: D.elapsedMs(t0) };
               continue;
             }
             D.checkCancel();
@@ -2708,11 +2731,11 @@
                 freeSqrt2Str: null, mrCalls: mrs, fastCert: Boolean(fastSpp2),
                 primeTypeId: tp4, primeSubId: sub4, primeType: D.PRIME_TYPE_NAMES[tp4],
                 stage: inSniper ? curSn.label : (snQueue.length ? "shell3_coherent_striped7" : "stage2_striped7"),
-                ringMasks: D.extractTrue6RingMasks(cBlk, segBase, ts, 0, railCb), wallMs: performance.now() - t0
+                ringMasks: D.extractTrue6RingMasks(cBlk, segBase, ts, 0, railCb), wallMs: D.elapsedMs(t0)
               };
             }
             if (inSniper && testedInSn >= snBudget) break;
-            if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: ts, wallMs: performance.now() - t0 };
+            if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: ts, wallMs: D.elapsedMs(t0) };
           }
           if (inSniper && testedInSn >= snBudget) break;
         }
@@ -2724,13 +2747,13 @@
             wraps4D++;
             if (wraps4D < 4) segBase = Math.max(sp.minStep, 512 + ((segBase * 2531 + (lOff + wraps4D * 7) * 613) % 9216));
           }
-          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: performance.now() - t0 };
+          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: D.elapsedMs(t0) };
         }
       }
     };
 
     D.solveKeystone = function (bits, bankId, fastSpp2, startStep) {
-      var t0 = performance.now(), xb = D.beamBaseX(bits >> 1, (bits & 1) === 1, 0), pgKs = bits >= 768 ? D.GUARD_SPLIT : D.Z1;
+      var t0 = D.nowUs(), xb = D.beamBaseX(bits >> 1, (bits & 1) === 1, 0), pgKs = bits >= 768 ? D.GUARD_SPLIT : D.Z1;
       var sStep = Math.max(0, Math.floor(Number(startStep) || 0)), sRev = Math.floor(sStep / 16);
       var ksList = D.ALL_8_KEYSTONES.filter(function (_, idx) { return (idx % 2) === (bankId || 0); });
       var states = ksList.map(function (ks) {
@@ -2782,7 +2805,7 @@
                 tStep: kIt.ts, primeStr: kIt.cand.toString(10), wireHex: wire, wireBits: (wire.length >> 1) * 8,
                 tag16: tag16, is2D: true, coordsStr: [trQ[0].toString(10), trQ[1].toString(10)],
                 freeSqrt2Str: trQ[0].mul(D.modInv(trQ[1], kIt.cand)).mod(kIt.cand).toString(10),
-                mrCalls: mrs, fastCert: Boolean(fastSpp2), wallMs: performance.now() - t0
+                mrCalls: mrs, fastCert: Boolean(fastSpp2), wallMs: D.elapsedMs(t0)
               };
             }
           }
@@ -3055,7 +3078,7 @@
     };
 
     D.solveMersenneLL = function (P) {
-      var Mp = D.zShl1(P).sub(D.Z1), s = D.zFromNum(4), total = P - 2, t0 = performance.now();
+      var Mp = D.zShl1(P).sub(D.Z1), s = D.zFromNum(4), total = P - 2, t0 = D.nowUs();
       for (var i = 1; i <= total; i++) {
         if ((i & 63) === 0) D.checkCancel();
         var sq = s.sqr().sub(D.Z2);
@@ -3069,7 +3092,7 @@
         hit: true, bits: P, sector: 7, phase: "Mersenne_M_" + P + "_LL_Proven", tStep: P,
         primeStr: Mp.toString(10), wireHex: m3.hex, wireBits: m3.payloadBits, tag16: 0xD502,
         is2D: true, isProven: true, fastCert: false, coordsStr: ["2^" + (kh + 1) + "-1", "2^" + kh + "-1"],
-        freeSqrt2Str: "2^" + (kh + 1), mrCalls: 1, wallMs: performance.now() - t0
+        freeSqrt2Str: "2^" + (kh + 1), mrCalls: 1, wallMs: D.elapsedMs(t0)
       };
     };
   }
@@ -3940,9 +3963,10 @@
       kind = (subId === 41 ? "4A: SymCtr [█○●○█]" : (subId === 42 ? "4B: RWallCtr [○○●○█]" : (subId === 43 ? "4C: LWallCtr [█○●○○]" : "4D: WideCtr [○○●○○]"))) + " (" + (leftSteps + 1) + "/" + width + ")";
     }
     var denom = isRimStep2 ? 32 : 64;
+    var sieved10 = Math.trunc(((denom - aliveCount) * 1000 + (denom >> 1)) / denom);
     return {
       short: kind, kind: tag, typeId: typeId, subId: subId, alive: aliveCount,
-      detail: kind + " • Open Sieve Survivors: " + aliveCount + "/" + denom + " slots (" + ((1 - aliveCount / denom) * 100).toFixed(1) + "% sieved)"
+      detail: kind + " • Open Sieve Survivors: " + aliveCount + "/" + denom + " slots (" + fmtFixedInt(sieved10, 1) + "% sieved)"
     };
   }
 
@@ -4001,8 +4025,8 @@
         '      if (d.cmd === "init_cancel") { D._slotId = d.slot | 0; D._cancelArr = d.sab ? new Int32Array(d.sab) : null; return; }\n' +
         '      if (d.cmd === "ping") { self.postMessage({ type: "done", taskId: taskId, result: { ok: true } }); return; }\n' +
         '      if (d.cmd === "build_sieve") {\n' +
-        '        var t0 = performance.now(), pk = D.getCyc24RootPack(d.limit);\n' +
-        '        self.postMessage({ type: "done", taskId: taskId, result: { limit: pk.limit, count: pk.count, ms: performance.now() - t0, pack: pk.data.slice(0, pk.count * 5) } });\n' +
+        '        var t0 = D.nowUs(), pk = D.getCyc24RootPack(d.limit);\n' +
+        '        self.postMessage({ type: "done", taskId: taskId, result: { limit: pk.limit, count: pk.count, ms: D.elapsedMs(t0), pack: pk.data.slice(0, pk.count * 5) } });\n' +
         '        return;\n' +
         '      }\n' +
         '      if (d.cmd === "inject_sieve") { D.injectSharedCyc24Pack(d.limit, d.pack); self.postMessage({ type: "done", taskId: taskId, result: { ok: true } }); return; }\n' +
@@ -4014,8 +4038,8 @@
         '        return;\n' +
         '      }\n' +
         '      if (d.cmd === "upgrade_bpsw") {\n' +
-        '        var tu = performance.now(), okU = D.certifyPrime(D.zFromDec(d.primeStr), false);\n' +
-        '        self.postMessage({ type: "done", taskId: taskId, result: { ok: okU, ms: performance.now() - tu } });\n' +
+        '        var tu = D.nowUs(), okU = D.certifyPrime(D.zFromDec(d.primeStr), false);\n' +
+        '        self.postMessage({ type: "done", taskId: taskId, result: { ok: okU, ms: D.elapsedMs(tu) } });\n' +
         '        return;\n' +
         '      }\n' +
         '      if (d.cmd === "decode_wire") {\n' +
@@ -4116,12 +4140,12 @@
               else if (payload.cmd === "ping") resolve({ ok: true });
               else if (payload.cmd === "build_sieve") { var pk = D.getCyc24RootPack(payload.limit); resolve({ limit: pk.limit, count: pk.count, ms: 1, pack: pk.data.slice(0, pk.count * 5) }); }
               else if (payload.cmd === "inject_sieve") resolve({ ok: true });
-              else if (payload.cmd === "upgrade_bpsw") { var t0 = performance.now(); resolve({ ok: D.certifyPrime(D.zFromDec(payload.primeStr), false), ms: performance.now() - t0 }); }
+              else if (payload.cmd === "upgrade_bpsw") { var t0 = nowUsInt(); resolve({ ok: D.certifyPrime(D.zFromDec(payload.primeStr), false), ms: elapsedMsInt(t0) }); }
               else if (payload.cmd === "decode_wire") {
                 var rawW = D.hexToBytes(payload.hex);
                 if (rawW[0] === 0x03 && rawW[rawW.length - 1] === 0x9E) {
-                  var m3 = D.decodeMersenneMode3(rawW);
-                  resolve({ text: "[MODE-3 MERSENNE VERIFIED ✓]\nExponent P : " + m3.exponent.toLocaleString() + " (~" + m3.approxDigits.toLocaleString() + " digits)\nPayload    : " + m3.payloadBits + " bits (" + (m3.exponent / m3.payloadBits).toFixed(1) + ":1)" });
+                  var m3 = D.decodeMersenneMode3(rawW), r10 = Math.trunc((m3.exponent * 10) / Math.max(1, m3.payloadBits));
+                  resolve({ text: "[MODE-3 MERSENNE VERIFIED ✓]\nExponent P : " + m3.exponent.toLocaleString() + " (~" + m3.approxDigits.toLocaleString() + " digits)\nPayload    : " + m3.payloadBits + " bits (" + fmtFixedInt(r10, 1) + ":1)" });
                 } else {
                   var dec = null, lErr = null;
                   for (var s = 0; s < 16; s++) { try { dec = D.decodeDescriptor(rawW, s); break; } catch (ex) { if (s === 0) lErr = ex; } }
@@ -4187,7 +4211,7 @@
       return Promise.all(ps);
     }
     function formatSieveLabel(lim) {
-      if (lim >= 1048576) return (lim / 1048576).toFixed(1) + "M";
+      if (lim >= 1048576) return fmtFixedInt(Math.trunc((lim * 10 + 524288) / 1048576), 1) + "M";
       if (lim >= 524288) return "524K";
       if (lim >= 262144) return "262K";
       return "131K";
@@ -4222,16 +4246,16 @@
       return sieveChain;
     }
     function boot() {
-      var t0 = performance.now();
+      var t0 = nowUsInt();
       try {
         for (var i = 0; i < N; i++) spawn(i);
         var ps = []; for (var c = 0; c < N; c++) ps.push(exec(c, { cmd: "ping" }));
         var bootGuard = new Promise(function (_, rej) { setTimeout(function () { rej(new Error("BootTimeout")); }, 1800); });
-        return Promise.race([Promise.all(ps), bootGuard]).then(function () { return { ok: true, workers: N, ms: performance.now() - t0 }; })
+        return Promise.race([Promise.all(ps), bootGuard]).then(function () { return { ok: true, workers: N, ms: elapsedMsInt(t0) }; })
           .catch(function () {
             directMode = true;
             for (var k = 0; k < N; k++) { if (workers[k]) { try { workers[k].terminate(); } catch (_) {} } active[k] = null; queues[k] = []; }
-            return { ok: true, workers: 1, ms: performance.now() - t0, direct: true };
+            return { ok: true, workers: 1, ms: elapsedMsInt(t0), direct: true };
           });
       } catch (_) { directMode = true; return Promise.resolve({ ok: true, workers: 1, ms: 1, direct: true }); }
     }
@@ -4240,7 +4264,7 @@
 
   function dispatchEngineRun(pool, eng, bits, sGear, startStep, slotFilter, fast, timeoutOrSpec) {
     return new Promise(function (resolve, reject) {
-      var t0 = performance.now(), timer = null, done = false;
+      var t0 = nowUsInt(), timer = null, done = false;
       var budgetLimit = (typeof timeoutOrSpec === "number" && timeoutOrSpec > 0)
         ? timeoutOrSpec
         : ((timeoutOrSpec && typeof timeoutOrSpec === "object" && timeoutOrSpec.timeoutMs > 0) ? timeoutOrSpec.timeoutMs : 0);
@@ -4251,7 +4275,13 @@
           var te = new Error("BudgetTimeout"); te.isTimeout = true; reject(te);
         }, budgetLimit);
       }
-      function finishOk(res, winSlot) { if (done) return; done = true; clearTimeout(timer); res.wallMs = performance.now() - t0; resolve({ winner: res, winSlot: winSlot }); }
+      function finishOk(res, winSlot) {
+        if (done) return; done = true; clearTimeout(timer);
+        var du = elapsedUsInt(t0);
+        res.wallUs = du;
+        res.wallMs = Math.trunc((du + 500) / 1000);
+        resolve({ winner: res, winSlot: winSlot });
+      }
       function finishErr(err) { if (done) return; done = true; clearTimeout(timer); reject(err); }
 
       function striped7(fn, baseArgs) {
@@ -4675,7 +4705,7 @@
       } catch (_) {}
     }
     function launch() {
-      if ($("libBadge")) { $("libBadge").textContent = "Modular SISO v12.48 ✓"; $("libBadge").className = "badge b-em"; }
+      if ($("libBadge")) { $("libBadge").textContent = "Modular SISO " + SUITE_VERSION + " ✓"; $("libBadge").className = "badge b-em"; }
       var pool = createFifoWorkerPool(7);
       var vaultMgr = root.DQFCore.createVaultManager();
       function refreshNavCount() {
@@ -4772,6 +4802,10 @@
     pfdVcoTrim: pfdVcoTrim,
     bootHeaderAndCore: bootHeaderAndCore,
     timeStampTag: timeStampTag,
-    downloadFile: downloadFile
+    downloadFile: downloadFile,
+    nowUsInt: nowUsInt,
+    elapsedUsInt: elapsedUsInt,
+    elapsedMsInt: elapsedMsInt,
+    fmtFixedInt: fmtFixedInt
   };
 })(typeof self !== "undefined" ? self : window);

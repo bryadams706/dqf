@@ -1208,8 +1208,9 @@
     function clear() { vault = []; save(); }
 
     function formatMs(ms) {
-      if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) return "—";
-      var msInt = Math.max(1, Math.round(ms));
+      if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return "—";
+      var msInt = Math.round(ms);
+      if (msInt === 0) return "0 ms";
       return msInt >= 1000 ? (fmtScaled2Int(msInt, 1000) + " s") : (msInt + " ms");
     }
     function formatKbps(bps) {

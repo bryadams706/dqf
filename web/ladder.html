@@ -224,9 +224,12 @@
 
     var hbTimer = null;
     function startHb(p) {
-      clearInterval(hbTimer); var t0 = performance.now();
+      clearInterval(hbTimer); var t0Us = S.nowUsInt();
       $("ladHeartbeat").textContent = p + " 0.0s";
-      hbTimer = setInterval(function () { $("ladHeartbeat").textContent = p + " " + ((performance.now() - t0) / 1000).toFixed(1) + "s"; }, 120);
+      hbTimer = setInterval(function () {
+        var ds = Math.trunc(S.elapsedUsInt(t0Us) / 100000);
+        $("ladHeartbeat").textContent = p + " " + S.fmtFixedInt(ds, 1) + "s";
+      }, 120);
     }
     function stopHb(txt) { clearInterval(hbTimer); $("ladHeartbeat").textContent = txt || "✓ Idle"; }
 
@@ -873,14 +876,16 @@
             };
             st.anchorsByKey[eKey] = st.anchor;
             // Count the initial super-groove lock directly as Rung #1 instead of throwing it away and double-mining!
-            st.sumMs += p0.wallMs; st.sumMr += (p0.mrCalls || 1);
+            var p0Ms = Math.round(p0.wallMs || 0);
+            var p0Us = typeof p0.wallUs === "number" ? Math.round(p0.wallUs) : (p0Ms * 1000);
+            st.sumMs += p0Ms; st.sumMr += (p0.mrCalls || 1);
             if (p0.mrCalls === 1) st.oneShots++;
             st.sniperLocks++;
             if ((p0.wireBits || 56) <= 56) st.le56Cnt++;
             st.typeCounts[tp0] = (st.typeCounts[tp0] || 0) + 1;
             var rec0 = {
               rung: rIdx + 1, eng: eng, bits: p0.bits, anchorStep: sT, nextStep: p0.tStep,
-              delta: p0.tStep - sT, mrs: p0.mrCalls || 1, ms: Number(p0.wallMs.toFixed(2)),
+              delta: p0.tStep - sT, mrs: p0.mrCalls || 1, ms: p0Ms, us: p0Us,
               stage: p0.stage || "seed_groove", drift: 0, signedDrift: 0, intErr: 0, isSniper: true,
               typeId: tp0, subId: p0.primeSubId || (tp0 * 10 + 4), railSign: r0Sg,
               railIdx: r0L5, openRailMask: typeof p0.openRailMask === "number" ? p0.openRailMask : 0,
@@ -912,18 +917,19 @@
         $("ladBanner").textContent = "Rung #" + (rIdx + 1) + " • " + eng + " @ " + reqBits + "b from t=" + anc.tStep + " (≤" + winK + " MR pocket)...";
         startHb("⚡ Rung #" + (rIdx + 1));
 
-        var tRung0 = performance.now(), win = null;
+        var tRung0 = S.nowUsInt(), win = null;
         if (rule === "anchor_shells") {
           win = await probe16Branches(eng, reqBits, anc, filt, winK, vis, ancQ);
           if (myGen !== st.genId) return;
           if (win) {
             pushHotSiblings(win.hotSiblings);
-            win.wallMs = performance.now() - tRung0;
+            win.wallUs = S.elapsedUsInt(tRung0);
+            win.wallMs = S.elapsedMsInt(tRung0);
           } else {
             var hcB = popHotReserve(anc.tStep, qSt ? function (rO) { var tO = inferType(rO, eng), sO = tO === 2 ? -1 : (tO === 3 ? 1 : 0); return (qSt.targetSign === 1 || qSt.targetSign === -1) ? (sO === qSt.targetSign ? 0 : (sO === 0 ? 10 : 20)) : (sO === 0 ? 0 : (sO === -qSt.lastSign ? 10 : 22)); } : null);
             if (hcB) {
               var hdB = hcB.tStep - anc.tStep;
-              win = Object.assign({}, hcB, { mrCalls: 1, stage: "shell2_hot_reserve(" + (hdB >= 0 ? "+" : "") + hdB + ")", wallMs: performance.now() - tRung0 });
+              win = Object.assign({}, hcB, { mrCalls: 1, stage: "shell2_hot_reserve(" + (hdB >= 0 ? "+" : "") + hdB + ")", wallUs: S.elapsedUsInt(tRung0), wallMs: S.elapsedMsInt(tRung0) });
             }
           }
         }
@@ -936,7 +942,7 @@
             var hcW = popHotReserve(anc.tStep, qSt ? function (rO) { var tO = inferType(rO, eng), sO = tO === 2 ? -1 : (tO === 3 ? 1 : 0); return (qSt.targetSign === 1 || qSt.targetSign === -1) ? (sO === qSt.targetSign ? 0 : (sO === 0 ? 10 : 20)) : (sO === 0 ? 0 : (sO === -qSt.lastSign ? 10 : 22)); } : null);
             if (hcW) {
               var hdW = hcW.tStep - anc.tStep;
-              win = Object.assign({}, hcW, { mrCalls: 1, stage: (hdW === 0 ? "shell2_wobble_reserve(+0)" : ("shell2_hot_reserve(" + (hdW >= 0 ? "+" : "") + hdW + ")")), wallMs: performance.now() - tRung0 });
+              win = Object.assign({}, hcW, { mrCalls: 1, stage: (hdW === 0 ? "shell2_wobble_reserve(+0)" : ("shell2_hot_reserve(" + (hdW >= 0 ? "+" : "") + hdW + ")")), wallUs: S.elapsedUsInt(tRung0), wallMs: S.elapsedMsInt(tRung0) });
             }
           }
         }
@@ -948,7 +954,7 @@
           if (myGen !== st.genId) return;
           win = out.winner;
           if (win && win.hotSiblings) pushHotSiblings(win.hotSiblings);
-          if (rule === "anchor_shells") win.wallMs = performance.now() - tRung0;
+          if (rule === "anchor_shells") { win.wallUs = S.elapsedUsInt(tRung0); win.wallMs = S.elapsedMsInt(tRung0); }
         }
 
         S.ensureGateEdgeStr(win, eng);
@@ -997,7 +1003,9 @@
         };
         st.anchorsByKey[eKey] = st.anchor;
 
-        st.sumMs += win.wallMs; st.sumMr += (win.mrCalls || 1);
+        var winMs = Math.round(win.wallMs || 0);
+        var winUs = typeof win.wallUs === "number" ? Math.round(win.wallUs) : (winMs * 1000);
+        st.sumMs += winMs; st.sumMr += (win.mrCalls || 1);
         if (win.mrCalls === 1) st.oneShots++;
         if (isHotRes) st.hotSaves++;
         if (isSniper && realDrift <= maxLockDrift) st.sniperLocks++;
@@ -1006,7 +1014,7 @@
 
         var rec = {
           rung: rIdx + 1, eng: eng, bits: win.bits, anchorStep: anc.tStep, nextStep: win.tStep,
-          delta: dlt, mrs: win.mrCalls || 1, ms: Number(win.wallMs.toFixed(2)),
+          delta: dlt, mrs: win.mrCalls || 1, ms: winMs, us: winUs,
           stage: stg, drift: realDrift, signedDrift: signedDrift, intErr: nextIntErr, isSniper: isSniper,
           typeId: tp, subId: win.primeSubId || (tp * 10 + 4), railSign: winRailSign,
           railIdx: typeof win.railIdx === "number" ? win.railIdx : -1,
@@ -1166,13 +1174,18 @@
             var wt = S.waveThresholdsForEngine(eng, bits), am = Math.abs(prevD);
             wPh = am > wt.midLim ? 1 : (am > wt.fineLim ? 2 : 0);
           }
-          lines.push("• " + eng + ": Phase-Locked=" + vaultMgr.formatMs(eHMs) + " (" + eHMr + " MR) vs Base=" + vaultMgr.formatMs(eSMs) + " (" + eSMr + " MR) → " + (eSMs / Math.max(1, eHMs)).toFixed(2) + "×");
+          var eHMsSafe = Math.max(1, eHMs);
+          var eSp100 = Math.trunc((eSMs * 100 + (eHMsSafe >> 1)) / eHMsSafe);
+          lines.push("• " + eng + ": Phase-Locked=" + vaultMgr.formatMs(eHMs) + " (" + eHMr + " MR) vs Base=" + vaultMgr.formatMs(eSMs) + " (" + eSMr + " MR) → " + S.fmtFixedInt(eSp100, 2) + "×");
           $("mLatestBox").textContent = lines.join("\n");
         }
-        var sp = (gStdMs / Math.max(1, gHarmMs)).toFixed(2), mrL = (gStdMr / Math.max(1, gHarmMr)).toFixed(2);
+        var gHarmMsSafe = Math.max(1, gHarmMs), gHarmMrSafe = Math.max(1, gHarmMr);
+        var spBps = Math.trunc((gStdMs * 10000 + (gHarmMsSafe >> 1)) / gHarmMsSafe);
+        var mrBps = Math.trunc((gStdMr * 10000 + (gHarmMrSafe >> 1)) / gHarmMrSafe);
+        var sp = S.fmtFixedInt(Math.trunc((spBps + 50) / 100), 2), mrL = S.fmtFixedInt(Math.trunc((mrBps + 50) / 100), 2);
         lines.push("🏆 TOTAL: " + sp + "× Speed (" + mrL + "× MR Reduction)");
         $("mLatestBox").textContent = lines.join("\n");
-        st.abRaces.push({ ranAt: new Date().toISOString(), speedLift: Number(sp), mrLift: Number(mrL), summary: lines });
+        st.abRaces.push({ ranAt: new Date().toISOString(), speedLiftBps: spBps, mrLiftBps: mrBps, summary: lines });
       } finally {
         if (myGen === st.genId) { st.busy = false; stopHb("✓ Idle"); setBtns(false, "READY", "b-em"); }
       }
@@ -1186,8 +1199,8 @@
       toast("Saved " + fn);
     });
     $("btnExportLadCsv").addEventListener("click", function () {
-      var hdr = "rung,engine,bits,anchor_t,next_t,delta,mrs,ms,drift,stage,gate,wire_bits,wire\n";
-      var rows = st.rungs.map(function (r) { return [r.rung, r.eng, r.bits, r.anchorStep, r.nextStep, r.delta, r.mrs, r.ms, r.drift, '"' + r.stage + '"', '"' + r.gate + '"', r.wireBits, "0x" + r.wire].join(","); }).join("\n");
+      var hdr = "rung,engine,bits,anchor_t,next_t,delta,mrs,ms,us,drift,stage,gate,wire_bits,wire\n";
+      var rows = st.rungs.map(function (r) { return [r.rung, r.eng, r.bits, r.anchorStep, r.nextStep, r.delta, r.mrs, r.ms, r.us || 0, r.drift, '"' + r.stage + '"', '"' + r.gate + '"', r.wireBits, "0x" + r.wire].join(","); }).join("\n");
       var fn = "dqf_ladder_v1224_" + st.rungs.length + "r_" + S.timeStampTag() + ".csv";
       S.downloadFile(fn, hdr + rows, "text/csv");
       toast("Saved " + fn);

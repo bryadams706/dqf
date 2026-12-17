@@ -1,5 +1,5 @@
 /* ============================================================================
- * web/dqf_core.js — Compiled Modular SISO Core Bundle (DQF v12.49)
+ * web/dqf_core.js — Compiled Modular SISO Core Bundle (DQF v12.50)
  * Generated reproducibly from modular `src/` SISO bricks by `tools/build_standalone.py`.
  * DO NOT EDIT DIRECTLY — edit the individual SISO cartridges in `src/*.js`.
  * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0.
@@ -3986,7 +3986,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_lz62_bundle: install_lz62_bundle };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/prime_kernel.js (68245 B) */
+/* @dqf-brick src/prime_kernel.js (68269 B) */
 /* ============================================================================
  * @dqf/prime-kernel (src/prime_kernel.js) — Brick 6
  * Modular Prime Foundry, WasmALU Montgomery/SL2(Z)-Lucas/BPSW Certifier,
@@ -5197,8 +5197,9 @@ module.exports = { install_lz62_bundle: install_lz62_bundle };
     function clear() { vault = []; save(); }
 
     function formatMs(ms) {
-      if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) return "—";
-      var msInt = Math.max(1, Math.round(ms));
+      if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return "—";
+      var msInt = Math.round(ms);
+      if (msInt === 0) return "0 ms";
       return msInt >= 1000 ? (fmtScaled2Int(msInt, 1000) + " s") : (msInt + " ms");
     }
     function formatKbps(bps) {

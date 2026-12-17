@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DQF v12.49 — Modular SISO Register, NafRho &amp; WasmALU Standalone Suite</title>
+  <title>DQF v12.50 — Modular SISO Register, NafRho &amp; WasmALU Standalone Suite</title>
   <style id="dqfSharedCss">
 :root{--bg:#050912;--panel:#0c1323;--panel2:#121c33;--sub:#070c17;--border:#1d2c4a;--text:#e2e8f0;--muted:#94a3b8;--cyan:#22d3ee;--emerald:#34d399;--amber:#fbbf24;--rose:#fb7185;--violet:#c084fc;}
 *{box-sizing:border-box;}
@@ -4065,7 +4065,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_lz62_bundle: install_lz62_bundle };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/prime_kernel.js (68245 B) */
+/* @dqf-brick src/prime_kernel.js (68269 B) */
 /* ============================================================================
  * @dqf/prime-kernel (src/prime_kernel.js) — Brick 6
  * Modular Prime Foundry, WasmALU Montgomery/SL2(Z)-Lucas/BPSW Certifier,
@@ -5276,8 +5276,9 @@ module.exports = { install_lz62_bundle: install_lz62_bundle };
     function clear() { vault = []; save(); }
 
     function formatMs(ms) {
-      if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) return "—";
-      var msInt = Math.max(1, Math.round(ms));
+      if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return "—";
+      var msInt = Math.round(ms);
+      if (msInt === 0) return "0 ms";
       return msInt >= 1000 ? (fmtScaled2Int(msInt, 1000) + " s") : (msInt + " ms");
     }
     function formatKbps(bps) {
@@ -6190,10 +6191,10 @@ module.exports = { install_ui_studio: install_ui_studio };
 
   <!-- SUITE EXPERIMENTAL ENGINES & 7-WORKER FIFO POOL -->
   <script>
-/* @dqf-brick web/dqf_engines.js (285737 B) */
+/* @dqf-brick web/dqf_engines.js (286504 B) */
 "use strict";
 /* ============================================================================
- * DQF SHARED EXPERIMENTAL ENGINES & MODULAR SUITE RUNTIME v12.49
+ * DQF SHARED EXPERIMENTAL ENGINES & MODULAR SUITE RUNTIME v12.50
  * Works alongside unmodified `dqf_core.js` across:
  *   1. ladder.html      (Lean Ladder Walker & Phase-Lock Metrics)
  *   2. foundry.html     (Single Prime Foundry & Rosetta Inspector — No Canvas)
@@ -6201,10 +6202,33 @@ module.exports = { install_ui_studio: install_ui_studio };
  *   4. fuzzer.html      (Autonomous Matrix Fuzzer)
  * ============================================================================ */
 (function initDQFSuiteV121(root) {
-  var SUITE_VERSION = "v12.49";
+  var SUITE_VERSION = "v12.50";
+
+  function nowUsInt() {
+    return (typeof performance !== "undefined" && performance.now) ? Math.trunc(performance.now() * 1000) : (Date.now() * 1000);
+  }
+  function elapsedUsInt(t0Us) {
+    return Math.max(0, nowUsInt() - t0Us);
+  }
+  function elapsedMsInt(t0Us) {
+    return Math.trunc((elapsedUsInt(t0Us) + 500) / 1000);
+  }
+  function fmtFixedInt(scaledVal, decimals) {
+    var v = Math.trunc(scaledVal), sign = v < 0 ? "-" : "", av = Math.abs(v);
+    if (decimals <= 0) return sign + String(av);
+    var p = decimals === 1 ? 10 : (decimals === 2 ? 100 : 1000);
+    return sign + Math.trunc(av / p) + "." + String(av % p).padStart(decimals, "0");
+  }
 
   function installExperimentalEngines(D) {
     if (!D) return;
+    D.nowUs = function () {
+      return (typeof performance !== "undefined" && performance.now) ? Math.trunc(performance.now() * 1000) : (Date.now() * 1000);
+    };
+    D.elapsedMs = function (t0Us) {
+      var du = Math.max(0, D.nowUs() - t0Us);
+      return Math.trunc((du + 500) / 1000);
+    };
     D._cancelArr = null; D._slotId = 0; D._cancelEpoch = 0; D._activeAncQ = null;
     D.checkCancel = function () {
       if (D._cancelArr && Atomics.load(D._cancelArr, D._slotId) !== D._cancelEpoch) {
@@ -6492,7 +6516,7 @@ module.exports = { install_ui_studio: install_ui_studio };
     }
 
     D.solvePhi40SilverGolden = function (bits, fastSpp2, sieveGear, startStep, slotFilter, laneOffset, laneStride, maxMrCap) {
-      var t0 = performance.now(), kBase = 513;
+      var t0 = D.nowUs(), kBase = 513;
       var aExp = Math.max(4, Math.round((bits - 160) / 16));
       var rawStart = Math.floor(Number(startStep) || 0);
       var sp = D.parseProbeSpec(maxMrCap, Math.max(0, rawStart), 0);
@@ -6563,7 +6587,7 @@ module.exports = { install_ui_studio: install_ui_studio };
 
       while (true) {
         var inSniper = (snIdx < snQueue.length), curSn = inSniper ? snQueue[snIdx] : null;
-        if (!inSniper && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+        if (!inSniper && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
         var curDir = inSniper ? (curSn.dir === -1 ? -1 : 1) : sp.dir;
         var curSegLen, exactLocal = -1, useRadial = false, incCenter = true;
         var snBudget = (inSniper && curSn.mrs) ? curSn.mrs : 1;
@@ -6578,10 +6602,10 @@ module.exports = { install_ui_studio: install_ui_studio };
             else { segBase = curSn.t; exactLocal = 0; }
           }
         } else if (mrCap > 0 && sp.centered) {
-          if (didCentered) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+          if (didCentered) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
           didCentered = true; segBase = Math.max(sp.minStep, st0 - (SEG >> 1)); curSegLen = SEG; exactLocal = st0 - segBase; useRadial = true; incCenter = true;
         } else if (mrCap > 0 && curDir === -1) {
-          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: performance.now() - t0 };
+          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: D.elapsedMs(t0) };
           segBase = Math.max(sp.minStep, segTop - SEG + 1); curSegLen = segTop - segBase + 1; exactLocal = curSegLen - 1;
         } else { curSegLen = SEG; if (mrCap > 0) exactLocal = 0; }
 
@@ -6632,12 +6656,12 @@ module.exports = { install_ui_studio: install_ui_studio };
                 mrCalls: mrs, fastCert: !isProven && Boolean(fastSpp2), isProven: isProven,
                 primeTypeId: D.classifyBlkType(blk, t, 1), primeSubId: D.classifyBlkSubtype(blk, t, 1), primeType: D.PRIME_TYPE_NAMES[D.classifyBlkType(blk, t, 1)],
                 stage: inSniper ? curSn.label : (snQueue.length ? "shell3_coherent_striped7" : "stage2_striped7"),
-                ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieve40Win), wallMs: performance.now() - t0
+                ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieve40Win), wallMs: D.elapsedMs(t0)
               };
             }
           }
           if (inSniper && testedInSniper >= snBudget) break;
-          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: performance.now() - t0 };
+          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: D.elapsedMs(t0) };
         }
         if (inSniper) { snIdx++; if (snIdx >= snQueue.length) segBase = (sp.fallbackStart >= 14336) ? (1024 + ((sp.fallbackStart * 2531 + lOff * 613) % 8192)) : sp.fallbackStart; }
         else if (mrCap > 0 && sp.dir === -1 && !sp.centered) segTop = segBase - 1;
@@ -6647,7 +6671,7 @@ module.exports = { install_ui_studio: install_ui_studio };
             wraps40++;
             if (wraps40 < 4) segBase = Math.max(sp.minStep, 1024 + ((segBase * 2531 + (lOff + wraps40 * 7) * 613) % 9216));
           }
-          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: performance.now() - t0 };
+          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: D.elapsedMs(t0) };
         }
       }
     };
@@ -6718,7 +6742,7 @@ module.exports = { install_ui_studio: install_ui_studio };
     };
 
     D.solvePhi120Pentadecet = function (bits, fastSpp2, sieveGear, startStep, slotFilter, laneOffset, laneStride, maxMrCap) {
-      var t0 = performance.now(), kBase = 513;
+      var t0 = D.nowUs(), kBase = 513;
       var aExp = Math.max(3, Math.round((bits - 320) / 32));
       var rawStart = Math.floor(Number(startStep) || 0);
       var sp = D.parseProbeSpec(maxMrCap, Math.max(0, rawStart), 0);
@@ -6794,7 +6818,7 @@ module.exports = { install_ui_studio: install_ui_studio };
 
       while (true) {
         var inSniper = (snIdx < snQueue.length), curSn = inSniper ? snQueue[snIdx] : null;
-        if (!inSniper && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+        if (!inSniper && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
         var curDir = inSniper ? (curSn.dir === -1 ? -1 : 1) : sp.dir;
         var curSegLen, exactLocal = -1, useRadial = false, incCenter = true;
         var snBudget = (inSniper && curSn.mrs) ? curSn.mrs : 1;
@@ -6809,10 +6833,10 @@ module.exports = { install_ui_studio: install_ui_studio };
             else { segBase = curSn.t; exactLocal = 0; }
           }
         } else if (mrCap > 0 && sp.centered) {
-          if (didCentered) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+          if (didCentered) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
           didCentered = true; segBase = Math.max(sp.minStep, st0 - (SEG >> 1)); curSegLen = SEG; exactLocal = st0 - segBase; useRadial = true; incCenter = true;
         } else if (mrCap > 0 && curDir === -1) {
-          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: performance.now() - t0 };
+          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: D.elapsedMs(t0) };
           segBase = Math.max(sp.minStep, segTop - SEG + 1); curSegLen = segTop - segBase + 1; exactLocal = curSegLen - 1;
         } else { curSegLen = SEG; if (mrCap > 0) exactLocal = 0; }
 
@@ -6865,12 +6889,12 @@ module.exports = { install_ui_studio: install_ui_studio };
                 mrCalls: mrs, fastCert: !isProven && Boolean(fastSpp2), isProven: isProven,
                 primeTypeId: D.classifyBlkType(blk, t, 1), primeSubId: D.classifyBlkSubtype(blk, t, 1), primeType: D.PRIME_TYPE_NAMES[D.classifyBlkType(blk, t, 1)],
                 stage: inSniper ? curSn.label : (snQueue.length ? "shell3_coherent_striped7" : "stage2_striped7"),
-                ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieve120Win), wallMs: performance.now() - t0
+                ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieve120Win), wallMs: D.elapsedMs(t0)
               };
             }
           }
           if (inSniper && testedInSn >= snBudget) break;
-          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: performance.now() - t0 };
+          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: D.elapsedMs(t0) };
         }
         if (inSniper) { snIdx++; if (snIdx >= snQueue.length) segBase = (sp.fallbackStart >= 14336) ? (1024 + ((sp.fallbackStart * 2531 + lOff * 613) % 8192)) : sp.fallbackStart; }
         else if (mrCap > 0 && sp.dir === -1 && !sp.centered) segTop = segBase - 1;
@@ -6880,7 +6904,7 @@ module.exports = { install_ui_studio: install_ui_studio };
             wraps120++;
             if (wraps120 < 4) segBase = Math.max(sp.minStep, 1024 + ((segBase * 2531 + (lOff + wraps120 * 7) * 613) % 9216));
           }
-          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: performance.now() - t0 };
+          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: D.elapsedMs(t0) };
         }
       }
     };
@@ -7008,7 +7032,7 @@ module.exports = { install_ui_studio: install_ui_studio };
     };
 
     D.solveReverseBa3Solinas = function (bits, fastSpp2, sieveGear, startStep, slotFilter, laneOffset, laneStride, maxMrCap) {
-      var t0 = performance.now(), kBase = 513;
+      var t0 = D.nowUs(), kBase = 513;
       var aExp = Math.max(3, Math.trunc((bits - 120 + 6) / 12));
       var rawStart = Math.floor(Number(startStep) || 0);
       var sp = D.parseProbeSpec(maxMrCap, Math.max(0, rawStart), 0);
@@ -7034,7 +7058,7 @@ module.exports = { install_ui_studio: install_ui_studio };
 
       while (true) {
         var inSniper = (snIdx < snQueue.length), curSn = inSniper ? snQueue[snIdx] : null;
-        if (!inSniper && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+        if (!inSniper && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
         var curDir = inSniper ? (curSn.dir === -1 ? -1 : 1) : sp.dir;
         var curSegLen, exactLocal = -1, useRadial = false, incCenter = true;
         var snBudget = (inSniper && curSn.mrs) ? curSn.mrs : 1, snWin = (inSniper && curSn.seg) ? curSn.seg : 64;
@@ -7046,10 +7070,10 @@ module.exports = { install_ui_studio: install_ui_studio };
             curSegLen = Math.min(snWin, curSn.t - sp.minStep + 1); segBase = curSn.t - curSegLen + 1; exactLocal = curSegLen - 1;
           } else { segBase = curSn.t; curSegLen = snWin; exactLocal = 0; }
         } else if (mrCap > 0 && sp.centered) {
-          if (didCentered) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+          if (didCentered) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
           didCentered = true; segBase = Math.max(sp.minStep, st0 - (SEG >> 1)); curSegLen = SEG; exactLocal = st0 - segBase; useRadial = true;
         } else if (mrCap > 0 && curDir === -1) {
-          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: performance.now() - t0 };
+          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: D.elapsedMs(t0) };
           curSegLen = Math.min(SEG, segTop - sp.minStep + 1); segBase = segTop - curSegLen + 1; exactLocal = curSegLen - 1;
         } else { curSegLen = SEG; if (mrCap > 0) exactLocal = 0; }
 
@@ -7090,12 +7114,12 @@ module.exports = { install_ui_studio: install_ui_studio };
                 freeSqrt2Str: rt2.toString(10), mrCalls: mrs, fastCert: false, isProven: true,
                 primeTypeId: tp, primeSubId: sub, primeType: D.PRIME_TYPE_NAMES[tp],
                 stage: inSniper ? curSn.label : (snQueue.length ? "shell3_coherent_striped7" : "stage2_striped7"),
-                ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieveBa3Win), wallMs: performance.now() - t0
+                ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieveBa3Win), wallMs: D.elapsedMs(t0)
               };
             }
           }
           if (inSniper && tested >= snBudget) break;
-          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: performance.now() - t0 };
+          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: D.elapsedMs(t0) };
         }
         if (inSniper) { snIdx++; if (snIdx >= snQueue.length) segBase = sp.fallbackStart; }
         else if (mrCap > 0 && curDir === -1) segTop = segBase - 1;
@@ -7105,7 +7129,7 @@ module.exports = { install_ui_studio: install_ui_studio };
             wraps38++;
             if (wraps38 < 4) segBase = Math.max(sp.minStep, 1024 + ((segBase * 2531 + (lOff + wraps38 * 7) * 613) % 9216));
           }
-          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: performance.now() - t0 };
+          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: D.elapsedMs(t0) };
         }
       }
     };
@@ -7699,7 +7723,7 @@ module.exports = { install_ui_studio: install_ui_studio };
 
     // 7. Solvers: Solinas Tower, Phase-Locked Proth (15-Groove Striped Fallback!), Classic Cyc Tower, 0-mod-64 Rim 15:8
     D.solveDyadicSolinasTower = function (bits, mLevel, sieveGear, startStep, slotFilter, laneOffset, laneStride, maxMrCap) {
-      var t0 = performance.now();
+      var t0 = D.nowUs();
       var mLvl = (mLevel === 6) ? 6 : ((mLevel === 4) ? 4 : 0);
       var hdrByte = (mLvl === 0) ? 0x31 : ((mLvl === 4) ? 0x34 : 0x35);
       var kBase = (mLvl === 0) ? 513 : 3;
@@ -7723,7 +7747,7 @@ module.exports = { install_ui_studio: install_ui_studio };
 
       while (true) {
         var inSniper = (snIdx < snQueue.length), curSn = inSniper ? snQueue[snIdx] : null;
-        if (!inSniper && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+        if (!inSniper && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
         var curDir = inSniper ? (curSn.dir === -1 ? -1 : 1) : sp.dir;
         var curSegLen, exactLocal = -1, useRadial = false, incCenter = true;
         var snBudget = (inSniper && curSn.mrs) ? curSn.mrs : 1;
@@ -7738,10 +7762,10 @@ module.exports = { install_ui_studio: install_ui_studio };
             else { segBase = curSn.t; exactLocal = 0; }
           }
         } else if (mrCap > 0 && sp.centered) {
-          if (didCentered) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+          if (didCentered) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
           didCentered = true; segBase = Math.max(sp.minStep, st0 - (SEG >> 1)); curSegLen = SEG; exactLocal = st0 - segBase; useRadial = true; incCenter = true;
         } else if (mrCap > 0 && curDir === -1) {
-          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: performance.now() - t0 };
+          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: D.elapsedMs(t0) };
           segBase = Math.max(sp.minStep, segTop - SEG + 1); curSegLen = segTop - segBase + 1; exactLocal = curSegLen - 1;
         } else { curSegLen = SEG; if (mrCap > 0) exactLocal = 0; }
 
@@ -7821,11 +7845,11 @@ module.exports = { install_ui_studio: install_ui_studio };
               freeSqrt2Str: rt2.toString(10), mrCalls: mrs, fastCert: false, isProven: true,
               primeTypeId: D.classifyBlkType(blk, t, 1), primeSubId: D.classifyBlkSubtype(blk, t, 1), primeType: D.PRIME_TYPE_NAMES[D.classifyBlkType(blk, t, 1)],
               stage: inSniper ? curSn.label : (snQueue.length ? "shell3_coherent_striped7" : "stage2_striped7"),
-              ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieveSolWin), wallMs: performance.now() - t0
+              ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieveSolWin), wallMs: D.elapsedMs(t0)
             };
           }
           if (inSniper && testedInSniper >= snBudget) break;
-          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: performance.now() - t0 };
+          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: D.elapsedMs(t0) };
         }
         if (inSniper) { snIdx++; if (snIdx >= snQueue.length) segBase = (sp.fallbackStart >= 14336) ? (1024 + ((sp.fallbackStart * 2531 + lOff * 613) % 8192)) : sp.fallbackStart; }
         else if (mrCap > 0 && sp.dir === -1 && !sp.centered) segTop = segBase - 1;
@@ -7835,7 +7859,7 @@ module.exports = { install_ui_studio: install_ui_studio };
             wrapsSol++;
             if (wrapsSol < 4) segBase = Math.max(sp.minStep, 1024 + ((segBase * 2531 + (lOff + wrapsSol * 7) * 613) % 9216));
           }
-          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: performance.now() - t0 };
+          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: D.elapsedMs(t0) };
         }
       }
     };
@@ -7843,7 +7867,7 @@ module.exports = { install_ui_studio: install_ui_studio };
     // ★ v12.4 Unified u=1 Proth Solver with radTie (15|k, 3|k, 7|k, 11|k) inside Tight Radial/Pocket Rings:
     // Eliminates the dead 4-prime u=15 groove depletion stall (4.28x faster on multi-rung Proth climbs, 100% <=56b wires!).
     D.solveProthPrime = function (bits, startStep, slotFilter, laneOffset, laneStride, maxMrCap) {
-      var t0 = performance.now(), nExp = Math.max(16, bits - 10), mrs = 0;
+      var t0 = D.nowUs(), nExp = Math.max(16, bits - 10), mrs = 0;
       var rawStart = Math.floor(Number(startStep) || 0);
       var sp = D.parseProbeSpec(maxMrCap, Math.max(0, rawStart), 0);
       D._activeAncQ = sp.ancQ;
@@ -7872,7 +7896,7 @@ module.exports = { install_ui_studio: install_ui_studio };
       while (true) {
         D.checkCancel();
         var inSniperP = (snIdx < snQueue.length), curSnP = inSniperP ? snQueue[snIdx] : null;
-        if (!inSniperP && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+        if (!inSniperP && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
         var curDirP = inSniperP ? (curSnP.dir === -1 ? -1 : 1) : sp.dir;
         var curSegP, exactLocalP = 0, useRadialP = false, incCenterP = true;
         var snBudgetP = (inSniperP && curSnP.mrs) ? curSnP.mrs : 8;
@@ -7887,10 +7911,10 @@ module.exports = { install_ui_studio: install_ui_studio };
             else { segBase = curSnP.t; exactLocalP = 0; }
           }
         } else if (mrCap > 0 && sp.centered) {
-          if (didCenteredP) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+          if (didCenteredP) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
           didCenteredP = true; segBase = Math.max(sp.minStep, st0 - (SEG >> 1)); curSegP = SEG; exactLocalP = st0 - segBase; useRadialP = true; incCenterP = true;
         } else if (mrCap > 0 && curDirP === -1) {
-          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: performance.now() - t0 };
+          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: D.elapsedMs(t0) };
           segBase = Math.max(sp.minStep, segTop - SEG + 1); curSegP = segTop - segBase + 1; exactLocalP = curSegP - 1;
         } else { curSegP = SEG; if (mrCap > 0) exactLocalP = 0; }
 
@@ -7947,11 +7971,11 @@ module.exports = { install_ui_studio: install_ui_studio };
               primeTypeId: tpP, primeSubId: subP, primeType: D.PRIME_TYPE_NAMES[tpP],
               grooveStepUnit: 1,
               stage: inSniperP ? curSnP.label : (snQueue.length ? "shell3_coherent_striped7" : "stage2_striped7"),
-              ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieveProthWin), wallMs: performance.now() - t0
+              ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieveProthWin), wallMs: D.elapsedMs(t0)
             };
           }
           if (inSniperP && testedSnP >= snBudgetP) break;
-          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: performance.now() - t0 };
+          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: D.elapsedMs(t0) };
         }
         if (inSniperP) { snIdx++; if (snIdx >= snQueue.length) segBase = initFb; }
         else if (mrCap > 0 && sp.dir === -1 && !sp.centered) segTop = segBase - 1;
@@ -7961,13 +7985,13 @@ module.exports = { install_ui_studio: install_ui_studio };
             wrapsP++;
             if (wrapsP < 3) segBase = reboundProthBase(segBase, lOff + wrapsP * 7);
           }
-          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: performance.now() - t0 };
+          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: D.elapsedMs(t0) };
         }
       }
     };
 
     D.solveClassicCycTower = function (bits, mLevel, fastSpp2, sieveGear, startStep, slotFilter, laneOffset, laneStride, maxMrCap) {
-      var t0 = performance.now();
+      var t0 = D.nowUs();
       var mLvl = (mLevel === 6) ? 6 : ((mLevel === 4) ? 4 : 0);
       var hdrByte = (mLvl === 0) ? 0x30 : ((mLvl === 4) ? 0x32 : 0x33);
       var deg = 8 << mLvl, nCyc = 24 << mLvl;
@@ -7992,7 +8016,7 @@ module.exports = { install_ui_studio: install_ui_studio };
 
       while (true) {
         var inSniperC = (snIdx < snQueue.length), curSnC = inSniperC ? snQueue[snIdx] : null;
-        if (!inSniperC && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+        if (!inSniperC && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
         var curDirC = inSniperC ? (curSnC.dir === -1 ? -1 : 1) : sp.dir;
         var curSegC, exactLocalC = -1, useRadialC = false, incCenterC = true;
         var snBudgetC = (inSniperC && curSnC.mrs) ? curSnC.mrs : 1;
@@ -8007,10 +8031,10 @@ module.exports = { install_ui_studio: install_ui_studio };
             else { segBase = curSnC.t; exactLocalC = 0; }
           }
         } else if (mrCap > 0 && sp.centered) {
-          if (didCenteredC) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+          if (didCenteredC) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
           didCenteredC = true; segBase = Math.max(sp.minStep, st0 - (SEG >> 1)); curSegC = SEG; exactLocalC = st0 - segBase; useRadialC = true; incCenterC = true;
         } else if (mrCap > 0 && curDirC === -1) {
-          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: performance.now() - t0 };
+          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: D.elapsedMs(t0) };
           segBase = Math.max(sp.minStep, segTop - SEG + 1); curSegC = segTop - segBase + 1; exactLocalC = curSegC - 1;
         } else { curSegC = SEG; if (mrCap > 0) exactLocalC = 0; }
 
@@ -8048,11 +8072,11 @@ module.exports = { install_ui_studio: install_ui_studio };
               fastCert: Boolean(fastSpp2),
               primeTypeId: D.classifyBlkType(blk, t, 1), primeSubId: D.classifyBlkSubtype(blk, t, 1), primeType: D.PRIME_TYPE_NAMES[D.classifyBlkType(blk, t, 1)],
               stage: inSniperC ? curSnC.label : (snQueue.length ? "shell3_coherent_striped7" : "stage2_striped7"),
-              ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieveClWin), wallMs: performance.now() - t0
+              ringMasks: D.extractTrue6RingMasks(blk, segBase, st, sp.minStep, sieveClWin), wallMs: D.elapsedMs(t0)
             };
           }
           if (inSniperC && testedSnC >= snBudgetC) break;
-          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: performance.now() - t0 };
+          if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: st, wallMs: D.elapsedMs(t0) };
         }
         if (inSniperC) { snIdx++; if (snIdx >= snQueue.length) segBase = (sp.fallbackStart >= ceilCl - 256) ? (ceilCl >> 2) : sp.fallbackStart; }
         else if (mrCap > 0 && sp.dir === -1 && !sp.centered) segTop = segBase - 1;
@@ -8062,7 +8086,7 @@ module.exports = { install_ui_studio: install_ui_studio };
             wrapsC++;
             if (wrapsC < 3) segBase = Math.max(sp.minStep, 32 + ((segBase * 2531 + (lOff + wrapsC * 7) * 193) % Math.max(256, Math.trunc((ceilCl * 3) / 5))));
           }
-          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: performance.now() - t0 };
+          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: D.elapsedMs(t0) };
         }
       }
     };
@@ -8071,7 +8095,7 @@ module.exports = { install_ui_studio: install_ui_studio };
       var sFilt = 0, lOff = 0, lStr = 1, rawCapArg = 0;
       if (arguments.length >= 7) { sFilt = Number(slotFilterOrOff) || 0; lOff = laneOffsetOrStr || 0; lStr = laneStrideOrCap || 1; rawCapArg = optMaxMrCap; }
       else { lOff = slotFilterOrOff || 0; lStr = laneOffsetOrStr || 1; rawCapArg = laneStrideOrCap; }
-      var t0 = performance.now(), kg = (bits >> 1) - 1;
+      var t0 = D.nowUs(), kg = (bits >> 1) - 1;
       var bBase = D.zShl1(kg), aF = D.zShl1(kg + 1).add(D.Z1), aM = D.zShl1(kg + 1).sub(D.Z1);
       var rawD = Math.floor(Number(startStep) || 0);
       if (rawD >= 1 && (rawD & 1) === 0) rawD -= 1;
@@ -8130,7 +8154,7 @@ module.exports = { install_ui_studio: install_ui_studio };
 
       while (true) {
         var inSniperR = (snIdx < snQueue.length), curSnR = inSniperR ? snQueue[snIdx] : null;
-        if (!inSniperR && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: dStart, wallMs: performance.now() - t0 };
+        if (!inSniperR && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: dStart, wallMs: D.elapsedMs(t0) };
         var curDirR = inSniperR ? (curSnR.dir === -1 ? -1 : 1) : sp.dir;
         var SEG, exactLocalR = -1, curMinD = sp.minStep, curMaxD = 1e15, useRadialR = false, incCenterR = true;
         var snBudgetR = (inSniperR && curSnR.mrs) ? curSnR.mrs : 1;
@@ -8144,10 +8168,10 @@ module.exports = { install_ui_studio: install_ui_studio };
           } else if (curDirR === -1) { segOrigin = Math.max(1, (snT - snWinR + 2) | 1); exactLocalR = snT - segOrigin; curMaxD = snT; }
           else { segOrigin = Math.max(1, snT | 1); exactLocalR = snT - segOrigin; curMinD = snT; }
         } else if (mrCap > 0 && sp.centered) {
-          if (didCenteredR) return { hit: false, mrCalls: mrs, lastStep: dStart, wallMs: performance.now() - t0 };
+          if (didCenteredR) return { hit: false, mrCalls: mrs, lastStep: dStart, wallMs: D.elapsedMs(t0) };
           didCenteredR = true; SEG = SEG_BASE; segOrigin = Math.max(0, (dStart - (SEG >> 1)) & ~63); exactLocalR = dStart - segOrigin; useRadialR = true; incCenterR = true;
         } else if (mrCap > 0 && curDirR === -1) {
-          if (segTopD < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: performance.now() - t0 };
+          if (segTopD < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: D.elapsedMs(t0) };
           segOrigin = Math.max(0, (segTopD - SEG_BASE + 64) & ~63); SEG = Math.max(128, ((segTopD - segOrigin + 66) & ~1)); exactLocalR = segTopD - segOrigin; curMaxD = segTopD;
         } else { SEG = SEG_BASE; curMinD = dStart; if (mrCap > 0 && dStart >= segOrigin && (dStart - segOrigin) < SEG) exactLocalR = dStart - segOrigin; }
 
@@ -8214,11 +8238,11 @@ module.exports = { install_ui_studio: install_ui_studio };
                 mrCalls: mrs, fastCert: Boolean(fastSpp2),
                 primeTypeId: rTypeId, primeSubId: rSubId, primeType: D.PRIME_TYPE_NAMES[rTypeId],
                 stage: inSniperR ? curSnR.label : (snQueue.length ? "shell3_coherent_striped7" : "stage2_striped7"),
-                ringMasks: D.extractTrue6RingMasks(cBlk, segOrigin, d, 1, rimSieveCb), wallMs: performance.now() - t0
+                ringMasks: D.extractTrue6RingMasks(cBlk, segOrigin, d, 1, rimSieveCb), wallMs: D.elapsedMs(t0)
               };
             }
             if (inSniperR && testedSnR >= snBudgetR) break;
-            if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: d, wallMs: performance.now() - t0 };
+            if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: d, wallMs: D.elapsedMs(t0) };
           }
           if (inSniperR && testedSnR >= snBudgetR) break;
         }
@@ -8230,7 +8254,7 @@ module.exports = { install_ui_studio: install_ui_studio };
             wrapsR++;
             if (wrapsR < 6) { dStart = rebRimD(segOrigin, lOff + wrapsR * 7); segOrigin = dStart & ~63; }
           }
-          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segOrigin, wallMs: performance.now() - t0 };
+          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segOrigin, wallMs: D.elapsedMs(t0) };
         }
       }
     };
@@ -8242,7 +8266,7 @@ module.exports = { install_ui_studio: install_ui_studio };
       var sFilt = 0, lOff = 0, lStr = 1, rawCapArg = 0;
       if (arguments.length >= 7) { sFilt = Number(slotFilterOrOff) || 0; lOff = laneOffsetOrStr || 0; lStr = laneStrideOrCap || 1; rawCapArg = optMaxMrCap; }
       else { lOff = slotFilterOrOff || 0; lStr = laneOffsetOrStr || 1; rawCapArg = laneStrideOrCap; }
-      var t0 = performance.now(), mExp = Math.max(4, (bits >> 1) - 16);
+      var t0 = D.nowUs(), mExp = Math.max(4, (bits >> 1) - 16);
       var rawD = Math.floor(Number(startStep) || 0);
       if (rawD >= 1 && (rawD & 1) === 0) rawD += 1;
       var sp = D.parseProbeSpec(rawCapArg, Math.max(1, rawD | 1), 1);
@@ -8469,7 +8493,7 @@ module.exports = { install_ui_studio: install_ui_studio };
 
       while (true) {
         var inSniperL = (snIdx < snQueue.length), curSnL = inSniperL ? snQueue[snIdx] : null;
-        if (!inSniperL && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: dStart, wallMs: performance.now() - t0 };
+        if (!inSniperL && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: dStart, wallMs: D.elapsedMs(t0) };
         var curDirL = inSniperL ? (curSnL.dir === -1 ? -1 : 1) : sp.dir;
         var SEG, exactLocalL = -1, curMinD = sp.minStep, curMaxD = 1e15, useRadialL = false, incCenterL = true;
         var snBudgetL = (inSniperL && curSnL.mrs) ? curSnL.mrs : 1;
@@ -8483,10 +8507,10 @@ module.exports = { install_ui_studio: install_ui_studio };
           } else if (curDirL === -1) { segOrigin = Math.max(1, (snT - snWinL + 2) | 1); exactLocalL = snT - segOrigin; curMaxD = snT; }
           else { segOrigin = Math.max(1, snT | 1); exactLocalL = snT - segOrigin; curMinD = snT; }
         } else if (mrCap > 0 && sp.centered) {
-          if (didCenteredL) return { hit: false, mrCalls: mrs, lastStep: dStart, wallMs: performance.now() - t0 };
+          if (didCenteredL) return { hit: false, mrCalls: mrs, lastStep: dStart, wallMs: D.elapsedMs(t0) };
           didCenteredL = true; SEG = SEG_BASE; segOrigin = Math.max(0, (dStart - (SEG >> 1)) & ~63); exactLocalL = dStart - segOrigin; useRadialL = true; incCenterL = true;
         } else if (mrCap > 0 && curDirL === -1) {
-          if (segTopD < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: performance.now() - t0 };
+          if (segTopD < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: D.elapsedMs(t0) };
           segOrigin = Math.max(0, (segTopD - SEG_BASE + 64) & ~63); SEG = Math.max(128, ((segTopD - segOrigin + 66) & ~1)); exactLocalL = segTopD - segOrigin; curMaxD = segTopD;
         } else { SEG = SEG_BASE; curMinD = dStart; if (mrCap > 0 && dStart >= segOrigin && (dStart - segOrigin) < SEG) exactLocalL = dStart - segOrigin; }
 
@@ -8642,7 +8666,7 @@ module.exports = { install_ui_studio: install_ui_studio };
               is2D: true, isProven: true, fastCert: false, railIdx: riH, openRailMask: openMaskH, twinRailOpen: Boolean(!blks[riH ^ 1][sIdx]),
               coordsStr: [aH.toString(10), bH.toString(10)], freeSqrt2Str: freeRt2H.toString(10),
               mrCalls: mrH, primeTypeId: rTpH, primeSubId: rSbH, primeType: D.PRIME_TYPE_NAMES[rTpH],
-              stage: stgH, ringMasks: D.extractTrue6RingMasks(cBlkH, segOrigin, qVal, 1, railCbH), wallMs: performance.now() - t0
+              stage: stgH, ringMasks: D.extractTrue6RingMasks(cBlkH, segOrigin, qVal, 1, railCbH), wallMs: D.elapsedMs(t0)
             };
           }
           for (var rOi = 0; rOi < rOrd6.length; rOi++) {
@@ -8686,9 +8710,9 @@ module.exports = { install_ui_studio: install_ui_studio };
               return winHitL;
             }
             if (inSniperL && testedSnL >= snBudgetL) break;
-            if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: qVal, wallMs: performance.now() - t0 };
+            if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: qVal, wallMs: D.elapsedMs(t0) };
             if (!inSniperL && sp.oneSeg && sp.oneSegMrCap > 0 && mrs >= sp.oneSegMrCap) {
-              return { hit: false, mrCalls: mrs, nextSegBase: (qVal + 2 * lStr) | 1, nextWraps: wrapsL, wallMs: performance.now() - t0 };
+              return { hit: false, mrCalls: mrs, nextSegBase: (qVal + 2 * lStr) | 1, nextWraps: wrapsL, wallMs: D.elapsedMs(t0) };
             }
           }
           if (inSniperL && testedSnL >= snBudgetL) break;
@@ -8702,7 +8726,7 @@ module.exports = { install_ui_studio: install_ui_studio };
             wrapsL++;
             if (wrapsL < 6) { dStart = rebL05(segOrigin, lOff + wrapsL * 7); segOrigin = dStart & ~63; }
           }
-          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: dStart, nextWraps: wrapsL, wallMs: performance.now() - t0 };
+          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: dStart, nextWraps: wrapsL, wallMs: D.elapsedMs(t0) };
         }
       }
     };
@@ -8760,7 +8784,7 @@ module.exports = { install_ui_studio: install_ui_studio };
     };
 
     D.solveSector4D = function (bits, secId, fastSpp2, startStep, slotFilterOrStride, laneOffset, laneStride, optMaxMrCap) {
-      var t0 = performance.now();
+      var t0 = D.nowUs();
       var isStripedCall = (arguments.length >= 7);
       var sFilt = isStripedCall ? (Number(slotFilterOrStride) || 0) : 4;
       var lOff = isStripedCall ? (laneOffset || 0) : 0;
@@ -8793,7 +8817,7 @@ module.exports = { install_ui_studio: install_ui_studio };
 
       while (true) {
         var inSniper = (snIdx < snQueue.length), curSn = inSniper ? snQueue[snIdx] : null;
-        if (!inSniper && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+        if (!inSniper && sp.sniperOnly) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
         var curDir = inSniper ? (curSn.dir === -1 ? -1 : 1) : sp.dir;
         var curSegLen, exactLocal = -1, useRadial = false, incCenter = true;
         var snBudget = (inSniper && curSn.mrs) ? curSn.mrs : 1;
@@ -8808,10 +8832,10 @@ module.exports = { install_ui_studio: install_ui_studio };
             else { segBase = curSn.t; exactLocal = 0; }
           }
         } else if (mrCap > 0 && sp.centered) {
-          if (didCentered) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: performance.now() - t0 };
+          if (didCentered) return { hit: false, mrCalls: mrs, lastStep: st0, wallMs: D.elapsedMs(t0) };
           didCentered = true; segBase = Math.max(sp.minStep, st0 - (SEG_BASE >> 1)); curSegLen = SEG_BASE; exactLocal = st0 - segBase; useRadial = true; incCenter = true;
         } else if (mrCap > 0 && curDir === -1) {
-          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: performance.now() - t0 };
+          if (segTop < sp.minStep) return { hit: false, mrCalls: mrs, lastStep: sp.minStep, wallMs: D.elapsedMs(t0) };
           segBase = Math.max(sp.minStep, segTop - SEG_BASE + 1); curSegLen = segTop - segBase + 1; exactLocal = curSegLen - 1;
         } else { curSegLen = SEG_BASE; if (mrCap > 0) exactLocal = 0; }
 
@@ -8882,7 +8906,7 @@ module.exports = { install_ui_studio: install_ui_studio };
             if (xh.le(D.Z0)) continue;
             var cand = xh.sqr().add(meta[3]), cBits = cand.bitLength();
             if (cBits !== bits) {
-              if (mrCap > 0 && ph === 0 && cBits > bits) return { hit: false, mrCalls: mrs, lastStep: ts, wallMs: performance.now() - t0 };
+              if (mrCap > 0 && ph === 0 && cBits > bits) return { hit: false, mrCalls: mrs, lastStep: ts, wallMs: D.elapsedMs(t0) };
               continue;
             }
             D.checkCancel();
@@ -8901,11 +8925,11 @@ module.exports = { install_ui_studio: install_ui_studio };
                 freeSqrt2Str: null, mrCalls: mrs, fastCert: Boolean(fastSpp2),
                 primeTypeId: tp4, primeSubId: sub4, primeType: D.PRIME_TYPE_NAMES[tp4],
                 stage: inSniper ? curSn.label : (snQueue.length ? "shell3_coherent_striped7" : "stage2_striped7"),
-                ringMasks: D.extractTrue6RingMasks(cBlk, segBase, ts, 0, railCb), wallMs: performance.now() - t0
+                ringMasks: D.extractTrue6RingMasks(cBlk, segBase, ts, 0, railCb), wallMs: D.elapsedMs(t0)
               };
             }
             if (inSniper && testedInSn >= snBudget) break;
-            if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: ts, wallMs: performance.now() - t0 };
+            if (mrCap > 0 && mrs >= mrCap) return { hit: false, mrCalls: mrs, lastStep: ts, wallMs: D.elapsedMs(t0) };
           }
           if (inSniper && testedInSn >= snBudget) break;
         }
@@ -8917,13 +8941,13 @@ module.exports = { install_ui_studio: install_ui_studio };
             wraps4D++;
             if (wraps4D < 4) segBase = Math.max(sp.minStep, 512 + ((segBase * 2531 + (lOff + wraps4D * 7) * 613) % 9216));
           }
-          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: performance.now() - t0 };
+          if (sp.oneSeg) return { hit: false, mrCalls: mrs, nextSegBase: segBase, wallMs: D.elapsedMs(t0) };
         }
       }
     };
 
     D.solveKeystone = function (bits, bankId, fastSpp2, startStep) {
-      var t0 = performance.now(), xb = D.beamBaseX(bits >> 1, (bits & 1) === 1, 0), pgKs = bits >= 768 ? D.GUARD_SPLIT : D.Z1;
+      var t0 = D.nowUs(), xb = D.beamBaseX(bits >> 1, (bits & 1) === 1, 0), pgKs = bits >= 768 ? D.GUARD_SPLIT : D.Z1;
       var sStep = Math.max(0, Math.floor(Number(startStep) || 0)), sRev = Math.floor(sStep / 16);
       var ksList = D.ALL_8_KEYSTONES.filter(function (_, idx) { return (idx % 2) === (bankId || 0); });
       var states = ksList.map(function (ks) {
@@ -8975,7 +8999,7 @@ module.exports = { install_ui_studio: install_ui_studio };
                 tStep: kIt.ts, primeStr: kIt.cand.toString(10), wireHex: wire, wireBits: (wire.length >> 1) * 8,
                 tag16: tag16, is2D: true, coordsStr: [trQ[0].toString(10), trQ[1].toString(10)],
                 freeSqrt2Str: trQ[0].mul(D.modInv(trQ[1], kIt.cand)).mod(kIt.cand).toString(10),
-                mrCalls: mrs, fastCert: Boolean(fastSpp2), wallMs: performance.now() - t0
+                mrCalls: mrs, fastCert: Boolean(fastSpp2), wallMs: D.elapsedMs(t0)
               };
             }
           }
@@ -9248,7 +9272,7 @@ module.exports = { install_ui_studio: install_ui_studio };
     };
 
     D.solveMersenneLL = function (P) {
-      var Mp = D.zShl1(P).sub(D.Z1), s = D.zFromNum(4), total = P - 2, t0 = performance.now();
+      var Mp = D.zShl1(P).sub(D.Z1), s = D.zFromNum(4), total = P - 2, t0 = D.nowUs();
       for (var i = 1; i <= total; i++) {
         if ((i & 63) === 0) D.checkCancel();
         var sq = s.sqr().sub(D.Z2);
@@ -9262,7 +9286,7 @@ module.exports = { install_ui_studio: install_ui_studio };
         hit: true, bits: P, sector: 7, phase: "Mersenne_M_" + P + "_LL_Proven", tStep: P,
         primeStr: Mp.toString(10), wireHex: m3.hex, wireBits: m3.payloadBits, tag16: 0xD502,
         is2D: true, isProven: true, fastCert: false, coordsStr: ["2^" + (kh + 1) + "-1", "2^" + kh + "-1"],
-        freeSqrt2Str: "2^" + (kh + 1), mrCalls: 1, wallMs: performance.now() - t0
+        freeSqrt2Str: "2^" + (kh + 1), mrCalls: 1, wallMs: D.elapsedMs(t0)
       };
     };
   }
@@ -10133,9 +10157,10 @@ module.exports = { install_ui_studio: install_ui_studio };
       kind = (subId === 41 ? "4A: SymCtr [█○●○█]" : (subId === 42 ? "4B: RWallCtr [○○●○█]" : (subId === 43 ? "4C: LWallCtr [█○●○○]" : "4D: WideCtr [○○●○○]"))) + " (" + (leftSteps + 1) + "/" + width + ")";
     }
     var denom = isRimStep2 ? 32 : 64;
+    var sieved10 = Math.trunc(((denom - aliveCount) * 1000 + (denom >> 1)) / denom);
     return {
       short: kind, kind: tag, typeId: typeId, subId: subId, alive: aliveCount,
-      detail: kind + " • Open Sieve Survivors: " + aliveCount + "/" + denom + " slots (" + ((1 - aliveCount / denom) * 100).toFixed(1) + "% sieved)"
+      detail: kind + " • Open Sieve Survivors: " + aliveCount + "/" + denom + " slots (" + fmtFixedInt(sieved10, 1) + "% sieved)"
     };
   }
 
@@ -10194,8 +10219,8 @@ module.exports = { install_ui_studio: install_ui_studio };
         '      if (d.cmd === "init_cancel") { D._slotId = d.slot | 0; D._cancelArr = d.sab ? new Int32Array(d.sab) : null; return; }\n' +
         '      if (d.cmd === "ping") { self.postMessage({ type: "done", taskId: taskId, result: { ok: true } }); return; }\n' +
         '      if (d.cmd === "build_sieve") {\n' +
-        '        var t0 = performance.now(), pk = D.getCyc24RootPack(d.limit);\n' +
-        '        self.postMessage({ type: "done", taskId: taskId, result: { limit: pk.limit, count: pk.count, ms: performance.now() - t0, pack: pk.data.slice(0, pk.count * 5) } });\n' +
+        '        var t0 = D.nowUs(), pk = D.getCyc24RootPack(d.limit);\n' +
+        '        self.postMessage({ type: "done", taskId: taskId, result: { limit: pk.limit, count: pk.count, ms: D.elapsedMs(t0), pack: pk.data.slice(0, pk.count * 5) } });\n' +
         '        return;\n' +
         '      }\n' +
         '      if (d.cmd === "inject_sieve") { D.injectSharedCyc24Pack(d.limit, d.pack); self.postMessage({ type: "done", taskId: taskId, result: { ok: true } }); return; }\n' +
@@ -10207,8 +10232,8 @@ module.exports = { install_ui_studio: install_ui_studio };
         '        return;\n' +
         '      }\n' +
         '      if (d.cmd === "upgrade_bpsw") {\n' +
-        '        var tu = performance.now(), okU = D.certifyPrime(D.zFromDec(d.primeStr), false);\n' +
-        '        self.postMessage({ type: "done", taskId: taskId, result: { ok: okU, ms: performance.now() - tu } });\n' +
+        '        var tu = D.nowUs(), okU = D.certifyPrime(D.zFromDec(d.primeStr), false);\n' +
+        '        self.postMessage({ type: "done", taskId: taskId, result: { ok: okU, ms: D.elapsedMs(tu) } });\n' +
         '        return;\n' +
         '      }\n' +
         '      if (d.cmd === "decode_wire") {\n' +
@@ -10309,12 +10334,12 @@ module.exports = { install_ui_studio: install_ui_studio };
               else if (payload.cmd === "ping") resolve({ ok: true });
               else if (payload.cmd === "build_sieve") { var pk = D.getCyc24RootPack(payload.limit); resolve({ limit: pk.limit, count: pk.count, ms: 1, pack: pk.data.slice(0, pk.count * 5) }); }
               else if (payload.cmd === "inject_sieve") resolve({ ok: true });
-              else if (payload.cmd === "upgrade_bpsw") { var t0 = performance.now(); resolve({ ok: D.certifyPrime(D.zFromDec(payload.primeStr), false), ms: performance.now() - t0 }); }
+              else if (payload.cmd === "upgrade_bpsw") { var t0 = nowUsInt(); resolve({ ok: D.certifyPrime(D.zFromDec(payload.primeStr), false), ms: elapsedMsInt(t0) }); }
               else if (payload.cmd === "decode_wire") {
                 var rawW = D.hexToBytes(payload.hex);
                 if (rawW[0] === 0x03 && rawW[rawW.length - 1] === 0x9E) {
-                  var m3 = D.decodeMersenneMode3(rawW);
-                  resolve({ text: "[MODE-3 MERSENNE VERIFIED ✓]\nExponent P : " + m3.exponent.toLocaleString() + " (~" + m3.approxDigits.toLocaleString() + " digits)\nPayload    : " + m3.payloadBits + " bits (" + (m3.exponent / m3.payloadBits).toFixed(1) + ":1)" });
+                  var m3 = D.decodeMersenneMode3(rawW), r10 = Math.trunc((m3.exponent * 10) / Math.max(1, m3.payloadBits));
+                  resolve({ text: "[MODE-3 MERSENNE VERIFIED ✓]\nExponent P : " + m3.exponent.toLocaleString() + " (~" + m3.approxDigits.toLocaleString() + " digits)\nPayload    : " + m3.payloadBits + " bits (" + fmtFixedInt(r10, 1) + ":1)" });
                 } else {
                   var dec = null, lErr = null;
                   for (var s = 0; s < 16; s++) { try { dec = D.decodeDescriptor(rawW, s); break; } catch (ex) { if (s === 0) lErr = ex; } }
@@ -10380,7 +10405,7 @@ module.exports = { install_ui_studio: install_ui_studio };
       return Promise.all(ps);
     }
     function formatSieveLabel(lim) {
-      if (lim >= 1048576) return (lim / 1048576).toFixed(1) + "M";
+      if (lim >= 1048576) return fmtFixedInt(Math.trunc((lim * 10 + 524288) / 1048576), 1) + "M";
       if (lim >= 524288) return "524K";
       if (lim >= 262144) return "262K";
       return "131K";
@@ -10415,16 +10440,16 @@ module.exports = { install_ui_studio: install_ui_studio };
       return sieveChain;
     }
     function boot() {
-      var t0 = performance.now();
+      var t0 = nowUsInt();
       try {
         for (var i = 0; i < N; i++) spawn(i);
         var ps = []; for (var c = 0; c < N; c++) ps.push(exec(c, { cmd: "ping" }));
         var bootGuard = new Promise(function (_, rej) { setTimeout(function () { rej(new Error("BootTimeout")); }, 1800); });
-        return Promise.race([Promise.all(ps), bootGuard]).then(function () { return { ok: true, workers: N, ms: performance.now() - t0 }; })
+        return Promise.race([Promise.all(ps), bootGuard]).then(function () { return { ok: true, workers: N, ms: elapsedMsInt(t0) }; })
           .catch(function () {
             directMode = true;
             for (var k = 0; k < N; k++) { if (workers[k]) { try { workers[k].terminate(); } catch (_) {} } active[k] = null; queues[k] = []; }
-            return { ok: true, workers: 1, ms: performance.now() - t0, direct: true };
+            return { ok: true, workers: 1, ms: elapsedMsInt(t0), direct: true };
           });
       } catch (_) { directMode = true; return Promise.resolve({ ok: true, workers: 1, ms: 1, direct: true }); }
     }
@@ -10433,7 +10458,7 @@ module.exports = { install_ui_studio: install_ui_studio };
 
   function dispatchEngineRun(pool, eng, bits, sGear, startStep, slotFilter, fast, timeoutOrSpec) {
     return new Promise(function (resolve, reject) {
-      var t0 = performance.now(), timer = null, done = false;
+      var t0 = nowUsInt(), timer = null, done = false;
       var budgetLimit = (typeof timeoutOrSpec === "number" && timeoutOrSpec > 0)
         ? timeoutOrSpec
         : ((timeoutOrSpec && typeof timeoutOrSpec === "object" && timeoutOrSpec.timeoutMs > 0) ? timeoutOrSpec.timeoutMs : 0);
@@ -10444,7 +10469,13 @@ module.exports = { install_ui_studio: install_ui_studio };
           var te = new Error("BudgetTimeout"); te.isTimeout = true; reject(te);
         }, budgetLimit);
       }
-      function finishOk(res, winSlot) { if (done) return; done = true; clearTimeout(timer); res.wallMs = performance.now() - t0; resolve({ winner: res, winSlot: winSlot }); }
+      function finishOk(res, winSlot) {
+        if (done) return; done = true; clearTimeout(timer);
+        var du = elapsedUsInt(t0);
+        res.wallUs = du;
+        res.wallMs = Math.trunc((du + 500) / 1000);
+        resolve({ winner: res, winSlot: winSlot });
+      }
       function finishErr(err) { if (done) return; done = true; clearTimeout(timer); reject(err); }
 
       function striped7(fn, baseArgs) {
@@ -10868,7 +10899,7 @@ module.exports = { install_ui_studio: install_ui_studio };
       } catch (_) {}
     }
     function launch() {
-      if ($("libBadge")) { $("libBadge").textContent = "Modular SISO v12.48 ✓"; $("libBadge").className = "badge b-em"; }
+      if ($("libBadge")) { $("libBadge").textContent = "Modular SISO " + SUITE_VERSION + " ✓"; $("libBadge").className = "badge b-em"; }
       var pool = createFifoWorkerPool(7);
       var vaultMgr = root.DQFCore.createVaultManager();
       function refreshNavCount() {
@@ -10965,7 +10996,11 @@ module.exports = { install_ui_studio: install_ui_studio };
     pfdVcoTrim: pfdVcoTrim,
     bootHeaderAndCore: bootHeaderAndCore,
     timeStampTag: timeStampTag,
-    downloadFile: downloadFile
+    downloadFile: downloadFile,
+    nowUsInt: nowUsInt,
+    elapsedUsInt: elapsedUsInt,
+    elapsedMsInt: elapsedMsInt,
+    fmtFixedInt: fmtFixedInt
   };
 })(typeof self !== "undefined" ? self : window);
   </script>
@@ -10978,13 +11013,13 @@ module.exports = { install_ui_studio: install_ui_studio };
     var S = window.DQFSuite;
     if (!S || !D) return;
 
-    var SUITE_DOC_BUNDLE = D.wire.bundle.unpack({"v":1,"tag16":65228,"rawB":3964,"d":["across","rosetta_drum","Chiral16","suite_vault","wasm_alu","suite_foundry","WasmALU","helical","suite_ladder","verification","descriptors"],"t":{"siso_core":{"title":"Modular Conjugate SISO Core (v12.49)","l1":"Compiled from 11 single-function SISO bricks in src/ with zero duplicated ALU code and automatic forward/reverse seam ~9.","eq":"BigInt == 0  •  ContinuousMath == 0  •  FloatLiteral == 0  •  CEIL_SQ53 = 94,906,265","l3":"Combines siso_bus, z2_alu, zint_wasm (12-function i64 ~6 + 3-prime ProthNTT), nafrho, l02_tape (2,762 (4,4) preimage tree), lattice_cover (k<=3 set cover), pll_stencil, wire_ecc (direct15 + LZ62 seal), prime_kernel, and ui_studio.","rel":["~4","~1","~3"]},"wasm_alu":{"title":"12-Function Zero-Compiler ~6 & 7-Worker Pool","l1":"Synthesizes raw WebAssembly i64 limb bytecode in memory and serializes modular SISO brick installers ~0 7 parallel Web Workers with zero closure capture.","eq":"karMul + karSqr + montRedc + montPow + montSqrChain + sl2LucasChain + ProthNTT(< 94,906,265)","l3":"Below 2,048 limbs ~6 executes Karatsuba and Word-NAF Montgomery reduction in 512 KB flat register RAM; above 2,048 limbs 3-prime 0x40 Proth-NTT (26214401, 28311553, 70254593) takes over.","rel":["siso_core","~5","suite_fuzzer"]},"rosetta_drum":{"title":"15-Ring Rosetta Sieve Drum & Fermat-17 PLL_64","l1":"Eliminates composite candidates ~0 64-slot Vernier orbits (4 * 17 === +4 mod 64) and cyclotomic root packs up to 67M.","eq":"PLL_64: θ_64 = (17 * t) & 63  •  Keystones {7, 17, 23, 31, 41, 47, 71, 73}","l3":"Broadcasts precomputed Cyc24 root packs ~0 all 7 Worker slots and extracts 6-ring 64-bit survivor bitmasks for live 3D ~7 phase-scope inspection.","rel":["~8","~3"]},"suite_ladder":{"title":"1. Lean Quadrature Ladder Walker (L01..L12)","l1":"Phase-locked prime walker driven by the Bennett time-reversible S20 Z[sqrt(2)] DC damper and 16-state WC_COMP stencil.","eq":"dc' = (-2*a + 4*b + 3*u, 2*a - 2*b - 2*u)  <=>  prev = ((a'+2*b'+u)>>1, (a'+b'-u)>>1)","l3":"Tracks live AC chiral wave, 4-tap Z[sqrt(2)] DC offset against +-(-1, 1) = +-0.4142 preload rails, and 1-MR sniper lock rate.","rel":["~1","~5"]},"suite_foundry":{"title":"2. Single Prime Foundry & Proof Inspector","l1":"Generates and deterministically certifies primes ~0 Proth (0x40), Rosetta L05 10-Rail Pell (0x44..0x4D), Cyclotomic Solinas (0x30..0x37), RevBa3 (0x38), and 15:8 Rim (0x20..0x21).","eq":"N(a, b) = a^2 - 2*b^2  •  SL2(Z) Lucas + SPP-2 / Proth / Pocklington Proof","l3":"Emits compact 5-to-9-byte stateless ~2 wire ~A achieving >500:1 compression on multi-thousand-bit primes.","rel":["~4","~3"]},"suite_vault":{"title":"3. ~2 Wire Healer, Vault & 3D Phase Scope","l1":"Repairs 1-bit wire corruptions ~0 0x00..0x4D ~A via NafRho ~2 + primality ~9 and renders 6-ring 3D ~7 survivor orbits.","eq":"~2(a, b) = [14b_Fermat_257_65537_NafRho | lspin | p0]","l3":"Uses the 65-entry integer quarter-wave LUT (zero Math.sin / Math.PI) to render both 2D union spirals and 3D ~7 ring stacks.","rel":["siso_core","~1"]},"suite_fuzzer":{"title":"4. Autonomous Multi-Engine Matrix Fuzzer","l1":"Benchmarks Harmonic-7 phase-locked search against unguided baselines ~0 engines and bit-depths.","eq":"Mean MR Calls / Prime  •  1-MR Bullseye Share  •  Bits/sec Throughput","l3":"Logs certified prime witnesses and <=56-bit wire frames directly into the shared Prime Vault.","rel":["~8","~4"]}},"packB":3446,"savedBps":1307});
+    var SUITE_DOC_BUNDLE = D.wire.bundle.unpack({"v":1,"tag16":5858,"rawB":3964,"d":["across","rosetta_drum","Chiral16","suite_vault","wasm_alu","suite_foundry","WasmALU","helical","suite_ladder","verification","descriptors"],"t":{"siso_core":{"title":"Modular Conjugate SISO Core (v12.50)","l1":"Compiled from 11 single-function SISO bricks in src/ with zero duplicated ALU code and automatic forward/reverse seam ~9.","eq":"BigInt == 0  •  ContinuousMath == 0  •  FloatLiteral == 0  •  CEIL_SQ53 = 94,906,265","l3":"Combines siso_bus, z2_alu, zint_wasm (12-function i64 ~6 + 3-prime ProthNTT), nafrho, l02_tape (2,762 (4,4) preimage tree), lattice_cover (k<=3 set cover), pll_stencil, wire_ecc (direct15 + LZ62 seal), prime_kernel, and ui_studio.","rel":["~4","~1","~3"]},"wasm_alu":{"title":"12-Function Zero-Compiler ~6 & 7-Worker Pool","l1":"Synthesizes raw WebAssembly i64 limb bytecode in memory and serializes modular SISO brick installers ~0 7 parallel Web Workers with zero closure capture.","eq":"karMul + karSqr + montRedc + montPow + montSqrChain + sl2LucasChain + ProthNTT(< 94,906,265)","l3":"Below 2,048 limbs ~6 executes Karatsuba and Word-NAF Montgomery reduction in 512 KB flat register RAM; above 2,048 limbs 3-prime 0x40 Proth-NTT (26214401, 28311553, 70254593) takes over.","rel":["siso_core","~5","suite_fuzzer"]},"rosetta_drum":{"title":"15-Ring Rosetta Sieve Drum & Fermat-17 PLL_64","l1":"Eliminates composite candidates ~0 64-slot Vernier orbits (4 * 17 === +4 mod 64) and cyclotomic root packs up to 67M.","eq":"PLL_64: θ_64 = (17 * t) & 63  •  Keystones {7, 17, 23, 31, 41, 47, 71, 73}","l3":"Broadcasts precomputed Cyc24 root packs ~0 all 7 Worker slots and extracts 6-ring 64-bit survivor bitmasks for live 3D ~7 phase-scope inspection.","rel":["~8","~3"]},"suite_ladder":{"title":"1. Lean Quadrature Ladder Walker (L01..L12)","l1":"Phase-locked prime walker driven by the Bennett time-reversible S20 Z[sqrt(2)] DC damper and 16-state WC_COMP stencil.","eq":"dc' = (-2*a + 4*b + 3*u, 2*a - 2*b - 2*u)  <=>  prev = ((a'+2*b'+u)>>1, (a'+b'-u)>>1)","l3":"Tracks live AC chiral wave, 4-tap Z[sqrt(2)] DC offset against +-(-1, 1) = +-0.4142 preload rails, and 1-MR sniper lock rate.","rel":["~1","~5"]},"suite_foundry":{"title":"2. Single Prime Foundry & Proof Inspector","l1":"Generates and deterministically certifies primes ~0 Proth (0x40), Rosetta L05 10-Rail Pell (0x44..0x4D), Cyclotomic Solinas (0x30..0x37), RevBa3 (0x38), and 15:8 Rim (0x20..0x21).","eq":"N(a, b) = a^2 - 2*b^2  •  SL2(Z) Lucas + SPP-2 / Proth / Pocklington Proof","l3":"Emits compact 5-to-9-byte stateless ~2 wire ~A achieving >500:1 compression on multi-thousand-bit primes.","rel":["~4","~3"]},"suite_vault":{"title":"3. ~2 Wire Healer, Vault & 3D Phase Scope","l1":"Repairs 1-bit wire corruptions ~0 0x00..0x4D ~A via NafRho ~2 + primality ~9 and renders 6-ring 3D ~7 survivor orbits.","eq":"~2(a, b) = [14b_Fermat_257_65537_NafRho | lspin | p0]","l3":"Uses the 65-entry integer quarter-wave LUT (zero Math.sin / Math.PI) to render both 2D union spirals and 3D ~7 ring stacks.","rel":["siso_core","~1"]},"suite_fuzzer":{"title":"4. Autonomous Multi-Engine Matrix Fuzzer","l1":"Benchmarks Harmonic-7 phase-locked search against unguided baselines ~0 engines and bit-depths.","eq":"Mean MR Calls / Prime  •  1-MR Bullseye Share  •  Bits/sec Throughput","l3":"Logs certified prime witnesses and <=56-bit wire frames directly into the shared Prime Vault.","rel":["~8","~4"]}},"packB":3445,"savedBps":1309});
 
     var SUBTITLES = {
-      ladder: { f: "Phase-Locked Prime & State Walker", t: "DQF v12.49 Modular SISO — Lean Ladder Walker (WasmALU + NafRho, Antiparallel Duplex & 0x38)" },
-      foundry: { f: "Single Prime Generator & Proof Inspector", t: "DQF v12.49 Modular SISO — Single Prime Foundry (WasmALU + NafRho, Φ120, Φ40 & 0x38)" },
-      vault: { f: "Packet Error Healer, Ledger & 3D Orbit Scope", t: "DQF v12.49 Modular SISO — Vault, Chiral16 ECC & Phase Scope (0x00..0x4D)" },
-      fuzzer: { f: "Automated Multi-Engine Benchmark Harness", t: "DQF v12.49 Modular SISO — Autonomous Matrix Fuzzer (WasmALU)" }
+      ladder: { f: "Phase-Locked Prime & State Walker", t: "DQF v12.50 Modular SISO — Lean Ladder Walker (WasmALU + NafRho, Antiparallel Duplex & 0x38)" },
+      foundry: { f: "Single Prime Generator & Proof Inspector", t: "DQF v12.50 Modular SISO — Single Prime Foundry (WasmALU + NafRho, Φ120, Φ40 & 0x38)" },
+      vault: { f: "Packet Error Healer, Ledger & 3D Orbit Scope", t: "DQF v12.50 Modular SISO — Vault, Chiral16 ECC & Phase Scope (0x00..0x4D)" },
+      fuzzer: { f: "Automated Multi-Engine Benchmark Harness", t: "DQF v12.50 Modular SISO — Autonomous Matrix Fuzzer (WasmALU)" }
     };
 
     var origBoot = S.bootHeaderAndCore;
@@ -11733,9 +11768,12 @@ module.exports = { install_ui_studio: install_ui_studio };
 
     var hbTimer = null;
     function startHb(p) {
-      clearInterval(hbTimer); var t0 = performance.now();
+      clearInterval(hbTimer); var t0Us = S.nowUsInt();
       $("ladHeartbeat").textContent = p + " 0.0s";
-      hbTimer = setInterval(function () { $("ladHeartbeat").textContent = p + " " + ((performance.now() - t0) / 1000).toFixed(1) + "s"; }, 120);
+      hbTimer = setInterval(function () {
+        var ds = Math.trunc(S.elapsedUsInt(t0Us) / 100000);
+        $("ladHeartbeat").textContent = p + " " + S.fmtFixedInt(ds, 1) + "s";
+      }, 120);
     }
     function stopHb(txt) { clearInterval(hbTimer); $("ladHeartbeat").textContent = txt || "✓ Idle"; }
 
@@ -12382,14 +12420,16 @@ module.exports = { install_ui_studio: install_ui_studio };
             };
             st.anchorsByKey[eKey] = st.anchor;
             // Count the initial super-groove lock directly as Rung #1 instead of throwing it away and double-mining!
-            st.sumMs += p0.wallMs; st.sumMr += (p0.mrCalls || 1);
+            var p0Ms = Math.round(p0.wallMs || 0);
+            var p0Us = typeof p0.wallUs === "number" ? Math.round(p0.wallUs) : (p0Ms * 1000);
+            st.sumMs += p0Ms; st.sumMr += (p0.mrCalls || 1);
             if (p0.mrCalls === 1) st.oneShots++;
             st.sniperLocks++;
             if ((p0.wireBits || 56) <= 56) st.le56Cnt++;
             st.typeCounts[tp0] = (st.typeCounts[tp0] || 0) + 1;
             var rec0 = {
               rung: rIdx + 1, eng: eng, bits: p0.bits, anchorStep: sT, nextStep: p0.tStep,
-              delta: p0.tStep - sT, mrs: p0.mrCalls || 1, ms: Number(p0.wallMs.toFixed(2)),
+              delta: p0.tStep - sT, mrs: p0.mrCalls || 1, ms: p0Ms, us: p0Us,
               stage: p0.stage || "seed_groove", drift: 0, signedDrift: 0, intErr: 0, isSniper: true,
               typeId: tp0, subId: p0.primeSubId || (tp0 * 10 + 4), railSign: r0Sg,
               railIdx: r0L5, openRailMask: typeof p0.openRailMask === "number" ? p0.openRailMask : 0,
@@ -12421,18 +12461,19 @@ module.exports = { install_ui_studio: install_ui_studio };
         $("ladBanner").textContent = "Rung #" + (rIdx + 1) + " • " + eng + " @ " + reqBits + "b from t=" + anc.tStep + " (≤" + winK + " MR pocket)...";
         startHb("⚡ Rung #" + (rIdx + 1));
 
-        var tRung0 = performance.now(), win = null;
+        var tRung0 = S.nowUsInt(), win = null;
         if (rule === "anchor_shells") {
           win = await probe16Branches(eng, reqBits, anc, filt, winK, vis, ancQ);
           if (myGen !== st.genId) return;
           if (win) {
             pushHotSiblings(win.hotSiblings);
-            win.wallMs = performance.now() - tRung0;
+            win.wallUs = S.elapsedUsInt(tRung0);
+            win.wallMs = S.elapsedMsInt(tRung0);
           } else {
             var hcB = popHotReserve(anc.tStep, qSt ? function (rO) { var tO = inferType(rO, eng), sO = tO === 2 ? -1 : (tO === 3 ? 1 : 0); return (qSt.targetSign === 1 || qSt.targetSign === -1) ? (sO === qSt.targetSign ? 0 : (sO === 0 ? 10 : 20)) : (sO === 0 ? 0 : (sO === -qSt.lastSign ? 10 : 22)); } : null);
             if (hcB) {
               var hdB = hcB.tStep - anc.tStep;
-              win = Object.assign({}, hcB, { mrCalls: 1, stage: "shell2_hot_reserve(" + (hdB >= 0 ? "+" : "") + hdB + ")", wallMs: performance.now() - tRung0 });
+              win = Object.assign({}, hcB, { mrCalls: 1, stage: "shell2_hot_reserve(" + (hdB >= 0 ? "+" : "") + hdB + ")", wallUs: S.elapsedUsInt(tRung0), wallMs: S.elapsedMsInt(tRung0) });
             }
           }
         }
@@ -12445,7 +12486,7 @@ module.exports = { install_ui_studio: install_ui_studio };
             var hcW = popHotReserve(anc.tStep, qSt ? function (rO) { var tO = inferType(rO, eng), sO = tO === 2 ? -1 : (tO === 3 ? 1 : 0); return (qSt.targetSign === 1 || qSt.targetSign === -1) ? (sO === qSt.targetSign ? 0 : (sO === 0 ? 10 : 20)) : (sO === 0 ? 0 : (sO === -qSt.lastSign ? 10 : 22)); } : null);
             if (hcW) {
               var hdW = hcW.tStep - anc.tStep;
-              win = Object.assign({}, hcW, { mrCalls: 1, stage: (hdW === 0 ? "shell2_wobble_reserve(+0)" : ("shell2_hot_reserve(" + (hdW >= 0 ? "+" : "") + hdW + ")")), wallMs: performance.now() - tRung0 });
+              win = Object.assign({}, hcW, { mrCalls: 1, stage: (hdW === 0 ? "shell2_wobble_reserve(+0)" : ("shell2_hot_reserve(" + (hdW >= 0 ? "+" : "") + hdW + ")")), wallUs: S.elapsedUsInt(tRung0), wallMs: S.elapsedMsInt(tRung0) });
             }
           }
         }
@@ -12457,7 +12498,7 @@ module.exports = { install_ui_studio: install_ui_studio };
           if (myGen !== st.genId) return;
           win = out.winner;
           if (win && win.hotSiblings) pushHotSiblings(win.hotSiblings);
-          if (rule === "anchor_shells") win.wallMs = performance.now() - tRung0;
+          if (rule === "anchor_shells") { win.wallUs = S.elapsedUsInt(tRung0); win.wallMs = S.elapsedMsInt(tRung0); }
         }
 
         S.ensureGateEdgeStr(win, eng);
@@ -12506,7 +12547,9 @@ module.exports = { install_ui_studio: install_ui_studio };
         };
         st.anchorsByKey[eKey] = st.anchor;
 
-        st.sumMs += win.wallMs; st.sumMr += (win.mrCalls || 1);
+        var winMs = Math.round(win.wallMs || 0);
+        var winUs = typeof win.wallUs === "number" ? Math.round(win.wallUs) : (winMs * 1000);
+        st.sumMs += winMs; st.sumMr += (win.mrCalls || 1);
         if (win.mrCalls === 1) st.oneShots++;
         if (isHotRes) st.hotSaves++;
         if (isSniper && realDrift <= maxLockDrift) st.sniperLocks++;
@@ -12515,7 +12558,7 @@ module.exports = { install_ui_studio: install_ui_studio };
 
         var rec = {
           rung: rIdx + 1, eng: eng, bits: win.bits, anchorStep: anc.tStep, nextStep: win.tStep,
-          delta: dlt, mrs: win.mrCalls || 1, ms: Number(win.wallMs.toFixed(2)),
+          delta: dlt, mrs: win.mrCalls || 1, ms: winMs, us: winUs,
           stage: stg, drift: realDrift, signedDrift: signedDrift, intErr: nextIntErr, isSniper: isSniper,
           typeId: tp, subId: win.primeSubId || (tp * 10 + 4), railSign: winRailSign,
           railIdx: typeof win.railIdx === "number" ? win.railIdx : -1,
@@ -12675,13 +12718,18 @@ module.exports = { install_ui_studio: install_ui_studio };
             var wt = S.waveThresholdsForEngine(eng, bits), am = Math.abs(prevD);
             wPh = am > wt.midLim ? 1 : (am > wt.fineLim ? 2 : 0);
           }
-          lines.push("• " + eng + ": Phase-Locked=" + vaultMgr.formatMs(eHMs) + " (" + eHMr + " MR) vs Base=" + vaultMgr.formatMs(eSMs) + " (" + eSMr + " MR) → " + (eSMs / Math.max(1, eHMs)).toFixed(2) + "×");
+          var eHMsSafe = Math.max(1, eHMs);
+          var eSp100 = Math.trunc((eSMs * 100 + (eHMsSafe >> 1)) / eHMsSafe);
+          lines.push("• " + eng + ": Phase-Locked=" + vaultMgr.formatMs(eHMs) + " (" + eHMr + " MR) vs Base=" + vaultMgr.formatMs(eSMs) + " (" + eSMr + " MR) → " + S.fmtFixedInt(eSp100, 2) + "×");
           $("mLatestBox").textContent = lines.join("\n");
         }
-        var sp = (gStdMs / Math.max(1, gHarmMs)).toFixed(2), mrL = (gStdMr / Math.max(1, gHarmMr)).toFixed(2);
+        var gHarmMsSafe = Math.max(1, gHarmMs), gHarmMrSafe = Math.max(1, gHarmMr);
+        var spBps = Math.trunc((gStdMs * 10000 + (gHarmMsSafe >> 1)) / gHarmMsSafe);
+        var mrBps = Math.trunc((gStdMr * 10000 + (gHarmMrSafe >> 1)) / gHarmMrSafe);
+        var sp = S.fmtFixedInt(Math.trunc((spBps + 50) / 100), 2), mrL = S.fmtFixedInt(Math.trunc((mrBps + 50) / 100), 2);
         lines.push("🏆 TOTAL: " + sp + "× Speed (" + mrL + "× MR Reduction)");
         $("mLatestBox").textContent = lines.join("\n");
-        st.abRaces.push({ ranAt: new Date().toISOString(), speedLift: Number(sp), mrLift: Number(mrL), summary: lines });
+        st.abRaces.push({ ranAt: new Date().toISOString(), speedLiftBps: spBps, mrLiftBps: mrBps, summary: lines });
       } finally {
         if (myGen === st.genId) { st.busy = false; stopHb("✓ Idle"); setBtns(false, "READY", "b-em"); }
       }
@@ -12695,8 +12743,8 @@ module.exports = { install_ui_studio: install_ui_studio };
       toast("Saved " + fn);
     });
     $("btnExportLadCsv").addEventListener("click", function () {
-      var hdr = "rung,engine,bits,anchor_t,next_t,delta,mrs,ms,drift,stage,gate,wire_bits,wire\n";
-      var rows = st.rungs.map(function (r) { return [r.rung, r.eng, r.bits, r.anchorStep, r.nextStep, r.delta, r.mrs, r.ms, r.drift, '"' + r.stage + '"', '"' + r.gate + '"', r.wireBits, "0x" + r.wire].join(","); }).join("\n");
+      var hdr = "rung,engine,bits,anchor_t,next_t,delta,mrs,ms,us,drift,stage,gate,wire_bits,wire\n";
+      var rows = st.rungs.map(function (r) { return [r.rung, r.eng, r.bits, r.anchorStep, r.nextStep, r.delta, r.mrs, r.ms, r.us || 0, r.drift, '"' + r.stage + '"', '"' + r.gate + '"', r.wireBits, "0x" + r.wire].join(","); }).join("\n");
       var fn = "dqf_ladder_v1224_" + st.rungs.length + "r_" + S.timeStampTag() + ".csv";
       S.downloadFile(fn, hdr + rows, "text/csv");
       toast("Saved " + fn);
@@ -12810,8 +12858,8 @@ module.exports = { install_ui_studio: install_ui_studio };
       renderLanes(-1, eng.slice(0, 7));
 
       clearInterval(clockTimer);
-      var t0 = performance.now();
-      clockTimer = setInterval(function () { $("liveClock").textContent = vaultMgr.formatMs(performance.now() - t0); }, 50);
+      var t0 = S.nowUsInt();
+      clockTimer = setInterval(function () { $("liveClock").textContent = vaultMgr.formatMs(S.elapsedMsInt(t0)); }, 50);
 
       try {
         if (eng.indexOf("cyc") === 0 || eng === "rim_both") {
@@ -12828,7 +12876,8 @@ module.exports = { install_ui_studio: install_ui_studio };
             var hdF = wPop.tStep - reb, cPop = {};
             for (var hkF in wPop) if (Object.prototype.hasOwnProperty.call(wPop, hkF) && hkF !== "hotSiblings" && hkF !== "wobbleSiblings") cPop[hkF] = wPop[hkF];
             cPop.mrCalls = 1;
-            cPop.wallMs = Math.max(1, Math.round(performance.now() - t0));
+            cPop.wallUs = S.elapsedUsInt(t0);
+            cPop.wallMs = S.elapsedMsInt(t0);
             cPop.stage = (hdF === 0 ? "shell2_wobble_reserve(+0)" : ("shell2_hot_reserve(" + (hdF >= 0 ? "+" : "") + hdF + ")"));
             out = { winner: cPop, winSlot: 0 };
           }
@@ -13722,14 +13771,15 @@ module.exports = { install_ui_studio: install_ui_studio };
             }
             if (!pStr) pStr = "0";
             var wBits = Number(e.wireBits) || ((wh.length >> 1) * 8) || 56;
-            var wMs = (typeof e.wallMs === "number" && e.wallMs > 0) ? Number(e.wallMs.toFixed(3)) : null;
+            var wMs = (typeof e.wallMs === "number" && e.wallMs >= 0) ? Math.round(e.wallMs) : null;
             var mrs = (typeof e.mrCalls === "number" && e.mrCalls > 0) ? Math.round(e.mrCalls) : null;
+            var effMs = (wMs !== null && wMs > 0) ? wMs : (wMs === 0 ? 1 : null);
             vault.unshift({
               runId: e.runId || (vault.length + 1), hits: 1, time: e.time || new Date().toLocaleTimeString(),
               bits: bits, digits: digits || pStr.length, wallMs: wMs, mrCalls: mrs,
-              msPerMr: (wMs !== null && mrs !== null) ? Number((wMs / mrs).toFixed(2)) : null,
-              bitsPerSec: (wMs !== null && bits > 0) ? Math.round(bits / (wMs / 1000)) : null,
-              wireRatio: (bits > 0 && wBits > 0) ? Number((bits / wBits).toFixed(2)) : null,
+              msPerMr: (wMs !== null && mrs !== null) ? Math.trunc((wMs + (mrs >> 1)) / mrs) : null,
+              bitsPerSec: (effMs !== null && bits > 0) ? Math.trunc((bits * 1000 + (effMs >> 1)) / effMs) : null,
+              wireRatio: (bits > 0 && wBits > 0) ? Math.trunc((bits + (wBits >> 1)) / wBits) : null,
               sector: e.sector || 1, phase: e.phase || "Imported", wireHex: wh, wireBits: wBits,
               tag16: (wh.length >= 4 ? parseInt(wh.slice(0, 4), 16) : 0), tStep: e.tStep || 0,
               is2D: true, isProven: Boolean(e.isProven), fastCert: !e.isProven && bits >= 4096,
@@ -13899,7 +13949,10 @@ module.exports = { install_ui_studio: install_ui_studio };
       fz.trials.forEach(function (r) { var x = mp[r.th]; if (x) { x.n++; x.mr += r.mr; x.ms += r.ms; if (r.tp === 4) x.dots++; } });
       $("fBody").innerHTML = THS.map(function (t) {
         var x = mp[t.id]; if (!x.n) return "";
-        return '<tr><td><strong>' + x.name + '</strong></td><td>' + x.n + '</td><td style="color:var(--amber);">' + (x.mr / x.n).toFixed(1) + '</td><td style="color:var(--emerald);">' + vaultMgr.formatMs(x.ms / x.n) + '</td><td style="color:var(--cyan);">' + x.dots + ' (' + Math.round((x.dots / x.n) * 100) + '%)</td></tr>';
+        var mr10 = Math.trunc((x.mr * 10 + (x.n >> 1)) / x.n);
+        var meanMs = Math.trunc((x.ms + (x.n >> 1)) / x.n);
+        var dotPct = Math.trunc((x.dots * 100 + (x.n >> 1)) / x.n);
+        return '<tr><td><strong>' + x.name + '</strong></td><td>' + x.n + '</td><td style="color:var(--amber);">' + S.fmtFixedInt(mr10, 1) + '</td><td style="color:var(--emerald);">' + vaultMgr.formatMs(meanMs) + '</td><td style="color:var(--cyan);">' + x.dots + ' (' + dotPct + '%)</td></tr>';
       }).join("");
     }
     async function loop() {
@@ -13952,7 +14005,7 @@ module.exports = { install_ui_studio: install_ui_studio };
         : (rebPrev + (isStep2 ? 2 : 1));
       $("fuzzBanner").textContent = "Trial #" + (fz.trials.length + 1) + " • " + eng + " @ " + bits + "b • " + th.name;
       try {
-        var t0Z = performance.now();
+        var t0Z = S.nowUsInt();
         if (eng.indexOf("cyc") === 0 || eng === "rim_both") {
           var minG = eng === "rim_both" ? (bits >= 4096 ? 1048576 : (bits >= 2048 ? 524288 : 262144)) : 0;
           await pool.ensureSharedSieve(bits, minG, function (t) { $("sieveBadge").textContent = t; });
@@ -13966,7 +14019,8 @@ module.exports = { install_ui_studio: install_ui_studio };
             var hdZ = zPop.tStep - rebPrev, czPop = {};
             for (var hkz in zPop) if (Object.prototype.hasOwnProperty.call(zPop, hkz) && hkz !== "hotSiblings" && hkz !== "wobbleSiblings") czPop[hkz] = zPop[hkz];
             czPop.mrCalls = 1;
-            czPop.wallMs = Math.max(1, Math.round(performance.now() - t0Z));
+            czPop.wallUs = S.elapsedUsInt(t0Z);
+            czPop.wallMs = S.elapsedMsInt(t0Z);
             czPop.stage = (hdZ === 0 ? "shell2_wobble_reserve(+0)" : ("shell2_hot_reserve(" + (hdZ >= 0 ? "+" : "") + hdZ + ")"));
             out = { winner: czPop, winSlot: 0 };
           }
@@ -14008,7 +14062,9 @@ module.exports = { install_ui_studio: install_ui_studio };
         if (w.mrCalls === 1) fz.bulls++;
         var tp = w.primeTypeId || (gi ? gi.typeId : 1);
         if (tp === 4) fz.dots++;
-        fz.trials.push({ trial: fz.trials.length + 1, eng: eng, bits: w.bits, th: th.id, mr: w.mrCalls || 1, ms: Number(w.wallMs.toFixed(2)), tp: tp, gate: w.gateEdgeStr, wire: w.wireHex, wireBits: w.wireBits || 56 });
+        var wMsInt = Math.round(w.wallMs || 0);
+        var wUsInt = typeof w.wallUs === "number" ? Math.round(w.wallUs) : (wMsInt * 1000);
+        fz.trials.push({ trial: fz.trials.length + 1, eng: eng, bits: w.bits, th: th.id, mr: w.mrCalls || 1, ms: wMsInt, us: wUsInt, tp: tp, gate: w.gateEdgeStr, wire: w.wireHex, wireBits: w.wireBits || 56 });
         var pol = $("fuzzPol").value;
         if (pol === "all" || (pol === "oneshots" && w.mrCalls === 1)) { vaultMgr.logRun(w, {}); ctx.refreshNavCount(); }
         render();

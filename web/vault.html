@@ -869,14 +869,15 @@
             }
             if (!pStr) pStr = "0";
             var wBits = Number(e.wireBits) || ((wh.length >> 1) * 8) || 56;
-            var wMs = (typeof e.wallMs === "number" && e.wallMs > 0) ? Number(e.wallMs.toFixed(3)) : null;
+            var wMs = (typeof e.wallMs === "number" && e.wallMs >= 0) ? Math.round(e.wallMs) : null;
             var mrs = (typeof e.mrCalls === "number" && e.mrCalls > 0) ? Math.round(e.mrCalls) : null;
+            var effMs = (wMs !== null && wMs > 0) ? wMs : (wMs === 0 ? 1 : null);
             vault.unshift({
               runId: e.runId || (vault.length + 1), hits: 1, time: e.time || new Date().toLocaleTimeString(),
               bits: bits, digits: digits || pStr.length, wallMs: wMs, mrCalls: mrs,
-              msPerMr: (wMs !== null && mrs !== null) ? Number((wMs / mrs).toFixed(2)) : null,
-              bitsPerSec: (wMs !== null && bits > 0) ? Math.round(bits / (wMs / 1000)) : null,
-              wireRatio: (bits > 0 && wBits > 0) ? Number((bits / wBits).toFixed(2)) : null,
+              msPerMr: (wMs !== null && mrs !== null) ? Math.trunc((wMs + (mrs >> 1)) / mrs) : null,
+              bitsPerSec: (effMs !== null && bits > 0) ? Math.trunc((bits * 1000 + (effMs >> 1)) / effMs) : null,
+              wireRatio: (bits > 0 && wBits > 0) ? Math.trunc((bits + (wBits >> 1)) / wBits) : null,
               sector: e.sector || 1, phase: e.phase || "Imported", wireHex: wh, wireBits: wBits,
               tag16: (wh.length >= 4 ? parseInt(wh.slice(0, 4), 16) : 0), tStep: e.tStep || 0,
               is2D: true, isProven: Boolean(e.isProven), fastCert: !e.isProven && bits >= 4096,
