@@ -2353,10 +2353,6 @@
           }
         }
 
-        if (col !== board.side && maxImmediateHang > 0) {
-          sideSc -= maxImmediateHang > 44 ? 22 : (maxImmediateHang >> 1);
-        }
-
         if (ksq >= 0 && phase24 >= 8) {
           var kf = ksq & 7;
           var kRelR = col === WHITE ? (ksq >> 3) : (7 - (ksq >> 3));
@@ -2807,7 +2803,8 @@
           var inEHMove = us === WHITE ? (tr >= 4) : (tr <= 3);
           var nextUnanch = (isP0Glide || isCastle || !inEHMove || hasSqBit(fg[0], fg[1], tSq)) ? 0 : (uRun + 1);
           var lmr = 0;
-          if (effDepth >= 2 && legalCnt >= 5 && !isP0Glide && !isCastle && mv !== k1 && mv !== k2) {
+          var minLmrEff = (nodeLimit > 0 && nodeLimit < 1600) ? 2 : 3;
+          if (effDepth >= minLmrEff && legalCnt >= 5 && !isP0Glide && !isCastle && mv !== k1 && mv !== k2) {
             var rShift = tr * 8;
             var rowM = tr < 4 ? ((ep[0] >>> rShift) & 0xFF) : ((ep[1] >>> (rShift - 32)) & 0xFF);
             var l1 = tf === 0 ? false : (((rowM >>> (tf - 1)) & 1) === 1);
@@ -2819,7 +2816,7 @@
               if (nextUnanch >= 3) lmr += 1;
               if (lmr >= effDepth) lmr = effDepth - 1;
             }
-          } else if (effDepth >= 2 && legalCnt >= 3 && !isP0Glide && !isCastle && nextUnanch >= 3) {
+          } else if (effDepth >= minLmrEff && legalCnt >= 3 && !isP0Glide && !isCastle && nextUnanch >= 3) {
             lmr = 1;
           }
           sc = -alphabeta(board, effDepth - 1 - lmr, -alpha - 1, -alpha, ply + 1, mode, useQsearch, gameHashes, pathHashes, stats, evalFn, tt, nodeLimit, true, tables, true, nextExt, nextSnap, nextUnanch);
@@ -2979,7 +2976,8 @@
             sc = -alphabeta(board, d - 1, -beta, -alpha, 1, mode, true, gameHashes, pathHashes, stats, evalFn, tt || null, lim, useDqf, tables, true, extCap, rSnap, rUnanch);
           } else {
             var rLmr = 0;
-            if (d >= 3 && i >= 5 && !rIsCap && rPromo === 0 && !rOpen7th && !rIsCastle && !rootInChk && !rChk) {
+            var minRootLmrD = (nodeBudget > 0 && nodeBudget < 1600) ? 3 : 4;
+            if (d >= minRootLmrD && i >= 5 && !rIsCap && rPromo === 0 && !rOpen7th && !rIsCastle && !rootInChk && !rChk) {
               var rTr = rTSq >> 3, rTf = rTSq & 7;
               var rSh = rTr * 8;
               var rRm = rTr < 4 ? ((rootEp[0] >>> rSh) & 0xFF) : ((rootEp[1] >>> (rSh - 32)) & 0xFF);
@@ -5436,7 +5434,7 @@
         document.getElementById("mine-progress-fill").style.width = pct + "%";
         document.getElementById("mine-status-text").textContent =
           "Batch #" + _arenaBatchNo + " · Mining " + doneCnt + "/" + totalGames + " (" + engineTag + ") · " + (Date.now() - tStart) + " ms";
-        if (doneCnt === 1 || gameObj.rawOutcome === "Checkmate") {
+        if (doneCnt === 1 || (gameObj.rawOutcome === "Checkmate" && gameObj.dqfRes === "W")) {
           selectedMinedIdx = minedGames.length - 1;
         }
         if (appMode === "mined") {
