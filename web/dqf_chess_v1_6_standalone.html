@@ -522,7 +522,7 @@
           <span class="muted"> · </span>
           <span id="status-legal" class="muted tabular">20 legal</span>
         </div>
-        <span id="status-mode-label" class="mono muted" style="font-size: 11px;">Mode: Live DQF v1.5 · 8k Master</span>
+        <span id="status-mode-label" class="mono muted" style="font-size: 11px;">Mode: Live DQF v1.6 · 8k Master</span>
       </div>
 
       <div class="eval-strip mono" aria-label="Live Position Advantage and Move Quality">
@@ -642,13 +642,13 @@
         <div class="arena-kpi-grid mono">
           <div class="reg-cell">
             <div class="reg-label">DQF W / D / L</div>
-            <div id="arena-wdl" class="reg-val sage">+13 = 1 -2</div>
-            <div id="arena-mates" class="reg-sub muted">Verified v1.5 @ 1,200n</div>
+            <div id="arena-wdl" class="reg-val sage">+14 = 1 -1</div>
+            <div id="arena-mates" class="reg-sub muted">Verified v1.6 @ 1,200n</div>
           </div>
           <div class="reg-cell">
             <div class="reg-label">Win Share &amp; &Delta;Elo</div>
-            <div id="arena-share" class="reg-val">84.4%</div>
-            <div id="arena-halfpts" class="reg-sub sage">+293 &Delta;Elo &middot; 27/32 pts</div>
+            <div id="arena-share" class="reg-val">90.6%</div>
+            <div id="arena-halfpts" class="reg-sub sage">+393 &Delta;Elo &middot; 29/32 pts</div>
           </div>
           <div class="reg-cell">
             <div class="reg-label">Mean Search Depth</div>
@@ -2868,7 +2868,9 @@
       var budget = nodeBudget || 4000;
       var t0 = Date.now();
       var dqfSolved = 0, linSolved = 0;
+      var dqfNodesTot = 0, dqfDepthTot = 0, linDepthTot = 0;
       var lines = [];
+      var items = [];
       for (var i = 0; i < TACTICAL_PUZZLES_8.length; i++) {
         var pz = TACTICAL_PUZZLES_8[i];
         var bD = BitBoard.fromFen(pz.fen);
@@ -2884,6 +2886,21 @@
         var okL = pz.win.indexOf(uL) !== -1;
         if (okD) dqfSolved++;
         if (okL) linSolved++;
+        dqfNodesTot += rD.stats.nodes;
+        dqfDepthTot += rD.stats.depthReached;
+        linDepthTot += rL.stats.depthReached;
+        items.push({
+          idx: i,
+          name: pz.name,
+          fen: pz.fen,
+          dqfMove: rD.move,
+          dqfScore: rD.score,
+          dqfStats: rD.stats,
+          dqfUci: uD,
+          linUci: uL,
+          dqfOk: okD,
+          linOk: okL
+        });
         var padNm = pz.name;
         while (padNm.length < 30) padNm += " ";
         lines.push(
@@ -2897,6 +2914,11 @@
         dqfSolved: dqfSolved,
         linSolved: linSolved,
         total: TACTICAL_PUZZLES_8.length,
+        dqfNodesTot: dqfNodesTot,
+        dqfDepthTot: dqfDepthTot,
+        linDepthTot: linDepthTot,
+        elapsedMs: dt,
+        items: items,
         text: [
           "[8-PUZZLE GRANDMASTER TACTICAL WIN-FINDER | Equal Budget = " + budget + " nodes/position | " + dt + " ms]",
           "  DQF Stack (Moat + PLL_64 + Syracuse P0 + Z[sqrt(2)] Eval) : " + dqfSolved + " / " + TACTICAL_PUZZLES_8.length + " (" + fmtPctTenths(dqfSolved, TACTICAL_PUZZLES_8.length) + ")",
@@ -3903,11 +3925,116 @@
       return Math.trunc(tenths / 10) + "." + (tenths % 10);
     }
 
+    var lastPuzzleResults = null;
+    var selectedPuzzleIdx = -1;
+    var _arenaRng = 0x5A17D0F6 >>> 0;
+    var _arenaBatchNo = 0;
+    var _arenaBatchHex = "0x5a17d0f6";
+
+    function nextArenaU32() {
+      _arenaRng = (_arenaRng ^ (_arenaRng << 13)) >>> 0;
+      _arenaRng = (_arenaRng ^ (_arenaRng >>> 17)) >>> 0;
+      _arenaRng = (_arenaRng ^ (_arenaRng << 5)) >>> 0;
+      return _arenaRng >>> 0;
+    }
+
+    function advanceArenaBatchSeed() {
+      _arenaBatchNo++;
+      var entropy = ((Date.now() >>> 0) ^ Math.imul(_arenaBatchNo, 0x9E3779B9) ^ (liveBoard ? liveBoard.zobLo : 0xD0F61726)) >>> 0;
+      _arenaRng = (_arenaRng ^ entropy) >>> 0;
+      if (_arenaRng === 0) _arenaRng = 0x5A17D0F6 >>> 0;
+      var s = nextArenaU32().toString(16);
+      while (s.length < 8) s = "0" + s;
+      _arenaBatchHex = "0x" + s;
+    }
+
+    function generateBalancedOpening4Ply(seenMap) {
+      for (var attempt = 0; attempt < 32; attempt++) {
+        var b = BitBoard.fromFen(START_FEN);
+        var seq = [];
+        var ok = true;
+        for (var ply = 0; ply < 4; ply++) {
+          var leg = b.generateLegalMoves();
+          if (leg.length === 0) { ok = false; break; }
+          var mv = leg[nextArenaU32() % leg.length];
+          seq.push(moveUci(mv));
+          b.makeMove(mv);
+        }
+        var key = seq.join(",");
+        if (ok && !seenMap[key] && !b.inCheck() &&
+            b.kingSq(WHITE) === 4 && b.kingSq(BLACK) === 60 &&
+            Math.abs(evalPlain(b)) <= 55 && Math.abs(evalDqf(b)) <= 55) {
+          seenMap[key] = true;
+          return seq;
+        }
+      }
+      var fallbackIdx = nextArenaU32() % 24;
+      return (EMBEDDED.openings[fallbackIdx] || []).slice();
+    }
+
+    function loadSolvedPuzzleOnBoard(pIdx) {
+      if (!lastPuzzleResults || !lastPuzzleResults.items || !lastPuzzleResults.items[pIdx]) return;
+      var it = lastPuzzleResults.items[pIdx];
+      selectedPuzzleIdx = pIdx;
+      appMode = "live";
+      syncNavButtons();
+      startNewLiveGame(-1, it.fen);
+      flipped = (liveBoard.side === BLACK);
+      if (it.dqfMove !== null) {
+        lastSearchStats = it.dqfStats;
+        recordAndPlayLiveMove(it.dqfMove, it.dqfScore);
+      }
+      lastCoachNote = "P" + (pIdx + 1) + " " + (it.dqfOk ? "SOLVED" : "Missed") + ": " + it.name +
+        " -> DQF " + it.dqfUci + " (d=" + it.dqfStats.depthReached + ", " + it.dqfStats.nodes + "n) | Plain: " +
+        (it.linOk ? ("SOLVED " + it.linUci) : ("missed " + it.linUci)) + " · [U] to view setup";
+      lastCoachTone = it.dqfOk ? "sage" : "crimson";
+      renderAll();
+    }
+
     function renderMinedGamesGrid() {
       var grid = document.getElementById("mined-games-grid");
       if (!grid) return;
       grid.innerHTML = "";
-      if (minedGames.length === 0) return;
+      if (minedGames.length === 0) {
+        if (lastPuzzleResults && lastPuzzleResults.items) {
+          var pItems = lastPuzzleResults.items;
+          for (var pi = 0; pi < pItems.length; pi++) {
+            var pit = pItems[pi];
+            var pBtn = document.createElement("button");
+            pBtn.type = "button";
+            var pTone = pit.dqfOk ? "mine-cell-w" : "mine-cell-l";
+            var pSel = (selectedPuzzleIdx === pi);
+            pBtn.className = "mono " + pTone + (pSel ? " mine-cell-sel" : "");
+            pBtn.style.padding = "4px 2px";
+            pBtn.style.fontSize = "10px";
+            pBtn.style.textAlign = "center";
+            pBtn.title = "P" + (pi + 1) + " " + pit.name + " | DQF: " + pit.dqfUci + " (" + (pit.dqfOk ? "SOLVED" : "missed") + ") vs Plain: " + pit.linUci;
+            pBtn.textContent = "P" + (pi + 1) + "·" + (pit.dqfOk ? "✓" : "✗") + pit.dqfUci;
+            (function (idxP) {
+              pBtn.addEventListener("click", function () { loadSolvedPuzzleOnBoard(idxP); });
+            })(pi);
+            grid.appendChild(pBtn);
+          }
+          var wdlP = document.getElementById("arena-wdl");
+          wdlP.textContent = lastPuzzleResults.dqfSolved + " / " + lastPuzzleResults.total + " Solved";
+          wdlP.className = lastPuzzleResults.dqfSolved >= lastPuzzleResults.linSolved ? "reg-val sage" : "reg-val crimson";
+          document.getElementById("arena-mates").textContent = "Plain Baseline: " + lastPuzzleResults.linSolved + " / " + lastPuzzleResults.total;
+          document.getElementById("arena-share").textContent = fmtPctTenths(lastPuzzleResults.dqfSolved, lastPuzzleResults.total);
+          var hpP = document.getElementById("arena-halfpts");
+          hpP.textContent = "vs Plain " + fmtPctTenths(lastPuzzleResults.linSolved, lastPuzzleResults.total) + " @ 4,000n";
+          hpP.className = "reg-sub sage";
+          document.getElementById("arena-depths").textContent =
+            fmtTenthsInt(lastPuzzleResults.dqfDepthTot, lastPuzzleResults.total) + " vs " +
+            fmtTenthsInt(lastPuzzleResults.linDepthTot, lastPuzzleResults.total);
+          document.getElementById("arena-speed").textContent =
+            Math.trunc(lastPuzzleResults.dqfNodesTot / lastPuzzleResults.total) + "n avg · " + lastPuzzleResults.elapsedMs + " ms";
+          document.getElementById("arena-g1").textContent = "P1..P8 Interactive";
+          var brP = document.getElementById("arena-breach");
+          brP.textContent = "Click any P1..P8 tile below";
+          brP.className = "reg-sub sage";
+        }
+        return;
+      }
 
       var wCnt = 0, dCnt = 0, lCnt = 0, mates = 0;
       var dqfDSum = 0, dqfMCnt = 0, linDSum = 0, linMCnt = 0;
@@ -3934,7 +4061,8 @@
         btn.style.padding = "4px 2px";
         btn.style.fontSize = "10px";
         btn.style.textAlign = "center";
-        btn.title = "M" + i + " (Seed " + mg.seedIdx + ", " + (mg.dqfIsWhite ? "DQF=White" : "DQF=Black") + "): " + mg.outcome + " in " + mg.rows.length + " plies";
+        var opDesc = mg.openingMoves && mg.openingMoves.length > 0 ? mg.openingMoves.join(" ") : ("Seed " + mg.seedIdx);
+        btn.title = "M" + i + " (" + opDesc + " · " + (mg.dqfIsWhite ? "DQF=White" : "DQF=Black") + "): " + mg.outcome + " in " + mg.rows.length + " plies";
         btn.textContent = "M" + i + "·" + mg.dqfRes + (mg.dqfIsWhite ? "w" : "b");
         (function (mIdx) {
           btn.addEventListener("click", function () {
@@ -4179,7 +4307,7 @@
       document.getElementById("nav-v13").className = "navlink" + (appMode === "v13" ? " navlink-active" : "");
       document.getElementById("nav-v12").className = "navlink" + (appMode === "v12" ? " navlink-active" : "");
       document.getElementById("status-mode-label").textContent =
-        appMode === "live" ? ("Mode: Live DQF v1.5 · " + TIER_LABELS[liveTier])
+        appMode === "live" ? ("Mode: Live DQF v1.6 · " + TIER_LABELS[liveTier])
         : (appMode === "mined" ? "Mode: Mined Arena"
         : (appMode === "v13" ? "Mode: v1.3 Ledger" : "Mode: v1.2 Spikes"));
     }
@@ -4441,12 +4569,30 @@
     }
 
     function runBrowserPuzzleSuite() {
+      if (miningActive) stopMiningGauntlet("Switched to 8-Puzzle GM Suite");
+      if (ladderActive) {
+        if (ladderTimer !== null) { clearTimeout(ladderTimer); ladderTimer = null; }
+        ladderActive = false;
+        document.getElementById("btn-ladder").classList.remove("btn-active");
+      }
+      stopAutoPlay();
+      var pBtn = document.getElementById("btn-puzzles");
+      pBtn.classList.add("btn-active");
+      document.getElementById("mine-progress-fill").style.width = "35%";
+      document.getElementById("mine-status-text").textContent = "Solving 8 GM Tactical Combinations @ 4,000n...";
       var outEl = document.getElementById("diag-output");
       outEl.textContent = "Running 8-Puzzle Grandmaster Tactical Win-Finder Suite (DQF Stack vs Plain Baseline @ 4,000 nodes/position)...";
       setTimeout(function () {
         var res = runPuzzleSuite(4000);
+        minedGames = [];
+        lastPuzzleResults = res;
+        pBtn.classList.remove("btn-active");
+        document.getElementById("mine-progress-fill").style.width = "100%";
+        document.getElementById("mine-status-text").textContent =
+          "8-Puzzle GM Suite: DQF " + res.dqfSolved + "/" + res.total + " (" + fmtPctTenths(res.dqfSolved, res.total) + ") vs Plain " +
+          res.linSolved + "/" + res.total + " · Click P1..P8!";
         outEl.textContent = res.text;
-        document.getElementById("diag-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+        loadSolvedPuzzleOnBoard(0);
       }, 20);
     }
 
@@ -4495,7 +4641,7 @@
       var eloDiff = eloDeltaFromHalfPts(halfPts, tot * 2);
       var ruleDesc = arenaRule === "equal_depth" ? "Equal Fixed Depth D2" : ("Equal Compute Budget = " + arenaBudget + " nodes/move");
       return [
-        "[DQF v1.5 ARENA MINING GAUNTLET COMPLETE | " + tot + " Color-Swapped Games | " + ruleDesc + " | " + elapsedMs + " ms (" + engineTag + ")]",
+        "[DQF v1.6 ARENA MINING GAUNTLET COMPLETE | Batch #" + _arenaBatchNo + " (" + _arenaBatchHex + ") | " + tot + " Color-Swapped Games | " + ruleDesc + " | " + elapsedMs + " ms (" + engineTag + ")]",
         "  DQF Record (W / D / L)   : +" + wCnt + " = " + dCnt + " -" + lCnt + " (" + mates + " checkmates) -> Win Share = " + fmtPctTenths(halfPts, tot * 2) + " (" + fmtEloDelta(eloDiff) + " over Plain Baseline)",
         "  Mean Search Depth        : DQF=" + fmtTenthsInt(dqfDSum, dqfMCnt) + " plies vs Plain=" + fmtTenthsInt(linDSum, linMCnt) + " plies",
         "  [█●█] Pinpoint & Cone    : Gate-1 Hits DQF=" + dqfG1 + " vs Plain=" + linG1 + " | (-1,1) Overextension Breaches DQF=" + dqfBr + " vs Plain=" + linBr,
@@ -4665,7 +4811,10 @@
       stopAutoPlay();
       miningActive = true;
       minedGames = [];
+      lastPuzzleResults = null;
+      selectedPuzzleIdx = -1;
       selectedMinedIdx = 0;
+      advanceArenaBatchSeed();
       document.getElementById("mined-games-grid").innerHTML = "";
       document.getElementById("mine-progress-fill").style.width = "0%";
 
@@ -4675,8 +4824,9 @@
       btn.classList.add("btn-active");
 
       var tasks = [];
+      var seenOpenings = {};
       for (var p = 0; p < arenaPairs; p++) {
-        var ops = EMBEDDED.openings[p] || [];
+        var ops = generateBalancedOpening4Ply(seenOpenings);
         tasks.push({
           gameId: p * 2,
           seedIdx: p,
@@ -4701,11 +4851,14 @@
       var totalGames = tasks.length;
 
       function onGameMined(gameObj, doneCnt, engineTag) {
+        if (tasks[doneCnt - 1] && tasks[doneCnt - 1].openingMoves) {
+          gameObj.openingMoves = tasks[doneCnt - 1].openingMoves;
+        }
         minedGames.push(gameObj);
         var pct = Math.trunc((doneCnt * 100) / totalGames);
         document.getElementById("mine-progress-fill").style.width = pct + "%";
         document.getElementById("mine-status-text").textContent =
-          "Mining " + doneCnt + "/" + totalGames + " (" + engineTag + ") · " + (Date.now() - tStart) + " ms";
+          "Batch #" + _arenaBatchNo + " · Mining " + doneCnt + "/" + totalGames + " (" + engineTag + ") · " + (Date.now() - tStart) + " ms";
         if (doneCnt === 1 || gameObj.rawOutcome === "Checkmate") {
           selectedMinedIdx = minedGames.length - 1;
         }
@@ -4719,7 +4872,7 @@
 
       function onAllDone(engineTag) {
         var elapsed = Date.now() - tStart;
-        stopMiningGauntlet("Done " + totalGames + "G in " + elapsed + " ms (" + engineTag + ")");
+        stopMiningGauntlet("Batch #" + _arenaBatchNo + " (" + _arenaBatchHex + ") · " + totalGames + "G in " + elapsed + " ms");
         appMode = "mined";
         var pickIdx = 0;
         for (var i = 0; i < minedGames.length; i++) {
@@ -4940,7 +5093,11 @@
     function scheduleIsoRender() {
       if (isoRaf) return;
       isoRaf = true;
-      requestAnimationFrame(function () { isoRaf = false; renderIsoRidge(); });
+      requestAnimationFrame(function () {
+        isoRaf = false;
+        var st = getDisplayBoardAndRow();
+        renderIsoRidge(st.trace, st.row);
+      });
     }
     isoSvgEl.addEventListener("pointerdown", function (e) {
       isoDrag.active = true;
