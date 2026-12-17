@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>DQF Chess &amp; Lattice Lab v1.6 — Standalone Zero-Float Master Engine &amp; Arena</title>
-  <meta name="description" content="Standalone zero-float, zero-BigInt DQF Z[sqrt(2)] Chess Engine v1.6 with PVS, Sieve-Gate LMR, WC_COMP 16-Subtype Tie-Breaker, HELIX_SIN_Q64 3D Drag-Orbit, SharedArrayBuffer Off-Thread 24k Worker, and 48-Bit Chiral16 Self-Healing Codec." />
+  <meta name="description" content="Standalone zero-float, pure-32-bit DQF Z[sqrt(2)] Chess Engine v1.6 with PVS, Sieve-Gate LMR, WC_COMP 16-Subtype Tie-Breaker, HELIX_SIN_Q64 3D Drag-Orbit, SharedArrayBuffer Off-Thread 24k Worker, and 48-Bit Chiral16 Self-Healing Codec." />
   <style>
     *, *::before, *::after { box-sizing: border-box; }
     html, body {
@@ -36,7 +36,7 @@
       font-weight: 500;
       white-space: nowrap;
     }
-    button:hover:not(:disabled) { background: #eeeee7; }
+    :where(button):hover:not(:disabled) { background: #eeeee7; }
     button:disabled { opacity: 40%; cursor: not-allowed; }
     button:focus-visible, input:focus-visible, textarea:focus-visible {
       outline: 2px solid #2c644b;
@@ -54,6 +54,7 @@
       color: #1f4b37;
       font-weight: 600;
     }
+    .btn-active:hover:not(:disabled) { background: #d6e8de; }
 
     /* Strict 3-Zone Top Bar (wraps cleanly on mobile) */
     .topbar {
@@ -207,13 +208,15 @@
       justify-content: center;
       touch-action: manipulation;
     }
-    .sq-light { background: #eaeae2; }
-    .sq-dark { background: #b8c6bb; }
-    .sq-light:hover:not(:disabled) { background: #e1e1d7; }
-    .sq-dark:hover:not(:disabled) { background: #acc0b0; }
-    .sq-sel { background: #f3d778 !important; }
-    .sq-last-light { background: #efe09e; }
-    .sq-last-dark { background: #cbbd7a; }
+    .sq-light { background-color: #eaeae2; }
+    .sq-dark { background-color: #b8c6bb; }
+    .sq-light:hover:not(:disabled) { background-color: #e1e1d7; }
+    .sq-dark:hover:not(:disabled) { background-color: #acc0b0; }
+    .sq-sel, .sq-sel:hover:not(:disabled) { background-color: #f3d778 !important; }
+    .sq-last-light { background-color: #efe09e; }
+    .sq-last-dark { background-color: #cbbd7a; }
+    .sq-last-light:hover:not(:disabled) { background-color: #e7d68d; }
+    .sq-last-dark:hover:not(:disabled) { background-color: #c1b26d; }
     .sq-coord-r {
       position: absolute;
       top: 2px;
@@ -287,7 +290,8 @@
       border-radius: 4px;
       color: #5a605c;
     }
-    .seg-btn-active {
+    .seg-btn:hover:not(:disabled) { background: #e3e3db; }
+    .seg-btn-active, .seg-btn-active:hover:not(:disabled) {
       background: #ffffff;
       color: #161917;
       font-weight: 600;
@@ -313,7 +317,8 @@
       background: #f6f6f2;
     }
     .game-cell-mate { border-color: #9ecbb3; background: #eef6f1; }
-    .game-cell-sel { border-color: #2c644b; background: #dcece3; font-weight: 700; }
+    .game-cell-mate:hover:not(:disabled) { background: #e2f0e8; }
+    .game-cell-sel, .game-cell-sel:hover:not(:disabled) { border-color: #2c644b; background: #dcece3; font-weight: 700; }
     .spike-bar {
       width: 14px;
       height: 3px;
@@ -366,7 +371,17 @@
       background: #f6f6f2;
     }
     .bit-tag { background: #e5f0ea; color: #1f4b37; }
+    .bit-tag:hover:not(:disabled) { background: #d6e8de; }
     .bit-flip { background: #dc2626 !important; border-color: #b91c1c !important; color: #ffffff !important; font-weight: 700; }
+
+    @keyframes arenaFlash {
+      0% { box-shadow: 0 0 0 0 #2c644b88; }
+      100% { box-shadow: 0 0 0 8px #2c644b00; }
+    }
+    .arena-flash {
+      animation: arenaFlash 700ms ease-out 2;
+      border-color: #2c644b !important;
+    }
 
     .arena-box {
       background: #f6f6f2;
@@ -408,8 +423,11 @@
       .mine-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
     }
     .mine-cell-w { background: #e5f3eb; border-color: #8cc4a6; color: #14532d; }
+    .mine-cell-w:hover:not(:disabled) { background: #d6ecdf; }
     .mine-cell-d { background: #f3f3ee; border-color: #d5d5cc; color: #484e4a; }
+    .mine-cell-d:hover:not(:disabled) { background: #e9e9e1; }
     .mine-cell-l { background: #fef2f2; border-color: #f3b5b5; color: #991b1b; }
+    .mine-cell-l:hover:not(:disabled) { background: #fde4e4; }
     .mine-cell-sel { outline: 2px solid #161917; font-weight: 700; }
 
     .diag-pre {
@@ -502,7 +520,7 @@
     .eval-fill-w {
       height: 100%;
       background: #fcfcf9;
-      transition: width 140ms cubic-bezier(0.16, 1, 0.3, 1);
+      transition: width 140ms ease-out;
     }
     .eval-mid-tick {
       position: absolute;
@@ -558,7 +576,7 @@
       <div class="eval-strip mono" aria-label="Live Position Advantage and Move Quality">
         <div class="eval-hdr-row">
           <span id="eval-score-label" style="font-weight: 700; flex-shrink: 0; white-space: nowrap;">+0 cp &middot; Balanced</span>
-          <span id="coach-verdict" class="muted ellipsis-1" style="font-size: 10.5px; text-align: right;">Vs DQF [H] ON (8k Master) &middot; Tap any White piece to spar</span>
+          <span id="coach-verdict" class="muted ellipsis-1" style="font-size: 11px; text-align: right;">Vs DQF [H] ON (8k Master) &middot; Tap any White piece to spar</span>
         </div>
         <div class="eval-track" aria-hidden="true">
           <div id="eval-bar-white" class="eval-fill-w" style="width: 50%;"></div>
@@ -572,7 +590,7 @@
         <button type="button" id="btn-spar" class="btn-active" title="Spar against DQF with live move-quality &amp; ACPL grading (H)">Vs DQF <span class="mono">[H]</span></button>
         <button type="button" id="btn-engine-step" class="btn-primary" title="Search &amp; play engine move (Space)">Engine Move <span class="mono">[Space]</span></button>
         <button type="button" id="btn-autoplay" title="Toggle continuous self-play (A)">Auto <span class="mono">[A]</span></button>
-        <button type="button" id="btn-new" title="New game from current seed (N)">New <span class="mono">[N]</span></button>
+        <button type="button" id="btn-new" title="New standard chess game from move 1 (N)">New <span class="mono">[N]</span></button>
         <button type="button" id="btn-undo" title="Undo ply (U)">Undo <span class="mono">[U]</span></button>
         <button type="button" id="btn-flip" title="Flip board orientation (F)">Flip <span class="mono">[F]</span></button>
         <button type="button" id="btn-gates" class="btn-active" title="Toggle 64-square Sieve-Gate field (G)">Gates <span class="mono">[G]</span></button>
@@ -679,7 +697,7 @@
               <button type="button" class="seg-btn" data-ablation="s32_eval" title="Single-Heuristic Ablation: Linear Scan + Full S32/Z[sqrt(2)] Eval Only">Chiral S32</button>
             </div>
           </div>
-          <span id="mine-status-text" class="mono muted" style="font-size: 11px;">Ready &middot; ~1780 Master Elo @ 8k</span>
+          <span id="mine-status-text" class="mono muted" style="font-size: 11px;">Ready &middot; 16G (8 Pairs) @ 1,200n</span>
         </div>
 
         <div class="progress-track" aria-hidden="true">
@@ -689,23 +707,23 @@
         <div class="arena-kpi-grid mono">
           <div class="reg-cell">
             <div class="reg-label">DQF W / D / L</div>
-            <div id="arena-wdl" class="reg-val sage">+29 = 1 -2</div>
-            <div id="arena-mates" class="reg-sub muted">32G @ 1,200n (16G: 16-0)</div>
+            <div id="arena-wdl" class="reg-val muted">&mdash;</div>
+            <div id="arena-mates" class="reg-sub muted">Ready: 16G @ 1,200n</div>
           </div>
           <div class="reg-cell">
             <div class="reg-label">Win Share &amp; &Delta;Elo</div>
-            <div id="arena-share" class="reg-val">92.2%</div>
-            <div id="arena-halfpts" class="reg-sub sage">+429 &Delta;Elo &middot; 59/64 pts</div>
+            <div id="arena-share" class="reg-val muted">&mdash;</div>
+            <div id="arena-halfpts" class="reg-sub muted">Press [M] to mine</div>
           </div>
           <div class="reg-cell">
             <div class="reg-label">Mean Search Depth</div>
-            <div id="arena-depths" class="reg-val">3.8 vs 3.0</div>
+            <div id="arena-depths" class="reg-val muted">&mdash;</div>
             <div id="arena-speed" class="reg-sub muted">Chiral + S32 + Watchdog135</div>
           </div>
           <div class="reg-cell">
             <div class="reg-label">[&#9608;&#9679;&#9608;] G1 &amp; Breaches</div>
-            <div id="arena-g1" class="reg-val">93 vs 94</div>
-            <div id="arena-breach" class="reg-sub sage">(-1,1) Breach: 0 vs 0</div>
+            <div id="arena-g1" class="reg-val muted">&mdash;</div>
+            <div id="arena-breach" class="reg-sub muted">Press [P] for 8-Puzzle Suite</div>
           </div>
         </div>
 
@@ -2042,51 +2060,6 @@
       return board.side === WHITE ? scoreW : -scoreW;
     }
 
-    // Single-Heuristic Ablation Evaluator: Material + PST + Safe-Square Mobility/DoF (no S32 / Z[sqrt(2)] cone)
-    function evalMatMob(board) {
-      var base = evalPlain(board);
-      var mb = board.mailbox;
-      var pawnAtk = [board.pawnAttacks(WHITE), board.pawnAttacks(BLACK)];
-      var mobArr = [0, 0];
-      for (var c = 0; c < 2; c++) {
-        var opp = 1 - c;
-        var epLo = pawnAtk[opp][0], epHi = pawnAtk[opp][1];
-        var occUsLo = board.occLo[c], occUsHi = board.occHi[c];
-        var mobSc = 0;
-        var scanMobilitySq = function (sq) {
-          var pt = mb[sq] & 7;
-          if (pt === PAWN || pt === KING) return;
-          if (pt === KNIGHT) {
-            var knLo = KNIGHT_LO[sq], knHi = KNIGHT_HI[sq];
-            mobSc += popcnt64((knLo & ~occUsLo & ~epLo) >>> 0, (knHi & ~occUsHi & ~epHi) >>> 0) * 4;
-          } else {
-            var dStart = pt === BISHOP ? 4 : 0;
-            var dEnd = pt === ROOK ? 4 : 8;
-            var mW = pt === BISHOP ? 3 : (pt === ROOK ? 2 : 1);
-            for (var d = dStart; d < dEnd; d++) {
-              var ray = RAYS[d][sq];
-              for (var ri = 0; ri < ray.length; ri++) {
-                var rsq = ray[ri];
-                var occCode = mb[rsq];
-                if (occCode === -1) {
-                  if (!hasSqBit(epLo, epHi, rsq)) mobSc += mW;
-                } else {
-                  if ((occCode >> 3) !== c && !hasSqBit(epLo, epHi, rsq)) mobSc += mW;
-                  break;
-                }
-              }
-            }
-          }
-        };
-        var pLo = occUsLo, pHi = occUsHi;
-        while (pLo !== 0) { var lb = (pLo & -pLo) >>> 0; pLo = (pLo ^ lb) >>> 0; scanMobilitySq(31 - Math.clz32(lb)); }
-        while (pHi !== 0) { var hb = (pHi & -pHi) >>> 0; pHi = (pHi ^ hb) >>> 0; scanMobilitySq(32 + 31 - Math.clz32(hb)); }
-        mobArr[c] = mobSc;
-      }
-      var mobDiffW = mobArr[WHITE] - mobArr[BLACK];
-      return base + (board.side === WHITE ? mobDiffW : -mobDiffW);
-    }
-
     function evalDqf(board) {
       var scoreW = 0;
       var nonPawn = [0, 0];
@@ -2656,20 +2629,24 @@
         return evalFn(board);
       }
       var ordMode = modeHint || (useDqfPruning ? "dqf_moat_pll17" : "linear_0_63");
-      if (qDepth >= -1 && board.inCheck()) {
-        var evasions = orderMoves(board, board.generatePseudoMoves(false), ordMode, 0, null, ply);
-        var legalCnt = 0;
-        for (var i = 0; i < evasions.length; i++) {
-          var u = board.makeMove(evasions[i]);
-          if (u === null) continue;
-          legalCnt++;
-          var sc = -quiesce(board, -beta, -alpha, stats, qDepth - 1, ply + 1, evalFn, nodeLimit, useDqfPruning, ordMode, -1);
-          board.unmakeMove(u);
-          if (stats.aborted) return alpha;
-          if (sc >= beta) return beta;
-          if (sc > alpha) alpha = sc;
+      var inChk = board.inCheck();
+      if (inChk) {
+        if (qDepth >= -2) {
+          var evasions = orderMoves(board, board.generatePseudoMoves(false), ordMode, 0, null, ply);
+          var legalCnt = 0;
+          for (var i = 0; i < evasions.length; i++) {
+            var u = board.makeMove(evasions[i]);
+            if (u === null) continue;
+            legalCnt++;
+            var sc = -quiesce(board, -beta, -alpha, stats, qDepth - 1, ply + 1, evalFn, nodeLimit, useDqfPruning, ordMode, -1);
+            board.unmakeMove(u);
+            if (stats.aborted) return alpha;
+            if (sc >= beta) return beta;
+            if (sc > alpha) alpha = sc;
+          }
+          return legalCnt === 0 ? (-100000 + ply) : alpha;
         }
-        return legalCnt === 0 ? (-100000 + ply) : alpha;
+        return board.generateLegalMoves().length === 0 ? (-100000 + ply) : evalFn(board);
       }
       var stand = evalFn(board);
       if (stand >= beta) return beta;
@@ -2738,7 +2715,7 @@
       var hk = board.hash53();
       if (ply > 0) {
         var inTreeRep = (pathHashes.get(hk) || 0) >= 1;
-        var gameRepLim = (dqfPrune || evalFn === evalDqf) ? 1 : 2;
+        var gameRepLim = 2;
         if (board.halfmove >= 100 || inTreeRep || (gameHashes.get(hk) || 0) >= gameRepLim || board.isInsufficientMaterial()) return 0;
       }
 
@@ -3517,7 +3494,7 @@
       healReferenceWire48: healReferenceWire48, BitBoard: BitBoard, hasSqBit: hasSqBit,
       classifySquareGate: classifySquareGate, compute4RegisterTelemetry: compute4RegisterTelemetry,
       evalPlain: evalPlain, evalMatMob: evalMatMob, evalDqf: evalDqf, createZobristTT: createZobristTT,
-      orderMoves: orderMoves, searchBestMove: searchBestMove, searchBudgetMove: searchBudgetMove,
+      orderMoves: orderMoves, searchBestMove: searchBestMove, searchBudgetMove: searchBudgetMove, quiesce: quiesce, alphabeta: alphabeta,
       executeLiveStep: executeLiveStep, executeSparTurn: executeSparTurn,
       playMinedGame: playMinedGame, runPuzzleSuite: runPuzzleSuite, runSelfCheckReport: runSelfCheckReport
     };
@@ -3541,6 +3518,7 @@
 
     // Export headless hook when tested via Node.js
     if (typeof window === "undefined") {
+      globalThis.__DQF_CHESS_CORE__ = CORE;
       globalThis.__DQF_NODE_VERIFY__ = function (openingsMap) {
         var sc = runSelfCheckReport();
         if (!sc.pass) throw new Error("SelfCheck failed:\n" + sc.text);
@@ -3722,6 +3700,7 @@
     // Studio State
     var appMode = "live"; // "live" | "mined" | "v13" | "v12"
     var selectedGameIdx = 0;
+    var liveSeedIdx = -1; // -1 = standard START_FEN, 0..15 = opening seed G0..G15
     var selectedMinedIdx = 0;
     var selectedRowIdx = -1;
     var flipped = false;
@@ -3758,7 +3737,7 @@
     var lastCoachNote = "Vs DQF [H] ON (8k Master) · Tap any White piece to spar";
     var lastCoachTone = "muted";
 
-    // Pure 201-entry integer ΔElo lookup table (0.0%..100.0% in 0.5% steps, zero floats, zero Math.log)
+    // Pure 201-entry integer ΔElo lookup table (0..1000 permil in 5-permil steps, zero floats, zero logarithms)
     var ELO_DIFF_LUT200 = [
       -800,-800,-798,-727,-676,-636,-604,-576,-552,-531,-512,-494,-478,-463,-449,-436,-424,-413,-402,-392,
       -382,-372,-363,-354,-346,-338,-330,-323,-315,-308,-301,-295,-288,-282,-275,-269,-263,-258,-252,-246,
@@ -3908,9 +3887,10 @@
       stopAutoPlay();
       cancelLiveSearch();
       clearSparReplyTimer();
+      liveSeedIdx = (!customFen && seedIdx >= 0 && EMBEDDED.openings[seedIdx]) ? seedIdx : -1;
       liveBoard = BitBoard.fromFen(customFen || START_FEN);
-      if (!customFen && seedIdx >= 0 && EMBEDDED.openings[seedIdx]) {
-        var ops = EMBEDDED.openings[seedIdx];
+      if (liveSeedIdx >= 0) {
+        var ops = EMBEDDED.openings[liveSeedIdx];
         for (var i = 0; i < ops.length; i++) applyUciOnBoard(liveBoard, ops[i]);
       }
       liveStartFen = liveBoard.toFen();
@@ -4082,6 +4062,13 @@
       }
       liveLastMove = liveMoveStack.length > 0 ? liveMoveStack[liveMoveStack.length - 1] : 0;
       livePrevTarget = liveLastMove !== 0 ? ((liveLastMove >> 6) & 63) : -1;
+      liveAmpHist = [[], []];
+      for (var ri = 0; ri < liveRows.length; ri++) {
+        var rHist = liveRows[ri];
+        var sideArr = liveAmpHist[rHist.side];
+        sideArr.unshift(anchoredBpsToPermil(rHist.faBps));
+        if (sideArr.length > 8) sideArr.pop();
+      }
       selectedRowIdx = liveRows.length - 1;
       selectedSq = -1;
       lastCoachNote = "Undid " + steps + " " + (steps === 1 ? "ply" : "plies") + " · Your turn";
@@ -4109,7 +4096,7 @@
         }
       }
       return {
-        gameId: selectedGameIdx,
+        gameId: liveSeedIdx >= 0 ? liveSeedIdx : "std",
         startFen: liveStartFen,
         rows: liveRows,
         fens: liveFens,
@@ -4373,8 +4360,13 @@
     function handleSquareClick(sq) {
       if (appMode !== "live") return;
       if (liveSearchBusy || sparReplyTimer !== null) return;
-      if (selectedRowIdx !== liveRows.length - 1) {
+      if (liveRows.length > 0 && selectedRowIdx !== liveRows.length - 1) {
         selectedRowIdx = liveRows.length - 1;
+        selectedSq = -1;
+        lastCoachNote = "Returned to latest ply · Tap a piece to move";
+        lastCoachTone = "muted";
+        renderAll();
+        return;
       }
       if (selectedSq >= 0) {
         var leg = liveBoard.generateLegalMoves();
@@ -4557,6 +4549,28 @@
           var brP = document.getElementById("arena-breach");
           brP.textContent = "Click any P1..P8 tile below";
           brP.className = "reg-sub sage";
+        } else {
+          var ruleIdle = arenaRule === "equal_depth" ? "Depth D2" : (arenaBudget.toLocaleString ? arenaBudget.toLocaleString("en-US") + "n" : (arenaBudget + "n"));
+          var wdlIdle = document.getElementById("arena-wdl");
+          wdlIdle.textContent = "—";
+          wdlIdle.className = "reg-val muted";
+          document.getElementById("arena-mates").textContent = "Ready: " + (arenaPairs * 2) + "G @ " + ruleIdle;
+          var shIdle = document.getElementById("arena-share");
+          shIdle.textContent = "—";
+          shIdle.className = "reg-val muted";
+          var hpIdle = document.getElementById("arena-halfpts");
+          hpIdle.textContent = "Press [M] to mine";
+          hpIdle.className = "reg-sub muted";
+          var dpIdle = document.getElementById("arena-depths");
+          dpIdle.textContent = "—";
+          dpIdle.className = "reg-val muted";
+          document.getElementById("arena-speed").textContent = ABLATION_LABELS[arenaAblation] || arenaAblation;
+          var g1Idle = document.getElementById("arena-g1");
+          g1Idle.textContent = "—";
+          g1Idle.className = "reg-val muted";
+          var brIdle = document.getElementById("arena-breach");
+          brIdle.textContent = "Press [P] for 8-Puzzle Suite";
+          brIdle.className = "reg-sub muted";
         }
         return;
       }
@@ -4613,13 +4627,19 @@
         wdlEl.textContent = "+" + wCnt + " = " + dCnt + " -" + lCnt;
         wdlEl.className = netDiff >= 0 ? "reg-val sage" : "reg-val crimson";
         document.getElementById("arena-mates").textContent = mates + " checkmates / " + played + " games";
-        document.getElementById("arena-share").textContent = fmtPctTenths(halfPts, maxHalf);
+        var shEl = document.getElementById("arena-share");
+        shEl.textContent = fmtPctTenths(halfPts, maxHalf);
+        shEl.className = "reg-val";
         var hpEl = document.getElementById("arena-halfpts");
         hpEl.textContent = fmtEloDelta(eloDiff) + " · " + halfPts + "/" + maxHalf + " pts";
         hpEl.className = eloDiff >= 0 ? "reg-sub sage" : "reg-sub crimson";
-        document.getElementById("arena-depths").textContent = fmtTenthsInt(dqfDSum, dqfMCnt) + " vs " + fmtTenthsInt(linDSum, linMCnt);
+        var dpEl = document.getElementById("arena-depths");
+        dpEl.textContent = fmtTenthsInt(dqfDSum, dqfMCnt) + " vs " + fmtTenthsInt(linDSum, linMCnt);
+        dpEl.className = "reg-val";
         document.getElementById("arena-speed").textContent = (ABLATION_LABELS[arenaAblation] || arenaAblation) + " (" + dqfMCnt + "m)";
-        document.getElementById("arena-g1").textContent = dqfG1Tot + " vs " + linG1Tot;
+        var g1El = document.getElementById("arena-g1");
+        g1El.textContent = dqfG1Tot + " vs " + linG1Tot;
+        g1El.className = "reg-val";
         var brEl = document.getElementById("arena-breach");
         brEl.textContent = "(-1,1) Breach: " + dqfBrCnt + " vs " + linBrCnt;
         brEl.className = dqfBrCnt <= linBrCnt ? "reg-sub sage" : "reg-sub crimson";
@@ -4639,7 +4659,8 @@
         var btn = document.createElement("button");
         btn.type = "button";
         var cls = "game-cell mono";
-        if (appMode !== "mined" && i === selectedGameIdx) cls += " game-cell-sel";
+        var isActiveCell = appMode === "live" ? (i === liveSeedIdx) : (appMode !== "mined" && i === selectedGameIdx);
+        if (isActiveCell) cls += " game-cell-sel";
         else if (list && list[i] && list[i].outcome.indexOf("Mate") !== -1) cls += " game-cell-mate";
         btn.className = cls;
 
@@ -4661,18 +4682,32 @@
 
         (function (idx) {
           btn.addEventListener("click", function () {
-            selectedGameIdx = idx;
-            if (appMode === "mined") setMode("live");
-            if (appMode === "live") startNewLiveGame(idx);
-            else { selectedRowIdx = 0; renderAll(); }
+            if (appMode === "live") {
+              if (idx === liveSeedIdx) {
+                startNewLiveGame(-1, START_FEN);
+              } else {
+                selectedGameIdx = idx;
+                startNewLiveGame(idx);
+              }
+            } else if (appMode === "mined") {
+              selectedGameIdx = idx;
+              setMode("live");
+              startNewLiveGame(idx);
+            } else {
+              selectedGameIdx = idx;
+              selectedRowIdx = 0;
+              renderAll();
+            }
           });
         })(i);
         mat.appendChild(btn);
       }
 
-      var prefix = appMode === "mined" ? "M" : "G";
+      var summaryPrefix = (appMode === "live" && liveSeedIdx < 0)
+        ? "Standard"
+        : ((appMode === "mined" ? "M" : "G") + trace.gameId);
       document.getElementById("active-game-summary").textContent =
-        prefix + trace.gameId + " · " + trace.rows.length + " plies · " + trace.outcome;
+        summaryPrefix + " · " + trace.rows.length + " plies · " + trace.outcome;
 
       var banner = document.getElementById("anomaly-banner");
       if (appMode === "v12") {
@@ -5504,8 +5539,23 @@
     // Wire DOM Controls
     document.getElementById("nav-live").addEventListener("click", function () { setMode("live"); });
     document.getElementById("nav-arena").addEventListener("click", function () {
-      if (minedGames.length > 0) setMode("mined");
-      document.getElementById("arena-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      var panel = document.getElementById("arena-panel");
+      if (minedGames.length > 0) {
+        setMode("mined");
+        if (panel && panel.scrollIntoView) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } else {
+        if (panel) {
+          if (panel.scrollIntoView) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          if (panel.classList) {
+            panel.classList.remove("arena-flash");
+            void panel.offsetWidth;
+            panel.classList.add("arena-flash");
+          }
+        }
+        var mineBtn = document.getElementById("btn-mine");
+        if (mineBtn && mineBtn.focus) mineBtn.focus();
+        document.getElementById("mine-status-text").textContent = "Ready · Press Mine Gauntlet [M] or 8-Puzzle Suite [P]";
+      }
     });
     document.getElementById("nav-v13").addEventListener("click", function () { setMode("v13"); });
     document.getElementById("nav-v12").addEventListener("click", function () { setMode("v12"); });
@@ -5515,7 +5565,7 @@
     document.getElementById("btn-autoplay").addEventListener("click", toggleAutoPlay);
     document.getElementById("btn-new").addEventListener("click", function () {
       setMode("live");
-      startNewLiveGame(selectedGameIdx);
+      startNewLiveGame(-1, START_FEN);
     });
     document.getElementById("btn-undo").addEventListener("click", undoLiveMove);
     document.getElementById("btn-flip").addEventListener("click", function () { flipped = !flipped; renderAll(); });
@@ -5584,11 +5634,13 @@
       arenaRule = "equal_nodes";
       document.getElementById("rule-nodes").classList.add("seg-btn-active");
       document.getElementById("rule-depth").classList.remove("seg-btn-active");
+      renderMinedGamesGrid();
     });
     document.getElementById("rule-depth").addEventListener("click", function () {
       arenaRule = "equal_depth";
       document.getElementById("rule-depth").classList.add("seg-btn-active");
       document.getElementById("rule-nodes").classList.remove("seg-btn-active");
+      renderMinedGamesGrid();
     });
 
     var budgetBtns = document.querySelectorAll("[data-budget]");
@@ -5602,6 +5654,7 @@
           for (var j = 0; j < budgetBtns.length; j++) {
             budgetBtns[j].classList.toggle("seg-btn-active", budgetBtns[j] === el);
           }
+          renderMinedGamesGrid();
         });
       })(budgetBtns[bbi]);
     }
@@ -5614,6 +5667,7 @@
           for (var j = 0; j < pairBtns.length; j++) {
             pairBtns[j].classList.toggle("seg-btn-active", pairBtns[j] === el);
           }
+          renderMinedGamesGrid();
         });
       })(pairBtns[pbi]);
     }
@@ -5752,7 +5806,7 @@
         setArenaAblation(nextAbl);
       }
       else if (k === "a" || k === "A") { e.preventDefault(); toggleAutoPlay(); }
-      else if (k === "n" || k === "N") { e.preventDefault(); setMode("live"); startNewLiveGame(selectedGameIdx); }
+      else if (k === "n" || k === "N") { e.preventDefault(); setMode("live"); startNewLiveGame(-1, START_FEN); }
       else if (k === "u" || k === "U") { e.preventDefault(); undoLiveMove(); }
       else if (k === "f" || k === "F") { e.preventDefault(); flipped = !flipped; renderAll(); }
       else if (k === "g" || k === "G") {
@@ -5780,10 +5834,14 @@
           flipped = !minedGames[selectedMinedIdx].dqfIsWhite;
           selectedRowIdx = minedGames[selectedMinedIdx].rows.length > 0 ? (minedGames[selectedMinedIdx].rows.length - 1) : 0;
           renderAll();
+        } else if (appMode === "live") {
+          var prevSeed = liveSeedIdx > 0 ? (liveSeedIdx - 1) : 15;
+          selectedGameIdx = prevSeed;
+          startNewLiveGame(prevSeed);
         } else {
           selectedGameIdx = selectedGameIdx > 0 ? (selectedGameIdx - 1) : 15;
-          if (appMode === "live") startNewLiveGame(selectedGameIdx);
-          else { selectedRowIdx = 0; renderAll(); }
+          selectedRowIdx = 0;
+          renderAll();
         }
       }
       else if (k === "]") {
@@ -5793,10 +5851,14 @@
           flipped = !minedGames[selectedMinedIdx].dqfIsWhite;
           selectedRowIdx = minedGames[selectedMinedIdx].rows.length > 0 ? (minedGames[selectedMinedIdx].rows.length - 1) : 0;
           renderAll();
+        } else if (appMode === "live") {
+          var nextSeed = liveSeedIdx >= 0 ? ((liveSeedIdx + 1) % 16) : 0;
+          selectedGameIdx = nextSeed;
+          startNewLiveGame(nextSeed);
         } else {
           selectedGameIdx = (selectedGameIdx + 1) % 16;
-          if (appMode === "live") startNewLiveGame(selectedGameIdx);
-          else { selectedRowIdx = 0; renderAll(); }
+          selectedRowIdx = 0;
+          renderAll();
         }
       }
       else if (k === ",") { e.preventDefault(); faultBit = (faultBit + 47) % 48; renderAll(); }
@@ -5813,9 +5875,9 @@
       }
     });
 
-    // Boot with verified Self-Check report & Seed 0 ready
+    // Boot with verified Self-Check report & clean standard START_FEN ready
     document.getElementById("diag-output").textContent = runSelfCheckReport().text;
-    startNewLiveGame(0, START_FEN);
+    startNewLiveGame(-1, START_FEN);
   })();
   </script>
 </body>
