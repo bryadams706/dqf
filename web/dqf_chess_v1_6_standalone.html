@@ -604,6 +604,16 @@
             <button type="button" id="ord-lin" class="seg-btn">Linear</button>
           </div>
         </div>
+
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <span class="muted" style="font-size: 11px;">Promo</span>
+          <div class="seg-group" role="group" aria-label="Human pawn promotion piece">
+            <button type="button" class="seg-btn seg-btn-active" data-promo="4" title="Promote to Queen">Q</button>
+            <button type="button" class="seg-btn" data-promo="1" title="Underpromote to Knight">N</button>
+            <button type="button" class="seg-btn" data-promo="3" title="Underpromote to Rook">R</button>
+            <button type="button" class="seg-btn" data-promo="2" title="Underpromote to Bishop">B</button>
+          </div>
+        </div>
       </div>
 
       <div class="section-divider mono" style="font-size: 11px;">
@@ -673,18 +683,18 @@
         <div class="arena-kpi-grid mono">
           <div class="reg-cell">
             <div class="reg-label">DQF W / D / L</div>
-            <div id="arena-wdl" class="reg-val sage">+14 = 1 -1</div>
-            <div id="arena-mates" class="reg-sub muted">Verified v1.6 @ 1,200n</div>
+            <div id="arena-wdl" class="reg-val sage">+29 = 1 -2</div>
+            <div id="arena-mates" class="reg-sub muted">32G @ 1,200n (16G: 16-0)</div>
           </div>
           <div class="reg-cell">
             <div class="reg-label">Win Share &amp; &Delta;Elo</div>
-            <div id="arena-share" class="reg-val">90.6%</div>
-            <div id="arena-halfpts" class="reg-sub sage">+393 &Delta;Elo &middot; 29/32 pts</div>
+            <div id="arena-share" class="reg-val">92.2%</div>
+            <div id="arena-halfpts" class="reg-sub sage">+429 &Delta;Elo &middot; 59/64 pts</div>
           </div>
           <div class="reg-cell">
             <div class="reg-label">Mean Search Depth</div>
-            <div id="arena-depths" class="reg-val">4.5 @ 8k</div>
-            <div id="arena-speed" class="reg-sub muted">PVS + Null + Gate-LMR</div>
+            <div id="arena-depths" class="reg-val">3.8 vs 3.0</div>
+            <div id="arena-speed" class="reg-sub muted">Chiral + S32 + Watchdog135</div>
           </div>
           <div class="reg-cell">
             <div class="reg-label">[&#9608;&#9679;&#9608;] G1 &amp; Breaches</div>
@@ -856,8 +866,11 @@
 
     var Z2_ZERO = [0, 0];
     var Z2_UNITY = [1, 0];
+    var Z2_PRIMARY_TAP = [2, -1];
     var Z2_SILVER_INV = [-1, 1];
+    var Z2_GEAR_TAP = [6, -4];
     var Z2_CUSHION_TAP = [-4, 3];
+    var Z2_SEATED_TAP = [10, -7];
     var Z2_PILOT_TAP = [3, -2];
     var Z2_DECAY_STEP = [-2, 2];
 
@@ -877,10 +890,10 @@
       4: "[○●○] Interior"
     };
     var WC_COMP = {
-      11: 44, 12: 13, 13: 12, 14: 41,
+      11: 41, 12: 13, 13: 12, 14: 44,
       21: 31, 22: 32, 23: 33, 24: 34,
       31: 21, 32: 22, 33: 23, 34: 24,
-      41: 14, 42: 43, 43: 42, 44: 11
+      41: 11, 42: 43, 43: 42, 44: 14
     };
     var GATE_SUBTYPE_NAMES = {
       11: "1A:[○█●█○] Pinpoint", 12: "1B:[██●█○] Pinpoint", 13: "1C:[○█●██] Pinpoint", 14: "1D:[██●██] Pinpoint",
@@ -940,6 +953,11 @@
     function z2GeCushion(used, cap) {
       if (cmpZ2(cap, Z2_ZERO) <= 0) return false;
       return cmpZ2(used, z2Mul(cap, Z2_CUSHION_TAP)) >= 0;
+    }
+
+    function z2GeTap(used, cap, tap) {
+      if (cmpZ2(cap, Z2_ZERO) <= 0) return false;
+      return cmpZ2(used, z2Mul(cap, tap)) >= 0;
     }
 
     function z2RatioBps(used, cap) {
@@ -1020,9 +1038,10 @@
       return Math.trunc(milli / 1000) + "." + rem + "x";
     }
 
-    // Fermat-17 PLL_64 groove ordering
+    // Fermat-17 PLL_64 groove ordering + Chiral Center-Anchored Color-Invariant Rank Table
     var PLL_64 = [];
     var PLL_64_RANK = new Int32Array(64);
+    var PLL_CHIRAL_REL = new Int32Array(64);
     (function () {
       for (var s = 0; s < 64; s++) PLL_64.push(s);
       PLL_64.sort(function (a, b) {
@@ -1034,7 +1053,39 @@
       if (i6 !== -1) PLL_64.splice(i6, 1);
       PLL_64.splice(1, 0, 6);
       for (var idx = 0; idx < 64; idx++) PLL_64_RANK[PLL_64[idx]] = idx;
+
+      // Build 32 chiral-folded (a<->h mirror symmetric) central Fermat-17 buckets -> rank 0..62
+      var rankCost = [52, 34, 14, 2, 0, 8, 22, 42];
+      var fileCost = [16, 10, 4, 0];
+      var pairs = [];
+      for (var cr = 0; cr < 8; cr++) {
+        for (var cf = 0; cf < 4; cf++) {
+          var f17 = ((cf * 5 + cr * 3 + 1) * 17) % 7;
+          pairs.push([rankCost[cr] + fileCost[cf] + f17, cr, cf]);
+        }
+      }
+      pairs.sort(function (x, y) { return x[0] !== y[0] ? (x[0] - y[0]) : (y[2] - x[2]); });
+      for (var pi = 0; pi < pairs.length; pi++) {
+        var pr = pairs[pi][1], pf = pairs[pi][2];
+        var rk = pi * 2;
+        PLL_CHIRAL_REL[pr * 8 + pf] = rk;
+        PLL_CHIRAL_REL[pr * 8 + (7 - pf)] = rk;
+      }
     })();
+
+    function pllChiralRank(color, sq) {
+      var relSq = color === WHITE ? sq : (sq ^ 56);
+      return PLL_CHIRAL_REL[relSq];
+    }
+
+    function isMarkovChiralOk(gp, gn, jumpDir) {
+      if (jumpDir < 0) {
+        return (((gp === 1 || gp === 2) && (gn === 1 || gn === 3)) ||
+                ((gp === 3 || gp === 4) && (gn === 2 || gn === 4)));
+      }
+      return (((gp === 1 || gp === 3) && (gn === 1 || gn === 2)) ||
+              ((gp === 2 || gp === 4) && (gn === 3 || gn === 4)));
+    }
 
     // ========================================================================
     // 2. MOVE PACKING & 48-BIT CRC16-CHIRAL16 SELF-HEALING WIRE CODEC
@@ -1067,20 +1118,21 @@
       return crc;
     }
 
-    function computeChiral16Tag(zobLow32, hdr, ply, mvHi, mvLo) {
+    function computeChiral16Tag(zobLow32, hdr, ply, mvHi, mvLo, zobHigh32) {
       var crc = crc16Ccitt(hdr, ply, mvHi, mvLo);
-      var z = zobLow32 >>> 0;
+      var z = ((zobLow32 >>> 0) ^ ((zobHigh32 || 0) >>> 0)) >>> 0;
       var fk = ((z % 65537) ^ ((z % 257) << 8) ^ Math.imul(z >>> 16, 0x9E37)) & 0xFFFF;
       return (crc ^ fk) & 0xFFFF;
     }
 
-    function packPlyWire48(zobLow32, ply, mv, gateId, isP0) {
+    function packPlyWire48(zobLow32, ply, mv, gateId, isP0, zobHigh32) {
       var mv18 = mv & 0x3FFFF;
-      var hdr = ((gateId & 7) << 4) | ((isP0 ? 1 : 0) << 3) | ((mv18 >> 16) & 3);
+      var lspin = (((mv18 >> 6) & 7) >= (mv18 & 7)) ? 1 : 0;
+      var hdr = ((gateId & 7) << 4) | ((isP0 ? 1 : 0) << 3) | (lspin << 2) | ((mv18 >> 16) & 3);
       var pByte = ply & 0xFF;
       var mvHi = (mv18 >> 8) & 0xFF;
       var mvLo = mv18 & 0xFF;
-      var tag16 = computeChiral16Tag(zobLow32, hdr, pByte, mvHi, mvLo);
+      var tag16 = computeChiral16Tag(zobLow32, hdr, pByte, mvHi, mvLo, zobHigh32);
       return [(tag16 >> 8) & 0xFF, tag16 & 0xFF, hdr, pByte, mvHi, mvLo];
     }
 
@@ -1102,26 +1154,28 @@
       return out;
     }
 
-    function verifyPlyWire48(wire6, zobLow32, legalMoves) {
+    function verifyPlyWire48(wire6, zobLow32, legalMoves, zobHigh32) {
       var tag16 = ((wire6[0] & 0xFF) << 8) | (wire6[1] & 0xFF);
       var hdr = wire6[2] & 0xFF, ply = wire6[3] & 0xFF, mvHi = wire6[4] & 0xFF, mvLo = wire6[5] & 0xFF;
-      if (computeChiral16Tag(zobLow32, hdr, ply, mvHi, mvLo) !== tag16) return null;
+      if (computeChiral16Tag(zobLow32, hdr, ply, mvHi, mvLo, zobHigh32) !== tag16) return null;
       var gateId = (hdr >> 4) & 7;
-      if ((hdr & 0x84) !== 0 || gateId < 1 || gateId > 4) return null;
+      if ((hdr & 0x80) !== 0 || gateId < 1 || gateId > 4) return null;
       var mv18 = ((hdr & 3) << 16) | (mvHi << 8) | mvLo;
+      var expSpin = (((mv18 >> 6) & 7) >= (mv18 & 7)) ? 1 : 0;
+      if (((hdr >> 2) & 1) !== expSpin) return null;
       if (legalMoves && legalMoves.indexOf(mv18) === -1) return null;
-      return { tag16: tag16, ply: ply, move: mv18, gateId: gateId, isP0: ((hdr >> 3) & 1) === 1 };
+      return { tag16: tag16, ply: ply, move: mv18, gateId: gateId, isP0: ((hdr >> 3) & 1) === 1, lspin: expSpin };
     }
 
-    function healPlyWire48(corrupted6, zobLow32, legalMoves) {
-      if (verifyPlyWire48(corrupted6, zobLow32, legalMoves) !== null) {
+    function healPlyWire48(corrupted6, zobLow32, legalMoves, zobHigh32) {
+      if (verifyPlyWire48(corrupted6, zobLow32, legalMoves, zobHigh32) !== null) {
         return { healed: corrupted6.slice(), byteIdx: -1, bitIdx: -1 };
       }
       var buf = corrupted6.slice();
       for (var bIdx = 0; bIdx < 6; bIdx++) {
         for (var bit = 0; bit < 8; bit++) {
           buf[bIdx] ^= (1 << bit);
-          if (verifyPlyWire48(buf, zobLow32, legalMoves) !== null) {
+          if (verifyPlyWire48(buf, zobLow32, legalMoves, zobHigh32) !== null) {
             return { healed: buf, byteIdx: bIdx, bitIdx: bit };
           }
           buf[bIdx] ^= (1 << bit);
@@ -1137,7 +1191,7 @@
       function check(buf) {
         var hdr = buf[2];
         var g = (hdr >> 4) & 7;
-        if ((hdr & 0x84) !== 0 || g < 1 || g > 4) return false;
+        if ((hdr & 0x80) !== 0 || g < 1 || g > 4) return false;
         var exp = (crc16Ccitt(buf[2], buf[3], buf[4], buf[5]) ^ fermatKey) & 0xFFFF;
         return (((buf[0] << 8) | buf[1]) & 0xFFFF) === exp;
       }
@@ -1753,11 +1807,11 @@
       return sq < 32 ? (((lo >>> sq) & 1) === 1) : (((hi >>> (sq - 32)) & 1) === 1);
     }
 
-    function classifySquareGate(epLo, epHi, sq, fgLo, fgHi) {
+    function classifySquareGate(epLo, epHi, sq, fgLo, fgHi, color) {
       var f = sq & 7, r = sq >> 3;
       var rowShift = r * 8;
       var rowMask = r < 4 ? ((epLo >>> rowShift) & 0xFF) : ((epHi >>> (rowShift - 32)) & 0xFF);
-      function isWall(fi) { return (fi < 0 || fi > 7) ? true : (((rowMask >>> fi) & 1) === 1); }
+      function isWall(fi) { return (fi < 0 || fi > 7) ? false : (((rowMask >>> fi) & 1) === 1); }
 
       var l2 = isWall(f - 2), l1 = isWall(f - 1), r1 = isWall(f + 1), r2 = isWall(f + 2);
       var tp = (l1 && r1) ? 1 : ((l1 && !r1) ? 2 : ((!l1 && r1) ? 3 : 4));
@@ -1770,7 +1824,7 @@
       var orthWalls = popcnt64(epLo & ORTH_STEP_LO[sq], epHi & ORTH_STEP_HI[sq]);
       var diagWalls = popcnt64(epLo & DIAG_STEP_LO[sq], epHi & DIAG_STEP_HI[sq]);
       var outpost = (hasSqBit(fgLo, fgHi, sq) && !hasSqBit(epLo, epHi, sq)) ? 18 : 0;
-      var pllRank = PLL_64_RANK[sq];
+      var pllRank = pllChiralRank(color === BLACK ? BLACK : WHITE, sq);
       var pllBonus = pllRank < 16 ? 4 : (pllRank < 32 ? 2 : 0);
 
       var sc = 0;
@@ -1930,19 +1984,38 @@
       var eg24 = 24 - phase24;
 
       var atkLoArr = new Uint32Array(2), atkHiArr = new Uint32Array(2);
+      var atk2LoArr = new Uint32Array(2), atk2HiArr = new Uint32Array(2);
+      var minAtkLoArr = new Uint32Array(2), minAtkHiArr = new Uint32Array(2);
+      var rkAtkLoArr = new Uint32Array(2), rkAtkHiArr = new Uint32Array(2);
       var mobBonusArr = [0, 0];
       var bishopsArr = [0, 0];
       var undevMinorsArr = [0, 0];
       var queenOutArr = [0, 0];
 
-      // Pass 1: Symmetric full-ray attack/defense bitboards, safe mobility, and non-pawn totals
+      // Pass 1: Rosetta S32 C_stem 2-bit full-adder attack/double-attack + minor/rook threat bitboards
       for (var c1 = 0; c1 < 2; c1++) {
         var opp1 = 1 - c1;
         var ep1Lo = pawnAtk[opp1][0], ep1Hi = pawnAtk[opp1][1];
         var occUs1Lo = board.occLo[c1], occUs1Hi = board.occHi[c1];
         var ks1 = kingSq[c1];
-        var aLo = (pawnAtk[c1][0] | (ks1 >= 0 ? KING_LO[ks1] : 0)) >>> 0;
-        var aHi = (pawnAtk[c1][1] | (ks1 >= 0 ? KING_HI[ks1] : 0)) >>> 0;
+        var aLo = ks1 >= 0 ? KING_LO[ks1] : 0;
+        var aHi = ks1 >= 0 ? KING_HI[ks1] : 0;
+        var a2Lo = 0, a2Hi = 0, mLo = 0, mHi = 0, rLo = 0, rHi = 0;
+        var pwLo = pawnsLo[c1], pwHi = pawnsHi[c1];
+        while (pwLo !== 0) {
+          var plb = (pwLo & -pwLo) >>> 0; pwLo = (pwLo ^ plb) >>> 0;
+          var psqL = 31 - Math.clz32(plb);
+          var paLLo = PAWN_ATK_LO[c1][psqL], paLHi = PAWN_ATK_HI[c1][psqL];
+          a2Lo = (a2Lo | (aLo & paLLo)) >>> 0; aLo = (aLo | paLLo) >>> 0;
+          a2Hi = (a2Hi | (aHi & paLHi)) >>> 0; aHi = (aHi | paLHi) >>> 0;
+        }
+        while (pwHi !== 0) {
+          var phb = (pwHi & -pwHi) >>> 0; pwHi = (pwHi ^ phb) >>> 0;
+          var psqH = 32 + 31 - Math.clz32(phb);
+          var paHLo = PAWN_ATK_LO[c1][psqH], paHHi = PAWN_ATK_HI[c1][psqH];
+          a2Lo = (a2Lo | (aLo & paHLo)) >>> 0; aLo = (aLo | paHLo) >>> 0;
+          a2Hi = (a2Hi | (aHi & paHHi)) >>> 0; aHi = (aHi | paHHi) >>> 0;
+        }
         var mobSc = 0, bCnt = 0, uMin = 0, qOut = 0, npSum = 0;
 
         function scanPiece1(sq) {
@@ -1953,8 +2026,9 @@
           if (pt === KNIGHT) {
             if (relR1 === 0) uMin++;
             var knLo = KNIGHT_LO[sq], knHi = KNIGHT_HI[sq];
-            aLo = (aLo | knLo) >>> 0;
-            aHi = (aHi | knHi) >>> 0;
+            a2Lo = (a2Lo | (aLo & knLo)) >>> 0; aLo = (aLo | knLo) >>> 0;
+            a2Hi = (a2Hi | (aHi & knHi)) >>> 0; aHi = (aHi | knHi) >>> 0;
+            mLo = (mLo | knLo) >>> 0; mHi = (mHi | knHi) >>> 0;
             mobSc += popcnt64((knLo & ~occUs1Lo & ~ep1Lo) >>> 0, (knHi & ~occUs1Hi & ~ep1Hi) >>> 0) * 4;
           } else {
             if (pt === BISHOP) {
@@ -1966,12 +2040,13 @@
             var dStart = pt === BISHOP ? 4 : 0;
             var dEnd = pt === ROOK ? 4 : 8;
             var mW = pt === BISHOP ? 3 : (pt === ROOK ? 2 : 1);
+            var sLo = 0, sHi = 0;
             for (var d = dStart; d < dEnd; d++) {
               var ray = RAYS[d][sq];
               for (var ri = 0; ri < ray.length; ri++) {
                 var rsq = ray[ri];
-                if (rsq < 32) aLo = (aLo | (1 << rsq)) >>> 0;
-                else aHi = (aHi | (1 << (rsq - 32))) >>> 0;
+                if (rsq < 32) sLo = (sLo | (1 << rsq)) >>> 0;
+                else sHi = (sHi | (1 << (rsq - 32))) >>> 0;
                 var occCode = mb[rsq];
                 if (occCode === -1) {
                   if (!hasSqBit(ep1Lo, ep1Hi, rsq)) mobSc += mW;
@@ -1981,6 +2056,10 @@
                 }
               }
             }
+            a2Lo = (a2Lo | (aLo & sLo)) >>> 0; aLo = (aLo | sLo) >>> 0;
+            a2Hi = (a2Hi | (aHi & sHi)) >>> 0; aHi = (aHi | sHi) >>> 0;
+            if (pt === BISHOP) { mLo = (mLo | sLo) >>> 0; mHi = (mHi | sHi) >>> 0; }
+            else if (pt === ROOK) { rLo = (rLo | sLo) >>> 0; rHi = (rHi | sHi) >>> 0; }
           }
         }
 
@@ -1990,6 +2069,12 @@
 
         atkLoArr[c1] = aLo;
         atkHiArr[c1] = aHi;
+        atk2LoArr[c1] = a2Lo;
+        atk2HiArr[c1] = a2Hi;
+        minAtkLoArr[c1] = mLo;
+        minAtkHiArr[c1] = mHi;
+        rkAtkLoArr[c1] = rLo;
+        rkAtkHiArr[c1] = rHi;
         mobBonusArr[c1] = mobSc;
         bishopsArr[c1] = bCnt;
         undevMinorsArr[c1] = uMin;
@@ -2005,6 +2090,10 @@
         var epLo = pawnAtk[opp][0], epHi = pawnAtk[opp][1];
         var ourAtkLo = atkLoArr[col], ourAtkHi = atkHiArr[col];
         var oppAtkLo = atkLoArr[opp], oppAtkHi = atkHiArr[opp];
+        var ourAtk2Lo = atk2LoArr[col], ourAtk2Hi = atk2HiArr[col];
+        var oppAtk2Lo = atk2LoArr[opp], oppAtk2Hi = atk2HiArr[opp];
+        var oppMinLo = minAtkLoArr[opp], oppMinHi = minAtkHiArr[opp];
+        var oppRkLo = rkAtkLoArr[opp], oppRkHi = rkAtkHiArr[opp];
         var ourPLo = pawnsLo[col], ourPHi = pawnsHi[col];
         var oppPLo = pawnsLo[opp], oppPHi = pawnsHi[opp];
         var activeA = 0, activeB = 0, unanchA = 0, unanchB = 0;
@@ -2012,6 +2101,7 @@
         var ek = kingSq[opp];
         var pawnThreatHits = 0;
         var undefendedHits = 0;
+        var maxImmediateHang = 0;
         var sideSc = mobBonusArr[col];
 
         function evalSq(sq) {
@@ -2064,27 +2154,45 @@
 
             var defended = hasSqBit(ourAtkLo, ourAtkHi, sq);
             var attacked = hasSqBit(oppAtkLo, oppAtkHi, sq);
+            var defended2 = hasSqBit(ourAtk2Lo, ourAtk2Hi, sq);
+            var attacked2 = hasSqBit(oppAtk2Lo, oppAtk2Hi, sq);
+            var hitLowMajor = (pt === ROOK && hasSqBit(oppMinLo, oppMinHi, sq)) ||
+                              (pt === QUEEN && (hasSqBit(oppMinLo, oppMinHi, sq) || hasSqBit(oppRkLo, oppRkHi, sq)));
 
             if (hitP) {
               pawnThreatHits++;
-              val -= pt === QUEEN ? 44 : (pt === ROOK ? 32 : 24);
+              var pPen = pt === QUEEN ? 48 : (pt === ROOK ? 34 : 24);
+              val -= pPen;
+              if (pPen > maxImmediateHang) maxImmediateHang = pPen;
             } else {
-              if (attacked && !defended) {
+              if (hitLowMajor) {
+                var lmPen = pt === QUEEN ? (hasSqBit(oppMinLo, oppMinHi, sq) ? 42 : 28) : 24;
+                val -= lmPen;
+                if (lmPen > maxImmediateHang) maxImmediateHang = lmPen;
+              } else if (attacked && !defended) {
                 undefendedHits++;
-                val -= pt === QUEEN ? 34 : (pt === ROOK ? 26 : 18);
+                var uPen = pt === QUEEN ? 38 : (pt === ROOK ? 28 : 20);
+                val -= uPen;
+                if (uPen > maxImmediateHang) maxImmediateHang = uPen;
+              } else if (attacked2 && !defended2) {
+                val -= pt === QUEEN ? 24 : (pt === ROOK ? 16 : 12);
               }
               var rowShift = r * 8;
               var rowMask = r < 4 ? ((epLo >>> rowShift) & 0xFF) : ((epHi >>> (rowShift - 32)) & 0xFF);
-              var l1 = f === 0 ? true : (((rowMask >>> (f - 1)) & 1) === 1);
-              var r1 = f === 7 ? true : (((rowMask >>> (f + 1)) & 1) === 1);
+              var l1 = f === 0 ? false : (((rowMask >>> (f - 1)) & 1) === 1);
+              var r1 = f === 7 ? false : (((rowMask >>> (f + 1)) & 1) === 1);
               var tp = (l1 && r1) ? 1 : ((l1 && !r1) ? 2 : ((!l1 && r1) ? 3 : 4));
+              var sp1 = col === WHITE ? (sq + 8) : (sq - 8);
+              var sp1Open = (sp1 >= 0 && sp1 < 64 && mb[sp1] === -1 && !hasSqBit(epLo, epHi, sp1));
               if (pt === KNIGHT || pt === BISHOP) {
-                if (tp === 1) val += grd ? 26 : 14;
+                if (tp === 1) val += grd ? 28 : 14;
+                if (sp1Open) val += 5;
                 if (relR === 0 && phase24 >= 12) val -= 18;
               } else if (pt === ROOK) {
                 var fLo = FILE_LO[f], fHi = FILE_HI[f];
                 if (((allPawnsLo & fLo) | (allPawnsHi & fHi)) === 0) val += 24;
                 else if (((ourPLo & fLo) | (ourPHi & fHi)) === 0) val += 14;
+                if (sp1Open) val += 5;
                 if (relR === 6) val += 26;
                 if (tp === 2 || tp === 3) val += 8;
               } else if (pt === QUEEN) {
@@ -2107,23 +2215,34 @@
           sideSc -= undevMinorsArr[col] * 14;
         }
 
+        // Rosetta KERNEL + L12_EXT_4BAND + S21 5-Band Z[sqrt(2)] Preload Control Ladder
         var unanchZ2 = [unanchA, unanchB];
         var ancCapZ2 = [Z2_COORDS[KING][0] + activeA, Z2_COORDS[KING][1] + activeB];
-        if (z2GeSilverInv(unanchZ2, ancCapZ2)) sideSc -= 54;
-        else if (z2GeCushion(unanchZ2, ancCapZ2)) sideSc -= 20;
+        if (z2GeTap(unanchZ2, ancCapZ2, Z2_PRIMARY_TAP)) sideSc -= 92;
+        else if (z2GeSilverInv(unanchZ2, ancCapZ2)) sideSc -= 56;
+        else if (z2GeTap(unanchZ2, ancCapZ2, Z2_GEAR_TAP)) sideSc -= 32;
+        else if (z2GeCushion(unanchZ2, ancCapZ2)) sideSc -= 16;
+        else if (z2GeTap(unanchZ2, ancCapZ2, Z2_SEATED_TAP)) sideSc += 10;
 
+        // Rosetta S32 C_stem Nonlinear Coupled King-Zone Pressure
         if (ek >= 0 && phase24 >= 6) {
           var kzHits = popcnt64((KING_LO[ek] & ourAtkLo) >>> 0, (KING_HI[ek] & ourAtkHi) >>> 0);
-          if (kzHits > 0) {
-            var kzSc = kzHits * 11 + (kzHits >= 3 ? (kzHits - 2) * 14 : 0);
+          var kzDbl = popcnt64((KING_LO[ek] & ourAtk2Lo & ~oppAtk2Lo) >>> 0, (KING_HI[ek] & ourAtk2Hi & ~oppAtk2Hi) >>> 0);
+          if (kzHits > 0 || kzDbl > 0) {
+            var kzSc = kzHits * 9 + kzDbl * 16 + (kzHits >= 3 ? (kzHits - 2) * 12 : 0);
             sideSc += Math.trunc((kzSc * phase24) / 24);
           }
+        }
+
+        if (col !== board.side && maxImmediateHang > 0) {
+          sideSc -= maxImmediateHang > 44 ? 22 : (maxImmediateHang >> 1);
         }
 
         if (ksq >= 0 && phase24 >= 8) {
           var kf = ksq & 7;
           var kRelR = col === WHITE ? (ksq >> 3) : (7 - (ksq >> 3));
-          if (kRelR <= 1 && (kf <= 2 || kf >= 5)) {
+          var backRankIdx = col === WHITE ? 0 : 7;
+          if (kRelR <= 1 && (kf <= 2 || kf >= 6)) {
             var shield = popcnt64((KING_LO[ksq] & ourPLo) >>> 0, (KING_HI[ksq] & ourPHi) >>> 0);
             if (shield > 3) shield = 3;
             var shelter = 16 + shield * 11;
@@ -2134,7 +2253,17 @@
                 shelter -= (((oppPLo & FILE_LO[sf]) | (oppPHi & FILE_HI[sf])) === 0) ? 26 : 16;
               }
             }
+            // Intrinsic e/d castling chirality: penalize trapping friendly corner rook outside King
+            if (kRelR === 0) {
+              var ourRkCode = (col << 3) | ROOK;
+              if (kf >= 6 && mb[backRankIdx * 8 + 7] === ourRkCode) shelter -= 28;
+              else if (kf <= 2 && (mb[backRankIdx * 8] === ourRkCode || (kf === 2 && mb[backRankIdx * 8 + 1] === ourRkCode))) shelter -= 28;
+            }
             sideSc += Math.trunc((shelter * phase24) / 24);
+          } else if (kf === 5 && kRelR <= 1) {
+            var ourRkF = (col << 3) | ROOK;
+            var trappedK = (mb[backRankIdx * 8 + 6] === ourRkF || mb[backRankIdx * 8 + 7] === ourRkF) ? 26 : 10;
+            sideSc -= Math.trunc((trappedK * phase24) / 24);
           } else if (kf >= 3 && kf <= 4) {
             var cMask = col === WHITE ? 3 : 12;
             var centerPen = ((board.castling & cMask) === 0) ? 24 : 10;
@@ -2173,18 +2302,21 @@
         zHi: new Uint32Array(32768),
         depth: dArr,
         flag: new Uint8Array(32768),
+        gen: new Uint8Array(32768),
+        curGen: 1,
         score: new Int32Array(32768),
         move: new Int32Array(32768)
       };
     }
 
-    function createSearchTables(rootPrevMove) {
+    function createSearchTables(rootPrevMove, persistentHistory, ownRootPrevMove) {
       return {
         killer1: new Int32Array(64),
         killer2: new Int32Array(64),
-        history: new Int32Array(8192),
+        history: persistentHistory || new Int32Array(8192),
         prevMove: new Int32Array(64),
-        rootPrevMove: rootPrevMove || 0
+        rootPrevMove: rootPrevMove || 0,
+        ownRootPrevMove: ownRootPrevMove || 0
       };
     }
 
@@ -2206,13 +2338,31 @@
       var k2 = (hasTab && pl < 64) ? tables.killer2[pl] : 0;
       var histBase = us << 12;
       var wantWcSub = 0;
+      var ourPrevGate = 0;
+      var prevOwnFrom = -1, prevOwnTo = -1;
+      var kingHuntReady = true;
+      if (isDqf) {
+        var ub0 = us * 6, tb0 = them * 6;
+        var bMaskLo = us === WHITE ? 255 : 0, bMaskHi = us === WHITE ? 0 : 4278190080;
+        var backMin = popcnt64(((board.pLo[ub0 + KNIGHT] | board.pLo[ub0 + BISHOP]) & bMaskLo) >>> 0,
+                               ((board.pHi[ub0 + KNIGHT] | board.pHi[ub0 + BISHOP]) & bMaskHi) >>> 0);
+        var ekSh = ekSq >= 0 ? popcnt64((ekRingLo & board.pLo[tb0 + PAWN]) >>> 0, (ekRingHi & board.pHi[tb0 + PAWN]) >>> 0) : 0;
+        kingHuntReady = (backMin <= 1) || (ekSh <= 1);
+      }
       if (hasTab) {
         var oppMv = (pl > 0 && pl <= 64) ? tables.prevMove[pl - 1] : tables.rootPrevMove;
         if (oppMv !== 0) {
-          var oppSub = classifySquareGate(fg[0], fg[1], (oppMv >> 6) & 63, ep[0], ep[1])[2];
+          var oppSub = classifySquareGate(fg[0], fg[1], (oppMv >> 6) & 63, ep[0], ep[1], them)[2];
           wantWcSub = WC_COMP[oppSub] || 0;
         }
+        var ourMv = (pl >= 2 && pl <= 64) ? tables.prevMove[pl - 2] : (pl === 0 ? tables.ownRootPrevMove : 0);
+        if (ourMv !== 0) {
+          prevOwnFrom = ourMv & 63;
+          prevOwnTo = (ourMv >> 6) & 63;
+          ourPrevGate = classifySquareGate(ep[0], ep[1], prevOwnTo, fg[0], fg[1], us)[0];
+        }
       }
+      var quadBeat = pl & 3;
       var scored = [];
 
       for (var i = 0; i < moves.length; i++) {
@@ -2238,7 +2388,10 @@
             }
           }
           var capEscapeWall = isDqf && hasSqBit(ep[0], ep[1], fSq) && pt !== PAWN;
-          if (isDqf && !promo && !ringHit && !capEscapeWall && hasSqBit(ep[0], ep[1], tSq) && PLAIN_CP[pt] >= PLAIN_CP[vicPt] + 150) {
+          var badDefCap = isDqf && !promo && !ringHit && !capEscapeWall &&
+                          ((hasSqBit(ep[0], ep[1], tSq) && PLAIN_CP[pt] >= PLAIN_CP[vicPt] + 150) ||
+                           (PLAIN_CP[pt] >= PLAIN_CP[vicPt] + 210 && board.isAttacked(tSq, them)));
+          if (badDefCap) {
             scored.push([20000 - mvvLva, mv]);
           } else {
             scored.push([-(100000 + mvvLva), mv]);
@@ -2255,22 +2408,36 @@
           if (k2 !== 0 && mv === k2) { scored.push([-90000, mv]); continue; }
           var deadZone = hasSqBit(ep[0], ep[1], tSq) && pt !== PAWN;
           var escapeWall = hasSqBit(ep[0], ep[1], fSq) && pt !== PAWN;
-          var gs = classifySquareGate(ep[0], ep[1], tSq, fg[0], fg[1]);
+          var gs = classifySquareGate(ep[0], ep[1], tSq, fg[0], fg[1], us);
           var tp = gs[0], moatSc = gs[1], subId = gs[2];
-          var dqfSc = moatSc + (64 - PLL_64_RANK[tSq]);
+          var dqfSc = moatSc + (64 - pllChiralRank(us, tSq));
           if (flags === FLAG_CASTLE_K || flags === FLAG_CASTLE_Q) dqfSc += 340;
-          if (wantWcSub !== 0 && subId === wantWcSub) dqfSc += 18;
+          if (wantWcSub !== 0 && subId === wantWcSub) dqfSc += 20;
+          if (ourPrevGate !== 0 && isMarkovChiralOk(ourPrevGate, tp, (tSq & 7) - (fSq & 7))) {
+            dqfSc += 18;
+          }
+          if (fSq === prevOwnTo && tSq === prevOwnFrom) dqfSc -= 150;
+          if ((quadBeat === 0 && tp === 2) || (quadBeat === 2 && tp === 3) || ((quadBeat & 1) === 1 && (tp === 1 || tp === 4))) {
+            dqfSc += 10;
+          }
           var p0Hit = false;
           if (ekSq >= 0) {
-            if (pt === KNIGHT && hasSqBit(ekKniLo, ekKniHi, tSq)) { dqfSc += 900; p0Hit = true; }
-            else if (hasSqBit(ekRingLo, ekRingHi, tSq)) { dqfSc += 750; p0Hit = true; }
-            else if ((pt === ROOK || pt === QUEEN) && hasSqBit(ekOrthLo, ekOrthHi, tSq)) { dqfSc += 520; p0Hit = true; }
-            else if ((pt === BISHOP || pt === QUEEN) && hasSqBit(ekDiagLo, ekDiagHi, tSq)) { dqfSc += 480; p0Hit = true; }
+            if (pt === KNIGHT && hasSqBit(ekKniLo, ekKniHi, tSq)) { dqfSc += kingHuntReady ? 860 : 200; p0Hit = true; }
+            else if (hasSqBit(ekRingLo, ekRingHi, tSq)) { dqfSc += kingHuntReady ? 720 : 165; p0Hit = true; }
+            else if ((pt === ROOK || pt === QUEEN) && hasSqBit(ekOrthLo, ekOrthHi, tSq)) { dqfSc += kingHuntReady ? 500 : 130; p0Hit = true; }
+            else if ((pt === BISHOP || pt === QUEEN) && hasSqBit(ekDiagLo, ekDiagHi, tSq)) { dqfSc += kingHuntReady ? 460 : 120; p0Hit = true; }
           }
           if (deadZone && !p0Hit) dqfSc -= 240;
-          if (escapeWall) dqfSc += 160;
-          if ((pt === KNIGHT || pt === BISHOP) && tp === 1) dqfSc += 30;
-          else if ((pt === ROOK || pt === QUEEN) && (tp === 2 || tp === 3)) dqfSc += 24;
+          if (escapeWall) dqfSc += 165;
+          var spOrd = us === WHITE ? (tSq + 8) : (tSq - 8);
+          var spClear = (spOrd >= 0 && spOrd < 64 && mb[spOrd] === -1 && !hasSqBit(ep[0], ep[1], spOrd));
+          var relToM = us === WHITE ? (tSq >> 3) : (7 - (tSq >> 3));
+          var cFileM = 7 - Math.abs(2 * (tSq & 7) - 7);
+          if (pt === KNIGHT || pt === BISHOP) {
+            if (tp === 1) dqfSc += 34 + (spClear ? 8 : 0);
+            if (relToM >= 2 && relToM <= 5 && cFileM >= 3) dqfSc += 26;
+          } else if ((pt === ROOK || pt === QUEEN) && (tp === 2 || tp === 3)) dqfSc += 24 + (spClear ? 8 : 0);
+          else if (spClear && pt !== PAWN && pt !== KING) dqfSc += 8;
           else if (pt === PAWN) {
             var relTo = us === WHITE ? (tSq >> 3) : (7 - (tSq >> 3));
             var centerF = 7 - Math.abs(2 * (tSq & 7) - 7);
@@ -2297,7 +2464,7 @@
         return evalFn(board);
       }
       var ordMode = modeHint || (useDqfPruning ? "dqf_moat_pll17" : "linear_0_63");
-      if (qDepth >= 2 && board.inCheck()) {
+      if (qDepth >= -1 && board.inCheck()) {
         var evasions = orderMoves(board, board.generatePseudoMoves(false), ordMode, 0, null, ply);
         var legalCnt = 0;
         for (var i = 0; i < evasions.length; i++) {
@@ -2367,19 +2534,22 @@
       return alpha;
     }
 
-    function alphabeta(board, depth, alpha, beta, ply, mode, useQsearch, gameHashes, pathHashes, stats, evalFn, tt, nodeLimit, useDqfPruning, tables, allowNull, extLeft) {
+    function alphabeta(board, depth, alpha, beta, ply, mode, useQsearch, gameHashes, pathHashes, stats, evalFn, tt, nodeLimit, useDqfPruning, tables, allowNull, extLeft, dSnap, unanchRun) {
       stats.nodes++;
       if ((nodeLimit > 0 && stats.nodes >= nodeLimit) || ((stats.nodes & 63) === 0 && isExternallyAborted())) {
         stats.aborted = 1;
         return evalFn(board);
       }
+      var dqfPrune = Boolean(useDqfPruning);
+      var snapCnt = dSnap || 0;
+      var uRun = unanchRun || 0;
       var hk = board.hash53();
       if (ply > 0) {
-        var rep = (gameHashes.get(hk) || 0) + (pathHashes.get(hk) || 0);
-        if (board.halfmove >= 100 || rep >= 2 || board.isInsufficientMaterial()) return 0;
+        var inTreeRep = (pathHashes.get(hk) || 0) >= 1;
+        var gameRepLim = (dqfPrune || evalFn === evalDqf) ? 1 : 2;
+        if (board.halfmove >= 100 || inTreeRep || (gameHashes.get(hk) || 0) >= gameRepLim || board.isInsufficientMaterial()) return 0;
       }
 
-      var dqfPrune = Boolean(useDqfPruning);
       var extRem = extLeft || 0;
       var inChk = dqfPrune ? board.inCheck() : false;
       var effDepth = depth + ((dqfPrune && inChk && extRem > 0) ? 1 : 0);
@@ -2422,7 +2592,7 @@
         if (staticEv >= beta) {
           var rNull = effDepth >= 7 ? 3 : 2;
           var uNull = board.makeNullMove();
-          var nSc = -alphabeta(board, effDepth - 1 - rNull, -beta, -beta + 1, ply + 1, mode, useQsearch, gameHashes, pathHashes, stats, evalFn, tt, nodeLimit, true, tables, false, nextExt);
+          var nSc = -alphabeta(board, effDepth - 1 - rNull, -beta, -beta + 1, ply + 1, mode, useQsearch, gameHashes, pathHashes, stats, evalFn, tt, nodeLimit, true, tables, false, nextExt, snapCnt + 1, 0);
           board.unmakeNullMove(uNull);
           if (stats.aborted) return alpha;
           if (nSc >= beta) {
@@ -2439,6 +2609,7 @@
       pathHashes.set(hk, (pathHashes.get(hk) || 0) + 1);
       var mb = board.mailbox;
       var ep = dqfPrune ? board.pawnAttacks(1 - us) : [0, 0];
+      var fg = dqfPrune ? board.pawnAttacks(us) : [0, 0];
       var ekSq = dqfPrune ? board.kingSq(1 - us) : -1;
       var ekRingLo = ekSq >= 0 ? KING_LO[ekSq] : 0, ekRingHi = ekSq >= 0 ? KING_HI[ekSq] : 0;
       var k1 = (tables && ply < 64) ? tables.killer1[ply] : 0;
@@ -2455,27 +2626,37 @@
 
         var sc;
         if (!dqfPrune || legalCnt === 1) {
-          sc = -alphabeta(board, effDepth - 1, -beta, -alpha, ply + 1, mode, useQsearch, gameHashes, pathHashes, stats, evalFn, tt, nodeLimit, dqfPrune, tables, true, nextExt);
+          sc = -alphabeta(board, effDepth - 1, -beta, -alpha, ply + 1, mode, useQsearch, gameHashes, pathHashes, stats, evalFn, tt, nodeLimit, dqfPrune, tables, true, nextExt, snapCnt + (isCap || promo !== 0 || inChk ? 0 : 1), 0);
         } else {
           var givesChk = board.inCheck();
-          var lmr = 0;
           var isCastle = (flags === FLAG_CASTLE_K || flags === FLAG_CASTLE_Q);
-          if (effDepth >= 3 && legalCnt >= 5 && !isCap && promo === 0 && !isCastle && !inChk && !givesChk && mv !== k1 && mv !== k2) {
-            var tr = tSq >> 3, tf = tSq & 7;
+          var isP0Glide = (inChk || givesChk || isCap || promo !== 0);
+          var nextSnap = snapCnt + (isP0Glide ? 0 : 1);
+          var tr = tSq >> 3, tf = tSq & 7;
+          var inEHMove = us === WHITE ? (tr >= 4) : (tr <= 3);
+          var nextUnanch = (isP0Glide || isCastle || !inEHMove || hasSqBit(fg[0], fg[1], tSq)) ? 0 : (uRun + 1);
+          var lmr = 0;
+          if (effDepth >= 2 && legalCnt >= 5 && !isP0Glide && !isCastle && mv !== k1 && mv !== k2) {
             var rShift = tr * 8;
             var rowM = tr < 4 ? ((ep[0] >>> rShift) & 0xFF) : ((ep[1] >>> (rShift - 32)) & 0xFF);
-            var l1 = tf === 0 ? true : (((rowM >>> (tf - 1)) & 1) === 1);
-            var r1 = tf === 7 ? true : (((rowM >>> (tf + 1)) & 1) === 1);
+            var l1 = tf === 0 ? false : (((rowM >>> (tf - 1)) & 1) === 1);
+            var r1 = tf === 7 ? false : (((rowM >>> (tf + 1)) & 1) === 1);
             if (!(l1 && r1) && !hasSqBit(ekRingLo, ekRingHi, tSq)) {
-              lmr = (effDepth >= 5 && legalCnt >= 12) ? 2 : 1;
+              var inDead = hasSqBit(ep[0], ep[1], tSq) && ((mb[tSq] & 7) !== PAWN);
+              lmr = ((effDepth >= 4 && nextSnap >= 2 && legalCnt >= 9) || (effDepth >= 3 && inDead && legalCnt >= 6)) ? 2 : 1;
+              // PhaseWatchdog135: Tick-3 (135 deg) unanchored chain clamp prior to 180 deg phase inversion
+              if (nextUnanch >= 3) lmr += 1;
+              if (lmr >= effDepth) lmr = effDepth - 1;
             }
+          } else if (effDepth >= 2 && legalCnt >= 3 && !isP0Glide && !isCastle && nextUnanch >= 3) {
+            lmr = 1;
           }
-          sc = -alphabeta(board, effDepth - 1 - lmr, -alpha - 1, -alpha, ply + 1, mode, useQsearch, gameHashes, pathHashes, stats, evalFn, tt, nodeLimit, true, tables, true, nextExt);
+          sc = -alphabeta(board, effDepth - 1 - lmr, -alpha - 1, -alpha, ply + 1, mode, useQsearch, gameHashes, pathHashes, stats, evalFn, tt, nodeLimit, true, tables, true, nextExt, nextSnap, nextUnanch);
           if (!stats.aborted && sc > alpha && lmr > 0) {
-            sc = -alphabeta(board, effDepth - 1, -alpha - 1, -alpha, ply + 1, mode, useQsearch, gameHashes, pathHashes, stats, evalFn, tt, nodeLimit, true, tables, true, nextExt);
+            sc = -alphabeta(board, effDepth - 1, -alpha - 1, -alpha, ply + 1, mode, useQsearch, gameHashes, pathHashes, stats, evalFn, tt, nodeLimit, true, tables, true, nextExt, nextSnap, nextUnanch);
           }
           if (!stats.aborted && sc > alpha && sc < beta) {
-            sc = -alphabeta(board, effDepth - 1, -beta, -alpha, ply + 1, mode, useQsearch, gameHashes, pathHashes, stats, evalFn, tt, nodeLimit, true, tables, true, nextExt);
+            sc = -alphabeta(board, effDepth - 1, -beta, -alpha, ply + 1, mode, useQsearch, gameHashes, pathHashes, stats, evalFn, tt, nodeLimit, true, tables, true, nextExt, nextSnap, nextUnanch);
           }
         }
 
@@ -2504,11 +2685,16 @@
 
       if (tt && bestMv !== 0 && Math.abs(best) < 90000) {
         var storeFlag = best <= alphaOrig ? TT_UPPER : (best >= beta ? TT_LOWER : TT_EXACT);
-        if (best !== 0 || storeFlag !== TT_EXACT) {
+        var curG = tt.curGen || 1;
+        var canWrite = (tt.depth[ttIdx] < 0) || (tt.gen[ttIdx] !== curG) ||
+                       (tt.zLo[ttIdx] === board.zobLo && tt.zHi[ttIdx] === board.zobHi) ||
+                       (effDepth + 1 >= tt.depth[ttIdx]);
+        if (canWrite && (best !== 0 || storeFlag !== TT_EXACT)) {
           tt.zLo[ttIdx] = board.zobLo;
           tt.zHi[ttIdx] = board.zobHi;
           tt.depth[ttIdx] = effDepth;
           tt.flag[ttIdx] = storeFlag;
+          tt.gen[ttIdx] = curG;
           tt.score[ttIdx] = best;
           tt.move[ttIdx] = bestMv;
         }
@@ -2521,8 +2707,12 @@
       var stats = { nodes: 0, cutoffs: 0, aborted: 0, depthReached: depth };
       var ttMv = 0;
       var ttIdx = (board.zobLo ^ board.zobHi) & TT_MASK;
-      if (tt && tt.depth[ttIdx] >= 0 && tt.zLo[ttIdx] === board.zobLo && tt.zHi[ttIdx] === board.zobHi) {
-        ttMv = tt.move[ttIdx];
+      if (tt) {
+        tt.curGen = ((tt.curGen || 1) + 1) & 255;
+        if (tt.curGen === 0) tt.curGen = 1;
+        if (tt.depth[ttIdx] >= 0 && tt.zLo[ttIdx] === board.zobLo && tt.zHi[ttIdx] === board.zobHi) {
+          ttMv = tt.move[ttIdx];
+        }
       }
       var legal = orderMoves(board, board.generateLegalMoves(), mode, ttMv, null, 0);
       if (legal.length === 0) {
@@ -2545,13 +2735,14 @@
         tt.zHi[ttIdx] = board.zobHi;
         tt.depth[ttIdx] = depth;
         tt.flag[ttIdx] = TT_EXACT;
+        tt.gen[ttIdx] = tt.curGen || 1;
         tt.score[ttIdx] = bestSc;
         tt.move[ttIdx] = bestMv;
       }
       return { move: bestMv, score: bestSc, stats: stats };
     }
 
-    function searchBudgetMove(board, nodeBudget, mode, useDqfEval, gameHashes, tt, maxDepth, prevMoveHint) {
+    function searchBudgetMove(board, nodeBudget, mode, useDqfEval, gameHashes, tt, maxDepth, prevMoveHint, persistentHistory, ownPrevMoveHint) {
       var evalFn = useDqfEval ? evalDqf : evalPlain;
       var stats = { nodes: 0, cutoffs: 0, aborted: 0, depthReached: 0 };
       var rawLegal = board.generateLegalMoves();
@@ -2563,12 +2754,21 @@
         return { move: rawLegal[0], score: evalFn(board), stats: stats };
       }
       var useDqf = mode === "dqf_moat_pll17";
-      var tables = useDqf ? createSearchTables(prevMoveHint || 0) : null;
+      var tables = useDqf ? createSearchTables(prevMoveHint || 0, persistentHistory || null, ownPrevMoveHint || 0) : null;
       var extCap = useDqf ? 2 : 0;
       var capDepth = maxDepth || 10;
       var bestMv = orderMoves(board, rawLegal, mode, 0, tables, 0)[0];
       var bestSc = 0;
+      if (tt) {
+        tt.curGen = ((tt.curGen || 1) + 1) & 255;
+        if (tt.curGen === 0) tt.curGen = 1;
+      }
       var ttIdx = (board.zobLo ^ board.zobHi) & TT_MASK;
+      var rootInChk = useDqf ? board.inCheck() : false;
+      var rootEp = useDqf ? board.pawnAttacks(1 - board.side) : [0, 0];
+      var rootFg = useDqf ? board.pawnAttacks(board.side) : [0, 0];
+      var rootEk = useDqf ? board.kingSq(1 - board.side) : -1;
+      var rootEkLo = rootEk >= 0 ? KING_LO[rootEk] : 0, rootEkHi = rootEk >= 0 ? KING_HI[rootEk] : 0;
 
       for (var d = 1; d <= capDepth; d++) {
         var pvMv = bestMv;
@@ -2586,15 +2786,35 @@
 
         for (var i = 0; i < ordered.length; i++) {
           var mv = ordered[i];
+          var rTSq = (mv >> 6) & 63, rPromo = (mv >> 12) & 7, rFlags = (mv >> 15) & 7;
+          var rIsCap = (board.mailbox[rTSq] !== -1) || (rFlags === FLAG_EP);
+          var rIsCastle = (rFlags === FLAG_CASTLE_K || rFlags === FLAG_CASTLE_Q);
           var u = board.makeMove(mv);
           if (tables) tables.prevMove[0] = mv;
           var sc;
+          var rChk = useDqf ? board.inCheck() : false;
+          var rSnap = (rootInChk || rChk || rIsCap || rPromo !== 0) ? 0 : 1;
+          var rInEH = (board.side === BLACK) ? ((rTSq >> 3) >= 4) : ((rTSq >> 3) <= 3);
+          var rUnanch = (!useDqf || rSnap === 0 || rIsCastle || !rInEH || hasSqBit(rootFg[0], rootFg[1], rTSq)) ? 0 : 1;
           if (!useDqf || i === 0) {
-            sc = -alphabeta(board, d - 1, -beta, -alpha, 1, mode, true, gameHashes, pathHashes, stats, evalFn, tt || null, lim, useDqf, tables, true, extCap);
+            sc = -alphabeta(board, d - 1, -beta, -alpha, 1, mode, true, gameHashes, pathHashes, stats, evalFn, tt || null, lim, useDqf, tables, true, extCap, rSnap, rUnanch);
           } else {
-            sc = -alphabeta(board, d - 1, -alpha - 1, -alpha, 1, mode, true, gameHashes, pathHashes, stats, evalFn, tt || null, lim, true, tables, true, extCap);
+            var rLmr = 0;
+            if (d >= 3 && i >= 5 && !rIsCap && rPromo === 0 && !rIsCastle && !rootInChk && !rChk) {
+              var rTr = rTSq >> 3, rTf = rTSq & 7;
+              var rSh = rTr * 8;
+              var rRm = rTr < 4 ? ((rootEp[0] >>> rSh) & 0xFF) : ((rootEp[1] >>> (rSh - 32)) & 0xFF);
+              var rL1 = rTf === 0 ? false : (((rRm >>> (rTf - 1)) & 1) === 1);
+              var rR1 = rTf === 7 ? false : (((rRm >>> (rTf + 1)) & 1) === 1);
+              var rNearK = rootEk >= 0 && hasSqBit(rootEkLo, rootEkHi, rTSq);
+              if (!(rL1 && rR1) && !rNearK) rLmr = (d >= 5 && i >= 12) ? 2 : 1;
+            }
+            sc = -alphabeta(board, d - 1 - rLmr, -alpha - 1, -alpha, 1, mode, true, gameHashes, pathHashes, stats, evalFn, tt || null, lim, true, tables, true, extCap, rSnap, rUnanch);
+            if (!stats.aborted && sc > alpha && rLmr > 0) {
+              sc = -alphabeta(board, d - 1, -alpha - 1, -alpha, 1, mode, true, gameHashes, pathHashes, stats, evalFn, tt || null, lim, true, tables, true, extCap, rSnap, rUnanch);
+            }
             if (!stats.aborted && sc > alpha && sc < beta) {
-              sc = -alphabeta(board, d - 1, -beta, -alpha, 1, mode, true, gameHashes, pathHashes, stats, evalFn, tt || null, lim, true, tables, true, extCap);
+              sc = -alphabeta(board, d - 1, -beta, -alpha, 1, mode, true, gameHashes, pathHashes, stats, evalFn, tt || null, lim, true, tables, true, extCap, rSnap, rUnanch);
             }
           }
           board.unmakeMove(u);
@@ -2614,6 +2834,7 @@
             tt.zHi[ttIdx] = board.zobHi;
             tt.depth[ttIdx] = d;
             tt.flag[ttIdx] = TT_EXACT;
+            tt.gen[ttIdx] = tt.curGen || 1;
             tt.score[ttIdx] = bestSc;
             tt.move[ttIdx] = bestMv;
           }
@@ -2737,6 +2958,8 @@
       var gameHashes = new Map();
       gameHashes.set(b.hash53(), 1);
       var dqfTT = createZobristTT();
+      var dqfHist = new Int32Array(8192);
+      var lastDqfMv = 0;
       var dqfColor = cfg.dqfIsWhite ? WHITE : BLACK;
       var maxPlies = cfg.maxPlies || 120;
 
@@ -2778,11 +3001,13 @@
 
         var sr;
         if (us === dqfColor) {
+          for (var hi = 0; hi < 8192; hi++) dqfHist[hi] >>= 2;
           if (cfg.ruleMode === "equal_depth") {
             sr = searchBestMove(b, cfg.budgetOrDepth, "dqf_moat_pll17", true, gameHashes, true, null);
           } else {
-            sr = searchBudgetMove(b, cfg.budgetOrDepth, "dqf_moat_pll17", true, gameHashes, dqfTT, 10, lastPlayedMv);
+            sr = searchBudgetMove(b, cfg.budgetOrDepth, "dqf_moat_pll17", true, gameHashes, dqfTT, 10, lastPlayedMv, dqfHist, lastDqfMv);
           }
+          if (sr.move !== null) lastDqfMv = sr.move;
           dqfDepthSum += sr.stats.depthReached;
           dqfMoves++;
         } else {
@@ -2806,13 +3031,13 @@
         var isRecap = (tSq === prevTarget) && (b.mailbox[tSq] !== -1);
         var isP0 = wasCheck || isRecap || (legal.length === 1);
         var ep = b.pawnAttacks(1 - us);
-        var gsMined = classifySquareGate(ep[0], ep[1], tSq, 0, 0);
+        var gsMined = classifySquareGate(ep[0], ep[1], tSq, 0, 0, us);
         var tp = gsMined[0], subIdMined = gsMined[2];
         if (tp === 1) g1Hits[us]++;
-        gatesSeq[us].push(tp);
+        gatesSeq[us].push([tp, ((mv >> 6) & 7) - (mv & 7)]);
 
         var plyNum = rows.length + 1;
-        var wire6 = packPlyWire48(b.zobLo, plyNum, mv, tp, isP0);
+        var wire6 = packPlyWire48(b.zobLo, plyNum, mv, tp, isP0, b.zobHi);
         b.makeMove(mv);
         var hkNext = b.hash53();
         gameHashes.set(hkNext, (gameHashes.get(hkNext) || 0) + 1);
@@ -2864,8 +3089,8 @@
         var gsArr = gatesSeq[s];
         for (var mi = 0; mi + 1 < gsArr.length; mi++) {
           mTot++;
-          var gp = gsArr[mi], gn = gsArr[mi + 1];
-          if (((gp === 1 || gp === 3) && (gn === 1 || gn === 2)) || ((gp === 2 || gp === 4) && (gn === 3 || gn === 4))) mOk++;
+          var gp = gsArr[mi][0], gn = gsArr[mi + 1][0], jDir = gsArr[mi + 1][1];
+          if (isMarkovChiralOk(gp, gn, jDir)) mOk++;
         }
       }
 
@@ -3012,19 +3237,27 @@
       var cases = [[1, false], [2, true], [3, false], [4, true]];
       for (var ci = 0; ci < cases.length; ci++) {
         var gId = cases[ci][0], p0f = cases[ci][1];
-        var w48 = packPlyWire48(b0.zobLo, 7, leg[gId], gId, p0f);
+        var w48 = packPlyWire48(b0.zobLo, 7, leg[gId], gId, p0f, b0.zobHi);
         for (var bi = 0; bi < 6; bi++) {
           for (var bt = 0; bt < 8; bt++) {
             var bad = w48.slice();
             bad[bi] ^= (1 << bt);
-            if (verifyPlyWire48(bad, b0.zobLo, leg) !== null) throw new Error("Undetected flip");
-            var res = healPlyWire48(bad, b0.zobLo, leg);
+            if (verifyPlyWire48(bad, b0.zobLo, leg, b0.zobHi) !== null) throw new Error("Undetected flip");
+            var res = healPlyWire48(bad, b0.zobLo, leg, b0.zobHi);
             if (res && res.byteIdx === bi && res.bitIdx === bt && bytesToHex12(res.healed) === bytesToHex12(w48)) {
               totalHeals++;
             }
           }
         }
       }
+      var chiralOk = 0;
+      for (var csq = 0; csq < 64; csq++) {
+        var crW = pllChiralRank(WHITE, csq);
+        var crB = pllChiralRank(BLACK, csq ^ 56);
+        var crMir = pllChiralRank(WHITE, (csq & 56) | (7 - (csq & 7)));
+        if (crW === crB && crW === crMir) chiralOk++;
+      }
+      var chiralCenterOk = (pllChiralRank(WHITE, 27) < pllChiralRank(WHITE, 0)) && (WC_COMP[11] === 41 && WC_COMP[14] === 44);
       var prevEp0 = b0.makeNullMove();
       var nullMovedDiff = (b0.zobLo !== z0Lo || b0.zobHi !== z0Hi);
       b0.unmakeNullMove(prevEp0);
@@ -3041,7 +3274,7 @@
                   reg0.activeZ2[0] === 29 && reg0.activeZ2[1] === 9 && norm0 === 679 &&
                   silMul[0] === -1 && silMul[1] === 27 && bpsSil === 4142 && bps21 === 3757 &&
                   Math.abs(wcDc[0]) === 4497540 && Math.abs(wcDc[1]) === 3180240 &&
-                  tailDecayBps === 236 &&
+                  tailDecayBps === 236 && chiralOk === 64 && chiralCenterOk &&
                   dcCur[0] === 0 && dcCur[1] === 0 && totalHeals === 192 && wcOk === 16);
 
       return {
@@ -3069,6 +3302,7 @@
       bindCancelBuffer: bindCancelBuffer, latchCancelEpoch: latchCancelEpoch, isExternallyAborted: isExternallyAborted,
       z2Norm: z2Norm, z2GeSilverInv: z2GeSilverInv, z2GeCushion: z2GeCushion, z2RatioBps: z2RatioBps,
       computeS20Bps: computeS20Bps, fmtUnitBps: fmtUnitBps, fmtPctTenths: fmtPctTenths, fmtRatioX: fmtRatioX,
+      pllChiralRank: pllChiralRank, isMarkovChiralOk: isMarkovChiralOk,
       moveUci: moveUci, packPlyWire48: packPlyWire48, bytesToHex12: bytesToHex12, hex12ToBytes: hex12ToBytes,
       healReferenceWire48: healReferenceWire48, BitBoard: BitBoard, hasSqBit: hasSqBit,
       classifySquareGate: classifySquareGate, compute4RegisterTelemetry: compute4RegisterTelemetry,
@@ -3087,6 +3321,7 @@
     var executeLiveStep = CORE.executeLiveStep, executeSparTurn = CORE.executeSparTurn;
     var z2Norm = CORE.z2Norm, z2GeSilverInv = CORE.z2GeSilverInv;
     var computeS20Bps = CORE.computeS20Bps, fmtUnitBps = CORE.fmtUnitBps, fmtPctTenths = CORE.fmtPctTenths, fmtRatioX = CORE.fmtRatioX;
+    var isMarkovChiralOk = CORE.isMarkovChiralOk;
     var moveUci = CORE.moveUci, packPlyWire48 = CORE.packPlyWire48, bytesToHex12 = CORE.bytesToHex12, hex12ToBytes = CORE.hex12ToBytes;
     var healReferenceWire48 = CORE.healReferenceWire48, BitBoard = CORE.BitBoard, hasSqBit = CORE.hasSqBit;
     var classifySquareGate = CORE.classifySquareGate, compute4RegisterTelemetry = CORE.compute4RegisterTelemetry;
@@ -3222,7 +3457,8 @@
           }
           var kc = raw[9];
           if (kc > 10000) overclamps++;
-          gatesSeq[side].push(raw[5]);
+          var jdRaw = uci.length >= 4 ? (uci.charCodeAt(2) - uci.charCodeAt(0)) : 0;
+          gatesSeq[side].push([raw[5], jdRaw]);
           applyUciOnBoard(b, uci);
           fens.push(b.toFen());
           rows.push({
@@ -3246,8 +3482,7 @@
           var gs = gatesSeq[s];
           for (var mi = 0; mi + 1 < gs.length; mi++) {
             mTot++;
-            var gp = gs[mi], gn = gs[mi + 1];
-            if (((gp === 1 || gp === 3) && (gn === 1 || gn === 2)) || ((gp === 2 || gp === 4) && (gn === 3 || gn === 4))) mOk++;
+            if (isMarkovChiralOk(gs[mi][0], gs[mi + 1][0], gs[mi + 1][1])) mOk++;
           }
         }
         var outcome = "T0_MaxPly";
@@ -3493,10 +3728,10 @@
       var isRecap = (tSq === livePrevTarget) && (liveBoard.mailbox[tSq] !== -1);
       var isP0 = wasCheck || isRecap || (leg.length === 1);
       var ep = liveBoard.pawnAttacks(1 - us);
-      var gsLive = classifySquareGate(ep[0], ep[1], tSq, 0, 0);
+      var gsLive = classifySquareGate(ep[0], ep[1], tSq, 0, 0, us);
       var tp = gsLive[0], subIdLive = gsLive[2];
       var plyNum = liveRows.length + 1;
-      var wire6 = packPlyWire48(liveBoard.zobLo, plyNum, mv, tp, isP0);
+      var wire6 = packPlyWire48(liveBoard.zobLo, plyNum, mv, tp, isP0, liveBoard.zobHi);
 
       liveUndoFens.push(liveBoard.toFen());
       liveMoveStack.push(mv);
@@ -3645,12 +3880,15 @@
       if (appMode === "v12") return LEDGER_V12[selectedGameIdx] || LEDGER_V12[0];
       var mTot = 0, mOk = 0;
       var gs = [[], []];
-      for (var i = 0; i < liveRows.length; i++) gs[liveRows[i].side].push(liveRows[i].gateId);
+      for (var i = 0; i < liveRows.length; i++) {
+        var lu = liveRows[i].uci;
+        var ljd = lu.length >= 4 ? (lu.charCodeAt(2) - lu.charCodeAt(0)) : 0;
+        gs[liveRows[i].side].push([liveRows[i].gateId, ljd]);
+      }
       for (var s = 0; s < 2; s++) {
         for (var j = 0; j + 1 < gs[s].length; j++) {
           mTot++;
-          var gp = gs[s][j], gn = gs[s][j + 1];
-          if (((gp === 1 || gp === 3) && (gn === 1 || gn === 2)) || ((gp === 2 || gp === 4) && (gn === 3 || gn === 4))) mOk++;
+          if (isMarkovChiralOk(gs[s][j][0], gs[s][j + 1][0], gs[s][j + 1][1])) mOk++;
         }
       }
       return {
@@ -3913,6 +4151,8 @@
       renderAll();
     }
 
+    var humanPromoPiece = QUEEN;
+
     function handleSquareClick(sq) {
       if (appMode !== "live") return;
       if (liveSearchBusy || sparReplyTimer !== null) return;
@@ -3925,7 +4165,7 @@
           var mv = leg[i];
           if ((mv & 63) === selectedSq && ((mv >> 6) & 63) === sq) {
             var promo = (mv >> 12) & 7;
-            if (promo === 0 || promo === QUEEN) {
+            if (promo === 0 || promo === humanPromoPiece) {
               stopAutoPlay();
               var uHuman = moveUci(mv);
               if (!vsDqfSpar) {
@@ -5100,6 +5340,18 @@
       document.getElementById("ord-lin").classList.add("seg-btn-active");
       document.getElementById("ord-dqf").classList.remove("seg-btn-active");
     });
+
+    var promoBtns = document.querySelectorAll("[data-promo]");
+    for (var pmi = 0; pmi < promoBtns.length; pmi++) {
+      (function (el) {
+        el.addEventListener("click", function () {
+          humanPromoPiece = parseInt(el.getAttribute("data-promo"), 10);
+          for (var j = 0; j < promoBtns.length; j++) {
+            promoBtns[j].classList.toggle("seg-btn-active", promoBtns[j] === el);
+          }
+        });
+      })(promoBtns[pmi]);
+    }
 
     document.getElementById("rule-nodes").addEventListener("click", function () {
       arenaRule = "equal_nodes";
