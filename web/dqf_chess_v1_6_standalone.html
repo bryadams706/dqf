@@ -2132,7 +2132,23 @@
               val += PASSED_BONUS[relR] + Math.trunc((PASSED_EG_BONUS[relR] * eg24) / 24);
               if (grd) val += 8 + relR * 4;
               var frontSq = col === WHITE ? (sq + 8) : (sq - 8);
-              if (frontSq >= 0 && frontSq < 64 && mb[frontSq] === -1 && relR >= 3) val += 20 + (relR - 2) * 6;
+              if (frontSq >= 0 && frontSq < 64 && mb[frontSq] === -1 && relR >= 3) {
+                val += 20 + (relR - 2) * 6;
+                if (relR >= 5 && eg24 >= 10) {
+                  var promoSq = col === WHITE ? (56 + f) : f;
+                  var rkBase = col * 6 + ROOK;
+                  if (((board.pLo[rkBase] & FILE_LO[f]) | (board.pHi[rkBase] & FILE_HI[f])) !== 0) {
+                    val += relR === 6 ? 24 : 14;
+                  }
+                  var frontSafe = !hasSqBit(oppAtkLo, oppAtkHi, frontSq) || hasSqBit(ourAtkLo, ourAtkHi, frontSq);
+                  if (frontSafe) {
+                    var prOpen = (relR === 6) || (mb[promoSq] === -1);
+                    var prCtrl = !hasSqBit(oppAtkLo, oppAtkHi, promoSq) ||
+                                 (hasSqBit(ourAtkLo, ourAtkHi, promoSq) && !hasSqBit(oppAtk2Lo, oppAtk2Hi, promoSq));
+                    if (prOpen && prCtrl) val += relR === 6 ? 102 : 52;
+                  }
+                }
+              }
               if (eg24 >= 10 && relR >= 3 && ek >= 0 && ksq >= 0) {
                 var promoR = col === WHITE ? 7 : 0;
                 var ekCheb = Math.max(Math.abs((ek & 7) - f), Math.abs((ek >> 3) - promoR));
@@ -2441,7 +2457,8 @@
           else if (pt === PAWN) {
             var relTo = us === WHITE ? (tSq >> 3) : (7 - (tSq >> 3));
             var centerF = 7 - Math.abs(2 * (tSq & 7) - 7);
-            dqfSc += relTo * 10 + centerF * 4;
+            var promOpen = (relTo === 6) && (mb[us === WHITE ? (tSq + 8) : (tSq - 8)] === -1);
+            dqfSc += (promOpen ? 140 : 0) + relTo * 10 + centerF * 4;
           }
           if (hasTab) {
             var hBonus = tables.history[histBase | (mv & 4095)] >> 2;
@@ -2630,9 +2647,11 @@
         } else {
           var givesChk = board.inCheck();
           var isCastle = (flags === FLAG_CASTLE_K || flags === FLAG_CASTLE_Q);
-          var isP0Glide = (inChk || givesChk || isCap || promo !== 0);
-          var nextSnap = snapCnt + (isP0Glide ? 0 : 1);
           var tr = tSq >> 3, tf = tSq & 7;
+          var isOpen7th = ((mb[tSq] & 7) === PAWN) &&
+                          (us === WHITE ? (tr === 6 && mb[tSq + 8] === -1) : (tr === 1 && mb[tSq - 8] === -1));
+          var isP0Glide = (inChk || givesChk || isCap || promo !== 0 || isOpen7th);
+          var nextSnap = snapCnt + (isP0Glide ? 0 : 1);
           var inEHMove = us === WHITE ? (tr >= 4) : (tr <= 3);
           var nextUnanch = (isP0Glide || isCastle || !inEHMove || hasSqBit(fg[0], fg[1], tSq)) ? 0 : (uRun + 1);
           var lmr = 0;
