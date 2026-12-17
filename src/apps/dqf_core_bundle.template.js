@@ -1,0 +1,17 @@
+/* ============================================================================
+ * web/dqf_core.js — Compiled Modular SISO Core Bundle (DQF v12.49)
+ * Generated reproducibly from modular `src/` SISO bricks by `tools/build_standalone.py`.
+ * DO NOT EDIT DIRECTLY — edit the individual SISO cartridges in `src/*.js`.
+ * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0.
+ * ============================================================================ */
+/* @dqf-import src/siso_bus.js */
+/* @dqf-import src/z2_alu.js */
+/* @dqf-import src/zint_wasm.js */
+/* @dqf-import src/nafrho.js */
+/* @dqf-import src/l02_tape.js */
+/* @dqf-import src/lattice_cover.js */
+/* @dqf-import src/vec_expr.js */
+/* @dqf-import src/pll_stencil.js */
+/* @dqf-import src/lz62_bundle.js */
+/* @dqf-import src/prime_kernel.js */
+/* @dqf-import src/ui_studio.js */

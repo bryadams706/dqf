@@ -1,0 +1,312 @@
+#!/usr/bin/env python3
+"""
+build_standalone.py — Zero-Dependency Single-File Compiler for Modular DQF SISO Bricks.
+
+Resolves:
+  1. `/* @dqf-import <repo-relative-path> */` directives into inline SISO bricks
+  2. `/* @dqf-shared-css <js-path> */` directives extracting `SHARED_CSS` arrays
+  3. `/* @dqf-page-css|main|js <html-path> */` directives extracting `<style>`, `<main>`, and inline `<script>`
+  4. `/* @dqf-lz62-bundle-begin */ <json> /* @dqf-lz62-bundle-end */` directives into
+     62-slot DQF-LZ62 tree-leaf dictionary bundles sealed with dual
+     CRC16-CCITT ^ Fermat-(257, 65537) `Chiral16` boot-integrity tags.
+
+Gates all modular `src/` bricks and compiled outputs through `dqf_static_audit.py`
+(`CORE+UI STRICT`: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, ExternalDeps == 0).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import re
+import sys
+from typing import Any, Dict, List, Tuple
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import dqf_static_audit  # noqa: E402
+
+IMPORT_RE = re.compile(r"^[ \t]*/\*\s*@dqf-import\s+(?P<rel>[^\s*]+)\s*\*/[ \t]*$", re.MULTILINE)
+SHARED_CSS_RE = re.compile(r"^[ \t]*/\*\s*@dqf-shared-css\s+(?P<rel>[^\s*]+)\s*\*/[ \t]*$", re.MULTILINE)
+PAGE_PART_RE = re.compile(
+    r"^[ \t]*/\*\s*@dqf-page-(?P<part>css|main|js)\s+(?P<rel>[^\s*]+)\s*\*/[ \t]*$",
+    re.MULTILINE,
+)
+BUNDLE_RE = re.compile(
+    r"/\*\s*@dqf-lz62-bundle-begin\s*\*/(?P<json_body>[\s\S]*?)/\*\s*@dqf-lz62-bundle-end\s*\*/"
+)
+SINGLE_WORD_RE = re.compile(r"[A-Za-z0-9_-]{3,20}")
+SHARED_CSS_ARRAY_RE = re.compile(r"var\s+SHARED_CSS\s*=\s*(\[[\s\S]*?\])\s*\.join\(")
+STYLE_TAG_RE = re.compile(r"<style[^>]*>([\s\S]*?)</style>", re.IGNORECASE)
+MAIN_TAG_RE = re.compile(r"<main[^>]*>([\s\S]*?)</main>", re.IGNORECASE)
+SCRIPT_TAG_RE = re.compile(r"<script[^>]*>([\s\S]*?)</script>", re.IGNORECASE)
+
+LZ62_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+DEFAULT_TARGETS: List[Tuple[str, str]] = [
+    ("src/apps/rosetta_solver.template.html", "web/rosetta_solver.html"),
+    ("src/apps/dqf_core_bundle.template.js", "web/dqf_core.js"),
+    ("src/apps/dqf_suite_v12.template.html", "web/DQF_v12.30_Standalone_Suite.html"),
+]
+
+
+def crc16_ccitt_bytes(data: bytes) -> int:
+    crc = 0x8081
+    for b in data:
+        crc ^= (b & 0xFF) << 8
+        for _ in range(8):
+            if (crc & 0x8000) != 0:
+                crc = ((crc << 1) ^ 0x1021) & 0xFFFF
+            else:
+                crc = (crc << 1) & 0xFFFF
+    return crc & 0xFFFF
+
+
+def compute_bundle_chiral16_bytes(data: bytes) -> int:
+    crc = crc16_ccitt_bytes(data)
+    r65537 = 0
+    r257 = 0
+    for b in data:
+        bv = b & 0xFF
+        r65537 = (r65537 * 131 + bv) % 65537
+        r257 = (r257 * 131 + bv) % 257
+    fk = ((r65537 & 0xFFFF) ^ ((r257 & 0xFF) << 8)) & 0xFFFF
+    return (crc ^ fk) & 0xFFFF
+
+
+def pack_dqf_lz62_dict_body(raw_str: str) -> Tuple[List[str], str]:
+    if len(raw_str) < 24:
+        return [], raw_str
+    esc = raw_str.replace("~", "~~")
+    counts: Dict[str, int] = {}
+    tokens: List[Tuple[str, int, int]] = []
+    for m in SINGLE_WORD_RE.finditer(esc):
+        w = m.group(0)
+        if len(w) >= 4:
+            counts[w] = counts.get(w, 0) + 1
+        tokens.append((w, m.start(), m.end()))
+
+    for idx in range(len(tokens) - 1):
+        w_a, _sa, ea = tokens[idx]
+        w_b, sb, _eb = tokens[idx + 1]
+        if sb == ea + 1 and esc[ea] == " ":
+            bg = w_a + " " + w_b
+            if 8 <= len(bg) <= 28:
+                counts[bg] = counts.get(bg, 0) + 1
+
+    cands: List[Tuple[int, str]] = []
+    for kw, fq in counts.items():
+        if fq < 2:
+            continue
+        gain = (len(kw) - 2) * fq - (len(kw) + 4)
+        if gain > 2:
+            cands.append((gain, kw))
+    if not cands:
+        return [], raw_str
+    cands.sort(key=lambda item: (-item[0], item[1]))
+
+    dict_out: List[str] = []
+    body = esc
+    for _gain, target in cands:
+        if len(dict_out) >= 62:
+            break
+        parts = body.split(target)
+        hits = len(parts) - 1
+        real_gain = (len(target) - 2) * hits - (len(target) + 3)
+        if real_gain > 1:
+            slot_ch = LZ62_CHARS[len(dict_out)]
+            dict_out.append(target)
+            body = ("~" + slot_ch).join(parts)
+
+    if not dict_out:
+        return [], raw_str
+    return dict_out, body
+
+
+def _collect_tree_strings(node: Any, out: List[str]) -> None:
+    if isinstance(node, str):
+        out.append(node)
+    elif isinstance(node, list):
+        for item in node:
+            _collect_tree_strings(item, out)
+    elif isinstance(node, dict):
+        for val in node.values():
+            _collect_tree_strings(val, out)
+
+
+def _map_tree_strings(node: Any, dict_list: List[str]) -> Any:
+    if isinstance(node, str):
+        cur = node.replace("~", "~~")
+        for idx, word in enumerate(dict_list):
+            cur = cur.replace(word, "~" + LZ62_CHARS[idx])
+        return cur
+    if isinstance(node, list):
+        return [_map_tree_strings(item, dict_list) for item in node]
+    if isinstance(node, dict):
+        return {k: _map_tree_strings(v, dict_list) for k, v in node.items()}
+    return node
+
+
+def pack_dqf_bundle_json(raw_json_expr: str) -> Tuple[str, int, int, int, int]:
+    obj: Any = json.loads(raw_json_expr)
+    canonical_json = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+    raw_u8 = canonical_json.encode("utf-8")
+    source_u8 = raw_json_expr.encode("utf-8")
+    baseline_len = max(len(raw_u8), len(source_u8))
+    tag16 = compute_bundle_chiral16_bytes(raw_u8)
+
+    leaves: List[str] = []
+    _collect_tree_strings(obj, leaves)
+    dict_list, _joined_body = pack_dqf_lz62_dict_body("\n".join(leaves))
+    packed_tree = _map_tree_strings(obj, dict_list) if dict_list else obj
+
+    bundle: Dict[str, Any] = {
+        "v": 1,
+        "tag16": tag16,
+        "rawB": baseline_len,
+        "d": dict_list,
+        "t": packed_tree,
+    }
+    provisional_u8 = json.dumps(bundle, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    if len(provisional_u8) >= len(raw_u8) and dict_list:
+        bundle["d"] = []
+        bundle["t"] = obj
+        provisional_u8 = json.dumps(bundle, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+    pack_len = len(provisional_u8)
+    saved_bps = ((baseline_len - pack_len) * 10000 + (baseline_len // 2)) // baseline_len if baseline_len > pack_len else 0
+    bundle["packB"] = pack_len
+    bundle["savedBps"] = saved_bps
+    final_str = json.dumps(bundle, ensure_ascii=False, separators=(",", ":"))
+    return final_str, baseline_len, len(final_str.encode("utf-8")), saved_bps, tag16
+
+
+def _extract_shared_css(rel: str) -> str:
+    js_path = (REPO_ROOT / rel).resolve()
+    raw = js_path.read_text(encoding="utf-8")
+    m = SHARED_CSS_ARRAY_RE.search(raw)
+    if not m:
+        raise ValueError(f"SHARED_CSS array not found in {rel}")
+    arr: List[str] = json.loads(m.group(1))
+    return "\n".join(arr)
+
+
+def _extract_page_part(rel: str, part: str) -> str:
+    page_path = (REPO_ROOT / rel).resolve()
+    raw = page_path.read_text(encoding="utf-8")
+    if part == "css":
+        m = STYLE_TAG_RE.search(raw)
+        return m.group(1).strip() if m else ""
+    if part == "main":
+        m = MAIN_TAG_RE.search(raw)
+        if not m:
+            raise ValueError(f"<main> block not found in {rel}")
+        return m.group(1).strip()
+    if part == "js":
+        matches = list(SCRIPT_TAG_RE.finditer(raw))
+        if not matches:
+            raise ValueError(f"Inline <script> block not found in {rel}")
+        return matches[-1].group(1).strip()
+    raise ValueError(f"Unknown page part '{part}'")
+
+
+FULL_LINE_BLOCK_COMMENT_RE = re.compile(r"^[ \t]*/\*[\s\S]*?\*/[ \t]*$", re.MULTILINE)
+FULL_LINE_SLASH_COMMENT_RE = re.compile(r"^[ \t]*//[^\n]*$", re.MULTILINE)
+
+
+def _compact_js_brick_safe(src: str) -> str:
+    """Strips standalone comment lines, blank lines, and leading line indentation
+    when no template backticks are present — 100% safe for regexes, strings, and Function.toString()."""
+    if "`" in src:
+        return src.strip()
+    cleaned = FULL_LINE_BLOCK_COMMENT_RE.sub("", src)
+    cleaned = FULL_LINE_SLASH_COMMENT_RE.sub("", cleaned)
+    out_lines: List[str] = []
+    for ln in cleaned.splitlines():
+        s = ln.strip()
+        if s:
+            out_lines.append(s)
+    return "\n".join(out_lines)
+
+
+def compile_template(
+    template_path: pathlib.Path, out_path: pathlib.Path
+) -> Tuple[List[pathlib.Path], List[Tuple[int, int, int, int]]]:
+    raw_src = template_path.read_text(encoding="utf-8")
+    imported: List[pathlib.Path] = []
+    bundle_stats: List[Tuple[int, int, int, int]] = []
+
+    def _replace_import(match: re.Match[str]) -> str:
+        rel = match.group("rel").strip()
+        brick_path = (REPO_ROOT / rel).resolve()
+        if not brick_path.is_file():
+            raise FileNotFoundError(f"Missing @dqf-import brick: {rel} ({brick_path})")
+        imported.append(brick_path)
+        brick_src = _compact_js_brick_safe(brick_path.read_text(encoding="utf-8"))
+        return f"/* @dqf-brick {rel} ({len(brick_src)} B) */\n{brick_src}"
+
+    def _replace_shared_css(match: re.Match[str]) -> str:
+        rel = match.group("rel").strip()
+        return _extract_shared_css(rel)
+
+    def _replace_page_part(match: re.Match[str]) -> str:
+        part = match.group("part").strip()
+        rel = match.group("rel").strip()
+        return _extract_page_part(rel, part)
+
+    def _replace_bundle(match: re.Match[str]) -> str:
+        body = match.group("json_body").strip()
+        packed_json, raw_b, pack_b, saved_bps, tag16 = pack_dqf_bundle_json(body)
+        bundle_stats.append((raw_b, pack_b, saved_bps, tag16))
+        return packed_json
+
+    compiled = IMPORT_RE.sub(_replace_import, raw_src)
+    compiled = SHARED_CSS_RE.sub(_replace_shared_css, compiled)
+    compiled = PAGE_PART_RE.sub(_replace_page_part, compiled)
+    compiled = BUNDLE_RE.sub(_replace_bundle, compiled)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(compiled, encoding="utf-8")
+    return imported, bundle_stats
+
+
+def main(argv: List[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Compile modular DQF SISO bricks into standalone deliverables.")
+    parser.add_argument("--template", type=str, default="", help="Optional single template path (repo-relative)")
+    parser.add_argument("--out", type=str, default="", help="Optional output path (repo-relative)")
+    args = parser.parse_args(argv)
+
+    pairs = [(args.template, args.out)] if (args.template and args.out) else DEFAULT_TARGETS
+    audit_files: List[pathlib.Path] = [pathlib.Path(__file__).resolve()]
+
+    for tpl_rel, out_rel in pairs:
+        tpl_path = (REPO_ROOT / tpl_rel).resolve()
+        out_path = (REPO_ROOT / out_rel).resolve()
+        bricks, b_stats = compile_template(tpl_path, out_path)
+        for b in bricks:
+            if b not in audit_files:
+                audit_files.append(b)
+        if out_path not in audit_files:
+            audit_files.append(out_path)
+        bundle_msg = ""
+        if b_stats:
+            tot_raw = sum(s[0] for s in b_stats)
+            tot_pack = sum(s[1] for s in b_stats)
+            tag_hex = ", ".join(f"#{s[3]:04X}" for s in b_stats)
+            pct_whole = ((tot_raw - tot_pack) * 100) // max(1, tot_raw)
+            bundle_msg = f", {len(b_stats)} LZ62 bundle(s) {tot_raw:,}->{tot_pack:,} B (-{pct_whole}%, Chiral16 {tag_hex})"
+        print(f"[DQF BUILD] {tpl_rel} -> {out_rel} ({out_path.stat().st_size:,} B, {len(bricks)} SISO imports{bundle_msg})")
+
+    checked, violations = dqf_static_audit.audit_paths(audit_files, strict_float_literals=True)
+    if violations:
+        print(f"[DQF STATIC AUDIT FAIL] {len(violations)} violation(s) across {checked} file(s):", file=sys.stderr)
+        for v in violations:
+            print(f"  {v.filepath}:{v.line_no} [{v.rule_id}] token='{v.token}' -> {v.line_excerpt}", file=sys.stderr)
+        return 1
+
+    print(f"[DQF STATIC AUDIT PASS] {checked} file(s) verified (CORE+UI STRICT): BigInt=0, ContinuousMath=0, FloatLiteral=0, ExternalDeps=0.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

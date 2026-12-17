@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================================
- * DQF SHARED EXPERIMENTAL ENGINES & MODULAR SUITE RUNTIME v12.46
+ * DQF SHARED EXPERIMENTAL ENGINES & MODULAR SUITE RUNTIME v12.49
  * Works alongside unmodified `dqf_core.js` across:
  *   1. ladder.html      (Lean Ladder Walker & Phase-Lock Metrics)
  *   2. foundry.html     (Single Prime Foundry & Rosetta Inspector — No Canvas)
@@ -8,7 +8,7 @@
  *   4. fuzzer.html      (Autonomous Matrix Fuzzer)
  * ============================================================================ */
 (function initDQFSuiteV121(root) {
-  var SUITE_VERSION = "v12.46";
+  var SUITE_VERSION = "v12.49";
 
   function installExperimentalEngines(D) {
     if (!D) return;
@@ -3986,9 +3986,12 @@
     var cancelView = sabCancel ? new Int32Array(sabCancel) : null;
 
     function buildSrc() {
+      var kernelBoot = (root.DQFCore && typeof root.DQFCore.buildKernelSource === "function")
+        ? (root.DQFCore.buildKernelSource("self") + "\n")
+        : ("(" + IK.toString() + ")(self);\n");
       return (
         '"use strict";\n' +
-        '(' + IK.toString() + ')(self);\n' +
+        kernelBoot +
         '(' + installExperimentalEngines.toString() + ')(self.DQF);\n' +
         '(function(){\n' +
         '  var D = self.DQF;\n' +
@@ -4018,8 +4021,8 @@
         '      if (d.cmd === "decode_wire") {\n' +
         '        var rawW = D.hexToBytes(d.hex);\n' +
         '        if (rawW[0] === 0x03 && rawW[rawW.length - 1] === 0x9E) {\n' +
-        '          var m3 = D.decodeMersenneMode3(rawW);\n' +
-        '          self.postMessage({ type: "done", taskId: taskId, result: { text: "[MODE-3 MERSENNE VERIFIED ✓]\\nExponent P : " + m3.exponent.toLocaleString() + " (~" + m3.approxDigits.toLocaleString() + " digits)\\nPayload    : " + m3.payloadBits + " bits (" + (m3.exponent / m3.payloadBits).toFixed(1) + ":1)" } });\n' +
+        '          var m3 = D.decodeMersenneMode3(rawW), r10 = Math.trunc((m3.exponent * 10) / Math.max(1, m3.payloadBits));\n' +
+        '          self.postMessage({ type: "done", taskId: taskId, result: { text: "[MODE-3 MERSENNE VERIFIED ✓]\\nExponent P : " + m3.exponent.toLocaleString() + " (~" + m3.approxDigits.toLocaleString() + " digits)\\nPayload    : " + m3.payloadBits + " bits (" + Math.trunc(r10 / 10) + "." + (r10 % 10) + ":1)" } });\n' +
         '          return;\n' +
         '        }\n' +
         '        var dec = null, lErr = null;\n' +
@@ -4613,17 +4616,19 @@
             '<h1><span class="f-lbl" id="hdrPageFriendly">' + pDual.f + '</span><span class="t-sub" id="hdrPageTech">' + pDual.t + '</span></h1>' +
             '<div class="badges mono">' +
               '<a href="../index.html" class="badge b-em mono" style="text-decoration:none;" title="Return to DQF Suite Hub Menu">&larr; Suite Hub</a>' +
-              '<span id="libBadge" class="badge b-cyan">Core Lib: Checking...</span>' +
-              '<span id="poolBadge" class="badge b-amb">Pool: Standby</span>' +
-              '<span id="sieveBadge" class="badge b-vio">Sieve: 131K</span>' +
+              '<span id="libBadge" class="badge b-cyan" data-doc="siso_core">Core Lib: Checking...</span>' +
+              '<span id="poolBadge" class="badge b-amb" data-doc="wasm_alu">Pool: Standby</span>' +
+              '<span id="sieveBadge" class="badge b-vio" data-doc="rosetta_drum">Sieve: 131K</span>' +
               '<span class="badge mono" title="Non-Volatile Spintronic Architecture — USPTO Provisional Patent Application No. 64/109,394 (Filed 07/10/2026)">Patent Pending: 64/109,394</span>' +
               '<button type="button" id="btnLabelMode" class="badge b-cyan mono" style="cursor:pointer;" title="Press Alt+T to cycle Dual / Friendly / Technical headers">🏷️ Dual Labels (Alt+T)</button>' +
+              '<button type="button" id="btnSuiteXray" class="badge b-em mono" style="cursor:pointer;" title="Highlight 1-2-3 Spring Pull-Tab Self-Docs">⫶▸ 1-2-3 Docs</button>' +
+              '<button type="button" id="btnSuiteDrawer" class="badge b-cyan mono" style="cursor:pointer;" title="Toggle Non-Overlapping Side-Docked Reference Drawer (Alt+D or F1)">⇥ Manual (Alt+D)</button>' +
             '</div></div></div>' +
           '<nav class="tabs">' +
-            '<a class="nav-link' + (activePageId === "ladder" ? " active" : "") + '" href="./ladder.html"><span class="f-lbl">🪜 1. Prime Walker</span><span class="t-sub">Lean Ladder Lab</span></a>' +
-            '<a class="nav-link' + (activePageId === "foundry" ? " active" : "") + '" href="./foundry.html"><span class="f-lbl">⚡ 2. Prime Generator</span><span class="t-sub">Single Foundry</span></a>' +
-            '<a class="nav-link' + (activePageId === "vault" ? " active" : "") + '" href="./vault.html" id="navVaultLink"><span class="f-lbl">🪐 3. Healer &amp; 3D Scope (<span id="navVaultCnt">' + vCount + '</span>)</span><span class="t-sub">Vault &amp; Chiral16 ECC</span></a>' +
-            '<a class="nav-link' + (activePageId === "fuzzer" ? " active" : "") + '" href="./fuzzer.html"><span class="f-lbl">🤖 4. Auto-Benchmark</span><span class="t-sub">Matrix Fuzzer</span></a>' +
+            '<a class="nav-link' + (activePageId === "ladder" ? " active" : "") + '" href="./ladder.html" data-doc="suite_ladder"><span class="f-lbl">🪜 1. Prime Walker</span><span class="t-sub">Lean Ladder Lab</span></a>' +
+            '<a class="nav-link' + (activePageId === "foundry" ? " active" : "") + '" href="./foundry.html" data-doc="suite_foundry"><span class="f-lbl">⚡ 2. Prime Generator</span><span class="t-sub">Single Foundry</span></a>' +
+            '<a class="nav-link' + (activePageId === "vault" ? " active" : "") + '" href="./vault.html" id="navVaultLink" data-doc="suite_vault"><span class="f-lbl">🪐 3. Healer &amp; 3D Scope (<span id="navVaultCnt">' + vCount + '</span>)</span><span class="t-sub">Vault &amp; Chiral16 ECC</span></a>' +
+            '<a class="nav-link' + (activePageId === "fuzzer" ? " active" : "") + '" href="./fuzzer.html" data-doc="suite_fuzzer"><span class="f-lbl">🤖 4. Auto-Benchmark</span><span class="t-sub">Matrix Fuzzer</span></a>' +
           '</nav></div></header>';
     }
     function applyLabelMode(mode, showToast) {
@@ -4670,7 +4675,7 @@
       } catch (_) {}
     }
     function launch() {
-      if ($("libBadge")) { $("libBadge").textContent = "Core Lib v12.46 ✓"; $("libBadge").className = "badge b-em"; }
+      if ($("libBadge")) { $("libBadge").textContent = "Modular SISO v12.48 ✓"; $("libBadge").className = "badge b-em"; }
       var pool = createFifoWorkerPool(7);
       var vaultMgr = root.DQFCore.createVaultManager();
       function refreshNavCount() {
@@ -4688,7 +4693,7 @@
       }
       pool.boot().then(function (info) {
         if ($("poolBadge")) {
-          $("poolBadge").textContent = info.direct ? "Direct Mode ✓" : ("7-Worker Pool ✓ (" + info.ms.toFixed(0) + "ms)");
+          $("poolBadge").textContent = info.direct ? "Direct Mode ✓" : ("7-Worker Pool ✓ (" + Math.round(info.ms) + "ms)");
           $("poolBadge").className = "badge b-em";
         }
       });

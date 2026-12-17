@@ -564,11 +564,13 @@
       var n = st.rungs.length;
       $("mRungs").textContent = String(n);
       if (!n) return;
-      $("mPhaseLock").textContent = Math.round((st.sniperLocks / n) * 100) + "% (" + st.sniperLocks + "/" + n + ")";
-      $("mMeanMr").textContent = (st.sumMr / n).toFixed(1) + " MR (" + st.oneShots + "× 1-MR" + (st.hotSaves ? " • " + st.hotSaves + "🔥" : "") + ")";
-      $("mWireLock").textContent = Math.round((st.le56Cnt / n) * 100) + "% ≤56b";
-      var sec = Math.max(0.001, st.sumMs / 1000);
-      $("mRate").textContent = (n / sec).toFixed(2) + " p/s • " + vaultMgr.formatMs(st.sumMs / n) + "/p";
+      $("mPhaseLock").textContent = Math.round((st.sniperLocks * 100) / n) + "% (" + st.sniperLocks + "/" + n + ")";
+      var mrX10 = Math.trunc((st.sumMr * 10 + Math.trunc(n / 2)) / n);
+      $("mMeanMr").textContent = Math.trunc(mrX10 / 10) + "." + (mrX10 % 10) + " MR (" + st.oneShots + "× 1-MR" + (st.hotSaves ? " • " + st.hotSaves + "🔥" : "") + ")";
+      $("mWireLock").textContent = Math.round((st.le56Cnt * 100) / n) + "% ≤56b";
+      var msTot = Math.max(1, Math.round(st.sumMs));
+      var rateX100 = Math.trunc((n * 100000 + Math.trunc(msTot / 2)) / msTot);
+      $("mRate").textContent = Math.trunc(rateX100 / 100) + "." + String(rateX100 % 100).padStart(2, "0") + " p/s • " + vaultMgr.formatMs(Math.trunc(msTot / n)) + "/p";
       if (st.anchor) {
         var dStr = (st.anchor.lastDelta >= 0 ? "+" : "") + st.anchor.lastDelta;
         $("mAnchor").textContent = "t=" + st.anchor.tStep + " (" + dStr + ")";
@@ -613,27 +615,28 @@
           var dcSeries = dqfSqueezeDcZ2Series(win32);
           var dcLatestZ2 = [0, 0];
           for (var pi = 0; pi < nw; pi++) {
-            var rr = win32[pi], px = (nw === 1 ? 240 : (x0 + pi * dx)).toFixed(1);
+            var rr = win32[pi], pxNum = nw === 1 ? 240 : Math.round(x0 + pi * dx), px = String(pxNum);
             var ac20 = chiralAmp20Of(rr);
             var dcZ2 = dcSeries[pi];
             dcLatestZ2 = dcZ2;
             var dcCentiPi = D.dcZ2ToCenti(dcZ2[0], dcZ2[1]);
             var yAc = String(32 - ac20);
-            var yDc = (32 - dcCentiPi / 5).toFixed(1);
+            var yDc = String(32 - Math.round(dcCentiPi / 5));
             acPts.push(px + "," + yAc);
             dcPts.push(px + "," + yDc);
             var dCol = !rr.isSniper ? "#fb7185" : (rr.typeId === 2 ? "#22d3ee" : (rr.typeId === 3 ? "#fbbf24" : (rr.typeId === 4 ? "#c084fc" : "#34d399")));
             if (rr.isSniper) dots.push("<circle cx=\"" + px + "\" cy=\"" + yAc + "\" r=\"3\" fill=\"" + dCol + "\"/>");
-            else dots.push("<circle cx=\"" + px + "\" cy=\"" + yAc + "\" r=\"3.5\" fill=\"none\" stroke=\"#fb7185\" stroke-width=\"1.6\"/>");
+            else dots.push("<circle cx=\"" + px + "\" cy=\"" + yAc + "\" r=\"4\" fill=\"none\" stroke=\"#fb7185\" stroke-width=\"2\"/>");
             // Bottom panel: PFD signed phase error bar (y=92 center, +-24px range, clipped at +-32 steps)
             var eClip = rr.isSniper ? Math.max(-32, Math.min(32, rr.signedDrift || 0)) : 32;
-            var bh = Math.max(2, Math.abs(eClip) * 0.72).toFixed(1);
-            var by = rr.isSniper ? (eClip >= 0 ? (92 - Number(bh)).toFixed(1) : "92") : "68";
+            var bhNum = Math.max(2, Math.trunc((Math.abs(eClip) * 72 + 50) / 100));
+            var bh = String(bhNum);
+            var by = rr.isSniper ? (eClip >= 0 ? String(92 - bhNum) : "92") : "68";
             var bCol = rr.isSniper ? (Math.abs(rr.signedDrift || 0) <= 4 ? "#34d399" : "#22d3ee") : "#fb7185";
             var bhUse = rr.isSniper ? bh : "48";
-            bars.push("<rect x=\"" + (Number(px) - 2.5).toFixed(1) + "\" y=\"" + by + "\" width=\"5\" height=\"" + bhUse + "\" rx=\"1\" fill=\"" + bCol + "\" opacity=\"" + (rr.isSniper ? "0.75" : "0.55") + "\"/>");
+            bars.push("<rect x=\"" + (pxNum - 2) + "\" y=\"" + by + "\" width=\"5\" height=\"" + bhUse + "\" rx=\"1\" fill=\"" + bCol + "\" opacity=\"" + (rr.isSniper ? "0.75" : "0.55") + "\"/>");
             var iv = Math.max(-32, Math.min(32, rr.intErr || 0));
-            intPts.push(px + "," + (92 - iv * 0.68).toFixed(1));
+            intPts.push(px + "," + (92 - Math.trunc((iv * 68) / 100)));
           }
           var dcCenti = D.dcZ2ToCenti(dcLatestZ2[0], dcLatestZ2[1]);
           var dcAbsCenti = Math.abs(dcCenti);

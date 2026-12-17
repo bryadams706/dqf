@@ -1,1402 +1,4027 @@
-"use strict";
 /* ============================================================================
- * DQF CORE LIBRARY v12.46 (dqf_core.js — 100% Zero-BigInt Discrete Architecture)
- *   - Tier 1 : NafRho (Int32Array/Int8Array Sparse rho-Shells + O(D_snap) Chiral16)
- *   - Tier 2A: WasmALU (Inline Zero-Compiler WASM i64 Karatsuba + MontPow + SL2-Lucas)
- *   - Tier 2B: ProthNTT (Self-Seeded 0x40 Proth-NTT < 94,906,265 for Ultra-High-Bit)
- *   - ZInt   : Signed Uint32Array Arbitrary-Precision Integer Algebra + Base-10^6 Readout
- *   - Stateless Chiral16 Wire Codec (0x00..0x56), Shared 67.1M Sieve, 7-Worker Pool & Vault
- *   * ZERO BigInt tokens, ZERO BigInt() calls, ZERO continuous/transcendental float math!
+ * web/dqf_core.js — Compiled Modular SISO Core Bundle (DQF v12.49)
+ * Generated reproducibly from modular `src/` SISO bricks by `tools/build_standalone.py`.
+ * DO NOT EDIT DIRECTLY — edit the individual SISO cartridges in `src/*.js`.
+ * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0.
  * ============================================================================ */
-(function initDQFCoreFactory(root) {
-  function installKernel(env) {
-    // ========================================================================
-    // 1. Tier-2A: Inline Zero-Compiler Discrete WebAssembly i64 Register ALU
-    // ========================================================================
-    function ulebWasm(v) { var o = []; do { var b = v & 0x7f; v >>>= 7; if (v) b |= 0x80; o.push(b); } while (v); return o; }
-    function secWasm(id, body) { return [id].concat(ulebWasm(body.length), body); }
-    function strBytesWasm(s) { var a = [s.length]; for (var i = 0; i < s.length; i++) a.push(s.charCodeAt(i)); return a; }
+/* @dqf-brick src/siso_bus.js (5509 B) */
+(function initDqfSisoBusModule(root) {
+"use strict";
+function install_siso_bus(DQF) {
+var bricks = Object.create(null);
+var brickOrder = [];
+var installers = [install_siso_bus];
+function deepEq(a, b) {
+if (a === b) return true;
+if (!a || !b) return false;
+if (typeof a.eq === "function") return Boolean(a.eq(b));
+if (Array.isArray(a) && Array.isArray(b)) {
+if (a.length !== b.length) return false;
+for (var i = 0; i < a.length; i++) if (!deepEq(a[i], b[i])) return false;
+return true;
+}
+if (ArrayBuffer.isView(a) && ArrayBuffer.isView(b)) {
+if (a.length !== b.length) return false;
+for (var j = 0; j < a.length; j++) if (a[j] !== b[j]) return false;
+return true;
+}
+return JSON.stringify(a) === JSON.stringify(b);
+}
+function assertSisoBrick(brick) {
+if (!brick || typeof brick.id !== "string" || !brick.id) {
+throw new Error("SISO brick missing string 'id'.");
+}
+var isCodec = (typeof brick.encode === "function" && typeof brick.decode === "function");
+var isStepper = (typeof brick.stepFwd === "function" && typeof brick.stepRev === "function");
+if (!isCodec && !isStepper) {
+throw new Error("SISO brick '" + brick.id + "' must expose (encode & decode) or (stepFwd & stepRev).");
+}
+if (typeof brick.verify !== "function") {
+throw new Error("SISO brick '" + brick.id + "' must expose deterministic verify().");
+}
+return brick;
+}
+function registerBrick(brick, optInstallerFn) {
+assertSisoBrick(brick);
+if (!bricks[brick.id]) brickOrder.push(brick.id);
+bricks[brick.id] = brick;
+if (typeof optInstallerFn === "function" && installers.indexOf(optInstallerFn) < 0) {
+installers.push(optInstallerFn);
+}
+return brick;
+}
+function useInstaller(installerFn) {
+if (typeof installerFn !== "function") throw new Error("Expected brick installer function.");
+if (installers.indexOf(installerFn) < 0) installers.push(installerFn);
+installerFn(DQF);
+return DQF;
+}
+function pipe(pipeId, stages, eqFn) {
+if (!Array.isArray(stages) || stages.length === 0) {
+throw new Error("DQF.pipe('" + pipeId + "') requires >= 1 SISO stages.");
+}
+for (var i = 0; i < stages.length; i++) {
+var st = stages[i];
+if (!st || typeof st.encode !== "function" || typeof st.decode !== "function") {
+throw new Error("DQF.pipe('" + pipeId + "') stage " + i + " must expose encode() & decode().");
+}
+}
+var cmpEq = eqFn || deepEq;
+function encode(input) {
+var cur = input;
+for (var k = 0; k < stages.length; k++) cur = stages[k].encode(cur);
+return cur;
+}
+function decode(wire) {
+var cur = wire;
+for (var k = stages.length - 1; k >= 0; k--) cur = stages[k].decode(cur);
+return cur;
+}
+function trace(input) {
+var fwdStates = [input];
+var cur = input;
+for (var k = 0; k < stages.length; k++) {
+cur = stages[k].encode(cur);
+fwdStates.push(cur);
+}
+var revCur = cur;
+var seams = [];
+var brokenStage = null;
+for (var r = stages.length - 1; r >= 0; r--) {
+var afterEncode = revCur;
+revCur = stages[r].decode(afterEncode);
+var expectedBefore = fwdStates[r];
+var ok = cmpEq(revCur, expectedBefore);
+if (!ok && brokenStage === null) brokenStage = stages[r].id || ("stage_" + r);
+seams.unshift({
+index: r,
+stageId: stages[r].id || ("stage_" + r),
+ok: ok,
+input: expectedBefore,
+encoded: afterEncode,
+decoded: revCur
+});
+}
+return {
+pipeId: pipeId,
+ok: brokenStage === null,
+brokenStage: brokenStage,
+output: fwdStates[fwdStates.length - 1],
+recovered: revCur,
+seams: seams
+};
+}
+function verify(sampleInputs) {
+for (var k = 0; k < stages.length; k++) {
+if (typeof stages[k].verify === "function" && !stages[k].verify()) {
+return false;
+}
+}
+if (Array.isArray(sampleInputs)) {
+for (var s = 0; s < sampleInputs.length; s++) {
+var tr = trace(sampleInputs[s]);
+if (!tr.ok) return false;
+}
+}
+return true;
+}
+return assertSisoBrick({
+id: pipeId,
+stages: stages.slice(),
+encode: encode,
+decode: decode,
+trace: trace,
+verify: verify
+});
+}
+function verifyAll() {
+var t0 = Date.now();
+var results = [];
+var allOk = true;
+for (var i = 0; i < brickOrder.length; i++) {
+var id = brickOrder[i];
+var b = bricks[id];
+var ok = false;
+var errMsg = "";
+try {
+ok = Boolean(b.verify());
+} catch (err) {
+ok = false;
+errMsg = err && err.message ? err.message : String(err);
+}
+if (!ok) allOk = false;
+results.push({ id: id, ok: ok, error: errMsg });
+}
+return { allOk: allOk, elapsedMs: Date.now() - t0, count: results.length, results: results };
+}
+function buildWorkerSource(optInstallerList, workerMainFn) {
+var list = optInstallerList || installers;
+var chunks = ['"use strict";', "var DQF = {};"];
+for (var i = 0; i < list.length; i++) {
+chunks.push("(" + list[i].toString() + ")(DQF);");
+}
+if (typeof workerMainFn === "function") {
+chunks.push("(" + workerMainFn.toString() + ")(self, DQF);");
+}
+return chunks.join("\n");
+}
+DQF.bricks = bricks;
+DQF.brickOrder = brickOrder;
+DQF.installers = installers;
+DQF.deepEq = deepEq;
+DQF.assertSisoBrick = assertSisoBrick;
+DQF.registerBrick = registerBrick;
+DQF.use = useInstaller;
+DQF.pipe = pipe;
+DQF.verifyAll = verifyAll;
+DQF.buildWorkerSource = buildWorkerSource;
+return DQF;
+}
+function createDQF(optInstallers) {
+var DQF = {};
+install_siso_bus(DQF);
+if (Array.isArray(optInstallers)) {
+for (var i = 0; i < optInstallers.length; i++) DQF.use(optInstallers[i]);
+}
+return DQF;
+}
+root.DQF = root.DQF || {};
+install_siso_bus(root.DQF);
+root.DQF.install_siso_bus = install_siso_bus;
+root.DQF.createDQF = createDQF;
+if (typeof module !== "undefined" && module.exports) {
+module.exports = { install_siso_bus: install_siso_bus, createDQF: createDQF };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/z2_alu.js (9844 B) */
+(function initDqfZ2AluModule(root) {
+"use strict";
+function install_z2_alu(DQF) {
+var CEIL_SQ53 = 94906265;           // floor(sqrt(2^53 - 1))
+var MAX_SAFE_INT = 9007199254740991; // 2^53 - 1
+var CHUNK15 = 32768;                // 2^15 for 3-limb overflow-proof 53-bit squaring
+function fitsSq53(a, b) {
+return (
+typeof a === "number" && typeof b === "number" &&
+Number.isInteger(a) && Number.isInteger(b) &&
+a >= -CEIL_SQ53 && a <= CEIL_SQ53 &&
+b >= -CEIL_SQ53 && b <= CEIL_SQ53
+);
+}
+function guardSq53(a, b) {
+if (!fitsSq53(a, b)) {
+throw new RangeError("53-bit square ceiling 94,906,265 exceeded (" + a + ", " + b + ") — attach zint_wasm brick.");
+}
+}
+function mulA(a, b, c, d) { return a * c + 2 * b * d; }
+function mulB(a, b, c, d) { return a * d + b * c; }
+function norm53(a, b) {
+guardSq53(a, b);
+return a * a - 2 * (b * b);
+}
+function addInto(buf, off, a, b, c, d) {
+buf[off] = (a + c) | 0;
+buf[off + 1] = (b + d) | 0;
+}
+function subInto(buf, off, a, b, c, d) {
+buf[off] = (a - c) | 0;
+buf[off + 1] = (b - d) | 0;
+}
+function mulInto(buf, off, a, b, c, d) {
+buf[off] = (Math.imul(a, c) + (Math.imul(b, d) << 1)) | 0;
+buf[off + 1] = (Math.imul(a, d) + Math.imul(b, c)) | 0;
+}
+function p0Into(buf, off, aEven, b) {
+buf[off] = b | 0;
+buf[off + 1] = aEven >> 1;
+}
+function p0InvInto(buf, off, a, b) {
+buf[off] = (b << 1) | 0;
+buf[off + 1] = a | 0;
+}
+function isZIntObj(x) {
+return Boolean(x && typeof x === "object" && x.d instanceof Uint32Array);
+}
+function add(p, q) {
+var a = p[0], b = p[1], c = q[0], d = q[1];
+if (!isZIntObj(a) && !isZIntObj(b) && !isZIntObj(c) && !isZIntObj(d)) {
+var sa = a + c, sb = b + d;
+if (Math.abs(sa) <= MAX_SAFE_INT && Math.abs(sb) <= MAX_SAFE_INT) return [sa, sb];
+}
+if (DQF.zint) {
+var Z = DQF.zint;
+return [Z.from(a).add(Z.from(c)), Z.from(b).add(Z.from(d))];
+}
+throw new RangeError("53-bit addition overflow — attach zint_wasm brick.");
+}
+function sub(p, q) {
+var a = p[0], b = p[1], c = q[0], d = q[1];
+if (!isZIntObj(a) && !isZIntObj(b) && !isZIntObj(c) && !isZIntObj(d)) {
+var da = a - c, db = b - d;
+if (Math.abs(da) <= MAX_SAFE_INT && Math.abs(db) <= MAX_SAFE_INT) return [da, db];
+}
+if (DQF.zint) {
+var Z = DQF.zint;
+return [Z.from(a).sub(Z.from(c)), Z.from(b).sub(Z.from(d))];
+}
+throw new RangeError("53-bit subtraction overflow — attach zint_wasm brick.");
+}
+function conj(p) {
+var a = p[0], b = p[1];
+if (isZIntObj(b)) return [a, b.neg()];
+return [a, b === 0 ? 0 : -b];
+}
+function mul(p, q) {
+var a = p[0], b = p[1], c = q[0], d = q[1];
+if (fitsSq53(a, b) && fitsSq53(c, d)) {
+var ra = a * c + 2 * b * d;
+var rb = a * d + b * c;
+if (Math.abs(ra) <= MAX_SAFE_INT && Math.abs(rb) <= MAX_SAFE_INT) return [ra, rb];
+}
+if (DQF.zint) return DQF.zint.mulZ2(p, q);
+guardSq53(a, b);
+guardSq53(c, d);
+throw new RangeError("53-bit product overflow — attach zint_wasm brick.");
+}
+function norm(p) {
+var a = p[0], b = p[1];
+if (fitsSq53(a, b)) return a * a - 2 * (b * b);
+if (DQF.zint) return DQF.zint.normZ2(p);
+guardSq53(a, b);
+return 0;
+}
+function p0Step(p) {
+var a = p[0], b = p[1];
+if (isZIntObj(a) || isZIntObj(b)) {
+var Z = DQF.zint;
+var az = Z.from(a), bz = Z.from(b);
+if (az.isOdd()) throw new Error("p0Step requires even a.");
+return [bz, az.shr(1)];
+}
+if ((a & 1) !== 0) throw new Error("p0Step requires even a.");
+return [b, Math.trunc((a - (a < 0 ? (a & 1) : 0)) / 2)];
+}
+function p0InvStep(p) {
+var a = p[0], b = p[1];
+if (isZIntObj(a) || isZIntObj(b)) {
+var Z = DQF.zint;
+return [Z.from(b).shl(1), Z.from(a)];
+}
+var twoB = 2 * b;
+if (Math.abs(twoB) > MAX_SAFE_INT) {
+if (DQF.zint) return [DQF.zint.from(b).shl(1), DQF.zint.from(a)];
+throw new RangeError("53-bit p0InvStep overflow — attach zint_wasm brick.");
+}
+return [twoB, a];
+}
+var _sqA = new Int32Array(8), _sqB = new Int32Array(8);
+function sqr53To15Limbs(magIn, shlOne, out) {
+var m = magIn;
+var x0 = m % CHUNK15; m = Math.trunc(m / CHUNK15);
+var x1 = m % CHUNK15; m = Math.trunc(m / CHUNK15);
+var x2 = m % CHUNK15;
+var x3 = Math.trunc(m / CHUNK15); // up to 8 bits for 53-bit integers
+var mulK = shlOne ? 2 : 1;
+var c0 = mulK * x0 * x0;
+var c1 = mulK * (2 * x0 * x1);
+var c2 = mulK * (2 * x0 * x2 + x1 * x1);
+var c3 = mulK * (2 * x0 * x3 + 2 * x1 * x2);
+var c4 = mulK * (2 * x1 * x3 + x2 * x2);
+var c5 = mulK * (2 * x2 * x3);
+var c6 = mulK * (x3 * x3);
+var raw = [c0, c1, c2, c3, c4, c5, c6, 0];
+var carry = 0;
+for (var i = 0; i < 8; i++) {
+var v = raw[i] + carry;
+out[i] = v % CHUNK15;
+carry = Math.trunc(v / CHUNK15);
+}
+}
+function cmpZ2(a, b, c, d) {
+if (isZIntObj(a) || isZIntObj(b) || isZIntObj(c) || isZIntObj(d)) {
+var Z = DQF.zint;
+var daZ = Z.from(a).sub(Z.from(c)), dbZ = Z.from(b).sub(Z.from(d));
+if (daZ.isZero() && dbZ.isZero()) return 0;
+if (!daZ.isNeg() && !dbZ.isNeg()) return 1;
+if (!daZ.isPos() && !dbZ.isPos()) return -1;
+var nZ = daZ.sqr().sub(dbZ.sqr().shl(1));
+if (nZ.isZero()) return 0;
+return daZ.isPos() ? (nZ.isPos() ? 1 : -1) : (nZ.isNeg() ? 1 : -1);
+}
+var da = a - c, db = b - d;
+if (da === 0 && db === 0) return 0;
+if (da >= 0 && db >= 0) return 1;
+if (da <= 0 && db <= 0) return -1;
+if (Math.abs(da) <= 67108863 && Math.abs(db) <= 67108863) {
+var nFast = da * da - 2 * db * db;
+if (nFast === 0) return 0;
+return da > 0 ? (nFast > 0 ? 1 : -1) : (nFast < 0 ? 1 : -1);
+}
+if (Math.abs(da) <= MAX_SAFE_INT && Math.abs(db) <= MAX_SAFE_INT) {
+sqr53To15Limbs(Math.abs(da), false, _sqA);
+sqr53To15Limbs(Math.abs(db), true, _sqB);
+var sgnNorm = 0;
+for (var k = 7; k >= 0; k--) {
+if (_sqA[k] !== _sqB[k]) { sgnNorm = _sqA[k] > _sqB[k] ? 1 : -1; break; }
+}
+if (sgnNorm === 0) return 0;
+return da > 0 ? sgnNorm : -sgnNorm;
+}
+if (DQF.zint) return cmpZ2(DQF.zint.from(a), DQF.zint.from(b), DQF.zint.from(c), DQF.zint.from(d));
+throw new RangeError("cmpZ2 difference exceeds 53-bit integer range — attach zint_wasm brick.");
+}
+function isqrt53(n) {
+if (n <= 0) return 0;
+var rem = Math.trunc(n), res = 0, bit = 4503599627370496; // 2^52
+while (bit > rem) bit = Math.trunc(bit / 4);
+while (bit !== 0) {
+if (rem >= res + bit) {
+rem -= res + bit;
+res = Math.trunc(res / 2) + bit;
+} else {
+res = Math.trunc(res / 2);
+}
+bit = Math.trunc(bit / 4);
+}
+return res;
+}
+function silverStepExact(span) {
+var sp = Math.max(0, Math.trunc(span));
+if (sp === 0) return 0;
+if (sp > 33554431) throw new RangeError("silverStepExact span > 33,554,431 exceeds 53-bit 8*span^2 bound.");
+var x = isqrt53(8 * sp * sp);
+return ((x + 1) >> 1) - sp;
+}
+function ratioBps(num, den) {
+if (den === 0) return 0;
+return Math.trunc((Math.trunc(num) * 10000 + (Math.trunc(den) >> 1)) / Math.trunc(den));
+}
+var UNITY_4TAPS = [
+{ id: "tap0", label: "Primary (2,-1)", z2: [2, -1], bps: 5858 },
+{ id: "tap1", label: "Buffer (-4,3)", z2: [-4, 3], bps: 2426 },
+{ id: "tap2", label: "Modulator (10,-7)", z2: [10, -7], bps: 1005 },
+{ id: "tap3", label: "Kernel (-7,5)", z2: [-7, 5], bps: 711 }
+];
+function splitUnity4Tap(totalUnits) {
+var tot = Math.trunc(totalUnits);
+var t0 = Math.trunc((tot * 5858) / 10000);
+var t1 = Math.trunc((tot * 2426) / 10000);
+var t2 = Math.trunc((tot * 1005) / 10000);
+var t3 = tot - (t0 + t1 + t2);
+return [t0, t1, t2, t3];
+}
+function allocateUnity4Tap(totalUnits, optRoles) {
+var tot = Math.trunc(totalUnits);
+var half = tot >= 0 ? 5000 : -5000;
+var roles = Array.isArray(optRoles) ? optRoles : null;
+var used = 0;
+var taps = [];
+for (var i = 0; i < 4; i++) {
+var meta = UNITY_4TAPS[i];
+var units = (i < 3) ? Math.trunc((tot * meta.bps + half) / 10000) : (tot - used);
+if (i < 3) used += units;
+taps.push({
+id: meta.id,
+label: meta.label,
+role: (roles && roles[i] !== undefined) ? String(roles[i]) : meta.label,
+z2: [meta.z2[0], meta.z2[1]],
+bps: meta.bps,
+units: units
+});
+}
+return {
+totalUnits: tot,
+residue: tot - (taps[0].units + taps[1].units + taps[2].units + taps[3].units),
+taps: taps
+};
+}
+var p0Brick = {
+id: "z2.p0_quadrature",
+encode: p0Step,
+decode: p0InvStep,
+verify: function () {
+var r = p0InvStep(p0Step([38, -25]));
+if (r[0] !== 38 || r[1] !== -25) return false;
+var s = add(add([2, -1], [-4, 3]), add([10, -7], [-7, 5]));
+if (s[0] !== 1 || s[1] !== 0) return false;
+var bps = splitUnity4Tap(10000);
+if (bps[0] + bps[1] + bps[2] + bps[3] !== 10000) return false;
+var alloc = allocateUnity4Tap(1000);
+if (alloc.residue !== 0 || alloc.taps[0].units !== 586 || alloc.taps[1].units !== 243 || alloc.taps[2].units !== 101 || alloc.taps[3].units !== 70) return false;
+if (cmpZ2(94906265, 0, 0, 67108864) !== -1) return false;
+if (cmpZ2(94906265, 0, 0, 67108863) !== 1) return false;
+if (silverStepExact(10000) !== 4142) return false;
+return true;
+}
+};
+var pellBrick = {
+id: "z2.p6_pell_unit",
+encode: function (p) { return mul(p, [-1, 1]); },
+decode: function (p) { return mul(p, [1, 1]); },
+verify: function () {
+var fwd = mul([17, 12], [-1, 1]); // (7, 5), N = -1
+var rev = mul(fwd, [1, 1]);
+return fwd[0] === 7 && fwd[1] === 5 && rev[0] === 17 && rev[1] === 12;
+}
+};
+DQF.z2 = {
+CEIL_SQ53: CEIL_SQ53,
+MAX_SAFE_INT: MAX_SAFE_INT,
+fitsSq53: fitsSq53,
+guardSq53: guardSq53,
+mulA: mulA,
+mulB: mulB,
+norm53: norm53,
+addInto: addInto,
+subInto: subInto,
+mulInto: mulInto,
+p0Into: p0Into,
+p0InvInto: p0InvInto,
+add: add,
+sub: sub,
+mul: mul,
+conj: conj,
+norm: norm,
+p0Step: p0Step,
+p0InvStep: p0InvStep,
+cmpZ2: cmpZ2,
+isqrt53: isqrt53,
+silverStepExact: silverStepExact,
+ratioBps: ratioBps,
+UNITY_4TAPS: UNITY_4TAPS,
+splitUnity4Tap: splitUnity4Tap,
+allocateUnity4Tap: allocateUnity4Tap,
+p0Brick: p0Brick,
+pellBrick: pellBrick
+};
+if (typeof DQF.registerBrick === "function") {
+DQF.registerBrick(p0Brick, install_z2_alu);
+DQF.registerBrick(pellBrick, install_z2_alu);
+}
+return DQF;
+}
+if (root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_z2_alu);
+}
+if (root.DQF) root.DQF.install_z2_alu = install_z2_alu;
+if (typeof module !== "undefined" && module.exports) {
+module.exports = { install_z2_alu: install_z2_alu };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/zint_wasm.js (53807 B) */
+(function initDqfZIntWasmModule(root) {
+"use strict";
+function install_zint_wasm(DQF) {
+var TWO16 = 65536;
+var TWO32 = 4294967296;
+var EMPTY_U32 = new Uint32Array(0);
+function ulebWasm(v) { var o = []; do { var b = v & 0x7f; v >>>= 7; if (v) b |= 0x80; o.push(b); } while (v); return o; }
+function secWasm(id, body) { return [id].concat(ulebWasm(body.length), body); }
+function strBytesWasm(s) { var a = [s.length]; for (var i = 0; i < s.length; i++) a.push(s.charCodeAt(i)); return a; }
+function buildWasmALU() {
+if (typeof WebAssembly === "undefined") return null;
+var I32 = 0x7f, I64 = 0x7e;
+var OP = {
+block: 0x02, loop: 0x03, if_: 0x04, else_: 0x05, end: 0x0b,
+br: 0x0c, br_if: 0x0d, ret: 0x0f, call: 0x10,
+get: 0x20, set: 0x21, tee: 0x22,
+i32_load: 0x28, i64_load: 0x29, i64_load32_s: 0x34, i64_load32_u: 0x35,
+i32_store: 0x36, i64_store: 0x37, i64_store32: 0x3e,
+i32_const: 0x41, i64_const: 0x42,
+i32_eqz: 0x45, i32_eq: 0x46, i32_ne: 0x47, i32_lt_s: 0x48,
+i32_le_u: 0x4d, i32_ge_u: 0x4f, i64_eqz: 0x50,
+i32_add: 0x6a, i32_sub: 0x6b, i32_mul: 0x6c, i32_and: 0x71, i32_or: 0x72,
+i32_shl: 0x74, i32_shr_u: 0x76,
+i64_add: 0x7c, i64_sub: 0x7d, i64_mul: 0x7e, i64_shl: 0x86, i64_shr_s: 0x87, i64_shr_u: 0x88,
+i32_wrap_i64: 0xa7, i64_extend_i32_u: 0xad
+};
+var types = secWasm(1, [
+6,
+0x60, 5, I32, I32, I32, I32, I32, 0,
+0x60, 3, I32, I32, I32, 0,
+0x60, 6, I32, I32, I32, I32, I32, I32, 0,
+0x60, 8, I32, I32, I32, I32, I32, I32, I32, I32, 0,
+0x60, 10, I32, I32, I32, I32, I32, I32, I32, I32, I32, I32, 0,
+0x60, 11, I32, I32, I32, I32, I32, I32, I32, I32, I32, I32, I32, 0
+]);
+var funcs = secWasm(3, [12, 0, 1, 0, 0, 2, 2, 3, 0, 0, 4, 3, 5]);
+var mems = secWasm(5, [1, 0, 8]); // 8 pages = 512 KB flat register RAM
+var exps = secWasm(7, [13].concat(
+strBytesWasm("mem"), [2, 0],
+strBytesWasm("mulBase"), [0, 0],
+strBytesWasm("sqrBase"), [0, 1],
+strBytesWasm("karSqr"), [0, 2],
+strBytesWasm("karMul"), [0, 3],
+strBytesWasm("montRedc"), [0, 4],
+strBytesWasm("montSqr"), [0, 5],
+strBytesWasm("montMul"), [0, 6],
+strBytesWasm("modAdd"), [0, 7],
+strBytesWasm("modSub"), [0, 8],
+strBytesWasm("montPow"), [0, 9],
+strBytesWasm("montSqrChain"), [0, 10],
+strBytesWasm("sl2LucasChain"), [0, 11]
+));
+function encFn(localDecls, codeArr) {
+var b = [localDecls.length];
+for (var i = 0; i < localDecls.length; i++) b.push.apply(b, ulebWasm(localDecls[i][0]).concat([localDecls[i][1]]));
+b.push.apply(b, codeArr);
+b.push(OP.end);
+return ulebWasm(b.length).concat(b);
+}
+var f0 = [
+OP.get, 1, OP.get, 3, OP.i32_add, OP.set, 7, OP.i32_const, 0, OP.set, 5,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 5, OP.get, 7, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 4, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_const, 0, OP.i32_store, 2, 0,
+OP.get, 5, OP.i32_const, 1, OP.i32_add, OP.set, 5, OP.br, 0,
+OP.end, OP.end,
+OP.i32_const, 0, OP.set, 5,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 5, OP.get, 1, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 0, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.tee, 9,
+OP.i64_eqz, OP.if_, 0x40, OP.else_,
+OP.i64_const, 0, OP.set, 10, OP.i32_const, 0, OP.set, 6,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 6, OP.get, 3, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 4, OP.get, 5, OP.get, 6, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 8,
+OP.get, 8, OP.i64_load32_u, 2, 0,
+OP.get, 9, OP.get, 2, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_mul,
+OP.i64_add, OP.get, 10, OP.i64_add, OP.set, 10,
+OP.get, 8, OP.get, 10, OP.i64_store32, 2, 0,
+OP.get, 10, OP.i64_const, 32, OP.i64_shr_u, OP.set, 10,
+OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
+OP.end, OP.end,
+OP.get, 4, OP.get, 5, OP.get, 3, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 10, OP.i64_store32, 2, 0,
+OP.end,
+OP.get, 5, OP.i32_const, 1, OP.i32_add, OP.set, 5, OP.br, 0,
+OP.end, OP.end
+];
+var f1 = [
+OP.get, 1, OP.i32_const, 1, OP.i32_shl, OP.set, 5, OP.i32_const, 0, OP.set, 3,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 3, OP.get, 5, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 2, OP.get, 3, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_const, 0, OP.i32_store, 2, 0,
+OP.get, 3, OP.i32_const, 1, OP.i32_add, OP.set, 3, OP.br, 0,
+OP.end, OP.end,
+OP.i32_const, 0, OP.set, 3,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 3, OP.get, 1, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 0, OP.get, 3, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.tee, 7,
+OP.i64_eqz, OP.if_, 0x40, OP.else_,
+OP.i64_const, 0, OP.set, 8, OP.get, 3, OP.i32_const, 1, OP.i32_add, OP.set, 4,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 4, OP.get, 1, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 2, OP.get, 3, OP.get, 4, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 6,
+OP.get, 6, OP.i64_load32_u, 2, 0,
+OP.get, 7, OP.get, 0, OP.get, 4, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_mul,
+OP.i64_add, OP.get, 8, OP.i64_add, OP.set, 8,
+OP.get, 6, OP.get, 8, OP.i64_store32, 2, 0,
+OP.get, 8, OP.i64_const, 32, OP.i64_shr_u, OP.set, 8,
+OP.get, 4, OP.i32_const, 1, OP.i32_add, OP.set, 4, OP.br, 0,
+OP.end, OP.end,
+OP.get, 2, OP.get, 3, OP.get, 1, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 8, OP.i64_store32, 2, 0,
+OP.end,
+OP.get, 3, OP.i32_const, 1, OP.i32_add, OP.set, 3, OP.br, 0,
+OP.end, OP.end,
+OP.i64_const, 0, OP.set, 8, OP.i32_const, 0, OP.set, 3,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 3, OP.get, 1, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 0, OP.get, 3, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.set, 7,
+OP.get, 2, OP.get, 3, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.set, 6,
+OP.get, 7, OP.get, 7, OP.i64_mul, OP.set, 9,
+OP.get, 6, OP.i64_load32_u, 2, 0, OP.i64_const, 1, OP.i64_shl,
+OP.get, 9, OP.i32_wrap_i64, OP.i64_extend_i32_u, OP.i64_add, OP.get, 8, OP.i64_add, OP.set, 8,
+OP.get, 6, OP.get, 8, OP.i64_store32, 2, 0,
+OP.get, 8, OP.i64_const, 32, OP.i64_shr_u, OP.set, 8,
+OP.get, 6, OP.i64_load32_u, 2, 4, OP.i64_const, 1, OP.i64_shl,
+OP.get, 9, OP.i64_const, 32, OP.i64_shr_u, OP.i64_add, OP.get, 8, OP.i64_add, OP.set, 8,
+OP.get, 6, OP.get, 8, OP.i64_store32, 2, 4,
+OP.get, 8, OP.i64_const, 32, OP.i64_shr_u, OP.set, 8,
+OP.get, 3, OP.i32_const, 1, OP.i32_add, OP.set, 3, OP.br, 0,
+OP.end, OP.end
+];
+var f2 = [
+OP.get, 2, OP.i32_const, 24, OP.i32_le_u,
+OP.get, 2, OP.i32_const, 1, OP.i32_and, OP.i32_or,
+OP.if_, 0x40, OP.get, 0, OP.get, 2, OP.get, 1, OP.call, 1, OP.ret, OP.end,
+OP.get, 2, OP.i32_const, 1, OP.i32_shr_u, OP.set, 5,
+OP.get, 3, OP.set, 8,
+OP.get, 3, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 9,
+OP.get, 3, OP.get, 5, OP.i32_const, 12, OP.i32_mul, OP.i32_add, OP.set, 10,
+OP.get, 0, OP.get, 1, OP.get, 5, OP.get, 10, OP.i32_const, 0, OP.call, 2,
+OP.get, 0, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add,
+OP.get, 1, OP.get, 5, OP.i32_const, 3, OP.i32_shl, OP.i32_add,
+OP.get, 5, OP.get, 10, OP.i32_const, 0, OP.call, 2,
+OP.i32_const, 1, OP.set, 7, OP.get, 5, OP.set, 6,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 6, OP.i32_eqz, OP.br_if, 1,
+OP.get, 6, OP.i32_const, 1, OP.i32_sub, OP.set, 6,
+OP.get, 0, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0, OP.set, 11,
+OP.get, 0, OP.get, 6, OP.get, 5, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0, OP.set, 12,
+OP.get, 11, OP.get, 12, OP.i32_ne, OP.if_, 0x40, OP.get, 11, OP.get, 12, OP.i32_ge_u, OP.set, 7, OP.br, 2, OP.end, OP.br, 0,
+OP.end, OP.end,
+OP.get, 7, OP.if_, 0x40, OP.get, 0, OP.set, 11, OP.get, 0, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 12,
+OP.else_, OP.get, 0, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 11, OP.get, 0, OP.set, 12, OP.end,
+OP.i64_const, 0, OP.set, 14, OP.i32_const, 0, OP.set, 6,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 6, OP.get, 5, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 11, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
+OP.get, 12, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_sub,
+OP.get, 14, OP.i64_add, OP.set, 13,
+OP.get, 8, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 13, OP.i64_store32, 2, 0,
+OP.get, 13, OP.i64_const, 32, OP.i64_shr_s, OP.set, 14,
+OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
+OP.end, OP.end,
+OP.get, 8, OP.get, 9, OP.get, 5, OP.get, 10, OP.i32_const, 0, OP.call, 2,
+OP.i64_const, 0, OP.set, 14, OP.i32_const, 0, OP.set, 6,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 6, OP.get, 2, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 1, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
+OP.get, 1, OP.get, 6, OP.get, 2, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_add,
+OP.get, 9, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_sub,
+OP.get, 14, OP.i64_add, OP.set, 13,
+OP.get, 9, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 13, OP.i64_store32, 2, 0,
+OP.get, 13, OP.i64_const, 32, OP.i64_shr_s, OP.set, 14,
+OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
+OP.end, OP.end,
+OP.i64_const, 0, OP.set, 13, OP.i32_const, 0, OP.set, 6,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 6, OP.get, 2, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 1, OP.get, 6, OP.get, 5, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 11,
+OP.get, 11, OP.i64_load32_u, 2, 0,
+OP.get, 9, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_add,
+OP.get, 13, OP.i64_add, OP.set, 13,
+OP.get, 11, OP.get, 13, OP.i64_store32, 2, 0,
+OP.get, 13, OP.i64_const, 32, OP.i64_shr_u, OP.set, 13,
+OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
+OP.end, OP.end,
+OP.get, 13, OP.get, 14, OP.i64_add, OP.set, 13,
+OP.get, 5, OP.get, 2, OP.i32_add, OP.set, 6,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 13, OP.i64_eqz, OP.br_if, 1,
+OP.get, 6, OP.get, 2, OP.i32_const, 1, OP.i32_shl, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 1, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 11,
+OP.get, 11, OP.i64_load32_u, 2, 0, OP.get, 13, OP.i64_add, OP.set, 13,
+OP.get, 11, OP.get, 13, OP.i64_store32, 2, 0,
+OP.get, 13, OP.i64_const, 32, OP.i64_shr_u, OP.set, 13,
+OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
+OP.end, OP.end
+];
+var f3 = [
+OP.get, 3, OP.i32_const, 24, OP.i32_le_u,
+OP.get, 3, OP.i32_const, 1, OP.i32_and, OP.i32_or,
+OP.if_, 0x40, OP.get, 0, OP.get, 3, OP.get, 1, OP.get, 3, OP.get, 2, OP.call, 0, OP.ret, OP.end,
+OP.get, 3, OP.i32_const, 1, OP.i32_shr_u, OP.set, 5,
+OP.get, 4, OP.set, 9,
+OP.get, 4, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 10,
+OP.get, 4, OP.get, 5, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.set, 11,
+OP.get, 4, OP.get, 5, OP.i32_const, 4, OP.i32_shl, OP.i32_add, OP.set, 12,
+OP.get, 0, OP.get, 1, OP.get, 2, OP.get, 5, OP.get, 12, OP.call, 3,
+OP.get, 0, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add,
+OP.get, 1, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add,
+OP.get, 2, OP.get, 5, OP.i32_const, 3, OP.i32_shl, OP.i32_add,
+OP.get, 5, OP.get, 12, OP.call, 3,
+OP.i32_const, 1, OP.set, 7, OP.get, 5, OP.set, 6,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 6, OP.i32_eqz, OP.br_if, 1,
+OP.get, 6, OP.i32_const, 1, OP.i32_sub, OP.set, 6,
+OP.get, 0, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0, OP.set, 13,
+OP.get, 0, OP.get, 6, OP.get, 5, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0, OP.set, 14,
+OP.get, 13, OP.get, 14, OP.i32_ne, OP.if_, 0x40, OP.get, 13, OP.get, 14, OP.i32_ge_u, OP.set, 7, OP.br, 2, OP.end, OP.br, 0,
+OP.end, OP.end,
+OP.get, 7, OP.if_, 0x40, OP.get, 0, OP.set, 13, OP.get, 0, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 14,
+OP.else_, OP.get, 0, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 13, OP.get, 0, OP.set, 14, OP.end,
+OP.i64_const, 0, OP.set, 16, OP.i32_const, 0, OP.set, 6,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 6, OP.get, 5, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 13, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
+OP.get, 14, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_sub, OP.get, 16, OP.i64_add, OP.set, 15,
+OP.get, 9, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 15, OP.i64_store32, 2, 0,
+OP.get, 15, OP.i64_const, 32, OP.i64_shr_s, OP.set, 16,
+OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
+OP.end, OP.end,
+OP.i32_const, 1, OP.set, 8, OP.get, 5, OP.set, 6,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 6, OP.i32_eqz, OP.br_if, 1,
+OP.get, 6, OP.i32_const, 1, OP.i32_sub, OP.set, 6,
+OP.get, 1, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0, OP.set, 13,
+OP.get, 1, OP.get, 6, OP.get, 5, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0, OP.set, 14,
+OP.get, 13, OP.get, 14, OP.i32_ne, OP.if_, 0x40, OP.get, 13, OP.get, 14, OP.i32_ge_u, OP.set, 8, OP.br, 2, OP.end, OP.br, 0,
+OP.end, OP.end,
+OP.get, 8, OP.if_, 0x40, OP.get, 1, OP.set, 13, OP.get, 1, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 14,
+OP.else_, OP.get, 1, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 13, OP.get, 1, OP.set, 14, OP.end,
+OP.i64_const, 0, OP.set, 16, OP.i32_const, 0, OP.set, 6,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 6, OP.get, 5, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 13, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
+OP.get, 14, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_sub, OP.get, 16, OP.i64_add, OP.set, 15,
+OP.get, 10, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 15, OP.i64_store32, 2, 0,
+OP.get, 15, OP.i64_const, 32, OP.i64_shr_s, OP.set, 16,
+OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
+OP.end, OP.end,
+OP.get, 9, OP.get, 10, OP.get, 11, OP.get, 5, OP.get, 12, OP.call, 3,
+OP.i64_const, 0, OP.set, 16, OP.i32_const, 0, OP.set, 6,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 6, OP.get, 3, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 2, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
+OP.get, 2, OP.get, 6, OP.get, 3, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_add, OP.set, 15,
+OP.get, 7, OP.get, 8, OP.i32_eq, OP.if_, I64,
+OP.get, 15, OP.get, 11, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_sub,
+OP.else_,
+OP.get, 15, OP.get, 11, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_add,
+OP.end,
+OP.get, 16, OP.i64_add, OP.set, 15,
+OP.get, 11, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 15, OP.i64_store32, 2, 0,
+OP.get, 15, OP.i64_const, 32, OP.i64_shr_s, OP.set, 16,
+OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
+OP.end, OP.end,
+OP.i64_const, 0, OP.set, 15, OP.i32_const, 0, OP.set, 6,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 6, OP.get, 3, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 2, OP.get, 6, OP.get, 5, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 13,
+OP.get, 13, OP.i64_load32_u, 2, 0, OP.get, 11, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_add,
+OP.get, 15, OP.i64_add, OP.set, 15,
+OP.get, 13, OP.get, 15, OP.i64_store32, 2, 0,
+OP.get, 15, OP.i64_const, 32, OP.i64_shr_u, OP.set, 15,
+OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
+OP.end, OP.end,
+OP.get, 15, OP.get, 16, OP.i64_add, OP.set, 15,
+OP.get, 5, OP.get, 3, OP.i32_add, OP.set, 6,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 15, OP.i64_eqz, OP.br_if, 1,
+OP.get, 6, OP.get, 3, OP.i32_const, 1, OP.i32_shl, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 2, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 13,
+OP.get, 13, OP.i64_load32_u, 2, 0, OP.get, 15, OP.i64_add, OP.set, 15,
+OP.get, 13, OP.get, 15, OP.i64_store32, 2, 0,
+OP.get, 15, OP.i64_const, 32, OP.i64_shr_u, OP.set, 15,
+OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
+OP.end, OP.end
+];
+var f4 = [
+OP.get, 4, OP.i64_extend_i32_u, OP.set, 14,
+OP.get, 0, OP.get, 3, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.i64_const, 0, OP.i64_store, 2, 0,
+OP.get, 1, OP.get, 3, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.tee, 11,
+OP.i32_load, 2, 0, OP.tee, 10,
+OP.i32_const, 0, OP.i32_ne,
+OP.get, 5, OP.i32_const, 0, OP.i32_ne, OP.i32_and,
+OP.if_, 0x40,
+OP.get, 11, OP.i32_const, 4, OP.i32_add, OP.set, 11, // spBase = nP + 4*L + 4 -> [p0, c0, p1, c1, ...]
+OP.get, 3, OP.i32_const, 1, OP.i32_shl, OP.set, 9,   // 2*L
+OP.i32_const, 0, OP.set, 6,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 6, OP.get, 9, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 5, OP.get, 6, OP.i32_const, 3, OP.i32_shl, OP.i32_add,
+OP.get, 0, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
+OP.i64_store, 2, 0,
+OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
+OP.end, OP.end,
+OP.get, 5, OP.get, 9, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.i64_const, 0, OP.i64_store, 2, 0,
+OP.get, 5, OP.get, 9, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.i64_const, 0, OP.i64_store, 2, 8,
+OP.i64_const, 0, OP.set, 13, // carry = 0
+OP.i32_const, 0, OP.set, 6,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 6, OP.get, 3, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 5, OP.get, 6, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.i64_load, 2, 0,
+OP.get, 13, OP.i64_add, OP.set, 15,
+OP.get, 15, OP.i64_const, 32, OP.i64_shr_s, OP.set, 13,
+OP.get, 15, OP.i32_wrap_i64, OP.i64_extend_i32_u, OP.set, 15, // lo32
+OP.get, 15, OP.get, 14, OP.i64_mul, OP.i32_wrap_i64, OP.i64_extend_i32_u, OP.tee, 12,
+OP.i64_eqz, OP.if_, 0x40, OP.else_,
+OP.get, 13,
+OP.get, 15, OP.get, 12, OP.get, 11, OP.i64_load32_s, 2, 4, OP.i64_mul, OP.i64_add,
+OP.i64_const, 32, OP.i64_shr_s, OP.i64_add, OP.set, 13,
+OP.i32_const, 1, OP.set, 7,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 7, OP.get, 10, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 11, OP.get, 7, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.set, 8, // spBase + 8*k
+OP.get, 12, OP.get, 8, OP.i64_load32_s, 2, 4, OP.i64_mul, OP.set, 15,
+OP.get, 5, OP.get, 6, OP.get, 8, OP.i32_load, 2, 0, OP.i32_add, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.set, 8,
+OP.get, 8, OP.get, 8, OP.i64_load, 2, 0, OP.get, 15, OP.i32_wrap_i64, OP.i64_extend_i32_u, OP.i64_add, OP.i64_store, 2, 0,
+OP.get, 8, OP.get, 8, OP.i64_load, 2, 8, OP.get, 15, OP.i64_const, 32, OP.i64_shr_s, OP.i64_add, OP.i64_store, 2, 8,
+OP.get, 7, OP.i32_const, 1, OP.i32_add, OP.set, 7, OP.br, 0,
+OP.end, OP.end,
+OP.end,
+OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
+OP.end, OP.end,
+OP.get, 3, OP.set, 6,
+OP.get, 9, OP.i32_const, 1, OP.i32_add, OP.set, 9, // 2*L + 1
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 6, OP.get, 9, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 5, OP.get, 6, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.i64_load, 2, 0,
+OP.get, 13, OP.i64_add, OP.set, 15,
+OP.get, 0, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 15, OP.i64_store32, 2, 0,
+OP.get, 15, OP.i64_const, 32, OP.i64_shr_s, OP.set, 13,
+OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
+OP.end, OP.end,
+OP.else_,
+OP.i32_const, 0, OP.set, 6,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 6, OP.get, 3, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 0, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
+OP.get, 14, OP.i64_mul, OP.i32_wrap_i64, OP.i64_extend_i32_u, OP.set, 12,
+OP.i64_const, 0, OP.set, 13, OP.i32_const, 0, OP.set, 7,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 7, OP.get, 3, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 0, OP.get, 6, OP.get, 7, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 8,
+OP.get, 8, OP.i64_load32_u, 2, 0,
+OP.get, 12, OP.get, 1, OP.get, 7, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_mul,
+OP.i64_add, OP.get, 13, OP.i64_add, OP.set, 13,
+OP.get, 8, OP.get, 13, OP.i64_store32, 2, 0,
+OP.get, 13, OP.i64_const, 32, OP.i64_shr_u, OP.set, 13,
+OP.get, 7, OP.i32_const, 1, OP.i32_add, OP.set, 7, OP.br, 0,
+OP.end, OP.end,
+OP.get, 6, OP.get, 3, OP.i32_add, OP.set, 7,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 13, OP.i64_eqz, OP.br_if, 1,
+OP.get, 0, OP.get, 7, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 8,
+OP.get, 8, OP.i64_load32_u, 2, 0, OP.get, 13, OP.i64_add, OP.set, 13,
+OP.get, 8, OP.get, 13, OP.i64_store32, 2, 0,
+OP.get, 13, OP.i64_const, 32, OP.i64_shr_u, OP.set, 13,
+OP.get, 7, OP.i32_const, 1, OP.i32_add, OP.set, 7, OP.br, 0,
+OP.end, OP.end,
+OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
+OP.end, OP.end,
+OP.end,
+OP.get, 0, OP.get, 3, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0, OP.i32_const, 0, OP.i32_ne, OP.set, 9,
+OP.get, 9, OP.i32_eqz, OP.if_, 0x40,
+OP.i32_const, 1, OP.set, 9, OP.get, 3, OP.set, 6,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 6, OP.i32_eqz, OP.br_if, 1,
+OP.get, 6, OP.i32_const, 1, OP.i32_sub, OP.set, 6,
+OP.get, 0, OP.get, 6, OP.get, 3, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0, OP.set, 7,
+OP.get, 1, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0, OP.set, 8,
+OP.get, 7, OP.get, 8, OP.i32_ne, OP.if_, 0x40, OP.get, 7, OP.get, 8, OP.i32_ge_u, OP.set, 9, OP.br, 2, OP.end, OP.br, 0,
+OP.end, OP.end,
+OP.end,
+OP.get, 9, OP.if_, 0x40,
+OP.i64_const, 0, OP.set, 13, OP.i32_const, 0, OP.set, 6,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 6, OP.get, 3, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 0, OP.get, 6, OP.get, 3, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
+OP.get, 1, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_sub,
+OP.get, 13, OP.i64_add, OP.set, 13,
+OP.get, 2, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 13, OP.i64_store32, 2, 0,
+OP.get, 13, OP.i64_const, 32, OP.i64_shr_s, OP.set, 13,
+OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
+OP.end, OP.end,
+OP.else_,
+OP.i32_const, 0, OP.set, 6,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 6, OP.get, 3, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 2, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add,
+OP.get, 0, OP.get, 6, OP.get, 3, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
+OP.i32_store, 2, 0,
+OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
+OP.end, OP.end,
+OP.end
+];
+var f5 = [
+OP.get, 5, OP.get, 3, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.i32_const, 32, OP.i32_add, OP.set, 6,
+OP.get, 0, OP.get, 5, OP.get, 3, OP.get, 6, OP.i32_const, 0, OP.call, 2,
+OP.get, 5, OP.get, 1, OP.get, 2, OP.get, 3, OP.get, 4, OP.get, 6, OP.call, 4
+];
+var f6 = [
+OP.get, 6, OP.get, 4, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.i32_const, 32, OP.i32_add, OP.set, 8,
+OP.get, 0, OP.get, 1, OP.get, 6, OP.get, 4, OP.get, 8, OP.call, 3,
+OP.get, 6, OP.get, 2, OP.get, 3, OP.get, 4, OP.get, 5, OP.get, 8, OP.call, 4
+];
+var f7 = [
+OP.i64_const, 0, OP.set, 7, OP.i32_const, 0, OP.set, 5,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 5, OP.get, 4, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 0, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
+OP.get, 1, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_add,
+OP.get, 7, OP.i64_add, OP.set, 7,
+OP.get, 3, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 7, OP.i64_store32, 2, 0,
+OP.get, 7, OP.i64_const, 32, OP.i64_shr_u, OP.set, 7,
+OP.get, 5, OP.i32_const, 1, OP.i32_add, OP.set, 5, OP.br, 0,
+OP.end, OP.end,
+OP.get, 7, OP.i32_wrap_i64, OP.set, 6,
+OP.get, 6, OP.i32_eqz, OP.if_, 0x40,
+OP.i32_const, 1, OP.set, 6, OP.get, 4, OP.set, 5,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 5, OP.i32_eqz, OP.br_if, 1,
+OP.get, 5, OP.i32_const, 1, OP.i32_sub, OP.set, 5,
+OP.get, 3, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
+OP.get, 2, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
+OP.i32_ne, OP.if_, 0x40,
+OP.get, 3, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
+OP.get, 2, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
+OP.i32_ge_u, OP.set, 6, OP.br, 2,
+OP.end, OP.br, 0,
+OP.end, OP.end,
+OP.end,
+OP.get, 6, OP.if_, 0x40,
+OP.i64_const, 0, OP.set, 7, OP.i32_const, 0, OP.set, 5,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 5, OP.get, 4, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 3, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
+OP.get, 2, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_sub,
+OP.get, 7, OP.i64_add, OP.set, 7,
+OP.get, 3, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 7, OP.i64_store32, 2, 0,
+OP.get, 7, OP.i64_const, 32, OP.i64_shr_s, OP.set, 7,
+OP.get, 5, OP.i32_const, 1, OP.i32_add, OP.set, 5, OP.br, 0,
+OP.end, OP.end,
+OP.end
+];
+var f8 = [
+OP.i64_const, 0, OP.set, 6, OP.i32_const, 0, OP.set, 5,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 5, OP.get, 4, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 0, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
+OP.get, 1, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_sub,
+OP.get, 6, OP.i64_add, OP.set, 6,
+OP.get, 3, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 6, OP.i64_store32, 2, 0,
+OP.get, 6, OP.i64_const, 32, OP.i64_shr_s, OP.set, 6,
+OP.get, 5, OP.i32_const, 1, OP.i32_add, OP.set, 5, OP.br, 0,
+OP.end, OP.end,
+OP.get, 6, OP.i32_wrap_i64, OP.i32_const, 0, OP.i32_lt_s, OP.if_, 0x40,
+OP.i64_const, 0, OP.set, 6, OP.i32_const, 0, OP.set, 5,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 5, OP.get, 4, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 3, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
+OP.get, 2, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_add,
+OP.get, 6, OP.i64_add, OP.set, 6,
+OP.get, 3, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 6, OP.i64_store32, 2, 0,
+OP.get, 6, OP.i64_const, 32, OP.i64_shr_u, OP.set, 6,
+OP.get, 5, OP.i32_const, 1, OP.i32_add, OP.set, 5, OP.br, 0,
+OP.end, OP.end,
+OP.end
+];
+var f9 = [
+OP.get, 2, OP.set, 10,
+OP.get, 3, OP.set, 11,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 11, OP.i32_const, 0, OP.i32_le_u, OP.br_if, 1,
+OP.get, 5, OP.get, 4, OP.get, 5, OP.get, 6, OP.get, 7, OP.get, 8, OP.call, 5,
+OP.get, 1, OP.get, 10, OP.i32_const, 5, OP.i32_shr_u, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
+OP.get, 10, OP.i32_const, 31, OP.i32_and, OP.i32_shr_u, OP.i32_const, 1, OP.i32_and,
+OP.if_, 0x40,
+OP.get, 0, OP.i32_eqz, OP.if_, 0x40,
+OP.get, 5, OP.get, 5, OP.get, 4, OP.get, 5, OP.get, 6, OP.call, 7,
+OP.else_,
+OP.get, 5, OP.get, 0, OP.get, 4, OP.get, 5, OP.get, 6, OP.get, 7, OP.get, 8, OP.i32_const, 0, OP.call, 6,
+OP.end,
+OP.end,
+OP.get, 10, OP.i32_const, 1, OP.i32_sub, OP.set, 10,
+OP.get, 11, OP.i32_const, 1, OP.i32_sub, OP.set, 11,
+OP.br, 0,
+OP.end, OP.end
+];
+var f10 = [
+OP.i32_const, 0, OP.set, 8,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 8, OP.get, 3, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 1, OP.i32_const, 0, OP.i32_ne, OP.if_, 0x40,
+OP.get, 8, OP.i32_const, 2, OP.i32_add, OP.get, 3, OP.i32_ge_u, OP.if_, 0x40,
+OP.i32_const, 0, OP.set, 9,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 9, OP.get, 5, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 2, OP.get, 9, OP.i32_const, 2, OP.i32_shl, OP.i32_add,
+OP.get, 1, OP.get, 9, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
+OP.i32_store, 2, 0,
+OP.get, 1, OP.get, 9, OP.i32_const, 2, OP.i32_shl, OP.i32_add,
+OP.get, 0, OP.get, 9, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
+OP.i32_store, 2, 0,
+OP.get, 9, OP.i32_const, 1, OP.i32_add, OP.set, 9, OP.br, 0,
+OP.end, OP.end,
+OP.end,
+OP.end,
+OP.get, 0, OP.get, 4, OP.get, 0, OP.get, 5, OP.get, 6, OP.get, 7, OP.call, 5,
+OP.get, 8, OP.i32_const, 1, OP.i32_add, OP.set, 8, OP.br, 0,
+OP.end, OP.end
+];
+var f11 = [
+OP.get, 10, OP.set, 13,
+OP.get, 10, OP.get, 8, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_const, 16, OP.i32_add, OP.set, 14,
+OP.get, 5, OP.set, 11,
+OP.get, 6, OP.set, 12,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 12, OP.i32_const, 0, OP.i32_le_u, OP.br_if, 1,
+OP.get, 0, OP.get, 1, OP.get, 7, OP.get, 13, OP.get, 8, OP.get, 9, OP.get, 14, OP.i32_const, 0, OP.call, 6,
+OP.get, 13, OP.get, 2, OP.get, 7, OP.get, 13, OP.get, 8, OP.call, 8,
+OP.get, 4, OP.get, 11, OP.i32_const, 5, OP.i32_shr_u, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
+OP.get, 11, OP.i32_const, 31, OP.i32_and, OP.i32_shr_u, OP.i32_const, 1, OP.i32_and,
+OP.if_, 0x40,
+OP.get, 1, OP.get, 7, OP.get, 1, OP.get, 8, OP.get, 9, OP.get, 14, OP.call, 5,
+OP.get, 1, OP.get, 3, OP.get, 7, OP.get, 1, OP.get, 8, OP.call, 8,
+OP.i32_const, 0, OP.set, 15,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 15, OP.get, 8, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 0, OP.get, 15, OP.i32_const, 2, OP.i32_shl, OP.i32_add,
+OP.get, 13, OP.get, 15, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
+OP.i32_store, 2, 0,
+OP.get, 15, OP.i32_const, 1, OP.i32_add, OP.set, 15, OP.br, 0,
+OP.end, OP.end,
+OP.else_,
+OP.get, 0, OP.get, 7, OP.get, 0, OP.get, 8, OP.get, 9, OP.get, 14, OP.call, 5,
+OP.get, 0, OP.get, 3, OP.get, 7, OP.get, 0, OP.get, 8, OP.call, 8,
+OP.i32_const, 0, OP.set, 15,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 15, OP.get, 8, OP.i32_ge_u, OP.br_if, 1,
+OP.get, 1, OP.get, 15, OP.i32_const, 2, OP.i32_shl, OP.i32_add,
+OP.get, 13, OP.get, 15, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
+OP.i32_store, 2, 0,
+OP.get, 15, OP.i32_const, 1, OP.i32_add, OP.set, 15, OP.br, 0,
+OP.end, OP.end,
+OP.end,
+OP.get, 11, OP.i32_const, 1, OP.i32_sub, OP.set, 11,
+OP.get, 12, OP.i32_const, 1, OP.i32_sub, OP.set, 12,
+OP.br, 0,
+OP.end, OP.end
+];
+var code = secWasm(10, [12].concat(
+encFn([[4, I32], [2, I64]], f0),
+encFn([[4, I32], [3, I64]], f1),
+encFn([[8, I32], [2, I64]], f2),
+encFn([[10, I32], [2, I64]], f3),
+encFn([[6, I32], [4, I64]], f4),
+encFn([[1, I32]], f5),
+encFn([[1, I32]], f6),
+encFn([[2, I32], [1, I64]], f7),
+encFn([[1, I32], [1, I64]], f8),
+encFn([[2, I32]], f9),
+encFn([[2, I32]], f10),
+encFn([[5, I32]], f11)
+));
+var bytes = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00].concat(types, funcs, mems, exps, code));
+var inst = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
+return { exports: inst, u32: new Uint32Array(inst.mem.buffer), byteLength: bytes.length };
+}
+var WASM = buildWasmALU();
+var NTT_P0 = 26214401, NTT_G0 = 3;
+var NTT_P1 = 28311553, NTT_G1 = 5;
+var NTT_P2 = 70254593, NTT_G2 = 3;
+function modPowSafe53(base, exp, mod) {
+var res = 1, b = ((base % mod) + mod) % mod, e = exp;
+while (e > 0) {
+if (e & 1) res = (res * b) % mod;
+e = Math.trunc(e / 2);
+if (e > 0) b = (b * b) % mod;
+}
+return res;
+}
+function modInvNum(a, m) {
+var t = 0, nt = 1, r = m, nr = ((a % m) + m) % m;
+while (nr !== 0) {
+var q = Math.trunc(r / nr);
+var tt = t - q * nt; t = nt; nt = tt;
+var tr = r - q * nr; r = nr; nr = tr;
+}
+if (r > 1) throw new Error("Non-invertible");
+return t < 0 ? t + m : t;
+}
+var NTT_INV01 = modInvNum(NTT_P0, NTT_P1);
+var NTT_INV01_2 = modInvNum((NTT_P0 * NTT_P1) % NTT_P2, NTT_P2);
+var NTT_P01_LO = (NTT_P0 * NTT_P1) & 0xFFFF;
+var NTT_P01_MID = (Math.trunc((NTT_P0 * NTT_P1) / 65536)) & 0xFFFF;
+var NTT_P01_HI = Math.trunc((NTT_P0 * NTT_P1) / 4294967296);
+function nttTransform(a, n, mod, gPrim, invert) {
+for (var i = 1, j = 0; i < n; i++) {
+var bit = n >>> 1;
+for (; j & bit; bit >>>= 1) j ^= bit;
+j ^= bit;
+if (i < j) { var t = a[i]; a[i] = a[j]; a[j] = t; }
+}
+var rootOrder = mod - 1;
+for (var len = 2; len <= n; len <<= 1) {
+var wlen = modPowSafe53(gPrim, Math.trunc(rootOrder / len), mod);
+if (invert) wlen = modInvNum(wlen, mod);
+var half = len >>> 1;
+for (var i2 = 0; i2 < n; i2 += len) {
+var w = 1;
+for (var j2 = 0; j2 < half; j2++) {
+var u = a[i2 + j2], v = (a[i2 + j2 + half] * w) % mod;
+var s = u + v; if (s >= mod) s -= mod;
+var d = u - v; if (d < 0) d += mod;
+a[i2 + j2] = s; a[i2 + j2 + half] = d;
+w = (w * wlen) % mod;
+}
+}
+}
+if (invert) {
+var nInv = modInvNum(n, mod);
+for (var k = 0; k < n; k++) a[k] = (a[k] * nInv) % mod;
+}
+}
+function prothNttMulU32(a32, b32) {
+var isSqr = (a32 === b32);
+var la16 = a32.length * 2, lb16 = b32.length * 2, tot16 = la16 + lb16;
+var n = 1; while (n < tot16) n <<= 1;
+var A0 = new Uint32Array(n), A1 = new Uint32Array(n), A2 = new Uint32Array(n);
+for (var i = 0; i < a32.length; i++) {
+var w = a32[i] >>> 0, lo = w & 0xFFFF, hi = w >>> 16;
+A0[2 * i] = lo; A0[2 * i + 1] = hi;
+A1[2 * i] = lo; A1[2 * i + 1] = hi;
+A2[2 * i] = lo; A2[2 * i + 1] = hi;
+}
+nttTransform(A0, n, NTT_P0, NTT_G0, false);
+nttTransform(A1, n, NTT_P1, NTT_G1, false);
+nttTransform(A2, n, NTT_P2, NTT_G2, false);
+if (isSqr) {
+for (var k = 0; k < n; k++) {
+A0[k] = (A0[k] * A0[k]) % NTT_P0;
+A1[k] = (A1[k] * A1[k]) % NTT_P1;
+A2[k] = (A2[k] * A2[k]) % NTT_P2;
+}
+} else {
+var B0 = new Uint32Array(n), B1 = new Uint32Array(n), B2 = new Uint32Array(n);
+for (var j = 0; j < b32.length; j++) {
+var wb = b32[j] >>> 0, lob = wb & 0xFFFF, hib = wb >>> 16;
+B0[2 * j] = lob; B0[2 * j + 1] = hib;
+B1[2 * j] = lob; B1[2 * j + 1] = hib;
+B2[2 * j] = lob; B2[2 * j + 1] = hib;
+}
+nttTransform(B0, n, NTT_P0, NTT_G0, false);
+nttTransform(B1, n, NTT_P1, NTT_G1, false);
+nttTransform(B2, n, NTT_P2, NTT_G2, false);
+for (var m = 0; m < n; m++) {
+A0[m] = (A0[m] * B0[m]) % NTT_P0;
+A1[m] = (A1[m] * B1[m]) % NTT_P1;
+A2[m] = (A2[m] * B2[m]) % NTT_P2;
+}
+}
+nttTransform(A0, n, NTT_P0, NTT_G0, true);
+nttTransform(A1, n, NTT_P1, NTT_G1, true);
+nttTransform(A2, n, NTT_P2, NTT_G2, true);
+var out16 = new Uint16Array(tot16 + 4), c0 = 0, c1 = 0, c2 = 0;
+for (var p = 0; p < tot16; p++) {
+var r0 = A0[p], r1 = A1[p], r2 = A2[p];
+var x1 = (((r1 - r0 + NTT_P1) % NTT_P1) * NTT_INV01) % NTT_P1;
+var v01 = r0 + x1 * NTT_P0;
+var v01Mod2 = v01 % NTT_P2;
+var x2 = (((r2 - v01Mod2 + NTT_P2) % NTT_P2) * NTT_INV01_2) % NTT_P2;
+var vLo = v01 & 0xFFFF, vMid = (Math.trunc(v01 / 65536)) & 0xFFFF, vHi = Math.trunc(v01 / 4294967296);
+var s0 = vLo + x2 * NTT_P01_LO + c0;
+out16[p] = s0 & 0xFFFF;
+var s1 = vMid + x2 * NTT_P01_MID + c1 + Math.trunc(s0 / 65536);
+c0 = s1 & 0xFFFF;
+var s2 = vHi + x2 * NTT_P01_HI + c2 + Math.trunc(s1 / 65536);
+c1 = s2 & 0xFFFF;
+c2 = Math.trunc(s2 / 65536);
+}
+var n32 = (tot16 + 1) >>> 1, res32 = new Uint32Array(n32);
+for (var u = 0; u < n32; u++) res32[u] = ((out16[2 * u + 1] << 16) | out16[2 * u]) >>> 0;
+var rl = res32.length; while (rl > 0 && res32[rl - 1] === 0) rl--;
+return rl === res32.length ? res32 : res32.slice(0, rl);
+}
+function trimU32(a) {
+var n = a.length;
+while (n > 0 && a[n - 1] === 0) n--;
+return n === 0 ? EMPTY_U32 : (n === a.length ? a : a.slice(0, n));
+}
+function ZInt(sign, limbs) {
+var d = trimU32(limbs);
+this.s = d.length === 0 ? 0 : (sign < 0 ? -1 : 1);
+this.d = d;
+}
+var Z0 = new ZInt(0, EMPTY_U32);
+var Z1 = new ZInt(1, new Uint32Array([1]));
+var Z2 = new ZInt(1, new Uint32Array([2]));
+var Z_M1 = new ZInt(-1, new Uint32Array([1]));
+var SMALL_Z = new Array(129);
+SMALL_Z[0] = Z0; SMALL_Z[1] = Z1; SMALL_Z[2] = Z2;
+for (var smI = 3; smI <= 128; smI++) SMALL_Z[smI] = new ZInt(1, new Uint32Array([smI]));
+function fromNum(n) {
+var raw = Math.trunc(Number(n) || 0);
+if (raw === 0) return Z0;
+var sg = raw < 0 ? -1 : 1, v = sg < 0 ? -raw : raw;
+if (sg === 1 && v <= 128 && (v | 0) === v) return SMALL_Z[v];
+var lo = (v % TWO32) >>> 0, hi = Math.trunc(v / TWO32) >>> 0;
+return hi === 0 ? new ZInt(sg, new Uint32Array([lo])) : new ZInt(sg, new Uint32Array([lo, hi]));
+}
+function cmpMag(a, b) {
+var la = a.length, lb = b.length;
+if (la !== lb) return la < lb ? -1 : 1;
+for (var i = la - 1; i >= 0; i--) if (a[i] !== b[i]) return (a[i] >>> 0) < (b[i] >>> 0) ? -1 : 1;
+return 0;
+}
+function addMag(a, b) {
+if (a.length < b.length) { var t = a; a = b; b = t; }
+var la = a.length, lb = b.length;
+if (lb === 0) return a;
+var out = new Uint32Array(la + 1), c = 0, i = 0;
+for (; i < lb; i++) { var s = (a[i] >>> 0) + (b[i] >>> 0) + c; out[i] = s >>> 0; c = s >= TWO32 ? 1 : 0; }
+for (; i < la; i++) { var s2 = (a[i] >>> 0) + c; out[i] = s2 >>> 0; c = s2 >= TWO32 ? 1 : 0; }
+out[la] = c;
+return trimU32(out);
+}
+function subMag(a, b) {
+var la = a.length, lb = b.length, out = new Uint32Array(la), bor = 0, i = 0;
+for (; i < lb; i++) { var d = (a[i] >>> 0) - (b[i] >>> 0) - bor; if (d < 0) { d += TWO32; bor = 1; } else bor = 0; out[i] = d >>> 0; }
+for (; i < la; i++) { var d2 = (a[i] >>> 0) - bor; if (d2 < 0) { d2 += TWO32; bor = 1; } else bor = 0; out[i] = d2 >>> 0; }
+return trimU32(out);
+}
+function mulMagSmall(a, mIn) {
+var m = mIn >>> 0;
+if (m === 0 || a.length === 0) return EMPTY_U32;
+if (m === 1) return a;
+var mLo = m & 0xFFFF, mHi = m >>> 16;
+var out = new Uint32Array(a.length + 1), carry = 0;
+for (var i = 0; i < a.length; i++) {
+var w = a[i] >>> 0, wLo = w & 0xFFFF, wHi = w >>> 16;
+var p0 = wLo * mLo, p1 = wLo * mHi + wHi * mLo, p2 = wHi * mHi;
+var lo = p0 + ((p1 % TWO16) * TWO16) + carry;
+out[i] = lo >>> 0;
+carry = Math.trunc(lo / TWO32) + p2 + Math.trunc(p1 / TWO16);
+}
+out[a.length] = carry >>> 0;
+return trimU32(out);
+}
+function karPadLen(rawL) {
+if (rawL <= 24) return rawL;
+var align = 2, cap = 48;
+while (rawL > cap) { align <<= 1; cap <<= 1; }
+return (rawL + align - 1) & ~(align - 1);
+}
+function mulMag(a, b) {
+var la = a.length, lb = b.length;
+if (la === 0 || lb === 0) return EMPTY_U32;
+if (la === 1) return mulMagSmall(b, a[0]);
+if (lb === 1) return mulMagSmall(a, b[0]);
+if ((la + lb) > 2048) return prothNttMulU32(a, b);
+if (WASM && (la + lb) <= 8192) {
+var u = WASM.u32, ex = WASM.exports;
+var mx = la > lb ? la : lb, mn = la < lb ? la : lb;
+if (mx > 24 && mn * 2 >= mx) {
+var L = karPadLen(mx);
+u.fill(0, 0, 2 * L);
+u.set(a, 0); u.set(b, L);
+var outOff = 2 * L, scrOff = 4 * L + 16;
+ex.karMul(0, L * 4, outOff * 4, L, scrOff * 4);
+return trimU32(u.slice(outOff, outOff + la + lb));
+}
+u.set(a, 0); u.set(b, la);
+var outO = la + lb;
+ex.mulBase(0, la, la * 4, lb, outO * 4);
+return trimU32(u.slice(outO, outO + la + lb));
+}
+var out = new Uint32Array(la + lb);
+for (var i = 0; i < la; i++) {
+var ai = a[i] >>> 0, aLo = ai & 0xFFFF, aHi = ai >>> 16, c = 0;
+for (var j = 0; j < lb; j++) {
+var bj = b[j] >>> 0, bLo = bj & 0xFFFF, bHi = bj >>> 16;
+var p0 = aLo * bLo, p1a = aLo * bHi, p1b = aHi * bLo, p2 = aHi * bHi;
+var ex0 = out[i + j] >>> 0;
+var lo16 = (p0 & 0xFFFF) + (ex0 & 0xFFFF) + (c & 0xFFFF);
+var mid16 = (p0 >>> 16) + (p1a & 0xFFFF) + (p1b & 0xFFFF) + (ex0 >>> 16) + (c >>> 16) + (lo16 >>> 16);
+out[i + j] = (((mid16 & 0xFFFF) << 16) | (lo16 & 0xFFFF)) >>> 0;
+c = p2 + (p1a >>> 16) + (p1b >>> 16) + (mid16 >>> 16);
+}
+out[i + lb] = c >>> 0;
+}
+return trimU32(out);
+}
+function sqrMag(a) {
+var la = a.length;
+if (la === 0) return EMPTY_U32;
+if (la === 1) return mulMagSmall(a, a[0]);
+if (la > 1024) return prothNttMulU32(a, a);
+if (WASM && la <= 4096) {
+var u = WASM.u32, ex = WASM.exports;
+var L = karPadLen(la);
+if (L > la) u.fill(0, la, L);
+u.set(a, 0);
+var outOff = L + 4, scrOff = 3 * L + 16;
+ex.karSqr(0, outOff * 4, L, scrOff * 4, 0);
+return trimU32(u.slice(outOff, outOff + 2 * la));
+}
+return mulMag(a, a);
+}
+function shlMag(a, bits) {
+if (a.length === 0 || bits <= 0) return a;
+var w = bits >>> 5, r = bits & 31, la = a.length;
+var out = new Uint32Array(la + w + (r ? 1 : 0));
+if (r === 0) { out.set(a, w); return trimU32(out); }
+var c = 0;
+for (var i = 0; i < la; i++) {
+var v = a[i] >>> 0;
+out[i + w] = ((v << r) | c) >>> 0;
+c = v >>> (32 - r);
+}
+out[la + w] = c >>> 0;
+return trimU32(out);
+}
+function shrMag(a, bits) {
+if (a.length === 0 || bits <= 0) return a;
+var w = bits >>> 5, r = bits & 31, la = a.length;
+if (w >= la) return EMPTY_U32;
+var nl = la - w, out = new Uint32Array(nl);
+if (r === 0) { for (var k = 0; k < nl; k++) out[k] = a[k + w]; return trimU32(out); }
+for (var i = 0; i < nl; i++) {
+var lo = (a[i + w] >>> 0) >>> r;
+var hi = (i + w + 1 < la) ? ((a[i + w + 1] >>> 0) << (32 - r)) : 0;
+out[i] = (lo | hi) >>> 0;
+}
+return trimU32(out);
+}
+function divmodMagSmall(a, dSmall) {
+var dv = dSmall >>> 0, la = a.length;
+if (dv === 0) throw new Error("Division by zero");
+if (la === 0) return [EMPTY_U32, 0];
+var q = new Uint32Array(la), rem = 0;
+if (dv <= 2097151) {
+for (var i = la - 1; i >= 0; i--) {
+var cur = rem * TWO32 + (a[i] >>> 0);
+var qi = Math.trunc(cur / dv);
+q[i] = qi >>> 0;
+rem = cur - qi * dv;
+}
+return [trimU32(q), rem];
+}
+for (var j = la - 1; j >= 0; j--) {
+var w = a[j] >>> 0;
+var c1 = rem * TWO16 + (w >>> 16), q1 = Math.trunc(c1 / dv); rem = c1 - q1 * dv;
+var c0 = rem * TWO16 + (w & 0xFFFF), q0 = Math.trunc(c0 / dv); rem = c0 - q0 * dv;
+q[j] = ((q1 << 16) | q0) >>> 0;
+}
+return [trimU32(q), rem];
+}
+function modMagSmall(a, dv) {
+var la = a.length, rem = 0;
+if (dv <= 2097151) {
+for (var i = la - 1; i >= 0; i--) rem = (rem * TWO32 + (a[i] >>> 0)) % dv;
+return rem;
+}
+for (var j = la - 1; j >= 0; j--) {
+var w = a[j] >>> 0;
+rem = (rem * TWO16 + (w >>> 16)) % dv;
+rem = (rem * TWO16 + (w & 0xFFFF)) % dv;
+}
+return rem;
+}
+function toU16(a32) {
+var n = a32.length * 2, u = new Uint16Array(n);
+for (var i = 0; i < a32.length; i++) { var w = a32[i] >>> 0; u[2 * i] = w & 0xFFFF; u[2 * i + 1] = w >>> 16; }
+while (n > 0 && u[n - 1] === 0) n--;
+return u.subarray(0, n);
+}
+function fromU16(u16) {
+var n16 = u16.length;
+while (n16 > 0 && u16[n16 - 1] === 0) n16--;
+if (n16 === 0) return EMPTY_U32;
+var n32 = (n16 + 1) >>> 1, out = new Uint32Array(n32);
+for (var i = 0; i < n32; i++) {
+var lo = u16[2 * i], hi = (2 * i + 1 < n16) ? u16[2 * i + 1] : 0;
+out[i] = ((hi << 16) | lo) >>> 0;
+}
+return trimU32(out);
+}
+function divmodMag(a32, b32) {
+if (b32.length === 0) throw new Error("Division by zero");
+var c = cmpMag(a32, b32);
+if (c < 0) return [EMPTY_U32, a32];
+if (c === 0) return [Z1.d, EMPTY_U32];
+if (b32.length === 1) {
+var ds = divmodMagSmall(a32, b32[0]);
+return [ds[0], ds[1] === 0 ? EMPTY_U32 : new Uint32Array([ds[1] >>> 0])];
+}
+var u0 = toU16(a32), v0 = toU16(b32), n = v0.length, m = u0.length - n;
+var sh = Math.clz32(v0[n - 1]) - 16;
+var v = new Uint16Array(n), u = new Uint16Array(u0.length + 1);
+if (sh > 0) {
+var cv = 0;
+for (var i = 0; i < n; i++) { var wi = (v0[i] << sh) | cv; v[i] = wi & 0xFFFF; cv = wi >>> 16; }
+var cu = 0;
+for (var j = 0; j < u0.length; j++) { var wj = (u0[j] << sh) | cu; u[j] = wj & 0xFFFF; cu = wj >>> 16; }
+u[u0.length] = cu;
+} else { v.set(v0); u.set(u0); }
+var q = new Uint16Array(m + 1), vn1 = v[n - 1], vn2 = v[n - 2];
+for (var k = m; k >= 0; k--) {
+var u2 = u[k + n] * TWO16 + u[k + n - 1];
+var qhat = Math.trunc(u2 / vn1), rhat = u2 - qhat * vn1;
+if (qhat >= TWO16) { qhat = 65535; rhat = u2 - 65535 * vn1; }
+while (rhat < TWO16 && qhat * vn2 > rhat * TWO16 + u[k + n - 2]) { qhat--; rhat += vn1; }
+var bor = 0;
+for (var p = 0; p < n; p++) {
+var prod = qhat * v[p];
+var sub = u[k + p] - (prod & 0xFFFF) - bor;
+u[k + p] = sub & 0xFFFF;
+bor = (prod >>> 16) - (sub >> 16);
+}
+var topSub = u[k + n] - bor;
+if (topSub < 0) {
+qhat--;
+var car = 0;
+for (var p2 = 0; p2 < n; p2++) { var s2 = u[k + p2] + v[p2] + car; u[k + p2] = s2 & 0xFFFF; car = s2 >>> 16; }
+u[k + n] = (topSub + car) & 0xFFFF;
+} else {
+u[k + n] = topSub & 0xFFFF;
+}
+q[k] = qhat;
+}
+if (sh > 0) {
+for (var r = 0; r < n; r++) {
+var loR = u[r] >>> sh, hiR = (r + 1 < n) ? ((u[r + 1] << (16 - sh)) & 0xFFFF) : 0;
+u[r] = loR | hiR;
+}
+}
+return [fromU16(q), fromU16(u.subarray(0, n))];
+}
+ZInt.prototype.isZero = function () { return this.s === 0; };
+ZInt.prototype.isNeg = function () { return this.s < 0; };
+ZInt.prototype.isPos = function () { return this.s > 0; };
+ZInt.prototype.isOdd = function () { return this.s !== 0 && ((this.d[0] & 1) === 1); };
+ZInt.prototype.low32 = function () { return this.s === 0 ? 0 : (this.d[0] >>> 0); };
+ZInt.prototype.mod8 = function () { if (this.s === 0) return 0; var r = this.d[0] & 7; return this.s > 0 ? r : ((8 - r) & 7); };
+ZInt.prototype.mod4 = function () { if (this.s === 0) return 0; var r = this.d[0] & 3; return this.s > 0 ? r : ((4 - r) & 3); };
+ZInt.prototype.neg = function () { return this.s === 0 ? Z0 : new ZInt(-this.s, this.d); };
+ZInt.prototype.abs = function () { return this.s < 0 ? new ZInt(1, this.d) : this; };
+ZInt.prototype.bitLength = function () {
+if (this.s === 0) return 0;
+var n = this.d.length;
+return (n - 1) * 32 + (32 - Math.clz32(this.d[n - 1]));
+};
+ZInt.prototype.ctz = function () {
+if (this.s === 0) return 0;
+for (var i = 0; i < this.d.length; i++) {
+var w = this.d[i] | 0;
+if (w !== 0) return i * 32 + 31 - Math.clz32(w & -w);
+}
+return 0;
+};
+ZInt.prototype.bit = function (k) {
+if (this.s === 0 || k < 0) return 0;
+var w = k >>> 5;
+return w >= this.d.length ? 0 : ((this.d[w] >>> (k & 31)) & 1);
+};
+ZInt.prototype.cmp = function (bIn) {
+var b = from(bIn);
+if (this.s !== b.s) return this.s < b.s ? -1 : 1;
+if (this.s === 0) return 0;
+return this.s > 0 ? cmpMag(this.d, b.d) : -cmpMag(this.d, b.d);
+};
+ZInt.prototype.eq = function (b) { return this.cmp(b) === 0; };
+ZInt.prototype.lt = function (b) { return this.cmp(b) < 0; };
+ZInt.prototype.le = function (b) { return this.cmp(b) <= 0; };
+ZInt.prototype.gt = function (b) { return this.cmp(b) > 0; };
+ZInt.prototype.ge = function (b) { return this.cmp(b) >= 0; };
+ZInt.prototype.add = function (bIn) {
+var b = from(bIn);
+if (this.s === 0) return b;
+if (b.s === 0) return this;
+if (this.s === b.s) return new ZInt(this.s, addMag(this.d, b.d));
+var c = cmpMag(this.d, b.d);
+if (c === 0) return Z0;
+return c > 0 ? new ZInt(this.s, subMag(this.d, b.d)) : new ZInt(b.s, subMag(b.d, this.d));
+};
+ZInt.prototype.sub = function (bIn) { return this.add(from(bIn).neg()); };
+ZInt.prototype.mul = function (bIn) {
+var b = from(bIn);
+if (this.s === 0 || b.s === 0) return Z0;
+return new ZInt(this.s * b.s, mulMag(this.d, b.d));
+};
+ZInt.prototype.mulSmall = function (mIn) {
+var m = Math.trunc(mIn);
+if (this.s === 0 || m === 0) return Z0;
+var sg = m < 0 ? -this.s : this.s, u = m < 0 ? -m : m;
+if (u <= 0xFFFFFFFF) return new ZInt(sg, mulMagSmall(this.d, u));
+return this.mul(fromNum(m));
+};
+ZInt.prototype.sqr = function () { return this.s === 0 ? Z0 : new ZInt(1, sqrMag(this.d)); };
+ZInt.prototype.shl = function (bits) {
+if (this.s === 0 || bits === 0) return this;
+if (bits < 0) return this.shr(-bits);
+return new ZInt(this.s, shlMag(this.d, bits));
+};
+ZInt.prototype.shr = function (bits) {
+if (this.s === 0 || bits === 0) return this;
+if (bits < 0) return this.shl(-bits);
+var q = shrMag(this.d, bits);
+if (this.s > 0) return q.length === 0 ? Z0 : new ZInt(1, q);
+var w = bits >>> 5, r = bits & 31, hasRem = false;
+for (var i = 0; i < Math.min(w, this.d.length); i++) if (this.d[i] !== 0) { hasRem = true; break; }
+if (!hasRem && r > 0 && w < this.d.length && ((this.d[w] & ((1 << r) - 1)) !== 0)) hasRem = true;
+if (!hasRem) return q.length === 0 ? Z0 : new ZInt(-1, q);
+return new ZInt(-1, addMag(q, Z1.d));
+};
+ZInt.prototype.andMask = function (bits) {
+if (bits <= 0 || this.s === 0) return Z0;
+var w = bits >>> 5, r = bits & 31, need = w + (r ? 1 : 0);
+if (this.s > 0) {
+if (this.d.length < need || (this.d.length === need && r > 0 && (this.d[w] >>> r) === 0)) return this;
+var out = new Uint32Array(Math.min(this.d.length, need));
+for (var i = 0; i < out.length; i++) out[i] = this.d[i];
+if (r > 0 && w < out.length) out[w] &= ((1 << r) - 1) >>> 0;
+return new ZInt(1, out);
+}
+var lowPos = new ZInt(1, this.d).andMask(bits);
+if (lowPos.s === 0) return Z0;
+return shl1(bits).sub(lowPos);
+};
+ZInt.prototype.divmod = function (bIn) {
+var b = from(bIn);
+if (b.s === 0) throw new Error("Division by zero");
+if (this.s === 0) return [Z0, Z0];
+var qr = divmodMag(this.d, b.d);
+var q = qr[0].length === 0 ? Z0 : new ZInt(this.s * b.s, qr[0]);
+var r = qr[1].length === 0 ? Z0 : new ZInt(this.s, qr[1]);
+return [q, r];
+};
+ZInt.prototype.div = function (b) { return this.divmod(b)[0]; };
+ZInt.prototype.mod = function (b) { return this.divmod(b)[1]; };
+ZInt.prototype.pyMod = function (mIn) {
+var m = from(mIn), r = this.divmod(m)[1];
+return r.s < 0 ? r.add(m) : r;
+};
+ZInt.prototype.modSmall = function (qNum) {
+if (this.s === 0) return 0;
+var r = modMagSmall(this.d, qNum);
+return this.s > 0 ? r : (r === 0 ? 0 : qNum - r);
+};
+ZInt.prototype.toNumber = function () {
+if (this.s === 0) return 0;
+var v = 0;
+for (var i = this.d.length - 1; i >= 0; i--) v = v * TWO32 + (this.d[i] >>> 0);
+return this.s < 0 ? -v : v;
+};
+ZInt.prototype.toString = function (radix) {
+var rad = radix || 10;
+if (this.s === 0) return "0";
+var signStr = this.s < 0 ? "-" : "";
+if (rad === 16) {
+var n = this.d.length, s16 = (this.d[n - 1] >>> 0).toString(16);
+for (var i = n - 2; i >= 0; i--) s16 += (this.d[i] >>> 0).toString(16).padStart(8, "0");
+return signStr + s16;
+}
+if (rad === 2) {
+var n2 = this.d.length, s2 = (this.d[n2 - 1] >>> 0).toString(2);
+for (var j = n2 - 2; j >= 0; j--) s2 += (this.d[j] >>> 0).toString(2).padStart(32, "0");
+return signStr + s2;
+}
+var nL = this.d.length, cap = Math.trunc((nL * 32 * 30103) / 600000) + 4;
+var dec = new Uint32Array(cap), dLen = 1;
+for (var k = nL - 1; k >= 0; k--) {
+var carry = this.d[k] >>> 0;
+for (var m = 0; m < dLen; m++) {
+var cur = dec[m] * TWO32 + carry;
+var qd = Math.trunc(cur / 1000000);
+dec[m] = cur - qd * 1000000;
+carry = qd;
+}
+while (carry > 0) { dec[dLen++] = carry % 1000000; carry = Math.trunc(carry / 1000000); }
+}
+while (dLen > 1 && dec[dLen - 1] === 0) dLen--;
+var out = String(dec[dLen - 1]);
+for (var p = dLen - 2; p >= 0; p--) out += String(dec[p]).padStart(6, "0");
+return signStr + out;
+};
+function shl1(bits) {
+var w = bits >>> 5, r = bits & 31, out = new Uint32Array(w + 1);
+out[w] = (1 << r) >>> 0;
+return new ZInt(1, out);
+}
+function fromHex(hexStr) {
+var s = String(hexStr || "").trim(), sg = 1;
+if (s.charAt(0) === "-") { sg = -1; s = s.slice(1).trim(); }
+s = s.replace(/^0x/i, "").replace(/_/g, "");
+if (!s) return Z0;
+if (!/^[0-9a-fA-F]+$/.test(s)) throw new Error("Invalid hex integer: " + hexStr);
+var n = Math.trunc((s.length + 7) / 8), out = new Uint32Array(n), wp = 0;
+for (var end = s.length; end > 0; end -= 8) {
+var st = Math.max(0, end - 8);
+out[wp++] = parseInt(s.slice(st, end), 16) >>> 0;
+}
+return new ZInt(sg, out);
+}
+function fromDec(decStr) {
+var s = String(decStr || "").trim().replace(/,/g, "").replace(/_/g, ""), sg = 1;
+if (!s) return Z0;
+if (s.charAt(0) === "-") { sg = -1; s = s.slice(1).trim(); }
+else if (s.charAt(0) === "+") { s = s.slice(1).trim(); }
+if (/^0x/i.test(s)) { var zh = fromHex(s); return sg < 0 ? zh.neg() : zh; }
+if (!/^\d+$/.test(s)) throw new Error("Invalid integer literal: " + decStr);
+var len = s.length, i = 0;
+while (i < len && s.charCodeAt(i) === 48) i++;
+if (i >= len) return Z0;
+var acc = EMPTY_U32;
+while (i < len) {
+var chunkLen = Math.min(9, len - i);
+var val = parseInt(s.slice(i, i + chunkLen), 10);
+var mult = 1; for (var k = 0; k < chunkLen; k++) mult *= 10;
+acc = mulMagSmall(acc, mult);
+if (val > 0) acc = addMag(acc, new Uint32Array([val >>> 0]));
+i += chunkLen;
+}
+return new ZInt(sg, acc);
+}
+function from(x) {
+if (x instanceof ZInt) return x;
+if (typeof x === "number") return fromNum(x);
+if (typeof x === "string") return fromDec(x);
+throw new Error("Unsupported ZInt input");
+}
+function gcd(aIn, bIn) {
+var a = from(aIn).abs(), b = from(bIn).abs();
+if (a.isZero()) return b;
+if (b.isZero()) return a;
+if (a.lt(b)) { var sw0 = a; a = b; b = sw0; }
+if (b.d.length === 1) {
+var bv = b.d[0] >>> 0, rem = a.modSmall(bv), u0 = bv, v0 = rem;
+while (v0 !== 0) { var t0 = u0 % v0; u0 = v0; v0 = t0; }
+return fromNum(u0);
+}
+if (a.d.length > b.d.length) {
+a = a.mod(b);
+if (a.isZero()) return b;
+var sw1 = a; a = b; b = sw1;
+if (b.d.length === 1) {
+var bv1 = b.d[0] >>> 0, r1 = a.modSmall(bv1), u1 = bv1, v1 = r1;
+while (v1 !== 0) { var t1 = u1 % v1; u1 = v1; v1 = t1; }
+return fromNum(u1);
+}
+}
+var sh = Math.min(a.ctz(), b.ctz());
+if (sh > 0) { a = a.shr(sh); b = b.shr(sh); }
+var ta = a.ctz(); if (ta > 0) a = a.shr(ta);
+while (!b.isZero()) {
+if (b.d.length === 1) {
+var bv2 = b.d[0] >>> 0, r2 = a.modSmall(bv2), u2 = bv2, v2 = r2;
+while (v2 !== 0) { var t2 = u2 % v2; u2 = v2; v2 = t2; }
+return fromNum(u2).shl(sh);
+}
+var tb = b.ctz(); if (tb > 0) b = b.shr(tb);
+if (a.gt(b)) { var sw = a; a = b; b = sw; }
+if (b.d.length > a.d.length + 1) { b = b.mod(a); continue; }
+b = b.sub(a);
+}
+return sh > 0 ? a.shl(sh) : a;
+}
+function mulZ2(p, q) {
+var a = from(p[0]), b = from(p[1]), c = from(q[0]), d = from(q[1]);
+return [a.mul(c).add(b.mul(d).shl(1)), a.mul(d).add(b.mul(c))];
+}
+function normZ2(p) {
+var a = from(p[0]), b = from(p[1]);
+return a.sqr().sub(b.sqr().shl(1));
+}
+function encodeUlebZInt(zIn) {
+var z = from(zIn);
+var v = z.isNeg() ? z.neg().shl(1).add(Z1) : z.shl(1);
+var out = [];
+do {
+var low = v.low32() & 0x7F;
+v = v.shr(7);
+if (!v.isZero()) low |= 0x80;
+out.push(low);
+} while (!v.isZero());
+return new Uint8Array(out);
+}
+function decodeUlebZIntAt(bytes, startOff) {
+var acc = Z0, shift = 0, idx = startOff || 0;
+while (idx < bytes.length) {
+var b = bytes[idx++];
+acc = acc.add(fromNum(b & 0x7F).shl(shift));
+if ((b & 0x80) === 0) {
+var isNeg = acc.isOdd();
+var mag = acc.shr(1);
+return { val: isNeg ? mag.neg() : mag, next: idx };
+}
+shift += 7;
+if (shift > 32768) throw new Error("ULEB128 ZInt overflow");
+}
+throw new Error("Truncated ULEB128 ZInt field");
+}
+var ulebBrick = {
+id: "zint.uleb128",
+encode: encodeUlebZInt,
+decode: function (bytes) { return decodeUlebZIntAt(bytes, 0).val; },
+decodeAt: decodeUlebZIntAt,
+verify: function () {
+var hi = shl1(1024).sub(41);
+var decRound = fromDec(hi.toString(10));
+if (!decRound.eq(hi)) return false;
+var sq = hi.sqr();
+var qr = sq.divmod(hi);
+if (!qr[0].eq(hi) || !qr[1].isZero()) return false;
+var neg = hi.neg();
+var uBytes = encodeUlebZInt(neg);
+var uRec = decodeUlebZIntAt(uBytes, 0).val;
+return uRec.eq(neg);
+}
+};
+DQF.zint = {
+ZInt: ZInt,
+Z0: Z0, Z1: Z1, Z2: Z2, Z_M1: Z_M1, SMALL_Z: SMALL_Z,
+wasmAlu: WASM,
+hasWasm: Boolean(WASM),
+prothNtt: { mulU32: prothNttMulU32, P0: NTT_P0, P1: NTT_P1, P2: NTT_P2 },
+karPadLen: karPadLen,
+modPowSafe53: modPowSafe53,
+modInvNum: modInvNum,
+from: from,
+fromNum: fromNum,
+fromDec: fromDec,
+fromHex: fromHex,
+shl1: shl1,
+gcd: gcd,
+mulZ2: mulZ2,
+normZ2: normZ2,
+ulebBrick: ulebBrick
+};
+if (typeof DQF.registerBrick === "function") {
+DQF.registerBrick(ulebBrick, install_zint_wasm);
+}
+return DQF;
+}
+if (root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_zint_wasm);
+}
+if (root.DQF) root.DQF.install_zint_wasm = install_zint_wasm;
+if (typeof module !== "undefined" && module.exports) {
+module.exports = { install_zint_wasm: install_zint_wasm };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/nafrho.js (9461 B) */
+(function initDqfNafRhoModule(root) {
+"use strict";
+function install_nafrho(DQF) {
+var TWO32 = 4294967296;
+var MAX_SAFE_INT = 9007199254740991;
+var _RHO_SH_A = new Int32Array(4096), _RHO_SG_A = new Int32Array(4096);
+var _RHO_SH_B = new Int32Array(4096), _RHO_SG_B = new Int32Array(4096);
+function canonicalizePairs(rawSh, rawSg, rawLen) {
+if (rawLen === 0) return { shells: new Int32Array(0), signs: new Int8Array(0) };
+if (rawLen <= 64) {
+for (var i = 1; i < rawLen; i++) {
+var ks = rawSh[i], kv = rawSg[i], j = i - 1;
+while (j >= 0 && rawSh[j] > ks) { rawSh[j + 1] = rawSh[j]; rawSg[j + 1] = rawSg[j]; j--; }
+rawSh[j + 1] = ks; rawSg[j + 1] = kv;
+}
+} else {
+var idx = new Array(rawLen);
+for (var u = 0; u < rawLen; u++) idx[u] = u;
+idx.sort(function (x, y) { return rawSh[x] - rawSh[y]; });
+var ts = new Int32Array(rawLen), tv = new Int32Array(rawLen);
+for (var u2 = 0; u2 < rawLen; u2++) { ts[u2] = rawSh[idx[u2]]; tv[u2] = rawSg[idx[u2]]; }
+for (var u3 = 0; u3 < rawLen; u3++) { rawSh[u3] = ts[u3]; rawSg[u3] = tv[u3]; }
+}
+if (_RHO_SH_A.length < rawLen + 16) {
+_RHO_SH_A = new Int32Array(rawLen * 2 + 64); _RHO_SG_A = new Int32Array(rawLen * 2 + 64);
+_RHO_SH_B = new Int32Array(rawLen * 2 + 64); _RHO_SG_B = new Int32Array(rawLen * 2 + 64);
+}
+var lenA = 0;
+for (var k = 0; k < rawLen; k++) {
+var d = rawSh[k], c = rawSg[k];
+if (c === 0) continue;
+if (lenA > 0 && _RHO_SH_A[lenA - 1] === d) {
+_RHO_SG_A[lenA - 1] += c;
+if (_RHO_SG_A[lenA - 1] === 0) lenA--;
+} else {
+_RHO_SH_A[lenA] = d; _RHO_SG_A[lenA] = c; lenA++;
+}
+}
+function norm1DStrand(parity, outSh, outSg, outPos) {
+var mLen = 0;
+for (var p = 0; p < lenA; p++) {
+if ((_RHO_SH_A[p] & 1) === parity) {
+_RHO_SH_B[mLen] = _RHO_SH_A[p] >> 1;
+_RHO_SG_B[mLen] = _RHO_SG_A[p];
+mLen++;
+}
+}
+if (mLen === 0) return outPos;
+var idxM = 0, curM = _RHO_SH_B[0], carry = 0;
+while (idxM < mLen || carry !== 0) {
+if (carry === 0) curM = _RHO_SH_B[idxM];
+var v = carry;
+if (idxM < mLen && _RHO_SH_B[idxM] === curM) { v += _RHO_SG_B[idxM]; idxM++; }
+if ((v & 1) === 0) {
+carry = v >> 1;
+curM += 1;
+} else {
+var nextV = (v >> 1) + ((idxM < mLen && _RHO_SH_B[idxM] === curM + 1) ? _RHO_SG_B[idxM] : 0);
+var rem4 = (((v & 1) + ((nextV & 1) << 1)) & 3);
+var digit = (rem4 === 3) ? -1 : 1;
+outSh[outPos] = (curM << 1) | parity;
+outSg[outPos] = digit;
+outPos++;
+carry = (v - digit) >> 1;
+curM += 1;
+}
+}
+return outPos;
+}
+var tmpSh = new Int32Array(rawLen * 4 + 32), tmpSg = new Int8Array(rawLen * 4 + 32);
+var pEven = norm1DStrand(0, tmpSh, tmpSg, 0);
+var pTot = norm1DStrand(1, tmpSh, tmpSg, pEven);
+var resSh = new Int32Array(pTot), resSg = new Int8Array(pTot);
+var ia = 0, ib = pEven, wp = 0;
+while (ia < pEven && ib < pTot) {
+if (tmpSh[ia] < tmpSh[ib]) { resSh[wp] = tmpSh[ia]; resSg[wp] = tmpSg[ia]; ia++; }
+else { resSh[wp] = tmpSh[ib]; resSg[wp] = tmpSg[ib]; ib++; }
+wp++;
+}
+while (ia < pEven) { resSh[wp] = tmpSh[ia]; resSg[wp] = tmpSg[ia]; ia++; wp++; }
+while (ib < pTot) { resSh[wp] = tmpSh[ib]; resSg[wp] = tmpSg[ib]; ib++; wp++; }
+return { shells: resSh, signs: resSg };
+}
+function push53Bits(valNum, parity, rSh, rSg, n) {
+var v = Math.trunc(valNum);
+if (v === 0) return n;
+if (Math.abs(v) > MAX_SAFE_INT) {
+throw new RangeError("53-bit integer range exceeded in NafRho — attach zint_wasm brick.");
+}
+var sg = v < 0 ? -1 : 1;
+var mag = v < 0 ? -v : v;
+var lo = mag >>> 0;
+var hi = Math.trunc(mag / TWO32) >>> 0;
+while (lo !== 0) {
+var tz0 = 31 - Math.clz32(lo & -lo);
+rSh[n] = (tz0 << 1) | parity;
+rSg[n] = sg;
+n++;
+lo &= (lo - 1);
+}
+while (hi !== 0) {
+var tz1 = 31 - Math.clz32(hi & -hi);
+rSh[n] = ((32 + tz1) << 1) | parity;
+rSg[n] = sg;
+n++;
+hi &= (hi - 1);
+}
+return n;
+}
+function encodeNafRho(pair) {
+var aIn = pair[0], bIn = pair[1];
+if (DQF.zint) {
+var a = DQF.zint.from(aIn), b = DQF.zint.from(bIn);
+var cap = a.bitLength() + b.bitLength() + 16;
+var rSh = new Int32Array(cap), rSg = new Int32Array(cap), n = 0;
+var pushZ = function (z, parity) {
+if (z.isZero()) return;
+var sg = z.s, d = z.d;
+for (var i = 0; i < d.length; i++) {
+var w = d[i] >>> 0, baseM = i * 32;
+while (w !== 0) {
+var tz = 31 - Math.clz32(w & -w);
+rSh[n] = ((baseM + tz) << 1) | parity;
+rSg[n] = sg;
+n++;
+w &= (w - 1);
+}
+}
+};
+pushZ(a, 0);
+pushZ(b, 1);
+return canonicalizePairs(rSh, rSg, n);
+}
+if (typeof aIn !== "number" || typeof bIn !== "number") {
+throw new RangeError("String/ZInt input in NafRho requires zint_wasm brick.");
+}
+var rSh53 = new Int32Array(128), rSg53 = new Int32Array(128), n53 = 0;
+n53 = push53Bits(aIn, 0, rSh53, rSg53, n53);
+n53 = push53Bits(bIn, 1, rSh53, rSg53, n53);
+return canonicalizePairs(rSh53, rSg53, n53);
+}
+function decodeNafRho(naf) {
+if (DQF.zint) {
+var Z = DQF.zint;
+var aZ = Z.Z0, bZ = Z.Z0;
+for (var i = 0; i < naf.shells.length; i++) {
+var d = naf.shells[i], sg = naf.signs[i];
+var term = Z.shl1(d >>> 1);
+if (sg < 0) term = term.neg();
+if ((d & 1) === 0) aZ = aZ.add(term);
+else bZ = bZ.add(term);
+}
+return [aZ, bZ];
+}
+var a = 0, b = 0;
+for (var j = 0; j < naf.shells.length; j++) {
+var dj = naf.shells[j], sgj = naf.signs[j], mj = dj >>> 1;
+if (mj > 52) throw new RangeError("NafRho shell exponent > 52 requires zint_wasm brick.");
+var p2 = mj < 31 ? (1 << mj) : ((1 << (mj - 30)) * 1073741824);
+var t = sgj < 0 ? -p2 : p2;
+if ((dj & 1) === 0) a += t;
+else b += t;
+}
+return [a, b];
+}
+function chiral16FromNafRho(z0) {
+var nafA = 0, nafB = 0, a65 = 0, b65 = 0, a257 = 0, b257 = 0;
+for (var i = 0; i < z0.shells.length; i++) {
+var d = z0.shells[i], c = z0.signs[i], m = d >>> 1;
+var r32 = m & 31, f65 = r32 < 16 ? (1 << r32) : -(1 << (r32 - 16));
+var r16 = m & 15, f257 = r16 < 8 ? (1 << r16) : -(1 << (r16 - 8));
+if ((d & 1) === 0) {
+nafA = (nafA + Math.imul(Math.imul(m + 1, m + 3), c)) | 0;
+a65 = (a65 + c * f65) % 65537;
+a257 = (a257 + c * f257) % 257;
+} else {
+nafB = (nafB + Math.imul(Math.imul(m + 1, m + 2), c)) | 0;
+b65 = (b65 + c * f65) % 65537;
+b257 = (b257 + c * f257) % 257;
+}
+}
+a65 = ((a65 % 65537) + 65537) % 65537; b65 = ((b65 % 65537) + 65537) % 65537;
+a257 = ((a257 % 257) + 257) % 257; b257 = ((b257 % 257) + 257) % 257;
+var curSh = Int32Array.from(z0.shells), curSg = Int8Array.from(z0.signs);
+var p0 = 0, odd = 0, lspin = 0, cur = 0, gate = 0x5A3C;
+var scrSh = new Int32Array(4096), scrSg = new Int32Array(4096);
+while (curSh.length > 0) {
+var dMin = curSh[0];
+if (dMin > 0) {
+for (var j = 0; j < curSh.length; j++) curSh[j] -= dMin;
+p0 += dMin; cur += dMin;
+} else {
+var sgnA = 0, sgnB = 0, bOdd = 0;
+for (var k = curSh.length - 1; k >= 0; k--) {
+var dk = curSh[k];
+if ((dk & 1) === 0 && sgnA === 0) sgnA = curSg[k];
+if ((dk & 1) === 1 && sgnB === 0) sgnB = curSg[k];
+if (dk === 1) bOdd = 1;
+}
+var neg = (sgnA < 0) !== (sgnB <= 0);
+var s = neg ? -1 : 1, d0 = 1 ^ bOdd, op = (neg ? 3 : 1) + d0;
+var need = curSh.length * 2 + 4;
+if (scrSh.length < need) { scrSh = new Int32Array(need * 2); scrSg = new Int32Array(need * 2); }
+var wp = 0;
+scrSh[wp] = 0; scrSg[wp] = 1; wp++;
+if (d0) { scrSh[wp] = 1; scrSg[wp] = 1; wp++; }
+for (var q = 0; q < curSh.length; q++) {
+var dq = curSh[q], cq = curSg[q];
+scrSh[wp] = dq; scrSg[wp] = -cq; wp++;
+scrSh[wp] = dq + 1; scrSg[wp] = s * cq; wp++;
+}
+var can = canonicalizePairs(scrSh, scrSg, wp);
+for (var r = 0; r < can.shells.length; r++) can.shells[r] -= 2;
+curSh = can.shells; curSg = can.signs;
+odd += 1; if (op >= 3) lspin += 1;
+gate = (Math.imul(gate, 131) ^ Math.imul(cur + 1, op + 3)) >>> 0; cur += 1;
+}
+}
+var lRad = (p0 + 2 * odd) | 0;
+var h = (
+Math.imul(p0, 0x9E3779B1) ^ Math.imul(lRad, 0x85EBCA77) ^
+Math.imul(nafA, 0xC2B2AE3D) ^ Math.imul(nafB, 0x27D4EB2F) ^
+Math.imul(a65, 0x165667B1) ^ Math.imul(b65, 0xD3A2646C) ^
+((a257 << 8) | b257) ^ gate
+) >>> 0;
+h = ((h ^ (h >>> 16)) >>> 0); h = Math.imul(h, 0x7FEB352D) >>> 0;
+h = ((h ^ (h >>> 15)) >>> 0); h = Math.imul(h, 0x846CA68B) >>> 0;
+h = (h ^ (h >>> 16)) >>> 0;
+return (((h & 0x3FFF) << 2) | ((lspin & 1) << 1) | (p0 & 1)) >>> 0;
+}
+function tag16Pair(aIn, bIn) {
+return chiral16FromNafRho(encodeNafRho([aIn, bIn]));
+}
+function formatNafRho(naf) {
+if (!naf || naf.shells.length === 0) return "0";
+var parts = [];
+var lim = Math.min(naf.shells.length, 36);
+for (var i = 0; i < lim; i++) {
+var d = naf.shells[i], sg = naf.signs[i];
+var signStr = i === 0 ? (sg < 0 ? "-" : "") : (sg < 0 ? " - " : " + ");
+parts.push(signStr + (d === 0 ? "1" : ("ρ^" + d)));
+}
+if (naf.shells.length > lim) parts.push(" + … (" + naf.shells.length + " shells)");
+return parts.join("");
+}
+var nafrhoBrick = {
+id: "dqf.nafrho",
+canonicalizePairs: canonicalizePairs,
+encode: encodeNafRho,
+decode: decodeNafRho,
+chiral16: chiral16FromNafRho,
+tag16: tag16Pair,
+format: formatNafRho,
+verify: function () {
+var naf = encodeNafRho([141147, -99806]);
+var seen = Object.create(null);
+for (var i = 0; i < naf.shells.length; i++) seen[naf.shells[i]] = 1;
+for (var j = 0; j < naf.shells.length; j++) {
+if (seen[naf.shells[j] + 2]) return false; // non-adjacency c_d * c_{d+2} == 0
+}
+var rec = decodeNafRho(naf);
+if (DQF.zint) return rec[0].eq(141147) && rec[1].eq(-99806);
+return rec[0] === 141147 && rec[1] === -99806;
+}
+};
+DQF.nafrho = nafrhoBrick;
+if (typeof DQF.registerBrick === "function") {
+DQF.registerBrick(nafrhoBrick, install_nafrho);
+}
+return DQF;
+}
+if (root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_nafrho);
+}
+if (root.DQF) root.DQF.install_nafrho = install_nafrho;
+if (typeof module !== "undefined" && module.exports) {
+module.exports = { install_nafrho: install_nafrho };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/l02_tape.js (20011 B) */
+(function initDqfL02TapeModule(root) {
+"use strict";
+function install_l02_tape(DQF) {
+var CEIL_SQ53 = 94906265;
+function floorShr1Num(n) {
+var v = Math.trunc(n);
+if ((v & 1) === 0) return Math.trunc(v / 2);
+return Math.trunc((v - 1) / 2);
+}
+function stepFwd53Raw(aIn, bIn) {
+if (Math.abs(aIn) > CEIL_SQ53 || Math.abs(bIn) > CEIL_SQ53) {
+throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepFwd53Raw.");
+}
+if (aIn === 0 && bIn === 0) return [7, 0, 0];
+if ((aIn & 1) === 0) return [0, bIn, floorShr1Num(aIn)];
+var aNeg = aIn < 0 ? 1 : 0;
+var bLe0 = bIn <= 0 ? 1 : 0;
+var s = 1 - 2 * (aNeg ^ bLe0);
+var d0 = 1 ^ (bIn & 1);
+var op = 1 + (1 - s) + d0;
+var c = s * bIn - floorShr1Num(aIn);
+var d = floorShr1Num(s * aIn - bIn + 1);
+return [op, c, d];
+}
+function stepRev53Raw(op, c53, d53) {
+if (Math.abs(c53) > CEIL_SQ53 || Math.abs(d53) > CEIL_SQ53) {
+throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepRev53Raw.");
+}
+if (op === 0) return [2 * d53, c53];
+if (op >= 1 && op <= 4) {
+var idx = op - 1, s = idx < 2 ? 1 : -1, d0 = idx & 1;
+var u = 2 * c53 - 1, v = 2 * d53 - d0;
+return [u + 2 * v * s, u * s + v];
+}
+if (op === 5) return [3 * c53 + 4 * d53, 2 * c53 + 3 * d53];
+if (op === 6) return [c53 + 2 * d53, c53 + d53];
+if (op === 7) return [0, 0];
+throw new Error("Illegal L02 opcode P" + op);
+}
+function s38ForcedSign53(c, d, d0) {
+var u = 2 * c - 1;
+var v = 2 * d - d0;
+if (v === 0) return 0;
+var uPos = u > 0, vPos = v > 0;
+var au = Math.abs(u), av = Math.abs(v), av2 = 2 * av;
+if (uPos === vPos) {
+if (uPos && au >= av && au < av2) return 1;
+if (!uPos && au > av && au < av2) return 1;
+} else {
+if (!uPos && au >= av && au < av2) return -1;
+if (uPos && au > av && au < av2) return -1;
+}
+return 0;
+}
+function s38ForcedSignZ(cIn, dIn, d0) {
+var Z = DQF.zint;
+var c = Z.from(cIn), d = Z.from(dIn);
+var u = c.shl(1).sub(Z.Z1);
+var v = d.shl(1).sub(d0 === 1 ? Z.Z1 : Z.Z0);
+if (v.isZero()) return 0;
+var uPos = u.isPos(), vPos = v.isPos();
+var au = u.abs(), av = v.abs(), av2 = av.shl(1);
+if (uPos === vPos) {
+if (uPos && au.ge(av) && au.lt(av2)) return 1;
+if (!uPos && au.gt(av) && au.lt(av2)) return 1;
+} else {
+if (!uPos && au.ge(av) && au.lt(av2)) return -1;
+if (uPos && au.gt(av) && au.lt(av2)) return -1;
+}
+return 0;
+}
+function stepFwd(pair) {
+var aIn = pair[0], bIn = pair[1];
+if (!DQF.zint && typeof aIn === "number" && typeof bIn === "number") {
+if (Math.abs(aIn) > CEIL_SQ53 || Math.abs(bIn) > CEIL_SQ53) {
+throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepFwd — attach zint_wasm brick.");
+}
+if (aIn === 0 && bIn === 0) return { op: 7, next: [0, 0], note: "P7: #@(0,0) Datum Ground" };
+if ((aIn & 1) === 0) {
+return { op: 0, next: [bIn, floorShr1Num(aIn)], note: "P0: /(0,1) -> (b, a>>1)" };
+}
+var aNeg53 = aIn < 0 ? 1 : 0;
+var bLe0_53 = bIn <= 0 ? 1 : 0;
+var s53 = 1 - 2 * (aNeg53 ^ bLe0_53);
+var d0_53 = 1 ^ (bIn & 1);
+var op53 = 1 + (1 - s53) + d0_53;
+var c53 = s53 * bIn - floorShr1Num(aIn);
+var d53 = floorShr1Num(s53 * aIn - bIn + 1);
+return { op: op53, next: [c53, d53], note: "P" + op53 + ": Φ_{" + (s53 > 0 ? "+1" : "-1") + "} (d0=" + d0_53 + ")" };
+}
+var Z = DQF.zint;
+if (!Z) throw new RangeError("Non-number input in L02 stepFwd requires zint_wasm brick.");
+var a = Z.from(aIn), b = Z.from(bIn);
+if (a.isZero() && b.isZero()) return { op: 7, next: [Z.Z0, Z.Z0], note: "P7: #@(0,0) Datum Ground" };
+if (!a.isOdd()) {
+return { op: 0, next: [b, a.shr(1)], note: "P0: /(0,1) -> (b, a>>1)" };
+}
+var aNeg = a.isNeg() ? 1 : 0;
+var bLe0 = (b.isNeg() || b.isZero()) ? 1 : 0;
+var sNum = 1 - 2 * (aNeg ^ bLe0);
+var d0 = 1 ^ (b.isOdd() ? 1 : 0);
+var opCode = 1 + (1 - sNum) + d0;
+var sb = sNum < 0 ? b.neg() : b;
+var sa = sNum < 0 ? a.neg() : a;
+var c = sb.sub(a.shr(1));
+var d = sa.sub(b).add(Z.Z1).shr(1);
+return { op: opCode, next: [c, d], note: "P" + opCode + ": Φ_{" + (sNum > 0 ? "+1" : "-1") + "} (d0=" + d0 + ")" };
+}
+function stepRev(op, pair) {
+if (!DQF.zint && typeof pair[0] === "number" && typeof pair[1] === "number") {
+var c53 = pair[0], d53 = pair[1];
+if (Math.abs(c53) > CEIL_SQ53 || Math.abs(d53) > CEIL_SQ53) {
+throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepRev — attach zint_wasm brick.");
+}
+if (op === 0) return { prev: [2 * d53, c53], s38Ok: true };
+if (op >= 1 && op <= 4) {
+var idx53 = op - 1, s53 = idx53 < 2 ? 1 : -1, d0_53 = idx53 & 1;
+var f53 = s38ForcedSign53(c53, d53, d0_53);
+var u53 = 2 * c53 - 1, v53 = 2 * d53 - d0_53;
+return { prev: [u53 + 2 * v53 * s53, u53 * s53 + v53], s38Ok: (f53 === 0 || f53 === s53) };
+}
+if (op === 5) return { prev: [3 * c53 + 4 * d53, 2 * c53 + 3 * d53], s38Ok: true };
+if (op === 6) return { prev: [c53 + 2 * d53, c53 + d53], s38Ok: true };
+if (op === 7) return { prev: [0, 0], s38Ok: true };
+throw new Error("Illegal L02 opcode P" + op);
+}
+var Z = DQF.zint;
+if (!Z) throw new RangeError("Non-number input in L02 stepRev requires zint_wasm brick.");
+var c = Z.from(pair[0]), d = Z.from(pair[1]);
+if (op === 0) return { prev: [d.shl(1), c], s38Ok: true };
+if (op >= 1 && op <= 4) {
+var idx = op - 1, sNum = idx < 2 ? 1 : -1, d0 = idx & 1;
+var forced = s38ForcedSignZ(c, d, d0);
+var u = c.shl(1).sub(Z.Z1);
+var v = d.shl(1).sub(d0 === 1 ? Z.Z1 : Z.Z0);
+var prod = Z.mulZ2([u, v], [Z.Z1, Z.fromNum(sNum)]);
+return { prev: prod, s38Ok: (forced === 0 || forced === sNum) };
+}
+if (op === 5) return { prev: Z.mulZ2([c, d], [Z.fromNum(3), Z.Z2]), s38Ok: true };
+if (op === 6) return { prev: Z.mulZ2([c, d], [Z.Z1, Z.Z1]), s38Ok: true };
+if (op === 7) return { prev: [Z.Z0, Z.Z0], s38Ok: true };
+throw new Error("Illegal L02 opcode P" + op);
+}
+function encodeFull(aIn, bIn, recordTrace) {
+var use53 = !DQF.zint && typeof aIn === "number" && typeof bIn === "number";
+var cur = use53 ? [Math.trunc(aIn), Math.trunc(bIn)] : [DQF.zint.from(aIn), DQF.zint.from(bIn)];
+if (use53 && (Math.abs(cur[0]) > CEIL_SQ53 || Math.abs(cur[1]) > CEIL_SQ53)) {
+throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 encode — attach zint_wasm brick.");
+}
+var ops = [];
+var trace = recordTrace ? [] : null;
+var crcV2 = 0, dSnap = 0, lspin = 0;
+var zeroTouches = [];
+var oddCore = null;
+var guard = 0;
+function isZeroPair(p) {
+return use53 ? (p[0] === 0 && p[1] === 0) : (p[0].isZero() && p[1].isZero());
+}
+function isOddFirst(p) {
+return use53 ? ((p[0] & 1) !== 0) : p[0].isOdd();
+}
+function isOneAxisZero(p) {
+if (use53) return (p[0] === 0 || p[1] === 0) && !(p[0] === 0 && p[1] === 0);
+return (p[0].isZero() || p[1].isZero()) && !(p[0].isZero() && p[1].isZero());
+}
+while (!isZeroPair(cur) && guard < 16384) {
+if (!oddCore && isOddFirst(cur)) oddCore = [cur[0], cur[1]];
+guard++;
+var before = cur;
+var st = stepFwd(cur);
+cur = st.next;
+ops.push(st.op);
+if (st.op === 0) crcV2++;
+else if (st.op >= 1 && st.op <= 4) {
+dSnap++;
+if (st.op >= 3) lspin++;
+}
+if (trace && trace.length < 256) {
+trace.push({ step: guard, op: "P" + st.op, before: before, after: cur, note: st.note });
+}
+if (isOneAxisZero(cur) && zeroTouches.length < 4) {
+zeroTouches.push("@(" + cur[0].toString(10) + "," + cur[1].toString(10) + ")");
+}
+}
+ops.push(7);
+if (trace) {
+var zZero = use53 ? [0, 0] : [DQF.zint.Z0, DQF.zint.Z0];
+trace.push({ step: guard + 1, op: "P7", before: zZero, after: zZero, note: "P7: #@(0,0) Datum Ground" });
+}
+if (!oddCore) oddCore = use53 ? [0, 0] : [DQF.zint.Z0, DQF.zint.Z0];
+return {
+ops: ops,
+crcV2: crcV2,
+dSnap: dSnap,
+lRad: crcV2 + 2 * dSnap,
+lspin: lspin,
+oddCore: oddCore,
+zeroTouches: zeroTouches,
+reachedZero: isZeroPair(cur),
+trace: trace
+};
+}
+function decodeFull(opsIn) {
+var list = Array.isArray(opsIn) ? opsIn.slice() : opsIn.ops.slice();
+if (list.length > 0 && list[list.length - 1] === 7) list.pop();
+var use53 = !DQF.zint;
+var cur = use53 ? [0, 0] : [DQF.zint.Z0, DQF.zint.Z0];
+var s38Violations = 0;
+for (var i = list.length - 1; i >= 0; i--) {
+var r = stepRev(list[i], cur);
+if (!r.s38Ok) s38Violations++;
+cur = r.prev;
+}
+return { a: cur[0], b: cur[1], pair: cur, s38Canonical: s38Violations === 0, s38Violations: s38Violations };
+}
+function formatCompact(ops) {
+if (!ops || !ops.length) return "[P7]";
+var parts = [], i = 0;
+while (i < ops.length) {
+var op = ops[i], run = 1;
+while (i + run < ops.length && ops[i + run] === op) run++;
+if (run >= 4) {
+parts.push("P" + op + "^" + run);
+} else {
+for (var k = 0; k < run; k++) parts.push("P" + op);
+}
+i += run;
+}
+return "[" + parts.join(", ") + "]";
+}
+function parseText(raw) {
+var s = String(raw || "").trim();
+if (!s) throw new Error("Empty L02 tape input.");
+var tokens = s.replace(/^\[|\]$/g, "").split(/[\s,;]+/).filter(Boolean);
+var ops = [];
+for (var i = 0; i < tokens.length; i++) {
+var t = tokens[i].replace(/#.*$/, "");
+if (!t) continue;
+var m = /^P?([0-7])(?:\^(\d+))?$/i.exec(t);
+if (!m) throw new Error("Unrecognized L02 opcode token: " + tokens[i]);
+var code = parseInt(m[1], 10);
+var count = m[2] ? parseInt(m[2], 10) : 1;
+if (count < 1 || count > 16384) throw new Error("Opcode repeat count out of bounds: " + count);
+for (var c = 0; c < count; c++) ops.push(code);
+}
+if (!ops.length) throw new Error("No P0..P7 opcodes found.");
+if (ops[ops.length - 1] !== 7) ops.push(7);
+return ops;
+}
+var _preimageCache = Object.create(null);
+function expandPreimages(targetCrcIn, targetDsnapIn) {
+var targetCrc = Math.trunc(targetCrcIn);
+var targetDsnap = Math.trunc(targetDsnapIn);
+if (targetCrc < 0 || targetDsnap < 0 || targetCrc + targetDsnap > 14) {
+throw new RangeError("L02 preimage tree depth must satisfy 0 <= CRC_v2 + D_snap <= 14.");
+}
+var cacheKey = targetCrc + ":" + targetDsnap;
+if (_preimageCache[cacheKey]) return _preimageCache[cacheKey];
+var states = [[0, 0, 0, 0]];
+var totalSteps = targetCrc + targetDsnap;
+for (var depth = 0; depth < totalSteps; depth++) {
+var nextMap = Object.create(null);
+var nextList = [];
+for (var i = 0; i < states.length; i++) {
+var s = states[i];
+var ca = s[0], cb = s[1], g = s[2], d = s[3];
+if (g < targetCrc) {
+var p0 = stepRev53Raw(0, ca, cb);
+if (p0[0] !== 0 || p0[1] !== 0) {
+var fw0 = stepFwd53Raw(p0[0], p0[1]);
+if (fw0[0] === 0 && fw0[1] === ca && fw0[2] === cb) {
+var k0 = p0[0] + "," + p0[1] + "," + (g + 1) + "," + d;
+if (!nextMap[k0]) { nextMap[k0] = 1; nextList.push([p0[0], p0[1], g + 1, d]); }
+}
+}
+}
+if (d < targetDsnap) {
+for (var op = 1; op <= 4; op++) {
+var px = stepRev53Raw(op, ca, cb);
+var fwx = stepFwd53Raw(px[0], px[1]);
+if (fwx[0] === op && fwx[1] === ca && fwx[2] === cb) {
+var kx = px[0] + "," + px[1] + "," + g + "," + (d + 1);
+if (!nextMap[kx]) { nextMap[kx] = 1; nextList.push([px[0], px[1], g, d + 1]); }
+}
+}
+}
+}
+states = nextList;
+}
+var unique = Object.create(null);
+var all = [];
+for (var j = 0; j < states.length; j++) {
+if (states[j][2] === targetCrc && states[j][3] === targetDsnap) {
+var uk = states[j][0] + "," + states[j][1];
+if (!unique[uk]) { unique[uk] = 1; all.push([states[j][0], states[j][1]]); }
+}
+}
+var orderedCone = [];
+for (var m = 0; m < all.length; m++) {
+if (all[m][0] >= all[m][1] && all[m][1] >= 1) orderedCone.push([all[m][0], all[m][1]]);
+}
+orderedCone.sort(function (x, y) { return x[0] !== y[0] ? (x[0] - y[0]) : (x[1] - y[1]); });
+var evenEven = [];
+var basalWindow = [];
+var basalSet = Object.create(null);
+for (var c = 0; c < orderedCone.length; c++) {
+var pa = orderedCone[c][0], pb = orderedCone[c][1];
+if ((pa & 1) === 0 && (pb & 1) === 0) evenEven.push([pa, pb]);
+if (pa >= 5 && pa <= 39 && pb >= 1 && pb <= 7) {
+basalWindow.push([pa, pb]);
+basalSet[pa + "," + pb] = 1;
+}
+}
+var census = {
+targetCrc: targetCrc,
+targetDsnap: targetDsnap,
+lRad: targetCrc + 2 * targetDsnap,
+all: all,
+orderedCone: orderedCone,
+evenEven: evenEven,
+basalWindow: basalWindow,
+basalSet: basalSet
+};
+_preimageCache[cacheKey] = census;
+return census;
+}
+function rankNearestSubset(a0, b0, pairs, limit) {
+var cap = Math.max(1, Math.trunc(limit || 5));
+var scored = [];
+for (var i = 0; i < pairs.length; i++) {
+var pa = pairs[i][0], pb = pairs[i][1];
+var da = pa - a0, db = pb - b0;
+if (Math.abs(da) > CEIL_SQ53 || Math.abs(db) > CEIL_SQ53 || Math.abs(pa) > CEIL_SQ53 || Math.abs(pb) > CEIL_SQ53) {
+throw new RangeError("53-bit ceiling 94,906,265 exceeded in solveNearestGate.");
+}
+var dist2 = da * da + db * db;
+var norm = pa * pa - 2 * pb * pb;
+scored.push({ a: pa, b: pb, da: da, db: db, dist2: dist2, norm: norm });
+}
+scored.sort(function (x, y) {
+if (x.dist2 !== y.dist2) return x.dist2 - y.dist2;
+var ax = Math.abs(x.norm), ay = Math.abs(y.norm);
+if (ax !== ay) return ax - ay;
+return x.a !== y.a ? (x.a - y.a) : (x.b - y.b);
+});
+return scored.slice(0, cap);
+}
+function solveNearestGate(aIn, bIn, opts) {
+var cfg = opts || {};
+var a0 = Math.trunc(typeof aIn === "number" ? aIn : Number(aIn));
+var b0 = Math.trunc(typeof bIn === "number" ? bIn : Number(bIn));
+if (Math.abs(a0) > CEIL_SQ53 || Math.abs(b0) > CEIL_SQ53) {
+throw new RangeError("53-bit ceiling 94,906,265 exceeded in solveNearestGate.");
+}
+var tCrc = cfg.targetCrc !== undefined ? cfg.targetCrc : 4;
+var tDsnap = cfg.targetDsnap !== undefined ? cfg.targetDsnap : 4;
+var lim = cfg.limit || 5;
+var census = expandPreimages(tCrc, tDsnap);
+return {
+origin: [a0, b0],
+targetGate: [census.targetCrc, census.targetDsnap],
+censusCounts: {
+all: census.all.length,
+orderedCone: census.orderedCone.length,
+evenEven: census.evenEven.length,
+basalWindow: census.basalWindow.length
+},
+nearestAll: rankNearestSubset(a0, b0, census.all, lim),
+nearestOrdered: rankNearestSubset(a0, b0, census.orderedCone, lim),
+nearestEvenEven: rankNearestSubset(a0, b0, census.evenEven, lim),
+nearestBasal: rankNearestSubset(a0, b0, census.basalWindow, lim)
+};
+}
+function toSafe53OrNull(val) {
+if (typeof val === "number") {
+if (!Number.isInteger(val) || Math.abs(val) > CEIL_SQ53) return null;
+return val;
+}
+if (val && typeof val.toString === "function") {
+var s = val.toString(10);
+if (s.length <= 8) {
+var parsed = parseInt(s, 10);
+if (Math.abs(parsed) <= CEIL_SQ53) return parsed;
+}
+}
+return null;
+}
+function pairKeyStr(p) {
+return p[0].toString(10) + "," + p[1].toString(10);
+}
+function computeNormKey(aIn, bIn, a53, b53) {
+if (a53 !== null && b53 !== null) {
+var n53 = a53 * a53 - 2 * b53 * b53;
+return { val: n53, str: String(n53), negStr: n53 === 0 ? "0" : String(-n53), isZero: n53 === 0 };
+}
+if (DQF.zint) {
+var nz = DQF.zint.normZ2([aIn, bIn]);
+return { val: nz, str: nz.toString(10), negStr: nz.neg().toString(10), isZero: nz.isZero() };
+}
+throw new RangeError("53-bit ceiling 94,906,265 exceeded in scanCollisions — attach zint_wasm brick.");
+}
+function formatRhoScaleTag(diffCrc) {
+if (diffCrc === 2) return "(2,0)x Binary Octave";
+if (diffCrc === -2) return "1/2x Binary Half-Octave";
+if (diffCrc === 1) return "(0,1)x Rho Partner";
+if (diffCrc === -1) return "1/(0,1) Rho Partner";
+return "Rho^" + diffCrc + " Core Partner";
+}
+function scanCollisions(pairIn, refBank, opts) {
+var cfg = opts || {};
+var aIn = pairIn[0], bIn = pairIn[1];
+var a53 = toSafe53OrNull(aIn), b53 = toSafe53OrNull(bIn);
+var enc = encodeFull(aIn, bIn, false);
+var originKey = (a53 !== null ? String(a53) : aIn.toString(10)) + "," + (b53 !== null ? String(b53) : bIn.toString(10));
+var coreKey = pairKeyStr(enc.oddCore);
+var coreNonZero = coreKey !== "0,0";
+var normInfo = computeNormKey(aIn, bIn, a53, b53);
+var basalSet = cfg.checkBasal44 === false ? null : expandPreimages(4, 4).basalSet;
+var inBasal = Boolean(basalSet && a53 !== null && b53 !== null && basalSet[a53 + "," + b53]);
+var excludeId = cfg.excludeId !== undefined && cfg.excludeId !== null ? String(cfg.excludeId) : null;
+var list = Array.isArray(refBank) ? refBank : [];
+var hits = [];
+var counts = { iso_twin: 0, rho_octave: 0, norm_conjugate: 0, shared_basal44: 0 };
+for (var i = 0; i < list.length; i++) {
+var ref = list[i];
+if (!ref) continue;
+var refId = String(ref.id !== undefined ? ref.id : ("R" + i));
+if (excludeId !== null && refId === excludeId) continue;
+var ra = ref.a !== undefined ? ref.a : (ref.pair ? ref.pair[0] : 0);
+var rb = ref.b !== undefined ? ref.b : (ref.pair ? ref.pair[1] : 0);
+var ra53 = toSafe53OrNull(ra), rb53 = toSafe53OrNull(rb);
+var refKey = (ra53 !== null ? String(ra53) : ra.toString(10)) + "," + (rb53 !== null ? String(rb53) : rb.toString(10));
+var rEnc = encodeFull(ra, rb, false);
+var rNorm = computeNormKey(ra, rb, ra53, rb53);
+var isExact = (originKey === refKey);
+if (isExact) {
+counts.iso_twin++;
+hits.push({
+kind: "iso_twin",
+id: refId,
+label: ref.label || refId,
+pair: [ra, rb],
+crcV2: rEnc.crcV2,
+dSnap: rEnc.dSnap,
+diffCrc: 0,
+norm: rNorm.val,
+tag: "Exact Register Twin"
+});
+continue;
+}
+if (coreNonZero && pairKeyStr(rEnc.oddCore) === coreKey) {
+var diff = enc.crcV2 - rEnc.crcV2;
+counts.rho_octave++;
+hits.push({
+kind: "rho_octave",
+id: refId,
+label: ref.label || refId,
+pair: [ra, rb],
+crcV2: rEnc.crcV2,
+dSnap: rEnc.dSnap,
+diffCrc: diff,
+norm: rNorm.val,
+tag: formatRhoScaleTag(diff)
+});
+}
+if (!normInfo.isZero && rNorm.str === normInfo.negStr) {
+counts.norm_conjugate++;
+hits.push({
+kind: "norm_conjugate",
+id: refId,
+label: ref.label || refId,
+pair: [ra, rb],
+crcV2: rEnc.crcV2,
+dSnap: rEnc.dSnap,
+diffCrc: enc.crcV2 - rEnc.crcV2,
+norm: rNorm.val,
+tag: "Opposite-Sign Norm Conjugate"
+});
+}
+if (inBasal && ra53 !== null && rb53 !== null && basalSet[ra53 + "," + rb53]) {
+counts.shared_basal44++;
+hits.push({
+kind: "shared_basal44",
+id: refId,
+label: ref.label || refId,
+pair: [ra, rb],
+crcV2: rEnc.crcV2,
+dSnap: rEnc.dSnap,
+diffCrc: enc.crcV2 - rEnc.crcV2,
+norm: rNorm.val,
+tag: "Shared Basal (4,4) Stencil"
+});
+}
+}
+return {
+origin: [aIn, bIn],
+crcV2: enc.crcV2,
+dSnap: enc.dSnap,
+oddCore: enc.oddCore,
+norm: normInfo.val,
+isBasal44: inBasal,
+counts: counts,
+hits: hits
+};
+}
+var l02Brick = {
+id: "dqf.l02_tape",
+stepFwd: stepFwd,
+stepRev: stepRev,
+encodeFull: encodeFull,
+decodeFull: decodeFull,
+encode: function (pair) { return encodeFull(pair[0], pair[1], false).ops; },
+decode: function (ops) { return decodeFull(ops).pair; },
+format: formatCompact,
+parse: parseText,
+expandPreimages: expandPreimages,
+solveNearestGate: solveNearestGate,
+scanCollisions: scanCollisions,
+isBasal44: function (a, b) { return Boolean(expandPreimages(4, 4).basalSet[Math.trunc(a) + "," + Math.trunc(b)]); },
+s38ForcedSign: function (c, d, d0) { return DQF.zint ? s38ForcedSignZ(c, d, d0) : s38ForcedSign53(c, d, d0); },
+verify: function () {
+var s08 = encodeFull(17, 4, false);
+if (s08.ops.join(",") !== "2,0,4,2,3,7" || s08.crcV2 !== 1 || s08.dSnap !== 4) return false;
+var s09 = encodeFull(255, 127, false);
+if (s09.crcV2 !== 13 || s09.dSnap !== 2) return false;
+var s10 = encodeFull(4161, 520, false);
+if (s10.crcV2 !== 8 || s10.dSnap !== 9) return false;
+var c44 = expandPreimages(4, 4);
+if (c44.all.length !== 2762 || c44.orderedCone.length !== 351 || c44.evenEven.length !== 94 || c44.basalWindow.length !== 31) return false;
+var b0 = c44.basalWindow[0], b1 = c44.basalWindow[1];
+var radar = scanCollisions([14, 10], [
+{ id: "R_ISO", a: 14, b: 10 },
+{ id: "R_CORE", a: 7, b: 5 },
+{ id: "R_RHO", a: 10, b: 7 },
+{ id: "R_CONJ", a: 2, b: 0 }
+]);
+if (radar.counts.iso_twin !== 1 || radar.counts.rho_octave !== 2 || radar.counts.norm_conjugate !== 1) return false;
+var bRadar = scanCollisions(b0, [{ id: "R_BASAL", a: b1[0], b: b1[1] }]);
+if (bRadar.counts.shared_basal44 !== 1) return false;
+var quads = [[-14, 12], [38, -25], [-38, 25], [-17, -4], [0, -9], [-15, 0], [-99, 70], [-1, 1], [-7, 5]];
+for (var i = 0; i < quads.length; i++) {
+var qa = quads[i][0], qb = quads[i][1];
+var enc = encodeFull(qa, qb, false);
+var dec = decodeFull(enc.ops);
+var okEq = DQF.zint ? (dec.a.eq(qa) && dec.b.eq(qb)) : (dec.a === qa && dec.b === qb);
+if (!enc.reachedZero || !okEq || !dec.s38Canonical) return false;
+}
+return true;
+}
+};
+DQF.l02 = l02Brick;
+if (typeof DQF.registerBrick === "function") {
+DQF.registerBrick(l02Brick, install_l02_tape);
+}
+return DQF;
+}
+if (root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_l02_tape);
+}
+if (root.DQF) root.DQF.install_l02_tape = install_l02_tape;
+if (typeof module !== "undefined" && module.exports) {
+module.exports = { install_l02_tape: install_l02_tape };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/lattice_cover.js (16450 B) */
+(function initDqfLatticeCoverModule(root) {
+"use strict";
+function install_lattice_cover(DQF) {
+var CEIL_SQ53 = 94906265;
+var KEYSTONE_PRIMES = [7, 17, 23, 31, 41, 47, 71, 73];
+var SMALL_PRIMES = [
+3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47,
+53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113
+];
+function isKeystonePrime(p) {
+for (var i = 0; i < KEYSTONE_PRIMES.length; i++) {
+if (KEYSTONE_PRIMES[i] === p) return true;
+}
+return false;
+}
+function factorKeystones(normIn) {
+var normVal = Math.trunc(normIn);
+if (normVal === 0) return { pins: [], text: "0 (Null Cone)" };
+var signStr = normVal > 0 ? "+" : "-";
+var rem = Math.abs(normVal);
+var parts = [];
+var pinsHit = [];
+var p2 = 0;
+while ((rem & 1) === 0 && rem > 0) {
+p2++;
+rem = Math.trunc(rem / 2);
+}
+if (p2 > 0) parts.push(p2 === 1 ? "2" : ("2^" + p2));
+for (var i = 0; i < SMALL_PRIMES.length; i++) {
+var pr = SMALL_PRIMES[i];
+var cnt = 0;
+while (rem % pr === 0) {
+cnt++;
+rem = Math.trunc(rem / pr);
+}
+if (cnt > 0) {
+var isK = isKeystonePrime(pr);
+if (isK) pinsHit.push(pr);
+parts.push((isK ? ("*" + pr + "*") : String(pr)) + (cnt > 1 ? ("^" + cnt) : ""));
+}
+}
+if (rem > 1) parts.push(String(rem));
+return { pins: pinsHit, text: signStr + parts.join(" * ") };
+}
+function scoreGatesBps(gateStates) {
+var n = gateStates ? gateStates.length : 0;
+if (n <= 0) return { bps: 0, taps: [], band: "red", passCnt: 0, warnCnt: 0, hasBlock: false, mask: 0 };
+var fullTap = Math.trunc(10000 / n);
+var warnTap = Math.trunc((fullTap * 4142) / 10000);
+var taps = [];
+var sum = 0, passCnt = 0, warnCnt = 0, hasBlock = false, mask = 0;
+for (var i = 0; i < n; i++) {
+var st = typeof gateStates[i] === "string" ? gateStates[i] : gateStates[i].st;
+if (st === "pass") {
+var tp = (i === n - 1 && passCnt === n - 1) ? (10000 - sum) : fullTap;
+taps.push(tp);
+sum += tp;
+passCnt++;
+if (i < 30) mask |= (1 << i);
+} else if (st === "warn") {
+taps.push(warnTap);
+sum += warnTap;
+warnCnt++;
+} else if (st === "block") {
+taps.push(0);
+hasBlock = true;
+} else {
+taps.push(0);
+}
+}
+var greenPassMin = Math.max(1, n - 1);
+var band = (hasBlock || sum < fullTap)
+? "red"
+: ((passCnt >= greenPassMin && sum >= fullTap * greenPassMin) ? "green" : "amber");
+return {
+bps: sum,
+taps: taps,
+band: band,
+passCnt: passCnt,
+warnCnt: warnCnt,
+hasBlock: hasBlock,
+mask: hasBlock ? -1 : mask
+};
+}
+function formatMaskBits(mask, prefix) {
+var pfx = prefix || "G";
+var m = mask | 0;
+if (m <= 0) return "0";
+var tags = [];
+for (var b = 0; b < 30; b++) {
+if ((m & (1 << b)) !== 0) tags.push(pfx + (b + 1));
+}
+return tags.join("+");
+}
+function gateRank(st) {
+if (st === "pass") return 2;
+if (st === "warn") return 1;
+return 0;
+}
+function joinGateRails(memberGateArrays, opts) {
+var cfg = opts || {};
+var rails = Array.isArray(memberGateArrays) ? memberGateArrays : [];
+if (!rails.length || !Array.isArray(rails[0])) {
+return { gates: [], score: scoreGatesBps([]) };
+}
+var stickyMap = Object.create(null);
+var stickyList = cfg.stickyBlockGates || [];
+for (var s = 0; s < stickyList.length; s++) stickyMap[Math.trunc(stickyList[s])] = 1;
+var gateCount = rails[0].length;
+var joined = [];
+for (var gi = 0; gi < gateCount; gi++) {
+var bestRank = -1;
+var bestSt = "off";
+var winnerIdx = 0;
+var passCnt = 0, warnCnt = 0, blockCnt = 0, firstBlockIdx = -1;
+var gateId = "G" + (gi + 1);
+for (var mi = 0; mi < rails.length; mi++) {
+var cell = rails[mi] && rails[mi][gi] !== undefined ? rails[mi][gi] : "off";
+var st = typeof cell === "string" ? cell : String(cell.st || "off");
+if (typeof cell === "object" && cell && cell.id) gateId = String(cell.id);
+if (st === "block") {
+blockCnt++;
+if (firstBlockIdx < 0) firstBlockIdx = mi;
+} else {
+if (st === "pass") passCnt++;
+else if (st === "warn") warnCnt++;
+var rk = gateRank(st);
+if (rk > bestRank) {
+bestRank = rk;
+bestSt = st;
+winnerIdx = mi;
+}
+}
+}
+if (blockCnt > 0 && (stickyMap[gi] || bestRank <= 0)) {
+bestSt = "block";
+winnerIdx = firstBlockIdx;
+}
+joined.push({
+index: gi,
+id: gateId,
+st: bestSt,
+winnerIndex: winnerIdx,
+passCount: passCnt,
+warnCount: warnCnt,
+blockCount: blockCnt
+});
+}
+return {
+railCount: rails.length,
+gates: joined,
+score: scoreGatesBps(joined)
+};
+}
+function evaluateCompositeBundle(membersIn, opts) {
+var cfg = opts || {};
+var L02 = DQF.l02;
+var rawList = Array.isArray(membersIn) ? membersIn : [];
+var members = [];
+var gateRails = [];
+var allHaveGates = rawList.length > 0;
+var sumA = 0, sumB = 0, unionMask = 0;
+var hasNeg = false, hasPos = false;
+var pinCounts = Object.create(null);
+var sharedPins = [];
+for (var i = 0; i < rawList.length; i++) {
+var normItem = normalizeCandidate(rawList[i], i, L02);
+members.push(normItem);
+sumA += normItem.a;
+sumB += normItem.b;
+if (normItem.mask > 0) unionMask |= normItem.mask;
+if (normItem.norm < 0) hasNeg = true;
+if (normItem.norm > 0) hasPos = true;
+for (var p = 0; p < normItem.pins.length; p++) {
+var kp = normItem.pins[p];
+pinCounts[kp] = (pinCounts[kp] || 0) + 1;
+}
+if (Array.isArray(rawList[i].gates)) gateRails.push(rawList[i].gates);
+else allHaveGates = false;
+}
+if (Math.abs(sumA) > CEIL_SQ53 || Math.abs(sumB) > CEIL_SQ53) {
+throw new RangeError("53-bit ceiling 94,906,265 exceeded in evaluateCompositeBundle sum.");
+}
+for (var k = 0; k < KEYSTONE_PRIMES.length; k++) {
+var prime = KEYSTONE_PRIMES[k];
+if ((pinCounts[prime] || 0) >= 2) sharedPins.push(prime);
+}
+var sumNorm = sumA * sumA - 2 * sumB * sumB;
+var sumSyr = L02 ? L02.encodeFull(sumA, sumB, false) : { crcV2: 0, dSnap: 0, lRad: 0 };
+var sumKf = factorKeystones(sumNorm);
+var joinedRails = allHaveGates ? joinGateRails(gateRails, cfg) : null;
+if (joinedRails && joinedRails.score.mask >= 0) {
+unionMask = joinedRails.score.mask;
+}
+return {
+k: members.length,
+members: members,
+sumPair: [sumA, sumB],
+sumNorm: sumNorm,
+sumGate: [sumSyr.crcV2, sumSyr.dSnap],
+sumLrad: sumSyr.crcV2 + 2 * sumSyr.dSnap,
+sumKeystones: sumKf,
+unionMask: joinedRails && joinedRails.score.hasBlock ? -1 : unionMask,
+straddle: Boolean(hasNeg && hasPos),
+sharedPins: sharedPins,
+railJoin: joinedRails
+};
+}
+function normalizeCandidate(raw, idx, L02) {
+var a = Math.trunc(raw.a !== undefined ? raw.a : (raw.pair ? raw.pair[0] : 0));
+var b = Math.trunc(raw.b !== undefined ? raw.b : (raw.pair ? raw.pair[1] : 0));
+if (Math.abs(a) > CEIL_SQ53 || Math.abs(b) > CEIL_SQ53) {
+throw new RangeError("53-bit ceiling 94,906,265 exceeded in lattice_cover candidate (" + a + "," + b + ").");
+}
+var mask = raw.blocked ? -1 : (raw.mask | 0);
+if (raw.gates && raw.mask === undefined) {
+var gs = scoreGatesBps(raw.gates);
+mask = gs.mask;
+}
+var norm = a * a - 2 * b * b;
+var syr = L02 ? L02.encodeFull(a, b, false) : { crcV2: 0, dSnap: 0, lRad: 0 };
+var kf = factorKeystones(norm);
+var basalHits = raw.basalHits !== undefined
+? Math.trunc(raw.basalHits)
+: ((L02 && typeof L02.isBasal44 === "function" && L02.isBasal44(a, b)) ? 1 : 0);
+return {
+id: String(raw.id !== undefined ? raw.id : ("C" + idx)),
+a: a,
+b: b,
+mask: mask,
+norm: norm,
+crcV2: syr.crcV2,
+dSnap: syr.dSnap,
+lRad: syr.crcV2 + 2 * syr.dSnap,
+pins: kf.pins,
+factorsText: kf.text,
+basalHits: basalHits,
+warnCount: Math.trunc(raw.warnCount || 0),
+cost: Math.trunc(raw.cost !== undefined ? raw.cost : (Math.abs(a) + Math.abs(b)))
+};
+}
+function solveBitmaskCover(opts) {
+var cfg = opts || {};
+var L02 = DQF.l02;
+var targetMask = (cfg.targetMask !== undefined ? cfg.targetMask : 15) | 0;
+if (targetMask <= 0) throw new RangeError("targetMask must be a positive integer bitmask.");
+var minimalOnly = cfg.minimalOnly !== false;
+var rankMode = cfg.rankMode || "rosetta"; // "rosetta" | "lrad" | "cost"
+var targetSumDsnap = cfg.targetSumDsnap !== undefined ? Math.trunc(cfg.targetSumDsnap) : 4;
+var maxK = Math.min(3, Math.max(1, Math.trunc(cfg.maxK || 3)));
+var requireAnchor = Boolean(cfg.requireAnchor && cfg.anchorId !== undefined && cfg.anchorId !== null);
+var anchorId = requireAnchor ? String(cfg.anchorId) : "";
+var conflictMap = Object.create(null);
+var rawConflicts = cfg.conflicts || [];
+for (var ci = 0; ci < rawConflicts.length; ci++) {
+var pair = rawConflicts[ci];
+if (pair && pair.length >= 2) {
+var kAB = String(pair[0]) + "||" + String(pair[1]);
+var kBA = String(pair[1]) + "||" + String(pair[0]);
+conflictMap[kAB] = 1;
+conflictMap[kBA] = 1;
+}
+}
+var rawList = cfg.candidates || [];
+var pool = [];
+var seenIds = Object.create(null);
+if (requireAnchor) {
+var foundAnchor = null;
+for (var ai = 0; ai < rawList.length; ai++) {
+var candA = normalizeCandidate(rawList[ai], ai, L02);
+if (candA.id === anchorId) { foundAnchor = candA; break; }
+}
+if (!foundAnchor || foundAnchor.mask < 0) {
+return { anchorBlocked: true, targetMask: targetMask, counts: [0, 0, 0], minK: 0, solutions: [] };
+}
+foundAnchor.effMask = foundAnchor.mask & targetMask;
+seenIds[foundAnchor.id] = 1;
+pool.push(foundAnchor);
+}
+for (var i = 0; i < rawList.length; i++) {
+var c = normalizeCandidate(rawList[i], i, L02);
+if (seenIds[c.id]) continue;
+if (c.mask < 0) continue;
+var eff = c.mask & targetMask;
+if (eff === 0) continue;
+c.effMask = eff;
+seenIds[c.id] = 1;
+pool.push(c);
+}
+var sols = [];
+var c1 = 0, c2 = 0, c3 = 0;
+var n = pool.length;
+function hasPairConflict(items) {
+for (var p = 0; p < items.length; p++) {
+for (var q = p + 1; q < items.length; q++) {
+if (conflictMap[items[p].id + "||" + items[q].id]) return true;
+}
+}
+return false;
+}
+function pushSol(indices) {
+var k = indices.length;
+var sumA = 0, sumB = 0, sumCost = 0, warnCnt = 0;
+var sumLrad = 0, sumAbsNorm = 0, basalCnt = 0;
+var hasNeg = false, hasPos = false;
+var pinCounts = Object.create(null);
+var sharedPins = [];
+var items = [];
+var ids = [];
+for (var t = 0; t < k; t++) {
+var it = pool[indices[t]];
+items.push(it);
+ids.push(it.id);
+sumA += it.a;
+sumB += it.b;
+sumCost += it.cost;
+warnCnt += it.warnCount;
+sumLrad += it.lRad;
+sumAbsNorm += Math.abs(it.norm);
+basalCnt += it.basalHits;
+if (it.norm < 0) hasNeg = true;
+if (it.norm > 0) hasPos = true;
+for (var pi = 0; pi < it.pins.length; pi++) {
+var pv = it.pins[pi];
+pinCounts[pv] = (pinCounts[pv] || 0) + 1;
+}
+}
+for (var pk = 0; pk < KEYSTONE_PRIMES.length; pk++) {
+var kp = KEYSTONE_PRIMES[pk];
+if ((pinCounts[kp] || 0) >= 2) sharedPins.push(kp);
+}
+var sumSyr = (L02 && Math.abs(sumA) <= CEIL_SQ53 && Math.abs(sumB) <= CEIL_SQ53)
+? L02.encodeFull(sumA, sumB, false)
+: { crcV2: 0, dSnap: -1 };
+var sumConeMatch = (sumSyr.dSnap === targetSumDsnap);
+var straddle = Boolean(hasNeg && hasPos);
+var conflicted = hasPairConflict(items);
+if (k === 1) c1++;
+else if (k === 2) c2++;
+else c3++;
+sols.push({
+k: k,
+ids: ids,
+items: items,
+unionMask: targetMask,
+sumPair: [sumA, sumB],
+sumGate: [sumSyr.crcV2, sumSyr.dSnap],
+sumConeMatch: sumConeMatch,
+straddle: straddle,
+sharedPins: sharedPins,
+sumLrad: sumLrad,
+sumAbsNorm: sumAbsNorm,
+basalCnt: basalCnt,
+warnCnt: warnCnt,
+sumCost: sumCost,
+conflicted: conflicted
+});
+}
+for (var i1 = 0; i1 < n; i1++) {
+if (requireAnchor && i1 !== 0) continue;
+if (pool[i1].effMask === targetMask) pushSol([i1]);
+}
+if (maxK >= 2) {
+for (var a = 0; a < n; a++) {
+if (requireAnchor && a !== 0) break;
+var ma = pool[a].effMask;
+if (minimalOnly && ma === targetMask) continue;
+for (var b = a + 1; b < n; b++) {
+var mb = pool[b].effMask;
+if (minimalOnly && mb === targetMask) continue;
+var mab = ma | mb;
+if (mab === targetMask) {
+if (!minimalOnly || (requireAnchor && a === 0 && ma === 0) || (mab !== ma && mab !== mb)) {
+pushSol([a, b]);
+}
+}
+}
+}
+}
+if (maxK >= 3) {
+for (var x = 0; x < n; x++) {
+if (requireAnchor && x !== 0) break;
+var mx = pool[x].effMask;
+if (minimalOnly && mx === targetMask) continue;
+for (var y = x + 1; y < n; y++) {
+var my = pool[y].effMask;
+if (minimalOnly && my === targetMask) continue;
+var mxy = mx | my;
+if (minimalOnly && mxy === targetMask) continue;
+if (minimalOnly && !requireAnchor && (mxy === mx || mxy === my)) continue;
+for (var z = y + 1; z < n; z++) {
+var mz = pool[z].effMask;
+if ((mxy | mz) !== targetMask) continue;
+if (minimalOnly) {
+var dropXOk = (requireAnchor && x === 0 && mx === 0)
+? ((my | mz) === targetMask && my !== targetMask && mz !== targetMask)
+: ((my | mz) !== targetMask);
+if (!dropXOk) continue;
+if ((mx | mz) === targetMask) continue;
+if (mxy === targetMask) continue;
+}
+pushSol([x, y, z]);
+}
+}
+}
+}
+sols.sort(function (u, v) {
+if (u.k !== v.k) return u.k - v.k;
+if (u.conflicted !== v.conflicted) return u.conflicted ? 1 : -1;
+if (rankMode === "lrad") {
+if (u.sumLrad !== v.sumLrad) return u.sumLrad - v.sumLrad;
+if (u.sumAbsNorm !== v.sumAbsNorm) return u.sumAbsNorm - v.sumAbsNorm;
+return u.sumCost - v.sumCost;
+}
+if (rankMode === "cost") {
+if (u.sumCost !== v.sumCost) return u.sumCost - v.sumCost;
+if (u.sumLrad !== v.sumLrad) return u.sumLrad - v.sumLrad;
+return u.sumAbsNorm - v.sumAbsNorm;
+}
+if (u.straddle !== v.straddle) return u.straddle ? -1 : 1;
+if (u.sumConeMatch !== v.sumConeMatch) return u.sumConeMatch ? -1 : 1;
+if (u.sharedPins.length !== v.sharedPins.length) return v.sharedPins.length - u.sharedPins.length;
+if (u.warnCnt !== v.warnCnt) return u.warnCnt - v.warnCnt;
+if (u.sumLrad !== v.sumLrad) return u.sumLrad - v.sumLrad;
+if (u.basalCnt !== v.basalCnt) return v.basalCnt - u.basalCnt;
+if (u.sumAbsNorm !== v.sumAbsNorm) return u.sumAbsNorm - v.sumAbsNorm;
+return u.sumCost - v.sumCost;
+});
+var minK = c1 > 0 ? 1 : (c2 > 0 ? 2 : (c3 > 0 ? 3 : 0));
+return {
+anchorBlocked: false,
+targetMask: targetMask,
+counts: [c1, c2, c3],
+minK: minK,
+solutions: sols
+};
+}
+var coverBrick = {
+id: "dqf.lattice_cover",
+KEYSTONE_PRIMES: KEYSTONE_PRIMES,
+factorKeystones: factorKeystones,
+scoreGatesBps: scoreGatesBps,
+formatMaskBits: formatMaskBits,
+joinGateRails: joinGateRails,
+evaluateCompositeBundle: evaluateCompositeBundle,
+solveBitmaskCover: solveBitmaskCover,
+encode: function (problemSpec) {
+var res = solveBitmaskCover(problemSpec);
+if (!res.solutions.length) throw new Error("No valid bitmask cover exists for targetMask=" + res.targetMask);
+var top = res.solutions[0];
+return {
+targetMask: res.targetMask,
+k: top.k,
+ids: top.ids,
+members: top.items.map(function (it) { return { id: it.id, a: it.a, b: it.b, mask: it.effMask }; }),
+straddle: top.straddle,
+sumConeMatch: top.sumConeMatch,
+sharedPins: top.sharedPins
+};
+},
+decode: function (witness) {
+var unionMask = 0, sumA = 0, sumB = 0;
+var list = witness && witness.members ? witness.members : [];
+for (var i = 0; i < list.length; i++) {
+unionMask |= (list[i].mask | 0);
+sumA += Math.trunc(list[i].a);
+sumB += Math.trunc(list[i].b);
+}
+return { unionMask: unionMask, sumPair: [sumA, sumB], k: list.length };
+},
+verify: function () {
+var spec = {
+targetMask: 15,
+candidates: [
+{ id: "R_A", a: 5, b: 4, mask: 3 },
+{ id: "R_C", a: 9, b: 2, mask: 12 },
+{ id: "R_B", a: 21, b: 14, mask: 12 },
+{ id: "R_RED", a: 3, b: 2, mask: 1 }
+]
+};
+var res = solveBitmaskCover(spec);
+if (res.minK !== 2 || res.counts[1] !== 2 || res.counts[2] !== 0) return false;
+var best = res.solutions[0];
+if (best.ids.join("+") !== "R_A+R_B") return false;
+if (!best.straddle || !best.sumConeMatch || best.sharedPins[0] !== 7) return false;
+var w = coverBrick.encode(spec);
+var d = coverBrick.decode(w);
+if (d.unionMask !== 15 || d.sumPair[0] !== 26 || d.sumPair[1] !== 18) return false;
+var sc = scoreGatesBps(["pass", "pass", "pass", "pass"]);
+var scWarn = scoreGatesBps(["pass", "warn", "off", "off"]);
+if (sc.bps !== 10000 || scWarn.bps !== 3535) return false;
+var jr = joinGateRails([
+["pass", "block", "warn", "off"],
+["off", "pass", "off", "pass"]
+]);
+if (jr.score.bps !== 8535 || jr.score.hasBlock || jr.gates[1].st !== "pass") return false;
+var jrSticky = joinGateRails([
+["block", "pass", "pass", "pass"],
+["pass", "pass", "pass", "pass"]
+], { stickyBlockGates: [0] });
+if (!jrSticky.score.hasBlock || jrSticky.gates[0].st !== "block") return false;
+var comp = evaluateCompositeBundle([
+{ id: "R_A", a: 5, b: 4, gates: ["pass", "pass", "block", "off"] },
+{ id: "R_B", a: 21, b: 14, gates: ["off", "off", "pass", "pass"] }
+]);
+return comp.sumPair[0] === 26 && comp.sumPair[1] === 18 && comp.straddle && comp.unionMask === 15 && comp.railJoin.score.bps === 10000;
+}
+};
+DQF.cover = coverBrick;
+if (typeof DQF.registerBrick === "function") {
+DQF.registerBrick(coverBrick, install_lattice_cover);
+}
+return DQF;
+}
+if (root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_lattice_cover);
+}
+if (root.DQF) root.DQF.install_lattice_cover = install_lattice_cover;
+if (typeof module !== "undefined" && module.exports) {
+module.exports = { install_lattice_cover: install_lattice_cover };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/vec_expr.js (12129 B) */
+(function initDqfVecExprModule(root) {
+"use strict";
+function install_vec_expr(DQF) {
+var MAX_SAFE_INT = 9007199254740991;
+function normalizeExpr(rawIn) {
+var src = String(rawIn === undefined || rawIn === null ? "" : rawIn);
+var out = [];
+for (var i = 0; i < src.length; i++) {
+var code = src.charCodeAt(i);
+if (code >= 8320 && code <= 8329) {
+out.push(String.fromCharCode(48 + (code - 8320)));
+} else if (code === 8722 || code === 8211 || code === 8212) {
+out.push("-");
+} else if (code === 215) {
+out.push("*");
+} else if (code === 183 || code === 8226) {
+out.push("+");
+} else {
+out.push(src.charAt(i));
+}
+}
+return out.join("").trim();
+}
+function splitRails(rawIn) {
+var norm = normalizeExpr(rawIn);
+if (!norm) return [];
+var parts = norm.split(";");
+var rails = [];
+for (var i = 0; i < parts.length; i++) {
+var t = parts[i].trim();
+if (t) rails.push(t);
+}
+return rails;
+}
+function isDigitCode(c) { return c >= 48 && c <= 57; }
+function isAlphaCode(c) { return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95; }
+function isIdentBodyCode(c) { return isAlphaCode(c) || isDigitCode(c); }
+function isSpaceCode(c) { return c === 32 || c === 9 || c === 10 || c === 13; }
+function sortedBasisKeysDesc(basisMap) {
+if (!basisMap || typeof basisMap !== "object") return null;
+var keys = Object.keys(basisMap);
+keys.sort(function (x, y) {
+if (y.length !== x.length) return y.length - x.length;
+return x < y ? -1 : (x > y ? 1 : 0);
+});
+return keys;
+}
+function addCountSafe(map, key, delta) {
+if (delta === 0) return;
+var next = (map[key] || 0) + delta;
+if (Math.abs(next) > MAX_SAFE_INT) {
+throw new RangeError("53-bit integer overflow in symbolic vector count for '" + key + "'.");
+}
+if (next === 0) delete map[key];
+else map[key] = next;
+}
+function parseCounts(rawExpr, opts) {
+var cfg = opts || {};
+var allowNegative = Boolean(cfg.allowNegative);
+var basisMap = cfg.basisMap || null;
+var basisKeys = sortedBasisKeysDesc(basisMap);
+var s = normalizeExpr(rawExpr);
+if (!s) {
+if (cfg.allowEmpty) return Object.create(null);
+throw new Error("Empty symbolic vector expression.");
+}
+if (s === "0") return Object.create(null);
+var len = s.length;
+var pos = 0;
+function skipWs() {
+while (pos < len && isSpaceCode(s.charCodeAt(pos))) pos++;
+}
+function readIntAt() {
+var start = pos;
+while (pos < len && isDigitCode(s.charCodeAt(pos))) pos++;
+if (pos === start) return null;
+var val = parseInt(s.slice(start, pos), 10);
+if (!Number.isInteger(val) || val > MAX_SAFE_INT) {
+throw new RangeError("Multiplier exceeds 53-bit safe integer ceiling.");
+}
+return val;
+}
+function matchBasisKeyAt() {
+if (!basisKeys) return null;
+for (var i = 0; i < basisKeys.length; i++) {
+var k = basisKeys[i];
+if (s.slice(pos, pos + k.length) === k) {
+var nextPos = pos + k.length;
+if (nextPos < len) {
+var nc = s.charCodeAt(nextPos);
+if (isAlphaCode(nc)) {
+var tailMatches = false;
+for (var j = 0; j < basisKeys.length; j++) {
+var kj = basisKeys[j];
+if (s.slice(nextPos, nextPos + kj.length) === kj) { tailMatches = true; break; }
+}
+if (!tailMatches) continue;
+}
+}
+pos = nextPos;
+return k;
+}
+}
+return null;
+}
+function readSymbolAt() {
+var bk = matchBasisKeyAt();
+if (bk !== null) return bk;
+if (basisMap) {
+var badStart = pos;
+while (pos < len && isIdentBodyCode(s.charCodeAt(pos))) pos++;
+throw new Error("Unknown basis register '" + s.slice(badStart, pos) + "'.");
+}
+if (pos >= len || !isAlphaCode(s.charCodeAt(pos))) return null;
+var start = pos;
+pos++;
+while (pos < len && isIdentBodyCode(s.charCodeAt(pos))) pos++;
+return s.slice(start, pos);
+}
+var stack = [{ map: Object.create(null), sign: 1, leadMult: 1, openChar: "" }];
+var curSign = 1;
+var pendingMult = null;
+var expectOperand = true;
+while (pos < len) {
+skipWs();
+if (pos >= len) break;
+var ch = s.charAt(pos);
+var cc = s.charCodeAt(pos);
+if (ch === "+" || ch === "-") {
+if (pendingMult !== null) {
+throw new Error("Unexpected sign '" + ch + "' after multiplier at index " + pos + ".");
+}
+if (ch === "-") curSign = -curSign;
+pos++;
+expectOperand = true;
+continue;
+}
+if (isDigitCode(cc)) {
+var num = readIntAt();
+skipWs();
+if (pos < len && s.charAt(pos) === "*") {
+pos++;
+skipWs();
+}
+pendingMult = pendingMult === null ? num : (pendingMult * num);
+if (pendingMult > MAX_SAFE_INT) throw new RangeError("Multiplier product exceeds 53-bit ceiling.");
+expectOperand = true;
+continue;
+}
+if (ch === "(" || ch === "[") {
+var gMult = pendingMult === null ? 1 : pendingMult;
+stack.push({
+map: Object.create(null),
+sign: curSign,
+leadMult: gMult,
+openChar: ch
+});
+curSign = 1;
+pendingMult = null;
+expectOperand = true;
+pos++;
+continue;
+}
+if (ch === ")" || ch === "]") {
+if (expectOperand || pendingMult !== null) {
+throw new Error("Trailing operator before '" + ch + "' at index " + pos + ".");
+}
+if (stack.length <= 1) {
+throw new Error("Unmatched closing '" + ch + "' at index " + pos + ".");
+}
+var top = stack.pop();
+var expectedClose = top.openChar === "(" ? ")" : "]";
+if (ch !== expectedClose) {
+throw new Error("Mismatched bracket: opened '" + top.openChar + "' but closed '" + ch + "'.");
+}
+pos++;
+skipWs();
+var postMult = 1;
+if (pos < len && s.charAt(pos) === "*") {
+pos++;
+skipWs();
+var pmStar = readIntAt();
+if (pmStar === null) throw new Error("Expected integer multiplier after '*' at index " + pos + ".");
+postMult = pmStar;
+} else if (pos < len && isDigitCode(s.charCodeAt(pos))) {
+postMult = readIntAt();
+}
+var totalGroupMult = top.sign * top.leadMult * postMult;
+if (Math.abs(totalGroupMult) > MAX_SAFE_INT) {
+throw new RangeError("Group multiplier exceeds 53-bit safe integer ceiling.");
+}
+var parentMap = stack[stack.length - 1].map;
+var gKeys = Object.keys(top.map);
+for (var gi = 0; gi < gKeys.length; gi++) {
+var gk = gKeys[gi];
+var prod = top.map[gk] * totalGroupMult;
+if (Math.abs(prod) > MAX_SAFE_INT) throw new RangeError("53-bit count overflow on '" + gk + "'.");
+addCountSafe(parentMap, gk, prod);
+}
+curSign = 1;
+pendingMult = null;
+expectOperand = false;
+continue;
+}
+if (isAlphaCode(cc)) {
+var sym = readSymbolAt();
+if (!sym) throw new Error("Expected basis register symbol at index " + pos + ".");
+var lead = pendingMult === null ? 1 : pendingMult;
+var trail = 1;
+if (basisMap && pos < len && isDigitCode(s.charCodeAt(pos))) {
+trail = readIntAt();
+} else {
+skipWs();
+if (pos < len && s.charAt(pos) === "*") {
+var savePos = pos;
+pos++;
+skipWs();
+if (pos < len && isDigitCode(s.charCodeAt(pos))) {
+trail = readIntAt();
+} else {
+pos = savePos;
+}
+}
+}
+var netCoeff = curSign * lead * trail;
+if (Math.abs(netCoeff) > MAX_SAFE_INT) {
+throw new RangeError("Term coefficient exceeds 53-bit safe integer ceiling.");
+}
+addCountSafe(stack[stack.length - 1].map, sym, netCoeff);
+curSign = 1;
+pendingMult = null;
+expectOperand = false;
+continue;
+}
+throw new Error("Unexpected character '" + ch + "' in vector expression at index " + pos + ".");
+}
+if (stack.length !== 1) {
+throw new Error("Unclosed '" + stack[stack.length - 1].openChar + "' in vector expression.");
+}
+if (expectOperand || pendingMult !== null) {
+throw new Error("Incomplete trailing operator or multiplier in vector expression.");
+}
+var result = stack[0].map;
+var rKeys = Object.keys(result);
+var clean = {};
+rKeys.sort();
+for (var ri = 0; ri < rKeys.length; ri++) {
+var rk = rKeys[ri];
+var cnt = result[rk];
+if (cnt < 0 && !allowNegative) {
+throw new RangeError("Negative net count (" + cnt + ") for '" + rk + "' (pass allowNegative: true for signed vectors).");
+}
+if (cnt !== 0) clean[rk] = cnt;
+}
+return clean;
+}
+function formatCanonical(countsMap) {
+if (!countsMap || typeof countsMap !== "object") return "0";
+var keys = Object.keys(countsMap).filter(function (k) { return Math.trunc(countsMap[k]) !== 0; });
+if (!keys.length) return "0";
+keys.sort();
+var parts = [];
+for (var i = 0; i < keys.length; i++) {
+var k = keys[i];
+var v = Math.trunc(countsMap[k]);
+var absV = Math.abs(v);
+var mag = absV === 1 ? k : (absV + "*" + k);
+if (i === 0) {
+parts.push(v < 0 ? ("-" + mag) : mag);
+} else {
+parts.push((v < 0 ? "- " : "+ ") + mag);
+}
+}
+return parts.join(" ");
+}
+function scaleZ2Pair(pair, coeff) {
+var a = pair[0], b = pair[1];
+if (DQF.zint && (typeof a !== "number" || typeof b !== "number")) {
+var Z = DQF.zint;
+var cz = Z.from(coeff);
+return [Z.from(a).mul(cz), Z.from(b).mul(cz)];
+}
+var pa = a * coeff, pb = b * coeff;
+if (Math.abs(pa) <= MAX_SAFE_INT && Math.abs(pb) <= MAX_SAFE_INT) return [pa, pb];
+if (DQF.zint) {
+var Z2 = DQF.zint;
+var cz2 = Z2.from(coeff);
+return [Z2.from(a).mul(cz2), Z2.from(b).mul(cz2)];
+}
+throw new RangeError("53-bit scaling overflow in vec_expr.evaluateZ2 — attach zint_wasm brick.");
+}
+function addZ2Pairs(p, q) {
+if (DQF.z2 && typeof DQF.z2.add === "function") return DQF.z2.add(p, q);
+var sa = p[0] + q[0], sb = p[1] + q[1];
+if (Math.abs(sa) > MAX_SAFE_INT || Math.abs(sb) > MAX_SAFE_INT) {
+throw new RangeError("53-bit sum overflow in vec_expr.evaluateZ2 — attach z2_alu / zint_wasm brick.");
+}
+return [sa, sb];
+}
+function evaluateSingleRailZ2(railExpr, basisMap, opts) {
+if (!basisMap || typeof basisMap !== "object") {
+throw new Error("evaluateZ2 requires a symbol-to-(a, b) basisMap.");
+}
+var cfg = opts || {};
+var counts = parseCounts(railExpr, {
+basisMap: basisMap,
+allowNegative: cfg.allowNegative !== undefined ? Boolean(cfg.allowNegative) : false,
+allowEmpty: Boolean(cfg.allowEmpty)
+});
+var keys = Object.keys(counts);
+var acc = [0, 0];
+var totalAbsWeight = 0;
+for (var i = 0; i < keys.length; i++) {
+var k = keys[i];
+var cnt = counts[k];
+var entry = basisMap[k];
+var pair = Array.isArray(entry) ? entry : [entry.a, entry.b];
+acc = addZ2Pairs(acc, scaleZ2Pair(pair, cnt));
+totalAbsWeight += Math.abs(cnt);
+}
+return {
+canonical: formatCanonical(counts),
+counts: counts,
+pair: acc,
+totalAbsWeight: totalAbsWeight
+};
+}
+function evaluateZ2(rawExpr, basisMap, opts) {
+var railsRaw = splitRails(rawExpr);
+if (!railsRaw.length) {
+var singleEmpty = evaluateSingleRailZ2("", basisMap, opts);
+return {
+canonical: singleEmpty.canonical,
+counts: singleEmpty.counts,
+pair: singleEmpty.pair,
+totalAbsWeight: 0,
+rails: []
+};
+}
+var rails = [];
+var sumPair = [0, 0];
+var netCounts = {};
+var totalAbsWeight = 0;
+for (var i = 0; i < railsRaw.length; i++) {
+var r = evaluateSingleRailZ2(railsRaw[i], basisMap, opts);
+rails.push(r);
+sumPair = addZ2Pairs(sumPair, r.pair);
+totalAbsWeight += r.totalAbsWeight;
+var rk = Object.keys(r.counts);
+for (var j = 0; j < rk.length; j++) {
+addCountSafe(netCounts, rk[j], r.counts[rk[j]]);
+}
+}
+return {
+canonical: rails.map(function (x) { return x.canonical; }).join(" ; "),
+counts: netCounts,
+pair: sumPair,
+totalAbsWeight: totalAbsWeight,
+rails: rails
+};
+}
+var vecExprBrick = {
+id: "dqf.vec_expr",
+normalizeExpr: normalizeExpr,
+splitRails: splitRails,
+parseCounts: parseCounts,
+formatCanonical: formatCanonical,
+evaluateZ2: evaluateZ2,
+encode: function (expr) { return parseCounts(expr, { allowNegative: true }); },
+decode: function (countsMap) { return formatCanonical(countsMap); },
+verify: function () {
+var basis = { R_A: [5, 4], R_B: [21, 14], R_0: [1, 0] };
+var expr1 = "2*[R_A + (R_B)\u2082] \u2212 R_A";
+var ev1 = evaluateZ2(expr1, basis);
+if (ev1.counts.R_A !== 1 || ev1.counts.R_B !== 4) return false;
+if (ev1.pair[0] !== 89 || ev1.pair[1] !== 60) return false;
+var signed = vecExprBrick.encode("3*(R_A - 2*R_B) - R_0");
+var canon = vecExprBrick.decode(signed);
+var rt = vecExprBrick.encode(canon);
+if (rt.R_0 !== -1 || rt.R_A !== 3 || rt.R_B !== -6) return false;
+var multi = evaluateZ2("R_A2R_0 ; R_B", basis);
+if (multi.rails.length !== 2 || multi.pair[0] !== 32 || multi.pair[1] !== 22) return false;
+var caughtNeg = false;
+try {
+parseCounts("R_A - 2*R_A", { basisMap: basis });
+} catch (e) {
+caughtNeg = true;
+}
+return caughtNeg;
+}
+};
+DQF.vecExpr = vecExprBrick;
+if (typeof DQF.registerBrick === "function") {
+DQF.registerBrick(vecExprBrick, install_vec_expr);
+}
+return DQF;
+}
+if (root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_vec_expr);
+}
+if (root.DQF) root.DQF.install_vec_expr = install_vec_expr;
+if (typeof module !== "undefined" && module.exports) {
+module.exports = { install_vec_expr: install_vec_expr };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/pll_stencil.js (7798 B) */
+(function initDqfPllStencilModule(root) {
+"use strict";
+function install_pll_stencil(DQF) {
+var CEIL_SQ53 = 94906265;
+function isZIntObj(x) {
+return Boolean(x && typeof x === "object" && x.d instanceof Uint32Array);
+}
+function floorShr1Num(n) {
+var v = Math.trunc(n);
+return (v & 1) === 0 ? Math.trunc(v / 2) : Math.trunc((v - 1) / 2);
+}
+var LINEAR_CEIL50 = 1125899906842623; // 2^50 - 1 (6x headroom <= 2^53 - 1 for linear 4*b - 2*a)
+function stepDcFwd(stateAndAmp) {
+var dcPair = stateAndAmp.dc, amp20 = Math.trunc(stateAndAmp.amp);
+var a = dcPair[0], b = dcPair[1];
+if (!isZIntObj(a) && !isZIntObj(b) && typeof a === "number" && typeof b === "number") {
+if (Math.abs(a) <= LINEAR_CEIL50 && Math.abs(b) <= LINEAR_CEIL50) {
+var na53 = 4 * b - 2 * a + 3 * amp20;
+var nb53 = 2 * a - 2 * b - 2 * amp20;
+return { dc: [na53, nb53], amp: amp20 };
+}
+}
+if (!DQF.zint) throw new RangeError("S20 damper register exceeded 50-bit linear ceiling — attach zint_wasm brick.");
+var Z = DQF.zint;
+var az = Z.from(a), bz = Z.from(b), ampZ = Z.fromNum(amp20);
+var na = bz.shl(2).sub(az.shl(1)).add(ampZ.mulSmall(3));
+var nb = az.shl(1).sub(bz.shl(1)).sub(ampZ.shl(1));
+return { dc: [na, nb], amp: amp20 };
+}
+function dqf8TickDcZ2(ampsWindow) {
+var start = Math.max(0, ampsWindow.length - 8);
+var dc = [0, 0];
+for (var i = start; i < ampsWindow.length; i++) {
+var a = dc[0], b = dc[1], amp = Math.trunc(ampsWindow[i]);
+dc = [4 * b - 2 * a + 3 * amp, 2 * a - 2 * b - 2 * amp];
+}
+return dc;
+}
+function stepDcRev(stateAndAmp) {
+var dcPair = stateAndAmp.dc, amp20 = Math.trunc(stateAndAmp.amp);
+var na = dcPair[0], nb = dcPair[1];
+if (!isZIntObj(na) && !isZIntObj(nb) && typeof na === "number" && typeof nb === "number") {
+var prevA53 = floorShr1Num(na + 2 * nb + amp20);
+var prevB53 = floorShr1Num(na + nb - amp20);
+return { dc: [prevA53, prevB53], amp: amp20 };
+}
+var Z = DQF.zint;
+var naz = Z.from(na), nbz = Z.from(nb), ampZ = Z.fromNum(amp20);
+var prevA = naz.add(nbz.shl(1)).add(ampZ).shr(1);
+var prevB = naz.add(nbz).sub(ampZ).shr(1);
+return { dc: [prevA, prevB], amp: amp20 };
+}
+function dcZ2ToCenti(dcA, dcB) {
+if (dcA === 0 && dcB === 0) return 0;
+var cmp = DQF.z2 ? DQF.z2.cmpZ2 : null;
+if (!cmp) throw new Error("dcZ2ToCenti requires @dqf/z2-alu.");
+var sA = isZIntObj(dcA) ? dcA.mulSmall(10) : 10 * dcA;
+var sB = isZIntObj(dcB) ? dcB.mulSmall(10) : 10 * dcB;
+var lo = -100, hi = 100;
+while (lo < hi) {
+var mid = (lo + hi + 1) >> 1;
+if (cmp(sA, sB, 2 * mid - 1, 0) >= 0) lo = mid;
+else hi = mid - 1;
+}
+return lo;
+}
+function satAtLeastPreload(used, cap) {
+var s = used + cap;
+return (s * s) >= (2 * cap * cap);
+}
+function satAtLeastGearUp(used, cap) {
+if (used >= cap) return true;
+var d = 6 * cap - used;
+return (32 * cap * cap) >= (d * d);
+}
+function phaseWatchdog135(consecHops, dcA, dcB, cap) {
+if (consecHops >= 3) return { tripped: true, reason: "Tick-3 (135°) 3-hop clamp" };
+if (DQF.z2 && cap > 0 && DQF.z2.cmpZ2(Math.abs(dcA), Math.abs(dcB), -cap, cap) >= 0) {
+return { tripped: true, reason: "Preload >= (-1,1) ceiling" };
+}
+return { tripped: false, reason: "Nominal" };
+}
+function evaluateL12Band(aIn, bIn) {
+var band = 3;
+if (DQF.zint) {
+var Z = DQF.zint;
+var aAbs = Z.from(aIn).abs(), bAbs = Z.from(bIn).abs();
+if (!aAbs.isZero()) {
+var D = aAbs, a2 = aAbs.sqr();
+var b2_32 = bAbs.sqr().shl(5);
+if (b2_32.gt(D.mulSmall(3).sqr()) && b2_32.lt(D.mulSmall(5).sqr())) {
+band = 0;
+} else {
+var fourA = D.shl(2);
+var lowOk1 = bAbs.ge(fourA) || a2.mulSmall(25).gt(fourA.sub(bAbs).sqr().shl(1));
+var highOk1 = bAbs.add(fourA).sqr().shl(1).lt(a2.mulSmall(49));
+if (lowOk1 && highOk1) band = 1;
+else if (bAbs.add(D).sqr().gt(a2.shl(1)) && bAbs.lt(D)) band = 2;
+}
+}
+} else {
+var a53 = Math.abs(Math.trunc(aIn)), b53 = Math.abs(Math.trunc(bIn));
+if (a53 > 0 && a53 <= 13421772) {
+var b2_32n = 32 * b53 * b53;
+if (b2_32n > 9 * a53 * a53 && b2_32n < 25 * a53 * a53) band = 0;
+else if ((b53 >= 4 * a53 || 25 * a53 * a53 > 2 * (4 * a53 - b53) * (4 * a53 - b53)) && 2 * (b53 + 4 * a53) * (b53 + 4 * a53) < 49 * a53 * a53) band = 1;
+else if ((b53 + a53) * (b53 + a53) > 2 * a53 * a53 && b53 < a53) band = 2;
+}
+}
+if (band === 0) return { band: 0, sym: "\\-$->#0", label: "< (1,0)/4 [2500 bps] ⇒ \\-$->#0 (Nominal Zero-Diff Drain)" };
+if (band === 1) return { band: 1, sym: "+*2(6,4)=>@(16,9).", label: "< (6,-4) [3431 bps] ⇒ +*2(6,4)=>@(16,9). (Octave Latch)" };
+if (band === 2) return { band: 2, sym: "@,(4,3)!>$.(0,0)", label: "< (-1,1) [4142 bps] ⇒ @,(4,3)!>$.(0,0) (Cushion Clamp)" };
+return { band: 3, sym: "!>/(*1)=>!*4(12,8)->$0", label: "≥ (-1,1) [4142 bps] ⇒ !>/(*1)=>!*4(12,8)->$0 (Fresh Band / Breaker)" };
+}
+var WC_COMP = {
+11: 41, 12: 13, 13: 12, 14: 44,
+21: 31, 22: 32, 23: 33, 24: 34,
+31: 21, 32: 22, 33: 23, 34: 24,
+41: 11, 42: 43, 43: 42, 44: 14
+};
+var GATE_SUBTYPE_NAMES = {
+11: "1A:[○█●█○] Pinpoint", 12: "1B:[██●█○] Pinpoint", 13: "1C:[○█●██] Pinpoint", 14: "1D:[██●██] Pinpoint",
+21: "2A:[██●○█] Entry",    22: "2B:[○█●○█] Entry",    23: "2C:[○█●○○] Entry",    24: "2D:[██●○○] Entry",
+31: "3A:[█○●██] Exit",     32: "3B:[█○●█○] Exit",     33: "3C:[○○●█○] Exit",     34: "3D:[○○●██] Exit",
+41: "4A:[█○●○█] Interior", 42: "4B:[○○●○█] Interior", 43: "4C:[█○●○○] Interior", 44: "4D:[○○●○○] Interior"
+};
+function classifyStencil16(l2, l1, r1, r2) {
+var bL2 = l2 ? 1 : 0, bL1 = l1 ? 1 : 0, bR1 = r1 ? 1 : 0, bR2 = r2 ? 1 : 0;
+var gate, sub;
+if (bL1 && bR1) {
+gate = 1;
+sub = (!bL2 && !bR2) ? 11 : (bL2 && !bR2 ? 12 : (!bL2 && bR2 ? 13 : 14));
+} else if (bL1 && !bR1) {
+gate = 2;
+sub = (bL2 && bR2) ? 21 : (!bL2 && bR2 ? 22 : (!bL2 && !bR2 ? 23 : 24));
+} else if (!bL1 && bR1) {
+gate = 3;
+sub = (bL2 && bR2) ? 31 : (bL2 && !bR2 ? 32 : (!bL2 && !bR2 ? 33 : 34));
+} else {
+gate = 4;
+sub = (bL2 && bR2) ? 41 : (!bL2 && bR2 ? 42 : (bL2 && !bR2 ? 43 : 44));
+}
+return { gate: gate, subtype: sub, wcComp: WC_COMP[sub], label: GATE_SUBTYPE_NAMES[sub] };
+}
+function cissLock(jumpDir, edgeSpin) {
+return (Math.trunc(jumpDir) * Math.trunc(edgeSpin)) === 1;
+}
+var s20DamperBrick = {
+id: "dqf.s20_damper",
+stepFwd: stepDcFwd,
+stepRev: stepDcRev,
+toCenti: dcZ2ToCenti,
+verify: function () {
+var amps = [20, -15, 7, 0, 19, -20, 12, -8, 5, 14, -11, 3, -18, 9, 0, -4];
+var cur = [0, 0];
+for (var i = 0; i < amps.length; i++) {
+cur = stepDcFwd({ dc: cur, amp: amps[i] }).dc;
+}
+for (var j = amps.length - 1; j >= 0; j--) {
+cur = stepDcRev({ dc: cur, amp: amps[j] }).dc;
+}
+var zeroOk = isZIntObj(cur[0]) ? (cur[0].isZero() && cur[1].isZero()) : (cur[0] === 0 && cur[1] === 0);
+if (!zeroOk) return false;
+for (var mask = 0; mask < 16; mask++) {
+var st = classifyStencil16((mask >>> 3) & 1, (mask >>> 2) & 1, (mask >>> 1) & 1, mask & 1);
+if (WC_COMP[st.wcComp] !== st.subtype) return false;
+}
+var fir8 = dqf8TickDcZ2([20, 20, 20, 20, 20, 20, 20, 20]);
+if (Math.abs(fir8[0]) >= 8388607 || Math.abs(fir8[1]) >= 8388607) return false; // < 2^23 - 1 int24 bound!
+return satAtLeastPreload(415, 1000) && !satAtLeastPreload(414, 1000);
+}
+};
+DQF.pll = {
+damper: s20DamperBrick,
+dqf8TickDcZ2: dqf8TickDcZ2,
+stepDcFwd: stepDcFwd,
+stepDcRev: stepDcRev,
+dcZ2ToCenti: dcZ2ToCenti,
+satAtLeastPreload: satAtLeastPreload,
+satAtLeastGearUp: satAtLeastGearUp,
+phaseWatchdog135: phaseWatchdog135,
+evaluateL12Band: evaluateL12Band,
+WC_COMP: WC_COMP,
+GATE_SUBTYPE_NAMES: GATE_SUBTYPE_NAMES,
+classifyStencil16: classifyStencil16,
+cissLock: cissLock
+};
+if (typeof DQF.registerBrick === "function") {
+DQF.registerBrick(s20DamperBrick, install_pll_stencil);
+}
+return DQF;
+}
+if (root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_pll_stencil);
+}
+if (root.DQF) root.DQF.install_pll_stencil = install_pll_stencil;
+if (typeof module !== "undefined" && module.exports) {
+module.exports = { install_pll_stencil: install_pll_stencil };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/lz62_bundle.js (8343 B) */
+(function initDqfLz62BundleModule(root) {
+"use strict";
+function install_lz62_bundle(DQF) {
+var LZ62_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+function crc16CcittBytes(bytes, startIdx) {
+var crc = 0x8081;
+for (var i = startIdx || 0; i < bytes.length; i++) {
+crc ^= ((bytes[i] & 0xFF) << 8);
+for (var b = 0; b < 8; b++) {
+crc = (crc & 0x8000) ? (((crc << 1) ^ 0x1021) & 0xFFFF) : ((crc << 1) & 0xFFFF);
+}
+}
+return crc >>> 0;
+}
+function packDqfLz62(rawStr) {
+var src = String(rawStr || "");
+if (src.length < 24) return { compressed: false, dict: [], body: src, savedBytes: 0 };
+var esc = src.replace(/~/g, "~~");
+var counts = Object.create(null);
+var wordTokens = [];
+var singleRx = /[A-Za-z0-9_-]{3,20}/g;
+var m;
+while ((m = singleRx.exec(esc)) !== null) {
+var w = m[0];
+if (w.length >= 4) counts[w] = (counts[w] || 0) + 1;
+wordTokens.push({ w: w, start: m.index, end: m.index + w.length });
+}
+for (var bi = 0; bi + 1 < wordTokens.length; bi++) {
+var tA = wordTokens[bi], tB = wordTokens[bi + 1];
+if (tB.start === tA.end + 1 && esc.charAt(tA.end) === " ") {
+var bg = tA.w + " " + tB.w;
+if (bg.length >= 8 && bg.length <= 28) counts[bg] = (counts[bg] || 0) + 1;
+}
+}
+var cands = [], keys = Object.keys(counts);
+for (var i = 0; i < keys.length; i++) {
+var kw = keys[i], fq = counts[kw];
+if (fq < 2) continue;
+var gain = (kw.length - 2) * fq - (kw.length + 2);
+if (gain > 2) cands.push({ word: kw, gain: gain });
+}
+if (!cands.length) return { compressed: false, dict: [], body: src, savedBytes: 0 };
+cands.sort(function (x, y) { return y.gain - x.gain; });
+var dict = [], body = esc;
+for (var c = 0; c < cands.length && dict.length < 62; c++) {
+var target = cands[c].word;
+var parts = body.split(target);
+var hits = parts.length - 1;
+var realGain = (target.length - 2) * hits - (target.length + 1);
+if (realGain > 1) {
+var slotChar = LZ62_CHARS.charAt(dict.length);
+dict.push(target);
+body = parts.join("~" + slotChar);
+}
+}
+if (!dict.length) return { compressed: false, dict: [], body: src, savedBytes: 0 };
+var packed = dict.join("\x1F") + "\x1E" + body;
+var rawBytes = new TextEncoder().encode(src).length;
+var packedBytes = new TextEncoder().encode(packed).length;
+if (packedBytes >= rawBytes) return { compressed: false, dict: [], body: src, savedBytes: 0 };
+return { compressed: true, dict: dict, body: packed, savedBytes: rawBytes - packedBytes };
+}
+function expandLz62WithDict(body, dict) {
+var out = "", i = 0;
+while (i < body.length) {
+var ch = body.charAt(i);
+if (ch === "~" && i + 1 < body.length) {
+var nxt = body.charAt(i + 1);
+if (nxt === "~") { out += "~"; i += 2; continue; }
+var slot = LZ62_CHARS.indexOf(nxt);
+if (slot >= 0 && slot < dict.length) { out += dict[slot]; i += 2; continue; }
+}
+out += ch;
+i++;
+}
+return out;
+}
+function unpackDqfLz62(packedStr, isCompressed) {
+if (!isCompressed) return packedStr;
+var sepIdx = packedStr.indexOf("\x1E");
+if (sepIdx < 0) throw new Error("Malformed DQF-LZ62 header.");
+var dictPart = packedStr.slice(0, sepIdx);
+var body = packedStr.slice(sepIdx + 1);
+var dict = dictPart ? dictPart.split("\x1F") : [];
+return expandLz62WithDict(body, dict);
+}
+function computeBundleChiral16Bytes(u8) {
+var crc = crc16CcittBytes(u8, 0);
+var r65537 = 0, r257 = 0;
+for (var i = 0; i < u8.length; i++) {
+var b = u8[i] & 0xFF;
+r65537 = (r65537 * 131 + b) % 65537;
+r257 = (r257 * 131 + b) % 257;
+}
+var fk = ((r65537 & 0xFFFF) ^ ((r257 & 0xFF) << 8)) & 0xFFFF;
+return ((crc ^ fk) & 0xFFFF) >>> 0;
+}
+function computeBundleChiral16(rawText) {
+return computeBundleChiral16Bytes(new TextEncoder().encode(String(rawText || "")));
+}
+function collectTreeStrings(node, outArr) {
+if (typeof node === "string") { outArr.push(node); return; }
+if (Array.isArray(node)) {
+for (var i = 0; i < node.length; i++) collectTreeStrings(node[i], outArr);
+return;
+}
+if (node && typeof node === "object") {
+var ks = Object.keys(node);
+for (var k = 0; k < ks.length; k++) collectTreeStrings(node[ks[k]], outArr);
+}
+}
+function mapTreeStrings(node, fn) {
+if (typeof node === "string") return fn(node);
+if (Array.isArray(node)) {
+var arr = new Array(node.length);
+for (var i = 0; i < node.length; i++) arr[i] = mapTreeStrings(node[i], fn);
+return arr;
+}
+if (node && typeof node === "object") {
+var obj = {};
+var ks = Object.keys(node);
+for (var k = 0; k < ks.length; k++) obj[ks[k]] = mapTreeStrings(node[ks[k]], fn);
+return obj;
+}
+return node;
+}
+function packDqfBundle(valueObj) {
+var rawJson = JSON.stringify(valueObj);
+var rawU8 = new TextEncoder().encode(rawJson);
+var tag16 = computeBundleChiral16Bytes(rawU8);
+var leaves = [];
+collectTreeStrings(valueObj, leaves);
+var lz = packDqfLz62(leaves.join("\n"));
+var dictOut = [];
+if (lz.compressed) {
+var sep = lz.body.indexOf("\x1E");
+dictOut = (sep >= 0 && lz.body.slice(0, sep)) ? lz.body.slice(0, sep).split("\x1F") : [];
+}
+var packedTree = dictOut.length > 0
+? mapTreeStrings(valueObj, function (s) {
+var cur = s.replace(/~/g, "~~");
+for (var di = 0; di < dictOut.length; di++) {
+cur = cur.split(dictOut[di]).join("~" + LZ62_CHARS.charAt(di));
+}
+return cur;
+})
+: valueObj;
+var bundle = { v: 1, tag16: tag16, rawB: rawU8.length, d: dictOut, t: packedTree };
+var packB = new TextEncoder().encode(JSON.stringify(bundle)).length;
+if (packB >= rawU8.length && dictOut.length > 0) {
+bundle.d = [];
+bundle.t = valueObj;
+packB = new TextEncoder().encode(JSON.stringify(bundle)).length;
+}
+bundle.packB = packB;
+bundle.savedBps = rawU8.length > packB
+? Math.trunc(((rawU8.length - packB) * 10000 + Math.trunc(rawU8.length / 2)) / rawU8.length)
+: 0;
+return bundle;
+}
+function unpackDqfBundle(bundle) {
+if (!bundle || typeof bundle !== "object" || bundle.t === undefined) {
+throw new Error("Invalid DQF-LZ62 bundle descriptor.");
+}
+var dict = Array.isArray(bundle.d) ? bundle.d : [];
+var restored = dict.length > 0
+? mapTreeStrings(bundle.t, function (s) { return expandLz62WithDict(s, dict); })
+: bundle.t;
+var rawJson = JSON.stringify(restored);
+var rawU8 = new TextEncoder().encode(rawJson);
+var expTag = computeBundleChiral16Bytes(rawU8);
+if (expTag !== (bundle.tag16 >>> 0)) {
+throw new Error("DQF-LZ62 bundle Chiral16 boot seal mismatch (#" +
+(bundle.tag16 >>> 0).toString(16).toUpperCase().padStart(4, "0") +
+" != #" + expTag.toString(16).toUpperCase().padStart(4, "0") + ").");
+}
+return {
+value: restored,
+tagOk: true,
+tag16: expTag,
+rawBytes: rawU8.length,
+packedBytes: bundle.packB || rawU8.length,
+savedBps: bundle.savedBps || 0
+};
+}
+var lz62Brick = {
+id: "wire.lz62",
+pack: packDqfLz62,
+unpack: unpackDqfLz62,
+expandWithDict: expandLz62WithDict,
+encode: function (text) {
+var r = packDqfLz62(text);
+return (r.compressed ? "1" : "0") + r.body;
+},
+decode: function (wireStr) {
+var s = String(wireStr || "");
+return unpackDqfLz62(s.slice(1), s.charAt(0) === "1");
+},
+verify: function () {
+var msg = "Validate incoming payloads at the gateway; if incoming payloads exceed the gateway limit, shed incoming payloads ~100%.";
+var p = packDqfLz62(msg);
+return p.compressed && unpackDqfLz62(p.body, true) === msg;
+}
+};
+var bundleBrick = {
+id: "wire.lz62_bundle",
+computeTag16: computeBundleChiral16,
+pack: packDqfBundle,
+unpack: unpackDqfBundle,
+encode: packDqfBundle,
+decode: function (b) { return unpackDqfBundle(b).value; },
+verify: function () {
+var sampleObj = {
+t1: { title: "Syracuse L02 Gate", eq: "Chiral16 == CRC16 ^ Fermat65537", note: "Syracuse L02 Gate bijective contraction walk" },
+t2: { title: "NafRho Sparse Shell", eq: "Chiral16 == CRC16 ^ Fermat65537", note: "Syracuse L02 Gate non-adjacent shell verify" }
+};
+var packed = packDqfBundle(sampleObj);
+var unpacked = unpackDqfBundle(packed);
+return unpacked.tagOk && JSON.stringify(unpacked.value) === JSON.stringify(sampleObj);
+}
+};
+DQF.lz62 = lz62Brick;
+DQF.bundle = bundleBrick;
+if (!DQF.wire) DQF.wire = { lz62: lz62Brick, bundle: bundleBrick };
+if (typeof DQF.registerBrick === "function") {
+DQF.registerBrick(lz62Brick, install_lz62_bundle);
+DQF.registerBrick(bundleBrick, install_lz62_bundle);
+}
+return DQF;
+}
+if (root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_lz62_bundle);
+}
+if (root.DQF) root.DQF.install_lz62_bundle = install_lz62_bundle;
+if (typeof module !== "undefined" && module.exports) {
+module.exports = { install_lz62_bundle: install_lz62_bundle };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/prime_kernel.js (68245 B) */
+/* ============================================================================
+ * @dqf/prime-kernel (src/prime_kernel.js) — Brick 6
+ * Modular Prime Foundry, WasmALU Montgomery/SL2(Z)-Lucas/BPSW Certifier,
+ * 15-Ring Rosetta Sieve Drum, Stateless 0x00..0x4D Prime Wire Codec,
+ * Zero-Closure Worker Pool & Vault Telemetry Ledger.
+ *
+ * Consumes @dqf/z2-alu, @dqf/zint-wasm, @dqf/nafrho, @dqf/l02-tape, and
+ * @dqf/pll-stencil directly — ZERO duplicated WasmALU, ZInt, or NafRho code.
+ * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0.
+ * ============================================================================ */
+(function initDqfPrimeKernelModule(root) {
+  "use strict";
 
-    function buildWasmALU() {
-      if (typeof WebAssembly === "undefined") return null;
-      var I32 = 0x7f, I64 = 0x7e;
-      var OP = {
-        block: 0x02, loop: 0x03, if_: 0x04, else_: 0x05, end: 0x0b,
-        br: 0x0c, br_if: 0x0d, ret: 0x0f, call: 0x10,
-        get: 0x20, set: 0x21, tee: 0x22,
-        i32_load: 0x28, i64_load: 0x29, i64_load32_s: 0x34, i64_load32_u: 0x35,
-        i32_store: 0x36, i64_store: 0x37, i64_store32: 0x3e,
-        i32_const: 0x41, i64_const: 0x42,
-        i32_eqz: 0x45, i32_eq: 0x46, i32_ne: 0x47, i32_lt_s: 0x48,
-        i32_le_u: 0x4d, i32_ge_u: 0x4f, i64_eqz: 0x50,
-        i32_add: 0x6a, i32_sub: 0x6b, i32_mul: 0x6c, i32_and: 0x71, i32_or: 0x72,
-        i32_shl: 0x74, i32_shr_u: 0x76,
-        i64_add: 0x7c, i64_sub: 0x7d, i64_mul: 0x7e, i64_shl: 0x86, i64_shr_s: 0x87, i64_shr_u: 0x88,
-        i32_wrap_i64: 0xa7, i64_extend_i32_u: 0xad
-      };
-
-      // Types:
-      // 0: 5x i32 -> ()
-      // 1: 3x i32 -> ()
-      // 2: 6x i32 -> ()
-      // 3: 8x i32 -> ()
-      // 4: 10x i32 -> ()
-      // 5: 11x i32 -> ()
-      var types = secWasm(1, [
-        6,
-        0x60, 5, I32, I32, I32, I32, I32, 0,
-        0x60, 3, I32, I32, I32, 0,
-        0x60, 6, I32, I32, I32, I32, I32, I32, 0,
-        0x60, 8, I32, I32, I32, I32, I32, I32, I32, I32, 0,
-        0x60, 10, I32, I32, I32, I32, I32, I32, I32, I32, I32, I32, 0,
-        0x60, 11, I32, I32, I32, I32, I32, I32, I32, I32, I32, I32, I32, 0
-      ]);
-
-      // Funcs:
-      // 0: mulBase(aP, aL, bP, bL, outP)                                                       [Type 0]
-      // 1: sqrBase(aP, L, outP)                                                                [Type 1]
-      // 2: karSqr(aP, outP, L, scrP, _d)                                                       [Type 0]
-      // 3: karMul(aP, bP, outP, L, scrP)                                                       [Type 0]
-      // 4: montRedc(tP, nP, outP, L, np0, _d)                                                  [Type 2]
-      // 5: montSqr(aP, nP, outP, L, np0, scrP)                                                 [Type 2]
-      // 6: montMul(aP, bP, nP, outP, L, np0, scrP, _d)                                         [Type 3]
-      // 7: modAdd(aP, bP, nP, outP, L)                                                         [Type 0]
-      // 8: modSub(aP, bP, nP, outP, L)                                                         [Type 0]
-      // 9: montPow(baseP, expP, startBit, bitCount, nP, outP, L, np0, scrP, _d)                [Type 4]
-      // 10: montSqrChain(xP, prev1P, prev2P, iters, nP, L, np0, scrP)                          [Type 3]
-      // 11: sl2LucasChain(vkP, vk1P, pMontP, twoMontP, expP, startBit, bitCount, nP, L, np0, scrP) [Type 5]
-      var funcs = secWasm(3, [12, 0, 1, 0, 0, 2, 2, 3, 0, 0, 4, 3, 5]);
-      var mems = secWasm(5, [1, 0, 8]); // 8 pages = 512 KB flat register RAM
-      var exps = secWasm(7, [13].concat(
-        strBytesWasm("mem"), [2, 0],
-        strBytesWasm("mulBase"), [0, 0],
-        strBytesWasm("sqrBase"), [0, 1],
-        strBytesWasm("karSqr"), [0, 2],
-        strBytesWasm("karMul"), [0, 3],
-        strBytesWasm("montRedc"), [0, 4],
-        strBytesWasm("montSqr"), [0, 5],
-        strBytesWasm("montMul"), [0, 6],
-        strBytesWasm("modAdd"), [0, 7],
-        strBytesWasm("modSub"), [0, 8],
-        strBytesWasm("montPow"), [0, 9],
-        strBytesWasm("montSqrChain"), [0, 10],
-        strBytesWasm("sl2LucasChain"), [0, 11]
-      ));
-
-      function encFn(localDecls, codeArr) {
-        var b = [localDecls.length];
-        for (var i = 0; i < localDecls.length; i++) b.push.apply(b, ulebWasm(localDecls[i][0]).concat([localDecls[i][1]]));
-        b.push.apply(b, codeArr);
-        b.push(OP.end);
-        return ulebWasm(b.length).concat(b);
-      }
-
-      var f0 = [
-        OP.get, 1, OP.get, 3, OP.i32_add, OP.set, 7, OP.i32_const, 0, OP.set, 5,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 5, OP.get, 7, OP.i32_ge_u, OP.br_if, 1,
-          OP.get, 4, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_const, 0, OP.i32_store, 2, 0,
-          OP.get, 5, OP.i32_const, 1, OP.i32_add, OP.set, 5, OP.br, 0,
-        OP.end, OP.end,
-        OP.i32_const, 0, OP.set, 5,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 5, OP.get, 1, OP.i32_ge_u, OP.br_if, 1,
-          OP.get, 0, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.tee, 9,
-          OP.i64_eqz, OP.if_, 0x40, OP.else_,
-            OP.i64_const, 0, OP.set, 10, OP.i32_const, 0, OP.set, 6,
-            OP.block, 0x40, OP.loop, 0x40,
-              OP.get, 6, OP.get, 3, OP.i32_ge_u, OP.br_if, 1,
-              OP.get, 4, OP.get, 5, OP.get, 6, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 8,
-              OP.get, 8, OP.i64_load32_u, 2, 0,
-              OP.get, 9, OP.get, 2, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_mul,
-              OP.i64_add, OP.get, 10, OP.i64_add, OP.set, 10,
-              OP.get, 8, OP.get, 10, OP.i64_store32, 2, 0,
-              OP.get, 10, OP.i64_const, 32, OP.i64_shr_u, OP.set, 10,
-              OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
-            OP.end, OP.end,
-            OP.get, 4, OP.get, 5, OP.get, 3, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 10, OP.i64_store32, 2, 0,
-          OP.end,
-          OP.get, 5, OP.i32_const, 1, OP.i32_add, OP.set, 5, OP.br, 0,
-        OP.end, OP.end
-      ];
-
-      var f1 = [
-        OP.get, 1, OP.i32_const, 1, OP.i32_shl, OP.set, 5, OP.i32_const, 0, OP.set, 3,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 3, OP.get, 5, OP.i32_ge_u, OP.br_if, 1,
-          OP.get, 2, OP.get, 3, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_const, 0, OP.i32_store, 2, 0,
-          OP.get, 3, OP.i32_const, 1, OP.i32_add, OP.set, 3, OP.br, 0,
-        OP.end, OP.end,
-        OP.i32_const, 0, OP.set, 3,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 3, OP.get, 1, OP.i32_ge_u, OP.br_if, 1,
-          OP.get, 0, OP.get, 3, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.tee, 7,
-          OP.i64_eqz, OP.if_, 0x40, OP.else_,
-            OP.i64_const, 0, OP.set, 8, OP.get, 3, OP.i32_const, 1, OP.i32_add, OP.set, 4,
-            OP.block, 0x40, OP.loop, 0x40,
-              OP.get, 4, OP.get, 1, OP.i32_ge_u, OP.br_if, 1,
-              OP.get, 2, OP.get, 3, OP.get, 4, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 6,
-              OP.get, 6, OP.i64_load32_u, 2, 0,
-              OP.get, 7, OP.get, 0, OP.get, 4, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_mul,
-              OP.i64_add, OP.get, 8, OP.i64_add, OP.set, 8,
-              OP.get, 6, OP.get, 8, OP.i64_store32, 2, 0,
-              OP.get, 8, OP.i64_const, 32, OP.i64_shr_u, OP.set, 8,
-              OP.get, 4, OP.i32_const, 1, OP.i32_add, OP.set, 4, OP.br, 0,
-            OP.end, OP.end,
-            OP.get, 2, OP.get, 3, OP.get, 1, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 8, OP.i64_store32, 2, 0,
-          OP.end,
-          OP.get, 3, OP.i32_const, 1, OP.i32_add, OP.set, 3, OP.br, 0,
-        OP.end, OP.end,
-        OP.i64_const, 0, OP.set, 8, OP.i32_const, 0, OP.set, 3,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 3, OP.get, 1, OP.i32_ge_u, OP.br_if, 1,
-          OP.get, 0, OP.get, 3, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.set, 7,
-          OP.get, 2, OP.get, 3, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.set, 6,
-          OP.get, 7, OP.get, 7, OP.i64_mul, OP.set, 9,
-          OP.get, 6, OP.i64_load32_u, 2, 0, OP.i64_const, 1, OP.i64_shl,
-          OP.get, 9, OP.i32_wrap_i64, OP.i64_extend_i32_u, OP.i64_add, OP.get, 8, OP.i64_add, OP.set, 8,
-          OP.get, 6, OP.get, 8, OP.i64_store32, 2, 0,
-          OP.get, 8, OP.i64_const, 32, OP.i64_shr_u, OP.set, 8,
-          OP.get, 6, OP.i64_load32_u, 2, 4, OP.i64_const, 1, OP.i64_shl,
-          OP.get, 9, OP.i64_const, 32, OP.i64_shr_u, OP.i64_add, OP.get, 8, OP.i64_add, OP.set, 8,
-          OP.get, 6, OP.get, 8, OP.i64_store32, 2, 4,
-          OP.get, 8, OP.i64_const, 32, OP.i64_shr_u, OP.set, 8,
-          OP.get, 3, OP.i32_const, 1, OP.i32_add, OP.set, 3, OP.br, 0,
-        OP.end, OP.end
-      ];
-
-      var f2 = [
-        OP.get, 2, OP.i32_const, 24, OP.i32_le_u,
-        OP.get, 2, OP.i32_const, 1, OP.i32_and, OP.i32_or,
-        OP.if_, 0x40, OP.get, 0, OP.get, 2, OP.get, 1, OP.call, 1, OP.ret, OP.end,
-        OP.get, 2, OP.i32_const, 1, OP.i32_shr_u, OP.set, 5,
-        OP.get, 3, OP.set, 8,
-        OP.get, 3, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 9,
-        OP.get, 3, OP.get, 5, OP.i32_const, 12, OP.i32_mul, OP.i32_add, OP.set, 10,
-        OP.get, 0, OP.get, 1, OP.get, 5, OP.get, 10, OP.i32_const, 0, OP.call, 2,
-        OP.get, 0, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add,
-        OP.get, 1, OP.get, 5, OP.i32_const, 3, OP.i32_shl, OP.i32_add,
-        OP.get, 5, OP.get, 10, OP.i32_const, 0, OP.call, 2,
-        OP.i32_const, 1, OP.set, 7, OP.get, 5, OP.set, 6,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 6, OP.i32_eqz, OP.br_if, 1,
-          OP.get, 6, OP.i32_const, 1, OP.i32_sub, OP.set, 6,
-          OP.get, 0, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0, OP.set, 11,
-          OP.get, 0, OP.get, 6, OP.get, 5, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0, OP.set, 12,
-          OP.get, 11, OP.get, 12, OP.i32_ne, OP.if_, 0x40, OP.get, 11, OP.get, 12, OP.i32_ge_u, OP.set, 7, OP.br, 2, OP.end, OP.br, 0,
-        OP.end, OP.end,
-        OP.get, 7, OP.if_, 0x40, OP.get, 0, OP.set, 11, OP.get, 0, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 12,
-        OP.else_, OP.get, 0, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 11, OP.get, 0, OP.set, 12, OP.end,
-        OP.i64_const, 0, OP.set, 14, OP.i32_const, 0, OP.set, 6,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 6, OP.get, 5, OP.i32_ge_u, OP.br_if, 1,
-          OP.get, 11, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
-          OP.get, 12, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_sub,
-          OP.get, 14, OP.i64_add, OP.set, 13,
-          OP.get, 8, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 13, OP.i64_store32, 2, 0,
-          OP.get, 13, OP.i64_const, 32, OP.i64_shr_s, OP.set, 14,
-          OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
-        OP.end, OP.end,
-        OP.get, 8, OP.get, 9, OP.get, 5, OP.get, 10, OP.i32_const, 0, OP.call, 2,
-        OP.i64_const, 0, OP.set, 14, OP.i32_const, 0, OP.set, 6,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 6, OP.get, 2, OP.i32_ge_u, OP.br_if, 1,
-          OP.get, 1, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
-          OP.get, 1, OP.get, 6, OP.get, 2, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_add,
-          OP.get, 9, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_sub,
-          OP.get, 14, OP.i64_add, OP.set, 13,
-          OP.get, 9, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 13, OP.i64_store32, 2, 0,
-          OP.get, 13, OP.i64_const, 32, OP.i64_shr_s, OP.set, 14,
-          OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
-        OP.end, OP.end,
-        OP.i64_const, 0, OP.set, 13, OP.i32_const, 0, OP.set, 6,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 6, OP.get, 2, OP.i32_ge_u, OP.br_if, 1,
-          OP.get, 1, OP.get, 6, OP.get, 5, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 11,
-          OP.get, 11, OP.i64_load32_u, 2, 0,
-          OP.get, 9, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_add,
-          OP.get, 13, OP.i64_add, OP.set, 13,
-          OP.get, 11, OP.get, 13, OP.i64_store32, 2, 0,
-          OP.get, 13, OP.i64_const, 32, OP.i64_shr_u, OP.set, 13,
-          OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
-        OP.end, OP.end,
-        OP.get, 13, OP.get, 14, OP.i64_add, OP.set, 13,
-        OP.get, 5, OP.get, 2, OP.i32_add, OP.set, 6,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 13, OP.i64_eqz, OP.br_if, 1,
-          OP.get, 6, OP.get, 2, OP.i32_const, 1, OP.i32_shl, OP.i32_ge_u, OP.br_if, 1,
-          OP.get, 1, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 11,
-          OP.get, 11, OP.i64_load32_u, 2, 0, OP.get, 13, OP.i64_add, OP.set, 13,
-          OP.get, 11, OP.get, 13, OP.i64_store32, 2, 0,
-          OP.get, 13, OP.i64_const, 32, OP.i64_shr_u, OP.set, 13,
-          OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
-        OP.end, OP.end
-      ];
-
-      var f3 = [
-        OP.get, 3, OP.i32_const, 24, OP.i32_le_u,
-        OP.get, 3, OP.i32_const, 1, OP.i32_and, OP.i32_or,
-        OP.if_, 0x40, OP.get, 0, OP.get, 3, OP.get, 1, OP.get, 3, OP.get, 2, OP.call, 0, OP.ret, OP.end,
-        OP.get, 3, OP.i32_const, 1, OP.i32_shr_u, OP.set, 5,
-        OP.get, 4, OP.set, 9,
-        OP.get, 4, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 10,
-        OP.get, 4, OP.get, 5, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.set, 11,
-        OP.get, 4, OP.get, 5, OP.i32_const, 4, OP.i32_shl, OP.i32_add, OP.set, 12,
-        OP.get, 0, OP.get, 1, OP.get, 2, OP.get, 5, OP.get, 12, OP.call, 3,
-        OP.get, 0, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add,
-        OP.get, 1, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add,
-        OP.get, 2, OP.get, 5, OP.i32_const, 3, OP.i32_shl, OP.i32_add,
-        OP.get, 5, OP.get, 12, OP.call, 3,
-        OP.i32_const, 1, OP.set, 7, OP.get, 5, OP.set, 6,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 6, OP.i32_eqz, OP.br_if, 1,
-          OP.get, 6, OP.i32_const, 1, OP.i32_sub, OP.set, 6,
-          OP.get, 0, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0, OP.set, 13,
-          OP.get, 0, OP.get, 6, OP.get, 5, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0, OP.set, 14,
-          OP.get, 13, OP.get, 14, OP.i32_ne, OP.if_, 0x40, OP.get, 13, OP.get, 14, OP.i32_ge_u, OP.set, 7, OP.br, 2, OP.end, OP.br, 0,
-        OP.end, OP.end,
-        OP.get, 7, OP.if_, 0x40, OP.get, 0, OP.set, 13, OP.get, 0, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 14,
-        OP.else_, OP.get, 0, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 13, OP.get, 0, OP.set, 14, OP.end,
-        OP.i64_const, 0, OP.set, 16, OP.i32_const, 0, OP.set, 6,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 6, OP.get, 5, OP.i32_ge_u, OP.br_if, 1,
-          OP.get, 13, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
-          OP.get, 14, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_sub, OP.get, 16, OP.i64_add, OP.set, 15,
-          OP.get, 9, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 15, OP.i64_store32, 2, 0,
-          OP.get, 15, OP.i64_const, 32, OP.i64_shr_s, OP.set, 16,
-          OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
-        OP.end, OP.end,
-        OP.i32_const, 1, OP.set, 8, OP.get, 5, OP.set, 6,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 6, OP.i32_eqz, OP.br_if, 1,
-          OP.get, 6, OP.i32_const, 1, OP.i32_sub, OP.set, 6,
-          OP.get, 1, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0, OP.set, 13,
-          OP.get, 1, OP.get, 6, OP.get, 5, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0, OP.set, 14,
-          OP.get, 13, OP.get, 14, OP.i32_ne, OP.if_, 0x40, OP.get, 13, OP.get, 14, OP.i32_ge_u, OP.set, 8, OP.br, 2, OP.end, OP.br, 0,
-        OP.end, OP.end,
-        OP.get, 8, OP.if_, 0x40, OP.get, 1, OP.set, 13, OP.get, 1, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 14,
-        OP.else_, OP.get, 1, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 13, OP.get, 1, OP.set, 14, OP.end,
-        OP.i64_const, 0, OP.set, 16, OP.i32_const, 0, OP.set, 6,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 6, OP.get, 5, OP.i32_ge_u, OP.br_if, 1,
-          OP.get, 13, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
-          OP.get, 14, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_sub, OP.get, 16, OP.i64_add, OP.set, 15,
-          OP.get, 10, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 15, OP.i64_store32, 2, 0,
-          OP.get, 15, OP.i64_const, 32, OP.i64_shr_s, OP.set, 16,
-          OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
-        OP.end, OP.end,
-        OP.get, 9, OP.get, 10, OP.get, 11, OP.get, 5, OP.get, 12, OP.call, 3,
-        OP.i64_const, 0, OP.set, 16, OP.i32_const, 0, OP.set, 6,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 6, OP.get, 3, OP.i32_ge_u, OP.br_if, 1,
-          OP.get, 2, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
-          OP.get, 2, OP.get, 6, OP.get, 3, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_add, OP.set, 15,
-          OP.get, 7, OP.get, 8, OP.i32_eq, OP.if_, I64,
-            OP.get, 15, OP.get, 11, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_sub,
-          OP.else_,
-            OP.get, 15, OP.get, 11, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_add,
-          OP.end,
-          OP.get, 16, OP.i64_add, OP.set, 15,
-          OP.get, 11, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 15, OP.i64_store32, 2, 0,
-          OP.get, 15, OP.i64_const, 32, OP.i64_shr_s, OP.set, 16,
-          OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
-        OP.end, OP.end,
-        OP.i64_const, 0, OP.set, 15, OP.i32_const, 0, OP.set, 6,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 6, OP.get, 3, OP.i32_ge_u, OP.br_if, 1,
-          OP.get, 2, OP.get, 6, OP.get, 5, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 13,
-          OP.get, 13, OP.i64_load32_u, 2, 0, OP.get, 11, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_add,
-          OP.get, 15, OP.i64_add, OP.set, 15,
-          OP.get, 13, OP.get, 15, OP.i64_store32, 2, 0,
-          OP.get, 15, OP.i64_const, 32, OP.i64_shr_u, OP.set, 15,
-          OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
-        OP.end, OP.end,
-        OP.get, 15, OP.get, 16, OP.i64_add, OP.set, 15,
-        OP.get, 5, OP.get, 3, OP.i32_add, OP.set, 6,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 15, OP.i64_eqz, OP.br_if, 1,
-          OP.get, 6, OP.get, 3, OP.i32_const, 1, OP.i32_shl, OP.i32_ge_u, OP.br_if, 1,
-          OP.get, 2, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 13,
-          OP.get, 13, OP.i64_load32_u, 2, 0, OP.get, 15, OP.i64_add, OP.set, 15,
-          OP.get, 13, OP.get, 15, OP.i64_store32, 2, 0,
-          OP.get, 15, OP.i64_const, 32, OP.i64_shr_u, OP.set, 15,
-          OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
-        OP.end, OP.end
-      ];
-
-      // Func 4: montRedc(0:tP, 1:nP, 2:outP, 3:L, 4:np0, 5:accP)
-      // Supports O(K*L) Sparse Signed Word-NAF reduction when K = u32[nP + 4*L] > 0, and O(L^2) Dense CIOS when K == 0!
-      // Locals: i32: 6:i, 7:j, 8:ptr, 9:ge, 10:K, 11:spBase | i64: 12:u0, 13:carry, 14:np0_64, 15:val
-      var f4 = [
-        OP.get, 4, OP.i64_extend_i32_u, OP.set, 14,
-        OP.get, 0, OP.get, 3, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.i64_const, 0, OP.i64_store, 2, 0,
-        OP.get, 1, OP.get, 3, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.tee, 11,
-        OP.i32_load, 2, 0, OP.tee, 10,
-        OP.i32_const, 0, OP.i32_ne,
-        OP.get, 5, OP.i32_const, 0, OP.i32_ne, OP.i32_and,
-        OP.if_, 0x40,
-          // ---- O(K*L) SPARSE SIGNED MONTGOMERY REDUCTION ----
-          OP.get, 11, OP.i32_const, 4, OP.i32_add, OP.set, 11, // spBase = nP + 4*L + 4 -> [p0, c0, p1, c1, ...]
-          OP.get, 3, OP.i32_const, 1, OP.i32_shl, OP.set, 9,   // 2*L
-          OP.i32_const, 0, OP.set, 6,
-          OP.block, 0x40, OP.loop, 0x40,
-            OP.get, 6, OP.get, 9, OP.i32_ge_u, OP.br_if, 1,
-            OP.get, 5, OP.get, 6, OP.i32_const, 3, OP.i32_shl, OP.i32_add,
-            OP.get, 0, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
-            OP.i64_store, 2, 0,
-            OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
-          OP.end, OP.end,
-          OP.get, 5, OP.get, 9, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.i64_const, 0, OP.i64_store, 2, 0,
-          OP.get, 5, OP.get, 9, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.i64_const, 0, OP.i64_store, 2, 8,
-          OP.i64_const, 0, OP.set, 13, // carry = 0
-          OP.i32_const, 0, OP.set, 6,
-          OP.block, 0x40, OP.loop, 0x40,
-            OP.get, 6, OP.get, 3, OP.i32_ge_u, OP.br_if, 1,
-            // val = acc64[i] + carry; lo32 = u64(u32(val)); carry = val >>_s 32
-            OP.get, 5, OP.get, 6, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.i64_load, 2, 0,
-            OP.get, 13, OP.i64_add, OP.set, 15,
-            OP.get, 15, OP.i64_const, 32, OP.i64_shr_s, OP.set, 13,
-            OP.get, 15, OP.i32_wrap_i64, OP.i64_extend_i32_u, OP.set, 15, // lo32
-            OP.get, 15, OP.get, 14, OP.i64_mul, OP.i32_wrap_i64, OP.i64_extend_i32_u, OP.tee, 12,
-            OP.i64_eqz, OP.if_, 0x40, OP.else_,
-              // k = 0: carry += (lo32 + u0 * c0) >>_s 32
-              OP.get, 13,
-              OP.get, 15, OP.get, 12, OP.get, 11, OP.i64_load32_s, 2, 4, OP.i64_mul, OP.i64_add,
-              OP.i64_const, 32, OP.i64_shr_s, OP.i64_add, OP.set, 13,
-              // k = 1 .. K - 1
-              OP.i32_const, 1, OP.set, 7,
-              OP.block, 0x40, OP.loop, 0x40,
-                OP.get, 7, OP.get, 10, OP.i32_ge_u, OP.br_if, 1,
-                OP.get, 11, OP.get, 7, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.set, 8, // spBase + 8*k
-                // prod = u0 * ck
-                OP.get, 12, OP.get, 8, OP.i64_load32_s, 2, 4, OP.i64_mul, OP.set, 15,
-                // posP = accP + ((i + pk) << 3)
-                OP.get, 5, OP.get, 6, OP.get, 8, OP.i32_load, 2, 0, OP.i32_add, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.set, 8,
-                OP.get, 8, OP.get, 8, OP.i64_load, 2, 0, OP.get, 15, OP.i32_wrap_i64, OP.i64_extend_i32_u, OP.i64_add, OP.i64_store, 2, 0,
-                OP.get, 8, OP.get, 8, OP.i64_load, 2, 8, OP.get, 15, OP.i64_const, 32, OP.i64_shr_s, OP.i64_add, OP.i64_store, 2, 8,
-                OP.get, 7, OP.i32_const, 1, OP.i32_add, OP.set, 7, OP.br, 0,
-              OP.end, OP.end,
-            OP.end,
-            OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
-          OP.end, OP.end,
-          // Release upper half acc64[L .. 2*L] -> tP[L .. 2*L]
-          OP.get, 3, OP.set, 6,
-          OP.get, 9, OP.i32_const, 1, OP.i32_add, OP.set, 9, // 2*L + 1
-          OP.block, 0x40, OP.loop, 0x40,
-            OP.get, 6, OP.get, 9, OP.i32_ge_u, OP.br_if, 1,
-            OP.get, 5, OP.get, 6, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.i64_load, 2, 0,
-            OP.get, 13, OP.i64_add, OP.set, 15,
-            OP.get, 0, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 15, OP.i64_store32, 2, 0,
-            OP.get, 15, OP.i64_const, 32, OP.i64_shr_s, OP.set, 13,
-            OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
-          OP.end, OP.end,
-        OP.else_,
-          // ---- O(L^2) DENSE CIOS MONTGOMERY REDUCTION ----
-          OP.i32_const, 0, OP.set, 6,
-          OP.block, 0x40, OP.loop, 0x40,
-            OP.get, 6, OP.get, 3, OP.i32_ge_u, OP.br_if, 1,
-            OP.get, 0, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
-            OP.get, 14, OP.i64_mul, OP.i32_wrap_i64, OP.i64_extend_i32_u, OP.set, 12,
-            OP.i64_const, 0, OP.set, 13, OP.i32_const, 0, OP.set, 7,
-            OP.block, 0x40, OP.loop, 0x40,
-              OP.get, 7, OP.get, 3, OP.i32_ge_u, OP.br_if, 1,
-              OP.get, 0, OP.get, 6, OP.get, 7, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 8,
-              OP.get, 8, OP.i64_load32_u, 2, 0,
-              OP.get, 12, OP.get, 1, OP.get, 7, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_mul,
-              OP.i64_add, OP.get, 13, OP.i64_add, OP.set, 13,
-              OP.get, 8, OP.get, 13, OP.i64_store32, 2, 0,
-              OP.get, 13, OP.i64_const, 32, OP.i64_shr_u, OP.set, 13,
-              OP.get, 7, OP.i32_const, 1, OP.i32_add, OP.set, 7, OP.br, 0,
-            OP.end, OP.end,
-            OP.get, 6, OP.get, 3, OP.i32_add, OP.set, 7,
-            OP.block, 0x40, OP.loop, 0x40,
-              OP.get, 13, OP.i64_eqz, OP.br_if, 1,
-              OP.get, 0, OP.get, 7, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.set, 8,
-              OP.get, 8, OP.i64_load32_u, 2, 0, OP.get, 13, OP.i64_add, OP.set, 13,
-              OP.get, 8, OP.get, 13, OP.i64_store32, 2, 0,
-              OP.get, 13, OP.i64_const, 32, OP.i64_shr_u, OP.set, 13,
-              OP.get, 7, OP.i32_const, 1, OP.i32_add, OP.set, 7, OP.br, 0,
-            OP.end, OP.end,
-            OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
-          OP.end, OP.end,
-        OP.end,
-        OP.get, 0, OP.get, 3, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0, OP.i32_const, 0, OP.i32_ne, OP.set, 9,
-        OP.get, 9, OP.i32_eqz, OP.if_, 0x40,
-          OP.i32_const, 1, OP.set, 9, OP.get, 3, OP.set, 6,
-          OP.block, 0x40, OP.loop, 0x40,
-            OP.get, 6, OP.i32_eqz, OP.br_if, 1,
-            OP.get, 6, OP.i32_const, 1, OP.i32_sub, OP.set, 6,
-            OP.get, 0, OP.get, 6, OP.get, 3, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0, OP.set, 7,
-            OP.get, 1, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0, OP.set, 8,
-            OP.get, 7, OP.get, 8, OP.i32_ne, OP.if_, 0x40, OP.get, 7, OP.get, 8, OP.i32_ge_u, OP.set, 9, OP.br, 2, OP.end, OP.br, 0,
-          OP.end, OP.end,
-        OP.end,
-        OP.get, 9, OP.if_, 0x40,
-          OP.i64_const, 0, OP.set, 13, OP.i32_const, 0, OP.set, 6,
-          OP.block, 0x40, OP.loop, 0x40,
-            OP.get, 6, OP.get, 3, OP.i32_ge_u, OP.br_if, 1,
-            OP.get, 0, OP.get, 6, OP.get, 3, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
-            OP.get, 1, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_sub,
-            OP.get, 13, OP.i64_add, OP.set, 13,
-            OP.get, 2, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 13, OP.i64_store32, 2, 0,
-            OP.get, 13, OP.i64_const, 32, OP.i64_shr_s, OP.set, 13,
-            OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
-          OP.end, OP.end,
-        OP.else_,
-          OP.i32_const, 0, OP.set, 6,
-          OP.block, 0x40, OP.loop, 0x40,
-            OP.get, 6, OP.get, 3, OP.i32_ge_u, OP.br_if, 1,
-            OP.get, 2, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add,
-            OP.get, 0, OP.get, 6, OP.get, 3, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
-            OP.i32_store, 2, 0,
-            OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6, OP.br, 0,
-          OP.end, OP.end,
-        OP.end
-      ];
-
-      var f5 = [
-        OP.get, 5, OP.get, 3, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.i32_const, 32, OP.i32_add, OP.set, 6,
-        OP.get, 0, OP.get, 5, OP.get, 3, OP.get, 6, OP.i32_const, 0, OP.call, 2,
-        OP.get, 5, OP.get, 1, OP.get, 2, OP.get, 3, OP.get, 4, OP.get, 6, OP.call, 4
-      ];
-
-      var f6 = [
-        OP.get, 6, OP.get, 4, OP.i32_const, 3, OP.i32_shl, OP.i32_add, OP.i32_const, 32, OP.i32_add, OP.set, 8,
-        OP.get, 0, OP.get, 1, OP.get, 6, OP.get, 4, OP.get, 8, OP.call, 3,
-        OP.get, 6, OP.get, 2, OP.get, 3, OP.get, 4, OP.get, 5, OP.get, 8, OP.call, 4
-      ];
-
-      var f7 = [
-        OP.i64_const, 0, OP.set, 7, OP.i32_const, 0, OP.set, 5,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 5, OP.get, 4, OP.i32_ge_u, OP.br_if, 1,
-          OP.get, 0, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
-          OP.get, 1, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_add,
-          OP.get, 7, OP.i64_add, OP.set, 7,
-          OP.get, 3, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 7, OP.i64_store32, 2, 0,
-          OP.get, 7, OP.i64_const, 32, OP.i64_shr_u, OP.set, 7,
-          OP.get, 5, OP.i32_const, 1, OP.i32_add, OP.set, 5, OP.br, 0,
-        OP.end, OP.end,
-        OP.get, 7, OP.i32_wrap_i64, OP.set, 6,
-        OP.get, 6, OP.i32_eqz, OP.if_, 0x40,
-          OP.i32_const, 1, OP.set, 6, OP.get, 4, OP.set, 5,
-          OP.block, 0x40, OP.loop, 0x40,
-            OP.get, 5, OP.i32_eqz, OP.br_if, 1,
-            OP.get, 5, OP.i32_const, 1, OP.i32_sub, OP.set, 5,
-            OP.get, 3, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
-            OP.get, 2, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
-            OP.i32_ne, OP.if_, 0x40,
-              OP.get, 3, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
-              OP.get, 2, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
-              OP.i32_ge_u, OP.set, 6, OP.br, 2,
-            OP.end, OP.br, 0,
-          OP.end, OP.end,
-        OP.end,
-        OP.get, 6, OP.if_, 0x40,
-          OP.i64_const, 0, OP.set, 7, OP.i32_const, 0, OP.set, 5,
-          OP.block, 0x40, OP.loop, 0x40,
-            OP.get, 5, OP.get, 4, OP.i32_ge_u, OP.br_if, 1,
-            OP.get, 3, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
-            OP.get, 2, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_sub,
-            OP.get, 7, OP.i64_add, OP.set, 7,
-            OP.get, 3, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 7, OP.i64_store32, 2, 0,
-            OP.get, 7, OP.i64_const, 32, OP.i64_shr_s, OP.set, 7,
-            OP.get, 5, OP.i32_const, 1, OP.i32_add, OP.set, 5, OP.br, 0,
-          OP.end, OP.end,
-        OP.end
-      ];
-
-      var f8 = [
-        OP.i64_const, 0, OP.set, 6, OP.i32_const, 0, OP.set, 5,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 5, OP.get, 4, OP.i32_ge_u, OP.br_if, 1,
-          OP.get, 0, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
-          OP.get, 1, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_sub,
-          OP.get, 6, OP.i64_add, OP.set, 6,
-          OP.get, 3, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 6, OP.i64_store32, 2, 0,
-          OP.get, 6, OP.i64_const, 32, OP.i64_shr_s, OP.set, 6,
-          OP.get, 5, OP.i32_const, 1, OP.i32_add, OP.set, 5, OP.br, 0,
-        OP.end, OP.end,
-        OP.get, 6, OP.i32_wrap_i64, OP.i32_const, 0, OP.i32_lt_s, OP.if_, 0x40,
-          OP.i64_const, 0, OP.set, 6, OP.i32_const, 0, OP.set, 5,
-          OP.block, 0x40, OP.loop, 0x40,
-            OP.get, 5, OP.get, 4, OP.i32_ge_u, OP.br_if, 1,
-            OP.get, 3, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0,
-            OP.get, 2, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_u, 2, 0, OP.i64_add,
-            OP.get, 6, OP.i64_add, OP.set, 6,
-            OP.get, 3, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 6, OP.i64_store32, 2, 0,
-            OP.get, 6, OP.i64_const, 32, OP.i64_shr_u, OP.set, 6,
-            OP.get, 5, OP.i32_const, 1, OP.i32_add, OP.set, 5, OP.br, 0,
-          OP.end, OP.end,
-        OP.end
-      ];
-
-      // Func 9: montPow(0:baseP, 1:expP, 2:startBit, 3:bitCount, 4:nP, 5:outP, 6:L, 7:np0, 8:scrP, 9:_d)
-      // Locals: 10:curBit, 11:rem
-      var f9 = [
-        OP.get, 2, OP.set, 10,
-        OP.get, 3, OP.set, 11,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 11, OP.i32_const, 0, OP.i32_le_u, OP.br_if, 1,
-          OP.get, 5, OP.get, 4, OP.get, 5, OP.get, 6, OP.get, 7, OP.get, 8, OP.call, 5,
-          OP.get, 1, OP.get, 10, OP.i32_const, 5, OP.i32_shr_u, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
-          OP.get, 10, OP.i32_const, 31, OP.i32_and, OP.i32_shr_u, OP.i32_const, 1, OP.i32_and,
-          OP.if_, 0x40,
-            OP.get, 0, OP.i32_eqz, OP.if_, 0x40,
-              OP.get, 5, OP.get, 5, OP.get, 4, OP.get, 5, OP.get, 6, OP.call, 7,
-            OP.else_,
-              OP.get, 5, OP.get, 0, OP.get, 4, OP.get, 5, OP.get, 6, OP.get, 7, OP.get, 8, OP.i32_const, 0, OP.call, 6,
-            OP.end,
-          OP.end,
-          OP.get, 10, OP.i32_const, 1, OP.i32_sub, OP.set, 10,
-          OP.get, 11, OP.i32_const, 1, OP.i32_sub, OP.set, 11,
-          OP.br, 0,
-        OP.end, OP.end
-      ];
-
-      // Func 10: montSqrChain(0:xP, 1:prev1P, 2:prev2P, 3:iters, 4:nP, 5:L, 6:np0, 7:scrP)
-      // Locals: 8:it, 9:k
-      var f10 = [
-        OP.i32_const, 0, OP.set, 8,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 8, OP.get, 3, OP.i32_ge_u, OP.br_if, 1,
-          OP.get, 1, OP.i32_const, 0, OP.i32_ne, OP.if_, 0x40,
-            OP.get, 8, OP.i32_const, 2, OP.i32_add, OP.get, 3, OP.i32_ge_u, OP.if_, 0x40,
-              OP.i32_const, 0, OP.set, 9,
-              OP.block, 0x40, OP.loop, 0x40,
-                OP.get, 9, OP.get, 5, OP.i32_ge_u, OP.br_if, 1,
-                OP.get, 2, OP.get, 9, OP.i32_const, 2, OP.i32_shl, OP.i32_add,
-                OP.get, 1, OP.get, 9, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
-                OP.i32_store, 2, 0,
-                OP.get, 1, OP.get, 9, OP.i32_const, 2, OP.i32_shl, OP.i32_add,
-                OP.get, 0, OP.get, 9, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
-                OP.i32_store, 2, 0,
-                OP.get, 9, OP.i32_const, 1, OP.i32_add, OP.set, 9, OP.br, 0,
-              OP.end, OP.end,
-            OP.end,
-          OP.end,
-          OP.get, 0, OP.get, 4, OP.get, 0, OP.get, 5, OP.get, 6, OP.get, 7, OP.call, 5,
-          OP.get, 8, OP.i32_const, 1, OP.i32_add, OP.set, 8, OP.br, 0,
-        OP.end, OP.end
-      ];
-
-      // Func 11: sl2LucasChain(0:vkP, 1:vk1P, 2:pMontP, 3:twoMontP, 4:expP, 5:startBit, 6:bitCount, 7:nP, 8:L, 9:np0, 10:scrP)
-      // Locals: 11:curBit, 12:rem, 13:tmpP, 14:inScr, 15:k
-      var f11 = [
-        OP.get, 10, OP.set, 13,
-        OP.get, 10, OP.get, 8, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_const, 16, OP.i32_add, OP.set, 14,
-        OP.get, 5, OP.set, 11,
-        OP.get, 6, OP.set, 12,
-        OP.block, 0x40, OP.loop, 0x40,
-          OP.get, 12, OP.i32_const, 0, OP.i32_le_u, OP.br_if, 1,
-          OP.get, 0, OP.get, 1, OP.get, 7, OP.get, 13, OP.get, 8, OP.get, 9, OP.get, 14, OP.i32_const, 0, OP.call, 6,
-          OP.get, 13, OP.get, 2, OP.get, 7, OP.get, 13, OP.get, 8, OP.call, 8,
-          OP.get, 4, OP.get, 11, OP.i32_const, 5, OP.i32_shr_u, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
-          OP.get, 11, OP.i32_const, 31, OP.i32_and, OP.i32_shr_u, OP.i32_const, 1, OP.i32_and,
-          OP.if_, 0x40,
-            OP.get, 1, OP.get, 7, OP.get, 1, OP.get, 8, OP.get, 9, OP.get, 14, OP.call, 5,
-            OP.get, 1, OP.get, 3, OP.get, 7, OP.get, 1, OP.get, 8, OP.call, 8,
-            OP.i32_const, 0, OP.set, 15,
-            OP.block, 0x40, OP.loop, 0x40,
-              OP.get, 15, OP.get, 8, OP.i32_ge_u, OP.br_if, 1,
-              OP.get, 0, OP.get, 15, OP.i32_const, 2, OP.i32_shl, OP.i32_add,
-              OP.get, 13, OP.get, 15, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
-              OP.i32_store, 2, 0,
-              OP.get, 15, OP.i32_const, 1, OP.i32_add, OP.set, 15, OP.br, 0,
-            OP.end, OP.end,
-          OP.else_,
-            OP.get, 0, OP.get, 7, OP.get, 0, OP.get, 8, OP.get, 9, OP.get, 14, OP.call, 5,
-            OP.get, 0, OP.get, 3, OP.get, 7, OP.get, 0, OP.get, 8, OP.call, 8,
-            OP.i32_const, 0, OP.set, 15,
-            OP.block, 0x40, OP.loop, 0x40,
-              OP.get, 15, OP.get, 8, OP.i32_ge_u, OP.br_if, 1,
-              OP.get, 1, OP.get, 15, OP.i32_const, 2, OP.i32_shl, OP.i32_add,
-              OP.get, 13, OP.get, 15, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
-              OP.i32_store, 2, 0,
-              OP.get, 15, OP.i32_const, 1, OP.i32_add, OP.set, 15, OP.br, 0,
-            OP.end, OP.end,
-          OP.end,
-          OP.get, 11, OP.i32_const, 1, OP.i32_sub, OP.set, 11,
-          OP.get, 12, OP.i32_const, 1, OP.i32_sub, OP.set, 12,
-          OP.br, 0,
-        OP.end, OP.end
-      ];
-
-      var code = secWasm(10, [12].concat(
-        encFn([[4, I32], [2, I64]], f0),
-        encFn([[4, I32], [3, I64]], f1),
-        encFn([[8, I32], [2, I64]], f2),
-        encFn([[10, I32], [2, I64]], f3),
-        encFn([[6, I32], [4, I64]], f4),
-        encFn([[1, I32]], f5),
-        encFn([[1, I32]], f6),
-        encFn([[2, I32], [1, I64]], f7),
-        encFn([[1, I32], [1, I64]], f8),
-        encFn([[2, I32]], f9),
-        encFn([[2, I32]], f10),
-        encFn([[5, I32]], f11)
-      ));
-      var bytes = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00].concat(types, funcs, mems, exps, code));
-      var inst = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
-      return { exports: inst, u32: new Uint32Array(inst.mem.buffer), byteLength: bytes.length };
-    }
-
-    var WASM = buildWasmALU();
-
-    // ========================================================================
-    // 2. Tier-2B: Self-Seeded 0x40 Proth-NTT (< 94,906,265, L04_EXT_PROTH_Z2)
-    //    Certified 26-bit 0x40 Proth primes:
-    //      P0 = 25*2^20 + 1 = 26,214,401 (g=3)
-    //      P1 = 27*2^20 + 1 = 28,311,553 (g=5)
-    //      P2 = 67*2^20 + 1 = 70,254,593 (g=3)
-    // ========================================================================
-    var NTT_P0 = 26214401, NTT_G0 = 3;
-    var NTT_P1 = 28311553, NTT_G1 = 5;
-    var NTT_P2 = 70254593, NTT_G2 = 3;
-
-    function modPowSafe53(base, exp, mod) {
-      var res = 1, b = ((base % mod) + mod) % mod, e = exp;
-      while (e > 0) {
-        if (e & 1) res = (res * b) % mod;
-        e = Math.trunc(e / 2);
-        if (e > 0) b = (b * b) % mod;
-      }
-      return res;
-    }
-    function modInvNum(a, m) {
-      var t = 0, nt = 1, r = m, nr = ((a % m) + m) % m;
-      while (nr !== 0) {
-        var q = Math.trunc(r / nr);
-        var tt = t - q * nt; t = nt; nt = tt;
-        var tr = r - q * nr; r = nr; nr = tr;
-      }
-      if (r > 1) throw new Error("Non-invertible");
-      return t < 0 ? t + m : t;
-    }
-
-    var NTT_INV01 = modInvNum(NTT_P0, NTT_P1);
-    var NTT_INV01_2 = modInvNum((NTT_P0 * NTT_P1) % NTT_P2, NTT_P2);
-    var NTT_P01_LO = (NTT_P0 * NTT_P1) & 0xFFFF;
-    var NTT_P01_MID = (Math.trunc((NTT_P0 * NTT_P1) / 65536)) & 0xFFFF;
-    var NTT_P01_HI = Math.trunc((NTT_P0 * NTT_P1) / 4294967296);
-
-    function nttTransform(a, n, mod, gPrim, invert) {
-      for (var i = 1, j = 0; i < n; i++) {
-        var bit = n >>> 1;
-        for (; j & bit; bit >>>= 1) j ^= bit;
-        j ^= bit;
-        if (i < j) { var t = a[i]; a[i] = a[j]; a[j] = t; }
-      }
-      var rootOrder = mod - 1;
-      for (var len = 2; len <= n; len <<= 1) {
-        var wlen = modPowSafe53(gPrim, Math.trunc(rootOrder / len), mod);
-        if (invert) wlen = modInvNum(wlen, mod);
-        var half = len >>> 1;
-        for (var i2 = 0; i2 < n; i2 += len) {
-          var w = 1;
-          for (var j2 = 0; j2 < half; j2++) {
-            var u = a[i2 + j2], v = (a[i2 + j2 + half] * w) % mod;
-            var s = u + v; if (s >= mod) s -= mod;
-            var d = u - v; if (d < 0) d += mod;
-            a[i2 + j2] = s; a[i2 + j2 + half] = d;
-            w = (w * wlen) % mod;
-          }
-        }
-      }
-      if (invert) {
-        var nInv = modInvNum(n, mod);
-        for (var k = 0; k < n; k++) a[k] = (a[k] * nInv) % mod;
-      }
-    }
-
-    function prothNttMulU32(a32, b32) {
-      var isSqr = (a32 === b32);
-      var la16 = a32.length * 2, lb16 = b32.length * 2, tot16 = la16 + lb16;
-      var n = 1; while (n < tot16) n <<= 1;
-      var A0 = new Uint32Array(n), A1 = new Uint32Array(n), A2 = new Uint32Array(n);
-      for (var i = 0; i < a32.length; i++) {
-        var w = a32[i] >>> 0, lo = w & 0xFFFF, hi = w >>> 16;
-        A0[2 * i] = lo; A0[2 * i + 1] = hi;
-        A1[2 * i] = lo; A1[2 * i + 1] = hi;
-        A2[2 * i] = lo; A2[2 * i + 1] = hi;
-      }
-      nttTransform(A0, n, NTT_P0, NTT_G0, false);
-      nttTransform(A1, n, NTT_P1, NTT_G1, false);
-      nttTransform(A2, n, NTT_P2, NTT_G2, false);
-      if (isSqr) {
-        for (var k = 0; k < n; k++) {
-          A0[k] = (A0[k] * A0[k]) % NTT_P0;
-          A1[k] = (A1[k] * A1[k]) % NTT_P1;
-          A2[k] = (A2[k] * A2[k]) % NTT_P2;
-        }
-      } else {
-        var B0 = new Uint32Array(n), B1 = new Uint32Array(n), B2 = new Uint32Array(n);
-        for (var j = 0; j < b32.length; j++) {
-          var wb = b32[j] >>> 0, lob = wb & 0xFFFF, hib = wb >>> 16;
-          B0[2 * j] = lob; B0[2 * j + 1] = hib;
-          B1[2 * j] = lob; B1[2 * j + 1] = hib;
-          B2[2 * j] = lob; B2[2 * j + 1] = hib;
-        }
-        nttTransform(B0, n, NTT_P0, NTT_G0, false);
-        nttTransform(B1, n, NTT_P1, NTT_G1, false);
-        nttTransform(B2, n, NTT_P2, NTT_G2, false);
-        for (var m = 0; m < n; m++) {
-          A0[m] = (A0[m] * B0[m]) % NTT_P0;
-          A1[m] = (A1[m] * B1[m]) % NTT_P1;
-          A2[m] = (A2[m] * B2[m]) % NTT_P2;
-        }
-      }
-      nttTransform(A0, n, NTT_P0, NTT_G0, true);
-      nttTransform(A1, n, NTT_P1, NTT_G1, true);
-      nttTransform(A2, n, NTT_P2, NTT_G2, true);
-      var out16 = new Uint16Array(tot16 + 4), c0 = 0, c1 = 0, c2 = 0;
-      for (var p = 0; p < tot16; p++) {
-        var r0 = A0[p], r1 = A1[p], r2 = A2[p];
-        var x1 = (((r1 - r0 + NTT_P1) % NTT_P1) * NTT_INV01) % NTT_P1;
-        var v01 = r0 + x1 * NTT_P0;
-        var v01Mod2 = v01 % NTT_P2;
-        var x2 = (((r2 - v01Mod2 + NTT_P2) % NTT_P2) * NTT_INV01_2) % NTT_P2;
-        var vLo = v01 & 0xFFFF, vMid = (Math.trunc(v01 / 65536)) & 0xFFFF, vHi = Math.trunc(v01 / 4294967296);
-        var s0 = vLo + x2 * NTT_P01_LO + c0;
-        out16[p] = s0 & 0xFFFF;
-        var s1 = vMid + x2 * NTT_P01_MID + c1 + Math.trunc(s0 / 65536);
-        c0 = s1 & 0xFFFF;
-        var s2 = vHi + x2 * NTT_P01_HI + c2 + Math.trunc(s1 / 65536);
-        c1 = s2 & 0xFFFF;
-        c2 = Math.trunc(s2 / 65536);
-      }
-      var n32 = (tot16 + 1) >>> 1, res32 = new Uint32Array(n32);
-      for (var u = 0; u < n32; u++) res32[u] = ((out16[2 * u + 1] << 16) | out16[2 * u]) >>> 0;
-      var rl = res32.length; while (rl > 0 && res32[rl - 1] === 0) rl--;
-      return rl === res32.length ? res32 : res32.slice(0, rl);
-    }
-
-    // ========================================================================
-    // 3. ZInt: Signed Uint32Array Arbitrary-Precision Integer Algebra
-    // ========================================================================
-    var EMPTY_U32 = new Uint32Array(0);
+  function install_prime_kernel(DQF) {
     var TWO32 = 4294967296;
+    var ZMod = DQF.zint;
+    var Z2Mod = DQF.z2;
+    var Naf = DQF.nafrho;
+    var Pll = DQF.pll;
 
-    function trimU32(a) {
-      var n = a.length;
-      while (n > 0 && a[n - 1] === 0) n--;
-      return n === 0 ? EMPTY_U32 : (n === a.length ? a : a.slice(0, n));
-    }
-    function ZInt(sign, limbs) {
-      var d = trimU32(limbs);
-      this.s = d.length === 0 ? 0 : (sign < 0 ? -1 : 1);
-      this.d = d;
-    }
-    var Z0 = new ZInt(0, EMPTY_U32);
-    var Z1 = new ZInt(1, new Uint32Array([1]));
-    var Z2 = new ZInt(1, new Uint32Array([2]));
-    var Z_M1 = new ZInt(-1, new Uint32Array([1]));
-    var SMALL_Z = new Array(129);
-    SMALL_Z[0] = Z0; SMALL_Z[1] = Z1; SMALL_Z[2] = Z2;
-    for (var smI = 3; smI <= 128; smI++) SMALL_Z[smI] = new ZInt(1, new Uint32Array([smI]));
-
-    function zFromNum(n) {
-      if (n === 0) return Z0;
-      var sg = n < 0 ? -1 : 1, v = sg < 0 ? -n : n;
-      if (sg === 1 && v <= 128 && (v | 0) === v) return SMALL_Z[v];
-      var lo = (v % TWO32) >>> 0, hi = Math.trunc(v / TWO32) >>> 0;
-      return hi === 0 ? new ZInt(sg, new Uint32Array([lo])) : new ZInt(sg, new Uint32Array([lo, hi]));
-    }
-    function cmpMag(a, b) {
-      var la = a.length, lb = b.length;
-      if (la !== lb) return la < lb ? -1 : 1;
-      for (var i = la - 1; i >= 0; i--) if (a[i] !== b[i]) return (a[i] >>> 0) < (b[i] >>> 0) ? -1 : 1;
-      return 0;
-    }
-    function addMag(a, b) {
-      if (a.length < b.length) { var t = a; a = b; b = t; }
-      var la = a.length, lb = b.length;
-      if (lb === 0) return a;
-      var out = new Uint32Array(la + 1), c = 0, i = 0;
-      for (; i < lb; i++) { var s = (a[i] >>> 0) + (b[i] >>> 0) + c; out[i] = s >>> 0; c = s >= TWO32 ? 1 : 0; }
-      for (; i < la; i++) { var s2 = (a[i] >>> 0) + c; out[i] = s2 >>> 0; c = s2 >= TWO32 ? 1 : 0; }
-      out[la] = c;
-      return trimU32(out);
-    }
-    function subMag(a, b) {
-      var la = a.length, lb = b.length, out = new Uint32Array(la), bor = 0, i = 0;
-      for (; i < lb; i++) { var d = (a[i] >>> 0) - (b[i] >>> 0) - bor; if (d < 0) { d += TWO32; bor = 1; } else bor = 0; out[i] = d >>> 0; }
-      for (; i < la; i++) { var d2 = (a[i] >>> 0) - bor; if (d2 < 0) { d2 += TWO32; bor = 1; } else bor = 0; out[i] = d2 >>> 0; }
-      return trimU32(out);
-    }
-    function mulMagSmall(a, m) {
-      var u = m >>> 0;
-      if (u === 0 || a.length === 0) return EMPTY_U32;
-      if (u === 1) return a;
-      var la = a.length, out = new Uint32Array(la + 1), c = 0;
-      var uLo = u & 0xFFFF, uHi = u >>> 16;
-      for (var i = 0; i < la; i++) {
-        var ai = a[i] >>> 0, aLo = ai & 0xFFFF, aHi = ai >>> 16;
-        var p0 = aLo * uLo, p1a = aLo * uHi, p1b = aHi * uLo, p2 = aHi * uHi;
-        var lo16 = (p0 & 0xFFFF) + (c & 0xFFFF);
-        var mid16 = (p0 >>> 16) + (p1a & 0xFFFF) + (p1b & 0xFFFF) + (c >>> 16) + (lo16 >>> 16);
-        out[i] = (((mid16 & 0xFFFF) << 16) | (lo16 & 0xFFFF)) >>> 0;
-        c = p2 + (p1a >>> 16) + (p1b >>> 16) + (mid16 >>> 16);
-      }
-      out[la] = c >>> 0;
-      return trimU32(out);
-    }
-    function karPadLen(rawL) {
-      if (rawL <= 24) return rawL;
-      var align = 2, cap = 48;
-      while (rawL > cap) { align <<= 1; cap <<= 1; }
-      return (rawL + align - 1) & ~(align - 1);
-    }
-    function mulMag(a, b) {
-      var la = a.length, lb = b.length;
-      if (la === 0 || lb === 0) return EMPTY_U32;
-      if (la === 1) return mulMagSmall(b, a[0]);
-      if (lb === 1) return mulMagSmall(a, b[0]);
-      if ((la + lb) > 2048) return prothNttMulU32(a, b);
-      if (WASM && (la + lb) <= 8192) {
-        var u = WASM.u32, ex = WASM.exports;
-        var mx = la > lb ? la : lb, mn = la < lb ? la : lb;
-        if (mx > 24 && mn * 2 >= mx) {
-          var L = karPadLen(mx);
-          u.fill(0, 0, 2 * L);
-          u.set(a, 0); u.set(b, L);
-          var outOff = 2 * L, scrOff = 4 * L + 16;
-          ex.karMul(0, L * 4, outOff * 4, L, scrOff * 4);
-          return trimU32(u.slice(outOff, outOff + la + lb));
-        }
-        u.set(a, 0); u.set(b, la);
-        var outO = la + lb;
-        ex.mulBase(0, la, la * 4, lb, outO * 4);
-        return trimU32(u.slice(outO, outO + la + lb));
-      }
-      var out = new Uint32Array(la + lb);
-      for (var i = 0; i < la; i++) {
-        var ai = a[i] >>> 0, aLo = ai & 0xFFFF, aHi = ai >>> 16, c = 0;
-        for (var j = 0; j < lb; j++) {
-          var bj = b[j] >>> 0, bLo = bj & 0xFFFF, bHi = bj >>> 16;
-          var p0 = aLo * bLo, p1a = aLo * bHi, p1b = aHi * bLo, p2 = aHi * bHi;
-          var ex0 = out[i + j] >>> 0;
-          var lo16 = (p0 & 0xFFFF) + (ex0 & 0xFFFF) + (c & 0xFFFF);
-          var mid16 = (p0 >>> 16) + (p1a & 0xFFFF) + (p1b & 0xFFFF) + (ex0 >>> 16) + (c >>> 16) + (lo16 >>> 16);
-          out[i + j] = (((mid16 & 0xFFFF) << 16) | (lo16 & 0xFFFF)) >>> 0;
-          c = p2 + (p1a >>> 16) + (p1b >>> 16) + (mid16 >>> 16);
-        }
-        out[i + lb] = c >>> 0;
-      }
-      return trimU32(out);
-    }
-    function sqrMag(a) {
-      var la = a.length;
-      if (la === 0) return EMPTY_U32;
-      if (la === 1) return mulMagSmall(a, a[0]);
-      if (la > 1024) return prothNttMulU32(a, a);
-      if (WASM && la <= 4096) {
-        var u = WASM.u32, ex = WASM.exports;
-        var L = karPadLen(la);
-        if (L > la) u.fill(0, la, L);
-        u.set(a, 0);
-        var outOff = L + 4, scrOff = 3 * L + 16;
-        ex.karSqr(0, outOff * 4, L, scrOff * 4, 0);
-        return trimU32(u.slice(outOff, outOff + 2 * la));
-      }
-      return mulMag(a, a);
-    }
-    function shlMag(a, bits) {
-      if (a.length === 0 || bits <= 0) return a;
-      var w = bits >>> 5, r = bits & 31, la = a.length;
-      var out = new Uint32Array(la + w + (r ? 1 : 0));
-      if (r === 0) { out.set(a, w); return trimU32(out); }
-      var c = 0;
-      for (var i = 0; i < la; i++) {
-        var v = a[i] >>> 0;
-        out[i + w] = ((v << r) | c) >>> 0;
-        c = v >>> (32 - r);
-      }
-      out[la + w] = c >>> 0;
-      return trimU32(out);
-    }
-    function shrMag(a, bits) {
-      if (a.length === 0 || bits <= 0) return a;
-      var w = bits >>> 5, r = bits & 31, la = a.length;
-      if (w >= la) return EMPTY_U32;
-      var nl = la - w, out = new Uint32Array(nl);
-      if (r === 0) { for (var k = 0; k < nl; k++) out[k] = a[k + w]; return trimU32(out); }
-      for (var i = 0; i < nl; i++) {
-        var lo = (a[i + w] >>> 0) >>> r;
-        var hi = (i + w + 1 < la) ? ((a[i + w + 1] >>> 0) << (32 - r)) : 0;
-        out[i] = (lo | hi) >>> 0;
-      }
-      return trimU32(out);
-    }
-    function divmodMagSmall(a, dSmall) {
-      var dv = dSmall >>> 0, la = a.length;
-      if (dv === 0) throw new Error("Division by zero");
-      if (la === 0) return [EMPTY_U32, 0];
-      var q = new Uint32Array(la), rem = 0;
-      if (dv <= 2097151) {
-        for (var i = la - 1; i >= 0; i--) {
-          var cur = rem * TWO32 + (a[i] >>> 0);
-          var qi = Math.trunc(cur / dv);
-          q[i] = qi >>> 0;
-          rem = cur - qi * dv;
-        }
-        return [trimU32(q), rem];
-      }
-      for (var j = la - 1; j >= 0; j--) {
-        var w = a[j] >>> 0;
-        var c1 = rem * 65536 + (w >>> 16), q1 = Math.trunc(c1 / dv); rem = c1 - q1 * dv;
-        var c0 = rem * 65536 + (w & 0xFFFF), q0 = Math.trunc(c0 / dv); rem = c0 - q0 * dv;
-        q[j] = ((q1 << 16) | q0) >>> 0;
-      }
-      return [trimU32(q), rem];
-    }
-    function modMagSmall(a, dv) {
-      var la = a.length, rem = 0;
-      if (dv <= 2097151) {
-        for (var i = la - 1; i >= 0; i--) rem = (rem * TWO32 + (a[i] >>> 0)) % dv;
-        return rem;
-      }
-      for (var j = la - 1; j >= 0; j--) {
-        var w = a[j] >>> 0;
-        rem = (rem * 65536 + (w >>> 16)) % dv;
-        rem = (rem * 65536 + (w & 0xFFFF)) % dv;
-      }
-      return rem;
-    }
-    function toU16(a32) {
-      var n = a32.length * 2, u = new Uint16Array(n);
-      for (var i = 0; i < a32.length; i++) { var w = a32[i] >>> 0; u[2 * i] = w & 0xFFFF; u[2 * i + 1] = w >>> 16; }
-      while (n > 0 && u[n - 1] === 0) n--;
-      return u.subarray(0, n);
-    }
-    function fromU16(u16) {
-      var n16 = u16.length;
-      while (n16 > 0 && u16[n16 - 1] === 0) n16--;
-      if (n16 === 0) return EMPTY_U32;
-      var n32 = (n16 + 1) >>> 1, out = new Uint32Array(n32);
-      for (var i = 0; i < n32; i++) {
-        var lo = u16[2 * i], hi = (2 * i + 1 < n16) ? u16[2 * i + 1] : 0;
-        out[i] = ((hi << 16) | lo) >>> 0;
-      }
-      return trimU32(out);
-    }
-    function divmodMag(a32, b32) {
-      if (b32.length === 0) throw new Error("Division by zero");
-      var c = cmpMag(a32, b32);
-      if (c < 0) return [EMPTY_U32, a32];
-      if (c === 0) return [Z1.d, EMPTY_U32];
-      if (b32.length === 1) { var ds = divmodMagSmall(a32, b32[0]); return [ds[0], ds[1] === 0 ? EMPTY_U32 : new Uint32Array([ds[1] >>> 0])]; }
-      var u0 = toU16(a32), v0 = toU16(b32), n = v0.length, m = u0.length - n;
-      var sh = Math.clz32(v0[n - 1]) - 16;
-      var v = new Uint16Array(n), u = new Uint16Array(u0.length + 1);
-      if (sh > 0) {
-        var cv = 0;
-        for (var i = 0; i < n; i++) { var wi = (v0[i] << sh) | cv; v[i] = wi & 0xFFFF; cv = wi >>> 16; }
-        var cu = 0;
-        for (var j = 0; j < u0.length; j++) { var wj = (u0[j] << sh) | cu; u[j] = wj & 0xFFFF; cu = wj >>> 16; }
-        u[u0.length] = cu;
-      } else { v.set(v0); u.set(u0); }
-      var q = new Uint16Array(m + 1), vn1 = v[n - 1], vn2 = v[n - 2];
-      for (var k = m; k >= 0; k--) {
-        var u2 = u[k + n] * 65536 + u[k + n - 1];
-        var qhat = Math.trunc(u2 / vn1), rhat = u2 - qhat * vn1;
-        if (qhat >= 65536) { qhat = 65535; rhat = u2 - 65535 * vn1; }
-        while (rhat < 65536 && qhat * vn2 > rhat * 65536 + u[k + n - 2]) { qhat--; rhat += vn1; }
-        var bor = 0;
-        for (var p = 0; p < n; p++) {
-          var prod = qhat * v[p];
-          var sub = u[k + p] - (prod & 0xFFFF) - bor;
-          u[k + p] = sub & 0xFFFF;
-          bor = (prod >>> 16) - (sub >> 16);
-        }
-        var topSub = u[k + n] - bor;
-        if (topSub < 0) {
-          qhat--;
-          var car = 0;
-          for (var p2 = 0; p2 < n; p2++) { var s2 = u[k + p2] + v[p2] + car; u[k + p2] = s2 & 0xFFFF; car = s2 >>> 16; }
-          u[k + n] = (topSub + car) & 0xFFFF;
-        } else {
-          u[k + n] = topSub & 0xFFFF;
-        }
-        q[k] = qhat;
-      }
-      if (sh > 0) {
-        for (var r = 0; r < n; r++) {
-          var loR = u[r] >>> sh, hiR = (r + 1 < n) ? ((u[r + 1] << (16 - sh)) & 0xFFFF) : 0;
-          u[r] = loR | hiR;
-        }
-      }
-      return [fromU16(q), fromU16(u.subarray(0, n))];
+    if (!ZMod || !Naf || !Z2Mod) {
+      throw new Error("@dqf/prime-kernel requires z2_alu, zint_wasm, and nafrho bricks.");
     }
 
-    ZInt.prototype.isZero = function () { return this.s === 0; };
-    ZInt.prototype.isNeg = function () { return this.s < 0; };
-    ZInt.prototype.isPos = function () { return this.s > 0; };
-    ZInt.prototype.isOdd = function () { return this.s !== 0 && ((this.d[0] & 1) === 1); };
-    ZInt.prototype.low32 = function () { return this.s === 0 ? 0 : (this.d[0] >>> 0); };
-    ZInt.prototype.mod8 = function () { if (this.s === 0) return 0; var r = this.d[0] & 7; return this.s > 0 ? r : ((8 - r) & 7); };
-    ZInt.prototype.mod4 = function () { if (this.s === 0) return 0; var r = this.d[0] & 3; return this.s > 0 ? r : ((4 - r) & 3); };
-    ZInt.prototype.neg = function () { return this.s === 0 ? Z0 : new ZInt(-this.s, this.d); };
-    ZInt.prototype.abs = function () { return this.s < 0 ? new ZInt(1, this.d) : this; };
-    ZInt.prototype.bitLength = function () {
-      if (this.s === 0) return 0;
-      var n = this.d.length;
-      return (n - 1) * 32 + (32 - Math.clz32(this.d[n - 1]));
-    };
-    ZInt.prototype.ctz = function () {
-      if (this.s === 0) return 0;
-      var i = 0;
-      while (i < this.d.length && this.d[i] === 0) i++;
-      var w = this.d[i] | 0;
-      return i * 32 + 31 - Math.clz32(w & -w);
-    };
-    ZInt.prototype.bit = function (k) {
-      if (this.s === 0 || k < 0) return 0;
-      var w = k >>> 5;
-      return w >= this.d.length ? 0 : ((this.d[w] >>> (k & 31)) & 1);
-    };
-    ZInt.prototype.cmp = function (bIn) {
-      var b = zFrom(bIn);
-      if (this.s !== b.s) return this.s < b.s ? -1 : 1;
-      if (this.s === 0) return 0;
-      return this.s > 0 ? cmpMag(this.d, b.d) : -cmpMag(this.d, b.d);
-    };
-    ZInt.prototype.eq = function (b) { return this.cmp(b) === 0; };
-    ZInt.prototype.lt = function (b) { return this.cmp(b) < 0; };
-    ZInt.prototype.le = function (b) { return this.cmp(b) <= 0; };
-    ZInt.prototype.gt = function (b) { return this.cmp(b) > 0; };
-    ZInt.prototype.ge = function (b) { return this.cmp(b) >= 0; };
-    ZInt.prototype.add = function (bIn) {
-      var b = zFrom(bIn);
-      if (this.s === 0) return b;
-      if (b.s === 0) return this;
-      if (this.s === b.s) return new ZInt(this.s, addMag(this.d, b.d));
-      var c = cmpMag(this.d, b.d);
-      if (c === 0) return Z0;
-      return c > 0 ? new ZInt(this.s, subMag(this.d, b.d)) : new ZInt(b.s, subMag(b.d, this.d));
-    };
-    ZInt.prototype.sub = function (bIn) { return this.add(zFrom(bIn).neg()); };
-    ZInt.prototype.mul = function (bIn) {
-      var b = zFrom(bIn);
-      if (this.s === 0 || b.s === 0) return Z0;
-      return new ZInt(this.s * b.s, mulMag(this.d, b.d));
-    };
-    ZInt.prototype.mulSmall = function (m) {
-      if (this.s === 0 || m === 0) return Z0;
-      var sg = m < 0 ? -this.s : this.s, u = m < 0 ? -m : m;
-      if (u <= 0xFFFFFFFF) return new ZInt(sg, mulMagSmall(this.d, u));
-      return this.mul(zFromNum(m));
-    };
-    ZInt.prototype.sqr = function () { return this.s === 0 ? Z0 : new ZInt(1, sqrMag(this.d)); };
-    ZInt.prototype.shl = function (bits) {
-      if (this.s === 0 || bits === 0) return this;
-      if (bits < 0) return this.shr(-bits);
-      return new ZInt(this.s, shlMag(this.d, bits));
-    };
-    ZInt.prototype.shr = function (bits) {
-      if (this.s === 0 || bits === 0) return this;
-      if (bits < 0) return this.shl(-bits);
-      var q = shrMag(this.d, bits);
-      if (this.s > 0) return new ZInt(1, q);
-      var w = bits >>> 5, r = bits & 31, hasRem = false;
-      for (var i = 0; i < Math.min(w, this.d.length); i++) if (this.d[i] !== 0) { hasRem = true; break; }
-      if (!hasRem && r > 0 && w < this.d.length && ((this.d[w] & ((1 << r) - 1)) !== 0)) hasRem = true;
-      if (!hasRem) return q.length === 0 ? Z0 : new ZInt(-1, q);
-      return new ZInt(-1, addMag(q, Z1.d));
-    };
-    ZInt.prototype.andMask = function (bits) {
-      if (bits <= 0 || this.s === 0) return Z0;
-      var w = bits >>> 5, r = bits & 31, need = w + (r ? 1 : 0);
-      if (this.s > 0) {
-        if (this.d.length < need || (this.d.length === need && r > 0 && (this.d[w] >>> r) === 0)) return this;
-        var out = new Uint32Array(Math.min(this.d.length, need));
-        for (var i = 0; i < out.length; i++) out[i] = this.d[i];
-        if (r > 0 && w < out.length) out[w] &= ((1 << r) - 1) >>> 0;
-        return new ZInt(1, out);
-      }
-      var lowPos = new ZInt(1, this.d).andMask(bits);
-      if (lowPos.s === 0) return Z0;
-      return zShl1(bits).sub(lowPos);
-    };
-    ZInt.prototype.divmod = function (bIn) {
-      var b = zFrom(bIn);
-      if (b.s === 0) throw new Error("Division by zero");
-      if (this.s === 0) return [Z0, Z0];
-      var qr = divmodMag(this.d, b.d);
-      var q = qr[0].length === 0 ? Z0 : new ZInt(this.s * b.s, qr[0]);
-      var r = qr[1].length === 0 ? Z0 : new ZInt(this.s, qr[1]);
-      return [q, r];
-    };
-    ZInt.prototype.div = function (b) { return this.divmod(b)[0]; };
-    ZInt.prototype.mod = function (b) { return this.divmod(b)[1]; };
-    ZInt.prototype.pyMod = function (mIn) {
-      var m = zFrom(mIn), r = this.divmod(m)[1];
-      return r.s < 0 ? r.add(m) : r;
-    };
-    ZInt.prototype.modSmall = function (qNum) {
-      if (this.s === 0) return 0;
-      var r = modMagSmall(this.d, qNum);
-      return this.s > 0 ? r : (r === 0 ? 0 : qNum - r);
-    };
-    ZInt.prototype.toNumber = function () {
-      if (this.s === 0) return 0;
-      var v = 0;
-      for (var i = this.d.length - 1; i >= 0; i--) v = v * TWO32 + (this.d[i] >>> 0);
-      return this.s < 0 ? -v : v;
-    };
-    ZInt.prototype.toString = function (radix) {
-      var rad = radix || 10;
-      if (this.s === 0) return "0";
-      var signStr = this.s < 0 ? "-" : "";
-      if (rad === 16) {
-        var n = this.d.length, s16 = (this.d[n - 1] >>> 0).toString(16);
-        for (var i = n - 2; i >= 0; i--) s16 += (this.d[i] >>> 0).toString(16).padStart(8, "0");
-        return signStr + s16;
-      }
-      if (rad === 2) {
-        var n2 = this.d.length, s2 = (this.d[n2 - 1] >>> 0).toString(2);
-        for (var j = n2 - 2; j >= 0; j--) s2 += (this.d[j] >>> 0).toString(2).padStart(32, "0");
-        return signStr + s2;
-      }
-      var nL = this.d.length, cap = Math.trunc((nL * 32 * 30103) / 600000) + 4;
-      var dec = new Uint32Array(cap), dLen = 1;
-      for (var k = nL - 1; k >= 0; k--) {
-        var carry = this.d[k] >>> 0;
-        for (var m = 0; m < dLen; m++) {
-          var cur = dec[m] * TWO32 + carry;
-          var qd = Math.trunc(cur / 1000000);
-          dec[m] = cur - qd * 1000000;
-          carry = qd;
-        }
-        while (carry > 0) { dec[dLen++] = carry % 1000000; carry = Math.trunc(carry / 1000000); }
-      }
-      while (dLen > 1 && dec[dLen - 1] === 0) dLen--;
-      var out = String(dec[dLen - 1]);
-      for (var p = dLen - 2; p >= 0; p--) out += String(dec[p]).padStart(6, "0");
-      return signStr + out;
-    };
-
-    function zShl1(bits) {
-      var w = bits >>> 5, r = bits & 31, out = new Uint32Array(w + 1);
-      out[w] = (1 << r) >>> 0;
-      return new ZInt(1, out);
-    }
-    function zFromHex(hexStr) {
-      var s = String(hexStr || "").trim(), sg = 1;
-      if (s.charAt(0) === "-") { sg = -1; s = s.slice(1).trim(); }
-      s = s.replace(/^0x/i, "");
-      if (!s) return Z0;
-      var n = Math.ceil(s.length / 8), out = new Uint32Array(n), wp = 0;
-      for (var end = s.length; end > 0; end -= 8) {
-        var st = Math.max(0, end - 8);
-        out[wp++] = parseInt(s.slice(st, end), 16) >>> 0;
-      }
-      return new ZInt(sg, out);
-    }
-    function zFromDec(decStr) {
-      var s = String(decStr || "").trim(), sg = 1;
-      if (s.charAt(0) === "-") { sg = -1; s = s.slice(1).trim(); }
-      else if (s.charAt(0) === "+") s = s.slice(1).trim();
-      if (/^0x/i.test(s)) { var zh = zFromHex(s); return sg < 0 ? zh.neg() : zh; }
-      var len = s.length, i = 0;
-      while (i < len && s.charCodeAt(i) === 48) i++;
-      if (i >= len) return Z0;
-      var acc = EMPTY_U32;
-      while (i < len) {
-        var chunkLen = Math.min(9, len - i);
-        var val = parseInt(s.slice(i, i + chunkLen), 10);
-        var mult = 1; for (var k = 0; k < chunkLen; k++) mult *= 10;
-        acc = mulMagSmall(acc, mult);
-        if (val > 0) acc = addMag(acc, new Uint32Array([val >>> 0]));
-        i += chunkLen;
-      }
-      return new ZInt(sg, acc);
-    }
-    function zFrom(x) {
-      if (x instanceof ZInt) return x;
-      if (typeof x === "number") return zFromNum(x);
-      if (typeof x === "string") return zFromDec(x);
-      throw new Error("Unsupported ZInt input: " + typeof x);
-    }
-
-    // ========================================================================
-    // 4. Tier-1: NafRho (Zero-Alloc Int32Array Sparse rho-Shells + Chiral16)
-    // ========================================================================
-    var _RHO_SH_A = new Int32Array(4096), _RHO_SG_A = new Int32Array(4096);
-    var _RHO_SH_B = new Int32Array(4096), _RHO_SG_B = new Int32Array(4096);
-
-    function canonicalizePairs(rawSh, rawSg, rawLen) {
-      if (rawLen === 0) return { shells: new Int32Array(0), signs: new Int8Array(0) };
-      if (rawLen <= 64) {
-        for (var i = 1; i < rawLen; i++) {
-          var ks = rawSh[i], kv = rawSg[i], j = i - 1;
-          while (j >= 0 && rawSh[j] > ks) { rawSh[j + 1] = rawSh[j]; rawSg[j + 1] = rawSg[j]; j--; }
-          rawSh[j + 1] = ks; rawSg[j + 1] = kv;
-        }
-      } else {
-        var idx = new Array(rawLen); for (var u = 0; u < rawLen; u++) idx[u] = u;
-        idx.sort(function (x, y) { return rawSh[x] - rawSh[y]; });
-        var ts = new Int32Array(rawLen), tv = new Int32Array(rawLen);
-        for (var u2 = 0; u2 < rawLen; u2++) { ts[u2] = rawSh[idx[u2]]; tv[u2] = rawSg[idx[u2]]; }
-        for (var u3 = 0; u3 < rawLen; u3++) { rawSh[u3] = ts[u3]; rawSg[u3] = tv[u3]; }
-      }
-      if (_RHO_SH_A.length < rawLen + 16) {
-        _RHO_SH_A = new Int32Array(rawLen * 2 + 64); _RHO_SG_A = new Int32Array(rawLen * 2 + 64);
-        _RHO_SH_B = new Int32Array(rawLen * 2 + 64); _RHO_SG_B = new Int32Array(rawLen * 2 + 64);
-      }
-      var lenA = 0;
-      for (var k = 0; k < rawLen; k++) {
-        var d = rawSh[k], c = rawSg[k];
-        if (c === 0) continue;
-        if (lenA > 0 && _RHO_SH_A[lenA - 1] === d) {
-          _RHO_SG_A[lenA - 1] += c;
-          if (_RHO_SG_A[lenA - 1] === 0) lenA--;
-        } else {
-          _RHO_SH_A[lenA] = d; _RHO_SG_A[lenA] = c; lenA++;
-        }
-      }
-      function norm1DStrand(parity, outSh, outSg, outPos) {
-        var mLen = 0;
-        for (var p = 0; p < lenA; p++) {
-          if ((_RHO_SH_A[p] & 1) === parity) {
-            _RHO_SH_B[mLen] = _RHO_SH_A[p] >> 1;
-            _RHO_SG_B[mLen] = _RHO_SG_A[p];
-            mLen++;
-          }
-        }
-        if (mLen === 0) return outPos;
-        var idxM = 0, curM = _RHO_SH_B[0], carry = 0;
-        while (idxM < mLen || carry !== 0) {
-          if (carry === 0) curM = _RHO_SH_B[idxM];
-          var v = carry;
-          if (idxM < mLen && _RHO_SH_B[idxM] === curM) { v += _RHO_SG_B[idxM]; idxM++; }
-          if ((v & 1) === 0) {
-            carry = v >> 1;
-            curM += 1;
-          } else {
-            var nextV = (v >> 1) + ((idxM < mLen && _RHO_SH_B[idxM] === curM + 1) ? _RHO_SG_B[idxM] : 0);
-            var rem4 = (((v & 1) + ((nextV & 1) << 1)) & 3);
-            var digit = (rem4 === 3) ? -1 : 1;
-            outSh[outPos] = (curM << 1) | parity;
-            outSg[outPos] = digit;
-            outPos++;
-            carry = (v - digit) >> 1;
-            curM += 1;
-          }
-        }
-        return outPos;
-      }
-      var tmpSh = new Int32Array(rawLen * 4 + 32), tmpSg = new Int8Array(rawLen * 4 + 32);
-      var pEven = norm1DStrand(0, tmpSh, tmpSg, 0);
-      var pTot = norm1DStrand(1, tmpSh, tmpSg, pEven);
-      var resSh = new Int32Array(pTot), resSg = new Int8Array(pTot);
-      var ia = 0, ib = pEven, wp = 0;
-      while (ia < pEven && ib < pTot) {
-        if (tmpSh[ia] < tmpSh[ib]) { resSh[wp] = tmpSh[ia]; resSg[wp] = tmpSg[ia]; ia++; }
-        else { resSh[wp] = tmpSh[ib]; resSg[wp] = tmpSg[ib]; ib++; }
-        wp++;
-      }
-      while (ia < pEven) { resSh[wp] = tmpSh[ia]; resSg[wp] = tmpSg[ia]; ia++; wp++; }
-      while (ib < pTot) { resSh[wp] = tmpSh[ib]; resSg[wp] = tmpSg[ib]; ib++; wp++; }
-      return { shells: resSh, signs: resSg };
-    }
-
-    function nafRhoFromZIntPair(aIn, bIn) {
-      var a = zFrom(aIn), b = zFrom(bIn);
-      var cap = (a.bitLength() + b.bitLength()) + 16;
-      var rSh = new Int32Array(cap), rSg = new Int32Array(cap), n = 0;
-      function pushZ(z, parity) {
-        if (z.isZero()) return;
-        var sg = z.s, d = z.d;
-        for (var i = 0; i < d.length; i++) {
-          var w = d[i] >>> 0, baseM = i * 32;
-          while (w !== 0) {
-            var tz = 31 - Math.clz32(w & -w);
-            rSh[n] = ((baseM + tz) << 1) | parity;
-            rSg[n] = sg;
-            n++;
-            w &= (w - 1);
-          }
-        }
-      }
-      pushZ(a, 0); pushZ(b, 1);
-      return canonicalizePairs(rSh, rSg, n);
-    }
-
-    function chiral16FromNafRho(z0) {
-      var nafA = 0, nafB = 0, a65 = 0, b65 = 0, a257 = 0, b257 = 0;
-      for (var i = 0; i < z0.shells.length; i++) {
-        var d = z0.shells[i], c = z0.signs[i], m = d >>> 1;
-        var r32 = m & 31, f65 = r32 < 16 ? (1 << r32) : -(1 << (r32 - 16));
-        var r16 = m & 15, f257 = r16 < 8 ? (1 << r16) : -(1 << (r16 - 8));
-        if ((d & 1) === 0) {
-          nafA = (nafA + Math.imul(Math.imul(m + 1, m + 3), c)) | 0;
-          a65 = (a65 + c * f65) % 65537;
-          a257 = (a257 + c * f257) % 257;
-        } else {
-          nafB = (nafB + Math.imul(Math.imul(m + 1, m + 2), c)) | 0;
-          b65 = (b65 + c * f65) % 65537;
-          b257 = (b257 + c * f257) % 257;
-        }
-      }
-      a65 = ((a65 % 65537) + 65537) % 65537; b65 = ((b65 % 65537) + 65537) % 65537;
-      a257 = ((a257 % 257) + 257) % 257; b257 = ((b257 % 257) + 257) % 257;
-
-      var curSh = Int32Array.from(z0.shells), curSg = Int8Array.from(z0.signs);
-      var p0 = 0, odd = 0, lspin = 0, cur = 0, gate = 0x5A3C;
-      var scrSh = new Int32Array(4096), scrSg = new Int32Array(4096);
-      while (curSh.length > 0) {
-        var dMin = curSh[0];
-        if (dMin > 0) {
-          for (var j = 0; j < curSh.length; j++) curSh[j] -= dMin;
-          p0 += dMin; cur += dMin;
-        } else {
-          var sgnA = 0, sgnB = 0, bOdd = 0;
-          for (var k = curSh.length - 1; k >= 0; k--) {
-            var dk = curSh[k];
-            if ((dk & 1) === 0 && sgnA === 0) sgnA = curSg[k];
-            if ((dk & 1) === 1 && sgnB === 0) sgnB = curSg[k];
-            if (dk === 1) bOdd = 1;
-          }
-          var neg = (sgnA < 0) !== (sgnB <= 0);
-          var s = neg ? -1 : 1, d0 = 1 ^ bOdd, op = (neg ? 3 : 1) + d0;
-          var need = curSh.length * 2 + 4;
-          if (scrSh.length < need) { scrSh = new Int32Array(need * 2); scrSg = new Int32Array(need * 2); }
-          var wp = 0;
-          scrSh[wp] = 0; scrSg[wp] = 1; wp++;
-          if (d0) { scrSh[wp] = 1; scrSg[wp] = 1; wp++; }
-          for (var q = 0; q < curSh.length; q++) {
-            var dq = curSh[q], cq = curSg[q];
-            scrSh[wp] = dq; scrSg[wp] = -cq; wp++;
-            scrSh[wp] = dq + 1; scrSg[wp] = s * cq; wp++;
-          }
-          var can = canonicalizePairs(scrSh, scrSg, wp);
-          for (var r = 0; r < can.shells.length; r++) can.shells[r] -= 2;
-          curSh = can.shells; curSg = can.signs;
-          odd += 1; if (op >= 3) lspin += 1;
-          gate = (Math.imul(gate, 131) ^ Math.imul(cur + 1, op + 3)) >>> 0; cur += 1;
-        }
-      }
-      var lRad = (p0 + 2 * odd) | 0;
-      var h = (
-        Math.imul(p0, 0x9E3779B1) ^ Math.imul(lRad, 0x85EBCA77) ^
-        Math.imul(nafA, 0xC2B2AE3D) ^ Math.imul(nafB, 0x27D4EB2F) ^
-        Math.imul(a65, 0x165667B1) ^ Math.imul(b65, 0xD3A2646C) ^
-        ((a257 << 8) | b257) ^ gate
-      ) >>> 0;
-      h = ((h ^ (h >>> 16)) >>> 0); h = Math.imul(h, 0x7FEB352D) >>> 0;
-      h = ((h ^ (h >>> 15)) >>> 0); h = Math.imul(h, 0x846CA68B) >>> 0;
-      h = (h ^ (h >>> 16)) >>> 0;
-      return (((h & 0x3FFF) << 2) | ((lspin & 1) << 1) | (p0 & 1)) >>> 0;
-    }
+    var WASM = ZMod.wasmAlu;
+    var ZInt = ZMod.ZInt;
+    var Z0 = ZMod.Z0, Z1 = ZMod.Z1, Z2 = ZMod.Z2, Z_M1 = ZMod.Z_M1, SMALL_Z = ZMod.SMALL_Z;
+    var zFrom = ZMod.from, zFromNum = ZMod.fromNum, zFromDec = ZMod.fromDec, zFromHex = ZMod.fromHex, zShl1 = ZMod.shl1;
+    var karPadLen = ZMod.karPadLen, modPowSafe53 = ZMod.modPowSafe53, modInvNum = ZMod.modInvNum;
+    var env = { DQF: DQF };
 
     function computeChiral16Tag(aIn, bIn) {
-      return chiral16FromNafRho(nafRhoFromZIntPair(aIn, bIn));
+      return Naf.tag16(aIn, bIn);
     }
 
-    // ========================================================================
-    // 5. Discrete Number-Theory Primitives, Z[sqrt(2)] & 64-Bit Hex Mask Helpers
-    // ========================================================================
     var DRUM_PRIMES = [7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73];
     var ORTH_DRUM_PRIMES = [3, 5].concat(DRUM_PRIMES);
     var PHASE_LABELS = ["8'_0deg_Fwd(+P_drum)", "8'_180deg_Rev(-P_drum)", "&,_90deg_Orth+(Fermat_z)", "&,_270deg_Orth-(Mersenne_z)"];
@@ -2254,7 +4879,7 @@
       if (!uint32Data || CYC24_PACK_CACHE.maxLimit >= limit) return;
       CYC24_PACK_CACHE.maxLimit = limit;
       CYC24_PACK_CACHE.data = uint32Data;
-      CYC24_PACK_CACHE.count = Math.floor(uint32Data.length / 5);
+      CYC24_PACK_CACHE.count = Math.trunc(uint32Data.length / 5);
     }
     function getCyc24RootPack(targetLimit) {
       var lim = Math.max(131072, Math.min(67108864, Number(targetLimit) || 131072));
@@ -2291,7 +4916,7 @@
     getCyc24RootPack(131072);
 
     function extract6RingMasksFromBlk(blk, segBase, st) {
-      var winOrbit = Math.floor(st / 64);
+      var winOrbit = Math.trunc(st / 64);
       var out = [];
       for (var r = 0; r < 6; r++) {
         var orb = Math.max(0, winOrbit - (5 - r));
@@ -2311,60 +4936,26 @@
 
     function factorSmallOddInt(kVal) {
       var qs = [], d = 3, n = kVal;
-      while (d * d <= n) { if (n % d === 0) { qs.push(d); while (n % d === 0) n = Math.floor(n / d); } d += 2; }
+      while (d * d <= n) { if (n % d === 0) { qs.push(d); while (n % d === 0) n = Math.trunc(n / d); } d += 2; }
       if (n > 1) qs.push(n);
       return qs;
     }
 
-    // Pure Zero-Float 53-Bit Shift-Subtract Hardware Integer Square Root (safe for all 0 <= n <= 2^53 - 1)
-    function isqrt53(n) {
-      if (n <= 0) return 0;
-      var rem = Math.trunc(n), res = 0, bit = 4503599627370496; // 2^52
-      while (bit > rem) bit = Math.trunc(bit / 4);
-      while (bit !== 0) {
-        if (rem >= res + bit) {
-          rem -= res + bit;
-          res = Math.trunc(res / 2) + bit;
-        } else {
-          res = Math.trunc(res / 2);
-        }
-        bit = Math.trunc(bit / 4);
-      }
-      return res;
-    }
-
-    // Universal Z[sqrt(2)] Norm-Sign Comparator: returns -1, 0, or +1 for (a, b) vs (c, d)
-    // Safe in 53-bit JS Numbers whenever |a - c|, |b - d| <= 67,108,863
+    // Delegate 53-bit Z[sqrt(2)] & S20 primitives directly to @dqf/z2-alu and @dqf/pll-stencil!
+    var isqrt53 = Z2Mod.isqrt53;
+    var silverStepExact = Z2Mod.silverStepExact;
     function cmpZ2Num(a, b, c, d) {
-      var da = a - c, db = b - d;
-      if (da === 0 && db === 0) return 0;
-      if (da >= 0 && db >= 0) return 1;
-      if (da <= 0 && db <= 0) return -1;
-      var norm = da * da - 2 * db * db;
-      if (norm === 0) return 0;
-      return (da > 0) ? (norm > 0 ? 1 : -1) : (norm < 0 ? 1 : -1);
+      return Z2Mod.cmpZ2(a, b, c, d);
     }
-
-    // Exact Rosetta L12_EXT_4BAND Saturation Norms (zero floats, zero permil drift)
-    function satAtLeastPreload(used, cap) { // (used, 0) >= (-1, 1) * cap
+    function satAtLeastPreload(used, cap) {
       var s = used + cap;
       return (s * s) >= (2 * cap * cap);
     }
-    function satAtLeastGearUp(used, cap) { // (used, 0) >= (6, -4) * cap
+    function satAtLeastGearUp(used, cap) {
       if (used >= cap) return true;
       var d = 6 * cap - used;
       return (32 * cap * cap) >= (d * d);
     }
-
-    // Exact Integer Silver-Ratio Step: round(span * (-1, 1)) for span <= 33,554,431
-    function silverStepExact(span) {
-      var sp = Math.max(0, Math.trunc(span));
-      if (sp === 0) return 0;
-      var x = isqrt53(8 * sp * sp);
-      return ((x + 1) >> 1) - sp;
-    }
-
-    // Exact 8-step Z[sqrt(2)] centi-quantizer: round(((dcA + dcB*sqrt(2)) / 20) * 100) in [-100, +100]
     function dcZ2ToCenti(dcA, dcB) {
       if (dcA === 0 && dcB === 0) return 0;
       var sA = 10 * dcA, sB = 10 * dcB, lo = -100, hi = 100;
@@ -2375,60 +4966,137 @@
       }
       return lo;
     }
-
-    // Exact Bennett Time-Reversible S20 Damper Steps over arbitrary-precision ZInt pairs (Rosetta S38)
     function stepZ2DcFwdZ(dcPair, amp20) {
+      if (Pll && Pll.s20) return Pll.s20.stepFwd(dcPair, amp20);
       var a = zFrom(dcPair[0]), b = zFrom(dcPair[1]), ampZ = zFromNum(Math.trunc(amp20));
-      var na = b.shl(2).sub(a.shl(1)).add(ampZ.mulSmall(3));
-      var nb = a.shl(1).sub(b.shl(1)).sub(ampZ.shl(1));
-      return [na, nb];
+      return [b.shl(2).sub(a.shl(1)).add(ampZ.mulSmall(3)), a.shl(1).sub(b.shl(1)).sub(ampZ.shl(1))];
     }
     function stepZ2DcRevZ(dcPair, amp20) {
+      if (Pll && Pll.s20) return Pll.s20.stepRev(dcPair, amp20);
       var na = zFrom(dcPair[0]), nb = zFrom(dcPair[1]), ampZ = zFromNum(Math.trunc(amp20));
-      var prevA = na.add(nb.shl(1)).add(ampZ).shr(1);
-      var prevB = na.add(nb).sub(ampZ).shr(1);
-      return [prevA, prevB];
+      return [na.add(nb.shl(1)).add(ampZ).shr(1), na.add(nb).sub(ampZ).shr(1)];
     }
 
-    env.DQF = {
-      WasmALU: WASM,
-      ProthNTT: { mulU32: prothNttMulU32, P0: NTT_P0, P1: NTT_P1, P2: NTT_P2 },
-      NafRho: {
-        canonicalizePairs: canonicalizePairs,
-        fromZIntPair: nafRhoFromZIntPair,
-        chiral16: chiral16FromNafRho,
-        chiral16Pair: computeChiral16Tag
+    // Bijective SISO Prime Descriptor Brick (0x40 Proth Frame & 1-Bit Chiral16 Self-Healer)
+    var primeWireBrick = {
+      id: "dqf.prime_wire",
+      encode: function (spec) {
+        var kVal = spec.kVal, nExp = spec.nExp;
+        var st = Math.trunc((kVal - 513) / 2);
+        var tag = computeChiral16Tag(kVal, nExp);
+        if (tag === 0xD501) tag = 0xD503;
+        return new Uint8Array([(tag >> 8) & 0xFF, tag & 0xFF, 0x40].concat(encodeUleb128(nExp), encodeUleb128(st)));
       },
-      ZInt: ZInt, Z0: Z0, Z1: Z1, Z2: Z2, Z_M1: Z_M1, SMALL_Z: SMALL_Z,
-      zFrom: zFrom, zFromNum: zFromNum, zFromDec: zFromDec, zFromHex: zFromHex, zShl1: zShl1,
-      u64ToHex16: u64ToHex16, hex64ToPair: hex64ToPair, pairBit64: pairBit64, hex64Bit: hex64Bit,
-      PHASE_LABELS: PHASE_LABELS, ALL_8_KEYSTONES: ALL_8_KEYSTONES, TOTAL_P_DRUM: TOTAL_P_DRUM,
-      ODD_PRIMES: ODD_PRIMES, SPLIT_16K: SPLIT_16K, GUARD_SPLIT: GUARD_SPLIT, GUARD_SEC: GUARD_SEC, PLL_64: PLL_64,
-      setWorkerHook: setWorkerHook, emitHook: emitHook, extract6RingMasksFromBlk: extract6RingMasksFromBlk,
-      pyMod: pyMod, bitLength: bitLength, ctzBig: ctzBig, isqrt: isqrt, gcdBig: gcdBig,
-      modInv: modInv, modPow: modPow, modPowSafe53: modPowSafe53, modInvNum: modInvNum,
-      sqrtModPNum: sqrtModPNum, mulZ2: mulZ2, normZ2: normZ2, normSplitQuat: normSplitQuat,
-      reduceToTrack: reduceToTrack, divmodZ2: divmodZ2,
-      computeChiral16Tag: computeChiral16Tag, beamBaseX: beamBaseX, spinLockAxial: spinLockAxial,
-      spinLockOrthZ: spinLockOrthZ, spinPinKeystone: spinPinKeystone,
-      encodeUleb128: encodeUleb128, decodeUleb128: decodeUleb128, bytesToHex: bytesToHex, hexToBytes: hexToBytes,
-      packDescriptor: packDescriptor, decodeDescriptor: decodeDescriptor,
-      packMersenneMode3: packMersenneMode3, decodeMersenneMode3: decodeMersenneMode3,
-      jacobiSym: jacobiSym, createMontCtx: createMontCtx, solinasTrinomialPow: solinasTrinomialPow,
-      certifyPrime: certifyPrime, healSisoWireBlob: healSisoWireBlob, fractalProdRemFilter: fractalProdRemFilter,
-      resolveCycSieveLimit: resolveCycSieveLimit, getCyc24RootPack: getCyc24RootPack, injectSharedCyc24Pack: injectSharedCyc24Pack,
-      factorSmallOddInt: factorSmallOddInt,
-      isqrt53: isqrt53, cmpZ2Num: cmpZ2Num, satAtLeastPreload: satAtLeastPreload, satAtLeastGearUp: satAtLeastGearUp,
-      silverStepExact: silverStepExact, dcZ2ToCenti: dcZ2ToCenti, stepZ2DcFwdZ: stepZ2DcFwdZ, stepZ2DcRevZ: stepZ2DcRevZ
+      decode: function (wireBytes) {
+        var d = decodeDescriptor(wireBytes, 0);
+        return { kVal: d.kVal, nExp: d.coords[1].ctz(), prime: d.prime, tag16: d.tag16 };
+      },
+      verify: function () {
+        // 519 * 2^128 + 1: check Proth wire pack + BPSW/prime certifier + 1-bit wire heal!
+        // Find smallest st >= 0 where (513 + 2*st) * 2^64 + 1 is certified prime
+        var nExp = 64, foundSt = -1, foundK = 0;
+        for (var st = 0; st < 64; st++) {
+          var k = 513 + 2 * st;
+          var cand = zFromNum(k).shl(nExp).add(Z1);
+          if (certifyPrime(cand, false)) { foundSt = st; foundK = k; break; }
+        }
+        if (foundSt < 0) return false;
+        var w = primeWireBrick.encode({ kVal: foundK, nExp: nExp });
+        var bad = Uint8Array.from(w);
+        bad[w.length - 1] ^= 2;
+        var healed = healSisoWireBlob(bad);
+        return healed.flippedByte === (w.length - 1) && healed.decoded.kVal === foundK;
+      }
     };
+
+    // Mount flat DQF kernel surface onto DQF (100% backwards-compatible with dqf_engines.js & suite pages)
+    DQF.WasmALU = WASM;
+    DQF.ProthNTT = ZMod.prothNtt;
+    DQF.NafRho = {
+      canonicalizePairs: Naf.canonicalizePairs,
+      fromZIntPair: function (a, b) { return Naf.encode([a, b]); },
+      chiral16: Naf.chiral16,
+      chiral16Pair: computeChiral16Tag
+    };
+    DQF.ZInt = ZInt; DQF.Z0 = Z0; DQF.Z1 = Z1; DQF.Z2 = Z2; DQF.Z_M1 = Z_M1; DQF.SMALL_Z = SMALL_Z;
+    DQF.zFrom = zFrom; DQF.zFromNum = zFromNum; DQF.zFromDec = zFromDec; DQF.zFromHex = zFromHex; DQF.zShl1 = zShl1;
+    DQF.u64ToHex16 = u64ToHex16; DQF.hex64ToPair = hex64ToPair; DQF.pairBit64 = pairBit64; DQF.hex64Bit = hex64Bit;
+    DQF.PHASE_LABELS = PHASE_LABELS; DQF.ALL_8_KEYSTONES = ALL_8_KEYSTONES; DQF.TOTAL_P_DRUM = TOTAL_P_DRUM;
+    DQF.ODD_PRIMES = ODD_PRIMES; DQF.SPLIT_16K = SPLIT_16K; DQF.GUARD_SPLIT = GUARD_SPLIT; DQF.GUARD_SEC = GUARD_SEC; DQF.PLL_64 = PLL_64;
+    DQF.setWorkerHook = setWorkerHook; DQF.emitHook = emitHook; DQF.extract6RingMasksFromBlk = extract6RingMasksFromBlk;
+    DQF.pyMod = pyMod; DQF.bitLength = bitLength; DQF.ctzBig = ctzBig; DQF.isqrt = isqrt; DQF.gcdBig = gcdBig;
+    DQF.modInv = modInv; DQF.modPow = modPow; DQF.modPowSafe53 = modPowSafe53; DQF.modInvNum = modInvNum;
+    DQF.sqrtModPNum = sqrtModPNum; DQF.mulZ2 = mulZ2; DQF.normZ2 = normZ2; DQF.normSplitQuat = normSplitQuat;
+    DQF.reduceToTrack = reduceToTrack; DQF.divmodZ2 = divmodZ2;
+    DQF.computeChiral16Tag = computeChiral16Tag; DQF.beamBaseX = beamBaseX; DQF.spinLockAxial = spinLockAxial;
+    DQF.spinLockOrthZ = spinLockOrthZ; DQF.spinPinKeystone = spinPinKeystone;
+    DQF.encodeUleb128 = encodeUleb128; DQF.decodeUleb128 = decodeUleb128; DQF.bytesToHex = bytesToHex; DQF.hexToBytes = hexToBytes;
+    DQF.packDescriptor = packDescriptor; DQF.decodeDescriptor = decodeDescriptor;
+    DQF.packMersenneMode3 = packMersenneMode3; DQF.decodeMersenneMode3 = decodeMersenneMode3;
+    DQF.jacobiSym = jacobiSym; DQF.createMontCtx = createMontCtx; DQF.solinasTrinomialPow = solinasTrinomialPow;
+    DQF.certifyPrime = certifyPrime; DQF.healSisoWireBlob = healSisoWireBlob; DQF.fractalProdRemFilter = fractalProdRemFilter;
+    DQF.resolveCycSieveLimit = resolveCycSieveLimit; DQF.getCyc24RootPack = getCyc24RootPack; DQF.injectSharedCyc24Pack = injectSharedCyc24Pack;
+    DQF.factorSmallOddInt = factorSmallOddInt;
+    DQF.isqrt53 = isqrt53; DQF.cmpZ2Num = cmpZ2Num; DQF.satAtLeastPreload = satAtLeastPreload; DQF.satAtLeastGearUp = satAtLeastGearUp;
+    DQF.silverStepExact = silverStepExact; DQF.dcZ2ToCenti = dcZ2ToCenti; DQF.stepZ2DcFwdZ = stepZ2DcFwdZ; DQF.stepZ2DcRevZ = stepZ2DcRevZ;
+    DQF.primeWire = primeWireBrick;
+
+    if (typeof DQF.registerBrick === "function") {
+      DQF.registerBrick(primeWireBrick, install_prime_kernel);
+    }
+    return DQF;
   }
 
-  installKernel(root);
+  if (root.DQF && typeof root.DQF.use === "function") {
+    root.DQF.use(install_prime_kernel);
+  }
+  if (root.DQF) root.DQF.install_prime_kernel = install_prime_kernel;
+
+  // ---- Zero-Closure Modular Worker Bootstrap & DQFCore Bridge ----
+  function getCoreInstallers() {
+    var D = root.DQF;
+    if (D && Array.isArray(D.installers) && D.installers.length > 0) {
+      // Exclude DOM-only ui_studio inside headless prime-mining Web Workers
+      return D.installers.filter(function (fn) {
+        return fn.name !== "install_ui_studio";
+      });
+    }
+    return [install_prime_kernel];
+  }
+
+  function buildKernelSource(targetGlobalExpr) {
+    var tgt = targetGlobalExpr || "self";
+    var list = getCoreInstallers();
+    var lines = ["var __dqfObj = " + tgt + ".DQF || {}; " + tgt + ".DQF = __dqfObj;"];
+    for (var i = 0; i < list.length; i++) {
+      lines.push("(" + list[i].toString() + ")(__dqfObj);");
+    }
+    return lines.join("\n");
+  }
+
+  function installKernel(env) {
+    var target = env || root;
+    var dObj = target.DQF || {};
+    target.DQF = dObj;
+    var list = getCoreInstallers();
+    for (var i = 0; i < list.length; i++) list[i](dObj);
+    return dObj;
+  }
+
+  function fmtScaled2Int(num, den) {
+    var scaled = Math.trunc((num * 100 + Math.trunc(den / 2)) / Math.max(1, den));
+    return Math.trunc(scaled / 100) + "." + String(scaled % 100).padStart(2, "0");
+  }
+
+  function fmtScaled1Int(num, den) {
+    var scaled = Math.trunc((num * 10 + Math.trunc(den / 2)) / Math.max(1, den));
+    return Math.trunc(scaled / 10) + "." + String(scaled % 10);
+  }
 
   function buildWorkerSource(expInstallerFn) {
     return (
       '"use strict";\n' +
-      '(' + installKernel.toString() + ')(self);\n' +
+      buildKernelSource("self") + '\n' +
       (expInstallerFn ? '(' + expInstallerFn.toString() + ')(self.DQF);\n' : '') +
       '(function(){\n' +
       '  var D = self.DQF;\n' +
@@ -2437,15 +5105,15 @@
       '    try {\n' +
       '      if (d.cmd === "ping") { self.postMessage({ type: "done", taskId: taskId, result: { ok: true } }); return; }\n' +
       '      if (d.cmd === "build_sieve") {\n' +
-      '        var t0 = performance.now(), pk = D.getCyc24RootPack(d.limit);\n' +
-      '        self.postMessage({ type: "done", taskId: taskId, result: { limit: pk.limit, count: pk.count, ms: performance.now() - t0, pack: pk.data.slice(0, pk.count * 5) } });\n' +
+      '        var t0 = Date.now(), pk = D.getCyc24RootPack(d.limit);\n' +
+      '        self.postMessage({ type: "done", taskId: taskId, result: { limit: pk.limit, count: pk.count, ms: Date.now() - t0, pack: pk.data.slice(0, pk.count * 5) } });\n' +
       '        return;\n' +
       '      }\n' +
       '      if (d.cmd === "inject_sieve") { D.injectSharedCyc24Pack(d.limit, d.pack); self.postMessage({ type: "done", taskId: taskId, result: { ok: true } }); return; }\n' +
       '      if (d.cmd === "call") {\n' +
-      '        var lastP = performance.now();\n' +
+      '        var lastP = Date.now();\n' +
       '        D.setWorkerHook(function(step, mrs, sec, ringMasks){\n' +
-      '          var now = performance.now();\n' +
+      '          var now = Date.now();\n' +
       '          if (now - lastP >= 38) { lastP = now; self.postMessage({ type: "prog", taskId: taskId, step: step, mrs: mrs, sec: sec, ringMasks: ringMasks || null }); }\n' +
       '        });\n' +
       '        var res = D[d.fn].apply(D, d.args || []);\n' +
@@ -2454,15 +5122,16 @@
       '        return;\n' +
       '      }\n' +
       '      if (d.cmd === "upgrade_bpsw") {\n' +
-      '        var tu = performance.now(), okU = D.certifyPrime(D.zFromDec(d.primeStr), false);\n' +
-      '        self.postMessage({ type: "done", taskId: taskId, result: { ok: okU, ms: performance.now() - tu } });\n' +
+      '        var tu = Date.now(), okU = D.certifyPrime(D.zFromDec(d.primeStr), false);\n' +
+      '        self.postMessage({ type: "done", taskId: taskId, result: { ok: okU, ms: Date.now() - tu } });\n' +
       '        return;\n' +
       '      }\n' +
       '      if (d.cmd === "decode_wire") {\n' +
       '        var rawW = D.hexToBytes(d.hex);\n' +
       '        if (rawW[0] === 0x03 && rawW[rawW.length - 1] === 0x9E) {\n' +
       '          var m3 = D.decodeMersenneMode3(rawW);\n' +
-      '          self.postMessage({ type: "done", taskId: taskId, result: { text: "[MODE-3 MERSENNE VERIFIED ✓]\\nExponent P : " + m3.exponent.toLocaleString() + " (~" + m3.approxDigits.toLocaleString() + " digits)\\nPayload    : " + m3.payloadBits + " bits (" + (m3.exponent / m3.payloadBits).toFixed(1) + ":1)" } });\n' +
+      '          var ratio10 = Math.trunc((m3.exponent * 10) / Math.max(1, m3.payloadBits));\n' +
+      '          self.postMessage({ type: "done", taskId: taskId, result: { text: "[MODE-3 MERSENNE VERIFIED ✓]\\nExponent P : " + m3.exponent.toLocaleString() + " (~" + m3.approxDigits.toLocaleString() + " digits)\\nPayload    : " + m3.payloadBits + " bits (" + Math.trunc(ratio10 / 10) + "." + (ratio10 % 10) + ":1)" } });\n' +
       '          return;\n' +
       '        }\n' +
       '        var dec = null, lErr = null;\n' +
@@ -2485,102 +5154,6 @@
       '  };\n' +
       '})();\n'
     );
-  }
-
-  function createWorkerPool(expInstallerFn, numWorkers) {
-    if (expInstallerFn) expInstallerFn(root.DQF);
-    var N = numWorkers || 7;
-    var workers = new Array(N), pending = new Array(N);
-    var blobUrl = null, directMode = false, taskSeq = 1;
-    var sharedMax = 131072, sharedPack = null;
-
-    function getUrl() {
-      if (!blobUrl) blobUrl = URL.createObjectURL(new Blob([buildWorkerSource(expInstallerFn)], { type: "application/javascript" }));
-      return blobUrl;
-    }
-    function spawn(slot) {
-      var w = new Worker(getUrl());
-      pending[slot] = null;
-      w.onmessage = function (e) {
-        var m = e.data || {}, p = pending[slot];
-        if (!p || p.taskId !== m.taskId) return;
-        if (m.type === "prog") { if (p.onProg) p.onProg(m, slot); return; }
-        pending[slot] = null;
-        if (m.type === "done") p.resolve(m.result);
-        else p.reject(new Error(m.error || "Worker error"));
-      };
-      w.onerror = function (err) {
-        var p = pending[slot]; pending[slot] = null;
-        if (p) p.reject(new Error(err.message || "Worker runtime error"));
-      };
-      workers[slot] = w;
-    }
-    function exec(slot, payload, onProg) {
-      if (directMode) {
-        return new Promise(function (resolve, reject) {
-          setTimeout(function () {
-            try {
-              var D = root.DQF;
-              if (payload.cmd === "call") resolve(D[payload.fn].apply(D, payload.args || []));
-              else if (payload.cmd === "ping") resolve({ ok: true });
-              else if (payload.cmd === "build_sieve") { var pk = D.getCyc24RootPack(payload.limit); resolve({ limit: pk.limit, count: pk.count, ms: 1, pack: pk.data.slice(0, pk.count * 5) }); }
-              else if (payload.cmd === "inject_sieve") resolve({ ok: true });
-              else if (payload.cmd === "upgrade_bpsw") { var t0 = performance.now(); resolve({ ok: D.certifyPrime(D.zFromDec(payload.primeStr), false), ms: performance.now() - t0 }); }
-            } catch (ex) { reject(ex); }
-          }, 4);
-        });
-      }
-      return new Promise(function (resolve, reject) {
-        var s = (slot >= 0 && slot < N && !pending[slot]) ? slot : -1;
-        if (s < 0) for (var i = 0; i < N; i++) if (!pending[i]) { s = i; break; }
-        if (s < 0) s = 0;
-        var tid = taskSeq++;
-        pending[s] = { taskId: tid, resolve: resolve, reject: reject, onProg: onProg || null };
-        var msg = {};
-        for (var k in payload) if (Object.prototype.hasOwnProperty.call(payload, k)) msg[k] = payload[k];
-        msg.taskId = tid;
-        workers[s].postMessage(msg);
-      });
-    }
-    function abortSlots(slots, reason) {
-      if (directMode) return;
-      for (var i = 0; i < slots.length; i++) {
-        var s = slots[i], p = pending[s];
-        pending[s] = null;
-        if (p) {
-          if (workers[s]) { try { workers[s].terminate(); } catch (_) {} }
-          spawn(s);
-          if (sharedPack && sharedMax > 131072) exec(s, { cmd: "inject_sieve", limit: sharedMax, pack: sharedPack }).catch(function () {});
-          var err = new Error(reason || "Aborted"); err.aborted = true;
-          p.reject(err);
-        }
-      }
-    }
-    async function ensureSharedSieve(bits, gearVal, onStatus) {
-      var needed = root.DQF.resolveCycSieveLimit(bits, gearVal);
-      if (needed <= sharedMax) return null;
-      if (onStatus) onStatus("Building " + (needed / 1048576).toFixed(1) + "M Sieve (1×)...");
-      var built = await exec(0, { cmd: "build_sieve", limit: needed });
-      sharedMax = built.limit; sharedPack = built.pack;
-      if (!directMode) {
-        var jobs = [];
-        for (var s = 1; s < N; s++) jobs.push(exec(s, { cmd: "inject_sieve", limit: built.limit, pack: built.pack }));
-        await Promise.all(jobs);
-      }
-      if (onStatus) onStatus("Sieve: " + (built.limit >= 1048576 ? ((built.limit / 1048576).toFixed(1) + "M") : "131K") + " Shared (" + built.count.toLocaleString() + "p)");
-      return built;
-    }
-    function boot() {
-      var t0 = performance.now();
-      try {
-        for (var i = 0; i < N; i++) spawn(i);
-        var ps = [];
-        for (var c = 0; c < N; c++) ps.push(exec(c, { cmd: "ping" }));
-        return Promise.all(ps).then(function () { return { ok: true, workers: N, ms: performance.now() - t0 }; })
-          .catch(function () { directMode = true; return { ok: true, workers: 1, ms: performance.now() - t0, direct: true }; });
-      } catch (_) { directMode = true; return Promise.resolve({ ok: true, workers: 1, ms: 1, direct: true }); }
-    }
-    return { numWorkers: N, boot: boot, exec: exec, abortSlots: abortSlots, ensureSharedSieve: ensureSharedSieve };
   }
 
   function createVaultManager() {
@@ -2625,24 +5198,25 @@
 
     function formatMs(ms) {
       if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) return "—";
-      return ms >= 1000 ? ((ms / 1000).toFixed(2) + " s") : (ms.toFixed(1) + " ms");
+      var msInt = Math.max(1, Math.round(ms));
+      return msInt >= 1000 ? (fmtScaled2Int(msInt, 1000) + " s") : (msInt + " ms");
     }
     function formatKbps(bps) {
       if (typeof bps !== "number" || !Number.isFinite(bps) || bps <= 0) return "—";
-      return bps >= 1000 ? ((bps / 1000).toFixed(1) + " kb/s") : (Math.round(bps) + " b/s");
+      var bInt = Math.round(bps);
+      return bInt >= 1000 ? (fmtScaled1Int(bInt, 1000) + " kb/s") : (bInt + " b/s");
     }
     function telemetry(res) {
       var bits = Number(res.bits) || (res.primeStr && /^[0-9]+$/.test(String(res.primeStr)) ? D.zFromDec(res.primeStr).bitLength() : 0);
       var digits = Number(res.digits) || (res.primeStr ? String(res.primeStr).length : 0);
       var wBits = Number(res.wireBits) || (res.wireHex ? (String(res.wireHex).replace(/^0x/i, "").length >> 1) * 8 : 48) || 48;
       var hasT = typeof res.wallMs === "number" && Number.isFinite(res.wallMs) && res.wallMs >= 0;
-      var rawMs = hasT ? Number(res.wallMs.toFixed(3)) : 0;
-      var wallMs = hasT ? (rawMs > 0 ? rawMs : 1) : null;
+      var wallMs = hasT ? Math.max(1, Math.round(res.wallMs)) : null;
       var mrCalls = (typeof res.mrCalls === "number" && res.mrCalls > 0) ? Math.round(res.mrCalls) : null;
-      var msPerMr = (wallMs !== null && mrCalls !== null) ? Number((wallMs / mrCalls).toFixed(2)) : null;
-      var bitsPerSec = (wallMs !== null && bits > 0) ? Math.round(bits / (wallMs / 1000)) : null;
-      var digitsPerSec = (wallMs !== null && digits > 0) ? Math.round(digits / (wallMs / 1000)) : null;
-      var wireRatio = (bits > 0 && wBits > 0) ? Number((bits / wBits).toFixed(2)) : null;
+      var msPerMr = (wallMs !== null && mrCalls !== null) ? Math.max(1, Math.round(wallMs / mrCalls)) : null;
+      var bitsPerSec = (wallMs !== null && bits > 0) ? Math.trunc((bits * 1000) / wallMs) : null;
+      var digitsPerSec = (wallMs !== null && digits > 0) ? Math.trunc((digits * 1000) / wallMs) : null;
+      var wireRatio = (bits > 0 && wBits > 0) ? Math.trunc(bits / wBits) : null;
       return { bits: bits, digits: digits, wireBits: wBits, wallMs: wallMs, mrCalls: mrCalls, msPerMr: msPerMr, bitsPerSec: bitsPerSec, digitsPerSec: digitsPerSec, wireRatio: wireRatio };
     }
 
@@ -2709,7 +5283,7 @@
     }
 
     function exportTxt() {
-      var hdr = "=========================================================================\nDQF-V12.36 ZERO-BIGINT MODULAR PRIME VAULT & SIEVE-GATE TELEMETRY LEDGER\nExported : " + new Date().toLocaleString() + "\nCaptured : " + vault.length + " Primes\n=========================================================================\n\n";
+      var hdr = "=========================================================================\nDQF-V12.48 ZERO-BIGINT MODULAR SISO PRIME VAULT & SIEVE-GATE LEDGER\nExported : " + new Date().toLocaleString() + "\nCaptured : " + vault.length + " Primes\n=========================================================================\n\n";
       return hdr + vault.map(function (v, idx) {
         var tm = telemetry(v), cert = v.isProven ? "100% PROVEN" : (v.fastCert ? "SPP-2" : "SL2(Z) BPSW");
         var stL = tm.wallMs !== null ? ("Harvest: " + formatMs(tm.wallMs) + " (" + Math.round(tm.wallMs) + " ms) | Speed: " + formatKbps(tm.bitsPerSec) + (tm.mrCalls ? " | Tests: " + tm.mrCalls + " MR (" + tm.msPerMr + " ms/MR)" : "")) : "Harvest: untimed";
@@ -2761,9 +5335,775 @@
   }
 
   root.DQFCore = {
-    version: "12.46.0",
+    version: "12.48.0",
     installKernel: installKernel,
-    createWorkerPool: createWorkerPool,
+    buildKernelSource: buildKernelSource,
+    buildWorkerSource: buildWorkerSource,
     createVaultManager: createVaultManager
   };
-})(typeof self !== "undefined" ? self : window);
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { install_prime_kernel: install_prime_kernel };
+  }
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/ui_studio.js (31046 B) */
+(function initDqfUiStudioModule(root) {
+"use strict";
+function install_ui_studio(DQF) {
+var HELIX_SIN_Q64 = new Int32Array([
+0,   25,   50,   75,  100,  125,  150,  175,
+200,  224,  249,  273,  297,  321,  345,  369,
+392,  415,  438,  461,  483,  505,  527,  549,
+570,  591,  612,  632,  652,  672,  691,  710,
+724,  741,  759,  776,  792,  808,  824,  839,
+854,  868,  882,  895,  908,  920,  932,  943,
+954,  964,  973,  982,  990,  998, 1005, 1008,
+1013, 1017, 1020, 1022, 1023, 1024, 1024, 1024, 1024
+]);
+function sin256(step) {
+var idx = ((Math.trunc(step) % 256) + 256) & 255;
+var q = idx >>> 6, r = idx & 63;
+if (q === 0) return HELIX_SIN_Q64[r];
+if (q === 1) return HELIX_SIN_Q64[64 - r];
+if (q === 2) return -HELIX_SIN_Q64[r];
+return -HELIX_SIN_Q64[64 - r];
+}
+function cos256(step) {
+return sin256(Math.trunc(step) + 64);
+}
+function project3D(xQ, yQ, zQ, yaw256, pitch256, cx, cy) {
+var cyaw = cos256(yaw256), syaw = sin256(yaw256);
+var cp = cos256(pitch256), sp = sin256(pitch256);
+var rx = Math.trunc((xQ * cyaw - yQ * syaw) / 1024);
+var ry = Math.trunc((xQ * syaw + yQ * cyaw) / 1024);
+var rz = Math.trunc((ry * sp + zQ * cp) / 1024);
+var depth = Math.trunc((ry * cp - zQ * sp) / 1024);
+return [cx + rx, cy - rz, depth];
+}
+function polyRing256(ctx, cx, cy, rad, segments) {
+var segs = Math.max(8, Math.trunc(segments));
+var step = Math.max(1, Math.trunc(256 / segs));
+ctx.beginPath();
+for (var i = 0; i <= segs; i++) {
+var ang = i * step;
+var px = cx + Math.trunc((rad * cos256(ang)) / 1024);
+var py = cy + Math.trunc((rad * sin256(ang)) / 1024);
+if (i === 0) ctx.moveTo(px, py);
+else ctx.lineTo(px, py);
+}
+ctx.stroke();
+}
+function polyDot(ctx, cx, cy, rad, fillStyle) {
+ctx.fillStyle = fillStyle;
+ctx.beginPath();
+for (var i = 0; i < 12; i++) {
+var ang = Math.trunc((i * 256) / 12);
+var px = cx + Math.trunc((rad * cos256(ang)) / 1024);
+var py = cy + Math.trunc((rad * sin256(ang)) / 1024);
+if (i === 0) ctx.moveTo(px, py);
+else ctx.lineTo(px, py);
+}
+ctx.closePath();
+ctx.fill();
+}
+function stepSpringRecoil(posPx, velPx) {
+if (posPx <= 0) return [0, 0];
+var accel = -Math.max(2, Math.trunc((posPx * 22) / 100));
+var nextVel = Math.trunc(((velPx + accel) * 72) / 100);
+var nextPos = posPx + nextVel;
+if (nextPos <= 1) return [0, 0];
+return [nextPos, nextVel];
+}
+function fmtPctFromBps(bps) {
+var b = Math.trunc(bps);
+var whole = Math.trunc(b / 100);
+var frac = Math.abs(b % 100);
+return whole + "." + String(frac).padStart(2, "0") + "%";
+}
+function escapeCsvCell(val) {
+var s = val === undefined || val === null ? "" : String(val);
+if (s.indexOf(",") !== -1 || s.indexOf('"') !== -1 || s.indexOf("\n") !== -1 || s.indexOf("\r") !== -1) {
+return '"' + s.replace(/"/g, '""') + '"';
+}
+return s;
+}
+function escapeTsvCell(val) {
+var s = val === undefined || val === null ? "" : String(val);
+return s.replace(/[\t\r\n]+/g, " ").trim();
+}
+function formatDelimitedTable(headers, rows, sep) {
+var delim = sep === "\t" ? "\t" : ",";
+var isTsv = delim === "\t";
+var esc = isTsv ? escapeTsvCell : escapeCsvCell;
+var eol = isTsv ? "\n" : "\r\n";
+var lines = [];
+if (Array.isArray(headers) && headers.length > 0) {
+var hCells = [];
+for (var h = 0; h < headers.length; h++) hCells.push(esc(headers[h]));
+lines.push(hCells.join(delim));
+}
+var list = Array.isArray(rows) ? rows : [];
+for (var r = 0; r < list.length; r++) {
+var row = list[r] || [];
+var rCells = [];
+for (var c = 0; c < row.length; c++) rCells.push(esc(row[c]));
+lines.push(rCells.join(delim));
+}
+return lines.join(eol);
+}
+function downloadCsv(filename, headers, rows) {
+var csv = formatDelimitedTable(headers, rows, ",");
+if (typeof document !== "undefined" && typeof Blob !== "undefined" && typeof URL !== "undefined") {
+var blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+var url = URL.createObjectURL(blob);
+var a = document.createElement("a");
+a.href = url;
+a.download = filename || "dqf_export.csv";
+document.body.appendChild(a);
+a.click();
+document.body.removeChild(a);
+setTimeout(function () { URL.revokeObjectURL(url); }, 250);
+}
+return csv;
+}
+function copyTsv(headers, rows, onDone) {
+var tsv = formatDelimitedTable(headers, rows, "\t");
+var rowCount = Array.isArray(rows) ? rows.length : 0;
+function finish(ok) {
+if (typeof onDone === "function") onDone(tsv, rowCount, ok);
+}
+if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+navigator.clipboard.writeText(tsv).then(function () { finish(true); }, function () { finish(false); });
+} else if (typeof document !== "undefined" && document.body) {
+var ta = document.createElement("textarea");
+ta.value = tsv;
+ta.style.position = "fixed";
+ta.style.opacity = "0";
+document.body.appendChild(ta);
+ta.select();
+var okExec = false;
+try { okExec = Boolean(document.execCommand("copy")); } catch (_) { okExec = false; }
+document.body.removeChild(ta);
+finish(okExec);
+} else {
+finish(false);
+}
+return tsv;
+}
+function bindTableExport(opts) {
+var cfg = opts || {};
+var getTable = cfg.getTable;
+if (typeof getTable !== "function") {
+throw new Error("DQF.ui.bindTableExport requires a getTable() provider.");
+}
+function runCsv() {
+var spec = getTable() || {};
+var csv = downloadCsv(spec.filename || "dqf_table.csv", spec.headers || [], spec.rows || []);
+if (typeof cfg.onExport === "function") cfg.onExport("csv", (spec.rows || []).length, spec.filename || "dqf_table.csv");
+return csv;
+}
+function runTsv() {
+var spec = getTable() || {};
+return copyTsv(spec.headers || [], spec.rows || [], function (tsv, count, ok) {
+if (typeof cfg.onExport === "function") cfg.onExport("tsv", count, ok ? "clipboard" : "fallback");
+});
+}
+if (cfg.csvButton && typeof cfg.csvButton.addEventListener === "function") {
+cfg.csvButton.addEventListener("click", runCsv);
+}
+if (cfg.tsvButton && typeof cfg.tsvButton.addEventListener === "function") {
+cfg.tsvButton.addEventListener("click", runTsv);
+}
+var keyHandler = null;
+if (cfg.enableShortcuts !== false && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+keyHandler = function (e) {
+if (!e.altKey || e.ctrlKey || e.metaKey) return;
+if (e.key === "e" || e.key === "E") {
+e.preventDefault();
+runCsv();
+} else if (e.key === "c" || e.key === "C") {
+e.preventDefault();
+runTsv();
+}
+};
+window.addEventListener("keydown", keyHandler);
+}
+return {
+exportCsv: runCsv,
+copyTsv: runTsv,
+unbind: function () {
+if (keyHandler && typeof window !== "undefined") window.removeEventListener("keydown", keyHandler);
+}
+};
+}
+function registerHeadlessVerify(fn) {
+if (typeof fn === "function" && root) {
+root.__DQF_APP_VERIFY__ = fn;
+}
+return fn;
+}
+function bindDualLabels(badgeEl) {
+var modes = ["dual", "friendly", "tech"];
+var labels = ["Dual (Alt+T)", "Friendly (Alt+T)", "Technical (Alt+T)"];
+var idx = 0;
+return {
+cycle: function () {
+idx = (idx + 1) % 3;
+if (typeof document !== "undefined" && document.body) {
+document.body.setAttribute("data-label-mode", modes[idx]);
+}
+if (badgeEl) badgeEl.textContent = "Labels: " + labels[idx];
+return modes[idx];
+}
+};
+}
+function initSelfDocSpring(topics, liveWalkthroughFn) {
+if (typeof document === "undefined" || !document.body) return null;
+var styleEl = document.createElement("style");
+styleEl.textContent = [
+"[data-doc]{position:relative;}",
+".dqf-pull-grip{display:inline-flex;align-items:center;padding:1px 5px;margin-left:5px;border-radius:4px;font-size:10px;color:var(--emerald,#34d399);background:rgba(52,211,153,0.1);border:1px solid rgba(52,211,153,0.34);cursor:ew-resize;user-select:none;touch-action:none;vertical-align:middle;}",
+".dqf-pull-grip:hover{background:rgba(52,211,153,0.22);border-color:var(--emerald,#34d399);}",
+"body.dqf-doc-xray [data-doc]{outline:1px dashed var(--cyan,#22d3ee);outline-offset:3px;border-radius:6px;}",
+"@keyframes dqfDocPulse{0%{box-shadow:0 0 0 0 rgba(34,211,238,0.65);}100%{box-shadow:0 0 0 9px rgba(34,211,238,0);}}",
+".dqf-doc-pulse{border-radius:6px;animation:dqfDocPulse 800ms ease-out 2;}",
+"#dqfL1Whisper{position:fixed;z-index:84;pointer-events:none;max-width:340px;padding:4px 9px;border-radius:7px;background:var(--panel,#0b1221);border:1px solid var(--cyan,#22d3ee);color:var(--text,#e2e8f0);font-size:10.6px;line-height:1.38;box-shadow:0 8px 22px rgba(0,0,0,0.45);}",
+"#dqfSpringCard{position:fixed;right:16px;top:74px;z-index:85;width:366px;max-width:calc(100vw - 28px);background:var(--panel,#0b1221);border:1px solid var(--cyan,#22d3ee);border-radius:13px;padding:12px 14px;box-shadow:0 16px 38px rgba(0,0,0,0.58);color:var(--text,#e2e8f0);font-size:12px;line-height:1.5;}",
+"@media (min-width:1040px){body.dqf-drawer-open{padding-right:406px;transition:padding-right 160ms ease-out;}body.dqf-drawer-open #dqfSpringCard{right:418px;}}",
+"#dqfDocDrawer{position:fixed;top:0;right:0;bottom:0;z-index:92;width:396px;max-width:94vw;background:var(--panel,#0b1221);border-left:1px solid var(--cyan,#22d3ee);box-shadow:-12px 0 34px rgba(0,0,0,0.55);color:var(--text,#e2e8f0);display:flex;flex-direction:column;transform:translateX(104%);transition:transform 160ms ease-out;}",
+"#dqfDocDrawer.dqf-open{transform:translateX(0);}",
+".dqf-rel-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:10px;background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.35);color:var(--cyan,#22d3ee);cursor:pointer;}",
+".dqf-rel-pill:hover{background:rgba(34,211,238,0.22);border-color:var(--cyan,#22d3ee);}",
+".dqf-corner-grip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:6px;font-size:10px;background:var(--sub,#050912);border:1px solid var(--border,#1d2c4a);color:var(--emerald,#34d399);cursor:nwse-resize;user-select:none;}"
+].join("");
+document.head.appendChild(styleEl);
+var whisper = document.createElement("div");
+whisper.id = "dqfL1Whisper";
+whisper.className = "hidden mono";
+document.body.appendChild(whisper);
+var card = document.createElement("div");
+card.id = "dqfSpringCard";
+card.className = "hidden";
+document.body.appendChild(card);
+var drawer = document.createElement("aside");
+drawer.id = "dqfDocDrawer";
+drawer.setAttribute("aria-label", "Docked Level-3 Architecture Reference Drawer (Alt+D)");
+document.body.appendChild(drawer);
+var topicKeys = Object.keys(topics || {});
+var st = {
+activeKey: topicKeys[0] || "",
+anchorEl: null,
+pullPx: 0,
+velPx: 0,
+latched: false,
+foldedL2: false,
+pulling: false,
+startX: 0,
+basePullPx: 24,
+rafId: 0,
+drawerOpen: false,
+hoverEnabled: true,
+hoverTimer: 0
+};
+function hideWhisper() {
+if (st.hoverTimer) {
+clearTimeout(st.hoverTimer);
+st.hoverTimer = 0;
+}
+whisper.classList.add("hidden");
+}
+function showWhisperFor(host, key) {
+if (!st.hoverEnabled || st.pulling || !card.classList.contains("hidden")) return;
+var t = topics[key];
+if (!t) return;
+var summary = String(t.short || t.l1 || t.title);
+if (summary.length > 82) summary = summary.slice(0, 80) + "...";
+whisper.textContent = "1 \u00b7 " + summary + " \u00b7 \u2af6\u25b8 pull 2/3";
+whisper.classList.remove("hidden");
+if (host && typeof host.getBoundingClientRect === "function") {
+var rect = host.getBoundingClientRect();
+var vw = typeof window !== "undefined" && window.innerWidth ? window.innerWidth : 1200;
+var vh = typeof window !== "undefined" && window.innerHeight ? window.innerHeight : 800;
+var leftPx = Math.max(10, Math.min(vw - 352, Math.trunc(rect.left)));
+var topPx = Math.trunc(rect.bottom) + 6;
+if (topPx > vh - 44) topPx = Math.max(10, Math.trunc(rect.top) - 34);
+whisper.style.left = leftPx + "px";
+whisper.style.top = topPx + "px";
+}
+}
+function levelForPull(px) {
+if (st.foldedL2) return 2;
+if (st.latched || px >= 135) return 3;
+if (px >= 10) return 2;
+return 1;
+}
+function cardWidthForPull(px) {
+if (st.foldedL2) return 348;
+if (st.latched) return 456;
+var clamped = Math.min(240, Math.max(0, Math.trunc(px)));
+return 320 + Math.trunc((clamped * 136) / 240);
+}
+function positionCardNearAnchor(widthPx) {
+card.style.width = widthPx + "px";
+if (!st.anchorEl || typeof st.anchorEl.getBoundingClientRect !== "function") {
+card.style.left = "";
+card.style.right = st.drawerOpen ? "412px" : "16px";
+card.style.top = "74px";
+return;
+}
+var rect = st.anchorEl.getBoundingClientRect();
+var vw = typeof window !== "undefined" && window.innerWidth ? window.innerWidth : 1280;
+var vh = typeof window !== "undefined" && window.innerHeight ? window.innerHeight : 820;
+var rightReserve = (st.drawerOpen && vw >= 1040) ? 412 : 16;
+var maxLeft = Math.max(12, vw - widthPx - rightReserve);
+var leftPx = Math.max(12, Math.min(maxLeft, Math.trunc(rect.left)));
+var topPx = Math.max(54, Math.min(Math.max(54, vh - 290), Math.trunc(rect.bottom) + 8));
+card.style.right = "auto";
+card.style.left = leftPx + "px";
+card.style.top = topPx + "px";
+}
+function stepTopicOffset(delta) {
+if (!topicKeys.length) return;
+var idx = topicKeys.indexOf(st.activeKey);
+if (idx < 0) idx = 0;
+var nxt = topicKeys[(idx + delta + topicKeys.length) % topicKeys.length];
+st.activeKey = nxt;
+st.anchorEl = document.querySelector('[data-doc="' + nxt + '"]');
+pulseTopicInDom(nxt);
+if (st.drawerOpen) renderDrawer();
+if (!card.classList.contains("hidden")) renderCard();
+}
+function getRelatedKeys(key) {
+var t = topics[key];
+if (!t) return [];
+if (Array.isArray(t.rel) && t.rel.length) {
+return t.rel.filter(function (rk) { return Boolean(topics[rk]); });
+}
+var idx = topicKeys.indexOf(key);
+if (idx < 0 || topicKeys.length < 2) return [];
+var out = [];
+var prev = topicKeys[(idx - 1 + topicKeys.length) % topicKeys.length];
+var next = topicKeys[(idx + 1) % topicKeys.length];
+if (prev !== key) out.push(prev);
+if (next !== key && next !== prev) out.push(next);
+return out;
+}
+function pulseTopicInDom(key) {
+if (!key) return;
+var target = document.querySelector('[data-doc="' + key + '"],[data-doc-input="' + key + '"]');
+if (!target) return;
+target.classList.remove("dqf-doc-pulse");
+void target.offsetWidth;
+target.classList.add("dqf-doc-pulse");
+}
+function formatL3Html(l3Val) {
+if (!l3Val) return "";
+if (Array.isArray(l3Val)) {
+return l3Val.map(function (p) { return '<p style="margin:0 0 8px 0;">' + p + "</p>"; }).join("");
+}
+return String(l3Val);
+}
+function renderRelPillsHtml(key) {
+var rels = getRelatedKeys(key);
+if (!rels.length) return "";
+var pills = [];
+for (var i = 0; i < rels.length; i++) {
+var rk = rels[i];
+pills.push('<button type="button" class="dqf-rel-pill mono" data-rel-topic="' + rk + '">\u21aa ' + topics[rk].title + "</button>");
+}
+return '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;padding-top:7px;border-top:1px dashed var(--border,#1d2c4a);">' + pills.join("") + "</div>";
+}
+function bindRelPillClicks(container, preferDrawer) {
+var btns = container.querySelectorAll("[data-rel-topic]");
+for (var i = 0; i < btns.length; i++) {
+(function (btn) {
+btn.onclick = function () {
+var nxtKey = btn.getAttribute("data-rel-topic");
+if (!topics[nxtKey]) return;
+st.activeKey = nxtKey;
+st.anchorEl = document.querySelector('[data-doc="' + nxtKey + '"]');
+pulseTopicInDom(nxtKey);
+if (preferDrawer || st.drawerOpen) renderDrawer();
+if (!card.classList.contains("hidden")) {
+st.latched = true;
+st.foldedL2 = false;
+st.pullPx = 220;
+renderCard();
+}
+};
+})(btns[i]);
+}
+}
+function renderDrawer() {
+if (!st.drawerOpen) {
+drawer.classList.remove("dqf-open");
+document.body.classList.remove("dqf-drawer-open");
+return;
+}
+if (!topics[st.activeKey] && topicKeys.length) st.activeKey = topicKeys[0];
+var t = topics[st.activeKey];
+if (!t) return;
+hideWhisper();
+drawer.classList.add("dqf-open");
+document.body.classList.add("dqf-drawer-open");
+var optsHtml = [];
+for (var i = 0; i < topicKeys.length; i++) {
+var k = topicKeys[i];
+optsHtml.push('<option value="' + k + '"' + (k === st.activeKey ? " selected" : "") + ">" + (i + 1) + ". " + topics[k].title + "</option>");
+}
+var liveTxt = typeof liveWalkthroughFn === "function" ? liveWalkthroughFn(st.activeKey) : "";
+drawer.innerHTML = [
+'<div style="padding:12px 14px;background:var(--sub,#050912);border-bottom:1px solid var(--border,#1d2c4a);">',
+'<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px;">',
+'<strong class="mono" style="color:var(--cyan,#22d3ee);font-size:12px;">\u21e5 Docked L3 Spec (Alt+D \u2022 F1)</strong>',
+'<div style="display:flex;gap:4px;align-items:center;">',
+'<button type="button" id="dqfDrawerHoverBtn" class="dqf-rel-pill mono" title="Toggle Level-1 140 ms hover micro-whispers">L1: ' + (st.hoverEnabled ? "ON" : "OFF") + "</button>",
+'<button type="button" id="dqfDrawerLocateBtn" class="dqf-rel-pill mono" title="Highlight widget in viewport">\u25ce Locate</button>',
+'<button type="button" id="dqfDrawerCloseBtn" class="dqf-rel-pill mono" style="color:var(--rose,#fb7185);border-color:rgba(251,113,133,0.4);">\u2715 Esc</button>',
+"</div></div>",
+'<div style="display:flex;gap:5px;align-items:center;">',
+'<button type="button" id="dqfDrawerPrevBtn" class="dqf-rel-pill mono" title="Previous topic (Alt+Left)">\u25c0</button>',
+'<select id="dqfDrawerSelect" class="mono" style="flex:1;padding:6px 8px;border-radius:8px;background:var(--panel,#0b1221);color:var(--text,#e2e8f0);border:1px solid var(--border,#1d2c4a);font-size:11px;">' + optsHtml.join("") + "</select>",
+'<button type="button" id="dqfDrawerNextBtn" class="dqf-rel-pill mono" title="Next topic (Alt+Right)">\u25b6</button>',
+"</div></div>",
+'<div style="flex:1;overflow-y:auto;padding:14px 15px;font-size:12px;line-height:1.56;">',
+'<div class="mono" style="font-size:10px;color:var(--emerald,#34d399);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:4px;">Level 1 \u2022 Functional Invariant</div>',
+'<div style="color:var(--text,#e2e8f0);margin-bottom:11px;">' + t.l1 + "</div>",
+(t.l2 ? ('<div style="color:var(--muted,#94a3b8);margin-bottom:10px;">' + t.l2 + "</div>") : ""),
+(t.eq ? ('<div class="mono" style="font-size:10px;color:var(--emerald,#34d399);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:4px;">Level 2 \u2022 Discrete Algebraic Law</div><div class="mono" style="background:var(--sub,#050912);border:1px solid var(--border,#1d2c4a);border-radius:8px;padding:8px 10px;color:var(--emerald,#34d399);font-size:11px;margin-bottom:11px;overflow-x:auto;">' + t.eq + "</div>") : ""),
+(liveTxt ? ('<div class="mono" style="background:rgba(34,211,238,0.08);border:1px solid rgba(34,211,238,0.32);border-radius:8px;padding:8px 10px;color:var(--cyan,#22d3ee);font-size:11px;margin-bottom:11px;">Live Register: ' + liveTxt + "</div>") : ""),
+(t.l3 ? ('<div class="mono" style="font-size:10px;color:var(--amber,#fbbf24);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:5px;">Level 3 \u2022 Architecture &amp; Implementation</div><div style="color:var(--muted,#94a3b8);font-size:11.5px;">' + formatL3Html(t.l3) + "</div>") : ""),
+renderRelPillsHtml(st.activeKey),
+"</div>"
+].join("");
+var sel = document.getElementById("dqfDrawerSelect");
+var prevBtn = document.getElementById("dqfDrawerPrevBtn");
+var nextBtn = document.getElementById("dqfDrawerNextBtn");
+var hovBtn = document.getElementById("dqfDrawerHoverBtn");
+var locBtn = document.getElementById("dqfDrawerLocateBtn");
+var clsBtn = document.getElementById("dqfDrawerCloseBtn");
+if (sel) sel.onchange = function () { st.activeKey = sel.value; pulseTopicInDom(st.activeKey); renderDrawer(); };
+if (prevBtn) prevBtn.onclick = function () { stepTopicOffset(-1); };
+if (nextBtn) nextBtn.onclick = function () { stepTopicOffset(1); };
+if (hovBtn) hovBtn.onclick = function () { st.hoverEnabled = !st.hoverEnabled; if (!st.hoverEnabled) hideWhisper(); renderDrawer(); };
+if (locBtn) locBtn.onclick = function () { pulseTopicInDom(st.activeKey); };
+if (clsBtn) clsBtn.onclick = function () { st.drawerOpen = false; renderDrawer(); };
+bindRelPillClicks(drawer, true);
+}
+function openDockedDrawer(optKey) {
+if (optKey && topics[optKey]) st.activeKey = optKey;
+else if (!topics[st.activeKey] && topicKeys.length) st.activeKey = topicKeys[0];
+st.drawerOpen = true;
+st.latched = false;
+st.foldedL2 = false;
+st.pulling = false;
+st.pullPx = 0;
+card.classList.add("hidden");
+renderDrawer();
+}
+function toggleDockedDrawer(optKey) {
+if (optKey && topics[optKey] && (!st.drawerOpen || st.activeKey !== optKey)) {
+openDockedDrawer(optKey);
+return true;
+}
+st.drawerOpen = !st.drawerOpen;
+renderDrawer();
+return st.drawerOpen;
+}
+function renderCard() {
+var t = topics[st.activeKey];
+if (!t || (st.pullPx <= 0 && !st.latched && !st.pulling)) {
+card.classList.add("hidden");
+return;
+}
+hideWhisper();
+var lvl = levelForPull(st.pullPx);
+var widthPx = cardWidthForPull(st.pullPx);
+positionCardNearAnchor(widthPx);
+var pctFill = st.foldedL2 ? 38 : (st.latched ? 100 : Math.min(100, Math.trunc((st.pullPx * 100) / 240)));
+var liveTxt = typeof liveWalkthroughFn === "function" ? liveWalkthroughFn(st.activeKey) : "";
+var cornerLabel = (lvl >= 3 && st.latched) ? "\u2af6\u2196 Fold L2" : "\u2af6\u2198 Pull L3";
+var html = [
+'<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">',
+'<strong class="mono" style="color:var(--cyan,#22d3ee);font-size:11.4px;">\u2af6\u25b8 L' + lvl + " \u2022 " + t.title + "</strong>",
+'<div style="display:flex;gap:4px;">',
+'<button type="button" id="dqfSpringDockBtn" class="badge mono b-cyan" title="Dock non-overlapping side drawer (Alt+D)">\u21e5 Dock</button>',
+'<button type="button" id="dqfSpringLatchBtn" class="badge mono ' + (st.latched ? "b-em" : "b-cyan") + '" title="Toggle spring lock (Space or L)">' + (st.latched ? "\ud83d\udd12 Latched" : "Latch [Space/L]") + "</button>",
+'<button type="button" id="dqfSpringCloseBtn" class="badge mono b-rose">\u2715</button>',
+"</div></div>",
+'<div style="position:relative;height:6px;border-radius:99px;background:var(--sub,#050912);border:1px solid var(--border,#1d2c4a);overflow:hidden;margin-bottom:8px;" title="Detents: 56% Level-3 Spec \u2022 92% Auto-Latch">',
+'<div style="height:100%;width:' + pctFill + '%;background:linear-gradient(90deg,var(--emerald,#34d399),var(--cyan,#22d3ee),var(--amber,#fbbf24));"></div>',
+'<span style="position:absolute;left:56%;top:0;bottom:0;width:1px;background:var(--text,#e2e8f0);opacity:0.55;"></span>',
+'<span style="position:absolute;left:92%;top:0;bottom:0;width:1px;background:var(--amber,#fbbf24);opacity:0.85;"></span>',
+"</div>",
+'<div style="color:var(--text,#e2e8f0);margin-bottom:6px;">' + t.l1 + "</div>"
+];
+if (lvl >= 2 && t.eq) {
+html.push('<div class="mono" style="background:var(--sub,#050912);border:1px solid var(--border,#1d2c4a);border-radius:8px;padding:6px 8px;color:var(--emerald,#34d399);font-size:10.8px;margin-bottom:6px;overflow-x:auto;">' + t.eq + "</div>");
+}
+if (lvl >= 2 && liveTxt) {
+html.push('<div class="mono" style="background:rgba(34,211,238,0.08);border:1px solid rgba(34,211,238,0.3);border-radius:8px;padding:6px 8px;color:var(--cyan,#22d3ee);font-size:10.6px;margin-bottom:6px;">Live: ' + liveTxt + "</div>");
+}
+if (lvl >= 3 && t.l3) {
+html.push('<div style="color:var(--muted,#94a3b8);font-size:11.1px;border-top:1px solid var(--border,#1d2c4a);padding-top:6px;">' + formatL3Html(t.l3) + "</div>");
+html.push(renderRelPillsHtml(st.activeKey));
+}
+html.push(
+'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;padding-top:6px;border-top:1px solid var(--border,#1d2c4a);">' +
+'<span class="mono" style="color:var(--muted,#94a3b8);font-size:9.8px;">' +
+(st.latched ? "Alt+\u2190/\u2192 step \u2022 Alt+D dock \u2022 Esc release" : "Drag \u2265135 px for L3 \u2022 Space/L lock") +
+"</span>" +
+'<button type="button" id="dqfSpringCornerBtn" class="dqf-corner-grip mono" title="Drag right or click to expand L3 / fold L2">' + cornerLabel + "</button>" +
+"</div>"
+);
+card.innerHTML = html.join("");
+card.classList.remove("hidden");
+var dBtn = document.getElementById("dqfSpringDockBtn");
+var lBtn = document.getElementById("dqfSpringLatchBtn");
+var cBtn = document.getElementById("dqfSpringCloseBtn");
+var kBtn = document.getElementById("dqfSpringCornerBtn");
+if (dBtn) dBtn.onclick = function () { openDockedDrawer(st.activeKey); };
+if (lBtn) {
+lBtn.onclick = function () {
+st.latched = !st.latched;
+st.foldedL2 = false;
+if (st.latched && st.pullPx < 220) st.pullPx = 220;
+if (!st.latched && !st.pulling) startRecoil();
+else renderCard();
+};
+}
+if (cBtn) cBtn.onclick = function () { st.latched = false; st.foldedL2 = false; st.pulling = false; startRecoil(); };
+if (kBtn) {
+kBtn.onmousedown = function (ev) {
+ev.preventDefault();
+ev.stopPropagation();
+if (st.latched && !st.foldedL2) {
+st.foldedL2 = true;
+st.pullPx = 80;
+renderCard();
+return;
+}
+st.foldedL2 = false;
+st.pulling = true;
+st.latched = false;
+st.startX = ev.clientX;
+st.basePullPx = Math.max(80, st.pullPx);
+renderCard();
+};
+}
+bindRelPillClicks(card, false);
+}
+function tickRecoil() {
+st.rafId = 0;
+if (st.pulling || st.latched) return;
+var nxt = stepSpringRecoil(st.pullPx, st.velPx);
+st.pullPx = nxt[0];
+st.velPx = nxt[1];
+renderCard();
+if (st.pullPx > 0) st.rafId = requestAnimationFrame(tickRecoil);
+}
+function startRecoil() {
+if (!st.rafId) st.rafId = requestAnimationFrame(tickRecoil);
+}
+function bindHostGrip(host) {
+if (!host || host.getAttribute("data-dqf-grip-bound") === "1") return;
+var key = host.getAttribute("data-doc");
+if (!key || !topics[key]) return;
+host.setAttribute("data-dqf-grip-bound", "1");
+var grip = document.createElement("span");
+grip.className = "dqf-pull-grip mono";
+grip.textContent = "\u2af6\u25b8";
+grip.title = topics[key].l1 + " (Hover L1 \u2022 Drag right L2/L3 \u2022 Click to latch)";
+host.appendChild(grip);
+function scheduleWhisper() {
+if (!st.hoverEnabled || st.pulling || !card.classList.contains("hidden")) return;
+hideWhisper();
+st.hoverTimer = setTimeout(function () {
+st.hoverTimer = 0;
+showWhisperFor(host, key);
+}, 140);
+}
+host.addEventListener("mouseenter", scheduleWhisper);
+host.addEventListener("mouseleave", hideWhisper);
+grip.addEventListener("mousedown", function (e) {
+e.preventDefault();
+e.stopPropagation();
+hideWhisper();
+st.activeKey = key;
+st.anchorEl = host;
+st.pulling = true;
+st.latched = false;
+st.foldedL2 = false;
+st.startX = e.clientX;
+st.basePullPx = 24;
+st.pullPx = 24;
+st.velPx = 0;
+renderCard();
+});
+}
+function refreshGrips(optRoot) {
+var scope = (optRoot && typeof optRoot.querySelectorAll === "function") ? optRoot : document;
+var nodes = scope.querySelectorAll("[data-doc]");
+var added = 0;
+for (var i = 0; i < nodes.length; i++) {
+if (nodes[i].getAttribute("data-dqf-grip-bound") !== "1") {
+bindHostGrip(nodes[i]);
+if (nodes[i].getAttribute("data-dqf-grip-bound") === "1") added++;
+}
+}
+return added;
+}
+refreshGrips(document);
+window.addEventListener("mousemove", function (e) {
+if (!st.pulling) return;
+var dx = Math.max(12, e.clientX - st.startX + st.basePullPx);
+st.pullPx = Math.min(260, dx);
+if (st.pullPx >= 220) st.latched = true;
+renderCard();
+});
+window.addEventListener("mouseup", function (e) {
+if (!st.pulling) return;
+var moved = Math.abs(e.clientX - st.startX);
+st.pulling = false;
+if (moved < 6) {
+st.latched = true;
+st.foldedL2 = false;
+st.pullPx = 220;
+renderCard();
+return;
+}
+if (!st.latched) startRecoil();
+});
+window.addEventListener("keydown", function (e) {
+var tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : "";
+var inField = (tag === "input" || tag === "textarea" || tag === "select");
+if (e.altKey && (e.key === "d" || e.key === "D")) {
+e.preventDefault();
+toggleDockedDrawer();
+return;
+}
+if (e.altKey && (st.drawerOpen || !card.classList.contains("hidden")) && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+e.preventDefault();
+stepTopicOffset(e.key === "ArrowLeft" ? -1 : 1);
+return;
+}
+if (e.key === "F1") {
+e.preventDefault();
+var act = document.activeElement;
+var host = (act && typeof act.closest === "function") ? act.closest("[data-doc],[data-doc-input]") : null;
+var fKey = host ? (host.getAttribute("data-doc") || host.getAttribute("data-doc-input")) : st.activeKey;
+openDockedDrawer(fKey && topics[fKey] ? fKey : topicKeys[0]);
+if (fKey) pulseTopicInDom(fKey);
+return;
+}
+if (!inField && !card.classList.contains("hidden") && (e.key === " " || e.key === "l" || e.key === "L")) {
+e.preventDefault();
+st.latched = !st.latched;
+st.foldedL2 = false;
+if (st.latched && st.pullPx < 220) st.pullPx = 220;
+if (!st.latched && !st.pulling) startRecoil();
+else renderCard();
+return;
+}
+if (e.key === "Escape") {
+hideWhisper();
+if (!card.classList.contains("hidden")) {
+st.latched = false;
+st.foldedL2 = false;
+st.pulling = false;
+startRecoil();
+} else if (st.drawerOpen) {
+st.drawerOpen = false;
+renderDrawer();
+}
+}
+});
+return {
+openTopic: function (key) {
+if (!topics[key]) return;
+st.activeKey = key;
+st.anchorEl = document.querySelector('[data-doc="' + key + '"]');
+if (st.drawerOpen) {
+renderDrawer();
+return;
+}
+st.latched = true;
+st.foldedL2 = false;
+st.pullPx = 220;
+renderCard();
+},
+openDrawer: openDockedDrawer,
+toggleDrawer: toggleDockedDrawer,
+isDrawerOpen: function () { return st.drawerOpen; },
+refreshGrips: refreshGrips,
+close: function () {
+hideWhisper();
+st.latched = false;
+st.foldedL2 = false;
+st.pulling = false;
+startRecoil();
+if (st.drawerOpen) {
+st.drawerOpen = false;
+renderDrawer();
+}
+},
+toggleXray: function () {
+document.body.classList.toggle("dqf-doc-xray");
+},
+refresh: function () {
+if (!card.classList.contains("hidden")) renderCard();
+if (st.drawerOpen) renderDrawer();
+}
+};
+}
+var uiMathBrick = {
+id: "dqf.ui_q64_trig",
+stepFwd: function (ang) { return (ang + 64) & 255; },
+stepRev: function (ang) { return (ang - 64) & 255; },
+verify: function () {
+if (sin256(0) !== 0 || sin256(64) !== 1024 || sin256(128) !== 0 || sin256(192) !== -1024) return false;
+if (cos256(0) !== 1024 || cos256(64) !== 0 || cos256(128) !== -1024) return false;
+var pos = 180, vel = 0, guard = 0;
+while (pos > 0 && guard < 40) {
+var s = stepSpringRecoil(pos, vel);
+pos = s[0]; vel = s[1]; guard++;
+}
+if (pos !== 0 || vel !== 0) return false;
+var csv = formatDelimitedTable(["Id", "Expr"], [["R_A", 'a, "b"']], ",");
+if (csv !== 'Id,Expr\r\nR_A,"a, ""b"""') return false;
+var tsv = formatDelimitedTable(["Id", "Note"], [["R_A", "line1\tline2\nline3"]], "\t");
+return tsv === "Id\tNote\nR_A\tline1 line2 line3";
+}
+};
+DQF.ui = {
+HELIX_SIN_Q64: HELIX_SIN_Q64,
+sin256: sin256,
+cos256: cos256,
+project3D: project3D,
+polyRing256: polyRing256,
+polyDot: polyDot,
+stepSpringRecoil: stepSpringRecoil,
+fmtPctFromBps: fmtPctFromBps,
+escapeCsvCell: escapeCsvCell,
+escapeTsvCell: escapeTsvCell,
+formatDelimitedTable: formatDelimitedTable,
+downloadCsv: downloadCsv,
+copyTsv: copyTsv,
+bindTableExport: bindTableExport,
+registerHeadlessVerify: registerHeadlessVerify,
+bindDualLabels: bindDualLabels,
+initSelfDocSpring: initSelfDocSpring
+};
+if (typeof DQF.registerBrick === "function") {
+DQF.registerBrick(uiMathBrick, install_ui_studio);
+}
+return DQF;
+}
+if (root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_ui_studio);
+}
+if (root.DQF) root.DQF.install_ui_studio = install_ui_studio;
+if (typeof module !== "undefined" && module.exports) {
+module.exports = { install_ui_studio: install_ui_studio };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));

@@ -672,6 +672,12 @@
               <button type="button" class="seg-btn seg-btn-active" data-pairs="8">16G (8 Pairs)</button>
               <button type="button" class="seg-btn" data-pairs="12">24G (12 Pairs)</button>
             </div>
+            <div class="seg-group" role="group" aria-label="Architecture Ablation Stack (Key: X)">
+              <button type="button" class="seg-btn seg-btn-active" data-ablation="full_dqf" title="Full DQF Stack: Chiral Moat/PLL + S32 + DoF + Watchdog135 (Key: X)">Full Stack</button>
+              <button type="button" class="seg-btn" data-ablation="mat_mob" title="Single-Heuristic Ablation: Material + Safe-Square DoF Mobility Only">Mat + DoF</button>
+              <button type="button" class="seg-btn" data-ablation="order_only" title="Single-Heuristic Ablation: Plain Eval + DQF Moat/PLL Ordering &amp; TT">Moat Order</button>
+              <button type="button" class="seg-btn" data-ablation="s32_eval" title="Single-Heuristic Ablation: Linear Scan + Full S32/Z[sqrt(2)] Eval Only">Chiral S32</button>
+            </div>
           </div>
           <span id="mine-status-text" class="mono muted" style="font-size: 11px;">Ready &middot; ~1780 Master Elo @ 8k</span>
         </div>
@@ -2036,6 +2042,51 @@
       return board.side === WHITE ? scoreW : -scoreW;
     }
 
+    // Single-Heuristic Ablation Evaluator: Material + PST + Safe-Square Mobility/DoF (no S32 / Z[sqrt(2)] cone)
+    function evalMatMob(board) {
+      var base = evalPlain(board);
+      var mb = board.mailbox;
+      var pawnAtk = [board.pawnAttacks(WHITE), board.pawnAttacks(BLACK)];
+      var mobArr = [0, 0];
+      for (var c = 0; c < 2; c++) {
+        var opp = 1 - c;
+        var epLo = pawnAtk[opp][0], epHi = pawnAtk[opp][1];
+        var occUsLo = board.occLo[c], occUsHi = board.occHi[c];
+        var mobSc = 0;
+        var scanMobilitySq = function (sq) {
+          var pt = mb[sq] & 7;
+          if (pt === PAWN || pt === KING) return;
+          if (pt === KNIGHT) {
+            var knLo = KNIGHT_LO[sq], knHi = KNIGHT_HI[sq];
+            mobSc += popcnt64((knLo & ~occUsLo & ~epLo) >>> 0, (knHi & ~occUsHi & ~epHi) >>> 0) * 4;
+          } else {
+            var dStart = pt === BISHOP ? 4 : 0;
+            var dEnd = pt === ROOK ? 4 : 8;
+            var mW = pt === BISHOP ? 3 : (pt === ROOK ? 2 : 1);
+            for (var d = dStart; d < dEnd; d++) {
+              var ray = RAYS[d][sq];
+              for (var ri = 0; ri < ray.length; ri++) {
+                var rsq = ray[ri];
+                var occCode = mb[rsq];
+                if (occCode === -1) {
+                  if (!hasSqBit(epLo, epHi, rsq)) mobSc += mW;
+                } else {
+                  if ((occCode >> 3) !== c && !hasSqBit(epLo, epHi, rsq)) mobSc += mW;
+                  break;
+                }
+              }
+            }
+          }
+        };
+        var pLo = occUsLo, pHi = occUsHi;
+        while (pLo !== 0) { var lb = (pLo & -pLo) >>> 0; pLo = (pLo ^ lb) >>> 0; scanMobilitySq(31 - Math.clz32(lb)); }
+        while (pHi !== 0) { var hb = (pHi & -pHi) >>> 0; pHi = (pHi ^ hb) >>> 0; scanMobilitySq(32 + 31 - Math.clz32(hb)); }
+        mobArr[c] = mobSc;
+      }
+      var mobDiffW = mobArr[WHITE] - mobArr[BLACK];
+      return base + (board.side === WHITE ? mobDiffW : -mobDiffW);
+    }
+
     function evalDqf(board) {
       var scoreW = 0;
       var nonPawn = [0, 0];
@@ -2385,6 +2436,51 @@
         }
       }
       return board.side === WHITE ? scoreW : -scoreW;
+    }
+
+    // Single-Heuristic Ablation Evaluator: Material + PST + Safe-Square Mobility/DoF (no S32 / Z[sqrt(2)] cone)
+    function evalMatMob(board) {
+      var base = evalPlain(board);
+      var mb = board.mailbox;
+      var pawnAtk = [board.pawnAttacks(WHITE), board.pawnAttacks(BLACK)];
+      var mobArr = [0, 0];
+      for (var c = 0; c < 2; c++) {
+        var opp = 1 - c;
+        var epLo = pawnAtk[opp][0], epHi = pawnAtk[opp][1];
+        var occUsLo = board.occLo[c], occUsHi = board.occHi[c];
+        var mobSc = 0;
+        var scanMobilitySq = function (sq) {
+          var pt = mb[sq] & 7;
+          if (pt === PAWN || pt === KING) return;
+          if (pt === KNIGHT) {
+            var knLo = KNIGHT_LO[sq], knHi = KNIGHT_HI[sq];
+            mobSc += popcnt64((knLo & ~occUsLo & ~epLo) >>> 0, (knHi & ~occUsHi & ~epHi) >>> 0) * 4;
+          } else {
+            var dStart = pt === BISHOP ? 4 : 0;
+            var dEnd = pt === ROOK ? 4 : 8;
+            var mW = pt === BISHOP ? 3 : (pt === ROOK ? 2 : 1);
+            for (var d = dStart; d < dEnd; d++) {
+              var ray = RAYS[d][sq];
+              for (var ri = 0; ri < ray.length; ri++) {
+                var rsq = ray[ri];
+                var occCode = mb[rsq];
+                if (occCode === -1) {
+                  if (!hasSqBit(epLo, epHi, rsq)) mobSc += mW;
+                } else {
+                  if ((occCode >> 3) !== c && !hasSqBit(epLo, epHi, rsq)) mobSc += mW;
+                  break;
+                }
+              }
+            }
+          }
+        };
+        var pLo = occUsLo, pHi = occUsHi;
+        while (pLo !== 0) { var lb = (pLo & -pLo) >>> 0; pLo = (pLo ^ lb) >>> 0; scanMobilitySq(31 - Math.clz32(lb)); }
+        while (pHi !== 0) { var hb = (pHi & -pHi) >>> 0; pHi = (pHi ^ hb) >>> 0; scanMobilitySq(32 + 31 - Math.clz32(hb)); }
+        mobArr[c] = mobSc;
+      }
+      var mobDiffW = mobArr[WHITE] - mobArr[BLACK];
+      return base + (board.side === WHITE ? mobDiffW : -mobDiffW);
     }
 
     var TT_EXACT = 0, TT_LOWER = 1, TT_UPPER = 2;
@@ -2800,8 +2896,13 @@
       return best;
     }
 
+    function resolveEvalFn(evalSpec) {
+      if (evalSpec === "mat_mob") return evalMatMob;
+      return evalSpec ? evalDqf : evalPlain;
+    }
+
     function searchBestMove(board, depth, mode, useQsearch, gameHashes, useDqfEval, tt) {
-      var evalFn = useDqfEval ? evalDqf : evalPlain;
+      var evalFn = resolveEvalFn(useDqfEval);
       var stats = { nodes: 0, cutoffs: 0, aborted: 0, depthReached: depth };
       var ttMv = 0;
       var ttIdx = (board.zobLo ^ board.zobHi) & TT_MASK;
@@ -2841,7 +2942,7 @@
     }
 
     function searchBudgetMove(board, nodeBudget, mode, useDqfEval, gameHashes, tt, maxDepth, prevMoveHint, persistentHistory, ownPrevMoveHint) {
-      var evalFn = useDqfEval ? evalDqf : evalPlain;
+      var evalFn = resolveEvalFn(useDqfEval);
       var stats = { nodes: 0, cutoffs: 0, aborted: 0, depthReached: 0 };
       var rawLegal = board.generateLegalMoves();
       if (rawLegal.length === 0) {
@@ -3102,11 +3203,19 @@
 
         var sr;
         if (us === dqfColor) {
-          for (var hi = 0; hi < 8192; hi++) dqfHist[hi] >>= 2;
+          var abl = cfg.ablationMode || "full_dqf";
+          var useMoatOrd = (abl === "full_dqf" || abl === "order_only");
+          var ordModeDqf = useMoatOrd ? "dqf_moat_pll17" : "linear_0_63";
+          var evalSpecDqf = (abl === "mat_mob") ? "mat_mob" : ((abl === "order_only") ? false : true);
+          var ttForAbl = useMoatOrd ? dqfTT : null;
+          var histForAbl = useMoatOrd ? dqfHist : null;
+          if (useMoatOrd) {
+            for (var hi = 0; hi < 8192; hi++) dqfHist[hi] >>= 2;
+          }
           if (cfg.ruleMode === "equal_depth") {
-            sr = searchBestMove(b, cfg.budgetOrDepth, "dqf_moat_pll17", true, gameHashes, true, null);
+            sr = searchBestMove(b, cfg.budgetOrDepth, ordModeDqf, true, gameHashes, evalSpecDqf, null);
           } else {
-            sr = searchBudgetMove(b, cfg.budgetOrDepth, "dqf_moat_pll17", true, gameHashes, dqfTT, 10, lastPlayedMv, dqfHist, lastDqfMv);
+            sr = searchBudgetMove(b, cfg.budgetOrDepth, ordModeDqf, evalSpecDqf, gameHashes, ttForAbl, 10, useMoatOrd ? lastPlayedMv : 0, histForAbl, useMoatOrd ? lastDqfMv : 0);
           }
           if (sr.move !== null) lastDqfMv = sr.move;
           dqfDepthSum += sr.stats.depthReached;
@@ -3407,7 +3516,7 @@
       moveUci: moveUci, packPlyWire48: packPlyWire48, bytesToHex12: bytesToHex12, hex12ToBytes: hex12ToBytes,
       healReferenceWire48: healReferenceWire48, BitBoard: BitBoard, hasSqBit: hasSqBit,
       classifySquareGate: classifySquareGate, compute4RegisterTelemetry: compute4RegisterTelemetry,
-      evalPlain: evalPlain, evalDqf: evalDqf, createZobristTT: createZobristTT,
+      evalPlain: evalPlain, evalMatMob: evalMatMob, evalDqf: evalDqf, createZobristTT: createZobristTT,
       orderMoves: orderMoves, searchBestMove: searchBestMove, searchBudgetMove: searchBudgetMove,
       executeLiveStep: executeLiveStep, executeSparTurn: executeSparTurn,
       playMinedGame: playMinedGame, runPuzzleSuite: runPuzzleSuite, runSelfCheckReport: runSelfCheckReport
@@ -3681,6 +3790,13 @@
     var arenaRule = "equal_nodes"; // "equal_nodes" | "equal_depth"
     var arenaBudget = 1200;
     var arenaPairs = 8;
+    var arenaAblation = "full_dqf"; // "full_dqf" | "mat_mob" | "order_only" | "s32_eval"
+    var ABLATION_LABELS = {
+      full_dqf: "Full DQF (Chiral + S32 + DoF + Watchdog135)",
+      mat_mob: "Ablation: Material + Safe-Square DoF Only",
+      order_only: "Ablation: Plain Eval + Moat/PLL Order & TT",
+      s32_eval: "Ablation: Linear Order + Chiral S32/Z[sqrt(2)] Eval"
+    };
     var miningActive = false;
     var activeWorker = null;
     var activeWorkerUrl = null;
@@ -4502,7 +4618,7 @@
         hpEl.textContent = fmtEloDelta(eloDiff) + " · " + halfPts + "/" + maxHalf + " pts";
         hpEl.className = eloDiff >= 0 ? "reg-sub sage" : "reg-sub crimson";
         document.getElementById("arena-depths").textContent = fmtTenthsInt(dqfDSum, dqfMCnt) + " vs " + fmtTenthsInt(linDSum, linMCnt);
-        document.getElementById("arena-speed").textContent = dqfMCnt + " DQF / " + linMCnt + " Plain moves";
+        document.getElementById("arena-speed").textContent = (ABLATION_LABELS[arenaAblation] || arenaAblation) + " (" + dqfMCnt + "m)";
         document.getElementById("arena-g1").textContent = dqfG1Tot + " vs " + linG1Tot;
         var brEl = document.getElementById("arena-breach");
         brEl.textContent = "(-1,1) Breach: " + dqfBrCnt + " vs " + linBrCnt;
@@ -5063,8 +5179,9 @@
       var halfPts = wCnt * 2 + dCnt;
       var eloDiff = eloDeltaFromHalfPts(halfPts, tot * 2);
       var ruleDesc = arenaRule === "equal_depth" ? "Equal Fixed Depth D2" : ("Equal Compute Budget = " + arenaBudget + " nodes/move");
+      var ablDesc = ABLATION_LABELS[arenaAblation] || arenaAblation;
       return [
-        "[DQF v1.6 ARENA MINING GAUNTLET COMPLETE | Batch #" + _arenaBatchNo + " (" + _arenaBatchHex + ") | " + tot + " Color-Swapped Games | " + ruleDesc + " | " + elapsedMs + " ms (" + engineTag + ")]",
+        "[DQF v1.6 ARENA MINING GAUNTLET COMPLETE | " + ablDesc + " | Batch #" + _arenaBatchNo + " (" + _arenaBatchHex + ") | " + tot + "G | " + ruleDesc + " | " + elapsedMs + " ms (" + engineTag + ")]",
         "  DQF Record (W / D / L)   : +" + wCnt + " = " + dCnt + " -" + lCnt + " (" + mates + " checkmates) -> Win Share = " + fmtPctTenths(halfPts, tot * 2) + " (" + fmtEloDelta(eloDiff) + " over Plain Baseline)",
         "  Mean Search Depth        : DQF=" + fmtTenthsInt(dqfDSum, dqfMCnt) + " plies vs Plain=" + fmtTenthsInt(linDSum, linMCnt) + " plies",
         "  [█●█] Pinpoint & Cone    : Gate-1 Hits DQF=" + dqfG1 + " vs Plain=" + linG1 + " | (-1,1) Overextension Breaches DQF=" + dqfBr + " vs Plain=" + linBr,
@@ -5256,6 +5373,7 @@
           openingMoves: ops,
           dqfIsWhite: true,
           ruleMode: arenaRule,
+          ablationMode: arenaAblation,
           budgetOrDepth: arenaRule === "equal_depth" ? 2 : arenaBudget,
           maxPlies: 120
         });
@@ -5265,6 +5383,7 @@
           openingMoves: ops,
           dqfIsWhite: false,
           ruleMode: arenaRule,
+          ablationMode: arenaAblation,
           budgetOrDepth: arenaRule === "equal_depth" ? 2 : arenaBudget,
           maxPlies: 120
         });
@@ -5499,6 +5618,24 @@
       })(pairBtns[pbi]);
     }
 
+    var ablOrder = ["full_dqf", "mat_mob", "order_only", "s32_eval"];
+    var ablBtns = document.querySelectorAll("[data-ablation]");
+    function setArenaAblation(mode) {
+      arenaAblation = mode;
+      for (var j = 0; j < ablBtns.length; j++) {
+        ablBtns[j].classList.toggle("seg-btn-active", ablBtns[j].getAttribute("data-ablation") === mode);
+      }
+      document.getElementById("arena-speed").textContent = ABLATION_LABELS[mode] || mode;
+      document.getElementById("mine-status-text").textContent = "Armed: " + (ABLATION_LABELS[mode] || mode) + " · Press [M] to Mine";
+    }
+    for (var abi = 0; abi < ablBtns.length; abi++) {
+      (function (el) {
+        el.addEventListener("click", function () {
+          setArenaAblation(el.getAttribute("data-ablation"));
+        });
+      })(ablBtns[abi]);
+    }
+
     document.getElementById("btn-ladder").addEventListener("click", runStrengthLadder);
     document.getElementById("btn-mine").addEventListener("click", toggleMiningGauntlet);
     document.getElementById("btn-puzzles").addEventListener("click", runBrowserPuzzleSuite);
@@ -5609,6 +5746,11 @@
       else if (k === "l" || k === "L") { e.preventDefault(); runStrengthLadder(); }
       else if (k === "m" || k === "M") { e.preventDefault(); toggleMiningGauntlet(); }
       else if (k === "p" || k === "P") { e.preventDefault(); runBrowserPuzzleSuite(); }
+      else if (k === "x" || k === "X") {
+        e.preventDefault();
+        var nextAbl = ablOrder[(ablOrder.indexOf(arenaAblation) + 1) % ablOrder.length];
+        setArenaAblation(nextAbl);
+      }
       else if (k === "a" || k === "A") { e.preventDefault(); toggleAutoPlay(); }
       else if (k === "n" || k === "N") { e.preventDefault(); setMode("live"); startNewLiveGame(selectedGameIdx); }
       else if (k === "u" || k === "U") { e.preventDefault(); undoLiveMove(); }

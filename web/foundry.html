@@ -317,7 +317,7 @@
             var hdF = wPop.tStep - reb, cPop = {};
             for (var hkF in wPop) if (Object.prototype.hasOwnProperty.call(wPop, hkF) && hkF !== "hotSiblings" && hkF !== "wobbleSiblings") cPop[hkF] = wPop[hkF];
             cPop.mrCalls = 1;
-            cPop.wallMs = Math.max(0.1, performance.now() - t0);
+            cPop.wallMs = Math.max(1, Math.round(performance.now() - t0));
             cPop.stage = (hdF === 0 ? "shell2_wobble_reserve(+0)" : ("shell2_hot_reserve(" + (hdF >= 0 ? "+" : "") + hdF + ")"));
             out = { winner: cPop, winSlot: 0 };
           }

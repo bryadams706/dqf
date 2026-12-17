@@ -194,7 +194,7 @@
             var hdZ = zPop.tStep - rebPrev, czPop = {};
             for (var hkz in zPop) if (Object.prototype.hasOwnProperty.call(zPop, hkz) && hkz !== "hotSiblings" && hkz !== "wobbleSiblings") czPop[hkz] = zPop[hkz];
             czPop.mrCalls = 1;
-            czPop.wallMs = Math.max(0.1, performance.now() - t0Z);
+            czPop.wallMs = Math.max(1, Math.round(performance.now() - t0Z));
             czPop.stage = (hdZ === 0 ? "shell2_wobble_reserve(+0)" : ("shell2_hot_reserve(" + (hdZ >= 0 ? "+" : "") + hdZ + ")"));
             out = { winner: czPop, winSlot: 0 };
           }
