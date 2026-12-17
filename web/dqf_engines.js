@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================================
- * DQF SHARED EXPERIMENTAL ENGINES & MODULAR SUITE RUNTIME v12.50
+ * DQF SHARED EXPERIMENTAL ENGINES & MODULAR SUITE RUNTIME v12.51
  * Works alongside unmodified `dqf_core.js` across:
  *   1. ladder.html      (Lean Ladder Walker & Phase-Lock Metrics)
  *   2. foundry.html     (Single Prime Foundry & Rosetta Inspector — No Canvas)
@@ -8,7 +8,7 @@
  *   4. fuzzer.html      (Autonomous Matrix Fuzzer)
  * ============================================================================ */
 (function initDQFSuiteV121(root) {
-  var SUITE_VERSION = "v12.50";
+  var SUITE_VERSION = "v12.51";
 
   function nowUsInt() {
     return (typeof performance !== "undefined" && performance.now) ? Math.trunc(performance.now() * 1000) : (Date.now() * 1000);
@@ -2490,13 +2490,13 @@
               var winStgL = inSniperL ? curSnL.label : (snQueue.length ? "shell3_coherent_striped7" : "stage2_striped7");
               var winHitL = packL05Hit(ri, aVal, bVal, cand, mrs, winStgL);
               // 3rd-Base Wobble Multi-Rail Harvest: test up to 4 remaining open sibling rails at the same fertile qVal codon!
-              if (inSniperL && sp.harvestWobble && rOi + 1 < rOrd6.length) {
+              if ((inSniperL || !mrCap) && sp.harvestWobble && rOi + 1 < rOrd6.length) {
                 var wobRem = [];
                 for (var wj = rOi + 1; wj < rOrd6.length; wj++) {
                   if (rOrd6[wj].r === (ri ^ 1)) wobRem.unshift(rOrd6[wj].r);
                   else wobRem.push(rOrd6[wj].r);
                 }
-                var wobCap = bits >= 3072 ? 1 : (bits >= 2048 ? 3 : 4), wobTested = 0, wobHits = [];
+                var wobCap = bits >= 3072 ? 2 : 4, wobTested = 0, wobHits = [];
                 for (var wk = 0; wk < wobRem.length && wobTested < wobCap; wk++) {
                   var riW = wobRem[wk];
                   if (isTypeFiltL && wrapsL < 3 && !D.matchesSlotTypeFilter(blks[riW], sIdx, 2, sFilt)) continue;
@@ -3505,7 +3505,8 @@
     var sub2k = (bits < 2048 && u === 1 && !is4D) ? 12 : 8;
     var l05Mul = (eng === "pell_l05") ? Math.min(2, bMul) : bMul;
     var snWin = (eng === "proth") ? (60 * bMul + 1) : ((eng === "rim_both" ? 48 : (is4D ? 16 : (u === 2 ? 16 : sub2k))) * l05Mul + u);
-    var prMrs = (eng === "pell_l05") ? (bits >= 4096 ? 9 : (bits >= 1536 ? 7 : 6)) : ((bits >= 4096) ? 6 : ((bits >= 2048) ? 5 : 4));
+    var prMrs = (eng === "pell_l05") ? (bits >= 4096 ? 16 : (bits >= 3072 ? 14 : (bits >= 1536 ? 12 : 7))) : ((bits >= 4096) ? 6 : ((bits >= 2048) ? 5 : 4));
+    var exoMaxCands = (eng === "pell_l05" && bits >= 1536) ? 21 : 14;
 
     var tmplT = (typeof hotT === "number" && hotT !== ancT) ? hotT : ancT;
     if (tmplT === ancT && ancQ) {
@@ -3520,7 +3521,7 @@
     else if (eng === "rev_ba3") chords = [54, -54, 120, -120, 128, -128, 713, -713, 823, -823, 846, -846, 23, -23, 31, -31, 97, -97, 113, -113, 137, -137];
     else if (eng === "proth") chords = [105, -105, 315, -315, 525, -525, 735, -735, 945, -945, 1260, -1260, 1470, -1470, 1680, -1680, 1890, -1890, 2205, -2205];
     else if (eng === "rim_both") chords = [840, -840, 1176, -1176, 1512, -1512, 2100, -2100, 2940, -2940, 3360, -3360, 3780, -3780];
-    else if (eng === "pell_l05") chords = [476, -476, 714, -714, 812, -812, 1274, -1274, 1428, -1428, 1666, -1666, 1904, -1904];
+    else if (eng === "pell_l05") chords = [476, -476, 714, -714, 812, -812, 1274, -1274, 1428, -1428, 1666, -1666, 1904, -1904, 2142, -2142, 2380, -2380, 2618, -2618, 2856, -2856, 3094, 3570, 4046, 4522];
     else chords = [192, -192, 320, -320, 384, -384, 576, -576, 704, -704, 832, -832, 896, -896];
 
     var used = (alreadyPlaced || []).slice();
@@ -3563,7 +3564,7 @@
         }
       }
     }
-    for (var ci = 0; ci < chords.length && cands.length < 14; ci++) {
+    for (var ci = 0; ci < chords.length && cands.length < exoMaxCands; ci++) {
       var tv2 = ancT + chords[ci];
       if (eng === "pell_l05") tv2 = snapL05Groove14(tv2, minSt, engCeil, forbidMap);
       else if (u === 2 && (tv2 & 1) === 0) tv2 |= 1;
@@ -3607,19 +3608,21 @@
     var biasTrimNow = (dcGearNow || satGearNow || Math.abs(intErrNow) >= 6);
     var isSec4D = (eng === "sec4d_5" || eng === "sec4d_3");
     var isMultiRail = (eng === "rim_both" || eng === "pell_l05" || isSec4D);
-    var pntNum = (b >= 8192) ? 14 : ((b >= 4096) ? 12 : ((b >= 3072) ? 11 : ((b >= 2048) ? 10 : 8)));
-    var acqNum = (slipsNow >= 2) ? 4 : ((slipsNow === 1 || biasTrimNow) ? 3 : 2);
     var isL05Hi = (eng === "pell_l05" && b >= 1536);
     var isL05Ultra = (eng === "pell_l05" && b >= 3072);
-    var base1 = (eng === "proth") ? 10 : (isL05Ultra ? (slipsNow > 0 ? 8 : 6) : (isL05Hi ? (slipsNow > 0 ? 7 : 5) : ((eng === "rim_both" || eng === "pell_l05") ? (slipsNow > 0 ? 6 : 4) : (isMultiRail ? 6 : ((eng.indexOf("384") >= 0) ? 5 : 4)))));
-    var base2 = (eng === "proth") ? 6 : (isL05Ultra ? (slipsNow > 0 ? 6 : 5) : (isL05Hi ? (slipsNow > 0 ? 5 : 4) : ((eng === "rim_both" || eng === "pell_l05") ? (slipsNow > 0 ? 4 : 3) : (isMultiRail ? 4 : 3))));
+    var lowReserveNow = Boolean(eng === "pell_l05" && ancQ && typeof ancQ.hotResLen === "number" && ancQ.hotResLen <= 2);
+    var emptyReserveHi = Boolean(isL05Hi && lowReserveNow && ancQ.hotResLen === 0);
+    var pntNum = (b >= 8192) ? 14 : ((b >= 4096) ? 12 : ((b >= 3072) ? 11 : ((b >= 2048) ? 10 : 8)));
+    var acqNum = (slipsNow >= 2 || emptyReserveHi) ? 4 : ((slipsNow === 1 || biasTrimNow || lowReserveNow) ? 3 : 2);
+    var base1 = (eng === "proth") ? 10 : (isL05Ultra ? (slipsNow > 0 ? 9 : 7) : (isL05Hi ? (slipsNow > 0 ? 8 : 6) : ((eng === "rim_both" || eng === "pell_l05") ? (slipsNow > 0 ? 6 : 4) : (isMultiRail ? 6 : ((eng.indexOf("384") >= 0) ? 5 : 4)))));
+    var base2 = (eng === "proth") ? 6 : (isL05Ultra ? (slipsNow > 0 ? 7 : 6) : (isL05Hi ? (slipsNow > 0 ? 6 : 5) : ((eng === "rim_both" || eng === "pell_l05") ? (slipsNow > 0 ? 4 : 3) : (isMultiRail ? 4 : 3))));
     var rawSn1 = Math.floor((base1 * pntNum * acqNum + 8) / 16);
     var rawSn2 = Math.floor((base2 * pntNum * acqNum + 8) / 16);
     var snMrs = (typeof sniperMrsOverride === "number" && sniperMrsOverride > 0) ? sniperMrsOverride : rawSn1;
     var sh2Mrs = Math.min(snMrs, rawSn2);
-    var sh3Cap = (isL05Ultra) ? 5 : ((eng === "proth" || isL05Hi) ? 4 : (isMultiRail ? 3 : 2));
-    var sh3Mrs = slipsNow >= 2 ? sh2Mrs : Math.max(1, Math.min(sh2Mrs, sh3Cap + (slipsNow > 0 ? 1 : 0)));
-    var sh4Mrs = slipsNow >= 2 ? sh3Mrs : Math.max(1, sh3Mrs - 1);
+    var sh3Cap = (isL05Ultra) ? 6 : (isL05Hi ? 5 : ((eng === "proth") ? 4 : (isMultiRail ? 3 : 2)));
+    var sh3Mrs = (slipsNow >= 2 || emptyReserveHi) ? Math.min(sh2Mrs, sh3Cap + 2) : Math.max(1, Math.min(sh2Mrs, sh3Cap + ((slipsNow > 0 || lowReserveNow) ? 1 : 0)));
+    var sh4Mrs = (slipsNow >= 2 || emptyReserveHi) ? sh3Mrs : Math.max(1, sh3Mrs - 1);
     var engCeil = wireCeilingForEngine(eng, b);
     var nearCeiling = (anchorT > (isMultiRail ? Math.trunc((engCeil * 19) / 20) : Math.trunc((engCeil * 18) / 25)));
 
@@ -3886,6 +3889,20 @@
             label: "shell2_comb4(" + (g4.d >= 0 ? "+" : "") + g4.d + ")"
           }));
           placed.push(g4.t);
+        }
+      }
+    }
+    var addFifthComb = addFourthComb && isL05Hi && (lowReserveNow || slipsNow >= 1 || anchorT < 1600);
+    if (addFifthComb) {
+      var sh5Mrs = Math.max(2, sh4Mrs - 1);
+      for (var sl5 = 0; sl5 < perSlot.length; sl5++) {
+        var g5 = nextDisj();
+        if (g5) {
+          perSlot[sl5].push(attachAntiMeta({
+            t: g5.t, dir: g5.d < 0 ? -1 : 1, centered: true, mrs: sh5Mrs, seg: snWin,
+            label: "shell2_comb5(" + (g5.d >= 0 ? "+" : "") + g5.d + ")"
+          }));
+          placed.push(g5.t);
         }
       }
     }
@@ -4307,11 +4324,12 @@
           for (var sf = 0; sf < laneCnt; sf++) {
             (function (slot) {
               if (!useSegChunks) {
-                var fbCap = { mrCap: 0, dir: 1, minStep: minFloor, forbid: forbidArr, forbidRails: forbidRailsObj, fallbackStart: fbBase, ancQ: ancQArg };
+                var fbCap = { mrCap: 0, harvestWobble: doWobble, dir: 1, minStep: minFloor, forbid: forbidArr, forbidRails: forbidRailsObj, fallbackStart: fbBase, ancQ: ancQArg };
                 pool.exec(slot, { cmd: "call", fn: fn, args: baseArgs.concat([slot, laneCnt, fbCap]) }).then(function (res) {
                   if (done) return;
                   var los = []; for (var c = 0; c < laneCnt; c++) if (c !== slot) los.push(c);
                   pool.abortSlots(los, "Won");
+                  if (doWobble && res && Array.isArray(res.wobbleSiblings) && res.wobbleSiblings.length) res.hotSiblings = res.wobbleSiblings.slice();
                   res.stage = isHarm ? "shell3_coherent_striped7" : "std_striped7";
                   finishOk(res, slot);
                 }).catch(function (e) {
@@ -4324,7 +4342,7 @@
               var oneSegCapMr = bits >= 3072 ? 8 : (bits >= 2048 ? 14 : 24);
               function stepFb(curBase, accMr, wrapCnt) {
                 if (done) return;
-                var segCap = { mrCap: 0, oneSeg: true, oneSegMrCap: oneSegCapMr, wrapCount: wrapCnt || 0, dir: 1, minStep: minFloor, forbid: forbidArr, forbidRails: forbidRailsObj, fallbackStart: curBase, ancQ: ancQArg };
+                var segCap = { mrCap: 0, harvestWobble: doWobble, oneSeg: true, oneSegMrCap: oneSegCapMr, wrapCount: wrapCnt || 0, dir: 1, minStep: minFloor, forbid: forbidArr, forbidRails: forbidRailsObj, fallbackStart: curBase, ancQ: ancQArg };
                 var callArgs = baseArgs.slice();
                 callArgs[callArgs.length - 2] = curBase;
                 pool.exec(slot, { cmd: "call", fn: fn, args: callArgs.concat([slot, laneCnt, segCap]) }).then(function (res) {
@@ -4333,6 +4351,7 @@
                     var losSeg = []; for (var cs = 0; cs < laneCnt; cs++) if (cs !== slot) losSeg.push(cs);
                     pool.abortSlots(losSeg, "Won");
                     res.mrCalls = (res.mrCalls || 0) + accMr;
+                    if (doWobble && Array.isArray(res.wobbleSiblings) && res.wobbleSiblings.length) res.hotSiblings = res.wobbleSiblings.slice();
                     res.stage = isHarm ? "shell3_coherent_striped7" : "std_striped7";
                     finishOk(res, slot);
                     return;
@@ -4655,10 +4674,10 @@
               '<button type="button" id="btnSuiteDrawer" class="badge b-cyan mono" style="cursor:pointer;" title="Toggle Non-Overlapping Side-Docked Reference Drawer (Alt+D or F1)">⇥ Manual (Alt+D)</button>' +
             '</div></div></div>' +
           '<nav class="tabs">' +
-            '<a class="nav-link' + (activePageId === "ladder" ? " active" : "") + '" href="./ladder.html" data-doc="suite_ladder"><span class="f-lbl">🪜 1. Prime Walker</span><span class="t-sub">Lean Ladder Lab</span></a>' +
-            '<a class="nav-link' + (activePageId === "foundry" ? " active" : "") + '" href="./foundry.html" data-doc="suite_foundry"><span class="f-lbl">⚡ 2. Prime Generator</span><span class="t-sub">Single Foundry</span></a>' +
-            '<a class="nav-link' + (activePageId === "vault" ? " active" : "") + '" href="./vault.html" id="navVaultLink" data-doc="suite_vault"><span class="f-lbl">🪐 3. Healer &amp; 3D Scope (<span id="navVaultCnt">' + vCount + '</span>)</span><span class="t-sub">Vault &amp; Chiral16 ECC</span></a>' +
-            '<a class="nav-link' + (activePageId === "fuzzer" ? " active" : "") + '" href="./fuzzer.html" data-doc="suite_fuzzer"><span class="f-lbl">🤖 4. Auto-Benchmark</span><span class="t-sub">Matrix Fuzzer</span></a>' +
+            '<a class="nav-link' + (activePageId === "ladder" ? " active" : "") + '" href="./ladder.html?v=12.51" data-doc="suite_ladder"><span class="f-lbl">🪜 1. Prime Walker</span><span class="t-sub">Lean Ladder Lab</span></a>' +
+            '<a class="nav-link' + (activePageId === "foundry" ? " active" : "") + '" href="./foundry.html?v=12.51" data-doc="suite_foundry"><span class="f-lbl">⚡ 2. Prime Generator</span><span class="t-sub">Single Foundry</span></a>' +
+            '<a class="nav-link' + (activePageId === "vault" ? " active" : "") + '" href="./vault.html?v=12.51" id="navVaultLink" data-doc="suite_vault"><span class="f-lbl">🪐 3. Healer &amp; 3D Scope (<span id="navVaultCnt">' + vCount + '</span>)</span><span class="t-sub">Vault &amp; Chiral16 ECC</span></a>' +
+            '<a class="nav-link' + (activePageId === "fuzzer" ? " active" : "") + '" href="./fuzzer.html?v=12.51" data-doc="suite_fuzzer"><span class="f-lbl">🤖 4. Auto-Benchmark</span><span class="t-sub">Matrix Fuzzer</span></a>' +
           '</nav></div></header>';
     }
     function applyLabelMode(mode, showToast) {

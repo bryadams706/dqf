@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DQF v12.46 — Lean Quadrature Ladder Lab (Rosetta L05, Φ₁₂₀, Φ₄₀ &amp; 0x38)</title>
-  <script src="./dqf_core.js"></script>
-  <script src="./dqf_engines.js"></script>
+  <title>DQF v12.51 — Lean Quadrature Ladder Lab (Rosetta L05, Φ₁₂₀, Φ₄₀ &amp; 0x38)</title>
+  <script src="./dqf_core.js?v=12.51"></script>
+  <script src="./dqf_engines.js?v=12.51"></script>
 </head>
 <body>
   <div id="dqfHeaderMount"></div>
@@ -857,7 +857,7 @@
             startHb("⚡ Rung #" + (rIdx + 1));
             var sSpec = (rule === "true_next" || eng !== "pell_l05")
               ? { noSnipers: true, forbid: vis.list.slice(), timeoutMs: tBudget }
-              : { anchorT: sT, hotAnchorT: sT, anchorSubId: 14, ancQ: { strandL: sT, strandR: sT, strandLHist: [sT], strandRHist: [sT], recentPrimes: [sT] }, harvestSiblings: true, forbid: vis.list.slice(), timeoutMs: tBudget };
+              : { anchorT: sT, hotAnchorT: sT, anchorSubId: 14, ancQ: { strandL: sT, strandR: sT, strandLHist: [sT], strandRHist: [sT], recentPrimes: [sT], hotResLen: 0 }, harvestSiblings: true, forbid: vis.list.slice(), timeoutMs: tBudget };
             var sOut = await S.dispatchEngineRun(pool, eng, reqBits, 0, sT, resolveFilter(0), true, sSpec);
             if (myGen !== st.genId) return;
             var p0 = sOut.winner; S.ensureGateEdgeStr(p0, eng);
@@ -906,8 +906,11 @@
         var curDcZ2 = st.rungs.length ? dqf8TickDcZ2Of(st.rungs, st.rungs.length - 1) : [0, 0];
         var qSt = (filt === 4) ? computeQuadratureState(st.rungs, curDcZ2) : null;
         var curDcPermil = D.dcZ2ToCenti(curDcZ2[0], curDcZ2[1]) * 10;
+        for (var hkP = hotRes.length - 1; hkP >= 0; hkP--) {
+          if (!hotRes[hkP] || vis.pairMap[visPairKey(hotRes[hkP])] || (eng !== "pell_l05" && vis.map[hotRes[hkP].tStep])) hotRes.splice(hkP, 1);
+        }
         var satUsedNow = (eng === "pell_l05" && vis.primeCount) ? vis.primeCount : vis.list.length;
-        var ancQ = { strandL: anc.strandL, strandR: anc.strandR, strandLHist: anc.strandLHist || [], strandRHist: anc.strandRHist || [], strandMinusHist: anc.strandMinusHist || [], strandPlusHist: anc.strandPlusHist || [], recentPrimes: vis.list.slice(-8), mrs: anc.lastMrs || 1, drift: anc.lastDrift || 0, slips: anc.consecSlips || 0, dcZ2: curDcZ2, dc4Int: curDcPermil, satUsed: satUsedNow, satCap: satCap, satPermil: Math.trunc((satUsedNow * 1000) / Math.max(1, satCap)), intErr: anc.intErr || 0, anchorSubId: anc.primeSubId || 12, rimRailSign: anc.railSign || 0, l05RailIdx: typeof anc.l05RailIdx === "number" ? anc.l05RailIdx : -1, targetSign: qSt ? qSt.targetSign : undefined, chiralVel: qSt ? qSt.chiralVel : undefined, lastSign: qSt ? qSt.lastSign : undefined, zeroStreak: qSt ? qSt.zeroStreak : undefined };
+        var ancQ = { strandL: anc.strandL, strandR: anc.strandR, strandLHist: anc.strandLHist || [], strandRHist: anc.strandRHist || [], strandMinusHist: anc.strandMinusHist || [], strandPlusHist: anc.strandPlusHist || [], recentPrimes: vis.list.slice(-8), mrs: anc.lastMrs || 1, drift: anc.lastDrift || 0, slips: anc.consecSlips || 0, dcZ2: curDcZ2, dc4Int: curDcPermil, satUsed: satUsedNow, satCap: satCap, satPermil: Math.trunc((satUsedNow * 1000) / Math.max(1, satCap)), intErr: anc.intErr || 0, anchorSubId: anc.primeSubId || 12, rimRailSign: anc.railSign || 0, l05RailIdx: typeof anc.l05RailIdx === "number" ? anc.l05RailIdx : -1, hotResLen: hotRes.length, targetSign: qSt ? qSt.targetSign : undefined, chiralVel: qSt ? qSt.chiralVel : undefined, lastSign: qSt ? qSt.lastSign : undefined, zeroStreak: qSt ? qSt.zeroStreak : undefined };
         var wDelta = S.computeCoherentWaveDelta(anc.tStep, eng, reqBits, anc.lastDelta || 0, anc.wavePhase, ancQ, vis.map, minSt);
         var fbOffset = (eng === "proth" ? 225 : 256) * u;
         var fbSt = rule === "true_next" ? (anc.tStep + u) : Math.max(minSt, anc.tStep + wDelta + fbOffset);

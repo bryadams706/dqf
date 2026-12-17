@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DQF v12.50 — Modular SISO Register, NafRho &amp; WasmALU Standalone Suite</title>
+  <title>DQF v12.51 — Modular SISO Register, NafRho &amp; WasmALU Standalone Suite</title>
   <style id="dqfSharedCss">
 /* @dqf-shared-css web/dqf_engines.js */
 /* @dqf-page-css web/foundry.html */
@@ -41,7 +41,7 @@
 
     var SUITE_DOC_BUNDLE = D.wire.bundle.unpack(/* @dqf-lz62-bundle-begin */ {
       "siso_core": {
-        "title": "Modular Conjugate SISO Core (v12.50)",
+        "title": "Modular Conjugate SISO Core (v12.51)",
         "l1": "Compiled from 11 single-function SISO bricks in src/ with zero duplicated ALU code and automatic forward/reverse seam verification.",
         "eq": "BigInt == 0  •  ContinuousMath == 0  •  FloatLiteral == 0  •  CEIL_SQ53 = 94,906,265",
         "l3": "Combines siso_bus, z2_alu, zint_wasm (12-function i64 WasmALU + 3-prime ProthNTT), nafrho, l02_tape (2,762 (4,4) preimage tree), lattice_cover (k<=3 set cover), pll_stencil, wire_ecc (direct15 + LZ62 seal), prime_kernel, and ui_studio.",
@@ -92,10 +92,10 @@
     } /* @dqf-lz62-bundle-end */);
 
     var SUBTITLES = {
-      ladder: { f: "Phase-Locked Prime & State Walker", t: "DQF v12.50 Modular SISO — Lean Ladder Walker (WasmALU + NafRho, Antiparallel Duplex & 0x38)" },
-      foundry: { f: "Single Prime Generator & Proof Inspector", t: "DQF v12.50 Modular SISO — Single Prime Foundry (WasmALU + NafRho, Φ120, Φ40 & 0x38)" },
-      vault: { f: "Packet Error Healer, Ledger & 3D Orbit Scope", t: "DQF v12.50 Modular SISO — Vault, Chiral16 ECC & Phase Scope (0x00..0x4D)" },
-      fuzzer: { f: "Automated Multi-Engine Benchmark Harness", t: "DQF v12.50 Modular SISO — Autonomous Matrix Fuzzer (WasmALU)" }
+      ladder: { f: "Phase-Locked Prime & State Walker", t: "DQF v12.51 Modular SISO — Lean Ladder Walker (WasmALU + NafRho, Antiparallel Duplex & 0x38)" },
+      foundry: { f: "Single Prime Generator & Proof Inspector", t: "DQF v12.51 Modular SISO — Single Prime Foundry (WasmALU + NafRho, Φ120, Φ40 & 0x38)" },
+      vault: { f: "Packet Error Healer, Ledger & 3D Orbit Scope", t: "DQF v12.51 Modular SISO — Vault, Chiral16 ECC & Phase Scope (0x00..0x4D)" },
+      fuzzer: { f: "Automated Multi-Engine Benchmark Harness", t: "DQF v12.51 Modular SISO — Autonomous Matrix Fuzzer (WasmALU)" }
     };
 
     var origBoot = S.bootHeaderAndCore;
