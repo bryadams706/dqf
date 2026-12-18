@@ -6,6 +6,7 @@
  * ============================================================================ */
 /* @dqf-import src/siso_bus.js */
 /* @dqf-import src/z2_alu.js */
+/* @dqf-import src/prng_weyl.js */
 /* @dqf-import src/zint_wasm.js */
 /* @dqf-import src/nafrho.js */
 /* @dqf-import src/l02_tape.js */

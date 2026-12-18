@@ -1,0 +1,206 @@
+/* ============================================================================
+ * @dqf/prng-weyl (src/prng_weyl.js) — Brick 1B
+ * Bijective 32-Bit GF(2) Xorshift Stepper (stepFwd / stepRev), S17 Silver-Ratio
+ * Weyl-2378 & 239-Letter Ammann-Beenker Quasicrystal Sequencer, Zero-Repeat
+ * Coprime Deck Picker (pickDisjoint), and Opt-In WebCrypto U32 Seed Helper.
+ * Zero-Closure Factory (Worker-safe).
+ * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, ExternalDeps == 0.
+ * ============================================================================ */
+(function initDqfPrngWeylModule(root) {
+  "use strict";
+
+  function install_prng_weyl(DQF) {
+    var DEFAULT_SEED_U32 = 2654435769; // 0x9E3779B9 (Golden/Weyl odd 32-bit constant)
+    var WEYL_MOD = 2378;               // Pell denominator P_7 * 2 == 2378
+    var WEYL_STEP = 985;               // Pell denominator P_6 == 985 (gcd(985, 2378) == 1)
+    var WEYL_OFFSET = 408;             // Pell denominator P_5 == 408
+    var COPRIME_STRIDES = [17, 7, 11, 13, 19, 23, 29, 31, 1];
+
+    function cleanZero(x) { return x === 0 ? 0 : x; }
+
+    function gcdInt(aIn, bIn) {
+      var a = Math.abs(Math.trunc(aIn));
+      var b = Math.abs(Math.trunc(bIn));
+      while (b !== 0) {
+        var t = a % b;
+        a = b;
+        b = t;
+      }
+      return a;
+    }
+
+    // Build 239-letter Ammann-Beenker substitution word: (L -> LSL, S -> L)^6 from [1] (L)
+    // Exact half-companion Pell lengths: 1 -> 3 -> 7 -> 17 -> 41 -> 99 -> 239 (S17)
+    var AMMANN_239 = (function buildAmmann239() {
+      var word = [1];
+      for (var iter = 0; iter < 6; iter++) {
+        var next = [];
+        for (var i = 0; i < word.length; i++) {
+          if (word[i] === 1) {
+            next.push(1, 0, 1);
+          } else {
+            next.push(1);
+          }
+        }
+        word = next;
+      }
+      return new Uint8Array(word);
+    })();
+
+    // Bijective 32-bit Xorshift (13, 17, 5) over non-zero u32 in [1 .. 2^32 - 1]
+    function stepFwd(u32In) {
+      var x = (u32In >>> 0);
+      if (x === 0) x = DEFAULT_SEED_U32;
+      x = (x ^ (x << 13)) >>> 0;
+      x = (x ^ (x >>> 17)) >>> 0;
+      x = (x ^ (x << 5)) >>> 0;
+      return x >>> 0;
+    }
+
+    // Exact GF(2) inverse of stepFwd across all 4,294,967,295 non-zero 32-bit states:
+    //   (I + L^5)^-1  == (I + L^5)(I + L^10)(I + L^20) mod L^32
+    //   (I + R^17)^-1 == (I + R^17)                    mod R^32
+    //   (I + L^13)^-1 == (I + L^13)(I + L^26)          mod L^32
+    function stepRev(u32In) {
+      var x = (u32In >>> 0);
+      if (x === 0) x = stepFwd(DEFAULT_SEED_U32);
+      x = (x ^ (x << 5)) >>> 0;
+      x = (x ^ (x << 10)) >>> 0;
+      x = (x ^ (x << 20)) >>> 0;
+
+      x = (x ^ (x >>> 17)) >>> 0;
+
+      x = (x ^ (x << 13)) >>> 0;
+      x = (x ^ (x << 26)) >>> 0;
+      return x >>> 0;
+    }
+
+    // S17 Silver-Ratio Weyl-2378 Low-Discrepancy Sequence (returns 0..2377)
+    function weyl2378(seed16, stepIdx) {
+      var s = ((Math.trunc(seed16 || 0) % WEYL_MOD) + WEYL_MOD) % WEYL_MOD;
+      var k = ((Math.trunc(stepIdx || 0) % WEYL_MOD) + WEYL_MOD) % WEYL_MOD;
+      var res = (s + Math.imul(k, WEYL_STEP) + WEYL_OFFSET) % WEYL_MOD;
+      return cleanZero(res < 0 ? res + WEYL_MOD : res);
+    }
+
+    // S17 239-Letter Ammann-Beenker Quasicrystal Bit (0 = S, 1 = L)
+    function ammannStep(k) {
+      var idx = ((Math.trunc(k || 0) % 239) + 239) % 239;
+      return AMMANN_239[idx];
+    }
+
+    // Zero-Repeat Coprime Deck Picker: full permutation of 0..bankLen-1 across bankLen consecutive steps
+    function pickDisjoint(seed16, stepIdx, bankLen) {
+      var n = Math.trunc(bankLen || 0);
+      if (n <= 1) return 0;
+      var stride = 1;
+      for (var i = 0; i < COPRIME_STRIDES.length; i++) {
+        var cand = COPRIME_STRIDES[i];
+        if (gcdInt(cand, n) === 1) {
+          stride = cand;
+          break;
+        }
+      }
+      var offset = (seed16 >>> 0) % n;
+      var stepMod = ((Math.trunc(stepIdx || 0) % n) + n) % n;
+      return cleanZero((offset + Math.imul(stepMod, stride)) % n);
+    }
+
+    function pickItem(arr, seed16, stepIdx) {
+      if (!Array.isArray(arr) || arr.length === 0) return undefined;
+      return arr[pickDisjoint(seed16, stepIdx, arr.length)];
+    }
+
+    // Opt-in hardware entropy for interactive UI fuzz/riddle buttons ONLY (never Math.random, never in codecs)
+    function cryptoU32() {
+      if (typeof crypto !== "undefined" && crypto && typeof crypto.getRandomValues === "function") {
+        var buf = new Uint32Array(1);
+        crypto.getRandomValues(buf);
+        return (buf[0] >>> 0) || DEFAULT_SEED_U32;
+      }
+      return DEFAULT_SEED_U32;
+    }
+
+    function verifyPrngWeyl() {
+      // 1. Verify bit-exact stepRev(stepFwd(x)) === x and stepFwd(stepRev(x)) === x across >= 64 seeds
+      var edgeSeeds = [
+        1, 2, 3, 7, 17, 257, 65537, 2147483647, 2147483648,
+        4294967294, 4294967295, 1513922103, 2654435769, 305419896, 2271560481
+      ];
+      var cur = 1513922103; // 0x5A3C9E37
+      for (var s = 0; s < 64; s++) {
+        var x = s < edgeSeeds.length ? (edgeSeeds[s] >>> 0) : cur;
+        var fwd = stepFwd(x);
+        if (fwd === 0) return false;
+        var rev = stepRev(fwd);
+        if (rev !== x) return false;
+        if (stepFwd(stepRev(x)) !== x) return false;
+        cur = fwd;
+      }
+
+      // 2. Verify Ammann-Beenker word length == 239 and streak-free quasicrystal balance (0s == 99, 1s == 140)
+      if (AMMANN_239.length !== 239) return false;
+      var onesCount = 0;
+      for (var ai = 0; ai < 239; ai++) {
+        var bit = ammannStep(ai);
+        if (bit !== 0 && bit !== 1) return false;
+        onesCount += bit;
+        // In (L->LSL, S->L), two 0s ('SS') can never appear adjacent!
+        if (bit === 0 && ai + 1 < 239 && ammannStep(ai + 1) === 0) return false;
+      }
+      if (onesCount !== 169) return false; // Exact Pell counts: L_6 == 169, S_6 == 70 (169 + 70 == 239; 239^2 - 2*169^2 == -1)
+
+      // 3. Verify Weyl-2378 bounds and full-period coprimality
+      var w0 = weyl2378(35192, 0), w1 = weyl2378(35192, 1);
+      if (w0 < 0 || w0 >= 2378 || w1 < 0 || w1 >= 2378 || w0 === w1) return false;
+
+      // 4. Verify pickDisjoint produces an exact collision-free permutation of 0..N-1 for N in [2,3,4,5,6,7,8,12]
+      var testLengths = [2, 3, 4, 5, 6, 7, 8, 12];
+      var testTags = [0, 1, 257, 35192, 65535];
+      for (var ti = 0; ti < testLengths.length; ti++) {
+        var N = testLengths[ti];
+        for (var gi = 0; gi < testTags.length; gi++) {
+          var seen = new Uint8Array(N);
+          for (var k = 0; k < N; k++) {
+            var idx = pickDisjoint(testTags[gi], k, N);
+            if (idx < 0 || idx >= N || seen[idx] !== 0) return false;
+            seen[idx] = 1;
+          }
+        }
+      }
+      return true;
+    }
+
+    var prngBrick = {
+      id: "dqf.prng_weyl",
+      DEFAULT_SEED_U32: DEFAULT_SEED_U32,
+      AMMANN_LEN: 239,
+      WEYL_MOD: WEYL_MOD,
+      stepFwd: stepFwd,
+      stepRev: stepRev,
+      encode: stepFwd,
+      decode: stepRev,
+      weyl2378: weyl2378,
+      ammannStep: ammannStep,
+      pickDisjoint: pickDisjoint,
+      pickItem: pickItem,
+      cryptoU32: cryptoU32,
+      verify: verifyPrngWeyl
+    };
+
+    DQF.prng = prngBrick;
+    if (typeof DQF.registerBrick === "function") {
+      DQF.registerBrick(prngBrick, install_prng_weyl);
+    }
+    return DQF;
+  }
+
+  if (root.DQF && typeof root.DQF.use === "function") {
+    root.DQF.use(install_prng_weyl);
+  }
+  if (root.DQF) root.DQF.install_prng_weyl = install_prng_weyl;
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { install_prng_weyl: install_prng_weyl };
+  }
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));

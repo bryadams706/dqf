@@ -12,6 +12,7 @@ const vm = require("vm");
 const ROOT = path.resolve(__dirname, "..");
 const { createDQF, install_siso_bus } = require(path.join(ROOT, "src/siso_bus.js"));
 const { install_z2_alu } = require(path.join(ROOT, "src/z2_alu.js"));
+const { install_prng_weyl } = require(path.join(ROOT, "src/prng_weyl.js"));
 const { install_zint_wasm } = require(path.join(ROOT, "src/zint_wasm.js"));
 const { install_nafrho } = require(path.join(ROOT, "src/nafrho.js"));
 const { install_l02_tape } = require(path.join(ROOT, "src/l02_tape.js"));
@@ -29,7 +30,7 @@ function assert(cond, msg) {
 }
 
 // ---- 1. Lightweight 53-Bit-Only Assembly (NO zint_wasm attached!) ----
-const D53 = createDQF([install_z2_alu, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_bare_prose, install_ui_studio]);
+const D53 = createDQF([install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_bare_prose, install_ui_studio]);
 const v53 = D53.verifyAll();
 assert(v53.allOk, "53-bit lightweight brick suite failed: " + JSON.stringify(v53));
 
@@ -54,6 +55,7 @@ console.log("1. Lightweight 53-Bit Stack (0 ZInt) & 94,906,265 Ceiling Interlock
 // ---- 2. Full Multi-Limb SISO Stack (WITH zint_wasm + lattice_cover + wire_ecc) ----
 const DFull = createDQF([
   install_z2_alu,
+  install_prng_weyl,
   install_zint_wasm,
   install_nafrho,
   install_l02_tape,
@@ -100,7 +102,19 @@ const brokenPipe = DFull.pipe("test.faulty_pipeline", [
 ]);
 const trBroken = brokenPipe.trace([DFull.zint.fromNum(17), DFull.zint.fromNum(4)]);
 assert(!trBroken.ok && trBroken.brokenStage === "faulty_middle_gear", "Seam tracer failed to pinpoint faulty_middle_gear");
-console.log("3. Fractal DQF.pipe Bijection & Seam Fault Pinpointing: PASS");
+// Verify @dqf/prng-weyl bijective 2-hop DQF.pipe composition & Ammann-239 / pickDisjoint invariants
+const prngPipe = DFull.pipe("test.prng_2hop", [DFull.prng, DFull.prng]);
+for (const seed of [1, 17, 257, 65537, 0x5A3C9E37, 0x80000000, 0xFFFFFFFF]) {
+  const trP = prngPipe.trace(seed >>> 0);
+  assert(trP.ok && (trP.output >>> 0) !== (seed >>> 0), "prng_weyl 2-hop bijection trace failed on " + seed);
+}
+assert(DFull.prng.AMMANN_LEN === 239 && DFull.prng.weyl2378(0x8978, 3) < 2378, "prng_weyl S17 sequencer check failed");
+for (const nLen of [2, 3, 4, 5, 6, 7, 8, 12]) {
+  const deck = new Set();
+  for (let k = 0; k < nLen; k++) deck.add(DFull.prng.pickDisjoint(0xE3E8, k, nLen));
+  assert(deck.size === nLen, "pickDisjoint failed permutation check for N=" + nLen);
+}
+console.log("3. Fractal DQF.pipe Bijection, @dqf/prng-weyl GF(2) Inverse & Seam Pinpointing: PASS");
 
 // ---- 4. Zero-Closure Worker Serialization Test ----
 const workerCode = DFull.buildWorkerSource(
@@ -204,7 +218,19 @@ assert(
   !/\b(?:rupture|sacrificial|pursuit)\b/i.test(bpDrift.bareProseText),
   "Bittersweet temporal drift passage emitted violent rupture phrasing: " + bpDrift.topologyAddr + " -> " + bpDrift.bareProseText
 );
-console.log("6. Exhaustive 1-Bit Wire Self-Heal (0xD6, 0xD7, 0xD8, 0xD8-K, 0xD8-B) & S20 Bare-Prose Arc: " + totalBitsHealed + "/" + totalBitsHealed + " (100%)");
+const bpSoloCrowd = DFull.wire.encodeTextToRosetta(
+  "A lone detective infiltrates an abandoned warehouse where gang members and corrupt company workers guard stolen crates. Moving floor by floor, he disables the alarms, confronts the syndicate leader, and secures the evidence before dawn.",
+  "bare_prose"
+);
+assert(
+  !/\b(?:multi-voice|working crew|peer agencies|interconnected group)\b/i.test(bpSoloCrowd.bareProseText) &&
+  !DFull.bareProse.hasCrossSentenceFourgramEcho(bpSoloCrowd.bareProseText),
+  "Solo protagonist vs antagonist crowd misclassified as multi-voice crew or echoed phrase: " + bpSoloCrowd.bareProseText
+);
+for (const sample of [bpJules, bpCoop, bpTragic, bpTransit, bpDrift, bpSoloCrowd]) {
+  assert(!DFull.bareProse.hasCrossSentenceFourgramEcho(sample.bareProseText), "Cross-sentence 4-gram echo in: " + sample.bareProseText);
+}
+console.log("6. Exhaustive 1-Bit Wire Self-Heal (0xD6, 0xD7, 0xD8, 0xD8-K, 0xD8-B) & Zero-Echo Bare Prose: " + totalBitsHealed + "/" + totalBitsHealed + " (100%)");
 
 // ---- 7. Inverse L02 Preimage Census, direct15 48b Wire, Lattice Cover & Build Bundle Seal ----
 const c44 = DFull.l02.expandPreimages(4, 4);
