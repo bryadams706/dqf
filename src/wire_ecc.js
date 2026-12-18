@@ -695,13 +695,23 @@
       var isQuestion = /\?\s*[\x22\x27\u201D\u2019)]*$/.test(clean);
       var firstRaw = rawWords.length ? peelPossessive(stripPunct(rawWords[0])) : { stem: "", poss: false };
       var firstLw = firstRaw.stem.toLowerCase();
-      var isImperative = !isQuestion && !firstRaw.poss && (Boolean(lookupVerb(firstLw, "", false, false)) || firstLw === "please");
+      var firstNextLw = (rawWords.length > 1 && !/[.;:!?,\x22\x27\u201D\u2019)]+$/.test(rawWords[0]))
+        ? peelPossessive(stripPunct(rawWords[1])).stem.toLowerCase()
+        : "";
+      var firstLexHit = (!firstRaw.poss && !CONNECTORS[firstLw] && DQF.lexicon)
+        ? DQF.lexicon.classifyInContext("", firstLw, firstNextLw, { atClauseStart: true })
+        : null;
+      var isImperative = !isQuestion && !firstRaw.poss && (
+        Boolean(lookupVerb(firstLw, "", false, false)) ||
+        Boolean(firstLexHit && firstLexHit.matched && firstLexHit.kind === "verb") ||
+        firstLw === "please"
+      );
       var hasNeg = false, hasCond = false, hasCollab = false;
 
       var visualTokens = [], nouns = [], verbs = [], seq = [];
       var skinCnt = 0, connCnt = 0, modCnt = 0, kernCnt = 0;
       var prevLw = "", prevWasPoss = false, activePrep = "", activeConj = "", lastVerbOp = 0, pendingMod = [];
-      var atClauseStart = true;
+      var atClauseStart = true, clauseHasVerb = false, subjectSeen = false;
 
       for (var i = 0; i < rawWords.length; i++) {
         var orig = rawWords[i];
@@ -714,7 +724,7 @@
         var isPoss = peeled.poss;
         var lw = w.toLowerCase();
         if (!w) {
-          if (clauseBrk) { seq.push({ op: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; prevWasPoss = false; activeConj = ""; atClauseStart = true; }
+          if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; prevWasPoss = false; activeConj = ""; clauseHasVerb = false; subjectSeen = false; atClauseStart = true; }
           continue;
         }
 
@@ -722,28 +732,28 @@
           hasNeg = true; modCnt++;
           var nLbl = lw === "without" ? "without_diverge" : "negate_diverge";
           visualTokens.push({ raw: orig, role: "speech", tag: "DIVERGE: " + nLbl + " [-]" });
-          verbs.push({ src: stripped, kin: "diverge", role: nLbl, sym: "-", gen: "(-7,5)" });
-          seq.push({ op: 15, kind: "verb", kin: "diverge", label: nLbl, src: stripped, sym: "-", prep: activePrep, conj: activeConj, speech: true, word: lw });
+          verbs.push({ src: stripped, kin: "diverge", role: nLbl, subRole: 1, sym: "-", gen: "(-7,5)" });
+          seq.push({ op: 15, subRole: 1, kind: "verb", kin: "diverge", label: nLbl, src: stripped, sym: "-", prep: activePrep, conj: activeConj, speech: true, word: lw });
           activePrep = ""; activeConj = "";
           prevLw = lw; prevWasPoss = false; atClauseStart = false;
-          if (clauseBrk) { seq.push({ op: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; atClauseStart = true; }
+          if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; clauseHasVerb = false; subjectSeen = false; atClauseStart = true; }
           continue;
         }
         if (keepSpeech && COND_WORDS[lw]) {
           hasCond = true; modCnt++;
           var cLbl = lw === "unless" ? "unless_interface" : (lw === "before" ? "before_interface" : (lw === "after" ? "after_interface" : "if_interface"));
           visualTokens.push({ raw: orig, role: "speech", tag: "INTERFACE: " + cLbl + " [|]" });
-          nouns.push({ src: stripped, kin: "interface", role: cLbl, sym: "|", gen: "(12,8)" });
-          seq.push({ op: 9, kind: "noun", kin: "interface", label: cLbl, src: stripped, sym: "|", prep: lw, conj: activeConj, speech: true, word: lw });
-          prevLw = ""; prevWasPoss = false; activePrep = ""; activeConj = ""; pendingMod = []; atClauseStart = false;
-          if (clauseBrk) { seq.push({ op: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); atClauseStart = true; }
+          nouns.push({ src: stripped, kin: "interface", role: cLbl, subRole: 3, sym: "|", gen: "(12,8)" });
+          seq.push({ op: 9, subRole: 3, kind: "noun", kin: "interface", label: cLbl, src: stripped, sym: "|", prep: lw, conj: activeConj, speech: true, word: lw });
+          prevLw = ""; prevWasPoss = false; activePrep = ""; activeConj = ""; pendingMod = []; clauseHasVerb = false; subjectSeen = false; atClauseStart = false;
+          if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); atClauseStart = true; }
           continue;
         }
         if (keepSpeech && WH_WORDS[lw]) {
           isQuestion = true; modCnt++;
           visualTokens.push({ raw: orig, role: "speech", tag: "DAMPER: query_" + lw + " [?]" });
-          verbs.push({ src: stripped, kin: "damper", role: "query_" + lw, sym: "?", gen: "(-4,3)" });
-          seq.push({ op: 14, kind: "verb", kin: "damper", label: "damper_query", src: stripped, sym: "?", prep: "", conj: activeConj, speech: true, word: lw });
+          verbs.push({ src: stripped, kin: "damper", role: "query_" + lw, subRole: 5, sym: "?", gen: "(-4,3)" });
+          seq.push({ op: 14, subRole: 5, kind: "verb", kin: "damper", label: "damper_query", src: stripped, sym: "?", prep: "", conj: activeConj, speech: true, word: lw });
           activeConj = ""; prevLw = lw; prevWasPoss = false; atClauseStart = false;
           continue;
         }
@@ -751,24 +761,57 @@
           hasCollab = true; modCnt++;
           var agLbl = COLLAB_WORDS[lw];
           visualTokens.push({ raw: orig, role: "speech", tag: "ANCHOR: " + agLbl + " [@]" });
-          nouns.push({ src: stripped, kin: "anchor", role: agLbl, sym: "@", gen: "(17,12)" });
-          seq.push({ op: 3, kind: "noun", kin: "anchor", label: agLbl, src: stripped, sym: "@", prep: "", conj: activeConj, agency: true });
-          activeConj = ""; prevLw = lw; prevWasPoss = false; atClauseStart = false;
+          nouns.push({ src: stripped, kin: "anchor", role: agLbl, subRole: 1, sym: "@", gen: "(17,12)" });
+          seq.push({ op: 3, subRole: 1, kind: "noun", kin: "anchor", label: agLbl, src: stripped, sym: "@", prep: "", conj: activeConj, agency: true });
+          subjectSeen = true; activeConj = ""; prevLw = lw; prevWasPoss = false; atClauseStart = false;
           continue;
         }
 
         var perfOrPassAux = (prevLw === "have" || prevLw === "has" || prevLw === "had" || prevLw === "is" || prevLw === "are" || prevLw === "was" || prevLw === "were" || prevLw === "be" || prevLw === "been" || prevLw === "being");
         var isParticipleMod = !isPoss && !perfOrPassAux && lw.length > 4 && lw.slice(-2) === "ed" && hasFollowingNominalHead(rawWords, i) && (DETERMINERS[prevLw] || KEPT_PREPS[prevLw] || lastVerbOp > 0 || pendingMod.length > 0);
+        var nextOrig = (i + 1 < rawWords.length) ? rawWords[i + 1] : "";
+        var nextLw = (!clauseBrk && !subComma && nextOrig) ? peelPossessive(stripPunct(nextOrig)).stem.toLowerCase() : "";
+        var lexHit = (!isParticipleMod && !isPoss && !CONNECTORS[lw] && DQF.lexicon)
+          ? DQF.lexicon.classifyInContext(prevLw, lw, nextLw, {
+              prevWasPoss: prevWasPoss,
+              hasPendingMod: pendingMod.length > 0,
+              passiveAux: perfOrPassAux,
+              atClauseStart: atClauseStart,
+              subjectSeen: subjectSeen,
+              clauseHasVerb: clauseHasVerb
+            })
+          : null;
+
+        if (lexHit && lexHit.matched && lexHit.kind === "verb") {
+          kernCnt++; pendingMod = [];
+          var lvOp = lexHit.op, lvName = lexHit.label, lvMeta = ROS_PRIMITIVES[lvOp];
+          var lvRaw = lexHit.consumedNext ? (orig + " " + nextOrig) : orig;
+          var lvSrc = lexHit.consumedNext ? (stripped + " " + stripPunct(nextOrig)) : stripped;
+          if (lexHit.consumedNext) {
+            i++;
+            endsQ = /\?[\x22\x27\u201D\u2019)]*$/.test(nextOrig);
+            clauseBrk = /[.;:!?][\x22\x27\u201D\u2019)]*$/.test(nextOrig);
+            subComma = /,[\x22\x27\u201D\u2019)]*$/.test(nextOrig);
+          }
+          visualTokens.push({ raw: lvRaw, role: "verb", tag: lvMeta.kin.toUpperCase() + " (" + lvName + ") [" + lvMeta.sym + "]" });
+          verbs.push({ src: lvSrc, kin: lvMeta.kin, role: lvName, subRole: lexHit.subRole, motionId: lexHit.motionId, sym: lvMeta.sym, gen: "(" + lvMeta.gen[0] + "," + lvMeta.gen[1] + ")" });
+          seq.push({ op: lvOp, subRole: lexHit.subRole, kind: "verb", kin: lvMeta.kin, label: lvName, src: lvSrc, sym: lvMeta.sym, prep: activePrep, conj: activeConj, commaAfter: subComma });
+          lastVerbOp = lvOp; clauseHasVerb = true; activePrep = ""; activeConj = ""; prevLw = lw; prevWasPoss = false; atClauseStart = false;
+          if (endsQ && keepSpeech) seq.push({ op: 14, subRole: 5, kind: "verb", kin: "damper", label: "query_latch", sym: "?", queryTail: true });
+          if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; lastVerbOp = 0; clauseHasVerb = false; subjectSeen = false; atClauseStart = true; }
+          continue;
+        }
+
         var vHit = isParticipleMod ? null : lookupVerb(lw, prevLw, prevWasPoss, pendingMod.length > 0);
         if (vHit) {
           kernCnt++; pendingMod = [];
           var vOp = vHit[0], vName = vHit[1], vMeta = ROS_PRIMITIVES[vOp];
           visualTokens.push({ raw: orig, role: "verb", tag: vMeta.kin.toUpperCase() + " (" + vName + ") [" + vMeta.sym + "]" });
-          verbs.push({ src: stripped, kin: vMeta.kin, role: vName, sym: vMeta.sym, gen: "(" + vMeta.gen[0] + "," + vMeta.gen[1] + ")" });
-          seq.push({ op: vOp, kind: "verb", kin: vMeta.kin, label: vName, src: stripped, sym: vMeta.sym, prep: activePrep, conj: activeConj, commaAfter: subComma });
-          lastVerbOp = vOp; activePrep = ""; activeConj = ""; prevLw = lw; prevWasPoss = false; atClauseStart = false;
-          if (endsQ && keepSpeech) seq.push({ op: 14, kind: "verb", kin: "damper", label: "query_latch", sym: "?", queryTail: true });
-          if (clauseBrk) { seq.push({ op: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; lastVerbOp = 0; atClauseStart = true; }
+          verbs.push({ src: stripped, kin: vMeta.kin, role: vName, subRole: 0, sym: vMeta.sym, gen: "(" + vMeta.gen[0] + "," + vMeta.gen[1] + ")" });
+          seq.push({ op: vOp, subRole: 0, kind: "verb", kin: vMeta.kin, label: vName, src: stripped, sym: vMeta.sym, prep: activePrep, conj: activeConj, commaAfter: subComma });
+          lastVerbOp = vOp; clauseHasVerb = true; activePrep = ""; activeConj = ""; prevLw = lw; prevWasPoss = false; atClauseStart = false;
+          if (endsQ && keepSpeech) seq.push({ op: 14, subRole: 5, kind: "verb", kin: "damper", label: "query_latch", sym: "?", queryTail: true });
+          if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; lastVerbOp = 0; clauseHasVerb = false; subjectSeen = false; atClauseStart = true; }
           continue;
         }
         if (!isPoss && CONNECTORS[lw]) {
@@ -777,12 +820,12 @@
           else if (lw === "and" || lw === "or" || lw === "while" || lw === "but") activeConj = lw;
           visualTokens.push({ raw: orig, role: "skin", tag: "(-4,3)? connector" });
           prevLw = lw; prevWasPoss = false; atClauseStart = false;
-          if (endsQ && keepSpeech) seq.push({ op: 14, kind: "verb", kin: "damper", label: "query_latch", sym: "?", queryTail: true });
-          if (clauseBrk) { seq.push({ op: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; pendingMod = []; activeConj = ""; lastVerbOp = 0; atClauseStart = true; }
+          if (endsQ && keepSpeech) seq.push({ op: 14, subRole: 5, kind: "verb", kin: "damper", label: "query_latch", sym: "?", queryTail: true });
+          if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; pendingMod = []; activeConj = ""; lastVerbOp = 0; clauseHasVerb = false; subjectSeen = false; atClauseStart = true; }
           continue;
         }
 
-        var likelyMod = !isPoss && (isParticipleMod || isLikelyAdjectiveOrAdverb(lw));
+        var likelyMod = !isPoss && (isParticipleMod || (lexHit && lexHit.matched && lexHit.kind === "mod") || isLikelyAdjectiveOrAdverb(lw));
         var hasHeadAhead = likelyMod ? hasFollowingNominalHead(rawWords, i) : false;
         var isNounAdjunct = !isPoss && !likelyMod && isNextWordHeadNoun(rawWords, i, orig);
         if ((likelyMod && hasHeadAhead) || isNounAdjunct) {
@@ -793,16 +836,31 @@
           continue;
         }
 
+        if (lexHit && lexHit.matched && lexHit.kind === "phatic") {
+          connCnt++;
+          visualTokens.push({ raw: orig, role: "skin", tag: "(-4,3)? phatic pulse" });
+          prevLw = lw; prevWasPoss = false; atClauseStart = false;
+          if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; clauseHasVerb = false; subjectSeen = false; atClauseStart = true; }
+          continue;
+        }
+
         skinCnt++;
-        if (lookupNounLex(lw)) kernCnt++;
+        var hasLexNoun = Boolean(lexHit && lexHit.matched && lexHit.kind === "noun");
+        if (hasLexNoun || lookupNounLex(lw)) kernCnt++;
         var isProperCap = (!atClauseStart && /^[A-Z]/.test(w)) || isPoss;
-        var nHit = classifyNoun(lw, isProperCap, likelyMod && !hasHeadAhead, activePrep, lastVerbOp);
-        var nOp = nHit[0], nName = nHit[1], nMeta = ROS_PRIMITIVES[nOp];
+        var nHit = (!isProperCap && !(likelyMod && !hasHeadAhead) && hasLexNoun)
+          ? [lexHit.op, lexHit.label, lexHit.subRole]
+          : classifyNoun(lw, isProperCap, likelyMod && !hasHeadAhead, activePrep, lastVerbOp);
+        var nOp = nHit[0], nName = nHit[1];
+        var nSub = nHit[2] !== undefined ? nHit[2] : (nName === "agent_anchor" ? 1 : (nName === "target_anchor" ? 4 : (nName === "group_anchor" ? 5 : 0)));
+        var nMeta = ROS_PRIMITIVES[nOp];
+        subjectSeen = true;
         var compSrc = pendingMod.length ? (pendingMod.join(" ") + " " + stripped) : stripped;
         visualTokens.push({ raw: orig, role: "noun", tag: nMeta.kin + " (" + nName + ") [" + nMeta.sym + "]" });
-        nouns.push({ src: compSrc, kin: nMeta.kin, role: nName, sym: nMeta.sym, gen: "(" + nMeta.gen[0] + "," + nMeta.gen[1] + ")" });
+        nouns.push({ src: compSrc, kin: nMeta.kin, role: nName, subRole: nSub, sym: nMeta.sym, gen: "(" + nMeta.gen[0] + "," + nMeta.gen[1] + ")" });
         seq.push({
           op: nOp,
+          subRole: nSub,
           kind: "noun",
           kin: nMeta.kin,
           label: nName,
@@ -820,8 +878,8 @@
         prevLw = lw;
         prevWasPoss = isPoss;
         atClauseStart = false;
-        if (endsQ && keepSpeech) seq.push({ op: 14, kind: "verb", kin: "damper", label: "query_latch", sym: "?", queryTail: true });
-        if (clauseBrk) { seq.push({ op: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; prevWasPoss = false; atClauseStart = true; }
+        if (endsQ && keepSpeech) seq.push({ op: 14, subRole: 5, kind: "verb", kin: "damper", label: "query_latch", sym: "?", queryTail: true });
+        if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; prevWasPoss = false; clauseHasVerb = false; subjectSeen = false; atClauseStart = true; }
         else if (subComma) { prevLw = ""; prevWasPoss = false; }
       }
 
@@ -912,14 +970,27 @@
           };
       var bareProseText = bpInfo.prose;
 
-      var nibbles = Z.Z1, rotorA = 1, rotorB = 0;
+      var useDualNibble = (mode !== "syracuse_gate");
+      var nibbles = useDualNibble ? Z.Z2 : Z.Z1;
+      var rotorA = 1, rotorB = 0;
       for (var si = 0; si < capped.length; si++) {
         var opId = capped[si].op & 15;
-        nibbles = nibbles.shl(4).add(Z.fromNum(opId));
+        var subId = useDualNibble ? ((capped[si].subRole || 0) & 15) : 0;
+        if (useDualNibble) {
+          nibbles = nibbles.shl(8).add(Z.fromNum((opId << 4) | subId));
+        } else {
+          nibbles = nibbles.shl(4).add(Z.fromNum(opId));
+        }
         var gv = ROS_PRIMITIVES[opId].gen;
         var nextRA = (((rotorA * gv[0] + 2 * rotorB * gv[1]) % 65537) + 65537) % 65537;
         var nextRB = (((rotorA * gv[1] + rotorB * gv[0]) % 65537) + 65537) % 65537;
         rotorA = nextRA; rotorB = nextRB;
+        if (subId > 0) {
+          var sG0 = subId + 2;
+          var sRA = (((rotorA * sG0 + 2 * rotorB) % 65537) + 65537) % 65537;
+          var sRB = (((rotorA + rotorB * sG0) % 65537) + 65537) % 65537;
+          rotorA = sRA; rotorB = sRB;
+        }
       }
       var aTrack = nibbles.shl(1).add(Z.Z1);
       var bTrack = Z.fromNum(rotorA).mulSmall(257).add(Z.fromNum(rotorB));
@@ -1012,35 +1083,76 @@
 
     function decodeKinematicStreamFromAB(aIn, bIn) {
       var a = Z.from(aIn), b = Z.from(bIn);
-      if (!a.isOdd() || a.le(Z.Z1)) return { phaseVerified: false, codes: [], dsl: "", functional: "", kinematic: "" };
-      var nibbles = a.shr(1), codes = [];
-      while (nibbles.gt(Z.Z1)) {
-        codes.push(nibbles.low32() & 15);
-        nibbles = nibbles.shr(4);
+      if (!a.isOdd() || a.le(Z.Z1)) {
+        return { phaseVerified: false, codes: [], subs: [], dsl: "", functional: "", kinematic: "", classified: "" };
+      }
+      var nibbles = a.shr(1);
+      var bl = nibbles.bitLength();
+      var rem4 = bl & 3;
+      var codes = [], subs = [];
+      var Z3 = Z.fromNum(3);
+
+      if (rem4 === 2) {
+        while (nibbles.gt(Z3)) {
+          var byte8 = nibbles.low32() & 255;
+          codes.push((byte8 >>> 4) & 15);
+          subs.push(byte8 & 15);
+          nibbles = nibbles.shr(8);
+        }
+        if (!nibbles.eq(Z.Z2)) {
+          return { phaseVerified: false, codes: [], subs: [], dsl: "", functional: "", kinematic: "", classified: "" };
+        }
+      } else if (rem4 === 1) {
+        while (nibbles.gt(Z.Z1)) {
+          codes.push(nibbles.low32() & 15);
+          subs.push(0);
+          nibbles = nibbles.shr(4);
+        }
+      } else {
+        return { phaseVerified: false, codes: [], subs: [], dsl: "", functional: "", kinematic: "", classified: "" };
       }
       codes.reverse();
+      subs.reverse();
 
-      var rA = 1, rB = 0, dslItems = [], funcItems = [];
+      var rA = 1, rB = 0, dslItems = [], funcItems = [], classItems = [];
+      var Lex = DQF.lexicon;
       for (var i = 0; i < codes.length; i++) {
-        var opId = codes[i], pm = ROS_PRIMITIVES[opId] || ROS_PRIMITIVES[0], gv = pm.gen;
+        var opId = codes[i], subId = subs[i];
+        var pm = ROS_PRIMITIVES[opId] || ROS_PRIMITIVES[0], gv = pm.gen;
         var nA = (((rA * gv[0] + 2 * rB * gv[1]) % 65537) + 65537) % 65537;
         var nB = (((rA * gv[1] + rB * gv[0]) % 65537) + 65537) % 65537;
         rA = nA; rB = nB;
-        if (opId === 0) { dslItems.push(";"); funcItems.push(";"); }
-        else {
+        if (subId > 0) {
+          var sG0 = subId + 2;
+          var sA = (((rA * sG0 + 2 * rB) % 65537) + 65537) % 65537;
+          var sB = (((rA + rB * sG0) % 65537) + 65537) % 65537;
+          rA = sA; rB = sB;
+        }
+        if (opId === 0) {
+          dslItems.push(";");
+          funcItems.push(";");
+          classItems.push(";");
+        } else {
           var kLbl = pm.kin || pm.canon;
-          dslItems.push(kLbl + "(" + pm.sym + ")");
+          var gloss = (Lex && rem4 === 2) ? Lex.reverseGloss(opId, subId) : (pm.kind === "verb" ? kLbl.toUpperCase() : kLbl);
+          var roleTag = (Lex && rem4 === 2) ? Lex.subRoleLabel(opId, subId) : kLbl;
+          dslItems.push(roleTag + "(" + pm.sym + ")");
           funcItems.push(pm.kind === "verb" ? kLbl.toUpperCase() : kLbl.replace(/_/g, " "));
+          classItems.push(pm.kind === "verb" ? gloss : ("[" + gloss + " " + pm.sym + "]"));
         }
       }
       var expB = Z.fromNum(rA).mulSmall(257).add(Z.fromNum(rB));
       var kinJoined = funcItems.join(" ").replace(/\s+;/g, ";");
+      var clsJoined = classItems.join(" ").replace(/\s+;/g, ";");
       return {
         phaseVerified: expB.eq(b),
+        dualNibble: rem4 === 2,
         codes: codes,
+        subs: subs,
         dsl: dslItems.join(" -> ").replace(/-> ; ->/g, " ; "),
         functional: kinJoined,
-        kinematic: kinJoined
+        kinematic: kinJoined,
+        classified: clsJoined
       };
     }
 

@@ -20,6 +20,7 @@ const { install_lattice_cover } = require(path.join(ROOT, "src/lattice_cover.js"
 const { install_vec_expr } = require(path.join(ROOT, "src/vec_expr.js"));
 const { install_pll_stencil } = require(path.join(ROOT, "src/pll_stencil.js"));
 const { install_lz62_bundle } = require(path.join(ROOT, "src/lz62_bundle.js"));
+const { install_kinematic_lexicon } = require(path.join(ROOT, "src/kinematic_lexicon.js"));
 const { install_bare_prose } = require(path.join(ROOT, "src/bare_prose.js"));
 const { install_wire_ecc } = require(path.join(ROOT, "src/wire_ecc.js"));
 const { install_prime_kernel } = require(path.join(ROOT, "src/prime_kernel.js"));
@@ -30,7 +31,7 @@ function assert(cond, msg) {
 }
 
 // ---- 1. Lightweight 53-Bit-Only Assembly (NO zint_wasm attached!) ----
-const D53 = createDQF([install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_bare_prose, install_ui_studio]);
+const D53 = createDQF([install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_kinematic_lexicon, install_bare_prose, install_ui_studio]);
 const v53 = D53.verifyAll();
 assert(v53.allOk, "53-bit lightweight brick suite failed: " + JSON.stringify(v53));
 
@@ -63,6 +64,7 @@ const DFull = createDQF([
   install_vec_expr,
   install_pll_stencil,
   install_lz62_bundle,
+  install_kinematic_lexicon,
   install_bare_prose,
   install_wire_ecc,
   install_prime_kernel,
@@ -175,6 +177,21 @@ for (const mode of ["syracuse_gate", "kinematic_uleb", "kinematic_text", "bare_p
 const bpPipe = DFull.pipe("test.bare_prose_l02", [DFull.bareProse, DFull.l02]);
 const bpTrace = bpPipe.trace({ tier: 2, circuit: "P6", vessel: "C", terminal: "T2", verbCodes: [3, 15, 5] });
 assert(bpTrace.ok, "dqf.bare_prose -> dqf.l02 composite DQF.pipe trace failed");
+
+const lexPipe = DFull.pipe("test.kinematic_lexicon_codec", [DFull.lexicon]);
+const lexTrace = lexPipe.trace({ tap: 4, nounOp: 4, verbOp: 15, motionId: 5, subRole: 2, topoMask: 12, castFlag: 3 });
+assert(lexTrace.ok, "dqf.kinematic_lexicon SISO codec trace failed");
+const dualSpec = DFull.wire.unpackAnyWireBytes(DFull.wire.hexToBytes(DFull.wire.encodeTextToRosetta(spec, "kinematic_uleb").hexWire));
+const gateSpec = DFull.wire.unpackAnyWireBytes(DFull.wire.hexToBytes(DFull.wire.encodeTextToRosetta(spec, "syracuse_gate").hexWire));
+assert(
+  dualSpec.stream.dualNibble === true &&
+  dualSpec.stream.phaseVerified === true &&
+  dualSpec.stream.classified.includes("UNLATCH") &&
+  dualSpec.stream.classified.includes("[ceiling-limit |]") &&
+  gateSpec.stream.dualNibble === false &&
+  gateSpec.stream.phaseVerified === true,
+  "Dual-nibble 2(mod 4) vs legacy 1(mod 4) kinematic stream parity failed: " + JSON.stringify(dualSpec.stream)
+);
 const bpJules = DFull.wire.encodeTextToRosetta(
   "Jules's intense 25:17 declaration in Zurich before executing $1400 target Marcus, blending pulp justice with menace: The path is beset on all sides.",
   "bare_prose"

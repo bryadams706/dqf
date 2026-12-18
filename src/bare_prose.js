@@ -725,6 +725,9 @@
     }
 
     function mapVerbToMotion(vEntry) {
+      if (vEntry && vEntry.motionId && MOTION_VERBS[vEntry.motionId]) {
+        return MOTION_VERBS[vEntry.motionId];
+      }
       var stem = stemTokenLower(vEntry.src || "");
       if (stem && STEM_TO_MOTION[stem]) return STEM_TO_MOTION[stem];
       var role = String(vEntry.role || "").toLowerCase();
@@ -798,6 +801,13 @@
         if (COMMON_STARTERS[w] && !STEM_TO_MOTION[w]) continue;
         var st = stemTokenLower(w);
         var mv = STEM_TO_MOTION[w] || (st ? STEM_TO_MOTION[st] : "");
+        if (!mv && DQF.lexicon) {
+          var lx = DQF.lexicon.resolveCompositional(w);
+          if (lx.code >= 0) {
+            var ld = DQF.lexicon.decode(lx.code);
+            if ((ld.tap === 3 || ld.tap === 4) && ld.motionId > 0) mv = MOTION_VERBS[ld.motionId];
+          }
+        }
         if (mv && found.indexOf(mv) === -1) found.push(mv);
       }
       return found;
