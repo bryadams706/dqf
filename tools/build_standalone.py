@@ -36,6 +36,7 @@ PAGE_PART_RE = re.compile(
 BUNDLE_RE = re.compile(
     r"/\*\s*@dqf-lz62-bundle-begin\s*\*/(?P<json_body>[\s\S]*?)/\*\s*@dqf-lz62-bundle-end\s*\*/"
 )
+JSON_FILE_RE = re.compile(r"/\*\s*@dqf-json-file\s+(?P<rel>[^\s*]+)\s*\*/")
 SINGLE_WORD_RE = re.compile(r"[A-Za-z0-9_-]{3,20}")
 SHARED_CSS_ARRAY_RE = re.compile(r"var\s+SHARED_CSS\s*=\s*(\[[\s\S]*?\])\s*\.join\(")
 STYLE_TAG_RE = re.compile(r"<style[^>]*>([\s\S]*?)</style>", re.IGNORECASE)
@@ -53,6 +54,9 @@ DEFAULT_TARGETS: List[Tuple[str, str]] = [
 OPTIONAL_LOCAL_TARGETS: List[Tuple[str, str]] = [
     ("research_private/web_vault/templates/rosetta_solver.template.html", "research_private/web_vault/rosetta_solver.html"),
     ("research_private/web_vault/templates/rosetta_solver.template.html", "research_private/rosetta_solver.html"),
+    ("research_private/web_vault/templates/rosetta_solver.template.html", "research_private/web/rosetta_solver.html"),
+    ("../dqf-research/web_vault/templates/rosetta_solver.template.html", "../dqf-research/web_vault/rosetta_solver.html"),
+    ("../dqf-research/web_vault/templates/rosetta_solver.template.html", "../dqf-research/web/rosetta_solver.html"),
 ]
 
 
@@ -266,10 +270,19 @@ def compile_template(
         bundle_stats.append((raw_b, pack_b, saved_bps, tag16))
         return packed_json
 
+    def _replace_json_file(match: re.Match[str]) -> str:
+        rel = match.group("rel").strip()
+        json_path = (REPO_ROOT / rel).resolve()
+        if not json_path.is_file():
+            raise FileNotFoundError(f"Missing @dqf-json-file asset: {rel} ({json_path})")
+        obj = json.loads(json_path.read_text(encoding="utf-8"))
+        return json.dumps(obj, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+
     compiled = IMPORT_RE.sub(_replace_import, raw_src)
     compiled = SHARED_CSS_RE.sub(_replace_shared_css, compiled)
     compiled = PAGE_PART_RE.sub(_replace_page_part, compiled)
     compiled = BUNDLE_RE.sub(_replace_bundle, compiled)
+    compiled = JSON_FILE_RE.sub(_replace_json_file, compiled)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(compiled, encoding="utf-8")
     return imported, bundle_stats
@@ -279,6 +292,7 @@ def main(argv: List[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Compile modular DQF SISO bricks into standalone deliverables.")
     parser.add_argument("--template", type=str, default="", help="Optional single template path (repo-relative)")
     parser.add_argument("--out", type=str, default="", help="Optional output path (repo-relative)")
+    parser.add_argument("--no-drive-sync", action="store_true", help="Skip automatic mobile/cloud Google Drive HTML sync")
     args = parser.parse_args(argv)
 
     if args.template and args.out:
@@ -289,6 +303,7 @@ def main(argv: List[str] | None = None) -> int:
             if (REPO_ROOT / tpl_rel).exists():
                 pairs.append((tpl_rel, out_rel))
     audit_files: List[pathlib.Path] = [pathlib.Path(__file__).resolve()]
+    compiled_html_outputs: List[pathlib.Path] = []
 
     for tpl_rel, out_rel in pairs:
         tpl_path = (REPO_ROOT / tpl_rel).resolve()
@@ -299,6 +314,8 @@ def main(argv: List[str] | None = None) -> int:
                 audit_files.append(b)
         if out_path not in audit_files:
             audit_files.append(out_path)
+        if out_path.suffix.lower() in {".html", ".htm"} and out_path not in compiled_html_outputs:
+            compiled_html_outputs.append(out_path)
         bundle_msg = ""
         if b_stats:
             tot_raw = sum(s[0] for s in b_stats)
@@ -316,6 +333,14 @@ def main(argv: List[str] | None = None) -> int:
         return 1
 
     print(f"[DQF STATIC AUDIT PASS] {checked} file(s) verified (CORE+UI STRICT): BigInt=0, ContinuousMath=0, FloatLiteral=0, ExternalDeps=0.")
+
+    if not args.no_drive_sync and compiled_html_outputs:
+        try:
+            import sync_drive_html  # noqa: E402
+            sync_drive_html.sync_html_files(compiled_html_outputs)
+        except Exception as exc:
+            print(f"[DQF DRIVE SYNC] Skipped ({exc})", file=sys.stderr)
+
     return 0
 
 
