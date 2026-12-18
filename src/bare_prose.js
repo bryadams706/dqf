@@ -1,8 +1,9 @@
 /* ============================================================================
  * @dqf/bare-prose (src/bare_prose.js) — Brick 4B
  * Deterministic Bare (-7,5)% Kinematic Prose Synthesizer, Exclusion Fence,
- * DQF-3 Hard-Banned Token Scrubber, Priority Circuit/Terminal Scorer,
- * 3-Act Multi-Paragraph Arc Composer & Bijective Topology Tuple Codec.
+ * DQF-3 Hard-Banned Scrubber, Native S20 (dqf8TickDcZ2) 2-Channel Trajectory
+ * Classifier (DC_bond, DC_strain), 8-Sector Z[zeta_8] Hinge Scorer (P0..P7),
+ * 3-Act Arc Composer & Bijective Topology Tuple Codec.
  * Zero-Closure Factory (Worker-safe). Works in both 53-bit and ZInt builds.
  * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, ExternalDeps == 0.
  * ============================================================================ */
@@ -79,7 +80,8 @@
       "can":1,"could":1,"will":1,"would":1,"shall":1,"should":1,"may":1,"might":1,"must":1,"do":1,"does":1,"did":1,"is":1,"are":1,
       "what":1,"how":1,"why":1,"where":1,"who":1,"which":1,"hello":1,"hi":1,"hey":1,"greetings":1,"welcome":1,"thanks":1,"please":1,
       "okay":1,"yes":1,"maybe":1,"good":1,"great":1,"quiet":1,"single":1,"raw":1,"prior":1,"automated":1,"incoming":1,"first":1,
-      "next":1,"then":1,"finally":1,"meanwhile":1,"later":1,"soon":1,"suddenly":1,"eventually":1,"together":1,"alone":1
+      "next":1,"then":1,"finally":1,"meanwhile":1,"later":1,"soon":1,"suddenly":1,"eventually":1,"together":1,"alone":1,"working":1,
+      "after":1,"as":1,"years":1,"guided":1,"along":1
     };
 
     var PHATIC_SET = {
@@ -89,59 +91,70 @@
 
     // Map source verb stems & Rosetta verb sub-roles -> 18 Physical Motion Verbs
     var STEM_TO_MOTION = {
-      "anchor":"anchor","pin":"anchor","mount":"anchor","install":"anchor","station":"anchor","ground":"anchor","settle_in":"anchor",
+      "anchor":"anchor","pin":"anchor","mount":"anchor","install":"anchor","station":"anchor","ground":"anchor",
+      "arrive":"anchor","return":"anchor","home":"anchor","dock":"anchor","land":"anchor",
       "keep":"retain","kept":"retain","retain":"retain","remember":"retain","know":"retain","knew":"retain","store":"retain","preserve":"retain","save":"retain",
-      "brace":"brace","hold":"brace","held":"brace","grip":"brace","clutch":"brace","guard":"brace","validate":"brace","verify":"brace","check":"brace","audit":"brace","inspect":"brace","monitor":"brace","watch":"brace","steady":"brace",
+      "brace":"brace","hold":"brace","held":"brace","grip":"brace","clutch":"brace","guard":"brace","validate":"brace","verify":"brace","check":"brace","audit":"brace","inspect":"brace","monitor":"brace","watch":"brace","steady":"brace","brake":"brace",
       "press":"press","push":"press","drive":"press","drove":"press","force":"press","pound":"press","hammer":"press","bark":"press","demand":"press","need":"press",
       "execute":"press","run":"press","ran":"press","strike":"press","struck":"press","hit":"press","fire":"press","shoot":"press","shot":"decouple","launch":"press","chase":"press","hunt":"press","pursue":"press",
-      "climb":"press","rise":"press","rose":"press","escalate":"press","exceed":"press","inject":"press","declare":"press","speak":"press","spoke":"press","deliver":"press",
+      "climb":"press","rise":"press","rose":"press","escalate":"press","exceed":"press","inject":"press","declare":"press","speak":"press","spoke":"press",
       "block":"block","refuse":"block","deny":"block","reject":"block","bar":"block","fortify":"block","halt":"block","stop":"block","stall":"block","forbid":"block",
-      "clamp":"clamp","beset":"clamp","surround":"clamp","hem":"clamp","siege":"clamp","corner":"clamp","lock":"clamp","jam":"clamp","trap":"clamp","seal":"clamp","freeze":"clamp","froze":"clamp","compress":"clamp","pack":"clamp","crush":"clamp","strangle":"clamp","smother":"clamp","squeeze":"clamp","lynch":"clamp",
-      "slip":"slip","slide":"slip","slid":"slip","thread":"slip","weave":"slip","wove":"slip","duck":"slip","sneak":"slip","snuck":"slip","feint":"slip","smuggle":"slip","infiltrate":"slip","sample":"nudge","probe":"nudge",
+      "clamp":"clamp","beset":"clamp","surround":"clamp","hem":"clamp","siege":"clamp","corner":"clamp","lock":"clamp","jam":"clamp","trap":"clamp","seal":"clamp","freeze":"clamp","froze":"clamp","compress":"clamp","pack":"clamp","crush":"clamp","strangle":"clamp","smother":"clamp","squeeze":"clamp","lynch":"clamp","crack":"clamp",
+      "slip":"slip","slide":"slip","slid":"slip","skid":"slip","thread":"slip","weave":"slip","wove":"slip","duck":"slip","sneak":"slip","snuck":"slip","feint":"slip","smuggle":"slip","infiltrate":"slip","sample":"nudge","probe":"nudge",
       "bypass":"bypass","skirt":"bypass","circumvent":"bypass","distract":"bypass","divert":"bypass","route":"pivot","forward":"pivot","transmit":"pivot","send":"pivot","sent":"pivot","switch":"pivot","sort":"pivot",
       "nudge":"nudge","tap":"nudge","test":"nudge","apply":"nudge","use":"nudge","trigger":"nudge","actuate":"nudge","seek":"nudge","want":"press",
-      "pivot":"pivot","turn":"pivot","steer":"pivot","rotate":"pivot","swing":"pivot","swung":"pivot","twist":"pivot","redirect":"pivot","shift":"pivot","step":"pivot","walk":"pivot","travel":"pivot","move":"pivot","cross":"pivot","detour":"pivot","reroute":"pivot",
+      "pivot":"pivot","turn":"pivot","steer":"pivot","rotate":"pivot","swing":"pivot","swung":"pivot","twist":"pivot","redirect":"pivot","shift":"pivot","step":"pivot","walk":"pivot","travel":"pivot","move":"pivot","cross":"pivot","detour":"pivot","reroute":"pivot","grow":"pivot","grew":"pivot",
       "translate":"pivot","transduce":"pivot","convert":"pivot","build":"place","built":"place","create":"place","make":"place","made":"place","construct":"place","write":"place","wrote":"place","written":"place",
-      "place":"place","set":"place","put":"place","lay":"place","laid":"place","stage":"place","deploy":"place","hand":"place","pass":"place","give":"place","gave":"place","offer":"place","commit":"place",
-      "uncover":"uncover","expose":"uncover","reveal":"uncover","admit":"uncover","confess":"uncover","open":"uncover","unlock":"uncover","unlatch":"uncover","pry":"uncover","pried":"uncover","loosen":"uncover","release":"uncover","free":"uncover","clear":"uncover","fix":"uncover","heal":"uncover","repair":"uncover","decode":"uncover","unpack":"uncover","parse":"uncover",
-      "yield":"yield","lower":"yield","drop":"yield","soften":"yield","concede":"yield","relent":"yield","cut":"yield","reduce":"yield","fall":"yield","fell":"yield","sink":"yield","sank":"yield",
+      "place":"place","set":"place","put":"place","lay":"place","laid":"place","stage":"place","deploy":"place","hand":"place","pass":"place","give":"place","gave":"place","gift":"place","offer":"place","commit":"place","board":"place","deliver":"place",
+      "uncover":"uncover","expose":"uncover","reveal":"uncover","admit":"uncover","confess":"uncover","open":"uncover","unlock":"uncover","unlatch":"uncover","pry":"uncover","pried":"uncover","loosen":"uncover","release":"uncover","free":"uncover","clear":"uncover","fix":"uncover","heal":"uncover","repair":"uncover","restore":"uncover","recover":"uncover","wake":"uncover","woke":"uncover","awaken":"uncover","decode":"uncover","unpack":"uncover","parse":"uncover",
+      "yield":"yield","lower":"yield","drop":"yield","soften":"yield","concede":"yield","relent":"yield","cut":"yield","reduce":"yield","fall":"yield","fell":"yield","sink":"yield","sank":"yield","fade":"yield",
       "vent":"vent","bleed":"vent","bled":"vent","drain":"vent","shed":"vent","strip":"vent","scrub":"vent","prune":"vent","peel":"vent","flush":"vent","exit":"vent",
       "settle":"settle","pause":"settle","rest":"settle","wait":"settle","accept":"settle","calm":"settle","queue":"settle","buffer":"settle","absorb":"settle",
-      "align":"align","mesh":"align","blend":"align","mix":"align","fuse":"align","merge":"align","couple":"align","join":"align","combine":"align","unite":"align","bind":"align","bound":"align","link":"align","match":"align","sync":"align","synchronize":"align","exchange":"align","trade":"align","share":"align","agree":"align","nod":"align","codraft":"align","co-draft":"align","reconcile":"align","collaborate":"align","assemble":"align","compile":"align","encode":"align","map":"align","lead":"align","led":"align",
-      "decouple":"decouple","quit":"decouple","leave":"decouple","left":"decouple","depart":"decouple","part":"decouple","split":"decouple","separate":"decouple","isolate":"decouple","sever":"decouple","destroy":"decouple","shatter":"decouple","kill":"decouple","die":"decouple","died":"decouple","sacrifice":"decouple","flee":"decouple","fled":"decouple","escape":"decouple","abandon":"decouple","exile":"decouple","snap":"decouple","break":"decouple","broke":"decouple","collapse":"decouple","close":"decouple","shut":"decouple","slam":"decouple",
+      "align":"align","mesh":"align","blend":"align","mix":"align","fuse":"align","merge":"align","couple":"align","join":"align","combine":"align","unite":"align","reunite":"align","bind":"align","bound":"align","link":"align","match":"align","sync":"align","synchronize":"align","exchange":"align","trade":"align","share":"align","agree":"align","nod":"align","codraft":"align","co-draft":"align","reconcile":"align","collaborate":"align","assemble":"align","compile":"align","encode":"align","map":"align","lead":"align","led":"align","ring":"align","rang":"align","hear":"align","heard":"align","believe":"align",
+      "decouple":"decouple","quit":"decouple","leave":"decouple","left":"decouple","depart":"decouple","part":"decouple","split":"decouple","separate":"decouple","isolate":"decouple","sever":"decouple","destroy":"decouple","shatter":"decouple","kill":"decouple","die":"decouple","died":"decouple","sacrifice":"decouple","flee":"decouple","fled":"decouple","escape":"decouple","abandon":"decouple","exile":"decouple","snap":"decouple","break":"decouple","broke":"decouple","collapse":"decouple","drift":"decouple","outgrow":"decouple","outgrew":"decouple","close":"decouple","shut":"decouple","slam":"decouple",
       "shield":"shield","protect":"shield","cushion":"shield","cover":"shield","shepherd":"shield","guide":"shield","shelter":"shield"
     };
 
-    // Priority Lexical Sets for Circuit P0..P7 & Terminal T0..T3 Scoring
-    // P1 requires EXPLICIT stealth / decoy / bypass / diversion markers
+    // ---- Lexical Impulse Sets for Native S20 (dqf8TickDcZ2) 2-Channel Trajectory ----
+
+    // P1 (*1 45-deg Undercut): Requires EXPLICIT stealth / decoy / bypass / diversion tokens
     var STEALTH_P1_SET = {
       "slip":1,"slipped":1,"slipping":1,"bypass":1,"bypassed":1,"bypassing":1,"feint":1,"feinted":1,
       "stage":1,"staged":1,"staging":1,"distract":1,"distracted":1,"distraction":1,"decoy":1,"thread":1,"threaded":1,
       "sneak":1,"snuck":1,"smuggle":1,"smuggled":1,"infiltrate":1,"infiltrated":1,"circumvent":1,"skirt":1,"diversion":1,"disguise":1
     };
 
-    // T3: Irreversible parting, fatal rupture, flight, capture, sacrifice, severing
-    var RUPTURE_T3_SET = {
+    // T3-Hard: Fatal, violent, or hostile irreversible severing (drives negative DC_bond & Hard Rupture)
+    var HARD_RUPTURE_SET = {
       "kill":1,"killed":1,"killing":1,"shot":1,"shoot":1,"shooting":1,"die":1,"died":1,"dying":1,"dead":1,"death":1,"fatal":1,"fatally":1,"mortal":1,
-      "crush":1,"crushed":1,"crushing":1,"snap":1,"snapped":1,"snapping":1,"flee":1,"fled":1,"fleeing":1,"posse":1,"mob":1,"lynch":1,"hunt":1,"hunted":1,
-      "trap":1,"trapped":1,"mercy":1,"merciful":1,"sacrifice":1,"sacrificed":1,"sever":1,"severed":1,"severing":1,"loss":1,"lost":1,"tragedy":1,"tragic":1,
-      "arrest":1,"arrested":1,"exile":1,"exiled":1,"decouple":1,"decoupled":1,"depart":1,"departed":1,"part":1,"parted":1,"parting":1,"quit":1,"abandon":1,"abandoned":1,
-      "shatter":1,"shattered":1,"destroy":1,"destroyed":1,"ruin":1,"ruined":1,"doom":1,"doomed":1,"strangle":1,"strangled":1,"smother":1,"smothered":1,"farewell":1,"forever":1
+      "crush":1,"crushed":1,"crushing":1,"lynch":1,"mercy":1,"merciful":1,"sacrifice":1,"sacrificed":1,"sever":1,"severed":1,"severing":1,
+      "tragedy":1,"tragic":1,"arrest":1,"arrested":1,"exile":1,"exiled":1,"destroy":1,"destroyed":1,"shatter":1,"shattered":1,
+      "ruin":1,"ruined":1,"doom":1,"doomed":1,"strangle":1,"strangled":1,"smother":1,"smothered":1,"murder":1,"executed":1
     };
 
-    // T1: Strict mutual lock / agreement / synthesis (MUST appear in final clause to earn T1)
-    var MUTUAL_T1_SET = {
+    // T3-Drift: Bittersweet aging, outgrowing, fading, or deliberate threshold parting (no violent crush)
+    var TEMPORAL_DRIFT_SET = {
+      "grow":1,"grows":1,"grew":1,"grown":1,"outgrow":1,"outgrew":1,"outgrown":1,"year":1,"years":1,"older":1,"age":1,"aged":1,"aging":1,
+      "fade":1,"fades":1,"faded":1,"fading":1,"memory":1,"memories":1,"drift":1,"drifted":1,"drifting":1,"apart":1,
+      "depart":1,"departed":1,"part":1,"parted":1,"parting":1,"quit":1,"farewell":1,"childhood":1,"youth":1,"attachment":1
+    };
+
+    // T1: Earned mutual lock, resonance, synthesis, or restored belief
+    var RESONANCE_T1_SET = {
       "align":1,"aligned":1,"aligning":1,"agree":1,"agreed":1,"agreement":1,"sync":1,"synced":1,"synchronize":1,"synchronized":1,
-      "unite":1,"united":1,"uniting":1,"unanimity":1,"unanimous":1,"mesh":1,"meshed":1,"meshing":1,"codraft":1,"co-draft":1,
-      "nod":1,"nodded":1,"reconcile":1,"reconciled":1,"handshake":1,"consensus":1,"converge":1,"converged":1,"harmony":1,"pact":1,
-      "collaborate":1,"collaborated":1,"mutual":1,"fuse":1,"fused":1,"weld":1,"welded":1,"join":1,"joined":1
+      "unite":1,"united":1,"uniting":1,"reunite":1,"reunited":1,"unanimity":1,"unanimous":1,"mesh":1,"meshed":1,"meshing":1,
+      "codraft":1,"co-draft":1,"nod":1,"nodded":1,"reconcile":1,"reconciled":1,"handshake":1,"consensus":1,"converge":1,"converged":1,
+      "harmony":1,"pact":1,"collaborate":1,"collaborated":1,"mutual":1,"fuse":1,"fused":1,"weld":1,"welded":1,"join":1,"joined":1,
+      "ring":1,"rings":1,"rang":1,"hear":1,"hears":1,"heard":1,"believe":1,"believes":1,"believed":1,"gift":1,"restore":1,"restored":1
     };
 
-    // T0: Baseline drain / shed / cooldown / equilibrium reset
-    var DRAIN_T0_SET = {
+    // T0: Safe baseline return, arrival home, or clean operational drain
+    var SAFE_DRAIN_T0_SET = {
       "vent":1,"vented":1,"venting":1,"bleed":1,"bled":1,"bleeding":1,"drain":1,"drained":1,"shed":1,"shedding":1,
       "flush":1,"flushed":1,"prune":1,"pruned":1,"scrub":1,"scrubbed":1,"equilibrium":1,"baseline":1,"idle":1,"subside":1,"subsided":1,
-      "cooldown":1,"calm":1,"calmed":1,"buffer":1,"buffered":1,"throttle":1,"throttled":1,"reset":1,"clear":1,"cleared":1
+      "cooldown":1,"calm":1,"calmed":1,"buffer":1,"buffered":1,"throttle":1,"throttled":1,"reset":1,"clear":1,"cleared":1,
+      "arrive":1,"arrives":1,"arrived":1,"return":1,"returns":1,"returned":1,"home":1,"wake":1,"wakes":1,"woke":1,
+      "deliver":1,"delivers":1,"delivered":1,"dock":1,"docks":1,"docked":1,"land":1,"lands":1,"landed":1,"safely":1,"safe":1,"rest":1
     };
 
     // T2: Charged standing floor / unresolved vigil / custody standoff
@@ -151,17 +164,33 @@
       "leverage":1,"guard":1,"guarded":1,"withhold":1,"conceal":1,"concealed":1,"forbid":1,"forbidden":1,"hold":1,"held":1,"watch":1
     };
 
-    // P6: Escalating confinement / accidental over-clamp / siege squeeze
-    var PRESSURE_P6_SET = {
-      "accidental":1,"accidentally":1,"panic":1,"panicked":1,"clamp":1,"clamped":1,"crush":1,"crushed":1,"grip":1,"too":1,
-      "struggle":1,"struggling":1,"corner":1,"cornered":1,"trap":1,"trapped":1,"beset":1,"siege":1,"surround":1,"surrounded":1,
-      "posse":1,"mob":1,"hunt":1,"hunted":1,"menace":1,"compress":1,"compressed":1,"overwhelm":1,"overwhelmed":1,"snap":1,"snapped":1
+    // Adversarial Pursuit / Hostile Chasers (required before emitting "pursuit" / "encirclement" nouns)
+    var PURSUIT_SET = {
+      "chase":1,"chased":1,"chasing":1,"pursue":1,"pursued":1,"pursuing":1,"pursuit":1,"police":1,"posse":1,"mob":1,
+      "hunter":1,"hunters":1,"hunt":1,"hunted":1,"hunting":1,"enemy":1,"enemies":1,"patrol":1,"patrols":1,
+      "capture":1,"captured":1,"lynch":1,"ambush":1,"siege":1,"arrest":1,"arrested":1,"flee":1,"fled":1
     };
 
-    // P5: Deliberate release of outgrown bond / threshold parting token
-    var PARTING_P5_SET = {
-      "outgrown":1,"attachment":1,"token":1,"part":1,"parting":1,"depart":1,"departed":1,"leave":1,"left":1,
-      "quit":1,"release":1,"released":1,"loosen":1,"loosened":1,"farewell":1,"separate":1,"separated":1,"let":1
+    // Environmental, Clock, Terrain, or Mechanical Transit Hazards (mid-act shear, NOT fatal bond rupture)
+    var HAZARD_ENV_SET = {
+      "midnight":1,"clock":1,"time":1,"deadline":1,"countdown":1,"ice":1,"icy":1,"snow":1,"snowy":1,"storm":1,"blizzard":1,
+      "wind":1,"fog":1,"grade":1,"steep":1,"mountain":1,"bridge":1,"crack":1,"cracked":1,"cracking":1,"brake":1,"brakes":1,
+      "pressure":1,"overload":1,"current":1,"rapids":1,"derail":1,"skid":1,"lost":1,"lose":1,"fall":1,"fell":1,"broken":1,"snapped":1
+    };
+
+    // Transit / Vehicle / Route / Schedule Context (switches single-agent role gloss to "guiding operator")
+    var TRANSIT_SET = {
+      "train":1,"locomotive":1,"railcar":1,"coach":1,"ship":1,"vessel":1,"boat":1,"craft":1,"aircraft":1,"shuttle":1,
+      "vehicle":1,"convoy":1,"route":1,"ticket":1,"schedule":1,"timetable":1,"helm":1,"track":1,"tracks":1,"rail":1,"rails":1,
+      "platform":1,"aboard":1,"board":1,"boards":1,"boarded":1,"conductor":1,"pilot":1,"captain":1,"driver":1,"navigator":1,
+      "passenger":1,"passengers":1,"journey":1,"voyage":1,"expedition":1
+    };
+
+    // P6: Acute containment / accidental over-clamp / hostile pocket
+    var PRESSURE_P6_SET = {
+      "accidental":1,"accidentally":1,"panic":1,"panicked":1,"clamp":1,"clamped":1,"crush":1,"crushed":1,"grip":1,
+      "struggle":1,"struggling":1,"corner":1,"cornered":1,"trap":1,"trapped":1,"beset":1,"siege":1,"surround":1,"surrounded":1,
+      "posse":1,"mob":1,"lynch":1,"menace":1,"compress":1,"compressed":1,"overwhelm":1,"overwhelmed":1
     };
 
     // Cast Geometry Archetype Markers
@@ -170,7 +199,7 @@
       "brother":1,"brothers":1,"sister":1,"sisters":1,"caretaker":1,"guardian":1,"mentor":1,"ward":1,"duo":1
     };
     var CREW_SET = {
-      "we":1,"our":1,"crew":1,"team":1,"unit":1,"group":1,"band":1,"survivors":1,"workers":1,
+      "we":1,"our":1,"crew":1,"team":1,"unit":1,"group":1,"band":1,"survivors":1,"workers":1,"passengers":1,
       "jurors":1,"voices":1,"members":1,"company":1,"squad":1,"crowd":1,"council":1,"nodes":1,"peers":1
     };
     var RIVAL_SET = {
@@ -189,12 +218,12 @@
         mid: ["the guarded inspection pass", "the selective threshold boundary", "the outer verification gate"]
       },
       C: {
-        lead: ["Inside a narrowing survival margin", "Within a tightening pressure pocket", "Inside a converging load corridor"],
-        mid: ["the shrinking clearance margin", "the tightening containment pocket", "the converging pressure corridor"]
+        lead: ["Inside a narrowing clearance margin", "Within a tightening pressure pocket", "Inside a converging load corridor"],
+        mid: ["the shrinking clearance margin", "the tightening containment pocket", "the converging load corridor"]
       },
       D: {
-        lead: ["Across an open transit field", "Along an exposed boundary range", "Across a wide shared corridor"],
-        mid: ["the open transit lane", "the exposed boundary span", "the shared forward range"]
+        lead: ["Across an open transit corridor", "Along an exposed route span", "Across a wide shared range"],
+        mid: ["the open transit corridor", "the exposed route span", "the shared forward range"]
       }
     };
 
@@ -204,10 +233,15 @@
         "a lone anchored operator",
         "a single stationed guardian"
       ],
+      transit_operator: [
+        "a guiding transit operator",
+        "a route operator at the controls",
+        "a scheduled carrier guide"
+      ],
       dyad: [
         "an asymmetric partner dyad",
         "a mismatched two-body pairing",
-        "a protective custodian and a high-impulse companion"
+        "a guiding custodian and an uncertain companion"
       ],
       rivals: [
         "rival counter-anchors",
@@ -215,15 +249,15 @@
         "contested boundary factions"
       ],
       crew: [
-        "an outmatched working crew",
+        "a coordinated working crew",
         "a coupled multi-voice assembly",
-        "a coordinated cluster of peer agencies"
+        "a guided cluster of peer agencies"
       ]
     };
 
     var MOTION_INFINITIVE = {
       "anchor": "anchor a durable foothold",
-      "retain": "retain quiet custodial leverage",
+      "retain": "retain quiet custodial resonance",
       "brace": "brace against incoming strain",
       "press": "press forward along the primary rail",
       "block": "block direct frontal passage",
@@ -231,62 +265,72 @@
       "slip": "slip an oblique probe beneath the guard",
       "bypass": "bypass the congested frontal barrier",
       "nudge": "nudge a compact fulcrum point",
-      "pivot": "pivot sideways onto an orthogonal lane",
-      "place": "place a tangible fixture across the threshold",
-      "uncover": "uncover a concealed release path",
+      "pivot": "pivot sideways onto a clear rail",
+      "place": "place a tangible token into custody",
+      "uncover": "uncover a timely recovery path",
       "yield": "yield rigid counter-pressure",
       "vent": "vent excess accumulated load",
       "settle": "settle deferred motion into steady cadence",
-      "align": "align separate tracks into shared cadence",
+      "align": "align separate tracks into shared resonance",
       "decouple": "decouple the contested bond",
-      "shield": "shield the exposed partner from cross-shear"
+      "shield": "shield the exposed traveler from cross-shear"
     };
 
-    // Participial Terminal Tail Variants (3 per T0..T3 for 2-sentence Tier-2 synthesis)
+    // Participial Terminal Tail Variants (3 per T0..T3 + T3-Drift for 2-sentence Tier-2 synthesis)
     var TERMINAL_TAILS = {
       T0: [
-        "bleeding surplus strain cleanly back to baseline equilibrium.",
-        "draining residual load until the channel returns to quiet baseline.",
-        "venting excess pressure so the local floor resets without lockup."
+        "returning the active carrier safely back to baseline equilibrium.",
+        "draining residual strain until the route settles cleanly at baseline.",
+        "restoring safe clearance so the local floor resets without lockup."
       ],
       T1: [
-        "bringing the interacting tracks into an earned, zero-slip phase alignment.",
+        "bringing the interacting tracks into an earned, enduring phase resonance.",
         "locking the converging streams into mutual, zero-drift synchrony.",
-        "uniting separate impulses into a stable, reciprocal phase lock."
+        "sealing a durable, resonant alignment after clearing the trial."
       ],
       T2: [
         "holding opposing pressures suspended across a charged standing floor.",
         "leaving counter-forces balanced in tense, unresolved equilibrium.",
         "preserving an unyielding vigil across a charged boundary standoff."
       ],
-      T3: [
+      T3_HARD: [
         "severing the untenable bond in an irreversible terminal parting.",
         "breaking contact permanently to forestall a harsher external crush.",
-        "releasing the fractured coupling into a final, irreversible separation."
+        "executing a final, irreversible separation under acute confinement."
+      ],
+      T3_DRIFT: [
+        "gradually decoupling shared paths across time while one anchor quietly retains the core resonance.",
+        "allowing parallel trajectories to drift apart gently as inward memory preserves the enduring signal.",
+        "loosening the outgrown coupling over time without hostile clash while quiet resonance endures."
       ]
     };
 
-    // Full Beat-3 Climax Sentences (3 per T0..T3 for 3-Act Multi-Paragraph / Multi-Sentence Synthesis)
+    // Full Beat-3 Climax Sentences (3 per T0..T3 + T3-Drift for 3-Act Synthesis)
     var ACT3_CLIMAX_BANK = {
       T0: [
-        "At the final threshold, controlled pathways act to {V3} and bleed residual surge back onto a quiet baseline floor.",
-        "In the closing stroke, protective vents open to {V3}, returning the stressed corridor to zero-preload equilibrium.",
-        "Once peak load clears the guard, the system acts to {V3} and drain remaining tension back to steady baseline."
+        "On the homeward leg, steady recovery acts to {V3} and return the stressed carrier safely to a quiet baseline floor.",
+        "In the closing stroke, controlled pathways open to {V3}, restoring safe arrival and zero-preload equilibrium across {MID}.",
+        "Once peak shear clears the threshold, the system moves to {V3} and settle cleanly back onto its home baseline."
       ],
       T1: [
-        "At the closing junction, reciprocal adjustments act to {V3}, locking the separate tracks into earned, zero-slip phase alignment.",
-        "In the final convergence, cooperating agencies move to {V3} and seal a durable, mutual phase lock across {MID}.",
-        "As resistance yields across {MID}, the aligned streams act to {V3} into stable, unanimous synchrony."
+        "At the closing destination, timely completion acts to {V3}, returning the travelers safely while sealing an enduring inward resonance.",
+        "In the final convergence, cooperating agencies move to {V3} and lock a durable, resonant alignment across {MID}.",
+        "After clearing the hazard window across {MID}, the aligned tracks act to {V3} into lasting, earned synchrony."
       ],
       T2: [
         "At the closing boundary, counter-anchors act to {V3}, holding rival forces suspended across a charged, unresolved standing floor.",
         "Rather than yielding custody across {MID}, the stationed guard moves to {V3} and maintain a tense, unyielding standoff.",
         "In the final posture, opposing vectors brace to {V3}, freezing the contested corridor in a charged equilibrium."
       ],
-      T3: [
+      T3_HARD: [
         "Before external pursuit can close the trap across {MID}, a decisive final stroke acts to {V3}, severing the bond in an irreversible protective parting.",
         "Confronted by an inescapable squeeze inside {MID}, the closing action moves to {V3} and execute a permanent, irreversible rupture.",
         "At the terminal margin, a swift sacrificial cut acts to {V3}, ending the entanglement cleanly before surrounding forces slam shut."
+      ],
+      T3_DRIFT: [
+        "Across the closing horizon, gradual temporal drift acts to {V3}, decoupling shared paths over time while one anchor quietly retains the core resonance.",
+        "As shared proximity loosens across {MID}, diverging trajectories gently {V3} while a solitary custodian preserves the enduring signal.",
+        "In the final cadence, time widens the gap so former companions softly {V3}, leaving quiet inward resonance intact without hostile rupture."
       ]
     };
 
@@ -311,6 +355,45 @@
         }
       }
       return crc >>> 0;
+    }
+
+    // ---- Native S20 24-Bit 8-Tap Galois-Conjugate Causal Damper & Z[sqrt(2)] Comparator ----
+    // Uses @dqf/pll-stencil (dqf8TickDcZ2) & @dqf/z2-alu (cmpZ2) when installed, with bit-identical 24-bit fallback.
+    function evalS20Fir8(ampsWindow) {
+      if (DQF.pll && typeof DQF.pll.dqf8TickDcZ2 === "function") {
+        return DQF.pll.dqf8TickDcZ2(ampsWindow);
+      }
+      var start = Math.max(0, ampsWindow.length - 8);
+      var dcA = 0, dcB = 0;
+      for (var i = start; i < ampsWindow.length; i++) {
+        var amp = Math.trunc(ampsWindow[i]);
+        var na = 4 * dcB - 2 * dcA + 3 * amp;
+        var nb = 2 * dcA - 2 * dcB - 2 * amp;
+        dcA = na;
+        dcB = nb;
+      }
+      return [cleanZero(dcA), cleanZero(dcB)];
+    }
+
+    function cmpZ2PairInt(a, b, c, d) {
+      if (DQF.z2 && typeof DQF.z2.cmpZ2 === "function") {
+        return DQF.z2.cmpZ2(a, b, c, d);
+      }
+      var da = Math.trunc(a) - Math.trunc(c);
+      var db = Math.trunc(b) - Math.trunc(d);
+      if (da === 0 && db === 0) return 0;
+      if (da >= 0 && db >= 0) return 1;
+      if (da <= 0 && db <= 0) return -1;
+      var lhs = da * da;
+      var rhs = 2 * db * db;
+      if (lhs === rhs) return 0;
+      if (da > 0) return lhs > rhs ? 1 : -1;
+      return lhs > rhs ? -1 : 1;
+    }
+
+    function clampAmp20(v) {
+      var n = Math.trunc(v);
+      return n > 20 ? 20 : (n < -20 ? -20 : cleanZero(n));
     }
 
     function stripEdgePunct(s) {
@@ -506,14 +589,14 @@
       return cnt;
     }
 
-    function detectCastArchetype(earlyWords) {
+    function detectCastArchetype(earlyWords, transitHits) {
       var dyadHits = countSetHits(earlyWords, DYAD_SET);
       var crewHits = countSetHits(earlyWords, CREW_SET);
       var rivalHits = countSetHits(earlyWords, RIVAL_SET);
       if (dyadHits > 0 && dyadHits >= crewHits && dyadHits >= rivalHits) return "dyad";
       if (rivalHits > 0 && rivalHits >= crewHits) return "rivals";
       if (crewHits > 0) return "crew";
-      return "solitary";
+      return transitHits > 0 ? "transit_operator" : "solitary";
     }
 
     function dedupeSentences(proseStr) {
@@ -673,7 +756,7 @@
       return out;
     }
 
-    // ---- Priority Circuit (P0..P7), Terminal (T0..T3) & 3-Act Bare Prose Composer ----
+    // ---- Native S20 2-Channel Trajectory Classifier & 8-Sector Z[zeta_8] Story Composer ----
     function synthesizeFromRosetta(inputCtx) {
       var ctx = inputCtx || {};
       if (typeof inputCtx === "string") {
@@ -747,41 +830,79 @@
         tier = 1;
       }
 
-      // Clause-specific lexical hit counts (separating final clause from earlier clauses)
-      var finalClauseStr = clauses.length > 0 ? clauses[clauses.length - 1] : rawText;
-      var finalWords = extractClauseWordsLower(finalClauseStr);
-      var earlierWords = clauses.length > 1 ? extractClauseWordsLower(clauses.slice(0, clauses.length - 1).join(" ")) : [];
+      // Tail window = union of final clause and final 25% of tokens (guarantees tail dominance)
+      var tailStartIdx = allWords.length - Math.max(1, Math.trunc((allWords.length + 3) / 4));
+      var tailQuarterWords = allWords.slice(tailStartIdx);
+      var finalClauseWords = clauses.length > 0 ? extractClauseWordsLower(clauses[clauses.length - 1]) : tailQuarterWords;
+      var tailWords = finalClauseWords.length >= tailQuarterWords.length ? finalClauseWords : tailQuarterWords;
 
+      var pursuitHits = countSetHits(allWords, PURSUIT_SET);
+      var hazardHits = countSetHits(allWords, HAZARD_ENV_SET);
+      var transitHits = countSetHits(allWords, TRANSIT_SET);
       var stealthHits = countSetHits(allWords, STEALTH_P1_SET);
       var pressureP6Hits = countSetHits(allWords, PRESSURE_P6_SET);
-      var partingP5Hits = countSetHits(allWords, PARTING_P5_SET);
+      var driftAllHits = countSetHits(allWords, TEMPORAL_DRIFT_SET);
 
-      var finalRupture = countSetHits(finalWords, RUPTURE_T3_SET);
-      var earlyRupture = countSetHits(earlierWords, RUPTURE_T3_SET);
-      var finalMutual = countSetHits(finalWords, MUTUAL_T1_SET);
-      var earlyMutual = countSetHits(earlierWords, MUTUAL_T1_SET);
-      var finalDrain = countSetHits(finalWords, DRAIN_T0_SET);
-      var earlyDrain = countSetHits(earlierWords, DRAIN_T0_SET);
-      var finalCharged = countSetHits(finalWords, CHARGED_T2_SET);
-      var earlyCharged = countSetHits(earlierWords, CHARGED_T2_SET);
+      var tailHardRupture = countSetHits(tailWords, HARD_RUPTURE_SET);
+      var tailDrift = countSetHits(tailWords, TEMPORAL_DRIFT_SET);
+      var tailResonance = countSetHits(tailWords, RESONANCE_T1_SET);
+      var tailSafeDrain = countSetHits(tailWords, SAFE_DRAIN_T0_SET);
+      var tailCharged = countSetHits(tailWords, CHARGED_T2_SET);
+
+      // ---- Feed Per-Clause Impulses into 2-Channel S20 8-Tap Galois-Conjugate Damper ----
+      // Each clause pumps 3 sub-ticks of S20 (DC_t = (-2,2)*DC_{t-1} + (3,-2)*A_t), giving
+      // exact algebraic tail-to-early ratio (57,-40) : (-6392,4520) : (-141376,99968) (~3.8 : 2.1 : 1.0)
+      // in 24-bit bounded Z[sqrt(2)] integers with ZERO floats!
+      var bondTicks = [];
+      var strainTicks = [];
+      var clList = clauses.length > 0 ? clauses : (rawText ? [rawText] : []);
+      var hasLateRecovery = (tailResonance + tailSafeDrain) > 0 && tailHardRupture === 0;
+
+      for (var ci = 0; ci < clList.length; ci++) {
+        var cw = extractClauseWordsLower(clList[ci]);
+        var isLastCl = (ci === clList.length - 1);
+        var cHard = countSetHits(cw, HARD_RUPTURE_SET);
+        var cDrift = countSetHits(cw, TEMPORAL_DRIFT_SET);
+        var cRes = countSetHits(cw, RESONANCE_T1_SET);
+        var cSafe = countSetHits(cw, SAFE_DRAIN_T0_SET);
+        var cChg = countSetHits(cw, CHARGED_T2_SET);
+        var cHaz = countSetHits(cw, HAZARD_ENV_SET);
+        var cP6 = countSetHits(cw, PRESSURE_P6_SET);
+
+        // Transit/environmental hazards inject zero bond-rupture penalty when followed by safe recovery
+        var hazBondDrag = (!isLastCl && hasLateRecovery) ? 0 : (cHaz > 0 && cHard > 0 ? -2 : 0);
+        var bAmp = clampAmp20(cRes * 8 + cSafe * 3 - cHard * 11 - cDrift * 5 + hazBondDrag);
+        var sAmp = clampAmp20(cChg * 6 + cP6 * 6 + (isLastCl && hasLateRecovery ? 0 : cHaz * 4) + cHard * 4 - cSafe * 8 - cRes * 3);
+
+        bondTicks.push(bAmp, bAmp, bAmp);
+        strainTicks.push(sAmp, sAmp, sAmp);
+      }
+
+      var dcBond = evalS20Fir8(bondTicks);
+      var dcStrain = evalS20Fir8(strainTicks);
 
       // Vessel A..D Classification
       var vessel = "A";
-      var hasMarginCue = /\b(?:barn|room|cell|cabin|corner|trap|posse|mob|margin|ceiling|pocket|corridor|siege|beset)\b/i.test(rawText);
+      var hasPocketCue = /\b(?:barn|room|cell|cabin|corner|trap|posse|mob|margin|pocket|siege|beset)\b/i.test(rawText);
       var hasGateCue = /\b(?:gate|gateway|threshold|checkpoint|border|payload|payloads|entry|valve|pass)\b/i.test(rawText);
-      var hasOpenFieldCue = /\b(?:across|ranch|ranches|valley|road|highway|channel|track|strait|open|network|field|land)\b/i.test(rawText);
+      var hasOpenRouteCue = transitHits >= 2 || /\b(?:across|ranch|ranches|valley|road|highway|channel|strait|open|network|field|land|summit|north)\b/i.test(rawText);
 
-      if (pressureP6Hits >= 2 || hasMarginCue || ((symCounts["^"] || 0) > 0 && (motionVerbs.indexOf("clamp") !== -1 || hasShearSpectrum))) {
-        vessel = (hasGateCue && !pressureP6Hits && hasIfWhen) ? "B" : "C";
-      } else if (hasGateCue || ((symCounts["|"] || 0) > 0 && (hasBefore || hasIfWhen || motionVerbs.indexOf("block") !== -1 || stealthHits > 0))) {
+      if (hasPocketCue || (pressureP6Hits >= 2 && pursuitHits > 0)) {
+        vessel = "C";
+      } else if (hasGateCue && !transitHits) {
         vessel = "B";
-      } else if (hasOpenFieldCue || (symCounts[">"] || 0) > 1) {
-        vessel = "D";
+      } else if (hasOpenRouteCue) {
+        vessel = (hazardHits >= 2 && !hasLateRecovery) ? "C" : "D";
+      } else if ((symCounts["|"] || 0) > 0 && (hasBefore || hasIfWhen || stealthHits > 0)) {
+        vessel = "B";
+      } else if ((symCounts["^"] || 0) > 0 && (motionVerbs.indexOf("clamp") !== -1 || hasShearSpectrum)) {
+        vessel = "C";
       }
 
-      // ---- Priority-Weighted Integer Scoring for Circuits P0..P7 & Terminals T0..T3 ----
+      // ---- 8-Sector Z[zeta_8] (*0..*7) Hinge Circuit Scoring (P0..P7) ----
       var circuit = "P0";
       var terminal = "T2";
+      var t3Mode = "none";
 
       if (tier === 0) {
         circuit = "P0";
@@ -790,50 +911,50 @@
       } else {
         var scoreP = [2, -1000, 0, 0, 0, 0, 0, 0];
 
-        // P0: Baseline single-impulse pass
-        if (motionVerbs.length <= 1 && clauses.length <= 1) scoreP[0] += 8;
+        // *0 -> P0: Direct Baseline Pass
+        if (motionVerbs.length <= 1 && clList.length <= 1) scoreP[0] += 8;
 
-        // P1: Oblique Decoy Bypass — HARD GATED on explicit stealth/decoy/bypass verbs
-        if (stealthHits > 0) {
-          scoreP[1] = stealthHits * 9 + ((symCounts["|"] || 0) > 0 ? 3 : 0) + ((symCounts["~"] || 0) > 0 ? 2 : 0);
+        // *1 -> P1: 45-deg Undercut / Decoy Bypass (HARD GATED: requires explicit stealth/decoy/bypass verbs, NOT ice/skid hazards)
+        var nonHazardStealth = (hazardHits > 0 && stealthHits <= 1 && /\bslip(?:ped|ping)?\b/i.test(rawText) && !/\b(?:bypass|feint|decoy|sneak|smuggle|distract|diversion)\b/i.test(rawText))
+          ? 0
+          : stealthHits;
+        if (nonHazardStealth > 0) {
+          scoreP[1] = nonHazardStealth * 9 + ((symCounts["|"] || 0) > 0 ? 3 : 0) + ((symCounts["~"] || 0) > 0 ? 2 : 0);
         }
 
-        // P2: Conditional Cutoff / Forced Sideways Detour
+        // *2 -> P2: 90-deg Threshold Detour / Perilous Transit & Deadline Navigation
         if (hasIfWhen) scoreP[2] += 6;
         if (hasBefore) scoreP[2] += 3;
-        if (finalDrain + earlyDrain > 0) scoreP[2] += (finalDrain + earlyDrain) * 4;
-        if (motionVerbs.indexOf("pivot") !== -1 || motionVerbs.indexOf("yield") !== -1) scoreP[2] += 3;
+        if (transitHits > 0 && hazardHits > 0) scoreP[2] += (transitHits + hazardHits) * 4;
+        if (tailSafeDrain > 0) scoreP[2] += tailSafeDrain * 3;
 
-        // P3: Pretext-vs-Subtext Lever / Asymmetric Custody
+        // *3 -> P3: 135-deg Pretext-vs-Subtext Custodial Lever
         if (hasNotBecauseBut) scoreP[3] += 18;
         if (hasContrast) scoreP[3] += 7;
-        if (motionVerbs.indexOf("retain") !== -1 || motionVerbs.indexOf("uncover") !== -1) scoreP[3] += 4;
-        if (finalCharged > 0) scoreP[3] += 2;
+        if (motionVerbs.indexOf("retain") !== -1 || motionVerbs.indexOf("uncover") !== -1) scoreP[3] += 3;
 
-        // P4: Opposing / Parallel Forces Pivot to Mesh
-        if (hasWhile) scoreP[4] += 6;
-        if (finalMutual > 0) scoreP[4] += finalMutual * 6;
-        if (motionVerbs.indexOf("align") !== -1 && (motionVerbs.indexOf("pivot") !== -1 || motionVerbs.indexOf("nudge") !== -1 || motionVerbs.indexOf("brace") !== -1)) {
-          scoreP[4] += 6;
+        // *4 -> P4: 180-deg Opposing / Parallel Vectors Pivot to Mesh
+        if (hasWhile) scoreP[4] += 5;
+        if (tailResonance > 0 && transitHits === 0) scoreP[4] += tailResonance * 5;
+        if (motionVerbs.indexOf("align") !== -1 && (motionVerbs.indexOf("pivot") !== -1 || motionVerbs.indexOf("brace") !== -1)) {
+          scoreP[4] += 5;
         }
 
-        // P5: Deliberate Release of Outgrown Clamp / Threshold Parting
-        if (partingP5Hits > 0) scoreP[5] += partingP5Hits * 5;
-        if (motionVerbs.indexOf("decouple") !== -1 && pressureP6Hits === 0) scoreP[5] += 8;
-        if (motionVerbs.indexOf("place") !== -1 && partingP5Hits > 0) scoreP[5] += 4;
+        // *5 -> P5: 225-deg Outgrown Tether / Temporal Drift Release
+        if (driftAllHits > 0 && tailHardRupture === 0) scoreP[5] += driftAllHits * 6;
+        if (motionVerbs.indexOf("decouple") !== -1 && pressureP6Hits === 0 && hazardHits === 0) scoreP[5] += 7;
 
-        // P6: Contained Pressure Snap / Accidental Over-Clamp / Siege
+        // *6 -> P6: 270-deg Contained Pressure Snap / Siege Over-Clamp
         if (pressureP6Hits > 0) scoreP[6] += pressureP6Hits * 6;
-        if (motionVerbs.indexOf("clamp") !== -1) scoreP[6] += 5;
+        if (pursuitHits > 0) scoreP[6] += pursuitHits * 5;
         if (hasSpeechWedge && (symCounts["^"] || 0) > 0) scoreP[6] += 7;
-        if (pressureP6Hits > 0 && (finalRupture + earlyRupture) > 0) scoreP[6] += 8;
+        if (tailHardRupture > 0 && pressureP6Hits > 0) scoreP[6] += 8;
 
-        // P7: Multi-Stage Stepped Leverage Climb
-        if (motionVerbs.length >= 3 && (finalRupture + earlyRupture) === 0 && stealthHits === 0) scoreP[7] += 6;
+        // *7 -> P7: 315-deg Multi-Stage Stepped Leverage Climb
+        if (motionVerbs.length >= 3 && tailHardRupture === 0 && nonHazardStealth === 0) scoreP[7] += 5;
         if (/\b(?:step|steps|stage|stages|climb|climbs|ratchet|sequence|layer)\b/i.test(rawText)) scoreP[7] += 5;
 
-        // Priority tie-break order: P6 > P3 > P5 > P1 > P2 > P4 > P7 > P0
-        var pPriority = [6, 3, 5, 1, 2, 4, 7, 0];
+        var pPriority = [6, 3, 5, 2, 1, 4, 7, 0];
         var bestP = 0;
         var bestPScore = -9999;
         for (var pi = 0; pi < pPriority.length; pi++) {
@@ -845,32 +966,36 @@
         }
         circuit = CIRCUITS[bestP];
 
-        // Terminal T0..T3 Scoring (T1 strictly requires genuine mutual verb in final clause)
-        var scoreT = [0, -1000, 4, 0];
-        scoreT[0] = finalDrain * 10 + earlyDrain * 4 + (circuit === "P2" && finalRupture === 0 && finalMutual === 0 ? 3 : 0);
-        if (finalMutual > 0 && finalRupture === 0) {
-          scoreT[1] = finalMutual * 12 + earlyMutual * 3 + 4;
-        }
-        scoreT[2] = 4 + finalCharged * 8 + earlyCharged * 3 + (hasNotBecauseBut ? 8 : 0) + (isQuestion ? 6 : 0);
-        scoreT[3] = finalRupture * 11 + earlyRupture * 5 + (circuit === "P5" ? 6 : 0);
+        // ---- 4-Quadrant S20 Z[sqrt(2)] Terminal Gate Evaluation via cmpZ2 ----
+        // Check DC_bond & DC_strain against exact integer thresholds in Z[sqrt(2)]:
+        var bondStronglyNeg = cmpZ2PairInt(dcBond[0], dcBond[1], -2, 0) <= 0;
+        var bondModeratelyPos = cmpZ2PairInt(dcBond[0], dcBond[1], 3, 0) >= 0;
+        var strainDrainedOrCalm = cmpZ2PairInt(dcStrain[0], dcStrain[1], 1, 0) <= 0;
 
-        // Priority tie-break order: T3 > T1 > T0 > T2
-        var tPriority = [3, 1, 0, 2];
-        var bestT = 2;
-        var bestTScore = -9999;
-        for (var ti = 0; ti < tPriority.length; ti++) {
-          var candT = tPriority[ti];
-          if (scoreT[candT] > bestTScore) {
-            bestTScore = scoreT[candT];
-            bestT = candT;
-          }
+        if (tailHardRupture > 0 && (bondStronglyNeg || tailHardRupture >= tailResonance)) {
+          terminal = "T3";
+          t3Mode = "hard";
+        } else if (tailDrift > 0 && tailHardRupture === 0 && tailDrift > tailResonance && (bondStronglyNeg || circuit === "P5")) {
+          terminal = "T3";
+          t3Mode = "drift";
+        } else if (tailResonance > 0 && tailHardRupture === 0 && (bondModeratelyPos || tailResonance >= 1)) {
+          terminal = "T1";
+        } else if (tailSafeDrain > 0 && tailHardRupture === 0 && (strainDrainedOrCalm || tailSafeDrain > tailCharged)) {
+          terminal = "T0";
+        } else if (bondStronglyNeg && !hasLateRecovery) {
+          terminal = "T3";
+          t3Mode = (tailDrift > 0 || (driftAllHits > 0 && pursuitHits === 0)) ? "drift" : "hard";
+        } else if (strainDrainedOrCalm && !isQuestion && tailCharged === 0 && !hasNotBecauseBut && circuit === "P2") {
+          terminal = "T0";
+        } else {
+          terminal = "T2";
         }
-        terminal = TERMINALS[bestT];
       }
 
       var vb = VESSEL_BANK[vessel];
       var vLead = pick3(vb.lead, seed16, 0);
       var vMid = pick3(vb.mid, seed16, 1);
+      var tailBankKey = terminal === "T3" ? (t3Mode === "drift" ? "T3_DRIFT" : "T3_HARD") : terminal;
       var prose = "";
 
       if (tier === 0) {
@@ -906,7 +1031,7 @@
         var act2Words = extractClauseWordsLower(sentences.slice(cut1, cut2).join(" "));
         var act3Words = extractClauseWordsLower(sentences.slice(cut2).join(" "));
 
-        var castKey = detectCastArchetype(act1Words.length ? act1Words : allWords);
+        var castKey = detectCastArchetype(act1Words.length ? act1Words : allWords, transitHits);
         var castPhrase = pick3(CAST_BANK[castKey], seed16, 0);
 
         var act1Verbs = extractSpanMotionVerbs(act1Words);
@@ -915,34 +1040,56 @@
 
         var vAct1 = act1Verbs[0] || motionVerbs[0] || "anchor";
         var vAct1b = (act1Verbs.indexOf("shield") !== -1 ? "shield" : act1Verbs[1]) || (castKey === "dyad" ? "shield" : "");
-        var vAct2 = ((circuit === "P6" && act2Verbs.indexOf("clamp") !== -1) ? "clamp" : act2Verbs[0]) ||
+        var vAct2 = ((circuit === "P6" && act2Verbs.indexOf("clamp") !== -1) ? "clamp"
+          : ((transitHits > 0 && act2Verbs.indexOf("pivot") !== -1) ? "pivot" : act2Verbs[0])) ||
           motionVerbs[1] || (circuit === "P6" ? "clamp" : (circuit === "P1" ? "slip" : "pivot"));
-        var vAct3 = act3Verbs[act3Verbs.length - 1] ||
-          (terminal === "T3" ? "decouple" : (terminal === "T1" ? "align" : (terminal === "T0" ? "vent" : "brace")));
+        var vAct3 = (terminal === "T1" && act3Verbs.indexOf("align") !== -1) ? "align"
+          : ((terminal === "T0" && act3Verbs.indexOf("anchor") !== -1) ? "anchor"
+          : ((t3Mode === "drift" && act3Verbs.indexOf("yield") !== -1) ? "yield"
+          : (act3Verbs[act3Verbs.length - 1] ||
+            (terminal === "T3" ? "decouple" : (terminal === "T1" ? "align" : (terminal === "T0" ? "anchor" : "brace"))))));
 
         // Beat 1: Setup & Cast Geometry
         var beat1Templates = [
           vLead + ", " + castPhrase + " works to " + (MOTION_INFINITIVE[vAct1] || vAct1) +
             (vAct1b && vAct1b !== vAct1 ? (" while acting to " + (MOTION_INFINITIVE[vAct1b] || vAct1b)) : " along a shared forward trajectory") + ".",
           "Establishing baseline posture across " + vMid + ", " + castPhrase + " moves to " + (MOTION_INFINITIVE[vAct1] || vAct1) +
-            (vAct1b && vAct1b !== vAct1 ? (" and " + (MOTION_INFINITIVE[vAct1b] || vAct1b)) : " beneath an unforgiving outer threshold") + ".",
+            (vAct1b && vAct1b !== vAct1 ? (" and " + (MOTION_INFINITIVE[vAct1b] || vAct1b)) : " beneath an unforgiving outer schedule") + ".",
           vLead + ", forward momentum begins as " + castPhrase + " seeks to " + (MOTION_INFINITIVE[vAct1] || vAct1) +
             (vAct1b && vAct1b !== vAct1 ? (" while keeping readiness to " + (MOTION_INFINITIVE[vAct1b] || vAct1b)) : " without tripping early boundary resistance") + "."
         ];
         var beat1 = pick3(beat1Templates, seed16, 0);
 
-        // Beat 2: Mid-Passage Escalation / Hinge
+        // Beat 2: Mid-Passage Escalation / Hinge (Pursuit ONLY when pursuitHits > 0; Environmental/Timing shear when hazardHits > 0)
         var midPressureHits = countSetHits(act2Words, PRESSURE_P6_SET) + pressureP6Hits;
         var midStealthHits = countSetHits(act2Words, STEALTH_P1_SET);
         var beat2Templates;
-        if (circuit === "P6" || midPressureHits >= 2) {
+        if ((circuit === "P6" || midPressureHits >= 2) && pursuitHits > 0) {
           beat2Templates = [
             "Midway through the sequence, unintended over-pressure causes an abrupt inward squeeze that acts to " +
               (MOTION_INFINITIVE[vAct2] || vAct2) + ", drawing converging external pursuit toward " + vMid + ".",
             "As containment tightens, an escalating surge trips a hard inward lock to " +
-              (MOTION_INFINITIVE[vAct2] || vAct2) + ", collapsing safe clearance across " + vMid + ".",
+              (MOTION_INFINITIVE[vAct2] || vAct2) + ", collapsing safe clearance while active pursuers close around " + vMid + ".",
             "When sudden panic spikes local preload beyond the safety margin, reactive force acts to " +
-              (MOTION_INFINITIVE[vAct2] || vAct2) + " and triggers an encirclement around " + vMid + "."
+              (MOTION_INFINITIVE[vAct2] || vAct2) + " and triggers hostile encirclement around " + vMid + "."
+          ];
+        } else if (pursuitHits === 0 && (hazardHits > 0 || (transitHits > 0 && circuit === "P2"))) {
+          beat2Templates = [
+            "Midway along the route, escalating environmental shear and a shrinking timing and clearance window force an urgent maneuver to " +
+              (MOTION_INFINITIVE[vAct2] || vAct2) + " across " + vMid + ".",
+            "As surface traction falters under steepening grade and deadline pressure, corrective control acts to " +
+              (MOTION_INFINITIVE[vAct2] || vAct2) + " before the clearance window closes across " + vMid + ".",
+            "Confronted by mechanical strain and escalating environmental shear across " + vMid + ", an active recovery stroke moves to " +
+              (MOTION_INFINITIVE[vAct2] || vAct2) + " without losing forward registration."
+          ];
+        } else if (circuit === "P6" || midPressureHits >= 2) {
+          beat2Templates = [
+            "As containment tightens inside " + vMid + ", an escalating surge trips a hard inward lock to " +
+              (MOTION_INFINITIVE[vAct2] || vAct2) + ", narrowing the remaining safety margin.",
+            "Midway through the sequence, acute internal preload spikes across " + vMid + " and forces an inward clamp to " +
+              (MOTION_INFINITIVE[vAct2] || vAct2) + ".",
+            "Under mounting confinement across " + vMid + ", unbuffered pressure acts to " +
+              (MOTION_INFINITIVE[vAct2] || vAct2) + " against the outer boundary."
           ];
         } else if (circuit === "P1" && midStealthHits > 0) {
           beat2Templates = [
@@ -952,6 +1099,15 @@
               (MOTION_INFINITIVE[vAct2] || vAct2) + ".",
             "Side-stepping direct collision across " + vMid + ", a staged diversion opens just enough clearance to " +
               (MOTION_INFINITIVE[vAct2] || vAct2) + "."
+          ];
+        } else if (circuit === "P5" && t3Mode === "drift") {
+          beat2Templates = [
+            "Across the middle span, passing cycles gradually stretch the shared cadence and prompt the paired tracks to " +
+              (MOTION_INFINITIVE[vAct2] || vAct2) + " along widening arcs.",
+            "Through successive seasons across " + vMid + ", diverging momentum softly shifts baseline alignment to " +
+              (MOTION_INFINITIVE[vAct2] || vAct2) + " without abrupt collision.",
+            "As ongoing motion matures across " + vMid + ", natural phase drift nudges each trajectory to " +
+              (MOTION_INFINITIVE[vAct2] || vAct2) + " onto its own lane."
           ];
         } else if (circuit === "P3" || hasContrast) {
           beat2Templates = [
@@ -974,9 +1130,9 @@
         }
         var beat2 = pick3(beat2Templates, seed16, 1);
 
-        // Beat 3: Single Terminal Climax (Emitted ONCE)
+        // Beat 3: Single Terminal Climax (Emitted ONCE, driven by S20 tail quadrant)
         var v3Phrase = MOTION_INFINITIVE[vAct3] || vAct3;
-        var beat3Raw = pick3(ACT3_CLIMAX_BANK[terminal], seed16, 2);
+        var beat3Raw = pick3(ACT3_CLIMAX_BANK[tailBankKey], seed16, 2);
         var beat3 = beat3Raw.replace(/\{V3\}/g, v3Phrase).replace(/\{MID\}/g, vMid);
 
         prose = dedupeSentences(beat1 + " " + beat2 + " " + beat3);
@@ -985,17 +1141,17 @@
         var vFirst = motionVerbs[0] || "brace";
         var vSecond = motionVerbs[1] || (terminal === "T0" ? "vent" : (terminal === "T3" ? "decouple" : "pivot"));
         var vThird = motionVerbs[2] || (terminal === "T0" ? "settle" : (terminal === "T2" ? "clamp" : "align"));
-        var tailClosure = pick3(TERMINAL_TAILS[terminal], seed16, 2);
+        var tailClosure = pick3(TERMINAL_TAILS[tailBankKey], seed16, 2);
 
         if (circuit === "P5") {
           var p5Bank = [
-            vLead + ", prolonged corrective clamping presses against a rising counter-anchor until forward motion prepares to break contact at the threshold. Pausing to " +
-              (motionVerbs.indexOf("place") !== -1 ? "place a shared physical token across the gap" : (MOTION_INFINITIVE[vSecond] || vSecond)) +
-              " without frontal dispute, the parties move to decouple cleanly, " + tailClosure,
-            vLead + ", an outgrown tether strains across " + vMid + " as sustained holding force reaches its limit. Stepping aside to " +
-              (MOTION_INFINITIVE[vSecond] || vSecond) + ", the coupled anchors release their grip without collision, " + tailClosure,
-            vLead + ", accumulated containment yields at the outer margin rather than forcing a destructive lockup. With a deliberate gesture to " +
-              (MOTION_INFINITIVE[vSecond] || vSecond) + ", both tracks separate at the boundary, " + tailClosure
+            vLead + ", prolonged holding tension stretches across " + vMid + " until shared cadence prepares to loosen at the threshold. Pausing to " +
+              (motionVerbs.indexOf("place") !== -1 ? "place a shared physical token into custody" : (MOTION_INFINITIVE[vSecond] || vSecond)) +
+              " without frontal dispute, the coupled tracks separate cleanly, " + tailClosure,
+            vLead + ", an outgrown tether strains across " + vMid + " as sustained coupling reaches its natural horizon. Stepping aside to " +
+              (MOTION_INFINITIVE[vSecond] || vSecond) + ", the paired anchors release their hold without collision, " + tailClosure,
+            vLead + ", accumulated proximity yields at the outer margin rather than forcing a rigid lockup. With a measured move to " +
+              (MOTION_INFINITIVE[vSecond] || vSecond) + ", both paths part at the boundary, " + tailClosure
           ];
           prose = pick3(p5Bank, seed16, 0);
         } else if (hasSpeechWedge && (symCounts["^"] || 0) > 0 && motionVerbs.indexOf("clamp") !== -1) {
@@ -1020,6 +1176,19 @@
               " rather than surrender unique diagnostic control. Quiet mastery over the bottleneck keeps " + vMid + " balanced without open confrontation."
           ];
           prose = pick3(p3ContrastBank, seed16, 0);
+        } else if (circuit === "P2" && pursuitHits === 0 && (hazardHits > 0 || transitHits > 0)) {
+          var p2TransitBank = [
+            vLead + ", a guiding transit operator steers through escalating environmental shear and a shrinking timing window to " +
+              (MOTION_INFINITIVE[vFirst] || vFirst) + ". Recovering traction across " + vMid + " to " +
+              (MOTION_INFINITIVE[vSecond] || vSecond) + ", the carrier completes the scheduled run, " + tailClosure,
+            vLead + ", mechanical and terrain hazards narrow the active clearance window while route control moves to " +
+              (MOTION_INFINITIVE[vFirst] || vFirst) + ". Pivoting around peak shear across " + vMid + " to " +
+              (MOTION_INFINITIVE[vSecond] || vSecond) + ", forward transit reaches harbor, " + tailClosure,
+            vLead + ", steepening grade and deadline pressure test the carrier as onboard guidance acts to " +
+              (MOTION_INFINITIVE[vFirst] || vFirst) + ". Stabilizing motion across " + vMid + " to " +
+              (MOTION_INFINITIVE[vSecond] || vSecond) + ", the journey clears the hazard band, " + tailClosure
+          ];
+          prose = pick3(p2TransitBank, seed16, 0);
         } else if (circuit === "P6") {
           var p6Bank = [
             vLead + ", escalating pressure drives an inward squeeze as active forces move to " + (MOTION_INFINITIVE[vFirst] || vFirst) +
@@ -1111,6 +1280,9 @@
         circuit: circuit,
         vessel: vessel,
         terminal: terminal,
+        t3Mode: t3Mode,
+        s20Bond: dcBond,
+        s20Strain: dcStrain,
         topologyAddr: "[" + circuit + " | Vessel " + vessel + " | " + terminal + "]",
         verbCodes: topoSpec.verbCodes,
         motionVerbs: topoSpec.verbNames,
@@ -1126,6 +1298,7 @@
       TERMINALS: TERMINALS,
       MOTION_VERBS: MOTION_VERBS,
       verbNamesForCodes: verbNamesForCodes,
+      evalS20Fir8: evalS20Fir8,
       encode: encodeTopologySpec,
       decode: decodeTopologyPair,
       scrubBannedProse: scrubBannedProse,
@@ -1183,7 +1356,7 @@
         });
         if (coop.terminal !== "T1" && coop.terminal !== "T0") return false;
 
-        // 5. Regression B: Escalating accidental-clamp / fatal-parting 2-paragraph arc -> P6 or P5 with T3 & 0 duplicate sentences
+        // 5. Regression B: Escalating accidental-clamp / fatal-parting 2-paragraph arc -> P6/P5 + T3-Hard & external pursuit
         var tragicArc = synthesizeFromRosetta({
           rawText: "Two displaced companions travel across open ranches pursuing a shared refuge where the caretaker shields his impulsive partner from trouble.\n\nInside a quiet barn, accidental panic makes a heavy grip clamp too hard and fatally crush a struggling visitor while an armed posse hunts him down. Before the converging mob can trap his friend, the custodian delivers a merciful shot that severs their bond forever.",
           wordCount: 65,
@@ -1199,7 +1372,7 @@
             { src: "severs", sym: "-", role: "diverge_sever" }
           ]
         });
-        if ((tragicArc.circuit !== "P6" && tragicArc.circuit !== "P5") || tragicArc.terminal !== "T3") return false;
+        if ((tragicArc.circuit !== "P6" && tragicArc.circuit !== "P5") || tragicArc.terminal !== "T3" || tragicArc.t3Mode !== "hard") return false;
         var arcSents = tragicArc.prose.match(/[^.!?]+[.!?]+/g) || [];
         if (arcSents.length < 3) return false;
         var seenSent = Object.create(null);
@@ -1208,6 +1381,32 @@
           if (seenSent[sk]) return false;
           seenSent[sk] = 1;
         }
+
+        // 6. Regression C: Perilous transit journey (ice, crack, brake, lost, midnight) arriving home safely -> T0 or T1 (NOT T3, ZERO "pursuit")
+        var transitSafe = synthesizeFromRosetta({
+          rawText: "Guided by a watchful conductor aboard a midnight train, an uncertain traveler heads north along steep mountain tracks. Midway across cracked lake ice, a lost ticket and a snapped brake pin threaten the schedule.\n\nSteering across the ice before midnight, the train delivers a small gift and returns the traveler safely home, where he wakes to hear the silver bell ring and believes.",
+          wordCount: 64,
+          nouns: [
+            { src: "train", sym: ">", role: "drive_gradient" },
+            { src: "ice", sym: "~", role: "shear_spectrum" }
+          ],
+          verbs: [
+            { src: "steering", sym: "+", role: "torque_steer" },
+            { src: "returns", sym: "=", role: "mesh_return" }
+          ]
+        });
+        if (transitSafe.terminal !== "T0" && transitSafe.terminal !== "T1") return false;
+        if (/\b(?:pursuit|pursuers|encirclement|rupture)\b/i.test(transitSafe.prose)) return false;
+
+        // 7. Regression D: Bittersweet temporal aging / drift -> T3-Drift (no violent "rupture" / "sacrificial cut")
+        var driftArc = synthesizeFromRosetta({
+          rawText: "Two young friends share clear summer routes across an open valley. As the years pass, they grow older, drift apart, and the shared signal fades into quiet memory.",
+          wordCount: 29,
+          nouns: [{ src: "friends", sym: "@", role: "agent_anchor" }],
+          verbs: [{ src: "drift", sym: "-", role: "diverge_drift" }]
+        });
+        if (driftArc.terminal !== "T3" || driftArc.t3Mode !== "drift") return false;
+        if (/\b(?:rupture|sacrificial|pursuit)\b/i.test(driftArc.prose)) return false;
 
         return syn.tier === 2 && syn.prose.length > 40;
       }

@@ -184,7 +184,27 @@ assert(
 );
 const bpTragicSents = (bpTragic.bareProseText.match(/[^.!?]+[.!?]+/g) || []).map((s) => s.trim().toLowerCase());
 assert(bpTragicSents.length >= 3 && new Set(bpTragicSents).size === bpTragicSents.length, "Duplicate sentences detected in 2-paragraph Bare Prose");
-console.log("6. Exhaustive 1-Bit Wire Self-Heal (0xD6, 0xD7, 0xD8, 0xD8-K, 0xD8-B) & Bare-Prose 3-Act Arc: " + totalBitsHealed + "/" + totalBitsHealed + " (100%)");
+
+const bpTransit = DFull.wire.encodeTextToRosetta(
+  "Guided by a watchful conductor aboard a midnight train, a doubtful boy heads north along steep mountain tracks. Midway across cracked lake ice, a lost ticket and a snapped brake pin threaten the schedule.\n\nSteering across the ice before midnight, the train delivers a small gift and returns the passenger safely home, where he wakes to hear the silver bell ring and truly believes.",
+  "bare_prose"
+);
+assert(
+  /\|\s*T[01]\]$/.test(bpTransit.topologyAddr) &&
+  !/\b(?:pursuit|pursuers|encirclement|rupture)\b/i.test(bpTransit.bareProseText),
+  "Perilous transit safe-return passage misrouted or leaked pursuit/rupture: " + bpTransit.topologyAddr + " -> " + bpTransit.bareProseText
+);
+
+const bpDrift = DFull.wire.encodeTextToRosetta(
+  "Two young friends share clear summer routes across an open valley. As the years pass, they grow older, drift apart, and the shared chime fades into quiet memory.",
+  "bare_prose"
+);
+assert(
+  /\|\s*T3\]$/.test(bpDrift.topologyAddr) &&
+  !/\b(?:rupture|sacrificial|pursuit)\b/i.test(bpDrift.bareProseText),
+  "Bittersweet temporal drift passage emitted violent rupture phrasing: " + bpDrift.topologyAddr + " -> " + bpDrift.bareProseText
+);
+console.log("6. Exhaustive 1-Bit Wire Self-Heal (0xD6, 0xD7, 0xD8, 0xD8-K, 0xD8-B) & S20 Bare-Prose Arc: " + totalBitsHealed + "/" + totalBitsHealed + " (100%)");
 
 // ---- 7. Inverse L02 Preimage Census, direct15 48b Wire, Lattice Cover & Build Bundle Seal ----
 const c44 = DFull.l02.expandPreimages(4, 4);
