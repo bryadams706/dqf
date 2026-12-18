@@ -3986,7 +3986,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_lz62_bundle: install_lz62_bundle };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/bare_prose.js (55788 B) */
+/* @dqf-brick src/bare_prose.js (55900 B) */
 (function initDqfBareProseModule(root) {
 "use strict";
 function install_bare_prose(DQF) {
@@ -4184,7 +4184,7 @@ var MOTION_INFINITIVE = {
 "vent": "vent excess accumulated load",
 "settle": "settle deferred motion into steady cadence",
 "align": "align separate tracks into shared cadence",
-"decouple": "decouple the contested bond cleanly",
+"decouple": "decouple the contested bond",
 "shield": "shield the exposed partner from cross-shear"
 };
 var TERMINAL_TAILS = {
@@ -4774,8 +4774,9 @@ var act1Verbs = extractSpanMotionVerbs(act1Words);
 var act2Verbs = extractSpanMotionVerbs(act2Words);
 var act3Verbs = extractSpanMotionVerbs(act3Words);
 var vAct1 = act1Verbs[0] || motionVerbs[0] || "anchor";
-var vAct1b = act1Verbs[1] || (castKey === "dyad" ? "shield" : "");
-var vAct2 = act2Verbs[0] || motionVerbs[1] || (circuit === "P6" ? "clamp" : (circuit === "P1" ? "slip" : "pivot"));
+var vAct1b = (act1Verbs.indexOf("shield") !== -1 ? "shield" : act1Verbs[1]) || (castKey === "dyad" ? "shield" : "");
+var vAct2 = ((circuit === "P6" && act2Verbs.indexOf("clamp") !== -1) ? "clamp" : act2Verbs[0]) ||
+motionVerbs[1] || (circuit === "P6" ? "clamp" : (circuit === "P1" ? "slip" : "pivot"));
 var vAct3 = act3Verbs[act3Verbs.length - 1] ||
 (terminal === "T3" ? "decouple" : (terminal === "T1" ? "align" : (terminal === "T0" ? "vent" : "brace")));
 var beat1Templates = [
