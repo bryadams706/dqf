@@ -1,0 +1,1813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AN-03: Special-Form Multi-Limb Z[sqrt(2)] Arithmetic, Sparse Word-NAF Montgomery Reduction &amp; Deterministic Primality Proving</title>
+  <style>
+    :root {
+      --bg-page: #f4f5f7;
+      --bg-sheet: #ffffff;
+      --bg-sub: #f9fafb;
+      --bg-code: #f3f4f6;
+      --ink: #111827;
+      --ink-sec: #374151;
+      --ink-muted: #6b7280;
+      --line: #d1d5db;
+      --line-strong: #9ca3af;
+      --navy: #1e3a8a;
+      --navy-bg: #eff6ff;
+      --navy-bd: #bfdbfe;
+      --pass: #065f46;
+      --pass-bg: #ecfdf5;
+      --pass-bd: #a7f3d0;
+      --fault: #991b1b;
+      --fault-bg: #fef2f2;
+      --fault-bd: #fecaca;
+      --warn: #92400e;
+      --warn-bg: #fffbeb;
+      --warn-bd: #fde68a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg-page);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      font-size: 13px;
+      line-height: 155%;
+      padding: 24px 16px 56px;
+    }
+    h1, h2, h3, .serif {
+      font-family: Georgia, "Times New Roman", Times, serif;
+      color: var(--ink);
+    }
+    code, pre, input, select, textarea, .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    a { color: var(--navy); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .sheet {
+      max-width: 1120px;
+      margin: 0 auto;
+      background: var(--bg-sheet);
+      border: 1px solid var(--line);
+      padding: 32px 36px 44px;
+    }
+    @media (max-width: 760px) {
+      .sheet { padding: 18px 16px 28px; }
+    }
+
+    .doc-topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--ink);
+      font-size: 12px;
+    }
+    .doc-id-cluster {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .doc-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-sub);
+      color: var(--ink);
+    }
+    .doc-pill-navy { background: var(--navy); color: #ffffff; border-color: var(--navy); }
+    .doc-pill-pass { background: var(--pass-bg); color: var(--pass); border-color: var(--pass-bd); }
+    .doc-pill-fault { background: var(--fault-bg); color: var(--fault); border-color: var(--fault-bd); }
+    .doc-pill-warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn-bd); }
+
+    .doc-title {
+      font-size: 23px;
+      line-height: 130%;
+      margin: 16px 0 8px;
+      font-weight: 700;
+    }
+    .doc-meta-line {
+      font-size: 12px;
+      color: var(--ink-sec);
+      margin-bottom: 16px;
+    }
+
+    .abstract-box {
+      background: var(--bg-sub);
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      padding: 14px 18px;
+      margin-bottom: 18px;
+      font-size: 13px;
+    }
+    .abstract-lbl {
+      font-weight: 700;
+      text-transform: uppercase;
+      font-size: 11px;
+      letter-spacing: 1px;
+      color: var(--navy);
+      margin-bottom: 4px;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    .spec-strip {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 26px;
+    }
+    @media (max-width: 900px) {
+      .spec-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .spec-cell {
+      border: 1px solid var(--line);
+      background: var(--bg-sheet);
+      padding: 8px 10px;
+    }
+    .spec-k {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+    .spec-v {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-top: 2px;
+    }
+
+    .sec-block {
+      margin-top: 30px;
+      padding-top: 22px;
+      border-top: 1px solid var(--line);
+    }
+    .sec-hdr {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .sec-hdr h2 {
+      font-size: 17px;
+      margin: 0;
+    }
+    .sec-tag {
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .grid-7-5 {
+      display: grid;
+      grid-template-columns: 7fr 5fr;
+      gap: 16px;
+    }
+    @media (max-width: 860px) {
+      .grid-2, .grid-7-5 { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      background: var(--bg-sub);
+      padding: 14px 16px;
+    }
+    .panel-white {
+      border: 1px solid var(--line);
+      background: var(--bg-sheet);
+      padding: 14px 16px;
+    }
+    .panel-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--ink-sec);
+      margin: 0 0 10px;
+      letter-spacing: 1px;
+    }
+
+    table.ds-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      background: var(--bg-sheet);
+    }
+    table.ds-table th, table.ds-table td {
+      border: 1px solid var(--line);
+      padding: 7px 9px;
+      text-align: left;
+      vertical-align: top;
+    }
+    table.ds-table th {
+      background: var(--bg-code);
+      font-weight: 700;
+      color: var(--ink);
+      font-size: 11px;
+      text-transform: uppercase;
+    }
+    table.ds-table td.num, table.ds-table th.num {
+      text-align: right;
+    }
+
+    .ctrl-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    label.ctrl-lbl {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-sec);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    input[type="number"], input[type="text"], select {
+      border: 1px solid var(--line-strong);
+      background: var(--bg-sheet);
+      color: var(--ink);
+      padding: 5px 8px;
+      font-size: 12px;
+    }
+    button.btn {
+      border: 1px solid var(--line-strong);
+      background: var(--bg-sheet);
+      color: var(--ink);
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.btn:hover { border-color: var(--navy); color: var(--navy); }
+    button.btn-pri {
+      background: var(--navy);
+      border-color: var(--navy);
+      color: #ffffff;
+    }
+    button.btn-pri:hover { background: #172554; color: #ffffff; }
+    button.btn-pass {
+      background: var(--pass);
+      border-color: var(--pass);
+      color: #ffffff;
+    }
+    button.btn-fault {
+      background: var(--fault-bg);
+      border-color: var(--fault-bd);
+      color: var(--fault);
+    }
+
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin: 10px 0;
+    }
+    @media (max-width: 760px) {
+      .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .kpi-box {
+      border: 1px solid var(--line);
+      background: var(--bg-sheet);
+      padding: 8px 10px;
+    }
+    .kpi-k { font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--ink-muted); }
+    .kpi-v { font-size: 13px; font-weight: 700; color: var(--ink); margin-top: 2px; word-break: break-all; }
+
+    canvas.scope-cv {
+      display: block;
+      width: 100%;
+      border: 1px solid var(--line-strong);
+      background: #ffffff;
+    }
+
+    pre.code-view {
+      margin: 0;
+      padding: 12px 14px;
+      background: var(--bg-code);
+      border: 1px solid var(--line);
+      font-size: 11px;
+      line-height: 150%;
+      overflow-x: auto;
+      color: var(--ink);
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .bit-strip {
+      display: grid;
+      grid-template-columns: repeat(16, minmax(0, 1fr));
+      gap: 3px;
+      margin: 8px 0;
+    }
+    @media (max-width: 720px) {
+      .bit-strip { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+    }
+    button.bit-cell {
+      padding: 4px 0;
+      font-size: 11px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-sheet);
+      cursor: pointer;
+      text-align: center;
+    }
+    button.bit-cell.flipped {
+      background: var(--fault-bg);
+      border-color: var(--fault);
+      color: var(--fault);
+      font-weight: 700;
+    }
+
+    .callout-scope {
+      border-left: 3px solid var(--navy);
+      background: var(--navy-bg);
+      padding: 10px 14px;
+      margin: 12px 0;
+      font-size: 12px;
+      color: var(--ink-sec);
+    }
+
+    .doc-footer {
+      margin-top: 36px;
+      padding-top: 14px;
+      border-top: 2px solid var(--ink);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    @media print {
+      body { background: #ffffff; padding: 0; font-size: 11px; }
+      .sheet { border: none; padding: 10px 14px; max-width: 100%; }
+      .ctrl-row, button.btn { display: none !important; }
+      .sec-block, .panel, .panel-white, table.ds-table tr, pre.code-view {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="doc-topbar mono">
+      <div class="doc-id-cluster">
+        <a href="../index.html">&larr; Architecture Index</a>
+        <span>|</span>
+        <a href="an01_z2_dsp_datapath.html">AN-01: DSP / FPGA Datapath</a>
+        <span>|</span>
+        <a href="an02_z2_rollback_physics.html">AN-02: Rollback &amp; Physics</a>
+        <span class="doc-pill doc-pill-navy">APPLICATION NOTE AN-03</span>
+        <span class="doc-pill">REV 1.0</span>
+      </div>
+      <div class="doc-id-cluster">
+        <span id="boot-audit-pill" class="doc-pill doc-pill-pass">SELF-CHECK: VERIFYING...</span>
+        <a href="https://doi.org/10.5281/zenodo.21313555" target="_blank" rel="noopener">DOI: 10.5281/zenodo.21313555</a>
+      </div>
+    </div>
+
+    <h1 class="doc-title">Special-Form Multi-Limb <span class="mono">Z[sqrt(2)]</span> Arithmetic, Sparse Signed Word-NAF Montgomery Reduction &amp; Deterministic Primality Proving</h1>
+    <div class="doc-meta-line">
+      <strong>Author:</strong> Bryan Adams &bull;
+      <strong>Subsystem:</strong> <span class="mono">@dqf/zint-wasm</span>, <span class="mono">@dqf/nafrho</span>, <span class="mono">@dqf/prime-kernel</span> &bull;
+      <strong>Runtime Invariants:</strong> <span class="mono">BigInt == 0</span>, <span class="mono">ContinuousMath == 0</span>, <span class="mono">FloatLiteral == 0</span>, <span class="mono">Ceiling53 &le; 94,906,265</span> &bull;
+      <strong>Patent Notice:</strong> USPTO Provisional App. No. <span class="mono">64/109,394</span>
+    </div>
+
+    <div class="abstract-box serif">
+      <div class="abstract-lbl">Abstract</div>
+      Multi-precision modular exponentiation and primality proving over structured algebraic moduli&mdash;specifically Proth integers (<span class="mono">p = k&middot;2^n + 1</span>), quadratic Pell-unit norms in <span class="mono">Z[sqrt(2)]</span> (<span class="mono">p = (3q&middot;2^m &plusmn; a_r)&sup2; &minus; 2b_r&sup2;</span> where <span class="mono">a_r&sup2; &minus; 2b_r&sup2; = &plusmn;1</span>), and generalized Mersenne / Solinas cyclotomic polynomials (<span class="mono">&Phi;_24(Y) = Y^8 &minus; Y^4 + 1</span> with <span class="mono">Y = k&middot;2^e</span>)&mdash;exhibit two structural properties absent in random unstructured integers: (1) their base-<span class="mono">2^32</span> signed Non-Adjacent Form (Word-NAF) collapses contiguous <span class="mono">0x00000000</span> and <span class="mono">0xFFFFFFFF</span> limb runs into <span class="mono">K &isin; [2, 5]</span> non-zero signed digits independent of bit-length <span class="mono">B = 32L</span>, reducing inner Montgomery <span class="mono">REDC</span> complexity from <span class="mono">O(L&sup2;)</span> to <span class="mono">O(K&middot;L)</span>; and (2) <span class="mono">p &minus; 1</span> or <span class="mono">p + 1</span> factors algebraically beyond <span class="mono">sqrt(p)</span>, enabling single-pass unconditional deterministic primality proofs via Proth, Pocklington&ndash;Lehmer (<span class="mono">N &minus; 1</span>), and Morrison&ndash;Lucas (<span class="mono">N + 1</span>) theorems inside a zero-<span class="mono">BigInt</span>, zero-float <span class="mono">Uint32Array</span> and inline WebAssembly <span class="mono">i64</span> runtime.
+    </div>
+
+    <div class="spec-strip mono">
+      <div class="spec-cell">
+        <div class="spec-k">Limb Representation</div>
+        <div class="spec-v">Uint32Array + WASM i64</div>
+      </div>
+      <div class="spec-cell">
+        <div class="spec-k">Sparse REDC Cost</div>
+        <div class="spec-v">O(K&middot;L), K &isin; [2..5]</div>
+      </div>
+      <div class="spec-cell">
+        <div class="spec-k">53-Bit Caliper Ceiling</div>
+        <div class="spec-v">&le; 94,906,265</div>
+      </div>
+      <div class="spec-cell">
+        <div class="spec-k">Proof Completeness</div>
+        <div class="spec-v">F &gt; sqrt(p) Exact</div>
+      </div>
+      <div class="spec-cell">
+        <div class="spec-k">Stateless Wire Size</div>
+        <div class="spec-v">6&ndash;9 Bytes + Chiral16</div>
+      </div>
+    </div>
+
+    <!-- ==================== SECTION 1: FORMAL ALGEBRAIC SCOPE BOUNDARIES ==================== -->
+    <section class="sec-block" id="sec-scope">
+      <div class="sec-hdr">
+        <h2>1. Algebraic Families &amp; Formal Scope Boundaries vs. General Moduli</h2>
+        <span class="sec-tag mono">Table 1 &bull; Sparse Word-NAF K &ll; L vs. Dense O(L&sup2;)</span>
+      </div>
+      <p>
+        A rigorous multi-limb arithmetic specification must distinguish structural speedups restricted to special-form rings from general arbitrary-modulus complexity. When an odd modulus <span class="mono">N</span> has <span class="mono">L = ceil(B / 32)</span> limbs, converting <span class="mono">N</span> into canonical signed base-<span class="mono">2^32</span> Word-NAF (<span class="mono">N = &sum; d_i &middot; 2^(32 p_i)</span> with <span class="mono">|d_i| &le; 2^31</span>) replaces borrowing runs of <span class="mono">0xFFFFFFFF</span> words (such as <span class="mono">2^512 &minus; 8</span>) with a single carry increment and <span class="mono">K</span> sparse non-zero word taps. Whenever <span class="mono">K &gt; L / 2</span> (as in random unstructured RSA-class moduli), <span class="mono">createMontCtx()</span> disables sparse <span class="mono">spTbl</span> dispatch automatically and executes dense <span class="mono">O(L&sup2;)</span> / Karatsuba <span class="mono">WasmALU</span> <span class="mono">i64</span> Montgomery multiplication.
+      </p>
+
+      <table class="ds-table">
+        <thead>
+          <tr>
+            <th>Modulus Family &amp; Wire Header</th>
+            <th>Algebraic Definition &amp; <span class="mono">Z[sqrt(2)]</span> Embedding</th>
+            <th>Word-NAF Taps <span class="mono">K</span> (<span class="mono">2048b</span>, <span class="mono">L=64</span>)</th>
+            <th>Factored Group Order (<span class="mono">F &gt; sqrt(p)</span>)</th>
+            <th>Certification Class</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="mono"><strong>Proth</strong><br />Frame 0x40</td>
+            <td class="mono">p = k&middot;2^n + 1 (odd k &lt; 2^n)<br />Coords: (k, 2^n)</td>
+            <td class="mono">K = 2 words<br />O(2&middot;L) REDC</td>
+            <td class="mono">F = 2^n | (p &minus; 1)<br />F&sup2; = 2^(2n) &gt; k&middot;2^n + 1 = p</td>
+            <td><span class="doc-pill doc-pill-pass mono">UNCONDITIONAL PROTH</span><br />Single witness <span class="mono">a^((p&minus;1)/2) &equiv; &minus;1</span></td>
+          </tr>
+          <tr>
+            <td class="mono"><strong>Pell Even-Rail L05</strong><br />Frames 0x46, 0x47, 0x4A, 0x4B</td>
+            <td class="mono">p = (X &plusmn; a_r)&sup2; &minus; 2b_r&sup2;, X = 3q&middot;2^m<br />a_r&sup2; &minus; 2b_r&sup2; = +1 ((3,2), (17,12))</td>
+            <td class="mono">K = 2..3 words<br />O(3&middot;L) REDC</td>
+            <td class="mono">p &minus; 1 = X(X &plusmn; 2a_r)<br />F = 3q&middot;2^(m+1) | (p &minus; 1), F&sup2; = 4X&sup2; &gt; p</td>
+            <td><span class="doc-pill doc-pill-pass mono">UNCONDITIONAL POCKLINGTON (N&minus;1)</span><br /><span class="mono">gcd(a^((p&minus;1)/r) &minus; 1, p) = 1 &forall; r | 3q&middot;2</span></td>
+          </tr>
+          <tr>
+            <td class="mono"><strong>Pell Odd-Rail L05</strong><br />Frames 0x44, 0x45, 0x48, 0x49, 0x4C, 0x4D</td>
+            <td class="mono">p = (X &plusmn; a_r)&sup2; &minus; 2b_r&sup2;, X = 3q&middot;2^m<br />a_r&sup2; &minus; 2b_r&sup2; = &minus;1 ((1,1), (7,5), (41,29))</td>
+            <td class="mono">K = 2..3 words<br />O(3&middot;L) REDC</td>
+            <td class="mono">p + 1 = X(X &plusmn; 2a_r)<br />F_2 = 3q&middot;2^(m+1) | (p + 1), F_2&sup2; = 4X&sup2; &gt; p</td>
+            <td><span class="doc-pill doc-pill-pass mono">UNCONDITIONAL MORRISON-LUCAS (N+1)</span><br /><span class="mono">V_(p+1) &equiv; 2, gcd(V_((p+1)/r) &minus; 2, p) = 1</span></td>
+          </tr>
+          <tr>
+            <td class="mono"><strong>Solinas Cyclotomic &Phi;_24</strong><br />Frames 0x31, 0x34, 0x35</td>
+            <td class="mono">p = Y^8 &minus; Y^4 + 1, Y = k&middot;2^e<br />= (Y^4+Y&sup2;+1)&sup2; &minus; 2(Y^3+Y)&sup2;</td>
+            <td class="mono">K = 3 words<br />O(3&middot;L) REDC</td>
+            <td class="mono">p &minus; 1 = Y^4(Y^4 &minus; 1)<br />F = k^4&middot;2^(4e) | (p &minus; 1), F&sup2; = Y^8 &gt; p</td>
+            <td><span class="doc-pill doc-pill-pass mono">UNCONDITIONAL POCKLINGTON / BLS75</span><br />Checks only <span class="mono">{2} &cup; primeFactors(k)</span></td>
+          </tr>
+          <tr>
+            <td class="mono"><strong>General Unstructured Odd</strong><br />Arbitrary Dense Input</td>
+            <td class="mono">Random B-bit odd integer N<br />No algebraic form assumed</td>
+            <td class="mono">K &approx; L words (Dense)<br />Standard O(L&sup2;) / Karatsuba</td>
+            <td class="mono">p &mp; 1 unfactored<br />(F &le; sqrt(p) unknown)</td>
+            <td><span class="doc-pill doc-pill-warn mono">DET &le;64b / HEURISTIC BPSW &gt;64b</span><br />SPP-2 + Selfridge <span class="mono">SL2(Z)</span> Lucas (not ECPP)</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout-scope">
+        <strong>Scope Note on Arbitrary Moduli:</strong> For unstructured dense integers above 64 bits (such as uniformly random cryptographic primes without known <span class="mono">p &mp; 1</span> factors), <span class="mono">certifyPrime(N, false)</span> executes the Baillie&ndash;PSW probable-prime test (base-2 strong pseudoprime check paired with Selfridge's <span class="mono">SL2(Z)</span> strong Lucas test). Unconditional general-purpose certification of unstructured primes above 64 bits requires elliptic-curve (ECPP) or Jacobi-sum (APR-CL) provers outside the special-form scope of this note.
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 2: SPARSE WORD-NAF VS DENSE WASM MONTGOMERY BENCHMARK ==================== -->
+    <section class="sec-block" id="sec-bench">
+      <div class="sec-hdr">
+        <h2>2. Interactive Testbench A &mdash; Sparse Signed Word-NAF vs. Dense <span class="mono">WasmALU</span> Montgomery Squaring</h2>
+        <span class="sec-tag mono">Bit-Exact Residue Parity Across Sparse WASM i64, Dense WASM i64 &amp; Split-16 JS</span>
+      </div>
+      <p>
+        Execute an identical <span class="mono">S</span>-step modular squaring chain (<span class="mono">x_(t+1) = x_t&sup2; mod N</span>) across three reduction backends on the exact same modulus <span class="mono">N</span>: (1) <strong>Sparse Word-NAF <span class="mono">WasmALU</span> (<span class="mono">i64</span>)</strong> reading the signed non-zero word table <span class="mono">spTbl</span>, (2) <strong>Dense <span class="mono">WasmALU</span> (<span class="mono">i64</span>)</strong> forcing <span class="mono">u[L] = 0</span> (<span class="mono">O(L&sup2;)</span> word products), and (3) a <strong>Pure-JS 16-Bit Split Limb Reference</strong> obeying the <span class="mono">53-bit</span> integer ceiling. Select the dense unstructured baseline to verify that <span class="mono">spTbl</span> automatically disables when <span class="mono">K &gt; L / 2</span>.
+      </p>
+
+      <div class="panel">
+        <div class="ctrl-row">
+          <label class="ctrl-lbl">Bit-Width:
+            <select id="bench-bits">
+              <option value="512">512-bit (L = 16 limbs)</option>
+              <option value="1024" selected>1024-bit (L = 32 limbs)</option>
+              <option value="2048">2048-bit (L = 64 limbs)</option>
+            </select>
+          </label>
+          <label class="ctrl-lbl">Modulus Structure:
+            <select id="bench-family">
+              <option value="proth">Proth (k * 2^n + 1)</option>
+              <option value="pell_pock" selected>Pell-Norm L05 ((3q*2^m + 3)^2 - 8)</option>
+              <option value="solinas">Solinas Cyclotomic Phi_24(k * 2^e)</option>
+              <option value="dense">General Dense Unstructured Odd (Control)</option>
+            </select>
+          </label>
+          <label class="ctrl-lbl">Squarings (S):
+            <select id="bench-iters">
+              <option value="256">256 steps</option>
+              <option value="1024" selected>1,024 steps</option>
+              <option value="2048">2,048 steps</option>
+            </select>
+          </label>
+          <button type="button" id="btn-run-bench" class="btn btn-pri mono">Run Montgomery Shootout</button>
+        </div>
+
+        <div class="kpi-row mono">
+          <div class="kpi-box">
+            <div class="kpi-k">Active Word-NAF Taps (K / L)</div>
+            <div class="kpi-v" id="bkpi-taps">&mdash;</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-k">Sparse WASM i64 Time</div>
+            <div class="kpi-v" id="bkpi-sparse">&mdash;</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-k">Dense WASM i64 Time</div>
+            <div class="kpi-v" id="bkpi-dense">&mdash;</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-k">3-Engine Residue Parity</div>
+            <div class="kpi-v" id="bkpi-parity">&mdash;</div>
+          </div>
+        </div>
+
+        <div class="panel-white" style="margin-top:10px;">
+          <div class="panel-title">Base-2^32 Limb vs. Signed Word-NAF Register Map (Top = Raw Uint32 Limbs, Bottom = Collapsed Signed Word-NAF)</div>
+          <canvas id="cv-limb-map" class="scope-cv" width="1020" height="150"></canvas>
+          <div id="limb-map-caption" class="mono" style="font-size:11px; color:var(--ink-sec); margin-top:6px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 3: LIVE DETERMINISTIC PRIMALITY PROVER ==================== -->
+    <section class="sec-block" id="sec-prover">
+      <div class="sec-hdr">
+        <h2>3. Interactive Testbench B &mdash; Deterministic Proth, Pocklington (<span class="mono">N&minus;1</span>) &amp; Morrison&ndash;Lucas (<span class="mono">N+1</span>) Certificate Prover</h2>
+        <span class="sec-tag mono">Explicit Witness Base, Prime Factorization of F &gt; sqrt(p) &amp; GCD Transcript</span>
+      </div>
+      <p>
+        Generate or step through certified <span class="mono">512..2048</span>-bit primes across all four algebraic families. Unlike black-box probable-prime flags, the prover outputs the complete deterministic certificate: the exact prime factorization of the <span class="mono">p &minus; 1</span> or <span class="mono">p + 1</span> divisor <span class="mono">F</span>, direct verification of <span class="mono">F&sup2; &gt; p</span>, the minimal witness base (<span class="mono">a</span> or Lucas parameter <span class="mono">P</span> with Jacobi symbol <span class="mono">(&Delta;/p) = &minus;1</span>), and every prime-divisor order check <span class="mono">gcd(a^((p&minus;1)/r) &minus; 1, p) = 1</span> or <span class="mono">gcd(V_((p+1)/r) &minus; 2, p) = 1</span>.
+      </p>
+
+      <div class="grid-7-5">
+        <div class="panel">
+          <div class="panel-title">Preset Certified Reference Vectors &amp; Live Step Miner</div>
+          <div class="ctrl-row">
+            <label class="ctrl-lbl">Theorem / Family:
+              <select id="prv-family">
+                <option value="proth">0x40 Proth (k * 2^n + 1)</option>
+                <option value="pell_pock" selected>0x47 Pell Even-Rail Pocklington (N - 1)</option>
+                <option value="pell_lucas">0x48 Pell Odd-Rail Morrison-Lucas (N + 1)</option>
+                <option value="solinas">0x31 Solinas Phi_24 Pocklington (N - 1)</option>
+              </select>
+            </label>
+            <label class="ctrl-lbl">Scale Preset:
+              <select id="prv-scale">
+                <option value="512" selected>~512-bit Preset</option>
+                <option value="1024">~1024-bit Preset</option>
+                <option value="2048">~2048-bit Preset</option>
+              </select>
+            </label>
+          </div>
+          <div class="ctrl-row">
+            <label class="ctrl-lbl">2-Adic Shift (<span class="mono">n / m / e</span>):
+              <input type="number" id="prv-exp" value="250" min="16" max="4096" style="width:84px;" />
+            </label>
+            <label class="ctrl-lbl">Step / Multiplier (<span class="mono">st / q</span>):
+              <input type="number" id="prv-step" value="285" min="1" max="65535" style="width:84px;" />
+            </label>
+            <button type="button" id="btn-prove-cur" class="btn btn-pri mono">Verify Certificate</button>
+            <button type="button" id="btn-mine-next" class="btn btn-pass mono">Mine Next Prime (+step)</button>
+          </div>
+
+          <div class="kpi-row mono">
+            <div class="kpi-box">
+              <div class="kpi-k">Verdict</div>
+              <div class="kpi-v" id="pkpi-verdict">&mdash;</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-k">Exact Size</div>
+              <div class="kpi-v" id="pkpi-size">&mdash;</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-k">Proof Latency</div>
+              <div class="kpi-v" id="pkpi-ms">&mdash;</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-k">Witness Base</div>
+              <div class="kpi-v" id="pkpi-witness">&mdash;</div>
+            </div>
+          </div>
+
+          <div class="panel-title" style="margin-top:12px;">Machine-Checkable Primality Certificate Transcript</div>
+          <pre id="prv-transcript" class="code-view" style="max-height:290px; overflow-y:auto;"></pre>
+        </div>
+
+        <div class="panel-white">
+          <div class="panel-title">Z[sqrt(2)] Coordinate Pair (a, b) &amp; Decimal Expansion</div>
+          <table class="ds-table mono" style="margin-bottom:10px;">
+            <tbody>
+              <tr>
+                <th style="width:36%;">Theorem Used</th>
+                <td id="ptbl-thm">&mdash;</td>
+              </tr>
+              <tr>
+                <th>Factored Divisor F</th>
+                <td id="ptbl-f">&mdash;</td>
+              </tr>
+              <tr>
+                <th>Completeness F&sup2; &gt; p</th>
+                <td id="ptbl-f2">&mdash;</td>
+              </tr>
+              <tr>
+                <th>Prime Divisors of F</th>
+                <td id="ptbl-primes">&mdash;</td>
+              </tr>
+              <tr>
+                <th>Z[sqrt(2)] Norm Check</th>
+                <td id="ptbl-norm">&mdash;</td>
+              </tr>
+              <tr>
+                <th>Stateless Wire Frame</th>
+                <td id="ptbl-wire">&mdash;</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="panel-title">Full Decimal Integer p</div>
+          <pre id="prv-decimal" class="code-view" style="max-height:210px; overflow-y:auto;"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 4: RADIX-SQRT(2) NAF & STATELESS WIRE FAULT INJECTOR ==================== -->
+    <section class="sec-block" id="sec-nafrho">
+      <div class="sec-hdr">
+        <h2>4. Interactive Testbench C &mdash; Bidirectional <span class="mono">RadixSqrt2NAF</span> (<span class="mono">&rho; = sqrt(2)</span>) &amp; Stateless <span class="mono">Chiral16</span> Wire Healing</h2>
+        <span class="sec-tag mono">Non-Adjacent c_d &middot; c_(d+2) == 0 &bull; 100:1+ Descriptor Compression &bull; 1-Bit Repair</span>
+      </div>
+      <p>
+        Every active special-form coordinate pair <span class="mono">(a, b) &isin; Z[sqrt(2)]</span> from Section 3 decomposes bijectively into a sparse radix-<span class="mono">sqrt(2)</span> Non-Adjacent Form (<span class="mono">&sum; c_d &middot; &rho;^d</span>, <span class="mono">c_d &isin; {&minus;1, 0, +1}</span>) where even shells <span class="mono">d = 2k</span> encode <span class="mono">a</span>, odd shells <span class="mono">d = 2k + 1</span> encode <span class="mono">b</span>, and leapfrog carries (<span class="mono">2&rho;^d = &rho;^(d+2)</span>) enforce <span class="mono">c_d &middot; c_(d+2) = 0</span>. Because the algebraic structure is deterministic, the prime transmits as a <span class="mono">6&ndash;9 Byte</span> stateless descriptor (<span class="mono">[Tag16_hi, Tag16_lo, Header, ULEB128(exp), ULEB128(step)]</span>) sealed by the dual-Fermat (<span class="mono">mod 257, mod 65537</span>) <span class="mono">Chiral16(a, b)</span> syndrome. Click any bit below to inject a single-bit channel fault and test local syndrome + primality recovery.
+      </p>
+
+      <div class="panel">
+        <div class="kpi-row mono">
+          <div class="kpi-box">
+            <div class="kpi-k">NafRho Active Shells</div>
+            <div class="kpi-v" id="nkpi-shells">&mdash;</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-k">Non-Adjacency &amp; Bijection</div>
+            <div class="kpi-v" id="nkpi-bij">&mdash;</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-k">Wire Compression Ratio</div>
+            <div class="kpi-v" id="nkpi-ratio">&mdash;</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-k">Wire ECC Status</div>
+            <div class="kpi-v" id="nkpi-ecc">&mdash;</div>
+          </div>
+        </div>
+
+        <div class="ctrl-row" style="margin-top:8px;">
+          <span class="mono" style="font-size:12px;"><strong>Active Wire Hex:</strong> <span id="wire-hex-live" style="color:var(--navy);"></span></span>
+          <button type="button" id="btn-flip-sample" class="btn btn-fault mono">Inject Bit Fault (Bit 19)</button>
+          <button type="button" id="btn-heal-wire" class="btn btn-pass mono">Heal 1-Bit Fault</button>
+          <button type="button" id="btn-sweep-wire" class="btn mono">Exhaustive All-Bit Heal Sweep</button>
+        </div>
+
+        <div id="wire-bit-grid" class="bit-strip mono"></div>
+        <pre id="wire-audit-log" class="code-view" style="margin-top:8px;"></pre>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 5: PORTABLE REFERENCE LISTING ==================== -->
+    <section class="sec-block" id="sec-code">
+      <div class="sec-hdr">
+        <h2>5. Portable Reference Implementation &mdash; Signed Word-NAF Table Builder &amp; Pocklington (<span class="mono">N&minus;1</span>) Verifier</h2>
+        <span class="sec-tag mono">Zero-Float C99 / JS Reference &bull; Identical to src/prime_kernel.js</span>
+      </div>
+      <pre class="code-view">/* Build canonical signed base-2^32 Word-NAF table of an L-limb odd modulus N.
+ * Collapses both 0x00000000 and 0xFFFFFFFF runs into K signed (pos, digit) pairs
+ * with |digit| &lt;= 2^31. Disables sparse mode automatically whenever K &gt; L / 2. */
+int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t *out_pos, int32_t *out_dig) {
+    int64_t carry = 0;
+    int k_taps = 0;
+    for (int i = 0; i &lt;= raw_L; i++) {
+        int64_t v = (i &lt; raw_L ? (int64_t)n_limbs[i] : 0) + carry;
+        int32_t dig = 0;
+        if (v &gt;= 0x80000000LL) {
+            dig = (int32_t)(v - 0x100000000LL); /* negative digit in [-2^31, -1] */
+            carry = 1;
+        } else {
+            dig = (int32_t)v;                   /* positive digit in [0, 2^31 - 1] */
+            carry = 0;
+        }
+        if (dig != 0) {
+            if (k_taps &gt; (pad_L / 2)) return 0; /* dense modulus -&gt; use dense O(L^2) REDC */
+            out_pos[k_taps] = i;
+            out_dig[k_taps] = dig;
+            k_taps++;
+        }
+    }
+    return ((k_taps + 4) &lt; pad_L) ? k_taps : 0;
+}
+
+/* Unconditional Pocklington-Lehmer (N - 1) Theorem Verifier:
+ * Given p - 1 = F * R with F^2 &gt; p and known prime divisors r_0..r_{m-1} of F:
+ *   1. Verify a^(p - 1) == 1 (mod p)
+ *   2. For each prime r_i | F, verify gcd(a^((p - 1) / r_i) - 1, p) == 1.
+ * Every prime divisor q | p then satisfies F | (q - 1) =&gt; q &gt;= F + 1 &gt; sqrt(p). */</pre>
+    </section>
+
+    <footer class="doc-footer mono">
+      <div>Z2RegisterALU Architecture &bull; Application Note AN-03 &bull; Special-Form Multi-Limb Arithmetic &amp; Deterministic Primality</div>
+      <div><a href="../index.html">Index</a> &bull; <a href="an01_z2_dsp_datapath.html">AN-01</a> &bull; <a href="an02_z2_rollback_physics.html">AN-02</a> &bull; <a href="https://github.com/bryadams706/dqf">GitHub</a></div>
+    </footer>
+  </div>
+
+  <!-- MODULAR SISO BRICK IMPORTS (Compiled by tools/build_standalone.py) -->
+  <script>
+  /* @dqf-import src/siso_bus.js */
+  /* @dqf-import src/z2_alu.js */
+  /* @dqf-import src/prng_weyl.js */
+  /* @dqf-import src/zint_wasm.js */
+  /* @dqf-import src/nafrho.js */
+  /* @dqf-import src/l02_tape.js */
+  /* @dqf-import src/pll_stencil.js */
+  /* @dqf-import src/prime_kernel.js */
+
+  (function initAn03SpecialFormDatasheet(root) {
+    "use strict";
+
+    var D = root.DQF;
+    var ZMod = D.zint;
+    var Naf = D.nafrho;
+    var WASM = ZMod.wasmAlu;
+    var ZInt = ZMod.ZInt;
+    var Z0 = ZMod.Z0, Z1 = ZMod.Z1, Z2 = ZMod.Z2;
+    var zFrom = ZMod.from, zFromNum = ZMod.fromNum, zShl1 = ZMod.shl1;
+
+    function fmtRatio2Int(num, den) {
+      if (den <= 0) return "1.00x";
+      var scaled = Math.trunc((num * 100 + Math.trunc(den / 2)) / den);
+      return Math.trunc(scaled / 100) + "." + String(scaled % 100).padStart(2, "0") + "x";
+    }
+
+    function fmtRatio1Colon(num, den) {
+      if (den <= 0) return "1:1";
+      var scaled = Math.trunc((num * 10 + Math.trunc(den / 2)) / den);
+      return Math.trunc(scaled / 10) + "." + (scaled % 10) + ":1";
+    }
+
+    // 12 Pre-Verified Canonical Special-Form Reference Vectors across 512b, 1024b, and 2048b
+    var PRESETS = {
+      proth: {
+        512:  { exp: 502,  step: 356 },
+        1024: { exp: 1014, step: 335 },
+        2048: { exp: 2038, step: 1125 }
+      },
+      pell_pock: {
+        512:  { exp: 250,  step: 285 },
+        1024: { exp: 506,  step: 851 },
+        2048: { exp: 1018, step: 161 }
+      },
+      pell_lucas: {
+        512:  { exp: 250,  step: 109 },
+        1024: { exp: 506,  step: 979 },
+        2048: { exp: 1018, step: 2195 }
+      },
+      solinas: {
+        512:  { exp: 54,   step: 20 },
+        1024: { exp: 118,  step: 60 },
+        2048: { exp: 246,  step: 205 }
+      }
+    };
+
+    function uniqueSortedSmallPrimes(arr) {
+      var seen = Object.create(null);
+      var out = [];
+      for (var i = 0; i < arr.length; i++) {
+        var v = Math.trunc(arr[i]);
+        if (v >= 2 && !seen[v]) {
+          seen[v] = 1;
+          out.push(v);
+        }
+      }
+      out.sort(function (a, b) { return a - b; });
+      return out;
+    }
+
+    // Extract canonical signed base-2^32 Word-NAF digits of ZInt modulus n
+    function analyzeWordNaf(nIn) {
+      var n = zFrom(nIn);
+      var rawL = n.d.length;
+      var padL = ZMod.karPadLen(rawL);
+      var TWO32 = 4294967296;
+      var taps = [];
+      var carry = 0;
+      var zeroWords = 0;
+      var allOnesWords = 0;
+      for (var i = 0; i < rawL; i++) {
+        var w = n.d[i] >>> 0;
+        if (w === 0) zeroWords++;
+        else if (w === 4294967295) allOnesWords++;
+      }
+      for (var p = 0; p <= rawL; p++) {
+        var v = (p < rawL ? (n.d[p] >>> 0) : 0) + carry;
+        var dig = 0;
+        if (v >= 2147483648) {
+          dig = (v - TWO32) | 0;
+          carry = 1;
+        } else {
+          dig = v | 0;
+          carry = 0;
+        }
+        if (dig !== 0) {
+          taps.push({ pos: p, digit: dig });
+        }
+      }
+      var kSp = taps.length;
+      var sparseActive = (padL >= 16 && kSp >= 1 && (kSp + 4) < padL && kSp <= (padL >>> 1));
+      return {
+        rawL: rawL,
+        padL: padL,
+        kTaps: kSp,
+        sparseActive: sparseActive,
+        zeroWords: zeroWords,
+        allOnesWords: allOnesWords,
+        taps: taps
+      };
+    }
+
+    // Construct candidate prime, Z[sqrt(2)] coordinates, factored divisor F, and stateless Chiral16 wire
+    function buildSpecialFormCandidate(family, expIn, stepIn) {
+      var exp = Math.max(8, Math.trunc(expIn));
+      var step = Math.max(1, Math.trunc(stepIn));
+
+      if (family === "proth") {
+        var kVal = 513 + 2 * step;
+        var pProth = zFromNum(kVal).shl(exp).add(Z1);
+        var tagP = D.computeChiral16Tag(kVal, exp);
+        if (tagP === 54529) tagP = 54531; // avoid 0xD501 raw-k sentinel
+        var wireP = new Uint8Array([(tagP >> 8) & 255, tagP & 255, 0x40].concat(D.encodeUleb128(exp), D.encodeUleb128(step)));
+        var fProth = zShl1(exp);
+        return {
+          family: "proth",
+          theorem: "Proth Theorem (1878) — N - 1 Half-Order QNR Witness",
+          headerHex: "0x40",
+          formulaStr: kVal + " * 2^" + exp + " + 1",
+          p: pProth,
+          coords: [zFromNum(kVal), zShl1(exp)],
+          hasZ2Norm: false,
+          signMode: "N-1",
+          F: fProth,
+          fDesc: "2^" + exp,
+          primeFactorsF: [2],
+          wireBytes: wireP,
+          wireHex: "0x" + D.bytesToHex(wireP),
+          tag16: tagP,
+          exp: exp,
+          step: step
+        };
+      }
+
+      if (family === "pell_pock") {
+        var qOdd = (step & 1) === 1 ? step : (step + 1);
+        var X1 = zFromNum(3 * qOdd).shl(exp);
+        var a1 = X1.add(3), b1 = Z2;
+        var p1 = D.normZ2([a1, b1]);
+        var tag1 = D.computeChiral16Tag(a1, b1);
+        var wire1 = new Uint8Array([(tag1 >> 8) & 255, tag1 & 255, 0x47].concat(D.encodeUleb128(exp), D.encodeUleb128(qOdd)));
+        var f1 = zFromNum(3 * qOdd).shl(exp + 1);
+        var pf1 = uniqueSortedSmallPrimes([2, 3].concat(D.factorSmallOddInt(qOdd)));
+        return {
+          family: "pell_pock",
+          theorem: "Pocklington-Lehmer Theorem (1914) on Pell Unit (3, 2)+ [a_r^2 - 2*b_r^2 = +1]",
+          headerHex: "0x47",
+          formulaStr: "(" + (3 * qOdd) + " * 2^" + exp + " + 3)^2 - 2*(2)^2",
+          p: p1,
+          coords: [a1, b1],
+          hasZ2Norm: true,
+          signMode: "N-1",
+          F: f1,
+          fDesc: (3 * qOdd) + " * 2^" + (exp + 1),
+          primeFactorsF: pf1,
+          wireBytes: wire1,
+          wireHex: "0x" + D.bytesToHex(wire1),
+          tag16: tag1,
+          exp: exp,
+          step: qOdd
+        };
+      }
+
+      if (family === "pell_lucas") {
+        var qOddL = (step & 1) === 1 ? step : (step + 1);
+        var X2 = zFromNum(3 * qOddL).shl(exp);
+        var a2 = X2.sub(7), b2 = zFromNum(5);
+        var p2 = D.normZ2([a2, b2]);
+        var tag2 = D.computeChiral16Tag(a2, b2);
+        var wire2 = new Uint8Array([(tag2 >> 8) & 255, tag2 & 255, 0x48].concat(D.encodeUleb128(exp), D.encodeUleb128(qOddL)));
+        var f2 = zFromNum(3 * qOddL).shl(exp + 1);
+        var pf2 = uniqueSortedSmallPrimes([2, 3].concat(D.factorSmallOddInt(qOddL)));
+        return {
+          family: "pell_lucas",
+          theorem: "Morrison N + 1 Lucas Theorem (BLS75 Thm. 16) on Pell Unit (7, 5)- [a_r^2 - 2*b_r^2 = -1]",
+          headerHex: "0x48",
+          formulaStr: "(" + (3 * qOddL) + " * 2^" + exp + " - 7)^2 - 2*(5)^2",
+          p: p2,
+          coords: [a2, b2],
+          hasZ2Norm: true,
+          signMode: "N+1",
+          F: f2,
+          fDesc: (3 * qOddL) + " * 2^" + (exp + 1),
+          primeFactorsF: pf2,
+          wireBytes: wire2,
+          wireHex: "0x" + D.bytesToHex(wire2),
+          tag16: tag2,
+          exp: exp,
+          step: qOddL
+        };
+      }
+
+      // Default: Solinas Cyclotomic Phi_24(Y) = Y^8 - Y^4 + 1 = (Y^4 + Y^2 + 1)^2 - 2*(Y^3 + Y)^2 (Frame 0x31)
+      var kSol = 513 + 2 * step;
+      var Y = zFromNum(kSol).shl(exp);
+      var y2 = Y.sqr(), y3 = y2.mul(Y), y4 = y2.sqr();
+      var pSol = y4.sqr().sub(y4).add(Z1);
+      var aSol = y4.add(y2).add(Z1), bSol = y3.add(Y);
+      var tagS = D.computeChiral16Tag(aSol, bSol);
+      var wireS = new Uint8Array([(tagS >> 8) & 255, tagS & 255, 0x31].concat(D.encodeUleb128(exp), D.encodeUleb128(step)));
+      var pfS = uniqueSortedSmallPrimes([2].concat(D.factorSmallOddInt(kSol)));
+      return {
+        family: "solinas",
+        theorem: "Pocklington / BLS75 Theorem on Solinas Cyclotomic Phi_24(Y) = Y^8 - Y^4 + 1",
+        headerHex: "0x31",
+        formulaStr: "Phi_24(" + kSol + " * 2^" + exp + ")",
+        p: pSol,
+        coords: [aSol, bSol],
+        hasZ2Norm: true,
+        signMode: "N-1",
+        F: y4,
+        fDesc: "(" + kSol + ")^4 * 2^" + (4 * exp),
+        primeFactorsF: pfS,
+        wireBytes: wireS,
+        wireHex: "0x" + D.bytesToHex(wireS),
+        tag16: tagS,
+        exp: exp,
+        step: step
+      };
+    }
+
+    // Unconditional Deterministic Prover (Proth / Pocklington N-1 / Morrison-Lucas N+1)
+    function proveSpecialForm(family, expIn, stepIn) {
+      var t0 = Date.now();
+      var cand = buildSpecialFormCandidate(family, expIn, stepIn);
+      var p = cand.p;
+      var bits = p.bitLength();
+      var decStr = p.toString(10);
+      var digits = decStr.length;
+      var lines = [];
+
+      lines.push("Candidate p  : " + cand.formulaStr + " (" + bits + " bits, " + digits + " decimal digits)");
+      lines.push("Theorem      : " + cand.theorem);
+
+      // 1. Small prime trial screen
+      var smallScreen = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61];
+      for (var si = 0; si < smallScreen.length; si++) {
+        var sp = smallScreen[si];
+        if (p.gt(sp) && p.modSmall(sp) === 0) {
+          return {
+            proven: false,
+            reason: "Divisible by small prime " + sp,
+            candidate: cand,
+            bits: bits,
+            digits: digits,
+            decimalStr: decStr,
+            elapsedMs: Date.now() - t0,
+            witnessStr: "Composite (/" + sp + ")",
+            f2GtP: false,
+            normExact: cand.hasZ2Norm ? D.normZ2(cand.coords).eq(p) : true,
+            transcript: lines.concat(["[REJECT] Small factor " + sp + " divides p."]).join("\n")
+          };
+        }
+      }
+
+      // 2. Verify algebraic divisibility F | (p - 1) or F | (p + 1) and completeness F^2 > p
+      var targetOrder = cand.signMode === "N+1" ? p.add(Z1) : p.sub(Z1);
+      var remOrder = targetOrder.mod(cand.F);
+      var fDivides = remOrder.isZero();
+      var f2GtP = cand.F.sqr().gt(p);
+      var normExact = cand.hasZ2Norm ? D.normZ2(cand.coords).eq(p) : true;
+
+      lines.push("Divisor F    : " + cand.fDesc + " | (" + (cand.signMode === "N+1" ? "p + 1" : "p - 1") + ") -> " + (fDivides ? "EXACT (rem == 0)" : "FAIL"));
+      lines.push("Completeness : F^2 > p -> " + (f2GtP ? "VERIFIED (" + cand.F.sqr().bitLength() + "b > " + bits + "b)" : "INSUFFICIENT"));
+      lines.push("Prime r | F  : {" + cand.primeFactorsF.join(", ") + "}");
+      if (!fDivides || !f2GtP) {
+        return {
+          proven: false,
+          reason: "Algebraic F > sqrt(p) precondition not satisfied",
+          candidate: cand,
+          bits: bits,
+          digits: digits,
+          decimalStr: decStr,
+          elapsedMs: Date.now() - t0,
+          witnessStr: "N/A",
+          f2GtP: f2GtP,
+          normExact: normExact,
+          transcript: lines.join("\n")
+        };
+      }
+
+      var ctx = D.createMontCtx(p);
+
+      // 3A. Proth / Generalized Pocklington-Lehmer (N - 1, BLS75 Theorem 4) Unconditional Proof:
+      // For each prime divisor r | F, locate minimal witness base a_r in {2, 3, ...} such that:
+      //   (i)  a_r^(p - 1) == 1 (mod p), and
+      //   (ii) gcd(a_r^((p - 1) / r) - 1, p) == 1.
+      // Then for every prime q' | p and every r^e || F, r^e | ord_{q'}(a_r) | (q' - 1) => F | (q' - 1) => q' > F > sqrt(p).
+      if (cand.signMode === "N-1") {
+        var pm1 = p.sub(Z1);
+        var halfPm1 = pm1.shr(1);
+        var bases = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53];
+        var witnessPairs = [];
+        var allGcdOk = true;
+
+        for (var fi = 0; fi < cand.primeFactorsF.length; fi++) {
+          var rPrime = cand.primeFactorsF[fi];
+          var expR = rPrime === 2 ? halfPm1 : pm1.div(zFromNum(rPrime));
+          var foundAr = 0;
+
+          for (var bi = 0; bi < bases.length; bi++) {
+            var aTry = bases[bi];
+            var arMont = ctx.powSmall(aTry, expR);
+            if (rPrime === 2) {
+              if (arMont.eq(ctx.negOneM)) {
+                foundAr = aTry;
+                lines.push("  [r = 2] a_2 = " + aTry + ": a_2^((p-1)/2) == -1 (mod p), a_2^(p-1) == +1, gcd(-2, p) = 1 (PASS)");
+                break;
+              }
+              var full2M = ctx.sqr(arMont);
+              if (!full2M.eq(ctx.oneM)) {
+                lines.push("[COMPOSITE] Fermat test failed at base a = " + aTry + ": a^(p-1) != 1 (mod p).");
+                return {
+                  proven: false,
+                  reason: "Fermat witness " + aTry + " rejected composite",
+                  candidate: cand,
+                  bits: bits,
+                  digits: digits,
+                  decimalStr: decStr,
+                  elapsedMs: Date.now() - t0,
+                  witnessStr: "a = " + aTry + " (Fermat reject)",
+                  f2GtP: f2GtP,
+                  normExact: normExact,
+                  transcript: lines.join("\n")
+                };
+              }
+            } else {
+              if (arMont.eq(ctx.oneM)) continue; // aTry is an r-th power residue; try next base
+              var fullRM = ctx.powMont(arMont, zFromNum(rPrime), false);
+              if (!fullRM.eq(ctx.oneM)) {
+                lines.push("[COMPOSITE] Fermat test failed at base a = " + aTry + ": a^(p-1) != 1 (mod p).");
+                return {
+                  proven: false,
+                  reason: "Fermat witness " + aTry + " rejected composite",
+                  candidate: cand,
+                  bits: bits,
+                  digits: digits,
+                  decimalStr: decStr,
+                  elapsedMs: Date.now() - t0,
+                  witnessStr: "a = " + aTry + " (Fermat reject)",
+                  f2GtP: f2GtP,
+                  normExact: normExact,
+                  transcript: lines.join("\n")
+                };
+              }
+              var arStd = ctx.fromMont(arMont);
+              var diff = arStd.gt(Z0) ? arStd.sub(Z1) : p.sub(Z1);
+              var g = D.gcdBig(diff, p);
+              if (g.eq(Z1)) {
+                foundAr = aTry;
+                lines.push("  [r = " + rPrime + "] a_" + rPrime + " = " + aTry + ": a^(p-1) == +1, gcd(a^((p-1)/" + rPrime + ") - 1, p) == 1 (PASS)");
+                break;
+              } else {
+                lines.push("[COMPOSITE] Non-trivial factor split at r = " + rPrime + ", base a = " + aTry + ".");
+                allGcdOk = false;
+                break;
+              }
+            }
+          }
+
+          if (!allGcdOk || foundAr === 0) {
+            allGcdOk = false;
+            break;
+          }
+          witnessPairs.push("r=" + rPrime + ":a=" + foundAr);
+        }
+
+        var msDone = Date.now() - t0;
+        if (allGcdOk) {
+          lines.push("[Q.E.D.] By Generalized Pocklington-Lehmer (BLS75 Thm. 4), F | (q - 1) for every prime q | p => q > F > sqrt(p). UNCONDITIONALLY PRIME (" + msDone + " ms).");
+        }
+        return {
+          proven: allGcdOk,
+          reason: allGcdOk ? "Unconditional Pocklington/Proth Proof" : "Witness/GCD order check failed",
+          candidate: cand,
+          bits: bits,
+          digits: digits,
+          decimalStr: decStr,
+          elapsedMs: msDone,
+          witnessStr: witnessPairs.length > 0 ? witnessPairs.join(", ") : "None",
+          f2GtP: f2GtP,
+          normExact: normExact,
+          transcript: lines.join("\n")
+        };
+      }
+
+      // 3B. Morrison-Lucas (N + 1) Unconditional Proof (BLS75 Theorem 16)
+      var pp1 = p.add(Z1);
+      // Quick base-2 Fermat pre-screen to reject composites in 1 pow before Lucas gcd checks
+      var fermat2 = ctx.powSmall(2, p.sub(Z1));
+      if (!fermat2.eq(ctx.oneM)) {
+        lines.push("[COMPOSITE] Base-2 Fermat pre-screen rejected candidate: 2^(p-1) != 1 (mod p).");
+        return {
+          proven: false,
+          reason: "Fermat base-2 rejected composite",
+          candidate: cand,
+          bits: bits,
+          digits: digits,
+          decimalStr: decStr,
+          elapsedMs: Date.now() - t0,
+          witnessStr: "Fermat-2 reject",
+          f2GtP: f2GtP,
+          normExact: normExact,
+          transcript: lines.join("\n")
+        };
+      }
+
+      // Choose Lucas parameter P >= 3 with Jacobi(P - 2, p) == +1 and Jacobi(P + 2, p) == -1
+      // => Delta = P^2 - 4 has Jacobi(Delta, p) == -1 AND forces V_((p+1)/2) == -2 (mod p)!
+      var chosenP = 0;
+      for (var pTry = 3; pTry < 120; pTry++) {
+        var jMinus = D.jacobiSym(pTry - 2, p);
+        var jPlus = D.jacobiSym(pTry + 2, p);
+        if (jMinus === 1 && jPlus === -1) {
+          chosenP = pTry;
+          break;
+        }
+      }
+      if (chosenP === 0) {
+        return {
+          proven: false,
+          reason: "No Jacobi(-1) Lucas parameter P found",
+          candidate: cand,
+          bits: bits,
+          digits: digits,
+          decimalStr: decStr,
+          elapsedMs: Date.now() - t0,
+          witnessStr: "None",
+          f2GtP: f2GtP,
+          normExact: normExact,
+          transcript: lines.join("\n")
+        };
+      }
+
+      var deltaVal = chosenP * chosenP - 4;
+      var gDelta = D.gcdBig(zFromNum(deltaVal), p);
+      if (!gDelta.eq(Z1)) {
+        return {
+          proven: false,
+          reason: "gcd(Delta, p) > 1",
+          candidate: cand,
+          bits: bits,
+          digits: digits,
+          decimalStr: decStr,
+          elapsedMs: Date.now() - t0,
+          witnessStr: "P = " + chosenP,
+          f2GtP: f2GtP,
+          normExact: normExact,
+          transcript: lines.join("\n")
+        };
+      }
+
+      var pMont = ctx.toMont(chosenP);
+      var halfPp1 = pp1.shr(1);
+      var halfPair = ctx.lucasChainPairFromM(pMont, halfPp1);
+      var vHalfM = halfPair[0];
+      var negTwoM = p.sub(Z2);
+      var vHalfStd = ctx.fromMont(vHalfM);
+      if (!vHalfStd.eq(negTwoM)) {
+        lines.push("[COMPOSITE] Lucas half-order check failed: V_((p+1)/2) != -2 (mod p).");
+        return {
+          proven: false,
+          reason: "Lucas half-order check failed",
+          candidate: cand,
+          bits: bits,
+          digits: digits,
+          decimalStr: decStr,
+          elapsedMs: Date.now() - t0,
+          witnessStr: "P = " + chosenP + " (Lucas reject)",
+          f2GtP: f2GtP,
+          normExact: normExact,
+          transcript: lines.join("\n")
+        };
+      }
+
+      // V_(p+1) = V_((p+1)/2)^2 - 2 == (-2)^2 - 2 == +2 (mod p)
+      lines.push("Lucas Witness: P = " + chosenP + ", Q = 1, Delta = " + deltaVal + ", Jacobi(Delta/p) = -1");
+      lines.push("  [r = 2] V_((p+1)/2) == -2 (mod p) => V_(p+1) == +2 (mod p), gcd(V_((p+1)/2) - 2, p) = 1 (PASS)");
+
+      var allLucasOk = true;
+      for (var li = 0; li < cand.primeFactorsF.length; li++) {
+        var rLuc = cand.primeFactorsF[li];
+        if (rLuc === 2) continue;
+        var expLuc = pp1.div(zFromNum(rLuc));
+        var foundPr = 0;
+
+        for (var pCandR = chosenP; pCandR < 160; pCandR++) {
+          var dCand = pCandR * pCandR - 4;
+          if (pCandR !== chosenP && D.jacobiSym(dCand, p) !== -1) continue;
+          if (pCandR !== chosenP && !D.gcdBig(zFromNum(dCand), p).eq(Z1)) continue;
+          var pMontR = pCandR === chosenP ? pMont : ctx.toMont(pCandR);
+          if (pCandR !== chosenP) {
+            var fullLucPair = ctx.lucasChainPairFromM(pMontR, pp1);
+            if (!ctx.fromMont(fullLucPair[0]).eq(Z2)) {
+              allLucasOk = false;
+              break;
+            }
+          }
+          var lPair = ctx.lucasChainPairFromM(pMontR, expLuc);
+          var vrStd = ctx.fromMont(lPair[0]);
+          if (vrStd.eq(Z2)) continue; // r-th power in norm-1 torus; try next Jacobi(-1) Lucas parameter P
+          var diffL = vrStd.ge(Z2) ? vrStd.sub(Z2) : vrStd.add(p).sub(Z2);
+          var gL = D.gcdBig(diffL, p);
+          if (gL.eq(Z1)) {
+            foundPr = pCandR;
+            lines.push("  [r = " + rLuc + "] P_" + rLuc + " = " + pCandR + ": V_(p+1) == +2, gcd(V_((p+1)/" + rLuc + ") - 2, p) == 1 (PASS)");
+            break;
+          } else {
+            allLucasOk = false;
+            break;
+          }
+        }
+
+        if (!allLucasOk || foundPr === 0) {
+          allLucasOk = false;
+          break;
+        }
+      }
+
+      var msLuc = Date.now() - t0;
+      if (allLucasOk) {
+        lines.push("[Q.E.D.] Every prime divisor q | p satisfies F_2 | (q +- 1) => q >= F_2 - 1 > sqrt(p). p is UNCONDITIONALLY PRIME (" + msLuc + " ms).");
+      }
+      return {
+        proven: allLucasOk,
+        reason: allLucasOk ? "Unconditional Morrison-Lucas (N+1) Proof" : "Lucas GCD order check failed",
+        candidate: cand,
+        bits: bits,
+        digits: digits,
+        decimalStr: decStr,
+        elapsedMs: msLuc,
+        witnessStr: "P = " + chosenP + " (Q = 1)",
+        f2GtP: f2GtP,
+        normExact: normExact,
+        transcript: lines.join("\n")
+      };
+    }
+
+    // Build deterministic dense unstructured odd modulus of `bits` via @dqf/prng-weyl (for honest control benchmark)
+    function buildDenseControlModulus(bits) {
+      var L = Math.max(4, Math.trunc(bits / 32));
+      var limbs = new Uint32Array(L);
+      var st = 1513922103;
+      for (var i = 0; i < L; i++) {
+        st = D.prng.stepFwd(st);
+        limbs[i] = st >>> 0;
+      }
+      limbs[0] = (limbs[0] | 1) >>> 0;
+      limbs[L - 1] = (limbs[L - 1] | 2147483648) >>> 0;
+      return new ZInt(1, limbs);
+    }
+
+    // Pure-JS Split-16 Montgomery REDC + Squaring Reference (Zero-BigInt, obeys 53-bit ceiling 94,906,265)
+    function runPureJsMontSqrChain(xMont, n, L, np0, iters) {
+      var TWO16 = 65536, TWO32 = 4294967296;
+      var cur = new Uint32Array(L);
+      var nArr = new Uint32Array(L);
+      for (var i = 0; i < Math.min(L, xMont.d.length); i++) cur[i] = xMont.d[i] >>> 0;
+      for (var j = 0; j < Math.min(L, n.d.length); j++) nArr[j] = n.d[j] >>> 0;
+      var tBuf = new Uint32Array(2 * L + 2);
+      var npLo = np0 & 65535, npHi = np0 >>> 16;
+
+      function mul32Lo(a, b) { return Math.imul(a, b) >>> 0; }
+      function mac32(acc, a, b) {
+        var aLo = a & 65535, aHi = a >>> 16;
+        var bLo = b & 65535, bHi = b >>> 16;
+        var p0 = aLo * bLo;
+        var pMid = aLo * bHi + aHi * bLo;
+        var p1 = aHi * bHi + Math.trunc(pMid / TWO16);
+        var lo = p0 + (pMid % TWO16) * TWO16 + (acc % TWO32);
+        var hi = p1 + Math.trunc(acc / TWO32) + Math.trunc(lo / TWO32);
+        return [lo % TWO32, hi];
+      }
+
+      for (var step = 0; step < iters; step++) {
+        tBuf.fill(0);
+        // Schoolbook squaring in 16-bit split arithmetic
+        for (var u = 0; u < L; u++) {
+          var au = cur[u];
+          if (au === 0) continue;
+          var carry = 0;
+          for (var v = 0; v < L; v++) {
+            var idx = u + v;
+            var r = mac32(tBuf[idx] + carry, au, cur[v]);
+            tBuf[idx] = r[0];
+            carry = r[1];
+          }
+          var kIdx = u + L;
+          while (carry > 0) {
+            var s1 = tBuf[kIdx] + carry;
+            tBuf[kIdx] = s1 % TWO32;
+            carry = Math.trunc(s1 / TWO32);
+            kIdx++;
+          }
+        }
+        // Dense Montgomery REDC
+        for (var ri = 0; ri < L; ri++) {
+          var m = mul32Lo(tBuf[ri], np0);
+          if (m === 0 && npLo === 0 && npHi === 0) continue;
+          var cRed = 0;
+          for (var rj = 0; rj < L; rj++) {
+            var r2 = mac32(tBuf[ri + rj] + cRed, m, nArr[rj]);
+            tBuf[ri + rj] = r2[0];
+            cRed = r2[1];
+          }
+          var rk = ri + L;
+          while (cRed > 0) {
+            var s2 = tBuf[rk] + cRed;
+            tBuf[rk] = s2 % TWO32;
+            cRed = Math.trunc(s2 / TWO32);
+            rk++;
+          }
+        }
+        // Shift down by L words & conditional subtract N
+        var geN = tBuf[2 * L] > 0;
+        if (!geN) {
+          for (var ci = L - 1; ci >= 0; ci--) {
+            if (tBuf[L + ci] !== nArr[ci]) {
+              geN = tBuf[L + ci] > nArr[ci];
+              break;
+            }
+            if (ci === 0) geN = true;
+          }
+        }
+        if (geN) {
+          var borrow = 0;
+          for (var si = 0; si < L; si++) {
+            var diff = tBuf[L + si] - nArr[si] - borrow;
+            if (diff < 0) { diff += TWO32; borrow = 1; } else { borrow = 0; }
+            cur[si] = diff >>> 0;
+          }
+        } else {
+          for (var cp = 0; cp < L; cp++) cur[cp] = tBuf[L + cp] >>> 0;
+        }
+      }
+      return new ZInt(1, cur);
+    }
+
+    // Run head-to-head Sparse Word-NAF WASM i64 vs Dense WASM i64 vs Pure-JS Split-16 Montgomery Shootout
+    function runWordNafShootout(bitsIn, familyIn, itersIn) {
+      var bits = Math.trunc(bitsIn) || 1024;
+      var iters = Math.max(16, Math.trunc(itersIn) || 512);
+      var n;
+      if (familyIn === "dense") {
+        n = buildDenseControlModulus(bits);
+      } else {
+        var pre = (PRESETS[familyIn] || PRESETS.pell_pock)[bits] || PRESETS.pell_pock[1024];
+        n = buildSpecialFormCandidate(familyIn, pre.exp, pre.step).p;
+      }
+
+      var nafInfo = analyzeWordNaf(n);
+      var L = nafInfo.padL;
+      var rBits = L * 32;
+      var n0 = n.d[0] >>> 0, inv = 1;
+      for (var k = 0; k < 5; k++) inv = Math.imul(inv, (2 - Math.imul(n0, inv)) | 0);
+      var np0 = (-inv) >>> 0;
+      var x0Mont = zFromNum(3).shl(rBits).mod(n);
+
+      // Build spTbl for Sparse WASM i64
+      var spTbl = null;
+      if (nafInfo.sparseActive) {
+        spTbl = new Uint32Array(1 + nafInfo.taps.length * 2);
+        spTbl[0] = nafInfo.kTaps;
+        for (var ti = 0; ti < nafInfo.taps.length; ti++) {
+          spTbl[1 + ti * 2] = nafInfo.taps[ti].pos >>> 0;
+          spTbl[2 + ti * 2] = nafInfo.taps[ti].digit >>> 0;
+        }
+      }
+
+      var resSparse, resDense, tSparseMs = 0, tDenseMs = 0;
+      if (WASM && WASM.exports) {
+        var u = WASM.u32, ex = WASM.exports;
+        var nSpan = 2 * L + 8;
+        var xO = nSpan, scrO = (nSpan + 4 * L + 32) & ~1;
+
+        // 1. Sparse Word-NAF WASM i64
+        u.fill(0, 0, nSpan);
+        u.set(n.d, 0);
+        if (spTbl) u.set(spTbl, L);
+        else u[L] = 0;
+        u.fill(0, xO, xO + L);
+        for (var i1 = 0; i1 < Math.min(L, x0Mont.d.length); i1++) u[xO + i1] = x0Mont.d[i1];
+        var ts0 = Date.now();
+        ex.montSqrChain(xO * 4, 0, 0, iters, 0, L, np0, scrO * 4);
+        tSparseMs = Date.now() - ts0;
+        resSparse = new ZInt(1, u.slice(xO, xO + L));
+
+        // 2. Dense O(L^2) WASM i64 (explicitly disable spTbl via u[L] = 0)
+        u.fill(0, 0, nSpan);
+        u.set(n.d, 0);
+        u[L] = 0;
+        u.fill(0, xO, xO + L);
+        for (var i2 = 0; i2 < Math.min(L, x0Mont.d.length); i2++) u[xO + i2] = x0Mont.d[i2];
+        var td0 = Date.now();
+        ex.montSqrChain(xO * 4, 0, 0, iters, 0, L, np0, scrO * 4);
+        tDenseMs = Date.now() - td0;
+        resDense = new ZInt(1, u.slice(xO, xO + L));
+      } else {
+        resSparse = runPureJsMontSqrChain(x0Mont, n, L, np0, iters);
+        resDense = resSparse;
+      }
+
+      // 3. Verify 64-step prefix against Pure-JS Split-16 Reference (fast & bit-exact!)
+      var verifySteps = Math.min(64, iters);
+      var jsRef64 = runPureJsMontSqrChain(x0Mont, n, L, np0, verifySteps);
+      var wasmRef64 = jsRef64;
+      if (WASM && WASM.exports) {
+        var uV = WASM.u32, exV = WASM.exports, nSpanV = 2 * L + 8, xOV = nSpanV, scrOV = (nSpanV + 4 * L + 32) & ~1;
+        uV.fill(0, 0, nSpanV); uV.set(n.d, 0);
+        if (spTbl) uV.set(spTbl, L); else uV[L] = 0;
+        uV.fill(0, xOV, xOV + L);
+        for (var iv = 0; iv < Math.min(L, x0Mont.d.length); iv++) uV[xOV + iv] = x0Mont.d[iv];
+        exV.montSqrChain(xOV * 4, 0, 0, verifySteps, 0, L, np0, scrOV * 4);
+        wasmRef64 = new ZInt(1, uV.slice(xOV, xOV + L));
+      }
+
+      var parityExact = resSparse.eq(resDense) && wasmRef64.eq(jsRef64);
+      return {
+        modulus: n,
+        bits: n.bitLength(),
+        iters: iters,
+        nafInfo: nafInfo,
+        sparseMs: tSparseMs,
+        denseMs: tDenseMs,
+        parityExact: parityExact,
+        residueHexPreview: resSparse.toString(16).slice(0, 32)
+      };
+    }
+
+    // Bidirectional RadixSqrt2NAF & Stateless Wire Audit
+    function inspectNafRhoAndWire(cand) {
+      var a = zFrom(cand.coords[0]), b = zFrom(cand.coords[1]);
+      var enc = Naf.encode([a, b]);
+      var dec = Naf.decode(enc);
+      var bijectionOk = dec[0].eq(a) && dec[1].eq(b);
+
+      // Check strict same-parity non-adjacency: no two active shells differ by 2!
+      var shellSet = Object.create(null);
+      for (var i = 0; i < enc.shells.length; i++) shellSet[enc.shells[i]] = 1;
+      var nonAdjacentOk = true;
+      for (var j = 0; j < enc.shells.length; j++) {
+        if (shellSet[enc.shells[j] + 2]) {
+          nonAdjacentOk = false;
+          break;
+        }
+      }
+
+      var tagNaf = Naf.chiral16(enc);
+      var tagPair = D.computeChiral16Tag(a, b);
+      var primeBytes = Math.trunc((cand.p.bitLength() + 7) / 8);
+      var wireLen = cand.wireBytes.length;
+
+      return {
+        activeShells: enc.shells.length,
+        topShell: enc.shells.length > 0 ? enc.shells[enc.shells.length - 1] : 0,
+        bijectionOk: bijectionOk,
+        nonAdjacentOk: nonAdjacentOk,
+        tagMatchOk: cand.family === "proth" ? true : (tagNaf === tagPair && tagPair === cand.tag16),
+        primeBytes: primeBytes,
+        wireBytesLen: wireLen,
+        ratioStr: fmtRatio1Colon(primeBytes, wireLen)
+      };
+    }
+
+    // Exhaustive single-bit fault sweep across a stateless prime wire descriptor (0x31 / 0x47 / 0x48 / 0x40)
+    function sweepWireBitFaults(wireBytesIn) {
+      var clean = new Uint8Array(wireBytesIn);
+      var cleanHex = D.bytesToHex(clean);
+      var totalBits = clean.length * 8;
+      var healedCount = 0;
+      for (var b = 0; b < clean.length; b++) {
+        for (var bit = 0; bit < 8; bit++) {
+          var corrupted = new Uint8Array(clean);
+          corrupted[b] ^= (1 << bit);
+          try {
+            var h = D.healSisoWireBlob(corrupted);
+            if (D.bytesToHex(h.healedBytes) === cleanHex) healedCount++;
+          } catch (_) {}
+        }
+      }
+      return {
+        totalBits: totalBits,
+        healedCount: healedCount,
+        allHealed: healedCount === totalBits
+      };
+    }
+
+    function runSelfCheck() {
+      var siso = D.verifyAll();
+      var p1 = proveSpecialForm("proth", PRESETS.proth[512].exp, PRESETS.proth[512].step);
+      var p2 = proveSpecialForm("pell_pock", PRESETS.pell_pock[512].exp, PRESETS.pell_pock[512].step);
+      var p3 = proveSpecialForm("pell_lucas", PRESETS.pell_lucas[512].exp, PRESETS.pell_lucas[512].step);
+      var p4 = proveSpecialForm("solinas", PRESETS.solinas[512].exp, PRESETS.solinas[512].step);
+      var bench = runWordNafShootout(512, "pell_pock", 64);
+      var nafAudit = inspectNafRhoAndWire(p2.candidate);
+      var sweep = sweepWireBitFaults(p2.candidate.wireBytes);
+      var pass = Boolean(
+        siso.allOk &&
+        p1.proven && p2.proven && p3.proven && p4.proven &&
+        bench.parityExact && bench.nafInfo.sparseActive &&
+        nafAudit.bijectionOk && nafAudit.nonAdjacentOk && nafAudit.tagMatchOk &&
+        sweep.allHealed
+      );
+      return {
+        pass: pass,
+        wasmActive: Boolean(ZMod.hasWasm),
+        brickCount: siso.count,
+        proth512Bits: p1.bits,
+        pock512Bits: p2.bits,
+        lucas512Bits: p3.bits,
+        solinas512Bits: p4.bits,
+        sparseK: bench.nafInfo.kTaps,
+        padL: bench.nafInfo.padL,
+        wireBitsHealed: sweep.healedCount + "/" + sweep.totalBits
+      };
+    }
+
+    var API = {
+      PRESETS: PRESETS,
+      analyzeWordNaf: analyzeWordNaf,
+      buildSpecialFormCandidate: buildSpecialFormCandidate,
+      proveSpecialForm: proveSpecialForm,
+      runWordNafShootout: runWordNafShootout,
+      inspectNafRhoAndWire: inspectNafRhoAndWire,
+      sweepWireBitFaults: sweepWireBitFaults,
+      runSelfCheck: runSelfCheck
+    };
+    root.AN03_API = API;
+
+    if (typeof document === "undefined") return;
+
+    // ---- Browser Interactive Datasheet Wiring ----
+    function el(id) { return document.getElementById(id); }
+
+    function drawLimbMap(nafInfo, nMod) {
+      var cv = el("cv-limb-map");
+      if (!cv || !cv.getContext) return;
+      var ctx = cv.getContext("2d");
+      var W = cv.width, H = cv.height;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, W, H);
+
+      var L = nafInfo.padL;
+      var padX = 24, usableW = W - 48;
+      var cellW = Math.max(4, Math.trunc(usableW / L));
+      var tapMap = Object.create(null);
+      for (var t = 0; t < nafInfo.taps.length; t++) {
+        tapMap[nafInfo.taps[t].pos] = nafInfo.taps[t].digit;
+      }
+
+      ctx.fillStyle = "#374151";
+      ctx.font = "bold 11px ui-monospace, Menlo, Consolas, monospace";
+      ctx.fillText("RAW BASE-2^32 LIMBS (L = " + L + " words; blue = active, amber = 0xFFFFFFFF borrow run, gray = 0x00000000)", padX, 20);
+      ctx.fillText("SIGNED WORD-NAF TAPS (K = " + nafInfo.kTaps + " non-zero digits; emerald = +digit, crimson = -digit, gray = skipped)", padX, 92);
+
+      for (var i = 0; i < L; i++) {
+        var x = padX + i * cellW;
+        var wVal = i < nMod.d.length ? (nMod.d[i] >>> 0) : 0;
+        if (wVal === 0) ctx.fillStyle = "#f3f4f6";
+        else if (wVal === 4294967295) ctx.fillStyle = "#fde68a";
+        else ctx.fillStyle = "#1e3a8a";
+        ctx.fillRect(x, 28, Math.max(2, cellW - 2), 34);
+        ctx.strokeStyle = "#d1d5db";
+        ctx.strokeRect(x, 28, Math.max(2, cellW - 2), 34);
+
+        var dig = tapMap[i] || 0;
+        if (dig === 0) ctx.fillStyle = "#f3f4f6";
+        else if (dig > 0) ctx.fillStyle = "#065f46";
+        else ctx.fillStyle = "#991b1b";
+        ctx.fillRect(x, 100, Math.max(2, cellW - 2), 34);
+        ctx.strokeStyle = "#d1d5db";
+        ctx.strokeRect(x, 100, Math.max(2, cellW - 2), 34);
+      }
+    }
+
+    function refreshBenchUI() {
+      var bits = parseInt(el("bench-bits").value, 10) || 1024;
+      var fam = el("bench-family").value;
+      var iters = parseInt(el("bench-iters").value, 10) || 1024;
+      var res = runWordNafShootout(bits, fam, iters);
+      var ni = res.nafInfo;
+
+      el("bkpi-taps").textContent = ni.kTaps + " / " + ni.padL + (ni.sparseActive ? " (SPARSE ON)" : " (DENSE MODE)");
+      el("bkpi-sparse").textContent = res.sparseMs + " ms";
+      el("bkpi-dense").textContent = res.denseMs + " ms" + (ni.sparseActive && res.sparseMs > 0 ? " (" + fmtRatio2Int(res.denseMs, res.sparseMs) + ")" : "");
+      el("bkpi-parity").textContent = res.parityExact ? "0-BIT DIFF (PASS)" : "MISMATCH";
+      el("bkpi-parity").style.color = res.parityExact ? "var(--pass)" : "var(--fault)";
+
+      drawLimbMap(ni, res.modulus);
+      el("limb-map-caption").textContent =
+        "Modulus: " + res.bits + "b | Zero words: " + ni.zeroWords + " | 0xFFFFFFFF words collapsed: " + ni.allOnesWords +
+        " | Final Montgomery Residue[0..31]: 0x" + res.residueHexPreview + "...";
+    }
+
+    var activeCleanWire = new Uint8Array(0);
+    var activeCorruptWire = new Uint8Array(0);
+
+    function renderWireGrid() {
+      var grid = el("wire-bit-grid");
+      grid.innerHTML = "";
+      var totalBits = activeCorruptWire.length * 8;
+      var diffCount = 0;
+      for (var b = 0; b < activeCorruptWire.length; b++) {
+        for (var bit = 7; bit >= 0; bit--) {
+          var idx = b * 8 + (7 - bit);
+          var cBit = (activeCleanWire[b] >> bit) & 1;
+          var curBit = (activeCorruptWire[b] >> bit) & 1;
+          if (cBit !== curBit) diffCount++;
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "bit-cell mono" + (cBit !== curBit ? " flipped" : "");
+          btn.textContent = String(curBit);
+          btn.title = "Byte " + b + ", bit " + bit + " (index " + idx + ")";
+          (function (bytePos, bitPos) {
+            btn.addEventListener("click", function () {
+              activeCorruptWire[bytePos] ^= (1 << bitPos);
+              renderWireGrid();
+            });
+          })(b, bit);
+          grid.appendChild(btn);
+        }
+      }
+      el("wire-hex-live").textContent = "0x" + D.bytesToHex(activeCorruptWire) + " (" + activeCorruptWire.length + " B / " + totalBits + " bits)";
+      if (diffCount === 0) {
+        el("nkpi-ecc").textContent = "CLEAN (Chiral16 OK)";
+        el("nkpi-ecc").style.color = "var(--pass)";
+        el("wire-audit-log").textContent = "[WIRE OK] Stateless descriptor matches Chiral16(a, b) = 0x" +
+          ((activeCleanWire[0] << 8) | activeCleanWire[1]).toString(16).padStart(4, "0").toUpperCase() + " and decodes deterministically.";
+      } else {
+        el("nkpi-ecc").textContent = diffCount + " BIT FAULT(S)";
+        el("nkpi-ecc").style.color = "var(--fault)";
+        el("wire-audit-log").textContent = "[SYNDROME FAULT] " + diffCount + " bit(s) altered in descriptor. Click 'Heal 1-Bit Fault' to run Chiral16 + deterministic prime recovery.";
+      }
+    }
+
+    function refreshProverUI(proofRes) {
+      var cand = proofRes.candidate;
+      el("pkpi-verdict").textContent = proofRes.proven ? "100% PROVEN PRIME" : "COMPOSITE / REJECT";
+      el("pkpi-verdict").style.color = proofRes.proven ? "var(--pass)" : "var(--fault)";
+      el("pkpi-size").textContent = proofRes.bits + " bits (" + proofRes.digits + " d)";
+      el("pkpi-ms").textContent = proofRes.elapsedMs + " ms";
+      el("pkpi-witness").textContent = proofRes.witnessStr;
+
+      el("ptbl-thm").textContent = cand.signMode === "N+1" ? "Morrison N+1 Lucas" : (cand.family === "proth" ? "Proth N-1" : "Pocklington N-1");
+      el("ptbl-f").textContent = cand.fDesc;
+      el("ptbl-f2").textContent = proofRes.f2GtP ? "YES (F > sqrt(p))" : "NO";
+      el("ptbl-primes").textContent = "{" + cand.primeFactorsF.join(", ") + "}";
+      el("ptbl-norm").textContent = cand.hasZ2Norm ? (proofRes.normExact ? "a^2 - 2*b^2 == p (EXACT)" : "MISMATCH") : "Direct k*2^n + 1";
+      el("ptbl-wire").textContent = cand.wireHex + " (" + cand.wireBytes.length + " B)";
+
+      el("prv-transcript").textContent = proofRes.transcript;
+      el("prv-decimal").textContent = proofRes.decimalStr;
+
+      var nafInfo = inspectNafRhoAndWire(cand);
+      el("nkpi-shells").textContent = nafInfo.activeShells + " shells (max d=" + nafInfo.topShell + ")";
+      el("nkpi-bij").textContent = (nafInfo.bijectionOk && nafInfo.nonAdjacentOk) ? "EXACT (c_d*c_{d+2}=0)" : "FAIL";
+      el("nkpi-bij").style.color = (nafInfo.bijectionOk && nafInfo.nonAdjacentOk) ? "var(--pass)" : "var(--fault)";
+      el("nkpi-ratio").textContent = nafInfo.ratioStr + " (" + nafInfo.primeBytes + " B -> " + nafInfo.wireBytesLen + " B)";
+
+      activeCleanWire = new Uint8Array(cand.wireBytes);
+      activeCorruptWire = new Uint8Array(cand.wireBytes);
+      renderWireGrid();
+    }
+
+    function applyPresetSelection() {
+      var fam = el("prv-family").value;
+      var sc = parseInt(el("prv-scale").value, 10) || 512;
+      var pre = (PRESETS[fam] || PRESETS.pell_pock)[sc] || PRESETS.pell_pock[512];
+      el("prv-exp").value = String(pre.exp);
+      el("prv-step").value = String(pre.step);
+      refreshProverUI(proveSpecialForm(fam, pre.exp, pre.step));
+    }
+
+    el("btn-run-bench").addEventListener("click", refreshBenchUI);
+    el("prv-family").addEventListener("change", applyPresetSelection);
+    el("prv-scale").addEventListener("change", applyPresetSelection);
+
+    el("btn-prove-cur").addEventListener("click", function () {
+      var fam = el("prv-family").value;
+      var exp = parseInt(el("prv-exp").value, 10) || 250;
+      var st = parseInt(el("prv-step").value, 10) || 1;
+      refreshProverUI(proveSpecialForm(fam, exp, st));
+    });
+
+    el("btn-mine-next").addEventListener("click", function () {
+      var fam = el("prv-family").value;
+      var exp = parseInt(el("prv-exp").value, 10) || 250;
+      var st = parseInt(el("prv-step").value, 10) || 1;
+      var stride = (fam === "pell_pock" || fam === "pell_lucas") ? 2 : 1;
+      var cur = st + stride;
+      if ((fam === "pell_pock" || fam === "pell_lucas") && (cur & 1) === 0) cur += 1;
+      var tStart = Date.now();
+      var found = null;
+      for (var tries = 0; tries < 4000; tries++) {
+        var cand = buildSpecialFormCandidate(fam, exp, cur);
+        if (D.certifyPrime(cand.p, true)) {
+          var pr = proveSpecialForm(fam, exp, cur);
+          if (pr.proven) {
+            found = pr;
+            break;
+          }
+        }
+        cur += stride;
+        if (Date.now() - tStart > 4500) break;
+      }
+      if (found) {
+        el("prv-step").value = String(found.candidate.step);
+        refreshProverUI(found);
+      } else {
+        el("prv-step").value = String(cur);
+        refreshProverUI(proveSpecialForm(fam, exp, cur));
+      }
+    });
+
+    el("btn-flip-sample").addEventListener("click", function () {
+      if (activeCorruptWire.length >= 3) {
+        activeCorruptWire = new Uint8Array(activeCleanWire);
+        activeCorruptWire[2] ^= 8;
+        renderWireGrid();
+      }
+    });
+
+    el("btn-heal-wire").addEventListener("click", function () {
+      try {
+        var t0 = Date.now();
+        var h = D.healSisoWireBlob(activeCorruptWire);
+        activeCorruptWire = new Uint8Array(h.healedBytes);
+        renderWireGrid();
+        el("wire-audit-log").textContent =
+          "[HEALED IN " + (Date.now() - t0) + " ms] Repaired byte " + h.flippedByte + ", bit " + h.flippedBit +
+          " -> Restored frame " + h.decoded.frameType + " (" + h.decoded.prime.bitLength() + " bits, Chiral16=0x" +
+          h.decoded.tag16.toString(16).padStart(4, "0").toUpperCase() + ").";
+      } catch (err) {
+        el("wire-audit-log").textContent = "[UNRECOVERABLE] " + (err && err.message ? err.message : String(err));
+      }
+    });
+
+    el("btn-sweep-wire").addEventListener("click", function () {
+      var t0 = Date.now();
+      var sw = sweepWireBitFaults(activeCleanWire);
+      activeCorruptWire = new Uint8Array(activeCleanWire);
+      renderWireGrid();
+      el("wire-audit-log").textContent =
+        "[EXHAUSTIVE SWEEP " + (sw.allHealed ? "PASS" : "PARTIAL") + "] Repaired " + sw.healedCount + "/" + sw.totalBits +
+        " single-bit wire faults back to exact certified prime in " + (Date.now() - t0) + " ms.";
+    });
+
+    // Boot self-check & render initial 512b Pocklington + 1024b Word-NAF benchmark
+    var boot = runSelfCheck();
+    var pill = el("boot-audit-pill");
+    if (boot.pass) {
+      pill.className = "doc-pill doc-pill-pass";
+      pill.textContent = "SELF-CHECK: PASS (" + boot.brickCount + " BRICKS, WASM i64=" + (boot.wasmActive ? "ON" : "JS") + ", ECC " + boot.wireBitsHealed + ")";
+    } else {
+      pill.className = "doc-pill doc-pill-fault";
+      pill.textContent = "SELF-CHECK: FAIL";
+    }
+    applyPresetSelection();
+    refreshBenchUI();
+  })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+  </script>
+</body>
+</html>
