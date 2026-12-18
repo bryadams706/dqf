@@ -25,10 +25,11 @@ Tracks the modular zero-float SISO register architecture (`src/`), synthesizable
 
 ---
 
-## 2. `@dqf/l02-chiral-codec` & `@dqf/pll-s20` — Reversible Tape, Wire ECC & Bounded FIR Control
-**Targets:** `src/l02_tape.js`, `src/wire_ecc.js`, `src/lz62_bundle.js`, `src/pll_stencil.js`
+## 2. `@dqf/l02-chiral-codec`, `@dqf/kinematic-lexicon` & `@dqf/pll-s20` — Reversible Tape, Wire ECC, Lexicon & Bounded FIR Control
+**Targets:** `src/l02_tape.js`, `src/wire_ecc.js`, `src/kinematic_lexicon.js`, `src/bare_prose.js`, `src/prng_weyl.js`, `src/lz62_bundle.js`, `src/pll_stencil.js`, `lexicons/dqf_master_lexicon_atlas.json`
 - [x] **Bidirectional `L02` (`P0..P7`) State Machine:** Unified `stepFwd`, `stepRev`, `encodeFull(a, b)` -> `{ crcV2, dSnap, lRad, ops, trace }`, `S38` Mirror Zone-II' legality verification, and division-free preimage replay from `#@(0, 0)` (`src/l02_tape.js`).
-- [x] **48-Bit Radix-5 / Direct-15 / Signed-14 & `Chiral16` / `FermatECC16` Wire Codec:** `48/48` single-bit self-healing wire framer (`CRC16-CCITT ^ 0x8081`, `HD = 4`), `0xD6..0xD8` gate stream repair, and `DQF-LZ62` 62-slot dictionary bundle codec (`src/wire_ecc.js`, `src/lz62_bundle.js`).
+- [x] **48-Bit Radix-5 / Direct-15 / Signed-14 & `Chiral16` / `FermatECC16` Wire Codec:** `48/48` single-bit self-healing wire framer (`CRC16-CCITT ^ 0x8081`, `HD = 4`), `0xD8-K` / `0xD8-B` / `0xD8` / `0xD7` / `0xD6` 5-rail gate stream repair (`5,920/5,920` exhaustive 1-bit heals), disjoint `8k+2` dual-nibble sub-role encoding, and `DQF-LZ62` 62-slot dictionary bundle codec (`src/wire_ecc.js`, `src/lz62_bundle.js`).
+- [x] **`@dqf/kinematic-lexicon` (Brick 4A), `@dqf/bare-prose` & 6-Subset Master Atlas:** 29-bit `Int32` packed kinematic classifier (`1,889` built-in stems, `153` phrasals, `166` irregulars, 3-token homograph stencil, 68 sub-role glosses), zero-echo `@dqf/prng-weyl` narrative bridge, and zero-float WordNet 3.0 Master Lexicon Atlas (`tools/mine_kinematic_lexicon.py`, `lexicons/dqf_master_lexicon_atlas.json`, `Chiral16 #5B91`, `7,801` total stems across 6 selectable packs) (`src/kinematic_lexicon.js`, `src/bare_prose.js`, `src/prng_weyl.js`).
 - [x] **Bennett-Reversible `S20` 24-Bit Bounded 8-Tap FIR & `135 deg` Phase Watchdog:** `stepDcFwd`, `stepDcRev`, `dqf8TickDcZ2` (`<= 8,388,607` `int24` worst-case bound), `L12_EXT_4BAND` saturation comparators, and `phaseWatchdog135` (`src/pll_stencil.js`).
 
 ---
