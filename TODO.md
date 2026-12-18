@@ -1,0 +1,57 @@
+# DQF Core Architecture, RTL & Single-Discipline Application Notes Roadmap (`TODO.md`)
+
+Tracks the modular zero-float SISO register architecture (`src/`), synthesizable hardware RTL (`rtl/`), CLI benchmarks (`benchmarks/` & `python/`), and single-discipline outward Application Notes (`AN-01..AN-03`). Personal and exploratory web sandboxes live strictly in `dqf-research`.
+
+**Global Invariants (`tools/dqf_static_audit.py` `CORE+UI STRICT` & `GEMINI.md`):**
+- `ContinuousMath == 0`, `BigInt == 0`, `FloatLiteral == 0`, `ExternalDeps == 0`, `Math.random == 0`.
+- Respect the exact 53-bit JS integer square ceiling `94,906,265` (`94,906,265^2 <= 2^53 - 1`) before promoting to `ZInt` / `WasmALU` `Uint32Array` limbs.
+- Outward public front doors (`index.html`, `AN-01..AN-03`) use target-discipline engineering terminology, zero emojis, and zero cross-domain mixing.
+
+---
+
+## 0. `@dqf/siso-bus` — Conjugate SISO Cartridge Bus & Fractal Pipeline Composer
+**Targets:** `src/siso_bus.js`
+- [x] **Bijective SISO Contract & Seam Tracer (`DQF.pipe`):** Enforces `{ id, encode, decode, verify }` / `{ id, stepFwd, stepRev, verify }`, fractal pipeline chaining (`encode` `0 deg`, `decode` `180 deg`, `trace()` broken-seam pinpointing), `< 20 ms` `DQF.verifyAll()` boot gate, and zero-closure `DQF.buildWorkerSource()` serialization.
+
+---
+
+## 1. `@dqf/z2-core` & Domain Kernel Bricks — Quadratic-Integer ALU & Multi-Limb Engines
+**Targets:** `src/z2_alu.js`, `src/zint_wasm.js`, `src/nafrho.js`, `src/vec_expr.js`, `src/lattice_cover.js`, `src/prime_kernel.js`, `src/ui_studio.js`
+- [x] **Exact Ring Primitives (`Z[sqrt(2)]`):** Standardized `add`, `sub`, `mul` (`(a*c + 2*b*d, a*d + b*c)`), `conj` (`(a, -b)`), `norm` (`a^2 - 2*b^2`), `p0Step` (`(2*k, b) -> (b, k)`), `p0InvStep` (`(a, b) -> (2*b, a)`), zero-alloc `Int32Array` fast pins (`mulInto`, `p0Into`), and hard `94,906,265` ceiling auto-promotion (`src/z2_alu.js`).
+- [x] **Overflow-Proof Norm-Sign Comparator (`cmpZ2`) & Basis-Point Helpers:** Multi-limb (`15`-bit chunk `32,768` radix) integer square comparator, `ratioBps(num, den)`, `isqrt53(n)`, `silverStepExact(span)`, and `splitUnity4Tap(totalUnits)` (`[5858, 2426, 1005, 711] bps == (1, 0)`) (`src/z2_alu.js`).
+- [x] **Inline `WasmLimbALU` (`i64`) & `RadixSqrt2NAF`:** Standalone inline WebAssembly multi-limb multiplication (`src/zint_wasm.js`) and bidirectional odd/even shell `NafRho` + canonical `Chiral16` (`src/nafrho.js`).
+- [x] **Algebraic Vector Parser, Multi-Body Cover & Special-Form Prime Bricks:** Exact integer expression parser (`src/vec_expr.js`), Minkowski bilinear & minimal set-cover solver (`src/lattice_cover.js`), and deterministic `L05` Pell / Solinas `BLS75` / Proth-Pocklington-Lucas kernel (`src/prime_kernel.js`).
+- [x] **256-Step Zero-Trig 3D Projector & Tactile Spring-Doc Kit:** Quarter-wave integer sine LUT (`HELIX_SIN_Q64`), `project3D`, `Alt+T` dual-label binder, and declarative `1-2-3` spring pull-tab UI kit (`src/ui_studio.js`).
+
+---
+
+## 2. `@dqf/l02-chiral-codec` & `@dqf/pll-s20` — Reversible Tape, Wire ECC & Bounded FIR Control
+**Targets:** `src/l02_tape.js`, `src/wire_ecc.js`, `src/lz62_bundle.js`, `src/pll_stencil.js`
+- [x] **Bidirectional `L02` (`P0..P7`) State Machine:** Unified `stepFwd`, `stepRev`, `encodeFull(a, b)` -> `{ crcV2, dSnap, lRad, ops, trace }`, `S38` Mirror Zone-II' legality verification, and division-free preimage replay from `#@(0, 0)` (`src/l02_tape.js`).
+- [x] **48-Bit Radix-5 / Direct-15 / Signed-14 & `Chiral16` / `FermatECC16` Wire Codec:** `48/48` single-bit self-healing wire framer (`CRC16-CCITT ^ 0x8081`, `HD = 4`), `0xD6..0xD8` gate stream repair, and `DQF-LZ62` 62-slot dictionary bundle codec (`src/wire_ecc.js`, `src/lz62_bundle.js`).
+- [x] **Bennett-Reversible `S20` 24-Bit Bounded 8-Tap FIR & `135 deg` Phase Watchdog:** `stepDcFwd`, `stepDcRev`, `dqf8TickDcZ2` (`<= 8,388,607` `int24` worst-case bound), `L12_EXT_4BAND` saturation comparators, and `phaseWatchdog135` (`src/pll_stencil.js`).
+
+---
+
+## 3. Synthesizable Hardware RTL (`rtl/`)
+**Targets:** `rtl/z2_datapath_ip.v`, `rtl/z2_datapath_ip_tb.v`
+- [x] **Zero-Multiplier IEEE 1364-2005 Verilog Datapath IP (`rtl/z2_datapath_ip.v`):** Synthesizable parameterized modules for `z2_op_codec_stage` (`OP0..OP7` forward/reverse), `z2_pell_unit_step`, `bounded_fir8_z2` (`24-bit` exact sliding-window damper), and `fermat_ecc16_48b` (`48/48` single-cycle combinational syndrome decoder, `0` DSP multipliers).
+- [x] **Self-Checking Simulation Testbench (`rtl/z2_datapath_ip_tb.v`):** Verifies forward/reverse `OP0..OP7` round-trip, `24-bit` FIR impulse/saturation bounds, and exhaustive `48/48` single-bit fault injection and repair.
+- [ ] **Open-Source RTL Synthesis & Timing Receipt (`rtl/SYNTHESIS_REPORT.md`):** Run Icarus Verilog / Verilator testbench simulation and Yosys synthesis (`0` DSP48 / `18x18` blocks, LUT/FF gate count, and Fmax comparison against a 13-stage fixed-point Q24 CORDIC core).
+
+---
+
+## 4. Single-Discipline Public Application Notes (`AN-01..AN-03`)
+**Targets:** `index.html`, `src/apps/*.template.html` -> `web/*.html`
+- [x] **Datasheet Root Front Door (`index.html` & `README.md`):** Clean IEEE/semiconductor engineering portal linking modular `src/`, synthesizable `rtl/`, CLI benchmarks, and single-discipline Application Notes.
+- [x] **`AN-01` — ECE / FPGA / DSP Datapath Datasheet (`src/apps/an01_z2_dsp_datapath.template.html` -> `web/an01_z2_dsp_datapath.html`):** Multiplier-free `Z[sqrt(2)]` datapath vs. 53-bit-safe Q24 CORDIC & Q24 block-quantized baseline, inline WASM `i64` throughput benchmark, `24-bit` `BoundedFIR8_Z2` + `135 deg` watchdog testbench, Verilog/`x86_64` code views, and `48-bit` `FermatECC16` fault injector.
+- [x] **`AN-02` — Deterministic Simulation & Zero-Snapshot Rollback Netcode (`src/apps/an02_z2_rollback_physics.template.html` -> `web/an02_z2_rollback_physics.html`):** Single-discipline game-engine/simulation technical note demonstrating the `2,000+`-tick symplectic 11-body chaotic collider (`0` Bytes snapshot RAM, `0`-bit rewind drift vs. asymmetric Q8 shift baseline), `1,536`-node (`48 x 32`) integer double-slit waveguide, and 48-bit `FermatECC16` UDP rollback convergence (`48/48` 0-RTT local single-bit repair).
+- [ ] **`AN-03` — Special-Form Multi-Limb Arithmetic & Deterministic Primality (`src/apps/an03_z2_special_form_primes.template.html` -> `web/an03_z2_special_form_primes.html`):** Computational number-theory technical note showcasing `@dqf/zint-wasm`, `@dqf/nafrho`, and `@dqf/prime-kernel` (`L05` Pell rails, Solinas `BLS75` fast reduction, deterministic Proth / Pocklington / Morrison-Lucas proofs at `512..2048` bits) with explicit formal scope boundaries vs. general arbitrary-modulus Montgomery reduction.
+
+---
+
+## 5. Build Pipeline, Cross-Language Parity & Archival Release
+**Targets:** `tools/build_standalone.py`, `tools/dqf_static_audit.py`, `tests/verify_siso_bricks.js`, `python/`, `release/`
+- [x] **Zero-Dependency Single-HTML Compiler & `CORE+UI STRICT` Gate:** `tools/build_standalone.py` + `tools/dqf_static_audit.py` + `tests/verify_siso_bricks.js` (`11/11` SISO brick, `AN-01` & `AN-02` headless test suites PASS).
+- [x] **Zenodo `v12.55` Archival Deposit Package (`release/zenodo_v12.55/`, Concept DOI `10.5281/zenodo.21313555`):** Staged 10-file reproducible release (`01..05` datasheets & technical PDFs, `06..07` standalone `AN-01`/`AN-02` HTML testbenches, `08` IEEE 1364-2005 Verilog RTL, `09` Rosetta `v6.2` spec, `10` 54-file modular SISO & CLI verifier archive, plus `ZENODO_DEPOSIT_METADATA.md` & `.zenodo.json`).
+- [ ] **Cross-Language Python Mirror & Unified Check Runner (`python/z2_alu.py` + `tests/run_all_checks.py`):** Mirror the modular `src/*.js` SISO API in zero-dependency Python and run `node` + `python` + `dqf_static_audit.py` in a single command.

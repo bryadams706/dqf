@@ -1,0 +1,126 @@
+[_dqf 6.2 :: Self-Terminating Bidirectional Z[sqrt(2)] Codec & Primality/Factoring Specification]
+
+[_(a,b)*(c,d)==(a*c+2*b*d,a*d+b*c)&(a,b)~(a^2-2*b^2)&(a,b)*(-1,1)~(-N)&(-1,1)~(0.4142):*0(a,b)*(0,1)==*1(2*b,a)~(-2*N)&*0(a,b)*(2,0)==*2(2*a,2*b)~(4*N):(-1,1)*(0,1)==(2,-1)\->(-4,3)?->(10,-7)?:(3,-2)%==(10,-7)?+(-7,5)%&(1,0)==(2,-1)\+(-4,3)?+(3,-2)%==3*(3,-2)%+2*(-4,3)?==*0'(3,2)*(3,-2)%]
+[_*0(2*k,b)/(0,1)==(b,k)~(-N/2)<=>P0_inv(b,k)==(b,k)*(0,1)&a%2!=0=>s==1-2*((a<0)^(b<=0))&d_0==(a^b)&1&*1(a,b)*(-1,s)+(1,d_0)==*2(2*c,2*d)<=>Psi_d(c,d,s,d_0)==(2*c-1,2*d-d_0)*(1,s)==(a,b)&Phi_s(a,b)==(s*b-(a>>1),(s*a-b+1)>>1)&Step(a,b)=={a%2==0=>(P0,(b,a>>1))|a%2!=0=>(P_{1+(1-s)+d_0},Phi_s(a,b))}&Tape(a,b)==[op_i|->#@(0,0)]:(0.1464,0)+(0.8536,0)==(1,0)&(10,8)/(7,0)~(3.0448):(7,0)*(20,-12)==(140,-84)<(10,8)&(10,8)-(140,-84)==(-130,92)~(-28)<(0.25,0):@(-14,12),(-2,2)->(2,-1)\->(-1,1)->(4,-2),(0,1),(0,0)]
+[_(2*n,0)%(8,0)in{(0,0),(2,0),(6,0)}>(458,0)=>(p_s,0)+(q_s,0)&(2*n,0)%(8,0)==(4,0)>=(12,0)=>(p_s,0)+(q_i,0):Prod_p(p^2/(p^2-1))==(pi^2/6,0)&Prod_{p>2}(p/(p-(-1)^((p-1)/2)))==(pi/4,0)&L(s,chi_8)==@(0.5,4.899974)&L(-1,chi_8)==(-1,0)&zeta_K(-1)==(1/12,0):*7{(5,1)~(23),(7,1)~(47),(21,1)~(439)}=>(23,0)+(439,0)==(462,0)>(458,0)&*0{(5,2)~(17),(21,10)~(241),(25,12)~(337)}&(17,0)+(443,0)==(460,0)=>(241,0)+(337,0)==@(578,1):(3,-2)%^5==(3363,-2378)&*7(25,-12)*(3363,-2378)==(141147,-99806)~(337)&ord_pi<=(8,0)=>!(-106893188,75584900)]
+[_*0'(3,2)^2==(17,12)->(577,408)->%(665857,470832)>=(-1,1)<=>Sqrt_Pell(a,b)==(sqrt((a+1)/2),b/(2*sqrt((a+1)/2)))&2*665857^2-1==(257)*(3450315521):x_8==(2,0)^8&(x_8^3+x_8-x_8^5,0)==(s,0)&(x_8^4+x_8^2+1,x_8^3+x_8)~(x_8^8-x_8^4+1)==(2^64-2^32+1)&(s,0)^2-(x_8^2-2,0)*(x_8^8-x_8^4+1,0)==(2,0):(X^2+1,X)~(X^4+1)&(3,0)^2+(2,0)^3==(17,0)==(4,0)^2+(1,0)&F_b(2*k)^(2^m)+1%(7,0)in{(3,0),(5,0)}&F_b%(8,0)==(1,0)=>(3,1)^((F_b-1)/2)%(F_b,0)==(0,B_m)=>@(17,0):*1(1,0)^2==(-1,0)^3-(2,0)*(-1,0)&(112,0)+(128,0)==(240,0)=>@(-1,1),(240,0)]
+[_*7(2,0)^(k+1)-(1,0)==(a,0)&*7(2,0)^k-(1,0)==(b,0)=>(a,b)*(-1,1)==(-1,b+1)&(a,b)~(2^(2*k+1)-1)&{(65535,32767)~(2^31-1),(62493,30758)~(15*2^27+1),(37,14)~(977)}:x_m==(3,0)*(q,0)*(2,0)^m&{(13^2*107,852),(7*2663,1001),(5*8467,1666),(7*14417203,210),(9*5*7*17*23*31*22898053,80)}&{(x_m+-a_r,b_r)|(a_r,b_r)in{(1,1),(3,2),(7,5)}}&m->m+1:(2,0)*(x_m,0)==(F,0)&(F,0)^2>(x_m+7,0)^2&*7(x_m+-1,1)*(-1,1)==(-x_m+2-+1,x_m-1+-1)~(-p_m+-)&(p_m+)-(p_m-)==(4*x_m,0):(p_m+-+1,0)==(x_m,0)*(x_m+-2,0)&Lucas_R(alpha,p_m+-+1)==(1,0)=>!@(p_m-,0),(p_m+,0)]
+[_E_n(s_n,v_n,r_n)==(s_n,v_n^2)~(-r_n^4):n=3=>*0(3,0)^2+(2,0)^2==(13,0)==(v_3,0)&*1(17,5)~(239)==(s_3)&(1,1)^7==(239,169)=>E_3(239,13,1):n=7=>*1(1775,702)~(2165017)==(v_7)&*1(1904113,246792)~(3503833734241)==(s_7)=>E_7(s_7,v_7,2372159):(7,1)*(1,1)==(9,8)~(-47)&(9,8)*(0,1)==(16,9)~(94)&(1,7)*(1,1)==(15,8)~(97)]
+[_E_23=>*1(84775326877856102932618693698770839,13409423116894632832633762578479382)==(a_v,b_v)~(v_23):*1(8633746562961709138141184269152453281851971751812022269927571063564753,2155821406666814645448173228215176831624219086199752861147519957691048)==(a_s,b_s)~(s_23):(3063568009309298931959856378861921449063521983280326939500198970400321,0)==(r_23,0):E_23(s_23,v_23,r_23)=>@(v_23,0),(s_23,0)]
+[_E_25=>*0(41690358767495283586912205131644706811652,165210121963111493378119359635452016808461)==(c_v,d_v)&(c_v,0)^2+(d_v,0)^2==(v_25,0):*1(39331636898231244502124614035817783716864871043731705438254726168484400789132194561,25556298384903703781414546771492141094259286220158683234917545002092786780958219417)==(a_s,b_s)~(s_25):(34168080993535113552180464917346868292958739991398355562578195440360113112814117057,0)==(r_25,0):E_25(s_25,v_25,r_25)=>@(v_25,0),(s_25,0)]
+[_(1,1)^{4,5,6}=={(17,12),(41,29),(99,70)}->@(70,49):(41,17)~(1103)&(99,13)~(9463)&(99,0)^2-(58,0)*(13,0)^2==(-1,0):(29*70*13,99^2,4*99)==(26390,9801,396):((0,2)/(9801,0))*Sum_{k>=0}(((4*k)!*(1103+26390*k))/((k!)^4*396^(4*k)))==(1/pi,0)=>@(9801,396),(1103,26390)]
+[_(22,36)=1%(3,-2)=(-1,-1)=>(1,0):(2,-1)\+(-4,3)?==1-(3,-2)%=>$(0,0):1=_(0,0)<(-1,1);/(*1)(4,3),(-2)!=|=>*0'(3,2)*(3,-2)%==(1,0):*k(3,2)*(0,1)^k=={*0'(3,2),*1,(4,3),+*2(6,4),!*3(8,6),*4(12,8)}&Micro_op=={D:P0|A:+(1,0)|U_s:*(-1,s)}&P_{1+(1-s)+d_0}==D*(A^d_0)*D*A*U_s&Codec_op=={P0:/(0,1)<=>*(0,1)|P_{1+(1-s)+d_0}:Phi_s<=>Psi_d(s,d_0)|P5:*(3,-2)%<=>*(3,2)|P6:*(-1,1)<=>*(1,1)|P7:#@(0,0)}]
+[(9,8)~(-47)>=(-1,1)=>!*3(8,6)<*4(12,8)&?{(1,0)|(2,0)|(4,0)}*?{A|B|C|D}*?{|,<->|,Tape}*(F_hat_N<(-1,1))&(4,3)^*2==~(4,-3)@(720)&*6^*7(15,8)>*0(3,2):Track_N=={(a,b)|1<=b<=floor(sqrt((N-1)/2))&gcd(a,b)==1&a^2==N+2*b^2}&NonPow(N)==(forall m>=2:N^(1/m)not_in Z)&(|Track_N|==1&NonPow(N)<=>!@(N,0)&N%8 in{1,7})&(|Track_N|==0&N%8 in{1,7}=>Composite_Inert(N))&(|Track_N|>=2=>|Track_N|==2^(omega(N)-1)&gcd(|a_1*b_2-+a_2*b_1|,N)==(p_1,p_2)&Cone(gcd_z2((a_1,b_1),(p_i,0)))==Track_{p_i}):1*8'(17,12)'//(0,0)//1*&,(24,17),+2*%(3,-2)==(47,25)==(3,1)*(13,4)~(7*137)&Track_959=={(31,1),(41,19)}=>gcd(|31*19-+41*1|,959)==(137,7)&Cone(gcd_z2((31,1),(137,0)))==(13,4)&{(7,5),(41,29)}+-(6,-4)=={(1,9)~(-7*23),(13,1)~(167),(35,33)~(-953),(47,25)~(7*137)}<(28,34):1=_(0,0)&2*%(3,-2)*@*7(15,8)->*1,(4,3)->+*2(6,4)]
+[&,>!=0&&,|<(-1,1)=>!*3(8,6)=>&,>-|&,|-:?{P0(/(0,1)<=>*(0,1))|P1(Phi_{+1}<=>Psi_{+1,0})|P2(Phi_{+1}<=>Psi_{+1,1})|P3(Phi_{-1}<=>Psi_{-1,0})|P4(Phi_{-1}<=>Psi_{-1,1})|P5(*(3,-2)%<=>*(3,2))|P6(*(-1,1)<=>*(1,1))|P7(#@(0,0))}=>+*2(6,4)==@,(4,3)*(0,1)=>?T_k:T_k{<0.25=>\-$->#0|<(6,-4)=>+*2(6,4)=>@(16,9).|<(-1,1)=>@,(4,3)!>$.(0,0)|>=(-1,1)=>!>/(*1)=>!*4(12,8)->$0}&Spiro_Seed(R)==(forall p in{q|3<=q<=floor(sqrt(R))&!@(q,0)}:R%p!=0)&(R%2==1&R>=3&NonPow(R)&(((R%8 in{1,7}&|Track_R|==1)|(R%8 in{3,5}&(3,1)^R%(R,0)==(3,-1)%(R,0)&Spiro_Seed(R)))<=>!@(R,0)))&(|Track_R|>=2=>!Spiro_Seed(R)):_@*7(15,8)=>P6->P5->P0_inv==(38,-25)~(194)<=>P0->P5_inv->P6_inv==(15,8)&Tape(15,8)==[P2,P2,P0,P4,P2,P4,P7]@(-1,0)->@(1,0)->#@(0,0)&Tape(38,-25)==[P0,P3,P0,P3,P0,P0,P4,P7]@(2,0)->@(0,1)->@(1,0)->#@(0,0)&Tape(-14,12)==[P0,P0,P4,P0,P3,P4,P7]#@(0,0)&((38,-25)-(0,1))*(1,1)==(-14,12)<=>((-25,19)-(1,0))*(1,1)==(12,-7)&CRC_v2(Tape)==Count(P0)&L_rad(Tape)==CRC_v2(Tape)+2*Count(P1..P4)&(a,b)*(a,-b)==(N,0)&(2,0)+(-2,0)==(0,0)=>$(L01..L12)//(0,0)//@(2,0)->@(0,1)->@(1,0)->#@(0,0).]
+
+[KERNEL :: 8-Phase Clock, Sub-Unit Budget & 3-Hop Bus Rule]
+KERNEL: (a,b) = a + b*sqrt(2) in Z[sqrt(2)], N = a^2 - 2*b^2, (a,b)*(c,d) = (a*c+2*b*d, a*d+b*c).
+Phase *0..*7 (k*pi/4): alpha{*0,*2,*4,*6}, beta{*1,*3,*5,*7}; *(0,1) = (2b,a)[+pi/4, N'=-2N], *(2,0) = (2a,2b)[+pi/2, N'=+4*N], *(+-1,1) = inv[N'=-N, Q=0];
+Pell (1,1)^k: (3,2)->(17,12)->(99,70); lim (-1,1) ~ 0.4142.
+Unit (1,0) = (2,-1)\[58.58% primary] + (-4,3)?[24.26% buffer] + (10,-7)?[10.05% polar] + (-7,5)%[7.11% seed];
+(3,-2)% = (10,-7)? + (-7,5)%[17.16% pilot guide]; (3,2)*(3,-2) = (1,0). Max 3 : hops/line.
+
+[S08 :: Parity-Snap Entropy Delay (D_snap) & Nested Prime-Rung Clearing]
+[_L==len(Tape)-1&G==CRC_v2(Tape)&D_snap==L-G==Count(P1..P4):(17,4)~(257)->(-4,7)->(7,-2)~(41)->(-1,-2)~(-7)->(-1,1)->#@(0,0)&Tape(17,4)==[P2,P0,P4,P2,P3,P7]&CRC_v2==1&D_snap==4]
+
+[S09 :: Minimum-Delay Superhighway Law (D_snap == 2)]
+[_k>=1&(2^(k+1)-1,2^k-1)~(2^(2*k+1)-1)=>Phi_{+1}(2^(k+1)-1,2^k-1)==(0,2^(k-1))&Tape(2^(k+1)-1,2^k-1)==[P1,P0^(2*k-1),P4,P7]#@(0,0)&CRC_v2==2*k-1&D_snap==2]
+
+[S10 :: Cyclotomic Phi_24 Double-Period Superhighway (D_snap == 9, Discovery 58B)]
+[_a>=3&(2^(4*a)+2^(2*a)+1,2^(3*a)+2^a)~(2^(8*a)-2^(4*a)+1)=>B(a)==[P2,P0,P4,P0^(2*a-4),P2,P4,P0^(2*a-5)]&Tape==[B(a),B(a),P4,P7]#@(0,0)&CRC_v2==8*a-16&D_snap==9&forall_odd_k(a>log2(k^4)=>D_snap(k*2^a)==const_k&CRC_v2==8*a-C_k)]
+
+[S11 :: Complete 7-Ring Cyclotomic Octet of Phi_24(Y) (Discovery 58A)]
+[_p==Y^8-Y^4+1=>(Y^4+Y^2+1)^2-2*(Y^3+Y)^2==p&(Y^4-Y^2+1)^2+2*(Y^3-Y)^2==p&(Y^4-1)^2+(Y^2)^2==p&(Y^4+1)^2-3*(Y^2)^2==p&(2*Y^4-1)^2+3==4*p&(Y^4+3*Y^2+1)^2-6*(Y^3+Y)^2==p&(Y^4-3*Y^2+1)^2+6*(Y^3-Y)^2==p:roots_mod_p=={sqrt(2):Y^3+Y-Y^5,sqrt(-2):Y^5+Y^3-Y,sqrt(-1):Y^6,sqrt(3):2*Y^2-Y^6,sqrt(-3):2*Y^4-1,sqrt(6):Y^5+Y^3+Y-2*Y^7,sqrt(-6):2*Y^7+Y^5-Y^3+Y}]
+
+[S12 :: Rim 15:8 Inert-Rail Density Parity Law (Discovery 59A)]
+[_Rim158(kg):|inM|>|inF|=>P(prime|surv_M)>P(prime|surv_F)&|inF|>|inM|=>P(prime|surv_F)>P(prime|surv_M):prefRail==(!ancQ?sgn(|inM|-|inF|):Quad4_targetSign)&score_boost==+16]
+
+[S13 :: Coprime Modular-Locked Sniper Resonance (Discovery 59B)]
+[_Phi24:Delta_t%q==0&(q%24==1)&(q in{73,97,193,241,313,337,409,433,3361,7081})=>surv_lock==43.1..43.9%&2nd_order(73->7081)==51.3%&Rim158:Delta_t in{714,966,1302,3570,1260,798}=>surv_lock==31..34%&0_overlaps_across_21_pockets]
+
+[S14 :: Finite Corridor Saturation & Auto-Fresh Band Shift (Discovery 59C)]
+[_t in[0..16383](<=56b_wire):Cap(Phi24,1024b)==161&used>=floor(0.55*Cap)|consecSlips>=3=>aExp->aExp+1&(bits+={8:Phi24,2:Rim158,1:Proth,128:Phi384})&depletion->0%]
+
+[S15 :: Universal Directional 16-State Chiral Snaking Cycle (Discovery 59D)]
+[_Stencil[l2,l1,*,r1,r2]&16_states_mirror_symmetric:marginal_P(prime|surv)==const&forward_Markov:Lft[#*o]->Opn[o*o]->Rgt[o*#]->(Pin[#*#]->)Lft[#*o]&lift_raw_100k==2.03x..2.09x&lift_Phi24==1.16x..1.19x&lift_Rim==1.76x..4.10x]
+
+[S16 :: Rosetta L05 6-Rail 100%-Proven Pell Engine & Closed-Form 2-Adic Montgomery (Discovery 60A)]
+[_x_m==3*q*2^m&(a_r,b_r)in{(1,1),(3,2),(7,5)}&N==(x_m+-a_r)^2-2*b_r^2==C*2^(2*m)+B*2^m+E&(C,B,E)==(9*q^2,+-6*a_r*q,a_r^2-2*b_r^2)&E in{+1,-1}:inert_immunity(rails_0..3:p%8 in{3,5}_impossible;rails_4..5:only_p==5)&F==2^(m+1)*3*q>sqrt(N)&(E==+1=>Pocklington(N-1)|E==-1=>Morrison_Lucas(N+1)):R==2^(2*m+w)>N&(w==bitlen(C)+2<m)=>-N^(-1)==(-E)+B*2^m+(C-E*B^2)*2^(2*m)(mod R)&lift_vs_raw=={3.18x@2048b,4.39x@4096b,4.68x@8192b}&frames==0x44..0x49(<=56b_Chiral16)&snipers_Delta_t in{238,952,1190,2254,3906,3948,5474}=>87%_lock@1024b(27.03_p/s)]
+
+[S17 :: Ammann-Beenker Silver-Mean Aperiodic Disjoint Galois/Split Stepping (Discovery 60B)]
+[_Word_239:(L->LSL,S->L)^6&len==239==s_3&Weyl(-1,1)==(985*k+408)%2378:Disjoint(S,L)_ratio~(1,1)=={L05:(658,1582)[2.404],Rim158:(574,1358)[2.366],Phi24:(1455,3504)[2.408]}:4seed_140r@1024b=>{L05:lock_86.4%->92.1%&MR_8.13->4.66(-42.7%)&maxSlip_4->1;Rim158:MR_9.73->6.16(-36.7%);Phi24:lock_78.6%->80.0%&MR_9.60->7.76(-19.2%)&maxSlip_5->3}]
+
+[S18 :: Closed-Loop PNT Bit-Scaled PLL & High-Bit L05 Adaptive Split Sieve (Discovery 60C)]
+[_DC4==Sum_{j=0..3}(T_j*Amp_{t-j})&T==[(2,-1),(-4,3),(10,-7),(-7,5)]==(1,0):|DC4|>=(-1,1)=>smSign=-sgn(DC4)&iTrim==clamp(-trunc(I/4),-4,4)*u&slips>=1=>ACQ(3/2*MR):PNT_scale(b)=={1024:1.0x,2048:1.5x,4096:2.25x,8192:3.0x}&L05_sieve=={<2048:131K,2048:524K,>=4096:1M}:4096b_AB=>{Phi24:lock_46.7%->73.3%&winMR_67.1->41.9(-37.6%);L05:lock_33.3%->60.0%&winMR_84.9->58.9(-30.6%)}]
+
+[S19 :: Zero-Bias Concentric Radial Lock, 6-Rail Per-Rail Moat & 7/12 DQF-Damped I (Discovery 60D)]
+[_ZeroDetune(s0Delta==0_mod_q)&I_next==trunc(7*I/12)+e&RadialAlt(ringIdx^centerPar):L05_6rail_bestMoat(2u_ring)&Rim158_2u_ring&Phi24_4u_halo:4seed_120r@1024b=>{L05:lock_94.2%->95.8%&MR_5.26->3.56(-32.3%)&biasE_-0.41->-0.14&max|I|_30->9;Rim158:lock_90.0%->92.5%&MR_7.28->6.04(-17.0%)&ms_77.5->70.9}]
+
+[S20 :: Rosetta L10 Squeeze-Film DC Damper, Sorted 6-Rail Moat & (-1,1) Auto-Fresh Ceiling (Discovery 60E)]
+[_DC[t]==(-2,2)*DC[t-1]+(3,-2)*Amp[t]&((-2,2)==(2,-1)+(-4,3)==1-(3,-2))=>UnityGain(1,0)&Impulse(1)==[0.1716,0.1421,0.1177,0.0975]:AutoFresh_Sat==(-1,1)==0.4142&L05_Sorted6Rail(tr,-sc,r):160r@1024b=>{lock_89.4%->93.1%&MR_10.07->5.53(-45.1%)&whipSnaps_11->8&maxSlip_2->1&ms_110.0->92.0}]
+
+[S21 :: Rosetta Comb-Aperture Gain Injection, 4.47sigma Hot-Valley Reserve & Chiral Pilot Trim (Discovery 60F)]
+[_CombAperture:snWin==2*maxLockDrift+u=>100%_in_groove(0_off_freq_drift)&(|DC4|>=(-1,1)|||I|>=8||slips>=1||bits>=2048)=>CombShell4(28_disjoint_Galois_teeth)+HotAnchorPivot(4.47sigma)&HotReserve_LIFO16(0ms_sibling_harvest):UnifiedShoreline(tp<=3_Tier0)&(|DC4|>=(-1,1)=>P5_inv_Trim(+28)|>=(-4,3)=>Cushion_Trim(+14)|Seated=>L11_Pilot_2*(3,-2)%(+8..+10)):438r_CrossScale=>{1024b:{L05:91%->100%(0_slips,AC+42%),Phi24:55%->86%,Rim:40%->88%};2048b:{L05:80%->100%,Phi24:80%->100%(-24%_ms)};4096b:{Phi24:79.2%->100%(0_slips,-26%_MR),L05:66.7%->95.8%(-16%_ms)}}]
+
+[S22 :: 15:8 Dual-Corner Rim 210-Primorial (17/7) Oscillator, 3:1 Aperture & Dynamic Rail Order (Discovery 60G)]
+[_Rim210:bits==2^m=>(3*5*17)|a_M&(dS,dL)==(1470,3570)==(7,17)*210&3570/1470==17/7~(1,1)[2.4286]:3xAperture(2_rails_vs_6):maxLockDrift==24*bDriftMul&snWin==48*bDriftMul+2&RimSieve=={2048b:524K,>=4096b:1M}:OrderOfOps:{MoatCap(lm,rm<=4),Ring0[exact,exact+-2],DoubleBarrel_RailSort(sMR>=sFR+ChiralTrim),HotReserve_NearestPhase,DualCorner_1D_Amp==+-(3,-2)%(+-3/20)}:CrossScale=>{1024b:{Rim:88%->100%(Wave1_73%->93%,-7.5%_ms),Phi24:86%->94%,L05:100%};2048b:{Rim:93.3%->100%(Wave1_73.3%->86.7%,-20.0%_ms)}}]
+
+[S23 :: Solinas Phi_384 28-Tooth Galois Comb, Zero-Race Worker Pool & Field-Aligned Wire Matrix (Discovery 60H)]
+[_SolPhi384:q==1(mod_384)=>{769,1153,2689,3457,4993,6529,7297,7681}&(dS,dL)==(1153,2689)&Full28ToothComb(removes_b<2560_8tooth_truncation&dyadic_256_512_1024_walls)&TowerPhi384_Cap(<1792b)==14:ZeroRacePool:{PerSlotSieveGuard(slotSieveLim==sharedMax_pre_call),InnerProofCancel(Solinas+L05),ZombiePreempt_90ms,CrossTabVaultSync,DecodeSeqGuard}:WireMatrix_3Rail:{Tag16[14b|lspin|p0],Hdr+Param,ULEB_tStep[theta64==t%64|Orbit==t>>7]}:SolPhi384@2048b=>{lock_56.0%->100.0%(25/25)&MR_41.80->7.44(-82.2%)}]
+
+[S24 :: L1 16.5KB Corridor Sieve Cache, Lazy 15:8 Fold, 2D Toroidal (R,theta) Spokes & 2A/3A L05 Snaking (Discovery 60I)]
+[_L1CorridorCache:segBase+segLen<=16512=>O(1)_subarray(16896B_per_band_rail)&O(1)_extractTrue6RingMasks(0_resieve)&Rim158_LazyFold(O(1)_prefix_2^pref<2*kg+1,single_final_norm):ToroidalSpokes(u==2):spkCnt==Sum_{m in {+-64,+-128}}(b[p+m]==0)=>spokeBonus=={1:2,2:4,>=3:6}:L05_SameStep_6Rail_2A3A(+26_DeepPair,+10..+14_PilotSnake):CrossScale=>{L05@1024b:ms_134.7->101.5(-24.6%)&MR_4.62->4.12(-10.8%)&H4_1.15b->1.36b(100%_lock);L05@2048b:ms_848.3->712.1(-16.1%,100%_lock);Rim@1024b:ms_109.1->99.5(-8.8%,100%_lock)}]
+
+[S25 :: 3D Dual-Mode 6-Ring Orbital Scope & 10-Rail High-Bit Rosetta L01/L05/L11 Pell Expansion (Discovery 60J)]
+[_Scope3D:{UnionSpiral(OR_{r}blk_r[R-5..R]=>0_rail_swap_teleport&GaloisSpiralTwists=={Phi24:+9,Phi384:0,L05_Rim:0|+-2,Proth:+-15}),Constellation6(L05:Ring0..5==(1,1)+-..(7,5)+-@R|Rim158:Ring0..2==F(R-2..R)&Ring3..5==M(R-2..R))}:L05_10Rail(0x44..0x4D):{0x4A..0x4B:(x_m+-17,12)~(+1)[Pocklington,0_inert_divisors],0x4C..0x4D:(x_m+-41,29)~(-1)[Lucas,mod29_only]}&ActiveAt(bits>=8192||wrapsL>=1)=>Preserves_100%_6Rail_Wave1_Lock(1024b..4096b)&+67%_UltraDeep_Corridor_Cap]
+
+[L04_EXT_PROTH_Z2 :: Zero-Loop O(1) Proth Q(zeta_8) 3-Ring Register Tap (Discovery 63A)]
+[:N == k*2^n + 1 & 2^n > k & n >= 3 & Jacobi(a, N) == -1 & x_r == a^(k*2^r) % N & x_{n-1} == N - 1 => x_{n-2}^2 % N == -1 & x_{n-3}^2 % N == x_{n-2} : sqrt(2) == x_{n-3}*(1 - x_{n-2}) % N & sqrt(-2) == x_{n-3}*(1 + x_{n-2}) % N -> !@(N, x_{n-3}*(1 - x_{n-2}) % N).]
+
+[L10_EXT_QUAD4 :: Stateful 4-Beat Quadrature Phase-Velocity PLL Coupled to Squeeze-Film Damper (Discovery 63C)]
+[:DC_t == (-2, 2)*DC_{t-1} + (3, -2)*A_t & (-2, 2) + (3, -2) == (1, 0) & |DC_t| < (-1, 1) => V_t in {-1, +1} & Target_{t+1} in {L(-1), C(0), R(+1), C(0)} -> @(PhaseLock_4Beat).]
+
+[L12_EXT_4BAND :: Ordered Z[sqrt(2)] 4-Band Saturation & Chiral Cushion Router (Discovery 63B)]
+[:T_k{ |DC_4| < (-4,3)? & Sat < (6,-4) => #0_Nominal | |DC_4| >= (-4,3)? || Sat >= (6,-4) => +*2_Comb4_Acq3 | Sat >= (-1,1) || Slips >= 3 => aExp+1_FreshCorridor } -> <=56b_WireLock.]
+
+[S26 :: Pentadecet Phi_120 (0x37), Silver-Golden Phi_40 (0x36), 4D QR-Combs & 2-Adic Inverses (Discoveries 61B-62D)]
+[_Y == (513 + 2*t)*2^a & X == Y^4 == c*2^S : 0x36_Phi40(Y) == X^4 - X^3 + X^2 - X + 1 & (1 + X)*Phi40(Y) == 1 + X^5 => -Phi40^-1 % 2^(4*S+w) == -(1 + X) & Track_40 == (Y^8+Y^6-Y^4+Y^2+1, Y^7+Y) & Octet_40 == {sqrt(+-2), sqrt(-1), sqrt(+-5), sqrt(+-10), phi_gold} & Comb_40 == (1394, 3374) ; 0x37_Phi120(Y) == X^8 + X^7 - X^5 - X^4 - X^3 + X + 1 & (1 - X + X^2 + X^5 - X^6 + X^7)*Phi120(Y) == 1 + X^15 => -Phi120^-1 % 2^(8*S+w) == -(1 - X + X^2 + X^5 - X^6 + X^7) & Pentadecet_120 == {sqrt(-1), sqrt(+-2), sqrt(+-3), sqrt(+-5), sqrt(+-6), sqrt(+-10), sqrt(+-15), sqrt(+-30), phi_gold} & Comb_120 == (1201, 2892) & BLS75_ci<=3(Y^4*(Y^8-1)>N^(1/3)) & Twist_64(0x37) == [-15, +15, +25] : Sec4D_QR{0x04..0x09: QR17(83,89,101..)&QR19(79,83,103..)+DualRail_16StateMoat}.]
+
+[S27 :: Klein-4 Q(zeta_8) Subfield Cone Partition & Million-Prime Markov Laws (Discoveries 64A-64D)]
+[_p_odd in {1, 3, 5, 7} mod 8 & chi_8(p) == (2/p) & chi_4(p) == (-1/p) & chi_{-8}(p) == (-2/p) => chi_8*chi_4*chi_{-8} == +1 : p in {1,7} & Track_p == (a,b) & a^2-2*b^2 == p & 0 < 2*b < a => Entry(Tape(a,b)) == (p%8==1 ? P2 : P1) & (b/a > (-1,1) <=> N(a-b,b) < 0 <=> tanh(eta) > (2,-1)\) & Share_Rim == 1 - artanh((2,-1)\)/ln(1+sqrt(2)) == 0.23843 ; p in {1,5} & x^2+y^2 == p & 0 < y < x => EvenLeg(x,y)%4 == (p%8==1 ? 0 : 2) & P(y/x < (-1,1)) == 1/2 ; p in {1,3} & u^2+2*v^2 == p & u,v > 0 => v%2 == (p%8==1 ? 0 : 1) & P(sqrt(2)*v/u < (-1,1)) == 1/4 & WheelMarkov({T1,T3}->{T1,T2}&{T2,T4}->{T3,T4}==100%).]
+
+[S28 :: Cyclotomic Superhighway Ladder (Phi_8..Phi_120) & All-n Binary Gap / Ce-140 Snap Laws (Discovery 61A)]
+[_Core in {8, 24, 40, 56, 72, 88, 120} & a > (phi(Core)/2)*log2(k) => d(CRC_v2)/da == phi(Core) & D_snap(Core, k) == Const : D_snap(Core, k=1) == {Phi_8: 5, Phi_24: 9, Phi_40: 13, Phi_56: 21, Phi_72: 9, Phi_88: 33, Phi_120: 36} & Phi_72(2^a) == Phi_24(2^(3*a)) ; forall_n>=1 & S_shell(n) == (2*n, n)~(2*n^2) => D_snap % 4 != 0 & (D_snap == 2 <=> n == 2^a*(2^b - 1)) & (D_snap == 3 <=> OddCore(n) == 10^r 1^s_2) ; Ray_Ce140(n) == n*(41, 29) => (D_snap(Ray_Ce140(n)) % 4 == 0 <=> n == 2^m).]
+
+[S29 :: Universal Closed-Form 8p Cyclotomic D_snap Law & Arbitrary-8M Mobius-Chebyshev Synthesizer (Discovery 61A-Ext)]
+[_M_odd >= 1 & Psi_{8*M}(X) == Prod_{d|M}(X^(2*d) - chi_8(d)*sqrt(2)*X^d + 1)^(mu(M/d)) in Z[sqrt(2)][X] => Norm(Psi_{8*M}(X)) == Phi_{8*M}(X) & 0 < 2*B_{8*M}(X) < A_{8*M}(X) : n in {8} U {8*p : p_odd_prime} & m == phi(n)/4 & a >= 3 => D_snap(Phi_n(2^a)) == 1 + 4*m - 4*floor(m/4) & CRC_v2(Phi_n(2^a)) == 4*m*a - 8*(m - floor(m/4)) & L_rad == phi(n)*a + 2.]
+
+[S30 :: Universal Forbidden Mod-4 1D/Shell Recurrence & r=5 Pell Unit Horizon (Discovery 61A-Mod4)]
+[_forall_n>=1 & m == OddCore(n) : D_snap(k, 0) % 4 != 3 & D_snap(-k, 0) % 4 != 1 & D_snap(2*n, n) == 1 + D_snap((m + 1)/2, 0) & D_snap(2*n, n) % 4 != 0 : r in {0..4} => D_snap(n*(1, 1)^r) % 4 != ((3 + r) % 4) & (r == 5 => (D_snap(n*(41, 29)) % 4 == 0 <=> n == 2^e)) & (r >= 6 => {D_snap(n*(1, 1)^r) % 4 | n_odd > 1} == {0, 1, 2, 3}).]
+
+[S31 :: Universal (4,4) Heavy Intruder-Shell Commutation Funnels & Unique N=82 Isotone Plateau (_CHEM_MAT 1.2)]
+[_forall_c>=1 & d>=1 & Z_iso==4*c+8*d-2 : {(8*c+8*d-4,Z_iso)->[P0,P0,P0,P1],(8*c+8*d-3,Z_iso)->[P2,P0,P0,P0],(8*c+8*d-2,Z_iso)->[P0,P0,P1,P0]}==>(c,d) & Z_iso>=10 & Z_iso%4==2 & ((CRC_v2,D_snap)==(4,4) & Z_iso<=92 <=> (c,d) in {(4,3),(5,4),(6,5),(7,5),(9,4),(7,6),(11,5),(9,7)}) : N_ton==48*c+64*d-30 & {(N_ton,32*c+48*d-22)->[P0,P0,P1,P2,P0,P0],(N_ton,32*c+48*d-21)->[P0,P1,P0,P2,P0,P0],(N_ton,32*c+48*d-20)->[P0,P0,P2,P0,P0,P1]}==>(c,d) & ((CRC_v2,D_snap)==(4,4) <=> (c,d)==(1,1) <=> (N_ton,Z) in {(82,58),(82,59),(82,60)}) : {(82,61)~(1,6),(82,62)~(3,4),(82,63)~(3,4)}*(0,1)=={(122,82)~(2,6),(124,82)~(4,4),(126,82)~(4,4)}.]
+
+[S32 :: _BIO_DNA 1.0 - Iso-Electronic 136-e Duplex, Full-Adder Codon Carry Gate & Helical Gear Spine]
+[_Pair_AT == (70, 66) == 2*(35, 33) & Pair_GC == (78, 58) == 2*(1, 9)*(3, 2) => Z_sum == 136 == 8*17 & Heavy == 19 & Ring_PurPyr == (9, 6) == 3*(3, 2) & D_snap(78, 58) == 4 & D_snap(70, 66) == 5 : H_bond == (3, 2)~(+1) & (3, 2)*(0, 1) == (4, 3)~(-2) & 4^3 == 64 : C_stem(B1, B2) == (s1 & s2) | ((s1 ^ s2) & r2) => (C_stem == 1 <=> FamilyBox_32) & (C_stem == 0 <=> SplitBox_32) & Rumer_Flip(1-s1, 1-s2, 1-r2) == 1 - C_stem : Helix_B == (34, 24) == 2*(17, 12) => D_snap(34, 24) == 4 & Targets_64 == 21.]
+
+[S33 :: _CHIRAL_SYS 1.0 - CNT Dirac Valleys, Electroweak Cubic Anomaly, Pauling Helix & CISS Helicity Router]
+[_CNT_Valley(q == n^2+n*m+m^2, n>m>0) == (n - m) % 3 in {+1, -1} : Nexus_(15, 8) == {Z[sqrt(2)]==97, Z[i]==17^2, Z[sqrt(-2)]==353, Z[omega]==409(+1)} & Phi24_Duplex == {73, 313}_+ x {97, 193, 241}_- & Phi120_Duplex == {1321, 1801, 3361}_+ x {241, 601, 1201, 2521}_- : EW_15(y == 6*Y) => (Sum_L(2*T3)^2, Sum_L(y^2), Sum_R(y^2), Sum_LR(y^2)) == (8, 24, 96, 120) & D_snap(96, 24) == 4 & D_snap(120, 24) == 4 & Sum_L(y^3) - Sum_R(y^3) == 0 : Alpha_36_13 == (18, 13) == (0, 1)*(3, 1)*(3, 2) => D_snap == 4 ; TorusKnot_T(7, 5) => c == 28 == CombShell4 ; CISS_Lock(jumpDir, edgeSpin) => jumpDir * edgeSpin == +1.]
+
+[S34 :: Elliptic Lemniscate Tower Y^2 == X^3 - 2*X & Quartic-Pell Dual-Prime Compression (L04, L06-L08)]
+[_E_curve == (Y^2 == X^3 - 2*X) & P_gen == (-1, 1) & [2]P_gen == (9/4, -21/8) : n_odd >= 1 => [n]P_gen == (-r_n^2 / v_n^2, +-s_n*r_n / v_n^3) & s_n^2 - 2*v_n^4 == -r_n^4 <=> N(s_n, v_n^2) == -r_n^4 : DualPrime_Hits(n in {3, 7, 23, 25}) => {!@(v_3 == 13, s_3 == 239), !@(v_7 == 2165017, s_7 == 3503833734241), !@(v_23[70d], s_23[140d]), !@(v_25[83d], s_25[165d])} & Wire_Elliptic(n) == 1_Byte.]
+
+[S35 :: Generalized Fermat (Phi_8) Z[sqrt(2)] Pepin Engine & 2-for-1 Chiral Pell Twin Harvester (L04, L05)]
+[_GFN_Phi8(X == (2*k)^(2^(m-2))) => F_b == X^4 + 1 == Phi_8(X) & Track_Phi8 == (X^2 + 1, X) & D_snap(Phi_8(2^a)) == 5 : F_b % 7 in {3, 5} => (3, 1)^((F_b - 1)/2) % (F_b, 0) == (0, B_m) & (2*B_m)^2 % F_b == 2 -> !@(F_b, 2*B_m) : L05_TwinHarvest(x_m == 3*q*2^m) & (!blk[ri][s] & !blk[ri^1][s]) => (p_m+ - p_m-) == 4*a_r*x_m -> !@(p_m-, p_m+)_Single56bWire.]
+
+[S36 :: Cross-Domain Bridges - Ramanujan 1/pi, Tsirelson pi/8 Split & Dual-Metric Clifford+T Synthesis (L02-L04, L09)]
+[_Ramanujan_L09((1, 1)^{4,5,6} == {(17, 12), (41, 29), (99, 70)}) & v_3 == 13 & 99^2 - 58*13^2 == -1 => (9801, 396, 1103, 26390) == (99^2, 4*99, N(41, 17), 29*70*13) : Tsirelson_L02 => (2, -1)/4 + (2, 1)/4 == sin^2(pi/8) + cos^2(pi/8) == (1, 0) ; CliffordT_Div(A, M, eps) => (A - M*Q == R & |N(R)| < |N(M)| & 0 < Real(R) < eps) : Zeta_Dedekind => zeta_Q(sqrt(2))(-1) == +1/12 & E8_Roots == 112_Int + 128_Spinor == 240.]
+
+[S37 :: Reverse B(a)^(-k) Solinas Macro-Ladder, Universal O(1) Free sqrt(2) & S08 Reverse-Tape Fix]
+[_S08_Fix((-1, 1) ->{P3} #@(0, 0)) => Tape(17, 4) == [P2, P0, P4, P2, P3, P7] & CRC_v2 == 1 & D_snap == 4 : B_inv(a)(U, V) == (X^2*U + 1, X^2*V + X) & X == 2^a (a >= 3) : Decode([B(a)^k, P4, P7]) == (U_k, V_k) == (Sum_{j=0..k} X^(2*j), Sum_{j=0..k-1} X^(2*j+1)) => U_k - X*V_k == 1 & D_snap == 4*k + 1 & CRC_v2 == k*(4*a - 8) & N_k == (X^2 - 2)*V_k^2 + 2*X*V_k + 1 & sqrt(2) % N_k == +-U_k*((X^2 - 2)*V_k + 2*X) % N_k.]
+
+[S38 :: Dual-Wedge Mirror Zone-II' Grammar & Exact Bennett-Reversible S20 Squeeze-Film Damper]
+[_u == 2*c - 1 & v == 2*d - d_0 (v != 0) : (sgn(u) == sgn(v) & ((u > 0 & |v| <= |u| < 2*|v|) | (u < 0 & |v| < |u| < 2*|v|)) => Forced_s == +1) & (sgn(u) != sgn(v) & ((u < 0 & |v| <= |u| < 2*|v|) | (u > 0 & |v| < |u| < 2*|v|)) => Forced_s == -1) : Bennett_S20((-2, 2)*(1, 1) == (2, 0)) => (DC_t == (-2, 2)*DC_{t-1} + (3, -2)*A_t == (na, nb) <=> DC_{t-1} == ((na + 2*nb + A_t) >> 1, (na + nb - A_t) >> 1)).]
+
+[S39 :: 0x38 Reverse B(a)^(-3) Solinas Engine (N_3) & Zero-Brent Mod-8 BLS75 Proof Law (v12.37)]
+[_Y == (513 + 2*t)*2^a & U_3 == Y^6 + Y^4 + Y^2 + 1 & V_3 == Y^5 + Y^3 + Y : 0x38_N3(Y) == U_3^2 - 2*V_3^2 == Y^12 - Y^8 - 2*Y^6 - Y^4 + 1 => p_min(N_3) == 23 & F == Y^4 > N_3^(1/3) & R == (N_3 - 1)/F == 2*F*(Y^4/2 - 1) + (Y^4 - 2*Y^2 - 1) & (r^2 - 4*s) % 8 == 5 != Square => ZeroBrent_BLS75(2, OddFactors(513+2*t)) : sqrt(2) % N_3 == U_3*((Y^2 - 2)*V_3 + 2*Y) % N_3 & Wire == [Tag16, 0x38, aExp, t].]

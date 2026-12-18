@@ -138,6 +138,11 @@
       font-size: 11px;
       color: var(--ink-muted);
     }
+    @media print {
+      body { background: #ffffff; padding: 0; }
+      .sheet { border: none; padding: 10px 14px; max-width: 100%; }
+      tr, .featured-box, .abstract { break-inside: avoid; page-break-inside: avoid; }
+    }
   </style>
 </head>
 <body>
@@ -149,7 +154,7 @@
       </div>
       <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
         <span class="pill pill-pass">STATIC GATE: CORE+UI STRICT PASS</span>
-        <a href="https://doi.org/10.5281/zenodo.25269668" target="_blank" rel="noopener">DOI: 10.5281/zenodo.25269668</a>
+        <a href="https://doi.org/10.5281/zenodo.21313555" target="_blank" rel="noopener">Concept DOI: 10.5281/zenodo.21313555</a>
       </div>
     </div>
 

@@ -1,0 +1,28 @@
+{
+  "title": "Z2RegisterALU (DQF v12.55): Multiplier-Free Z[sqrt(2)] Verilog-2005 RTL, 24-Bit Bounded Sliding-Window FIR, Zero-Snapshot Symplectic Rollback Netcode & Modular SISO Datapath",
+  "version": "v12.55",
+  "upload_type": "publication",
+  "publication_type": "technicalnote",
+  "description": "<p><strong>Z2RegisterALU (Discrete Quadrature Framework <code>v12.55</code>) &mdash; Multiplier-Free <code>Z[sqrt(2)]</code> Hardware RTL, Bounded 24-Bit FIR Control, Zero-Snapshot Symplectic Rollback &amp; Deterministic Multi-Limb Arithmetic</strong> (Concept DOI: <a href=\"https://doi.org/10.5281/zenodo.21313555\">10.5281/zenodo.21313555</a>; Live Portal: <a href=\"https://bryadams706.github.io/dqf/\">https://bryadams706.github.io/dqf/</a>; <strong>Patent Pending &mdash; USPTO Provisional Patent Application No. 64/109,394</strong>, <em>Non-Volatile Spintronic Architecture</em>, filed July 10, 2026; Inventor: Bryan Adams).</p><p><code>Z2RegisterALU</code> replaces IEEE-754 floating-point and multi-stage fixed-point CORDIC approximations on 45&deg; (<code>sqrt(2)</code>) phase, damping, and deterministic simulation paths with exact signed integer pairs <code>(a, b)</code> representing <code>a + b&middot;sqrt(2)</code> in <code>Z[sqrt(2)]</code> (quadratic integer norm <code>N = a^2 &minus; 2b^2</code>), executing multiplier-free wire crossovers, 1-bit shifts, reversible <code>OP0..OP7</code> contractions, and symplectic time-reversal enforced by an automated static gatekeeper (<code>BigInt == 0</code>, <code>ContinuousMath == 0</code>, <code>FloatLiteral == 0</code>, <code>ExternalDeps == 0</code>).</p><ol><li><strong>Synthesizable Zero-Multiplier IEEE 1364-2005 Verilog RTL (<code>08_z2_datapath_ip_Verilog2005_RTL.v</code>):</strong> Parameterized hardware cores for <code>z2_op_codec_stage</code>, <code>z2_pell_unit_step</code>, <code>bounded_fir8_z2</code> (24-bit damper), and <code>fermat_ecc16_48b</code> (single-cycle 48/48 single-bit syndrome repair; 0 DSP multipliers).</li><li><strong>Application Note AN-01 &mdash; ECE / FPGA / DSP Datapath (<code>02_*.pdf</code> &amp; <code>06_*.html</code>):</strong> Benchmarks 0-bit drift against 13-stage Q24 CORDIC and proves <code>int24</code> closure (<code>max |limb| = 4,497,540 &le; 2^23 &minus; 1</code>) on the 8-tap Galois-conjugate FIR damper.</li><li><strong>Application Note AN-02 &mdash; Deterministic Simulation &amp; Zero-Snapshot Rollback Netcode (<code>03_*.pdf</code> &amp; <code>07_*.html</code>):</strong> Reverses chaotic 11-body octagonal collisions across 2,000+ ticks and 1,536-node double-slit wave fields with 0 bytes of snapshot RAM and 0-bit rewind error, paired with 0-RTT 48-bit <code>FermatECC16</code> UDP input repair.</li><li><strong>Modular SISO Compute Bricks &amp; Special-Form Multi-Limb Provers (<code>04..05_*.pdf</code>, <code>09_*.txt</code>, <code>10_*.zip</code>):</strong> 13 zero-closure SISO JS/WASM modules (15 registered bricks), Python CLI verifiers, Pocklington/Morrison&ndash;Lucas/Proth special-form primality provers, and the 3-terminal <code>SOT-VCMA-MTJ</code> spintronic specification (<code>64/109,394</code>).</li></ol>",
+  "keywords": [
+    "Z2RegisterALU",
+    "Z[sqrt(2)]",
+    "quadratic integer ring",
+    "multiplier-free DSP",
+    "CORDIC alternative",
+    "Verilog RTL",
+    "FPGA datapath",
+    "reversible computing",
+    "symplectic integrator",
+    "rollback netcode",
+    "forward error correction",
+    "FermatECC16",
+    "Chiral16",
+    "primality proving",
+    "Pell equation",
+    "spintronics",
+    "SOT-VCMA-MTJ",
+    "Discrete Quadrature Framework"
+  ],
+  "notes": "Patent Pending: USPTO Provisional Patent Application No. 64/109,394 (Filed 2026-07-10). Zero-dependency reproducibility: open 06_AN01_Z2_DSP_Datapath_Interactive.html or 07_AN02_Z2_Rollback_Physics_Interactive.html directly in any browser, or extract 10_Z2RegisterALU_DQF_v12.55_Modular_SISO_RTL_and_Verifiers.zip and run `python tools/build_standalone.py`, `node tests/verify_siso_bricks.js`, and `python benchmarks/z2_physics_sandbox/z2_reversible_physics.py --verify`."
+}

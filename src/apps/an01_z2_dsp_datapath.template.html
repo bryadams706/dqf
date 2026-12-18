@@ -431,6 +431,11 @@
       font-size: 11px;
       color: var(--ink-muted);
     }
+    @media print {
+      body { background: #ffffff; padding: 0; }
+      .sheet { border: none; padding: 10px 14px; max-width: 100%; }
+      tr, .spec-strip, .abstract-box { break-inside: avoid; page-break-inside: avoid; }
+    }
   </style>
 </head>
 <body>
@@ -455,7 +460,7 @@
     <div class="doc-meta-line">
       <strong>Core Architecture:</strong> <span class="mono">Z2RegisterALU</span> &bull;
       <strong>Author:</strong> Bryan Adams &bull;
-      <strong>Archival DOI:</strong> <a href="https://doi.org/10.5281/zenodo.25269668" target="_blank" rel="noopener">10.5281/zenodo.25269668</a> &bull;
+      <strong>Concept DOI:</strong> <a href="https://doi.org/10.5281/zenodo.21313555" target="_blank" rel="noopener">10.5281/zenodo.21313555</a> &bull;
       <strong>IP Status:</strong> Patent Pending (USPTO Provisional App. No. <span class="mono">64/109,394</span>)
     </div>
 

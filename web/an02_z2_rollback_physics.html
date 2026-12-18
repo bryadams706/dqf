@@ -379,6 +379,11 @@
       font-size: 11px;
       color: var(--ink-muted);
     }
+    @media print {
+      body { background: #ffffff; padding: 0; }
+      .sheet { border: none; padding: 10px 14px; max-width: 100%; }
+      tr, .spec-strip, .abstract-box, .eq-callout { break-inside: avoid; page-break-inside: avoid; }
+    }
   </style>
 </head>
 <body>
