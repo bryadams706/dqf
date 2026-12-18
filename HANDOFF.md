@@ -65,3 +65,6 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 - **Verification Receipts:**
   - `python3 tests/run_bench.py --fast --with-ui`: **ALL 3 GEARS PASS** (`BigInt=0, ContinuousMath=0, FloatLiteral=0, ExternalDeps=0, CSS+DOM-ID=0`).
   - `node tests/verify_siso_bricks.js`: **12/12 suites PASS** (`10/10` 53-bit bricks, `17/17` full WASM bricks, `5,920/5,920` 1-bit `FermatECC16` wire self-heals across `0xD8-K`, `0xD8-B`, `0xD8`, `0xD7`, `0xD6`, Master Atlas 6-subset isolation + `@dqf/prng-weyl` property fuzzer, `AN-01` & `AN-02` headless checks).
+- **Queued for Desktop PC (`TODO.md` — Deferred per Mobile Safety Mode):**
+  - Unified `@dqf/ui-studio` v2 & `src/skins/workbench.css` upgrade: 4-Channel Modular Source Cartridges (`@dqf-css` / `@dqf-html`), Action-First `<= 48 px` Top Bar + above-the-fold I/O, zero-duplication `Focus / Studio / Bench` CSS Views (`Alt+1/2/3`), Zone-Banked `#N` UI Pin Callout Overlay (`Alt+N` / `[# Pins]`), and 3-Layer Universal Shortcut Engine (`data-key` registry + `#NN` pin chords + `Ctrl+K` / `/` command bar).
+  - Diagnostic follow-ups: offline `file://` embedded CSV boot in `dqf_molecular_workbench.html` (`10/10` Gear-3 UI pass), legacy `<style>` decimal cleanup in `rosetta_solver_v4_2_narrative.html`, and zero-float `monotonic_ns()` cleanup across legacy `python/` & `benchmarks/` scripts.
