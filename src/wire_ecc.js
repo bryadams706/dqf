@@ -657,7 +657,7 @@
       }
       var lines = [];
       var perLine = 10;
-      var modeDigit = typeof modeDigitIn === "boolean" ? (modeDigitIn ? 1 : 0) : (Math.trunc(modeDigitIn || 0) & 3);
+      var modeDigit = typeof modeDigitIn === "boolean" ? (modeDigitIn ? 1 : 0) : (Math.trunc(modeDigitIn || 0) & 7);
       for (var base = 0; base < tuples.length; base += perLine) {
         var slice = tuples.slice(base, base + perLine);
         var g1 = slice.slice(0, 5).join(" -> "), g2 = slice.slice(5, 10).join(" -> ");
@@ -685,7 +685,8 @@
       var mode = railMode || "lz62_bilingual";
       var keepSpeech = (mode !== "syracuse_gate");
       var isKinematicTextRail = (mode === "kinematic_text");
-      var includeText = (mode === "lz62_bilingual" || isKinematicTextRail);
+      var isBareProseRail = (mode === "bare_prose");
+      var includeText = (mode === "lz62_bilingual" || isKinematicTextRail || isBareProseRail);
 
       var clean = String(rawText || "").trim();
       var rawU8 = new TextEncoder().encode(clean);
@@ -895,6 +896,22 @@
       var functionalText = funcSents.length ? funcSents.join(" ") : "No kinematic tokens entered.";
       var mappedText = mappedSents.length ? mappedSents.join(" ") : "No kinematic tokens entered.";
 
+      var bpInfo = (DQF.bareProse && typeof DQF.bareProse.synthesizeFromRosetta === "function")
+        ? DQF.bareProse.synthesizeFromRosetta({
+            rawText: clean,
+            wordCount: rawWords.length,
+            nouns: nouns,
+            verbs: verbs
+          })
+        : {
+            prose: kinematicText,
+            tier: clean.length > 0 ? 1 : 0,
+            topologyAddr: "[P0 | Vessel A | T1]",
+            exclusionFence: [],
+            motionVerbs: []
+          };
+      var bareProseText = bpInfo.prose;
+
       var nibbles = Z.Z1, rotorA = 1, rotorB = 0;
       for (var si = 0; si < capped.length; si++) {
         var opId = capped[si].op & 15;
@@ -912,7 +929,9 @@
       var rev = L02.decodeFull(syr.ops);
       var bijectionOk = rev.a.eq(aTrack) && rev.b.eq(bTrack);
 
-      var carrierSourceText = isKinematicTextRail ? (clean.length > 0 ? kinematicText : "") : clean;
+      var carrierSourceText = isBareProseRail
+        ? (clean.length > 0 ? bareProseText : "")
+        : (isKinematicTextRail ? (clean.length > 0 ? kinematicText : "") : clean);
       var carrierSourceU8 = new TextEncoder().encode(carrierSourceText);
       var lzInfo = { compressed: false, dict: [], body: carrierSourceText, savedBytes: 0 };
       var payloadU8 = null;
@@ -921,9 +940,11 @@
         payloadU8 = new TextEncoder().encode(lzInfo.body);
       }
 
+      // Flag bits (5 & 7 on 0xD8): 32 => Bilingual UTF-8, 160 (32|128) => 0xD8-K Kinematic Text, 128 => 0xD8-B Bare Prose
+      var textModeFlags = isBareProseRail ? 128 : (isKinematicTextRail ? 160 : (includeText ? 32 : 0));
       var flagsByte = (isQuestion ? 1 : 0) | (isImperative ? 2 : 0) | (hasNeg ? 4 : 0) |
-                      (hasCond ? 8 : 0) | (hasCollab ? 16 : 0) | (includeText ? 32 : 0) |
-                      (lzInfo.compressed ? 64 : 0) | (isKinematicTextRail ? 128 : 0);
+                      (hasCond ? 8 : 0) | (hasCollab ? 16 : 0) |
+                      (lzInfo.compressed ? 64 : 0) | textModeFlags;
 
       var baseChiral16 = Naf.tag16(aTrack, bTrack);
       var hexWire = (mode === "syracuse_gate")
@@ -943,7 +964,7 @@
       }
       for (var zb = 0; zb < z12BodyLines.length; zb++) z12Lines.push(z12BodyLines[zb]);
       if (includeText && payloadU8 && payloadU8.length > 0) {
-        var cModeDigit = (lzInfo.compressed ? 1 : 0) | (isKinematicTextRail ? 2 : 0);
+        var cModeDigit = (lzInfo.compressed ? 1 : 0) | (isKinematicTextRail ? 2 : 0) | (isBareProseRail ? 4 : 0);
         var cLines = encodeZeroLetterCarrierLines(payloadU8, tag16, cModeDigit);
         for (var clI = 0; clI < cLines.length; clI++) z12Lines.push(cLines[clI]);
       }
@@ -952,6 +973,7 @@
       return {
         mode: mode,
         isKinematicTextRail: isKinematicTextRail,
+        isBareProseRail: isBareProseRail,
         speechLabel: speechLabel,
         flagsByte: flagsByte,
         rawText: clean,
@@ -968,6 +990,11 @@
         kinematicText: kinematicText,
         functionalText: functionalText,
         mappedText: mappedText,
+        bareProseText: bareProseText,
+        topologyAddr: bpInfo.topologyAddr,
+        exclusionFence: bpInfo.exclusionFence,
+        bareMotionVerbs: bpInfo.motionVerbs,
+        bareTier: bpInfo.tier,
         dslText: dslParts.length ? dslParts.join(" ; ") : "—",
         aTrack: aTrack,
         bTrack: bTrack,
@@ -1192,15 +1219,19 @@
           exactText = unpackDqfLz62(packedStr, (flags & 64) !== 0);
         }
         var syr1 = L02.encodeFull(aT, bT, false);
-        var isKinCarrier = (flags & 128) !== 0;
+        var isKinCarrier = (hdr === 0xD8) && ((flags & 160) === 160);
+        var isBareCarrier = (hdr === 0xD8) && ((flags & 160) === 128);
         var fKind1 = hdr === 0xD8
-          ? (isKinCarrier
-            ? ((flags & 64) ? "0xD8-K (Kinematic Noun-Verb LZ62 Wire)" : "0xD8-K (Kinematic Noun-Verb UTF-8 Wire)")
-            : ((flags & 64) ? "0xD8 (Lossless DQF-LZ62 Bilingual)" : "0xD8 (Lossless UTF-8 Bilingual)"))
+          ? (isBareCarrier
+            ? ((flags & 64) ? "0xD8-B (Blind Bare-Prose LZ62 Wire)" : "0xD8-B (Blind Bare-Prose UTF-8 Wire)")
+            : (isKinCarrier
+              ? ((flags & 64) ? "0xD8-K (Kinematic Noun-Verb LZ62 Wire)" : "0xD8-K (Kinematic Noun-Verb UTF-8 Wire)")
+              : ((flags & 64) ? "0xD8 (Lossless DQF-LZ62 Bilingual)" : "0xD8 (Lossless UTF-8 Bilingual)")))
           : "0xD7 (Compact 4-Bit Kinematic Nouns & Verbs)";
         return {
           frameKind: fKind1,
           isKinematicText: isKinCarrier,
+          isBareProse: isBareCarrier,
           tag16: tag1, flags: flags, a: aT, b: bT, opsCount: syr1.ops.length, exactText: exactText, stream: stream1, suiteSummary: null
         };
       }
@@ -1283,7 +1314,7 @@
       var raw = String(packetText || "").trim();
       var lint = lintZ12Packet(raw);
       var lines = raw.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
-      var carrierBytes = [], expectedLen = -1, carrierTag = -1, isLz62 = false, isKinematicText = false, nonCarrier = [];
+      var carrierBytes = [], expectedLen = -1, carrierTag = -1, isLz62 = false, isKinematicText = false, isBareProse = false, nonCarrier = [];
 
       for (var i = 0; i < lines.length; i++) {
         var ln = lines[i];
@@ -1296,6 +1327,7 @@
             var mDig = parseInt(metaM[3] || "0", 10);
             isLz62 = (mDig & 1) !== 0;
             isKinematicText = (mDig & 2) !== 0;
+            isBareProse = (mDig & 4) !== 0;
           }
           var drainIdx = mainPart.indexOf("\\ $");
           if (drainIdx >= 0) mainPart = mainPart.slice(0, drainIdx);
@@ -1343,8 +1375,9 @@
       if (/!=\s*\(0,0\)/.test(raw)) intents.push("Negated Guard (!=)");
       if (/8\x27\s*==\s*\(0,0\)\s*==\s*&,/.test(raw)) intents.push("Collaborative Dyad (8' == &,)");
       if (isKinematicText) intents.push("Kinematic Noun-Verb Carrier");
+      if (isBareProse) intents.push("Blind Bare (-7,5)% Prose Carrier");
 
-      return { lint: lint, recoveredText: recoveredText, carrierTag: carrierTag, isLz62: isLz62, isKinematicText: isKinematicText, intents: intents, decodedDsl: opsOut.join(" -> ") };
+      return { lint: lint, recoveredText: recoveredText, carrierTag: carrierTag, isLz62: isLz62, isKinematicText: isKinematicText, isBareProse: isBareProse, intents: intents, decodedDsl: opsOut.join(" -> ") };
     }
 
     // Bijective SISO Wire Brick: encode(text) -> 0xD8 wire hex, decode(wireHex) -> exact text
@@ -1385,7 +1418,18 @@
         if (!zKin.lint.valid || !zKin.isKinematicText || zKin.recoveredText !== encKin.kinematicText) return false;
         var wbKin = hexToBytes(encKin.hexWire);
         var unpKin = unpackAnyWireBytes(wbKin);
-        return unpKin.isKinematicText === true && unpKin.exactText === encKin.kinematicText;
+        if (unpKin.isKinematicText !== true || unpKin.exactText !== encKin.kinematicText) return false;
+
+        var encBare = encodeTextToRosetta(sample, "bare_prose");
+        var zBare = decodeZ12Packet(encBare.z12Packet);
+        if (!zBare.lint.valid || !zBare.isBareProse || zBare.recoveredText !== encBare.bareProseText) return false;
+        var wbBare = hexToBytes(encBare.hexWire);
+        var unpBare = unpackAnyWireBytes(wbBare);
+        if (unpBare.isBareProse !== true || unpBare.exactText !== encBare.bareProseText) return false;
+        var badBare = Uint8Array.from(wbBare);
+        badBare[Math.min(6, badBare.length - 1)] ^= 0x10;
+        var healedBare = healWireBytes(badBare);
+        return !healedBare.alreadyValid && healedBare.decoded.exactText === encBare.bareProseText;
       }
     };
 

@@ -49,6 +49,11 @@ DEFAULT_TARGETS: List[Tuple[str, str]] = [
     ("src/apps/an01_z2_dsp_datapath.template.html", "web/an01_z2_dsp_datapath.html"),
 ]
 
+OPTIONAL_LOCAL_TARGETS: List[Tuple[str, str]] = [
+    ("research_private/web_vault/templates/rosetta_solver.template.html", "research_private/web_vault/rosetta_solver.html"),
+    ("research_private/web_vault/templates/rosetta_solver.template.html", "research_private/rosetta_solver.html"),
+]
+
 
 def crc16_ccitt_bytes(data: bytes) -> int:
     crc = 0x8081
@@ -275,7 +280,13 @@ def main(argv: List[str] | None = None) -> int:
     parser.add_argument("--out", type=str, default="", help="Optional output path (repo-relative)")
     args = parser.parse_args(argv)
 
-    pairs = [(args.template, args.out)] if (args.template and args.out) else DEFAULT_TARGETS
+    if args.template and args.out:
+        pairs = [(args.template, args.out)]
+    else:
+        pairs = list(DEFAULT_TARGETS)
+        for tpl_rel, out_rel in OPTIONAL_LOCAL_TARGETS:
+            if (REPO_ROOT / tpl_rel).exists():
+                pairs.append((tpl_rel, out_rel))
     audit_files: List[pathlib.Path] = [pathlib.Path(__file__).resolve()]
 
     for tpl_rel, out_rel in pairs:

@@ -19,6 +19,7 @@ const { install_lattice_cover } = require(path.join(ROOT, "src/lattice_cover.js"
 const { install_vec_expr } = require(path.join(ROOT, "src/vec_expr.js"));
 const { install_pll_stencil } = require(path.join(ROOT, "src/pll_stencil.js"));
 const { install_lz62_bundle } = require(path.join(ROOT, "src/lz62_bundle.js"));
+const { install_bare_prose } = require(path.join(ROOT, "src/bare_prose.js"));
 const { install_wire_ecc } = require(path.join(ROOT, "src/wire_ecc.js"));
 const { install_prime_kernel } = require(path.join(ROOT, "src/prime_kernel.js"));
 const { install_ui_studio } = require(path.join(ROOT, "src/ui_studio.js"));
@@ -28,7 +29,7 @@ function assert(cond, msg) {
 }
 
 // ---- 1. Lightweight 53-Bit-Only Assembly (NO zint_wasm attached!) ----
-const D53 = createDQF([install_z2_alu, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_ui_studio]);
+const D53 = createDQF([install_z2_alu, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_bare_prose, install_ui_studio]);
 const v53 = D53.verifyAll();
 assert(v53.allOk, "53-bit lightweight brick suite failed: " + JSON.stringify(v53));
 
@@ -60,6 +61,7 @@ const DFull = createDQF([
   install_vec_expr,
   install_pll_stencil,
   install_lz62_bundle,
+  install_bare_prose,
   install_wire_ecc,
   install_prime_kernel,
   install_ui_studio
@@ -143,7 +145,7 @@ console.log("5. Chiral16 Parity vs web/dqf_core.js (up to 1024b): " + vectors.le
 
 const spec = "When chamber pressure climbs toward the ceiling, open the oblique bypass valve to bleed excess heat; verify chamber pressure before closing the bypass valve.";
 let totalBitsHealed = 0;
-for (const mode of ["syracuse_gate", "kinematic_uleb", "lz62_bilingual"]) {
+for (const mode of ["syracuse_gate", "kinematic_uleb", "kinematic_text", "bare_prose", "lz62_bilingual"]) {
   const enc = DFull.wire.encodeTextToRosetta(spec, mode);
   const cleanBytes = DFull.wire.hexToBytes(enc.hexWire);
   for (let b = 0; b < cleanBytes.length; b++) {
@@ -156,7 +158,15 @@ for (const mode of ["syracuse_gate", "kinematic_uleb", "lz62_bilingual"]) {
     }
   }
 }
-console.log("6. Exhaustive 1-Bit Wire Self-Heal (0xD6, 0xD7, 0xD8): " + totalBitsHealed + "/" + totalBitsHealed + " (100%)");
+const bpPipe = DFull.pipe("test.bare_prose_l02", [DFull.bareProse, DFull.l02]);
+const bpTrace = bpPipe.trace({ tier: 2, circuit: "P6", vessel: "C", terminal: "T2", verbCodes: [3, 15, 5] });
+assert(bpTrace.ok, "dqf.bare_prose -> dqf.l02 composite DQF.pipe trace failed");
+const bpJules = DFull.wire.encodeTextToRosetta(
+  "Jules's intense 25:17 declaration in Zurich before executing $1400 target Marcus, blending pulp justice with menace: The path is beset on all sides.",
+  "bare_prose"
+);
+assert(!/\b(?:Jules|Zurich|Marcus|1400|25)\b/i.test(bpJules.bareProseText) && bpJules.exclusionFence.includes("Jules"), "Exclusion Fence leaked proper noun into Bare Prose");
+console.log("6. Exhaustive 1-Bit Wire Self-Heal (0xD6, 0xD7, 0xD8, 0xD8-K, 0xD8-B) & Bare-Prose Fence: " + totalBitsHealed + "/" + totalBitsHealed + " (100%)");
 
 // ---- 7. Inverse L02 Preimage Census, direct15 48b Wire, Lattice Cover & Build Bundle Seal ----
 const c44 = DFull.l02.expandPreimages(4, 4);
