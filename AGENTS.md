@@ -10,6 +10,7 @@ description: "Git feature-branch protection, cross-device HANDOFF.md sync, and a
 3. **Make atomic checkpoint commits:** Stage only files related to the current task and write concise, present-tense commit messages so individual steps remain easy to review or revert.
 4. **Avoid destructive Git commands:** Before pushing, check `git status` and review diffs. Do not run `git push --force` or `git reset --hard` without explicit confirmation, and push to the feature branch for a Pull Request rather than merging directly into `main`.
 5. **Cross-device & cross-repo handoff:** At session start, read `HANDOFF.md` (if present) for recent mobile/PC changes, cross-repo state (`dqf-private`, `dqf`, `dqf-research` / local `research_private/`), and open PRs; update `HANDOFF.md` before pushing a cross-device handoff checkpoint.
+6. **Automatic mobile Google Drive HTML sync:** In remote/mobile cloud sessions (when `/opt/antigravity/bin/gdrive` is present), `python3 tools/build_standalone.py` automatically syncs compiled `.html` outputs in-place to the `DQF - Mobile HTML` Google Drive folder (`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`); whenever creating or editing a standalone `.html` file directly without `build_standalone.py`, run `python3 tools/sync_drive_html.py <path/to/file.html>`.
 
 ## Autonomy & Unblocking
 
