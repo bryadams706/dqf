@@ -47,6 +47,7 @@ LZ62_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 DEFAULT_TARGETS: List[Tuple[str, str]] = [
     ("src/apps/dqf_core_bundle.template.js", "web/dqf_core.js"),
     ("src/apps/an01_z2_dsp_datapath.template.html", "web/an01_z2_dsp_datapath.html"),
+    ("src/apps/an02_z2_rollback_physics.template.html", "web/an02_z2_rollback_physics.html"),
 ]
 
 OPTIONAL_LOCAL_TARGETS: List[Tuple[str, str]] = [

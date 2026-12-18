@@ -165,15 +165,15 @@
     </div>
 
     <div class="featured-box">
-      <div class="mono" style="font-size:11px; font-weight:700; color:var(--navy); margin-bottom:4px;">ACTIVE TECHNICAL APPLICATION NOTE &amp; LIVE INTERACTIVE TESTBENCH</div>
-      <div class="serif" style="font-size:18px; font-weight:700; margin-bottom:6px;">AN-01: Multiplier-Free Z[sqrt(2)] Register Datapath, 24-Bit Bounded Sliding-Window FIR Damper, and Single-Cycle 48-Bit Fermat-Syndrome ECC</div>
+      <div class="mono" style="font-size:11px; font-weight:700; color:var(--navy); margin-bottom:4px;">ACTIVE TECHNICAL APPLICATION NOTES &amp; LIVE INTERACTIVE TESTBENCHES</div>
+      <div class="serif" style="font-size:18px; font-weight:700; margin-bottom:6px;">AN-01 (FPGA / DSP Datapath &amp; Bounded 24-Bit FIR) &amp; AN-02 (Symplectic Simulation &amp; Zero-Snapshot Rollback Netcode)</div>
       <div style="color:var(--ink-sec); font-size:13px;">
-        Includes datapath block schematics, an interactive <span class="mono">OP0..OP7</span> bijective contraction/replay inspector, an inline WebAssembly <span class="mono">i64</span> vs. 13-stage Q24 CORDIC phase-drift benchmark, an 8-tap <span class="mono">int24</span> Galois-conjugate damper testbench (<span class="mono">max |limb| = 4,497,540 &le; 2&sup2;&sup3; &minus; 1</span>), bare-metal <span class="mono">x86_64</span> assembly, and synthesizable IEEE 1364-2005 Verilog RTL.
+        <strong>AN-01</strong> specifies the multiplier-free hardware datapath, <span class="mono">OP0..OP7</span> reversible codec, inline WebAssembly <span class="mono">i64</span> vs. 13-stage Q24 CORDIC shootout, <span class="mono">int24</span> 8-tap damper (<span class="mono">max |limb| = 4,497,540 &le; 2&sup2;&sup3; &minus; 1</span>), and synthesizable IEEE 1364-2005 Verilog RTL. <strong>AN-02</strong> demonstrates a snapshot-free 11-body symplectic <span class="mono">Z[sqrt(2)]</span> collider (<span class="mono">0</span>-bit drift across <span class="mono">2,000+</span> forward/reverse ticks), a <span class="mono">48 &times; 32</span> double-slit integer waveguide, and single-cycle 48-bit <span class="mono">FermatECC16</span> UDP rollback convergence.
       </div>
       <div class="btn-row mono">
-        <a class="btn btn-navy" href="web/an01_z2_dsp_datapath.html">Open AN-01 Interactive Datasheet &rarr;</a>
+        <a class="btn btn-navy" href="web/an01_z2_dsp_datapath.html">Open AN-01: DSP &amp; RTL Datasheet &rarr;</a>
+        <a class="btn btn-navy" href="web/an02_z2_rollback_physics.html">Open AN-02: Zero-Snapshot Rollback &amp; Simulation &rarr;</a>
         <a class="btn" href="rtl/z2_datapath_ip.v" download>Download Verilog RTL (z2_datapath_ip.v)</a>
-        <a class="btn" href="rtl/z2_datapath_ip_tb.v" download>Download Verilog Testbench (_tb.v)</a>
       </div>
     </div>
 
@@ -200,9 +200,10 @@
         <tr>
           <td class="mono"><strong>AN-02</strong></td>
           <td>
-            <strong>Deterministic Simulation &amp; Rollback Netcode (CLI Verifier Active):</strong> Cross-CPU bit-exact collision/waveguide stepping, zero-snapshot time reversal, and local 48-bit UDP single-bit packet healing without retransmission stalls.
+            <strong>Deterministic Simulation &amp; Zero-Snapshot Rollback Netcode:</strong> Time-symmetric integer St&ouml;rmer&ndash;Verlet 11-body octagonal collider (<span class="mono">0</span> Bytes snapshot RAM, <span class="mono">0</span>-bit rewind error vs. asymmetric Q8 shift divergence), <span class="mono">48 &times; 32</span> isotropic <span class="mono">Z[sqrt(2)]</span> double-slit waveguide, and local 48-bit <span class="mono">FermatECC16</span> UDP single-bit packet healing without retransmission stalls.
           </td>
           <td class="mono">
+            <a href="web/an02_z2_rollback_physics.html">Interactive Datasheet</a><br />
             <a href="https://github.com/bryadams706/dqf/blob/main/benchmarks/z2_physics_sandbox/z2_reversible_physics.py">z2_reversible_physics.py</a>
           </td>
         </tr>

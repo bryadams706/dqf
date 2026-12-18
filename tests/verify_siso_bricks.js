@@ -316,3 +316,33 @@ assert(
 DFull.ui.registerHeadlessVerify(() => DFull.verifyAll());
 assert(typeof globalThis.__DQF_APP_VERIFY__ === "function" && globalThis.__DQF_APP_VERIFY__().allOk, "Headless verify hook failed");
 console.log("10. v12.49 Core & UI Engines (Collision Radar, VecExpr, 4-Tap Allocator, Disjunctive Gate Join, CSV/TSV): PASS");
+
+// ---- 11. Compiled AN-02 Rollback Netcode & Symplectic Simulation Datasheet Audit ----
+const an02Html = fs.readFileSync(path.join(ROOT, "web/an02_z2_rollback_physics.html"), "utf8");
+assert(!emojiRe.test(an02Html), "Emoji character detected in web/an02_z2_rollback_physics.html");
+const htmlOnlyAn02 = an02Html.slice(0, an02Html.indexOf("<script>"));
+assert(!offTopicRe.test(htmlOnlyAn02), "Cross-domain off-topic term leaked into AN-02 markup");
+
+const an02Script = an02Html.slice(an02Html.indexOf("<script>") + 8, an02Html.lastIndexOf("</script>"));
+const an02Env = {
+  WebAssembly, Uint8Array, Uint16Array, Uint32Array, Int8Array, Int32Array,
+  Math, Date, Array, Object, String, Number, Boolean, RegExp, Error, RangeError, JSON, parseInt, isNaN
+};
+an02Env.globalThis = an02Env;
+an02Env.self = an02Env;
+vm.runInNewContext(an02Script, an02Env);
+const AN02 = an02Env.AN02_API;
+assert(AN02, "AN02_API not exposed on globalThis");
+const an02Check = AN02.runSelfCheck();
+assert(an02Check.pass, "AN-02 headless self-check failed: " + JSON.stringify(an02Check));
+
+const col2000 = AN02.runColliderProof(2000);
+assert(col2000.pass && col2000.z2Drift === 0 && col2000.q8Drift > 0 && col2000.momentumConserved, "AN-02 2,000-tick collider proof failed");
+const net16 = AN02.runRollbackNetcodeProof(16, -768, 512, 41);
+assert(net16.pass && net16.postRollbackDiff === 0 && net16.healedAll48 === 48, "AN-02 16-frame UDP rollback healing failed");
+const wav400 = AN02.runWaveguideProof(400);
+assert(wav400.pass && wav400.residue === 0 && wav400.excitedB > 500, "AN-02 400-tick waveguide proof failed");
+console.log(
+  "11. AN-02 Symplectic Rollback & Waveguide Datasheet (2000-tick drift=0, peakLimb=" +
+  col2000.maxLimb + ", Wave400 residue=0, UDP ECC=48/48): PASS"
+);

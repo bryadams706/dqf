@@ -3,7 +3,8 @@
 [![Zenodo DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25269668.svg)](https://doi.org/10.5281/zenodo.25269668)
 
 **Live Engineering Portal & Interactive Application Notes:** [https://bryadams706.github.io/dqf/](https://bryadams706.github.io/dqf/)  
-**Primary Datasheet (`AN-01`):** [https://bryadams706.github.io/dqf/web/an01_z2_dsp_datapath.html](https://bryadams706.github.io/dqf/web/an01_z2_dsp_datapath.html)  
+**Hardware / DSP Datasheet (`AN-01`):** [https://bryadams706.github.io/dqf/web/an01_z2_dsp_datapath.html](https://bryadams706.github.io/dqf/web/an01_z2_dsp_datapath.html)  
+**Rollback Netcode & Simulation Datasheet (`AN-02`):** [https://bryadams706.github.io/dqf/web/an02_z2_rollback_physics.html](https://bryadams706.github.io/dqf/web/an02_z2_rollback_physics.html)  
 **Archival DOI:** [10.5281/zenodo.25269668](https://doi.org/10.5281/zenodo.25269668) (Concept DOI: [10.5281/zenodo.21313555](https://doi.org/10.5281/zenodo.21313555))  
 **IP Notice:** Patent Pending — USPTO Provisional Patent Application No. `64/109,394` (*Non-Volatile Spintronic Architecture*, filed July 10, 2026; Inventor: Bryan Adams)
 
@@ -25,6 +26,7 @@
 | Path | Contents |
 | :--- | :--- |
 | [`web/an01_z2_dsp_datapath.html`](web/an01_z2_dsp_datapath.html) | **Application Note AN-01:** Self-contained offline/browser ECE, FPGA & DSP interactive datasheet compiled from `src/` SISO bricks (`0` external dependencies). |
+| [`web/an02_z2_rollback_physics.html`](web/an02_z2_rollback_physics.html) | **Application Note AN-02:** Symplectic 11-body `Z[sqrt(2)]` collider, zero-snapshot peer-to-peer rollback netcode simulator (`48/48` `FermatECC16` UDP repair), and `1,536`-node isotropic double-slit waveguide. |
 | [`rtl/z2_datapath_ip.v`](rtl/z2_datapath_ip.v) | Synthesizable IEEE 1364-2005 Verilog RTL (`z2_op_codec_stage`, `z2_pell_unit_step`, `bounded_fir8_z2`, `fermat_ecc16_48b`) + self-checking testbench [`rtl/z2_datapath_ip_tb.v`](rtl/z2_datapath_ip_tb.v). |
 | [`src/`](src/) | Modular zero-float SISO JavaScript & inline WebAssembly `i64` / `Uint32Array` compute bricks (`siso_bus.js`, `z2_alu.js`, `l02_tape.js`, `pll_stencil.js`, `wire_ecc.js`, `zint_wasm.js`, `nafrho.js`, `prime_kernel.js`). |
 | [`tools/`](tools/) | Single-file compiler ([`build_standalone.py`](tools/build_standalone.py)) and automated static gatekeeper ([`dqf_static_audit.py`](tools/dqf_static_audit.py)) enforcing `BigInt == 0`, `ContinuousMath == 0`, `FloatLiteral == 0`, and `ExternalDeps == 0`. |
@@ -38,7 +40,7 @@
 ```bash
 # 1. Compile modular src/ bricks into standalone deliverables & run CORE+UI STRICT static audit
 python tools/build_standalone.py
-python tools/dqf_static_audit.py index.html web/an01_z2_dsp_datapath.html
+python tools/dqf_static_audit.py index.html web/an01_z2_dsp_datapath.html web/an02_z2_rollback_physics.html
 
 # 2. Run headless Node SISO brick & AN-01 datasheet verification suite
 node tests/verify_siso_bricks.js
