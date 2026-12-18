@@ -58,6 +58,10 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 - **Automatic Mobile Google Drive HTML Sync (`DQF - Mobile HTML`):**
   - Created and attached Google Drive folder **`DQF - Mobile HTML`** (`https://drive.google.com/drive/folders/1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`) to the `DQF - Working` cloud project.
   - Added zero-float `tools/sync_drive_html.py` and wired `tools/build_standalone.py` (+ `AGENTS.md` Rule 6) so mobile cloud sessions automatically upload/update `.html` deliverables in-place on Google Drive (zero-cost no-op on local PC where `/opt/antigravity/bin/gdrive` is absent).
+- **3-Gear Fast & Headless Mobile UI Verification Bench (`tests/run_bench.py`):**
+  - Gear 1 (`tools/dqf_static_audit.py --check-css-dom`): Added `.css` / `<style>` decimal-float auditing and JS `$("id")` -> HTML `id="..."` wiring verification (`0` violations across `30/30` files).
+  - Gear 2 (`tests/verify_siso_bricks.js`): Added `--brick=<id>` (`~300 ms`), `--fast` (`~1.3 s`), and Suite 12 deterministic `@dqf/prng-weyl` ceiling-boundary / `S20` rewind / 5-rail 1-bit wire fuzzer (`12/12` suites PASS).
+  - Gear 3 (`tests/verify_ui_headless.py`): Real headless Chromium `file://` boot & `390x844` mobile / `1280x800` desktop geometry verifier (verifies `AN-01`, `AN-02`, and `rosetta_solver.html` `18px` checkbox / `266px` label bounding boxes across all 6 embedded Master Atlas packs).
 - **Verification Receipts:**
-  - `python3 tools/dqf_static_audit.py`: **0 violations** (`BigInt=0, ContinuousMath=0, FloatLiteral=0, ExternalDeps=0`) across all touched JS, Python, and compiled HTML artifacts.
-  - `node tests/verify_siso_bricks.js`: **11/11 suites PASS** (`10/10` 53-bit bricks, `17/17` full WASM bricks, `5,920/5,920` 1-bit `FermatECC16` wire self-heals across `0xD8-K`, `0xD8-B`, `0xD8`, `0xD7`, `0xD6`, Master Atlas 6-subset isolation + zero narrative regression, `AN-01` & `AN-02` headless checks).
+  - `python3 tests/run_bench.py --fast --with-ui`: **ALL 3 GEARS PASS** (`BigInt=0, ContinuousMath=0, FloatLiteral=0, ExternalDeps=0, CSS+DOM-ID=0`).
+  - `node tests/verify_siso_bricks.js`: **12/12 suites PASS** (`10/10` 53-bit bricks, `17/17` full WASM bricks, `5,920/5,920` 1-bit `FermatECC16` wire self-heals across `0xD8-K`, `0xD8-B`, `0xD8`, `0xD7`, `0xD6`, Master Atlas 6-subset isolation + `@dqf/prng-weyl` property fuzzer, `AN-01` & `AN-02` headless checks).

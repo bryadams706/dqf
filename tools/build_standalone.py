@@ -325,14 +325,18 @@ def main(argv: List[str] | None = None) -> int:
             bundle_msg = f", {len(b_stats)} LZ62 bundle(s) {tot_raw:,}->{tot_pack:,} B (-{pct_whole}%, Chiral16 {tag_hex})"
         print(f"[DQF BUILD] {tpl_rel} -> {out_rel} ({out_path.stat().st_size:,} B, {len(bricks)} SISO imports{bundle_msg})")
 
-    checked, violations = dqf_static_audit.audit_paths(audit_files, strict_float_literals=True)
+    checked, violations = dqf_static_audit.audit_paths(
+        audit_files,
+        strict_float_literals=True,
+        check_css_dom=True,
+    )
     if violations:
         print(f"[DQF STATIC AUDIT FAIL] {len(violations)} violation(s) across {checked} file(s):", file=sys.stderr)
         for v in violations:
             print(f"  {v.filepath}:{v.line_no} [{v.rule_id}] token='{v.token}' -> {v.line_excerpt}", file=sys.stderr)
         return 1
 
-    print(f"[DQF STATIC AUDIT PASS] {checked} file(s) verified (CORE+UI STRICT): BigInt=0, ContinuousMath=0, FloatLiteral=0, ExternalDeps=0.")
+    print(f"[DQF STATIC AUDIT PASS] {checked} file(s) verified (CORE+UI STRICT): BigInt=0, ContinuousMath=0, FloatLiteral=0, ExternalDeps=0, CSS+DOM-ID=0.")
 
     if not args.no_drive_sync and compiled_html_outputs:
         try:
