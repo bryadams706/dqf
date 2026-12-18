@@ -1,6 +1,6 @@
 ---
 trigger: always_on
-description: "Require agents to work on dedicated feature branches and protect main/master."
+description: "Git feature-branch protection, cross-device HANDOFF.md sync, and autonomous unblocking rules."
 ---
 
 # Git Branching & Sync Rules
@@ -10,3 +10,10 @@ description: "Require agents to work on dedicated feature branches and protect m
 3. **Make atomic checkpoint commits:** Stage only files related to the current task and write concise, present-tense commit messages so individual steps remain easy to review or revert.
 4. **Avoid destructive Git commands:** Before pushing, check `git status` and review diffs. Do not run `git push --force` or `git reset --hard` without explicit confirmation, and push to the feature branch for a Pull Request rather than merging directly into `main`.
 5. **Cross-device & cross-repo handoff:** At session start, read `HANDOFF.md` (if present) for recent mobile/PC changes, cross-repo state (`dqf-private`, `dqf`, `dqf-research` / local `research_private/`), and open PRs; update `HANDOFF.md` before pushing a cross-device handoff checkpoint.
+
+## Autonomy & Unblocking
+
+- Treat routine, reversible prerequisites as part of the task, not blockers. If a directory is missing, create it; if a file path, port, or schema isn't provided, search the workspace and config files to find it; if dev tooling or build artifacts are missing, install or build them using the project's existing tooling (strictly respecting `GEMINI.md` `ExternalDeps == 0`—never introduce runtime `npm` packages or external CDN/font links into `src/` or `web/*.html`).
+- Exhaust local discovery (repo search, config files, logs, CLI `--help`) before stating that information is unavailable.
+- Only stop to ask when blocked by missing credentials/secrets, destructive or irreversible actions (data deletion, production changes, force-pushes), or genuine product/architectural ambiguity with multiple conflicting approaches.
+- When genuinely blocked, state what you already checked or attempted and propose a concrete default next step.
