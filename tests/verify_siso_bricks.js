@@ -166,7 +166,25 @@ const bpJules = DFull.wire.encodeTextToRosetta(
   "bare_prose"
 );
 assert(!/\b(?:Jules|Zurich|Marcus|1400|25)\b/i.test(bpJules.bareProseText) && bpJules.exclusionFence.includes("Jules"), "Exclusion Fence leaked proper noun into Bare Prose");
-console.log("6. Exhaustive 1-Bit Wire Self-Heal (0xD6, 0xD7, 0xD8, 0xD8-K, 0xD8-B) & Bare-Prose Fence: " + totalBitsHealed + "/" + totalBitsHealed + " (100%)");
+
+const bpCoop = DFull.wire.encodeTextToRosetta(
+  "Validate incoming payloads at the threshold gate before committing records; once both peer nodes verify state, align and sync the shared ledger.",
+  "bare_prose"
+);
+assert(/\|\s*T[01]\]$/.test(bpCoop.topologyAddr), "Cooperative gateway spec failed to route to T0/T1: " + bpCoop.topologyAddr);
+
+const bpTragic = DFull.wire.encodeTextToRosetta(
+  "George and his gentle companion Lennie travel across Salinas ranches pursuing a shared refuge where the caretaker shields his impulsive partner from trouble.\n\nInside a quiet barn, accidental panic makes a heavy grip clamp too hard and fatally crush a struggling visitor while an armed posse hunts him down. Before the converging mob can trap his friend, the custodian delivers a merciful shot that severs their bond forever.",
+  "bare_prose"
+);
+assert(
+  /^\[P[56]\s*\|\s*Vessel\s+[A-D]\s*\|\s*T3\]$/.test(bpTragic.topologyAddr) &&
+  !/\b(?:George|Lennie|Salinas)\b/i.test(bpTragic.bareProseText),
+  "Tragic 2-paragraph arc failed P5/P6 -> T3 or leaked proper nouns: " + bpTragic.topologyAddr + " -> " + bpTragic.bareProseText
+);
+const bpTragicSents = (bpTragic.bareProseText.match(/[^.!?]+[.!?]+/g) || []).map((s) => s.trim().toLowerCase());
+assert(bpTragicSents.length >= 3 && new Set(bpTragicSents).size === bpTragicSents.length, "Duplicate sentences detected in 2-paragraph Bare Prose");
+console.log("6. Exhaustive 1-Bit Wire Self-Heal (0xD6, 0xD7, 0xD8, 0xD8-K, 0xD8-B) & Bare-Prose 3-Act Arc: " + totalBitsHealed + "/" + totalBitsHealed + " (100%)");
 
 // ---- 7. Inverse L02 Preimage Census, direct15 48b Wire, Lattice Cover & Build Bundle Seal ----
 const c44 = DFull.l02.expandPreimages(4, 4);
