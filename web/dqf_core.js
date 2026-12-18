@@ -4148,7 +4148,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_lz62_bundle: install_lz62_bundle };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/bare_prose.js (80295 B) */
+/* @dqf-brick src/bare_prose.js (80999 B) */
 (function initDqfBareProseModule(root) {
 "use strict";
 function install_bare_prose(DQF) {
@@ -4359,19 +4359,19 @@ close: [
 C: {
 lead: [
 "Within a tightening clearance margin",
-"Inside a contested urban crucible",
-"Within a shrinking survival zone",
+"Inside a high-friction containment zone",
+"Within a shrinking survival margin",
 "Inside an unforgiving pressure field"
 ],
 mid: [
 "the contested perimeter",
-"the embattled ground",
+"the strained enclosure",
 "the compressed pocket",
 "the closing vise"
 ],
 close: [
 "at the final chokepoint",
-"across the exhausted battleground",
+"across the spent threshold",
 "at the terminal edge",
 "within the last standing foothold"
 ]
@@ -4419,7 +4419,7 @@ dyad: [
 rivals: [
 "rival counter-anchors",
 "opposing directional camps",
-"entrenched predatory factions and a lone counter-force",
+"entrenched opposing forces and a lone counter-anchor",
 "contested boundary adversaries"
 ],
 crew: [
@@ -4701,10 +4701,20 @@ var n = Math.trunc(v);
 return n > 20 ? 20 : (n < -20 ? -20 : cleanZero(n));
 }
 function stripEdgePunct(s) {
-return String(s || "").replace(/^[^A-Za-z0-9$]+|[^A-Za-z0-9\x27\u2019-]+$/g, "");
+return String(s || "").replace(/^[^A-Za-z0-9\u00C0-\u024F$]+|[^A-Za-z0-9\u00C0-\u024F\x27\u2019-]+$/g, "");
+}
+function foldAccentsAscii(s) {
+return String(s || "")
+.replace(/[\u00e0-\u00e5]/g, "a")
+.replace(/[\u00e8-\u00eb]/g, "e")
+.replace(/[\u00ec-\u00ef]/g, "i")
+.replace(/[\u00f2-\u00f6]/g, "o")
+.replace(/[\u00f9-\u00fc]/g, "u")
+.replace(/\u00e7/g, "c")
+.replace(/\u00f1/g, "n");
 }
 function stemTokenLower(rawWord) {
-var w = stripEdgePunct(rawWord).replace(/(?:\x27s|\u2019s|s\x27|s\u2019)$/i, "").toLowerCase();
+var w = foldAccentsAscii(stripEdgePunct(rawWord).replace(/(?:\x27s|\u2019s|s\x27|s\u2019)$/i, "").toLowerCase());
 if (!w) return "";
 if (STEM_TO_MOTION[w]) return w;
 if (w.length > 4 && w.slice(-3) === "ing") {
@@ -4855,7 +4865,7 @@ if (!raw) return [];
 var parts = raw.split(/\s+/);
 var out = [];
 for (var i = 0; i < parts.length; i++) {
-var cl = stripEdgePunct(parts[i]).replace(/(?:\x27s|\u2019s|s\x27|s\u2019)$/i, "").toLowerCase();
+var cl = foldAccentsAscii(stripEdgePunct(parts[i]).replace(/(?:\x27s|\u2019s|s\x27|s\u2019)$/i, "").toLowerCase());
 if (cl) out.push(cl);
 }
 return out;
@@ -5184,10 +5194,13 @@ tier = 0;
 } else if (!useThreeActArc && wordCount <= 14 && motionVerbs.length <= 2 && !/[;:!]/.test(rawText) && !hasNotBecauseBut) {
 tier = 1;
 }
-var tailSpanLen = Math.min(36, Math.max(1, Math.trunc((allWords.length + 4) / 5)));
-var tailFifthWords = allWords.slice(allWords.length - tailSpanLen);
-var finalClauseWords = clauses.length > 0 ? extractClauseWordsLower(clauses[clauses.length - 1]) : tailFifthWords;
-var tailWords = finalClauseWords.length >= tailFifthWords.length ? finalClauseWords : tailFifthWords;
+var finalSentWords = sentences.length > 0 ? extractClauseWordsLower(sentences[sentences.length - 1]) : [];
+var finalClauseWords = clauses.length > 0 ? extractClauseWordsLower(clauses[clauses.length - 1]) : finalSentWords;
+var tailWords = finalSentWords.length >= 8
+? finalSentWords
+: (clauses.length >= 2
+? extractClauseWordsLower(clauses.slice(clauses.length - 2).join(" "))
+: (finalClauseWords.length > 0 ? finalClauseWords : allWords));
 var pursuitHits = countSetHits(allWords, PURSUIT_SET);
 var hazardHits = countSetHits(allWords, HAZARD_ENV_SET);
 var transitHits = countSetHits(allWords, TRANSIT_SET);
@@ -5223,11 +5236,14 @@ strainTicks.push(sAmp, sAmp, sAmp);
 var dcBond = evalS20Fir8(bondTicks);
 var dcStrain = evalS20Fir8(strainTicks);
 var vessel = "A";
-var hasPocketCue = /\b(?:barn|room|cell|cabin|apartment|loft|rooftop|cathedral|church|club|corner|trap|posse|mob|margin|pocket|siege|beset|city)\b/i.test(rawText);
+var hasCustodialEnclosure = /\b(?:prison|penitentiary|cell|cellblock|ward|asylum|bunker|submarine|station|vault|deliberation|jury)\b/i.test(rawText);
+var hasPocketCue = /\b(?:barn|cabin|apartment|loft|rooftop|cathedral|church|club|corner|trap|posse|mob|margin|pocket|siege|beset|city)\b/i.test(rawText);
 var gateIsDominant = strictGateHits > 0 && (strictGateHits * 45 >= Math.max(1, wordCount));
 var hasOpenRouteCue = transitHits >= 2 || /\b(?:across|ranch|ranches|valley|road|highway|channel|strait|open|network|field|land|summit|north)\b/i.test(rawText);
 if (gateIsDominant && !transitHits) {
 vessel = "B";
+} else if (hasCustodialEnclosure && pursuitHits <= 1) {
+vessel = "A";
 } else if (hasPocketCue || (pressureP6Hits >= 2 && pursuitHits > 0)) {
 vessel = "C";
 } else if (hasOpenRouteCue) {
@@ -5350,7 +5366,8 @@ var act1Verbs = extractSpanMotionVerbs(act1Words);
 var act2Verbs = extractSpanMotionVerbs(act2Words);
 var act3Verbs = extractSpanMotionVerbs(act3Words);
 var usedVerbs = Object.create(null);
-var earlyLossRevengeArc = (act1HardRupture >= 2 && nSent >= 4 && (pursuitHits > 0 || act2Verbs.indexOf("press") !== -1));
+var hasExplicitCounterHunt = /\b(?:avenge|avenges|avenging|revenge|vengeance|hunts\s+down|hunting\s+down)\b/i.test(rawText);
+var earlyLossRevengeArc = (act1HardRupture >= 2 && nSent >= 4 && hasExplicitCounterHunt);
 var vAct1 = pickDistinctVerb(
 earlyLossRevengeArc ? ["uncover", "anchor", act1Verbs[0]] : [act1Verbs[0], motionVerbs[0]],
 ["anchor", "press", "pivot"],
@@ -5415,22 +5432,22 @@ var beat2Templates;
 if (earlyLossRevengeArc) {
 beat2Templates = [
 "Methodically dismantling entrenched adversaries one tier at a time, the counter-campaign moves to " +
-verbPhrase(vAct2, seed16, 2) + " even when an abducting counter-threat targets a remaining ally.",
-"Hunting through the hostile hierarchy step by step, the returning force acts to " +
+verbPhrase(vAct2, seed16, 2) + " even when a counter-threat targets a remaining ally.",
+"Advancing through the opposing hierarchy step by step, the returning force acts to " +
 verbPhrase(vAct2, seed16, 2) + " while shielding vulnerable bystanders caught in the crossfire.",
-"As entrenched perpetrators rally around a central warlord and seize leverage, the advancing pursuer refuses to stall, moving to " +
+"As entrenched adversaries rally around a central instigator and seize leverage, the advancing counter-force refuses to stall, moving to " +
 verbPhrase(vAct2, seed16, 2) + ".",
-"Cutting upward through the predatory network, sustained counter-pressure acts to " +
-verbPhrase(vAct2, seed16, 2) + " despite a desperate hostage counter-move."
+"Cutting upward through the opposing network, sustained counter-pressure acts to " +
+verbPhrase(vAct2, seed16, 2) + " despite a desperate counter-clamp."
 ];
 } else if ((circuit === "P6" || midPressureHits >= 2) && pursuitHits > 0) {
 beat2Templates = [
 "Midway through the arc, unintended over-force triggers an abrupt inward squeeze to " +
 verbPhrase(vAct2, seed16, 2) + ", drawing converging external pursuit.",
 "As containment tightens, an escalating surge trips a hard inward lock to " +
-verbPhrase(vAct2, seed16, 2) + " while armed pursuers close the perimeter.",
+verbPhrase(vAct2, seed16, 2) + " while active pursuers close the perimeter.",
 "When sudden panic spikes local preload past the safety limit, reactive force acts to " +
-verbPhrase(vAct2, seed16, 2) + " and sparks an active manhunt.",
+verbPhrase(vAct2, seed16, 2) + " and draws outside pursuit.",
 "An irreversible mid-course misstep acts to " +
 verbPhrase(vAct2, seed16, 2) + ", collapsing safe clearance as outside chasers converge."
 ];

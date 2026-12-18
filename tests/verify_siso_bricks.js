@@ -227,7 +227,27 @@ assert(
   !DFull.bareProse.hasCrossSentenceFourgramEcho(bpSoloCrowd.bareProseText),
   "Solo protagonist vs antagonist crowd misclassified as multi-voice crew or echoed phrase: " + bpSoloCrowd.bareProseText
 );
-for (const sample of [bpJules, bpCoop, bpTragic, bpTransit, bpDrift, bpSoloCrowd]) {
+const bpUnicodeCrow = DFull.wire.encodeTextToRosetta(
+  "On Devil's Night, in crime-ravaged Detroit, a young woman, Shelly, is mortally wounded while her musician fianc\u00e9, Eric, is shot and thrown to his death from their apartment window.\n\nOne year later, the slain musician revives and hunts down the gang members one by one across the city. After defeating the crime boss on a cathedral rooftop, he returns peacefully to his resting place beside his lost love.",
+  "bare_prose"
+);
+assert(
+  /\|\s*T[01]\]$/.test(bpUnicodeCrow.topologyAddr) &&
+  !/\blone anchored operator\b/i.test(bpUnicodeCrow.bareProseText),
+  "Unicode fiance accent clip or rooftop climax bleed in Bare Prose: " + bpUnicodeCrow.topologyAddr + " -> " + bpUnicodeCrow.bareProseText
+);
+
+const bpCustodial = DFull.wire.encodeTextToRosetta(
+  "Inside a penitentiary death-row cellblock, a head guard oversees inmates after a gentle giant arrives convicted of the murder of two girls. Despite a cruel rival officer, the prisoner quietly heals sickness and exposes the true killer.\n\nUnable to bear the world's cruelty, the innocent healer accepts execution, and as decades pass the aging custodian outlives his peers while remembering that quiet grace.",
+  "bare_prose"
+);
+assert(
+  /\|\s*Vessel\s+A\s*\|/.test(bpCustodial.topologyAddr) &&
+  !/\b(?:urban|warlord|counter-campaign)\b/i.test(bpCustodial.bareProseText),
+  "Custodial enclosure narrative leaked urban/warlord skin or missed Vessel A: " + bpCustodial.topologyAddr + " -> " + bpCustodial.bareProseText
+);
+
+for (const sample of [bpJules, bpCoop, bpTragic, bpTransit, bpDrift, bpSoloCrowd, bpUnicodeCrow, bpCustodial]) {
   assert(!DFull.bareProse.hasCrossSentenceFourgramEcho(sample.bareProseText), "Cross-sentence 4-gram echo in: " + sample.bareProseText);
 }
 console.log("6. Exhaustive 1-Bit Wire Self-Heal (0xD6, 0xD7, 0xD8, 0xD8-K, 0xD8-B) & Zero-Echo Bare Prose: " + totalBitsHealed + "/" + totalBitsHealed + " (100%)");
