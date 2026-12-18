@@ -257,134 +257,352 @@
       }
     };
 
-    // ---- Sub-Brick 4C: 15-Opcode Rosetta Block-A & Zero-Letter ZLQ-12 Transducer ----
+    // ---- Sub-Brick 4C: 15-Opcode Rosetta Block-A & Zero-Letter ZLQ-12 Kinematic Transducer ----
     var ROS_PRIMITIVES = {
-      0:  { code: 0,  kind: "sep",  sym: ";", canon: "clause_break",    gen: [1, 0],   desc: "Clause boundary separator" },
-      1:  { code: 1,  kind: "noun", sym: "_", canon: "substrate_field", gen: [2, -1],  desc: "Base medium / bus / channel / environment" },
-      2:  { code: 2,  kind: "noun", sym: "#", canon: "baseline_cycle",  gen: [3, 2],   desc: "Steady-state clock / equilibrium / loop" },
-      3:  { code: 3,  kind: "noun", sym: "@", canon: "state_anchor",    gen: [17, 12], desc: "Persistent register / cell / storage / node" },
-      4:  { code: 4,  kind: "noun", sym: "/", canon: "adapter_hook",    gen: [4, 3],   desc: "45° oblique transducer / codec / valve / tool" },
-      5:  { code: 5,  kind: "noun", sym: "^", canon: "gain_ramp",       gen: [6, 4],   desc: "Escalating load / pressure / bit-depth climb" },
-      6:  { code: 6,  kind: "noun", sym: "~", canon: "signal_stream",   gen: [9, 8],   desc: "Incoming payload / token flux / current / telemetry" },
-      7:  { code: 7,  kind: "noun", sym: ">", canon: "vector_sequence", gen: [15, 8],  desc: "Directed wire / packet / output trajectory" },
-      8:  { code: 8,  kind: "noun", sym: "!", canon: "commit_latch",    gen: [8, 6],   desc: "Atomic lock / signature / non-volatile snap" },
-      9:  { code: 9,  kind: "noun", sym: "|", canon: "filter_gate",     gen: [12, 8],  desc: "Threshold guard / gateway / barrier / ceiling" },
-      10: { code: 10, kind: "noun", sym: "$", canon: "drain_sink",      gen: [-4, 3],  desc: "Zero-diff clearance / bleed / shed sink" },
-      11: { code: 11, kind: "verb", sym: "=", canon: "transduce",       gen: [3, 2],   desc: "Translate / encode / decode / synchronize (*0↔*1)" },
-      12: { code: 12, kind: "verb", sym: "+", canon: "construct",       gen: [6, 4],   desc: "Build / write / couple / assemble (*0→*2)" },
-      13: { code: 13, kind: "verb", sym: "%", canon: "actuate",         gen: [3, -2],  desc: "Route / inject / open / trigger (1716 bps pilot)" },
-      14: { code: 14, kind: "verb", sym: "?", canon: "validate",        gen: [-4, 3],  desc: "Verify / inspect / query / buffer / queue" },
-      15: { code: 15, kind: "verb", sym: "-", canon: "compress",        gen: [-7, 5],  desc: "Strip / shed / bleed / negate / clamp" }
+      0:  { code: 0,  kind: "sep",  sym: ";", canon: "clause_break", kin: "break",     tech: "clause_break",    gen: [1, 0],   desc: "Clause boundary separator" },
+      1:  { code: 1,  kind: "noun", sym: "_", canon: "base",         kin: "base",      tech: "substrate_field", gen: [2, -1],  desc: "Base datum floor / arena / medium / bus / channel" },
+      2:  { code: 2,  kind: "noun", sym: "#", canon: "lattice",      kin: "lattice",   tech: "baseline_cycle",  gen: [3, 2],   desc: "Discrete gear lattice / order / rule / justice / cycle" },
+      3:  { code: 3,  kind: "noun", sym: "@", canon: "anchor",       kin: "anchor",    tech: "state_anchor",    gen: [17, 12], desc: "Agent / target / flywheel loop / persistent node / cell" },
+      4:  { code: 4,  kind: "noun", sym: "/", canon: "wedge",        kin: "wedge",     tech: "adapter_hook",    gen: [4, 3],   desc: "45 deg undercut wedge / speech-act / tool / valve / codec" },
+      5:  { code: 5,  kind: "noun", sym: "^", canon: "incline",      kin: "incline",   tech: "gain_ramp",       gen: [6, 4],   desc: "Stepped phase incline / menace / pressure / load climb" },
+      6:  { code: 6,  kind: "noun", sym: "~", canon: "spectrum",     kin: "spectrum",  tech: "signal_stream",   gen: [9, 8],   desc: "Unisolated wave spectrum / flux / inequity / payload stream" },
+      7:  { code: 7,  kind: "noun", sym: ">", canon: "gradient",     kin: "gradient",  tech: "vector_sequence", gen: [15, 8],  desc: "Forward drive gradient / path / route / packet trajectory" },
+      8:  { code: 8,  kind: "noun", sym: "!", canon: "breaker",      kin: "breaker",   tech: "commit_latch",    gen: [8, 6],   desc: "135 deg Tick-3 safety breaker / snap / verdict / signature" },
+      9:  { code: 9,  kind: "noun", sym: "|", canon: "interface",    kin: "interface", tech: "filter_gate",     gen: [12, 8],  desc: "0 deg flat interface wall / sides / threshold / gateway" },
+      10: { code: 10, kind: "noun", sym: "$", canon: "becklin",      kin: "becklin",   tech: "drain_sink",      gen: [-4, 3],  desc: "Vertical -z Becklin exhaust / bleed / relief / void sink" },
+      11: { code: 11, kind: "verb", sym: "=", canon: "mesh",         kin: "mesh",      tech: "transduce",       gen: [3, 2],   desc: "1:1 phase-lock mesh / blend / align / couple / encode / sync" },
+      12: { code: 12, kind: "verb", sym: "+", canon: "torque",       kin: "torque",    tech: "construct",       gen: [6, 4],   desc: "90 deg orthogonal torque / pivot / build / write / escalate" },
+      13: { code: 13, kind: "verb", sym: "%", canon: "lever",        kin: "lever",     tech: "actuate",         gen: [3, -2],  desc: "1716 bps pilot fulcrum lever / execute / drive / route / open" },
+      14: { code: 14, kind: "verb", sym: "?", canon: "damper",       kin: "damper",    tech: "validate",        gen: [-4, 3],  desc: "2426 bps 8-tick cushion damper / guard / buffer / verify / query" },
+      15: { code: 15, kind: "verb", sym: "-", canon: "diverge",      kin: "diverge",   tech: "compress",        gen: [-7, 5],  desc: "180 deg diverge / clamp / beset / block / strip / shed / bleed" }
     };
 
     var VERB_LEX = {
-      "build":[12,"construct"],"create":[12,"construct"],"make":[12,"construct"],"construct":[12,"construct"],
-      "assemble":[12,"assemble"],"compile":[12,"assemble"],"write":[12,"commit"],"writing":[12,"commit"],
-      "add":[12,"couple"],"couple":[12,"couple"],"join":[12,"couple"],"combine":[12,"couple"],
-      "mount":[12,"mount"],"install":[12,"mount"],"deploy":[12,"deploy"],"climb":[12,"escalate"],
-      "climbs":[12,"escalate"],"exceed":[12,"escalate"],"exceeds":[12,"escalate"],"emit":[12,"emit"],
-      "work":[12,"collaborate"],"collaborate":[12,"collaborate"],"design":[12,"architect"],
-      "use":[13,"actuate"],"apply":[13,"apply"],"run":[13,"execute"],"execute":[13,"execute"],
-      "route":[13,"route"],"send":[13,"dispatch"],"forward":[13,"route"],"transmit":[13,"route"],
-      "inject":[13,"inject"],"injecting":[13,"inject"],"open":[13,"unlatch"],"unlock":[13,"unlatch"],
-      "expose":[13,"uncover"],"trigger":[13,"trigger"],"rotate":[13,"pivot"],"rotates":[13,"pivot"],
-      "switch":[13,"route"],"sort":[13,"route"],"want":[13,"seek"],"fix":[13,"repair"],"heal":[13,"repair"],
-      "translate":[11,"transduce"],"transduce":[11,"transduce"],"convert":[11,"transduce"],
-      "encode":[11,"encode"],"decode":[11,"decode"],"unpack":[11,"decode"],"map":[11,"map"],
-      "parse":[11,"parse"],"align":[11,"align"],"sync":[11,"synchronize"],"synchronize":[11,"synchronize"],
-      "exchange":[11,"reciprocate"],"lock":[11,"phase_lock"],"locks":[11,"phase_lock"],"match":[11,"align"],
-      "validate":[14,"validate"],"verify":[14,"verify"],"check":[14,"validate"],"audit":[14,"inspect"],
-      "inspect":[14,"inspect"],"monitor":[14,"monitor"],"queue":[14,"buffer"],"buffer":[14,"buffer"],
-      "store":[14,"buffer"],"retain":[14,"retain"],"keep":[14,"retain"],"ask":[14,"inquire"],
-      "query":[14,"inquire"],"guard":[14,"guard"],"preserve":[14,"preserve"],
-      "compress":[15,"compress"],"pack":[15,"compress"],"reduce":[15,"compress"],"strip":[15,"strip"],
-      "stripped":[15,"strip"],"scrub":[15,"strip"],"prune":[15,"prune"],"shed":[15,"shed"],
-      "drop":[15,"shed"],"clear":[15,"drain"],"flush":[15,"drain"],"drain":[15,"drain"],
-      "bleed":[15,"bleed"],"vent":[15,"bleed"],"collapse":[15,"drain"],"collapses":[15,"drain"],
-      "isolate":[15,"decouple"],"decouple":[15,"decouple"],"block":[15,"clamp"],"clamp":[15,"clamp"],
-      "close":[15,"clamp"],"closing":[15,"clamp"]
+      // 11: MESH (=) — 1:1 lock, blend, align, couple, transduce, synchronize
+      "mesh":[11,"mesh"],"blend":[11,"mesh_blend"],"mix":[11,"mesh_blend"],"fuse":[11,"mesh_fuse"],
+      "merge":[11,"mesh_fuse"],"weave":[11,"mesh_weave"],"wove":[11,"mesh_weave"],"bind":[11,"mesh_bind"],
+      "bound":[11,"mesh_bind"],"tie":[11,"mesh_bind"],"knit":[11,"mesh_bind"],"link":[11,"mesh_link"],
+      "couple":[11,"mesh_couple"],"join":[11,"mesh_couple"],"combine":[11,"mesh_blend"],"unite":[11,"mesh_couple"],
+      "align":[11,"mesh_align"],"match":[11,"mesh_align"],"sync":[11,"mesh_sync"],"synchronize":[11,"mesh_sync"],
+      "lock":[11,"mesh_lock"],"engage":[11,"mesh_lock"],"translate":[11,"mesh_transduce"],"transduce":[11,"mesh_transduce"],
+      "convert":[11,"mesh_transduce"],"encode":[11,"mesh_encode"],"decode":[11,"mesh_decode"],"unpack":[11,"mesh_decode"],
+      "map":[11,"mesh_map"],"parse":[11,"mesh_parse"],"exchange":[11,"mesh_exchange"],"trade":[11,"mesh_exchange"],
+      "share":[11,"mesh_share"],"agree":[11,"mesh_align"],"nod":[11,"mesh_align"],"codraft":[11,"mesh_couple"],
+      "co-draft":[11,"mesh_couple"],"collaborate":[11,"mesh_couple"],
+      // 12: TORQUE (+) — 90 deg pivot, turn, construct, write, mount, escalate
+      "torque":[12,"torque"],"pivot":[12,"torque_pivot"],"turn":[12,"torque_pivot"],"steer":[12,"torque_steer"],
+      "rotate":[12,"torque_rotate"],"swing":[12,"torque_pivot"],"swung":[12,"torque_pivot"],"twist":[12,"torque_twist"],
+      "redirect":[12,"torque_pivot"],"shift":[12,"torque_shift"],"detour":[12,"torque_pivot"],"cross":[12,"torque_cross"],
+      "build":[12,"torque_build"],"built":[12,"torque_build"],"create":[12,"torque_build"],"make":[12,"torque_build"],
+      "made":[12,"torque_build"],"construct":[12,"torque_build"],"assemble":[12,"torque_assemble"],"compile":[12,"torque_assemble"],
+      "write":[12,"torque_commit"],"wrote":[12,"torque_commit"],"written":[12,"torque_commit"],"add":[12,"torque_add"],
+      "mount":[12,"torque_mount"],"install":[12,"torque_mount"],"deploy":[12,"torque_deploy"],"place":[12,"torque_stage"],
+      "set":[12,"torque_stage"],"put":[12,"torque_stage"],"lay":[12,"torque_stage"],"laid":[12,"torque_stage"],
+      "climb":[12,"torque_climb"],"rise":[12,"torque_climb"],"rose":[12,"torque_climb"],"escalate":[12,"torque_climb"],
+      "exceed":[12,"torque_exceed"],"emit":[12,"torque_emit"],"design":[12,"torque_build"],"stage":[12,"torque_stage"],
+      // 13: LEVER (%) — 1716 bps pilot fulcrum, execute, strike, drive, route, open, unlatch
+      "lever":[13,"lever"],"actuate":[13,"lever_actuate"],"use":[13,"lever_actuate"],"apply":[13,"lever_apply"],
+      "run":[13,"lever_execute"],"ran":[13,"lever_execute"],"execute":[13,"lever_execute"],"perform":[13,"lever_execute"],
+      "strike":[13,"lever_strike"],"struck":[13,"lever_strike"],"hit":[13,"lever_strike"],"fire":[13,"lever_strike"],
+      "shoot":[13,"lever_strike"],"shot":[13,"lever_strike"],"smite":[13,"lever_strike"],"launch":[13,"lever_launch"],
+      "drive":[13,"lever_drive"],"drove":[13,"lever_drive"],"push":[13,"lever_drive"],"press":[13,"lever_drive"],
+      "thrust":[13,"lever_drive"],"force":[13,"lever_drive"],"pound":[13,"lever_drive"],"hammer":[13,"lever_drive"],
+      "bark":[13,"lever_project"],"declare":[13,"lever_project"],"speak":[13,"lever_project"],"spoke":[13,"lever_project"],
+      "deliver":[13,"lever_deliver"],"lead":[13,"lever_guide"],"led":[13,"lever_guide"],"walk":[13,"lever_advance"],
+      "step":[13,"lever_advance"],"march":[13,"lever_advance"],"move":[13,"lever_advance"],"slip":[13,"lever_slip"],
+      "slide":[13,"lever_slip"],"slid":[13,"lever_slip"],"thread":[13,"lever_slip"],"nudge":[13,"lever_nudge"],
+      "pry":[13,"lever_pry"],"pried":[13,"lever_pry"],"unlatch":[13,"lever_unlatch"],"open":[13,"lever_open"],
+      "unlock":[13,"lever_open"],"loosen":[13,"lever_open"],"release":[13,"lever_release"],"free":[13,"lever_release"],
+      "route":[13,"lever_route"],"bypass":[13,"lever_bypass"],"send":[13,"lever_dispatch"],"sent":[13,"lever_dispatch"],
+      "forward":[13,"lever_route"],"transmit":[13,"lever_route"],"inject":[13,"lever_inject"],"expose":[13,"lever_expose"],
+      "reveal":[13,"lever_expose"],"uncover":[13,"lever_expose"],"admit":[13,"lever_expose"],"trigger":[13,"lever_trigger"],
+      "switch":[13,"lever_route"],"sort":[13,"lever_sort"],"seek":[13,"lever_seek"],"want":[13,"lever_seek"],
+      "fix":[13,"lever_repair"],"heal":[13,"lever_repair"],"repair":[13,"lever_repair"],"sample":[13,"lever_probe"],
+      // 14: DAMPER (?) — 2426 bps 8-tick cushion, guard, hold, buffer, verify, query
+      "damper":[14,"damper"],"cushion":[14,"damper_cushion"],"absorb":[14,"damper_absorb"],"soften":[14,"damper_cushion"],
+      "buffer":[14,"damper_buffer"],"queue":[14,"damper_buffer"],"shield":[14,"damper_shield"],"protect":[14,"damper_shield"],
+      "guard":[14,"damper_guard"],"shepherd":[14,"damper_guard"],"hold":[14,"damper_hold"],"held":[14,"damper_hold"],
+      "keep":[14,"damper_hold"],"kept":[14,"damper_hold"],"retain":[14,"damper_retain"],"preserve":[14,"damper_preserve"],
+      "store":[14,"damper_store"],"anchor":[14,"damper_hold"],"brace":[14,"damper_brace"],"pause":[14,"damper_settle"],
+      "settle":[14,"damper_settle"],"wait":[14,"damper_settle"],"rest":[14,"damper_settle"],"accept":[14,"damper_settle"],
+      "validate":[14,"damper_verify"],"verify":[14,"damper_verify"],"check":[14,"damper_verify"],"audit":[14,"damper_inspect"],
+      "inspect":[14,"damper_inspect"],"monitor":[14,"damper_monitor"],"watch":[14,"damper_monitor"],"test":[14,"damper_probe"],
+      "ask":[14,"damper_query"],"query":[14,"damper_query"],"remember":[14,"damper_retain"],"know":[14,"damper_retain"],
+      // 15: DIVERGE (-) — 180 deg clamp, beset, block, surround, strip, shed, bleed, part
+      "diverge":[15,"diverge"],"beset":[15,"diverge_beset"],"surround":[15,"diverge_beset"],"hem":[15,"diverge_beset"],
+      "siege":[15,"diverge_beset"],"corner":[15,"diverge_beset"],"trap":[15,"diverge_clamp"],"jam":[15,"diverge_clamp"],
+      "clamp":[15,"diverge_clamp"],"block":[15,"diverge_block"],"bar":[15,"diverge_block"],"fortify":[15,"diverge_block"],
+      "halt":[15,"diverge_block"],"stop":[15,"diverge_block"],"stall":[15,"diverge_block"],"freeze":[15,"diverge_clamp"],
+      "froze":[15,"diverge_clamp"],"seal":[15,"diverge_clamp"],"close":[15,"diverge_close"],"shut":[15,"diverge_close"],
+      "slam":[15,"diverge_close"],"refuse":[15,"diverge_reject"],"deny":[15,"diverge_reject"],"reject":[15,"diverge_reject"],
+      "compress":[15,"diverge_compress"],"pack":[15,"diverge_compress"],"reduce":[15,"diverge_reduce"],"cut":[15,"diverge_cut"],
+      "lower":[15,"diverge_yield"],"yield":[15,"diverge_yield"],"drop":[15,"diverge_shed"],"shed":[15,"diverge_shed"],
+      "strip":[15,"diverge_strip"],"scrub":[15,"diverge_strip"],"prune":[15,"diverge_prune"],"peel":[15,"diverge_strip"],
+      "clear":[15,"diverge_drain"],"flush":[15,"diverge_drain"],"drain":[15,"diverge_drain"],"bleed":[15,"diverge_bleed"],
+      "bled":[15,"diverge_bleed"],"vent":[15,"diverge_bleed"],"exit":[15,"diverge_exit"],"escape":[15,"diverge_exit"],
+      "collapse":[15,"diverge_sink"],"fall":[15,"diverge_sink"],"fell":[15,"diverge_sink"],"sink":[15,"diverge_sink"],
+      "sank":[15,"diverge_sink"],"isolate":[15,"diverge_part"],"decouple":[15,"diverge_part"],"separate":[15,"diverge_part"],
+      "split":[15,"diverge_part"],"part":[15,"diverge_part"],"quit":[15,"diverge_part"],"leave":[15,"diverge_part"],
+      "left":[15,"diverge_part"],"depart":[15,"diverge_part"],"destroy":[15,"diverge_sever"],"sever":[15,"diverge_sever"]
     };
 
     var NOUN_LEX = {
-      "channel":[1,"substrate_field"],"chamber":[1,"substrate_field"],"bus":[1,"substrate_field"],
-      "track":[1,"substrate_field"],"browser":[1,"substrate_field"],"network":[1,"substrate_field"],
-      "clock":[2,"baseline_cycle"],"equilibrium":[2,"baseline_cycle"],"cycle":[2,"baseline_cycle"],
-      "retries":[2,"baseline_cycle"],"loop":[2,"baseline_cycle"],"standby":[2,"baseline_cycle"],
-      "storage":[3,"state_anchor"],"record":[3,"state_anchor"],"records":[3,"state_anchor"],
-      "node":[3,"state_anchor"],"nodes":[3,"state_anchor"],"module":[3,"state_anchor"],
-      "register":[3,"state_anchor"],"cell":[3,"state_anchor"],"stack":[3,"state_anchor"],
-      "project":[3,"state_anchor"],"tape":[3,"state_anchor"],"tapes":[3,"state_anchor"],
-      "plugin":[4,"adapter_hook"],"valve":[4,"adapter_hook"],"bypass":[4,"adapter_hook"],
-      "transducer":[4,"adapter_hook"],"codec":[4,"adapter_hook"],"tool":[4,"adapter_hook"],
-      "pulse":[4,"adapter_hook"],"torque":[4,"adapter_hook"],
-      "pressure":[5,"gain_ramp"],"throughput":[5,"gain_ramp"],"load":[5,"gain_ramp"],
-      "payload":[6,"signal_stream"],"payloads":[6,"signal_stream"],"telemetry":[6,"signal_stream"],
-      "log":[6,"signal_stream"],"logs":[6,"signal_stream"],"word":[6,"signal_stream"],
-      "words":[6,"signal_stream"],"text":[6,"signal_stream"],"nonce":[6,"signal_stream"],
-      "nonces":[6,"signal_stream"],"identifiers":[6,"signal_stream"],"current":[6,"signal_stream"],
-      "spin":[6,"signal_stream"],"spins":[6,"signal_stream"],"pages":[6,"signal_stream"],
-      "wire":[7,"vector_sequence"],"wires":[7,"vector_sequence"],"packet":[7,"vector_sequence"],
-      "packets":[7,"vector_sequence"],"strings":[7,"vector_sequence"],"vector":[7,"vector_sequence"],
-      "thread":[7,"vector_sequence"],
-      "signature":[8,"commit_latch"],"signatures":[8,"commit_latch"],"state":[8,"commit_latch"],
-      "magnetization":[8,"commit_latch"],
-      "gateway":[9,"filter_gate"],"limit":[9,"filter_gate"],"ceiling":[9,"filter_gate"],
-      "clearance":[9,"filter_gate"],"schema":[9,"filter_gate"],"barrier":[9,"filter_gate"],
-      "gate":[9,"filter_gate"],"audits":[9,"filter_gate"],
-      "heat":[10,"drain_sink"],"noise":[10,"drain_sink"],"sink":[10,"drain_sink"],"drain":[10,"drain_sink"]
+      // 1: BASE (_) — Datum floor, arena, medium, container, world
+      "base":[1,"datum_base"],"floor":[1,"datum_base"],"ground":[1,"datum_base"],"earth":[1,"datum_base"],
+      "world":[1,"datum_base"],"field":[1,"datum_base"],"arena":[1,"datum_base"],"medium":[1,"datum_base"],
+      "channel":[1,"datum_base"],"channels":[1,"datum_base"],"chamber":[1,"datum_base"],"bus":[1,"datum_base"],
+      "track":[1,"datum_base"],"browser":[1,"datum_base"],"network":[1,"datum_base"],"room":[1,"datum_base"],
+      "kitchen":[1,"datum_base"],"hall":[1,"datum_base"],"courtyard":[1,"datum_base"],"corridor":[1,"datum_base"],
+      "water":[1,"datum_base"],"strait":[1,"datum_base"],"valley":[1,"datum_base"],"desk":[1,"datum_base"],
+      "stage":[1,"datum_base"],"foundation":[1,"datum_base"],"substrate":[1,"datum_base"],
+      // 2: LATTICE (#) — Discrete gear grid, law, justice, order, rule, clock, rhythm
+      "lattice":[2,"order_lattice"],"grid":[2,"order_lattice"],"matrix":[2,"order_lattice"],"order":[2,"order_lattice"],
+      "orders":[2,"order_lattice"],"law":[2,"order_lattice"],"justice":[2,"order_lattice"],"truth":[2,"order_lattice"],
+      "rule":[2,"order_lattice"],"rules":[2,"order_lattice"],"code":[2,"order_lattice"],"charter":[2,"order_lattice"],
+      "policy":[2,"order_lattice"],"protocol":[2,"order_lattice"],"system":[2,"order_lattice"],"clock":[2,"cycle_lattice"],
+      "equilibrium":[2,"cycle_lattice"],"cycle":[2,"cycle_lattice"],"retries":[2,"cycle_lattice"],"loop":[2,"cycle_lattice"],
+      "standby":[2,"cycle_lattice"],"tempo":[2,"cycle_lattice"],"rhythm":[2,"cycle_lattice"],"routine":[2,"cycle_lattice"],
+      "table":[2,"order_lattice"],"schedule":[2,"cycle_lattice"],
+      // 3: ANCHOR / LOOP (@) — Agent, target, person, flywheel, node, cell, storage
+      "anchor":[3,"state_anchor"],"flywheel":[3,"rotor_anchor"],"rotor":[3,"rotor_anchor"],"storage":[3,"state_anchor"],
+      "record":[3,"state_anchor"],"records":[3,"state_anchor"],"node":[3,"state_anchor"],"nodes":[3,"state_anchor"],
+      "module":[3,"state_anchor"],"register":[3,"state_anchor"],"cell":[3,"state_anchor"],"stack":[3,"state_anchor"],
+      "project":[3,"state_anchor"],"tape":[3,"state_anchor"],"tapes":[3,"state_anchor"],"vault":[3,"state_anchor"],
+      "target":[3,"target_anchor"],"targets":[3,"target_anchor"],"goal":[3,"target_anchor"],"prize":[3,"target_anchor"],
+      "man":[3,"agent_anchor"],"men":[3,"agent_anchor"],"woman":[3,"agent_anchor"],"women":[3,"agent_anchor"],
+      "person":[3,"agent_anchor"],"people":[3,"agent_anchor"],"brother":[3,"agent_anchor"],"brothers":[3,"agent_anchor"],
+      "shepherd":[3,"agent_anchor"],"keeper":[3,"agent_anchor"],"finder":[3,"agent_anchor"],"custodian":[3,"agent_anchor"],
+      "captain":[3,"agent_anchor"],"captains":[3,"agent_anchor"],"crew":[3,"agent_anchor"],"crews":[3,"agent_anchor"],
+      "chef":[3,"agent_anchor"],"executive":[3,"agent_anchor"],"executives":[3,"agent_anchor"],"chief":[3,"agent_anchor"],
+      "operative":[3,"agent_anchor"],"analyst":[3,"agent_anchor"],"analysts":[3,"agent_anchor"],"rival":[3,"agent_anchor"],
+      "rivals":[3,"agent_anchor"],"vessel":[3,"state_anchor"],"vessels":[3,"state_anchor"],"printer":[3,"fixture_anchor"],
+      "compass":[3,"fixture_anchor"],"skiff":[3,"fixture_anchor"],"craft":[3,"fixture_anchor"],
+      // 4: WEDGE (/) — 45 deg undercut probe, speech-act, declaration, tool, valve, codec
+      "wedge":[4,"undercut_wedge"],"declaration":[4,"speech_wedge"],"statement":[4,"speech_wedge"],"speech":[4,"speech_wedge"],
+      "voice":[4,"speech_wedge"],"quote":[4,"speech_wedge"],"passage":[4,"speech_wedge"],"sermon":[4,"speech_wedge"],
+      "verdict":[4,"speech_wedge"],"lecture":[4,"speech_wedge"],"proposal":[4,"speech_wedge"],"gesture":[4,"oblique_wedge"],
+      "decoy":[4,"oblique_wedge"],"feint":[4,"oblique_wedge"],"probe":[4,"oblique_wedge"],"pin":[4,"tool_wedge"],
+      "key":[4,"tool_wedge"],"blade":[4,"tool_wedge"],"spoon":[4,"tool_wedge"],"saucepan":[4,"tool_wedge"],
+      "towel":[4,"tool_wedge"],"rosin":[4,"tool_wedge"],"bow":[4,"tool_wedge"],"plugin":[4,"adapter_wedge"],
+      "valve":[4,"adapter_wedge"],"bypass":[4,"oblique_wedge"],"transducer":[4,"adapter_wedge"],"codec":[4,"adapter_wedge"],
+      "tool":[4,"tool_wedge"],"pulse":[4,"oblique_wedge"],"adapter":[4,"adapter_wedge"],"lever":[4,"tool_wedge"],
+      // 5: INCLINE (^) — Stepped phase climb, menace, threat, pressure, tension, load
+      "incline":[5,"phase_incline"],"ramp":[5,"phase_incline"],"slope":[5,"phase_incline"],"pressure":[5,"pressure_incline"],
+      "throughput":[5,"load_incline"],"load":[5,"load_incline"],"menace":[5,"pressure_incline"],"threat":[5,"pressure_incline"],
+      "danger":[5,"pressure_incline"],"wrath":[5,"pressure_incline"],"anger":[5,"pressure_incline"],"fury":[5,"pressure_incline"],
+      "vengeance":[5,"pressure_incline"],"tension":[5,"pressure_incline"],"stress":[5,"pressure_incline"],"strain":[5,"pressure_incline"],
+      "surge":[5,"load_incline"],"escalation":[5,"phase_incline"],"perfectionism":[5,"pressure_incline"],"crisis":[5,"pressure_incline"],
+      "force":[5,"load_incline"],"weight":[5,"load_incline"],"power":[5,"load_incline"],"burden":[5,"load_incline"],
+      // 6: SPECTRUM (~) — Unisolated wave sum, inequity, chatter, crosstalk, payload, flux
+      "spectrum":[6,"wave_spectrum"],"payload":[6,"wave_spectrum"],"payloads":[6,"wave_spectrum"],"telemetry":[6,"wave_spectrum"],
+      "log":[6,"wave_spectrum"],"logs":[6,"wave_spectrum"],"word":[6,"wave_spectrum"],"words":[6,"wave_spectrum"],
+      "text":[6,"wave_spectrum"],"nonce":[6,"wave_spectrum"],"nonces":[6,"wave_spectrum"],"identifiers":[6,"wave_spectrum"],
+      "current":[6,"wave_spectrum"],"spin":[6,"wave_spectrum"],"spins":[6,"wave_spectrum"],"pages":[6,"wave_spectrum"],
+      "signal":[6,"wave_spectrum"],"signals":[6,"wave_spectrum"],"stream":[6,"wave_spectrum"],"wave":[6,"wave_spectrum"],
+      "waves":[6,"wave_spectrum"],"wake":[6,"wave_spectrum"],"wakes":[6,"wave_spectrum"],"flux":[6,"wave_spectrum"],
+      "chatter":[6,"shear_spectrum"],"commotion":[6,"shear_spectrum"],"distraction":[6,"shear_spectrum"],"alarm":[6,"shear_spectrum"],
+      "inequity":[6,"shear_spectrum"],"inequities":[6,"shear_spectrum"],"tyranny":[6,"shear_spectrum"],"malice":[6,"shear_spectrum"],
+      "chaos":[6,"shear_spectrum"],"evil":[6,"shear_spectrum"],"ripple":[6,"wave_spectrum"],"crosstalk":[6,"shear_spectrum"],
+      // 7: GRADIENT (>) — Forward drive head, path, trajectory, route, wire, packet
+      "gradient":[7,"drive_gradient"],"path":[7,"drive_gradient"],"paths":[7,"drive_gradient"],"way":[7,"drive_gradient"],
+      "road":[7,"drive_gradient"],"course":[7,"drive_gradient"],"route":[7,"drive_gradient"],"line":[7,"drive_gradient"],
+      "trajectory":[7,"drive_gradient"],"direction":[7,"drive_gradient"],"advance":[7,"drive_gradient"],"stride":[7,"drive_gradient"],
+      "wire":[7,"drive_gradient"],"wires":[7,"drive_gradient"],"packet":[7,"drive_gradient"],"packets":[7,"drive_gradient"],
+      "strings":[7,"drive_gradient"],"vector":[7,"drive_gradient"],"vectors":[7,"drive_gradient"],"thread":[7,"drive_gradient"],
+      "threads":[7,"drive_gradient"],"feed":[7,"drive_gradient"],"throttle":[7,"drive_gradient"],
+      // 8: BREAKER (!) — 135 deg Tick-3 safety snap, lock, signature, deadline, breach
+      "breaker":[8,"snap_breaker"],"latch":[8,"snap_breaker"],"signature":[8,"snap_breaker"],"signatures":[8,"snap_breaker"],
+      "state":[8,"snap_breaker"],"magnetization":[8,"snap_breaker"],"snap":[8,"snap_breaker"],"strike":[8,"snap_breaker"],
+      "breach":[8,"snap_breaker"],"lockup":[8,"snap_breaker"],"deadlock":[8,"snap_breaker"],"jam":[8,"snap_breaker"],
+      "vote":[8,"snap_breaker"],"deadline":[8,"snap_breaker"],"merger":[8,"snap_breaker"],"buyout":[8,"snap_breaker"],
+      "climax":[8,"snap_breaker"],"shock":[8,"snap_breaker"],"rupture":[8,"snap_breaker"],
+      // 9: INTERFACE (|) — 0 deg flat barrier wall, sides, edge, doorway, gateway, threshold
+      "interface":[9,"barrier_interface"],"gateway":[9,"barrier_interface"],"limit":[9,"barrier_interface"],"limits":[9,"barrier_interface"],
+      "ceiling":[9,"barrier_interface"],"clearance":[9,"barrier_interface"],"schema":[9,"barrier_interface"],"barrier":[9,"barrier_interface"],
+      "barriers":[9,"barrier_interface"],"gate":[9,"barrier_interface"],"gates":[9,"barrier_interface"],"audits":[9,"barrier_interface"],
+      "side":[9,"barrier_interface"],"sides":[9,"barrier_interface"],"wall":[9,"barrier_interface"],"walls":[9,"barrier_interface"],
+      "door":[9,"barrier_interface"],"doors":[9,"barrier_interface"],"doorway":[9,"barrier_interface"],"turnstile":[9,"barrier_interface"],
+      "checkpoint":[9,"barrier_interface"],"blockade":[9,"barrier_interface"],"pass":[9,"barrier_interface"],"threshold":[9,"barrier_interface"],
+      "edge":[9,"barrier_interface"],"border":[9,"barrier_interface"],"flank":[9,"barrier_interface"],"front":[9,"barrier_interface"],
+      // 10: BECKLIN ($) — Vertical -z exhaust shaft, bleed, heat, darkness, relief, void
+      "becklin":[10,"exhaust_becklin"],"heat":[10,"exhaust_becklin"],"noise":[10,"exhaust_becklin"],"sink":[10,"exhaust_becklin"],
+      "drain":[10,"exhaust_becklin"],"exhaust":[10,"exhaust_becklin"],"void":[10,"exhaust_becklin"],"shadow":[10,"exhaust_becklin"],
+      "darkness":[10,"exhaust_becklin"],"dust":[10,"exhaust_becklin"],"ash":[10,"exhaust_becklin"],"waste":[10,"exhaust_becklin"],
+      "loss":[10,"exhaust_becklin"],"lull":[10,"exhaust_becklin"],"silence":[10,"exhaust_becklin"],"relief":[10,"exhaust_becklin"]
     };
 
-    var NEG_WORDS = { "not":1,"never":1,"neither":1,"nor":1,"without":1,"no":1,"none":1,"cannot":1 };
-    var COND_WORDS = { "if":1,"when":1,"whenever":1,"unless":1,"provided":1,"until":1,"before":1 };
-    var WH_WORDS = { "what":1,"how":1,"why":1,"where":1,"who":1,"which":1 };
-    var COLLAB_WORDS = { "you":"peer_node","we":"shared_dyad","us":"shared_dyad","i":"origin_node" };
+    var NEG_WORDS = { "not":1,"never":1,"neither":1,"nor":1,"without":1,"no":1,"none":1,"cannot":1,"nobody":1,"nothing":1 };
+    var COND_WORDS = { "if":1,"when":1,"whenever":1,"unless":1,"provided":1,"until":1,"before":1,"after":1,"once":1 };
+    var WH_WORDS = { "what":1,"how":1,"why":1,"where":1,"who":1,"which":1,"whom":1,"whose":1 };
+    var COLLAB_WORDS = { "you":"peer_anchor","we":"dyad_anchor","us":"dyad_anchor","i":"origin_anchor","me":"origin_anchor" };
+    var DETERMINERS = {
+      "the":1,"a":1,"an":1,"this":1,"that":1,"these":1,"those":1,"my":1,"our":1,"your":1,"his":1,"her":1,"its":1,"their":1,
+      "each":1,"every":1,"either":1,"any":1,"some":1,"all":1,"both":1,"many":1,"most":1,"few":1,"several":1,"such":1,"another":1,"other":1
+    };
+    var KEPT_PREPS = {
+      "of":1,"on":1,"in":1,"at":1,"by":1,"with":1,"from":1,"into":1,"onto":1,"across":1,"through":1,
+      "under":1,"beneath":1,"over":1,"between":1,"around":1,"against":1,"toward":1,"towards":1,"via":1,"for":1,"to":1
+    };
     var CONNECTORS = {
-      "to":1,"into":1,"onto":1,"from":1,"at":1,"in":1,"on":1,"by":1,"for":1,"with":1,"via":1,
-      "across":1,"through":1,"under":1,"beneath":1,"toward":1,"towards":1,"after":1,"while":1,
+      "to":1,"into":1,"onto":1,"from":1,"at":1,"in":1,"on":1,"by":1,"for":1,"with":1,"via":1,"about":1,
+      "across":1,"through":1,"under":1,"beneath":1,"over":1,"above":1,"below":1,"between":1,"around":1,"against":1,"among":1,
+      "within":1,"inside":1,"outside":1,"behind":1,"beside":1,"along":1,"alongside":1,"during":1,"since":1,
+      "toward":1,"towards":1,"while":1,"although":1,"though":1,"instead":1,"than":1,
       "then":1,"and":1,"or":1,"but":1,"so":1,"that":1,"because":1,"as":1,"the":1,"a":1,"an":1,
-      "this":1,"these":1,"those":1,"its":1,"their":1,"our":1,"your":1,"am":1,"is":1,"are":1,
-      "was":1,"were":1,"be":1,"been":1,"do":1,"does":1,"did":1,"have":1,"has":1,"shall":1,
-      "may":1,"must":1,"can":1,"could":1,"would":1,"should":1,"will":1,"back":1,"of":1
+      "this":1,"these":1,"those":1,"its":1,"their":1,"theirs":1,"our":1,"ours":1,"your":1,"yours":1,"my":1,"mine":1,
+      "his":1,"her":1,"hers":1,"he":1,"him":1,"she":1,"they":1,"them":1,"it":1,"there":1,"here":1,
+      "all":1,"both":1,"each":1,"every":1,"any":1,"some":1,"many":1,"most":1,"few":1,"other":1,"another":1,"such":1,"own":1,"else":1,
+      "am":1,"is":1,"are":1,"was":1,"were":1,"be":1,"been":1,"being":1,"do":1,"does":1,"did":1,"have":1,"has":1,"had":1,"shall":1,
+      "may":1,"might":1,"must":1,"can":1,"could":1,"would":1,"should":1,"will":1,"back":1,"up":1,"down":1,"out":1,"off":1,"aside":1,"of":1
     };
     var MODIFIERS = {
       "incoming":1,"edge":1,"non-critical":1,"oblique":1,"pilot":1,"excess":1,"normal-incidence":1,
       "asynchronous":1,"cryptographic":1,"untrusted":1,"mutual":1,"shared":1,"raw":1,"prior":1,
       "automated":1,"operational":1,"kinematic":1,"reversible":1,"noisy":1,"horizontal":1,
-      "localized":1,"electric-field":1,"magnetic":1,"non-volatile":1,"zero-letter":1,"redundant":1
+      "localized":1,"electric-field":1,"magnetic":1,"non-volatile":1,"zero-letter":1,"redundant":1,
+      "intense":1,"biblical":1,"quasi-biblical":1,"pulp":1,"philosophical":1,"righteous":1,"selfish":1,
+      "evil":1,"weak":1,"blessed":1,"great":1,"furious":1,"single":1,"working":1,"heavy":1,"heavy-metal":1,
+      "plain":1,"narrow":1,"open":1,"closed":1,"cramped":1,"warm":1,"brief":1,"final":1,"early":1,"hostile":1,
+      "quiet":1,"fierce":1,"permanent":1,"equal":1,"rival":1,"opposite":1,"antiparallel":1,"strict":1,"frontal":1,
+      "baseline":1,"api":1,"session":1,"one":1,"two":1,"three":1,"four":1,"five":1,"six":1,"seven":1,"eight":1,
+      "nine":1,"ten":1,"first":1,"second":1,"third":1
     };
 
-    function stripPunct(s) { return String(s || "").replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9-]+$/g, ""); }
+    function isNextWordHeadNoun(rawWords, idx, curOrig) {
+      if (/[,.;:!?][\x22\x27\u201D\u2019)]*$/.test(curOrig)) return false;
+      if (idx + 1 >= rawWords.length) return false;
+      var nxtOrig = rawWords[idx + 1];
+      var nxtPeel = peelPossessive(stripPunct(nxtOrig));
+      if (nxtPeel.poss) return false;
+      var nlw = nxtPeel.stem.toLowerCase();
+      if (!nlw || CONNECTORS[nlw] || NEG_WORDS[nlw] || COND_WORDS[nlw] || WH_WORDS[nlw] || COLLAB_WORDS[nlw]) return false;
+      if (isLikelyAdjectiveOrAdverb(nlw)) return false;
+      // Only treat current noun as adjunct if next word is an explicit lexicon noun (or plural of one) and not a gerund/ed-verb
+      if (lookupNounLex(nlw)) return true;
+      return false;
+    }
 
-    function lookupVerb(lw, prevLw) {
-      if (!lw || lw.length < 3 || CONNECTORS[lw] || MODIFIERS[lw] || NEG_WORDS[lw] || COND_WORDS[lw] || WH_WORDS[lw] || COLLAB_WORDS[lw]) return null;
-      var modalPrev = (prevLw === "" || prevLw === "to" || prevLw === "do" || prevLw === "shall" || prevLw === "may" || prevLw === "will" || prevLw === "must" || prevLw === "can" || prevLw === "and" || prevLw === "you" || prevLw === "we");
-      if (!modalPrev && (prevLw === "the" || prevLw === "a" || prevLw === "an") && NOUN_LEX[lw]) return null;
-      if (VERB_LEX[lw]) return VERB_LEX[lw];
-      if (lw.length > 5 && lw.slice(-3) === "ing") {
+    function stripPunct(s) {
+      return String(s || "").replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9'\u2019-]+$/g, "");
+    }
+
+    function peelPossessive(w) {
+      if (/(?:'s|\u2019s)$/i.test(w)) return { stem: w.slice(0, -2), poss: true };
+      if (/(?:s'|s\u2019)$/i.test(w) && w.length > 3) return { stem: w.slice(0, -1), poss: true };
+      return { stem: w, poss: false };
+    }
+
+    function isLikelyAdjectiveOrAdverb(lw) {
+      if (/^\d+$/.test(lw)) return true;
+      if (MODIFIERS[lw]) return true;
+      if (NOUN_LEX[lw] || VERB_LEX[lw] || CONNECTORS[lw]) return false;
+      if (lw.indexOf("-") > 0 && /^(?:quasi|pseudo|semi|multi|non|anti|pre|post|sub|hyper|ultra|self|cross|co)-/.test(lw)) return true;
+      if (lw.length >= 6 && /(?:ical|ious|eous|able|ible|less|like)$/.test(lw)) return true;
+      if (lw.length >= 5 && /(?:ous|ish|ive|ful)$/.test(lw)) return true;
+      if (lw.length >= 6 && /ly$/.test(lw) && !/(?:family|supply|reply|ally|assembly|anomaly)$/.test(lw)) return true;
+      if (lw.length >= 7 && /(?:al|ic)$/.test(lw) && !/(?:signal|terminal|channel|journal|material|metal|animal|capital|hospital|arrival|proposal|refusal|approval|removal|trial|denial|burial|panic|traffic|fabric|metric|topic|logic|music|public|republic)$/.test(lw)) return true;
+      return false;
+    }
+
+    function hasFollowingNominalHead(rawWords, idx) {
+      for (var j = idx + 1; j < rawWords.length && j <= idx + 3; j++) {
+        var tok = rawWords[j];
+        var p = peelPossessive(stripPunct(tok));
+        var nlw = p.stem.toLowerCase();
+        if (!nlw) continue;
+        if (CONNECTORS[nlw] || COND_WORDS[nlw] || NEG_WORDS[nlw] || WH_WORDS[nlw]) return false;
+        if (!isLikelyAdjectiveOrAdverb(nlw) || /[.;:!?][\x22\x27\u201D\u2019)]*$/.test(tok)) return true;
+        if (/[.;:!?][\x22\x27\u201D\u2019)]*$/.test(tok)) return false;
+      }
+      return false;
+    }
+
+    function lookupVerb(lw, prevLw, prevWasPoss, hasPendingMod) {
+      if (!lw || lw.length < 3 || prevWasPoss || CONNECTORS[lw] || NEG_WORDS[lw] || COND_WORDS[lw] || WH_WORDS[lw] || COLLAB_WORDS[lw]) return null;
+      var passiveAux = (prevLw === "is" || prevLw === "are" || prevLw === "was" || prevLw === "were" || prevLw === "be" || prevLw === "been" || prevLw === "being" || prevLw === "get" || prevLw === "got");
+      if (DETERMINERS[prevLw] || (hasPendingMod && !passiveAux)) return null;
+      if (MODIFIERS[lw] && !VERB_LEX[lw]) return null;
+
+      if (VERB_LEX[lw]) {
+        // Disambiguate noun/verb homographs after prepositions unless -ing gerund
+        if (KEPT_PREPS[prevLw] && prevLw !== "to" && NOUN_LEX[lw]) return null;
+        return VERB_LEX[lw];
+      }
+      if (lw.length > 4 && lw.slice(-3) === "ing") {
+        if (NOUN_LEX[lw]) return null;
         var b1 = lw.slice(0, -3);
         if (VERB_LEX[b1]) return VERB_LEX[b1];
         if (VERB_LEX[b1 + "e"]) return VERB_LEX[b1 + "e"];
+        if (b1.length > 2 && b1.charAt(b1.length - 1) === b1.charAt(b1.length - 2) && VERB_LEX[b1.slice(0, -1)]) {
+          return VERB_LEX[b1.slice(0, -1)];
+        }
       }
       if (lw.length > 4 && lw.slice(-2) === "ed") {
         var b2 = lw.slice(0, -2);
         if (VERB_LEX[b2]) return VERB_LEX[b2];
         if (VERB_LEX[lw.slice(0, -1)]) return VERB_LEX[lw.slice(0, -1)];
+        if (b2.slice(-1) === "i" && VERB_LEX[b2.slice(0, -1) + "y"]) return VERB_LEX[b2.slice(0, -1) + "y"];
+        if (b2.length > 2 && b2.charAt(b2.length - 1) === b2.charAt(b2.length - 2) && VERB_LEX[b2.slice(0, -1)]) {
+          return VERB_LEX[b2.slice(0, -1)];
+        }
       }
-      if (lw.length > 3 && lw.slice(-1) === "s" && lw.slice(-2) !== "ss") {
-        if (VERB_LEX[lw.slice(0, -1)]) return VERB_LEX[lw.slice(0, -1)];
+      if (!KEPT_PREPS[prevLw] && lw.length > 4 && lw.slice(-2) === "es") {
+        if (VERB_LEX[lw.slice(0, -2)]) return VERB_LEX[lw.slice(0, -2)];
+        if (lw.slice(-3) === "ies" && VERB_LEX[lw.slice(0, -3) + "y"]) return VERB_LEX[lw.slice(0, -3) + "y"];
+      }
+      if (!KEPT_PREPS[prevLw] && lw.length > 3 && lw.slice(-1) === "s" && lw.slice(-2) !== "ss") {
+        var sStem = lw.slice(0, -1);
+        if (VERB_LEX[sStem] && !NOUN_LEX[lw]) return VERB_LEX[sStem];
       }
       return null;
     }
 
-    function classifyNoun(lw, prep, lastVerbOp) {
+    function lookupNounLex(lw) {
       if (NOUN_LEX[lw]) return NOUN_LEX[lw];
-      if (prep === "into" || prep === "onto" || prep === "toward") return [7, "vector_sequence"];
-      if (prep === "at" || prep === "before" || prep === "without") return [9, "filter_gate"];
-      if (prep === "across" || prep === "in" || prep === "on") return [1, "substrate_field"];
-      if (prep === "with" || prep === "via" || prep === "by") return [4, "adapter_hook"];
-      if (lastVerbOp === 15) return [10, "drain_sink"];
-      if (lastVerbOp === 11 || lastVerbOp === 13) return [6, "signal_stream"];
-      if (lastVerbOp === 12) return [4, "adapter_hook"];
+      if (lw.length > 4 && lw.slice(-3) === "ies" && NOUN_LEX[lw.slice(0, -3) + "y"]) return NOUN_LEX[lw.slice(0, -3) + "y"];
+      if (lw.length > 4 && lw.slice(-2) === "es" && NOUN_LEX[lw.slice(0, -2)]) return NOUN_LEX[lw.slice(0, -2)];
+      if (lw.length > 3 && lw.slice(-1) === "s" && lw.slice(-2) !== "ss" && NOUN_LEX[lw.slice(0, -1)]) return NOUN_LEX[lw.slice(0, -1)];
+      return null;
+    }
+
+    function classifyNoun(lw, isProperOrPoss, isNominalizedAdj, prep, lastVerbOp) {
+      var direct = lookupNounLex(lw);
+      if (direct) return direct;
+      if (isNominalizedAdj) return [3, "group_anchor"];
+      if (isProperOrPoss) return [3, "agent_anchor"];
+      // Morphological noun geometry
+      if (/(?:tion|sion)$/.test(lw)) {
+        if (/(?:rupt|plos|fract|collis|destruct)/.test(lw)) return [8, "snap_breaker"];
+        if (/(?:escal|tens|press|accumul|amplif)/.test(lw)) return [5, "phase_incline"];
+        if (/(?:declar|proclam|instruct|translat|convers|adapt|inject|actuat)/.test(lw)) return [4, "speech_wedge"];
+        if (/(?:direct|project|traject|transmis|migr|navig)/.test(lw)) return [7, "drive_gradient"];
+        if (/(?:oscill|fluctu|vibr|radiat|distort)/.test(lw)) return [6, "wave_spectrum"];
+        if (/(?:regul|constitut|organiz|synchron|calibr)/.test(lw)) return [2, "order_lattice"];
+        if (/(?:dissip|evacu|exhaust|deplet|reduct)/.test(lw)) return [10, "exhaust_becklin"];
+        if (/(?:restrict|prohibit|partit|separ|isol)/.test(lw)) return [9, "barrier_interface"];
+      }
+      if (/(?:ment)$/.test(lw)) {
+        if (/(?:judg|commit|lock|agree|settle)/.test(lw)) return [8, "snap_breaker"];
+        if (/(?:move|advance|align)/.test(lw)) return [7, "drive_gradient"];
+        if (/(?:instru|adjust|equip)/.test(lw)) return [4, "tool_wedge"];
+      }
+      if (/(?:ity|ness)$/.test(lw)) {
+        if (/(?:equit|injust|inequit|instabil|ambigu|complex|turbul)/.test(lw)) return [6, "shear_spectrum"];
+        if (/(?:intens|sever|grav|hostil|urgent|fierce)/.test(lw)) return [5, "pressure_incline"];
+        if (/(?:dark|empti|void|quiet|still)/.test(lw)) return [10, "exhaust_becklin"];
+        return [2, "order_lattice"];
+      }
+      if (/(?:er|or|ist|ian|ant|ent)$/.test(lw) && lw.length >= 5) return [3, "agent_anchor"];
+      // Local preposition geometry
+      if (prep === "into" || prep === "onto" || prep === "toward" || prep === "towards" || prep === "through") return [7, "drive_gradient"];
+      if (prep === "at" || prep === "before" || prep === "without" || prep === "against" || prep === "between") return [9, "barrier_interface"];
+      if (prep === "across" || prep === "in" || prep === "on" || prep === "within" || prep === "inside" || prep === "under" || prep === "beneath") return [1, "datum_base"];
+      if (prep === "with" || prep === "via" || prep === "by") return [4, "oblique_wedge"];
+      // Immediate post-verb direct object fallback (decays after 1 noun!)
+      if (lastVerbOp === 15) return [10, "exhaust_becklin"];
+      if (lastVerbOp === 13) return [3, "target_anchor"];
+      if (lastVerbOp === 11) return [6, "wave_spectrum"];
+      if (lastVerbOp === 12) return [4, "tool_wedge"];
       return [3, "state_anchor"];
     }
 
@@ -430,14 +648,16 @@
       return "0x" + bytesToHex(bytes);
     }
 
-    function encodeZeroLetterCarrierLines(u8, tag16, isLz62) {
+    function encodeZeroLetterCarrierLines(u8, tag16, modeDigitIn) {
       if (!u8 || !u8.length) return [];
       var tuples = [];
       for (var i = 0; i < u8.length; i += 2) {
         var b0 = u8[i], b1 = (i + 1 < u8.length) ? u8[i + 1] : 0;
         tuples.push("(" + (b0 + 2 * b1) + "," + (b0 - b1) + ")");
       }
-      var lines = [], perLine = 10, modeDigit = isLz62 ? 1 : 0;
+      var lines = [];
+      var perLine = 10;
+      var modeDigit = typeof modeDigitIn === "boolean" ? (modeDigitIn ? 1 : 0) : (Math.trunc(modeDigitIn || 0) & 3);
       for (var base = 0; base < tuples.length; base += perLine) {
         var slice = tuples.slice(base, base + perLine);
         var g1 = slice.slice(0, 5).join(" -> "), g2 = slice.slice(5, 10).join(" -> ");
@@ -464,105 +684,144 @@
     function encodeTextToRosetta(rawText, railMode) {
       var mode = railMode || "lz62_bilingual";
       var keepSpeech = (mode !== "syracuse_gate");
-      var includeText = (mode === "lz62_bilingual");
+      var isKinematicTextRail = (mode === "kinematic_text");
+      var includeText = (mode === "lz62_bilingual" || isKinematicTextRail);
 
       var clean = String(rawText || "").trim();
       var rawU8 = new TextEncoder().encode(clean);
       var rawWords = clean ? clean.split(/\s+/) : [];
 
-      var isQuestion = /\?\s*[\x22\x27)]*$/.test(clean);
-      var firstLw = rawWords.length ? stripPunct(rawWords[0]).toLowerCase() : "";
-      var isImperative = !isQuestion && (Boolean(lookupVerb(firstLw, "")) || firstLw === "please");
+      var isQuestion = /\?\s*[\x22\x27\u201D\u2019)]*$/.test(clean);
+      var firstRaw = rawWords.length ? peelPossessive(stripPunct(rawWords[0])) : { stem: "", poss: false };
+      var firstLw = firstRaw.stem.toLowerCase();
+      var isImperative = !isQuestion && !firstRaw.poss && (Boolean(lookupVerb(firstLw, "", false, false)) || firstLw === "please");
       var hasNeg = false, hasCond = false, hasCollab = false;
 
       var visualTokens = [], nouns = [], verbs = [], seq = [];
       var skinCnt = 0, connCnt = 0, modCnt = 0, kernCnt = 0;
-      var prevLw = "", activePrep = "", lastVerbOp = 0, pendingMod = [];
+      var prevLw = "", prevWasPoss = false, activePrep = "", activeConj = "", lastVerbOp = 0, pendingMod = [];
+      var atClauseStart = true;
 
       for (var i = 0; i < rawWords.length; i++) {
         var orig = rawWords[i];
-        var endsQ = /\?[\x22\x27)]*$/.test(orig);
-        var clauseBrk = /[.;!?][\x22\x27)]*$/.test(orig);
-        var w = stripPunct(orig), lw = w.toLowerCase();
-        if (!w) continue;
+        var endsQ = /\?[\x22\x27\u201D\u2019)]*$/.test(orig);
+        var clauseBrk = /[.;:!?][\x22\x27\u201D\u2019)]*$/.test(orig);
+        var subComma = /,[\x22\x27\u201D\u2019)]*$/.test(orig);
+        var stripped = stripPunct(orig);
+        var peeled = peelPossessive(stripped);
+        var w = peeled.stem;
+        var isPoss = peeled.poss;
+        var lw = w.toLowerCase();
+        if (!w) {
+          if (clauseBrk) { seq.push({ op: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; prevWasPoss = false; activeConj = ""; atClauseStart = true; }
+          continue;
+        }
 
         if (keepSpeech && NEG_WORDS[lw]) {
           hasNeg = true; modCnt++;
-          var nLbl = lw === "without" ? "exclude_guard" : "negate_polarity";
-          visualTokens.push({ raw: orig, role: "speech", tag: nLbl + " [-]" });
-          verbs.push({ src: w, role: nLbl, sym: "-", gen: "(-7,5)" });
-          seq.push({ op: 15, kind: "verb", label: nLbl, sym: "-", prep: activePrep, speech: true });
-          if (lw === "without") activePrep = "without";
-          prevLw = lw;
-          if (clauseBrk) { seq.push({ op: 0, kind: "sep", label: ";", sym: ";" }); prevLw = ""; }
+          var nLbl = lw === "without" ? "without_diverge" : "negate_diverge";
+          visualTokens.push({ raw: orig, role: "speech", tag: "DIVERGE: " + nLbl + " [-]" });
+          verbs.push({ src: stripped, kin: "diverge", role: nLbl, sym: "-", gen: "(-7,5)" });
+          seq.push({ op: 15, kind: "verb", kin: "diverge", label: nLbl, src: stripped, sym: "-", prep: activePrep, conj: activeConj, speech: true, word: lw });
+          activePrep = ""; activeConj = "";
+          prevLw = lw; prevWasPoss = false; atClauseStart = false;
+          if (clauseBrk) { seq.push({ op: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; atClauseStart = true; }
           continue;
         }
         if (keepSpeech && COND_WORDS[lw]) {
           hasCond = true; modCnt++;
-          var cLbl = lw === "unless" ? "unless_gate" : (lw === "before" ? "pre_gate" : "if_gate");
-          visualTokens.push({ raw: orig, role: "speech", tag: cLbl + " [|]" });
-          nouns.push({ src: w, role: cLbl, sym: "|", gen: "(12,8)" });
-          seq.push({ op: 9, kind: "noun", label: cLbl, sym: "|", prep: "if", speech: true });
-          prevLw = lw;
+          var cLbl = lw === "unless" ? "unless_interface" : (lw === "before" ? "before_interface" : (lw === "after" ? "after_interface" : "if_interface"));
+          visualTokens.push({ raw: orig, role: "speech", tag: "INTERFACE: " + cLbl + " [|]" });
+          nouns.push({ src: stripped, kin: "interface", role: cLbl, sym: "|", gen: "(12,8)" });
+          seq.push({ op: 9, kind: "noun", kin: "interface", label: cLbl, src: stripped, sym: "|", prep: lw, conj: activeConj, speech: true, word: lw });
+          prevLw = ""; prevWasPoss = false; activePrep = ""; activeConj = ""; pendingMod = []; atClauseStart = false;
+          if (clauseBrk) { seq.push({ op: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); atClauseStart = true; }
           continue;
         }
         if (keepSpeech && WH_WORDS[lw]) {
           isQuestion = true; modCnt++;
-          visualTokens.push({ raw: orig, role: "speech", tag: "query_" + lw + " [?]" });
-          verbs.push({ src: w, role: "query_" + lw, sym: "?", gen: "(-4,3)" });
-          seq.push({ op: 14, kind: "verb", label: "inquire", sym: "?", prep: "", speech: true });
-          prevLw = lw;
+          visualTokens.push({ raw: orig, role: "speech", tag: "DAMPER: query_" + lw + " [?]" });
+          verbs.push({ src: stripped, kin: "damper", role: "query_" + lw, sym: "?", gen: "(-4,3)" });
+          seq.push({ op: 14, kind: "verb", kin: "damper", label: "damper_query", src: stripped, sym: "?", prep: "", conj: activeConj, speech: true, word: lw });
+          activeConj = ""; prevLw = lw; prevWasPoss = false; atClauseStart = false;
           continue;
         }
         if (keepSpeech && COLLAB_WORDS[lw]) {
           hasCollab = true; modCnt++;
           var agLbl = COLLAB_WORDS[lw];
-          visualTokens.push({ raw: orig, role: "speech", tag: agLbl + " [@]" });
-          nouns.push({ src: w, role: agLbl, sym: "@", gen: "(17,12)" });
-          seq.push({ op: 3, kind: "noun", label: agLbl, sym: "@", prep: "", agency: true });
-          prevLw = lw;
+          visualTokens.push({ raw: orig, role: "speech", tag: "ANCHOR: " + agLbl + " [@]" });
+          nouns.push({ src: stripped, kin: "anchor", role: agLbl, sym: "@", gen: "(17,12)" });
+          seq.push({ op: 3, kind: "noun", kin: "anchor", label: agLbl, src: stripped, sym: "@", prep: "", conj: activeConj, agency: true });
+          activeConj = ""; prevLw = lw; prevWasPoss = false; atClauseStart = false;
           continue;
         }
 
-        var vHit = lookupVerb(lw, prevLw);
+        var perfOrPassAux = (prevLw === "have" || prevLw === "has" || prevLw === "had" || prevLw === "is" || prevLw === "are" || prevLw === "was" || prevLw === "were" || prevLw === "be" || prevLw === "been" || prevLw === "being");
+        var isParticipleMod = !isPoss && !perfOrPassAux && lw.length > 4 && lw.slice(-2) === "ed" && hasFollowingNominalHead(rawWords, i) && (DETERMINERS[prevLw] || KEPT_PREPS[prevLw] || lastVerbOp > 0 || pendingMod.length > 0);
+        var vHit = isParticipleMod ? null : lookupVerb(lw, prevLw, prevWasPoss, pendingMod.length > 0);
         if (vHit) {
           kernCnt++; pendingMod = [];
           var vOp = vHit[0], vName = vHit[1], vMeta = ROS_PRIMITIVES[vOp];
-          visualTokens.push({ raw: orig, role: "verb", tag: vName + " [" + vMeta.sym + "]" });
-          verbs.push({ src: w, role: vName, sym: vMeta.sym, gen: "(" + vMeta.gen[0] + "," + vMeta.gen[1] + ")" });
-          seq.push({ op: vOp, kind: "verb", label: vName, sym: vMeta.sym, prep: activePrep });
-          lastVerbOp = vOp; activePrep = ""; prevLw = lw;
-          if (endsQ && keepSpeech) seq.push({ op: 14, kind: "verb", label: "query_latch", sym: "?", queryTail: true });
-          if (clauseBrk) { seq.push({ op: 0, kind: "sep", label: ";", sym: ";" }); prevLw = ""; }
+          visualTokens.push({ raw: orig, role: "verb", tag: vMeta.kin.toUpperCase() + " (" + vName + ") [" + vMeta.sym + "]" });
+          verbs.push({ src: stripped, kin: vMeta.kin, role: vName, sym: vMeta.sym, gen: "(" + vMeta.gen[0] + "," + vMeta.gen[1] + ")" });
+          seq.push({ op: vOp, kind: "verb", kin: vMeta.kin, label: vName, src: stripped, sym: vMeta.sym, prep: activePrep, conj: activeConj, commaAfter: subComma });
+          lastVerbOp = vOp; activePrep = ""; activeConj = ""; prevLw = lw; prevWasPoss = false; atClauseStart = false;
+          if (endsQ && keepSpeech) seq.push({ op: 14, kind: "verb", kin: "damper", label: "query_latch", sym: "?", queryTail: true });
+          if (clauseBrk) { seq.push({ op: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; lastVerbOp = 0; atClauseStart = true; }
           continue;
         }
-        if (CONNECTORS[lw]) {
+        if (!isPoss && CONNECTORS[lw]) {
           connCnt++;
-          if (lw === "into" || lw === "onto" || lw === "at" || lw === "across" || lw === "with" || lw === "via" || lw === "toward" || lw === "in" || lw === "on" || lw === "for") activePrep = lw;
-          visualTokens.push({ raw: orig, role: "skin", tag: "connector" });
-          prevLw = lw;
-          if (endsQ && keepSpeech) seq.push({ op: 14, kind: "verb", label: "query_latch", sym: "?", queryTail: true });
-          if (clauseBrk) { seq.push({ op: 0, kind: "sep", label: ";", sym: ";" }); prevLw = ""; pendingMod = []; }
+          if (KEPT_PREPS[lw]) activePrep = lw;
+          else if (lw === "and" || lw === "or" || lw === "while" || lw === "but") activeConj = lw;
+          visualTokens.push({ raw: orig, role: "skin", tag: "(-4,3)? connector" });
+          prevLw = lw; prevWasPoss = false; atClauseStart = false;
+          if (endsQ && keepSpeech) seq.push({ op: 14, kind: "verb", kin: "damper", label: "query_latch", sym: "?", queryTail: true });
+          if (clauseBrk) { seq.push({ op: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; pendingMod = []; activeConj = ""; lastVerbOp = 0; atClauseStart = true; }
           continue;
         }
-        if (MODIFIERS[lw]) {
-          modCnt++; pendingMod.push(w);
-          visualTokens.push({ raw: orig, role: "mod", tag: "(10,-7)? modifier" });
-          prevLw = lw;
+
+        var likelyMod = !isPoss && (isParticipleMod || isLikelyAdjectiveOrAdverb(lw));
+        var hasHeadAhead = likelyMod ? hasFollowingNominalHead(rawWords, i) : false;
+        var isNounAdjunct = !isPoss && !likelyMod && isNextWordHeadNoun(rawWords, i, orig);
+        if ((likelyMod && hasHeadAhead) || isNounAdjunct) {
+          if (isNounAdjunct) skinCnt++; else modCnt++;
+          pendingMod.push(w);
+          visualTokens.push({ raw: orig, role: isNounAdjunct ? "skin" : "mod", tag: isNounAdjunct ? "(2,-1)\\ noun adjunct" : "(10,-7)? modifier" });
+          prevLw = lw; prevWasPoss = false; atClauseStart = false;
           continue;
         }
 
         skinCnt++;
-        if (NOUN_LEX[lw]) kernCnt++;
-        var nHit = classifyNoun(lw, activePrep, lastVerbOp);
+        if (lookupNounLex(lw)) kernCnt++;
+        var isProperCap = (!atClauseStart && /^[A-Z]/.test(w)) || isPoss;
+        var nHit = classifyNoun(lw, isProperCap, likelyMod && !hasHeadAhead, activePrep, lastVerbOp);
         var nOp = nHit[0], nName = nHit[1], nMeta = ROS_PRIMITIVES[nOp];
-        var compSrc = pendingMod.length ? (pendingMod.join(" ") + " " + w) : w;
-        visualTokens.push({ raw: orig, role: "noun", tag: nName + " [" + nMeta.sym + "]" });
-        nouns.push({ src: compSrc, role: nName, sym: nMeta.sym, gen: "(" + nMeta.gen[0] + "," + nMeta.gen[1] + ")" });
-        seq.push({ op: nOp, kind: "noun", label: nName, sym: nMeta.sym, prep: activePrep });
-        pendingMod = []; activePrep = ""; prevLw = lw;
-        if (endsQ && keepSpeech) seq.push({ op: 14, kind: "verb", label: "query_latch", sym: "?", queryTail: true });
-        if (clauseBrk) { seq.push({ op: 0, kind: "sep", label: ";", sym: ";" }); prevLw = ""; }
+        var compSrc = pendingMod.length ? (pendingMod.join(" ") + " " + stripped) : stripped;
+        visualTokens.push({ raw: orig, role: "noun", tag: nMeta.kin + " (" + nName + ") [" + nMeta.sym + "]" });
+        nouns.push({ src: compSrc, kin: nMeta.kin, role: nName, sym: nMeta.sym, gen: "(" + nMeta.gen[0] + "," + nMeta.gen[1] + ")" });
+        seq.push({
+          op: nOp,
+          kind: "noun",
+          kin: nMeta.kin,
+          label: nName,
+          src: stripped,
+          sym: nMeta.sym,
+          prep: activePrep,
+          conj: activeConj,
+          poss: isPoss,
+          commaAfter: subComma
+        });
+        pendingMod = [];
+        activePrep = "";
+        activeConj = "";
+        lastVerbOp = 0;
+        prevLw = lw;
+        prevWasPoss = isPoss;
+        atClauseStart = false;
+        if (endsQ && keepSpeech) seq.push({ op: 14, kind: "verb", kin: "damper", label: "query_latch", sym: "?", queryTail: true });
+        if (clauseBrk) { seq.push({ op: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; prevWasPoss = false; atClauseStart = true; }
+        else if (subComma) { prevLw = ""; prevWasPoss = false; }
       }
 
       while (seq.length > 0 && seq[seq.length - 1].op === 0) seq.pop();
@@ -579,32 +838,50 @@
         else clauses[clauses.length - 1].push(capped[s]);
       }
 
-      var funcSents = [], dslParts = [], z12BodyLines = [];
+      var kinSents = [], funcSents = [], mappedSents = [], dslParts = [], z12BodyLines = [];
       for (var ci = 0; ci < clauses.length; ci++) {
         var cl = clauses[ci];
         if (!cl.length) continue;
-        var fTokens = [], dTokens = [], zTokens = [], qTail = false;
+        var kTokens = [], fTokens = [], mTokens = [], dTokens = [], zTokens = [], qTail = false;
         for (var k = 0; k < cl.length; k++) {
           var it = cl[k];
-          if (it.queryTail) { qTail = true; dTokens.push("?(query)"); zTokens.push("?"); continue; }
+          if (it.queryTail) { qTail = true; dTokens.push("damper?(?)"); zTokens.push("?"); continue; }
+          var pmCur = ROS_PRIMITIVES[it.op] || ROS_PRIMITIVES[3];
+          var kinWord = pmCur.kin;
           var cleanLbl = it.label.replace(/_/g, " ");
+          var commaTail = it.commaAfter ? "," : "";
+          var conjLead = it.conj ? (it.conj + " ") : "";
+
           if (it.speech || it.agency) {
-            fTokens.push("[" + cleanLbl + "]");
-            dTokens.push(it.label + "(" + it.sym + ")");
-            var gm0 = ROS_PRIMITIVES[it.op].gen;
+            var spKin = it.word ? ("[" + it.word + " " + pmCur.sym + " " + kinWord + "]") : ("[" + kinWord + " " + pmCur.sym + "]");
+            kTokens.push(conjLead + spKin);
+            fTokens.push(conjLead + "[" + cleanLbl + "]");
+            mTokens.push(conjLead + "[" + (it.src || cleanLbl) + "->" + kinWord + "(" + pmCur.sym + ")]");
+            dTokens.push(kinWord + "(" + pmCur.sym + ")");
+            var gm0 = pmCur.gen;
             zTokens.push(it.kind === "verb" ? it.sym : (it.sym + "(" + gm0[0] + "," + gm0[1] + ")"));
           } else if (it.kind === "verb") {
-            fTokens.push(cleanLbl.toUpperCase());
-            dTokens.push(it.label + "(" + it.sym + ")");
+            var vPrep = conjLead + (it.prep === "to" ? "to " : (it.prep ? (it.prep + " ") : ""));
+            kTokens.push(vPrep + kinWord.toUpperCase() + commaTail);
+            fTokens.push(vPrep + cleanLbl.toUpperCase() + commaTail);
+            mTokens.push(vPrep + (it.src || kinWord) + "->" + kinWord.toUpperCase() + "(" + pmCur.sym + ")" + commaTail);
+            dTokens.push(kinWord + "(" + pmCur.sym + ")");
             zTokens.push(it.sym);
           } else {
-            fTokens.push((it.prep ? (it.prep + " ") : "") + cleanLbl);
-            dTokens.push(it.label + "(" + it.sym + ")");
-            var gm = ROS_PRIMITIVES[it.op].gen;
+            var nPrep = conjLead + (it.prep ? (it.prep + " ") : "");
+            var possTail = it.poss ? "'s" : "";
+            kTokens.push(nPrep + kinWord + possTail + commaTail);
+            fTokens.push(nPrep + cleanLbl + possTail + commaTail);
+            mTokens.push(nPrep + (it.src || kinWord) + "->" + kinWord + "(" + pmCur.sym + ")" + commaTail);
+            dTokens.push(kinWord + "(" + pmCur.sym + ")");
+            var gm = pmCur.gen;
             zTokens.push(it.sym + "(" + gm[0] + "," + gm[1] + ")");
           }
         }
-        funcSents.push(fTokens.join(" ") + (qTail ? "?" : "."));
+        var endMark = qTail ? "?" : ".";
+        kinSents.push(kTokens.join(" ") + endMark);
+        funcSents.push(fTokens.join(" ") + endMark);
+        mappedSents.push(mTokens.join(" ") + endMark);
         dslParts.push(dTokens.join(" -> "));
 
         var segCount = Math.min(4, Math.max(1, zTokens.length));
@@ -613,6 +890,10 @@
         for (var zc = 0; zc < zTokens.length; zc += perSeg) segs.push(zTokens.slice(zc, zc + perSeg).join(" -> "));
         z12BodyLines.push("[ " + segs.slice(0, 4).join(" : ") + (qTail ? " ? ]" : " . ]"));
       }
+
+      var kinematicText = kinSents.length ? kinSents.join(" ") : "No kinematic tokens entered.";
+      var functionalText = funcSents.length ? funcSents.join(" ") : "No kinematic tokens entered.";
+      var mappedText = mappedSents.length ? mappedSents.join(" ") : "No kinematic tokens entered.";
 
       var nibbles = Z.Z1, rotorA = 1, rotorB = 0;
       for (var si = 0; si < capped.length; si++) {
@@ -631,16 +912,18 @@
       var rev = L02.decodeFull(syr.ops);
       var bijectionOk = rev.a.eq(aTrack) && rev.b.eq(bTrack);
 
-      var lzInfo = { compressed: false, dict: [], body: clean, savedBytes: 0 };
+      var carrierSourceText = isKinematicTextRail ? (clean.length > 0 ? kinematicText : "") : clean;
+      var carrierSourceU8 = new TextEncoder().encode(carrierSourceText);
+      var lzInfo = { compressed: false, dict: [], body: carrierSourceText, savedBytes: 0 };
       var payloadU8 = null;
-      if (includeText && clean.length > 0) {
-        lzInfo = packDqfLz62(clean);
+      if (includeText && carrierSourceText.length > 0) {
+        lzInfo = packDqfLz62(carrierSourceText);
         payloadU8 = new TextEncoder().encode(lzInfo.body);
       }
 
       var flagsByte = (isQuestion ? 1 : 0) | (isImperative ? 2 : 0) | (hasNeg ? 4 : 0) |
                       (hasCond ? 8 : 0) | (hasCollab ? 16 : 0) | (includeText ? 32 : 0) |
-                      (lzInfo.compressed ? 64 : 0);
+                      (lzInfo.compressed ? 64 : 0) | (isKinematicTextRail ? 128 : 0);
 
       var baseChiral16 = Naf.tag16(aTrack, bTrack);
       var hexWire = (mode === "syracuse_gate")
@@ -660,16 +943,20 @@
       }
       for (var zb = 0; zb < z12BodyLines.length; zb++) z12Lines.push(z12BodyLines[zb]);
       if (includeText && payloadU8 && payloadU8.length > 0) {
-        var cLines = encodeZeroLetterCarrierLines(payloadU8, tag16, lzInfo.compressed);
+        var cModeDigit = (lzInfo.compressed ? 1 : 0) | (isKinematicTextRail ? 2 : 0);
+        var cLines = encodeZeroLetterCarrierLines(payloadU8, tag16, cModeDigit);
         for (var clI = 0; clI < cLines.length; clI++) z12Lines.push(cLines[clI]);
       }
       if (!z12Lines.length) z12Lines.push("[ (0,0) == 0 => # @ (0,0) . ]");
 
       return {
         mode: mode,
+        isKinematicTextRail: isKinematicTextRail,
         speechLabel: speechLabel,
         flagsByte: flagsByte,
         rawText: clean,
+        carrierSourceText: carrierSourceText,
+        carrierSourceByteLen: carrierSourceU8.length,
         wordCount: rawWords.length,
         rawByteLen: rawU8.length,
         payloadByteLen: payloadU8 ? payloadU8.length : 0,
@@ -678,7 +965,9 @@
         visualTokens: visualTokens,
         nouns: nouns,
         verbs: verbs,
-        functionalText: funcSents.length ? funcSents.join(" ") : "No kinematic tokens entered.",
+        kinematicText: kinematicText,
+        functionalText: functionalText,
+        mappedText: mappedText,
         dslText: dslParts.length ? dslParts.join(" ; ") : "—",
         aTrack: aTrack,
         bTrack: bTrack,
@@ -696,7 +985,7 @@
 
     function decodeKinematicStreamFromAB(aIn, bIn) {
       var a = Z.from(aIn), b = Z.from(bIn);
-      if (!a.isOdd() || a.le(Z.Z1)) return { phaseVerified: false, codes: [], dsl: "", functional: "" };
+      if (!a.isOdd() || a.le(Z.Z1)) return { phaseVerified: false, codes: [], dsl: "", functional: "", kinematic: "" };
       var nibbles = a.shr(1), codes = [];
       while (nibbles.gt(Z.Z1)) {
         codes.push(nibbles.low32() & 15);
@@ -712,16 +1001,19 @@
         rA = nA; rB = nB;
         if (opId === 0) { dslItems.push(";"); funcItems.push(";"); }
         else {
-          dslItems.push(pm.canon + "(" + pm.sym + ")");
-          funcItems.push(pm.kind === "verb" ? pm.canon.toUpperCase() : pm.canon.replace(/_/g, " "));
+          var kLbl = pm.kin || pm.canon;
+          dslItems.push(kLbl + "(" + pm.sym + ")");
+          funcItems.push(pm.kind === "verb" ? kLbl.toUpperCase() : kLbl.replace(/_/g, " "));
         }
       }
       var expB = Z.fromNum(rA).mulSmall(257).add(Z.fromNum(rB));
+      var kinJoined = funcItems.join(" ").replace(/\s+;/g, ";");
       return {
         phaseVerified: expB.eq(b),
         codes: codes,
         dsl: dslItems.join(" -> ").replace(/-> ; ->/g, " ; "),
-        functional: funcItems.join(" ").replace(/\s+;/g, ";")
+        functional: kinJoined,
+        kinematic: kinJoined
       };
     }
 
@@ -900,8 +1192,15 @@
           exactText = unpackDqfLz62(packedStr, (flags & 64) !== 0);
         }
         var syr1 = L02.encodeFull(aT, bT, false);
+        var isKinCarrier = (flags & 128) !== 0;
+        var fKind1 = hdr === 0xD8
+          ? (isKinCarrier
+            ? ((flags & 64) ? "0xD8-K (Kinematic Noun-Verb LZ62 Wire)" : "0xD8-K (Kinematic Noun-Verb UTF-8 Wire)")
+            : ((flags & 64) ? "0xD8 (Lossless DQF-LZ62 Bilingual)" : "0xD8 (Lossless UTF-8 Bilingual)"))
+          : "0xD7 (Compact 4-Bit Kinematic Nouns & Verbs)";
         return {
-          frameKind: hdr === 0xD8 ? ((flags & 64) ? "0xD8 (Lossless DQF-LZ62 Bilingual)" : "0xD8 (Lossless UTF-8 Bilingual)") : "0xD7 (Compact Kinematic ULEB128)",
+          frameKind: fKind1,
+          isKinematicText: isKinCarrier,
           tag16: tag1, flags: flags, a: aT, b: bT, opsCount: syr1.ops.length, exactText: exactText, stream: stream1, suiteSummary: null
         };
       }
@@ -984,7 +1283,7 @@
       var raw = String(packetText || "").trim();
       var lint = lintZ12Packet(raw);
       var lines = raw.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
-      var carrierBytes = [], expectedLen = -1, carrierTag = -1, isLz62 = false, nonCarrier = [];
+      var carrierBytes = [], expectedLen = -1, carrierTag = -1, isLz62 = false, isKinematicText = false, nonCarrier = [];
 
       for (var i = 0; i < lines.length; i++) {
         var ln = lines[i];
@@ -994,7 +1293,9 @@
           if (metaM) {
             expectedLen = parseInt(metaM[1], 10);
             carrierTag = parseInt(metaM[2], 10);
-            isLz62 = metaM[3] === "1";
+            var mDig = parseInt(metaM[3] || "0", 10);
+            isLz62 = (mDig & 1) !== 0;
+            isKinematicText = (mDig & 2) !== 0;
           }
           var drainIdx = mainPart.indexOf("\\ $");
           if (drainIdx >= 0) mainPart = mainPart.slice(0, drainIdx);
@@ -1018,11 +1319,11 @@
       }
 
       var symMap = {
-        "_(2,-1)": "substrate_field(_)", "#(3,2)": "baseline_cycle(#)", "@(17,12)": "state_anchor(@)",
-        "/(4,3)": "adapter_hook(/)", "^(6,4)": "gain_ramp(^)", "~(9,8)": "signal_stream(~)",
-        ">(15,8)": "vector_sequence(>)", "!(8,6)": "commit_latch(!)", "|(12,8)": "filter_gate(|)",
-        "$(-4,3)": "drain_sink($)", "=": "transduce(=)", "+": "construct(+)",
-        "%": "actuate(%)", "?": "validate/query(?)", "-": "compress/negate(-)"
+        "_(2,-1)": "base(_)", "#(3,2)": "lattice(#)", "@(17,12)": "anchor(@)",
+        "/(4,3)": "wedge(/)", "^(6,4)": "incline(^)", "~(9,8)": "spectrum(~)",
+        ">(15,8)": "gradient(>)", "!(8,6)": "breaker(!)", "|(12,8)": "interface(|)",
+        "$(-4,3)": "becklin($)", "=": "mesh(=)", "+": "torque(+)",
+        "%": "lever(%)", "?": "damper(?)", "-": "diverge(-)"
       };
       var opsOut = [];
       for (var nl = 0; nl < nonCarrier.length; nl++) {
@@ -1041,8 +1342,9 @@
       if (/\[\s*!\s*\(/.test(raw)) intents.push("Directive (!)");
       if (/!=\s*\(0,0\)/.test(raw)) intents.push("Negated Guard (!=)");
       if (/8\x27\s*==\s*\(0,0\)\s*==\s*&,/.test(raw)) intents.push("Collaborative Dyad (8' == &,)");
+      if (isKinematicText) intents.push("Kinematic Noun-Verb Carrier");
 
-      return { lint: lint, recoveredText: recoveredText, carrierTag: carrierTag, isLz62: isLz62, intents: intents, decodedDsl: opsOut.join(" -> ") };
+      return { lint: lint, recoveredText: recoveredText, carrierTag: carrierTag, isLz62: isLz62, isKinematicText: isKinematicText, intents: intents, decodedDsl: opsOut.join(" -> ") };
     }
 
     // Bijective SISO Wire Brick: encode(text) -> 0xD8 wire hex, decode(wireHex) -> exact text
@@ -1076,7 +1378,14 @@
         var bad = Uint8Array.from(wb);
         bad[Math.min(7, bad.length - 1)] ^= 0x20;
         var healed = healWireBytes(bad);
-        return !healed.alreadyValid && healed.decoded.exactText === sample;
+        if (healed.alreadyValid || healed.decoded.exactText !== sample) return false;
+
+        var encKin = encodeTextToRosetta(sample, "kinematic_text");
+        var zKin = decodeZ12Packet(encKin.z12Packet);
+        if (!zKin.lint.valid || !zKin.isKinematicText || zKin.recoveredText !== encKin.kinematicText) return false;
+        var wbKin = hexToBytes(encKin.hexWire);
+        var unpKin = unpackAnyWireBytes(wbKin);
+        return unpKin.isKinematicText === true && unpKin.exactText === encKin.kinematicText;
       }
     };
 

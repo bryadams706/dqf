@@ -5347,7 +5347,7 @@ module.exports = { install_lz62_bundle: install_lz62_bundle };
     module.exports = { install_prime_kernel: install_prime_kernel };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (31046 B) */
+/* @dqf-brick src/ui_studio.js (30852 B) */
 (function initDqfUiStudioModule(root) {
 "use strict";
 function install_ui_studio(DQF) {
@@ -5563,18 +5563,18 @@ if (typeof document === "undefined" || !document.body) return null;
 var styleEl = document.createElement("style");
 styleEl.textContent = [
 "[data-doc]{position:relative;}",
-".dqf-pull-grip{display:inline-flex;align-items:center;padding:1px 5px;margin-left:5px;border-radius:4px;font-size:10px;color:var(--emerald,#34d399);background:rgba(52,211,153,0.1);border:1px solid rgba(52,211,153,0.34);cursor:ew-resize;user-select:none;touch-action:none;vertical-align:middle;}",
-".dqf-pull-grip:hover{background:rgba(52,211,153,0.22);border-color:var(--emerald,#34d399);}",
+".dqf-pull-grip{display:inline-flex;align-items:center;padding:1px 5px;margin-left:5px;border-radius:4px;font-size:10px;color:var(--emerald,#34d399);background:#34d3991a;border:1px solid #34d39957;cursor:ew-resize;user-select:none;touch-action:none;vertical-align:middle;}",
+".dqf-pull-grip:hover{background:#34d39938;border-color:var(--emerald,#34d399);}",
 "body.dqf-doc-xray [data-doc]{outline:1px dashed var(--cyan,#22d3ee);outline-offset:3px;border-radius:6px;}",
-"@keyframes dqfDocPulse{0%{box-shadow:0 0 0 0 rgba(34,211,238,0.65);}100%{box-shadow:0 0 0 9px rgba(34,211,238,0);}}",
+"@keyframes dqfDocPulse{0%{box-shadow:0 0 0 0 #22d3eea6;}100%{box-shadow:0 0 0 9px #22d3ee00;}}",
 ".dqf-doc-pulse{border-radius:6px;animation:dqfDocPulse 800ms ease-out 2;}",
-"#dqfL1Whisper{position:fixed;z-index:84;pointer-events:none;max-width:340px;padding:4px 9px;border-radius:7px;background:var(--panel,#0b1221);border:1px solid var(--cyan,#22d3ee);color:var(--text,#e2e8f0);font-size:10.6px;line-height:1.38;box-shadow:0 8px 22px rgba(0,0,0,0.45);}",
-"#dqfSpringCard{position:fixed;right:16px;top:74px;z-index:85;width:366px;max-width:calc(100vw - 28px);background:var(--panel,#0b1221);border:1px solid var(--cyan,#22d3ee);border-radius:13px;padding:12px 14px;box-shadow:0 16px 38px rgba(0,0,0,0.58);color:var(--text,#e2e8f0);font-size:12px;line-height:1.5;}",
+"#dqfL1Whisper{position:fixed;z-index:84;pointer-events:none;max-width:340px;padding:4px 9px;border-radius:7px;background:var(--panel,#0b1221);border:1px solid var(--cyan,#22d3ee);color:var(--text,#e2e8f0);font-size:11px;line-height:138%;box-shadow:0 8px 22px #00000073;}",
+"#dqfSpringCard{position:fixed;right:16px;top:74px;z-index:85;width:366px;max-width:calc(100vw - 28px);background:var(--panel,#0b1221);border:1px solid var(--cyan,#22d3ee);border-radius:13px;padding:12px 14px;box-shadow:0 16px 38px #00000094;color:var(--text,#e2e8f0);font-size:12px;line-height:150%;}",
 "@media (min-width:1040px){body.dqf-drawer-open{padding-right:406px;transition:padding-right 160ms ease-out;}body.dqf-drawer-open #dqfSpringCard{right:418px;}}",
-"#dqfDocDrawer{position:fixed;top:0;right:0;bottom:0;z-index:92;width:396px;max-width:94vw;background:var(--panel,#0b1221);border-left:1px solid var(--cyan,#22d3ee);box-shadow:-12px 0 34px rgba(0,0,0,0.55);color:var(--text,#e2e8f0);display:flex;flex-direction:column;transform:translateX(104%);transition:transform 160ms ease-out;}",
+"#dqfDocDrawer{position:fixed;top:0;right:0;bottom:0;z-index:92;width:396px;max-width:94vw;background:var(--panel,#0b1221);border-left:1px solid var(--cyan,#22d3ee);box-shadow:-12px 0 34px #0000008c;color:var(--text,#e2e8f0);display:flex;flex-direction:column;transform:translateX(104%);transition:transform 160ms ease-out;}",
 "#dqfDocDrawer.dqf-open{transform:translateX(0);}",
-".dqf-rel-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:10px;background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.35);color:var(--cyan,#22d3ee);cursor:pointer;}",
-".dqf-rel-pill:hover{background:rgba(34,211,238,0.22);border-color:var(--cyan,#22d3ee);}",
+".dqf-rel-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:10px;background:#22d3ee1a;border:1px solid #22d3ee59;color:var(--cyan,#22d3ee);cursor:pointer;}",
+".dqf-rel-pill:hover{background:#22d3ee38;border-color:var(--cyan,#22d3ee);}",
 ".dqf-corner-grip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:6px;font-size:10px;background:var(--sub,#050912);border:1px solid var(--border,#1d2c4a);color:var(--emerald,#34d399);cursor:nwse-resize;user-select:none;}"
 ].join("");
 document.head.appendChild(styleEl);
@@ -5760,20 +5760,20 @@ drawer.innerHTML = [
 '<div style="display:flex;gap:4px;align-items:center;">',
 '<button type="button" id="dqfDrawerHoverBtn" class="dqf-rel-pill mono" title="Toggle Level-1 140 ms hover micro-whispers">L1: ' + (st.hoverEnabled ? "ON" : "OFF") + "</button>",
 '<button type="button" id="dqfDrawerLocateBtn" class="dqf-rel-pill mono" title="Highlight widget in viewport">\u25ce Locate</button>',
-'<button type="button" id="dqfDrawerCloseBtn" class="dqf-rel-pill mono" style="color:var(--rose,#fb7185);border-color:rgba(251,113,133,0.4);">\u2715 Esc</button>',
+'<button type="button" id="dqfDrawerCloseBtn" class="dqf-rel-pill mono" style="color:var(--rose,#fb7185);border-color:#fb718566;">\u2715 Esc</button>',
 "</div></div>",
 '<div style="display:flex;gap:5px;align-items:center;">',
 '<button type="button" id="dqfDrawerPrevBtn" class="dqf-rel-pill mono" title="Previous topic (Alt+Left)">\u25c0</button>',
 '<select id="dqfDrawerSelect" class="mono" style="flex:1;padding:6px 8px;border-radius:8px;background:var(--panel,#0b1221);color:var(--text,#e2e8f0);border:1px solid var(--border,#1d2c4a);font-size:11px;">' + optsHtml.join("") + "</select>",
 '<button type="button" id="dqfDrawerNextBtn" class="dqf-rel-pill mono" title="Next topic (Alt+Right)">\u25b6</button>',
 "</div></div>",
-'<div style="flex:1;overflow-y:auto;padding:14px 15px;font-size:12px;line-height:1.56;">',
-'<div class="mono" style="font-size:10px;color:var(--emerald,#34d399);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:4px;">Level 1 \u2022 Functional Invariant</div>',
+'<div style="flex:1;overflow-y:auto;padding:14px 15px;font-size:12px;line-height:156%;">',
+'<div class="mono" style="font-size:10px;color:var(--emerald,#34d399);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Level 1 \u2022 Functional Invariant</div>',
 '<div style="color:var(--text,#e2e8f0);margin-bottom:11px;">' + t.l1 + "</div>",
 (t.l2 ? ('<div style="color:var(--muted,#94a3b8);margin-bottom:10px;">' + t.l2 + "</div>") : ""),
-(t.eq ? ('<div class="mono" style="font-size:10px;color:var(--emerald,#34d399);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:4px;">Level 2 \u2022 Discrete Algebraic Law</div><div class="mono" style="background:var(--sub,#050912);border:1px solid var(--border,#1d2c4a);border-radius:8px;padding:8px 10px;color:var(--emerald,#34d399);font-size:11px;margin-bottom:11px;overflow-x:auto;">' + t.eq + "</div>") : ""),
-(liveTxt ? ('<div class="mono" style="background:rgba(34,211,238,0.08);border:1px solid rgba(34,211,238,0.32);border-radius:8px;padding:8px 10px;color:var(--cyan,#22d3ee);font-size:11px;margin-bottom:11px;">Live Register: ' + liveTxt + "</div>") : ""),
-(t.l3 ? ('<div class="mono" style="font-size:10px;color:var(--amber,#fbbf24);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:5px;">Level 3 \u2022 Architecture &amp; Implementation</div><div style="color:var(--muted,#94a3b8);font-size:11.5px;">' + formatL3Html(t.l3) + "</div>") : ""),
+(t.eq ? ('<div class="mono" style="font-size:10px;color:var(--emerald,#34d399);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Level 2 \u2022 Discrete Algebraic Law</div><div class="mono" style="background:var(--sub,#050912);border:1px solid var(--border,#1d2c4a);border-radius:8px;padding:8px 10px;color:var(--emerald,#34d399);font-size:11px;margin-bottom:11px;overflow-x:auto;">' + t.eq + "</div>") : ""),
+(liveTxt ? ('<div class="mono" style="background:#22d3ee14;border:1px solid #22d3ee52;border-radius:8px;padding:8px 10px;color:var(--cyan,#22d3ee);font-size:11px;margin-bottom:11px;">Live Register: ' + liveTxt + "</div>") : ""),
+(t.l3 ? ('<div class="mono" style="font-size:10px;color:var(--amber,#fbbf24);text-transform:uppercase;letter-spacing:1px;margin-bottom:5px;">Level 3 \u2022 Architecture &amp; Implementation</div><div style="color:var(--muted,#94a3b8);font-size:12px;">' + formatL3Html(t.l3) + "</div>") : ""),
 renderRelPillsHtml(st.activeKey),
 "</div>"
 ].join("");
@@ -5826,7 +5826,7 @@ var liveTxt = typeof liveWalkthroughFn === "function" ? liveWalkthroughFn(st.act
 var cornerLabel = (lvl >= 3 && st.latched) ? "\u2af6\u2196 Fold L2" : "\u2af6\u2198 Pull L3";
 var html = [
 '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">',
-'<strong class="mono" style="color:var(--cyan,#22d3ee);font-size:11.4px;">\u2af6\u25b8 L' + lvl + " \u2022 " + t.title + "</strong>",
+'<strong class="mono" style="color:var(--cyan,#22d3ee);font-size:11px;">\u2af6\u25b8 L' + lvl + " \u2022 " + t.title + "</strong>",
 '<div style="display:flex;gap:4px;">',
 '<button type="button" id="dqfSpringDockBtn" class="badge mono b-cyan" title="Dock non-overlapping side drawer (Alt+D)">\u21e5 Dock</button>',
 '<button type="button" id="dqfSpringLatchBtn" class="badge mono ' + (st.latched ? "b-em" : "b-cyan") + '" title="Toggle spring lock (Space or L)">' + (st.latched ? "\ud83d\udd12 Latched" : "Latch [Space/L]") + "</button>",
@@ -5834,24 +5834,24 @@ var html = [
 "</div></div>",
 '<div style="position:relative;height:6px;border-radius:99px;background:var(--sub,#050912);border:1px solid var(--border,#1d2c4a);overflow:hidden;margin-bottom:8px;" title="Detents: 56% Level-3 Spec \u2022 92% Auto-Latch">',
 '<div style="height:100%;width:' + pctFill + '%;background:linear-gradient(90deg,var(--emerald,#34d399),var(--cyan,#22d3ee),var(--amber,#fbbf24));"></div>',
-'<span style="position:absolute;left:56%;top:0;bottom:0;width:1px;background:var(--text,#e2e8f0);opacity:0.55;"></span>',
-'<span style="position:absolute;left:92%;top:0;bottom:0;width:1px;background:var(--amber,#fbbf24);opacity:0.85;"></span>',
+'<span style="position:absolute;left:56%;top:0;bottom:0;width:1px;background:var(--text,#e2e8f0);opacity:55%;"></span>',
+'<span style="position:absolute;left:92%;top:0;bottom:0;width:1px;background:var(--amber,#fbbf24);opacity:85%;"></span>',
 "</div>",
 '<div style="color:var(--text,#e2e8f0);margin-bottom:6px;">' + t.l1 + "</div>"
 ];
 if (lvl >= 2 && t.eq) {
-html.push('<div class="mono" style="background:var(--sub,#050912);border:1px solid var(--border,#1d2c4a);border-radius:8px;padding:6px 8px;color:var(--emerald,#34d399);font-size:10.8px;margin-bottom:6px;overflow-x:auto;">' + t.eq + "</div>");
+html.push('<div class="mono" style="background:var(--sub,#050912);border:1px solid var(--border,#1d2c4a);border-radius:8px;padding:6px 8px;color:var(--emerald,#34d399);font-size:11px;margin-bottom:6px;overflow-x:auto;">' + t.eq + "</div>");
 }
 if (lvl >= 2 && liveTxt) {
-html.push('<div class="mono" style="background:rgba(34,211,238,0.08);border:1px solid rgba(34,211,238,0.3);border-radius:8px;padding:6px 8px;color:var(--cyan,#22d3ee);font-size:10.6px;margin-bottom:6px;">Live: ' + liveTxt + "</div>");
+html.push('<div class="mono" style="background:#22d3ee14;border:1px solid #22d3ee4d;border-radius:8px;padding:6px 8px;color:var(--cyan,#22d3ee);font-size:11px;margin-bottom:6px;">Live: ' + liveTxt + "</div>");
 }
 if (lvl >= 3 && t.l3) {
-html.push('<div style="color:var(--muted,#94a3b8);font-size:11.1px;border-top:1px solid var(--border,#1d2c4a);padding-top:6px;">' + formatL3Html(t.l3) + "</div>");
+html.push('<div style="color:var(--muted,#94a3b8);font-size:11px;border-top:1px solid var(--border,#1d2c4a);padding-top:6px;">' + formatL3Html(t.l3) + "</div>");
 html.push(renderRelPillsHtml(st.activeKey));
 }
 html.push(
 '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;padding-top:6px;border-top:1px solid var(--border,#1d2c4a);">' +
-'<span class="mono" style="color:var(--muted,#94a3b8);font-size:9.8px;">' +
+'<span class="mono" style="color:var(--muted,#94a3b8);font-size:10px;">' +
 (st.latched ? "Alt+\u2190/\u2192 step \u2022 Alt+D dock \u2022 Esc release" : "Drag \u2265135 px for L3 \u2022 Space/L lock") +
 "</span>" +
 '<button type="button" id="dqfSpringCornerBtn" class="dqf-corner-grip mono" title="Drag right or click to expand L3 / fold L2">' + cornerLabel + "</button>" +
