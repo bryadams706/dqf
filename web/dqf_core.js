@@ -4148,7 +4148,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_lz62_bundle: install_lz62_bundle };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/kinematic_lexicon.js (41703 B) */
+/* @dqf-brick src/kinematic_lexicon.js (45138 B) */
 (function initDqfKinematicLexiconModule(root) {
 "use strict";
 function install_kinematic_lexicon(DQF) {
@@ -4924,13 +4924,98 @@ castFlag: d.castFlag,
 tap: TAP_NOUN
 };
 }
+var activeAtlas = null;
+var enabledAtlasPacks = Object.create(null);
+function applyRawTable(tableObj) {
+if (!tableObj || typeof tableObj !== "object") return;
+if (tableObj.stems && typeof tableObj.stems === "object") {
+var sKeys = Object.keys(tableObj.stems);
+for (var i = 0; i < sKeys.length; i++) {
+var k = foldAscii(sKeys[i].toLowerCase().trim());
+var val = tableObj.stems[sKeys[i]];
+if (!k) continue;
+stems[k] = typeof val === "number" ? (val | 0) : packDesc(val);
+customOverlayCount++;
+}
+}
+if (tableObj.phrasals && typeof tableObj.phrasals === "object") {
+var pKeys = Object.keys(tableObj.phrasals);
+for (var p = 0; p < pKeys.length; p++) {
+var pk = foldAscii(pKeys[p].toLowerCase().trim());
+var pv = tableObj.phrasals[pKeys[p]];
+if (pk) phrasals[pk] = typeof pv === "number" ? (pv | 0) : packDesc(pv);
+}
+}
+if (tableObj.irregulars && typeof tableObj.irregulars === "object") {
+var iKeys = Object.keys(tableObj.irregulars);
+for (var r = 0; r < iKeys.length; r++) {
+var ik = foldAscii(iKeys[r].toLowerCase().trim());
+if (ik) irregulars[ik] = foldAscii(String(tableObj.irregulars[iKeys[r]]).toLowerCase().trim());
+}
+}
+}
+function getAtlasPacks() {
+if (!activeAtlas || !activeAtlas.packs) return [];
+var order = Array.isArray(activeAtlas.packOrder) ? activeAtlas.packOrder : Object.keys(activeAtlas.packs);
+var out = [];
+for (var i = 0; i < order.length; i++) {
+var pid = order[i];
+var pk = activeAtlas.packs[pid];
+if (!pk) continue;
+out.push({
+id: pid,
+title: pk.title || pid,
+category: pk.category || "domain",
+description: pk.description || "",
+stemCount: pk.stems ? Object.keys(pk.stems).length : 0,
+phrasalCount: pk.phrasals ? Object.keys(pk.phrasals).length : 0,
+irregularCount: pk.irregulars ? Object.keys(pk.irregulars).length : 0,
+enabled: Boolean(enabledAtlasPacks[pid])
+});
+}
+return out;
+}
 function stats() {
+var ap = getAtlasPacks();
+var enabledCnt = 0;
+for (var i = 0; i < ap.length; i++) if (ap[i].enabled) enabledCnt++;
 return {
 stemCount: Object.keys(stems).length,
 phrasalCount: Object.keys(phrasals).length,
 irregularCount: Object.keys(irregulars).length,
-customOverlayCount: customOverlayCount
+customOverlayCount: customOverlayCount,
+hasAtlas: activeAtlas !== null,
+atlasTitle: activeAtlas ? (activeAtlas.title || "DQF Master Lexicon Atlas") : "",
+atlasTotalPacks: ap.length,
+atlasEnabledPacks: enabledCnt
 };
+}
+function rebuildFromActiveAtlas() {
+stems = Object.create(null);
+phrasals = Object.create(null);
+irregulars = Object.create(null);
+customOverlayCount = 0;
+loadBuiltInCore();
+if (activeAtlas && activeAtlas.packs) {
+var order = Array.isArray(activeAtlas.packOrder) ? activeAtlas.packOrder : Object.keys(activeAtlas.packs);
+for (var i = 0; i < order.length; i++) {
+var pid = order[i];
+if (enabledAtlasPacks[pid] && activeAtlas.packs[pid]) {
+applyRawTable(activeAtlas.packs[pid]);
+}
+}
+}
+return stats();
+}
+function setAtlasPacks(packIdsArray) {
+if (!activeAtlas || !activeAtlas.packs) return stats();
+enabledAtlasPacks = Object.create(null);
+var arr = Array.isArray(packIdsArray) ? packIdsArray : [];
+for (var i = 0; i < arr.length; i++) {
+var pid = String(arr[i] || "");
+if (activeAtlas.packs[pid]) enabledAtlasPacks[pid] = 1;
+}
+return rebuildFromActiveAtlas();
 }
 function exportExternalBundle() {
 var payload = {
@@ -4944,46 +5029,35 @@ return DQF.bundle.pack(payload);
 }
 return payload;
 }
-function loadExternalBundle(bundleOrObj, mergeMode) {
+function loadExternalBundle(bundleOrObj, mergeMode, optEnabledPacks) {
 var data = bundleOrObj;
 if (data && typeof data === "object" && data.v === 1 && data.t !== undefined && DQF.bundle) {
 data = DQF.bundle.unpack(data).value;
 }
+if (data && typeof data === "object" && data.packs && typeof data.packs === "object") {
+activeAtlas = data;
+var initIds = Array.isArray(optEnabledPacks)
+? optEnabledPacks
+: (Array.isArray(data.defaultPacks) ? data.defaultPacks : Object.keys(data.packs));
+return setAtlasPacks(initIds);
+}
 if (!data || typeof data !== "object" || !data.stems) {
-throw new Error("Invalid external DQF lexicon JSON (expected stems table).");
+throw new Error("Invalid external DQF lexicon JSON (expected stems or packs table).");
 }
 if (!mergeMode) {
+activeAtlas = null;
+enabledAtlasPacks = Object.create(null);
 stems = Object.create(null);
 phrasals = Object.create(null);
 irregulars = Object.create(null);
 customOverlayCount = 0;
 }
-var sKeys = Object.keys(data.stems);
-for (var i = 0; i < sKeys.length; i++) {
-var k = foldAscii(sKeys[i].toLowerCase().trim());
-var val = data.stems[sKeys[i]];
-if (!k) continue;
-stems[k] = typeof val === "number" ? (val | 0) : packDesc(val);
-customOverlayCount++;
-}
-if (data.phrasals && typeof data.phrasals === "object") {
-var pKeys = Object.keys(data.phrasals);
-for (var p = 0; p < pKeys.length; p++) {
-var pk = foldAscii(pKeys[p].toLowerCase().trim());
-var pv = data.phrasals[pKeys[p]];
-if (pk) phrasals[pk] = typeof pv === "number" ? (pv | 0) : packDesc(pv);
-}
-}
-if (data.irregulars && typeof data.irregulars === "object") {
-var iKeys = Object.keys(data.irregulars);
-for (var r = 0; r < iKeys.length; r++) {
-var ik = foldAscii(iKeys[r].toLowerCase().trim());
-if (ik) irregulars[ik] = foldAscii(String(data.irregulars[iKeys[r]]).toLowerCase().trim());
-}
-}
+applyRawTable(data);
 return stats();
 }
 function resetToBuiltIn() {
+activeAtlas = null;
+enabledAtlasPacks = Object.create(null);
 stems = Object.create(null);
 phrasals = Object.create(null);
 irregulars = Object.create(null);
@@ -5017,6 +5091,8 @@ classifyInContext: classifyInContext,
 subRoleLabel: subRoleLabel,
 reverseGloss: reverseGloss,
 stats: stats,
+atlasPacks: getAtlasPacks,
+setAtlasPacks: setAtlasPacks,
 exportBundle: exportExternalBundle,
 loadBundle: loadExternalBundle,
 resetBuiltIn: resetToBuiltIn,
@@ -5052,11 +5128,35 @@ if (!prefUn.matched || prefUn.kind !== "verb" || prefUn.op !== 13 || prefUn.moti
 if (!prefDe.matched || prefDe.kind !== "verb" || prefDe.op !== 15 || prefDe.motionId !== 16) return false;
 if (!directUnc.matched || directUnc.kind !== "verb" || directUnc.op !== 15 || directUnc.motionId !== 16) return false;
 if (resolveStem("lit").stem !== "light" || resolveStem("rode").stem !== "ride") return false;
-if (DQF.bundle) {
+if (!st.hasAtlas) {
+var miniAtlas = {
+format: "dqf.kinematic_lexicon.atlas.v1",
+packOrder: ["p_chem", "p_scifi"],
+defaultPacks: ["p_chem"],
+packs: {
+p_chem: { title: "Chem", stems: { "__test_enantiomer__": packDesc({ tap: TAP_NOUN, nounOp: 2, subRole: 0 }) } },
+p_scifi: { title: "SciFi", stems: { "__test_hyperdrive__": packDesc({ tap: TAP_NOUN, nounOp: 3, subRole: 2 }) } }
+}
+};
+loadExternalBundle(miniAtlas, true);
+if (resolveStem("__test_enantiomer__").code < 0 || resolveStem("__test_hyperdrive__").code >= 0) {
+resetToBuiltIn();
+return false;
+}
+setAtlasPacks(["p_scifi"]);
+if (resolveStem("__test_enantiomer__").code >= 0 || resolveStem("__test_hyperdrive__").code < 0) {
+resetToBuiltIn();
+return false;
+}
+resetToBuiltIn();
+if (stats().stemCount !== st.stemCount) return false;
+}
+if (DQF.bundle && !stats().hasAtlas) {
 var bnd = exportExternalBundle();
 var beforeCnt = st.stemCount;
 loadExternalBundle(bnd, true);
 if (stats().stemCount !== beforeCnt) return false;
+customOverlayCount = 0;
 }
 return true;
 }

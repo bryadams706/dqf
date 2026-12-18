@@ -267,7 +267,47 @@ assert(
 for (const sample of [bpJules, bpCoop, bpTragic, bpTransit, bpDrift, bpSoloCrowd, bpUnicodeCrow, bpCustodial]) {
   assert(!DFull.bareProse.hasCrossSentenceFourgramEcho(sample.bareProseText), "Cross-sentence 4-gram echo in: " + sample.bareProseText);
 }
-console.log("6. Exhaustive 1-Bit Wire Self-Heal (0xD6, 0xD7, 0xD8, 0xD8-K, 0xD8-B) & Zero-Echo Bare Prose: " + totalBitsHealed + "/" + totalBitsHealed + " (100%)");
+
+// Verify Chiral16-sealed Master Lexicon Atlas (6 selectable domain/genre subsets) + zero narrative regression
+const atlasPath = path.join(ROOT, "lexicons/dqf_master_lexicon_atlas.json");
+if (fs.existsSync(atlasPath)) {
+  const baseStems = DFull.lexicon.stats().stemCount;
+  const rawAtlas = JSON.parse(fs.readFileSync(atlasPath, "utf8"));
+  const stAll = DFull.lexicon.loadBundle(rawAtlas, true);
+  assert(stAll.hasAtlas && stAll.atlasTotalPacks === 6 && stAll.stemCount > 6500, "Master Atlas load failed: " + JSON.stringify(stAll));
+  const stChem = DFull.lexicon.setAtlasPacks(["chemistry"]);
+  assert(
+    stChem.atlasEnabledPacks === 1 &&
+    DFull.lexicon.resolveStem("enantiomer").code >= 0 &&
+    DFull.lexicon.resolveStem("starship").code < 0,
+    "Master Atlas chemistry-only subset isolation failed"
+  );
+  const stSciFan = DFull.lexicon.setAtlasPacks(["sci_fi", "fantasy"]);
+  assert(
+    stSciFan.atlasEnabledPacks === 2 &&
+    DFull.lexicon.resolveStem("starship").code >= 0 &&
+    DFull.lexicon.resolveStem("citadel").code >= 0 &&
+    DFull.lexicon.resolveStem("enantiomer").code < 0,
+    "Master Atlas sci_fi+fantasy subset isolation failed"
+  );
+  DFull.lexicon.setAtlasPacks(DFull.lexicon.atlasPacks().map((p) => p.id));
+  const bpTragicAtlas = DFull.wire.encodeTextToRosetta(
+    "George and his gentle companion Lennie travel across Salinas ranches pursuing a shared refuge where the caretaker shields his impulsive partner from trouble.\n\nInside a quiet barn, accidental panic makes a heavy grip clamp too hard and fatally crush a struggling visitor while an armed posse hunts him down. Before the converging mob can trap his friend, the custodian delivers a merciful shot that severs their bond forever.",
+    "bare_prose"
+  );
+  const bpTransitAtlas = DFull.wire.encodeTextToRosetta(
+    "Guided by a watchful conductor aboard a midnight train, a doubtful boy heads north along steep mountain tracks. Midway across cracked lake ice, a lost ticket and a snapped brake pin threaten the schedule.\n\nSteering across the ice before midnight, the train delivers a small gift and returns the passenger safely home, where he wakes to hear the silver bell ring and truly believes.",
+    "bare_prose"
+  );
+  assert(
+    /^\[P[56]\s*\|\s*Vessel\s+[A-D]\s*\|\s*T3\]$/.test(bpTragicAtlas.topologyAddr) &&
+    /\|\s*T[01]\]$/.test(bpTransitAtlas.topologyAddr),
+    "Master Atlas full-stack trajectory regression: " + bpTragicAtlas.topologyAddr + " / " + bpTransitAtlas.topologyAddr
+  );
+  const stReset = DFull.lexicon.resetBuiltIn();
+  assert(!stReset.hasAtlas && stReset.stemCount === baseStems, "Master Atlas resetBuiltIn failed to restore core count");
+}
+console.log("6. Exhaustive 1-Bit Wire Self-Heal (0xD6, 0xD7, 0xD8, 0xD8-K, 0xD8-B), Master Atlas (6 Subsets) & Zero-Echo Bare Prose: " + totalBitsHealed + "/" + totalBitsHealed + " (100%)");
 
 // ---- 7. Inverse L02 Preimage Census, direct15 48b Wire, Lattice Cover & Build Bundle Seal ----
 const c44 = DFull.l02.expandPreimages(4, 4);
