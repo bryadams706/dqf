@@ -45,9 +45,8 @@ SCRIPT_TAG_RE = re.compile(r"<script[^>]*>([\s\S]*?)</script>", re.IGNORECASE)
 LZ62_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
 DEFAULT_TARGETS: List[Tuple[str, str]] = [
-    ("src/apps/rosetta_solver.template.html", "web/rosetta_solver.html"),
     ("src/apps/dqf_core_bundle.template.js", "web/dqf_core.js"),
-    ("src/apps/dqf_suite_v12.template.html", "web/DQF_v12.30_Standalone_Suite.html"),
+    ("src/apps/an01_z2_dsp_datapath.template.html", "web/an01_z2_dsp_datapath.html"),
 ]
 
 

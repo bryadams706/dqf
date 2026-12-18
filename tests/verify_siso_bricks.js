@@ -177,55 +177,27 @@ const dirHex = DFull.wire.radix5.encode([52946, 32767]); // upper ceiling of u32
 const dirUnp = DFull.wire.radix5.unpack(dirHex);
 assert(dirUnp.mode === "direct15" && dirUnp.a.eq(52946) && dirUnp.b.eq(32767), "direct15 upper ceiling failed");
 
-// Cross-check Python build_standalone.py @dqf-lz62-bundle Chiral16 seal in compiled web/rosetta_solver.html
-const compiledRosetta = fs.readFileSync(path.join(ROOT, "web/rosetta_solver.html"), "utf8");
-const bundleMatch = /Wire\.bundle\.unpack\((\{"v":1,"tag16":\d+[\s\S]*?"savedBps":\d+\})\)/.exec(compiledRosetta);
-assert(bundleMatch, "Compiled @dqf-lz62-bundle payload not found in web/rosetta_solver.html");
-const compiledBundleObj = JSON.parse(bundleMatch[1]);
-const unpackedBundle = DFull.wire.bundle.unpack(compiledBundleObj);
-assert(unpackedBundle.tagOk && unpackedBundle.value.docTopics.lattice_cover, "Python->JS @dqf-lz62-bundle Chiral16 boot seal failed");
+// Verify @dqf/lz62-bundle Chiral16 seal & tamper rejection
+const sampleBundle = DFull.wire.bundle.pack({
+  docId: "AN-01",
+  modules: ["z2_op_codec_stage", "z2_pell_unit_step", "bounded_fir8_z2", "fermat_ecc16_48b"]
+});
+const unpackedBundle = DFull.wire.bundle.unpack(sampleBundle);
+assert(unpackedBundle.tagOk && unpackedBundle.value.docId === "AN-01", "@dqf/lz62-bundle Chiral16 seal failed");
 
 let caughtTamper = false;
 try {
-  DFull.wire.bundle.unpack(Object.assign({}, compiledBundleObj, { tag16: compiledBundleObj.tag16 ^ 1 }));
+  DFull.wire.bundle.unpack(Object.assign({}, sampleBundle, { tag16: sampleBundle.tag16 ^ 1 }));
 } catch (_) {
   caughtTamper = true;
 }
 assert(caughtTamper, "Chiral16 bundle boot seal failed to reject tampered tag16");
 console.log(
-  "7. Extracted Core Engines (2,762 L02 Preimages, direct15 48b, Lattice Cover & Python->JS Bundle #" +
-  unpackedBundle.tag16.toString(16).toUpperCase().padStart(4, "0") + " -" +
-  Math.trunc(unpackedBundle.savedBps / 100) + "%): PASS"
+  "7. Extracted Core Engines (2,762 L02 Preimages, direct15 48b, Lattice Cover & Bundle Seal #" +
+  unpackedBundle.tag16.toString(16).toUpperCase().padStart(4, "0") + "): PASS"
 );
 
-// ---- 8. Chess Arena Single-Heuristic Ablation Switches Verification ----
-const chessHtml = fs.readFileSync(path.join(ROOT, "web/dqf_chess_v1_6_standalone.html"), "utf8");
-const scriptBlocks = [...chessHtml.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
-const coreBlock = scriptBlocks.find((b) => b.indexOf("function createDqfCore()") !== -1);
-assert(coreBlock, "createDqfCore() script block not found in web/dqf_chess_v1_6_standalone.html");
-const chessSandbox = { Uint8Array, Uint16Array, Uint32Array, Int8Array, Int16Array, Int32Array, Map, Set, Math, Date, Array, Object, String, Number, Boolean, RegExp, Error, JSON, parseInt };
-chessSandbox.globalThis = chessSandbox;
-const coreIdx = coreBlock.indexOf("function createDqfCore()");
-const coreEnd = coreBlock.indexOf("var CORE = createDqfCore();");
-vm.runInNewContext(coreBlock.slice(coreIdx, coreEnd) + "\nglobalThis.ChessCore = createDqfCore();", chessSandbox);
-const CC = chessSandbox.ChessCore;
-assert(CC.runSelfCheckReport().pass, "Chess standalone self-check failed");
-for (const ablMode of ["full_dqf", "mat_mob", "order_only", "s32_eval"]) {
-  const g = CC.playMinedGame({
-    gameId: 0,
-    seedIdx: 0,
-    openingMoves: ["e2e4", "e7e5", "g1f3", "b8c6"],
-    dqfIsWhite: true,
-    ruleMode: "equal_depth",
-    ablationMode: ablMode,
-    budgetOrDepth: 1,
-    maxPlies: 14
-  });
-  assert(g.rows.length > 0, "Chess ablation mode " + ablMode + " produced 0 plies");
-}
-console.log("8. Chess v1.6 Self-Check & 4 Single-Heuristic Arena Ablation Stacks: PASS");
-
-// ---- 9. Compiled DQF_v12.30_Standalone_Suite.html & dqf_core.js Modular Parity ----
+// ---- 8. Zero-Closure DQFCore.buildKernelSource Worker Parity ----
 const workerBootSrc = cEnv.DQFCore.buildKernelSource("self");
 const primeWorkerEnv = { WebAssembly, Uint8Array, Uint16Array, Uint32Array, Int8Array, Int32Array, Math, Date, Array, Object, String, Number, Boolean, RegExp, Error, RangeError, JSON, TextEncoder, TextDecoder, parseInt };
 primeWorkerEnv.self = primeWorkerEnv;
@@ -236,15 +208,48 @@ assert(
   primeWorkerEnv.DQF.certifyPrime("65537", false) === true,
   "Zero-closure DQFCore.buildKernelSource Worker bootstrap failed"
 );
+console.log("8. Modular dqf_core.js & Worker Kernel Parity (0 Duplicated ALU): PASS");
 
-const suiteHtml = fs.readFileSync(path.join(ROOT, "web/DQF_v12.30_Standalone_Suite.html"), "utf8");
-const suiteBundleMatch = /D\.wire\.bundle\.unpack\((\{"v":1,"tag16":\d+[\s\S]*?"savedBps":\d+\})\)/.exec(suiteHtml);
-assert(suiteBundleMatch, "Compiled SUITE_DOC_BUNDLE not found in web/DQF_v12.30_Standalone_Suite.html");
-const suiteBundleUnpacked = DFull.bundle.unpack(JSON.parse(suiteBundleMatch[1]));
-assert(suiteBundleUnpacked.tagOk && suiteBundleUnpacked.value.wasm_alu, "Suite @dqf-lz62-bundle Chiral16 seal failed");
+// ---- 9. Compiled AN-01 ECE/FPGA/DSP Datasheet, Zero-Emoji Isolation & Synthesizable RTL Audit ----
+const an01Html = fs.readFileSync(path.join(ROOT, "web/an01_z2_dsp_datapath.html"), "utf8");
+const rootIdxHtml = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+const emojiRe = /\p{Extended_Pictographic}/u;
+assert(!emojiRe.test(an01Html), "Emoji character detected in web/an01_z2_dsp_datapath.html");
+assert(!emojiRe.test(rootIdxHtml), "Emoji character detected in root index.html");
+
+const htmlOnlyAn01 = an01Html.slice(0, an01Html.indexOf("<script>"));
+const offTopicRe = /\b(chess|checkmate|quiesce|stoichiometry|molecular|zlq-12|orbital_planner)\b/i;
+assert(!offTopicRe.test(htmlOnlyAn01), "Cross-domain off-topic term leaked into AN-01 markup");
+
+const an01Script = an01Html.slice(an01Html.indexOf("<script>") + 8, an01Html.lastIndexOf("</script>"));
+const an01Env = {
+  WebAssembly, Uint8Array, Uint16Array, Uint32Array, Int8Array, Int32Array,
+  Math, Date, Array, Object, String, Number, Boolean, RegExp, Error, RangeError, JSON, parseInt, isNaN
+};
+an01Env.globalThis = an01Env;
+an01Env.self = an01Env;
+vm.runInNewContext(an01Script, an01Env);
+const AN01 = an01Env.AN01_API;
+assert(AN01, "AN01_API not exposed on globalThis");
+const an01Check = AN01.runSelfCheck();
+assert(an01Check.pass && an01Check.wasmActive, "AN-01 headless self-check failed: " + JSON.stringify(an01Check));
+
+// Stress-test large-amplitude 53-bit Q24 shootout & negative 12-bit signed FermatECC16 healing
+const bigRot = AN01.runRotorShootout(5000, 3535, 10000, 3);
+assert(bigRot.z2.errQ24 === 0 && bigRot.z2.normDrift === 0 && bigRot.cordicQ24.errQ24 > 0, "AN-01 high-amplitude rotor test failed");
+const negEcc = AN01.sweepAll48Bits(-1024, -777);
+assert(negEcc.pass && negEcc.healed === 48, "AN-01 negative-coordinate 48/48 ECC sweep failed");
+
+// Verify synthesizable Verilog RTL has 0 inferred '*' multiplication operators
+const verilogRaw = fs.readFileSync(path.join(ROOT, "rtl/z2_datapath_ip.v"), "utf8");
+const verilogNoComments = verilogRaw
+  .replace(/\/\/[^\r\n]*/g, "")
+  .replace(/\/\*[\s\S]*?\*\//g, "")
+  .replace(/@\s*\(\s*\*\s*\)/g, "@(STAR_SENS)");
+assert(!verilogNoComments.includes("*"), "Hardware '*' multiplier operator found in rtl/z2_datapath_ip.v!");
 console.log(
-  "9. Modular Standalone Suite & Worker Kernel Parity (Bundle #" +
-  suiteBundleUnpacked.tag16.toString(16).toUpperCase().padStart(4, "0") + ", 0 Duplicated ALU): PASS"
+  "9. AN-01 ECE/FPGA/DSP Datasheet (WASM i64=" + an01Check.wasmActive +
+  ", FIR8=(4497540,-3180240), ECC=48/48, 0 Multipliers in RTL): PASS"
 );
 
 // ---- 10. v12.49 Extracted Workbench Engines (Collision Radar, VecExpr, 4-Tap Allocator, Multi-Rail Join, CSV/TSV) ----

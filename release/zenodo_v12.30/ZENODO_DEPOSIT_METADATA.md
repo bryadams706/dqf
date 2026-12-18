@@ -43,13 +43,56 @@ Upload all **10 files** below to a **New Version** of Zenodo record `21313655` a
 - **Keywords:**
   `Discrete Quadrature Framework`, `DQF`, `Z[sqrt(2)]`, `quadratic integer ring`, `reversible computing`, `multiplier-free DSP`, `CORDIC alternative`, `spintronics`, `SOT-VCMA-MTJ`, `primality proving`, `Pell equation`, `BLS75 primality proof`, `Pocklington primality test`, `error-correcting codes`, `Chiral16`, `FermatECC16`
 
-### Ready-to-Paste Description / Abstract
+### Ready-to-Paste Zenodo Description (Visual Rich-Text + Raw HTML)
 
-> **Discrete Quadrature Framework (DQF) `v12.46` — Exact `Z[sqrt(2)]` Register Architecture, Self-Documenting Reversible DSP/Kinematics Benchmark & Deterministic Prime Suite** (Parent Record: `21313655`; Canonical Kernel: `DQF - Rosetta.txt` `_dqf 6.2`, `L01..L12` + `EXT`, `S08..S39`; **Patent Pending — USPTO Provisional Patent Application No. `64/109,394`**, *Non-Volatile Spintronic Architecture*, filed July 10, 2026, Inventor: Bryan Adams).
->
-> DQF replaces lossy floating-point and fixed-point CORDIC approximations on `45-deg` (`sqrt(2)`) phase, damping, and lattice paths with exact two-integer register pairs `(a, b)` representing `a + b*sqrt(2)` in `Z[sqrt(2)]` (norm `N = a^2 - 2*b^2`), executing multiplier-free wire swaps, 1-bit arithmetic shifts, and division-free `OP0..OP7` (`P0..P7`) reversible state transitions inside a zero-`BigInt`, zero-float `Uint32Array` and inline WebAssembly `i64` runtime (`WasmALU` + `NafRho`).
->
-> **What Is New in Revision `v12.46`:**
-> 1. **`Z2-Reversible-Bench v1.1` (`08_Z2_Reversible_Bench_v1.1_Standalone.html` & `z2_reversible_bench.py`):** Self-documenting browser/CLI shootout benchmarking `Z2RegisterALU` (`0` bit drift across `20,000,000` forward-and-reverse steps) against IEEE-754 Float64 and 13-stage Q24 CORDIC across phase rotation, 4-link planar kinematics (`BoundedFIR8_Z2` 24-bit 8-tap integer damper + `135-deg` `PhaseWatchdog135` clamp + zero-snapshot time rewind), and 48-bit `FermatECC16` (`48/48` single-bit local syndrome repair).
-> 2. **Hardened Rosetta `L05` 6/10-Rail Proven Pell Engine (`0x44..0x4D`, `09_DQF_v12.46_Standalone_Prime_Suite.html`):** Combines 4-word signed Word-NAF `WasmALU` Montgomery reduction, 53-bit exact integer `A1492` shape calipers, antiparallel `5'->3'` / `3'<-5'` DNA duplex pinches (`N_-(-q) == N_+(q)`), fixed-discriminant `Q=1` Cayley-torus Morrison-Lucas (`N+1`) and lazy QNR-first Pocklington (`N-1`) proofs, and 3rd-base wobble sibling harvesting (`42.3 primes/sec` sustained at `1024b` in browser JS/WASM).
-> 3. **Unified Dual-Label Documentation (`01..06` PDFs + `07` Rosetta `S08..S39`):** Two-track engineering & exploratory documentation with plain-English <-> technical systems glossary, `Alt+T` dual-header UI toggle, and the 3-terminal `SOT-VCMA-MTJ` dual-thread spintronic hardware embodiment (`64/109,394`).
+> **Fastest Paste into Zenodo (`Edit` -> Description):**
+> - **Visual Editor (`Ctrl+Shift+V` Preview Copy):** Press `Ctrl+Shift+V` to open Markdown Preview on this file, highlight everything between the horizontal rules below, press `Ctrl+C`, and press `Ctrl+V` directly into Zenodo's Description box.
+> - **HTML Source Mode (`<>` Toolbar Button):** If using Zenodo's `<>` HTML source dialog, paste the raw `html` block underneath instead.
+
+---
+
+**Discrete Quadrature Framework (DQF) `v12.46` — Exact `Z[sqrt(2)]` Register Architecture, Self-Documenting Reversible DSP/Kinematics Benchmark & Deterministic Prime Suite**  
+Concept DOI: [10.5281/zenodo.21313555](https://doi.org/10.5281/zenodo.21313555) • Canonical Kernel: `07_DQF_Rosetta_v6.2_S08-S39.txt` (`_dqf 6.2`, `L01..L12` + `EXT`, `S08..S39`)  
+**Patent Pending:** USPTO Provisional Patent Application No. `64/109,394` (*Non-Volatile Spintronic Architecture*, filed July 10, 2026; Inventor: Bryan Adams).
+
+DQF replaces lossy floating-point and fixed-point CORDIC approximations on 45° (`sqrt(2)`) phase, damping, and lattice paths with exact two-integer register pairs `(a, b)` representing `a + b·sqrt(2)` in `Z[sqrt(2)]` (quadratic norm `N = a² − 2b²`). State transitions execute via multiplier-free wire swaps, 1-bit arithmetic shifts, and division-free `OP0..OP7` (`P0..P7`) reversible operators inside a 100% discrete, zero-`BigInt`, zero-float `Uint32Array` and inline WebAssembly `i64` runtime (`WasmALU` + `NafRho`).
+
+**Key Contributions & What Is New in Revision `v12.46`:**
+
+1. **`Z2-Reversible-Bench v1.1` (`08_Z2_Reversible_Bench_v1.1_Standalone.html` & `z2_reversible_bench.py`):** Self-documenting browser and CLI benchmark comparing `Z2RegisterALU` (**0-bit drift across 20,000,000 forward-and-reverse steps**) against IEEE-754 Float64 and 13-stage Q24 CORDIC across phase rotation, 4-link planar kinematics (`BoundedFIR8_Z2` 24-bit bounded 8-tap integer damper + 135° `PhaseWatchdog135` clamp + zero-snapshot time rewind), and 48-bit `FermatECC16` / `Chiral16` (`48/48` single-bit local syndrome repair).
+2. **Hardened Rosetta `L05` 6/10-Rail Proven Pell Engine (`0x44..0x4D`, `09_DQF_v12.46_Standalone_Prime_Suite.html`):** Combines 4-word signed Word-NAF `WasmALU` Montgomery reduction, 53-bit exact integer `A1492` shape calipers, antiparallel `5'→3'` / `3'←5'` DNA duplex pinches (`N₋(−q) == N₊(q)`), fixed-discriminant `Q = 1` Cayley-torus Morrison–Lucas (`N + 1`) and lazy QNR-first Pocklington (`N − 1`) deterministic proofs, and 3rd-base wobble sibling harvesting (**42.3 proven primes/sec sustained at 1024-bit** in browser JS/WASM).
+3. **Unified Dual-Label Documentation & Hardware Embodiment (`01..06` PDFs + `07` Rosetta `S08..S39`):** Two-track engineering and exploratory lattice documentation featuring a plain-English ↔ technical systems glossary, `Alt+T` dual-header UI toggle, and the 3-terminal `SOT-VCMA-MTJ` dual-thread spintronic hardware architecture (`64/109,394`).
+
+**Deposit Contents Quick-Start (10 Files):**
+
+- `01`–`06` (**PDF Suite**): Architecture Hub & Glossary (`01`), 4-Level Reader’s Guide (`02`), Digital RTL / Bounded FIR / Spintronics ISA (`03`), Proven Prime Engines & Benchmarks (`04`), Cross-Domain Chiral Lattice Labs (`05`), and `ZLQ-12` Symbolic Bus Spec (`06`).
+- `07_DQF_Rosetta_v6.2_S08-S39.txt`: Machine-readable ASCII symbolic specification kernel.
+- `08_Z2_Reversible_Bench_v1.1_Standalone.html` & `09_DQF_v12.46_Standalone_Prime_Suite.html`: Zero-dependency, offline-ready single-file HTML applications (download and open directly in any desktop or mobile browser).
+- `10_DQF_v12.46_Complete_Modular_Suite_and_Verifiers.zip`: Full modular 7-worker web suite, Python CLI verifiers (`z2_reversible_bench.py`, `dqf_ladder_headless.py`, `dqf6`), and source documentation.
+
+---
+
+#### Raw HTML Source (for Zenodo `<>` Source Dialog)
+
+```html
+<p><strong>Discrete Quadrature Framework (DQF) <code>v12.46</code> &mdash; Exact <code>Z[sqrt(2)]</code> Register Architecture, Self-Documenting Reversible DSP/Kinematics Benchmark &amp; Deterministic Prime Suite</strong><br>
+Concept DOI: <a href="https://doi.org/10.5281/zenodo.21313555">10.5281/zenodo.21313555</a> &bull; Canonical Kernel: <code>07_DQF_Rosetta_v6.2_S08-S39.txt</code> (<code>_dqf 6.2</code>, <code>L01..L12</code> + <code>EXT</code>, <code>S08..S39</code>)<br>
+<strong>Patent Pending:</strong> USPTO Provisional Patent Application No. <code>64/109,394</code> (<em>Non-Volatile Spintronic Architecture</em>, filed July 10, 2026; Inventor: Bryan Adams).</p>
+
+<p>DQF replaces lossy floating-point and fixed-point CORDIC approximations on 45&deg; (<code>sqrt(2)</code>) phase, damping, and lattice paths with exact two-integer register pairs <code>(a, b)</code> representing <code>a + b&middot;sqrt(2)</code> in <code>Z[sqrt(2)]</code> (quadratic norm <code>N = a<sup>2</sup> &minus; 2b<sup>2</sup></code>). State transitions execute via multiplier-free wire swaps, 1-bit arithmetic shifts, and division-free <code>OP0..OP7</code> (<code>P0..P7</code>) reversible operators inside a 100% discrete, zero-<code>BigInt</code>, zero-float <code>Uint32Array</code> and inline WebAssembly <code>i64</code> runtime (<code>WasmALU</code> + <code>NafRho</code>).</p>
+
+<p><strong>Key Contributions &amp; What Is New in Revision <code>v12.46</code>:</strong></p>
+<ol>
+  <li><strong><code>Z2-Reversible-Bench v1.1</code> (<code>08_Z2_Reversible_Bench_v1.1_Standalone.html</code> &amp; <code>z2_reversible_bench.py</code>):</strong> Self-documenting browser and CLI benchmark comparing <code>Z2RegisterALU</code> (<strong>0-bit drift across 20,000,000 forward-and-reverse steps</strong>) against IEEE-754 Float64 and 13-stage Q24 CORDIC across phase rotation, 4-link planar kinematics (<code>BoundedFIR8_Z2</code> 24-bit bounded 8-tap integer damper + 135&deg; <code>PhaseWatchdog135</code> clamp + zero-snapshot time rewind), and 48-bit <code>FermatECC16</code> / <code>Chiral16</code> (<code>48/48</code> single-bit local syndrome repair).</li>
+  <li><strong>Hardened Rosetta <code>L05</code> 6/10-Rail Proven Pell Engine (<code>0x44..0x4D</code>, <code>09_DQF_v12.46_Standalone_Prime_Suite.html</code>):</strong> Combines 4-word signed Word-NAF <code>WasmALU</code> Montgomery reduction, 53-bit exact integer <code>A1492</code> shape calipers, antiparallel <code>5'&rarr;3'</code> / <code>3'&larr;5'</code> DNA duplex pinches (<code>N<sub>&minus;</sub>(&minus;q) == N<sub>+</sub>(q)</code>), fixed-discriminant <code>Q = 1</code> Cayley-torus Morrison&ndash;Lucas (<code>N + 1</code>) and lazy QNR-first Pocklington (<code>N &minus; 1</code>) deterministic proofs, and 3rd-base wobble sibling harvesting (<strong>42.3 proven primes/sec sustained at 1024-bit</strong> in browser JS/WASM).</li>
+  <li><strong>Unified Dual-Label Documentation &amp; Hardware Embodiment (<code>01..06</code> PDFs + <code>07</code> Rosetta <code>S08..S39</code>):</strong> Two-track engineering and exploratory lattice documentation featuring a plain-English &harr; technical systems glossary, <code>Alt+T</code> dual-header UI toggle, and the 3-terminal <code>SOT-VCMA-MTJ</code> dual-thread spintronic hardware architecture (<code>64/109,394</code>).</li>
+</ol>
+
+<p><strong>Deposit Contents Quick-Start (10 Files):</strong></p>
+<ul>
+  <li><code>01</code>&ndash;<code>06</code> (<strong>PDF Suite</strong>): Architecture Hub &amp; Glossary (<code>01</code>), 4-Level Reader&rsquo;s Guide (<code>02</code>), Digital RTL / Bounded FIR / Spintronics ISA (<code>03</code>), Proven Prime Engines &amp; Benchmarks (<code>04</code>), Cross-Domain Chiral Lattice Labs (<code>05</code>), and <code>ZLQ-12</code> Symbolic Bus Spec (<code>06</code>).</li>
+  <li><code>07_DQF_Rosetta_v6.2_S08-S39.txt</code>: Machine-readable ASCII symbolic specification kernel.</li>
+  <li><code>08_Z2_Reversible_Bench_v1.1_Standalone.html</code> &amp; <code>09_DQF_v12.46_Standalone_Prime_Suite.html</code>: Zero-dependency, offline-ready single-file HTML applications (download and open directly in any desktop or mobile browser).</li>
+  <li><code>10_DQF_v12.46_Complete_Modular_Suite_and_Verifiers.zip</code>: Full modular 7-worker web suite, Python CLI verifiers (<code>z2_reversible_bench.py</code>, <code>dqf_ladder_headless.py</code>, <code>dqf6</code>), and source documentation.</li>
+</ul>
+```

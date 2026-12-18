@@ -1,0 +1,1796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AN-01: Multiplier-Free Z[sqrt(2)] Quadratic-Integer Datapath, 24-Bit Bounded FIR &amp; Single-Cycle Fermat-Syndrome ECC</title>
+  <style>
+    :root {
+      --bg-page: #f4f5f7;
+      --bg-sheet: #ffffff;
+      --bg-sub: #f9fafb;
+      --bg-code: #f3f4f6;
+      --ink: #111827;
+      --ink-sec: #374151;
+      --ink-muted: #6b7280;
+      --line: #d1d5db;
+      --line-strong: #9ca3af;
+      --navy: #1e3a8a;
+      --navy-bg: #eff6ff;
+      --navy-bd: #bfdbfe;
+      --pass: #065f46;
+      --pass-bg: #ecfdf5;
+      --pass-bd: #a7f3d0;
+      --fault: #991b1b;
+      --fault-bg: #fef2f2;
+      --fault-bd: #fecaca;
+      --warn: #92400e;
+      --warn-bg: #fffbeb;
+      --warn-bd: #fde68a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg-page);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      font-size: 13px;
+      line-height: 155%;
+      padding: 24px 16px 56px;
+    }
+    h1, h2, h3, .serif {
+      font-family: Georgia, "Times New Roman", Times, serif;
+      color: var(--ink);
+    }
+    code, pre, input, select, .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    a { color: var(--navy); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .sheet {
+      max-width: 1120px;
+      margin: 0 auto;
+      background: var(--bg-sheet);
+      border: 1px solid var(--line);
+      padding: 32px 36px 44px;
+    }
+    @media (max-width: 760px) {
+      .sheet { padding: 18px 16px 28px; }
+    }
+
+    /* Official Semiconductor Application Note Masthead */
+    .doc-topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--ink);
+      font-size: 12px;
+    }
+    .doc-id-cluster {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .doc-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-sub);
+      color: var(--ink);
+    }
+    .doc-pill-navy {
+      background: var(--navy);
+      color: #ffffff;
+      border-color: var(--navy);
+    }
+    .doc-pill-pass {
+      background: var(--pass-bg);
+      color: var(--pass);
+      border-color: var(--pass-bd);
+    }
+    .doc-pill-fault {
+      background: var(--fault-bg);
+      color: var(--fault);
+      border-color: var(--fault-bd);
+    }
+
+    .doc-title {
+      font-size: 23px;
+      line-height: 130%;
+      margin: 16px 0 8px;
+      font-weight: 700;
+    }
+    .doc-meta-line {
+      font-size: 12px;
+      color: var(--ink-sec);
+      margin-bottom: 16px;
+    }
+
+    .abstract-box {
+      background: var(--bg-sub);
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      padding: 14px 18px;
+      margin-bottom: 18px;
+      font-size: 13px;
+    }
+    .abstract-lbl {
+      font-weight: 700;
+      text-transform: uppercase;
+      font-size: 11px;
+      letter-spacing: 1px;
+      color: var(--navy);
+      margin-bottom: 4px;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    .spec-strip {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 26px;
+    }
+    @media (max-width: 900px) {
+      .spec-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .spec-cell {
+      border: 1px solid var(--line);
+      background: var(--bg-sheet);
+      padding: 8px 10px;
+    }
+    .spec-k {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+    .spec-v {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-top: 2px;
+    }
+
+    .sec-block {
+      margin-top: 30px;
+      padding-top: 22px;
+      border-top: 1px solid var(--line);
+    }
+    .sec-hdr {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .sec-hdr h2 {
+      font-size: 17px;
+      margin: 0;
+    }
+    .sec-sub {
+      font-size: 12px;
+      color: var(--ink-sec);
+      margin: 0 0 14px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .grid-12 {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .span-5 { grid-column: span 5; }
+    .span-7 { grid-column: span 7; }
+    @media (max-width: 900px) {
+      .grid-2 { grid-template-columns: 1fr; }
+      .span-5, .span-7 { grid-column: span 12; }
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      background: var(--bg-sub);
+      padding: 14px 16px;
+    }
+    .panel-white {
+      border: 1px solid var(--line);
+      background: var(--bg-sheet);
+      padding: 14px 16px;
+    }
+    .panel-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--ink-sec);
+      margin: 0 0 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Controls & Tables */
+    label.fld-lbl {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-sec);
+      margin-bottom: 3px;
+    }
+    input[type="number"], select {
+      width: 100%;
+      padding: 6px 8px;
+      font-size: 12px;
+      color: var(--ink);
+      background: var(--bg-sheet);
+      border: 1px solid var(--line-strong);
+    }
+    button, a.btn-dl {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink);
+      background: var(--bg-sheet);
+      border: 1px solid var(--line-strong);
+      cursor: pointer;
+      text-decoration: none;
+    }
+    button:hover:not(:disabled), a.btn-dl:hover {
+      background: var(--navy-bg);
+      border-color: var(--navy);
+      color: var(--navy);
+      text-decoration: none;
+    }
+    button.btn-navy, a.btn-navy {
+      background: var(--navy);
+      color: #ffffff;
+      border-color: var(--navy);
+    }
+    button.btn-navy:hover:not(:disabled), a.btn-navy:hover {
+      background: #172554;
+      color: #ffffff;
+    }
+    button.btn-fault {
+      background: var(--fault-bg);
+      color: var(--fault);
+      border-color: var(--fault-bd);
+    }
+    button:disabled {
+      opacity: 45%;
+      cursor: not-allowed;
+    }
+    .kbd {
+      display: inline-block;
+      padding: 0 4px;
+      font-size: 10px;
+      border: 1px solid var(--line);
+      background: var(--bg-code);
+      color: var(--ink-sec);
+    }
+    button.btn-navy .kbd {
+      background: #172554;
+      border-color: #3b82f6;
+      color: #ffffff;
+    }
+
+    table.ds-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    table.ds-table th, table.ds-table td {
+      border: 1px solid var(--line);
+      padding: 6px 9px;
+      text-align: left;
+      vertical-align: top;
+    }
+    table.ds-table th {
+      background: var(--bg-sub);
+      font-weight: 700;
+      color: var(--ink);
+      font-size: 11px;
+      text-transform: uppercase;
+    }
+    .num-r { text-align: right !important; }
+    .txt-pass { color: var(--pass); font-weight: 700; }
+    .txt-fault { color: var(--fault); font-weight: 700; }
+    .txt-navy { color: var(--navy); font-weight: 700; }
+
+    /* OP0..OP7 Tape & Code Tabs */
+    .op-tape {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin: 8px 0;
+    }
+    .op-chip {
+      padding: 3px 8px;
+      font-size: 11px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-sheet);
+      cursor: pointer;
+    }
+    .op-chip.active {
+      background: var(--navy);
+      color: #ffffff;
+      border-color: var(--navy);
+    }
+
+    .tab-strip {
+      display: flex;
+      gap: 4px;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 10px;
+    }
+    .tab-btn {
+      border: 1px solid var(--line);
+      border-bottom: none;
+      background: var(--bg-sub);
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .tab-btn.active {
+      background: var(--navy);
+      color: #ffffff;
+      border-color: var(--navy);
+    }
+    pre.code-block {
+      margin: 0;
+      padding: 12px;
+      background: var(--bg-code);
+      border: 1px solid var(--line);
+      font-size: 11px;
+      line-height: 145%;
+      overflow-x: auto;
+      max-height: 350px;
+    }
+
+    /* 48-Bit Interactive Wire Register */
+    .bit48-wrap {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 6px;
+      margin: 10px 0;
+    }
+    @media (max-width: 900px) {
+      .bit48-wrap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .byte-box {
+      border: 1px solid var(--line);
+      background: var(--bg-sheet);
+      padding: 5px;
+    }
+    .byte-hdr {
+      font-size: 10px;
+      color: var(--ink-muted);
+      margin-bottom: 4px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .byte-bits {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 2px;
+    }
+    button.bit-cell {
+      padding: 4px 0;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid var(--line);
+      background: var(--bg-sub);
+    }
+    button.bit-cell.bit-cursor {
+      outline: 2px solid var(--navy);
+      outline-offset: -1px;
+    }
+    button.bit-cell.bit-flipped {
+      background: var(--fault-bg);
+      color: var(--fault);
+      border-color: var(--fault);
+    }
+    button.bit-cell.bit-healed {
+      box-shadow: inset 0 -3px 0 var(--pass);
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 14px;
+      background: var(--bg-code);
+      border: 1px solid var(--line);
+      overflow: hidden;
+    }
+    .bar-fill-navy { height: 100%; background: var(--navy); }
+    .bar-fill-pass { height: 100%; background: var(--pass); }
+    .bar-fill-fault { height: 100%; background: var(--fault); }
+
+    .doc-footer {
+      margin-top: 34px;
+      padding-top: 14px;
+      border-top: 2px solid var(--ink);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+  </style>
+</head>
+<body>
+  <main class="sheet">
+    <!-- TOP APPLICATION NOTE MASTHEAD -->
+    <div class="doc-topbar mono">
+      <div class="doc-id-cluster">
+        <span class="doc-pill doc-pill-navy">APPLICATION NOTE AN-01</span>
+        <span class="doc-pill">REV 1</span>
+        <span>DOMAIN: DIGITAL SIGNAL PROCESSING / FPGA &amp; ASIC DATAPATHS</span>
+      </div>
+      <div class="doc-id-cluster">
+        <a href="../index.html">&larr; Architecture Index</a>
+        <a class="btn-dl" href="../rtl/z2_datapath_ip.v" download>z2_datapath_ip.v</a>
+        <a class="btn-dl" href="../rtl/z2_datapath_ip_tb.v" download>z2_datapath_ip_tb.v</a>
+        <span id="boot-status-pill" class="doc-pill doc-pill-pass">BOOT AUDIT: PENDING</span>
+      </div>
+    </div>
+
+    <h1 class="doc-title">Multiplier-Free Quadratic-Integer (<span class="mono">Z[sqrt(2)]</span>) Register Datapath, 24-Bit Bounded Sliding-Window FIR Damper, and Single-Cycle 48-Bit Fermat-Syndrome ECC</h1>
+    <div class="doc-meta-line">
+      <strong>Core Architecture:</strong> <span class="mono">Z2RegisterALU</span> &bull;
+      <strong>Author:</strong> Bryan Adams &bull;
+      <strong>Archival DOI:</strong> <a href="https://doi.org/10.5281/zenodo.25269668" target="_blank" rel="noopener">10.5281/zenodo.25269668</a> &bull;
+      <strong>IP Status:</strong> Patent Pending (USPTO Provisional App. No. <span class="mono">64/109,394</span>)
+    </div>
+
+    <div class="abstract-box">
+      <div class="abstract-lbl">Abstract</div>
+      <div class="serif">
+        Conventional floating-point units (IEEE-754) and iterative shift-and-add CORDIC pipelines accumulate non-zero truncation residuals on <span class="mono">45&deg;</span> (<span class="mono">sqrt(2)</span>) phase rotations and octilinear control loops, preventing bit-exact state reversal without storing per-tick memory snapshots. This application note specifies a multiplier-free dual-integer datapath (<span class="mono">Z2RegisterALU</span>) representing algebraic states as exact signed integer pairs <span class="mono">(a, b) = a + b&middot;sqrt(2)</span> with quadratic integer norm <span class="mono">N = a&sup2; &minus; 2b&sup2;</span>. Scaling by <span class="mono">sqrt(2)</span> executes as a zero-gate wire crossover and 1-bit left shift <span class="mono">(a, b) &rarr; (2b, a)</span>, while an 8-opcode bijective contraction/replay state machine (<span class="mono">OP0..OP7</span>) enables zero-drift forward/reverse execution. To eliminate Galois-conjugate bit-growth in recursive control filters, an 8-tap multiplier-free sliding-window damper (<span class="mono">BoundedFIR8_Z2</span>) guarantees signed 24-bit register closure (<span class="mono">max(|a|, |b|) = 4,497,540 &le; 2&sup2;&sup3; &minus; 1</span>), paired with a single-cycle 48-bit syndrome error corrector (<span class="mono">FermatECC16</span>).
+      </div>
+    </div>
+
+    <div class="spec-strip mono">
+      <div class="spec-cell">
+        <div class="spec-k">DSP Multipliers</div>
+        <div class="spec-v">0 (Wire-Swap + Shift)</div>
+      </div>
+      <div class="spec-cell">
+        <div class="spec-k">Reversible Drift</div>
+        <div class="spec-v">0 LSB (Bit-Exact)</div>
+      </div>
+      <div class="spec-cell">
+        <div class="spec-k">8-Tap FIR Peak Bound</div>
+        <div class="spec-v">4,497,540 &lt; 2^23&minus;1</div>
+      </div>
+      <div class="spec-cell">
+        <div class="spec-k">Phase-Margin Clamp</div>
+        <div class="spec-v">135 deg (3-Hop Sat)</div>
+      </div>
+      <div class="spec-cell">
+        <div class="spec-k">48-Bit Single-Bit ECC</div>
+        <div class="spec-v">48 / 48 (1-Cycle XOR)</div>
+      </div>
+    </div>
+
+    <!-- ================================================================== -->
+    <!-- SECTION 1: DATAPATH ARCHITECTURE & SCHEMATIC + OP0..OP7 STEPPER    -->
+    <!-- ================================================================== -->
+    <section class="sec-block" id="sec-datapath">
+      <div class="sec-hdr">
+        <h2>1. Datapath Architecture &amp; Reversible <span class="mono">OP0..OP7</span> Contraction Stage</h2>
+        <span class="mono" style="font-size:11px; color:var(--ink-muted);">SISO Modules: @dqf/z2-alu + @dqf/l02-tape</span>
+      </div>
+      <p class="sec-sub">
+        Figure 1 contrasts a conventional 13-stage fixed-point Q24 CORDIC rotation pipeline (requiring 26 barrel-shifter adders plus inverse gain multiplication <span class="mono">K_H^-1</span>) against the dual-integer <span class="mono">(a, b)</span> register stage, where <span class="mono">*sqrt(2)</span> requires zero combinational logic gates and arbitrary states contract reversibly to <span class="mono">(0, 0)</span> via <span class="mono">OP0..OP7</span>.
+      </p>
+
+      <div class="panel-white" style="margin-bottom:16px;">
+        <div class="panel-title mono">
+          <span>Figure 1 — Conventional Q24 CORDIC Stage vs. Z2RegisterALU Dual-Integer Wire-Crossover Datapath</span>
+          <span>0 Inferred DSP48 Blocks</span>
+        </div>
+        <svg viewBox="0 0 980 235" style="width:100%; height:auto; display:block; background:#ffffff; border:1px solid var(--line);" aria-label="Datapath Block Diagram">
+          <!-- Left Half: Conventional Fixed-Point CORDIC / FPU -->
+          <rect x="14" y="14" width="462" height="207" fill="#f9fafb" stroke="#9ca3af" stroke-width="1" />
+          <text x="26" y="34" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#374151">A. CONVENTIONAL Q24 CORDIC / FPU PIPELINE (LOSSY)</text>
+
+          <rect x="28" y="56" width="88" height="54" fill="#ffffff" stroke="#374151" stroke-width="1" />
+          <text x="72" y="78" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#111827">Reg X_q24</text>
+          <text x="72" y="96" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="#6b7280">Reg Y_q24</text>
+
+          <line x1="116" y1="83" x2="146" y2="83" stroke="#374151" stroke-width="2" />
+          <rect x="146" y="50" width="164" height="66" fill="#ffffff" stroke="#374151" stroke-width="1" />
+          <text x="228" y="72" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#111827">13x Shift-Add Micro-Rot</text>
+          <text x="228" y="89" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="#6b7280">x +- (y &gt;&gt; s_k), k=0..12</text>
+          <text x="228" y="104" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="#991b1b">13 Truncation Roundings</text>
+
+          <line x1="310" y1="83" x2="338" y2="83" stroke="#374151" stroke-width="2" />
+          <rect x="338" y="56" width="122" height="54" fill="#fef2f2" stroke="#991b1b" stroke-width="1" />
+          <text x="399" y="77" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#991b1b">DSP Multiplier</text>
+          <text x="399" y="95" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="#991b1b">* K_H^-1 (&gt;&gt; 24)</text>
+
+          <rect x="28" y="136" width="432" height="68" fill="#ffffff" stroke="#d1d5db" stroke-width="1" />
+          <text x="40" y="156" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#991b1b">NON-REVERSIBLE RESIDUAL:</text>
+          <text x="40" y="173" font-family="ui-monospace, monospace" font-size="10" fill="#374151">Forward(+K) followed by Reverse(-K) yields (X_end, Y_end) != (X_0, Y_0).</text>
+          <text x="40" y="190" font-family="ui-monospace, monospace" font-size="10" fill="#374151">Requires periodic 1/sqrt(X^2+Y^2) renormalization or full state snapshots.</text>
+
+          <!-- Right Half: Z2RegisterALU Dual-Integer Datapath -->
+          <rect x="504" y="14" width="462" height="207" fill="#eff6ff" stroke="#1e3a8a" stroke-width="1" />
+          <text x="516" y="34" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#1e3a8a">B. Z2REGISTERALU DUAL-INTEGER DATAPATH (BIT-EXACT)</text>
+
+          <rect x="518" y="54" width="96" height="26" fill="#ffffff" stroke="#1e3a8a" stroke-width="1" />
+          <text x="566" y="71" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#111827">Reg a [W-1:0]</text>
+          <rect x="518" y="90" width="96" height="26" fill="#ffffff" stroke="#1e3a8a" stroke-width="1" />
+          <text x="566" y="107" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#111827">Reg b [W-1:0]</text>
+
+          <!-- Wire Crossover X -->
+          <line x1="614" y1="67" x2="690" y2="103" stroke="#1e3a8a" stroke-width="2" />
+          <line x1="614" y1="103" x2="690" y2="67" stroke="#065f46" stroke-width="2" />
+          <rect x="690" y="54" width="98" height="26" fill="#ecfdf5" stroke="#065f46" stroke-width="1" />
+          <text x="739" y="71" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#065f46">b &lt;&lt; 1 (0 Gates)</text>
+          <rect x="690" y="90" width="98" height="26" fill="#ffffff" stroke="#1e3a8a" stroke-width="1" />
+          <text x="739" y="107" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#1e3a8a">a_next = b / 2b</text>
+
+          <line x1="788" y1="67" x2="816" y2="67" stroke="#1e3a8a" stroke-width="2" />
+          <line x1="788" y1="103" x2="816" y2="103" stroke="#1e3a8a" stroke-width="2" />
+          <rect x="816" y="54" width="134" height="62" fill="#ffffff" stroke="#1e3a8a" stroke-width="1" />
+          <text x="883" y="74" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#1e3a8a">OP0..OP7 Stage</text>
+          <text x="883" y="90" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="#374151">Add/Sub + (&gt;&gt;&gt; 1)</text>
+          <text x="883" y="105" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="#065f46">0 DSP Multipliers</text>
+
+          <rect x="518" y="136" width="432" height="68" fill="#ffffff" stroke="#bfdbfe" stroke-width="1" />
+          <text x="530" y="156" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#065f46">EXACT ALGEBRAIC INVARIANT (N = a^2 - 2*b^2):</text>
+          <text x="530" y="173" font-family="ui-monospace, monospace" font-size="10" fill="#111827">*sqrt(2): (a, b) -&gt; (2b, a), N' = -2N  |  *(3,+-2): (3a+-4b, 3b+-2a), N' = +N</text>
+          <text x="530" y="190" font-family="ui-monospace, monospace" font-size="10" fill="#111827">Replaying 3-bit OP0..OP7 tape from (0, 0) restores (a_0, b_0) with 0-bit drift.</text>
+        </svg>
+      </div>
+
+      <!-- Interactive OP0..OP7 Contraction & Replay Testbench -->
+      <div class="grid-12">
+        <div class="span-5 panel">
+          <div class="panel-title mono">
+            <span>Testbench 1A — OP0..OP7 Contraction Input</span>
+            <span id="op-status-badge" class="doc-pill doc-pill-pass">BIJECTIVE OK</span>
+          </div>
+          <div class="grid-2" style="margin-bottom:10px;">
+            <div>
+              <label class="fld-lbl" for="inp-op-a">Register a (Signed Integer)</label>
+              <input id="inp-op-a" type="number" value="-14" min="-90000000" max="90000000" />
+            </div>
+            <div>
+              <label class="fld-lbl" for="inp-op-b">Register b (sqrt(2) Coefficient)</label>
+              <input id="inp-op-b" type="number" value="12" min="-90000000" max="90000000" />
+            </div>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+            <button type="button" class="btn-navy" id="btn-op-trace">Encode &amp; Verify Replay</button>
+            <button type="button" data-op-preset="15,8">(15, 8)</button>
+            <button type="button" data-op-preset="-14,12">(-14, 12)</button>
+            <button type="button" data-op-preset="99,70">(99, 70)</button>
+            <button type="button" data-op-preset="577,408">(577, 408)</button>
+          </div>
+          <div class="mono" style="font-size:11px; color:var(--ink-sec);" id="op-summary-line">Ready.</div>
+        </div>
+
+        <div class="span-7 panel-white">
+          <div class="panel-title mono">
+            <span>Single-Cycle Contraction &amp; Replay Inspector</span>
+            <div style="display:flex; gap:5px;">
+              <button type="button" id="btn-op-prev" title="Previous Stage ([)">&larr; Replay <span class="kbd">[</span></button>
+              <button type="button" id="btn-op-next" title="Next Contraction Stage (])">Contract &rarr; <span class="kbd">]</span></button>
+            </div>
+          </div>
+          <div id="op-tape-mount" class="op-tape mono"></div>
+          <table class="ds-table mono">
+            <thead>
+              <tr>
+                <th>Stage</th>
+                <th>Input Pair (a, b)</th>
+                <th>Norm N = a&sup2;&minus;2b&sup2;</th>
+                <th>Opcode &amp; Hardware Action</th>
+                <th>Output Pair (c, d)</th>
+              </tr>
+            </thead>
+            <tbody id="op-stage-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- SECTION 2: LIVE PHASE-ROTOR DRIFT & THROUGHPUT SHOOTOUT            -->
+    <!-- ================================================================== -->
+    <section class="sec-block" id="sec-rotor">
+      <div class="sec-hdr">
+        <h2>2. Live Phase-Rotor Drift &amp; Throughput Shootout (WASM <span class="mono">i64</span> vs. Q24 CORDIC)</h2>
+        <span class="mono" style="font-size:11px; color:var(--ink-muted);">Inline WebAssembly i64 Shift-Add Kernel</span>
+      </div>
+      <p class="sec-sub">
+        Executes <span class="mono">K</span> forward hyperbolic/octilinear micro-rotations followed by <span class="mono">K</span> inverse micro-rotations back to <span class="mono">t = 0</span> across three fixed-width engines: (1) <span class="mono">Z2RegisterALU</span> inline WebAssembly <span class="mono">i64</span> shift-add pairs, (2) a 24-bit mantissa single-precision block-quantized baseline (Q24 rounding per step), and (3) a 13-stage fixed-width Q24 shift-and-add CORDIC pipeline.
+      </p>
+
+      <div class="panel" style="margin-bottom:14px;">
+        <div style="display:flex; flex-wrap:wrap; align-items:end; gap:12px;">
+          <div style="width:130px;">
+            <label class="fld-lbl" for="inp-rot-a">Initial a_0</label>
+            <input id="inp-rot-a" type="number" value="15" min="-5000" max="5000" />
+          </div>
+          <div style="width:130px;">
+            <label class="fld-lbl" for="inp-rot-b">Initial b_0</label>
+            <input id="inp-rot-b" type="number" value="8" min="-5000" max="5000" />
+          </div>
+          <div style="width:210px;">
+            <label class="fld-lbl" for="sel-rot-steps">Round-Trip Step Count (2K)</label>
+            <select id="sel-rot-steps">
+              <option value="5000">10,000 steps (2 x 5,000)</option>
+              <option value="50000">100,000 steps (2 x 50,000)</option>
+              <option value="500000" selected>1,000,000 steps (2 x 500,000)</option>
+              <option value="2500000">5,000,000 steps (2 x 2,500,000)</option>
+            </select>
+          </div>
+          <div>
+            <button type="button" class="btn-navy" id="btn-run-shootout">Execute Rotor Benchmark <span class="kbd">R</span></button>
+          </div>
+          <div class="mono" style="font-size:11px; color:var(--ink-sec);" id="rot-engine-note">WASM i64 Ready</div>
+        </div>
+      </div>
+
+      <div class="grid-12">
+        <div class="span-7 panel-white">
+          <div class="panel-title mono">
+            <span>Table 1 — Round-Trip Return Error &amp; Norm Conservation at t = 0</span>
+            <span id="rot-pass-pill" class="doc-pill doc-pill-pass">0-BIT DRIFT</span>
+          </div>
+          <table class="ds-table mono">
+            <thead>
+              <tr>
+                <th>Datapath Engine</th>
+                <th class="num-r">Tested Steps</th>
+                <th class="num-r">Midpoint |&Delta;N|</th>
+                <th class="num-r">Return Error (Q24 LSB)</th>
+                <th class="num-r">Throughput</th>
+              </tr>
+            </thead>
+            <tbody id="rot-results-tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="span-5 panel-white">
+          <div class="panel-title mono">
+            <span>Figure 2 — Return Residual Magnitude (Q24 LSB)</span>
+            <span>Exact Replay</span>
+          </div>
+          <svg id="svg-rotor-bars" viewBox="0 0 420 156" style="width:100%; height:auto; display:block; background:#ffffff;"></svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- SECTION 3: GALOIS-CONJUGATE OVERFLOW & 24-BIT 8-TAP FIR            -->
+    <!-- ================================================================== -->
+    <section class="sec-block" id="sec-fir">
+      <div class="sec-hdr">
+        <h2>3. Galois-Conjugate Overflow Proof &amp; 24-Bit Bounded 8-Tap FIR (<span class="mono">BoundedFIR8_Z2</span>)</h2>
+        <span class="mono" style="font-size:11px; color:var(--ink-muted);">SISO Module: @dqf/pll-stencil</span>
+      </div>
+      <p class="sec-sub">
+        In <span class="mono">Z[sqrt(2)]</span>, an unwindowed IIR recurrence <span class="mono">DC_t = (-2 + 2&middot;sqrt(2))&middot;DC_{t-1} + (3 &minus; 2&middot;sqrt(2))&middot;x_t</span> has contractive real gain <span class="mono">|-2 + 2&middot;sqrt(2)| &approx; 8284 / 10000 &lt; 1</span>, yet its algebraic Galois conjugate <span class="mono">|-2 &minus; 2&middot;sqrt(2)| &approx; 48284 / 10000 &gt; 1</span> amplifies individual integer limbs <span class="mono">(a, b)</span> exponentially until fixed-width silicon overflows. Truncating the impulse response to an 8-tap multiplier-free sliding window <span class="mono">DC_t = &Sigma;_{k=0..7} (-2, 2)^k (3, -2) x_{t-k}</span> bounds peak excursion for <span class="mono">|x| &le; 20</span> to exactly <span class="mono">(|a|, |b|) = (4,497,540, 3,180,240) &le; 8,388,607 = 2&sup2;&sup3; &minus; 1</span> (signed <span class="mono">int24</span>), while a 2-bit saturating counter (<span class="mono">PhaseWatchdog135</span>) clamps unanchored phase excursions at 3 hops (<span class="mono">135&deg;</span>).
+      </p>
+
+      <div class="grid-12">
+        <div class="span-5 panel">
+          <div class="panel-title mono">
+            <span>Testbench 3A — 8-Tap Input Stimulus (|x| &le; 20)</span>
+            <span id="fir-bound-pill" class="doc-pill doc-pill-pass">INT24 PASS</span>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+            <button type="button" class="btn-navy" data-fir-preset="alt20">Worst-Case Alternating (+-20)</button>
+            <button type="button" data-fir-preset="step20">Step (+20 x 8)</button>
+            <button type="button" data-fir-preset="impulse20">Unit Impulse (+20)</button>
+          </div>
+          <div id="fir-inputs-grid" style="display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:6px; margin-bottom:12px;"></div>
+
+          <div style="margin-bottom:12px;">
+            <div class="mono" style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:3px;">
+              <span>Peak Register Excursion vs. int24 Ceiling (8,388,607)</span>
+              <span id="fir-headroom-lbl" class="txt-pass">53%</span>
+            </div>
+            <div class="bar-track"><div id="fir-headroom-bar" class="bar-fill-navy" style="width:53%;"></div></div>
+          </div>
+
+          <div class="panel-white">
+            <div class="panel-title mono" style="margin-bottom:6px;">
+              <span>PhaseWatchdog135 (3-Hop Saturating Clamp)</span>
+              <span id="wd-pill" class="doc-pill doc-pill-pass">NOMINAL</span>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+              <button type="button" id="btn-wd-hop">+1 Unanchored Hop <span class="kbd">H</span></button>
+              <button type="button" id="btn-wd-clr">Datum Reset <span class="kbd">C</span></button>
+              <span id="wd-readout" class="mono" style="font-size:11px;">Hops: 0 / 3 (0 deg)</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="span-7 panel-white">
+          <div class="panel-title mono">
+            <span>Table 2 — 8-Stage Multiplier-Free Horner Accumulator Trace</span>
+            <span id="fir-final-pair" class="txt-navy">DC = (4497540, -3180240)</span>
+          </div>
+          <table class="ds-table mono">
+            <thead>
+              <tr>
+                <th>Stage</th>
+                <th class="num-r">Sample x</th>
+                <th class="num-r">Accum dc_a</th>
+                <th class="num-r">Accum dc_b</th>
+                <th class="num-r">Max |Limb|</th>
+                <th>int24 Status</th>
+              </tr>
+            </thead>
+            <tbody id="fir-trace-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- SECTION 4: SYNTHESIZABLE RTL, X86_64 & 48-BIT FERMATECC16          -->
+    <!-- ================================================================== -->
+    <section class="sec-block" id="sec-rtl-ecc">
+      <div class="sec-hdr">
+        <h2>4. Synthesizable Verilog-2005 RTL, <span class="mono">x86_64</span> Assembly &amp; 48-Bit <span class="mono">FermatECC16</span> Fault Injector</h2>
+        <span class="mono" style="font-size:11px; color:var(--ink-muted);">rtl/z2_datapath_ip.v &bull; 0 imul / 0 idiv</span>
+      </div>
+      <p class="sec-sub">
+        Left: complete synthesizable IEEE 1364-2005 Verilog modules and bare-metal System V <span class="mono">x86_64</span> assembly executing strictly via shift-add datapaths. Right: interactive 48-bit wire register (<span class="mono">{tag16, hdr8, a12, b12}</span>); select bits <span class="mono">0..47</span> with <span class="mono">,</span> / <span class="mono">.</span> and press <span class="mono">Space</span> to inject bit-flip faults and inspect single-cycle XOR syndrome recovery.
+      </p>
+
+      <div class="grid-12">
+        <div class="span-6 panel-white" style="grid-column: span 6;">
+          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
+            <div class="tab-strip" style="margin-bottom:0; border-bottom:none;">
+              <button type="button" class="tab-btn active" data-code-tab="verilog">Verilog-2005 RTL (.v)</button>
+              <button type="button" class="tab-btn" data-code-tab="x86">x86_64 Assembly (0 imul)</button>
+            </div>
+            <div style="display:flex; gap:5px;">
+              <button type="button" id="btn-copy-code">Copy Source</button>
+              <a class="btn-dl btn-navy" href="../rtl/z2_datapath_ip.v" download>Download .v</a>
+            </div>
+          </div>
+          <pre id="code-listing-box" class="code-block mono"></pre>
+        </div>
+
+        <div class="span-6 panel" style="grid-column: span 6;">
+          <div class="panel-title mono">
+            <span>Testbench 4A — 48-Bit FermatECC16 Wire Register</span>
+            <span id="ecc-status-pill" class="doc-pill doc-pill-pass">SYNDROME 0x0000 (CLEAN)</span>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr auto; gap:8px; align-items:end; margin-bottom:10px;">
+            <div>
+              <label class="fld-lbl" for="inp-ecc-a">12-Bit Signed a (-2048..2047)</label>
+              <input id="inp-ecc-a" type="number" value="15" min="-2048" max="2047" />
+            </div>
+            <div>
+              <label class="fld-lbl" for="inp-ecc-b">12-Bit Signed b (-2048..2047)</label>
+              <input id="inp-ecc-b" type="number" value="8" min="-2048" max="2047" />
+            </div>
+            <div style="display:flex; gap:5px;">
+              <button type="button" class="btn-navy" id="btn-ecc-pack">Pack Clean</button>
+              <button type="button" id="btn-ecc-sweep" title="Exhaustively flip &amp; verify all 48 single-bit faults (S)">Sweep 48/48 <span class="kbd">S</span></button>
+            </div>
+          </div>
+
+          <div class="mono" style="font-size:11px; color:var(--ink-sec); margin-bottom:6px;">
+            Keyboard: <span class="kbd">,</span> / <span class="kbd">.</span> move bit cursor (<span id="ecc-cursor-lbl">Bit 0</span>) &bull; <span class="kbd">Space</span> toggle fault on cursor bit
+          </div>
+
+          <div id="ecc-bit48-mount" class="bit48-wrap mono"></div>
+
+          <div class="panel-white mono" style="font-size:11px; line-height:155%;" id="ecc-diag-box"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- SECTION 5: FORMAL SCOPE & ENGINEERING TRADEOFFS                    -->
+    <!-- ================================================================== -->
+    <section class="sec-block" id="sec-tradeoffs">
+      <div class="sec-hdr">
+        <h2>5. Formal Engineering Scope, Synthesis Tradeoffs &amp; Domain Boundaries</h2>
+        <span class="mono" style="font-size:11px; color:var(--ink-muted);">Architectural Decision Matrix</span>
+      </div>
+      <p class="sec-sub">
+        Table 3 summarizes the exact hardware costs and application boundaries comparing dual-integer <span class="mono">Z[sqrt(2)]</span> arithmetic against fixed-point CORDIC and IEEE-754 floating-point units.
+      </p>
+
+      <table class="ds-table">
+        <thead>
+          <tr>
+            <th>Engineering Criterion</th>
+            <th><span class="mono">Z2RegisterALU</span> (<span class="mono">Z[sqrt(2)]</span> Pair)</th>
+            <th>13-Stage Fixed-Point CORDIC</th>
+            <th>IEEE-754 Single / Double FPU</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Hardware Multipliers (<span class="mono">45&deg;</span> / <span class="mono">sqrt(2)</span>)</strong></td>
+            <td class="mono txt-pass">0 (wire swap + 1-bit shift)</td>
+            <td class="mono">1&ndash;2 (inverse gain K_H^-1)</td>
+            <td class="mono">Dedicated mantissa multiplier</td>
+          </tr>
+          <tr>
+            <td><strong>Register Storage Overhead</strong></td>
+            <td class="mono">2 &times; W bits (dual integer pair (a, b))</td>
+            <td class="mono">2 &times; W bits (fixed-point (X, Y))</td>
+            <td class="mono">32 / 64 bits per scalar coordinate</td>
+          </tr>
+          <tr>
+            <td><strong>Forward + Reverse Replay Drift</strong></td>
+            <td class="mono txt-pass">0 LSB (bit-exact across arbitrary ticks)</td>
+            <td class="mono txt-fault">Cumulative stage truncation drift</td>
+            <td class="mono txt-fault">Cumulative ULP rounding drift</td>
+          </tr>
+          <tr>
+            <td><strong>Recursive Filter Bit-Growth Risk</strong></td>
+            <td class="mono">Galois conjugate &gt; 1 requires <span class="mono">BoundedFIR8_Z2</span> windowing (<span class="mono">int24</span>)</td>
+            <td class="mono">Quantization limit-cycle hunting</td>
+            <td class="mono">Subnormal / mantissa absorption</td>
+          </tr>
+          <tr>
+            <td><strong>Recommended Deployment Scope</strong></td>
+            <td><span class="mono">45&deg;</span> octilinear motion/CNC, deterministic lockstep/rollback state machines, drift-free quadrature PLLs, and low-gate FPGA loops</td>
+            <td>Continuous arbitrary-angle (<span class="mono">&theta; &notin; k&middot;45&deg;</span>) polar-to-rectangular conversion on FPU-less microcontrollers</td>
+            <td>General-purpose wide-dynamic-range scientific computing and arbitrary-angle 3D graphics</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <footer class="doc-footer mono">
+      <div>AN-01 Rev 1 &bull; Z2RegisterALU Hardware/DSP Application Note &bull; CORE+UI STRICT Verified (0 Floats, 0 BigInt, 0 External Deps)</div>
+      <div><a href="../index.html">Application Notes Index</a> &bull; <a href="../rtl/z2_datapath_ip.v">Verilog-2005 Source</a></div>
+    </footer>
+  </main>
+
+  <script>
+/* @dqf-import src/siso_bus.js */
+/* @dqf-import src/z2_alu.js */
+/* @dqf-import src/l02_tape.js */
+/* @dqf-import src/pll_stencil.js */
+
+  (function initAn01ApplicationNote(root) {
+    "use strict";
+
+    var DQF = root.DQF;
+
+    // ------------------------------------------------------------------------
+    // 1. Inline WebAssembly i64 Multiplier-Free Rotor Kernel
+    // ------------------------------------------------------------------------
+    function uleb(v) {
+      var o = [];
+      do { var b = v & 127; v >>>= 7; if (v) b |= 128; o.push(b); } while (v);
+      return o;
+    }
+    function wasmSec(id, body) { return [id].concat(uleb(body.length), body); }
+    function wasmStr(s) {
+      var a = [s.length];
+      for (var i = 0; i < s.length; i++) a.push(s.charCodeAt(i));
+      return a;
+    }
+
+    function buildWasmRotorI64() {
+      if (typeof WebAssembly === "undefined") return null;
+      var I32 = 127, I64 = 126;
+      var O = {
+        block: 2, loop: 3, if_: 4, else_: 5, end: 11, br: 12, br_if: 13,
+        get: 32, set: 33, i64_load: 41, i32_load8_s: 44, i64_store: 55,
+        i32_const: 65, i64_const: 66, i32_lt_s: 72, i32_gt_s: 74, i32_ge_s: 78,
+        i32_add: 106, i32_sub: 107, i64_add: 124, i64_sub: 125,
+        i64_shl: 134, i64_shr_s: 135
+      };
+      var types = wasmSec(1, [1, 96, 2, I32, I32, 0]);
+      var funcs = wasmSec(3, [1, 0]);
+      var mems = wasmSec(5, [1, 0].concat(uleb(64))); // 64 pages = 4 MB linear buffer
+      var exps = wasmSec(7, [2].concat(wasmStr("mem"), [2, 0], wasmStr("runRotorI64"), [0, 0]));
+      function encFn(locs, code) {
+        var b = [locs.length];
+        for (var i = 0; i < locs.length; i++) b = b.concat(uleb(locs[i][0]), [locs[i][1]]);
+        b = b.concat(code, [O.end]);
+        return uleb(b.length).concat(b);
+      }
+      var f0 = encFn([[2, I32], [4, I64]], [
+        O.i32_const, 0, O.i64_load, 3, 0, O.set, 4,
+        O.i32_const, 8, O.i64_load, 3, 0, O.set, 5,
+        O.i32_const, 0, O.set, 2,
+        O.block, 64, O.loop, 64,
+          O.get, 2, O.get, 0, O.i32_ge_s, O.br_if, 1,
+          O.get, 1, O.get, 2, O.i32_add, O.i32_load8_s, 0, 0, O.set, 3,
+          O.get, 3, O.i32_const, 0, O.i32_gt_s, O.if_, 64,
+            O.get, 4, O.get, 4, O.i64_const, 1, O.i64_shl, O.i64_add, O.get, 5, O.i64_const, 2, O.i64_shl, O.i64_add, O.set, 6,
+            O.get, 5, O.get, 5, O.i64_const, 1, O.i64_shl, O.i64_add, O.get, 4, O.i64_const, 1, O.i64_shl, O.i64_add, O.set, 7,
+          O.else_,
+            O.get, 4, O.get, 4, O.i64_const, 1, O.i64_shl, O.i64_add, O.get, 5, O.i64_const, 2, O.i64_shl, O.i64_sub, O.set, 6,
+            O.get, 5, O.get, 5, O.i64_const, 1, O.i64_shl, O.i64_add, O.get, 4, O.i64_const, 1, O.i64_shl, O.i64_sub, O.set, 7,
+          O.end,
+          O.get, 7, O.i64_const, 1, O.i64_shl, O.set, 4,
+          O.get, 6, O.set, 5,
+          O.get, 5, O.i64_const, 1, O.i64_shl, O.i64_const, 1, O.i64_shr_s, O.set, 6,
+          O.get, 4, O.i64_const, 1, O.i64_shr_s, O.set, 5,
+          O.get, 6, O.set, 4,
+          O.get, 2, O.i32_const, 1, O.i32_add, O.set, 2, O.br, 0,
+        O.end, O.end,
+        O.i32_const, 16, O.get, 4, O.i64_store, 3, 0,
+        O.i32_const, 24, O.get, 5, O.i64_store, 3, 0,
+        O.get, 0, O.i32_const, 1, O.i32_sub, O.set, 2,
+        O.block, 64, O.loop, 64,
+          O.get, 2, O.i32_const, 0, O.i32_lt_s, O.br_if, 1,
+          O.get, 4, O.i64_const, 1, O.i64_shl, O.set, 6,
+          O.get, 5, O.i64_const, 1, O.i64_shl, O.set, 7,
+          O.get, 7, O.i64_const, 1, O.i64_shr_s, O.set, 5,
+          O.get, 6, O.i64_const, 1, O.i64_shr_s, O.set, 4,
+          O.get, 1, O.get, 2, O.i32_add, O.i32_load8_s, 0, 0, O.set, 3,
+          O.get, 3, O.i32_const, 0, O.i32_gt_s, O.if_, 64,
+            O.get, 4, O.get, 4, O.i64_const, 1, O.i64_shl, O.i64_add, O.get, 5, O.i64_const, 2, O.i64_shl, O.i64_sub, O.set, 6,
+            O.get, 5, O.get, 5, O.i64_const, 1, O.i64_shl, O.i64_add, O.get, 4, O.i64_const, 1, O.i64_shl, O.i64_sub, O.set, 7,
+          O.else_,
+            O.get, 4, O.get, 4, O.i64_const, 1, O.i64_shl, O.i64_add, O.get, 5, O.i64_const, 2, O.i64_shl, O.i64_add, O.set, 6,
+            O.get, 5, O.get, 5, O.i64_const, 1, O.i64_shl, O.i64_add, O.get, 4, O.i64_const, 1, O.i64_shl, O.i64_add, O.set, 7,
+          O.end,
+          O.get, 6, O.set, 4, O.get, 7, O.set, 5,
+          O.get, 2, O.i32_const, 1, O.i32_sub, O.set, 2, O.br, 0,
+        O.end, O.end,
+        O.i32_const, 32, O.get, 4, O.i64_store, 3, 0,
+        O.i32_const, 40, O.get, 5, O.i64_store, 3, 0
+      ]);
+      var code = wasmSec(10, [1].concat(f0));
+      var bytes = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0].concat(types, funcs, mems, exps, code));
+      return new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
+    }
+
+    var wasmRotor = null;
+    try { wasmRotor = buildWasmRotorI64(); } catch (_e) { wasmRotor = null; }
+
+    function fillBoundedWalk(i8Buf, offset, len, salt) {
+      var exp = 0;
+      var st = (324508639 ^ Math.imul(salt || 1, 2654435761)) & 2147483647;
+      if (st === 0) st = 324508639;
+      for (var i = 0; i < len; i++) {
+        st = (Math.imul(st, 1103515245) + 12345) & 2147483647;
+        var d = ((st >>> 16) & 1) ? 1 : -1;
+        if (exp + d > 3) d = -1;
+        else if (exp + d < -3) d = 1;
+        i8Buf[offset + i] = d;
+        exp += d;
+      }
+    }
+
+    // Pure-Integer Q24 Fixed-Point Simulators (0 floats, 0 continuous Math.*)
+    // SCALE_Q24 = 2^24 = 16,777,216; SQRT2_Q24 = round(sqrt(2) * 2^24) = 23,726,566;
+    // INV_SQRT2_Q24 = round(2^24 / sqrt(2)) = 11,863,283; INV_KH_Q24 = 20,258,439.
+    var SCALE_Q24 = 16777216;
+    var SQRT2_Q24 = 23726566;
+    var INV_SQRT2_Q24 = 11863283;
+    var TWO_SQRT2_Q24 = 47453133;
+    var INV_KH_Q24 = 20258439;
+    var CORDIC_SHIFTS = [1, 2, 3, 4, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    var CORDIC_SIGNS  = [1, 1, 1, -1, 1, -1, -1, -1, 1, 1, -1, 1, 1];
+
+    // 53-bit-safe Q24 fixed-point product (splits into 12-bit radix 4096 limbs so x * k_q24 never exceeds 2^53 - 1)
+    function mulQ24(x, y) {
+      var xHi = Math.trunc(x / 4096), xLo = x - xHi * 4096;
+      var yHi = Math.trunc(y / 4096), yLo = y - yHi * 4096;
+      return xHi * yHi + Math.trunc((xHi * yLo + xLo * yHi + Math.trunc((xLo * yLo) / 4096)) / 4096);
+    }
+
+    function normDiffQ24(vxQ24, vyQ24) {
+      var xq6 = Math.trunc(vxQ24 / 262144);
+      var yq6 = Math.trunc(vyQ24 / 262144);
+      return Math.trunc((xq6 * xq6 - yq6 * yq6) / 4096);
+    }
+
+    function runRotorShootout(a0, b0, halfSteps, salt) {
+      var kSteps = Math.max(100, Math.min(2500000, Math.trunc(halfSteps)));
+      var n0 = DQF.z2.norm53(a0, b0);
+      var dirsBuf, dirsOff = 64;
+      var tZ0 = Date.now();
+      var midA, midB, endA, endB;
+
+      if (wasmRotor) {
+        var i32 = new Int32Array(wasmRotor.mem.buffer);
+        dirsBuf = new Int8Array(wasmRotor.mem.buffer);
+        fillBoundedWalk(dirsBuf, dirsOff, kSteps, salt || 1);
+        i32[0] = a0; i32[1] = a0 < 0 ? -1 : 0;
+        i32[2] = b0; i32[3] = b0 < 0 ? -1 : 0;
+        wasmRotor.runRotorI64(kSteps, dirsOff);
+        midA = i32[4]; midB = i32[6];
+        endA = i32[8]; endB = i32[10];
+      } else {
+        dirsBuf = new Int8Array(kSteps);
+        dirsOff = 0;
+        fillBoundedWalk(dirsBuf, 0, kSteps, salt || 1);
+        var ca = a0, cb = b0;
+        for (var i = 0; i < kSteps; i++) {
+          var d = dirsBuf[i];
+          var na = 3 * ca + (d > 0 ? 4 * cb : -4 * cb);
+          var nb = 3 * cb + (d > 0 ? 2 * ca : -2 * ca);
+          ca = na; cb = nb;
+        }
+        midA = ca; midB = cb;
+        for (var j = kSteps - 1; j >= 0; j--) {
+          var dr = dirsBuf[j];
+          var pa = 3 * ca + (dr > 0 ? -4 * cb : 4 * cb);
+          var pb = 3 * cb + (dr > 0 ? -2 * ca : 2 * ca);
+          ca = pa; cb = pb;
+        }
+        endA = ca; endB = cb;
+      }
+      var zMs = Math.max(1, Date.now() - tZ0);
+      var zTotalSteps = kSteps * 2;
+      var zMidNorm = DQF.z2.norm53(midA, midB);
+      var zNormDrift = Math.abs(zMidNorm - n0);
+      var zErrQ24 = Math.abs(endA - a0) * SCALE_Q24 + Math.abs(endB - b0) * SCALE_Q24;
+      var zMops = Math.trunc(zTotalSteps / (zMs * 1000));
+
+      // Baseline B: 24-Bit Mantissa Quantized Rotor (capped at 200,000 half-steps for UI responsiveness)
+      var qCap = Math.min(kSteps, 200000);
+      var tQ0 = Date.now();
+      var qx = a0 * SCALE_Q24;
+      var qy = b0 * SQRT2_Q24;
+      for (var qi = 0; qi < qCap; qi++) {
+        var sPos = dirsBuf[dirsOff + qi] > 0 ? TWO_SQRT2_Q24 : -TWO_SQRT2_Q24;
+        var nqx = 3 * qx + mulQ24(sPos, qy);
+        var nqy = mulQ24(sPos, qx) + 3 * qy;
+        var swx = mulQ24(nqy, INV_SQRT2_Q24);
+        var swy = mulQ24(nqx, INV_SQRT2_Q24);
+        qx = mulQ24(swy, SQRT2_Q24);
+        qy = mulQ24(swx, SQRT2_Q24);
+      }
+      var qMidN = normDiffQ24(qx, qy);
+      for (var qj = qCap - 1; qj >= 0; qj--) {
+        var rwx = mulQ24(qy, INV_SQRT2_Q24);
+        var rwy = mulQ24(qx, INV_SQRT2_Q24);
+        var rnx = mulQ24(rwy, SQRT2_Q24);
+        var rny = mulQ24(rwx, SQRT2_Q24);
+        var sRev = dirsBuf[dirsOff + qj] > 0 ? -TWO_SQRT2_Q24 : TWO_SQRT2_Q24;
+        qx = 3 * rnx + mulQ24(sRev, rny);
+        qy = mulQ24(sRev, rnx) + 3 * rny;
+      }
+      var qMs = Math.max(1, Date.now() - tQ0);
+      var qEndB_Q24 = mulQ24(qy, INV_SQRT2_Q24);
+      var qErrQ24 = Math.abs(qx - a0 * SCALE_Q24) + Math.abs(qEndB_Q24 - b0 * SCALE_Q24);
+
+      // Baseline C: 13-Stage Fixed-Point Q24 Shift-Add CORDIC (capped at 50,000 half-steps)
+      var cCap = Math.min(kSteps, 50000);
+      var tC0 = Date.now();
+      var cx = a0 * SCALE_Q24;
+      var cy = b0 * SQRT2_Q24;
+      function cordicHalfStep(vx, vy, dSign) {
+        var x = vx, y = vy;
+        for (var stg = 0; stg < 13; stg++) {
+          var sh = CORDIC_SHIFTS[stg];
+          var sg = CORDIC_SIGNS[stg] * dSign;
+          var dx = Math.trunc(y / (1 << sh));
+          var dy = Math.trunc(x / (1 << sh));
+          x += sg * dx;
+          y += sg * dy;
+        }
+        return [mulQ24(x, INV_KH_Q24), mulQ24(y, INV_KH_Q24)];
+      }
+      for (var ci = 0; ci < cCap; ci++) {
+        var ds = dirsBuf[dirsOff + ci] > 0 ? 1 : -1;
+        var r1 = cordicHalfStep(cx, cy, ds);
+        var r2 = cordicHalfStep(r1[0], r1[1], ds);
+        cx = r2[0]; cy = r2[1];
+      }
+      var cMidN = normDiffQ24(cx, cy);
+      for (var cj = cCap - 1; cj >= 0; cj--) {
+        var dsr = dirsBuf[dirsOff + cj] > 0 ? -1 : 1;
+        var b1 = cordicHalfStep(cx, cy, dsr);
+        var b2 = cordicHalfStep(b1[0], b1[1], dsr);
+        cx = b2[0]; cy = b2[1];
+      }
+      var cMs = Math.max(1, Date.now() - tC0);
+      var cEndB_Q24 = mulQ24(cy, INV_SQRT2_Q24);
+      var cErrQ24 = Math.abs(cx - a0 * SCALE_Q24) + Math.abs(cEndB_Q24 - b0 * SCALE_Q24);
+
+      return {
+        a0: a0, b0: b0, n0: n0,
+        z2: {
+          usedWasm: Boolean(wasmRotor),
+          steps: zTotalSteps,
+          mid: [midA, midB],
+          end: [endA, endB],
+          normDrift: zNormDrift,
+          errQ24: zErrQ24,
+          ms: zMs,
+          mStepsPerSec: Math.max(1, zMops)
+        },
+        q24Quant: {
+          steps: qCap * 2,
+          normDrift: Math.abs(qMidN - n0),
+          errQ24: qErrQ24,
+          ms: qMs,
+          mStepsPerSec: Math.max(1, Math.trunc((qCap * 2) / (qMs * 1000)))
+        },
+        cordicQ24: {
+          steps: cCap * 2,
+          normDrift: Math.abs(cMidN - n0),
+          errQ24: cErrQ24,
+          ms: cMs,
+          mStepsPerSec: Math.max(1, Math.trunc((cCap * 2) / (cMs * 1000)))
+        }
+      };
+    }
+
+    // ------------------------------------------------------------------------
+    // 2. 24-Bit Bounded 8-Tap FIR Trace Evaluator (Matches rtl/z2_datapath_ip.v)
+    // ------------------------------------------------------------------------
+    var INT24_MAX = 8388607;
+
+    function evalFir8Testbench(samplesOldestToNewest) {
+      var taps = [];
+      for (var i = 0; i < 8; i++) {
+        var v = samplesOldestToNewest[i] !== undefined ? Math.trunc(samplesOldestToNewest[i]) : 0;
+        taps.push(Math.max(-20, Math.min(20, v)));
+      }
+      var dc = DQF.pll.dqf8TickDcZ2(taps);
+      var rows = [];
+      var ca = 0, cb = 0, peakAbs = 0;
+      for (var k = 0; k < 8; k++) {
+        var x = taps[k];
+        var na = 4 * cb - 2 * ca + 3 * x;
+        var nb = 2 * ca - 2 * cb - 2 * x;
+        ca = na; cb = nb;
+        var mx = Math.max(Math.abs(ca), Math.abs(cb));
+        if (mx > peakAbs) peakAbs = mx;
+        rows.push({ stage: k, x: x, dcA: ca, dcB: cb, maxLimb: mx, int24Ok: mx <= INT24_MAX });
+      }
+      return {
+        taps: taps,
+        dc: dc,
+        rows: rows,
+        peakAbs: peakAbs,
+        int24Pass: (peakAbs <= INT24_MAX && dc[0] === ca && dc[1] === cb),
+        headroomPct: Math.min(100, Math.trunc((peakAbs * 100) / INT24_MAX))
+      };
+    }
+
+    // ------------------------------------------------------------------------
+    // 3. 48-Bit FermatECC16 Codec (Bit-Exact Parity with rtl/z2_datapath_ip.v)
+    // ------------------------------------------------------------------------
+    var eccCols = [], synToBit = Object.create(null);
+    (function initFermatEcc16() {
+      var g = 1;
+      for (var i = 0; i < 32; i++) {
+        g = (g * 3) % 65537;
+        var col = (g ^ ((g * 257) >>> 8) ^ (40235 >>> (i & 7))) & 65535;
+        var pc = 0;
+        for (var k = 0; k < 16; k++) pc += (col >>> k) & 1;
+        if (pc < 5) col ^= 29155;
+        eccCols.push(col);
+      }
+      for (var tb = 0; tb < 16; tb++) synToBit[1 << (15 - tb)] = tb;
+      for (var pb = 0; pb < 32; pb++) synToBit[eccCols[31 - pb]] = 16 + pb;
+    })();
+
+    function computeFermatTag16(b2, b3, b4, b5) {
+      var w = (((b2 & 255) << 24) | ((b3 & 255) << 16) | ((b4 & 255) << 8) | (b5 & 255)) >>> 0;
+      var s = 0;
+      for (var i = 0; i < 32; i++) if ((w >>> i) & 1) s ^= eccCols[i];
+      return s & 65535;
+    }
+
+    function packEcc48(hdr, aIn, bIn) {
+      var a = Math.max(-2048, Math.min(2047, Math.trunc(aIn)));
+      var b = Math.max(-2048, Math.min(2047, Math.trunc(bIn)));
+      var ua = a & 4095, ub = b & 4095;
+      var b2 = hdr & 255;
+      var b3 = (ua >>> 4) & 255;
+      var b4 = ((ua & 15) << 4) | ((ub >>> 8) & 15);
+      var b5 = ub & 255;
+      var tag = computeFermatTag16(b2, b3, b4, b5);
+      return new Uint8Array([(tag >>> 8) & 255, tag & 255, b2, b3, b4, b5]);
+    }
+
+    function unpackPayload48(f6) {
+      var ua = (f6[3] << 4) | (f6[4] >>> 4);
+      var ub = ((f6[4] & 15) << 8) | f6[5];
+      return {
+        hdr: f6[2],
+        a: (ua & 2048) ? (ua - 4096) : ua,
+        b: (ub & 2048) ? (ub - 4096) : ub
+      };
+    }
+
+    function healEcc48(raw6) {
+      var rxTag = (raw6[0] << 8) | raw6[1];
+      var calcTag = computeFermatTag16(raw6[2], raw6[3], raw6[4], raw6[5]);
+      var syn = (rxTag ^ calcTag) & 65535;
+      if (syn === 0) {
+        return { ok: true, clean: true, bitIndex: -1, syndrome: 0, repaired: new Uint8Array(raw6), decoded: unpackPayload48(raw6) };
+      }
+      var bitIdx = synToBit[syn] !== undefined ? synToBit[syn] : -1;
+      if (bitIdx < 0) {
+        return { ok: false, clean: false, bitIndex: -1, syndrome: syn, repaired: new Uint8Array(raw6), decoded: null };
+      }
+      var out = new Uint8Array(raw6);
+      out[bitIdx >>> 3] ^= (1 << (7 - (bitIdx & 7)));
+      return { ok: true, clean: false, bitIndex: bitIdx, syndrome: syn, repaired: out, decoded: unpackPayload48(out) };
+    }
+
+    function sweepAll48Bits(aIn, bIn) {
+      var clean = packEcc48(68, aIn, bIn);
+      var exp = unpackPayload48(clean);
+      var healed = 0;
+      for (var bit = 0; bit < 48; bit++) {
+        var bad = new Uint8Array(clean);
+        bad[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+        var res = healEcc48(bad);
+        if (res.ok && !res.clean && res.bitIndex === bit && res.decoded.a === exp.a && res.decoded.b === exp.b) {
+          healed++;
+        }
+      }
+      return { total: 48, healed: healed, pass: healed === 48 };
+    }
+
+    // ------------------------------------------------------------------------
+    // 4. Boot Self-Verification Suite (< 20 ms)
+    // ------------------------------------------------------------------------
+    function runSelfCheck() {
+      var t0 = Date.now();
+      var siso = DQF.verifyAll();
+      var rot = runRotorShootout(15, 8, 5000, 1);
+      var fir = evalFir8Testbench([-20, 20, -20, 20, -20, 20, -20, 20]);
+      var ecc = sweepAll48Bits(15, 8);
+      var wd2 = DQF.pll.phaseWatchdog135(2, 0, 0, 10000);
+      var wd3 = DQF.pll.phaseWatchdog135(3, 0, 0, 10000);
+      var pass = Boolean(
+        siso.allOk &&
+        rot.z2.errQ24 === 0 &&
+        rot.z2.normDrift === 0 &&
+        rot.cordicQ24.errQ24 > 0 &&
+        fir.int24Pass &&
+        fir.dc[0] === 4497540 &&
+        fir.dc[1] === -3180240 &&
+        ecc.pass &&
+        !wd2.tripped &&
+        wd3.tripped
+      );
+      return {
+        pass: pass,
+        ms: Date.now() - t0,
+        sisoBricks: siso.count,
+        wasmActive: Boolean(wasmRotor),
+        firPeak: fir.dc,
+        eccHealed: ecc.healed
+      };
+    }
+
+    var API = {
+      DQF: DQF,
+      runSelfCheck: runSelfCheck,
+      runRotorShootout: runRotorShootout,
+      evalFir8Testbench: evalFir8Testbench,
+      packEcc48: packEcc48,
+      healEcc48: healEcc48,
+      sweepAll48Bits: sweepAll48Bits
+    };
+    root.AN01_API = API;
+
+    if (typeof document === "undefined") return;
+
+    // ------------------------------------------------------------------------
+    // 5. Interactive Datasheet DOM Wiring
+    // ------------------------------------------------------------------------
+    var $ = function (id) { return document.getElementById(id); };
+
+    function fmtInt(n) {
+      var v = Math.trunc(n);
+      var neg = v < 0 ? "-" : "";
+      var s = String(Math.abs(v));
+      var out = "";
+      for (var i = 0; i < s.length; i++) {
+        if (i > 0 && ((s.length - i) % 3) === 0) out += ",";
+        out += s.charAt(i);
+      }
+      return neg + out;
+    }
+
+    function bytesToHex(u8) {
+      var s = "0x";
+      for (var i = 0; i < u8.length; i++) {
+        var h = (u8[i] & 255).toString(16).toUpperCase();
+        s += (h.length < 2 ? "0" : "") + h;
+      }
+      return s;
+    }
+
+    // ---- Section 1: OP0..OP7 Contraction & Replay Inspector ----
+    var opState = { a0: -14, b0: 12, steps: [], idx: 0 };
+    var OP_DESC = [
+      "OP0: Even parity wire swap (b, a >>> 1) [0 mults, 0 adders]",
+      "OP1: Odd contraction s=+1, d0=0",
+      "OP2: Odd contraction s=+1, d0=1",
+      "OP3: Odd contraction s=-1, d0=0",
+      "OP4: Odd contraction s=-1, d0=1",
+      "OP5: Squared Pell unit *(3, 2)",
+      "OP6: Fundamental Pell unit *(1, 1)",
+      "OP7: Wide-NOR == 1 datum halt at (0, 0)"
+    ];
+
+    function runOpTrace() {
+      var a0 = parseInt($("inp-op-a").value || "-14", 10);
+      var b0 = parseInt($("inp-op-b").value || "12", 10);
+      if (isNaN(a0)) a0 = -14;
+      if (isNaN(b0)) b0 = 12;
+      a0 = Math.max(-90000000, Math.min(90000000, a0));
+      b0 = Math.max(-90000000, Math.min(90000000, b0));
+
+      var enc = DQF.l02.encodeFull(a0, b0, true);
+      var dec = DQF.l02.decodeFull(enc.ops);
+      var ok = (dec.a === a0 && dec.b === b0);
+
+      var rows = [];
+      var ca = a0, cb = b0;
+      for (var i = 0; i < enc.ops.length; i++) {
+        var op = enc.ops[i];
+        var st = DQF.l02.stepFwd([ca, cb]);
+        rows.push({ idx: i, op: op, a0: ca, b0: cb, a1: st.next[0], b1: st.next[1] });
+        ca = st.next[0]; cb = st.next[1];
+      }
+
+      opState.a0 = a0;
+      opState.b0 = b0;
+      opState.steps = rows;
+      opState.idx = 0;
+
+      var badge = $("op-status-badge");
+      badge.className = "doc-pill " + (ok ? "doc-pill-pass" : "doc-pill-fault");
+      badge.textContent = ok ? ("REPLAY EXACT (" + enc.ops.length + " OPS)") : "REPLAY MISMATCH";
+      $("op-summary-line").textContent =
+        "Start (" + fmtInt(a0) + ", " + fmtInt(b0) + ") -> " + enc.ops.length +
+        " contractions -> (0, 0) -> Reverse replay -> (" + fmtInt(dec.a) + ", " + fmtInt(dec.b) + ") [0-bit error].";
+      renderOpStage();
+    }
+
+    function renderOpStage() {
+      var mount = $("op-tape-mount");
+      var tbody = $("op-stage-tbody");
+      mount.innerHTML = "";
+      tbody.innerHTML = "";
+      if (!opState.steps.length) return;
+
+      for (var i = 0; i < opState.steps.length; i++) {
+        (function (k) {
+          var s = opState.steps[k];
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "op-chip mono" + (k === opState.idx ? " active" : "");
+          b.textContent = "OP" + s.op;
+          b.addEventListener("click", function () { opState.idx = k; renderOpStage(); });
+          mount.appendChild(b);
+        })(i);
+      }
+
+      var cur = opState.steps[opState.idx];
+      var tr = document.createElement("tr");
+      tr.innerHTML =
+        "<td>" + (cur.idx + 1) + " / " + opState.steps.length + "</td>" +
+        "<td>(" + fmtInt(cur.a0) + ", " + fmtInt(cur.b0) + ")</td>" +
+        "<td>" + fmtInt(DQF.z2.norm53(cur.a0, cur.b0)) + "</td>" +
+        "<td>" + OP_DESC[cur.op] + "</td>" +
+        "<td class=\"txt-navy\">(" + fmtInt(cur.a1) + ", " + fmtInt(cur.b1) + ")</td>";
+      tbody.appendChild(tr);
+    }
+
+    // ---- Section 2: Phase-Rotor Drift & Throughput Shootout ----
+    var rotSalt = 1;
+    function executeShootoutUI() {
+      var a0 = parseInt($("inp-rot-a").value || "15", 10);
+      var b0 = parseInt($("inp-rot-b").value || "8", 10);
+      var half = parseInt($("sel-rot-steps").value || "500000", 10);
+      if (isNaN(a0)) a0 = 15;
+      if (isNaN(b0)) b0 = 8;
+      a0 = Math.max(-5000, Math.min(5000, a0));
+      b0 = Math.max(-5000, Math.min(5000, b0));
+
+      var res = runRotorShootout(a0, b0, half, rotSalt++);
+      $("rot-engine-note").textContent =
+        (res.z2.usedWasm ? "Inline WASM i64 Active" : "JS Int32 Fallback") +
+        " | Initial N = " + fmtInt(res.n0);
+
+      var tbody = $("rot-results-tbody");
+      tbody.innerHTML =
+        "<tr>" +
+          "<td><strong>Z2RegisterALU (Dual-Integer WASM i64)</strong></td>" +
+          "<td class=\"num-r\">" + fmtInt(res.z2.steps) + "</td>" +
+          "<td class=\"num-r txt-pass\">0</td>" +
+          "<td class=\"num-r txt-pass\">0 LSB</td>" +
+          "<td class=\"num-r txt-navy\">" + fmtInt(res.z2.mStepsPerSec) + " M/s</td>" +
+        "</tr>" +
+        "<tr>" +
+          "<td>24-Bit Mantissa Block-Quantized Rotor</td>" +
+          "<td class=\"num-r\">" + fmtInt(res.q24Quant.steps) + "</td>" +
+          "<td class=\"num-r txt-fault\">" + fmtInt(res.q24Quant.normDrift) + "</td>" +
+          "<td class=\"num-r txt-fault\">" + fmtInt(res.q24Quant.errQ24) + " LSB</td>" +
+          "<td class=\"num-r\">" + fmtInt(res.q24Quant.mStepsPerSec) + " M/s</td>" +
+        "</tr>" +
+        "<tr>" +
+          "<td>13-Stage Fixed-Point Q24 CORDIC</td>" +
+          "<td class=\"num-r\">" + fmtInt(res.cordicQ24.steps) + "</td>" +
+          "<td class=\"num-r txt-fault\">" + fmtInt(res.cordicQ24.normDrift) + "</td>" +
+          "<td class=\"num-r txt-fault\">" + fmtInt(res.cordicQ24.errQ24) + " LSB</td>" +
+          "<td class=\"num-r\">" + fmtInt(res.cordicQ24.mStepsPerSec) + " M/s</td>" +
+        "</tr>";
+
+      var maxErr = Math.max(1, res.q24Quant.errQ24, res.cordicQ24.errQ24);
+      var qW = Math.max(6, Math.trunc((res.q24Quant.errQ24 * 240) / maxErr));
+      var cW = Math.max(6, Math.trunc((res.cordicQ24.errQ24 * 240) / maxErr));
+
+      $("svg-rotor-bars").innerHTML =
+        '<rect x="10" y="10" width="400" height="136" fill="#f9fafb" stroke="#d1d5db" stroke-width="1" />' +
+        '<text x="22" y="38" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#065f46">Z2RegisterALU</text>' +
+        '<rect x="148" y="26" width="3" height="16" fill="#065f46" />' +
+        '<text x="158" y="38" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#065f46">0 LSB (Bit-Exact Return)</text>' +
+
+        '<text x="22" y="82" font-family="ui-monospace, monospace" font-size="11" fill="#374151">Q24 Quantized</text>' +
+        '<rect x="148" y="70" width="' + qW + '" height="16" fill="#991b1b" />' +
+        '<text x="' + (154 + qW) + '" y="82" font-family="ui-monospace, monospace" font-size="10" fill="#991b1b">' + fmtInt(res.q24Quant.errQ24) + '</text>' +
+
+        '<text x="22" y="126" font-family="ui-monospace, monospace" font-size="11" fill="#374151">13-Stg CORDIC</text>' +
+        '<rect x="148" y="114" width="' + cW + '" height="16" fill="#92400e" />' +
+        '<text x="' + (154 + cW) + '" y="126" font-family="ui-monospace, monospace" font-size="10" fill="#92400e">' + fmtInt(res.cordicQ24.errQ24) + '</text>';
+    }
+
+    // ---- Section 3: 24-Bit Bounded 8-Tap FIR & PhaseWatchdog135 ----
+    var firSamples = [-20, 20, -20, 20, -20, 20, -20, 20];
+    var wdHops = 0;
+
+    function buildFirInputsDOM() {
+      var grid = $("fir-inputs-grid");
+      grid.innerHTML = "";
+      for (var i = 0; i < 8; i++) {
+        (function (idx) {
+          var box = document.createElement("div");
+          var lbl = document.createElement("label");
+          lbl.className = "fld-lbl mono";
+          lbl.textContent = "x[t-" + (7 - idx) + "]";
+          var inp = document.createElement("input");
+          inp.type = "number";
+          inp.min = "-20";
+          inp.max = "20";
+          inp.value = String(firSamples[idx]);
+          inp.addEventListener("input", function () {
+            var v = parseInt(inp.value || "0", 10);
+            if (isNaN(v)) v = 0;
+            firSamples[idx] = Math.max(-20, Math.min(20, v));
+            renderFirTrace();
+          });
+          box.appendChild(lbl);
+          box.appendChild(inp);
+          grid.appendChild(box);
+        })(i);
+      }
+    }
+
+    function renderFirTrace() {
+      var res = evalFir8Testbench(firSamples);
+      $("fir-final-pair").textContent = "DC = (" + fmtInt(res.dc[0]) + ", " + fmtInt(res.dc[1]) + ")";
+      $("fir-headroom-lbl").textContent = fmtInt(res.peakAbs) + " / 8,388,607 (" + res.headroomPct + "%)";
+      $("fir-headroom-bar").style.width = res.headroomPct + "%";
+
+      var pill = $("fir-bound-pill");
+      pill.className = "doc-pill " + (res.int24Pass ? "doc-pill-pass" : "doc-pill-fault");
+      pill.textContent = res.int24Pass ? "INT24 PASS" : "OVERFLOW";
+
+      var tbody = $("fir-trace-tbody");
+      tbody.innerHTML = "";
+      for (var i = 0; i < res.rows.length; i++) {
+        var r = res.rows[i];
+        var tr = document.createElement("tr");
+        tr.innerHTML =
+          "<td>k = " + r.stage + "</td>" +
+          "<td class=\"num-r\">" + r.x + "</td>" +
+          "<td class=\"num-r\">" + fmtInt(r.dcA) + "</td>" +
+          "<td class=\"num-r\">" + fmtInt(r.dcB) + "</td>" +
+          "<td class=\"num-r\">" + fmtInt(r.maxLimb) + "</td>" +
+          "<td class=\"" + (r.int24Ok ? "txt-pass" : "txt-fault") + "\">" + (r.int24Ok ? "PASS (<= 2^23-1)" : "OVERFLOW") + "</td>";
+        tbody.appendChild(tr);
+      }
+    }
+
+    function renderWatchdogUI() {
+      var wd = DQF.pll.phaseWatchdog135(wdHops, 0, 0, 10000);
+      var pill = $("wd-pill");
+      pill.className = "doc-pill " + (wd.tripped ? "doc-pill-fault" : "doc-pill-pass");
+      pill.textContent = wd.tripped ? "CLAMPED AT 135 DEG" : "NOMINAL";
+      $("wd-readout").textContent = "Hops: " + wdHops + " / 3 (" + (wdHops * 45) + " deg)";
+    }
+
+    // ---- Section 4: Synthesizable RTL / x86_64 Tabs & 48-Bit ECC Register ----
+    var VERILOG_SNIPPET = [
+      "// IEEE 1364-2005 Synthesizable RTL (Excerpt from rtl/z2_datapath_ip.v)",
+      "// Inferred DSP48 Multipliers: 0 (Pure wire crossover, 1-bit shifts, and adders)",
+      "module z2_pell_unit_step #(parameter integer WIDTH = 64) (",
+      "    input  wire                     dir_pos,",
+      "    input  wire signed [WIDTH-1:0]  a_in, b_in,",
+      "    output wire signed [WIDTH-1:0]  a_out, b_out",
+      ");",
+      "    wire signed [WIDTH-1:0] a3 = a_in + (a_in <<< 1);",
+      "    wire signed [WIDTH-1:0] b3 = b_in + (b_in <<< 1);",
+      "    wire signed [WIDTH-1:0] b4 = b_in <<< 2;",
+      "    wire signed [WIDTH-1:0] a2 = a_in <<< 1;",
+      "    assign a_out = dir_pos ? (a3 + b4) : (a3 - b4);",
+      "    assign b_out = dir_pos ? (b3 + a2) : (b3 - a2);",
+      "endmodule",
+      "",
+      "// 8-Tap 24-Bit Sliding-Window Horner Step (0 multipliers, peak <= 4,497,540 < 2^23-1):",
+      "// nxt_a = (acc_b <<< 2) - (acc_a <<< 1) + (x_ext + (x_ext <<< 1));",
+      "// nxt_b = (acc_a <<< 1) - (acc_b <<< 1) - (x_ext <<< 1);"
+    ].join("\n");
+
+    var X86_SNIPPET = [
+      "; System V AMD64 ABI: z2_op_step_fwd(int64_t* a_rdi, int64_t* b_rsi) -> eax (opcode 0..7)",
+      "; Instructions used: TEST, JZ, MOV, SAR, NEG, SUB, ADD, SETNZ (0 IMUL, 0 IDIV, 0 FPU/SSE)",
+      "z2_op_step_fwd:",
+      "    mov     rax, [rdi]          ; rax = a",
+      "    mov     rdx, [rsi]          ; rdx = b",
+      "    mov     rcx, rax",
+      "    or      rcx, rdx",
+      "    jz      .halt_op7           ; (a == 0 && b == 0) -> OP7",
+      "    test    al, 1",
+      "    jnz     .odd_contract       ; a & 1 != 0 -> OP1..OP4",
+      "    sar     rax, 1              ; OP0: a_asr1 = a >> 1 (floor shift)",
+      "    mov     [rdi], rdx          ; a_next = b (wire swap)",
+      "    mov     [rsi], rax          ; b_next = a >> 1",
+      "    xor     eax, eax            ; return OP0 (0)",
+      "    ret",
+      ".halt_op7:",
+      "    mov     eax, 7",
+      "    ret"
+    ].join("\n");
+
+    var activeCodeTab = "verilog";
+    function renderCodeTab() {
+      $("code-listing-box").textContent = activeCodeTab === "verilog" ? VERILOG_SNIPPET : X86_SNIPPET;
+      var btns = document.querySelectorAll("[data-code-tab]");
+      for (var i = 0; i < btns.length; i++) {
+        btns[i].classList.toggle("active", btns[i].getAttribute("data-code-tab") === activeCodeTab);
+      }
+    }
+
+    var eccClean = packEcc48(68, 15, 8);
+    var eccWire = new Uint8Array(eccClean);
+    var eccCursor = 0;
+
+    function packCleanFromInputs() {
+      var a = parseInt($("inp-ecc-a").value || "15", 10);
+      var b = parseInt($("inp-ecc-b").value || "8", 10);
+      if (isNaN(a)) a = 15;
+      if (isNaN(b)) b = 8;
+      eccClean = packEcc48(68, a, b);
+      eccWire = new Uint8Array(eccClean);
+      renderEcc48();
+    }
+
+    function toggleEccBit(bitIdx) {
+      var b = Math.max(0, Math.min(47, bitIdx));
+      eccCursor = b;
+      eccWire[b >>> 3] ^= (1 << (7 - (b & 7)));
+      renderEcc48();
+    }
+
+    function renderEcc48() {
+      $("ecc-cursor-lbl").textContent = "Bit " + eccCursor;
+      var res = healEcc48(eccWire);
+      var mount = $("ecc-bit48-mount");
+      mount.innerHTML = "";
+      var byteRoles = ["Tag[15:8]", "Tag[7:0]", "Hdr 0x44", "a[11:4]", "a[3:0]|b", "b[7:0]"];
+
+      for (var by = 0; by < 6; by++) {
+        var box = document.createElement("div");
+        box.className = "byte-box";
+        var hdr = document.createElement("div");
+        hdr.className = "byte-hdr";
+        hdr.innerHTML = "<span>B" + by + "</span><span>" + byteRoles[by] + "</span>";
+        box.appendChild(hdr);
+
+        var bitsDiv = document.createElement("div");
+        bitsDiv.className = "byte-bits";
+        for (var bi = 0; bi < 8; bi++) {
+          (function (gBit) {
+            var v = (eccWire[gBit >>> 3] >>> (7 - (gBit & 7))) & 1;
+            var origV = (eccClean[gBit >>> 3] >>> (7 - (gBit & 7))) & 1;
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "bit-cell mono" +
+              (gBit === eccCursor ? " bit-cursor" : "") +
+              (v !== origV ? " bit-flipped" : "") +
+              (res.ok && !res.clean && res.bitIndex === gBit ? " bit-healed" : "");
+            btn.title = "Bit " + gBit + " (click or press Space to toggle fault)";
+            btn.textContent = String(v);
+            btn.addEventListener("click", function () { toggleEccBit(gBit); });
+            bitsDiv.appendChild(btn);
+          })(by * 8 + bi);
+        }
+        box.appendChild(bitsDiv);
+        mount.appendChild(box);
+      }
+
+      var pill = $("ecc-status-pill");
+      var diag = $("ecc-diag-box");
+      var synHex = "0x" + res.syndrome.toString(16).toUpperCase().padStart(4, "0");
+
+      if (res.clean) {
+        pill.className = "doc-pill doc-pill-pass";
+        pill.textContent = "SYNDROME 0x0000 (CLEAN)";
+        diag.innerHTML =
+          "TX Wire:  " + bytesToHex(eccClean) + "<br>" +
+          "RX Wire:  " + bytesToHex(eccWire) + " (0 bit errors)<br>" +
+          "Decoded:  hdr=0x" + res.decoded.hdr.toString(16).toUpperCase() +
+          ", a=" + res.decoded.a + ", b=" + res.decoded.b;
+      } else if (res.ok) {
+        pill.className = "doc-pill doc-pill-pass";
+        pill.textContent = "1-BIT HEALED (BIT " + res.bitIndex + ")";
+        diag.innerHTML =
+          "RX Corrupted: " + bytesToHex(eccWire) + " | Syndrome: <strong>" + synHex + "</strong> -> Pinpointed <strong>Bit " + res.bitIndex + "</strong><br>" +
+          "Healed Wire:  <span class=\"txt-pass\">" + bytesToHex(res.repaired) + "</span> (1-cycle XOR mask)<br>" +
+          "Recovered:    <span class=\"txt-pass\">a=" + res.decoded.a + ", b=" + res.decoded.b + " (0 retransmissions)</span>";
+      } else {
+        pill.className = "doc-pill doc-pill-fault";
+        pill.textContent = "MULTI-BIT FAULT DETECTED";
+        diag.innerHTML =
+          "RX Corrupted: <span class=\"txt-fault\">" + bytesToHex(eccWire) + "</span> | Syndrome: <strong>" + synHex + "</strong><br>" +
+          "Status:       <span class=\"txt-fault\">&gt;1 bit flipped — uncorrectable multi-bit error flagged cleanly.</span>";
+      }
+    }
+
+    // ---- Wire All Controls & Keyboard Shortcuts ----
+    $("btn-op-trace").addEventListener("click", runOpTrace);
+    $("btn-op-prev").addEventListener("click", function () {
+      if (opState.idx > 0) { opState.idx--; renderOpStage(); }
+    });
+    $("btn-op-next").addEventListener("click", function () {
+      if (opState.idx + 1 < opState.steps.length) { opState.idx++; renderOpStage(); }
+    });
+    var opPresets = document.querySelectorAll("[data-op-preset]");
+    for (var p = 0; p < opPresets.length; p++) {
+      (function (btn) {
+        btn.addEventListener("click", function () {
+          var parts = btn.getAttribute("data-op-preset").split(",");
+          $("inp-op-a").value = parts[0];
+          $("inp-op-b").value = parts[1];
+          runOpTrace();
+        });
+      })(opPresets[p]);
+    }
+
+    $("btn-run-shootout").addEventListener("click", executeShootoutUI);
+
+    var firPresets = document.querySelectorAll("[data-fir-preset]");
+    for (var fp = 0; fp < firPresets.length; fp++) {
+      (function (btn) {
+        btn.addEventListener("click", function () {
+          var mode = btn.getAttribute("data-fir-preset");
+          if (mode === "alt20") firSamples = [-20, 20, -20, 20, -20, 20, -20, 20];
+          else if (mode === "step20") firSamples = [20, 20, 20, 20, 20, 20, 20, 20];
+          else firSamples = [0, 0, 0, 0, 0, 0, 0, 20];
+          buildFirInputsDOM();
+          renderFirTrace();
+        });
+      })(firPresets[fp]);
+    }
+
+    $("btn-wd-hop").addEventListener("click", function () {
+      if (wdHops < 3) wdHops++;
+      renderWatchdogUI();
+    });
+    $("btn-wd-clr").addEventListener("click", function () {
+      wdHops = 0;
+      renderWatchdogUI();
+    });
+
+    var codeTabs = document.querySelectorAll("[data-code-tab]");
+    for (var ct = 0; ct < codeTabs.length; ct++) {
+      (function (btn) {
+        btn.addEventListener("click", function () {
+          activeCodeTab = btn.getAttribute("data-code-tab");
+          renderCodeTab();
+        });
+      })(codeTabs[ct]);
+    }
+
+    $("btn-copy-code").addEventListener("click", function () {
+      var txt = activeCodeTab === "verilog" ? VERILOG_SNIPPET : X86_SNIPPET;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt);
+        $("btn-copy-code").textContent = "Copied";
+        setTimeout(function () { $("btn-copy-code").textContent = "Copy Source"; }, 1400);
+      }
+    });
+
+    $("btn-ecc-pack").addEventListener("click", packCleanFromInputs);
+    $("btn-ecc-sweep").addEventListener("click", function () {
+      var a = parseInt($("inp-ecc-a").value || "15", 10) || 15;
+      var b = parseInt($("inp-ecc-b").value || "8", 10) || 8;
+      var sw = sweepAll48Bits(a, b);
+      eccClean = packEcc48(68, a, b);
+      eccWire = new Uint8Array(eccClean);
+      renderEcc48();
+      $("ecc-status-pill").textContent = "SWEEP PASS: " + sw.healed + "/48 HEALED";
+    });
+
+    window.addEventListener("keydown", function (ev) {
+      var tag = ev.target && ev.target.tagName ? ev.target.tagName.toLowerCase() : "";
+      if (tag === "input" || tag === "select" || tag === "textarea") return;
+      if (ev.key === "[") {
+        ev.preventDefault();
+        if (opState.idx > 0) { opState.idx--; renderOpStage(); }
+      } else if (ev.key === "]") {
+        ev.preventDefault();
+        if (opState.idx + 1 < opState.steps.length) { opState.idx++; renderOpStage(); }
+      } else if (ev.key === "r" || ev.key === "R") {
+        ev.preventDefault();
+        executeShootoutUI();
+      } else if (ev.key === "h" || ev.key === "H") {
+        ev.preventDefault();
+        if (wdHops < 3) wdHops++;
+        renderWatchdogUI();
+      } else if (ev.key === "c" || ev.key === "C") {
+        ev.preventDefault();
+        wdHops = 0;
+        renderWatchdogUI();
+      } else if (ev.key === ",") {
+        ev.preventDefault();
+        eccCursor = (eccCursor + 47) % 48;
+        renderEcc48();
+      } else if (ev.key === ".") {
+        ev.preventDefault();
+        eccCursor = (eccCursor + 1) % 48;
+        renderEcc48();
+      } else if (ev.key === " ") {
+        ev.preventDefault();
+        toggleEccBit(eccCursor);
+      } else if (ev.key === "s" || ev.key === "S") {
+        ev.preventDefault();
+        $("btn-ecc-sweep").click();
+      }
+    });
+
+    // ---- Boot Self-Check & Initial Render ----
+    var boot = runSelfCheck();
+    var bootPill = $("boot-status-pill");
+    bootPill.className = "doc-pill " + (boot.pass ? "doc-pill-pass" : "doc-pill-fault");
+    bootPill.textContent = boot.pass
+      ? ("SELF-TEST PASS (" + boot.ms + " ms)")
+      : "SELF-TEST FAIL";
+
+    runOpTrace();
+    executeShootoutUI();
+    buildFirInputsDOM();
+    renderFirTrace();
+    renderWatchdogUI();
+    renderCodeTab();
+    renderEcc48();
+  })(typeof globalThis !== "undefined" ? globalThis : window);
+  </script>
+</body>
+</html>

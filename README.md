@@ -1,41 +1,53 @@
-# Discrete Quadrature Framework (DQF `v12.46`) — Zero-Float `Z[√2]` Register ALU, Reversible Physics, Search & Deterministic Provers
+# Z2RegisterALU — Multiplier-Free `Z[sqrt(2)]` Register Datapath, Bounded 24-Bit FIR & Reversible State Codecs
 
 [![Zenodo DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25269668.svg)](https://doi.org/10.5281/zenodo.25269668)
-**Live Interactive Browser Portal:** [https://bryadams706.github.io/dqf/](https://bryadams706.github.io/dqf/)  
-**Archival DOI (`v12.46`):** [10.5281/zenodo.25269668](https://doi.org/10.5281/zenodo.25269668) (Concept DOI: [10.5281/zenodo.21313555](https://doi.org/10.5281/zenodo.21313555))  
-**Patent Status:** **Patent Pending — USPTO Provisional Patent Application No. `64/109,394`** (*Non-Volatile Spintronic Architecture*, filed July 10, 2026; Inventor: Bryan Adams)
+
+**Live Engineering Portal & Interactive Application Notes:** [https://bryadams706.github.io/dqf/](https://bryadams706.github.io/dqf/)  
+**Primary Datasheet (`AN-01`):** [https://bryadams706.github.io/dqf/web/an01_z2_dsp_datapath.html](https://bryadams706.github.io/dqf/web/an01_z2_dsp_datapath.html)  
+**Archival DOI:** [10.5281/zenodo.25269668](https://doi.org/10.5281/zenodo.25269668) (Concept DOI: [10.5281/zenodo.21313555](https://doi.org/10.5281/zenodo.21313555))  
+**IP Notice:** Patent Pending — USPTO Provisional Patent Application No. `64/109,394` (*Non-Volatile Spintronic Architecture*, filed July 10, 2026; Inventor: Bryan Adams)
 
 ---
 
-## Overview
+## Architectural Summary
 
-`Z2RegisterALU` replaces lossy IEEE-754 floating-point and fixed-point CORDIC pipelines on $45^\circ$ ($\sqrt{2}$) rotation, damping, spatial-lattice, and cryptographic paths with exact two-integer register pairs `(a, b)` representing $a + b\sqrt{2} \in \mathbb{Z}[\sqrt{2}]$ (integer norm $N = a^2 - 2b^2$), executing multiplier-free wire swaps, 1-bit arithmetic shifts, division-free `OP0..OP7` (`P0..P7`) reversible state transitions, and 16-bit algebraic Fermat-modulus error correction (`FermatECC16` / `Chiral16`) in **100% discrete integer math (`0` floats, `0` trig, `0` JS `BigInt`)**.
+`Z2RegisterALU` (the core compute datapath of the Discrete Quadrature Framework) replaces lossy IEEE-754 floating-point and multi-stage fixed-point CORDIC pipelines on `45 deg` (`sqrt(2)`) rotation, damping, and reversible state-machine paths with exact signed integer pairs `(a, b)` representing `a + b*sqrt(2)` in `Z[sqrt(2)]` with quadratic integer norm `N = a^2 - 2*b^2`.
 
-## Live Browser Applications & Benchmarks
+1. **Zero-Multiplier Datapath (`rtl/z2_datapath_ip.v`, `src/z2_alu.js`):** Scaling by `sqrt(2)` executes as a zero-gate bus crossover and 1-bit left shift `(a, b) -> (2*b, a)`, while norm-preserving hyperbolic steps `*(3, +-2)` execute in four shift-add nodes (`0` inferred DSP multipliers).
+2. **Bijective `OP0..OP7` Contraction & Replay (`src/l02_tape.js`):** Contracts arbitrary signed `(a, b)` states to `(0, 0)` and replays 3-bit opcode tapes backward to restore `(a_0, b_0)` with **0-bit rounding drift** and **0 bytes of stored state snapshots**.
+3. **24-Bit Bounded 8-Tap Sliding-Window FIR (`BoundedFIR8_Z2`, `src/pll_stencil.js`):** Prevents algebraic Galois-conjugate bit-growth (`|-2 - 2*sqrt(2)| > 1`) in fixed-width silicon, bounding worst-case register excursion for `|x| <= 20` to `max(|a|, |b|) = 4,497,540 <= 8,388,607 == 2^23 - 1` (`signed int24`), paired with a 3-hop (`135 deg`) saturating phase-margin clamp (`PhaseWatchdog135`).
+4. **Single-Cycle 48-Bit Syndrome Error Correction (`FermatECC16`):** Repairs `48/48` single-bit wire errors in a single combinational XOR lookup cycle without retransmission stalls.
 
-| Application | Core Capability & Verified Metrics | Files |
-| :--- | :--- | :--- |
-| **[1. Z2-Reversible-Physics v1.0](https://bryadams706.github.io/dqf/benchmarks/z2_physics_sandbox/z2_reversible_physics.html)** | **Zero-Snapshot Time-Reversible Physics & Rollback Netcode Sandbox:** Chaotic 11-body billiard rack break (`20,000` ticks forward & reverse to `0` bit error vs. `223–291 px` 1-LSB lossy shatter), 1,536-node 2D `(3, -2)` double-slit spintronic waveguide (`56M` node-steps/sec), and 12-frame `FermatECC16` multiplayer rollback (`0` bytes snapshots, `0` retries). | [`z2_reversible_physics.html`](benchmarks/z2_physics_sandbox/z2_reversible_physics.html) · [`z2_reversible_physics.py`](benchmarks/z2_physics_sandbox/z2_reversible_physics.py) |
-| **[2. Z2-Reversible-Bench v1.1](https://bryadams706.github.io/dqf/benchmarks/z2_reversible_bench/z2_reversible_bench.html)** | **DSP & Kinematics Shootout (`Z2RegisterALU` vs. IEEE-754 Float64 vs. Q24 CORDIC):** `257.9M` micro-steps/sec inline WASM `i64` phase rotor (`0` bit drift across `20,000,000` steps), 4-joint robotic arm with `BoundedFIR8_Z2` damper & `135°` `PhaseWatchdog135`, and `48/48` single-bit `FermatECC16` healer. | [`z2_reversible_bench.html`](benchmarks/z2_reversible_bench/z2_reversible_bench.html) · [`z2_reversible_bench.py`](benchmarks/z2_reversible_bench/z2_reversible_bench.py) |
-| **[3. DQF Chess & Lattice Lab v1.6](https://bryadams706.github.io/dqf/web/dqf_chess_v1_6_standalone.html)** | **Zero-Float `Uint32Array`-Limb Deterministic Search & Bitboard Studio:** PVS, Sieve-Gate LMR, 16-subtype `WC_COMP` tie-breaking, `SharedArrayBuffer` 24k off-thread search cancellation, `HELIX_SIN_Q64` 3D drag-orbit scope, and `192/192` 48-bit `Chiral16` ply healing (`CORE+UI STRICT` static audit `PASS`). | [`dqf_chess_v1_6_standalone.html`](web/dqf_chess_v1_6_standalone.html) · [`python/chess/`](python/chess/) |
-| **[4. DQF v12.46 Prime Suite (`L05`)](https://bryadams706.github.io/dqf/web/DQF_v12.30_Standalone_Suite.html)** | **Rosetta `L05` 6/10-Rail 100%-Proven Pell Engine (`0x44..0x4D`):** Zero-`BigInt` `WasmALU` + `NafRho` modular & single-file browser suite (`42.3` proven primes/sec @ `1024b`), antiparallel `5'→3'`/`3'←5'` duplex pinches, fixed-discriminant Morrison–Lucas & Pocklington proofs, and live 3D Helix Scopes. | [`DQF_v12.30_Standalone_Suite.html`](web/DQF_v12.30_Standalone_Suite.html) · [`ladder.html`](web/ladder.html) · [`dqf_ladder_headless.py`](python/prime_cli/dqf_ladder_headless.py) |
+---
 
-## Hardware Architecture & Formal Specifications
+## Repository Layout
 
-- **[`docs/DQF_DESIGN_PRINCIPLES.md`](docs/DQF_DESIGN_PRINCIPLES.md)** — Native Operator Contract (`v2`), 3-Tier `NafRho`/`WasmALU`/`ProthNTT` Memory Hierarchy & 5-Gate Litmus Test
-- **[`docs/README.md`](docs/README.md)** — Documentation Hub & Plain-English ↔ Standard Systems Engineering Glossary
-- **[`docs/01_Foreword_and_Readers_Guide.md`](docs/01_Foreword_and_Readers_Guide.md)** — Zero-Float $\mathbb{Z}[\sqrt{2}]$ Foundations & Worked `OP0..OP7` Traces
-- **[`docs/02_Hardware_ISA_and_Operators_Reference.md`](docs/02_Hardware_ISA_and_Operators_Reference.md)** — Digital RTL, 24-Bit Bounded 8-Tap FIR, `0x00..0x56` Wire Matrix & `SOT-VCMA-MTJ` Spintronics (`64/109,394`)
-- **[`docs/03_Prime_Engines_PLL_and_Benchmarks.md`](docs/03_Prime_Engines_PLL_and_Benchmarks.md)** — Rosetta `L05` Pell Prover, Solinas `BLS75`, Antiparallel Duplex PLL & 1M-Prime $\mathbb{Q}(\zeta_8)$ Ledger
-- **[`docs/04_Frontier_Engineering_Applications.md`](docs/04_Frontier_Engineering_Applications.md)** — Clifford+$T$ Quantum Compilation, $45^\circ$ Octilinear Robotics/CNC, Rollback/zkVM, 8-PSK SDR & Discrete Lorentz Boosts
-- **[`docs/DQF - Rosetta.txt`](docs/DQF%20-%20Rosetta.txt)** — Canonical Machine-Readable Symbolic Kernel (`_dqf 6.2`)
+| Path | Contents |
+| :--- | :--- |
+| [`web/an01_z2_dsp_datapath.html`](web/an01_z2_dsp_datapath.html) | **Application Note AN-01:** Self-contained offline/browser ECE, FPGA & DSP interactive datasheet compiled from `src/` SISO bricks (`0` external dependencies). |
+| [`rtl/z2_datapath_ip.v`](rtl/z2_datapath_ip.v) | Synthesizable IEEE 1364-2005 Verilog RTL (`z2_op_codec_stage`, `z2_pell_unit_step`, `bounded_fir8_z2`, `fermat_ecc16_48b`) + self-checking testbench [`rtl/z2_datapath_ip_tb.v`](rtl/z2_datapath_ip_tb.v). |
+| [`src/`](src/) | Modular zero-float SISO JavaScript & inline WebAssembly `i64` / `Uint32Array` compute bricks (`siso_bus.js`, `z2_alu.js`, `l02_tape.js`, `pll_stencil.js`, `wire_ecc.js`, `zint_wasm.js`, `nafrho.js`, `prime_kernel.js`). |
+| [`tools/`](tools/) | Single-file compiler ([`build_standalone.py`](tools/build_standalone.py)) and automated static gatekeeper ([`dqf_static_audit.py`](tools/dqf_static_audit.py)) enforcing `BigInt == 0`, `ContinuousMath == 0`, `FloatLiteral == 0`, and `ExternalDeps == 0`. |
+| [`tests/verify_siso_bricks.js`](tests/verify_siso_bricks.js) | Deterministic Node verification suite covering SISO bijection, 53-bit ceiling interlocks (`94,906,265`), `AN-01` testbenches, and `48/48` single-bit wire repair. |
+| [`benchmarks/`](benchmarks/) & [`python/`](python/) | Standalone Python CLI reference verifiers for reversible physics, DSP rotor vs. CORDIC drift, and deterministic multi-limb special-form primality proving. |
 
-## CLI Verification & Static Gatekeeper (`tools/dqf_static_audit.py`)
+---
+
+## Build & Verification Commands
 
 ```bash
-python tools/dqf_static_audit.py index.html web/dqf_chess_v1_6_standalone.html benchmarks/z2_physics_sandbox/
-python benchmarks/z2_physics_sandbox/z2_reversible_physics.py --verify
+# 1. Compile modular src/ bricks into standalone deliverables & run CORE+UI STRICT static audit
+python tools/build_standalone.py
+python tools/dqf_static_audit.py index.html web/an01_z2_dsp_datapath.html
+
+# 2. Run headless Node SISO brick & AN-01 datasheet verification suite
+node tests/verify_siso_bricks.js
+
+# 3. Run Python CLI reference benchmarks
 python benchmarks/z2_reversible_bench/z2_reversible_bench.py --verify
-python python/dqf6/dqf6_tests_and_benchmarks.py
-python python/prime_cli/dqf_ladder_headless.py --engine pell_l05 --bits 1024 --rungs 24
+python benchmarks/z2_physics_sandbox/z2_reversible_physics.py --verify
+
+# 4. Optional RTL simulation / synthesis check (Icarus Verilog / Yosys)
+iverilog -g2005 -o z2_sim rtl/z2_datapath_ip.v rtl/z2_datapath_ip_tb.v && vvp z2_sim
+yosys -p "read_verilog rtl/z2_datapath_ip.v; synth; stat"
 ```
