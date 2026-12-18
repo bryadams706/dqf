@@ -1,7 +1,8 @@
 # Zenodo New-Version Deposit Package & Upload Guide — `Z2RegisterALU` / DQF `v12.55` (Concept DOI `10.5281/zenodo.21313555`)
 
 > **Target Zenodo Lineage:**
-> - **Click `New version` on Parent Record:** https://zenodo.org/records/25269668 (`10.5281/zenodo.25269668`)
+> - **Published `v12.55` Record DOI:** https://zenodo.org/records/25366938 (`10.5281/zenodo.25366938`, published Dec 18, 2026)
+> - **Parent `v12.46` Record:** https://zenodo.org/records/25269668 (`10.5281/zenodo.25269668`)
 > - **Permanent All-Versions Concept DOI:** https://doi.org/10.5281/zenodo.21313555
 > - **Live Companion Engineering Portal:** https://bryadams706.github.io/dqf/
 

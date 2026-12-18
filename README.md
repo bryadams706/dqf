@@ -1,11 +1,11 @@
 # Z2RegisterALU — Multiplier-Free `Z[sqrt(2)]` Register Datapath, Bounded 24-Bit FIR & Reversible State Codecs
 
-[![Zenodo DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25269668.svg)](https://doi.org/10.5281/zenodo.25269668)
+[![Zenodo DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25366938.svg)](https://doi.org/10.5281/zenodo.25366938)
 
 **Live Engineering Portal & Interactive Application Notes:** [https://bryadams706.github.io/dqf/](https://bryadams706.github.io/dqf/)  
 **Hardware / DSP Datasheet (`AN-01`):** [https://bryadams706.github.io/dqf/web/an01_z2_dsp_datapath.html](https://bryadams706.github.io/dqf/web/an01_z2_dsp_datapath.html)  
 **Rollback Netcode & Simulation Datasheet (`AN-02`):** [https://bryadams706.github.io/dqf/web/an02_z2_rollback_physics.html](https://bryadams706.github.io/dqf/web/an02_z2_rollback_physics.html)  
-**Archival DOI:** [10.5281/zenodo.25269668](https://doi.org/10.5281/zenodo.25269668) (Concept DOI: [10.5281/zenodo.21313555](https://doi.org/10.5281/zenodo.21313555))  
+**Archival DOI (`v12.55`):** [10.5281/zenodo.25366938](https://doi.org/10.5281/zenodo.25366938) (Concept DOI: [10.5281/zenodo.21313555](https://doi.org/10.5281/zenodo.21313555))  
 **IP Notice:** Patent Pending — USPTO Provisional Patent Application No. `64/109,394` (*Non-Volatile Spintronic Architecture*, filed July 10, 2026; Inventor: Bryan Adams)
 
 ---
@@ -28,9 +28,9 @@
 | [`web/an01_z2_dsp_datapath.html`](web/an01_z2_dsp_datapath.html) | **Application Note AN-01:** Self-contained offline/browser ECE, FPGA & DSP interactive datasheet compiled from `src/` SISO bricks (`0` external dependencies). |
 | [`web/an02_z2_rollback_physics.html`](web/an02_z2_rollback_physics.html) | **Application Note AN-02:** Symplectic 11-body `Z[sqrt(2)]` collider, zero-snapshot peer-to-peer rollback netcode simulator (`48/48` `FermatECC16` UDP repair), and `1,536`-node isotropic double-slit waveguide. |
 | [`rtl/z2_datapath_ip.v`](rtl/z2_datapath_ip.v) | Synthesizable IEEE 1364-2005 Verilog RTL (`z2_op_codec_stage`, `z2_pell_unit_step`, `bounded_fir8_z2`, `fermat_ecc16_48b`) + self-checking testbench [`rtl/z2_datapath_ip_tb.v`](rtl/z2_datapath_ip_tb.v). |
-| [`src/`](src/) | Modular zero-float SISO JavaScript & inline WebAssembly `i64` / `Uint32Array` compute bricks (`siso_bus.js`, `z2_alu.js`, `l02_tape.js`, `pll_stencil.js`, `wire_ecc.js`, `zint_wasm.js`, `nafrho.js`, `prime_kernel.js`). |
+| [`src/`](src/) | 14 modular zero-float SISO JavaScript & inline WebAssembly `i64` / `Uint32Array` compute modules (`siso_bus.js`, `z2_alu.js`, `prng_weyl.js`, `zint_wasm.js`, `nafrho.js`, `l02_tape.js`, `lattice_cover.js`, `vec_expr.js`, `pll_stencil.js`, `lz62_bundle.js`, `bare_prose.js`, `wire_ecc.js`, `prime_kernel.js`, `ui_studio.js`). |
 | [`tools/`](tools/) | Single-file compiler ([`build_standalone.py`](tools/build_standalone.py)) and automated static gatekeeper ([`dqf_static_audit.py`](tools/dqf_static_audit.py)) enforcing `BigInt == 0`, `ContinuousMath == 0`, `FloatLiteral == 0`, and `ExternalDeps == 0`. |
-| [`tests/verify_siso_bricks.js`](tests/verify_siso_bricks.js) | Deterministic Node verification suite covering SISO bijection, 53-bit ceiling interlocks (`94,906,265`), `AN-01` testbenches, and `48/48` single-bit wire repair. |
+| [`tests/verify_siso_bricks.js`](tests/verify_siso_bricks.js) | 11-suite deterministic Node verification runner covering 16 registered SISO bricks, 53-bit ceiling interlocks (`94,906,265`), `AN-01` & `AN-02` testbenches, and `48/48` single-bit wire repair. |
 | [`benchmarks/`](benchmarks/) & [`python/`](python/) | Standalone Python CLI reference verifiers for reversible physics, DSP rotor vs. CORDIC drift, and deterministic multi-limb special-form primality proving. |
 
 ---
