@@ -4,9 +4,11 @@ build_standalone.py — Zero-Dependency Single-File Compiler for Modular DQF SIS
 
 Resolves:
   1. `/* @dqf-import <repo-relative-path> */` directives into inline SISO bricks
-  2. `/* @dqf-shared-css <js-path> */` directives extracting `SHARED_CSS` arrays
-  3. `/* @dqf-page-css|main|js <html-path> */` directives extracting `<style>`, `<main>`, and inline `<script>`
-  4. `/* @dqf-lz62-bundle-begin */ <json> /* @dqf-lz62-bundle-end */` directives into
+  2. `/* @dqf-css <repo-relative-path.css> */` directives into inline zero-float CSS skins
+  3. `/* @dqf-html <repo-relative-path.html> */` / `<!-- @dqf-html <repo-relative-path.html> -->` HTML partials
+  4. `/* @dqf-shared-css <js-path> */` directives extracting `SHARED_CSS` arrays
+  5. `/* @dqf-page-css|main|js <html-path> */` directives extracting `<style>`, `<main>`, and inline `<script>`
+  6. `/* @dqf-lz62-bundle-begin */ <json> /* @dqf-lz62-bundle-end */` directives into
      62-slot DQF-LZ62 tree-leaf dictionary bundles sealed with dual
      CRC16-CCITT ^ Fermat-(257, 65537) `Chiral16` boot-integrity tags.
 
@@ -28,6 +30,11 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import dqf_static_audit  # noqa: E402
 
 IMPORT_RE = re.compile(r"^[ \t]*/\*\s*@dqf-import\s+(?P<rel>[^\s*]+)\s*\*/[ \t]*$", re.MULTILINE)
+CSS_IMPORT_RE = re.compile(r"^[ \t]*/\*\s*@dqf-css\s+(?P<rel>[^\s*]+)\s*\*/[ \t]*$", re.MULTILINE)
+HTML_IMPORT_RE = re.compile(
+    r"^[ \t]*(?:/\*\s*@dqf-html\s+(?P<rel_c>[^\s*]+)\s*\*/|<!--\s*@dqf-html\s+(?P<rel_h>[^\s-]+(?:-[^\s-]+)*)\s*-->)[ \t]*$",
+    re.MULTILINE,
+)
 SHARED_CSS_RE = re.compile(r"^[ \t]*/\*\s*@dqf-shared-css\s+(?P<rel>[^\s*]+)\s*\*/[ \t]*$", re.MULTILINE)
 PAGE_PART_RE = re.compile(
     r"^[ \t]*/\*\s*@dqf-page-(?P<part>css|main|js)\s+(?P<rel>[^\s*]+)\s*\*/[ \t]*$",
@@ -242,10 +249,28 @@ def _compact_js_brick_safe(src: str) -> str:
 
 def compile_template(
     template_path: pathlib.Path, out_path: pathlib.Path
-) -> Tuple[List[pathlib.Path], List[Tuple[int, int, int, int]]]:
+) -> Tuple[List[pathlib.Path], List[pathlib.Path], List[Tuple[int, int, int, int]]]:
     raw_src = template_path.read_text(encoding="utf-8")
     imported: List[pathlib.Path] = []
+    assets: List[pathlib.Path] = []
     bundle_stats: List[Tuple[int, int, int, int]] = []
+
+    def _replace_html_import(match: re.Match[str]) -> str:
+        rel = (match.group("rel_c") or match.group("rel_h") or "").strip()
+        html_path = (REPO_ROOT / rel).resolve()
+        if not html_path.is_file():
+            raise FileNotFoundError(f"Missing @dqf-html partial: {rel} ({html_path})")
+        assets.append(html_path)
+        return html_path.read_text(encoding="utf-8").strip()
+
+    def _replace_css_import(match: re.Match[str]) -> str:
+        rel = match.group("rel").strip()
+        css_path = (REPO_ROOT / rel).resolve()
+        if not css_path.is_file():
+            raise FileNotFoundError(f"Missing @dqf-css skin: {rel} ({css_path})")
+        assets.append(css_path)
+        css_src = css_path.read_text(encoding="utf-8").strip()
+        return f"/* @dqf-skin {rel} ({len(css_src)} B) */\n{css_src}"
 
     def _replace_import(match: re.Match[str]) -> str:
         rel = match.group("rel").strip()
@@ -279,14 +304,16 @@ def compile_template(
         obj = json.loads(json_path.read_text(encoding="utf-8"))
         return json.dumps(obj, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 
-    compiled = IMPORT_RE.sub(_replace_import, raw_src)
+    compiled = HTML_IMPORT_RE.sub(_replace_html_import, raw_src)
+    compiled = CSS_IMPORT_RE.sub(_replace_css_import, compiled)
+    compiled = IMPORT_RE.sub(_replace_import, compiled)
     compiled = SHARED_CSS_RE.sub(_replace_shared_css, compiled)
     compiled = PAGE_PART_RE.sub(_replace_page_part, compiled)
     compiled = BUNDLE_RE.sub(_replace_bundle, compiled)
     compiled = JSON_FILE_RE.sub(_replace_json_file, compiled)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(compiled, encoding="utf-8")
-    return imported, bundle_stats
+    return imported, assets, bundle_stats
 
 
 def main(argv: List[str] | None = None) -> int:
@@ -309,10 +336,13 @@ def main(argv: List[str] | None = None) -> int:
     for tpl_rel, out_rel in pairs:
         tpl_path = (REPO_ROOT / tpl_rel).resolve()
         out_path = (REPO_ROOT / out_rel).resolve()
-        bricks, b_stats = compile_template(tpl_path, out_path)
+        bricks, skin_assets, b_stats = compile_template(tpl_path, out_path)
         for b in bricks:
             if b not in audit_files:
                 audit_files.append(b)
+        for a in skin_assets:
+            if a.suffix.lower() == ".css" and a not in audit_files:
+                audit_files.append(a)
         if out_path not in audit_files:
             audit_files.append(out_path)
         if out_path.suffix.lower() in {".html", ".htm"} and out_path not in compiled_html_outputs:

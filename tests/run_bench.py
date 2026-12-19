@@ -44,8 +44,9 @@ SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
     "bare_prose.js": ("bare_prose", "wire_ecc"),
     "domain_skin.js": ("domain_skin", "wire_ecc"),
     "wire_ecc.js": ("wire_ecc",),
+    "csv_cartridge.js": ("csv_cartridge", "wire_ecc"),
     "prime_kernel.js": ("prime",),
-    "ui_studio.js": ("ui_studio", "domain_skin"),
+    "ui_studio.js": ("ui_q64_trig", "domain_skin"),
 }
 
 
@@ -96,7 +97,7 @@ def detect_git_changed() -> Tuple[List[str], List[str]]:
             if not fpath.is_file():
                 continue
             ext = fpath.suffix.lower()
-            if ext in {".js", ".py", ".html"}:
+            if ext in {".js", ".py", ".html", ".css"}:
                 fstr = str(fpath)
                 if fstr not in seen_paths:
                     seen_paths.add(fstr)

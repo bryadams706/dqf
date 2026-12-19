@@ -7611,6 +7611,677 @@ module.exports = { install_bare_prose: install_bare_prose };
     module.exports = { install_domain_skin: install_domain_skin };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/csv_cartridge.js (26572 B) */
+/* ============================================================================
+ * @dqf/csv-cartridge (src/csv_cartridge.js) — Brick 5C
+ * Bijective RFC-4180 Multi-Domain CSV / TSV & Wire48 Cartridge I/O Brick:
+ *   1. Bijective SISO encode(spec) <-> decode(csvText) preserving #META, #AXIS,
+ *      #GATE, #ENV, #INTERF directives and RFC-4180 quoted/multiline cells
+ *   2. Two-way 48-bit Radix-5 / Direct-15 Wire48 row sealing, verification,
+ *      and 1-bit Chiral16 cell self-healing + whole-CSV Chiral16 tag
+ *   3. Offline-first file:// loader (location.protocol !== "file:" guard +
+ *      embedded <script type="text/plain"> & localStorage fallback, 0 CORS errors)
+ *   4. Opt-in DOM Cartridge I/O controller (Alt+O Load, Paste, Alt+E CSV, Alt+C TSV)
+ * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0.
+ * ============================================================================ */
+(function initDqfCsvCartridgeModule(root) {
+  "use strict";
+
+  function install_csv_cartridge(DQF) {
+    var KNOWN_TAGS = { META: 1, AXIS: 1, GATE: 1, ENV: 1, INTERF: 1, PARAM: 1, NOTE: 1 };
+
+    function escapeCsvCell(val) {
+      var s = val === undefined || val === null ? "" : String(val);
+      if (s.indexOf(",") !== -1 || s.indexOf('"') !== -1 || s.indexOf("\n") !== -1 || s.indexOf("\r") !== -1) {
+        return '"' + s.replace(/"/g, '""') + '"';
+      }
+      return s;
+    }
+
+    function escapeTsvCell(val) {
+      var s = val === undefined || val === null ? "" : String(val);
+      return s.replace(/[\t\r\n]+/g, " ").trim();
+    }
+
+    // Full RFC-4180 state-machine tokenizer (handles quoted commas, "" escapes, and quoted newlines)
+    function parseRfc4180Records(rawText, delimChar) {
+      var delim = delimChar === "\t" ? "\t" : ",";
+      var text = String(rawText === undefined || rawText === null ? "" : rawText);
+      if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+      var n = text.length;
+      var records = [];
+      var curRow = [];
+      var curCell = "";
+      var inQuotes = false;
+      var cellStarted = false;
+      var i = 0;
+
+      while (i < n) {
+        var ch = text.charAt(i);
+        if (inQuotes) {
+          if (ch === '"') {
+            if (i + 1 < n && text.charAt(i + 1) === '"') {
+              curCell += '"';
+              i += 2;
+              continue;
+            }
+            inQuotes = false;
+            i++;
+            continue;
+          }
+          curCell += ch;
+          i++;
+          continue;
+        }
+
+        if (!cellStarted && ch === '"') {
+          inQuotes = true;
+          cellStarted = true;
+          i++;
+          continue;
+        }
+        if (ch === delim) {
+          curRow.push(curCell);
+          curCell = "";
+          cellStarted = false;
+          i++;
+          continue;
+        }
+        if (ch === "\r" || ch === "\n") {
+          if (ch === "\r" && i + 1 < n && text.charAt(i + 1) === "\n") i++;
+          curRow.push(curCell);
+          if (curRow.length > 1 || curRow[0] !== "") {
+            records.push(curRow);
+          }
+          curRow = [];
+          curCell = "";
+          cellStarted = false;
+          i++;
+          continue;
+        }
+        curCell += ch;
+        cellStarted = true;
+        i++;
+      }
+
+      if (cellStarted || curRow.length > 0) {
+        curRow.push(curCell);
+        if (curRow.length > 1 || curRow[0] !== "") {
+          records.push(curRow);
+        }
+      }
+      return records;
+    }
+
+    function computeCsvChiral16(csvText) {
+      var str = String(csvText || "");
+      var crc = 0x8081;
+      var r65537 = 0;
+      var r257 = 0;
+      for (var i = 0; i < str.length; i++) {
+        var code = str.charCodeAt(i);
+        var bytes = code < 0x80
+          ? [code]
+          : (code < 0x800
+            ? [0xC0 | (code >>> 6), 0x80 | (code & 0x3F)]
+            : [0xE0 | (code >>> 12), 0x80 | ((code >>> 6) & 0x3F), 0x80 | (code & 0x3F)]);
+        for (var b = 0; b < bytes.length; b++) {
+          var bv = bytes[b] & 0xFF;
+          crc ^= bv << 8;
+          for (var bit = 0; bit < 8; bit++) {
+            crc = (crc & 0x8000) !== 0 ? (((crc << 1) ^ 0x1021) & 0xFFFF) : ((crc << 1) & 0xFFFF);
+          }
+          r65537 = (r65537 * 131 + bv) % 65537;
+          r257 = (r257 * 131 + bv) % 257;
+        }
+      }
+      var fk = ((r65537 & 0xFFFF) ^ ((r257 & 0xFF) << 8)) & 0xFFFF;
+      return (crc ^ fk) & 0xFFFF;
+    }
+
+    function normalizeCartridgeInput(spec) {
+      var s = spec || {};
+      var directives = [];
+      if (Array.isArray(s.directives)) {
+        for (var i = 0; i < s.directives.length; i++) {
+          var d = s.directives[i];
+          if (!d || !d.tag) continue;
+          var tag = String(d.tag).replace(/^#/, "").trim().toUpperCase();
+          var flds = Array.isArray(d.fields) ? d.fields.map(function (v) { return v === undefined || v === null ? "" : String(v); }) : [];
+          directives.push({ tag: tag, fields: flds });
+        }
+      }
+      var headers = Array.isArray(s.headers)
+        ? s.headers.map(function (h) { return h === undefined || h === null ? "" : String(h); })
+        : [];
+      var rows = [];
+      if (Array.isArray(s.rows)) {
+        for (var r = 0; r < s.rows.length; r++) {
+          var row = s.rows[r];
+          if (!Array.isArray(row)) continue;
+          rows.push(row.map(function (c) { return c === undefined || c === null ? "" : String(c); }));
+        }
+      }
+      return { directives: directives, headers: headers, rows: rows };
+    }
+
+    // Bijective SISO encode: canonical cartridge -> RFC-4180 CSV string
+    function encodeCartridge(spec) {
+      var norm = normalizeCartridgeInput(spec);
+      var lines = [];
+      for (var d = 0; d < norm.directives.length; d++) {
+        var dir = norm.directives[d];
+        var dCells = [escapeCsvCell("#" + dir.tag)];
+        for (var f = 0; f < dir.fields.length; f++) dCells.push(escapeCsvCell(dir.fields[f]));
+        lines.push(dCells.join(","));
+      }
+      if (norm.headers.length > 0) {
+        var hCells = [];
+        for (var h = 0; h < norm.headers.length; h++) hCells.push(escapeCsvCell(norm.headers[h]));
+        lines.push(hCells.join(","));
+      }
+      for (var r = 0; r < norm.rows.length; r++) {
+        var row = norm.rows[r];
+        var rCells = [];
+        for (var c = 0; c < row.length; c++) rCells.push(escapeCsvCell(row[c]));
+        lines.push(rCells.join(","));
+      }
+      return lines.join("\r\n");
+    }
+
+    // Bijective SISO decode: RFC-4180 CSV string -> canonical { directives, headers, rows }
+    function decodeCartridge(csvText) {
+      var records = parseRfc4180Records(csvText, ",");
+      var directives = [];
+      var headers = [];
+      var rows = [];
+      var hasHeader = false;
+
+      for (var i = 0; i < records.length; i++) {
+        var rec = records[i];
+        if (!rec || rec.length === 0) continue;
+        var first = String(rec[0] || "").trim();
+        if (!first && rec.length === 1) continue;
+
+        if (first.charAt(0) === "#") {
+          var rawTag = first.slice(1).trim().toUpperCase();
+          if (rec.length > 1 && /^[A-Z][A-Z0-9_]*$/.test(rawTag) && (KNOWN_TAGS[rawTag] || rawTag.length <= 12)) {
+            directives.push({
+              tag: rawTag,
+              fields: rec.slice(1).map(function (v) { return String(v === undefined || v === null ? "" : v); })
+            });
+          }
+          // Human prose comment lines starting with `# ` (single cell or non-directive) are skipped cleanly
+          continue;
+        }
+
+        if (!hasHeader) {
+          headers = rec.map(function (h) { return String(h || "").trim(); });
+          hasHeader = true;
+        } else {
+          rows.push(rec.map(function (c) { return String(c === undefined || c === null ? "" : c); }));
+        }
+      }
+
+      return { directives: directives, headers: headers, rows: rows };
+    }
+
+    function encodeTsv(specOrCsv) {
+      var cart = typeof specOrCsv === "string" ? decodeCartridge(specOrCsv) : normalizeCartridgeInput(specOrCsv);
+      var lines = [];
+      if (cart.headers.length > 0) {
+        lines.push(cart.headers.map(escapeTsvCell).join("\t"));
+      }
+      for (var r = 0; r < cart.rows.length; r++) {
+        lines.push(cart.rows[r].map(escapeTsvCell).join("\t"));
+      }
+      return lines.join("\n");
+    }
+
+    // Structured domain schema extractor (#META, #AXIS, #GATE, #ENV, #INTERF + row objects)
+    function inspectCartridge(specOrCsv) {
+      var rawCsv = typeof specOrCsv === "string" ? specOrCsv : encodeCartridge(specOrCsv);
+      var cart = typeof specOrCsv === "string" ? decodeCartridge(specOrCsv) : normalizeCartridgeInput(specOrCsv);
+      var meta = null;
+      var axes = [];
+      var gates = [];
+      var envs = [];
+      var interf = [];
+
+      for (var i = 0; i < cart.directives.length; i++) {
+        var d = cart.directives[i];
+        var f = d.fields;
+        if (d.tag === "META") {
+          meta = {
+            domainId: String(f[0] || "default").trim(),
+            domainTitle: String(f[1] || "").trim(),
+            defaultMode: String(f[2] || "formula").trim().toLowerCase(),
+            unitLabel: String(f[3] || "").trim()
+          };
+        } else if (d.tag === "AXIS") {
+          axes.push({
+            idx: parseInt(f[0], 10) || (axes.length + 1),
+            label: String(f[1] || "").trim(),
+            aName: String(f[2] || "a").trim(),
+            bName: String(f[3] || "b").trim()
+          });
+        } else if (d.tag === "GATE") {
+          gates.push({
+            idx: parseInt(f[0], 10) || (gates.length + 1),
+            label: String(f[1] || "").trim(),
+            ruleId: String(f[2] || "").trim()
+          });
+        } else if (d.tag === "ENV") {
+          envs.push({
+            envId: String(f[0] || ("env" + (envs.length + 1))).trim(),
+            codeLabel: String(f[1] || "").trim(),
+            bioLabel: String(f[2] || "").trim(),
+            maxMassMda: parseInt(f[3], 10) || 0,
+            lowPolHMin: parseInt(f[4], 10) || 0,
+            lowPolHetMax: parseInt(f[5], 10) || 0,
+            blockCores: String(f[6] || "").trim(),
+            warnCores: String(f[7] || "").trim(),
+            warnRegisters: String(f[8] || "").trim(),
+            g4ClampMode: parseInt(f[9], 10) || 0,
+            sequestMode: parseInt(f[10], 10) || 0
+          });
+        } else if (d.tag === "INTERF") {
+          interf.push({
+            ruleId: String(f[0] || ("INT_" + (interf.length + 1))).trim(),
+            hillA: String(f[1] || "").trim(),
+            hillB: String(f[2] || "").trim(),
+            envScope: String(f[3] || "all").trim(),
+            codeNote: String(f[4] || "").trim()
+          });
+        }
+      }
+
+      var colIndex = {};
+      for (var h = 0; h < cart.headers.length; h++) {
+        colIndex[cart.headers[h].toLowerCase()] = h;
+      }
+
+      var records = [];
+      for (var r = 0; r < cart.rows.length; r++) {
+        var row = cart.rows[r];
+        var obj = {};
+        for (var c = 0; c < cart.headers.length; c++) {
+          obj[cart.headers[c]] = row[c] !== undefined ? row[c] : "";
+        }
+        records.push(obj);
+      }
+
+      var tag16 = computeCsvChiral16(rawCsv);
+      return {
+        cartridge: cart,
+        meta: meta,
+        axes: axes,
+        gates: gates,
+        envs: envs,
+        interf: interf,
+        colIndex: colIndex,
+        records: records,
+        rowCount: cart.rows.length,
+        tag16: tag16,
+        tagHex: tag16.toString(16).toUpperCase().padStart(4, "0")
+      };
+    }
+
+    function resolveWireColumns(headers, opts) {
+      var cfg = opts || {};
+      var lower = headers.map(function (h) { return String(h || "").toLowerCase(); });
+      function findAny(names) {
+        for (var i = 0; i < names.length; i++) {
+          var idx = lower.indexOf(String(names[i]).toLowerCase());
+          if (idx >= 0) return idx;
+        }
+        return -1;
+      }
+      var wireIdx = cfg.wireCol ? findAny([cfg.wireCol]) : findAny(["wire48_hex", "wire48", "wire_hex", "radix5_hex"]);
+      var aIdx = cfg.aCol ? findAny([cfg.aCol]) : findAny(["core_a", "a", "reg_a", "coord_a"]);
+      var bIdx = cfg.bCol ? findAny([cfg.bCol]) : findAny(["core_b", "b", "reg_b", "coord_b"]);
+      return { wireIdx: wireIdx, aIdx: aIdx, bIdx: bIdx };
+    }
+
+    function verifyWire48Rows(specOrCsv, opts) {
+      var cart = typeof specOrCsv === "string" ? decodeCartridge(specOrCsv) : normalizeCartridgeInput(specOrCsv);
+      var cols = resolveWireColumns(cart.headers, opts);
+      if (cols.wireIdx < 0 || !DQF.wire || !DQF.wire.radix5) {
+        return { checked: 0, valid: 0, faults: [], hasWireColumn: cols.wireIdx >= 0, allValid: true };
+      }
+      var checked = 0;
+      var valid = 0;
+      var faults = [];
+      for (var r = 0; r < cart.rows.length; r++) {
+        var row = cart.rows[r];
+        var wHex = String(row[cols.wireIdx] || "").trim();
+        if (!wHex) continue;
+        checked++;
+        try {
+          var dec = DQF.wire.radix5.unpack(wHex);
+          var decA = String(dec.a && dec.a.toString ? dec.a.toString(10) : dec.a);
+          var decB = String(dec.b && dec.b.toString ? dec.b.toString(10) : dec.b);
+          if (cols.aIdx >= 0 && cols.bIdx >= 0) {
+            var expA = String(row[cols.aIdx] || "").trim();
+            var expB = String(row[cols.bIdx] || "").trim();
+            if (expA !== "" && expB !== "" && (decA !== expA || decB !== expB)) {
+              throw new Error("Coordinate mismatch (" + decA + "," + decB + ") !== (" + expA + "," + expB + ")");
+            }
+          }
+          valid++;
+        } catch (err) {
+          faults.push({ rowIndex: r, wireHex: wHex, error: err && err.message ? err.message : String(err) });
+        }
+      }
+      return {
+        checked: checked,
+        valid: valid,
+        faults: faults,
+        hasWireColumn: true,
+        allValid: faults.length === 0
+      };
+    }
+
+    function sealWire48Rows(specOrCsv, opts) {
+      var cart = typeof specOrCsv === "string" ? decodeCartridge(specOrCsv) : normalizeCartridgeInput(specOrCsv);
+      var cols = resolveWireColumns(cart.headers, opts);
+      if (cols.aIdx < 0 || cols.bIdx < 0 || !DQF.wire || !DQF.wire.radix5) return cart;
+      if (cols.wireIdx < 0) {
+        cols.wireIdx = cart.headers.length;
+        cart.headers.push((opts && opts.wireCol) || "wire48_hex");
+      }
+      for (var r = 0; r < cart.rows.length; r++) {
+        var row = cart.rows[r];
+        while (row.length <= cols.wireIdx) row.push("");
+        var aVal = parseInt(row[cols.aIdx], 10);
+        var bVal = parseInt(row[cols.bIdx], 10);
+        if (!Number.isNaN(aVal) && !Number.isNaN(bVal) && aVal >= 0 && bVal >= 0) {
+          try {
+            var packed = DQF.wire.radix5.encode([aVal, bVal]);
+            if (packed) row[cols.wireIdx] = packed;
+          } catch (_) {}
+        }
+      }
+      return cart;
+    }
+
+    function healWire48Rows(specOrCsv, opts) {
+      var cart = typeof specOrCsv === "string" ? decodeCartridge(specOrCsv) : normalizeCartridgeInput(specOrCsv);
+      var cols = resolveWireColumns(cart.headers, opts);
+      var healedRows = [];
+      if (cols.wireIdx < 0 || !DQF.wire || !DQF.wire.radix5) {
+        return { cartridge: cart, healedCount: 0, healedRows: healedRows };
+      }
+      for (var r = 0; r < cart.rows.length; r++) {
+        var row = cart.rows[r];
+        var wHex = String(row[cols.wireIdx] || "").trim();
+        if (!/^0xR5[0-9a-fA-F]{12}$/i.test(wHex)) continue;
+        try {
+          var res = DQF.wire.radix5.heal(wHex);
+          if (!res.alreadyValid && res.healedHex) {
+            row[cols.wireIdx] = res.healedHex;
+            if (cols.aIdx >= 0 && res.decoded) row[cols.aIdx] = String(res.decoded.a.toString ? res.decoded.a.toString(10) : res.decoded.a);
+            if (cols.bIdx >= 0 && res.decoded) row[cols.bIdx] = String(res.decoded.b.toString ? res.decoded.b.toString(10) : res.decoded.b);
+            healedRows.push({ rowIndex: r, bitIdx: res.bitIdx, healedHex: res.healedHex });
+          }
+        } catch (_) {}
+      }
+      return { cartridge: cart, healedCount: healedRows.length, healedRows: healedRows };
+    }
+
+    // Offline file://-safe CSV loader (zero CORS errors on file://!)
+    function loadOfflineFirst(opts) {
+      var cfg = opts || {};
+      var storageKey = cfg.storageKey || "";
+      var embeddedCsv = "";
+      if (cfg.embeddedEl && cfg.embeddedEl.textContent) {
+        embeddedCsv = String(cfg.embeddedEl.textContent || "").trim();
+      } else if (cfg.fallbackCsv) {
+        embeddedCsv = String(cfg.fallbackCsv || "").trim();
+      }
+
+      function deliver(csvStr, sourceKind) {
+        var info = inspectCartridge(csvStr);
+        var audit = verifyWire48Rows(info.cartridge, cfg);
+        var payload = { csv: csvStr, source: sourceKind, info: info, wireAudit: audit };
+        if (typeof cfg.onLoad === "function") cfg.onLoad(payload);
+        return payload;
+      }
+
+      if (cfg.preferStorage !== false && storageKey && typeof window !== "undefined") {
+        try {
+          var cached = window.localStorage && window.localStorage.getItem(storageKey);
+          if (cached && cached.trim()) {
+            return deliver(cached.trim(), "localStorage");
+          }
+        } catch (_) {}
+      }
+
+      var isFileProto = typeof location === "undefined" || !location.protocol || location.protocol === "file:";
+      if (!isFileProto && cfg.url && typeof fetch === "function") {
+        fetch(cfg.url).then(function (resp) {
+          if (!resp || !resp.ok) throw new Error("HTTP " + (resp ? resp.status : 0));
+          return resp.text();
+        }).then(function (txt) {
+          if (txt && txt.trim()) deliver(txt.trim(), "http");
+          else if (embeddedCsv) deliver(embeddedCsv, "embedded");
+        }).catch(function () {
+          if (embeddedCsv) deliver(embeddedCsv, "embedded");
+        });
+        if (embeddedCsv && cfg.deliverEmbeddedImmediately !== false) {
+          return deliver(embeddedCsv, "embedded");
+        }
+        return null;
+      }
+
+      return deliver(embeddedCsv, "embedded");
+    }
+
+    // Opt-in DOM Cartridge I/O binder (Load CSV Alt+O, Paste, Export CSV Alt+E, Copy TSV Alt+C)
+    function bindCartridgeIo(opts) {
+      var cfg = opts || {};
+      var curCsv = "";
+      var filename = cfg.filename || "dqf_cartridge.csv";
+
+      function isInputTarget(el) {
+        var tag = el && el.tagName ? String(el.tagName).toLowerCase() : "";
+        return tag === "input" || tag === "textarea" || tag === "select";
+      }
+
+      function applyText(rawText, sourceLabel) {
+        curCsv = String(rawText || "").trim();
+        var info = inspectCartridge(curCsv);
+        var audit = verifyWire48Rows(info.cartridge, cfg);
+        if (cfg.storageKey && typeof window !== "undefined" && curCsv) {
+          try { if (window.localStorage) window.localStorage.setItem(cfg.storageKey, curCsv); } catch (_) {}
+        }
+        if (cfg.statusBadgeEl) {
+          var wTag = audit.hasWireColumn ? (" • Wire48 " + audit.valid + "/" + audit.checked) : "";
+          cfg.statusBadgeEl.textContent = "CSV: " + info.rowCount + " rows" + wTag + " (#" + info.tagHex + ")";
+        }
+        var ev = { csv: curCsv, source: sourceLabel || "manual", info: info, wireAudit: audit };
+        if (typeof cfg.onChange === "function") cfg.onChange(ev);
+        return ev;
+      }
+
+      function exportCsv() {
+        var src = typeof cfg.getCsv === "function" ? String(cfg.getCsv() || "") : curCsv;
+        if (typeof document !== "undefined" && typeof Blob !== "undefined" && typeof URL !== "undefined") {
+          var blob = new Blob(["\uFEFF" + src], { type: "text/csv;charset=utf-8" });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement("a");
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(function () { URL.revokeObjectURL(url); }, 250);
+        }
+        if (typeof cfg.onExport === "function") cfg.onExport("csv", src);
+        return src;
+      }
+
+      function copyTsv() {
+        var src = typeof cfg.getCsv === "function" ? String(cfg.getCsv() || "") : curCsv;
+        var tsv = encodeTsv(src);
+        if (DQF.ui && typeof DQF.ui.copyTsv === "function") {
+          var cart = decodeCartridge(src);
+          DQF.ui.copyTsv(cart.headers, cart.rows, function () {
+            if (typeof cfg.onExport === "function") cfg.onExport("tsv", tsv);
+          });
+        }
+        return tsv;
+      }
+
+      function triggerOpenFile() {
+        if (cfg.fileInputEl && typeof cfg.fileInputEl.click === "function") {
+          cfg.fileInputEl.click();
+        }
+      }
+
+      if (cfg.openButtonEl && cfg.openButtonEl.addEventListener) {
+        cfg.openButtonEl.addEventListener("click", triggerOpenFile);
+      }
+      if (cfg.fileInputEl && cfg.fileInputEl.addEventListener) {
+        cfg.fileInputEl.addEventListener("change", function (ev) {
+          var f = ev.target && ev.target.files ? ev.target.files[0] : null;
+          if (!f || typeof FileReader === "undefined") return;
+          var rdr = new FileReader();
+          rdr.onload = function () {
+            ev.target.value = "";
+            applyText(String(rdr.result || ""), f.name || "file");
+          };
+          rdr.readAsText(f);
+        });
+      }
+      if (cfg.pasteApplyBtnEl && cfg.pasteTextareaEl && cfg.pasteApplyBtnEl.addEventListener) {
+        cfg.pasteApplyBtnEl.addEventListener("click", function () {
+          applyText(cfg.pasteTextareaEl.value, "paste");
+        });
+      }
+      if (cfg.exportButtonEl && cfg.exportButtonEl.addEventListener) {
+        cfg.exportButtonEl.addEventListener("click", exportCsv);
+      }
+      if (cfg.tsvButtonEl && cfg.tsvButtonEl.addEventListener) {
+        cfg.tsvButtonEl.addEventListener("click", copyTsv);
+      }
+
+      var onKey = null;
+      if (cfg.enableShortcuts !== false && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+        onKey = function (e) {
+          if (!e.altKey || e.ctrlKey || e.metaKey || isInputTarget(e.target)) return;
+          var k = String(e.key || "").toLowerCase();
+          if (k === "o") { e.preventDefault(); triggerOpenFile(); }
+          else if (k === "e") { e.preventDefault(); exportCsv(); }
+          else if (k === "c") { e.preventDefault(); copyTsv(); }
+        };
+        window.addEventListener("keydown", onKey);
+      }
+
+      loadOfflineFirst({
+        embeddedEl: cfg.embeddedEl,
+        fallbackCsv: cfg.fallbackCsv,
+        storageKey: cfg.storageKey,
+        url: cfg.url,
+        wireCol: cfg.wireCol,
+        aCol: cfg.aCol,
+        bCol: cfg.bCol,
+        onLoad: function (payload) {
+          curCsv = payload.csv;
+          if (cfg.statusBadgeEl) {
+            var wTag = payload.wireAudit.hasWireColumn
+              ? (" • Wire48 " + payload.wireAudit.valid + "/" + payload.wireAudit.checked)
+              : "";
+            cfg.statusBadgeEl.textContent = "CSV: " + payload.info.rowCount + " rows" + wTag + " (#" + payload.info.tagHex + ")";
+          }
+          if (typeof cfg.onChange === "function") cfg.onChange(payload);
+        }
+      });
+
+      return {
+        getCsv: function () { return curCsv; },
+        loadText: applyText,
+        exportCsv: exportCsv,
+        copyTsv: copyTsv,
+        unbind: function () {
+          if (onKey && typeof window !== "undefined") window.removeEventListener("keydown", onKey);
+        }
+      };
+    }
+
+    var csvBrick = {
+      id: "dqf.csv_cartridge",
+      encode: encodeCartridge,
+      decode: decodeCartridge,
+      verify: function () {
+        var sample = {
+          directives: [
+            { tag: "META", fields: ["mol_lattice", "Master Lattice, v2", "formula", "mDa"] },
+            { tag: "AXIS", fields: ["1", "Core Quadrature", "core_a", "core_b"] },
+            { tag: "GATE", fields: ["1", "Outer Envelope", "G1_MASS"] }
+          ],
+          headers: ["id", "label", "core_a", "core_b", "wire48_hex", "note"],
+          rows: [
+            ["R_01", 'Gate "Alpha", Line 1', "17", "4", "", "multiline\ncell"],
+            ["R_02", "Pell (99, 70)", "99", "70", "", "clean"]
+          ]
+        };
+        var sealed = sealWire48Rows(sample);
+        var encoded = encodeCartridge(sealed);
+        var decoded = decodeCartridge(encoded);
+        if (decoded.directives.length !== 3 || decoded.rows.length !== 2) return false;
+        if (decoded.rows[0][1] !== 'Gate "Alpha", Line 1' || decoded.rows[0][5] !== "multiline\ncell") return false;
+        if (encodeCartridge(decoded) !== encoded) return false;
+
+        var info = inspectCartridge(encoded);
+        if (!info.meta || info.meta.domainId !== "mol_lattice" || info.axes.length !== 1 || info.gates.length !== 1) return false;
+
+        if (DQF.wire && DQF.wire.radix5) {
+          var auditOk = verifyWire48Rows(decoded);
+          if (!auditOk.allValid || auditOk.valid !== 2) return false;
+          // Inject 1-bit corruption into row 0's 48-bit wire48_hex cell and self-heal it
+          var origHex = decoded.rows[0][4];
+          var lastNib = parseInt(origHex.charAt(origHex.length - 1), 16) ^ 2;
+          decoded.rows[0][4] = origHex.slice(0, -1) + lastNib.toString(16).toUpperCase();
+          if (verifyWire48Rows(decoded).allValid) return false;
+          var healed = healWire48Rows(decoded);
+          if (healed.healedCount !== 1 || healed.cartridge.rows[0][4] !== origHex) return false;
+        }
+        return true;
+      }
+    };
+
+    DQF.csv = {
+      id: csvBrick.id,
+      encode: encodeCartridge,
+      decode: decodeCartridge,
+      encodeTsv: encodeTsv,
+      parseRfc4180Records: parseRfc4180Records,
+      chiral16: computeCsvChiral16,
+      inspect: inspectCartridge,
+      verifyWire48Rows: verifyWire48Rows,
+      sealWire48Rows: sealWire48Rows,
+      healWire48Rows: healWire48Rows,
+      loadOfflineFirst: loadOfflineFirst,
+      bindCartridgeIo: bindCartridgeIo,
+      verify: csvBrick.verify
+    };
+
+    if (typeof DQF.registerBrick === "function") {
+      DQF.registerBrick(csvBrick, install_csv_cartridge);
+    }
+    return DQF;
+  }
+
+  if (root.DQF && typeof root.DQF.use === "function") {
+    root.DQF.use(install_csv_cartridge);
+  }
+  if (root.DQF) root.DQF.install_csv_cartridge = install_csv_cartridge;
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { install_csv_cartridge: install_csv_cartridge };
+  }
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
 /* @dqf-brick src/prime_kernel.js (68749 B) */
 /* ============================================================================
  * @dqf/prime-kernel (src/prime_kernel.js) — Brick 6
@@ -8979,7 +9650,7 @@ module.exports = { install_bare_prose: install_bare_prose };
     module.exports = { install_prime_kernel: install_prime_kernel };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (30852 B) */
+/* @dqf-brick src/ui_studio.js (52851 B) */
 (function initDqfUiStudioModule(root) {
 "use strict";
 function install_ui_studio(DQF) {
@@ -9170,10 +9841,570 @@ if (keyHandler && typeof window !== "undefined") window.removeEventListener("key
 };
 }
 function registerHeadlessVerify(fn) {
-if (typeof fn === "function" && root) {
-root.__DQF_APP_VERIFY__ = fn;
+var g = typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : (typeof window !== "undefined" ? window : null));
+if (typeof fn === "function" && g) {
+g.__DQF_APP_VERIFY__ = fn;
 }
 return fn;
+}
+function isEditableTarget(el) {
+var tag = el && el.tagName ? String(el.tagName).toLowerCase() : "";
+return tag === "input" || tag === "textarea" || tag === "select" || Boolean(el && el.isContentEditable);
+}
+function initTheme(opts) {
+var cfg = opts || {};
+var storageKey = cfg.storageKey || "dqf_workbench_theme_v1";
+var defaultTheme = cfg.defaultTheme === "paper" ? "paper" : "obsidian";
+var shortcutKey = cfg.shortcutKey !== undefined ? String(cfg.shortcutKey || "").toLowerCase() : "m";
+var curTheme = defaultTheme;
+if (typeof window !== "undefined" && storageKey) {
+try {
+var saved = window.localStorage && window.localStorage.getItem(storageKey);
+if (saved === "paper" || saved === "obsidian") curTheme = saved;
+} catch (_) {}
+}
+function formatButtonText(t) {
+if (typeof cfg.formatLabel === "function") return cfg.formatLabel(t);
+var title = t === "paper" ? "Paper" : "Obsidian";
+var keyHint = shortcutKey ? (" [Alt+" + shortcutKey.toUpperCase() + "]") : "";
+return "Theme: " + title + keyHint;
+}
+function apply(nextTheme, silent) {
+curTheme = nextTheme === "paper" ? "paper" : "obsidian";
+if (typeof document !== "undefined" && document.body) {
+document.body.classList.toggle("theme-paper", curTheme === "paper");
+document.body.classList.toggle("theme-obsidian", curTheme === "obsidian");
+document.body.setAttribute("data-theme", curTheme);
+}
+if (cfg.buttonEl) {
+cfg.buttonEl.textContent = formatButtonText(curTheme);
+}
+if (typeof window !== "undefined" && storageKey) {
+try { if (window.localStorage) window.localStorage.setItem(storageKey, curTheme); } catch (_) {}
+}
+if (!silent && typeof cfg.onChange === "function") {
+cfg.onChange(curTheme);
+}
+return curTheme;
+}
+function toggle() {
+return apply(curTheme === "paper" ? "obsidian" : "paper", false);
+}
+apply(curTheme, true);
+var onBtnClick = null;
+if (cfg.buttonEl && typeof cfg.buttonEl.addEventListener === "function") {
+onBtnClick = function () { toggle(); };
+cfg.buttonEl.addEventListener("click", onBtnClick);
+}
+var onKeyDown = null;
+if (cfg.enableShortcuts !== false && shortcutKey && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+onKeyDown = function (e) {
+if (!e.altKey || e.ctrlKey || e.metaKey) return;
+if (String(e.key || "").toLowerCase() === shortcutKey) {
+e.preventDefault();
+toggle();
+}
+};
+window.addEventListener("keydown", onKeyDown);
+}
+return {
+getTheme: function () { return curTheme; },
+setTheme: function (t, silent) { return apply(t, Boolean(silent)); },
+toggle: toggle,
+unbind: function () {
+if (onBtnClick && cfg.buttonEl) cfg.buttonEl.removeEventListener("click", onBtnClick);
+if (onKeyDown && typeof window !== "undefined") window.removeEventListener("keydown", onKeyDown);
+}
+};
+}
+function parseWireHexForStrip(rawStr) {
+var clean = String(rawStr || "").trim();
+if (/^0xR5[0-9a-fA-F]{12}$/i.test(clean)) {
+var bodyR5 = clean.slice(4);
+var bR5 = new Uint8Array(6);
+for (var i = 0; i < 6; i++) bR5[i] = parseInt(bodyR5.slice(i * 2, i * 2 + 2), 16);
+return { prefix: "0xR5", bytes: bR5, isR5: true };
+}
+if (/^0x[0-9a-fA-F]+$/.test(clean) && (clean.length & 1) === 0 && clean.length >= 4) {
+var body = clean.slice(2);
+var n = body.length >>> 1;
+var b = new Uint8Array(n);
+for (var j = 0; j < n; j++) b[j] = parseInt(body.slice(j * 2, j * 2 + 2), 16);
+return { prefix: "0x", bytes: b, isR5: false };
+}
+return null;
+}
+function encodeStripBytesHex(prefix, bytes) {
+var out = [];
+for (var i = 0; i < bytes.length; i++) {
+out.push((bytes[i] & 255).toString(16).padStart(2, "0"));
+}
+return (prefix || "0x") + out.join("");
+}
+function mountEccStrip(opts) {
+var cfg = opts || {};
+var maxBytes = Math.max(1, Math.trunc(cfg.maxBytes || 24));
+var byteBoxes = Boolean(cfg.byteBoxes);
+var emptyMsg = cfg.emptyMessage || "Paste a 0x... hex wire to arm interactive bit-level fault injection.";
+var internalHex = cfg.initialHex ? String(cfg.initialHex) : "";
+var st = {
+faultBit: -1,
+healedBit: -1,
+cursorBit: -1
+};
+function readHex() {
+if (typeof cfg.getHex === "function") return String(cfg.getHex() || "").trim();
+return String(internalHex || "").trim();
+}
+function writeHex(nextHex) {
+internalHex = String(nextHex || "");
+if (typeof cfg.setHex === "function") cfg.setHex(internalHex);
+}
+function render(optHex) {
+var raw = optHex !== undefined ? String(optHex || "").trim() : readHex();
+var parsed = parseWireHexForStrip(raw);
+var box = cfg.containerEl;
+if (!box) return parsed;
+if (!parsed) {
+box.innerHTML = '<span style="font-size:10px;color:var(--muted,#6b7280);">' + emptyMsg + "</span>";
+return null;
+}
+var bytes = parsed.bytes;
+var lim = Math.min(bytes.length, maxBytes);
+var html = [];
+for (var bIdx = 0; bIdx < lim; bIdx++) {
+if (byteBoxes) {
+var bHex = (bytes[bIdx] & 255).toString(16).toUpperCase().padStart(2, "0");
+html.push('<div class="byte-box"><div class="byte-hdr"><span>B' + bIdx + "</span><span>0x" + bHex + '</span></div><div class="byte-bits">');
+}
+for (var bit = 7; bit >= 0; bit--) {
+var gBit = bIdx * 8 + (7 - bit);
+var val = (bytes[bIdx] >>> bit) & 1;
+var cls = "bit-cell" + (val ? " one" : "");
+if (gBit === st.cursorBit) cls += " bit-cursor";
+if (gBit === st.faultBit) cls += " fault bit-flipped";
+else if (gBit === st.healedBit) cls += " healed bit-healed";
+html.push('<button type="button" class="' + cls + '" data-bidx="' + bIdx + '" data-bit="' + bit + '" title="Byte ' + bIdx + " Bit " + bit + '">' + val + "</button>");
+}
+if (byteBoxes) html.push("</div></div>");
+}
+if (bytes.length > lim) {
+html.push('<span style="font-size:10px;color:var(--muted,#6b7280);padding:3px 6px;">+' + (bytes.length - lim) + " B...</span>");
+}
+box.innerHTML = html.join("");
+return parsed;
+}
+function ensureHexLoaded() {
+var raw = readHex();
+if (!parseWireHexForStrip(raw) && typeof cfg.getFallbackHex === "function") {
+var fb = String(cfg.getFallbackHex() || "").trim();
+if (parseWireHexForStrip(fb)) {
+writeHex(fb);
+raw = fb;
+}
+}
+return raw;
+}
+function flipBit(byteIdx, bitIdx) {
+var raw = ensureHexLoaded();
+var parsed = parseWireHexForStrip(raw);
+if (!parsed) {
+if (typeof cfg.onUpdate === "function") cfg.onUpdate({ action: "invalid", error: "Load a 0x... wire first." });
+return null;
+}
+if (byteIdx < 0 || byteIdx >= parsed.bytes.length || bitIdx < 0 || bitIdx > 7) return null;
+parsed.bytes[byteIdx] ^= (1 << bitIdx);
+var gBit = byteIdx * 8 + (7 - bitIdx);
+st.faultBit = gBit;
+st.cursorBit = gBit;
+st.healedBit = -1;
+var nextHex = encodeStripBytesHex(parsed.prefix, parsed.bytes);
+writeHex(nextHex);
+render(nextHex);
+var ev = { action: "flip", hex: nextHex, byteIdx: byteIdx, bitIdx: bitIdx, faultBit: st.faultBit, healedBit: -1 };
+if (typeof cfg.onUpdate === "function") cfg.onUpdate(ev);
+return ev;
+}
+function stepFault(delta) {
+var raw = ensureHexLoaded();
+var parsed = parseWireHexForStrip(raw);
+if (!parsed) {
+if (typeof cfg.onUpdate === "function") cfg.onUpdate({ action: "invalid", error: "Encode or paste a hex wire first." });
+return null;
+}
+var totalBits = parsed.bytes.length * 8;
+if (st.faultBit >= 0 && st.faultBit < totalBits) {
+parsed.bytes[st.faultBit >>> 3] ^= (1 << (7 - (st.faultBit & 7)));
+}
+var step = Math.trunc(delta || 1);
+var nextCur = st.faultBit < 0
+? (step >= 0 ? 0 : totalBits - 1)
+: (((st.faultBit + step) % totalBits + totalBits) % totalBits);
+var nb = nextCur >>> 3;
+var nbit = 7 - (nextCur & 7);
+parsed.bytes[nb] ^= (1 << nbit);
+st.faultBit = nextCur;
+st.cursorBit = nextCur;
+st.healedBit = -1;
+var nextHex = encodeStripBytesHex(parsed.prefix, parsed.bytes);
+writeHex(nextHex);
+render(nextHex);
+var ev = { action: "step", hex: nextHex, byteIdx: nb, bitIdx: nbit, faultBit: nextCur, healedBit: -1 };
+if (typeof cfg.onUpdate === "function") cfg.onUpdate(ev);
+return ev;
+}
+function heal() {
+var raw = readHex();
+var parsed = parseWireHexForStrip(raw);
+if (!parsed) {
+if (typeof cfg.onUpdate === "function") cfg.onUpdate({ action: "invalid", error: "Paste a corrupted 0x... wire to heal." });
+return null;
+}
+try {
+var res;
+if (typeof cfg.healFn === "function") {
+res = cfg.healFn(raw, parsed);
+} else if (parsed.isR5 && DQF.wire && DQF.wire.radix5) {
+var hr5 = DQF.wire.radix5.heal(raw);
+res = {
+alreadyValid: Boolean(hr5.alreadyValid),
+healedHex: hr5.healedHex,
+byteIdx: hr5.bitIdx >= 0 ? (hr5.bitIdx >>> 3) : -1,
+bitIdx: hr5.bitIdx >= 0 ? (7 - (hr5.bitIdx & 7)) : -1,
+globalBit: hr5.bitIdx
+};
+} else if (DQF.wire && typeof DQF.wire.healWireBytes === "function") {
+var hw = DQF.wire.healWireBytes(parsed.bytes);
+res = {
+alreadyValid: Boolean(hw.alreadyValid),
+healedHex: encodeStripBytesHex(parsed.prefix, hw.healedBytes || parsed.bytes),
+byteIdx: hw.byteIdx !== undefined ? hw.byteIdx : -1,
+bitIdx: hw.bitIdx !== undefined ? hw.bitIdx : -1,
+globalBit: (hw.byteIdx >= 0 && hw.bitIdx >= 0) ? (hw.byteIdx * 8 + (7 - hw.bitIdx)) : -1
+};
+} else {
+throw new Error("No wire healer registered on DQF.wire.");
+}
+if (res.alreadyValid) {
+render(raw);
+var evOk = { action: "heal", alreadyValid: true, hex: raw, byteIdx: -1, bitIdx: -1, faultBit: st.faultBit, healedBit: st.healedBit };
+if (typeof cfg.onUpdate === "function") cfg.onUpdate(evOk);
+return evOk;
+}
+var gHealed = res.globalBit !== undefined && res.globalBit >= 0
+? res.globalBit
+: (res.byteIdx * 8 + (7 - res.bitIdx));
+st.faultBit = -1;
+st.healedBit = gHealed;
+st.cursorBit = gHealed;
+writeHex(res.healedHex);
+render(res.healedHex);
+var evHeal = {
+action: "heal",
+alreadyValid: false,
+hex: res.healedHex,
+byteIdx: res.byteIdx,
+bitIdx: res.bitIdx,
+faultBit: -1,
+healedBit: gHealed
+};
+if (typeof cfg.onUpdate === "function") cfg.onUpdate(evHeal);
+return evHeal;
+} catch (err) {
+var evErr = { action: "heal_error", error: err && err.message ? err.message : String(err), hex: raw };
+if (typeof cfg.onUpdate === "function") cfg.onUpdate(evErr);
+return evErr;
+}
+}
+function resetCursors() {
+st.faultBit = -1;
+st.healedBit = -1;
+st.cursorBit = -1;
+}
+var onGridClick = null;
+if (cfg.containerEl && typeof cfg.containerEl.addEventListener === "function") {
+onGridClick = function (e) {
+var btn = e.target && typeof e.target.closest === "function" ? e.target.closest("button.bit-cell") : null;
+if (!btn) return;
+var bIdx = parseInt(btn.getAttribute("data-bidx"), 10);
+var bit = parseInt(btn.getAttribute("data-bit"), 10);
+if (!Number.isNaN(bIdx) && !Number.isNaN(bit)) flipBit(bIdx, bit);
+};
+cfg.containerEl.addEventListener("click", onGridClick);
+}
+var onPrev = function () { stepFault(-1); };
+var onNext = function () { stepFault(1); };
+var onHeal = function () { heal(); };
+if (cfg.prevBtn && typeof cfg.prevBtn.addEventListener === "function") cfg.prevBtn.addEventListener("click", onPrev);
+if (cfg.nextBtn && typeof cfg.nextBtn.addEventListener === "function") cfg.nextBtn.addEventListener("click", onNext);
+if (cfg.healBtn && typeof cfg.healBtn.addEventListener === "function") cfg.healBtn.addEventListener("click", onHeal);
+var onKeyDown = null;
+if (cfg.enableKeys !== false && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+onKeyDown = function (e) {
+if (e.altKey || e.ctrlKey || e.metaKey || isEditableTarget(e.target)) return;
+if (typeof cfg.isActive === "function" && !cfg.isActive()) return;
+if (e.key === ",") { e.preventDefault(); stepFault(-1); }
+else if (e.key === ".") { e.preventDefault(); stepFault(1); }
+else if (e.key === "h" || e.key === "H") { e.preventDefault(); heal(); }
+};
+window.addEventListener("keydown", onKeyDown);
+}
+render();
+return {
+render: render,
+flipBit: flipBit,
+stepFault: stepFault,
+heal: heal,
+resetCursors: resetCursors,
+getState: function () { return { faultBit: st.faultBit, healedBit: st.healedBit, cursorBit: st.cursorBit }; },
+unbind: function () {
+if (onGridClick && cfg.containerEl) cfg.containerEl.removeEventListener("click", onGridClick);
+if (cfg.prevBtn && cfg.prevBtn.removeEventListener) cfg.prevBtn.removeEventListener("click", onPrev);
+if (cfg.nextBtn && cfg.nextBtn.removeEventListener) cfg.nextBtn.removeEventListener("click", onNext);
+if (cfg.healBtn && cfg.healBtn.removeEventListener) cfg.healBtn.removeEventListener("click", onHeal);
+if (onKeyDown && typeof window !== "undefined") window.removeEventListener("keydown", onKeyDown);
+}
+};
+}
+function createOrbitViewport(opts) {
+var cfg = opts || {};
+var minPitch = cfg.minPitch !== undefined ? Math.trunc(cfg.minPitch) : -56;
+var maxPitch = cfg.maxPitch !== undefined ? Math.trunc(cfg.maxPitch) : 56;
+var yawStepKey = cfg.yawStepKey !== undefined ? Math.trunc(cfg.yawStepKey) : 6;
+var pitchStepKey = cfg.pitchStepKey !== undefined ? Math.trunc(cfg.pitchStepKey) : 5;
+var centerOffsetY = cfg.centerOffsetY !== undefined ? Math.trunc(cfg.centerOffsetY) : 0;
+var yaw = ((Math.trunc(cfg.initialYaw !== undefined ? cfg.initialYaw : 28) % 256) + 256) & 255;
+var pitch = Math.max(minPitch, Math.min(maxPitch, Math.trunc(cfg.initialPitch !== undefined ? cfg.initialPitch : 22)));
+var rafPending = false;
+var dragging = false;
+var activePointerId = null;
+var lastX = 0;
+var lastY = 0;
+function clampPitch(p) {
+return Math.max(minPitch, Math.min(maxPitch, Math.trunc(p)));
+}
+function wrapYaw(y) {
+return ((Math.trunc(y) % 256) + 256) & 255;
+}
+function drawNow() {
+rafPending = false;
+var cv = cfg.canvasEl;
+var W = cv && cv.width ? Math.trunc(cv.width) : 320;
+var H = cv && cv.height ? Math.trunc(cv.height) : 240;
+var cx = W >>> 1;
+var cy = (H >>> 1) + centerOffsetY;
+var ctx = (cv && typeof cv.getContext === "function") ? cv.getContext("2d") : null;
+var cam = {
+yaw: yaw,
+pitch: pitch,
+width: W,
+height: H,
+cx: cx,
+cy: cy,
+project: function (xQ, yQ, zQ) {
+return project3D(xQ, yQ, zQ, yaw, pitch, cx, cy);
+}
+};
+if (typeof cfg.onDraw === "function") {
+cfg.onDraw(ctx, cam, cv);
+}
+return cam;
+}
+function redraw() {
+if (typeof requestAnimationFrame === "function") {
+if (rafPending) return;
+rafPending = true;
+requestAnimationFrame(drawNow);
+} else {
+drawNow();
+}
+}
+function setAngles(nextYaw, nextPitch, silent) {
+yaw = wrapYaw(nextYaw);
+pitch = clampPitch(nextPitch);
+if (!silent) redraw();
+return { yaw: yaw, pitch: pitch };
+}
+function stepAngles(dYaw, dPitch, silent) {
+return setAngles(yaw + Math.trunc(dYaw || 0), pitch + Math.trunc(dPitch || 0), silent);
+}
+var cvEl = cfg.canvasEl;
+var onDown = null, onMove = null, onUp = null, onKey = null;
+if (cvEl && typeof cvEl.addEventListener === "function") {
+if (cvEl.style && !cvEl.style.cursor) cvEl.style.cursor = "grab";
+onDown = function (e) {
+dragging = true;
+activePointerId = e.pointerId !== undefined ? e.pointerId : null;
+lastX = Math.trunc(e.clientX || 0);
+lastY = Math.trunc(e.clientY || 0);
+if (cvEl.style) cvEl.style.cursor = "grabbing";
+if (activePointerId !== null && typeof cvEl.setPointerCapture === "function") {
+try { cvEl.setPointerCapture(activePointerId); } catch (_) {}
+}
+};
+onMove = function (e) {
+if (!dragging) return;
+if (activePointerId !== null && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
+var nx = Math.trunc(e.clientX || 0);
+var ny = Math.trunc(e.clientY || 0);
+yaw = wrapYaw(yaw + (nx - lastX));
+pitch = clampPitch(pitch + (ny - lastY));
+lastX = nx;
+lastY = ny;
+redraw();
+};
+onUp = function (e) {
+if (!dragging) return;
+if (activePointerId !== null && e && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
+dragging = false;
+if (cvEl.style) cvEl.style.cursor = "grab";
+if (activePointerId !== null && typeof cvEl.releasePointerCapture === "function") {
+try { cvEl.releasePointerCapture(activePointerId); } catch (_) {}
+}
+activePointerId = null;
+};
+cvEl.addEventListener("pointerdown", onDown);
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+window.addEventListener("pointermove", onMove);
+window.addEventListener("pointerup", onUp);
+window.addEventListener("pointercancel", onUp);
+}
+}
+if (cfg.enableKeys !== false && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+onKey = function (e) {
+if (e.altKey || e.ctrlKey || e.metaKey || isEditableTarget(e.target)) return;
+if (typeof cfg.isActive === "function" && !cfg.isActive()) return;
+if (e.key === "ArrowLeft") { e.preventDefault(); stepAngles(-yawStepKey, 0, false); }
+else if (e.key === "ArrowRight") { e.preventDefault(); stepAngles(yawStepKey, 0, false); }
+else if (e.key === "ArrowUp") { e.preventDefault(); stepAngles(0, pitchStepKey, false); }
+else if (e.key === "ArrowDown") { e.preventDefault(); stepAngles(0, -pitchStepKey, false); }
+};
+window.addEventListener("keydown", onKey);
+}
+return {
+getAngles: function () { return { yaw: yaw, pitch: pitch }; },
+setAngles: setAngles,
+stepAngles: stepAngles,
+project: function (xQ, yQ, zQ, cx, cy) {
+return project3D(xQ, yQ, zQ, yaw, pitch, cx || 0, cy || 0);
+},
+redraw: redraw,
+drawNow: drawNow,
+unbind: function () {
+if (cvEl && onDown) cvEl.removeEventListener("pointerdown", onDown);
+if (typeof window !== "undefined") {
+if (onMove) window.removeEventListener("pointermove", onMove);
+if (onUp) {
+window.removeEventListener("pointerup", onUp);
+window.removeEventListener("pointercancel", onUp);
+}
+if (onKey) window.removeEventListener("keydown", onKey);
+}
+}
+};
+}
+function mountPreloadGauge(opts) {
+var cfg = opts || {};
+var ceilingBps = Math.max(100, Math.trunc(cfg.ceilingBps || 4142));
+var titleText = cfg.title || "S20 8-TAP FIR & 4142 BPS PRELOAD";
+var box = cfg.containerEl || null;
+var els = null;
+if (box && typeof document !== "undefined") {
+var pinPct = Math.max(1, Math.min(99, Math.trunc((ceilingBps + 50) / 100)));
+box.innerHTML =
+'<div class="dqf-preload-box mono">' +
+'<div class="dqf-preload-hdr">' +
+'<span style="font-weight:700;color:var(--cyan,#22d3ee);">' + titleText + "</span>" +
+'<span data-role="badge" class="badge b-em">0 / ' + ceilingBps + " bps • Tick 0/3 ✓</span>" +
+"</div>" +
+'<div class="dqf-preload-track" title="(-1, 1) Silver Preload Ceiling (' + ceilingBps + ' bps)">' +
+'<div data-role="fill" class="dqf-preload-fill" style="width:0%;"></div>' +
+'<div class="dqf-preload-pin" style="left:' + pinPct + '%;"></div>' +
+"</div>" +
+'<div data-role="strip" class="dqf-s20-strip">' +
+'<div class="dqf-s20-bar" style="height:2px;"></div>' +
+'<div class="dqf-s20-bar" style="height:2px;"></div>' +
+'<div class="dqf-s20-bar" style="height:2px;"></div>' +
+'<div class="dqf-s20-bar" style="height:2px;"></div>' +
+'<div class="dqf-s20-bar" style="height:2px;"></div>' +
+'<div class="dqf-s20-bar" style="height:2px;"></div>' +
+'<div class="dqf-s20-bar" style="height:2px;"></div>' +
+'<div class="dqf-s20-bar" style="height:2px;"></div>' +
+"</div>" +
+"</div>";
+els = {
+badge: box.querySelector('[data-role="badge"]'),
+fill: box.querySelector('[data-role="fill"]'),
+bars: box.querySelectorAll(".dqf-s20-bar")
+};
+}
+function update(telemetry) {
+var t = telemetry || {};
+var loadBps = Math.max(0, Math.min(10000, Math.trunc(t.loadBps || 0)));
+var streakTicks = Math.max(0, Math.trunc(t.streakTicks || 0));
+var overCeiling = loadBps > ceilingBps;
+var tripped135 = Boolean(t.watchdogTripped) || streakTicks >= 3;
+var fillPct = Math.max(0, Math.min(100, Math.trunc((loadBps + 50) / 100)));
+var rawTaps = Array.isArray(t.taps) ? t.taps : [];
+var mags = [];
+var signs = [];
+var maxMag = 1;
+for (var i = 0; i < 8; i++) {
+var item = rawTaps[i];
+var val = 0;
+if (Array.isArray(item)) val = Math.trunc(Number(item[0]) || 0);
+else if (typeof item === "number") val = Math.trunc(item);
+var m = Math.abs(val);
+if (m > maxMag) maxMag = m;
+mags.push(m);
+signs.push(val < 0 ? -1 : 1);
+}
+var barHeights = [];
+for (var k = 0; k < 8; k++) {
+barHeights.push(mags[k] === 0 ? 2 : Math.max(3, Math.min(20, Math.trunc((mags[k] * 20) / maxMag))));
+}
+var dcPair = t.dcPair || null;
+if (!dcPair && rawTaps.length === 8 && DQF.pll && typeof DQF.pll.dqf8TickDcZ2 === "function") {
+var zPairs = [];
+for (var p = 0; p < 8; p++) {
+var tp = rawTaps[p];
+zPairs.push(Array.isArray(tp) ? [Math.trunc(tp[0] || 0), Math.trunc(tp[1] || 0)] : [Math.trunc(tp || 0), 0]);
+}
+dcPair = DQF.pll.dqf8TickDcZ2(zPairs);
+}
+var statusTxt = t.statusText || (
+loadBps + " / " + ceilingBps + " bps • " +
+(tripped135 ? "135 deg BREAKER (Tick " + streakTicks + "/3)" : ("Tick " + streakTicks + "/3 " + (overCeiling ? "PRELOAD" : "OK")))
+);
+if (els) {
+if (els.fill) {
+els.fill.style.width = fillPct + "%";
+els.fill.classList.toggle("is-warn", overCeiling || tripped135);
+}
+if (els.badge) {
+els.badge.textContent = statusTxt;
+els.badge.className = "badge " + (tripped135 ? "b-rose" : (overCeiling ? "b-amb" : "b-em"));
+}
+if (els.bars && els.bars.length === 8) {
+for (var b = 0; b < 8; b++) {
+els.bars[b].style.height = barHeights[b] + "px";
+els.bars[b].classList.toggle("neg", signs[b] < 0);
+}
+}
+}
+return {
+loadBps: loadBps,
+ceilingBps: ceilingBps,
+fillPct: fillPct,
+overCeiling: overCeiling,
+streakTicks: streakTicks,
+tripped135: tripped135,
+dcPair: dcPair,
+barHeights: barHeights,
+statusText: statusTxt
+};
+}
+return { update: update };
 }
 function bindDualLabels(badgeEl) {
 var modes = ["dual", "friendly", "tech"];
@@ -9705,7 +10936,25 @@ if (pos !== 0 || vel !== 0) return false;
 var csv = formatDelimitedTable(["Id", "Expr"], [["R_A", 'a, "b"']], ",");
 if (csv !== 'Id,Expr\r\nR_A,"a, ""b"""') return false;
 var tsv = formatDelimitedTable(["Id", "Note"], [["R_A", "line1\tline2\nline3"]], "\t");
-return tsv === "Id\tNote\nR_A\tline1 line2 line3";
+if (tsv !== "Id\tNote\nR_A\tline1 line2 line3") return false;
+var th = initTheme({ storageKey: "", defaultTheme: "obsidian", enableShortcuts: false });
+if (th.getTheme() !== "obsidian" || th.toggle() !== "paper" || th.toggle() !== "obsidian") return false;
+var orb = createOrbitViewport({ initialYaw: 254, initialPitch: 54, maxPitch: 56, enableKeys: false });
+var ang = orb.stepAngles(6, 10, true);
+if (ang.yaw !== 4 || ang.pitch !== 56) return false;
+var pg = mountPreloadGauge({ ceilingBps: 4142 });
+var g1 = pg.update({ loadBps: 2426, streakTicks: 1, taps: [4, -8, 12, 16, 12, 8, 4, 0] });
+var g2 = pg.update({ loadBps: 5858, streakTicks: 3, taps: [16, 16, 16, 16, 16, 16, 16, 16] });
+if (g1.overCeiling || g1.tripped135 || !g2.overCeiling || !g2.tripped135 || g2.barHeights.length !== 8) return false;
+if (DQF.wire && DQF.wire.radix5) {
+var sampleR5 = DQF.wire.radix5.encode([17, 4]);
+var strip = mountEccStrip({ initialHex: sampleR5, enableKeys: false });
+var fl = strip.stepFault(1);
+if (!fl || fl.hex === sampleR5) return false;
+var hl = strip.heal();
+if (!hl || hl.alreadyValid || hl.hex !== sampleR5) return false;
+}
+return true;
 }
 };
 DQF.ui = {
@@ -9724,6 +10973,10 @@ downloadCsv: downloadCsv,
 copyTsv: copyTsv,
 bindTableExport: bindTableExport,
 registerHeadlessVerify: registerHeadlessVerify,
+initTheme: initTheme,
+mountEccStrip: mountEccStrip,
+createOrbitViewport: createOrbitViewport,
+mountPreloadGauge: mountPreloadGauge,
 bindDualLabels: bindDualLabels,
 initSelfDocSpring: initSelfDocSpring
 };

@@ -20,9 +20,9 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ### Google Drive `DQF - Mobile HTML` (`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`)
 - Synced & verified (`CORE+UI STRICT` `0` violations):
   - `an01_z2_dsp_datapath.html` (`124,774 B`)
-  - `an02_z2_rollback_physics.html` (`148,279 B`)
+  - `an02_z2_rollback_physics.html` (`170,866 B`)
   - `an03_z2_special_form_primes.html` (`263,093 B`)
-  - `rosetta_solver.html` (`705,903 B`, 15 SISO bricks + `@dqf/domain-skin` 7-vocabulary `Alt+S` switcher + `#5B91` 6-Subset Master Lexicon Atlas)
+  - `rosetta_solver.html` (`753,129 B`, 16 SISO bricks + `@dqf-css` `workbench.css` + `@dqf/csv-cartridge` + shared `DQF.ui` widgets + `@dqf/domain-skin` 7-vocabulary `Alt+S` switcher + `#5B91` 6-Subset Master Lexicon Atlas)
   - `dqf_molecular_workbench.html` (`369,897 B`, inline 113-entry `#dqfEmbeddedMasterCsv` offline `file://` boot)
   - `rosetta_solver_v4_2_narrative.html` (`336,166 B`, `CORE+UI STRICT` `0` CSS/JS float violations)
   - `DQF_Gemini_Mobile_Primer.txt` (`1vJDWfIN0swXkbuBL6o_g-falxY7sY4zE`, 7-Rung Pixel Gemini / Gems / NotebookLM Primer)
@@ -30,6 +30,14 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ---
 
 ## Session Log
+
+### 2026-12-19 (Late Afternoon) — Shared Zero-Float CSS Skins, Reusable `DQF.ui` Widgets, `@dqf/csv-cartridge` (Brick 5C) & Rosetta Pilot
+- **Added `@dqf-css` / `@dqf-html` Compiler Directives & Shared Zero-Float Skins (`feat/shared-ui-bricks`):**
+  - Extended `tools/build_standalone.py` with `/* @dqf-css <path.css> */` and `/* @dqf-html <path.html> */` (`<!-- @dqf-html <path.html> -->`) asset directives audited under `dqf_static_audit.py` (`CORE+UI STRICT`), and extracted `src/skins/workbench.css` (`Obsidian` / `Paper`) and `src/skins/datasheet.css` (IEEE `AN-01..AN-03`).
+- **Extracted 4 Shared Zero-Float UI & Telemetry Widgets Into `src/ui_studio.js` (`@dqf/ui-studio`):**
+  - Added `DQF.ui.initTheme` (`Paper` / `Obsidian`, `Alt+M`, `window.localStorage`), `DQF.ui.mountEccStrip` (interactive clickable bit-flip matrix + `[,]`/`[.]`/`[H]` 1-bit `Chiral16`/`FermatECC16` healer across `0x...` and `0xR5...` 48-bit frames), `DQF.ui.createOrbitViewport` (`HELIX_SIN_Q64` `setPointerCapture` drag + Arrow-key 3D orbit), and `DQF.ui.mountPreloadGauge` (`4142 bps` silver ceiling + `Tick-3` `135 deg` breaker + 8-tap `S20` bar strip).
+- **Built `@dqf/csv-cartridge` (`src/csv_cartridge.js`, Brick 5C) & Piloted Shared UI Stack on `rosetta_solver.html`:**
+  - Added worker-safe bijective RFC-4180 `#META`/`#AXIS`/`#GATE`/`#ENV`/`#INTERF` + two-way `Wire48` SISO brick (`19/19` bricks verified) with `location.protocol !== "file:"` offline-first loading, piloted `workbench.css` + all 4 `DQF.ui` widgets on `rosetta_solver.template.html` (`-195` lines of duplicated inline CSS/UI boilerplate -> `753,129 B` 16-brick standalone HTML), and synced `an01..an03` + `rosetta_solver.html` to `DQF - Mobile HTML`.
 
 ### 2026-12-19 (Afternoon) — `@dqf/domain-skin` (Brick 5A), Rosetta Ingress Peel Fix, `AN-03` Hang Fix & 3-Tier SISO Bench
 - **Built `@dqf/domain-skin` (`src/domain_skin.js`) & Wired 7-Skin `Alt+S` Switcher Into `rosetta_solver.html` (`feat/domain-skin-and-rosetta-peel`):**
