@@ -2,7 +2,7 @@
 *Technical / DQF Spec: Hardware, Logic Gates, ISA, Bounded 24-Bit FIR DSP (`dqf8TickDcZ2Of`) & Rosetta Operators*
 
 **Package:** Package A (`DQF-Core-Hardware-and-Prover`)  
-**Reference Baseline:** [DQF - Rosetta.txt](DQF%20-%20Rosetta.txt) (`_dqf 6.2`, `L01..L12` + `S08..S39`), DQF-V7 Hardware Specification, & Modular/Standalone Suite `v12.46`  
+**Reference Baseline:** [DQF - Rosetta.txt](file:///g:/My%20Drive/DQF%20-%20WORKING/docs/DQF%20-%20Rosetta.txt) (`_dqf 6.2`, `L01..L12` + `S08..S39`), DQF-V7 Hardware Specification, & Modular/Standalone Suite `v12.46`  
 **Algebraic Spine:** Quadratic Integer Ring $\mathbb{Z}[\sqrt{2}]$ — Ordered Signed Integer Pairs $(a, b) = a + b\sqrt{2}$ with Exact Integer Norm $N(a, b) = a^2 - 2b^2$
 
 ---
@@ -144,7 +144,7 @@ dqf_forward_step:
 ```
 
 ### 3.3 Zero-`BigInt` Runtime Hierarchy (`WasmALU` + `ZInt` + `NafRho`)
-In [dqf_core.js](../web/dqf_core.js), all browser and worker arithmetic runs with **`0` `BigInt` tokens** and **`0` continuous `Math.*` calls**:
+In [dqf_core.js](file:///g:/My%20Drive/DQF%20-%20WORKING/web/dqf_core.js), all browser and worker arithmetic runs with **`0` `BigInt` tokens** and **`0` continuous `Math.*` calls**:
 1. **Inline `WasmALU` (`WebAssembly.Module`):** Assembles raw WASM bytecode in memory over flat 64 KB linear RAM (`Uint32Array` 32-bit limbs with native `i64.mul`/`i64.add` carry chains), accelerating CIOS Montgomery squaring/multiplication and sparse Word-NAF Solinas/2-adic reductions.
 2. **Sparse $\rho$-Shells (`NafRho` `Int32Array`):** Represents structured coordinates $Z = \sum_{j=0}^{K-1} c_j \rho^{d_j}$ ($c_j \in \{\pm 1\}$, $c_d c_{d+2} = 0$, $\rho = (0, 1)$) as two compact `Int32Array` buffers (`shells`, `signs`) up to $d_{\max} = 2^{31} - 1$, executing Leapfrog Carry (`2 * rho^d -> rho^(d + 2)`) and bit-exact `Chiral16` Fermat syndromes via `& 15` ($\bmod\, 257$) and `& 31` ($\bmod\, 65537$) bitmasks.
 3. **53-Bit Exact Wheel & Integer Guard:** All JS prime-wheel stride multiplications strictly obey the IEEE-754 exact integer ceiling $\sqrt{2^{53} - 1} = 94{,}906{,}265$, paired with a 27-step shift-subtract hardware `isqrt53(n)` and 8-step binary-searched `dcZ2ToCenti`.
@@ -154,7 +154,7 @@ In [dqf_core.js](../web/dqf_core.js), all browser and worker arithmetic runs wit
 ## 4. Compact Self-Healing Packet Formats (5 to 8 Bytes)
 *Technical / DQF Spec: Tier-2 Stateless Manifold Wire Matrix (`0x00`–`0x56`, `0x38`) & `Chiral16` (`FermatECC16`)*
 
-Every certified prime packs into a stateless 40-to-64-bit wire protected by a 16-bit `Chiral16` syndrome (`[tag16_hi, tag16_lo, opcode, ULEB128_params...]`) with `100%` single-bit self-healing in [vault.html](../web/vault.html) and [dqf6_core.py](../python/dqf6/dqf6_core.py):
+Every certified prime packs into a stateless 40-to-64-bit wire protected by a 16-bit `Chiral16` syndrome (`[tag16_hi, tag16_lo, opcode, ULEB128_params...]`) with `100%` single-bit self-healing in [vault.html](file:///g:/My%20Drive/DQF%20-%20WORKING/web/vault.html) and [dqf6_core.py](file:///g:/My%20Drive/DQF%20-%20WORKING/python/dqf6/dqf6_core.py):
 
 | Wire Header | Engine / Manifold Family | Algebraic Form & Proof / Verification Class | Typical Wire |
 | :--- | :--- | :--- | :---: |
@@ -185,7 +185,7 @@ Every certified prime packs into a stateless 40-to-64-bit wire protected by a 16
   - `|`: Piecewise branch separator inside `{ ... }`, integer absolute value `|x|`, or set cardinality `|Track_N|`.
 - **Unit Postfix & Star Prefix Sigils:** `\` marks the $\rho$-reflector `(2,-1)\` ($N=+2$); `?` marks intermediate $\rho$-probes `(-4,3)?` ($N=-2$) and `(10,-7)?` ($N=+2$); `'` marks expansion Pell gears `*0'(3,2)`, `1*8'(17,12)'`; `*0..*7` index radical $\rho^k = (0,1)^k$ shells (`*0'(3,2) -> *1,(4,3) -> +*2(6,4) -> !*3(8,6) -> *4(12,8)`) and $\bmod\, 8$ split/inert track sectors; `!@(N,0)` asserts certified primality.
 
-### 5.2 Core Specification Functions $\leftrightarrow$ [dqf6_core.py](../python/dqf6/dqf6_core.py) Entry Points
+### 5.2 Core Specification Functions $\leftrightarrow$ [dqf6_core.py](file:///g:/My%20Drive/DQF%20-%20WORKING/python/dqf6/dqf6_core.py) Entry Points
 
 | Rosetta Symbol | Line(s) | Algebraic Definition | `dqf6_core.py` Entry Point |
 | :--- | :---: | :--- | :--- |
@@ -208,11 +208,11 @@ For standalone DSP/kinematics evaluation without cryptographic dependencies (`z2
 3. **Tab 3 — 48-Bit `FermatECC16` Single-Bit Fault Healer:** Injects bit flips across all 48 packet bits (`48/48` local $O(L)$ syndrome repair vs. CRC drop/retransmit stalls).
 
 ### 6.2 Academic FPGA & Pneumatic Evaluation Tracks
-- **IP Status:** **Background IP Retained by Inventor — Patent Pending (USPTO Provisional App. No. `64/109,394`, filed `07/10/2026`).** Any external academic evaluation must preserve sole background-IP ownership and be deferred until follow-on digital ALU / non-provisional claims are filed.
+- **IP Status:** **Background IP Retained by Inventor — Patent Pending — USPTO Provisional Patent Application No. `64/109,394` (filed July 10, 2026).** Any external academic evaluation must preserve sole background-IP ownership and be deferred until follow-on digital ALU / non-provisional claims are filed.
 - **Track A (ECE / Computer Engineering — FPGA RTL Synthesis & CORDIC Benchmark):** Synthesize the multiplier-free $N$-bit signed `(a, b)` ALU (`P0`–`P7`) and 24-bit signed 8-tap `dqf8TickDcZ2Of` FIR damper in Verilog / SystemVerilog on an Artix-7 or Cyclone V board; benchmark **LUT/FF area, DSP48 count (target: `0` DSP slices), $F_{\max}$, dynamic power, and $10^7$-cycle phase drift** against IEEE-754 and 16-stage CORDIC cores.
 - **Track B (Mechanical / Mechatronics Engineering — Discrete Pneumatic Register & Delrin Flow Rig):** Assemble (1) a 4-bit signed bistable 5/2 spool-valve register (`0/+30 PSIg`) with passive `P0` crossover tubing and an 8-detent rotary indexer + Detent-3 ($+135^\circ$) cam dump valve verifying `(7, 3) <-> (0, 0)` reversibility, and (2) a machined Delrin (`POM-H`) 3-branch `+90/+45/+30 PSIg` manifold characterizing compressible/choked-flow $C_d$ and sonic ratios ($P_d/P_u < 0.528$) against the $58.58\% / 24.26\% / 17.16\%$ conservation split.
 
-### 6.3 Physical Spintronic Embodiment (`SOT-VCMA-MTJ` Dual-Thread Cell — USPTO App. No. `64/109,394`)
+### 6.3 Physical Spintronic Embodiment (`SOT-VCMA-MTJ` Dual-Thread Cell — USPTO Provisional Patent Application No. `64/109,394`)
 In the preferred non-volatile solid-state embodiment (*Non-Volatile Spintronic Architecture*, USPTO Provisional Patent Application No. `64/109,394`, filed July 10, 2026; Inventor: Bryan Adams), unified logic and state storage execute directly on a **3-terminal Spin-Orbit Torque + Voltage-Controlled Magnetic Anisotropy Magnetic Tunnel Junction (`SOT-VCMA-MTJ`)** heterostructure:
 1. **Heavy Metal Orbit Track (`[68]`, `2–5 nm` $\beta$-$\mathrm{W}$ or $\mathrm{Pt}$):** Injecting horizontal write current $I_w$ (`[69]`) between opposing horizontal terminals `T1` (`[74]`, Write In) and `T3` (`[75]`, Write Out) invokes the **Spin Hall Effect** to sort quantum spin polarizations perpendicularly without software routing overhead—accumulating **`↑` Up-spins** along the upper interface (**Forward Processing Plane `[82]`**) and orthogonal **`↓` Down-spins** along the lower interface (**Antiparallel Reverse Thread `[83]`**), physically realizing two cross-talk-free antiparallel execution strands (`90°` Orthogonal Null Vector Boundary) inside a single shared conduction track.
 2. **Non-Volatile MTJ Stack (`CoFeB [71] / MgO [72] / SAF [73]` + Vertical Read Terminal `T2 [76]`):** Macroscopic magnetization alignment in the free `CoFeB` ferromagnetic layer locks register state atomically (`Zero Power Standby`), while an ultra-low-current vertical TMR trickle through `T2 → MgO → T3` performs non-destructive state verification decoupled from horizontal write torque.

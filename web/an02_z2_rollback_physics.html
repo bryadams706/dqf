@@ -408,12 +408,14 @@
     <div class="doc-meta-line">
       <strong>Author:</strong> Bryan Adams &bull;
       <strong>Target Subsystem:</strong> Lockstep Physics Engines, Peer-to-Peer Rollback Netcode, and Discrete Waveguide Solvers &bull;
+      <strong>Concept DOI:</strong> <a href="https://doi.org/10.5281/zenodo.21313555" target="_blank" rel="noopener">10.5281/zenodo.21313555</a> &bull;
+      <strong>Patent Notice:</strong> Patent Pending &mdash; USPTO Provisional Patent Application No. <span class="mono">64/109,394</span> &bull;
       <strong>CLI Reference Verifier:</strong> <a class="mono" href="https://github.com/bryadams706/dqf/blob/main/benchmarks/z2_physics_sandbox/z2_reversible_physics.py" target="_blank" rel="noopener">benchmarks/z2_physics_sandbox/z2_reversible_physics.py</a>
     </div>
 
     <div class="abstract-box serif">
       <div class="abstract-lbl">Abstract</div>
-      Multiplayer rollback netcode (GGPO-class architectures) and cross-platform deterministic simulations incur two structural penalties: IEEE-754 floating-point divergence across heterogeneous x86_64/ARM64 FMA pipelines, and linear RAM/bandwidth consumption from ring-buffering full world-state snapshots at every simulation tick. This application note presents a strictly integer, snapshot-free alternative built over quadratic-integer register pairs <span class="mono">(a, b)</span> representing <span class="mono">a + b&middot;sqrt(2)</span>. By combining a time-symmetric integer St&ouml;rmer&ndash;Verlet recurrence <span class="mono">X_{t+1} = 2&middot;X_t &minus; X_{t-1} + F(X_t)</span> with sign-symmetric arithmetic shifts (<span class="mono">shrSym(&minus;x, s) == &minus;shrSym(x, s)</span>) and orthogonal Galois-conjugate limb confinement (<span class="mono">a &minus; b&middot;sqrt(2)</span>), chaotic multi-body collisions and 2D wave fields reverse bit-identically across thousands of frames using <strong>zero bytes</strong> of snapshot history. Remote player impulses travel in 6-byte (48-bit) <span class="mono">FermatECC16</span> UDP frames supporting single-cycle local 1-bit corruption repair without retransmission stalls.
+      Multiplayer rollback netcode (GGPO-class architectures) and cross-platform deterministic simulations incur two structural penalties: IEEE-754 floating-point divergence across heterogeneous x86_64/ARM64 FMA pipelines, and linear RAM/bandwidth consumption from ring-buffering full world-state snapshots at every simulation tick. This application note presents a strictly integer, snapshot-free alternative built over quadratic-integer register pairs <span class="mono">(a, b)</span> representing <span class="mono">a + b&middot;sqrt(2)</span>. By combining a time-symmetric integer St&ouml;rmer&ndash;Verlet recurrence <span class="mono">X<sub>t+1</sub> = 2&middot;X<sub>t</sub> &minus; X<sub>t&minus;1</sub> + F(X<sub>t</sub>)</span> with sign-symmetric arithmetic shifts (<span class="mono">shrSym(&minus;x, s) == &minus;shrSym(x, s)</span>) and orthogonal Galois-conjugate limb confinement (<span class="mono">a &minus; b&middot;sqrt(2)</span>), chaotic multi-body collisions and 2D wave fields reverse bit-identically across thousands of frames using <strong>zero bytes</strong> of snapshot history. Remote player impulses travel in 6-byte (48-bit) <span class="mono">FermatECC16</span> UDP frames supporting single-cycle local 1-bit corruption repair without retransmission stalls.
     </div>
 
     <div class="spec-strip mono">
@@ -451,8 +453,8 @@
       </p>
 
       <div class="eq-callout mono">
-        Forward Step: X_{t+1} = 2&middot;X_t &minus; X_{t-1} + F(X_t) &nbsp;&nbsp;|&nbsp;&nbsp;
-        Zero-Snapshot Reverse Step: X_{t-1} = 2&middot;X_t &minus; X_{t+1} + F(X_t) &nbsp;&nbsp;|&nbsp;&nbsp;
+        Forward Step: X<sub>t+1</sub> = 2&middot;X<sub>t</sub> &minus; X<sub>t&minus;1</sub> + F(X<sub>t</sub>) &nbsp;&nbsp;|&nbsp;&nbsp;
+        Zero-Snapshot Reverse Step: X<sub>t&minus;1</sub> = 2&middot;X<sub>t</sub> &minus; X<sub>t+1</sub> + F(X<sub>t</sub>) &nbsp;&nbsp;|&nbsp;&nbsp;
         shrSym(x, s) = sgn(x)&middot;(|x| &gt;&gt; s)
       </div>
 

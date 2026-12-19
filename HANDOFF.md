@@ -29,6 +29,11 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 
 ## Session Log
 
+### 2026-12-18 (Night) — Patent Attribution Standardization & Zenodo `v12.55` / `v12.46` HTML Metadata Polish
+- **Standardized Patent String Across Public Portal, Datasheets & Docs (`chore/patent-attribution-and-zenodo-polish`):**
+  - Unified `Patent Pending — USPTO Provisional Patent Application No. 64/109,394` character-for-character across `index.html`, `src/apps/an01..an03.template.html` -> `web/an01..an03.html`, `docs/README.md`, and `docs/02_Hardware_ISA_and_Operators_Reference.md` (and formatted `AN-02`'s Störmer–Verlet `X_{t+1}` subscripts with `<sub>`).
+  - Polished ready-to-paste HTML blocks in `release/zenodo_v12.55/ZENODO_DEPOSIT_METADATA.md` (+ `.zenodo.json`) and `release/zenodo_v12.30/ZENODO_DEPOSIT_METADATA.md` (`v12.46`), fixing the `(Discrete Quadrature Framework v12.55)` parenthesis, formatting `<sub>`/`<sup>` equations, trimming pink `<code>` pill clutter, and documenting the blank *Conference -> Title* APA citation fix.
+
 ### 2026-12-18 (Late Evening) — `@dqf/bare-prose` Plural/Open-Vessel Fix & Rung-7 Mobile Primer Patch
 - **Applied All Feedback Fixes From `DQF Editing Help.pdf` (`fix/bare-prose-plural-and-open-vessel`):**
   1. **`src/bare_prose.js` (`@dqf/bare-prose`):** Added `CAST_PLURAL_MASK` (`dyad[2..3]` & `rivals[0..3]` conjugate Beat-1 verbs as `work / move / seek / set out`), wired `@dqf/kinematic-lexicon` spatial sub-roles (`terrain_span`, `enclosure_room`, `bus_medium`, `transit_gradient`) + expanded geography & pocket cues (`diner`, `restaurant`, `warehouse`) into `Vessel A..D` routing (eliminating blind `Vessel A` vault fallthrough), added open-terrain `vessel === "D"` Beat-2 `P6` templates + `"close in"` in `T3_HARD[2]`, and added Regressions `F` & `G` to `verify()`.
