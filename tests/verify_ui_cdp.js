@@ -373,6 +373,40 @@ async function verifySinglePage(cdp, htmlPath) {
       notes.push("Tab5=0xDB(Tick3+S20+Z12)");
     }
 
+    // DQF UI Playground live token tuner, zero-float CSS exporter, Tab-2 ECC heal & datum reset check
+    const uiLabCheck = await evalJson(
+      cdp,
+      sid,
+      "(() => {" +
+        "const expPre = document.getElementById('cssExportPre');" +
+        "if (!expPre) return { present: false };" +
+        "const app = window.DQF && window.DQF.activeApp;" +
+        "if (!app || app.id !== 'app.ui_playground') return { present: true, ok: false, reason: 'missing ui_playground app' };" +
+        "const touchBtn = document.querySelector('#feelPresetBar button[data-feel=\"touch\"]');" +
+        "if (touchBtn) touchBtn.click();" +
+        "const touchCss = expPre.textContent || '';" +
+        "const hasFloat = /\\b\\d+\\.\\d+\\b/.test(touchCss);" +
+        "const tab2 = document.querySelector('button.tab-btn[data-tab=\"widgets\"]');" +
+        "if (tab2) tab2.click();" +
+        "document.getElementById('btnWidNextBit').click();" +
+        "const faultTxt = document.getElementById('widEccStatus').textContent || '';" +
+        "document.getElementById('btnWidHealBit').click();" +
+        "const healTxt = document.getElementById('widEccStatus').textContent || '';" +
+        "document.getElementById('btnResetTuner').click();" +
+        "const resetCss = expPre.textContent || '';" +
+        "return {" +
+          "present: true," +
+          "ok: !hasFloat && touchCss.indexOf('--chk-size:22px') >= 0 && resetCss.indexOf('--chk-size:18px') >= 0 && " +
+              "faultTxt.indexOf('Fault') >= 0 && healTxt.indexOf('Clean') >= 0," +
+          "reason: 'float=' + hasFloat + ',fault=' + faultTxt + ',heal=' + healTxt" +
+        "};" +
+      "})()"
+    );
+    if (uiLabCheck && uiLabCheck.present) {
+      if (!uiLabCheck.ok) throw new Error("DQF UI Playground check failed (" + (uiLabCheck.reason || "DOM mismatch") + ")");
+      notes.push("Tuner=0Floats+ECC+Datum");
+    }
+
     // Desktop 1280x800 horizontal overflow check
     await cdp.send(
       "Emulation.setDeviceMetricsOverride",
