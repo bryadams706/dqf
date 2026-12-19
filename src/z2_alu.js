@@ -61,7 +61,13 @@
       buf[off + 1] = a | 0;
     }
 
-    // ---- Pair Algebra with Automatic Promotion to Brick 1 (DQF.zint) above CEIL_SQ53 ----
+    // ---- Pair Algebra with Automatic Promotion to Brick 1 (zint.uleb128) above CEIL_SQ53 ----
+    var zintPortResolver = null;
+    function getZInt() {
+      var zp = zintPortResolver ? zintPortResolver("zint.uleb128") : null;
+      return zp ? zp.ops : null;
+    }
+
     function isZIntObj(x) {
       return Boolean(x && typeof x === "object" && x.d instanceof Uint32Array);
     }
@@ -72,10 +78,8 @@
         var sa = a + c, sb = b + d;
         if (Math.abs(sa) <= MAX_SAFE_INT && Math.abs(sb) <= MAX_SAFE_INT) return [sa, sb];
       }
-      if (DQF.zint) {
-        var Z = DQF.zint;
-        return [Z.from(a).add(Z.from(c)), Z.from(b).add(Z.from(d))];
-      }
+      var Z = getZInt();
+      if (Z) return [Z.from(a).add(Z.from(c)), Z.from(b).add(Z.from(d))];
       throw new RangeError("53-bit addition overflow — attach zint_wasm brick.");
     }
 
@@ -85,10 +89,8 @@
         var da = a - c, db = b - d;
         if (Math.abs(da) <= MAX_SAFE_INT && Math.abs(db) <= MAX_SAFE_INT) return [da, db];
       }
-      if (DQF.zint) {
-        var Z = DQF.zint;
-        return [Z.from(a).sub(Z.from(c)), Z.from(b).sub(Z.from(d))];
-      }
+      var Z = getZInt();
+      if (Z) return [Z.from(a).sub(Z.from(c)), Z.from(b).sub(Z.from(d))];
       throw new RangeError("53-bit subtraction overflow — attach zint_wasm brick.");
     }
 
@@ -105,7 +107,8 @@
         var rb = a * d + b * c;
         if (Math.abs(ra) <= MAX_SAFE_INT && Math.abs(rb) <= MAX_SAFE_INT) return [ra, rb];
       }
-      if (DQF.zint) return DQF.zint.mulZ2(p, q);
+      var Z = getZInt();
+      if (Z) return Z.mulZ2(p, q);
       guardSq53(a, b);
       guardSq53(c, d);
       throw new RangeError("53-bit product overflow — attach zint_wasm brick.");
@@ -114,7 +117,8 @@
     function norm(p) {
       var a = p[0], b = p[1];
       if (fitsSq53(a, b)) return a * a - 2 * (b * b);
-      if (DQF.zint) return DQF.zint.normZ2(p);
+      var Z = getZInt();
+      if (Z) return Z.normZ2(p);
       guardSq53(a, b);
       return 0;
     }
@@ -122,7 +126,7 @@
     function p0Step(p) {
       var a = p[0], b = p[1];
       if (isZIntObj(a) || isZIntObj(b)) {
-        var Z = DQF.zint;
+        var Z = getZInt();
         var az = Z.from(a), bz = Z.from(b);
         if (az.isOdd()) throw new Error("p0Step requires even a.");
         return [bz, az.shr(1)];
@@ -134,12 +138,13 @@
     function p0InvStep(p) {
       var a = p[0], b = p[1];
       if (isZIntObj(a) || isZIntObj(b)) {
-        var Z = DQF.zint;
+        var Z = getZInt();
         return [Z.from(b).shl(1), Z.from(a)];
       }
       var twoB = 2 * b;
       if (Math.abs(twoB) > MAX_SAFE_INT) {
-        if (DQF.zint) return [DQF.zint.from(b).shl(1), DQF.zint.from(a)];
+        var Z2 = getZInt();
+        if (Z2) return [Z2.from(b).shl(1), Z2.from(a)];
         throw new RangeError("53-bit p0InvStep overflow — attach zint_wasm brick.");
       }
       return [twoB, a];
@@ -173,7 +178,7 @@
 
     function cmpZ2(a, b, c, d) {
       if (isZIntObj(a) || isZIntObj(b) || isZIntObj(c) || isZIntObj(d)) {
-        var Z = DQF.zint;
+        var Z = getZInt();
         var daZ = Z.from(a).sub(Z.from(c)), dbZ = Z.from(b).sub(Z.from(d));
         if (daZ.isZero() && dbZ.isZero()) return 0;
         if (!daZ.isNeg() && !dbZ.isNeg()) return 1;
@@ -201,7 +206,8 @@
         if (sgnNorm === 0) return 0;
         return da > 0 ? sgnNorm : -sgnNorm;
       }
-      if (DQF.zint) return cmpZ2(DQF.zint.from(a), DQF.zint.from(b), DQF.zint.from(c), DQF.zint.from(d));
+      var ZHi = getZInt();
+      if (ZHi) return cmpZ2(ZHi.from(a), ZHi.from(b), ZHi.from(c), ZHi.from(d));
       throw new RangeError("cmpZ2 difference exceeds 53-bit integer range — attach zint_wasm brick.");
     }
 
@@ -279,43 +285,8 @@
       };
     }
 
-    // ---- Bijective SISO Brick Registration (P0 & Pell Unit P6) ----
-    var p0Brick = {
-      id: "z2.p0_quadrature",
-      encode: p0Step,
-      decode: p0InvStep,
-      verify: function () {
-        var r = p0InvStep(p0Step([38, -25]));
-        if (r[0] !== 38 || r[1] !== -25) return false;
-        // Verify Telescoping Partition of Unity algebraically in Z[sqrt(2)]:
-        // (2,-1) + (-4,3) + (10,-7) + (-7,5) === (1, 0)
-        var s = add(add([2, -1], [-4, 3]), add([10, -7], [-7, 5]));
-        if (s[0] !== 1 || s[1] !== 0) return false;
-        var bps = splitUnity4Tap(10000);
-        if (bps[0] + bps[1] + bps[2] + bps[3] !== 10000) return false;
-        var alloc = allocateUnity4Tap(1000);
-        if (alloc.residue !== 0 || alloc.taps[0].units !== 586 || alloc.taps[1].units !== 243 || alloc.taps[2].units !== 101 || alloc.taps[3].units !== 70) return false;
-        // Verify 3-limb cmpZ2 near 53-bit ceiling (e.g. Pell convergent 8119*... > 67,108,863)
-        // (94906265, 0) vs (0, 67108864): 94906265^2 = 9007199238360225, 2*67108864^2 = 9007199254740992 => < 0!
-        if (cmpZ2(94906265, 0, 0, 67108864) !== -1) return false;
-        if (cmpZ2(94906265, 0, 0, 67108863) !== 1) return false;
-        if (silverStepExact(10000) !== 4142) return false;
-        return true;
-      }
-    };
-
-    var pellBrick = {
-      id: "z2.p6_pell_unit",
-      encode: function (p) { return mul(p, [-1, 1]); },
-      decode: function (p) { return mul(p, [1, 1]); },
-      verify: function () {
-        var fwd = mul([17, 12], [-1, 1]); // (7, 5), N = -1
-        var rev = mul(fwd, [1, 1]);
-        return fwd[0] === 7 && fwd[1] === 5 && rev[0] === 17 && rev[1] === 12;
-      }
-    };
-
-    DQF.z2 = {
+    // ---- Bijective SISO Brick Registration via DQF.defineBrick (P0 & Pell Unit P6) ----
+    var z2Ops = {
       CEIL_SQ53: CEIL_SQ53,
       MAX_SAFE_INT: MAX_SAFE_INT,
       fitsSq53: fitsSq53,
@@ -341,15 +312,58 @@
       ratioBps: ratioBps,
       UNITY_4TAPS: UNITY_4TAPS,
       splitUnity4Tap: splitUnity4Tap,
-      allocateUnity4Tap: allocateUnity4Tap,
-      p0Brick: p0Brick,
-      pellBrick: pellBrick
+      allocateUnity4Tap: allocateUnity4Tap
     };
 
-    if (typeof DQF.registerBrick === "function") {
-      DQF.registerBrick(p0Brick, install_z2_alu);
-      DQF.registerBrick(pellBrick, install_z2_alu);
-    }
+    var p0Brick = DQF.defineBrick({
+      id: "z2.p0_quadrature",
+      requires: [],
+      optional: ["zint.uleb128"],
+      datum: function () { return [0, 0]; },
+      create: function (ports) {
+        zintPortResolver = ports.optional;
+        return {
+          encode: p0Step,
+          decode: p0InvStep,
+          ops: z2Ops,
+          verify: function () {
+            var r = p0InvStep(p0Step([38, -25]));
+            if (r[0] !== 38 || r[1] !== -25) return false;
+            var s = add(add([2, -1], [-4, 3]), add([10, -7], [-7, 5]));
+            if (s[0] !== 1 || s[1] !== 0) return false;
+            var bps = splitUnity4Tap(10000);
+            if (bps[0] + bps[1] + bps[2] + bps[3] !== 10000) return false;
+            var alloc = allocateUnity4Tap(1000);
+            if (alloc.residue !== 0 || alloc.taps[0].units !== 586 || alloc.taps[1].units !== 243 || alloc.taps[2].units !== 101 || alloc.taps[3].units !== 70) return false;
+            if (cmpZ2(94906265, 0, 0, 67108864) !== -1) return false;
+            if (cmpZ2(94906265, 0, 0, 67108863) !== 1) return false;
+            if (silverStepExact(10000) !== 4142) return false;
+            return true;
+          }
+        };
+      }
+    }, install_z2_alu);
+
+    var pellBrick = DQF.defineBrick({
+      id: "z2.p6_pell_unit",
+      requires: ["z2.p0_quadrature"],
+      datum: function () { return [0, 0]; },
+      create: function () {
+        return {
+          encode: function (p) { return mul(p, [-1, 1]); },
+          decode: function (p) { return mul(p, [1, 1]); },
+          verify: function () {
+            var fwd = mul([17, 12], [-1, 1]);
+            var rev = mul(fwd, [1, 1]);
+            return fwd[0] === 7 && fwd[1] === 5 && rev[0] === 17 && rev[1] === 12;
+          }
+        };
+      }
+    }, install_z2_alu);
+
+    z2Ops.p0Brick = p0Brick;
+    z2Ops.pellBrick = pellBrick;
+    DQF.setLegacyAlias("z2", z2Ops);
     return DQF;
   }
 

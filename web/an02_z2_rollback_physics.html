@@ -777,298 +777,628 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
 
   <!-- MODULAR SISO BRICKS + AN-02 SIMULATION & ROLLBACK KERNEL -->
   <script>
-/* @dqf-brick src/siso_bus.js (8734 B) */
+/* @dqf-brick src/siso_bus.js (23866 B) */
+/* ============================================================================
+ * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
+ * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
+ * Tick-3 (135 deg) Chain Breaker, Transitive-DAG Minimal Worker Compiler,
+ * Bijective Pipeline Composer (DQF.pipe), and Multi-Cartridge Deck Mounter.
+ * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0.
+ * ============================================================================ */
 (function initDqfSisoBusModule(root) {
-"use strict";
-function install_siso_bus(DQF) {
-var bricks = Object.create(null);
-var brickOrder = [];
-var dataPacks = Object.create(null);
-var dataOrder = [];
-var apps = Object.create(null);
-var appOrder = [];
-var installers = [install_siso_bus];
-function deepEq(a, b) {
-if (a === b) return true;
-if (!a || !b) return false;
-if (typeof a.eq === "function") return Boolean(a.eq(b));
-if (Array.isArray(a) && Array.isArray(b)) {
-if (a.length !== b.length) return false;
-for (var i = 0; i < a.length; i++) if (!deepEq(a[i], b[i])) return false;
-return true;
-}
-if (ArrayBuffer.isView(a) && ArrayBuffer.isView(b)) {
-if (a.length !== b.length) return false;
-for (var j = 0; j < a.length; j++) if (a[j] !== b[j]) return false;
-return true;
-}
-return JSON.stringify(a) === JSON.stringify(b);
-}
-function assertSisoBrick(brick) {
-if (!brick || typeof brick.id !== "string" || !brick.id) {
-throw new Error("SISO brick missing string 'id'.");
-}
-var isCodec = (typeof brick.encode === "function" && typeof brick.decode === "function");
-var isStepper = (typeof brick.stepFwd === "function" && typeof brick.stepRev === "function");
-if (!isCodec && !isStepper) {
-throw new Error("SISO brick '" + brick.id + "' must expose (encode & decode) or (stepFwd & stepRev).");
-}
-if (typeof brick.verify !== "function") {
-throw new Error("SISO brick '" + brick.id + "' must expose deterministic verify().");
-}
-return brick;
-}
-function registerBrick(brick, optInstallerFn) {
-assertSisoBrick(brick);
-if (!bricks[brick.id]) brickOrder.push(brick.id);
-bricks[brick.id] = brick;
-if (typeof optInstallerFn === "function" && installers.indexOf(optInstallerFn) < 0) {
-installers.push(optInstallerFn);
-}
-return brick;
-}
-function useInstaller(installerFn) {
-if (typeof installerFn !== "function") throw new Error("Expected brick installer function.");
-if (installers.indexOf(installerFn) < 0) installers.push(installerFn);
-installerFn(DQF);
-return DQF;
-}
-function pipe(pipeId, stages, eqFn) {
-if (!Array.isArray(stages) || stages.length === 0) {
-throw new Error("DQF.pipe('" + pipeId + "') requires >= 1 SISO stages.");
-}
-for (var i = 0; i < stages.length; i++) {
-var st = stages[i];
-if (!st || typeof st.encode !== "function" || typeof st.decode !== "function") {
-throw new Error("DQF.pipe('" + pipeId + "') stage " + i + " must expose encode() & decode().");
-}
-}
-var cmpEq = eqFn || deepEq;
-function encode(input) {
-var cur = input;
-for (var k = 0; k < stages.length; k++) cur = stages[k].encode(cur);
-return cur;
-}
-function decode(wire) {
-var cur = wire;
-for (var k = stages.length - 1; k >= 0; k--) cur = stages[k].decode(cur);
-return cur;
-}
-function trace(input) {
-var fwdStates = [input];
-var cur = input;
-for (var k = 0; k < stages.length; k++) {
-cur = stages[k].encode(cur);
-fwdStates.push(cur);
-}
-var revCur = cur;
-var seams = [];
-var brokenStage = null;
-for (var r = stages.length - 1; r >= 0; r--) {
-var afterEncode = revCur;
-revCur = stages[r].decode(afterEncode);
-var expectedBefore = fwdStates[r];
-var ok = cmpEq(revCur, expectedBefore);
-if (!ok && brokenStage === null) brokenStage = stages[r].id || ("stage_" + r);
-seams.unshift({
-index: r,
-stageId: stages[r].id || ("stage_" + r),
-ok: ok,
-input: expectedBefore,
-encoded: afterEncode,
-decoded: revCur
-});
-}
-return {
-pipeId: pipeId,
-ok: brokenStage === null,
-brokenStage: brokenStage,
-output: fwdStates[fwdStates.length - 1],
-recovered: revCur,
-seams: seams
-};
-}
-function verify(sampleInputs) {
-for (var k = 0; k < stages.length; k++) {
-if (typeof stages[k].verify === "function" && !stages[k].verify()) {
-return false;
-}
-}
-if (Array.isArray(sampleInputs)) {
-for (var s = 0; s < sampleInputs.length; s++) {
-var tr = trace(sampleInputs[s]);
-if (!tr.ok) return false;
-}
-}
-return true;
-}
-return assertSisoBrick({
-id: pipeId,
-stages: stages.slice(),
-encode: encode,
-decode: decode,
-trace: trace,
-verify: verify
-});
-}
-function verifyAll() {
-var t0 = Date.now();
-var results = [];
-var allOk = true;
-for (var i = 0; i < brickOrder.length; i++) {
-var id = brickOrder[i];
-var b = bricks[id];
-var ok = false;
-var errMsg = "";
-try {
-ok = Boolean(b.verify());
-} catch (err) {
-ok = false;
-errMsg = err && err.message ? err.message : String(err);
-}
-if (!ok) allOk = false;
-results.push({ id: id, ok: ok, error: errMsg });
-}
-return { allOk: allOk, elapsedMs: Date.now() - t0, count: results.length, results: results };
-}
-function buildWorkerSource(optInstallerList, workerMainFn) {
-var list = optInstallerList || installers;
-var chunks = ['"use strict";', "var DQF = {};"];
-for (var i = 0; i < list.length; i++) {
-chunks.push("(" + list[i].toString() + ")(DQF);");
-}
-if (typeof workerMainFn === "function") {
-chunks.push("(" + workerMainFn.toString() + ")(self, DQF);");
-}
-return chunks.join("\n");
-}
-function registerData(spec) {
-if (!spec || typeof spec.id !== "string" || !spec.id) {
-throw new Error("DQF.registerData requires a non-empty string 'id'.");
-}
-var val = spec.value;
-var tag16 = spec.tag16 !== undefined ? (spec.tag16 & 0xFFFF) : 0;
-var rawB = 0;
-var packB = 0;
-if (spec.bundle !== undefined && spec.bundle !== null) {
-var unpacker = (DQF.bundle && typeof DQF.bundle.unpack === "function")
-? DQF.bundle.unpack
-: (DQF.wire && DQF.wire.bundle && typeof DQF.wire.bundle.unpack === "function" ? DQF.wire.bundle.unpack : null);
-if (!unpacker) {
-throw new Error("DQF.registerData('" + spec.id + "') bundle unpacking requires @dqf/lz62-bundle.");
-}
-var unpacked = unpacker(spec.bundle);
-val = unpacked.value;
-tag16 = unpacked.tag16 & 0xFFFF;
-rawB = unpacked.rawB || 0;
-packB = unpacked.packB || 0;
-if (spec.tag16 !== undefined && (spec.tag16 & 0xFFFF) !== tag16) {
-throw new Error("DQF.registerData('" + spec.id + "') Chiral16 mismatch: expected " + (spec.tag16 & 0xFFFF) + ", got " + tag16);
-}
-}
-var rec = { id: spec.id, tag16: tag16, value: val, rawB: rawB, packB: packB };
-if (!dataPacks[spec.id]) dataOrder.push(spec.id);
-dataPacks[spec.id] = rec;
-return rec;
-}
-function getData(id) {
-return dataPacks[id] ? dataPacks[id].value : undefined;
-}
-function registerApp(spec) {
-if (!spec || typeof spec.id !== "string" || !spec.id) {
-throw new Error("DQF.registerApp requires a non-empty string 'id'.");
-}
-if (typeof spec.datum !== "function") {
-throw new Error("DQF.registerApp('" + spec.id + "') requires a datum() #@(0,0) ground-state factory.");
-}
-var app = {
-id: spec.id,
-title: String(spec.title || spec.id),
-state: spec.datum(),
-actions: spec.actions || Object.create(null),
-datum: spec.datum,
-resetDatum: function () {
-app.state = spec.datum();
-if (typeof spec.onDatumReset === "function") spec.onDatumReset(app.state, app);
-return app.state;
-},
-pinMap: function () {
-if (typeof spec.pinMap === "function") return spec.pinMap(app);
-if (DQF.ui && typeof DQF.ui.pinMap === "function") return DQF.ui.pinMap();
-return [];
-},
-verify: function () {
-var base = verifyAll();
-var appOk = true;
-var appErr = "";
-try {
-var dProbe = spec.datum();
-if (!dProbe || typeof dProbe !== "object") appOk = false;
-else if (typeof spec.verify === "function") appOk = Boolean(spec.verify(app));
-} catch (err) {
-appOk = false;
-appErr = err && err.message ? err.message : String(err);
-}
-var results = base.results.slice();
-results.push({ id: spec.id, ok: appOk, error: appErr });
-return {
-allOk: Boolean(base.allOk && appOk),
-appId: spec.id,
-appOk: appOk,
-elapsedMs: base.elapsedMs,
-count: results.length,
-results: results
-};
-}
-};
-if (!apps[spec.id]) appOrder.push(spec.id);
-apps[spec.id] = app;
-DQF.activeApp = app;
-if (DQF.ui && typeof DQF.ui.registerHeadlessVerify === "function") {
-DQF.ui.registerHeadlessVerify(app.verify);
-}
-if (spec.autoInit !== false && typeof spec.init === "function") {
-spec.init(app);
-}
-return app;
-}
-DQF.bricks = bricks;
-DQF.brickOrder = brickOrder;
-DQF.data = dataPacks;
-DQF.dataOrder = dataOrder;
-DQF.apps = apps;
-DQF.appOrder = appOrder;
-DQF.activeApp = null;
-DQF.installers = installers;
-DQF.deepEq = deepEq;
-DQF.assertSisoBrick = assertSisoBrick;
-DQF.registerBrick = registerBrick;
-DQF.registerData = registerData;
-DQF.getData = getData;
-DQF.registerApp = registerApp;
-DQF.use = useInstaller;
-DQF.pipe = pipe;
-DQF.verifyAll = verifyAll;
-DQF.buildWorkerSource = buildWorkerSource;
-return DQF;
-}
-function createDQF(optInstallers) {
-var DQF = {};
-install_siso_bus(DQF);
-if (Array.isArray(optInstallers)) {
-for (var i = 0; i < optInstallers.length; i++) DQF.use(optInstallers[i]);
-}
-return DQF;
-}
-root.DQF = root.DQF || {};
-install_siso_bus(root.DQF);
-root.DQF.install_siso_bus = install_siso_bus;
-root.DQF.createDQF = createDQF;
-if (typeof module !== "undefined" && module.exports) {
-module.exports = { install_siso_bus: install_siso_bus, createDQF: createDQF };
-}
+  "use strict";
+
+  function install_siso_bus(DQF) {
+    var bricks = Object.create(null);
+    var brickOrder = [];
+    var dataPacks = Object.create(null);
+    var dataOrder = [];
+    var apps = Object.create(null);
+    var appOrder = [];
+    var installers = [install_siso_bus];
+
+    // v2 Interface (|) Port Isolation Tables
+    var portGraph = Object.create(null);      // id -> { hard: [...], opt: [...], explicit: bool }
+    var portInstallers = Object.create(null); // id -> installerFn
+    var facadeCache = Object.create(null);    // id -> frozen port facade
+    var mountedCleanup = null;
+
+    function cleanZero(x) {
+      return x === 0 ? 0 : x;
+    }
+
+    function freezeShallow(obj) {
+      return Object.freeze ? Object.freeze(obj) : obj;
+    }
+
+    function deepEq(a, b) {
+      if (a === b) return true;
+      if (!a || !b) return false;
+      if (typeof a.eq === "function") return Boolean(a.eq(b));
+      if (Array.isArray(a) && Array.isArray(b)) {
+        if (a.length !== b.length) return false;
+        for (var i = 0; i < a.length; i++) if (!deepEq(a[i], b[i])) return false;
+        return true;
+      }
+      if (ArrayBuffer.isView(a) && ArrayBuffer.isView(b)) {
+        if (a.length !== b.length) return false;
+        for (var j = 0; j < a.length; j++) if (a[j] !== b[j]) return false;
+        return true;
+      }
+      return JSON.stringify(a) === JSON.stringify(b);
+    }
+
+    // Validates Bijective Codec ({ id, encode, decode, verify }) or Reversible Stepper ({ id, stepFwd, stepRev, verify })
+    function assertSisoBrick(brick) {
+      if (!brick || typeof brick.id !== "string" || !brick.id) {
+        throw new Error("SISO brick missing string 'id'.");
+      }
+      var isCodec = (typeof brick.encode === "function" && typeof brick.decode === "function");
+      var isStepper = (typeof brick.stepFwd === "function" && typeof brick.stepRev === "function");
+      if (!isCodec && !isStepper) {
+        throw new Error("SISO brick '" + brick.id + "' must expose (encode & decode) or (stepFwd & stepRev).");
+      }
+      if (typeof brick.verify !== "function") {
+        throw new Error("SISO brick '" + brick.id + "' must expose deterministic verify().");
+      }
+      if (typeof brick.datum !== "function") {
+        brick.datum = function () { return [0, 0]; };
+      }
+      return brick;
+    }
+
+    function makeFrozenPortFacade(brick) {
+      if (facadeCache[brick.id]) return facadeCache[brick.id];
+      var isCodec = (typeof brick.encode === "function" && typeof brick.decode === "function");
+      var isStepper = (typeof brick.stepFwd === "function" && typeof brick.stepRev === "function");
+      var rawOps = (brick.ops && typeof brick.ops === "object") ? brick.ops : Object.create(null);
+      var opsCopy = Object.create(null);
+      var opKeys = Object.keys(rawOps);
+      for (var i = 0; i < opKeys.length; i++) {
+        opsCopy[opKeys[i]] = rawOps[opKeys[i]];
+      }
+      var facade = freezeShallow({
+        id: brick.id,
+        kind: isCodec && isStepper ? "duplex" : (isCodec ? "codec" : "stepper"),
+        datum: typeof brick.datum === "function" ? brick.datum : function () { return [0, 0]; },
+        encode: isCodec ? brick.encode : null,
+        decode: isCodec ? brick.decode : null,
+        stepFwd: isStepper ? brick.stepFwd : null,
+        stepRev: isStepper ? brick.stepRev : null,
+        ops: freezeShallow(opsCopy),
+        verify: brick.verify
+      });
+      facadeCache[brick.id] = facade;
+      return facade;
+    }
+
+    function recordBrickMeta(brick, optInstallerFn, isExplicit) {
+      delete facadeCache[brick.id];
+      if (typeof optInstallerFn === "function") {
+        portInstallers[brick.id] = optInstallerFn;
+      }
+      if (!portGraph[brick.id] || isExplicit || Array.isArray(brick.requires) || Array.isArray(brick.optional)) {
+        portGraph[brick.id] = {
+          hard: Array.isArray(brick.requires) ? brick.requires.slice() : [],
+          opt: Array.isArray(brick.optional) ? brick.optional.slice() : [],
+          explicit: Boolean(isExplicit || Array.isArray(brick.requires) || Array.isArray(brick.optional))
+        };
+      }
+    }
+
+    function registerBrick(brick, optInstallerFn, optRequires) {
+      if (Array.isArray(optRequires) && !Array.isArray(brick.requires)) {
+        brick.requires = optRequires.slice();
+      }
+      assertSisoBrick(brick);
+      if (!bricks[brick.id]) brickOrder.push(brick.id);
+      bricks[brick.id] = brick;
+      recordBrickMeta(brick, optInstallerFn, false);
+      if (typeof optInstallerFn === "function" && installers.indexOf(optInstallerFn) < 0) {
+        installers.push(optInstallerFn);
+      }
+      return brick;
+    }
+
+    function bindPort(callerId, targetId, isOptional) {
+      var caller = String(callerId || "dqf.anonymous");
+      if (!portGraph[caller]) {
+        portGraph[caller] = { hard: [], opt: [], explicit: true };
+      }
+      var list = isOptional ? portGraph[caller].opt : portGraph[caller].hard;
+      if (list.indexOf(targetId) < 0) list.push(targetId);
+      var target = bricks[targetId];
+      if (!target) {
+        if (isOptional) return null;
+        throw new Error("SISO Interface Fault: '" + caller + "' missing required port '" + targetId + "'.");
+      }
+      return makeFrozenPortFacade(target);
+    }
+
+    // Strict SISO Brick Factory: injects ONLY declared `requires` & epoch-cached `optional` frozen facades
+    function defineBrick(spec, optInstallerFn) {
+      if (!spec || typeof spec.id !== "string" || !spec.id) {
+        throw new Error("DQF.defineBrick requires a non-empty string 'id'.");
+      }
+      var hardList = Array.isArray(spec.requires) ? spec.requires.slice() : [];
+      var optList = Array.isArray(spec.optional) ? spec.optional.slice() : [];
+      portGraph[spec.id] = { hard: hardList.slice(), opt: optList.slice(), explicit: true };
+
+      var ports = Object.create(null);
+      for (var i = 0; i < hardList.length; i++) {
+        ports[hardList[i]] = bindPort(spec.id, hardList[i], false);
+      }
+
+      // 1-slot integer epoch cache for O(1) optional port resolution (handles z2_alu -> zint_wasm boot order & D53)
+      var optCache = Object.create(null);
+      var cachedEpoch = -1;
+      ports.optional = function (optId) {
+        if (optList.indexOf(optId) < 0) {
+          throw new Error("SISO Interface Fault: '" + spec.id + "' did not declare optional port '" + optId + "'.");
+        }
+        if (cachedEpoch !== brickOrder.length) {
+          optCache = Object.create(null);
+          cachedEpoch = brickOrder.length;
+        }
+        if (optCache[optId] !== undefined) return optCache[optId];
+        var resolved = bricks[optId] ? makeFrozenPortFacade(bricks[optId]) : null;
+        optCache[optId] = resolved;
+        return resolved;
+      };
+
+      var built = typeof spec.create === "function" ? spec.create(ports) : spec;
+      built.id = spec.id;
+      built.requires = hardList;
+      built.optional = optList;
+      if (typeof spec.datum === "function" && typeof built.datum !== "function") {
+        built.datum = spec.datum;
+      }
+      recordBrickMeta(built, optInstallerFn, true);
+      var registered = registerBrick(built, optInstallerFn);
+      if (typeof spec.legacyAlias === "string" && spec.legacyAlias) {
+        DQF[spec.legacyAlias] = typeof spec.legacyTarget === "object" && spec.legacyTarget !== null
+          ? spec.legacyTarget
+          : registered;
+      }
+      return registered;
+    }
+
+    function setLegacyAlias(aliasName, valueObj) {
+      if (typeof aliasName === "string" && aliasName) {
+        DQF[aliasName] = valueObj;
+      }
+      return valueObj;
+    }
+
+    function useInstaller(installerFn) {
+      if (typeof installerFn !== "function") throw new Error("Expected brick installer function.");
+      if (installers.indexOf(installerFn) < 0) installers.push(installerFn);
+      installerFn(DQF);
+      return DQF;
+    }
+
+    // Fractal SISO Pipeline Composer: chains [s_0, s_1, ..., s_{k-1}] into a single Bijective SISO Brick!
+    function pipe(pipeId, stages, eqFn) {
+      if (!Array.isArray(stages) || stages.length === 0) {
+        throw new Error("DQF.pipe('" + pipeId + "') requires >= 1 SISO stages.");
+      }
+      for (var i = 0; i < stages.length; i++) {
+        var st = stages[i];
+        if (!st || typeof st.encode !== "function" || typeof st.decode !== "function") {
+          throw new Error("DQF.pipe('" + pipeId + "') stage " + i + " must expose encode() & decode().");
+        }
+      }
+      var cmpEq = eqFn || deepEq;
+
+      function encode(input) {
+        var cur = input;
+        for (var k = 0; k < stages.length; k++) cur = stages[k].encode(cur);
+        return cur;
+      }
+
+      function decode(wire) {
+        var cur = wire;
+        for (var k = stages.length - 1; k >= 0; k--) cur = stages[k].decode(cur);
+        return cur;
+      }
+
+      function trace(input) {
+        var fwdStates = [input];
+        var cur = input;
+        for (var k = 0; k < stages.length; k++) {
+          cur = stages[k].encode(cur);
+          fwdStates.push(cur);
+        }
+        var revCur = cur;
+        var seams = [];
+        var brokenStage = null;
+        for (var r = stages.length - 1; r >= 0; r--) {
+          var afterEncode = revCur;
+          revCur = stages[r].decode(afterEncode);
+          var expectedBefore = fwdStates[r];
+          var ok = cmpEq(revCur, expectedBefore);
+          if (!ok && brokenStage === null) brokenStage = stages[r].id || ("stage_" + r);
+          seams.unshift({
+            index: r,
+            stageId: stages[r].id || ("stage_" + r),
+            ok: ok,
+            input: expectedBefore,
+            encoded: afterEncode,
+            decoded: revCur
+          });
+        }
+        return {
+          pipeId: pipeId,
+          ok: brokenStage === null,
+          brokenStage: brokenStage,
+          output: fwdStates[fwdStates.length - 1],
+          recovered: revCur,
+          seams: seams
+        };
+      }
+
+      function verify(sampleInputs) {
+        for (var k = 0; k < stages.length; k++) {
+          if (typeof stages[k].verify === "function" && !stages[k].verify()) {
+            return false;
+          }
+        }
+        if (Array.isArray(sampleInputs)) {
+          for (var s = 0; s < sampleInputs.length; s++) {
+            var tr = trace(sampleInputs[s]);
+            if (!tr.ok) return false;
+          }
+        }
+        return true;
+      }
+
+      return assertSisoBrick({
+        id: pipeId,
+        stages: stages.slice(),
+        encode: encode,
+        decode: decode,
+        trace: trace,
+        verify: verify
+      });
+    }
+
+    // Tick-3 (135 deg) Guarded Port Chain Composer (supports Codec pipes AND Dual-Mode Steppers)
+    function chainPorts(chainId, portIds, opts) {
+      var cfg = opts || {};
+      if (!Array.isArray(portIds) || portIds.length === 0) {
+        throw new Error("DQF.chainPorts('" + chainId + "') requires >= 1 port id.");
+      }
+      if (!cfg.commitAnchor && portIds.length > 3) {
+        throw new RangeError("Tick-3 (135 deg) SISO Breaker: '" + chainId + "' exceeds 3 unanchored hops (" + portIds.length + ").");
+      }
+      var stages = [];
+      var allCodec = true;
+      var allStepper = true;
+      for (var i = 0; i < portIds.length; i++) {
+        var st = bindPort(chainId, portIds[i], false);
+        stages.push(st);
+        if (!st.encode || !st.decode) allCodec = false;
+        if (!st.stepFwd || !st.stepRev) allStepper = false;
+      }
+      if (allCodec && cfg.mode !== "stepper") {
+        return pipe(chainId, stages, cfg.eqFn);
+      }
+      if (!allStepper) {
+        throw new Error("DQF.chainPorts('" + chainId + "') mixes incompatible codec and stepper ports.");
+      }
+      var stepperChain = {
+        id: chainId,
+        stages: stages.slice(),
+        datum: stages[0].datum,
+        stepFwd: function (seed) {
+          var cur = seed;
+          var receipts = [];
+          for (var k = 0; k < stages.length; k++) {
+            var out = stages[k].stepFwd(cur);
+            if (out && typeof out === "object" && out.receipt !== undefined && out.state !== undefined) {
+              receipts.push({ mode: "receipt", receipt: out.receipt });
+              cur = out.state;
+            } else {
+              receipts.push({ mode: "symmetric" });
+              cur = out;
+            }
+          }
+          return { state: cur, receipt: receipts };
+        },
+        stepRev: function (bundle) {
+          var cur = bundle && bundle.state !== undefined ? bundle.state : bundle;
+          var receipts = (bundle && Array.isArray(bundle.receipt)) ? bundle.receipt : [];
+          for (var r = stages.length - 1; r >= 0; r--) {
+            var rc = receipts[r];
+            cur = (rc && rc.mode === "receipt")
+              ? stages[r].stepRev({ state: cur, receipt: rc.receipt })
+              : stages[r].stepRev(cur);
+          }
+          return cur;
+        },
+        verify: function () {
+          for (var k = 0; k < stages.length; k++) {
+            if (!stages[k].verify()) return false;
+          }
+          return true;
+        }
+      };
+      return assertSisoBrick(stepperChain);
+    }
+
+    function verifyAll() {
+      var t0 = Date.now();
+      var results = [];
+      var allOk = true;
+      for (var i = 0; i < brickOrder.length; i++) {
+        var id = brickOrder[i];
+        var b = bricks[id];
+        var ok = false;
+        var errMsg = "";
+        try {
+          ok = Boolean(b.verify());
+        } catch (err) {
+          ok = false;
+          errMsg = err && err.message ? err.message : String(err);
+        }
+        if (!ok) allOk = false;
+        results.push({ id: id, ok: ok, error: errMsg });
+      }
+      return { allOk: allOk, elapsedMs: Date.now() - t0, count: results.length, results: results };
+    }
+
+    // Zero-Closure Self-Contained Worker Source Generator (DQF_DESIGN_PRINCIPLES Sec 3.2)
+    function buildWorkerSource(optInstallerList, workerMainFn) {
+      var list = optInstallerList || installers;
+      var chunks = ['"use strict";', "var DQF = {};"];
+      for (var i = 0; i < list.length; i++) {
+        chunks.push("(" + list[i].toString() + ")(DQF);");
+      }
+      if (typeof workerMainFn === "function") {
+        chunks.push("(" + workerMainFn.toString() + ")(self, DQF);");
+      }
+      return chunks.join("\n");
+    }
+
+    // Transitive-DAG Minimal Worker Tree-Shaker (falls back safely to full installers if any node is unannotated)
+    function buildMinimalWorkerSource(rootPortIds, workerMainFn) {
+      var visited = Object.create(null);
+      var hitLegacyOpaque = false;
+      var ordered = [install_siso_bus];
+
+      function visit(pid) {
+        if (visited[pid]) return;
+        visited[pid] = 1;
+        var node = portGraph[pid];
+        if (!node || !node.explicit) {
+          hitLegacyOpaque = true;
+          return;
+        }
+        for (var i = 0; i < node.hard.length; i++) visit(node.hard[i]);
+        for (var j = 0; j < node.opt.length; j++) {
+          if (bricks[node.opt[j]]) visit(node.opt[j]);
+        }
+        var inst = portInstallers[pid];
+        if (typeof inst === "function" && ordered.indexOf(inst) < 0) {
+          ordered.push(inst);
+        }
+      }
+
+      var roots = Array.isArray(rootPortIds) ? rootPortIds : [rootPortIds];
+      for (var r = 0; r < roots.length; r++) visit(roots[r]);
+      return buildWorkerSource(hitLegacyOpaque ? installers : ordered, workerMainFn);
+    }
+
+    function wiringGraph() {
+      var snap = Object.create(null);
+      var keys = Object.keys(portGraph);
+      for (var i = 0; i < keys.length; i++) {
+        snap[keys[i]] = {
+          hard: portGraph[keys[i]].hard.slice(),
+          opt: portGraph[keys[i]].opt.slice(),
+          explicit: portGraph[keys[i]].explicit
+        };
+      }
+      return snap;
+    }
+
+    // 180-deg Chiral16 Data Cartridge Registry (DQF.registerData / DQF.getData)
+    function registerData(spec) {
+      if (!spec || typeof spec.id !== "string" || !spec.id) {
+        throw new Error("DQF.registerData requires a non-empty string 'id'.");
+      }
+      var val = spec.value;
+      var tag16 = spec.tag16 !== undefined ? (spec.tag16 & 0xFFFF) : 0;
+      var rawB = 0;
+      var packB = 0;
+      if (spec.bundle !== undefined && spec.bundle !== null) {
+        var bPort = bricks["wire.lz62_bundle"];
+        var unpacker = (bPort && bPort.ops && typeof bPort.ops.unpack === "function")
+          ? bPort.ops.unpack
+          : ((DQF.bundle && typeof DQF.bundle.unpack === "function")
+              ? DQF.bundle.unpack
+              : (DQF.wire && DQF.wire.bundle && typeof DQF.wire.bundle.unpack === "function" ? DQF.wire.bundle.unpack : null));
+        if (!unpacker) {
+          throw new Error("DQF.registerData('" + spec.id + "') bundle unpacking requires @dqf/lz62-bundle.");
+        }
+        var unpacked = unpacker(spec.bundle);
+        val = unpacked.value;
+        tag16 = unpacked.tag16 & 0xFFFF;
+        rawB = unpacked.rawB || 0;
+        packB = unpacked.packB || 0;
+        if (spec.tag16 !== undefined && (spec.tag16 & 0xFFFF) !== tag16) {
+          throw new Error("DQF.registerData('" + spec.id + "') Chiral16 mismatch: expected " + (spec.tag16 & 0xFFFF) + ", got " + tag16);
+        }
+      }
+      var rec = { id: spec.id, tag16: tag16, value: val, rawB: rawB, packB: packB };
+      if (!dataPacks[spec.id]) dataOrder.push(spec.id);
+      dataPacks[spec.id] = rec;
+      return rec;
+    }
+
+    function getData(id) {
+      return dataPacks[id] ? dataPacks[id].value : undefined;
+    }
+
+    // _ / # / @ Datum-Grounded Application Shell Registry & Deck Mounter
+    function registerApp(spec) {
+      if (!spec || typeof spec.id !== "string" || !spec.id) {
+        throw new Error("DQF.registerApp requires a non-empty string 'id'.");
+      }
+      if (typeof spec.datum !== "function") {
+        throw new Error("DQF.registerApp('" + spec.id + "') requires a datum() #@(0,0) ground-state factory.");
+      }
+      var app = {
+        id: spec.id,
+        title: String(spec.title || spec.id),
+        state: spec.datum(),
+        actions: spec.actions || Object.create(null),
+        datum: spec.datum,
+        initFn: typeof spec.init === "function" ? spec.init : null,
+        destroy: typeof spec.destroy === "function" ? spec.destroy : null,
+        mount: typeof spec.mount === "function" ? spec.mount : null,
+        resetDatum: function () {
+          app.state = spec.datum();
+          if (typeof spec.onDatumReset === "function") spec.onDatumReset(app.state, app);
+          return app.state;
+        },
+        pinMap: function () {
+          if (typeof spec.pinMap === "function") return spec.pinMap(app);
+          if (DQF.ui && typeof DQF.ui.pinMap === "function") return DQF.ui.pinMap();
+          return [];
+        },
+        verify: function () {
+          var base = verifyAll();
+          var appOk = true;
+          var appErr = "";
+          try {
+            var dProbe = spec.datum();
+            if (!dProbe || typeof dProbe !== "object") appOk = false;
+            else if (typeof spec.verify === "function") appOk = Boolean(spec.verify(app));
+          } catch (err) {
+            appOk = false;
+            appErr = err && err.message ? err.message : String(err);
+          }
+          var results = base.results.slice();
+          results.push({ id: spec.id, ok: appOk, error: appErr });
+          return {
+            allOk: Boolean(base.allOk && appOk),
+            appId: spec.id,
+            appOk: appOk,
+            elapsedMs: base.elapsedMs,
+            count: results.length,
+            results: results
+          };
+        }
+      };
+
+      if (!apps[spec.id]) appOrder.push(spec.id);
+      apps[spec.id] = app;
+
+      if (!DQF.deckMode) {
+        DQF.activeApp = app;
+        if (DQF.ui && typeof DQF.ui.registerHeadlessVerify === "function") {
+          DQF.ui.registerHeadlessVerify(app.verify);
+        }
+        if (spec.autoInit !== false && app.initFn) {
+          var td = app.initFn(app, typeof document !== "undefined" ? document : null);
+          if (typeof td === "function") {
+            mountedCleanup = td;
+          }
+        }
+      }
+      return app;
+    }
+
+    function mountApp(appId, stageEl) {
+      var app = apps[appId];
+      if (!app) throw new Error("DQF.mountApp: unknown cartridge '" + appId + "'.");
+      if (typeof mountedCleanup === "function") {
+        mountedCleanup();
+        mountedCleanup = null;
+      }
+      if (stageEl && typeof document !== "undefined") {
+        var tpl = document.getElementById("tpl-app-" + appId);
+        if (tpl && tpl.content) {
+          stageEl.innerHTML = "";
+          stageEl.appendChild(tpl.content.cloneNode(true));
+        }
+      }
+      app.state = app.datum();
+      DQF.activeApp = app;
+      if (DQF.ui && typeof DQF.ui.registerHeadlessVerify === "function") {
+        DQF.ui.registerHeadlessVerify(app.verify);
+      }
+      var scope = (DQF.ui && typeof DQF.ui.beginMountScope === "function") ? DQF.ui.beginMountScope() : null;
+      var teardown = null;
+      var scopeCleanup = null;
+      try {
+        if (typeof app.mount === "function") {
+          teardown = app.mount(stageEl, app);
+        } else if (typeof app.initFn === "function") {
+          teardown = app.initFn(app, stageEl || (typeof document !== "undefined" ? document : null));
+        }
+      } finally {
+        scopeCleanup = scope ? scope.end() : null;
+      }
+      mountedCleanup = function () {
+        if (typeof scopeCleanup === "function") scopeCleanup();
+        if (typeof teardown === "function") teardown();
+        else if (typeof app.destroy === "function") app.destroy(app);
+      };
+      return app;
+    }
+
+    DQF.bricks = bricks;
+    DQF.brickOrder = brickOrder;
+    DQF.data = dataPacks;
+    DQF.dataOrder = dataOrder;
+    DQF.apps = apps;
+    DQF.appOrder = appOrder;
+    DQF.activeApp = DQF.activeApp || null;
+    DQF.deckMode = Boolean(DQF.deckMode);
+    DQF.installers = installers;
+    DQF.cleanZero = cleanZero;
+    DQF.deepEq = deepEq;
+    DQF.assertSisoBrick = assertSisoBrick;
+    DQF.registerBrick = registerBrick;
+    DQF.bindPort = bindPort;
+    DQF.port = function (targetId) { return bindPort("dqf.bus", targetId, false); };
+    DQF.defineBrick = defineBrick;
+    DQF.setLegacyAlias = setLegacyAlias;
+    DQF.chainPorts = chainPorts;
+    DQF.wiringGraph = wiringGraph;
+    DQF.registerData = registerData;
+    DQF.getData = getData;
+    DQF.registerApp = registerApp;
+    DQF.mountApp = mountApp;
+    DQF.use = useInstaller;
+    DQF.pipe = pipe;
+    DQF.verifyAll = verifyAll;
+    DQF.buildWorkerSource = buildWorkerSource;
+    DQF.buildMinimalWorkerSource = buildMinimalWorkerSource;
+    return DQF;
+  }
+
+  function createDQF(optInstallers) {
+    var DQF = {};
+    install_siso_bus(DQF);
+    if (Array.isArray(optInstallers)) {
+      for (var i = 0; i < optInstallers.length; i++) DQF.use(optInstallers[i]);
+    }
+    return DQF;
+  }
+
+  root.DQF = root.DQF || {};
+  install_siso_bus(root.DQF);
+  root.DQF.install_siso_bus = install_siso_bus;
+  root.DQF.createDQF = createDQF;
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { install_siso_bus: install_siso_bus, createDQF: createDQF };
+  }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/z2_alu.js (9844 B) */
+/* @dqf-brick src/z2_alu.js (10218 B) */
 (function initDqfZ2AluModule(root) {
 "use strict";
 function install_z2_alu(DQF) {
@@ -1114,6 +1444,11 @@ function p0InvInto(buf, off, a, b) {
 buf[off] = (b << 1) | 0;
 buf[off + 1] = a | 0;
 }
+var zintPortResolver = null;
+function getZInt() {
+var zp = zintPortResolver ? zintPortResolver("zint.uleb128") : null;
+return zp ? zp.ops : null;
+}
 function isZIntObj(x) {
 return Boolean(x && typeof x === "object" && x.d instanceof Uint32Array);
 }
@@ -1123,10 +1458,8 @@ if (!isZIntObj(a) && !isZIntObj(b) && !isZIntObj(c) && !isZIntObj(d)) {
 var sa = a + c, sb = b + d;
 if (Math.abs(sa) <= MAX_SAFE_INT && Math.abs(sb) <= MAX_SAFE_INT) return [sa, sb];
 }
-if (DQF.zint) {
-var Z = DQF.zint;
-return [Z.from(a).add(Z.from(c)), Z.from(b).add(Z.from(d))];
-}
+var Z = getZInt();
+if (Z) return [Z.from(a).add(Z.from(c)), Z.from(b).add(Z.from(d))];
 throw new RangeError("53-bit addition overflow — attach zint_wasm brick.");
 }
 function sub(p, q) {
@@ -1135,10 +1468,8 @@ if (!isZIntObj(a) && !isZIntObj(b) && !isZIntObj(c) && !isZIntObj(d)) {
 var da = a - c, db = b - d;
 if (Math.abs(da) <= MAX_SAFE_INT && Math.abs(db) <= MAX_SAFE_INT) return [da, db];
 }
-if (DQF.zint) {
-var Z = DQF.zint;
-return [Z.from(a).sub(Z.from(c)), Z.from(b).sub(Z.from(d))];
-}
+var Z = getZInt();
+if (Z) return [Z.from(a).sub(Z.from(c)), Z.from(b).sub(Z.from(d))];
 throw new RangeError("53-bit subtraction overflow — attach zint_wasm brick.");
 }
 function conj(p) {
@@ -1153,7 +1484,8 @@ var ra = a * c + 2 * b * d;
 var rb = a * d + b * c;
 if (Math.abs(ra) <= MAX_SAFE_INT && Math.abs(rb) <= MAX_SAFE_INT) return [ra, rb];
 }
-if (DQF.zint) return DQF.zint.mulZ2(p, q);
+var Z = getZInt();
+if (Z) return Z.mulZ2(p, q);
 guardSq53(a, b);
 guardSq53(c, d);
 throw new RangeError("53-bit product overflow — attach zint_wasm brick.");
@@ -1161,14 +1493,15 @@ throw new RangeError("53-bit product overflow — attach zint_wasm brick.");
 function norm(p) {
 var a = p[0], b = p[1];
 if (fitsSq53(a, b)) return a * a - 2 * (b * b);
-if (DQF.zint) return DQF.zint.normZ2(p);
+var Z = getZInt();
+if (Z) return Z.normZ2(p);
 guardSq53(a, b);
 return 0;
 }
 function p0Step(p) {
 var a = p[0], b = p[1];
 if (isZIntObj(a) || isZIntObj(b)) {
-var Z = DQF.zint;
+var Z = getZInt();
 var az = Z.from(a), bz = Z.from(b);
 if (az.isOdd()) throw new Error("p0Step requires even a.");
 return [bz, az.shr(1)];
@@ -1179,12 +1512,13 @@ return [b, Math.trunc((a - (a < 0 ? (a & 1) : 0)) / 2)];
 function p0InvStep(p) {
 var a = p[0], b = p[1];
 if (isZIntObj(a) || isZIntObj(b)) {
-var Z = DQF.zint;
+var Z = getZInt();
 return [Z.from(b).shl(1), Z.from(a)];
 }
 var twoB = 2 * b;
 if (Math.abs(twoB) > MAX_SAFE_INT) {
-if (DQF.zint) return [DQF.zint.from(b).shl(1), DQF.zint.from(a)];
+var Z2 = getZInt();
+if (Z2) return [Z2.from(b).shl(1), Z2.from(a)];
 throw new RangeError("53-bit p0InvStep overflow — attach zint_wasm brick.");
 }
 return [twoB, a];
@@ -1214,7 +1548,7 @@ carry = Math.trunc(v / CHUNK15);
 }
 function cmpZ2(a, b, c, d) {
 if (isZIntObj(a) || isZIntObj(b) || isZIntObj(c) || isZIntObj(d)) {
-var Z = DQF.zint;
+var Z = getZInt();
 var daZ = Z.from(a).sub(Z.from(c)), dbZ = Z.from(b).sub(Z.from(d));
 if (daZ.isZero() && dbZ.isZero()) return 0;
 if (!daZ.isNeg() && !dbZ.isNeg()) return 1;
@@ -1242,7 +1576,8 @@ if (_sqA[k] !== _sqB[k]) { sgnNorm = _sqA[k] > _sqB[k] ? 1 : -1; break; }
 if (sgnNorm === 0) return 0;
 return da > 0 ? sgnNorm : -sgnNorm;
 }
-if (DQF.zint) return cmpZ2(DQF.zint.from(a), DQF.zint.from(b), DQF.zint.from(c), DQF.zint.from(d));
+var ZHi = getZInt();
+if (ZHi) return cmpZ2(ZHi.from(a), ZHi.from(b), ZHi.from(c), ZHi.from(d));
 throw new RangeError("cmpZ2 difference exceeds 53-bit integer range — attach zint_wasm brick.");
 }
 function isqrt53(n) {
@@ -1310,36 +1645,7 @@ residue: tot - (taps[0].units + taps[1].units + taps[2].units + taps[3].units),
 taps: taps
 };
 }
-var p0Brick = {
-id: "z2.p0_quadrature",
-encode: p0Step,
-decode: p0InvStep,
-verify: function () {
-var r = p0InvStep(p0Step([38, -25]));
-if (r[0] !== 38 || r[1] !== -25) return false;
-var s = add(add([2, -1], [-4, 3]), add([10, -7], [-7, 5]));
-if (s[0] !== 1 || s[1] !== 0) return false;
-var bps = splitUnity4Tap(10000);
-if (bps[0] + bps[1] + bps[2] + bps[3] !== 10000) return false;
-var alloc = allocateUnity4Tap(1000);
-if (alloc.residue !== 0 || alloc.taps[0].units !== 586 || alloc.taps[1].units !== 243 || alloc.taps[2].units !== 101 || alloc.taps[3].units !== 70) return false;
-if (cmpZ2(94906265, 0, 0, 67108864) !== -1) return false;
-if (cmpZ2(94906265, 0, 0, 67108863) !== 1) return false;
-if (silverStepExact(10000) !== 4142) return false;
-return true;
-}
-};
-var pellBrick = {
-id: "z2.p6_pell_unit",
-encode: function (p) { return mul(p, [-1, 1]); },
-decode: function (p) { return mul(p, [1, 1]); },
-verify: function () {
-var fwd = mul([17, 12], [-1, 1]); // (7, 5), N = -1
-var rev = mul(fwd, [1, 1]);
-return fwd[0] === 7 && fwd[1] === 5 && rev[0] === 17 && rev[1] === 12;
-}
-};
-DQF.z2 = {
+var z2Ops = {
 CEIL_SQ53: CEIL_SQ53,
 MAX_SAFE_INT: MAX_SAFE_INT,
 fitsSq53: fitsSq53,
@@ -1365,14 +1671,55 @@ silverStepExact: silverStepExact,
 ratioBps: ratioBps,
 UNITY_4TAPS: UNITY_4TAPS,
 splitUnity4Tap: splitUnity4Tap,
-allocateUnity4Tap: allocateUnity4Tap,
-p0Brick: p0Brick,
-pellBrick: pellBrick
+allocateUnity4Tap: allocateUnity4Tap
 };
-if (typeof DQF.registerBrick === "function") {
-DQF.registerBrick(p0Brick, install_z2_alu);
-DQF.registerBrick(pellBrick, install_z2_alu);
+var p0Brick = DQF.defineBrick({
+id: "z2.p0_quadrature",
+requires: [],
+optional: ["zint.uleb128"],
+datum: function () { return [0, 0]; },
+create: function (ports) {
+zintPortResolver = ports.optional;
+return {
+encode: p0Step,
+decode: p0InvStep,
+ops: z2Ops,
+verify: function () {
+var r = p0InvStep(p0Step([38, -25]));
+if (r[0] !== 38 || r[1] !== -25) return false;
+var s = add(add([2, -1], [-4, 3]), add([10, -7], [-7, 5]));
+if (s[0] !== 1 || s[1] !== 0) return false;
+var bps = splitUnity4Tap(10000);
+if (bps[0] + bps[1] + bps[2] + bps[3] !== 10000) return false;
+var alloc = allocateUnity4Tap(1000);
+if (alloc.residue !== 0 || alloc.taps[0].units !== 586 || alloc.taps[1].units !== 243 || alloc.taps[2].units !== 101 || alloc.taps[3].units !== 70) return false;
+if (cmpZ2(94906265, 0, 0, 67108864) !== -1) return false;
+if (cmpZ2(94906265, 0, 0, 67108863) !== 1) return false;
+if (silverStepExact(10000) !== 4142) return false;
+return true;
 }
+};
+}
+}, install_z2_alu);
+var pellBrick = DQF.defineBrick({
+id: "z2.p6_pell_unit",
+requires: ["z2.p0_quadrature"],
+datum: function () { return [0, 0]; },
+create: function () {
+return {
+encode: function (p) { return mul(p, [-1, 1]); },
+decode: function (p) { return mul(p, [1, 1]); },
+verify: function () {
+var fwd = mul([17, 12], [-1, 1]);
+var rev = mul(fwd, [1, 1]);
+return fwd[0] === 7 && fwd[1] === 5 && rev[0] === 17 && rev[1] === 12;
+}
+};
+}
+}, install_z2_alu);
+z2Ops.p0Brick = p0Brick;
+z2Ops.pellBrick = pellBrick;
+DQF.setLegacyAlias("z2", z2Ops);
 return DQF;
 }
 if (root.DQF && typeof root.DQF.use === "function") {
@@ -1383,11 +1730,16 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_z2_alu: install_z2_alu };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/l02_tape.js (20011 B) */
+/* @dqf-brick src/l02_tape.js (20525 B) */
 (function initDqfL02TapeModule(root) {
 "use strict";
 function install_l02_tape(DQF) {
 var CEIL_SQ53 = 94906265;
+var zintPortResolver = null;
+function getZInt() {
+var zp = zintPortResolver ? zintPortResolver("zint.uleb128") : null;
+return zp ? zp.ops : null;
+}
 function floorShr1Num(n) {
 var v = Math.trunc(n);
 if ((v & 1) === 0) return Math.trunc(v / 2);
@@ -1439,7 +1791,7 @@ if (uPos && au > av && au < av2) return -1;
 return 0;
 }
 function s38ForcedSignZ(cIn, dIn, d0) {
-var Z = DQF.zint;
+var Z = getZInt();
 var c = Z.from(cIn), d = Z.from(dIn);
 var u = c.shl(1).sub(Z.Z1);
 var v = d.shl(1).sub(d0 === 1 ? Z.Z1 : Z.Z0);
@@ -1457,7 +1809,8 @@ return 0;
 }
 function stepFwd(pair) {
 var aIn = pair[0], bIn = pair[1];
-if (!DQF.zint && typeof aIn === "number" && typeof bIn === "number") {
+var Z = getZInt();
+if (!Z && typeof aIn === "number" && typeof bIn === "number") {
 if (Math.abs(aIn) > CEIL_SQ53 || Math.abs(bIn) > CEIL_SQ53) {
 throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepFwd — attach zint_wasm brick.");
 }
@@ -1474,7 +1827,6 @@ var c53 = s53 * bIn - floorShr1Num(aIn);
 var d53 = floorShr1Num(s53 * aIn - bIn + 1);
 return { op: op53, next: [c53, d53], note: "P" + op53 + ": Φ_{" + (s53 > 0 ? "+1" : "-1") + "} (d0=" + d0_53 + ")" };
 }
-var Z = DQF.zint;
 if (!Z) throw new RangeError("Non-number input in L02 stepFwd requires zint_wasm brick.");
 var a = Z.from(aIn), b = Z.from(bIn);
 if (a.isZero() && b.isZero()) return { op: 7, next: [Z.Z0, Z.Z0], note: "P7: #@(0,0) Datum Ground" };
@@ -1493,7 +1845,8 @@ var d = sa.sub(b).add(Z.Z1).shr(1);
 return { op: opCode, next: [c, d], note: "P" + opCode + ": Φ_{" + (sNum > 0 ? "+1" : "-1") + "} (d0=" + d0 + ")" };
 }
 function stepRev(op, pair) {
-if (!DQF.zint && typeof pair[0] === "number" && typeof pair[1] === "number") {
+var Z = getZInt();
+if (!Z && typeof pair[0] === "number" && typeof pair[1] === "number") {
 var c53 = pair[0], d53 = pair[1];
 if (Math.abs(c53) > CEIL_SQ53 || Math.abs(d53) > CEIL_SQ53) {
 throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepRev — attach zint_wasm brick.");
@@ -1510,7 +1863,6 @@ if (op === 6) return { prev: [c53 + 2 * d53, c53 + d53], s38Ok: true };
 if (op === 7) return { prev: [0, 0], s38Ok: true };
 throw new Error("Illegal L02 opcode P" + op);
 }
-var Z = DQF.zint;
 if (!Z) throw new RangeError("Non-number input in L02 stepRev requires zint_wasm brick.");
 var c = Z.from(pair[0]), d = Z.from(pair[1]);
 if (op === 0) return { prev: [d.shl(1), c], s38Ok: true };
@@ -1528,8 +1880,9 @@ if (op === 7) return { prev: [Z.Z0, Z.Z0], s38Ok: true };
 throw new Error("Illegal L02 opcode P" + op);
 }
 function encodeFull(aIn, bIn, recordTrace) {
-var use53 = !DQF.zint && typeof aIn === "number" && typeof bIn === "number";
-var cur = use53 ? [Math.trunc(aIn), Math.trunc(bIn)] : [DQF.zint.from(aIn), DQF.zint.from(bIn)];
+var Z = getZInt();
+var use53 = !Z && typeof aIn === "number" && typeof bIn === "number";
+var cur = use53 ? [Math.trunc(aIn), Math.trunc(bIn)] : [Z.from(aIn), Z.from(bIn)];
 if (use53 && (Math.abs(cur[0]) > CEIL_SQ53 || Math.abs(cur[1]) > CEIL_SQ53)) {
 throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 encode — attach zint_wasm brick.");
 }
@@ -1570,10 +1923,10 @@ zeroTouches.push("@(" + cur[0].toString(10) + "," + cur[1].toString(10) + ")");
 }
 ops.push(7);
 if (trace) {
-var zZero = use53 ? [0, 0] : [DQF.zint.Z0, DQF.zint.Z0];
+var zZero = use53 ? [0, 0] : [Z.Z0, Z.Z0];
 trace.push({ step: guard + 1, op: "P7", before: zZero, after: zZero, note: "P7: #@(0,0) Datum Ground" });
 }
-if (!oddCore) oddCore = use53 ? [0, 0] : [DQF.zint.Z0, DQF.zint.Z0];
+if (!oddCore) oddCore = use53 ? [0, 0] : [Z.Z0, Z.Z0];
 return {
 ops: ops,
 crcV2: crcV2,
@@ -1589,8 +1942,9 @@ trace: trace
 function decodeFull(opsIn) {
 var list = Array.isArray(opsIn) ? opsIn.slice() : opsIn.ops.slice();
 if (list.length > 0 && list[list.length - 1] === 7) list.pop();
-var use53 = !DQF.zint;
-var cur = use53 ? [0, 0] : [DQF.zint.Z0, DQF.zint.Z0];
+var Z = getZInt();
+var use53 = !Z;
+var cur = use53 ? [0, 0] : [Z.Z0, Z.Z0];
 var s38Violations = 0;
 for (var i = list.length - 1; i >= 0; i--) {
 var r = stepRev(list[i], cur);
@@ -1779,8 +2133,9 @@ if (a53 !== null && b53 !== null) {
 var n53 = a53 * a53 - 2 * b53 * b53;
 return { val: n53, str: String(n53), negStr: n53 === 0 ? "0" : String(-n53), isZero: n53 === 0 };
 }
-if (DQF.zint) {
-var nz = DQF.zint.normZ2([aIn, bIn]);
+var Z = getZInt();
+if (Z) {
+var nz = Z.normZ2([aIn, bIn]);
 return { val: nz, str: nz.toString(10), negStr: nz.neg().toString(10), isZero: nz.isZero() };
 }
 throw new RangeError("53-bit ceiling 94,906,265 exceeded in scanCollisions — attach zint_wasm brick.");
@@ -1889,8 +2244,21 @@ counts: counts,
 hits: hits
 };
 }
-var l02Brick = {
+function isBasal44Fn(a, b) {
+return Boolean(expandPreimages(4, 4).basalSet[Math.trunc(a) + "," + Math.trunc(b)]);
+}
+function s38ForcedSignFn(c, d, d0) {
+return getZInt() ? s38ForcedSignZ(c, d, d0) : s38ForcedSign53(c, d, d0);
+}
+DQF.defineBrick({
 id: "dqf.l02_tape",
+requires: [],
+optional: ["zint.uleb128"],
+legacyAlias: "l02",
+datum: function () { return [0, 0]; },
+create: function (ports) {
+zintPortResolver = ports.optional;
+return {
 stepFwd: stepFwd,
 stepRev: stepRev,
 encodeFull: encodeFull,
@@ -1902,8 +2270,19 @@ parse: parseText,
 expandPreimages: expandPreimages,
 solveNearestGate: solveNearestGate,
 scanCollisions: scanCollisions,
-isBasal44: function (a, b) { return Boolean(expandPreimages(4, 4).basalSet[Math.trunc(a) + "," + Math.trunc(b)]); },
-s38ForcedSign: function (c, d, d0) { return DQF.zint ? s38ForcedSignZ(c, d, d0) : s38ForcedSign53(c, d, d0); },
+isBasal44: isBasal44Fn,
+s38ForcedSign: s38ForcedSignFn,
+ops: {
+encodeFull: encodeFull,
+decodeFull: decodeFull,
+format: formatCompact,
+parse: parseText,
+expandPreimages: expandPreimages,
+solveNearestGate: solveNearestGate,
+scanCollisions: scanCollisions,
+isBasal44: isBasal44Fn,
+s38ForcedSign: s38ForcedSignFn
+},
 verify: function () {
 var s08 = encodeFull(17, 4, false);
 if (s08.ops.join(",") !== "2,0,4,2,3,7" || s08.crcV2 !== 1 || s08.dSnap !== 4) return false;
@@ -1924,20 +2303,19 @@ if (radar.counts.iso_twin !== 1 || radar.counts.rho_octave !== 2 || radar.counts
 var bRadar = scanCollisions(b0, [{ id: "R_BASAL", a: b1[0], b: b1[1] }]);
 if (bRadar.counts.shared_basal44 !== 1) return false;
 var quads = [[-14, 12], [38, -25], [-38, 25], [-17, -4], [0, -9], [-15, 0], [-99, 70], [-1, 1], [-7, 5]];
+var Z = getZInt();
 for (var i = 0; i < quads.length; i++) {
 var qa = quads[i][0], qb = quads[i][1];
 var enc = encodeFull(qa, qb, false);
 var dec = decodeFull(enc.ops);
-var okEq = DQF.zint ? (dec.a.eq(qa) && dec.b.eq(qb)) : (dec.a === qa && dec.b === qb);
+var okEq = Z ? (dec.a.eq(qa) && dec.b.eq(qb)) : (dec.a === qa && dec.b === qb);
 if (!enc.reachedZero || !okEq || !dec.s38Canonical) return false;
 }
 return true;
 }
 };
-DQF.l02 = l02Brick;
-if (typeof DQF.registerBrick === "function") {
-DQF.registerBrick(l02Brick, install_l02_tape);
 }
+}, install_l02_tape);
 return DQF;
 }
 if (root.DQF && typeof root.DQF.use === "function") {
@@ -1948,7 +2326,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_l02_tape: install_l02_tape };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (76401 B) */
+/* @dqf-brick src/ui_studio.js (78344 B) */
 (function initDqfUiStudioModule(root) {
 "use strict";
 function install_ui_studio(DQF) {
@@ -3970,6 +4348,70 @@ if (padPin2("7") !== "07" || pinZoneFromNum(7) !== 0 || pinZoneFromNum(22) !== 1
 return true;
 }
 };
+function beginMountScope() {
+if (typeof window === "undefined" || typeof document === "undefined") {
+return { end: function () { return function () {}; } };
+}
+var winAdd = window.addEventListener;
+var docAdd = document.addEventListener;
+var bodyAppend = document.body ? document.body.appendChild : null;
+var headAppend = document.head ? document.head.appendChild : null;
+var winListeners = [];
+var docListeners = [];
+var appendedNodes = [];
+window.addEventListener = function (type, fn, opts) {
+winListeners.push([type, fn, opts]);
+return winAdd.call(window, type, fn, opts);
+};
+document.addEventListener = function (type, fn, opts) {
+docListeners.push([type, fn, opts]);
+return docAdd.call(document, type, fn, opts);
+};
+if (bodyAppend && document.body) {
+document.body.appendChild = function (node) {
+appendedNodes.push(node);
+return bodyAppend.call(document.body, node);
+};
+}
+if (headAppend && document.head) {
+document.head.appendChild = function (node) {
+appendedNodes.push(node);
+return headAppend.call(document.head, node);
+};
+}
+var ended = false;
+function restoreGlobals() {
+if (ended) return;
+ended = true;
+window.addEventListener = winAdd;
+document.addEventListener = docAdd;
+if (bodyAppend && document.body) document.body.appendChild = bodyAppend;
+if (headAppend && document.head) document.head.appendChild = headAppend;
+}
+return {
+restore: restoreGlobals,
+end: function () {
+restoreGlobals();
+return function cleanupScope() {
+for (var i = 0; i < winListeners.length; i++) {
+var wl = winListeners[i];
+window.removeEventListener(wl[0], wl[1], wl[2]);
+}
+for (var j = 0; j < docListeners.length; j++) {
+var dl = docListeners[j];
+document.removeEventListener(dl[0], dl[1], dl[2]);
+}
+for (var k = 0; k < appendedNodes.length; k++) {
+var nd = appendedNodes[k];
+if (nd && nd.parentNode) nd.parentNode.removeChild(nd);
+}
+winListeners.length = 0;
+docListeners.length = 0;
+appendedNodes.length = 0;
+};
+}
+};
+}
 DQF.ui = {
 HELIX_SIN_Q64: HELIX_SIN_Q64,
 sin256: sin256,
@@ -3996,7 +4438,8 @@ initPinOverlay: initPinOverlay,
 pinMap: pinMapPublic,
 initShortcuts: initShortcuts,
 bindDualLabels: bindDualLabels,
-initSelfDocSpring: initSelfDocSpring
+initSelfDocSpring: initSelfDocSpring,
+beginMountScope: beginMountScope
 };
 if (typeof DQF.registerBrick === "function") {
 DQF.registerBrick(uiMathBrick, install_ui_studio);

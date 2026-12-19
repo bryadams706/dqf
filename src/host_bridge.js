@@ -1,0 +1,471 @@
+/* ============================================================================
+ * @dqf/host-bridge (src/host_bridge.js) — Edge SISO Host Capabilities Brick
+ * Isolates browser, Node, Worker, and future native (Capacitor / Tauri) I/O
+ * behind four formal Interface (|) SISO bricks on siso_bus.js:
+ *   1. host.storage   (codec)   — Chiral16-sealed KV persistence + file:// & Node Map fallback
+ *   2. host.clipboard (codec)   — Chiral16-sealed clipboard register + navigator.clipboard sink
+ *   3. host.file_io   (codec)   — Chiral16-sealed Blob/file envelope + offline download/open
+ *   4. host.pcm_int24 (stepper) — Signed int24 [-8388607..+8388607] 48 kHz RIFF/WAVE block sink
+ * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0.
+ * ============================================================================ */
+(function initDqfHostBridgeModule(root) {
+  "use strict";
+
+  function install_host_bridge(DQF) {
+    var INT24_MAX = 8388607;
+    var DEFAULT_SR = 48000;
+    var memKv = Object.create(null);
+    var lastClipText = "";
+    var sharedAudioCtx = null;
+
+    function utf8Bytes(str) {
+      var s = String(str || "");
+      if (typeof TextEncoder !== "undefined") {
+        return new TextEncoder().encode(s);
+      }
+      var arr = [];
+      for (var i = 0; i < s.length; i++) {
+        var c = s.charCodeAt(i);
+        if (c < 128) arr.push(c);
+        else if (c < 2048) {
+          arr.push(192 | (c >>> 6), 128 | (c & 63));
+        } else {
+          arr.push(224 | (c >>> 12), 128 | ((c >>> 6) & 63), 128 | (c & 63));
+        }
+      }
+      return new Uint8Array(arr);
+    }
+
+    // Dual CRC16-CCITT (^ 0x8081) XOR Fermat-(257, 65537) Chiral16 Seal
+    function computeHostChiral16(str) {
+      var bytes = utf8Bytes(str);
+      var crc = 32897; // 0x8081
+      var r65537 = 0;
+      var r257 = 0;
+      for (var i = 0; i < bytes.length; i++) {
+        var bv = bytes[i] & 255;
+        crc ^= (bv << 8);
+        for (var b = 0; b < 8; b++) {
+          crc = (crc & 32768) !== 0 ? (((crc << 1) ^ 4129) & 65535) : ((crc << 1) & 65535);
+        }
+        r65537 = (r65537 * 131 + bv) % 65537;
+        r257 = (r257 * 131 + bv) % 257;
+      }
+      var fk = ((r65537 & 65535) ^ ((r257 & 255) << 8)) & 65535;
+      return ((crc ^ fk) & 65535) >>> 0;
+    }
+
+    function getBrowserLocalStorage() {
+      try {
+        if (typeof window !== "undefined" && window.localStorage) {
+          return window.localStorage;
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    function rawStorageWrite(key, rawStr) {
+      var k = String(key || "");
+      memKv[k] = rawStr;
+      var ls = getBrowserLocalStorage();
+      if (ls) {
+        try { ls.setItem(k, rawStr); } catch (_) {}
+      }
+    }
+
+    function rawStorageRead(key) {
+      var k = String(key || "");
+      var ls = getBrowserLocalStorage();
+      if (ls) {
+        try {
+          var v = ls.getItem(k);
+          if (v !== null && v !== undefined) return v;
+        } catch (_) {}
+      }
+      return memKv[k] !== undefined ? memKv[k] : null;
+    }
+
+    function rawStorageRemove(key) {
+      var k = String(key || "");
+      delete memKv[k];
+      var ls = getBrowserLocalStorage();
+      if (ls) {
+        try { ls.removeItem(k); } catch (_) {}
+      }
+    }
+
+    // ---- 1. host.storage (Chiral16-Sealed KV Persistence Codec) ----
+    var storageBrick = DQF.defineBrick({
+      id: "host.storage",
+      requires: [],
+      optional: ["wire.lz62_bundle"],
+      datum: function () { return [0, 0]; },
+      create: function (ports) {
+        function encodeKv(spec) {
+          if (!spec || typeof spec.key !== "string" || !spec.key) {
+            throw new Error("host.storage.encode requires non-empty string 'key'.");
+          }
+          var val = spec.value === undefined ? null : spec.value;
+          var jsonVal = JSON.stringify(val);
+          var tag16 = computeHostChiral16(jsonVal);
+          var bundlePort = ports.optional("wire.lz62_bundle");
+          var packedPayload = (bundlePort && typeof bundlePort.encode === "function")
+            ? bundlePort.encode(val)
+            : null;
+          var envelopeObj = {
+            v: 1,
+            key: spec.key,
+            tag16: tag16,
+            lz62: packedPayload !== null,
+            payload: packedPayload !== null ? packedPayload : val
+          };
+          var rawEnvelope = JSON.stringify(envelopeObj);
+          rawStorageWrite(spec.key, rawEnvelope);
+          return { key: spec.key, tag16: tag16, raw: rawEnvelope };
+        }
+
+        function decodeKv(keyOrPacket) {
+          var key = "";
+          var raw = null;
+          if (typeof keyOrPacket === "string") {
+            key = keyOrPacket;
+            raw = rawStorageRead(key);
+          } else if (keyOrPacket && typeof keyOrPacket === "object") {
+            key = String(keyOrPacket.key || "");
+            raw = typeof keyOrPacket.raw === "string" ? keyOrPacket.raw : rawStorageRead(key);
+          }
+          if (raw === null || raw === undefined) {
+            return { key: key, value: null, tag16: 0, found: false };
+          }
+          var env = JSON.parse(raw);
+          if (!env || typeof env !== "object" || env.v !== 1) {
+            throw new Error("host.storage: unrecognized envelope on key '" + key + "'.");
+          }
+          var bundlePort = ports.optional("wire.lz62_bundle");
+          var recovered = (env.lz62 && bundlePort && typeof bundlePort.decode === "function")
+            ? bundlePort.decode(env.payload)
+            : env.payload;
+          var expTag = computeHostChiral16(JSON.stringify(recovered));
+          if ((env.tag16 >>> 0) !== expTag) {
+            throw new Error("host.storage: Chiral16 integrity mismatch on key '" + key + "'.");
+          }
+          return { key: env.key || key, value: recovered };
+        }
+
+        return {
+          encode: encodeKv,
+          decode: decodeKv,
+          ops: {
+            computeTag16: computeHostChiral16,
+            set: function (key, value) { return encodeKv({ key: key, value: value }); },
+            get: function (key, fallbackVal) {
+              try {
+                var res = decodeKv(key);
+                if (res && res.found === false) return fallbackVal !== undefined ? fallbackVal : null;
+                return res.value;
+              } catch (_) {
+                return fallbackVal !== undefined ? fallbackVal : null;
+              }
+            },
+            remove: rawStorageRemove
+          },
+          verify: function () {
+            var k = "__dqf_host_storage_selfcheck__";
+            var sample = { skin: "ece", taps: [5858, 2426, 1005, 711], pair: [24, 17] };
+            var pkt = encodeKv({ key: k, value: sample });
+            var dec = decodeKv(pkt);
+            var tamperCaught = false;
+            try {
+              var badObj = JSON.parse(pkt.raw);
+              badObj.tag16 = (badObj.tag16 ^ 1) >>> 0;
+              decodeKv({ key: k, raw: JSON.stringify(badObj) });
+            } catch (_) {
+              tamperCaught = true;
+            }
+            rawStorageRemove(k);
+            var miss = decodeKv(k);
+            return Boolean(
+              tamperCaught &&
+              miss.found === false &&
+              dec.key === k &&
+              JSON.stringify(dec.value) === JSON.stringify(sample)
+            );
+          }
+        };
+      }
+    }, install_host_bridge);
+
+    // ---- 2. host.clipboard (Chiral16-Sealed Clipboard Codec) ----
+    var clipboardBrick = DQF.defineBrick({
+      id: "host.clipboard",
+      requires: [],
+      datum: function () { return [0, 0]; },
+      create: function () {
+        function encodeClip(textIn, opts) {
+          var txt = String(textIn === undefined || textIn === null ? "" : textIn);
+          var dryRun = Boolean(opts && opts.dryRun);
+          lastClipText = txt;
+          if (!dryRun && typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+            try {
+              var pr = navigator.clipboard.writeText(txt);
+              if (pr && typeof pr.catch === "function") pr.catch(function () {});
+            } catch (_) {}
+          }
+          return { text: txt, tag16: computeHostChiral16(txt), byteLen: utf8Bytes(txt).length };
+        }
+
+        function decodeClip(packet) {
+          if (!packet || typeof packet.text !== "string") {
+            throw new Error("host.clipboard.decode requires sealed clipboard packet.");
+          }
+          if ((packet.tag16 >>> 0) !== computeHostChiral16(packet.text)) {
+            throw new Error("host.clipboard: Chiral16 mismatch.");
+          }
+          return packet.text;
+        }
+
+        return {
+          encode: encodeClip,
+          decode: decodeClip,
+          ops: {
+            copy: encodeClip,
+            last: function () { return lastClipText; }
+          },
+          verify: function () {
+            var prev = lastClipText;
+            var p = encodeClip("[ @ (1,0) -> # @ (0,0) . ]", { dryRun: true });
+            var back = decodeClip(p);
+            lastClipText = prev;
+            return back === "[ @ (1,0) -> # @ (0,0) . ]";
+          }
+        };
+      }
+    }, install_host_bridge);
+
+    // ---- 3. host.file_io (Chiral16-Sealed Offline File Envelope & Browser Download/Open) ----
+    var fileIoBrick = DQF.defineBrick({
+      id: "host.file_io",
+      requires: [],
+      datum: function () { return [0, 0]; },
+      create: function () {
+        function encodeFile(spec) {
+          if (!spec || typeof spec.filename !== "string" || !spec.filename) {
+            throw new Error("host.file_io.encode requires 'filename'.");
+          }
+          var mime = String(spec.mime || "text/plain;charset=utf-8");
+          var content = String(spec.content === undefined ? "" : spec.content);
+          return {
+            filename: spec.filename,
+            mime: mime,
+            content: content,
+            tag16: computeHostChiral16(spec.filename + "\n" + content),
+            byteLen: utf8Bytes(content).length
+          };
+        }
+
+        function decodeFile(pkt) {
+          if (!pkt || typeof pkt.filename !== "string" || typeof pkt.content !== "string") {
+            throw new Error("host.file_io.decode requires file envelope.");
+          }
+          var exp = computeHostChiral16(pkt.filename + "\n" + pkt.content);
+          if ((pkt.tag16 >>> 0) !== exp) {
+            throw new Error("host.file_io: Chiral16 file integrity mismatch.");
+          }
+          return { filename: pkt.filename, mime: pkt.mime, content: pkt.content };
+        }
+
+        function triggerDownload(filename, mime, contentOrBytes) {
+          if (typeof document === "undefined" || typeof Blob === "undefined" || typeof URL === "undefined" || !URL.createObjectURL) {
+            return false;
+          }
+          var blob = new Blob([contentOrBytes], { type: mime || "application/octet-stream" });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement("a");
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(function () { URL.revokeObjectURL(url); }, 250);
+          return true;
+        }
+
+        return {
+          encode: encodeFile,
+          decode: decodeFile,
+          ops: {
+            download: triggerDownload
+          },
+          verify: function () {
+            var env = encodeFile({ filename: "test.csv", mime: "text/csv", content: "A,B\n17,12" });
+            var dec = decodeFile(env);
+            return dec.filename === "test.csv" && dec.content === "A,B\n17,12";
+          }
+        };
+      }
+    }, install_host_bridge);
+
+    // ---- 4. host.pcm_int24 (Zero-Float 48 kHz Signed int24 PCM Block Stepper & 24-Bit RIFF/WAVE Sink) ----
+    function clampInt24(v) {
+      var n = Math.trunc(v);
+      if (n > INT24_MAX) return INT24_MAX;
+      if (n < -INT24_MAX) return -INT24_MAX;
+      return n === 0 ? 0 : n;
+    }
+
+    function encodeWav24StereoBytes(leftSamples, rightSamples, sampleRateIn) {
+      var sr = Math.max(8000, Math.trunc(sampleRateIn || DEFAULT_SR));
+      var nFrames = leftSamples ? leftSamples.length : 0;
+      var rArr = rightSamples && rightSamples.length === nFrames ? rightSamples : leftSamples;
+      var numCh = 2;
+      var bytesPerSample = 3;
+      var blockAlign = numCh * bytesPerSample;
+      var byteRate = sr * blockAlign;
+      var dataSize = nFrames * blockAlign;
+      var buf = new ArrayBuffer(44 + dataSize);
+      var view = new DataView(buf);
+      var u8 = new Uint8Array(buf);
+      var riff = "RIFF____WAVEfmt ";
+      for (var c = 0; c < 16; c++) u8[c] = riff.charCodeAt(c);
+      view.setUint32(4, 36 + dataSize, true);
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, numCh, true);
+      view.setUint32(24, sr, true);
+      view.setUint32(28, byteRate, true);
+      view.setUint16(32, blockAlign, true);
+      view.setUint16(34, 24, true);
+      u8[36] = 100; u8[37] = 97; u8[38] = 116; u8[39] = 97;
+      view.setUint32(40, dataSize, true);
+
+      var wp = 44;
+      var peak = 0;
+      for (var i = 0; i < nFrames; i++) {
+        var sL = clampInt24(leftSamples[i]);
+        var sR = clampInt24(rArr[i]);
+        var mag = Math.max(Math.abs(sL), Math.abs(sR));
+        if (mag > peak) peak = mag;
+        if (sL < 0) sL += 16777216;
+        if (sR < 0) sR += 16777216;
+        u8[wp] = sL & 255; u8[wp + 1] = (sL >>> 8) & 255; u8[wp + 2] = (sL >>> 16) & 255;
+        u8[wp + 3] = sR & 255; u8[wp + 4] = (sR >>> 8) & 255; u8[wp + 5] = (sR >>> 16) & 255;
+        wp += 6;
+      }
+      return { wavBytes: u8, buffer: buf, peakInt24: peak, frames: nFrames, sampleRate: sr };
+    }
+
+    function decodeWav24StereoBytes(u8In) {
+      var u8 = u8In instanceof Uint8Array ? u8In : new Uint8Array(u8In);
+      if (u8.length < 44) throw new Error("host.pcm_int24: WAV shorter than 44-byte header.");
+      var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+      var sr = dv.getUint32(24, true);
+      var dataSize = dv.getUint32(40, true);
+      var nFrames = Math.trunc(dataSize / 6);
+      var left = new Int32Array(nFrames);
+      var right = new Int32Array(nFrames);
+      var rp = 44;
+      for (var i = 0; i < nFrames; i++) {
+        var uL = (u8[rp] | (u8[rp + 1] << 8) | (u8[rp + 2] << 16)) >>> 0;
+        var uR = (u8[rp + 3] | (u8[rp + 4] << 8) | (u8[rp + 5] << 16)) >>> 0;
+        left[i] = uL >= 8388608 ? (uL - 16777216) : uL;
+        right[i] = uR >= 8388608 ? (uR - 16777216) : uR;
+        rp += 6;
+      }
+      return { left: left, right: right, sampleRate: sr, frames: nFrames };
+    }
+
+    function playInt24HardwareEdge(leftSamples, rightSamples, sampleRateIn) {
+      var AC = (typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext)) || null;
+      if (!AC) return false;
+      if (!sharedAudioCtx) {
+        try { sharedAudioCtx = new AC(); } catch (_) { return false; }
+      }
+      if (sharedAudioCtx.state === "suspended") sharedAudioCtx.resume();
+      var packed = encodeWav24StereoBytes(leftSamples, rightSamples, sampleRateIn);
+      sharedAudioCtx.decodeAudioData(packed.buffer, function (decoded) {
+        var src = sharedAudioCtx.createBufferSource();
+        src.buffer = decoded;
+        src.connect(sharedAudioCtx.destination);
+        src.start();
+      });
+      return true;
+    }
+
+    var pcmBrick = DQF.defineBrick({
+      id: "host.pcm_int24",
+      requires: [],
+      datum: function () { return [0, 0]; },
+      create: function () {
+        return {
+          stepFwd: function (input) {
+            var cur = Math.trunc((input && input.cursor) || 0);
+            var sr = Math.trunc((input && input.sampleRate) || DEFAULT_SR);
+            var lIn = (input && input.left) || new Int32Array(0);
+            var rIn = (input && input.right) || lIn;
+            var packed = encodeWav24StereoBytes(lIn, rIn, sr);
+            return {
+              state: {
+                cursor: cur + packed.frames,
+                sampleRate: packed.sampleRate,
+                peakInt24: packed.peakInt24,
+                wavBytes: packed.wavBytes
+              },
+              receipt: {
+                prevCursor: cur,
+                sampleRate: packed.sampleRate,
+                wavBytes: packed.wavBytes
+              }
+            };
+          },
+          stepRev: function (bundle) {
+            var rc = bundle.receipt;
+            var unpacked = decodeWav24StereoBytes(rc.wavBytes);
+            return {
+              cursor: rc.prevCursor,
+              sampleRate: rc.sampleRate,
+              left: unpacked.left,
+              right: unpacked.right
+            };
+          },
+          ops: {
+            INT24_MAX: INT24_MAX,
+            SAMPLE_RATE: DEFAULT_SR,
+            clampInt24: clampInt24,
+            encodeWav24Bytes: encodeWav24StereoBytes,
+            decodeWav24Bytes: decodeWav24StereoBytes,
+            playInt24: playInt24HardwareEdge
+          },
+          verify: function () {
+            var blkL = new Int32Array([0, 414200, -8388607, 8388607]);
+            var blkR = new Int32Array([-171600, 0, 8388607, -8388607]);
+            var fwd = pcmBrick.stepFwd({ cursor: 128, sampleRate: 48000, left: blkL, right: blkR });
+            if (fwd.state.cursor !== 132 || fwd.state.peakInt24 !== 8388607) return false;
+            var rev = pcmBrick.stepRev(fwd);
+            if (rev.cursor !== 128 || rev.left.length !== 4) return false;
+            for (var i = 0; i < 4; i++) {
+              if (rev.left[i] !== blkL[i] || rev.right[i] !== blkR[i]) return false;
+            }
+            return true;
+          }
+        };
+      }
+    }, install_host_bridge);
+
+    DQF.setLegacyAlias("host", {
+      storage: storageBrick,
+      clipboard: clipboardBrick,
+      fileIo: fileIoBrick,
+      pcmInt24: pcmBrick
+    });
+    return DQF;
+  }
+
+  if (root.DQF && typeof root.DQF.use === "function") {
+    root.DQF.use(install_host_bridge);
+  }
+  if (root.DQF) root.DQF.install_host_bridge = install_host_bridge;
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { install_host_bridge: install_host_bridge };
+  }
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));

@@ -21,6 +21,20 @@
     var LAMINAR_FLOOR_BPS = 2500;
     var SATURATION_BPS = 7071;
 
+    var z2Ops = null;
+    var optPortResolver = null;
+    function getSkinOps() {
+      var p = optPortResolver ? optPortResolver("dqf.domain_skin") : null;
+      return p ? p.ops : null;
+    }
+    function getWireOps() {
+      var p = optPortResolver ? optPortResolver("dqf.wire_ecc") : null;
+      return p ? p.ops : null;
+    }
+    function getRadix5Port() {
+      return optPortResolver ? optPortResolver("wire.radix5_48") : null;
+    }
+
     var SYM_TO_OP = {
       "_": 1, "#": 2, "@": 3, "/": 4, "^": 5,
       "~": 6, ">": 7, "!": 8, "|": 9, "$": 10,
@@ -35,8 +49,8 @@
     }
 
     function ratioBpsExact(num, den) {
-      if (DQF.z2 && typeof DQF.z2.ratioBps === "function") {
-        return clampInt(DQF.z2.ratioBps(Math.max(0, num), Math.max(1, den)), 0, 10000);
+      if (z2Ops && typeof z2Ops.ratioBps === "function") {
+        return clampInt(z2Ops.ratioBps(Math.max(0, num), Math.max(1, den)), 0, 10000);
       }
       var d = Math.max(1, Math.trunc(den));
       var n = Math.max(0, Math.trunc(num));
@@ -112,8 +126,9 @@
         if (arr.indexOf(clean) < 0 && arr.length < 6) arr.push(clean);
       }
 
-      if (raw && DQF.wire && typeof DQF.wire.encodeTextToRosetta === "function") {
-        tx = DQF.wire.encodeTextToRosetta(raw, "kinematic_text");
+      var wireOps = getWireOps();
+      if (raw && wireOps && typeof wireOps.encodeTextToRosetta === "function") {
+        tx = wireOps.encodeTextToRosetta(raw, "kinematic_text");
         var nouns = Array.isArray(tx.nouns) ? tx.nouns : [];
         var verbs = Array.isArray(tx.verbs) ? tx.verbs : [];
 
@@ -191,15 +206,17 @@
     }
 
     function skinNoun(opId, subIdx, skinId, fallback) {
-      if (DQF.skin && typeof DQF.skin.subGloss === "function") {
-        return DQF.skin.subGloss(opId, subIdx, skinId);
+      var sk = getSkinOps();
+      if (sk && typeof sk.subGloss === "function") {
+        return sk.subGloss(opId, subIdx, skinId);
       }
       return fallback;
     }
 
     function skinTerm(termId, skinId, fallback) {
-      if (DQF.skin && typeof DQF.skin.term === "function") {
-        return DQF.skin.term(termId, skinId);
+      var sk = getSkinOps();
+      if (sk && typeof sk.term === "function") {
+        return sk.term(termId, skinId);
       }
       return fallback;
     }
@@ -207,7 +224,8 @@
     // Core Z[sqrt(2)] Dual-Thread Inversion & L12 Terminal Gate Solver
     function solveProblem(inputSpec, opts) {
       var cfg = opts || {};
-      var skinId = cfg.skin || (DQF.skin && DQF.skin.DEFAULT_SKIN) || "rosetta";
+      var skOps = getSkinOps();
+      var skinId = cfg.skin || (skOps && skOps.DEFAULT_SKIN) || "rosetta";
       var extracted = null;
       var pins;
 
@@ -233,7 +251,8 @@
 
       var terms = (extracted && extracted.terms) || { drive: [], barrier: [], coupling: [], ground: [] };
       var regPair = encodePinsPair(pins);
-      var wire48 = (DQF.wire && DQF.wire.radix5) ? DQF.wire.radix5.encode(regPair) : "";
+      var r5Port = getRadix5Port();
+      var wire48 = (r5Port && typeof r5Port.encode === "function") ? r5Port.encode(regPair) : "";
 
       // Exact Z[sqrt(2)] Before-Inversion vs After-DropGate Preload & Force Coordinates
       var loadBefore = pins.drive * 2 + pins.coupling * 3 + (pins.clash180 ? pins.barrier * 2 : 0);
@@ -254,8 +273,8 @@
       ];
       // Apply P5 (3, -2) positive-norm pilot fulcrum to decoupled [drive + ground, drive] state
       var baseDecoupled = [pins.drive + pins.ground, pins.drive];
-      var zAfter = (DQF.z2 && typeof DQF.z2.mul === "function")
-        ? DQF.z2.mul(baseDecoupled, [3, -2])
+      var zAfter = (z2Ops && typeof z2Ops.mul === "function")
+        ? z2Ops.mul(baseDecoupled, [3, -2])
         : [baseDecoupled[0] * 3 - 4 * baseDecoupled[1], -2 * baseDecoupled[0] + 3 * baseDecoupled[1]];
 
       var normBefore = zBefore[0] * zBefore[0] - 2 * zBefore[1] * zBefore[1];
@@ -388,43 +407,7 @@
       };
     }
 
-    var solverBrick = {
-      id: "dqf.problem_solver",
-      encode: encodePinsPair,
-      decode: decodePinsPair,
-      verify: function () {
-        var vectors = [
-          { drive: 1, barrier: 1, coupling: 0, ground: 1, clash180: 0 },
-          { drive: 28, barrier: 36, coupling: 42, ground: 14, clash180: 1 },
-          { drive: 64, barrier: 64, coupling: 63, ground: 64, clash180: 1 }
-        ];
-        for (var i = 0; i < vectors.length; i++) {
-          var v = vectors[i];
-          var enc = encodePinsPair(v);
-          var dec = decodePinsPair(enc);
-          if (
-            dec.drive !== v.drive ||
-            dec.barrier !== v.barrier ||
-            dec.coupling !== v.coupling ||
-            dec.ground !== v.ground ||
-            dec.clash180 !== v.clash180
-          ) {
-            return false;
-          }
-        }
-        // Verify DropGate strictly reduces over-ceiling preload and clears 135-deg trip
-        var audit = solveProblem({ drive: 30, barrier: 28, coupling: 44, ground: 18, clash180: 1 }, { skin: "simple" });
-        if (!audit.overCeilingBefore || !audit.tripped135) return false;
-        if (audit.afterBps >= audit.beforeBps || audit.overCeilingAfter || audit.recommendedGate !== "T1") return false;
-        // Verify T0 selection when return ground & coupling dominate without 180-deg clash
-        var subAudit = solveProblem({ drive: 10, barrier: 12, coupling: 26, ground: 24, clash180: 0 }, { skin: "ece" });
-        if (subAudit.recommendedGate !== "T0") return false;
-        return true;
-      }
-    };
-
-    DQF.solver = {
-      id: solverBrick.id,
+    var solverOps = {
       SILVER_CEILING_BPS: SILVER_CEILING_BPS,
       PILOT_FULCRUM_BPS: PILOT_FULCRUM_BPS,
       LAMINAR_FLOOR_BPS: LAMINAR_FLOOR_BPS,
@@ -433,13 +416,55 @@
       encode: encodePinsPair,
       decode: decodePinsPair,
       extractPins: extractPinsFromText,
-      solve: solveProblem,
-      verify: solverBrick.verify
+      solve: solveProblem
     };
 
-    if (typeof DQF.registerBrick === "function") {
-      DQF.registerBrick(solverBrick, install_problem_solver);
-    }
+    var solverBrick = DQF.defineBrick({
+      id: "dqf.problem_solver",
+      requires: ["z2.p0_quadrature"],
+      optional: ["dqf.domain_skin", "dqf.wire_ecc", "wire.radix5_48"],
+      datum: function () { return [0, 0]; },
+      create: function (ports) {
+        z2Ops = ports["z2.p0_quadrature"].ops;
+        optPortResolver = ports.optional;
+        return {
+          encode: encodePinsPair,
+          decode: decodePinsPair,
+          ops: solverOps,
+          verify: function () {
+            var vectors = [
+              { drive: 1, barrier: 1, coupling: 0, ground: 1, clash180: 0 },
+              { drive: 28, barrier: 36, coupling: 42, ground: 14, clash180: 1 },
+              { drive: 64, barrier: 64, coupling: 63, ground: 64, clash180: 1 }
+            ];
+            for (var i = 0; i < vectors.length; i++) {
+              var v = vectors[i];
+              var enc = encodePinsPair(v);
+              var dec = decodePinsPair(enc);
+              if (
+                dec.drive !== v.drive ||
+                dec.barrier !== v.barrier ||
+                dec.coupling !== v.coupling ||
+                dec.ground !== v.ground ||
+                dec.clash180 !== v.clash180
+              ) {
+                return false;
+              }
+            }
+            var audit = solveProblem({ drive: 30, barrier: 28, coupling: 44, ground: 18, clash180: 1 }, { skin: "simple" });
+            if (!audit.overCeilingBefore || !audit.tripped135) return false;
+            if (audit.afterBps >= audit.beforeBps || audit.overCeilingAfter || audit.recommendedGate !== "T1") return false;
+            var subAudit = solveProblem({ drive: 10, barrier: 12, coupling: 26, ground: 24, clash180: 0 }, { skin: "ece" });
+            if (subAudit.recommendedGate !== "T0") return false;
+            return true;
+          }
+        };
+      }
+    }, install_problem_solver);
+
+    solverOps.id = solverBrick.id;
+    solverOps.verify = solverBrick.verify;
+    DQF.setLegacyAlias("solver", solverOps);
     return DQF;
   }
 

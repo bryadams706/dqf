@@ -1,8 +1,9 @@
 /* ============================================================================
- * @dqf/siso-bus (src/siso_bus.js)
- * Fractal Conjugate SISO (Single-Input Single-Output) Cartridge Registry,
- * Bijective Pipeline Composer (DQF.pipe), Seam Tracer & Zero-Closure Worker Bus.
- * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0.
+ * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
+ * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
+ * Tick-3 (135 deg) Chain Breaker, Transitive-DAG Minimal Worker Compiler,
+ * Bijective Pipeline Composer (DQF.pipe), and Multi-Cartridge Deck Mounter.
+ * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0.
  * ============================================================================ */
 (function initDqfSisoBusModule(root) {
   "use strict";
@@ -15,6 +16,20 @@
     var apps = Object.create(null);
     var appOrder = [];
     var installers = [install_siso_bus];
+
+    // v2 Interface (|) Port Isolation Tables
+    var portGraph = Object.create(null);      // id -> { hard: [...], opt: [...], explicit: bool }
+    var portInstallers = Object.create(null); // id -> installerFn
+    var facadeCache = Object.create(null);    // id -> frozen port facade
+    var mountedCleanup = null;
+
+    function cleanZero(x) {
+      return x === 0 ? 0 : x;
+    }
+
+    function freezeShallow(obj) {
+      return Object.freeze ? Object.freeze(obj) : obj;
+    }
 
     function deepEq(a, b) {
       if (a === b) return true;
@@ -33,8 +48,7 @@
       return JSON.stringify(a) === JSON.stringify(b);
     }
 
-    // Validates that a cartridge satisfies either the Bijective Codec SISO contract
-    // ({ id, encode, decode, verify }) or Stateful Reversible Tick contract ({ id, stepFwd, stepRev, verify })
+    // Validates Bijective Codec ({ id, encode, decode, verify }) or Reversible Stepper ({ id, stepFwd, stepRev, verify })
     function assertSisoBrick(brick) {
       if (!brick || typeof brick.id !== "string" || !brick.id) {
         throw new Error("SISO brick missing string 'id'.");
@@ -47,17 +61,133 @@
       if (typeof brick.verify !== "function") {
         throw new Error("SISO brick '" + brick.id + "' must expose deterministic verify().");
       }
+      if (typeof brick.datum !== "function") {
+        brick.datum = function () { return [0, 0]; };
+      }
       return brick;
     }
 
-    function registerBrick(brick, optInstallerFn) {
+    function makeFrozenPortFacade(brick) {
+      if (facadeCache[brick.id]) return facadeCache[brick.id];
+      var isCodec = (typeof brick.encode === "function" && typeof brick.decode === "function");
+      var isStepper = (typeof brick.stepFwd === "function" && typeof brick.stepRev === "function");
+      var rawOps = (brick.ops && typeof brick.ops === "object") ? brick.ops : Object.create(null);
+      var opsCopy = Object.create(null);
+      var opKeys = Object.keys(rawOps);
+      for (var i = 0; i < opKeys.length; i++) {
+        opsCopy[opKeys[i]] = rawOps[opKeys[i]];
+      }
+      var facade = freezeShallow({
+        id: brick.id,
+        kind: isCodec && isStepper ? "duplex" : (isCodec ? "codec" : "stepper"),
+        datum: typeof brick.datum === "function" ? brick.datum : function () { return [0, 0]; },
+        encode: isCodec ? brick.encode : null,
+        decode: isCodec ? brick.decode : null,
+        stepFwd: isStepper ? brick.stepFwd : null,
+        stepRev: isStepper ? brick.stepRev : null,
+        ops: freezeShallow(opsCopy),
+        verify: brick.verify
+      });
+      facadeCache[brick.id] = facade;
+      return facade;
+    }
+
+    function recordBrickMeta(brick, optInstallerFn, isExplicit) {
+      delete facadeCache[brick.id];
+      if (typeof optInstallerFn === "function") {
+        portInstallers[brick.id] = optInstallerFn;
+      }
+      if (!portGraph[brick.id] || isExplicit || Array.isArray(brick.requires) || Array.isArray(brick.optional)) {
+        portGraph[brick.id] = {
+          hard: Array.isArray(brick.requires) ? brick.requires.slice() : [],
+          opt: Array.isArray(brick.optional) ? brick.optional.slice() : [],
+          explicit: Boolean(isExplicit || Array.isArray(brick.requires) || Array.isArray(brick.optional))
+        };
+      }
+    }
+
+    function registerBrick(brick, optInstallerFn, optRequires) {
+      if (Array.isArray(optRequires) && !Array.isArray(brick.requires)) {
+        brick.requires = optRequires.slice();
+      }
       assertSisoBrick(brick);
       if (!bricks[brick.id]) brickOrder.push(brick.id);
       bricks[brick.id] = brick;
+      recordBrickMeta(brick, optInstallerFn, false);
       if (typeof optInstallerFn === "function" && installers.indexOf(optInstallerFn) < 0) {
         installers.push(optInstallerFn);
       }
       return brick;
+    }
+
+    function bindPort(callerId, targetId, isOptional) {
+      var caller = String(callerId || "dqf.anonymous");
+      if (!portGraph[caller]) {
+        portGraph[caller] = { hard: [], opt: [], explicit: true };
+      }
+      var list = isOptional ? portGraph[caller].opt : portGraph[caller].hard;
+      if (list.indexOf(targetId) < 0) list.push(targetId);
+      var target = bricks[targetId];
+      if (!target) {
+        if (isOptional) return null;
+        throw new Error("SISO Interface Fault: '" + caller + "' missing required port '" + targetId + "'.");
+      }
+      return makeFrozenPortFacade(target);
+    }
+
+    // Strict SISO Brick Factory: injects ONLY declared `requires` & epoch-cached `optional` frozen facades
+    function defineBrick(spec, optInstallerFn) {
+      if (!spec || typeof spec.id !== "string" || !spec.id) {
+        throw new Error("DQF.defineBrick requires a non-empty string 'id'.");
+      }
+      var hardList = Array.isArray(spec.requires) ? spec.requires.slice() : [];
+      var optList = Array.isArray(spec.optional) ? spec.optional.slice() : [];
+      portGraph[spec.id] = { hard: hardList.slice(), opt: optList.slice(), explicit: true };
+
+      var ports = Object.create(null);
+      for (var i = 0; i < hardList.length; i++) {
+        ports[hardList[i]] = bindPort(spec.id, hardList[i], false);
+      }
+
+      // 1-slot integer epoch cache for O(1) optional port resolution (handles z2_alu -> zint_wasm boot order & D53)
+      var optCache = Object.create(null);
+      var cachedEpoch = -1;
+      ports.optional = function (optId) {
+        if (optList.indexOf(optId) < 0) {
+          throw new Error("SISO Interface Fault: '" + spec.id + "' did not declare optional port '" + optId + "'.");
+        }
+        if (cachedEpoch !== brickOrder.length) {
+          optCache = Object.create(null);
+          cachedEpoch = brickOrder.length;
+        }
+        if (optCache[optId] !== undefined) return optCache[optId];
+        var resolved = bricks[optId] ? makeFrozenPortFacade(bricks[optId]) : null;
+        optCache[optId] = resolved;
+        return resolved;
+      };
+
+      var built = typeof spec.create === "function" ? spec.create(ports) : spec;
+      built.id = spec.id;
+      built.requires = hardList;
+      built.optional = optList;
+      if (typeof spec.datum === "function" && typeof built.datum !== "function") {
+        built.datum = spec.datum;
+      }
+      recordBrickMeta(built, optInstallerFn, true);
+      var registered = registerBrick(built, optInstallerFn);
+      if (typeof spec.legacyAlias === "string" && spec.legacyAlias) {
+        DQF[spec.legacyAlias] = typeof spec.legacyTarget === "object" && spec.legacyTarget !== null
+          ? spec.legacyTarget
+          : registered;
+      }
+      return registered;
+    }
+
+    function setLegacyAlias(aliasName, valueObj) {
+      if (typeof aliasName === "string" && aliasName) {
+        DQF[aliasName] = valueObj;
+      }
+      return valueObj;
     }
 
     function useInstaller(installerFn) {
@@ -92,7 +222,6 @@
         return cur;
       }
 
-      // Seam-by-seam forward & reverse inspection to isolate any broken gear immediately (Rule 8)
       function trace(input) {
         var fwdStates = [input];
         var cur = input;
@@ -153,6 +282,70 @@
       });
     }
 
+    // Tick-3 (135 deg) Guarded Port Chain Composer (supports Codec pipes AND Dual-Mode Steppers)
+    function chainPorts(chainId, portIds, opts) {
+      var cfg = opts || {};
+      if (!Array.isArray(portIds) || portIds.length === 0) {
+        throw new Error("DQF.chainPorts('" + chainId + "') requires >= 1 port id.");
+      }
+      if (!cfg.commitAnchor && portIds.length > 3) {
+        throw new RangeError("Tick-3 (135 deg) SISO Breaker: '" + chainId + "' exceeds 3 unanchored hops (" + portIds.length + ").");
+      }
+      var stages = [];
+      var allCodec = true;
+      var allStepper = true;
+      for (var i = 0; i < portIds.length; i++) {
+        var st = bindPort(chainId, portIds[i], false);
+        stages.push(st);
+        if (!st.encode || !st.decode) allCodec = false;
+        if (!st.stepFwd || !st.stepRev) allStepper = false;
+      }
+      if (allCodec && cfg.mode !== "stepper") {
+        return pipe(chainId, stages, cfg.eqFn);
+      }
+      if (!allStepper) {
+        throw new Error("DQF.chainPorts('" + chainId + "') mixes incompatible codec and stepper ports.");
+      }
+      var stepperChain = {
+        id: chainId,
+        stages: stages.slice(),
+        datum: stages[0].datum,
+        stepFwd: function (seed) {
+          var cur = seed;
+          var receipts = [];
+          for (var k = 0; k < stages.length; k++) {
+            var out = stages[k].stepFwd(cur);
+            if (out && typeof out === "object" && out.receipt !== undefined && out.state !== undefined) {
+              receipts.push({ mode: "receipt", receipt: out.receipt });
+              cur = out.state;
+            } else {
+              receipts.push({ mode: "symmetric" });
+              cur = out;
+            }
+          }
+          return { state: cur, receipt: receipts };
+        },
+        stepRev: function (bundle) {
+          var cur = bundle && bundle.state !== undefined ? bundle.state : bundle;
+          var receipts = (bundle && Array.isArray(bundle.receipt)) ? bundle.receipt : [];
+          for (var r = stages.length - 1; r >= 0; r--) {
+            var rc = receipts[r];
+            cur = (rc && rc.mode === "receipt")
+              ? stages[r].stepRev({ state: cur, receipt: rc.receipt })
+              : stages[r].stepRev(cur);
+          }
+          return cur;
+        },
+        verify: function () {
+          for (var k = 0; k < stages.length; k++) {
+            if (!stages[k].verify()) return false;
+          }
+          return true;
+        }
+      };
+      return assertSisoBrick(stepperChain);
+    }
+
     function verifyAll() {
       var t0 = Date.now();
       var results = [];
@@ -187,6 +380,48 @@
       return chunks.join("\n");
     }
 
+    // Transitive-DAG Minimal Worker Tree-Shaker (falls back safely to full installers if any node is unannotated)
+    function buildMinimalWorkerSource(rootPortIds, workerMainFn) {
+      var visited = Object.create(null);
+      var hitLegacyOpaque = false;
+      var ordered = [install_siso_bus];
+
+      function visit(pid) {
+        if (visited[pid]) return;
+        visited[pid] = 1;
+        var node = portGraph[pid];
+        if (!node || !node.explicit) {
+          hitLegacyOpaque = true;
+          return;
+        }
+        for (var i = 0; i < node.hard.length; i++) visit(node.hard[i]);
+        for (var j = 0; j < node.opt.length; j++) {
+          if (bricks[node.opt[j]]) visit(node.opt[j]);
+        }
+        var inst = portInstallers[pid];
+        if (typeof inst === "function" && ordered.indexOf(inst) < 0) {
+          ordered.push(inst);
+        }
+      }
+
+      var roots = Array.isArray(rootPortIds) ? rootPortIds : [rootPortIds];
+      for (var r = 0; r < roots.length; r++) visit(roots[r]);
+      return buildWorkerSource(hitLegacyOpaque ? installers : ordered, workerMainFn);
+    }
+
+    function wiringGraph() {
+      var snap = Object.create(null);
+      var keys = Object.keys(portGraph);
+      for (var i = 0; i < keys.length; i++) {
+        snap[keys[i]] = {
+          hard: portGraph[keys[i]].hard.slice(),
+          opt: portGraph[keys[i]].opt.slice(),
+          explicit: portGraph[keys[i]].explicit
+        };
+      }
+      return snap;
+    }
+
     // 180-deg Chiral16 Data Cartridge Registry (DQF.registerData / DQF.getData)
     function registerData(spec) {
       if (!spec || typeof spec.id !== "string" || !spec.id) {
@@ -197,9 +432,12 @@
       var rawB = 0;
       var packB = 0;
       if (spec.bundle !== undefined && spec.bundle !== null) {
-        var unpacker = (DQF.bundle && typeof DQF.bundle.unpack === "function")
-          ? DQF.bundle.unpack
-          : (DQF.wire && DQF.wire.bundle && typeof DQF.wire.bundle.unpack === "function" ? DQF.wire.bundle.unpack : null);
+        var bPort = bricks["wire.lz62_bundle"];
+        var unpacker = (bPort && bPort.ops && typeof bPort.ops.unpack === "function")
+          ? bPort.ops.unpack
+          : ((DQF.bundle && typeof DQF.bundle.unpack === "function")
+              ? DQF.bundle.unpack
+              : (DQF.wire && DQF.wire.bundle && typeof DQF.wire.bundle.unpack === "function" ? DQF.wire.bundle.unpack : null));
         if (!unpacker) {
           throw new Error("DQF.registerData('" + spec.id + "') bundle unpacking requires @dqf/lz62-bundle.");
         }
@@ -222,7 +460,7 @@
       return dataPacks[id] ? dataPacks[id].value : undefined;
     }
 
-    // _ / # / @ Datum-Grounded Application Shell Registry (Zero ad-hoc window.* globals)
+    // _ / # / @ Datum-Grounded Application Shell Registry & Deck Mounter
     function registerApp(spec) {
       if (!spec || typeof spec.id !== "string" || !spec.id) {
         throw new Error("DQF.registerApp requires a non-empty string 'id'.");
@@ -236,6 +474,9 @@
         state: spec.datum(),
         actions: spec.actions || Object.create(null),
         datum: spec.datum,
+        initFn: typeof spec.init === "function" ? spec.init : null,
+        destroy: typeof spec.destroy === "function" ? spec.destroy : null,
+        mount: typeof spec.mount === "function" ? spec.mount : null,
         resetDatum: function () {
           app.state = spec.datum();
           if (typeof spec.onDatumReset === "function") spec.onDatumReset(app.state, app);
@@ -273,14 +514,58 @@
 
       if (!apps[spec.id]) appOrder.push(spec.id);
       apps[spec.id] = app;
-      DQF.activeApp = app;
 
+      if (!DQF.deckMode) {
+        DQF.activeApp = app;
+        if (DQF.ui && typeof DQF.ui.registerHeadlessVerify === "function") {
+          DQF.ui.registerHeadlessVerify(app.verify);
+        }
+        if (spec.autoInit !== false && app.initFn) {
+          var td = app.initFn(app, typeof document !== "undefined" ? document : null);
+          if (typeof td === "function") {
+            mountedCleanup = td;
+          }
+        }
+      }
+      return app;
+    }
+
+    function mountApp(appId, stageEl) {
+      var app = apps[appId];
+      if (!app) throw new Error("DQF.mountApp: unknown cartridge '" + appId + "'.");
+      if (typeof mountedCleanup === "function") {
+        mountedCleanup();
+        mountedCleanup = null;
+      }
+      if (stageEl && typeof document !== "undefined") {
+        var tpl = document.getElementById("tpl-app-" + appId);
+        if (tpl && tpl.content) {
+          stageEl.innerHTML = "";
+          stageEl.appendChild(tpl.content.cloneNode(true));
+        }
+      }
+      app.state = app.datum();
+      DQF.activeApp = app;
       if (DQF.ui && typeof DQF.ui.registerHeadlessVerify === "function") {
         DQF.ui.registerHeadlessVerify(app.verify);
       }
-      if (spec.autoInit !== false && typeof spec.init === "function") {
-        spec.init(app);
+      var scope = (DQF.ui && typeof DQF.ui.beginMountScope === "function") ? DQF.ui.beginMountScope() : null;
+      var teardown = null;
+      var scopeCleanup = null;
+      try {
+        if (typeof app.mount === "function") {
+          teardown = app.mount(stageEl, app);
+        } else if (typeof app.initFn === "function") {
+          teardown = app.initFn(app, stageEl || (typeof document !== "undefined" ? document : null));
+        }
+      } finally {
+        scopeCleanup = scope ? scope.end() : null;
       }
+      mountedCleanup = function () {
+        if (typeof scopeCleanup === "function") scopeCleanup();
+        if (typeof teardown === "function") teardown();
+        else if (typeof app.destroy === "function") app.destroy(app);
+      };
       return app;
     }
 
@@ -290,18 +575,28 @@
     DQF.dataOrder = dataOrder;
     DQF.apps = apps;
     DQF.appOrder = appOrder;
-    DQF.activeApp = null;
+    DQF.activeApp = DQF.activeApp || null;
+    DQF.deckMode = Boolean(DQF.deckMode);
     DQF.installers = installers;
+    DQF.cleanZero = cleanZero;
     DQF.deepEq = deepEq;
     DQF.assertSisoBrick = assertSisoBrick;
     DQF.registerBrick = registerBrick;
+    DQF.bindPort = bindPort;
+    DQF.port = function (targetId) { return bindPort("dqf.bus", targetId, false); };
+    DQF.defineBrick = defineBrick;
+    DQF.setLegacyAlias = setLegacyAlias;
+    DQF.chainPorts = chainPorts;
+    DQF.wiringGraph = wiringGraph;
     DQF.registerData = registerData;
     DQF.getData = getData;
     DQF.registerApp = registerApp;
+    DQF.mountApp = mountApp;
     DQF.use = useInstaller;
     DQF.pipe = pipe;
     DQF.verifyAll = verifyAll;
     DQF.buildWorkerSource = buildWorkerSource;
+    DQF.buildMinimalWorkerSource = buildMinimalWorkerSource;
     return DQF;
   }
 

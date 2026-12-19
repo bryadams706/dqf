@@ -2217,6 +2217,76 @@
       }
     };
 
+    // Automatic Synchronous Cartridge Mount Scope (tracks global listeners & body/head overlays for 0-leak Deck hot-swap)
+    function beginMountScope() {
+      if (typeof window === "undefined" || typeof document === "undefined") {
+        return { end: function () { return function () {}; } };
+      }
+      var winAdd = window.addEventListener;
+      var docAdd = document.addEventListener;
+      var bodyAppend = document.body ? document.body.appendChild : null;
+      var headAppend = document.head ? document.head.appendChild : null;
+
+      var winListeners = [];
+      var docListeners = [];
+      var appendedNodes = [];
+
+      window.addEventListener = function (type, fn, opts) {
+        winListeners.push([type, fn, opts]);
+        return winAdd.call(window, type, fn, opts);
+      };
+      document.addEventListener = function (type, fn, opts) {
+        docListeners.push([type, fn, opts]);
+        return docAdd.call(document, type, fn, opts);
+      };
+      if (bodyAppend && document.body) {
+        document.body.appendChild = function (node) {
+          appendedNodes.push(node);
+          return bodyAppend.call(document.body, node);
+        };
+      }
+      if (headAppend && document.head) {
+        document.head.appendChild = function (node) {
+          appendedNodes.push(node);
+          return headAppend.call(document.head, node);
+        };
+      }
+
+      var ended = false;
+      function restoreGlobals() {
+        if (ended) return;
+        ended = true;
+        window.addEventListener = winAdd;
+        document.addEventListener = docAdd;
+        if (bodyAppend && document.body) document.body.appendChild = bodyAppend;
+        if (headAppend && document.head) document.head.appendChild = headAppend;
+      }
+
+      return {
+        restore: restoreGlobals,
+        end: function () {
+          restoreGlobals();
+          return function cleanupScope() {
+            for (var i = 0; i < winListeners.length; i++) {
+              var wl = winListeners[i];
+              window.removeEventListener(wl[0], wl[1], wl[2]);
+            }
+            for (var j = 0; j < docListeners.length; j++) {
+              var dl = docListeners[j];
+              document.removeEventListener(dl[0], dl[1], dl[2]);
+            }
+            for (var k = 0; k < appendedNodes.length; k++) {
+              var nd = appendedNodes[k];
+              if (nd && nd.parentNode) nd.parentNode.removeChild(nd);
+            }
+            winListeners.length = 0;
+            docListeners.length = 0;
+            appendedNodes.length = 0;
+          };
+        }
+      };
+    }
+
     DQF.ui = {
       HELIX_SIN_Q64: HELIX_SIN_Q64,
       sin256: sin256,
@@ -2243,7 +2313,8 @@
       pinMap: pinMapPublic,
       initShortcuts: initShortcuts,
       bindDualLabels: bindDualLabels,
-      initSelfDocSpring: initSelfDocSpring
+      initSelfDocSpring: initSelfDocSpring,
+      beginMountScope: beginMountScope
     };
 
     if (typeof DQF.registerBrick === "function") {

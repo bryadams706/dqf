@@ -407,6 +407,46 @@ async function verifySinglePage(cdp, htmlPath) {
       notes.push("Tuner=0Floats+ECC+Datum");
     }
 
+    // Unified SISO Cartridge Deck (<template> hot-swap + beginMountScope zero-leak check)
+    const deckCheck = await evalJson(
+      cdp,
+      sid,
+      "(() => {" +
+        "const stage = document.getElementById('deckStage');" +
+        "const pillUi = document.querySelector('button[data-deck-app=\"app.ui_playground\"]');" +
+        "const pillRos = document.querySelector('button[data-deck-app=\"app.rosetta_solver\"]');" +
+        "if (!stage || !pillUi || !pillRos) return { present: false };" +
+        "const bootAppId = (window.DQF && window.DQF.activeApp && window.DQF.activeApp.id) || '';" +
+        "pillUi.click();" +
+        "const afterUiId = (window.DQF && window.DQF.activeApp && window.DQF.activeApp.id) || '';" +
+        "const hasUiPre = Boolean(document.getElementById('cssExportPre'));" +
+        "const noRosInput = !document.getElementById('txInput');" +
+        "const touchBtn = document.querySelector('#feelPresetBar button[data-feel=\"touch\"]');" +
+        "if (touchBtn) touchBtn.click();" +
+        "const uiVerify = window.__DQF_APP_VERIFY__();" +
+        "pillRos.click();" +
+        "const afterRosId = (window.DQF && window.DQF.activeApp && window.DQF.activeApp.id) || '';" +
+        "const hasRosInput = Boolean(document.getElementById('txInput'));" +
+        "const noUiPre = !document.getElementById('cssExportPre');" +
+        "const leakedStyles = document.querySelectorAll('#dqfLiveTokenOverrides').length;" +
+        "const leakedCmdk = document.querySelectorAll('.dqf-cmdk-backdrop').length;" +
+        "const rosVerify = window.__DQF_APP_VERIFY__();" +
+        "return {" +
+          "present: true," +
+          "ok: Boolean(window.DQF && window.DQF.deckMode) && bootAppId === 'app.rosetta_solver' && " +
+              "afterUiId === 'app.ui_playground' && hasUiPre && noRosInput && Boolean(uiVerify && uiVerify.allOk) && " +
+              "afterRosId === 'app.rosetta_solver' && hasRosInput && noUiPre && leakedStyles === 0 && leakedCmdk <= 1 && " +
+              "Boolean(rosVerify && rosVerify.allOk)," +
+          "reason: 'boot=' + bootAppId + ',ui=' + afterUiId + '/' + hasUiPre + '/' + noRosInput + " +
+                  "',ros=' + afterRosId + '/' + hasRosInput + '/' + noUiPre + ',leakStyle=' + leakedStyles + ',leakCmdk=' + leakedCmdk" +
+        "};" +
+      "})()"
+    );
+    if (deckCheck && deckCheck.present) {
+      if (!deckCheck.ok) throw new Error("Unified Cartridge Deck hot-swap check failed (" + (deckCheck.reason || "DOM mismatch") + ")");
+      notes.push("Deck=HotSwap(Ros<->UI,0Leak)");
+    }
+
     // Desktop 1280x800 horizontal overflow check
     await cdp.send(
       "Emulation.setDeviceMetricsOverride",

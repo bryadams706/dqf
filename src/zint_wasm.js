@@ -1319,8 +1319,30 @@
       throw new Error("Truncated ULEB128 ZInt field");
     }
 
+    var zintOps = {
+      ZInt: ZInt,
+      Z0: Z0, Z1: Z1, Z2: Z2, Z_M1: Z_M1, SMALL_Z: SMALL_Z,
+      wasmAlu: WASM,
+      hasWasm: Boolean(WASM),
+      prothNtt: { mulU32: prothNttMulU32, P0: NTT_P0, P1: NTT_P1, P2: NTT_P2 },
+      karPadLen: karPadLen,
+      modPowSafe53: modPowSafe53,
+      modInvNum: modInvNum,
+      from: from,
+      fromNum: fromNum,
+      fromDec: fromDec,
+      fromHex: fromHex,
+      shl1: shl1,
+      gcd: gcd,
+      mulZ2: mulZ2,
+      normZ2: normZ2
+    };
+
     var ulebBrick = {
       id: "zint.uleb128",
+      requires: [],
+      optional: ["z2.p0_quadrature"],
+      ops: zintOps,
       encode: encodeUlebZInt,
       decode: function (bytes) { return decodeUlebZIntAt(bytes, 0).val; },
       decodeAt: decodeUlebZIntAt,
@@ -1338,25 +1360,8 @@
       }
     };
 
-    DQF.zint = {
-      ZInt: ZInt,
-      Z0: Z0, Z1: Z1, Z2: Z2, Z_M1: Z_M1, SMALL_Z: SMALL_Z,
-      wasmAlu: WASM,
-      hasWasm: Boolean(WASM),
-      prothNtt: { mulU32: prothNttMulU32, P0: NTT_P0, P1: NTT_P1, P2: NTT_P2 },
-      karPadLen: karPadLen,
-      modPowSafe53: modPowSafe53,
-      modInvNum: modInvNum,
-      from: from,
-      fromNum: fromNum,
-      fromDec: fromDec,
-      fromHex: fromHex,
-      shl1: shl1,
-      gcd: gcd,
-      mulZ2: mulZ2,
-      normZ2: normZ2,
-      ulebBrick: ulebBrick
-    };
+    zintOps.ulebBrick = ulebBrick;
+    DQF.zint = zintOps;
 
     if (typeof DQF.registerBrick === "function") {
       DQF.registerBrick(ulebBrick, install_zint_wasm);

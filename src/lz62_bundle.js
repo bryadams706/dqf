@@ -205,6 +205,8 @@
 
     var lz62Brick = {
       id: "wire.lz62",
+      requires: [],
+      ops: { pack: packDqfLz62, unpack: unpackDqfLz62, expandWithDict: expandLz62WithDict },
       pack: packDqfLz62,
       unpack: unpackDqfLz62,
       expandWithDict: expandLz62WithDict,
@@ -225,6 +227,8 @@
 
     var bundleBrick = {
       id: "wire.lz62_bundle",
+      requires: [],
+      ops: { computeTag16: computeBundleChiral16, pack: packDqfBundle, unpack: unpackDqfBundle },
       computeTag16: computeBundleChiral16,
       pack: packDqfBundle,
       unpack: unpackDqfBundle,

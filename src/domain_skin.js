@@ -522,6 +522,18 @@
       }
     };
 
+    skinBrick.requires = [];
+    skinBrick.optional = ["host.storage"];
+    skinBrick.ops = {
+      DEFAULT_SKIN: skinBrick.DEFAULT_SKIN,
+      SKIN_IDS: skinBrick.SKIN_IDS,
+      SKIN_META: skinBrick.SKIN_META,
+      subGloss: skinBrick.subGloss,
+      opLabel: skinBrick.opLabel,
+      term: skinBrick.term,
+      formatStream: skinBrick.formatStream,
+      bindDomSkin: skinBrick.bindDomSkin
+    };
     DQF.skin = skinBrick;
     if (typeof DQF.registerBrick === "function") {
       DQF.registerBrick(skinBrick, install_domain_skin);

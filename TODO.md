@@ -10,8 +10,12 @@ Tracks the modular zero-float SISO register architecture (`src/`), synthesizable
 ---
 
 ## 0. `@dqf/siso-bus` — Conjugate SISO Cartridge Bus & Fractal Pipeline Composer
-**Targets:** `src/siso_bus.js`
+**Targets:** `src/siso_bus.js`, `src/host_bridge.js`, `src/ui_lens.js`
 - [x] **Bijective SISO Contract & Seam Tracer (`DQF.pipe`):** Enforces `{ id, encode, decode, verify }` / `{ id, stepFwd, stepRev, verify }`, fractal pipeline chaining (`encode` `0 deg`, `decode` `180 deg`, `trace()` broken-seam pinpointing), `< 20 ms` `DQF.verifyAll()` boot gate, and zero-closure `DQF.buildWorkerSource()` serialization.
+- [x] **Strict Base (`_`) + Interface (`|`) Port Isolation v2, Host/UI SISO Bricks & Dual-Target Cartridge Deck (`src/siso_bus.js`, `src/host_bridge.js`, `src/ui_lens.js`, `tools/dqf_static_audit.py`, `tools/build_standalone.py`):**
+  1. **Base (`_`) Port Router v2 (`src/siso_bus.js`):** Added `DQF.bindPort` (frozen port facades + frozen `.ops` helpers), `DQF.defineBrick({ id, requires, optional, datum, legacyAlias, create })` with 1-slot integer-epoch `ports.optional(id)` lazy resolution (`D53` 0-`ZInt` safe), `DQF.chainPorts` (`Tick-3` `135 deg` 3-hop unanchored clamp across `codec` pipes and dual-mode `receipt`/`symmetric` `stepper` chains), `DQF.buildMinimalWorkerSource` (`4/27` transitive-DAG Worker tree-shaker with `hitLegacyOpaque` fallback), and `DQF.deckMode` + `DQF.mountApp` `<template>` hot-swapper paired with `DQF.ui.beginMountScope()` zero-leak teardown.
+  2. **Host Edge (`host.*`) & Reversible UI Lens (`ui.lens`) Bricks (`src/host_bridge.js`, `src/ui_lens.js`):** Isolated `host.storage` (`Chiral16`-sealed KV with `wire.lz62_bundle` & `file://`/Node in-memory fallback), `host.clipboard`, `host.file_io`, `host.pcm_int24` (zero-float `48 kHz` signed `int24` RIFF/WAVE block stepper + `decodeAudioData` sink), and `ui.lens` (`stepFwd`/`stepRev` headless view-patch stepper + `applyDomPatch`).
+  3. **Gate 5 (`--check-siso-seams`), Pilot Brick Migrations & Unified Deck (`--deck`):** Added `NO_DIRECT_SIBLING_REACH` + `NO_RAW_HOST_IO_IN_BRICK` to `tools/dqf_static_audit.py` (auto-enforced on every `src/*.js` `DQF.defineBrick` module), migrated `src/z2_alu.js`, `src/l02_tape.js`, `src/pll_stencil.js`, and `src/problem_solver.js` (`27/27` core SISO bricks PASS), and added `--deck` (`web/dqf_deck.html`) sharing one kernel + one `147 KB` Master Lexicon Atlas across hot-swappable cartridges (`Alt+C`).
 
 ---
 
