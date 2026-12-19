@@ -3,11 +3,11 @@
 Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.google.com` -> Project `DQF - Working`) and **Desktop Local Sessions** (`This Computer`).
 
 ## Protocol for Agents (`AGENTS.md` Rule 5)
-1. **Read on session start:** Check the latest entry and open PR table below to align cross-repo state before editing files.
-2. **Workspace topology:** On GitHub, the project spans three repositories:
-   - `bryadams706/dqf-private` — Primary development core (`src/*.js`, `rtl/*.v`, `tools/`, `tests/`, `lexicons/`, `AN-01..AN-03`).
-   - `bryadams706/dqf` — Public mirror of core SISO bricks, RTL, Master Lexicon Atlas, and single-discipline Application Notes.
-   - `bryadams706/dqf-research` — Personal & exploratory zero-float sandboxes (`web/rosetta_solver.html`, `web_vault/`, `lexicons/`), nested locally on PC as `research_private/` inside `DQF - WORKING` (and standalone checkout `C:\dev\dqf-research`).
+1. **Read & sync all 3 sibling checkouts on session start:** Read the latest entry and open PR table below, then fetch and fast-forward (`git fetch` + `git pull --ff-only` when clean on `main`, plus `gh pr list` if ahead/behind) across all three sibling checkouts so cross-repo builds (`../dqf-research/`) never compile against un-pulled mobile merges.
+2. **Workspace topology & Python runner:** Use `python` on Windows PC (`python3` hits the Windows Store stub) and `python3` on Linux Mobile Cloud (`/opt/antigravity`). On GitHub, the project spans three repositories mapped locally as siblings in `C:\dev`:
+   - `bryadams706/dqf-private` (`C:\dev\dqf-private` on PC / `dqf-private` on cloud) — Primary development core (`src/*.js`, `rtl/*.v`, `tools/`, `tests/`, `lexicons/`, `AN-01..AN-03`).
+   - `bryadams706/dqf` (`C:\dev\dqf-public` on PC / `dqf` on cloud) — Public mirror of core SISO bricks, RTL, Master Lexicon Atlas, and single-discipline Application Notes.
+   - `bryadams706/dqf-research` (`C:\dev\dqf-research` on PC / `dqf-research` on cloud) — Personal & exploratory zero-float sandboxes (`web/rosetta_solver.html`, `web_vault/`, `lexicons/`).
 3. **Conflict-free updates:** Update `HANDOFF.md` on the active feature branch before handing off across devices, and merge PRs in order.
 
 ---
@@ -28,6 +28,11 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ---
 
 ## Session Log
+
+### 2026-12-19 — Local PC Migration to `C:\dev` & 3-Repo Session Init Rules
+- **Migrated Desktop Git Checkouts Off Google Drive to `C:\dev` (`chore/c-dev-session-init`):**
+  - Verified `git fsck`, remotes, clean working trees, and `CORE+UI STRICT` fast bench across `C:\dev\dqf-private`, `C:\dev\dqf-public` (`bryadams706/dqf`), and `C:\dev\dqf-research`, and migrated gitignored local patent/snapshot files out of the retired `dqf.old` checkout.
+  - Updated `AGENTS.md` and `HANDOFF.md` across all 3 repositories with a mandatory session-start 3-repo sibling fetch/fast-forward check, explicit `C:\dev\dqf-public` -> `bryadams706/dqf` directory mapping, and Windows `python` vs. Linux cloud `python3` invocation guidance.
 
 ### 2026-12-18 (Night) — Patent Attribution Standardization & Zenodo `v12.55` / `v12.46` HTML Metadata Polish
 - **Standardized Patent String Across Public Portal, Datasheets & Docs (`chore/patent-attribution-and-zenodo-polish`):**
