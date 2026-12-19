@@ -29,6 +29,12 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 
 ## Session Log
 
+### 2026-12-18 (Late Evening) — `@dqf/bare-prose` Plural/Open-Vessel Fix & Rung-7 Mobile Primer Patch
+- **Applied All Feedback Fixes From `DQF Editing Help.pdf` (`fix/bare-prose-plural-and-open-vessel`):**
+  1. **`src/bare_prose.js` (`@dqf/bare-prose`):** Added `CAST_PLURAL_MASK` (`dyad[2..3]` & `rivals[0..3]` conjugate Beat-1 verbs as `work / move / seek / set out`), wired `@dqf/kinematic-lexicon` spatial sub-roles (`terrain_span`, `enclosure_room`, `bus_medium`, `transit_gradient`) + expanded geography & pocket cues (`diner`, `restaurant`, `warehouse`) into `Vessel A..D` routing (eliminating blind `Vessel A` vault fallthrough), added open-terrain `vessel === "D"` Beat-2 `P6` templates + `"close in"` in `T3_HARD[2]`, and added Regressions `F` & `G` to `verify()`.
+  2. **`docs/DQF_GEMINI_MOBILE_PRIMER.md` / `notes/DQF_GEMINI_MOBILE_PRIMER.md`:** Added Rung-7A `Becklin` (`$` Op `10`) passive-sink lexical note, extended `MINI_STEMS` to `[nounOp, verbOp, nounSubRole, optVerbSubRole]` (`"drain": [10, 15, 0, 2]`), added `"inspect": [0, 14, 0]`, and added 3-token `(prevKind === "noun" && nextStartsArg)` verb disambiguation (`"valves drain heat"` -> `[valve-adapter /] VENT [excess-heat $]`).
+  3. **Recompiled & Synced:** Rebuilt `web/dqf_core.js` (`388,929 B`), `web/rosetta_solver.html` (`655,203 B`), and synced `rosetta_solver.html` + `DQF_Gemini_Mobile_Primer.txt` into `DQF - Mobile HTML`.
+
 ### 2026-12-18 — Desktop PC Merge & Reusable UI / `@dqf/domain-skin` Roadmap
 - **Merged Mobile PRs #1 & #2 With Desktop `AN-03` Across All 3 Repositories:**
   - Merged `chore/add-git-branching-rules` (`AGENTS.md`) and `feat/kinematic-lexicon-brick-4a` (`@dqf/kinematic-lexicon` Brick 4A, `7,801`-stem 6-Subset Master Atlas `#5B91`, `tools/mine_kinematic_lexicon.py`, `tools/sync_drive_html.py`, 3-Gear `tests/run_bench.py`, and 7-Rung `DQF_GEMINI_MOBILE_PRIMER.md`) with `AN-03` (`web/an03_z2_special_form_primes.html`) and Unicode/Vessel-A `src/bare_prose.js` updates.

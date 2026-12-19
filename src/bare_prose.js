@@ -304,7 +304,7 @@
         "an asymmetric partner dyad",
         "a closely bonded pair",
         "a protective custodian and a vulnerable companion",
-        "two paired lives sharing a fragile foothold"
+        "two paired lives sharing contested footing"
       ],
       rivals: [
         "rival counter-anchors",
@@ -318,6 +318,14 @@
         "a guided cluster of peer agencies",
         "an interconnected group under shared load"
       ]
+    };
+
+    var CAST_PLURAL_MASK = {
+      solitary: [0, 0, 0, 0],
+      transit_operator: [0, 0, 0, 0],
+      dyad: [0, 0, 1, 1],
+      rivals: [1, 1, 1, 1],
+      crew: [0, 0, 0, 0]
     };
 
     // 18 Verbs x 4 Distinct Physical Infinitive Phrases = 72 Non-Echoing Motion Phrases
@@ -489,7 +497,7 @@
       T3_HARD: [
         "Before closing pursuers can spring the final trap, a decisive stroke acts to {V3}, severing the bond in an irreversible protective parting.",
         "Confronted by an inescapable squeeze {CLOSE}, the climactic action moves to {V3} and execute a permanent, irreversible cut.",
-        "At the terminal margin, a swift sacrificial stroke acts to {V3}, ending the entanglement before surrounding forces slam shut.",
+        "At the terminal margin, a swift sacrificial stroke acts to {V3}, ending the entanglement before surrounding forces close in.",
         "With every retreat sealed off {CLOSE}, a final uncompromising blow acts to {V3} in permanent separation."
       ],
       T3_DRIFT: [
@@ -1137,9 +1145,10 @@
         pushMotionVerb(lexicalVerbs[lvi]);
       }
 
-      // Inspect noun classes & structural markers
+      // Inspect noun classes & structural markers (including base(_) & gradient(>) spatial sub-roles)
       var symCounts = Object.create(null);
       var hasSpeechWedge = false, hasShearSpectrum = false, hasOrderLattice = false, hasTargetAnchor = false;
+      var terrainSpanHits = 0, enclosureRoomHits = 0, busMediumHits = 0, transitGradHits = 0;
       for (var ni = 0; ni < nouns.length; ni++) {
         var nn = nouns[ni];
         var sym = nn.sym || "@";
@@ -1149,6 +1158,10 @@
         if (nr === "shear_spectrum") hasShearSpectrum = true;
         if (nr === "order_lattice") hasOrderLattice = true;
         if (nr === "target_anchor") hasTargetAnchor = true;
+        if (nr === "terrain_span") terrainSpanHits++;
+        if (nr === "enclosure_room") enclosureRoomHits++;
+        if (nr === "bus_medium") busMediumHits++;
+        if (nr === "transit_gradient") transitGradHits++;
       }
 
       var hasNotBecauseBut = /not\s+because[\s\S]+but\s+because/i.test(rawText);
@@ -1219,25 +1232,35 @@
       var dcBond = evalS20Fir8(bondTicks);
       var dcStrain = evalS20Fir8(strainTicks);
 
-      // Density-Aware Vessel A..D Classification
-      var vessel = "A";
-      var hasCustodialEnclosure = /\b(?:prison|penitentiary|cell|cellblock|ward|asylum|bunker|submarine|station|vault|deliberation|jury)\b/i.test(rawText);
-      var hasPocketCue = /\b(?:barn|cabin|apartment|loft|rooftop|cathedral|church|club|corner|trap|posse|mob|margin|pocket|siege|beset|city)\b/i.test(rawText);
+      // Density-Aware Vessel A..D Classification (Sub-Role & Open-Terrain Aware; No Blind Vault Default)
+      var vessel = "B";
+      var hasStrictCustodial = /\b(?:prison|penitentiary|cell|cellblock|asylum|bunker|submarine|vault|deliberation|jury)\b/i.test(rawText);
+      var hasSoftStationWard = /\b(?:ward|station)\b/i.test(rawText);
+      var hasPocketCue = /\b(?:barn|cabin|apartment|loft|rooftop|cathedral|church|club|diner|restaurant|tavern|bar|warehouse|compound|hideout|corner|trap|posse|mob|margin|pocket|siege|beset|city)\b/i.test(rawText);
       var gateIsDominant = strictGateHits > 0 && (strictGateHits * 45 >= Math.max(1, wordCount));
-      var hasOpenRouteCue = transitHits >= 2 || /\b(?:across|ranch|ranches|valley|road|highway|channel|strait|open|network|field|land|summit|north)\b/i.test(rawText);
+      var hasWideGeoLex = /\b(?:across|ranch|ranches|valley|road|highway|channel|strait|open|network|field|fields|land|summit|north|country|coast|ocean|sea|jungle|river|desert|wilderness|frontier|island|shore|miles|overseas|abroad|homeward)\b/i.test(rawText);
+      var hasOpenRouteCue = transitHits >= 2 ||
+        hasWideGeoLex ||
+        (terrainSpanHits > enclosureRoomHits && (terrainSpanHits + transitGradHits) >= 1) ||
+        (transitHits >= 1 && (terrainSpanHits >= 1 || transitGradHits >= 1 || driftAllHits >= 2));
+      var hasCustodialEnclosure = hasStrictCustodial || (hasSoftStationWard && !hasOpenRouteCue);
 
       if (gateIsDominant && !transitHits) {
         vessel = "B";
       } else if (hasCustodialEnclosure && pursuitHits <= 1) {
         vessel = "A";
-      } else if (hasPocketCue || (pressureP6Hits >= 2 && pursuitHits > 0)) {
+      } else if (hasPocketCue || (pressureP6Hits >= 2 && pursuitHits > 0 && !hasOpenRouteCue)) {
         vessel = "C";
       } else if (hasOpenRouteCue) {
-        vessel = (hazardHits >= 2 && !hasLateRecovery) ? "C" : "D";
-      } else if (wordCount <= 45 && (symCounts["|"] || 0) > 0 && (hasBefore || hasIfWhen || stealthHits > 0)) {
+        vessel = "D";
+      } else if (enclosureRoomHits > 0 && pursuitHits <= 1 && terrainSpanHits === 0) {
+        vessel = "A";
+      } else if (wordCount <= 45 && ((symCounts["|"] || 0) > 0 || busMediumHits > 0) && (hasBefore || hasIfWhen || stealthHits > 0)) {
         vessel = "B";
-      } else if ((symCounts["^"] || 0) > 0 && (motionVerbs.indexOf("clamp") !== -1 || hasShearSpectrum)) {
+      } else if ((symCounts["^"] || 0) > 0 || pressureP6Hits > 0 || pursuitHits > 0 || hazardHits > 0 || tailHardRupture > 0 || motionVerbs.indexOf("clamp") !== -1 || hasShearSpectrum) {
         vessel = "C";
+      } else if (driftAllHits > 0 || transitHits > 0 || terrainSpanHits > 0 || transitGradHits > 0) {
+        vessel = "D";
       }
 
       // ---- 8-Sector Z[zeta_8] (*0..*7) Hinge Circuit Scoring (P0..P7) ----
@@ -1367,7 +1390,9 @@
 
         var act1HardRupture = countSetHits(act1Words, HARD_RUPTURE_SET);
         var castKey = detectCastArchetype(act1Words.length ? act1Words : allWords, transitHits, sentences);
-        var castPhrase = pickRotor(CAST_BANK[castKey], seed16, 0);
+        var castSlot = pickDisjointIndex(seed16, 0, CAST_BANK[castKey].length);
+        var castPhrase = CAST_BANK[castKey][castSlot];
+        var castIsPlural = Boolean(CAST_PLURAL_MASK[castKey] && CAST_PLURAL_MASK[castKey][castSlot]);
 
         var act1Verbs = extractSpanMotionVerbs(act1Words);
         var act2Verbs = extractSpanMotionVerbs(act2Words);
@@ -1429,14 +1454,18 @@
             vLead + ", catastrophic early loss fractures " + castPhrase + " and sets a lone avenging vector in motion to " + verbPhrase(vAct1, seed16, 0) + "."
           ];
         } else {
+          var vWorks = castIsPlural ? "work" : "works";
+          var vMoves = castIsPlural ? "move" : "moves";
+          var vSeeks = castIsPlural ? "seek" : "seeks";
+          var vSetsOut = castIsPlural ? "set out" : "sets out";
           beat1Templates = [
-            vLead + ", " + castPhrase + " works to " + verbPhrase(vAct1, seed16, 0) +
+            vLead + ", " + castPhrase + " " + vWorks + " to " + verbPhrase(vAct1, seed16, 0) +
               (vAct1b ? (" while acting to " + verbPhrase(vAct1b, seed16, 1)) : " along a committed forward course") + ".",
-            vLead + ", baseline momentum takes shape as " + castPhrase + " moves to " + verbPhrase(vAct1, seed16, 0) +
+            vLead + ", baseline momentum takes shape as " + castPhrase + " " + vMoves + " to " + verbPhrase(vAct1, seed16, 0) +
               (vAct1b ? (" and " + verbPhrase(vAct1b, seed16, 1)) : " beneath an unforgiving outer horizon") + ".",
-            vLead + ", an opening trajectory unfolds as " + castPhrase + " seeks to " + verbPhrase(vAct1, seed16, 0) +
+            vLead + ", an opening trajectory unfolds as " + castPhrase + " " + vSeeks + " to " + verbPhrase(vAct1, seed16, 0) +
               (vAct1b ? (" while keeping readiness to " + verbPhrase(vAct1b, seed16, 1)) : " without tripping early resistance") + ".",
-            vLead + ", " + castPhrase + " sets out to " + verbPhrase(vAct1, seed16, 0) +
+            vLead + ", " + castPhrase + " " + vSetsOut + " to " + verbPhrase(vAct1, seed16, 0) +
               (vAct1b ? (" while working to " + verbPhrase(vAct1b, seed16, 1)) : " across shifting ground") + "."
           ];
         }
@@ -1459,7 +1488,16 @@
               verbPhrase(vAct2, seed16, 2) + " despite a desperate counter-clamp."
           ];
         } else if ((circuit === "P6" || midPressureHits >= 2) && pursuitHits > 0) {
-          beat2Templates = [
+          beat2Templates = (vessel === "D") ? [
+            "Midway across the exposed span, sudden converging pressure forces a hard defensive turn to " +
+              verbPhrase(vAct2, seed16, 2) + " while active pursuers close the flanks.",
+            "Along the contested middle stretch, an escalating surge forces an urgent move to " +
+              verbPhrase(vAct2, seed16, 2) + " as outside pursuers close the gap.",
+            "When acute cross-shear spikes along the open corridor, reactive force acts to " +
+              verbPhrase(vAct2, seed16, 2) + " under converging pursuit.",
+            "An abrupt mid-journey shock compels the forward track to " +
+              verbPhrase(vAct2, seed16, 2) + " while hostile chasers converge across the field."
+          ] : [
             "Midway through the arc, unintended over-force triggers an abrupt inward squeeze to " +
               verbPhrase(vAct2, seed16, 2) + ", drawing converging external pursuit.",
             "As containment tightens, an escalating surge trips a hard inward lock to " +
@@ -1481,7 +1519,16 @@
               verbPhrase(vAct2, seed16, 2) + "."
           ];
         } else if (circuit === "P6" || midPressureHits >= 2) {
-          beat2Templates = [
+          beat2Templates = (vessel === "D") ? [
+            "Along the exposed middle stretch, an escalating surge forces a decisive move to " +
+              verbPhrase(vAct2, seed16, 2) + " before narrowing margins stall the run.",
+            "Midway across the open span, acute cross-load spikes and compels the carrier to " +
+              verbPhrase(vAct2, seed16, 2) + ".",
+            "Under mounting headwinds across the open track, unbuffered strain acts to " +
+              verbPhrase(vAct2, seed16, 2) + " without losing forward footing.",
+            "Rising friction along the extended route compresses clearance, forcing active control to " +
+              verbPhrase(vAct2, seed16, 2) + "."
+          ] : [
             "As containment tightens, an escalating surge trips a hard inward lock to " +
               verbPhrase(vAct2, seed16, 2) + ", narrowing the remaining safety margin.",
             "Midway through the sequence, acute internal preload spikes and forces a decisive move to " +
@@ -1612,7 +1659,7 @@
             vLead + ", escalating pressure drives an inward squeeze as active forces move to " + p1f +
               ". As surrounding resistance closes off direct retreat across " + vMid + ", a sharp terminal impulse acts to " + p2f + ", " + tailClosure,
             vLead + ", tightening boundary load overwhelms local clearance when an unbuffered surge acts to " + p1f +
-              ". Caught inside " + vMid + " with no room for gradual cooldown, the compressed vector moves to " + p2f + ", " + tailClosure,
+              ". " + (vessel === "D" ? "Pressed along " : "Caught inside ") + vMid + " with no room for gradual cooldown, the compressed vector moves to " + p2f + ", " + tailClosure,
             vLead + ", converging shear hems in the active track as rising preload acts to " + p1f +
               ". Under acute confinement across " + vMid + ", the final stroke triggers to " + p2f + ", " + tailClosure,
             vLead + ", acute inward load compresses the available margin as contending forces act to " + p1f +
@@ -1829,6 +1876,45 @@
         });
         if (/\b(?:multi-voice|working crew|peer agencies|interconnected group)\b/i.test(soloVsCrowd.prose)) return false;
         if (hasCrossSentenceFourgramEcho(soloVsCrowd.prose)) return false;
+
+        // 9. Regression F: Plural dyad / rival cast agreement across rotor slots & non-vault diner pocket
+        for (var ds = 0; ds < 8; ds++) {
+          var dyadDiner = synthesizeFromRosetta({
+            rawText: "Two partners share a booth inside a crowded diner while trying to keep a volatile standoff calm. Midway through the confrontation, rising tension and a ticking clock force a methodical push against armed rivals. At the final threshold, mutual restraint uses a spoken warning to align a peaceful exit.",
+            wordCount: 49,
+            chiral16: ds,
+            nouns: [
+              { src: "partners", sym: "@", role: "group_anchor" },
+              { src: "diner", sym: "_", role: "enclosure_room" },
+              { src: "warning", sym: "/", role: "speech_wedge" }
+            ],
+            verbs: [
+              { src: "share", sym: "=", role: "mesh_align" },
+              { src: "push", sym: "+", role: "torque_climb" },
+              { src: "align", sym: "=", role: "mesh_align" }
+            ]
+          });
+          if (dyadDiner.vessel === "A" || hasCrossSentenceFourgramEcho(dyadDiner.prose)) return false;
+          if (/(?:two paired lives|vulnerable companion)[^.,;]*\b(?:works|moves|seeks|sets)\b/i.test(dyadDiner.prose)) return false;
+        }
+
+        // 10. Regression G: Wide-canvas open-terrain journey -> Vessel D with zero sealed-vault / containment bleed
+        var openArc = synthesizeFromRosetta({
+          rawText: "Across wide country roads and coastal waters, a lone caretaker keeps a promised token safe while weaving through years of converging streams. During a jungle ambush, sudden enemy pressure forces an urgent move to pull wounded allies clear as hostile pursuers close in. Years later, quiet devotion preserves that core custody across the homeward floor.",
+          wordCount: 55,
+          nouns: [
+            { src: "country", sym: "_", role: "terrain_span" },
+            { src: "waters", sym: "_", role: "terrain_span" },
+            { src: "caretaker", sym: "@", role: "agent_anchor" }
+          ],
+          verbs: [
+            { src: "keeps", sym: "?", role: "damper_hold" },
+            { src: "weaving", sym: "%", role: "lever_slip" },
+            { src: "preserves", sym: "?", role: "damper_hold" }
+          ]
+        });
+        if (openArc.vessel !== "D" || hasCrossSentenceFourgramEcho(openArc.prose)) return false;
+        if (/\b(?:sealed enclosure|self-contained vault|containment tightens|surrounding walls|slam shut)\b/i.test(openArc.prose)) return false;
 
         return syn.tier === 2 && syn.prose.length > 40;
       }
