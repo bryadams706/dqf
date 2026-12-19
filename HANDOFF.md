@@ -20,9 +20,9 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ### Google Drive `DQF - Mobile HTML` (`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`)
 - Synced & verified (`CORE+UI STRICT` `0` violations):
   - `an01_z2_dsp_datapath.html` (`124,774 B`)
-  - `an02_z2_rollback_physics.html` (`170,866 B`)
+  - `an02_z2_rollback_physics.html` (`195,144 B`)
   - `an03_z2_special_form_primes.html` (`263,093 B`)
-  - `rosetta_solver.html` (`753,129 B`, 16 SISO bricks + `@dqf-css` `workbench.css` + `@dqf/csv-cartridge` + shared `DQF.ui` widgets + `@dqf/domain-skin` 7-vocabulary `Alt+S` switcher + `#5B91` 6-Subset Master Lexicon Atlas)
+  - `rosetta_solver.html` (`788,001 B`, 16 SISO bricks + `@dqf/ui-studio` v2 `<= 48 px` command bar, `Focus/Studio/Bench` `Alt+1/2/3` views, `53` `#N` pins `Alt+N`, `Ctrl+K` fuzzy command bar + `@dqf/domain-skin` `Alt+S` + `#5B91` 6-Subset Master Atlas)
   - `dqf_molecular_workbench.html` (`369,897 B`, inline 113-entry `#dqfEmbeddedMasterCsv` offline `file://` boot)
   - `rosetta_solver_v4_2_narrative.html` (`336,166 B`, `CORE+UI STRICT` `0` CSS/JS float violations)
   - `DQF_Gemini_Mobile_Primer.txt` (`1vJDWfIN0swXkbuBL6o_g-falxY7sY4zE`, 7-Rung Pixel Gemini / Gems / NotebookLM Primer)
@@ -30,6 +30,12 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ---
 
 ## Session Log
+
+### 2026-12-19 (Evening) — `@dqf/ui-studio` v2 Action-First `<= 48 px` Command Bar, `Focus/Studio/Bench` Views, `#N` Pin Callouts & `Ctrl+K` Engine
+- **Built `@dqf/ui-studio` v2 Ergonomics & Command Architecture (`feat/ui-studio-v2-ergonomics`):**
+  - Added `DQF.ui.initViews` (`Focus / Studio / Bench` density tiers via `Alt+1/2/3`, auto-defaulting `< 760 px` mobile screens to `Focus` so Primary Input + Action + Primary Output sit above the fold on Screen 1), `DQF.ui.initPinOverlay` + `DQF.ui.pinMap()` (zero-layout-shift fixed `#N` Set-of-Mark callout badges across Zone 0..3 via `Alt+N`), and `DQF.ui.initShortcuts` + `DQF.ui.scoreFuzzyInt` (declarative `data-key="..."` auto-populating `[?]`, `#NN` 2-digit pin chords with auto view-tier elevation, and zero-float `Ctrl+K` / `/` fuzzy command bar).
+- **Piloted on `rosetta_solver.html` & Extended Gear-3 Browser Gate:**
+  - Replaced Rosetta's multi-row masthead with a single `<= 48 px` `header.cmd-bar` + `⋯` tools popover, tagged `53` controls across `#01..#65` (`4` zones), added `<= 48 px` command-bar & `pinMap()` assertions to `tests/verify_ui_headless.py`, and synced `an01..an03` + `rosetta_solver.html` (`788,001 B`) to Google Drive `DQF - Mobile HTML`.
 
 ### 2026-12-19 (Late Afternoon) — Shared Zero-Float CSS Skins, Reusable `DQF.ui` Widgets, `@dqf/csv-cartridge` (Brick 5C) & Rosetta Pilot
 - **Added `@dqf-css` / `@dqf-html` Compiler Directives & Shared Zero-Float Skins (`feat/shared-ui-bricks`):**

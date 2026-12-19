@@ -108,6 +108,24 @@ def verify_single_page(browser: Any, html_path: pathlib.Path) -> str:
 
         extra_notes: List[str] = [str(boot_info.get("verifyNote"))]
 
+        # Action-First <= 48 px command bar & #N pinMap check (when ui_studio v2 cmd-bar is mounted)
+        cmd_geom: Dict[str, Any] = page.evaluate(
+            """() => {
+              const hdr = document.querySelector("header.cmd-bar");
+              if (!hdr) return { present: false };
+              const h = Math.round(hdr.getBoundingClientRect().height);
+              const pins = (window.DQF && window.DQF.ui && typeof window.DQF.ui.pinMap === "function")
+                ? window.DQF.ui.pinMap().length
+                : 0;
+              return { present: true, heightPx: h, pinCount: pins, view: document.body.getAttribute("data-dqf-view") || "" };
+            }"""
+        )
+        if cmd_geom.get("present"):
+            bar_h = int(cmd_geom.get("heightPx", 0))
+            if bar_h > 50:
+                raise AssertionError(f"Action-first header.cmd-bar exceeded 48 px ceiling ({bar_h} px)")
+            extra_notes.append(f"cmd-bar={bar_h}px/{cmd_geom.get('view')}/{cmd_geom.get('pinCount')}pins")
+
         # Rosetta-specific mobile modal & 6-subset checkbox bounding-box check at 390x844
         has_lex_btn = page.evaluate("""() => Boolean(document.getElementById("btnLoadLexicon"))""")
         if has_lex_btn:

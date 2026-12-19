@@ -9650,7 +9650,7 @@ module.exports = { install_bare_prose: install_bare_prose };
     module.exports = { install_prime_kernel: install_prime_kernel };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (52851 B) */
+/* @dqf-brick src/ui_studio.js (76401 B) */
 (function initDqfUiStudioModule(root) {
 "use strict";
 function install_ui_studio(DQF) {
@@ -10406,6 +10406,716 @@ statusText: statusTxt
 }
 return { update: update };
 }
+function scoreFuzzyInt(queryRaw, targetRaw) {
+var q = String(queryRaw || "").trim().toLowerCase();
+var t = String(targetRaw || "").trim().toLowerCase();
+if (!q) return 1;
+if (!t) return 0;
+if (t === q) return 1000;
+if (t.indexOf(q) === 0) return 700 - Math.min(120, t.length - q.length);
+var subIdx = t.indexOf(q);
+if (subIdx > 0) {
+var prevCh = t.charAt(subIdx - 1);
+var boundary = (prevCh === " " || prevCh === "#" || prevCh === ":" || prevCh === "/" || prevCh === "-" || prevCh === "_") ? 90 : 0;
+return 420 + boundary - Math.min(120, subIdx * 3);
+}
+var qi = 0;
+var score = 80;
+var streak = 0;
+var firstHit = -1;
+var lastHit = -1;
+for (var ti = 0; ti < t.length && qi < q.length; ti++) {
+if (t.charAt(ti) === q.charAt(qi)) {
+if (firstHit < 0) firstHit = ti;
+if (lastHit === ti - 1) {
+streak++;
+score += 18 * Math.min(4, streak);
+} else {
+streak = 0;
+}
+if (ti === 0) {
+score += 24;
+} else {
+var pv = t.charAt(ti - 1);
+if (pv === " " || pv === "#" || pv === ":" || pv === "-" || pv === "_") score += 20;
+}
+lastHit = ti;
+qi++;
+}
+}
+if (qi < q.length) return 0;
+var span = lastHit - firstHit + 1;
+return Math.max(10, score - Math.max(0, span - q.length) * 2);
+}
+function normalizeViewId(v) {
+var s = String(v || "").trim().toLowerCase();
+if (s === "focus" || s === "bench" || s === "studio") return s;
+return "studio";
+}
+function initViews(opts) {
+var cfg = opts || {};
+var storageKey = cfg.storageKey !== undefined ? String(cfg.storageKey) : "dqf_workbench_view_v1";
+var autoDefault = "studio";
+if (cfg.defaultView) {
+autoDefault = normalizeViewId(cfg.defaultView);
+} else if (typeof window !== "undefined" && window.innerWidth > 0 && window.innerWidth < 760) {
+autoDefault = "focus";
+}
+var curView = autoDefault;
+if (storageKey && typeof window !== "undefined") {
+try {
+var saved = window.localStorage && window.localStorage.getItem(storageKey);
+if (saved === "focus" || saved === "studio" || saved === "bench") curView = saved;
+} catch (_) {}
+}
+function getButtons() {
+if (Array.isArray(cfg.buttons)) return cfg.buttons;
+if (typeof document !== "undefined" && document.querySelectorAll) {
+return document.querySelectorAll("[data-dqf-setview]");
+}
+return [];
+}
+function applyView(nextView, silent) {
+curView = normalizeViewId(nextView);
+if (typeof document !== "undefined" && document.body) {
+document.body.setAttribute("data-dqf-view", curView);
+}
+var btns = getButtons();
+for (var i = 0; i < btns.length; i++) {
+var b = btns[i];
+var bv = normalizeViewId(b.getAttribute ? b.getAttribute("data-dqf-setview") : "");
+var isAct = bv === curView;
+if (b.classList) b.classList.toggle("active", isAct);
+if (b.setAttribute) b.setAttribute("aria-pressed", isAct ? "true" : "false");
+}
+if (storageKey && typeof window !== "undefined") {
+try { if (window.localStorage) window.localStorage.setItem(storageKey, curView); } catch (_) {}
+}
+if (!silent && typeof cfg.onChange === "function") cfg.onChange(curView);
+return curView;
+}
+function cycleView() {
+var order = ["focus", "studio", "bench"];
+var nxt = order[(order.indexOf(curView) + 1) % 3];
+return applyView(nxt, false);
+}
+function ensureViewForElement(el) {
+if (!el || typeof el.closest !== "function") return curView;
+if (el.closest(".v-bench-only") && curView !== "bench") {
+return applyView("bench", false);
+}
+if (el.closest(".v-studio-up") && curView === "focus") {
+return applyView("studio", false);
+}
+return curView;
+}
+applyView(curView, true);
+var boundBtns = getButtons();
+var onBtnClick = function () {
+var targetV = this && this.getAttribute ? this.getAttribute("data-dqf-setview") : "studio";
+applyView(targetV, false);
+};
+for (var bi = 0; bi < boundBtns.length; bi++) {
+if (boundBtns[bi] && boundBtns[bi].addEventListener) {
+boundBtns[bi].addEventListener("click", onBtnClick);
+}
+}
+var onKey = null;
+if (cfg.enableShortcuts !== false && typeof window !== "undefined" && window.addEventListener) {
+onKey = function (e) {
+if (!e.altKey || e.ctrlKey || e.metaKey) return;
+if (e.key === "1") { e.preventDefault(); applyView("focus", false); }
+else if (e.key === "2") { e.preventDefault(); applyView("studio", false); }
+else if (e.key === "3") { e.preventDefault(); applyView("bench", false); }
+};
+window.addEventListener("keydown", onKey);
+}
+return {
+getView: function () { return curView; },
+setView: function (v, silent) { return applyView(v, Boolean(silent)); },
+cycleView: cycleView,
+ensureViewForElement: ensureViewForElement,
+unbind: function () {
+for (var j = 0; j < boundBtns.length; j++) {
+if (boundBtns[j] && boundBtns[j].removeEventListener) boundBtns[j].removeEventListener("click", onBtnClick);
+}
+if (onKey && typeof window !== "undefined") window.removeEventListener("keydown", onKey);
+}
+};
+}
+var activePinController = null;
+function padPin2(rawPin) {
+var clean = String(rawPin || "").replace(/^#/, "").trim();
+var num = parseInt(clean, 10);
+if (Number.isNaN(num) || num < 0) return "";
+return num < 10 ? ("0" + num) : String(num);
+}
+function pinZoneFromNum(num) {
+if (num < 20) return 0;
+if (num < 40) return 1;
+if (num < 60) return 2;
+return 3;
+}
+function describeDomActionLabel(el) {
+if (!el) return "";
+var cmd = el.getAttribute ? (el.getAttribute("data-cmd") || "") : "";
+if (cmd) return String(cmd).trim();
+var aria = el.getAttribute ? (el.getAttribute("aria-label") || "") : "";
+if (aria) return String(aria).trim();
+var ttl = el.getAttribute ? (el.getAttribute("title") || "") : "";
+if (ttl) return String(ttl).split("(")[0].split("[")[0].trim();
+var txt = String(el.textContent || "").replace(/\s+/g, " ").trim();
+if (txt && txt.length <= 56) return txt;
+return el.id || (el.tagName ? String(el.tagName).toLowerCase() : "control");
+}
+function collectPinMap(rootNode) {
+var scope = rootNode || (typeof document !== "undefined" ? document : null);
+if (!scope || typeof scope.querySelectorAll !== "function") return [];
+var nodes = scope.querySelectorAll("[data-pin]");
+var list = [];
+for (var i = 0; i < nodes.length; i++) {
+var el = nodes[i];
+var pin = padPin2(el.getAttribute("data-pin"));
+if (!pin) continue;
+var num = parseInt(pin, 10);
+var rect = typeof el.getBoundingClientRect === "function"
+? el.getBoundingClientRect()
+: { left: 0, top: 0, width: 0, height: 0 };
+var rw = Math.round(rect.width || 0);
+var rh = Math.round(rect.height || 0);
+list.push({
+pin: pin,
+num: num,
+zone: pinZoneFromNum(num),
+id: el.id || "",
+tag: el.tagName ? String(el.tagName).toUpperCase() : "",
+label: describeDomActionLabel(el),
+key: el.getAttribute("data-key") || "",
+visible: rw > 0 && rh > 0,
+rect: {
+x: Math.round(rect.left || 0),
+y: Math.round(rect.top || 0),
+w: rw,
+h: rh
+},
+el: el
+});
+}
+list.sort(function (a, b) { return a.num - b.num; });
+return list;
+}
+function pinMapPublic(rootNode) {
+if (activePinController && !rootNode) return activePinController.pinMap();
+return collectPinMap(rootNode).map(function (item) {
+return {
+pin: item.pin,
+num: item.num,
+zone: item.zone,
+id: item.id,
+tag: item.tag,
+label: item.label,
+key: item.key,
+visible: item.visible,
+rect: item.rect
+};
+});
+}
+function activateElementSmart(el, viewCtrl) {
+if (!el) return false;
+if (viewCtrl && typeof viewCtrl.ensureViewForElement === "function") {
+viewCtrl.ensureViewForElement(el);
+}
+var tag = el.tagName ? String(el.tagName).toLowerCase() : "";
+if (typeof el.scrollIntoView === "function") {
+try { el.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (_) {}
+}
+if (tag === "input" || tag === "textarea" || tag === "select") {
+var inpType = tag === "input" && el.getAttribute ? String(el.getAttribute("type") || "").toLowerCase() : "";
+if (inpType === "checkbox" || inpType === "radio" || inpType === "button") {
+if (typeof el.click === "function") el.click();
+} else if (typeof el.focus === "function") {
+el.focus();
+}
+return true;
+}
+if (typeof el.click === "function") {
+el.click();
+return true;
+}
+if (typeof el.focus === "function") {
+el.focus();
+return true;
+}
+return false;
+}
+function initPinOverlay(opts) {
+var cfg = opts || {};
+var open = Boolean(cfg.initialOpen);
+var layerEl = null;
+var rafScheduled = false;
+if (typeof document !== "undefined" && document.body && document.createElement) {
+layerEl = document.createElement("div");
+layerEl.className = "dqf-pin-layer hidden mono";
+layerEl.setAttribute("aria-hidden", "true");
+document.body.appendChild(layerEl);
+}
+function renderNow() {
+rafScheduled = false;
+if (!layerEl) return;
+layerEl.classList.toggle("hidden", !open);
+if (typeof document !== "undefined" && document.body) {
+document.body.classList.toggle("dqf-pins-on", open);
+}
+if (cfg.buttonEl && cfg.buttonEl.classList) {
+cfg.buttonEl.classList.toggle("active", open);
+}
+if (!open) {
+layerEl.innerHTML = "";
+return;
+}
+var vw = typeof window !== "undefined" && window.innerWidth ? Math.trunc(window.innerWidth) : 1280;
+var vh = typeof window !== "undefined" && window.innerHeight ? Math.trunc(window.innerHeight) : 800;
+var items = collectPinMap(cfg.rootEl);
+var html = [];
+for (var i = 0; i < items.length; i++) {
+var it = items[i];
+if (!it.visible) continue;
+var bx = Math.max(2, Math.min(vw - 30, it.rect.x - 3));
+var by = Math.max(2, Math.min(vh - 18, it.rect.y - 6));
+if (it.rect.y + it.rect.h < 0 || it.rect.y > vh) continue;
+html.push(
+'<span class="dqf-pin-badge" data-zone="' + it.zone + '" style="left:' + bx + "px;top:" + by + 'px;">#' + it.pin + "</span>"
+);
+}
+layerEl.innerHTML = html.join("");
+}
+function scheduleRefresh() {
+if (!open) return;
+if (typeof requestAnimationFrame === "function") {
+if (rafScheduled) return;
+rafScheduled = true;
+requestAnimationFrame(renderNow);
+} else {
+renderNow();
+}
+}
+function setOpen(nextOpen) {
+open = Boolean(nextOpen);
+renderNow();
+if (typeof cfg.onChange === "function") cfg.onChange(open);
+return open;
+}
+function toggle() {
+return setOpen(!open);
+}
+function activatePin(pinCode) {
+var norm = padPin2(pinCode);
+if (!norm) return null;
+var items = collectPinMap(cfg.rootEl);
+for (var i = 0; i < items.length; i++) {
+if (items[i].pin === norm) {
+activateElementSmart(items[i].el, cfg.viewCtrl);
+scheduleRefresh();
+return items[i];
+}
+}
+return null;
+}
+var onBtn = function () { toggle(); };
+if (cfg.buttonEl && cfg.buttonEl.addEventListener) {
+cfg.buttonEl.addEventListener("click", onBtn);
+}
+var onKey = null;
+var onWinChange = function () { scheduleRefresh(); };
+if (typeof window !== "undefined" && window.addEventListener) {
+if (cfg.enableShortcuts !== false) {
+onKey = function (e) {
+if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "n" || e.key === "N")) {
+e.preventDefault();
+toggle();
+}
+};
+window.addEventListener("keydown", onKey);
+}
+window.addEventListener("scroll", onWinChange, true);
+window.addEventListener("resize", onWinChange);
+window.addEventListener("click", onWinChange, true);
+}
+renderNow();
+var api = {
+isOpen: function () { return open; },
+setOpen: setOpen,
+toggle: toggle,
+refresh: scheduleRefresh,
+activatePin: activatePin,
+pinMap: function () {
+return collectPinMap(cfg.rootEl).map(function (item) {
+return {
+pin: item.pin,
+num: item.num,
+zone: item.zone,
+id: item.id,
+tag: item.tag,
+label: item.label,
+key: item.key,
+visible: item.visible,
+rect: item.rect
+};
+});
+},
+unbind: function () {
+if (cfg.buttonEl && cfg.buttonEl.removeEventListener) cfg.buttonEl.removeEventListener("click", onBtn);
+if (typeof window !== "undefined") {
+if (onKey) window.removeEventListener("keydown", onKey);
+window.removeEventListener("scroll", onWinChange, true);
+window.removeEventListener("resize", onWinChange);
+window.removeEventListener("click", onWinChange, true);
+}
+if (layerEl && layerEl.parentNode) layerEl.parentNode.removeChild(layerEl);
+if (activePinController === api) activePinController = null;
+}
+};
+activePinController = api;
+return api;
+}
+function escUiHtml(str) {
+return String(str || "")
+.replace(/&/g, "&amp;")
+.replace(/</g, "&lt;")
+.replace(/>/g, "&gt;")
+.replace(/"/g, "&quot;");
+}
+function matchesKeySpec(e, specStr) {
+var spec = String(specStr || "").trim();
+if (!spec) return false;
+var parts = spec.split("+");
+var wantAlt = false, wantCtrl = false, wantShift = false;
+var mainKey = "";
+for (var i = 0; i < parts.length; i++) {
+var p = parts[i].trim().toLowerCase();
+if (p === "alt") wantAlt = true;
+else if (p === "ctrl" || p === "cmd" || p === "meta") wantCtrl = true;
+else if (p === "shift") wantShift = true;
+else mainKey = parts[i].trim();
+}
+var hasCtrl = Boolean(e.ctrlKey || e.metaKey);
+if (Boolean(e.altKey) !== wantAlt || hasCtrl !== wantCtrl) return false;
+if (wantShift && !e.shiftKey) return false;
+var ek = String(e.key || "");
+return ek.toLowerCase() === mainKey.toLowerCase();
+}
+function initShortcuts(opts) {
+var cfg = opts || {};
+var customCommands = Array.isArray(cfg.commands) ? cfg.commands.slice() : [];
+var chordBuf = "";
+var chordArmed = false;
+var chordTimer = null;
+var chordEl = null;
+var backdropEl = null;
+var inputEl = null;
+var listEl = null;
+var paletteOpen = false;
+var filteredCmds = [];
+var selIdx = 0;
+function clearChord() {
+chordArmed = false;
+chordBuf = "";
+if (chordTimer) {
+clearTimeout(chordTimer);
+chordTimer = null;
+}
+if (chordEl) chordEl.classList.add("hidden");
+}
+function showChordStatus(txt) {
+if (!chordEl && typeof document !== "undefined" && document.body && document.createElement) {
+chordEl = document.createElement("div");
+chordEl.className = "dqf-chord-pill mono hidden";
+document.body.appendChild(chordEl);
+}
+if (chordEl) {
+chordEl.textContent = txt;
+chordEl.classList.remove("hidden");
+}
+}
+function gatherAllCommands() {
+var out = [];
+var seenIds = {};
+for (var i = 0; i < customCommands.length; i++) {
+var cc = customCommands[i];
+if (!cc || !cc.label) continue;
+var cid = cc.id || ("cmd_" + i);
+seenIds[cid] = 1;
+out.push({
+id: cid,
+pin: cc.pin ? padPin2(cc.pin) : "",
+label: String(cc.label),
+key: cc.key ? String(cc.key) : "",
+group: cc.group ? String(cc.group) : "Action",
+run: cc.run
+});
+}
+if (typeof document !== "undefined" && document.querySelectorAll) {
+var domNodes = document.querySelectorAll("[data-pin],[data-key],[data-cmd]");
+for (var d = 0; d < domNodes.length; d++) {
+var el = domNodes[d];
+var pin = el.getAttribute("data-pin") ? padPin2(el.getAttribute("data-pin")) : "";
+var key = el.getAttribute("data-key") || "";
+var lbl = describeDomActionLabel(el);
+var did = el.id || (pin ? ("pin_" + pin) : ("dom_" + d));
+if (seenIds[did] || !lbl) continue;
+seenIds[did] = 1;
+out.push({
+id: did,
+pin: pin,
+label: lbl,
+key: key,
+group: pin ? ("Zone " + pinZoneFromNum(parseInt(pin, 10))) : "Control",
+el: el,
+run: (function (targetEl) {
+return function () { activateElementSmart(targetEl, cfg.viewCtrl); };
+})(el)
+});
+}
+}
+return out;
+}
+function refreshHelpTable() {
+var tbody = cfg.shortcutsTableBodyEl;
+if (!tbody) return;
+var cmds = gatherAllCommands();
+var rows = [
+'<tr><td><span class="kbd">Ctrl+K</span> / <span class="kbd">/</span></td><td>Open fuzzy command &amp; #pin jump palette</td></tr>',
+'<tr><td><span class="kbd">#01</span>..<span class="kbd">#79</span></td><td>Type <code>#</code> + 2 digits to focus or trigger any pinned control</td></tr>',
+'<tr><td><span class="kbd">Alt+N</span></td><td>Toggle zero-layout-shift <code>#N</code> UI pin callout badges</td></tr>',
+'<tr><td><span class="kbd">Alt+1</span> / <span class="kbd">2</span> / <span class="kbd">3</span></td><td>Switch <code>Focus</code> / <code>Studio</code> / <code>Bench</code> density tier</td></tr>'
+];
+var seenKeys = { "ctrl+k": 1, "alt+n": 1, "alt+1": 1, "alt+2": 1, "alt+3": 1 };
+for (var i = 0; i < cmds.length; i++) {
+var c = cmds[i];
+if (!c.key) continue;
+var kLow = c.key.toLowerCase();
+if (seenKeys[kLow]) continue;
+seenKeys[kLow] = 1;
+var pinTag = c.pin ? (' <span style="color:var(--muted);">[#' + escUiHtml(c.pin) + "]</span>") : "";
+rows.push(
+'<tr><td><span class="kbd">' + escUiHtml(c.key) + "</span></td><td>" + escUiHtml(c.label) + pinTag + "</td></tr>"
+);
+}
+tbody.innerHTML = rows.join("");
+}
+function ensurePaletteDom() {
+if (backdropEl || typeof document === "undefined" || !document.body) return;
+backdropEl = document.createElement("div");
+backdropEl.className = "dqf-cmdk-backdrop hidden";
+backdropEl.setAttribute("role", "dialog");
+backdropEl.setAttribute("aria-modal", "true");
+backdropEl.innerHTML =
+'<div class="dqf-cmdk-box">' +
+'<input type="text" class="dqf-cmdk-input mono" placeholder="Type a command, skin, view, or #pin (e.g. #21, Focus, Electrical, Heal)..." aria-label="Command Palette Search" />' +
+'<div class="dqf-cmdk-list mono"></div>' +
+'<div class="dqf-cmdk-ftr mono">' +
+'<span>↑/↓ Select • Enter Run • Esc Close</span>' +
+'<span>Tip: Type #NN outside inputs for direct pin chords</span>' +
+"</div>" +
+"</div>";
+document.body.appendChild(backdropEl);
+inputEl = backdropEl.querySelector(".dqf-cmdk-input");
+listEl = backdropEl.querySelector(".dqf-cmdk-list");
+backdropEl.addEventListener("click", function (e) {
+if (e.target === backdropEl) closePalette();
+});
+inputEl.addEventListener("input", function () {
+selIdx = 0;
+renderPaletteList();
+});
+inputEl.addEventListener("keydown", function (e) {
+if (e.key === "ArrowDown") {
+e.preventDefault();
+if (filteredCmds.length) selIdx = (selIdx + 1) % filteredCmds.length;
+renderPaletteList();
+} else if (e.key === "ArrowUp") {
+e.preventDefault();
+if (filteredCmds.length) selIdx = (selIdx - 1 + filteredCmds.length) % filteredCmds.length;
+renderPaletteList();
+} else if (e.key === "Enter") {
+e.preventDefault();
+executePaletteIndex(selIdx);
+} else if (e.key === "Escape") {
+e.preventDefault();
+e.stopPropagation();
+closePalette();
+}
+});
+listEl.addEventListener("click", function (e) {
+var btn = e.target && e.target.closest ? e.target.closest("button.dqf-cmdk-item") : null;
+if (!btn) return;
+var idx = parseInt(btn.getAttribute("data-cidx"), 10);
+if (!Number.isNaN(idx)) executePaletteIndex(idx);
+});
+}
+function renderPaletteList() {
+if (!listEl) return;
+var q = inputEl ? String(inputEl.value || "").trim() : "";
+var all = gatherAllCommands();
+var scored = [];
+for (var i = 0; i < all.length; i++) {
+var c = all[i];
+var hay = (c.pin ? ("#" + c.pin + " ") : "") + c.label + " " + c.group + " " + c.key;
+var sc = scoreFuzzyInt(q, hay);
+if (sc > 0) scored.push({ cmd: c, score: sc, order: i });
+}
+scored.sort(function (a, b) {
+if (b.score !== a.score) return b.score - a.score;
+return a.order - b.order;
+});
+filteredCmds = [];
+var lim = Math.min(28, scored.length);
+for (var k = 0; k < lim; k++) filteredCmds.push(scored[k].cmd);
+if (selIdx >= filteredCmds.length) selIdx = 0;
+if (!filteredCmds.length) {
+listEl.innerHTML = '<div style="padding:10px 12px;color:var(--muted);font-size:11px;">No matching commands or #pins.</div>';
+return;
+}
+var html = [];
+for (var r = 0; r < filteredCmds.length; r++) {
+var item = filteredCmds[r];
+var pinBadge = item.pin ? ('<span style="color:var(--amber);margin-right:6px;">#' + escUiHtml(item.pin) + "</span>") : "";
+var rightKey = item.key ? ('<span class="kbd">' + escUiHtml(item.key) + "</span>") : ('<span style="color:var(--muted);font-size:10px;">' + escUiHtml(item.group) + "</span>");
+html.push(
+'<button type="button" class="dqf-cmdk-item' + (r === selIdx ? " is-sel" : "") + '" data-cidx="' + r + '">' +
+'<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + pinBadge + escUiHtml(item.label) + "</span>" +
+rightKey +
+"</button>"
+);
+}
+listEl.innerHTML = html.join("");
+}
+function executePaletteIndex(idx) {
+var chosen = filteredCmds[idx];
+closePalette();
+if (!chosen) return;
+if (typeof chosen.run === "function") chosen.run();
+if (typeof cfg.onExecute === "function") cfg.onExecute({ layer: "palette", command: chosen });
+}
+function openPalette(initialQuery) {
+clearChord();
+ensurePaletteDom();
+if (!backdropEl) return;
+paletteOpen = true;
+backdropEl.classList.remove("hidden");
+if (inputEl) {
+inputEl.value = initialQuery ? String(initialQuery) : "";
+selIdx = 0;
+renderPaletteList();
+inputEl.focus();
+}
+}
+function closePalette() {
+paletteOpen = false;
+if (backdropEl) backdropEl.classList.add("hidden");
+}
+function togglePalette() {
+if (paletteOpen) closePalette();
+else openPalette("");
+}
+var onBtnOpen = function () { togglePalette(); };
+if (cfg.paletteBtnEl && cfg.paletteBtnEl.addEventListener) {
+cfg.paletteBtnEl.addEventListener("click", onBtnOpen);
+}
+var onKey = null;
+if (typeof window !== "undefined" && window.addEventListener) {
+onKey = function (e) {
+if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "k" || e.key === "K")) {
+e.preventDefault();
+togglePalette();
+return;
+}
+if (paletteOpen) return;
+var inEdit = isEditableTarget(e.target);
+if (!inEdit && !e.ctrlKey && !e.metaKey && !e.altKey) {
+if (chordArmed) {
+if (e.key === "Escape") {
+e.preventDefault();
+clearChord();
+return;
+}
+if (e.key >= "0" && e.key <= "9") {
+e.preventDefault();
+chordBuf += e.key;
+showChordStatus("#" + chordBuf + (chordBuf.length < 2 ? "_" : ""));
+if (chordBuf.length >= 2) {
+var targetPin = chordBuf.slice(0, 2);
+clearChord();
+var hit = cfg.pinCtrl && typeof cfg.pinCtrl.activatePin === "function"
+? cfg.pinCtrl.activatePin(targetPin)
+: null;
+if (!hit && typeof document !== "undefined") {
+var pNode = document.querySelector('[data-pin="' + targetPin + '"]');
+if (pNode) {
+activateElementSmart(pNode, cfg.viewCtrl);
+hit = { pin: targetPin, label: describeDomActionLabel(pNode) };
+}
+}
+if (typeof cfg.onExecute === "function") {
+cfg.onExecute({ layer: "chord", pin: targetPin, found: Boolean(hit), item: hit });
+}
+}
+return;
+}
+clearChord();
+}
+if (e.key === "#") {
+e.preventDefault();
+chordArmed = true;
+chordBuf = "";
+showChordStatus("#__ (2-digit pin)");
+if (chordTimer) clearTimeout(chordTimer);
+chordTimer = setTimeout(clearChord, 2600);
+return;
+}
+if (cfg.enableSlash !== false && e.key === "/") {
+e.preventDefault();
+openPalette("");
+return;
+}
+}
+if (typeof document !== "undefined" && document.querySelectorAll) {
+var autoNodes = document.querySelectorAll('[data-key][data-key-bind="auto"]');
+for (var a = 0; a < autoNodes.length; a++) {
+var aEl = autoNodes[a];
+var kSpec = aEl.getAttribute("data-key") || "";
+var needsMod = kSpec.toLowerCase().indexOf("alt+") >= 0 || kSpec.toLowerCase().indexOf("ctrl+") >= 0;
+if (inEdit && !needsMod) continue;
+if (matchesKeySpec(e, kSpec)) {
+e.preventDefault();
+activateElementSmart(aEl, cfg.viewCtrl);
+if (typeof cfg.onExecute === "function") {
+cfg.onExecute({ layer: "data-key", key: kSpec, label: describeDomActionLabel(aEl) });
+}
+return;
+}
+}
+}
+};
+window.addEventListener("keydown", onKey);
+}
+refreshHelpTable();
+return {
+openPalette: openPalette,
+closePalette: closePalette,
+togglePalette: togglePalette,
+refreshHelpTable: refreshHelpTable,
+listCommands: gatherAllCommands,
+scoreQuery: scoreFuzzyInt,
+unbind: function () {
+clearChord();
+if (cfg.paletteBtnEl && cfg.paletteBtnEl.removeEventListener) cfg.paletteBtnEl.removeEventListener("click", onBtnOpen);
+if (onKey && typeof window !== "undefined") window.removeEventListener("keydown", onKey);
+if (backdropEl && backdropEl.parentNode) backdropEl.parentNode.removeChild(backdropEl);
+if (chordEl && chordEl.parentNode) chordEl.parentNode.removeChild(chordEl);
+}
+};
+}
 function bindDualLabels(badgeEl) {
 var modes = ["dual", "friendly", "tech"];
 var labels = ["Dual (Alt+T)", "Friendly (Alt+T)", "Technical (Alt+T)"];
@@ -10954,6 +11664,11 @@ if (!fl || fl.hex === sampleR5) return false;
 var hl = strip.heal();
 if (!hl || hl.alreadyValid || hl.hex !== sampleR5) return false;
 }
+var vw = initViews({ storageKey: "", defaultView: "focus", enableShortcuts: false });
+if (vw.getView() !== "focus" || vw.cycleView() !== "studio" || vw.cycleView() !== "bench" || vw.cycleView() !== "focus") return false;
+if (scoreFuzzyInt("elec", "Skin: Electrical") <= scoreFuzzyInt("elec", "Verify All Bricks")) return false;
+if (scoreFuzzyInt("#21", "#21 Source Text") < 500 || scoreFuzzyInt("zzz", "Source Text") !== 0) return false;
+if (padPin2("7") !== "07" || pinZoneFromNum(7) !== 0 || pinZoneFromNum(22) !== 1 || pinZoneFromNum(44) !== 2 || pinZoneFromNum(64) !== 3) return false;
 return true;
 }
 };
@@ -10977,6 +11692,11 @@ initTheme: initTheme,
 mountEccStrip: mountEccStrip,
 createOrbitViewport: createOrbitViewport,
 mountPreloadGauge: mountPreloadGauge,
+scoreFuzzyInt: scoreFuzzyInt,
+initViews: initViews,
+initPinOverlay: initPinOverlay,
+pinMap: pinMapPublic,
+initShortcuts: initShortcuts,
 bindDualLabels: bindDualLabels,
 initSelfDocSpring: initSelfDocSpring
 };
