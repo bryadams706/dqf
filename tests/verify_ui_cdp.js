@@ -298,6 +298,41 @@ async function verifySinglePage(cdp, htmlPath) {
       notes.push("Tab4=" + solverCheck.gate + "(" + solverCheck.beforeBps + "->" + solverCheck.afterBps + "bps)");
     }
 
+    // Rosetta Tab-5 @dqf/agent-link 0xDB handshake, Tick-3 breaker, S20 stepRev & ZLQ-12 Tab-1 decode check
+    const agentCheck = await evalJson(
+      cdp,
+      sid,
+      "(() => {" +
+        "const tab5 = document.querySelector('button.tab-btn[data-tab=\"agent\"]');" +
+        "if (!tab5 || !document.getElementById('agLedgerBox')) return { present: false };" +
+        "tab5.click();" +
+        "const app = window.DQF && window.DQF.activeApp;" +
+        "if (!app || !app.state || !Array.isArray(app.state.agentHistory)) return { present: true, ok: false, reason: 'missing agentHistory' };" +
+        "if (app.state.agentHistory.length !== 1 || app.state.agentState.hop !== 1) return { present: true, ok: false, reason: 'boot hop !== 1' };" +
+        "const sendBtn = document.getElementById('btnAgSend');" +
+        "const revBtn = document.getElementById('btnAgRollback');" +
+        "const toDecBtn = document.getElementById('btnAgZ12ToDec');" +
+        "sendBtn.click(); sendBtn.click();" +
+        "const hopAt3 = app.state.agentState.hop;" +
+        "sendBtn.click();" +
+        "const badgeAfter4 = (document.getElementById('agHopBadge').textContent || '');" +
+        "const blockedAt3 = app.state.agentHistory.length === 3 && badgeAfter4.indexOf('BREAKER') >= 0;" +
+        "revBtn.click();" +
+        "const rolledBack = app.state.agentHistory.length === 2 && app.state.agentState.hop === 2;" +
+        "toDecBtn.click();" +
+        "const decOut = (document.getElementById('decOutput').textContent || '');" +
+        "const decOk = decOut.indexOf('0xDB ZERO-LETTER ZLQ-12 CAUSAL AGENT TURN') >= 0;" +
+        "return {" +
+          "present: true, ok: hopAt3 === 3 && blockedAt3 && rolledBack && decOk," +
+          "reason: 'hopAt3=' + hopAt3 + ',blocked=' + blockedAt3 + ',rev=' + rolledBack + ',decOk=' + decOk" +
+        "};" +
+      "})()"
+    );
+    if (agentCheck && agentCheck.present) {
+      if (!agentCheck.ok) throw new Error("Rosetta Tab-5 @dqf/agent-link check failed (" + (agentCheck.reason || "DOM mismatch") + ")");
+      notes.push("Tab5=0xDB(Tick3+S20+Z12)");
+    }
+
     // Desktop 1280x800 horizontal overflow check
     await cdp.send(
       "Emulation.setDeviceMetricsOverride",

@@ -26,6 +26,7 @@ const { install_domain_skin } = require(path.join(ROOT, "src/domain_skin.js"));
 const { install_wire_ecc } = require(path.join(ROOT, "src/wire_ecc.js"));
 const { install_csv_cartridge } = require(path.join(ROOT, "src/csv_cartridge.js"));
 const { install_problem_solver } = require(path.join(ROOT, "src/problem_solver.js"));
+const { install_agent_link } = require(path.join(ROOT, "src/agent_link.js"));
 const { install_prime_kernel } = require(path.join(ROOT, "src/prime_kernel.js"));
 const { install_ui_studio } = require(path.join(ROOT, "src/ui_studio.js"));
 
@@ -47,7 +48,7 @@ for (let ai = 0; ai < CLI_ARGS.length; ai++) {
 const BENCH_T0 = Date.now();
 
 // ---- 1. Lightweight 53-Bit-Only Assembly (NO zint_wasm attached!) ----
-const D53 = createDQF([install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_kinematic_lexicon, install_bare_prose, install_domain_skin, install_csv_cartridge, install_problem_solver, install_ui_studio]);
+const D53 = createDQF([install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_kinematic_lexicon, install_bare_prose, install_domain_skin, install_csv_cartridge, install_problem_solver, install_agent_link, install_ui_studio]);
 const v53 = D53.verifyAll();
 assert(v53.allOk, "53-bit lightweight brick suite failed: " + JSON.stringify(v53));
 
@@ -86,6 +87,7 @@ const DFull = createDQF([
   install_wire_ecc,
   install_csv_cartridge,
   install_problem_solver,
+  install_agent_link,
   install_prime_kernel,
   install_ui_studio
 ]);
@@ -195,11 +197,33 @@ const trSolver = solverR5Pipe.trace({ drive: 26, barrier: 32, coupling: 40, grou
 assert(trSolver.ok && trSolver.output.startsWith("0xR5"), "problem_solver -> 48b 0xR5 pipe trace failed");
 const lexAudit = DFull.solver.solve("Synchronous database writes hit lock contention against storage limits while audit logs block retries.", { skin: "cs" });
 assert(lexAudit.beforeBps > lexAudit.afterBps && lexAudit.wire48.startsWith("0xR5"), "problem_solver lexicon solve failed");
+
+// Verify @dqf/agent-link (0xDB) strict DQF.pipe.trace bijection, noun-phrase preservation, and 7-skin gloss
+const agentPipe = DFull.pipe("test.agent_0xdb_pipe", [DFull.agentLink]);
+const trAgent = agentPipe.trace({
+  hop: 1,
+  prevTag16: 0x2A6F,
+  segIdx: 0,
+  segCount: 1,
+  amp: 8,
+  dc: [24, -16],
+  gateMask: 7,
+  commitAnchor: false,
+  isQuestion: false,
+  isDirective: true,
+  hasNeg: true,
+  hasCond: true,
+  blindFence: true,
+  tokens: [{ op: 14, subRole: 0 }, { op: 6, subRole: 2 }, { op: 9, subRole: 5 }, { op: 15, subRole: 7 }]
+});
+assert(trAgent.ok && trAgent.output.startsWith("0xdb"), "agent_link 0xDB DQF.pipe.trace bijection failed");
+const agEce = DFull.agentLink.sendTurn("Validate incoming API payloads at the edge gateway before writing records without exposing keys.", DFull.agentLink.datum(), { addGateMask: 3 });
+assert(agEce.tokenCount <= 12 && agEce.formatInSkin("ece").includes("BEFORE-guard") && agEce.formatInSkin("ece").includes("WITHOUT"), "agent_link PR#7 noun-phrase + 7-skin check failed");
 console.log("3. Fractal DQF.pipe Bijection, @dqf/prng-weyl GF(2) Inverse & Seam Pinpointing: PASS");
 
 // ---- 4. Zero-Closure Worker Serialization Test ----
 const workerCode = DFull.buildWorkerSource(
-  [install_siso_bus, install_z2_alu, install_zint_wasm, install_nafrho, install_l02_tape, install_csv_cartridge, install_problem_solver, install_ui_studio],
+  [install_siso_bus, install_z2_alu, install_zint_wasm, install_nafrho, install_l02_tape, install_pll_stencil, install_csv_cartridge, install_problem_solver, install_agent_link, install_ui_studio],
   function (selfObj, W) {
     selfObj.result = {
       verify: W.verifyAll().allOk,

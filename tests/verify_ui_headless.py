@@ -197,6 +197,38 @@ def verify_single_page(browser: Any, html_path: pathlib.Path) -> str:
                 raise AssertionError("Rosetta Tab-4 @dqf/problem-solver verification failed")
             extra_notes.append(f"Tab4={slv_info['gate']}({slv_info['beforeBps']}->{slv_info['afterBps']}bps)")
 
+        # Rosetta Tab-5 @dqf/agent-link 0xDB handshake, Tick-3 breaker, S20 stepRev & ZLQ-12 Tab-1 decode check
+        ag_info: Dict[str, Any] = page.evaluate(
+            """() => {
+              const tab5 = document.querySelector('button.tab-btn[data-tab="agent"]');
+              if (!tab5 || !document.getElementById("agLedgerBox")) return { present: false };
+              tab5.click();
+              const app = window.DQF && window.DQF.activeApp;
+              if (!app || !app.state || !Array.isArray(app.state.agentHistory)) return { present: true, ok: false };
+              if (app.state.agentHistory.length !== 1 || app.state.agentState.hop !== 1) return { present: true, ok: false };
+              const sendBtn = document.getElementById("btnAgSend");
+              const revBtn = document.getElementById("btnAgRollback");
+              const toDecBtn = document.getElementById("btnAgZ12ToDec");
+              sendBtn.click(); sendBtn.click();
+              const hopAt3 = app.state.agentState.hop;
+              sendBtn.click();
+              const badgeAfter4 = (document.getElementById("agHopBadge").textContent || "");
+              const blockedAt3 = app.state.agentHistory.length === 3 && badgeAfter4.indexOf("BREAKER") >= 0;
+              revBtn.click();
+              const rolledBack = app.state.agentHistory.length === 2 && app.state.agentState.hop === 2;
+              toDecBtn.click();
+              const decOut = (document.getElementById("decOutput").textContent || "");
+              return {
+                present: true,
+                ok: Boolean(hopAt3 === 3 && blockedAt3 && rolledBack && decOut.indexOf("0xDB ZERO-LETTER ZLQ-12 CAUSAL AGENT TURN") >= 0)
+              };
+            }"""
+        )
+        if ag_info.get("present"):
+            if not ag_info.get("ok"):
+                raise AssertionError("Rosetta Tab-5 @dqf/agent-link verification failed")
+            extra_notes.append("Tab5=0xDB(Tick3+S20+Z12)")
+
         # Quick Desktop 1280x800 resize check
         page.set_viewport_size({"width": 1280, "height": 800})
         desk_overflow = int(
