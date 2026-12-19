@@ -1846,7 +1846,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_l02_tape: install_l02_tape };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (30852 B) */
+/* @dqf-brick src/ui_studio.js (52851 B) */
 (function initDqfUiStudioModule(root) {
 "use strict";
 function install_ui_studio(DQF) {
@@ -2037,10 +2037,570 @@ if (keyHandler && typeof window !== "undefined") window.removeEventListener("key
 };
 }
 function registerHeadlessVerify(fn) {
-if (typeof fn === "function" && root) {
-root.__DQF_APP_VERIFY__ = fn;
+var g = typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : (typeof window !== "undefined" ? window : null));
+if (typeof fn === "function" && g) {
+g.__DQF_APP_VERIFY__ = fn;
 }
 return fn;
+}
+function isEditableTarget(el) {
+var tag = el && el.tagName ? String(el.tagName).toLowerCase() : "";
+return tag === "input" || tag === "textarea" || tag === "select" || Boolean(el && el.isContentEditable);
+}
+function initTheme(opts) {
+var cfg = opts || {};
+var storageKey = cfg.storageKey || "dqf_workbench_theme_v1";
+var defaultTheme = cfg.defaultTheme === "paper" ? "paper" : "obsidian";
+var shortcutKey = cfg.shortcutKey !== undefined ? String(cfg.shortcutKey || "").toLowerCase() : "m";
+var curTheme = defaultTheme;
+if (typeof window !== "undefined" && storageKey) {
+try {
+var saved = window.localStorage && window.localStorage.getItem(storageKey);
+if (saved === "paper" || saved === "obsidian") curTheme = saved;
+} catch (_) {}
+}
+function formatButtonText(t) {
+if (typeof cfg.formatLabel === "function") return cfg.formatLabel(t);
+var title = t === "paper" ? "Paper" : "Obsidian";
+var keyHint = shortcutKey ? (" [Alt+" + shortcutKey.toUpperCase() + "]") : "";
+return "Theme: " + title + keyHint;
+}
+function apply(nextTheme, silent) {
+curTheme = nextTheme === "paper" ? "paper" : "obsidian";
+if (typeof document !== "undefined" && document.body) {
+document.body.classList.toggle("theme-paper", curTheme === "paper");
+document.body.classList.toggle("theme-obsidian", curTheme === "obsidian");
+document.body.setAttribute("data-theme", curTheme);
+}
+if (cfg.buttonEl) {
+cfg.buttonEl.textContent = formatButtonText(curTheme);
+}
+if (typeof window !== "undefined" && storageKey) {
+try { if (window.localStorage) window.localStorage.setItem(storageKey, curTheme); } catch (_) {}
+}
+if (!silent && typeof cfg.onChange === "function") {
+cfg.onChange(curTheme);
+}
+return curTheme;
+}
+function toggle() {
+return apply(curTheme === "paper" ? "obsidian" : "paper", false);
+}
+apply(curTheme, true);
+var onBtnClick = null;
+if (cfg.buttonEl && typeof cfg.buttonEl.addEventListener === "function") {
+onBtnClick = function () { toggle(); };
+cfg.buttonEl.addEventListener("click", onBtnClick);
+}
+var onKeyDown = null;
+if (cfg.enableShortcuts !== false && shortcutKey && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+onKeyDown = function (e) {
+if (!e.altKey || e.ctrlKey || e.metaKey) return;
+if (String(e.key || "").toLowerCase() === shortcutKey) {
+e.preventDefault();
+toggle();
+}
+};
+window.addEventListener("keydown", onKeyDown);
+}
+return {
+getTheme: function () { return curTheme; },
+setTheme: function (t, silent) { return apply(t, Boolean(silent)); },
+toggle: toggle,
+unbind: function () {
+if (onBtnClick && cfg.buttonEl) cfg.buttonEl.removeEventListener("click", onBtnClick);
+if (onKeyDown && typeof window !== "undefined") window.removeEventListener("keydown", onKeyDown);
+}
+};
+}
+function parseWireHexForStrip(rawStr) {
+var clean = String(rawStr || "").trim();
+if (/^0xR5[0-9a-fA-F]{12}$/i.test(clean)) {
+var bodyR5 = clean.slice(4);
+var bR5 = new Uint8Array(6);
+for (var i = 0; i < 6; i++) bR5[i] = parseInt(bodyR5.slice(i * 2, i * 2 + 2), 16);
+return { prefix: "0xR5", bytes: bR5, isR5: true };
+}
+if (/^0x[0-9a-fA-F]+$/.test(clean) && (clean.length & 1) === 0 && clean.length >= 4) {
+var body = clean.slice(2);
+var n = body.length >>> 1;
+var b = new Uint8Array(n);
+for (var j = 0; j < n; j++) b[j] = parseInt(body.slice(j * 2, j * 2 + 2), 16);
+return { prefix: "0x", bytes: b, isR5: false };
+}
+return null;
+}
+function encodeStripBytesHex(prefix, bytes) {
+var out = [];
+for (var i = 0; i < bytes.length; i++) {
+out.push((bytes[i] & 255).toString(16).padStart(2, "0"));
+}
+return (prefix || "0x") + out.join("");
+}
+function mountEccStrip(opts) {
+var cfg = opts || {};
+var maxBytes = Math.max(1, Math.trunc(cfg.maxBytes || 24));
+var byteBoxes = Boolean(cfg.byteBoxes);
+var emptyMsg = cfg.emptyMessage || "Paste a 0x... hex wire to arm interactive bit-level fault injection.";
+var internalHex = cfg.initialHex ? String(cfg.initialHex) : "";
+var st = {
+faultBit: -1,
+healedBit: -1,
+cursorBit: -1
+};
+function readHex() {
+if (typeof cfg.getHex === "function") return String(cfg.getHex() || "").trim();
+return String(internalHex || "").trim();
+}
+function writeHex(nextHex) {
+internalHex = String(nextHex || "");
+if (typeof cfg.setHex === "function") cfg.setHex(internalHex);
+}
+function render(optHex) {
+var raw = optHex !== undefined ? String(optHex || "").trim() : readHex();
+var parsed = parseWireHexForStrip(raw);
+var box = cfg.containerEl;
+if (!box) return parsed;
+if (!parsed) {
+box.innerHTML = '<span style="font-size:10px;color:var(--muted,#6b7280);">' + emptyMsg + "</span>";
+return null;
+}
+var bytes = parsed.bytes;
+var lim = Math.min(bytes.length, maxBytes);
+var html = [];
+for (var bIdx = 0; bIdx < lim; bIdx++) {
+if (byteBoxes) {
+var bHex = (bytes[bIdx] & 255).toString(16).toUpperCase().padStart(2, "0");
+html.push('<div class="byte-box"><div class="byte-hdr"><span>B' + bIdx + "</span><span>0x" + bHex + '</span></div><div class="byte-bits">');
+}
+for (var bit = 7; bit >= 0; bit--) {
+var gBit = bIdx * 8 + (7 - bit);
+var val = (bytes[bIdx] >>> bit) & 1;
+var cls = "bit-cell" + (val ? " one" : "");
+if (gBit === st.cursorBit) cls += " bit-cursor";
+if (gBit === st.faultBit) cls += " fault bit-flipped";
+else if (gBit === st.healedBit) cls += " healed bit-healed";
+html.push('<button type="button" class="' + cls + '" data-bidx="' + bIdx + '" data-bit="' + bit + '" title="Byte ' + bIdx + " Bit " + bit + '">' + val + "</button>");
+}
+if (byteBoxes) html.push("</div></div>");
+}
+if (bytes.length > lim) {
+html.push('<span style="font-size:10px;color:var(--muted,#6b7280);padding:3px 6px;">+' + (bytes.length - lim) + " B...</span>");
+}
+box.innerHTML = html.join("");
+return parsed;
+}
+function ensureHexLoaded() {
+var raw = readHex();
+if (!parseWireHexForStrip(raw) && typeof cfg.getFallbackHex === "function") {
+var fb = String(cfg.getFallbackHex() || "").trim();
+if (parseWireHexForStrip(fb)) {
+writeHex(fb);
+raw = fb;
+}
+}
+return raw;
+}
+function flipBit(byteIdx, bitIdx) {
+var raw = ensureHexLoaded();
+var parsed = parseWireHexForStrip(raw);
+if (!parsed) {
+if (typeof cfg.onUpdate === "function") cfg.onUpdate({ action: "invalid", error: "Load a 0x... wire first." });
+return null;
+}
+if (byteIdx < 0 || byteIdx >= parsed.bytes.length || bitIdx < 0 || bitIdx > 7) return null;
+parsed.bytes[byteIdx] ^= (1 << bitIdx);
+var gBit = byteIdx * 8 + (7 - bitIdx);
+st.faultBit = gBit;
+st.cursorBit = gBit;
+st.healedBit = -1;
+var nextHex = encodeStripBytesHex(parsed.prefix, parsed.bytes);
+writeHex(nextHex);
+render(nextHex);
+var ev = { action: "flip", hex: nextHex, byteIdx: byteIdx, bitIdx: bitIdx, faultBit: st.faultBit, healedBit: -1 };
+if (typeof cfg.onUpdate === "function") cfg.onUpdate(ev);
+return ev;
+}
+function stepFault(delta) {
+var raw = ensureHexLoaded();
+var parsed = parseWireHexForStrip(raw);
+if (!parsed) {
+if (typeof cfg.onUpdate === "function") cfg.onUpdate({ action: "invalid", error: "Encode or paste a hex wire first." });
+return null;
+}
+var totalBits = parsed.bytes.length * 8;
+if (st.faultBit >= 0 && st.faultBit < totalBits) {
+parsed.bytes[st.faultBit >>> 3] ^= (1 << (7 - (st.faultBit & 7)));
+}
+var step = Math.trunc(delta || 1);
+var nextCur = st.faultBit < 0
+? (step >= 0 ? 0 : totalBits - 1)
+: (((st.faultBit + step) % totalBits + totalBits) % totalBits);
+var nb = nextCur >>> 3;
+var nbit = 7 - (nextCur & 7);
+parsed.bytes[nb] ^= (1 << nbit);
+st.faultBit = nextCur;
+st.cursorBit = nextCur;
+st.healedBit = -1;
+var nextHex = encodeStripBytesHex(parsed.prefix, parsed.bytes);
+writeHex(nextHex);
+render(nextHex);
+var ev = { action: "step", hex: nextHex, byteIdx: nb, bitIdx: nbit, faultBit: nextCur, healedBit: -1 };
+if (typeof cfg.onUpdate === "function") cfg.onUpdate(ev);
+return ev;
+}
+function heal() {
+var raw = readHex();
+var parsed = parseWireHexForStrip(raw);
+if (!parsed) {
+if (typeof cfg.onUpdate === "function") cfg.onUpdate({ action: "invalid", error: "Paste a corrupted 0x... wire to heal." });
+return null;
+}
+try {
+var res;
+if (typeof cfg.healFn === "function") {
+res = cfg.healFn(raw, parsed);
+} else if (parsed.isR5 && DQF.wire && DQF.wire.radix5) {
+var hr5 = DQF.wire.radix5.heal(raw);
+res = {
+alreadyValid: Boolean(hr5.alreadyValid),
+healedHex: hr5.healedHex,
+byteIdx: hr5.bitIdx >= 0 ? (hr5.bitIdx >>> 3) : -1,
+bitIdx: hr5.bitIdx >= 0 ? (7 - (hr5.bitIdx & 7)) : -1,
+globalBit: hr5.bitIdx
+};
+} else if (DQF.wire && typeof DQF.wire.healWireBytes === "function") {
+var hw = DQF.wire.healWireBytes(parsed.bytes);
+res = {
+alreadyValid: Boolean(hw.alreadyValid),
+healedHex: encodeStripBytesHex(parsed.prefix, hw.healedBytes || parsed.bytes),
+byteIdx: hw.byteIdx !== undefined ? hw.byteIdx : -1,
+bitIdx: hw.bitIdx !== undefined ? hw.bitIdx : -1,
+globalBit: (hw.byteIdx >= 0 && hw.bitIdx >= 0) ? (hw.byteIdx * 8 + (7 - hw.bitIdx)) : -1
+};
+} else {
+throw new Error("No wire healer registered on DQF.wire.");
+}
+if (res.alreadyValid) {
+render(raw);
+var evOk = { action: "heal", alreadyValid: true, hex: raw, byteIdx: -1, bitIdx: -1, faultBit: st.faultBit, healedBit: st.healedBit };
+if (typeof cfg.onUpdate === "function") cfg.onUpdate(evOk);
+return evOk;
+}
+var gHealed = res.globalBit !== undefined && res.globalBit >= 0
+? res.globalBit
+: (res.byteIdx * 8 + (7 - res.bitIdx));
+st.faultBit = -1;
+st.healedBit = gHealed;
+st.cursorBit = gHealed;
+writeHex(res.healedHex);
+render(res.healedHex);
+var evHeal = {
+action: "heal",
+alreadyValid: false,
+hex: res.healedHex,
+byteIdx: res.byteIdx,
+bitIdx: res.bitIdx,
+faultBit: -1,
+healedBit: gHealed
+};
+if (typeof cfg.onUpdate === "function") cfg.onUpdate(evHeal);
+return evHeal;
+} catch (err) {
+var evErr = { action: "heal_error", error: err && err.message ? err.message : String(err), hex: raw };
+if (typeof cfg.onUpdate === "function") cfg.onUpdate(evErr);
+return evErr;
+}
+}
+function resetCursors() {
+st.faultBit = -1;
+st.healedBit = -1;
+st.cursorBit = -1;
+}
+var onGridClick = null;
+if (cfg.containerEl && typeof cfg.containerEl.addEventListener === "function") {
+onGridClick = function (e) {
+var btn = e.target && typeof e.target.closest === "function" ? e.target.closest("button.bit-cell") : null;
+if (!btn) return;
+var bIdx = parseInt(btn.getAttribute("data-bidx"), 10);
+var bit = parseInt(btn.getAttribute("data-bit"), 10);
+if (!Number.isNaN(bIdx) && !Number.isNaN(bit)) flipBit(bIdx, bit);
+};
+cfg.containerEl.addEventListener("click", onGridClick);
+}
+var onPrev = function () { stepFault(-1); };
+var onNext = function () { stepFault(1); };
+var onHeal = function () { heal(); };
+if (cfg.prevBtn && typeof cfg.prevBtn.addEventListener === "function") cfg.prevBtn.addEventListener("click", onPrev);
+if (cfg.nextBtn && typeof cfg.nextBtn.addEventListener === "function") cfg.nextBtn.addEventListener("click", onNext);
+if (cfg.healBtn && typeof cfg.healBtn.addEventListener === "function") cfg.healBtn.addEventListener("click", onHeal);
+var onKeyDown = null;
+if (cfg.enableKeys !== false && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+onKeyDown = function (e) {
+if (e.altKey || e.ctrlKey || e.metaKey || isEditableTarget(e.target)) return;
+if (typeof cfg.isActive === "function" && !cfg.isActive()) return;
+if (e.key === ",") { e.preventDefault(); stepFault(-1); }
+else if (e.key === ".") { e.preventDefault(); stepFault(1); }
+else if (e.key === "h" || e.key === "H") { e.preventDefault(); heal(); }
+};
+window.addEventListener("keydown", onKeyDown);
+}
+render();
+return {
+render: render,
+flipBit: flipBit,
+stepFault: stepFault,
+heal: heal,
+resetCursors: resetCursors,
+getState: function () { return { faultBit: st.faultBit, healedBit: st.healedBit, cursorBit: st.cursorBit }; },
+unbind: function () {
+if (onGridClick && cfg.containerEl) cfg.containerEl.removeEventListener("click", onGridClick);
+if (cfg.prevBtn && cfg.prevBtn.removeEventListener) cfg.prevBtn.removeEventListener("click", onPrev);
+if (cfg.nextBtn && cfg.nextBtn.removeEventListener) cfg.nextBtn.removeEventListener("click", onNext);
+if (cfg.healBtn && cfg.healBtn.removeEventListener) cfg.healBtn.removeEventListener("click", onHeal);
+if (onKeyDown && typeof window !== "undefined") window.removeEventListener("keydown", onKeyDown);
+}
+};
+}
+function createOrbitViewport(opts) {
+var cfg = opts || {};
+var minPitch = cfg.minPitch !== undefined ? Math.trunc(cfg.minPitch) : -56;
+var maxPitch = cfg.maxPitch !== undefined ? Math.trunc(cfg.maxPitch) : 56;
+var yawStepKey = cfg.yawStepKey !== undefined ? Math.trunc(cfg.yawStepKey) : 6;
+var pitchStepKey = cfg.pitchStepKey !== undefined ? Math.trunc(cfg.pitchStepKey) : 5;
+var centerOffsetY = cfg.centerOffsetY !== undefined ? Math.trunc(cfg.centerOffsetY) : 0;
+var yaw = ((Math.trunc(cfg.initialYaw !== undefined ? cfg.initialYaw : 28) % 256) + 256) & 255;
+var pitch = Math.max(minPitch, Math.min(maxPitch, Math.trunc(cfg.initialPitch !== undefined ? cfg.initialPitch : 22)));
+var rafPending = false;
+var dragging = false;
+var activePointerId = null;
+var lastX = 0;
+var lastY = 0;
+function clampPitch(p) {
+return Math.max(minPitch, Math.min(maxPitch, Math.trunc(p)));
+}
+function wrapYaw(y) {
+return ((Math.trunc(y) % 256) + 256) & 255;
+}
+function drawNow() {
+rafPending = false;
+var cv = cfg.canvasEl;
+var W = cv && cv.width ? Math.trunc(cv.width) : 320;
+var H = cv && cv.height ? Math.trunc(cv.height) : 240;
+var cx = W >>> 1;
+var cy = (H >>> 1) + centerOffsetY;
+var ctx = (cv && typeof cv.getContext === "function") ? cv.getContext("2d") : null;
+var cam = {
+yaw: yaw,
+pitch: pitch,
+width: W,
+height: H,
+cx: cx,
+cy: cy,
+project: function (xQ, yQ, zQ) {
+return project3D(xQ, yQ, zQ, yaw, pitch, cx, cy);
+}
+};
+if (typeof cfg.onDraw === "function") {
+cfg.onDraw(ctx, cam, cv);
+}
+return cam;
+}
+function redraw() {
+if (typeof requestAnimationFrame === "function") {
+if (rafPending) return;
+rafPending = true;
+requestAnimationFrame(drawNow);
+} else {
+drawNow();
+}
+}
+function setAngles(nextYaw, nextPitch, silent) {
+yaw = wrapYaw(nextYaw);
+pitch = clampPitch(nextPitch);
+if (!silent) redraw();
+return { yaw: yaw, pitch: pitch };
+}
+function stepAngles(dYaw, dPitch, silent) {
+return setAngles(yaw + Math.trunc(dYaw || 0), pitch + Math.trunc(dPitch || 0), silent);
+}
+var cvEl = cfg.canvasEl;
+var onDown = null, onMove = null, onUp = null, onKey = null;
+if (cvEl && typeof cvEl.addEventListener === "function") {
+if (cvEl.style && !cvEl.style.cursor) cvEl.style.cursor = "grab";
+onDown = function (e) {
+dragging = true;
+activePointerId = e.pointerId !== undefined ? e.pointerId : null;
+lastX = Math.trunc(e.clientX || 0);
+lastY = Math.trunc(e.clientY || 0);
+if (cvEl.style) cvEl.style.cursor = "grabbing";
+if (activePointerId !== null && typeof cvEl.setPointerCapture === "function") {
+try { cvEl.setPointerCapture(activePointerId); } catch (_) {}
+}
+};
+onMove = function (e) {
+if (!dragging) return;
+if (activePointerId !== null && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
+var nx = Math.trunc(e.clientX || 0);
+var ny = Math.trunc(e.clientY || 0);
+yaw = wrapYaw(yaw + (nx - lastX));
+pitch = clampPitch(pitch + (ny - lastY));
+lastX = nx;
+lastY = ny;
+redraw();
+};
+onUp = function (e) {
+if (!dragging) return;
+if (activePointerId !== null && e && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
+dragging = false;
+if (cvEl.style) cvEl.style.cursor = "grab";
+if (activePointerId !== null && typeof cvEl.releasePointerCapture === "function") {
+try { cvEl.releasePointerCapture(activePointerId); } catch (_) {}
+}
+activePointerId = null;
+};
+cvEl.addEventListener("pointerdown", onDown);
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+window.addEventListener("pointermove", onMove);
+window.addEventListener("pointerup", onUp);
+window.addEventListener("pointercancel", onUp);
+}
+}
+if (cfg.enableKeys !== false && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+onKey = function (e) {
+if (e.altKey || e.ctrlKey || e.metaKey || isEditableTarget(e.target)) return;
+if (typeof cfg.isActive === "function" && !cfg.isActive()) return;
+if (e.key === "ArrowLeft") { e.preventDefault(); stepAngles(-yawStepKey, 0, false); }
+else if (e.key === "ArrowRight") { e.preventDefault(); stepAngles(yawStepKey, 0, false); }
+else if (e.key === "ArrowUp") { e.preventDefault(); stepAngles(0, pitchStepKey, false); }
+else if (e.key === "ArrowDown") { e.preventDefault(); stepAngles(0, -pitchStepKey, false); }
+};
+window.addEventListener("keydown", onKey);
+}
+return {
+getAngles: function () { return { yaw: yaw, pitch: pitch }; },
+setAngles: setAngles,
+stepAngles: stepAngles,
+project: function (xQ, yQ, zQ, cx, cy) {
+return project3D(xQ, yQ, zQ, yaw, pitch, cx || 0, cy || 0);
+},
+redraw: redraw,
+drawNow: drawNow,
+unbind: function () {
+if (cvEl && onDown) cvEl.removeEventListener("pointerdown", onDown);
+if (typeof window !== "undefined") {
+if (onMove) window.removeEventListener("pointermove", onMove);
+if (onUp) {
+window.removeEventListener("pointerup", onUp);
+window.removeEventListener("pointercancel", onUp);
+}
+if (onKey) window.removeEventListener("keydown", onKey);
+}
+}
+};
+}
+function mountPreloadGauge(opts) {
+var cfg = opts || {};
+var ceilingBps = Math.max(100, Math.trunc(cfg.ceilingBps || 4142));
+var titleText = cfg.title || "S20 8-TAP FIR & 4142 BPS PRELOAD";
+var box = cfg.containerEl || null;
+var els = null;
+if (box && typeof document !== "undefined") {
+var pinPct = Math.max(1, Math.min(99, Math.trunc((ceilingBps + 50) / 100)));
+box.innerHTML =
+'<div class="dqf-preload-box mono">' +
+'<div class="dqf-preload-hdr">' +
+'<span style="font-weight:700;color:var(--cyan,#22d3ee);">' + titleText + "</span>" +
+'<span data-role="badge" class="badge b-em">0 / ' + ceilingBps + " bps • Tick 0/3 ✓</span>" +
+"</div>" +
+'<div class="dqf-preload-track" title="(-1, 1) Silver Preload Ceiling (' + ceilingBps + ' bps)">' +
+'<div data-role="fill" class="dqf-preload-fill" style="width:0%;"></div>' +
+'<div class="dqf-preload-pin" style="left:' + pinPct + '%;"></div>' +
+"</div>" +
+'<div data-role="strip" class="dqf-s20-strip">' +
+'<div class="dqf-s20-bar" style="height:2px;"></div>' +
+'<div class="dqf-s20-bar" style="height:2px;"></div>' +
+'<div class="dqf-s20-bar" style="height:2px;"></div>' +
+'<div class="dqf-s20-bar" style="height:2px;"></div>' +
+'<div class="dqf-s20-bar" style="height:2px;"></div>' +
+'<div class="dqf-s20-bar" style="height:2px;"></div>' +
+'<div class="dqf-s20-bar" style="height:2px;"></div>' +
+'<div class="dqf-s20-bar" style="height:2px;"></div>' +
+"</div>" +
+"</div>";
+els = {
+badge: box.querySelector('[data-role="badge"]'),
+fill: box.querySelector('[data-role="fill"]'),
+bars: box.querySelectorAll(".dqf-s20-bar")
+};
+}
+function update(telemetry) {
+var t = telemetry || {};
+var loadBps = Math.max(0, Math.min(10000, Math.trunc(t.loadBps || 0)));
+var streakTicks = Math.max(0, Math.trunc(t.streakTicks || 0));
+var overCeiling = loadBps > ceilingBps;
+var tripped135 = Boolean(t.watchdogTripped) || streakTicks >= 3;
+var fillPct = Math.max(0, Math.min(100, Math.trunc((loadBps + 50) / 100)));
+var rawTaps = Array.isArray(t.taps) ? t.taps : [];
+var mags = [];
+var signs = [];
+var maxMag = 1;
+for (var i = 0; i < 8; i++) {
+var item = rawTaps[i];
+var val = 0;
+if (Array.isArray(item)) val = Math.trunc(Number(item[0]) || 0);
+else if (typeof item === "number") val = Math.trunc(item);
+var m = Math.abs(val);
+if (m > maxMag) maxMag = m;
+mags.push(m);
+signs.push(val < 0 ? -1 : 1);
+}
+var barHeights = [];
+for (var k = 0; k < 8; k++) {
+barHeights.push(mags[k] === 0 ? 2 : Math.max(3, Math.min(20, Math.trunc((mags[k] * 20) / maxMag))));
+}
+var dcPair = t.dcPair || null;
+if (!dcPair && rawTaps.length === 8 && DQF.pll && typeof DQF.pll.dqf8TickDcZ2 === "function") {
+var zPairs = [];
+for (var p = 0; p < 8; p++) {
+var tp = rawTaps[p];
+zPairs.push(Array.isArray(tp) ? [Math.trunc(tp[0] || 0), Math.trunc(tp[1] || 0)] : [Math.trunc(tp || 0), 0]);
+}
+dcPair = DQF.pll.dqf8TickDcZ2(zPairs);
+}
+var statusTxt = t.statusText || (
+loadBps + " / " + ceilingBps + " bps • " +
+(tripped135 ? "135 deg BREAKER (Tick " + streakTicks + "/3)" : ("Tick " + streakTicks + "/3 " + (overCeiling ? "PRELOAD" : "OK")))
+);
+if (els) {
+if (els.fill) {
+els.fill.style.width = fillPct + "%";
+els.fill.classList.toggle("is-warn", overCeiling || tripped135);
+}
+if (els.badge) {
+els.badge.textContent = statusTxt;
+els.badge.className = "badge " + (tripped135 ? "b-rose" : (overCeiling ? "b-amb" : "b-em"));
+}
+if (els.bars && els.bars.length === 8) {
+for (var b = 0; b < 8; b++) {
+els.bars[b].style.height = barHeights[b] + "px";
+els.bars[b].classList.toggle("neg", signs[b] < 0);
+}
+}
+}
+return {
+loadBps: loadBps,
+ceilingBps: ceilingBps,
+fillPct: fillPct,
+overCeiling: overCeiling,
+streakTicks: streakTicks,
+tripped135: tripped135,
+dcPair: dcPair,
+barHeights: barHeights,
+statusText: statusTxt
+};
+}
+return { update: update };
 }
 function bindDualLabels(badgeEl) {
 var modes = ["dual", "friendly", "tech"];
@@ -2572,7 +3132,25 @@ if (pos !== 0 || vel !== 0) return false;
 var csv = formatDelimitedTable(["Id", "Expr"], [["R_A", 'a, "b"']], ",");
 if (csv !== 'Id,Expr\r\nR_A,"a, ""b"""') return false;
 var tsv = formatDelimitedTable(["Id", "Note"], [["R_A", "line1\tline2\nline3"]], "\t");
-return tsv === "Id\tNote\nR_A\tline1 line2 line3";
+if (tsv !== "Id\tNote\nR_A\tline1 line2 line3") return false;
+var th = initTheme({ storageKey: "", defaultTheme: "obsidian", enableShortcuts: false });
+if (th.getTheme() !== "obsidian" || th.toggle() !== "paper" || th.toggle() !== "obsidian") return false;
+var orb = createOrbitViewport({ initialYaw: 254, initialPitch: 54, maxPitch: 56, enableKeys: false });
+var ang = orb.stepAngles(6, 10, true);
+if (ang.yaw !== 4 || ang.pitch !== 56) return false;
+var pg = mountPreloadGauge({ ceilingBps: 4142 });
+var g1 = pg.update({ loadBps: 2426, streakTicks: 1, taps: [4, -8, 12, 16, 12, 8, 4, 0] });
+var g2 = pg.update({ loadBps: 5858, streakTicks: 3, taps: [16, 16, 16, 16, 16, 16, 16, 16] });
+if (g1.overCeiling || g1.tripped135 || !g2.overCeiling || !g2.tripped135 || g2.barHeights.length !== 8) return false;
+if (DQF.wire && DQF.wire.radix5) {
+var sampleR5 = DQF.wire.radix5.encode([17, 4]);
+var strip = mountEccStrip({ initialHex: sampleR5, enableKeys: false });
+var fl = strip.stepFault(1);
+if (!fl || fl.hex === sampleR5) return false;
+var hl = strip.heal();
+if (!hl || hl.alreadyValid || hl.hex !== sampleR5) return false;
+}
+return true;
 }
 };
 DQF.ui = {
@@ -2591,6 +3169,10 @@ downloadCsv: downloadCsv,
 copyTsv: copyTsv,
 bindTableExport: bindTableExport,
 registerHeadlessVerify: registerHeadlessVerify,
+initTheme: initTheme,
+mountEccStrip: mountEccStrip,
+createOrbitViewport: createOrbitViewport,
+mountPreloadGauge: mountPreloadGauge,
 bindDualLabels: bindDualLabels,
 initSelfDocSpring: initSelfDocSpring
 };

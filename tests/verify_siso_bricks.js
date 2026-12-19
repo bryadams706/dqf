@@ -24,6 +24,7 @@ const { install_kinematic_lexicon } = require(path.join(ROOT, "src/kinematic_lex
 const { install_bare_prose } = require(path.join(ROOT, "src/bare_prose.js"));
 const { install_domain_skin } = require(path.join(ROOT, "src/domain_skin.js"));
 const { install_wire_ecc } = require(path.join(ROOT, "src/wire_ecc.js"));
+const { install_csv_cartridge } = require(path.join(ROOT, "src/csv_cartridge.js"));
 const { install_prime_kernel } = require(path.join(ROOT, "src/prime_kernel.js"));
 const { install_ui_studio } = require(path.join(ROOT, "src/ui_studio.js"));
 
@@ -45,7 +46,7 @@ for (let ai = 0; ai < CLI_ARGS.length; ai++) {
 const BENCH_T0 = Date.now();
 
 // ---- 1. Lightweight 53-Bit-Only Assembly (NO zint_wasm attached!) ----
-const D53 = createDQF([install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_kinematic_lexicon, install_bare_prose, install_domain_skin, install_ui_studio]);
+const D53 = createDQF([install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_kinematic_lexicon, install_bare_prose, install_domain_skin, install_csv_cartridge, install_ui_studio]);
 const v53 = D53.verifyAll();
 assert(v53.allOk, "53-bit lightweight brick suite failed: " + JSON.stringify(v53));
 
@@ -82,6 +83,7 @@ const DFull = createDQF([
   install_bare_prose,
   install_domain_skin,
   install_wire_ecc,
+  install_csv_cartridge,
   install_prime_kernel,
   install_ui_studio
 ]);
@@ -156,11 +158,18 @@ for (const nLen of [2, 3, 4, 5, 6, 7, 8, 12]) {
   for (let k = 0; k < nLen; k++) deck.add(DFull.prng.pickDisjoint(0xE3E8, k, nLen));
   assert(deck.size === nLen, "pickDisjoint failed permutation check for N=" + nLen);
 }
+const csvPipe = DFull.pipe("test.csv_cartridge_pipe", [DFull.csv]);
+const trCsv = csvPipe.trace({
+  directives: [{ tag: "META", fields: ["rosetta", "Kinematic Table", "vector", "bps"] }],
+  headers: ["id", "core_a", "core_b", "wire48_hex"],
+  rows: [["R1", "17", "4", DFull.wire.radix5.encode([17, 4])]]
+});
+assert(trCsv.ok && trCsv.output.indexOf("#META,rosetta") === 0, "csv_cartridge DQF.pipe.trace bijection failed");
 console.log("3. Fractal DQF.pipe Bijection, @dqf/prng-weyl GF(2) Inverse & Seam Pinpointing: PASS");
 
 // ---- 4. Zero-Closure Worker Serialization Test ----
 const workerCode = DFull.buildWorkerSource(
-  [install_siso_bus, install_z2_alu, install_zint_wasm, install_nafrho, install_l02_tape],
+  [install_siso_bus, install_z2_alu, install_zint_wasm, install_nafrho, install_l02_tape, install_csv_cartridge, install_ui_studio],
   function (selfObj, W) {
     selfObj.result = {
       verify: W.verifyAll().allOk,
