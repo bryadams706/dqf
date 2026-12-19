@@ -171,13 +171,14 @@
 
     <div class="featured-box">
       <div class="mono" style="font-size:11px; font-weight:700; color:var(--navy); margin-bottom:4px;">ACTIVE TECHNICAL APPLICATION NOTES &amp; LIVE INTERACTIVE TESTBENCHES</div>
-      <div class="serif" style="font-size:18px; font-weight:700; margin-bottom:6px;">AN-01 (FPGA / DSP Datapath &amp; Bounded 24-Bit FIR) &amp; AN-02 (Symplectic Simulation &amp; Zero-Snapshot Rollback Netcode)</div>
+      <div class="serif" style="font-size:18px; font-weight:700; margin-bottom:6px;">AN-01 (FPGA / DSP Datapath), AN-02 (Symplectic Rollback Netcode) &amp; AN-03 (Special-Form Multi-Limb Primes)</div>
       <div style="color:var(--ink-sec); font-size:13px;">
-        <strong>AN-01</strong> specifies the multiplier-free hardware datapath, <span class="mono">OP0..OP7</span> reversible codec, inline WebAssembly <span class="mono">i64</span> vs. 13-stage Q24 CORDIC shootout, <span class="mono">int24</span> 8-tap damper (<span class="mono">max |limb| = 4,497,540 &le; 2&sup2;&sup3; &minus; 1</span>), and synthesizable IEEE 1364-2005 Verilog RTL. <strong>AN-02</strong> demonstrates a snapshot-free 11-body symplectic <span class="mono">Z[sqrt(2)]</span> collider (<span class="mono">0</span>-bit drift across <span class="mono">2,000+</span> forward/reverse ticks), a <span class="mono">48 &times; 32</span> double-slit integer waveguide, and single-cycle 48-bit <span class="mono">FermatECC16</span> UDP rollback convergence.
+        <strong>AN-01</strong> specifies the multiplier-free hardware datapath, <span class="mono">OP0..OP7</span> reversible codec, inline WebAssembly <span class="mono">i64</span> vs. 13-stage Q24 CORDIC shootout, <span class="mono">int24</span> 8-tap damper (<span class="mono">max |limb| = 4,497,540 &le; 2&sup2;&sup3; &minus; 1</span>), and synthesizable IEEE 1364-2005 Verilog RTL. <strong>AN-02</strong> demonstrates a snapshot-free 11-body symplectic <span class="mono">Z[sqrt(2)]</span> collider (<span class="mono">0</span>-bit drift across <span class="mono">2,000+</span> forward/reverse ticks), a <span class="mono">48 &times; 32</span> double-slit integer waveguide, and single-cycle 48-bit <span class="mono">FermatECC16</span> UDP rollback convergence. <strong>AN-03</strong> benchmarks sparse signed base-<span class="mono">2^32</span> Word-NAF <span class="mono">O(K&middot;L)</span> Montgomery reduction against dense <span class="mono">O(L&sup2;)</span> <span class="mono">WasmALU</span> and generates machine-checkable Proth, Pocklington (<span class="mono">N&minus;1</span>), and Morrison&ndash;Lucas (<span class="mono">N+1</span>) primality certificates up to <span class="mono">2048</span> bits.
       </div>
       <div class="btn-row mono">
         <a class="btn btn-navy" href="web/an01_z2_dsp_datapath.html">Open AN-01: DSP &amp; RTL Datasheet &rarr;</a>
         <a class="btn btn-navy" href="web/an02_z2_rollback_physics.html">Open AN-02: Zero-Snapshot Rollback &amp; Simulation &rarr;</a>
+        <a class="btn btn-navy" href="web/an03_z2_special_form_primes.html">Open AN-03: Special-Form Multi-Limb Primes &rarr;</a>
         <a class="btn" href="rtl/z2_datapath_ip.v" download>Download Verilog RTL (z2_datapath_ip.v)</a>
       </div>
     </div>
@@ -215,9 +216,10 @@
         <tr>
           <td class="mono"><strong>AN-03</strong></td>
           <td>
-            <strong>Special-Form Multi-Limb Arithmetic &amp; Primality Proving (CLI &amp; Kernel Active):</strong> Flat-memory WebAssembly <span class="mono">Uint32Array</span> limb arithmetic (<span class="mono">zint_wasm.js</span>) and deterministic Pocklington, Morrison&ndash;Lucas, and Proth provers.
+            <strong>Special-Form Multi-Limb Arithmetic &amp; Deterministic Primality Proving:</strong> Signed base-<span class="mono">2^32</span> Word-NAF <span class="mono">O(K&middot;L)</span> Montgomery reduction vs. dense <span class="mono">O(L&sup2;)</span> <span class="mono">WasmALU</span> (<span class="mono">i64</span>), explicit formal scope boundaries vs. arbitrary unstructured moduli, machine-checkable Proth, Pocklington&ndash;Lehmer (<span class="mono">N&minus;1</span>), and Morrison&ndash;Lucas (<span class="mono">N+1</span>) certificates at <span class="mono">512..2048</span> bits, and bidirectional <span class="mono">RadixSqrt2NAF</span> + <span class="mono">Chiral16</span> stateless wire repair.
           </td>
           <td class="mono">
+            <a href="web/an03_z2_special_form_primes.html">Interactive Datasheet</a><br />
             <a href="https://github.com/bryadams706/dqf/blob/main/python/prime_cli/dqf_ladder_headless.py">dqf_ladder_headless.py</a>
           </td>
         </tr>

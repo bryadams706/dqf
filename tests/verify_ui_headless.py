@@ -31,6 +31,7 @@ def discover_default_html_targets(include_all_sandboxes: bool = False) -> List[p
     candidates = [
         REPO_ROOT / "web" / "an01_z2_dsp_datapath.html",
         REPO_ROOT / "web" / "an02_z2_rollback_physics.html",
+        REPO_ROOT / "web" / "an03_z2_special_form_primes.html",
         REPO_ROOT / "research_private" / "web" / "rosetta_solver.html",
         REPO_ROOT.parent / "dqf-research" / "web" / "rosetta_solver.html",
     ]
@@ -93,6 +94,10 @@ def verify_single_page(browser: Any, html_path: pathlib.Path) -> str:
                 const r = window.AN02_API.runSelfCheck();
                 verifyOk = Boolean(r && r.pass);
                 verifyNote = "AN02_API";
+              } else if (window.AN03_API && typeof window.AN03_API.runSelfCheck === "function") {
+                const r = window.AN03_API.runSelfCheck();
+                verifyOk = Boolean(r && r.pass);
+                verifyNote = "AN03_API";
               }
               return { overflowPx: overflowPx, verifyOk: verifyOk, verifyNote: verifyNote };
             }"""

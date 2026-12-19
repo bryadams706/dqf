@@ -597,3 +597,51 @@ if (!FAST_MODE) {
     (Date.now() - BENCH_T0) + " ms total)"
   );
 }
+
+if (!FAST_MODE) {
+  // ---- 13. Compiled AN-03 Special-Form Multi-Limb & Deterministic Primality Datasheet Audit ----
+  const an03Html = fs.readFileSync(path.join(ROOT, "web/an03_z2_special_form_primes.html"), "utf8");
+  const emojiRe3 = /\p{Extended_Pictographic}/u;
+  const offTopicRe3 = /\b(chess|checkmate|quiesce|stoichiometry|molecular|zlq-12|orbital_planner)\b/i;
+  assert(!emojiRe3.test(an03Html), "Emoji character detected in web/an03_z2_special_form_primes.html");
+  const htmlOnlyAn03 = an03Html.slice(0, an03Html.indexOf("<script>"));
+  assert(!offTopicRe3.test(htmlOnlyAn03), "Cross-domain off-topic term leaked into AN-03 markup");
+
+  const an03Script = an03Html.slice(an03Html.indexOf("<script>") + 8, an03Html.lastIndexOf("</script>"));
+  const an03Env = {
+    WebAssembly, Uint8Array, Uint16Array, Uint32Array, Int8Array, Int32Array,
+    Math, Date, Array, Object, String, Number, Boolean, RegExp, Error, RangeError, JSON, parseInt, isNaN
+  };
+  an03Env.globalThis = an03Env;
+  an03Env.self = an03Env;
+  vm.runInNewContext(an03Script, an03Env);
+  const AN03 = an03Env.AN03_API;
+  assert(AN03, "AN03_API not exposed on globalThis");
+  const an03Check = AN03.runSelfCheck();
+  assert(an03Check.pass && an03Check.wasmActive, "AN-03 headless self-check failed: " + JSON.stringify(an03Check));
+
+  // Verify all four 1024-bit deterministic certificates + 2048-bit Solinas Phi_24 Pocklington proof + dense control fallback
+  for (const fam of ["proth", "pell_pock", "pell_lucas", "solinas"]) {
+    const pre1024 = AN03.PRESETS[fam][1024];
+    const cert1024 = AN03.proveSpecialForm(fam, pre1024.exp, pre1024.step);
+    assert(cert1024.proven && cert1024.f2GtP && cert1024.normExact, "AN-03 1024-bit deterministic proof failed on " + fam);
+  }
+  const preSol2048 = AN03.PRESETS.solinas[2048];
+  const certSol2048 = AN03.proveSpecialForm("solinas", preSol2048.exp, preSol2048.step);
+  assert(certSol2048.proven && certSol2048.bits >= 2040, "AN-03 2048-bit Solinas Pocklington proof failed");
+
+  const shootSparse1024 = AN03.runWordNafShootout(1024, "solinas", 256);
+  const shootDense1024 = AN03.runWordNafShootout(1024, "dense", 128);
+  assert(
+    shootSparse1024.parityExact && shootSparse1024.nafInfo.sparseActive &&
+    shootDense1024.parityExact && !shootDense1024.nafInfo.sparseActive,
+    "AN-03 Word-NAF sparse/dense boundary check failed"
+  );
+  const solWireSweep = AN03.sweepWireBitFaults(certSol2048.candidate.wireBytes);
+  assert(solWireSweep.allHealed, "AN-03 2048-bit Solinas 0x31 Chiral16 wire healing sweep failed");
+  console.log(
+    "13. AN-03 Special-Form Multi-Limb & Primality Datasheet (512..2048b Proth/Pocklington/Morrison-Lucas, WordNAF K=" +
+    shootSparse1024.nafInfo.kTaps + "/" + shootSparse1024.nafInfo.padL + ", ECC=" +
+    solWireSweep.healedCount + "/" + solWireSweep.totalBits + "): PASS"
+  );
+}
