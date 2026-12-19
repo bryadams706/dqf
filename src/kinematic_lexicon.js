@@ -91,22 +91,122 @@
     };
 
     var stems = Object.create(null);
+    var dualVerbSub = Object.create(null);
+    var coreLocked = Object.create(null);
+    var loadingCore = false;
     var phrasals = Object.create(null);
     var irregulars = Object.create(null);
     var customOverlayCount = 0;
 
-    function addGroup(tap, nOp, vOp, mot, sub, topo, cast, wordsStr) {
-      var packed = packDesc({
+    function mergeStemEntry(w, spec, fromOverlay) {
+      if (!w) return;
+      if (fromOverlay && coreLocked[w]) return;
+      var tap = spec.tap & 7;
+      var nOp = spec.nounOp & 15;
+      var vOp = spec.verbOp & 15;
+      var mot = spec.motionId & 31;
+      var sub = spec.subRole & 7;
+      var topo = spec.topoMask & 255;
+      var cast = spec.castFlag & 3;
+
+      if (stems[w] === undefined) {
+        stems[w] = packDesc(spec);
+        if (tap === TAP_DUAL) {
+          dualVerbSub[w] = spec.verbSub !== undefined ? (spec.verbSub & 7) : sub;
+        }
+        if (loadingCore) coreLocked[w] = 1;
+        return;
+      }
+
+      // Never allow TAP_MOD / TAP_PHATIC / TAP_CONN to clobber an existing noun, verb, or dual homograph
+      if (tap === TAP_MOD || tap === TAP_PHATIC || tap === TAP_CONN) return;
+
+      var prev = unpackDesc(stems[w]);
+      if (prev.tap === TAP_MOD || prev.tap === TAP_PHATIC || prev.tap === TAP_CONN) {
+        stems[w] = packDesc(spec);
+        if (tap === TAP_DUAL) dualVerbSub[w] = spec.verbSub !== undefined ? (spec.verbSub & 7) : sub;
+        if (loadingCore) coreLocked[w] = 1;
+        return;
+      }
+
+      // Lattice-Join Homographs: TAP_NOUN(nOp, nSub) (+) TAP_VERB(vOp, vSub) -> TAP_DUAL
+      if (prev.tap === TAP_NOUN && tap === TAP_VERB && vOp >= 11) {
+        dualVerbSub[w] = sub;
+        stems[w] = packDesc({
+          tap: TAP_DUAL,
+          nounOp: prev.nounOp,
+          verbOp: vOp,
+          motionId: mot || prev.motionId,
+          subRole: prev.subRole,
+          topoMask: prev.topoMask | topo,
+          castFlag: prev.castFlag || cast
+        });
+        if (loadingCore) coreLocked[w] = 1;
+        return;
+      }
+      if (prev.tap === TAP_VERB && tap === TAP_NOUN && nOp >= 1) {
+        dualVerbSub[w] = prev.subRole;
+        stems[w] = packDesc({
+          tap: TAP_DUAL,
+          nounOp: nOp,
+          verbOp: prev.verbOp,
+          motionId: prev.motionId || mot,
+          subRole: sub,
+          topoMask: prev.topoMask | topo,
+          castFlag: cast || prev.castFlag
+        });
+        if (loadingCore) coreLocked[w] = 1;
+        return;
+      }
+      if (tap === TAP_DUAL) {
+        var keepVSub = spec.verbSub !== undefined
+          ? (spec.verbSub & 7)
+          : (prev.tap === TAP_VERB ? prev.subRole : (dualVerbSub[w] !== undefined ? dualVerbSub[w] : sub));
+        dualVerbSub[w] = keepVSub;
+        stems[w] = packDesc(spec);
+        if (loadingCore) coreLocked[w] = 1;
+        return;
+      }
+      if (prev.tap === TAP_DUAL) {
+        if (tap === TAP_VERB && vOp >= 11) {
+          dualVerbSub[w] = sub;
+          stems[w] = packDesc({
+            tap: TAP_DUAL,
+            nounOp: prev.nounOp,
+            verbOp: vOp,
+            motionId: mot || prev.motionId,
+            subRole: prev.subRole,
+            topoMask: prev.topoMask | topo,
+            castFlag: prev.castFlag
+          });
+        } else if (tap === TAP_NOUN && nOp >= 1) {
+          stems[w] = packDesc({
+            tap: TAP_DUAL,
+            nounOp: nOp,
+            verbOp: prev.verbOp,
+            motionId: prev.motionId,
+            subRole: sub,
+            topoMask: prev.topoMask | topo,
+            castFlag: cast || prev.castFlag
+          });
+        }
+        if (loadingCore) coreLocked[w] = 1;
+        return;
+      }
+
+      stems[w] = packDesc(spec);
+      if (loadingCore) coreLocked[w] = 1;
+    }
+
+    function addGroup(tap, nOp, vOp, mot, sub, topo, cast, wordsStr, optVerbSub) {
+      var spec = {
         tap: tap, nounOp: nOp, verbOp: vOp, motionId: mot,
-        subRole: sub, topoMask: topo, castFlag: cast
-      });
+        subRole: sub, topoMask: topo, castFlag: cast,
+        verbSub: optVerbSub
+      };
       var arr = wordsStr.split(" ");
       for (var i = 0; i < arr.length; i++) {
-        var w = arr[i];
-        if (!w) continue;
-        // Never allow TAP_MOD to clobber an already-registered noun, verb, or dual homograph
-        if (tap === TAP_MOD && stems[w] !== undefined) continue;
-        stems[w] = packed;
+        if (arr[i]) mergeStemEntry(arr[i], spec, false);
       }
     }
 
@@ -130,6 +230,7 @@
     }
 
     function loadBuiltInCore() {
+      loadingCore = true;
       // ---- 1. Irregular Verb & Plural Morphology Map (165+ entries) ----
       addIrregPairs(
         "went:go gone:go ran:run begun:begin began:begin sang:sing sung:sing rang:ring rung:ring " +
@@ -267,7 +368,8 @@
         "detective inspector marshal sheriff judge juror lawyer witness prisoner inmate " +
         "captain pilot conductor driver navigator sailor mariner engineer mechanic machinist " +
         "welder technician operator architect coder developer scientist analyst researcher " +
-        "doctor nurse healer surgeon chef cook baker craftsman musician cellist violinist " +
+        "doctor nurse healer surgeon chef cook baker craftsman carpenter builder mason plumber " +
+        "electrician fisherman angler farmer rancher miner logger blacksmith musician cellist violinist " +
         "artist writer author poet teacher mentor student apprentice prodigy executive ceo " +
         "cfo director manager founder boss leader chief operative scout spy courier traveler " +
         "passenger hiker climber hunter fighter warrior soldier survivor hero protagonist"
@@ -282,7 +384,7 @@
         "intruder attacker assailant sniper captor pursuer hunter prosecutor"
       );
       addGroup(TAP_NOUN, 3, 0, 0, 5, 0, CAST_CREW,
-        "crew team unit squad platoon patrol group band troop company council board " +
+        "crew team unit squad platoon patrol police group band troop company council board " +
         "committee assembly crowd audience ensemble chorus staff workforce brigade"
       );
       addGroup(TAP_NOUN, 3, 0, 0, 5, TOPO_PURSUIT, CAST_RIVAL,
@@ -297,7 +399,8 @@
         "printer compass skiff craft boat train locomotive railcar coach vehicle truck car " +
         "bicycle ship shuttle aircraft drone submarine bell lantern lamp candle watch ring " +
         "coin medal locket letter notebook binder ledger folder crate box chest case trunk " +
-        "bag pack bottle cup mug glass plate bowl kettle pot pan gauntlet helmet coat foot mouse"
+        "bag pack bottle cup mug glass plate bowl kettle pot pan gauntlet helmet coat foot mouse " +
+        "nail screw rivet bolt plank timber beam claw hook shark whale wolf bear lion"
       );
       addGroup(TAP_NOUN, 3, 0, 0, 4, 0, 0,
         "target goal objective destination prize bounty treasure crown jewel artifact " +
@@ -325,7 +428,7 @@
       );
       addGroup(TAP_NOUN, 4, 0, 0, 3, TOPO_STEALTH, 0,
         "gesture nod wink feint decoy diversion ruse pretext ploy gambit shortcut detour " +
-        "bypass loophole gap slit crack crevice seam keyhole sidechannel undercut"
+        "bypass loophole gap slit crack crevice seam keyhole sidechannel undercut bend curve corner"
       );
 
       // NOUN 5: INCLINE (^) [6,4] — Sub 0: phase_incline, 1: pressure_incline, 2: load_incline, 3: thermal_incline
@@ -576,7 +679,11 @@
       addGroup(TAP_DUAL, 8, 13, 11, 0, 0, 0, "latch");
       addGroup(TAP_DUAL, 8, 15, 5, 2, TOPO_CLAMP, 0, "jam");
       addGroup(TAP_DUAL, 9, 15, 4, 0, TOPO_CLAMP, 0, "block seal");
-      addGroup(TAP_DUAL, 10, 15, 13, 0, TOPO_DRAIN, 0, "drain vent");
+      addGroup(TAP_DUAL, 10, 15, 13, 0, TOPO_DRAIN, 0, "drain vent", 2);
+      addGroup(TAP_DUAL, 4, 13, 6, 0, 0, 0, "wedge", 0);
+      addGroup(TAP_DUAL, 4, 12, 9, 3, 0, 0, "round", 3);
+      addGroup(TAP_DUAL, 5, 12, 3, 2, TOPO_HAZARD, 0, "flood", 3);
+      addGroup(TAP_VERB, 0, 12, 3, 3, TOPO_HAZARD | TOPO_CLAMP, 0, "terrorize menace threaten");
       addGroup(TAP_DUAL, 4, 13, 7, 3, TOPO_STEALTH, 0, "bypass");
       addGroup(TAP_DUAL, 4, 13, 8, 3, 0, 0, "probe");
       addGroup(TAP_DUAL, 5, 12, 10, 2, 0, 0, "load");
@@ -607,7 +714,12 @@
         "broad open closed sealed locked cramped spacious warm cool cold hot brief prolonged " +
         "final terminal initial early late sudden gradual permanent temporary equal " +
         "asymmetric balanced unbalanced opposite antiparallel parallel strict loose " +
-        "baseline nominal peak acute chronic fragile durable tactile tangible"
+        "baseline nominal peak acute chronic fragile durable tactile tangible " +
+        "fast slow small large big tiny huge vast tall short long deep shallow high low " +
+        "steep flat sharp blunt straight curved rough smooth hard soft stiff rigid flexible " +
+        "tight free stuck full empty old young new ancient modern fresh wet dry dark bright " +
+        "armed unarmed grizzled seasoned marine coastal urban rural wooden oak iron steel " +
+        "copper brass stone scrap spare concerted"
       );
 
       // ---- 7. PHATIC SOCIAL PULSES (Tap 5 -> Sub-Threshold Q=0 Drain) ----
@@ -615,6 +727,7 @@
         "hello hi hey greetings howdy welcome salutations thanks thank please okay ok " +
         "alright yes yeah yep sure cheers sorry pardon excuse bye goodbye farewell"
       );
+      loadingCore = false;
     }
 
     loadBuiltInCore();
@@ -636,7 +749,8 @@
       "of": 1, "on": 1, "in": 1, "at": 1, "by": 1, "with": 1, "from": 1, "into": 1,
       "onto": 1, "across": 1, "through": 1, "under": 1, "beneath": 1, "over": 1,
       "between": 1, "around": 1, "against": 1, "toward": 1, "towards": 1, "via": 1,
-      "for": 1, "without": 1, "inside": 1, "within": 1, "outside": 1, "along": 1
+      "for": 1, "without": 1, "inside": 1, "within": 1, "outside": 1, "along": 1,
+      "underneath": 1, "upon": 1, "throughout": 1, "amid": 1, "amidst": 1, "near": 1
     };
 
     var FINITE_AUX_NEXT = {
@@ -689,13 +803,19 @@
         var yStem = lw.slice(0, -3) + "y";
         if (stems[yStem] !== undefined) return { stem: yStem, code: stems[yStem], inflectedVerb: false, pluralNoun: true };
       }
+      // Check -s ("nodes"->"node", "planes"->"plane", "tapes"->"tape") BEFORE -es ("boxes"->"box", "watches"->"watch")
+      var sibilantEs = lw.length > 4 && /(?:shes|ches|xes|zes|sses)$/.test(lw);
+      if (!sibilantEs && lw.length > 3 && lw.slice(-1) === "s" && lw.slice(-2) !== "ss") {
+        var sStem0 = lw.slice(0, -1);
+        if (stems[sStem0] !== undefined) return { stem: sStem0, code: stems[sStem0], inflectedVerb: false, pluralNoun: true };
+      }
       if (lw.length > 4 && lw.slice(-2) === "es") {
         var esStem = lw.slice(0, -2);
         if (stems[esStem] !== undefined) return { stem: esStem, code: stems[esStem], inflectedVerb: false, pluralNoun: true };
       }
-      if (lw.length > 3 && lw.slice(-1) === "s" && lw.slice(-2) !== "ss") {
-        var sStem = lw.slice(0, -1);
-        if (stems[sStem] !== undefined) return { stem: sStem, code: stems[sStem], inflectedVerb: false, pluralNoun: true };
+      if (sibilantEs && lw.length > 3 && lw.slice(-1) === "s") {
+        var sStem1 = lw.slice(0, -1);
+        if (stems[sStem1] !== undefined) return { stem: sStem1, code: stems[sStem1], inflectedVerb: false, pluralNoun: true };
       }
       return { stem: lw, code: -1, inflectedVerb: false, pluralNoun: false };
     }
@@ -787,8 +907,10 @@
       var cLw = foldAscii(String(curLw || "").toLowerCase());
       var nLw = foldAscii(String(nextLw || "").toLowerCase());
 
-      // 1. Check 2-word Phrasal Verb lookahead first (when not preceded by determiner/possessive)
-      if (!opts.prevWasPoss && !DETERMINER_SET[pLw] && nLw) {
+      var inNP = Boolean(opts.inNounPhrase || opts.prevWasPoss || DETERMINER_SET[pLw] || (opts.hasPendingMod && !opts.passiveAux));
+
+      // 1. Check 2-word Phrasal Verb lookahead first (when not inside a determiner/modifier Noun Phrase)
+      if (!inNP && nLw) {
         var baseCur = resolveStem(cLw);
         var candStem = baseCur.stem || cLw;
         var phKey = candStem + "_" + nLw;
@@ -830,39 +952,48 @@
 
       var chooseVerb = (d.tap === TAP_VERB);
       if (d.tap === TAP_VERB) {
-        // Guard against nominalized verb after determiner ("the climb", "a run", "an open valley")
-        if ((DETERMINER_SET[pLw] || opts.prevWasPoss) && !res.inflectedVerb) {
+        // Guard against nominalized verb inside an active determiner/modifier Noun Phrase ("the climb", "a run", "an open valley")
+        if (inNP && !res.inflectedVerb) {
           return { matched: false };
         }
       } else if (d.tap === TAP_DUAL) {
         var nounVotes = 0;
         var verbVotes = 0;
+        if (inNP) nounVotes += 4;
         if (opts.prevWasPoss || DETERMINER_SET[pLw]) nounVotes += 3;
-        if (opts.hasPendingMod && !opts.passiveAux) nounVotes += 2;
-        if (PREP_NON_TO[pLw] && !res.inflectedVerb) nounVotes += 2;
-        if (FINITE_AUX_NEXT[nLw]) nounVotes += 2;
+        if (PREP_NON_TO[pLw] && !res.inflectedVerb) nounVotes += 3;
+        if (FINITE_AUX_NEXT[nLw] || opts.nextIsVerb) nounVotes += 3;
+        if (opts.clauseHasVerb && !MODAL_OR_INF_SET[pLw] && !opts.passiveAux && !res.inflectedVerb && !opts.afterConj) {
+          nounVotes += 2;
+        }
 
-        if (MODAL_OR_INF_SET[pLw]) verbVotes += 3;
-        if (opts.atClauseStart && !DETERMINER_SET[nLw]) verbVotes += 1;
-        if (DETERMINER_SET[nLw]) verbVotes += 2;
-        if (res.inflectedVerb && !DETERMINER_SET[pLw]) verbVotes += 2;
-        if (opts.subjectSeen && !opts.clauseHasVerb) verbVotes += 2;
+        if (MODAL_OR_INF_SET[pLw]) verbVotes += 5;
+        if (opts.atClauseStart && !DETERMINER_SET[nLw]) verbVotes += 2;
+        if (!inNP && (DETERMINER_SET[nLw] || opts.nextStartsArg)) verbVotes += 3;
+        if (res.inflectedVerb && !inNP) verbVotes += 3;
+        if (!inNP && opts.subjectSeen && !opts.clauseHasVerb && !PREP_NON_TO[pLw]) verbVotes += 3;
+        if (!inNP && opts.afterConj && (DETERMINER_SET[nLw] || opts.nextStartsArg || res.inflectedVerb)) verbVotes += 3;
 
         chooseVerb = (verbVotes > nounVotes);
       }
 
       if (chooseVerb && d.verbOp >= 11) {
+        var vSub = (d.tap === TAP_DUAL && dualVerbSub[res.stem] !== undefined)
+          ? dualVerbSub[res.stem]
+          : d.subRole;
         return {
           matched: true,
           consumedNext: false,
           kind: "verb",
           op: d.verbOp,
-          subRole: d.subRole,
-          label: subRoleLabel(d.verbOp, d.subRole),
+          subRole: vSub,
+          label: subRoleLabel(d.verbOp, vSub),
           motionId: d.motionId,
           topoMask: d.topoMask,
           castFlag: d.castFlag,
-          tap: TAP_VERB
+          tap: TAP_VERB,
+          pluralNoun: false,
+          inflectedVerb: Boolean(res.inflectedVerb)
         };
       }
 
@@ -876,7 +1007,9 @@
         motionId: d.motionId,
         topoMask: d.topoMask,
         castFlag: d.castFlag,
-        tap: TAP_NOUN
+        tap: TAP_NOUN,
+        pluralNoun: Boolean(res.pluralNoun),
+        inflectedVerb: Boolean(res.inflectedVerb)
       };
     }
 
@@ -891,8 +1024,18 @@
           var k = foldAscii(sKeys[i].toLowerCase().trim());
           var val = tableObj.stems[sKeys[i]];
           if (!k) continue;
-          stems[k] = typeof val === "number" ? (val | 0) : packDesc(val);
-          customOverlayCount++;
+          // Do not let WordNet verbal-noun gerunds ("writing", "running") shadow curated core verb stems
+          if (k.length > 4 && k.slice(-3) === "ing") {
+            var gBase = k.slice(0, -3);
+            if (coreLocked[gBase] || coreLocked[gBase + "e"] ||
+                (gBase.length > 2 && gBase.charAt(gBase.length - 1) === gBase.charAt(gBase.length - 2) && coreLocked[gBase.slice(0, -1)])) {
+              continue;
+            }
+          }
+          var specObj = typeof val === "number" ? unpackDesc(val | 0) : val;
+          var existed = stems[k] !== undefined;
+          mergeStemEntry(k, specObj, true);
+          if (!existed && stems[k] !== undefined) customOverlayCount++;
         }
       }
       if (tableObj.phrasals && typeof tableObj.phrasals === "object") {
@@ -952,6 +1095,8 @@
 
     function rebuildFromActiveAtlas() {
       stems = Object.create(null);
+      dualVerbSub = Object.create(null);
+      coreLocked = Object.create(null);
       phrasals = Object.create(null);
       irregulars = Object.create(null);
       customOverlayCount = 0;
@@ -1012,6 +1157,8 @@
         activeAtlas = null;
         enabledAtlasPacks = Object.create(null);
         stems = Object.create(null);
+        dualVerbSub = Object.create(null);
+        coreLocked = Object.create(null);
         phrasals = Object.create(null);
         irregulars = Object.create(null);
         customOverlayCount = 0;
@@ -1024,6 +1171,8 @@
       activeAtlas = null;
       enabledAtlasPacks = Object.create(null);
       stems = Object.create(null);
+      dualVerbSub = Object.create(null);
+      coreLocked = Object.create(null);
       phrasals = Object.create(null);
       irregulars = Object.create(null);
       customOverlayCount = 0;
@@ -1082,13 +1231,21 @@
         if (!ph.matched || !ph.consumedNext || ph.op !== 15 || ph.motionId !== 13) return false;
         if (!td.matched || !td.consumedNext || td.op !== 11 || td.motionId !== 1) return false;
 
-        // 3-token Dual N/V disambiguation & preserved verb stem ("open" not clobbered by TAP_MOD)
+        // 3-token Dual N/V disambiguation, lattice-joined homographs (record/board/bend), & dualVerbSub
         var asNoun = classifyInContext("the", "clamp", "of", {});
         var asVerb = classifyInContext("to", "clamp", "the", {});
         var impOpen = classifyInContext("", "open", "the", { atClauseStart: true });
+        var recObj = classifyInContext("writing", "records", "to", { clauseHasVerb: true });
+        var bendNP = classifyInContext("mountain", "bend", "while", { inNounPhrase: true });
+        var drainN = classifyInContext("open", "drain", "and", { inNounPhrase: true });
+        var drainV = classifyInContext("valves", "drain", "heat", { subjectSeen: true, clauseHasVerb: false, nextStartsArg: true });
         if (asNoun.kind !== "noun" || asNoun.op !== 4) return false;
         if (asVerb.kind !== "verb" || asVerb.op !== 15) return false;
         if (impOpen.kind !== "verb" || impOpen.op !== 13 || impOpen.subRole !== 3) return false;
+        if (recObj.kind !== "noun" || recObj.op !== 3) return false;
+        if (bendNP.kind !== "noun" || bendNP.op !== 4) return false;
+        if (drainN.kind !== "noun" || drainN.op !== 10 || drainN.subRole !== 0) return false;
+        if (drainV.kind !== "verb" || drainV.op !== 15 || drainV.subRole !== 2) return false;
 
         // Hyphenated compound & compositional prefix algebra ("spool-valve", "unweld", "deconstruct", "uncouple")
         var comp = classifyInContext("the", "spool-valve", "at", {});

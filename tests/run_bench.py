@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """
-run_bench.py — Unified 3-Gear DQF Verification & Regression Test Harness.
+run_bench.py — Unified 3-Tier / 3-Gear DQF Verification & Regression Test Harness.
 
-Gears:
-  Gear 1 (<50 ms) : Static Architectural & CSS/DOM-ID Gate (`tools/dqf_static_audit.py --check-css-dom`)
-  Gear 2 (~1.2 s) : SISO Brick Seams & `@dqf/prng-weyl` Property Fuzzer (`tests/verify_siso_bricks.js`)
-                    (`--fast` or `--brick=<id>` for rapid inner-loop; default/`--full` for all 12 suites)
-  Gear 3 (~1.5 s) : Real Headless Chromium `file://` Boot & Mobile `390x844` Bounding-Box Gate
-                    (`tests/verify_ui_headless.py`; skipped in `--fast` unless `--with-ui` is passed)
+Verification Cadence Tiers:
+  Tier 1 (`--changed`, ~300 ms) : Per-edit incremental SISO check — audits only git-modified
+                                  files and runs `.verify()` + seam smoke checks only on
+                                  modified `src/*.js` SISO bricks and their direct dependents.
+  Tier 2 (`--fast`, ~1.2 s)     : Pre-commit checkpoint — audits all repo files, runs all 18/18
+                                  SISO brick `.verify()` hooks, 25/25 structural boundary 1-bit
+                                  wire heals across all 5 rails, and 128 Weyl property fuzz trials.
+  Tier 3 (`--full`, default)    : PR offboarding & release seal — exhaustive 6,016/6,016 1-bit
+                                  wire sweep, 2,762 L02 preimages, AN-01..AN-03 2048-bit proofs,
+                                  and Gear-3 headless mobile/desktop Chromium geometry gate.
 
 Invariants (`dqf_static_audit.py` CORE+UI STRICT):
   BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, ExternalDeps == 0.
@@ -20,9 +24,29 @@ import pathlib
 import subprocess
 import sys
 import time
-from typing import List
+from typing import Dict, List, Set, Tuple
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+# Direct downstream SISO dependency map for incremental `--changed` verification
+SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
+    "siso_bus.js": ("z2", "l02", "wire_ecc", "domain_skin"),
+    "z2_alu.js": ("z2", "l02", "pll", "lattice"),
+    "prng_weyl.js": ("prng_weyl", "bare_prose"),
+    "zint_wasm.js": ("zint", "nafrho", "l02", "wire_ecc", "prime"),
+    "nafrho.js": ("nafrho", "wire_ecc", "prime"),
+    "l02_tape.js": ("l02", "wire_ecc", "bare_prose"),
+    "lattice_cover.js": ("lattice",),
+    "vec_expr.js": ("vec_expr",),
+    "pll_stencil.js": ("pll", "bare_prose"),
+    "lz62_bundle.js": ("lz62", "kinematic_lexicon", "wire_ecc"),
+    "kinematic_lexicon.js": ("kinematic_lexicon", "bare_prose", "wire_ecc"),
+    "bare_prose.js": ("bare_prose", "wire_ecc"),
+    "domain_skin.js": ("domain_skin", "wire_ecc"),
+    "wire_ecc.js": ("wire_ecc",),
+    "prime_kernel.js": ("prime",),
+    "ui_studio.js": ("ui_studio", "domain_skin"),
+}
 
 
 def run_step(label: str, cmd: List[str]) -> int:
@@ -35,18 +59,67 @@ def run_step(label: str, cmd: List[str]) -> int:
     return 0
 
 
-def main(argv: List[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run the 3-Gear DQF Verification & Regression Test Bench.")
-    parser.add_argument("--fast", action="store_true", help="Fast inner-loop check (Gear 1 + Gear 2 --fast, ~1.3 s)")
-    parser.add_argument("--brick", type=str, default="", help="Targeted single-brick check (e.g. --brick=lexicon, ~300 ms)")
-    parser.add_argument("--with-ui", action="store_true", help="Also run Gear 3 headless mobile/desktop browser check in --fast mode")
-    parser.add_argument("--all-sandboxes", action="store_true", help="Include all dqf-research/web/*.html sandboxes in Gear 3")
-    args = parser.parse_args(argv)
+def detect_git_changed() -> Tuple[List[str], List[str]]:
+    """Returns (touched_audit_files, impacted_brick_tokens) across dqf-private & sibling dqf-research."""
+    audit_files: List[str] = []
+    seen_paths: Set[str] = set()
+    bricks: List[str] = []
+    seen_bricks: Set[str] = set()
 
-    t_start = int(time.monotonic_ns() // 1000000)
+    def add_brick(tok: str) -> None:
+        if tok not in seen_bricks:
+            seen_bricks.add(tok)
+            bricks.append(tok)
 
-    # Gear 1: Static CORE+UI STRICT + CSS Float + DOM-ID Audit
-    audit_targets: List[str] = [
+    roots = [REPO_ROOT]
+    sib_research = REPO_ROOT.parent / "dqf-research"
+    if sib_research.is_dir():
+        roots.append(sib_research)
+
+    for root in roots:
+        proc = subprocess.run(
+            ["git", "-C", str(root), "status", "--porcelain"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            continue
+        for raw_ln in proc.stdout.splitlines():
+            if len(raw_ln) < 4:
+                continue
+            rel = raw_ln[3:].strip()
+            if " -> " in rel:
+                rel = rel.split(" -> ", 1)[1].strip()
+            rel = rel.strip('"')
+            fpath = (root / rel).resolve()
+            if not fpath.is_file():
+                continue
+            ext = fpath.suffix.lower()
+            if ext in {".js", ".py", ".html"}:
+                fstr = str(fpath)
+                if fstr not in seen_paths:
+                    seen_paths.add(fstr)
+                    audit_files.append(fstr)
+            if fpath.parent.name == "src" and fpath.name in SISO_IMPACT_MAP:
+                for b_tok in SISO_IMPACT_MAP[fpath.name]:
+                    add_brick(b_tok)
+            elif "rosetta" in fpath.name.lower():
+                add_brick("domain_skin")
+                add_brick("wire_ecc")
+            elif "an03" in fpath.name.lower():
+                add_brick("prime")
+            elif "an01" in fpath.name.lower() or "an02" in fpath.name.lower():
+                add_brick("pll")
+
+    if not bricks and audit_files:
+        add_brick("z2")
+        add_brick("domain_skin")
+    return audit_files, bricks
+
+
+def default_audit_targets() -> List[str]:
+    targets: List[str] = [
         str(REPO_ROOT / "src"),
         str(REPO_ROOT / "tools"),
         str(REPO_ROOT / "tests"),
@@ -57,9 +130,33 @@ def main(argv: List[str] | None = None) -> int:
         REPO_ROOT.parent / "dqf-research" / "web" / "rosetta_solver.html",
     ]:
         if ro_cand.is_file():
-            audit_targets.append(str(ro_cand))
+            targets.append(str(ro_cand))
             break
+    return targets
 
+
+def main(argv: List[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Run the 3-Tier / 3-Gear DQF Verification & Regression Test Bench.")
+    parser.add_argument("--changed", action="store_true", help="Tier 1 (~300 ms): audit & verify only git-modified files and impacted SISO bricks")
+    parser.add_argument("--fast", action="store_true", help="Tier 2 (~1.2 s): whole-repo audit + all 18 SISO bricks + 5-rail boundary heals")
+    parser.add_argument("--full", action="store_true", help="Tier 3 (~50 s): full PR offboarding exhaustive 6,016-bit wire sweep + AN-01..03 + UI")
+    parser.add_argument("--brick", type=str, default="", help="Targeted single/comma-separated brick check (e.g. --brick=domain_skin,wire_ecc)")
+    parser.add_argument("--with-ui", action="store_true", help="Also run Gear 3 headless mobile/desktop browser check in --changed/--fast mode")
+    parser.add_argument("--all-sandboxes", action="store_true", help="Include all dqf-research/web/*.html sandboxes in Gear 3")
+    args = parser.parse_args(argv)
+
+    t_start = int(time.monotonic_ns() // 1000000)
+
+    brick_arg = args.brick.strip()
+    if args.changed and not args.full:
+        changed_files, changed_bricks = detect_git_changed()
+        audit_targets = changed_files if changed_files else [str(REPO_ROOT / "src")]
+        if not brick_arg:
+            brick_arg = ",".join(changed_bricks) if changed_bricks else "z2"
+    else:
+        audit_targets = default_audit_targets()
+
+    # Gear 1: Static CORE+UI STRICT + CSS Float + DOM-ID Audit
     rc = run_step(
         "Gear 1 (Static CORE+UI STRICT + CSS + DOM-ID Gate)",
         [sys.executable, str(REPO_ROOT / "tools" / "dqf_static_audit.py"), "--check-css-dom", *audit_targets],
@@ -67,18 +164,19 @@ def main(argv: List[str] | None = None) -> int:
     if rc != 0:
         return rc
 
-    # Gear 2: Node SISO Bricks + @dqf/prng-weyl Property Fuzzer
+    # Gear 2: Node SISO Bricks + Seam / Fuzzer Verification
     node_cmd = ["node", str(REPO_ROOT / "tests" / "verify_siso_bricks.js")]
-    if args.brick:
-        node_cmd.append(f"--brick={args.brick}")
-    elif args.fast:
+    if brick_arg:
+        node_cmd.append(f"--brick={brick_arg}")
+    elif args.fast and not args.full:
         node_cmd.append("--fast")
-    rc = run_step("Gear 2 (SISO Seams & @dqf/prng-weyl Property Fuzzer)", node_cmd)
+    rc = run_step("Gear 2 (SISO Seams & Property Verification)", node_cmd)
     if rc != 0:
         return rc
 
     # Gear 3: Headless Chromium file:// & Mobile 390x844 Geometry Gate
-    if (not args.fast and not args.brick) or args.with_ui:
+    run_ui = args.with_ui or (not args.fast and not args.changed and not brick_arg)
+    if run_ui:
         ui_cmd = [sys.executable, str(REPO_ROOT / "tests" / "verify_ui_headless.py")]
         if args.all_sandboxes:
             ui_cmd.append("--all-sandboxes")
@@ -86,11 +184,15 @@ def main(argv: List[str] | None = None) -> int:
         if rc != 0:
             return rc
 
-    total_ms = int(time.monotonic_ns() // 1000000) - t_start
-    mode_lbl = f"brick={args.brick}" if args.brick else ("FAST" if args.fast else "FULL 3-GEAR")
-    print(f"[DQF BENCH ALL PASS] Mode={mode_lbl} completed cleanly in {total_ms} ms.")
+    dt_total = int(time.monotonic_ns() // 1000000) - t_start
+    mode_lbl = (
+        f"CHANGED({brick_arg})"
+        if (args.changed and not args.full)
+        else (f"brick={brick_arg}" if brick_arg else ("FAST" if (args.fast and not args.full) else "FULL"))
+    )
+    print(f"[DQF BENCH ALL PASS] Mode={mode_lbl} completed cleanly in {dt_total} ms.")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

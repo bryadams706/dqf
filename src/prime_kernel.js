@@ -595,6 +595,7 @@
       }
       if (hdr === 0x30) {
         var xbC = targetBits, stC = tStep;
+        if (xbC < 2 || xbC > 4096) throw new Error("Out-of-cone Phi24 xb");
         var XC = zShl1(xbC - 1).add(2 + stC * 2);
         var x2C = XC.sqr(), x3C = x2C.mul(XC), x4C = x2C.sqr(), phiC = x4C.sqr().sub(x4C).add(Z1);
         var aC = x4C.add(x2C).add(Z1), bC = x3C.add(XC);
@@ -603,8 +604,10 @@
       }
       if (hdr === 0x31 || hdr === 0x34 || hdr === 0x35) {
         var mSol = (hdr === 0x31) ? 0 : ((hdr === 0x34) ? 4 : 6);
+        var maxExpS = 4096 >> mSol;
         var kBase = (hdr === 0x31) ? 513 : 3;
         var aExpS = targetBits, stS = tStep;
+        if (aExpS < 1 || aExpS > maxExpS) throw new Error("Out-of-cone Solinas aExp");
         var kValS = kBase + 2 * stS;
         var YSol = zFromNum(kValS).shl(aExpS);
         for (var sqS = 0; sqS < mSol; sqS++) YSol = YSol.sqr();
@@ -615,7 +618,9 @@
       }
       if (hdr === 0x32 || hdr === 0x33) {
         var mLvlT = (hdr === 0x32) ? 4 : 6;
+        var maxPowT = 4096 >> mLvlT;
         var aPowT = targetBits, stT = tStep;
+        if (aPowT < 1 || aPowT > maxPowT) throw new Error("Out-of-cone Cyclotomic aPow");
         var YT = zShl1(aPowT).add(2 + stT * 2);
         for (var sqT = 0; sqT < mLvlT; sqT++) YT = YT.sqr();
         var y2T = YT.sqr(), y3T = y2T.mul(YT), y4T = y2T.sqr(), phiT = y4T.sqr().sub(y4T).add(Z1);
@@ -796,7 +801,8 @@
     }
 
     function healSisoWireBlob(rawBytes) {
-      for (var s0 = 0; s0 < 16; s0++) {
+      var s0Max = (rawBytes.length >= 3 && rawBytes[2] >= 0x20) ? 1 : 16;
+      for (var s0 = 0; s0 < s0Max; s0++) {
         try {
           var d0 = decodeDescriptor(rawBytes, s0);
           if (certifyPrime(d0.prime, d0.targetBits >= 4096)) return { healedBytes: new Uint8Array(rawBytes), decoded: d0, flippedByte: -1, flippedBit: -1 };
@@ -806,6 +812,7 @@
         for (var bIdx = 0; bIdx < rawBytes.length; bIdx++) {
           for (var bit = 0; bit < 8; bit++) {
             var trial = new Uint8Array(rawBytes); trial[bIdx] ^= (1 << bit);
+            if (sTry > 0 && trial.length >= 3 && trial[2] >= 0x20) continue;
             try {
               var dec = decodeDescriptor(trial, sTry), pBits = dec.prime.bitLength();
               var isKs = ((trial[2] >> 4) & 1) === 1;

@@ -22,6 +22,7 @@ const { install_pll_stencil } = require(path.join(ROOT, "src/pll_stencil.js"));
 const { install_lz62_bundle } = require(path.join(ROOT, "src/lz62_bundle.js"));
 const { install_kinematic_lexicon } = require(path.join(ROOT, "src/kinematic_lexicon.js"));
 const { install_bare_prose } = require(path.join(ROOT, "src/bare_prose.js"));
+const { install_domain_skin } = require(path.join(ROOT, "src/domain_skin.js"));
 const { install_wire_ecc } = require(path.join(ROOT, "src/wire_ecc.js"));
 const { install_prime_kernel } = require(path.join(ROOT, "src/prime_kernel.js"));
 const { install_ui_studio } = require(path.join(ROOT, "src/ui_studio.js"));
@@ -44,7 +45,7 @@ for (let ai = 0; ai < CLI_ARGS.length; ai++) {
 const BENCH_T0 = Date.now();
 
 // ---- 1. Lightweight 53-Bit-Only Assembly (NO zint_wasm attached!) ----
-const D53 = createDQF([install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_kinematic_lexicon, install_bare_prose, install_ui_studio]);
+const D53 = createDQF([install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_kinematic_lexicon, install_bare_prose, install_domain_skin, install_ui_studio]);
 const v53 = D53.verifyAll();
 assert(v53.allOk, "53-bit lightweight brick suite failed: " + JSON.stringify(v53));
 
@@ -79,6 +80,7 @@ const DFull = createDQF([
   install_lz62_bundle,
   install_kinematic_lexicon,
   install_bare_prose,
+  install_domain_skin,
   install_wire_ecc,
   install_prime_kernel,
   install_ui_studio
@@ -90,9 +92,27 @@ assert(vFull.allOk, "Full SISO brick suite failed: " + JSON.stringify(vFull));
 const bigNorm = DFull.z2.norm([94906266, 1]);
 assert(bigNorm.toString(10) === "9007199326062754", "Auto-promotion above 94,906,265 failed: " + bigNorm.toString(10));
 if (BRICK_FILTER) {
-  const matched = vFull.results.filter((r) => r.id.toLowerCase().includes(BRICK_FILTER));
-  assert(matched.length > 0, "No registered SISO brick matched --brick=" + BRICK_FILTER);
+  const tokens = BRICK_FILTER.split(",").map((s) => s.trim()).filter(Boolean);
+  const matched = [];
+  for (const tok of tokens) {
+    const hits = vFull.results.filter((r) => r.id.toLowerCase().includes(tok));
+    assert(hits.length > 0, "No registered SISO brick matched --brick token: " + tok);
+    for (const h of hits) {
+      if (!matched.some((m) => m.id === h.id)) matched.push(h);
+    }
+  }
   for (const m of matched) assert(m.ok, "Brick " + m.id + " failed: " + m.error);
+  // Fast 5-boundary-bit wire smoke check whenever wire/lexicon/bare/skin/nafrho/l02 seams are targeted
+  if (matched.some((m) => /wire|lexicon|bare|skin|nafrho|l02/.test(m.id))) {
+    const quickEnc = DFull.wire.encodeTextToRosetta("Open the oblique bypass valve to bleed excess heat.", "kinematic_uleb");
+    const qClean = DFull.wire.hexToBytes(quickEnc.hexWire);
+    for (const bIdx of [0, 1, 3, Math.min(4, qClean.length - 1), qClean.length - 1]) {
+      const qBad = Uint8Array.from(qClean);
+      qBad[bIdx] ^= 2;
+      const qHealed = DFull.wire.healWireBytes(qBad);
+      assert(!qHealed.alreadyValid && DFull.wire.bytesToHex(qHealed.healedBytes) === DFull.wire.bytesToHex(qClean), "Targeted boundary wire heal failed at byte " + bIdx);
+    }
+  }
   console.log("[TARGETED BRICK PASS] " + matched.map((m) => m.id).join(", ") + " (" + (Date.now() - BENCH_T0) + " ms)");
   process.exit(0);
 }
@@ -188,8 +208,18 @@ for (const mode of ["syracuse_gate", "kinematic_uleb", "kinematic_text", "bare_p
   const enc = DFull.wire.encodeTextToRosetta(spec, mode);
   const cleanBytes = DFull.wire.hexToBytes(enc.hexWire);
   const totalBits = cleanBytes.length * 8;
-  const bitStride = FAST_MODE ? Math.max(1, Math.trunc(totalBits / 8)) : 1;
-  for (let bitPos = 0; bitPos < totalBits; bitPos += bitStride) {
+  // In --fast mode, probe the 5 distinct frame boundaries (Header, Tag16, Flags, ULEB128 Track, Tail Payload);
+  // in --full offboarding mode, sweep all 6,016 bits exhaustively.
+  const bitPositions = [];
+  if (FAST_MODE) {
+    const candBits = [3, 11, 26, 37, Math.max(0, totalBits - 5)];
+    for (const bp of candBits) {
+      if (bp < totalBits && !bitPositions.includes(bp)) bitPositions.push(bp);
+    }
+  } else {
+    for (let bp = 0; bp < totalBits; bp++) bitPositions.push(bp);
+  }
+  for (const bitPos of bitPositions) {
     const b = bitPos >>> 3;
     const bit = 7 - (bitPos & 7);
     const bad = Uint8Array.from(cleanBytes);
@@ -216,6 +246,40 @@ assert(
   gateSpec.stream.dualNibble === false &&
   gateSpec.stream.phaseVerified === true,
   "Dual-nibble 2(mod 4) vs legacy 1(mod 4) kinematic stream parity failed: " + JSON.stringify(dualSpec.stream)
+);
+
+// Verify @dqf/domain-skin 7-vocabulary bijection & Rosetta ingress noun-phrase / homograph peel
+const skinPipe = DFull.pipe("test.domain_skin_codec", [DFull.skin]);
+assert(skinPipe.trace({ cat: 0, id: 4, sub: 2, skin: "mech" }).ok, "dqf.domain_skin op/sub trace failed");
+assert(skinPipe.trace({ cat: 1, id: 14, sub: 0, skin: "simple" }).ok, "dqf.domain_skin term trace failed");
+const peelValve = DFull.wire.encodeTextToRosetta(
+  "When chamber pressure climbs toward the normal-incidence ceiling, open the oblique pilot bypass valve to bleed excess heat back to baseline equilibrium.",
+  "kinematic_uleb"
+);
+assert(
+  peelValve.kinematicText.includes("to DIVERGE becklin") &&
+  peelValve.formatInSkin("mech").includes("[bypass-valve /] BLEED-OFF [heat-exhaust $]") &&
+  peelValve.formatInSkin("simple").includes("[flow-helper /] DRAIN-OFF [waste-heat $]") &&
+  peelValve.formatInSkin("ece").includes("[bus-transceiver /] SHUNT-DRAIN [thermal-via $]"),
+  "Root -eed verb ('to bleed') or 7-skin stream projection failed: " + peelValve.kinematicText
+);
+const peelHomographs = DFull.wire.encodeTextToRosetta(
+  "The fast train rounds the mountain bend while rain floods the open drain and guards block the iron bridge.",
+  "kinematic_uleb"
+);
+assert(
+  peelHomographs.kinematicText === "anchor TORQUE wedge while spectrum TORQUE becklin and interface DIVERGE gradient.",
+  "Homograph & noun-phrase span peel regression: " + peelHomographs.kinematicText
+);
+const peelNodes = DFull.wire.encodeTextToRosetta(
+  "Validate incoming API payloads before writing records to storage; if throughput exceeds the limit, shed non-critical telemetry and queue retries while two asynchronous nodes exchange nonces.",
+  "kinematic_uleb"
+);
+assert(
+  peelNodes.kinematicText.includes("TORQUE anchor to anchor") &&
+  peelNodes.kinematicText.includes("DIVERGE spectrum and DAMPER lattice") &&
+  peelNodes.nouns.some((n) => n.src.includes("nodes") && n.role === "state_anchor"),
+  "Gerund ('writing records'), comma-imperative ('shed/queue'), or -s/-es stemmer ('nodes') regression: " + peelNodes.kinematicText
 );
 const bpJules = DFull.wire.encodeTextToRosetta(
   "Jules's intense 25:17 declaration in Zurich before executing $1400 target Marcus, blending pulp justice with menace: The path is beset on all sides.",
