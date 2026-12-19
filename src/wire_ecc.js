@@ -441,12 +441,13 @@
     };
     var KEPT_PREPS = {
       "of":1,"on":1,"in":1,"at":1,"by":1,"with":1,"from":1,"into":1,"onto":1,"across":1,"through":1,
-      "under":1,"beneath":1,"over":1,"between":1,"around":1,"against":1,"toward":1,"towards":1,"via":1,"for":1,"to":1
+      "under":1,"underneath":1,"beneath":1,"over":1,"between":1,"around":1,"against":1,"toward":1,"towards":1,
+      "via":1,"for":1,"to":1,"upon":1,"throughout":1,"amid":1,"amidst":1,"near":1
     };
     var CONNECTORS = {
       "to":1,"into":1,"onto":1,"from":1,"at":1,"in":1,"on":1,"by":1,"for":1,"with":1,"via":1,"about":1,
-      "across":1,"through":1,"under":1,"beneath":1,"over":1,"above":1,"below":1,"between":1,"around":1,"against":1,"among":1,
-      "within":1,"inside":1,"outside":1,"behind":1,"beside":1,"along":1,"alongside":1,"during":1,"since":1,
+      "across":1,"through":1,"under":1,"underneath":1,"beneath":1,"over":1,"above":1,"below":1,"between":1,"around":1,"against":1,"among":1,
+      "within":1,"inside":1,"outside":1,"behind":1,"beside":1,"along":1,"alongside":1,"during":1,"since":1,"upon":1,"throughout":1,"amid":1,"amidst":1,"near":1,
       "toward":1,"towards":1,"while":1,"although":1,"though":1,"instead":1,"than":1,
       "then":1,"and":1,"or":1,"but":1,"so":1,"that":1,"because":1,"as":1,"the":1,"a":1,"an":1,
       "this":1,"these":1,"those":1,"its":1,"their":1,"theirs":1,"our":1,"ours":1,"your":1,"yours":1,"my":1,"mine":1,
@@ -468,7 +469,49 @@
       "nine":1,"ten":1,"first":1,"second":1,"third":1
     };
 
-    function isNextWordHeadNoun(rawWords, idx, curOrig) {
+    var IRREG_PARTICIPLES = {
+      "bent":1,"broken":1,"lost":1,"stolen":1,"frozen":1,"woven":1,"torn":1,"worn":1,
+      "hidden":1,"written":1,"driven":1,"fallen":1,"sworn":1,"shaken":1,"taken":1,"drawn":1
+    };
+
+    function hasFiniteVerbAheadInClause(rawWords, startIdx) {
+      var Lex = DQF.lexicon;
+      for (var j = startIdx; j < rawWords.length && j <= startIdx + 7; j++) {
+        var tok = rawWords[j];
+        var p = peelPossessive(stripPunct(tok));
+        var nlw = p.stem.toLowerCase();
+        if (nlw) {
+          if (nlw === "is" || nlw === "are" || nlw === "was" || nlw === "were" ||
+              nlw === "has" || nlw === "have" || nlw === "had" || nlw === "can" ||
+              nlw === "will" || nlw === "shall" || nlw === "must" || nlw === "should" ||
+              nlw === "may" || nlw === "might" || nlw === "could" || nlw === "would" ||
+              nlw === "do" || nlw === "does" || nlw === "did") {
+            return true;
+          }
+          if (!CONNECTORS[nlw] && !COND_WORDS[nlw] && !NEG_WORDS[nlw] && !WH_WORDS[nlw]) {
+            if (Lex) {
+              var lr = Lex.resolveCompositional(nlw);
+              if (lr.code >= 0) {
+                var ld = Lex.decode(lr.code);
+                if (ld.tap === Lex.TAP_VERB) return true;
+                if (ld.tap === Lex.TAP_DUAL) {
+                  var prevTok = j > 0 ? peelPossessive(stripPunct(rawWords[j - 1])).stem.toLowerCase() : "";
+                  var nxtTok = (j + 1 < rawWords.length) ? peelPossessive(stripPunct(rawWords[j + 1])).stem.toLowerCase() : "";
+                  if (!DETERMINERS[prevTok] && (DETERMINERS[nxtTok] || lr.inflectedVerb || lr.pluralNoun)) return true;
+                }
+              }
+            } else if (VERB_LEX[nlw]) {
+              return true;
+            }
+          }
+        }
+        if (/[,.;:!?][\x22\x27\u201D\u2019)]*$/.test(tok)) return false;
+      }
+      return false;
+    }
+
+    function isNextWordHeadNoun(rawWords, idx, curOrig, curIsPlural, clauseHasVerb, activePrep) {
+      if (curIsPlural) return false;
       if (/[,.;:!?][\x22\x27\u201D\u2019)]*$/.test(curOrig)) return false;
       if (idx + 1 >= rawWords.length) return false;
       var nxtOrig = rawWords[idx + 1];
@@ -477,7 +520,25 @@
       var nlw = nxtPeel.stem.toLowerCase();
       if (!nlw || CONNECTORS[nlw] || NEG_WORDS[nlw] || COND_WORDS[nlw] || WH_WORDS[nlw] || COLLAB_WORDS[nlw]) return false;
       if (isLikelyAdjectiveOrAdverb(nlw)) return false;
-      // Only treat current noun as adjunct if next word is an explicit lexicon noun (or plural of one) and not a gerund/ed-verb
+
+      var Lex = DQF.lexicon;
+      if (Lex) {
+        var nRes = Lex.resolveCompositional(nlw);
+        if (nRes.code >= 0) {
+          var nd = Lex.decode(nRes.code);
+          if (nd.tap === Lex.TAP_MOD || nd.tap === Lex.TAP_PHATIC || nd.tap === Lex.TAP_CONN) return false;
+          if (nd.tap === Lex.TAP_VERB || nRes.inflectedVerb) return false;
+          if (!clauseHasVerb && !activePrep && nd.tap === Lex.TAP_DUAL) {
+            var nxtHasBrk = /[,.;:!?][\x22\x27\u201D\u2019)]*$/.test(nxtOrig);
+            var afterLw = (!nxtHasBrk && idx + 2 < rawWords.length)
+              ? peelPossessive(stripPunct(rawWords[idx + 2])).stem.toLowerCase()
+              : "";
+            if (afterLw && (DETERMINERS[afterLw] || COLLAB_WORDS[afterLw])) return false;
+            if (nRes.pluralNoun && !hasFiniteVerbAheadInClause(rawWords, idx + 2)) return false;
+          }
+          return nd.nounOp >= 1;
+        }
+      }
       if (lookupNounLex(nlw)) return true;
       return false;
     }
@@ -495,6 +556,13 @@
     function isLikelyAdjectiveOrAdverb(lw) {
       if (/^\d+$/.test(lw)) return true;
       if (MODIFIERS[lw]) return true;
+      if (DQF.lexicon) {
+        var lr = DQF.lexicon.resolveCompositional(lw);
+        if (lr.code >= 0) {
+          var ld = DQF.lexicon.decode(lr.code);
+          return ld.tap === DQF.lexicon.TAP_MOD;
+        }
+      }
       if (NOUN_LEX[lw] || VERB_LEX[lw] || CONNECTORS[lw]) return false;
       if (lw.indexOf("-") > 0 && /^(?:quasi|pseudo|semi|multi|non|anti|pre|post|sub|hyper|ultra|self|cross|co)-/.test(lw)) return true;
       if (lw.length >= 6 && /(?:ical|ious|eous|able|ible|less|like)$/.test(lw)) return true;
@@ -505,14 +573,35 @@
     }
 
     function hasFollowingNominalHead(rawWords, idx) {
-      for (var j = idx + 1; j < rawWords.length && j <= idx + 3; j++) {
+      var Lex = DQF.lexicon;
+      for (var j = idx + 1; j < rawWords.length && j <= idx + 4; j++) {
         var tok = rawWords[j];
+        var hasBrk = /[,.;:!?][\x22\x27\u201D\u2019)]*$/.test(tok);
         var p = peelPossessive(stripPunct(tok));
         var nlw = p.stem.toLowerCase();
-        if (!nlw) continue;
-        if (CONNECTORS[nlw] || COND_WORDS[nlw] || NEG_WORDS[nlw] || WH_WORDS[nlw]) return false;
-        if (!isLikelyAdjectiveOrAdverb(nlw) || /[.;:!?][\x22\x27\u201D\u2019)]*$/.test(tok)) return true;
-        if (/[.;:!?][\x22\x27\u201D\u2019)]*$/.test(tok)) return false;
+        if (!nlw) {
+          if (hasBrk) return false;
+          continue;
+        }
+        if (CONNECTORS[nlw] || COND_WORDS[nlw] || NEG_WORDS[nlw] || WH_WORDS[nlw] || COLLAB_WORDS[nlw]) return false;
+        if (Lex) {
+          var lr = Lex.resolveCompositional(nlw);
+          if (lr.code >= 0) {
+            var ld = Lex.decode(lr.code);
+            if (ld.tap === Lex.TAP_MOD) {
+              if (hasBrk) return false;
+              continue;
+            }
+            if (ld.tap === Lex.TAP_PHATIC || ld.tap === Lex.TAP_CONN) return false;
+            if (ld.tap === Lex.TAP_VERB) {
+              if (!hasBrk && lr.inflectedVerb && nlw.slice(-2) === "ed" && j < idx + 4) continue;
+              return false;
+            }
+            return true;
+          }
+        }
+        if (!isLikelyAdjectiveOrAdverb(nlw)) return true;
+        if (hasBrk) return false;
       }
       return false;
     }
@@ -711,7 +800,7 @@
       var visualTokens = [], nouns = [], verbs = [], seq = [];
       var skinCnt = 0, connCnt = 0, modCnt = 0, kernCnt = 0;
       var prevLw = "", prevWasPoss = false, activePrep = "", activeConj = "", lastVerbOp = 0, pendingMod = [];
-      var atClauseStart = true, clauseHasVerb = false, subjectSeen = false;
+      var atClauseStart = true, clauseHasVerb = false, subjectSeen = false, inDetNP = false, afterConj = false, inCondSubClause = false;
 
       for (var i = 0; i < rawWords.length; i++) {
         var orig = rawWords[i];
@@ -724,7 +813,7 @@
         var isPoss = peeled.poss;
         var lw = w.toLowerCase();
         if (!w) {
-          if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; prevWasPoss = false; activeConj = ""; clauseHasVerb = false; subjectSeen = false; atClauseStart = true; }
+          if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; prevWasPoss = false; activeConj = ""; clauseHasVerb = false; subjectSeen = false; inDetNP = false; afterConj = false; atClauseStart = true; }
           continue;
         }
 
@@ -734,7 +823,7 @@
           visualTokens.push({ raw: orig, role: "speech", tag: "DIVERGE: " + nLbl + " [-]" });
           verbs.push({ src: stripped, kin: "diverge", role: nLbl, subRole: 1, sym: "-", gen: "(-7,5)" });
           seq.push({ op: 15, subRole: 1, kind: "verb", kin: "diverge", label: nLbl, src: stripped, sym: "-", prep: activePrep, conj: activeConj, speech: true, word: lw });
-          activePrep = ""; activeConj = "";
+          activePrep = ""; activeConj = ""; inDetNP = false; afterConj = false;
           prevLw = lw; prevWasPoss = false; atClauseStart = false;
           if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; clauseHasVerb = false; subjectSeen = false; atClauseStart = true; }
           continue;
@@ -745,8 +834,8 @@
           visualTokens.push({ raw: orig, role: "speech", tag: "INTERFACE: " + cLbl + " [|]" });
           nouns.push({ src: stripped, kin: "interface", role: cLbl, subRole: 3, sym: "|", gen: "(12,8)" });
           seq.push({ op: 9, subRole: 3, kind: "noun", kin: "interface", label: cLbl, src: stripped, sym: "|", prep: lw, conj: activeConj, speech: true, word: lw });
-          prevLw = ""; prevWasPoss = false; activePrep = ""; activeConj = ""; pendingMod = []; clauseHasVerb = false; subjectSeen = false; atClauseStart = false;
-          if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); atClauseStart = true; }
+          prevLw = ""; prevWasPoss = false; activePrep = ""; activeConj = ""; pendingMod = []; clauseHasVerb = false; subjectSeen = false; inDetNP = false; afterConj = false; inCondSubClause = true; atClauseStart = false;
+          if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); inCondSubClause = false; atClauseStart = true; }
           continue;
         }
         if (keepSpeech && WH_WORDS[lw]) {
@@ -754,7 +843,7 @@
           visualTokens.push({ raw: orig, role: "speech", tag: "DAMPER: query_" + lw + " [?]" });
           verbs.push({ src: stripped, kin: "damper", role: "query_" + lw, subRole: 5, sym: "?", gen: "(-4,3)" });
           seq.push({ op: 14, subRole: 5, kind: "verb", kin: "damper", label: "damper_query", src: stripped, sym: "?", prep: "", conj: activeConj, speech: true, word: lw });
-          activeConj = ""; prevLw = lw; prevWasPoss = false; atClauseStart = false;
+          activeConj = ""; inDetNP = false; afterConj = false; prevLw = lw; prevWasPoss = false; atClauseStart = false;
           continue;
         }
         if (keepSpeech && COLLAB_WORDS[lw]) {
@@ -763,22 +852,53 @@
           visualTokens.push({ raw: orig, role: "speech", tag: "ANCHOR: " + agLbl + " [@]" });
           nouns.push({ src: stripped, kin: "anchor", role: agLbl, subRole: 1, sym: "@", gen: "(17,12)" });
           seq.push({ op: 3, subRole: 1, kind: "noun", kin: "anchor", label: agLbl, src: stripped, sym: "@", prep: "", conj: activeConj, agency: true });
-          subjectSeen = true; activeConj = ""; prevLw = lw; prevWasPoss = false; atClauseStart = false;
+          subjectSeen = true; inDetNP = false; afterConj = false; activeConj = ""; prevLw = lw; prevWasPoss = false; atClauseStart = false;
           continue;
         }
 
         var perfOrPassAux = (prevLw === "have" || prevLw === "has" || prevLw === "had" || prevLw === "is" || prevLw === "are" || prevLw === "was" || prevLw === "were" || prevLw === "be" || prevLw === "been" || prevLw === "being");
-        var isParticipleMod = !isPoss && !perfOrPassAux && lw.length > 4 && lw.slice(-2) === "ed" && hasFollowingNominalHead(rawWords, i) && (DETERMINERS[prevLw] || KEPT_PREPS[prevLw] || lastVerbOp > 0 || pendingMod.length > 0);
+        var rawLexComp = (!isPoss && !CONNECTORS[lw] && DQF.lexicon) ? DQF.lexicon.resolveCompositional(lw) : null;
+        var isEdOrIrregParticiple = (
+          (lw.length > 4 && lw.slice(-2) === "ed" && (!rawLexComp || rawLexComp.code < 0 || rawLexComp.inflectedVerb)) ||
+          Boolean(IRREG_PARTICIPLES[lw])
+        );
+        var isParticipleMod = !isPoss && !perfOrPassAux && prevLw !== "to" && isEdOrIrregParticiple &&
+          hasFollowingNominalHead(rawWords, i) &&
+          (inDetNP || DETERMINERS[prevLw] || KEPT_PREPS[prevLw] || lastVerbOp > 0 || pendingMod.length > 0);
         var nextOrig = (i + 1 < rawWords.length) ? rawWords[i + 1] : "";
+        var nextHasBrk = /[,.;:!?][\x22\x27\u201D\u2019)]*$/.test(nextOrig);
         var nextLw = (!clauseBrk && !subComma && nextOrig) ? peelPossessive(stripPunct(nextOrig)).stem.toLowerCase() : "";
+        var afterNextLw = (!clauseBrk && !subComma && !nextHasBrk && (i + 2 < rawWords.length))
+          ? peelPossessive(stripPunct(rawWords[i + 2])).stem.toLowerCase()
+          : "";
+        var nextLexComp = (nextLw && !CONNECTORS[nextLw] && DQF.lexicon) ? DQF.lexicon.resolveCompositional(nextLw) : null;
+        var nextLexDesc = (nextLexComp && nextLexComp.code >= 0) ? DQF.lexicon.decode(nextLexComp.code) : null;
+        var nextIsVerb = Boolean(
+          nextLexDesc && (
+            nextLexDesc.tap === DQF.lexicon.TAP_VERB ||
+            (nextLexDesc.tap === DQF.lexicon.TAP_DUAL && afterNextLw && (DETERMINERS[afterNextLw] || COLLAB_WORDS[afterNextLw]))
+          )
+        );
+        var nextStartsArg = Boolean(
+          nextLw && !nextIsVerb && (
+            DETERMINERS[nextLw] ||
+            COLLAB_WORDS[nextLw] ||
+            (!CONNECTORS[nextLw] && !COND_WORDS[nextLw] && !NEG_WORDS[nextLw] && !WH_WORDS[nextLw])
+          )
+        );
+        var activeNPNow = Boolean(inDetNP || prevWasPoss || (pendingMod.length > 0 && !perfOrPassAux));
         var lexHit = (!isParticipleMod && !isPoss && !CONNECTORS[lw] && DQF.lexicon)
           ? DQF.lexicon.classifyInContext(prevLw, lw, nextLw, {
               prevWasPoss: prevWasPoss,
+              inNounPhrase: activeNPNow,
               hasPendingMod: pendingMod.length > 0,
               passiveAux: perfOrPassAux,
               atClauseStart: atClauseStart,
               subjectSeen: subjectSeen,
-              clauseHasVerb: clauseHasVerb
+              clauseHasVerb: clauseHasVerb,
+              afterConj: afterConj,
+              nextIsVerb: nextIsVerb,
+              nextStartsArg: nextStartsArg
             })
           : null;
 
@@ -796,41 +916,66 @@
           visualTokens.push({ raw: lvRaw, role: "verb", tag: lvMeta.kin.toUpperCase() + " (" + lvName + ") [" + lvMeta.sym + "]" });
           verbs.push({ src: lvSrc, kin: lvMeta.kin, role: lvName, subRole: lexHit.subRole, motionId: lexHit.motionId, sym: lvMeta.sym, gen: "(" + lvMeta.gen[0] + "," + lvMeta.gen[1] + ")" });
           seq.push({ op: lvOp, subRole: lexHit.subRole, kind: "verb", kin: lvMeta.kin, label: lvName, src: lvSrc, sym: lvMeta.sym, prep: activePrep, conj: activeConj, commaAfter: subComma });
-          lastVerbOp = lvOp; clauseHasVerb = true; activePrep = ""; activeConj = ""; prevLw = lw; prevWasPoss = false; atClauseStart = false;
+          lastVerbOp = lvOp; clauseHasVerb = true; inDetNP = false; afterConj = false; activePrep = ""; activeConj = ""; prevLw = lw; prevWasPoss = false; atClauseStart = false;
           if (endsQ && keepSpeech) seq.push({ op: 14, subRole: 5, kind: "verb", kin: "damper", label: "query_latch", sym: "?", queryTail: true });
           if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; lastVerbOp = 0; clauseHasVerb = false; subjectSeen = false; atClauseStart = true; }
           continue;
         }
 
-        var vHit = isParticipleMod ? null : lookupVerb(lw, prevLw, prevWasPoss, pendingMod.length > 0);
+        // Single Lexical Authority: only fall back to minimal lookupVerb when DQF.lexicon is absent or had no match
+        var vHit = (isParticipleMod || (DQF.lexicon && lexHit && lexHit.matched))
+          ? null
+          : lookupVerb(lw, prevLw, prevWasPoss || activeNPNow, pendingMod.length > 0);
         if (vHit) {
           kernCnt++; pendingMod = [];
           var vOp = vHit[0], vName = vHit[1], vMeta = ROS_PRIMITIVES[vOp];
           visualTokens.push({ raw: orig, role: "verb", tag: vMeta.kin.toUpperCase() + " (" + vName + ") [" + vMeta.sym + "]" });
           verbs.push({ src: stripped, kin: vMeta.kin, role: vName, subRole: 0, sym: vMeta.sym, gen: "(" + vMeta.gen[0] + "," + vMeta.gen[1] + ")" });
           seq.push({ op: vOp, subRole: 0, kind: "verb", kin: vMeta.kin, label: vName, src: stripped, sym: vMeta.sym, prep: activePrep, conj: activeConj, commaAfter: subComma });
-          lastVerbOp = vOp; clauseHasVerb = true; activePrep = ""; activeConj = ""; prevLw = lw; prevWasPoss = false; atClauseStart = false;
+          lastVerbOp = vOp; clauseHasVerb = true; inDetNP = false; afterConj = false; activePrep = ""; activeConj = ""; prevLw = lw; prevWasPoss = false; atClauseStart = false;
           if (endsQ && keepSpeech) seq.push({ op: 14, subRole: 5, kind: "verb", kin: "damper", label: "query_latch", sym: "?", queryTail: true });
           if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; lastVerbOp = 0; clauseHasVerb = false; subjectSeen = false; atClauseStart = true; }
           continue;
         }
         if (!isPoss && CONNECTORS[lw]) {
           connCnt++;
-          if (KEPT_PREPS[lw]) activePrep = lw;
-          else if (lw === "and" || lw === "or" || lw === "while" || lw === "but") activeConj = lw;
+          if (DETERMINERS[lw]) {
+            inDetNP = true;
+            afterConj = false;
+          } else if (KEPT_PREPS[lw]) {
+            activePrep = lw;
+            inDetNP = false;
+            afterConj = false;
+          } else if (lw === "while" || lw === "although" || lw === "though" || lw === "because") {
+            activeConj = lw;
+            inDetNP = false;
+            afterConj = false;
+            clauseHasVerb = false;
+            subjectSeen = false;
+          } else if (lw === "and" || lw === "or" || lw === "but") {
+            activeConj = lw;
+            inDetNP = false;
+            afterConj = true;
+          }
           visualTokens.push({ raw: orig, role: "skin", tag: "(-4,3)? connector" });
           prevLw = lw; prevWasPoss = false; atClauseStart = false;
           if (endsQ && keepSpeech) seq.push({ op: 14, subRole: 5, kind: "verb", kin: "damper", label: "query_latch", sym: "?", queryTail: true });
-          if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; pendingMod = []; activeConj = ""; lastVerbOp = 0; clauseHasVerb = false; subjectSeen = false; atClauseStart = true; }
+          if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; pendingMod = []; activeConj = ""; lastVerbOp = 0; clauseHasVerb = false; subjectSeen = false; inDetNP = false; afterConj = false; atClauseStart = true; }
           continue;
         }
 
+        var curIsPluralNoun = Boolean(
+          (lexHit && lexHit.pluralNoun) ||
+          (rawLexComp && rawLexComp.pluralNoun) ||
+          (!lexHit && lw.length > 3 && lw.slice(-1) === "s" && lw.slice(-2) !== "ss" && lw.slice(-2) !== "us" && lw.slice(-2) !== "is")
+        );
         var likelyMod = !isPoss && (isParticipleMod || (lexHit && lexHit.matched && lexHit.kind === "mod") || isLikelyAdjectiveOrAdverb(lw));
         var hasHeadAhead = likelyMod ? hasFollowingNominalHead(rawWords, i) : false;
-        var isNounAdjunct = !isPoss && !likelyMod && isNextWordHeadNoun(rawWords, i, orig);
+        var isNounAdjunct = !isPoss && !likelyMod && isNextWordHeadNoun(rawWords, i, orig, curIsPluralNoun, clauseHasVerb, activePrep);
         if ((likelyMod && hasHeadAhead) || isNounAdjunct) {
           if (isNounAdjunct) skinCnt++; else modCnt++;
           pendingMod.push(w);
+          afterConj = false;
           visualTokens.push({ raw: orig, role: isNounAdjunct ? "skin" : "mod", tag: isNounAdjunct ? "(2,-1)\\ noun adjunct" : "(10,-7)? modifier" });
           prevLw = lw; prevWasPoss = false; atClauseStart = false;
           continue;
@@ -840,7 +985,7 @@
           connCnt++;
           visualTokens.push({ raw: orig, role: "skin", tag: "(-4,3)? phatic pulse" });
           prevLw = lw; prevWasPoss = false; atClauseStart = false;
-          if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; clauseHasVerb = false; subjectSeen = false; atClauseStart = true; }
+          if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; clauseHasVerb = false; subjectSeen = false; inDetNP = false; afterConj = false; atClauseStart = true; }
           continue;
         }
 
@@ -855,6 +1000,9 @@
         var nSub = nHit[2] !== undefined ? nHit[2] : (nName === "agent_anchor" ? 1 : (nName === "target_anchor" ? 4 : (nName === "group_anchor" ? 5 : 0)));
         var nMeta = ROS_PRIMITIVES[nOp];
         subjectSeen = true;
+        if (afterConj && !activePrep) clauseHasVerb = false;
+        inDetNP = isPoss;
+        afterConj = false;
         var compSrc = pendingMod.length ? (pendingMod.join(" ") + " " + stripped) : stripped;
         visualTokens.push({ raw: orig, role: "noun", tag: nMeta.kin + " (" + nName + ") [" + nMeta.sym + "]" });
         nouns.push({ src: compSrc, kin: nMeta.kin, role: nName, subRole: nSub, sym: nMeta.sym, gen: "(" + nMeta.gen[0] + "," + nMeta.gen[1] + ")" });
@@ -879,8 +1027,11 @@
         prevWasPoss = isPoss;
         atClauseStart = false;
         if (endsQ && keepSpeech) seq.push({ op: 14, subRole: 5, kind: "verb", kin: "damper", label: "query_latch", sym: "?", queryTail: true });
-        if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; prevWasPoss = false; clauseHasVerb = false; subjectSeen = false; atClauseStart = true; }
-        else if (subComma) { prevLw = ""; prevWasPoss = false; }
+        if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; prevWasPoss = false; clauseHasVerb = false; subjectSeen = false; inCondSubClause = false; atClauseStart = true; }
+        else if (subComma) {
+          prevLw = ""; prevWasPoss = false;
+          if (inCondSubClause) { inCondSubClause = false; clauseHasVerb = false; subjectSeen = false; atClauseStart = true; }
+        }
       }
 
       while (seq.length > 0 && seq[seq.length - 1].op === 0) seq.pop();
@@ -1041,6 +1192,12 @@
       }
       if (!z12Lines.length) z12Lines.push("[ (0,0) == 0 => # @ (0,0) . ]");
 
+      var seqCodes = [], seqSubs = [];
+      for (var qIdx = 0; qIdx < capped.length; qIdx++) {
+        seqCodes.push(capped[qIdx].op & 15);
+        seqSubs.push(useDualNibble ? ((capped[qIdx].subRole || 0) & 15) : 0);
+      }
+
       return {
         mode: mode,
         isKinematicTextRail: isKinematicTextRail,
@@ -1058,6 +1215,11 @@
         visualTokens: visualTokens,
         nouns: nouns,
         verbs: verbs,
+        seqCodes: seqCodes,
+        seqSubs: seqSubs,
+        formatInSkin: function (skinId) {
+          return DQF.skin ? DQF.skin.formatStream(seqCodes, seqSubs, skinId) : functionalText;
+        },
         kinematicText: kinematicText,
         functionalText: functionalText,
         mappedText: mappedText,
@@ -1081,10 +1243,13 @@
       };
     }
 
-    function decodeKinematicStreamFromAB(aIn, bIn) {
+    function decodeKinematicStreamFromAB(aIn, bIn, optSkin) {
       var a = Z.from(aIn), b = Z.from(bIn);
       if (!a.isOdd() || a.le(Z.Z1)) {
-        return { phaseVerified: false, codes: [], subs: [], dsl: "", functional: "", kinematic: "", classified: "" };
+        return {
+          phaseVerified: false, codes: [], subs: [], dsl: "", functional: "", kinematic: "", classified: "", skinned: "",
+          formatInSkin: function () { return ""; }
+        };
       }
       var nibbles = a.shr(1);
       var bl = nibbles.bitLength();
@@ -1144,6 +1309,7 @@
       var expB = Z.fromNum(rA).mulSmall(257).add(Z.fromNum(rB));
       var kinJoined = funcItems.join(" ").replace(/\s+;/g, ";");
       var clsJoined = classItems.join(" ").replace(/\s+;/g, ";");
+      var skinText = DQF.skin ? DQF.skin.formatStream(codes, subs, optSkin || "rosetta") : clsJoined;
       return {
         phaseVerified: expB.eq(b),
         dualNibble: rem4 === 2,
@@ -1152,7 +1318,11 @@
         dsl: dslItems.join(" -> ").replace(/-> ; ->/g, " ; "),
         functional: kinJoined,
         kinematic: kinJoined,
-        classified: clsJoined
+        classified: clsJoined,
+        skinned: skinText,
+        formatInSkin: function (skinId) {
+          return DQF.skin ? DQF.skin.formatStream(codes, subs, skinId) : clsJoined;
+        }
       };
     }
 
@@ -1183,6 +1353,7 @@
       if (u2[1] !== blob.length) throw new Error("Trailing bytes in suite descriptor.");
 
       if (hdr === 0x40) {
+        if (p1 < 8 || p1 > 131072) throw new Error("Out-of-range 0x40 Proth exponent.");
         var kP = (tag16 !== 0xD501) ? (513 + 2 * p2) : p2;
         if (tag16 !== 0xD501) {
           var expT = Naf.tag16(kP, p1);
@@ -1193,6 +1364,7 @@
         return { kind: "Proth_0x40", tag16: tag16, a: Z.fromNum(kP), b: Z.fromNum(p1), norm: nProth, summary: "Proth Prime Frame: " + kP + " * 2^" + p1 + " + 1 (" + nProth.bitLength() + " bits)" };
       }
       if (hdr >= 0x44 && hdr <= 0x4D) {
+        if (p1 < 4 || p1 > 65536 || p2 < 1) throw new Error("Out-of-range L05 Pell exponent.");
         var rIdx = hdr - 0x44;
         var aR = [-1, 1, -3, 3, -7, 7, -17, 17, -41, 41][rIdx], bR = [1, 1, 2, 2, 5, 5, 12, 12, 29, 29][rIdx];
         var aL = Z.fromNum(3 * p2).shl(p1).add(Z.fromNum(aR)), bL = Z.fromNum(bR);
@@ -1201,6 +1373,7 @@
         return { kind: "Rosetta_L05_0x" + hdr.toString(16), tag16: tag16, a: aL, b: bL, norm: nL, summary: "Rosetta L05 10-Rail Pell Frame (q=" + p2 + ", m=" + p1 + ", " + nL.bitLength() + " bits)" };
       }
       if (hdr === 0x38) {
+        if (p1 < 1 || p1 > 32768) throw new Error("Out-of-range 0x38 exponent.");
         var k38 = 513 + 2 * p2, Y = Z.fromNum(k38).shl(p1);
         var y2 = Y.sqr(), y3 = y2.mul(Y), y4 = y2.sqr(), y5 = y4.mul(Y), y6 = y4.mul(y2);
         var u3 = y6.add(y4).add(y2).add(Z.Z1), v3 = y5.add(y3).add(Y);
@@ -1209,6 +1382,7 @@
         return { kind: "RevTape_Ba3_0x38", tag16: tag16, a: u3, b: v3, norm: n3, summary: "S39 Reverse B(a)^(-3) Solinas Frame (" + k38 + "*2^" + p1 + ", " + n3.bitLength() + " bits)" };
       }
       if (hdr === 0x37) {
+        if (p1 < 1 || p1 > 32768) throw new Error("Out-of-range 0x37 exponent.");
         var k12 = 513 + 2 * p2, Y12 = Z.fromNum(k12).shl(p1);
         var q2 = Y12.sqr(), q4 = q2.sqr(), q6 = q4.mul(q2), q8 = q4.sqr();
         var q10 = q8.mul(q2), q12 = q8.mul(q4), q14 = q12.mul(q2), q16 = q8.sqr();
@@ -1219,6 +1393,7 @@
         return { kind: "Pentadecet_Phi120_0x37", tag16: tag16, a: trA, b: trB, norm: n120, summary: "S26 Pentadecet Phi_120 Frame (" + k12 + "*2^" + p1 + ", " + n120.bitLength() + " bits)" };
       }
       if (hdr === 0x36) {
+        if (p1 < 1 || p1 > 32768) throw new Error("Out-of-range 0x36 exponent.");
         var k40 = 513 + 2 * p2, Y40 = Z.fromNum(k40).shl(p1);
         var w2 = Y40.sqr(), w4 = w2.sqr(), w6 = w4.mul(w2), w7 = w6.mul(Y40), w8 = w4.sqr();
         var a40 = w8.add(w6).sub(w4).add(w2).add(Z.Z1), b40 = w7.add(Y40);
@@ -1228,13 +1403,17 @@
       }
       if (hdr >= 0x30 && hdr <= 0x35) {
         var YS;
-        if (hdr === 0x30) YS = Z.shl1(p1 - 1).add(Z.fromNum(2 + p2 * 2));
-        else if (hdr === 0x32 || hdr === 0x33) {
-          YS = Z.shl1(p1).add(Z.fromNum(2 + p2 * 2));
+        if (hdr === 0x30) {
+          if (p1 < 2 || p1 > 4096) throw new Error("Out-of-range 0x30 exponent.");
+          YS = Z.shl1(p1 - 1).add(Z.fromNum(2 + p2 * 2));
+        } else if (hdr === 0x32 || hdr === 0x33) {
           var sqT = hdr === 0x32 ? 4 : 6;
+          if (p1 < 1 || p1 > (4096 >> sqT)) throw new Error("Out-of-range 0x32/0x33 exponent.");
+          YS = Z.shl1(p1).add(Z.fromNum(2 + p2 * 2));
           for (var it1 = 0; it1 < sqT; it1++) YS = YS.sqr();
         } else {
           var mSol = hdr === 0x31 ? 0 : (hdr === 0x34 ? 4 : 6);
+          if (p1 < 1 || p1 > (4096 >> mSol)) throw new Error("Out-of-range Solinas exponent.");
           var kB = hdr === 0x31 ? 513 : 3;
           YS = Z.fromNum(kB + 2 * p2).shl(p1);
           for (var it2 = 0; it2 < mSol; it2++) YS = YS.sqr();
@@ -1246,6 +1425,7 @@
         return { kind: "Cyclotomic_0x" + hdr.toString(16), tag16: tag16, a: aS, b: bS, norm: nS, summary: "Cyclotomic Solinas Frame 0x" + hdr.toString(16) + " (" + nS.bitLength() + " bits)" };
       }
       if (hdr === 0x20 || hdr === 0x21) {
+        if (p1 < 16 || p1 > 131072) throw new Error("Out-of-range 0x20/0x21 Rim target_bits.");
         var halfB = p1 >>> 1, kGen = halfB - 1;
         var aRm = (hdr === 0x21) ? Z.shl1(kGen + 1).sub(Z.Z1) : Z.shl1(kGen + 1).add(Z.Z1);
         var bRm = Z.shl1(kGen).sub(Z.fromNum(p2));

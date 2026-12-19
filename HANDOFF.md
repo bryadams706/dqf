@@ -19,15 +19,27 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 
 ### Google Drive `DQF - Mobile HTML` (`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`)
 - Synced & verified (`CORE+UI STRICT` `0` violations):
-  - `an01_z2_dsp_datapath.html` (`124,750 B`)
-  - `an02_z2_rollback_physics.html` (`147,853 B`)
-  - `an03_z2_special_form_primes.html` (`262,569 B`)
-  - `rosetta_solver.html` (`650,315 B`, 14 SISO bricks + `#5B91` 6-Subset Master Lexicon Atlas)
+  - `an01_z2_dsp_datapath.html` (`124,774 B`)
+  - `an02_z2_rollback_physics.html` (`148,279 B`)
+  - `an03_z2_special_form_primes.html` (`263,093 B`)
+  - `rosetta_solver.html` (`705,903 B`, 15 SISO bricks + `@dqf/domain-skin` 7-vocabulary `Alt+S` switcher + `#5B91` 6-Subset Master Lexicon Atlas)
+  - `dqf_molecular_workbench.html` (`369,897 B`, inline 113-entry `#dqfEmbeddedMasterCsv` offline `file://` boot)
+  - `rosetta_solver_v4_2_narrative.html` (`336,166 B`, `CORE+UI STRICT` `0` CSS/JS float violations)
   - `DQF_Gemini_Mobile_Primer.txt` (`1vJDWfIN0swXkbuBL6o_g-falxY7sY4zE`, 7-Rung Pixel Gemini / Gems / NotebookLM Primer)
 
 ---
 
 ## Session Log
+
+### 2026-12-19 (Afternoon) — `@dqf/domain-skin` (Brick 5A), Rosetta Ingress Peel Fix, `AN-03` Hang Fix & 3-Tier SISO Bench
+- **Built `@dqf/domain-skin` (`src/domain_skin.js`) & Wired 7-Skin `Alt+S` Switcher Into `rosetta_solver.html` (`feat/domain-skin-and-rosetta-peel`):**
+  - Added Worker-safe `src/domain_skin.js` (`644/644` bijective SISO coordinates across `simple`, `mech`, `ece`, `cs`, `chem`, `nt`, and `rosetta`, with `allowedSkins` single-discipline locking for `AN-01..AN-03`) and live `Alt+S` / `Audience Skin` lens + TX/RX/Reference table switching in `rosetta_solver.html` (`15` SISO bricks).
+- **Fixed Rosetta `(2,-1)\` Ingress Peel (`src/kinematic_lexicon.js`, `src/wire_ecc.js`):**
+  - Lattice-joined `85` self-clobbered noun/verb homographs into `TAP_DUAL` with independent `dualVerbSub`, added active determiner/modifier Noun-Phrase span tracking and lexicon-backed noun-adjunct head coalescing, fixed `-s`/`-es` morphology (`nodes` -> `node`), protected root `-eed`/`-ed` verbs (`to bleed`), and handled post-conditional comma imperatives (`shed`, `queue`).
+- **Eliminated `AN-03` `0x30..0x35` Wire-Heal Hang & Added 3-Tier SISO Bench (`src/prime_kernel.js`, `tests/run_bench.py`):**
+  - Capped `0x30..0x35` cyclotomic/Solinas wire exponents (`4096 >> m`) and skipped redundant `seedOffset` retries on `>= 0x20` headers so Suite 13's 2048-bit `56/56` bit-flip sweep finishes in `5.3 s` instead of hanging (`54.0 s` full 13-suite run), and added `--changed` (`~150 ms` targeted SISO bricks via `git status`) / `--fast` (`~1.8 s`) / `--full` cadence tiers across `run_bench.py`, `GEMINI.md`, and `AGENTS.md`.
+- **Hardened `dqf-research` Sandboxes (`dqf_molecular_workbench.html`, `rosetta_solver_v4_2_narrative.html`):**
+  - Embedded all `113` `dqf_master_lattice.csv` entries inline with a `file://` fetch guard in `dqf_molecular_workbench.html`, cleaned all `58` legacy CSS decimals in `rosetta_solver_v4_2_narrative.html`, and synced all updated standalone `.html` files to Google Drive `DQF - Mobile HTML`.
 
 ### 2026-12-19 — Local PC Migration to `C:\dev`, 3-Repo Session Init & Desktop/Mobile Primer Upgrade
 - **Upgraded `DQF_GEMINI_MOBILE_PRIMER.md` for Desktop & Mobile + Linked in `GEMINI.md` (`fix/primer-desktop-cmpz2-and-precedence`):**

@@ -16,7 +16,7 @@ description: "Git feature-branch protection, mobile zero-refactor safety mode, H
 
 - **Auto-detect mobile/remote cloud sessions:** Whenever `/opt/antigravity` exists in the environment (or the user mentions working from mobile/phone), enforce **Mobile Safety Mode**.
 - **No unsolicited refactoring or rework:** Do **not** perform broad structural refactors, file splits/renames, directory reorganizations, or breaking schema/API/wire-format changes while on mobile. Log structural refactors in `TODO.md` / `HANDOFF.md` for desktop PC execution unless the user explicitly asks to proceed after reviewing the blast radius.
-- **Additive, surgical, test-gated edits only:** Restrict mobile changes to scoped feature branches, additive modules/data packs/tests/docs, and surgical bug fixes. Always verify with `python tests/run_bench.py --fast --with-ui` on Windows (`python3` on Linux cloud, or `dqf_static_audit.py --check-css-dom` + `verify_siso_bricks.js`) so no broken build, dead DOM ID, or mobile `390x844` layout regression is ever pushed or synced to Google Drive.
+- **Additive, surgical, 3-tier test-gated edits:** Restrict mobile changes to scoped feature branches, additive modules/data packs/tests/docs, and surgical bug fixes. Use the 3-tier SISO bench (`python` on Windows, `python3` on Linux cloud): `tests/run_bench.py --changed` (`~300 ms`) after individual edits, `tests/run_bench.py --fast --with-ui` (`~1.5 s`) before commits, and `tests/run_bench.py --full` when offboarding a PR or modifying core wire/ECC/limb bricks so no broken build, dead DOM ID, or mobile `390x844` layout regression is ever pushed or synced to Google Drive.
 
 ## Autonomy & Unblocking
 
