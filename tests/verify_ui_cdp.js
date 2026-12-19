@@ -270,6 +270,35 @@ async function verifySinglePage(cdp, htmlPath) {
       if (String(lexCheck.badgeText).indexOf("7799") >= 0) notes.push("7799-stem Atlas");
     }
 
+    // Rosetta Skin <-> Synthesis box sync & Lexicon subset toggle check
+    const lexSkinSync = await evalJson(
+      cdp,
+      sid,
+      "(() => {" +
+        "const txOut = document.getElementById('txFunctionalOut');" +
+        "const skinSel = document.getElementById('hdrSkinSelect');" +
+        "const btnNone = document.querySelector('#lexPresetRow button[data-lexpreset=\"none\"]');" +
+        "const btnAll = document.querySelector('#lexPresetRow button[data-lexpreset=\"all\"]');" +
+        "if (!txOut || !skinSel || !btnNone || !btnAll) return { present: false };" +
+        "const rawKin = txOut.textContent || '';" +
+        "skinSel.value = 'mech'; skinSel.dispatchEvent(new Event('change'));" +
+        "const mechKin = txOut.textContent || '';" +
+        "btnNone.click();" +
+        "const coreBadge = (document.getElementById('btnLoadLexicon').textContent || '');" +
+        "btnAll.click();" +
+        "const allBadge = (document.getElementById('btnLoadLexicon').textContent || '');" +
+        "skinSel.value = 'rosetta'; skinSel.dispatchEvent(new Event('change'));" +
+        "return {" +
+          "present: true," +
+          "ok: mechKin !== rawKin && coreBadge.indexOf('(0/6)') >= 0 && allBadge.indexOf('(6/6)') >= 0," +
+          "reason: 'diff=' + (mechKin !== rawKin) + ',core=' + coreBadge + ',all=' + allBadge" +
+        "};" +
+      "})()"
+    );
+    if (lexSkinSync && lexSkinSync.present && !lexSkinSync.ok) {
+      throw new Error("Rosetta Skin / Lexicon live sync failed (" + lexSkinSync.reason + ")");
+    }
+
     // Rosetta Tab-4 @dqf/problem-solver, 7-skin live translation & DQF.registerApp datum() check
     const solverCheck = await evalJson(
       cdp,

@@ -4250,7 +4250,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_lz62_bundle: install_lz62_bundle };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/kinematic_lexicon.js (50708 B) */
+/* @dqf-brick src/kinematic_lexicon.js (50793 B) */
 (function initDqfKinematicLexiconModule(root) {
 "use strict";
 function install_kinematic_lexicon(DQF) {
@@ -5152,15 +5152,16 @@ inflectedVerb: Boolean(res.inflectedVerb)
 }
 var activeAtlas = null;
 var enabledAtlasPacks = Object.create(null);
-function applyRawTable(tableObj) {
+function applyRawTable(tableObj, allowCoreOverride) {
 if (!tableObj || typeof tableObj !== "object") return;
+var fromOverlay = !allowCoreOverride;
 if (tableObj.stems && typeof tableObj.stems === "object") {
 var sKeys = Object.keys(tableObj.stems);
 for (var i = 0; i < sKeys.length; i++) {
 var k = foldAscii(sKeys[i].toLowerCase().trim());
 var val = tableObj.stems[sKeys[i]];
 if (!k) continue;
-if (k.length > 4 && k.slice(-3) === "ing") {
+if (fromOverlay && k.length > 4 && k.slice(-3) === "ing") {
 var gBase = k.slice(0, -3);
 if (coreLocked[gBase] || coreLocked[gBase + "e"] ||
 (gBase.length > 2 && gBase.charAt(gBase.length - 1) === gBase.charAt(gBase.length - 2) && coreLocked[gBase.slice(0, -1)])) {
@@ -5169,7 +5170,7 @@ continue;
 }
 var specObj = typeof val === "number" ? unpackDesc(val | 0) : val;
 var existed = stems[k] !== undefined;
-mergeStemEntry(k, specObj, true);
+mergeStemEntry(k, specObj, fromOverlay);
 if (!existed && stems[k] !== undefined) customOverlayCount++;
 }
 }
@@ -5291,7 +5292,7 @@ phrasals = Object.create(null);
 irregulars = Object.create(null);
 customOverlayCount = 0;
 }
-applyRawTable(data);
+applyRawTable(data, true);
 return stats();
 }
 function resetToBuiltIn() {
