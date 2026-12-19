@@ -270,28 +270,39 @@ async function verifySinglePage(cdp, htmlPath) {
       if (String(lexCheck.badgeText).indexOf("7799") >= 0) notes.push("7799-stem Atlas");
     }
 
-    // Rosetta Skin <-> Synthesis box sync & Lexicon subset toggle check
+    // Rosetta Skin <-> Synthesis box & Fluent Domain/Genre Prose sync check
     const lexSkinSync = await evalJson(
       cdp,
       sid,
       "(() => {" +
         "const txOut = document.getElementById('txFunctionalOut');" +
         "const skinSel = document.getElementById('hdrSkinSelect');" +
+        "const btnProse = document.querySelector('button[data-kinview=\"bare_prose\"]');" +
         "const btnNone = document.querySelector('#lexPresetRow button[data-lexpreset=\"none\"]');" +
         "const btnAll = document.querySelector('#lexPresetRow button[data-lexpreset=\"all\"]');" +
-        "if (!txOut || !skinSel || !btnNone || !btnAll) return { present: false };" +
-        "const rawKin = txOut.textContent || '';" +
-        "skinSel.value = 'mech'; skinSel.dispatchEvent(new Event('change'));" +
-        "const mechKin = txOut.textContent || '';" +
+        "if (!txOut || !skinSel || !btnProse || !btnNone || !btnAll) return { present: false };" +
+        "btnProse.click();" +
+        "const bareProse = txOut.textContent || '';" +
+        "skinSel.value = 'cs'; skinSel.dispatchEvent(new Event('change'));" +
+        "const csProse = txOut.textContent || '';" +
+        "const csBtnLbl = btnProse.textContent || '';" +
+        "skinSel.value = 'chem'; skinSel.dispatchEvent(new Event('change'));" +
+        "const chemProse = txOut.textContent || '';" +
+        "skinSel.value = 'rosetta'; skinSel.dispatchEvent(new Event('change'));" +
         "btnNone.click();" +
         "const coreBadge = (document.getElementById('btnLoadLexicon').textContent || '');" +
+        "const fantasyChk = document.querySelector('#lexPacksList input[data-packid=\"fantasy\"]');" +
+        "if (fantasyChk) { fantasyChk.checked = true; fantasyChk.dispatchEvent(new Event('change', { bubbles: true })); }" +
+        "const fantasyProse = txOut.textContent || '';" +
+        "const fanBtnLbl = btnProse.textContent || '';" +
         "btnAll.click();" +
         "const allBadge = (document.getElementById('btnLoadLexicon').textContent || '');" +
-        "skinSel.value = 'rosetta'; skinSel.dispatchEvent(new Event('change'));" +
         "return {" +
           "present: true," +
-          "ok: mechKin !== rawKin && coreBadge.indexOf('(0/6)') >= 0 && allBadge.indexOf('(6/6)') >= 0," +
-          "reason: 'diff=' + (mechKin !== rawKin) + ',core=' + coreBadge + ',all=' + allBadge" +
+          "ok: csProse !== bareProse && chemProse !== csProse && fantasyProse !== bareProse && fantasyProse !== csProse && " +
+              "csBtnLbl.indexOf('Prose: Computer') >= 0 && fanBtnLbl.indexOf('Prose: Fantasy') >= 0 && " +
+              "coreBadge.indexOf('(0/6)') >= 0 && allBadge.indexOf('(6/6)') >= 0," +
+          "reason: 'csLbl=' + csBtnLbl + ',fanLbl=' + fanBtnLbl + ',core=' + coreBadge + ',all=' + allBadge" +
         "};" +
       "})()"
     );
