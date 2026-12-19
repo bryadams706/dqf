@@ -29,7 +29,10 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 
 ## Session Log
 
-### 2026-12-19 — Local PC Migration to `C:\dev` & 3-Repo Session Init Rules
+### 2026-12-19 — Local PC Migration to `C:\dev`, 3-Repo Session Init & Desktop/Mobile Primer Upgrade
+- **Upgraded `DQF_GEMINI_MOBILE_PRIMER.md` for Desktop & Mobile + Linked in `GEMINI.md` (`fix/primer-desktop-cmpz2-and-precedence`):**
+  - Replaced Rung-6 `cmpZ2` with the overflow-proof 3-limb (`CHUNK15 = 32768`, `67,108,863` fast-path) comparator matching `src/z2_alu.js` up to 53-bit differences (`|da|, |db| <= 2^53 - 1`, verified on 51-bit Pell convergent `(2470433131948081, 1746860020068409)`).
+  - Upgraded Rung-7B `miniTransduce` register accumulation to genuine `Z[sqrt(2)] mod 65537` multiplication with explicit `src/*.js` production-brick precedence notes, and added `docs/DQF_GEMINI_MOBILE_PRIMER.md` to `GEMINI.md` Section 5.
 - **Migrated Desktop Git Checkouts Off Google Drive to `C:\dev` (`chore/c-dev-session-init`):**
   - Verified `git fsck`, remotes, clean working trees, and `CORE+UI STRICT` fast bench across `C:\dev\dqf-private`, `C:\dev\dqf-public` (`bryadams706/dqf`), and `C:\dev\dqf-research`, and migrated gitignored local patent/snapshot files out of the retired `dqf.old` checkout.
   - Updated `AGENTS.md` and `HANDOFF.md` across all 3 repositories with a mandatory session-start 3-repo sibling fetch/fast-forward check, explicit `C:\dev\dqf-public` -> `bryadams706/dqf` directory mapping, and Windows `python` vs. Linux cloud `python3` invocation guidance.
