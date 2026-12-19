@@ -19,10 +19,10 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 
 ### Google Drive `DQF - Mobile HTML` (`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`)
 - Synced & verified (`CORE+UI STRICT` `0` violations):
-  - `an01_z2_dsp_datapath.html` (`124,774 B`)
-  - `an02_z2_rollback_physics.html` (`195,144 B`)
-  - `an03_z2_special_form_primes.html` (`263,093 B`)
-  - `rosetta_solver.html` (`788,001 B`, 16 SISO bricks + `@dqf/ui-studio` v2 `<= 48 px` command bar, `Focus/Studio/Bench` `Alt+1/2/3` views, `53` `#N` pins `Alt+N`, `Ctrl+K` fuzzy command bar + `@dqf/domain-skin` `Alt+S` + `#5B91` 6-Subset Master Atlas)
+  - `an01_z2_dsp_datapath.html` (`128,101 B`)
+  - `an02_z2_rollback_physics.html` (`198,471 B`)
+  - `an03_z2_special_form_primes.html` (`266,420 B`)
+  - `rosetta_solver.html` (`822,871 B`, 4-part modular cartridge + `DQF.registerApp` `#@(0,0)` datum + Tab 4 `@dqf/problem-solver` + `@dqf/ui-studio` v2 `45 px` command bar, `Focus/Studio/Bench` `Alt+1/2/3`, `60` `#N` pins `Alt+N`, `Ctrl+K` command bar + 7-skin `Alt+S` + `#5B91` 6-Subset Master Atlas)
   - `dqf_molecular_workbench.html` (`369,897 B`, inline 113-entry `#dqfEmbeddedMasterCsv` offline `file://` boot)
   - `rosetta_solver_v4_2_narrative.html` (`336,166 B`, `CORE+UI STRICT` `0` CSS/JS float violations)
   - `DQF_Gemini_Mobile_Primer.txt` (`1vJDWfIN0swXkbuBL6o_g-falxY7sY4zE`, 7-Rung Pixel Gemini / Gems / NotebookLM Primer)
@@ -30,6 +30,14 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ---
 
 ## Session Log
+
+### 2026-12-19 (Night) — Zero-Dep Chrome CDP Gear-3 Gate, `DQF.registerApp` Datum Standard, 4-Part Rosetta Cartridge & `@dqf/problem-solver` (Tab 4)
+- **Enabled Local Zero-Dependency Gear-3 Headless Browser Gate (`tests/verify_ui_cdp.js`, `tests/verify_ui_headless.py`):**
+  - Built a zero-`pip` / zero-`npm` Node stdlib `--remote-debugging-pipe` Chrome/Edge CDP driver (`CORE+UI STRICT` `FloatLiteral == 0`), verifying all `9` standalone `file://` apps in real headless Chrome 159 at `390x844` mobile & `1280x800` desktop (`45 px` command bar, `18 px` checkboxes, `0` console/page errors) in `~1.6..2.5 s`.
+- **Added `_ / # / @` Datum-Grounded App & Data Registries (`src/siso_bus.js`) + 4-Part Rosetta Source Cartridge (`apps/rosetta_solver/`):**
+  - Added `DQF.registerData` (`Chiral16`-verified bundle registry) and `DQF.registerApp({ id, datum, init, verify, actions, pinMap })` with explicit `datum()` `#@(0,0)` ground-state reset (`resetDatum()`), and decomposed Rosetta into `src/skins/workbench.css` + `apps/rosetta_solver/{view.html, data.js, controller.js}` + a 45-line `rosetta_solver.template.html` manifest.
+- **Built `@dqf/problem-solver` (`src/problem_solver.js`, Brick 5D) & Tab 4 Dual-Thread Inversion Workbench (`docs/DQF_PROBLEM_SOLVING_PROCESS.md`):**
+  - Added bijective 4-pin `Z[sqrt(2)]` <-> 48-bit `0xR5` `FermatECC16` force codec (`20/20` SISO bricks PASS), `7,801`-stem `@dqf/kinematic-lexicon` 4-pin extraction (`Drive`, `Barrier`, `Coupling`, `Return Ground`, `180 deg` Clash), `4142 bps` `DropGate` return-thread subtraction, `L12` `T0..T3` terminal selection, and live 7-skin `@dqf/domain-skin` synthesis in Rosetta Tab 4 (`4. Solver`), synced to Google Drive `DQF - Mobile HTML`.
 
 ### 2026-12-19 (Evening) — `@dqf/ui-studio` v2 Action-First `<= 48 px` Command Bar, `Focus/Studio/Bench` Views, `#N` Pin Callouts & `Ctrl+K` Engine
 - **Built `@dqf/ui-studio` v2 Ergonomics & Command Architecture (`feat/ui-studio-v2-ergonomics`):**

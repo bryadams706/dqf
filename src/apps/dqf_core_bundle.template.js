@@ -18,5 +18,6 @@
 /* @dqf-import src/bare_prose.js */
 /* @dqf-import src/domain_skin.js */
 /* @dqf-import src/csv_cartridge.js */
+/* @dqf-import src/problem_solver.js */
 /* @dqf-import src/prime_kernel.js */
 /* @dqf-import src/ui_studio.js */

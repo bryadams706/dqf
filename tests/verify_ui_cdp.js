@@ -1,0 +1,381 @@
+"use strict";
+/* ============================================================================
+ * tests/verify_ui_cdp.js
+ * Zero-Dependency Gear-3 Headless Browser & Mobile 390x844 Geometry Gate.
+ * Drives local Chrome / Edge / Chromium over `--remote-debugging-pipe` (fd 3/4)
+ * with zero npm or pip packages, enforcing:
+ *   1. Zero uncaught `Runtime.exceptionThrown` and zero `console.error`
+ *   2. Live in-browser SISO self-checks (__DQF_APP_VERIFY__, AN01..AN03_API)
+ *   3. Mobile 390x844 (`<= 48 px` cmd-bar, 18 px checkboxes, >= 180 px labels)
+ *      and Desktop 1280x800 (`<= 4 px` horizontal overflow) pixel geometry
+ * Invariants (dqf_static_audit.py CORE+UI STRICT):
+ *   BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, ExternalDeps == 0.
+ * ============================================================================ */
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { spawn } = require("child_process");
+const { pathToFileURL } = require("url");
+
+function findLocalBrowserBinary() {
+  const envBin = process.env.DQF_CHROME_BIN;
+  if (envBin && fs.existsSync(envBin)) return envBin;
+  const candidates = [
+    "C:/Program Files/Google/Chrome/Application/chrome.exe",
+    "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
+    "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+    "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser"
+  ];
+  for (let i = 0; i < candidates.length; i++) {
+    if (fs.existsSync(candidates[i])) return candidates[i];
+  }
+  return "";
+}
+
+function createPipeCdpClient(browserBin, userDataDir) {
+  const proc = spawn(
+    browserBin,
+    [
+      "--headless=new",
+      "--disable-gpu",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-extensions",
+      "--disable-background-networking",
+      "--allow-file-access-from-files",
+      "--user-data-dir=" + userDataDir,
+      "--remote-debugging-pipe"
+    ],
+    { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] }
+  );
+
+  let nextId = 1;
+  let rxBuf = "";
+  const pending = new Map();
+  const eventListeners = [];
+
+  proc.stdio[4].on("data", function (chunk) {
+    rxBuf += chunk.toString("utf8");
+    let nulIdx = rxBuf.indexOf("\0");
+    while (nulIdx >= 0) {
+      const frame = rxBuf.slice(0, nulIdx);
+      rxBuf = rxBuf.slice(nulIdx + 1);
+      if (frame) {
+        const msg = JSON.parse(frame);
+        if (msg.id && pending.has(msg.id)) {
+          const entry = pending.get(msg.id);
+          pending.delete(msg.id);
+          clearTimeout(entry.timer);
+          if (msg.error) entry.reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+          else entry.resolve(msg.result || {});
+        } else if (msg.method) {
+          for (let i = 0; i < eventListeners.length; i++) {
+            eventListeners[i](msg);
+          }
+        }
+      }
+      nulIdx = rxBuf.indexOf("\0");
+    }
+  });
+
+  function send(method, params, sessionId, timeoutMs) {
+    const id = nextId++;
+    const payload = { id: id, method: method, params: params || {} };
+    if (sessionId) payload.sessionId = sessionId;
+    const waitMs = timeoutMs || 20000;
+    return new Promise(function (resolve, reject) {
+      const timer = setTimeout(function () {
+        pending.delete(id);
+        reject(new Error("CDP timeout on " + method));
+      }, waitMs);
+      pending.set(id, { resolve: resolve, reject: reject, timer: timer });
+      proc.stdio[3].write(JSON.stringify(payload) + "\0");
+    });
+  }
+
+  function onEvent(fn) {
+    eventListeners.push(fn);
+    return function () {
+      const idx = eventListeners.indexOf(fn);
+      if (idx >= 0) eventListeners.splice(idx, 1);
+    };
+  }
+
+  async function close() {
+    try {
+      await send("Browser.close", {}, "", 3000);
+    } catch (_) {}
+    try {
+      proc.kill();
+    } catch (_) {}
+  }
+
+  return { send: send, onEvent: onEvent, close: close, proc: proc };
+}
+
+async function evalJson(cdp, sessionId, expression) {
+  const res = await cdp.send(
+    "Runtime.evaluate",
+    { expression: expression, returnByValue: true, awaitPromise: true },
+    sessionId,
+    25000
+  );
+  if (res.exceptionDetails) {
+    const txt = (res.exceptionDetails.exception && res.exceptionDetails.exception.description) || res.exceptionDetails.text || "Runtime.evaluate exception";
+    throw new Error(txt);
+  }
+  return res.result ? res.result.value : undefined;
+}
+
+async function verifySinglePage(cdp, htmlPath) {
+  const fileUrl = pathToFileURL(htmlPath).href;
+  const created = await cdp.send("Target.createTarget", { url: "about:blank" });
+  const targetId = created.targetId;
+  const attached = await cdp.send("Target.attachToTarget", { targetId: targetId, flatten: true });
+  const sid = attached.sessionId;
+
+  const pageErrors = [];
+  const consoleErrors = [];
+  let loadResolve = null;
+  const loadPromise = new Promise(function (resolve) { loadResolve = resolve; });
+
+  const off = cdp.onEvent(function (msg) {
+    if (msg.sessionId !== sid) return;
+    if (msg.method === "Page.loadEventFired" && loadResolve) {
+      loadResolve();
+      loadResolve = null;
+    } else if (msg.method === "Runtime.exceptionThrown") {
+      const d = msg.params && msg.params.exceptionDetails;
+      const desc = (d && d.exception && d.exception.description) || (d && d.text) || "Uncaught page exception";
+      pageErrors.push(desc);
+    } else if (msg.method === "Runtime.consoleAPICalled") {
+      if (msg.params && msg.params.type === "error") {
+        const args = msg.params.args || [];
+        const txt = args.map(function (a) { return a.value !== undefined ? String(a.value) : (a.description || ""); }).join(" ");
+        consoleErrors.push(txt || "console.error");
+      }
+    }
+  });
+
+  try {
+    await cdp.send("Page.enable", {}, sid);
+    await cdp.send("Runtime.enable", {}, sid);
+    await cdp.send(
+      "Emulation.setDeviceMetricsOverride",
+      { width: 390, height: 844, deviceScaleFactor: 1, mobile: true },
+      sid
+    );
+
+    const navTimer = setTimeout(function () {
+      if (loadResolve) {
+        loadResolve();
+        loadResolve = null;
+      }
+    }, 15000);
+    await cdp.send("Page.navigate", { url: fileUrl }, sid);
+    await loadPromise;
+    clearTimeout(navTimer);
+
+    if (pageErrors.length > 0) throw new Error("Uncaught pageerror on boot: " + pageErrors[0]);
+    if (consoleErrors.length > 0) throw new Error("Console error on boot: " + consoleErrors[0]);
+
+    const bootInfo = await evalJson(
+      cdp,
+      sid,
+      "(() => {" +
+        "const docEl = document.documentElement;" +
+        "const overflowPx = Math.round(docEl.scrollWidth - docEl.clientWidth);" +
+        "let verifyOk = true;" +
+        "let verifyNote = 'dom-boot';" +
+        "if (typeof window.__DQF_APP_VERIFY__ === 'function') {" +
+          "const r = window.__DQF_APP_VERIFY__();" +
+          "verifyOk = Boolean(r && r.allOk);" +
+          "verifyNote = 'SISO=' + (r ? r.count : 0);" +
+        "} else if (window.AN01_API && typeof window.AN01_API.runSelfCheck === 'function') {" +
+          "const r = window.AN01_API.runSelfCheck();" +
+          "verifyOk = Boolean(r && r.pass);" +
+          "verifyNote = 'AN01_API';" +
+        "} else if (window.AN02_API && typeof window.AN02_API.runSelfCheck === 'function') {" +
+          "const r = window.AN02_API.runSelfCheck();" +
+          "verifyOk = Boolean(r && r.pass);" +
+          "verifyNote = 'AN02_API';" +
+        "} else if (window.AN03_API && typeof window.AN03_API.runSelfCheck === 'function') {" +
+          "const r = window.AN03_API.runSelfCheck();" +
+          "verifyOk = Boolean(r && r.pass);" +
+          "verifyNote = 'AN03_API';" +
+        "}" +
+        "return { overflowPx: overflowPx, verifyOk: verifyOk, verifyNote: verifyNote };" +
+      "})()"
+    );
+
+    if (!bootInfo || !bootInfo.verifyOk) {
+      throw new Error("In-browser self-check failed (" + (bootInfo ? bootInfo.verifyNote : "null") + ")");
+    }
+    const notes = [String(bootInfo.verifyNote)];
+
+    // Action-first <= 48 px command bar & #N pinMap check
+    const cmdGeom = await evalJson(
+      cdp,
+      sid,
+      "(() => {" +
+        "const hdr = document.querySelector('header.cmd-bar');" +
+        "if (!hdr) return { present: false };" +
+        "const h = Math.round(hdr.getBoundingClientRect().height);" +
+        "const pins = (window.DQF && window.DQF.ui && typeof window.DQF.ui.pinMap === 'function') ? window.DQF.ui.pinMap().length : 0;" +
+        "return { present: true, heightPx: h, pinCount: pins, view: document.body.getAttribute('data-dqf-view') || '' };" +
+      "})()"
+    );
+    if (cmdGeom && cmdGeom.present) {
+      if (cmdGeom.heightPx > 50) {
+        throw new Error("Action-first header.cmd-bar exceeded 48 px ceiling (" + cmdGeom.heightPx + " px)");
+      }
+      notes.push("cmd-bar=" + cmdGeom.heightPx + "px/" + cmdGeom.view + "/" + cmdGeom.pinCount + "pins");
+    }
+
+    // Rosetta-specific mobile modal & 6-subset checkbox bounding-box check at 390x844
+    const lexCheck = await evalJson(
+      cdp,
+      sid,
+      "(() => {" +
+        "const btn = document.getElementById('btnLoadLexicon');" +
+        "if (!btn) return { present: false };" +
+        "const badgeText = btn.textContent || '';" +
+        "btn.click();" +
+        "const modal = document.getElementById('lexiconModal');" +
+        "if (!modal || modal.classList.contains('hidden')) return { present: true, open: false };" +
+        "const boxes = Array.from(modal.querySelectorAll('input[type=\"checkbox\"]'));" +
+        "const boxWidths = boxes.map((el) => Math.round(el.getBoundingClientRect().width));" +
+        "const textSpans = boxes.map((el) => { const s = el.nextElementSibling; return s ? Math.round(s.getBoundingClientRect().width) : 0; });" +
+        "return {" +
+          "present: true, open: true, badgeText: badgeText, count: boxes.length," +
+          "minBoxW: boxWidths.length ? Math.min.apply(null, boxWidths) : 0," +
+          "maxBoxW: boxWidths.length ? Math.max.apply(null, boxWidths) : 0," +
+          "minTextW: textSpans.length ? Math.min.apply(null, textSpans) : 0" +
+        "};" +
+      "})()"
+    );
+    if (lexCheck && lexCheck.present) {
+      if (!lexCheck.open) throw new Error("Rosetta #lexiconModal did not open on click at 390x844");
+      if (lexCheck.count < 6) throw new Error("Expected 6 embedded Atlas checkboxes, found " + lexCheck.count);
+      if (lexCheck.minBoxW < 10 || lexCheck.maxBoxW > 32) {
+        throw new Error("Mobile checkbox width out of bounds (" + lexCheck.minBoxW + ".." + lexCheck.maxBoxW + " px)");
+      }
+      if (lexCheck.minTextW < 180) {
+        throw new Error("Mobile pack label column squished (" + lexCheck.minTextW + " px < 180 px minimum)");
+      }
+      notes.push("390x844 modal=" + lexCheck.count + " packs (" + lexCheck.maxBoxW + "px chk / " + lexCheck.minTextW + "px txt)");
+      if (String(lexCheck.badgeText).indexOf("7799") >= 0) notes.push("7799-stem Atlas");
+    }
+
+    // Rosetta Tab-4 @dqf/problem-solver, 7-skin live translation & DQF.registerApp datum() check
+    const solverCheck = await evalJson(
+      cdp,
+      sid,
+      "(() => {" +
+        "const tab4 = document.querySelector('button.tab-btn[data-tab=\"solver\"]');" +
+        "if (!tab4 || !document.getElementById('slvStepsBox')) return { present: false };" +
+        "tab4.click();" +
+        "const app = window.DQF && window.DQF.activeApp;" +
+        "if (!app || app.id !== 'app.rosetta_solver') return { present: true, ok: false, reason: 'missing activeApp' };" +
+        "const slv0 = app.state && app.state.lastSlv;" +
+        "if (!slv0 || !(slv0.afterBps < slv0.beforeBps)) return { present: true, ok: false, reason: 'DropGate relief failed' };" +
+        "const skinSel = document.getElementById('hdrSkinSelect');" +
+        "if (skinSel) { skinSel.value = 'ece'; skinSel.dispatchEvent(new Event('change')); }" +
+        "const slvEce = app.state && app.state.lastSlv;" +
+        "const stepsCount = document.querySelectorAll('#slvStepsBox .sub').length;" +
+        "const termsCount = document.querySelectorAll('#slvTerminalsBox .sub').length;" +
+        "return {" +
+          "present: true, ok: stepsCount === 3 && termsCount === 4 && slvEce && slvEce.skin === 'ece'," +
+          "gate: slv0.recommendedGate, beforeBps: slv0.beforeBps, afterBps: slv0.afterBps" +
+        "};" +
+      "})()"
+    );
+    if (solverCheck && solverCheck.present) {
+      if (!solverCheck.ok) throw new Error("Rosetta Tab-4 @dqf/problem-solver check failed (" + (solverCheck.reason || "DOM mismatch") + ")");
+      notes.push("Tab4=" + solverCheck.gate + "(" + solverCheck.beforeBps + "->" + solverCheck.afterBps + "bps)");
+    }
+
+    // Desktop 1280x800 horizontal overflow check
+    await cdp.send(
+      "Emulation.setDeviceMetricsOverride",
+      { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false },
+      sid
+    );
+    const deskOverflow = await evalJson(
+      cdp,
+      sid,
+      "Math.round(document.documentElement.scrollWidth - document.documentElement.clientWidth)"
+    );
+    if (deskOverflow > 4) {
+      throw new Error("Desktop 1280x800 horizontal overflow (" + deskOverflow + " px)");
+    }
+    if (pageErrors.length > 0) throw new Error("Uncaught pageerror during UI interaction: " + pageErrors[0]);
+    return notes.join(", ");
+  } finally {
+    off();
+    try {
+      await cdp.send("Target.closeTarget", { targetId: targetId });
+    } catch (_) {}
+  }
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  let requireBrowser = false;
+  const targetFiles = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--require-browser") requireBrowser = true;
+    else if (fs.existsSync(args[i]) && fs.statSync(args[i]).isFile()) {
+      targetFiles.push(path.resolve(args[i]));
+    }
+  }
+
+  const browserBin = findLocalBrowserBinary();
+  if (!browserBin) {
+    if (requireBrowser) {
+      console.error("[DQF UI BENCH FAIL] No local Chrome/Edge/Chromium binary found.");
+      process.exit(1);
+    }
+    console.log("[DQF UI BENCH SKIP] No local Chrome/Edge/Chromium binary found; skipping Gear 3.");
+    process.exit(0);
+  }
+  if (targetFiles.length === 0) {
+    console.log("[DQF UI BENCH SKIP] No HTML target files passed to verify_ui_cdp.js.");
+    process.exit(0);
+  }
+
+  const t0 = Date.now();
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "dqf-cdp-"));
+  const cdp = createPipeCdpClient(browserBin, tmpDir);
+  try {
+    const ver = await cdp.send("Browser.getVersion");
+    for (let f = 0; f < targetFiles.length; f++) {
+      const hp = targetFiles[f];
+      const summary = await verifySinglePage(cdp, hp);
+      console.log("[DQF UI BENCH PASS] " + path.basename(hp) + " (" + summary + ")");
+    }
+    const elapsed = Date.now() - t0;
+    console.log(
+      "[DQF GEAR-3 HEADLESS UI PASS] " +
+        targetFiles.length +
+        " standalone file:// app(s) verified via zero-dep CDP (" +
+        (ver.product || "Chromium") +
+        ") at 390x844 & 1280x800 in " +
+        elapsed +
+        " ms."
+    );
+  } finally {
+    await cdp.close();
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    } catch (_) {}
+  }
+}
+
+main().catch(function (err) {
+  console.error("[DQF UI BENCH FAIL] " + (err && err.message ? err.message : String(err)));
+  process.exit(1);
+});

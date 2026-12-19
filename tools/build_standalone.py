@@ -228,7 +228,7 @@ def _extract_page_part(rel: str, part: str) -> str:
     raise ValueError(f"Unknown page part '{part}'")
 
 
-FULL_LINE_BLOCK_COMMENT_RE = re.compile(r"^[ \t]*/\*[\s\S]*?\*/[ \t]*$", re.MULTILINE)
+FULL_LINE_BLOCK_COMMENT_RE = re.compile(r"^[ \t]*/\*(?![\s\S]*?@dqf-)[\s\S]*?\*/[ \t]*$", re.MULTILINE)
 FULL_LINE_SLASH_COMMENT_RE = re.compile(r"^[ \t]*//[^\n]*$", re.MULTILINE)
 
 

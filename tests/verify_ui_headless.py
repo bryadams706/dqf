@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import pathlib
+import subprocess
 import sys
 import time
 from typing import Any, Dict, List
@@ -171,6 +172,31 @@ def verify_single_page(browser: Any, html_path: pathlib.Path) -> str:
             if "7799" in badge_text:
                 extra_notes.append("7799-stem Atlas")
 
+        # Rosetta Tab-4 @dqf/problem-solver & DQF.registerApp datum check
+        slv_info: Dict[str, Any] = page.evaluate(
+            """() => {
+              const tab4 = document.querySelector('button.tab-btn[data-tab="solver"]');
+              if (!tab4 || !document.getElementById("slvStepsBox")) return { present: false };
+              tab4.click();
+              const app = window.DQF && window.DQF.activeApp;
+              if (!app || app.id !== "app.rosetta_solver") return { present: true, ok: false };
+              const slv = app.state && app.state.lastSlv;
+              const steps = document.querySelectorAll("#slvStepsBox .sub").length;
+              const terms = document.querySelectorAll("#slvTerminalsBox .sub").length;
+              return {
+                present: true,
+                ok: Boolean(slv && slv.afterBps < slv.beforeBps && steps === 3 && terms === 4),
+                gate: slv ? slv.recommendedGate : "",
+                beforeBps: slv ? slv.beforeBps : 0,
+                afterBps: slv ? slv.afterBps : 0
+              };
+            }"""
+        )
+        if slv_info.get("present"):
+            if not slv_info.get("ok"):
+                raise AssertionError("Rosetta Tab-4 @dqf/problem-solver verification failed")
+            extra_notes.append(f"Tab4={slv_info['gate']}({slv_info['beforeBps']}->{slv_info['afterBps']}bps)")
+
         # Quick Desktop 1280x800 resize check
         page.set_viewport_size({"width": 1280, "height": 800})
         desk_overflow = int(
@@ -196,18 +222,27 @@ def main(argv: List[str] | None = None) -> int:
     parser.add_argument("--require-browser", action="store_true", help="Fail if Playwright/Chromium is unavailable")
     args = parser.parse_args(argv)
 
+    targets = [p.resolve() for p in args.files if p.is_file()] if args.files else discover_default_html_targets(args.all_sandboxes)
+    if not targets:
+        print("[DQF UI BENCH SKIP] No HTML targets found.")
+        return 0
+
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
+        cdp_script = pathlib.Path(__file__).resolve().parent / "verify_ui_cdp.js"
+        if cdp_script.is_file():
+            cdp_cmd = ["node", str(cdp_script)]
+            if args.require_browser:
+                cdp_cmd.append("--require-browser")
+            for t in targets:
+                cdp_cmd.append(str(t))
+            proc = subprocess.run(cdp_cmd, check=False)
+            return proc.returncode
         if args.require_browser:
             print("[DQF UI BENCH FAIL] Python playwright package is not installed.", file=sys.stderr)
             return 1
         print("[DQF UI BENCH SKIP] Playwright not installed locally; skipping Gear 3 browser geometry check.")
-        return 0
-
-    targets = [p.resolve() for p in args.files if p.is_file()] if args.files else discover_default_html_targets(args.all_sandboxes)
-    if not targets:
-        print("[DQF UI BENCH SKIP] No HTML targets found.")
         return 0
 
     t0_ms = int(time.monotonic_ns() // 1000000)
