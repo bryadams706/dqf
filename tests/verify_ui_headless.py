@@ -35,6 +35,8 @@ def discover_default_html_targets(include_all_sandboxes: bool = False) -> List[p
         REPO_ROOT / "web" / "an03_z2_special_form_primes.html",
         REPO_ROOT / "research_private" / "web" / "rosetta_solver.html",
         REPO_ROOT.parent / "dqf-research" / "web" / "rosetta_solver.html",
+        REPO_ROOT / "research_private" / "web" / "dqf_ui_playground.html",
+        REPO_ROOT.parent / "dqf-research" / "web" / "dqf_ui_playground.html",
     ]
     if include_all_sandboxes:
         for sb_dir in [

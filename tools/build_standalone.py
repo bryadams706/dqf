@@ -65,6 +65,7 @@ OPTIONAL_LOCAL_TARGETS: List[Tuple[str, str]] = [
     ("research_private/web_vault/templates/rosetta_solver.template.html", "research_private/web/rosetta_solver.html"),
     ("../dqf-research/web_vault/templates/rosetta_solver.template.html", "../dqf-research/web_vault/rosetta_solver.html"),
     ("../dqf-research/web_vault/templates/rosetta_solver.template.html", "../dqf-research/web/rosetta_solver.html"),
+    ("../dqf-research/web_vault/templates/ui_playground.template.html", "../dqf-research/web/dqf_ui_playground.html"),
 ]
 
 
