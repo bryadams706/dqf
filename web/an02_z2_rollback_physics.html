@@ -777,12 +777,16 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
 
   <!-- MODULAR SISO BRICKS + AN-02 SIMULATION & ROLLBACK KERNEL -->
   <script>
-/* @dqf-brick src/siso_bus.js (5509 B) */
+/* @dqf-brick src/siso_bus.js (8734 B) */
 (function initDqfSisoBusModule(root) {
 "use strict";
 function install_siso_bus(DQF) {
 var bricks = Object.create(null);
 var brickOrder = [];
+var dataPacks = Object.create(null);
+var dataOrder = [];
+var apps = Object.create(null);
+var appOrder = [];
 var installers = [install_siso_bus];
 function deepEq(a, b) {
 if (a === b) return true;
@@ -938,12 +942,110 @@ chunks.push("(" + workerMainFn.toString() + ")(self, DQF);");
 }
 return chunks.join("\n");
 }
+function registerData(spec) {
+if (!spec || typeof spec.id !== "string" || !spec.id) {
+throw new Error("DQF.registerData requires a non-empty string 'id'.");
+}
+var val = spec.value;
+var tag16 = spec.tag16 !== undefined ? (spec.tag16 & 0xFFFF) : 0;
+var rawB = 0;
+var packB = 0;
+if (spec.bundle !== undefined && spec.bundle !== null) {
+var unpacker = (DQF.bundle && typeof DQF.bundle.unpack === "function")
+? DQF.bundle.unpack
+: (DQF.wire && DQF.wire.bundle && typeof DQF.wire.bundle.unpack === "function" ? DQF.wire.bundle.unpack : null);
+if (!unpacker) {
+throw new Error("DQF.registerData('" + spec.id + "') bundle unpacking requires @dqf/lz62-bundle.");
+}
+var unpacked = unpacker(spec.bundle);
+val = unpacked.value;
+tag16 = unpacked.tag16 & 0xFFFF;
+rawB = unpacked.rawB || 0;
+packB = unpacked.packB || 0;
+if (spec.tag16 !== undefined && (spec.tag16 & 0xFFFF) !== tag16) {
+throw new Error("DQF.registerData('" + spec.id + "') Chiral16 mismatch: expected " + (spec.tag16 & 0xFFFF) + ", got " + tag16);
+}
+}
+var rec = { id: spec.id, tag16: tag16, value: val, rawB: rawB, packB: packB };
+if (!dataPacks[spec.id]) dataOrder.push(spec.id);
+dataPacks[spec.id] = rec;
+return rec;
+}
+function getData(id) {
+return dataPacks[id] ? dataPacks[id].value : undefined;
+}
+function registerApp(spec) {
+if (!spec || typeof spec.id !== "string" || !spec.id) {
+throw new Error("DQF.registerApp requires a non-empty string 'id'.");
+}
+if (typeof spec.datum !== "function") {
+throw new Error("DQF.registerApp('" + spec.id + "') requires a datum() #@(0,0) ground-state factory.");
+}
+var app = {
+id: spec.id,
+title: String(spec.title || spec.id),
+state: spec.datum(),
+actions: spec.actions || Object.create(null),
+datum: spec.datum,
+resetDatum: function () {
+app.state = spec.datum();
+if (typeof spec.onDatumReset === "function") spec.onDatumReset(app.state, app);
+return app.state;
+},
+pinMap: function () {
+if (typeof spec.pinMap === "function") return spec.pinMap(app);
+if (DQF.ui && typeof DQF.ui.pinMap === "function") return DQF.ui.pinMap();
+return [];
+},
+verify: function () {
+var base = verifyAll();
+var appOk = true;
+var appErr = "";
+try {
+var dProbe = spec.datum();
+if (!dProbe || typeof dProbe !== "object") appOk = false;
+else if (typeof spec.verify === "function") appOk = Boolean(spec.verify(app));
+} catch (err) {
+appOk = false;
+appErr = err && err.message ? err.message : String(err);
+}
+var results = base.results.slice();
+results.push({ id: spec.id, ok: appOk, error: appErr });
+return {
+allOk: Boolean(base.allOk && appOk),
+appId: spec.id,
+appOk: appOk,
+elapsedMs: base.elapsedMs,
+count: results.length,
+results: results
+};
+}
+};
+if (!apps[spec.id]) appOrder.push(spec.id);
+apps[spec.id] = app;
+DQF.activeApp = app;
+if (DQF.ui && typeof DQF.ui.registerHeadlessVerify === "function") {
+DQF.ui.registerHeadlessVerify(app.verify);
+}
+if (spec.autoInit !== false && typeof spec.init === "function") {
+spec.init(app);
+}
+return app;
+}
 DQF.bricks = bricks;
 DQF.brickOrder = brickOrder;
+DQF.data = dataPacks;
+DQF.dataOrder = dataOrder;
+DQF.apps = apps;
+DQF.appOrder = appOrder;
+DQF.activeApp = null;
 DQF.installers = installers;
 DQF.deepEq = deepEq;
 DQF.assertSisoBrick = assertSisoBrick;
 DQF.registerBrick = registerBrick;
+DQF.registerData = registerData;
+DQF.getData = getData;
+DQF.registerApp = registerApp;
 DQF.use = useInstaller;
 DQF.pipe = pipe;
 DQF.verifyAll = verifyAll;

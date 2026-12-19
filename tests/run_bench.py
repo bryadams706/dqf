@@ -43,8 +43,9 @@ SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
     "kinematic_lexicon.js": ("kinematic_lexicon", "bare_prose", "wire_ecc"),
     "bare_prose.js": ("bare_prose", "wire_ecc"),
     "domain_skin.js": ("domain_skin", "wire_ecc"),
-    "wire_ecc.js": ("wire_ecc",),
+    "wire_ecc.js": ("wire_ecc", "problem_solver"),
     "csv_cartridge.js": ("csv_cartridge", "wire_ecc"),
+    "problem_solver.js": ("problem_solver", "domain_skin", "wire_ecc"),
     "prime_kernel.js": ("prime",),
     "ui_studio.js": ("ui_q64_trig", "domain_skin"),
 }
@@ -126,6 +127,13 @@ def default_audit_targets() -> List[str]:
         str(REPO_ROOT / "tests"),
         str(REPO_ROOT / "web"),
     ]
+    for ro_dir in [
+        REPO_ROOT / "research_private" / "apps",
+        REPO_ROOT.parent / "dqf-research" / "apps",
+    ]:
+        if ro_dir.is_dir():
+            targets.append(str(ro_dir))
+            break
     for ro_cand in [
         REPO_ROOT / "research_private" / "web" / "rosetta_solver.html",
         REPO_ROOT.parent / "dqf-research" / "web" / "rosetta_solver.html",

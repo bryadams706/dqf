@@ -25,6 +25,7 @@ const { install_bare_prose } = require(path.join(ROOT, "src/bare_prose.js"));
 const { install_domain_skin } = require(path.join(ROOT, "src/domain_skin.js"));
 const { install_wire_ecc } = require(path.join(ROOT, "src/wire_ecc.js"));
 const { install_csv_cartridge } = require(path.join(ROOT, "src/csv_cartridge.js"));
+const { install_problem_solver } = require(path.join(ROOT, "src/problem_solver.js"));
 const { install_prime_kernel } = require(path.join(ROOT, "src/prime_kernel.js"));
 const { install_ui_studio } = require(path.join(ROOT, "src/ui_studio.js"));
 
@@ -46,7 +47,7 @@ for (let ai = 0; ai < CLI_ARGS.length; ai++) {
 const BENCH_T0 = Date.now();
 
 // ---- 1. Lightweight 53-Bit-Only Assembly (NO zint_wasm attached!) ----
-const D53 = createDQF([install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_kinematic_lexicon, install_bare_prose, install_domain_skin, install_csv_cartridge, install_ui_studio]);
+const D53 = createDQF([install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_kinematic_lexicon, install_bare_prose, install_domain_skin, install_csv_cartridge, install_problem_solver, install_ui_studio]);
 const v53 = D53.verifyAll();
 assert(v53.allOk, "53-bit lightweight brick suite failed: " + JSON.stringify(v53));
 
@@ -84,6 +85,7 @@ const DFull = createDQF([
   install_domain_skin,
   install_wire_ecc,
   install_csv_cartridge,
+  install_problem_solver,
   install_prime_kernel,
   install_ui_studio
 ]);
@@ -165,11 +167,39 @@ const trCsv = csvPipe.trace({
   rows: [["R1", "17", "4", DFull.wire.radix5.encode([17, 4])]]
 });
 assert(trCsv.ok && trCsv.output.indexOf("#META,rosetta") === 0, "csv_cartridge DQF.pipe.trace bijection failed");
+
+// Verify _ / # / @ datum-grounded DQF.registerData & DQF.registerApp contracts
+const regData = DFull.registerData({ id: "test.static_pack", tag16: 0x1234, value: { origin: [0, 0] } });
+assert(regData.tag16 === 0x1234 && DFull.getData("test.static_pack").origin[0] === 0, "registerData failed");
+const regApp = DFull.registerApp({
+  id: "app.test_datum",
+  datum: () => ({ a: 0, b: 0, tab: "transducer" }),
+  init: (app) => { app.state.a = 17; app.state.b = 4; },
+  verify: (app) => app.datum().a === 0 && app.datum().b === 0
+});
+assert(regApp.state.a === 17 && regApp.verify().allOk, "registerApp init/verify failed");
+regApp.resetDatum();
+assert(regApp.state.a === 0 && regApp.state.b === 0, "registerApp resetDatum() #@(0,0) ground reset failed");
+
+// Verify @dqf/problem-solver <-> 48-bit 0xR5 FermatECC16 composite DQF.pipe bijection & worker serialization
+const solverR5Pipe = DFull.pipe("test.solver_r5_pipe", [
+  DFull.solver,
+  {
+    id: "test.pair_to_direct15",
+    encode: (pair) => DFull.wire.radix5.encode(pair),
+    decode: (hex) => { const u = DFull.wire.radix5.unpack(hex); return [u.a.toNumber(), u.b.toNumber()]; },
+    verify: () => true
+  }
+]);
+const trSolver = solverR5Pipe.trace({ drive: 26, barrier: 32, coupling: 40, ground: 14, clash180: 1 });
+assert(trSolver.ok && trSolver.output.startsWith("0xR5"), "problem_solver -> 48b 0xR5 pipe trace failed");
+const lexAudit = DFull.solver.solve("Synchronous database writes hit lock contention against storage limits while audit logs block retries.", { skin: "cs" });
+assert(lexAudit.beforeBps > lexAudit.afterBps && lexAudit.wire48.startsWith("0xR5"), "problem_solver lexicon solve failed");
 console.log("3. Fractal DQF.pipe Bijection, @dqf/prng-weyl GF(2) Inverse & Seam Pinpointing: PASS");
 
 // ---- 4. Zero-Closure Worker Serialization Test ----
 const workerCode = DFull.buildWorkerSource(
-  [install_siso_bus, install_z2_alu, install_zint_wasm, install_nafrho, install_l02_tape, install_csv_cartridge, install_ui_studio],
+  [install_siso_bus, install_z2_alu, install_zint_wasm, install_nafrho, install_l02_tape, install_csv_cartridge, install_problem_solver, install_ui_studio],
   function (selfObj, W) {
     selfObj.result = {
       verify: W.verifyAll().allOk,
