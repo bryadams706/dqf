@@ -181,10 +181,61 @@ def audit_py_source(
     return _scan_lines(cleaned, code, filepath, base_line, active_rules)
 
 
+HTML_STYLE_BLOCK_RE = re.compile(
+    r"""<style(?P<attrs>\b[^>]*)>(?P<body>[\s\S]*?)</style>""",
+    re.IGNORECASE,
+)
+
+HTML_ID_ATTR_RE = re.compile(r"""\bid\s*=\s*["'](?P<id>[A-Za-z0-9_:-]+)["']""")
+
+JS_DOM_ID_CALL_RE = re.compile(
+    r"""(?:\bgetElementById|\$)\s*\(\s*["'](?P<id>[A-Za-z0-9_:-]+)["']\s*\)"""
+)
+
+_CSS_TOKEN_RE = re.compile(
+    r"""
+    (?P<str>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')
+    |(?P<mlc>/\*[\s\S]*?\*/)
+    """,
+    re.VERBOSE,
+)
+
+CSS_STRICT_FLOAT_RULE = (
+    "NO_CSS_FLOAT_LITERAL",
+    re.compile(r"(?<![A-Za-z0-9_$\.])\d+\.\d+(?:[eE][+-]?\d+)?"),
+)
+
+
+def strip_css_comments_and_strings(css: str) -> str:
+    return _CSS_TOKEN_RE.sub(_blank_preserving_newlines, css)
+
+
+def audit_css_source(
+    css: str,
+    filepath: str,
+    base_line: int = 1,
+    strict_float_literals: bool = True,
+) -> List[AuditViolation]:
+    if not strict_float_literals:
+        return []
+    cleaned = strip_css_comments_and_strings(css)
+    return _scan_lines(cleaned, css, filepath, base_line, [CSS_STRICT_FLOAT_RULE])
+
+
+def _strip_js_comments_only(code: str) -> str:
+    def _repl(match: re.Match[str]) -> str:
+        if match.lastgroup == "str":
+            return match.group(0)
+        return re.sub(r"[^\n]", " ", match.group(0))
+
+    return _JS_TOKEN_RE.sub(_repl, code)
+
+
 def audit_html_source(
     html: str,
     filepath: str,
     strict_float_literals: bool = True,
+    check_css_dom: bool = False,
 ) -> List[AuditViolation]:
     violations: List[AuditViolation] = []
     raw_lines = html.splitlines()
@@ -208,6 +259,21 @@ def audit_html_source(
             )
         )
 
+    if check_css_dom and strict_float_literals:
+        for stm in HTML_STYLE_BLOCK_RE.finditer(html):
+            st_body = stm.group("body")
+            st_start_line = html.count("\n", 0, stm.start("body")) + 1
+            violations.extend(
+                audit_css_source(
+                    st_body,
+                    filepath=filepath,
+                    base_line=st_start_line,
+                    strict_float_literals=strict_float_literals,
+                )
+            )
+
+    declared_ids = {m.group("id") for m in HTML_ID_ATTR_RE.finditer(html)} if check_css_dom else set()
+
     for sm in HTML_SCRIPT_BLOCK_RE.finditer(html):
         attrs = sm.group("attrs") or ""
         if re.search(r"""\btype\s*=\s*["']application/(?:json|ld\+json)["']""", attrs, re.I):
@@ -224,6 +290,24 @@ def audit_html_source(
                 strict_float_literals=strict_float_literals,
             )
         )
+        if check_css_dom:
+            no_comment_js = _strip_js_comments_only(body)
+            js_lines = body.splitlines()
+            for dm in JS_DOM_ID_CALL_RE.finditer(no_comment_js):
+                target_id = dm.group("id")
+                if target_id not in declared_ids:
+                    rel_ln = no_comment_js.count("\n", 0, dm.start())
+                    abs_ln = body_start_line + rel_ln
+                    excerpt = js_lines[rel_ln].strip() if rel_ln < len(js_lines) else dm.group(0)
+                    violations.append(
+                        AuditViolation(
+                            filepath=filepath,
+                            line_no=abs_ln,
+                            rule_id="NO_MISSING_DOM_ID",
+                            token=target_id,
+                            line_excerpt=excerpt[:120],
+                        )
+                    )
 
     return violations
 
@@ -231,12 +315,20 @@ def audit_html_source(
 def audit_file(
     path: pathlib.Path,
     strict_float_literals: bool = True,
+    check_css_dom: bool = False,
 ) -> List[AuditViolation]:
     text = path.read_text(encoding="utf-8")
     suffix = path.suffix.lower()
     label = str(path)
     if suffix in {".html", ".htm"}:
-        return audit_html_source(text, label, strict_float_literals=strict_float_literals)
+        return audit_html_source(
+            text,
+            label,
+            strict_float_literals=strict_float_literals,
+            check_css_dom=check_css_dom,
+        )
+    if suffix == ".css":
+        return audit_css_source(text, label, strict_float_literals=strict_float_literals)
     if suffix in {".js", ".mjs", ".cjs"}:
         return audit_js_source(text, label, strict_float_literals=strict_float_literals)
     if suffix == ".py":
@@ -247,20 +339,23 @@ def audit_file(
 def audit_paths(
     paths: Iterable[pathlib.Path],
     strict_float_literals: bool = True,
+    check_css_dom: bool = False,
 ) -> Tuple[int, List[AuditViolation]]:
     checked = 0
     all_violations: List[AuditViolation] = []
     for p in paths:
         if p.is_dir():
             for child in sorted(p.rglob("*")):
-                if child.suffix.lower() in {".html", ".htm", ".js", ".mjs", ".py"}:
+                if child.suffix.lower() in {".html", ".htm", ".css", ".js", ".mjs", ".py"}:
                     if "archive" in child.parts or "node_modules" in child.parts:
                         continue
                     checked += 1
-                    all_violations.extend(audit_file(child, strict_float_literals))
+                    all_violations.extend(
+                        audit_file(child, strict_float_literals, check_css_dom=check_css_dom)
+                    )
         elif p.is_file():
             checked += 1
-            all_violations.extend(audit_file(p, strict_float_literals))
+            all_violations.extend(audit_file(p, strict_float_literals, check_css_dom=check_css_dom))
     return checked, all_violations
 
 
@@ -272,23 +367,30 @@ def main(argv: Sequence[str] | None = None) -> int:
         "targets",
         nargs="+",
         type=pathlib.Path,
-        help="Files or directories to audit (.html, .js, .py)",
+        help="Files or directories to audit (.html, .css, .js, .py)",
     )
     parser.add_argument(
         "--allow-ui-floats",
         action="store_true",
         help="Allow decimal literals while still blocking BigInt, Math.*, and external scripts",
     )
+    parser.add_argument(
+        "--check-css-dom",
+        action="store_true",
+        help="Also audit HTML <style> blocks for decimal floats and cross-check JS DOM ID lookups against HTML id attributes",
+    )
     args = parser.parse_args(argv)
 
     checked, violations = audit_paths(
         args.targets,
         strict_float_literals=not args.allow_ui_floats,
+        check_css_dom=args.check_css_dom,
     )
 
     if not violations:
         mode_tag = "CORE+UI STRICT" if not args.allow_ui_floats else "CORE STRICT (UI floats allowed)"
-        print(f"[DQF STATIC AUDIT PASS] {checked} file(s) verified ({mode_tag}): BigInt=0, ContinuousMath=0, ExternalDeps=0.")
+        dom_tag = ", CSS+DOM-ID=0" if args.check_css_dom else ""
+        print(f"[DQF STATIC AUDIT PASS] {checked} file(s) verified ({mode_tag}): BigInt=0, ContinuousMath=0, ExternalDeps=0{dom_tag}.")
         return 0
 
     print(f"[DQF STATIC AUDIT FAIL] {len(violations)} architectural violation(s) across {checked} file(s):", file=sys.stderr)

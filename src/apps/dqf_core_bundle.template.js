@@ -14,6 +14,7 @@
 /* @dqf-import src/vec_expr.js */
 /* @dqf-import src/pll_stencil.js */
 /* @dqf-import src/lz62_bundle.js */
+/* @dqf-import src/kinematic_lexicon.js */
 /* @dqf-import src/bare_prose.js */
 /* @dqf-import src/prime_kernel.js */
 /* @dqf-import src/ui_studio.js */

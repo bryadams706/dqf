@@ -1,0 +1,53 @@
+# Cross-Device & Cross-Repo Session Handoff (`HANDOFF.md`)
+
+Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.google.com` -> Project `DQF - Working`) and **Desktop Local Sessions** (`This Computer`).
+
+## Protocol for Agents (`AGENTS.md` Rule 5)
+1. **Read on session start:** Check the latest entry and open PR table below to align cross-repo state before editing files.
+2. **Workspace topology:** On GitHub, the project spans three repositories:
+   - `bryadams706/dqf-private` — Primary development core (`src/*.js`, `rtl/*.v`, `tools/`, `tests/`, `lexicons/`, `AN-01..AN-03`).
+   - `bryadams706/dqf` — Public mirror of core SISO bricks, RTL, Master Lexicon Atlas, and single-discipline Application Notes.
+   - `bryadams706/dqf-research` — Personal & exploratory zero-float sandboxes (`web/rosetta_solver.html`, `web_vault/`, `lexicons/`), nested locally on PC as `research_private/` inside `DQF - WORKING` (and standalone checkout `C:\dev\dqf-research`).
+3. **Conflict-free updates:** Update `HANDOFF.md` on the active feature branch before handing off across devices, and merge PRs in order.
+
+---
+
+## PC / Mobile Sync Status
+
+### Open Pull Requests
+- **None (`main` is unified across all 3 repositories)** — PRs #1 (`chore/add-git-branching-rules`) and #2 (`feat/kinematic-lexicon-brick-4a`, including the 7-rung Mobile Gemini Primer) have been cleanly merged with `AN-03` across `dqf-private`, `dqf`, and `dqf-research`.
+
+### Google Drive `DQF - Mobile HTML` (`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`)
+- Synced & verified (`CORE+UI STRICT` `0` violations):
+  - `an01_z2_dsp_datapath.html` (`124,750 B`)
+  - `an02_z2_rollback_physics.html` (`147,853 B`)
+  - `an03_z2_special_form_primes.html` (`262,569 B`)
+  - `rosetta_solver.html` (`650,315 B`, 14 SISO bricks + `#5B91` 6-Subset Master Lexicon Atlas)
+  - `DQF_Gemini_Mobile_Primer.txt` (`1vJDWfIN0swXkbuBL6o_g-falxY7sY4zE`, 7-Rung Pixel Gemini / Gems / NotebookLM Primer)
+
+---
+
+## Session Log
+
+### 2026-12-18 — Desktop PC Merge & Reusable UI / `@dqf/domain-skin` Roadmap
+- **Merged Mobile PRs #1 & #2 With Desktop `AN-03` Across All 3 Repositories:**
+  - Merged `chore/add-git-branching-rules` (`AGENTS.md`) and `feat/kinematic-lexicon-brick-4a` (`@dqf/kinematic-lexicon` Brick 4A, `7,801`-stem 6-Subset Master Atlas `#5B91`, `tools/mine_kinematic_lexicon.py`, `tools/sync_drive_html.py`, 3-Gear `tests/run_bench.py`, and 7-Rung `DQF_GEMINI_MOBILE_PRIMER.md`) with `AN-03` (`web/an03_z2_special_form_primes.html`) and Unicode/Vessel-A `src/bare_prose.js` updates.
+  - Preserved both Suite 12 (`@dqf/prng-weyl` ceiling/S20/5-rail ECC fuzzer) and Suite 13 (`AN-03` `512..2048`-bit Proth / Generalized Pocklington-Lehmer / Generalized Morrison-Lucas / Solinas `Phi_24` verifier) in `tests/verify_siso_bricks.js`, and added `AN-03` to Gear-3 `tests/verify_ui_headless.py`.
+  - Auto-synced `an01..an03` and 14-brick `rosetta_solver.html` to `DQF - Mobile HTML`.
+- **Audited Existing 9 HTML Apps (`43,240` Lines) & Added Reusable Module + `@dqf/domain-skin` Roadmap to `TODO.md`:**
+  - Logged `@dqf/domain-skin` (`src/domain_skin.js` audience vocabulary switcher: `Simple / Mechanical / Electrical / Computer / Chemistry / Number Theory / Rosetta`, keeping public `AN-01..AN-03` discipline-locked by default) alongside 5 duplicated UI modules ready for extraction (`workbench.css` + `initTheme`, `mountEccStrip`, `createOrbitViewport`, `@dqf/csv-cartridge`, and `mountPreloadGauge`), plus the 5-point Zenodo `v12.55` / `v12.56` metadata & `64/109,394` patent-attribution polish checklist.
+
+### 2026-12-18 — Mobile Cloud Session (`DQF - Working`)
+- **Cloud Workspace & Rules Setup:**
+  - Configured Antigravity cloud project **`DQF - Working`** with all three GitHub repositories attached (`dqf-private`, `dqf`, `dqf-research`).
+  - Added `AGENTS.md` (`always_on` Git Branching & Sync Rules + Rule 5 `HANDOFF.md` check) on `chore/add-git-branching-rules` (PRs #1 across all 3 repos).
+- **Kinematic Lexicon Brick 4A (`@dqf/kinematic-lexicon`) & Wire Codec Upgrade:**
+  - Added `src/kinematic_lexicon.js` (29-bit positive `Int32` packed descriptor, `1,889` built-in stems, `153` 2-word phrasals, `166` irregular morphology entries, compositional prefix/hyphen peeler, 3-token dual noun/verb homograph stencil, 68 sub-role labels & reverse glosses, `Chiral16` `exportBundle`/`loadBundle`, and selective multi-pack `atlasPacks`/`setAtlasPacks` overlay loader).
+  - Bridged `src/bare_prose.js` (`mapVerbToMotion`, `extractSpanMotionVerbs`) to `DQF.lexicon`, added `src/kinematic_lexicon.js` to `src/apps/dqf_core_bundle.template.js`, and recompiled `web/dqf_core.js`.
+- **Zero-Float WordNet 3.0 Master Lexicon Atlas & Rosetta `Alt+L` Pack Selector:**
+  - Built `tools/mine_kinematic_lexicon.py` (`CORE+UI STRICT` compliant) and generated `lexicons/dqf_master_lexicon_atlas.json` (`147,594` B, `Chiral16 #5B91`): `5,912` overlay stems (`7,801` total stems with core), `1,727` phrasals, and `919` irregulars partitioned into 6 selectable subsets (`general_narrative`, `modern_adventure`, `sci_fi`, `fantasy`, `chemistry`, `physics_ece`).
+  - Compiled `web/rosetta_solver.html` (`14` SISO imports, `Chiral16 #D10D` + embedded `#5B91` Master Atlas) with `Alt+L` Domain Pack Selector modal.
+- **Automatic Mobile Google Drive HTML Sync (`DQF - Mobile HTML`) & 3-Gear Verification Bench (`tests/run_bench.py`):**
+  - Added zero-float `tools/sync_drive_html.py`, Gear 1 `tools/dqf_static_audit.py --check-css-dom`, Gear 2 `tests/verify_siso_bricks.js` (`--fast`/`--brick` + Suite 12 Weyl fuzzer), and Gear 3 `tests/verify_ui_headless.py` (`390x844` mobile & `1280x800` desktop geometry check).
+- **Progressive 7-Rung Pixel Gemini / Gems / NotebookLM Primer (`docs/DQF_GEMINI_MOBILE_PRIMER.md` / `notes/DQF_GEMINI_MOBILE_PRIMER.md`):**
+  - Added progressive 7-rung session initializer including an executable zero-float `Z[sqrt(2)]` JS reference micro-kernel (Rung 6: ALU + `94,906,265` ceiling interlock + `cmpZ2` + 4-Tap allocator + Bennett `S20` damper + `L02` `P0..P7` contraction/replay) and Mini Rosetta Bilingual Term Bridge + `miniTransduce` + 3 live worked traces (Rung 7); synced as `DQF_Gemini_Mobile_Primer.txt` (`1vJDWfIN0swXkbuBL6o_g-falxY7sY4zE`) in Google Drive folder `DQF - Mobile HTML`.
