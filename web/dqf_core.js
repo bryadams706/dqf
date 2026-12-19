@@ -4250,7 +4250,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_lz62_bundle: install_lz62_bundle };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/kinematic_lexicon.js (50708 B) */
+/* @dqf-brick src/kinematic_lexicon.js (50793 B) */
 (function initDqfKinematicLexiconModule(root) {
 "use strict";
 function install_kinematic_lexicon(DQF) {
@@ -5152,15 +5152,16 @@ inflectedVerb: Boolean(res.inflectedVerb)
 }
 var activeAtlas = null;
 var enabledAtlasPacks = Object.create(null);
-function applyRawTable(tableObj) {
+function applyRawTable(tableObj, allowCoreOverride) {
 if (!tableObj || typeof tableObj !== "object") return;
+var fromOverlay = !allowCoreOverride;
 if (tableObj.stems && typeof tableObj.stems === "object") {
 var sKeys = Object.keys(tableObj.stems);
 for (var i = 0; i < sKeys.length; i++) {
 var k = foldAscii(sKeys[i].toLowerCase().trim());
 var val = tableObj.stems[sKeys[i]];
 if (!k) continue;
-if (k.length > 4 && k.slice(-3) === "ing") {
+if (fromOverlay && k.length > 4 && k.slice(-3) === "ing") {
 var gBase = k.slice(0, -3);
 if (coreLocked[gBase] || coreLocked[gBase + "e"] ||
 (gBase.length > 2 && gBase.charAt(gBase.length - 1) === gBase.charAt(gBase.length - 2) && coreLocked[gBase.slice(0, -1)])) {
@@ -5169,7 +5170,7 @@ continue;
 }
 var specObj = typeof val === "number" ? unpackDesc(val | 0) : val;
 var existed = stems[k] !== undefined;
-mergeStemEntry(k, specObj, true);
+mergeStemEntry(k, specObj, fromOverlay);
 if (!existed && stems[k] !== undefined) customOverlayCount++;
 }
 }
@@ -5291,7 +5292,7 @@ phrasals = Object.create(null);
 irregulars = Object.create(null);
 customOverlayCount = 0;
 }
-applyRawTable(data);
+applyRawTable(data, true);
 return stats();
 }
 function resetToBuiltIn() {
@@ -5424,7 +5425,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_kinematic_lexicon: install_kinematic_lexicon };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/bare_prose.js (86133 B) */
+/* @dqf-brick src/bare_prose.js (130574 B) */
 (function initDqfBareProseModule(root) {
 "use strict";
 function install_bare_prose(DQF) {
@@ -7002,8 +7003,42 @@ terminal: terminal,
 verbCodes: motionCodes
 });
 var topoPair = encodeTopologySpec(topoSpec);
+var profileCtx = {
+rawText: rawText,
+tier: tier,
+circuit: circuit,
+vessel: vessel,
+terminal: terminal,
+t3Mode: t3Mode,
+tailBankKey: tailBankKey,
+seed16: seed16,
+isQuestion: isQuestion,
+useThreeActArc: useThreeActArc,
+hasIfWhen: hasIfWhen,
+hasBefore: hasBefore,
+hasContrast: hasContrast,
+pursuitHits: pursuitHits,
+hazardHits: hazardHits,
+transitHits: transitHits,
+motionVerbs: topoSpec.verbNames,
+castKey: useThreeActArc ? castKey : detectCastArchetype(allWords, transitHits, sentences),
+earlyLossRevengeArc: useThreeActArc ? earlyLossRevengeArc : false,
+vAct1: useThreeActArc ? vAct1 : "",
+vAct1b: useThreeActArc ? vAct1b : "",
+vAct2: useThreeActArc ? vAct2 : "",
+vAct3: useThreeActArc ? vAct3 : ""
+};
+function formatInProfile(profileId) {
+var pid = normalizeProseProfileId(profileId);
+if (pid === "bare") return cleanProse;
+return composeProfiledProse(pid, profileCtx);
+}
+var requestedProfile = ctx && ctx.profile ? normalizeProseProfileId(ctx.profile) : "bare";
 return {
-prose: cleanProse,
+prose: requestedProfile === "bare" ? cleanProse : formatInProfile(requestedProfile),
+bareProse: cleanProse,
+profile: requestedProfile,
+formatInProfile: formatInProfile,
 tier: tier,
 circuit: circuit,
 vessel: vessel,
@@ -7018,12 +7053,567 @@ exclusionFence: exclusionFence,
 pair: topoPair
 };
 }
+var PROSE_PROFILE_META = {
+bare: { id: "bare", short: "Bare (-7,5)%", title: "Zero-Spoiler Blind Riddle Prose" },
+simple: { id: "simple", short: "Simple", title: "Plain Everyday Physical Prose" },
+mech: { id: "mech", short: "Mechanical", title: "Mechanical & Hydraulic Prose" },
+ece: { id: "ece", short: "Electrical", title: "Electrical / DSP / FPGA Prose" },
+cs: { id: "cs", short: "Computer", title: "Computer / Distributed Systems Prose" },
+chem: { id: "chem", short: "Chemistry", title: "Chemical & Membrane Kinetics Prose" },
+nt: { id: "nt", short: "Number Theory", title: "Algebraic Lattice & Modular Sieve Prose" },
+sci_fi: { id: "sci_fi", short: "Sci-Fi", title: "Orbital & Cybernetic Narrative Prose" },
+fantasy: { id: "fantasy", short: "Fantasy", title: "Mythic Citadel & Arcane Narrative Prose" },
+modern_adventure: { id: "modern_adventure", short: "Adventure", title: "Modern Field Thriller Narrative Prose" }
+};
+var PROSE_PROFILES = {
+simple: {
+vessels: {
+A: ["Inside a quiet closed room", "the main room floor", "inside the settled room"],
+B: ["At a busy front check gate", "the entry check lane", "past the cleared front gate"],
+C: ["Inside a cramped pinch point", "the crowded bottleneck", "at the tight closing corner"],
+D: ["Out along a wide open road", "the long open stretch", "at the end of the homeward road"]
+},
+cast: {
+solitary: ["a lone caretaker", "a single steady worker"],
+transit_operator: ["a careful driver at the wheel", "a route guide leading the trip"],
+dyad: ["a close two-person pair", "a protective partner pair"],
+rivals: ["an opposing rival group", "a competing counter-team"],
+crew: ["a coordinated working crew", "a tight-knit team"]
+},
+terms: {
+flow: "new arrivals", guard: "a front check rule", checker: "an outer helper",
+load: "crowd pressure", peak: "the main lane fills near capacity",
+bypass: "a side relief lane", carrier: "the moving line",
+idle: "A light check-in passes across an open room without crowding and settles straight back to calm."
+},
+verbs: {
+anchor: ["secure a steady home spot", "set down firm everyday footing"],
+retain: ["keep track of what matters most", "hold onto a trusted promise"],
+brace: ["steady the line under rising rush", "hold firm against sudden pushback"],
+press: ["push forward with steady effort", "move ahead against stiff pushback"],
+block: ["stop unchecked crowd push", "close the lane against rough entry"],
+clamp: ["hem in the remaining space", "squeeze the narrow gap shut"],
+slip: ["slip quietly through a side gap", "move lightly under the main crowd"],
+bypass: ["step around the blocked front door", "take a clean detour past the jam"],
+nudge: ["give a small helpful nudge at the hinge", "ease the stuck latch open"],
+pivot: ["turn onto a clearer side lane", "steer smoothly around the obstacle"],
+place: ["guide each item into its proper spot", "hand the key parcel safely over"],
+uncover: ["open up a tucked-away exit", "bring a hidden path into view"],
+yield: ["ease off stiff pushback", "let tense pressure soften"],
+vent: ["let built-up rush spill safely aside", "clear extra clutter out of the way"],
+settle: ["bring busy motion to a calm pace", "let the room quiet back down"],
+align: ["bring both sides into easy step", "get everyone moving together smoothly"],
+decouple: ["part ways cleanly at the corner", "step free from a tangled hold"],
+shield: ["keep a vulnerable friend out of harm", "stand between danger and a partner"]
+},
+tails: {
+T0: ["letting the rush settle back into a calm everyday pace.", "returning the busy space cleanly to quiet rest."],
+T1: ["bringing everyone together in steady, shared rhythm.", "uniting both paths in lasting everyday harmony."],
+T2: ["leaving both sides poised in a tense waiting pause.", "holding the room balanced in an unfinished standoff."],
+T3_HARD: ["parting ways for good before a worse collision hits.", "making a final clean break under tight pressure."],
+T3_DRIFT: ["drifting gently onto separate roads while fond memory stays warm.", "parting gradually over time without a harsh fight."]
+}
+},
+mech: {
+vessels: {
+A: ["Inside a sealed hydraulic housing", "the pressurized chamber bore", "within the damped sump housing"],
+B: ["Across a check-valve manifold", "the metered inlet seat", "downstream of the seated check valve"],
+C: ["Inside a tight-clearance bearing bore", "the loaded shear sleeve", "at the preloaded end-stop"],
+D: ["Along an extended power-transmission shaft", "the long drive linkage", "at the tailstock output journal"]
+},
+cast: {
+solitary: ["a primary actuator spool", "a single governor linkage"],
+transit_operator: ["a lead feedscrew carriage", "a guided cam follower"],
+dyad: ["a mated gear-and-pinion pair", "a coupled twin-piston linkage"],
+rivals: ["an opposing counter-torque load", "a reverse back-driving spring"],
+crew: ["a synchronized multi-piston bank", "a ganged valve train"]
+},
+terms: {
+flow: "incoming line pressure", guard: "a relief detent threshold", checker: "an outer pilot valve",
+load: "hydraulic shear", peak: "manifold head approaches relief limit",
+bypass: "an auxiliary bypass spool", carrier: "the drive assembly",
+idle: "A zero-load pressure ripple crosses an unseated return line without backlash and settles at sump datum."
+},
+verbs: {
+anchor: ["seat firmly against the datum stop", "lock preload onto the thrust shoulder"],
+retain: ["preserve stored spring preload", "hold mechanical registration in detent"],
+brace: ["brace the seal against mounting hydraulic load", "absorb axial thrust across the bearing land"],
+press: ["drive the ram forward under positive displacement", "apply sustained torque along the leadscrew"],
+block: ["seat the check poppet against reverse backflow", "bar unthrottled surge at the orifice"],
+clamp: ["cinch the collet inward around the shaft", "close radial clearance to hard interference"],
+slip: ["feather pilot flow beneath the main poppet", "bleed a thin squeeze-film past the land"],
+bypass: ["divert fluid through the parallel shunt gallery", "route stroke around the jammed primary port"],
+nudge: ["crack the pilot needle with minimal lever throw", "trip the over-center toggle cleanly"],
+pivot: ["transfer torque onto the orthogonal bevel gear", "index the bellcrank onto a free guideway"],
+place: ["seat the locking key squarely in its keyway", "index the metering spool into its working land"],
+uncover: ["uncover the relief exhaust port", "expose the secondary return gallery"],
+yield: ["back off spring preload before galling starts", "yield radial interference smoothly"],
+vent: ["bleed excess head pressure into the return sump", "vent trapped cylinder volume outward"],
+settle: ["damp residual oscillation across the dashpot", "settle spindle runout back to zero datum"],
+align: ["mesh driving teeth in zero-backlash phase lock", "synchronize coupled shafts at 1:1 pitch"],
+decouple: ["disengage the dog clutch cleanly under load", "shear the sacrificial pin to protect the drive"],
+shield: ["isolate the precision spindle behind a slip clutch", "cushion shock load through the elastomer mount"]
+},
+tails: {
+T0: ["returning line pressure cleanly to zero-preload sump equilibrium.", "bleeding residual torque until the linkage rests on datum."],
+T1: ["meshing coupled shafts into zero-backlash synchronous rotation.", "locking the gear train into smooth continuous engagement."],
+T2: ["holding counter-torques balanced against a preloaded detent stop.", "keeping opposing rams poised in hydrostatic standoff."],
+T3_HARD: ["tripping the shear-pin disconnect in an irreversible overload break.", "declutching the drive permanently before housing seizure."],
+T3_DRIFT: ["gradually uncoupling belt tension as coasting inertia spins quietly down.", "allowing coupled rotors to freewheel apart without tooth impact."]
+}
+},
+ece: {
+vessels: {
+A: ["Within a shielded synchronous clock domain", "the local register array", "inside the decoupled ground plane"],
+B: ["Across a clocked input stage", "the comparator threshold bus", "beyond the latched ingress FIFO"],
+C: ["Inside a high-slew headroom margin", "the saturating summing node", "at the rail-clamping limiter"],
+D: ["Along a differential transmission line", "the matched impedance waveguide", "at the terminated receiver load"]
+},
+cast: {
+solitary: ["a single state-machine core", "a primary PLL control loop"],
+transit_operator: ["a DMA burst controller", "a pipelined packet framing engine"],
+dyad: ["a differential quadrature pair", "a coupled I/Q transceiver stage"],
+rivals: ["an out-of-phase crosstalk aggressor", "a contending bus arbiter"],
+crew: ["a phase-locked multi-lane SERDES bank", "a parallel systolic ALU array"]
+},
+terms: {
+flow: "incoming signal bursts", guard: "a comparator gate threshold", checker: "an outer parity latch",
+load: "rail slew", peak: "bus current approaches rail saturation",
+bypass: "a low-impedance shunt bypass", carrier: "the clocked datapath",
+idle: "A sub-threshold bias pulse crosses an unterminated sense line with zero phase error and rests at DC ground."
+},
+verbs: {
+anchor: ["lock phase reference onto the crystal datum", "latch clean DC baseline into the accumulator"],
+retain: ["preserve non-volatile register state across cycles", "hold charge intact inside the retention latch"],
+brace: ["hold timing margins firm under rising rail slew", "absorb common-mode transient noise at the choke"],
+press: ["drive high-current slewing pulses down the bus", "pump sustained carrier power into the stage"],
+block: ["gate off unverified glitches at the Schmitt trigger", "isolate reverse back-EMF with a blocking barrier"],
+clamp: ["clamp transient excursion at the Zener ceiling", "compress dynamic swing near the int24 rail"],
+slip: ["route a low-amplitude pilot tone under the noise floor", "couple AC signal across the isolation capacitor"],
+bypass: ["shunt high-frequency ripple around the series choke", "mux critical frames onto the fast bypass lane"],
+nudge: ["trim varactor bias by a single vernier step", "strobe the enable pin at the zero crossing"],
+pivot: ["rotate carrier vector 90 deg onto the quadrature rail", "commutate active current onto the orthogonal phase"],
+place: ["latch verified words into the output register bank", "commit ECC-checked frames onto the system bus"],
+uncover: ["unmask the priority interrupt vector", "open the tri-state recovery buffer"],
+yield: ["step down drive current before thermal clipping", "attenuate loop gain smoothly below unity"],
+vent: ["bleed residual charge cleanly to the ground rail", "dissipate stored inductive energy through the flyback path"],
+settle: ["damp ringing transients across the 8-tap FIR filter", "settle loop error back to zero-offset DC"],
+align: ["lock I/Q oscillators into zero-slip phase coherence", "synchronize distributed clocks across the boundary"],
+decouple: ["trip the crowbar breaker to sever fault current", "open the isolation relay in a hard bus disconnect"],
+shield: ["guard sensitive analog traces inside a Faraday ring", "buffer the reference clock from switching bounce"]
+},
+tails: {
+T0: ["bleeding residual charge cleanly back to zero-offset ground reference.", "settling the 8-tap damper smoothly at quiet DC equilibrium."],
+T1: ["locking coupled oscillators into zero-jitter quadrature coherence.", "sealing bit-exact synchronous phase lock across all lanes."],
+T2: ["holding differential rails balanced across a latched hysteresis threshold.", "keeping contending arbiters poised in metastable bus hold."],
+T3_HARD: ["tripping the 135-deg watchdog breaker in a hard protective disconnect.", "opening the isolation fuse permanently to prevent thermal runaway."],
+T3_DRIFT: ["allowing free-running clocks to slew gently apart while pilot tone phase stays logged.", "gradually tapering coupling capacitance as carrier amplitude decays."]
+}
+},
+cs: {
+vessels: {
+A: ["Inside an isolated worker sandbox", "the local state store", "within the committed transaction boundary"],
+B: ["At an ingress API gateway", "the authenticated request pipeline", "past the verified admission filter"],
+C: ["Within a tightening SLA latency budget", "the saturated contention queue", "at the circuit-breaker ceiling"],
+D: ["Across a distributed multi-region mesh", "the wide-area replication bus", "at the downstream edge replica"]
+},
+cast: {
+solitary: ["a stateful custodian worker", "a single coordinator service"],
+transit_operator: ["a streaming message broker", "a deterministic packet router"],
+dyad: ["a primary-and-replica node pair", "a coupled producer-consumer pair"],
+rivals: ["a contending write transaction", "an untrusted external traffic spike"],
+crew: ["a consensus worker cluster", "a coordinated microservice coalition"]
+},
+terms: {
+flow: "incoming API requests", guard: "a guard condition", checker: "an ingress schema validator",
+load: "queue backpressure", peak: "throughput approaches worker saturation",
+bypass: "a load-shedding route", carrier: "the request pipeline",
+idle: "A lightweight health-check ping traverses an idle service endpoint with zero lock contention and returns HTTP clean idle."
+},
+verbs: {
+anchor: ["checkpoint durable state to the root ledger", "pin deterministic seed state at ground datum"],
+retain: ["preserve an immutable audit log in cold storage", "keep idempotency keys cached across retries"],
+brace: ["validate payload integrity under rising queue backpressure", "hold admission rate steady against burst traffic"],
+press: ["dispatch high-throughput batches down the hot path", "drive sustained RPC concurrency across shards"],
+block: ["reject malformed payloads at the firewall rule", "fence off unauthorized writes before state mutation"],
+clamp: ["throttle concurrent writers under strict rate limits", "tighten lock granularity around the hot partition"],
+slip: ["route a canary probe quietly beside production traffic", "stream async events beneath the blocking mutex"],
+bypass: ["short-circuit read hits via the edge cache", "fail over cleanly around the congested shard"],
+nudge: ["flip a 17% feature-flag canary slice", "cas-swap the atomic pointer in one instruction"],
+pivot: ["partition contending writes onto an orthogonal queue", "offload heavy compute onto an async worker pool"],
+place: ["commit verified records to durable storage", "append a Chiral16-sealed entry to the log"],
+uncover: ["expose a self-healing rollback snapshot path", "replay the deterministic event tape to recover state"],
+yield: ["back off retry cadence via bounded jitter", "release held read locks to clear contention"],
+vent: ["shed non-critical telemetry and queue retries", "evict stale buffers to reclaim heap headroom"],
+settle: ["drain worker queues smoothly back to baseline", "quiesce inflight tasks into clean idle"],
+align: ["reconcile peer replicas into bit-exact consensus", "synchronize causal vector clocks with zero drift"],
+decouple: ["sever the faulted peer session via circuit breaker", "fence and terminate the runaway sub-agent chain"],
+shield: ["sandbox untrusted inputs behind a zero-PII blind fence", "isolate tenant workloads inside a bulkhead quota"]
+},
+tails: {
+T0: ["returning worker queues cleanly to zero-backlog baseline idle.", "draining inflight retries until the service cluster rests at equilibrium."],
+T1: ["sealing bit-exact consensus across all replicated state nodes.", "locking distributed peers into zero-drift causal agreement."],
+T2: ["holding contending transactions suspended behind a leased bulkhead lock.", "leaving producer and consumer queues balanced at steady backpressure."],
+T3_HARD: ["tripping the hop-limit circuit breaker in a hard session termination.", "fencing off the partitioned node permanently to protect ledger integrity."],
+T3_DRIFT: ["draining legacy connections gracefully while the core ledger retains the canonical hash.", "phasing out coupled endpoints over time without dropping committed state."]
+}
+},
+chem: {
+vessels: {
+A: ["Within a closed isothermal reaction vessel", "the buffered bulk phase", "inside the equilibrated solution"],
+B: ["Across a selective semipermeable membrane", "the gated ion-channel pore", "beyond the selective phase boundary"],
+C: ["Inside a sterically crowded active pocket", "the strained transition cage", "at the repulsive Pauli core wall"],
+D: ["Across an extended solvent transport gradient", "the open diffusion front", "at the downstream equilibrium sink"]
+},
+cast: {
+solitary: ["a lone catalytic center", "a solvated radical carrier"],
+transit_operator: ["a mobile shuttle cofactor", "a proton-coupled transport carrier"],
+dyad: ["a donor-acceptor redox pair", "a hydrogen-bonded host-guest dyad"],
+rivals: ["a competing inhibitor species", "an opposing nucleophilic pathway"],
+crew: ["a cooperative allosteric subunit ring", "a coupled multi-enzyme cascade"]
+},
+terms: {
+flow: "incoming reactant flux", guard: "an activation energy barrier", checker: "a steric selectivity filter",
+load: "chemical potential gradient", peak: "substrate concentration nears active-site saturation",
+bypass: "an osmotic relief pathway", carrier: "the reaction coordinate",
+idle: "A thermal fluctuation crosses an unstrained solvent shell below activation threshold and relaxes to ground state."
+},
+verbs: {
+anchor: ["chelate the metal center into a stable basal geometry", "lock the ground-state conformer into a deep potential well"],
+retain: ["preserve chiral configuration across the stereocenter", "retain hydration-shell ordering around the core"],
+brace: ["stabilize the transition complex under rising concentration", "buffer local pH against proton surge"],
+press: ["drive forward flux across the endothermic barrier", "shift mass action steadily toward product formation"],
+block: ["sterically hinder unwanted side-chain attack", "passivate the reactive surface against fouling"],
+clamp: ["compress valence shells toward the core-pressure halo", "cage the reactive intermediate inside tight steric walls"],
+slip: ["tunnel protons through a low-barrier hydrogen bond", "permeate selectively across the lipid bilayer"],
+bypass: ["catalyze a lower-energy concerted pathway around the bottleneck", "shunt electrons through an alternate redox cofactor"],
+nudge: ["polarize the labile bond at the catalytic triad", "induce an allosteric tilt with minimal ligand binding"],
+pivot: ["isomerize geometry onto an orthogonal orbital axis", "rehybridize coordination into a strain-free conformation"],
+place: ["coordinate the incoming ligand into its vacant orbital site", "deposit the product cleanly into the crystalline phase"],
+uncover: ["unmask the latent nucleophilic active site", "cleave the protecting group to open reactivity"],
+yield: ["relax torsional ring strain into a staggered conformer", "soften electrostatic repulsion via counter-ion screening"],
+vent: ["dissipate excess enthalpy into the solvent heat bath", "release volatile leaving groups cleanly from solution"],
+settle: ["anneal excited vibrational modes to thermal equilibrium", "equilibrate chemical potential across both phases"],
+align: ["pair antiparallel spins into a resonant covalent singlet", "phase-match frontier orbitals for constructive overlap"],
+decouple: ["homolytically cleave the over-strained bond", "precipitate and separate the incompatible phase cleanly"],
+shield: ["encapsulate the air-sensitive center inside a protective ligand shell", "scavenge stray radicals before chain degradation"]
+},
+tails: {
+T0: ["relaxing excess free energy cleanly back to ground-state equilibrium.", "returning the buffered solution smoothly to minimum-enthalpy rest."],
+T1: ["locking frontier orbitals into a stable, resonant covalent bond.", "sealing cooperative binding in durable thermodynamic equilibrium."],
+T2: ["poising forward and reverse rates in dynamic metastable balance.", "holding donor and acceptor complexes suspended at the transition plateau."],
+T3_HARD: ["cleaving the strained linkage irreversibly to relieve Pauli core repulsion.", "driving an irreversible phase separation before thermal decomposition."],
+T3_DRIFT: ["allowing weakly bound complexes to dissociate gently while core chirality endures.", "gradually diluting coupled species across solvent shells without violent exotherm."]
+}
+},
+nt: {
+vessels: {
+A: ["Within a bounded quadratic-integer ring", "the fundamental unit cell", "inside the canonical residue coset"],
+B: ["Across a residue-class sieve boundary", "the modular congruence gate", "past the verified Fermat witness check"],
+C: ["Inside a narrowing Minkowski norm shell", "the high-norm contraction funnel", "at the 53-bit square ceiling"],
+D: ["Along an extended Pell unit ladder", "the infinite hyperbolic norm hyperbola", "at the #@(0,0) Syracuse origin"]
+},
+cast: {
+solitary: ["a primitive lattice vector (a, b)", "a canonical Z[sqrt(2)] generator"],
+transit_operator: ["a bidirectional L02 tape stepper", "a Weyl coprime sequence rotor"],
+dyad: ["a Galois-conjugate pair (a, b) and (a, -b)", "an opposite-cone Keystone factor dyad"],
+rivals: ["an antiparallel norm-clash vector", "a non-canonical Zone-II' alias"],
+crew: ["a pairwise-coprime CRT modulus basis", "a minimal k-cover lattice coalition"]
+},
+terms: {
+flow: "candidate residue terms", guard: "a modular congruence guard", checker: "a Pocklington-Lucas witness check",
+load: "norm magnitude growth", peak: "coordinate magnitude nears the 94,906,265 square ceiling",
+bypass: "a Solinas fast-reduction fold", carrier: "the L02 contraction walk",
+idle: "A trivial zero-norm identity maps directly onto the origin coset #@(0,0) with zero contraction steps."
+},
+verbs: {
+anchor: ["ground the coordinate pair at canonical #@(0,0) datum", "pin the fundamental Pell unit (1, 1) as base reference"],
+retain: ["preserve exact algebraic norm parity across every step", "retain bijective L02 preimage history without rounding"],
+brace: ["bound intermediate norms strictly inside the 53-bit ceiling", "verify Chiral16 syndrome invariance under perturbation"],
+press: ["advance powers up the hyperbolic Pell unit ladder", "accumulate multi-limb partial products in ZInt"],
+block: ["sieve out composite multiples across small wheel primes", "reject non-canonical S38 mirror-fold aliases"],
+clamp: ["contract coordinate height via exact floor-by-2 division", "bound 8-tap Galois damper amplitude within int24"],
+slip: ["factor through an even-a P0 quadrature swap (b, a/2)", "embed dual-nibble sub-roles in disjoint 8k+2 bit-length classes"],
+bypass: ["fold high words via multiplier-free Solinas reduction", "short-circuit trial division via opposite-cone norm straddle"],
+nudge: ["multiply by the 1716-bps pilot unit (3, -2) of norm +1", "flip a single syndrome bit to locate the exact error index"],
+pivot: ["apply the quadrature basis generator (0, 1) onto the orthogonal axis", "map into the Galois conjugate (-1, 1) contraction cone"],
+place: ["seal the canonical (CRC_v2, D_snap) terminal address", "pack the reversible gate walk into a 48-bit Radix-5 frame"],
+uncover: ["replay division-free P0..P7 inverses from #@(0,0)", "extract the unique Keystone split-prime norm factor"],
+yield: ["halve even parity Valuation cleanly via P0 contraction", "subtract return-thread coupling in the 4-tap partition of unity"],
+vent: ["cancel transient DC growth via conjugate (-2, 2) damping", "reduce excess modulus bits modulo 65537"],
+settle: ["terminate the contraction walk cleanly at P7 #@(0,0)", "converge norm magnitude monotonically to the basal unit"],
+align: ["unify residue tracks via exact Chinese Remainder isomorphism", "lock forward encode and reverse decode into 100% bijection"],
+decouple: ["partition disjoint bit-length classes modulo 4", "split composite norm factors onto orthogonal prime rails"],
+shield: ["protect multi-word limbs with Chiral16 + Fermat-65537 ECC", "auto-promote >94,906,265 coordinates to exact Uint32Array limbs"]
+},
+tails: {
+T0: ["contracting the lattice walk monotonically back to #@(0,0) zero datum.", "reducing all intermediate limbs cleanly to canonical unit rest."],
+T1: ["sealing an exact bijective isomorphism with zero bit drift.", "locking forward contraction and reverse replay into unit norm +1."],
+T2: ["holding opposite-sign Pell norms balanced across the null cone.", "poising conjugate generators in exact norm- ±1 reciprocity."],
+T3_HARD: ["halting unanchored expansion at the Tick-3 (135-deg) phase boundary.", "rejecting irreconcilable syndrome corruption with an exact fault proof."],
+T3_DRIFT: ["diverging along dual hyperbolic asymptotes while invariant norm parity endures.", "separating coset orbits cleanly while the Chiral16 root tag remains intact."]
+}
+},
+sci_fi: {
+vessels: {
+A: ["Inside a pressurized orbital habitat module", "the sealed command deck", "within the quieted life-support bay"],
+B: ["Across a shielded docking airlock", "the biometric scan bulkhead", "past the cleared containment lock"],
+C: ["Within a collapsing magnetic containment field", "the red-lined reactor corridor", "at the emergency blast bulkhead"],
+D: ["Across an unmapped deep-space transit lane", "the outer heliopause drift", "at the homeworld orbital beacon"]
+},
+cast: {
+solitary: ["a lone watch officer", "a solitary maintenance specialist"],
+transit_operator: ["a veteran helm navigator", "a deep-space shuttle pilot"],
+dyad: ["a tethered EVA specialist pair", "a pilot and android navigator duo"],
+rivals: ["an automated defense drone grid", "a pursuing syndicate boarding party"],
+crew: ["a coordinated bridge crew", "an outpost engineering team"]
+},
+terms: {
+flow: "incoming telemetry streams", guard: "a deflector interlock", checker: "an outer sensor array",
+load: "reactor plasma load", peak: "conduit flux approaches thermal overload",
+bypass: "an auxiliary shunt conduit", carrier: "the starship hull",
+idle: "A low-power beacon ping sweeps an empty orbital sector with zero hull strain and returns to standby cruise."
+},
+verbs: {
+anchor: ["lock magnetic clamps onto the orbital docking ring", "anchor navigation telemetry to the pulsar beacon"],
+retain: ["preserve encrypted flight logs inside the black-box core", "keep life-support reserves sealed for the long drift"],
+brace: ["stabilize deflector shields under rising plasma shear", "brace hull dampeners against micrometeoroid impact"],
+press: ["burn main thrusters hard along the escape vector", "drive sustained fusion output through the drive coils"],
+block: ["drop blast shutters across the breached corridor", "jam hostile lock-on scans at the outer perimeter"],
+clamp: ["seal tractor-beam containment around the drifting pod", "compress airlock fields before hull depressurization"],
+slip: ["run silent on cold thrusters beneath radar sweep", "thread a maintenance drone through the service crawlway"],
+bypass: ["reroute auxiliary power around the fused relay", "arc the shuttle wide around the debris blockade"],
+nudge: ["fire a precision RCS thruster pulse at apoapsis", "trip the manual airlock release lever"],
+pivot: ["bank the vessel onto an orthogonal orbital inclination", "divert plasma flow into the secondary cooling loop"],
+place: ["seat the nav data core squarely into the console", "secure the cryo canister inside the shielded hold"],
+uncover: ["unseal the emergency escape pod hatch", "bring dormant backupusters online from cold sleep"],
+yield: ["throttle main drive output down before coil quench", "feather shield harmonics to shed resonance"],
+vent: ["vent superheated plasma cleanly through the radiator fins", "purge excess baffle pressure into vacuum"],
+settle: ["bring attitude gyros back to zero-spin trim", "stabilize cabin pressure at nominal cruise idle"],
+align: ["synchronize warp phase coils into harmonic lock", "dock both hulls in zero-drift orbital station-keeping"],
+decouple: ["blow explosive umbilicals to jettison the damaged stage", "sever the tractor tether before reactor breach"],
+shield: ["extend an umbrella deflector bubble over the Damaged transport", "interpose armored plating against solar flare radiation"]
+},
+tails: {
+T0: ["returning reactor conduits and cabin trim to nominal cruise idle.", "letting thruster vibration subside into quiet orbital station-keeping."],
+T1: ["locking both vessels into zero-drift harmonic docking resonance.", "sealing long-range comms and phase coils in unbroken synchrony."],
+T2: ["holding opposing vessels poised across a tense sensor lock standoff.", "keeping shields raised across an unresolved neutral-zone vigil."],
+T3_HARD: ["jettisoning the compromised module in an irreversible emergency burn.", "severing the umbilical permanently before containment collapse."],
+T3_DRIFT: ["coasting onto diverging deep-space trajectories while the beacon carrier signal rings on.", "drifting apart across light-years while the archived core log endures."]
+}
+},
+fantasy: {
+vessels: {
+A: ["Within a vaulted stone sanctum", "the lantern-lit inner hall", "inside the hushed hearth chamber"],
+B: ["Across a warded gatehouse threshold", "the rune-carved drawbridge arch", "beyond the sworn sanctuary gate"],
+C: ["Inside a closing siege perimeter", "the battered courtyard wall", "at the last narrow keep stair"],
+D: ["Across a windswept frontier march", "the ancient mountain ridgeway", "at the far valley haven"]
+},
+cast: {
+solitary: ["a lone oath-sworn warden", "a solitary lantern-bearer"],
+transit_operator: ["a seasoned river-barge steersman", "a frontier trailblazer"],
+dyad: ["a sworn shield-companion pair", "a mentor and apprentice duo"],
+rivals: ["an encroaching warband", "a rival claimant's vanguard"],
+crew: ["a fellowship of sworn companions", "a steadfast watch garrison"]
+},
+terms: {
+flow: "incoming arcane currents", guard: "a rune-warded threshold", checker: "an outer watch-warden",
+load: "mounting siege strain", peak: "pressure against the outer ward nears breach",
+bypass: "a hidden postern passage", carrier: "the travelling company",
+idle: "A gentle bell-note echoes across an untroubled cloister without waking the guard and fades into peace."
+},
+verbs: {
+anchor: ["plant the banner staff firm upon ancestral stone", "bind the sanctuary ward to the deep bedrock"],
+retain: ["guard the ancient chronicle unbroken in memory", "keep the heirloom ember alive beneath cloak"],
+brace: ["hold the shield-wall steady under battering assault", "stand fast against the rising tempest"],
+press: ["advance boldy up the contested causeway", "drive forward against fierce shadow resistance"],
+block: ["drop the iron portcullis before the charging host", "raise a warding circle to bar foul entry"],
+clamp: ["draw the encirclement tight around the pass", "close iron bars around the trapped quarry"],
+slip: ["move cloaked through mist beneath the watchtower gaze", "thread a secret stair behind the tapestry"],
+bypass: ["circle wide by hidden ranger paths around the blockade", "ford the side stream out of sight of the bridge guard"],
+nudge: ["turn the hidden keystone latch in the archway", "tip the balance with a single whispered watchword"],
+pivot: ["wheel the company onto a flanking ridge trail", "turn the parley away from open swordplay"],
+place: ["set the sworn sigil stone upon the sanctuary plinth", "entrust the sealed scroll into faithful hands"],
+uncover: ["unseal the forgotten cellar way beneath the keep", "draw forth dormant light from the tarnished blade"],
+yield: ["lower raised blades to avert needless ruin", "ease taut bowstrings back from the brink"],
+vent: ["channel wild storm-wrath safely into grounding stone", "let pent-up fury spend itself into open air"],
+settle: ["lay weary burdens down beside a quiet hearth", "still troubled waters back into mirror calm"],
+align: ["join estranged houses in a binding oath of accord", "attune twinway chimes into clear harmonic unison"],
+decouple: ["shatter the cursed fetter with a single clean stroke", "cast down the bridge span to bar pursuit forever"],
+shield: ["raise an aegis cloak over a wounded companion", "stand sentinel across the narrow bridgehead"]
+},
+tails: {
+T0: ["letting spent tumult subside into peaceful hearth stillness.", "returning hall and watchtower cleanly to quiet peace."],
+T1: ["uniting sworn companions in an enduring covenant of harmony.", "sealing realm and sanctuary in hard-won, lasting accord."],
+T2: ["leaving rival banners poised across a taut, watchful truce line.", "holding the pass in an unyielding, unfinished vigil."],
+T3_HARD: ["sundering the bridge in a final, irrevocable parting before the host closes in.", "striking a decisive sacrificial blow that parts their fates forever."],
+T3_DRIFT: ["wandering onto distant roads as turning seasons pass while the old song lingers.", "parting gently at the harbour quay while quiet remembrance endures."]
+}
+},
+modern_adventure: {
+vessels: {
+A: ["Inside a soundproofed safe-house briefing room", "the shuttered interior floor", "within the secured safehouse"],
+B: ["Across a guarded border checkpoint", "the Floodlit inspection lane", "past the cleared security cordon"],
+C: ["Inside a shrinking extraction window", "the cordoned alley pocket", "at the rooftop stairwell exit"],
+D: ["Along an exposed coastal highway corridor", "the cross-country rail line", "at the harbour rendezvous pier"]
+},
+cast: {
+solitary: ["a lone field operative", "a seasoned courier"],
+transit_operator: ["a getaway driver at the wheel", "a night-train engineer"],
+dyad: ["a veteran handler and rookie partner", "a two-person extraction duo"],
+rivals: ["a pursuing syndicate hit squad", "a closing security detail"],
+crew: ["a coordinated extraction team", "a four-person heist crew"]
+},
+terms: {
+flow: "approaching convoy traffic", guard: "an outer perimeter check", checker: "a forward lookout",
+load: "closing pursuit heat", peak: "the main extraction corridor bottlenecks",
+bypass: "a service-alley detour", carrier: "the field vehicle",
+idle: "A routine radio check clears an quiet sector with zero tail activity and returns to standby watch."
+},
+verbs: {
+anchor: ["establish a clean staging foothold off the grid", "lock down a secure rendezvous perch"],
+retain: ["keep the encrypted ledger drive tucked out of sight", "hold onto the witness dossier through the sweep"],
+brace: ["hold the perimeter steady under rising pursuit heat", "absorb shock impact across the reinforced barricade"],
+press: ["push hard down the rainswept avenue against traffic", "advance floor by floor through stiff opposition"],
+block: ["deadbolt the steel fire door against the tail", "park a crosswise rig to block the pursuit lane"],
+clamp: ["box the target sedan inside a three-car pincer", "tighten the cordon around the terminal platform"],
+slip: ["ghost through the service kitchen under camera sweep", "duck down the subway stairwell behind the crowd"],
+bypass: ["cut through an unlit freight yard around the roadblock", "reroute across the old drawbridge ahead of sirens"],
+nudge: ["shim the electronic latch with a quick transponder tap", "feed a plausible cover story to tip the guard"],
+pivot: ["swing the van onto a parallel frontage road", "switch frequencies and divert to the backup pier"],
+place: ["secure the physical package inside the transit locker", "slide the evidence briefcase across to clean custody"],
+uncover: ["pry open the maintenance grate to an unguarded tunnel", "expose the syndicate double-agent's paper trail"],
+yield: ["ease off the throttle to blend back into traffic", "lower weapons to defuse a crossfire stalemate"],
+vent: ["dump decoy transponders to bleed off surveillance", "ditch compromised burner gear down the storm drain"],
+settle: ["let pursuit sirens fade as the team goes dark", "bring heart rates and engines down in a quiet garage"],
+align: ["sync wrist timers for a simultaneous cross-town handoff", "reunite both halves of the cipher key on schedule"],
+decouple: ["uncouple the trailing railcar to cut off boarders", "burn the cover identity in a permanent clean break"],
+shield: ["pull the key witness behind armored cover", "draw pursuit cars away from an injured partner"]
+},
+tails: {
+T0: ["letting the team fade cleanly back to safe-house baseline.", "returning the corridor to quiet routine with zero trace left behind."],
+T1: ["reuniting the crew on time with the handoff locked and verified.", "sealing the extraction cleanly with every ally accounted for."],
+T2: ["leaving rival crews locked in a tense cross-street mexican standoff.", "holding leverage steady across an unresolved midnight face-off."],
+T3_HARD: ["blowing the gangway in a permanent break before pursuers breach the pier.", "making an irreversible solo stand so the partner escapes clean."],
+T3_DRIFT: ["slipping onto separate outbound flights as shared cover fades into memory.", "parting quietly at the border station while one operative keeps the token."]
+}
+}
+};
+function normalizeProseProfileId(profileId) {
+var raw = String(profileId || "").toLowerCase().trim();
+if (!raw || raw === "bare" || raw === "rosetta" || raw === "riddle") return "bare";
+if (raw === "physics_ece") return "ece";
+if (raw === "chemistry") return "chem";
+if (raw === "general_narrative") return "simple";
+return PROSE_PROFILES[raw] ? raw : "bare";
+}
+function pickProfVerb(prof, verbName, seed16, slotIdx) {
+var list = prof.verbs[verbName] || MOTION_PHRASE_BANK[verbName];
+if (!list || !list.length) return String(verbName || "pivot");
+return list[((seed16 >>> 0) + Math.abs(Math.trunc(slotIdx || 0))) % list.length];
+}
+function composeProfiledProse(profileId, ctx) {
+var prof = PROSE_PROFILES[profileId];
+if (!prof) return "";
+var vTuple = prof.vessels[ctx.vessel] || prof.vessels.A;
+var vLead = vTuple[0];
+var vMid = vTuple[1].toLowerCase();
+var vClose = vTuple[2];
+var tm = prof.terms;
+var seed16 = ctx.seed16 >>> 0;
+if (ctx.tier === 0) {
+return ctx.rawText
+? tm.idle
+: ("No active input vector is loaded; " + vMid + " rests at zero-preload equilibrium.");
+}
+var mVerbs = ctx.motionVerbs || [];
+if (ctx.tier === 1) {
+var mv0 = mVerbs[0] || "pivot";
+var mv1 = (mVerbs[1] && mVerbs[1] !== mv0) ? mVerbs[1] : "";
+if (ctx.isQuestion) {
+return vLead + ", a targeted check asks whether " + tm.carrier + " can " +
+pickProfVerb(prof, mv0, seed16, 0) +
+(mv1 ? (" and " + pickProfVerb(prof, mv1, seed16, 1)) : "") +
+" before committing state " + vClose + ".";
+}
+if (mv1) {
+return vLead + ", " + tm.carrier + " moves to " + pickProfVerb(prof, mv0, seed16, 0) +
+" before acting to " + pickProfVerb(prof, mv1, seed16, 1) +
+", clearing " + vMid + " without lockup.";
+}
+return vLead + ", " + tm.checker + " acts to " + pickProfVerb(prof, mv0, seed16, 0) +
+" before returning cleanly to baseline " + vClose + ".";
+}
+var tailArr = prof.tails[ctx.tailBankKey] || prof.tails.T0;
+var tailTxt = tailArr[seed16 % tailArr.length];
+if (ctx.useThreeActArc) {
+var cArr = prof.cast[ctx.castKey] || prof.cast.solitary;
+var castSubj = cArr[seed16 % cArr.length];
+var pA1 = pickProfVerb(prof, ctx.vAct1 || "anchor", seed16, 0);
+var pA1b = ctx.vAct1b ? pickProfVerb(prof, ctx.vAct1b, seed16, 1) : "";
+var pA2 = pickProfVerb(prof, ctx.vAct2 || "pivot", seed16 + 1, 1);
+var pA3 = pickProfVerb(prof, ctx.vAct3 || "settle", seed16 + 2, 0);
+var b1 = ctx.earlyLossRevengeArc
+? (vLead + ", an acute opening disruption fractures " + castSubj + ", prompting a determined recovery effort to " + pA1 + ".")
+: (vLead + ", " + castSubj + " works to " + pA1 + (pA1b ? (" while acting to " + pA1b) : (" as " + tm.flow + " engage")) + ".");
+var b2;
+if (ctx.circuit === "P6") {
+b2 = "Midway across " + vMid + ", rising " + tm.load + " triggers an inward squeeze and forces " + tm.carrier + " to " + pA2 + ".";
+} else if (ctx.circuit === "P1") {
+b2 = "Rather than contesting " + tm.guard + " head-on across " + vMid + ", " + tm.bypass + " opens laterally to " + pA2 + ".";
+} else if (ctx.circuit === "P5" && ctx.t3Mode === "drift") {
+b2 = "Across " + vMid + ", sustained operating cycles stretch shared coupling and nudge " + tm.carrier + " to " + pA2 + " without abrupt clash.";
+} else if (ctx.circuit === "P3" || ctx.hasContrast) {
+b2 = "Across " + vMid + ", " + tm.guard + " separates raw impulse from verified control while " + tm.checker + " steps in to " + pA2 + ".";
+} else {
+b2 = "As " + tm.load + " climbs across " + vMid + ", " + tm.checker + " intervenes to " + pA2 + " before " + tm.peak + ".";
+}
+var b3 = "In the closing phase " + vClose + ", final control acts to " + pA3 + ", " + tailTxt;
+return dedupeSentences(b1 + " " + b2 + " " + b3);
+}
+var usedC = Object.create(null);
+var vf1 = pickDistinctVerb([mVerbs[0]], ["brace", "anchor"], usedC);
+var vf2 = pickDistinctVerb([mVerbs[1]], [ctx.terminal === "T0" ? "vent" : (ctx.terminal === "T3" ? "decouple" : "pivot"), "nudge"], usedC);
+var vf3 = pickDistinctVerb([mVerbs[2]], [ctx.terminal === "T0" ? "settle" : (ctx.terminal === "T2" ? "clamp" : "align"), "retain"], usedC);
+var pf1 = pickProfVerb(prof, vf1, seed16, 0);
+var pf2 = pickProfVerb(prof, vf2, seed16 + 1, 1);
+var pf3 = pickProfVerb(prof, vf3, seed16 + 2, 0);
+var compactOut;
+if (ctx.isQuestion) {
+compactOut = vLead + ", a structured diagnostic tests whether " + tm.flow + " can " + pf1 +
+" via " + tm.checker + " and " + pf2 + " before committing state across " + vMid + ".";
+} else if (ctx.circuit === "P2" && (ctx.hasIfWhen || ctx.hasBefore)) {
+compactOut = vLead + ", " + tm.guard + " holds " + tm.flow + " until " + tm.checker + " acts to " + pf1 +
+". Once " + tm.peak + ", " + tm.bypass + " triggers to " + pf2 + ", " + tailTxt;
+} else if (ctx.circuit === "P1") {
+compactOut = vLead + ", " + tm.guard + " absorbs direct load while " + tm.bypass + " moves obliquely to " + pf1 +
+". Clearing " + vMid + " to " + pf2 + ", " + tm.carrier + " completes the pass, " + tailTxt;
+} else if (ctx.circuit === "P6") {
+compactOut = vLead + ", escalating " + tm.load + " drives an inward squeeze as " + tm.carrier + " moves to " + pf1 +
+". With headroom exhausted across " + vMid + ", a decisive stroke triggers to " + pf2 + ", " + tailTxt;
+} else if (ctx.circuit === "P5") {
+compactOut = vLead + ", sustained coupling strains across " + vMid + " as " + tm.load + " reaches its horizon. Acting cleanly to " +
+pf2 + " without frontal collision, " + tm.carrier + " releases the hold, " + tailTxt;
+} else if (ctx.circuit === "P3" && ctx.hasContrast) {
+compactOut = vLead + ", " + tm.guard + " blocks raw attempts to " + pf1 + " ahead of clearance across " + vMid +
+". Once " + tm.checker + " steps in to " + pf2 + ", " + tailTxt;
+} else if (ctx.circuit === "P4") {
+compactOut = vLead + ", parallel streams engage across " + vMid + " as " + tm.carrier + " moves to " + pf1 +
+". While " + tm.checker + " counter-steers to " + pf2 + ", coupled tracks act to " + pf3 + ", " + tailTxt;
+} else {
+compactOut = vLead + ", " + tm.carrier + " first acts to " + pf1 + " while " + tm.load + " stays bounded. Advancing across " +
+vMid + " to " + pf2 + " and " + pf3 + ", " + tailTxt;
+}
+return dedupeSentences(compactOut);
+}
 var bareProseBrick = {
 id: "dqf.bare_prose",
 CIRCUITS: CIRCUITS,
 VESSELS: VESSELS,
 TERMINALS: TERMINALS,
 MOTION_VERBS: MOTION_VERBS,
+PROSE_PROFILE_META: PROSE_PROFILE_META,
+normalizeProseProfileId: normalizeProseProfileId,
 verbNamesForCodes: verbNamesForCodes,
 evalS20Fir8: evalS20Fir8,
 hasCrossSentenceFourgramEcho: hasCrossSentenceFourgramEcho,
@@ -7155,6 +7745,17 @@ verbs: [
 });
 if (openArc.vessel !== "D" || hasCrossSentenceFourgramEcho(openArc.prose)) return false;
 if (/\b(?:sealed enclosure|self-contained vault|containment tightens|surrounding walls|slam shut)\b/i.test(openArc.prose)) return false;
+var profIds = ["simple", "mech", "ece", "cs", "chem", "nt", "sci_fi", "fantasy", "modern_adventure"];
+var seenProse = Object.create(null);
+seenProse[coop.prose] = 1;
+for (var pi = 0; pi < profIds.length; pi++) {
+var pid = profIds[pi];
+var pCompact = coop.formatInProfile(pid);
+var pArc = openArc.formatInProfile(pid);
+if (!pCompact || pCompact.length < 40 || seenProse[pCompact]) return false;
+if (hasCrossSentenceFourgramEcho(pCompact) || hasCrossSentenceFourgramEcho(pArc)) return false;
+seenProse[pCompact] = 1;
+}
 return syn.tier === 2 && syn.prose.length > 40;
 }
 };
@@ -8838,6 +9439,899 @@ module.exports = { install_bare_prose: install_bare_prose };
   if (typeof module !== "undefined" && module.exports) {
     module.exports = { install_problem_solver: install_problem_solver };
   }
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/agent_link.js (29685 B) */
+(function initDqfAgentLinkModule(root) {
+"use strict";
+function install_agent_link(DQF) {
+var HDR_AGENT_DB = 0xDB;         // 11011011: HD >= 2 from 0xD6, 0xD7, 0xD8 & 0x00..0x56
+var INT24_PRELOAD_CAP = 8388607; // 2^23 - 1 (BoundedFIR8_Z2 signed int24 ceiling)
+var MAX_SEG_OPS = 64;            // Opcodes per 0xDB segment
+var MAX_SEG_COUNT = 15;          // 4-bit segment count ceiling (up to 960 opcodes)
+var MAX_GATE_MASK = 1073741823;  // 2^30 - 1 positive 30-gate bitmask ceiling
+function cleanZero(x) {
+return x === 0 ? 0 : x;
+}
+function clampAmp20(v) {
+var n = Math.trunc(Number(v) || 0);
+return n > 20 ? 20 : (n < -20 ? -20 : cleanZero(n));
+}
+function toSafeDcInt(v) {
+if (typeof v === "number") {
+var n = Math.trunc(v);
+if (Math.abs(n) > 1125899906842623) {
+throw new RangeError("0xDB S20 DC limb exceeds 50-bit linear envelope.");
+}
+return cleanZero(n);
+}
+if (v && typeof v.bitLength === "function") {
+if (v.bitLength() > 50) {
+throw new RangeError("0xDB S20 DC limb exceeds 50-bit linear envelope.");
+}
+return cleanZero(Math.trunc(v.toNumber()));
+}
+var parsed = parseInt(String(v || "0"), 10) || 0;
+return cleanZero(parsed);
+}
+function datumState() {
+return {
+hop: 0,
+prevTag16: 0,
+dc: [0, 0],
+preloadCap: INT24_PRELOAD_CAP,
+gateMask: 0
+};
+}
+var EXT_GLOSS_9 = {
+0: "frontal-wall",
+1: "threshold-gate",
+2: "ceiling-limit",
+3: "IF-guard",
+4: "UNLESS-guard",
+5: "BEFORE-guard",
+6: "AFTER-guard",
+7: "UNTIL-guard"
+};
+var EXT_GLOSS_15 = {
+0: "CLAMP",
+1: "BLOCK",
+2: "VENT",
+3: "DECOUPLE",
+4: "STRIP",
+5: "YIELD",
+6: "NOT",
+7: "WITHOUT"
+};
+var COND_WORD_SUB = {
+"if": 3, "when": 3, "whenever": 3, "provided": 3, "once": 3, "whether": 3,
+"unless": 4,
+"before": 5, "prior": 5,
+"after": 6,
+"until": 7, "till": 7
+};
+var NEG_WORD_SUB = {
+"not": 6, "never": 6, "neither": 6, "nor": 6, "no": 6,
+"none": 6, "cannot": 6, "cant": 6, "don't": 6, "dont": 6, "nobody": 6, "nothing": 6,
+"without": 7
+};
+function normalizeTurnState(stIn) {
+var st = stIn || datumState();
+var dcArr = Array.isArray(st.dc) ? st.dc : [0, 0];
+return {
+hop: Math.max(0, Math.trunc(st.hop || 0)),
+prevTag16: ((st.prevTag16 >>> 0) & 0xFFFF),
+dc: [toSafeDcInt(dcArr[0]), toSafeDcInt(dcArr[1])],
+preloadCap: st.preloadCap > 0 ? Math.trunc(st.preloadCap) : INT24_PRELOAD_CAP,
+gateMask: (st.gateMask | 0) & MAX_GATE_MASK
+};
+}
+function stepTurnFwd(input) {
+var PLL = DQF.pll;
+if (!PLL) throw new Error("@dqf/agent-link requires @dqf/pll-stencil.");
+var inp = input || {};
+var st = normalizeTurnState(inp.state);
+var amp = clampAmp20(inp.amp !== undefined ? inp.amp : 0);
+var commitAnchor = Boolean(inp.commitAnchor);
+var addMask = inp.addGateMask !== undefined ? (Math.trunc(inp.addGateMask) & MAX_GATE_MASK) : 0;
+var fwd = PLL.stepDcFwd({ dc: st.dc, amp: amp });
+var nextDc = [toSafeDcInt(fwd.dc[0]), toSafeDcInt(fwd.dc[1])];
+if (!commitAnchor) {
+var wd = PLL.phaseWatchdog135(st.hop, nextDc[0], nextDc[1], st.preloadCap);
+if (wd.tripped) {
+throw new RangeError("Agent Turn Blocked: " + wd.reason + " (require #@(0,0) commitAnchor or stepRev rollback)");
+}
+}
+var nextHop = commitAnchor ? 0 : (st.hop + 1);
+var nextTag16 = inp.wireTag16 !== undefined ? ((inp.wireTag16 >>> 0) & 0xFFFF) : st.prevTag16;
+var nextGateMask = (st.gateMask | addMask) & MAX_GATE_MASK;
+return {
+state: {
+hop: nextHop,
+prevTag16: nextTag16,
+dc: nextDc,
+preloadCap: st.preloadCap,
+gateMask: nextGateMask
+},
+receipt: {
+prevHop: st.hop,
+prevTag16: st.prevTag16,
+prevGateMask: st.gateMask,
+amp: amp,
+commitAnchor: commitAnchor,
+addGateMask: addMask
+}
+};
+}
+function stepTurnRev(bundle) {
+var PLL = DQF.pll;
+if (!PLL) throw new Error("@dqf/agent-link requires @dqf/pll-stencil.");
+if (!bundle || !bundle.state || !bundle.receipt) {
+throw new Error("stepTurnRev requires { state, receipt }.");
+}
+var st = normalizeTurnState(bundle.state);
+var rc = bundle.receipt;
+var rev = PLL.stepDcRev({ dc: st.dc, amp: clampAmp20(rc.amp) });
+return {
+hop: Math.max(0, Math.trunc(rc.prevHop || 0)),
+prevTag16: ((rc.prevTag16 >>> 0) & 0xFFFF),
+dc: [toSafeDcInt(rev.dc[0]), toSafeDcInt(rev.dc[1])],
+preloadCap: st.preloadCap,
+gateMask: (rc.prevGateMask | 0) & MAX_GATE_MASK
+};
+}
+function normalizeTokensList(rawTokens) {
+var list = Array.isArray(rawTokens) ? rawTokens : [];
+var out = [];
+for (var i = 0; i < list.length; i++) {
+var t = list[i] || {};
+out.push({
+op: (Math.trunc(t.op || 0) & 15),
+subRole: (Math.trunc(t.subRole || 0) & 15)
+});
+}
+return out;
+}
+function packTokensToAB(tokensIn) {
+var Z = DQF.zint, Wire = DQF.wire;
+if (!Z || !Wire) throw new Error("@dqf/agent-link wire packing requires @dqf/zint-wasm and @dqf/wire-ecc.");
+var tokens = normalizeTokensList(tokensIn);
+if (tokens.length > MAX_SEG_OPS) {
+throw new RangeError("Single 0xDB segment accepts 0.." + MAX_SEG_OPS + " kinematic tokens.");
+}
+var nibbles = Z.Z2;
+var rotorA = 1, rotorB = 0;
+for (var i = 0; i < tokens.length; i++) {
+var opId = tokens[i].op & 15;
+var subId = tokens[i].subRole & 15;
+nibbles = nibbles.shl(8).add(Z.fromNum((opId << 4) | subId));
+var pm = Wire.ROS_PRIMITIVES[opId] || Wire.ROS_PRIMITIVES[0];
+var gv = pm.gen;
+var nextRA = (((rotorA * gv[0] + 2 * rotorB * gv[1]) % 65537) + 65537) % 65537;
+var nextRB = (((rotorA * gv[1] + rotorB * gv[0]) % 65537) + 65537) % 65537;
+rotorA = nextRA;
+rotorB = nextRB;
+if (subId > 0) {
+var sG0 = subId + 2;
+var sRA = (((rotorA * sG0 + 2 * rotorB) % 65537) + 65537) % 65537;
+var sRB = (((rotorA + rotorB * sG0) % 65537) + 65537) % 65537;
+rotorA = sRA;
+rotorB = sRB;
+}
+}
+var aTrack = nibbles.shl(1).add(Z.Z1);
+var bTrack = Z.fromNum(rotorA).mulSmall(257).add(Z.fromNum(rotorB));
+return [aTrack, bTrack];
+}
+function formatAgentTokensInSkin(codes, subs, optSkinId) {
+var Wire = DQF.wire, Lex = DQF.lexicon, Skin = DQF.skin;
+var skinId = optSkinId || (Skin && Skin.DEFAULT_SKIN) || "rosetta";
+var useSkin = Boolean(Skin && skinId !== "rosetta");
+var items = [];
+for (var i = 0; i < codes.length; i++) {
+var opId = codes[i] & 15;
+var subId = (subs[i] || 0) & 15;
+if (opId === 0) {
+items.push(";");
+continue;
+}
+var pm = (Wire && Wire.ROS_PRIMITIVES[opId]) || { kind: "noun", kin: "anchor", sym: "@" };
+var gloss = "";
+if (opId === 9 && subId >= 3 && EXT_GLOSS_9[subId] !== undefined) {
+gloss = EXT_GLOSS_9[subId];
+} else if (opId === 15 && subId >= 6 && EXT_GLOSS_15[subId] !== undefined) {
+gloss = EXT_GLOSS_15[subId];
+} else if (useSkin && typeof Skin.subGloss === "function") {
+gloss = pm.kind === "verb" ? Skin.subGloss(opId, subId, skinId).toUpperCase() : Skin.subGloss(opId, subId, skinId);
+} else if (opId === 9 && EXT_GLOSS_9[subId] !== undefined) {
+gloss = EXT_GLOSS_9[subId];
+} else if (opId === 15 && EXT_GLOSS_15[subId] !== undefined) {
+gloss = EXT_GLOSS_15[subId];
+} else if (Lex) {
+gloss = Lex.reverseGloss(opId, subId);
+} else {
+gloss = pm.kind === "verb" ? pm.kin.toUpperCase() : pm.kin;
+}
+items.push(pm.kind === "verb" ? gloss : ("[" + gloss + " " + pm.sym + "]"));
+}
+return items.join(" ").replace(/\s+;/g, ";");
+}
+function renderAgentGloss(codes, subs) {
+var Wire = DQF.wire;
+var dslItems = [], tokens = [];
+for (var i = 0; i < codes.length; i++) {
+var opId = codes[i] & 15;
+var subId = (subs[i] || 0) & 15;
+tokens.push({ op: opId, subRole: subId });
+if (opId === 0) {
+dslItems.push(";");
+continue;
+}
+var pm = (Wire && Wire.ROS_PRIMITIVES[opId]) || { kin: "anchor", sym: "@" };
+dslItems.push(pm.kin + "(" + pm.sym + ":" + subId + ")");
+}
+return {
+tokens: tokens,
+gloss: formatAgentTokensInSkin(codes, subs, "rosetta"),
+dsl: dslItems.join(" -> ").replace(/-> ; ->/g, " ; ")
+};
+}
+function computeDbTag16(baseChiral16, bytes) {
+var crc = DQF.wire.crc16CcittSlice(bytes, 3);
+var r65537 = 0, r257 = 0;
+for (var i = 3; i < bytes.length; i++) {
+var b = bytes[i] & 0xFF;
+r65537 = (r65537 * 131 + b) % 65537;
+r257 = (r257 * 131 + b) % 257;
+}
+var fk = ((r65537 & 0xFFFF) ^ ((r257 & 0xFF) << 8)) & 0xFFFF;
+return ((baseChiral16 ^ crc ^ fk) & 0xFFFF) >>> 0;
+}
+function normalizeSegmentSpec(spec) {
+var s = spec || {};
+var hop = s.hop !== undefined ? Math.trunc(s.hop) : 0;
+if (hop < 0 || hop > 3) {
+throw new RangeError("0xDB Tick-3 (135 deg) violation: hop (" + hop + ") outside 0..3.");
+}
+var segIdx = s.segIdx !== undefined ? Math.trunc(s.segIdx) : 0;
+var segCount = s.segCount !== undefined ? Math.trunc(s.segCount) : 1;
+if (segCount < 1 || segCount > MAX_SEG_COUNT || segIdx < 0 || segIdx >= segCount) {
+throw new RangeError("Invalid 0xDB segment bounds (" + segIdx + "/" + segCount + ").");
+}
+var amp = s.amp !== undefined ? Math.trunc(s.amp) : 0;
+if (amp < -20 || amp > 20) {
+throw new RangeError("0xDB S20 amplitude (" + amp + ") outside signed int24 input rail -20..+20.");
+}
+var dcPair = Array.isArray(s.dc) ? s.dc : [0, 0];
+var dcA = toSafeDcInt(dcPair[0]);
+var dcB = toSafeDcInt(dcPair[1]);
+var gateMask = s.gateMask !== undefined ? Math.trunc(s.gateMask) : 0;
+if (gateMask < 0 || gateMask > MAX_GATE_MASK) {
+throw new RangeError("0xDB gateMask out of 30-bit bounds.");
+}
+return {
+hop: hop,
+prevTag16: ((s.prevTag16 >>> 0) & 0xFFFF),
+segIdx: segIdx,
+segCount: segCount,
+amp: cleanZero(amp),
+dc: [dcA, dcB],
+gateMask: gateMask,
+commitAnchor: Boolean(s.commitAnchor),
+isQuestion: Boolean(s.isQuestion),
+isDirective: Boolean(s.isDirective),
+hasNeg: Boolean(s.hasNeg),
+hasCond: Boolean(s.hasCond),
+blindFence: Boolean(s.blindFence),
+tokens: normalizeTokensList(s.tokens)
+};
+}
+function encodeSegmentFrame(specIn) {
+var Z = DQF.zint, Naf = DQF.nafrho, Wire = DQF.wire;
+if (!Z || !Naf || !Wire) throw new Error("@dqf/agent-link requires zint, nafrho, and wire_ecc.");
+var s = normalizeSegmentSpec(specIn);
+var ab = packTokensToAB(s.tokens);
+var aTrack = ab[0], bTrack = ab[1];
+var hopFlags = ((s.hop & 3) << 6) |
+((s.commitAnchor ? 1 : 0) << 5) |
+((s.isQuestion ? 1 : 0) << 4) |
+((s.isDirective ? 1 : 0) << 3) |
+((s.hasNeg ? 1 : 0) << 2) |
+((s.hasCond ? 1 : 0) << 1) |
+(s.blindFence ? 1 : 0);
+var segByte = (((s.segIdx & 15) << 4) | (s.segCount & 15)) & 0xFF;
+var ampByte = (s.amp + 20) & 0xFF;
+var bytes = [
+HDR_AGENT_DB, 0, 0,
+hopFlags & 0xFF,
+(s.prevTag16 >>> 8) & 0xFF,
+s.prevTag16 & 0xFF,
+segByte,
+ampByte
+];
+var fields = [
+Z.ulebBrick.encode(Z.fromNum(s.dc[0])),
+Z.ulebBrick.encode(Z.fromNum(s.dc[1])),
+Z.ulebBrick.encode(Z.fromNum(s.gateMask)),
+Z.ulebBrick.encode(aTrack),
+Z.ulebBrick.encode(bTrack)
+];
+for (var f = 0; f < fields.length; f++) {
+var u8 = fields[f];
+for (var k = 0; k < u8.length; k++) bytes.push(u8[k]);
+}
+var baseChiral = Naf.tag16(aTrack, bTrack);
+var tag16 = computeDbTag16(baseChiral, bytes);
+bytes[1] = (tag16 >>> 8) & 0xFF;
+bytes[2] = tag16 & 0xFF;
+return "0x" + Wire.bytesToHex(bytes);
+}
+function unpackSegmentBytes(bytes) {
+var Z = DQF.zint, Naf = DQF.nafrho, L02 = DQF.l02, Wire = DQF.wire;
+if (!bytes || bytes.length < 13 || bytes[0] !== HDR_AGENT_DB) {
+throw new Error("Invalid 0xDB Duplex Agent-Bus header or frame length.");
+}
+var wireTag16 = ((bytes[1] << 8) | bytes[2]) >>> 0;
+var hopFlags = bytes[3] & 0xFF;
+var prevTag16 = ((bytes[4] << 8) | bytes[5]) >>> 0;
+var segByte = bytes[6] & 0xFF;
+var ampByte = bytes[7] & 0xFF;
+var segIdx = (segByte >>> 4) & 15;
+var segCount = segByte & 15;
+if (segCount < 1 || segIdx >= segCount) {
+throw new Error("Corrupted 0xDB segment counter byte.");
+}
+if (ampByte > 40) {
+throw new Error("Corrupted 0xDB S20 amplitude byte (> 40).");
+}
+var amp = cleanZero(ampByte - 20);
+var dDcA = Z.ulebBrick.decodeAt(bytes, 8);
+var dDcB = Z.ulebBrick.decodeAt(bytes, dDcA.next);
+var dMask = Z.ulebBrick.decodeAt(bytes, dDcB.next);
+var dATrack = Z.ulebBrick.decodeAt(bytes, dMask.next);
+var dBTrack = Z.ulebBrick.decodeAt(bytes, dATrack.next);
+if (dBTrack.next !== bytes.length) {
+throw new Error("Trailing byte mismatch in 0xDB frame.");
+}
+if (dMask.val.isNeg() || dMask.val.bitLength() > 30) {
+throw new Error("Out-of-bounds 0xDB capability gateMask.");
+}
+var dcAInt = toSafeDcInt(dDcA.val);
+var dcBInt = toSafeDcInt(dDcB.val);
+var aT = dATrack.val, bT = dBTrack.val;
+var stream = Wire.decodeKinematicStreamFromAB(aT, bT);
+if (!stream.phaseVerified || !stream.dualNibble) {
+throw new Error("Fermat-65537 Z[sqrt(2)] phase rotor mismatch on 0xDB frame.");
+}
+if (stream.codes.length > MAX_SEG_OPS) {
+throw new Error("0xDB segment exceeds 64-opcode ceiling.");
+}
+var calcTag16 = computeDbTag16(Naf.tag16(aT, bT), bytes);
+if (calcTag16 !== wireTag16) {
+throw new Error(
+"0xDB Chiral16 mismatch (wire #" +
+wireTag16.toString(16).toUpperCase().padStart(4, "0") +
+" != calc #" +
+calcTag16.toString(16).toUpperCase().padStart(4, "0") +
+")."
+);
+}
+var hop = (hopFlags >>> 6) & 3;
+var commitAnchor = ((hopFlags >>> 5) & 1) !== 0;
+var isQuestion = ((hopFlags >>> 4) & 1) !== 0;
+var isDirective = ((hopFlags >>> 3) & 1) !== 0;
+var hasNeg = ((hopFlags >>> 2) & 1) !== 0;
+var hasCond = ((hopFlags >>> 1) & 1) !== 0;
+var blindFence = (hopFlags & 1) !== 0;
+var gateMask = dMask.val.toNumber();
+var ag = renderAgentGloss(stream.codes, stream.subs);
+var syr = (aT.bitLength() + bT.bitLength() <= 2048 && L02) ? L02.encodeFull(aT, bT, false) : null;
+var maskLbl = (DQF.cover && typeof DQF.cover.formatMaskBits === "function")
+? DQF.cover.formatMaskBits(gateMask, "G")
+: ("0x" + gateMask.toString(16).toUpperCase());
+var prevHex = prevTag16.toString(16).toUpperCase().padStart(4, "0");
+var codesCopy = stream.codes.slice();
+var subsCopy = stream.subs.slice();
+var metaPrefix = "[prev:#" + prevHex + " | hop:" + hop + (commitAnchor ? "->#@(0,0)" : "/3") +
+" | dc:(" + dcAInt + "," + dcBInt + ") | amp:" + amp + " | gates:" + maskLbl + "] ";
+return {
+frameKind: "0xDB (Agent-Link Causal SISO • Hop " + hop + "/3 • Seg " + (segIdx + 1) + "/" + segCount + ")",
+tag16: wireTag16,
+prevTag16: prevTag16,
+hop: hop,
+commitAnchor: commitAnchor,
+isQuestion: isQuestion,
+isDirective: isDirective,
+hasNeg: hasNeg,
+hasCond: hasCond,
+blindFence: blindFence,
+segIdx: segIdx,
+segCount: segCount,
+amp: amp,
+dc: [dcAInt, dcBInt],
+gateMask: gateMask,
+a: aT,
+b: bT,
+opsCount: syr ? syr.ops.length : -1,
+exactText: null,
+suiteSummary: null,
+tokens: ag.tokens,
+agentGloss: ag.gloss,
+agentDsl: ag.dsl,
+canonicalSpec: {
+hop: hop,
+prevTag16: prevTag16,
+segIdx: segIdx,
+segCount: segCount,
+amp: amp,
+dc: [dcAInt, dcBInt],
+gateMask: gateMask,
+commitAnchor: commitAnchor,
+isQuestion: isQuestion,
+isDirective: isDirective,
+hasNeg: hasNeg,
+hasCond: hasCond,
+blindFence: blindFence,
+tokens: ag.tokens
+},
+stream: {
+phaseVerified: true,
+dualNibble: true,
+codes: codesCopy,
+subs: subsCopy,
+dsl: ag.dsl,
+functional: stream.functional,
+kinematic: stream.kinematic,
+classified: metaPrefix + ag.gloss,
+formatInSkin: function (skinId) {
+return metaPrefix + formatAgentTokensInSkin(codesCopy, subsCopy, skinId);
+}
+}
+};
+}
+function unpackSegmentHex(hexOrBytes) {
+var bytes = (hexOrBytes instanceof Uint8Array) ? hexOrBytes : DQF.wire.hexToBytes(hexOrBytes);
+return unpackSegmentBytes(bytes);
+}
+function decodeSegmentCanonical(hexOrBytes) {
+return unpackSegmentHex(hexOrBytes).canonicalSpec;
+}
+function splitTextIntoSafeChunks(cleanText) {
+var rawClauses = cleanText.split(/([.;!?]+(?:\s+|$))/);
+var clauses = [];
+var cur = "";
+for (var i = 0; i < rawClauses.length; i++) {
+var part = rawClauses[i];
+if (!part) continue;
+if (/^[.;!?]+\s*$/.test(part)) {
+cur += part.trim();
+if (cur.trim()) clauses.push(cur.trim());
+cur = "";
+} else {
+if (cur) clauses.push(cur.trim());
+cur = part;
+}
+}
+if (cur.trim()) clauses.push(cur.trim());
+var safeChunks = [];
+for (var c = 0; c < clauses.length; c++) {
+var words = clauses[c].split(/\s+/).filter(Boolean);
+if (words.length <= 28) {
+safeChunks.push(clauses[c]);
+} else {
+for (var w = 0; w < words.length; w += 24) {
+safeChunks.push(words.slice(w, w + 24).join(" "));
+}
+}
+}
+return safeChunks;
+}
+function extractAgentTokens(rawText) {
+var Wire = DQF.wire;
+var clean = String(rawText || "").trim();
+if (!clean || !Wire || typeof Wire.encodeTextToRosetta !== "function") {
+return { tokens: [], isQuestion: false, isDirective: false, hasNeg: false, hasCond: false };
+}
+var isQuestion = /\?\s*[\x22\x27\u201D\u2019)]*$/.test(clean);
+var isDirective = false;
+var hasNeg = false;
+var hasCond = false;
+var allTokens = [];
+var chunks = splitTextIntoSafeChunks(clean);
+for (var c = 0; c < chunks.length; c++) {
+var chRes = Wire.encodeTextToRosetta(chunks[c], "kinematic_uleb");
+if (c === 0 && (chRes.flagsByte & 2) !== 0) isDirective = true;
+if ((chRes.flagsByte & 1) !== 0) isQuestion = true;
+if ((chRes.flagsByte & 4) !== 0) hasNeg = true;
+if ((chRes.flagsByte & 8) !== 0) hasCond = true;
+var speechWords = [];
+for (var v = 0; v < chRes.visualTokens.length; v++) {
+var vt = chRes.visualTokens[v];
+if (vt.role === "speech") {
+speechWords.push(String(vt.raw || "").replace(/^[^A-Za-z']+|[^A-Za-z']+$/g, "").toLowerCase());
+}
+}
+var spCursor = 0;
+for (var k = 0; k < chRes.seqCodes.length; k++) {
+var opId = chRes.seqCodes[k] & 15;
+var subId = (chRes.seqSubs[k] || 0) & 15;
+if (opId === 9 && subId === 3 && spCursor < speechWords.length) {
+var sw9 = speechWords[spCursor++];
+if (COND_WORD_SUB[sw9] !== undefined) {
+subId = COND_WORD_SUB[sw9];
+hasCond = true;
+}
+} else if (opId === 15 && subId === 1 && spCursor < speechWords.length) {
+var sw15 = speechWords[spCursor];
+if (NEG_WORD_SUB[sw15] !== undefined) {
+subId = NEG_WORD_SUB[sw15];
+spCursor++;
+hasNeg = true;
+}
+}
+allTokens.push({ op: opId, subRole: subId });
+}
+if (c < chunks.length - 1 && allTokens.length > 0 && allTokens[allTokens.length - 1].op !== 0) {
+allTokens.push({ op: 0, subRole: 0 });
+}
+}
+while (allTokens.length > 0 && allTokens[allTokens.length - 1].op === 0) {
+allTokens.pop();
+}
+return {
+tokens: allTokens,
+isQuestion: isQuestion,
+isDirective: isDirective,
+hasNeg: hasNeg,
+hasCond: hasCond
+};
+}
+function packFlags7(seg) {
+return ((seg.commitAnchor ? 1 : 0) << 5) |
+((seg.isQuestion ? 1 : 0) << 4) |
+((seg.isDirective ? 1 : 0) << 3) |
+((seg.hasNeg ? 1 : 0) << 2) |
+((seg.hasCond ? 1 : 0) << 1) |
+(seg.blindFence ? 1 : 0);
+}
+function encodeZ12TurnPacket(unpackedSegments) {
+var lines = [];
+for (var i = 0; i < unpackedSegments.length; i++) {
+var seg = unpackedSegments[i];
+var fl7 = packFlags7(seg);
+lines.push(
+"[ @ (" + seg.hop + "," + seg.prevTag16 + ") -> (" + seg.dc[0] + "," + seg.dc[1] + ") : (" +
+seg.amp + "," + seg.gateMask + ") => # (" + seg.segIdx + "," + seg.segCount + ") : (" +
+seg.tag16 + "," + fl7 + ") -> # @ (0,0) . ]"
+);
+lines.push(
+"[ / (" + seg.a.toString(10) + "," + seg.b.toString(10) + ") : @ (" +
+seg.segIdx + "," + seg.tag16 + ") -> # @ (0,0) . ]"
+);
+}
+return lines.join("\n");
+}
+function decodeZ12TurnPacket(z12Text) {
+var Wire = DQF.wire, Z = DQF.zint;
+if (!Wire || !Z) throw new Error("decodeZ12Turn requires @dqf/wire-ecc and @dqf/zint-wasm.");
+var lint = Wire.lintZ12Packet(z12Text);
+if (!lint.valid) throw new Error("ZLQ-12 Lint Failure: " + lint.issues.join("; "));
+var hdrRx = /\[\s*@\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)\s*->\s*\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)\s*:\s*\(\s*(-?\d+)\s*,\s*(\d+)\s*\)\s*=>\s*#\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)\s*:\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)/g;
+var trkRx = /\[\s*\/\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)\s*:\s*@\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)/g;
+var headers = [], tracks = {}, hm, tm;
+while ((hm = hdrRx.exec(z12Text)) !== null) {
+headers.push({
+hop: parseInt(hm[1], 10),
+prevTag16: parseInt(hm[2], 10),
+dc: [parseInt(hm[3], 10), parseInt(hm[4], 10)],
+amp: parseInt(hm[5], 10),
+gateMask: parseInt(hm[6], 10),
+segIdx: parseInt(hm[7], 10),
+segCount: parseInt(hm[8], 10),
+tag16: parseInt(hm[9], 10),
+flags7: parseInt(hm[10], 10)
+});
+}
+while ((tm = trkRx.exec(z12Text)) !== null) {
+tracks[parseInt(tm[3], 10)] = {
+a: Z.fromDec(tm[1]),
+b: Z.fromDec(tm[2]),
+tag16: parseInt(tm[4], 10)
+};
+}
+if (!headers.length) throw new Error("Missing @dqf/agent-link causal ZLQ-12 header line.");
+var frames = [];
+for (var i = 0; i < headers.length; i++) {
+var h = headers[i];
+var tr = tracks[h.segIdx];
+if (!tr || tr.tag16 !== h.tag16) {
+throw new Error("Missing or mismatched ZLQ-12 track line for segment " + h.segIdx + ".");
+}
+var st = Wire.decodeKinematicStreamFromAB(tr.a, tr.b);
+if (!st.phaseVerified || !st.dualNibble) {
+throw new Error("Fermat-65537 phase rotor mismatch in ZLQ-12 agent track.");
+}
+var segTokens = [];
+for (var k = 0; k < st.codes.length; k++) {
+segTokens.push({ op: st.codes[k] & 15, subRole: (st.subs[k] || 0) & 15 });
+}
+var rebuiltHex = encodeSegmentFrame({
+hop: h.hop,
+prevTag16: h.prevTag16,
+segIdx: h.segIdx,
+segCount: h.segCount,
+amp: h.amp,
+dc: h.dc,
+gateMask: h.gateMask,
+commitAnchor: ((h.flags7 >>> 5) & 1) !== 0,
+isQuestion: ((h.flags7 >>> 4) & 1) !== 0,
+isDirective: ((h.flags7 >>> 3) & 1) !== 0,
+hasNeg: ((h.flags7 >>> 2) & 1) !== 0,
+hasCond: ((h.flags7 >>> 1) & 1) !== 0,
+blindFence: (h.flags7 & 1) !== 0,
+tokens: segTokens
+});
+var unp = unpackSegmentHex(rebuiltHex);
+if (unp.tag16 !== h.tag16) {
+throw new Error("ZLQ-12 causal Chiral16 mismatch on segment " + h.segIdx + ".");
+}
+frames.push(rebuiltHex);
+}
+var received = receiveTurn(frames, headers[0].prevTag16);
+received.lint = lint;
+received.frames = frames;
+return received;
+}
+function sendTurn(rawTextOrTokens, turnState, opts) {
+var cfg = opts || {};
+var parsed = Array.isArray(rawTextOrTokens)
+? { tokens: normalizeTokensList(rawTextOrTokens), isQuestion: false, isDirective: false, hasNeg: false, hasCond: false }
+: extractAgentTokens(rawTextOrTokens);
+var allTokens = parsed.tokens;
+var totalLen = allTokens.length;
+if (totalLen > MAX_SEG_OPS * MAX_SEG_COUNT) {
+throw new RangeError("Agent plan (" + totalLen + " opcodes) exceeds 15-segment 960-opcode envelope.");
+}
+var segCount = totalLen === 0 ? 1 : Math.trunc((totalLen + MAX_SEG_OPS - 1) / MAX_SEG_OPS);
+var amp = clampAmp20(cfg.amp !== undefined ? cfg.amp : Math.min(20, Math.max(1, totalLen)));
+var commitAnchor = Boolean(cfg.commitAnchor);
+var blindFence = cfg.blindFence !== false;
+var fenceTokens = (blindFence && typeof rawTextOrTokens === "string" && DQF.bareProse && typeof DQF.bareProse.collectExclusionFence === "function")
+? DQF.bareProse.collectExclusionFence(rawTextOrTokens, [])
+: [];
+var stepped = stepTurnFwd({
+state: turnState || datumState(),
+amp: amp,
+commitAnchor: commitAnchor,
+addGateMask: cfg.addGateMask || 0
+});
+var frames = [];
+var unpackedSegs = [];
+var chainPrevTag = stepped.receipt.prevTag16;
+var lastTag16 = chainPrevTag;
+for (var sIdx = 0; sIdx < segCount; sIdx++) {
+var slice = allTokens.slice(sIdx * MAX_SEG_OPS, (sIdx + 1) * MAX_SEG_OPS);
+var hex = encodeSegmentFrame({
+hop: stepped.state.hop,
+prevTag16: chainPrevTag,
+segIdx: sIdx,
+segCount: segCount,
+amp: amp,
+dc: stepped.state.dc,
+gateMask: stepped.state.gateMask,
+commitAnchor: commitAnchor,
+isQuestion: parsed.isQuestion,
+isDirective: parsed.isDirective,
+hasNeg: parsed.hasNeg,
+hasCond: parsed.hasCond,
+blindFence: blindFence,
+tokens: slice
+});
+var unp = unpackSegmentHex(hex);
+frames.push(hex);
+unpackedSegs.push(unp);
+chainPrevTag = unp.tag16;
+lastTag16 = unp.tag16;
+}
+stepped.state.prevTag16 = lastTag16;
+var allCodes = [], allSubs = [];
+for (var t = 0; t < allTokens.length; t++) {
+allCodes.push(allTokens[t].op);
+allSubs.push(allTokens[t].subRole);
+}
+return {
+frames: frames,
+state: stepped.state,
+receipt: stepped.receipt,
+tag16: lastTag16,
+tagHex: lastTag16.toString(16).toUpperCase().padStart(4, "0"),
+prevTag16: stepped.receipt.prevTag16,
+prevTagHex: stepped.receipt.prevTag16.toString(16).toUpperCase().padStart(4, "0"),
+segCount: segCount,
+tokenCount: totalLen,
+tokens: allTokens,
+gloss: formatAgentTokensInSkin(allCodes, allSubs, "rosetta"),
+formatInSkin: function (skinId) {
+return formatAgentTokensInSkin(allCodes, allSubs, skinId);
+},
+fencedTokens: fenceTokens,
+z12Packet: encodeZ12TurnPacket(unpackedSegs)
+};
+}
+function receiveTurn(framesIn, expectedPrevTag16) {
+var list = Array.isArray(framesIn) ? framesIn : [framesIn];
+if (!list.length) throw new Error("Empty 0xDB frame list.");
+var combinedTokens = [], allCodes = [], allSubs = [];
+var curPrev = expectedPrevTag16;
+var first = null, last = null;
+for (var i = 0; i < list.length; i++) {
+var dec = unpackSegmentHex(list[i]);
+if (i === 0) first = dec;
+last = dec;
+if (dec.segIdx !== i || dec.segCount !== list.length) {
+throw new Error("Out-of-order or incomplete 0xDB segment (" + dec.segIdx + "/" + dec.segCount + ").");
+}
+if (curPrev !== undefined && curPrev !== null && dec.prevTag16 !== ((curPrev >>> 0) & 0xFFFF)) {
+throw new Error(
+"Broken causal Chiral16 chain at segment " +
+i +
+" (expected #" +
+((curPrev >>> 0) & 0xFFFF).toString(16).toUpperCase().padStart(4, "0") +
+")."
+);
+}
+curPrev = dec.tag16;
+for (var t = 0; t < dec.tokens.length; t++) {
+combinedTokens.push(dec.tokens[t]);
+allCodes.push(dec.tokens[t].op);
+allSubs.push(dec.tokens[t].subRole);
+}
+}
+return {
+hop: last.hop,
+commitAnchor: last.commitAnchor,
+prevTag16: first.prevTag16,
+tag16: last.tag16,
+tagHex: last.tag16.toString(16).toUpperCase().padStart(4, "0"),
+dc: last.dc,
+amp: last.amp,
+gateMask: last.gateMask,
+segCount: list.length,
+tokens: combinedTokens,
+gloss: formatAgentTokensInSkin(allCodes, allSubs, "rosetta"),
+formatInSkin: function (skinId) {
+return formatAgentTokensInSkin(allCodes, allSubs, skinId);
+}
+};
+}
+function routeCoalition(agentRoster, targetMask, opts) {
+if (!DQF.cover) throw new Error("routeCoalition requires @dqf/lattice-cover.");
+var cfg = opts || {};
+return DQF.cover.solveBitmaskCover({
+candidates: agentRoster,
+targetMask: targetMask,
+maxK: cfg.maxK || 3,
+minimalOnly: cfg.minimalOnly !== false,
+rankMode: cfg.rankMode || "rosetta",
+conflicts: cfg.conflicts || []
+});
+}
+function verifyAgentTurnStepper() {
+var st0 = datumState();
+var t1 = stepTurnFwd({ state: st0, amp: 12, addGateMask: 3 });
+var t2 = stepTurnFwd({ state: t1.state, amp: -8, addGateMask: 4 });
+var t3 = stepTurnFwd({ state: t2.state, amp: 15, addGateMask: 8 });
+if (t3.state.hop !== 3 || t3.state.gateMask !== 15) return false;
+var trippedHop4 = false;
+try {
+stepTurnFwd({ state: t3.state, amp: 5, commitAnchor: false });
+} catch (e) {
+trippedHop4 = (e instanceof RangeError);
+}
+if (!trippedHop4) return false;
+var tCommit = stepTurnFwd({ state: t3.state, amp: 0, commitAnchor: true });
+if (tCommit.state.hop !== 0) return false;
+var r2 = stepTurnRev(t3);
+var r1 = stepTurnRev({ state: r2, receipt: t2.receipt });
+var r0 = stepTurnRev({ state: r1, receipt: t1.receipt });
+return r0.dc[0] === 0 && r0.dc[1] === 0 && r0.hop === 0 && r0.gateMask === 0;
+}
+function verifyAgentWireDb() {
+if (!verifyAgentTurnStepper()) return false;
+if (!DQF.zint || !DQF.wire) return true;
+var sampleSpec = {
+hop: 2,
+prevTag16: 0x2A6F,
+segIdx: 0,
+segCount: 1,
+amp: -7,
+dc: [30, -20],
+gateMask: 11,
+commitAnchor: false,
+isQuestion: false,
+isDirective: true,
+hasNeg: true,
+hasCond: true,
+blindFence: true,
+tokens: [{ op: 14, subRole: 0 }, { op: 6, subRole: 2 }, { op: 9, subRole: 5 }, { op: 15, subRole: 7 }]
+};
+var hexSample = encodeSegmentFrame(sampleSpec);
+var recSpec = decodeSegmentCanonical(hexSample);
+if (JSON.stringify(recSpec) !== JSON.stringify(sampleSpec)) return false;
+var txBefore = sendTurn("Validate incoming API payloads before writing records without exposing keys.", datumState(), { addGateMask: 3 });
+var txAfter = sendTurn("Validate incoming API payloads after writing records; do not expose keys.", datumState(), { addGateMask: 3 });
+if (txBefore.tag16 === txAfter.tag16) return false;
+var rxBefore = receiveTurn(txBefore.frames, 0);
+var rxAfter = receiveTurn(txAfter.frames, 0);
+if (rxBefore.gloss.indexOf("BEFORE-guard") < 0 || rxBefore.gloss.indexOf("WITHOUT") < 0) return false;
+if (rxAfter.gloss.indexOf("AFTER-guard") < 0 || rxAfter.gloss.indexOf("NOT") < 0) return false;
+var longTokens = [];
+for (var k = 0; k < 75; k++) longTokens.push({ op: (k % 15) + 1, subRole: k & 3 });
+var txMulti = sendTurn(longTokens, txBefore.state, { amp: 9, addGateMask: 12 });
+if (txMulti.segCount !== 2 || txMulti.frames.length !== 2) return false;
+var rxMulti = receiveTurn(txMulti.frames, txBefore.tag16);
+if (rxMulti.tokens.length !== 75 || rxMulti.tokens[74].op !== longTokens[74].op) return false;
+var zMulti = decodeZ12TurnPacket(txMulti.z12Packet);
+if (!zMulti.lint.valid || zMulti.tokens.length !== 75 || zMulti.tag16 !== txMulti.tag16) return false;
+var rawBytes = DQF.wire.hexToBytes(txBefore.frames[0]);
+for (var bIdx = 0; bIdx < rawBytes.length; bIdx++) {
+for (var bit = 7; bit >= 0; bit--) {
+var corrupt = Uint8Array.from(rawBytes);
+corrupt[bIdx] ^= (1 << bit);
+var healed = DQF.wire.healWireBytes(corrupt);
+if (healed.alreadyValid) return false;
+if (DQF.wire.bytesToHex(healed.healedBytes) !== DQF.wire.bytesToHex(rawBytes)) return false;
+}
+}
+return true;
+}
+var turnStepperBrick = {
+id: "dqf.agent_turn",
+datum: datumState,
+stepFwd: stepTurnFwd,
+stepRev: stepTurnRev,
+verify: verifyAgentTurnStepper
+};
+var wireDbBrick = {
+id: "wire.agent_0xdb",
+HDR_AGENT_DB: HDR_AGENT_DB,
+INT24_PRELOAD_CAP: INT24_PRELOAD_CAP,
+MAX_SEG_OPS: MAX_SEG_OPS,
+MAX_SEG_COUNT: MAX_SEG_COUNT,
+datum: datumState,
+encode: encodeSegmentFrame,
+decode: decodeSegmentCanonical,
+unpack: unpackSegmentHex,
+unpackBytes: unpackSegmentBytes,
+extractTokens: extractAgentTokens,
+formatInSkin: formatAgentTokensInSkin,
+sendTurn: sendTurn,
+receiveTurn: receiveTurn,
+encodeZ12Turn: encodeZ12TurnPacket,
+decodeZ12Turn: decodeZ12TurnPacket,
+routeCoalition: routeCoalition,
+verify: verifyAgentWireDb
+};
+DQF.agentTurn = turnStepperBrick;
+DQF.agentLink = wireDbBrick;
+if (DQF.wire && typeof DQF.wire.registerFrame === "function") {
+DQF.wire.registerFrame(HDR_AGENT_DB, {
+encode: encodeSegmentFrame,
+decode: unpackSegmentBytes
+});
+}
+if (typeof DQF.registerBrick === "function") {
+DQF.registerBrick(turnStepperBrick, install_agent_link);
+DQF.registerBrick(wireDbBrick, install_agent_link);
+}
+return DQF;
+}
+if (root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_agent_link);
+}
+if (root.DQF) root.DQF.install_agent_link = install_agent_link;
+if (typeof module !== "undefined" && module.exports) {
+module.exports = { install_agent_link: install_agent_link };
+}
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
 /* @dqf-brick src/prime_kernel.js (68749 B) */
 /* ============================================================================

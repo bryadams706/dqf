@@ -1224,6 +1224,11 @@
         functionalText: functionalText,
         mappedText: mappedText,
         bareProseText: bareProseText,
+        formatBareProse: function (profileId) {
+          return (bpInfo && typeof bpInfo.formatInProfile === "function")
+            ? bpInfo.formatInProfile(profileId)
+            : bareProseText;
+        },
         topologyAddr: bpInfo.topologyAddr,
         exclusionFence: bpInfo.exclusionFence,
         bareMotionVerbs: bpInfo.motionVerbs,

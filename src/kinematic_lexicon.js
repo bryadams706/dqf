@@ -1016,8 +1016,9 @@
     var activeAtlas = null;
     var enabledAtlasPacks = Object.create(null);
 
-    function applyRawTable(tableObj) {
+    function applyRawTable(tableObj, allowCoreOverride) {
       if (!tableObj || typeof tableObj !== "object") return;
+      var fromOverlay = !allowCoreOverride;
       if (tableObj.stems && typeof tableObj.stems === "object") {
         var sKeys = Object.keys(tableObj.stems);
         for (var i = 0; i < sKeys.length; i++) {
@@ -1025,7 +1026,7 @@
           var val = tableObj.stems[sKeys[i]];
           if (!k) continue;
           // Do not let WordNet verbal-noun gerunds ("writing", "running") shadow curated core verb stems
-          if (k.length > 4 && k.slice(-3) === "ing") {
+          if (fromOverlay && k.length > 4 && k.slice(-3) === "ing") {
             var gBase = k.slice(0, -3);
             if (coreLocked[gBase] || coreLocked[gBase + "e"] ||
                 (gBase.length > 2 && gBase.charAt(gBase.length - 1) === gBase.charAt(gBase.length - 2) && coreLocked[gBase.slice(0, -1)])) {
@@ -1034,7 +1035,7 @@
           }
           var specObj = typeof val === "number" ? unpackDesc(val | 0) : val;
           var existed = stems[k] !== undefined;
-          mergeStemEntry(k, specObj, true);
+          mergeStemEntry(k, specObj, fromOverlay);
           if (!existed && stems[k] !== undefined) customOverlayCount++;
         }
       }
@@ -1163,7 +1164,7 @@
         irregulars = Object.create(null);
         customOverlayCount = 0;
       }
-      applyRawTable(data);
+      applyRawTable(data, true);
       return stats();
     }
 
