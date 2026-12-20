@@ -5,6 +5,8 @@
  * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0.
  * ============================================================================ */
 /* @dqf-import src/siso_bus.js */
+/* @dqf-import src/host_bridge.js */
+/* @dqf-import src/ui_lens.js */
 /* @dqf-import src/z2_alu.js */
 /* @dqf-import src/prng_weyl.js */
 /* @dqf-import src/zint_wasm.js */
@@ -17,6 +19,7 @@
 /* @dqf-import src/kinematic_lexicon.js */
 /* @dqf-import src/bare_prose.js */
 /* @dqf-import src/domain_skin.js */
+/* @dqf-import src/wire_ecc.js */
 /* @dqf-import src/csv_cartridge.js */
 /* @dqf-import src/problem_solver.js */
 /* @dqf-import src/agent_link.js */

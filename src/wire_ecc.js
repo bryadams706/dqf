@@ -1730,6 +1730,20 @@
       }
     };
 
+    radix5Brick.ops = {
+      packOps: radix5Brick.packOps,
+      unpack: radix5Brick.unpack,
+      heal: radix5Brick.heal
+    };
+    wireBrick.ops = {
+      encodeTextToRosetta: encodeTextToRosetta,
+      unpackAnyWireBytes: unpackAnyWireBytes,
+      healWireBytes: healWireBytes,
+      hexToBytes: hexToBytes,
+      bytesToHex: bytesToHex,
+      decodeZ12Packet: decodeZ12Packet,
+      lintZ12Packet: lintZ12Packet
+    };
     DQF.wire = wireBrick;
     if (typeof DQF.registerBrick === "function") {
       DQF.registerBrick(radix5Brick, install_wire_ecc);

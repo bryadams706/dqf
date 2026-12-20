@@ -15,15 +15,16 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ## PC / Mobile Sync Status
 
 ### Open Pull Requests
-- **None (`main` is unified across all 3 repositories)** — PRs #1 (`chore/add-git-branching-rules`) and #2 (`feat/kinematic-lexicon-brick-4a`, including the 7-rung Mobile Gemini Primer) have been cleanly merged with `AN-03` across `dqf-private`, `dqf`, and `dqf-research`.
+- **PR #13 (`feat/siso-bus-v2-host-and-deck`)** — Strict Base (`_`) + Interface (`|`) SISO Port Isolation v2 (`src/siso_bus.js`, `src/host_bridge.js`, `src/ui_lens.js`), Gate 5 (`--check-siso-seams`), 4 Pilot `defineBrick` Migrations, and Dual-Target Unified Cartridge Deck (`web/dqf_deck.html`) across `dqf-private`, `dqf`, and `dqf-research`.
 
 ### Google Drive `DQF - Mobile HTML` (`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`)
 - Synced & verified (`CORE+UI STRICT` `0` violations):
-  - `an01_z2_dsp_datapath.html` (`128,101 B`)
-  - `an02_z2_rollback_physics.html` (`198,471 B`)
-  - `an03_z2_special_form_primes.html` (`266,420 B`)
-  - `rosetta_solver.html` (`929,266 B`, 5-tab 4-part modular cartridge + `23/23` SISO bricks + 10-profile fluent Domain & Genre Prose Re-Skinner + Tab 5 `@dqf/agent-link` `0xDB` Inter-Agent SISO Bus + Tab 4 `@dqf/problem-solver` + `DQF.registerApp` `#@(0,0)` datum + `@dqf/ui-studio` v2 `45 px` command bar, `Focus/Studio/Bench` `Alt+1/2/3`, `68` `#N` pins `Alt+N`, `Ctrl+K` command bar + 7-skin `Alt+S` + `#5B91` 6-Subset Master Atlas)
-  - `dqf_ui_playground.html` (`437,448 B`, 4-part modular UI Playground & Live `workbench.css` Zero-Float Token Tuner + `15/15` SISO bricks + `390/768/1380 px` stage simulator + integer contrast & bounding-box auditor + zero-float 24-bit WAV tactile click audio)
+  - `dqf_deck.html` (`1,043,197 B`, Unified SISO Cartridge Deck mounting `app.rosetta_solver` + `app.ui_playground` over a single shared `24`-import Base `_` kernel + single `147 KB` `#5B91` Master Lexicon Atlas with `< 5 ms` `Alt+C` / pill `<template>` hot-swap and `0` listener/style leaks)
+  - `an01_z2_dsp_datapath.html` (`144,820 B`)
+  - `an02_z2_rollback_physics.html` (`216,881 B`)
+  - `an03_z2_special_form_primes.html` (`283,235 B`)
+  - `rosetta_solver.html` (`975,251 B`, 5-tab 4-part modular cartridge + `28/28` SISO bricks + `host.*` / `ui.lens` + 10-profile fluent Domain & Genre Prose Re-Skinner + Tab 5 `@dqf/agent-link` `0xDB` Inter-Agent SISO Bus + Tab 4 `@dqf/problem-solver` + `DQF.registerApp` `#@(0,0)` datum + `@dqf/ui-studio` v2 `45 px` command bar, `Focus/Studio/Bench` `Alt+1/2/3`, `68` `#N` pins `Alt+N`, `Ctrl+K` command bar + 7-skin `Alt+S` + `#5B91` 6-Subset Master Atlas)
+  - `dqf_ui_playground.html` (`482,873 B`, 4-part modular UI Playground & Live `workbench.css` Zero-Float Token Tuner + `20/20` SISO bricks + `390/768/1380 px` stage simulator + integer contrast & bounding-box auditor + zero-float 24-bit WAV tactile click audio)
   - `dqf_molecular_workbench.html` (`369,897 B`, inline 113-entry `#dqfEmbeddedMasterCsv` offline `file://` boot)
   - `rosetta_solver_v4_2_narrative.html` (`336,166 B`, `CORE+UI STRICT` `0` CSS/JS float violations)
   - `DQF_Gemini_Mobile_Primer.txt` (`1vJDWfIN0swXkbuBL6o_g-falxY7sY4zE`, 7-Rung Pixel Gemini / Gems / NotebookLM Primer)
@@ -31,6 +32,15 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ---
 
 ## Session Log
+
+### 2026-12-19 (Late Night 3) — Strict Base (`_`) + Interface (`|`) SISO Port Isolation v2, `host.*` / `ui.lens` Bricks, Gate 5 Audit & Unified Cartridge Deck (`dqf_deck.html`)
+- **Upgraded `src/siso_bus.js` to Base (`_`) Router v2 (`20/20` `D53` 53-bit bricks, `27/27` full core bricks, `4/27` minimal Worker DAG):**
+  - Added `DQF.bindPort` (frozen `{ id, kind, datum, encode, decode, stepFwd, stepRev, ops, verify }` facades), `DQF.defineBrick({ id, requires, optional, datum, legacyAlias, create })` with O(1) integer-epoch `ports.optional(id)` lazy resolution, `DQF.chainPorts` (`Tick-3` `135 deg` 3-hop unanchored clamp across `codec` pipes and dual-mode `receipt`/`symmetric` `stepper` chains), `DQF.buildMinimalWorkerSource` (transitive-DAG Worker tree-shaker with safe legacy fallback), and `DQF.deckMode` + `DQF.mountApp` `<template>` hot-swapping paired with `DQF.ui.beginMountScope()` zero-leak listener/overlay teardown.
+- **Created `src/host_bridge.js` (`@dqf/host-bridge`), `src/ui_lens.js` (`@dqf/ui-lens`) & Gate 5 (`--check-siso-seams`):**
+  - Isolated `host.storage` (`Chiral16`-sealed KV + `file://`/Node Map fallback), `host.clipboard`, `host.file_io`, `host.pcm_int24` (`48 kHz` signed `int24` RIFF/WAVE block stepper + `decodeAudioData` hardware-edge sink), and `ui.lens` (headless reversible UI state/patch stepper + `applyDomPatch`).
+  - Added `NO_DIRECT_SIBLING_REACH` + `NO_RAW_HOST_IO_IN_BRICK` to `tools/dqf_static_audit.py` (auto-enforced on every `src/*.js` `DQF.defineBrick` module) and migrated `src/z2_alu.js`, `src/l02_tape.js`, `src/pll_stencil.js`, and `src/problem_solver.js` (`SISO-Seams == 0`).
+- **Built Dual-Target Unified Cartridge Deck (`--deck` -> `web/dqf_deck.html`, `1,043,197 B`):**
+  - Compiles `app.rosetta_solver` and `app.ui_playground` into one offline HTML deck sharing a single Base (`_`) kernel and single `147 KB` Master Lexicon Atlas (`Alt+C` / deck pills `< 5 ms` hot-swap), verified across all `11/11` standalone `file://` apps in headless Chrome 159 (`390x844` & `1280x800`) and synced to Google Drive `DQF - Mobile HTML`.
 
 ### 2026-12-19 (Late Night 2) — 10-Profile Domain & Genre Prose Re-Skinner + 4-Part `DQF UI Playground` (`dqf_ui_playground.html`)
 - **Added Conjugate `* (2,-1)\` Domain & Genre Prose Re-Skinner (`src/bare_prose.js`, `src/wire_ecc.js`, `apps/rosetta_solver/controller.js`, merged in PR #11):**

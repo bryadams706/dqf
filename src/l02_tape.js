@@ -10,6 +10,11 @@
 
   function install_l02_tape(DQF) {
     var CEIL_SQ53 = 94906265;
+    var zintPortResolver = null;
+    function getZInt() {
+      var zp = zintPortResolver ? zintPortResolver("zint.uleb128") : null;
+      return zp ? zp.ops : null;
+    }
 
     function floorShr1Num(n) {
       var v = Math.trunc(n);
@@ -67,7 +72,7 @@
     }
 
     function s38ForcedSignZ(cIn, dIn, d0) {
-      var Z = DQF.zint;
+      var Z = getZInt();
       var c = Z.from(cIn), d = Z.from(dIn);
       var u = c.shl(1).sub(Z.Z1);
       var v = d.shl(1).sub(d0 === 1 ? Z.Z1 : Z.Z0);
@@ -87,7 +92,8 @@
     // Single forward step (a, b) -> { op, next: [c, d], note }
     function stepFwd(pair) {
       var aIn = pair[0], bIn = pair[1];
-      if (!DQF.zint && typeof aIn === "number" && typeof bIn === "number") {
+      var Z = getZInt();
+      if (!Z && typeof aIn === "number" && typeof bIn === "number") {
         if (Math.abs(aIn) > CEIL_SQ53 || Math.abs(bIn) > CEIL_SQ53) {
           throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepFwd — attach zint_wasm brick.");
         }
@@ -105,7 +111,6 @@
         return { op: op53, next: [c53, d53], note: "P" + op53 + ": Φ_{" + (s53 > 0 ? "+1" : "-1") + "} (d0=" + d0_53 + ")" };
       }
 
-      var Z = DQF.zint;
       if (!Z) throw new RangeError("Non-number input in L02 stepFwd requires zint_wasm brick.");
       var a = Z.from(aIn), b = Z.from(bIn);
       if (a.isZero() && b.isZero()) return { op: 7, next: [Z.Z0, Z.Z0], note: "P7: #@(0,0) Datum Ground" };
@@ -126,7 +131,8 @@
 
     // Single reverse step (op, [c, d]) -> { prev: [a, b], s38Ok: boolean }
     function stepRev(op, pair) {
-      if (!DQF.zint && typeof pair[0] === "number" && typeof pair[1] === "number") {
+      var Z = getZInt();
+      if (!Z && typeof pair[0] === "number" && typeof pair[1] === "number") {
         var c53 = pair[0], d53 = pair[1];
         if (Math.abs(c53) > CEIL_SQ53 || Math.abs(d53) > CEIL_SQ53) {
           throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepRev — attach zint_wasm brick.");
@@ -144,7 +150,6 @@
         throw new Error("Illegal L02 opcode P" + op);
       }
 
-      var Z = DQF.zint;
       if (!Z) throw new RangeError("Non-number input in L02 stepRev requires zint_wasm brick.");
       var c = Z.from(pair[0]), d = Z.from(pair[1]);
       if (op === 0) return { prev: [d.shl(1), c], s38Ok: true };
@@ -163,8 +168,9 @@
     }
 
     function encodeFull(aIn, bIn, recordTrace) {
-      var use53 = !DQF.zint && typeof aIn === "number" && typeof bIn === "number";
-      var cur = use53 ? [Math.trunc(aIn), Math.trunc(bIn)] : [DQF.zint.from(aIn), DQF.zint.from(bIn)];
+      var Z = getZInt();
+      var use53 = !Z && typeof aIn === "number" && typeof bIn === "number";
+      var cur = use53 ? [Math.trunc(aIn), Math.trunc(bIn)] : [Z.from(aIn), Z.from(bIn)];
       if (use53 && (Math.abs(cur[0]) > CEIL_SQ53 || Math.abs(cur[1]) > CEIL_SQ53)) {
         throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 encode — attach zint_wasm brick.");
       }
@@ -207,10 +213,10 @@
       }
       ops.push(7);
       if (trace) {
-        var zZero = use53 ? [0, 0] : [DQF.zint.Z0, DQF.zint.Z0];
+        var zZero = use53 ? [0, 0] : [Z.Z0, Z.Z0];
         trace.push({ step: guard + 1, op: "P7", before: zZero, after: zZero, note: "P7: #@(0,0) Datum Ground" });
       }
-      if (!oddCore) oddCore = use53 ? [0, 0] : [DQF.zint.Z0, DQF.zint.Z0];
+      if (!oddCore) oddCore = use53 ? [0, 0] : [Z.Z0, Z.Z0];
       return {
         ops: ops,
         crcV2: crcV2,
@@ -227,8 +233,9 @@
     function decodeFull(opsIn) {
       var list = Array.isArray(opsIn) ? opsIn.slice() : opsIn.ops.slice();
       if (list.length > 0 && list[list.length - 1] === 7) list.pop();
-      var use53 = !DQF.zint;
-      var cur = use53 ? [0, 0] : [DQF.zint.Z0, DQF.zint.Z0];
+      var Z = getZInt();
+      var use53 = !Z;
+      var cur = use53 ? [0, 0] : [Z.Z0, Z.Z0];
       var s38Violations = 0;
       for (var i = list.length - 1; i >= 0; i--) {
         var r = stepRev(list[i], cur);
@@ -433,8 +440,9 @@
         var n53 = a53 * a53 - 2 * b53 * b53;
         return { val: n53, str: String(n53), negStr: n53 === 0 ? "0" : String(-n53), isZero: n53 === 0 };
       }
-      if (DQF.zint) {
-        var nz = DQF.zint.normZ2([aIn, bIn]);
+      var Z = getZInt();
+      if (Z) {
+        var nz = Z.normZ2([aIn, bIn]);
         return { val: nz, str: nz.toString(10), negStr: nz.neg().toString(10), isZero: nz.isZero() };
       }
       throw new RangeError("53-bit ceiling 94,906,265 exceeded in scanCollisions — attach zint_wasm brick.");
@@ -553,57 +561,80 @@
       };
     }
 
-    // Bijective SISO Contract: encode([a, b]) -> opsArray, decode(opsArray) -> [a, b]
-    var l02Brick = {
-      id: "dqf.l02_tape",
-      stepFwd: stepFwd,
-      stepRev: stepRev,
-      encodeFull: encodeFull,
-      decodeFull: decodeFull,
-      encode: function (pair) { return encodeFull(pair[0], pair[1], false).ops; },
-      decode: function (ops) { return decodeFull(ops).pair; },
-      format: formatCompact,
-      parse: parseText,
-      expandPreimages: expandPreimages,
-      solveNearestGate: solveNearestGate,
-      scanCollisions: scanCollisions,
-      isBasal44: function (a, b) { return Boolean(expandPreimages(4, 4).basalSet[Math.trunc(a) + "," + Math.trunc(b)]); },
-      s38ForcedSign: function (c, d, d0) { return DQF.zint ? s38ForcedSignZ(c, d, d0) : s38ForcedSign53(c, d, d0); },
-      verify: function () {
-        var s08 = encodeFull(17, 4, false);
-        if (s08.ops.join(",") !== "2,0,4,2,3,7" || s08.crcV2 !== 1 || s08.dSnap !== 4) return false;
-        var s09 = encodeFull(255, 127, false);
-        if (s09.crcV2 !== 13 || s09.dSnap !== 2) return false;
-        var s10 = encodeFull(4161, 520, false);
-        if (s10.crcV2 !== 8 || s10.dSnap !== 9) return false;
-        var c44 = expandPreimages(4, 4);
-        if (c44.all.length !== 2762 || c44.orderedCone.length !== 351 || c44.evenEven.length !== 94 || c44.basalWindow.length !== 31) return false;
-        var b0 = c44.basalWindow[0], b1 = c44.basalWindow[1];
-        var radar = scanCollisions([14, 10], [
-          { id: "R_ISO", a: 14, b: 10 },
-          { id: "R_CORE", a: 7, b: 5 },
-          { id: "R_RHO", a: 10, b: 7 },
-          { id: "R_CONJ", a: 2, b: 0 }
-        ]);
-        if (radar.counts.iso_twin !== 1 || radar.counts.rho_octave !== 2 || radar.counts.norm_conjugate !== 1) return false;
-        var bRadar = scanCollisions(b0, [{ id: "R_BASAL", a: b1[0], b: b1[1] }]);
-        if (bRadar.counts.shared_basal44 !== 1) return false;
-        var quads = [[-14, 12], [38, -25], [-38, 25], [-17, -4], [0, -9], [-15, 0], [-99, 70], [-1, 1], [-7, 5]];
-        for (var i = 0; i < quads.length; i++) {
-          var qa = quads[i][0], qb = quads[i][1];
-          var enc = encodeFull(qa, qb, false);
-          var dec = decodeFull(enc.ops);
-          var okEq = DQF.zint ? (dec.a.eq(qa) && dec.b.eq(qb)) : (dec.a === qa && dec.b === qb);
-          if (!enc.reachedZero || !okEq || !dec.s38Canonical) return false;
-        }
-        return true;
-      }
-    };
-
-    DQF.l02 = l02Brick;
-    if (typeof DQF.registerBrick === "function") {
-      DQF.registerBrick(l02Brick, install_l02_tape);
+    // Bijective SISO Contract via DQF.defineBrick: encode([a, b]) -> opsArray, decode(opsArray) -> [a, b]
+    function isBasal44Fn(a, b) {
+      return Boolean(expandPreimages(4, 4).basalSet[Math.trunc(a) + "," + Math.trunc(b)]);
     }
+    function s38ForcedSignFn(c, d, d0) {
+      return getZInt() ? s38ForcedSignZ(c, d, d0) : s38ForcedSign53(c, d, d0);
+    }
+
+    DQF.defineBrick({
+      id: "dqf.l02_tape",
+      requires: [],
+      optional: ["zint.uleb128"],
+      legacyAlias: "l02",
+      datum: function () { return [0, 0]; },
+      create: function (ports) {
+        zintPortResolver = ports.optional;
+        return {
+          stepFwd: stepFwd,
+          stepRev: stepRev,
+          encodeFull: encodeFull,
+          decodeFull: decodeFull,
+          encode: function (pair) { return encodeFull(pair[0], pair[1], false).ops; },
+          decode: function (ops) { return decodeFull(ops).pair; },
+          format: formatCompact,
+          parse: parseText,
+          expandPreimages: expandPreimages,
+          solveNearestGate: solveNearestGate,
+          scanCollisions: scanCollisions,
+          isBasal44: isBasal44Fn,
+          s38ForcedSign: s38ForcedSignFn,
+          ops: {
+            encodeFull: encodeFull,
+            decodeFull: decodeFull,
+            format: formatCompact,
+            parse: parseText,
+            expandPreimages: expandPreimages,
+            solveNearestGate: solveNearestGate,
+            scanCollisions: scanCollisions,
+            isBasal44: isBasal44Fn,
+            s38ForcedSign: s38ForcedSignFn
+          },
+          verify: function () {
+            var s08 = encodeFull(17, 4, false);
+            if (s08.ops.join(",") !== "2,0,4,2,3,7" || s08.crcV2 !== 1 || s08.dSnap !== 4) return false;
+            var s09 = encodeFull(255, 127, false);
+            if (s09.crcV2 !== 13 || s09.dSnap !== 2) return false;
+            var s10 = encodeFull(4161, 520, false);
+            if (s10.crcV2 !== 8 || s10.dSnap !== 9) return false;
+            var c44 = expandPreimages(4, 4);
+            if (c44.all.length !== 2762 || c44.orderedCone.length !== 351 || c44.evenEven.length !== 94 || c44.basalWindow.length !== 31) return false;
+            var b0 = c44.basalWindow[0], b1 = c44.basalWindow[1];
+            var radar = scanCollisions([14, 10], [
+              { id: "R_ISO", a: 14, b: 10 },
+              { id: "R_CORE", a: 7, b: 5 },
+              { id: "R_RHO", a: 10, b: 7 },
+              { id: "R_CONJ", a: 2, b: 0 }
+            ]);
+            if (radar.counts.iso_twin !== 1 || radar.counts.rho_octave !== 2 || radar.counts.norm_conjugate !== 1) return false;
+            var bRadar = scanCollisions(b0, [{ id: "R_BASAL", a: b1[0], b: b1[1] }]);
+            if (bRadar.counts.shared_basal44 !== 1) return false;
+            var quads = [[-14, 12], [38, -25], [-38, 25], [-17, -4], [0, -9], [-15, 0], [-99, 70], [-1, 1], [-7, 5]];
+            var Z = getZInt();
+            for (var i = 0; i < quads.length; i++) {
+              var qa = quads[i][0], qb = quads[i][1];
+              var enc = encodeFull(qa, qb, false);
+              var dec = decodeFull(enc.ops);
+              var okEq = Z ? (dec.a.eq(qa) && dec.b.eq(qb)) : (dec.a === qa && dec.b === qb);
+              if (!enc.reachedZero || !okEq || !dec.s38Canonical) return false;
+            }
+            return true;
+          }
+        };
+      }
+    }, install_l02_tape);
     return DQF;
   }
 

@@ -66,6 +66,12 @@ OPTIONAL_LOCAL_TARGETS: List[Tuple[str, str]] = [
     ("../dqf-research/web_vault/templates/rosetta_solver.template.html", "../dqf-research/web_vault/rosetta_solver.html"),
     ("../dqf-research/web_vault/templates/rosetta_solver.template.html", "../dqf-research/web/rosetta_solver.html"),
     ("../dqf-research/web_vault/templates/ui_playground.template.html", "../dqf-research/web/dqf_ui_playground.html"),
+    ("../dqf-research/web_vault/templates/dqf_deck.template.html", "../dqf-research/web/dqf_deck.html"),
+]
+
+DECK_TARGETS: List[Tuple[str, str]] = [
+    ("research_private/web_vault/templates/dqf_deck.template.html", "research_private/web/dqf_deck.html"),
+    ("../dqf-research/web_vault/templates/dqf_deck.template.html", "../dqf-research/web/dqf_deck.html"),
 ]
 
 
@@ -321,11 +327,17 @@ def main(argv: List[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Compile modular DQF SISO bricks into standalone deliverables.")
     parser.add_argument("--template", type=str, default="", help="Optional single template path (repo-relative)")
     parser.add_argument("--out", type=str, default="", help="Optional output path (repo-relative)")
+    parser.add_argument("--deck", action="store_true", help="Compile only unified multi-cartridge dqf_deck.html target(s)")
     parser.add_argument("--no-drive-sync", action="store_true", help="Skip automatic mobile/cloud Google Drive HTML sync")
     args = parser.parse_args(argv)
 
     if args.template and args.out:
         pairs = [(args.template, args.out)]
+    elif args.deck:
+        pairs = [(t, o) for (t, o) in DECK_TARGETS if (REPO_ROOT / t).exists()]
+        if not pairs:
+            print("[DQF BUILD SKIP] No dqf_deck.template.html found in sibling research checkout.", file=sys.stderr)
+            return 0
     else:
         pairs = list(DEFAULT_TARGETS)
         for tpl_rel, out_rel in OPTIONAL_LOCAL_TARGETS:

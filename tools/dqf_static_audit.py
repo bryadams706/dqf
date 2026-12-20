@@ -98,6 +98,26 @@ JS_STRICT_FLOAT_FORMAT_RULE = (
     re.compile(r"\.\s*(?:toFixed|toPrecision|toExponential)\s*\("),
 )
 
+# --- Gate 5: Strict Base (_) + Interface (|) SISO Port Seam Rules ---
+SISO_SEAM_EXEMPT_NAMES = frozenset({"siso_bus.js", "host_bridge.js", "ui_studio.js", "dqf_core.js"})
+
+SISO_BYPASS_RULES: Sequence[Tuple[str, re.Pattern[str]]] = (
+    (
+        "NO_DIRECT_SIBLING_REACH",
+        re.compile(
+            r"\bDQF\s*\.\s*(?:z2|zint|nafrho|l02|cover|vecExpr|pll|lz62|bundle|"
+            r"lexicon|bareProse|skin|wire|csv|solver|agentTurn|agentLink|prng|ui|host|uiLens)\b"
+        ),
+    ),
+    (
+        "NO_RAW_HOST_IO_IN_BRICK",
+        re.compile(
+            r"\b(?:localStorage|sessionStorage|FileReader|AudioContext|webkitAudioContext)\b"
+            r"|\bnavigator\s*\.\s*clipboard\b"
+        ),
+    ),
+)
+
 PY_RULES: Sequence[Tuple[str, re.Pattern[str]]] = (
     (
         "NO_CONTINUOUS_MATH_PY",
@@ -159,12 +179,20 @@ def audit_js_source(
     filepath: str,
     base_line: int = 1,
     strict_float_literals: bool = True,
+    check_siso_seams: bool = False,
 ) -> List[AuditViolation]:
     cleaned = strip_js_comments_and_strings(code)
     active_rules = list(JS_RULES)
     if strict_float_literals:
         active_rules.append(JS_STRICT_FLOAT_RULE)
         active_rules.append(JS_STRICT_FLOAT_FORMAT_RULE)
+    p_obj = pathlib.Path(filepath)
+    basename = p_obj.name
+    is_standalone_html = filepath.lower().endswith((".html", ".htm"))
+    is_src_brick = "src" in p_obj.parts and "apps" not in p_obj.parts
+    if not is_standalone_html and basename not in SISO_SEAM_EXEMPT_NAMES:
+        if check_siso_seams or (is_src_brick and "DQF.defineBrick" in cleaned):
+            active_rules.extend(SISO_BYPASS_RULES)
     return _scan_lines(cleaned, code, filepath, base_line, active_rules)
 
 
@@ -316,6 +344,7 @@ def audit_file(
     path: pathlib.Path,
     strict_float_literals: bool = True,
     check_css_dom: bool = False,
+    check_siso_seams: bool = False,
 ) -> List[AuditViolation]:
     text = path.read_text(encoding="utf-8")
     suffix = path.suffix.lower()
@@ -330,7 +359,12 @@ def audit_file(
     if suffix == ".css":
         return audit_css_source(text, label, strict_float_literals=strict_float_literals)
     if suffix in {".js", ".mjs", ".cjs"}:
-        return audit_js_source(text, label, strict_float_literals=strict_float_literals)
+        return audit_js_source(
+            text,
+            label,
+            strict_float_literals=strict_float_literals,
+            check_siso_seams=check_siso_seams,
+        )
     if suffix == ".py":
         return audit_py_source(text, label, strict_float_literals=strict_float_literals)
     return []
@@ -340,6 +374,7 @@ def audit_paths(
     paths: Iterable[pathlib.Path],
     strict_float_literals: bool = True,
     check_css_dom: bool = False,
+    check_siso_seams: bool = False,
 ) -> Tuple[int, List[AuditViolation]]:
     checked = 0
     all_violations: List[AuditViolation] = []
@@ -351,11 +386,23 @@ def audit_paths(
                         continue
                     checked += 1
                     all_violations.extend(
-                        audit_file(child, strict_float_literals, check_css_dom=check_css_dom)
+                        audit_file(
+                            child,
+                            strict_float_literals,
+                            check_css_dom=check_css_dom,
+                            check_siso_seams=check_siso_seams,
+                        )
                     )
         elif p.is_file():
             checked += 1
-            all_violations.extend(audit_file(p, strict_float_literals, check_css_dom=check_css_dom))
+            all_violations.extend(
+                audit_file(
+                    p,
+                    strict_float_literals,
+                    check_css_dom=check_css_dom,
+                    check_siso_seams=check_siso_seams,
+                )
+            )
     return checked, all_violations
 
 
@@ -379,18 +426,25 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="Also audit HTML <style> blocks for decimal floats and cross-check JS DOM ID lookups against HTML id attributes",
     )
+    parser.add_argument(
+        "--check-siso-seams",
+        action="store_true",
+        help="Enforce Gate 5 SISO port isolation (no direct DQF.<sibling> reaches or raw host I/O in bricks)",
+    )
     args = parser.parse_args(argv)
 
     checked, violations = audit_paths(
         args.targets,
         strict_float_literals=not args.allow_ui_floats,
         check_css_dom=args.check_css_dom,
+        check_siso_seams=args.check_siso_seams,
     )
 
     if not violations:
         mode_tag = "CORE+UI STRICT" if not args.allow_ui_floats else "CORE STRICT (UI floats allowed)"
         dom_tag = ", CSS+DOM-ID=0" if args.check_css_dom else ""
-        print(f"[DQF STATIC AUDIT PASS] {checked} file(s) verified ({mode_tag}): BigInt=0, ContinuousMath=0, ExternalDeps=0{dom_tag}.")
+        seam_tag = ", SISO-Seams=0" if args.check_siso_seams else ""
+        print(f"[DQF STATIC AUDIT PASS] {checked} file(s) verified ({mode_tag}): BigInt=0, ContinuousMath=0, ExternalDeps=0{dom_tag}{seam_tag}.")
         return 0
 
     print(f"[DQF STATIC AUDIT FAIL] {len(violations)} architectural violation(s) across {checked} file(s):", file=sys.stderr)

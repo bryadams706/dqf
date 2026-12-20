@@ -11,6 +11,8 @@ const vm = require("vm");
 
 const ROOT = path.resolve(__dirname, "..");
 const { createDQF, install_siso_bus } = require(path.join(ROOT, "src/siso_bus.js"));
+const { install_host_bridge } = require(path.join(ROOT, "src/host_bridge.js"));
+const { install_ui_lens } = require(path.join(ROOT, "src/ui_lens.js"));
 const { install_z2_alu } = require(path.join(ROOT, "src/z2_alu.js"));
 const { install_prng_weyl } = require(path.join(ROOT, "src/prng_weyl.js"));
 const { install_zint_wasm } = require(path.join(ROOT, "src/zint_wasm.js"));
@@ -48,7 +50,7 @@ for (let ai = 0; ai < CLI_ARGS.length; ai++) {
 const BENCH_T0 = Date.now();
 
 // ---- 1. Lightweight 53-Bit-Only Assembly (NO zint_wasm attached!) ----
-const D53 = createDQF([install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_kinematic_lexicon, install_bare_prose, install_domain_skin, install_csv_cartridge, install_problem_solver, install_agent_link, install_ui_studio]);
+const D53 = createDQF([install_host_bridge, install_ui_lens, install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_kinematic_lexicon, install_bare_prose, install_domain_skin, install_csv_cartridge, install_problem_solver, install_agent_link, install_ui_studio]);
 const v53 = D53.verifyAll();
 assert(v53.allOk, "53-bit lightweight brick suite failed: " + JSON.stringify(v53));
 
@@ -70,8 +72,10 @@ try {
 assert(caughtCeiling, "94,906,265 ceiling guard did not throw RangeError in 53-bit-only build");
 console.log("1. Lightweight 53-Bit Stack (0 ZInt) & 94,906,265 Ceiling Interlock: PASS (" + v53.count + " bricks)");
 
-// ---- 2. Full Multi-Limb SISO Stack (WITH zint_wasm + lattice_cover + wire_ecc) ----
+// ---- 2. Full Multi-Limb SISO Stack (WITH zint_wasm + lattice_cover + wire_ecc + host_bridge + ui_lens) ----
 const DFull = createDQF([
+  install_host_bridge,
+  install_ui_lens,
   install_z2_alu,
   install_prng_weyl,
   install_zint_wasm,
@@ -241,7 +245,54 @@ assert(
   workerSandbox.result.s08 === "2,0,4,2,3,7",
   "Zero-closure serialized worker execution mismatch"
 );
-console.log("4. Zero-Closure Web Worker Factory Serialization: PASS");
+
+// Verify v2 Interface (|) Frozen Port Facades, Tick-3 (135 deg) chainPorts Clamp & Transitive-DAG Minimal Worker Tree-Shaking
+const p0Port = DFull.bindPort("test.spec", "z2.p0_quadrature");
+assert(Object.isFrozen(p0Port) && Object.isFrozen(p0Port.ops), "bindPort facade or ops not frozen");
+assert(p0Port.ops.ratioBps(3, 4) === 7500, "bindPort frozen ops lookup failed");
+
+const codecChain3 = DFull.chainPorts("test.codec3", ["z2.p0_quadrature", "z2.p6_pell_unit", "z2.p6_pell_unit"]);
+assert(codecChain3.trace([38, -25]).ok, "3-hop chainPorts codec trace failed");
+
+let caughtTick3 = false;
+try {
+  DFull.chainPorts("test.codec4_unanchored", ["z2.p0_quadrature", "z2.p6_pell_unit", "z2.p6_pell_unit", "z2.p0_quadrature"]);
+} catch (err) {
+  caughtTick3 = err instanceof RangeError && String(err.message).includes("Tick-3");
+}
+assert(caughtTick3, "chainPorts failed to trip Tick-3 (135 deg) breaker on >3 unanchored hops");
+const codecChain4Anchored = DFull.chainPorts("test.codec4_anchored", ["z2.p6_pell_unit", "z2.p6_pell_unit", "z2.p6_pell_unit", "z2.p6_pell_unit"], { commitAnchor: true });
+assert(codecChain4Anchored.encode([17, 12])[0] > 0, "chainPorts commitAnchor override failed");
+
+// Verify dual-mode stepper chainPorts across symmetric S20 damper AND receipt-mode ui.lens!
+const s20Chain = DFull.chainPorts("test.s20_2hop", ["dqf.s20_damper", "dqf.s20_damper"]);
+const s20Fwd = s20Chain.stepFwd({ dc: [0, 0], amp: 15 });
+const s20Rev = s20Chain.stepRev(s20Fwd);
+assert(s20Rev.dc[0] === 0 && s20Rev.dc[1] === 0 && s20Rev.amp === 15, "chainPorts symmetric S20 stepper unwind failed");
+
+const lensChain = DFull.chainPorts("test.lens_1hop", ["ui.lens"]);
+const lFwd = lensChain.stepFwd({ state: DFull.uiLens.ops.createDatum(), intent: { type: "SET_TAB", tab: "agent" } });
+const lRev = lensChain.stepRev(lFwd);
+assert(lFwd.state.tab === "agent" && lRev.tab === "main", "chainPorts receipt-mode ui.lens unwind failed");
+
+// Verify buildMinimalWorkerSource ships ONLY transitive DAG dependencies (<= 5 bricks vs 27 full bricks!)
+const minWorkerCode = DFull.buildMinimalWorkerSource("dqf.s20_damper", function (selfObj, W) {
+  selfObj.minRes = {
+    brickCount: W.brickOrder.length,
+    allOk: W.verifyAll().allOk,
+    fir: W.port("dqf.s20_damper").ops.dqf8TickDcZ2([12, -8, 15, -11, 9, -6, 4, -2])
+  };
+});
+const minSandbox = { WebAssembly, Uint8Array, Uint16Array, Uint32Array, Int8Array, Int32Array, Math, Date, Array, Object, String, Number, Boolean, RegExp, Error, RangeError, JSON, parseInt };
+minSandbox.self = minSandbox;
+vm.runInNewContext(minWorkerCode, minSandbox);
+assert(
+  minSandbox.minRes.allOk === true &&
+  minSandbox.minRes.brickCount <= 5 &&
+  Math.abs(minSandbox.minRes.fir[0]) < 8388607,
+  "buildMinimalWorkerSource failed tree-shaking check: count=" + minSandbox.minRes.brickCount
+);
+console.log("4. Zero-Closure Web Worker & Transitive-DAG Minimal Worker (" + minSandbox.minRes.brickCount + "/" + vFull.count + " bricks): PASS");
 
 // ---- 5. Cross-Check Chiral16 & Suite Wires Against Compiled web/dqf_core.js + Exhaustive 1-Bit Healing ----
 let cEnv = null;

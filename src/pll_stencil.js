@@ -9,7 +9,12 @@
   "use strict";
 
   function install_pll_stencil(DQF) {
-    var CEIL_SQ53 = 94906265;
+    var z2Ops = null;
+    var zintPortResolver = null;
+    function getZInt() {
+      var zp = zintPortResolver ? zintPortResolver("zint.uleb128") : null;
+      return zp ? zp.ops : null;
+    }
 
     function isZIntObj(x) {
       return Boolean(x && typeof x === "object" && x.d instanceof Uint32Array);
@@ -35,8 +40,8 @@
           return { dc: [na53, nb53], amp: amp20 };
         }
       }
-      if (!DQF.zint) throw new RangeError("S20 damper register exceeded 50-bit linear ceiling — attach zint_wasm brick.");
-      var Z = DQF.zint;
+      var Z = getZInt();
+      if (!Z) throw new RangeError("S20 damper register exceeded 50-bit linear ceiling — attach zint_wasm brick.");
       var az = Z.from(a), bz = Z.from(b), ampZ = Z.fromNum(amp20);
       var na = bz.shl(2).sub(az.shl(1)).add(ampZ.mulSmall(3));
       var nb = az.shl(1).sub(bz.shl(1)).sub(ampZ.shl(1));
@@ -62,7 +67,7 @@
         var prevB53 = floorShr1Num(na + nb - amp20);
         return { dc: [prevA53, prevB53], amp: amp20 };
       }
-      var Z = DQF.zint;
+      var Z = getZInt();
       var naz = Z.from(na), nbz = Z.from(nb), ampZ = Z.fromNum(amp20);
       var prevA = naz.add(nbz.shl(1)).add(ampZ).shr(1);
       var prevB = naz.add(nbz).sub(ampZ).shr(1);
@@ -72,7 +77,7 @@
     // 8-step binary-search centi-quantizer [-100..+100] via cmpZ2
     function dcZ2ToCenti(dcA, dcB) {
       if (dcA === 0 && dcB === 0) return 0;
-      var cmp = DQF.z2 ? DQF.z2.cmpZ2 : null;
+      var cmp = z2Ops ? z2Ops.cmpZ2 : null;
       if (!cmp) throw new Error("dcZ2ToCenti requires @dqf/z2-alu.");
       var sA = isZIntObj(dcA) ? dcA.mulSmall(10) : 10 * dcA;
       var sB = isZIntObj(dcB) ? dcB.mulSmall(10) : 10 * dcB;
@@ -100,7 +105,7 @@
     // Tick-3 (135 deg) Watchdog: clamps unverified >= 3 consecutive odd-slip hops before 180 deg flip
     function phaseWatchdog135(consecHops, dcA, dcB, cap) {
       if (consecHops >= 3) return { tripped: true, reason: "Tick-3 (135°) 3-hop clamp" };
-      if (DQF.z2 && cap > 0 && DQF.z2.cmpZ2(Math.abs(dcA), Math.abs(dcB), -cap, cap) >= 0) {
+      if (z2Ops && cap > 0 && z2Ops.cmpZ2(Math.abs(dcA), Math.abs(dcB), -cap, cap) >= 0) {
         return { tripped: true, reason: "Preload >= (-1,1) ceiling" };
       }
       return { tripped: false, reason: "Nominal" };
@@ -108,8 +113,8 @@
 
     function evaluateL12Band(aIn, bIn) {
       var band = 3;
-      if (DQF.zint) {
-        var Z = DQF.zint;
+      var Z = getZInt();
+      if (Z) {
         var aAbs = Z.from(aIn).abs(), bAbs = Z.from(bIn).abs();
         if (!aAbs.isZero()) {
           var D = aAbs, a2 = aAbs.sqr();
@@ -178,36 +183,7 @@
       return (Math.trunc(jumpDir) * Math.trunc(edgeSpin)) === 1;
     }
 
-    var s20DamperBrick = {
-      id: "dqf.s20_damper",
-      stepFwd: stepDcFwd,
-      stepRev: stepDcRev,
-      toCenti: dcZ2ToCenti,
-      verify: function () {
-        // Run 16 forward steps with varying amplitudes and rewind 16 steps bit-for-bit to (0, 0)!
-        var amps = [20, -15, 7, 0, 19, -20, 12, -8, 5, 14, -11, 3, -18, 9, 0, -4];
-        var cur = [0, 0];
-        for (var i = 0; i < amps.length; i++) {
-          cur = stepDcFwd({ dc: cur, amp: amps[i] }).dc;
-        }
-        for (var j = amps.length - 1; j >= 0; j--) {
-          cur = stepDcRev({ dc: cur, amp: amps[j] }).dc;
-        }
-        var zeroOk = isZIntObj(cur[0]) ? (cur[0].isZero() && cur[1].isZero()) : (cur[0] === 0 && cur[1] === 0);
-        if (!zeroOk) return false;
-        // Verify mirror-symmetric WC_COMP involution across all 16 stencil states
-        for (var mask = 0; mask < 16; mask++) {
-          var st = classifyStencil16((mask >>> 3) & 1, (mask >>> 2) & 1, (mask >>> 1) & 1, mask & 1);
-          if (WC_COMP[st.wcComp] !== st.subtype) return false;
-        }
-        var fir8 = dqf8TickDcZ2([20, 20, 20, 20, 20, 20, 20, 20]);
-        if (Math.abs(fir8[0]) >= 8388607 || Math.abs(fir8[1]) >= 8388607) return false; // < 2^23 - 1 int24 bound!
-        return satAtLeastPreload(415, 1000) && !satAtLeastPreload(414, 1000);
-      }
-    };
-
-    DQF.pll = {
-      damper: s20DamperBrick,
+    var pllOps = {
       dqf8TickDcZ2: dqf8TickDcZ2,
       stepDcFwd: stepDcFwd,
       stepDcRev: stepDcRev,
@@ -222,9 +198,44 @@
       cissLock: cissLock
     };
 
-    if (typeof DQF.registerBrick === "function") {
-      DQF.registerBrick(s20DamperBrick, install_pll_stencil);
-    }
+    var s20DamperBrick = DQF.defineBrick({
+      id: "dqf.s20_damper",
+      requires: ["z2.p0_quadrature"],
+      optional: ["zint.uleb128"],
+      datum: function () { return [0, 0]; },
+      create: function (ports) {
+        z2Ops = ports["z2.p0_quadrature"].ops;
+        zintPortResolver = ports.optional;
+        return {
+          stepFwd: stepDcFwd,
+          stepRev: stepDcRev,
+          toCenti: dcZ2ToCenti,
+          ops: pllOps,
+          verify: function () {
+            var amps = [20, -15, 7, 0, 19, -20, 12, -8, 5, 14, -11, 3, -18, 9, 0, -4];
+            var cur = [0, 0];
+            for (var i = 0; i < amps.length; i++) {
+              cur = stepDcFwd({ dc: cur, amp: amps[i] }).dc;
+            }
+            for (var j = amps.length - 1; j >= 0; j--) {
+              cur = stepDcRev({ dc: cur, amp: amps[j] }).dc;
+            }
+            var zeroOk = isZIntObj(cur[0]) ? (cur[0].isZero() && cur[1].isZero()) : (cur[0] === 0 && cur[1] === 0);
+            if (!zeroOk) return false;
+            for (var mask = 0; mask < 16; mask++) {
+              var st = classifyStencil16((mask >>> 3) & 1, (mask >>> 2) & 1, (mask >>> 1) & 1, mask & 1);
+              if (WC_COMP[st.wcComp] !== st.subtype) return false;
+            }
+            var fir8 = dqf8TickDcZ2([20, 20, 20, 20, 20, 20, 20, 20]);
+            if (Math.abs(fir8[0]) >= 8388607 || Math.abs(fir8[1]) >= 8388607) return false;
+            return satAtLeastPreload(415, 1000) && !satAtLeastPreload(414, 1000);
+          }
+        };
+      }
+    }, install_pll_stencil);
+
+    pllOps.damper = s20DamperBrick;
+    DQF.setLegacyAlias("pll", pllOps);
     return DQF;
   }
 
