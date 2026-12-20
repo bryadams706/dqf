@@ -3,7 +3,7 @@
 
 **Package:** Package A (`DQF-Core-Hardware-and-Prover`)  
 **Edition:** Zero-`BigInt` / Zero-Float Modular & Standalone Suite `v12.46`  
-**Specification Kernel:** [DQF - Rosetta.txt](DQF%20-%20Rosetta.txt) (`_dqf 6.2`, `L01..L12` + `EXT`, `S08..S39`)
+**Specification Kernel:** [DQF - Rosetta.txt](file:///g:/My%20Drive/DQF%20-%20WORKING/docs/DQF%20-%20Rosetta.txt) (`_dqf 6.2`, `L01..L12` + `EXT`, `S08..S39`)
 
 ---
 
@@ -100,7 +100,7 @@ Every terminated `Tape(a, b)` separates scale (`CRC_v2 = Count(P0)`) from struct
 ## Level 3: Browser, WebAssembly & CLI Runtime Implementation
 *Technical / DQF Spec: Applied Engineering Architecture (`v12.46` Zero-`BigInt` `WasmALU` + Antiparallel Duplex PLL)*
 
-The modular browser suite ([dqf_core.js](../web/dqf_core.js), [dqf_engines.js](../web/dqf_engines.js), [ladder.html](../web/ladder.html), [foundry.html](../web/foundry.html), [vault.html](../web/vault.html), [fuzzer.html](../web/fuzzer.html), [orbit_scope.html](../web/orbit_scope.html)), standalone offline build ([DQF_v12.30_Standalone_Suite.html](../web/DQF_v12.30_Standalone_Suite.html)), and parity Python CLI ([dqf_ladder_headless.py](../python/prime_cli/dqf_ladder_headless.py)) implement:
+The modular browser suite ([dqf_core.js](file:///g:/My%20Drive/DQF%20-%20WORKING/web/dqf_core.js), [dqf_engines.js](file:///g:/My%20Drive/DQF%20-%20WORKING/web/dqf_engines.js), [ladder.html](file:///g:/My%20Drive/DQF%20-%20WORKING/web/ladder.html), [foundry.html](file:///g:/My%20Drive/DQF%20-%20WORKING/web/foundry.html), [vault.html](file:///g:/My%20Drive/DQF%20-%20WORKING/web/vault.html), [fuzzer.html](file:///g:/My%20Drive/DQF%20-%20WORKING/web/fuzzer.html), [orbit_scope.html](file:///g:/My%20Drive/DQF%20-%20WORKING/web/orbit_scope.html)), standalone offline build ([DQF_v12.30_Standalone_Suite.html](file:///g:/My%20Drive/DQF%20-%20WORKING/web/DQF_v12.30_Standalone_Suite.html)), and parity Python CLI ([dqf_ladder_headless.py](file:///g:/My%20Drive/DQF%20-%20WORKING/python/prime_cli/dqf_ladder_headless.py)) implement:
 - **100% Zero-`BigInt` & Zero-Continuous-Math Execution:** Inline self-assembled WebAssembly `i64` Montgomery/Solinas limb kernel (`WasmALU`), `Uint32Array` big-integer arithmetic (`ZInt`), sparse `Int32Array` Radix-$\sqrt{2}$ Non-Adjacent Form (`NafRho`), 27-step hardware shift-subtract `isqrt53`, and 256-point `SIN_Q64` discrete radar projection.
 - **24-Bit Bounded 8-Tap Sliding-Window FIR Damper (`dqf8TickDcZ2Of`) & Antiparallel Chiral Duplex PLL:** Evaluates `S20` damping over one full 8-tick (`*0..*7`) revolution inside 24-bit signed registers, paired with antiparallel `strandL` / `strandR` CRT/Moiré pinches, Watson–Crick equal-MR tie-breaking, and `3'→5'` exonuclease proofreading to hold **`100.0%` (`328 / 328`) zero-slip phase lock** across all 8 benchmark climbs at `1024b`.
 - **Stateless 40-to-56-Bit `Chiral16` Self-Healing Wires (`0x00..0x56`, `0x38`):** Compresses deterministically proven multi-thousand-digit Solinas, Proth, Pell `L05`, Reverse $B(a)^{-3}$, and Mersenne primes into 5-to-7-byte descriptors with $O(L)$ single-bit fault repair.

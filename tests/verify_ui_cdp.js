@@ -484,6 +484,9 @@ async function verifySinglePage(cdp, htmlPath) {
         "const d7CleanTxt = (document.getElementById('rosD7StatusBadge') && document.getElementById('rosD7StatusBadge').textContent) || '';" +
         "const midiOk = Boolean(window.DQF && window.DQF.bricks && window.DQF.bricks['dqf.midi_ji'] && window.DQF.bricks['dqf.midi_ji'].verify());" +
         "const genreBrickOk = Boolean(window.DQF && window.DQF.bricks && window.DQF.bricks['dqf.genre_cartridge'] && window.DQF.bricks['dqf.genre_cartridge'].verify());" +
+        "const tab4 = document.querySelector('button.tab-btn[data-tab=\"clave\"]');" +
+        "if (tab4) tab4.click();" +
+        "const beatCells = document.querySelectorAll('#beatKitMatrix button.beat-cell').length;" +
         "const themeBtn = document.getElementById('btnToggleThemeQuick');" +
         "const wasPaper = document.body.classList.contains('theme-paper');" +
         "if (themeBtn) themeBtn.click();" +
@@ -494,15 +497,15 @@ async function verifySinglePage(cdp, htmlPath) {
           "present: true," +
           "ok: beforeRat.indexOf('3 : 2') >= 0 && afterRat.indexOf('4 : 3 (U)') >= 0 && " +
               "faultBadge.indexOf('FAULT') >= 0 && healBadge.indexOf('VALID') >= 0 && " +
-              "z12NoAlpha && diceOk && progPillCount >= 2 && progSummaryOk && songBadge.indexOf('Synthesized in') >= 0 && songZ12Ok && " +
+              "z12NoAlpha && diceOk && beatCells === 64 && progPillCount >= 2 && progSummaryOk && songBadge.indexOf('Synthesized in') >= 0 && songZ12Ok && " +
               "radarChipCnt >= 2 && d7FaultTxt.indexOf('FAULT') >= 0 && d7CleanTxt.indexOf('CLEAN') >= 0 && midiOk && genreBrickOk && themeToggled," +
-          "reason: 'rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',dice=' + diceOk + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok + ',radar=' + radarChipCnt + ',d7=' + d7FaultTxt + '->' + d7CleanTxt + ',midi=' + midiOk + ',genre=' + genreBrickOk + ',theme=' + themeToggled" +
+          "reason: 'rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',dice=' + diceOk + ',beat=' + beatCells + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok + ',radar=' + radarChipCnt + ',d7=' + d7FaultTxt + '->' + d7CleanTxt + ',midi=' + midiOk + ',genre=' + genreBrickOk + ',theme=' + themeToggled" +
         "};" +
       "})()"
     );
     if (musicLabCheck && musicLabCheck.present) {
-      if (!musicLabCheck.ok) throw new Error("DQF Music Lab 2.4 check failed (" + (musicLabCheck.reason || "DOM mismatch") + ")");
-      notes.push("Music2.4=Genre29+RiffDice+Fuzz+0xR5+0xD7+MIDI+Worker");
+      if (!musicLabCheck.ok) throw new Error("DQF Music Lab 2.5 check failed (" + (musicLabCheck.reason || "DOM mismatch") + ")");
+      notes.push("Music2.5=Genre29+8PieceKit+RiffDice+WallFuzz+MIDI+Worker");
     }
 
     // Unified SISO Cartridge Deck (3-cartridge <template> hot-swap + beginMountScope zero-leak check)

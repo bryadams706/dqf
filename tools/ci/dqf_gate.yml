@@ -1,0 +1,29 @@
+name: DQF Zero-Float & SISO Gate
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  siso-fast-gate:
+    name: CORE+UI STRICT Static Audit & 32-Brick SISO Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node 20 (Zero npm dependencies)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Python 3.12 (Zero pip dependencies)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Tier-2 SISO & Static Audit Gate
+        run: python3 tests/run_bench.py --fast

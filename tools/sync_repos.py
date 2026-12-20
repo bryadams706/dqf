@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""
+sync_repos.py — Cross-Repo Onboarding Status & Boundary-Safe Public/Private Mirroring.
+
+Maintains deterministic synchronization and strict privacy boundaries across all
+local DQF sibling checkouts:
+  1. `dqf-private` -> `dqf-public` (`bryadams706/dqf`): mirrors `src/`, `rtl/`,
+     `tools/`, `tests/`, `docs/`, `lexicons/`, `web/an01..an03*.html`,
+     `web/dqf_core.js`, `index.html`, `README.md`, `AGENTS.md`, `GEMINI.md`,
+     `HANDOFF.md`, `TODO.md`, and `.github/workflows/` — while HARD-BLOCKING
+     private directories (`patent/`, `archive/`, `research_private/`, `.cache/`).
+  2. `dqf-research/web/` -> `dqf-labs/web/`: mirrors ONLY the 7 public-safe
+     interactive studios (`dqf_music_lab.html`, `dqf_deck.html`, `dqf_chess.html`,
+     `rosetta_solver.html`, `dqf_ui_playground.html`, `dqf_orbital_planner.html`,
+     `dqf_kinematic_trainer.html`) — HARD-BLOCKING private
+     `dqf_molecular_workbench.html` & `dqf_spin_bond_scope.html` and NEVER
+     overwriting `dqf-labs/{deck,music,rosetta,ui,planner,trainer}/index.html`
+     shortlink redirectors.
+  3. Dedicated standalone GitHub Pages PWAs:
+     - `dqf-research/web/dqf_chess.html` -> `dqf-chess/index.html`
+     - `dqf-research/web/dqf_nourish_move.html` -> `nourish-and-move/index.html`
+
+Invariants (`dqf_static_audit.py` CORE+UI STRICT):
+  BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, ExternalDeps == 0.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import pathlib
+import shutil
+import subprocess
+import sys
+from typing import Dict, List, Tuple
+
+PRIVATE_ROOT = pathlib.Path(__file__).resolve().parent.parent
+DEV_ROOT = PRIVATE_ROOT.parent
+
+PUBLIC_BLOCKED_TOP = {"patent", "archive", "research_private", ".cache", ".git", "node_modules"}
+PUBLIC_MIRROR_DIRS = ("src", "rtl", "tools", "tests", "docs", "lexicons")
+PUBLIC_MIRROR_FILES = (
+    "index.html",
+    "README.md",
+    "AGENTS.md",
+    "GEMINI.md",
+    "HANDOFF.md",
+    "TODO.md",
+    "web/dqf_core.js",
+    "web/an01_z2_dsp_datapath.html",
+    "web/an02_z2_rollback_physics.html",
+    "web/an03_z2_special_form_primes.html",
+)
+
+LABS_ALLOWED_WEB_HTML = (
+    "dqf_music_lab.html",
+    "dqf_deck.html",
+    "dqf_chess.html",
+    "rosetta_solver.html",
+    "dqf_ui_playground.html",
+    "dqf_orbital_planner.html",
+    "dqf_kinematic_trainer.html",
+)
+LABS_BLOCKED_HTML = {"dqf_molecular_workbench.html", "dqf_spin_bond_scope.html"}
+
+
+def sha256_bytes(path: pathlib.Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def find_public_root() -> pathlib.Path | None:
+    for name in ("dqf-public", "dqf"):
+        cand = DEV_ROOT / name
+        if (cand / ".git").exists():
+            return cand
+    return None
+
+
+def discover_all_repos() -> List[Tuple[str, pathlib.Path]]:
+    out: List[Tuple[str, pathlib.Path]] = []
+    candidates = [
+        ("dqf-private", PRIVATE_ROOT),
+        ("dqf-public", find_public_root() or (DEV_ROOT / "dqf-public")),
+        ("dqf-research", DEV_ROOT / "dqf-research"),
+        ("dqf-labs", DEV_ROOT / "dqf-labs"),
+        ("dqf-chess", DEV_ROOT / "dqf-chess"),
+        ("nourish-and-move", DEV_ROOT / "nourish-and-move"),
+    ]
+    for label, path in candidates:
+        if path.is_dir() and (path / ".git").exists():
+            out.append((label, path))
+    return out
+
+
+def inspect_repo_git_status(repo_dir: pathlib.Path, do_fetch: bool) -> Dict[str, object]:
+    if do_fetch:
+        subprocess.run(["git", "-C", str(repo_dir), "fetch", "--quiet"], check=False)
+    br = subprocess.run(
+        ["git", "-C", str(repo_dir), "branch", "--show-current"],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+    st_lines = [
+        ln for ln in subprocess.run(
+            ["git", "-C", str(repo_dir), "status", "--porcelain"],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout.splitlines() if ln.strip()
+    ]
+    ab = subprocess.run(
+        ["git", "-C", str(repo_dir), "rev-list", "--left-right", "--count", "HEAD...@{upstream}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    ahead, behind = 0, 0
+    if ab.returncode == 0 and ab.stdout.strip():
+        parts = ab.stdout.strip().split()
+        if len(parts) == 2:
+            ahead, behind = int(parts[0]), int(parts[1])
+    return {
+        "path": str(repo_dir),
+        "branch": br,
+        "dirtyCount": len(st_lines),
+        "dirtyFiles": st_lines[:12],
+        "ahead": ahead,
+        "behind": behind,
+    }
+
+
+def copy_if_different(src: pathlib.Path, dst: pathlib.Path, dry_run: bool) -> bool:
+    if not src.is_file():
+        return False
+    if dst.is_file() and sha256_bytes(src) == sha256_bytes(dst):
+        return False
+    if not dry_run:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+    return True
+
+
+def sync_all_boundaries(dry_run: bool = False) -> List[str]:
+    copied: List[str] = []
+    pub_root = find_public_root()
+    if pub_root is not None:
+        for d_name in PUBLIC_MIRROR_DIRS:
+            if d_name in PUBLIC_BLOCKED_TOP:
+                continue
+            src_dir = PRIVATE_ROOT / d_name
+            if not src_dir.is_dir():
+                continue
+            for src_file in sorted(src_dir.rglob("*")):
+                if not src_file.is_file():
+                    continue
+                rel = src_file.relative_to(PRIVATE_ROOT)
+                if rel.parts[0] in PUBLIC_BLOCKED_TOP or "__pycache__" in rel.parts:
+                    continue
+                dst_file = pub_root / rel
+                if copy_if_different(src_file, dst_file, dry_run):
+                    copied.append(f"dqf-public/{rel.as_posix()}")
+        for rel_str in PUBLIC_MIRROR_FILES:
+            rel_p = pathlib.Path(rel_str)
+            if rel_p.parts[0] in PUBLIC_BLOCKED_TOP:
+                continue
+            if copy_if_different(PRIVATE_ROOT / rel_p, pub_root / rel_p, dry_run):
+                copied.append(f"dqf-public/{rel_p.as_posix()}")
+
+    res_web = DEV_ROOT / "dqf-research" / "web"
+    labs_web = DEV_ROOT / "dqf-labs" / "web"
+    if res_web.is_dir() and labs_web.is_dir():
+        for html_name in LABS_ALLOWED_WEB_HTML:
+            if html_name in LABS_BLOCKED_HTML:
+                raise RuntimeError(f"Privacy boundary violation: {html_name} is blocked from public dqf-labs!")
+            if copy_if_different(res_web / html_name, labs_web / html_name, dry_run):
+                copied.append(f"dqf-labs/web/{html_name}")
+
+    chess_repo = DEV_ROOT / "dqf-chess"
+    if res_web.is_dir() and (chess_repo / ".git").exists():
+        if copy_if_different(res_web / "dqf_chess.html", chess_repo / "index.html", dry_run):
+            copied.append("dqf-chess/index.html")
+
+    nourish_repo = DEV_ROOT / "nourish-and-move"
+    if res_web.is_dir() and (nourish_repo / ".git").exists():
+        if copy_if_different(res_web / "dqf_nourish_move.html", nourish_repo / "index.html", dry_run):
+            copied.append("nourish-and-move/index.html")
+
+    return copied
+
+
+def main(argv: List[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Check onboarding git status or boundary-sync DQF sibling repos.")
+    parser.add_argument("--status", action="store_true", help="Report active branch, dirty count, and upstream delta across all sibling repos")
+    parser.add_argument("--fetch", action="store_true", help="Run git fetch before reporting --status")
+    parser.add_argument("--dry-run", action="store_true", help="List files that would be mirrored across public/Pages repos without writing")
+    parser.add_argument("--apply", action="store_true", help="Mirror public-safe files across dqf-public, dqf-labs, dqf-chess, and nourish-and-move")
+    args = parser.parse_args(argv)
+
+    if args.status or (not args.dry_run and not args.apply):
+        report = {}
+        for label, rdir in discover_all_repos():
+            report[label] = inspect_repo_git_status(rdir, do_fetch=args.fetch)
+        print(json.dumps(report, indent=2))
+        if not args.dry_run and not args.apply:
+            return 0
+
+    changed = sync_all_boundaries(dry_run=args.dry_run)
+    mode = "DRY-RUN" if args.dry_run else "SYNCED"
+    print(f"[DQF REPO SYNC {mode}] {len(changed)} file(s) {'would update' if args.dry_run else 'updated'}.")
+    for item in changed:
+        print(f"  - {item}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
