@@ -42,5 +42,6 @@ Deterministic session checklist for **Desktop PC (`C:\dev\...`, `python`)** and 
    - Update `HANDOFF.md` (and `TODO.md` when roadmap items close), then run `python tools/sync_repos.py --apply` (which mirrors public files to `dqf-public`, `dqf-labs/web/`, `dqf-chess`, and `nourish-and-move` while blocking `patent/` and private molecular/spin sandboxes and preserving `dqf-labs` shortlink redirectors).
 4. **PR Merge & Clean `main` Fast-Forward:**
    - Review `git status -s`, commit atomically on the feature branch, push, open a GitHub PR (`gh pr create`), merge (`gh pr merge --squash --delete-branch`), and fast-forward local `main` (`git checkout main; git pull --ff-only`). (To activate the ready-made zero-dependency GitHub Actions CI gate `tools/ci/dqf_gate.yml`, grant `gh auth refresh -h github.com -s workflow` once and copy it to `.github/workflows/dqf_gate.yml`.)
-5. **Commit Handoff Dirty-Bit Baseline:**
+5. **Commit Handoff Dirty-Bit Baseline & Rolling Private Backup:**
    - If `antigravity-todo.md` or `Ingest/` was processed during the session, move processed spec files to `Archive/` (`1LicI-2rG17vuAZ9e2mXCxHqIclq8Awlp`) without deleting and run `python tools/check_handoff_dirty.py --commit`.
+   - Daily rolling 7-slot + monthly milestone private archives (`dqf-private` + `patent/` + `dqf-research` + `antigravity-todo.md` + `BACKUP_MANIFEST.json`) sync to strictly owner-only Google Drive folder `DQF - Private Backups` (`1xmGD7etO5yroCtYa43zHAO2HpyGgOndB`) via `python tools/backup_drive_daily.py`.
