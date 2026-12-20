@@ -15,11 +15,12 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ## PC / Mobile Sync Status
 
 ### Open Pull Requests
-- **PR #17 (`chore/handoff-automation-and-zenodo-sync`)** — Synced `Antigravity Handoff` (`11ykr1Nb2A1zSutD-EjCH5YtmIuEtzn_M` / `antigravity-todo.md` `1OIMwSJONV6F2LoWAf25h6unkwQ4bem1y3A0j8u8RcPg`) Zenodo `v12.55`/`v12.56` checklist (`ZEN-06` generation date stamp queued in `TODO.md`; `ZEN-01..04` annotated `STAGED — WAITING_APPROVAL`) and configured the `8:00 AM–10:00 PM ET` zero-token dirty-bit scheduled automation (`handoff-hourly-sweep`).
+- **PR #18 (`feat/dqf-chess-v1-7-playable`)** — Promoted & upgraded **DQF Chess & Lattice Lab v1.7** (`web/dqf_chess.html`, synced to Google Drive `DQF - Mobile HTML`) with 1-tap `White / Black / 2-Player` modes, 5-rung `Rookie..GM` difficulty selector with classical opening variety, `Hint [K]` move highlighter, algebraic SAN move strip + captured-material row + game-over banner, synced `Obsidian / Paper` (`Alt+M`) theme, zero-float 24-bit WAV wooden piece audio, mobile `Play` focus layout, and Gear-3 Chrome CDP gameplay verification.
 
 ### Google Drive `DQF - Mobile HTML` (`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`)
 - Synced & verified (`CORE+UI STRICT` `0` violations, SHA-256 delta-cached):
   - `dqf_deck.html` (`1,265,574 B`, Unified SISO Cartridge Deck mounting `app.rosetta_solver` + `app.music_lab` + `app.ui_playground` over a single shared Base `_` kernel + single `147 KB` `#5B91` Master Lexicon Atlas with `< 5 ms` `Alt+C` / pill `<template>` hot-swap, `31/31` self-documenting `DQF.catalog()` bricks, and `0` listener/style leaks)
+  - `dqf_chess.html` (`477,018 B`, DQF Chess & Lattice Lab v1.7 — zero-float `Uint32Array` bitboard engine, `White / Black / 2-Player` modes, `Rookie..GM` difficulty levels + classical opening variety, `Hint [K]` coach highlighter, algebraic SAN move tape + captured pieces + game-over banner, `Obsidian / Paper` `Alt+M` theme, 24-bit WAV wooden piece audio, `8/8` GM tactical suite, and 3D `S20` trajectory scope)
   - `dqf_music_lab.html` (`811,543 B`, 6-tab 4-part modular Zero-Float `48 kHz` Stereo `int24` Harmonic Lattice, 8-Keystone Vernier Drum, `L_rad` Groove & `0xR5` Wire Healer, `AMMANN_239` Rhombic Drum, `7,801`-Stem Rosetta Motif Score & 3-Tier Recursive `Phrase < Chord Progression < Full Song` Studio)
   - `an01_z2_dsp_datapath.html` (`148,519 B`)
   - `an02_z2_rollback_physics.html` (`220,562 B`)
@@ -34,6 +35,11 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ---
 
 ## Session Log
+
+### 2026-12-19 (Late Night 8) — `DQF Chess & Lattice Lab v1.7` (`web/dqf_chess.html`) Family/Mobile Playability Upgrade & Drive Sync
+- **Promoted & Upgraded `web/dqf_chess.html` (`CORE+UI STRICT` `0` Violations, `Perft(1..3) = 20, 400, 8902`, `8/8` GM Puzzles, `+16 =0 -0` Gauntlet):**
+  - Added 1-tap `Play As: [White] [Black] [2-Player]` selector (auto-flipping and playing White's opening move when `Black` is chosen), 5-rung `Rookie..GM` (`[1..5]`) difficulty tiers with classical opening variety (`1. e4`, `1. d4`, `1. Nf3`, `1. c4` & principled Black replies), `Hint [K]` coach move highlighter, FIDE Standard Algebraic Notation (`SAN`) clickable move strip, captured-material + `+N` lead bars, Checkmate/Draw celebration banner, clean default board (`Gates [G]` optional X-ray), mobile `Play` vs `3D Lab & Arena` responsive focus, synced `Obsidian / Paper` (`Alt+M`) theme, and zero-float 24-bit `RIFF/WAVE` wooden board sound effects.
+  - Added `dqf_chess.html` to `dqf-research/index.html` and Gear-3 Chrome CDP gameplay verification (`13/13` standalone `file://` apps PASS at `390x844` & `1280x800`), and synced `dqf_chess.html` to Google Drive `DQF - Mobile HTML`.
 
 ### 2026-12-19 (Late Night 7) — `Antigravity Handoff` Zenodo Checklist Sync (`gdocs`) & `8 AM–10 PM ET` Hourly Dirty-Bit Automation (`handoff-hourly-sweep`)
 - **Synced `My Drive > Antigravity Handoff > antigravity-todo.md` (`1OIMwSJONV6F2LoWAf25h6unkwQ4bem1y3A0j8u8RcPg`) & Local `TODO.md`:**
