@@ -114,7 +114,8 @@ def build_readme_md(brick_count: int, app_count: int) -> str:
             f"| `02_DQF_Live_SISO_Catalog_and_UI_API.md` | **Live machine-extracted API contract**: all `{brick_count}` `DQF.defineBrick` SISO ports (`requires`, `optional`, `.ops`, `in`/`out`), all `{app_count}` `DQF.registerApp` cartridges, exact `DQF.ui.*` `assertKnownKeys` option whitelists, and `workbench.css` CSS tokens & responsive view-tier classes. |",
             "| `03_DQF_4Channel_Cartridge_Template.md` | Copy-pasteable 4-channel (`template.html`, `data.js`, `view.html`, `controller.js`) starter blueprint for creating or extending a DQF Studio cartridge that compiles to both standalone `file://` `.html` and the unified `dqf_deck.html` shell. |",
             "| `04_Source_Rosetta_Studio.txt` | Kernel-free 4-channel canonical source of **DQF Rosetta Studio** (`rosetta_solver`). |",
-            "| `05_Source_Music_Lab_2_3.txt` | Kernel-free 4-channel canonical source of **DQF Music Lab 2.4** (`dqf_music_lab`, plus `src/music_lattice.js`). |",
+            "| `05A_Digest_Music_Lab_State_and_DOM_IDs.md` | **Fast 1-read Music Lab 2.5 summary (~12 KB)**: all DOM `id`s, `data-pin`s, `data-doc` topics, `createMusicDatum()` keys, and genre/progression tables (read this first to save tool steps before opening the full `05_Source` bundle!). |",
+            "| `05_Source_Music_Lab_2_3.txt` | Full kernel-free 4-channel canonical source of **DQF Music Lab 2.5** (`dqf_music_lab`, plus `src/music_lattice.js`). |",
             "| `06_Source_UI_Playground.txt` | Kernel-free 4-channel canonical source of **DQF UI & Control Playground** (`dqf_ui_playground`). |",
             "",
             "*(Compiled single-file `.html` deliverables ready to open on mobile live in sibling Google Drive folder **`DQF - Mobile HTML`** `1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`.)*",
@@ -141,8 +142,120 @@ def build_readme_md(brick_count: int, app_count: int) -> str:
     )
 
 
-def build_live_catalog_md() -> Tuple[str, int, int]:
+def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
+    js_code = (
+        "require('./src/siso_bus.js');"
+        "require('./src/z2_alu.js');"
+        "require('./src/prng_weyl.js');"
+        "require('./src/l02_tape.js');"
+        "require('./src/pll_stencil.js');"
+        "require('./src/music_lattice.js');"
+        "const B = globalThis.DQF.bricks;"
+        "const M = B['dqf.music_lattice'].ops;"
+        "const G = B['dqf.genre_cartridge'].ops;"
+        "const P = B['dqf.chord_progression'].ops;"
+        "const intervals = M.CANONICAL_18.map((it, idx) => ({"
+        "  bit: idx, name: it.name, pair: it.pair, ratio: it.ratio,"
+        "  centsTenths: (it.pair[0]===2 && it.pair[1]===1) ? 12000 : M.centsTenthsFromRatio(it.ratio[0], it.ratio[1])"
+        "}));"
+        "const progs = P.PROGRESSION_LIBRARY_8.map((pr) => {"
+        "  const c0 = P.compileChordProgression(pr.seed, 0);"
+        "  return { id: pr.id, seed: pr.seed, style: pr.style, summary: c0.summary, ops: c0.l02Ops };"
+        "});"
+        "const genres = G.GENRE_LIBRARY_9.map((g) => ({"
+        "  id: g.id, title: g.title, tonicHz: g.tonicHz, scaleMask18: g.scaleMask18,"
+        "  voicingMode: g.voicingMode, ampProfile: g.ampProfile, drumGroove: g.drumGroove,"
+        "  code29Hex: '0x' + (G.encodeCartridge29(g) >>> 0).toString(16).toUpperCase()"
+        "}));"
+        "console.log(JSON.stringify({ intervals, progs, genres }));"
+    )
+    proc = subprocess.run(
+        ["node", "-e", js_code],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return {}
+    try:
+        parsed = json.loads(proc.stdout)
+        return parsed if isinstance(parsed, dict) else {}
+    except Exception:
+        return {}
+
+
+def build_music_lab_digest_md(cheat: Dict[str, Any]) -> str:
+    research_root = REPO_ROOT.parent / "dqf-research"
+    if not research_root.is_dir():
+        research_root = REPO_ROOT / "research_private"
+    view_path = research_root / "apps" / "music_lab" / "view.html"
+    data_path = research_root / "apps" / "music_lab" / "data.js"
+    ctrl_path = research_root / "apps" / "music_lab" / "controller.js"
+    if not view_path.is_file():
+        return ""
+
+    view_txt = view_path.read_text(encoding="utf-8")
+    dom_ids = sorted(set(re.findall(r'\bid="([^"]+)"', view_txt)))
+    pins = sorted(
+        re.findall(r'\b(?:id="([^"]+)"[^>]*data-pin="(\d+)"|data-pin="(\d+)"[^>]*id="([^"]+)")', view_txt),
+        key=lambda t: int(t[1] or t[2]),
+    )
+    doc_keys: List[str] = []
+    if data_path.is_file():
+        doc_keys = re.findall(r'"(music_[a-z0-9_]+)"\s*:', data_path.read_text(encoding="utf-8"))
+
+    datum_block = ""
+    if ctrl_path.is_file():
+        m_dat = re.search(r"function createMusicDatum\(\)\s*\{[\s\S]*?\n  \}", ctrl_path.read_text(encoding="utf-8"))
+        if m_dat:
+            datum_block = m_dat.group(0)
+
+    lines: List[str] = [
+        "# DQF Music Lab 2.5 — Compact 1-Read Architecture, State & DOM Digest (`05A`)",
+        "",
+        "> Read this lightweight ~10 KB digest first to design Music Lab features in 1 tool step without loading the full ~400 KB `05_Source` bundle.",
+        "",
+        "## 1. `app.music_lab` Ground-State Datum (`createMusicDatum()`)",
+        "",
+        "```javascript",
+        datum_block or "// see apps/music_lab/controller.js",
+        "```",
+        "",
+        "## 2. Registered `[data-doc]` Self-Doc Spring Topics (`apps/music_lab/data.js`)",
+        "",
+        ", ".join(f"`{k}`" for k in doc_keys) or "—",
+        "",
+        "## 3. Assigned `#N` `data-pin` Controls (Keep New Pins Collision-Free!)",
+        "",
+    ]
+    for id1, p1, p2, id2 in pins:
+        lines.append(f"- `#{(p1 or p2)}` -> `#{id1 or id2}`")
+
+    lines.extend(
+        [
+            "",
+            f"## 4. All {len(dom_ids)} DOM Element IDs in `apps/music_lab/view.html`",
+            "",
+            ", ".join(f"`#{d}`" for d in dom_ids),
+            "",
+            "## 5. Live 29-Bit Genre Cartridges (`dqf.genre_cartridge`)",
+            "",
+            "| Genre ID | Tonic Hz | `scaleMask18` | `voicing` | `amp` | `drum` | 29-Bit Hex |",
+            "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |",
+        ]
+    )
+    for g in cheat.get("genres", []):
+        lines.append(
+            f"| `{g['id']}` | `{g['tonicHz']}` | `{g['scaleMask18']}` | `{g['voicingMode']}` | `{g['ampProfile']}` | `{g['drumGroove']}` | `{g['code29Hex']}` |"
+        )
+    lines.append("")
+    return "\n".join(lines)
+
+
+def build_live_catalog_md() -> Tuple[str, int, int, Dict[str, Any]]:
     cat = query_live_siso_catalog()
+    cheat = query_live_l02_music_cheatsheet()
     bricks: List[Dict[str, Any]] = cat.get("bricks", [])
     apps: List[Dict[str, Any]] = cat.get("apps", [])
     ui_methods, ui_whitelists = extract_ui_studio_contract()
@@ -256,7 +369,41 @@ def build_live_catalog_md() -> Tuple[str, int, int]:
             "",
         ]
     )
-    return "\n".join(lines), len(bricks), len(apps)
+
+    if cheat.get("intervals") or cheat.get("progs"):
+        lines.extend(
+            [
+                "## 5. Pre-Verified `L02` Musical Intervals & Single-Coordinate Chord Progressions",
+                "",
+                "**Never guess `L02` `(A_c, B_c)` coordinates mentally** — pick from these code-verified coordinates (or note clearly when a coordinate needs Node `L02` mining):",
+                "",
+                "### `CANONICAL_18` Bit-Index Table (Bits `0..17` of `scaleMask18`)",
+                "",
+                "| Bit | Interval Name | `Z[sqrt(2)]` Pair | Ratio | Tenths-of-Cents |",
+                "| :--- | :--- | :--- | :--- | :--- |",
+            ]
+        )
+        for it in cheat.get("intervals", []):
+            lines.append(
+                f"| `{it['bit']}` | {it['name']} | `({it['pair'][0]}, {it['pair'][1]})` | `{it['ratio'][0]}:{it['ratio'][1]}` | `{it['centsTenths']}` |"
+            )
+        lines.extend(
+            [
+                "",
+                "### Empirically Verified `L02` Chord Progression Coordinates (`dqf.chord_progression`)",
+                "",
+                "| Preset ID | Exact `(A_c, B_c)` Seed | Unwound `L02` Progression (`voicingMode=0`) | `L02` Tape |",
+                "| :--- | :--- | :--- | :--- |",
+            ]
+        )
+        for pr in cheat.get("progs", []):
+            ops_str = "[" + ",".join(f"P{op}" for op in pr.get("ops", [])) + "]"
+            lines.append(
+                f"| `{pr['id']}` | `({pr['seed'][0]}, {pr['seed'][1]})` | {pr['summary']} | `{ops_str}` |"
+            )
+        lines.append("")
+
+    return "\n".join(lines), len(bricks), len(apps), cheat
 
 
 def build_cartridge_template_md() -> str:
@@ -482,7 +629,7 @@ def build_and_sync_mobile_sdk(
         written.append(dest)
         return dest
 
-    catalog_md, brick_cnt, app_cnt = build_live_catalog_md()
+    catalog_md, brick_cnt, app_cnt, cheat = build_live_catalog_md()
     write_if_changed("00_README_FOR_MOBILE_GEMINI.md", build_readme_md(brick_cnt, app_cnt))
 
     primer_src = REPO_ROOT / "docs" / "DQF_GEMINI_MOBILE_PRIMER.md"
@@ -491,6 +638,10 @@ def build_and_sync_mobile_sdk(
 
     write_if_changed("02_DQF_Live_SISO_Catalog_and_UI_API.md", catalog_md)
     write_if_changed("03_DQF_4Channel_Cartridge_Template.md", build_cartridge_template_md())
+
+    music_digest = build_music_lab_digest_md(cheat)
+    if music_digest:
+        write_if_changed("05A_Digest_Music_Lab_State_and_DOM_IDs.md", music_digest)
 
     studio_specs = [
         (
@@ -502,7 +653,7 @@ def build_and_sync_mobile_sdk(
         ),
         (
             "05_Source_Music_Lab_2_3.txt",
-            "DQF Music Lab 2.4 (app.music_lab + src/music_lattice.js)",
+            "DQF Music Lab 2.5 (app.music_lab + src/music_lattice.js)",
             "web_vault/templates/music_lab.template.html",
             "apps/music_lab",
             ["src/music_lattice.js"],

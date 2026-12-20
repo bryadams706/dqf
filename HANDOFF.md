@@ -24,15 +24,15 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 - Auto-generated & delta-synced on every standalone build via `tools/build_mobile_sdk.py` (`CORE+UI STRICT` `0` violations, SHA-256 delta-cached in `.cache/mobile_sdk_sync_hashes.json`):
   - `00_README_FOR_MOBILE_GEMINI.md` — Mobile Gemini quick-start index & `CORE+UI STRICT` + `AUD-01` checklist.
   - `01_DQF_Gemini_Mobile_Primer.md` — 7-Rung `Z[sqrt(2)]`, `L02`, `S20`, `Chiral16` & 15-Op Bilingual Bridge primer.
-  - `02_DQF_Live_SISO_Catalog_and_UI_API.md` — Live code-extracted `DQF.catalog()` pinouts (`33` SISO bricks + `3` modular apps), exact `DQF.ui.*` `assertKnownKeys` option whitelists, and `workbench.css` tokens & `.v-studio-up`/`.v-bench-only` layout classes.
+  - `02_DQF_Live_SISO_Catalog_and_UI_API.md` — Live code-extracted `DQF.catalog()` pinouts (`33` SISO bricks + `3` modular apps), exact `DQF.ui.*` `assertKnownKeys` option whitelists, `workbench.css` tokens, and **Pre-Verified `L02` Musical Intervals & 16 Chord Progression Coordinates**.
   - `03_DQF_4Channel_Cartridge_Template.md` — Canonical 4-channel (`template.html`, `data.js`, `view.html`, `controller.js`) starter blueprint.
-  - `04_Source_Rosetta_Studio.txt`, `05_Source_Music_Lab_2_3.txt` (**Music Lab 2.4**), `06_Source_UI_Playground.txt` — Kernel-free canonical 4-channel studio source bundles (`~73–320 KB`, omitting inlined kernel/lexicon bytes).
+  - `04_Source_Rosetta_Studio.txt`, `05A_Digest_Music_Lab_State_and_DOM_IDs.md` (`~10 KB` fast 1-read Music Lab 2.5 state/DOM/pin digest), `05_Source_Music_Lab_2_3.txt` (**Music Lab 2.5**), `06_Source_UI_Playground.txt` — Kernel-free canonical 4-channel studio source bundles (`~73–390 KB`, omitting inlined kernel/lexicon bytes).
 
 ### Google Drive `DQF - Mobile HTML` (`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`)
 - Synced & verified (`CORE+UI STRICT` `0` violations, SHA-256 delta-cached):
-  - `dqf_deck.html` (`1,387,817 B`, Unified SISO Cartridge Deck mounting `app.rosetta_solver` + `app.music_lab` v2.4 + `app.ui_playground` over a single shared Base `_` kernel + single `147 KB` `#5B91` Master Lexicon Atlas with `< 5 ms` `Alt+C` / pill `<template>` hot-swap, `33/33` self-documenting `DQF.catalog()` bricks, `AUD-01` `auditMount` zero-drift verification, and `0` listener/worker/style leaks)
+  - `dqf_deck.html` (`~1.41 MB`, Unified SISO Cartridge Deck mounting `app.rosetta_solver` + `app.music_lab` v2.5 + `app.ui_playground` over a single shared Base `_` kernel + single `147 KB` `#5B91` Master Lexicon Atlas with `< 5 ms` `Alt+C` / pill `<template>` hot-swap, `33/33` self-documenting `DQF.catalog()` bricks, `AUD-01` `auditMount` zero-drift verification, and `0` listener/worker/style leaks)
   - `dqf_chess.html` (`477,018 B`, DQF Chess & Lattice Lab v1.7 — zero-float `Uint32Array` bitboard engine, `White / Black / 2-Player` modes, `Rookie..GM` difficulty levels + classical opening variety, `Hint [K]` coach highlighter, algebraic SAN move tape + captured pieces + game-over banner, `Obsidian / Paper` `Alt+M` theme, 24-bit WAV wooden piece audio, `8/8` GM tactical suite, and 3D `S20` trajectory scope)
-  - `dqf_music_lab.html` (`928,383 B`, 6-tab 4-part modular **DQF Music Lab 2.4** — Zero-Float `48 kHz` Stereo `int24` 90s Grunge & Multi-Genre Riff Studio: `dqf.genre_cartridge` 29-bit `Int32` genre/scale/voicing/amp/drum/flair codec, $O(1)$ sliding-window `S20` 4x12 cab + rational Big-Muff fuzz + Fermat-257 stereo chorus + palm-mute chugs + deterministic Weyl acoustic drum kit, Reversible Riff Dice (`stepFwd`/`stepRev`), 8-Step Pocket Tapper, live `A..K` Scale Jam pills, Tab-5 Lyric-to-Song bridge, 3-Mode `#cvSongScope` visualizer, conserved 7-section quiet/loud songs, and 15-channel + Ch-10 GM Drum `.mid` export)
+  - `dqf_music_lab.html` (`~955 KB`, 6-tab 4-part modular **DQF Music Lab 2.5** — Zero-Float `48 kHz` Stereo `int24` 90s/2000s Alt-Rock & Multi-Genre Studio: 12-preset 29-bit `dqf.genre_cartridge` adding Smashing Pumpkins Fermat-513 `sus2/#11` Wall-of-Fuzz, APC `12/8` `3:2` Ping-Pong Duplex Delay, and Staind `(1,1)+(3,2)` Pedal-Drone Baritone; Tab-4 Pre-Cached 8-Piece Acoustic Drum Kit & 4-Lane Beatmaker w/ Hi-Hat Pedal Choke, Keystone `7:4` Ride Bell & L-C-R Just Toms; Reversible Riff Dice, 8-Step Pocket Tapper, live `A..K` Scale Jam, 3-Mode `#cvSongScope` visualizer, and 15-ch + GM Drum `.mid` export)
   - `an01_z2_dsp_datapath.html` (`148,519 B`)
   - `an02_z2_rollback_physics.html` (`220,562 B`)
   - `an03_z2_special_form_primes.html` (`288,473 B`)
@@ -47,6 +47,14 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ---
 
 ## Session Log
+
+### 2026-12-20 (Night) — `DQF Music Lab 2.5` (Alt-Rock Wall-of-Fuzz/Duplex/Pedal-Drone & 8-Piece Beatmaker), Mobile SDK v2 (`L02` Sheet + `05A` Digest), `sync_repos.py`, GitHub CI, Onboarding SOP & Private Drive Backup (`BKP-01`)
+- **Shipped `DQF Music Lab 2.5` (`src/music_lattice.js`, `apps/music_lab/*`, `32/32` Core SISO Bricks, `33/33` in Deck, `9/9` Primary Chrome UI PASS):**
+  - Added `"wall_fuzz"` (Smashing Pumpkins *Siamese Dream* Fermat-513 double-tracked stereo Big-Muff wall + `sus2`/`#11` difference-tone-clean fuzz voicings), A Perfect Circle `12/8` 12-pulse compound meter + `3:2` dotted-eighth `Int32Array` stereo ping-pong delay (`5858 bps` feedback) duplex guitars, and Staind / 90s Unplugged `A2 (110 Hz)` baritone + `(1,1)+(3,2)` open-string Pedal-Drone Lock (`#chkSongPedalDrone`), fitting 100% inside the existing 29-bit `dqf.genre_cartridge` `Int32`.
+  - Upgraded `synthDrumVoiceInt24` to a 9-voice stereo kit (adding Keystone `7:4` ride bell, 3 Just-tuned `4:3 : 1:1 : 3:4` L–C–R stereo toms, darkened Chamberlin ghost snares, and real **Hi-Hat Pedal Choke**) and added the clickable Tab-4 **4-Lane Beatmaker Matrix** (`4/4` 16-step, `12/8` 12-step, `7/8` Aksak) with `Lock Kit Pattern to Tab 6 Song Studio`.
+- **Upgraded Process, Onboarding/Offboarding & Backup Infrastructure (`SDK-01`, `BKP-01`):**
+  - Upgraded `tools/build_mobile_sdk.py` (`8` synced SDK files) with the live pre-verified `L02` musical interval & 16-progression lookup table inside `02_Catalog` plus `05A_Digest_Music_Lab_State_and_DOM_IDs.md` (`~10 KB` 1-read summary).
+  - Added `tools/sync_repos.py` (`--status --fetch` & boundary-enforced `--apply` across all 6 local repos), `.github/workflows/dqf_gate.yml` (zero-dep GitHub PR CI gate), `docs/SESSION_ONBOARDING_OFFBOARDING.md`, and `tools/backup_drive_daily.py` (`DQF - Private Backups` 7-weekday rolling + monthly milestone archive).
 
 ### 2026-12-20 (Evening) — `Nourish & Move` Mobile Meals/Grocery/Fitness PWA (`https://bryadams706.github.io/nourish-and-move/`) & Cross-Board Lessons Learned Audit (`14/14` Apps PASS)
 - **Built, Synced & Hosted `Nourish & Move` (`dqf-research/web/dqf_nourish_move.html` -> `DQF - Mobile HTML` & `https://bryadams706.github.io/nourish-and-move/`, `CORE+UI STRICT` `0` Violations):**
