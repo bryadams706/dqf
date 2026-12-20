@@ -224,7 +224,7 @@ async function verifySinglePage(cdp, htmlPath) {
     }
     const notes = [String(bootInfo.verifyNote)];
 
-    // Action-first <= 48 px command bar, #N pinMap & AUD-01 live auditMount check
+    // Mobile 390x844 command bar, full-visibility tab buttons, #N pinMap & AUD-01 live auditMount check
     const cmdGeom = await evalJson(
       cdp,
       sid,
@@ -234,17 +234,22 @@ async function verifySinglePage(cdp, htmlPath) {
         "const h = Math.round(hdr.getBoundingClientRect().height);" +
         "const pins = (window.DQF && window.DQF.ui && typeof window.DQF.ui.pinMap === 'function') ? window.DQF.ui.pinMap().length : 0;" +
         "const mAud = (window.DQF && window.DQF.ui && typeof window.DQF.ui.auditMount === 'function') ? window.DQF.ui.auditMount(document) : { ok: true, faults: [] };" +
-        "return { present: true, heightPx: h, pinCount: pins, view: document.body.getAttribute('data-dqf-view') || '', mountOk: mAud.ok, mountFaults: mAud.faults };" +
+        "const tabBtns = Array.from(document.querySelectorAll('nav.cmd-tabs button.tab-btn'));" +
+        "const clippedTabs = tabBtns.filter((b) => { const r = b.getBoundingClientRect(); return r.width < 48 || r.height < 22 || r.left < 0 || r.right > 392; }).length;" +
+        "return { present: true, heightPx: h, pinCount: pins, tabCount: tabBtns.length, clippedTabs: clippedTabs, view: document.body.getAttribute('data-dqf-view') || '', mountOk: mAud.ok, mountFaults: mAud.faults };" +
       "})()"
     );
     if (cmdGeom && cmdGeom.present) {
-      if (cmdGeom.heightPx > 50) {
-        throw new Error("Action-first header.cmd-bar exceeded 48 px ceiling (" + cmdGeom.heightPx + " px)");
+      if (cmdGeom.heightPx > 160) {
+        throw new Error("Mobile 390x844 header.cmd-bar exceeded 160 px ceiling (" + cmdGeom.heightPx + " px)");
+      }
+      if (cmdGeom.tabCount > 0 && cmdGeom.clippedTabs > 0) {
+        throw new Error("Mobile 390x844 nav.cmd-tabs has " + cmdGeom.clippedTabs + "/" + cmdGeom.tabCount + " clipped/hidden tab button(s)");
       }
       if (!cmdGeom.mountOk) {
         throw new Error("DQF.ui.auditMount failed: " + (cmdGeom.mountFaults || []).join(", "));
       }
-      notes.push("cmd-bar=" + cmdGeom.heightPx + "px/" + cmdGeom.view + "/" + cmdGeom.pinCount + "pins");
+      notes.push("cmd-bar=" + cmdGeom.heightPx + "px/" + cmdGeom.view + "/" + cmdGeom.tabCount + "tabs/" + cmdGeom.pinCount + "pins");
     }
 
     // Rosetta-specific mobile modal & 6-subset checkbox bounding-box check at 390x844
@@ -571,19 +576,27 @@ async function verifySinglePage(cdp, htmlPath) {
       notes.push("Chess1.7=Hint+SAN+5Tiers+Theme");
     }
 
-    // Desktop 1280x800 horizontal overflow check
+    // Desktop 1280x800 horizontal overflow & <= 48 px single-row command bar check
     await cdp.send(
       "Emulation.setDeviceMetricsOverride",
       { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false },
       sid
     );
-    const deskOverflow = await evalJson(
+    const deskMetrics = await evalJson(
       cdp,
       sid,
-      "Math.round(document.documentElement.scrollWidth - document.documentElement.clientWidth)"
+      "(() => {" +
+        "const ov = Math.round(document.documentElement.scrollWidth - document.documentElement.clientWidth);" +
+        "const hdr = document.querySelector('header.cmd-bar');" +
+        "const hdrH = hdr ? Math.round(hdr.getBoundingClientRect().height) : 0;" +
+        "return { overflow: ov, hdrH: hdrH };" +
+      "})()"
     );
-    if (deskOverflow > 4) {
-      throw new Error("Desktop 1280x800 horizontal overflow (" + deskOverflow + " px)");
+    if (deskMetrics.overflow > 4) {
+      throw new Error("Desktop 1280x800 horizontal overflow (" + deskMetrics.overflow + " px)");
+    }
+    if (deskMetrics.hdrH > 50) {
+      throw new Error("Desktop 1280x800 header.cmd-bar exceeded 48 px ceiling (" + deskMetrics.hdrH + " px)");
     }
     if (pageErrors.length > 0) throw new Error("Uncaught pageerror during UI interaction: " + pageErrors[0]);
     return notes.join(", ");
