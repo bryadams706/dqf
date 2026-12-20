@@ -589,6 +589,53 @@ async function verifySinglePage(cdp, htmlPath) {
       notes.push("Chess1.7=Hint+SAN+5Tiers+Theme");
     }
 
+    // Nourish & Move mobile-first Meals, Auto-Grocery & Guided Workout PWA check
+    const nourishCheck = await evalJson(
+      cdp,
+      sid,
+      "(() => {" +
+        "const gentleBtn = document.getElementById('btnGentleDay');" +
+        "const menuNext = document.getElementById('btnMenuNext');" +
+        "const menuPrev = document.getElementById('btnMenuPrev');" +
+        "if (!gentleBtn || !menuNext || !menuPrev) return { present: false };" +
+        "const navBtns = Array.from(document.querySelectorAll('nav.main-tabs button.nav-tab'));" +
+        "const clippedNav = navBtns.filter((b) => { const r = b.getBoundingClientRect(); return r.width < 52 || r.left < 0 || r.right > 392; }).length;" +
+        "gentleBtn.click();" +
+        "const hasLifesaver = (document.getElementById('todayMealsList').textContent || '').indexOf('15-MIN LIFESAVER') >= 0;" +
+        "gentleBtn.click();" +
+        "document.getElementById('tabBtnMeals').click();" +
+        "const badge0 = (document.getElementById('menuIdeaBadge').textContent || '');" +
+        "menuNext.click();" +
+        "const badge1 = (document.getElementById('menuIdeaBadge').textContent || '');" +
+        "menuPrev.click();" +
+        "const badgeBack = (document.getElementById('menuIdeaBadge').textContent || '');" +
+        "document.getElementById('tabBtnGrocery').click();" +
+        "const grocCount0 = document.querySelectorAll('#groceryAislesGrid input[type=\"checkbox\"]').length;" +
+        "const extraInp = document.getElementById('inpExtraGrocery');" +
+        "extraInp.value = 'Sparkling Lemon Water';" +
+        "document.getElementById('btnAddExtraGrocery').click();" +
+        "const grocCount1 = document.querySelectorAll('#groceryAislesGrid input[type=\"checkbox\"]').length;" +
+        "document.getElementById('tabBtnWorkouts').click();" +
+        "const clock0 = (document.getElementById('timerClockReadout').textContent || '');" +
+        "document.getElementById('btnTimerPlus15').click();" +
+        "const clock1 = (document.getElementById('timerClockReadout').textContent || '');" +
+        "const themeBtn = document.getElementById('btnThemeToggle');" +
+        "const wasDark = document.body.classList.contains('theme-dark');" +
+        "themeBtn.click();" +
+        "const themeToggled = document.body.classList.contains('theme-dark') !== wasDark;" +
+        "themeBtn.click();" +
+        "return {" +
+          "present: true," +
+          "ok: clippedNav === 0 && hasLifesaver && badge0 !== badge1 && badge0 === badgeBack && grocCount0 >= 15 && grocCount1 === grocCount0 + 1 && clock0 !== clock1 && themeToggled," +
+          "reason: 'clip=' + clippedNav + ',life=' + hasLifesaver + ',menu=' + badge0 + '->' + badge1 + '->' + badgeBack + ',groc=' + grocCount0 + '->' + grocCount1 + ',clk=' + clock0 + '->' + clock1 + ',theme=' + themeToggled" +
+        "};" +
+      "})()"
+    );
+    if (nourishCheck && nourishCheck.present) {
+      if (!nourishCheck.ok) throw new Error("Nourish & Move PWA check failed (" + (nourishCheck.reason || "DOM mismatch") + ")");
+      notes.push("NourishMove=Meals+UndoShuffle+Grocery+Timer+390px");
+    }
+
     // Desktop 1280x800 horizontal overflow & <= 48 px single-row command bar check
     await cdp.send(
       "Emulation.setDeviceMetricsOverride",
