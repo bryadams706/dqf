@@ -344,6 +344,8 @@
       };
     }
 
+    var optPortResolver = null;
+
     // Live DOM Skin Controller (Respects Outward Single-Discipline Lock via allowedSkins)
     function bindDomSkin(opts) {
       var cfg = opts || {};
@@ -357,11 +359,10 @@
         ? cfg.defaultSkin
         : allowed[0];
 
-      if (storageKey && typeof localStorage !== "undefined") {
-        try {
-          var saved = localStorage.getItem(storageKey);
-          if (saved && allowed.indexOf(saved) !== -1) activeSkin = saved;
-        } catch (_) {}
+      var stPort = optPortResolver ? optPortResolver("host.storage") : null;
+      if (storageKey && stPort && stPort.ops && typeof stPort.ops.get === "function") {
+        var saved = stPort.ops.get(storageKey, null);
+        if (typeof saved === "string" && allowed.indexOf(saved) !== -1) activeSkin = saved;
       }
 
       function applyToDom(rootEl) {
@@ -396,8 +397,9 @@
         var cand = String(nextId || "").toLowerCase().trim();
         if (allowed.indexOf(cand) === -1) return activeSkin;
         activeSkin = cand;
-        if (storageKey && typeof localStorage !== "undefined") {
-          try { localStorage.setItem(storageKey, activeSkin); } catch (_) {}
+        var stPortSave = optPortResolver ? optPortResolver("host.storage") : null;
+        if (storageKey && stPortSave && stPortSave.ops && typeof stPortSave.ops.set === "function") {
+          try { stPortSave.ops.set(storageKey, activeSkin); } catch (_) {}
         }
         applyToDom();
         if (!silent && typeof cfg.onChange === "function") {
@@ -527,22 +529,39 @@
       }
     };
 
-    skinBrick.requires = [];
-    skinBrick.optional = ["host.storage"];
+    skinBrick.DEFAULT_SKIN = "rosetta";
+    skinBrick.SKIN_IDS = SKIN_ORDER;
     skinBrick.ops = {
-      DEFAULT_SKIN: skinBrick.DEFAULT_SKIN,
-      SKIN_IDS: skinBrick.SKIN_IDS,
-      SKIN_META: skinBrick.SKIN_META,
-      subGloss: skinBrick.subGloss,
-      opLabel: skinBrick.opLabel,
-      term: skinBrick.term,
-      formatStream: skinBrick.formatStream,
-      bindDomSkin: skinBrick.bindDomSkin
+      DEFAULT_SKIN: "rosetta",
+      SKIN_IDS: SKIN_ORDER,
+      SKIN_ORDER: SKIN_ORDER,
+      SKIN_META: SKIN_META,
+      OP_SYMBOLS: OP_SYMBOLS,
+      OP_GENS: OP_GENS,
+      TERM_ORDER: TERM_ORDER,
+      resolveSkinIndex: resolveSkinIndex,
+      skinIdFromIndex: skinIdFromIndex,
+      subGloss: subGloss,
+      opLabel: opLabel,
+      term: term,
+      formatToken: formatToken,
+      formatStream: formatStream,
+      describe: describeCoord,
+      bindDomSkin: bindDomSkin
     };
-    DQF.skin = skinBrick;
-    if (typeof DQF.registerBrick === "function") {
-      DQF.registerBrick(skinBrick, install_domain_skin);
-    }
+
+    DQF.defineBrick({
+      id: "dqf.domain_skin",
+      requires: [],
+      optional: ["host.storage"],
+      legacyAlias: "skin",
+      doc: skinBrick.doc,
+      datum: skinBrick.datum,
+      create: function (ports) {
+        optPortResolver = ports.optional;
+        return skinBrick;
+      }
+    }, install_domain_skin);
     return DQF;
   }
 

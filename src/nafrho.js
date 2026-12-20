@@ -118,11 +118,14 @@
       return n;
     }
 
+    var getZintOps = function () { return null; };
+
     // SISO encode: [a, b] -> { shells: Int32Array, signs: Int8Array }
     function encodeNafRho(pair) {
       var aIn = pair[0], bIn = pair[1];
-      if (DQF.zint) {
-        var a = DQF.zint.from(aIn), b = DQF.zint.from(bIn);
+      var Z = getZintOps();
+      if (Z) {
+        var a = Z.from(aIn), b = Z.from(bIn);
         var cap = a.bitLength() + b.bitLength() + 16;
         var rSh = new Int32Array(cap), rSg = new Int32Array(cap), n = 0;
         var pushZ = function (z, parity) {
@@ -154,8 +157,8 @@
 
     // SISO decode: { shells, signs } -> [a, b] (ZInt pair if zint loaded, else 53-bit Number pair)
     function decodeNafRho(naf) {
-      if (DQF.zint) {
-        var Z = DQF.zint;
+      var Z = getZintOps();
+      if (Z) {
         var aZ = Z.Z0, bZ = Z.Z0;
         for (var i = 0; i < naf.shells.length; i++) {
           var d = naf.shells[i], sg = naf.signs[i];
@@ -262,36 +265,54 @@
       return parts.join("");
     }
 
-    var nafrhoBrick = {
-      id: "dqf.nafrho",
-      doc: {
-        summary: "Bidirectional sparse non-adjacent radix-sqrt(2) NafRho shell codec & canonical Chiral16 tagger.",
-        in: "[a, b] integer or ZInt pair in Z[sqrt(2)]",
-        out: "{ shells: Int32Array, signs: Int8Array } non-adjacent rho=(0,1) expansion"
-      },
+    var nafrhoOps = {
       canonicalizePairs: canonicalizePairs,
       encode: encodeNafRho,
       decode: decodeNafRho,
       chiral16: chiral16FromNafRho,
       tag16: tag16Pair,
-      format: formatNafRho,
-      verify: function () {
-        var naf = encodeNafRho([141147, -99806]);
-        var seen = Object.create(null);
-        for (var i = 0; i < naf.shells.length; i++) seen[naf.shells[i]] = 1;
-        for (var j = 0; j < naf.shells.length; j++) {
-          if (seen[naf.shells[j] + 2]) return false; // non-adjacency c_d * c_{d+2} == 0
-        }
-        var rec = decodeNafRho(naf);
-        if (DQF.zint) return rec[0].eq(141147) && rec[1].eq(-99806);
-        return rec[0] === 141147 && rec[1] === -99806;
-      }
+      format: formatNafRho
     };
 
-    DQF.nafrho = nafrhoBrick;
-    if (typeof DQF.registerBrick === "function") {
-      DQF.registerBrick(nafrhoBrick, install_nafrho);
-    }
+    DQF.defineBrick({
+      id: "dqf.nafrho",
+      requires: [],
+      optional: ["zint.uleb128"],
+      legacyAlias: "nafrho",
+      doc: {
+        summary: "Bidirectional sparse non-adjacent radix-sqrt(2) NafRho shell codec & canonical Chiral16 tagger.",
+        in: "[a, b] integer or ZInt pair in Z[sqrt(2)]",
+        out: "{ shells: Int32Array, signs: Int8Array } non-adjacent rho=(0,1) expansion"
+      },
+      datum: function () { return [0, 0]; },
+      create: function (ports) {
+        getZintOps = function () {
+          var zp = ports.optional("zint.uleb128");
+          return zp ? zp.ops : null;
+        };
+        return {
+          ops: nafrhoOps,
+          canonicalizePairs: canonicalizePairs,
+          encode: encodeNafRho,
+          decode: decodeNafRho,
+          chiral16: chiral16FromNafRho,
+          tag16: tag16Pair,
+          format: formatNafRho,
+          verify: function () {
+            var naf = encodeNafRho([141147, -99806]);
+            var seen = Object.create(null);
+            for (var i = 0; i < naf.shells.length; i++) seen[naf.shells[i]] = 1;
+            for (var j = 0; j < naf.shells.length; j++) {
+              if (seen[naf.shells[j] + 2]) return false; // non-adjacency c_d * c_{d+2} == 0
+            }
+            var rec = decodeNafRho(naf);
+            var Z = getZintOps();
+            if (Z) return rec[0].eq(141147) && rec[1].eq(-99806);
+            return rec[0] === 141147 && rec[1] === -99806;
+          }
+        };
+      }
+    }, install_nafrho);
     return DQF;
   }
 

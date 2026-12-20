@@ -11,9 +11,37 @@
 
   function install_wire_ecc(DQF) {
     var TWO16 = 65536;
-    var Z = DQF.zint;
-    var Naf = DQF.nafrho;
-    var L02 = DQF.l02;
+    var Z = null;
+    var Naf = null;
+    var L02 = null;
+    var lz62Brick = null;
+    var bundleBrick = null;
+    var packDqfLz62 = null;
+    var unpackDqfLz62 = null;
+    var r5OptResolver = null;
+    var wireOptResolver = null;
+
+    function getR5Zint() {
+      if (Z) return Z;
+      var zp = r5OptResolver ? r5OptResolver("zint.uleb128") : null;
+      return zp ? zp.ops : null;
+    }
+    function getLexOps() {
+      var lp = wireOptResolver ? wireOptResolver("dqf.kinematic_lexicon") : null;
+      return lp ? lp.ops : null;
+    }
+    function getBareProseOps() {
+      var bp = wireOptResolver ? wireOptResolver("dqf.bare_prose") : null;
+      return bp ? bp.ops : null;
+    }
+    function getPllOps() {
+      var pp = wireOptResolver ? wireOptResolver("dqf.s20_damper") : null;
+      return pp ? pp.ops : null;
+    }
+    function getSkinOps() {
+      var sp = wireOptResolver ? wireOptResolver("dqf.domain_skin") : null;
+      return sp ? sp.ops : null;
+    }
 
     function bytesToHex(bytes) {
       var s = "";
@@ -48,13 +76,7 @@
     }
 
     // ---- Sub-Brick 4A: Delegate DQF-LZ62 & Bundle Seal to @dqf/lz62-bundle ----
-    if (!DQF.lz62 || !DQF.bundle) {
-      throw new Error("@dqf/wire-ecc requires @dqf/lz62-bundle (install_lz62_bundle) loaded first.");
-    }
-    var lz62Brick = DQF.lz62;
-    var bundleBrick = DQF.bundle;
-    var packDqfLz62 = lz62Brick.pack;
-    var unpackDqfLz62 = lz62Brick.unpack;
+    // Bound via DQF.defineBrick requires: ["wire.lz62", "wire.lz62_bundle"] below.
 
     // ---- Sub-Brick 4B: 48-Bit Radix-5 + direct15 Hybrid Frame (48/48 Single-Bit Self-Heal) ----
     // Lower u32 [1 .. 2,441,406,249]: <= 13 P0..P4 hops across all 4 quadrants.
@@ -110,8 +132,9 @@
     }
 
     function packDirect15Frame48(aIn, bIn, optLspin) {
-      var aNum = typeof aIn === "number" ? Math.trunc(aIn) : Z.from(aIn).toNumber();
-      var bNum = typeof bIn === "number" ? Math.trunc(bIn) : Z.from(bIn).toNumber();
+      var zLoc = getR5Zint();
+      var aNum = typeof aIn === "number" ? Math.trunc(aIn) : zLoc.from(aIn).toNumber();
+      var bNum = typeof bIn === "number" ? Math.trunc(bIn) : zLoc.from(bIn).toNumber();
       if (aNum < 0 || aNum > DIRECT15_MAX_A || bNum < 0 || bNum > DIRECT15_MAX_B) return null;
       var syr = L02.encodeFull(aNum, bNum, false);
       var bodyLen = syr.ops.length > 0 && syr.ops[syr.ops.length - 1] === 7 ? syr.ops.length - 1 : syr.ops.length;
@@ -126,8 +149,9 @@
     }
 
     function packSignedGapFrame48(aIn, bIn, optLspin) {
-      var aNum = typeof aIn === "number" ? Math.trunc(aIn) : Z.from(aIn).toNumber();
-      var bNum = typeof bIn === "number" ? Math.trunc(bIn) : Z.from(bIn).toNumber();
+      var zLoc = getR5Zint();
+      var aNum = typeof aIn === "number" ? Math.trunc(aIn) : zLoc.from(aIn).toNumber();
+      var bNum = typeof bIn === "number" ? Math.trunc(bIn) : zLoc.from(bIn).toNumber();
       if (aNum >= 0 && bNum >= 0) return null;
       if (aNum < -SIGNED_GAP_BIAS || aNum >= SIGNED_GAP_BIAS || bNum < -SIGNED_GAP_BIAS || bNum >= SIGNED_GAP_BIAS) return null;
       var syr = L02.encodeFull(aNum, bNum, false);
@@ -143,6 +167,7 @@
     }
 
     function unpackRadix5Bytes6(b) {
+      var zLoc = getR5Zint();
       if (b.length !== 6) throw new Error("Radix-5 48-bit frame must be 6 bytes.");
       var hi16 = (b[0] << 8) | b[1];
       var lo16 = (b[2] << 8) | b[3];
@@ -161,8 +186,8 @@
         var expSigTag = crc16Radix5(hi16, lo16, syrSig.lspin & 1);
         if (tag16 !== expSigTag) throw new Error("48-bit signed_gap Chiral16 CRC mismatch.");
         return {
-          a: Z ? Z.fromNum(aSig) : aSig,
-          b: Z ? Z.fromNum(bSig) : bSig,
+          a: zLoc ? zLoc.fromNum(aSig) : aSig,
+          b: zLoc ? zLoc.fromNum(bSig) : bSig,
           ops: syrSig.ops,
           tag16: tag16,
           mode: "signed_gap"
@@ -179,8 +204,8 @@
         var expDirTag = crc16Radix5(hi16, lo16, syrDir.lspin & 1);
         if (tag16 !== expDirTag) throw new Error("48-bit direct15 Chiral16 CRC mismatch.");
         return {
-          a: Z ? Z.fromNum(aDir) : aDir,
-          b: Z ? Z.fromNum(bDir) : bDir,
+          a: zLoc ? zLoc.fromNum(aDir) : aDir,
+          b: zLoc ? zLoc.fromNum(bDir) : bDir,
           ops: syrDir.ops,
           tag16: tag16,
           mode: "direct15"
@@ -530,7 +555,7 @@
     };
 
     function hasFiniteVerbAheadInClause(rawWords, startIdx) {
-      var Lex = DQF.lexicon;
+      var Lex = getLexOps();
       for (var j = startIdx; j < rawWords.length && j <= startIdx + 7; j++) {
         var tok = rawWords[j];
         var p = peelPossessive(stripPunct(tok));
@@ -576,7 +601,7 @@
       if (!nlw || CONNECTORS[nlw] || NEG_WORDS[nlw] || COND_WORDS[nlw] || WH_WORDS[nlw] || COLLAB_WORDS[nlw]) return false;
       if (isLikelyAdjectiveOrAdverb(nlw)) return false;
 
-      var Lex = DQF.lexicon;
+      var Lex = getLexOps();
       if (Lex) {
         var nRes = Lex.resolveCompositional(nlw);
         if (nRes.code >= 0) {
@@ -611,11 +636,12 @@
     function isLikelyAdjectiveOrAdverb(lw) {
       if (/^\d+$/.test(lw)) return true;
       if (MODIFIERS[lw]) return true;
-      if (DQF.lexicon) {
-        var lr = DQF.lexicon.resolveCompositional(lw);
+      var lexMod = getLexOps();
+      if (lexMod) {
+        var lr = lexMod.resolveCompositional(lw);
         if (lr.code >= 0) {
-          var ld = DQF.lexicon.decode(lr.code);
-          return ld.tap === DQF.lexicon.TAP_MOD;
+          var ld = lexMod.decode(lr.code);
+          return ld.tap === lexMod.TAP_MOD;
         }
       }
       if (NOUN_LEX[lw] || VERB_LEX[lw] || CONNECTORS[lw]) return false;
@@ -628,7 +654,7 @@
     }
 
     function hasFollowingNominalHead(rawWords, idx) {
-      var Lex = DQF.lexicon;
+      var Lex = getLexOps();
       for (var j = idx + 1; j < rawWords.length && j <= idx + 4; j++) {
         var tok = rawWords[j];
         var hasBrk = /[,.;:!?][\x22\x27\u201D\u2019)]*$/.test(tok);
@@ -842,8 +868,9 @@
       var firstNextLw = (rawWords.length > 1 && !/[.;:!?,\x22\x27\u201D\u2019)]+$/.test(rawWords[0]))
         ? peelPossessive(stripPunct(rawWords[1])).stem.toLowerCase()
         : "";
-      var firstLexHit = (!firstRaw.poss && !CONNECTORS[firstLw] && DQF.lexicon)
-        ? DQF.lexicon.classifyInContext("", firstLw, firstNextLw, { atClauseStart: true })
+      var Lex = getLexOps();
+      var firstLexHit = (!firstRaw.poss && !CONNECTORS[firstLw] && Lex)
+        ? Lex.classifyInContext("", firstLw, firstNextLw, { atClauseStart: true })
         : null;
       var isImperative = !isQuestion && !firstRaw.poss && (
         Boolean(lookupVerb(firstLw, "", false, false)) ||
@@ -912,7 +939,7 @@
         }
 
         var perfOrPassAux = (prevLw === "have" || prevLw === "has" || prevLw === "had" || prevLw === "is" || prevLw === "are" || prevLw === "was" || prevLw === "were" || prevLw === "be" || prevLw === "been" || prevLw === "being");
-        var rawLexComp = (!isPoss && !CONNECTORS[lw] && DQF.lexicon) ? DQF.lexicon.resolveCompositional(lw) : null;
+        var rawLexComp = (!isPoss && !CONNECTORS[lw] && Lex) ? Lex.resolveCompositional(lw) : null;
         var isEdOrIrregParticiple = (
           (lw.length > 4 && lw.slice(-2) === "ed" && (!rawLexComp || rawLexComp.code < 0 || rawLexComp.inflectedVerb)) ||
           Boolean(IRREG_PARTICIPLES[lw])
@@ -926,12 +953,12 @@
         var afterNextLw = (!clauseBrk && !subComma && !nextHasBrk && (i + 2 < rawWords.length))
           ? peelPossessive(stripPunct(rawWords[i + 2])).stem.toLowerCase()
           : "";
-        var nextLexComp = (nextLw && !CONNECTORS[nextLw] && DQF.lexicon) ? DQF.lexicon.resolveCompositional(nextLw) : null;
-        var nextLexDesc = (nextLexComp && nextLexComp.code >= 0) ? DQF.lexicon.decode(nextLexComp.code) : null;
+        var nextLexComp = (nextLw && !CONNECTORS[nextLw] && Lex) ? Lex.resolveCompositional(nextLw) : null;
+        var nextLexDesc = (nextLexComp && nextLexComp.code >= 0) ? Lex.decode(nextLexComp.code) : null;
         var nextIsVerb = Boolean(
           nextLexDesc && (
-            nextLexDesc.tap === DQF.lexicon.TAP_VERB ||
-            (nextLexDesc.tap === DQF.lexicon.TAP_DUAL && afterNextLw && (DETERMINERS[afterNextLw] || COLLAB_WORDS[afterNextLw]))
+            nextLexDesc.tap === Lex.TAP_VERB ||
+            (nextLexDesc.tap === Lex.TAP_DUAL && afterNextLw && (DETERMINERS[afterNextLw] || COLLAB_WORDS[afterNextLw]))
           )
         );
         var nextStartsArg = Boolean(
@@ -942,8 +969,8 @@
           )
         );
         var activeNPNow = Boolean(inDetNP || prevWasPoss || (pendingMod.length > 0 && !perfOrPassAux));
-        var lexHit = (!isParticipleMod && !isPoss && !CONNECTORS[lw] && DQF.lexicon)
-          ? DQF.lexicon.classifyInContext(prevLw, lw, nextLw, {
+        var lexHit = (!isParticipleMod && !isPoss && !CONNECTORS[lw] && Lex)
+          ? Lex.classifyInContext(prevLw, lw, nextLw, {
               prevWasPoss: prevWasPoss,
               inNounPhrase: activeNPNow,
               hasPendingMod: pendingMod.length > 0,
@@ -977,8 +1004,8 @@
           continue;
         }
 
-        // Single Lexical Authority: only fall back to minimal lookupVerb when DQF.lexicon is absent or had no match
-        var vHit = (isParticipleMod || (DQF.lexicon && lexHit && lexHit.matched))
+        // Single Lexical Authority: only fall back to minimal lookupVerb when kinematic_lexicon is absent or had no match
+        var vHit = (isParticipleMod || (Lex && lexHit && lexHit.matched))
           ? null
           : lookupVerb(lw, prevLw, prevWasPoss || activeNPNow, pendingMod.length > 0);
         if (vHit) {
@@ -1160,8 +1187,9 @@
       var functionalText = funcSents.length ? funcSents.join(" ") : "No kinematic tokens entered.";
       var mappedText = mappedSents.length ? mappedSents.join(" ") : "No kinematic tokens entered.";
 
-      var bpInfo = (DQF.bareProse && typeof DQF.bareProse.synthesizeFromRosetta === "function")
-        ? DQF.bareProse.synthesizeFromRosetta({
+      var bpOps = getBareProseOps();
+      var bpInfo = (bpOps && typeof bpOps.synthesizeFromRosetta === "function")
+        ? bpOps.synthesizeFromRosetta({
             rawText: clean,
             wordCount: rawWords.length,
             nouns: nouns,
@@ -1230,7 +1258,10 @@
       var wBytesOut = hexToBytes(hexWire);
       var tag16 = ((wBytesOut[1] << 8) | wBytesOut[2]) >>> 0;
 
-      var l12Info = DQF.pll ? DQF.pll.evaluateL12Band(aTrack, bTrack) : { band: 0, sym: "\\-$->#0", label: "L12 Nominal" };
+      var pllOps = getPllOps();
+      var l12Info = (pllOps && typeof pllOps.evaluateL12Band === "function")
+        ? pllOps.evaluateL12Band(aTrack, bTrack)
+        : { band: 0, sym: "\\-$->#0", label: "L12 Nominal" };
 
       var z12Lines = [];
       if (keepSpeech && clean.length > 0) {
@@ -1273,7 +1304,8 @@
         seqCodes: seqCodes,
         seqSubs: seqSubs,
         formatInSkin: function (skinId) {
-          return DQF.skin ? DQF.skin.formatStream(seqCodes, seqSubs, skinId) : functionalText;
+          var skOps = getSkinOps();
+          return skOps ? skOps.formatStream(seqCodes, seqSubs, skinId) : functionalText;
         },
         kinematicText: kinematicText,
         functionalText: functionalText,
@@ -1340,7 +1372,7 @@
       subs.reverse();
 
       var rA = 1, rB = 0, dslItems = [], funcItems = [], classItems = [];
-      var Lex = DQF.lexicon;
+      var Lex = getLexOps();
       for (var i = 0; i < codes.length; i++) {
         var opId = codes[i], subId = subs[i];
         var pm = ROS_PRIMITIVES[opId] || ROS_PRIMITIVES[0], gv = pm.gen;
@@ -1369,7 +1401,8 @@
       var expB = Z.fromNum(rA).mulSmall(257).add(Z.fromNum(rB));
       var kinJoined = funcItems.join(" ").replace(/\s+;/g, ";");
       var clsJoined = classItems.join(" ").replace(/\s+;/g, ";");
-      var skinText = DQF.skin ? DQF.skin.formatStream(codes, subs, optSkin || "rosetta") : clsJoined;
+      var skOps0 = getSkinOps();
+      var skinText = skOps0 ? skOps0.formatStream(codes, subs, optSkin || "rosetta") : clsJoined;
       return {
         phaseVerified: expB.eq(b),
         dualNibble: rem4 === 2,
@@ -1381,7 +1414,8 @@
         classified: clsJoined,
         skinned: skinText,
         formatInSkin: function (skinId) {
-          return DQF.skin ? DQF.skin.formatStream(codes, subs, skinId) : clsJoined;
+          var skOps1 = getSkinOps();
+          return skOps1 ? skOps1.formatStream(codes, subs, skinId) : clsJoined;
         }
       };
     }
@@ -1791,12 +1825,37 @@
     };
 
     radix5Brick.ops = {
+      encode: function (pair) { return radix5Brick.encode(pair); },
+      decode: function (hexStr) { return radix5Brick.decode(hexStr); },
       packOps: radix5Brick.packOps,
+      packDirect15: radix5Brick.packDirect15,
+      packSignedGap: radix5Brick.packSignedGap,
       unpack: radix5Brick.unpack,
       heal: radix5Brick.heal
     };
+
+    DQF.defineBrick({
+      id: "wire.radix5_48",
+      requires: ["dqf.l02_tape"],
+      optional: ["zint.uleb128"],
+      doc: radix5Brick.doc,
+      datum: function () { return [0, 0]; },
+      create: function (ports) {
+        L02 = ports["dqf.l02_tape"].ops;
+        r5OptResolver = ports.optional;
+        return radix5Brick;
+      }
+    }, install_wire_ecc);
+
     wireBrick.ops = {
+      ROS_PRIMITIVES: ROS_PRIMITIVES,
+      radix5: radix5Brick,
+      registerFrame: registerFrame,
+      crc16CcittSlice: crc16CcittSlice,
+      packSyracuseWireD6: packSyracuseWireD6,
+      packRosettaWireD7D8: packRosettaWireD7D8,
       encodeTextToRosetta: encodeTextToRosetta,
+      decodeKinematicStreamFromAB: decodeKinematicStreamFromAB,
       unpackAnyWireBytes: unpackAnyWireBytes,
       healWireBytes: healWireBytes,
       hexToBytes: hexToBytes,
@@ -1804,11 +1863,30 @@
       decodeZ12Packet: decodeZ12Packet,
       lintZ12Packet: lintZ12Packet
     };
-    DQF.wire = wireBrick;
-    if (typeof DQF.registerBrick === "function") {
-      DQF.registerBrick(radix5Brick, install_wire_ecc);
-      DQF.registerBrick(wireBrick, install_wire_ecc);
-    }
+
+    DQF.defineBrick({
+      id: "dqf.wire_ecc",
+      requires: ["zint.uleb128", "dqf.nafrho", "dqf.l02_tape", "wire.lz62", "wire.lz62_bundle", "wire.radix5_48"],
+      optional: ["dqf.s20_damper", "dqf.kinematic_lexicon", "dqf.bare_prose", "dqf.domain_skin"],
+      legacyAlias: "wire",
+      doc: wireBrick.doc,
+      datum: function () { return [0, 0]; },
+      create: function (ports) {
+        Z = ports["zint.uleb128"].ops;
+        Naf = ports["dqf.nafrho"].ops;
+        L02 = ports["dqf.l02_tape"].ops;
+        var lz62Port = ports["wire.lz62"];
+        var bundlePort = ports["wire.lz62_bundle"];
+        lz62Brick = lz62Port.ops;
+        bundleBrick = bundlePort.ops;
+        packDqfLz62 = lz62Brick.pack;
+        unpackDqfLz62 = lz62Brick.unpack;
+        wireBrick.lz62 = lz62Brick;
+        wireBrick.bundle = bundleBrick;
+        wireOptResolver = ports.optional;
+        return wireBrick;
+      }
+    }, install_wire_ecc);
     return DQF;
   }
 

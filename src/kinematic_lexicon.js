@@ -1125,7 +1125,9 @@
       return rebuildFromActiveAtlas();
     }
 
-    // Export / Import External Dictionary JSON (Sealed with DQF.bundle Chiral16 when available)
+    var optPortResolver = null;
+
+    // Export / Import External Dictionary JSON (Sealed with wire.lz62_bundle Chiral16 when available)
     function exportExternalBundle() {
       var payload = {
         format: "dqf.kinematic_lexicon.v1",
@@ -1133,16 +1135,18 @@
         phrasals: phrasals,
         irregulars: irregulars
       };
-      if (DQF.bundle && typeof DQF.bundle.pack === "function") {
-        return DQF.bundle.pack(payload);
+      var bPort = optPortResolver ? optPortResolver("wire.lz62_bundle") : null;
+      if (bPort && typeof bPort.encode === "function") {
+        return bPort.encode(payload);
       }
       return payload;
     }
 
     function loadExternalBundle(bundleOrObj, mergeMode, optEnabledPacks) {
       var data = bundleOrObj;
-      if (data && typeof data === "object" && data.v === 1 && data.t !== undefined && DQF.bundle) {
-        data = DQF.bundle.unpack(data).value;
+      var bPort = optPortResolver ? optPortResolver("wire.lz62_bundle") : null;
+      if (data && typeof data === "object" && data.v === 1 && data.t !== undefined && bPort && bPort.ops && typeof bPort.ops.unpack === "function") {
+        data = bPort.ops.unpack(data).value;
       }
       if (data && typeof data === "object" && data.packs && typeof data.packs === "object") {
         activeAtlas = data;
@@ -1306,8 +1310,9 @@
           if (stats().stemCount !== st.stemCount) return false;
         }
 
-        // Sealed Chiral16 bundle round-trip when DQF.bundle is present and no custom atlas is active
-        if (DQF.bundle && !stats().hasAtlas) {
+        // Sealed Chiral16 bundle round-trip when wire.lz62_bundle is present and no custom atlas is active
+        var bPortChk = optPortResolver ? optPortResolver("wire.lz62_bundle") : null;
+        if (bPortChk && !stats().hasAtlas) {
           var bnd = exportExternalBundle();
           var beforeCnt = st.stemCount;
           loadExternalBundle(bnd, true);
@@ -1318,10 +1323,51 @@
       }
     };
 
-    DQF.lexicon = lexiconBrick;
-    if (typeof DQF.registerBrick === "function") {
-      DQF.registerBrick(lexiconBrick, install_kinematic_lexicon);
-    }
+    var lexiconOps = {
+      TAP_NOUN: TAP_NOUN,
+      TAP_CONN: TAP_CONN,
+      TAP_MOD: TAP_MOD,
+      TAP_VERB: TAP_VERB,
+      TAP_DUAL: TAP_DUAL,
+      TAP_PHATIC: TAP_PHATIC,
+      TOPO_STEALTH: TOPO_STEALTH,
+      TOPO_TRANSIT: TOPO_TRANSIT,
+      TOPO_HAZARD: TOPO_HAZARD,
+      TOPO_CLAMP: TOPO_CLAMP,
+      TOPO_PURSUIT: TOPO_PURSUIT,
+      TOPO_RESON: TOPO_RESON,
+      TOPO_DRAIN: TOPO_DRAIN,
+      TOPO_RUPTURE: TOPO_RUPTURE,
+      SUBROLE_TABLE: SUBROLE_TABLE,
+      REVERSE_GLOSS: REVERSE_GLOSS,
+      encode: packDesc,
+      decode: unpackDesc,
+      resolveStem: resolveStem,
+      resolveCompositional: resolveCompositional,
+      classifyInContext: classifyInContext,
+      subRoleLabel: subRoleLabel,
+      reverseGloss: reverseGloss,
+      stats: stats,
+      atlasPacks: getAtlasPacks,
+      setAtlasPacks: setAtlasPacks,
+      exportBundle: exportExternalBundle,
+      loadBundle: loadExternalBundle,
+      resetBuiltIn: resetToBuiltIn
+    };
+    lexiconBrick.ops = lexiconOps;
+
+    DQF.defineBrick({
+      id: "dqf.kinematic_lexicon",
+      requires: [],
+      optional: ["wire.lz62_bundle"],
+      legacyAlias: "lexicon",
+      doc: lexiconBrick.doc,
+      datum: function () { return [0, 0]; },
+      create: function (ports) {
+        optPortResolver = ports.optional;
+        return lexiconBrick;
+      }
+    }, install_kinematic_lexicon);
     return DQF;
   }
 

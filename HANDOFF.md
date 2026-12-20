@@ -19,6 +19,14 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ### Open Pull Requests
 - None (`main` synchronized across `dqf-private`, `dqf`, `dqf-research`, `dqf-chess`, and `dqf-labs`).
 
+### Google Drive `DQF - Gemini Mobile SDK` (`1H7FZ5LsBiohIBxybZJh8JOyVnZUuKSVF`)
+- Auto-generated & delta-synced on every standalone build via `tools/build_mobile_sdk.py` (`CORE+UI STRICT` `0` violations, SHA-256 delta-cached in `.cache/mobile_sdk_sync_hashes.json`):
+  - `00_README_FOR_MOBILE_GEMINI.md` — Mobile Gemini quick-start index & `CORE+UI STRICT` + `AUD-01` checklist.
+  - `01_DQF_Gemini_Mobile_Primer.md` — 7-Rung `Z[sqrt(2)]`, `L02`, `S20`, `Chiral16` & 15-Op Bilingual Bridge primer.
+  - `02_DQF_Live_SISO_Catalog_and_UI_API.md` — Live code-extracted `DQF.catalog()` pinouts (`32` SISO bricks + `3` modular apps), exact `DQF.ui.*` `assertKnownKeys` option whitelists, and `workbench.css` tokens & `.v-studio-up`/`.v-bench-only` layout classes.
+  - `03_DQF_4Channel_Cartridge_Template.md` — Canonical 4-channel (`template.html`, `data.js`, `view.html`, `controller.js`) starter blueprint.
+  - `04_Source_Rosetta_Studio.txt`, `05_Source_Music_Lab_2_3.txt`, `06_Source_UI_Playground.txt` — Kernel-free canonical 4-channel studio source bundles (`~73–282 KB`, omitting inlined kernel/lexicon bytes).
+
 ### Google Drive `DQF - Mobile HTML` (`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`)
 - Synced & verified (`CORE+UI STRICT` `0` violations, SHA-256 delta-cached):
   - `dqf_deck.html` (`1,304,102 B`, Unified SISO Cartridge Deck mounting `app.rosetta_solver` + `app.music_lab` v2.3 + `app.ui_playground` over a single shared Base `_` kernel + single `147 KB` `#5B91` Master Lexicon Atlas with `< 5 ms` `Alt+C` / pill `<template>` hot-swap, `32/32` self-documenting `DQF.catalog()` bricks, `AUD-01` `auditMount` zero-drift verification, and `0` listener/worker/style leaks)
@@ -37,6 +45,15 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ---
 
 ## Session Log
+
+### 2026-12-20 (Afternoon) — 100% `DQF.defineBrick` Migration (`31/31` Core Bricks), Mobile `<= 760 px` Tab Bar Fix & Auto-Synced `DQF - Gemini Mobile SDK` (`1H7FZ5LsBiohIBxybZJh8JOyVnZUuKSVF`)
+- **Completed 100% `DQF.defineBrick` Port Isolation Across All 22 `src/*.js` Modules (`31/31` Core Bricks, `SISO-Seams == 0`, `0` Legacy `registerBrick` Calls):**
+  - Migrated all 13 remaining `src/*.js` modules (`zint_wasm.js`, `nafrho.js`, `lattice_cover.js`, `vec_expr.js`, `lz62_bundle.js`, `prime_kernel.js`, `kinematic_lexicon.js`, `domain_skin.js`, `bare_prose.js`, `wire_ecc.js`, `csv_cartridge.js`, `agent_link.js`, and `ui_studio.js`) onto strict `DQF.defineBrick` with explicit `requires` + epoch-cached `optional` ports, frozen `.ops` facades, and `host.*` storage/file/clipboard routing (`0` raw `localStorage` or `FileReader` inside non-exempt bricks).
+  - Upgraded `DQF.buildMinimalWorkerSource` in `src/siso_bus.js` with co-installed sibling topological ordering (ensuring hard dependencies always precede optional back-edges across multi-brick modules like `wire_ecc.js` and `music_lattice.js`), and added unconditional `NO_LEGACY_REGISTER_BRICK` + `SISO_BYPASS_RULES` enforcement across `src/*.js` in `tools/dqf_static_audit.py`.
+- **Created Auto-Synced `DQF - Gemini Mobile SDK` Google Drive Folder (`1H7FZ5LsBiohIBxybZJh8JOyVnZUuKSVF`, `tools/build_mobile_sdk.py`, `tools/sync_drive_html.py`):**
+  - Added 5-attempt integer backoff retry in `tools/sync_drive_html.py` for transient Drive API `rateLimitExceeded` bursts, upgraded `tools/inspect_siso_catalog.js` (`--with-apps`, canonical `src/*.js` VM loader), and built `tools/build_mobile_sdk.py` (hooked automatically into `tools/build_standalone.py`) uploading 7 live reference packs (`00_README` through `06_Source_UI_Playground.txt`) for Mobile Gemini.
+- **Fixed Mobile `<= 760 px` Tab Bar Visibility (`PR #22` / `dqf-labs PR #2`):**
+  - Fixed `.cmd-right { flex-shrink: 0 }` starving `nav.cmd-tabs` on `390 px` mobile viewports in `src/skins/workbench.css` (`order: 3; width: 100%; flex-wrap: wrap;`) and enforced `0` clipped `button.tab-btn` elements at `390x844` in `tests/verify_ui_cdp.js`.
 
 ### 2026-12-20 (Midday) — `AUD-01` UI/Static Guardrails + Native Modular `DQF Music Lab 2.3` (`dqf.midi_ji`, Off-Thread Worker Synth, `0xD7` Healer & `L02` Radar)
 - **Implemented All 3 `AUD-01` Seam Guardrails (`src/ui_studio.js`, `tools/dqf_static_audit.py`, `tests/verify_ui_cdp.js`):**

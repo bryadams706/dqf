@@ -305,11 +305,22 @@
           return true;
         }
 
+        function readInputFile(fileObj, cb) {
+          if (!fileObj || typeof FileReader === "undefined") return false;
+          var rdr = new FileReader();
+          rdr.onload = function () {
+            if (typeof cb === "function") cb(String(rdr.result || ""), fileObj.name || "file");
+          };
+          rdr.readAsText(fileObj);
+          return true;
+        }
+
         return {
           encode: encodeFile,
           decode: decodeFile,
           ops: {
-            download: triggerDownload
+            download: triggerDownload,
+            readInputFile: readInputFile
           },
           verify: function () {
             var env = encodeFile({ filename: "test.csv", mime: "text/csv", content: "A,B\n17,12" });

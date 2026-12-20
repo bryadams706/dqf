@@ -311,25 +311,27 @@
       return parts.join(" ");
     }
 
+    var z2OpsRef = null;
+    var getZintOps = function () { return null; };
+
     function scaleZ2Pair(pair, coeff) {
       var a = pair[0], b = pair[1];
-      if (DQF.zint && (typeof a !== "number" || typeof b !== "number")) {
-        var Z = DQF.zint;
+      var Z = getZintOps();
+      if (Z && (typeof a !== "number" || typeof b !== "number")) {
         var cz = Z.from(coeff);
         return [Z.from(a).mul(cz), Z.from(b).mul(cz)];
       }
       var pa = a * coeff, pb = b * coeff;
       if (Math.abs(pa) <= MAX_SAFE_INT && Math.abs(pb) <= MAX_SAFE_INT) return [pa, pb];
-      if (DQF.zint) {
-        var Z2 = DQF.zint;
-        var cz2 = Z2.from(coeff);
-        return [Z2.from(a).mul(cz2), Z2.from(b).mul(cz2)];
+      if (Z) {
+        var cz2 = Z.from(coeff);
+        return [Z.from(a).mul(cz2), Z.from(b).mul(cz2)];
       }
       throw new RangeError("53-bit scaling overflow in vec_expr.evaluateZ2 — attach zint_wasm brick.");
     }
 
     function addZ2Pairs(p, q) {
-      if (DQF.z2 && typeof DQF.z2.add === "function") return DQF.z2.add(p, q);
+      if (z2OpsRef && typeof z2OpsRef.add === "function") return z2OpsRef.add(p, q);
       var sa = p[0] + q[0], sb = p[1] + q[1];
       if (Math.abs(sa) > MAX_SAFE_INT || Math.abs(sb) > MAX_SAFE_INT) {
         throw new RangeError("53-bit sum overflow in vec_expr.evaluateZ2 — attach z2_alu / zint_wasm brick.");
@@ -401,51 +403,66 @@
       };
     }
 
-    var vecExprBrick = {
+    var vecExprOps = {
+      normalizeExpr: normalizeExpr,
+      splitRails: splitRails,
+      parseCounts: parseCounts,
+      formatCanonical: formatCanonical,
+      evaluateZ2: evaluateZ2
+    };
+
+    function encodeVecExpr(expr) { return parseCounts(expr, { allowNegative: true }); }
+    function decodeVecCounts(countsMap) { return formatCanonical(countsMap); }
+
+    DQF.defineBrick({
       id: "dqf.vec_expr",
+      requires: ["z2.p0_quadrature"],
+      optional: ["zint.uleb128"],
+      legacyAlias: "vecExpr",
       doc: {
         summary: "Exact zero-float Z[sqrt(2)] algebraic vector expression parser & canonical serializer.",
         in: "algebraic Z[sqrt(2)] expression string (e.g. '(3,2)*(1,1)^2 + (-1,1)')",
         out: "canonical evaluated Z[sqrt(2)] expression & rail counts"
       },
-      normalizeExpr: normalizeExpr,
-      splitRails: splitRails,
-      parseCounts: parseCounts,
-      formatCanonical: formatCanonical,
-      evaluateZ2: evaluateZ2,
-      encode: function (expr) { return parseCounts(expr, { allowNegative: true }); },
-      decode: function (countsMap) { return formatCanonical(countsMap); },
-      verify: function () {
-        var basis = { R_A: [5, 4], R_B: [21, 14], R_0: [1, 0] };
-        // 1. Nested (...) & [...], Unicode subscript 2 (\u2082), Unicode minus (\u2212), cancellation
-        var expr1 = "2*[R_A + (R_B)\u2082] \u2212 R_A";
-        var ev1 = evaluateZ2(expr1, basis);
-        // Counts: R_A = 2 - 1 = 1, R_B = 2 * 2 = 4 => pair = (5 + 84, 4 + 56) = (89, 60)
-        if (ev1.counts.R_A !== 1 || ev1.counts.R_B !== 4) return false;
-        if (ev1.pair[0] !== 89 || ev1.pair[1] !== 60) return false;
-        // 2. Canonical SISO round-trip with signed terms
-        var signed = vecExprBrick.encode("3*(R_A - 2*R_B) - R_0");
-        var canon = vecExprBrick.decode(signed);
-        var rt = vecExprBrick.encode(canon);
-        if (rt.R_0 !== -1 || rt.R_A !== 3 || rt.R_B !== -6) return false;
-        // 3. Multi-rail ";"-bundle evaluation & concatenated prefix tokens
-        var multi = evaluateZ2("R_A2R_0 ; R_B", basis);
-        if (multi.rails.length !== 2 || multi.pair[0] !== 32 || multi.pair[1] !== 22) return false;
-        // 4. Non-negativity guard (default allowNegative: false)
-        var caughtNeg = false;
-        try {
-          parseCounts("R_A - 2*R_A", { basisMap: basis });
-        } catch (e) {
-          caughtNeg = true;
-        }
-        return caughtNeg;
+      datum: function () { return [0, 0]; },
+      create: function (ports) {
+        z2OpsRef = ports["z2.p0_quadrature"].ops;
+        getZintOps = function () {
+          var zp = ports.optional("zint.uleb128");
+          return zp ? zp.ops : null;
+        };
+        return {
+          ops: vecExprOps,
+          normalizeExpr: normalizeExpr,
+          splitRails: splitRails,
+          parseCounts: parseCounts,
+          formatCanonical: formatCanonical,
+          evaluateZ2: evaluateZ2,
+          encode: encodeVecExpr,
+          decode: decodeVecCounts,
+          verify: function () {
+            var basis = { R_A: [5, 4], R_B: [21, 14], R_0: [1, 0] };
+            var expr1 = "2*[R_A + (R_B)\u2082] \u2212 R_A";
+            var ev1 = evaluateZ2(expr1, basis);
+            if (ev1.counts.R_A !== 1 || ev1.counts.R_B !== 4) return false;
+            if (ev1.pair[0] !== 89 || ev1.pair[1] !== 60) return false;
+            var signed = encodeVecExpr("3*(R_A - 2*R_B) - R_0");
+            var canon = decodeVecCounts(signed);
+            var rt = encodeVecExpr(canon);
+            if (rt.R_0 !== -1 || rt.R_A !== 3 || rt.R_B !== -6) return false;
+            var multi = evaluateZ2("R_A2R_0 ; R_B", basis);
+            if (multi.rails.length !== 2 || multi.pair[0] !== 32 || multi.pair[1] !== 22) return false;
+            var caughtNeg = false;
+            try {
+              parseCounts("R_A - 2*R_A", { basisMap: basis });
+            } catch (_) {
+              caughtNeg = true;
+            }
+            return caughtNeg;
+          }
+        };
       }
-    };
-
-    DQF.vecExpr = vecExprBrick;
-    if (typeof DQF.registerBrick === "function") {
-      DQF.registerBrick(vecExprBrick, install_vec_expr);
-    }
+    }, install_vec_expr);
     return DQF;
   }
 

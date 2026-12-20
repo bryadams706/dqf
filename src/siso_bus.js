@@ -421,13 +421,33 @@
           hitLegacyOpaque = true;
           return;
         }
-        for (var i = 0; i < node.hard.length; i++) visit(node.hard[i]);
-        for (var j = 0; j < node.opt.length; j++) {
-          if (bricks[node.opt[j]]) visit(node.opt[j]);
-        }
         var inst = portInstallers[pid];
+        var coBricks = [pid];
+        if (typeof inst === "function") {
+          for (var b = 0; b < brickOrder.length; b++) {
+            var sib = brickOrder[b];
+            if (sib !== pid && portInstallers[sib] === inst) {
+              visited[sib] = 1;
+              coBricks.push(sib);
+            }
+          }
+        }
+        for (var c1 = 0; c1 < coBricks.length; c1++) {
+          var n1 = portGraph[coBricks[c1]];
+          if (!n1 || !n1.explicit) {
+            hitLegacyOpaque = true;
+            return;
+          }
+          for (var i = 0; i < n1.hard.length; i++) visit(n1.hard[i]);
+        }
         if (typeof inst === "function" && ordered.indexOf(inst) < 0) {
           ordered.push(inst);
+        }
+        for (var c2 = 0; c2 < coBricks.length; c2++) {
+          var n2 = portGraph[coBricks[c2]];
+          for (var j = 0; j < n2.opt.length; j++) {
+            if (bricks[n2.opt[j]]) visit(n2.opt[j]);
+          }
         }
       }
 

@@ -1338,39 +1338,41 @@
       normZ2: normZ2
     };
 
-    var ulebBrick = {
+    var ulebBrick = DQF.defineBrick({
       id: "zint.uleb128",
       requires: [],
       optional: ["z2.p0_quadrature"],
+      legacyAlias: "zint",
+      legacyTarget: zintOps,
       doc: {
         summary: "Signed Uint32Array multi-limb ZInt <-> ULEB128 codec with inline i64 WasmALU & 3-prime ProthNTT.",
         in: "ZInt multi-limb signed integer",
         out: "Uint8Array signed ULEB128 byte stream"
       },
-      ops: zintOps,
-      encode: encodeUlebZInt,
-      decode: function (bytes) { return decodeUlebZIntAt(bytes, 0).val; },
-      decodeAt: decodeUlebZIntAt,
-      verify: function () {
-        var hi = shl1(1024).sub(41);
-        var decRound = fromDec(hi.toString(10));
-        if (!decRound.eq(hi)) return false;
-        var sq = hi.sqr();
-        var qr = sq.divmod(hi);
-        if (!qr[0].eq(hi) || !qr[1].isZero()) return false;
-        var neg = hi.neg();
-        var uBytes = encodeUlebZInt(neg);
-        var uRec = decodeUlebZIntAt(uBytes, 0).val;
-        return uRec.eq(neg);
+      datum: function () { return [0, 0]; },
+      create: function () {
+        return {
+          ops: zintOps,
+          encode: encodeUlebZInt,
+          decode: function (bytes) { return decodeUlebZIntAt(bytes, 0).val; },
+          decodeAt: decodeUlebZIntAt,
+          verify: function () {
+            var hi = shl1(1024).sub(41);
+            var decRound = fromDec(hi.toString(10));
+            if (!decRound.eq(hi)) return false;
+            var sq = hi.sqr();
+            var qr = sq.divmod(hi);
+            if (!qr[0].eq(hi) || !qr[1].isZero()) return false;
+            var neg = hi.neg();
+            var uBytes = encodeUlebZInt(neg);
+            var uRec = decodeUlebZIntAt(uBytes, 0).val;
+            return uRec.eq(neg);
+          }
+        };
       }
-    };
+    }, install_zint_wasm);
 
     zintOps.ulebBrick = ulebBrick;
-    DQF.zint = zintOps;
-
-    if (typeof DQF.registerBrick === "function") {
-      DQF.registerBrick(ulebBrick, install_zint_wasm);
-    }
     return DQF;
   }
 

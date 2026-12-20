@@ -16,6 +16,11 @@ const path = require("path");
 const vm = require("vm");
 
 const REPO_ROOT = path.resolve(__dirname, "..");
+const args = process.argv.slice(2);
+const asJson = args.indexOf("--json") >= 0;
+const withApps = args.indexOf("--with-apps") >= 0;
+const filterId = args.filter(function (a) { return a.indexOf("--") !== 0; })[0] || "";
+
 const ctx = {
   console,
   Uint8Array,
@@ -26,6 +31,8 @@ const ctx = {
   Int32Array,
   ArrayBuffer,
   DataView,
+  TextEncoder: typeof TextEncoder !== "undefined" ? TextEncoder : undefined,
+  TextDecoder: typeof TextDecoder !== "undefined" ? TextDecoder : undefined,
   WebAssembly: typeof WebAssembly !== "undefined" ? WebAssembly : undefined,
   Math,
   Object,
@@ -42,17 +49,63 @@ const ctx = {
   parseInt,
   isNaN,
   encodeURIComponent,
-  decodeURIComponent
+  decodeURIComponent,
+  DQF: { deckMode: true }
 };
 ctx.globalThis = ctx;
+ctx.self = ctx;
 vm.createContext(ctx);
 
-vm.runInContext(fs.readFileSync(path.join(REPO_ROOT, "web", "dqf_core.js"), "utf8"), ctx);
-vm.runInContext(fs.readFileSync(path.join(REPO_ROOT, "src", "ui_studio.js"), "utf8"), ctx);
+const CORE_BRICK_FILES = [
+  "siso_bus.js",
+  "host_bridge.js",
+  "ui_lens.js",
+  "z2_alu.js",
+  "prng_weyl.js",
+  "zint_wasm.js",
+  "nafrho.js",
+  "l02_tape.js",
+  "lattice_cover.js",
+  "vec_expr.js",
+  "pll_stencil.js",
+  "lz62_bundle.js",
+  "kinematic_lexicon.js",
+  "bare_prose.js",
+  "domain_skin.js",
+  "wire_ecc.js",
+  "csv_cartridge.js",
+  "problem_solver.js",
+  "agent_link.js",
+  "music_lattice.js",
+  "prime_kernel.js",
+  "ui_studio.js"
+];
 
-const args = process.argv.slice(2);
-const asJson = args.indexOf("--json") >= 0;
-const filterId = args.filter(function (a) { return a.indexOf("--") !== 0; })[0] || "";
+for (let i = 0; i < CORE_BRICK_FILES.length; i++) {
+  const fp = path.join(REPO_ROOT, "src", CORE_BRICK_FILES[i]);
+  if (fs.existsSync(fp)) {
+    vm.runInContext(fs.readFileSync(fp, "utf8"), ctx);
+  }
+}
+
+if (withApps) {
+  const appRoots = [
+    path.join(REPO_ROOT, "research_private", "apps"),
+    path.join(REPO_ROOT, "..", "dqf-research", "apps")
+  ];
+  for (let r = 0; r < appRoots.length; r++) {
+    const ar = appRoots[r];
+    if (!fs.existsSync(ar)) continue;
+    const appDirs = ["rosetta_solver", "music_lab", "ui_playground"];
+    for (let a = 0; a < appDirs.length; a++) {
+      const ctrlFp = path.join(ar, appDirs[a], "controller.js");
+      if (fs.existsSync(ctrlFp)) {
+        try { vm.runInContext(fs.readFileSync(ctrlFp, "utf8"), ctx); } catch (_) {}
+      }
+    }
+    break;
+  }
+}
 
 const D = ctx.DQF;
 if (filterId) {
