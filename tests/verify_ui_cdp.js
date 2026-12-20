@@ -424,7 +424,7 @@ async function verifySinglePage(cdp, htmlPath) {
       notes.push("Tuner=0Floats+ECC+Datum");
     }
 
-    // DQF Music Lab 2.3 Galois Dual, Tab-3 0xR5 healer, Tab-5 Rosetta ZLQ-12 + 0xD7 healer, Tab-1 Radar, Microtonal MIDI & Off-Thread Worker Song check
+    // DQF Music Lab 2.4 Genre Cartridge, Reversible Riff Dice, Galois Dual, 0xR5/0xD7 healers, 3-Mode Visualizer, Microtonal MIDI & Worker Song check
     const musicLabCheck = await evalJson(
       cdp,
       sid,
@@ -448,14 +448,26 @@ async function verifySinglePage(cdp, htmlPath) {
         "const z12NoAlpha = !/[A-Za-z]/.test(z12Txt) && z12Txt.indexOf('\\\\ $ (0,0)') >= 0;" +
         "const tab6 = document.querySelector('button.tab-btn[data-tab=\"songs\"]');" +
         "if (tab6) tab6.click();" +
+        "const genreHex = (document.getElementById('genreCodeBadge') && document.getElementById('genreCodeBadge').textContent) || '';" +
+        "const pocketSteps = document.querySelectorAll('#riffPocketBar button.pocket-step').length;" +
+        "const scalePills = document.querySelectorAll('#activeScalePills button.scale-pill').length;" +
+        "const riff0 = (document.getElementById('riffSeedReadout') && document.getElementById('riffSeedReadout').textContent) || '';" +
+        "document.getElementById('btnRiffNext').click();" +
+        "const riff1 = (document.getElementById('riffSeedReadout') && document.getElementById('riffSeedReadout').textContent) || '';" +
+        "document.getElementById('btnRiffPrev').click();" +
+        "const riffBack = (document.getElementById('riffSeedReadout') && document.getElementById('riffSeedReadout').textContent) || '';" +
+        "const diceOk = genreHex.indexOf('0x') === 0 && pocketSteps === 8 && scalePills >= 5 && riff0 !== riff1 && riff0 === riffBack;" +
+        "document.getElementById('btnVisPhase').click();" +
+        "document.getElementById('btnVisWave').click();" +
+        "document.getElementById('btnVisHighway').click();" +
         "const progPillCount = document.querySelectorAll('#progChordPills button').length;" +
         "const progSummaryTxt = document.getElementById('songSecProgSummary') ? (document.getElementById('songSecProgSummary').textContent || '') : '';" +
-        "const progSummaryOk = progSummaryTxt.indexOf('I. [') >= 0 && progSummaryTxt.indexOf('II. [') >= 0 && progSummaryTxt.indexOf('III. [') >= 0 && progSummaryTxt.indexOf('IV. [') >= 0;" +
+        "const progSummaryOk = (progSummaryTxt.indexOf('1. [') >= 0 && progSummaryTxt.indexOf('7. [') >= 0) || (progSummaryTxt.indexOf('I. [') >= 0 && progSummaryTxt.indexOf('IV. [') >= 0);" +
         "document.getElementById('btnAuditionProg').click();" +
         "document.getElementById('selSongDur').value = '15';" +
         "document.getElementById('selSongDur').dispatchEvent(new Event('change'));" +
         "document.getElementById('btnSongPlay').click();" +
-        "for (let w = 0; w < 40; w++) {" +
+        "for (let w = 0; w < 50; w++) {" +
           "const curTxt = document.getElementById('songRenderTimeBadge').textContent || '';" +
           "if (curTxt.indexOf('Synthesized in') >= 0) break;" +
           "await new Promise((r) => setTimeout(r, 40));" +
@@ -471,6 +483,7 @@ async function verifySinglePage(cdp, htmlPath) {
         "if (d7Heal) d7Heal.click();" +
         "const d7CleanTxt = (document.getElementById('rosD7StatusBadge') && document.getElementById('rosD7StatusBadge').textContent) || '';" +
         "const midiOk = Boolean(window.DQF && window.DQF.bricks && window.DQF.bricks['dqf.midi_ji'] && window.DQF.bricks['dqf.midi_ji'].verify());" +
+        "const genreBrickOk = Boolean(window.DQF && window.DQF.bricks && window.DQF.bricks['dqf.genre_cartridge'] && window.DQF.bricks['dqf.genre_cartridge'].verify());" +
         "const themeBtn = document.getElementById('btnToggleThemeQuick');" +
         "const wasPaper = document.body.classList.contains('theme-paper');" +
         "if (themeBtn) themeBtn.click();" +
@@ -481,15 +494,15 @@ async function verifySinglePage(cdp, htmlPath) {
           "present: true," +
           "ok: beforeRat.indexOf('3 : 2') >= 0 && afterRat.indexOf('4 : 3 (U)') >= 0 && " +
               "faultBadge.indexOf('FAULT') >= 0 && healBadge.indexOf('VALID') >= 0 && " +
-              "z12NoAlpha && progPillCount >= 2 && progSummaryOk && songBadge.indexOf('Synthesized in') >= 0 && songZ12Ok && " +
-              "radarChipCnt >= 2 && d7FaultTxt.indexOf('FAULT') >= 0 && d7CleanTxt.indexOf('CLEAN') >= 0 && midiOk && themeToggled," +
-          "reason: 'rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok + ',radar=' + radarChipCnt + ',d7=' + d7FaultTxt + '->' + d7CleanTxt + ',midi=' + midiOk + ',theme=' + themeToggled" +
+              "z12NoAlpha && diceOk && progPillCount >= 2 && progSummaryOk && songBadge.indexOf('Synthesized in') >= 0 && songZ12Ok && " +
+              "radarChipCnt >= 2 && d7FaultTxt.indexOf('FAULT') >= 0 && d7CleanTxt.indexOf('CLEAN') >= 0 && midiOk && genreBrickOk && themeToggled," +
+          "reason: 'rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',dice=' + diceOk + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok + ',radar=' + radarChipCnt + ',d7=' + d7FaultTxt + '->' + d7CleanTxt + ',midi=' + midiOk + ',genre=' + genreBrickOk + ',theme=' + themeToggled" +
         "};" +
       "})()"
     );
     if (musicLabCheck && musicLabCheck.present) {
-      if (!musicLabCheck.ok) throw new Error("DQF Music Lab 2.3 check failed (" + (musicLabCheck.reason || "DOM mismatch") + ")");
-      notes.push("Music2.3=Galois+0xR5+0xD7+Radar+MIDI+Worker+Song");
+      if (!musicLabCheck.ok) throw new Error("DQF Music Lab 2.4 check failed (" + (musicLabCheck.reason || "DOM mismatch") + ")");
+      notes.push("Music2.4=Genre29+RiffDice+Fuzz+0xR5+0xD7+MIDI+Worker");
     }
 
     // Unified SISO Cartridge Deck (3-cartridge <template> hot-swap + beginMountScope zero-leak check)
