@@ -58,7 +58,11 @@
 
     // ---- Sub-Brick 4B: 48-Bit Radix-5 + direct15 Hybrid Frame (48/48 Single-Bit Self-Heal) ----
     // Lower u32 [1 .. 2,441,406,249]: <= 13 P0..P4 hops across all 4 quadrants.
+    // Mid-gap u32 [2,441,500,000 .. 2,559,874,399]: > 13 hops signed_gap non-positive quadrants ([-5440..5439]^2, a < 0 || b < 0).
     // Upper u32 [2,560,000,000 .. 4,294,967,295]: > 13 hops direct15 positive cone (0 <= a <= 52,946, 0 <= b <= 32,767).
+    var L02_SIGNED_GAP_OFFSET = 2441500000;
+    var SIGNED_GAP_SPAN = 10880;
+    var SIGNED_GAP_BIAS = 5440;
     var L02_DIRECT_OFFSET = 2560000000;
     var DIRECT15_STRIDE_B = 32768;
     var DIRECT15_MAX_A = 52946;
@@ -121,6 +125,23 @@
       return "0xR5" + bytesToHex(bytes);
     }
 
+    function packSignedGapFrame48(aIn, bIn, optLspin) {
+      var aNum = typeof aIn === "number" ? Math.trunc(aIn) : Z.from(aIn).toNumber();
+      var bNum = typeof bIn === "number" ? Math.trunc(bIn) : Z.from(bIn).toNumber();
+      if (aNum >= 0 && bNum >= 0) return null;
+      if (aNum < -SIGNED_GAP_BIAS || aNum >= SIGNED_GAP_BIAS || bNum < -SIGNED_GAP_BIAS || bNum >= SIGNED_GAP_BIAS) return null;
+      var syr = L02.encodeFull(aNum, bNum, false);
+      var bodyLen = syr.ops.length > 0 && syr.ops[syr.ops.length - 1] === 7 ? syr.ops.length - 1 : syr.ops.length;
+      if (bodyLen <= 13) return packRadix5Frame48(syr.ops, syr.lspin);
+      var u32 = L02_SIGNED_GAP_OFFSET + (aNum + SIGNED_GAP_BIAS) * SIGNED_GAP_SPAN + (bNum + SIGNED_GAP_BIAS);
+      var lsBit = (optLspin !== undefined ? optLspin : syr.lspin) & 1;
+      var hi16 = Math.trunc(u32 / TWO16) & 0xFFFF;
+      var lo16 = u32 % TWO16;
+      var tag16 = crc16Radix5(hi16, lo16, lsBit);
+      var bytes = [(hi16 >>> 8) & 0xFF, hi16 & 0xFF, (lo16 >>> 8) & 0xFF, lo16 & 0xFF, (tag16 >>> 8) & 0xFF, tag16 & 0xFF];
+      return "0xR5" + bytesToHex(bytes);
+    }
+
     function unpackRadix5Bytes6(b) {
       if (b.length !== 6) throw new Error("Radix-5 48-bit frame must be 6 bytes.");
       var hi16 = (b[0] << 8) | b[1];
@@ -128,6 +149,25 @@
       var tag16 = (b[4] << 8) | b[5];
       var cur = hi16 * TWO16 + lo16;
       if (cur < 1) throw new Error("Invalid Radix-5 sentinel.");
+      if (cur >= L02_SIGNED_GAP_OFFSET && cur < L02_DIRECT_OFFSET) {
+        var sRem = cur - L02_SIGNED_GAP_OFFSET;
+        if (sRem >= SIGNED_GAP_SPAN * SIGNED_GAP_SPAN) throw new Error("Out-of-range signed_gap 0xR5 coordinate.");
+        var aSig = Math.trunc(sRem / SIGNED_GAP_SPAN) - SIGNED_GAP_BIAS;
+        var bSig = (sRem % SIGNED_GAP_SPAN) - SIGNED_GAP_BIAS;
+        if (aSig >= 0 && bSig >= 0) throw new Error("Non-canonical signed_gap positive alias.");
+        var syrSig = L02.encodeFull(aSig, bSig, false);
+        var sigHops = syrSig.ops.length > 0 && syrSig.ops[syrSig.ops.length - 1] === 7 ? syrSig.ops.length - 1 : syrSig.ops.length;
+        if (sigHops <= 13) throw new Error("Non-canonical signed_gap alias (<=13 hops must use Radix-5 bank).");
+        var expSigTag = crc16Radix5(hi16, lo16, syrSig.lspin & 1);
+        if (tag16 !== expSigTag) throw new Error("48-bit signed_gap Chiral16 CRC mismatch.");
+        return {
+          a: Z ? Z.fromNum(aSig) : aSig,
+          b: Z ? Z.fromNum(bSig) : bSig,
+          ops: syrSig.ops,
+          tag16: tag16,
+          mode: "signed_gap"
+        };
+      }
       if (cur >= L02_DIRECT_OFFSET) {
         var rem = cur - L02_DIRECT_OFFSET;
         var aDir = Math.trunc(rem / DIRECT15_STRIDE_B);
@@ -222,7 +262,9 @@
         if (h) return h;
         var d15 = packDirect15Frame48(pair[0], pair[1], syr.lspin);
         if (d15) return d15;
-        throw new RangeError("L02 tape exceeds 13-hop Radix-5 and direct15 (0..52946, 0..32767) 48-bit capacity.");
+        var sg = packSignedGapFrame48(pair[0], pair[1], syr.lspin);
+        if (sg) return sg;
+        throw new RangeError("L02 tape exceeds 13-hop Radix-5, direct15 (0..52946, 0..32767), and signed_gap ([-5440..5439]^2) 48-bit capacity.");
       },
       decode: function (hexStr) {
         var r = unpackRadix5Frame48(hexStr);
@@ -230,12 +272,20 @@
       },
       packOps: packRadix5Frame48,
       packDirect15: packDirect15Frame48,
+      packSignedGap: packSignedGapFrame48,
       unpack: unpackRadix5Frame48,
       heal: healRadix5Frame48,
+      ops: {
+        encode: function (pair) { return radix5Brick.encode(pair); },
+        decode: function (hexStr) { return radix5Brick.decode(hexStr); },
+        unpack: unpackRadix5Frame48,
+        heal: healRadix5Frame48
+      },
       verify: function () {
         var testVectors = [
           [17, 4, "radix5"],
-          [4161, 520, "direct15"] // 17 L02 hops (>13) -> exercises direct15 upper u32 bank!
+          [4161, 520, "direct15"],   // 17 L02 hops (>13) -> exercises direct15 upper u32 bank!
+          [-4161, 520, "signed_gap"] // 17 L02 hops (>13) signed Utonal -> exercises signed_gap mid-u32 bank!
         ];
         for (var v = 0; v < testVectors.length; v++) {
           var tv = testVectors[v];
@@ -544,12 +594,12 @@
     }
 
     function stripPunct(s) {
-      return String(s || "").replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9'\u2019-]+$/g, "");
+      return String(s || "").replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9\x27\u2019-]+$/g, "");
     }
 
     function peelPossessive(w) {
-      if (/(?:'s|\u2019s)$/i.test(w)) return { stem: w.slice(0, -2), poss: true };
-      if (/(?:s'|s\u2019)$/i.test(w) && w.length > 3) return { stem: w.slice(0, -1), poss: true };
+      if (/(?:\x27s|\u2019s)$/i.test(w)) return { stem: w.slice(0, -2), poss: true };
+      if (/(?:s\x27|s\u2019)$/i.test(w) && w.length > 3) return { stem: w.slice(0, -1), poss: true };
       return { stem: w, poss: false };
     }
 

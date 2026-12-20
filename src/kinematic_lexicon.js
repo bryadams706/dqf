@@ -1183,6 +1183,8 @@
 
     var lexiconBrick = {
       id: "dqf.kinematic_lexicon",
+      requires: [],
+      optional: ["wire.lz62_bundle"],
       TAP_NOUN: TAP_NOUN,
       TAP_CONN: TAP_CONN,
       TAP_MOD: TAP_MOD,
@@ -1212,6 +1214,19 @@
       exportBundle: exportExternalBundle,
       loadBundle: loadExternalBundle,
       resetBuiltIn: resetToBuiltIn,
+      ops: {
+        resolveStem: resolveStem,
+        resolveCompositional: resolveCompositional,
+        classifyInContext: classifyInContext,
+        subRoleLabel: subRoleLabel,
+        reverseGloss: reverseGloss,
+        stats: stats,
+        atlasPacks: getAtlasPacks,
+        setAtlasPacks: setAtlasPacks,
+        exportBundle: exportExternalBundle,
+        loadBundle: loadExternalBundle,
+        resetBuiltIn: resetToBuiltIn
+      },
       verify: function () {
         var sample = {
           tap: TAP_DUAL, nounOp: 4, verbOp: 15, motionId: 5,

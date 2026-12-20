@@ -2326,7 +2326,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_l02_tape: install_l02_tape };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (78344 B) */
+/* @dqf-brick src/ui_studio.js (78350 B) */
 (function initDqfUiStudioModule(root) {
 "use strict";
 function install_ui_studio(DQF) {
@@ -2403,7 +2403,7 @@ return whole + "." + String(frac).padStart(2, "0") + "%";
 function escapeCsvCell(val) {
 var s = val === undefined || val === null ? "" : String(val);
 if (s.indexOf(",") !== -1 || s.indexOf('"') !== -1 || s.indexOf("\n") !== -1 || s.indexOf("\r") !== -1) {
-return '"' + s.replace(/"/g, '""') + '"';
+return '"' + s.replace(/\x22/g, '""') + '"';
 }
 return s;
 }
@@ -3459,7 +3459,7 @@ return String(str || "")
 .replace(/&/g, "&amp;")
 .replace(/</g, "&lt;")
 .replace(/>/g, "&gt;")
-.replace(/"/g, "&quot;");
+.replace(/\x22/g, "&quot;");
 }
 function matchesKeySpec(e, specStr) {
 var spec = String(specStr || "").trim();

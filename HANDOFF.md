@@ -15,16 +15,18 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ## PC / Mobile Sync Status
 
 ### Open Pull Requests
-- **PR #13 (`feat/siso-bus-v2-host-and-deck`)** — Strict Base (`_`) + Interface (`|`) SISO Port Isolation v2 (`src/siso_bus.js`, `src/host_bridge.js`, `src/ui_lens.js`), Gate 5 (`--check-siso-seams`), 4 Pilot `defineBrick` Migrations, and Dual-Target Unified Cartridge Deck (`web/dqf_deck.html`) across `dqf-private`, `dqf`, and `dqf-research`.
+- **PR #14 (`feat/music-lab-cartridge`)** — `@dqf/music-lattice` (`src/music_lattice.js` Brick 6A: `dqf.music_lattice` + `dqf.orbital_song`), `host.pcm_int24` active-source playback & `signed_gap` `0xR5` wire healing, 4-channel 6-tab **DQF Music Lab 2.2** (`web/dqf_music_lab.html` + 3rd hot-swappable cartridge in `web/dqf_deck.html`), and missing companion HTML uploads to Google Drive `DQF - Mobile HTML`.
 
 ### Google Drive `DQF - Mobile HTML` (`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`)
 - Synced & verified (`CORE+UI STRICT` `0` violations):
-  - `dqf_deck.html` (`1,043,197 B`, Unified SISO Cartridge Deck mounting `app.rosetta_solver` + `app.ui_playground` over a single shared `24`-import Base `_` kernel + single `147 KB` `#5B91` Master Lexicon Atlas with `< 5 ms` `Alt+C` / pill `<template>` hot-swap and `0` listener/style leaks)
+  - `dqf_deck.html` (`1,230,433 B`, Unified SISO Cartridge Deck mounting `app.rosetta_solver` + `app.music_lab` + `app.ui_playground` over a single shared Base `_` kernel + single `147 KB` `#5B91` Master Lexicon Atlas with `< 5 ms` `Alt+C` / pill `<template>` hot-swap and `0` listener/style leaks)
+  - `dqf_music_lab.html` (`779,344 B`, 6-tab 4-part modular Zero-Float `48 kHz` Stereo `int24` Harmonic Lattice, 8-Keystone Vernier Drum, `L_rad` Groove & `0xR5` Wire Healer, `AMMANN_239` Rhombic Drum, `7,801`-Stem Rosetta Motif Score & 6-Song `L01` Orbital Song Studio)
   - `an01_z2_dsp_datapath.html` (`144,820 B`)
   - `an02_z2_rollback_physics.html` (`216,881 B`)
-  - `an03_z2_special_form_primes.html` (`283,235 B`)
-  - `rosetta_solver.html` (`975,251 B`, 5-tab 4-part modular cartridge + `28/28` SISO bricks + `host.*` / `ui.lens` + 10-profile fluent Domain & Genre Prose Re-Skinner + Tab 5 `@dqf/agent-link` `0xDB` Inter-Agent SISO Bus + Tab 4 `@dqf/problem-solver` + `DQF.registerApp` `#@(0,0)` datum + `@dqf/ui-studio` v2 `45 px` command bar, `Focus/Studio/Bench` `Alt+1/2/3`, `68` `#N` pins `Alt+N`, `Ctrl+K` command bar + 7-skin `Alt+S` + `#5B91` 6-Subset Master Atlas)
-  - `dqf_ui_playground.html` (`482,873 B`, 4-part modular UI Playground & Live `workbench.css` Zero-Float Token Tuner + `20/20` SISO bricks + `390/768/1380 px` stage simulator + integer contrast & bounding-box auditor + zero-float 24-bit WAV tactile click audio)
+  - `an03_z2_special_form_primes.html` (`283,715 B`)
+  - `rosetta_solver.html` (`986,350 B`, 5-tab 4-part modular cartridge + `28/28` SISO bricks + `host.*` / `ui.lens` + 10-profile fluent Domain & Genre Prose Re-Skinner + Tab 5 `@dqf/agent-link` `0xDB` Inter-Agent SISO Bus + Tab 4 `@dqf/problem-solver` + `DQF.registerApp` `#@(0,0)` datum + `@dqf/ui-studio` v2 `45 px` command bar, `Focus/Studio/Bench` `Alt+1/2/3`, `68` `#N` pins `Alt+N`, `Ctrl+K` command bar + 7-skin `Alt+S` + `#5B91` 6-Subset Master Atlas)
+  - `dqf_ui_playground.html` (`493,569 B`, 4-part modular UI Playground & Live `workbench.css` Zero-Float Token Tuner + `20/20` SISO bricks + `390/768/1380 px` stage simulator + integer contrast & bounding-box auditor + zero-float 24-bit WAV tactile click audio)
+  - `dqf_kinematic_trainer.html`, `dqf_spin_bond_scope.html`, `dqf_orbital_planner.html` (companion mobile sandboxes synced so cross-app mobile links resolve cleanly)
   - `dqf_molecular_workbench.html` (`369,897 B`, inline 113-entry `#dqfEmbeddedMasterCsv` offline `file://` boot)
   - `rosetta_solver_v4_2_narrative.html` (`336,166 B`, `CORE+UI STRICT` `0` CSS/JS float violations)
   - `DQF_Gemini_Mobile_Primer.txt` (`1vJDWfIN0swXkbuBL6o_g-falxY7sY4zE`, 7-Rung Pixel Gemini / Gems / NotebookLM Primer)
@@ -32,6 +34,12 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ---
 
 ## Session Log
+
+### 2026-12-19 (Late Night 4) — `@dqf/music-lattice` (Brick 6A), 6-Tab `DQF Music Lab 2.2` Cartridge (`dqf_music_lab.html` + 3-App `dqf_deck.html`) & Mobile Companion Sync
+- **Built `@dqf/music-lattice` (`src/music_lattice.js`, Brick 6A — `dqf.music_lattice` + `dqf.orbital_song`, `29/29` Core SISO Bricks PASS, `SISO-Seams == 0`):**
+  - Fixed the raw-newline `SyntaxError` and unescaped `\` (`(2,-1)\` & `\ $ (0,0)`) in `compileOrbitalSongPlan`, replaced JS float32 sample division & `currentTime` floats with `host.pcm_int24` 24-bit signed stereo RIFF/WAVE `decodeAudioData` + integer `Date.now()` playhead sync, added disjoint `signed_gap` (`[-5440..5439]^2`) `> 13`-hop `0xR5` wire healing in `src/wire_ecc.js`, migrated `src/prng_weyl.js` to `DQF.defineBrick`, and wired the full `7,801`-stem `@dqf/kinematic-lexicon` + bijective `ZLQ-12` score playback into Tab 5.
+- **Compiled 4-Channel 6-Tab `DQF Music Lab 2.2` (`apps/music_lab/` -> `web/dqf_music_lab.html` & 3-Cartridge `web/dqf_deck.html`):**
+  - Verified all `12/12` standalone `file://` apps in headless Chrome 159 (`390x844` & `1280x800`), including live Galois Otonal/Utonal `3:2 -> 4:3 (U)` conjugation, `0xR5` bit-fault healing, `ZLQ-12` score fidelity, 15s Orbital Song synthesis, and 3-way `Rosetta -> Music Lab -> UI Playground -> Rosetta` deck hot-swapping; synced `dqf_music_lab.html`, `dqf_deck.html`, and missing mobile companions (`dqf_kinematic_trainer.html`, `dqf_spin_bond_scope.html`, `dqf_orbital_planner.html`) to Google Drive `DQF - Mobile HTML`.
 
 ### 2026-12-19 (Late Night 3) — Strict Base (`_`) + Interface (`|`) SISO Port Isolation v2, `host.*` / `ui.lens` Bricks, Gate 5 Audit & Unified Cartridge Deck (`dqf_deck.html`)
 - **Upgraded `src/siso_bus.js` to Base (`_`) Router v2 (`20/20` `D53` 53-bit bricks, `27/27` full core bricks, `4/27` minimal Worker DAG):**

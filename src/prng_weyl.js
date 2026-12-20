@@ -29,11 +29,12 @@
       return a;
     }
 
-    // Build 239-letter Ammann-Beenker substitution word: (L -> LSL, S -> L)^6 from [1] (L)
+    // Build Ammann-Beenker substitution word: (L -> LSL, S -> L)^iters from [1] (L)
     // Exact half-companion Pell lengths: 1 -> 3 -> 7 -> 17 -> 41 -> 99 -> 239 (S17)
-    var AMMANN_239 = (function buildAmmann239() {
+    function buildAmmannWord(itersIn) {
+      var iters = Math.max(0, Math.min(8, Math.trunc(itersIn)));
       var word = [1];
-      for (var iter = 0; iter < 6; iter++) {
+      for (var iter = 0; iter < iters; iter++) {
         var next = [];
         for (var i = 0; i < word.length; i++) {
           if (word[i] === 1) {
@@ -45,7 +46,9 @@
         word = next;
       }
       return new Uint8Array(word);
-    })();
+    }
+
+    var AMMANN_239 = buildAmmannWord(6);
 
     // Bijective 32-bit Xorshift (13, 17, 5) over non-zero u32 in [1 .. 2^32 - 1]
     function stepFwd(u32In) {
@@ -171,28 +174,46 @@
       return true;
     }
 
-    var prngBrick = {
-      id: "dqf.prng_weyl",
+    var prngOps = {
       DEFAULT_SEED_U32: DEFAULT_SEED_U32,
       AMMANN_LEN: 239,
       WEYL_MOD: WEYL_MOD,
-      stepFwd: stepFwd,
-      stepRev: stepRev,
-      encode: stepFwd,
-      decode: stepRev,
+      AMMANN_239: AMMANN_239,
+      buildAmmannWord: buildAmmannWord,
       weyl2378: weyl2378,
       ammannStep: ammannStep,
       pickDisjoint: pickDisjoint,
       pickItem: pickItem,
-      cryptoU32: cryptoU32,
-      verify: verifyPrngWeyl
+      cryptoU32: cryptoU32
     };
 
-    DQF.prng = prngBrick;
-    if (typeof DQF.registerBrick === "function") {
-      DQF.registerBrick(prngBrick, install_prng_weyl);
-    }
-    return DQF;
+    var prngBrick = DQF.defineBrick({
+      id: "dqf.prng_weyl",
+      requires: [],
+      legacyAlias: "prng",
+      datum: function () { return [0, 0]; },
+      create: function () {
+        return {
+          DEFAULT_SEED_U32: DEFAULT_SEED_U32,
+          AMMANN_LEN: 239,
+          WEYL_MOD: WEYL_MOD,
+          AMMANN_239: AMMANN_239,
+          buildAmmannWord: buildAmmannWord,
+          stepFwd: stepFwd,
+          stepRev: stepRev,
+          encode: stepFwd,
+          decode: stepRev,
+          weyl2378: weyl2378,
+          ammannStep: ammannStep,
+          pickDisjoint: pickDisjoint,
+          pickItem: pickItem,
+          cryptoU32: cryptoU32,
+          ops: prngOps,
+          verify: verifyPrngWeyl
+        };
+      }
+    }, install_prng_weyl);
+    return prngBrick && DQF;
   }
 
   if (root.DQF && typeof root.DQF.use === "function") {
