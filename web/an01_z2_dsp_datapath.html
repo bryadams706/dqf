@@ -193,10 +193,11 @@
       gap: 16px;
     }
     .span-5 { grid-column: span 5; }
+    .span-6 { grid-column: span 6; }
     .span-7 { grid-column: span 7; }
     @media (max-width: 900px) {
       .grid-2 { grid-template-columns: 1fr; }
-      .span-5, .span-7 { grid-column: span 12; }
+      .span-5, .span-6, .span-7 { grid-column: span 12; }
     }
 
     .panel {
@@ -371,6 +372,9 @@
     @media (max-width: 900px) {
       .bit48-wrap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
+    @media (max-width: 560px) {
+      .bit48-wrap { grid-template-columns: 1fr; }
+    }
     .byte-box {
       border: 1px solid var(--line);
       background: var(--bg-sheet);
@@ -389,6 +393,7 @@
       gap: 2px;
     }
     button.bit-cell {
+      width: 100%;
       padding: 4px 0;
       justify-content: center;
       font-size: 11px;
@@ -769,7 +774,7 @@
       </p>
 
       <div class="grid-12">
-        <div class="span-6 panel-white" style="grid-column: span 6;">
+        <div class="span-6 panel-white">
           <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
             <div class="tab-strip" style="margin-bottom:0; border-bottom:none;">
               <button type="button" class="tab-btn active" data-code-tab="verilog">Verilog-2005 RTL (.v)</button>
@@ -783,7 +788,7 @@
           <pre id="code-listing-box" class="code-block mono"></pre>
         </div>
 
-        <div class="span-6 panel" style="grid-column: span 6;">
+        <div class="span-6 panel">
           <div class="panel-title mono">
             <span>Testbench 4A — 48-Bit FermatECC16 Wire Register</span>
             <span id="ecc-status-pill" class="doc-pill doc-pill-pass">SYNDROME 0x0000 (CLEAN)</span>

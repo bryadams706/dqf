@@ -252,6 +252,56 @@ async function verifySinglePage(cdp, htmlPath) {
       notes.push("cmd-bar=" + cmdGeom.heightPx + "px/" + cmdGeom.view + "/" + cmdGeom.tabCount + "tabs/" + cmdGeom.pinCount + "pins");
     }
 
+    // UI-01 Universal Visible Button Target-Size & Overlay-Occlusion Hit-Test at Mobile 390x844
+    const btnHitCheck = await evalJson(
+      cdp,
+      sid,
+      "(() => {" +
+        "const stickyEls = Array.from(document.querySelectorAll('header, nav')).filter((el) => {" +
+          "const pos = getComputedStyle(el).position;" +
+          "return pos === 'sticky' || pos === 'fixed';" +
+        "});" +
+        "let safeTop = 0;" +
+        "for (let s = 0; s < stickyEls.length; s++) {" +
+          "const sr = stickyEls[s].getBoundingClientRect();" +
+          "if (sr.top <= 4 && sr.bottom > safeTop && sr.bottom < 220) safeTop = Math.round(sr.bottom);" +
+        "}" +
+        "const allBtns = Array.from(document.querySelectorAll('button:not(:disabled)'));" +
+        "const squished = [];" +
+        "const occluded = [];" +
+        "let checked = 0;" +
+        "for (let i = 0; i < allBtns.length; i++) {" +
+          "const b = allBtns[i];" +
+          "const cs = getComputedStyle(b);" +
+          "if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0' || cs.pointerEvents === 'none') continue;" +
+          "const r = b.getBoundingClientRect();" +
+          "if (r.width === 0 && r.height === 0) continue;" +
+          "const label = b.id || b.getAttribute('data-pin') || (b.textContent || '').trim().slice(0, 20) || ('btn#' + i);" +
+          "if (r.width < 18 || r.height < 18) { squished.push(label + '(' + Math.round(r.width) + 'x' + Math.round(r.height) + ')'); continue; }" +
+          "const inStickyHeader = stickyEls.some((st) => st.contains(b));" +
+          "const minY = inStickyHeader ? 0 : safeTop;" +
+          "if (r.top >= minY && r.bottom <= 840 && r.left >= 0 && r.right <= 390) {" +
+            "checked++;" +
+            "const cx = Math.trunc(r.left + Math.trunc(r.width / 2));" +
+            "const cy = Math.trunc(r.top + Math.trunc(r.height / 2));" +
+            "const hit = document.elementFromPoint(cx, cy);" +
+            "if (!hit || (hit !== b && !b.contains(hit) && !hit.contains(b))) {" +
+              "occluded.push(label + '<-' + (hit ? (hit.id || hit.className || hit.tagName) : 'null'));" +
+            "}" +
+          "}" +
+        "}" +
+        "return { checked: checked, squished: squished, occluded: occluded };" +
+      "})()"
+    );
+    if (btnHitCheck) {
+      if (btnHitCheck.squished && btnHitCheck.squished.length > 0) {
+        throw new Error("UI-01 squished button(s) (<18x18 px): " + btnHitCheck.squished.join(", "));
+      }
+      if (btnHitCheck.occluded && btnHitCheck.occluded.length > 0) {
+        throw new Error("UI-01 occluded/unclickable button(s) at 390x844: " + btnHitCheck.occluded.join(", "));
+      }
+    }
+
     // Rosetta-specific mobile modal & 6-subset checkbox bounding-box check at 390x844
     const lexCheck = await evalJson(
       cdp,
@@ -559,7 +609,7 @@ async function verifySinglePage(cdp, htmlPath) {
       notes.push("Deck=HotSwap(Ros<->UI,0Leak)");
     }
 
-    // DQF Chess v1.7 playable ergonomics check (Hint [K], 2-Player SAN e4, Obsidian/Paper theme & Rookie..GM tiers)
+    // DQF Chess v1.8 playable ergonomics check (Hint [K], 2-Player SAN e4, Obsidian/Paper theme & 6-tier Rookie..Titan ladder)
     const chessCheck = await evalJson(
       cdp,
       sid,
@@ -568,8 +618,11 @@ async function verifySinglePage(cdp, htmlPath) {
         "const hintBtn = document.getElementById('btn-hint');" +
         "const themeBtn = document.getElementById('btn-theme');" +
         "const sndBtn = document.getElementById('btn-sound');" +
-        "if (!roleTwo || !hintBtn || !themeBtn || !sndBtn) return { present: false };" +
+        "const titanBtn = document.querySelector('[data-tier=\"5\"]');" +
+        "if (!roleTwo || !hintBtn || !themeBtn || !sndBtn || !titanBtn) return { present: false };" +
         "sndBtn.click();" +
+        "titanBtn.click();" +
+        "const titanActive = titanBtn.classList.contains('seg-btn-active');" +
         "hintBtn.click();" +
         "const hintCount = document.querySelectorAll('#board-grid .sq-hint').length;" +
         "roleTwo.click();" +
@@ -582,14 +635,14 @@ async function verifySinglePage(cdp, htmlPath) {
         "const tierCnt = document.querySelectorAll('[data-tier]').length;" +
         "return {" +
           "present: true," +
-          "ok: hintCount === 2 && sanTxt.indexOf('e4') >= 0 && toggledTheme && tierCnt === 5," +
-          "reason: 'hints=' + hintCount + ',san=' + sanTxt + ',theme=' + toggledTheme + ',tiers=' + tierCnt" +
+          "ok: hintCount === 2 && sanTxt.indexOf('e4') >= 0 && toggledTheme && tierCnt === 6 && titanActive," +
+          "reason: 'hints=' + hintCount + ',san=' + sanTxt + ',theme=' + toggledTheme + ',tiers=' + tierCnt + ',titan=' + titanActive" +
         "};" +
       "})()"
     );
     if (chessCheck && chessCheck.present) {
-      if (!chessCheck.ok) throw new Error("DQF Chess v1.7 gameplay check failed (" + (chessCheck.reason || "DOM mismatch") + ")");
-      notes.push("Chess1.7=Hint+SAN+5Tiers+Theme");
+      if (!chessCheck.ok) throw new Error("DQF Chess v1.8 gameplay check failed (" + (chessCheck.reason || "DOM mismatch") + ")");
+      notes.push("Chess1.8=Titan360k+SEE+10PlyBook+6Tiers");
     }
 
     // Nourish & Move mobile-first Meals, Auto-Grocery & Guided Workout PWA check
@@ -627,16 +680,27 @@ async function verifySinglePage(cdp, htmlPath) {
         "themeBtn.click();" +
         "const themeToggled = document.body.classList.contains('theme-dark') !== wasDark;" +
         "themeBtn.click();" +
+        "document.getElementById('tabBtnToday').click();" +
+        "const upBtn = document.querySelector('button[data-fbk-sec=\"today_meals\"][data-fbk-dir=\"up\"]');" +
+        "if (upBtn) upBtn.click();" +
+        "const downBtn = document.querySelector('button[data-fbk-sec=\"daily_checkins\"][data-fbk-dir=\"down\"]');" +
+        "if (downBtn) downBtn.click();" +
+        "const noteInp = document.querySelector('input[data-fbk-note=\"daily_checkins\"]');" +
+        "const featArea = document.getElementById('inpFeatureRequest');" +
+        "if (featArea) { featArea.value = 'Add Sunday slow-cooker meal'; featArea.dispatchEvent(new Event('input', { bubbles: true })); }" +
+        "const fbkBadge = (document.getElementById('fbkSummaryBadge') && document.getElementById('fbkSummaryBadge').textContent) || '';" +
+        "const fbkOk = Boolean(upBtn && downBtn && noteInp) && fbkBadge.indexOf('1 Keep') >= 0 && fbkBadge.indexOf('1 Tweak') >= 0 && fbkBadge.indexOf('+Idea') >= 0 && fbkBadge.indexOf('FBK1') >= 0;" +
+        "document.getElementById('btnClearFeedback').click();" +
         "return {" +
           "present: true," +
-          "ok: clippedNav === 0 && hasLifesaver && badge0 !== badge1 && badge0 === badgeBack && grocCount0 >= 15 && grocCount1 === grocCount0 + 1 && clock0 !== clock1 && themeToggled," +
-          "reason: 'clip=' + clippedNav + ',life=' + hasLifesaver + ',menu=' + badge0 + '->' + badge1 + '->' + badgeBack + ',groc=' + grocCount0 + '->' + grocCount1 + ',clk=' + clock0 + '->' + clock1 + ',theme=' + themeToggled" +
+          "ok: clippedNav === 0 && hasLifesaver && badge0 !== badge1 && badge0 === badgeBack && grocCount0 >= 15 && grocCount1 === grocCount0 + 1 && clock0 !== clock1 && themeToggled && fbkOk," +
+          "reason: 'clip=' + clippedNav + ',life=' + hasLifesaver + ',menu=' + badge0 + '->' + badge1 + '->' + badgeBack + ',groc=' + grocCount0 + '->' + grocCount1 + ',clk=' + clock0 + '->' + clock1 + ',theme=' + themeToggled + ',fbk=' + fbkBadge" +
         "};" +
       "})()"
     );
     if (nourishCheck && nourishCheck.present) {
       if (!nourishCheck.ok) throw new Error("Nourish & Move PWA check failed (" + (nourishCheck.reason || "DOM mismatch") + ")");
-      notes.push("NourishMove=Meals+UndoShuffle+Grocery+Timer+390px");
+      notes.push("NourishMove=Meals+UndoShuffle+Grocery+Timer+FBK1+390px");
     }
 
     // Desktop 1280x800 horizontal overflow & <= 48 px single-row command bar check

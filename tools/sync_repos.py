@@ -27,6 +27,7 @@ Invariants (`dqf_static_audit.py` CORE+UI STRICT):
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import json
 import pathlib
@@ -63,6 +64,25 @@ LABS_ALLOWED_WEB_HTML = (
     "dqf_kinematic_trainer.html",
 )
 LABS_BLOCKED_HTML = {"dqf_molecular_workbench.html", "dqf_spin_bond_scope.html"}
+
+FAMILY_HASH_CACHE = PRIVATE_ROOT / ".cache" / "family_release_hashes.json"
+TODO_DOC_ID = "1OIMwSJONV6F2LoWAf25h6unkwQ4bem1y3A0j8u8RcPg"
+FAMILY_APPS: Tuple[Dict[str, str], ...] = (
+    {
+        "slug": "NOURISH",
+        "title": "Nourish & Move",
+        "repo": "nourish-and-move",
+        "file": "index.html",
+        "liveUrl": "https://bryadams706.github.io/nourish-and-move/",
+    },
+    {
+        "slug": "CHESS",
+        "title": "DQF Chess",
+        "repo": "dqf-chess",
+        "file": "index.html",
+        "liveUrl": "https://bryadams706.github.io/dqf-chess/",
+    },
+)
 
 
 def sha256_bytes(path: pathlib.Path) -> str:
@@ -190,27 +210,116 @@ def sync_all_boundaries(dry_run: bool = False) -> List[str]:
     return copied
 
 
+def load_family_hashes() -> Dict[str, str]:
+    if not FAMILY_HASH_CACHE.is_file():
+        return {}
+    try:
+        raw = json.loads(FAMILY_HASH_CACHE.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_family_hashes(data: Dict[str, str]) -> None:
+    FAMILY_HASH_CACHE.parent.mkdir(parents=True, exist_ok=True)
+    FAMILY_HASH_CACHE.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def log_family_app_releases(release_note: str = "", dry_run: bool = False) -> List[str]:
+    prev = load_family_hashes()
+    next_hashes = dict(prev)
+    pending_bullets: List[str] = []
+    logged_labels: List[str] = []
+    today = datetime.datetime.now().strftime("%Y-%m-%d")
+    stamp = today.replace("-", "")
+
+    for spec in FAMILY_APPS:
+        repo_dir = DEV_ROOT / spec["repo"]
+        target_f = repo_dir / spec["file"]
+        if not target_f.is_file():
+            continue
+        cur_sha = sha256_bytes(target_f)
+        if prev.get(spec["repo"]) == cur_sha:
+            continue
+        head_proc = subprocess.run(
+            ["git", "-C", str(repo_dir), "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        sha7 = head_proc.stdout.strip() if head_proc.returncode == 0 and head_proc.stdout.strip() else cur_sha[:7]
+        note_part = f" ({release_note.strip()})" if release_note.strip() else ""
+        tag_id = f"FAM-REL-{stamp}-{spec['slug']}"
+        bullet = (
+            f"- ☐ **`[{tag_id} | READY_TO_NOTIFY]`** — **{spec['title']} updated**{note_part} "
+            f"— Fresh live link for family email: {spec['liveUrl']} (Commit `{sha7}`, `{today}`)."
+        )
+        pending_bullets.append(bullet)
+        logged_labels.append(f"{spec['title']} -> {tag_id}")
+        next_hashes[spec["repo"]] = cur_sha
+
+    if not pending_bullets:
+        return []
+    if dry_run:
+        return logged_labels
+
+    gdocs_bin = shutil.which("gdocs") or "gdocs"
+    read_p = subprocess.run(
+        [gdocs_bin, "readonly", "read", TODO_DOC_ID],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    has_heading = read_p.returncode == 0 and "Family App Release Feed" in (read_p.stdout or "")
+    prefix = "" if has_heading else "\n## Family App Release Feed (For Gemini Email Check-In)\n\n"
+    payload = prefix + "\n".join(pending_bullets) + "\n"
+    app_p = subprocess.run(
+        [gdocs_bin, "mutate", "append", TODO_DOC_ID, payload],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    if app_p.returncode != 0:
+        raise RuntimeError(f"Failed to append FAM-01 release feed to antigravity-todo.md: {(app_p.stderr or app_p.stdout).strip()}")
+    save_family_hashes(next_hashes)
+    return logged_labels
+
+
 def main(argv: List[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check onboarding git status or boundary-sync DQF sibling repos.")
     parser.add_argument("--status", action="store_true", help="Report active branch, dirty count, and upstream delta across all sibling repos")
     parser.add_argument("--fetch", action="store_true", help="Run git fetch before reporting --status")
     parser.add_argument("--dry-run", action="store_true", help="List files that would be mirrored across public/Pages repos without writing")
     parser.add_argument("--apply", action="store_true", help="Mirror public-safe files across dqf-public, dqf-labs, dqf-chess, and nourish-and-move")
+    parser.add_argument("--log-family-releases", action="store_true", help="Append READY_TO_NOTIFY entries to antigravity-todo.md for updated family apps (FAM-01)")
+    parser.add_argument("--release-note", type=str, default="", help="Plain-English summary attached to logged family app updates")
     args = parser.parse_args(argv)
 
-    if args.status or (not args.dry_run and not args.apply):
+    if args.status or (not args.dry_run and not args.apply and not args.log_family_releases):
         report = {}
         for label, rdir in discover_all_repos():
             report[label] = inspect_repo_git_status(rdir, do_fetch=args.fetch)
         print(json.dumps(report, indent=2))
-        if not args.dry_run and not args.apply:
+        if not args.dry_run and not args.apply and not args.log_family_releases:
             return 0
 
-    changed = sync_all_boundaries(dry_run=args.dry_run)
-    mode = "DRY-RUN" if args.dry_run else "SYNCED"
-    print(f"[DQF REPO SYNC {mode}] {len(changed)} file(s) {'would update' if args.dry_run else 'updated'}.")
-    for item in changed:
-        print(f"  - {item}")
+    if args.dry_run or args.apply:
+        changed = sync_all_boundaries(dry_run=args.dry_run)
+        mode = "DRY-RUN" if args.dry_run else "SYNCED"
+        print(f"[DQF REPO SYNC {mode}] {len(changed)} file(s) {'would update' if args.dry_run else 'updated'}.")
+        for item in changed:
+            print(f"  - {item}")
+
+    if args.log_family_releases:
+        logged = log_family_app_releases(release_note=args.release_note, dry_run=args.dry_run)
+        print(f"[DQF FAMILY RELEASE FEED] {len(logged)} family app update(s) {'would log' if args.dry_run else 'logged'}.")
+        for entry in logged:
+            print(f"  - {entry}")
+
     return 0
 
 
