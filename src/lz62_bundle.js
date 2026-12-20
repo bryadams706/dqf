@@ -206,6 +206,11 @@
     var lz62Brick = {
       id: "wire.lz62",
       requires: [],
+      doc: {
+        summary: "Deterministic 62-slot dictionary string compressor (DQF-LZ62).",
+        in: "UTF-8 string payload",
+        out: "1-char compression flag + LZ62 dictionary-packed body string"
+      },
       ops: { pack: packDqfLz62, unpack: unpackDqfLz62, expandWithDict: expandLz62WithDict },
       pack: packDqfLz62,
       unpack: unpackDqfLz62,
@@ -228,6 +233,11 @@
     var bundleBrick = {
       id: "wire.lz62_bundle",
       requires: [],
+      doc: {
+        summary: "Chiral16-sealed JSON dictionary bundle codec (CRC16 ^ Fermat-65537 integrity tag).",
+        in: "JSON-serializable object tree",
+        out: "{ _dqfBundle: 'LZ62v1', tag16, dict, data } sealed bundle"
+      },
       ops: { computeTag16: computeBundleChiral16, pack: packDqfBundle, unpack: unpackDqfBundle },
       computeTag16: computeBundleChiral16,
       pack: packDqfBundle,

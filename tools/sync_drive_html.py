@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """
-sync_drive_html.py — Automatic Mobile/Cloud Google Drive HTML Sync for DQF.
+sync_drive_html.py — Automatic PC & Mobile/Cloud Google Drive HTML Sync for DQF.
 
-When running inside an Antigravity remote/mobile cloud session (where the
-pre-authenticated `gdrive` CLI is available at `/opt/antigravity/bin/gdrive`),
-uploads or updates `.html` deliverables in-place inside the user's
-`DQF - Mobile HTML` Google Drive folder (`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`).
+Whenever `gdrive` is available—either via the Antigravity Google Drive plugin on
+Desktop Windows/macOS/Linux (`shutil.which("gdrive")`) or inside a remote/mobile
+cloud session (`/opt/antigravity/bin/gdrive`)—uploads or updates `.html`
+deliverables in-place inside the `DQF - Mobile HTML` Google Drive folder
+(`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`).
 
-On a local desktop PC (where `/opt/antigravity/bin/gdrive` is absent), this
-script is a safe, zero-cost no-op unless `--require-gdrive` is passed.
+Uses a local SHA-256 delta manifest (`.cache/drive_sync_hashes.json`) so
+`tools/build_standalone.py` automatically uploads ONLY `.html` files whose
+compiled bytes actually changed (unless `--force` is passed).
 
 Invariants (`dqf_static_audit.py` CORE+UI STRICT):
   BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, ExternalDeps == 0.
@@ -17,6 +19,7 @@ Invariants (`dqf_static_audit.py` CORE+UI STRICT):
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import pathlib
@@ -26,6 +29,8 @@ import subprocess
 import sys
 from typing import Dict, Iterable, List
 
+REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+CACHE_FILE = REPO_ROOT / ".cache" / "drive_sync_hashes.json"
 DEFAULT_DRIVE_FOLDER_ID = "1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP"
 CLOUD_GDRIVE_BIN = pathlib.Path("/opt/antigravity/bin/gdrive")
 UPLOAD_ID_RE = re.compile(r"\(ID:\s*([A-Za-z0-9_-]+)\)")
@@ -36,6 +41,32 @@ def resolve_gdrive_bin() -> str:
         return str(CLOUD_GDRIVE_BIN)
     found = shutil.which("gdrive")
     return found or ""
+
+
+def sha256_file(path: pathlib.Path) -> str:
+    h = hashlib.sha256()
+    h.update(path.read_bytes())
+    return h.hexdigest()
+
+
+def load_hash_cache() -> Dict[str, str]:
+    if not CACHE_FILE.is_file():
+        return {}
+    try:
+        data = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return {str(k): str(v) for k, v in data.items()}
+    except Exception:
+        pass
+    return {}
+
+
+def save_hash_cache(cache: Dict[str, str]) -> None:
+    try:
+        CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        CACHE_FILE.write_text(json.dumps(cache, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    except Exception:
+        pass
 
 
 def list_existing_folder_files(gdrive_bin: str, folder_id: str) -> Dict[str, str]:
@@ -67,6 +98,7 @@ def sync_html_files(
     paths: Iterable[pathlib.Path],
     folder_id: str = "",
     require_gdrive: bool = False,
+    force: bool = False,
 ) -> int:
     gdrive_bin = resolve_gdrive_bin()
     if not gdrive_bin:
@@ -90,13 +122,35 @@ def sync_html_files(
     if not unique_by_name:
         return 0
 
+    cache = load_hash_cache()
+    file_hashes: Dict[str, str] = {
+        fname: sha256_file(fpath) for fname, fpath in unique_by_name.items()
+    }
+
+    if not force:
+        any_changed = any(
+            cache.get(f"{target_folder}/{fname}") != digest
+            for fname, digest in file_hashes.items()
+        )
+        if not any_changed:
+            print(f"[DQF DRIVE SYNC] Up-to-date ({len(unique_by_name)} HTML file(s) unchanged in {target_folder}).")
+            return 0
+
     try:
         existing = list_existing_folder_files(gdrive_bin, target_folder)
     except Exception as exc:
         print(f"[DQF DRIVE SYNC] Warning: could not query Drive folder {target_folder}: {exc}", file=sys.stderr)
         return 1 if require_gdrive else 0
 
+    skipped = 0
+    cache_dirty = False
     for fname, fpath in sorted(unique_by_name.items()):
+        cache_key = f"{target_folder}/{fname}"
+        digest = file_hashes[fname]
+        if not force and fname in existing and cache.get(cache_key) == digest:
+            skipped += 1
+            continue
+
         if fname in existing:
             fid = existing[fname]
             proc = subprocess.run(
@@ -135,16 +189,24 @@ def sync_html_files(
                 return 1
             continue
 
+        cache[cache_key] = digest
+        cache_dirty = True
         link = f"https://drive.google.com/file/d/{fid}/view" if fid else f"https://drive.google.com/drive/folders/{target_folder}"
         print(f"[DQF DRIVE SYNC] {action}: {fname} ({fpath.stat().st_size:,} B) -> {link}")
+
+    if cache_dirty:
+        save_hash_cache(cache)
+    if skipped > 0:
+        print(f"[DQF DRIVE SYNC] Skipped {skipped} unchanged HTML file(s).")
 
     return 0
 
 
 def main(argv: List[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Sync standalone DQF .html files to Google Drive (mobile/cloud sessions).")
+    parser = argparse.ArgumentParser(description="Sync standalone DQF .html files to Google Drive (PC & mobile/cloud sessions).")
     parser.add_argument("files", nargs="*", type=pathlib.Path, help="HTML files or directories containing .html files to sync")
     parser.add_argument("--folder-id", type=str, default="", help="Override Google Drive target folder ID")
+    parser.add_argument("--force", action="store_true", help="Upload all specified HTML files even if SHA-256 matches local cache")
     parser.add_argument("--require-gdrive", action="store_true", help="Fail if gdrive CLI is not available or upload fails")
     args = parser.parse_args(argv)
 
@@ -155,7 +217,12 @@ def main(argv: List[str] | None = None) -> int:
         elif item.is_file():
             targets.append(item)
 
-    return sync_html_files(targets, folder_id=args.folder_id, require_gdrive=args.require_gdrive)
+    return sync_html_files(
+        targets,
+        folder_id=args.folder_id,
+        require_gdrive=args.require_gdrive,
+        force=args.force,
+    )
 
 
 if __name__ == "__main__":

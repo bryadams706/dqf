@@ -99,6 +99,11 @@
       id: "host.storage",
       requires: [],
       optional: ["wire.lz62_bundle"],
+      doc: {
+        summary: "Chiral16-sealed key-value persistence edge (localStorage with file:// & Node Map fallback).",
+        in: "{ key, value } JSON-serializable record",
+        out: "Chiral16 envelope '#XXXX|<payload>' (decode(key) -> { ok, found, value })"
+      },
       datum: function () { return [0, 0]; },
       create: function (ports) {
         function encodeKv(spec) {
@@ -199,6 +204,11 @@
     var clipboardBrick = DQF.defineBrick({
       id: "host.clipboard",
       requires: [],
+      doc: {
+        summary: "Platform clipboard edge adapter with headless dryRun support.",
+        in: "string text (or { text, dryRun })",
+        out: "{ ok, length, tag16 } receipt (decode() -> last copied string)"
+      },
       datum: function () { return [0, 0]; },
       create: function () {
         function encodeClip(textIn, opts) {
@@ -246,6 +256,11 @@
     var fileIoBrick = DQF.defineBrick({
       id: "host.file_io",
       requires: [],
+      doc: {
+        summary: "Offline Blob download & byte-envelope file edge adapter.",
+        in: "{ filename, content, mimeType, dryRun }",
+        out: "{ ok, filename, byteLength, tag16 } file receipt"
+      },
       datum: function () { return [0, 0]; },
       create: function () {
         function encodeFile(spec) {
@@ -414,6 +429,11 @@
     var pcmBrick = DQF.defineBrick({
       id: "host.pcm_int24",
       requires: [],
+      doc: {
+        summary: "Zero-float 48 kHz signed 24-bit stereo RIFF/WAVE audio hardware edge stepper.",
+        in: "{ cursor, sampleRate, pcmL: Int32Array, pcmR: Int32Array, play }",
+        out: "{ state, receipt: { wavBytes: Uint8Array, tag16 } } (stepRev stops playback & restores int24 PCM)"
+      },
       datum: function () { return [0, 0]; },
       create: function () {
         return {

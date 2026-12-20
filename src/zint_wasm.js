@@ -1342,6 +1342,11 @@
       id: "zint.uleb128",
       requires: [],
       optional: ["z2.p0_quadrature"],
+      doc: {
+        summary: "Signed Uint32Array multi-limb ZInt <-> ULEB128 codec with inline i64 WasmALU & 3-prime ProthNTT.",
+        in: "ZInt multi-limb signed integer",
+        out: "Uint8Array signed ULEB128 byte stream"
+      },
       ops: zintOps,
       encode: encodeUlebZInt,
       decode: function (bytes) { return decodeUlebZIntAt(bytes, 0).val; },

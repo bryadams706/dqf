@@ -193,7 +193,15 @@ async function verifySinglePage(cdp, htmlPath) {
         "if (typeof window.__DQF_APP_VERIFY__ === 'function') {" +
           "const r = window.__DQF_APP_VERIFY__();" +
           "verifyOk = Boolean(r && r.allOk);" +
-          "verifyNote = 'SISO=' + (r ? r.count : 0);" +
+          "if (verifyOk && window.DQF && typeof window.DQF.catalog === 'function') {" +
+            "const cat = window.DQF.catalog();" +
+            "const badB = cat.bricks.filter((b) => !b.doc || !b.doc.summary || !b.doc.in || !b.doc.out);" +
+            "const badA = cat.apps.filter((a) => !a.doc || !a.doc.summary || !a.doc.in || !a.doc.out);" +
+            "if (badB.length || badA.length) { verifyOk = false; verifyNote = 'UNDOC:' + badB.concat(badA).map((x) => x.id).join(','); }" +
+            "else { verifyNote = 'SISO=' + (r ? r.count : 0); }" +
+          "} else {" +
+            "verifyNote = 'SISO=' + (r ? r.count : 0);" +
+          "}" +
         "} else if (window.AN01_API && typeof window.AN01_API.runSelfCheck === 'function') {" +
           "const r = window.AN01_API.runSelfCheck();" +
           "verifyOk = Boolean(r && r.pass);" +

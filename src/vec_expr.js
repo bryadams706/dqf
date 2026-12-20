@@ -403,6 +403,11 @@
 
     var vecExprBrick = {
       id: "dqf.vec_expr",
+      doc: {
+        summary: "Exact zero-float Z[sqrt(2)] algebraic vector expression parser & canonical serializer.",
+        in: "algebraic Z[sqrt(2)] expression string (e.g. '(3,2)*(1,1)^2 + (-1,1)')",
+        out: "canonical evaluated Z[sqrt(2)] expression & rail counts"
+      },
       normalizeExpr: normalizeExpr,
       splitRails: splitRails,
       parseCounts: parseCounts,

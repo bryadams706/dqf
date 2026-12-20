@@ -256,6 +256,11 @@
       id: "ui.lens",
       requires: [],
       legacyAlias: "uiLens",
+      doc: {
+        summary: "Headless reversible UI view-state stepper & declarative DOM patch applier.",
+        in: "{ state, intent, reducer, project }",
+        out: "{ state, receipt, patch: { textById, valueById, attrById, classToggle } }"
+      },
       datum: function () { return [0, 0]; },
       create: function () {
         return {

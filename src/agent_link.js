@@ -944,6 +944,11 @@
 
     var turnStepperBrick = {
       id: "dqf.agent_turn",
+      doc: {
+        summary: "Reversible multi-agent turn stepper with causal prevTag16 chaining, Tick-3 breaker & zero-snapshot S20 rollback.",
+        in: "{ state, tokens, amp, addGateMask, commitDatum }",
+        out: "{ state, receipt } causal agent turn bundle (stepRev rewinds hop & S20 DC register bit-for-bit)"
+      },
       datum: datumState,
       stepFwd: stepTurnFwd,
       stepRev: stepTurnRev,
@@ -952,6 +957,11 @@
 
     var wireDbBrick = {
       id: "wire.agent_0xdb",
+      doc: {
+        summary: "Isolated 0xDB Duplex Inter-Agent wire codec with temporal/negation sub-role recovery, 1-bit heal & ZLQ-12 packets.",
+        in: "15-opcode causal agent turn descriptor (uncapped >64-opcode multi-segment)",
+        out: "0xDB Chiral16 hex segment frame(s) & zero-letter ZLQ-12 causal packet"
+      },
       HDR_AGENT_DB: HDR_AGENT_DB,
       INT24_PRELOAD_CAP: INT24_PRELOAD_CAP,
       MAX_SEG_OPS: MAX_SEG_OPS,

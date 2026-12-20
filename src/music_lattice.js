@@ -277,6 +277,11 @@
       requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper"],
       optional: ["dqf.kinematic_lexicon", "wire.radix5_48"],
       legacyAlias: "music",
+      doc: {
+        summary: "Micro-Orbit zero-float harmonic lattice, 14-step integer cents, S20 plucked waveguide & AMMANN_239 rhombic drum.",
+        in: "[a, b] pitch coordinate or 7,801-stem Rosetta passage",
+        out: "Otonal/Utonal ratio + centsTenths, 48 kHz int24 stereo PCM, and zero-letter ZLQ-12 motif packet"
+      },
       datum: function () { return [0, 0]; },
       create: function (ports) {
         var z2Ops = ports["z2.p0_quadrature"].ops;
@@ -816,6 +821,11 @@
       id: "dqf.chord_progression",
       requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.music_lattice"],
       legacyAlias: "progression",
+      doc: {
+        summary: "Meso-Orbit single-coordinate Z[sqrt(2)] L02 Major/Minor/Dom7 progression codec & parsimonious voice-leader.",
+        in: "[A_c, B_c] progression coordinate in Z[sqrt(2)]",
+        out: "L02 functional chord tape (4:5:6 Major, 10:12:15 Minor, 4:5:6:7 V7, I vs i) & [tonic, 2*tonic) voice-led PCM"
+      },
       datum: function () { return [0, 0]; },
       create: function (ports) {
         var l02Port = ports["dqf.l02_tape"];
@@ -1166,6 +1176,11 @@
       id: "dqf.orbital_song",
       requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.music_lattice", "dqf.chord_progression"],
       legacyAlias: "orbitalSong",
+      doc: {
+        summary: "Macro-Orbit 4-section recursive song compiler (Verse -> Conj Chorus + Harp -> *(1,1) Bridge -> Home Coda).",
+        in: "{ songIds, progSeed, durationSec, bridgeMode, useLrad } orbital song spec",
+        out: "4-section chord-transposed motif plan, zero-letter ZLQ-12 score & 4-track 48 kHz stereo int24 mix"
+      },
       datum: function () { return [0, 0]; },
       create: function (ports) {
         var z2Ops = ports["z2.p0_quadrature"].ops;

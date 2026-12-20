@@ -423,6 +423,11 @@
       id: "dqf.problem_solver",
       requires: ["z2.p0_quadrature"],
       optional: ["dqf.domain_skin", "dqf.wire_ecc", "wire.radix5_48"],
+      doc: {
+        summary: "Dual-Thread Inversion (3:2 -> 4:3) 4-pin kinematic force extractor, 4142 bps DropGate & L12 T0..T3 solver.",
+        in: "{ drive, barrier, coupling, returnGround, clash180 } 4-pin spec (or English problem text)",
+        out: "48-bit 0xR5 force frame & 7-skin L12 T0..T3 engineering prescription"
+      },
       datum: function () { return [0, 0]; },
       create: function (ports) {
         z2Ops = ports["z2.p0_quadrature"].ops;

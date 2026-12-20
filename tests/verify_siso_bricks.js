@@ -181,6 +181,11 @@ const regData = DFull.registerData({ id: "test.static_pack", tag16: 0x1234, valu
 assert(regData.tag16 === 0x1234 && DFull.getData("test.static_pack").origin[0] === 0, "registerData failed");
 const regApp = DFull.registerApp({
   id: "app.test_datum",
+  doc: {
+    summary: "Headless datum-grounding test cartridge.",
+    in: "seed coordinate",
+    out: "#@(0,0) reset verification"
+  },
   datum: () => ({ a: 0, b: 0, tab: "transducer" }),
   init: (app) => { app.state.a = 17; app.state.b = 4; },
   verify: (app) => app.datum().a === 0 && app.datum().b === 0
@@ -188,6 +193,22 @@ const regApp = DFull.registerApp({
 assert(regApp.state.a === 17 && regApp.verify().allOk, "registerApp init/verify failed");
 regApp.resetDatum();
 assert(regApp.state.a === 0 && regApp.state.b === 0, "registerApp resetDatum() #@(0,0) ground reset failed");
+
+// Verify self-contained brick & app pinouts via DQF.describe() & DQF.catalog() (0 undocumented bricks allowed)
+const liveCat = DFull.catalog();
+assert(liveCat.bricks.length >= 30 && liveCat.apps.length >= 1, "DQF.catalog() count mismatch");
+for (const bDesc of liveCat.bricks) {
+  assert(
+    bDesc.doc && bDesc.doc.summary.length > 10 && bDesc.doc.in.length > 2 && bDesc.doc.out.length > 2,
+    "Missing self-contained doc pinout on SISO brick: " + bDesc.id
+  );
+}
+for (const aDesc of liveCat.apps) {
+  assert(
+    aDesc.doc && aDesc.doc.summary.length > 10 && aDesc.doc.in.length > 2 && aDesc.doc.out.length > 2,
+    "Missing self-contained doc pinout on app cartridge: " + aDesc.id
+  );
+}
 
 // Verify @dqf/problem-solver <-> 48-bit 0xR5 FermatECC16 composite DQF.pipe bijection & worker serialization
 const solverR5Pipe = DFull.pipe("test.solver_r5_pipe", [

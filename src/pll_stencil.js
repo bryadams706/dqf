@@ -202,6 +202,11 @@
       id: "dqf.s20_damper",
       requires: ["z2.p0_quadrature"],
       optional: ["zint.uleb128"],
+      doc: {
+        summary: "Bennett-reversible S20 24-bit bounded 8-tap Z[sqrt(2)] FIR damper, 135 deg watchdog & 16-state stencil.",
+        in: "{ dc: [a, b], ring: int[8], cursor: 0..7, nextBit: -1|0|1 }",
+        out: "updated S20 sliding-window damper state (<= 8,388,607 int24 peak, 0-bit stepRev drift)"
+      },
       datum: function () { return [0, 0]; },
       create: function (ports) {
         z2Ops = ports["z2.p0_quadrature"].ops;

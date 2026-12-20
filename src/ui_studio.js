@@ -2169,6 +2169,11 @@
     // Register a deterministic SISO verification brick for UI Q64 trig, spring physics & RFC-4180 CSV/TSV
     var uiMathBrick = {
       id: "dqf.ui_q64_trig",
+      doc: {
+        summary: "256-step discrete quarter-wave integer sine/cosine rotor (HELIX_SIN_Q64), 3D projector & over-center spring stepper.",
+        in: "0..255 discrete angle tick",
+        out: "90 deg stepped discrete angle ((ang +/- 64) & 255) & scale-1024 integer projection"
+      },
       stepFwd: function (ang) { return (ang + 64) & 255; },
       stepRev: function (ang) { return (ang - 64) & 255; },
       verify: function () {

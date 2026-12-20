@@ -463,6 +463,11 @@
 
     var skinBrick = {
       id: "dqf.domain_skin",
+      doc: {
+        summary: "644-coordinate bijective 7-skin audience vocabulary translator (simple, mech, ece, cs, chem, nt, rosetta).",
+        in: "{ skin, op, subRole } or canonical data-dqf-term identifier",
+        out: "target-discipline terminology label (with allowedSkins front-door lock)"
+      },
       SKIN_ORDER: SKIN_ORDER,
       SKIN_META: SKIN_META,
       OP_SYMBOLS: OP_SYMBOLS,

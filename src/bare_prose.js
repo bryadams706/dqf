@@ -2367,6 +2367,11 @@
 
     var bareProseBrick = {
       id: "dqf.bare_prose",
+      doc: {
+        summary: "Zero-echo Bare (-7,5)% kinematic narrative & 10-profile conjugate *(2,-1)\\ Domain/Genre prose synthesizer.",
+        in: "15-opcode kinematic token stream (or raw passage)",
+        out: "zero-echo Vessel A..D narrative prose & re-skinned domain/genre sentences"
+      },
       CIRCUITS: CIRCUITS,
       VESSELS: VESSELS,
       TERMINALS: TERMINALS,

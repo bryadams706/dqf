@@ -4,14 +4,16 @@
 *.gslides
 *.gdraw
 
-# Python bytecode & caches
+# Python bytecode & local sync caches
 __pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
+.cache/
 
 # Historical archives & pre-edit snapshots (kept on Drive, excluded from active Git tree)
 archive/
+research_private/
 
 # Private USPTO payment receipt containing home street address / card digits (kept on Drive, never pushed to public Git)
 patent/*Payment_Receipt*.pdf

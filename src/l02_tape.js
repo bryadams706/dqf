@@ -574,6 +574,11 @@
       requires: [],
       optional: ["zint.uleb128"],
       legacyAlias: "l02",
+      doc: {
+        summary: "Bidirectional L02 (P0..P7) Syracuse contraction codec & S38 division-free preimage stepper.",
+        in: "[a, b] coordinate in Z[sqrt(2)]",
+        out: "number[] P0..P7 opcode tape to #@(0,0) (decode replays exact [a, b] from origin)"
+      },
       datum: function () { return [0, 0]; },
       create: function (ports) {
         zintPortResolver = ports.optional;
