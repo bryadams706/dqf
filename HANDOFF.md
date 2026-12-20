@@ -15,12 +15,12 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ## PC / Mobile Sync Status
 
 ### Open Pull Requests
-- **PR #14 (`feat/music-lab-cartridge`)** — `@dqf/music-lattice` (`src/music_lattice.js` Brick 6A: `dqf.music_lattice` + `dqf.orbital_song`), `host.pcm_int24` active-source playback & `signed_gap` `0xR5` wire healing, 4-channel 6-tab **DQF Music Lab 2.2** (`web/dqf_music_lab.html` + 3rd hot-swappable cartridge in `web/dqf_deck.html`), and missing companion HTML uploads to Google Drive `DQF - Mobile HTML`.
+- **PR #15 (`feat/recursive-chord-song-engine`)** — 3-Tier Recursive `Phrase < Chord Progression < Full Song` Engine (`dqf.chord_progression` + upgraded `dqf.orbital_song` in `src/music_lattice.js`, `30/30` core SISO bricks PASS, single-coordinate `L02` Meso-Orbit Major/Minor/Barbershop-Dom7 functional progressions with automatic `[tonic, 2*tonic)` parsimonious voice-leading, 4-section recursive progression modulation `Verse -> Conj Chorus + Harp -> *(1,1) Bridge -> Coda`, and upgraded Tab 6 studio in `dqf_music_lab.html` + `dqf_deck.html`).
 
 ### Google Drive `DQF - Mobile HTML` (`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`)
 - Synced & verified (`CORE+UI STRICT` `0` violations):
-  - `dqf_deck.html` (`1,230,433 B`, Unified SISO Cartridge Deck mounting `app.rosetta_solver` + `app.music_lab` + `app.ui_playground` over a single shared Base `_` kernel + single `147 KB` `#5B91` Master Lexicon Atlas with `< 5 ms` `Alt+C` / pill `<template>` hot-swap and `0` listener/style leaks)
-  - `dqf_music_lab.html` (`779,344 B`, 6-tab 4-part modular Zero-Float `48 kHz` Stereo `int24` Harmonic Lattice, 8-Keystone Vernier Drum, `L_rad` Groove & `0xR5` Wire Healer, `AMMANN_239` Rhombic Drum, `7,801`-Stem Rosetta Motif Score & 6-Song `L01` Orbital Song Studio)
+  - `dqf_deck.html` (`1,253,984 B`, Unified SISO Cartridge Deck mounting `app.rosetta_solver` + `app.music_lab` + `app.ui_playground` over a single shared Base `_` kernel + single `147 KB` `#5B91` Master Lexicon Atlas with `< 5 ms` `Alt+C` / pill `<template>` hot-swap and `0` listener/style leaks)
+  - `dqf_music_lab.html` (`802,892 B`, 6-tab 4-part modular Zero-Float `48 kHz` Stereo `int24` Harmonic Lattice, 8-Keystone Vernier Drum, `L_rad` Groove & `0xR5` Wire Healer, `AMMANN_239` Rhombic Drum, `7,801`-Stem Rosetta Motif Score & 3-Tier Recursive `Phrase < Chord Progression < Full Song` Studio)
   - `an01_z2_dsp_datapath.html` (`144,820 B`)
   - `an02_z2_rollback_physics.html` (`216,881 B`)
   - `an03_z2_special_form_primes.html` (`283,715 B`)
@@ -34,6 +34,12 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ---
 
 ## Session Log
+
+### 2026-12-19 (Late Night 5) — 3-Tier Recursive `Phrase < Chord Progression < Full Song` Engine (`dqf.chord_progression` + `dqf.orbital_song`)
+- **Discovered & Built `dqf.chord_progression` (`src/music_lattice.js`, `30/30` Core SISO Bricks PASS, `SISO-Seams == 0`):**
+  - Proved empirically that unwinding a single `Z[sqrt(2)]` coordinate `(A_c, B_c)` down `L02`—interpreting Otonal states (`A*B > 0`) as Just Major `4:5:6` triads, Utonal states (`A*B < 0`) as Just Minor `10:12:15` triads, pre-tonic `V` as Septimal Barbershop `4:5:6:7` `V7`, and Major `I == (+1,+1)` vs. Minor `i == (+1,-1)` tonics—yields iconic functional chord progressions (`(-3,10) -> vi → IV → V7 → i`, `(17,12) -> #IV° → IV → V7 → I`, `(-4,9) -> ii → bVII → IV → V7 → i`, `(-10,-3) -> VI → bIII → iv → I`) with automatic `[tonic, 2*tonic)` parsimonious voice-leading.
+- **Upgraded `dqf.orbital_song` & Tab 6 Studio (`dqf_music_lab.html` & `dqf_deck.html`):**
+  - Applied `Z[sqrt(2)]` operators recursively to the **Progression Seed itself** across 4 `L01` song sections (`I. Verse` home progression → `II. Chorus` Galois `Conj(A_c,-B_c)` modulation + shimmering harp arpeggios → `III. Bridge` `*(1,1)` Pell climax → `IV. Coda` home resolution), transposed recurring `Phi_s`/`Psi_d` thematic motifs onto each active chord root, added the interactive Tier-2 Chord Progression Explorer + 4-track mixer (`Lead Motif`, `Voice-Led Chords & Harp`, `Walking Bass`, `AMMANN_239 Groove`), verified all `12/12` `file://` apps in Chrome 159 (`390x844` & `1280x800`), and synced `dqf_music_lab.html` + `dqf_deck.html` to Google Drive `DQF - Mobile HTML`.
 
 ### 2026-12-19 (Late Night 4) — `@dqf/music-lattice` (Brick 6A), 6-Tab `DQF Music Lab 2.2` Cartridge (`dqf_music_lab.html` + 3-App `dqf_deck.html`) & Mobile Companion Sync
 - **Built `@dqf/music-lattice` (`src/music_lattice.js`, Brick 6A — `dqf.music_lattice` + `dqf.orbital_song`, `29/29` Core SISO Bricks PASS, `SISO-Seams == 0`):**
