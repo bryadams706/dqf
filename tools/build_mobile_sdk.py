@@ -114,7 +114,7 @@ def build_readme_md(brick_count: int, app_count: int) -> str:
             f"| `02_DQF_Live_SISO_Catalog_and_UI_API.md` | **Live machine-extracted API contract**: all `{brick_count}` `DQF.defineBrick` SISO ports (`requires`, `optional`, `.ops`, `in`/`out`), all `{app_count}` `DQF.registerApp` cartridges, exact `DQF.ui.*` `assertKnownKeys` option whitelists, and `workbench.css` CSS tokens & responsive view-tier classes. |",
             "| `03_DQF_4Channel_Cartridge_Template.md` | Copy-pasteable 4-channel (`template.html`, `data.js`, `view.html`, `controller.js`) starter blueprint for creating or extending a DQF Studio cartridge that compiles to both standalone `file://` `.html` and the unified `dqf_deck.html` shell. |",
             "| `04_Source_Rosetta_Studio.txt` | Kernel-free 4-channel canonical source of **DQF Rosetta Studio** (`rosetta_solver`). |",
-            "| `05_Source_Music_Lab_2_3.txt` | Kernel-free 4-channel canonical source of **DQF Music Lab 2.3** (`dqf_music_lab`, plus `src/music_lattice.js` summary). |",
+            "| `05_Source_Music_Lab_2_3.txt` | Kernel-free 4-channel canonical source of **DQF Music Lab 2.4** (`dqf_music_lab`, plus `src/music_lattice.js`). |",
             "| `06_Source_UI_Playground.txt` | Kernel-free 4-channel canonical source of **DQF UI & Control Playground** (`dqf_ui_playground`). |",
             "",
             "*(Compiled single-file `.html` deliverables ready to open on mobile live in sibling Google Drive folder **`DQF - Mobile HTML`** `1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`.)*",
@@ -502,7 +502,7 @@ def build_and_sync_mobile_sdk(
         ),
         (
             "05_Source_Music_Lab_2_3.txt",
-            "DQF Music Lab 2.3 (app.music_lab + src/music_lattice.js)",
+            "DQF Music Lab 2.4 (app.music_lab + src/music_lattice.js)",
             "web_vault/templates/music_lab.template.html",
             "apps/music_lab",
             ["src/music_lattice.js"],

@@ -474,3 +474,30 @@ button.motif-tok.active-tok { box-shadow:0 0 0 2px var(--amber); border-color:va
   position:absolute; top:0; bottom:0; width:3px; background:#ffffff;
   box-shadow:0 0 8px #fbbf24; pointer-events:none; left:0%;
 }
+.pocket-strip { display:grid; grid-template-columns:repeat(8, 1fr); gap:4px; }
+button.pocket-step {
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  padding:4px 2px; border-radius:7px; border:1px solid var(--border);
+  background:var(--deep); color:var(--muted); font-size:10px; font-weight:700; min-height:32px;
+}
+button.pocket-step.on {
+  background:#34d39926; border-color:var(--emerald); color:var(--emerald);
+  box-shadow:inset 0 -2px 0 var(--emerald);
+}
+button.pocket-step.accent {
+  background:#fbbf2426; border-color:var(--amber); color:var(--amber);
+  box-shadow:inset 0 -2px 0 var(--amber);
+}
+.scale-pill-bar { display:flex; flex-wrap:wrap; gap:5px; }
+button.scale-pill {
+  display:inline-flex; align-items:center; gap:5px; padding:4px 8px; border-radius:7px;
+  border:1px solid #22d3ee66; background:#22d3ee17; color:var(--cyan); font-size:11px; font-weight:700;
+}
+button.scale-pill.playing { border-color:var(--amber); background:#fbbf2433; color:var(--strong); }
+.vis-seg { display:inline-flex; border:1px solid var(--border); border-radius:7px; overflow:hidden; background:var(--deep); }
+button.vis-pill {
+  padding:3px 8px; border:0; border-right:1px solid var(--border); background:transparent;
+  color:var(--muted); font-size:10px; font-weight:700;
+}
+button.vis-pill:last-child { border-right:0; }
+button.vis-pill.active { background:#22d3ee29; color:var(--cyan); }

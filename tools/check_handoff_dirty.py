@@ -27,6 +27,7 @@ from typing import Any, Dict, List, Tuple
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 STATE_FILE = REPO_ROOT / ".cache" / "handoff_dirty_state.json"
 DEFAULT_HANDOFF_FOLDER_ID = "11ykr1Nb2A1zSutD-EjCH5YtmIuEtzn_M"
+DEFAULT_INGEST_FOLDER_ID = "1yfzKtzowFqctaY0o3R9XQz_2tY763Gra"
 DEFAULT_TODO_DOC_ID = "1OIMwSJONV6F2LoWAf25h6unkwQ4bem1y3A0j8u8RcPg"
 
 
@@ -76,46 +77,53 @@ def fetch_doc_hash(doc_id: str) -> str:
 
 def fetch_folder_items_best_effort(
     folder_id: str,
+    ingest_folder_id: str,
     prev_items: List[Dict[str, str]],
 ) -> Tuple[List[Dict[str, str]], str, bool]:
     gdrive_bin = resolve_cli("gdrive")
-    proc = subprocess.run(
-        [gdrive_bin, "readonly", "ls", folder_id, "--json"],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-    )
-    if proc.returncode != 0:
-        # Gracefully survive shared-project drive.googleapis.com 403 rateLimitExceeded bursts
-        newest_prev = ""
-        for r in prev_items:
-            m = str(r.get("modifiedTime") or "")
-            if m > newest_prev:
-                newest_prev = m
-        return prev_items, newest_prev, False
+    watch_folders: List[Tuple[str, str]] = [("", folder_id)]
+    if ingest_folder_id and ingest_folder_id != folder_id:
+        watch_folders.append(("Ingest/", ingest_folder_id))
 
-    parsed = json.loads((proc.stdout or "").strip() or "[]")
     items: List[Dict[str, str]] = []
     newest_mod = ""
-    if isinstance(parsed, list):
-        for entry in parsed:
-            if not isinstance(entry, dict):
-                continue
-            name = str(entry.get("name") or "")
-            # Exclude antigravity-todo.md's Drive modifiedTime here because docHash tracks its exact content+comments
-            if str(entry.get("id") or "") == DEFAULT_TODO_DOC_ID:
-                continue
-            rec = {
-                "id": str(entry.get("id") or ""),
-                "name": name,
-                "modifiedTime": str(entry.get("modifiedTime") or ""),
-                "size": str(entry.get("size") or ""),
-            }
-            if rec["modifiedTime"] > newest_mod:
-                newest_mod = rec["modifiedTime"]
-            items.append(rec)
+    for prefix, fid in watch_folders:
+        proc = subprocess.run(
+            [gdrive_bin, "readonly", "ls", fid, "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        if proc.returncode != 0:
+            # Gracefully survive shared-project drive.googleapis.com 403 rateLimitExceeded bursts
+            newest_prev = ""
+            for r in prev_items:
+                m = str(r.get("modifiedTime") or "")
+                if m > newest_prev:
+                    newest_prev = m
+            return prev_items, newest_prev, False
+
+        parsed = json.loads((proc.stdout or "").strip() or "[]")
+        if isinstance(parsed, list):
+            for entry in parsed:
+                if not isinstance(entry, dict):
+                    continue
+                eid = str(entry.get("id") or "")
+                # Exclude antigravity-todo.md's Drive modifiedTime here because docHash tracks its exact content+comments
+                if eid == DEFAULT_TODO_DOC_ID:
+                    continue
+                name = prefix + str(entry.get("name") or "")
+                rec = {
+                    "id": eid,
+                    "name": name,
+                    "modifiedTime": str(entry.get("modifiedTime") or ""),
+                    "size": str(entry.get("size") or ""),
+                }
+                if rec["modifiedTime"] > newest_mod:
+                    newest_mod = rec["modifiedTime"]
+                items.append(rec)
 
     items.sort(key=lambda r: (r["id"], r["name"]))
     return items, newest_mod, True
@@ -124,6 +132,7 @@ def fetch_folder_items_best_effort(
 def main(argv: List[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check or commit dirty-bit state for Antigravity Handoff.")
     parser.add_argument("--folder-id", type=str, default=DEFAULT_HANDOFF_FOLDER_ID)
+    parser.add_argument("--ingest-folder-id", type=str, default=DEFAULT_INGEST_FOLDER_ID)
     parser.add_argument("--doc-id", type=str, default=DEFAULT_TODO_DOC_ID)
     parser.add_argument("--commit", action="store_true", help="Record current Doc + folder snapshot as clean")
     parser.add_argument("--force-dirty", action="store_true", help="Report dirty=true regardless of cached hash")
@@ -133,7 +142,11 @@ def main(argv: List[str] | None = None) -> int:
     prev_items = prev.get("otherItems") if isinstance(prev.get("otherItems"), list) else []
 
     doc_sha = fetch_doc_hash(args.doc_id)
-    other_items, newest_other_mod, drive_ls_ok = fetch_folder_items_best_effort(args.folder_id, prev_items)
+    other_items, newest_other_mod, drive_ls_ok = fetch_folder_items_best_effort(
+        args.folder_id,
+        args.ingest_folder_id,
+        prev_items,
+    )
     combined = json.dumps({"docSha256": doc_sha, "otherItems": other_items}, sort_keys=True)
     digest = hashlib.sha256(combined.encode("utf-8")).hexdigest()
 
