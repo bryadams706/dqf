@@ -1887,15 +1887,58 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_z2_alu: install_z2_alu };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/prng_weyl.js (5519 B) */
+/* @dqf-brick src/prng_weyl.js (8668 B) */
 (function initDqfPrngWeylModule(root) {
 "use strict";
 function install_prng_weyl(DQF) {
-var DEFAULT_SEED_U32 = 2654435769; // 0x9E3779B9 (Golden/Weyl odd 32-bit constant)
+var DEFAULT_SEED_U32 = 2654435769; // 0x9E3779B9 (Golden/Weyl odd 32-bit constant, gcd(2^32) == 1)
+var MIX_M1 = 2146121005;           // 0x7FEB352D (Prospector low-bias odd 32-bit multiplier 1)
+var MIX_M2 = 2221713035;           // 0x846CA68B (Prospector low-bias odd 32-bit multiplier 2)
 var WEYL_MOD = 2378;               // Pell denominator P_7 * 2 == 2378
 var WEYL_STEP = 985;               // Pell denominator P_6 == 985 (gcd(985, 2378) == 1)
 var WEYL_OFFSET = 408;             // Pell denominator P_5 == 408
 var COPRIME_STRIDES = [17, 7, 11, 13, 19, 23, 29, 31, 1];
+function invOdd32(mOdd) {
+var m = (mOdd | 1) >>> 0;
+var inv = m;
+for (var i = 0; i < 4; i++) {
+inv = Math.imul(inv, (2 - Math.imul(m, inv)) | 0) >>> 0;
+}
+return inv >>> 0;
+}
+var INV_MIX_M1 = invOdd32(MIX_M1);
+var INV_MIX_M2 = invOdd32(MIX_M2);
+function mixU32(u32In) {
+var x = (u32In >>> 0);
+x = (x ^ (x >>> 16)) >>> 0;
+x = Math.imul(x, MIX_M1) >>> 0;
+x = (x ^ (x >>> 15)) >>> 0;
+x = Math.imul(x, MIX_M2) >>> 0;
+x = (x ^ (x >>> 16)) >>> 0;
+return x >>> 0;
+}
+function unmixU32(u32In) {
+var y = (u32In >>> 0);
+y = (y ^ (y >>> 16)) >>> 0;
+y = Math.imul(y, INV_MIX_M2) >>> 0;
+y = (y ^ (y >>> 15) ^ (y >>> 30)) >>> 0;
+y = Math.imul(y, INV_MIX_M1) >>> 0;
+y = (y ^ (y >>> 16)) >>> 0;
+return y >>> 0;
+}
+function stepWeylFwd(stateU32) {
+return ((stateU32 >>> 0) + DEFAULT_SEED_U32) >>> 0;
+}
+function stepWeylRev(stateU32) {
+return ((stateU32 >>> 0) - DEFAULT_SEED_U32) >>> 0;
+}
+function seekWeyl(seedU32, deltaSteps) {
+return ((seedU32 >>> 0) + Math.imul(Math.trunc(deltaSteps || 0), DEFAULT_SEED_U32)) >>> 0;
+}
+function drawMixed(stateU32) {
+var nxt = stepWeylFwd(stateU32);
+return { state: nxt, value: mixU32(nxt) };
+}
 function cleanZero(x) { return x === 0 ? 0 : x; }
 function gcdInt(aIn, bIn) {
 var a = Math.abs(Math.trunc(aIn));
@@ -2019,6 +2062,48 @@ seen[idx] = 1;
 }
 }
 }
+if ((Math.imul(MIX_M1, INV_MIX_M1) >>> 0) !== 1 || (Math.imul(MIX_M2, INV_MIX_M2) >>> 0) !== 1) return false;
+if (stepWeylFwd(0) === stepWeylFwd(DEFAULT_SEED_U32)) return false;
+var fullEdges = [0, 1, 2, DEFAULT_SEED_U32, 2147483648, 4294967295];
+for (var fe = 0; fe < fullEdges.length; fe++) {
+var v0 = fullEdges[fe] >>> 0;
+if (unmixU32(mixU32(v0)) !== v0 || mixU32(unmixU32(v0)) !== v0) return false;
+if (stepWeylRev(stepWeylFwd(v0)) !== v0 || stepWeylFwd(stepWeylRev(v0)) !== v0) return false;
+}
+var skSeed = 17777;
+var skCur = skSeed;
+for (var sk = 0; sk < 37; sk++) skCur = stepWeylFwd(skCur);
+if (seekWeyl(skSeed, 37) !== skCur || seekWeyl(skCur, -37) !== skSeed) return false;
+var avFlips = 0;
+var avBase = 1513922103;
+for (var av = 0; av < 512; av++) {
+avBase = stepWeylFwd(avBase);
+var yA = mixU32(avBase);
+var yB = mixU32((avBase ^ (1 << (av & 31))) >>> 0);
+var dBits = (yA ^ yB) >>> 0;
+while (dBits !== 0) { dBits = (dBits & (dBits - 1)) >>> 0; avFlips++; }
+}
+if (avFlips < 7168 || avFlips > 9216) return false;
+var planeOnes = new Int32Array(32);
+var buck16 = new Int32Array(16);
+var stDraw = 0;
+for (var dr = 0; dr < 4096; dr++) {
+stDraw = stepWeylFwd(stDraw);
+var val = mixU32(stDraw);
+buck16[(val >>> 28) & 15]++;
+for (var bp = 0; bp < 32; bp++) {
+if ((val >>> bp) & 1) planeOnes[bp]++;
+}
+}
+for (var bpChk = 0; bpChk < 32; bpChk++) {
+if (planeOnes[bpChk] < 1850 || planeOnes[bpChk] > 2246) return false;
+}
+var chiSqNum = 0;
+for (var bk = 0; bk < 16; bk++) {
+var diffB = buck16[bk] - 256;
+chiSqNum += diffB * diffB;
+}
+if (chiSqNum > 36 * 256) return false;
 return true;
 }
 var prngOps = {
@@ -2027,6 +2112,12 @@ AMMANN_LEN: 239,
 WEYL_MOD: WEYL_MOD,
 AMMANN_239: AMMANN_239,
 buildAmmannWord: buildAmmannWord,
+mixU32: mixU32,
+unmixU32: unmixU32,
+stepWeylFwd: stepWeylFwd,
+stepWeylRev: stepWeylRev,
+seekWeyl: seekWeyl,
+drawMixed: drawMixed,
 weyl2378: weyl2378,
 ammannStep: ammannStep,
 pickDisjoint: pickDisjoint,
@@ -2054,6 +2145,12 @@ stepFwd: stepFwd,
 stepRev: stepRev,
 encode: stepFwd,
 decode: stepRev,
+mixU32: mixU32,
+unmixU32: unmixU32,
+stepWeylFwd: stepWeylFwd,
+stepWeylRev: stepWeylRev,
+seekWeyl: seekWeyl,
+drawMixed: drawMixed,
 weyl2378: weyl2378,
 ammannStep: ammannStep,
 pickDisjoint: pickDisjoint,
@@ -13843,7 +13940,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_agent_link: install_agent_link };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_lattice.js (119251 B) */
+/* @dqf-brick src/music_lattice.js (129649 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -14073,9 +14170,146 @@ var d1 = toNum53(dcPair[1]);
 var num = d0 * PELL_SQ2_DEN + d1 * PELL_SQ2_NUM;
 return Math.trunc((num * sc) / PELL_SQ2_DEN);
 }
+var dspFilterBrick = DQF.defineBrick({
+id: "dqf.dsp_filter",
+requires: [],
+legacyAlias: "dspFilter",
+doc: {
+summary: "Zero-float integer 2-pole State-Variable Filter (clamped fQ10 in [8..420]), Q18 DC blocker, Q14 exponential envelope stepper & soft-knee int24 master bus limiter.",
+in: "{ sig, fQ10, qQ10, envMul14, state } or stereo Int32Array mix buffers [mixL, mixR, gainBps]",
+out: "{ state, receipt, low, band, high, ac, env14 } reversible DSP frame or soft-knee limited int24 master peak"
+},
+datum: function () { return { bp: 0, lp: 0, dcAcc: 0, env14: 16384 }; },
+create: function () {
+function clampInt(v, lo, hi) {
+var n = Math.trunc(v);
+return n < lo ? lo : (n > hi ? hi : n);
+}
+function stepSvfQ10(sigIn, stObj, fQ10In, qQ10In) {
+var sig = Math.trunc(sigIn || 0);
+var fQ10 = clampInt(fQ10In || 128, 8, 420);
+var qQ10 = clampInt(qQ10In || 380, 256, 900);
+var bp0 = Math.trunc(stObj.bp || 0);
+var lp0 = Math.trunc(stObj.lp || 0);
+var hp = sig - lp0 - ((qQ10 * bp0) >> 10);
+var bp1 = clampInt(bp0 + ((fQ10 * hp) >> 10), -4096, 4096);
+var lp1 = clampInt(lp0 + ((fQ10 * bp1) >> 10), -4096, 4096);
+stObj.hp = cleanZero(hp);
+stObj.bp = cleanZero(bp1);
+stObj.lp = cleanZero(lp1);
+return stObj;
+}
+function stepDcBlockQ18(sigIn, accIn) {
+var sig = Math.trunc(sigIn || 0);
+var acc = Math.trunc(accIn || 0);
+var qDc = Math.trunc(acc / 256);
+var nextAcc = acc + (sig - qDc);
+return [cleanZero(sig - qDc), cleanZero(nextAcc)];
+}
+function stepEnvQ14(env14In, mul14In) {
+return cleanZero((Math.trunc(env14In) * Math.trunc(mul14In)) >> 14);
+}
+function finalizeMasterBusInt24(mixL, mixR, gainBps) {
+var len = mixL.length;
+var gBps = clampInt(gainBps || 7800, 500, 9900);
+var knee = 5200000;
+var peak = 0;
+for (var i = 0; i < len; i++) {
+var vL = mixL[i], vR = mixR[i];
+var aL = Math.abs(vL), aR = Math.abs(vR);
+if (aL > knee) {
+var exL = aL - knee;
+var compL = knee + Math.trunc((exL * 3100000) / (3100000 + exL));
+vL = vL < 0 ? -compL : compL;
+mixL[i] = vL;
+aL = compL;
+}
+if (aR > knee) {
+var exR = aR - knee;
+var compR = knee + Math.trunc((exR * 3100000) / (3100000 + exR));
+vR = vR < 0 ? -compR : compR;
+mixR[i] = vR;
+aR = compR;
+}
+if (aL > peak) peak = aL;
+if (aR > peak) peak = aR;
+}
+var targetPeak = Math.trunc((INT24_MAX * gBps) / 10000);
+if (peak > 0) {
+for (var n = 0; n < len; n++) {
+mixL[n] = Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((mixL[n] * targetPeak) / peak)));
+mixR[n] = Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((mixR[n] * targetPeak) / peak)));
+}
+peak = targetPeak;
+}
+return cleanZero(peak);
+}
+function stepFilterFwd(pkt) {
+var p = pkt || {};
+var prev = p.state || { bp: 0, lp: 0, dcAcc: 0, env14: 16384 };
+var receipt = { bp: prev.bp || 0, lp: prev.lp || 0, dcAcc: prev.dcAcc || 0, env14: prev.env14 === undefined ? 16384 : prev.env14 };
+var svf = { bp: receipt.bp, lp: receipt.lp, hp: 0 };
+stepSvfQ10(p.sig || 0, svf, p.fQ10 || 180, p.qQ10 || 360);
+var dcRes = stepDcBlockQ18(svf.lp, receipt.dcAcc);
+var nextEnv = stepEnvQ14(receipt.env14, p.envMul14 === undefined ? 16368 : p.envMul14);
+var nextState = { bp: svf.bp, lp: svf.lp, dcAcc: dcRes[1], env14: nextEnv };
+return {
+state: nextState,
+receipt: receipt,
+low: svf.lp,
+band: svf.bp,
+high: svf.hp,
+ac: dcRes[0],
+env14: nextEnv
+};
+}
+function stepFilterRev(bundle) {
+var rc = (bundle && bundle.receipt) ? bundle.receipt : { bp: 0, lp: 0, dcAcc: 0, env14: 16384 };
+return { bp: cleanZero(rc.bp), lp: cleanZero(rc.lp), dcAcc: cleanZero(rc.dcAcc), env14: cleanZero(rc.env14) };
+}
+return {
+stepFwd: stepFilterFwd,
+stepRev: stepFilterRev,
+ops: {
+stepSvfQ10: stepSvfQ10,
+stepDcBlockQ18: stepDcBlockQ18,
+stepEnvQ14: stepEnvQ14,
+finalizeMasterBusInt24: finalizeMasterBusInt24
+},
+verify: function () {
+var zOut = stepFilterFwd({ sig: 0, fQ10: 240, qQ10: 320, envMul14: 16384, state: { bp: 0, lp: 0, dcAcc: 0, env14: 16384 } });
+if (zOut.low !== 0 || zOut.band !== 0 || zOut.high !== 0 || zOut.ac !== 0) return false;
+var cur = { bp: 0, lp: 0, dcAcc: 0, env14: 16384 };
+var f1 = stepFilterFwd({ sig: 512, fQ10: 340, qQ10: 320, envMul14: 16320, state: cur });
+var rev = stepFilterRev(f1);
+if (rev.bp !== 0 || rev.lp !== 0 || rev.dcAcc !== 0 || rev.env14 !== 16384) return false;
+var st = { bp: 0, lp: 0, hp: 0 };
+for (var i = 0; i < 2048; i++) {
+stepSvfQ10(((i & 15) < 8) ? 900 : -900, st, 999, 100); // verifies [8..420] & [256..900] safety clamps
+if (Math.abs(st.bp) > 4096 || Math.abs(st.lp) > 4096) return false;
+}
+var dcAcc = 0, acOut = 400;
+for (var d = 0; d < 2048; d++) {
+var pair = stepDcBlockQ18(400, dcAcc);
+acOut = pair[0];
+dcAcc = pair[1];
+}
+if (Math.abs(acOut) > 4) return false;
+var tL = new Int32Array([0, 2400000, -9500000, 6100000]);
+var tR = new Int32Array([0, -2400000, 9100000, -5800000]);
+var pk = finalizeMasterBusInt24(tL, tR, 7800);
+if (tL[0] !== 0 || tR[0] !== 0 || pk <= 0 || pk > INT24_MAX) return false;
+for (var k = 0; k < 4; k++) {
+if (Math.abs(tL[k]) >= INT24_MAX || Math.abs(tR[k]) >= INT24_MAX) return false;
+}
+return true;
+}
+};
+}
+}, install_music_lattice);
 var musicLatticeBrick = DQF.defineBrick({
 id: "dqf.music_lattice",
-requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper"],
+requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter"],
 optional: ["dqf.kinematic_lexicon", "wire.radix5_48"],
 legacyAlias: "music",
 doc: {
@@ -14090,6 +14324,7 @@ var l02Port = ports["dqf.l02_tape"];
 var prngPort = ports["dqf.prng_weyl"];
 var prngOps = prngPort.ops;
 var s20Ops = ports["dqf.s20_damper"].ops;
+var dspOps = ports["dqf.dsp_filter"].ops;
 function encodeOrbit53(aIn, bIn) {
 var a = Math.trunc(aIn), b = Math.trunc(bIn);
 z2Ops.guardSq53(a, b);
@@ -14158,60 +14393,84 @@ var nxt = new Int32Array(256);
 stepWaveguideIntoL01(tblIn, nxt, 9920);
 return nxt;
 }
-function renderVoicesInt24(freqTenthsArr, durationMs, waveMode, gainBps, panBias) {
+function renderVoicesInt24(freqTenthsArr, durationMs, waveMode, gainBps, panBias, optArtic) {
 var nSamples = Math.max(256, Math.trunc((SAMPLE_RATE * durationMs) / 1000));
 var pcmL = new Int32Array(nSamples);
 var pcmR = new Int32Array(nSamples);
 var nV = freqTenthsArr ? freqTenthsArr.length : 0;
 if (nV === 0) return { pcmL: pcmL, pcmR: pcmR, peak: 0 };
-var isWg = (waveMode === "s20" || waveMode === "fuzz" || waveMode === "wall_fuzz" || waveMode === "chorus" || waveMode === "palm" || waveMode === "tube");
+var artic = optArtic || null;
+var slideFromT = (artic && artic.slideFromTenths > 0) ? Math.trunc(artic.slideFromTenths) : 0;
+var slideSamples = slideFromT > 0 ? Math.min(Math.trunc(nSamples / 3), Math.trunc((SAMPLE_RATE * 52) / 1000)) : 0;
+var isPalm = (waveMode === "palm");
+var isBass = (waveMode === "bass_svt");
+var isWah = (waveMode === "wah");
+var isFuzz = (waveMode === "fuzz");
 var isWallFuzz = (waveMode === "wall_fuzz");
-var isStereoDetune = (waveMode === "chorus" || waveMode === "detune_saw" || isWallFuzz);
-var wgDamp = (waveMode === "palm") ? 9720 : ((waveMode === "fuzz" || isWallFuzz) ? 9945 : 9920);
+var isTube = (waveMode === "tube");
+var isHighGain = (isFuzz || isWallFuzz || isPalm || isWah);
+var isWg = (waveMode === "s20" || isHighGain || waveMode === "chorus" || isTube || isBass);
+var isStereoDetune = (waveMode === "chorus" || waveMode === "detune_saw" || isWallFuzz || isPalm);
+var wgDamp = isPalm ? 9680 : (isBass ? 9870 : (isHighGain ? 9948 : 9920));
 var phases = new Int32Array(nV);
 var phases2 = isStereoDetune ? new Int32Array(nV) : null;
 var inc = new Int32Array(nV);
+var incStart = slideSamples > 0 ? new Int32Array(nV) : null;
 var inc2 = isStereoDetune ? new Int32Array(nV) : null;
 var wgA = [], wgB = [], wgFlip = new Uint8Array(nV);
-var wgAR = isWallFuzz ? [] : null, wgBR = isWallFuzz ? [] : null, wgFlipR = isWallFuzz ? new Uint8Array(nV) : null;
+var wgAR = (isWallFuzz || isPalm) ? [] : null;
+var wgBR = (isWallFuzz || isPalm) ? [] : null;
+var wgFlipR = (isWallFuzz || isPalm) ? new Uint8Array(nV) : null;
 for (var v = 0; v < nV; v++) {
 var stepInc = Math.trunc((freqTenthsArr[v] * 16777216) / (SAMPLE_RATE * 10));
 inc[v] = stepInc;
+if (incStart) {
+var sTenths = v === 0 ? slideFromT : Math.max(80, Math.trunc((freqTenthsArr[v] * slideFromT) / Math.max(1, freqTenthsArr[0])));
+incStart[v] = Math.trunc((sTenths * 16777216) / (SAMPLE_RATE * 10));
+}
 if (isStereoDetune) {
-var fDiv = isWallFuzz ? 513 : 257;
+var fDiv = (isWallFuzz || isPalm) ? 513 : 257;
 inc2[v] = stepInc + Math.max(1, Math.trunc(stepInc / fDiv));
 phases2[v] = ((v + 1) * 3145728) & 16777215;
 }
 if (isWg) {
 wgA.push(createPluckedWaveguide256(v));
 wgB.push(new Int32Array(256));
-if (isWallFuzz) {
+if (isWallFuzz || isPalm) {
 wgAR.push(createPluckedWaveguide256(v + 5));
 wgBR.push(new Int32Array(256));
 }
 }
 }
-var atk = Math.max(24, Math.trunc((SAMPLE_RATE * (waveMode === "palm" ? 3 : 6)) / 1000));
+var atk = Math.max(16, Math.trunc((SAMPLE_RATE * (isPalm ? 2 : (isBass ? 4 : 6))) / 1000));
 var relStart = Math.trunc((nSamples * 76) / 100);
-var tailFade = Math.max(96, Math.trunc((SAMPLE_RATE * 18) / 1000));
+var tailFade = Math.max(96, Math.trunc((SAMPLE_RATE * 16) / 1000));
+var palmEnv14 = 16384;
+var pickSnap14 = 16384;
+var wahEnv14 = 16384;
+var normDiv = nV <= 1 ? 1024 : (nV === 2 ? 1448 : (nV === 3 ? 1774 : 2048));
+var preLpL = 0, preLpR = 0, dcAccL = 0, dcAccR = 0;
+var wahSvfL = { bp: 0, lp: 0, hp: 0 }, wahSvfR = { bp: 0, lp: 0, hp: 0 };
+var thBpL = 0, thLpL = 0, thBpR = 0, thLpR = 0;
+var prBpL = 0, prLpL = 0, prBpR = 0, prLpR = 0;
+var cone1L = 0, cone2L = 0, cone1R = 0, cone2R = 0;
 var firRing = new Int8Array(8);
 var firPtr = 0, dcA = 0, dcB = 0;
+var rngPick = 2271560481;
 var peak = 0;
 var panL = panBias < 0 ? 1024 : (panBias > 0 ? 780 : 960);
 var panR = panBias > 0 ? 1024 : (panBias < 0 ? 780 : 960);
+var vibDelay = Math.trunc((SAMPLE_RATE * 110) / 1000);
 for (var i = 0; i < nSamples; i++) {
 var envQ10 = 1024;
 if (i < atk) {
 envQ10 = Math.trunc((i * 1024) / atk);
-} else if (waveMode === "palm") {
-var remPm = nSamples - i;
-var linPm = Math.trunc((remPm * 1024) / Math.max(1, nSamples - atk));
-envQ10 = Math.trunc((linPm * linPm) / 1024);
+} else if (isPalm) {
+palmEnv14 = (palmEnv14 * 16354) >> 14;
+envQ10 = palmEnv14 >> 4;
 if (nSamples - i < tailFade) envQ10 = Math.trunc((envQ10 * (nSamples - i)) / tailFade);
 } else if (isWg) {
-if (nSamples - i < tailFade) {
-envQ10 = Math.trunc(((nSamples - i) * 1024) / tailFade);
-}
+if (nSamples - i < tailFade) envQ10 = Math.trunc(((nSamples - i) * 1024) / tailFade);
 } else if (waveMode === "fir8") {
 var remP = nSamples - i;
 var linP = Math.trunc((remP * 1024) / Math.max(1, nSamples - atk));
@@ -14219,17 +14478,39 @@ envQ10 = Math.trunc((linP * linP) / 1024);
 } else if (i > relStart) {
 envQ10 = Math.trunc(((nSamples - i) * 1024) / Math.max(1, nSamples - relStart));
 }
+var pickQ10 = 0;
+if ((isHighGain || isBass) && pickSnap14 > 64) {
+rngPick = prngPort.stepFwd(rngPick);
+pickQ10 = (((rngPick & 1023) - 512) * (pickSnap14 >> 4)) >> 10;
+pickSnap14 = (pickSnap14 * 16260) >> 14;
+}
+var slidePermil = 1000;
+if (slideSamples > 0 && i < slideSamples) {
+var remSl = slideSamples - i;
+var remPct = Math.trunc((remSl * 100) / slideSamples);
+slidePermil = 1000 - Math.trunc((remPct * remPct * remPct) / 1000);
+}
+var vibPpm = 0;
+if (!isPalm && !isBass && nV === 1 && i > vibDelay) {
+var vibStep = Math.trunc(((i - vibDelay) * 1408) / SAMPLE_RATE) & 255;
+vibPpm = sin256(vibStep); // +-1024 -> /131072 (~13 cents organic finger vibrato)
+}
 var sumL = 0, sumR = 0;
 for (var k = 0; k < nV; k++) {
+var curInc = inc[k];
+if (incStart && slidePermil < 1000) {
+curInc = incStart[k] + Math.trunc(((inc[k] - incStart[k]) * slidePermil) / 1000);
+}
+if (vibPpm !== 0) {
+curInc += Math.trunc((curInc * vibPpm) / 131072);
+}
 var ph24 = phases[k];
 var p14 = (ph24 >>> 10) & 16383;
 var sigL = 0, sigR = 0;
 if (isWg) {
 var curTbl = wgFlip[k] === 0 ? wgA[k] : wgB[k];
-var idxW = p14 >>> 6;
-var fracW = p14 & 63;
-var y0 = curTbl[idxW];
-var y1 = curTbl[(idxW + 1) & 255];
+var idxW = p14 >>> 6, fracW = p14 & 63;
+var y0 = curTbl[idxW], y1 = curTbl[(idxW + 1) & 255];
 sigL = y0 + Math.trunc(((y1 - y0) * fracW) / 64);
 if (waveMode === "chorus") {
 var p14b = (phases2[k] >>> 10) & 16383;
@@ -14239,7 +14520,7 @@ var detuned = b0 + Math.trunc(((b1 - b0) * fracB) / 64);
 sigR = Math.trunc((sigL * 360 + detuned * 664) / 1024);
 sigL = Math.trunc((sigL * 664 + detuned * 360) / 1024);
 phases2[k] = (phases2[k] + inc2[k]) & 16777215;
-} else if (isWallFuzz) {
+} else if (isWallFuzz || isPalm) {
 var curTblR = wgFlipR[k] === 0 ? wgAR[k] : wgBR[k];
 var p14w = (phases2[k] >>> 10) & 16383;
 var idxWR = p14w >>> 6, fracWR = p14w & 63;
@@ -14247,16 +14528,24 @@ var r0 = curTblR[idxWR], r1 = curTblR[(idxWR + 1) & 255];
 var rawR2 = r0 + Math.trunc(((r1 - r0) * fracWR) / 64);
 var biteL = sin16384((p14 * 2) & 16383);
 var biteR = sin16384((p14w * 2) & 16383);
-sigL = Math.trunc((sigL * 790 + biteL * 234) / 1024);
-sigR = Math.trunc((rawR2 * 790 + biteR * 234) / 1024);
-var nxtPh2 = phases2[k] + inc2[k];
+sigL = Math.trunc((sigL * 780 + biteL * 244) / 1024);
+sigR = Math.trunc((rawR2 * 780 + biteR * 244) / 1024);
+var curInc2 = inc2[k];
+if (incStart && slidePermil < 1000) {
+curInc2 = curInc + Math.max(1, Math.trunc(curInc / 513));
+}
+var nxtPh2 = phases2[k] + curInc2;
 if (nxtPh2 >= 16777216) {
 if (wgFlipR[k] === 0) { stepWaveguideIntoL01(wgAR[k], wgBR[k], wgDamp); wgFlipR[k] = 1; }
 else { stepWaveguideIntoL01(wgBR[k], wgAR[k], wgDamp); wgFlipR[k] = 0; }
 }
 phases2[k] = nxtPh2 & 16777215;
+} else if (isBass) {
+var subFund = sin16384(p14);
+sigL = Math.trunc((subFund * 620 + sigL * 404) / 1024);
+sigR = sigL;
 } else {
-if (waveMode === "fuzz") {
+if (isFuzz || isWah) {
 var bite = sin16384((p14 * 2) & 16383);
 sigL = Math.trunc((sigL * 780 + bite * 244) / 1024);
 }
@@ -14282,46 +14571,84 @@ phases2[k] = (phases2[k] + inc2[k]) & 16777215;
 var h1 = sin16384(p14);
 sigL = h1;
 if (waveMode === "saw") {
-var h2 = sin16384((p14 * 2) & 16383);
-var h3 = sin16384((p14 * 3) & 16383);
-var h4 = sin16384((p14 * 4) & 16383);
-var h5 = sin16384((p14 * 5) & 16383);
-sigL = Math.trunc((h1 * 540 + h2 * 240 + h3 * 130 + h4 * 70 + h5 * 44) / 1024);
+sigL = Math.trunc((
+h1 * 540 + sin16384((p14 * 2) & 16383) * 240 +
+sin16384((p14 * 3) & 16383) * 130 + sin16384((p14 * 4) & 16383) * 70 +
+sin16384((p14 * 5) & 16383) * 44
+) / 1024);
 } else if (waveMode === "fir8") {
 var sawQ10 = ((p14 >>> 3) & 2047) - 1024;
-var bright = Math.trunc((sawQ10 * envQ10) / 1024);
-sigL = Math.trunc((h1 * 560 + bright * 464) / 1024);
+sigL = Math.trunc((h1 * 560 + Math.trunc((sawQ10 * envQ10) / 1024) * 464) / 1024);
 } else if (waveMode === "perc_crest") {
 sigL = sin16384((p14 + Math.trunc((envQ10 * 900) / 1024)) & 16383);
 } else if (waveMode === "perc_ret") {
 var tri = (((p14 >>> 2) & 2047) - 1024);
-var h3p = sin16384((p14 * 3) & 16383);
-sigL = Math.trunc((tri * 500 + h3p * 524) / 1024);
+sigL = Math.trunc((tri * 500 + sin16384((p14 * 3) & 16383) * 524) / 1024);
 }
 sigR = sigL;
 }
 sumL += sigL;
 sumR += sigR;
-var nxtPh = ph24 + inc[k];
+var nxtPh = ph24 + curInc;
 if (isWg && nxtPh >= 16777216) {
 if (wgFlip[k] === 0) { stepWaveguideIntoL01(wgA[k], wgB[k], wgDamp); wgFlip[k] = 1; }
 else { stepWaveguideIntoL01(wgB[k], wgA[k], wgDamp); wgFlip[k] = 0; }
 }
 phases[k] = nxtPh & 16777215;
 }
-var avgL = Math.trunc(sumL / nV);
-var avgR = Math.trunc(sumR / nV);
-if (waveMode === "fuzz" || isWallFuzz) {
-var driveMul = isWallFuzz ? 3100 : 2600;
-var preL = Math.trunc((avgL * driveMul) / 1024) + 96;
-var preR = Math.trunc((avgR * driveMul) / 1024) + (isWallFuzz ? 84 : 96);
-avgL = Math.trunc((preL * 1380) / (640 + Math.abs(preL))) - 180;
-avgR = Math.trunc((preR * 1380) / (640 + Math.abs(preR))) - (isWallFuzz ? 162 : 180);
-} else if (waveMode === "tube") {
-avgL = Math.trunc((avgL * 1750) / (1024 + Math.abs(avgL)));
-avgR = Math.trunc((avgR * 1750) / (1024 + Math.abs(avgR)));
+var avgL = isHighGain ? (Math.trunc((sumL * 1024) / normDiv) + ((pickQ10 * 320) >> 10)) : Math.trunc(sumL / nV);
+var avgR = isHighGain ? (Math.trunc((sumR * 1024) / normDiv) - ((pickQ10 * 280) >> 10)) : Math.trunc(sumR / nV);
+if (isWah) {
+var wahLfo = sin256(Math.trunc((i * 880) / SAMPLE_RATE) & 255);
+var wahFreqQ10 = 68 + Math.trunc(((wahEnv14 >> 4) * 230) / 1024) + Math.trunc(((wahLfo + 1024) * 44) / 1024);
+dspOps.stepSvfQ10(avgL, wahSvfL, wahFreqQ10, 280);
+dspOps.stepSvfQ10(avgR, wahSvfR, wahFreqQ10 + 12, 280);
+avgL = Math.trunc((avgL * 260 + wahSvfL.bp * 960) / 1024);
+avgR = Math.trunc((avgR * 260 + wahSvfR.bp * 960) / 1024);
+wahEnv14 = (wahEnv14 * 16379) >> 14;
 }
-if (isWg || waveMode === "fir8") {
+if (isHighGain) {
+preLpL += (avgL - preLpL) >> 6;
+preLpR += (avgR - preLpR) >> 6;
+var tightL = avgL - ((preLpL * 740) >> 10);
+var tightR = avgR - ((preLpR * 740) >> 10);
+var drive1 = isWallFuzz ? 2350 : (isPalm ? 2150 : 1980);
+var u1L = Math.trunc((tightL * drive1) / 1024) + 64;
+var u1R = Math.trunc((tightR * drive1) / 1024) + 64;
+var st1L = Math.trunc((u1L * 1664) / (768 + Math.abs(u1L))) - 128;
+var st1R = Math.trunc((u1R * 1664) / (768 + Math.abs(u1R))) - 128;
+var st2L = Math.trunc((st1L * 1760) / (768 + Math.abs(st1L)));
+var st2R = Math.trunc((st1R * 1760) / (768 + Math.abs(st1R)));
+var qDcL = Math.trunc(dcAccL / 256), qDcR = Math.trunc(dcAccR / 256);
+dcAccL += st2L - qDcL;
+dcAccR += st2R - qDcR;
+var acL = st2L - qDcL, acR = st2R - qDcR;
+var thHiL = acL - thLpL - ((420 * thBpL) >> 10);
+thBpL += (15 * thHiL) >> 10; thLpL += (15 * thBpL) >> 10;
+var thHiR = acR - thLpR - ((420 * thBpR) >> 10);
+thBpR += (15 * thHiR) >> 10; thLpR += (15 * thBpR) >> 10;
+var prHiL = acL - prLpL - ((540 * prBpL) >> 10);
+prBpL += (310 * prHiL) >> 10; prLpL += (310 * prBpL) >> 10;
+var prHiR = acR - prLpR - ((540 * prBpR) >> 10);
+prBpR += (310 * prHiR) >> 10; prLpR += (310 * prBpR) >> 10;
+var thGain = isPalm ? 560 : 420;
+var cabInL = acL + ((thBpL * thGain + prBpL * 340) >> 10);
+var cabInR = acR + ((thBpR * thGain + prBpR * 340) >> 10);
+cone1L += ((cabInL - cone1L) * 390) >> 10;
+cone2L += ((cone1L - cone2L) * 390) >> 10;
+cone1R += ((cabInR - cone1R) * 390) >> 10;
+cone2R += ((cone1R - cone2R) * 390) >> 10;
+avgL = Math.trunc((cone2L * 820) / 1024);
+avgR = Math.trunc((cone2R * 820) / 1024);
+} else if (isTube || isBass) {
+var drvB = isBass ? 1480 : 1750;
+var satL = Math.trunc(((avgL + ((pickQ10 * 180) >> 10)) * drvB) / (1024 + Math.abs(avgL)));
+var satR = Math.trunc(((avgR + ((pickQ10 * 180) >> 10)) * drvB) / (1024 + Math.abs(avgR)));
+cone1L += ((satL - cone1L) * (isBass ? 240 : 460)) >> 10;
+cone1R += ((satR - cone1R) * (isBass ? 240 : 460)) >> 10;
+avgL = cone1L;
+avgR = cone1R;
+} else if (isWg || waveMode === "fir8") {
 var mono20 = Math.max(-20, Math.min(20, Math.trunc((avgL + avgR) / 88)));
 var old20 = firRing[firPtr];
 firRing[firPtr] = mono20;
@@ -14334,9 +14661,6 @@ var bodyQ10 = projectDc8PellQ10([dcA, dcB], 44);
 if (waveMode === "fir8") {
 avgL = bodyQ10;
 avgR = bodyQ10;
-} else if (waveMode === "fuzz" || isWallFuzz) {
-avgL = Math.trunc((avgL * 540 + bodyQ10 * 484) / 1024);
-avgR = Math.trunc((avgR * 540 + bodyQ10 * 484) / 1024);
 } else {
 avgL = Math.trunc((avgL * 640 + bodyQ10 * 384) / 1024);
 avgR = Math.trunc((avgR * 640 + bodyQ10 * 384) / 1024);
@@ -14357,16 +14681,22 @@ var METAL_INC_6 = [205, 309, 371, 523, 541, 809];
 function synthDrumVoiceInt24(kind, gainBps) {
 var gBps = Math.trunc(gainBps || 7800);
 var durMs = kind === "crash" ? 620
-: (kind === "ride" ? 520
-: (kind === "snare" || kind === "hat_o" ? 195
-: (kind === "kick" ? 160
-: (kind === "hat_c" || kind === "ghost" ? 76 : 175))));
+: (kind === "ride" ? 500
+: (kind === "snare" || kind === "hat_o" ? 185
+: (kind === "kick" ? 150
+: (kind === "hat_c" || kind === "ghost" ? 68 : 165))));
 var nSamples = Math.trunc((SAMPLE_RATE * durMs) / 1000);
 var pcmL = new Int32Array(nSamples);
 var pcmR = new Int32Array(nSamples);
 var rng = 1513922103;
-var ph = 0, ph2 = 0, prevNoise = 0, lpNoise = 0, peak = 0;
+var ph = 0, ph2 = 0, prevNoise = 0, bpState = 0, lpState = 0, peak = 0;
 var mPh = new Int32Array(6);
+var envSnap = 16384, envShell = 16384, envTail = 16384;
+var snapMul = kind === "kick" ? 16310 : 16325;
+var shellMul = kind === "kick" ? 16362 : ((kind === "snare" || kind === "ghost") ? 16352 : 16360);
+var tailMul = kind === "crash" ? 16379
+: (kind === "ride" ? 16377
+: ((kind === "snare" || kind === "hat_o" || kind === "tom_hi" || kind === "tom_mid" || kind === "tom_lo") ? 16368 : 16340));
 var panL = (kind === "hat_c" || kind === "hat_o") ? 820
 : (kind === "ride" ? 1010
 : (kind === "tom_hi" ? 1024 : (kind === "tom_lo" ? 660 : 980)));
@@ -14378,61 +14708,73 @@ rng = prngPort.stepFwd(rng);
 var whiteQ10 = (rng & 2047) - 1024;
 var hpQ10 = Math.max(-1024, Math.min(1024, whiteQ10 - prevNoise));
 prevNoise = whiteQ10;
-var lpAlpha = kind === "ghost" ? 860 : 700;
-lpNoise = Math.trunc((lpNoise * lpAlpha + whiteQ10 * (1024 - lpAlpha)) / 1024);
-var rem = nSamples - i;
-var envLin = Math.trunc((rem * 1024) / nSamples);
-var envQuad = Math.trunc((envLin * envLin) / 1024);
+var highSvf = whiteQ10 - lpState - ((380 * bpState) >> 10);
+bpState = Math.max(-1536, Math.min(1536, bpState + ((340 * highSvf) >> 10)));
+lpState = Math.max(-1536, Math.min(1536, lpState + ((340 * bpState) >> 10)));
+var eSnap10 = envSnap >> 4;
+var eShell10 = envShell >> 4;
+var eTail10 = envTail >> 4;
+var endFade = Math.min(1024, Math.trunc(((nSamples - i) * 1024) / 192));
 var sigL10 = 0, sigR10 = 0;
 if (kind === "kick") {
-var fHz = 44 + Math.trunc((126 * envQuad) / 1024);
+var fHz = 48 + ((180 * eSnap10) >> 10) + ((46 * eShell10) >> 10);
 ph = (ph + Math.trunc((fHz * 16384) / SAMPLE_RATE)) & 16383;
-var body = sin16384(ph);
-var click = i < 340 ? Math.trunc((lpNoise * (340 - i)) / 340) : 0;
-var subDrive = Math.trunc((body * 1520) / (1024 + Math.abs(body)));
-sigL10 = Math.trunc(((subDrive * 870 + click * 320) * envLin) / 1024);
+var rawSin = sin16384(ph);
+var drivenBody = Math.trunc((rawSin * 1680) / (1024 + Math.abs(rawSin)));
+var beaterClick = (bpState * eSnap10) >> 10;
+sigL10 = ((drivenBody * eShell10 * 880) >> 20) + ((beaterClick * 520) >> 10);
 sigR10 = sigL10;
 } else if (kind === "snare" || kind === "ghost") {
-var sHz = 184 + Math.trunc((42 * envQuad) / 1024);
+var sHz = 184 + ((56 * eSnap10) >> 10);
 ph = (ph + Math.trunc((sHz * 16384) / SAMPLE_RATE)) & 16383;
-ph2 = (ph2 + Math.trunc((312 * 16384) / SAMPLE_RATE)) & 16383;
-var shell = Math.trunc(((sin16384(ph) * 680 + sin16384(ph2) * 344) * envQuad) / (1024 * 1024));
-var wireMix = kind === "ghost"
-? Math.trunc(((hpQ10 * 220 + lpNoise * 804) * envQuad) / (1024 * 1024))
-: Math.trunc(((hpQ10 * 660 + lpNoise * 364) * envQuad) / (1024 * 1024));
-var gScale = kind === "ghost" ? 500 : 1024;
-sigL10 = Math.trunc(((shell * 470 + wireMix * 680) * gScale) / 1024);
+ph2 = (ph2 + Math.trunc((332 * 16384) / SAMPLE_RATE)) & 16383;
+var shell = (sin16384(ph) * 700 + sin16384(ph2) * 324) >> 10;
+var shellHit = (shell * eShell10) >> 10;
+var stickCrack = (bpState * eSnap10) >> 10;
+var wireBody = kind === "ghost" ? bpState : ((bpState * 620 + hpQ10 * 404) >> 10);
+var wires = (wireBody * eTail10) >> 10;
+var mix = (shellHit * 580 + wires * (kind === "ghost" ? 340 : 680) + stickCrack * 460) >> 10;
+if (kind === "ghost") mix = (mix * 460) >> 10;
+sigL10 = Math.trunc((mix * 1450) / (1024 + (Math.abs(mix) >> 1)));
 sigR10 = sigL10;
 } else if (kind === "hat_c" || kind === "hat_o" || kind === "crash" || kind === "ride") {
 var mAcc = 0;
 for (var mc = 0; mc < 6; mc++) {
 mPh[mc] = (mPh[mc] + METAL_INC_6[mc]) & 16383;
-mAcc ^= (sin16384(mPh[mc]) + 1024);
+mAcc += mPh[mc] < 8192 ? 512 : -512;
 }
-var shimmer = ((mAcc & 1023) - 512);
+var metalSq = Math.trunc((mAcc * 340) / 1024);
+var sizzle = (hpQ10 * 640 + (metalSq - lpState) * 384) >> 10;
 if (kind === "ride") {
 ph = (ph + Math.trunc((528 * 16384) / SAMPLE_RATE)) & 16383;
 ph2 = (ph2 + Math.trunc((924 * 16384) / SAMPLE_RATE)) & 16383;
-var bellPing = Math.trunc(((sin16384(ph) * 520 + sin16384(ph2) * 504) * envQuad) / (1024 * 1024));
-var rideWash = Math.trunc(((hpQ10 * 440 + shimmer * 380) * envQuad) / 1024);
-sigL10 = Math.trunc((bellPing * 560 + rideWash * 464) / 1024);
-sigR10 = Math.trunc((bellPing * 464 + rideWash * 560) / 1024);
+var ping = (((sin16384(ph) * 540 + sin16384(ph2) * 484) >> 10) * eShell10) >> 10;
+var wash = (sizzle * eTail10) >> 10;
+sigL10 = (ping * 540 + wash * 520) >> 10;
+sigR10 = (ping * 440 + wash * 600) >> 10;
 } else if (kind === "crash") {
 ph2 = (ph2 + 521) & 16383;
-var stereoEdge = sin16384(ph2);
-sigL10 = Math.trunc(((hpQ10 * 660 + shimmer * 364) * envQuad) / 1024);
-sigR10 = Math.trunc(((hpQ10 * 620 + ((shimmer ^ stereoEdge) & 511) * 404) * envQuad) / 1024);
+var stereoMod = sin16384(ph2) > 0 ? 1 : -1;
+var chickC = (bpState * eSnap10) >> 10;
+sigL10 = ((sizzle * eTail10 * 860) >> 20) + ((chickC * 260) >> 10);
+sigR10 = (((sizzle * stereoMod * 220 + hpQ10 * 640) >> 10) * eTail10) >> 10;
 } else {
-sigL10 = Math.trunc(((hpQ10 * 730 + shimmer * 294) * envQuad) / 1024);
+var chick = (bpState * eSnap10) >> 10;
+sigL10 = ((sizzle * eTail10 * 860) >> 20) + ((chick * 260) >> 10);
 sigR10 = sigL10;
 }
 } else {
 var tBase = kind === "tom_hi" ? 156 : (kind === "tom_mid" ? 117 : 88);
-var tHz = tBase + Math.trunc((50 * envQuad) / 1024);
+var tHz = tBase + ((64 * eSnap10) >> 10) + ((18 * eShell10) >> 10);
 ph = (ph + Math.trunc((tHz * 16384) / SAMPLE_RATE)) & 16383;
-sigL10 = Math.trunc(((sin16384(ph) * 850 + lpNoise * 174) * envQuad) / (1024 * 1024));
+var tomBody = (sin16384(ph) * eTail10) >> 10;
+var stickT = (bpState * eSnap10) >> 10;
+var rawTom = (tomBody * 860 + stickT * 380) >> 10;
+sigL10 = Math.trunc((rawTom * 1420) / (1024 + (Math.abs(rawTom) >> 1)));
 sigR10 = sigL10;
 }
+sigL10 = (sigL10 * endFade) >> 10;
+sigR10 = (sigR10 * endFade) >> 10;
 var rawL24 = Math.trunc((sigL10 * 7400 * gBps) / 10000);
 var rawR24 = Math.trunc((sigR10 * 7400 * gBps) / 10000);
 var sL = Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((rawL24 * panL) / 1024)));
@@ -14441,6 +14783,9 @@ pcmL[i] = sL;
 pcmR[i] = sR;
 var mag = Math.max(Math.abs(sL), Math.abs(sR));
 if (mag > peak) peak = mag;
+envSnap = (envSnap * snapMul) >> 14;
+envShell = (envShell * shellMul) >> 14;
+envTail = (envTail * tailMul) >> 14;
 }
 return { pcmL: pcmL, pcmR: pcmR, peak: peak };
 }
@@ -14727,8 +15072,14 @@ histChk.push(aChk);
 var ref8 = s20Ops.dqf8TickDcZ2(histChk);
 if (swA !== ref8[0] || swB !== ref8[1]) return false;
 }
-var snChk = synthDrumVoiceInt24("snare", 7800);
-if (!snChk.pcmL.length || snChk.peak <= 0 || snChk.peak > INT24_MAX) return false;
+var drumKinds9 = ["kick", "snare", "ghost", "hat_c", "hat_o", "ride", "crash", "tom_hi", "tom_lo"];
+for (var dk = 0; dk < drumKinds9.length; dk++) {
+var dChk = synthDrumVoiceInt24(drumKinds9[dk], 8600);
+if (!dChk.pcmL.length || dChk.peak <= 1000000 || dChk.peak >= INT24_MAX) return false;
+}
+var svtChk = renderVoicesInt24([735, 1470], 120, "bass_svt", 8200, 0);
+var wahChk = renderVoicesInt24([2940], 120, "wah", 8200, 0, { slideFromTenths: 2640 });
+if (svtChk.peak <= 0 || svtChk.peak >= INT24_MAX || wahChk.peak <= 0 || wahChk.peak >= INT24_MAX) return false;
 var motif = transduceTextToMotif("inspect the clamp before valves clamp the bypass valve");
 if (!motif.z12Valid || motif.tokens.length < 5) return false;
 if (motif.tokens[1].kind !== "noun" || motif.tokens[1].sym !== "/") return false;
@@ -15072,7 +15423,7 @@ return PROGRESSION_LIBRARY_8[0];
 }
 var chordProgressionBrick = DQF.defineBrick({
 id: "dqf.chord_progression",
-requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.music_lattice"],
+requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.dsp_filter", "dqf.music_lattice"],
 legacyAlias: "progression",
 doc: {
 summary: "Meso-Orbit single-coordinate Z[sqrt(2)] L02 Major/Minor/Dom7 progression codec & parsimonious voice-leader.",
@@ -15082,6 +15433,7 @@ out: "L02 functional chord tape (4:5:6 Major, 10:12:15 Minor, 4:5:6:7 V7, I vs i
 datum: function () { return [0, 0]; },
 create: function (ports) {
 var l02Port = ports["dqf.l02_tape"];
+var dspOps = ports["dqf.dsp_filter"].ops;
 var mOps = ports["dqf.music_lattice"].ops;
 function classifyChordIntervals(rootNum, rootDen, isMinor, isPreResolutionV, optVoicingMode) {
 var vMode = Math.trunc(optVoicingMode || 0);
@@ -15363,20 +15715,7 @@ mixSeg(arpSeg, arpOffset, 54);
 }
 curP += ch.pulses;
 }
-var peak = 0;
-for (var m = 0; m < totalSamples; m++) {
-var al = Math.abs(mixL[m]), ar = Math.abs(mixR[m]);
-if (al > peak) peak = al;
-if (ar > peak) peak = ar;
-}
-var targetPeak = Math.trunc((INT24_MAX * gBps) / 10000);
-if (peak > 0) {
-for (var n = 0; n < totalSamples; n++) {
-mixL[n] = Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((mixL[n] * targetPeak) / peak)));
-mixR[n] = Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((mixR[n] * targetPeak) / peak)));
-}
-peak = targetPeak;
-}
+var peak = dspOps.finalizeMasterBusInt24(mixL, mixR, gBps);
 return { pcmL: mixL, pcmR: mixR, peak: peak, totalPulses: totalPulses, pulseMs: pulseMs };
 }
 var progOps = {
@@ -15593,7 +15932,7 @@ return SONG_LIBRARY_6[0];
 }
 var orbitalSongBrick = DQF.defineBrick({
 id: "dqf.orbital_song",
-requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.music_lattice", "dqf.chord_progression", "dqf.genre_cartridge"],
+requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.music_lattice", "dqf.chord_progression", "dqf.genre_cartridge"],
 legacyAlias: "orbitalSong",
 doc: {
 summary: "Macro-Orbit conserved 7-section cyclic 3+1 stencil riff & 4-movement orbital JI song compiler.",
@@ -15604,6 +15943,7 @@ datum: function () { return [0, 0]; },
 create: function (ports) {
 var z2Ops = ports["z2.p0_quadrature"].ops;
 var prngOps = ports["dqf.prng_weyl"].ops;
+var dspOps = ports["dqf.dsp_filter"].ops;
 var mOps = ports["dqf.music_lattice"].ops;
 var progOps = ports["dqf.chord_progression"].ops;
 var genreOps = ports["dqf.genre_cartridge"].ops;
@@ -16046,10 +16386,11 @@ var mixL = new Int32Array(totalSamples);
 var mixR = new Int32Array(totalSamples);
 var cache = Object.create(null);
 var drumCache = Object.create(null);
-function getCachedVoice(freqs, durMs, mode, pan) {
-var key = freqs.join(",") + "|" + durMs + "|" + mode + "|" + pan;
+function getCachedVoice(freqs, durMs, mode, pan, optSlideFromT) {
+var slideT = Math.trunc(optSlideFromT || 0);
+var key = freqs.join(",") + "|" + durMs + "|" + mode + "|" + pan + "|" + slideT;
 if (!cache[key]) {
-cache[key] = mOps.renderVoicesInt24(freqs, durMs, mode, 8500, pan);
+cache[key] = mOps.renderVoicesInt24(freqs, durMs, mode, 8500, pan, slideT > 0 ? { slideFromTenths: slideT } : null);
 }
 return cache[key];
 }
@@ -16077,6 +16418,8 @@ var usePingPongDelay = Boolean(useGenreDsp && genreCfg.ampProfile === 7);
 var delayL = usePingPongDelay ? new Int32Array(totalSamples) : null;
 var delayR = usePingPongDelay ? new Int32Array(totalSamples) : null;
 var openHatEndSample = -1;
+var lastOpenHatStart = -1;
+var lastOpenHatGainPct = 0;
 function mixSegment(seg, startSample, gainPct) {
 var maxK = Math.min(seg.pcmL.length, totalSamples - startSample);
 for (var k = 0; k < maxK; k++) {
@@ -16099,16 +16442,22 @@ delayR[startSample + k] += sR;
 }
 function mixDrumWithChoke(kind, startSample, gainPct) {
 var seg = getCachedDrum(kind);
-if (kind === "hat_c" && openHatEndSample > startSample) {
+if (kind === "hat_c" && openHatEndSample > startSample && lastOpenHatStart >= 0) {
+var hatOSeg = getCachedDrum("hat_o");
 var chokeLim = Math.min(totalSamples, openHatEndSample);
-for (var c = startSample + 64; c < chokeLim; c++) {
-mixL[c] = Math.trunc((mixL[c] * 68) / 100);
-mixR[c] = Math.trunc((mixR[c] * 68) / 100);
+for (var c = startSample + 48; c < chokeLim; c++) {
+var ohIdx = c - lastOpenHatStart;
+if (ohIdx >= 0 && ohIdx < hatOSeg.pcmL.length) {
+mixL[c] -= Math.trunc((hatOSeg.pcmL[ohIdx] * lastOpenHatGainPct * 78) / 10000);
+mixR[c] -= Math.trunc((hatOSeg.pcmR[ohIdx] * lastOpenHatGainPct * 78) / 10000);
 }
-openHatEndSample = startSample + 64;
+}
+openHatEndSample = startSample + 48;
 }
 mixSegment(seg, startSample, gainPct);
 if (kind === "hat_o") {
+lastOpenHatStart = startSample;
+lastOpenHatGainPct = gainPct;
 openHatEndSample = Math.min(totalSamples, startSample + seg.pcmL.length);
 }
 }
@@ -16139,12 +16488,13 @@ if (usePedalDrone) {
 chordVoices = [vlPad.bassTenths, vlPad.voiceTenths[0], Math.trunc((tonicT * 3) / 2), tonicT * 2];
 }
 var padSegG = getCachedVoice(chordVoices, padDurMs, chordWave, 0);
-mixSegment(padSegG, startS, isLoudSec ? 46 : 30);
+var padOffG = Math.min(totalSamples - 1, startS + 29); // +29-sample Fermat/Pell comb decorrelation
+mixSegment(padSegG, padOffG, isLoudSec ? 46 : 30);
 }
 } else {
 var padGain = (ev.mvt === 1 || ev.mvt === 2) ? 38 : 30;
 var padSeg = getCachedVoice(vlPad.voiceTenths, padDurMs, "sine", 0);
-mixSegment(padSeg, startS, padGain);
+mixSegment(padSeg, Math.min(totalSamples - 1, startS + 29), padGain);
 if (ev.mvt === 1 || ev.mvt === 2) {
 for (var av = 0; av < vlPad.voiceTenths.length; av++) {
 var arpOff = startS + av * pulseSamples;
@@ -16159,9 +16509,9 @@ mixSegment(arpSeg, arpOff, 32);
 }
 if (playBass) {
 if (useGenreDsp) {
-var bassMode = genreCfg.ampProfile === 5 ? "saw" : (ev.loud ? "tube" : "sine");
+var bassMode = genreCfg.ampProfile === 5 ? "saw" : "bass_svt";
 for (var bp = 0; bp < ev.durPulses; bp++) {
-var bOff = startS + bp * pulseSamples;
+var bOff = Math.min(totalSamples - 1, startS + bp * pulseSamples + 17);
 if (bOff >= totalSamples) break;
 var bFreq = vlPad.bassTenths;
 if (genreCfg.ampProfile === 5 && (bp & 1) === 1) {
@@ -16219,12 +16569,10 @@ var panRiff = ev.role === "wc_octave" ? 1 : (ev.role === "gate2_octave" ? -1 : 0
 if (ev.graceFromRatio && noteDurMs > 110) {
 var gfFold = mOps.foldOctaveRatio(ev.graceFromRatio[0] * chR.rootNum, ev.graceFromRatio[1] * chR.rootDen);
 var graceF = Math.trunc((tonicT * gfFold[0]) / gfFold[1]) * (ev.octaveMul || 1);
-var graceMs = Math.min(55, Math.trunc(plan.pulseMs / 3));
-var graceSamples = Math.trunc((SAMPLE_RATE * graceMs) / 1000);
-mixSegment(getCachedVoice([graceF], graceMs + 15, noteWave, panRiff), startS, 52);
-if (startS + graceSamples < totalSamples) {
-mixSegment(getCachedVoice([riffF], Math.max(60, noteDurMs - graceMs), noteWave, panRiff), startS + graceSamples, 68);
-}
+if (!ev.palm && graceF < tonicT) graceF *= 2;
+while (graceF > tonicT * 4) graceF = Math.trunc(graceF / 2);
+var slideWave = (ev.secKind === "bridge" && (genreCfg.ampProfile === 1 || genreCfg.ampProfile === 2)) ? "wah" : noteWave;
+mixSegment(getCachedVoice([riffF], noteDurMs, slideWave, panRiff, graceF), startS, 68);
 } else {
 var rVoices = [riffF];
 if ((ev.role === "gate2_octave" || genreCfg.voicingMode === 5) && (genreCfg.voicingMode === 1 || genreCfg.voicingMode === 2 || genreCfg.voicingMode === 5)) {
@@ -16414,20 +16762,7 @@ mixSegment(rtSeg, pSample, Math.trunc(((fHit ? 40 : 32) * drumScale) / 100));
 }
 }
 }
-var peak = 0;
-for (var m = 0; m < totalSamples; m++) {
-var al = Math.abs(mixL[m]), ar = Math.abs(mixR[m]);
-if (al > peak) peak = al;
-if (ar > peak) peak = ar;
-}
-var targetPeak = Math.trunc((INT24_MAX * gBps) / 10000);
-if (peak > 0) {
-for (var n = 0; n < totalSamples; n++) {
-mixL[n] = Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((mixL[n] * targetPeak) / peak)));
-mixR[n] = Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((mixR[n] * targetPeak) / peak)));
-}
-peak = targetPeak;
-}
+var peak = dspOps.finalizeMasterBusInt24(mixL, mixR, gBps);
 return {
 pcmL: mixL,
 pcmR: mixR,
@@ -16782,7 +17117,7 @@ return true;
 };
 }
 }, install_music_lattice);
-return musicLatticeBrick && genreCartridgeBrick && chordProgressionBrick && orbitalSongBrick && midiJiBrick && DQF;
+return dspFilterBrick && musicLatticeBrick && genreCartridgeBrick && chordProgressionBrick && orbitalSongBrick && midiJiBrick && DQF;
 }
 if (root.DQF && typeof root.DQF.use === "function") {
 root.DQF.use(install_music_lattice);
@@ -18175,7 +18510,7 @@ module.exports = { install_music_lattice: install_music_lattice };
     module.exports = { install_prime_kernel: install_prime_kernel };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (83520 B) */
+/* @dqf-brick src/ui_studio.js (97130 B) */
 (function initDqfUiStudioModule(root) {
 "use strict";
 function install_ui_studio(DQF) {
@@ -18414,9 +18749,16 @@ var boundDocs = 0;
 for (var i = 0; i < docNodes.length; i++) {
 if (docNodes[i].getAttribute("data-dqf-grip-bound") === "1") {
 boundDocs++;
+if (docNodes[i].getAttribute("title")) {
+faults.push("DOC_HOST_NATIVE_TITLE_LEAK:" + (docNodes[i].getAttribute("data-doc") || "?"));
+}
 } else {
 faults.push("UNBOUND_DATA_DOC:" + (docNodes[i].getAttribute("data-doc") || "?"));
 }
+}
+var gripTitles = scope.querySelectorAll(".dqf-pull-grip[title]");
+if (gripTitles.length > 0) {
+faults.push("DOC_GRIP_NATIVE_TITLE_LEAK:" + gripTitles.length);
 }
 var legacyTiers = scope.querySelectorAll(".studio-only, .bench-only");
 if (legacyTiers.length > 0) {
@@ -19789,11 +20131,13 @@ var topicKeys = Object.keys(topics || {});
 var st = {
 activeKey: topicKeys[0] || "",
 anchorEl: null,
+gripEl: null,
 pullPx: 0,
 velPx: 0,
 latched: false,
 foldedL2: false,
 pulling: false,
+activePtrId: null,
 startX: 0,
 basePullPx: 24,
 rafId: 0,
@@ -19801,6 +20145,17 @@ drawerOpen: false,
 hoverEnabled: true,
 hoverTimer: 0
 };
+function resolveViewportSize() {
+var de = (typeof document !== "undefined" && document.documentElement) ? document.documentElement : null;
+var vw = (de && de.clientWidth) ? de.clientWidth : ((typeof window !== "undefined" && window.innerWidth) ? window.innerWidth : 1280);
+var vh = (de && de.clientHeight) ? de.clientHeight : ((typeof window !== "undefined" && window.innerHeight) ? window.innerHeight : 820);
+return [vw, vh];
+}
+function resolveGripTarget(hostOrGrip) {
+if (!hostOrGrip) return null;
+if (hostOrGrip.__dqfGripEl && hostOrGrip.__dqfGripEl.isConnected) return hostOrGrip.__dqfGripEl;
+return hostOrGrip;
+}
 function hideWhisper() {
 if (st.hoverTimer) {
 clearTimeout(st.hoverTimer);
@@ -19816,13 +20171,22 @@ var summary = String(t.short || t.l1 || t.title);
 if (summary.length > 82) summary = summary.slice(0, 80) + "...";
 whisper.textContent = "1 \u00b7 " + summary + " \u00b7 \u2af6\u25b8 pull 2/3";
 whisper.classList.remove("hidden");
-if (host && typeof host.getBoundingClientRect === "function") {
-var rect = host.getBoundingClientRect();
-var vw = typeof window !== "undefined" && window.innerWidth ? window.innerWidth : 1200;
-var vh = typeof window !== "undefined" && window.innerHeight ? window.innerHeight : 800;
-var leftPx = Math.max(10, Math.min(vw - 352, Math.trunc(rect.left)));
+var target = resolveGripTarget(host);
+if (target && typeof target.getBoundingClientRect === "function") {
+var rect = target.getBoundingClientRect();
+if (rect.width === 0 && rect.height === 0) {
+hideWhisper();
+return;
+}
+var vp = resolveViewportSize();
+var vw = vp[0], vh = vp[1];
+var wW = Math.max(180, Math.min(344, whisper.offsetWidth || 280));
+var wH = Math.max(24, whisper.offsetHeight || 28);
+var leftPx = Math.max(8, Math.min(vw - wW - 8, Math.trunc(rect.left) - 8));
 var topPx = Math.trunc(rect.bottom) + 6;
-if (topPx > vh - 44) topPx = Math.max(10, Math.trunc(rect.top) - 34);
+if (topPx + wH > vh - 8) {
+topPx = Math.max(8, Math.trunc(rect.top) - wH - 6);
+}
 whisper.style.left = leftPx + "px";
 whisper.style.top = topPx + "px";
 }
@@ -19840,22 +20204,43 @@ var clamped = Math.min(240, Math.max(0, Math.trunc(px)));
 return 320 + Math.trunc((clamped * 136) / 240);
 }
 function positionCardNearAnchor(widthPx) {
-card.style.width = widthPx + "px";
-if (!st.anchorEl || typeof st.anchorEl.getBoundingClientRect !== "function") {
-card.style.left = "";
-card.style.right = st.drawerOpen ? "412px" : "16px";
-card.style.top = "74px";
+var vp = resolveViewportSize();
+var vw = vp[0], vh = vp[1];
+var rightReserve = (st.drawerOpen && vw >= 1040) ? 412 : 14;
+var effW = Math.min(widthPx, Math.max(240, vw - rightReserve - 14));
+card.style.width = effW + "px";
+var target = resolveGripTarget(st.gripEl || st.anchorEl);
+if (!target || !target.isConnected || typeof target.getBoundingClientRect !== "function") {
+card.style.left = "auto";
+card.style.right = rightReserve + "px";
+card.style.top = "62px";
 return;
 }
-var rect = st.anchorEl.getBoundingClientRect();
-var vw = typeof window !== "undefined" && window.innerWidth ? window.innerWidth : 1280;
-var vh = typeof window !== "undefined" && window.innerHeight ? window.innerHeight : 820;
-var rightReserve = (st.drawerOpen && vw >= 1040) ? 412 : 16;
-var maxLeft = Math.max(12, vw - widthPx - rightReserve);
-var leftPx = Math.max(12, Math.min(maxLeft, Math.trunc(rect.left)));
-var topPx = Math.max(54, Math.min(Math.max(54, vh - 290), Math.trunc(rect.bottom) + 8));
+var rect = target.getBoundingClientRect();
+if (rect.width === 0 && rect.height === 0) {
+card.style.left = "auto";
+card.style.right = rightReserve + "px";
+card.style.top = "62px";
+return;
+}
+var maxLeft = Math.max(10, vw - effW - rightReserve);
+var leftPx = Math.max(10, Math.min(maxLeft, Math.trunc(rect.left) - 16));
 card.style.right = "auto";
 card.style.left = leftPx + "px";
+var cardH = Math.max(88, card.offsetHeight || 190);
+var maxTop = Math.max(52, vh - cardH - 10);
+var belowTop = Math.trunc(rect.bottom) + 8;
+var aboveTop = Math.trunc(rect.top) - cardH - 8;
+var topPx = belowTop;
+if (belowTop > maxTop) {
+if (aboveTop >= 52 && aboveTop <= maxTop) {
+topPx = aboveTop;
+} else {
+topPx = maxTop;
+}
+} else if (topPx < 52) {
+topPx = 52;
+}
 card.style.top = topPx + "px";
 }
 function stepTopicOffset(delta) {
@@ -19865,6 +20250,7 @@ if (idx < 0) idx = 0;
 var nxt = topicKeys[(idx + delta + topicKeys.length) % topicKeys.length];
 st.activeKey = nxt;
 st.anchorEl = document.querySelector('[data-doc="' + nxt + '"]');
+st.gripEl = resolveGripTarget(st.anchorEl);
 pulseTopicInDom(nxt);
 if (st.drawerOpen) renderDrawer();
 if (!card.classList.contains("hidden")) renderCard();
@@ -19918,6 +20304,7 @@ var nxtKey = btn.getAttribute("data-rel-topic");
 if (!topics[nxtKey]) return;
 st.activeKey = nxtKey;
 st.anchorEl = document.querySelector('[data-doc="' + nxtKey + '"]');
+st.gripEl = resolveGripTarget(st.anchorEl);
 pulseTopicInDom(nxtKey);
 if (preferDrawer || st.drawerOpen) renderDrawer();
 if (!card.classList.contains("hidden")) {
@@ -20015,7 +20402,6 @@ return;
 hideWhisper();
 var lvl = levelForPull(st.pullPx);
 var widthPx = cardWidthForPull(st.pullPx);
-positionCardNearAnchor(widthPx);
 var pctFill = st.foldedL2 ? 38 : (st.latched ? 100 : Math.min(100, Math.trunc((st.pullPx * 100) / 240)));
 var liveTxt = typeof liveWalkthroughFn === "function" ? liveWalkthroughFn(st.activeKey) : "";
 var cornerLabel = (lvl >= 3 && st.latched) ? "\u2af6\u2196 Fold L2" : "\u2af6\u2198 Pull L3";
@@ -20023,11 +20409,11 @@ var html = [
 '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">',
 '<strong class="mono" style="color:var(--cyan,#22d3ee);font-size:11px;">\u2af6\u25b8 L' + lvl + " \u2022 " + t.title + "</strong>",
 '<div style="display:flex;gap:4px;">',
-'<button type="button" id="dqfSpringDockBtn" class="badge mono b-cyan" title="Dock non-overlapping side drawer (Alt+D)">\u21e5 Dock</button>',
-'<button type="button" id="dqfSpringLatchBtn" class="badge mono ' + (st.latched ? "b-em" : "b-cyan") + '" title="Toggle spring lock (Space or L)">' + (st.latched ? "\ud83d\udd12 Latched" : "Latch [Space/L]") + "</button>",
-'<button type="button" id="dqfSpringCloseBtn" class="badge mono b-rose">\u2715</button>',
+'<button type="button" id="dqfSpringDockBtn" class="badge mono b-cyan" aria-label="Dock non-overlapping side drawer (Alt+D)">\u21e5 Dock</button>',
+'<button type="button" id="dqfSpringLatchBtn" class="badge mono ' + (st.latched ? "b-em" : "b-cyan") + '" aria-label="Toggle spring lock (Space or L)">' + (st.latched ? "\ud83d\udd12 Latched" : "Latch [Space/L]") + "</button>",
+'<button type="button" id="dqfSpringCloseBtn" class="badge mono b-rose" aria-label="Close pull-out doc">\u2715</button>',
 "</div></div>",
-'<div style="position:relative;height:6px;border-radius:99px;background:var(--sub,#050912);border:1px solid var(--border,#1d2c4a);overflow:hidden;margin-bottom:8px;" title="Detents: 56% Level-3 Spec \u2022 92% Auto-Latch">',
+'<div style="position:relative;height:6px;border-radius:99px;background:var(--sub,#050912);border:1px solid var(--border,#1d2c4a);overflow:hidden;margin-bottom:8px;">',
 '<div style="height:100%;width:' + pctFill + '%;background:linear-gradient(90deg,var(--emerald,#34d399),var(--cyan,#22d3ee),var(--amber,#fbbf24));"></div>',
 '<span style="position:absolute;left:56%;top:0;bottom:0;width:1px;background:var(--text,#e2e8f0);opacity:55%;"></span>',
 '<span style="position:absolute;left:92%;top:0;bottom:0;width:1px;background:var(--amber,#fbbf24);opacity:85%;"></span>',
@@ -20049,11 +20435,12 @@ html.push(
 '<span class="mono" style="color:var(--muted,#94a3b8);font-size:10px;">' +
 (st.latched ? "Alt+\u2190/\u2192 step \u2022 Alt+D dock \u2022 Esc release" : "Drag \u2265135 px for L3 \u2022 Space/L lock") +
 "</span>" +
-'<button type="button" id="dqfSpringCornerBtn" class="dqf-corner-grip mono" title="Drag right or click to expand L3 / fold L2">' + cornerLabel + "</button>" +
+'<button type="button" id="dqfSpringCornerBtn" class="dqf-corner-grip mono" aria-label="Drag right or click to expand L3 or fold L2">' + cornerLabel + "</button>" +
 "</div>"
 );
 card.innerHTML = html.join("");
 card.classList.remove("hidden");
+positionCardNearAnchor(widthPx);
 var dBtn = document.getElementById("dqfSpringDockBtn");
 var lBtn = document.getElementById("dqfSpringLatchBtn");
 var cBtn = document.getElementById("dqfSpringCloseBtn");
@@ -20070,7 +20457,7 @@ else renderCard();
 }
 if (cBtn) cBtn.onclick = function () { st.latched = false; st.foldedL2 = false; st.pulling = false; startRecoil(); };
 if (kBtn) {
-kBtn.onmousedown = function (ev) {
+kBtn.onpointerdown = function (ev) {
 ev.preventDefault();
 ev.stopPropagation();
 if (st.latched && !st.foldedL2) {
@@ -20081,6 +20468,7 @@ return;
 }
 st.foldedL2 = false;
 st.pulling = true;
+st.activePtrId = ev.pointerId !== undefined ? ev.pointerId : null;
 st.latched = false;
 st.startX = ev.clientX;
 st.basePullPx = Math.max(80, st.pullPx);
@@ -20106,34 +20494,52 @@ if (!host || host.getAttribute("data-dqf-grip-bound") === "1") return;
 var key = host.getAttribute("data-doc");
 if (!key || !topics[key]) return;
 host.setAttribute("data-dqf-grip-bound", "1");
+if (host.hasAttribute("title")) {
+var origTitle = host.getAttribute("title") || "";
+if (origTitle) {
+host.setAttribute("data-orig-title", origTitle);
+if (!host.hasAttribute("aria-label")) host.setAttribute("aria-label", origTitle);
+}
+host.removeAttribute("title");
+}
 var grip = document.createElement("span");
 grip.className = "dqf-pull-grip mono";
 grip.textContent = "\u2af6\u25b8";
-grip.title = topics[key].l1 + " (Hover L1 \u2022 Drag right L2/L3 \u2022 Click to latch)";
+grip.setAttribute("role", "button");
+grip.setAttribute("tabindex", "0");
+grip.setAttribute("aria-label", topics[key].title + " — Hover L1, drag right L2/L3, or click to latch");
 host.appendChild(grip);
+host.__dqfGripEl = grip;
 function scheduleWhisper() {
 if (!st.hoverEnabled || st.pulling || !card.classList.contains("hidden")) return;
 hideWhisper();
 st.hoverTimer = setTimeout(function () {
 st.hoverTimer = 0;
-showWhisperFor(host, key);
+showWhisperFor(grip, key);
 }, 140);
 }
+grip.addEventListener("pointerenter", scheduleWhisper);
+grip.addEventListener("pointerleave", hideWhisper);
 host.addEventListener("mouseenter", scheduleWhisper);
 host.addEventListener("mouseleave", hideWhisper);
-grip.addEventListener("mousedown", function (e) {
+grip.addEventListener("pointerdown", function (e) {
 e.preventDefault();
 e.stopPropagation();
 hideWhisper();
 st.activeKey = key;
 st.anchorEl = host;
+st.gripEl = grip;
 st.pulling = true;
+st.activePtrId = e.pointerId !== undefined ? e.pointerId : null;
 st.latched = false;
 st.foldedL2 = false;
 st.startX = e.clientX;
 st.basePullPx = 24;
 st.pullPx = 24;
 st.velPx = 0;
+if (st.activePtrId !== null && typeof grip.setPointerCapture === "function") {
+try { grip.setPointerCapture(st.activePtrId); } catch (_) {}
+}
 renderCard();
 });
 }
@@ -20150,17 +20556,31 @@ if (nodes[i].getAttribute("data-dqf-grip-bound") === "1") added++;
 return added;
 }
 refreshGrips(document);
-window.addEventListener("mousemove", function (e) {
+function handleViewportSync() {
+if (!whisper.classList.contains("hidden")) hideWhisper();
+if (!card.classList.contains("hidden")) {
+positionCardNearAnchor(cardWidthForPull(st.pullPx));
+}
+}
+window.addEventListener("scroll", handleViewportSync, true);
+window.addEventListener("resize", handleViewportSync);
+window.addEventListener("pointermove", function (e) {
 if (!st.pulling) return;
-var dx = Math.max(12, e.clientX - st.startX + st.basePullPx);
+if (st.activePtrId !== null && e.pointerId !== undefined && e.pointerId !== st.activePtrId) return;
+var dx = Math.max(12, Math.trunc(e.clientX - st.startX) + st.basePullPx);
 st.pullPx = Math.min(260, dx);
 if (st.pullPx >= 220) st.latched = true;
 renderCard();
 });
-window.addEventListener("mouseup", function (e) {
+function finishPointerPull(e) {
 if (!st.pulling) return;
-var moved = Math.abs(e.clientX - st.startX);
+if (st.activePtrId !== null && e && e.pointerId !== undefined && e.pointerId !== st.activePtrId) return;
+var moved = e && e.clientX !== undefined ? Math.abs(Math.trunc(e.clientX - st.startX)) : 99;
+if (st.gripEl && st.activePtrId !== null && typeof st.gripEl.releasePointerCapture === "function") {
+try { st.gripEl.releasePointerCapture(st.activePtrId); } catch (_) {}
+}
 st.pulling = false;
+st.activePtrId = null;
 if (moved < 6) {
 st.latched = true;
 st.foldedL2 = false;
@@ -20169,7 +20589,9 @@ renderCard();
 return;
 }
 if (!st.latched) startRecoil();
-});
+}
+window.addEventListener("pointerup", finishPointerPull);
+window.addEventListener("pointercancel", finishPointerPull);
 window.addEventListener("keydown", function (e) {
 var tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : "";
 var inField = (tag === "input" || tag === "textarea" || tag === "select");
@@ -20215,18 +20637,46 @@ renderDrawer();
 }
 });
 return {
-openTopic: function (key) {
+openTopic: function (key, optPullPx, optFoldL2) {
 if (!topics[key]) return;
 st.activeKey = key;
 st.anchorEl = document.querySelector('[data-doc="' + key + '"]');
+st.gripEl = resolveGripTarget(st.anchorEl);
 if (st.drawerOpen) {
 renderDrawer();
 return;
 }
-st.latched = true;
-st.foldedL2 = false;
-st.pullPx = 220;
+st.foldedL2 = Boolean(optFoldL2);
+st.pullPx = optPullPx !== undefined ? Math.max(16, Math.trunc(optPullPx)) : (st.foldedL2 ? 80 : 220);
+st.latched = !st.foldedL2 && st.pullPx >= 135;
 renderCard();
+},
+showWhisper: function (key) {
+if (!topics[key]) return;
+var h = document.querySelector('[data-doc="' + key + '"]');
+st.activeKey = key;
+st.anchorEl = h;
+st.gripEl = resolveGripTarget(h);
+showWhisperFor(st.gripEl || h, key);
+},
+getDiagnostics: function () {
+var gTarget = resolveGripTarget(st.gripEl || st.anchorEl);
+var gR = (gTarget && gTarget.isConnected && gTarget.getBoundingClientRect) ? gTarget.getBoundingClientRect() : null;
+var cVis = !card.classList.contains("hidden");
+var cR = (cVis && card.getBoundingClientRect) ? card.getBoundingClientRect() : null;
+return {
+activeKey: st.activeKey,
+level: levelForPull(st.pullPx),
+pullPx: st.pullPx,
+latched: st.latched,
+foldedL2: st.foldedL2,
+drawerOpen: st.drawerOpen,
+cardVisible: cVis,
+whisperVisible: !whisper.classList.contains("hidden"),
+nativeTitleLeaks: document.querySelectorAll("[data-doc][title], .dqf-pull-grip[title]").length,
+gripRect: gR ? [Math.trunc(gR.left), Math.trunc(gR.top), Math.trunc(gR.width), Math.trunc(gR.height)] : null,
+cardRect: cR ? [Math.trunc(cR.left), Math.trunc(cR.top), Math.trunc(cR.width), Math.trunc(cR.height)] : null
+};
 },
 openDrawer: openDockedDrawer,
 toggleDrawer: toggleDockedDrawer,
@@ -20234,10 +20684,16 @@ isDrawerOpen: function () { return st.drawerOpen; },
 refreshGrips: refreshGrips,
 close: function () {
 hideWhisper();
+if (st.rafId) {
+cancelAnimationFrame(st.rafId);
+st.rafId = 0;
+}
 st.latched = false;
 st.foldedL2 = false;
 st.pulling = false;
-startRecoil();
+st.pullPx = 0;
+st.velPx = 0;
+card.classList.add("hidden");
 if (st.drawerOpen) {
 st.drawerOpen = false;
 renderDrawer();
@@ -20252,6 +20708,232 @@ if (st.drawerOpen) renderDrawer();
 }
 };
 }
+function crc16ChiralUi(bytes) {
+var crc = 65535;
+for (var i = 0; i < bytes.length; i++) {
+crc ^= ((bytes[i] & 255) << 8);
+for (var b = 0; b < 8; b++) {
+crc = (crc & 32768) ? (((crc << 1) ^ 4129) & 65535) : ((crc << 1) & 65535);
+}
+}
+return (crc ^ 32897) & 65535;
+}
+function encodeFeedbackSeal(spec) {
+var s = spec || {};
+var arr = Array.isArray(s.votes) ? s.votes : [];
+var word16 = 0;
+for (var i = 0; i < 6 && i < arr.length; i++) {
+var v = Math.trunc(arr[i] || 0);
+var c2 = v > 0 ? 1 : (v < 0 ? 2 : 0);
+word16 |= (c2 << (i * 2));
+}
+if (s.hasNotes) word16 |= (1 << 12);
+if (s.hasFeature) word16 |= (1 << 13);
+var pay = new Uint8Array(2);
+pay[0] = (word16 >>> 8) & 255;
+pay[1] = word16 & 255;
+var tag = crc16ChiralUi(pay);
+var full = new Uint8Array(4);
+full[0] = pay[0];
+full[1] = pay[1];
+full[2] = (tag >>> 8) & 255;
+full[3] = tag & 255;
+var out = "FBK1";
+for (var k = 0; k < 4; k++) out += (full[k] & 255).toString(16).toUpperCase().padStart(2, "0");
+return out;
+}
+function decodeFeedbackSeal(codeStr) {
+var clean = String(codeStr || "").trim().replace(/^FBK1/i, "").replace(/[^0-9A-Fa-f]/g, "");
+if (clean.length !== 8) throw new Error("dqf.feedback_seal: expected 8 hex digits after FBK1.");
+var buf = new Uint8Array(4);
+for (var i = 0; i < 4; i++) buf[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+function check(b) {
+return crc16ChiralUi(b.subarray(0, 2)) === (((b[2] << 8) | b[3]) & 65535);
+}
+var healedBit = -1;
+if (!check(buf)) {
+for (var bit = 0; bit < 32; bit++) {
+buf[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+if (check(buf)) { healedBit = bit; break; }
+buf[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+}
+if (healedBit < 0) throw new Error("dqf.feedback_seal: unrecoverable >1-bit Chiral16 fault.");
+}
+var word16 = ((buf[0] << 8) | buf[1]) & 65535;
+var votes = [];
+for (var s = 0; s < 6; s++) {
+var c2 = (word16 >>> (s * 2)) & 3;
+votes.push(c2 === 1 ? 1 : (c2 === 2 ? -1 : 0));
+}
+return {
+votes: votes,
+hasNotes: Boolean(word16 & (1 << 12)),
+hasFeature: Boolean(word16 & (1 << 13)),
+healedBit: healedBit
+};
+}
+function verifyFeedbackSeal() {
+var sample = { votes: [1, 0, -1, 1, -1, 0], hasNotes: true, hasFeature: true };
+var hex = encodeFeedbackSeal(sample);
+var raw = new Uint8Array(4);
+for (var i = 0; i < 4; i++) raw[i] = parseInt(hex.slice(4 + i * 2, 6 + i * 2), 16);
+for (var bit = 0; bit < 32; bit++) {
+var mut = new Uint8Array(raw);
+mut[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+var s = "FBK1";
+for (var k = 0; k < 4; k++) s += mut[k].toString(16).toUpperCase().padStart(2, "0");
+var dec = decodeFeedbackSeal(s);
+if (dec.healedBit !== bit || dec.votes[0] !== 1 || dec.votes[2] !== -1 || !dec.hasNotes || !dec.hasFeature) {
+return false;
+}
+}
+return true;
+}
+var KEYS_FEEDBACK_STRIP = ["appSlug", "containerEl", "emailTo", "onCopy", "onUpdate", "sections", "storageKey", "title"];
+function mountFeedbackStrip(opts) {
+assertKnownKeys("mountFeedbackStrip", opts, KEYS_FEEDBACK_STRIP);
+var cfg = opts || {};
+var secs = Array.isArray(cfg.sections) && cfg.sections.length > 0
+? cfg.sections.slice(0, 6)
+: [{ id: "sec_0", label: "Primary View" }];
+var appSlug = String(cfg.appSlug || "DQF-APP").toUpperCase();
+var storageKey = cfg.storageKey !== undefined ? String(cfg.storageKey) : "";
+var emailTo = String(cfg.emailTo || "bryadams706@gmail.com");
+var stF = { votes: [0, 0, 0, 0, 0, 0], feature: "" };
+if (storageKey && typeof window !== "undefined") {
+try {
+var rawS = window.localStorage && window.localStorage.getItem(storageKey);
+if (rawS) {
+var pS = JSON.parse(rawS);
+if (pS && Array.isArray(pS.votes)) stF.votes = pS.votes.slice(0, 6);
+if (pS && typeof pS.feature === "string") stF.feature = pS.feature;
+}
+} catch (_) {}
+}
+function persist() {
+if (storageKey && typeof window !== "undefined") {
+try { if (window.localStorage) window.localStorage.setItem(storageKey, JSON.stringify(stF)); } catch (_) {}
+}
+}
+function getSeal() {
+return encodeFeedbackSeal({ votes: stF.votes, hasNotes: false, hasFeature: Boolean(stF.feature.trim()) });
+}
+function formatSummary() {
+var keeps = [], tweaks = [];
+for (var i = 0; i < secs.length; i++) {
+if (stF.votes[i] === 1) keeps.push(secs[i].label);
+else if (stF.votes[i] === -1) tweaks.push(secs[i].label);
+}
+return [
+"[FBK-" + appSlug + "] " + (cfg.title || appSlug) + " (" + getSeal() + ")",
+"Keep (+): " + (keeps.length ? keeps.join("; ") : "None"),
+"Tweak (-): " + (tweaks.length ? tweaks.join("; ") : "None"),
+"Feature / Idea: " + (stF.feature.trim() || "None")
+].join("\n");
+}
+var box = cfg.containerEl;
+function renderDom() {
+if (!box || typeof document === "undefined") return;
+var rows = [];
+for (var i = 0; i < secs.length; i++) {
+var v = stF.votes[i] || 0;
+rows.push(
+'<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 0;border-bottom:1px dashed var(--border,#1d2c4a);">' +
+'<span style="font-size:11px;color:var(--text,#e2e8f0);">' + secs[i].label + '</span>' +
+'<div style="display:inline-flex;gap:4px;">' +
+'<button type="button" class="badge mono ' + (v === 1 ? "b-em" : "b-cyan") + '" data-dqffbk-idx="' + i + '" data-dqffbk-dir="1">+ Keep</button>' +
+'<button type="button" class="badge mono ' + (v === -1 ? "b-amb" : "b-rose") + '" data-dqffbk-idx="' + i + '" data-dqffbk-dir="-1">- Tweak</button>' +
+'</div>' +
+'</div>'
+);
+}
+box.innerHTML =
+'<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">' +
+'<span class="mono" style="font-size:10px;font-weight:700;color:var(--emerald,#34d399);">' + (cfg.title || "SECTION FEEDBACK & FEATURE SEAL") + '</span>' +
+'<span class="badge mono b-vio" data-dqffbk-seal="1">' + getSeal() + '</span>' +
+'</div>' +
+rows.join("") +
+'<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">' +
+'<input type="text" data-dqffbk-inp="1" placeholder="Feature request or wish…" value="' + stF.feature.replace(/"/g, "&quot;") + '" style="flex:1;min-width:150px;font-size:11px;padding:5px 8px;" />' +
+'<button type="button" class="btn-sec mono" data-dqffbk-act="copy" style="padding:5px 9px;font-size:11px;">Copy</button>' +
+'<button type="button" class="btn-sec mono" data-dqffbk-act="share" style="padding:5px 9px;font-size:11px;color:var(--cyan,#22d3ee);">Share</button>' +
+'</div>';
+}
+if (box && typeof box.addEventListener === "function") {
+box.addEventListener("click", function (e) {
+var vBtn = e.target && e.target.closest ? e.target.closest("button[data-dqffbk-idx]") : null;
+if (vBtn) {
+var idx = parseInt(vBtn.getAttribute("data-dqffbk-idx"), 10);
+var dir = parseInt(vBtn.getAttribute("data-dqffbk-dir"), 10);
+stF.votes[idx] = (stF.votes[idx] === dir) ? 0 : dir;
+persist();
+renderDom();
+if (typeof cfg.onUpdate === "function") cfg.onUpdate({ seal: getSeal(), summary: formatSummary() });
+return;
+}
+var aBtn = e.target && e.target.closest ? e.target.closest("button[data-dqffbk-act]") : null;
+if (aBtn) {
+var act = aBtn.getAttribute("data-dqffbk-act");
+var txt = formatSummary();
+if (act === "copy") {
+if (typeof cfg.onCopy === "function") cfg.onCopy(txt);
+else if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt);
+} else if (act === "share") {
+if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+navigator.share({ title: "[FBK-" + appSlug + "] Feedback", text: txt });
+} else if (typeof window !== "undefined") {
+window.location.href = "mailto:" + emailTo + "?subject=" + encodeURIComponent("[FBK-" + appSlug + "] Feedback") + "&body=" + encodeURIComponent(txt);
+}
+}
+if (typeof cfg.onUpdate === "function") cfg.onUpdate({ action: act, seal: getSeal(), summary: txt });
+}
+});
+box.addEventListener("input", function (e) {
+if (e.target && e.target.getAttribute && e.target.getAttribute("data-dqffbk-inp") === "1") {
+stF.feature = e.target.value || "";
+persist();
+var sealEl = box.querySelector("[data-dqffbk-seal]");
+if (sealEl) sealEl.textContent = getSeal();
+if (typeof cfg.onUpdate === "function") cfg.onUpdate({ seal: getSeal(), summary: formatSummary() });
+}
+});
+renderDom();
+}
+return {
+setVote: function (idx, val) {
+if (idx >= 0 && idx < 6) stF.votes[idx] = val > 0 ? 1 : (val < 0 ? -1 : 0);
+persist();
+renderDom();
+return getSeal();
+},
+setFeature: function (txt) {
+stF.feature = String(txt || "");
+persist();
+renderDom();
+return getSeal();
+},
+getSeal: getSeal,
+formatSummary: formatSummary
+};
+}
+DQF.defineBrick({
+id: "dqf.feedback_seal",
+requires: [],
+doc: {
+summary: "32-bit Chiral16-sealed 6-section thumbs Keep/Tweak & feature-request testing feedback codec.",
+in: "{ votes: number[6] (-1|0|1), hasNotes: boolean, hasFeature: boolean }",
+out: "'FBK1' + 8-hex-char self-healing feedback packet (decode repairs all 32 single-bit flips)"
+},
+datum: function () { return [0, 0]; },
+create: function () {
+return {
+encode: encodeFeedbackSeal,
+decode: decodeFeedbackSeal,
+ops: { encodeFeedbackSeal: encodeFeedbackSeal, decodeFeedbackSeal: decodeFeedbackSeal },
+verify: verifyFeedbackSeal
+};
+}
+}, install_ui_studio);
 var uiMathBrick = {
 id: "dqf.ui_q64_trig",
 doc: {
@@ -20395,6 +21077,7 @@ pinMap: pinMapPublic,
 initShortcuts: initShortcuts,
 bindDualLabels: bindDualLabels,
 initSelfDocSpring: initSelfDocSpring,
+mountFeedbackStrip: mountFeedbackStrip,
 beginMountScope: beginMountScope,
 assertKnownKeys: assertKnownKeys,
 auditMount: auditMount

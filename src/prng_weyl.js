@@ -10,11 +10,66 @@
   "use strict";
 
   function install_prng_weyl(DQF) {
-    var DEFAULT_SEED_U32 = 2654435769; // 0x9E3779B9 (Golden/Weyl odd 32-bit constant)
+    var DEFAULT_SEED_U32 = 2654435769; // 0x9E3779B9 (Golden/Weyl odd 32-bit constant, gcd(2^32) == 1)
+    var MIX_M1 = 2146121005;           // 0x7FEB352D (Prospector low-bias odd 32-bit multiplier 1)
+    var MIX_M2 = 2221713035;           // 0x846CA68B (Prospector low-bias odd 32-bit multiplier 2)
     var WEYL_MOD = 2378;               // Pell denominator P_7 * 2 == 2378
     var WEYL_STEP = 985;               // Pell denominator P_6 == 985 (gcd(985, 2378) == 1)
     var WEYL_OFFSET = 408;             // Pell denominator P_5 == 408
     var COPRIME_STRIDES = [17, 7, 11, 13, 19, 23, 29, 31, 1];
+
+    function invOdd32(mOdd) {
+      var m = (mOdd | 1) >>> 0;
+      var inv = m;
+      for (var i = 0; i < 4; i++) {
+        inv = Math.imul(inv, (2 - Math.imul(m, inv)) | 0) >>> 0;
+      }
+      return inv >>> 0;
+    }
+
+    var INV_MIX_M1 = invOdd32(MIX_M1);
+    var INV_MIX_M2 = invOdd32(MIX_M2);
+
+    // Bijective non-linear 32-bit output scrambler (~16/32-bit avalanche across all 2^32 states)
+    function mixU32(u32In) {
+      var x = (u32In >>> 0);
+      x = (x ^ (x >>> 16)) >>> 0;
+      x = Math.imul(x, MIX_M1) >>> 0;
+      x = (x ^ (x >>> 15)) >>> 0;
+      x = Math.imul(x, MIX_M2) >>> 0;
+      x = (x ^ (x >>> 16)) >>> 0;
+      return x >>> 0;
+    }
+
+    // Exact mod-2^32 algebraic inverse of mixU32: unmixU32(mixU32(x)) === x for all uint32
+    function unmixU32(u32In) {
+      var y = (u32In >>> 0);
+      y = (y ^ (y >>> 16)) >>> 0;
+      y = Math.imul(y, INV_MIX_M2) >>> 0;
+      y = (y ^ (y >>> 15) ^ (y >>> 30)) >>> 0;
+      y = Math.imul(y, INV_MIX_M1) >>> 0;
+      y = (y ^ (y >>> 16)) >>> 0;
+      return y >>> 0;
+    }
+
+    // Full-2^32 period Weyl counter duplex (bijective across ALL uint32 including 0 / #@(0,0), zero fixed points)
+    function stepWeylFwd(stateU32) {
+      return ((stateU32 >>> 0) + DEFAULT_SEED_U32) >>> 0;
+    }
+
+    function stepWeylRev(stateU32) {
+      return ((stateU32 >>> 0) - DEFAULT_SEED_U32) >>> 0;
+    }
+
+    // O(1) random-access jump forward/backward by arbitrary integer deltaSteps
+    function seekWeyl(seedU32, deltaSteps) {
+      return ((seedU32 >>> 0) + Math.imul(Math.trunc(deltaSteps || 0), DEFAULT_SEED_U32)) >>> 0;
+    }
+
+    function drawMixed(stateU32) {
+      var nxt = stepWeylFwd(stateU32);
+      return { state: nxt, value: mixU32(nxt) };
+    }
 
     function cleanZero(x) { return x === 0 ? 0 : x; }
 
@@ -171,6 +226,54 @@
           }
         }
       }
+
+      // 5. Verify full-2^32 #@(0,0)-safe Weyl duplex, O(1) seekWeyl, and mixU32/unmixU32 bijection
+      if ((Math.imul(MIX_M1, INV_MIX_M1) >>> 0) !== 1 || (Math.imul(MIX_M2, INV_MIX_M2) >>> 0) !== 1) return false;
+      if (stepWeylFwd(0) === stepWeylFwd(DEFAULT_SEED_U32)) return false;
+      var fullEdges = [0, 1, 2, DEFAULT_SEED_U32, 2147483648, 4294967295];
+      for (var fe = 0; fe < fullEdges.length; fe++) {
+        var v0 = fullEdges[fe] >>> 0;
+        if (unmixU32(mixU32(v0)) !== v0 || mixU32(unmixU32(v0)) !== v0) return false;
+        if (stepWeylRev(stepWeylFwd(v0)) !== v0 || stepWeylFwd(stepWeylRev(v0)) !== v0) return false;
+      }
+      var skSeed = 17777;
+      var skCur = skSeed;
+      for (var sk = 0; sk < 37; sk++) skCur = stepWeylFwd(skCur);
+      if (seekWeyl(skSeed, 37) !== skCur || seekWeyl(skCur, -37) !== skSeed) return false;
+
+      // 6. Statistical Avalanche (~16/32 bits), 32-Plane Monobit Balance, & 16-Bucket Chi-Square Check
+      var avFlips = 0;
+      var avBase = 1513922103;
+      for (var av = 0; av < 512; av++) {
+        avBase = stepWeylFwd(avBase);
+        var yA = mixU32(avBase);
+        var yB = mixU32((avBase ^ (1 << (av & 31))) >>> 0);
+        var dBits = (yA ^ yB) >>> 0;
+        while (dBits !== 0) { dBits = (dBits & (dBits - 1)) >>> 0; avFlips++; }
+      }
+      // Ideal 50% diffusion over 512 * 32 = 16,384 bit comparisons is ~8,192 (require [7,168 .. 9,216] == 14..18 bits/draw)
+      if (avFlips < 7168 || avFlips > 9216) return false;
+
+      var planeOnes = new Int32Array(32);
+      var buck16 = new Int32Array(16);
+      var stDraw = 0;
+      for (var dr = 0; dr < 4096; dr++) {
+        stDraw = stepWeylFwd(stDraw);
+        var val = mixU32(stDraw);
+        buck16[(val >>> 28) & 15]++;
+        for (var bp = 0; bp < 32; bp++) {
+          if ((val >>> bp) & 1) planeOnes[bp]++;
+        }
+      }
+      for (var bpChk = 0; bpChk < 32; bpChk++) {
+        if (planeOnes[bpChk] < 1850 || planeOnes[bpChk] > 2246) return false;
+      }
+      var chiSqNum = 0;
+      for (var bk = 0; bk < 16; bk++) {
+        var diffB = buck16[bk] - 256;
+        chiSqNum += diffB * diffB;
+      }
+      if (chiSqNum > 36 * 256) return false;
       return true;
     }
 
@@ -180,6 +283,12 @@
       WEYL_MOD: WEYL_MOD,
       AMMANN_239: AMMANN_239,
       buildAmmannWord: buildAmmannWord,
+      mixU32: mixU32,
+      unmixU32: unmixU32,
+      stepWeylFwd: stepWeylFwd,
+      stepWeylRev: stepWeylRev,
+      seekWeyl: seekWeyl,
+      drawMixed: drawMixed,
       weyl2378: weyl2378,
       ammannStep: ammannStep,
       pickDisjoint: pickDisjoint,
@@ -208,6 +317,12 @@
           stepRev: stepRev,
           encode: stepFwd,
           decode: stepRev,
+          mixU32: mixU32,
+          unmixU32: unmixU32,
+          stepWeylFwd: stepWeylFwd,
+          stepWeylRev: stepWeylRev,
+          seekWeyl: seekWeyl,
+          drawMixed: drawMixed,
           weyl2378: weyl2378,
           ammannStep: ammannStep,
           pickDisjoint: pickDisjoint,
