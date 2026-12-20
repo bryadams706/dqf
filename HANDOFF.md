@@ -15,7 +15,7 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ## PC / Mobile Sync Status
 
 ### Open Pull Requests
-- **PR #16 (`chore/drive-sync-and-siso-brick-docs`)** — Automatic SHA-256 Google Drive `DQF - Mobile HTML` delta-sync on both Desktop PC & Mobile Cloud (`tools/sync_drive_html.py` + `AGENTS.md` / `GEMINI.md` rules) and Self-Contained SISO Brick & Cartridge Pinouts (`doc: { summary, in, out }` across all `30/30` core bricks & `3/3` modular app cartridges + live `DQF.describe(id)` / `DQF.catalog()` & `tools/inspect_siso_catalog.js`).
+- **PR #17 (`chore/handoff-automation-and-zenodo-sync`)** — Synced `Antigravity Handoff` (`11ykr1Nb2A1zSutD-EjCH5YtmIuEtzn_M` / `antigravity-todo.md` `1OIMwSJONV6F2LoWAf25h6unkwQ4bem1y3A0j8u8RcPg`) Zenodo `v12.55`/`v12.56` checklist (`ZEN-06` generation date stamp queued in `TODO.md`; `ZEN-01..04` annotated `STAGED — WAITING_APPROVAL`) and configured the `8:00 AM–10:00 PM ET` zero-token dirty-bit scheduled automation (`handoff-hourly-sweep`).
 
 ### Google Drive `DQF - Mobile HTML` (`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`)
 - Synced & verified (`CORE+UI STRICT` `0` violations, SHA-256 delta-cached):
@@ -34,6 +34,12 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ---
 
 ## Session Log
+
+### 2026-12-19 (Late Night 7) — `Antigravity Handoff` Zenodo Checklist Sync (`gdocs`) & `8 AM–10 PM ET` Hourly Dirty-Bit Automation (`handoff-hourly-sweep`)
+- **Synced `My Drive > Antigravity Handoff > antigravity-todo.md` (`1OIMwSJONV6F2LoWAf25h6unkwQ4bem1y3A0j8u8RcPg`) & Local `TODO.md`:**
+  - Connected `gdocs` (`bryadams706@gmail.com`), annotated `ZEN-01..04` & `ZEN-08` (`v12.46`) as `STAGED — WAITING_APPROVAL` for live Zenodo paste, queued `ZEN-05` (`AN-03` in `01_*.pdf` summary box) and new `ZEN-06` (`Generated: YYYY-MM-DD` generation date stamp at the top of every Zenodo doc/PDF) in `TODO.md` for `v12.56`, and marked `ZEN-07` configured.
+- **Built Zero-Float Dirty-Bit Gate (`tools/check_handoff_dirty.py`) & Daytime Scheduled Automation (`handoff-hourly-sweep`):**
+  - Added `tools/check_handoff_dirty.py` (`CORE+UI STRICT` `0` violations, tracking `11ykr1Nb2A1zSutD-EjCH5YtmIuEtzn_M` SHA-256 `(id, name, modifiedTime, size)` snapshots in `.cache/handoff_dirty_state.json`) and created `Antigravity Handoff Hourly Sweep` (`CRON_TZ=America/New_York 0 8-22 * * *`) enforcing 1-step dirty-bit early exit and the `135 deg` Tick-3 Approval Latch (`gdocs` status tags/comments + `[AG-APPROVAL]` / `[AG-QUESTION]` Gmail Drafts).
 
 ### 2026-12-19 (Late Night 6) — SHA-256 Google Drive Delta-Sync (PC & Cloud) + Self-Contained SISO Brick & Cartridge Pinouts (`DQF.describe` / `DQF.catalog`)
 - **Automated SHA-256 Delta-Sync to `DQF - Mobile HTML` on Both Desktop PC & Mobile Cloud (`tools/sync_drive_html.py`, `AGENTS.md`, `GEMINI.md`):**
