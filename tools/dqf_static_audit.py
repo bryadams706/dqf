@@ -230,6 +230,17 @@ JS_DOM_ID_CALL_RE = re.compile(
 HTML_LEGACY_VIEW_CLASS_RE = re.compile(
     r"""\bclass\s*=\s*["'][^"']*(?<![A-Za-z0-9_-])(?P<cls>studio-only|bench-only)(?![A-Za-z0-9_-])[^"']*["']"""
 )
+HTML_SCRIPT_OR_STYLE_RE = re.compile(
+    r"""<(?:script|style)\b[^>]*>[\s\S]*?</(?:script|style)>""",
+    re.IGNORECASE,
+)
+HTML_BUTTON_TAG_RE = re.compile(r"""<button\b(?P<attrs>[^>]*)>""", re.IGNORECASE)
+HTML_BUTTON_TYPE_RE = re.compile(r"""\btype\s*=\s*["'](?:button|submit|reset)["']""", re.IGNORECASE)
+HTML_BUTTON_ID_RE = re.compile(r"""\bid\s*=\s*["'](?P<id>[^"']+)["']""", re.IGNORECASE)
+HTML_BUTTON_DELEGATED_RE = re.compile(
+    r"""\b(?:onclick|data-static|data-(?!pin\b|doc\b|dqf-|dual-)[a-z0-9_-]+)\s*=""",
+    re.IGNORECASE,
+)
 
 JS_UI_STUDIO_METHOD_RULE = (
     "NO_UNKNOWN_UI_STUDIO_METHOD",
@@ -333,6 +344,7 @@ def audit_html_source(
             )
 
     declared_ids = {m.group("id") for m in HTML_ID_ATTR_RE.finditer(html)} if check_css_dom else set()
+    all_script_bodies: List[str] = []
 
     for sm in HTML_SCRIPT_BLOCK_RE.finditer(html):
         attrs = sm.group("attrs") or ""
@@ -341,6 +353,7 @@ def audit_html_source(
         if re.search(r"""\bsrc\s*=""", attrs, re.I):
             continue
         body = sm.group("body")
+        all_script_bodies.append(body)
         body_start_line = html.count("\n", 0, sm.start("body")) + 1
         violations.extend(
             audit_js_source(
@@ -368,6 +381,39 @@ def audit_html_source(
                             line_excerpt=excerpt[:120],
                         )
                     )
+
+    if check_css_dom:
+        markup_only = HTML_SCRIPT_OR_STYLE_RE.sub(_blank_preserving_newlines, html)
+        joined_scripts = "\n".join(all_script_bodies)
+        has_inline_scripts = bool(all_script_bodies)
+        for bm in HTML_BUTTON_TAG_RE.finditer(markup_only):
+            b_attrs = bm.group("attrs") or ""
+            line_no = markup_only.count("\n", 0, bm.start()) + 1
+            excerpt = raw_lines[line_no - 1].strip() if line_no - 1 < len(raw_lines) else bm.group(0)
+            if not HTML_BUTTON_TYPE_RE.search(b_attrs):
+                violations.append(
+                    AuditViolation(
+                        filepath=filepath,
+                        line_no=line_no,
+                        rule_id="NO_IMPLICIT_SUBMIT_BUTTON",
+                        token="<button>",
+                        line_excerpt=excerpt[:120],
+                    )
+                )
+            if has_inline_scripts and not HTML_BUTTON_DELEGATED_RE.search(b_attrs):
+                id_m = HTML_BUTTON_ID_RE.search(b_attrs)
+                if id_m:
+                    bid = id_m.group("id")
+                    if f'"{bid}"' not in joined_scripts and f"'{bid}'" not in joined_scripts:
+                        violations.append(
+                            AuditViolation(
+                                filepath=filepath,
+                                line_no=line_no,
+                                rule_id="ORPHAN_UNREFERENCED_BUTTON_ID",
+                                token=bid,
+                                line_excerpt=excerpt[:120],
+                            )
+                        )
 
     return violations
 

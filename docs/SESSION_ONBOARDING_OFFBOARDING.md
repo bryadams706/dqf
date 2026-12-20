@@ -45,3 +45,20 @@ Deterministic session checklist for **Desktop PC (`C:\dev\...`, `python`)** and 
 5. **Commit Handoff Dirty-Bit Baseline & Rolling Private Backup:**
    - If `antigravity-todo.md` or `Ingest/` was processed during the session, move processed spec files to `Archive/` (`1LicI-2rG17vuAZ9e2mXCxHqIclq8Awlp`) without deleting and run `python tools/check_handoff_dirty.py --commit`.
    - Daily rolling 7-slot + monthly milestone private archives (`dqf-private` + `patent/` + `dqf-research` + `antigravity-todo.md` + `BACKUP_MANIFEST.json`) sync to strictly owner-only Google Drive folder `DQF - Private Backups` (`1xmGD7etO5yroCtYa43zHAO2HpyGgOndB`) via `python tools/backup_drive_daily.py`.
+
+---
+
+## 4. Shared 12-Term Handoff Vocabulary (`VOC-01`: Human ⇄ Gemini ⇄ Antigravity)
+
+- **`QUEUE` (`Q`):** Add to `antigravity-todo.md` for a future sweep or release (no repo edits yet).
+- **`CHECK`:** Read-only audit/look; report back in `antigravity-todo.md` without modifying repo files or live sites.
+- **`STAGE`:** Prepare the draft, paste block, or local feature-branch patch safely; do **not** publish or send externally.
+- **`LATCH (!)` / `WAITING_APPROVAL`:** Hard stop on a live/external action; pauses for explicit user yes/no.
+- **`QUESTION` / `WAITING_INPUT`:** Needs a choice, missing detail, or preference from the user (non-yes/no).
+- **`APPROVE <ID | all>`:** Flips `WAITING_APPROVAL` to `APPROVED` so Antigravity executes on the next sweep.
+- **`ANSWER <ID>`:** Writes the user's answer into `antigravity-todo.md` and flips `WAITING_INPUT` to `ANSWERED`.
+- **`SHIP` / `DONE`:** Executed and verified live (include `YYYY-MM-DD` verification date).
+- **`ARCHIVE`:** Move out of `Ingest/` or active inbox into `Archive/` **without** deleting (fully reversible).
+- **`TRASH`:** Delete permanently / move to Trash (only on explicit user request).
+- **`MOVE <item> -> <folder>`:** Non-archive file routing (e.g., into `Ingest/`), keeping `QUEUE` strictly as the action verb.
+- **Target Hint (`AG` vs. `KEEP` / `TASK`):** Routes engineering/repo items to `antigravity-todo.md` (`AG`) and personal items to Keep/Tasks/chat without guessing on borderline drops.

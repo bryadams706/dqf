@@ -18175,7 +18175,7 @@ module.exports = { install_music_lattice: install_music_lattice };
     module.exports = { install_prime_kernel: install_prime_kernel };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (82097 B) */
+/* @dqf-brick src/ui_studio.js (83520 B) */
 (function initDqfUiStudioModule(root) {
 "use strict";
 function install_ui_studio(DQF) {
@@ -18376,6 +18376,23 @@ function isEditableTarget(el) {
 var tag = el && el.tagName ? String(el.tagName).toLowerCase() : "";
 return tag === "input" || tag === "textarea" || tag === "select" || Boolean(el && el.isContentEditable);
 }
+if (
+typeof Element !== "undefined" &&
+Element.prototype &&
+typeof Element.prototype.addEventListener === "function" &&
+!Element.prototype.__dqfListenerStamped
+) {
+var origElemAddListener = Element.prototype.addEventListener;
+Element.prototype.addEventListener = function (type, listener, options) {
+if (this && this.nodeType === 1 && typeof this.setAttribute === "function") {
+if (type === "click" || type === "pointerdown" || type === "mousedown" || type === "change" || type === "input") {
+this.setAttribute("data-dqf-bound", "1");
+}
+}
+return origElemAddListener.call(this, type, listener, options);
+};
+Element.prototype.__dqfListenerStamped = 1;
+}
 function assertKnownKeys(fnName, opts, allowedList) {
 if (!opts || typeof opts !== "object") return;
 var keys = Object.keys(opts);
@@ -18388,7 +18405,7 @@ throw new Error("DQF.ui." + fnName + ": unknown option key '" + k + "' (allowed:
 }
 function auditMount(optRoot) {
 if (typeof document === "undefined" || !document.querySelectorAll) {
-return { ok: true, headless: true, faults: [], docCount: 0, boundDocCount: 0, legacyTierCount: 0 };
+return { ok: true, headless: true, faults: [], docCount: 0, boundDocCount: 0, legacyTierCount: 0, buttonCount: 0, boundButtonCount: 0 };
 }
 var scope = (optRoot && typeof optRoot.querySelectorAll === "function") ? optRoot : document;
 var faults = [];
@@ -18410,12 +18427,36 @@ var skinTerms = scope.querySelectorAll("[data-dqf-term], [data-dqf-op]");
 if (skinSel && skinTerms.length > 0 && (!skinSel.options || skinSel.options.length < 2)) {
 faults.push("UNBOUND_SKIN_SELECT");
 }
+var btnNodes = scope.querySelectorAll("button");
+var boundBtns = 0;
+for (var b = 0; b < btnNodes.length; b++) {
+var btn = btnNodes[b];
+var bIdent = btn.id || btn.getAttribute("data-pin") || (btn.textContent || "").trim().slice(0, 24) || ("btn#" + b);
+if (!btn.getAttribute("type")) {
+faults.push("BUTTON_MISSING_TYPE:" + bIdent);
+}
+var isBound = (
+btn.disabled ||
+btn.getAttribute("data-static") === "1" ||
+btn.getAttribute("data-dqf-bound") === "1" ||
+typeof btn.onclick === "function" ||
+Boolean(btn.getAttribute("onclick")) ||
+Boolean(btn.closest && btn.closest("[data-dqf-bound='1']"))
+);
+if (isBound) {
+boundBtns++;
+} else {
+faults.push("UNBOUND_BUTTON:" + bIdent);
+}
+}
 return {
 ok: faults.length === 0,
 faults: faults,
 docCount: docNodes.length,
 boundDocCount: boundDocs,
-legacyTierCount: legacyTiers.length
+legacyTierCount: legacyTiers.length,
+buttonCount: btnNodes.length,
+boundButtonCount: boundBtns
 };
 }
 var KEYS_INIT_THEME = ["buttonEl", "defaultTheme", "enableShortcuts", "formatLabel", "onChange", "shortcutKey", "storageKey"];
