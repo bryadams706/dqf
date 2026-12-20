@@ -512,6 +512,39 @@ async function verifySinglePage(cdp, htmlPath) {
       notes.push("Deck=HotSwap(Ros<->UI,0Leak)");
     }
 
+    // DQF Chess v1.7 playable ergonomics check (Hint [K], 2-Player SAN e4, Obsidian/Paper theme & Rookie..GM tiers)
+    const chessCheck = await evalJson(
+      cdp,
+      sid,
+      "(() => {" +
+        "const roleTwo = document.getElementById('role-two');" +
+        "const hintBtn = document.getElementById('btn-hint');" +
+        "const themeBtn = document.getElementById('btn-theme');" +
+        "const sndBtn = document.getElementById('btn-sound');" +
+        "if (!roleTwo || !hintBtn || !themeBtn || !sndBtn) return { present: false };" +
+        "sndBtn.click();" +
+        "hintBtn.click();" +
+        "const hintCount = document.querySelectorAll('#board-grid .sq-hint').length;" +
+        "roleTwo.click();" +
+        "const sqs0 = document.querySelectorAll('#board-grid .sq');" +
+        "if (sqs0.length === 64) { sqs0[52].click(); document.querySelectorAll('#board-grid .sq')[36].click(); }" +
+        "const sanTxt = (document.getElementById('san-move-strip').textContent || '');" +
+        "const wasObs = document.body.classList.contains('theme-obsidian');" +
+        "themeBtn.click();" +
+        "const toggledTheme = document.body.classList.contains('theme-obsidian') !== wasObs;" +
+        "const tierCnt = document.querySelectorAll('[data-tier]').length;" +
+        "return {" +
+          "present: true," +
+          "ok: hintCount === 2 && sanTxt.indexOf('e4') >= 0 && toggledTheme && tierCnt === 5," +
+          "reason: 'hints=' + hintCount + ',san=' + sanTxt + ',theme=' + toggledTheme + ',tiers=' + tierCnt" +
+        "};" +
+      "})()"
+    );
+    if (chessCheck && chessCheck.present) {
+      if (!chessCheck.ok) throw new Error("DQF Chess v1.7 gameplay check failed (" + (chessCheck.reason || "DOM mismatch") + ")");
+      notes.push("Chess1.7=Hint+SAN+5Tiers+Theme");
+    }
+
     // Desktop 1280x800 horizontal overflow check
     await cdp.send(
       "Emulation.setDeviceMetricsOverride",
