@@ -7,7 +7,8 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 2. **Workspace topology & Python runner:** Use `python` on Windows PC (`python3` hits the Windows Store stub) and `python3` on Linux Mobile Cloud (`/opt/antigravity`). On GitHub, the project spans three repositories mapped locally as siblings in `C:\dev`:
    - `bryadams706/dqf-private` (`C:\dev\dqf-private` on PC / `dqf-private` on cloud) — Primary development core (`src/*.js`, `rtl/*.v`, `tools/`, `tests/`, `lexicons/`, `AN-01..AN-03`).
    - `bryadams706/dqf` (`C:\dev\dqf-public` on PC / `dqf` on cloud) — Public mirror of core SISO bricks, RTL, Master Lexicon Atlas, and single-discipline Application Notes.
-   - `bryadams706/dqf-research` (`C:\dev\dqf-research` on PC / `dqf-research` on cloud) — Personal & exploratory zero-float sandboxes (`web/rosetta_solver.html`, `web_vault/`, `lexicons/`).
+   - `bryadams706/dqf-research` (`C:\dev\dqf-research` on PC / `dqf-research` on cloud) — Personal & exploratory zero-float sandboxes (`web/rosetta_solver.html`, `web/dqf_chess.html`, `web_vault/`, `lexicons/`).
+   - `bryadams706/dqf-chess` (`C:\dev\dqf-chess` on PC, `https://bryadams706.github.io/dqf-chess/`) — Isolated standalone GitHub Pages host for **DQF Chess & Lattice Lab v1.7** (`index.html` mirror of `dqf-research/web/dqf_chess.html` so mobile iOS/Android browsers play with full WebAudio & Workers while keeping `bryadams706/dqf` 100% single-discipline academic).
 3. **Conflict-free updates:** Update `HANDOFF.md` on the active feature branch before handing off across devices, and merge PRs in order.
 
 ---
@@ -15,7 +16,7 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ## PC / Mobile Sync Status
 
 ### Open Pull Requests
-- **PR #18 (`feat/dqf-chess-v1-7-playable`)** — Promoted & upgraded **DQF Chess & Lattice Lab v1.7** (`web/dqf_chess.html`, synced to Google Drive `DQF - Mobile HTML`) with 1-tap `White / Black / 2-Player` modes, 5-rung `Rookie..GM` difficulty selector with classical opening variety, `Hint [K]` move highlighter, algebraic SAN move strip + captured-material row + game-over banner, synced `Obsidian / Paper` (`Alt+M`) theme, zero-float 24-bit WAV wooden piece audio, mobile `Play` focus layout, and Gear-3 Chrome CDP gameplay verification.
+- None (`main` synchronized across `dqf-private`, `dqf`, `dqf-research`, and `dqf-chess`).
 
 ### Google Drive `DQF - Mobile HTML` (`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`)
 - Synced & verified (`CORE+UI STRICT` `0` violations, SHA-256 delta-cached):
@@ -36,10 +37,12 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 
 ## Session Log
 
-### 2026-12-19 (Late Night 8) — `DQF Chess & Lattice Lab v1.7` (`web/dqf_chess.html`) Family/Mobile Playability Upgrade & Drive Sync
-- **Promoted & Upgraded `web/dqf_chess.html` (`CORE+UI STRICT` `0` Violations, `Perft(1..3) = 20, 400, 8902`, `8/8` GM Puzzles, `+16 =0 -0` Gauntlet):**
+### 2026-12-19 (Late Night 8) — `DQF Chess & Lattice Lab v1.7` (`web/dqf_chess.html` + Hosted `https://bryadams706.github.io/dqf-chess/`) & Live Zenodo `ZEN-01..04`/`ZEN-08` Verification
+- **Promoted & Upgraded `web/dqf_chess.html` (`CORE+UI STRICT` `0` Violations, `Perft(1..3) = 20, 400, 8902`, `8/8` GM Puzzles, `+16 =0 -0` Gauntlet) & Deployed `bryadams706/dqf-chess`:**
   - Added 1-tap `Play As: [White] [Black] [2-Player]` selector (auto-flipping and playing White's opening move when `Black` is chosen), 5-rung `Rookie..GM` (`[1..5]`) difficulty tiers with classical opening variety (`1. e4`, `1. d4`, `1. Nf3`, `1. c4` & principled Black replies), `Hint [K]` coach move highlighter, FIDE Standard Algebraic Notation (`SAN`) clickable move strip, captured-material + `+N` lead bars, Checkmate/Draw celebration banner, clean default board (`Gates [G]` optional X-ray), mobile `Play` vs `3D Lab & Arena` responsive focus, synced `Obsidian / Paper` (`Alt+M`) theme, and zero-float 24-bit `RIFF/WAVE` wooden board sound effects.
-  - Added `dqf_chess.html` to `dqf-research/index.html` and Gear-3 Chrome CDP gameplay verification (`13/13` standalone `file://` apps PASS at `390x844` & `1280x800`), and synced `dqf_chess.html` to Google Drive `DQF - Mobile HTML`.
+  - Added mobile home-screen PWA `<meta>` tags, standalone `← Suite Hub` auto-hide guard, and hosted **DQF Chess v1.7** on dedicated GitHub Pages repo `bryadams706/dqf-chess` (`https://bryadams706.github.io/dqf-chess/`) so iOS/Android phones run WebAudio & Web Workers cleanly without touching `bryadams706/dqf`; synced `dqf_chess.html` to Google Drive `DQF - Mobile HTML`.
+- **Verified Live Zenodo Metadata (`ZEN-01..04` on `25366938` & `ZEN-08` on `25269668`) & Reset Handoff Dirty-Bit:**
+  - Verified 100% verbatim HTML descriptions, cleared Conference title (`ZEN-01` APA citation clean), and `10/10` untouched files on both published Zenodo records; marked `ZEN-01..04` and `ZEN-08` `DONE` in `antigravity-todo.md` and committed the `CLEAN` dirty-bit baseline.
 
 ### 2026-12-19 (Late Night 7) — `Antigravity Handoff` Zenodo Checklist Sync (`gdocs`) & `8 AM–10 PM ET` Hourly Dirty-Bit Automation (`handoff-hourly-sweep`)
 - **Synced `My Drive > Antigravity Handoff > antigravity-todo.md` (`1OIMwSJONV6F2LoWAf25h6unkwQ4bem1y3A0j8u8RcPg`) & Local `TODO.md`:**
