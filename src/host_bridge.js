@@ -374,19 +374,39 @@
       return { left: left, right: right, sampleRate: sr, frames: nFrames };
     }
 
-    function playInt24HardwareEdge(leftSamples, rightSamples, sampleRateIn) {
+    var activePcmSources = [];
+    var pcmGeneration = 0;
+
+    function stopAllInt24() {
+      pcmGeneration = (pcmGeneration + 1) >>> 0;
+      while (activePcmSources.length > 0) {
+        var node = activePcmSources.pop();
+        try { node.stop(); } catch (_) {}
+      }
+      return true;
+    }
+
+    function playInt24HardwareEdge(leftSamples, rightSamples, sampleRateIn, optOnStartFn) {
       var AC = (typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext)) || null;
       if (!AC) return false;
       if (!sharedAudioCtx) {
         try { sharedAudioCtx = new AC(); } catch (_) { return false; }
       }
       if (sharedAudioCtx.state === "suspended") sharedAudioCtx.resume();
+      var myGen = pcmGeneration;
       var packed = encodeWav24StereoBytes(leftSamples, rightSamples, sampleRateIn);
       sharedAudioCtx.decodeAudioData(packed.buffer, function (decoded) {
+        if (myGen !== pcmGeneration) return;
         var src = sharedAudioCtx.createBufferSource();
         src.buffer = decoded;
         src.connect(sharedAudioCtx.destination);
+        activePcmSources.push(src);
+        src.onended = function () {
+          var idx = activePcmSources.indexOf(src);
+          if (idx >= 0) activePcmSources.splice(idx, 1);
+        };
         src.start();
+        if (typeof optOnStartFn === "function") optOnStartFn(Date.now());
       });
       return true;
     }
@@ -433,7 +453,8 @@
             clampInt24: clampInt24,
             encodeWav24Bytes: encodeWav24StereoBytes,
             decodeWav24Bytes: decodeWav24StereoBytes,
-            playInt24: playInt24HardwareEdge
+            playInt24: playInt24HardwareEdge,
+            stopAll: stopAllInt24
           },
           verify: function () {
             var blkL = new Int32Array([0, 414200, -8388607, 8388607]);

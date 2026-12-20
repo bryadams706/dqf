@@ -407,37 +407,90 @@ async function verifySinglePage(cdp, htmlPath) {
       notes.push("Tuner=0Floats+ECC+Datum");
     }
 
-    // Unified SISO Cartridge Deck (<template> hot-swap + beginMountScope zero-leak check)
+    // DQF Music Lab 2.2 Galois Dual button, Tab-3 0xR5 wire fault+heal, Tab-5 Rosetta ZLQ-12 & Tab-6 Orbital Song check
+    const musicLabCheck = await evalJson(
+      cdp,
+      sid,
+      "(() => {" +
+        "const conjBtn = document.getElementById('btnLatConj');" +
+        "if (!conjBtn || !document.getElementById('songCardsGrid')) return { present: false };" +
+        "const app = window.DQF && window.DQF.activeApp;" +
+        "if (!app || app.id !== 'app.music_lab') return { present: true, ok: false, reason: 'missing music_lab app' };" +
+        "const beforeRat = document.getElementById('latRatio').textContent || '';" +
+        "conjBtn.click();" +
+        "const afterRat = document.getElementById('latRatio').textContent || '';" +
+        "const tab3 = document.querySelector('button.tab-btn[data-tab=\"cadence\"]');" +
+        "if (tab3) tab3.click();" +
+        "document.getElementById('btnR5BitNext').click();" +
+        "const faultBadge = document.getElementById('r5StatusBadge').textContent || '';" +
+        "document.getElementById('btnR5Heal').click();" +
+        "const healBadge = document.getElementById('r5StatusBadge').textContent || '';" +
+        "const tab5 = document.querySelector('button.tab-btn[data-tab=\"rosetta\"]');" +
+        "if (tab5) tab5.click();" +
+        "const z12Txt = document.getElementById('rosZ12Pre').value || '';" +
+        "const z12NoAlpha = !/[A-Za-z]/.test(z12Txt) && z12Txt.indexOf('\\\\ $ (0,0)') >= 0;" +
+        "const tab6 = document.querySelector('button.tab-btn[data-tab=\"songs\"]');" +
+        "if (tab6) tab6.click();" +
+        "document.getElementById('selSongDur').value = '15';" +
+        "document.getElementById('selSongDur').dispatchEvent(new Event('change'));" +
+        "document.getElementById('btnSongPlay').click();" +
+        "const songBadge = document.getElementById('songRenderTimeBadge').textContent || '';" +
+        "const songZ12 = document.getElementById('songZ12Pre').textContent || '';" +
+        "const songZ12Ok = !/[A-Za-z]/.test(songZ12) && songZ12.indexOf('(2,-1)\\\\') >= 0;" +
+        "document.getElementById('btnStopAll').click();" +
+        "return {" +
+          "present: true," +
+          "ok: beforeRat.indexOf('3 : 2') >= 0 && afterRat.indexOf('4 : 3 (U)') >= 0 && " +
+              "faultBadge.indexOf('FAULT') >= 0 && healBadge.indexOf('VALID') >= 0 && " +
+              "z12NoAlpha && songBadge.indexOf('Synthesized in') >= 0 && songZ12Ok," +
+          "reason: 'rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',song=' + songBadge + '/' + songZ12Ok" +
+        "};" +
+      "})()"
+    );
+    if (musicLabCheck && musicLabCheck.present) {
+      if (!musicLabCheck.ok) throw new Error("DQF Music Lab 2.2 check failed (" + (musicLabCheck.reason || "DOM mismatch") + ")");
+      notes.push("Music2.2=Galois+0xR5+Z12+Song");
+    }
+
+    // Unified SISO Cartridge Deck (3-cartridge <template> hot-swap + beginMountScope zero-leak check)
     const deckCheck = await evalJson(
       cdp,
       sid,
       "(() => {" +
         "const stage = document.getElementById('deckStage');" +
+        "const pillMus = document.querySelector('button[data-deck-app=\"app.music_lab\"]');" +
         "const pillUi = document.querySelector('button[data-deck-app=\"app.ui_playground\"]');" +
         "const pillRos = document.querySelector('button[data-deck-app=\"app.rosetta_solver\"]');" +
-        "if (!stage || !pillUi || !pillRos) return { present: false };" +
+        "if (!stage || !pillMus || !pillUi || !pillRos) return { present: false };" +
         "const bootAppId = (window.DQF && window.DQF.activeApp && window.DQF.activeApp.id) || '';" +
+        "pillMus.click();" +
+        "const afterMusId = (window.DQF && window.DQF.activeApp && window.DQF.activeApp.id) || '';" +
+        "const hasMusGrid = Boolean(document.getElementById('latPadGrid'));" +
+        "document.getElementById('btnLatConj').click();" +
+        "const musDualOk = (document.getElementById('latRatio').textContent || '').indexOf('4 : 3 (U)') >= 0;" +
+        "const musVerify = window.__DQF_APP_VERIFY__();" +
         "pillUi.click();" +
         "const afterUiId = (window.DQF && window.DQF.activeApp && window.DQF.activeApp.id) || '';" +
         "const hasUiPre = Boolean(document.getElementById('cssExportPre'));" +
-        "const noRosInput = !document.getElementById('txInput');" +
+        "const noRosInput = !document.getElementById('txInput') && !document.getElementById('latPadGrid');" +
         "const touchBtn = document.querySelector('#feelPresetBar button[data-feel=\"touch\"]');" +
         "if (touchBtn) touchBtn.click();" +
         "const uiVerify = window.__DQF_APP_VERIFY__();" +
         "pillRos.click();" +
         "const afterRosId = (window.DQF && window.DQF.activeApp && window.DQF.activeApp.id) || '';" +
         "const hasRosInput = Boolean(document.getElementById('txInput'));" +
-        "const noUiPre = !document.getElementById('cssExportPre');" +
+        "const noUiPre = !document.getElementById('cssExportPre') && !document.getElementById('latPadGrid');" +
         "const leakedStyles = document.querySelectorAll('#dqfLiveTokenOverrides').length;" +
         "const leakedCmdk = document.querySelectorAll('.dqf-cmdk-backdrop').length;" +
         "const rosVerify = window.__DQF_APP_VERIFY__();" +
         "return {" +
           "present: true," +
           "ok: Boolean(window.DQF && window.DQF.deckMode) && bootAppId === 'app.rosetta_solver' && " +
+              "afterMusId === 'app.music_lab' && hasMusGrid && musDualOk && Boolean(musVerify && musVerify.allOk) && " +
               "afterUiId === 'app.ui_playground' && hasUiPre && noRosInput && Boolean(uiVerify && uiVerify.allOk) && " +
               "afterRosId === 'app.rosetta_solver' && hasRosInput && noUiPre && leakedStyles === 0 && leakedCmdk <= 1 && " +
               "Boolean(rosVerify && rosVerify.allOk)," +
-          "reason: 'boot=' + bootAppId + ',ui=' + afterUiId + '/' + hasUiPre + '/' + noRosInput + " +
+          "reason: 'boot=' + bootAppId + ',mus=' + afterMusId + '/' + musDualOk + ',ui=' + afterUiId + '/' + hasUiPre + '/' + noRosInput + " +
                   "',ros=' + afterRosId + '/' + hasRosInput + '/' + noUiPre + ',leakStyle=' + leakedStyles + ',leakCmdk=' + leakedCmdk" +
         "};" +
       "})()"

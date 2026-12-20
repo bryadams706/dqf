@@ -1691,7 +1691,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_z2_alu: install_z2_alu };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/prng_weyl.js (4815 B) */
+/* @dqf-brick src/prng_weyl.js (5275 B) */
 (function initDqfPrngWeylModule(root) {
 "use strict";
 function install_prng_weyl(DQF) {
@@ -1711,9 +1711,10 @@ b = t;
 }
 return a;
 }
-var AMMANN_239 = (function buildAmmann239() {
+function buildAmmannWord(itersIn) {
+var iters = Math.max(0, Math.min(8, Math.trunc(itersIn)));
 var word = [1];
-for (var iter = 0; iter < 6; iter++) {
+for (var iter = 0; iter < iters; iter++) {
 var next = [];
 for (var i = 0; i < word.length; i++) {
 if (word[i] === 1) {
@@ -1725,7 +1726,8 @@ next.push(1);
 word = next;
 }
 return new Uint8Array(word);
-})();
+}
+var AMMANN_239 = buildAmmannWord(6);
 function stepFwd(u32In) {
 var x = (u32In >>> 0);
 if (x === 0) x = DEFAULT_SEED_U32;
@@ -1823,11 +1825,30 @@ seen[idx] = 1;
 }
 return true;
 }
-var prngBrick = {
-id: "dqf.prng_weyl",
+var prngOps = {
 DEFAULT_SEED_U32: DEFAULT_SEED_U32,
 AMMANN_LEN: 239,
 WEYL_MOD: WEYL_MOD,
+AMMANN_239: AMMANN_239,
+buildAmmannWord: buildAmmannWord,
+weyl2378: weyl2378,
+ammannStep: ammannStep,
+pickDisjoint: pickDisjoint,
+pickItem: pickItem,
+cryptoU32: cryptoU32
+};
+var prngBrick = DQF.defineBrick({
+id: "dqf.prng_weyl",
+requires: [],
+legacyAlias: "prng",
+datum: function () { return [0, 0]; },
+create: function () {
+return {
+DEFAULT_SEED_U32: DEFAULT_SEED_U32,
+AMMANN_LEN: 239,
+WEYL_MOD: WEYL_MOD,
+AMMANN_239: AMMANN_239,
+buildAmmannWord: buildAmmannWord,
 stepFwd: stepFwd,
 stepRev: stepRev,
 encode: stepFwd,
@@ -1837,13 +1858,12 @@ ammannStep: ammannStep,
 pickDisjoint: pickDisjoint,
 pickItem: pickItem,
 cryptoU32: cryptoU32,
+ops: prngOps,
 verify: verifyPrngWeyl
 };
-DQF.prng = prngBrick;
-if (typeof DQF.registerBrick === "function") {
-DQF.registerBrick(prngBrick, install_prng_weyl);
 }
-return DQF;
+}, install_prng_weyl);
+return prngBrick && DQF;
 }
 if (root.DQF && typeof root.DQF.use === "function") {
 root.DQF.use(install_prng_weyl);

@@ -100,7 +100,7 @@
     function escapeCsvCell(val) {
       var s = val === undefined || val === null ? "" : String(val);
       if (s.indexOf(",") !== -1 || s.indexOf('"') !== -1 || s.indexOf("\n") !== -1 || s.indexOf("\r") !== -1) {
-        return '"' + s.replace(/"/g, '""') + '"';
+        return '"' + s.replace(/\x22/g, '""') + '"';
       }
       return s;
     }
@@ -1254,7 +1254,7 @@
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+        .replace(/\x22/g, "&quot;");
     }
 
     function matchesKeySpec(e, specStr) {
