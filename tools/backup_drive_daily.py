@@ -36,6 +36,7 @@ DEV_ROOT = REPO_ROOT.parent
 STATE_PATH = REPO_ROOT / ".cache" / "private_backup_state.json"
 STAGE_DIR = REPO_ROOT / ".cache" / "private_backups"
 BACKUP_FOLDER_NAME = "DQF - Private Backups"
+DEFAULT_BACKUP_FOLDER_ID = "1xmGD7etO5yroCtYa43zHAO2HpyGgOndB"
 OWNER_EMAIL = "bryadams706@gmail.com"
 TODO_DOC_ID = "1OIMwSJONV6F2LoWAf25h6unkwQ4bem1y3A0j8u8RcPg"
 WEEKDAYS_7 = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -71,36 +72,42 @@ def save_state(state: Dict[str, Any]) -> None:
     STATE_PATH.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def find_folder_by_name(gdrive_bin: str) -> str:
+    srch_proc = sync_drive_html.run_gdrive_with_retry(
+        [gdrive_bin, "readonly", "search", "--name-contains", BACKUP_FOLDER_NAME, "--type", "folder", "--json"],
+        max_attempts=6,
+        base_sleep_sec=8,
+    )
+    if srch_proc.returncode == 0:
+        entries = json.loads((srch_proc.stdout or "").strip() or "[]")
+        for item in entries:
+            if (
+                isinstance(item, dict)
+                and item.get("name") == BACKUP_FOLDER_NAME
+                and item.get("mimeType") == "application/vnd.google-apps.folder"
+            ):
+                return str(item.get("id") or "")
+    return ""
+
+
 def ensure_private_backup_folder(gdrive_bin: str, explicit_id: str, state: Dict[str, Any]) -> str:
-    folder_id = explicit_id.strip() or str(state.get("folderId") or "").strip()
+    folder_id = (
+        explicit_id.strip()
+        or str(state.get("folderId") or "").strip()
+        or DEFAULT_BACKUP_FOLDER_ID
+    )
     if not folder_id:
-        # Search My Drive root for an existing 'DQF - Private Backups' folder first
-        ls_proc = sync_drive_html.run_gdrive_with_retry(
-            [gdrive_bin, "readonly", "ls", "root", "--json"],
-            max_attempts=6,
-            base_sleep_sec=8,
-        )
-        if ls_proc.returncode == 0:
-            entries = json.loads((ls_proc.stdout or "").strip() or "[]")
-            for item in entries:
-                if (
-                    isinstance(item, dict)
-                    and item.get("name") == BACKUP_FOLDER_NAME
-                    and item.get("mimeType") == "application/vnd.google-apps.folder"
-                ):
-                    folder_id = str(item.get("id") or "")
-                    break
+        folder_id = find_folder_by_name(gdrive_bin)
 
     if not folder_id:
         mk_proc = sync_drive_html.run_gdrive_with_retry(
-            [gdrive_bin, "mutate", "mkdir", BACKUP_FOLDER_NAME, "--json"],
+            [gdrive_bin, "mutate", "mkdir", BACKUP_FOLDER_NAME],
             max_attempts=6,
             base_sleep_sec=8,
         )
         if mk_proc.returncode != 0:
             raise RuntimeError(f"gdrive mkdir failed: {(mk_proc.stderr or mk_proc.stdout).strip()}")
-        created = json.loads(mk_proc.stdout)
-        folder_id = str(created.get("id") or "")
+        folder_id = find_folder_by_name(gdrive_bin)
 
     if not folder_id:
         raise RuntimeError("Could not resolve or create DQF - Private Backups folder ID.")

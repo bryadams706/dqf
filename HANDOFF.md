@@ -18,7 +18,10 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ## PC / Mobile Sync Status
 
 ### Open Pull Requests
-- None (`main` synchronized across `dqf-private`, `dqf`, `dqf-research`, `dqf-chess`, and `dqf-labs`).
+- None (`main` synchronized across `dqf-private`, `dqf`, `dqf-research`, `dqf-chess`, `nourish-and-move`, and `dqf-labs`).
+
+### Google Drive `DQF - Private Backups` (`1xmGD7etO5yroCtYa43zHAO2HpyGgOndB`)
+- Strictly owner-only (`bryadams706@gmail.com` audited on every run via `tools/backup_drive_daily.py`): maintains 7 rolling weekday slots (`dqf_backup_Mon.zip`..`Sun.zip`) plus monthly `dqf_milestone_YYYY_MM.zip` covering `dqf-private` (including untracked `patent/`), `dqf-research`, `antigravity-todo.md`, and 6-repo `BACKUP_MANIFEST.json` git SHAs, skipping upload in `0` Drive mutations whenever content SHA-256 is unchanged.
 
 ### Google Drive `DQF - Gemini Mobile SDK` (`1H7FZ5LsBiohIBxybZJh8JOyVnZUuKSVF`)
 - Auto-generated & delta-synced on every standalone build via `tools/build_mobile_sdk.py` (`CORE+UI STRICT` `0` violations, SHA-256 delta-cached in `.cache/mobile_sdk_sync_hashes.json`):
