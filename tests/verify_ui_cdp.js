@@ -431,6 +431,10 @@ async function verifySinglePage(cdp, htmlPath) {
         "const z12NoAlpha = !/[A-Za-z]/.test(z12Txt) && z12Txt.indexOf('\\\\ $ (0,0)') >= 0;" +
         "const tab6 = document.querySelector('button.tab-btn[data-tab=\"songs\"]');" +
         "if (tab6) tab6.click();" +
+        "const progPillCount = document.querySelectorAll('#progChordPills button').length;" +
+        "const progSummaryTxt = document.getElementById('songSecProgSummary') ? (document.getElementById('songSecProgSummary').textContent || '') : '';" +
+        "const progSummaryOk = progSummaryTxt.indexOf('I. [') >= 0 && progSummaryTxt.indexOf('II. [') >= 0 && progSummaryTxt.indexOf('III. [') >= 0 && progSummaryTxt.indexOf('IV. [') >= 0;" +
+        "document.getElementById('btnAuditionProg').click();" +
         "document.getElementById('selSongDur').value = '15';" +
         "document.getElementById('selSongDur').dispatchEvent(new Event('change'));" +
         "document.getElementById('btnSongPlay').click();" +
@@ -442,14 +446,14 @@ async function verifySinglePage(cdp, htmlPath) {
           "present: true," +
           "ok: beforeRat.indexOf('3 : 2') >= 0 && afterRat.indexOf('4 : 3 (U)') >= 0 && " +
               "faultBadge.indexOf('FAULT') >= 0 && healBadge.indexOf('VALID') >= 0 && " +
-              "z12NoAlpha && songBadge.indexOf('Synthesized in') >= 0 && songZ12Ok," +
-          "reason: 'rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',song=' + songBadge + '/' + songZ12Ok" +
+              "z12NoAlpha && progPillCount >= 2 && progSummaryOk && songBadge.indexOf('Synthesized in') >= 0 && songZ12Ok," +
+          "reason: 'rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok" +
         "};" +
       "})()"
     );
     if (musicLabCheck && musicLabCheck.present) {
       if (!musicLabCheck.ok) throw new Error("DQF Music Lab 2.2 check failed (" + (musicLabCheck.reason || "DOM mismatch") + ")");
-      notes.push("Music2.2=Galois+0xR5+Z12+Song");
+      notes.push("Music2.2=Galois+0xR5+Z12+Prog+Song");
     }
 
     // Unified SISO Cartridge Deck (3-cartridge <template> hot-swap + beginMountScope zero-leak check)

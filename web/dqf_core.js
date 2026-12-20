@@ -13229,7 +13229,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_agent_link: install_agent_link };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_lattice.js (45563 B) */
+/* @dqf-brick src/music_lattice.js (61083 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -13917,71 +13917,356 @@ return Math.abs(centsTenthsFromRatio(rt[0], rt[1]) - 4980) <= 3;
 };
 }
 }, install_music_lattice);
+var PROGRESSION_LIBRARY_8 = [
+{ id: "aeolian_anthem",  seed: [-3, 10],  title: "Aeolian Anthem (vi → IV → V → i)",          style: "Anthem / Pop-Minor" },
+{ id: "pell_classical",  seed: [17, 12],  title: "Pell Classical (#IV° → IV → V7 → I)",       style: "Classical / Pell" },
+{ id: "soul_turnaround", seed: [-4, 9],   title: "Soul Turnaround (ii → bVII → IV → V → i)",  style: "Soul / Jazz-Modal" },
+{ id: "modal_plagal",    seed: [-10, -3], title: "Modal Plagal Borrow (VI → bIII → iv → I)",  style: "Cinematic Major" },
+{ id: "mixolydian_drive",seed: [9, -2],   title: "Mixolydian Drive (bVII → IV → V → i)",      style: "Rock / Celtic" },
+{ id: "andalusian_epic", seed: [-12, 30], title: "Andalusian Sci-Fi (iii → bVI → IV → V → i)",style: "Sci-Fi / Flamenco" },
+{ id: "septimal_blues",  seed: [4, 7],    title: "Septimal Blues (II7 → bVII7 → v → I)",      style: "7-Limit Barbershop" },
+{ id: "counter_grand",   seed: [24, 17],  title: "Counter-Anchor (V/V → #IV° → IV → V7 → I)", style: "Extended Cadence" }
+];
+var ROMAN_DEGREE_MAP = {
+"1:1M": "I",    "1:1m": "i",
+"16:15M": "bII","16:15m": "bii",
+"10:9M": "II",  "10:9m": "ii",
+"9:8M": "II",   "9:8m": "ii",
+"8:7M": "II7",  "8:7m": "ii7",
+"7:6M": "bIII7","7:6m": "biii7",
+"6:5M": "bIII", "6:5m": "biii",
+"5:4M": "III",  "5:4m": "iii",
+"4:3M": "IV",   "4:3m": "iv",
+"11:8M": "IV+", "11:8m": "iv+",
+"7:5M": "#IV°", "7:5m": "#iv°",
+"17:12M": "#IV°","17:12m": "#iv°",
+"24:17M": "V/V","24:17m": "v/V",
+"10:7M": "bV",  "10:7m": "bv",
+"3:2M": "V",    "3:2m": "v",
+"8:5M": "bVI",  "8:5m": "bvi",
+"5:3M": "VI",   "5:3m": "vi",
+"12:7M": "VI7", "12:7m": "vi7",
+"7:4M": "bVII7","7:4m": "bvii7",
+"16:9M": "bVII","16:9m": "bvii",
+"9:5M": "bVII", "9:5m": "bvii",
+"15:8M": "vii°","15:8m": "vii°"
+};
+function getProgressionPresetById(id) {
+for (var i = 0; i < PROGRESSION_LIBRARY_8.length; i++) {
+if (PROGRESSION_LIBRARY_8[i].id === id) return PROGRESSION_LIBRARY_8[i];
+}
+return PROGRESSION_LIBRARY_8[0];
+}
+var chordProgressionBrick = DQF.defineBrick({
+id: "dqf.chord_progression",
+requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.music_lattice"],
+legacyAlias: "progression",
+datum: function () { return [0, 0]; },
+create: function (ports) {
+var l02Port = ports["dqf.l02_tape"];
+var mOps = ports["dqf.music_lattice"].ops;
+function classifyChordIntervals(rootNum, rootDen, isMinor, isPreResolutionV) {
+var isTritone = (rootNum === 17 && rootDen === 12) || (rootNum === 7 && rootDen === 5) || (rootNum === 24 && rootDen === 17) || (rootNum === 15 && rootDen === 8);
+if (isTritone) {
+return { quality: "dim", suffix: "°", intervals: [[1, 1], [6, 5], [7, 5]] };
+}
+var isSeptimalDom = (!isMinor && ((rootNum === 3 && rootDen === 2 && isPreResolutionV) || (rootNum === 7 && rootDen === 4) || (rootNum === 8 && rootDen === 7)));
+if (isSeptimalDom) {
+return { quality: "dom7", suffix: "7", intervals: [[1, 1], [5, 4], [3, 2], [7, 4]] };
+}
+if (isMinor) {
+return { quality: "min", suffix: "m", intervals: [[1, 1], [6, 5], [3, 2]] };
+}
+return { quality: "maj", suffix: "", intervals: [[1, 1], [5, 4], [3, 2]] };
+}
+function buildVoiceLedChordTenths(chordStage, tonicHzIn) {
+var tonicT = Math.max(400, Math.trunc(tonicHzIn || 264) * 10);
+var halfT = Math.trunc(tonicT / 2);
+var twoT = tonicT * 2;
+var rNum = chordStage.rootNum || 1;
+var rDen = chordStage.rootDen || 1;
+var bassT = Math.trunc((tonicT * rNum) / (2 * rDen));
+while (bassT < halfT) bassT *= 2;
+while (bassT >= tonicT) bassT = Math.trunc(bassT / 2);
+var ivs = chordStage.intervals || [[1, 1], [5, 4], [3, 2]];
+var voices = [];
+for (var i = 0; i < ivs.length; i++) {
+var f = Math.trunc((tonicT * rNum * ivs[i][0]) / (rDen * ivs[i][1]));
+while (f < tonicT) f *= 2;
+while (f >= twoT) f = Math.trunc(f / 2);
+voices.push(f);
+}
+voices.sort(function (x, y) { return x - y; });
+return { bassTenths: bassT, voiceTenths: voices };
+}
+function compileChordProgression(pairIn) {
+var a = Math.trunc(pairIn && pairIn[0] !== undefined ? pairIn[0] : -3);
+var b = Math.trunc(pairIn && pairIn[1] !== undefined ? pairIn[1] : 10);
+if (a === 0 && b === 0) { a = -3; b = 10; }
+var syr = mOps.encodeOrbit53(a, b);
+var rawStages = [];
+var seenIdxByKey = Object.create(null);
+for (var i = 0; i < syr.states.length; i++) {
+var st = syr.states[i];
+var pa = st.pair[0], pb = st.pair[1];
+if ((pa === 0 && pb === 0) || (Math.abs(pa) === 1 && pb === 0) || (pa === 0 && Math.abs(pb) === 1)) {
+continue;
+}
+var r = mOps.pairToRatioInfo(pa, pb);
+if (r.isRest) continue;
+var rNum = (r.num === 2 && r.den === 1) ? 1 : r.num;
+var rDen = (r.num === 2 && r.den === 1) ? 1 : r.den;
+if (rNum > 24 || rDen > 18) {
+var snapC = r.centsTenths;
+var best = mOps.CANONICAL_18[0];
+var bestDiff = 99999;
+for (var ci = 0; ci < mOps.CANONICAL_18.length - 1; ci++) {
+var cIt = mOps.CANONICAL_18[ci];
+var cCt = mOps.centsTenthsFromRatio(cIt.ratio[0], cIt.ratio[1]);
+var df = Math.abs(cCt - snapC);
+if (df < bestDiff) { bestDiff = df; best = cIt; }
+}
+rNum = best.ratio[0];
+rDen = best.ratio[1];
+}
+var pw = mOps.gatePulseWeight(st.op, true);
+var key = rNum + ":" + rDen + (r.utonal ? "m" : "M");
+if (seenIdxByKey[key] !== undefined) {
+rawStages[seenIdxByKey[key]].pulses = Math.min(8, rawStages[seenIdxByKey[key]].pulses + 1);
+} else {
+seenIdxByKey[key] = rawStages.length;
+rawStages.push({
+pair: [pa, pb],
+op: st.op,
+rootNum: rNum,
+rootDen: rDen,
+minor: r.utonal,
+key: key,
+pulses: Math.max(4, pw * 2)
+});
+}
+}
+if (rawStages.length === 0) {
+rawStages.push({ pair: [1, 1], op: 1, rootNum: 1, rootDen: 1, minor: (a * b < 0), key: (a * b < 0) ? "1:1m" : "1:1M", pulses: 4 });
+}
+var lastSt = rawStages[rawStages.length - 1];
+if (lastSt.rootNum !== 1 || lastSt.rootDen !== 1) {
+var homeMinor = rawStages[0].minor;
+rawStages.push({
+pair: homeMinor ? [1, -1] : [1, 1],
+op: 7,
+rootNum: 1,
+rootDen: 1,
+minor: homeMinor,
+key: homeMinor ? "1:1m" : "1:1M",
+pulses: 4
+});
+}
+if (rawStages.length > 6) {
+var head = rawStages.slice(0, 3);
+var tail = rawStages.slice(rawStages.length - 3);
+rawStages = head.concat(tail);
+}
+var chords = [];
+for (var c = 0; c < rawStages.length; c++) {
+var rs = rawStages[c];
+var nextIsTonic = (c + 1 < rawStages.length && rawStages[c + 1].rootNum === 1 && rawStages[c + 1].rootDen === 1);
+var cls = classifyChordIntervals(rs.rootNum, rs.rootDen, rs.minor, nextIsTonic);
+var baseRoman = ROMAN_DEGREE_MAP[rs.key] || (rs.rootNum + ":" + rs.rootDen + (rs.minor ? "m" : ""));
+var roman = (cls.quality === "dom7" && baseRoman === "V") ? "V7" : baseRoman;
+chords.push({
+idx: c + 1,
+pair: rs.pair,
+op: rs.op,
+roman: roman,
+quality: cls.quality,
+rootNum: rs.rootNum,
+rootDen: rs.rootDen,
+minor: rs.minor,
+pulses: rs.pulses,
+intervals: cls.intervals,
+centsTenths: mOps.centsTenthsFromRatio(rs.rootNum, rs.rootDen),
+label: roman + " [" + rs.rootNum + ":" + rs.rootDen + (rs.minor ? "m" : (cls.quality === "dom7" ? "7" : (cls.quality === "dim" ? "°" : "M"))) + "]"
+});
+}
+var summary = chords.map(function (ch) { return ch.roman; }).join(" → ");
+return {
+seed: [a, b],
+l02Ops: syr.ops.slice(),
+crcV2: syr.crcV2,
+dSnap: syr.dSnap,
+lRad: syr.lRad,
+chords: chords,
+summary: summary
+};
+}
+function decodeChordProgression(progObj) {
+if (!progObj || !Array.isArray(progObj.l02Ops)) {
+throw new Error("dqf.chord_progression.decode requires compiled progression with l02Ops.");
+}
+var dec = l02Port.decode(progObj.l02Ops);
+return [toNum53(dec[0]), toNum53(dec[1])];
+}
+function renderChordProgressionInt24(progObj, opts) {
+var o = opts || {};
+var tonicHz = Math.trunc(o.tonicHz || 264);
+var bpm = Math.max(72, Math.trunc(o.bpm || 124));
+var gBps = Math.trunc(o.gainBps || 7800);
+var wMode = o.waveMode || "s20";
+var pulseMs = Math.max(95, Math.trunc(30000 / bpm));
+var pulseSamples = Math.trunc((SAMPLE_RATE * pulseMs) / 1000);
+var totalPulses = 0;
+for (var i = 0; i < progObj.chords.length; i++) totalPulses += progObj.chords[i].pulses;
+var tailSamples = Math.trunc((SAMPLE_RATE * 550) / 1000);
+var totalSamples = totalPulses * pulseSamples + tailSamples;
+var mixL = new Int32Array(totalSamples);
+var mixR = new Int32Array(totalSamples);
+function mixSeg(seg, startSample, gainPct) {
+var maxK = Math.min(seg.pcmL.length, totalSamples - startSample);
+for (var k = 0; k < maxK; k++) {
+mixL[startSample + k] += Math.trunc((seg.pcmL[k] * gainPct) / 100);
+mixR[startSample + k] += Math.trunc((seg.pcmR[k] * gainPct) / 100);
+}
+}
+var curP = 0;
+for (var c = 0; c < progObj.chords.length; c++) {
+var ch = progObj.chords[c];
+var vl = buildVoiceLedChordTenths(ch, tonicHz);
+var startS = curP * pulseSamples;
+var durMs = ch.pulses * pulseMs + 220;
+var bassSeg = mOps.renderVoicesInt24([vl.bassTenths, vl.bassTenths * 2], durMs, "sine", 8200, 0);
+mixSeg(bassSeg, startS, 46);
+var padSeg = mOps.renderVoicesInt24(vl.voiceTenths, durMs, "sine", 8000, 0);
+mixSeg(padSeg, startS, 42);
+for (var v = 0; v < vl.voiceTenths.length; v++) {
+var arpOffset = startS + Math.trunc((v * pulseSamples) / 2);
+if (arpOffset < totalSamples) {
+var pan = (v & 1) === 0 ? -1 : 1;
+var arpSeg = mOps.renderVoicesInt24([vl.voiceTenths[v]], Math.max(320, durMs - v * 70), wMode, 8400, pan);
+mixSeg(arpSeg, arpOffset, 54);
+}
+}
+curP += ch.pulses;
+}
+var peak = 0;
+for (var m = 0; m < totalSamples; m++) {
+var al = Math.abs(mixL[m]), ar = Math.abs(mixR[m]);
+if (al > peak) peak = al;
+if (ar > peak) peak = ar;
+}
+var targetPeak = Math.trunc((INT24_MAX * gBps) / 10000);
+if (peak > 0) {
+for (var n = 0; n < totalSamples; n++) {
+mixL[n] = Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((mixL[n] * targetPeak) / peak)));
+mixR[n] = Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((mixR[n] * targetPeak) / peak)));
+}
+peak = targetPeak;
+}
+return { pcmL: mixL, pcmR: mixR, peak: peak, totalPulses: totalPulses, pulseMs: pulseMs };
+}
+var progOps = {
+PROGRESSION_LIBRARY_8: PROGRESSION_LIBRARY_8,
+getProgressionPresetById: getProgressionPresetById,
+compileChordProgression: compileChordProgression,
+decodeChordProgression: decodeChordProgression,
+buildVoiceLedChordTenths: buildVoiceLedChordTenths,
+renderChordProgressionInt24: renderChordProgressionInt24
+};
+return {
+encode: compileChordProgression,
+decode: decodeChordProgression,
+ops: progOps,
+verify: function () {
+var p1 = compileChordProgression([-3, 10]);
+var back1 = decodeChordProgression(p1);
+if (back1[0] !== -3 || back1[1] !== 10 || p1.chords.length < 3) return false;
+if (p1.chords[0].roman !== "vi" || p1.chords[1].roman !== "IV" || p1.chords[2].roman !== "V7") return false;
+var p2 = compileChordProgression([17, 12]);
+var back2 = decodeChordProgression(p2);
+if (back2[0] !== 17 || back2[1] !== 12 || p2.chords[p2.chords.length - 1].roman !== "I") return false;
+var vl = buildVoiceLedChordTenths(p1.chords[0], 264);
+return vl.voiceTenths.length >= 3 && vl.voiceTenths[0] >= 2640 && vl.voiceTenths[2] < 5280;
+}
+};
+}
+}, install_music_lattice);
 var SONG_LIBRARY_6 = [
 {
 id: "pell_aksak",
 num: "01",
-title: "01 • Pell Aksak Odyssey",
-bpm: 144,
+title: "01 • Pell Aksak Anthem",
+bpm: 138,
+progSeed: [-3, 10],
+progLabel: "vi → IV → V → i",
 clavePreset: "iter2",
 stride: 3,
 terminal: "T1",
-desc: "Pell & Counter-Anchor (7,5)→(17,12)→(24,17)→(15,7) over E(5,7) Aksak",
+desc: "Aeolian (-3,10) [vi→IV→V→i] × Motif (7,5) transposed across chords over E(5,7) Aksak",
 seeds: [[7, 5], [17, 12], [24, 17], [15, 7], [3, 2]]
 },
 {
 id: "galois_mirror",
 num: "02",
 title: "02 • Galois Chiral Mirror",
-bpm: 122,
+bpm: 120,
+progSeed: [-10, -3],
+progLabel: "VI → bIII → iv → I",
 clavePreset: "iter3",
 stride: 2,
 terminal: "T3",
-desc: "Otonal Major (5,4)/(15,8) mirrored against Utonal Duals (5,-4)/(3,-1)",
+desc: "Modal Plagal (-10,-3) [VI→bIII→iv→I] × Galois Otonal/Utonal motif call & response",
 seeds: [[5, 4], [5, -4], [15, 8], [15, -8], [9, 8], [3, -1]]
 },
 {
 id: "keystone_cathedral",
 num: "03",
-title: "03 • 8-Keystone Vernier Suite",
+title: "03 • Keystone Cathedral Suite",
 bpm: 112,
+progSeed: [17, 12],
+progLabel: "#IV° → IV → V7 → I",
 clavePreset: "win32",
 stride: 5,
 terminal: "T1",
-desc: "Split-prime overtone tracks q ∈ {7, 17, 31, 41, 71, 73} + P7 chord blooms",
+desc: "Classical Pell (17,12) [#IV°→IV→V7→I] × Split-Prime Keystone arpeggios & voice-led pads",
 seeds: [[3, 1], [5, 2], [7, 3], [7, 2], [11, 5], [9, 2]]
 },
 {
 id: "bdna_cascade",
 num: "04",
-title: "04 • B-DNA ×(0,1) Cascade",
-bpm: 154,
+title: "04 • Mixolydian Helix Drive",
+bpm: 148,
+progSeed: [9, -2],
+progLabel: "bVII → IV → V → i",
 clavePreset: "s30",
 stride: 3,
 terminal: "T1",
-desc: "Helix (34,24)→(48,34)→(31,15) rapid P0 octave-mirror runs over S30 [29]",
+desc: "Mixolydian (9,-2) [bVII→IV→V→i] × B-DNA (34,24) P0 octave-mirror lead over S30 [29]",
 seeds: [[34, 24], [48, 34], [16, 9], [31, 15], [12, 8]]
 },
 {
 id: "fermat_suspense",
 num: "05",
-title: "05 • Fermat S08 & Comma Suspense",
-bpm: 108,
+title: "05 • Soul Turnaround & Comma",
+bpm: 110,
+progSeed: [-4, 9],
+progLabel: "ii → bVII → IV → V → i",
 clavePreset: "iter2",
-stride: 7,
+stride: 5,
 terminal: "T2",
-desc: "Fermat (17,4) N=+257 & Syntonic Comma (81,80) unwinding to @(17,12)",
-seeds: [[17, 4], [81, 64], [24, -17], [81, 80], [24, 17]]
+desc: "Turnaround (-4,9) [ii→bVII→IV→V→i] × Fermat S08 (17,4) N=+257 melodic hooks",
+seeds: [[17, 4], [81, 64], [24, -17], [9, 8], [24, 17]]
 },
 {
 id: "mersenne_finale",
 num: "06",
-title: "06 • Mersenne S09 Polyrhythm Finale",
-bpm: 166,
+title: "06 • Septimal Blues Finale",
+bpm: 156,
+progSeed: [4, 7],
+progLabel: "II7 → bVII7 → v → I",
 clavePreset: "iter3",
 stride: 3,
 terminal: "T0",
-desc: "High-speed S09 superhighway (31,15)→(15,7)→(-7,5)→(4,3) Plagal reset",
+desc: "7-Limit Barbershop (4,7) [II7→bVII7→v→I] × S09 superhighway (15,7)→(7,3) sprint",
 seeds: [[31, 15], [15, 7], [-7, 5], [7, 3], [4, 3]]
 }
 ];
@@ -13993,13 +14278,14 @@ return SONG_LIBRARY_6[0];
 }
 var orbitalSongBrick = DQF.defineBrick({
 id: "dqf.orbital_song",
-requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.music_lattice"],
+requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.music_lattice", "dqf.chord_progression"],
 legacyAlias: "orbitalSong",
 datum: function () { return [0, 0]; },
 create: function (ports) {
 var z2Ops = ports["z2.p0_quadrature"].ops;
 var prngOps = ports["dqf.prng_weyl"].ops;
 var mOps = ports["dqf.music_lattice"].ops;
+var progOps = ports["dqf.chord_progression"].ops;
 function clampMusicalSeedZ2(pairIn) {
 var a = Math.trunc(pairIn[0]), b = Math.trunc(pairIn[1]);
 if (a === 0 && b === 0) return [3, 2];
@@ -14046,12 +14332,29 @@ s = s09Pool[phraseIdx % s09Pool.length];
 }
 return clampMusicalSeedZ2(s);
 }
+function transformSectionProgSeedZ2(baseProgSeed, mvtIdx, bridgeMode) {
+var p = [baseProgSeed[0], baseProgSeed[1]];
+if (mvtIdx === 0 || mvtIdx === 3) return clampMusicalSeedZ2(p);
+if (mvtIdx === 1) {
+if (bridgeMode === "rho_invert") return clampMusicalSeedZ2(z2Ops.mul(p, [0, 1]));
+if (bridgeMode === "pell_climb") return clampMusicalSeedZ2(z2Ops.mul(p, [3, -2]));
+var cj = z2Ops.conj(p);
+if (cj[1] === 0) cj = z2Ops.mul(p, [0, 1]);
+return clampMusicalSeedZ2(cj);
+}
+var climbed = clampMusicalSeedZ2(z2Ops.mul(p, [1, 1]));
+if (Math.abs(climbed[0]) > 48 || Math.abs(climbed[1]) > 36) {
+climbed = [floorShr1(climbed[0]) || 17, floorShr1(climbed[1]) || 12];
+}
+return clampMusicalSeedZ2(climbed);
+}
 function compileOrbitalSongPlan(specIn) {
 var spec = specIn || {};
 var ids = (Array.isArray(spec.songIds) && spec.songIds.length > 0) ? spec.songIds : ["pell_aksak"];
 var durSec = Math.max(10, Math.min(90, Math.trunc(spec.durationSec || 30)));
 var bridgeMode = spec.bridgeMode || "l01_unity";
 var useLrad = spec.useLrad !== false;
+var customProgSeed = (Array.isArray(spec.progSeed) && spec.progSeed.length === 2) ? spec.progSeed : null;
 var songs = [];
 var sumBpm = 0;
 for (var i = 0; i < ids.length; i++) {
@@ -14068,48 +14371,49 @@ var mvtBudgets = z2Ops.splitUnity4Tap(targetPulses);
 var mSum = mvtBudgets[0] + mvtBudgets[1] + mvtBudgets[2] + mvtBudgets[3];
 if (mSum !== targetPulses) mvtBudgets[0] += (targetPulses - mSum);
 var mvtNames = [
-"I. (2,-1)\\ Bulk",
-"II. (-4,3)? Dual",
-"III. (10,-7)? Peak",
-"IV. (-7,5)% Cadence"
+"I. (2,-1)\\ Verse",
+"II. (-4,3)? Chorus",
+"III. (10,-7)? Bridge",
+"IV. (-7,5)% Coda"
 ];
-var mvtBassRatios = [
-[1, 2],
-[2, 3],
-[3, 4],
-[1, 2]
-];
-var seedPool = [];
-for (var si = 0; si < songs.length; si++) {
-for (var sj = 0; sj < songs[si].seeds.length; sj++) {
-seedPool.push({ seed: songs[si].seeds[sj], songMeta: songs[si] });
-}
-}
 var phrases = [];
 var events = [];
+var sectionProgressions = [];
 var curPulse = 0;
 var mvtBoundaries = [];
-var poolCursor = 0;
 for (var mvt = 0; mvt < 4; mvt++) {
 var budget = Math.max(4, mvtBudgets[mvt]);
 var mvtStart = curPulse;
 var mvtEndTarget = mvtStart + budget;
 var localPhraseIdx = 0;
+var activeSongForMvt = songs[mvt % songs.length];
+var baseProg = customProgSeed || activeSongForMvt.progSeed || [-3, 10];
+var secProgSeed = transformSectionProgSeedZ2(baseProg, mvt, bridgeMode);
+var compiledProg = progOps.compileChordProgression(secProgSeed);
+var mvtChords = (mvt === 3 && compiledProg.chords.length > 3)
+? compiledProg.chords.slice(compiledProg.chords.length - 3)
+: compiledProg.chords;
+sectionProgressions.push({
+mvt: mvt,
+mvtLabel: mvtNames[mvt],
+progSeed: secProgSeed,
+summary: mvtChords.map(function (c) { return c.roman; }).join(" → "),
+chords: mvtChords
+});
+var primaryMotif = activeSongForMvt.seeds[0] || [7, 5];
+var answerMotif  = activeSongForMvt.seeds[1] || [5, 4];
 while (curPulse < mvtEndTarget) {
-var srcItem = seedPool[poolCursor % seedPool.length];
-poolCursor++;
-var seedPair = applyMovementAlgebraZ2(srcItem.seed, mvt, localPhraseIdx, bridgeMode);
+var chordObj = mvtChords[localPhraseIdx % mvtChords.length];
+var nextChordObj = mvtChords[(localPhraseIdx + 1) % mvtChords.length];
+var baseMotif = ((localPhraseIdx & 1) === 0) ? primaryMotif : answerMotif;
+var seedPair = applyMovementAlgebraZ2(baseMotif, mvt, localPhraseIdx, bridgeMode);
 var syr = mOps.encodeOrbit53(seedPair[0], seedPair[1]);
-var reverseDir = (mvt === 2) ? true : ((mvt === 0 && (localPhraseIdx % 3) === 1) ? true : false);
+var reverseDir = (mvt === 2) ? true : ((localPhraseIdx & 1) === 1);
 var orderedStates = [];
 if (reverseDir) {
 for (var rs = syr.states.length - 1; rs >= 0; rs--) orderedStates.push(syr.states[rs]);
 } else {
 for (var fs = 0; fs < syr.states.length; fs++) orderedStates.push(syr.states[fs]);
-}
-var bassRat = mvtBassRatios[mvt];
-if (seedPair[0] * seedPair[1] < 0 && mvt === 1) {
-bassRat = [3, 5];
 }
 var pStart = curPulse;
 var phraseIdxNum = phrases.length;
@@ -14118,6 +14422,7 @@ if (curPulse >= mvtEndTarget && stI > 0 && mvt < 3) break;
 var stObj = orderedStates[stI];
 var pw = mOps.gatePulseWeight(stObj.op, useLrad);
 if (curPulse + pw > mvtEndTarget + 2 && mvt < 3) pw = Math.max(1, mvtEndTarget - curPulse);
+var isLastInPhrase = (stI === orderedStates.length - 1) || (curPulse + pw >= mvtEndTarget && mvt < 3);
 events.push({
 kind: "lead",
 mvt: mvt,
@@ -14126,12 +14431,25 @@ pulse: curPulse,
 durPulses: pw,
 op: stObj.op,
 pair: [stObj.pair[0], stObj.pair[1]],
-bassRatio: bassRat,
+chordStage: chordObj,
+nextChordStage: nextChordObj,
+bassRatio: [chordObj.rootNum, chordObj.rootDen * 2],
 isPhraseHead: (stI === 0),
-terminal: srcItem.songMeta.terminal
+isPhraseTail: isLastInPhrase,
+terminal: activeSongForMvt.terminal
 });
 curPulse += pw;
 }
+var phrasePulses = curPulse - pStart;
+events.push({
+kind: "chord_pad",
+mvt: mvt,
+phraseIdx: phraseIdxNum,
+pulse: pStart,
+durPulses: Math.max(2, phrasePulses),
+chordStage: chordObj,
+nextChordStage: nextChordObj
+});
 phrases.push({
 idx: phraseIdxNum + 1,
 mvt: mvt,
@@ -14142,15 +14460,26 @@ crcV2: syr.crcV2,
 dSnap: syr.dSnap,
 lRad: syr.lRad,
 startPulse: pStart,
-pulses: curPulse - pStart,
-bassLabel: bassRat[0] + ":" + bassRat[1],
+pulses: phrasePulses,
+chordRoman: chordObj.roman,
+chordLabel: chordObj.label,
+chordStage: chordObj,
+bassLabel: chordObj.roman + " (" + chordObj.rootNum + ":" + chordObj.rootDen + ")",
 tapeStr: syr.formatted,
-songMeta: srcItem.songMeta
+songMeta: activeSongForMvt
 });
 localPhraseIdx++;
 }
-mvtBoundaries.push({ mvt: mvt, label: mvtNames[mvt], startPulse: mvtStart, endPulse: curPulse });
+mvtBoundaries.push({
+mvt: mvt,
+label: mvtNames[mvt],
+progSummary: sectionProgressions[mvt].summary,
+startPulse: mvtStart,
+endPulse: curPulse
+});
 }
+var homeProgFinal = progOps.compileChordProgression(customProgSeed || songs[songs.length - 1].progSeed || [-3, 10]);
+var finalTonicStage = homeProgFinal.chords[homeProgFinal.chords.length - 1];
 var lastTerm = songs[songs.length - 1].terminal || "T1";
 events.push({
 kind: "finale",
@@ -14160,13 +14489,15 @@ pulse: curPulse,
 durPulses: 4,
 op: 7,
 pair: [0, 0],
+chordStage: finalTonicStage,
 bassRatio: [1, 2],
 isPhraseHead: true,
 terminal: lastTerm
 });
 var totalPulsesActual = curPulse + 4;
+var homeSeed = customProgSeed || songs[0].progSeed || [-3, 10];
 var zLines = [
-"[ _ (" + phrases.length + "," + totalPulsesActual + ") * (" + bpm + ",0) : (2,-1)\\ == (" + mvtBudgets[0] + "," + mvtBudgets[1] + ") & (-7,5)% == (" + mvtBudgets[2] + "," + mvtBudgets[3] + ") => # @ (0,0) ]"
+"[ _ (" + phrases.length + "," + totalPulsesActual + ") * (" + bpm + ",0) : (2,-1)\\ == (" + mvtBudgets[0] + "," + mvtBudgets[1] + ") & (-7,5)% == (" + mvtBudgets[2] + "," + mvtBudgets[3] + ") => # @ (" + homeSeed[0] + "," + homeSeed[1] + ") ]"
 ];
 var pChunk = [];
 for (var pi = 0; pi < phrases.length; pi++) {
@@ -14194,6 +14525,8 @@ targetPulses: targetPulses,
 totalPulses: totalPulsesActual,
 mvtBudgets: mvtBudgets,
 mvtBoundaries: mvtBoundaries,
+sectionProgressions: sectionProgressions,
+homeProgSummary: sectionProgressions[0] ? sectionProgressions[0].summary : "vi → IV → V → i",
 phrases: phrases,
 events: events,
 z12Packet: zLines.join("\n")
@@ -14227,13 +14560,15 @@ function renderSongPlanInt24(plan, opts) {
 var t0 = Date.now();
 var o = opts || {};
 var playLead = o.lead !== false;
+var playChords = o.chords !== false;
 var playBass = o.bass !== false;
 var playDrum = o.drum !== false;
-var tonicT = Math.trunc(o.tonicHz || 264) * 10;
+var tonicHz = Math.trunc(o.tonicHz || 264);
+var tonicT = tonicHz * 10;
 var wMode = o.waveMode || "s20";
 var gBps = Math.trunc(o.gainBps || 7800);
 var pulseSamples = Math.trunc((SAMPLE_RATE * plan.pulseMs) / 1000);
-var tailSamples = Math.trunc((SAMPLE_RATE * 900) / 1000);
+var tailSamples = Math.trunc((SAMPLE_RATE * 950) / 1000);
 var totalSamples = plan.totalPulses * pulseSamples + tailSamples;
 var mixL = new Int32Array(totalSamples);
 var mixR = new Int32Array(totalSamples);
@@ -14256,44 +14591,80 @@ for (var i = 0; i < plan.events.length; i++) {
 var ev = plan.events[i];
 var startS = ev.pulse * pulseSamples;
 if (startS >= totalSamples) continue;
-if (ev.kind === "finale") {
-var finVoices = [Math.trunc(tonicT / 2), tonicT, Math.trunc((tonicT * 3) / 2), tonicT * 2];
-if (ev.terminal === "T0") finVoices = [Math.trunc(tonicT / 2), tonicT, Math.trunc((tonicT * 4) / 3), tonicT * 2];
-else if (ev.terminal === "T2") finVoices = [Math.trunc(tonicT / 2), tonicT, Math.trunc((tonicT * 17) / 12)];
-else if (ev.terminal === "T3") finVoices = [Math.trunc(tonicT / 2), tonicT, Math.trunc((tonicT * 6) / 5), Math.trunc((tonicT * 3) / 2)];
-var finSeg = getCachedVoice(finVoices, ev.durPulses * plan.pulseMs + 420, "s20", 0);
-mixSegment(finSeg, startS, 76);
+if (ev.kind === "chord_pad") {
+var chSt = ev.chordStage;
+if (!chSt) continue;
+var vlPad = progOps.buildVoiceLedChordTenths(chSt, tonicHz);
+var padDurMs = ev.durPulses * plan.pulseMs + 160;
+if (playChords) {
+var padGain = (ev.mvt === 1 || ev.mvt === 2) ? 38 : 30;
+var padSeg = getCachedVoice(vlPad.voiceTenths, padDurMs, "sine", 0);
+mixSegment(padSeg, startS, padGain);
+if (ev.mvt === 1 || ev.mvt === 2) {
+for (var av = 0; av < vlPad.voiceTenths.length; av++) {
+var arpOff = startS + av * pulseSamples;
+if (arpOff < totalSamples && av < ev.durPulses) {
+var arpTone = (ev.mvt === 2) ? vlPad.voiceTenths[av] * 2 : vlPad.voiceTenths[av];
+var arpSeg = getCachedVoice([arpTone], plan.pulseMs * 2 + 90, "s20", (av & 1) === 0 ? -1 : 1);
+mixSegment(arpSeg, arpOff, 32);
+}
+}
+}
+}
+if (playBass) {
+var rootDur = Math.max(2, Math.min(4, ev.durPulses)) * plan.pulseMs + 120;
+var bassSeg = getCachedVoice([vlPad.bassTenths, vlPad.bassTenths * 2], rootDur, "sine", 0);
+mixSegment(bassSeg, startS, 46);
+if (ev.durPulses >= 4 && ev.nextChordStage) {
+var walkPulse = ev.pulse + ev.durPulses - 2;
+var walkStart = walkPulse * pulseSamples;
+if (walkStart < totalSamples) {
+var fifthT = Math.trunc((vlPad.bassTenths * 3) / 2);
+while (fifthT >= tonicT) fifthT = Math.trunc(fifthT / 2);
+var walkSeg = getCachedVoice([fifthT, fifthT * 2], plan.pulseMs * 2 + 80, "sine", 0);
+mixSegment(walkSeg, walkStart, 34);
+}
+}
+}
 continue;
 }
-if (playBass && (ev.isPhraseHead || (ev.op >= 1 && ev.op <= 4 && (ev.pulse % 4 === 0)))) {
-var bFreq = Math.trunc((tonicT * ev.bassRatio[0]) / ev.bassRatio[1]);
-var bDur = (ev.isPhraseHead ? 3 : 2) * plan.pulseMs + 140;
-var bSeg = getCachedVoice([bFreq, bFreq * 2], bDur, "sine", 0);
-mixSegment(bSeg, startS, ev.isPhraseHead ? 46 : 32);
+if (ev.kind === "finale") {
+var finStage = ev.chordStage || { rootNum: 1, rootDen: 1, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] };
+var vlFin = progOps.buildVoiceLedChordTenths(finStage, tonicHz);
+var finVoices = [vlFin.bassTenths].concat(vlFin.voiceTenths, [tonicT * 2]);
+if (ev.terminal === "T0") finVoices = [Math.trunc(tonicT / 2), tonicT, Math.trunc((tonicT * 4) / 3), tonicT * 2];
+else if (ev.terminal === "T2") finVoices = [Math.trunc(tonicT / 2), tonicT, Math.trunc((tonicT * 17) / 12), Math.trunc((tonicT * 3) / 2)];
+else if (ev.terminal === "T3" && !finStage.minor) finVoices = [Math.trunc(tonicT / 2), tonicT, Math.trunc((tonicT * 6) / 5), Math.trunc((tonicT * 3) / 2)];
+var finSeg = getCachedVoice(finVoices, ev.durPulses * plan.pulseMs + 480, "s20", 0);
+mixSegment(finSeg, startS, 74);
+continue;
 }
 if (playLead) {
+var ch = ev.chordStage || { rootNum: 1, rootDen: 1, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] };
+var vlLead = progOps.buildVoiceLedChordTenths(ch, tonicHz);
 if (ev.pair[0] === 0 && ev.pair[1] === 0) {
-var chordV = (ev.mvt === 1)
-? [tonicT, Math.trunc((tonicT * 6) / 5), Math.trunc((tonicT * 3) / 2)]
-: [tonicT, Math.trunc((tonicT * 5) / 4), Math.trunc((tonicT * 3) / 2)];
-if (playBass) chordV.unshift(Math.trunc(tonicT / 2));
-var p7Seg = getCachedVoice(chordV, ev.durPulses * plan.pulseMs + 200, wMode, 0);
-mixSegment(p7Seg, startS, 68);
+var p7Voices = playChords ? [vlLead.voiceTenths[0], vlLead.voiceTenths[vlLead.voiceTenths.length - 1]] : vlLead.voiceTenths;
+var p7Seg = getCachedVoice(p7Voices, ev.durPulses * plan.pulseMs + 190, wMode, 0);
+mixSegment(p7Seg, startS, 62);
 } else {
 var rInfo = mOps.pairToRatioInfo(ev.pair[0], ev.pair[1]);
-var leadF = Math.trunc((tonicT * rInfo.num) / rInfo.den);
-if (ev.mvt === 2 && ev.op === 0 && leadF < tonicT * 2) leadF = leadF * 2;
+var transNum = rInfo.num * ch.rootNum;
+var transDen = rInfo.den * ch.rootDen;
+var folded = mOps.foldOctaveRatio(transNum, transDen);
+var leadF = Math.trunc((tonicT * folded[0]) / folded[1]);
+if (ev.mvt === 2 || (ev.op >= 1 && ev.op <= 4 && leadF < Math.trunc((tonicT * 5) / 4))) {
+leadF = leadF * 2;
+}
+while (leadF > tonicT * 3) leadF = Math.trunc(leadF / 2);
 var panDir = ev.op === 0 ? -1 : 1;
-var noteVoices = (ev.op >= 1 && ev.op <= 4 && playBass && (ev.pulse % 3 === 0))
-? [tonicT, leadF]
-: [leadF];
-var lSeg = getCachedVoice(noteVoices, ev.durPulses * plan.pulseMs + 95, wMode, panDir);
-mixSegment(lSeg, startS, ev.op === 0 ? 58 : 70);
+var lSeg = getCachedVoice([leadF], ev.durPulses * plan.pulseMs + 95, wMode, panDir);
+mixSegment(lSeg, startS, ev.op === 0 ? 54 : 66);
 }
 }
 }
 if (playDrum) {
 var consecCrest = 0;
+var introQuietEnd = Math.min(8, Math.trunc(plan.mvtBudgets[0] / 4));
 for (var p = 0; p < plan.totalPulses - 4; p++) {
 var activePhrase = plan.phrases[0];
 for (var pi = 0; pi < plan.phrases.length; pi++) {
@@ -14309,18 +14680,24 @@ if (cHit) consecCrest++; else consecCrest = 0;
 var rHit = ((wLen - 1 - slot) % sMeta.stride === 0) ? 1 : 0;
 var fHit = (consecCrest >= 3) ? 1 : 0;
 if (fHit) rHit = 1;
+var inIntro = (p < introQuietEnd);
+if (inIntro) rHit = 0;
+var drumScale = (activePhrase.mvt === 1 || activePhrase.mvt === 2) ? 100 : (inIntro ? 65 : 85);
 var pSample = p * pulseSamples;
 if (cHit && rHit) {
-var bellF = [Math.trunc(tonicT / 2), Math.trunc((tonicT * 3) / 2), Math.trunc((tonicT * 7) / 4)];
-var bellSeg = getCachedVoice(bellF, 230, "s20", 0);
-mixSegment(bellSeg, pSample, 44);
+var chNow = activePhrase.chordStage || { rootNum: 1, rootDen: 1 };
+var chRootT = Math.trunc((tonicT * chNow.rootNum) / chNow.rootDen);
+while (chRootT >= tonicT * 2) chRootT = Math.trunc(chRootT / 2);
+var bellF = [Math.trunc(chRootT / 2), Math.trunc((chRootT * 3) / 2), Math.trunc((chRootT * 7) / 4)];
+var bellSeg = getCachedVoice(bellF, 220, "s20", 0);
+mixSegment(bellSeg, pSample, Math.trunc((40 * drumScale) / 100));
 } else if (cHit) {
-var crSeg = getCachedVoice([Math.trunc(tonicT / 2), tonicT], 140, "perc_crest", -1);
-mixSegment(crSeg, pSample, 38);
+var crSeg = getCachedVoice([Math.trunc(tonicT / 2), tonicT], 135, "perc_crest", -1);
+mixSegment(crSeg, pSample, Math.trunc((36 * drumScale) / 100));
 } else if (rHit) {
 var rtF = fHit ? [Math.trunc((tonicT * 15) / 8), Math.trunc((tonicT * 4) / 3)] : [Math.trunc((tonicT * 4) / 3)];
-var rtSeg = getCachedVoice(rtF, 140, "perc_ret", 1);
-mixSegment(rtSeg, pSample, fHit ? 42 : 34);
+var rtSeg = getCachedVoice(rtF, 135, "perc_ret", 1);
+mixSegment(rtSeg, pSample, Math.trunc(((fHit ? 40 : 32) * drumScale) / 100));
 }
 }
 }
@@ -14376,7 +14753,7 @@ return !hasAlpha && plan.events.length > plan.phrases.length;
 };
 }
 }, install_music_lattice);
-return musicLatticeBrick && orbitalSongBrick && DQF;
+return musicLatticeBrick && chordProgressionBrick && orbitalSongBrick && DQF;
 }
 if (root.DQF && typeof root.DQF.use === "function") {
 root.DQF.use(install_music_lattice);
