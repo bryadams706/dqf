@@ -203,64 +203,72 @@
       };
     }
 
-    var lz62Brick = {
+    var lz62Brick = DQF.defineBrick({
       id: "wire.lz62",
       requires: [],
+      legacyAlias: "lz62",
       doc: {
         summary: "Deterministic 62-slot dictionary string compressor (DQF-LZ62).",
         in: "UTF-8 string payload",
         out: "1-char compression flag + LZ62 dictionary-packed body string"
       },
-      ops: { pack: packDqfLz62, unpack: unpackDqfLz62, expandWithDict: expandLz62WithDict },
-      pack: packDqfLz62,
-      unpack: unpackDqfLz62,
-      expandWithDict: expandLz62WithDict,
-      encode: function (text) {
-        var r = packDqfLz62(text);
-        return (r.compressed ? "1" : "0") + r.body;
-      },
-      decode: function (wireStr) {
-        var s = String(wireStr || "");
-        return unpackDqfLz62(s.slice(1), s.charAt(0) === "1");
-      },
-      verify: function () {
-        var msg = "Validate incoming payloads at the gateway; if incoming payloads exceed the gateway limit, shed incoming payloads ~100%.";
-        var p = packDqfLz62(msg);
-        return p.compressed && unpackDqfLz62(p.body, true) === msg;
+      datum: function () { return [0, 0]; },
+      create: function () {
+        return {
+          ops: { pack: packDqfLz62, unpack: unpackDqfLz62, expandWithDict: expandLz62WithDict },
+          pack: packDqfLz62,
+          unpack: unpackDqfLz62,
+          expandWithDict: expandLz62WithDict,
+          encode: function (text) {
+            var r = packDqfLz62(text);
+            return (r.compressed ? "1" : "0") + r.body;
+          },
+          decode: function (wireStr) {
+            var s = String(wireStr || "");
+            return unpackDqfLz62(s.slice(1), s.charAt(0) === "1");
+          },
+          verify: function () {
+            var msg = "Validate incoming payloads at the gateway; if incoming payloads exceed the gateway limit, shed incoming payloads ~100%.";
+            var p = packDqfLz62(msg);
+            return p.compressed && unpackDqfLz62(p.body, true) === msg;
+          }
+        };
       }
-    };
+    }, install_lz62_bundle);
 
-    var bundleBrick = {
+    var bundleBrick = DQF.defineBrick({
       id: "wire.lz62_bundle",
       requires: [],
+      legacyAlias: "bundle",
       doc: {
         summary: "Chiral16-sealed JSON dictionary bundle codec (CRC16 ^ Fermat-65537 integrity tag).",
         in: "JSON-serializable object tree",
         out: "{ _dqfBundle: 'LZ62v1', tag16, dict, data } sealed bundle"
       },
-      ops: { computeTag16: computeBundleChiral16, pack: packDqfBundle, unpack: unpackDqfBundle },
-      computeTag16: computeBundleChiral16,
-      pack: packDqfBundle,
-      unpack: unpackDqfBundle,
-      encode: packDqfBundle,
-      decode: function (b) { return unpackDqfBundle(b).value; },
-      verify: function () {
-        var sampleObj = {
-          t1: { title: "Syracuse L02 Gate", eq: "Chiral16 == CRC16 ^ Fermat65537", note: "Syracuse L02 Gate bijective contraction walk" },
-          t2: { title: "NafRho Sparse Shell", eq: "Chiral16 == CRC16 ^ Fermat65537", note: "Syracuse L02 Gate non-adjacent shell verify" }
+      datum: function () { return [0, 0]; },
+      create: function () {
+        return {
+          ops: { computeTag16: computeBundleChiral16, pack: packDqfBundle, unpack: unpackDqfBundle },
+          computeTag16: computeBundleChiral16,
+          pack: packDqfBundle,
+          unpack: unpackDqfBundle,
+          encode: packDqfBundle,
+          decode: function (b) { return unpackDqfBundle(b).value; },
+          verify: function () {
+            var sampleObj = {
+              t1: { title: "Syracuse L02 Gate", eq: "Chiral16 == CRC16 ^ Fermat65537", note: "Syracuse L02 Gate bijective contraction walk" },
+              t2: { title: "NafRho Sparse Shell", eq: "Chiral16 == CRC16 ^ Fermat65537", note: "Syracuse L02 Gate non-adjacent shell verify" }
+            };
+            var packed = packDqfBundle(sampleObj);
+            var unpacked = unpackDqfBundle(packed);
+            return unpacked.tagOk && JSON.stringify(unpacked.value) === JSON.stringify(sampleObj);
+          }
         };
-        var packed = packDqfBundle(sampleObj);
-        var unpacked = unpackDqfBundle(packed);
-        return unpacked.tagOk && JSON.stringify(unpacked.value) === JSON.stringify(sampleObj);
       }
-    };
+    }, install_lz62_bundle);
 
-    DQF.lz62 = lz62Brick;
-    DQF.bundle = bundleBrick;
-    if (!DQF.wire) DQF.wire = { lz62: lz62Brick, bundle: bundleBrick };
-    if (typeof DQF.registerBrick === "function") {
-      DQF.registerBrick(lz62Brick, install_lz62_bundle);
-      DQF.registerBrick(bundleBrick, install_lz62_bundle);
+    if (!Object.prototype.hasOwnProperty.call(DQF, "wire")) {
+      DQF.setLegacyAlias("wire", { lz62: lz62Brick, bundle: bundleBrick });
     }
     return DQF;
   }

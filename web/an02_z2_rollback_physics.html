@@ -777,7 +777,7 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
 
   <!-- MODULAR SISO BRICKS + AN-02 SIMULATION & ROLLBACK KERNEL -->
   <script>
-/* @dqf-brick src/siso_bus.js (26487 B) */
+/* @dqf-brick src/siso_bus.js (27138 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -1201,13 +1201,33 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
           hitLegacyOpaque = true;
           return;
         }
-        for (var i = 0; i < node.hard.length; i++) visit(node.hard[i]);
-        for (var j = 0; j < node.opt.length; j++) {
-          if (bricks[node.opt[j]]) visit(node.opt[j]);
-        }
         var inst = portInstallers[pid];
+        var coBricks = [pid];
+        if (typeof inst === "function") {
+          for (var b = 0; b < brickOrder.length; b++) {
+            var sib = brickOrder[b];
+            if (sib !== pid && portInstallers[sib] === inst) {
+              visited[sib] = 1;
+              coBricks.push(sib);
+            }
+          }
+        }
+        for (var c1 = 0; c1 < coBricks.length; c1++) {
+          var n1 = portGraph[coBricks[c1]];
+          if (!n1 || !n1.explicit) {
+            hitLegacyOpaque = true;
+            return;
+          }
+          for (var i = 0; i < n1.hard.length; i++) visit(n1.hard[i]);
+        }
         if (typeof inst === "function" && ordered.indexOf(inst) < 0) {
           ordered.push(inst);
+        }
+        for (var c2 = 0; c2 < coBricks.length; c2++) {
+          var n2 = portGraph[coBricks[c2]];
+          for (var j = 0; j < n2.opt.length; j++) {
+            if (bricks[n2.opt[j]]) visit(n2.opt[j]);
+          }
         }
       }
 
@@ -2418,7 +2438,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_l02_tape: install_l02_tape };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (81691 B) */
+/* @dqf-brick src/ui_studio.js (82097 B) */
 (function initDqfUiStudioModule(root) {
 "use strict";
 function install_ui_studio(DQF) {
@@ -4485,8 +4505,9 @@ var pg = mountPreloadGauge({ ceilingBps: 4142 });
 var g1 = pg.update({ loadBps: 2426, streakTicks: 1, taps: [4, -8, 12, 16, 12, 8, 4, 0] });
 var g2 = pg.update({ loadBps: 5858, streakTicks: 3, taps: [16, 16, 16, 16, 16, 16, 16, 16] });
 if (g1.overCeiling || g1.tripped135 || !g2.overCeiling || !g2.tripped135 || g2.barHeights.length !== 8) return false;
-if (DQF.wire && DQF.wire.radix5) {
-var sampleR5 = DQF.wire.radix5.encode([17, 4]);
+var r5Port = uiOptResolver ? uiOptResolver("wire.radix5_48") : null;
+if (r5Port && typeof r5Port.encode === "function") {
+var sampleR5 = r5Port.encode([17, 4]);
 var strip = mountEccStrip({ initialHex: sampleR5, enableKeys: false });
 var fl = strip.stepFault(1);
 if (!fl || fl.hex === sampleR5) return false;
@@ -4568,7 +4589,8 @@ appendedNodes.length = 0;
 }
 };
 }
-DQF.ui = {
+var uiOptResolver = null;
+var uiApi = {
 HELIX_SIN_Q64: HELIX_SIN_Q64,
 sin256: sin256,
 cos256: cos256,
@@ -4599,9 +4621,20 @@ beginMountScope: beginMountScope,
 assertKnownKeys: assertKnownKeys,
 auditMount: auditMount
 };
-if (typeof DQF.registerBrick === "function") {
-DQF.registerBrick(uiMathBrick, install_ui_studio);
+uiMathBrick.ops = uiApi;
+DQF.defineBrick({
+id: "dqf.ui_q64_trig",
+requires: [],
+optional: ["wire.radix5_48", "dqf.wire_ecc", "dqf.s20_damper", "host.storage", "host.clipboard", "host.file_io"],
+legacyAlias: "ui",
+legacyTarget: uiApi,
+doc: uiMathBrick.doc,
+datum: function () { return [0, 0]; },
+create: function (ports) {
+uiOptResolver = ports.optional;
+return uiMathBrick;
 }
+}, install_ui_studio);
 return DQF;
 }
 if (root.DQF && typeof root.DQF.use === "function") {

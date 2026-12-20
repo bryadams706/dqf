@@ -390,6 +390,13 @@ def main(argv: List[str] | None = None) -> int:
         except Exception as exc:
             print(f"[DQF DRIVE SYNC] Skipped ({exc})", file=sys.stderr)
 
+    if not args.template and not args.deck:
+        try:
+            import build_mobile_sdk  # noqa: E402
+            build_mobile_sdk.build_and_sync_mobile_sdk(sync_drive=not args.no_drive_sync)
+        except Exception as exc:
+            print(f"[DQF MOBILE SDK] Skipped ({exc})", file=sys.stderr)
+
     return 0
 
 

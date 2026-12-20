@@ -2263,8 +2263,9 @@
         var g2 = pg.update({ loadBps: 5858, streakTicks: 3, taps: [16, 16, 16, 16, 16, 16, 16, 16] });
         if (g1.overCeiling || g1.tripped135 || !g2.overCeiling || !g2.tripped135 || g2.barHeights.length !== 8) return false;
 
-        if (DQF.wire && DQF.wire.radix5) {
-          var sampleR5 = DQF.wire.radix5.encode([17, 4]);
+        var r5Port = uiOptResolver ? uiOptResolver("wire.radix5_48") : null;
+        if (r5Port && typeof r5Port.encode === "function") {
+          var sampleR5 = r5Port.encode([17, 4]);
           var strip = mountEccStrip({ initialHex: sampleR5, enableKeys: false });
           var fl = strip.stepFault(1);
           if (!fl || fl.hex === sampleR5) return false;
@@ -2355,7 +2356,8 @@
       };
     }
 
-    DQF.ui = {
+    var uiOptResolver = null;
+    var uiApi = {
       HELIX_SIN_Q64: HELIX_SIN_Q64,
       sin256: sin256,
       cos256: cos256,
@@ -2387,9 +2389,20 @@
       auditMount: auditMount
     };
 
-    if (typeof DQF.registerBrick === "function") {
-      DQF.registerBrick(uiMathBrick, install_ui_studio);
-    }
+    uiMathBrick.ops = uiApi;
+    DQF.defineBrick({
+      id: "dqf.ui_q64_trig",
+      requires: [],
+      optional: ["wire.radix5_48", "dqf.wire_ecc", "dqf.s20_damper", "host.storage", "host.clipboard", "host.file_io"],
+      legacyAlias: "ui",
+      legacyTarget: uiApi,
+      doc: uiMathBrick.doc,
+      datum: function () { return [0, 0]; },
+      create: function (ports) {
+        uiOptResolver = ports.optional;
+        return uiMathBrick;
+      }
+    }, install_ui_studio);
     return DQF;
   }
 

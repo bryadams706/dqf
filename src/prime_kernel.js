@@ -13,14 +13,15 @@
 
   function install_prime_kernel(DQF) {
     var TWO32 = 4294967296;
-    var ZMod = DQF.zint;
-    var Z2Mod = DQF.z2;
-    var Naf = DQF.nafrho;
-    var Pll = DQF.pll;
+    var zintPort = DQF.bindPort("dqf.prime_wire", "zint.uleb128", false);
+    var z2Port   = DQF.bindPort("dqf.prime_wire", "z2.p0_quadrature", false);
+    var nafPort  = DQF.bindPort("dqf.prime_wire", "dqf.nafrho", false);
+    var s20Port  = DQF.bindPort("dqf.prime_wire", "dqf.s20_damper", true);
 
-    if (!ZMod || !Naf || !Z2Mod) {
-      throw new Error("@dqf/prime-kernel requires z2_alu, zint_wasm, and nafrho bricks.");
-    }
+    var ZMod = zintPort.ops;
+    var Z2Mod = z2Port.ops;
+    var Naf = nafPort.ops;
+    var PllOps = s20Port ? s20Port.ops : null;
 
     var WASM = ZMod.wasmAlu;
     var ZInt = ZMod.ZInt;
@@ -985,52 +986,75 @@
       return lo;
     }
     function stepZ2DcFwdZ(dcPair, amp20) {
-      if (Pll && Pll.s20) return Pll.s20.stepFwd(dcPair, amp20);
+      if (PllOps && typeof PllOps.stepDcFwd === "function") return PllOps.stepDcFwd(dcPair, amp20);
       var a = zFrom(dcPair[0]), b = zFrom(dcPair[1]), ampZ = zFromNum(Math.trunc(amp20));
       return [b.shl(2).sub(a.shl(1)).add(ampZ.mulSmall(3)), a.shl(1).sub(b.shl(1)).sub(ampZ.shl(1))];
     }
     function stepZ2DcRevZ(dcPair, amp20) {
-      if (Pll && Pll.s20) return Pll.s20.stepRev(dcPair, amp20);
+      if (PllOps && typeof PllOps.stepDcRev === "function") return PllOps.stepDcRev(dcPair, amp20);
       var na = zFrom(dcPair[0]), nb = zFrom(dcPair[1]), ampZ = zFromNum(Math.trunc(amp20));
       return [na.add(nb.shl(1)).add(ampZ).shr(1), na.add(nb).sub(ampZ).shr(1)];
     }
 
+    function encodePrimeWireSpec(spec) {
+      var kVal = spec.kVal, nExp = spec.nExp;
+      var st = Math.trunc((kVal - 513) / 2);
+      var tag = computeChiral16Tag(kVal, nExp);
+      if (tag === 0xD501) tag = 0xD503;
+      return new Uint8Array([(tag >> 8) & 0xFF, tag & 0xFF, 0x40].concat(encodeUleb128(nExp), encodeUleb128(st)));
+    }
+
+    function decodePrimeWireBytes(wireBytes) {
+      var d = decodeDescriptor(wireBytes, 0);
+      return { kVal: d.kVal, nExp: d.coords[1].ctz(), prime: d.prime, tag16: d.tag16 };
+    }
+
+    var primeKernelOps = {
+      certifyPrime: certifyPrime,
+      healSisoWireBlob: healSisoWireBlob,
+      packDescriptor: packDescriptor,
+      decodeDescriptor: decodeDescriptor,
+      packMersenneMode3: packMersenneMode3,
+      decodeMersenneMode3: decodeMersenneMode3,
+      solinasTrinomialPow: solinasTrinomialPow,
+      fractalProdRemFilter: fractalProdRemFilter,
+      createMontCtx: createMontCtx
+    };
+
     // Bijective SISO Prime Descriptor Brick (0x40 Proth Frame & 1-Bit Chiral16 Self-Healer)
-    var primeWireBrick = {
+    var primeWireBrick = DQF.defineBrick({
       id: "dqf.prime_wire",
+      requires: ["z2.p0_quadrature", "zint.uleb128", "dqf.nafrho"],
+      optional: ["dqf.s20_damper", "host.storage"],
+      legacyAlias: "primeWire",
       doc: {
         summary: "Stateless 0x00..0x56 special-form prime wire framer (L05 Pell, Solinas BLS75, Pocklington/Lucas/Proth, 56/56 Chiral16 heal).",
         in: "{ kVal, nExp } or 0x00..0x56 prime candidate descriptor",
         out: "Chiral16-sealed hex wire descriptor with deterministic primality certificate & 1-bit repair"
       },
-      encode: function (spec) {
-        var kVal = spec.kVal, nExp = spec.nExp;
-        var st = Math.trunc((kVal - 513) / 2);
-        var tag = computeChiral16Tag(kVal, nExp);
-        if (tag === 0xD501) tag = 0xD503;
-        return new Uint8Array([(tag >> 8) & 0xFF, tag & 0xFF, 0x40].concat(encodeUleb128(nExp), encodeUleb128(st)));
-      },
-      decode: function (wireBytes) {
-        var d = decodeDescriptor(wireBytes, 0);
-        return { kVal: d.kVal, nExp: d.coords[1].ctz(), prime: d.prime, tag16: d.tag16 };
-      },
-      verify: function () {
-        // 519 * 2^128 + 1: check Proth wire pack + BPSW/prime certifier + 1-bit wire heal!
-        // Find smallest st >= 0 where (513 + 2*st) * 2^64 + 1 is certified prime
-        var nExp = 64, foundSt = -1, foundK = 0;
-        for (var st = 0; st < 64; st++) {
-          var k = 513 + 2 * st;
-          var cand = zFromNum(k).shl(nExp).add(Z1);
-          if (certifyPrime(cand, false)) { foundSt = st; foundK = k; break; }
-        }
-        if (foundSt < 0) return false;
-        var w = primeWireBrick.encode({ kVal: foundK, nExp: nExp });
-        var bad = Uint8Array.from(w);
-        bad[w.length - 1] ^= 2;
-        var healed = healSisoWireBlob(bad);
-        return healed.flippedByte === (w.length - 1) && healed.decoded.kVal === foundK;
+      datum: function () { return [0, 0]; },
+      create: function () {
+        return {
+          ops: primeKernelOps,
+          encode: encodePrimeWireSpec,
+          decode: decodePrimeWireBytes,
+          verify: function () {
+            var nExp = 64, foundSt = -1, foundK = 0;
+            for (var st = 0; st < 64; st++) {
+              var k = 513 + 2 * st;
+              var cand = zFromNum(k).shl(nExp).add(Z1);
+              if (certifyPrime(cand, false)) { foundSt = st; foundK = k; break; }
+            }
+            if (foundSt < 0) return false;
+            var w = encodePrimeWireSpec({ kVal: foundK, nExp: nExp });
+            var bad = Uint8Array.from(w);
+            bad[w.length - 1] ^= 2;
+            var healed = healSisoWireBlob(bad);
+            return healed.flippedByte === (w.length - 1) && healed.decoded.kVal === foundK;
+          }
+        };
       }
-    };
+    }, install_prime_kernel);
 
     // Mount flat DQF kernel surface onto DQF (100% backwards-compatible with dqf_engines.js & suite pages)
     DQF.WasmALU = WASM;
@@ -1062,12 +1086,7 @@
     DQF.factorSmallOddInt = factorSmallOddInt;
     DQF.isqrt53 = isqrt53; DQF.cmpZ2Num = cmpZ2Num; DQF.satAtLeastPreload = satAtLeastPreload; DQF.satAtLeastGearUp = satAtLeastGearUp;
     DQF.silverStepExact = silverStepExact; DQF.dcZ2ToCenti = dcZ2ToCenti; DQF.stepZ2DcFwdZ = stepZ2DcFwdZ; DQF.stepZ2DcRevZ = stepZ2DcRevZ;
-    DQF.primeWire = primeWireBrick;
-
-    if (typeof DQF.registerBrick === "function") {
-      DQF.registerBrick(primeWireBrick, install_prime_kernel);
-    }
-    return DQF;
+    return primeWireBrick && DQF;
   }
 
   if (root.DQF && typeof root.DQF.use === "function") {
@@ -1181,40 +1200,31 @@
 
   function createVaultManager() {
     var D = root.DQF;
-    var vault = [], logMode = "all_runs", seq = 0, lastRawJson = null;
+    var storePort = (D && typeof D.bindPort === "function") ? D.bindPort("dqf.prime_vault", "host.storage", true) : null;
+    var vault = [], logMode = "all_runs", seq = 0;
     function syncFromStorage() {
-      try {
-        var raw = localStorage.getItem("dqf_prime_vault_v72");
-        if (raw !== null && raw !== lastRawJson) {
-          var parsed = JSON.parse(raw || "[]");
-          if (Array.isArray(parsed)) {
-            vault = parsed;
-            if (vault.length > seq) seq = vault.length;
-            lastRawJson = raw;
-          }
+      if (storePort && storePort.ops) {
+        var savedList = storePort.ops.get("dqf_prime_vault_v72", null);
+        if (Array.isArray(savedList)) {
+          vault = savedList;
+          if (vault.length > seq) seq = vault.length;
         }
-        var sm = localStorage.getItem("dqf_vault_log_mode_v72");
+        var sm = storePort.ops.get("dqf_vault_log_mode_v72", "");
         if (sm === "all_runs" || sm === "best_bump" || sm === "strict") logMode = sm;
-      } catch (_) {}
+      }
       return vault;
     }
-    try {
-      lastRawJson = localStorage.getItem("dqf_prime_vault_v72");
-      vault = JSON.parse(lastRawJson || "[]");
-      if (!Array.isArray(vault)) vault = [];
-      seq = vault.length;
-      var sm = localStorage.getItem("dqf_vault_log_mode_v72");
-      if (sm === "all_runs" || sm === "best_bump" || sm === "strict") logMode = sm;
-    } catch (_) { vault = []; }
+    syncFromStorage();
 
     function save() {
-      try {
-        var s = JSON.stringify(vault);
-        localStorage.setItem("dqf_prime_vault_v72", s);
-        lastRawJson = s;
-      } catch (_) {}
+      if (storePort && storePort.ops) {
+        storePort.ops.set("dqf_prime_vault_v72", vault);
+      }
     }
-    function setMode(m) { logMode = m; try { localStorage.setItem("dqf_vault_log_mode_v72", m); } catch (_) {} }
+    function setMode(m) {
+      logMode = m;
+      if (storePort && storePort.ops) storePort.ops.set("dqf_vault_log_mode_v72", m);
+    }
     function getMode() { return logMode; }
     function getList() { return vault; }
     function clear() { vault = []; save(); }

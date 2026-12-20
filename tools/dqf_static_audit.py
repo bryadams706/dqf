@@ -98,7 +98,10 @@ JS_STRICT_FLOAT_FORMAT_RULE = (
     re.compile(r"\.\s*(?:toFixed|toPrecision|toExponential)\s*\("),
 )
 
-# --- Gate 5: Strict Base (_) + Interface (|) SISO Port Seam Rules ---
+SISO_REGISTER_BRICK_RULE = (
+    "NO_LEGACY_REGISTER_BRICK",
+    re.compile(r"\bDQF\s*\.\s*registerBrick\s*\("),
+)
 SISO_SEAM_EXEMPT_NAMES = frozenset({"siso_bus.js", "host_bridge.js", "ui_studio.js", "dqf_core.js"})
 
 SISO_BYPASS_RULES: Sequence[Tuple[str, re.Pattern[str]]] = (
@@ -192,8 +195,10 @@ def audit_js_source(
     is_src_brick = "src" in p_obj.parts and "apps" not in p_obj.parts
     if "apps" in p_obj.parts or is_standalone_html:
         active_rules.append(JS_UI_STUDIO_METHOD_RULE)
+    if is_src_brick and basename != "siso_bus.js":
+        active_rules.append(SISO_REGISTER_BRICK_RULE)
     if not is_standalone_html and basename not in SISO_SEAM_EXEMPT_NAMES:
-        if check_siso_seams or (is_src_brick and "DQF.defineBrick" in cleaned):
+        if check_siso_seams or is_src_brick:
             active_rules.extend(SISO_BYPASS_RULES)
     return _scan_lines(cleaned, code, filepath, base_line, active_rules)
 

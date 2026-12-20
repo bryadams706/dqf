@@ -181,9 +181,11 @@
       };
     }
 
+    var l02OpsRef = null;
+
     function evaluateCompositeBundle(membersIn, opts) {
       var cfg = opts || {};
-      var L02 = DQF.l02;
+      var L02 = l02OpsRef;
       var rawList = Array.isArray(membersIn) ? membersIn : [];
       var members = [];
       var gateRails = [];
@@ -278,7 +280,7 @@
     // Exact Irredundant Bitwise Set-Cover Solver (k = 1..3) with Rosetta L12/S08 Orthogonal Lattice Ranking
     function solveBitmaskCover(opts) {
       var cfg = opts || {};
-      var L02 = DQF.l02;
+      var L02 = l02OpsRef;
       var targetMask = (cfg.targetMask !== undefined ? cfg.targetMask : 15) | 0;
       if (targetMask <= 0) throw new RangeError("targetMask must be a positive integer bitmask.");
       var minimalOnly = cfg.minimalOnly !== false;
@@ -495,94 +497,105 @@
       };
     }
 
-    var coverBrick = {
-      id: "dqf.lattice_cover",
-      doc: {
-        summary: "Minkowski Z[sqrt(2)] bilinear coupling evaluator & minimal k<=4 gate-cover coalition solver.",
-        in: "{ targetMask, candidates: [{ id, a, b, mask }] }",
-        out: "canonical minimal coalition cover descriptor & disjunctive gate-rail score"
-      },
+    var coverOps = {
       KEYSTONE_PRIMES: KEYSTONE_PRIMES,
       factorKeystones: factorKeystones,
       scoreGatesBps: scoreGatesBps,
       formatMaskBits: formatMaskBits,
       joinGateRails: joinGateRails,
       evaluateCompositeBundle: evaluateCompositeBundle,
-      solveBitmaskCover: solveBitmaskCover,
-      // SISO encode(problemSpec) -> optimal cover witness; decode(witness) -> reconstructed { unionMask, sumPair }
-      encode: function (problemSpec) {
-        var res = solveBitmaskCover(problemSpec);
-        if (!res.solutions.length) throw new Error("No valid bitmask cover exists for targetMask=" + res.targetMask);
-        var top = res.solutions[0];
-        return {
-          targetMask: res.targetMask,
-          k: top.k,
-          ids: top.ids,
-          members: top.items.map(function (it) { return { id: it.id, a: it.a, b: it.b, mask: it.effMask }; }),
-          straddle: top.straddle,
-          sumConeMatch: top.sumConeMatch,
-          sharedPins: top.sharedPins
-        };
-      },
-      decode: function (witness) {
-        var unionMask = 0, sumA = 0, sumB = 0;
-        var list = witness && witness.members ? witness.members : [];
-        for (var i = 0; i < list.length; i++) {
-          unionMask |= (list[i].mask | 0);
-          sumA += Math.trunc(list[i].a);
-          sumB += Math.trunc(list[i].b);
-        }
-        return { unionMask: unionMask, sumPair: [sumA, sumB], k: list.length };
-      },
-      verify: function () {
-        // Exact Z[sqrt(2)] Orthogonal Cover Verification:
-        //   R_A = (5, 4)  -> N = 25 - 32 = -7  (N < 0, Keystone 7), covers G1+G2 (0b0011)
-        //   R_B = (21, 14)-> N = 441 - 392 = +49 = 7^2 (N > 0, Keystone 7), covers G3+G4 (0b1100)
-        //   Sum = (26, 18)-> L02 = [P0, P0, P1, P2, P1, P4, P7] => CRC_v2 = 2, D_snap = 4!
-        //   R_C = (9, 2)  -> N = +73 (N > 0, no shared pin with R_A, sum (14,6) D_snap != 4), covers G3+G4 (0b1100)
-        //   R_RED = (3, 2)-> covers G1 only (0b0001) — must be pruned in k=3 by strict minimality!
-        var spec = {
-          targetMask: 15,
-          candidates: [
-            { id: "R_A", a: 5, b: 4, mask: 3 },
-            { id: "R_C", a: 9, b: 2, mask: 12 },
-            { id: "R_B", a: 21, b: 14, mask: 12 },
-            { id: "R_RED", a: 3, b: 2, mask: 1 }
-          ]
-        };
-        var res = solveBitmaskCover(spec);
-        if (res.minK !== 2 || res.counts[1] !== 2 || res.counts[2] !== 0) return false;
-        var best = res.solutions[0];
-        if (best.ids.join("+") !== "R_A+R_B") return false;
-        if (!best.straddle || !best.sumConeMatch || best.sharedPins[0] !== 7) return false;
-        var w = coverBrick.encode(spec);
-        var d = coverBrick.decode(w);
-        if (d.unionMask !== 15 || d.sumPair[0] !== 26 || d.sumPair[1] !== 18) return false;
-        var sc = scoreGatesBps(["pass", "pass", "pass", "pass"]);
-        var scWarn = scoreGatesBps(["pass", "warn", "off", "off"]);
-        if (sc.bps !== 10000 || scWarn.bps !== 3535) return false;
-        var jr = joinGateRails([
-          ["pass", "block", "warn", "off"],
-          ["off", "pass", "off", "pass"]
-        ]);
-        if (jr.score.bps !== 8535 || jr.score.hasBlock || jr.gates[1].st !== "pass") return false;
-        var jrSticky = joinGateRails([
-          ["block", "pass", "pass", "pass"],
-          ["pass", "pass", "pass", "pass"]
-        ], { stickyBlockGates: [0] });
-        if (!jrSticky.score.hasBlock || jrSticky.gates[0].st !== "block") return false;
-        var comp = evaluateCompositeBundle([
-          { id: "R_A", a: 5, b: 4, gates: ["pass", "pass", "block", "off"] },
-          { id: "R_B", a: 21, b: 14, gates: ["off", "off", "pass", "pass"] }
-        ]);
-        return comp.sumPair[0] === 26 && comp.sumPair[1] === 18 && comp.straddle && comp.unionMask === 15 && comp.railJoin.score.bps === 10000;
-      }
+      solveBitmaskCover: solveBitmaskCover
     };
 
-    DQF.cover = coverBrick;
-    if (typeof DQF.registerBrick === "function") {
-      DQF.registerBrick(coverBrick, install_lattice_cover);
+    function encodeCoverSpec(problemSpec) {
+      var res = solveBitmaskCover(problemSpec);
+      if (!res.solutions.length) throw new Error("No valid bitmask cover exists for targetMask=" + res.targetMask);
+      var top = res.solutions[0];
+      return {
+        targetMask: res.targetMask,
+        k: top.k,
+        ids: top.ids,
+        members: top.items.map(function (it) { return { id: it.id, a: it.a, b: it.b, mask: it.effMask }; }),
+        straddle: top.straddle,
+        sumConeMatch: top.sumConeMatch,
+        sharedPins: top.sharedPins
+      };
     }
+
+    function decodeCoverWitness(witness) {
+      var unionMask = 0, sumA = 0, sumB = 0;
+      var list = witness && witness.members ? witness.members : [];
+      for (var i = 0; i < list.length; i++) {
+        unionMask |= (list[i].mask | 0);
+        sumA += Math.trunc(list[i].a);
+        sumB += Math.trunc(list[i].b);
+      }
+      return { unionMask: unionMask, sumPair: [sumA, sumB], k: list.length };
+    }
+
+    DQF.defineBrick({
+      id: "dqf.lattice_cover",
+      requires: ["dqf.l02_tape"],
+      legacyAlias: "cover",
+      doc: {
+        summary: "Minkowski Z[sqrt(2)] bilinear coupling evaluator & minimal k<=4 gate-cover coalition solver.",
+        in: "{ targetMask, candidates: [{ id, a, b, mask }] }",
+        out: "canonical minimal coalition cover descriptor & disjunctive gate-rail score"
+      },
+      datum: function () { return [0, 0]; },
+      create: function (ports) {
+        l02OpsRef = ports["dqf.l02_tape"].ops;
+        return {
+          ops: coverOps,
+          KEYSTONE_PRIMES: KEYSTONE_PRIMES,
+          factorKeystones: factorKeystones,
+          scoreGatesBps: scoreGatesBps,
+          formatMaskBits: formatMaskBits,
+          joinGateRails: joinGateRails,
+          evaluateCompositeBundle: evaluateCompositeBundle,
+          solveBitmaskCover: solveBitmaskCover,
+          encode: encodeCoverSpec,
+          decode: decodeCoverWitness,
+          verify: function () {
+            var spec = {
+              targetMask: 15,
+              candidates: [
+                { id: "R_A", a: 5, b: 4, mask: 3 },
+                { id: "R_C", a: 9, b: 2, mask: 12 },
+                { id: "R_B", a: 21, b: 14, mask: 12 },
+                { id: "R_RED", a: 3, b: 2, mask: 1 }
+              ]
+            };
+            var res = solveBitmaskCover(spec);
+            if (res.minK !== 2 || res.counts[1] !== 2 || res.counts[2] !== 0) return false;
+            var best = res.solutions[0];
+            if (best.ids.join("+") !== "R_A+R_B") return false;
+            if (!best.straddle || !best.sumConeMatch || best.sharedPins[0] !== 7) return false;
+            var w = encodeCoverSpec(spec);
+            var d = decodeCoverWitness(w);
+            if (d.unionMask !== 15 || d.sumPair[0] !== 26 || d.sumPair[1] !== 18) return false;
+            var sc = scoreGatesBps(["pass", "pass", "pass", "pass"]);
+            var scWarn = scoreGatesBps(["pass", "warn", "off", "off"]);
+            if (sc.bps !== 10000 || scWarn.bps !== 3535) return false;
+            var jr = joinGateRails([
+              ["pass", "block", "warn", "off"],
+              ["off", "pass", "off", "pass"]
+            ]);
+            if (jr.score.bps !== 8535 || jr.score.hasBlock || jr.gates[1].st !== "pass") return false;
+            var jrSticky = joinGateRails([
+              ["block", "pass", "pass", "pass"],
+              ["pass", "pass", "pass", "pass"]
+            ], { stickyBlockGates: [0] });
+            if (!jrSticky.score.hasBlock || jrSticky.gates[0].st !== "block") return false;
+            var comp = evaluateCompositeBundle([
+              { id: "R_A", a: 5, b: 4, gates: ["pass", "pass", "block", "off"] },
+              { id: "R_B", a: 21, b: 14, gates: ["off", "off", "pass", "pass"] }
+            ]);
+            return comp.sumPair[0] === 26 && comp.sumPair[1] === 18 && comp.straddle && comp.unionMask === 15 && comp.railJoin.score.bps === 10000;
+          }
+        };
+      }
+    }, install_lattice_cover);
     return DQF;
   }
 

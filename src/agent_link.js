@@ -23,6 +23,38 @@
     var MAX_SEG_COUNT = 15;          // 4-bit segment count ceiling (up to 960 opcodes)
     var MAX_GATE_MASK = 1073741823;  // 2^30 - 1 positive 30-gate bitmask ceiling
 
+    var pllOps = null;
+    var l02Ops = null;
+    var optPortResolver = null;
+    function getZintOps() {
+      var p = optPortResolver ? optPortResolver("zint.uleb128") : null;
+      return p ? p.ops : null;
+    }
+    function getNafOps() {
+      var p = optPortResolver ? optPortResolver("dqf.nafrho") : null;
+      return p ? p.ops : null;
+    }
+    function getCoverOps() {
+      var p = optPortResolver ? optPortResolver("dqf.lattice_cover") : null;
+      return p ? p.ops : null;
+    }
+    function getLexOps() {
+      var p = optPortResolver ? optPortResolver("dqf.kinematic_lexicon") : null;
+      return p ? p.ops : null;
+    }
+    function getBareProseOps() {
+      var p = optPortResolver ? optPortResolver("dqf.bare_prose") : null;
+      return p ? p.ops : null;
+    }
+    function getSkinOps() {
+      var p = optPortResolver ? optPortResolver("dqf.domain_skin") : null;
+      return p ? p.ops : null;
+    }
+    function getWireOps() {
+      var p = optPortResolver ? optPortResolver("dqf.wire_ecc") : null;
+      return p ? p.ops : null;
+    }
+
     function cleanZero(x) {
       return x === 0 ? 0 : x;
     }
@@ -108,7 +140,7 @@
     }
 
     function stepTurnFwd(input) {
-      var PLL = DQF.pll;
+      var PLL = pllOps;
       if (!PLL) throw new Error("@dqf/agent-link requires @dqf/pll-stencil.");
       var inp = input || {};
       var st = normalizeTurnState(inp.state);
@@ -150,7 +182,7 @@
     }
 
     function stepTurnRev(bundle) {
-      var PLL = DQF.pll;
+      var PLL = pllOps;
       if (!PLL) throw new Error("@dqf/agent-link requires @dqf/pll-stencil.");
       if (!bundle || !bundle.state || !bundle.receipt) {
         throw new Error("stepTurnRev requires { state, receipt }.");
@@ -182,7 +214,7 @@
     }
 
     function packTokensToAB(tokensIn) {
-      var Z = DQF.zint, Wire = DQF.wire;
+      var Z = getZintOps(), Wire = getWireOps();
       if (!Z || !Wire) throw new Error("@dqf/agent-link wire packing requires @dqf/zint-wasm and @dqf/wire-ecc.");
       var tokens = normalizeTokensList(tokensIn);
       if (tokens.length > MAX_SEG_OPS) {
@@ -214,7 +246,7 @@
     }
 
     function formatAgentTokensInSkin(codes, subs, optSkinId) {
-      var Wire = DQF.wire, Lex = DQF.lexicon, Skin = DQF.skin;
+      var Wire = getWireOps(), Lex = getLexOps(), Skin = getSkinOps();
       var skinId = optSkinId || (Skin && Skin.DEFAULT_SKIN) || "rosetta";
       var useSkin = Boolean(Skin && skinId !== "rosetta");
       var items = [];
@@ -248,7 +280,7 @@
     }
 
     function renderAgentGloss(codes, subs) {
-      var Wire = DQF.wire;
+      var Wire = getWireOps();
       var dslItems = [], tokens = [];
       for (var i = 0; i < codes.length; i++) {
         var opId = codes[i] & 15;
@@ -270,7 +302,8 @@
 
     // ---- 3. 0xDB Frame Seal, Bijective SISO Encode/Decode & Rich Unpack ----
     function computeDbTag16(baseChiral16, bytes) {
-      var crc = DQF.wire.crc16CcittSlice(bytes, 3);
+      var Wire = getWireOps();
+      var crc = Wire.crc16CcittSlice(bytes, 3);
       var r65537 = 0, r257 = 0;
       for (var i = 3; i < bytes.length; i++) {
         var b = bytes[i] & 0xFF;
@@ -322,7 +355,7 @@
     }
 
     function encodeSegmentFrame(specIn) {
-      var Z = DQF.zint, Naf = DQF.nafrho, Wire = DQF.wire;
+      var Z = getZintOps(), Naf = getNafOps(), Wire = getWireOps();
       if (!Z || !Naf || !Wire) throw new Error("@dqf/agent-link requires zint, nafrho, and wire_ecc.");
       var s = normalizeSegmentSpec(specIn);
       var ab = packTokensToAB(s.tokens);
@@ -368,7 +401,7 @@
     }
 
     function unpackSegmentBytes(bytes) {
-      var Z = DQF.zint, Naf = DQF.nafrho, L02 = DQF.l02, Wire = DQF.wire;
+      var Z = getZintOps(), Naf = getNafOps(), L02 = l02Ops, Wire = getWireOps();
       if (!bytes || bytes.length < 13 || bytes[0] !== HDR_AGENT_DB) {
         throw new Error("Invalid 0xDB Duplex Agent-Bus header or frame length.");
       }
@@ -432,8 +465,9 @@
       var gateMask = dMask.val.toNumber();
       var ag = renderAgentGloss(stream.codes, stream.subs);
       var syr = (aT.bitLength() + bT.bitLength() <= 2048 && L02) ? L02.encodeFull(aT, bT, false) : null;
-      var maskLbl = (DQF.cover && typeof DQF.cover.formatMaskBits === "function")
-        ? DQF.cover.formatMaskBits(gateMask, "G")
+      var coverOps = getCoverOps();
+      var maskLbl = (coverOps && typeof coverOps.formatMaskBits === "function")
+        ? coverOps.formatMaskBits(gateMask, "G")
         : ("0x" + gateMask.toString(16).toUpperCase());
       var prevHex = prevTag16.toString(16).toUpperCase().padStart(4, "0");
       var codesCopy = stream.codes.slice();
@@ -498,7 +532,8 @@
     }
 
     function unpackSegmentHex(hexOrBytes) {
-      var bytes = (hexOrBytes instanceof Uint8Array) ? hexOrBytes : DQF.wire.hexToBytes(hexOrBytes);
+      var Wire = getWireOps();
+      var bytes = (hexOrBytes instanceof Uint8Array) ? hexOrBytes : Wire.hexToBytes(hexOrBytes);
       return unpackSegmentBytes(bytes);
     }
 
@@ -542,7 +577,7 @@
     }
 
     function extractAgentTokens(rawText) {
-      var Wire = DQF.wire;
+      var Wire = getWireOps();
       var clean = String(rawText || "").trim();
       if (!clean || !Wire || typeof Wire.encodeTextToRosetta !== "function") {
         return { tokens: [], isQuestion: false, isDirective: false, hasNeg: false, hasCond: false };
@@ -639,7 +674,7 @@
     }
 
     function decodeZ12TurnPacket(z12Text) {
-      var Wire = DQF.wire, Z = DQF.zint;
+      var Wire = getWireOps(), Z = getZintOps();
       if (!Wire || !Z) throw new Error("decodeZ12Turn requires @dqf/wire-ecc and @dqf/zint-wasm.");
       var lint = Wire.lintZ12Packet(z12Text);
       if (!lint.valid) throw new Error("ZLQ-12 Lint Failure: " + lint.issues.join("; "));
@@ -728,8 +763,9 @@
       var amp = clampAmp20(cfg.amp !== undefined ? cfg.amp : Math.min(20, Math.max(1, totalLen)));
       var commitAnchor = Boolean(cfg.commitAnchor);
       var blindFence = cfg.blindFence !== false;
-      var fenceTokens = (blindFence && typeof rawTextOrTokens === "string" && DQF.bareProse && typeof DQF.bareProse.collectExclusionFence === "function")
-        ? DQF.bareProse.collectExclusionFence(rawTextOrTokens, [])
+      var bpOps = getBareProseOps();
+      var fenceTokens = (blindFence && typeof rawTextOrTokens === "string" && bpOps && typeof bpOps.collectExclusionFence === "function")
+        ? bpOps.collectExclusionFence(rawTextOrTokens, [])
         : [];
 
       // Enforce Tick-3 (135 deg) breaker & advance S20 state before wire emission
@@ -847,9 +883,10 @@
     }
 
     function routeCoalition(agentRoster, targetMask, opts) {
-      if (!DQF.cover) throw new Error("routeCoalition requires @dqf/lattice-cover.");
+      var coverOps = getCoverOps();
+      if (!coverOps) throw new Error("routeCoalition requires @dqf/lattice-cover.");
       var cfg = opts || {};
-      return DQF.cover.solveBitmaskCover({
+      return coverOps.solveBitmaskCover({
         candidates: agentRoster,
         targetMask: targetMask,
         maxK: cfg.maxK || 3,
@@ -885,7 +922,8 @@
 
     function verifyAgentWireDb() {
       if (!verifyAgentTurnStepper()) return false;
-      if (!DQF.zint || !DQF.wire) return true;
+      var Z = getZintOps(), Wire = getWireOps();
+      if (!Z || !Wire) return true;
 
       // 1. Strict canonical encode/decode bijection
       var sampleSpec = {
@@ -929,14 +967,14 @@
       if (!zMulti.lint.valid || zMulti.tokens.length !== 75 || zMulti.tag16 !== txMulti.tag16) return false;
 
       // 4. Exhaustive 1-bit Chiral16 + Fermat-65537 healing across every bit of a 0xDB frame
-      var rawBytes = DQF.wire.hexToBytes(txBefore.frames[0]);
+      var rawBytes = Wire.hexToBytes(txBefore.frames[0]);
       for (var bIdx = 0; bIdx < rawBytes.length; bIdx++) {
         for (var bit = 7; bit >= 0; bit--) {
           var corrupt = Uint8Array.from(rawBytes);
           corrupt[bIdx] ^= (1 << bit);
-          var healed = DQF.wire.healWireBytes(corrupt);
+          var healed = Wire.healWireBytes(corrupt);
           if (healed.alreadyValid) return false;
-          if (DQF.wire.bytesToHex(healed.healedBytes) !== DQF.wire.bytesToHex(rawBytes)) return false;
+          if (Wire.bytesToHex(healed.healedBytes) !== Wire.bytesToHex(rawBytes)) return false;
         }
       }
       return true;
@@ -952,6 +990,7 @@
       datum: datumState,
       stepFwd: stepTurnFwd,
       stepRev: stepTurnRev,
+      ops: { datum: datumState, stepFwd: stepTurnFwd, stepRev: stepTurnRev },
       verify: verifyAgentTurnStepper
     };
 
@@ -978,22 +1017,57 @@
       encodeZ12Turn: encodeZ12TurnPacket,
       decodeZ12Turn: decodeZ12TurnPacket,
       routeCoalition: routeCoalition,
+      ops: {
+        HDR_AGENT_DB: HDR_AGENT_DB,
+        INT24_PRELOAD_CAP: INT24_PRELOAD_CAP,
+        MAX_SEG_OPS: MAX_SEG_OPS,
+        MAX_SEG_COUNT: MAX_SEG_COUNT,
+        unpack: unpackSegmentHex,
+        unpackBytes: unpackSegmentBytes,
+        extractTokens: extractAgentTokens,
+        formatInSkin: formatAgentTokensInSkin,
+        sendTurn: sendTurn,
+        receiveTurn: receiveTurn,
+        encodeZ12Turn: encodeZ12TurnPacket,
+        decodeZ12Turn: decodeZ12TurnPacket,
+        routeCoalition: routeCoalition
+      },
       verify: verifyAgentWireDb
     };
 
-    DQF.agentTurn = turnStepperBrick;
-    DQF.agentLink = wireDbBrick;
+    DQF.defineBrick({
+      id: "dqf.agent_turn",
+      requires: ["dqf.s20_damper"],
+      legacyAlias: "agentTurn",
+      doc: turnStepperBrick.doc,
+      datum: datumState,
+      create: function (ports) {
+        pllOps = ports["dqf.s20_damper"].ops;
+        return turnStepperBrick;
+      }
+    }, install_agent_link);
 
-    if (DQF.wire && typeof DQF.wire.registerFrame === "function") {
-      DQF.wire.registerFrame(HDR_AGENT_DB, {
-        encode: encodeSegmentFrame,
-        decode: unpackSegmentBytes
-      });
-    }
-    if (typeof DQF.registerBrick === "function") {
-      DQF.registerBrick(turnStepperBrick, install_agent_link);
-      DQF.registerBrick(wireDbBrick, install_agent_link);
-    }
+    DQF.defineBrick({
+      id: "wire.agent_0xdb",
+      requires: ["dqf.l02_tape", "dqf.s20_damper"],
+      optional: ["zint.uleb128", "dqf.nafrho", "dqf.lattice_cover", "dqf.kinematic_lexicon", "dqf.bare_prose", "dqf.domain_skin", "dqf.wire_ecc"],
+      legacyAlias: "agentLink",
+      doc: wireDbBrick.doc,
+      datum: datumState,
+      create: function (ports) {
+        l02Ops = ports["dqf.l02_tape"].ops;
+        pllOps = ports["dqf.s20_damper"].ops;
+        optPortResolver = ports.optional;
+        var wOps = getWireOps();
+        if (wOps && typeof wOps.registerFrame === "function") {
+          wOps.registerFrame(HDR_AGENT_DB, {
+            encode: encodeSegmentFrame,
+            decode: unpackSegmentBytes
+          });
+        }
+        return wireDbBrick;
+      }
+    }, install_agent_link);
     return DQF;
   }
 

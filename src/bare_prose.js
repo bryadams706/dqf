@@ -12,6 +12,22 @@
 
   function install_bare_prose(DQF) {
     function cleanZero(x) { return x === 0 ? 0 : x; }
+    var z2Ops = null;
+    var prngOps = null;
+    var pllOps = null;
+    var optPortResolver = null;
+    function getZintOps() {
+      var zp = optPortResolver ? optPortResolver("zint.uleb128") : null;
+      return zp ? zp.ops : null;
+    }
+    function getLexOps() {
+      var lp = optPortResolver ? optPortResolver("dqf.kinematic_lexicon") : null;
+      return lp ? lp.ops : null;
+    }
+    function getWireOps() {
+      var wp = optPortResolver ? optPortResolver("dqf.wire_ecc") : null;
+      return wp ? wp.ops : null;
+    }
 
     var CIRCUITS = ["P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7"];
     var VESSELS = ["A", "B", "C", "D"];
@@ -517,8 +533,8 @@
     }
 
     function pickDisjointIndex(seed16, slotIdx, bankLen) {
-      if (DQF.prng && typeof DQF.prng.pickDisjoint === "function") {
-        return DQF.prng.pickDisjoint(seed16, slotIdx, bankLen);
+      if (prngOps && typeof prngOps.pickDisjoint === "function") {
+        return prngOps.pickDisjoint(seed16, slotIdx, bankLen);
       }
       var n = Math.trunc(bankLen || 0);
       if (n <= 1) return 0;
@@ -581,8 +597,8 @@
 
     // ---- Native S20 24-Bit 8-Tap Galois-Conjugate Causal Damper & Z[sqrt(2)] Comparator ----
     function evalS20Fir8(ampsWindow) {
-      if (DQF.pll && typeof DQF.pll.dqf8TickDcZ2 === "function") {
-        return DQF.pll.dqf8TickDcZ2(ampsWindow);
+      if (pllOps && typeof pllOps.dqf8TickDcZ2 === "function") {
+        return pllOps.dqf8TickDcZ2(ampsWindow);
       }
       var start = Math.max(0, ampsWindow.length - 8);
       var dcA = 0, dcB = 0;
@@ -597,8 +613,8 @@
     }
 
     function cmpZ2PairInt(a, b, c, d) {
-      if (DQF.z2 && typeof DQF.z2.cmpZ2 === "function") {
-        return DQF.z2.cmpZ2(a, b, c, d);
+      if (z2Ops && typeof z2Ops.cmpZ2 === "function") {
+        return z2Ops.cmpZ2(a, b, c, d);
       }
       var da = Math.trunc(a) - Math.trunc(c);
       var db = Math.trunc(b) - Math.trunc(d);
@@ -809,10 +825,11 @@
         if (COMMON_STARTERS[w] && !STEM_TO_MOTION[w]) continue;
         var st = stemTokenLower(w);
         var mv = STEM_TO_MOTION[w] || (st ? STEM_TO_MOTION[st] : "");
-        if (!mv && DQF.lexicon) {
-          var lx = DQF.lexicon.resolveCompositional(w);
+        var lexOps = getLexOps();
+        if (!mv && lexOps) {
+          var lx = lexOps.resolveCompositional(w);
           if (lx.code >= 0) {
-            var ld = DQF.lexicon.decode(lx.code);
+            var ld = lexOps.decode(lx.code);
             if ((ld.tap === 3 || ld.tap === 4) && ld.motionId > 0) mv = MOTION_VERBS[ld.motionId];
           }
         }
@@ -969,7 +986,7 @@
       var vIdx = typeof s.vessel === "number" ? (s.vessel & 3) : Math.max(0, VESSELS.indexOf(String(s.vessel || "A")));
       var tIdx = typeof s.terminal === "number" ? (s.terminal & 3) : Math.max(0, TERMINALS.indexOf(String(s.terminal || "T0")));
       var rawCodes = Array.isArray(s.verbCodes) ? s.verbCodes : [];
-      var maxVerbs = DQF.zint ? 16 : 8;
+      var maxVerbs = getZintOps() ? 16 : 8;
       var codes = [];
       for (var i = 0; i < rawCodes.length && codes.length < maxVerbs; i++) {
         var item = rawCodes[i];
@@ -1010,8 +1027,8 @@
       }
       var bNum = cleanZero(rA * 257 + rB);
 
-      if (DQF.zint) {
-        var Z = DQF.zint;
+      var Z = getZintOps();
+      if (Z) {
         var acc = Z.Z1.shl(9).add(Z.fromNum(hdr9));
         for (var j = 0; j < ns.verbCodes.length; j++) {
           acc = acc.shl(5).add(Z.fromNum(ns.verbCodes[j]));
@@ -1034,8 +1051,8 @@
       var hdr9 = 0;
       var bNum = 0;
 
-      if (DQF.zint) {
-        var Z = DQF.zint;
+      var Z = getZintOps();
+      if (Z) {
         var a = Z.from(pair[0]), b = Z.from(pair[1]);
         if (!a.isOdd() || a.lt(Z.fromNum(1025))) throw new Error("Invalid bare_prose sentinel in aTrack.");
         bNum = b.toNumber();
@@ -1105,8 +1122,9 @@
     function synthesizeFromRosetta(inputCtx) {
       var ctx = inputCtx || {};
       if (typeof inputCtx === "string") {
-        if (DQF.wire && typeof DQF.wire.encodeTextToRosetta === "function") {
-          ctx = DQF.wire.encodeTextToRosetta(inputCtx, "kinematic_uleb");
+        var wOps = getWireOps();
+        if (wOps && typeof wOps.encodeTextToRosetta === "function") {
+          ctx = wOps.encodeTextToRosetta(inputCtx, "kinematic_uleb");
         } else {
           ctx = { rawText: inputCtx, wordCount: inputCtx.trim() ? inputCtx.trim().split(/\s+/).length : 0, nouns: [], verbs: [] };
         }
@@ -2545,10 +2563,38 @@
       }
     };
 
-    DQF.bareProse = bareProseBrick;
-    if (typeof DQF.registerBrick === "function") {
-      DQF.registerBrick(bareProseBrick, install_bare_prose);
-    }
+    bareProseBrick.ops = {
+      CIRCUITS: CIRCUITS,
+      VESSELS: VESSELS,
+      TERMINALS: TERMINALS,
+      MOTION_VERBS: MOTION_VERBS,
+      PROSE_PROFILE_META: PROSE_PROFILE_META,
+      normalizeProseProfileId: normalizeProseProfileId,
+      verbNamesForCodes: verbNamesForCodes,
+      evalS20Fir8: evalS20Fir8,
+      hasCrossSentenceFourgramEcho: hasCrossSentenceFourgramEcho,
+      encode: encodeTopologySpec,
+      decode: decodeTopologyPair,
+      scrubBannedProse: scrubBannedProse,
+      collectExclusionFence: collectExclusionFence,
+      synthesizeFromRosetta: synthesizeFromRosetta
+    };
+
+    DQF.defineBrick({
+      id: "dqf.bare_prose",
+      requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.s20_damper"],
+      optional: ["zint.uleb128", "dqf.kinematic_lexicon", "dqf.wire_ecc"],
+      legacyAlias: "bareProse",
+      doc: bareProseBrick.doc,
+      datum: function () { return [0, 0]; },
+      create: function (ports) {
+        z2Ops = ports["z2.p0_quadrature"].ops;
+        prngOps = ports["dqf.prng_weyl"].ops;
+        pllOps = ports["dqf.s20_damper"].ops;
+        optPortResolver = ports.optional;
+        return bareProseBrick;
+      }
+    }, install_bare_prose);
     return DQF;
   }
 

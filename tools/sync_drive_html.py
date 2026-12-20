@@ -27,13 +27,55 @@ import re
 import shutil
 import subprocess
 import sys
-from typing import Dict, Iterable, List
+import time
+from typing import Dict, Iterable, List, Set
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 CACHE_FILE = REPO_ROOT / ".cache" / "drive_sync_hashes.json"
 DEFAULT_DRIVE_FOLDER_ID = "1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP"
 CLOUD_GDRIVE_BIN = pathlib.Path("/opt/antigravity/bin/gdrive")
 UPLOAD_ID_RE = re.compile(r"\(ID:\s*([A-Za-z0-9_-]+)\)")
+RETRYABLE_TOKENS = (
+    "rateLimitExceeded",
+    "userRateLimitExceeded",
+    "quotaExceeded",
+    "backendError",
+    "internalError",
+    "503",
+    "429",
+)
+MIME_BY_EXT: Dict[str, str] = {
+    ".html": "text/html",
+    ".htm": "text/html",
+    ".md": "text/markdown",
+    ".txt": "text/plain",
+    ".json": "application/json",
+}
+
+
+def run_gdrive_with_retry(
+    cmd: List[str],
+    max_attempts: int = 5,
+    base_sleep_sec: int = 8,
+) -> subprocess.CompletedProcess[str]:
+    last_proc: subprocess.CompletedProcess[str] | None = None
+    for attempt in range(1, max_attempts + 1):
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        last_proc = proc
+        if proc.returncode == 0:
+            return proc
+        combined = (proc.stderr or "") + "\n" + (proc.stdout or "")
+        is_retryable = any(tok in combined for tok in RETRYABLE_TOKENS)
+        if not is_retryable or attempt >= max_attempts:
+            return proc
+        wait_sec = base_sleep_sec * attempt
+        print(
+            f"[DQF DRIVE SYNC] Transient Drive API rate/backend limit (attempt {attempt}/{max_attempts}); retrying in {wait_sec}s...",
+            file=sys.stderr,
+        )
+        time.sleep(wait_sec)
+    assert last_proc is not None
+    return last_proc
 
 
 def resolve_gdrive_bin() -> str:
@@ -70,12 +112,7 @@ def save_hash_cache(cache: Dict[str, str]) -> None:
 
 
 def list_existing_folder_files(gdrive_bin: str, folder_id: str) -> Dict[str, str]:
-    proc = subprocess.run(
-        [gdrive_bin, "readonly", "ls", folder_id, "--json"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    proc = run_gdrive_with_retry([gdrive_bin, "readonly", "ls", folder_id, "--json"])
     if proc.returncode != 0:
         raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or "gdrive readonly ls failed")
     raw = proc.stdout.strip()
@@ -94,9 +131,12 @@ def list_existing_folder_files(gdrive_bin: str, folder_id: str) -> Dict[str, str
     return mapping
 
 
-def sync_html_files(
+def sync_drive_files(
     paths: Iterable[pathlib.Path],
     folder_id: str = "",
+    allowed_exts: Set[str] | None = None,
+    cache_path: pathlib.Path | None = None,
+    label: str = "HTML",
     require_gdrive: bool = False,
     force: bool = False,
 ) -> int:
@@ -112,17 +152,27 @@ def sync_html_files(
         or os.environ.get("DQF_DRIVE_HTML_FOLDER_ID", "").strip()
         or DEFAULT_DRIVE_FOLDER_ID
     )
+    exts = allowed_exts if allowed_exts is not None else {".html", ".htm"}
+    c_file = cache_path if cache_path is not None else CACHE_FILE
 
     unique_by_name: Dict[str, pathlib.Path] = {}
     for p in paths:
         resolved = p.resolve()
-        if resolved.is_file() and resolved.suffix.lower() in {".html", ".htm"}:
+        if resolved.is_file() and resolved.suffix.lower() in exts:
             unique_by_name[resolved.name] = resolved
 
     if not unique_by_name:
         return 0
 
-    cache = load_hash_cache()
+    cache: Dict[str, str] = {}
+    if c_file.is_file():
+        try:
+            raw_c = json.loads(c_file.read_text(encoding="utf-8"))
+            if isinstance(raw_c, dict):
+                cache = {str(k): str(v) for k, v in raw_c.items()}
+        except Exception:
+            cache = {}
+
     file_hashes: Dict[str, str] = {
         fname: sha256_file(fpath) for fname, fpath in unique_by_name.items()
     }
@@ -133,7 +183,7 @@ def sync_html_files(
             for fname, digest in file_hashes.items()
         )
         if not any_changed:
-            print(f"[DQF DRIVE SYNC] Up-to-date ({len(unique_by_name)} HTML file(s) unchanged in {target_folder}).")
+            print(f"[DQF DRIVE SYNC] Up-to-date ({len(unique_by_name)} {label} file(s) unchanged in {target_folder}).")
             return 0
 
     try:
@@ -151,17 +201,15 @@ def sync_html_files(
             skipped += 1
             continue
 
+        mime = MIME_BY_EXT.get(fpath.suffix.lower(), "text/plain")
         if fname in existing:
             fid = existing[fname]
-            proc = subprocess.run(
-                [gdrive_bin, "mutate", "update", fid, str(fpath), "--mime-type", "text/html"],
-                capture_output=True,
-                text=True,
-                check=False,
+            proc = run_gdrive_with_retry(
+                [gdrive_bin, "mutate", "update", fid, str(fpath), "--mime-type", mime]
             )
             action = "Updated in-place"
         else:
-            proc = subprocess.run(
+            proc = run_gdrive_with_retry(
                 [
                     gdrive_bin,
                     "mutate",
@@ -170,11 +218,8 @@ def sync_html_files(
                     "--parent",
                     target_folder,
                     "--mime-type",
-                    "text/html",
-                ],
-                capture_output=True,
-                text=True,
-                check=False,
+                    mime,
+                ]
             )
             action = "Uploaded"
             m = UPLOAD_ID_RE.search(proc.stdout or "")
@@ -195,11 +240,32 @@ def sync_html_files(
         print(f"[DQF DRIVE SYNC] {action}: {fname} ({fpath.stat().st_size:,} B) -> {link}")
 
     if cache_dirty:
-        save_hash_cache(cache)
+        try:
+            c_file.parent.mkdir(parents=True, exist_ok=True)
+            c_file.write_text(json.dumps(cache, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        except Exception:
+            pass
     if skipped > 0:
-        print(f"[DQF DRIVE SYNC] Skipped {skipped} unchanged HTML file(s).")
+        print(f"[DQF DRIVE SYNC] Skipped {skipped} unchanged {label} file(s).")
 
     return 0
+
+
+def sync_html_files(
+    paths: Iterable[pathlib.Path],
+    folder_id: str = "",
+    require_gdrive: bool = False,
+    force: bool = False,
+) -> int:
+    return sync_drive_files(
+        paths=paths,
+        folder_id=folder_id,
+        allowed_exts={".html", ".htm"},
+        cache_path=CACHE_FILE,
+        label="HTML",
+        require_gdrive=require_gdrive,
+        force=force,
+    )
 
 
 def main(argv: List[str] | None = None) -> int:

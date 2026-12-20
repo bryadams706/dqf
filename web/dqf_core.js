@@ -4,7 +4,7 @@
  * DO NOT EDIT DIRECTLY — edit the individual SISO cartridges in `src/*.js`.
  * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0.
  * ============================================================================ */
-/* @dqf-brick src/siso_bus.js (26487 B) */
+/* @dqf-brick src/siso_bus.js (27138 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -428,13 +428,33 @@
           hitLegacyOpaque = true;
           return;
         }
-        for (var i = 0; i < node.hard.length; i++) visit(node.hard[i]);
-        for (var j = 0; j < node.opt.length; j++) {
-          if (bricks[node.opt[j]]) visit(node.opt[j]);
-        }
         var inst = portInstallers[pid];
+        var coBricks = [pid];
+        if (typeof inst === "function") {
+          for (var b = 0; b < brickOrder.length; b++) {
+            var sib = brickOrder[b];
+            if (sib !== pid && portInstallers[sib] === inst) {
+              visited[sib] = 1;
+              coBricks.push(sib);
+            }
+          }
+        }
+        for (var c1 = 0; c1 < coBricks.length; c1++) {
+          var n1 = portGraph[coBricks[c1]];
+          if (!n1 || !n1.explicit) {
+            hitLegacyOpaque = true;
+            return;
+          }
+          for (var i = 0; i < n1.hard.length; i++) visit(n1.hard[i]);
+        }
         if (typeof inst === "function" && ordered.indexOf(inst) < 0) {
           ordered.push(inst);
+        }
+        for (var c2 = 0; c2 < coBricks.length; c2++) {
+          var n2 = portGraph[coBricks[c2]];
+          for (var j = 0; j < n2.opt.length; j++) {
+            if (bricks[n2.opt[j]]) visit(n2.opt[j]);
+          }
         }
       }
 
@@ -702,7 +722,7 @@
     module.exports = { install_siso_bus: install_siso_bus, createDQF: createDQF };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/host_bridge.js (16303 B) */
+/* @dqf-brick src/host_bridge.js (16618 B) */
 (function initDqfHostBridgeModule(root) {
 "use strict";
 function install_host_bridge(DQF) {
@@ -979,11 +999,21 @@ document.body.removeChild(a);
 setTimeout(function () { URL.revokeObjectURL(url); }, 250);
 return true;
 }
+function readInputFile(fileObj, cb) {
+if (!fileObj || typeof FileReader === "undefined") return false;
+var rdr = new FileReader();
+rdr.onload = function () {
+if (typeof cb === "function") cb(String(rdr.result || ""), fileObj.name || "file");
+};
+rdr.readAsText(fileObj);
+return true;
+}
 return {
 encode: encodeFile,
 decode: decodeFile,
 ops: {
-download: triggerDownload
+download: triggerDownload,
+readInputFile: readInputFile
 },
 verify: function () {
 var env = encodeFile({ filename: "test.csv", mime: "text/csv", content: "A,B\n17,12" });
@@ -2044,7 +2074,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_prng_weyl: install_prng_weyl };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/zint_wasm.js (54101 B) */
+/* @dqf-brick src/zint_wasm.js (54138 B) */
 (function initDqfZIntWasmModule(root) {
 "use strict";
 function install_zint_wasm(DQF) {
@@ -3276,15 +3306,20 @@ gcd: gcd,
 mulZ2: mulZ2,
 normZ2: normZ2
 };
-var ulebBrick = {
+var ulebBrick = DQF.defineBrick({
 id: "zint.uleb128",
 requires: [],
 optional: ["z2.p0_quadrature"],
+legacyAlias: "zint",
+legacyTarget: zintOps,
 doc: {
 summary: "Signed Uint32Array multi-limb ZInt <-> ULEB128 codec with inline i64 WasmALU & 3-prime ProthNTT.",
 in: "ZInt multi-limb signed integer",
 out: "Uint8Array signed ULEB128 byte stream"
 },
+datum: function () { return [0, 0]; },
+create: function () {
+return {
 ops: zintOps,
 encode: encodeUlebZInt,
 decode: function (bytes) { return decodeUlebZIntAt(bytes, 0).val; },
@@ -3302,11 +3337,9 @@ var uRec = decodeUlebZIntAt(uBytes, 0).val;
 return uRec.eq(neg);
 }
 };
-zintOps.ulebBrick = ulebBrick;
-DQF.zint = zintOps;
-if (typeof DQF.registerBrick === "function") {
-DQF.registerBrick(ulebBrick, install_zint_wasm);
 }
+}, install_zint_wasm);
+zintOps.ulebBrick = ulebBrick;
 return DQF;
 }
 if (root.DQF && typeof root.DQF.use === "function") {
@@ -3317,7 +3350,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_zint_wasm: install_zint_wasm };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/nafrho.js (9709 B) */
+/* @dqf-brick src/nafrho.js (10092 B) */
 (function initDqfNafRhoModule(root) {
 "use strict";
 function install_nafrho(DQF) {
@@ -3427,10 +3460,12 @@ hi &= (hi - 1);
 }
 return n;
 }
+var getZintOps = function () { return null; };
 function encodeNafRho(pair) {
 var aIn = pair[0], bIn = pair[1];
-if (DQF.zint) {
-var a = DQF.zint.from(aIn), b = DQF.zint.from(bIn);
+var Z = getZintOps();
+if (Z) {
+var a = Z.from(aIn), b = Z.from(bIn);
 var cap = a.bitLength() + b.bitLength() + 16;
 var rSh = new Int32Array(cap), rSg = new Int32Array(cap), n = 0;
 var pushZ = function (z, parity) {
@@ -3460,8 +3495,8 @@ n53 = push53Bits(bIn, 1, rSh53, rSg53, n53);
 return canonicalizePairs(rSh53, rSg53, n53);
 }
 function decodeNafRho(naf) {
-if (DQF.zint) {
-var Z = DQF.zint;
+var Z = getZintOps();
+if (Z) {
 var aZ = Z.Z0, bZ = Z.Z0;
 for (var i = 0; i < naf.shells.length; i++) {
 var d = naf.shells[i], sg = naf.signs[i];
@@ -3563,13 +3598,32 @@ parts.push(signStr + (d === 0 ? "1" : ("ρ^" + d)));
 if (naf.shells.length > lim) parts.push(" + … (" + naf.shells.length + " shells)");
 return parts.join("");
 }
-var nafrhoBrick = {
+var nafrhoOps = {
+canonicalizePairs: canonicalizePairs,
+encode: encodeNafRho,
+decode: decodeNafRho,
+chiral16: chiral16FromNafRho,
+tag16: tag16Pair,
+format: formatNafRho
+};
+DQF.defineBrick({
 id: "dqf.nafrho",
+requires: [],
+optional: ["zint.uleb128"],
+legacyAlias: "nafrho",
 doc: {
 summary: "Bidirectional sparse non-adjacent radix-sqrt(2) NafRho shell codec & canonical Chiral16 tagger.",
 in: "[a, b] integer or ZInt pair in Z[sqrt(2)]",
 out: "{ shells: Int32Array, signs: Int8Array } non-adjacent rho=(0,1) expansion"
 },
+datum: function () { return [0, 0]; },
+create: function (ports) {
+getZintOps = function () {
+var zp = ports.optional("zint.uleb128");
+return zp ? zp.ops : null;
+};
+return {
+ops: nafrhoOps,
 canonicalizePairs: canonicalizePairs,
 encode: encodeNafRho,
 decode: decodeNafRho,
@@ -3584,14 +3638,13 @@ for (var j = 0; j < naf.shells.length; j++) {
 if (seen[naf.shells[j] + 2]) return false; // non-adjacency c_d * c_{d+2} == 0
 }
 var rec = decodeNafRho(naf);
-if (DQF.zint) return rec[0].eq(141147) && rec[1].eq(-99806);
+var Z = getZintOps();
+if (Z) return rec[0].eq(141147) && rec[1].eq(-99806);
 return rec[0] === 141147 && rec[1] === -99806;
 }
 };
-DQF.nafrho = nafrhoBrick;
-if (typeof DQF.registerBrick === "function") {
-DQF.registerBrick(nafrhoBrick, install_nafrho);
 }
+}, install_nafrho);
 return DQF;
 }
 if (root.DQF && typeof root.DQF.use === "function") {
@@ -4203,7 +4256,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_l02_tape: install_l02_tape };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/lattice_cover.js (16703 B) */
+/* @dqf-brick src/lattice_cover.js (17143 B) */
 (function initDqfLatticeCoverModule(root) {
 "use strict";
 function install_lattice_cover(DQF) {
@@ -4358,9 +4411,10 @@ gates: joined,
 score: scoreGatesBps(joined)
 };
 }
+var l02OpsRef = null;
 function evaluateCompositeBundle(membersIn, opts) {
 var cfg = opts || {};
-var L02 = DQF.l02;
+var L02 = l02OpsRef;
 var rawList = Array.isArray(membersIn) ? membersIn : [];
 var members = [];
 var gateRails = [];
@@ -4447,7 +4501,7 @@ cost: Math.trunc(raw.cost !== undefined ? raw.cost : (Math.abs(a) + Math.abs(b))
 }
 function solveBitmaskCover(opts) {
 var cfg = opts || {};
-var L02 = DQF.l02;
+var L02 = l02OpsRef;
 var targetMask = (cfg.targetMask !== undefined ? cfg.targetMask : 15) | 0;
 if (targetMask <= 0) throw new RangeError("targetMask must be a positive integer bitmask.");
 var minimalOnly = cfg.minimalOnly !== false;
@@ -4641,21 +4695,16 @@ minK: minK,
 solutions: sols
 };
 }
-var coverBrick = {
-id: "dqf.lattice_cover",
-doc: {
-summary: "Minkowski Z[sqrt(2)] bilinear coupling evaluator & minimal k<=4 gate-cover coalition solver.",
-in: "{ targetMask, candidates: [{ id, a, b, mask }] }",
-out: "canonical minimal coalition cover descriptor & disjunctive gate-rail score"
-},
+var coverOps = {
 KEYSTONE_PRIMES: KEYSTONE_PRIMES,
 factorKeystones: factorKeystones,
 scoreGatesBps: scoreGatesBps,
 formatMaskBits: formatMaskBits,
 joinGateRails: joinGateRails,
 evaluateCompositeBundle: evaluateCompositeBundle,
-solveBitmaskCover: solveBitmaskCover,
-encode: function (problemSpec) {
+solveBitmaskCover: solveBitmaskCover
+};
+function encodeCoverSpec(problemSpec) {
 var res = solveBitmaskCover(problemSpec);
 if (!res.solutions.length) throw new Error("No valid bitmask cover exists for targetMask=" + res.targetMask);
 var top = res.solutions[0];
@@ -4668,8 +4717,8 @@ straddle: top.straddle,
 sumConeMatch: top.sumConeMatch,
 sharedPins: top.sharedPins
 };
-},
-decode: function (witness) {
+}
+function decodeCoverWitness(witness) {
 var unionMask = 0, sumA = 0, sumB = 0;
 var list = witness && witness.members ? witness.members : [];
 for (var i = 0; i < list.length; i++) {
@@ -4678,7 +4727,30 @@ sumA += Math.trunc(list[i].a);
 sumB += Math.trunc(list[i].b);
 }
 return { unionMask: unionMask, sumPair: [sumA, sumB], k: list.length };
+}
+DQF.defineBrick({
+id: "dqf.lattice_cover",
+requires: ["dqf.l02_tape"],
+legacyAlias: "cover",
+doc: {
+summary: "Minkowski Z[sqrt(2)] bilinear coupling evaluator & minimal k<=4 gate-cover coalition solver.",
+in: "{ targetMask, candidates: [{ id, a, b, mask }] }",
+out: "canonical minimal coalition cover descriptor & disjunctive gate-rail score"
 },
+datum: function () { return [0, 0]; },
+create: function (ports) {
+l02OpsRef = ports["dqf.l02_tape"].ops;
+return {
+ops: coverOps,
+KEYSTONE_PRIMES: KEYSTONE_PRIMES,
+factorKeystones: factorKeystones,
+scoreGatesBps: scoreGatesBps,
+formatMaskBits: formatMaskBits,
+joinGateRails: joinGateRails,
+evaluateCompositeBundle: evaluateCompositeBundle,
+solveBitmaskCover: solveBitmaskCover,
+encode: encodeCoverSpec,
+decode: decodeCoverWitness,
 verify: function () {
 var spec = {
 targetMask: 15,
@@ -4694,8 +4766,8 @@ if (res.minK !== 2 || res.counts[1] !== 2 || res.counts[2] !== 0) return false;
 var best = res.solutions[0];
 if (best.ids.join("+") !== "R_A+R_B") return false;
 if (!best.straddle || !best.sumConeMatch || best.sharedPins[0] !== 7) return false;
-var w = coverBrick.encode(spec);
-var d = coverBrick.decode(w);
+var w = encodeCoverSpec(spec);
+var d = decodeCoverWitness(w);
 if (d.unionMask !== 15 || d.sumPair[0] !== 26 || d.sumPair[1] !== 18) return false;
 var sc = scoreGatesBps(["pass", "pass", "pass", "pass"]);
 var scWarn = scoreGatesBps(["pass", "warn", "off", "off"]);
@@ -4717,10 +4789,8 @@ var comp = evaluateCompositeBundle([
 return comp.sumPair[0] === 26 && comp.sumPair[1] === 18 && comp.straddle && comp.unionMask === 15 && comp.railJoin.score.bps === 10000;
 }
 };
-DQF.cover = coverBrick;
-if (typeof DQF.registerBrick === "function") {
-DQF.registerBrick(coverBrick, install_lattice_cover);
 }
+}, install_lattice_cover);
 return DQF;
 }
 if (root.DQF && typeof root.DQF.use === "function") {
@@ -4731,7 +4801,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_lattice_cover: install_lattice_cover };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/vec_expr.js (12379 B) */
+/* @dqf-brick src/vec_expr.js (12831 B) */
 (function initDqfVecExprModule(root) {
 "use strict";
 function install_vec_expr(DQF) {
@@ -5007,24 +5077,25 @@ parts.push((v < 0 ? "- " : "+ ") + mag);
 }
 return parts.join(" ");
 }
+var z2OpsRef = null;
+var getZintOps = function () { return null; };
 function scaleZ2Pair(pair, coeff) {
 var a = pair[0], b = pair[1];
-if (DQF.zint && (typeof a !== "number" || typeof b !== "number")) {
-var Z = DQF.zint;
+var Z = getZintOps();
+if (Z && (typeof a !== "number" || typeof b !== "number")) {
 var cz = Z.from(coeff);
 return [Z.from(a).mul(cz), Z.from(b).mul(cz)];
 }
 var pa = a * coeff, pb = b * coeff;
 if (Math.abs(pa) <= MAX_SAFE_INT && Math.abs(pb) <= MAX_SAFE_INT) return [pa, pb];
-if (DQF.zint) {
-var Z2 = DQF.zint;
-var cz2 = Z2.from(coeff);
-return [Z2.from(a).mul(cz2), Z2.from(b).mul(cz2)];
+if (Z) {
+var cz2 = Z.from(coeff);
+return [Z.from(a).mul(cz2), Z.from(b).mul(cz2)];
 }
 throw new RangeError("53-bit scaling overflow in vec_expr.evaluateZ2 — attach zint_wasm brick.");
 }
 function addZ2Pairs(p, q) {
-if (DQF.z2 && typeof DQF.z2.add === "function") return DQF.z2.add(p, q);
+if (z2OpsRef && typeof z2OpsRef.add === "function") return z2OpsRef.add(p, q);
 var sa = p[0] + q[0], sb = p[1] + q[1];
 if (Math.abs(sa) > MAX_SAFE_INT || Math.abs(sb) > MAX_SAFE_INT) {
 throw new RangeError("53-bit sum overflow in vec_expr.evaluateZ2 — attach z2_alu / zint_wasm brick.");
@@ -5093,45 +5164,64 @@ totalAbsWeight: totalAbsWeight,
 rails: rails
 };
 }
-var vecExprBrick = {
+var vecExprOps = {
+normalizeExpr: normalizeExpr,
+splitRails: splitRails,
+parseCounts: parseCounts,
+formatCanonical: formatCanonical,
+evaluateZ2: evaluateZ2
+};
+function encodeVecExpr(expr) { return parseCounts(expr, { allowNegative: true }); }
+function decodeVecCounts(countsMap) { return formatCanonical(countsMap); }
+DQF.defineBrick({
 id: "dqf.vec_expr",
+requires: ["z2.p0_quadrature"],
+optional: ["zint.uleb128"],
+legacyAlias: "vecExpr",
 doc: {
 summary: "Exact zero-float Z[sqrt(2)] algebraic vector expression parser & canonical serializer.",
 in: "algebraic Z[sqrt(2)] expression string (e.g. '(3,2)*(1,1)^2 + (-1,1)')",
 out: "canonical evaluated Z[sqrt(2)] expression & rail counts"
 },
+datum: function () { return [0, 0]; },
+create: function (ports) {
+z2OpsRef = ports["z2.p0_quadrature"].ops;
+getZintOps = function () {
+var zp = ports.optional("zint.uleb128");
+return zp ? zp.ops : null;
+};
+return {
+ops: vecExprOps,
 normalizeExpr: normalizeExpr,
 splitRails: splitRails,
 parseCounts: parseCounts,
 formatCanonical: formatCanonical,
 evaluateZ2: evaluateZ2,
-encode: function (expr) { return parseCounts(expr, { allowNegative: true }); },
-decode: function (countsMap) { return formatCanonical(countsMap); },
+encode: encodeVecExpr,
+decode: decodeVecCounts,
 verify: function () {
 var basis = { R_A: [5, 4], R_B: [21, 14], R_0: [1, 0] };
 var expr1 = "2*[R_A + (R_B)\u2082] \u2212 R_A";
 var ev1 = evaluateZ2(expr1, basis);
 if (ev1.counts.R_A !== 1 || ev1.counts.R_B !== 4) return false;
 if (ev1.pair[0] !== 89 || ev1.pair[1] !== 60) return false;
-var signed = vecExprBrick.encode("3*(R_A - 2*R_B) - R_0");
-var canon = vecExprBrick.decode(signed);
-var rt = vecExprBrick.encode(canon);
+var signed = encodeVecExpr("3*(R_A - 2*R_B) - R_0");
+var canon = decodeVecCounts(signed);
+var rt = encodeVecExpr(canon);
 if (rt.R_0 !== -1 || rt.R_A !== 3 || rt.R_B !== -6) return false;
 var multi = evaluateZ2("R_A2R_0 ; R_B", basis);
 if (multi.rails.length !== 2 || multi.pair[0] !== 32 || multi.pair[1] !== 22) return false;
 var caughtNeg = false;
 try {
 parseCounts("R_A - 2*R_A", { basisMap: basis });
-} catch (e) {
+} catch (_) {
 caughtNeg = true;
 }
 return caughtNeg;
 }
 };
-DQF.vecExpr = vecExprBrick;
-if (typeof DQF.registerBrick === "function") {
-DQF.registerBrick(vecExprBrick, install_vec_expr);
 }
+}, install_vec_expr);
 return DQF;
 }
 if (root.DQF && typeof root.DQF.use === "function") {
@@ -5361,7 +5451,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_pll_stencil: install_pll_stencil };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/lz62_bundle.js (8938 B) */
+/* @dqf-brick src/lz62_bundle.js (9069 B) */
 (function initDqfLz62BundleModule(root) {
 "use strict";
 function install_lz62_bundle(DQF) {
@@ -5547,14 +5637,18 @@ packedBytes: bundle.packB || rawU8.length,
 savedBps: bundle.savedBps || 0
 };
 }
-var lz62Brick = {
+var lz62Brick = DQF.defineBrick({
 id: "wire.lz62",
 requires: [],
+legacyAlias: "lz62",
 doc: {
 summary: "Deterministic 62-slot dictionary string compressor (DQF-LZ62).",
 in: "UTF-8 string payload",
 out: "1-char compression flag + LZ62 dictionary-packed body string"
 },
+datum: function () { return [0, 0]; },
+create: function () {
+return {
 ops: { pack: packDqfLz62, unpack: unpackDqfLz62, expandWithDict: expandLz62WithDict },
 pack: packDqfLz62,
 unpack: unpackDqfLz62,
@@ -5573,14 +5667,20 @@ var p = packDqfLz62(msg);
 return p.compressed && unpackDqfLz62(p.body, true) === msg;
 }
 };
-var bundleBrick = {
+}
+}, install_lz62_bundle);
+var bundleBrick = DQF.defineBrick({
 id: "wire.lz62_bundle",
 requires: [],
+legacyAlias: "bundle",
 doc: {
 summary: "Chiral16-sealed JSON dictionary bundle codec (CRC16 ^ Fermat-65537 integrity tag).",
 in: "JSON-serializable object tree",
 out: "{ _dqfBundle: 'LZ62v1', tag16, dict, data } sealed bundle"
 },
+datum: function () { return [0, 0]; },
+create: function () {
+return {
 ops: { computeTag16: computeBundleChiral16, pack: packDqfBundle, unpack: unpackDqfBundle },
 computeTag16: computeBundleChiral16,
 pack: packDqfBundle,
@@ -5597,12 +5697,10 @@ var unpacked = unpackDqfBundle(packed);
 return unpacked.tagOk && JSON.stringify(unpacked.value) === JSON.stringify(sampleObj);
 }
 };
-DQF.lz62 = lz62Brick;
-DQF.bundle = bundleBrick;
-if (!DQF.wire) DQF.wire = { lz62: lz62Brick, bundle: bundleBrick };
-if (typeof DQF.registerBrick === "function") {
-DQF.registerBrick(lz62Brick, install_lz62_bundle);
-DQF.registerBrick(bundleBrick, install_lz62_bundle);
+}
+}, install_lz62_bundle);
+if (!Object.prototype.hasOwnProperty.call(DQF, "wire")) {
+DQF.setLegacyAlias("wire", { lz62: lz62Brick, bundle: bundleBrick });
 }
 return DQF;
 }
@@ -5614,7 +5712,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_lz62_bundle: install_lz62_bundle };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/kinematic_lexicon.js (51419 B) */
+/* @dqf-brick src/kinematic_lexicon.js (52680 B) */
 (function initDqfKinematicLexiconModule(root) {
 "use strict";
 function install_kinematic_lexicon(DQF) {
@@ -6619,6 +6717,7 @@ if (activeAtlas.packs[pid]) enabledAtlasPacks[pid] = 1;
 }
 return rebuildFromActiveAtlas();
 }
+var optPortResolver = null;
 function exportExternalBundle() {
 var payload = {
 format: "dqf.kinematic_lexicon.v1",
@@ -6626,15 +6725,17 @@ stems: stems,
 phrasals: phrasals,
 irregulars: irregulars
 };
-if (DQF.bundle && typeof DQF.bundle.pack === "function") {
-return DQF.bundle.pack(payload);
+var bPort = optPortResolver ? optPortResolver("wire.lz62_bundle") : null;
+if (bPort && typeof bPort.encode === "function") {
+return bPort.encode(payload);
 }
 return payload;
 }
 function loadExternalBundle(bundleOrObj, mergeMode, optEnabledPacks) {
 var data = bundleOrObj;
-if (data && typeof data === "object" && data.v === 1 && data.t !== undefined && DQF.bundle) {
-data = DQF.bundle.unpack(data).value;
+var bPort = optPortResolver ? optPortResolver("wire.lz62_bundle") : null;
+if (data && typeof data === "object" && data.v === 1 && data.t !== undefined && bPort && bPort.ops && typeof bPort.ops.unpack === "function") {
+data = bPort.ops.unpack(data).value;
 }
 if (data && typeof data === "object" && data.packs && typeof data.packs === "object") {
 activeAtlas = data;
@@ -6785,7 +6886,8 @@ return false;
 resetToBuiltIn();
 if (stats().stemCount !== st.stemCount) return false;
 }
-if (DQF.bundle && !stats().hasAtlas) {
+var bPortChk = optPortResolver ? optPortResolver("wire.lz62_bundle") : null;
+if (bPortChk && !stats().hasAtlas) {
 var bnd = exportExternalBundle();
 var beforeCnt = st.stemCount;
 loadExternalBundle(bnd, true);
@@ -6795,10 +6897,50 @@ customOverlayCount = 0;
 return true;
 }
 };
-DQF.lexicon = lexiconBrick;
-if (typeof DQF.registerBrick === "function") {
-DQF.registerBrick(lexiconBrick, install_kinematic_lexicon);
+var lexiconOps = {
+TAP_NOUN: TAP_NOUN,
+TAP_CONN: TAP_CONN,
+TAP_MOD: TAP_MOD,
+TAP_VERB: TAP_VERB,
+TAP_DUAL: TAP_DUAL,
+TAP_PHATIC: TAP_PHATIC,
+TOPO_STEALTH: TOPO_STEALTH,
+TOPO_TRANSIT: TOPO_TRANSIT,
+TOPO_HAZARD: TOPO_HAZARD,
+TOPO_CLAMP: TOPO_CLAMP,
+TOPO_PURSUIT: TOPO_PURSUIT,
+TOPO_RESON: TOPO_RESON,
+TOPO_DRAIN: TOPO_DRAIN,
+TOPO_RUPTURE: TOPO_RUPTURE,
+SUBROLE_TABLE: SUBROLE_TABLE,
+REVERSE_GLOSS: REVERSE_GLOSS,
+encode: packDesc,
+decode: unpackDesc,
+resolveStem: resolveStem,
+resolveCompositional: resolveCompositional,
+classifyInContext: classifyInContext,
+subRoleLabel: subRoleLabel,
+reverseGloss: reverseGloss,
+stats: stats,
+atlasPacks: getAtlasPacks,
+setAtlasPacks: setAtlasPacks,
+exportBundle: exportExternalBundle,
+loadBundle: loadExternalBundle,
+resetBuiltIn: resetToBuiltIn
+};
+lexiconBrick.ops = lexiconOps;
+DQF.defineBrick({
+id: "dqf.kinematic_lexicon",
+requires: [],
+optional: ["wire.lz62_bundle"],
+legacyAlias: "lexicon",
+doc: lexiconBrick.doc,
+datum: function () { return [0, 0]; },
+create: function (ports) {
+optPortResolver = ports.optional;
+return lexiconBrick;
 }
+}, install_kinematic_lexicon);
 return DQF;
 }
 if (root.DQF && typeof root.DQF.use === "function") {
@@ -6809,11 +6951,27 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_kinematic_lexicon: install_kinematic_lexicon };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/bare_prose.js (130842 B) */
+/* @dqf-brick src/bare_prose.js (132174 B) */
 (function initDqfBareProseModule(root) {
 "use strict";
 function install_bare_prose(DQF) {
 function cleanZero(x) { return x === 0 ? 0 : x; }
+var z2Ops = null;
+var prngOps = null;
+var pllOps = null;
+var optPortResolver = null;
+function getZintOps() {
+var zp = optPortResolver ? optPortResolver("zint.uleb128") : null;
+return zp ? zp.ops : null;
+}
+function getLexOps() {
+var lp = optPortResolver ? optPortResolver("dqf.kinematic_lexicon") : null;
+return lp ? lp.ops : null;
+}
+function getWireOps() {
+var wp = optPortResolver ? optPortResolver("dqf.wire_ecc") : null;
+return wp ? wp.ops : null;
+}
 var CIRCUITS = ["P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7"];
 var VESSELS = ["A", "B", "C", "D"];
 var TERMINALS = ["T0", "T1", "T2", "T3"];
@@ -7278,8 +7436,8 @@ while (b !== 0) { var t = a % b; a = b; b = t; }
 return a;
 }
 function pickDisjointIndex(seed16, slotIdx, bankLen) {
-if (DQF.prng && typeof DQF.prng.pickDisjoint === "function") {
-return DQF.prng.pickDisjoint(seed16, slotIdx, bankLen);
+if (prngOps && typeof prngOps.pickDisjoint === "function") {
+return prngOps.pickDisjoint(seed16, slotIdx, bankLen);
 }
 var n = Math.trunc(bankLen || 0);
 if (n <= 1) return 0;
@@ -7335,8 +7493,8 @@ crc = (crc << 1) & 65535;
 return crc >>> 0;
 }
 function evalS20Fir8(ampsWindow) {
-if (DQF.pll && typeof DQF.pll.dqf8TickDcZ2 === "function") {
-return DQF.pll.dqf8TickDcZ2(ampsWindow);
+if (pllOps && typeof pllOps.dqf8TickDcZ2 === "function") {
+return pllOps.dqf8TickDcZ2(ampsWindow);
 }
 var start = Math.max(0, ampsWindow.length - 8);
 var dcA = 0, dcB = 0;
@@ -7350,8 +7508,8 @@ dcB = nb;
 return [cleanZero(dcA), cleanZero(dcB)];
 }
 function cmpZ2PairInt(a, b, c, d) {
-if (DQF.z2 && typeof DQF.z2.cmpZ2 === "function") {
-return DQF.z2.cmpZ2(a, b, c, d);
+if (z2Ops && typeof z2Ops.cmpZ2 === "function") {
+return z2Ops.cmpZ2(a, b, c, d);
 }
 var da = Math.trunc(a) - Math.trunc(c);
 var db = Math.trunc(b) - Math.trunc(d);
@@ -7548,10 +7706,11 @@ var w = spanWords[i];
 if (COMMON_STARTERS[w] && !STEM_TO_MOTION[w]) continue;
 var st = stemTokenLower(w);
 var mv = STEM_TO_MOTION[w] || (st ? STEM_TO_MOTION[st] : "");
-if (!mv && DQF.lexicon) {
-var lx = DQF.lexicon.resolveCompositional(w);
+var lexOps = getLexOps();
+if (!mv && lexOps) {
+var lx = lexOps.resolveCompositional(w);
 if (lx.code >= 0) {
-var ld = DQF.lexicon.decode(lx.code);
+var ld = lexOps.decode(lx.code);
 if ((ld.tap === 3 || ld.tap === 4) && ld.motionId > 0) mv = MOTION_VERBS[ld.motionId];
 }
 }
@@ -7689,7 +7848,7 @@ var cIdx = typeof s.circuit === "number" ? (s.circuit & 7) : Math.max(0, CIRCUIT
 var vIdx = typeof s.vessel === "number" ? (s.vessel & 3) : Math.max(0, VESSELS.indexOf(String(s.vessel || "A")));
 var tIdx = typeof s.terminal === "number" ? (s.terminal & 3) : Math.max(0, TERMINALS.indexOf(String(s.terminal || "T0")));
 var rawCodes = Array.isArray(s.verbCodes) ? s.verbCodes : [];
-var maxVerbs = DQF.zint ? 16 : 8;
+var maxVerbs = getZintOps() ? 16 : 8;
 var codes = [];
 for (var i = 0; i < rawCodes.length && codes.length < maxVerbs; i++) {
 var item = rawCodes[i];
@@ -7726,8 +7885,8 @@ var st = stepRotor65537(rA, rB, gv[0], gv[1]);
 rA = st[0]; rB = st[1];
 }
 var bNum = cleanZero(rA * 257 + rB);
-if (DQF.zint) {
-var Z = DQF.zint;
+var Z = getZintOps();
+if (Z) {
 var acc = Z.Z1.shl(9).add(Z.fromNum(hdr9));
 for (var j = 0; j < ns.verbCodes.length; j++) {
 acc = acc.shl(5).add(Z.fromNum(ns.verbCodes[j]));
@@ -7747,8 +7906,8 @@ if (!Array.isArray(pair) || pair.length < 2) throw new Error("Invalid bare_prose
 var codesRev = [];
 var hdr9 = 0;
 var bNum = 0;
-if (DQF.zint) {
-var Z = DQF.zint;
+var Z = getZintOps();
+if (Z) {
 var a = Z.from(pair[0]), b = Z.from(pair[1]);
 if (!a.isOdd() || a.lt(Z.fromNum(1025))) throw new Error("Invalid bare_prose sentinel in aTrack.");
 bNum = b.toNumber();
@@ -7812,8 +7971,9 @@ return out;
 function synthesizeFromRosetta(inputCtx) {
 var ctx = inputCtx || {};
 if (typeof inputCtx === "string") {
-if (DQF.wire && typeof DQF.wire.encodeTextToRosetta === "function") {
-ctx = DQF.wire.encodeTextToRosetta(inputCtx, "kinematic_uleb");
+var wOps = getWireOps();
+if (wOps && typeof wOps.encodeTextToRosetta === "function") {
+ctx = wOps.encodeTextToRosetta(inputCtx, "kinematic_uleb");
 } else {
 ctx = { rawText: inputCtx, wordCount: inputCtx.trim() ? inputCtx.trim().split(/\s+/).length : 0, nouns: [], verbs: [] };
 }
@@ -9148,10 +9308,37 @@ seenProse[pCompact] = 1;
 return syn.tier === 2 && syn.prose.length > 40;
 }
 };
-DQF.bareProse = bareProseBrick;
-if (typeof DQF.registerBrick === "function") {
-DQF.registerBrick(bareProseBrick, install_bare_prose);
+bareProseBrick.ops = {
+CIRCUITS: CIRCUITS,
+VESSELS: VESSELS,
+TERMINALS: TERMINALS,
+MOTION_VERBS: MOTION_VERBS,
+PROSE_PROFILE_META: PROSE_PROFILE_META,
+normalizeProseProfileId: normalizeProseProfileId,
+verbNamesForCodes: verbNamesForCodes,
+evalS20Fir8: evalS20Fir8,
+hasCrossSentenceFourgramEcho: hasCrossSentenceFourgramEcho,
+encode: encodeTopologySpec,
+decode: decodeTopologyPair,
+scrubBannedProse: scrubBannedProse,
+collectExclusionFence: collectExclusionFence,
+synthesizeFromRosetta: synthesizeFromRosetta
+};
+DQF.defineBrick({
+id: "dqf.bare_prose",
+requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.s20_damper"],
+optional: ["zint.uleb128", "dqf.kinematic_lexicon", "dqf.wire_ecc"],
+legacyAlias: "bareProse",
+doc: bareProseBrick.doc,
+datum: function () { return [0, 0]; },
+create: function (ports) {
+z2Ops = ports["z2.p0_quadrature"].ops;
+prngOps = ports["dqf.prng_weyl"].ops;
+pllOps = ports["dqf.s20_damper"].ops;
+optPortResolver = ports.optional;
+return bareProseBrick;
 }
+}, install_bare_prose);
 return DQF;
 }
 if (root.DQF && typeof root.DQF.use === "function") {
@@ -9162,7 +9349,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_bare_prose: install_bare_prose };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/domain_skin.js (33617 B) */
+/* @dqf-brick src/domain_skin.js (34219 B) */
 /* ============================================================================
  * @dqf/domain-skin (src/domain_skin.js) — Brick 5A
  * Multi-Domain Rosetta Noun/Verb & Telemetry Vocabulary Translator.
@@ -9509,6 +9696,8 @@ module.exports = { install_bare_prose: install_bare_prose };
       };
     }
 
+    var optPortResolver = null;
+
     // Live DOM Skin Controller (Respects Outward Single-Discipline Lock via allowedSkins)
     function bindDomSkin(opts) {
       var cfg = opts || {};
@@ -9522,11 +9711,10 @@ module.exports = { install_bare_prose: install_bare_prose };
         ? cfg.defaultSkin
         : allowed[0];
 
-      if (storageKey && typeof localStorage !== "undefined") {
-        try {
-          var saved = localStorage.getItem(storageKey);
-          if (saved && allowed.indexOf(saved) !== -1) activeSkin = saved;
-        } catch (_) {}
+      var stPort = optPortResolver ? optPortResolver("host.storage") : null;
+      if (storageKey && stPort && stPort.ops && typeof stPort.ops.get === "function") {
+        var saved = stPort.ops.get(storageKey, null);
+        if (typeof saved === "string" && allowed.indexOf(saved) !== -1) activeSkin = saved;
       }
 
       function applyToDom(rootEl) {
@@ -9561,8 +9749,9 @@ module.exports = { install_bare_prose: install_bare_prose };
         var cand = String(nextId || "").toLowerCase().trim();
         if (allowed.indexOf(cand) === -1) return activeSkin;
         activeSkin = cand;
-        if (storageKey && typeof localStorage !== "undefined") {
-          try { localStorage.setItem(storageKey, activeSkin); } catch (_) {}
+        var stPortSave = optPortResolver ? optPortResolver("host.storage") : null;
+        if (storageKey && stPortSave && stPortSave.ops && typeof stPortSave.ops.set === "function") {
+          try { stPortSave.ops.set(storageKey, activeSkin); } catch (_) {}
         }
         applyToDom();
         if (!silent && typeof cfg.onChange === "function") {
@@ -9692,22 +9881,39 @@ module.exports = { install_bare_prose: install_bare_prose };
       }
     };
 
-    skinBrick.requires = [];
-    skinBrick.optional = ["host.storage"];
+    skinBrick.DEFAULT_SKIN = "rosetta";
+    skinBrick.SKIN_IDS = SKIN_ORDER;
     skinBrick.ops = {
-      DEFAULT_SKIN: skinBrick.DEFAULT_SKIN,
-      SKIN_IDS: skinBrick.SKIN_IDS,
-      SKIN_META: skinBrick.SKIN_META,
-      subGloss: skinBrick.subGloss,
-      opLabel: skinBrick.opLabel,
-      term: skinBrick.term,
-      formatStream: skinBrick.formatStream,
-      bindDomSkin: skinBrick.bindDomSkin
+      DEFAULT_SKIN: "rosetta",
+      SKIN_IDS: SKIN_ORDER,
+      SKIN_ORDER: SKIN_ORDER,
+      SKIN_META: SKIN_META,
+      OP_SYMBOLS: OP_SYMBOLS,
+      OP_GENS: OP_GENS,
+      TERM_ORDER: TERM_ORDER,
+      resolveSkinIndex: resolveSkinIndex,
+      skinIdFromIndex: skinIdFromIndex,
+      subGloss: subGloss,
+      opLabel: opLabel,
+      term: term,
+      formatToken: formatToken,
+      formatStream: formatStream,
+      describe: describeCoord,
+      bindDomSkin: bindDomSkin
     };
-    DQF.skin = skinBrick;
-    if (typeof DQF.registerBrick === "function") {
-      DQF.registerBrick(skinBrick, install_domain_skin);
-    }
+
+    DQF.defineBrick({
+      id: "dqf.domain_skin",
+      requires: [],
+      optional: ["host.storage"],
+      legacyAlias: "skin",
+      doc: skinBrick.doc,
+      datum: skinBrick.datum,
+      create: function (ports) {
+        optPortResolver = ports.optional;
+        return skinBrick;
+      }
+    }, install_domain_skin);
     return DQF;
   }
 
@@ -9720,14 +9926,41 @@ module.exports = { install_bare_prose: install_bare_prose };
     module.exports = { install_domain_skin: install_domain_skin };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/wire_ecc.js (91304 B) */
+/* @dqf-brick src/wire_ecc.js (93369 B) */
 (function initDqfWireEccModule(root) {
 "use strict";
 function install_wire_ecc(DQF) {
 var TWO16 = 65536;
-var Z = DQF.zint;
-var Naf = DQF.nafrho;
-var L02 = DQF.l02;
+var Z = null;
+var Naf = null;
+var L02 = null;
+var lz62Brick = null;
+var bundleBrick = null;
+var packDqfLz62 = null;
+var unpackDqfLz62 = null;
+var r5OptResolver = null;
+var wireOptResolver = null;
+function getR5Zint() {
+if (Z) return Z;
+var zp = r5OptResolver ? r5OptResolver("zint.uleb128") : null;
+return zp ? zp.ops : null;
+}
+function getLexOps() {
+var lp = wireOptResolver ? wireOptResolver("dqf.kinematic_lexicon") : null;
+return lp ? lp.ops : null;
+}
+function getBareProseOps() {
+var bp = wireOptResolver ? wireOptResolver("dqf.bare_prose") : null;
+return bp ? bp.ops : null;
+}
+function getPllOps() {
+var pp = wireOptResolver ? wireOptResolver("dqf.s20_damper") : null;
+return pp ? pp.ops : null;
+}
+function getSkinOps() {
+var sp = wireOptResolver ? wireOptResolver("dqf.domain_skin") : null;
+return sp ? sp.ops : null;
+}
 function bytesToHex(bytes) {
 var s = "";
 for (var i = 0; i < bytes.length; i++) s += (bytes[i] & 0xFF).toString(16).padStart(2, "0");
@@ -9755,13 +9988,6 @@ return crc >>> 0;
 function computeWireSyndrome16(baseChiral16, tailBytes, startIdx) {
 return ((baseChiral16 ^ crc16CcittSlice(tailBytes, startIdx)) & 0xFFFF) >>> 0;
 }
-if (!DQF.lz62 || !DQF.bundle) {
-throw new Error("@dqf/wire-ecc requires @dqf/lz62-bundle (install_lz62_bundle) loaded first.");
-}
-var lz62Brick = DQF.lz62;
-var bundleBrick = DQF.bundle;
-var packDqfLz62 = lz62Brick.pack;
-var unpackDqfLz62 = lz62Brick.unpack;
 var L02_SIGNED_GAP_OFFSET = 2441500000;
 var SIGNED_GAP_SPAN = 10880;
 var SIGNED_GAP_BIAS = 5440;
@@ -9807,8 +10033,9 @@ var bytes = [(hi16 >>> 8) & 0xFF, hi16 & 0xFF, (lo16 >>> 8) & 0xFF, lo16 & 0xFF,
 return "0xR5" + bytesToHex(bytes);
 }
 function packDirect15Frame48(aIn, bIn, optLspin) {
-var aNum = typeof aIn === "number" ? Math.trunc(aIn) : Z.from(aIn).toNumber();
-var bNum = typeof bIn === "number" ? Math.trunc(bIn) : Z.from(bIn).toNumber();
+var zLoc = getR5Zint();
+var aNum = typeof aIn === "number" ? Math.trunc(aIn) : zLoc.from(aIn).toNumber();
+var bNum = typeof bIn === "number" ? Math.trunc(bIn) : zLoc.from(bIn).toNumber();
 if (aNum < 0 || aNum > DIRECT15_MAX_A || bNum < 0 || bNum > DIRECT15_MAX_B) return null;
 var syr = L02.encodeFull(aNum, bNum, false);
 var bodyLen = syr.ops.length > 0 && syr.ops[syr.ops.length - 1] === 7 ? syr.ops.length - 1 : syr.ops.length;
@@ -9822,8 +10049,9 @@ var bytes = [(hi16 >>> 8) & 0xFF, hi16 & 0xFF, (lo16 >>> 8) & 0xFF, lo16 & 0xFF,
 return "0xR5" + bytesToHex(bytes);
 }
 function packSignedGapFrame48(aIn, bIn, optLspin) {
-var aNum = typeof aIn === "number" ? Math.trunc(aIn) : Z.from(aIn).toNumber();
-var bNum = typeof bIn === "number" ? Math.trunc(bIn) : Z.from(bIn).toNumber();
+var zLoc = getR5Zint();
+var aNum = typeof aIn === "number" ? Math.trunc(aIn) : zLoc.from(aIn).toNumber();
+var bNum = typeof bIn === "number" ? Math.trunc(bIn) : zLoc.from(bIn).toNumber();
 if (aNum >= 0 && bNum >= 0) return null;
 if (aNum < -SIGNED_GAP_BIAS || aNum >= SIGNED_GAP_BIAS || bNum < -SIGNED_GAP_BIAS || bNum >= SIGNED_GAP_BIAS) return null;
 var syr = L02.encodeFull(aNum, bNum, false);
@@ -9838,6 +10066,7 @@ var bytes = [(hi16 >>> 8) & 0xFF, hi16 & 0xFF, (lo16 >>> 8) & 0xFF, lo16 & 0xFF,
 return "0xR5" + bytesToHex(bytes);
 }
 function unpackRadix5Bytes6(b) {
+var zLoc = getR5Zint();
 if (b.length !== 6) throw new Error("Radix-5 48-bit frame must be 6 bytes.");
 var hi16 = (b[0] << 8) | b[1];
 var lo16 = (b[2] << 8) | b[3];
@@ -9856,8 +10085,8 @@ if (sigHops <= 13) throw new Error("Non-canonical signed_gap alias (<=13 hops mu
 var expSigTag = crc16Radix5(hi16, lo16, syrSig.lspin & 1);
 if (tag16 !== expSigTag) throw new Error("48-bit signed_gap Chiral16 CRC mismatch.");
 return {
-a: Z ? Z.fromNum(aSig) : aSig,
-b: Z ? Z.fromNum(bSig) : bSig,
+a: zLoc ? zLoc.fromNum(aSig) : aSig,
+b: zLoc ? zLoc.fromNum(bSig) : bSig,
 ops: syrSig.ops,
 tag16: tag16,
 mode: "signed_gap"
@@ -9874,8 +10103,8 @@ if (dirHops <= 13) throw new Error("Non-canonical direct15 alias (<=13 hops must
 var expDirTag = crc16Radix5(hi16, lo16, syrDir.lspin & 1);
 if (tag16 !== expDirTag) throw new Error("48-bit direct15 Chiral16 CRC mismatch.");
 return {
-a: Z ? Z.fromNum(aDir) : aDir,
-b: Z ? Z.fromNum(bDir) : bDir,
+a: zLoc ? zLoc.fromNum(aDir) : aDir,
+b: zLoc ? zLoc.fromNum(bDir) : bDir,
 ops: syrDir.ops,
 tag16: tag16,
 mode: "direct15"
@@ -10196,7 +10425,7 @@ var IRREG_PARTICIPLES = {
 "hidden":1,"written":1,"driven":1,"fallen":1,"sworn":1,"shaken":1,"taken":1,"drawn":1
 };
 function hasFiniteVerbAheadInClause(rawWords, startIdx) {
-var Lex = DQF.lexicon;
+var Lex = getLexOps();
 for (var j = startIdx; j < rawWords.length && j <= startIdx + 7; j++) {
 var tok = rawWords[j];
 var p = peelPossessive(stripPunct(tok));
@@ -10240,7 +10469,7 @@ if (nxtPeel.poss) return false;
 var nlw = nxtPeel.stem.toLowerCase();
 if (!nlw || CONNECTORS[nlw] || NEG_WORDS[nlw] || COND_WORDS[nlw] || WH_WORDS[nlw] || COLLAB_WORDS[nlw]) return false;
 if (isLikelyAdjectiveOrAdverb(nlw)) return false;
-var Lex = DQF.lexicon;
+var Lex = getLexOps();
 if (Lex) {
 var nRes = Lex.resolveCompositional(nlw);
 if (nRes.code >= 0) {
@@ -10272,11 +10501,12 @@ return { stem: w, poss: false };
 function isLikelyAdjectiveOrAdverb(lw) {
 if (/^\d+$/.test(lw)) return true;
 if (MODIFIERS[lw]) return true;
-if (DQF.lexicon) {
-var lr = DQF.lexicon.resolveCompositional(lw);
+var lexMod = getLexOps();
+if (lexMod) {
+var lr = lexMod.resolveCompositional(lw);
 if (lr.code >= 0) {
-var ld = DQF.lexicon.decode(lr.code);
-return ld.tap === DQF.lexicon.TAP_MOD;
+var ld = lexMod.decode(lr.code);
+return ld.tap === lexMod.TAP_MOD;
 }
 }
 if (NOUN_LEX[lw] || VERB_LEX[lw] || CONNECTORS[lw]) return false;
@@ -10288,7 +10518,7 @@ if (lw.length >= 7 && /(?:al|ic)$/.test(lw) && !/(?:signal|terminal|channel|jour
 return false;
 }
 function hasFollowingNominalHead(rawWords, idx) {
-var Lex = DQF.lexicon;
+var Lex = getLexOps();
 for (var j = idx + 1; j < rawWords.length && j <= idx + 4; j++) {
 var tok = rawWords[j];
 var hasBrk = /[,.;:!?][\x22\x27\u201D\u2019)]*$/.test(tok);
@@ -10487,8 +10717,9 @@ var firstLw = firstRaw.stem.toLowerCase();
 var firstNextLw = (rawWords.length > 1 && !/[.;:!?,\x22\x27\u201D\u2019)]+$/.test(rawWords[0]))
 ? peelPossessive(stripPunct(rawWords[1])).stem.toLowerCase()
 : "";
-var firstLexHit = (!firstRaw.poss && !CONNECTORS[firstLw] && DQF.lexicon)
-? DQF.lexicon.classifyInContext("", firstLw, firstNextLw, { atClauseStart: true })
+var Lex = getLexOps();
+var firstLexHit = (!firstRaw.poss && !CONNECTORS[firstLw] && Lex)
+? Lex.classifyInContext("", firstLw, firstNextLw, { atClauseStart: true })
 : null;
 var isImperative = !isQuestion && !firstRaw.poss && (
 Boolean(lookupVerb(firstLw, "", false, false)) ||
@@ -10553,7 +10784,7 @@ subjectSeen = true; inDetNP = false; afterConj = false; activeConj = ""; prevLw 
 continue;
 }
 var perfOrPassAux = (prevLw === "have" || prevLw === "has" || prevLw === "had" || prevLw === "is" || prevLw === "are" || prevLw === "was" || prevLw === "were" || prevLw === "be" || prevLw === "been" || prevLw === "being");
-var rawLexComp = (!isPoss && !CONNECTORS[lw] && DQF.lexicon) ? DQF.lexicon.resolveCompositional(lw) : null;
+var rawLexComp = (!isPoss && !CONNECTORS[lw] && Lex) ? Lex.resolveCompositional(lw) : null;
 var isEdOrIrregParticiple = (
 (lw.length > 4 && lw.slice(-2) === "ed" && (!rawLexComp || rawLexComp.code < 0 || rawLexComp.inflectedVerb)) ||
 Boolean(IRREG_PARTICIPLES[lw])
@@ -10567,12 +10798,12 @@ var nextLw = (!clauseBrk && !subComma && nextOrig) ? peelPossessive(stripPunct(n
 var afterNextLw = (!clauseBrk && !subComma && !nextHasBrk && (i + 2 < rawWords.length))
 ? peelPossessive(stripPunct(rawWords[i + 2])).stem.toLowerCase()
 : "";
-var nextLexComp = (nextLw && !CONNECTORS[nextLw] && DQF.lexicon) ? DQF.lexicon.resolveCompositional(nextLw) : null;
-var nextLexDesc = (nextLexComp && nextLexComp.code >= 0) ? DQF.lexicon.decode(nextLexComp.code) : null;
+var nextLexComp = (nextLw && !CONNECTORS[nextLw] && Lex) ? Lex.resolveCompositional(nextLw) : null;
+var nextLexDesc = (nextLexComp && nextLexComp.code >= 0) ? Lex.decode(nextLexComp.code) : null;
 var nextIsVerb = Boolean(
 nextLexDesc && (
-nextLexDesc.tap === DQF.lexicon.TAP_VERB ||
-(nextLexDesc.tap === DQF.lexicon.TAP_DUAL && afterNextLw && (DETERMINERS[afterNextLw] || COLLAB_WORDS[afterNextLw]))
+nextLexDesc.tap === Lex.TAP_VERB ||
+(nextLexDesc.tap === Lex.TAP_DUAL && afterNextLw && (DETERMINERS[afterNextLw] || COLLAB_WORDS[afterNextLw]))
 )
 );
 var nextStartsArg = Boolean(
@@ -10583,8 +10814,8 @@ COLLAB_WORDS[nextLw] ||
 )
 );
 var activeNPNow = Boolean(inDetNP || prevWasPoss || (pendingMod.length > 0 && !perfOrPassAux));
-var lexHit = (!isParticipleMod && !isPoss && !CONNECTORS[lw] && DQF.lexicon)
-? DQF.lexicon.classifyInContext(prevLw, lw, nextLw, {
+var lexHit = (!isParticipleMod && !isPoss && !CONNECTORS[lw] && Lex)
+? Lex.classifyInContext(prevLw, lw, nextLw, {
 prevWasPoss: prevWasPoss,
 inNounPhrase: activeNPNow,
 hasPendingMod: pendingMod.length > 0,
@@ -10616,7 +10847,7 @@ if (endsQ && keepSpeech) seq.push({ op: 14, subRole: 5, kind: "verb", kin: "damp
 if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; lastVerbOp = 0; clauseHasVerb = false; subjectSeen = false; atClauseStart = true; }
 continue;
 }
-var vHit = (isParticipleMod || (DQF.lexicon && lexHit && lexHit.matched))
+var vHit = (isParticipleMod || (Lex && lexHit && lexHit.matched))
 ? null
 : lookupVerb(lw, prevLw, prevWasPoss || activeNPNow, pendingMod.length > 0);
 if (vHit) {
@@ -10787,8 +11018,9 @@ z12BodyLines.push("[ " + segs.slice(0, 4).join(" : ") + (qTail ? " ? ]" : " . ]"
 var kinematicText = kinSents.length ? kinSents.join(" ") : "No kinematic tokens entered.";
 var functionalText = funcSents.length ? funcSents.join(" ") : "No kinematic tokens entered.";
 var mappedText = mappedSents.length ? mappedSents.join(" ") : "No kinematic tokens entered.";
-var bpInfo = (DQF.bareProse && typeof DQF.bareProse.synthesizeFromRosetta === "function")
-? DQF.bareProse.synthesizeFromRosetta({
+var bpOps = getBareProseOps();
+var bpInfo = (bpOps && typeof bpOps.synthesizeFromRosetta === "function")
+? bpOps.synthesizeFromRosetta({
 rawText: clean,
 wordCount: rawWords.length,
 nouns: nouns,
@@ -10850,7 +11082,10 @@ var hexWire = (mode === "syracuse_gate")
 : packRosettaWireD7D8(includeText ? 0xD8 : 0xD7, aTrack, bTrack, baseChiral16, flagsByte, payloadU8);
 var wBytesOut = hexToBytes(hexWire);
 var tag16 = ((wBytesOut[1] << 8) | wBytesOut[2]) >>> 0;
-var l12Info = DQF.pll ? DQF.pll.evaluateL12Band(aTrack, bTrack) : { band: 0, sym: "\\-$->#0", label: "L12 Nominal" };
+var pllOps = getPllOps();
+var l12Info = (pllOps && typeof pllOps.evaluateL12Band === "function")
+? pllOps.evaluateL12Band(aTrack, bTrack)
+: { band: 0, sym: "\\-$->#0", label: "L12 Nominal" };
 var z12Lines = [];
 if (keepSpeech && clean.length > 0) {
 var lead = isQuestion ? "?" : (isImperative ? "!" : "_");
@@ -10890,7 +11125,8 @@ verbs: verbs,
 seqCodes: seqCodes,
 seqSubs: seqSubs,
 formatInSkin: function (skinId) {
-return DQF.skin ? DQF.skin.formatStream(seqCodes, seqSubs, skinId) : functionalText;
+var skOps = getSkinOps();
+return skOps ? skOps.formatStream(seqCodes, seqSubs, skinId) : functionalText;
 },
 kinematicText: kinematicText,
 functionalText: functionalText,
@@ -10954,7 +11190,7 @@ return { phaseVerified: false, codes: [], subs: [], dsl: "", functional: "", kin
 codes.reverse();
 subs.reverse();
 var rA = 1, rB = 0, dslItems = [], funcItems = [], classItems = [];
-var Lex = DQF.lexicon;
+var Lex = getLexOps();
 for (var i = 0; i < codes.length; i++) {
 var opId = codes[i], subId = subs[i];
 var pm = ROS_PRIMITIVES[opId] || ROS_PRIMITIVES[0], gv = pm.gen;
@@ -10983,7 +11219,8 @@ classItems.push(pm.kind === "verb" ? gloss : ("[" + gloss + " " + pm.sym + "]"))
 var expB = Z.fromNum(rA).mulSmall(257).add(Z.fromNum(rB));
 var kinJoined = funcItems.join(" ").replace(/\s+;/g, ";");
 var clsJoined = classItems.join(" ").replace(/\s+;/g, ";");
-var skinText = DQF.skin ? DQF.skin.formatStream(codes, subs, optSkin || "rosetta") : clsJoined;
+var skOps0 = getSkinOps();
+var skinText = skOps0 ? skOps0.formatStream(codes, subs, optSkin || "rosetta") : clsJoined;
 return {
 phaseVerified: expB.eq(b),
 dualNibble: rem4 === 2,
@@ -10995,7 +11232,8 @@ kinematic: kinJoined,
 classified: clsJoined,
 skinned: skinText,
 formatInSkin: function (skinId) {
-return DQF.skin ? DQF.skin.formatStream(codes, subs, skinId) : clsJoined;
+var skOps1 = getSkinOps();
+return skOps1 ? skOps1.formatStream(codes, subs, skinId) : clsJoined;
 }
 };
 }
@@ -11379,12 +11617,35 @@ return !healedBare.alreadyValid && healedBare.decoded.exactText === encBare.bare
 }
 };
 radix5Brick.ops = {
+encode: function (pair) { return radix5Brick.encode(pair); },
+decode: function (hexStr) { return radix5Brick.decode(hexStr); },
 packOps: radix5Brick.packOps,
+packDirect15: radix5Brick.packDirect15,
+packSignedGap: radix5Brick.packSignedGap,
 unpack: radix5Brick.unpack,
 heal: radix5Brick.heal
 };
+DQF.defineBrick({
+id: "wire.radix5_48",
+requires: ["dqf.l02_tape"],
+optional: ["zint.uleb128"],
+doc: radix5Brick.doc,
+datum: function () { return [0, 0]; },
+create: function (ports) {
+L02 = ports["dqf.l02_tape"].ops;
+r5OptResolver = ports.optional;
+return radix5Brick;
+}
+}, install_wire_ecc);
 wireBrick.ops = {
+ROS_PRIMITIVES: ROS_PRIMITIVES,
+radix5: radix5Brick,
+registerFrame: registerFrame,
+crc16CcittSlice: crc16CcittSlice,
+packSyracuseWireD6: packSyracuseWireD6,
+packRosettaWireD7D8: packRosettaWireD7D8,
 encodeTextToRosetta: encodeTextToRosetta,
+decodeKinematicStreamFromAB: decodeKinematicStreamFromAB,
 unpackAnyWireBytes: unpackAnyWireBytes,
 healWireBytes: healWireBytes,
 hexToBytes: hexToBytes,
@@ -11392,11 +11653,29 @@ bytesToHex: bytesToHex,
 decodeZ12Packet: decodeZ12Packet,
 lintZ12Packet: lintZ12Packet
 };
-DQF.wire = wireBrick;
-if (typeof DQF.registerBrick === "function") {
-DQF.registerBrick(radix5Brick, install_wire_ecc);
-DQF.registerBrick(wireBrick, install_wire_ecc);
+DQF.defineBrick({
+id: "dqf.wire_ecc",
+requires: ["zint.uleb128", "dqf.nafrho", "dqf.l02_tape", "wire.lz62", "wire.lz62_bundle", "wire.radix5_48"],
+optional: ["dqf.s20_damper", "dqf.kinematic_lexicon", "dqf.bare_prose", "dqf.domain_skin"],
+legacyAlias: "wire",
+doc: wireBrick.doc,
+datum: function () { return [0, 0]; },
+create: function (ports) {
+Z = ports["zint.uleb128"].ops;
+Naf = ports["dqf.nafrho"].ops;
+L02 = ports["dqf.l02_tape"].ops;
+var lz62Port = ports["wire.lz62"];
+var bundlePort = ports["wire.lz62_bundle"];
+lz62Brick = lz62Port.ops;
+bundleBrick = bundlePort.ops;
+packDqfLz62 = lz62Brick.pack;
+unpackDqfLz62 = lz62Brick.unpack;
+wireBrick.lz62 = lz62Brick;
+wireBrick.bundle = bundleBrick;
+wireOptResolver = ports.optional;
+return wireBrick;
 }
+}, install_wire_ecc);
 return DQF;
 }
 if (root.DQF && typeof root.DQF.use === "function") {
@@ -11407,7 +11686,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_wire_ecc: install_wire_ecc };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/csv_cartridge.js (26873 B) */
+/* @dqf-brick src/csv_cartridge.js (27849 B) */
 /* ============================================================================
  * @dqf/csv-cartridge (src/csv_cartridge.js) — Brick 5C
  * Bijective RFC-4180 Multi-Domain CSV / TSV & Wire48 Cartridge I/O Brick:
@@ -11739,10 +12018,16 @@ module.exports = { install_wire_ecc: install_wire_ecc };
       return { wireIdx: wireIdx, aIdx: aIdx, bIdx: bIdx };
     }
 
+    var optPortResolver = null;
+    function getRadix5Port() {
+      return optPortResolver ? optPortResolver("wire.radix5_48") : null;
+    }
+
     function verifyWire48Rows(specOrCsv, opts) {
       var cart = typeof specOrCsv === "string" ? decodeCartridge(specOrCsv) : normalizeCartridgeInput(specOrCsv);
       var cols = resolveWireColumns(cart.headers, opts);
-      if (cols.wireIdx < 0 || !DQF.wire || !DQF.wire.radix5) {
+      var r5 = getRadix5Port();
+      if (cols.wireIdx < 0 || !r5 || !r5.ops || typeof r5.ops.unpack !== "function") {
         return { checked: 0, valid: 0, faults: [], hasWireColumn: cols.wireIdx >= 0, allValid: true };
       }
       var checked = 0;
@@ -11754,7 +12039,7 @@ module.exports = { install_wire_ecc: install_wire_ecc };
         if (!wHex) continue;
         checked++;
         try {
-          var dec = DQF.wire.radix5.unpack(wHex);
+          var dec = r5.ops.unpack(wHex);
           var decA = String(dec.a && dec.a.toString ? dec.a.toString(10) : dec.a);
           var decB = String(dec.b && dec.b.toString ? dec.b.toString(10) : dec.b);
           if (cols.aIdx >= 0 && cols.bIdx >= 0) {
@@ -11781,7 +12066,8 @@ module.exports = { install_wire_ecc: install_wire_ecc };
     function sealWire48Rows(specOrCsv, opts) {
       var cart = typeof specOrCsv === "string" ? decodeCartridge(specOrCsv) : normalizeCartridgeInput(specOrCsv);
       var cols = resolveWireColumns(cart.headers, opts);
-      if (cols.aIdx < 0 || cols.bIdx < 0 || !DQF.wire || !DQF.wire.radix5) return cart;
+      var r5 = getRadix5Port();
+      if (cols.aIdx < 0 || cols.bIdx < 0 || !r5 || typeof r5.encode !== "function") return cart;
       if (cols.wireIdx < 0) {
         cols.wireIdx = cart.headers.length;
         cart.headers.push((opts && opts.wireCol) || "wire48_hex");
@@ -11793,7 +12079,7 @@ module.exports = { install_wire_ecc: install_wire_ecc };
         var bVal = parseInt(row[cols.bIdx], 10);
         if (!Number.isNaN(aVal) && !Number.isNaN(bVal) && aVal >= 0 && bVal >= 0) {
           try {
-            var packed = DQF.wire.radix5.encode([aVal, bVal]);
+            var packed = r5.encode([aVal, bVal]);
             if (packed) row[cols.wireIdx] = packed;
           } catch (_) {}
         }
@@ -11805,7 +12091,8 @@ module.exports = { install_wire_ecc: install_wire_ecc };
       var cart = typeof specOrCsv === "string" ? decodeCartridge(specOrCsv) : normalizeCartridgeInput(specOrCsv);
       var cols = resolveWireColumns(cart.headers, opts);
       var healedRows = [];
-      if (cols.wireIdx < 0 || !DQF.wire || !DQF.wire.radix5) {
+      var r5 = getRadix5Port();
+      if (cols.wireIdx < 0 || !r5 || !r5.ops || typeof r5.ops.heal !== "function") {
         return { cartridge: cart, healedCount: 0, healedRows: healedRows };
       }
       for (var r = 0; r < cart.rows.length; r++) {
@@ -11813,7 +12100,7 @@ module.exports = { install_wire_ecc: install_wire_ecc };
         var wHex = String(row[cols.wireIdx] || "").trim();
         if (!/^0xR5[0-9a-fA-F]{12}$/i.test(wHex)) continue;
         try {
-          var res = DQF.wire.radix5.heal(wHex);
+          var res = r5.ops.heal(wHex);
           if (!res.alreadyValid && res.healedHex) {
             row[cols.wireIdx] = res.healedHex;
             if (cols.aIdx >= 0 && res.decoded) row[cols.aIdx] = String(res.decoded.a.toString ? res.decoded.a.toString(10) : res.decoded.a);
@@ -11844,13 +12131,12 @@ module.exports = { install_wire_ecc: install_wire_ecc };
         return payload;
       }
 
-      if (cfg.preferStorage !== false && storageKey && typeof window !== "undefined") {
-        try {
-          var cached = window.localStorage && window.localStorage.getItem(storageKey);
-          if (cached && cached.trim()) {
-            return deliver(cached.trim(), "localStorage");
-          }
-        } catch (_) {}
+      var stPort = optPortResolver ? optPortResolver("host.storage") : null;
+      if (cfg.preferStorage !== false && storageKey && stPort && stPort.ops && typeof stPort.ops.get === "function") {
+        var cached = stPort.ops.get(storageKey, null);
+        if (typeof cached === "string" && cached.trim()) {
+          return deliver(cached.trim(), "storage");
+        }
       }
 
       var isFileProto = typeof location === "undefined" || !location.protocol || location.protocol === "file:";
@@ -11888,8 +12174,9 @@ module.exports = { install_wire_ecc: install_wire_ecc };
         curCsv = String(rawText || "").trim();
         var info = inspectCartridge(curCsv);
         var audit = verifyWire48Rows(info.cartridge, cfg);
-        if (cfg.storageKey && typeof window !== "undefined" && curCsv) {
-          try { if (window.localStorage) window.localStorage.setItem(cfg.storageKey, curCsv); } catch (_) {}
+        var stSave = optPortResolver ? optPortResolver("host.storage") : null;
+        if (cfg.storageKey && curCsv && stSave && stSave.ops && typeof stSave.ops.set === "function") {
+          try { stSave.ops.set(cfg.storageKey, curCsv); } catch (_) {}
         }
         if (cfg.statusBadgeEl) {
           var wTag = audit.hasWireColumn ? (" • Wire48 " + audit.valid + "/" + audit.checked) : "";
@@ -11902,7 +12189,10 @@ module.exports = { install_wire_ecc: install_wire_ecc };
 
       function exportCsv() {
         var src = typeof cfg.getCsv === "function" ? String(cfg.getCsv() || "") : curCsv;
-        if (typeof document !== "undefined" && typeof Blob !== "undefined" && typeof URL !== "undefined") {
+        var fPort = optPortResolver ? optPortResolver("host.file_io") : null;
+        if (fPort && fPort.ops && typeof fPort.ops.download === "function") {
+          fPort.ops.download(filename, "text/csv;charset=utf-8", "\uFEFF" + src);
+        } else if (typeof document !== "undefined" && typeof Blob !== "undefined" && typeof URL !== "undefined") {
           var blob = new Blob(["\uFEFF" + src], { type: "text/csv;charset=utf-8" });
           var url = URL.createObjectURL(blob);
           var a = document.createElement("a");
@@ -11920,11 +12210,10 @@ module.exports = { install_wire_ecc: install_wire_ecc };
       function copyTsv() {
         var src = typeof cfg.getCsv === "function" ? String(cfg.getCsv() || "") : curCsv;
         var tsv = encodeTsv(src);
-        if (DQF.ui && typeof DQF.ui.copyTsv === "function") {
-          var cart = decodeCartridge(src);
-          DQF.ui.copyTsv(cart.headers, cart.rows, function () {
-            if (typeof cfg.onExport === "function") cfg.onExport("tsv", tsv);
-          });
+        var cPort = optPortResolver ? optPortResolver("host.clipboard") : null;
+        if (cPort && typeof cPort.encode === "function") {
+          cPort.encode(tsv);
+          if (typeof cfg.onExport === "function") cfg.onExport("tsv", tsv);
         }
         return tsv;
       }
@@ -11941,13 +12230,12 @@ module.exports = { install_wire_ecc: install_wire_ecc };
       if (cfg.fileInputEl && cfg.fileInputEl.addEventListener) {
         cfg.fileInputEl.addEventListener("change", function (ev) {
           var f = ev.target && ev.target.files ? ev.target.files[0] : null;
-          if (!f || typeof FileReader === "undefined") return;
-          var rdr = new FileReader();
-          rdr.onload = function () {
+          var fPort = optPortResolver ? optPortResolver("host.file_io") : null;
+          if (!f || !fPort || !fPort.ops || typeof fPort.ops.readInputFile !== "function") return;
+          fPort.ops.readInputFile(f, function (txt, name) {
             ev.target.value = "";
-            applyText(String(rdr.result || ""), f.name || "file");
-          };
-          rdr.readAsText(f);
+            applyText(txt, name);
+          });
         });
       }
       if (cfg.pasteApplyBtnEl && cfg.pasteTextareaEl && cfg.pasteApplyBtnEl.addEventListener) {
@@ -12037,7 +12325,7 @@ module.exports = { install_wire_ecc: install_wire_ecc };
         var info = inspectCartridge(encoded);
         if (!info.meta || info.meta.domainId !== "mol_lattice" || info.axes.length !== 1 || info.gates.length !== 1) return false;
 
-        if (DQF.wire && DQF.wire.radix5) {
+        if (getRadix5Port()) {
           var auditOk = verifyWire48Rows(decoded);
           if (!auditOk.allValid || auditOk.valid !== 2) return false;
           // Inject 1-bit corruption into row 0's 48-bit wire48_hex cell and self-heal it
@@ -12052,7 +12340,7 @@ module.exports = { install_wire_ecc: install_wire_ecc };
       }
     };
 
-    DQF.csv = {
+    var csvOps = {
       id: csvBrick.id,
       encode: encodeCartridge,
       decode: decodeCartridge,
@@ -12067,10 +12355,21 @@ module.exports = { install_wire_ecc: install_wire_ecc };
       bindCartridgeIo: bindCartridgeIo,
       verify: csvBrick.verify
     };
+    csvBrick.ops = csvOps;
 
-    if (typeof DQF.registerBrick === "function") {
-      DQF.registerBrick(csvBrick, install_csv_cartridge);
-    }
+    DQF.defineBrick({
+      id: "dqf.csv_cartridge",
+      requires: [],
+      optional: ["host.storage", "host.file_io", "host.clipboard", "wire.radix5_48"],
+      legacyAlias: "csv",
+      legacyTarget: csvOps,
+      doc: csvBrick.doc,
+      datum: function () { return [0, 0]; },
+      create: function (ports) {
+        optPortResolver = ports.optional;
+        return csvBrick;
+      }
+    }, install_csv_cartridge);
     return DQF;
   }
 
@@ -12568,7 +12867,7 @@ module.exports = { install_wire_ecc: install_wire_ecc };
     module.exports = { install_problem_solver: install_problem_solver };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/agent_link.js (30275 B) */
+/* @dqf-brick src/agent_link.js (32360 B) */
 (function initDqfAgentLinkModule(root) {
 "use strict";
 function install_agent_link(DQF) {
@@ -12577,6 +12876,37 @@ var INT24_PRELOAD_CAP = 8388607; // 2^23 - 1 (BoundedFIR8_Z2 signed int24 ceilin
 var MAX_SEG_OPS = 64;            // Opcodes per 0xDB segment
 var MAX_SEG_COUNT = 15;          // 4-bit segment count ceiling (up to 960 opcodes)
 var MAX_GATE_MASK = 1073741823;  // 2^30 - 1 positive 30-gate bitmask ceiling
+var pllOps = null;
+var l02Ops = null;
+var optPortResolver = null;
+function getZintOps() {
+var p = optPortResolver ? optPortResolver("zint.uleb128") : null;
+return p ? p.ops : null;
+}
+function getNafOps() {
+var p = optPortResolver ? optPortResolver("dqf.nafrho") : null;
+return p ? p.ops : null;
+}
+function getCoverOps() {
+var p = optPortResolver ? optPortResolver("dqf.lattice_cover") : null;
+return p ? p.ops : null;
+}
+function getLexOps() {
+var p = optPortResolver ? optPortResolver("dqf.kinematic_lexicon") : null;
+return p ? p.ops : null;
+}
+function getBareProseOps() {
+var p = optPortResolver ? optPortResolver("dqf.bare_prose") : null;
+return p ? p.ops : null;
+}
+function getSkinOps() {
+var p = optPortResolver ? optPortResolver("dqf.domain_skin") : null;
+return p ? p.ops : null;
+}
+function getWireOps() {
+var p = optPortResolver ? optPortResolver("dqf.wire_ecc") : null;
+return p ? p.ops : null;
+}
 function cleanZero(x) {
 return x === 0 ? 0 : x;
 }
@@ -12654,7 +12984,7 @@ gateMask: (st.gateMask | 0) & MAX_GATE_MASK
 };
 }
 function stepTurnFwd(input) {
-var PLL = DQF.pll;
+var PLL = pllOps;
 if (!PLL) throw new Error("@dqf/agent-link requires @dqf/pll-stencil.");
 var inp = input || {};
 var st = normalizeTurnState(inp.state);
@@ -12691,7 +13021,7 @@ addGateMask: addMask
 };
 }
 function stepTurnRev(bundle) {
-var PLL = DQF.pll;
+var PLL = pllOps;
 if (!PLL) throw new Error("@dqf/agent-link requires @dqf/pll-stencil.");
 if (!bundle || !bundle.state || !bundle.receipt) {
 throw new Error("stepTurnRev requires { state, receipt }.");
@@ -12720,7 +13050,7 @@ subRole: (Math.trunc(t.subRole || 0) & 15)
 return out;
 }
 function packTokensToAB(tokensIn) {
-var Z = DQF.zint, Wire = DQF.wire;
+var Z = getZintOps(), Wire = getWireOps();
 if (!Z || !Wire) throw new Error("@dqf/agent-link wire packing requires @dqf/zint-wasm and @dqf/wire-ecc.");
 var tokens = normalizeTokensList(tokensIn);
 if (tokens.length > MAX_SEG_OPS) {
@@ -12751,7 +13081,7 @@ var bTrack = Z.fromNum(rotorA).mulSmall(257).add(Z.fromNum(rotorB));
 return [aTrack, bTrack];
 }
 function formatAgentTokensInSkin(codes, subs, optSkinId) {
-var Wire = DQF.wire, Lex = DQF.lexicon, Skin = DQF.skin;
+var Wire = getWireOps(), Lex = getLexOps(), Skin = getSkinOps();
 var skinId = optSkinId || (Skin && Skin.DEFAULT_SKIN) || "rosetta";
 var useSkin = Boolean(Skin && skinId !== "rosetta");
 var items = [];
@@ -12784,7 +13114,7 @@ items.push(pm.kind === "verb" ? gloss : ("[" + gloss + " " + pm.sym + "]"));
 return items.join(" ").replace(/\s+;/g, ";");
 }
 function renderAgentGloss(codes, subs) {
-var Wire = DQF.wire;
+var Wire = getWireOps();
 var dslItems = [], tokens = [];
 for (var i = 0; i < codes.length; i++) {
 var opId = codes[i] & 15;
@@ -12804,7 +13134,8 @@ dsl: dslItems.join(" -> ").replace(/-> ; ->/g, " ; ")
 };
 }
 function computeDbTag16(baseChiral16, bytes) {
-var crc = DQF.wire.crc16CcittSlice(bytes, 3);
+var Wire = getWireOps();
+var crc = Wire.crc16CcittSlice(bytes, 3);
 var r65537 = 0, r257 = 0;
 for (var i = 3; i < bytes.length; i++) {
 var b = bytes[i] & 0xFF;
@@ -12854,7 +13185,7 @@ tokens: normalizeTokensList(s.tokens)
 };
 }
 function encodeSegmentFrame(specIn) {
-var Z = DQF.zint, Naf = DQF.nafrho, Wire = DQF.wire;
+var Z = getZintOps(), Naf = getNafOps(), Wire = getWireOps();
 if (!Z || !Naf || !Wire) throw new Error("@dqf/agent-link requires zint, nafrho, and wire_ecc.");
 var s = normalizeSegmentSpec(specIn);
 var ab = packTokensToAB(s.tokens);
@@ -12894,7 +13225,7 @@ bytes[2] = tag16 & 0xFF;
 return "0x" + Wire.bytesToHex(bytes);
 }
 function unpackSegmentBytes(bytes) {
-var Z = DQF.zint, Naf = DQF.nafrho, L02 = DQF.l02, Wire = DQF.wire;
+var Z = getZintOps(), Naf = getNafOps(), L02 = l02Ops, Wire = getWireOps();
 if (!bytes || bytes.length < 13 || bytes[0] !== HDR_AGENT_DB) {
 throw new Error("Invalid 0xDB Duplex Agent-Bus header or frame length.");
 }
@@ -12953,8 +13284,9 @@ var blindFence = (hopFlags & 1) !== 0;
 var gateMask = dMask.val.toNumber();
 var ag = renderAgentGloss(stream.codes, stream.subs);
 var syr = (aT.bitLength() + bT.bitLength() <= 2048 && L02) ? L02.encodeFull(aT, bT, false) : null;
-var maskLbl = (DQF.cover && typeof DQF.cover.formatMaskBits === "function")
-? DQF.cover.formatMaskBits(gateMask, "G")
+var coverOps = getCoverOps();
+var maskLbl = (coverOps && typeof coverOps.formatMaskBits === "function")
+? coverOps.formatMaskBits(gateMask, "G")
 : ("0x" + gateMask.toString(16).toUpperCase());
 var prevHex = prevTag16.toString(16).toUpperCase().padStart(4, "0");
 var codesCopy = stream.codes.slice();
@@ -13017,7 +13349,8 @@ return metaPrefix + formatAgentTokensInSkin(codesCopy, subsCopy, skinId);
 };
 }
 function unpackSegmentHex(hexOrBytes) {
-var bytes = (hexOrBytes instanceof Uint8Array) ? hexOrBytes : DQF.wire.hexToBytes(hexOrBytes);
+var Wire = getWireOps();
+var bytes = (hexOrBytes instanceof Uint8Array) ? hexOrBytes : Wire.hexToBytes(hexOrBytes);
 return unpackSegmentBytes(bytes);
 }
 function decodeSegmentCanonical(hexOrBytes) {
@@ -13054,7 +13387,7 @@ safeChunks.push(words.slice(w, w + 24).join(" "));
 return safeChunks;
 }
 function extractAgentTokens(rawText) {
-var Wire = DQF.wire;
+var Wire = getWireOps();
 var clean = String(rawText || "").trim();
 if (!clean || !Wire || typeof Wire.encodeTextToRosetta !== "function") {
 return { tokens: [], isQuestion: false, isDirective: false, hasNeg: false, hasCond: false };
@@ -13139,7 +13472,7 @@ seg.segIdx + "," + seg.tag16 + ") -> # @ (0,0) . ]"
 return lines.join("\n");
 }
 function decodeZ12TurnPacket(z12Text) {
-var Wire = DQF.wire, Z = DQF.zint;
+var Wire = getWireOps(), Z = getZintOps();
 if (!Wire || !Z) throw new Error("decodeZ12Turn requires @dqf/wire-ecc and @dqf/zint-wasm.");
 var lint = Wire.lintZ12Packet(z12Text);
 if (!lint.valid) throw new Error("ZLQ-12 Lint Failure: " + lint.issues.join("; "));
@@ -13223,8 +13556,9 @@ var segCount = totalLen === 0 ? 1 : Math.trunc((totalLen + MAX_SEG_OPS - 1) / MA
 var amp = clampAmp20(cfg.amp !== undefined ? cfg.amp : Math.min(20, Math.max(1, totalLen)));
 var commitAnchor = Boolean(cfg.commitAnchor);
 var blindFence = cfg.blindFence !== false;
-var fenceTokens = (blindFence && typeof rawTextOrTokens === "string" && DQF.bareProse && typeof DQF.bareProse.collectExclusionFence === "function")
-? DQF.bareProse.collectExclusionFence(rawTextOrTokens, [])
+var bpOps = getBareProseOps();
+var fenceTokens = (blindFence && typeof rawTextOrTokens === "string" && bpOps && typeof bpOps.collectExclusionFence === "function")
+? bpOps.collectExclusionFence(rawTextOrTokens, [])
 : [];
 var stepped = stepTurnFwd({
 state: turnState || datumState(),
@@ -13332,9 +13666,10 @@ return formatAgentTokensInSkin(allCodes, allSubs, skinId);
 };
 }
 function routeCoalition(agentRoster, targetMask, opts) {
-if (!DQF.cover) throw new Error("routeCoalition requires @dqf/lattice-cover.");
+var coverOps = getCoverOps();
+if (!coverOps) throw new Error("routeCoalition requires @dqf/lattice-cover.");
 var cfg = opts || {};
-return DQF.cover.solveBitmaskCover({
+return coverOps.solveBitmaskCover({
 candidates: agentRoster,
 targetMask: targetMask,
 maxK: cfg.maxK || 3,
@@ -13365,7 +13700,8 @@ return r0.dc[0] === 0 && r0.dc[1] === 0 && r0.hop === 0 && r0.gateMask === 0;
 }
 function verifyAgentWireDb() {
 if (!verifyAgentTurnStepper()) return false;
-if (!DQF.zint || !DQF.wire) return true;
+var Z = getZintOps(), Wire = getWireOps();
+if (!Z || !Wire) return true;
 var sampleSpec = {
 hop: 2,
 prevTag16: 0x2A6F,
@@ -13400,14 +13736,14 @@ var rxMulti = receiveTurn(txMulti.frames, txBefore.tag16);
 if (rxMulti.tokens.length !== 75 || rxMulti.tokens[74].op !== longTokens[74].op) return false;
 var zMulti = decodeZ12TurnPacket(txMulti.z12Packet);
 if (!zMulti.lint.valid || zMulti.tokens.length !== 75 || zMulti.tag16 !== txMulti.tag16) return false;
-var rawBytes = DQF.wire.hexToBytes(txBefore.frames[0]);
+var rawBytes = Wire.hexToBytes(txBefore.frames[0]);
 for (var bIdx = 0; bIdx < rawBytes.length; bIdx++) {
 for (var bit = 7; bit >= 0; bit--) {
 var corrupt = Uint8Array.from(rawBytes);
 corrupt[bIdx] ^= (1 << bit);
-var healed = DQF.wire.healWireBytes(corrupt);
+var healed = Wire.healWireBytes(corrupt);
 if (healed.alreadyValid) return false;
-if (DQF.wire.bytesToHex(healed.healedBytes) !== DQF.wire.bytesToHex(rawBytes)) return false;
+if (Wire.bytesToHex(healed.healedBytes) !== Wire.bytesToHex(rawBytes)) return false;
 }
 }
 return true;
@@ -13422,6 +13758,7 @@ out: "{ state, receipt } causal agent turn bundle (stepRev rewinds hop & S20 DC 
 datum: datumState,
 stepFwd: stepTurnFwd,
 stepRev: stepTurnRev,
+ops: { datum: datumState, stepFwd: stepTurnFwd, stepRev: stepTurnRev },
 verify: verifyAgentTurnStepper
 };
 var wireDbBrick = {
@@ -13447,20 +13784,55 @@ receiveTurn: receiveTurn,
 encodeZ12Turn: encodeZ12TurnPacket,
 decodeZ12Turn: decodeZ12TurnPacket,
 routeCoalition: routeCoalition,
+ops: {
+HDR_AGENT_DB: HDR_AGENT_DB,
+INT24_PRELOAD_CAP: INT24_PRELOAD_CAP,
+MAX_SEG_OPS: MAX_SEG_OPS,
+MAX_SEG_COUNT: MAX_SEG_COUNT,
+unpack: unpackSegmentHex,
+unpackBytes: unpackSegmentBytes,
+extractTokens: extractAgentTokens,
+formatInSkin: formatAgentTokensInSkin,
+sendTurn: sendTurn,
+receiveTurn: receiveTurn,
+encodeZ12Turn: encodeZ12TurnPacket,
+decodeZ12Turn: decodeZ12TurnPacket,
+routeCoalition: routeCoalition
+},
 verify: verifyAgentWireDb
 };
-DQF.agentTurn = turnStepperBrick;
-DQF.agentLink = wireDbBrick;
-if (DQF.wire && typeof DQF.wire.registerFrame === "function") {
-DQF.wire.registerFrame(HDR_AGENT_DB, {
+DQF.defineBrick({
+id: "dqf.agent_turn",
+requires: ["dqf.s20_damper"],
+legacyAlias: "agentTurn",
+doc: turnStepperBrick.doc,
+datum: datumState,
+create: function (ports) {
+pllOps = ports["dqf.s20_damper"].ops;
+return turnStepperBrick;
+}
+}, install_agent_link);
+DQF.defineBrick({
+id: "wire.agent_0xdb",
+requires: ["dqf.l02_tape", "dqf.s20_damper"],
+optional: ["zint.uleb128", "dqf.nafrho", "dqf.lattice_cover", "dqf.kinematic_lexicon", "dqf.bare_prose", "dqf.domain_skin", "dqf.wire_ecc"],
+legacyAlias: "agentLink",
+doc: wireDbBrick.doc,
+datum: datumState,
+create: function (ports) {
+l02Ops = ports["dqf.l02_tape"].ops;
+pllOps = ports["dqf.s20_damper"].ops;
+optPortResolver = ports.optional;
+var wOps = getWireOps();
+if (wOps && typeof wOps.registerFrame === "function") {
+wOps.registerFrame(HDR_AGENT_DB, {
 encode: encodeSegmentFrame,
 decode: unpackSegmentBytes
 });
 }
-if (typeof DQF.registerBrick === "function") {
-DQF.registerBrick(turnStepperBrick, install_agent_link);
-DQF.registerBrick(wireDbBrick, install_agent_link);
+return wireDbBrick;
 }
+}, install_agent_link);
 return DQF;
 }
 if (root.DQF && typeof root.DQF.use === "function") {
@@ -15370,7 +15742,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_lattice: install_music_lattice };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/prime_kernel.js (69094 B) */
+/* @dqf-brick src/prime_kernel.js (69544 B) */
 /* ============================================================================
  * @dqf/prime-kernel (src/prime_kernel.js) — Brick 6
  * Modular Prime Foundry, WasmALU Montgomery/SL2(Z)-Lucas/BPSW Certifier,
@@ -15386,14 +15758,15 @@ module.exports = { install_music_lattice: install_music_lattice };
 
   function install_prime_kernel(DQF) {
     var TWO32 = 4294967296;
-    var ZMod = DQF.zint;
-    var Z2Mod = DQF.z2;
-    var Naf = DQF.nafrho;
-    var Pll = DQF.pll;
+    var zintPort = DQF.bindPort("dqf.prime_wire", "zint.uleb128", false);
+    var z2Port   = DQF.bindPort("dqf.prime_wire", "z2.p0_quadrature", false);
+    var nafPort  = DQF.bindPort("dqf.prime_wire", "dqf.nafrho", false);
+    var s20Port  = DQF.bindPort("dqf.prime_wire", "dqf.s20_damper", true);
 
-    if (!ZMod || !Naf || !Z2Mod) {
-      throw new Error("@dqf/prime-kernel requires z2_alu, zint_wasm, and nafrho bricks.");
-    }
+    var ZMod = zintPort.ops;
+    var Z2Mod = z2Port.ops;
+    var Naf = nafPort.ops;
+    var PllOps = s20Port ? s20Port.ops : null;
 
     var WASM = ZMod.wasmAlu;
     var ZInt = ZMod.ZInt;
@@ -16358,52 +16731,75 @@ module.exports = { install_music_lattice: install_music_lattice };
       return lo;
     }
     function stepZ2DcFwdZ(dcPair, amp20) {
-      if (Pll && Pll.s20) return Pll.s20.stepFwd(dcPair, amp20);
+      if (PllOps && typeof PllOps.stepDcFwd === "function") return PllOps.stepDcFwd(dcPair, amp20);
       var a = zFrom(dcPair[0]), b = zFrom(dcPair[1]), ampZ = zFromNum(Math.trunc(amp20));
       return [b.shl(2).sub(a.shl(1)).add(ampZ.mulSmall(3)), a.shl(1).sub(b.shl(1)).sub(ampZ.shl(1))];
     }
     function stepZ2DcRevZ(dcPair, amp20) {
-      if (Pll && Pll.s20) return Pll.s20.stepRev(dcPair, amp20);
+      if (PllOps && typeof PllOps.stepDcRev === "function") return PllOps.stepDcRev(dcPair, amp20);
       var na = zFrom(dcPair[0]), nb = zFrom(dcPair[1]), ampZ = zFromNum(Math.trunc(amp20));
       return [na.add(nb.shl(1)).add(ampZ).shr(1), na.add(nb).sub(ampZ).shr(1)];
     }
 
+    function encodePrimeWireSpec(spec) {
+      var kVal = spec.kVal, nExp = spec.nExp;
+      var st = Math.trunc((kVal - 513) / 2);
+      var tag = computeChiral16Tag(kVal, nExp);
+      if (tag === 0xD501) tag = 0xD503;
+      return new Uint8Array([(tag >> 8) & 0xFF, tag & 0xFF, 0x40].concat(encodeUleb128(nExp), encodeUleb128(st)));
+    }
+
+    function decodePrimeWireBytes(wireBytes) {
+      var d = decodeDescriptor(wireBytes, 0);
+      return { kVal: d.kVal, nExp: d.coords[1].ctz(), prime: d.prime, tag16: d.tag16 };
+    }
+
+    var primeKernelOps = {
+      certifyPrime: certifyPrime,
+      healSisoWireBlob: healSisoWireBlob,
+      packDescriptor: packDescriptor,
+      decodeDescriptor: decodeDescriptor,
+      packMersenneMode3: packMersenneMode3,
+      decodeMersenneMode3: decodeMersenneMode3,
+      solinasTrinomialPow: solinasTrinomialPow,
+      fractalProdRemFilter: fractalProdRemFilter,
+      createMontCtx: createMontCtx
+    };
+
     // Bijective SISO Prime Descriptor Brick (0x40 Proth Frame & 1-Bit Chiral16 Self-Healer)
-    var primeWireBrick = {
+    var primeWireBrick = DQF.defineBrick({
       id: "dqf.prime_wire",
+      requires: ["z2.p0_quadrature", "zint.uleb128", "dqf.nafrho"],
+      optional: ["dqf.s20_damper", "host.storage"],
+      legacyAlias: "primeWire",
       doc: {
         summary: "Stateless 0x00..0x56 special-form prime wire framer (L05 Pell, Solinas BLS75, Pocklington/Lucas/Proth, 56/56 Chiral16 heal).",
         in: "{ kVal, nExp } or 0x00..0x56 prime candidate descriptor",
         out: "Chiral16-sealed hex wire descriptor with deterministic primality certificate & 1-bit repair"
       },
-      encode: function (spec) {
-        var kVal = spec.kVal, nExp = spec.nExp;
-        var st = Math.trunc((kVal - 513) / 2);
-        var tag = computeChiral16Tag(kVal, nExp);
-        if (tag === 0xD501) tag = 0xD503;
-        return new Uint8Array([(tag >> 8) & 0xFF, tag & 0xFF, 0x40].concat(encodeUleb128(nExp), encodeUleb128(st)));
-      },
-      decode: function (wireBytes) {
-        var d = decodeDescriptor(wireBytes, 0);
-        return { kVal: d.kVal, nExp: d.coords[1].ctz(), prime: d.prime, tag16: d.tag16 };
-      },
-      verify: function () {
-        // 519 * 2^128 + 1: check Proth wire pack + BPSW/prime certifier + 1-bit wire heal!
-        // Find smallest st >= 0 where (513 + 2*st) * 2^64 + 1 is certified prime
-        var nExp = 64, foundSt = -1, foundK = 0;
-        for (var st = 0; st < 64; st++) {
-          var k = 513 + 2 * st;
-          var cand = zFromNum(k).shl(nExp).add(Z1);
-          if (certifyPrime(cand, false)) { foundSt = st; foundK = k; break; }
-        }
-        if (foundSt < 0) return false;
-        var w = primeWireBrick.encode({ kVal: foundK, nExp: nExp });
-        var bad = Uint8Array.from(w);
-        bad[w.length - 1] ^= 2;
-        var healed = healSisoWireBlob(bad);
-        return healed.flippedByte === (w.length - 1) && healed.decoded.kVal === foundK;
+      datum: function () { return [0, 0]; },
+      create: function () {
+        return {
+          ops: primeKernelOps,
+          encode: encodePrimeWireSpec,
+          decode: decodePrimeWireBytes,
+          verify: function () {
+            var nExp = 64, foundSt = -1, foundK = 0;
+            for (var st = 0; st < 64; st++) {
+              var k = 513 + 2 * st;
+              var cand = zFromNum(k).shl(nExp).add(Z1);
+              if (certifyPrime(cand, false)) { foundSt = st; foundK = k; break; }
+            }
+            if (foundSt < 0) return false;
+            var w = encodePrimeWireSpec({ kVal: foundK, nExp: nExp });
+            var bad = Uint8Array.from(w);
+            bad[w.length - 1] ^= 2;
+            var healed = healSisoWireBlob(bad);
+            return healed.flippedByte === (w.length - 1) && healed.decoded.kVal === foundK;
+          }
+        };
       }
-    };
+    }, install_prime_kernel);
 
     // Mount flat DQF kernel surface onto DQF (100% backwards-compatible with dqf_engines.js & suite pages)
     DQF.WasmALU = WASM;
@@ -16435,12 +16831,7 @@ module.exports = { install_music_lattice: install_music_lattice };
     DQF.factorSmallOddInt = factorSmallOddInt;
     DQF.isqrt53 = isqrt53; DQF.cmpZ2Num = cmpZ2Num; DQF.satAtLeastPreload = satAtLeastPreload; DQF.satAtLeastGearUp = satAtLeastGearUp;
     DQF.silverStepExact = silverStepExact; DQF.dcZ2ToCenti = dcZ2ToCenti; DQF.stepZ2DcFwdZ = stepZ2DcFwdZ; DQF.stepZ2DcRevZ = stepZ2DcRevZ;
-    DQF.primeWire = primeWireBrick;
-
-    if (typeof DQF.registerBrick === "function") {
-      DQF.registerBrick(primeWireBrick, install_prime_kernel);
-    }
-    return DQF;
+    return primeWireBrick && DQF;
   }
 
   if (root.DQF && typeof root.DQF.use === "function") {
@@ -16554,40 +16945,31 @@ module.exports = { install_music_lattice: install_music_lattice };
 
   function createVaultManager() {
     var D = root.DQF;
-    var vault = [], logMode = "all_runs", seq = 0, lastRawJson = null;
+    var storePort = (D && typeof D.bindPort === "function") ? D.bindPort("dqf.prime_vault", "host.storage", true) : null;
+    var vault = [], logMode = "all_runs", seq = 0;
     function syncFromStorage() {
-      try {
-        var raw = localStorage.getItem("dqf_prime_vault_v72");
-        if (raw !== null && raw !== lastRawJson) {
-          var parsed = JSON.parse(raw || "[]");
-          if (Array.isArray(parsed)) {
-            vault = parsed;
-            if (vault.length > seq) seq = vault.length;
-            lastRawJson = raw;
-          }
+      if (storePort && storePort.ops) {
+        var savedList = storePort.ops.get("dqf_prime_vault_v72", null);
+        if (Array.isArray(savedList)) {
+          vault = savedList;
+          if (vault.length > seq) seq = vault.length;
         }
-        var sm = localStorage.getItem("dqf_vault_log_mode_v72");
+        var sm = storePort.ops.get("dqf_vault_log_mode_v72", "");
         if (sm === "all_runs" || sm === "best_bump" || sm === "strict") logMode = sm;
-      } catch (_) {}
+      }
       return vault;
     }
-    try {
-      lastRawJson = localStorage.getItem("dqf_prime_vault_v72");
-      vault = JSON.parse(lastRawJson || "[]");
-      if (!Array.isArray(vault)) vault = [];
-      seq = vault.length;
-      var sm = localStorage.getItem("dqf_vault_log_mode_v72");
-      if (sm === "all_runs" || sm === "best_bump" || sm === "strict") logMode = sm;
-    } catch (_) { vault = []; }
+    syncFromStorage();
 
     function save() {
-      try {
-        var s = JSON.stringify(vault);
-        localStorage.setItem("dqf_prime_vault_v72", s);
-        lastRawJson = s;
-      } catch (_) {}
+      if (storePort && storePort.ops) {
+        storePort.ops.set("dqf_prime_vault_v72", vault);
+      }
     }
-    function setMode(m) { logMode = m; try { localStorage.setItem("dqf_vault_log_mode_v72", m); } catch (_) {} }
+    function setMode(m) {
+      logMode = m;
+      if (storePort && storePort.ops) storePort.ops.set("dqf_vault_log_mode_v72", m);
+    }
     function getMode() { return logMode; }
     function getList() { return vault; }
     function clear() { vault = []; save(); }
@@ -16743,7 +17125,7 @@ module.exports = { install_music_lattice: install_music_lattice };
     module.exports = { install_prime_kernel: install_prime_kernel };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (81691 B) */
+/* @dqf-brick src/ui_studio.js (82097 B) */
 (function initDqfUiStudioModule(root) {
 "use strict";
 function install_ui_studio(DQF) {
@@ -18810,8 +19192,9 @@ var pg = mountPreloadGauge({ ceilingBps: 4142 });
 var g1 = pg.update({ loadBps: 2426, streakTicks: 1, taps: [4, -8, 12, 16, 12, 8, 4, 0] });
 var g2 = pg.update({ loadBps: 5858, streakTicks: 3, taps: [16, 16, 16, 16, 16, 16, 16, 16] });
 if (g1.overCeiling || g1.tripped135 || !g2.overCeiling || !g2.tripped135 || g2.barHeights.length !== 8) return false;
-if (DQF.wire && DQF.wire.radix5) {
-var sampleR5 = DQF.wire.radix5.encode([17, 4]);
+var r5Port = uiOptResolver ? uiOptResolver("wire.radix5_48") : null;
+if (r5Port && typeof r5Port.encode === "function") {
+var sampleR5 = r5Port.encode([17, 4]);
 var strip = mountEccStrip({ initialHex: sampleR5, enableKeys: false });
 var fl = strip.stepFault(1);
 if (!fl || fl.hex === sampleR5) return false;
@@ -18893,7 +19276,8 @@ appendedNodes.length = 0;
 }
 };
 }
-DQF.ui = {
+var uiOptResolver = null;
+var uiApi = {
 HELIX_SIN_Q64: HELIX_SIN_Q64,
 sin256: sin256,
 cos256: cos256,
@@ -18924,9 +19308,20 @@ beginMountScope: beginMountScope,
 assertKnownKeys: assertKnownKeys,
 auditMount: auditMount
 };
-if (typeof DQF.registerBrick === "function") {
-DQF.registerBrick(uiMathBrick, install_ui_studio);
+uiMathBrick.ops = uiApi;
+DQF.defineBrick({
+id: "dqf.ui_q64_trig",
+requires: [],
+optional: ["wire.radix5_48", "dqf.wire_ecc", "dqf.s20_damper", "host.storage", "host.clipboard", "host.file_io"],
+legacyAlias: "ui",
+legacyTarget: uiApi,
+doc: uiMathBrick.doc,
+datum: function () { return [0, 0]; },
+create: function (ports) {
+uiOptResolver = ports.optional;
+return uiMathBrick;
 }
+}, install_ui_studio);
 return DQF;
 }
 if (root.DQF && typeof root.DQF.use === "function") {

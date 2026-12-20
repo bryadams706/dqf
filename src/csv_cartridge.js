@@ -329,10 +329,16 @@
       return { wireIdx: wireIdx, aIdx: aIdx, bIdx: bIdx };
     }
 
+    var optPortResolver = null;
+    function getRadix5Port() {
+      return optPortResolver ? optPortResolver("wire.radix5_48") : null;
+    }
+
     function verifyWire48Rows(specOrCsv, opts) {
       var cart = typeof specOrCsv === "string" ? decodeCartridge(specOrCsv) : normalizeCartridgeInput(specOrCsv);
       var cols = resolveWireColumns(cart.headers, opts);
-      if (cols.wireIdx < 0 || !DQF.wire || !DQF.wire.radix5) {
+      var r5 = getRadix5Port();
+      if (cols.wireIdx < 0 || !r5 || !r5.ops || typeof r5.ops.unpack !== "function") {
         return { checked: 0, valid: 0, faults: [], hasWireColumn: cols.wireIdx >= 0, allValid: true };
       }
       var checked = 0;
@@ -344,7 +350,7 @@
         if (!wHex) continue;
         checked++;
         try {
-          var dec = DQF.wire.radix5.unpack(wHex);
+          var dec = r5.ops.unpack(wHex);
           var decA = String(dec.a && dec.a.toString ? dec.a.toString(10) : dec.a);
           var decB = String(dec.b && dec.b.toString ? dec.b.toString(10) : dec.b);
           if (cols.aIdx >= 0 && cols.bIdx >= 0) {
@@ -371,7 +377,8 @@
     function sealWire48Rows(specOrCsv, opts) {
       var cart = typeof specOrCsv === "string" ? decodeCartridge(specOrCsv) : normalizeCartridgeInput(specOrCsv);
       var cols = resolveWireColumns(cart.headers, opts);
-      if (cols.aIdx < 0 || cols.bIdx < 0 || !DQF.wire || !DQF.wire.radix5) return cart;
+      var r5 = getRadix5Port();
+      if (cols.aIdx < 0 || cols.bIdx < 0 || !r5 || typeof r5.encode !== "function") return cart;
       if (cols.wireIdx < 0) {
         cols.wireIdx = cart.headers.length;
         cart.headers.push((opts && opts.wireCol) || "wire48_hex");
@@ -383,7 +390,7 @@
         var bVal = parseInt(row[cols.bIdx], 10);
         if (!Number.isNaN(aVal) && !Number.isNaN(bVal) && aVal >= 0 && bVal >= 0) {
           try {
-            var packed = DQF.wire.radix5.encode([aVal, bVal]);
+            var packed = r5.encode([aVal, bVal]);
             if (packed) row[cols.wireIdx] = packed;
           } catch (_) {}
         }
@@ -395,7 +402,8 @@
       var cart = typeof specOrCsv === "string" ? decodeCartridge(specOrCsv) : normalizeCartridgeInput(specOrCsv);
       var cols = resolveWireColumns(cart.headers, opts);
       var healedRows = [];
-      if (cols.wireIdx < 0 || !DQF.wire || !DQF.wire.radix5) {
+      var r5 = getRadix5Port();
+      if (cols.wireIdx < 0 || !r5 || !r5.ops || typeof r5.ops.heal !== "function") {
         return { cartridge: cart, healedCount: 0, healedRows: healedRows };
       }
       for (var r = 0; r < cart.rows.length; r++) {
@@ -403,7 +411,7 @@
         var wHex = String(row[cols.wireIdx] || "").trim();
         if (!/^0xR5[0-9a-fA-F]{12}$/i.test(wHex)) continue;
         try {
-          var res = DQF.wire.radix5.heal(wHex);
+          var res = r5.ops.heal(wHex);
           if (!res.alreadyValid && res.healedHex) {
             row[cols.wireIdx] = res.healedHex;
             if (cols.aIdx >= 0 && res.decoded) row[cols.aIdx] = String(res.decoded.a.toString ? res.decoded.a.toString(10) : res.decoded.a);
@@ -434,13 +442,12 @@
         return payload;
       }
 
-      if (cfg.preferStorage !== false && storageKey && typeof window !== "undefined") {
-        try {
-          var cached = window.localStorage && window.localStorage.getItem(storageKey);
-          if (cached && cached.trim()) {
-            return deliver(cached.trim(), "localStorage");
-          }
-        } catch (_) {}
+      var stPort = optPortResolver ? optPortResolver("host.storage") : null;
+      if (cfg.preferStorage !== false && storageKey && stPort && stPort.ops && typeof stPort.ops.get === "function") {
+        var cached = stPort.ops.get(storageKey, null);
+        if (typeof cached === "string" && cached.trim()) {
+          return deliver(cached.trim(), "storage");
+        }
       }
 
       var isFileProto = typeof location === "undefined" || !location.protocol || location.protocol === "file:";
@@ -478,8 +485,9 @@
         curCsv = String(rawText || "").trim();
         var info = inspectCartridge(curCsv);
         var audit = verifyWire48Rows(info.cartridge, cfg);
-        if (cfg.storageKey && typeof window !== "undefined" && curCsv) {
-          try { if (window.localStorage) window.localStorage.setItem(cfg.storageKey, curCsv); } catch (_) {}
+        var stSave = optPortResolver ? optPortResolver("host.storage") : null;
+        if (cfg.storageKey && curCsv && stSave && stSave.ops && typeof stSave.ops.set === "function") {
+          try { stSave.ops.set(cfg.storageKey, curCsv); } catch (_) {}
         }
         if (cfg.statusBadgeEl) {
           var wTag = audit.hasWireColumn ? (" • Wire48 " + audit.valid + "/" + audit.checked) : "";
@@ -492,7 +500,10 @@
 
       function exportCsv() {
         var src = typeof cfg.getCsv === "function" ? String(cfg.getCsv() || "") : curCsv;
-        if (typeof document !== "undefined" && typeof Blob !== "undefined" && typeof URL !== "undefined") {
+        var fPort = optPortResolver ? optPortResolver("host.file_io") : null;
+        if (fPort && fPort.ops && typeof fPort.ops.download === "function") {
+          fPort.ops.download(filename, "text/csv;charset=utf-8", "\uFEFF" + src);
+        } else if (typeof document !== "undefined" && typeof Blob !== "undefined" && typeof URL !== "undefined") {
           var blob = new Blob(["\uFEFF" + src], { type: "text/csv;charset=utf-8" });
           var url = URL.createObjectURL(blob);
           var a = document.createElement("a");
@@ -510,11 +521,10 @@
       function copyTsv() {
         var src = typeof cfg.getCsv === "function" ? String(cfg.getCsv() || "") : curCsv;
         var tsv = encodeTsv(src);
-        if (DQF.ui && typeof DQF.ui.copyTsv === "function") {
-          var cart = decodeCartridge(src);
-          DQF.ui.copyTsv(cart.headers, cart.rows, function () {
-            if (typeof cfg.onExport === "function") cfg.onExport("tsv", tsv);
-          });
+        var cPort = optPortResolver ? optPortResolver("host.clipboard") : null;
+        if (cPort && typeof cPort.encode === "function") {
+          cPort.encode(tsv);
+          if (typeof cfg.onExport === "function") cfg.onExport("tsv", tsv);
         }
         return tsv;
       }
@@ -531,13 +541,12 @@
       if (cfg.fileInputEl && cfg.fileInputEl.addEventListener) {
         cfg.fileInputEl.addEventListener("change", function (ev) {
           var f = ev.target && ev.target.files ? ev.target.files[0] : null;
-          if (!f || typeof FileReader === "undefined") return;
-          var rdr = new FileReader();
-          rdr.onload = function () {
+          var fPort = optPortResolver ? optPortResolver("host.file_io") : null;
+          if (!f || !fPort || !fPort.ops || typeof fPort.ops.readInputFile !== "function") return;
+          fPort.ops.readInputFile(f, function (txt, name) {
             ev.target.value = "";
-            applyText(String(rdr.result || ""), f.name || "file");
-          };
-          rdr.readAsText(f);
+            applyText(txt, name);
+          });
         });
       }
       if (cfg.pasteApplyBtnEl && cfg.pasteTextareaEl && cfg.pasteApplyBtnEl.addEventListener) {
@@ -627,7 +636,7 @@
         var info = inspectCartridge(encoded);
         if (!info.meta || info.meta.domainId !== "mol_lattice" || info.axes.length !== 1 || info.gates.length !== 1) return false;
 
-        if (DQF.wire && DQF.wire.radix5) {
+        if (getRadix5Port()) {
           var auditOk = verifyWire48Rows(decoded);
           if (!auditOk.allValid || auditOk.valid !== 2) return false;
           // Inject 1-bit corruption into row 0's 48-bit wire48_hex cell and self-heal it
@@ -642,7 +651,7 @@
       }
     };
 
-    DQF.csv = {
+    var csvOps = {
       id: csvBrick.id,
       encode: encodeCartridge,
       decode: decodeCartridge,
@@ -657,10 +666,21 @@
       bindCartridgeIo: bindCartridgeIo,
       verify: csvBrick.verify
     };
+    csvBrick.ops = csvOps;
 
-    if (typeof DQF.registerBrick === "function") {
-      DQF.registerBrick(csvBrick, install_csv_cartridge);
-    }
+    DQF.defineBrick({
+      id: "dqf.csv_cartridge",
+      requires: [],
+      optional: ["host.storage", "host.file_io", "host.clipboard", "wire.radix5_48"],
+      legacyAlias: "csv",
+      legacyTarget: csvOps,
+      doc: csvBrick.doc,
+      datum: function () { return [0, 0]; },
+      create: function (ports) {
+        optPortResolver = ports.optional;
+        return csvBrick;
+      }
+    }, install_csv_cartridge);
     return DQF;
   }
 

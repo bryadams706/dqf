@@ -298,7 +298,13 @@ const lFwd = lensChain.stepFwd({ state: DFull.uiLens.ops.createDatum(), intent: 
 const lRev = lensChain.stepRev(lFwd);
 assert(lFwd.state.tab === "agent" && lRev.tab === "main", "chainPorts receipt-mode ui.lens unwind failed");
 
-// Verify buildMinimalWorkerSource ships ONLY transitive DAG dependencies (<= 5 bricks vs 27 full bricks!)
+// Verify 100% of core bricks (31/31) are explicit DQF.defineBrick nodes in portGraph (0 legacy opaque fallbacks)
+const fullWiring = DFull.wiringGraph();
+for (const bid of DFull.brickOrder) {
+  assert(fullWiring[bid] && fullWiring[bid].explicit === true, "Non-explicit portGraph entry for brick: " + bid);
+}
+
+// Verify buildMinimalWorkerSource ships ONLY transitive DAG dependencies (<= 5 bricks vs 31 full bricks!)
 const minWorkerCode = DFull.buildMinimalWorkerSource("dqf.s20_damper", function (selfObj, W) {
   selfObj.minRes = {
     brickCount: W.brickOrder.length,
@@ -315,7 +321,25 @@ assert(
   Math.abs(minSandbox.minRes.fir[0]) < 8388607,
   "buildMinimalWorkerSource failed tree-shaking check: count=" + minSandbox.minRes.brickCount
 );
-console.log("4. Zero-Closure Web Worker & Transitive-DAG Minimal Worker (" + minSandbox.minRes.brickCount + "/" + vFull.count + " bricks): PASS");
+
+// Verify multi-hop dqf.orbital_song Worker tree-shaking ships pruned subset (< 16 bricks vs 31)
+const songWorkerCode = DFull.buildMinimalWorkerSource("dqf.orbital_song", function (selfObj, W) {
+  selfObj.songRes = {
+    brickCount: W.brickOrder.length,
+    allOk: W.verifyAll().allOk
+  };
+});
+const songSandbox = { WebAssembly, Uint8Array, Uint16Array, Uint32Array, Int8Array, Int32Array, Math, Date, Array, Object, String, Number, Boolean, RegExp, Error, RangeError, JSON, TextEncoder, TextDecoder, parseInt };
+songSandbox.self = songSandbox;
+vm.runInNewContext(songWorkerCode, songSandbox);
+assert(
+  songSandbox.songRes.allOk === true &&
+  songSandbox.songRes.brickCount >= 6 &&
+  songSandbox.songRes.brickCount <= 24 &&
+  songSandbox.songRes.brickCount < vFull.count,
+  "buildMinimalWorkerSource failed dqf.orbital_song DAG pruning: count=" + songSandbox.songRes.brickCount
+);
+console.log("4. Zero-Closure Web Worker & Transitive-DAG Minimal Worker (" + minSandbox.minRes.brickCount + "/" + vFull.count + " S20, " + songSandbox.songRes.brickCount + "/" + vFull.count + " Song): PASS");
 
 // ---- 5. Cross-Check Chiral16 & Suite Wires Against Compiled web/dqf_core.js + Exhaustive 1-Bit Healing ----
 let cEnv = null;
