@@ -459,19 +459,49 @@ async function verifySinglePage(cdp, htmlPath) {
         "const faultTxt = document.getElementById('widEccStatus').textContent || '';" +
         "document.getElementById('btnWidHealBit').click();" +
         "const healTxt = document.getElementById('widEccStatus').textContent || '';" +
+        "const wideHost = document.querySelector('[data-doc=\"spring_wide\"]');" +
+        "if (wideHost && wideHost.scrollIntoView) wideHost.scrollIntoView({ block: 'center' });" +
+        "document.getElementById('btnSpringTestL2').click();" +
+        "const cardEl = document.getElementById('dqfSpringCard');" +
+        "const leftGrip = document.querySelector('[data-doc=\"spring_left\"] .dqf-pull-grip');" +
+        "const l2Rect = cardEl ? cardEl.getBoundingClientRect() : { top: 9999, bottom: 9999 };" +
+        "const lgRect = leftGrip ? leftGrip.getBoundingClientRect() : { top: 0, bottom: 0 };" +
+        "const l2Gap = Math.min(Math.abs(l2Rect.top - lgRect.bottom), Math.abs(lgRect.top - l2Rect.bottom));" +
+        "const l2InViewOk = Boolean(leftGrip) && ((lgRect.top < window.innerHeight - 80) ? (l2Gap <= 24) : (Math.abs(l2Rect.bottom - (window.innerHeight - 10)) <= 4));" +
+        "document.getElementById('btnSpringTestWide').click();" +
+        "const wideReadout = (document.getElementById('widSpringReadout') && document.getElementById('widSpringReadout').textContent) || '';" +
+        "const wideGrip = document.querySelector('[data-doc=\"spring_wide\"] .dqf-pull-grip');" +
+        "const cardOpen = Boolean(cardEl && !cardEl.classList.contains('hidden'));" +
+        "const cardRect = cardEl ? cardEl.getBoundingClientRect() : { top: 9999, bottom: 9999, right: 9999 };" +
+        "const gripRect = wideGrip ? wideGrip.getBoundingClientRect() : { top: 0, bottom: 0 };" +
+        "const edgeGap = Math.min(Math.abs(cardRect.top - gripRect.bottom), Math.abs(gripRect.top - cardRect.bottom));" +
+        "const widePosOk = Boolean(wideGrip) && ((gripRect.top < window.innerHeight - 80) ? (edgeGap <= 24) : (Math.abs(cardRect.bottom - (window.innerHeight - 10)) <= 4));" +
+        "const gripAnchoredOk = cardOpen && l2InViewOk && widePosOk && cardRect.top >= 48 && cardRect.bottom <= window.innerHeight + 2 && cardRect.right <= window.innerWidth + 2;" +
+        "document.getElementById('btnSpringTestRight').click();" +
+        "const rightRect = cardEl ? cardEl.getBoundingClientRect() : { left: -99, right: 9999, bottom: 9999 };" +
+        "const rightClampedOk = rightRect.left >= 4 && rightRect.right <= window.innerWidth + 2 && rightRect.bottom <= window.innerHeight + 2;" +
+        "document.getElementById('btnSpringTestClose').click();" +
+        "const cardClosedOk = Boolean(cardEl && cardEl.classList.contains('hidden'));" +
+        "document.documentElement.scrollTop = 0; document.body.scrollTop = 0;" +
+        "const sealBefore = (document.querySelector('#widFeedbackMount [data-dqffbk-seal]') && document.querySelector('#widFeedbackMount [data-dqffbk-seal]').textContent) || '';" +
+        "const fbkUp = document.querySelector('#widFeedbackMount button[data-dqffbk-idx=\"1\"][data-dqffbk-dir=\"1\"]');" +
+        "if (fbkUp) fbkUp.click();" +
+        "const fbkSealTxt = (document.querySelector('#widFeedbackMount [data-dqffbk-seal]') && document.querySelector('#widFeedbackMount [data-dqffbk-seal]').textContent) || '';" +
+        "const fbkSealOk = fbkSealTxt.indexOf('FBK1') === 0 && fbkSealTxt !== sealBefore;" +
         "document.getElementById('btnResetTuner').click();" +
         "const resetCss = expPre.textContent || '';" +
         "return {" +
           "present: true," +
           "ok: !hasFloat && touchCss.indexOf('--chk-size:22px') >= 0 && resetCss.indexOf('--chk-size:18px') >= 0 && " +
-              "faultTxt.indexOf('Fault') >= 0 && healTxt.indexOf('Clean') >= 0," +
-          "reason: 'float=' + hasFloat + ',fault=' + faultTxt + ',heal=' + healTxt" +
+              "faultTxt.indexOf('Fault') >= 0 && healTxt.indexOf('Clean') >= 0 && " +
+              "wideReadout.indexOf('nativeTitleLeaks=0') >= 0 && gripAnchoredOk && rightClampedOk && cardClosedOk && fbkSealOk," +
+          "reason: 'float=' + hasFloat + ',fault=' + faultTxt + ',heal=' + healTxt + ',l2=' + l2InViewOk + '(' + Math.round(l2Rect.top) + '..' + Math.round(l2Rect.bottom) + '/g=' + Math.round(lgRect.top) + '/vh=' + window.innerHeight + '),wide=' + widePosOk + ',spring=' + gripAnchoredOk + '/' + rightClampedOk + '/' + cardClosedOk + '/' + wideReadout + ',fbk=' + fbkSealTxt" +
         "};" +
       "})()"
     );
     if (uiLabCheck && uiLabCheck.present) {
       if (!uiLabCheck.ok) throw new Error("DQF UI Playground check failed (" + (uiLabCheck.reason || "DOM mismatch") + ")");
-      notes.push("Tuner=0Floats+ECC+Datum");
+      notes.push("Tuner=0Floats+ECC+SpringBench+FBK1+Datum");
     }
 
     // DQF Music Lab 2.4 Genre Cartridge, Reversible Riff Dice, Galois Dual, 0xR5/0xD7 healers, 3-Mode Visualizer, Microtonal MIDI & Worker Song check
@@ -534,6 +564,8 @@ async function verifySinglePage(cdp, htmlPath) {
         "const d7CleanTxt = (document.getElementById('rosD7StatusBadge') && document.getElementById('rosD7StatusBadge').textContent) || '';" +
         "const midiOk = Boolean(window.DQF && window.DQF.bricks && window.DQF.bricks['dqf.midi_ji'] && window.DQF.bricks['dqf.midi_ji'].verify());" +
         "const genreBrickOk = Boolean(window.DQF && window.DQF.bricks && window.DQF.bricks['dqf.genre_cartridge'] && window.DQF.bricks['dqf.genre_cartridge'].verify());" +
+        "const dspBrickOk = Boolean(window.DQF && window.DQF.bricks && window.DQF.bricks['dqf.dsp_filter'] && window.DQF.bricks['dqf.dsp_filter'].verify());" +
+        "const hasSvtOpt = Boolean(document.querySelector('#selWave option[value=\"bass_svt\"]') && document.querySelector('#selWave option[value=\"wah\"]'));" +
         "const tab4 = document.querySelector('button.tab-btn[data-tab=\"clave\"]');" +
         "if (tab4) tab4.click();" +
         "const beatCells = document.querySelectorAll('#beatKitMatrix button.beat-cell').length;" +
@@ -548,14 +580,14 @@ async function verifySinglePage(cdp, htmlPath) {
           "ok: beforeRat.indexOf('3 : 2') >= 0 && afterRat.indexOf('4 : 3 (U)') >= 0 && " +
               "faultBadge.indexOf('FAULT') >= 0 && healBadge.indexOf('VALID') >= 0 && " +
               "z12NoAlpha && diceOk && beatCells === 64 && progPillCount >= 2 && progSummaryOk && songBadge.indexOf('Synthesized in') >= 0 && songZ12Ok && " +
-              "radarChipCnt >= 2 && d7FaultTxt.indexOf('FAULT') >= 0 && d7CleanTxt.indexOf('CLEAN') >= 0 && midiOk && genreBrickOk && themeToggled," +
-          "reason: 'rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',dice=' + diceOk + ',beat=' + beatCells + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok + ',radar=' + radarChipCnt + ',d7=' + d7FaultTxt + '->' + d7CleanTxt + ',midi=' + midiOk + ',genre=' + genreBrickOk + ',theme=' + themeToggled" +
+              "radarChipCnt >= 2 && d7FaultTxt.indexOf('FAULT') >= 0 && d7CleanTxt.indexOf('CLEAN') >= 0 && midiOk && genreBrickOk && dspBrickOk && hasSvtOpt && themeToggled," +
+          "reason: 'rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',dice=' + diceOk + ',beat=' + beatCells + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok + ',radar=' + radarChipCnt + ',d7=' + d7FaultTxt + '->' + d7CleanTxt + ',midi=' + midiOk + ',genre=' + genreBrickOk + ',dsp=' + dspBrickOk + ',svt=' + hasSvtOpt + ',theme=' + themeToggled" +
         "};" +
       "})()"
     );
     if (musicLabCheck && musicLabCheck.present) {
-      if (!musicLabCheck.ok) throw new Error("DQF Music Lab 2.5 check failed (" + (musicLabCheck.reason || "DOM mismatch") + ")");
-      notes.push("Music2.5=Genre29+8PieceKit+RiffDice+WallFuzz+MIDI+Worker");
+      if (!musicLabCheck.ok) throw new Error("DQF Music Lab 2.6 check failed (" + (musicLabCheck.reason || "DOM mismatch") + ")");
+      notes.push("Music2.6=ZeroClipKit+4x12Cab+SVT+Wah+DSPFilter+Worker");
     }
 
     // Unified SISO Cartridge Deck (3-cartridge <template> hot-swap + beginMountScope zero-leak check)

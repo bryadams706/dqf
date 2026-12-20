@@ -279,9 +279,16 @@
       for (var i = 0; i < docNodes.length; i++) {
         if (docNodes[i].getAttribute("data-dqf-grip-bound") === "1") {
           boundDocs++;
+          if (docNodes[i].getAttribute("title")) {
+            faults.push("DOC_HOST_NATIVE_TITLE_LEAK:" + (docNodes[i].getAttribute("data-doc") || "?"));
+          }
         } else {
           faults.push("UNBOUND_DATA_DOC:" + (docNodes[i].getAttribute("data-doc") || "?"));
         }
+      }
+      var gripTitles = scope.querySelectorAll(".dqf-pull-grip[title]");
+      if (gripTitles.length > 0) {
+        faults.push("DOC_GRIP_NATIVE_TITLE_LEAK:" + gripTitles.length);
       }
       var legacyTiers = scope.querySelectorAll(".studio-only, .bench-only");
       if (legacyTiers.length > 0) {
@@ -1772,11 +1779,13 @@
       var st = {
         activeKey: topicKeys[0] || "",
         anchorEl: null,
+        gripEl: null,
         pullPx: 0,
         velPx: 0,
         latched: false,
         foldedL2: false,
         pulling: false,
+        activePtrId: null,
         startX: 0,
         basePullPx: 24,
         rafId: 0,
@@ -1784,6 +1793,19 @@
         hoverEnabled: true,
         hoverTimer: 0
       };
+
+      function resolveViewportSize() {
+        var de = (typeof document !== "undefined" && document.documentElement) ? document.documentElement : null;
+        var vw = (de && de.clientWidth) ? de.clientWidth : ((typeof window !== "undefined" && window.innerWidth) ? window.innerWidth : 1280);
+        var vh = (de && de.clientHeight) ? de.clientHeight : ((typeof window !== "undefined" && window.innerHeight) ? window.innerHeight : 820);
+        return [vw, vh];
+      }
+
+      function resolveGripTarget(hostOrGrip) {
+        if (!hostOrGrip) return null;
+        if (hostOrGrip.__dqfGripEl && hostOrGrip.__dqfGripEl.isConnected) return hostOrGrip.__dqfGripEl;
+        return hostOrGrip;
+      }
 
       function hideWhisper() {
         if (st.hoverTimer) {
@@ -1801,13 +1823,22 @@
         if (summary.length > 82) summary = summary.slice(0, 80) + "...";
         whisper.textContent = "1 \u00b7 " + summary + " \u00b7 \u2af6\u25b8 pull 2/3";
         whisper.classList.remove("hidden");
-        if (host && typeof host.getBoundingClientRect === "function") {
-          var rect = host.getBoundingClientRect();
-          var vw = typeof window !== "undefined" && window.innerWidth ? window.innerWidth : 1200;
-          var vh = typeof window !== "undefined" && window.innerHeight ? window.innerHeight : 800;
-          var leftPx = Math.max(10, Math.min(vw - 352, Math.trunc(rect.left)));
+        var target = resolveGripTarget(host);
+        if (target && typeof target.getBoundingClientRect === "function") {
+          var rect = target.getBoundingClientRect();
+          if (rect.width === 0 && rect.height === 0) {
+            hideWhisper();
+            return;
+          }
+          var vp = resolveViewportSize();
+          var vw = vp[0], vh = vp[1];
+          var wW = Math.max(180, Math.min(344, whisper.offsetWidth || 280));
+          var wH = Math.max(24, whisper.offsetHeight || 28);
+          var leftPx = Math.max(8, Math.min(vw - wW - 8, Math.trunc(rect.left) - 8));
           var topPx = Math.trunc(rect.bottom) + 6;
-          if (topPx > vh - 44) topPx = Math.max(10, Math.trunc(rect.top) - 34);
+          if (topPx + wH > vh - 8) {
+            topPx = Math.max(8, Math.trunc(rect.top) - wH - 6);
+          }
           whisper.style.left = leftPx + "px";
           whisper.style.top = topPx + "px";
         }
@@ -1828,22 +1859,43 @@
       }
 
       function positionCardNearAnchor(widthPx) {
-        card.style.width = widthPx + "px";
-        if (!st.anchorEl || typeof st.anchorEl.getBoundingClientRect !== "function") {
-          card.style.left = "";
-          card.style.right = st.drawerOpen ? "412px" : "16px";
-          card.style.top = "74px";
+        var vp = resolveViewportSize();
+        var vw = vp[0], vh = vp[1];
+        var rightReserve = (st.drawerOpen && vw >= 1040) ? 412 : 14;
+        var effW = Math.min(widthPx, Math.max(240, vw - rightReserve - 14));
+        card.style.width = effW + "px";
+        var target = resolveGripTarget(st.gripEl || st.anchorEl);
+        if (!target || !target.isConnected || typeof target.getBoundingClientRect !== "function") {
+          card.style.left = "auto";
+          card.style.right = rightReserve + "px";
+          card.style.top = "62px";
           return;
         }
-        var rect = st.anchorEl.getBoundingClientRect();
-        var vw = typeof window !== "undefined" && window.innerWidth ? window.innerWidth : 1280;
-        var vh = typeof window !== "undefined" && window.innerHeight ? window.innerHeight : 820;
-        var rightReserve = (st.drawerOpen && vw >= 1040) ? 412 : 16;
-        var maxLeft = Math.max(12, vw - widthPx - rightReserve);
-        var leftPx = Math.max(12, Math.min(maxLeft, Math.trunc(rect.left)));
-        var topPx = Math.max(54, Math.min(Math.max(54, vh - 290), Math.trunc(rect.bottom) + 8));
+        var rect = target.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) {
+          card.style.left = "auto";
+          card.style.right = rightReserve + "px";
+          card.style.top = "62px";
+          return;
+        }
+        var maxLeft = Math.max(10, vw - effW - rightReserve);
+        var leftPx = Math.max(10, Math.min(maxLeft, Math.trunc(rect.left) - 16));
         card.style.right = "auto";
         card.style.left = leftPx + "px";
+        var cardH = Math.max(88, card.offsetHeight || 190);
+        var maxTop = Math.max(52, vh - cardH - 10);
+        var belowTop = Math.trunc(rect.bottom) + 8;
+        var aboveTop = Math.trunc(rect.top) - cardH - 8;
+        var topPx = belowTop;
+        if (belowTop > maxTop) {
+          if (aboveTop >= 52 && aboveTop <= maxTop) {
+            topPx = aboveTop;
+          } else {
+            topPx = maxTop;
+          }
+        } else if (topPx < 52) {
+          topPx = 52;
+        }
         card.style.top = topPx + "px";
       }
 
@@ -1854,6 +1906,7 @@
         var nxt = topicKeys[(idx + delta + topicKeys.length) % topicKeys.length];
         st.activeKey = nxt;
         st.anchorEl = document.querySelector('[data-doc="' + nxt + '"]');
+        st.gripEl = resolveGripTarget(st.anchorEl);
         pulseTopicInDom(nxt);
         if (st.drawerOpen) renderDrawer();
         if (!card.classList.contains("hidden")) renderCard();
@@ -1912,6 +1965,7 @@
               if (!topics[nxtKey]) return;
               st.activeKey = nxtKey;
               st.anchorEl = document.querySelector('[data-doc="' + nxtKey + '"]');
+              st.gripEl = resolveGripTarget(st.anchorEl);
               pulseTopicInDom(nxtKey);
               if (preferDrawer || st.drawerOpen) renderDrawer();
               if (!card.classList.contains("hidden")) {
@@ -2015,7 +2069,6 @@
         hideWhisper();
         var lvl = levelForPull(st.pullPx);
         var widthPx = cardWidthForPull(st.pullPx);
-        positionCardNearAnchor(widthPx);
         var pctFill = st.foldedL2 ? 38 : (st.latched ? 100 : Math.min(100, Math.trunc((st.pullPx * 100) / 240)));
         var liveTxt = typeof liveWalkthroughFn === "function" ? liveWalkthroughFn(st.activeKey) : "";
         var cornerLabel = (lvl >= 3 && st.latched) ? "\u2af6\u2196 Fold L2" : "\u2af6\u2198 Pull L3";
@@ -2023,11 +2076,11 @@
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">',
           '<strong class="mono" style="color:var(--cyan,#22d3ee);font-size:11px;">\u2af6\u25b8 L' + lvl + " \u2022 " + t.title + "</strong>",
           '<div style="display:flex;gap:4px;">',
-          '<button type="button" id="dqfSpringDockBtn" class="badge mono b-cyan" title="Dock non-overlapping side drawer (Alt+D)">\u21e5 Dock</button>',
-          '<button type="button" id="dqfSpringLatchBtn" class="badge mono ' + (st.latched ? "b-em" : "b-cyan") + '" title="Toggle spring lock (Space or L)">' + (st.latched ? "\ud83d\udd12 Latched" : "Latch [Space/L]") + "</button>",
-          '<button type="button" id="dqfSpringCloseBtn" class="badge mono b-rose">\u2715</button>',
+          '<button type="button" id="dqfSpringDockBtn" class="badge mono b-cyan" aria-label="Dock non-overlapping side drawer (Alt+D)">\u21e5 Dock</button>',
+          '<button type="button" id="dqfSpringLatchBtn" class="badge mono ' + (st.latched ? "b-em" : "b-cyan") + '" aria-label="Toggle spring lock (Space or L)">' + (st.latched ? "\ud83d\udd12 Latched" : "Latch [Space/L]") + "</button>",
+          '<button type="button" id="dqfSpringCloseBtn" class="badge mono b-rose" aria-label="Close pull-out doc">\u2715</button>',
           "</div></div>",
-          '<div style="position:relative;height:6px;border-radius:99px;background:var(--sub,#050912);border:1px solid var(--border,#1d2c4a);overflow:hidden;margin-bottom:8px;" title="Detents: 56% Level-3 Spec \u2022 92% Auto-Latch">',
+          '<div style="position:relative;height:6px;border-radius:99px;background:var(--sub,#050912);border:1px solid var(--border,#1d2c4a);overflow:hidden;margin-bottom:8px;">',
           '<div style="height:100%;width:' + pctFill + '%;background:linear-gradient(90deg,var(--emerald,#34d399),var(--cyan,#22d3ee),var(--amber,#fbbf24));"></div>',
           '<span style="position:absolute;left:56%;top:0;bottom:0;width:1px;background:var(--text,#e2e8f0);opacity:55%;"></span>',
           '<span style="position:absolute;left:92%;top:0;bottom:0;width:1px;background:var(--amber,#fbbf24);opacity:85%;"></span>',
@@ -2049,11 +2102,12 @@
           '<span class="mono" style="color:var(--muted,#94a3b8);font-size:10px;">' +
           (st.latched ? "Alt+\u2190/\u2192 step \u2022 Alt+D dock \u2022 Esc release" : "Drag \u2265135 px for L3 \u2022 Space/L lock") +
           "</span>" +
-          '<button type="button" id="dqfSpringCornerBtn" class="dqf-corner-grip mono" title="Drag right or click to expand L3 / fold L2">' + cornerLabel + "</button>" +
+          '<button type="button" id="dqfSpringCornerBtn" class="dqf-corner-grip mono" aria-label="Drag right or click to expand L3 or fold L2">' + cornerLabel + "</button>" +
           "</div>"
         );
         card.innerHTML = html.join("");
         card.classList.remove("hidden");
+        positionCardNearAnchor(widthPx);
 
         var dBtn = document.getElementById("dqfSpringDockBtn");
         var lBtn = document.getElementById("dqfSpringLatchBtn");
@@ -2071,7 +2125,7 @@
         }
         if (cBtn) cBtn.onclick = function () { st.latched = false; st.foldedL2 = false; st.pulling = false; startRecoil(); };
         if (kBtn) {
-          kBtn.onmousedown = function (ev) {
+          kBtn.onpointerdown = function (ev) {
             ev.preventDefault();
             ev.stopPropagation();
             if (st.latched && !st.foldedL2) {
@@ -2082,6 +2136,7 @@
             }
             st.foldedL2 = false;
             st.pulling = true;
+            st.activePtrId = ev.pointerId !== undefined ? ev.pointerId : null;
             st.latched = false;
             st.startX = ev.clientX;
             st.basePullPx = Math.max(80, st.pullPx);
@@ -2110,38 +2165,56 @@
         var key = host.getAttribute("data-doc");
         if (!key || !topics[key]) return;
         host.setAttribute("data-dqf-grip-bound", "1");
+        if (host.hasAttribute("title")) {
+          var origTitle = host.getAttribute("title") || "";
+          if (origTitle) {
+            host.setAttribute("data-orig-title", origTitle);
+            if (!host.hasAttribute("aria-label")) host.setAttribute("aria-label", origTitle);
+          }
+          host.removeAttribute("title");
+        }
 
         var grip = document.createElement("span");
         grip.className = "dqf-pull-grip mono";
         grip.textContent = "\u2af6\u25b8";
-        grip.title = topics[key].l1 + " (Hover L1 \u2022 Drag right L2/L3 \u2022 Click to latch)";
+        grip.setAttribute("role", "button");
+        grip.setAttribute("tabindex", "0");
+        grip.setAttribute("aria-label", topics[key].title + " — Hover L1, drag right L2/L3, or click to latch");
         host.appendChild(grip);
+        host.__dqfGripEl = grip;
 
         function scheduleWhisper() {
           if (!st.hoverEnabled || st.pulling || !card.classList.contains("hidden")) return;
           hideWhisper();
           st.hoverTimer = setTimeout(function () {
             st.hoverTimer = 0;
-            showWhisperFor(host, key);
+            showWhisperFor(grip, key);
           }, 140);
         }
 
+        grip.addEventListener("pointerenter", scheduleWhisper);
+        grip.addEventListener("pointerleave", hideWhisper);
         host.addEventListener("mouseenter", scheduleWhisper);
         host.addEventListener("mouseleave", hideWhisper);
 
-        grip.addEventListener("mousedown", function (e) {
+        grip.addEventListener("pointerdown", function (e) {
           e.preventDefault();
           e.stopPropagation();
           hideWhisper();
           st.activeKey = key;
           st.anchorEl = host;
+          st.gripEl = grip;
           st.pulling = true;
+          st.activePtrId = e.pointerId !== undefined ? e.pointerId : null;
           st.latched = false;
           st.foldedL2 = false;
           st.startX = e.clientX;
           st.basePullPx = 24;
           st.pullPx = 24;
           st.velPx = 0;
+          if (st.activePtrId !== null && typeof grip.setPointerCapture === "function") {
+            try { grip.setPointerCapture(st.activePtrId); } catch (_) {}
+          }
           renderCard();
         });
       }
@@ -2161,18 +2234,33 @@
 
       refreshGrips(document);
 
-      window.addEventListener("mousemove", function (e) {
+      function handleViewportSync() {
+        if (!whisper.classList.contains("hidden")) hideWhisper();
+        if (!card.classList.contains("hidden")) {
+          positionCardNearAnchor(cardWidthForPull(st.pullPx));
+        }
+      }
+      window.addEventListener("scroll", handleViewportSync, true);
+      window.addEventListener("resize", handleViewportSync);
+
+      window.addEventListener("pointermove", function (e) {
         if (!st.pulling) return;
-        var dx = Math.max(12, e.clientX - st.startX + st.basePullPx);
+        if (st.activePtrId !== null && e.pointerId !== undefined && e.pointerId !== st.activePtrId) return;
+        var dx = Math.max(12, Math.trunc(e.clientX - st.startX) + st.basePullPx);
         st.pullPx = Math.min(260, dx);
         if (st.pullPx >= 220) st.latched = true;
         renderCard();
       });
 
-      window.addEventListener("mouseup", function (e) {
+      function finishPointerPull(e) {
         if (!st.pulling) return;
-        var moved = Math.abs(e.clientX - st.startX);
+        if (st.activePtrId !== null && e && e.pointerId !== undefined && e.pointerId !== st.activePtrId) return;
+        var moved = e && e.clientX !== undefined ? Math.abs(Math.trunc(e.clientX - st.startX)) : 99;
+        if (st.gripEl && st.activePtrId !== null && typeof st.gripEl.releasePointerCapture === "function") {
+          try { st.gripEl.releasePointerCapture(st.activePtrId); } catch (_) {}
+        }
         st.pulling = false;
+        st.activePtrId = null;
         if (moved < 6) {
           st.latched = true;
           st.foldedL2 = false;
@@ -2181,7 +2269,10 @@
           return;
         }
         if (!st.latched) startRecoil();
-      });
+      }
+
+      window.addEventListener("pointerup", finishPointerPull);
+      window.addEventListener("pointercancel", finishPointerPull);
 
       window.addEventListener("keydown", function (e) {
         var tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : "";
@@ -2230,18 +2321,46 @@
       });
 
       return {
-        openTopic: function (key) {
+        openTopic: function (key, optPullPx, optFoldL2) {
           if (!topics[key]) return;
           st.activeKey = key;
           st.anchorEl = document.querySelector('[data-doc="' + key + '"]');
+          st.gripEl = resolveGripTarget(st.anchorEl);
           if (st.drawerOpen) {
             renderDrawer();
             return;
           }
-          st.latched = true;
-          st.foldedL2 = false;
-          st.pullPx = 220;
+          st.foldedL2 = Boolean(optFoldL2);
+          st.pullPx = optPullPx !== undefined ? Math.max(16, Math.trunc(optPullPx)) : (st.foldedL2 ? 80 : 220);
+          st.latched = !st.foldedL2 && st.pullPx >= 135;
           renderCard();
+        },
+        showWhisper: function (key) {
+          if (!topics[key]) return;
+          var h = document.querySelector('[data-doc="' + key + '"]');
+          st.activeKey = key;
+          st.anchorEl = h;
+          st.gripEl = resolveGripTarget(h);
+          showWhisperFor(st.gripEl || h, key);
+        },
+        getDiagnostics: function () {
+          var gTarget = resolveGripTarget(st.gripEl || st.anchorEl);
+          var gR = (gTarget && gTarget.isConnected && gTarget.getBoundingClientRect) ? gTarget.getBoundingClientRect() : null;
+          var cVis = !card.classList.contains("hidden");
+          var cR = (cVis && card.getBoundingClientRect) ? card.getBoundingClientRect() : null;
+          return {
+            activeKey: st.activeKey,
+            level: levelForPull(st.pullPx),
+            pullPx: st.pullPx,
+            latched: st.latched,
+            foldedL2: st.foldedL2,
+            drawerOpen: st.drawerOpen,
+            cardVisible: cVis,
+            whisperVisible: !whisper.classList.contains("hidden"),
+            nativeTitleLeaks: document.querySelectorAll("[data-doc][title], .dqf-pull-grip[title]").length,
+            gripRect: gR ? [Math.trunc(gR.left), Math.trunc(gR.top), Math.trunc(gR.width), Math.trunc(gR.height)] : null,
+            cardRect: cR ? [Math.trunc(cR.left), Math.trunc(cR.top), Math.trunc(cR.width), Math.trunc(cR.height)] : null
+          };
         },
         openDrawer: openDockedDrawer,
         toggleDrawer: toggleDockedDrawer,
@@ -2249,10 +2368,16 @@
         refreshGrips: refreshGrips,
         close: function () {
           hideWhisper();
+          if (st.rafId) {
+            cancelAnimationFrame(st.rafId);
+            st.rafId = 0;
+          }
           st.latched = false;
           st.foldedL2 = false;
           st.pulling = false;
-          startRecoil();
+          st.pullPx = 0;
+          st.velPx = 0;
+          card.classList.add("hidden");
           if (st.drawerOpen) {
             st.drawerOpen = false;
             renderDrawer();
@@ -2267,6 +2392,246 @@
         }
       };
     }
+
+    // ---- 7. Reusable Chiral16 Testing-Feedback Seal Brick (dqf.feedback_seal) & UI Helper ----
+    function crc16ChiralUi(bytes) {
+      var crc = 65535;
+      for (var i = 0; i < bytes.length; i++) {
+        crc ^= ((bytes[i] & 255) << 8);
+        for (var b = 0; b < 8; b++) {
+          crc = (crc & 32768) ? (((crc << 1) ^ 4129) & 65535) : ((crc << 1) & 65535);
+        }
+      }
+      return (crc ^ 32897) & 65535;
+    }
+
+    function encodeFeedbackSeal(spec) {
+      var s = spec || {};
+      var arr = Array.isArray(s.votes) ? s.votes : [];
+      var word16 = 0;
+      for (var i = 0; i < 6 && i < arr.length; i++) {
+        var v = Math.trunc(arr[i] || 0);
+        var c2 = v > 0 ? 1 : (v < 0 ? 2 : 0);
+        word16 |= (c2 << (i * 2));
+      }
+      if (s.hasNotes) word16 |= (1 << 12);
+      if (s.hasFeature) word16 |= (1 << 13);
+      var pay = new Uint8Array(2);
+      pay[0] = (word16 >>> 8) & 255;
+      pay[1] = word16 & 255;
+      var tag = crc16ChiralUi(pay);
+      var full = new Uint8Array(4);
+      full[0] = pay[0];
+      full[1] = pay[1];
+      full[2] = (tag >>> 8) & 255;
+      full[3] = tag & 255;
+      var out = "FBK1";
+      for (var k = 0; k < 4; k++) out += (full[k] & 255).toString(16).toUpperCase().padStart(2, "0");
+      return out;
+    }
+
+    function decodeFeedbackSeal(codeStr) {
+      var clean = String(codeStr || "").trim().replace(/^FBK1/i, "").replace(/[^0-9A-Fa-f]/g, "");
+      if (clean.length !== 8) throw new Error("dqf.feedback_seal: expected 8 hex digits after FBK1.");
+      var buf = new Uint8Array(4);
+      for (var i = 0; i < 4; i++) buf[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+      function check(b) {
+        return crc16ChiralUi(b.subarray(0, 2)) === (((b[2] << 8) | b[3]) & 65535);
+      }
+      var healedBit = -1;
+      if (!check(buf)) {
+        for (var bit = 0; bit < 32; bit++) {
+          buf[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+          if (check(buf)) { healedBit = bit; break; }
+          buf[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+        }
+        if (healedBit < 0) throw new Error("dqf.feedback_seal: unrecoverable >1-bit Chiral16 fault.");
+      }
+      var word16 = ((buf[0] << 8) | buf[1]) & 65535;
+      var votes = [];
+      for (var s = 0; s < 6; s++) {
+        var c2 = (word16 >>> (s * 2)) & 3;
+        votes.push(c2 === 1 ? 1 : (c2 === 2 ? -1 : 0));
+      }
+      return {
+        votes: votes,
+        hasNotes: Boolean(word16 & (1 << 12)),
+        hasFeature: Boolean(word16 & (1 << 13)),
+        healedBit: healedBit
+      };
+    }
+
+    function verifyFeedbackSeal() {
+      var sample = { votes: [1, 0, -1, 1, -1, 0], hasNotes: true, hasFeature: true };
+      var hex = encodeFeedbackSeal(sample);
+      var raw = new Uint8Array(4);
+      for (var i = 0; i < 4; i++) raw[i] = parseInt(hex.slice(4 + i * 2, 6 + i * 2), 16);
+      for (var bit = 0; bit < 32; bit++) {
+        var mut = new Uint8Array(raw);
+        mut[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+        var s = "FBK1";
+        for (var k = 0; k < 4; k++) s += mut[k].toString(16).toUpperCase().padStart(2, "0");
+        var dec = decodeFeedbackSeal(s);
+        if (dec.healedBit !== bit || dec.votes[0] !== 1 || dec.votes[2] !== -1 || !dec.hasNotes || !dec.hasFeature) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    var KEYS_FEEDBACK_STRIP = ["appSlug", "containerEl", "emailTo", "onCopy", "onUpdate", "sections", "storageKey", "title"];
+    function mountFeedbackStrip(opts) {
+      assertKnownKeys("mountFeedbackStrip", opts, KEYS_FEEDBACK_STRIP);
+      var cfg = opts || {};
+      var secs = Array.isArray(cfg.sections) && cfg.sections.length > 0
+        ? cfg.sections.slice(0, 6)
+        : [{ id: "sec_0", label: "Primary View" }];
+      var appSlug = String(cfg.appSlug || "DQF-APP").toUpperCase();
+      var storageKey = cfg.storageKey !== undefined ? String(cfg.storageKey) : "";
+      var emailTo = String(cfg.emailTo || "bryadams706@gmail.com");
+      var stF = { votes: [0, 0, 0, 0, 0, 0], feature: "" };
+
+      if (storageKey && typeof window !== "undefined") {
+        try {
+          var rawS = window.localStorage && window.localStorage.getItem(storageKey);
+          if (rawS) {
+            var pS = JSON.parse(rawS);
+            if (pS && Array.isArray(pS.votes)) stF.votes = pS.votes.slice(0, 6);
+            if (pS && typeof pS.feature === "string") stF.feature = pS.feature;
+          }
+        } catch (_) {}
+      }
+
+      function persist() {
+        if (storageKey && typeof window !== "undefined") {
+          try { if (window.localStorage) window.localStorage.setItem(storageKey, JSON.stringify(stF)); } catch (_) {}
+        }
+      }
+
+      function getSeal() {
+        return encodeFeedbackSeal({ votes: stF.votes, hasNotes: false, hasFeature: Boolean(stF.feature.trim()) });
+      }
+
+      function formatSummary() {
+        var keeps = [], tweaks = [];
+        for (var i = 0; i < secs.length; i++) {
+          if (stF.votes[i] === 1) keeps.push(secs[i].label);
+          else if (stF.votes[i] === -1) tweaks.push(secs[i].label);
+        }
+        return [
+          "[FBK-" + appSlug + "] " + (cfg.title || appSlug) + " (" + getSeal() + ")",
+          "Keep (+): " + (keeps.length ? keeps.join("; ") : "None"),
+          "Tweak (-): " + (tweaks.length ? tweaks.join("; ") : "None"),
+          "Feature / Idea: " + (stF.feature.trim() || "None")
+        ].join("\n");
+      }
+
+      var box = cfg.containerEl;
+      function renderDom() {
+        if (!box || typeof document === "undefined") return;
+        var rows = [];
+        for (var i = 0; i < secs.length; i++) {
+          var v = stF.votes[i] || 0;
+          rows.push(
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 0;border-bottom:1px dashed var(--border,#1d2c4a);">' +
+              '<span style="font-size:11px;color:var(--text,#e2e8f0);">' + secs[i].label + '</span>' +
+              '<div style="display:inline-flex;gap:4px;">' +
+                '<button type="button" class="badge mono ' + (v === 1 ? "b-em" : "b-cyan") + '" data-dqffbk-idx="' + i + '" data-dqffbk-dir="1">+ Keep</button>' +
+                '<button type="button" class="badge mono ' + (v === -1 ? "b-amb" : "b-rose") + '" data-dqffbk-idx="' + i + '" data-dqffbk-dir="-1">- Tweak</button>' +
+              '</div>' +
+            '</div>'
+          );
+        }
+        box.innerHTML =
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">' +
+            '<span class="mono" style="font-size:10px;font-weight:700;color:var(--emerald,#34d399);">' + (cfg.title || "SECTION FEEDBACK & FEATURE SEAL") + '</span>' +
+            '<span class="badge mono b-vio" data-dqffbk-seal="1">' + getSeal() + '</span>' +
+          '</div>' +
+          rows.join("") +
+          '<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">' +
+            '<input type="text" data-dqffbk-inp="1" placeholder="Feature request or wish…" value="' + stF.feature.replace(/"/g, "&quot;") + '" style="flex:1;min-width:150px;font-size:11px;padding:5px 8px;" />' +
+            '<button type="button" class="btn-sec mono" data-dqffbk-act="copy" style="padding:5px 9px;font-size:11px;">Copy</button>' +
+            '<button type="button" class="btn-sec mono" data-dqffbk-act="share" style="padding:5px 9px;font-size:11px;color:var(--cyan,#22d3ee);">Share</button>' +
+          '</div>';
+      }
+
+      if (box && typeof box.addEventListener === "function") {
+        box.addEventListener("click", function (e) {
+          var vBtn = e.target && e.target.closest ? e.target.closest("button[data-dqffbk-idx]") : null;
+          if (vBtn) {
+            var idx = parseInt(vBtn.getAttribute("data-dqffbk-idx"), 10);
+            var dir = parseInt(vBtn.getAttribute("data-dqffbk-dir"), 10);
+            stF.votes[idx] = (stF.votes[idx] === dir) ? 0 : dir;
+            persist();
+            renderDom();
+            if (typeof cfg.onUpdate === "function") cfg.onUpdate({ seal: getSeal(), summary: formatSummary() });
+            return;
+          }
+          var aBtn = e.target && e.target.closest ? e.target.closest("button[data-dqffbk-act]") : null;
+          if (aBtn) {
+            var act = aBtn.getAttribute("data-dqffbk-act");
+            var txt = formatSummary();
+            if (act === "copy") {
+              if (typeof cfg.onCopy === "function") cfg.onCopy(txt);
+              else if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt);
+            } else if (act === "share") {
+              if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+                navigator.share({ title: "[FBK-" + appSlug + "] Feedback", text: txt });
+              } else if (typeof window !== "undefined") {
+                window.location.href = "mailto:" + emailTo + "?subject=" + encodeURIComponent("[FBK-" + appSlug + "] Feedback") + "&body=" + encodeURIComponent(txt);
+              }
+            }
+            if (typeof cfg.onUpdate === "function") cfg.onUpdate({ action: act, seal: getSeal(), summary: txt });
+          }
+        });
+        box.addEventListener("input", function (e) {
+          if (e.target && e.target.getAttribute && e.target.getAttribute("data-dqffbk-inp") === "1") {
+            stF.feature = e.target.value || "";
+            persist();
+            var sealEl = box.querySelector("[data-dqffbk-seal]");
+            if (sealEl) sealEl.textContent = getSeal();
+            if (typeof cfg.onUpdate === "function") cfg.onUpdate({ seal: getSeal(), summary: formatSummary() });
+          }
+        });
+        renderDom();
+      }
+
+      return {
+        setVote: function (idx, val) {
+          if (idx >= 0 && idx < 6) stF.votes[idx] = val > 0 ? 1 : (val < 0 ? -1 : 0);
+          persist();
+          renderDom();
+          return getSeal();
+        },
+        setFeature: function (txt) {
+          stF.feature = String(txt || "");
+          persist();
+          renderDom();
+          return getSeal();
+        },
+        getSeal: getSeal,
+        formatSummary: formatSummary
+      };
+    }
+
+    DQF.defineBrick({
+      id: "dqf.feedback_seal",
+      requires: [],
+      doc: {
+        summary: "32-bit Chiral16-sealed 6-section thumbs Keep/Tweak & feature-request testing feedback codec.",
+        in: "{ votes: number[6] (-1|0|1), hasNotes: boolean, hasFeature: boolean }",
+        out: "'FBK1' + 8-hex-char self-healing feedback packet (decode repairs all 32 single-bit flips)"
+      },
+      datum: function () { return [0, 0]; },
+      create: function () {
+        return {
+          encode: encodeFeedbackSeal,
+          decode: decodeFeedbackSeal,
+          ops: { encodeFeedbackSeal: encodeFeedbackSeal, decodeFeedbackSeal: decodeFeedbackSeal },
+          verify: verifyFeedbackSeal
+        };
+      }
+    }, install_ui_studio);
 
     // Register a deterministic SISO verification brick for UI Q64 trig, spring physics & RFC-4180 CSV/TSV
     var uiMathBrick = {
@@ -2426,6 +2791,7 @@
       initShortcuts: initShortcuts,
       bindDualLabels: bindDualLabels,
       initSelfDocSpring: initSelfDocSpring,
+      mountFeedbackStrip: mountFeedbackStrip,
       beginMountScope: beginMountScope,
       assertKnownKeys: assertKnownKeys,
       auditMount: auditMount
