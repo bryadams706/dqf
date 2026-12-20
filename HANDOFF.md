@@ -9,6 +9,7 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
    - `bryadams706/dqf` (`C:\dev\dqf-public` on PC / `dqf` on cloud) — Public mirror of core SISO bricks, RTL, Master Lexicon Atlas, and single-discipline Application Notes.
    - `bryadams706/dqf-research` (`C:\dev\dqf-research` on PC / `dqf-research` on cloud) — Personal & exploratory zero-float sandboxes (`web/rosetta_solver.html`, `web/dqf_chess.html`, `web_vault/`, `lexicons/`).
    - `bryadams706/dqf-chess` (`C:\dev\dqf-chess` on PC, `https://bryadams706.github.io/dqf-chess/`) — Isolated standalone GitHub Pages host for **DQF Chess & Lattice Lab v1.7** (`index.html` mirror of `dqf-research/web/dqf_chess.html` so mobile iOS/Android browsers play with full WebAudio & Workers while keeping `bryadams706/dqf` 100% single-discipline academic).
+   - `bryadams706/dqf-labs` (`C:\dev\dqf-labs` on PC, `https://bryadams706.github.io/dqf-labs/`) — Isolated public GitHub Pages showcase hub for the 7 public-safe interactive studios (**Music Lab 2.2** `/music/`, **Unified SISO Deck** `/deck/`, **Chess v1.7**, **Rosetta Studio** `/rosetta/`, **UI Playground** `/ui/`, **Orbital Planner v3** `/planner/`, and **Kinematic Trainer** `/trainer/`), strictly excluding private `dqf_molecular_workbench.html` / `dqf_spin_bond_scope.html`.
 3. **Conflict-free updates:** Update `HANDOFF.md` on the active feature branch before handing off across devices, and merge PRs in order.
 
 ---
@@ -16,7 +17,7 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ## PC / Mobile Sync Status
 
 ### Open Pull Requests
-- None (`main` synchronized across `dqf-private`, `dqf`, `dqf-research`, and `dqf-chess`).
+- None (`main` synchronized across `dqf-private`, `dqf`, `dqf-research`, `dqf-chess`, and `dqf-labs`).
 
 ### Google Drive `DQF - Mobile HTML` (`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`)
 - Synced & verified (`CORE+UI STRICT` `0` violations, SHA-256 delta-cached):
@@ -36,6 +37,10 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ---
 
 ## Session Log
+
+### 2026-12-20 (Early Morning) — `bryadams706/dqf-labs` (`https://bryadams706.github.io/dqf-labs/`) 7-Studio Showcase Hub & Mobile PWA Tags
+- **Deployed Isolated Public Interactive Studios Hub (`C:\dev\dqf-labs` -> `https://bryadams706.github.io/dqf-labs/`, `CORE+UI STRICT` `8/8` PASS):**
+  - Added mobile home-screen PWA `<meta>` tags across `music_lab.template.html`, `dqf_deck.template.html`, `rosetta_solver.template.html`, `ui_playground.template.html`, `dqf_orbital_planner.html`, and `dqf_kinematic_trainer.html`, recompiled & synced to Google Drive `DQF - Mobile HTML`, and hosted the 7 public-safe studios (**Music Lab 2.2** `/music/`, **Unified SISO Deck** `/deck/`, **Chess v1.7**, **Rosetta Studio** `/rosetta/`, **UI Playground** `/ui/`, **Orbital Planner v3** `/planner/`, **Kinematic Trainer** `/trainer/`) while keeping `dqf_molecular_workbench.html` & `dqf_spin_bond_scope.html` strictly private in `dqf-research` and `https://bryadams706.github.io/dqf/` 100% single-discipline academic.
 
 ### 2026-12-20 (End-of-Day Offboarding Receipt & Lessons Learned) — Full `6,016/6,016` Bit-Heal Gate & Architectural Synthesis
 - **Full Offboarding Sweep (`python tests/run_bench.py --full --with-ui` — `70.4 s`, `0` Violations):**
