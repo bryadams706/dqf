@@ -264,6 +264,11 @@
 
     var nafrhoBrick = {
       id: "dqf.nafrho",
+      doc: {
+        summary: "Bidirectional sparse non-adjacent radix-sqrt(2) NafRho shell codec & canonical Chiral16 tagger.",
+        in: "[a, b] integer or ZInt pair in Z[sqrt(2)]",
+        out: "{ shells: Int32Array, signs: Int8Array } non-adjacent rho=(0,1) expansion"
+      },
       canonicalizePairs: canonicalizePairs,
       encode: encodeNafRho,
       decode: decodeNafRho,

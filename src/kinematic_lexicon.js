@@ -1185,6 +1185,11 @@
       id: "dqf.kinematic_lexicon",
       requires: [],
       optional: ["wire.lz62_bundle"],
+      doc: {
+        summary: "29-bit Int32 10-Noun / 5-Verb kinematic stem classifier (1,889 built-in + 6-pack 7,801-stem Master Atlas).",
+        in: "English token / sentence stream",
+        out: "classified 15-opcode + 68-sub-role kinematic token descriptors"
+      },
       TAP_NOUN: TAP_NOUN,
       TAP_CONN: TAP_CONN,
       TAP_MOD: TAP_MOD,

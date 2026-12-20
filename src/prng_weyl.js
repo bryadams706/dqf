@@ -191,6 +191,11 @@
       id: "dqf.prng_weyl",
       requires: [],
       legacyAlias: "prng",
+      doc: {
+        summary: "Bijective GF(2) 32-bit xorshift stepper, Fermat-17 Weyl rotor & 239-step AMMANN_239 quasicrystal.",
+        in: "uint32 seed state (1..4294967295)",
+        out: "next uint32 xorshift32 state (decode / stepRev -> exact predecessor uint32)"
+      },
       datum: function () { return [0, 0]; },
       create: function () {
         return {

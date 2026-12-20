@@ -15,17 +15,17 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ## PC / Mobile Sync Status
 
 ### Open Pull Requests
-- **PR #15 (`feat/recursive-chord-song-engine`)** — 3-Tier Recursive `Phrase < Chord Progression < Full Song` Engine (`dqf.chord_progression` + upgraded `dqf.orbital_song` in `src/music_lattice.js`, `30/30` core SISO bricks PASS, single-coordinate `L02` Meso-Orbit Major/Minor/Barbershop-Dom7 functional progressions with automatic `[tonic, 2*tonic)` parsimonious voice-leading, 4-section recursive progression modulation `Verse -> Conj Chorus + Harp -> *(1,1) Bridge -> Coda`, and upgraded Tab 6 studio in `dqf_music_lab.html` + `dqf_deck.html`).
+- **PR #16 (`chore/drive-sync-and-siso-brick-docs`)** — Automatic SHA-256 Google Drive `DQF - Mobile HTML` delta-sync on both Desktop PC & Mobile Cloud (`tools/sync_drive_html.py` + `AGENTS.md` / `GEMINI.md` rules) and Self-Contained SISO Brick & Cartridge Pinouts (`doc: { summary, in, out }` across all `30/30` core bricks & `3/3` modular app cartridges + live `DQF.describe(id)` / `DQF.catalog()` & `tools/inspect_siso_catalog.js`).
 
 ### Google Drive `DQF - Mobile HTML` (`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`)
-- Synced & verified (`CORE+UI STRICT` `0` violations):
-  - `dqf_deck.html` (`1,253,984 B`, Unified SISO Cartridge Deck mounting `app.rosetta_solver` + `app.music_lab` + `app.ui_playground` over a single shared Base `_` kernel + single `147 KB` `#5B91` Master Lexicon Atlas with `< 5 ms` `Alt+C` / pill `<template>` hot-swap and `0` listener/style leaks)
-  - `dqf_music_lab.html` (`802,892 B`, 6-tab 4-part modular Zero-Float `48 kHz` Stereo `int24` Harmonic Lattice, 8-Keystone Vernier Drum, `L_rad` Groove & `0xR5` Wire Healer, `AMMANN_239` Rhombic Drum, `7,801`-Stem Rosetta Motif Score & 3-Tier Recursive `Phrase < Chord Progression < Full Song` Studio)
-  - `an01_z2_dsp_datapath.html` (`144,820 B`)
-  - `an02_z2_rollback_physics.html` (`216,881 B`)
-  - `an03_z2_special_form_primes.html` (`283,715 B`)
-  - `rosetta_solver.html` (`986,350 B`, 5-tab 4-part modular cartridge + `28/28` SISO bricks + `host.*` / `ui.lens` + 10-profile fluent Domain & Genre Prose Re-Skinner + Tab 5 `@dqf/agent-link` `0xDB` Inter-Agent SISO Bus + Tab 4 `@dqf/problem-solver` + `DQF.registerApp` `#@(0,0)` datum + `@dqf/ui-studio` v2 `45 px` command bar, `Focus/Studio/Bench` `Alt+1/2/3`, `68` `#N` pins `Alt+N`, `Ctrl+K` command bar + 7-skin `Alt+S` + `#5B91` 6-Subset Master Atlas)
-  - `dqf_ui_playground.html` (`493,569 B`, 4-part modular UI Playground & Live `workbench.css` Zero-Float Token Tuner + `20/20` SISO bricks + `390/768/1380 px` stage simulator + integer contrast & bounding-box auditor + zero-float 24-bit WAV tactile click audio)
+- Synced & verified (`CORE+UI STRICT` `0` violations, SHA-256 delta-cached):
+  - `dqf_deck.html` (`1,265,574 B`, Unified SISO Cartridge Deck mounting `app.rosetta_solver` + `app.music_lab` + `app.ui_playground` over a single shared Base `_` kernel + single `147 KB` `#5B91` Master Lexicon Atlas with `< 5 ms` `Alt+C` / pill `<template>` hot-swap, `31/31` self-documenting `DQF.catalog()` bricks, and `0` listener/style leaks)
+  - `dqf_music_lab.html` (`811,543 B`, 6-tab 4-part modular Zero-Float `48 kHz` Stereo `int24` Harmonic Lattice, 8-Keystone Vernier Drum, `L_rad` Groove & `0xR5` Wire Healer, `AMMANN_239` Rhombic Drum, `7,801`-Stem Rosetta Motif Score & 3-Tier Recursive `Phrase < Chord Progression < Full Song` Studio)
+  - `an01_z2_dsp_datapath.html` (`148,519 B`)
+  - `an02_z2_rollback_physics.html` (`220,562 B`)
+  - `an03_z2_special_form_primes.html` (`288,473 B`)
+  - `rosetta_solver.html` (`996,340 B`, 5-tab 4-part modular cartridge + `28/28` self-documenting SISO bricks + `host.*` / `ui.lens` + 10-profile fluent Domain & Genre Prose Re-Skinner + Tab 5 `@dqf/agent-link` `0xDB` Inter-Agent SISO Bus + Tab 4 `@dqf/problem-solver` + `DQF.registerApp` `#@(0,0)` datum + `@dqf/ui-studio` v2 `45 px` command bar, `Focus/Studio/Bench` `Alt+1/2/3`, `68` `#N` pins `Alt+N`, `Ctrl+K` command bar + 7-skin `Alt+S` + `#5B91` 6-Subset Master Atlas)
+  - `dqf_ui_playground.html` (`501,324 B`, 4-part modular UI Playground & Live `workbench.css` Zero-Float Token Tuner + `20/20` self-documenting SISO bricks + `390/768/1380 px` stage simulator + integer contrast & bounding-box auditor + zero-float 24-bit WAV tactile click audio)
   - `dqf_kinematic_trainer.html`, `dqf_spin_bond_scope.html`, `dqf_orbital_planner.html` (companion mobile sandboxes synced so cross-app mobile links resolve cleanly)
   - `dqf_molecular_workbench.html` (`369,897 B`, inline 113-entry `#dqfEmbeddedMasterCsv` offline `file://` boot)
   - `rosetta_solver_v4_2_narrative.html` (`336,166 B`, `CORE+UI STRICT` `0` CSS/JS float violations)
@@ -34,6 +34,12 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ---
 
 ## Session Log
+
+### 2026-12-19 (Late Night 6) — SHA-256 Google Drive Delta-Sync (PC & Cloud) + Self-Contained SISO Brick & Cartridge Pinouts (`DQF.describe` / `DQF.catalog`)
+- **Automated SHA-256 Delta-Sync to `DQF - Mobile HTML` on Both Desktop PC & Mobile Cloud (`tools/sync_drive_html.py`, `AGENTS.md`, `GEMINI.md`):**
+  - Added `.cache/drive_sync_hashes.json` SHA-256 delta tracking to `tools/sync_drive_html.py` so `python tools/build_standalone.py` automatically updates every changed `.html` deliverable in-place in `1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP` while skipping unchanged `.html` files in `0 ms`, and codified the mandatory PC + Mobile HTML sync rule in `AGENTS.md` Rule 6 and `GEMINI.md` Section 4.
+- **Embedded Self-Contained Datasheet Pinouts Inside All 30 Core SISO Bricks & 3 Modular App Cartridges (`src/siso_bus.js`, `src/*.js`, `tools/inspect_siso_catalog.js`):**
+  - Added `DQF.describe(id)` and `DQF.catalog()` onto `src/siso_bus.js`, merging each brick/cartridge's self-contained `doc: { summary, in, out }` pinout with its live auto-introspected `kind`, `requires`, `optional`, and `.ops` keys, added CLI inspector `node tools/inspect_siso_catalog.js`, and enforced 100% self-documentation in `tests/verify_siso_bricks.js` and `tests/verify_ui_cdp.js` so zero separate global catalog can ever drift.
 
 ### 2026-12-19 (Late Night 5) — 3-Tier Recursive `Phrase < Chord Progression < Full Song` Engine (`dqf.chord_progression` + `dqf.orbital_song`)
 - **Discovered & Built `dqf.chord_progression` (`src/music_lattice.js`, `30/30` Core SISO Bricks PASS, `SISO-Seams == 0`):**

@@ -319,6 +319,11 @@
       id: "z2.p0_quadrature",
       requires: [],
       optional: ["zint.uleb128"],
+      doc: {
+        summary: "Exact Z[sqrt(2)] quadratic-integer ALU, P0 wire-swap codec, cmpZ2 & L01 4-tap unity splitter.",
+        in: "[2*k, b] even-a integer pair in Z[sqrt(2)]",
+        out: "[b, k] P0 /(0,1) reduced pair (decode -> *(0,1) [2*b, a])"
+      },
       datum: function () { return [0, 0]; },
       create: function (ports) {
         zintPortResolver = ports.optional;
@@ -347,6 +352,11 @@
     var pellBrick = DQF.defineBrick({
       id: "z2.p6_pell_unit",
       requires: ["z2.p0_quadrature"],
+      doc: {
+        summary: "Bijective fundamental Pell / silver-unit Z[sqrt(2)] multiplier (*(-1,1) <-> *(1,1)).",
+        in: "[a, b] integer pair in Z[sqrt(2)]",
+        out: "[2*b - a, a - b] inverse unit product (decode -> [a + 2*b, a + b])"
+      },
       datum: function () { return [0, 0]; },
       create: function () {
         return {

@@ -253,6 +253,11 @@
 
     var radix5Brick = {
       id: "wire.radix5_48",
+      doc: {
+        summary: "Self-healing 48-bit 0xR5 FermatECC16 wire framer (radix5 <=13 hops, direct15, 4-quadrant signed_gap).",
+        in: "[a, b] integer pair in Z[sqrt(2)]",
+        out: "'0xR5XXXXXXXXXXXX' 48-bit hex frame with O(1) 48/48 single-bit fault repair"
+      },
       L02_DIRECT_OFFSET: L02_DIRECT_OFFSET,
       DIRECT15_MAX_A: DIRECT15_MAX_A,
       DIRECT15_MAX_B: DIRECT15_MAX_B,
@@ -1730,6 +1735,11 @@
     // Bijective SISO Wire Brick: encode(text) -> 0xD8 wire hex, decode(wireHex) -> exact text
     var wireBrick = {
       id: "dqf.wire_ecc",
+      doc: {
+        summary: "5-rail Rosetta wire codec (0xD8-K, 0xD8-B, 0xD8, 0xD7, 0xD6), 1-bit Chiral16 healer & ZLQ-12 packet linter.",
+        in: "source text string (bilingual LZ62, kinematic noun-verb, or bare prose)",
+        out: "self-healing 0xD6..0xD8 hex wire & zero-letter ZLQ-12 symbolic packet"
+      },
       ROS_PRIMITIVES: ROS_PRIMITIVES,
       bytesToHex: bytesToHex,
       hexToBytes: hexToBytes,

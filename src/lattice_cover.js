@@ -497,6 +497,11 @@
 
     var coverBrick = {
       id: "dqf.lattice_cover",
+      doc: {
+        summary: "Minkowski Z[sqrt(2)] bilinear coupling evaluator & minimal k<=4 gate-cover coalition solver.",
+        in: "{ targetMask, candidates: [{ id, a, b, mask }] }",
+        out: "canonical minimal coalition cover descriptor & disjunctive gate-rail score"
+      },
       KEYSTONE_PRIMES: KEYSTONE_PRIMES,
       factorKeystones: factorKeystones,
       scoreGatesBps: scoreGatesBps,

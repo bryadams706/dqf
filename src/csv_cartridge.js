@@ -597,6 +597,11 @@
 
     var csvBrick = {
       id: "dqf.csv_cartridge",
+      doc: {
+        summary: "Bijective RFC-4180 #META/#AXIS/#GATE/#ENV/#INTERF table codec with two-way Wire48 row self-healing.",
+        in: "{ directives, headers, rows } structured cartridge table",
+        out: "Chiral16-verified RFC-4180 CSV/TSV text with 48-bit Wire48 row seals"
+      },
       encode: encodeCartridge,
       decode: decodeCartridge,
       verify: function () {

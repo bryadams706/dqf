@@ -1,10 +1,11 @@
 # Exact Integer Register & Reversible State-Machine Architecture — Documentation Hub
 *Technical / DQF Spec: Discrete Quadrature Framework (DQF) — Canonical `v12.46` Documentation Suite*
 
-**Specification Kernel:** [DQF - Rosetta.txt](file:///g:/My%20Drive/DQF%20-%20WORKING/docs/DQF%20-%20Rosetta.txt) (`_dqf 6.2`, `L01..L12` + `EXT`, `S08..S39`)  
-**Live Runtime Baseline:** Zero-`BigInt`, Zero-Float Modular & Standalone Suite `v12.46` (`WasmALU` + `NafRho`, `dqf6_core.py`, `dqf_ladder_headless.py`)  
-**Patent Attribution:** **Patent Pending — USPTO Provisional Patent Application No. `64/109,394`** (*Non-Volatile Spintronic Architecture*, filed July 10, 2026)  
-**Historical Pre-`v12.37` Archive:** [archive/docs_pre_v1237/](file:///g:/My%20Drive/DQF%20-%20WORKING/archive/docs_pre_v1237/) ([ARCHIVE_MANIFEST.md](file:///g:/My%20Drive/DQF%20-%20WORKING/archive/docs_pre_v1237/ARCHIVE_MANIFEST.md))
+**Specification Kernel:** [DQF - Rosetta.txt](./DQF%20-%20Rosetta.txt) (`_dqf 6.2`, `L01..L12` + `EXT`, `S08..S39`)  
+**Live Self-Contained SISO Brick & Cartridge Pinouts:** Embedded inside each `src/*.js` brick (`doc: { summary, in, out }`); query live via `node tools/inspect_siso_catalog.js` or `DQF.catalog()` / `DQF.describe(portId)`  
+**Native Operator & Zero-Float Design Contract:** [DQF_DESIGN_PRINCIPLES.md](./DQF_DESIGN_PRINCIPLES.md)  
+**Live Runtime Baseline:** Zero-`BigInt`, Zero-Float Modular SISO Suite (`src/*.js` -> `web/dqf_core.js`, `AN-01..AN-03`, `dqf_deck.html`, `WasmALU` + `NafRho`)  
+**Patent Attribution:** **Patent Pending — USPTO Provisional Patent Application No. `64/109,394`** (*Non-Volatile Spintronic Architecture*, filed July 10, 2026)
 
 ---
 

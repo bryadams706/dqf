@@ -31,6 +31,15 @@
       return Object.freeze ? Object.freeze(obj) : obj;
     }
 
+    function normalizeDoc(rawDoc) {
+      var d = (rawDoc && typeof rawDoc === "object") ? rawDoc : Object.create(null);
+      return freezeShallow({
+        summary: typeof d.summary === "string" ? d.summary : "",
+        in: typeof d.in === "string" ? d.in : "",
+        out: typeof d.out === "string" ? d.out : ""
+      });
+    }
+
     function deepEq(a, b) {
       if (a === b) return true;
       if (!a || !b) return false;
@@ -86,6 +95,7 @@
         stepFwd: isStepper ? brick.stepFwd : null,
         stepRev: isStepper ? brick.stepRev : null,
         ops: freezeShallow(opsCopy),
+        doc: normalizeDoc(brick.doc),
         verify: brick.verify
       });
       facadeCache[brick.id] = facade;
@@ -170,6 +180,9 @@
       built.id = spec.id;
       built.requires = hardList;
       built.optional = optList;
+      if (spec.doc && !built.doc) {
+        built.doc = spec.doc;
+      }
       if (typeof spec.datum === "function" && typeof built.datum !== "function") {
         built.datum = spec.datum;
       }
@@ -272,8 +285,17 @@
         return true;
       }
 
+      var stageNames = [];
+      for (var sn = 0; sn < stages.length; sn++) stageNames.push(stages[sn].id || ("stage_" + sn));
+      var firstDoc = normalizeDoc(stages[0].doc);
+      var lastDoc = normalizeDoc(stages[stages.length - 1].doc);
       return assertSisoBrick({
         id: pipeId,
+        doc: {
+          summary: "Composite SISO codec pipeline (" + stageNames.join(" -> ") + ").",
+          in: firstDoc.in || "stage_0 input",
+          out: lastDoc.out || "final wire output"
+        },
         stages: stages.slice(),
         encode: encode,
         decode: decode,
@@ -308,6 +330,11 @@
       }
       var stepperChain = {
         id: chainId,
+        doc: {
+          summary: "Guarded Tick-3 (135 deg) SISO stepper chain (" + portIds.join(" -> ") + ").",
+          in: stages[0].doc.in || "seed state",
+          out: "{ state, receipt } reversible bundle"
+        },
         stages: stages.slice(),
         datum: stages[0].datum,
         stepFwd: function (seed) {
@@ -471,6 +498,7 @@
       var app = {
         id: spec.id,
         title: String(spec.title || spec.id),
+        doc: normalizeDoc(spec.doc),
         state: spec.datum(),
         actions: spec.actions || Object.create(null),
         datum: spec.datum,
@@ -569,6 +597,53 @@
       return app;
     }
 
+    function describe(id) {
+      if (bricks[id]) {
+        var fac = makeFrozenPortFacade(bricks[id]);
+        var node = portGraph[id] || { hard: [], opt: [] };
+        return freezeShallow({
+          id: id,
+          type: "brick",
+          kind: fac.kind,
+          requires: freezeShallow(node.hard.slice()),
+          optional: freezeShallow(node.opt.slice()),
+          ops: freezeShallow(Object.keys(fac.ops)),
+          doc: fac.doc
+        });
+      }
+      if (apps[id]) {
+        var a = apps[id];
+        return freezeShallow({
+          id: id,
+          type: "app",
+          title: a.title,
+          actions: freezeShallow(Object.keys(a.actions || {})),
+          doc: a.doc || normalizeDoc(null)
+        });
+      }
+      if (dataPacks[id]) {
+        var dp = dataPacks[id];
+        return freezeShallow({
+          id: id,
+          type: "data",
+          tag16: dp.tag16,
+          rawB: dp.rawB,
+          packB: dp.packB
+        });
+      }
+      return null;
+    }
+
+    function catalog() {
+      var bList = [];
+      var aList = [];
+      var dList = [];
+      for (var i = 0; i < brickOrder.length; i++) bList.push(describe(brickOrder[i]));
+      for (var j = 0; j < appOrder.length; j++) aList.push(describe(appOrder[j]));
+      for (var k = 0; k < dataOrder.length; k++) dList.push(describe(dataOrder[k]));
+      return { bricks: bList, apps: aList, data: dList };
+    }
+
     DQF.bricks = bricks;
     DQF.brickOrder = brickOrder;
     DQF.data = dataPacks;
@@ -588,6 +663,8 @@
     DQF.setLegacyAlias = setLegacyAlias;
     DQF.chainPorts = chainPorts;
     DQF.wiringGraph = wiringGraph;
+    DQF.describe = describe;
+    DQF.catalog = catalog;
     DQF.registerData = registerData;
     DQF.getData = getData;
     DQF.registerApp = registerApp;
