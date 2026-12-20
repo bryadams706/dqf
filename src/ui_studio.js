@@ -238,8 +238,62 @@
       return tag === "input" || tag === "textarea" || tag === "select" || Boolean(el && el.isContentEditable);
     }
 
+    // ---- 0. Strict Option-Key Whitelisting & Live Mount Integrity Guard (AUD-01) ----
+    function assertKnownKeys(fnName, opts, allowedList) {
+      if (!opts || typeof opts !== "object") return;
+      var keys = Object.keys(opts);
+      for (var i = 0; i < keys.length; i++) {
+        var k = keys[i];
+        if (allowedList.indexOf(k) < 0) {
+          throw new Error("DQF.ui." + fnName + ": unknown option key '" + k + "' (allowed: " + allowedList.join(", ") + ").");
+        }
+      }
+    }
+
+    function auditMount(optRoot) {
+      if (typeof document === "undefined" || !document.querySelectorAll) {
+        return { ok: true, headless: true, faults: [], docCount: 0, boundDocCount: 0, legacyTierCount: 0 };
+      }
+      var scope = (optRoot && typeof optRoot.querySelectorAll === "function") ? optRoot : document;
+      var faults = [];
+      var docNodes = scope.querySelectorAll("[data-doc]");
+      var boundDocs = 0;
+      for (var i = 0; i < docNodes.length; i++) {
+        if (docNodes[i].getAttribute("data-dqf-grip-bound") === "1") {
+          boundDocs++;
+        } else {
+          faults.push("UNBOUND_DATA_DOC:" + (docNodes[i].getAttribute("data-doc") || "?"));
+        }
+      }
+      var legacyTiers = scope.querySelectorAll(".studio-only, .bench-only");
+      if (legacyTiers.length > 0) {
+        faults.push("LEGACY_VIEW_TIER_CLASS:" + legacyTiers.length);
+      }
+      var skinSel = scope.querySelector("[id='hdrSkinSelect']") || document.querySelector("[id='hdrSkinSelect']");
+      var skinTerms = scope.querySelectorAll("[data-dqf-term], [data-dqf-op]");
+      if (skinSel && skinTerms.length > 0 && (!skinSel.options || skinSel.options.length < 2)) {
+        faults.push("UNBOUND_SKIN_SELECT");
+      }
+      return {
+        ok: faults.length === 0,
+        faults: faults,
+        docCount: docNodes.length,
+        boundDocCount: boundDocs,
+        legacyTierCount: legacyTiers.length
+      };
+    }
+
+    var KEYS_INIT_THEME = ["buttonEl", "defaultTheme", "enableShortcuts", "formatLabel", "onChange", "shortcutKey", "storageKey"];
+    var KEYS_MOUNT_ECC = ["byteBoxes", "containerEl", "emptyMessage", "enableKeys", "getFallbackHex", "getHex", "healBtn", "healFn", "initialHex", "isActive", "maxBytes", "nextBtn", "onUpdate", "prevBtn", "setHex"];
+    var KEYS_ORBIT_VP = ["canvasEl", "centerOffsetY", "enableKeys", "initialPitch", "initialYaw", "isActive", "maxPitch", "minPitch", "onDraw", "pitchStepKey", "yawStepKey"];
+    var KEYS_PRELOAD_GAUGE = ["ceilingBps", "containerEl", "title"];
+    var KEYS_INIT_VIEWS = ["buttons", "defaultView", "enableShortcuts", "onChange", "storageKey"];
+    var KEYS_INIT_PIN = ["buttonEl", "enableShortcuts", "initialOpen", "onChange", "rootEl", "viewCtrl"];
+    var KEYS_INIT_SHORTCUTS = ["commands", "enableSlash", "onExecute", "paletteBtnEl", "pinCtrl", "shortcutsTableBodyEl", "viewCtrl"];
+
     // ---- 1. Shared Theme Controller (Obsidian / Paper, Alt+M, localStorage) ----
     function initTheme(opts) {
+      assertKnownKeys("initTheme", opts, KEYS_INIT_THEME);
       var cfg = opts || {};
       var storageKey = cfg.storageKey || "dqf_workbench_theme_v1";
       var defaultTheme = cfg.defaultTheme === "paper" ? "paper" : "obsidian";
@@ -342,6 +396,7 @@
     }
 
     function mountEccStrip(opts) {
+      assertKnownKeys("mountEccStrip", opts, KEYS_MOUNT_ECC);
       var cfg = opts || {};
       var maxBytes = Math.max(1, Math.trunc(cfg.maxBytes || 24));
       var byteBoxes = Boolean(cfg.byteBoxes);
@@ -583,6 +638,7 @@
 
     // ---- 3. Zero-Trig HELIX_SIN_Q64 3D Pointer-Drag & Arrow-Key Orbit Viewport ----
     function createOrbitViewport(opts) {
+      assertKnownKeys("createOrbitViewport", opts, KEYS_ORBIT_VP);
       var cfg = opts || {};
       var minPitch = cfg.minPitch !== undefined ? Math.trunc(cfg.minPitch) : -56;
       var maxPitch = cfg.maxPitch !== undefined ? Math.trunc(cfg.maxPitch) : 56;
@@ -733,6 +789,7 @@
 
     // ---- 4. Standardized S20 8-Tap FIR & 4142 bps / 135 deg Preload Gauge ----
     function mountPreloadGauge(opts) {
+      assertKnownKeys("mountPreloadGauge", opts, KEYS_PRELOAD_GAUGE);
       var cfg = opts || {};
       var ceilingBps = Math.max(100, Math.trunc(cfg.ceilingBps || 4142));
       var titleText = cfg.title || "S20 8-TAP FIR & 4142 BPS PRELOAD";
@@ -895,6 +952,7 @@
     }
 
     function initViews(opts) {
+      assertKnownKeys("initViews", opts, KEYS_INIT_VIEWS);
       var cfg = opts || {};
       var storageKey = cfg.storageKey !== undefined ? String(cfg.storageKey) : "dqf_workbench_view_v1";
       var autoDefault = "studio";
@@ -1108,6 +1166,7 @@
     }
 
     function initPinOverlay(opts) {
+      assertKnownKeys("initPinOverlay", opts, KEYS_INIT_PIN);
       var cfg = opts || {};
       var open = Boolean(cfg.initialOpen);
       var layerEl = null;
@@ -1278,6 +1337,7 @@
     }
 
     function initShortcuts(opts) {
+      assertKnownKeys("initShortcuts", opts, KEYS_INIT_SHORTCUTS);
       var cfg = opts || {};
       var customCommands = Array.isArray(cfg.commands) ? cfg.commands.slice() : [];
       var chordBuf = "";
@@ -2218,6 +2278,9 @@
         if (scoreFuzzyInt("elec", "Skin: Electrical") <= scoreFuzzyInt("elec", "Verify All Bricks")) return false;
         if (scoreFuzzyInt("#21", "#21 Source Text") < 500 || scoreFuzzyInt("zzz", "Source Text") !== 0) return false;
         if (padPin2("7") !== "07" || pinZoneFromNum(7) !== 0 || pinZoneFromNum(22) !== 1 || pinZoneFromNum(44) !== 2 || pinZoneFromNum(64) !== 3) return false;
+        var caughtBadOpt = false;
+        try { initTheme({ buttonId: "legacy_drift_test" }); } catch (_) { caughtBadOpt = true; }
+        if (!caughtBadOpt) return false;
         return true;
       }
     };
@@ -2319,7 +2382,9 @@
       initShortcuts: initShortcuts,
       bindDualLabels: bindDualLabels,
       initSelfDocSpring: initSelfDocSpring,
-      beginMountScope: beginMountScope
+      beginMountScope: beginMountScope,
+      assertKnownKeys: assertKnownKeys,
+      auditMount: auditMount
     };
 
     if (typeof DQF.registerBrick === "function") {

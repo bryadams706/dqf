@@ -391,6 +391,24 @@
 
     var activePcmSources = [];
     var pcmGeneration = 0;
+    var pcmAudioBufCache = Object.create(null);
+    var pcmAudioBufKeys = [];
+
+    function fingerprintPcmInt24(lArr, rArr, srIn) {
+      var sr = Math.max(8000, Math.trunc(srIn || DEFAULT_SR));
+      var n = lArr ? lArr.length : 0;
+      var r = (rArr && rArr.length === n) ? rArr : lArr;
+      var r65 = (sr + n) % 65537;
+      var r257 = (sr ^ n) % 257;
+      var stride = Math.max(1, Math.trunc(n / 128));
+      for (var i = 0; i < n; i += stride) {
+        var vL = (clampInt24(lArr[i]) + 8388608) >>> 0;
+        var vR = (clampInt24(r[i]) + 8388608) >>> 0;
+        r65 = (r65 * 131 + (vL & 65535) + ((vR & 255) << 8)) % 65537;
+        r257 = (r257 * 131 + (vL >>> 16) + (vR & 255)) % 257;
+      }
+      return sr + ":" + n + ":" + r65 + ":" + r257;
+    }
 
     function stopAllInt24() {
       pcmGeneration = (pcmGeneration + 1) >>> 0;
@@ -403,17 +421,19 @@
 
     function playInt24HardwareEdge(leftSamples, rightSamples, sampleRateIn, optOnStartFn) {
       var AC = (typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext)) || null;
-      if (!AC) return false;
+      if (!AC || !leftSamples || !leftSamples.length) return false;
       if (!sharedAudioCtx) {
         try { sharedAudioCtx = new AC(); } catch (_) { return false; }
       }
       if (sharedAudioCtx.state === "suspended") sharedAudioCtx.resume();
-      var myGen = pcmGeneration;
-      var packed = encodeWav24StereoBytes(leftSamples, rightSamples, sampleRateIn);
-      sharedAudioCtx.decodeAudioData(packed.buffer, function (decoded) {
-        if (myGen !== pcmGeneration) return;
+      var sr = Math.max(8000, Math.trunc(sampleRateIn || DEFAULT_SR));
+      var rArr = (rightSamples && rightSamples.length === leftSamples.length) ? rightSamples : leftSamples;
+      var canCache = leftSamples.length <= 96000;
+      var cacheKey = canCache ? fingerprintPcmInt24(leftSamples, rArr, sr) : "";
+
+      function startDecodedBuffer(audioBuf) {
         var src = sharedAudioCtx.createBufferSource();
-        src.buffer = decoded;
+        src.buffer = audioBuf;
         src.connect(sharedAudioCtx.destination);
         activePcmSources.push(src);
         src.onended = function () {
@@ -422,6 +442,25 @@
         };
         src.start();
         if (typeof optOnStartFn === "function") optOnStartFn(Date.now());
+      }
+
+      if (canCache && pcmAudioBufCache[cacheKey]) {
+        startDecodedBuffer(pcmAudioBufCache[cacheKey]);
+        return true;
+      }
+      var myGen = pcmGeneration;
+      var packed = encodeWav24StereoBytes(leftSamples, rArr, sr);
+      sharedAudioCtx.decodeAudioData(packed.buffer, function (decoded) {
+        if (canCache && !pcmAudioBufCache[cacheKey]) {
+          if (pcmAudioBufKeys.length >= 48) {
+            var evicted = pcmAudioBufKeys.shift();
+            delete pcmAudioBufCache[evicted];
+          }
+          pcmAudioBufKeys.push(cacheKey);
+          pcmAudioBufCache[cacheKey] = decoded;
+        }
+        if (myGen !== pcmGeneration) return;
+        startDecodedBuffer(decoded);
       });
       return true;
     }
@@ -473,12 +512,16 @@
             clampInt24: clampInt24,
             encodeWav24Bytes: encodeWav24StereoBytes,
             decodeWav24Bytes: decodeWav24StereoBytes,
+            fingerprintPcm: fingerprintPcmInt24,
             playInt24: playInt24HardwareEdge,
             stopAll: stopAllInt24
           },
           verify: function () {
             var blkL = new Int32Array([0, 414200, -8388607, 8388607]);
             var blkR = new Int32Array([-171600, 0, 8388607, -8388607]);
+            var fp1 = fingerprintPcmInt24(blkL, blkR, 48000);
+            var fp2 = fingerprintPcmInt24(blkR, blkL, 48000);
+            if (!fp1 || fp1 === fp2) return false;
             var fwd = pcmBrick.stepFwd({ cursor: 128, sampleRate: 48000, left: blkL, right: blkR });
             if (fwd.state.cursor !== 132 || fwd.state.peakInt24 !== 8388607) return false;
             var rev = pcmBrick.stepRev(fwd);

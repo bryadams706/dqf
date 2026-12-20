@@ -224,7 +224,7 @@ async function verifySinglePage(cdp, htmlPath) {
     }
     const notes = [String(bootInfo.verifyNote)];
 
-    // Action-first <= 48 px command bar & #N pinMap check
+    // Action-first <= 48 px command bar, #N pinMap & AUD-01 live auditMount check
     const cmdGeom = await evalJson(
       cdp,
       sid,
@@ -233,12 +233,16 @@ async function verifySinglePage(cdp, htmlPath) {
         "if (!hdr) return { present: false };" +
         "const h = Math.round(hdr.getBoundingClientRect().height);" +
         "const pins = (window.DQF && window.DQF.ui && typeof window.DQF.ui.pinMap === 'function') ? window.DQF.ui.pinMap().length : 0;" +
-        "return { present: true, heightPx: h, pinCount: pins, view: document.body.getAttribute('data-dqf-view') || '' };" +
+        "const mAud = (window.DQF && window.DQF.ui && typeof window.DQF.ui.auditMount === 'function') ? window.DQF.ui.auditMount(document) : { ok: true, faults: [] };" +
+        "return { present: true, heightPx: h, pinCount: pins, view: document.body.getAttribute('data-dqf-view') || '', mountOk: mAud.ok, mountFaults: mAud.faults };" +
       "})()"
     );
     if (cmdGeom && cmdGeom.present) {
       if (cmdGeom.heightPx > 50) {
         throw new Error("Action-first header.cmd-bar exceeded 48 px ceiling (" + cmdGeom.heightPx + " px)");
+      }
+      if (!cmdGeom.mountOk) {
+        throw new Error("DQF.ui.auditMount failed: " + (cmdGeom.mountFaults || []).join(", "));
       }
       notes.push("cmd-bar=" + cmdGeom.heightPx + "px/" + cmdGeom.view + "/" + cmdGeom.pinCount + "pins");
     }
@@ -415,11 +419,11 @@ async function verifySinglePage(cdp, htmlPath) {
       notes.push("Tuner=0Floats+ECC+Datum");
     }
 
-    // DQF Music Lab 2.2 Galois Dual button, Tab-3 0xR5 wire fault+heal, Tab-5 Rosetta ZLQ-12 & Tab-6 Orbital Song check
+    // DQF Music Lab 2.3 Galois Dual, Tab-3 0xR5 healer, Tab-5 Rosetta ZLQ-12 + 0xD7 healer, Tab-1 Radar, Microtonal MIDI & Off-Thread Worker Song check
     const musicLabCheck = await evalJson(
       cdp,
       sid,
-      "(() => {" +
+      "(async () => {" +
         "const conjBtn = document.getElementById('btnLatConj');" +
         "if (!conjBtn || !document.getElementById('songCardsGrid')) return { present: false };" +
         "const app = window.DQF && window.DQF.activeApp;" +
@@ -446,22 +450,41 @@ async function verifySinglePage(cdp, htmlPath) {
         "document.getElementById('selSongDur').value = '15';" +
         "document.getElementById('selSongDur').dispatchEvent(new Event('change'));" +
         "document.getElementById('btnSongPlay').click();" +
+        "for (let w = 0; w < 40; w++) {" +
+          "const curTxt = document.getElementById('songRenderTimeBadge').textContent || '';" +
+          "if (curTxt.indexOf('Synthesized in') >= 0) break;" +
+          "await new Promise((r) => setTimeout(r, 40));" +
+        "}" +
         "const songBadge = document.getElementById('songRenderTimeBadge').textContent || '';" +
         "const songZ12 = document.getElementById('songZ12Pre').textContent || '';" +
         "const songZ12Ok = !/[A-Za-z]/.test(songZ12) && songZ12.indexOf('(2,-1)\\\\') >= 0;" +
+        "const radarChipCnt = document.querySelectorAll('#latRadarChips button.radar-chip').length;" +
+        "const d7Next = document.getElementById('btnRosD7Next');" +
+        "const d7Heal = document.getElementById('btnRosD7Heal');" +
+        "if (d7Next) d7Next.click();" +
+        "const d7FaultTxt = (document.getElementById('rosD7StatusBadge') && document.getElementById('rosD7StatusBadge').textContent) || '';" +
+        "if (d7Heal) d7Heal.click();" +
+        "const d7CleanTxt = (document.getElementById('rosD7StatusBadge') && document.getElementById('rosD7StatusBadge').textContent) || '';" +
+        "const midiOk = Boolean(window.DQF && window.DQF.bricks && window.DQF.bricks['dqf.midi_ji'] && window.DQF.bricks['dqf.midi_ji'].verify());" +
+        "const themeBtn = document.getElementById('btnToggleThemeQuick');" +
+        "const wasPaper = document.body.classList.contains('theme-paper');" +
+        "if (themeBtn) themeBtn.click();" +
+        "const themeToggled = document.body.classList.contains('theme-paper') !== wasPaper;" +
+        "if (themeBtn) themeBtn.click();" +
         "document.getElementById('btnStopAll').click();" +
         "return {" +
           "present: true," +
           "ok: beforeRat.indexOf('3 : 2') >= 0 && afterRat.indexOf('4 : 3 (U)') >= 0 && " +
               "faultBadge.indexOf('FAULT') >= 0 && healBadge.indexOf('VALID') >= 0 && " +
-              "z12NoAlpha && progPillCount >= 2 && progSummaryOk && songBadge.indexOf('Synthesized in') >= 0 && songZ12Ok," +
-          "reason: 'rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok" +
+              "z12NoAlpha && progPillCount >= 2 && progSummaryOk && songBadge.indexOf('Synthesized in') >= 0 && songZ12Ok && " +
+              "radarChipCnt >= 2 && d7FaultTxt.indexOf('FAULT') >= 0 && d7CleanTxt.indexOf('CLEAN') >= 0 && midiOk && themeToggled," +
+          "reason: 'rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok + ',radar=' + radarChipCnt + ',d7=' + d7FaultTxt + '->' + d7CleanTxt + ',midi=' + midiOk + ',theme=' + themeToggled" +
         "};" +
       "})()"
     );
     if (musicLabCheck && musicLabCheck.present) {
-      if (!musicLabCheck.ok) throw new Error("DQF Music Lab 2.2 check failed (" + (musicLabCheck.reason || "DOM mismatch") + ")");
-      notes.push("Music2.2=Galois+0xR5+Z12+Prog+Song");
+      if (!musicLabCheck.ok) throw new Error("DQF Music Lab 2.3 check failed (" + (musicLabCheck.reason || "DOM mismatch") + ")");
+      notes.push("Music2.3=Galois+0xR5+0xD7+Radar+MIDI+Worker+Song");
     }
 
     // Unified SISO Cartridge Deck (3-cartridge <template> hot-swap + beginMountScope zero-leak check)
@@ -480,6 +503,7 @@ async function verifySinglePage(cdp, htmlPath) {
         "const hasMusGrid = Boolean(document.getElementById('latPadGrid'));" +
         "document.getElementById('btnLatConj').click();" +
         "const musDualOk = (document.getElementById('latRatio').textContent || '').indexOf('4 : 3 (U)') >= 0;" +
+        "const musMountOk = window.DQF.ui.auditMount(stage).ok;" +
         "const musVerify = window.__DQF_APP_VERIFY__();" +
         "pillUi.click();" +
         "const afterUiId = (window.DQF && window.DQF.activeApp && window.DQF.activeApp.id) || '';" +
@@ -487,6 +511,7 @@ async function verifySinglePage(cdp, htmlPath) {
         "const noRosInput = !document.getElementById('txInput') && !document.getElementById('latPadGrid');" +
         "const touchBtn = document.querySelector('#feelPresetBar button[data-feel=\"touch\"]');" +
         "if (touchBtn) touchBtn.click();" +
+        "const uiMountOk = window.DQF.ui.auditMount(stage).ok;" +
         "const uiVerify = window.__DQF_APP_VERIFY__();" +
         "pillRos.click();" +
         "const afterRosId = (window.DQF && window.DQF.activeApp && window.DQF.activeApp.id) || '';" +
@@ -494,13 +519,14 @@ async function verifySinglePage(cdp, htmlPath) {
         "const noUiPre = !document.getElementById('cssExportPre') && !document.getElementById('latPadGrid');" +
         "const leakedStyles = document.querySelectorAll('#dqfLiveTokenOverrides').length;" +
         "const leakedCmdk = document.querySelectorAll('.dqf-cmdk-backdrop').length;" +
+        "const rosMountOk = window.DQF.ui.auditMount(stage).ok;" +
         "const rosVerify = window.__DQF_APP_VERIFY__();" +
         "return {" +
           "present: true," +
           "ok: Boolean(window.DQF && window.DQF.deckMode) && bootAppId === 'app.rosetta_solver' && " +
-              "afterMusId === 'app.music_lab' && hasMusGrid && musDualOk && Boolean(musVerify && musVerify.allOk) && " +
-              "afterUiId === 'app.ui_playground' && hasUiPre && noRosInput && Boolean(uiVerify && uiVerify.allOk) && " +
-              "afterRosId === 'app.rosetta_solver' && hasRosInput && noUiPre && leakedStyles === 0 && leakedCmdk <= 1 && " +
+              "afterMusId === 'app.music_lab' && hasMusGrid && musDualOk && musMountOk && Boolean(musVerify && musVerify.allOk) && " +
+              "afterUiId === 'app.ui_playground' && hasUiPre && noRosInput && uiMountOk && Boolean(uiVerify && uiVerify.allOk) && " +
+              "afterRosId === 'app.rosetta_solver' && hasRosInput && noUiPre && rosMountOk && leakedStyles === 0 && leakedCmdk <= 1 && " +
               "Boolean(rosVerify && rosVerify.allOk)," +
           "reason: 'boot=' + bootAppId + ',mus=' + afterMusId + '/' + musDualOk + ',ui=' + afterUiId + '/' + hasUiPre + '/' + noRosInput + " +
                   "',ros=' + afterRosId + '/' + hasRosInput + '/' + noUiPre + ',leakStyle=' + leakedStyles + ',leakCmdk=' + leakedCmdk" +
