@@ -846,9 +846,9 @@
           return { quality: "maj", suffix: "", intervals: [[1, 1], [5, 4], [3, 2]] };
         }
 
-        // Fold each chord voice into [tonicT, 2*tonicT) for automatic parsimonious voice-leading,
-        // and fold fundamental sub-bass root into [tonicT/2, tonicT).
-        function buildVoiceLedChordTenths(chordStage, tonicHzIn) {
+        // Fold each chord voice into [tonicT, 2*tonicT) for baseline close position (2-arg),
+        // or search 3^n octave displacements when optPrevVoices is supplied for minimum-movement parsimonious voice-leading.
+        function buildVoiceLedChordTenths(chordStage, tonicHzIn, optPrevVoices) {
           var tonicT = Math.max(400, Math.trunc(tonicHzIn || 264) * 10);
           var halfT = Math.trunc(tonicT / 2);
           var twoT = tonicT * 2;
@@ -868,7 +868,67 @@
             voices.push(f);
           }
           voices.sort(function (x, y) { return x - y; });
-          return { bassTenths: bassT, voiceTenths: voices };
+          if (!Array.isArray(optPrevVoices) || optPrevVoices.length === 0) {
+            return { bassTenths: bassT, voiceTenths: voices };
+          }
+
+          var minF = Math.trunc((tonicT * 5) / 8);
+          var maxF = Math.trunc((tonicT * 11) / 4);
+          var minGap = Math.trunc(tonicT / 11);
+          var maxSpan = Math.trunc((tonicT * 7) / 4);
+          var centerT = Math.trunc((tonicT * 3) / 2);
+          var nV = voices.length;
+          var totalCombos = 1;
+          for (var p = 0; p < nV; p++) totalCombos *= 3;
+
+          var bestVoices = voices;
+          var bestCost = 2147483647;
+          for (var mask = 0; mask < totalCombos; mask++) {
+            var tmp = mask;
+            var cand = [];
+            var inRange = true;
+            for (var vi = 0; vi < nV; vi++) {
+              var dig = tmp % 3;
+              tmp = Math.trunc(tmp / 3);
+              var fv = dig === 0 ? Math.trunc(voices[vi] / 2) : (dig === 1 ? voices[vi] : voices[vi] * 2);
+              if (fv < minF || fv > maxF) { inRange = false; break; }
+              cand.push(fv);
+            }
+            if (!inRange) continue;
+            cand.sort(function (a, b) { return a - b; });
+            if (cand[nV - 1] - cand[0] > maxSpan) continue;
+            var spacingOk = true;
+            var sumV = cand[0];
+            for (var g = 1; g < nV; g++) {
+              if (cand[g] - cand[g - 1] < minGap) { spacingOk = false; break; }
+              sumV += cand[g];
+            }
+            if (!spacingOk) continue;
+            var cost = 0;
+            for (var k = 0; k < nV; k++) {
+              var refV = optPrevVoices[Math.min(k, optPrevVoices.length - 1)];
+              cost += Math.abs(cand[k] - refV);
+            }
+            var meanV = Math.trunc(sumV / nV);
+            cost += Math.trunc(Math.abs(meanV - centerT) / 4);
+            if (cost < bestCost) {
+              bestCost = cost;
+              bestVoices = cand;
+            }
+          }
+          return { bassTenths: bassT, voiceTenths: bestVoices };
+        }
+
+        function voiceLeadSequence(chords, tonicHzIn) {
+          var list = Array.isArray(chords) ? chords : [];
+          var out = [];
+          var prev = null;
+          for (var i = 0; i < list.length; i++) {
+            var vl = buildVoiceLedChordTenths(list[i], tonicHzIn, prev);
+            out.push(vl);
+            prev = vl.voiceTenths;
+          }
+          return out;
         }
 
         function compileChordProgression(pairIn) {
@@ -1012,9 +1072,11 @@
           }
 
           var curP = 0;
+          var prevV = null;
           for (var c = 0; c < progObj.chords.length; c++) {
             var ch = progObj.chords[c];
-            var vl = buildVoiceLedChordTenths(ch, tonicHz);
+            var vl = buildVoiceLedChordTenths(ch, tonicHz, prevV);
+            prevV = vl.voiceTenths;
             var startS = curP * pulseSamples;
             var durMs = ch.pulses * pulseMs + 220;
 
@@ -1061,6 +1123,7 @@
           compileChordProgression: compileChordProgression,
           decodeChordProgression: decodeChordProgression,
           buildVoiceLedChordTenths: buildVoiceLedChordTenths,
+          voiceLeadSequence: voiceLeadSequence,
           renderChordProgressionInt24: renderChordProgressionInt24
         };
 
@@ -1077,7 +1140,8 @@
             var back2 = decodeChordProgression(p2);
             if (back2[0] !== 17 || back2[1] !== 12 || p2.chords[p2.chords.length - 1].roman !== "I") return false;
             var vl = buildVoiceLedChordTenths(p1.chords[0], 264);
-            return vl.voiceTenths.length >= 3 && vl.voiceTenths[0] >= 2640 && vl.voiceTenths[2] < 5280;
+            var seq = voiceLeadSequence(p1.chords, 264);
+            return vl.voiceTenths.length >= 3 && vl.voiceTenths[0] >= 2640 && vl.voiceTenths[2] < 5280 && seq.length === p1.chords.length;
           }
         };
       }
@@ -1522,6 +1586,7 @@
             }
           }
 
+          var prevPadVoices = null;
           for (var i = 0; i < plan.events.length; i++) {
             var ev = plan.events[i];
             var startS = ev.pulse * pulseSamples;
@@ -1531,7 +1596,8 @@
             if (ev.kind === "chord_pad") {
               var chSt = ev.chordStage;
               if (!chSt) continue;
-              var vlPad = progOps.buildVoiceLedChordTenths(chSt, tonicHz);
+              var vlPad = progOps.buildVoiceLedChordTenths(chSt, tonicHz, prevPadVoices);
+              prevPadVoices = vlPad.voiceTenths;
               var padDurMs = ev.durPulses * plan.pulseMs + 160;
               if (playChords) {
                 var padGain = (ev.mvt === 1 || ev.mvt === 2) ? 38 : 30;
@@ -1709,7 +1775,312 @@
       }
     }, install_music_lattice);
 
-    return musicLatticeBrick && chordProgressionBrick && orbitalSongBrick && DQF;
+    // ---- 4. Brick Registration: dqf.midi_ji (Zero-Float 14-Bit Pitch-Bend Microtonal SMF Codec) ----
+    var midiJiBrick = DQF.defineBrick({
+      id: "dqf.midi_ji",
+      requires: ["dqf.music_lattice", "dqf.chord_progression"],
+      legacyAlias: "midiJi",
+      doc: {
+        summary: "Zero-float 14-bit Pitch-Bend Microtonal Just Intonation Standard MIDI File (.mid) SISO codec.",
+        in: "{ bpm, ppq, notes: [{ startTick, durTicks, freqTenths, vel }] }",
+        out: "Uint8Array Format-0 Standard MIDI File with 15 rotating MPE/JI channels & RPN +-2 semitone bend"
+      },
+      datum: function () { return [0, 0]; },
+      create: function (ports) {
+        var mOps = ports["dqf.music_lattice"].ops;
+        var pOps = ports["dqf.chord_progression"].ops;
+        var JI_CHANNELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15];
+
+        function freqTenthsToMidiBend(freqTenthsIn) {
+          var f = Math.max(80, Math.trunc(freqTenthsIn || 2640));
+          var num = f, den = 4400, oct = 0;
+          while (num < den) { num *= 2; oct -= 1; }
+          while (num >= 2 * den) { den *= 2; oct += 1; }
+          var inOct = mOps.centsTenthsFromRatio(num, den);
+          var absTenths = 69000 + oct * 12000 + inOct;
+          var midiNote = Math.max(0, Math.min(127, Math.trunc((absTenths + (absTenths >= 0 ? 500 : -500)) / 1000)));
+          var remTenths = absTenths - midiNote * 1000;
+          var bendDelta = Math.trunc((remTenths * 8192 + (remTenths >= 0 ? 1000 : -1000)) / 2000);
+          var bend14 = Math.max(0, Math.min(16383, 8192 + bendDelta));
+          return { midiNote: midiNote, bend14: bend14, centsTenths: absTenths, remTenths: remTenths };
+        }
+
+        function midiBendToFreqTenths(midiNoteIn, bend14In) {
+          var note = Math.max(0, Math.min(127, Math.trunc(midiNoteIn)));
+          var b14 = Math.max(0, Math.min(16383, Math.trunc(bend14In === undefined ? 8192 : bend14In)));
+          var diff = b14 - 8192;
+          var remTenths = Math.trunc((diff * 2000 + (diff >= 0 ? 4096 : -4096)) / 8192);
+          var rel = note * 1000 + remTenths - 69000;
+          var oct = Math.trunc(rel / 12000);
+          var modC = rel - oct * 12000;
+          if (modC < 0) { modC += 12000; oct -= 1; }
+          var rat = mOps.ratioFromCentsTenths(modC);
+          var num = 4400 * rat[0];
+          var den = rat[1];
+          if (oct > 0) { for (var u = 0; u < oct; u++) num *= 2; }
+          else if (oct < 0) { for (var d = 0; d < -oct; d++) den *= 2; }
+          return Math.trunc((num + Math.trunc(den / 2)) / den);
+        }
+
+        function pushVlq(arr, valIn) {
+          var v = Math.max(0, Math.trunc(valIn));
+          var stack = [v & 127];
+          v = Math.trunc(v / 128);
+          while (v > 0) {
+            stack.push((v & 127) | 128);
+            v = Math.trunc(v / 128);
+          }
+          for (var i = stack.length - 1; i >= 0; i--) arr.push(stack[i]);
+        }
+
+        function readVlq(u8, pos) {
+          var val = 0, p = pos;
+          while (p < u8.length) {
+            var b = u8[p++];
+            val = val * 128 + (b & 127);
+            if ((b & 128) === 0) break;
+          }
+          return [val, p];
+        }
+
+        function encodeMidiJi(specIn) {
+          var spec = specIn || {};
+          var bpm = Math.max(40, Math.min(300, Math.trunc(spec.bpm || 124)));
+          var ppq = Math.max(48, Math.trunc(spec.ppq || 240));
+          var usPerBeat = Math.trunc((60000000 + Math.trunc(bpm / 2)) / bpm);
+          var rawNotes = Array.isArray(spec.notes) ? spec.notes : [];
+
+          var evs = [];
+          for (var ci = 0; ci < JI_CHANNELS.length; ci++) {
+            var ch0 = JI_CHANNELS[ci];
+            evs.push({ tick: 0, prio: 0, bytes: [176 | ch0, 101, 0, 176 | ch0, 100, 0, 176 | ch0, 6, 2, 176 | ch0, 38, 0] });
+          }
+
+          var laneFreeAt = new Int32Array(JI_CHANNELS.length);
+          var rr = 0;
+          var sortedNotes = rawNotes.slice().sort(function (a, b) {
+            return (a.startTick || 0) - (b.startTick || 0);
+          });
+
+          for (var i = 0; i < sortedNotes.length; i++) {
+            var n = sortedNotes[i];
+            var stTick = Math.max(0, Math.trunc(n.startTick || 0));
+            var dur = Math.max(12, Math.trunc(n.durTicks || ppq));
+            var vel = Math.max(1, Math.min(127, Math.trunc(n.vel || 92)));
+            if (n.isDrum) {
+              var dNote = Math.max(35, Math.min(81, Math.trunc(n.drumNote || 38)));
+              evs.push({ tick: stTick, prio: 2, bytes: [144 | 9, dNote, vel] });
+              evs.push({ tick: stTick + dur, prio: 1, bytes: [128 | 9, dNote, 0] });
+              continue;
+            }
+            var mb = (n.midiNote !== undefined && n.bend14 !== undefined)
+              ? { midiNote: Math.trunc(n.midiNote), bend14: Math.trunc(n.bend14) }
+              : freqTenthsToMidiBend(n.freqTenths);
+
+            var chosenIdx = -1;
+            for (var scan = 0; scan < JI_CHANNELS.length; scan++) {
+              var candIdx = (rr + scan) % JI_CHANNELS.length;
+              if (laneFreeAt[candIdx] <= stTick) { chosenIdx = candIdx; break; }
+            }
+            if (chosenIdx < 0) chosenIdx = rr % JI_CHANNELS.length;
+            rr = (chosenIdx + 1) % JI_CHANNELS.length;
+            laneFreeAt[chosenIdx] = stTick + dur;
+            var ch = JI_CHANNELS[chosenIdx];
+            var lsb = mb.bend14 & 127;
+            var msb = (mb.bend14 >>> 7) & 127;
+            evs.push({ tick: stTick, prio: 2, bytes: [224 | ch, lsb, msb, 144 | ch, mb.midiNote, vel] });
+            evs.push({ tick: stTick + dur, prio: 1, bytes: [128 | ch, mb.midiNote, 0] });
+          }
+
+          evs.sort(function (a, b) {
+            if (a.tick !== b.tick) return a.tick - b.tick;
+            return a.prio - b.prio;
+          });
+
+          var trk = [];
+          trk.push(0, 255, 81, 3, (usPerBeat >>> 16) & 255, (usPerBeat >>> 8) & 255, usPerBeat & 255);
+          var curTick = 0;
+          for (var e = 0; e < evs.length; e++) {
+            var delta = evs[e].tick - curTick;
+            curTick = evs[e].tick;
+            var bs = evs[e].bytes;
+            if (bs.length === 6 && (bs[0] & 240) === 224) {
+              pushVlq(trk, delta);
+              trk.push(bs[0], bs[1], bs[2]);
+              pushVlq(trk, 0);
+              trk.push(bs[3], bs[4], bs[5]);
+            } else if (bs.length === 12 && (bs[0] & 240) === 176) {
+              for (var cOff = 0; cOff < 12; cOff += 3) {
+                pushVlq(trk, cOff === 0 ? delta : 0);
+                trk.push(bs[cOff], bs[cOff + 1], bs[cOff + 2]);
+              }
+            } else {
+              pushVlq(trk, delta);
+              for (var k = 0; k < bs.length; k++) trk.push(bs[k]);
+            }
+          }
+          trk.push(0, 255, 47, 0);
+
+          var tLen = trk.length;
+          var out = new Uint8Array(22 + tLen);
+          var hdr = [
+            77, 84, 104, 100, 0, 0, 0, 6, 0, 0, 0, 1, (ppq >>> 8) & 255, ppq & 255,
+            77, 84, 114, 107, (tLen >>> 24) & 255, (tLen >>> 16) & 255, (tLen >>> 8) & 255, tLen & 255
+          ];
+          for (var h = 0; h < 22; h++) out[h] = hdr[h];
+          for (var m = 0; m < tLen; m++) out[22 + m] = trk[m];
+          return out;
+        }
+
+        function decodeMidiJi(u8In) {
+          var u8 = u8In instanceof Uint8Array ? u8In : new Uint8Array(u8In);
+          if (u8.length < 22 || u8[0] !== 77 || u8[1] !== 84 || u8[2] !== 104 || u8[3] !== 100) {
+            throw new Error("dqf.midi_ji: Invalid MThd header.");
+          }
+          var ppq = (u8[12] << 8) | u8[13];
+          var tLen = ((u8[18] << 24) | (u8[19] << 16) | (u8[20] << 8) | u8[21]) >>> 0;
+          var pos = 22;
+          var endPos = Math.min(u8.length, 22 + tLen);
+          var curTick = 0;
+          var bpm = 124;
+          var chBend = new Int32Array(16);
+          for (var c = 0; c < 16; c++) chBend[c] = 8192;
+          var active = Object.create(null);
+          var notes = [];
+
+          while (pos < endPos) {
+            var vRes = readVlq(u8, pos);
+            curTick += vRes[0];
+            pos = vRes[1];
+            if (pos >= endPos) break;
+            var status = u8[pos++];
+            if (status === 255) {
+              var metaType = u8[pos++];
+              var mLenRes = readVlq(u8, pos);
+              var mLen = mLenRes[0];
+              pos = mLenRes[1];
+              if (metaType === 81 && mLen === 3) {
+                var us = (u8[pos] << 16) | (u8[pos + 1] << 8) | u8[pos + 2];
+                if (us > 0) bpm = Math.trunc((60000000 + Math.trunc(us / 2)) / us);
+              }
+              pos += mLen;
+              continue;
+            }
+            var hi = status & 240;
+            var chId = status & 15;
+            if (hi === 224) {
+              var lsb = u8[pos++], msb = u8[pos++];
+              chBend[chId] = ((msb & 127) << 7) | (lsb & 127);
+            } else if (hi === 144 || hi === 128) {
+              var noteNum = u8[pos++], vel = u8[pos++];
+              var key = chId + ":" + noteNum;
+              if (hi === 144 && vel > 0) {
+                active[key] = { startTick: curTick, midiNote: noteNum, vel: vel, channel: chId, bend14: chBend[chId] };
+              } else if (active[key]) {
+                var stObj = active[key];
+                delete active[key];
+                notes.push({
+                  startTick: stObj.startTick,
+                  durTicks: Math.max(1, curTick - stObj.startTick),
+                  midiNote: stObj.midiNote,
+                  bend14: stObj.bend14,
+                  vel: stObj.vel,
+                  channel: stObj.channel,
+                  isDrum: stObj.channel === 9,
+                  freqTenths: stObj.channel === 9 ? 0 : midiBendToFreqTenths(stObj.midiNote, stObj.bend14)
+                });
+              }
+            } else if (hi === 176) {
+              pos += 2;
+            } else if (hi === 192 || hi === 208) {
+              pos += 1;
+            } else {
+              pos += 2;
+            }
+          }
+          notes.sort(function (a, b) {
+            if (a.startTick !== b.startTick) return a.startTick - b.startTick;
+            return a.midiNote - b.midiNote;
+          });
+          return { bpm: bpm, ppq: ppq, notes: notes };
+        }
+
+        function midiSpecFromSongPlan(plan, tonicHz, opts) {
+          var o = opts || {};
+          var tonicT = Math.trunc(tonicHz || 264) * 10;
+          var ppq = 240;
+          var pulseTicks = 120;
+          var notes = [];
+          var prevPadV = null;
+          for (var i = 0; i < plan.events.length; i++) {
+            var ev = plan.events[i];
+            var stT = ev.pulse * pulseTicks;
+            var durT = Math.max(60, ev.durPulses * pulseTicks);
+            if (ev.kind === "chord_pad" && ev.chordStage) {
+              var vl = pOps.buildVoiceLedChordTenths(ev.chordStage, tonicHz, prevPadV);
+              prevPadV = vl.voiceTenths;
+              if (o.chords !== false) {
+                for (var v = 0; v < vl.voiceTenths.length; v++) {
+                  notes.push({ startTick: stT, durTicks: durT, freqTenths: vl.voiceTenths[v], vel: 68 });
+                }
+              }
+              if (o.bass !== false) {
+                notes.push({ startTick: stT, durTicks: durT, freqTenths: vl.bassTenths, vel: 88 });
+              }
+            } else if (ev.kind === "lead" && o.lead !== false) {
+              var ch = ev.chordStage || { rootNum: 1, rootDen: 1 };
+              if (ev.pair[0] !== 0 || ev.pair[1] !== 0) {
+                var rInfo = mOps.pairToRatioInfo(ev.pair[0], ev.pair[1]);
+                var folded = mOps.foldOctaveRatio(rInfo.num * ch.rootNum, rInfo.den * ch.rootDen);
+                var leadF = Math.trunc((tonicT * folded[0]) / folded[1]);
+                if (ev.mvt === 2 || (ev.op >= 1 && ev.op <= 4 && leadF < Math.trunc((tonicT * 5) / 4))) leadF *= 2;
+                while (leadF > tonicT * 3) leadF = Math.trunc(leadF / 2);
+                notes.push({ startTick: stT, durTicks: durT, freqTenths: leadF, vel: 98 });
+              }
+            } else if (ev.kind === "finale") {
+              notes.push({ startTick: stT, durTicks: durT + 240, freqTenths: tonicT, vel: 96 });
+              notes.push({ startTick: stT, durTicks: durT + 240, freqTenths: Math.trunc((tonicT * 3) / 2), vel: 90 });
+              notes.push({ startTick: stT, durTicks: durT + 240, freqTenths: tonicT * 2, vel: 96 });
+            }
+          }
+          return { bpm: plan.bpm, ppq: ppq, notes: notes };
+        }
+
+        return {
+          encode: encodeMidiJi,
+          decode: decodeMidiJi,
+          ops: {
+            freqTenthsToMidiBend: freqTenthsToMidiBend,
+            midiBendToFreqTenths: midiBendToFreqTenths,
+            encodeMidiJi: encodeMidiJi,
+            decodeMidiJi: decodeMidiJi,
+            fromSongPlan: midiSpecFromSongPlan
+          },
+          verify: function () {
+            var sample = {
+              bpm: 120,
+              ppq: 240,
+              notes: [
+                { startTick: 0,   durTicks: 240, freqTenths: 2640, vel: 90 },
+                { startTick: 0,   durTicks: 240, freqTenths: 3300, vel: 86 },
+                { startTick: 0,   durTicks: 240, freqTenths: 3960, vel: 88 },
+                { startTick: 240, durTicks: 240, freqTenths: 4620, vel: 94 }
+              ]
+            };
+            var bytes = encodeMidiJi(sample);
+            var dec = decodeMidiJi(bytes);
+            if (dec.bpm !== 120 || dec.ppq !== 240 || dec.notes.length !== 4) return false;
+            var exp = [2640, 3300, 3960, 4620];
+            for (var i = 0; i < 4; i++) {
+              if (Math.abs(dec.notes[i].freqTenths - exp[i]) > 2) return false;
+            }
+            return true;
+          }
+        };
+      }
+    }, install_music_lattice);
+
+    return musicLatticeBrick && chordProgressionBrick && orbitalSongBrick && midiJiBrick && DQF;
   }
 
   if (root.DQF && typeof root.DQF.use === "function") {

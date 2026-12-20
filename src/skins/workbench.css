@@ -338,7 +338,25 @@ button.dqf-cmdk-item:hover, button.dqf-cmdk-item.is-sel {
   border-radius:12px; padding:8px 12px;
   display:grid; grid-template-columns:230px 1fr 275px; gap:12px; align-items:center;
 }
-@media (max-width:960px) { .telem-strip { grid-template-columns:1fr; } }
+.telem-strip.has-preload { grid-template-columns:220px 1fr 235px 258px; }
+@media (max-width:1160px) {
+  .telem-strip.has-preload { grid-template-columns:220px 1fr 258px; }
+  .telem-preload-col { grid-column:span 3; }
+}
+@media (max-width:960px) {
+  .telem-strip, .telem-strip.has-preload { grid-template-columns:1fr; }
+  .telem-preload-col { grid-column:span 1; }
+}
+.radar-chips { display:flex; flex-wrap:wrap; gap:5px; margin-top:5px; }
+button.radar-chip {
+  background:var(--panel2); border:1px solid var(--border); border-radius:7px;
+  padding:4px 8px; font-size:10px; color:var(--text); display:inline-flex; align-items:center; gap:5px;
+}
+button.radar-chip:hover { border-color:var(--cyan); color:var(--strong); transform:translateY(-1px); }
+button.radar-chip.rc-rho  { border-left:3px solid var(--cyan); }
+button.radar-chip.rc-conj { border-left:3px solid var(--violet); }
+button.radar-chip.rc-b44  { border-left:3px solid var(--amber); }
+tr.active-step { background:#34d39929 !important; }
 .audio-bar {
   display:flex; flex-wrap:wrap; gap:6px; align-items:center;
   background:var(--sub); border:1px solid var(--border); border-radius:10px; padding:5px 8px;

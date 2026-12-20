@@ -190,6 +190,8 @@ def audit_js_source(
     basename = p_obj.name
     is_standalone_html = filepath.lower().endswith((".html", ".htm"))
     is_src_brick = "src" in p_obj.parts and "apps" not in p_obj.parts
+    if "apps" in p_obj.parts or is_standalone_html:
+        active_rules.append(JS_UI_STUDIO_METHOD_RULE)
     if not is_standalone_html and basename not in SISO_SEAM_EXEMPT_NAMES:
         if check_siso_seams or (is_src_brick and "DQF.defineBrick" in cleaned):
             active_rules.extend(SISO_BYPASS_RULES)
@@ -218,6 +220,17 @@ HTML_ID_ATTR_RE = re.compile(r"""\bid\s*=\s*["'](?P<id>[A-Za-z0-9_:-]+)["']""")
 
 JS_DOM_ID_CALL_RE = re.compile(
     r"""(?:\bgetElementById|\$)\s*\(\s*["'](?P<id>[A-Za-z0-9_:-]+)["']\s*\)"""
+)
+
+HTML_LEGACY_VIEW_CLASS_RE = re.compile(
+    r"""\bclass\s*=\s*["'][^"']*(?<![A-Za-z0-9_-])(?P<cls>studio-only|bench-only)(?![A-Za-z0-9_-])[^"']*["']"""
+)
+
+JS_UI_STUDIO_METHOD_RULE = (
+    "NO_UNKNOWN_UI_STUDIO_METHOD",
+    re.compile(
+        r"""\b(?:DQF\.ui|D\.ui|UI)\s*\.\s*(?!HELIX_SIN_Q64\b|sin256\b|cos256\b|project3D\b|polyRing256\b|polyDot\b|stepSpringRecoil\b|fmtPctFromBps\b|escapeCsvCell\b|escapeTsvCell\b|formatDelimitedTable\b|downloadCsv\b|copyTsv\b|bindTableExport\b|registerHeadlessVerify\b|initTheme\b|mountEccStrip\b|createOrbitViewport\b|mountPreloadGauge\b|scoreFuzzyInt\b|initViews\b|initPinOverlay\b|pinMap\b|initShortcuts\b|bindDualLabels\b|initSelfDocSpring\b|beginMountScope\b|assertKnownKeys\b|auditMount\b)[A-Za-z_][A-Za-z0-9_]*\s*\("""
+    ),
 )
 
 _CSS_TOKEN_RE = re.compile(
@@ -286,6 +299,20 @@ def audit_html_source(
                 line_excerpt=excerpt[:120],
             )
         )
+
+    if check_css_dom:
+        for cm in HTML_LEGACY_VIEW_CLASS_RE.finditer(html):
+            line_no = html.count("\n", 0, cm.start()) + 1
+            excerpt = raw_lines[line_no - 1].strip() if line_no - 1 < len(raw_lines) else cm.group(0)
+            violations.append(
+                AuditViolation(
+                    filepath=filepath,
+                    line_no=line_no,
+                    rule_id="NO_LEGACY_VIEW_TIER_CLASS",
+                    token=cm.group("cls"),
+                    line_excerpt=excerpt[:120],
+                )
+            )
 
     if check_css_dom and strict_float_literals:
         for stm in HTML_STYLE_BLOCK_RE.finditer(html):
