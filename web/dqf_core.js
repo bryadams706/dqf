@@ -4,7 +4,7 @@
  * DO NOT EDIT DIRECTLY — edit the individual SISO cartridges in `src/*.js`.
  * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0.
  * ============================================================================ */
-/* @dqf-brick src/siso_bus.js (27577 B) */
+/* @dqf-brick src/siso_bus.js (28464 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -680,6 +680,34 @@
       return { bricks: bList, apps: aList, data: dList };
     }
 
+    function exportAgentBrief(optAppId) {
+      var targetId = optAppId || (DQF.activeApp ? DQF.activeApp.id : (appOrder.length > 0 ? appOrder[0] : ""));
+      var appMeta = targetId && apps[targetId] ? describe(targetId) : null;
+      var vRes = verifyAll();
+      var cat = catalog();
+      return {
+        schema: "DQF-AGENT-BRIEF-V1",
+        invariants: {
+          nativeBigInt: 0,
+          ContinuousMath: 0,
+          FloatLiteral: 0,
+          ExternalDeps: 0,
+          Closures: 0,
+          SISOSeams: 0
+        },
+        ceilings53: {
+          sq53: 94906265,
+          bNorm53: 67108863,
+          uniformMul53: 54794158,
+          maxSafeInt: 9007199254740991
+        },
+        activeApp: appMeta,
+        verifyAllOk: vRes.allOk ? 1 : 0,
+        verifiedBrickCount: vRes.count,
+        bricks: cat.bricks
+      };
+    }
+
     DQF.bricks = bricks;
     DQF.brickOrder = brickOrder;
     DQF.data = dataPacks;
@@ -701,6 +729,7 @@
     DQF.wiringGraph = wiringGraph;
     DQF.describe = describe;
     DQF.catalog = catalog;
+    DQF.exportAgentBrief = exportAgentBrief;
     DQF.registerData = registerData;
     DQF.getData = getData;
     DQF.registerApp = registerApp;
@@ -2400,13 +2429,17 @@ module.exports = { install_host_bridge: install_host_bridge };
     module.exports = { install_ui_lens: install_ui_lens };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/z2_alu.js (11087 B) */
+/* @dqf-brick src/z2_alu.js (13216 B) */
 (function initDqfZ2AluModule(root) {
 "use strict";
 function install_z2_alu(DQF) {
-var CEIL_SQ53 = 94906265;           // floor(sqrt(2^53 - 1))
+var CEIL_SQ53 = 94906265;           // floor(sqrt(2^53 - 1)) — exact bound for a^2 <= 2^53 - 1
+var CEIL_B_NORM53 = 67108863;       // floor(sqrt((2^53 - 1) / 2)) = 2^26 - 1 — exact bound for 2*b^2 <= 2^53 - 1
+var CEIL_MUL53 = 54794158;          // floor(sqrt((2^53 - 1) / 3)) — uniform bound for |a*c| + 2*|b*d| <= 2^53 - 1
+var HALF_SAFE_INT53 = 4503599627370495; // floor((2^53 - 1) / 2) = 2^52 - 1 — exact bound for 2*(b*d) <= 2^53 - 1
 var MAX_SAFE_INT = 9007199254740991; // 2^53 - 1
 var CHUNK15 = 32768;                // 2^15 for 3-limb overflow-proof 53-bit squaring
+function cleanZero(x) { return x === 0 ? 0 : x; }
 function fitsSq53(a, b) {
 return (
 typeof a === "number" && typeof b === "number" &&
@@ -2420,11 +2453,55 @@ if (!fitsSq53(a, b)) {
 throw new RangeError("53-bit square ceiling 94,906,265 exceeded (" + a + ", " + b + ") — attach zint_wasm brick.");
 }
 }
-function mulA(a, b, c, d) { return a * c + 2 * b * d; }
-function mulB(a, b, c, d) { return a * d + b * c; }
+function fitsNorm53(a, b) {
+return (
+typeof a === "number" && typeof b === "number" &&
+Number.isInteger(a) && Number.isInteger(b) &&
+a >= -CEIL_SQ53 && a <= CEIL_SQ53 &&
+b >= -CEIL_B_NORM53 && b <= CEIL_B_NORM53
+);
+}
+function guardNorm53(a, b) {
+if (!fitsNorm53(a, b)) {
+throw new RangeError(
+"53-bit norm ceiling exceeded (" + a + ", " + b + "): require |a| <= 94,906,265 and |b| <= 67,108,863 so 2*b^2 <= 2^53 - 1 — attach zint_wasm brick."
+);
+}
+}
+function fitsMul53(a, b, c, d) {
+if (!fitsSq53(a, b) || !fitsSq53(c, d)) return false;
+var bd = b * d;
+if (Math.abs(bd) > HALF_SAFE_INT53) return false;
+var ac = a * c;
+var twoBd = 2 * bd;
+if ((ac > 0 && twoBd > 0) || (ac < 0 && twoBd < 0)) {
+if (Math.abs(ac) > MAX_SAFE_INT - Math.abs(twoBd)) return false;
+}
+var ad = a * d;
+var bc = b * c;
+if ((ad > 0 && bc > 0) || (ad < 0 && bc < 0)) {
+if (Math.abs(ad) > MAX_SAFE_INT - Math.abs(bc)) return false;
+}
+return true;
+}
+function guardMul53(a, b, c, d) {
+if (!fitsMul53(a, b, c, d)) {
+throw new RangeError(
+"53-bit Z[sqrt(2)] product ceiling exceeded ((" + a + ", " + b + ") * (" + c + ", " + d + ")) — attach zint_wasm brick."
+);
+}
+}
+function mulA(a, b, c, d) {
+guardMul53(a, b, c, d);
+return cleanZero(a * c + 2 * b * d);
+}
+function mulB(a, b, c, d) {
+guardMul53(a, b, c, d);
+return cleanZero(a * d + b * c);
+}
 function norm53(a, b) {
-guardSq53(a, b);
-return a * a - 2 * (b * b);
+guardNorm53(a, b);
+return cleanZero(a * a - 2 * (b * b));
 }
 function addInto(buf, off, a, b, c, d) {
 buf[off] = (a + c) | 0;
@@ -2481,23 +2558,20 @@ return [a, b === 0 ? 0 : -b];
 }
 function mul(p, q) {
 var a = p[0], b = p[1], c = q[0], d = q[1];
-if (fitsSq53(a, b) && fitsSq53(c, d)) {
-var ra = a * c + 2 * b * d;
-var rb = a * d + b * c;
-if (Math.abs(ra) <= MAX_SAFE_INT && Math.abs(rb) <= MAX_SAFE_INT) return [ra, rb];
+if (fitsMul53(a, b, c, d)) {
+return [cleanZero(a * c + 2 * b * d), cleanZero(a * d + b * c)];
 }
 var Z = getZInt();
 if (Z) return Z.mulZ2(p, q);
-guardSq53(a, b);
-guardSq53(c, d);
-throw new RangeError("53-bit product overflow — attach zint_wasm brick.");
+guardMul53(a, b, c, d);
+return [0, 0];
 }
 function norm(p) {
 var a = p[0], b = p[1];
-if (fitsSq53(a, b)) return a * a - 2 * (b * b);
+if (fitsNorm53(a, b)) return cleanZero(a * a - 2 * (b * b));
 var Z = getZInt();
 if (Z) return Z.normZ2(p);
-guardSq53(a, b);
+guardNorm53(a, b);
 return 0;
 }
 function p0Step(p) {
@@ -2649,9 +2723,15 @@ taps: taps
 }
 var z2Ops = {
 CEIL_SQ53: CEIL_SQ53,
+CEIL_B_NORM53: CEIL_B_NORM53,
+CEIL_MUL53: CEIL_MUL53,
 MAX_SAFE_INT: MAX_SAFE_INT,
 fitsSq53: fitsSq53,
 guardSq53: guardSq53,
+fitsNorm53: fitsNorm53,
+guardNorm53: guardNorm53,
+fitsMul53: fitsMul53,
+guardMul53: guardMul53,
 mulA: mulA,
 mulB: mulB,
 norm53: norm53,
@@ -2684,7 +2764,7 @@ summary: "Exact Z[sqrt(2)] quadratic-integer ALU, P0 wire-swap codec, cmpZ2 & L0
 in: "[2*k, b] even-a integer pair in Z[sqrt(2)]",
 out: "[b, k] P0 /(0,1) reduced pair (decode -> *(0,1) [2*b, a])",
 guards: [
-"Keep |a|, |b| <= CEIL_SQ53 (94,906,265) in 53-bit paths or auto-promote via optional zint.uleb128.",
+"Enforce all three 53-bit sub-ceilings: |a| <= 94,906,265 (a^2), |b| <= 67,108,863 (2*b^2 in norm53), and |b*d| <= 2^52-1 (2*b*d in mul, uniform <= 54,794,158) before auto-promoting via zint.uleb128 (CLASS-10).",
 "Sanitize -0 via cleanZero and use floorDiv253 (never 32-bit >> 1 on >31-bit coordinates).",
 "Preserve L01 4-tap unity conservation: [5858, 2426, 1005, 711] sums to 10,000 bps with 0 residue."
 ]
@@ -2707,6 +2787,12 @@ var alloc = allocateUnity4Tap(1000);
 if (alloc.residue !== 0 || alloc.taps[0].units !== 586 || alloc.taps[1].units !== 243 || alloc.taps[2].units !== 101 || alloc.taps[3].units !== 70) return false;
 if (cmpZ2(94906265, 0, 0, 67108864) !== -1) return false;
 if (cmpZ2(94906265, 0, 0, 67108863) !== 1) return false;
+if (!fitsNorm53(94906265, 67108863) || fitsNorm53(1, 67108864)) return false;
+if (!fitsMul53(54794158, 54794158, 54794158, 54794158)) return false;
+if (fitsMul53(80000000, 80000000, 80000000, -60000000)) return false;
+var threwNormB = false;
+try { norm53(1, 67108865); } catch (e) { threwNormB = (e && e.name === "RangeError"); }
+if (!threwNormB) return false;
 if (silverStepExact(10000) !== 4142) return false;
 return true;
 }

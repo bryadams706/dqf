@@ -71,7 +71,11 @@ Any signed integer pair `(a, b)` contracts deterministically to ground datum **`
 ## Rung 4: Software, Hardware & Self-Healing Wire Invariants
 
 1. **Zero Floats & Zero Transcendentals (`ContinuousMath == 0`, `FloatLiteral == 0`):** No decimal literals (`0.45`, `1.5`), `Math.sqrt/sin/cos/log/pow/PI/SQRT2/random`, `parseFloat`, or `.toFixed` in JS, Python, or CSS (CSS uses integer `px`, `%`, `ms`, and 8-digit `#RRGGBBAA` hex). Use 27-step integer `isqrt53` and 65-entry Q1024 quarter-wave sine LUT `HELIX_SIN_Q64` (`256` steps/circle, `cos(k) = sin(k + 64)`).
-2. **Zero Native `BigInt` & the `94,906,265` Ceiling (`BigInt == 0`):** No `BigInt` or `123n`. Keep JS `Number` products inside the exact 53-bit square ceiling **`94,906,265`** ($94,906,265^2 \le 2^{53}-1$), promoting above that to `Uint32Array` `ZInt` / inline `i64` `WasmALU` or sparse base-`(0, 1)` `NafRho` shells ($2\rho^d = \rho^{d+2}$).
+2. **Zero Native `BigInt` & the Three 53-Bit Sub-Ceilings (`BigInt == 0`, `CLASS-10`):** No `BigInt` or `123n`. Keep 53-bit JS `Number` paths strictly inside all three intermediate-wire ceilings so no wire ever exceeds `2^53 - 1`:
+   * **`CEIL_SQ53 = 94,906,265`** ($94,906,265^2 \le 2^{53}-1$) for single squares `a^2`;
+   * **`CEIL_B_NORM53 = 67,108,863`** ($2 \cdot 67,108,863^2 \le 2^{53}-1$, $2^{26}-1$) for the `b`-limb in `norm53(a, b) = a^2 - 2*b^2` *(above `67,108,863`, e.g. `(1, 67108865)`, `1 - 2*b^2` exceeds `2^53 - 1` and silently rounds odd->even in IEEE-754!)*;
+   * **`CEIL_MUL53 = 54,794,158`** ($3 \cdot 54,794,158^2 \le 2^{53}-1$) uniform all-sign bound for `(a, b) * (c, d) = (a*c + 2*b*d, a*d + b*c)` *(or check `|b*d| <= 2^52 - 1` plus non-overflowing magnitude sums before trusting JS `Number`)*.
+   Promote above these bounds to `Uint32Array` `ZInt` / inline `i64` `WasmALU` or sparse base-`(0, 1)` `NafRho` shells ($2\rho^d = \rho^{d+2}$).
 3. **Zero External Runtime Dependencies (`ExternalDeps == 0`):** Standalone compiled `.html` deliverables execute 100% offline over `file://`.
 4. **Conjugate SISO Bricks & `_ / # / @` Datum Grounding:** Every module is a stateless Single-Input Single-Output brick (`{ id, encode, decode, verify }` or `{ id, stepFwd, stepRev, verify }`) mounted on `DQF` with zero outer closures (`.toString()` Worker-safe) and an explicit `#@(0, 0)` `datum()` ground state. Clamp unverified chains at 3 hops (`135 deg` Tick-3 breaker) before `180 deg` inversion.
 5. **0-RTT Self-Healing Wires (`Chiral16` & `FermatECC16`):** Packets seal `(a, b)` with Fermat prime residues (`mod 257` & `mod 65537`) XOR `CRC16-CCITT`, pinpointing and repairing **100% of single-bit wire flips** locally.
@@ -91,176 +95,253 @@ Any signed integer pair `(a, b)` contracts deterministically to ground datum **`
 
 ---
 
-## Rung 6: Executable Zero-Float Reference Micro-Kernel (Exact Logic)
+## Rung 6: Executable Zero-Float Reference Micro-Kernel (Self-Contained SISO Cassettes)
 
-Use these exact integer primitives when calculating or reasoning in standalone chat / Gems / NotebookLM sessions (verified `BigInt == 0`, `ContinuousMath == 0`, `FloatLiteral == 0`; inside repo code, import production `src/*.js` SISO bricks):
+Every DQF module mounts on Base (`_`, `DQF`) as a zero-closure `DQF.defineBrick` SISO cassette (`{ id, requires, doc, datum, create -> { encode/decode | stepFwd/stepRev, ops, verify } }`) so `.toString()` Web Worker serialization and `DQF.verifyAll()` stay 100% self-contained. Use these exact integer primitives in standalone chat / Gems / NotebookLM sessions (inside repo code, bind production `src/*.js` SISO ports via `DQF.defineBrick` / `DQF.bindPort`):
 
 ```javascript
 "use strict";
-var CEIL_SQ53 = 94906265;           // Exact 53-bit square ceiling: 94,906,265^2 <= 2^53 - 1
-var MAX_SAFE_INT = 9007199254740991; // 2^53 - 1
-var CHUNK15 = 32768;                // 2^15 limb radix for overflow-proof 53-bit cmpZ2
+function install_primer_micro_kernel(DQF) {
+  var CEIL_SQ53 = 94906265;             // a^2 <= 2^53 - 1
+  var CEIL_B_NORM53 = 67108863;         // 2*b^2 <= 2^53 - 1 (2^26 - 1; prevents (1, 67108865) odd->even parity loss!)
+  var CEIL_MUL53 = 54794158;            // 3*x^2 <= 2^53 - 1 uniform all-sign Z[sqrt(2)] product bound
+  var HALF_SAFE_INT53 = 4503599627370495; // floor((2^53 - 1) / 2) = 2^52 - 1 so 2*(b*d) <= 2^53 - 1
+  var MAX_SAFE_INT = 9007199254740991;  // 2^53 - 1
+  var CHUNK15 = 32768;                  // 2^15 limb radix for overflow-proof 53-bit cmpZ2
 
-function cleanZero(x) { return x === 0 ? 0 : x; }
+  function cleanZero(x) { return x === 0 ? 0 : x; }
 
-// Exact two's-complement floor-by-2 across all 53-bit safe integers (unlike 32-bit >> 1)
-function floorShr1(n) {
-  if (!Number.isSafeInteger(n)) throw new RangeError("floorShr1 requires a 53-bit safe integer.");
-  return cleanZero((n % 2) === 0 ? (n / 2) : ((n - 1) / 2));
-}
-
-// 27-step shift-subtract integer square root (zero Math.sqrt)
-function isqrt53(n) {
-  var x = Math.trunc(n);
-  if (x <= 0) return 0;
-  var res = 0, bit = 4503599627370496; // 2^52
-  while (bit > x) bit = Math.trunc(bit / 4);
-  while (bit !== 0) {
-    if (x >= res + bit) { x -= res + bit; res = Math.trunc(res / 2) + bit; }
-    else { res = Math.trunc(res / 2); }
-    bit = Math.trunc(bit / 4);
+  // Exact two's-complement floor-by-2 across all 53-bit safe integers (unlike 32-bit >> 1)
+  function floorShr1(n) {
+    if (!Number.isSafeInteger(n)) throw new RangeError("floorShr1 requires a 53-bit safe integer.");
+    return cleanZero((n % 2) === 0 ? (n / 2) : ((n - 1) / 2));
   }
-  return res;
-}
 
-// ---- Z[sqrt(2)] Register ALU: (a, b) = a + b*sqrt(2) ----
-function z2Add(p, q) { return [cleanZero(p[0] + q[0]), cleanZero(p[1] + q[1])]; }
-function z2Sub(p, q) { return [cleanZero(p[0] - q[0]), cleanZero(p[1] - q[1])]; }
-function z2Conj(p)   { return [cleanZero(p[0]), cleanZero(-p[1])]; }
-
-function z2Mul(p, q) {
-  var a = p[0], b = p[1], c = q[0], d = q[1];
-  if (Math.abs(a) > CEIL_SQ53 || Math.abs(b) > CEIL_SQ53 ||
-      Math.abs(c) > CEIL_SQ53 || Math.abs(d) > CEIL_SQ53) {
-    throw new RangeError("Promote to ZInt/WasmALU limbs above 94,906,265.");
-  }
-  var ra = a * c + 2 * b * d, rb = a * d + b * c;
-  if (Math.abs(ra) > MAX_SAFE_INT || Math.abs(rb) > MAX_SAFE_INT) {
-    throw new RangeError("53-bit product overflow — promote to ZInt/WasmALU limbs.");
-  }
-  return [cleanZero(ra), cleanZero(rb)];
-}
-
-function z2Norm53(a, b) {
-  if (Math.abs(a) > CEIL_SQ53 || Math.abs(b) > CEIL_SQ53) {
-    throw new RangeError("Promote to ZInt/WasmALU limbs above 94,906,265.");
-  }
-  var n = a * a - 2 * (b * b);
-  if (Math.abs(n) > MAX_SAFE_INT) {
-    throw new RangeError("53-bit norm overflow — promote to ZInt/WasmALU limbs.");
-  }
-  return cleanZero(n);
-}
-
-// Overflow-proof 15-bit limb squarer so cmpZ2 works up to |a - c|, |b - d| <= 2^53 - 1
-function sqr53To15Limbs(magIn, shlOne, out) {
-  var m = magIn;
-  var x0 = m % CHUNK15; m = Math.trunc(m / CHUNK15);
-  var x1 = m % CHUNK15; m = Math.trunc(m / CHUNK15);
-  var x2 = m % CHUNK15;
-  var x3 = Math.trunc(m / CHUNK15);
-  var mulK = shlOne ? 2 : 1;
-  var raw = [
-    mulK * x0 * x0,
-    mulK * (2 * x0 * x1),
-    mulK * (2 * x0 * x2 + x1 * x1),
-    mulK * (2 * x0 * x3 + 2 * x1 * x2),
-    mulK * (2 * x1 * x3 + x2 * x2),
-    mulK * (2 * x2 * x3),
-    mulK * (x3 * x3),
-    0
-  ];
-  var carry = 0;
-  for (var i = 0; i < 8; i++) {
-    var v = raw[i] + carry;
-    out[i] = v % CHUNK15;
-    carry = Math.trunc(v / CHUNK15);
-  }
-}
-
-function cmpZ2(p, q) {
-  var da = p[0] - q[0], db = p[1] - q[1];
-  if (da === 0 && db === 0) return 0;
-  if (da >= 0 && db >= 0) return 1;
-  if (da <= 0 && db <= 0) return -1;
-  if (Math.abs(da) <= 67108863 && Math.abs(db) <= 67108863) {
-    var nFast = da * da - 2 * db * db;
-    if (nFast === 0) return 0;
-    return da > 0 ? (nFast > 0 ? 1 : -1) : (nFast < 0 ? 1 : -1);
-  }
-  if (Math.abs(da) <= MAX_SAFE_INT && Math.abs(db) <= MAX_SAFE_INT) {
-    var sqA = [0, 0, 0, 0, 0, 0, 0, 0], sqB = [0, 0, 0, 0, 0, 0, 0, 0];
-    sqr53To15Limbs(Math.abs(da), false, sqA);
-    sqr53To15Limbs(Math.abs(db), true, sqB);
-    var sgnNorm = 0;
-    for (var k = 7; k >= 0; k--) {
-      if (sqA[k] !== sqB[k]) { sgnNorm = sqA[k] > sqB[k] ? 1 : -1; break; }
+  // 27-step shift-subtract integer square root (zero Math.sqrt)
+  function isqrt53(n) {
+    var x = Math.trunc(n);
+    if (x <= 0) return 0;
+    var res = 0, bit = 4503599627370496; // 2^52
+    while (bit > x) bit = Math.trunc(bit / 4);
+    while (bit !== 0) {
+      if (x >= res + bit) { x -= res + bit; res = Math.trunc(res / 2) + bit; }
+      else { res = Math.trunc(res / 2); }
+      bit = Math.trunc(bit / 4);
     }
-    if (sgnNorm === 0) return 0;
-    return da > 0 ? sgnNorm : -sgnNorm;
+    return res;
   }
-  throw new RangeError("cmpZ2 difference exceeds 53-bit integer range — promote to ZInt.");
-}
 
-// Zero-residue 4-Tap Partition of Unity: [5858, 2426, 1005, 711] bps
-function splitUnity4Tap(totalUnits) {
-  var u = Math.trunc(totalUnits);
-  var t1 = Math.trunc((u * 2426) / 10000);
-  var t2 = Math.trunc((u * 1005) / 10000);
-  var t3 = Math.trunc((u * 711) / 10000);
-  return [u - (t1 + t2 + t3), t1, t2, t3];
-}
+  function z2Add(p, q) { return [cleanZero(p[0] + q[0]), cleanZero(p[1] + q[1])]; }
+  function z2Sub(p, q) { return [cleanZero(p[0] - q[0]), cleanZero(p[1] - q[1])]; }
+  function z2Conj(p)   { return [cleanZero(p[0]), cleanZero(-p[1])]; }
 
-// ---- Bennett Time-Reversible S20 Damper: (-2, 2)*DC + (3, -2)*amp ----
-function stepDcFwd(dc, amp) {
-  var a = dc[0], b = dc[1], u = Math.trunc(amp);
-  return [cleanZero(4 * b - 2 * a + 3 * u), cleanZero(2 * a - 2 * b - 2 * u)];
-}
-function stepDcRev(dcNext, amp) {
-  var na = dcNext[0], nb = dcNext[1], u = Math.trunc(amp);
-  return [floorShr1(na + 2 * nb + u), floorShr1(na + nb - u)];
-}
-
-// ---- Bijective L02 (P0..P7) Contraction & Division-Free Replay ----
-function l02StepFwd(a, b) {
-  if (a === 0 && b === 0) return [7, 0, 0];
-  if ((a & 1) === 0) return [0, b, floorShr1(a)]; // P0: /(0, 1)
-  var s = 1 - 2 * ((a < 0 ? 1 : 0) ^ (b <= 0 ? 1 : 0));
-  var d0 = 1 ^ (b & 1);
-  var op = 1 + (1 - s) + d0;                      // P1..P4
-  return [op, cleanZero(s * b - floorShr1(a)), floorShr1(s * a - b + 1)];
-}
-
-function l02StepRev(op, c, d) {
-  if (op === 0) return [cleanZero(2 * d), cleanZero(c)]; // P0_inv: *(0, 1)
-  if (op >= 1 && op <= 4) {
-    var idx = op - 1, s = idx < 2 ? 1 : -1, d0 = idx & 1;
-    var u = 2 * c - 1, v = 2 * d - d0;
-    return [cleanZero(u + 2 * v * s), cleanZero(u * s + v)];
+  function fitsMul53(a, b, c, d) {
+    if (Math.abs(a) > CEIL_SQ53 || Math.abs(b) > CEIL_SQ53 ||
+        Math.abs(c) > CEIL_SQ53 || Math.abs(d) > CEIL_SQ53) return false;
+    var bd = b * d;
+    if (Math.abs(bd) > HALF_SAFE_INT53) return false;
+    var ac = a * c, twoBd = 2 * bd;
+    if (((ac > 0 && twoBd > 0) || (ac < 0 && twoBd < 0)) && Math.abs(ac) > MAX_SAFE_INT - Math.abs(twoBd)) return false;
+    var ad = a * d, bc = b * c;
+    if (((ad > 0 && bc > 0) || (ad < 0 && bc < 0)) && Math.abs(ad) > MAX_SAFE_INT - Math.abs(bc)) return false;
+    return true;
   }
-  if (op === 5) return [3 * c + 4 * d, 2 * c + 3 * d]; // *(3, 2)
-  if (op === 6) return [c + 2 * d, c + d];             // *(1, 1)
-  return [0, 0];                                       // P7: #@(0, 0)
-}
 
-function l02Encode(a, b) {
-  var ops = [], ca = a, cb = b, crcV2 = 0, dSnap = 0;
-  while (ca !== 0 || cb !== 0) {
-    var st = l02StepFwd(ca, cb);
-    ops.push(st[0]);
-    if (st[0] === 0) crcV2++; else dSnap++;
-    ca = st[1]; cb = st[2];
+  function z2Mul(p, q) {
+    var a = p[0], b = p[1], c = q[0], d = q[1];
+    if (!fitsMul53(a, b, c, d)) {
+      throw new RangeError("53-bit Z[sqrt(2)] product ceiling exceeded — promote to ZInt/WasmALU limbs.");
+    }
+    return [cleanZero(a * c + 2 * b * d), cleanZero(a * d + b * c)];
   }
-  ops.push(7);
-  return { ops: ops, crcV2: crcV2, dSnap: dSnap, lRad: crcV2 + 2 * dSnap };
-}
 
-function l02Decode(ops) {
-  var cur = [0, 0];
-  for (var i = ops.length - 1; i >= 0; i--) {
-    if (ops[i] !== 7) cur = l02StepRev(ops[i], cur[0], cur[1]);
+  function z2Norm53(a, b) {
+    if (Math.abs(a) > CEIL_SQ53 || Math.abs(b) > CEIL_B_NORM53) {
+      throw new RangeError("53-bit norm ceiling exceeded (|a|<=94906265, |b|<=67108863) — promote to ZInt/WasmALU limbs.");
+    }
+    return cleanZero(a * a - 2 * (b * b));
   }
-  return cur;
+
+  function sqr53To15Limbs(magIn, shlOne, out) {
+    var m = magIn;
+    var x0 = m % CHUNK15; m = Math.trunc(m / CHUNK15);
+    var x1 = m % CHUNK15; m = Math.trunc(m / CHUNK15);
+    var x2 = m % CHUNK15;
+    var x3 = Math.trunc(m / CHUNK15);
+    var mulK = shlOne ? 2 : 1;
+    var raw = [
+      mulK * x0 * x0, mulK * (2 * x0 * x1), mulK * (2 * x0 * x2 + x1 * x1),
+      mulK * (2 * x0 * x3 + 2 * x1 * x2), mulK * (2 * x1 * x3 + x2 * x2),
+      mulK * (2 * x2 * x3), mulK * (x3 * x3), 0
+    ];
+    var carry = 0;
+    for (var i = 0; i < 8; i++) {
+      var v = raw[i] + carry;
+      out[i] = v % CHUNK15;
+      carry = Math.trunc(v / CHUNK15);
+    }
+  }
+
+  function cmpZ2(p, q) {
+    var da = p[0] - q[0], db = p[1] - q[1];
+    if (da === 0 && db === 0) return 0;
+    if (da >= 0 && db >= 0) return 1;
+    if (da <= 0 && db <= 0) return -1;
+    if (Math.abs(da) <= CEIL_B_NORM53 && Math.abs(db) <= CEIL_B_NORM53) {
+      var nFast = da * da - 2 * (db * db);
+      if (nFast === 0) return 0;
+      return da > 0 ? (nFast > 0 ? 1 : -1) : (nFast < 0 ? 1 : -1);
+    }
+    if (Math.abs(da) <= MAX_SAFE_INT && Math.abs(db) <= MAX_SAFE_INT) {
+      var sqA = [0, 0, 0, 0, 0, 0, 0, 0], sqB = [0, 0, 0, 0, 0, 0, 0, 0];
+      sqr53To15Limbs(Math.abs(da), false, sqA);
+      sqr53To15Limbs(Math.abs(db), true, sqB);
+      var sgnNorm = 0;
+      for (var k = 7; k >= 0; k--) {
+        if (sqA[k] !== sqB[k]) { sgnNorm = sqA[k] > sqB[k] ? 1 : -1; break; }
+      }
+      if (sgnNorm === 0) return 0;
+      return da > 0 ? sgnNorm : -sgnNorm;
+    }
+    throw new RangeError("cmpZ2 difference exceeds 53-bit integer range — promote to ZInt.");
+  }
+
+  function splitUnity4Tap(totalUnits) {
+    var u = Math.trunc(totalUnits);
+    var t1 = Math.trunc((u * 2426) / 10000);
+    var t2 = Math.trunc((u * 1005) / 10000);
+    var t3 = Math.trunc((u * 711) / 10000);
+    return [u - (t1 + t2 + t3), t1, t2, t3];
+  }
+
+  DQF.defineBrick({
+    id: "z2.micro_alu",
+    requires: [],
+    doc: {
+      summary: "53-bit Z[sqrt(2)] P0 wire-swap codec & exact quadratic-integer ALU.",
+      in: "[2*k, b] even-a integer pair",
+      out: "[b, k] P0 /(0,1) reduced pair",
+      guards: ["Enforce |a|<=94906265, |b|<=67108863 in norm53, and fitsMul53 in z2Mul (CLASS-10)."]
+    },
+    datum: function () { return [0, 0]; },
+    create: function () {
+      return {
+        encode: function (p) {
+          if ((p[0] & 1) !== 0) throw new Error("P0 requires even a.");
+          return [cleanZero(p[1]), floorShr1(p[0])];
+        },
+        decode: function (p) { return [cleanZero(2 * p[1]), cleanZero(p[0])]; },
+        ops: {
+          CEIL_SQ53: CEIL_SQ53, CEIL_B_NORM53: CEIL_B_NORM53, CEIL_MUL53: CEIL_MUL53,
+          cleanZero: cleanZero, floorShr1: floorShr1, isqrt53: isqrt53,
+          z2Add: z2Add, z2Sub: z2Sub, z2Conj: z2Conj, z2Mul: z2Mul, z2Norm53: z2Norm53,
+          cmpZ2: cmpZ2, splitUnity4Tap: splitUnity4Tap
+        },
+        verify: function () {
+          var u = z2Add(z2Add([2, -1], [-4, 3]), z2Add([10, -7], [-7, 5]));
+          return u[0] === 1 && u[1] === 0 && z2Norm53(17, 12) === 1;
+        }
+      };
+    }
+  }, install_primer_micro_kernel);
+
+  // Bennett Time-Reversible S20 Damper Cassette: (-2, 2)*DC + (3, -2)*amp
+  DQF.defineBrick({
+    id: "dqf.micro_s20",
+    requires: ["z2.micro_alu"],
+    doc: {
+      summary: "Division-free Bennett time-reversible S20 Z[sqrt(2)] damper.",
+      in: "{ dc: [a, b], amp: int }",
+      out: "{ dc: [na, nb], amp: int }",
+      guards: ["Use floorShr1 (never 32-bit >> 1) on reverse unwind."]
+    },
+    datum: function () { return { dc: [0, 0], amp: 0 }; },
+    create: function (ports) {
+      var Z = ports["z2.micro_alu"].ops;
+      function stepDcFwd(dc, amp) {
+        var a = dc[0], b = dc[1], u = Math.trunc(amp);
+        return [Z.cleanZero(4 * b - 2 * a + 3 * u), Z.cleanZero(2 * a - 2 * b - 2 * u)];
+      }
+      function stepDcRev(dcNext, amp) {
+        var na = dcNext[0], nb = dcNext[1], u = Math.trunc(amp);
+        return [Z.floorShr1(na + 2 * nb + u), Z.floorShr1(na + nb - u)];
+      }
+      return {
+        stepFwd: function (s) { return { dc: stepDcFwd(s.dc, s.amp), amp: Math.trunc(s.amp) }; },
+        stepRev: function (s) { return { dc: stepDcRev(s.dc, s.amp), amp: Math.trunc(s.amp) }; },
+        ops: { stepDcFwd: stepDcFwd, stepDcRev: stepDcRev },
+        verify: function () {
+          var f = stepDcFwd([0, 0], 100);
+          var r = stepDcRev(f, 100);
+          return f[0] === 300 && f[1] === -200 && r[0] === 0 && r[1] === 0;
+        }
+      };
+    }
+  }, install_primer_micro_kernel);
+
+  // Bijective L02 (P0..P7) Contraction & Division-Free Replay Cassette
+  DQF.defineBrick({
+    id: "dqf.micro_l02",
+    requires: ["z2.micro_alu"],
+    doc: {
+      summary: "Bijective 8-gate L02 (P0..P7) Syracuse state reducer to #@(0,0).",
+      in: "[a, b] integer pair in Z[sqrt(2)]",
+      out: "{ ops, crcV2, dSnap, lRad } L02 gate tape",
+      guards: ["Terminate every forward tape at P7 #@(0,0); L_rad === CRC_v2 + 2*D_snap."]
+    },
+    datum: function () { return [0, 0]; },
+    create: function (ports) {
+      var Z = ports["z2.micro_alu"].ops;
+      function l02StepFwd(a, b) {
+        if (a === 0 && b === 0) return [7, 0, 0];
+        if ((a & 1) === 0) return [0, b, Z.floorShr1(a)];
+        var s = 1 - 2 * ((a < 0 ? 1 : 0) ^ (b <= 0 ? 1 : 0));
+        var d0 = 1 ^ (b & 1);
+        var op = 1 + (1 - s) + d0;
+        return [op, Z.cleanZero(s * b - Z.floorShr1(a)), Z.floorShr1(s * a - b + 1)];
+      }
+      function l02StepRev(op, c, d) {
+        if (op === 0) return [Z.cleanZero(2 * d), Z.cleanZero(c)];
+        if (op >= 1 && op <= 4) {
+          var idx = op - 1, s = idx < 2 ? 1 : -1, d0 = idx & 1;
+          var u = 2 * c - 1, v = 2 * d - d0;
+          return [Z.cleanZero(u + 2 * v * s), Z.cleanZero(u * s + v)];
+        }
+        if (op === 5) return [3 * c + 4 * d, 2 * c + 3 * d];
+        if (op === 6) return [c + 2 * d, c + d];
+        return [0, 0];
+      }
+      function l02Encode(p) {
+        var ops = [], ca = p[0], cb = p[1], crcV2 = 0, dSnap = 0;
+        while (ca !== 0 || cb !== 0) {
+          var st = l02StepFwd(ca, cb);
+          ops.push(st[0]);
+          if (st[0] === 0) crcV2++; else dSnap++;
+          ca = st[1]; cb = st[2];
+        }
+        ops.push(7);
+        return { ops: ops, crcV2: crcV2, dSnap: dSnap, lRad: crcV2 + 2 * dSnap };
+      }
+      function l02Decode(tape) {
+        var list = Array.isArray(tape) ? tape : tape.ops;
+        var cur = [0, 0];
+        for (var i = list.length - 1; i >= 0; i--) {
+          if (list[i] !== 7) cur = l02StepRev(list[i], cur[0], cur[1]);
+        }
+        return cur;
+      }
+      return {
+        encode: l02Encode,
+        decode: l02Decode,
+        ops: { l02StepFwd: l02StepFwd, l02StepRev: l02StepRev },
+        verify: function () {
+          var t = l02Encode([17, 4]);
+          var p = l02Decode(t);
+          return p[0] === 17 && p[1] === 4 && t.crcV2 === 1 && t.dSnap === 4 && t.lRad === 9;
+        }
+      };
+    }
+  }, install_primer_micro_kernel);
 }
 ```
 
@@ -292,81 +373,121 @@ Use this table to translate effortlessly in **both directions** when we talk:
 
 *(Why Op `10` is named **Becklin**: giving the `(-4, 3)` Buffer Tap's passive exhaust shaft `$` a dedicated non-homograph noun prevents collision with English noun/verb homographs like `"drain"` or `"sink"`.)*
 
-### B. Compact Runnable Mini-Transducer (How Homographs & Sub-Roles Work)
+### B. Compact Runnable Mini-Transducer Cassette (How Homographs & Sub-Roles Work)
 
-In full DQF (`@dqf/kinematic-lexicon`, `7,801` stems across 6 domain packs), each stem packs a 29-bit `Int32` `[3b tap | 4b nounOp | 4b verbOp | 5b motionId | 3b subRole | 8b topoMask | 2b castFlag]` and resolves noun/verb homographs (`"the clamp"` `/` vs. `"to clamp"` `-`) via a 3-token context stencil:
+In full DQF (`@dqf/kinematic-lexicon`, `7,801` stems across 6 domain packs), each stem packs a 29-bit `Int32` `[3b tap | 4b nounOp | 4b verbOp | 5b motionId | 3b subRole | 8b topoMask | 2b castFlag]` and resolves noun/verb homographs (`"the clamp"` `/` vs. `"to clamp"` `-`) via a 3-token context stencil. Notice how the reference cassette declares `requires: ["z2.micro_alu", "dqf.micro_l02"]` with **zero outer closures**:
 
 ```javascript
-var ROS_OPS = {
-  1:  { sym: "_", name: "base",      kind: "noun", gen: [2, -1],  gloss: ["baseline-floor", "bounded-chamber", "shared-channel", "open-terrain"] },
-  2:  { sym: "#", name: "lattice",   kind: "noun", gen: [3, 2],   gloss: ["order-lattice", "cycle-clock", "rule-protocol", "schedule-grid"] },
-  3:  { sym: "@", name: "anchor",    kind: "noun", gen: [17, 12], gloss: ["state-node", "active-agent", "flywheel-rotor", "marked-target"] },
-  4:  { sym: "/", name: "wedge",     kind: "noun", gen: [4, 3],   gloss: ["hand-tool", "spoken-wedge", "valve-adapter", "oblique-probe"] },
-  5:  { sym: "^", name: "incline",   kind: "noun", gen: [6, 4],   gloss: ["gain-ramp", "rising-menace", "load-surge", "thermal-climb"] },
-  6:  { sym: "~", name: "spectrum",  kind: "noun", gen: [9, 8],   gloss: ["signal-wave", "crosstalk-shear", "data-payload", "token-stream"] },
-  7:  { sym: ">", name: "gradient",  kind: "noun", gen: [15, 8],  gloss: ["forward-path", "transit-route", "carrier-wire", "target-vector"] },
-  8:  { sym: "!", name: "breaker",   kind: "noun", gen: [8, 6],   gloss: ["safety-latch", "atomic-commit", "terminal-snap", "hard-deadline"] },
-  9:  { sym: "|", name: "interface", kind: "noun", gen: [12, 8],  gloss: ["frontal-wall", "threshold-gate", "ceiling-limit", "branch-guard"] },
-  10: { sym: "$", name: "becklin",   kind: "noun", gen: [-4, 3],  gloss: ["drain-sink", "excess-heat", "quiet-void", "pressure-vent"] },
-  11: { sym: "=", name: "MESH",      kind: "verb", gen: [3, 2],   gloss: ["ALIGN", "COUPLE", "TRANSDUCE", "SYNC"] },
-  12: { sym: "+", name: "TORQUE",    kind: "verb", gen: [6, 4],   gloss: ["PIVOT", "CONSTRUCT", "COMMIT", "ESCALATE"] },
-  13: { sym: "%", name: "LEVER",     kind: "verb", gen: [3, -2],  gloss: ["ACTUATE", "DRIVE", "ROUTE", "UNLATCH", "SLIP"] },
-  14: { sym: "?", name: "DAMPER",    kind: "verb", gen: [-4, 3],  gloss: ["VERIFY", "BUFFER", "RETAIN", "SHIELD"] },
-  15: { sym: "-", name: "DIVERGE",   kind: "verb", gen: [-7, 5],  gloss: ["CLAMP", "BLOCK", "VENT", "DECOUPLE"] }
-};
+function install_primer_micro_rosetta(DQF) {
+  "use strict";
+  DQF.defineBrick({
+    id: "dqf.micro_rosetta",
+    requires: ["z2.micro_alu", "dqf.micro_l02"],
+    doc: {
+      summary: "15-opcode Rosetta homograph & sub-role mini-transducer SISO cassette.",
+      in: "English rule/sentence string (or { ops, subRoles } on decode)",
+      out: "{ dsl, gloss, ops, subRoles, reg, tape }",
+      guards: ["Keep all lookup tables inside create() so .toString() Worker serialization has Closures == 0."]
+    },
+    datum: function () { return { dsl: "", gloss: "", ops: [], subRoles: [], reg: [1, 0], tape: { ops: [7], crcV2: 0, dSnap: 0, lRad: 0 } }; },
+    create: function (ports) {
+      var Z = ports["z2.micro_alu"].ops;
+      var L02 = ports["dqf.micro_l02"];
+      var ROS_OPS = {
+        1:  { sym: "_", name: "base",      kind: "noun", gen: [2, -1],  gloss: ["baseline-floor", "bounded-chamber", "shared-channel", "open-terrain"] },
+        2:  { sym: "#", name: "lattice",   kind: "noun", gen: [3, 2],   gloss: ["order-lattice", "cycle-clock", "rule-protocol", "schedule-grid"] },
+        3:  { sym: "@", name: "anchor",    kind: "noun", gen: [17, 12], gloss: ["state-node", "active-agent", "flywheel-rotor", "marked-target"] },
+        4:  { sym: "/", name: "wedge",     kind: "noun", gen: [4, 3],   gloss: ["hand-tool", "spoken-wedge", "valve-adapter", "oblique-probe"] },
+        5:  { sym: "^", name: "incline",   kind: "noun", gen: [6, 4],   gloss: ["gain-ramp", "rising-menace", "load-surge", "thermal-climb"] },
+        6:  { sym: "~", name: "spectrum",  kind: "noun", gen: [9, 8],   gloss: ["signal-wave", "crosstalk-shear", "data-payload", "token-stream"] },
+        7:  { sym: ">", name: "gradient",  kind: "noun", gen: [15, 8],  gloss: ["forward-path", "transit-route", "carrier-wire", "target-vector"] },
+        8:  { sym: "!", name: "breaker",   kind: "noun", gen: [8, 6],   gloss: ["safety-latch", "atomic-commit", "terminal-snap", "hard-deadline"] },
+        9:  { sym: "|", name: "interface", kind: "noun", gen: [12, 8],  gloss: ["frontal-wall", "threshold-gate", "ceiling-limit", "branch-guard"] },
+        10: { sym: "$", name: "becklin",   kind: "noun", gen: [-4, 3],  gloss: ["drain-sink", "excess-heat", "quiet-void", "pressure-vent"] },
+        11: { sym: "=", name: "MESH",      kind: "verb", gen: [3, 2],   gloss: ["ALIGN", "COUPLE", "TRANSDUCE", "SYNC"] },
+        12: { sym: "+", name: "TORQUE",    kind: "verb", gen: [6, 4],   gloss: ["PIVOT", "CONSTRUCT", "COMMIT", "ESCALATE"] },
+        13: { sym: "%", name: "LEVER",     kind: "verb", gen: [3, -2],  gloss: ["ACTUATE", "DRIVE", "ROUTE", "UNLATCH", "SLIP"] },
+        14: { sym: "?", name: "DAMPER",    kind: "verb", gen: [-4, 3],  gloss: ["VERIFY", "BUFFER", "RETAIN", "SHIELD"] },
+        15: { sym: "-", name: "DIVERGE",   kind: "verb", gen: [-7, 5],  gloss: ["CLAMP", "BLOCK", "VENT", "DECOUPLE"] }
+      };
+      var MINI_STEMS = {
+        "when": [9, 0, 3], "if": [9, 0, 3], "before": [9, 0, 3], "chamber": [1, 0, 1],
+        "warehouse": [1, 0, 1], "vault": [1, 0, 1], "clock": [2, 0, 1], "ledger": [2, 0, 3],
+        "storage": [3, 0, 0], "record": [3, 0, 0], "detective": [3, 0, 1], "evidence": [3, 0, 3],
+        "valve": [4, 0, 2], "bypass": [4, 13, 2, 4], "clamp": [4, 15, 0, 0], "pressure": [5, 0, 2],
+        "load": [5, 12, 2, 3], "payload": [6, 0, 2], "telemetry": [6, 0, 2], "route": [7, 13, 1, 2],
+        "dawn": [8, 0, 3], "latch": [8, 13, 0, 0], "gate": [9, 0, 1], "gateway": [9, 0, 1],
+        "ceiling": [9, 0, 2], "limit": [9, 0, 2], "guard": [9, 14, 1, 3], "heat": [10, 0, 1],
+        "drain": [10, 15, 0, 2], "sync": [0, 11, 3], "align": [0, 11, 0], "climb": [0, 12, 3],
+        "exceed": [0, 12, 3], "write": [0, 12, 2], "open": [0, 13, 3], "unlock": [0, 13, 3],
+        "slip": [0, 13, 4], "inspect": [0, 14, 0], "validate": [0, 14, 0], "verify": [0, 14, 0],
+        "secure": [0, 14, 2], "shed": [0, 15, 2], "bleed": [0, 15, 2], "close": [0, 15, 1]
+      };
+      var DETS = { "the": 1, "a": 1, "an": 1, "this": 1, "that": 1, "excess": 1, "oblique": 1 };
+      var MODALS = { "to": 1, "will": 1, "must": 1, "can": 1, "shall": 1 };
 
-// [nounOp, verbOp, nounSubRole, optVerbSubRole] — both nounOp & verbOp non-zero means Dual Noun/Verb homograph
-var MINI_STEMS = {
-  "when": [9, 0, 3], "if": [9, 0, 3], "before": [9, 0, 3], "chamber": [1, 0, 1],
-  "warehouse": [1, 0, 1], "vault": [1, 0, 1], "clock": [2, 0, 1], "ledger": [2, 0, 3],
-  "storage": [3, 0, 0], "record": [3, 0, 0], "detective": [3, 0, 1], "evidence": [3, 0, 3],
-  "valve": [4, 0, 2], "bypass": [4, 13, 2, 4], "clamp": [4, 15, 0, 0], "pressure": [5, 0, 2],
-  "load": [5, 12, 2, 3], "payload": [6, 0, 2], "telemetry": [6, 0, 2], "route": [7, 13, 1, 2],
-  "dawn": [8, 0, 3], "latch": [8, 13, 0, 0], "gate": [9, 0, 1], "gateway": [9, 0, 1],
-  "ceiling": [9, 0, 2], "limit": [9, 0, 2], "guard": [9, 14, 1, 3], "heat": [10, 0, 1],
-  "drain": [10, 15, 0, 2], "sync": [0, 11, 3], "align": [0, 11, 0], "climb": [0, 12, 3],
-  "exceed": [0, 12, 3], "write": [0, 12, 2], "open": [0, 13, 3], "unlock": [0, 13, 3],
-  "slip": [0, 13, 4], "inspect": [0, 14, 0], "validate": [0, 14, 0], "verify": [0, 14, 0],
-  "secure": [0, 14, 2], "shed": [0, 15, 2], "bleed": [0, 15, 2], "close": [0, 15, 1]
-};
-var DETS = { "the": 1, "a": 1, "an": 1, "this": 1, "that": 1, "excess": 1, "oblique": 1 };
-var MODALS = { "to": 1, "will": 1, "must": 1, "can": 1, "shall": 1 };
+      function miniStem(w) {
+        if (MINI_STEMS[w]) return w;
+        if (w === "writing") return "write";
+        if (w.length > 4 && w.slice(-3) === "ing" && MINI_STEMS[w.slice(0, -3)]) return w.slice(0, -3);
+        if (w.length > 3 && w.slice(-1) === "s" && MINI_STEMS[w.slice(0, -1)]) return w.slice(0, -1);
+        return w;
+      }
 
-function miniStem(w) {
-  if (MINI_STEMS[w]) return w;
-  if (w === "writing") return "write";
-  if (w.length > 4 && w.slice(-3) === "ing" && MINI_STEMS[w.slice(0, -3)]) return w.slice(0, -3);
-  if (w.length > 3 && w.slice(-1) === "s" && MINI_STEMS[w.slice(0, -1)]) return w.slice(0, -1);
-  return w;
-}
+      function miniTransduce(text) {
+        var rawWords = String(text).toLowerCase().replace(/[^a-z0-9\s-]/g, " ").trim().split(/\s+/);
+        var tokens = [], glosses = [], ops = [], subRoles = [], reg = [1, 0], prevKind = "";
+        for (var i = 0; i < rawWords.length; i++) {
+          var prev = i > 0 ? rawWords[i - 1] : "";
+          var nextW = i + 1 < rawWords.length ? rawWords[i + 1] : "";
+          var entry = MINI_STEMS[miniStem(rawWords[i])];
+          if (!entry) continue;
+          var nOp = entry[0], vOp = entry[1];
+          var nextEntry = nextW ? MINI_STEMS[miniStem(nextW)] : null;
+          var nextStartsArg = Boolean(DETS[nextW] || (nextEntry && nextEntry[0] > 0));
+          var useVerb = (nOp === 0) || (vOp > 0 && !DETS[prev] && (MODALS[prev] === 1 || i === 0 || (prevKind === "noun" && nextStartsArg)));
+          if (nOp === 0 && DETS[prev]) continue;
+          var op = useVerb ? vOp : nOp;
+          var sub = (useVerb && entry.length > 3) ? entry[3] : entry[2];
+          var info = ROS_OPS[op];
+          var gLabel = info.gloss[sub < info.gloss.length ? sub : 0];
+          ops.push(op);
+          subRoles.push(sub);
+          tokens.push(info.name + "(" + info.sym + ")");
+          glosses.push(info.kind === "verb" ? gLabel : ("[" + gLabel + " " + info.sym + "]"));
+          prevKind = info.kind;
+          var prod = Z.z2Mul(reg, [info.gen[0] + sub, info.gen[1]]);
+          reg = [((prod[0] % 65537) + 65537) % 65537, ((prod[1] % 65537) + 65537) % 65537];
+        }
+        return { dsl: tokens.join(" -> "), gloss: glosses.join(" "), ops: ops, subRoles: subRoles, reg: reg, tape: L02.encode(reg) };
+      }
 
-function miniTransduce(text) {
-  var rawWords = String(text).toLowerCase().replace(/[^a-z0-9\s-]/g, " ").trim().split(/\s+/);
-  var tokens = [], glosses = [], reg = [1, 0], prevKind = "";
-  for (var i = 0; i < rawWords.length; i++) {
-    var prev = i > 0 ? rawWords[i - 1] : "";
-    var nextW = i + 1 < rawWords.length ? rawWords[i + 1] : "";
-    var entry = MINI_STEMS[miniStem(rawWords[i])];
-    if (!entry) continue;
-    var nOp = entry[0], vOp = entry[1];
-    var nextEntry = nextW ? MINI_STEMS[miniStem(nextW)] : null;
-    var nextStartsArg = Boolean(DETS[nextW] || (nextEntry && nextEntry[0] > 0));
-    var useVerb = (nOp === 0) || (vOp > 0 && !DETS[prev] && (MODALS[prev] === 1 || i === 0 || (prevKind === "noun" && nextStartsArg)));
-    if (nOp === 0 && DETS[prev]) continue;
-    var op = useVerb ? vOp : nOp;
-    var sub = (useVerb && entry.length > 3) ? entry[3] : entry[2];
-    var info = ROS_OPS[op];
-    var gLabel = info.gloss[sub < info.gloss.length ? sub : 0];
-    tokens.push(info.name + "(" + info.sym + ")");
-    glosses.push(info.kind === "verb" ? gLabel : ("[" + gLabel + " " + info.sym + "]"));
-    prevKind = info.kind;
-    // Bounded Z[sqrt(2)] ring fold (mod Fermat prime F4 = 65537) for standalone 53-bit traces.
-    // Production repo bricks (DQF.lexicon + DQF.wire) multiply unbounded Z[sqrt(2)] limbs via DQF.zint (see Rung 7C).
-    var prod = z2Mul(reg, [info.gen[0] + sub, info.gen[1]]);
-    reg = [((prod[0] % 65537) + 65537) % 65537, ((prod[1] % 65537) + 65537) % 65537];
-  }
-  var tape = l02Encode(reg[0], reg[1]);
-  return { dsl: tokens.join(" -> "), gloss: glosses.join(" "), reg: reg, tape: tape };
+      function decodeGloss(pkt) {
+        var out = [];
+        var ops = (pkt && Array.isArray(pkt.ops)) ? pkt.ops : [];
+        var subs = (pkt && Array.isArray(pkt.subRoles)) ? pkt.subRoles : [];
+        for (var i = 0; i < ops.length; i++) {
+          var info = ROS_OPS[ops[i]];
+          if (!info) continue;
+          var sub = subs[i] || 0;
+          var gLabel = info.gloss[sub < info.gloss.length ? sub : 0];
+          out.push(info.kind === "verb" ? gLabel : ("[" + gLabel + " " + info.sym + "]"));
+        }
+        return out.join(" ");
+      }
+
+      return {
+        encode: miniTransduce,
+        decode: decodeGloss,
+        ops: { ROS_OPS: ROS_OPS, miniTransduce: miniTransduce },
+        verify: function () {
+          var a = miniTransduce("inspect the clamp");
+          var b = miniTransduce("to clamp the valve");
+          return a.ops[0] === 14 && a.ops[1] === 4 && b.ops[0] === 15 && b.ops[1] === 4 && decodeGloss(a) === a.gloss;
+        }
+      };
+    }
+  }, install_primer_micro_rosetta);
 }
 ```
 
@@ -394,10 +515,12 @@ function miniTransduce(text) {
 
 ---
 
-## Initialization Handshake (Execute Now)
+## Initialization Handshake (Conditional Fast-Lock)
 
-Do **not** repeat or summarize this file. Confirm your registers and Rosetta bridge are locked in **4 short lines**:
-1. Verify `(2, -1) + (-4, 3) + (10, -7) + (-7, 5)` and run `stepDcFwd([0, 0], 100)` followed by `stepDcRev(..., 100)`.
-2. Trace `l02Encode(17, 4)` (`[P2, P0, P4, P2, P3, P7]`) and state `(CRC_v2, D_snap, L_rad)`.
-3. Show how `miniTransduce` disambiguates `"inspect the clamp"` vs. `"to clamp the valve"`, and state the hard invariants (`FloatLiteral == 0`, `ContinuousMath == 0`, `BigInt == 0`, `ExternalDeps == 0`, `94,906,265` ceiling).
-4. Ask me what DQF module, equation, or problem we are tackling today.
+Do **not** repeat or summarize this file.
+* **If the user already gave a concrete task, code block, or question:** Emit **1 line** (`[DQF LOCKED :: Z[sqrt(2)] | Float=0 | BigInt=0 | Ceil=94906265/67108863/54794158 | Closures=0]`) and execute the task immediately without waiting for a follow-up turn.
+* **If the user sent a bare initialization prompt (e.g., `"Initialize DQF"`):** Confirm your registers and Rosetta bridge are locked in **4 short lines**:
+  1. Verify `(2, -1) + (-4, 3) + (10, -7) + (-7, 5)` and run `stepDcFwd([0, 0], 100)` followed by `stepDcRev(..., 100)`.
+  2. Trace `l02Encode([17, 4])` (`[P2, P0, P4, P2, P3, P7]`) and state `(CRC_v2, D_snap, L_rad)`.
+  3. Show how `miniTransduce` disambiguates `"inspect the clamp"` vs. `"to clamp the valve"`, and state the hard invariants (`FloatLiteral == 0`, `ContinuousMath == 0`, `BigInt == 0`, `ExternalDeps == 0`, `Closures == 0`, ceilings `94,906,265 / 67,108,863 / 54,794,158`).
+  4. Ask what DQF cartridge, equation, or problem we are tackling today.

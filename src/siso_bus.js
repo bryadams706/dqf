@@ -673,6 +673,34 @@
       return { bricks: bList, apps: aList, data: dList };
     }
 
+    function exportAgentBrief(optAppId) {
+      var targetId = optAppId || (DQF.activeApp ? DQF.activeApp.id : (appOrder.length > 0 ? appOrder[0] : ""));
+      var appMeta = targetId && apps[targetId] ? describe(targetId) : null;
+      var vRes = verifyAll();
+      var cat = catalog();
+      return {
+        schema: "DQF-AGENT-BRIEF-V1",
+        invariants: {
+          nativeBigInt: 0,
+          ContinuousMath: 0,
+          FloatLiteral: 0,
+          ExternalDeps: 0,
+          Closures: 0,
+          SISOSeams: 0
+        },
+        ceilings53: {
+          sq53: 94906265,
+          bNorm53: 67108863,
+          uniformMul53: 54794158,
+          maxSafeInt: 9007199254740991
+        },
+        activeApp: appMeta,
+        verifyAllOk: vRes.allOk ? 1 : 0,
+        verifiedBrickCount: vRes.count,
+        bricks: cat.bricks
+      };
+    }
+
     DQF.bricks = bricks;
     DQF.brickOrder = brickOrder;
     DQF.data = dataPacks;
@@ -694,6 +722,7 @@
     DQF.wiringGraph = wiringGraph;
     DQF.describe = describe;
     DQF.catalog = catalog;
+    DQF.exportAgentBrief = exportAgentBrief;
     DQF.registerData = registerData;
     DQF.getData = getData;
     DQF.registerApp = registerApp;
