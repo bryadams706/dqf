@@ -113,6 +113,7 @@ def build_readme_md(brick_count: int, app_count: int) -> str:
             "| :--- | :--- |",
             "| `01_DQF_Gemini_Mobile_Primer.md` | Mathematical & architectural primer: `Z[sqrt(2)]` integer pairs `(a, b)`, `L02` `P0..P7` codec, `S20` 24-bit 8-tap damper, `Chiral16` 1-bit wire healing, and Rung 7A 15-Op Bilingual Term Bridge. |",
             f"| `02_DQF_Live_SISO_Catalog_and_UI_API.md` | **Live machine-extracted API contract**: all `{brick_count}` `DQF.defineBrick` SISO ports (`requires`, `optional`, `.ops`, `in`/`out`), all `{app_count}` `DQF.registerApp` cartridges, exact `DQF.ui.*` `assertKnownKeys` option whitelists, and `workbench.css` CSS tokens & responsive view-tier classes. |",
+            "| `02B_Mobile_1Page_Guardrail_Card.md` | **Fast 1-page mobile guardrail card (~4 KB)**: `CLASS-01..12` traps, 3-tier 53-bit `Z[sqrt(2)]` sub-ceilings, `UI-02` semantic tokens, and `DQF.ui.*` `assertKnownKeys` cheat card. |",
             "| `03_DQF_4Channel_Cartridge_Template.md` | Copy-pasteable 4-channel (`template.html`, `data.js`, `view.html`, `controller.js`) starter blueprint for creating or extending a DQF Studio cartridge that compiles to both standalone `file://` `.html` and the unified `dqf_deck.html` shell. |",
             "| `04_Source_Rosetta_Studio.txt` | Kernel-free 4-channel canonical source of **DQF Rosetta Studio** (`rosetta_solver`). |",
             "| `05A_Digest_Music_Lab_State_and_DOM_IDs.md` | **Fast 1-read Music Lab 3.7 summary (~12 KB)**: all DOM `id`s, `data-pin`s, `data-doc` topics, `createMusicDatum()` keys, and genre/progression tables (read this first to save tool steps before opening the full `05_Source` bundle!). |",
@@ -157,6 +158,12 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "const M = B['dqf.music_lattice'].ops;"
         "const G = B['dqf.genre_cartridge'].ops;"
         "const P = B['dqf.chord_progression'].ops;"
+        "const Dist = B['dqf.distortion_cartridge'].ops;"
+        "const Fx = B['dqf.fx_rack'].ops;"
+        "const Cym = B['dqf.cymbal_cartridge'].ops;"
+        "const Grav = B['dqf.gravity_cartridge'].ops;"
+        "const Prod = B['dqf.song_producer'].ops;"
+        "const Song = B['dqf.orbital_song'].ops;"
         "const intervals = M.CANONICAL_18.map((it, idx) => ({"
         "  bit: idx, name: it.name, pair: it.pair, ratio: it.ratio,"
         "  centsTenths: (it.pair[0]===2 && it.pair[1]===1) ? 12000 : M.centsTenthsFromRatio(it.ratio[0], it.ratio[1])"
@@ -170,7 +177,13 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "  voicingMode: g.voicingMode, ampProfile: g.ampProfile, drumGroove: g.drumGroove,"
         "  code29Hex: '0x' + (G.encodeCartridge29(g) >>> 0).toString(16).toUpperCase()"
         "}));"
-        "console.log(JSON.stringify({ intervals, progs, genres }));"
+        "const dx1 = Dist.DIST_PRESETS_8.map((p) => ({ id: p.id, hex: Dist.packPatchHex(p) }));"
+        "const fx1 = Fx.FX_PRESETS_6.map((p) => ({ id: p.id, hex: Fx.packPatchHex(p) }));"
+        "const cy1 = Cym.CYMBAL_PRESETS_6.map((p) => ({ id: p.id, hex: Cym.packPatchHex(p) }));"
+        "const gx1 = Grav.GRAVITY_PRESETS_8.map((p) => ({ id: p.id, hex: Grav.packPatchHex(p.spec) }));"
+        "const px1 = Prod.PRODUCER_PRESETS_6.map((p) => ({ id: p.id, hex: Prod.packPatchHex(p.spec) }));"
+        "const forms = Song.SONG_FORMS_8.map((f) => ({ id: f.id, label: f.label }));"
+        "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, forms }));"
     )
     proc = subprocess.run(
         ["node", "-e", js_code],
@@ -252,6 +265,54 @@ def build_music_lab_digest_md(cheat: Dict[str, Any]) -> str:
         lines.append(
             f"| `{g['id']}` | `{g['tonicHz']}` | `{g['scaleMask18']}` | `{g['voicingMode']}` | `{g['ampProfile']}` | `{g['drumGroove']}` | `{g['code29Hex']}` |"
         )
+    lines.extend(
+        [
+            "",
+            "## 6. Pre-Verified `Chiral16` Self-Healing Cartridge Hex Codes (`DX1 / FX1 / CY1 / GX1 / PX1`) & 8 Whole-Bar Song Forms (`SDK-02`)",
+            "",
+            "- **`SONG_FORMS_8` IDs:** " + (", ".join(f"`{f['id']}`" for f in cheat.get("forms", [])) or "—"),
+            "- **`DX1` Distortion Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("dx1", [])) or "—"),
+            "- **`FX1` FX Rack Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("fx1", [])) or "—"),
+            "- **`CY1` B20 Cymbal Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("cy1", [])) or "—"),
+            "- **`GX1` Dual-Well Gravity Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("gx1", [])) or "—"),
+            "- **`PX1` Staged 3-Pass Producer Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("px1", [])) or "—"),
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def build_one_page_guardrail_card_md(ui_whitelists: List[Tuple[str, List[str]]]) -> str:
+    lines: List[str] = [
+        "# DQF 1-Page Mobile Guardrail & Zero-Drift Cheat Card (`02B` • `SDK-02`)",
+        "",
+        "Read this 1-page card before writing or proposing any DQF JS, CSS, HTML, or JSON snippet:",
+        "",
+        "## 1. Hard `CORE+UI STRICT` Invariants (`0` Tolerance)",
+        "- **`FloatLiteral == 0` & `ContinuousMath == 0`:** Zero decimals anywhere in JS, CSS, or SVG (use integer `px`, `%`, `ms`, `fr`, `bps`, `tenths`, and 8-digit `#RRGGBBAA` hex alpha; zero `Math.sin/cos/sqrt/log/pow/PI/SQRT2/random`, `parseFloat`, `.toFixed`).",
+        "- **`BigInt == 0` & 3-Tier 53-Bit Sub-Ceilings (`CLASS-10`):**",
+        "  - Single square `a^2 <= 2^53 - 1`: `|a| <= 94,906,265` (`CEIL_SQ53`)",
+        "  - Doubled norm term `2*b^2 <= 2^53 - 1`: `|b| <= 67,108,863` (`CEIL_B_NORM53`)",
+        "  - Uniform `Z[sqrt(2)]` product `a*c + 2*b*d`: `max(|a|,|b|,|c|,|d|) <= 54,794,158` (`CEIL_MUL53`) — promote above via `zint.uleb128`!",
+        "- **`ExternalDeps == 0` & `Closures == 0`:** 100% offline `file://` execution; zero outer closures inside `DQF.defineBrick` factories.",
+        "",
+        "## 2. Structural Trap Guards (`CLASS-01..12`)",
+        "- **`CLASS-01` (`Int32` Shift Wrap):** Never write `(a * b * c) >> 20` — stage into two `>> 10` shifts: `(((a * b) >> 10) * c) >> 10`.",
+        "- **`CLASS-02` (Long Decay Truncation):** Use `Q20` (`1,048,576 == 1`) with `env20 -= Math.max(1, Math.trunc(env20 / tau))` for tails `> 250 ms`.",
+        "- **`CLASS-03` (Regex Quote Hygiene):** Never put raw `\"` or `'` inside `/regex/` literals — always write `\\x22` and `\\x27`.",
+        "- **`CLASS-04` (Lookahead Limiter):** Use the `32x16` (`512`-sample) block-slope envelope + `680`-sample sub-bass hold (`maxPinnedRun <= 2`).",
+        "- **`CLASS-05` (`[data-doc]` & Buttons):** Never put `title=\"...\"` on `[data-doc]` elements; every `<button>` must have `type=\"button\"` + bound click listener.",
+        "- **`CLASS-06` (`390x844` Mobile Header):** Wrap optional brand prefixes in `<span class=\"hide-xs\">` (`<= 48 px` desktop, `<= 160 px` mobile).",
+        "- **`CLASS-09` (Outward IEEE Front Doors):** Zero emojis in `src/*.js` or `AN-01..AN-03`.",
+        "- **`CLASS-11` & `CLASS-12` (Audio Consonance):** Zero narrowband crash comb ringing (`corrPermil <= 420`) and zero `< 89`-cent simultaneous stem rubs.",
+        "",
+        "## 3. `UI-02` 5-Role WCAG-AA Semantic Control Tokens (`workbench.css`)",
+        "- **GO / CONFIRM:** `--act-go` / `.btn-go` • **STOP / RESET:** `--act-stop` / `.btn-stop` • **EDITABLE INPUT:** `--act-edit` focus ring • **LATCH / ACTIVE:** `--act-latch` / `.btn-latch` • **SECONDARY:** `--act-neutral` / `.btn-neutral`.",
+        "",
+        "## 4. Exact `DQF.ui.*` `assertKnownKeys` Option Whitelists",
+    ]
+    for fn_sig, keys in ui_whitelists:
+        lines.append(f"- **`{fn_sig}`**: " + ", ".join(f"`{k}`" for k in keys))
     lines.append("")
     return "\n".join(lines)
 
@@ -642,7 +703,9 @@ def build_and_sync_mobile_sdk(
     if primer_src.is_file():
         write_if_changed("01_DQF_Gemini_Mobile_Primer.md", primer_src.read_text(encoding="utf-8"))
 
+    _, ui_whitelists = extract_ui_studio_contract()
     write_if_changed("02_DQF_Live_SISO_Catalog_and_UI_API.md", catalog_md)
+    write_if_changed("02B_Mobile_1Page_Guardrail_Card.md", build_one_page_guardrail_card_md(ui_whitelists))
     write_if_changed("03_DQF_4Channel_Cartridge_Template.md", build_cartridge_template_md())
 
     music_digest = build_music_lab_digest_md(cheat)

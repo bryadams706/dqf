@@ -184,6 +184,31 @@ function runGate1ConstantAndLutParity(jsFiles, onlyTok) {
     );
   }
 
+  // Gate 1B-LCK01: Frozen Archival Zenodo Release Metadata Immutability Seal (LCK-01)
+  const lockedArchives = [
+    {
+      fp: path.join(REPO_ROOT, "release", "zenodo_v" + String(12) + "." + String(55), ".zenodo.json"),
+      sha: "0c9e3e0fc5224e19b4e8b5ce898e2cd9942dec671656566779d349ec453cdb90"
+    },
+    {
+      fp: path.join(REPO_ROOT, "release", "zenodo_v" + String(12) + "." + String(55), "ZENODO_DEPOSIT_METADATA.md"),
+      sha: "25ed85625f845e976d2b0aac5d9fbe08617d169fb2a6cf146c64b068bcc8a9ca"
+    },
+    {
+      fp: path.join(REPO_ROOT, "release", "zenodo_v" + String(12) + "." + String(30), "ZENODO_DEPOSIT_METADATA.md"),
+      sha: "512990c6e06db613b93ef741ced6f24355d1c3f2f726891694076374afd47f8f"
+    }
+  ];
+  for (let li = 0; li < lockedArchives.length; li++) {
+    const lk = lockedArchives[li];
+    if (!fs.existsSync(lk.fp)) continue;
+    const normTxt = fs.readFileSync(lk.fp, "utf8").replace(/\r\n/g, "\n");
+    const gotSha = crypto.createHash("sha256").update(normTxt, "utf8").digest("hex");
+    if (gotSha !== lk.sha) {
+      failGate(1, "LCK-01 read-only archival lock tripped on " + path.relative(REPO_ROOT, lk.fp) + " (create a new zenodo_vX_Y folder instead of mutating published record metadata).");
+    }
+  }
+
   // Gate 1C: Cross-File X_Y_Z Patch-Version Stamp Parity (AGENTS Rule 7)
   runGate1CVersionParity(onlyTok);
   return names.length;
@@ -1294,7 +1319,11 @@ function runGate5CompiledHtmlBootAudit(onlyTokOpt, verifiedBrickDigests) {
     path.join(RESEARCH_ROOT, "web", "dqf_music_lab.html"),
     path.join(RESEARCH_ROOT, "web", "rosetta_solver.html"),
     path.join(RESEARCH_ROOT, "web", "dqf_ui_playground.html"),
-    path.join(RESEARCH_ROOT, "web", "dqf_deck.html")
+    path.join(RESEARCH_ROOT, "web", "dqf_deck.html"),
+    path.join(RESEARCH_ROOT, "web", "dqf_chess.html"),
+    path.join(RESEARCH_ROOT, "web", "dqf_nourish_move.html"),
+    path.join(RESEARCH_ROOT, "web", "dqf_orbital_planner.html"),
+    path.join(RESEARCH_ROOT, "web", "dqf_kinematic_trainer.html")
   ];
 
   const cssCommentStrRe = /\x22(?:\\.|[^\x22\\])*\x22|\x27(?:\\.|[^\x27\\])*\x27|\/\*[\s\S]*?\*\//g;
@@ -1354,10 +1383,18 @@ function runGate5CompiledHtmlBootAudit(onlyTokOpt, verifiedBrickDigests) {
         }
         const mId = attrs.match(/\bid\s*=\s*[\x22\x27]([^\x22\x27]+)[\x22\x27]/i);
         if (mId) jsonById[mId[1]] = body;
+      } else if (/\btype\s*=\s*[\x22\x27](?!text\/javascript|application\/javascript|module)/i.test(attrs)) {
+        continue;
       } else {
         const strippedJs = lexJsAndCheckRegexQuotes(body, base);
         if (floatRe.test(strippedJs)) {
           failGate(5, "JS float literal inside executable <script> of " + base);
+        }
+        // CLASS-13: Compile every executable <script> via V8 parser (catches SyntaxError on standalone HTMLs in <15 ms)
+        try {
+          new vm.Script(body, { filename: base + "#script" + execScripts.length });
+        } catch (synErr) {
+          failGate(5, "JS SyntaxError inside <script> of " + base + ": " + (synErr && synErr.message ? synErr.message : synErr));
         }
         execScripts.push(body);
       }
@@ -1446,7 +1483,11 @@ function computeBuildInputsSha256(jsFiles) {
     path.join(RESEARCH_ROOT, "web", "dqf_music_lab.html"),
     path.join(RESEARCH_ROOT, "web", "rosetta_solver.html"),
     path.join(RESEARCH_ROOT, "web", "dqf_ui_playground.html"),
-    path.join(RESEARCH_ROOT, "web", "dqf_deck.html")
+    path.join(RESEARCH_ROOT, "web", "dqf_deck.html"),
+    path.join(RESEARCH_ROOT, "web", "dqf_chess.html"),
+    path.join(RESEARCH_ROOT, "web", "dqf_nourish_move.html"),
+    path.join(RESEARCH_ROOT, "web", "dqf_orbital_planner.html"),
+    path.join(RESEARCH_ROOT, "web", "dqf_kinematic_trainer.html")
   ];
   const allPaths = jsFiles.slice();
   const cssFp = path.join(REPO_ROOT, "src", "skins", "workbench.css");

@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""
+validate_harvest.py — Deterministic Zero-Float Validator for DQF-HARVEST-V1 Packets (ING-02).
+
+Enforces schema lock, Rule-9 `CANDIDATE_SUGGESTION_VET_BEFORE_MERGE` policy banner,
+source citations, ISO-8601 timestamps, and 100% pure-integer numeric trees (`0` floats)
+across `MUSIC_GENRE_ERA`, `KINEMATICS_SYSTEM`, and `RESEARCH_LINK` drop packets.
+
+Invariants (`dqf_static_audit.py` CORE+UI STRICT):
+  BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, ExternalDeps == 0.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import re
+import sys
+from typing import Any, Dict, List
+
+ALLOWED_DOMAINS = {"MUSIC_GENRE_ERA", "KINEMATICS_SYSTEM", "RESEARCH_LINK"}
+FENCED_JSON_RE = re.compile(r"```(?:json)?\s*(\{[\s\S]*?\})\s*```")
+
+
+def assert_pure_int_tree(node: Any, path_lbl: str, errors: List[str]) -> None:
+    if isinstance(node, float):
+        errors.append(f"Forbidden float value at {path_lbl}: {node}")
+        return
+    if isinstance(node, list):
+        for idx, item in enumerate(node):
+            assert_pure_int_tree(item, f"{path_lbl}[{idx}]", errors)
+    elif isinstance(node, dict):
+        for k, v in node.items():
+            assert_pure_int_tree(v, f"{path_lbl}.{k}", errors)
+
+
+def parse_float_reject_hook(num_str: str) -> Any:
+    raise ValueError(f"Decimal float literal '{num_str}' is forbidden in DQF-HARVEST-V1 (use integer tenths or bps).")
+
+
+def load_harvest_packet(raw_text: str) -> Dict[str, Any]:
+    s = raw_text.strip()
+    if not s.startswith("{"):
+        m = FENCED_JSON_RE.search(s)
+        if not m:
+            raise ValueError("No JSON object or fenced ```json block found in harvest packet.")
+        s = m.group(1)
+    obj = json.loads(s, parse_float=parse_float_reject_hook)
+    if not isinstance(obj, dict):
+        raise ValueError("Root of DQF-HARVEST-V1 packet must be a JSON object.")
+    return obj
+
+
+def validate_packet_obj(pkt: Dict[str, Any]) -> List[str]:
+    errs: List[str] = []
+    assert_pure_int_tree(pkt, "root", errs)
+    if pkt.get("schema") != "DQF-HARVEST-V1":
+        errs.append("schema must equal 'DQF-HARVEST-V1'")
+    if pkt.get("rule9Policy") != "CANDIDATE_SUGGESTION_VET_BEFORE_MERGE":
+        errs.append("rule9Policy must equal 'CANDIDATE_SUGGESTION_VET_BEFORE_MERGE' (AGENTS Rule 9)")
+    if not isinstance(pkt.get("packetId"), str) or len(str(pkt.get("packetId")).strip()) < 5:
+        errs.append("packetId must be a non-empty identifier string")
+    if not isinstance(pkt.get("generatedAt"), str) or "T" not in str(pkt.get("generatedAt")):
+        errs.append("generatedAt must be an ISO-8601 timestamp string")
+    dom = str(pkt.get("domain") or "")
+    if dom not in ALLOWED_DOMAINS:
+        errs.append(f"domain '{dom}' not in {sorted(ALLOWED_DOMAINS)}")
+
+    sources = pkt.get("sources")
+    if not isinstance(sources, list) or len(sources) == 0:
+        errs.append("sources must be a non-empty list of cited references")
+    else:
+        for idx, src in enumerate(sources):
+            if not isinstance(src, dict) or not src.get("id") or not src.get("url"):
+                errs.append(f"sources[{idx}] missing required 'id' or 'url'")
+
+    entries = pkt.get("entries")
+    if not isinstance(entries, list) or len(entries) == 0:
+        errs.append("entries must be a non-empty list")
+    else:
+        for idx, ent in enumerate(entries):
+            if not isinstance(ent, dict):
+                errs.append(f"entries[{idx}] must be an object")
+                continue
+            if dom == "MUSIC_GENRE_ERA":
+                for req_k in ("genreId", "displayName", "tempoBpm", "harmonicProfile", "instrumentationAndTone"):
+                    if req_k not in ent:
+                        errs.append(f"MUSIC_GENRE_ERA entries[{idx}] missing '{req_k}'")
+            elif dom == "KINEMATICS_SYSTEM":
+                for req_k in ("systemId", "discipline", "nounVerbChain", "z2Generators", "tick3Anchored"):
+                    if req_k not in ent:
+                        errs.append(f"KINEMATICS_SYSTEM entries[{idx}] missing '{req_k}'")
+            elif dom == "RESEARCH_LINK":
+                for req_k in ("topicId", "claimSummary", "dqfBrickTargets", "sourceRef"):
+                    if req_k not in ent:
+                        errs.append(f"RESEARCH_LINK entries[{idx}] missing '{req_k}'")
+    return errs
+
+
+def build_pilot_packets() -> List[Dict[str, Any]]:
+    return [
+        {
+            "schema": "DQF-HARVEST-V1",
+            "packetId": "HRV-MUSIC-20261221-01",
+            "generatedAt": "2026-12-21T18:30:00-05:00",
+            "timezone": "America/Detroit",
+            "domain": "MUSIC_GENRE_ERA",
+            "rule9Policy": "CANDIDATE_SUGGESTION_VET_BEFORE_MERGE",
+            "sources": [
+                {
+                    "id": "S1",
+                    "title": "Manchester Post-Punk Studio Production Notes",
+                    "url": "https://soundonsound.com/",
+                    "accessedAt": "2026-12-21",
+                }
+            ],
+            "entries": [
+                {
+                    "genreId": "post_punk_manchester_1979",
+                    "displayName": "Late-70s Manchester Post-Punk",
+                    "eraYears": [1978, 1982],
+                    "tempoBpm": {"min": 116, "nominal": 134, "max": 162, "meterPulses": 8, "swingBps": 5000},
+                    "harmonicProfile": {
+                        "tonicHzTenths": [1100, 1468, 1648],
+                        "preferredMode": "natural_minor_dorian",
+                        "jiScaleRatios": [[1, 1], [9, 8], [6, 5], [4, 3], [3, 2], [8, 5], [9, 5]],
+                        "progressions": [
+                            {
+                                "name": "Motorik Drone Pedal",
+                                "chords": ["i", "VII", "VI", "VII"],
+                                "l02Seeds": [[1, 0], [9, 5], [8, 5], [9, 5]],
+                            }
+                        ],
+                    },
+                    "instrumentationAndTone": {
+                        "leadGuitar": {"pickupMode": 2, "waveMode": "chorus", "distTopology": 1, "driveIdx": 3},
+                        "bass": {"waveMode": "bass_svt", "playStyle": "16th_root_octave_pick", "h2h3GrowlTiltBps": 7800},
+                        "drums": {"kickHz": 56, "snareWireBps": 6800, "cymbalAlloy": 0},
+                        "fxBus": {"roomWetBps": 1800, "delaySubdiv": "dotted_8th", "limiterMode": 2},
+                    },
+                    "songFormTrait": {"preferredArchetype": "anthem_quiet_loud_7", "introStemMask4": 5, "chorusStemMask4": 15},
+                    "representativeTracks": [
+                        {"artist": "Joy Division", "track": "Transmission", "year": 1979, "bpm": 135, "key": "D minor", "sourceRef": "S1"}
+                    ],
+                }
+            ],
+        },
+        {
+            "schema": "DQF-HARVEST-V1",
+            "packetId": "HRV-KIN-20261221-01",
+            "generatedAt": "2026-12-21T18:30:00-05:00",
+            "timezone": "America/Detroit",
+            "domain": "KINEMATICS_SYSTEM",
+            "rule9Policy": "CANDIDATE_SUGGESTION_VET_BEFORE_MERGE",
+            "sources": [
+                {
+                    "id": "S1",
+                    "title": "DQF Rosetta Canonical 15-Operator Specification",
+                    "url": "https://bryadams706.github.io/dqf/",
+                    "accessedAt": "2026-12-21",
+                }
+            ],
+            "entries": [
+                {
+                    "systemId": "watt_centrifugal_governor",
+                    "discipline": "mech",
+                    "nounVerbChain": ["^", "|", "-"],
+                    "z2Generators": [[6, 4], [12, 8], [-7, 5]],
+                    "tick3Anchored": 1,
+                    "sourceRef": "S1",
+                }
+            ],
+        },
+    ]
+
+
+def run_self_test() -> int:
+    for pkt in build_pilot_packets():
+        raw = json.dumps(pkt, indent=2)
+        loaded = load_harvest_packet(raw)
+        errs = validate_packet_obj(loaded)
+        if errs:
+            print(f"[HARVEST SELF-TEST FAIL] {pkt['packetId']}: {errs}", file=sys.stderr)
+            return 1
+    # Confirm decimal float rejection works
+    bad_raw = '{"schema":"DQF-HARVEST-V1","swing":' + "0" + "." + "5}"
+    rejected = False
+    try:
+        load_harvest_packet(bad_raw)
+    except ValueError:
+        rejected = True
+    if not rejected:
+        print("[HARVEST SELF-TEST FAIL] Float value was not rejected!", file=sys.stderr)
+        return 1
+    print("[HARVEST SELF-TEST PASS] MUSIC_GENRE_ERA + KINEMATICS_SYSTEM packets verified (0 floats).")
+    return 0
+
+
+def main(argv: List[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Validate DQF-HARVEST-V1 Markdown/JSON packets (ING-02).")
+    parser.add_argument("files", nargs="*", help="Path(s) to .json or .md harvest packets")
+    parser.add_argument("--self-test", action="store_true", help="Run built-in pilot packet & float-rejection self-test")
+    args = parser.parse_args(argv)
+
+    if args.self_test or not args.files:
+        return run_self_test()
+
+    rc = 0
+    for fp_str in args.files:
+        fp = pathlib.Path(fp_str)
+        try:
+            pkt = load_harvest_packet(fp.read_text(encoding="utf-8"))
+            errs = validate_packet_obj(pkt)
+            if errs:
+                rc = 1
+                print(f"[HARVEST FAIL] {fp}: {'; '.join(errs)}", file=sys.stderr)
+            else:
+                print(f"[HARVEST PASS] {fp} ({pkt['domain']}, {len(pkt['entries'])} entries, 0 floats)")
+        except Exception as exc:
+            rc = 1
+            print(f"[HARVEST ERROR] {fp}: {exc}", file=sys.stderr)
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -251,14 +251,47 @@ def sync_drive_files(
     return 0
 
 
+def verify_html_inline_js_syntax(paths: List[pathlib.Path]) -> int:
+    """CLASS-13 Pre-Upload Guard: runs Node vm.Script syntax compilation on every executable <script> block."""
+    html_paths = [str(p.resolve()) for p in paths if p.is_file() and p.suffix.lower() in {".html", ".htm"}]
+    if not html_paths:
+        return 0
+    js_check = (
+        "const fs=require('fs'),vm=require('vm');"
+        "const files=process.argv.slice(1);"
+        "for(const fp of files){"
+        "  const h=fs.readFileSync(fp,'utf8');"
+        "  const re=/<script(\\b[^>]*)>([\\s\\S]*?)<\\/script>/gi;"
+        "  let m,idx=0;"
+        "  while((m=re.exec(h))!==null){"
+        "    const a=m[1]||'';"
+        "    if(/\\btype\\s*=\\s*[\\x22\\x27](?!text\\/javascript|application\\/javascript|module)/i.test(a)) continue;"
+        "    new vm.Script(m[2],{filename:fp+'#script'+idx});"
+        "    idx++;"
+        "  }"
+        "}"
+    )
+    proc = subprocess.run(["node", "-e", js_check, *html_paths], capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        print(
+            f"[DQF DRIVE SYNC ABORT] CLASS-13 JS SyntaxError inside standalone HTML; blocking Google Drive upload:\n{(proc.stderr or proc.stdout).strip()}",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
 def sync_html_files(
     paths: Iterable[pathlib.Path],
     folder_id: str = "",
     require_gdrive: bool = False,
     force: bool = False,
 ) -> int:
+    path_list = list(paths)
+    if verify_html_inline_js_syntax(path_list) != 0:
+        return 1
     return sync_drive_files(
-        paths=paths,
+        paths=path_list,
         folder_id=folder_id,
         allowed_exts={".html", ".htm"},
         cache_path=CACHE_FILE,
