@@ -272,6 +272,8 @@ async function verifySinglePage(cdp, htmlPath) {
         "let checked = 0;" +
         "for (let i = 0; i < allBtns.length; i++) {" +
           "const b = allBtns[i];" +
+          "const det = b.closest('details');" +
+          "if (det && !det.open) continue;" +
           "const cs = getComputedStyle(b);" +
           "if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0' || cs.pointerEvents === 'none') continue;" +
           "const r = b.getBoundingClientRect();" +

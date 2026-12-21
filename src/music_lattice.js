@@ -1887,7 +1887,7 @@
           return { pcmL: pcmL, pcmR: pcmR, peak: peak };
         }
 
-        // Deterministic Zero-Float 9-Piece Studio Drum Kit (B20 High-Band Bronze Cymbals + Zero-Clip 3-Stage Q14 Envelopes + 2.6 kHz SVF Snap + Just L-C-R Toms)
+        // Deterministic Zero-Float 9-Piece Studio Drum 505 Kit (B20 Bronze Cymbals + 24-Bit Phase Kick/Snare/Toms + Shell-Modulated Snare Wires + 15ms ASR Hat)
         // High-band coprime B20 bronze modal increments: [3185, 4257, 5505, 6976, 8522, 10304] Hz at 48 kHz
         var METAL_INC_6 = [1087, 1453, 1879, 2381, 2909, 3517];
         function synthDrumVoiceInt24(kind, gainBps) {
@@ -1896,24 +1896,26 @@
             : (kind === "ride" ? 560
             : (kind === "hat_o" ? 260
             : (kind === "snare" ? 185
-            : (kind === "kick" ? 150
-            : (kind === "hat_c" || kind === "ghost" ? 64 : 165)))));
+            : (kind === "kick" ? 155
+            : (kind === "hat_c" ? 72
+            : (kind === "ghost" ? 64 : 165))))));
           var nSamples = Math.trunc((SAMPLE_RATE * durMs) / 1000);
           var pcmL = new Int32Array(nSamples);
           var pcmR = new Int32Array(nSamples);
           var rng = 1513922103;
-          var ph = 0, ph2 = 0, prevNoise = 0, prevHp = 0, bpState = 0, lpState = 0, peak = 0;
+          var ph24 = 0, ph2_24 = 0, prevNoise = 0, prevHp = 0, bpState = 0, lpState = 0, peak = 0;
           var mPh = new Int32Array(6);
 
           // 3-Stage Q14 (16384 == 1) Zero-Division Exponential Envelopes:
-          // envSnap (~5 ms beater/stick crack), envShell (~55 ms drumhead/bell), envTail (wire/bronze wash)
+          // envSnap (~2.5 ms Kick 505 beater / ~5 ms stick crack), envShell (~55 ms drumhead/bell), envTail (wire/bronze wash)
           var envSnap = 16384, envShell = 16384, envTail = 16384;
-          var snapMul = kind === "kick" ? 16310 : 16325;
-          var shellMul = kind === "kick" ? 16362 : (kind === "ride" ? 16371 : ((kind === "snare" || kind === "ghost") ? 16352 : 16360));
+          var snapMul = kind === "kick" ? 16180 : 16325;
+          var shellMul = kind === "kick" ? 16363 : (kind === "ride" ? 16371 : ((kind === "snare" || kind === "ghost") ? 16352 : 16360));
           var tailMul = kind === "crash" ? 16380
             : (kind === "ride" ? 16378
             : (kind === "hat_o" ? 16372
-            : ((kind === "snare" || kind === "tom_hi" || kind === "tom_mid" || kind === "tom_lo") ? 16368 : 16326)));
+            : (kind === "hat_c" ? 16296
+            : ((kind === "snare" || kind === "tom_hi" || kind === "tom_mid" || kind === "tom_lo") ? 16368 : 16326))));
 
           // Stereo headphone staging: Hats right-leaning, Ride left-leaning, 3 Toms L -> C -> R!
           var panL = (kind === "hat_c" || kind === "hat_o") ? 820
@@ -1925,7 +1927,8 @@
 
           for (var i = 0; i < nSamples; i++) {
             rng = prngPort.stepFwd(rng);
-            var whiteQ10 = (rng & 2047) - 1024;
+            var mixedNoise = prngOps.mixU32(rng);
+            var whiteQ10 = (mixedNoise & 2047) - 1024;
             var hpQ10 = Math.max(-1024, Math.min(1024, whiteQ10 - prevNoise));
             prevNoise = whiteQ10;
             // Nyquist-clamped 2nd-order high-shelf air shimmer (6-14 kHz B20 bronze sheen)
@@ -1944,23 +1947,27 @@
             var sigL10 = 0, sigR10 = 0;
 
             if (kind === "kick") {
-              var fHz = 48 + ((180 * eSnap10) >> 10) + ((46 * eShell10) >> 10);
-              ph = (ph + Math.trunc((fHz * 16384) / SAMPLE_RATE)) & 16383;
-              var rawSin = sin16384(ph);
-              var drivenBody = Math.trunc((rawSin * 1680) / (1024 + Math.abs(rawSin)));
-              var beaterClick = (bpState * eSnap10) >> 10;
-              sigL10 = ((drivenBody * eShell10 * 880) >> 20) + ((beaterClick * 520) >> 10);
+              // 1. Kick 505: fast ~2.5 ms beater snap (16180) + punch saturation relaxing into pure sine sub-tail
+              var fHz = 46 + ((190 * eSnap10) >> 10) + ((42 * eShell10) >> 10);
+              ph24 = (ph24 + Math.trunc((fHz * 16777216) / SAMPLE_RATE)) & 16777215;
+              var rawSin = sin16384((ph24 >>> 10) & 16383);
+              var punchBody = Math.trunc((rawSin * (1024 + ((640 * eSnap10) >> 10))) / (1024 + ((Math.abs(rawSin) * eSnap10) >> 10)));
+              var beaterFuzz = (bpState * eSnap10) >> 10;
+              var rawKick = ((punchBody * eShell10 * 920) >> 20) + ((beaterFuzz * 440) >> 10);
+              sigL10 = Math.max(-1080, Math.min(1080, rawKick));
               sigR10 = sigL10;
             } else if (kind === "snare" || kind === "ghost") {
-              var sHz = 184 + ((56 * eSnap10) >> 10);
-              ph = (ph + Math.trunc((sHz * 16384) / SAMPLE_RATE)) & 16383;
-              ph2 = (ph2 + Math.trunc((332 * 16384) / SAMPLE_RATE)) & 16383;
-              var shell = (sin16384(ph) * 700 + sin16384(ph2) * 324) >> 10;
+              // 2. Snare 505: shell-modulated wire rattle ("furry sine" drumhead excursion contour)
+              var sHz = 182 + ((54 * eSnap10) >> 10);
+              ph24 = (ph24 + Math.trunc((sHz * 16777216) / SAMPLE_RATE)) & 16777215;
+              ph2_24 = (ph2_24 + Math.trunc((328 * 16777216) / SAMPLE_RATE)) & 16777215;
+              var shell = (sin16384((ph24 >>> 10) & 16383) * 760 + sin16384((ph2_24 >>> 10) & 16383) * 264) >> 10;
               var shellHit = (shell * eShell10) >> 10;
-              var stickCrack = (bpState * eSnap10) >> 10;
               var wireBody = kind === "ghost" ? bpState : ((bpState * 620 + hpQ10 * 404) >> 10);
-              var wires = (wireBody * eTail10) >> 10;
-              var mix = (shellHit * 580 + wires * (kind === "ghost" ? 340 : 680) + stickCrack * 460) >> 10;
+              var wireMod10 = 620 + ((Math.abs(shell) * 404) >> 10);
+              var wires = (((wireBody * wireMod10) >> 10) * eTail10) >> 10;
+              var stickCrack = (bpState * eSnap10) >> 10;
+              var mix = (shellHit * 660 + wires * (kind === "ghost" ? 310 : 560) + stickCrack * 420) >> 10;
               if (kind === "ghost") mix = (mix * 460) >> 10;
               sigL10 = Math.trunc((mix * 1450) / (1024 + (Math.abs(mix) >> 1)));
               sigR10 = sigL10;
@@ -1977,33 +1984,33 @@
               var rawCymL = 0, rawCymR = 0;
 
               if (kind === "ride") {
-                // Keystone 7:4 B20 Ride Bell (984 Hz fundamental + 1722 Hz exact 7:4 harmonic bell) + bronze wash
-                ph = (ph + Math.trunc((984 * 16384) / SAMPLE_RATE)) & 16383;
-                ph2 = (ph2 + Math.trunc((1722 * 16384) / SAMPLE_RATE)) & 16383;
-                var ping = (((sin16384(ph) * 520 + sin16384(ph2) * 504) >> 10) * eShell10) >> 10;
+                // Keystone 7:4 B20 Ride Bell (984 Hz fundamental + 1722 Hz exact 7:4 harmonic bell at 24-bit phase) + bronze wash
+                ph24 = (ph24 + Math.trunc((984 * 16777216) / SAMPLE_RATE)) & 16777215;
+                ph2_24 = (ph2_24 + Math.trunc((1722 * 16777216) / SAMPLE_RATE)) & 16777215;
+                var ping = (((sin16384((ph24 >>> 10) & 16383) * 520 + sin16384((ph2_24 >>> 10) & 16383) * 504) >> 10) * eShell10) >> 10;
                 var wash = (bronzeWash * eTail10) >> 10;
                 var tipClick = (airQ10 * eSnap10) >> 10;
                 rawCymL = (ping * 480 + wash * 640 + tipClick * 240) >> 10;
                 rawCymR = (ping * 380 + wash * 720 + tipClick * 220) >> 10;
               } else if (kind === "crash") {
-                ph = (ph + 317) & 16383;
-                ph2 = (ph2 + 521) & 16383;
-                var stModL = sin16384(ph) > 0 ? 1 : -1;
-                var stModR = sin16384(ph2) > 0 ? 1 : -1;
+                ph24 = (ph24 + (317 << 10)) & 16777215;
+                ph2_24 = (ph2_24 + (521 << 10)) & 16777215;
+                var stModL = sin16384((ph24 >>> 10) & 16383) > 0 ? 1 : -1;
+                var stModR = sin16384((ph2_24 >>> 10) & 16383) > 0 ? 1 : -1;
                 var edgeBurst = (airQ10 * eShell10) >> 10;
                 var chickC = (bpState * eSnap10) >> 10;
                 rawCymL = (((bronzeWash * 740 + metalHi * stModL * 320) >> 10) * eTail10 >> 10) + ((edgeBurst * 320 + chickC * 210) >> 10);
                 rawCymR = (((bronzeWash * 680 + metalHi * stModR * 380) >> 10) * eTail10 >> 10) + ((edgeBurst * 340 + chickC * 190) >> 10);
               } else if (kind === "hat_o") {
                 // Sloshy two-plate open hi-hat sizzle (cleanly removable via L01 pedal subtraction!)
-                ph2 = (ph2 + 97) & 16383;
-                var plateMod = 860 + ((sin16384(ph2) * 164) >> 10);
+                ph2_24 = (ph2_24 + (97 << 10)) & 16777215;
+                var plateMod = 860 + ((sin16384((ph2_24 >>> 10) & 16383) * 164) >> 10);
                 var bark = (airQ10 * eSnap10) >> 10;
                 var chickO = (bpState * eSnap10) >> 10;
                 rawCymL = ((((bronzeWash * plateMod) >> 10) * eTail10) >> 10) + ((bark * 340 + chickO * 190) >> 10);
                 rawCymR = ((((bronzeWash * (1720 - plateMod)) >> 10) * eTail10) >> 10) + ((bark * 360 + chickO * 190) >> 10);
               } else {
-                // Crisp closed B20 hi-hat chick
+                // 3. Crisp closed B20 hi-hat 505 ASR (15 ms / 720-sample stick-shoulder plateau -> tight foot choke)
                 var stickAir = (airQ10 * eSnap10) >> 10;
                 var chickH = (bpState * eSnap10) >> 10;
                 rawCymL = ((bronzeWash * eTail10 * 860) >> 20) + ((stickAir * 420 + chickH * 210) >> 10);
@@ -2015,8 +2022,8 @@
               // 3 Just-Tuned Stereo Toms: 4:3 (156 Hz Hi-Left), 1:1 (117 Hz Mid-Center), 3:4 (88 Hz Lo-Right)
               var tBase = kind === "tom_hi" ? 156 : (kind === "tom_mid" ? 117 : 88);
               var tHz = tBase + ((64 * eSnap10) >> 10) + ((18 * eShell10) >> 10);
-              ph = (ph + Math.trunc((tHz * 16384) / SAMPLE_RATE)) & 16383;
-              var tomBody = (sin16384(ph) * eTail10) >> 10;
+              ph24 = (ph24 + Math.trunc((tHz * 16777216) / SAMPLE_RATE)) & 16777215;
+              var tomBody = (sin16384((ph24 >>> 10) & 16383) * eTail10) >> 10;
               var stickT = (bpState * eSnap10) >> 10;
               var rawTom = (tomBody * 860 + stickT * 380) >> 10;
               sigL10 = Math.trunc((rawTom * 1420) / (1024 + (Math.abs(rawTom) >> 1)));
@@ -2035,7 +2042,8 @@
             if (mag > peak) peak = mag;
             envSnap = (envSnap * snapMul) >> 14;
             envShell = (envShell * shellMul) >> 14;
-            envTail = (envTail * tailMul) >> 14;
+            var curTailMul = (kind === "hat_c" && i < 720) ? 16379 : tailMul;
+            envTail = (envTail * curTailMul) >> 14;
           }
           return { pcmL: pcmL, pcmR: pcmR, peak: peak };
         }

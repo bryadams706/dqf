@@ -143,8 +143,8 @@
             return { key: key, value: null, tag16: 0, found: false };
           }
           var env = JSON.parse(raw);
-          if (!env || typeof env !== "object" || env.v !== 1) {
-            throw new Error("host.storage: unrecognized envelope on key '" + key + "'.");
+          if (!env || typeof env !== "object" || env.v !== 1 || env.tag16 === undefined) {
+            return { key: key, value: env, tag16: computeHostChiral16(JSON.stringify(env)), legacy: true };
           }
           var bundlePort = ports.optional("wire.lz62_bundle");
           var recovered = (env.lz62 && bundlePort && typeof bundlePort.decode === "function")

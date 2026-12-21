@@ -722,7 +722,7 @@
     module.exports = { install_siso_bus: install_siso_bus, createDQF: createDQF };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/host_bridge.js (16618 B) */
+/* @dqf-brick src/host_bridge.js (16663 B) */
 (function initDqfHostBridgeModule(root) {
 "use strict";
 function install_host_bridge(DQF) {
@@ -847,8 +847,8 @@ if (raw === null || raw === undefined) {
 return { key: key, value: null, tag16: 0, found: false };
 }
 var env = JSON.parse(raw);
-if (!env || typeof env !== "object" || env.v !== 1) {
-throw new Error("host.storage: unrecognized envelope on key '" + key + "'.");
+if (!env || typeof env !== "object" || env.v !== 1 || env.tag16 === undefined) {
+return { key: key, value: env, tag16: computeHostChiral16(JSON.stringify(env)), legacy: true };
 }
 var bundlePort = ports.optional("wire.lz62_bundle");
 var recovered = (env.lz62 && bundlePort && typeof bundlePort.decode === "function")
@@ -13940,7 +13940,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_agent_link: install_agent_link };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_lattice.js (199379 B) */
+/* @dqf-brick src/music_lattice.js (199998 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -15693,21 +15693,23 @@ var durMs = kind === "crash" ? 760
 : (kind === "ride" ? 560
 : (kind === "hat_o" ? 260
 : (kind === "snare" ? 185
-: (kind === "kick" ? 150
-: (kind === "hat_c" || kind === "ghost" ? 64 : 165)))));
+: (kind === "kick" ? 155
+: (kind === "hat_c" ? 72
+: (kind === "ghost" ? 64 : 165))))));
 var nSamples = Math.trunc((SAMPLE_RATE * durMs) / 1000);
 var pcmL = new Int32Array(nSamples);
 var pcmR = new Int32Array(nSamples);
 var rng = 1513922103;
-var ph = 0, ph2 = 0, prevNoise = 0, prevHp = 0, bpState = 0, lpState = 0, peak = 0;
+var ph24 = 0, ph2_24 = 0, prevNoise = 0, prevHp = 0, bpState = 0, lpState = 0, peak = 0;
 var mPh = new Int32Array(6);
 var envSnap = 16384, envShell = 16384, envTail = 16384;
-var snapMul = kind === "kick" ? 16310 : 16325;
-var shellMul = kind === "kick" ? 16362 : (kind === "ride" ? 16371 : ((kind === "snare" || kind === "ghost") ? 16352 : 16360));
+var snapMul = kind === "kick" ? 16180 : 16325;
+var shellMul = kind === "kick" ? 16363 : (kind === "ride" ? 16371 : ((kind === "snare" || kind === "ghost") ? 16352 : 16360));
 var tailMul = kind === "crash" ? 16380
 : (kind === "ride" ? 16378
 : (kind === "hat_o" ? 16372
-: ((kind === "snare" || kind === "tom_hi" || kind === "tom_mid" || kind === "tom_lo") ? 16368 : 16326)));
+: (kind === "hat_c" ? 16296
+: ((kind === "snare" || kind === "tom_hi" || kind === "tom_mid" || kind === "tom_lo") ? 16368 : 16326))));
 var panL = (kind === "hat_c" || kind === "hat_o") ? 820
 : (kind === "ride" ? 1010
 : (kind === "tom_hi" ? 1024 : (kind === "tom_lo" ? 660 : 980)));
@@ -15716,7 +15718,8 @@ var panR = (kind === "hat_c" || kind === "hat_o") ? 1024
 : (kind === "tom_lo" ? 1024 : (kind === "tom_hi" ? 660 : 980)));
 for (var i = 0; i < nSamples; i++) {
 rng = prngPort.stepFwd(rng);
-var whiteQ10 = (rng & 2047) - 1024;
+var mixedNoise = prngOps.mixU32(rng);
+var whiteQ10 = (mixedNoise & 2047) - 1024;
 var hpQ10 = Math.max(-1024, Math.min(1024, whiteQ10 - prevNoise));
 prevNoise = whiteQ10;
 var airQ10 = Math.max(-1024, Math.min(1024, hpQ10 - prevHp));
@@ -15730,23 +15733,25 @@ var eTail10 = envTail >> 4;
 var endFade = Math.min(1024, Math.trunc(((nSamples - i) * 1024) / 192));
 var sigL10 = 0, sigR10 = 0;
 if (kind === "kick") {
-var fHz = 48 + ((180 * eSnap10) >> 10) + ((46 * eShell10) >> 10);
-ph = (ph + Math.trunc((fHz * 16384) / SAMPLE_RATE)) & 16383;
-var rawSin = sin16384(ph);
-var drivenBody = Math.trunc((rawSin * 1680) / (1024 + Math.abs(rawSin)));
-var beaterClick = (bpState * eSnap10) >> 10;
-sigL10 = ((drivenBody * eShell10 * 880) >> 20) + ((beaterClick * 520) >> 10);
+var fHz = 46 + ((190 * eSnap10) >> 10) + ((42 * eShell10) >> 10);
+ph24 = (ph24 + Math.trunc((fHz * 16777216) / SAMPLE_RATE)) & 16777215;
+var rawSin = sin16384((ph24 >>> 10) & 16383);
+var punchBody = Math.trunc((rawSin * (1024 + ((640 * eSnap10) >> 10))) / (1024 + ((Math.abs(rawSin) * eSnap10) >> 10)));
+var beaterFuzz = (bpState * eSnap10) >> 10;
+var rawKick = ((punchBody * eShell10 * 920) >> 20) + ((beaterFuzz * 440) >> 10);
+sigL10 = Math.max(-1080, Math.min(1080, rawKick));
 sigR10 = sigL10;
 } else if (kind === "snare" || kind === "ghost") {
-var sHz = 184 + ((56 * eSnap10) >> 10);
-ph = (ph + Math.trunc((sHz * 16384) / SAMPLE_RATE)) & 16383;
-ph2 = (ph2 + Math.trunc((332 * 16384) / SAMPLE_RATE)) & 16383;
-var shell = (sin16384(ph) * 700 + sin16384(ph2) * 324) >> 10;
+var sHz = 182 + ((54 * eSnap10) >> 10);
+ph24 = (ph24 + Math.trunc((sHz * 16777216) / SAMPLE_RATE)) & 16777215;
+ph2_24 = (ph2_24 + Math.trunc((328 * 16777216) / SAMPLE_RATE)) & 16777215;
+var shell = (sin16384((ph24 >>> 10) & 16383) * 760 + sin16384((ph2_24 >>> 10) & 16383) * 264) >> 10;
 var shellHit = (shell * eShell10) >> 10;
-var stickCrack = (bpState * eSnap10) >> 10;
 var wireBody = kind === "ghost" ? bpState : ((bpState * 620 + hpQ10 * 404) >> 10);
-var wires = (wireBody * eTail10) >> 10;
-var mix = (shellHit * 580 + wires * (kind === "ghost" ? 340 : 680) + stickCrack * 460) >> 10;
+var wireMod10 = 620 + ((Math.abs(shell) * 404) >> 10);
+var wires = (((wireBody * wireMod10) >> 10) * eTail10) >> 10;
+var stickCrack = (bpState * eSnap10) >> 10;
+var mix = (shellHit * 660 + wires * (kind === "ghost" ? 310 : 560) + stickCrack * 420) >> 10;
 if (kind === "ghost") mix = (mix * 460) >> 10;
 sigL10 = Math.trunc((mix * 1450) / (1024 + (Math.abs(mix) >> 1)));
 sigR10 = sigL10;
@@ -15762,25 +15767,25 @@ var metalHi = Math.max(-1024, Math.min(1024, ((m0 + m1 + m2 + m3 + m4 + m5) >> 2
 var bronzeWash = (airQ10 * 540 + hpQ10 * 220 + metalHi * 440) >> 10;
 var rawCymL = 0, rawCymR = 0;
 if (kind === "ride") {
-ph = (ph + Math.trunc((984 * 16384) / SAMPLE_RATE)) & 16383;
-ph2 = (ph2 + Math.trunc((1722 * 16384) / SAMPLE_RATE)) & 16383;
-var ping = (((sin16384(ph) * 520 + sin16384(ph2) * 504) >> 10) * eShell10) >> 10;
+ph24 = (ph24 + Math.trunc((984 * 16777216) / SAMPLE_RATE)) & 16777215;
+ph2_24 = (ph2_24 + Math.trunc((1722 * 16777216) / SAMPLE_RATE)) & 16777215;
+var ping = (((sin16384((ph24 >>> 10) & 16383) * 520 + sin16384((ph2_24 >>> 10) & 16383) * 504) >> 10) * eShell10) >> 10;
 var wash = (bronzeWash * eTail10) >> 10;
 var tipClick = (airQ10 * eSnap10) >> 10;
 rawCymL = (ping * 480 + wash * 640 + tipClick * 240) >> 10;
 rawCymR = (ping * 380 + wash * 720 + tipClick * 220) >> 10;
 } else if (kind === "crash") {
-ph = (ph + 317) & 16383;
-ph2 = (ph2 + 521) & 16383;
-var stModL = sin16384(ph) > 0 ? 1 : -1;
-var stModR = sin16384(ph2) > 0 ? 1 : -1;
+ph24 = (ph24 + (317 << 10)) & 16777215;
+ph2_24 = (ph2_24 + (521 << 10)) & 16777215;
+var stModL = sin16384((ph24 >>> 10) & 16383) > 0 ? 1 : -1;
+var stModR = sin16384((ph2_24 >>> 10) & 16383) > 0 ? 1 : -1;
 var edgeBurst = (airQ10 * eShell10) >> 10;
 var chickC = (bpState * eSnap10) >> 10;
 rawCymL = (((bronzeWash * 740 + metalHi * stModL * 320) >> 10) * eTail10 >> 10) + ((edgeBurst * 320 + chickC * 210) >> 10);
 rawCymR = (((bronzeWash * 680 + metalHi * stModR * 380) >> 10) * eTail10 >> 10) + ((edgeBurst * 340 + chickC * 190) >> 10);
 } else if (kind === "hat_o") {
-ph2 = (ph2 + 97) & 16383;
-var plateMod = 860 + ((sin16384(ph2) * 164) >> 10);
+ph2_24 = (ph2_24 + (97 << 10)) & 16777215;
+var plateMod = 860 + ((sin16384((ph2_24 >>> 10) & 16383) * 164) >> 10);
 var bark = (airQ10 * eSnap10) >> 10;
 var chickO = (bpState * eSnap10) >> 10;
 rawCymL = ((((bronzeWash * plateMod) >> 10) * eTail10) >> 10) + ((bark * 340 + chickO * 190) >> 10);
@@ -15796,8 +15801,8 @@ sigR10 = Math.trunc((rawCymR * 1140) / (1024 + (Math.abs(rawCymR) >> 1)));
 } else {
 var tBase = kind === "tom_hi" ? 156 : (kind === "tom_mid" ? 117 : 88);
 var tHz = tBase + ((64 * eSnap10) >> 10) + ((18 * eShell10) >> 10);
-ph = (ph + Math.trunc((tHz * 16384) / SAMPLE_RATE)) & 16383;
-var tomBody = (sin16384(ph) * eTail10) >> 10;
+ph24 = (ph24 + Math.trunc((tHz * 16777216) / SAMPLE_RATE)) & 16777215;
+var tomBody = (sin16384((ph24 >>> 10) & 16383) * eTail10) >> 10;
 var stickT = (bpState * eSnap10) >> 10;
 var rawTom = (tomBody * 860 + stickT * 380) >> 10;
 sigL10 = Math.trunc((rawTom * 1420) / (1024 + (Math.abs(rawTom) >> 1)));
@@ -15815,7 +15820,8 @@ var mag = Math.max(Math.abs(sL), Math.abs(sR));
 if (mag > peak) peak = mag;
 envSnap = (envSnap * snapMul) >> 14;
 envShell = (envShell * shellMul) >> 14;
-envTail = (envTail * tailMul) >> 14;
+var curTailMul = (kind === "hat_c" && i < 720) ? 16379 : tailMul;
+envTail = (envTail * curTailMul) >> 14;
 }
 return { pcmL: pcmL, pcmR: pcmR, peak: peak };
 }
