@@ -303,7 +303,10 @@
       doc: {
         summary: "Bijective GF(2) 32-bit xorshift stepper, Fermat-17 Weyl rotor & 239-step AMMANN_239 quasicrystal.",
         in: "uint32 seed state (1..4294967295)",
-        out: "next uint32 xorshift32 state (decode / stepRev -> exact predecessor uint32)"
+        out: "next uint32 xorshift32 state (decode / stepRev -> exact predecessor uint32)",
+        guards: [
+          "Never pass seed 0 into xorshift32 (clamp to DEFAULT_SEED_U32); preserve exact GF(2) matrix inverse in stepRev/decode."
+        ]
       },
       datum: function () { return [0, 0]; },
       create: function () {

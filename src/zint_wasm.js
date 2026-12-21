@@ -1347,7 +1347,10 @@
       doc: {
         summary: "Signed Uint32Array multi-limb ZInt <-> ULEB128 codec with inline i64 WasmALU & 3-prime ProthNTT.",
         in: "ZInt multi-limb signed integer",
-        out: "Uint8Array signed ULEB128 byte stream"
+        out: "Uint8Array signed ULEB128 byte stream",
+        guards: [
+          "Zero native JS BigInt (BigInt == 0); represent all >53-bit limbs via Uint32Array + inline byte-assembled i64 WebAssembly."
+        ]
       },
       datum: function () { return [0, 0]; },
       create: function () {

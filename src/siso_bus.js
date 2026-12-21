@@ -301,7 +301,8 @@
         doc: {
           summary: "Composite SISO codec pipeline (" + stageNames.join(" -> ") + ").",
           in: firstDoc.in || "stage_0 input",
-          out: lastDoc.out || "final wire output"
+          out: lastDoc.out || "final wire output",
+          guards: ["Verify bijective stage-by-stage decode(encode(x)) === x across all composed stages."]
         },
         stages: stages.slice(),
         encode: encode,
@@ -340,7 +341,8 @@
         doc: {
           summary: "Guarded Tick-3 (135 deg) SISO stepper chain (" + portIds.join(" -> ") + ").",
           in: stages[0].doc.in || "seed state",
-          out: "{ state, receipt } reversible bundle"
+          out: "{ state, receipt } reversible bundle",
+          guards: ["Enforce Tick-3 (135 deg) <= 3 unanchored hops unless commitAnchor is explicitly set."]
         },
         stages: stages.slice(),
         datum: stages[0].datum,

@@ -205,7 +205,10 @@
       doc: {
         summary: "Bennett-reversible S20 24-bit bounded 8-tap Z[sqrt(2)] FIR damper, 135 deg watchdog & 16-state stencil.",
         in: "{ dc: [a, b], ring: int[8], cursor: 0..7, nextBit: -1|0|1 }",
-        out: "updated S20 sliding-window damper state (<= 8,388,607 int24 peak, 0-bit stepRev drift)"
+        out: "updated S20 sliding-window damper state (<= 8,388,607 int24 peak, 0-bit stepRev drift)",
+        guards: [
+          "Preserve S38 Bennett identity ((-2,2)*(1,1) == (2,0)) for 0-bit stepRev rewind and expect scalar integer window in dqf8TickDcZ2."
+        ]
       },
       datum: function () { return [0, 0]; },
       create: function (ports) {

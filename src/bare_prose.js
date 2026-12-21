@@ -2388,7 +2388,8 @@
       doc: {
         summary: "Zero-echo Bare (-7,5)% kinematic narrative & 10-profile conjugate *(2,-1)\\ Domain/Genre prose synthesizer.",
         in: "15-opcode kinematic token stream (or raw passage)",
-        out: "zero-echo Vessel A..D narrative prose & re-skinned domain/genre sentences"
+        out: "zero-echo Vessel A..D narrative prose & re-skinned domain/genre sentences",
+        guards: ["Guarantee zero source-stem lexical echo in Bare (-7,5)% mode while preserving exact 15-opcode + T0..T3 kinematic circuit topology."]
       },
       CIRCUITS: CIRCUITS,
       VESSELS: VESSELS,

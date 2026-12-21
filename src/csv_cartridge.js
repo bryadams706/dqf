@@ -609,7 +609,8 @@
       doc: {
         summary: "Bijective RFC-4180 #META/#AXIS/#GATE/#ENV/#INTERF table codec with two-way Wire48 row self-healing.",
         in: "{ directives, headers, rows } structured cartridge table",
-        out: "Chiral16-verified RFC-4180 CSV/TSV text with 48-bit Wire48 row seals"
+        out: "Chiral16-verified RFC-4180 CSV/TSV text with 48-bit Wire48 row seals",
+        guards: ["Use \\x22 inside regex literals (CLASS-03) and preserve backward-compatible RFC-4180 quoting and Wire48 row healing."]
       },
       encode: encodeCartridge,
       decode: decodeCartridge,

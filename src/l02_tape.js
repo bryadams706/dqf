@@ -581,7 +581,10 @@
       doc: {
         summary: "Bidirectional L02 (P0..P7) Syracuse contraction codec & S38 division-free preimage stepper.",
         in: "[a, b] coordinate in Z[sqrt(2)]",
-        out: "number[] P0..P7 opcode tape to #@(0,0) (decode replays exact [a, b] from origin)"
+        out: "number[] P0..P7 opcode tape to #@(0,0) (decode replays exact [a, b] from origin)",
+        guards: [
+          "Use floor-by-2 arithmetic across all 4 quadrants (never Math.trunc(x/2) on negative odd values) and preserve S38 Zone-II' bijection."
+        ]
       },
       datum: function () { return [0, 0]; },
       create: function (ports) {

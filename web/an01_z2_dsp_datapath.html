@@ -883,7 +883,7 @@
   </main>
 
   <script>
-/* @dqf-brick src/siso_bus.js (27362 B) */
+/* @dqf-brick src/siso_bus.js (27577 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -1187,7 +1187,8 @@
         doc: {
           summary: "Composite SISO codec pipeline (" + stageNames.join(" -> ") + ").",
           in: firstDoc.in || "stage_0 input",
-          out: lastDoc.out || "final wire output"
+          out: lastDoc.out || "final wire output",
+          guards: ["Verify bijective stage-by-stage decode(encode(x)) === x across all composed stages."]
         },
         stages: stages.slice(),
         encode: encode,
@@ -1226,7 +1227,8 @@
         doc: {
           summary: "Guarded Tick-3 (135 deg) SISO stepper chain (" + portIds.join(" -> ") + ").",
           in: stages[0].doc.in || "seed state",
-          out: "{ state, receipt } reversible bundle"
+          out: "{ state, receipt } reversible bundle",
+          guards: ["Enforce Tick-3 (135 deg) <= 3 unanchored hops unless commitAnchor is explicitly set."]
         },
         stages: stages.slice(),
         datum: stages[0].datum,
@@ -1608,7 +1610,7 @@
     module.exports = { install_siso_bus: install_siso_bus, createDQF: createDQF };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/z2_alu.js (10979 B) */
+/* @dqf-brick src/z2_alu.js (11087 B) */
 (function initDqfZ2AluModule(root) {
 "use strict";
 function install_z2_alu(DQF) {
@@ -1927,7 +1929,10 @@ requires: ["z2.p0_quadrature"],
 doc: {
 summary: "Bijective fundamental Pell / silver-unit Z[sqrt(2)] multiplier (*(-1,1) <-> *(1,1)).",
 in: "[a, b] integer pair in Z[sqrt(2)]",
-out: "[2*b - a, a - b] inverse unit product (decode -> [a + 2*b, a + b])"
+out: "[2*b - a, a - b] inverse unit product (decode -> [a + 2*b, a + b])",
+guards: [
+"Exact norm-inverting Pell unit N(-1,1) === -1: decode(encode([a,b])) === [a,b] with 0 drift."
+]
 },
 datum: function () { return [0, 0]; },
 create: function () {
@@ -1955,7 +1960,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_z2_alu: install_z2_alu };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/l02_tape.js (20865 B) */
+/* @dqf-brick src/l02_tape.js (21013 B) */
 (function initDqfL02TapeModule(root) {
 "use strict";
 function install_l02_tape(DQF) {
@@ -2487,7 +2492,10 @@ legacyAlias: "l02",
 doc: {
 summary: "Bidirectional L02 (P0..P7) Syracuse contraction codec & S38 division-free preimage stepper.",
 in: "[a, b] coordinate in Z[sqrt(2)]",
-out: "number[] P0..P7 opcode tape to #@(0,0) (decode replays exact [a, b] from origin)"
+out: "number[] P0..P7 opcode tape to #@(0,0) (decode replays exact [a, b] from origin)",
+guards: [
+"Use floor-by-2 arithmetic across all 4 quadrants (never Math.trunc(x/2) on negative odd values) and preserve S38 Zone-II' bijection."
+]
 },
 datum: function () { return [0, 0]; },
 create: function (ports) {
@@ -2560,7 +2568,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_l02_tape: install_l02_tape };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/pll_stencil.js (8389 B) */
+/* @dqf-brick src/pll_stencil.js (8533 B) */
 (function initDqfPllStencilModule(root) {
 "use strict";
 function install_pll_stencil(DQF) {
@@ -2734,7 +2742,10 @@ optional: ["zint.uleb128"],
 doc: {
 summary: "Bennett-reversible S20 24-bit bounded 8-tap Z[sqrt(2)] FIR damper, 135 deg watchdog & 16-state stencil.",
 in: "{ dc: [a, b], ring: int[8], cursor: 0..7, nextBit: -1|0|1 }",
-out: "updated S20 sliding-window damper state (<= 8,388,607 int24 peak, 0-bit stepRev drift)"
+out: "updated S20 sliding-window damper state (<= 8,388,607 int24 peak, 0-bit stepRev drift)",
+guards: [
+"Preserve S38 Bennett identity ((-2,2)*(1,1) == (2,0)) for 0-bit stepRev rewind and expect scalar integer window in dqf8TickDcZ2."
+]
 },
 datum: function () { return [0, 0]; },
 create: function (ports) {

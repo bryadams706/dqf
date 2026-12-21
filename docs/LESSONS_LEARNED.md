@@ -44,3 +44,8 @@ Every time a runtime bug, DSP artifact, layout wrap, or verification fault occur
 ### `CLASS-08` — Optional Host DOM Lookups Inside Shared `src/ui_studio.js` Failing `NO_MISSING_DOM_ID` in Application Notes
 - **Symptom:** `an02_z2_rollback_physics.html` imports `src/ui_studio.js` for 3D Q64 trig without a workbench `.cmd-popover`, causing a literal `document.getElementById("cmdOverflowPopover")` inside `ui_studio.js` to trip `NO_MISSING_DOM_ID` in `dqf_static_audit.py --check-css-dom`.
 - **Permanent Guard:** Inside shared `src/*.js` UI bricks that compile into both Workbench Studios and IEEE Application Notes, query optional shell containers by class or attribute selector (`document.querySelector("div.cmd-popover")`, `querySelector("[id='hdrSkinSelect']")`) rather than literal `getElementById(...)`.
+
+### `CLASS-09` — `Extended_Pictographic` Emojis Inside Shared `src/*.js` Leaking Into Zero-Emoji IEEE Application Notes (`AN-01..AN-03`)
+- **Symptom:** Full `--full` verification (`tests/verify_siso_bricks.js` Test 11) failed on `web/an02_z2_rollback_physics.html` because `src/ui_studio.js` contained pictographic emojis (`🛠`, `🎯`, `📋`, `⚡`, `👍`, `👎`) inside `initDebugInspector`, which compiled into `an02_z2_rollback_physics.html`.
+- **Root Cause:** `GEMINI.md` Sec 2 forbids emojis anywhere inside public single-discipline IEEE Application Notes (`AN-01..AN-03`), and `an02` imports `src/ui_studio.js` directly.
+- **Permanent Guard:** Keep all shared `src/*.js` bricks 100% free of `\p{Extended_Pictographic}` emojis (use ASCII/technical labels like `[*]`, `[+]`, `+ Keep`, `- Tweak`). Enforced on every build by Gate 5 in `tools/dqf_build_gate.js` and `CLASS-09` in `tools/diagnose_fault.js`.

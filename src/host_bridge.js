@@ -102,7 +102,10 @@
       doc: {
         summary: "Chiral16-sealed key-value persistence edge (localStorage with file:// & Node Map fallback).",
         in: "{ key, value } JSON-serializable record",
-        out: "Chiral16 envelope '#XXXX|<payload>' (decode(key) -> { ok, found, value })"
+        out: "Chiral16 envelope '#XXXX|<payload>' (decode(key) -> { ok, found, value })",
+        guards: [
+          "Route all localStorage persistence through host.storage (never raw localStorage in feature bricks); fall back cleanly on file:// or headless Node."
+        ]
       },
       datum: function () { return [0, 0]; },
       create: function (ports) {
@@ -207,7 +210,10 @@
       doc: {
         summary: "Platform clipboard edge adapter with headless dryRun support.",
         in: "string text (or { text, dryRun })",
-        out: "{ ok, length, tag16 } receipt (decode() -> last copied string)"
+        out: "{ ok, length, tag16 } receipt (decode() -> last copied string)",
+        guards: [
+          "Verify Chiral16 tag16 on decode and pass { dryRun: true } inside headless verify() tests."
+        ]
       },
       datum: function () { return [0, 0]; },
       create: function () {
@@ -259,7 +265,10 @@
       doc: {
         summary: "Offline Blob download & byte-envelope file edge adapter.",
         in: "{ filename, content, mimeType, dryRun }",
-        out: "{ ok, filename, byteLength, tag16 } file receipt"
+        out: "{ ok, filename, byteLength, tag16 } file receipt",
+        guards: [
+          "Encapsulate Blob/URL.createObjectURL strictly inside host.file_io with headless dryRun verification."
+        ]
       },
       datum: function () { return [0, 0]; },
       create: function () {
@@ -489,7 +498,10 @@
       doc: {
         summary: "Zero-float 48 kHz signed 24-bit stereo RIFF/WAVE audio hardware edge stepper.",
         in: "{ cursor, sampleRate, pcmL: Int32Array, pcmR: Int32Array, play }",
-        out: "{ state, receipt: { wavBytes: Uint8Array, tag16 } } (stepRev stops playback & restores int24 PCM)"
+        out: "{ state, receipt: { wavBytes: Uint8Array, tag16 } } (stepRev stops playback & restores int24 PCM)",
+        guards: [
+          "Feed WebAudio via decodeAudioData on 48 kHz 24-bit RIFF/WAVE bytes (0 JS Float32Array buffers) and use odd coprime stride in fingerprintPcmInt24."
+        ]
       },
       datum: function () { return [0, 0]; },
       create: function () {

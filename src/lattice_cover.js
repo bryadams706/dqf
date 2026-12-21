@@ -540,7 +540,10 @@
       doc: {
         summary: "Minkowski Z[sqrt(2)] bilinear coupling evaluator & minimal k<=4 gate-cover coalition solver.",
         in: "{ targetMask, candidates: [{ id, a, b, mask }] }",
-        out: "canonical minimal coalition cover descriptor & disjunctive gate-rail score"
+        out: "canonical minimal coalition cover descriptor & disjunctive gate-rail score",
+        guards: [
+          "Bound coalition search to k <= 4 with deterministic tie-breaking on minimum Minkowski norm and lexical candidate IDs."
+        ]
       },
       datum: function () { return [0, 0]; },
       create: function (ports) {

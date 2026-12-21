@@ -426,7 +426,8 @@
       doc: {
         summary: "Dual-Thread Inversion (3:2 -> 4:3) 4-pin kinematic force extractor, 4142 bps DropGate & L12 T0..T3 solver.",
         in: "{ drive, barrier, coupling, returnGround, clash180 } 4-pin spec (or English problem text)",
-        out: "48-bit 0xR5 force frame & 7-skin L12 T0..T3 engineering prescription"
+        out: "48-bit 0xR5 force frame & 7-skin L12 T0..T3 engineering prescription",
+        guards: ["Enforce (-1,1) == 4142 bps saturation threshold and ensure T0..T3 prescription strictly lowers post-solve preload bps."]
       },
       datum: function () { return [0, 0]; },
       create: function (ports) {

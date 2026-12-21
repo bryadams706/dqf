@@ -282,7 +282,10 @@
       doc: {
         summary: "Bidirectional sparse non-adjacent radix-sqrt(2) NafRho shell codec & canonical Chiral16 tagger.",
         in: "[a, b] integer or ZInt pair in Z[sqrt(2)]",
-        out: "{ shells: Int32Array, signs: Int8Array } non-adjacent rho=(0,1) expansion"
+        out: "{ shells: Int32Array, signs: Int8Array } non-adjacent rho=(0,1) expansion",
+        guards: [
+          "Enforce non-adjacency (no two consecutive non-zero rho=(0,1) shells) and support both 53-bit Number and optional ZInt pairs."
+        ]
       },
       datum: function () { return [0, 0]; },
       create: function (ports) {

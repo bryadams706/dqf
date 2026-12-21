@@ -210,7 +210,8 @@
       doc: {
         summary: "Deterministic 62-slot dictionary string compressor (DQF-LZ62).",
         in: "UTF-8 string payload",
-        out: "1-char compression flag + LZ62 dictionary-packed body string"
+        out: "1-char compression flag + LZ62 dictionary-packed body string",
+        guards: ["Escape literal '~' as '~~' before 62-slot token substitution so unpack is 100% lossless on arbitrary UTF-8."]
       },
       datum: function () { return [0, 0]; },
       create: function () {
@@ -243,7 +244,8 @@
       doc: {
         summary: "Chiral16-sealed JSON dictionary bundle codec (CRC16 ^ Fermat-65537 integrity tag).",
         in: "JSON-serializable object tree",
-        out: "{ _dqfBundle: 'LZ62v1', tag16, dict, data } sealed bundle"
+        out: "{ _dqfBundle: 'LZ62v1', tag16, dict, data } sealed bundle",
+        guards: ["Repack tag16 via build_standalone.py or bundle.pack whenever static app data changes so boot Chiral16 check passes."]
       },
       datum: function () { return [0, 0]; },
       create: function () {

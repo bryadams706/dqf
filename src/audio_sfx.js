@@ -305,7 +305,10 @@
       doc: {
         summary: "Bijective 10-bit (1024-state) zero-float 48 kHz stereo int24 UI, Board-Game & Timer SFX cartridge with SX1 Chiral16 1-bit self-healing patch codes.",
         in: "{ cueId (or cueIdx 0..15), tonicIdx: 0..7, gainIdx: 0..7 } or 11-bit code (2048..3071)",
-        out: "{ pcmL: Int32Array, pcmR: Int32Array, peak, cueId, code11 } & 1-call cached host.pcm_int24 playback"
+        out: "{ pcmL: Int32Array, pcmR: Int32Array, peak, cueId, code11 } & 1-call cached host.pcm_int24 playback",
+        guards: [
+          "Keep HELIX_SIN_Q64 identical across bricks (Gate 1), preserve 32x16 block-slope limiter parity (CLASS-04), and keep pcmL[0] === 0."
+        ]
       },
       datum: function () { return [0, 0]; },
       create: function (ports) {
@@ -623,7 +626,10 @@
       doc: {
         summary: "Bijective 7-bit (128-state) zero-storage generative Just-Intonation background music loop cartridge for games, timers & studios.",
         in: "{ moodId (or moodIdx 0..3), tempoIdx: 0..3, tonicIdx: 0..3, pulseOn: bool } or 8-bit code (256..383)",
-        out: "Seamless zero-crossing 4-bar 48 kHz stereo int24 ambient loop & repeatable timer/AudioBuffer transport"
+        out: "Seamless zero-crossing 4-bar 48 kHz stereo int24 ambient loop & repeatable timer/AudioBuffer transport",
+        guards: [
+          "Ensure loop boundaries cross fade to 0 at sample 0 and n-1 and clear active loop timers inside cartridge destroy/teardown."
+        ]
       },
       datum: function () { return [0, 0]; },
       create: function (ports) {

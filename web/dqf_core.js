@@ -4,7 +4,7 @@
  * DO NOT EDIT DIRECTLY — edit the individual SISO cartridges in `src/*.js`.
  * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0.
  * ============================================================================ */
-/* @dqf-brick src/siso_bus.js (27362 B) */
+/* @dqf-brick src/siso_bus.js (27577 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -308,7 +308,8 @@
         doc: {
           summary: "Composite SISO codec pipeline (" + stageNames.join(" -> ") + ").",
           in: firstDoc.in || "stage_0 input",
-          out: lastDoc.out || "final wire output"
+          out: lastDoc.out || "final wire output",
+          guards: ["Verify bijective stage-by-stage decode(encode(x)) === x across all composed stages."]
         },
         stages: stages.slice(),
         encode: encode,
@@ -347,7 +348,8 @@
         doc: {
           summary: "Guarded Tick-3 (135 deg) SISO stepper chain (" + portIds.join(" -> ") + ").",
           in: stages[0].doc.in || "seed state",
-          out: "{ state, receipt } reversible bundle"
+          out: "{ state, receipt } reversible bundle",
+          guards: ["Enforce Tick-3 (135 deg) <= 3 unanchored hops unless commitAnchor is explicitly set."]
         },
         stages: stages.slice(),
         datum: stages[0].datum,
@@ -729,7 +731,7 @@
     module.exports = { install_siso_bus: install_siso_bus, createDQF: createDQF };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/host_bridge.js (16944 B) */
+/* @dqf-brick src/host_bridge.js (17488 B) */
 (function initDqfHostBridgeModule(root) {
 "use strict";
 function install_host_bridge(DQF) {
@@ -814,7 +816,10 @@ optional: ["wire.lz62_bundle"],
 doc: {
 summary: "Chiral16-sealed key-value persistence edge (localStorage with file:// & Node Map fallback).",
 in: "{ key, value } JSON-serializable record",
-out: "Chiral16 envelope '#XXXX|<payload>' (decode(key) -> { ok, found, value })"
+out: "Chiral16 envelope '#XXXX|<payload>' (decode(key) -> { ok, found, value })",
+guards: [
+"Route all localStorage persistence through host.storage (never raw localStorage in feature bricks); fall back cleanly on file:// or headless Node."
+]
 },
 datum: function () { return [0, 0]; },
 create: function (ports) {
@@ -915,7 +920,10 @@ requires: [],
 doc: {
 summary: "Platform clipboard edge adapter with headless dryRun support.",
 in: "string text (or { text, dryRun })",
-out: "{ ok, length, tag16 } receipt (decode() -> last copied string)"
+out: "{ ok, length, tag16 } receipt (decode() -> last copied string)",
+guards: [
+"Verify Chiral16 tag16 on decode and pass { dryRun: true } inside headless verify() tests."
+]
 },
 datum: function () { return [0, 0]; },
 create: function () {
@@ -963,7 +971,10 @@ requires: [],
 doc: {
 summary: "Offline Blob download & byte-envelope file edge adapter.",
 in: "{ filename, content, mimeType, dryRun }",
-out: "{ ok, filename, byteLength, tag16 } file receipt"
+out: "{ ok, filename, byteLength, tag16 } file receipt",
+guards: [
+"Encapsulate Blob/URL.createObjectURL strictly inside host.file_io with headless dryRun verification."
+]
 },
 datum: function () { return [0, 0]; },
 create: function () {
@@ -1177,7 +1188,10 @@ requires: [],
 doc: {
 summary: "Zero-float 48 kHz signed 24-bit stereo RIFF/WAVE audio hardware edge stepper.",
 in: "{ cursor, sampleRate, pcmL: Int32Array, pcmR: Int32Array, play }",
-out: "{ state, receipt: { wavBytes: Uint8Array, tag16 } } (stepRev stops playback & restores int24 PCM)"
+out: "{ state, receipt: { wavBytes: Uint8Array, tag16 } } (stepRev stops playback & restores int24 PCM)",
+guards: [
+"Feed WebAudio via decodeAudioData on 48 kHz 24-bit RIFF/WAVE bytes (0 JS Float32Array buffers) and use odd coprime stride in fingerprintPcmInt24."
+]
 },
 datum: function () { return [0, 0]; },
 create: function () {
@@ -1256,7 +1270,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_host_bridge: install_host_bridge };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/audio_sfx.js (38157 B) */
+/* @dqf-brick src/audio_sfx.js (38493 B) */
 /* ============================================================================
  * @dqf/audio-sfx (src/audio_sfx.js) — Lightweight Reusable Sound & Ambient SISO Pack
  * Drop-in Zero-Float 48 kHz Stereo int24 UI/Game/Timer Sound Effects Cartridge
@@ -1564,7 +1578,10 @@ module.exports = { install_host_bridge: install_host_bridge };
       doc: {
         summary: "Bijective 10-bit (1024-state) zero-float 48 kHz stereo int24 UI, Board-Game & Timer SFX cartridge with SX1 Chiral16 1-bit self-healing patch codes.",
         in: "{ cueId (or cueIdx 0..15), tonicIdx: 0..7, gainIdx: 0..7 } or 11-bit code (2048..3071)",
-        out: "{ pcmL: Int32Array, pcmR: Int32Array, peak, cueId, code11 } & 1-call cached host.pcm_int24 playback"
+        out: "{ pcmL: Int32Array, pcmR: Int32Array, peak, cueId, code11 } & 1-call cached host.pcm_int24 playback",
+        guards: [
+          "Keep HELIX_SIN_Q64 identical across bricks (Gate 1), preserve 32x16 block-slope limiter parity (CLASS-04), and keep pcmL[0] === 0."
+        ]
       },
       datum: function () { return [0, 0]; },
       create: function (ports) {
@@ -1882,7 +1899,10 @@ module.exports = { install_host_bridge: install_host_bridge };
       doc: {
         summary: "Bijective 7-bit (128-state) zero-storage generative Just-Intonation background music loop cartridge for games, timers & studios.",
         in: "{ moodId (or moodIdx 0..3), tempoIdx: 0..3, tonicIdx: 0..3, pulseOn: bool } or 8-bit code (256..383)",
-        out: "Seamless zero-crossing 4-bar 48 kHz stereo int24 ambient loop & repeatable timer/AudioBuffer transport"
+        out: "Seamless zero-crossing 4-bar 48 kHz stereo int24 ambient loop & repeatable timer/AudioBuffer transport",
+        guards: [
+          "Ensure loop boundaries cross fade to 0 at sample 0 and n-1 and clear active loop timers inside cartridge destroy/teardown."
+        ]
       },
       datum: function () { return [0, 0]; },
       create: function (ports) {
@@ -2074,7 +2094,7 @@ module.exports = { install_host_bridge: install_host_bridge };
     module.exports = { install_audio_sfx: install_audio_sfx };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_lens.js (11467 B) */
+/* @dqf-brick src/ui_lens.js (11633 B) */
 /* ============================================================================
  * @dqf/ui-lens (src/ui_lens.js) — Reversible Headless UI State & Patch Stepper
  * Implements the formal Interface (|) UI Lens SISO contract:
@@ -2336,7 +2356,10 @@ module.exports = { install_host_bridge: install_host_bridge };
       doc: {
         summary: "Headless reversible UI view-state stepper & declarative DOM patch applier.",
         in: "{ state, intent, reducer, project }",
-        out: "{ state, receipt, patch: { textById, valueById, attrById, classToggle } }"
+        out: "{ state, receipt, patch: { textById, valueById, attrById, classToggle } }",
+        guards: [
+          "Keep stepFwd/stepRev 100% pure & DOM-free so state transitions verify identically in headless Node (document === undefined)."
+        ]
       },
       datum: function () { return [0, 0]; },
       create: function () {
@@ -2377,7 +2400,7 @@ module.exports = { install_host_bridge: install_host_bridge };
     module.exports = { install_ui_lens: install_ui_lens };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/z2_alu.js (10979 B) */
+/* @dqf-brick src/z2_alu.js (11087 B) */
 (function initDqfZ2AluModule(root) {
 "use strict";
 function install_z2_alu(DQF) {
@@ -2696,7 +2719,10 @@ requires: ["z2.p0_quadrature"],
 doc: {
 summary: "Bijective fundamental Pell / silver-unit Z[sqrt(2)] multiplier (*(-1,1) <-> *(1,1)).",
 in: "[a, b] integer pair in Z[sqrt(2)]",
-out: "[2*b - a, a - b] inverse unit product (decode -> [a + 2*b, a + b])"
+out: "[2*b - a, a - b] inverse unit product (decode -> [a + 2*b, a + b])",
+guards: [
+"Exact norm-inverting Pell unit N(-1,1) === -1: decode(encode([a,b])) === [a,b] with 0 drift."
+]
 },
 datum: function () { return [0, 0]; },
 create: function () {
@@ -2724,7 +2750,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_z2_alu: install_z2_alu };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/prng_weyl.js (8668 B) */
+/* @dqf-brick src/prng_weyl.js (8801 B) */
 (function initDqfPrngWeylModule(root) {
 "use strict";
 function install_prng_weyl(DQF) {
@@ -2968,7 +2994,10 @@ legacyAlias: "prng",
 doc: {
 summary: "Bijective GF(2) 32-bit xorshift stepper, Fermat-17 Weyl rotor & 239-step AMMANN_239 quasicrystal.",
 in: "uint32 seed state (1..4294967295)",
-out: "next uint32 xorshift32 state (decode / stepRev -> exact predecessor uint32)"
+out: "next uint32 xorshift32 state (decode / stepRev -> exact predecessor uint32)",
+guards: [
+"Never pass seed 0 into xorshift32 (clamp to DEFAULT_SEED_U32); preserve exact GF(2) matrix inverse in stepRev/decode."
+]
 },
 datum: function () { return [0, 0]; },
 create: function () {
@@ -3008,7 +3037,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_prng_weyl: install_prng_weyl };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/zint_wasm.js (54138 B) */
+/* @dqf-brick src/zint_wasm.js (54275 B) */
 (function initDqfZIntWasmModule(root) {
 "use strict";
 function install_zint_wasm(DQF) {
@@ -4249,7 +4278,10 @@ legacyTarget: zintOps,
 doc: {
 summary: "Signed Uint32Array multi-limb ZInt <-> ULEB128 codec with inline i64 WasmALU & 3-prime ProthNTT.",
 in: "ZInt multi-limb signed integer",
-out: "Uint8Array signed ULEB128 byte stream"
+out: "Uint8Array signed ULEB128 byte stream",
+guards: [
+"Zero native JS BigInt (BigInt == 0); represent all >53-bit limbs via Uint32Array + inline byte-assembled i64 WebAssembly."
+]
 },
 datum: function () { return [0, 0]; },
 create: function () {
@@ -4284,7 +4316,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_zint_wasm: install_zint_wasm };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/nafrho.js (10092 B) */
+/* @dqf-brick src/nafrho.js (10232 B) */
 (function initDqfNafRhoModule(root) {
 "use strict";
 function install_nafrho(DQF) {
@@ -4548,7 +4580,10 @@ legacyAlias: "nafrho",
 doc: {
 summary: "Bidirectional sparse non-adjacent radix-sqrt(2) NafRho shell codec & canonical Chiral16 tagger.",
 in: "[a, b] integer or ZInt pair in Z[sqrt(2)]",
-out: "{ shells: Int32Array, signs: Int8Array } non-adjacent rho=(0,1) expansion"
+out: "{ shells: Int32Array, signs: Int8Array } non-adjacent rho=(0,1) expansion",
+guards: [
+"Enforce non-adjacency (no two consecutive non-zero rho=(0,1) shells) and support both 53-bit Number and optional ZInt pairs."
+]
 },
 datum: function () { return [0, 0]; },
 create: function (ports) {
@@ -4589,7 +4624,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_nafrho: install_nafrho };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/l02_tape.js (20865 B) */
+/* @dqf-brick src/l02_tape.js (21013 B) */
 (function initDqfL02TapeModule(root) {
 "use strict";
 function install_l02_tape(DQF) {
@@ -5121,7 +5156,10 @@ legacyAlias: "l02",
 doc: {
 summary: "Bidirectional L02 (P0..P7) Syracuse contraction codec & S38 division-free preimage stepper.",
 in: "[a, b] coordinate in Z[sqrt(2)]",
-out: "number[] P0..P7 opcode tape to #@(0,0) (decode replays exact [a, b] from origin)"
+out: "number[] P0..P7 opcode tape to #@(0,0) (decode replays exact [a, b] from origin)",
+guards: [
+"Use floor-by-2 arithmetic across all 4 quadrants (never Math.trunc(x/2) on negative odd values) and preserve S38 Zone-II' bijection."
+]
 },
 datum: function () { return [0, 0]; },
 create: function (ports) {
@@ -5194,7 +5232,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_l02_tape: install_l02_tape };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/lattice_cover.js (17143 B) */
+/* @dqf-brick src/lattice_cover.js (17276 B) */
 (function initDqfLatticeCoverModule(root) {
 "use strict";
 function install_lattice_cover(DQF) {
@@ -5673,7 +5711,10 @@ legacyAlias: "cover",
 doc: {
 summary: "Minkowski Z[sqrt(2)] bilinear coupling evaluator & minimal k<=4 gate-cover coalition solver.",
 in: "{ targetMask, candidates: [{ id, a, b, mask }] }",
-out: "canonical minimal coalition cover descriptor & disjunctive gate-rail score"
+out: "canonical minimal coalition cover descriptor & disjunctive gate-rail score",
+guards: [
+"Bound coalition search to k <= 4 with deterministic tie-breaking on minimum Minkowski norm and lexical candidate IDs."
+]
 },
 datum: function () { return [0, 0]; },
 create: function (ports) {
@@ -5739,7 +5780,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_lattice_cover: install_lattice_cover };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/vec_expr.js (12831 B) */
+/* @dqf-brick src/vec_expr.js (12968 B) */
 (function initDqfVecExprModule(root) {
 "use strict";
 function install_vec_expr(DQF) {
@@ -6119,7 +6160,10 @@ legacyAlias: "vecExpr",
 doc: {
 summary: "Exact zero-float Z[sqrt(2)] algebraic vector expression parser & canonical serializer.",
 in: "algebraic Z[sqrt(2)] expression string (e.g. '(3,2)*(1,1)^2 + (-1,1)')",
-out: "canonical evaluated Z[sqrt(2)] expression & rail counts"
+out: "canonical evaluated Z[sqrt(2)] expression & rail counts",
+guards: [
+"Auto-promote intermediate products exceeding CEIL_SQ53 (94,906,265) to zint.uleb128 when attached; forbid float literals."
+]
 },
 datum: function () { return [0, 0]; },
 create: function (ports) {
@@ -6170,7 +6214,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_vec_expr: install_vec_expr };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/pll_stencil.js (8389 B) */
+/* @dqf-brick src/pll_stencil.js (8533 B) */
 (function initDqfPllStencilModule(root) {
 "use strict";
 function install_pll_stencil(DQF) {
@@ -6344,7 +6388,10 @@ optional: ["zint.uleb128"],
 doc: {
 summary: "Bennett-reversible S20 24-bit bounded 8-tap Z[sqrt(2)] FIR damper, 135 deg watchdog & 16-state stencil.",
 in: "{ dc: [a, b], ring: int[8], cursor: 0..7, nextBit: -1|0|1 }",
-out: "updated S20 sliding-window damper state (<= 8,388,607 int24 peak, 0-bit stepRev drift)"
+out: "updated S20 sliding-window damper state (<= 8,388,607 int24 peak, 0-bit stepRev drift)",
+guards: [
+"Preserve S38 Bennett identity ((-2,2)*(1,1) == (2,0)) for 0-bit stepRev rewind and expect scalar integer window in dqf8TickDcZ2."
+]
 },
 datum: function () { return [0, 0]; },
 create: function (ports) {
@@ -6389,7 +6436,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_pll_stencil: install_pll_stencil };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/lz62_bundle.js (9069 B) */
+/* @dqf-brick src/lz62_bundle.js (9319 B) */
 (function initDqfLz62BundleModule(root) {
 "use strict";
 function install_lz62_bundle(DQF) {
@@ -6582,7 +6629,8 @@ legacyAlias: "lz62",
 doc: {
 summary: "Deterministic 62-slot dictionary string compressor (DQF-LZ62).",
 in: "UTF-8 string payload",
-out: "1-char compression flag + LZ62 dictionary-packed body string"
+out: "1-char compression flag + LZ62 dictionary-packed body string",
+guards: ["Escape literal '~' as '~~' before 62-slot token substitution so unpack is 100% lossless on arbitrary UTF-8."]
 },
 datum: function () { return [0, 0]; },
 create: function () {
@@ -6614,7 +6662,8 @@ legacyAlias: "bundle",
 doc: {
 summary: "Chiral16-sealed JSON dictionary bundle codec (CRC16 ^ Fermat-65537 integrity tag).",
 in: "JSON-serializable object tree",
-out: "{ _dqfBundle: 'LZ62v1', tag16, dict, data } sealed bundle"
+out: "{ _dqfBundle: 'LZ62v1', tag16, dict, data } sealed bundle",
+guards: ["Repack tag16 via build_standalone.py or bundle.pack whenever static app data changes so boot Chiral16 check passes."]
 },
 datum: function () { return [0, 0]; },
 create: function () {
@@ -6650,7 +6699,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_lz62_bundle: install_lz62_bundle };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/kinematic_lexicon.js (52680 B) */
+/* @dqf-brick src/kinematic_lexicon.js (52825 B) */
 (function initDqfKinematicLexiconModule(root) {
 "use strict";
 function install_kinematic_lexicon(DQF) {
@@ -7717,7 +7766,8 @@ optional: ["wire.lz62_bundle"],
 doc: {
 summary: "29-bit Int32 10-Noun / 5-Verb kinematic stem classifier (1,889 built-in + 6-pack 7,801-stem Master Atlas).",
 in: "English token / sentence stream",
-out: "classified 15-opcode + 68-sub-role kinematic token descriptors"
+out: "classified 15-opcode + 68-sub-role kinematic token descriptors",
+guards: ["Recompute subsetMask dynamically in applySubsetMask so live lexicon subset toggles reflect immediately in stats and classification."]
 },
 TAP_NOUN: TAP_NOUN,
 TAP_CONN: TAP_CONN,
@@ -7889,7 +7939,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_kinematic_lexicon: install_kinematic_lexicon };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/bare_prose.js (132174 B) */
+/* @dqf-brick src/bare_prose.js (132318 B) */
 (function initDqfBareProseModule(root) {
 "use strict";
 function install_bare_prose(DQF) {
@@ -10093,7 +10143,8 @@ id: "dqf.bare_prose",
 doc: {
 summary: "Zero-echo Bare (-7,5)% kinematic narrative & 10-profile conjugate *(2,-1)\\ Domain/Genre prose synthesizer.",
 in: "15-opcode kinematic token stream (or raw passage)",
-out: "zero-echo Vessel A..D narrative prose & re-skinned domain/genre sentences"
+out: "zero-echo Vessel A..D narrative prose & re-skinned domain/genre sentences",
+guards: ["Guarantee zero source-stem lexical echo in Bare (-7,5)% mode while preserving exact 15-opcode + T0..T3 kinematic circuit topology."]
 },
 CIRCUITS: CIRCUITS,
 VESSELS: VESSELS,
@@ -10287,7 +10338,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_bare_prose: install_bare_prose };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/domain_skin.js (34219 B) */
+/* @dqf-brick src/domain_skin.js (34391 B) */
 /* ============================================================================
  * @dqf/domain-skin (src/domain_skin.js) — Brick 5A
  * Multi-Domain Rosetta Noun/Verb & Telemetry Vocabulary Translator.
@@ -10758,7 +10809,8 @@ module.exports = { install_bare_prose: install_bare_prose };
       doc: {
         summary: "644-coordinate bijective 7-skin audience vocabulary translator (simple, mech, ece, cs, chem, nt, rosetta).",
         in: "{ skin, op, subRole } or canonical data-dqf-term identifier",
-        out: "target-discipline terminology label (with allowedSkins front-door lock)"
+        out: "target-discipline terminology label (with allowedSkins front-door lock)",
+        guards: ["Keep all 7 skins bijectively collision-free across 15 opcodes + 68 sub-roles and lock outward AN-01..03 front doors to single-discipline allowedSkins."]
       },
       SKIN_ORDER: SKIN_ORDER,
       SKIN_META: SKIN_META,
@@ -10864,7 +10916,7 @@ module.exports = { install_bare_prose: install_bare_prose };
     module.exports = { install_domain_skin: install_domain_skin };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/wire_ecc.js (93369 B) */
+/* @dqf-brick src/wire_ecc.js (93718 B) */
 (function initDqfWireEccModule(root) {
 "use strict";
 function install_wire_ecc(DQF) {
@@ -11112,7 +11164,8 @@ id: "wire.radix5_48",
 doc: {
 summary: "Self-healing 48-bit 0xR5 FermatECC16 wire framer (radix5 <=13 hops, direct15, 4-quadrant signed_gap).",
 in: "[a, b] integer pair in Z[sqrt(2)]",
-out: "'0xR5XXXXXXXXXXXX' 48-bit hex frame with O(1) 48/48 single-bit fault repair"
+out: "'0xR5XXXXXXXXXXXX' 48-bit hex frame with O(1) 48/48 single-bit fault repair",
+guards: ["Preserve 48/48 single-bit FermatECC16 syndrome repair across radix5, direct15, and 4-quadrant signed_gap sub-modes."]
 },
 L02_DIRECT_OFFSET: L02_DIRECT_OFFSET,
 DIRECT15_MAX_A: DIRECT15_MAX_A,
@@ -12505,7 +12558,11 @@ id: "dqf.wire_ecc",
 doc: {
 summary: "5-rail Rosetta wire codec (0xD8-K, 0xD8-B, 0xD8, 0xD7, 0xD6), 1-bit Chiral16 healer & ZLQ-12 packet linter.",
 in: "source text string (bilingual LZ62, kinematic noun-verb, or bare prose)",
-out: "self-healing 0xD6..0xD8 hex wire & zero-letter ZLQ-12 symbolic packet"
+out: "self-healing 0xD6..0xD8 hex wire & zero-letter ZLQ-12 symbolic packet",
+guards: [
+"Preserve stateless wire compatibility across 0xD6..0xD8-B and 100% single-bit Chiral16 self-healing.",
+"Forbid [A-Za-z] letters inside pure ZLQ-12 [ ... ] packets and never strip *, ~, _, \\, |, %, or >>."
+]
 },
 ROS_PRIMITIVES: ROS_PRIMITIVES,
 bytesToHex: bytesToHex,
@@ -12624,7 +12681,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_wire_ecc: install_wire_ecc };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/csv_cartridge.js (27849 B) */
+/* @dqf-brick src/csv_cartridge.js (27987 B) */
 /* ============================================================================
  * @dqf/csv-cartridge (src/csv_cartridge.js) — Brick 5C
  * Bijective RFC-4180 Multi-Domain CSV / TSV & Wire48 Cartridge I/O Brick:
@@ -13236,7 +13293,8 @@ module.exports = { install_wire_ecc: install_wire_ecc };
       doc: {
         summary: "Bijective RFC-4180 #META/#AXIS/#GATE/#ENV/#INTERF table codec with two-way Wire48 row self-healing.",
         in: "{ directives, headers, rows } structured cartridge table",
-        out: "Chiral16-verified RFC-4180 CSV/TSV text with 48-bit Wire48 row seals"
+        out: "Chiral16-verified RFC-4180 CSV/TSV text with 48-bit Wire48 row seals",
+        guards: ["Use \\x22 inside regex literals (CLASS-03) and preserve backward-compatible RFC-4180 quoting and Wire48 row healing."]
       },
       encode: encodeCartridge,
       decode: decodeCartridge,
@@ -13320,7 +13378,7 @@ module.exports = { install_wire_ecc: install_wire_ecc };
     module.exports = { install_csv_cartridge: install_csv_cartridge };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/problem_solver.js (20627 B) */
+/* @dqf-brick src/problem_solver.js (20767 B) */
 /* ============================================================================
  * @dqf/problem-solver (src/problem_solver.js) — Brick 5D
  * Quadrature Problem-Solving & Dual-Thread Inversion SISO Engine:
@@ -13749,7 +13807,8 @@ module.exports = { install_wire_ecc: install_wire_ecc };
       doc: {
         summary: "Dual-Thread Inversion (3:2 -> 4:3) 4-pin kinematic force extractor, 4142 bps DropGate & L12 T0..T3 solver.",
         in: "{ drive, barrier, coupling, returnGround, clash180 } 4-pin spec (or English problem text)",
-        out: "48-bit 0xR5 force frame & 7-skin L12 T0..T3 engineering prescription"
+        out: "48-bit 0xR5 force frame & 7-skin L12 T0..T3 engineering prescription",
+        guards: ["Enforce (-1,1) == 4142 bps saturation threshold and ensure T0..T3 prescription strictly lowers post-solve preload bps."]
       },
       datum: function () { return [0, 0]; },
       create: function (ports) {
@@ -13805,7 +13864,7 @@ module.exports = { install_wire_ecc: install_wire_ecc };
     module.exports = { install_problem_solver: install_problem_solver };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/agent_link.js (32366 B) */
+/* @dqf-brick src/agent_link.js (32648 B) */
 (function initDqfAgentLinkModule(root) {
 "use strict";
 function install_agent_link(DQF) {
@@ -14691,7 +14750,8 @@ id: "dqf.agent_turn",
 doc: {
 summary: "Reversible multi-agent turn stepper with causal prevTag16 chaining, Tick-3 breaker & zero-snapshot S20 rollback.",
 in: "{ state, tokens, amp, addGateMask, commitDatum }",
-out: "{ state, receipt } causal agent turn bundle (stepRev rewinds hop & S20 DC register bit-for-bit)"
+out: "{ state, receipt } causal agent turn bundle (stepRev rewinds hop & S20 DC register bit-for-bit)",
+guards: ["Trip Tick-3 (135 deg) breaker after > 3 unanchored hops without commitDatum and restore exact prevTag16 + S20 DC on stepRev."]
 },
 datum: datumState,
 stepFwd: stepTurnFwd,
@@ -14704,7 +14764,8 @@ id: "wire.agent_0xdb",
 doc: {
 summary: "Isolated 0xDB Duplex Inter-Agent wire codec with temporal/negation sub-role recovery, 1-bit heal & ZLQ-12 packets.",
 in: "15-opcode causal agent turn descriptor (uncapped >64-opcode multi-segment)",
-out: "0xDB Chiral16 hex segment frame(s) & zero-letter ZLQ-12 causal packet"
+out: "0xDB Chiral16 hex segment frame(s) & zero-letter ZLQ-12 causal packet",
+guards: ["Use \\x22/\\x27 inside regexes (CLASS-03), preserve >64-op multi-segment reassembly, and keep 0 [A-Za-z] in ZLQ-12 causal packets."]
 },
 HDR_AGENT_DB: HDR_AGENT_DB,
 INT24_PRELOAD_CAP: INT24_PRELOAD_CAP,
@@ -14781,7 +14842,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_agent_link: install_agent_link };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_lattice.js (265972 B) */
+/* @dqf-brick src/music_lattice.js (266474 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -17916,7 +17977,8 @@ legacyAlias: "genreCartridge",
 doc: {
 summary: "Bijective 29-bit Int32 genre, 18-bit scale sieve, amp/voicing profile & 3+1 stencil riff compiler.",
 in: "{ scaleMask18, voicingMode, ampProfile, drumGroove, flairLevel }",
-out: "29-bit signed Int32 cartridge descriptor (1..536870911)"
+out: "29-bit signed Int32 cartridge descriptor (1..536870911)",
+guards: ["Always force tonic bit 0 (mask18 | 1) in 18-bit scale masks and keep 29-bit descriptor strictly positive <= 536870911."]
 },
 datum: function () { return [0, 0]; },
 create: function (ports) {
@@ -18240,7 +18302,8 @@ legacyAlias: "progression",
 doc: {
 summary: "Meso-Orbit single-coordinate Z[sqrt(2)] L02 Major/Minor/Dom7 progression codec & parsimonious voice-leader.",
 in: "[A_c, B_c] progression coordinate in Z[sqrt(2)]",
-out: "L02 functional chord tape (4:5:6 Major, 10:12:15 Minor, 4:5:6:7 V7, I vs i) & [tonic, 2*tonic) voice-led PCM"
+out: "L02 functional chord tape (4:5:6 Major, 10:12:15 Minor, 4:5:6:7 V7, I vs i) & [tonic, 2*tonic) voice-led PCM",
+guards: ["Verify exact L02 unwinding empirically in Node whenever adding new progression seed coordinates."]
 },
 datum: function () { return [0, 0]; },
 create: function (ports) {
@@ -20517,7 +20580,8 @@ legacyAlias: "midiJi",
 doc: {
 summary: "Zero-float 14-bit Pitch-Bend Microtonal Just Intonation Standard MIDI File (.mid) SISO codec.",
 in: "{ bpm, ppq, notes: [{ startTick, durTicks, freqTenths, vel }] }",
-out: "Uint8Array Format-0 Standard MIDI File with 15 rotating MPE/JI channels & RPN +-2 semitone bend"
+out: "Uint8Array Format-0 Standard MIDI File with 15 rotating MPE/JI channels & RPN +-2 semitone bend",
+guards: ["Route riff_note pitches through mOps.resolveMelodicRatioWithGravity so .mid export matches .wav synthesis 100% (Gate 4D)."]
 },
 datum: function () { return [0, 0]; },
 create: function (ports) {
@@ -20848,7 +20912,8 @@ legacyAlias: "riffAlbum",
 doc: {
 summary: "Self-healing RFC-4180 Riff-Bank & Album Playlist CSV SISO codec sealing every song row with a 1-bit self-healing Chiral16 / 0xR5 tag.",
 in: "Array of { title, genreCode29, riffSeed: [a,b], progSeed: [a,b], pocketMask8, bpm } ditty tracks",
-out: "RFC-4180 CSV string with per-row 64-bit Chiral16 self-healing seal (heals any 1-bit row corruption on decode)"
+out: "RFC-4180 CSV string with per-row 64-bit Chiral16 self-healing seal (heals any 1-bit row corruption on decode)",
+guards: ["Use \\x22 in csvEscapeField regexes (CLASS-03) so browser stripJsCommentsAndStrings quote parity never inverts."]
 },
 datum: function () { return []; },
 create: function (ports) {
@@ -21040,7 +21105,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_lattice: install_music_lattice };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/prime_kernel.js (69544 B) */
+/* @dqf-brick src/prime_kernel.js (69692 B) */
 /* ============================================================================
  * @dqf/prime-kernel (src/prime_kernel.js) — Brick 6
  * Modular Prime Foundry, WasmALU Montgomery/SL2(Z)-Lucas/BPSW Certifier,
@@ -22073,7 +22138,8 @@ module.exports = { install_music_lattice: install_music_lattice };
       doc: {
         summary: "Stateless 0x00..0x56 special-form prime wire framer (L05 Pell, Solinas BLS75, Pocklington/Lucas/Proth, 56/56 Chiral16 heal).",
         in: "{ kVal, nExp } or 0x00..0x56 prime candidate descriptor",
-        out: "Chiral16-sealed hex wire descriptor with deterministic primality certificate & 1-bit repair"
+        out: "Chiral16-sealed hex wire descriptor with deterministic primality certificate & 1-bit repair",
+        guards: ["Keep sieve wheels <= 94,906,265 before WasmALU limb promotion and preserve 56/56 single-bit Chiral16 repair across 0x00..0x56."]
       },
       datum: function () { return [0, 0]; },
       create: function () {
@@ -22423,7 +22489,7 @@ module.exports = { install_music_lattice: install_music_lattice };
     module.exports = { install_prime_kernel: install_prime_kernel };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (164505 B) */
+/* @dqf-brick src/ui_studio.js (165257 B) */
 /* ============================================================================
  * @dqf/ui-studio (src/ui_studio.js) — Brick 5B
  * 90° Read-Only Telemetry & Ergonomics Kit (Zero Kernel Coupling):
@@ -25463,7 +25529,7 @@ module.exports = { install_music_lattice: install_music_lattice };
           pickBannerEl = document.createElement("div");
           pickBannerEl.className = "dqf-dbg-pick-banner mono";
           pickBannerEl.innerHTML =
-            "<span>🎯 Tap any control on the page to annotate</span>" +
+            "<span>[+] Tap any control on the page to annotate</span>" +
             '<button type="button" class="btn-sec mono" data-dbg-cancelpick="1" style="padding:2px 8px;font-size:10px;">Cancel [Esc]</button>';
           pickBannerEl.addEventListener("click", function (e) {
             var cBtn = e.target && e.target.closest ? e.target.closest("[data-dbg-cancelpick]") : null;
@@ -25487,7 +25553,7 @@ module.exports = { install_music_lattice: install_music_lattice };
         drawerEl.innerHTML =
           '<div class="dqf-dbg-hdr">' +
             '<div>' +
-              '<div style="font-size:12px;font-weight:700;color:var(--cyan);">🛠 Debug, Tweaks &amp; SISO Wiring</div>' +
+              '<div style="font-size:12px;font-weight:700;color:var(--cyan);">[*] Debug, Tweaks &amp; SISO Wiring</div>' +
               '<div data-dbg-role="subtitle" style="font-size:10px;color:var(--muted);">Alt+F • Live Datum Diff &amp; Seam DAG</div>' +
             '</div>' +
             '<div style="display:flex;gap:5px;align-items:center;">' +
@@ -25504,7 +25570,7 @@ module.exports = { install_music_lattice: install_music_lattice };
             '<span data-dbg-role="status" style="font-size:10px;color:var(--emerald);">Ready</span>' +
             '<div style="display:flex;gap:5px;">' +
               '<button type="button" class="btn-sec mono" data-dbg-act="copy-wiring" style="padding:4px 8px;font-size:10px;color:var(--cyan);">Copy Wiring</button>' +
-              '<button type="button" class="btn-pri mono" data-dbg-act="copy-packet" style="padding:4px 10px;font-size:10px;">📋 Copy Revision Packet</button>' +
+              '<button type="button" class="btn-pri mono" data-dbg-act="copy-packet" style="padding:4px 10px;font-size:10px;">Copy Revision Packet</button>' +
             '</div>' +
           '</div>';
 
@@ -25625,7 +25691,7 @@ module.exports = { install_music_lattice: install_music_lattice };
             '<div class="dqf-dbg-box" style="border-color:#22d3ee66;">' +
               '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
                 '<span class="badge ' + okCls + '">' + snap.passCount + "/" + snap.brickCount + " Bricks PASS (" + snap.elapsedMs + " ms)</span>" +
-                '<button type="button" class="btn-sec mono" data-dbg-act="reverify-wiring" style="padding:3px 8px;font-size:10px;color:var(--emerald);">⚡ Verify &amp; Trace Seams</button>' +
+                '<button type="button" class="btn-sec mono" data-dbg-act="reverify-wiring" style="padding:3px 8px;font-size:10px;color:var(--emerald);">Verify &amp; Trace Seams</button>' +
               "</div>" +
               '<div style="font-size:10px;color:var(--text);line-height:145%;">' +
                 '<div><strong style="color:var(--cyan);">App Root:</strong> ' + escUiHtml(snap.appId || "(kernel)") + " → <strong>" + snap.directPortCount + "</strong> direct Interface (|) ports</div>" +
@@ -25667,6 +25733,7 @@ module.exports = { install_music_lattice: install_music_lattice };
                       '<div style="color:var(--cyan);">IN : ' + escUiHtml(nd.doc.in) + "</div>" +
                       '<div style="color:var(--emerald);">OUT: ' + escUiHtml(nd.doc.out) + "</div>" +
                       (nd.ops.length ? ('<div style="color:var(--amber);">OPS: ' + escUiHtml(nd.ops.join(", ")) + "</div>") : "") +
+                      (nd.doc.guards && nd.doc.guards.length ? ('<div style="color:var(--violet);">GUARDS: ' + escUiHtml(nd.doc.guards.join(" • ")) + "</div>") : "") +
                     "</div>")
                   : "") +
               "</div>"
@@ -25683,9 +25750,9 @@ module.exports = { install_music_lattice: install_music_lattice };
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
               '<span style="font-weight:700;color:var(--amber);">1. Overall Verdict &amp; Control Picker</span>' +
               '<div style="display:flex;gap:4px;">' +
-                '<button type="button" class="btn-sec mono" data-dbg-act="vote-up" style="padding:3px 8px;font-size:10px;' + (verdict === 1 ? "border-color:var(--emerald);color:var(--emerald);" : "") + '">👍 Keep</button>' +
-                '<button type="button" class="btn-sec mono" data-dbg-act="vote-down" style="padding:3px 8px;font-size:10px;' + (verdict === -1 ? "border-color:var(--rose);color:var(--rose);" : "") + '">👎 Tweak</button>' +
-                '<button type="button" class="btn-sec mono" data-dbg-act="pick" style="padding:3px 8px;font-size:10px;color:var(--cyan);">🎯 Tap Control</button>' +
+                '<button type="button" class="btn-sec mono" data-dbg-act="vote-up" style="padding:3px 8px;font-size:10px;' + (verdict === 1 ? "border-color:var(--emerald);color:var(--emerald);" : "") + '">+ Keep</button>' +
+                '<button type="button" class="btn-sec mono" data-dbg-act="vote-down" style="padding:3px 8px;font-size:10px;' + (verdict === -1 ? "border-color:var(--rose);color:var(--rose);" : "") + '">- Tweak</button>' +
+                '<button type="button" class="btn-sec mono" data-dbg-act="pick" style="padding:3px 8px;font-size:10px;color:var(--cyan);">[+] Tap Control</button>' +
               "</div>" +
             "</div>" +
             (selectedTargetInfo
@@ -25774,7 +25841,7 @@ module.exports = { install_music_lattice: install_music_lattice };
         else openInspector();
       }
 
-      // Auto-inject 1-tap "🛠 Debug [Alt+F]" button into .cmd-popover .cmd-popover-grid for mobile & desktop
+      // Auto-inject 1-tap "[*] Debug [Alt+F]" button into .cmd-popover .cmd-popover-grid for mobile & desktop
       // (Uses class/attribute querySelector rather than getElementById so AN-02 standalone HTMLs without .cmd-popover pass NO_MISSING_DOM_ID)
       var popWrap = document.querySelector ? document.querySelector("div.cmd-popover") : null;
       var popGrid = (popWrap && popWrap.querySelector) ? popWrap.querySelector(".cmd-popover-grid") : null;
@@ -25794,7 +25861,7 @@ module.exports = { install_music_lattice: install_music_lattice };
         injectedBtn.setAttribute("data-key", "Alt+F");
         injectedBtn.setAttribute("data-cmd", "Open Debug, Default-Diff & Cartridge Wiring Inspector");
         injectedBtn.style.color = "var(--amber)";
-        injectedBtn.textContent = "🛠 Debug [Alt+F]";
+        injectedBtn.textContent = "[*] Debug [Alt+F]";
         injectedBtn.addEventListener("click", onBtnClick);
         popGrid.appendChild(injectedBtn);
       }
@@ -25897,7 +25964,8 @@ module.exports = { install_music_lattice: install_music_lattice };
       doc: {
         summary: "32-bit Chiral16-sealed 6-section thumbs Keep/Tweak & feature-request testing feedback codec.",
         in: "{ votes: number[6] (-1|0|1), hasNotes: boolean, hasFeature: boolean }",
-        out: "'FBK1' + 8-hex-char self-healing feedback packet (decode repairs all 32 single-bit flips)"
+        out: "'FBK1' + 8-hex-char self-healing feedback packet (decode repairs all 32 single-bit flips)",
+        guards: ["Repair all 32/32 single-bit flips in FBK1 hex packets and validate votes in [-1, 0, 1]."]
       },
       datum: function () { return [0, 0]; },
       create: function () {
@@ -25916,7 +25984,12 @@ module.exports = { install_music_lattice: install_music_lattice };
       doc: {
         summary: "256-step discrete quarter-wave integer sine/cosine rotor (HELIX_SIN_Q64), 3D projector & over-center spring stepper.",
         in: "0..255 discrete angle tick",
-        out: "90 deg stepped discrete angle ((ang +/- 64) & 255) & scale-1024 integer projection"
+        out: "90 deg stepped discrete angle ((ang +/- 64) & 255) & scale-1024 integer projection",
+        guards: [
+          "Pass optRunVerify=false inside inspectWiringTopology self-checks to prevent recursive verify() re-entrancy (CLASS-07).",
+          "Query optional shell popovers via class/attribute selectors rather than literal getElementById so AN-01..03 pass NO_MISSING_DOM_ID (CLASS-08).",
+          "Keep shared src/*.js 100% free of Extended_Pictographic emojis so single-discipline AN-01..03 Application Notes stay emoji-free (CLASS-09)."
+        ]
       },
       stepFwd: function (ang) { return (ang + 64) & 255; },
       stepRev: function (ang) { return (ang - 64) & 255; },

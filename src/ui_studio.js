@@ -3037,7 +3037,7 @@
           pickBannerEl = document.createElement("div");
           pickBannerEl.className = "dqf-dbg-pick-banner mono";
           pickBannerEl.innerHTML =
-            "<span>🎯 Tap any control on the page to annotate</span>" +
+            "<span>[+] Tap any control on the page to annotate</span>" +
             '<button type="button" class="btn-sec mono" data-dbg-cancelpick="1" style="padding:2px 8px;font-size:10px;">Cancel [Esc]</button>';
           pickBannerEl.addEventListener("click", function (e) {
             var cBtn = e.target && e.target.closest ? e.target.closest("[data-dbg-cancelpick]") : null;
@@ -3061,7 +3061,7 @@
         drawerEl.innerHTML =
           '<div class="dqf-dbg-hdr">' +
             '<div>' +
-              '<div style="font-size:12px;font-weight:700;color:var(--cyan);">🛠 Debug, Tweaks &amp; SISO Wiring</div>' +
+              '<div style="font-size:12px;font-weight:700;color:var(--cyan);">[*] Debug, Tweaks &amp; SISO Wiring</div>' +
               '<div data-dbg-role="subtitle" style="font-size:10px;color:var(--muted);">Alt+F • Live Datum Diff &amp; Seam DAG</div>' +
             '</div>' +
             '<div style="display:flex;gap:5px;align-items:center;">' +
@@ -3078,7 +3078,7 @@
             '<span data-dbg-role="status" style="font-size:10px;color:var(--emerald);">Ready</span>' +
             '<div style="display:flex;gap:5px;">' +
               '<button type="button" class="btn-sec mono" data-dbg-act="copy-wiring" style="padding:4px 8px;font-size:10px;color:var(--cyan);">Copy Wiring</button>' +
-              '<button type="button" class="btn-pri mono" data-dbg-act="copy-packet" style="padding:4px 10px;font-size:10px;">📋 Copy Revision Packet</button>' +
+              '<button type="button" class="btn-pri mono" data-dbg-act="copy-packet" style="padding:4px 10px;font-size:10px;">Copy Revision Packet</button>' +
             '</div>' +
           '</div>';
 
@@ -3199,7 +3199,7 @@
             '<div class="dqf-dbg-box" style="border-color:#22d3ee66;">' +
               '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
                 '<span class="badge ' + okCls + '">' + snap.passCount + "/" + snap.brickCount + " Bricks PASS (" + snap.elapsedMs + " ms)</span>" +
-                '<button type="button" class="btn-sec mono" data-dbg-act="reverify-wiring" style="padding:3px 8px;font-size:10px;color:var(--emerald);">⚡ Verify &amp; Trace Seams</button>' +
+                '<button type="button" class="btn-sec mono" data-dbg-act="reverify-wiring" style="padding:3px 8px;font-size:10px;color:var(--emerald);">Verify &amp; Trace Seams</button>' +
               "</div>" +
               '<div style="font-size:10px;color:var(--text);line-height:145%;">' +
                 '<div><strong style="color:var(--cyan);">App Root:</strong> ' + escUiHtml(snap.appId || "(kernel)") + " → <strong>" + snap.directPortCount + "</strong> direct Interface (|) ports</div>" +
@@ -3241,6 +3241,7 @@
                       '<div style="color:var(--cyan);">IN : ' + escUiHtml(nd.doc.in) + "</div>" +
                       '<div style="color:var(--emerald);">OUT: ' + escUiHtml(nd.doc.out) + "</div>" +
                       (nd.ops.length ? ('<div style="color:var(--amber);">OPS: ' + escUiHtml(nd.ops.join(", ")) + "</div>") : "") +
+                      (nd.doc.guards && nd.doc.guards.length ? ('<div style="color:var(--violet);">GUARDS: ' + escUiHtml(nd.doc.guards.join(" • ")) + "</div>") : "") +
                     "</div>")
                   : "") +
               "</div>"
@@ -3257,9 +3258,9 @@
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
               '<span style="font-weight:700;color:var(--amber);">1. Overall Verdict &amp; Control Picker</span>' +
               '<div style="display:flex;gap:4px;">' +
-                '<button type="button" class="btn-sec mono" data-dbg-act="vote-up" style="padding:3px 8px;font-size:10px;' + (verdict === 1 ? "border-color:var(--emerald);color:var(--emerald);" : "") + '">👍 Keep</button>' +
-                '<button type="button" class="btn-sec mono" data-dbg-act="vote-down" style="padding:3px 8px;font-size:10px;' + (verdict === -1 ? "border-color:var(--rose);color:var(--rose);" : "") + '">👎 Tweak</button>' +
-                '<button type="button" class="btn-sec mono" data-dbg-act="pick" style="padding:3px 8px;font-size:10px;color:var(--cyan);">🎯 Tap Control</button>' +
+                '<button type="button" class="btn-sec mono" data-dbg-act="vote-up" style="padding:3px 8px;font-size:10px;' + (verdict === 1 ? "border-color:var(--emerald);color:var(--emerald);" : "") + '">+ Keep</button>' +
+                '<button type="button" class="btn-sec mono" data-dbg-act="vote-down" style="padding:3px 8px;font-size:10px;' + (verdict === -1 ? "border-color:var(--rose);color:var(--rose);" : "") + '">- Tweak</button>' +
+                '<button type="button" class="btn-sec mono" data-dbg-act="pick" style="padding:3px 8px;font-size:10px;color:var(--cyan);">[+] Tap Control</button>' +
               "</div>" +
             "</div>" +
             (selectedTargetInfo
@@ -3348,7 +3349,7 @@
         else openInspector();
       }
 
-      // Auto-inject 1-tap "🛠 Debug [Alt+F]" button into .cmd-popover .cmd-popover-grid for mobile & desktop
+      // Auto-inject 1-tap "[*] Debug [Alt+F]" button into .cmd-popover .cmd-popover-grid for mobile & desktop
       // (Uses class/attribute querySelector rather than getElementById so AN-02 standalone HTMLs without .cmd-popover pass NO_MISSING_DOM_ID)
       var popWrap = document.querySelector ? document.querySelector("div.cmd-popover") : null;
       var popGrid = (popWrap && popWrap.querySelector) ? popWrap.querySelector(".cmd-popover-grid") : null;
@@ -3368,7 +3369,7 @@
         injectedBtn.setAttribute("data-key", "Alt+F");
         injectedBtn.setAttribute("data-cmd", "Open Debug, Default-Diff & Cartridge Wiring Inspector");
         injectedBtn.style.color = "var(--amber)";
-        injectedBtn.textContent = "🛠 Debug [Alt+F]";
+        injectedBtn.textContent = "[*] Debug [Alt+F]";
         injectedBtn.addEventListener("click", onBtnClick);
         popGrid.appendChild(injectedBtn);
       }
@@ -3471,7 +3472,8 @@
       doc: {
         summary: "32-bit Chiral16-sealed 6-section thumbs Keep/Tweak & feature-request testing feedback codec.",
         in: "{ votes: number[6] (-1|0|1), hasNotes: boolean, hasFeature: boolean }",
-        out: "'FBK1' + 8-hex-char self-healing feedback packet (decode repairs all 32 single-bit flips)"
+        out: "'FBK1' + 8-hex-char self-healing feedback packet (decode repairs all 32 single-bit flips)",
+        guards: ["Repair all 32/32 single-bit flips in FBK1 hex packets and validate votes in [-1, 0, 1]."]
       },
       datum: function () { return [0, 0]; },
       create: function () {
@@ -3490,7 +3492,12 @@
       doc: {
         summary: "256-step discrete quarter-wave integer sine/cosine rotor (HELIX_SIN_Q64), 3D projector & over-center spring stepper.",
         in: "0..255 discrete angle tick",
-        out: "90 deg stepped discrete angle ((ang +/- 64) & 255) & scale-1024 integer projection"
+        out: "90 deg stepped discrete angle ((ang +/- 64) & 255) & scale-1024 integer projection",
+        guards: [
+          "Pass optRunVerify=false inside inspectWiringTopology self-checks to prevent recursive verify() re-entrancy (CLASS-07).",
+          "Query optional shell popovers via class/attribute selectors rather than literal getElementById so AN-01..03 pass NO_MISSING_DOM_ID (CLASS-08).",
+          "Keep shared src/*.js 100% free of Extended_Pictographic emojis so single-discipline AN-01..03 Application Notes stay emoji-free (CLASS-09)."
+        ]
       },
       stepFwd: function (ang) { return (ang + 64) & 255; },
       stepRev: function (ang) { return (ang - 64) & 255; },
