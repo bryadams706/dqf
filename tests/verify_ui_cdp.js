@@ -511,14 +511,25 @@ async function verifySinglePage(cdp, htmlPath) {
         "document.getElementById('btnProbeRender').click();" +
         "const probeTxt = (document.getElementById('probeMetricsPre') && document.getElementById('probeMetricsPre').textContent) || '';" +
         "const socketOk = sockCount >= 30 && bitSweepTxt.indexOf('Healed 32/32') >= 0 && revL02Txt.indexOf('ROUND-TRIP DECODE') >= 0 && revL02Txt.indexOf('17') >= 0 && revS20Txt.indexOf('ROUND-TRIP STEPREV') >= 0 && probeTxt.indexOf('maxConsecutiveRun = 0 (CLEAN') >= 0;" +
+        "const dbgBtn = document.getElementById('btnAutoDebugInspector');" +
+        "if (dbgBtn) dbgBtn.click();" +
+        "const dbgDrawer = document.querySelector('.dqf-dbg-drawer');" +
+        "const dbgDiffRows = dbgDrawer ? dbgDrawer.querySelectorAll('.dqf-dbg-diff-row').length : 0;" +
+        "const dbgSealTxt = (dbgDrawer && dbgDrawer.querySelector('[data-dbg-role=\"seal\"]') && dbgDrawer.querySelector('[data-dbg-role=\"seal\"]').textContent) || '';" +
+        "const dbgWireTab = dbgDrawer ? dbgDrawer.querySelector('button[data-dbg-tab=\"wiring\"]') : null;" +
+        "if (dbgWireTab) dbgWireTab.click();" +
+        "const dbgWireCards = dbgDrawer ? dbgDrawer.querySelectorAll('.dqf-dbg-wire-card').length : 0;" +
+        "const dbgClose = dbgDrawer ? dbgDrawer.querySelector('button[data-dbg-act=\"close\"]') : null;" +
+        "if (dbgClose) dbgClose.click();" +
+        "const debugWiringOk = Boolean(dbgBtn && dbgDrawer && dbgDiffRows >= 1 && dbgSealTxt.indexOf('FBK1') === 0 && dbgWireCards >= 6 && dbgDrawer.classList.contains('hidden'));" +
         "document.getElementById('btnResetTuner').click();" +
         "const resetCss = expPre.textContent || '';" +
         "return {" +
           "present: true," +
           "ok: !hasFloat && touchCss.indexOf('--chk-size:22px') >= 0 && resetCss.indexOf('--chk-size:18px') >= 0 && " +
               "faultTxt.indexOf('Fault') >= 0 && healTxt.indexOf('Clean') >= 0 && " +
-              "wideReadout.indexOf('nativeTitleLeaks=0') >= 0 && gripAnchoredOk && rightClampedOk && cardClosedOk && fbkSealOk && socketOk," +
-          "reason: 'float=' + hasFloat + ',fault=' + faultTxt + ',heal=' + healTxt + ',l2=' + l2InViewOk + '(' + Math.round(l2Rect.top) + '..' + Math.round(l2Rect.bottom) + '/g=' + Math.round(lgRect.top) + '/vh=' + window.innerHeight + '),wide=' + widePosOk + ',spring=' + gripAnchoredOk + '/' + rightClampedOk + '/' + cardClosedOk + '/' + wideReadout + ',fbk=' + fbkSealTxt + ',sock=' + sockCount + '/bit=' + bitSweepTxt.slice(0,40) + '/l02=' + revL02Txt.slice(0,40) + '/s20=' + revS20Txt.slice(0,40) + '/prb=' + probeTxt.slice(0,60)" +
+              "wideReadout.indexOf('nativeTitleLeaks=0') >= 0 && gripAnchoredOk && rightClampedOk && cardClosedOk && fbkSealOk && socketOk && debugWiringOk," +
+          "reason: 'float=' + hasFloat + ',fault=' + faultTxt + ',heal=' + healTxt + ',l2=' + l2InViewOk + '(' + Math.round(l2Rect.top) + '..' + Math.round(l2Rect.bottom) + '/g=' + Math.round(lgRect.top) + '/vh=' + window.innerHeight + '),wide=' + widePosOk + ',spring=' + gripAnchoredOk + '/' + rightClampedOk + '/' + cardClosedOk + '/' + wideReadout + ',fbk=' + fbkSealTxt + ',dbg=' + dbgDiffRows + '/' + dbgWireCards + '/' + dbgSealTxt + ',sock=' + sockCount + '/bit=' + bitSweepTxt.slice(0,40) + '/l02=' + revL02Txt.slice(0,40) + '/s20=' + revS20Txt.slice(0,40) + '/prb=' + probeTxt.slice(0,60)" +
         "};" +
       "})()"
     );

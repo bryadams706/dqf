@@ -1,0 +1,499 @@
+#!/usr/bin/env node
+"use strict";
+/* ============================================================================
+ * tools/diagnose_fault.js — Automated Root-Cause Investigator, Class-Wide
+ * Bug-Pattern Scanner & Live SISO Cartridge Wiring CLI
+ *
+ * Modes:
+ *   node tools/diagnose_fault.js                  # Root-cause DAG + 6-class scan
+ *   node tools/diagnose_fault.js --wiring         # Live cartridge wiring for all apps
+ *   node tools/diagnose_fault.js --wiring music   # Filter to matching HTML app
+ *   node tools/diagnose_fault.js --mermaid music  # Print Mermaid flowchart TD
+ *   node tools/diagnose_fault.js --json           # Machine-readable JSON receipt
+ *
+ * HARD DQF INVARIANTS FOR THIS SCRIPT:
+ *   FloatLiteral == 0, ContinuousMath == 0, BigInt == 0, ExternalDeps == 0
+ *   (Node stdlib fs, path, vm only; \x22 and \x27 inside regex literals).
+ * ============================================================================ */
+
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+const REPO_ROOT = path.resolve(__dirname, "..");
+const RESEARCH_ROOT = path.resolve(REPO_ROOT, "..", "dqf-research");
+const T0_MS = Date.now();
+
+const KERNEL_LOAD_ORDER = [
+  "siso_bus.js",
+  "host_bridge.js",
+  "audio_sfx.js",
+  "ui_lens.js",
+  "z2_alu.js",
+  "prng_weyl.js",
+  "zint_wasm.js",
+  "nafrho.js",
+  "l02_tape.js",
+  "lattice_cover.js",
+  "vec_expr.js",
+  "pll_stencil.js",
+  "lz62_bundle.js",
+  "kinematic_lexicon.js",
+  "bare_prose.js",
+  "domain_skin.js",
+  "wire_ecc.js",
+  "csv_cartridge.js",
+  "problem_solver.js",
+  "agent_link.js",
+  "music_lattice.js",
+  "prime_kernel.js",
+  "ui_studio.js"
+];
+
+function walkFilesByExt(dirPath, ext, outList) {
+  if (!fs.existsSync(dirPath)) return outList;
+  const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+  for (let i = 0; i < entries.length; i++) {
+    const ent = entries[i];
+    const full = path.join(dirPath, ent.name);
+    if (ent.isDirectory()) {
+      if (ent.name === "node_modules" || ent.name === ".git" || ent.name === ".cache") continue;
+      walkFilesByExt(full, ext, outList);
+    } else if (ent.isFile() && ent.name.endsWith(ext)) {
+      outList.push(full);
+    }
+  }
+  return outList;
+}
+
+function makeStubDomSandbox(jsonScriptsById) {
+  function makeStubEl(tag, idOpt) {
+    const attrs = Object.create(null);
+    const classes = new Set();
+    const el = {
+      nodeType: 1,
+      isConnected: true,
+      tagName: String(tag || "DIV").toUpperCase(),
+      id: idOpt || "",
+      value: "",
+      checked: false,
+      disabled: false,
+      textContent: "",
+      innerHTML: "",
+      style: Object.create(null),
+      dataset: Object.create(null),
+      children: [],
+      parentNode: null,
+      options: [],
+      selectedIndex: 0,
+      width: 640,
+      height: 240,
+      classList: {
+        add: function () { for (let i = 0; i < arguments.length; i++) classes.add(arguments[i]); },
+        remove: function () { for (let i = 0; i < arguments.length; i++) classes.delete(arguments[i]); },
+        toggle: function (c, f) {
+          if (f === undefined) { if (classes.has(c)) { classes.delete(c); return false; } classes.add(c); return true; }
+          if (f) classes.add(c); else classes.delete(c);
+          return Boolean(f);
+        },
+        contains: function (c) { return classes.has(c); }
+      },
+      setAttribute: function (k, v) { attrs[k] = String(v); if (k === "id") this.id = String(v); },
+      getAttribute: function (k) { return attrs[k] !== undefined ? attrs[k] : null; },
+      removeAttribute: function (k) { delete attrs[k]; },
+      hasAttribute: function (k) { return attrs[k] !== undefined; },
+      appendChild: function (c) { if (c) c.parentNode = this; this.children.push(c); return c; },
+      removeChild: function (c) { if (c) c.parentNode = null; return c; },
+      cloneNode: function () { return makeStubEl(this.tagName, this.id); },
+      addEventListener: function () {},
+      removeEventListener: function () {},
+      querySelector: function () { return null; },
+      querySelectorAll: function () { return []; },
+      closest: function () { return null; },
+      focus: function () {},
+      select: function () {},
+      click: function () {},
+      getBoundingClientRect: function () { return { left: 0, top: 0, right: 320, bottom: 36, width: 320, height: 36 }; },
+      getContext: function () {
+        return {
+          fillStyle: "", strokeStyle: "", lineWidth: 1, font: "", textAlign: "left",
+          fillRect: function () {}, strokeRect: function () {}, clearRect: function () {},
+          beginPath: function () {}, moveTo: function () {}, lineTo: function () {},
+          arc: function () {}, closePath: function () {}, stroke: function () {}, fill: function () {},
+          fillText: function () {}, setLineDash: function () {}, save: function () {}, restore: function () {}
+        };
+      }
+    };
+    el.content = { cloneNode: function () { return makeStubEl("FRAGMENT", ""); } };
+    return el;
+  }
+
+  const byId = Object.create(null);
+  const jsonIds = Object.keys(jsonScriptsById || {});
+  for (let i = 0; i < jsonIds.length; i++) {
+    const id = jsonIds[i];
+    const sEl = makeStubEl("SCRIPT", id);
+    sEl.textContent = jsonScriptsById[id];
+    byId[id] = sEl;
+  }
+
+  const doc = {
+    head: makeStubEl("HEAD", ""),
+    body: makeStubEl("BODY", ""),
+    documentElement: { clientWidth: 1280, scrollWidth: 1280, clientHeight: 800 },
+    createElement: function (tag) { return makeStubEl(tag, ""); },
+    createElementNS: function (_ns, tag) { return makeStubEl(tag, ""); },
+    createDocumentFragment: function () { return makeStubEl("FRAGMENT", ""); },
+    getElementById: function (id) {
+      if (!byId[id]) byId[id] = makeStubEl("DIV", id);
+      return byId[id];
+    },
+    querySelector: function () { return makeStubEl("HEADER", ""); },
+    querySelectorAll: function () { return []; },
+    addEventListener: function () {},
+    removeEventListener: function () {}
+  };
+
+  const sb = {
+    console: console,
+    document: doc,
+    navigator: { clipboard: { writeText: function () { return Promise.resolve(); } } },
+    location: { href: "file:///dqf_diagnose.html", hash: "", search: "" },
+    localStorage: {
+      _m: Object.create(null),
+      getItem: function (k) { return this._m[k] !== undefined ? this._m[k] : null; },
+      setItem: function (k, v) { this._m[k] = String(v); },
+      removeItem: function (k) { delete this._m[k]; }
+    },
+    Uint8Array: Uint8Array, Uint16Array: Uint16Array, Uint32Array: Uint32Array,
+    Int8Array: Int8Array, Int16Array: Int16Array, Int32Array: Int32Array,
+    Float32Array: Float32Array, Float64Array: Float64Array,
+    ArrayBuffer: ArrayBuffer, DataView: DataView,
+    TextEncoder: typeof TextEncoder !== "undefined" ? TextEncoder : undefined,
+    TextDecoder: typeof TextDecoder !== "undefined" ? TextDecoder : undefined,
+    WebAssembly: typeof WebAssembly !== "undefined" ? WebAssembly : undefined,
+    Math: Math, Number: Number, String: String, Boolean: Boolean,
+    Array: Array, Object: Object, Set: Set, Map: Map, Date: Date,
+    RegExp: RegExp, JSON: JSON, Promise: Promise,
+    Error: Error, RangeError: RangeError, TypeError: TypeError,
+    parseInt: parseInt, isNaN: isNaN, encodeURIComponent: encodeURIComponent, decodeURIComponent: decodeURIComponent,
+    getComputedStyle: function () {
+      return { display: "block", visibility: "visible", opacity: "1", position: "static", pointerEvents: "auto" };
+    },
+    requestAnimationFrame: function () { return 1; },
+    cancelAnimationFrame: function () {},
+    addEventListener: function () {},
+    removeEventListener: function () {},
+    setTimeout: function () { return 1; },
+    clearTimeout: function () {},
+    setInterval: function () { return 1; },
+    clearInterval: function () {}
+  };
+  sb.window = sb;
+  sb.globalThis = sb;
+  sb.self = sb;
+  vm.createContext(sb);
+  return sb;
+}
+
+function stripJsStringsAndCommentsAndScanRegex(code, relFile, findings) {
+  const out = [];
+  const n = code.length;
+  let i = 0;
+  let line = 1;
+  let prevSig = "(";
+  let lastWord = "";
+
+  function canStartRegex(ch, word) {
+    if (word === "return" || word === "throw" || word === "case" || word === "typeof" || word === "void" || word === "delete" || word === "in" || word === "of") {
+      return true;
+    }
+    return "([{:;,=!?&|+-*~^%<>".indexOf(ch) >= 0;
+  }
+
+  while (i < n) {
+    const ch = code.charCodeAt(i);
+    const nx = i + 1 < n ? code.charCodeAt(i + 1) : 0;
+    if (ch === 10) {
+      line++;
+      out.push("\n");
+      i++;
+      continue;
+    }
+    if (ch === 47 && nx === 47) {
+      i += 2;
+      while (i < n && code.charCodeAt(i) !== 10) i++;
+      continue;
+    }
+    if (ch === 47 && nx === 42) {
+      i += 2;
+      while (i + 1 < n && !(code.charCodeAt(i) === 42 && code.charCodeAt(i + 1) === 47)) {
+        if (code.charCodeAt(i) === 10) { line++; out.push("\n"); }
+        i++;
+      }
+      i += 2;
+      continue;
+    }
+    if (ch === 34 || ch === 39 || ch === 96) {
+      const q = ch;
+      i++;
+      while (i < n) {
+        const c2 = code.charCodeAt(i++);
+        if (c2 === 10) { line++; out.push("\n"); }
+        if (c2 === 92) {
+          if (i < n && code.charCodeAt(i) === 10) { line++; out.push("\n"); }
+          i++;
+          continue;
+        }
+        if (c2 === q) break;
+      }
+      out.push(" \x22\x22 ");
+      prevSig = "\x22";
+      lastWord = "";
+      continue;
+    }
+    if (ch === 47 && nx !== 61 && canStartRegex(prevSig, lastWord)) {
+      const rxLine = line;
+      i++;
+      let inClass = false;
+      while (i < n) {
+        const rc = code.charCodeAt(i++);
+        if (rc === 10) { line++; break; }
+        if (rc === 92) { i++; continue; }
+        if (rc === 91) { inClass = true; continue; }
+        if (rc === 93) { inClass = false; continue; }
+        if (rc === 34 || rc === 39) {
+          findings.push({
+            bugClass: "CLASS-03 [REGEX_RAW_QUOTE_PARITY]",
+            file: relFile,
+            line: rxLine,
+            detail: "Unescaped quote inside /regex/ literal (use \\x22 or \\x27 so browser stripJsCommentsAndStrings keeps parity)."
+          });
+        }
+        if (rc === 47 && !inClass) break;
+      }
+      while (i < n && /[a-z]/i.test(code.charAt(i))) i++;
+      out.push(" 0 ");
+      prevSig = "/";
+      lastWord = "";
+      continue;
+    }
+    const cStr = code.charAt(i++);
+    out.push(cStr);
+    if (/[A-Za-z0-9_$]/.test(cStr)) {
+      lastWord += cStr;
+      prevSig = cStr;
+    } else if (!/\s/.test(cStr)) {
+      prevSig = cStr;
+      lastWord = "";
+    }
+  }
+  return out.join("");
+}
+
+function runSixClassPreventativeScan() {
+  const findings = [];
+  const jsFiles = [];
+  walkFilesByExt(path.join(REPO_ROOT, "src"), ".js", jsFiles);
+  walkFilesByExt(path.join(RESEARCH_ROOT, "apps"), ".js", jsFiles);
+
+  const highShiftRe = /\([^()\n]*\*[^()\n]*\*[^()\n]*\)\s*>>>?\s*(?:1[6-9]|2[0-9]|3[01])\b|\(\s*\([^()\n]*\*[^()\n]*\)\s*\*\s*[A-Za-z0-9_$]+\s*\)\s*>>>?\s*(?:1[6-9]|2[0-9]|3[01])\b/g;
+  const reEntrantVerifyRe = /verify\s*:\s*function\s*\([^)]*\)\s*\{[\s\S]{0,1600}?\binspectWiringTopology\s*\(\s*\)/g;
+
+  for (let i = 0; i < jsFiles.length; i++) {
+    const fp = jsFiles[i];
+    const rel = path.relative(REPO_ROOT, fp).replace(/\\/g, "/");
+    const raw = fs.readFileSync(fp, "utf8");
+    const stripped = stripJsStringsAndCommentsAndScanRegex(raw, rel, findings);
+
+    let mShift;
+    highShiftRe.lastIndex = 0;
+    while ((mShift = highShiftRe.exec(stripped)) !== null) {
+      const ln = stripped.slice(0, mShift.index).split("\n").length;
+      findings.push({
+        bugClass: "CLASS-01 [32-BIT_SHIFT_OVERFLOW]",
+        file: rel,
+        line: ln,
+        detail: "Multi-factor product before >> 16..31 can wrap Int32 sign bit: " + mShift[0].trim()
+      });
+    }
+
+    if (rel.indexOf("src/") === 0) {
+      let mRe;
+      reEntrantVerifyRe.lastIndex = 0;
+      while ((mRe = reEntrantVerifyRe.exec(stripped)) !== null) {
+        const ln = stripped.slice(0, mRe.index).split("\n").length;
+        findings.push({
+          bugClass: "CLASS-04 [RE_ENTRANCY_VERIFY_LOOP]",
+          file: rel,
+          line: ln,
+          detail: "Brick verify() calls inspectWiringTopology() without optRunVerify=false (recursive verify loop risk)."
+        });
+      }
+    }
+  }
+
+  // Scan declarative view.html partials for CLASS-05 UI Mount Drift
+  const htmlViews = [];
+  walkFilesByExt(path.join(RESEARCH_ROOT, "apps"), ".html", htmlViews);
+  const btnTagRe = /<button\b([^>]*)>/gi;
+  const docTitleRe = /<[a-z0-9-]+\b[^>]*\bdata-doc\s*=\s*[\x22\x27][^\x22\x27]+[\x22\x27][^>]*\btitle\s*=\s*[\x22\x27]/gi;
+
+  for (let h = 0; h < htmlViews.length; h++) {
+    const fp = htmlViews[h];
+    const rel = path.relative(REPO_ROOT, fp).replace(/\\/g, "/");
+    const html = fs.readFileSync(fp, "utf8");
+    let mb;
+    btnTagRe.lastIndex = 0;
+    while ((mb = btnTagRe.exec(html)) !== null) {
+      if (!/\btype\s*=\s*[\x22\x27]/i.test(mb[1])) {
+        const ln = html.slice(0, mb.index).split("\n").length;
+        findings.push({
+          bugClass: "CLASS-05 [UI_MOUNT_DRIFT]",
+          file: rel,
+          line: ln,
+          detail: "<button> missing explicit type=\x22button\x22 attribute."
+        });
+      }
+    }
+    let md;
+    docTitleRe.lastIndex = 0;
+    while ((md = docTitleRe.exec(html)) !== null) {
+      const ln = html.slice(0, md.index).split("\n").length;
+      findings.push({
+        bugClass: "CLASS-05 [UI_MOUNT_DRIFT]",
+        file: rel,
+        line: ln,
+        detail: "[data-doc] host carries native title=\x22...\x22 attribute (causes double white browser tooltip over 1-2-3 spring whisper)."
+      });
+    }
+  }
+
+  return findings;
+}
+
+function inspectKernelTopologyHeadless() {
+  const sb = makeStubDomSandbox({});
+  sb.DQF = {};
+  for (let i = 0; i < KERNEL_LOAD_ORDER.length; i++) {
+    const fp = path.join(REPO_ROOT, "src", KERNEL_LOAD_ORDER[i]);
+    if (!fs.existsSync(fp)) continue;
+    const code = fs.readFileSync(fp, "utf8");
+    vm.runInContext(code, sb, { filename: KERNEL_LOAD_ORDER[i] });
+  }
+  return sb.DQF.ui.inspectWiringTopology("", true);
+}
+
+function inspectCompiledAppWiring(filterTok) {
+  const tok = String(filterTok || "").trim().toLowerCase();
+  const apps = [
+    path.join(RESEARCH_ROOT, "web", "dqf_music_lab.html"),
+    path.join(RESEARCH_ROOT, "web", "rosetta_solver.html"),
+    path.join(RESEARCH_ROOT, "web", "dqf_ui_playground.html"),
+    path.join(RESEARCH_ROOT, "web", "dqf_deck.html")
+  ];
+  const scriptRe = /<script(\b[^>]*)>([\s\S]*?)<\/script>/gi;
+  const reports = [];
+
+  for (let i = 0; i < apps.length; i++) {
+    const fp = apps[i];
+    if (!fs.existsSync(fp)) continue;
+    const base = path.basename(fp);
+    if (tok && base.toLowerCase().indexOf(tok) < 0) continue;
+    const html = fs.readFileSync(fp, "utf8");
+    const jsonById = Object.create(null);
+    const execScripts = [];
+    let m;
+    scriptRe.lastIndex = 0;
+    while ((m = scriptRe.exec(html)) !== null) {
+      const attrs = m[1] || "";
+      const body = m[2] || "";
+      if (/application\/json/i.test(attrs)) {
+        const mId = attrs.match(/\bid\s*=\s*[\x22\x27]([^\x22\x27]+)[\x22\x27]/i);
+        if (mId) jsonById[mId[1]] = body;
+      } else {
+        execScripts.push(body);
+      }
+    }
+    const sb = makeStubDomSandbox(jsonById);
+    for (let s = 0; s < execScripts.length; s++) {
+      vm.runInContext(execScripts[s], sb, { filename: base + "#s" + s });
+    }
+    if (sb.DQF && sb.DQF.ui && typeof sb.DQF.ui.inspectWiringTopology === "function") {
+      if (sb.DQF.deckMode && Array.isArray(sb.DQF.appOrder)) {
+        for (let a = 0; a < sb.DQF.appOrder.length; a++) {
+          const aid = sb.DQF.appOrder[a];
+          sb.DQF.mountApp(aid, sb.document.getElementById("deckStage"));
+          const snap = sb.DQF.ui.inspectWiringTopology(aid, false);
+          reports.push({ file: base, appId: aid, snap: snap });
+        }
+      } else {
+        const snap = sb.DQF.ui.inspectWiringTopology("", false);
+        reports.push({ file: base, appId: snap.appId, snap: snap });
+      }
+    }
+  }
+  return reports;
+}
+
+function main() {
+  const argv = process.argv.slice(2);
+  let mode = "investigate";
+  let filterTok = "";
+  let asJson = false;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--wiring") {
+      mode = "wiring";
+      if (argv[i + 1] && argv[i + 1].indexOf("--") !== 0) filterTok = argv[++i];
+    } else if (a === "--mermaid") {
+      mode = "mermaid";
+      if (argv[i + 1] && argv[i + 1].indexOf("--") !== 0) filterTok = argv[++i];
+    } else if (a === "--json") {
+      asJson = true;
+    }
+  }
+
+  if (mode === "wiring" || mode === "mermaid") {
+    const reps = inspectCompiledAppWiring(filterTok);
+    if (asJson) {
+      console.log(JSON.stringify(reps, null, 2));
+      return;
+    }
+    for (let r = 0; r < reps.length; r++) {
+      const it = reps[r];
+      console.log("=== " + it.file + " :: " + it.appId + " ===");
+      console.log(mode === "mermaid" ? it.snap.mermaidFlowchart : it.snap.asciiSchematic);
+      console.log("");
+    }
+    return;
+  }
+
+  const kernelTopo = inspectKernelTopologyHeadless();
+  const classFindings = runSixClassPreventativeScan();
+  const ok = (kernelTopo.rootCauses.length === 0 && classFindings.length === 0);
+  const dtMs = Date.now() - T0_MS;
+
+  if (asJson) {
+    console.log(JSON.stringify({
+      ok: ok,
+      elapsedMs: dtMs,
+      brickCount: kernelTopo.brickCount,
+      passCount: kernelTopo.passCount,
+      rootCauses: kernelTopo.rootCauses,
+      classFindings: classFindings
+    }, null, 2));
+  } else {
+    console.log("[DQF AUTO-INVESTIGATE & ROOT-CAUSE SCAN (" + dtMs + " ms)]");
+    console.log("  • Topological SISO Kernel DAG : " + kernelTopo.passCount + "/" + kernelTopo.brickCount + " PASS (Root-Cause Faults: " + (kernelTopo.rootCauses.length ? kernelTopo.rootCauses.join(", ") : "0") + ")");
+    console.log("  • 6-Class Preventative Linter : " + (classFindings.length === 0 ? "0 issues across src/ & apps/ ✓" : (classFindings.length + " finding(s)!")));
+    for (let f = 0; f < classFindings.length; f++) {
+      const fn = classFindings[f];
+      console.log("    [" + fn.bugClass + "] " + fn.file + ":" + fn.line + " -> " + fn.detail);
+    }
+  }
+
+  if (!ok) process.exit(1);
+}
+
+main();

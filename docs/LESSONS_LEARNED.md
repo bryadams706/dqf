@@ -1,0 +1,46 @@
+# DQF Root-Cause Engineering Ledger & Preventative Guards (`LESSONS_LEARNED.md`)
+
+Every time a runtime bug, DSP artifact, layout wrap, or verification fault occurs, we follow **Rule 8 (`AGENTS.md`)**:
+1. Run `node tools/diagnose_fault.js` to isolate the topological root-cause SISO brick (leaves before composite dependents).
+2. Classify the root-cause mechanism into a structural bug class and scan **all sibling bricks and apps** for the same vulnerability.
+3. Promote a permanent automated check into `.verify()`, `tools/dqf_build_gate.js`, `tools/diagnose_fault.js`, or `tests/verify_ui_cdp.js` so that entire class of bug can never recur.
+
+---
+
+## Structural Bug Classes & Permanent Automated Guards
+
+### `CLASS-01` — 32-Bit `Int32` Sign-Bit Wrap Before High Bitwise Shifts (`>> 16..31`)
+- **Symptom:** Loud 4-voice chords (`piano_grand`, `ep_rhodes`) or transient drum mixes wrapped positive peaks negative for 1 sample (loud digital pop/polarity flip).
+- **Root Cause:** JavaScript `>>` coerces its left operand to signed 32-bit `Int32` (`[-2147483648, 2147483647]`). Chaining three Q10 factors before a single `>> 20` (e.g., `(3000 * 640 + 800 * 384) * 1024 = 2,280,652,800 > 2^31 - 1`) overflows the sign bit before shifting.
+- **Permanent Guard:** Always split multi-factor Q10 products into staged `>> 10` shifts (`(((a * b) >> 10) * c) >> 10`). Enforced statically across all JS files by `NO_MULTI_PRODUCT_HIGH_SHIFT` in `tools/dqf_static_audit.py`, Gate 2 in `tools/dqf_build_gate.js`, and `CLASS-01` in `tools/diagnose_fault.js`, plus runtime single-sample polarity-jump checks in Gate 4C.
+
+### `CLASS-02` — Q14 Exponential Decay Floor Truncation (`341 ms` Cutoff on Long Tails)
+- **Symptom:** Sustained bass notes (`bass_svt` > `300 ms`) or long `2,350 ms` B20 cymbal tails went silent prematurely around `256–341 ms`.
+- **Root Cause:** In Q14 (`16384 == 1`), even the slowest non-unity multiplier `(env14 * 16383) >> 14` subtracts at least `1` LSB every sample at `48,000 Hz`, reaching `0` in at most `16,384` samples (`341 ms`).
+- **Permanent Guard:** Use Q20 (`1,048,576 == 1`, `>> 6` to Q14 or `>> 10` to Q10) with `env20 -= Math.max(1, Math.trunc(env20 / tauSamples))` for any acoustic envelope whose `1/e` decay or sustain tail spans more than `250 ms`.
+
+### `CLASS-03` — Raw Quotes Inside `/regex/` Literals Inverting Lightweight String-Stripper Parity
+- **Symptom:** Browser-side `executeFullAudit` (`stripJsCommentsAndStrings`) misclassified code after a `/["']/g` regex literal as being inside a string literal.
+- **Root Cause:** Lightweight browser comment/string scanners track `//`, `/* */`, `"..."`, `'...'`, and `` `...` `` without a full JS regex-context parser; a single raw `"` or `'` inside `/.../` flips string/code quote parity for the rest of the `<script>` tag.
+- **Permanent Guard:** Always write `\x22` and `\x27` inside `/.../` regex literals. Enforced by `NO_RAW_QUOTE_IN_REGEX` in `tools/dqf_static_audit.py`, Gate 2 in `tools/dqf_build_gate.js`, and `CLASS-03` in `tools/diagnose_fault.js`.
+
+### `CLASS-04` — Sliding-Minimum Deque Blind Spot in Lookahead Brickwall Limiters
+- **Symptom:** Soloed SVT sub-bass (`73 Hz`) flat-topped at `±targetPeak` whenever a louder transient entered the `256`-sample lookahead window behind an imminent crest.
+- **Root Cause:** A single global minimum over `[t - LOOK .. t]` pops an imminent `135%` peak `20` samples away when a `210%` peak enters `245` samples away, dividing the slope by `245` instead of `20` and under-attenuating the imminent peak.
+- **Permanent Guard:** Use the `512`-slot (`32x16`) block-slope envelope (`max_f ceil((gain14 - req[f]) / (f - outIdx + 1))`) + `680`-sample sub-bass hold + `crestPermil < 1350` low-crest makeup guard, verified by the Two-Peak `73 Hz + 180-sample spike` `.verify()` test (`maxPinnedRun <= 2`).
+
+### `CLASS-05` — `[data-doc]` Native `title` Tooltip Collision & Missing `<button type="button">`
+- **Symptom:** Hovering a `[data-doc]` spring grip displayed both the white OS native `title` tooltip and the DQF Level-1 whisper simultaneously; un-typed buttons inside containers risked accidental form submission.
+- **Permanent Guard:** Strip/forbid `title="..."` on `[data-doc]` hosts and `.dqf-pull-grip` elements, and require `type="button"` + bound listener on every `<button>`. Enforced live by `DQF.ui.auditMount(document)` (`src/ui_studio.js`) and `CLASS-05` in `tools/diagnose_fault.js`.
+
+### `CLASS-06` — `390x844` Mobile Command-Bar Flex Wrap From Long Brand Labels
+- **Symptom:** Adding long text (`_dqf Rosetta 12.56.1`) inside `.cmd-brand` pushed `.view-seg` onto an extra flex row on `390 px`-wide phones (`182 px > 160 px` mobile ceiling).
+- **Permanent Guard:** Wrap optional prefixes like `_dqf ` in `<span class="hide-xs">` and render compact `10px` amber `X.Y.Z` badges (`149 px` on `390x844` mobile, `<= 48 px` single-row on `1280x800` desktop), enforced on all `9` standalone apps by `tests/verify_ui_cdp.js`.
+
+### `CLASS-07` — Recursive `.verify()` Re-Entrancy in Whole-Bus Diagnostic Bricks
+- **Symptom:** Calling `inspectWiringTopology()` (with live verification enabled) from inside `dqf.ui_q64_trig.verify()` re-invoked `dqf.ui_q64_trig.verify()` recursively.
+- **Permanent Guard:** Guard bus-wide topology verifiers with an integer re-entrancy counter (`activeTopoVerifyGuard`) and pass `optRunVerify = false` when testing graph construction inside a brick's own `.verify()` hook (`CLASS-04` check in `tools/diagnose_fault.js`).
+
+### `CLASS-08` — Optional Host DOM Lookups Inside Shared `src/ui_studio.js` Failing `NO_MISSING_DOM_ID` in Application Notes
+- **Symptom:** `an02_z2_rollback_physics.html` imports `src/ui_studio.js` for 3D Q64 trig without a workbench `.cmd-popover`, causing a literal `document.getElementById("cmdOverflowPopover")` inside `ui_studio.js` to trip `NO_MISSING_DOM_ID` in `dqf_static_audit.py --check-css-dom`.
+- **Permanent Guard:** Inside shared `src/*.js` UI bricks that compile into both Workbench Studios and IEEE Application Notes, query optional shell containers by class or attribute selector (`document.querySelector("div.cmd-popover")`, `querySelector("[id='hdrSkinSelect']")`) rather than literal `getElementById(...)`.
