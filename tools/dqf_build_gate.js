@@ -751,14 +751,13 @@ function runGate3And4HeadlessFuzz() {
   // Cross-check .mid vs .wav Chord-Tone Gravity pitch parity at tonicHz = 147
   const tonicHz = 147;
   const tonicT = tonicHz * 10;
-  const gCfg = G.decodeCartridge29(gCode);
   const midiSpec = Midi.fromSongPlan(lyrPlan, tonicHz, { chords: false, bass: false, drum: false, lead: true });
   const riffEvents = lyrPlan.events.filter(function (ev) { return ev.kind === "riff_note"; });
   let midiIdx = 0;
   for (let r = 0; r < riffEvents.length; r++) {
     const ev = riffEvents[r];
     const chR = ev.chordStage || { rootNum: 1, rootDen: 1 };
-    const usePar = Boolean(ev.palm || (!ev.lyricProsody && lyrPlan.useCyclicRiff && gCfg.voicingMode === 1 && !ev.loud));
+    const usePar = Boolean(ev.palm);
     const folded = M.resolveMelodicRatioWithGravity(ev.ratio, chR, Math.trunc(ev.relPulse || 0), ev.durPulses || 1, usePar);
     let expFreq = Math.trunc((tonicT * folded[0]) / folded[1]) * (ev.octaveMul || 1);
     if (!ev.palm && expFreq < tonicT) expFreq *= 2;
@@ -767,7 +766,59 @@ function runGate3And4HeadlessFuzz() {
     if (!gotNote || gotNote.freqTenths !== expFreq) {
       failGate(4, ".mid vs .wav Chord-Tone Gravity pitch mismatch at riff_note #" + r + " (" + (gotNote ? gotNote.freqTenths : -1) + " !== " + expFreq + ")");
     }
-    midiIdx += ev.harmonyRatio ? 2 : 1;
+    const hRel = ev.harmonyRatio ? M.resolveHarmonyRatioWithGravity(folded, ev.harmonyRatio, chR) : null;
+    midiIdx += hRel ? 2 : 1;
+  }
+
+  // CLASS-12 Sweep: Verify 0 <89c micro-detune cross-relations, 0 <140c internal chord clusters & 0 quarter-tone roots across all genres
+  for (let gi = 0; gi < G.GENRE_LIBRARY_9.length; gi++) {
+    const gItem = G.GENRE_LIBRARY_9[gi];
+    const gc29 = G.encodeCartridge29(gItem);
+    const gp = S.compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreId: gItem.id, genreCode29: gc29, durationSec: 30 });
+    for (let ge = 0; ge < gp.events.length; ge++) {
+      const ev = gp.events[ge];
+      if (ev.kind === "chord_pad" && ev.chordStage) {
+        const rk = ev.chordStage.rootNum + ":" + ev.chordStage.rootDen;
+        if (rk === "11:8" || rk === "13:8" || rk === "12:7" || rk === "10:7") {
+          failGate(4, "CLASS-12 quarter-tone chord root leak (" + rk + ") in genre " + gItem.id);
+        }
+        const ivs = ev.chordStage.intervals || [];
+        const ccs = [];
+        for (let vi = 0; vi < ivs.length; vi++) {
+          const cf = M.foldOctaveRatio(ev.chordStage.rootNum * ivs[vi][0], ev.chordStage.rootDen * ivs[vi][1]);
+          ccs.push(M.centsTenthsFromRatio(cf[0], cf[1]));
+        }
+        for (let a = 0; a < ccs.length; a++) {
+          for (let b = a + 1; b < ccs.length; b++) {
+            const d = Math.min(Math.abs(ccs[a] - ccs[b]), 12000 - Math.abs(ccs[a] - ccs[b]));
+            if (d >= 160 && d <= 1400) {
+              failGate(4, "CLASS-12 internal chord semitone/tritone cluster (" + d + " tenths) in " + gItem.id + " chord " + ev.chordStage.label);
+            }
+          }
+        }
+      } else if (ev.kind === "riff_note" && ev.chordStage) {
+        const ch = ev.chordStage;
+        const ivs = ch.intervals || [[1, 1], [5, 4], [3, 2]];
+        const fr = M.resolveMelodicRatioWithGravity(ev.ratio, ch, ev.relPulse || 0, ev.durPulses || 1, Boolean(ev.palm));
+        const lc = M.centsTenthsFromRatio(fr[0], fr[1]);
+        const hRel = ev.harmonyRatio ? M.resolveHarmonyRatioWithGravity(fr, ev.harmonyRatio, ch) : null;
+        const hc = hRel ? M.centsTenthsFromRatio(fr[0] * hRel[0], fr[1] * hRel[1]) : -1;
+        for (let vi = 0; vi < ivs.length; vi++) {
+          const cf = M.foldOctaveRatio(ch.rootNum * ivs[vi][0], ch.rootDen * ivs[vi][1]);
+          const cc = M.centsTenthsFromRatio(cf[0], cf[1]);
+          const dl = Math.min(Math.abs(lc - cc), 12000 - Math.abs(lc - cc));
+          if (dl >= 160 && dl <= 890) {
+            failGate(4, "CLASS-12 simultaneous <89c micro-detune rub (" + dl + " tenths) in " + gItem.id + " over " + ch.label);
+          }
+          if (hc >= 0) {
+            const dh = Math.min(Math.abs(hc - cc), 12000 - Math.abs(hc - cc));
+            if (dh >= 160 && dh <= 1380) {
+              failGate(4, "CLASS-12 dual-lead harmony clash (" + dh + " tenths) in " + gItem.id + " over " + ch.label);
+            }
+          }
+        }
+      }
+    }
   }
 
   return brickIds.length;
