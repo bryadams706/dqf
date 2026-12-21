@@ -96,16 +96,13 @@
       if (rawPeak <= targetPeak) return cleanZero(rawPeak);
 
       var LOOK = 256;
-      var HOLD = 480;
-      var dlyL = new Int32Array(LOOK);
-      var dlyR = new Int32Array(LOOK);
-      var dlyReq = new Int32Array(LOOK);
-      for (var k = 0; k < LOOK; k++) dlyReq[k] = 16384;
-      var ptr = 0;
-      var DQ_CAP = 264;
-      var dqIdx = new Int32Array(DQ_CAP);
-      var dqVal = new Int32Array(DQ_CAP);
-      var dqHead = 0, dqTail = 0;
+      var HOLD = 680;
+      var dlyL = new Int32Array(512);
+      var dlyR = new Int32Array(512);
+      var ringReq = new Int32Array(512);
+      var bMin = new Int32Array(32);
+      for (var k = 0; k < 512; k++) ringReq[k] = 16384;
+      for (var b = 0; b < 32; b++) bMin[b] = 16384;
       var gain14 = 16384, holdLeft = 0, outPeak = 0;
       var total = n + LOOK;
 
@@ -117,39 +114,56 @@
           var mag = Math.max(Math.abs(xL), Math.abs(xR));
           req14 = mag > targetPeak ? Math.max(256, Math.trunc((targetPeak * 16384) / mag)) : 16384;
         }
-        while (dqTail !== dqHead) {
-          var lastPos = (dqTail - 1 + DQ_CAP) % DQ_CAP;
-          if (dqVal[lastPos] >= req14) dqTail = lastPos;
-          else break;
-        }
-        dqIdx[dqTail] = t;
-        dqVal[dqTail] = req14;
-        dqTail = (dqTail + 1) % DQ_CAP;
-        var outIdx = t - LOOK;
-        while (dqTail !== dqHead && dqIdx[dqHead] < outIdx) {
-          dqHead = (dqHead + 1) % DQ_CAP;
-        }
-        var hasMin = (dqTail !== dqHead);
-        var winMin14 = hasMin ? dqVal[dqHead] : 16384;
-        var oldL = dlyL[ptr], oldR = dlyR[ptr], oldReq = dlyReq[ptr];
-        dlyL[ptr] = xL; dlyR[ptr] = xR; dlyReq[ptr] = req14;
-        ptr = (ptr + 1) & 255;
+        var wIdx = t & 511;
+        dlyL[wIdx] = xL;
+        dlyR[wIdx] = xR;
+        ringReq[wIdx] = req14;
+        var bIn = (t >>> 4) & 31;
+        if ((t & 15) === 0 || req14 < bMin[bIn]) bMin[bIn] = req14;
 
-        if (winMin14 < gain14) {
-          var rem = hasMin ? Math.max(1, dqIdx[dqHead] - outIdx) : 1;
-          var stepDn = Math.max(1, Math.trunc((gain14 - winMin14 + rem - 1) / rem));
-          gain14 = Math.max(winMin14, gain14 - stepDn);
+        var outIdx = t - LOOK;
+        var s0 = outIdx > 0 ? outIdx : 0;
+        var frontEnd = Math.min(t, s0 | 15);
+        var winMin14 = 16384;
+        var maxStepDn = 0;
+
+        for (var f = s0; f <= frontEnd; f++) {
+          var rf = ringReq[f & 511];
+          if (rf < winMin14) winMin14 = rf;
+          if (rf < gain14) {
+            var remF = Math.max(1, f - outIdx + 1);
+            var stF = Math.trunc((gain14 - rf + remF - 1) / remF);
+            if (stF > maxStepDn) maxStepDn = stF;
+          }
+        }
+        for (var blk = frontEnd + 1; blk <= t; blk += 16) {
+          var rb = bMin[(blk >>> 4) & 31];
+          if (rb < winMin14) winMin14 = rb;
+          if (rb < gain14) {
+            var remB = Math.max(1, blk - outIdx + 1);
+            var stB = Math.trunc((gain14 - rb + remB - 1) / remB);
+            if (stB > maxStepDn) maxStepDn = stB;
+          }
+        }
+
+        if (maxStepDn > 0) {
+          gain14 = Math.max(winMin14, gain14 - maxStepDn);
+          holdLeft = HOLD;
+        } else if (winMin14 <= gain14 + 32 && gain14 < 16384) {
           holdLeft = HOLD;
         } else if (holdLeft > 0) {
           holdLeft--;
         } else if (gain14 < 16384) {
-          gain14 = Math.min(16384, gain14 + Math.max(1, (16384 - gain14) >> 11));
+          var stepUp = Math.max(1, (16384 - gain14) >> 11);
+          gain14 = Math.min(winMin14, Math.min(16384, gain14 + stepUp));
         }
 
         if (outIdx >= 0) {
+          var rIdx = outIdx & 511;
+          var oldReq = ringReq[rIdx];
           var eff14 = gain14 <= oldReq ? gain14 : oldReq;
-          var yL = clampInt(Math.trunc((oldL * eff14) / 16384), -targetPeak, targetPeak);
-          var yR = clampInt(Math.trunc((oldR * eff14) / 16384), -targetPeak, targetPeak);
+          var yL = clampInt(Math.trunc((dlyL[rIdx] * eff14) / 16384), -targetPeak, targetPeak);
+          var yR = clampInt(Math.trunc((dlyR[rIdx] * eff14) / 16384), -targetPeak, targetPeak);
           mixL[outIdx] = yL;
           mixR[outIdx] = yR;
           var ym = Math.max(Math.abs(yL), Math.abs(yR));

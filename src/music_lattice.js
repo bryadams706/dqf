@@ -1015,7 +1015,7 @@
           }
           if (!blocks.length) return [rawPeak, Math.max(1, rawPeak)];
           blocks.sort(function (a, b) { return a - b; });
-          var idx92 = Math.min(blocks.length - 1, Math.trunc((blocks.length * 92) / 100));
+          var idx92 = Math.min(blocks.length - 1, Math.trunc(((blocks.length - 1) * 92) / 100));
           return [rawPeak, Math.max(1, blocks[idx92])];
         }
 
@@ -1055,21 +1055,22 @@
           if (rawPeak === 0) return { peak: 0, minGain14: 16384, grTenthsDb: 0 };
           var bodyMul = mode === 1 ? 1040 : (mode === 2 ? 1140 : 1280);
           var maxGrMul = mode === 1 ? 1450 : (mode === 2 ? 1720 : 2050);
-          var wantGain14 = Math.trunc((Math.trunc((targetPeak * bodyMul) / 1000) * 16384) / bodyPeak);
+          var crestPermil = Math.trunc((rawPeak * 1000) / Math.max(1, bodyPeak));
+          var effBodyMul = crestPermil < 1350
+            ? (1000 + Math.trunc(((bodyMul - 1000) * Math.max(0, crestPermil - 1050)) / 300))
+            : bodyMul;
+          var wantGain14 = Math.trunc((Math.trunc((targetPeak * effBodyMul) / 1000) * 16384) / bodyPeak);
           var capGain14 = Math.trunc((Math.trunc((targetPeak * maxGrMul) / 1000) * 16384) / rawPeak);
           var floorGain14 = Math.max(1, Math.trunc((targetPeak * 16384) / rawPeak));
           var preGain14 = Math.min(262144, Math.max(floorGain14, Math.min(wantGain14, capGain14)));
-          var HOLD_SAMPLES = 560; // 11.7 ms peak-hold bridges full 46 Hz Kick half-cycles without inter-cycle harmonic buzz
-          var LOOK = 256;         // 5.33 ms (quarter-wave of 46.8 Hz) O(1) convex-hull lookahead prevents Beat-1 kick crest flat-topping
-          var dlyL = new Int32Array(LOOK);
-          var dlyR = new Int32Array(LOOK);
-          var dlyReq = new Int32Array(LOOK);
-          for (var k = 0; k < LOOK; k++) dlyReq[k] = 16384;
-          var ptr = 0;
-          var DQ_CAP = 264;
-          var dqIdx = new Int32Array(DQ_CAP);
-          var dqVal = new Int32Array(DQ_CAP);
-          var dqHead = 0, dqTail = 0;
+          var HOLD_SAMPLES = 680; // Bridges down to 35 Hz sub-bass half-cycles without inter-cycle harmonic buzz
+          var LOOK = 256;         // 32x16 block-slope lookahead guarantees gain14 <= oldReq on imminent bass crests before taller spikes
+          var dlyL = new Int32Array(512);
+          var dlyR = new Int32Array(512);
+          var ringReq = new Int32Array(512);
+          var bMin = new Int32Array(32);
+          for (var k = 0; k < 512; k++) ringReq[k] = 16384;
+          for (var b = 0; b < 32; b++) bMin[b] = 16384;
           var gain14 = 16384;
           var holdLeft = 0;
           var minGainSeen = 16384;
@@ -1083,27 +1084,40 @@
               var mag = Math.max(Math.abs(xL), Math.abs(xR));
               req14 = mag > targetPeak ? Math.max(256, Math.trunc((targetPeak * 16384) / mag)) : 16384;
             }
-            while (dqTail !== dqHead) {
-              var lastPos = (dqTail - 1 + DQ_CAP) % DQ_CAP;
-              if (dqVal[lastPos] >= req14) dqTail = lastPos;
-              else break;
-            }
-            dqIdx[dqTail] = t;
-            dqVal[dqTail] = req14;
-            dqTail = (dqTail + 1) % DQ_CAP;
+            var wIdx = t & 511;
+            dlyL[wIdx] = xL;
+            dlyR[wIdx] = xR;
+            ringReq[wIdx] = req14;
+            var bIn = (t >>> 4) & 31;
+            if ((t & 15) === 0 || req14 < bMin[bIn]) bMin[bIn] = req14;
+
             var outIdx = t - LOOK;
-            while (dqTail !== dqHead && dqIdx[dqHead] < outIdx) {
-              dqHead = (dqHead + 1) % DQ_CAP;
+            var s0 = outIdx > 0 ? outIdx : 0;
+            var frontEnd = Math.min(t, s0 | 15);
+            var winMin14 = 16384;
+            var maxStepDn = 0;
+
+            for (var f = s0; f <= frontEnd; f++) {
+              var rf = ringReq[f & 511];
+              if (rf < winMin14) winMin14 = rf;
+              if (rf < gain14) {
+                var remF = Math.max(1, f - outIdx + 1);
+                var stF = Math.trunc((gain14 - rf + remF - 1) / remF);
+                if (stF > maxStepDn) maxStepDn = stF;
+              }
             }
-            var hasMin = (dqTail !== dqHead);
-            var winMin14 = hasMin ? dqVal[dqHead] : 16384;
-            var oldL = dlyL[ptr], oldR = dlyR[ptr], oldReq = dlyReq[ptr];
-            dlyL[ptr] = xL; dlyR[ptr] = xR; dlyReq[ptr] = req14;
-            ptr = (ptr + 1) & 255;
-            if (winMin14 < gain14) {
-              var remSamples = hasMin ? Math.max(1, dqIdx[dqHead] - outIdx) : 1;
-              var stepDn = Math.max(1, Math.trunc((gain14 - winMin14 + remSamples - 1) / remSamples));
-              gain14 = Math.max(winMin14, gain14 - stepDn);
+            for (var blk = frontEnd + 1; blk <= t; blk += 16) {
+              var rb = bMin[(blk >>> 4) & 31];
+              if (rb < winMin14) winMin14 = rb;
+              if (rb < gain14) {
+                var remB = Math.max(1, blk - outIdx + 1);
+                var stB = Math.trunc((gain14 - rb + remB - 1) / remB);
+                if (stB > maxStepDn) maxStepDn = stB;
+              }
+            }
+
+            if (maxStepDn > 0) {
+              gain14 = Math.max(winMin14, gain14 - maxStepDn);
               holdLeft = HOLD_SAMPLES;
             } else if (winMin14 <= gain14 + 32 && gain14 < 16384) {
               holdLeft = HOLD_SAMPLES;
@@ -1112,13 +1126,16 @@
             } else if (gain14 < 16384) {
               var relShift = mode === 3 ? 11 : 12;
               var stepUp = Math.max(1, (16384 - gain14) >> relShift);
-              gain14 = Math.min(16384, gain14 + stepUp);
+              gain14 = Math.min(winMin14, Math.min(16384, gain14 + stepUp));
             }
+
             if (outIdx >= 0) {
+              var rIdx = outIdx & 511;
+              var oldReq = ringReq[rIdx];
               var eff14 = gain14 <= oldReq ? gain14 : oldReq;
               if (eff14 < minGainSeen) minGainSeen = eff14;
-              var yL = Math.max(-targetPeak, Math.min(targetPeak, Math.trunc((oldL * eff14) / 16384)));
-              var yR = Math.max(-targetPeak, Math.min(targetPeak, Math.trunc((oldR * eff14) / 16384)));
+              var yL = Math.max(-targetPeak, Math.min(targetPeak, Math.trunc((dlyL[rIdx] * eff14) / 16384)));
+              var yR = Math.max(-targetPeak, Math.min(targetPeak, Math.trunc((dlyR[rIdx] * eff14) / 16384)));
               mixL[outIdx] = yL;
               mixR[outIdx] = yR;
               var ym = Math.max(Math.abs(yL), Math.abs(yR));
@@ -1256,6 +1273,31 @@
             for (var chk = 0; chk < 4096; chk++) {
               if (Math.abs(spL[chk]) > targetCeil || Math.abs(spR[chk]) > targetCeil) return false;
             }
+            // Two-Peak Anti-Clipping Test: 73 Hz sub-bass at 135% targetCeil (crest at s2=1479) + 210% spike +180 samples later (s2=1659)
+            var buf2L = new Int32Array(4096);
+            var buf2R = new Int32Array(4096);
+            var subAmp = Math.trunc((targetCeil * 135) / 100);
+            var spikeAmp = Math.trunc((targetCeil * 210) / 100);
+            for (var s2 = 0; s2 < 4096; s2++) {
+              var ph73 = Math.trunc((s2 * 73 * 16384) / SAMPLE_RATE) & 16383;
+              var v73 = Math.trunc((sin16384(ph73) * subAmp) / 1024);
+              if (s2 === 1659) v73 = spikeAmp;
+              buf2L[s2] = v73;
+              buf2R[s2] = v73;
+            }
+            var res2 = limitMasterBusInt24(buf2L, buf2R, 7800, 2);
+            if (res2.peak <= 0 || res2.peak > targetCeil || res2.minGain14 >= 16384) return false;
+            var pinnedRun = 0, maxPinnedRun = 0;
+            for (var c2 = 0; c2 < 4096; c2++) {
+              if (Math.abs(buf2L[c2]) > targetCeil || Math.abs(buf2R[c2]) > targetCeil) return false;
+              if (Math.abs(buf2L[c2]) === targetCeil) {
+                pinnedRun++;
+                if (pinnedRun > maxPinnedRun) maxPinnedRun = pinnedRun;
+              } else {
+                pinnedRun = 0;
+              }
+            }
+            if (maxPinnedRun > 2) return false;
             return true;
           }
         };
@@ -1385,17 +1427,19 @@
           return tbl;
         }
 
-        // Exact zero-float 4-string electric bass spectrum (E1=41.2 Hz .. G2=98.0 Hz):
-        // H1..H4 plateau, 1/5-scale H5 pluck-node notch, H6+ suppressed, pitch-tilted H2/H3 SVT growl, Pell-1448 headroom
+        // Exact zero-float 4-string electric bass spectrum (E1=412 tenths .. G2=980 tenths):
+        // H1 fundamental dominant across all 4 strings, 1/5-scale H5 pluck-node notch, zero-mean centered table
         function createBassWaveguide256(freqTenthsIn) {
           var fT = Math.max(320, Math.min(2400, Math.trunc(freqTenthsIn || 734)));
           var tiltQ10 = Math.max(0, Math.min(1024, Math.trunc(((fT - 412) * 1024) / 568)));
-          var h1 = 620 - Math.trunc((250 * tiltQ10) / 1024);
-          var h2 = 380 + Math.trunc((210 * tiltQ10) / 1024);
-          var h3 = 300 + Math.trunc((130 * tiltQ10) / 1024);
-          var h4 = 195 + Math.trunc((45 * tiltQ10) / 1024);
-          var h5 = 56;
+          var h1 = 680 - Math.trunc((140 * tiltQ10) / 1024);
+          var h2 = 310 + Math.trunc((130 * tiltQ10) / 1024);
+          var h3 = 180 + Math.trunc((90 * tiltQ10) / 1024);
+          var h4 = 95 + Math.trunc((35 * tiltQ10) / 1024);
+          var h5 = 36;
           var tbl = new Int32Array(256);
+          var rawBuf = new Int32Array(256);
+          var sumDC = 0;
           for (var m = 0; m < 256; m++) {
             var p = m * 64;
             var sig = Math.trunc((
@@ -1405,7 +1449,12 @@
               sin16384((p * 4) & 16383) * h4 +
               sin16384((p * 5) & 16383) * h5
             ) / 1448);
-            tbl[m] = Math.max(-1024, Math.min(1024, sig));
+            rawBuf[m] = sig;
+            sumDC += sig;
+          }
+          var meanDC = Math.trunc(sumDC / 256);
+          for (var k = 0; k < 256; k++) {
+            tbl[k] = Math.max(-1024, Math.min(1024, rawBuf[k] - meanDC));
           }
           return tbl;
         }
@@ -1736,6 +1785,8 @@
           var relStart = Math.trunc((nSamples * 76) / 100);
           var tailFade = Math.max(96, Math.trunc((SAMPLE_RATE * 16) / 1000));
           var palmEnv14 = 16384;
+          var bassEnv20 = 1048576;
+          var bassPickLp = 0;
           var pickSnap14 = 16384;
           var wahEnv14 = 16384;
           // Quadrature Pell chord gain (1448/1024 ~= sqrt(2)) prevents 6 dB chord gain starvation into preamp
@@ -1763,6 +1814,11 @@
               palmEnv14 = (palmEnv14 * 16354) >> 14;
               envQ10 = palmEnv14 >> 4;
               if (nSamples - i < tailFade) envQ10 = Math.trunc((envQ10 * (nSamples - i)) / tailFade);
+            } else if (isBass) {
+              if (bassEnv20 > 450560) bassEnv20 -= (bassEnv20 - 450560) >> 12;
+              bassEnv20 -= bassEnv20 >> 16;
+              envQ10 = bassEnv20 >> 10;
+              if (nSamples - i < tailFade) envQ10 = Math.trunc((envQ10 * (nSamples - i)) / tailFade);
             } else if (isWg) {
               if (nSamples - i < tailFade) envQ10 = Math.trunc(((nSamples - i) * 1024) / tailFade);
             } else if (waveMode === "fir8") {
@@ -1778,7 +1834,13 @@
               rngPick = prngPort.stepFwd(rngPick);
               var mixedPickV = prngOps.mixU32(rngPick);
               pickQ10 = (((mixedPickV & 1023) - 512) * (pickSnap14 >> 4)) >> 10;
-              pickSnap14 = (pickSnap14 * 16260) >> 14;
+              var snapMulV = isBass ? 15600 : 16260;
+              pickSnap14 = (pickSnap14 * snapMulV) >> 14;
+            }
+            var effPickQ10 = pickQ10;
+            if (isBass) {
+              bassPickLp += (pickQ10 - bassPickLp) >> 2;
+              effPickQ10 = bassPickLp;
             }
 
             // Cubic integer neck-slide ease-out (0..1000) + subtle tail HELIX_SIN_Q64 finger vibrato on solo notes
@@ -1962,14 +2024,26 @@
               avgL = Math.trunc((cone2L * 820) / 1024);
               avgR = Math.trunc((cone2R * 820) / 1024);
             } else if (isTube || isBass) {
-              var drvB = isBass ? 1620 : 1750;
-              var satL = Math.trunc(((avgL + ((pickQ10 * 140) >> 10)) * drvB) / (1024 + Math.abs(avgL)));
-              var satR = Math.trunc(((avgR + ((pickQ10 * 140) >> 10)) * drvB) / (1024 + Math.abs(avgR)));
-              var cabCutB = isBass ? 340 : 460;
+              var drvB = isBass ? 1320 : 1750;
+              var inBL = avgL + ((effPickQ10 * (isBass ? 96 : 140)) >> 10);
+              var inBR = avgR + ((effPickQ10 * (isBass ? 96 : 140)) >> 10);
+              var satL = Math.trunc((inBL * drvB) / (1024 + Math.abs(inBL)));
+              var satR = Math.trunc((inBR * drvB) / (1024 + Math.abs(inBR)));
+              var cabCutB = isBass ? 185 : 460;
               cone1L += ((satL - cone1L) * cabCutB) >> 10;
               cone1R += ((satR - cone1R) * cabCutB) >> 10;
-              avgL = isBass ? Math.trunc((cone1L * 1180) / 1024) : cone1L;
-              avgR = isBass ? Math.trunc((cone1R * 1180) / 1024) : cone1R;
+              if (isBass) {
+                cone2L += ((cone1L - cone2L) * cabCutB) >> 10;
+                cone2R += ((cone1R - cone2R) * cabCutB) >> 10;
+                var dcBL = dspOps.stepDcBlockQ18(cone2L, dcAccL);
+                var dcBR = dspOps.stepDcBlockQ18(cone2R, dcAccR);
+                dcAccL = dcBL[1]; dcAccR = dcBR[1];
+                avgL = Math.trunc((dcBL[0] * 1060) / 1024);
+                avgR = Math.trunc((dcBR[0] * 1060) / 1024);
+              } else {
+                avgL = cone1L;
+                avgR = cone1R;
+              }
             } else if (isWg || waveMode === "fir8") {
               var mono20 = Math.max(-20, Math.min(20, Math.trunc((avgL + avgR) / 88)));
               var old20 = firRing[firPtr];
@@ -4503,7 +4577,7 @@
           }
 
           var padTailMs = Math.min(160, Math.max(24, Math.trunc((plan.pulseMs * 90) / 100)));
-          var bassTailMs = Math.min(45, Math.max(10, Math.trunc((plan.pulseMs * 35) / 100)));
+          var bassTailMs = Math.min(16, Math.max(6, Math.trunc((plan.pulseMs * 16) / 100)));
           // Monophonic lead string-mute lookahead: eliminates 95 ms two-note bleed on consecutive fretted lead notes
           var nextLeadPulseAt = new Int32Array(plan.events.length);
           var curLeadGroupPulse = 2147483647;
@@ -5064,12 +5138,14 @@
             fxOps.processRoomStereoInt24(mixL, mixR, roomWet);
           }
 
-          // 2. Zero-Alloc Kick-to-Bass 44% Pocket Sidechain Ducker (576/1024 -> 1024 over 2304 samples = 48 ms)
+          // 2. Zero-Alloc Kick-to-Bass 44% Pocket Sidechain Ducker (96-sample pre-kick ramp + 2304-sample = 48 ms recovery)
           if (bassQueue.length > 0) {
             var useKickDuck = (o.kickDuck !== false && kickStarts.length > 0);
             if (useKickDuck) {
               kickStarts.sort(function (a, b) { return a - b; });
             }
+            var DUCK_ATK = 96;   // 2 ms click-free pre-kick ramp: 1024 -> 576
+            var DUCK_REL = 2304; // 48 ms pocket recovery: 576 -> 1024
             var kPtr = 0;
             var nKicks = kickStarts.length;
             for (var bqi = 0; bqi < bassQueue.length; bqi++) {
@@ -5086,8 +5162,16 @@
                 if (useKickDuck) {
                   while (localK + 1 < nKicks && kickStarts[localK + 1] <= absS) localK++;
                   var age = absS - kickStarts[localK];
-                  if (age >= 0 && age < 2304) {
-                    duck10 = 576 + Math.trunc((age * 448) / 2304);
+                  if (age >= 0 && age < DUCK_REL) {
+                    duck10 = 576 + Math.trunc((age * 448) / DUCK_REL);
+                  }
+                  var nextKickS = (age < 0) ? kickStarts[localK] : ((localK + 1 < nKicks) ? kickStarts[localK + 1] : -1);
+                  if (nextKickS >= 0) {
+                    var pre = nextKickS - absS;
+                    if (pre > 0 && pre <= DUCK_ATK) {
+                      var preDuck10 = 576 + Math.trunc((pre * 448) / DUCK_ATK);
+                      if (preDuck10 < duck10) duck10 = preDuck10;
+                    }
                   }
                 }
                 var bValL = Math.trunc((bSegQ.pcmL[bk] * bPct) / 100);

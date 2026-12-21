@@ -51,6 +51,12 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 
 ## Session Log
 
+### 2026-12-21 (Morning Pass 8) — `32x16` Block-Slope Lookahead Limiter, `96`-Sample Pre-Kick Duck Ramp & Zero-Clip `8x10` SVT Bass Overhaul
+- **Eliminated All Five SVT Bass Clipping, Step-Click & Double-Note Vectors (`src/music_lattice.js`, `src/audio_sfx.js`, `apps/music_lab/controller.js`):**
+  1. **`32x16` Block-Slope Lookahead Envelope + Low-Crest Makeup Guard (`limitMasterBusInt24` & `limitStereoInt24`):** Replaced the monotonic sliding-minimum deque (which popped imminent peaks whenever a deeper peak entered up to `255` samples behind them) with a `512`-slot (`32x16`) block-slope envelope + `680`-sample (`35 Hz`) hold + `crestPermil < 1350` low-crest makeup guard, verified by a Two-Peak `73 Hz` (`135%`) + `+180`-sample (`210%`) anti-clipping test (`maxPinnedRun <= 2`).
+  2. **`96`-Sample (`2 ms`) Pre-Kick Attack Ramp (`renderSongPlanInt24` & `audition4BarGenreRiff`):** Added a `1024 -> 576` pre-kick ramp over `DUCK_ATK = 96` samples ahead of every Kick 505 hit so sustaining SVT sub-bass never suffers a 1-sample `44%` vertical step cut.
+  3. **Fundamental-Dominant Zero-Mean SVT Bass, `2.5 ms` Felt Pick, 2-Pole `8x10` Cab & Q18 DC Blocker (`createBassWaveguide256` & `renderVoicesInt24`):** Kept `h1` dominant across `E1..G2` (`680 -> 540` vs `h2: 310 -> 440`), shortened `pickSnap14` decay (`15600`) with `>> 2` pick low-pass, added natural Q20 string-sustain bloom/taper, fixed saturator denominator `(1024 + |inBL|)` (`drvB = 1320`), added a 2nd `8x10` cab pole (`cabCutB = 185` + `stepDcBlockQ18`), and tightened `bassTailMs` (`<= 16 ms`) so consecutive 8th-note & barline bass plucks crossfade inside `tailFade` with zero note doubling.
+
 ### 2026-12-21 (Morning Pass 7) — 5-Gate Zero-Float Build & Release Gate (`tools/dqf_build_gate.js`), Regex/Shift Linter & Classic `L02` / `pulse25` Hardening
 - **Added 5-Gate Release Verification (`tools/dqf_build_gate.js` + `tools/dqf_static_audit.py` + `tools/build_standalone.py` + `tests/run_bench.py`):**
   - **Gate 1 (Cross-Brick Constant & LUT Parity):** Asserts exact normalized parity of `HELIX_SIN_Q64`, `CEIL_SQ53`, `MAX_SAFE_INT`, `INT24_MAX`, `SAMPLE_RATE`, `PELL_SQ2_NUM`, and `PELL_SQ2_DEN` across `src/` and `apps/`, plus discrete curvature `|Δ²sin| <= 2` across all `65` `HELIX_SIN_Q64` entries.
