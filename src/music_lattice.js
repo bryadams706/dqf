@@ -4164,6 +4164,534 @@
       }
     }, install_music_lattice);
 
+    // ---- 1A-2. Brick Registration: dqf.gravity_cartridge (16-Bit GX1 Dual-Well Potential Field & DQF Transition Engine) ----
+    var GRAVITY_WELLS_8 = [
+      { id: 0, key: "neutral",       title: "0 - Neutral L02 (Raw Orbit)" },
+      { id: 1, key: "anthem_hook",   title: "1 - Anthem Hook (3rd/5th + Sustain)" },
+      { id: 2, key: "pedal_drone",   title: "2 - Pedal Drone (1:1 / 3:2 Anchor)" },
+      { id: 3, key: "dream_add9",    title: "3 - Dream Add9 / Sus (9:8 & 5:3)" },
+      { id: 4, key: "phrygian_dark", title: "4 - Phrygian Tension (16:15 & #11)" },
+      { id: 5, key: "pell_arch",     title: "5 - Climbing Pell Arch (*(1,1) Lift)" },
+      { id: 6, key: "sync_push",     title: "6 - Syncopated Push (1p Early Lean)" },
+      { id: 7, key: "sparse_breath", title: "7 - Sparse Breathing (Open Space)" }
+    ];
+
+    var GRAVITY_PRESETS_8 = [
+      {
+        id: "seattle_quiet_loud",
+        title: "Seattle Quiet/Loud (Verse Drone | Chorus Hook + Stop-Time)",
+        spec: { wellA: 2, pullA: 2, wellB: 1, pullB: 3, topology: 3, balance: 0, transitionMode: 0 }
+      },
+      {
+        id: "siamese_dream_swell",
+        title: "Siamese Dream Swell (Add9 || Pell Arch + Psi_d Rev Cymbal)",
+        spec: { wellA: 3, pullA: 3, wellB: 5, pullB: 2, topology: 1, balance: 0, transitionMode: 1 }
+      },
+      {
+        id: "ammann_hemiola_shear",
+        title: "Polyrhythm Shear (Drone || Phrygian + AMMANN 3:2 Stabs)",
+        spec: { wellA: 2, pullA: 3, wellB: 4, pullB: 2, topology: 1, balance: 2, transitionMode: 2 }
+      },
+      {
+        id: "cascade_push_hook",
+        title: "Series Push -> Hook (Sync Push -> Anthem + L01 Accel Slide)",
+        spec: { wellA: 6, pullA: 2, wellB: 1, pullB: 3, topology: 2, balance: 0, transitionMode: 3 }
+      },
+      {
+        id: "sludge_phrygian_well",
+        title: "Dark Sludge Cascade (Phrygian -> Drone + AMMANN 3:2 Stabs)",
+        spec: { wellA: 4, pullA: 3, wellB: 2, pullB: 2, topology: 2, balance: 0, transitionMode: 2 }
+      },
+      {
+        id: "unplugged_ballad_air",
+        title: "Unplugged Air (Sparse Verse | Add9 Chorus + Psi_d Rev Swell)",
+        spec: { wellA: 7, pullA: 3, wellB: 3, pullB: 2, topology: 3, balance: 1, transitionMode: 1 }
+      },
+      {
+        id: "outrun_riser_arch",
+        title: "Horizon Riser (Sync Push || Pell Arch + L01 Geometric Roll)",
+        spec: { wellA: 6, pullA: 2, wellB: 5, pullB: 3, topology: 1, balance: 1, transitionMode: 3 }
+      },
+      {
+        id: "neutral_raw_l02",
+        title: "Bypass / Neutral Raw L02 (#@(0,0) Zero Extra Gravity)",
+        spec: { wellA: 0, pullA: 0, wellB: 0, pullB: 0, topology: 0, balance: 0, transitionMode: 0 }
+      }
+    ];
+
+    var gravityCartridgeBrick = DQF.defineBrick({
+      id: "dqf.gravity_cartridge",
+      requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.music_lattice"],
+      legacyAlias: "gravityCartridge",
+      doc: {
+        summary: "Bijective 16-bit Dual-Well Potential-Field Attractor (Single / Parallel / Series / Verse-Chorus Split) & 4-Mode DQF Transition Cartridge with 32-bit 1-bit self-healing GX1 hex codes.",
+        in: "{ wellA, pullA, wellB, pullB, topology, balance, transitionMode }",
+        out: "16-bit integer gravity descriptor (0..65535) + GX1 Chiral16/CRC16 self-healing patch hex",
+        guards: [
+          "Keep gravity strictly non-dictating (kineticScore >= 1400 at pull=0 so distinct L02 seeds retain distinct melodic trajectories).",
+          "Enforce CLASS-12 avoid-rub penalty (-4000 on +45..+138c upper-b9 and 16..89c micro-detune collisions) across all 65536 GX1 states."
+        ]
+      },
+      datum: function () {
+        return { wellA: 0, pullA: 0, wellB: 0, pullB: 0, topology: 0, balance: 0, transitionMode: 0 };
+      },
+      create: function (ports) {
+        var prngOps = ports["dqf.prng_weyl"].ops;
+        var mOps = ports["dqf.music_lattice"].ops;
+        var PULL_Q10_4 = [256, 512, 768, 1024];
+        var BAL_WEIGHTS_4 = [
+          [5858, 4142], // 0: Exact L01 Z[sqrt(2)] Silver Split (2 - sqrt(2) : sqrt(2) - 1)
+          [5000, 5000], // 1: Symmetric 50:50 Superposition
+          [7500, 2500], // 2: Well A Dominant (75:25)
+          [2500, 7500]  // 3: Well B Dominant (25:75)
+        ];
+
+        function encodeGravity16(specIn) {
+          if (typeof specIn === "number") {
+            return cleanZero(Math.max(0, Math.min(65535, Math.trunc(specIn))));
+          }
+          var s = specIn || {};
+          var wA = Math.max(0, Math.min(7, Math.trunc(s.wellA || 0)));
+          var pA = Math.max(0, Math.min(3, Math.trunc(s.pullA || 0)));
+          var wB = Math.max(0, Math.min(7, Math.trunc(s.wellB || 0)));
+          var pB = Math.max(0, Math.min(3, Math.trunc(s.pullB || 0)));
+          var tp = Math.max(0, Math.min(3, Math.trunc(s.topology || 0)));
+          var bl = Math.max(0, Math.min(3, Math.trunc(s.balance || 0)));
+          var tr = Math.max(0, Math.min(3, Math.trunc(s.transitionMode || 0)));
+          return cleanZero((wA | (pA << 3) | (wB << 5) | (pB << 8) | (tp << 10) | (bl << 12) | (tr << 14)) & 65535);
+        }
+
+        function decodeGravity16(codeIn) {
+          var w = Math.trunc(codeIn || 0);
+          if (w < 0 || w > 65535) {
+            throw new RangeError("dqf.gravity_cartridge.decode: expected 0..65535, got " + codeIn);
+          }
+          return {
+            wellA: w & 7,
+            pullA: (w >>> 3) & 3,
+            wellB: (w >>> 5) & 7,
+            pullB: (w >>> 8) & 3,
+            topology: (w >>> 10) & 3,
+            balance: (w >>> 12) & 3,
+            transitionMode: (w >>> 14) & 3
+          };
+        }
+
+        function crc16Gx(code16) {
+          var crc = 65535;
+          var b0 = (code16 >>> 8) & 255;
+          var b1 = code16 & 255;
+          var arr = [b0, b1];
+          for (var i = 0; i < 2; i++) {
+            crc ^= (arr[i] << 8);
+            for (var b = 0; b < 8; b++) {
+              crc = (crc & 32768) ? (((crc << 1) ^ 4129) & 65535) : ((crc << 1) & 65535);
+            }
+          }
+          return (crc ^ 19785) & 65535;
+        }
+
+        function packPatchHex(codeOrSpec) {
+          var c = typeof codeOrSpec === "number" ? encodeGravity16(codeOrSpec) : encodeGravity16(codeOrSpec || {});
+          var tag = crc16Gx(c);
+          var raw = [
+            (c >>> 8) & 255,
+            c & 255,
+            (tag >>> 8) & 255,
+            tag & 255
+          ];
+          var out = "GX1";
+          for (var i = 0; i < 4; i++) out += raw[i].toString(16).toUpperCase().padStart(2, "0");
+          return out;
+        }
+
+        function unpackAndHealPatchHex(hexIn) {
+          var s = String(hexIn || "").trim().toUpperCase().replace(/[^0-9A-Z]/g, "");
+          if (s.slice(0, 3) === "GX1") s = s.slice(3);
+          if (s.length !== 8 || /[^0-9A-F]/.test(s)) {
+            throw new Error("Invalid GX1 gravity patch hex (expected GX1 + 8 hex digits).");
+          }
+          var bytes = new Uint8Array(4);
+          for (var i = 0; i < 4; i++) bytes[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16);
+          var c0 = ((bytes[0] << 8) | bytes[1]) & 65535;
+          var t0 = ((bytes[2] << 8) | bytes[3]) & 65535;
+          if (crc16Gx(c0) === t0) {
+            return { code: c0, spec: decodeGravity16(c0), healedBit: -1, hex: packPatchHex(c0) };
+          }
+          for (var bit = 0; bit < 32; bit++) {
+            var mut = new Uint8Array(bytes);
+            mut[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+            var cm = ((mut[0] << 8) | mut[1]) & 65535;
+            var tm = ((mut[2] << 8) | mut[3]) & 65535;
+            if (crc16Gx(cm) === tm) {
+              return { code: cm, spec: decodeGravity16(cm), healedBit: bit, hex: packPatchHex(cm) };
+            }
+          }
+          throw new Error("Unrecoverable multi-bit corruption in GX1 gravity patch.");
+        }
+
+        function getPresetById(id) {
+          for (var i = 0; i < GRAVITY_PRESETS_8.length; i++) {
+            if (GRAVITY_PRESETS_8[i].id === id) return GRAVITY_PRESETS_8[i];
+          }
+          return GRAVITY_PRESETS_8[0];
+        }
+
+        // Coprime AMMANN_239 3-over-2 Metric Cross-Shear Accent Masks across 6, 7, 8, 10, 12 pulse meters
+        function getAmmannHemiolaMask(barLenIn) {
+          var bl = Math.max(4, Math.min(16, Math.trunc(barLenIn || 8)));
+          if (bl === 12) return [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0];
+          if (bl === 10) return [1, 0, 0, 1, 0, 0, 1, 0, 1, 0];
+          if (bl === 7)  return [1, 0, 0, 1, 0, 1, 0];
+          if (bl === 6)  return [1, 0, 1, 0, 1, 0];
+          var mask = [];
+          for (var i = 0; i < bl; i++) {
+            mask.push((i === 0 || i === 3 || i === 6 || (bl > 8 && (i % 3) === 0)) ? 1 : 0);
+          }
+          return mask;
+        }
+
+        function resolveActiveField(codeOrSpec, sectionKind, isLoudSec) {
+          var d = typeof codeOrSpec === "number"
+            ? decodeGravity16(Math.max(0, Math.min(65535, Math.trunc(codeOrSpec))))
+            : decodeGravity16(encodeGravity16(codeOrSpec));
+          var pA10 = d.wellA === 0 ? 0 : PULL_Q10_4[d.pullA];
+          var pB10 = d.wellB === 0 ? 0 : PULL_Q10_4[d.pullB];
+          var bw = BAL_WEIGHTS_4[d.balance] || BAL_WEIGHTS_4[0];
+          var sk = String(sectionKind || "");
+          var loudNow = Boolean(isLoudSec || sk === "chorus1" || sk === "chorus2" || sk === "chorus3" || sk === "climax");
+          if (d.topology === 0) {
+            return {
+              mode: pA10 === 0 ? "neutral" : "single",
+              wellA: d.wellA, pullA10: pA10,
+              wellB: 0, pullB10: 0,
+              wA: 10000, wB: 0,
+              transitionMode: d.transitionMode
+            };
+          }
+          if (d.topology === 3) {
+            var useB = loudNow;
+            var actW = useB ? d.wellB : d.wellA;
+            var actP = useB ? pB10 : pA10;
+            return {
+              mode: actP === 0 ? "neutral" : "split",
+              wellA: actW, pullA10: actP,
+              wellB: 0, pullB10: 0,
+              wA: 10000, wB: 0,
+              isSplitChorus: useB,
+              transitionMode: d.transitionMode
+            };
+          }
+          return {
+            mode: d.topology === 2 ? "series" : "parallel",
+            wellA: d.wellA, pullA10: pA10,
+            wellB: d.wellB, pullB10: pB10,
+            wA: bw[0], wB: bw[1],
+            transitionMode: d.transitionMode
+          };
+        }
+
+        function applySinglePocketBias(hitArr, wellType, pull10, barInCycle, barLen, isFillBar, seedA, seedB) {
+          if (wellType === 0 || pull10 <= 0 || isFillBar) return;
+          var seedTag = (Math.abs(seedA || 7) * 37 + Math.abs(seedB || 5) * 17 + barInCycle * 41) & 1023;
+          if (wellType === 1) {
+            // Anthem Hook: ground Beat 1 and merge rapid 1-pulse chatter into 2..3-pulse vocal sustains
+            hitArr[0] = 1;
+            if (barLen >= 6 && pull10 >= 512) hitArr[1] = 0;
+            var midB = barLen >> 1;
+            if (barLen >= 8 && pull10 >= 768 && hitArr[midB] === 1 && hitArr[midB + 1] === 1) {
+              hitArr[midB + 1] = 0;
+            }
+          } else if (wellType === 2) {
+            // Pedal Drone: anchor Beat 1 + steady midpoint drone pulse
+            hitArr[0] = 1;
+            if (barLen >= 6 && pull10 >= 512) hitArr[barLen >> 1] = 1;
+          } else if (wellType === 3) {
+            // Dream Add9 / Sus: hold floating Beat-1 and mid-bar chord-color sustains
+            hitArr[0] = 1;
+            if (barLen >= 7 && pull10 >= 512) {
+              hitArr[1] = 0;
+              if (pull10 >= 768 && barLen >= 8) hitArr[2] = 0;
+            }
+          } else if (wellType === 6) {
+            // Syncopated Push: pull mid-bar and barline hits 1 pulse early (anticipation lean!)
+            var midP = barLen >> 1;
+            if (barLen >= 6 && midP >= 2 && hitArr[midP] === 1 && pull10 >= 512) {
+              hitArr[midP - 1] = 1;
+              if (pull10 >= 768) hitArr[midP] = 0;
+            }
+            if (barLen >= 6) {
+              hitArr[barLen - 1] = 1;
+              if (pull10 >= 512 && barLen >= 7) hitArr[barLen - 2] = 0;
+            }
+          } else if (wellType === 7) {
+            // Sparse Breathing Ballad: open rest pockets while keeping >= 2 notes per bar
+            var activeCnt = 0;
+            for (var c = 0; c < barLen; c++) if (hitArr[c]) activeCnt++;
+            for (var t = barLen - 1; t >= 1 && activeCnt > 2; t--) {
+              var wGate = Math.trunc((prngOps.weyl2378(313 + seedTag, t) * 1024) / 2378);
+              if (hitArr[t] === 1 && t !== (barLen >> 1) && wGate < pull10) {
+                hitArr[t] = 0;
+                activeCnt--;
+              }
+            }
+            hitArr[0] = 1;
+          }
+        }
+
+        function biasRhythmPocket(hitArrIn, fieldIn, barInCycle, barLen, isFillBar, seedA, seedB) {
+          var out = hitArrIn.slice();
+          var f = fieldIn || { mode: "neutral", transitionMode: 0 };
+          if (isFillBar && f.transitionMode === 2) {
+            return getAmmannHemiolaMask(barLen);
+          }
+          if (f.mode === "neutral") return out;
+          if (f.mode === "series") {
+            // Series Stage 1: Well A exclusively sculpts the rhythmic time pocket & trajectory!
+            applySinglePocketBias(out, f.wellA, f.pullA10, barInCycle, barLen, isFillBar, seedA, seedB);
+            return out;
+          }
+          if (f.mode === "parallel") {
+            var effPA = Math.trunc((f.pullA10 * f.wA) / 10000);
+            var effPB = Math.trunc((f.pullB10 * f.wB) / 10000);
+            if (effPA >= effPB) {
+              applySinglePocketBias(out, f.wellB, effPB, barInCycle, barLen, isFillBar, seedA, seedB);
+              applySinglePocketBias(out, f.wellA, effPA, barInCycle, barLen, isFillBar, seedA, seedB);
+            } else {
+              applySinglePocketBias(out, f.wellA, effPA, barInCycle, barLen, isFillBar, seedA, seedB);
+              applySinglePocketBias(out, f.wellB, effPB, barInCycle, barLen, isFillBar, seedA, seedB);
+            }
+            return out;
+          }
+          applySinglePocketBias(out, f.wellA, f.pullA10, barInCycle, barLen, isFillBar, seedA, seedB);
+          return out;
+        }
+
+        function circCentsDist(a, b) {
+          var d = Math.abs(a - b);
+          return d < (12000 - d) ? d : (12000 - d);
+        }
+
+        function evalSingleWellPotential10(wellType, candDeg, nDeg, prevDeg, relPulse, barLen, barInCycle, degCents, relToRootCents, isChordTone) {
+          if (wellType === 0) return 0;
+          var isStrong = (relPulse === 0 || relPulse === (barLen >> 1));
+          if (wellType === 1) {
+            // Anthem Hook: pull strong beats toward chord 3rd (3156/3863) & 5th (7020) and open upper register on Bar 2
+            var d3 = Math.min(circCentsDist(relToRootCents, 3863), circCentsDist(relToRootCents, 3156));
+            var d5 = circCentsDist(relToRootCents, 7020);
+            var score1 = isChordTone ? 440 : -120;
+            if (d3 < 240 || d5 < 240) score1 += isStrong ? 520 : 280;
+            if (barInCycle === 2 && candDeg >= Math.trunc(nDeg / 2)) score1 += 240;
+            return Math.max(-600, Math.min(1024, score1));
+          }
+          if (wellType === 2) {
+            // Pedal Drone: pull strongly toward home 1:1 (0c) & 3:2 (7020c) common tones + zero-step inertia
+            var homeRootD = circCentsDist(degCents, 0);
+            var homeFifthD = circCentsDist(degCents, 7020);
+            var score2 = 0;
+            if (homeRootD < 180) score2 += 760;
+            else if (homeFifthD < 180) score2 += 680;
+            if (candDeg === prevDeg) score2 += 260;
+            return Math.max(-600, Math.min(1024, score2));
+          }
+          if (wellType === 3) {
+            // Dream Add9 / Sus: repel plain chord root on sustains; pull toward 9:8 (2039), 5:3 (8844), 5:4 (3863), 15:8 (10883)
+            var dAdd9 = Math.min(circCentsDist(relToRootCents, 2039), circCentsDist(degCents, 2039));
+            var dSixth = Math.min(circCentsDist(relToRootCents, 8844), circCentsDist(degCents, 8844));
+            var dMaj3 = circCentsDist(relToRootCents, 3863);
+            var dMaj7 = circCentsDist(relToRootCents, 10883);
+            var score3 = 0;
+            if (circCentsDist(relToRootCents, 0) < 120) score3 -= 380;
+            if (dAdd9 < 260) score3 += 920;
+            else if (dSixth < 260) score3 += 820;
+            else if (dMaj3 < 240 || dMaj7 < 240) score3 += 560;
+            return Math.max(-600, Math.min(1024, score3));
+          }
+          if (wellType === 4) {
+            // Phrygian / Dark Tension: pull off-beats toward b2 (1117), tritone (5825..6100), b6 (8137); snap Bar-4 end to 1:1/3:2
+            if (barInCycle === 3 && relPulse >= barLen - 2) {
+              return (circCentsDist(degCents, 0) < 180 || circCentsDist(degCents, 7020) < 180) ? 940 : -200;
+            }
+            var db2 = circCentsDist(degCents, 1117);
+            var dTri = circCentsDist(degCents, 5950);
+            var db6 = circCentsDist(degCents, 8137);
+            if (!isStrong && (db2 < 320 || dTri < 360 || db6 < 280)) return 920;
+            if (isStrong && isChordTone) return 480;
+            return 0;
+          }
+          if (wellType === 5) {
+            // Climbing Pell Arch: smooth upward 4-bar horizon slope across scale degrees
+            var totSlots = Math.max(1, 4 * barLen - 1);
+            var curSlot = Math.min(totSlots, (barInCycle & 3) * barLen + relPulse);
+            var targetDeg = Math.trunc((curSlot * Math.max(0, nDeg - 1) + (totSlots >> 1)) / totSlots);
+            var score5 = 900 - Math.abs(candDeg - targetDeg) * 310;
+            if (isStrong && isChordTone) score5 += 120;
+            return Math.max(-600, Math.min(1024, score5));
+          }
+          if (wellType === 6) {
+            // Syncopated Push: reward kinetic interval bounces (>= 2 scale degrees) on off-beats & chord-tone locks on pushes
+            var leap = Math.abs(candDeg - prevDeg);
+            var score6 = 0;
+            if ((relPulse & 1) === 1 && leap >= 2) score6 += 660;
+            if (relPulse === barLen - 1 && isChordTone) score6 += 520;
+            return Math.max(-600, Math.min(1024, score6));
+          }
+          if (wellType === 7) {
+            // Sparse Breathing: gentle descending sigh contour settling softly onto 3rd or root
+            var score7 = 0;
+            if (candDeg <= prevDeg) score7 += 480 - (prevDeg - candDeg) * 90;
+            else score7 -= 180;
+            if (isChordTone) score7 += 340;
+            return Math.max(-600, Math.min(1024, score7));
+          }
+          return 0;
+        }
+
+        function pullScaleDegreeStep(degs, proposedDegIn, prevDegIn, relPulse, barLen, barInCycle, optChStage, fieldIn) {
+          var nDeg = Array.isArray(degs) ? degs.length : 0;
+          if (nDeg <= 1) return 0;
+          var propDeg = Math.max(0, Math.min(nDeg - 1, Math.trunc(proposedDegIn || 0)));
+          var prevDeg = Math.max(0, Math.min(nDeg - 1, Math.trunc(prevDegIn === undefined ? propDeg : prevDegIn)));
+          var f = fieldIn || { mode: "neutral" };
+          if (f.mode === "neutral") return propDeg;
+
+          var ch = optChStage || { rootNum: 1, rootDen: 1, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] };
+          var rootFold = mOps.foldOctaveRatio(ch.rootNum || 1, ch.rootDen || 1);
+          var rootCents = mOps.centsTenthsFromRatio(rootFold[0], rootFold[1]);
+          var ivs = (Array.isArray(ch.intervals) && ch.intervals.length > 0)
+            ? ch.intervals
+            : [[1, 1], ch.minor ? [6, 5] : [5, 4], [3, 2]];
+          var chordCents = [];
+          for (var ci = 0; ci < ivs.length; ci++) {
+            var cf = mOps.foldOctaveRatio((ch.rootNum || 1) * ivs[ci][0], (ch.rootDen || 1) * ivs[ci][1]);
+            chordCents.push(mOps.centsTenthsFromRatio(cf[0], cf[1]));
+          }
+
+          function scoreCandidateAround(refDeg, modeTag) {
+            var bestD = refDeg;
+            var bestScore = -999999;
+            for (var d = 0; d < nDeg; d++) {
+              var rawStep = Math.abs(d - refDeg);
+              var circStep = rawStep < (nDeg - rawStep) ? rawStep : (nDeg - rawStep);
+              // Kinetic inertia keeps the L02 seed driving the melody (at pull=0, refDeg always wins by +420/step)
+              var kin = 1400 - circStep * 420;
+              var dc = degs[d].centsTenths;
+              var relRoot = (dc - rootCents + 12000) % 12000;
+              var isCt = false;
+              var rubPenalty = 0;
+              for (var k = 0; k < chordCents.length; k++) {
+                var cDist = circCentsDist(dc, chordCents[k]);
+                var above = (dc - chordCents[k] + 12000) % 12000;
+                if (cDist <= 150) isCt = true;
+                if ((cDist >= 160 && cDist <= 890) || (above >= 450 && above <= 1380)) {
+                  rubPenalty = 4000;
+                }
+              }
+              var pot = 0;
+              if (modeTag === "stageA") {
+                var vA = evalSingleWellPotential10(f.wellA, d, nDeg, prevDeg, relPulse, barLen, barInCycle, dc, relRoot, isCt);
+                pot = (f.pullA10 * vA) >> 10;
+              } else if (modeTag === "stageB") {
+                var vB = evalSingleWellPotential10(f.wellB, d, nDeg, prevDeg, relPulse, barLen, barInCycle, dc, relRoot, isCt);
+                pot = (f.pullB10 * vB) >> 10;
+              } else if (modeTag === "parallel") {
+                var pVA = (f.pullA10 * evalSingleWellPotential10(f.wellA, d, nDeg, prevDeg, relPulse, barLen, barInCycle, dc, relRoot, isCt)) >> 10;
+                var pVB = (f.pullB10 * evalSingleWellPotential10(f.wellB, d, nDeg, prevDeg, relPulse, barLen, barInCycle, dc, relRoot, isCt)) >> 10;
+                pot = Math.trunc((f.wA * pVA + f.wB * pVB) / 10000);
+              }
+              var tot = kin + pot - rubPenalty;
+              if (tot > bestScore) {
+                bestScore = tot;
+                bestD = d;
+              }
+            }
+            return bestD;
+          }
+
+          if (f.mode === "series") {
+            var midDeg = f.pullA10 > 0 ? scoreCandidateAround(propDeg, "stageA") : propDeg;
+            return f.pullB10 > 0 ? scoreCandidateAround(midDeg, "stageB") : midDeg;
+          }
+          if (f.mode === "parallel") {
+            return scoreCandidateAround(propDeg, "parallel");
+          }
+          return scoreCandidateAround(propDeg, "stageA");
+        }
+
+        return {
+          encode: encodeGravity16,
+          decode: decodeGravity16,
+          ops: {
+            GRAVITY_WELLS_8: GRAVITY_WELLS_8,
+            GRAVITY_PRESETS_8: GRAVITY_PRESETS_8,
+            getPresetById: getPresetById,
+            encodeGravity16: encodeGravity16,
+            decodeGravity16: decodeGravity16,
+            packPatchHex: packPatchHex,
+            unpackAndHealPatchHex: unpackAndHealPatchHex,
+            getAmmannHemiolaMask: getAmmannHemiolaMask,
+            resolveActiveField: resolveActiveField,
+            biasRhythmPocket: biasRhythmPocket,
+            pullScaleDegreeStep: pullScaleDegreeStep
+          },
+          verify: function () {
+            // 1. Exhaustive 65,536-state 16-bit bijection check
+            for (var code = 0; code < 65536; code++) {
+              var dec = decodeGravity16(code);
+              if (encodeGravity16(dec) !== code) return false;
+            }
+            // 2. Exhaustive 32/32 single-bit Chiral16/CRC16 GX1 patch self-healing check
+            var sampleCode = encodeGravity16(GRAVITY_PRESETS_8[1].spec);
+            var gxHex = packPatchHex(sampleCode);
+            var rawB = new Uint8Array(4);
+            for (var bi = 0; bi < 4; bi++) rawB[bi] = parseInt(gxHex.slice(3 + bi * 2, 5 + bi * 2), 16);
+            for (var bit = 0; bit < 32; bit++) {
+              var mut = new Uint8Array(rawB);
+              mut[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+              var bad = "GX1";
+              for (var hi = 0; hi < 4; hi++) bad += mut[hi].toString(16).toUpperCase().padStart(2, "0");
+              var healed = unpackAndHealPatchHex(bad);
+              if (healed.healedBit !== bit || healed.code !== sampleCode || healed.hex !== gxHex) return false;
+            }
+            // 3. Verify non-dictating pull & non-commutative Series (A -> B != B -> A) vs symmetric 50:50 Parallel
+            var mockDegs = [
+              { ratio: [1, 1], centsTenths: 0 },
+              { ratio: [9, 8], centsTenths: 2039 },
+              { ratio: [5, 4], centsTenths: 3863 },
+              { ratio: [4, 3], centsTenths: 4980 },
+              { ratio: [3, 2], centsTenths: 7020 },
+              { ratio: [5, 3], centsTenths: 8844 },
+              { ratio: [15, 8], centsTenths: 10883 }
+            ];
+            var chMaj = { rootNum: 1, rootDen: 1, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] };
+            var fNeut = resolveActiveField(0, "verse1", false);
+            if (pullScaleDegreeStep(mockDegs, 1, 0, 1, 8, 0, chMaj, fNeut) !== 1) return false;
+            if (pullScaleDegreeStep(mockDegs, 5, 0, 1, 8, 0, chMaj, fNeut) !== 5) return false;
+            // Dream Add9 well pulls root proposal (0) toward 9:8 (idx 1) while avoiding 4:3 (idx 3) rub over Major 5:4
+            var fDream = resolveActiveField({ wellA: 3, pullA: 3, wellB: 0, pullB: 0, topology: 0, balance: 0, transitionMode: 0 }, "chorus1", true);
+            var pulledDream = pullScaleDegreeStep(mockDegs, 0, 0, 0, 8, 0, chMaj, fDream);
+            if (pulledDream === 0 || pulledDream === 3) return false;
+            // 50:50 Parallel symmetry: (A || B) == (B || A)
+            var pAB = resolveActiveField({ wellA: 2, pullA: 3, wellB: 3, pullB: 3, topology: 1, balance: 1, transitionMode: 0 }, "verse1", false);
+            var pBA = resolveActiveField({ wellA: 3, pullA: 3, wellB: 2, pullB: 3, topology: 1, balance: 1, transitionMode: 0 }, "verse1", false);
+            for (var pd = 0; pd < mockDegs.length; pd++) {
+              if (pullScaleDegreeStep(mockDegs, pd, 0, 1, 8, 0, chMaj, pAB) !== pullScaleDegreeStep(mockDegs, pd, 0, 1, 8, 0, chMaj, pBA)) {
+                return false;
+              }
+            }
+            // Series pocket non-commutativity: Push(6) -> Hook(1) vs Hook(1) -> Push(6)
+            var sPushFirst = resolveActiveField({ wellA: 6, pullA: 3, wellB: 1, pullB: 3, topology: 2, balance: 0, transitionMode: 0 }, "verse1", false);
+            var sHookFirst = resolveActiveField({ wellA: 1, pullA: 3, wellB: 6, pullB: 3, topology: 2, balance: 0, transitionMode: 0 }, "verse1", false);
+            var basePock = [1, 1, 0, 0, 1, 0, 1, 0];
+            var pockA = biasRhythmPocket(basePock, sPushFirst, 0, 8, false, 7, 5);
+            var pockB = biasRhythmPocket(basePock, sHookFirst, 0, 8, false, 7, 5);
+            if (pockA.join(",") === pockB.join(",")) return false;
+            return getAmmannHemiolaMask(8).join(",") === "1,0,0,1,0,0,1,0";
+          }
+        };
+      }
+    }, install_music_lattice);
+
     // ---- 1B. Brick Registration: dqf.genre_cartridge (29-Bit Genre, 18-Bit Scale Sieve & 3+1 Stencil Riff Engine) ----
     var SCALE_LIBRARY_9 = [
       { id: "grunge_blues6",      mask18: 36001,  title: "90s Grunge / Blues-6 (1, b3, 4, b5, 5, b7)" },
@@ -4244,7 +4772,7 @@
 
     var genreCartridgeBrick = DQF.defineBrick({
       id: "dqf.genre_cartridge",
-      requires: ["z2.p0_quadrature", "dqf.s20_damper", "dqf.music_lattice"],
+      requires: ["z2.p0_quadrature", "dqf.s20_damper", "dqf.music_lattice", "dqf.gravity_cartridge"],
       legacyAlias: "genreCartridge",
       doc: {
         summary: "Bijective 29-bit Int32 genre, 18-bit scale sieve, amp/voicing profile & 3+1 stencil riff compiler.",
@@ -4256,6 +4784,7 @@
       create: function (ports) {
         var s20Ops = ports["dqf.s20_damper"].ops;
         var mOps = ports["dqf.music_lattice"].ops;
+        var gravOps = ports["dqf.gravity_cartridge"].ops;
 
         function encodeCartridge29(spec) {
           var s = spec || {};
@@ -4312,7 +4841,7 @@
         // Builds 1 bar (6, 7, 8, 10, or 12 pulses) of a 4-Bar Composed Phrase Cycle:
         // Bar 0 (Call -> Open 3:2/9:8 Tension) -> Bar 1 (Breathing Answer w/ Tail Rest) ->
         // Bar 2 (*(1,1) Pell High-Water Arch) -> Bar 3 (Tick-3 135-deg Directional Turnaround to Next Chord)
-        function buildRiffBarNotes(seedPair, code29, barInCycle, sectionKind, optPocketMask8, optNextRootRatio, optBarLen) {
+        function buildRiffBarNotes(seedPair, code29, barInCycle, sectionKind, optPocketMask8, optNextRootRatio, optBarLen, optGravityCode16, optChStage) {
           var cfg = decodeCartridge29(code29);
           var degs = extractScaleDegrees(cfg.scaleMask18);
           var nDeg = Math.max(1, degs.length);
@@ -4321,6 +4850,9 @@
             : (cfg.drumGroove === 6 ? 12 : (cfg.drumGroove === 3 ? 7 : 8));
           var baseA = Math.trunc((seedPair && seedPair[0]) || 7);
           var baseB = Math.trunc((seedPair && seedPair[1]) || 5);
+          var gravCode16 = (typeof optGravityCode16 === "number" && optGravityCode16 > 0 && optGravityCode16 <= 65535)
+            ? Math.trunc(optGravityCode16)
+            : 0;
           // Bar 2 climbs via *(1,1) Pell arch; Bar 1 mirrors via Galois/subdominant offset so 4 bars never repeat a 3-note lock!
           var effSeed = barInCycle === 2
             ? [baseA + 2 * baseB, baseA + baseB]
@@ -4369,7 +4901,12 @@
           var isFillBar = Boolean(watchdog.tripped); // Bar 4 (barInCycle === 3 == 135 deg Tick-3!)
           var isChorusSec = (sectionKind === "chorus1" || sectionKind === "chorus2" || sectionKind === "chorus3" || sectionKind === "climax");
           var isVerseSec = (sectionKind === "verse1" || sectionKind === "verse2");
-          if (isFillBar && cfg.flairLevel >= 1) {
+          var gravField = gravCode16 > 0 ? gravOps.resolveActiveField(gravCode16, sectionKind, isChorusSec) : null;
+          var activeTransMode = gravField ? gravField.transitionMode : 0;
+          if (isFillBar && activeTransMode === 2) {
+            // AMMANN_239 3-over-2 Metric Cross-Shear Fill: full-band unison rhythmic stabs!
+            hitArr = gravOps.getAmmannHemiolaMask(barLen);
+          } else if (isFillBar && cfg.flairLevel >= 1) {
             for (var f = Math.max(0, barLen - Math.min(4, barLen - 2)); f < barLen; f++) hitArr[f] = 1;
           } else if (barInCycle === 1 && barLen >= 6) {
             // Bar 1 (Breathing Answer): rest final 1..2 pulses so delay/room tails, piano answers & snare ghosts breathe!
@@ -4391,6 +4928,9 @@
               hitArr[barLen - 2] = 0;
               hitArr[barLen - 1] = 1; // Clean 1-pulse anticipation pickup across the barline!
             }
+          }
+          if (gravField && (!isFillBar || activeTransMode === 2)) {
+            hitArr = gravOps.biasRhythmPocket(hitArr, gravField, barInCycle, barLen, isFillBar, baseA, baseB);
           }
 
           // Locate last active hit index in this bar + directional turnaround target degree
@@ -4436,6 +4976,7 @@
                 Math.min(nDeg - 1, Math.max(0, openTensionDeg))
               ];
           var curDeg = startDegByBar[barInCycle & 3] || 0;
+          var prevChosenDeg = curDeg;
           var hitOrdinal = 0;
           for (var t = 0; t < barLen; t++) {
             var l2 = hitArr[(t - 2 + barLen) % barLen];
@@ -4469,7 +5010,7 @@
               curDeg = startDegByBar[barInCycle & 3] || 0;
             } else if (isFillBar && cfg.flairLevel >= 1 && t >= barLen - 4) {
               if (t === lastHitT) {
-                curDeg = turnaroundDeg;
+                curDeg = (activeTransMode === 1 && nDeg > 2) ? (nDeg - 1) : turnaroundDeg;
               } else {
                 var remSteps = lastHitT - t;
                 curDeg = ((turnaroundDeg + (baseB >= 0 ? remSteps : -remSteps)) % nDeg + nDeg) % nDeg;
@@ -4485,21 +5026,42 @@
                 curDeg = ((curDeg + stepDelta) % nDeg + nDeg) % nDeg;
               }
             }
+            if (gravField && gravField.mode !== "neutral" && !(isFillBar && t === lastHitT && activeTransMode === 1)) {
+              curDeg = gravOps.pullScaleDegreeStep(degs, curDeg, prevChosenDeg, t, barLen, barInCycle, optChStage, gravField);
+            }
+            prevChosenDeg = curDeg;
             hitOrdinal++;
 
             var chosen = degs[curDeg];
             var nextGap = 1;
             while (nextGap < 3 && (t + nextGap) < barLen && hitArr[t + nextGap] === 0) nextGap++;
-            var durP = (!isFillBar && nextGap > 1)
-              ? ((isChorusSec || (barInCycle === 1 && t === lastHitT)) ? nextGap : Math.min(2, nextGap))
-              : 1;
+            var hasSustainWell = Boolean(
+              gravField && (
+                (gravField.pullA10 > 0 && (gravField.wellA === 1 || gravField.wellA === 3 || gravField.wellA === 7)) ||
+                (gravField.pullB10 > 0 && (gravField.wellB === 1 || gravField.wellB === 3 || gravField.wellB === 7))
+              )
+            );
+            var hasPushWell = Boolean(
+              gravField && (
+                (gravField.pullA10 >= 512 && gravField.wellA === 6) ||
+                (gravField.pullB10 >= 512 && gravField.wellB === 6 && gravField.mode === "parallel")
+              )
+            );
+            var durP = (isFillBar && activeTransMode === 2)
+              ? Math.min(2, nextGap)
+              : ((!isFillBar && nextGap > 1)
+                  ? ((isChorusSec || hasSustainWell || (barInCycle === 1 && t === lastHitT)) ? nextGap : Math.min(2, nextGap))
+                  : 1);
             var octMul = 1;
             var isPalm = false;
-            var roleTag = (isFillBar && t >= barLen - 4) ? "tick3_fill" : (barInCycle === 2 ? "pell_arch" : (isChorusSec ? "chorus_hook" : "riff_anchor"));
+            var isAccelSlideLaunch = Boolean(isFillBar && activeTransMode === 3 && t === lastHitT);
+            var roleTag = (isFillBar && activeTransMode === 2)
+              ? "ammann_shear"
+              : (isAccelSlideLaunch ? "l01_accel_slide" : ((isFillBar && t >= barLen - 4) ? "tick3_fill" : (barInCycle === 2 ? "pell_arch" : (isChorusSec ? "chorus_hook" : "riff_anchor"))));
 
             if (!isFillBar && cfg.flairLevel >= 1) {
               var isRockChugGenre = (cfg.ampProfile === 1 || cfg.ampProfile === 2 || cfg.ampProfile === 6);
-              if (!isChorusSec && (st16.gate === 1 || ((t & 1) === 1 && r1 === 1 && durP === 1)) && t > 0 && barInCycle !== 2 && isRockChugGenre) {
+              if (!isChorusSec && !hasSustainWell && (st16.gate === 1 || ((t & 1) === 1 && r1 === 1 && durP === 1)) && t > 0 && barInCycle !== 2 && isRockChugGenre) {
                 isPalm = true;
                 chosen = degs[0];
                 durP = 1;
@@ -4514,6 +5076,8 @@
                 octMul = 2;
                 roleTag = "gate4_pinch";
               }
+            } else if (isAccelSlideLaunch && sectionKind !== "intro") {
+              octMul = 2;
             }
 
             var harmRat = null;
@@ -4532,14 +5096,17 @@
               role: roleTag,
               gate: st16.gate,
               palm: isPalm,
-              anticipateNext: Boolean(!isFillBar && ((isChorusSec && (barInCycle === 0 || barInCycle === 2)) || barInCycle === 1) && t === barLen - 1),
-              graceFromRatio: (!isFillBar && cfg.flairLevel >= 1 && st16.gate === 3 && curDeg > 0)
-                ? [degs[curDeg - 1].ratio[0], degs[curDeg - 1].ratio[1]]
-                : null,
+              transitionSlide: isAccelSlideLaunch,
+              anticipateNext: Boolean(!isFillBar && (hasPushWell || (isChorusSec && (barInCycle === 0 || barInCycle === 2)) || barInCycle === 1) && t === barLen - 1),
+              graceFromRatio: isAccelSlideLaunch
+                ? [degs[Math.max(0, curDeg - 1)].ratio[0], degs[Math.max(0, curDeg - 1)].ratio[1]]
+                : ((!isFillBar && cfg.flairLevel >= 1 && st16.gate === 3 && curDeg > 0)
+                    ? [degs[curDeg - 1].ratio[0], degs[curDeg - 1].ratio[1]]
+                    : null),
               harmonyRatio: harmRat
             });
           }
-          return { barLen: barLen, isFillBar: isFillBar, hitMask: hitArr, notes: notes };
+          return { barLen: barLen, isFillBar: isFillBar, transitionMode: activeTransMode, hitMask: hitArr, notes: notes };
         }
 
         function getGenreById(id) {
@@ -5431,11 +5998,11 @@
 
     var orbitalSongBrick = DQF.defineBrick({
       id: "dqf.orbital_song",
-      requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.fx_rack", "dqf.cymbal_cartridge", "dqf.music_lattice", "dqf.chord_progression", "dqf.genre_cartridge"],
+      requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.fx_rack", "dqf.cymbal_cartridge", "dqf.music_lattice", "dqf.gravity_cartridge", "dqf.chord_progression", "dqf.genre_cartridge"],
       legacyAlias: "orbitalSong",
       doc: {
         summary: "Macro-Orbit whole-bar-quantized 8-archetype song form & 4-movement orbital JI song compiler.",
-        in: "{ songIds, songForm, progSeed, genreCode29, riffSeed, pocketMask8, durationSec, bridgeMode, useLrad }",
+        in: "{ songIds, songForm, progSeed, genreCode29, gravityCode16, riffSeed, pocketMask8, durationSec, bridgeMode, useLrad }",
         out: "whole-bar-quantized 8-form motif/riff plan with 4-bit stem layering, zero-letter ZLQ-12 score & 4-track 48 kHz stereo int24 mix",
         guards: [
           "Conserve exact L01 section pulse budget: sum(mvtBoundaries) === plan.targetPulses and totalPulses === targetPulses + 4.",
@@ -5450,6 +6017,7 @@
         var distOps = ports["dqf.distortion_cartridge"].ops;
         var cymOps = ports["dqf.cymbal_cartridge"].ops;
         var mOps = ports["dqf.music_lattice"].ops;
+        var gravOps = ports["dqf.gravity_cartridge"].ops;
         var progOps = ports["dqf.chord_progression"].ops;
         var genreOps = ports["dqf.genre_cartridge"].ops;
         var fxOps = ports["dqf.fx_rack"].ops;
@@ -5825,6 +6393,10 @@
           var hasCustomProg16 = (typeof spec.customProgCode16 === "number" && spec.customProgCode16 >= 0 && spec.customProgCode16 <= 65535);
           var customProgIndices4 = hasCustomProg16 ? progOps.decodeCustomProg16(spec.customProgCode16) : null;
           var genreCode29 = spec.genreCode29 ? Math.trunc(spec.genreCode29) : 0;
+          var gravityCode16 = (typeof spec.gravityCode16 === "number" && spec.gravityCode16 >= 0 && spec.gravityCode16 <= 65535)
+            ? Math.trunc(spec.gravityCode16)
+            : 0;
+          var planTransMode = gravOps.decodeGravity16(gravityCode16).transitionMode;
           var genreCfg = genreCode29 > 0 ? genreOps.decodeCartridge29(genreCode29) : null;
           var useCyclicRiff = Boolean(genreCfg && (genreCfg.scaleMask18 !== 262143 || genreCfg.voicingMode > 0 || genreCfg.ampProfile > 0));
           var customRiffSeed = (Array.isArray(spec.riffSeed) && spec.riffSeed.length === 2) ? spec.riffSeed : null;
@@ -6032,11 +6604,12 @@
                   ? 3
                   : ((secBars === 2 && localBarIdx === 0) ? 0 : (localBarIdx & 3));
                 var riffSecKind = sec.kind === "chorus3" ? "chorus2" : (sec.kind === "climax" ? "chorus2" : (sec.kind === "prechorus" ? "verse2" : (sec.kind === "breakdown" ? "intro" : sec.kind)));
-                var riffBar = genreOps.buildRiffBarNotes(barSeed, genreCode29, barInCycle, riffSecKind, pocketMask8, [nxtChObj.rootNum, nxtChObj.rootDen], barLen);
+                var riffBar = genreOps.buildRiffBarNotes(barSeed, genreCode29, barInCycle, riffSecKind, pocketMask8, [nxtChObj.rootNum, nxtChObj.rootDen], barLen, gravityCode16, chObj);
                 var availP = barLen;
-                // Pre-Chorus Stop-Time Vacuum (4142 bps Gate): mutes bass/chords for 1..2 pulses right before Chorus 1/2/3 slam!
-                var isLastBarBeforeChorus = Boolean(leadsIntoLoudChorus && localBarIdx === secBars - 1 && availP >= 3);
-                var stopTimeDrop = isLastBarBeforeChorus ? (availP >= 4 ? 2 : 1) : 0;
+                // Pre-Chorus Stop-Time Vacuum (mode 0); modes 1..3 keep musical momentum or swell across the section launch!
+                var isLastBarOfSec = (localBarIdx === secBars - 1);
+                var isLastBarBeforeChorus = Boolean(leadsIntoLoudChorus && isLastBarOfSec && availP >= 3);
+                var stopTimeDrop = (isLastBarBeforeChorus && planTransMode === 0) ? (availP >= 4 ? 2 : 1) : 0;
                 var activeBarNotes = riffBar.notes;
                 if (lyricTokens) {
                   var lyrBar = buildLyricBarNotes(lyricTokens, lyricCursor, genreCode29, availP - stopTimeDrop, sec.loud);
@@ -6071,6 +6644,7 @@
                     gate: rn.gate,
                     palm: Boolean(rn.palm),
                     lyricProsody: Boolean(rn.lyricProsody),
+                    transitionSlide: Boolean(rn.transitionSlide),
                     graceFromRatio: rn.graceFromRatio,
                     harmonyRatio: rn.harmonyRatio,
                     pair: barSeed,
@@ -6088,6 +6662,9 @@
                   loud: sec.loud,
                   stemMask4: secMask4,
                   isFillBar: riffBar.isFillBar,
+                  isSectionEndBar: isLastBarOfSec,
+                  leadsIntoLoud: Boolean(leadsIntoLoudChorus || (isLastBarOfSec && nextSecMeta && nextSecMeta.loud)),
+                  transitionMode: planTransMode,
                   stopTimeDrop: stopTimeDrop || (hasBarAnticipation ? 1 : 0),
                   phraseIdx: phIdxC,
                   pulse: pStartC,
@@ -6121,10 +6698,15 @@
                   loud: sec.loud,
                   stemMask4: secMask4,
                   isFillBar: riffBar.isFillBar,
+                  isSectionEndBar: isLastBarOfSec,
+                  leadsIntoLoud: Boolean(leadsIntoLoudChorus || (isLastBarOfSec && nextSecMeta && nextSecMeta.loud)),
+                  transitionMode: planTransMode,
                   stopTimeDrop: stopTimeDrop,
                   mvtLabel: sec.label,
                   seed: barSeed,
-                  dir: riffBar.isFillBar ? "Tick-3 Fill !" : (barInCycle === 1 ? "Ψ_d Ans ↑" : "Φ_s Riff ↓"),
+                  dir: riffBar.isFillBar
+                    ? (planTransMode === 2 ? "AMMANN 3:2 !" : (planTransMode === 1 ? "Psi_d Swell !" : (planTransMode === 3 ? "L01 Accel !" : "Tick-3 Fill !")))
+                    : (barInCycle === 1 ? "Ψ_d Ans ↑" : "Φ_s Riff ↓"),
                   crcV2: orbInfo.crcV2,
                   dSnap: orbInfo.dSnap,
                   lRad: orbInfo.lRad,
@@ -6352,6 +6934,8 @@
             targetPulses: targetPulses,
             totalPulses: totalPulsesActual,
             genreCode29: genreCode29,
+            gravityCode16: gravityCode16,
+            transitionMode: planTransMode,
             useCyclicRiff: useCyclicRiff,
             mvtBudgets: mvtBudgets,
             mvtBoundaries: mvtBoundaries,
@@ -6430,6 +7014,10 @@
           var cymbalCode = (typeof o.cymbalCode === "number" && o.cymbalCode >= 12288 && o.cymbalCode < 16384)
             ? Math.trunc(o.cymbalCode)
             : 12969;
+          var effGravityCode16 = (typeof o.gravityCode16 === "number" && o.gravityCode16 >= 0 && o.gravityCode16 <= 65535)
+            ? Math.trunc(o.gravityCode16)
+            : Math.trunc(plan.gravityCode16 || 0);
+          var activeTransModeRender = gravOps.decodeGravity16(effGravityCode16).transitionMode;
           var fxCfg = fxOps.decodeFx12(fxCode >= 8192 && fxCode < 10240 ? fxCode : 9013);
           var phaserMode = Math.max(0, Math.min(3, Math.trunc(o.phaserMode || 0)));
           var busCompMode = Math.max(0, Math.min(3, Math.trunc(o.busCompMode !== undefined ? o.busCompMode : (fxCfg.limiterMode > 0 ? 2 : 0))));
@@ -6512,6 +7100,29 @@
               drumCache[dKey] = mOps.synthDrumVoiceInt24(kind, 8600, cymbalCode);
             }
             return drumCache[dKey];
+          }
+
+          // Psi_d Bennett Time-Reversed B20 Bronze Vacuum Swell (sucks plate shimmer smoothly into Beat-1 forward Crash!)
+          function getCachedReverseCrashSwell(swellPulses) {
+            var swP = Math.max(1, Math.min(4, Math.trunc(swellPulses || 2)));
+            var swKey = "rev_swell:" + cymbalCode + ":" + swP + ":" + pulseSamples;
+            if (!drumCache[swKey]) {
+              var fwdC = getCachedDrum("crash");
+              var swLen = Math.max(2400, Math.min(fwdC.pcmL.length - 64, swP * pulseSamples));
+              var rL = new Int32Array(swLen);
+              var rR = new Int32Array(swLen);
+              for (var k = 0; k < swLen; k++) {
+                var srcIdx = swLen - 1 - k;
+                var lin10 = Math.trunc((k * 1024) / swLen);
+                var env10 = (lin10 * lin10) >> 10;
+                if (k < 48) env10 = Math.trunc((env10 * k) / 48);
+                if (k > swLen - 48) env10 = Math.trunc((env10 * (swLen - 1 - k)) / 48);
+                rL[k] = Math.trunc((fwdC.pcmR[srcIdx] * env10) / 1024);
+                rR[k] = Math.trunc((fwdC.pcmL[srcIdx] * env10) / 1024);
+              }
+              drumCache[swKey] = { pcmL: rL, pcmR: rR, peak: fwdC.peak };
+            }
+            return drumCache[swKey];
           }
 
           function resolveSectionAmpWave(isLoud, isPalm) {
@@ -6700,6 +7311,21 @@
               mixKeysSegment(getCachedVoice(cleanVoices, ev.durPulses * plan.pulseMs + effWallTail, cleanWave, -1), Math.min(totalSamples - 1, startS + 29), 32);
               return false;
             }
+            var evTransM = ev.transitionMode !== undefined ? ev.transitionMode : activeTransModeRender;
+            if (ev.isFillBar && !ev.stopTimeDrop && evTransM === 2) {
+              // AMMANN_239 3:2 Metric Cross-Shear Unison Band Stabs: Guitar locks tight 2-pulse open power stabs to hemiola accents!
+              var hemMaskG = gravOps.getAmmannHemiolaMask(ev.durPulses);
+              for (var hp = 0; hp < ev.durPulses; hp++) {
+                if (!hemMaskG[hp]) continue;
+                var hOff = Math.min(totalSamples - 1, startS + hp * pulseSamples + 23);
+                if (hOff >= totalSamples) break;
+                var hHold = (hp + 1 < ev.durPulses && !hemMaskG[hp + 1]) ? 2 : 1;
+                var hDur = Math.min(ev.durPulses - hp, hHold) * plan.pulseMs + 18;
+                mixKeysSegment(getCachedVoice(powVoices, hDur, openWave, (hp & 1) === 0 ? -1 : 1), hOff, Math.trunc((49 * keyTrim) / 100));
+              }
+              keysDelayNotes.push({ startSample: startS, endSample: startS + ev.durPulses * pulseSamples, centsTenths: 0, chugLock: true });
+              return true;
+            }
             if (subStyle === "wall_sustain") {
               var wallDur = ev.durPulses * plan.pulseMs + effWallTail;
               var wallGain = Math.trunc((46 * keyTrim) / 100);
@@ -6832,7 +7458,10 @@
                 if (useGenreDsp) {
                   // Driving 8th-note picked SVT rock/blues or pumping octave synthwave bass locking to chord root
                   var bassMode = genreCfg.ampProfile === 5 ? "saw" : "bass_svt";
+                  var evTransB = ev.transitionMode !== undefined ? ev.transitionMode : activeTransModeRender;
+                  var hemMaskB = (ev.isFillBar && !ev.stopTimeDrop && evTransB === 2) ? gravOps.getAmmannHemiolaMask(ev.durPulses) : null;
                   for (var bp = 0; bp < ev.durPulses; bp++) {
+                    if (hemMaskB && !hemMaskB[bp]) continue;
                     var bOff = Math.min(totalSamples - 1, startS + bp * pulseSamples + 17);
                     if (bOff >= totalSamples) break;
                     var bFreq = vlPad.bassTenths;
@@ -6840,8 +7469,17 @@
                       ev.nextChordStage &&
                       (ev.nextChordStage.rootNum !== chSt.rootNum || ev.nextChordStage.rootDen !== chSt.rootDen)
                     );
-                    if (genreCfg.ampProfile === 5 && (bp & 1) === 1) {
+                    if (genreCfg.ampProfile === 5 && (bp & 1) === 1 && !hemMaskB) {
                       bFreq = vlPad.bassTenths * 2; // Synthwave 1:1 -> 2:1 pumping octave bass!
+                    } else if (ev.isFillBar && !ev.stopTimeDrop && evTransB === 1 && ev.durPulses >= 4 && bp >= ev.durPulses - 2 && ev.nextChordStage) {
+                      // Psi_d Antiparallel Chiral Wedge (5'->3' / 3'<-5'): SVT Bass steps DOWNWARD (4:3 -> 9:8 -> target) while Lead climbs UP!
+                      var wTargetT = Math.trunc((tonicT * ev.nextChordStage.rootNum) / (2 * ev.nextChordStage.rootDen));
+                      while (wTargetT < Math.trunc(tonicT / 2)) wTargetT *= 2;
+                      while (wTargetT >= tonicT) wTargetT = Math.trunc(wTargetT / 2);
+                      bFreq = (bp === ev.durPulses - 2) ? Math.trunc((wTargetT * 4) / 3) : Math.trunc((wTargetT * 9) / 8);
+                    } else if (ev.isFillBar && !ev.stopTimeDrop && evTransB === 3 && bp === ev.durPulses - 1) {
+                      // L01 Geometric Accelerando Bass Octave Launch into section downbeat!
+                      bFreq = vlPad.bassTenths * 2;
                     } else if (!ev.stopTimeDrop && isChordChangeNext && ev.durPulses >= 4 && bp === ev.durPulses - 1) {
                       // Directional Just SVT Bass Walkup: step smoothly toward upcoming chord's root (9:8 whole-step, 15:8 leading step, or 1-pulse anticipation)
                       var nxtBassT = Math.trunc((tonicT * ev.nextChordStage.rootNum) / (2 * ev.nextChordStage.rootDen));
@@ -6856,7 +7494,7 @@
                         var dnStep = Math.trunc((nxtBassT * 9) / 8);
                         bFreq = dnStep < vlPad.bassTenths ? dnStep : Math.trunc((vlPad.bassTenths * 3) / 2);
                       }
-                    } else if (!ev.stopTimeDrop && bp === ev.durPulses - 1 && ev.durPulses >= 6) {
+                    } else if (!ev.stopTimeDrop && !hemMaskB && bp === ev.durPulses - 1 && ev.durPulses >= 6) {
                       bFreq = Math.trunc((vlPad.bassTenths * 3) / 2);
                     }
                     var bassVoices = [bFreq, bFreq * 2];
@@ -6866,7 +7504,10 @@
                       while (bassRootT < 360) bassRootT *= 2;
                       bassVoices = [bassRootT];
                     }
-                    var effBassDur = (ev.stopTimeDrop && bp === ev.durPulses - 1) ? Math.max(36, plan.pulseMs - 8) : (plan.pulseMs + bassTailMs);
+                    var bHoldP = hemMaskB ? ((bp + 1 < ev.durPulses && !hemMaskB[bp + 1]) ? 2 : 1) : 1;
+                    var effBassDur = (ev.stopTimeDrop && bp === ev.durPulses - 1)
+                      ? Math.max(36, plan.pulseMs - 8)
+                      : (bHoldP * plan.pulseMs + (hemMaskB ? 10 : bassTailMs));
                     var bSegG = getCachedVoice(bassVoices, effBassDur, bassMode, 0);
                     mixBassSegment(bSegG, bOff, ev.loud ? (bassMode === "bass_svt" ? 50 : 42) : (bassMode === "bass_svt" ? 42 : 36));
                   }
@@ -6942,7 +7583,7 @@
               var allowSlideHere = Boolean(
                 ev.graceFromRatio &&
                 (ev.durPulses * plan.pulseMs) > 95 &&
-                (leadArtic === "legato_slide" || (leadArtic === "rare_bend" && (ev.secKind === "bridge" || ev.secKind === "climax") && ev.durPulses >= 2))
+                (Boolean(ev.transitionSlide) || leadArtic === "legato_slide" || (leadArtic === "rare_bend" && (ev.secKind === "bridge" || ev.secKind === "climax") && ev.durPulses >= 2))
               );
               // Left-hand fretting-finger string mute: trim 6 ms before re-picked notes so fast runs articulate on frets instead of legato organ overlap!
               var useFretMute = Boolean(noteWave === "dqf_dist" && hasImmediateNextLead && !allowSlideHere);
@@ -7209,6 +7850,54 @@
                 if (actPh.stopTimeDrop && relB >= actPh.pulses - actPh.stopTimeDrop) {
                   var isFinalVacPulse = (relB === actPh.pulses - 1);
                   mixDrumWithChoke(isFinalVacPulse ? "snare" : "ghost", dSample, isFinalVacPulse ? 72 : 46);
+                  continue;
+                }
+
+                var phTransM = actPh.transitionMode !== undefined ? actPh.transitionMode : activeTransModeRender;
+                // Mode 1 (Psi_d Time-Reversed B20 Bronze Swell): trigger 2-pulse reverse-cymbal vacuum leading directly into next section's Beat-1 Crash!
+                if (phTransM === 1 && actPh.isSectionEndBar && actPh.pulses >= 4 && relB === actPh.pulses - 2) {
+                  var revSwSeg = getCachedReverseCrashSwell(2);
+                  var revGain = Math.max(10, Math.min(92, Math.trunc((cymGain(actPh.leadsIntoLoud ? 54 : 42) * drumMixPct) / 100)));
+                  mixSegment(revSwSeg, dSample, revGain);
+                }
+
+                // Mode 2 (AMMANN_239 3:2 Metric Cross-Shear Fill): full-band Kick + Snare + Floor-Tom unison stabs on hemiola pulses!
+                if (actPh.isFillBar && phTransM === 2) {
+                  var hemMaskD = gravOps.getAmmannHemiolaMask(actPh.pulses);
+                  if (hemMaskD[relB]) {
+                    var isLastHem = (relB >= actPh.pulses - 3);
+                    mixDrumWithChoke("kick", dSample, Math.trunc((64 * dScale) / 100));
+                    mixDrumWithChoke("snare", dSample, Math.trunc(((isLastHem ? 74 : 66) * dScale) / 100));
+                    mixDrumWithChoke(isLastHem ? "tom_lo" : "tom_mid", dSample, Math.trunc((58 * dScale) / 100));
+                    if (isLastHem && !hasCrashHere) mixDrumWithChoke("hat_o", dSample, Math.trunc((46 * dScale) / 100));
+                  }
+                  continue;
+                }
+
+                // Mode 3 (L01 Geometric Accelerando Burst [4 -> 2 -> 1 -> 1/2 -> 1/4]): Zeno contracting tom/snare riser!
+                if (actPh.isFillBar && phTransM === 3 && relB >= Math.max(2, actPh.pulses - 4)) {
+                  var remL01 = actPh.pulses - relB; // 4, 3, 2, 1
+                  if (remL01 === 4) {
+                    mixDrumWithChoke("tom_hi", dSample, Math.trunc((54 * dScale) / 100));
+                  } else if (remL01 === 3) {
+                    mixDrumWithChoke("tom_mid", dSample, Math.trunc((60 * dScale) / 100));
+                  } else if (remL01 === 2) {
+                    mixDrumWithChoke("snare", dSample, Math.trunc((64 * dScale) / 100));
+                    if (!isHyperBpm && dSample + halfPulseS < totalSamples) {
+                      mixDrumWithChoke("ghost", dSample + halfPulseS, Math.trunc((52 * dScale) / 100));
+                    }
+                  } else {
+                    mixDrumWithChoke("kick", dSample, Math.trunc((62 * dScale) / 100));
+                    mixDrumWithChoke("tom_lo", dSample, Math.trunc((66 * dScale) / 100));
+                    mixDrumWithChoke("snare", dSample, Math.trunc((72 * dScale) / 100));
+                    if (!isHyperBpm && dSample + halfPulseS < totalSamples) {
+                      mixDrumWithChoke("snare", dSample + halfPulseS, Math.trunc((68 * dScale) / 100));
+                    }
+                    var qtrPulseS = pulseSamples >> 2;
+                    if (!isHyperBpm && pulseSamples >= 4800 && dSample + halfPulseS + qtrPulseS < totalSamples) {
+                      mixDrumWithChoke("ghost", dSample + halfPulseS + qtrPulseS, Math.trunc((58 * dScale) / 100));
+                    }
+                  }
                   continue;
                 }
 
@@ -8213,7 +8902,7 @@
       }
     }, install_music_lattice);
 
-    return dspFilterBrick && distortionCartridgeBrick && fxRackBrick && musicLatticeBrick && genreCartridgeBrick && chordProgressionBrick && orbitalSongBrick && midiJiBrick && riffAlbumBrick && DQF;
+    return dspFilterBrick && distortionCartridgeBrick && fxRackBrick && cymbalCartridgeBrick && musicLatticeBrick && gravityCartridgeBrick && genreCartridgeBrick && chordProgressionBrick && orbitalSongBrick && midiJiBrick && riffAlbumBrick && DQF;
   }
 
   if (root.DQF && typeof root.DQF.use === "function") {

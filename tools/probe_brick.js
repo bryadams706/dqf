@@ -64,6 +64,7 @@ const BRICK_TO_FILE = {
   "dqf.fx_rack": "music_lattice.js",
   "dqf.cymbal_cartridge": "music_lattice.js",
   "dqf.music_lattice": "music_lattice.js",
+  "dqf.gravity_cartridge": "music_lattice.js",
   "dqf.genre_cartridge": "music_lattice.js",
   "dqf.chord_progression": "music_lattice.js",
   "dqf.orbital_song": "music_lattice.js",
