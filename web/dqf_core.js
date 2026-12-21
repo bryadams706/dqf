@@ -13940,7 +13940,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_agent_link: install_agent_link };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_lattice.js (129649 B) */
+/* @dqf-brick src/music_lattice.js (136396 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -17117,7 +17117,196 @@ return true;
 };
 }
 }, install_music_lattice);
-return dspFilterBrick && musicLatticeBrick && genreCartridgeBrick && chordProgressionBrick && orbitalSongBrick && midiJiBrick && DQF;
+var riffAlbumBrick = DQF.defineBrick({
+id: "dqf.riff_album",
+requires: ["dqf.genre_cartridge"],
+optional: ["wire.radix5_48"],
+legacyAlias: "riffAlbum",
+doc: {
+summary: "Self-healing RFC-4180 Riff-Bank & Album Playlist CSV SISO codec sealing every song row with a 1-bit self-healing Chiral16 / 0xR5 tag.",
+in: "Array of { title, genreCode29, riffSeed: [a,b], progSeed: [a,b], pocketMask8, bpm } ditty tracks",
+out: "RFC-4180 CSV string with per-row 64-bit Chiral16 self-healing seal (heals any 1-bit row corruption on decode)"
+},
+datum: function () { return []; },
+create: function (ports) {
+var genreOps = ports["dqf.genre_cartridge"].ops;
+function crc16ChiralRow(bytes) {
+var crc = 65535;
+for (var i = 0; i < bytes.length; i++) {
+crc ^= ((bytes[i] & 255) << 8);
+for (var b = 0; b < 8; b++) {
+crc = (crc & 32768) ? (((crc << 1) ^ 4129) & 65535) : ((crc << 1) & 65535);
+}
+}
+return (crc ^ 32897) & 65535;
+}
+function clampS8(n) {
+var v = Math.trunc(n || 0);
+return v < -127 ? -127 : (v > 127 ? 127 : v);
+}
+function packRowBytes10(trk) {
+var code29 = (Math.trunc(trk.genreCode29 || 0) & 536870911) >>> 0;
+var rA = clampS8(trk.riffSeed ? trk.riffSeed[0] : 7) & 255;
+var rB = clampS8(trk.riffSeed ? trk.riffSeed[1] : 5) & 255;
+var pA = clampS8(trk.progSeed ? trk.progSeed[0] : -27) & 255;
+var pB = clampS8(trk.progSeed ? trk.progSeed[1] : -17) & 255;
+var pMask = Math.trunc(trk.pocketMask8 === undefined ? 181 : trk.pocketMask8) & 255;
+var bpmOff = Math.max(0, Math.min(255, Math.trunc((trk.bpm || 118) - 40))) & 255;
+var pay = new Uint8Array(10);
+pay[0] = (code29 >>> 24) & 255;
+pay[1] = (code29 >>> 16) & 255;
+pay[2] = (code29 >>> 8) & 255;
+pay[3] = code29 & 255;
+pay[4] = rA;
+pay[5] = rB;
+pay[6] = pA;
+pay[7] = pB;
+pay[8] = pMask;
+pay[9] = bpmOff;
+var tag = crc16ChiralRow(pay);
+var out = new Uint8Array(12);
+out.set(pay, 0);
+out[10] = (tag >>> 8) & 255;
+out[11] = tag & 255;
+var hex = "RA1";
+for (var i = 0; i < 12; i++) hex += out[i].toString(16).toUpperCase().padStart(2, "0");
+return hex;
+}
+function signS8(u8) {
+var v = u8 & 255;
+return v >= 128 ? (v - 256) : v;
+}
+function unpackAndHealRowHex(hexIn) {
+var clean = String(hexIn || "").trim().replace(/^RA1/i, "").replace(/[^0-9A-Fa-f]/g, "");
+if (clean.length !== 24) throw new Error("dqf.riff_album: expected 24 hex digits after RA1.");
+var buf = new Uint8Array(12);
+for (var i = 0; i < 12; i++) buf[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+function valid(b) {
+return crc16ChiralRow(b.subarray(0, 10)) === (((b[10] << 8) | b[11]) & 65535);
+}
+var healedBit = -1;
+if (!valid(buf)) {
+for (var bit = 0; bit < 96; bit++) {
+buf[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+if (valid(buf)) { healedBit = bit; break; }
+buf[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+}
+if (healedBit < 0) throw new Error("dqf.riff_album: unrecoverable >1-bit row fault.");
+}
+var code29 = (((buf[0] << 24) | (buf[1] << 16) | (buf[2] << 8) | buf[3]) >>> 0) & 536870911;
+return {
+genreCode29: code29,
+riffSeed: [cleanZero(signS8(buf[4])), cleanZero(signS8(buf[5]))],
+progSeed: [cleanZero(signS8(buf[6])), cleanZero(signS8(buf[7]))],
+pocketMask8: buf[8] & 255,
+bpm: 40 + (buf[9] & 255),
+healedBit: healedBit
+};
+}
+function csvEscapeField(val) {
+var s = String(val === undefined || val === null ? "" : val);
+if (/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+return s;
+}
+function parseCsvLine(line) {
+var cols = [];
+var cur = "";
+var inQuotes = false;
+for (var i = 0; i < line.length; i++) {
+var ch = line.charAt(i);
+if (inQuotes) {
+if (ch === '"') {
+if (i + 1 < line.length && line.charAt(i + 1) === '"') { cur += '"'; i++; }
+else inQuotes = false;
+} else cur += ch;
+} else {
+if (ch === '"') inQuotes = true;
+else if (ch === ",") { cols.push(cur); cur = ""; }
+else cur += ch;
+}
+}
+cols.push(cur);
+return cols;
+}
+function encodeAlbumCsv(tracksIn) {
+var list = Array.isArray(tracksIn) ? tracksIn : [];
+var r5Port = ports.optional("wire.radix5_48");
+var lines = ["track_num,title,bpm,riff_a,riff_b,prog_a,prog_b,pocket_mask8,genre_hex,r5_riff_wire,seal_ra1"];
+for (var i = 0; i < list.length; i++) {
+var t = list[i] || {};
+var rA = clampS8(t.riffSeed ? t.riffSeed[0] : 7);
+var rB = clampS8(t.riffSeed ? t.riffSeed[1] : 5);
+var pA = clampS8(t.progSeed ? t.progSeed[0] : -27);
+var pB = clampS8(t.progSeed ? t.progSeed[1] : -17);
+var code29 = (Math.trunc(t.genreCode29 || 0) & 536870911) >>> 0;
+var pMask = Math.trunc(t.pocketMask8 === undefined ? 181 : t.pocketMask8) & 255;
+var bpm = Math.max(40, Math.min(295, Math.trunc(t.bpm || 118)));
+var r5Hex = r5Port ? r5Port.encode([rA, rB]) : "";
+var seal = packRowBytes10({ genreCode29: code29, riffSeed: [rA, rB], progSeed: [pA, pB], pocketMask8: pMask, bpm: bpm });
+lines.push([
+i + 1,
+csvEscapeField(t.title || ("Track " + (i + 1))),
+bpm, rA, rB, pA, pB, pMask,
+"0x" + code29.toString(16).toUpperCase(),
+r5Hex,
+seal
+].join(","));
+}
+return lines.join("\n");
+}
+function decodeAlbumCsv(csvText) {
+var rawLines = String(csvText || "").replace(/\r\n/g, "\n").split("\n");
+var out = [];
+for (var i = 0; i < rawLines.length; i++) {
+var ln = rawLines[i].trim();
+if (!ln || (i === 0 && ln.indexOf("seal_ra1") >= 0)) continue;
+var cols = parseCsvLine(ln);
+if (cols.length < 11) continue;
+var healed = unpackAndHealRowHex(cols[10]);
+out.push({
+title: cols[1] || ("Track " + (out.length + 1)),
+bpm: healed.bpm,
+riffSeed: healed.riffSeed,
+progSeed: healed.progSeed,
+pocketMask8: healed.pocketMask8,
+genreCode29: healed.genreCode29,
+healedBit: healed.healedBit
+});
+}
+return out;
+}
+return {
+encode: encodeAlbumCsv,
+decode: decodeAlbumCsv,
+ops: {
+packRowSeal: packRowBytes10,
+unpackAndHealRowSeal: unpackAndHealRowHex,
+encodeAlbumCsv: encodeAlbumCsv,
+decodeAlbumCsv: decodeAlbumCsv
+},
+verify: function () {
+var g0 = genreOps.encodeCartridge29(genreOps.GENRE_LIBRARY_9[0]);
+var g1 = genreOps.encodeCartridge29(genreOps.GENRE_LIBRARY_9[4]);
+var album = [
+{ title: "Seattle Rain, Pt. 1", bpm: 118, genreCode29: g0, riffSeed: [7, 5], progSeed: [-27, -17], pocketMask8: 181 },
+{ title: "Siamese Octave \"Wall\"", bpm: 128, genreCode29: g1, riffSeed: [9, 8], progSeed: [-56, -50], pocketMask8: 182 }
+];
+var csv = encodeAlbumCsv(album);
+var lines = csv.split("\n");
+var cols2 = parseCsvLine(lines[2]);
+var seal2 = cols2[10];
+var flippedByte = (parseInt(seal2.slice(5, 7), 16) ^ 4).toString(16).toUpperCase().padStart(2, "0");
+cols2[10] = seal2.slice(0, 5) + flippedByte + seal2.slice(7);
+lines[2] = cols2.map(csvEscapeField).join(",");
+var dec = decodeAlbumCsv(lines.join("\n"));
+if (dec.length !== 2 || dec[0].healedBit !== -1 || dec[1].healedBit < 0) return false;
+if (dec[1].title !== 'Siamese Octave "Wall"' || dec[1].bpm !== 128 || dec[1].progSeed[0] !== -56) return false;
+return dec[0].genreCode29 === g0 && dec[1].genreCode29 === g1;
+}
+};
+}
+}, install_music_lattice);
+return dspFilterBrick && musicLatticeBrick && genreCartridgeBrick && chordProgressionBrick && orbitalSongBrick && midiJiBrick && riffAlbumBrick && DQF;
 }
 if (root.DQF && typeof root.DQF.use === "function") {
 root.DQF.use(install_music_lattice);

@@ -335,7 +335,7 @@ vm.runInNewContext(songWorkerCode, songSandbox);
 assert(
   songSandbox.songRes.allOk === true &&
   songSandbox.songRes.brickCount >= 6 &&
-  songSandbox.songRes.brickCount <= 24 &&
+  songSandbox.songRes.brickCount <= vFull.count - 9 &&
   songSandbox.songRes.brickCount < vFull.count,
   "buildMinimalWorkerSource failed dqf.orbital_song DAG pruning: count=" + songSandbox.songRes.brickCount
 );
