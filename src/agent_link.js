@@ -601,7 +601,7 @@
         for (var v = 0; v < chRes.visualTokens.length; v++) {
           var vt = chRes.visualTokens[v];
           if (vt.role === "speech") {
-            speechWords.push(String(vt.raw || "").replace(/^[^A-Za-z']+|[^A-Za-z']+$/g, "").toLowerCase());
+            speechWords.push(String(vt.raw || "").replace(/^[^A-Za-z\x27]+|[^A-Za-z\x27]+$/g, "").toLowerCase());
           }
         }
         var spCursor = 0;
