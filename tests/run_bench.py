@@ -6,7 +6,7 @@ Verification Cadence Tiers:
   Tier 1 (`--changed`, ~300 ms) : Per-edit incremental SISO check — audits only git-modified
                                   files and runs `.verify()` + seam smoke checks only on
                                   modified `src/*.js` SISO bricks and their direct dependents.
-  Tier 2 (`--fast`, ~1.2 s)     : Pre-commit checkpoint — audits all repo files, runs all 18/18
+  Tier 2 (`--fast`, ~1200 ms)   : Pre-commit checkpoint — audits all repo files, runs all 42+
                                   SISO brick `.verify()` hooks, 25/25 structural boundary 1-bit
                                   wire heals across all 5 rails, and 128 Weyl property fuzz trials.
   Tier 3 (`--full`, default)    : PR offboarding & release seal — exhaustive 6,016/6,016 1-bit
@@ -56,14 +56,34 @@ SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
 }
 
 
-def run_step(label: str, cmd: List[str]) -> int:
+def run_step(label: str, cmd: List[str], timings_out: List[Tuple[str, int]]) -> int:
     t0 = int(time.monotonic_ns() // 1000000)
     proc = subprocess.run(cmd, cwd=str(REPO_ROOT), check=False)
     dt = int(time.monotonic_ns() // 1000000) - t0
+    timings_out.append((label, dt))
     if proc.returncode != 0:
         print(f"[DQF BENCH FAIL] {label} exited with code {proc.returncode} ({dt} ms)", file=sys.stderr)
         return proc.returncode
     return 0
+
+
+def print_bench_timing_report(mode_lbl: str, timings: List[Tuple[str, int]], total_ms: int) -> None:
+    safe_total = max(1, total_ms)
+    slowest_name = "none"
+    slowest_ms = -1
+    print(f"\n=== DQF BENCH TIMING REPORT ({mode_lbl}) ===")
+    print(f"  {'Gear / Stage':<52} | {'Time (ms)':>10} | {'Share':>6} | Flag")
+    print("  " + ("-" * 80))
+    for name, ms in timings:
+        pct = (ms * 100) // safe_total
+        flag = "[>5s]" if ms >= 5000 else "OK"
+        print(f"  {name:<52} | {ms:>7} ms | {pct:>5}% | {flag}")
+        if ms > slowest_ms:
+            slowest_ms = ms
+            slowest_name = name
+    print("  " + ("-" * 80))
+    slow_pct = (max(0, slowest_ms) * 100) // safe_total
+    print(f"  TOTAL: {total_ms} ms | Slowest Gear: {slowest_name} ({slowest_ms} ms, {slow_pct}%)")
 
 
 def detect_git_changed() -> Tuple[List[str], List[str]]:
@@ -152,7 +172,7 @@ def default_audit_targets() -> List[str]:
 def main(argv: List[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the 3-Tier / 3-Gear DQF Verification & Regression Test Bench.")
     parser.add_argument("--changed", action="store_true", help="Tier 1 (~300 ms): audit & verify only git-modified files and impacted SISO bricks")
-    parser.add_argument("--fast", action="store_true", help="Tier 2 (~1.2 s): whole-repo audit + all 18 SISO bricks + 5-rail boundary heals")
+    parser.add_argument("--fast", action="store_true", help="Tier 2 (~1200 ms): whole-repo audit + all SISO bricks + 5-rail boundary heals")
     parser.add_argument("--full", action="store_true", help="Tier 3 (~50 s): full PR offboarding exhaustive 6,016-bit wire sweep + AN-01..03 + UI")
     parser.add_argument("--brick", type=str, default="", help="Targeted single/comma-separated brick check (e.g. --brick=domain_skin,wire_ecc)")
     parser.add_argument("--with-ui", action="store_true", help="Also run Gear 3 headless mobile/desktop browser check in --changed/--fast mode")
@@ -160,6 +180,7 @@ def main(argv: List[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     t_start = int(time.monotonic_ns() // 1000000)
+    gear_timings: List[Tuple[str, int]] = []
 
     ack_path = REPO_ROOT / ".cache" / "preflight_ack.json"
     if args.changed and not ack_path.is_file():
@@ -179,8 +200,9 @@ def main(argv: List[str] | None = None) -> int:
 
     # Gear 1: Static CORE+UI STRICT + CSS Float + DOM-ID + SISO-Seams Audit
     rc = run_step(
-        "Gear 1 (Static CORE+UI STRICT + CSS + DOM-ID + SISO-Seams Gate)",
+        "Gear_1_Static_CORE+UI_CSS_DOM_SISO_Seams",
         [sys.executable, str(REPO_ROOT / "tools" / "dqf_static_audit.py"), "--check-css-dom", "--check-siso-seams", *audit_targets],
+        gear_timings,
     )
     if rc != 0:
         return rc
@@ -191,14 +213,15 @@ def main(argv: List[str] | None = None) -> int:
         node_cmd.append(f"--brick={brick_arg}")
     elif args.fast and not args.full:
         node_cmd.append("--fast")
-    rc = run_step("Gear 2 (SISO Seams & Property Verification)", node_cmd)
+    rc = run_step("Gear_2_SISO_Bricks_Seams_&_Property_Fuzz", node_cmd, gear_timings)
     if rc != 0:
         return rc
 
     if not args.changed and not brick_arg:
         rc = run_step(
-            "Gear 2B (5-Gate Constant/LUT Parity, IntTree, 16-Wave/32-Plan Fuzz & HTML Chiral16 Boot Gate)",
+            "Gear_2B_Headless_5_Gate_Build_Verifier",
             ["node", str(REPO_ROOT / "tools" / "dqf_build_gate.js")],
+            gear_timings,
         )
         if rc != 0:
             return rc
@@ -209,7 +232,7 @@ def main(argv: List[str] | None = None) -> int:
         ui_cmd = [sys.executable, str(REPO_ROOT / "tests" / "verify_ui_headless.py")]
         if args.all_sandboxes:
             ui_cmd.append("--all-sandboxes")
-        rc = run_step("Gear 3 (Headless Chromium file:// & 390x844 Mobile UI Gate)", ui_cmd)
+        rc = run_step("Gear_3_Headless_Chromium_Desktop_&_390x844_UI", ui_cmd, gear_timings)
         if rc != 0:
             return rc
 
@@ -219,6 +242,7 @@ def main(argv: List[str] | None = None) -> int:
         if (args.changed and not args.full)
         else (f"brick={brick_arg}" if brick_arg else ("FAST" if (args.fast and not args.full) else "FULL"))
     )
+    print_bench_timing_report(mode_lbl, gear_timings, dt_total)
     print(f"[DQF BENCH ALL PASS] Mode={mode_lbl} completed cleanly in {dt_total} ms.")
     return 0
 
