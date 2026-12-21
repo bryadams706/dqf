@@ -767,7 +767,8 @@ function makeMinimalDomSandbox(jsonScriptsById) {
   return sandbox;
 }
 
-function runGate5CompiledHtmlBootAudit() {
+function runGate5CompiledHtmlBootAudit(onlyTokOpt) {
+  const onlyTok = String(onlyTokOpt || "").trim().toLowerCase();
   const candidates = [
     path.join(REPO_ROOT, "web", "an01_z2_dsp_datapath.html"),
     path.join(REPO_ROOT, "web", "an02_z2_rollback_physics.html"),
@@ -788,6 +789,7 @@ function runGate5CompiledHtmlBootAudit() {
   for (let i = 0; i < candidates.length; i++) {
     const fp = candidates[i];
     if (!fs.existsSync(fp)) continue;
+    if (onlyTok && path.basename(fp).toLowerCase().indexOf(onlyTok) < 0) continue;
     auditedCount++;
     const base = path.basename(fp);
     const html = fs.readFileSync(fp, "utf8");
@@ -868,14 +870,21 @@ function runGate5CompiledHtmlBootAudit() {
 }
 
 function main() {
+  let onlyTok = "";
+  const argv = process.argv.slice(2);
+  for (let a = 0; a < argv.length; a++) {
+    if (argv[a] === "--only" && argv[a + 1]) onlyTok = argv[++a];
+  }
   const jsFiles = [__filename];
+  const probeFp = path.join(REPO_ROOT, "tools", "probe_brick.js");
+  if (fs.existsSync(probeFp)) jsFiles.push(probeFp);
   walkJsFiles(path.join(REPO_ROOT, "src"), jsFiles);
   walkJsFiles(path.join(RESEARCH_ROOT, "apps"), jsFiles);
 
   const constCount = runGate1ConstantAndLutParity(jsFiles);
   const lookSamples = runGate2StaticHygiene(jsFiles);
   const brickCount = runGate3And4HeadlessFuzz();
-  const htmlCount = runGate5CompiledHtmlBootAudit();
+  const htmlCount = runGate5CompiledHtmlBootAudit(onlyTok);
 
   const dtMs = Date.now() - T0_MS;
   console.log(

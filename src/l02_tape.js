@@ -129,8 +129,12 @@
       return { op: opCode, next: [c, d], note: "P" + opCode + ": Φ_{" + (sNum > 0 ? "+1" : "-1") + "} (d0=" + d0 + ")" };
     }
 
-    // Single reverse step (op, [c, d]) -> { prev: [a, b], s38Ok: boolean }
+    // Single reverse step (op, [c, d]) or SISO bundle ({ op, next }) -> { prev: [a, b], s38Ok: boolean }
     function stepRev(op, pair) {
+      if (op && typeof op === "object" && pair === undefined) {
+        pair = op.next || op.pair;
+        op = op.op;
+      }
       var Z = getZInt();
       if (!Z && typeof pair[0] === "number" && typeof pair[1] === "number") {
         var c53 = pair[0], d53 = pair[1];

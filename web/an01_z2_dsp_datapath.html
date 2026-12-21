@@ -1943,7 +1943,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_z2_alu: install_z2_alu };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/l02_tape.js (20766 B) */
+/* @dqf-brick src/l02_tape.js (20865 B) */
 (function initDqfL02TapeModule(root) {
 "use strict";
 function install_l02_tape(DQF) {
@@ -2058,6 +2058,10 @@ var d = sa.sub(b).add(Z.Z1).shr(1);
 return { op: opCode, next: [c, d], note: "P" + opCode + ": Φ_{" + (sNum > 0 ? "+1" : "-1") + "} (d0=" + d0 + ")" };
 }
 function stepRev(op, pair) {
+if (op && typeof op === "object" && pair === undefined) {
+pair = op.next || op.pair;
+op = op.op;
+}
 var Z = getZInt();
 if (!Z && typeof pair[0] === "number" && typeof pair[1] === "number") {
 var c53 = pair[0], d53 = pair[1];
