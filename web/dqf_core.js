@@ -13940,7 +13940,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_agent_link: install_agent_link };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_lattice.js (215910 B) */
+/* @dqf-brick src/music_lattice.js (216562 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -14868,24 +14868,25 @@ var targetPeak = Math.trunc((INT24_MAX * gBps) / 10000);
 var pkInfo = measureBlockPeak92(mixL, mixR);
 var rawPeak = pkInfo[0], bodyPeak = pkInfo[1];
 if (rawPeak === 0) return { peak: 0, minGain14: 16384, grTenthsDb: 0 };
-var bodyMul = mode === 1 ? 1100 : (mode === 2 ? 1320 : 1580);
-var maxGrMul = mode === 1 ? 1750 : (mode === 2 ? 2350 : 3000);
+var bodyMul = mode === 1 ? 1080 : (mode === 2 ? 1240 : 1460);
+var maxGrMul = mode === 1 ? 1700 : (mode === 2 ? 2150 : 2650);
 var wantGain14 = Math.trunc((Math.trunc((targetPeak * bodyMul) / 1000) * 16384) / bodyPeak);
 var capGain14 = Math.trunc((Math.trunc((targetPeak * maxGrMul) / 1000) * 16384) / rawPeak);
 var floorGain14 = Math.max(1, Math.trunc((targetPeak * 16384) / rawPeak));
 var preGain14 = Math.min(262144, Math.max(floorGain14, Math.min(wantGain14, capGain14)));
-var kneeOnset = Math.trunc((targetPeak * 3) / 4);
-var LOOK = 64;
+var HOLD_SAMPLES = 560; // 11.7 ms peak-hold bridges full 46 Hz Kick half-cycles without inter-cycle harmonic buzz
+var LOOK = 256;         // 5.33 ms (quarter-wave of 46.8 Hz) O(1) convex-hull lookahead prevents Beat-1 kick crest flat-topping
 var dlyL = new Int32Array(LOOK);
 var dlyR = new Int32Array(LOOK);
 var dlyReq = new Int32Array(LOOK);
 for (var k = 0; k < LOOK; k++) dlyReq[k] = 16384;
 var ptr = 0;
-var DQ_CAP = 68;
+var DQ_CAP = 264;
 var dqIdx = new Int32Array(DQ_CAP);
 var dqVal = new Int32Array(DQ_CAP);
 var dqHead = 0, dqTail = 0;
 var gain14 = 16384;
+var holdLeft = 0;
 var minGainSeen = 16384;
 var outPeak = 0;
 var totalSteps = n + LOOK;
@@ -14894,19 +14895,6 @@ var xL = 0, xR = 0, req14 = 16384;
 if (t < n) {
 xL = Math.trunc((mixL[t] * preGain14) / 16384);
 xR = Math.trunc((mixR[t] * preGain14) / 16384);
-if (mode >= 2) {
-var aL = Math.abs(xL), aR = Math.abs(xR);
-if (aL > kneeOnset) {
-var exL = aL - kneeOnset;
-var gluedL = kneeOnset + Math.trunc((exL * targetPeak * 2) / (targetPeak * 2 + exL));
-xL = xL < 0 ? -gluedL : gluedL;
-}
-if (aR > kneeOnset) {
-var exR = aR - kneeOnset;
-var gluedR = kneeOnset + Math.trunc((exR * targetPeak * 2) / (targetPeak * 2 + exR));
-xR = xR < 0 ? -gluedR : gluedR;
-}
-}
 var mag = Math.max(Math.abs(xL), Math.abs(xR));
 req14 = mag > targetPeak ? Math.max(256, Math.trunc((targetPeak * 16384) / mag)) : 16384;
 }
@@ -14918,19 +14906,26 @@ else break;
 dqIdx[dqTail] = t;
 dqVal[dqTail] = req14;
 dqTail = (dqTail + 1) % DQ_CAP;
-while (dqTail !== dqHead && dqIdx[dqHead] <= t - LOOK) {
+var outIdx = t - LOOK;
+while (dqTail !== dqHead && dqIdx[dqHead] < outIdx) {
 dqHead = (dqHead + 1) % DQ_CAP;
 }
-var winMin14 = dqTail !== dqHead ? dqVal[dqHead] : 16384;
-var outIdx = t - LOOK;
+var hasMin = (dqTail !== dqHead);
+var winMin14 = hasMin ? dqVal[dqHead] : 16384;
 var oldL = dlyL[ptr], oldR = dlyR[ptr], oldReq = dlyReq[ptr];
 dlyL[ptr] = xL; dlyR[ptr] = xR; dlyReq[ptr] = req14;
-ptr = (ptr + 1) & 63;
+ptr = (ptr + 1) & 255;
 if (winMin14 < gain14) {
-var stepDn = Math.max(1, Math.trunc((gain14 - winMin14 + 13) / 14));
+var remSamples = hasMin ? Math.max(1, dqIdx[dqHead] - outIdx) : 1;
+var stepDn = Math.max(1, Math.trunc((gain14 - winMin14 + remSamples - 1) / remSamples));
 gain14 = Math.max(winMin14, gain14 - stepDn);
+holdLeft = HOLD_SAMPLES;
+} else if (winMin14 <= gain14 + 32 && gain14 < 16384) {
+holdLeft = HOLD_SAMPLES;
+} else if (holdLeft > 0) {
+holdLeft--;
 } else if (gain14 < 16384) {
-var relShift = mode === 3 ? 10 : 11;
+var relShift = mode === 3 ? 11 : 12;
 var stepUp = Math.max(1, (16384 - gain14) >> relShift);
 gain14 = Math.min(16384, gain14 + stepUp);
 }
@@ -15770,7 +15765,7 @@ var nSamples = Math.trunc((SAMPLE_RATE * durMs) / 1000);
 var pcmL = new Int32Array(nSamples);
 var pcmR = new Int32Array(nSamples);
 var rng = 1513922103;
-var ph24 = 0, ph2_24 = 0, prevNoise = 0, prevHp = 0, bpState = 0, lpState = 0, peak = 0;
+var ph24 = 0, ph2_24 = 0, prevNoise = 0, prevHp = 0, bpState = 0, lpState = 0, beaterLp = 0, peak = 0;
 var mPh = new Int32Array(6);
 var envSnap = 16384, envShell = 16384, envTail = 16384;
 var snapMul = kind === "kick" ? 16180 : 16325;
@@ -15797,19 +15792,22 @@ prevHp = hpQ10;
 var highSvf = whiteQ10 - lpState - ((380 * bpState) >> 10);
 bpState = Math.max(-1536, Math.min(1536, bpState + ((340 * highSvf) >> 10)));
 lpState = Math.max(-1536, Math.min(1536, lpState + ((340 * bpState) >> 10)));
+beaterLp = beaterLp + ((110 * (lpState - beaterLp)) >> 10);
 var eSnap10 = envSnap >> 4;
 var eShell10 = envShell >> 4;
 var eTail10 = envTail >> 4;
 var endFade = Math.min(1024, Math.trunc(((nSamples - i) * 1024) / 192));
 var sigL10 = 0, sigR10 = 0;
 if (kind === "kick") {
-var fHz = 46 + ((190 * eSnap10) >> 10) + ((42 * eShell10) >> 10);
+var kAtk10 = i < 20 ? Math.trunc((i * 1024) / 20) : 1024;
+var fHz = 46 + ((154 * eSnap10) >> 10) + ((38 * eShell10) >> 10);
 ph24 = (ph24 + Math.trunc((fHz * 16777216) / SAMPLE_RATE)) & 16777215;
 var rawSin = sin16384((ph24 >>> 10) & 16383);
-var punchBody = Math.trunc((rawSin * (1024 + ((640 * eSnap10) >> 10))) / (1024 + ((Math.abs(rawSin) * eSnap10) >> 10)));
-var beaterFuzz = (bpState * eSnap10) >> 10;
-var rawKick = ((punchBody * eShell10 * 920) >> 20) + ((beaterFuzz * 440) >> 10);
-sigL10 = Math.max(-1080, Math.min(1080, rawKick));
+var punchBody = Math.trunc((rawSin * (1024 + ((180 * eSnap10) >> 10))) / (1024 + ((((Math.abs(rawSin) * 180) >> 10) * eSnap10) >> 10)));
+var woodKnock = (sin16384((ph24 >>> 9) & 16383) * eSnap10) >> 10;
+var feltThud = (beaterLp * eSnap10) >> 10;
+var rawKick = Math.trunc(((((punchBody * eShell10 * 780) >> 20) + ((woodKnock * 150 + feltThud * 72) >> 10)) * kAtk10) / 1024);
+sigL10 = Math.trunc((rawKick * 1024) / (1024 + Math.max(0, Math.abs(rawKick) - 820)));
 sigR10 = sigL10;
 } else if (kind === "snare" || kind === "ghost") {
 var sHz = 182 + ((54 * eSnap10) >> 10);
@@ -16259,6 +16257,15 @@ var drumKinds9 = ["kick", "snare", "ghost", "hat_c", "hat_o", "ride", "crash", "
 for (var dk = 0; dk < drumKinds9.length; dk++) {
 var dChk = synthDrumVoiceInt24(drumKinds9[dk], 8600);
 if (!dChk.pcmL.length || dChk.peak <= 1000000 || dChk.peak >= INT24_MAX) return false;
+if (drumKinds9[dk] === "kick") {
+if (dChk.pcmL[0] !== 0) return false;
+var maxKickStep = 0;
+for (var ksi = 1; ksi < dChk.pcmL.length; ksi++) {
+var kd = Math.abs(dChk.pcmL[ksi] - dChk.pcmL[ksi - 1]);
+if (kd > maxKickStep) maxKickStep = kd;
+}
+if (maxKickStep > 450000) return false;
+}
 }
 for (var pmChk = 0; pmChk <= 2; pmChk++) {
 var pkTbl = createPickupWaveguide256(0, pmChk);
@@ -18541,8 +18548,8 @@ var duck10 = 1024;
 if (useKickDuck) {
 while (localK + 1 < nKicks && kickStarts[localK + 1] <= absS) localK++;
 var age = absS - kickStarts[localK];
-if (age >= 0 && age < 2048) {
-duck10 = 768 + (age >> 3);
+if (age >= 0 && age < 2304) {
+duck10 = 576 + Math.trunc((age * 448) / 2304);
 }
 }
 var bValL = Math.trunc((bSegQ.pcmL[bk] * bPct) / 100);
