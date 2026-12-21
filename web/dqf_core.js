@@ -14751,7 +14751,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_agent_link: install_agent_link };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_lattice.js (220529 B) */
+/* @dqf-brick src/music_lattice.js (220702 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -16473,12 +16473,13 @@ sigL = Math.trunc((sigL * 780 + bite * 244) / 1024);
 sigR = sigL;
 }
 } else if (waveMode === "pulse25") {
-sigL = (
-sin16384(p14) * 510 +
-sin16384((p14 * 2 + 4096) & 16383) * 360 +
-sin16384((p14 * 3) & 16383) * 170 -
-sin16384((p14 * 5) & 16383) * 102
-) >> 10;
+var c1 = sin16384((p14 + 4096) & 16383);
+var c2 = sin16384(((p14 * 2) + 4096) & 16383);
+var c3 = sin16384(((p14 * 3) + 4096) & 16383);
+var c5 = sin16384(((p14 * 5) + 4096) & 16383);
+var c6 = sin16384(((p14 * 6) + 4096) & 16383);
+var c7 = sin16384(((p14 * 7) + 4096) & 16383);
+sigL = Math.trunc((c1 * 504 + c2 * 356 + c3 * 168 - c5 * 101 - c6 * 119 - c7 * 72) / 1024);
 sigR = sigL;
 } else if (waveMode === "detune_saw") {
 var hs1 = Math.trunc((
@@ -18593,8 +18594,7 @@ var phraseIdxNum = phrases.length;
 for (var stI = 0; stI < orderedStates.length; stI++) {
 if (curPulse >= mvtEndTarget) break;
 var stObj = orderedStates[stI];
-var pw = mOps.gatePulseWeight(stObj.op, useLrad);
-if (curPulse + pw > mvtEndTarget) pw = Math.max(1, mvtEndTarget - curPulse);
+var pw = Math.min(mOps.gatePulseWeight(stObj.op, useLrad), mvtEndTarget - curPulse);
 var isLastInPhrase = (stI === orderedStates.length - 1) || (curPulse + pw >= mvtEndTarget);
 events.push({
 kind: "lead",
