@@ -600,11 +600,13 @@ async function verifySinglePage(cdp, htmlPath) {
         "const dspBrickOk = Boolean(window.DQF && window.DQF.bricks && window.DQF.bricks['dqf.dsp_filter'] && window.DQF.bricks['dqf.dsp_filter'].verify());" +
         "const distBrickOk = Boolean(window.DQF && window.DQF.bricks && window.DQF.bricks['dqf.distortion_cartridge'] && window.DQF.bricks['dqf.distortion_cartridge'].verify());" +
         "const fxBrickOk = Boolean(window.DQF && window.DQF.bricks && window.DQF.bricks['dqf.fx_rack'] && window.DQF.bricks['dqf.fx_rack'].verify());" +
-        "const hasSvtOpt = Boolean(document.getElementById('selGuitarPickup') && document.querySelector('#selWave option[value=\"bass_svt\"]') && document.querySelector('#selWave option[value=\"wah\"]') && document.querySelector('#selWave option[value=\"piano_grand\"]') && document.querySelector('#selWave option[value=\"ep_rhodes\"]') && document.querySelector('#selWave option[value=\"dqf_dist\"]'));" +
+        "const hasSvtOpt = Boolean(document.getElementById('selGuitarPickup') && document.getElementById('selLeadArtic') && document.getElementById('selLeadArtic').value === 'head_on' && document.querySelector('#selDistDrive option[value=\"6\"]') && document.querySelector('#selDistDrive option[value=\"7\"]') && document.querySelector('#selWave option[value=\"bass_svt\"]') && document.querySelector('#selWave option[value=\"wah\"]') && document.querySelector('#selWave option[value=\"piano_grand\"]') && document.querySelector('#selWave option[value=\"ep_rhodes\"]') && document.querySelector('#selWave option[value=\"dqf_dist\"]'));" +
+        "const drvSel = document.getElementById('selDistDrive');" +
+        "if (drvSel) { drvSel.value = '7'; drvSel.dispatchEvent(new Event('change')); }" +
         "const dxInp = document.getElementById('inpDistPatchHex');" +
         "const dxOrig = dxInp ? dxInp.value : '';" +
         "if (dxInp && dxOrig.length === 11) { const bFlip = (parseInt(dxOrig.slice(3, 5), 16) ^ 2).toString(16).toUpperCase().padStart(2, '0'); dxInp.value = 'DX1' + bFlip + dxOrig.slice(5); document.getElementById('btnLoadDistPatch').click(); }" +
-        "const dxHealedOk = Boolean(dxInp && dxOrig.indexOf('DX1') === 0 && dxInp.value === dxOrig);" +
+        "const dxHealedOk = Boolean(dxInp && dxOrig.indexOf('DX1') === 0 && dxInp.value === dxOrig && drvSel && drvSel.value === '7');" +
         "const fxInp = document.getElementById('inpFxPatchHex');" +
         "const fxOrig = fxInp ? fxInp.value : '';" +
         "if (fxInp && fxOrig.length === 11) { const fFlip = (parseInt(fxOrig.slice(3, 5), 16) ^ 4).toString(16).toUpperCase().padStart(2, '0'); fxInp.value = 'FX1' + fFlip + fxOrig.slice(5); document.getElementById('btnLoadFxPatch').click(); }" +
