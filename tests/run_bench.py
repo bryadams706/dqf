@@ -31,7 +31,8 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 # Direct downstream SISO dependency map for incremental `--changed` verification
 SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
     "siso_bus.js": ("z2", "l02", "wire_ecc", "domain_skin", "host.", "ui.lens"),
-    "host_bridge.js": ("host.",),
+    "host_bridge.js": ("host.", "sfx_cartridge", "ambient_loop"),
+    "audio_sfx.js": ("sfx_cartridge", "ambient_loop"),
     "ui_lens.js": ("ui.lens",),
     "z2_alu.js": ("z2", "l02", "s20_damper", "lattice", "problem_solver"),
     "prng_weyl.js": ("prng_weyl", "bare_prose"),

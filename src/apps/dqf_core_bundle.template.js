@@ -6,6 +6,7 @@
  * ============================================================================ */
 /* @dqf-import src/siso_bus.js */
 /* @dqf-import src/host_bridge.js */
+/* @dqf-import src/audio_sfx.js */
 /* @dqf-import src/ui_lens.js */
 /* @dqf-import src/z2_alu.js */
 /* @dqf-import src/prng_weyl.js */
