@@ -14928,7 +14928,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_agent_link: install_agent_link };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_lattice.js (300958 B) */
+/* @dqf-brick src/music_lattice.js (305787 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -15385,17 +15385,42 @@ stObj.muffHpLpR += ((acIn - stObj.muffHpLpR) * 204) >> 10;
 var hpR = acIn - stObj.muffHpLpR;
 return Math.trunc((stObj.muffLpR * lowW + hpR * hiW + acIn * midRestore) / 1024);
 }
+function shapeWarmTriodeV1Q10(uIn) {
+var u = Math.trunc(uIn || 0);
+if (u === 0) return 0;
+var y = u >= 0
+? Math.trunc((u * 1360) / (850 + u))
+: Math.trunc((u * 1120) / (700 - u));
+return cleanZero(y);
+}
+function shapeColdClipper39kQ10(uIn) {
+var u = Math.trunc(uIn || 0);
+if (u === 0) return 0;
+var y = u >= 0
+? Math.trunc((u * 1520) / (950 + u))
+: Math.trunc((u * 880) / (550 - u));
+return cleanZero(y);
+}
+function stepPushPullPowerAmpQ10(acIn, ppDriveQ10, bPlusQ10) {
+var x = Math.trunc(acIn || 0);
+if (x === 0) return 0;
+var rail = Math.max(680, Math.min(1024, Math.trunc(bPlusQ10 || 1024)));
+var u = Math.trunc((x * Math.max(1024, ppDriveQ10 || 1220)) / 1024);
+var ceilQ10 = (1420 * rail) >> 10;
+var kneeQ10 = Math.max(256, (880 * rail) >> 10);
+return cleanZero(Math.trunc((u * ceilQ10) / (kneeQ10 + Math.abs(u))));
+}
 var DIST_DRIVE_GEARS_8 = [1400, 2100, 3200, 4800, 7200, 10800, 16000, 23500];
 var DIST_OUT_TRIM_8 = [940, 900, 860, 820, 760, 700, 660, 630];
 var DIST_MID_FQ10_4 = [0, 72, 102, 138];
 var DIST_WG_DAMP_4 = [9948, 9962, 9972, 9980];
 var DISTORTION_PRESETS_6 = [
-{ id: "chebyshev_sing", title: "Chebyshev T2+T3 JI Singing Lead",  topology: 2, driveIdx: 5, midFocus: 2, cabBody: 3, sustainComp: 2 },
-{ id: "silver_tube",    title: "(-1,1) Silver Class-A Tube",       topology: 1, driveIdx: 3, midFocus: 1, cabBody: 2, sustainComp: 1 },
-{ id: "pell_oct_fuzz",  title: "Pell Full-Wave Octave Fuzz",       topology: 3, driveIdx: 6, midFocus: 2, cabBody: 3, sustainComp: 3 },
-{ id: "siamese_lead",   title: "Siamese Op-Amp Big-Muff Wall",     topology: 4, driveIdx: 7, midFocus: 1, cabBody: 1, sustainComp: 3 },
-{ id: "tight_modern",   title: "Seattle DS-1 / Rat Grunge Snarl",  topology: 5, driveIdx: 6, midFocus: 3, cabBody: 1, sustainComp: 2 },
-{ id: "bypass_native",  title: "Bypass (Genre / Synth Native)",    topology: 0, driveIdx: 2, midFocus: 0, cabBody: 1, sustainComp: 0 }
+{ id: "chebyshev_sing", title: "JCM800 39k Cold-Clipper Singing Lead", topology: 2, driveIdx: 5, midFocus: 2, cabBody: 3, sustainComp: 2 },
+{ id: "silver_tube",    title: "(-1,1) Class-A Tube + EL34 B+ Sag",    topology: 1, driveIdx: 3, midFocus: 1, cabBody: 2, sustainComp: 1 },
+{ id: "pell_oct_fuzz",  title: "Pell Full-Wave Octave Fuzz",           topology: 3, driveIdx: 6, midFocus: 2, cabBody: 3, sustainComp: 3 },
+{ id: "siamese_lead",   title: "Siamese Op-Amp Big-Muff Wall",         topology: 4, driveIdx: 7, midFocus: 1, cabBody: 1, sustainComp: 3 },
+{ id: "tight_modern",   title: "Seattle DS-1 / Rat Grunge Snarl",      topology: 5, driveIdx: 6, midFocus: 3, cabBody: 1, sustainComp: 2 },
+{ id: "bypass_native",  title: "Bypass (Genre / Synth Native)",        topology: 0, driveIdx: 2, midFocus: 0, cabBody: 1, sustainComp: 0 }
 ];
 var distortionCartridgeBrick = DQF.defineBrick({
 id: "dqf.distortion_cartridge",
@@ -15479,42 +15504,67 @@ if (healedBit < 0) throw new Error("dqf.distortion_cartridge: unrecoverable >1-b
 var wOk = (buf[0] << 8) | buf[1];
 return { code: wOk, spec: decodeDist13(wOk), healedBit: healedBit, hex: packPatchHex(wOk) };
 }
-function shapeNonlinearQ10(xIn, topo, driveQ10) {
-var x = Math.trunc(xIn || 0);
-if (x === 0 || topo === 0) return x;
-if (topo === 4) return shapeOpAmpMuff3StageQ10(x, driveQ10);
-if (topo === 5) return shapeSeattleGrungeAsymQ10(x, driveQ10);
-var u = Math.trunc((x * driveQ10) / 1024);
-if (driveQ10 >= 7200) {
-var v1Drv = Math.trunc(driveQ10 / 3);
-var uPre = Math.trunc((x * v1Drv) / 1024);
-var asym = Math.trunc((uPre * Math.abs(uPre)) / 16384);
-var u1 = uPre + Math.max(-220, Math.min(220, asym));
-var v1Out = Math.trunc((u1 * 1560) / (760 + Math.abs(u1)));
-var stage2Gain = 2600 + Math.trunc((driveQ10 - 7200) / 8);
-u = Math.trunc((v1Out * stage2Gain) / 1024);
-}
+function shapeStage2PreampQ10(uIn, topo) {
+var u = Math.trunc(uIn || 0);
+if (u === 0 || topo === 0) return u;
 if (topo === 1) {
-var ub = u + 170;
-var sat = Math.trunc((ub * 1480) / (960 + Math.abs(ub))) - 222;
-return Math.max(-1450, Math.min(1450, sat));
+var w1 = shapeWarmTriodeV1Q10(u);
+var cc1 = shapeColdClipper39kQ10(u);
+return Math.max(-1450, Math.min(1450, Math.trunc((w1 * 640 + cc1 * 384) / 1024)));
 }
 if (topo === 2) {
+var cc2 = shapeColdClipper39kQ10(u);
 var z = Math.trunc((u * 1024) / (900 + Math.abs(u)));
 var z2 = Math.trunc((z * z) / 1024);
 var z3 = Math.trunc((z2 * z) / 1024);
 var cubicT3 = (3 * z - z3) >> 1;
 var evenT2 = z2 >> 1;
-return Math.max(-1450, Math.min(1450, Math.trunc((cubicT3 * 1080 + evenT2 * 560) / 1024)));
+var cheb = Math.trunc((cubicT3 * 1040 + evenT2 * 520) / 1024);
+return Math.max(-1460, Math.min(1460, Math.trunc((cc2 * 580 + cheb * 484) / 1024)));
 }
 var zp = Math.trunc((u * 1024) / (760 + Math.abs(u)));
 var rect = Math.abs(zp) * 2;
-var core = Math.trunc((u * 1120) / (980 + Math.abs(u)));
-return Math.max(-1650, Math.min(1650, Math.trunc((rect * 860 + core * 680) / 1024)));
+var core = shapeColdClipper39kQ10(u);
+return Math.max(-1650, Math.min(1650, Math.trunc((rect * 840 + core * 680) / 1024)));
+}
+function shapeNonlinearQ10(xIn, topo, driveQ10) {
+var x = Math.trunc(xIn || 0);
+if (x === 0 || topo === 0) return x;
+if (topo === 4) return shapeOpAmpMuff3StageQ10(x, driveQ10);
+if (topo === 5) return shapeSeattleGrungeAsymQ10(x, driveQ10);
+var v1Drv = Math.max(900, Math.trunc((driveQ10 * 410) / 1024));
+var v1Out = shapeWarmTriodeV1Q10(Math.trunc((x * v1Drv) / 1024));
+var v2Gain = 1320 + Math.trunc(driveQ10 / 7);
+var u2 = Math.trunc((v1Out * v2Gain) / 1024);
+return shapeStage2PreampQ10(u2, topo);
+}
+function stepOversampledTubeSampleQ10(sampleIn, isRight, stRig, topo, drvQ10, negBias) {
+if (topo === 4 || topo === 5) {
+var baseP = negBias !== 0 ? shapeNonlinearQ10(negBias, topo, drvQ10) : 0;
+return shapeNonlinearQ10(sampleIn + negBias, topo, drvQ10) - baseP;
+}
+var v1Drv = topo === 1
+? Math.max(820, Math.trunc((drvQ10 * 390) / 1024))
+: Math.max(1050, Math.trunc((drvQ10 * 430) / 1024));
+var v1Out = shapeWarmTriodeV1Q10(Math.trunc((sampleIn * v1Drv) / 1024));
+var gsOut = 0;
+if (!isRight) {
+stRig.gsLpL += ((v1Out - stRig.gsLpL) * 220) >> 10;
+gsOut = stRig.gsLpL;
+} else {
+stRig.gsLpR += ((v1Out - stRig.gsLpR) * 220) >> 10;
+gsOut = stRig.gsLpR;
+}
+var v2Gain = (topo === 1 ? 1160 : 1380) + Math.trunc(drvQ10 / 7);
+var u2 = Math.trunc((gsOut * v2Gain) / 1024);
+var baseT = negBias !== 0 ? shapeStage2PreampQ10(negBias, topo) : 0;
+return shapeStage2PreampQ10(u2 + negBias, topo) - baseT;
 }
 function createRigState() {
 return {
 preLpL: 0, preLpR: 0,
+gsLpL: 0, gsLpR: 0,
+bPlusQ16: 65536, bPlusQ10: 1024,
 midSvfL: { bp: 0, lp: 0, hp: 0 }, midSvfR: { bp: 0, lp: 0, hp: 0 },
 env10: 0, gridBias10: 0, prevInL: 0, prevInR: 0,
 prevY0L: 0, prevY1L: 0, prevY0R: 0, prevY1R: 0,
@@ -15563,16 +15613,15 @@ fR = Math.trunc((fR * liftQ10) / 1024);
 }
 var gL = fL + ((fL - stRig.preLpL) >> 3);
 var gR = fR + ((fR - stRig.preLpR) >> 3);
-var dynBias = (stRig.gridBias10 * 360) >> 10;
+var negBias = -((stRig.gridBias10 * 310) >> 10);
 var drvQ10 = DIST_DRIVE_GEARS_8[cfg.driveIdx] || 2700;
 var m0L = (stRig.prevInL + gL) >> 1, m1L = gL;
 var m0R = (stRig.prevInR + gR) >> 1, m1R = gR;
 stRig.prevInL = gL; stRig.prevInR = gR;
-var baseShift = dynBias > 0 ? shapeNonlinearQ10(dynBias, cfg.topology, drvQ10) : 0;
-var y0L = shapeNonlinearQ10(m0L + dynBias, cfg.topology, drvQ10) - baseShift;
-var y1L = shapeNonlinearQ10(m1L + dynBias, cfg.topology, drvQ10) - baseShift;
-var y0R = shapeNonlinearQ10(m0R + dynBias, cfg.topology, drvQ10) - baseShift;
-var y1R = shapeNonlinearQ10(m1R + dynBias, cfg.topology, drvQ10) - baseShift;
+var y0L = stepOversampledTubeSampleQ10(m0L, false, stRig, cfg.topology, drvQ10, negBias);
+var y1L = stepOversampledTubeSampleQ10(m1L, false, stRig, cfg.topology, drvQ10, negBias);
+var y0R = stepOversampledTubeSampleQ10(m0R, true, stRig, cfg.topology, drvQ10, negBias);
+var y1R = stepOversampledTubeSampleQ10(m1R, true, stRig, cfg.topology, drvQ10, negBias);
 var decL = Math.trunc((5858 * y1L + 2426 * y0L + 1005 * stRig.prevY1L + 711 * stRig.prevY0L) / 10000);
 var decR = Math.trunc((5858 * y1R + 2426 * y0R + 1005 * stRig.prevY1R + 711 * stRig.prevY0R) / 10000);
 stRig.prevY0L = y0L; stRig.prevY1L = y1L;
@@ -15585,6 +15634,24 @@ if (isMuffWall) {
 acL = stepBigMuffToneStackQ10(acL, stRig, false, cfg.midFocus);
 acR = stepBigMuffToneStackQ10(acR, stRig, true, cfg.midFocus);
 }
+var pwrDraw = Math.max(Math.abs(acL), Math.abs(acR));
+var wantBPlus10 = 1024;
+if (cfg.sustainComp > 0 && pwrDraw > 280) {
+wantBPlus10 = Math.max(714, 1024 - Math.trunc(((pwrDraw - 280) * (102 * cfg.sustainComp)) / 1024));
+}
+var wantBPlus16 = wantBPlus10 << 6;
+if (wantBPlus16 < stRig.bPlusQ16) {
+stRig.bPlusQ16 = Math.max(45696, stRig.bPlusQ16 - Math.max(1, (stRig.bPlusQ16 - wantBPlus16) >> 9));
+} else if (stRig.bPlusQ16 < 65536) {
+stRig.bPlusQ16 = Math.min(65536, stRig.bPlusQ16 + Math.max(1, (wantBPlus16 - stRig.bPlusQ16) >> 11));
+}
+stRig.bPlusQ10 = stRig.bPlusQ16 >> 6;
+var ppDrive = (isMuffWall || isGrungeRat) ? (1080 + cfg.driveIdx * 28) : (1120 + cfg.driveIdx * 52);
+acL = stepPushPullPowerAmpQ10(acL, ppDrive, stRig.bPlusQ10);
+acR = stepPushPullPowerAmpQ10(acR, ppDrive, stRig.bPlusQ10);
+var pwrKnee = Math.max(256, (880 * stRig.bPlusQ10) >> 10);
+var pwrPeak = Math.max(Math.abs(acL), Math.abs(acR));
+var nfbRelease10 = Math.min(1024, Math.trunc((pwrPeak * 1024) / (pwrKnee + pwrPeak)));
 var thHiL = acL - stRig.thLpL - ((420 * stRig.thBpL) >> 10);
 stRig.thBpL += (16 * thHiL) >> 10; stRig.thLpL += (16 * stRig.thBpL) >> 10;
 var thHiR = acR - stRig.thLpR - ((420 * stRig.thBpR) >> 10);
@@ -15595,8 +15662,10 @@ stRig.prBpL += (prFreq * prHiL) >> 10; stRig.prLpL += (prFreq * stRig.prBpL) >> 
 var prHiR = acR - stRig.prLpR - ((660 * stRig.prBpR) >> 10);
 stRig.prBpR += (prFreq * prHiR) >> 10; stRig.prLpR += (prFreq * stRig.prBpR) >> 10;
 var cabCut = cfg.cabBody === 0 ? 480 : (isMuffWall ? 425 : 395);
-var prGain = isGrungeRat ? 390 : (isMuffWall ? 250 : 260);
-var thGainD = isMuffWall ? 470 : 410;
+var basePrGain = isGrungeRat ? 370 : (isMuffWall ? 235 : 225);
+var baseThGain = isMuffWall ? 440 : 365;
+var prGain = basePrGain + ((((basePrGain * nfbRelease10) >> 10) * 280) >> 10);
+var thGainD = baseThGain + ((((baseThGain * nfbRelease10) >> 10) * 320) >> 10);
 var cabInL = acL + ((stRig.thBpL * thGainD + stRig.prBpL * prGain) >> 10);
 var cabInR = acR + ((stRig.thBpR * thGainD + stRig.prBpR * prGain) >> 10);
 stRig.cone1L += ((cabInL - stRig.cone1L) * cabCut) >> 10;
@@ -15696,19 +15765,23 @@ for (var gi = 0; gi < gearChecks.length; gi++) {
 var rig = createRigState();
 var cfgT = { topology: tp, driveIdx: gearChecks[gi], midFocus: 2, cabBody: 3, sustainComp: 2 };
 var zPair = stepStereoQ10(rig, 0, 0, cfgT);
-if (zPair[0] !== 0 || zPair[1] !== 0 || rig.gridBias10 !== 0) return false;
+if (zPair[0] !== 0 || zPair[1] !== 0 || rig.gridBias10 !== 0 || rig.bPlusQ10 !== 1024) return false;
 for (var n = 0; n < 256; n++) {
 var ex = ((n & 15) < 8) ? 720 : -720;
 var outP = stepStereoQ10(rig, ex, -ex, cfgT);
 if (Math.abs(outP[0]) > 1800 || Math.abs(outP[1]) > 1800) return false;
 }
-if (rig.gridBias10 <= 0) return false;
+if (rig.gridBias10 <= 0 || rig.bPlusQ10 >= 1024) return false;
+var saggedRail = rig.bPlusQ10;
 for (var bl = 0; bl < 3072; bl++) {
 stepStereoQ10(rig, 0, 0, cfgT);
 }
-if (rig.gridBias10 !== 0) return false;
+if (rig.gridBias10 !== 0 || rig.bPlusQ10 <= saggedRail) return false;
 }
 }
+if (shapeColdClipper39kQ10(0) !== 0) return false;
+if (Math.abs(shapeColdClipper39kQ10(16) + shapeColdClipper39kQ10(-16)) > 1) return false;
+if (shapeColdClipper39kQ10(1600) <= Math.abs(shapeColdClipper39kQ10(-1600)) + 200) return false;
 return true;
 }
 };
@@ -17542,6 +17615,7 @@ var pickSnap14 = 16384;
 var wahEnv14 = 16384;
 var normDiv = nV <= 1 ? 1024 : (nV === 2 ? 1448 : (nV === 3 ? 1774 : 2048));
 var preLpL = 0, preLpR = 0, preLpC = 0, dcAccL = 0, dcAccR = 0, dcAccC = 0;
+var tubeBPlusQ16 = 65536;
 var muffState = { muffLpL: 0, muffHpLpL: 0, muffLpR: 0, muffHpLpR: 0 };
 var wahSvfL = { bp: 0, lp: 0, hp: 0 }, wahSvfR = { bp: 0, lp: 0, hp: 0 };
 var thBpL = 0, thLpL = 0, thBpR = 0, thLpR = 0;
@@ -17580,11 +17654,11 @@ envQ10 = Math.trunc((linP * linP) / 1024);
 envQ10 = Math.trunc(((nSamples - i) * 1024) / Math.max(1, nSamples - relStart));
 }
 var pickQ10 = 0;
-if ((isHighGain || isBass) && pickSnap14 > 64) {
+if ((isHighGain || isTube || isBass) && pickSnap14 > 64) {
 rngPick = prngPort.stepFwd(rngPick);
 var mixedPickV = prngOps.mixU32(rngPick);
 pickQ10 = (((mixedPickV & 1023) - 512) * (pickSnap14 >> 4)) >> 10;
-var snapMulV = isBass ? 15600 : 16260;
+var snapMulV = isBass ? 15600 : (isTube ? 15880 : 16260);
 pickSnap14 = (pickSnap14 * snapMulV) >> 14;
 }
 var effPickQ10 = pickQ10;
@@ -17825,27 +17899,51 @@ avgR = Math.abs(wRawR) > 940 ? Math.trunc((wRawR * 1130) / (300 + Math.abs(wRawR
 avgL = Math.trunc((cone2L * 820) / 1024);
 avgR = Math.trunc((cone2R * 820) / 1024);
 }
-} else if (isTube || isBass) {
-var drvB = isBass ? 1320 : 1750;
-var inBL = avgL + ((effPickQ10 * (isBass ? 96 : 140)) >> 10);
-var inBR = avgR + ((effPickQ10 * (isBass ? 96 : 140)) >> 10);
-var satL = Math.trunc((inBL * drvB) / (1024 + Math.abs(inBL)));
-var satR = Math.trunc((inBR * drvB) / (1024 + Math.abs(inBR)));
-var cabCutB = isBass ? 185 : 460;
-cone1L += ((satL - cone1L) * cabCutB) >> 10;
-cone1R += ((satR - cone1R) * cabCutB) >> 10;
-if (isBass) {
-cone2L += ((cone1L - cone2L) * cabCutB) >> 10;
-cone2R += ((cone1R - cone2R) * cabCutB) >> 10;
+} else if (isTube) {
+preLpL += (avgL - preLpL) >> 5;
+preLpR += (avgR - preLpR) >> 5;
+var tInL = avgL - ((preLpL * 420) >> 10) + ((effPickQ10 * 115) >> 10);
+var tInR = avgR - ((preLpR * 420) >> 10) - ((effPickQ10 * 95) >> 10);
+var ccTL = shapeColdClipper39kQ10(Math.trunc((tInL * 1580) / 1024));
+var ccTR = shapeColdClipper39kQ10(Math.trunc((tInR * 1580) / 1024));
+var dcTL = dspOps.stepDcBlockQ18(ccTL, dcAccL);
+var dcTR = dspOps.stepDcBlockQ18(ccTR, dcAccR);
+dcAccL = dcTL[1]; dcAccR = dcTR[1];
+var pwrDrawT = Math.max(Math.abs(dcTL[0]), Math.abs(dcTR[0]));
+var wantRailT16 = (pwrDrawT > 260 ? Math.max(750, 1024 - Math.trunc(((pwrDrawT - 260) * 190) / 1024)) : 1024) << 6;
+if (wantRailT16 < tubeBPlusQ16) {
+tubeBPlusQ16 = Math.max(48000, tubeBPlusQ16 - Math.max(1, (tubeBPlusQ16 - wantRailT16) >> 9));
+} else if (tubeBPlusQ16 < 65536) {
+tubeBPlusQ16 = Math.min(65536, tubeBPlusQ16 + Math.max(1, (wantRailT16 - tubeBPlusQ16) >> 11));
+}
+var ppTL = stepPushPullPowerAmpQ10(dcTL[0], 1160, tubeBPlusQ16 >> 6);
+var ppTR = stepPushPullPowerAmpQ10(dcTR[0], 1160, tubeBPlusQ16 >> 6);
+var thHiTL = ppTL - thLpL - ((440 * thBpL) >> 10);
+thBpL += (15 * thHiTL) >> 10; thLpL += (15 * thBpL) >> 10;
+var thHiTR = ppTR - thLpR - ((440 * thBpR) >> 10);
+thBpR += (15 * thHiTR) >> 10; thLpR += (15 * thBpR) >> 10;
+var cabTL = ppTL + ((thBpL * 320) >> 10);
+var cabTR = ppTR + ((thBpR * 320) >> 10);
+cone1L += ((cabTL - cone1L) * 440) >> 10;
+cone2L += ((cone1L - cone2L) * 460) >> 10;
+cone1R += ((cabTR - cone1R) * 440) >> 10;
+cone2R += ((cone1R - cone2R) * 460) >> 10;
+avgL = Math.trunc((cone2L * 860) / 1024);
+avgR = Math.trunc((cone2R * 860) / 1024);
+} else if (isBass) {
+var inBL = avgL + ((effPickQ10 * 96) >> 10);
+var inBR = avgR + ((effPickQ10 * 96) >> 10);
+var satL = Math.trunc((inBL * 1320) / (1024 + Math.abs(inBL)));
+var satR = Math.trunc((inBR * 1320) / (1024 + Math.abs(inBR)));
+cone1L += ((satL - cone1L) * 185) >> 10;
+cone1R += ((satR - cone1R) * 185) >> 10;
+cone2L += ((cone1L - cone2L) * 185) >> 10;
+cone2R += ((cone1R - cone2R) * 185) >> 10;
 var dcBL = dspOps.stepDcBlockQ18(cone2L, dcAccL);
 var dcBR = dspOps.stepDcBlockQ18(cone2R, dcAccR);
 dcAccL = dcBL[1]; dcAccR = dcBR[1];
 avgL = Math.trunc((dcBL[0] * 1060) / 1024);
 avgR = Math.trunc((dcBR[0] * 1060) / 1024);
-} else {
-avgL = cone1L;
-avgR = cone1R;
-}
 } else if (isWg || waveMode === "fir8") {
 var mono20 = Math.max(-20, Math.min(20, Math.trunc((avgL + avgR) / 88)));
 var old20 = firRing[firPtr];
