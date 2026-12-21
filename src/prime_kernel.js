@@ -1030,7 +1030,8 @@
       doc: {
         summary: "Stateless 0x00..0x56 special-form prime wire framer (L05 Pell, Solinas BLS75, Pocklington/Lucas/Proth, 56/56 Chiral16 heal).",
         in: "{ kVal, nExp } or 0x00..0x56 prime candidate descriptor",
-        out: "Chiral16-sealed hex wire descriptor with deterministic primality certificate & 1-bit repair"
+        out: "Chiral16-sealed hex wire descriptor with deterministic primality certificate & 1-bit repair",
+        guards: ["Keep sieve wheels <= 94,906,265 before WasmALU limb promotion and preserve 56/56 single-bit Chiral16 repair across 0x00..0x56."]
       },
       datum: function () { return [0, 0]; },
       create: function () {

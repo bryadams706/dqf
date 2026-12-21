@@ -985,7 +985,8 @@
       doc: {
         summary: "Reversible multi-agent turn stepper with causal prevTag16 chaining, Tick-3 breaker & zero-snapshot S20 rollback.",
         in: "{ state, tokens, amp, addGateMask, commitDatum }",
-        out: "{ state, receipt } causal agent turn bundle (stepRev rewinds hop & S20 DC register bit-for-bit)"
+        out: "{ state, receipt } causal agent turn bundle (stepRev rewinds hop & S20 DC register bit-for-bit)",
+        guards: ["Trip Tick-3 (135 deg) breaker after > 3 unanchored hops without commitDatum and restore exact prevTag16 + S20 DC on stepRev."]
       },
       datum: datumState,
       stepFwd: stepTurnFwd,
@@ -999,7 +1000,8 @@
       doc: {
         summary: "Isolated 0xDB Duplex Inter-Agent wire codec with temporal/negation sub-role recovery, 1-bit heal & ZLQ-12 packets.",
         in: "15-opcode causal agent turn descriptor (uncapped >64-opcode multi-segment)",
-        out: "0xDB Chiral16 hex segment frame(s) & zero-letter ZLQ-12 causal packet"
+        out: "0xDB Chiral16 hex segment frame(s) & zero-letter ZLQ-12 causal packet",
+        guards: ["Use \\x22/\\x27 inside regexes (CLASS-03), preserve >64-op multi-segment reassembly, and keep 0 [A-Za-z] in ZLQ-12 causal packets."]
       },
       HDR_AGENT_DB: HDR_AGENT_DB,
       INT24_PRELOAD_CAP: INT24_PRELOAD_CAP,

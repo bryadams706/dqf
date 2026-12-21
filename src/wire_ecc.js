@@ -281,7 +281,8 @@
       doc: {
         summary: "Self-healing 48-bit 0xR5 FermatECC16 wire framer (radix5 <=13 hops, direct15, 4-quadrant signed_gap).",
         in: "[a, b] integer pair in Z[sqrt(2)]",
-        out: "'0xR5XXXXXXXXXXXX' 48-bit hex frame with O(1) 48/48 single-bit fault repair"
+        out: "'0xR5XXXXXXXXXXXX' 48-bit hex frame with O(1) 48/48 single-bit fault repair",
+        guards: ["Preserve 48/48 single-bit FermatECC16 syndrome repair across radix5, direct15, and 4-quadrant signed_gap sub-modes."]
       },
       L02_DIRECT_OFFSET: L02_DIRECT_OFFSET,
       DIRECT15_MAX_A: DIRECT15_MAX_A,
@@ -1772,7 +1773,11 @@
       doc: {
         summary: "5-rail Rosetta wire codec (0xD8-K, 0xD8-B, 0xD8, 0xD7, 0xD6), 1-bit Chiral16 healer & ZLQ-12 packet linter.",
         in: "source text string (bilingual LZ62, kinematic noun-verb, or bare prose)",
-        out: "self-healing 0xD6..0xD8 hex wire & zero-letter ZLQ-12 symbolic packet"
+        out: "self-healing 0xD6..0xD8 hex wire & zero-letter ZLQ-12 symbolic packet",
+        guards: [
+          "Preserve stateless wire compatibility across 0xD6..0xD8-B and 100% single-bit Chiral16 self-healing.",
+          "Forbid [A-Za-z] letters inside pure ZLQ-12 [ ... ] packets and never strip *, ~, _, \\, |, %, or >>."
+        ]
       },
       ROS_PRIMITIVES: ROS_PRIMITIVES,
       bytesToHex: bytesToHex,

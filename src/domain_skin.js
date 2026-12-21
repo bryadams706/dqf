@@ -468,7 +468,8 @@
       doc: {
         summary: "644-coordinate bijective 7-skin audience vocabulary translator (simple, mech, ece, cs, chem, nt, rosetta).",
         in: "{ skin, op, subRole } or canonical data-dqf-term identifier",
-        out: "target-discipline terminology label (with allowedSkins front-door lock)"
+        out: "target-discipline terminology label (with allowedSkins front-door lock)",
+        guards: ["Keep all 7 skins bijectively collision-free across 15 opcodes + 68 sub-roles and lock outward AN-01..03 front doors to single-discipline allowedSkins."]
       },
       SKIN_ORDER: SKIN_ORDER,
       SKIN_META: SKIN_META,

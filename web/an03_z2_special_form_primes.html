@@ -738,7 +738,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
 
   <!-- MODULAR SISO BRICK IMPORTS (Compiled by tools/build_standalone.py) -->
   <script>
-/* @dqf-brick src/siso_bus.js (27362 B) */
+/* @dqf-brick src/siso_bus.js (27577 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -1042,7 +1042,8 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
         doc: {
           summary: "Composite SISO codec pipeline (" + stageNames.join(" -> ") + ").",
           in: firstDoc.in || "stage_0 input",
-          out: lastDoc.out || "final wire output"
+          out: lastDoc.out || "final wire output",
+          guards: ["Verify bijective stage-by-stage decode(encode(x)) === x across all composed stages."]
         },
         stages: stages.slice(),
         encode: encode,
@@ -1081,7 +1082,8 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
         doc: {
           summary: "Guarded Tick-3 (135 deg) SISO stepper chain (" + portIds.join(" -> ") + ").",
           in: stages[0].doc.in || "seed state",
-          out: "{ state, receipt } reversible bundle"
+          out: "{ state, receipt } reversible bundle",
+          guards: ["Enforce Tick-3 (135 deg) <= 3 unanchored hops unless commitAnchor is explicitly set."]
         },
         stages: stages.slice(),
         datum: stages[0].datum,
@@ -1463,7 +1465,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
     module.exports = { install_siso_bus: install_siso_bus, createDQF: createDQF };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/z2_alu.js (10979 B) */
+/* @dqf-brick src/z2_alu.js (11087 B) */
 (function initDqfZ2AluModule(root) {
 "use strict";
 function install_z2_alu(DQF) {
@@ -1782,7 +1784,10 @@ requires: ["z2.p0_quadrature"],
 doc: {
 summary: "Bijective fundamental Pell / silver-unit Z[sqrt(2)] multiplier (*(-1,1) <-> *(1,1)).",
 in: "[a, b] integer pair in Z[sqrt(2)]",
-out: "[2*b - a, a - b] inverse unit product (decode -> [a + 2*b, a + b])"
+out: "[2*b - a, a - b] inverse unit product (decode -> [a + 2*b, a + b])",
+guards: [
+"Exact norm-inverting Pell unit N(-1,1) === -1: decode(encode([a,b])) === [a,b] with 0 drift."
+]
 },
 datum: function () { return [0, 0]; },
 create: function () {
@@ -1810,7 +1815,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_z2_alu: install_z2_alu };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/prng_weyl.js (8668 B) */
+/* @dqf-brick src/prng_weyl.js (8801 B) */
 (function initDqfPrngWeylModule(root) {
 "use strict";
 function install_prng_weyl(DQF) {
@@ -2054,7 +2059,10 @@ legacyAlias: "prng",
 doc: {
 summary: "Bijective GF(2) 32-bit xorshift stepper, Fermat-17 Weyl rotor & 239-step AMMANN_239 quasicrystal.",
 in: "uint32 seed state (1..4294967295)",
-out: "next uint32 xorshift32 state (decode / stepRev -> exact predecessor uint32)"
+out: "next uint32 xorshift32 state (decode / stepRev -> exact predecessor uint32)",
+guards: [
+"Never pass seed 0 into xorshift32 (clamp to DEFAULT_SEED_U32); preserve exact GF(2) matrix inverse in stepRev/decode."
+]
 },
 datum: function () { return [0, 0]; },
 create: function () {
@@ -2094,7 +2102,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_prng_weyl: install_prng_weyl };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/zint_wasm.js (54138 B) */
+/* @dqf-brick src/zint_wasm.js (54275 B) */
 (function initDqfZIntWasmModule(root) {
 "use strict";
 function install_zint_wasm(DQF) {
@@ -3335,7 +3343,10 @@ legacyTarget: zintOps,
 doc: {
 summary: "Signed Uint32Array multi-limb ZInt <-> ULEB128 codec with inline i64 WasmALU & 3-prime ProthNTT.",
 in: "ZInt multi-limb signed integer",
-out: "Uint8Array signed ULEB128 byte stream"
+out: "Uint8Array signed ULEB128 byte stream",
+guards: [
+"Zero native JS BigInt (BigInt == 0); represent all >53-bit limbs via Uint32Array + inline byte-assembled i64 WebAssembly."
+]
 },
 datum: function () { return [0, 0]; },
 create: function () {
@@ -3370,7 +3381,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_zint_wasm: install_zint_wasm };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/nafrho.js (10092 B) */
+/* @dqf-brick src/nafrho.js (10232 B) */
 (function initDqfNafRhoModule(root) {
 "use strict";
 function install_nafrho(DQF) {
@@ -3634,7 +3645,10 @@ legacyAlias: "nafrho",
 doc: {
 summary: "Bidirectional sparse non-adjacent radix-sqrt(2) NafRho shell codec & canonical Chiral16 tagger.",
 in: "[a, b] integer or ZInt pair in Z[sqrt(2)]",
-out: "{ shells: Int32Array, signs: Int8Array } non-adjacent rho=(0,1) expansion"
+out: "{ shells: Int32Array, signs: Int8Array } non-adjacent rho=(0,1) expansion",
+guards: [
+"Enforce non-adjacency (no two consecutive non-zero rho=(0,1) shells) and support both 53-bit Number and optional ZInt pairs."
+]
 },
 datum: function () { return [0, 0]; },
 create: function (ports) {
@@ -3675,7 +3689,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_nafrho: install_nafrho };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/l02_tape.js (20865 B) */
+/* @dqf-brick src/l02_tape.js (21013 B) */
 (function initDqfL02TapeModule(root) {
 "use strict";
 function install_l02_tape(DQF) {
@@ -4207,7 +4221,10 @@ legacyAlias: "l02",
 doc: {
 summary: "Bidirectional L02 (P0..P7) Syracuse contraction codec & S38 division-free preimage stepper.",
 in: "[a, b] coordinate in Z[sqrt(2)]",
-out: "number[] P0..P7 opcode tape to #@(0,0) (decode replays exact [a, b] from origin)"
+out: "number[] P0..P7 opcode tape to #@(0,0) (decode replays exact [a, b] from origin)",
+guards: [
+"Use floor-by-2 arithmetic across all 4 quadrants (never Math.trunc(x/2) on negative odd values) and preserve S38 Zone-II' bijection."
+]
 },
 datum: function () { return [0, 0]; },
 create: function (ports) {
@@ -4280,7 +4297,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_l02_tape: install_l02_tape };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/pll_stencil.js (8389 B) */
+/* @dqf-brick src/pll_stencil.js (8533 B) */
 (function initDqfPllStencilModule(root) {
 "use strict";
 function install_pll_stencil(DQF) {
@@ -4454,7 +4471,10 @@ optional: ["zint.uleb128"],
 doc: {
 summary: "Bennett-reversible S20 24-bit bounded 8-tap Z[sqrt(2)] FIR damper, 135 deg watchdog & 16-state stencil.",
 in: "{ dc: [a, b], ring: int[8], cursor: 0..7, nextBit: -1|0|1 }",
-out: "updated S20 sliding-window damper state (<= 8,388,607 int24 peak, 0-bit stepRev drift)"
+out: "updated S20 sliding-window damper state (<= 8,388,607 int24 peak, 0-bit stepRev drift)",
+guards: [
+"Preserve S38 Bennett identity ((-2,2)*(1,1) == (2,0)) for 0-bit stepRev rewind and expect scalar integer window in dqf8TickDcZ2."
+]
 },
 datum: function () { return [0, 0]; },
 create: function (ports) {
@@ -4499,7 +4519,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_pll_stencil: install_pll_stencil };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/prime_kernel.js (69544 B) */
+/* @dqf-brick src/prime_kernel.js (69692 B) */
 /* ============================================================================
  * @dqf/prime-kernel (src/prime_kernel.js) — Brick 6
  * Modular Prime Foundry, WasmALU Montgomery/SL2(Z)-Lucas/BPSW Certifier,
@@ -5532,7 +5552,8 @@ module.exports = { install_pll_stencil: install_pll_stencil };
       doc: {
         summary: "Stateless 0x00..0x56 special-form prime wire framer (L05 Pell, Solinas BLS75, Pocklington/Lucas/Proth, 56/56 Chiral16 heal).",
         in: "{ kVal, nExp } or 0x00..0x56 prime candidate descriptor",
-        out: "Chiral16-sealed hex wire descriptor with deterministic primality certificate & 1-bit repair"
+        out: "Chiral16-sealed hex wire descriptor with deterministic primality certificate & 1-bit repair",
+        guards: ["Keep sieve wheels <= 94,906,265 before WasmALU limb promotion and preserve 56/56 single-bit Chiral16 repair across 0x00..0x56."]
       },
       datum: function () { return [0, 0]; },
       create: function () {

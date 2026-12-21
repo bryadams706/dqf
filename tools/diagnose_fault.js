@@ -319,6 +319,20 @@ function runSixClassPreventativeScan() {
     }
 
     if (rel.indexOf("src/") === 0) {
+      if (/\p{Extended_Pictographic}/u.test(raw)) {
+        const linesRaw = raw.split(/\r?\n/);
+        for (let eln = 0; eln < linesRaw.length; eln++) {
+          if (/\p{Extended_Pictographic}/u.test(linesRaw[eln])) {
+            findings.push({
+              bugClass: "CLASS-09 [SHARED_SRC_EMOJI_LEAK]",
+              file: rel,
+              line: eln + 1,
+              detail: "Extended_Pictographic emoji in shared src/*.js leaks into zero-emoji IEEE Application Notes AN-01..AN-03."
+            });
+            break;
+          }
+        }
+      }
       let mRe;
       reEntrantVerifyRe.lastIndex = 0;
       while ((mRe = reEntrantVerifyRe.exec(stripped)) !== null) {

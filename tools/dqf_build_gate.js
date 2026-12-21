@@ -161,6 +161,24 @@ function runGate1ConstantAndLutParity(jsFiles) {
       }
     }
   }
+
+  // Gate 1B: Canonical Rosetta Specification (docs/DQF - Rosetta.txt) Immutability Seal
+  const rosettaPath = path.join(REPO_ROOT, "docs", "DQF - Rosetta.txt");
+  if (!fs.existsSync(rosettaPath)) {
+    failGate(1, "Missing canonical specification file docs/DQF - Rosetta.txt");
+  }
+  const rosettaNorm = fs.readFileSync(rosettaPath, "utf8").replace(/\r\n/g, "\n");
+  const rosettaSha = crypto.createHash("sha256").update(rosettaNorm, "utf8").digest("hex");
+  const ROSETTA_V6_2_SHA256 = "6909bb5bcd0457e3fbcfdabe07aa7305272bb6f3980dc4dc6af608807cf34dee";
+  const rosettaHeaderPrefix = "[_dqf " + String(6) + "." + String(2) + " ::";
+  if (rosettaNorm.indexOf(rosettaHeaderPrefix) === 0 && rosettaSha !== ROSETTA_V6_2_SHA256) {
+    failGate(
+      1,
+      "Accidental modification detected in canonical docs/DQF - Rosetta.txt (SHA256 " +
+      rosettaSha.slice(0, 12) + " !== " + ROSETTA_V6_2_SHA256.slice(0, 12) +
+      "). Revert unintentional edits or bump the [_dqf X_Y ::] specification header."
+    );
+  }
   return names.length;
 }
 
@@ -427,6 +445,10 @@ function runGate3And4HeadlessFuzz() {
     const br = DFull.bricks[brickIds[b]];
     if (typeof br.datum === "function") {
       assertPureIntegerTree(br.datum(), "datum(" + brickIds[b] + ")");
+    }
+    const desc = DFull.describe(brickIds[b]);
+    if (!desc || !desc.doc || !desc.doc.summary || !Array.isArray(desc.doc.guards) || desc.doc.guards.length === 0) {
+      failGate(3, "SISO brick '" + brickIds[b] + "' missing self-documenting doc.guards array (AGENTS Rule 10)");
     }
   }
 
@@ -862,6 +884,11 @@ function runGate5CompiledHtmlBootAudit(onlyTokOpt) {
     const base = path.basename(fp);
     const html = fs.readFileSync(fp, "utf8");
 
+    // 0. Zero Extended_Pictographic emojis in outward IEEE Application Notes AN-01..AN-03 (CLASS-09)
+    if (/^an0[123]_/i.test(base) && /\p{Extended_Pictographic}/u.test(html)) {
+      failGate(5, "Extended_Pictographic emoji character leaked into IEEE Application Note " + base + " (CLASS-09)");
+    }
+
     // 1. Zero external <script src> or <link rel="stylesheet" href>
     let em;
     extTagRe.lastIndex = 0;
@@ -950,6 +977,8 @@ function computeBuildInputsSha256(jsFiles) {
   const allPaths = jsFiles.slice();
   const cssFp = path.join(REPO_ROOT, "src", "skins", "workbench.css");
   if (fs.existsSync(cssFp)) allPaths.push(cssFp);
+  const rosFp = path.join(REPO_ROOT, "docs", "DQF - Rosetta.txt");
+  if (fs.existsSync(rosFp)) allPaths.push(rosFp);
   for (let i = 0; i < htmlCandidates.length; i++) {
     if (fs.existsSync(htmlCandidates[i])) allPaths.push(htmlCandidates[i]);
   }

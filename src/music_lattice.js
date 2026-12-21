@@ -3407,7 +3407,8 @@
       doc: {
         summary: "Bijective 29-bit Int32 genre, 18-bit scale sieve, amp/voicing profile & 3+1 stencil riff compiler.",
         in: "{ scaleMask18, voicingMode, ampProfile, drumGroove, flairLevel }",
-        out: "29-bit signed Int32 cartridge descriptor (1..536870911)"
+        out: "29-bit signed Int32 cartridge descriptor (1..536870911)",
+        guards: ["Always force tonic bit 0 (mask18 | 1) in 18-bit scale masks and keep 29-bit descriptor strictly positive <= 536870911."]
       },
       datum: function () { return [0, 0]; },
       create: function (ports) {
@@ -3763,7 +3764,8 @@
       doc: {
         summary: "Meso-Orbit single-coordinate Z[sqrt(2)] L02 Major/Minor/Dom7 progression codec & parsimonious voice-leader.",
         in: "[A_c, B_c] progression coordinate in Z[sqrt(2)]",
-        out: "L02 functional chord tape (4:5:6 Major, 10:12:15 Minor, 4:5:6:7 V7, I vs i) & [tonic, 2*tonic) voice-led PCM"
+        out: "L02 functional chord tape (4:5:6 Major, 10:12:15 Minor, 4:5:6:7 V7, I vs i) & [tonic, 2*tonic) voice-led PCM",
+        guards: ["Verify exact L02 unwinding empirically in Node whenever adding new progression seed coordinates."]
       },
       datum: function () { return [0, 0]; },
       create: function (ports) {
@@ -6224,7 +6226,8 @@
       doc: {
         summary: "Zero-float 14-bit Pitch-Bend Microtonal Just Intonation Standard MIDI File (.mid) SISO codec.",
         in: "{ bpm, ppq, notes: [{ startTick, durTicks, freqTenths, vel }] }",
-        out: "Uint8Array Format-0 Standard MIDI File with 15 rotating MPE/JI channels & RPN +-2 semitone bend"
+        out: "Uint8Array Format-0 Standard MIDI File with 15 rotating MPE/JI channels & RPN +-2 semitone bend",
+        guards: ["Route riff_note pitches through mOps.resolveMelodicRatioWithGravity so .mid export matches .wav synthesis 100% (Gate 4D)."]
       },
       datum: function () { return [0, 0]; },
       create: function (ports) {
@@ -6573,7 +6576,8 @@
       doc: {
         summary: "Self-healing RFC-4180 Riff-Bank & Album Playlist CSV SISO codec sealing every song row with a 1-bit self-healing Chiral16 / 0xR5 tag.",
         in: "Array of { title, genreCode29, riffSeed: [a,b], progSeed: [a,b], pocketMask8, bpm } ditty tracks",
-        out: "RFC-4180 CSV string with per-row 64-bit Chiral16 self-healing seal (heals any 1-bit row corruption on decode)"
+        out: "RFC-4180 CSV string with per-row 64-bit Chiral16 self-healing seal (heals any 1-bit row corruption on decode)",
+        guards: ["Use \\x22 in csvEscapeField regexes (CLASS-03) so browser stripJsCommentsAndStrings quote parity never inverts."]
       },
       datum: function () { return []; },
       create: function (ports) {

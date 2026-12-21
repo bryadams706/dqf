@@ -259,7 +259,10 @@
       doc: {
         summary: "Headless reversible UI view-state stepper & declarative DOM patch applier.",
         in: "{ state, intent, reducer, project }",
-        out: "{ state, receipt, patch: { textById, valueById, attrById, classToggle } }"
+        out: "{ state, receipt, patch: { textById, valueById, attrById, classToggle } }",
+        guards: [
+          "Keep stepFwd/stepRev 100% pure & DOM-free so state transitions verify identically in headless Node (document === undefined)."
+        ]
       },
       datum: function () { return [0, 0]; },
       create: function () {

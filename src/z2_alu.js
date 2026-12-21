@@ -360,7 +360,10 @@
       doc: {
         summary: "Bijective fundamental Pell / silver-unit Z[sqrt(2)] multiplier (*(-1,1) <-> *(1,1)).",
         in: "[a, b] integer pair in Z[sqrt(2)]",
-        out: "[2*b - a, a - b] inverse unit product (decode -> [a + 2*b, a + b])"
+        out: "[2*b - a, a - b] inverse unit product (decode -> [a + 2*b, a + b])",
+        guards: [
+          "Exact norm-inverting Pell unit N(-1,1) === -1: decode(encode([a,b])) === [a,b] with 0 drift."
+        ]
       },
       datum: function () { return [0, 0]; },
       create: function () {
