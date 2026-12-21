@@ -522,12 +522,16 @@ async function verifySinglePage(cdp, htmlPath) {
         "const faultBadge = document.getElementById('r5StatusBadge').textContent || '';" +
         "document.getElementById('btnR5Heal').click();" +
         "const healBadge = document.getElementById('r5StatusBadge').textContent || '';" +
+        "const canonBtn = document.getElementById('btnCadCanon3');" +
+        "if (canonBtn) canonBtn.click();" +
+        "const canonOk = Boolean(canonBtn) && (document.getElementById('glbVoiceLabel').textContent || '').indexOf('(4,4) Canon') >= 0;" +
         "const tab5 = document.querySelector('button.tab-btn[data-tab=\"rosetta\"]');" +
         "if (tab5) tab5.click();" +
         "const z12Txt = document.getElementById('rosZ12Pre').value || '';" +
         "const z12NoAlpha = !/[A-Za-z]/.test(z12Txt) && z12Txt.indexOf('\\\\ $ (0,0)') >= 0;" +
         "const tab6 = document.querySelector('button.tab-btn[data-tab=\"songs\"]');" +
         "if (tab6) tab6.click();" +
+        "const tonicOptCnt = document.getElementById('selTonic') ? document.getElementById('selTonic').options.length : 0;" +
         "const genreHex = (document.getElementById('genreCodeBadge') && document.getElementById('genreCodeBadge').textContent) || '';" +
         "const pocketSteps = document.querySelectorAll('#riffPocketBar button.pocket-step').length;" +
         "const scalePills = document.querySelectorAll('#activeScalePills button.scale-pill').length;" +
@@ -537,15 +541,42 @@ async function verifySinglePage(cdp, htmlPath) {
         "document.getElementById('btnRiffPrev').click();" +
         "const riffBack = (document.getElementById('riffSeedReadout') && document.getElementById('riffSeedReadout').textContent) || '';" +
         "const diceOk = genreHex.indexOf('0x') === 0 && pocketSteps === 8 && scalePills >= 5 && riff0 !== riff1 && riff0 === riffBack;" +
+        "document.getElementById('btnSongRandNext').click();" +
+        "document.getElementById('btnSongRandNext').click();" +
+        "const roll2Badge = (document.getElementById('songRandBadge') && document.getElementById('songRandBadge').textContent) || '';" +
+        "document.getElementById('btnSongRandPrev').click();" +
+        "document.getElementById('btnSongRandPrev').click();" +
+        "const roll0Badge = (document.getElementById('songRandBadge') && document.getElementById('songRandBadge').textContent) || '';" +
+        "const songDiceOk = roll2Badge.indexOf('Roll #2') === 0 && roll0Badge === 'Roll #0 • 147 Hz' && document.getElementById('inpProgA').value === '-27';" +
+        "document.getElementById('inpProgA').value = '-56';" +
+        "document.getElementById('inpProgB').value = '-50';" +
+        "document.getElementById('inpProgA').dispatchEvent(new Event('input'));" +
+        "const lockBadge1 = (document.getElementById('progLockBadge') && document.getElementById('progLockBadge').textContent) || '';" +
+        "document.getElementById('selGenrePreset').value = 'chicago_blues';" +
+        "document.getElementById('selGenrePreset').dispatchEvent(new Event('change'));" +
+        "const survivedLock = document.getElementById('inpProgA').value === '-56' && document.getElementById('inpProgB').value === '-50';" +
+        "document.getElementById('selProgPreset').value = 'auto';" +
+        "document.getElementById('selProgPreset').dispatchEvent(new Event('change'));" +
+        "const bluesAutoResolved = document.getElementById('inpProgA').value === '4' && document.getElementById('inpProgB').value === '7';" +
+        "document.getElementById('selGenrePreset').value = 'grunge_seattle';" +
+        "document.getElementById('selGenrePreset').dispatchEvent(new Event('change'));" +
+        "const progLockOk = lockBadge1.indexOf('Locked') >= 0 && survivedLock && bluesAutoResolved;" +
+        "document.getElementById('selSongDur').value = '300';" +
+        "document.getElementById('selSongBpmMode').value = '800';" +
+        "document.getElementById('selSongDur').dispatchEvent(new Event('change'));" +
+        "const stats5m = (document.getElementById('songStatsLine') && document.getElementById('songStatsLine').textContent) || '';" +
+        "const domRows5m = document.querySelectorAll('#songPhraseTableBody tr').length;" +
+        "const long5mOk = stats5m.indexOf('800 BPM') >= 0 && stats5m.indexOf('11-Sec Album') >= 0 && domRows5m === 161;" +
+        "document.getElementById('selSongBpmMode').value = '0';" +
         "document.getElementById('btnVisPhase').click();" +
         "document.getElementById('btnVisWave').click();" +
         "document.getElementById('btnVisHighway').click();" +
         "const progPillCount = document.querySelectorAll('#progChordPills button').length;" +
+        "document.getElementById('selSongDur').value = '15';" +
+        "document.getElementById('selSongDur').dispatchEvent(new Event('change'));" +
         "const progSummaryTxt = document.getElementById('songSecProgSummary') ? (document.getElementById('songSecProgSummary').textContent || '') : '';" +
         "const progSummaryOk = (progSummaryTxt.indexOf('1. [') >= 0 && progSummaryTxt.indexOf('7. [') >= 0) || (progSummaryTxt.indexOf('I. [') >= 0 && progSummaryTxt.indexOf('IV. [') >= 0);" +
         "document.getElementById('btnAuditionProg').click();" +
-        "document.getElementById('selSongDur').value = '15';" +
-        "document.getElementById('selSongDur').dispatchEvent(new Event('change'));" +
         "document.getElementById('btnSongPlay').click();" +
         "for (let w = 0; w < 50; w++) {" +
           "const curTxt = document.getElementById('songRenderTimeBadge').textContent || '';" +
@@ -568,6 +599,9 @@ async function verifySinglePage(cdp, htmlPath) {
         "const hasSvtOpt = Boolean(document.querySelector('#selWave option[value=\"bass_svt\"]') && document.querySelector('#selWave option[value=\"wah\"]'));" +
         "const tab4 = document.querySelector('button.tab-btn[data-tab=\"clave\"]');" +
         "if (tab4) tab4.click();" +
+        "const tileSel = document.getElementById('selClaveTileRatio');" +
+        "if (tileSel) { tileSel.value = '5:2'; tileSel.dispatchEvent(new Event('change')); }" +
+        "const tileOk = Boolean(tileSel) && ((document.getElementById('claveSummaryBadge') && document.getElementById('claveSummaryBadge').textContent) || '').indexOf('5:2') >= 0;" +
         "const beatCells = document.querySelectorAll('#beatKitMatrix button.beat-cell').length;" +
         "const themeBtn = document.getElementById('btnToggleThemeQuick');" +
         "const wasPaper = document.body.classList.contains('theme-paper');" +
@@ -577,17 +611,18 @@ async function verifySinglePage(cdp, htmlPath) {
         "document.getElementById('btnStopAll').click();" +
         "return {" +
           "present: true," +
-          "ok: beforeRat.indexOf('3 : 2') >= 0 && afterRat.indexOf('4 : 3 (U)') >= 0 && " +
+          "ok: tonicOptCnt === 17 && canonOk && tileOk && songDiceOk && progLockOk && long5mOk && " +
+              "beforeRat.indexOf('3 : 2') >= 0 && afterRat.indexOf('4 : 3 (U)') >= 0 && " +
               "faultBadge.indexOf('FAULT') >= 0 && healBadge.indexOf('VALID') >= 0 && " +
               "z12NoAlpha && diceOk && beatCells === 64 && progPillCount >= 2 && progSummaryOk && songBadge.indexOf('Synthesized in') >= 0 && songZ12Ok && " +
               "radarChipCnt >= 2 && d7FaultTxt.indexOf('FAULT') >= 0 && d7CleanTxt.indexOf('CLEAN') >= 0 && midiOk && genreBrickOk && dspBrickOk && hasSvtOpt && themeToggled," +
-          "reason: 'rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',dice=' + diceOk + ',beat=' + beatCells + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok + ',radar=' + radarChipCnt + ',d7=' + d7FaultTxt + '->' + d7CleanTxt + ',midi=' + midiOk + ',genre=' + genreBrickOk + ',dsp=' + dspBrickOk + ',svt=' + hasSvtOpt + ',theme=' + themeToggled" +
+          "reason: 'keys=' + tonicOptCnt + ',canon=' + canonOk + ',tile=' + tileOk + ',sDice=' + songDiceOk + ',pLock=' + progLockOk + ',5m=' + long5mOk + '(' + stats5m + '/rows=' + domRows5m + '),rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',dice=' + diceOk + ',beat=' + beatCells + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok + ',radar=' + radarChipCnt + ',d7=' + d7FaultTxt + '->' + d7CleanTxt + ',midi=' + midiOk + ',genre=' + genreBrickOk + ',dsp=' + dspBrickOk + ',svt=' + hasSvtOpt + ',theme=' + themeToggled" +
         "};" +
       "})()"
     );
     if (musicLabCheck && musicLabCheck.present) {
-      if (!musicLabCheck.ok) throw new Error("DQF Music Lab 2.6 check failed (" + (musicLabCheck.reason || "DOM mismatch") + ")");
-      notes.push("Music2.6=ZeroClipKit+4x12Cab+SVT+Wah+DSPFilter+Worker");
+      if (!musicLabCheck.ok) throw new Error("DQF Music Lab 2.7 check failed (" + (musicLabCheck.reason || "DOM mismatch") + ")");
+      notes.push("Music2.7=B20Bronze+SongDice+ProgLock+17Keys+5m800BPM+Canon3");
     }
 
     // Unified SISO Cartridge Deck (3-cartridge <template> hot-swap + beginMountScope zero-leak check)
