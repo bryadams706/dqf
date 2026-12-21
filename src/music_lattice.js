@@ -1095,6 +1095,39 @@
           return { peak: cleanZero(outPeak), minGain14: cleanZero(minGainSeen), grTenthsDb: gain14ToGrTenthsDb(minGainSeen) };
         }
 
+        // Pure-FIR 4-Prime Early-Reflection Studio Room ([1153, 1399, 1697, 1993] = 24..41 ms @ 48 kHz)
+        // Uses an 8 KB (2048-slot) dry circular ring (0 IIR comb ringing) + ~220 Hz sub-cut (0% kick/SVT-bass mud)!
+        function processRoomStereoInt24(bufL, bufR, wetBpsIn) {
+          var wet = Math.max(0, Math.min(4000, Math.trunc(wetBpsIn === undefined ? 1450 : wetBpsIn)));
+          var n = bufL ? bufL.length : 0;
+          if (wet === 0 || n === 0) return false;
+          var ringL = new Int32Array(2048);
+          var ringR = new Int32Array(2048);
+          var wPtr = 0;
+          var hpLpL = 0, hpLpR = 0;
+          var dampL = 0, dampR = 0;
+          for (var i = 0; i < n; i++) {
+            var dL = bufL[i] || 0;
+            var dR = bufR[i] || 0;
+            hpLpL += Math.trunc(((dL - hpLpL) * 29) / 1024);
+            hpLpR += Math.trunc(((dR - hpLpR) * 29) / 1024);
+            ringL[wPtr] = dL - hpLpL;
+            ringR[wPtr] = dR - hpLpR;
+            var t1L = ringL[(wPtr - 1153 + 2048) & 2047];
+            var t2R = ringR[(wPtr - 1697 + 2048) & 2047];
+            var t3L = ringL[(wPtr - 1993 + 2048) & 2047];
+            var t4R = ringR[(wPtr - 1399 + 2048) & 2047];
+            var erL = Math.trunc((t1L * 5858 + t2R * 2426 - t3L * 1005 - t4R * 711) / 10000);
+            var erR = Math.trunc((t4R * 5858 + t3L * 2426 - t1L * 1005 - t2R * 711) / 10000);
+            dampL = Math.trunc((dampL * 680 + erL * 344) / 1024);
+            dampR = Math.trunc((dampR * 680 + erR * 344) / 1024);
+            bufL[i] = dL + Math.trunc((dampL * wet) / 10000);
+            bufR[i] = dR + Math.trunc((dampR * wet) / 10240);
+            wPtr = (wPtr + 1) & 2047;
+          }
+          return true;
+        }
+
         function applyInsertChainInt24(pcmL, pcmR, fxCodeIn, pulseSamplesIn, gainBpsIn) {
           var cfg = decodeFx12(fxCodeIn || 8869);
           var outL = pcmL, outR = pcmR;
@@ -1107,6 +1140,7 @@
           }
           if (cfg.chorusMode > 0) processChorusStereoInt24(outL, outR, cfg.chorusMode);
           if (cfg.delaySubdiv > 0) processDelayStereoInt24(outL, outR, cfg.delaySubdiv, cfg.delayMix, pulseSamplesIn || 11000);
+          if (cfg.limiterMode > 0) processRoomStereoInt24(outL, outR, 1200);
           var lim = limitMasterBusInt24(outL, outR, gainBpsIn || 7800, cfg.limiterMode);
           return { pcmL: outL, pcmR: outR, peak: lim.peak, grTenthsDb: lim.grTenthsDb };
         }
@@ -1131,6 +1165,7 @@
             unpackAndHealPatchHex: unpackAndHealPatchHex,
             processChorusStereoInt24: processChorusStereoInt24,
             processDelayStereoInt24: processDelayStereoInt24,
+            processRoomStereoInt24: processRoomStereoInt24,
             limitMasterBusInt24: limitMasterBusInt24,
             applyInsertChainInt24: applyInsertChainInt24
           },
@@ -1165,9 +1200,14 @@
             var zL = new Int32Array(256), zR = new Int32Array(256);
             processChorusStereoInt24(zL, zR, 2);
             processDelayStereoInt24(zL, zR, 5, 2, 1200);
+            processRoomStereoInt24(zL, zR, 1450);
             var zLim = limitMasterBusInt24(zL, zR, 7800, 2);
             if (zLim.peak !== 0) return false;
             for (var zi = 0; zi < 256; zi++) { if (zL[zi] !== 0 || zR[zi] !== 0) return false; }
+            var rmL = new Int32Array(2200), rmR = new Int32Array(2200);
+            rmL[10] = 4000000;
+            processRoomStereoInt24(rmL, rmR, 1500);
+            if (rmL[1163] === 0 || rmR[1163] === 0 || rmR[2003] === 0) return false;
             var spL = new Int32Array(4096), spR = new Int32Array(4096);
             for (var si = 0; si < 4096; si++) {
               var wave = sin16384((si * 310) & 16383) * 3200;
@@ -2654,13 +2694,21 @@
           return { num: best.ratio[0], den: best.ratio[1], centsTenths: best.centsTenths, degIdx: bestIdx };
         }
 
-        // Builds 1 bar (7, 8, or 12 pulses) of a 3+1 Riff Cycle (A -> A' -> A -> Tick-3 135 deg Bar-4 Fill)
-        function buildRiffBarNotes(seedPair, code29, barInCycle, sectionKind, optPocketMask8) {
+        // Builds 1 bar (7, 8, or 12 pulses) of a 4-Bar Composed Phrase Cycle:
+        // Bar 0 (Call -> Open 3:2/9:8 Tension) -> Bar 1 (Breathing Answer w/ 2-Pulse Tail Rest) ->
+        // Bar 2 (*(1,1) Pell High-Water Arch) -> Bar 3 (Tick-3 135-deg Directional Turnaround to Next Chord)
+        function buildRiffBarNotes(seedPair, code29, barInCycle, sectionKind, optPocketMask8, optNextRootRatio) {
           var cfg = decodeCartridge29(code29);
           var degs = extractScaleDegrees(cfg.scaleMask18);
-          var nDeg = degs.length;
+          var nDeg = Math.max(1, degs.length);
           var barLen = cfg.drumGroove === 6 ? 12 : (cfg.drumGroove === 3 ? 7 : 8);
-          var syr = mOps.encodeOrbit53(seedPair[0] || 7, seedPair[1] || 5);
+          var baseA = Math.trunc((seedPair && seedPair[0]) || 7);
+          var baseB = Math.trunc((seedPair && seedPair[1]) || 5);
+          // Bar 2 climbs via *(1,1) Pell arch; Bar 1 mirrors via Galois/subdominant offset so 4 bars never repeat a 3-note lock!
+          var effSeed = barInCycle === 2
+            ? [baseA + 2 * baseB, baseA + baseB]
+            : (barInCycle === 1 ? [baseA, -baseB] : [baseA, baseB]);
+          var syr = mOps.encodeOrbit53(effSeed[0] || 7, effSeed[1] || 5);
           var POCKETS_8 = [
             [1, 0, 1, 1, 0, 1, 1, 0],
             [1, 1, 0, 1, 0, 1, 1, 0],
@@ -2680,17 +2728,55 @@
           } else if (barLen === 7) {
             hitArr = [1, 0, 1, 1, 0, 1, 1];
           } else {
-            hitArr = POCKETS_8[(Math.abs(seedPair[0]) + Math.abs(seedPair[1])) & 3].slice();
+            hitArr = POCKETS_8[(Math.abs(baseA) + Math.abs(baseB)) & 3].slice();
           }
 
           var watchdog = s20Ops.phaseWatchdog135(barInCycle, 0, 0, 0);
           var isFillBar = Boolean(watchdog.tripped); // Bar 4 (barInCycle === 3 == 135 deg Tick-3!)
           if (isFillBar && cfg.flairLevel >= 1) {
             for (var f = Math.max(0, barLen - 4); f < barLen; f++) hitArr[f] = 1;
+          } else if (barInCycle === 1 && barLen >= 7) {
+            // Bar 1 (Breathing Answer): rest final 2 pulses so delay/room tails, piano answers & snare ghosts breathe!
+            hitArr[barLen - 2] = 0;
+            hitArr[barLen - 1] = 0;
+            if (hitArr[0] === 0) hitArr[0] = 1;
+          }
+
+          // Locate last active hit index in this bar + directional turnaround target degree
+          var lastHitT = 0;
+          for (var lh = 0; lh < barLen; lh++) { if (hitArr[lh]) lastHitT = lh; }
+          var openTensionDeg = nDeg > 1 ? 1 : 0;
+          var bestFifthDiff = 99999;
+          for (var d5 = 0; d5 < nDeg; d5++) {
+            var df5 = Math.abs(degs[d5].centsTenths - 7020);
+            if (df5 < bestFifthDiff) { bestFifthDiff = df5; openTensionDeg = d5; }
+          }
+          var turnaroundDeg = nDeg > 1 ? (nDeg - 1) : 0;
+          if (Array.isArray(optNextRootRatio) && optNextRootRatio.length === 2 && optNextRootRatio[1] > 0) {
+            var nxtFold = mOps.foldOctaveRatio(optNextRootRatio[0], optNextRootRatio[1]);
+            var nxtCents = mOps.centsTenthsFromRatio(nxtFold[0], nxtFold[1]);
+            var bestTurnDiff = 99999;
+            for (var dt = 0; dt < nDeg; dt++) {
+              var rawDist = Math.abs(degs[dt].centsTenths - nxtCents);
+              var circDist = Math.min(rawDist, 12000 - rawDist);
+              // Prefer leading/passing step ~100..260 cents (semitone/whole-tone) away from next bar's target root!
+              var score = Math.abs(circDist - 1800);
+              if (circDist > 400 && score < bestTurnDiff) {
+                bestTurnDiff = score;
+                turnaroundDeg = dt;
+              }
+            }
           }
 
           var notes = [];
-          var curDeg = 0;
+          var startDegByBar = [
+            0,
+            Math.min(nDeg - 1, Math.max(1, Math.trunc(nDeg / 2))),
+            Math.min(nDeg - 1, Math.max(1, nDeg - 2)),
+            Math.min(nDeg - 1, Math.max(0, openTensionDeg))
+          ];
+          var curDeg = startDegByBar[barInCycle & 3] || 0;
+          var hitOrdinal = 0;
           for (var t = 0; t < barLen; t++) {
             var l2 = hitArr[(t - 2 + barLen) % barLen];
             var l1 = hitArr[(t - 1 + barLen) % barLen];
@@ -2712,31 +2798,49 @@
               continue;
             }
 
-            var op = syr.ops[t % Math.max(1, syr.ops.length - 1)];
-            if (t === 0) {
-              curDeg = 0;
+            var opLen = Math.max(1, syr.ops.length - 1);
+            var op = syr.ops[(t + barInCycle) % opLen];
+            var stPair = (syr.states && syr.states[(hitOrdinal + barInCycle) % Math.max(1, syr.states.length - 1)])
+              ? syr.states[(hitOrdinal + barInCycle) % Math.max(1, syr.states.length - 1)].pair
+              : effSeed;
+            var qStateDeg = quantizePairToScale(stPair, cfg.scaleMask18).degIdx;
+
+            if (hitOrdinal === 0) {
+              curDeg = startDegByBar[barInCycle & 3] || 0;
             } else if (isFillBar && cfg.flairLevel >= 1 && t >= barLen - 4) {
-              var remSteps = barLen - 1 - t;
-              curDeg = (remSteps + 1) % nDeg;
+              if (t === lastHitT) {
+                curDeg = turnaroundDeg;
+              } else {
+                var remSteps = lastHitT - t;
+                curDeg = ((turnaroundDeg + (baseB >= 0 ? remSteps : -remSteps)) % nDeg + nDeg) % nDeg;
+              }
+            } else if (barInCycle === 0 && t === lastHitT && nDeg > 2) {
+              // Bar 0 Call ends on open 3:2 / 9:8 tension degree rather than closing prematurely on tonic
+              curDeg = openTensionDeg;
             } else {
-              var stepDelta = op === 0 ? 1 : (op <= 2 ? 2 : -1);
-              curDeg = ((curDeg + stepDelta) % nDeg + nDeg) % nDeg;
-              if (barInCycle === 1 && t >= barLen - 3) {
-                curDeg = (nDeg - 1 - curDeg) % nDeg;
+              var stepDelta = op === 0 ? 1 : (op === 1 ? 2 : (op === 2 ? -2 : (op === 3 ? 1 : -1)));
+              if ((hitOrdinal & 1) === 1 && qStateDeg !== curDeg) {
+                curDeg = qStateDeg;
+              } else {
+                curDeg = ((curDeg + stepDelta) % nDeg + nDeg) % nDeg;
               }
             }
+            hitOrdinal++;
 
             var chosen = degs[curDeg];
-            var durP = (r1 === 0 && !isFillBar) ? 2 : 1;
+            var durP = (r1 === 0 && !isFillBar) ? (barInCycle === 1 && t === lastHitT && barLen - t >= 3 ? 3 : 2) : 1;
             var octMul = 1;
             var isPalm = false;
-            var roleTag = (isFillBar && t >= barLen - 4) ? "tick3_fill" : "riff_anchor";
+            var roleTag = (isFillBar && t >= barLen - 4) ? "tick3_fill" : (barInCycle === 2 ? "pell_arch" : "riff_anchor");
 
             if (!isFillBar && cfg.flairLevel >= 1) {
-              if (st16.gate === 1 && t > 0 && (cfg.ampProfile === 1 || cfg.ampProfile === 2)) {
+              if (st16.gate === 1 && t > 0 && barInCycle !== 2 && (cfg.ampProfile === 1 || cfg.ampProfile === 2)) {
                 isPalm = true;
                 chosen = degs[0];
                 roleTag = "gate1_chug";
+              } else if (barInCycle === 2 && hitOrdinal === 2 && sectionKind !== "intro") {
+                octMul = 2;
+                roleTag = "pell_arch_peak";
               } else if (st16.gate === 2 && (barInCycle === 2 || sectionKind === "chorus2" || sectionKind === "bridge" || cfg.ampProfile === 4)) {
                 octMul = 2;
                 roleTag = "gate2_octave";
@@ -2759,6 +2863,7 @@
               role: roleTag,
               gate: st16.gate,
               palm: isPalm,
+              anticipateNext: Boolean(!isFillBar && barInCycle === 1 && t === barLen - 1),
               graceFromRatio: (!isFillBar && cfg.flairLevel >= 1 && st16.gate === 3 && curDeg > 0)
                 ? [degs[curDeg - 1].ratio[0], degs[curDeg - 1].ratio[1]]
                 : null,
@@ -2809,7 +2914,18 @@
             }
             var q = quantizePairToScale([24, 17], 36001);
             if (q.num !== 17 || q.den !== 12) return false;
-            var bar4 = buildRiffBarNotes([7, 5], encodeCartridge29(GENRE_LIBRARY_9[0]), 3, "chorus2");
+            var gCode0 = encodeCartridge29(GENRE_LIBRARY_9[0]);
+            var uniqRats = Object.create(null), uniqCnt = 0;
+            for (var bc = 0; bc < 4; bc++) {
+              var bTest = buildRiffBarNotes([7, 5], gCode0, bc, "verse1", 181, [4, 3]);
+              if (bc === 1 && (bTest.hitMask[bTest.barLen - 1] !== 0 || bTest.hitMask[bTest.barLen - 2] !== 0)) return false;
+              for (var ni = 0; ni < bTest.notes.length; ni++) {
+                var rk = bTest.notes[ni].ratio[0] + ":" + bTest.notes[ni].ratio[1];
+                if (!uniqRats[rk]) { uniqRats[rk] = 1; uniqCnt++; }
+              }
+            }
+            if (uniqCnt < 4) return false;
+            var bar4 = buildRiffBarNotes([7, 5], gCode0, 3, "chorus2", 181, [1, 1]);
             return bar4.isFillBar === true && bar4.notes.length >= 4;
           }
         };
@@ -3623,6 +3739,75 @@
           var useCyclicRiff = Boolean(genreCfg && (genreCfg.scaleMask18 !== 262143 || genreCfg.voicingMode > 0 || genreCfg.ampProfile > 0));
           var customRiffSeed = (Array.isArray(spec.riffSeed) && spec.riffSeed.length === 2) ? spec.riffSeed : null;
           var pocketMask8 = spec.pocketMask8 ? (Math.trunc(spec.pocketMask8) & 255) : 0;
+          var lyricTokens = (Array.isArray(spec.lyricTokens) && spec.lyricTokens.length >= 2) ? spec.lyricTokens : null;
+
+          // 15-Opcode Grammatical Rosetta Prosody -> Musical Bar Contour (Nouns 1..10 = sustained chord-tone anchors; Verbs 11..15 = kinetic motion)
+          function buildLyricBarNotes(toks, cursorIn, code29In, barLenIn, isLoudSec) {
+            var cfgL = code29In > 0 ? genreOps.decodeCartridge29(code29In) : { scaleMask18: 36001, voicingMode: 0 };
+            var degsL = genreOps.extractScaleDegrees(cfgL.scaleMask18);
+            var nDegL = Math.max(1, degsL.length);
+            var notesL = [];
+            var cur = cursorIn % toks.length;
+            var tPos = 0;
+            var prevDeg = 0;
+            while (tPos < barLenIn) {
+              var tk = toks[cur % toks.length];
+              cur++;
+              var opId = Math.trunc(tk.op || 2);
+              var isVerb = (tk.kind === "verb" || opId >= 11);
+              var qDeg = tk.gen ? genreOps.quantizePairToScale(tk.gen, cfgL.scaleMask18).degIdx : 0;
+              var degIdx = qDeg;
+              var durP = 2;
+              var octM = 1;
+              var harmR = null;
+              if (!isVerb) {
+                // Nouns (1..10): sustained 2-pulse anchor on scale/chord degree (! = +8va pop)
+                degIdx = qDeg;
+                durP = (barLenIn - tPos >= 2) ? 2 : 1;
+                if (opId === 8 && isLoudSec) octM = 2;
+              } else if (opId === 12) {
+                // + TORQUE: kinetic upward leap (+2 scale degrees)
+                degIdx = (prevDeg + 2) % nDegL;
+                durP = 1;
+                if (isLoudSec && degIdx === 0) octM = 2;
+              } else if (opId === 15) {
+                // - DIVERGE: expressive downward sigh (-1 scale degree)
+                degIdx = ((prevDeg - 1) % nDegL + nDegL) % nDegL;
+                durP = (barLenIn - tPos >= 2) ? 2 : 1;
+              } else if (opId === 11) {
+                // = MESH: locks fifth/unison with optional 3:2 vocal harmony
+                degIdx = prevDeg;
+                durP = (barLenIn - tPos >= 2) ? 2 : 1;
+                if (isLoudSec) harmR = [3, 2];
+              } else if (opId === 14) {
+                // ? DAMPER: 3-pulse tied suspension across the beat
+                degIdx = qDeg;
+                durP = Math.min(3, barLenIn - tPos);
+              } else {
+                // % KERNEL: resolves home to 1:1 tonic anchor
+                degIdx = 0;
+                durP = (barLenIn - tPos >= 2) ? 2 : 1;
+              }
+              prevDeg = degIdx;
+              var chosenD = degsL[degIdx] || degsL[0];
+              notesL.push({
+                relPulse: tPos,
+                durPulses: durP,
+                ratio: [chosenD.ratio[0], chosenD.ratio[1]],
+                octaveMul: octM,
+                role: isVerb ? "lyric_verb" : "lyric_noun",
+                gate: isVerb ? 2 : 0,
+                palm: false,
+                lyricProsody: true,
+                graceFromRatio: null,
+                harmonyRatio: harmR
+              });
+              tPos += durP;
+              // Leave a 1-pulse vocal breath at the end of every 2nd bar when space allows
+              if (tPos === barLenIn - 1 && (cur & 1) === 0) break;
+            }
+            return { notes: notesL, nextCursor: cur };
+          }
 
           var songs = [];
           var sumBpm = 0;
@@ -3650,8 +3835,11 @@
           if (useCyclicRiff) {
             var cycSecs = buildCyclicSectionsFromL01(mvtBudgets, durSec);
             var barCycleCounter = 0;
+            var lyricCursor = 0;
             for (var sc = 0; sc < cycSecs.length; sc++) {
               var sec = cycSecs[sc];
+              var nextSecMeta = (sc + 1 < cycSecs.length) ? cycSecs[sc + 1] : null;
+              var leadsIntoLoudChorus = Boolean(!sec.loud && nextSecMeta && nextSecMeta.loud && String(nextSecMeta.kind || "").indexOf("chorus") === 0);
               var secStart = curPulse;
               var secEndTarget = secStart + Math.max(4, sec.pulses);
               var activeSongSec = songs[sc % songs.length];
@@ -3685,16 +3873,26 @@
                 var barSeed = (sec.kind === "bridge" || sec.kind === "climax") ? clampMusicalSeedZ2(bridgeRiff) : clampMusicalSeedZ2(anchorRiff);
                 var barInCycle = barCycleCounter & 3;
                 var riffSecKind = sec.kind === "chorus3" ? "chorus2" : (sec.kind === "climax" ? "chorus2" : (sec.kind === "prechorus" ? "verse2" : (sec.kind === "breakdown" ? "intro" : sec.kind)));
-                var riffBar = genreOps.buildRiffBarNotes(barSeed, genreCode29, barInCycle, riffSecKind, pocketMask8);
+                var riffBar = genreOps.buildRiffBarNotes(barSeed, genreCode29, barInCycle, riffSecKind, pocketMask8, [nxtChObj.rootNum, nxtChObj.rootDen]);
                 var remSecP = secEndTarget - curPulse;
                 var availP = remSecP <= riffBar.barLen + 1 ? remSecP : riffBar.barLen;
+                // Pre-Chorus Stop-Time Vacuum (4142 bps Gate): mutes bass/chords for 1..2 pulses right before Chorus 1/2/3 slam!
+                var isLastBarBeforeChorus = Boolean(leadsIntoLoudChorus && curPulse + availP >= secEndTarget && availP >= 3);
+                var stopTimeDrop = isLastBarBeforeChorus ? (availP >= 4 ? 2 : 1) : 0;
+                var activeBarNotes = riffBar.notes;
+                if (lyricTokens) {
+                  var lyrBar = buildLyricBarNotes(lyricTokens, lyricCursor, genreCode29, availP - stopTimeDrop, sec.loud);
+                  activeBarNotes = lyrBar.notes;
+                  lyricCursor = lyrBar.nextCursor;
+                }
                 var pStartC = curPulse;
                 var phIdxC = phrases.length;
 
-                for (var ni = 0; ni < riffBar.notes.length; ni++) {
-                  var rn = riffBar.notes[ni];
-                  if (rn.relPulse >= availP) break;
-                  var noteDurP = Math.max(1, Math.min(rn.durPulses, availP - rn.relPulse));
+                for (var ni = 0; ni < activeBarNotes.length; ni++) {
+                  var rn = activeBarNotes[ni];
+                  if (rn.relPulse >= availP - stopTimeDrop) break;
+                  var noteDurP = Math.max(1, Math.min(rn.durPulses, availP - stopTimeDrop - rn.relPulse));
+                  var noteChStage = (rn.anticipateNext && !stopTimeDrop) ? nxtChObj : chObj;
                   events.push({
                     kind: "riff_note",
                     mvt: sec.mvt,
@@ -3702,16 +3900,18 @@
                     loud: sec.loud,
                     phraseIdx: phIdxC,
                     pulse: pStartC + rn.relPulse,
+                    relPulse: rn.relPulse,
                     durPulses: noteDurP,
                     ratio: rn.ratio,
                     octaveMul: rn.octaveMul || 1,
                     role: rn.role,
                     gate: rn.gate,
                     palm: Boolean(rn.palm),
+                    lyricProsody: Boolean(rn.lyricProsody),
                     graceFromRatio: rn.graceFromRatio,
                     harmonyRatio: rn.harmonyRatio,
                     pair: barSeed,
-                    chordStage: chObj,
+                    chordStage: noteChStage,
                     nextChordStage: nxtChObj,
                     terminal: activeSongSec.terminal || "T1"
                   });
@@ -3723,9 +3923,10 @@
                   secKind: sec.kind,
                   loud: sec.loud,
                   isFillBar: riffBar.isFillBar,
+                  stopTimeDrop: stopTimeDrop,
                   phraseIdx: phIdxC,
                   pulse: pStartC,
-                  durPulses: availP,
+                  durPulses: Math.max(2, availP - stopTimeDrop),
                   chordStage: chObj,
                   nextChordStage: nxtChObj
                 });
@@ -3737,6 +3938,7 @@
                   secKind: sec.kind,
                   loud: sec.loud,
                   isFillBar: riffBar.isFillBar,
+                  stopTimeDrop: stopTimeDrop,
                   mvtLabel: sec.label,
                   seed: barSeed,
                   dir: riffBar.isFillBar ? "Tick-3 Fill !" : (barInCycle === 1 ? "Ψ_d Ans ↑" : "Φ_s Riff ↓"),
@@ -4096,6 +4298,8 @@
           var cymbalTrimPct = Math.max(40, Math.min(180, Math.trunc(o.cymbalTrimPct || 100)));
           // Zero-spike sparse event list + 144 KB circular ring buffer for APC native 3:2 delay when fx_rack delay is off
           var pingPongEvents = useApcNativeDelay ? [] : null;
+          var bassQueue = [];
+          var kickStarts = [];
           var openHatEndSample = -1;
           var lastOpenHatStart = -1;
           var lastOpenHatGainPct = 0;
@@ -4117,11 +4321,24 @@
           }
 
           function mixBassSegment(seg, startSample, gainPct) {
-            mixIntoBus(mixL, mixR, seg, startSample, Math.max(4, Math.min(96, Math.trunc((gainPct * bassMixPct) / 100))));
+            bassQueue.push({
+              seg: seg,
+              startSample: startSample,
+              effPct: Math.max(4, Math.min(96, Math.trunc((gainPct * bassMixPct) / 100)))
+            });
           }
 
+          // 18-sample (375 us @ 48 kHz) True Haas Inter-Aural Stereo Width on rhythm keys/chords around center pocket
           function mixKeysSegment(seg, startSample, gainPct) {
-            mixIntoBus(keysDstL, keysDstR, seg, startSample, Math.max(4, Math.min(96, Math.trunc((gainPct * keysMixPct) / 100))));
+            var effK = Math.max(4, Math.min(96, Math.trunc((gainPct * keysMixPct) / 100)));
+            var maxKL = Math.min(seg.pcmL.length, totalSamples - startSample);
+            for (var k = 0; k < maxKL; k++) {
+              keysDstL[startSample + k] += Math.trunc((seg.pcmL[k] * effK) / 100);
+              var rIdx = startSample + k + 18;
+              if (rIdx < totalSamples) {
+                keysDstR[rIdx] += Math.trunc((seg.pcmR[k] * effK) / 100);
+              }
+            }
           }
 
           function mixLeadSegment(seg, startSample, gainPct) {
@@ -4132,6 +4349,7 @@
           }
 
           function mixDrumWithChoke(kind, startSample, gainPct) {
+            if (kind === "kick") kickStarts.push(startSample);
             var isCym = (kind === "hat_c" || kind === "hat_o" || kind === "ride" || kind === "crash");
             var rawPct = isCym ? cymGain(gainPct) : gainPct;
             var effPct = Math.max(4, Math.min(98, Math.trunc((rawPct * drumMixPct) / 100)));
@@ -4274,6 +4492,9 @@
                     var bFreq = vlPad.bassTenths;
                     if (genreCfg.ampProfile === 5 && (bp & 1) === 1) {
                       bFreq = vlPad.bassTenths * 2; // Synthwave 1:1 -> 2:1 pumping octave bass!
+                    } else if (!ev.stopTimeDrop && (ev.phraseIdx & 1) === 1 && ev.durPulses >= 6 && bp === ev.durPulses - 1 && ev.nextChordStage) {
+                      // 1-Pulse 8th-Note Barline Push: anticipate next chord's bass root 1 pulse early!
+                      bFreq = Math.trunc((tonicT * ev.nextChordStage.rootNum) / ev.nextChordStage.rootDen);
                     } else if (bp === ev.durPulses - 1 && ev.durPulses >= 4) {
                       bFreq = Math.trunc((vlPad.bassTenths * 3) / 2);
                     }
@@ -4328,13 +4549,46 @@
             renderLeadTrackEvent(ev, startS, i);
           }
 
+          // Home-Key Scale Anchoring + Chord-Tone Gravity (holds shared common tones & pulls strong beats to pure 4:5:6 / 10:12:15 chord tones)
+          function resolveMelodicRatioWithGravity(evRatio, chStage, relPulse, durP, forceParallel) {
+            if (forceParallel) {
+              return mOps.foldOctaveRatio(evRatio[0] * chStage.rootNum, evRatio[1] * chStage.rootDen);
+            }
+            var homeFold = mOps.foldOctaveRatio(evRatio[0], evRatio[1]);
+            var homeCents = mOps.centsTenthsFromRatio(homeFold[0], homeFold[1]);
+            var ints = Array.isArray(chStage.intervals) && chStage.intervals.length >= 2
+              ? chStage.intervals
+              : [[1, 1], chStage.minor ? [6, 5] : [5, 4], [3, 2]];
+            var bestTone = null;
+            var bestDist = 99999;
+            for (var ti = 0; ti < ints.length; ti++) {
+              var ctFold = mOps.foldOctaveRatio(chStage.rootNum * ints[ti][0], chStage.rootDen * ints[ti][1]);
+              var ctCents = mOps.centsTenthsFromRatio(ctFold[0], ctFold[1]);
+              var rawD = Math.abs(homeCents - ctCents);
+              var circD = Math.min(rawD, 12000 - rawD);
+              if (circD < bestDist) {
+                bestDist = circD;
+                bestTone = ctFold;
+              }
+            }
+            if (bestTone) {
+              var isStrongBeat = (relPulse === 0 || relPulse === 4 || relPulse === 6 || durP >= 2);
+              // Hold shared common tones (within ~65 cents) steady across chord changes; pull strong downbeats within ~250 cents to pure JI chord tones!
+              if (bestDist <= 650 || (isStrongBeat && bestDist <= 2500)) {
+                return bestTone;
+              }
+            }
+            return homeFold;
+          }
+
           function renderLeadTrackEvent(ev, startS, evIdx) {
-            // Track 3A: Scale-Quantized 3+1 Stencil Riff Lead (Head-On Pick Default + Monophonic String-Mute + Optional Solo Articulation)
+            // Track 3A: Scale-Quantized 4-Bar Riff & Rosetta Lyric Lead (Chord-Tone Gravity + Head-On Pick + Monophonic String-Mute)
             var hasImmediateNextLead = (evIdx !== undefined && nextLeadPulseAt[evIdx] <= ev.pulse + (ev.durPulses || 1));
             if (ev.kind === "riff_note") {
               if (!playLead) return;
               var chR = ev.chordStage || { rootNum: 1, rootDen: 1 };
-              var foldedR = mOps.foldOctaveRatio(ev.ratio[0] * chR.rootNum, ev.ratio[1] * chR.rootDen);
+              var useParallelPower = Boolean(ev.palm || (!ev.lyricProsody && useGenreDsp && genreCfg.voicingMode === 1 && !ev.loud));
+              var foldedR = resolveMelodicRatioWithGravity(ev.ratio, chR, Math.trunc(ev.relPulse || 0), ev.durPulses || 1, useParallelPower);
               var riffF = Math.trunc((tonicT * foldedR[0]) / foldedR[1]) * (ev.octaveMul || 1);
               if (!ev.palm && riffF < tonicT) riffF *= 2;
 
@@ -4534,6 +4788,13 @@
                   mixDrumWithChoke("crash", dSample, isLoudD ? 68 : 50);
                 }
 
+                // Pre-Chorus 1..2-Pulse Stop-Time Vacuum: mute kick/hats & fire dry Snare 505 pickup flam right before Chorus Beat-1 Crash!
+                if (actPh.stopTimeDrop && relB >= actPh.pulses - actPh.stopTimeDrop) {
+                  var isFinalVacPulse = (relB === actPh.pulses - 1);
+                  mixDrumWithChoke(isFinalVacPulse ? "snare" : "ghost", dSample, isFinalVacPulse ? 76 : 48);
+                  continue;
+                }
+
                 // Tick-3 (135 deg) Bar-4 Turnaround Drum Fill: Snare -> Left Hi-Tom -> Center Mid-Tom -> Right Floor-Tom!
                 if (actPh.isFillBar && genreCfg.flairLevel >= 1 && relB >= Math.max(2, actPh.pulses - 4)) {
                   var fillStep = relB - Math.max(2, actPh.pulses - 4);
@@ -4697,6 +4958,52 @@
             if (fxCfg.chorusMode > 0) fxOps.processChorusStereoInt24(mixL, mixR, fxCfg.chorusMode);
             if (fxCfg.delaySubdiv > 0) fxOps.processDelayStereoInt24(mixL, mixR, fxCfg.delaySubdiv, Math.max(0, fxCfg.delayMix - 1), pulseSamples);
           }
+
+          // 1. 4-Prime Coprime Early-Reflection Studio Room ([1153, 1399, 1697, 1993] = 24..41 ms, >220 Hz high-passed)
+          // Runs BEFORE 4-String SVT Bass is summed so sub-bass stays 100% dry & mono-centered!
+          var roomWet = o.roomWetBps !== undefined ? Math.trunc(o.roomWetBps) : (fxCfg.limiterMode > 0 ? (fxCfg.routing === 0 ? 950 : 1450) : 0);
+          if (roomWet > 0) {
+            fxOps.processRoomStereoInt24(mixL, mixR, roomWet);
+          }
+
+          // 2. Zero-Alloc Kick-to-Bass 25% Pocket Sidechain Ducker (768/1024 -> 1024 over 2048 samples = 42.6 ms)
+          if (bassQueue.length > 0) {
+            var useKickDuck = (o.kickDuck !== false && kickStarts.length > 0);
+            if (useKickDuck) {
+              kickStarts.sort(function (a, b) { return a - b; });
+            }
+            var kPtr = 0;
+            var nKicks = kickStarts.length;
+            for (var bqi = 0; bqi < bassQueue.length; bqi++) {
+              var bItem = bassQueue[bqi];
+              var bSegQ = bItem.seg;
+              var bS0 = bItem.startSample;
+              var bPct = bItem.effPct;
+              var maxBK = Math.min(bSegQ.pcmL.length, totalSamples - bS0);
+              while (useKickDuck && kPtr + 1 < nKicks && kickStarts[kPtr + 1] <= bS0) kPtr++;
+              var localK = kPtr;
+              for (var bk = 0; bk < maxBK; bk++) {
+                var absS = bS0 + bk;
+                var duck10 = 1024;
+                if (useKickDuck) {
+                  while (localK + 1 < nKicks && kickStarts[localK + 1] <= absS) localK++;
+                  var age = absS - kickStarts[localK];
+                  if (age >= 0 && age < 2048) {
+                    duck10 = 768 + (age >> 3);
+                  }
+                }
+                var bValL = Math.trunc((bSegQ.pcmL[bk] * bPct) / 100);
+                var bValR = Math.trunc((bSegQ.pcmR[bk] * bPct) / 100);
+                if (duck10 < 1024) {
+                  bValL = (bValL * duck10) >> 10;
+                  bValR = (bValR * duck10) >> 10;
+                }
+                mixL[absS] += bValL;
+                mixR[absS] += bValR;
+              }
+            }
+          }
+
           var limRes = fxOps.limitMasterBusInt24(mixL, mixR, gBps, fxCfg.limiterMode);
 
           return {
