@@ -62,6 +62,7 @@ const BRICK_TO_FILE = {
   "dqf.dsp_filter": "music_lattice.js",
   "dqf.distortion_cartridge": "music_lattice.js",
   "dqf.fx_rack": "music_lattice.js",
+  "dqf.cymbal_cartridge": "music_lattice.js",
   "dqf.music_lattice": "music_lattice.js",
   "dqf.genre_cartridge": "music_lattice.js",
   "dqf.chord_progression": "music_lattice.js",
