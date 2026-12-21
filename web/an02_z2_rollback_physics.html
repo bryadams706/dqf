@@ -2438,19 +2438,19 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_l02_tape: install_l02_tape };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (97130 B) */
+/* @dqf-brick src/ui_studio.js (97228 B) */
 (function initDqfUiStudioModule(root) {
 "use strict";
 function install_ui_studio(DQF) {
 var HELIX_SIN_Q64 = new Int32Array([
 0,   25,   50,   75,  100,  125,  150,  175,
 200,  224,  249,  273,  297,  321,  345,  369,
-392,  415,  438,  461,  483,  505,  527,  549,
-570,  591,  612,  632,  652,  672,  691,  710,
-724,  741,  759,  776,  792,  808,  824,  839,
-854,  868,  882,  895,  908,  920,  932,  943,
-954,  964,  973,  982,  990,  998, 1005, 1008,
-1013, 1017, 1020, 1022, 1023, 1024, 1024, 1024, 1024
+392,  415,  438,  460,  483,  505,  526,  548,
+569,  590,  610,  630,  650,  669,  688,  706,
+724,  742,  759,  775,  792,  807,  822,  837,
+851,  865,  878,  891,  903,  915,  926,  936,
+946,  955,  964,  972,  980,  987,  993,  999,
+1004, 1009, 1013, 1016, 1019, 1021, 1023, 1024, 1024
 ]);
 function sin256(step) {
 var idx = ((Math.trunc(step) % 256) + 256) & 255;
@@ -3254,12 +3254,12 @@ barHeights.push(mags[k] === 0 ? 2 : Math.max(3, Math.min(20, Math.trunc((mags[k]
 }
 var dcPair = t.dcPair || null;
 if (!dcPair && rawTaps.length === 8 && DQF.pll && typeof DQF.pll.dqf8TickDcZ2 === "function") {
-var zPairs = [];
+var scalarAmps = [];
 for (var p = 0; p < 8; p++) {
 var tp = rawTaps[p];
-zPairs.push(Array.isArray(tp) ? [Math.trunc(tp[0] || 0), Math.trunc(tp[1] || 0)] : [Math.trunc(tp || 0), 0]);
+scalarAmps.push(Array.isArray(tp) ? Math.trunc(Number(tp[0]) || 0) : Math.trunc(Number(tp) || 0));
 }
-dcPair = DQF.pll.dqf8TickDcZ2(zPairs);
+dcPair = DQF.pll.dqf8TickDcZ2(scalarAmps);
 }
 var statusTxt = t.statusText || (
 loadBps + " / " + ceilingBps + " bps • " +
@@ -4893,6 +4893,7 @@ var pg = mountPreloadGauge({ ceilingBps: 4142 });
 var g1 = pg.update({ loadBps: 2426, streakTicks: 1, taps: [4, -8, 12, 16, 12, 8, 4, 0] });
 var g2 = pg.update({ loadBps: 5858, streakTicks: 3, taps: [16, 16, 16, 16, 16, 16, 16, 16] });
 if (g1.overCeiling || g1.tripped135 || !g2.overCeiling || !g2.tripped135 || g2.barHeights.length !== 8) return false;
+if (g1.dcPair && (!Number.isInteger(g1.dcPair[0]) || !Number.isInteger(g1.dcPair[1]))) return false;
 var r5Port = uiOptResolver ? uiOptResolver("wire.radix5_48") : null;
 if (r5Port && typeof r5Port.encode === "function") {
 var sampleR5 = r5Port.encode([17, 4]);
