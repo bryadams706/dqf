@@ -14928,7 +14928,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_agent_link: install_agent_link };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_lattice.js (311132 B) */
+/* @dqf-brick src/music_lattice.js (312016 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -17386,6 +17386,7 @@ var lcFreqQ10 = cartPickup === 0 ? 278 : (cartPickup === 2 ? 356 : 332);
 var lcDampQ10 = cartPickup === 0 ? 520 : 470;
 var lcPeakGain = cartPickup === 0 ? 410 : 350;
 var cabHaasRing = new Int32Array(16), cabHaasPtr = 0, ribbonLpR = 0;
+var rhodesDcAccL = 0, rhodesDcAccR = 0;
 var firRing = new Int8Array(8), firPtr = 0, dcA = 0, dcB = 0;
 var rngPick = 2271560481, pickSnap14 = 16384, woodSnap14 = 16384, woodPh = 0, pickPrev = 0, pickBp = 0;
 var panL = panBias < 0 ? 1024 : (panBias > 0 ? 780 : 960);
@@ -17515,11 +17516,15 @@ var sbQ10 = projectDc8PellQ10([dcA, dcB], 44);
 avgL = (((avgL * 640 + sbQ10 * 384) >> 10) * velQ10) >> 10;
 avgR = (((avgR * 640 + sbQ10 * 384) >> 10) * velQ10) >> 10;
 } else if (isRhodes) {
+var rDcL = dspOps.stepDcBlockQ18(avgL, rhodesDcAccL);
+var rDcR = dspOps.stepDcBlockQ18(avgR, rhodesDcAccR);
+rhodesDcAccL = rDcL[1];
+rhodesDcAccR = rDcR[1];
 var trem = sin256(Math.trunc((i * 1024) / SAMPLE_RATE) & 255);
 var gL = 880 + ((trem * 144) >> 10);
 var gR = 880 - ((trem * 144) >> 10);
-avgL = (((avgL * gL) >> 10) * velQ10) >> 10;
-avgR = (((avgR * gR) >> 10) * velQ10) >> 10;
+avgL = (((rDcL[0] * gL) >> 10) * velQ10) >> 10;
+avgR = (((rDcR[0] * gR) >> 10) * velQ10) >> 10;
 } else if (isCart && distRig && distCfg) {
 var pickAtk10 = i < 16 ? Math.trunc((i * 1024) / 16) : 1024;
 var monoTransient = 0;
@@ -17887,8 +17892,10 @@ else { stepWaveguideIntoL01(wgB[k], wgA[k], wgDamp); wgFlip[k] = 0; }
 }
 phases[k] = nxtPh & 16777215;
 }
-var avgL = isHighGain ? (Math.trunc((sumL * 1024) / normDiv) + ((pickQ10 * 320) >> 10)) : Math.trunc(sumL / nV);
-var avgR = isHighGain ? (Math.trunc((sumR * 1024) / normDiv) - ((pickQ10 * 280) >> 10)) : Math.trunc(sumR / nV);
+var avgL = isHighGain ? (Math.trunc((sumL * 1024) / normDiv) + ((pickQ10 * 320) >> 10))
+: (isTube ? Math.trunc((sumL * 1024) / normDiv) : Math.trunc(sumL / nV));
+var avgR = isHighGain ? (Math.trunc((sumR * 1024) / normDiv) - ((pickQ10 * 280) >> 10))
+: (isTube ? Math.trunc((sumR * 1024) / normDiv) : Math.trunc(sumR / nV));
 var avgC = isWallFuzz ? (Math.trunc((sumC * 1024) / normDiv) + ((pickQ10 * 140) >> 10)) : 0;
 if (isWah) {
 var wahLfo = sin256(Math.trunc((i * 880) / SAMPLE_RATE) & 255);
@@ -18008,8 +18015,10 @@ cone1L += ((cabTL - cone1L) * 440) >> 10;
 cone2L += ((cone1L - cone2L) * 460) >> 10;
 cone1R += ((cabTR - cone1R) * 440) >> 10;
 cone2R += ((cone1R - cone2R) * 460) >> 10;
-avgL = Math.trunc((cone2L * 860) / 1024);
-avgR = Math.trunc((cone2R * 860) / 1024);
+var tRawL = Math.trunc((cone2L * 840) / 1024);
+var tRawR = Math.trunc((cone2R * 840) / 1024);
+avgL = Math.abs(tRawL) > 940 ? Math.trunc((tRawL * 1130) / (300 + Math.abs(tRawL))) : tRawL;
+avgR = Math.abs(tRawR) > 940 ? Math.trunc((tRawR * 1130) / (300 + Math.abs(tRawR))) : tRawR;
 } else if (isBass) {
 var inBL = avgL + ((effPickQ10 * 96) >> 10);
 var inBR = avgR + ((effPickQ10 * 96) >> 10);
@@ -18649,7 +18658,12 @@ if (pnoLoud4.peak <= 0 || pnoLoud4.peak >= INT24_MAX) return false;
 for (var pli = 1; pli < pnoLoud4.pcmL.length; pli++) {
 if (Math.abs(pnoLoud4.pcmL[pli] - pnoLoud4.pcmL[pli - 1]) > 2500000) return false;
 }
-var rhoChk = renderVoicesInt24([1470, 2205], 120, "ep_rhodes", 8200, 0);
+var rhoChk = renderVoicesInt24([1320, 1650, 1980, 2640], 160, "ep_rhodes", 8500, 0, { velQ10: 1024 });
+var rhoDcSum = 0;
+for (var rdi = 2400; rdi < rhoChk.pcmL.length; rdi++) rhoDcSum += rhoChk.pcmL[rdi];
+if (Math.abs(Math.trunc(rhoDcSum / Math.max(1, rhoChk.pcmL.length - 2400))) > 280000) return false;
+var tubeChord4 = renderVoicesInt24([1470, 1837, 2205, 2940], 120, "tube", 9200, 0);
+if (tubeChord4.peak <= 0 || tubeChord4.peak >= INT24_MAX) return false;
 var dstChk = renderVoicesInt24([2940], 120, "dqf_dist", 8500, 1, { pickupMode: 1 });
 var moltenCode = distOps.encodeDist13({ topology: 4, driveIdx: 7, midFocus: 2, cabBody: 3, sustainComp: 3 });
 var dstHiChk = renderVoicesInt24([2940], 120, "dqf_dist", 8500, 1, { distCode: moltenCode, pickupMode: 0 });
