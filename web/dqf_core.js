@@ -13940,7 +13940,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_agent_link: install_agent_link };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_lattice.js (194823 B) */
+/* @dqf-brick src/music_lattice.js (199379 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -14433,7 +14433,7 @@ function createRigState() {
 return {
 preLpL: 0, preLpR: 0,
 midSvfL: { bp: 0, lp: 0, hp: 0 }, midSvfR: { bp: 0, lp: 0, hp: 0 },
-env10: 0, prevInL: 0, prevInR: 0,
+env10: 0, gridBias10: 0, prevInL: 0, prevInR: 0,
 prevY0L: 0, prevY1L: 0, prevY0R: 0, prevY1R: 0,
 dcAccL: 0, dcAccR: 0,
 thBpL: 0, thLpL: 0, thBpR: 0, thLpR: 0,
@@ -14462,19 +14462,29 @@ fR += (stRig.midSvfR.bp * mBoost) >> 10;
 var pkIn = Math.max(Math.abs(fL), Math.abs(fR));
 if (pkIn > stRig.env10) stRig.env10 += (pkIn - stRig.env10) >> 4;
 else stRig.env10 -= stRig.env10 >> 9;
+var overGrid = Math.max(0, pkIn - 420);
+if (overGrid > stRig.gridBias10) {
+stRig.gridBias10 += (overGrid - stRig.gridBias10) >> 3;
+} else if (stRig.gridBias10 > 0) {
+stRig.gridBias10 -= (stRig.gridBias10 + 1023) >> 10;
+}
 if (cfg.sustainComp > 0 && pkIn > 8) {
 var liftQ10 = 1024 + Math.trunc((cfg.sustainComp * 320 * (1024 - Math.min(960, stRig.env10))) / 1024);
 fL = Math.trunc((fL * liftQ10) / 1024);
 fR = Math.trunc((fR * liftQ10) / 1024);
 }
+var gL = fL + ((fL - stRig.preLpL) >> 3);
+var gR = fR + ((fR - stRig.preLpR) >> 3);
+var dynBias = (stRig.gridBias10 * 360) >> 10;
 var drvQ10 = DIST_DRIVE_GEARS_8[cfg.driveIdx] || 2700;
-var m0L = (stRig.prevInL + fL) >> 1, m1L = fL;
-var m0R = (stRig.prevInR + fR) >> 1, m1R = fR;
-stRig.prevInL = fL; stRig.prevInR = fR;
-var y0L = shapeNonlinearQ10(m0L, cfg.topology, drvQ10);
-var y1L = shapeNonlinearQ10(m1L, cfg.topology, drvQ10);
-var y0R = shapeNonlinearQ10(m0R, cfg.topology, drvQ10);
-var y1R = shapeNonlinearQ10(m1R, cfg.topology, drvQ10);
+var m0L = (stRig.prevInL + gL) >> 1, m1L = gL;
+var m0R = (stRig.prevInR + gR) >> 1, m1R = gR;
+stRig.prevInL = gL; stRig.prevInR = gR;
+var baseShift = dynBias > 0 ? shapeNonlinearQ10(dynBias, cfg.topology, drvQ10) : 0;
+var y0L = shapeNonlinearQ10(m0L + dynBias, cfg.topology, drvQ10) - baseShift;
+var y1L = shapeNonlinearQ10(m1L + dynBias, cfg.topology, drvQ10) - baseShift;
+var y0R = shapeNonlinearQ10(m0R + dynBias, cfg.topology, drvQ10) - baseShift;
+var y1R = shapeNonlinearQ10(m1R + dynBias, cfg.topology, drvQ10) - baseShift;
 var decL = Math.trunc((5858 * y1L + 2426 * y0L + 1005 * stRig.prevY1L + 711 * stRig.prevY0L) / 10000);
 var decR = Math.trunc((5858 * y1R + 2426 * y0R + 1005 * stRig.prevY1R + 711 * stRig.prevY0R) / 10000);
 stRig.prevY0L = y0L; stRig.prevY1L = y1L;
@@ -14570,12 +14580,17 @@ for (var tp = 1; tp <= 5; tp++) {
 var rig = createRigState();
 var cfgT = { topology: tp, driveIdx: 5, midFocus: 2, cabBody: 3, sustainComp: 2 };
 var zPair = stepStereoQ10(rig, 0, 0, cfgT);
-if (zPair[0] !== 0 || zPair[1] !== 0) return false;
+if (zPair[0] !== 0 || zPair[1] !== 0 || rig.gridBias10 !== 0) return false;
 for (var n = 0; n < 256; n++) {
 var ex = ((n & 15) < 8) ? 720 : -720;
 var outP = stepStereoQ10(rig, ex, -ex, cfgT);
 if (Math.abs(outP[0]) > 1800 || Math.abs(outP[1]) > 1800) return false;
 }
+if (rig.gridBias10 <= 0) return false;
+for (var bl = 0; bl < 3072; bl++) {
+stepStereoQ10(rig, 0, 0, cfgT);
+}
+if (rig.gridBias10 !== 0) return false;
 }
 return true;
 }
@@ -15077,6 +15092,80 @@ tbl[m] = Math.max(-1024, Math.min(1024, harm));
 }
 return tbl;
 }
+function createPickupWaveguide256(voiceIdx, pickupModeIn) {
+var pickupMode = Math.max(0, Math.min(2, Math.trunc(pickupModeIn === undefined ? 1 : pickupModeIn)));
+var tbl = new Int32Array(256);
+var rawBuf = new Int32Array(256);
+var sumDC = 0;
+for (var m = 0; m < 256; m++) {
+var p = m * 64;
+var raw = 0;
+if (pickupMode === 1) {
+raw = Math.trunc((
+sin16384(p) * 420 +
+sin16384((p * 2) & 16383) * 560 +
+sin16384((p * 3) & 16383) * 310 -
+sin16384((p * 5) & 16383) * 120 -
+sin16384((p * 6) & 16383) * 84
+) / 1536);
+} else if (pickupMode === 2) {
+raw = Math.trunc((
+sin16384(p) * 490 +
+sin16384((p * 2) & 16383) * 470 +
+sin16384((p * 5) & 16383) * 210
+) / 1280);
+} else {
+raw = Math.trunc((
+sin16384(p) * 520 +
+sin16384((p * 2) & 16383) * 340 +
+sin16384((p * 3) & 16383) * 230 +
+sin16384((p * 4) & 16383) * 110 +
+sin16384((p * 5) & 16383) * 60
+) / 1320);
+}
+var asym = raw + Math.trunc((raw * raw) / 3072);
+var pickJit = Math.trunc((prngOps.weyl2378(257 + voiceIdx * 73, m) - 1189) / 24);
+var wSample = asym + pickJit;
+rawBuf[m] = wSample;
+sumDC += wSample;
+}
+var meanDC = Math.trunc(sumDC / 256);
+for (var k = 0; k < 256; k++) {
+tbl[k] = Math.max(-1024, Math.min(1024, rawBuf[k] - meanDC));
+}
+return tbl;
+}
+function createBassWaveguide256(freqTenthsIn) {
+var fT = Math.max(320, Math.min(2400, Math.trunc(freqTenthsIn || 734)));
+var tiltQ10 = Math.max(0, Math.min(1024, Math.trunc(((fT - 412) * 1024) / 568)));
+var h1 = 620 - Math.trunc((250 * tiltQ10) / 1024);
+var h2 = 380 + Math.trunc((210 * tiltQ10) / 1024);
+var h3 = 300 + Math.trunc((130 * tiltQ10) / 1024);
+var h4 = 195 + Math.trunc((45 * tiltQ10) / 1024);
+var h5 = 56;
+var tbl = new Int32Array(256);
+for (var m = 0; m < 256; m++) {
+var p = m * 64;
+var sig = Math.trunc((
+sin16384(p) * h1 +
+sin16384((p * 2) & 16383) * h2 +
+sin16384((p * 3) & 16383) * h3 +
+sin16384((p * 4) & 16383) * h4 +
+sin16384((p * 5) & 16383) * h5
+) / 1448);
+tbl[m] = Math.max(-1024, Math.min(1024, sig));
+}
+return tbl;
+}
+function resolveAutoPickupMode(distCfg, waveMode) {
+if (distCfg) {
+if (distCfg.topology === 1 || distCfg.topology === 2 || distCfg.topology === 3) return 1; // Strat Neck L/4
+return 0; // Bridge Humbucker for Siamese Wall / Modern Drop-Tune
+}
+if (waveMode === "chorus") return 2; // Pos-4 Quack
+if (waveMode === "tube" || waveMode === "wah") return 1; // Strat Neck L/4
+return 0; // Bridge Humbucker for Fuzz / Wall-Fuzz / Palm
+}
 function renderStudioInstrumentInt24(freqTenthsArr, durationMs, mode, gainBps, panBias, optArtic) {
 var nSamples = Math.max(256, Math.trunc((SAMPLE_RATE * durationMs) / 1000));
 var pcmL = new Int32Array(nSamples);
@@ -15089,6 +15178,9 @@ var isRhodes = (mode === "ep_rhodes");
 var isCart = (mode === "dqf_dist");
 var distCfg = isCart ? distOps.decodeDist13(artic.distCode || distOps.encodeDist13(distOps.DISTORTION_PRESETS_6[0])) : null;
 var distRig = isCart ? distOps.createRigState() : null;
+var cartPickup = (artic.pickupMode !== undefined && artic.pickupMode >= 0)
+? Math.trunc(artic.pickupMode)
+: resolveAutoPickupMode(distCfg, mode);
 var slideFromT = (isCart && artic.slideFromTenths > 0) ? Math.trunc(artic.slideFromTenths) : 0;
 var slideSamples = slideFromT > 0 ? Math.min(Math.trunc(nSamples / 3), Math.trunc((SAMPLE_RATE * 52) / 1000)) : 0;
 var rollStep = (isPiano || isRhodes)
@@ -15122,7 +15214,7 @@ if (isPiano) {
 wgA.push(Int32Array.from(baseTbl));
 wgB.push(new Int32Array(256));
 } else if (isCart) {
-wgA.push(createPluckedWaveguide256(v));
+wgA.push(createPickupWaveguide256(v, cartPickup));
 wgB.push(new Int32Array(256));
 }
 }
@@ -15342,10 +15434,19 @@ inc2[v] = stepInc + Math.max(1, Math.trunc(stepInc / fDiv));
 phases2[v] = ((v + 1) * 3145728) & 16777215;
 }
 if (isWg) {
+var gPick = (artic && artic.pickupMode !== undefined && artic.pickupMode >= 0)
+? Math.trunc(artic.pickupMode)
+: resolveAutoPickupMode(null, waveMode);
+if (isBass) {
+wgA.push(createBassWaveguide256(freqTenthsArr[v]));
+} else if (waveMode === "s20") {
 wgA.push(createPluckedWaveguide256(v));
+} else {
+wgA.push(createPickupWaveguide256(v, gPick));
+}
 wgB.push(new Int32Array(256));
 if (isWallFuzz || isPalm) {
-wgAR.push(createPluckedWaveguide256(v + 5));
+wgAR.push(createPickupWaveguide256(v + 5, gPick));
 wgBR.push(new Int32Array(256));
 }
 }
@@ -15389,7 +15490,8 @@ envQ10 = Math.trunc(((nSamples - i) * 1024) / Math.max(1, nSamples - relStart));
 var pickQ10 = 0;
 if ((isHighGain || isBass) && pickSnap14 > 64) {
 rngPick = prngPort.stepFwd(rngPick);
-pickQ10 = (((rngPick & 1023) - 512) * (pickSnap14 >> 4)) >> 10;
+var mixedPickV = prngOps.mixU32(rngPick);
+pickQ10 = (((mixedPickV & 1023) - 512) * (pickSnap14 >> 4)) >> 10;
 pickSnap14 = (pickSnap14 * 16260) >> 14;
 }
 var slidePermil = 1000;
@@ -15449,8 +15551,6 @@ else { stepWaveguideIntoL01(wgBR[k], wgAR[k], wgDamp); wgFlipR[k] = 0; }
 }
 phases2[k] = nxtPh2 & 16777215;
 } else if (isBass) {
-var subFund = sin16384(p14);
-sigL = Math.trunc((subFund * 620 + sigL * 404) / 1024);
 sigR = sigL;
 } else {
 if (isFuzz || isWah) {
@@ -15549,13 +15649,14 @@ cone2R += ((cone1R - cone2R) * 390) >> 10;
 avgL = Math.trunc((cone2L * 820) / 1024);
 avgR = Math.trunc((cone2R * 820) / 1024);
 } else if (isTube || isBass) {
-var drvB = isBass ? 1480 : 1750;
-var satL = Math.trunc(((avgL + ((pickQ10 * 180) >> 10)) * drvB) / (1024 + Math.abs(avgL)));
-var satR = Math.trunc(((avgR + ((pickQ10 * 180) >> 10)) * drvB) / (1024 + Math.abs(avgR)));
-cone1L += ((satL - cone1L) * (isBass ? 240 : 460)) >> 10;
-cone1R += ((satR - cone1R) * (isBass ? 240 : 460)) >> 10;
-avgL = cone1L;
-avgR = cone1R;
+var drvB = isBass ? 1620 : 1750;
+var satL = Math.trunc(((avgL + ((pickQ10 * 140) >> 10)) * drvB) / (1024 + Math.abs(avgL)));
+var satR = Math.trunc(((avgR + ((pickQ10 * 140) >> 10)) * drvB) / (1024 + Math.abs(avgR)));
+var cabCutB = isBass ? 340 : 460;
+cone1L += ((satL - cone1L) * cabCutB) >> 10;
+cone1R += ((satR - cone1R) * cabCutB) >> 10;
+avgL = isBass ? Math.trunc((cone1L * 1180) / 1024) : cone1L;
+avgR = isBass ? Math.trunc((cone1R * 1180) / 1024) : cone1R;
 } else if (isWg || waveMode === "fir8") {
 var mono20 = Math.max(-20, Math.min(20, Math.trunc((avgL + avgR) / 88)));
 var old20 = firRing[firPtr];
@@ -16032,6 +16133,8 @@ gatePulseWeight: gatePulseWeight,
 projectDc8PellQ10: projectDc8PellQ10,
 encodeOrbit53: encodeOrbit53,
 createPluckedWaveguide256: createPluckedWaveguide256,
+createPickupWaveguide256: createPickupWaveguide256,
+createBassWaveguide256: createBassWaveguide256,
 stepWaveguideIntoL01: stepWaveguideIntoL01,
 stepWaveguideCycleL01: stepWaveguideCycleL01,
 renderVoicesInt24: renderVoicesInt24,
@@ -16081,11 +16184,20 @@ for (var dk = 0; dk < drumKinds9.length; dk++) {
 var dChk = synthDrumVoiceInt24(drumKinds9[dk], 8600);
 if (!dChk.pcmL.length || dChk.peak <= 1000000 || dChk.peak >= INT24_MAX) return false;
 }
+for (var pmChk = 0; pmChk <= 2; pmChk++) {
+var pkTbl = createPickupWaveguide256(0, pmChk);
+if (pkTbl.length !== 256) return false;
+var pkSum = 0;
+for (var pki = 0; pki < 256; pki++) pkSum += pkTbl[pki];
+if (Math.abs(pkSum) > 512) return false;
+}
+var bassLow = createBassWaveguide256(412), bassHigh = createBassWaveguide256(980);
+if (bassLow.length !== 256 || bassHigh.length !== 256) return false;
 var pnoChk = renderVoicesInt24([1470, 1837, 2205], 120, "piano_grand", 8200, -1);
 var rhoChk = renderVoicesInt24([1470, 2205], 120, "ep_rhodes", 8200, 0);
-var dstChk = renderVoicesInt24([2940], 120, "dqf_dist", 8200, 1, { slideFromTenths: 2640 });
+var dstChk = renderVoicesInt24([2940], 120, "dqf_dist", 8200, 1, { slideFromTenths: 2640, pickupMode: 1 });
 if (pnoChk.peak <= 0 || pnoChk.peak >= INT24_MAX || rhoChk.peak <= 0 || rhoChk.peak >= INT24_MAX || dstChk.peak <= 0 || dstChk.peak >= INT24_MAX) return false;
-var svtChk = renderVoicesInt24([735, 1470], 120, "bass_svt", 8200, 0);
+var svtChk = renderVoicesInt24([550], 120, "bass_svt", 8200, 0);
 var wahChk = renderVoicesInt24([2940], 120, "wah", 8200, 0, { slideFromTenths: 2640 });
 if (svtChk.peak <= 0 || svtChk.peak >= INT24_MAX || wahChk.peak <= 0 || wahChk.peak >= INT24_MAX) return false;
 var canonChk = renderIsoLradCanonInt24(147, 90, "s20", 7800);
@@ -17484,6 +17596,7 @@ var genreCfg = plan.genreCode29 > 0 ? genreOps.decodeCartridge29(plan.genreCode2
 var useGenreDsp = Boolean(plan.useCyclicRiff && genreCfg);
 var rigMode = o.rigMode || "genre_native";
 var pianoComp = o.pianoComp || "auto";
+var pickupModeOpt = (o.pickupMode !== undefined && o.pickupMode >= 0) ? Math.trunc(o.pickupMode) : -1;
 var distCode = Math.trunc(o.distCode || 7082);
 var fxCode = Math.trunc(o.fxCode || 9013);
 var fxCfg = fxOps.decodeFx12(fxCode >= 8192 && fxCode < 10240 ? fxCode : 9013);
@@ -17513,9 +17626,9 @@ function getCachedVoice(freqs, durMs, mode, pan, optSlideFromT, optVelQ10) {
 var slideT = Math.trunc(optSlideFromT || 0);
 var velQ = Math.trunc(optVelQ10 || 900);
 var dTag = (mode === "dqf_dist") ? distCode : 0;
-var key = freqs.join(",") + "|" + durMs + "|" + mode + "|" + pan + "|" + slideT + "|" + velQ + "|" + dTag;
+var key = freqs.join(",") + "|" + durMs + "|" + mode + "|" + pan + "|" + slideT + "|" + velQ + "|" + dTag + "|" + pickupModeOpt;
 if (!cache[key]) {
-cache[key] = mOps.renderVoicesInt24(freqs, durMs, mode, 8500, pan, { slideFromTenths: slideT, velQ10: velQ, distCode: distCode });
+cache[key] = mOps.renderVoicesInt24(freqs, durMs, mode, 8500, pan, { slideFromTenths: slideT, velQ10: velQ, distCode: distCode, pickupMode: pickupModeOpt });
 }
 return cache[key];
 }
@@ -17690,8 +17803,15 @@ bFreq = vlPad.bassTenths * 2; // Synthwave 1:1 -> 2:1 pumping octave bass!
 } else if (bp === ev.durPulses - 1 && ev.durPulses >= 4) {
 bFreq = Math.trunc((vlPad.bassTenths * 3) / 2);
 }
-var bSegG = getCachedVoice([bFreq, bFreq * 2], plan.pulseMs + bassTailMs, bassMode, 0);
-mixSegment(bSegG, bOff, ev.loud ? 42 : 36);
+var bassVoices = [bFreq, bFreq * 2];
+if (bassMode === "bass_svt") {
+var bassRootT = bFreq;
+while (bassRootT > 1180) bassRootT = Math.trunc(bassRootT / 2);
+while (bassRootT < 360) bassRootT *= 2;
+bassVoices = [bassRootT];
+}
+var bSegG = getCachedVoice(bassVoices, plan.pulseMs + bassTailMs, bassMode, 0);
+mixSegment(bSegG, bOff, ev.loud ? (bassMode === "bass_svt" ? 48 : 42) : (bassMode === "bass_svt" ? 40 : 36));
 }
 } else {
 var rootDur = Math.max(2, Math.min(4, ev.durPulses)) * plan.pulseMs + 120;
