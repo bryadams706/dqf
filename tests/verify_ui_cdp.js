@@ -589,8 +589,13 @@ async function verifySinglePage(cdp, htmlPath) {
         "document.getElementById('selSongDur').dispatchEvent(new Event('change'));" +
         "const stats5m = (document.getElementById('songStatsLine') && document.getElementById('songStatsLine').textContent) || '';" +
         "const domRows5m = document.querySelectorAll('#songPhraseTableBody tr').length;" +
-        "const long5mOk = stats5m.indexOf('800 BPM') >= 0 && stats5m.indexOf('11-Sec Album') >= 0 && domRows5m === 161;" +
+        "const long5mOk = stats5m.indexOf('800 BPM') >= 0 && stats5m.indexOf('Quiet/Loud') >= 0 && domRows5m === 161;" +
         "document.getElementById('selSongBpmMode').value = '0';" +
+        "const formSel = document.getElementById('selSongForm');" +
+        "if (formSel) { formSel.value = 'blues_12bar'; formSel.dispatchEvent(new Event('change')); }" +
+        "const statsBluesForm = (document.getElementById('songStatsLine') && document.getElementById('songStatsLine').textContent) || '';" +
+        "const formSelOk = Boolean(formSel && formSel.options.length === 9 && statsBluesForm.indexOf('12-Bar Blues') >= 0);" +
+        "if (formSel) { formSel.value = 'auto'; formSel.dispatchEvent(new Event('change')); }" +
         "document.getElementById('btnVisPhase').click();" +
         "document.getElementById('btnVisWave').click();" +
         "document.getElementById('btnVisHighway').click();" +
@@ -598,7 +603,7 @@ async function verifySinglePage(cdp, htmlPath) {
         "document.getElementById('selSongDur').value = '15';" +
         "document.getElementById('selSongDur').dispatchEvent(new Event('change'));" +
         "const progSummaryTxt = document.getElementById('songSecProgSummary') ? (document.getElementById('songSecProgSummary').textContent || '') : '';" +
-        "const progSummaryOk = (progSummaryTxt.indexOf('1. [') >= 0 && progSummaryTxt.indexOf('7. [') >= 0) || (progSummaryTxt.indexOf('I. [') >= 0 && progSummaryTxt.indexOf('IV. [') >= 0);" +
+        "const progSummaryOk = (progSummaryTxt.indexOf('1. [') >= 0 && progSummaryTxt.indexOf('6. [') >= 0) || (progSummaryTxt.indexOf('I. [') >= 0 && progSummaryTxt.indexOf('IV. [') >= 0);" +
         "document.getElementById('btnAuditionProg').click();" +
         "document.getElementById('btnSongPlay').click();" +
         "for (let w = 0; w < 100; w++) {" +
@@ -608,6 +613,12 @@ async function verifySinglePage(cdp, htmlPath) {
         "}" +
         "const songBadge = document.getElementById('songRenderTimeBadge').textContent || '';" +
         "const songZ12 = document.getElementById('songZ12Pre').textContent || '';" +
+        "document.getElementById('btnSongPlay').click();" +
+        "const songZ12Second = document.getElementById('songZ12Pre').textContent || '';" +
+        "const replayBtn = document.getElementById('btnSongReplay');" +
+        "if (replayBtn) replayBtn.click();" +
+        "const songZ12Replay = document.getElementById('songZ12Pre').textContent || '';" +
+        "const freshPlayOk = Boolean(replayBtn && songZ12.length > 0 && songZ12 !== songZ12Second && songZ12Replay === songZ12Second);" +
         "const songZ12Ok = !/[A-Za-z]/.test(songZ12) && songZ12.indexOf('(2,-1)\\\\') >= 0;" +
         "const radarChipCnt = document.querySelectorAll('#latRadarChips button.radar-chip').length;" +
         "const d7Next = document.getElementById('btnRosD7Next');" +
@@ -655,12 +666,12 @@ async function verifySinglePage(cdp, htmlPath) {
         "document.getElementById('btnStopAll').click();" +
         "return {" +
           "present: true," +
-          "ok: tonicOptCnt === 17 && songCardCnt === 16 && distBrickOk && dxHealedOk && fxBrickOk && fxHealedOk && canonOk && tileOk && songDiceOk && progLockOk && long5mOk && " +
+          "ok: tonicOptCnt === 17 && songCardCnt === 16 && distBrickOk && dxHealedOk && fxBrickOk && fxHealedOk && canonOk && tileOk && songDiceOk && progLockOk && long5mOk && formSelOk && freshPlayOk && " +
               "beforeRat.indexOf('3 : 2') >= 0 && afterRat.indexOf('4 : 3 (U)') >= 0 && " +
               "faultBadge.indexOf('FAULT') >= 0 && healBadge.indexOf('VALID') >= 0 && " +
               "z12NoAlpha && diceOk && beatCells === 64 && progPillCount >= 2 && progSummaryOk && songBadge.indexOf('Synthesized in') >= 0 && songZ12Ok && " +
               "radarChipCnt >= 2 && d7FaultTxt.indexOf('FAULT') >= 0 && d7CleanTxt.indexOf('CLEAN') >= 0 && midiOk && genreBrickOk && dspBrickOk && hasSvtOpt && themeToggled," +
-          "reason: 'keys=' + tonicOptCnt + ',cards=' + songCardCnt + ',dist=' + distBrickOk + '/' + dxHealedOk + ',fx=' + fxBrickOk + '/' + fxHealedOk + ',canon=' + canonOk + ',tile=' + tileOk + ',sDice=' + songDiceOk + ',pLock=' + progLockOk + ',5m=' + long5mOk + '(' + stats5m + '/rows=' + domRows5m + '),rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',dice=' + diceOk + ',beat=' + beatCells + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok + ',radar=' + radarChipCnt + ',d7=' + d7FaultTxt + '->' + d7CleanTxt + ',midi=' + midiOk + ',genre=' + genreBrickOk + ',dsp=' + dspBrickOk + ',svt=' + hasSvtOpt + ',theme=' + themeToggled" +
+          "reason: 'keys=' + tonicOptCnt + ',cards=' + songCardCnt + ',dist=' + distBrickOk + '/' + dxHealedOk + ',fx=' + fxBrickOk + '/' + fxHealedOk + ',canon=' + canonOk + ',tile=' + tileOk + ',sDice=' + songDiceOk + ',pLock=' + progLockOk + ',5m=' + long5mOk + '(' + stats5m + '/rows=' + domRows5m + '),form=' + formSelOk + ',fresh=' + freshPlayOk + ',rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',dice=' + diceOk + ',beat=' + beatCells + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok + ',radar=' + radarChipCnt + ',d7=' + d7FaultTxt + '->' + d7CleanTxt + ',midi=' + midiOk + ',genre=' + genreBrickOk + ',dsp=' + dspBrickOk + ',svt=' + hasSvtOpt + ',theme=' + themeToggled" +
         "};" +
       "})()"
     );

@@ -562,6 +562,47 @@ function runGate3And4HeadlessFuzz() {
     }
   }
 
+  // Sweep all 8 explicit SONG_FORMS_8 archetypes across 4/4 (8p), 12/8 (12p), 7/8 (7p) & 12-Bar Blues 96p chorus check
+  const g12 = G.encodeCartridge29({ scaleMask18: 36001, voicingMode: 1, ampProfile: 7, drumGroove: 6, flairLevel: 2 });
+  const g7 = G.encodeCartridge29({ scaleMask18: 36001, voicingMode: 1, ampProfile: 6, drumGroove: 3, flairLevel: 2 });
+  const formSweeps = [
+    { dur: 15,  bpm: 40,  code: gCode, bLen: 8 },
+    { dur: 30,  bpm: 118, code: gCode, bLen: 8 },
+    { dur: 180, bpm: 136, code: g12,   bLen: 12 },
+    { dur: 180, bpm: 132, code: g7,    bLen: 7 }
+  ];
+  for (let fi = 0; fi < S.SONG_FORMS_8.length; fi++) {
+    const formId = S.SONG_FORMS_8[fi].id;
+    for (let si = 0; si < formSweeps.length; si++) {
+      const sw = formSweeps[si];
+      const fp = S.compileOrbitalSongPlan({
+        songIds: ["grunge_seattle_anthem"],
+        songForm: formId,
+        genreCode29: sw.code,
+        durationSec: sw.dur,
+        bpmOverride: sw.bpm
+      });
+      let sumP = 0;
+      for (let bi = 0; bi < fp.mvtBoundaries.length; bi++) {
+        const span = fp.mvtBoundaries[bi].endPulse - fp.mvtBoundaries[bi].startPulse;
+        if (span < sw.bLen || (span % sw.bLen) !== 0) {
+          failGate(4, "Fractional mid-bar section cutoff in form " + formId + " (span=" + span + ", barLen=" + sw.bLen + ")");
+        }
+        sumP += span;
+      }
+      if (sumP !== fp.targetPulses || /[A-Za-z]/.test(fp.z12Packet)) {
+        failGate(4, "Song form conservation / ZLQ-12 fault in " + formId);
+      }
+    }
+  }
+  const blCode = G.encodeCartridge29(G.getGenreById("chicago_blues"));
+  const blPlan = S.compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], songForm: "blues_12bar", genreCode29: blCode, durationSec: 60, bpmOverride: 112 });
+  let saw96 = false;
+  for (let bi = 0; bi < blPlan.mvtBoundaries.length; bi++) {
+    if (blPlan.mvtBoundaries[bi].endPulse - blPlan.mvtBoundaries[bi].startPulse === 96) saw96 = true;
+  }
+  if (!saw96) failGate(4, "blues_12bar at 60s/112BPM did not emit 12-bar (96-pulse) I-IV-V chorus section");
+
   // Sweep all 15 Rosetta opcodes + T0..T3 terminal cadences in lyricTokens
   const all15Ops = [];
   for (let op = 1; op <= 15; op++) {
