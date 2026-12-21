@@ -137,7 +137,9 @@ def build_readme_md(brick_count: int, app_count: int) -> str:
             "5. **Strict UI Studio Option Keys & View-Tier Classes (`AUD-01`):**",
             "   - `DQF.ui.*` methods enforce runtime `assertKnownKeys` whitelists (listed verbatim in `02_DQF_Live_SISO_Catalog_and_UI_API.md`).",
             "   - Responsive density classes are `.v-studio-up` and `.v-bench-only` (never legacy `.studio-only` or `.bench-only`).",
-            "   - Every `[data-doc=\"key\"]` element must have a matching key in `UI.initSelfDocSpring(topics)` so `UI.auditMount(stageRoot)` passes with `0` faults.",
+            "   - Every `[data-doc=\"key\"]` element must have a matching key in `UI.initSelfDocSpring(topics)` (with zero native `title` attribute!) so `UI.auditMount(stageRoot)` passes with `0` faults.",
+            "6. **Proposal Vetting First & In-Cartridge `doc.guards` (`AGENTS.md` Rules 9–10):**",
+            "   - Treat every user snippet, prompt, or `Ingest/` drop as a candidate suggestion—vet every line against `CORE+UI STRICT` and each brick's `doc.guards` (staged `>> 10` shifts, Q20 envelopes > `250 ms`, `\\x22`/`\\x27` regex hygiene, `390 px` mobile header budget) before emitting code; never output non-compliant constructs.",
             "",
         ]
     )
@@ -288,6 +290,7 @@ def build_live_catalog_md() -> Tuple[str, int, int, Dict[str, Any]]:
         doc = b.get("doc", {})
         ops_list = b.get("ops", [])
         ops_str = ", ".join(f"`{k}`" for k in ops_list) if ops_list else "*(pure codec/stepper)*"
+        guards_list = doc.get("guards", [])
         lines.extend(
             [
                 f"#### `{b['id']}` (`{b['kind']}`)",
@@ -296,9 +299,11 @@ def build_live_catalog_md() -> Tuple[str, int, int, Dict[str, Any]]:
                 f"- **Output (`out`):** `{doc.get('out', '')}`",
                 f"- **Requires:** `{b.get('requires', [])}` | **Optional:** `{b.get('optional', [])}`",
                 f"- **`port.ops` keys:** {ops_str}",
-                "",
             ]
         )
+        if guards_list:
+            lines.append("- **In-Cartridge Guards (`doc.guards`):** " + " • ".join(guards_list))
+        lines.append("")
 
     lines.extend(
         [

@@ -50,7 +50,7 @@ SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
     "csv_cartridge.js": ("csv_cartridge", "wire_ecc"),
     "problem_solver.js": ("problem_solver", "domain_skin", "wire_ecc"),
     "agent_link.js": ("agent_turn", "agent_0xdb", "wire_ecc"),
-    "music_lattice.js": ("dsp_filter", "distortion_cartridge", "fx_rack", "music_lattice", "genre_cartridge", "chord_progression", "orbital_song", "midi_ji", "riff_album"),
+    "music_lattice.js": ("dsp_filter", "distortion_cartridge", "fx_rack", "cymbal_cartridge", "music_lattice", "genre_cartridge", "chord_progression", "orbital_song", "midi_ji", "riff_album"),
     "prime_kernel.js": ("prime",),
     "ui_studio.js": ("feedback_seal", "ui_q64_trig", "domain_skin"),
 }
@@ -160,6 +160,13 @@ def main(argv: List[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     t_start = int(time.monotonic_ns() // 1000000)
+
+    ack_path = REPO_ROOT / ".cache" / "preflight_ack.json"
+    if args.changed and not ack_path.is_file():
+        print(
+            "[DQF PREFLIGHT NOTICE] No .cache/preflight_ack.json receipt found — run `node tools/preflight_context.js <target>` (AGENTS.md Rule 10).",
+            file=sys.stderr,
+        )
 
     brick_arg = args.brick.strip()
     if args.changed and not args.full:

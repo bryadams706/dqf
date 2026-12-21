@@ -46,6 +46,7 @@ PUBLIC_MIRROR_FILES = (
     "README.md",
     "AGENTS.md",
     "GEMINI.md",
+    "CLAUDE.md",
     "HANDOFF.md",
     "TODO.md",
     "web/dqf_core.js",

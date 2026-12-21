@@ -500,6 +500,18 @@ function runGate3And4HeadlessFuzz() {
     if (cRes.pcmL[0] !== 0 || cRes.pcmR[0] !== 0 || cRes.peak <= 2000000 || cRes.peak >= 8388607) {
       failGate(4, "B20 cymbal onset/peak check failed for " + cyPreIds[cp] + ": peak=" + cRes.peak);
     }
+    let cyZc = 0;
+    for (let z = 14401; z < Math.min(24000, cRes.pcmL.length); z++) {
+      if ((cRes.pcmL[z] >= 0 && cRes.pcmL[z - 1] < 0) || (cRes.pcmL[z] < 0 && cRes.pcmL[z - 1] >= 0)) cyZc++;
+    }
+    if (cyZc < 220) {
+      failGate(4, "B20 cymbal tail zero-crossing density too low (gong regression) for " + cyPreIds[cp] + ": " + cyZc);
+    }
+  }
+  // Verify semitone / 4:3-vs-5:4 clash repeller in resolveMelodicRatioWithGravity
+  const gravSnap = M.resolveMelodicRatioWithGravity([4, 3], { rootNum: 1, rootDen: 1, intervals: [[1, 1], [5, 4], [3, 2]] }, 1, 1, false);
+  if (gravSnap[0] !== 5 || gravSnap[1] !== 4) {
+    failGate(4, "resolveMelodicRatioWithGravity did not snap off-beat [4,3] clash onto [5,4]: got " + gravSnap[0] + ":" + gravSnap[1]);
   }
   const hiDist = Dist.encodeDist13({ topology: 4, driveIdx: 7, midFocus: 2, cabBody: 3, sustainComp: 3 });
   const waveModes16 = [

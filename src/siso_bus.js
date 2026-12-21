@@ -33,10 +33,17 @@
 
     function normalizeDoc(rawDoc) {
       var d = (rawDoc && typeof rawDoc === "object") ? rawDoc : Object.create(null);
+      var gArr = [];
+      if (Array.isArray(d.guards)) {
+        for (var i = 0; i < d.guards.length; i++) {
+          if (d.guards[i]) gArr.push(String(d.guards[i]));
+        }
+      }
       return freezeShallow({
         summary: typeof d.summary === "string" ? d.summary : "",
         in: typeof d.in === "string" ? d.in : "",
-        out: typeof d.out === "string" ? d.out : ""
+        out: typeof d.out === "string" ? d.out : "",
+        guards: freezeShallow(gArr)
       });
     }
 
