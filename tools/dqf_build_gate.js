@@ -569,6 +569,26 @@ function runGate3And4HeadlessFuzz() {
     if (cyZc < 220) {
       failGate(4, "B20 cymbal tail zero-crossing density too low (gong regression) for " + cyPreIds[cp] + ": " + cyZc);
     }
+    // CLASS-11: Verify zero narrowband ringing tones / Karplus-Strong comb pipes in 180..420 ms crash sustain tail
+    const acStart = Math.min(8640, Math.max(0, cRes.pcmL.length - 4600));
+    const acLen = Math.min(3600, cRes.pcmL.length - acStart - 245);
+    let acE0 = 0;
+    for (let an = 0; an < acLen; an++) {
+      const sv = cRes.pcmL[acStart + an] >> 10;
+      acE0 += sv * sv;
+    }
+    if (acE0 > 0) {
+      for (let lag = 6; lag <= 240; lag += 3) {
+        let cov = 0;
+        for (let al = 0; al < acLen; al++) {
+          cov += (cRes.pcmL[acStart + al] >> 10) * (cRes.pcmL[acStart + al + lag] >> 10);
+        }
+        const corrPermil = Math.trunc((Math.abs(cov) * 1000) / acE0);
+        if (corrPermil > 420) {
+          failGate(4, "CLASS-11 pitched crash ringing detected in " + cyPreIds[cp] + " at lag=" + lag + " (" + corrPermil + " permil > 420)");
+        }
+      }
+    }
   }
   // Verify semitone / 4:3-vs-5:4 clash repeller in resolveMelodicRatioWithGravity
   const gravSnap = M.resolveMelodicRatioWithGravity([4, 3], { rootNum: 1, rootDen: 1, intervals: [[1, 1], [5, 4], [3, 2]] }, 1, 1, false);
