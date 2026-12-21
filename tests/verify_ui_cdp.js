@@ -667,6 +667,11 @@ async function verifySinglePage(cdp, htmlPath) {
         "const gxOrig = gxInp ? gxInp.value : '';" +
         "if (gxInp && gxOrig.length === 11) { const gFlip = (parseInt(gxOrig.slice(3, 5), 16) ^ 8).toString(16).toUpperCase().padStart(2, '0'); gxInp.value = 'GX1' + gFlip + gxOrig.slice(5); document.getElementById('btnLoadGravPatch').click(); }" +
         "const gxHealedOk = Boolean(gravBrickOk && gxInp && gxOrig.indexOf('GX1') === 0 && gxInp.value === gxOrig);" +
+        "const grvSel = document.getElementById('selGrooveEngine');" +
+        "if (grvSel) { grvSel.value = 'iso_lrad_counter'; grvSel.dispatchEvent(new Event('change')); }" +
+        "const isoReadout = (document.getElementById('pocketMaskReadout') && document.getElementById('pocketMaskReadout').textContent) || '';" +
+        "const l02GrooveOk = Boolean(grvSel && grvSel.options.length === 4 && isoReadout.indexOf('Iso-L_rad=') === 0 && document.getElementById('btnCadToSong'));" +
+        "if (grvSel) { grvSel.value = 'l02_hybrid'; grvSel.dispatchEvent(new Event('change')); }" +
         "const songCardCnt = document.querySelectorAll('#songCardsGrid .song-card').length;" +
         "const tab4 = document.querySelector('button.tab-btn[data-tab=\"clave\"]');" +
         "if (tab4) tab4.click();" +
@@ -687,7 +692,7 @@ async function verifySinglePage(cdp, htmlPath) {
         "document.getElementById('btnStopAll').click();" +
         "return {" +
           "present: true," +
-          "ok: tonicOptCnt === 17 && songCardCnt === 16 && distBrickOk && dxHealedOk && fxBrickOk && fxHealedOk && gxHealedOk && cyHealedOk && canonOk && tileOk && songDiceOk && progLockOk && long5mOk && formSelOk && freshPlayOk && " +
+          "ok: tonicOptCnt === 17 && songCardCnt === 16 && distBrickOk && dxHealedOk && fxBrickOk && fxHealedOk && gxHealedOk && l02GrooveOk && cyHealedOk && canonOk && tileOk && songDiceOk && progLockOk && long5mOk && formSelOk && freshPlayOk && " +
               "beforeRat.indexOf('3 : 2') >= 0 && afterRat.indexOf('4 : 3 (U)') >= 0 && " +
               "faultBadge.indexOf('FAULT') >= 0 && healBadge.indexOf('VALID') >= 0 && " +
               "z12NoAlpha && diceOk && beatCells === 64 && progPillCount >= 2 && progSummaryOk && songBadge.indexOf('Synthesized in') >= 0 && songZ12Ok && " +
