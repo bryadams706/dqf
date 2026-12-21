@@ -3995,7 +3995,15 @@
           var pickupModeOpt = (o.pickupMode !== undefined && o.pickupMode >= 0) ? Math.trunc(o.pickupMode) : -1;
           var leadArtic = o.leadArtic || "head_on";
           var allowLeadVib = (leadArtic !== "head_on");
-          var leadMixPct = Math.max(30, Math.min(180, Math.trunc(o.leadMixPct || 100)));
+          var leadMixPct = Math.max(0, Math.min(180, Math.trunc(o.leadMixPct !== undefined ? o.leadMixPct : 100)));
+          var keysMixPct = Math.max(0, Math.min(180, Math.trunc(o.keysMixPct !== undefined ? o.keysMixPct : 100)));
+          var bassMixPct = Math.max(0, Math.min(180, Math.trunc(o.bassMixPct !== undefined ? o.bassMixPct : 100)));
+          var drumMixPct = Math.max(0, Math.min(180, Math.trunc(o.drumMixPct !== undefined ? o.drumMixPct : 100)));
+          var soloLiftOn = (o.soloLift !== false);
+          if (leadMixPct === 0) playLead = false;
+          if (keysMixPct === 0) playChords = false;
+          if (bassMixPct === 0) playBass = false;
+          if (drumMixPct === 0) playDrum = false;
           var rigLocked = Boolean(o.rigLocked);
           var distCode = Math.trunc(o.distCode || 7082);
           var fxCode = Math.trunc(o.fxCode || 9013);
@@ -4018,8 +4026,9 @@
             : distCode;
           var isNativeSynthGenre = Boolean(!rigLocked && rigMode === "genre_native" && useGenreDsp && (genreCfg.ampProfile === 4 || genreCfg.ampProfile === 5));
 
-          function scaleLeadGain(basePct) {
-            return Math.max(8, Math.min(92, Math.trunc((basePct * leadMixPct) / 100)));
+          function scaleLeadGain(basePct, isSoloSec) {
+            var lifted = (soloLiftOn && isSoloSec) ? Math.trunc((basePct * 115) / 100) : basePct;
+            return Math.max(6, Math.min(94, Math.trunc((lifted * leadMixPct) / 100)));
           }
 
           var pulseSamples = Math.trunc((SAMPLE_RATE * plan.pulseMs) / 1000);
@@ -4107,8 +4116,12 @@
             mixIntoBus(mixL, mixR, seg, startSample, gainPct);
           }
 
+          function mixBassSegment(seg, startSample, gainPct) {
+            mixIntoBus(mixL, mixR, seg, startSample, Math.max(4, Math.min(96, Math.trunc((gainPct * bassMixPct) / 100))));
+          }
+
           function mixKeysSegment(seg, startSample, gainPct) {
-            mixIntoBus(keysDstL, keysDstR, seg, startSample, gainPct);
+            mixIntoBus(keysDstL, keysDstR, seg, startSample, Math.max(4, Math.min(96, Math.trunc((gainPct * keysMixPct) / 100))));
           }
 
           function mixLeadSegment(seg, startSample, gainPct) {
@@ -4120,7 +4133,8 @@
 
           function mixDrumWithChoke(kind, startSample, gainPct) {
             var isCym = (kind === "hat_c" || kind === "hat_o" || kind === "ride" || kind === "crash");
-            var effPct = isCym ? cymGain(gainPct) : gainPct;
+            var rawPct = isCym ? cymGain(gainPct) : gainPct;
+            var effPct = Math.max(4, Math.min(98, Math.trunc((rawPct * drumMixPct) / 100)));
             var seg = getCachedDrum(kind);
             if (kind === "hat_c" && openHatEndSample > startSample && lastOpenHatStart >= 0) {
               // L01 reversible open-hat-only pedal choke: subtract ringing hat_o tail with 0% guitar/bass ducking!
@@ -4271,7 +4285,7 @@
                       bassVoices = [bassRootT];
                     }
                     var bSegG = getCachedVoice(bassVoices, plan.pulseMs + bassTailMs, bassMode, 0);
-                    mixSegment(bSegG, bOff, ev.loud ? (bassMode === "bass_svt" ? 50 : 42) : (bassMode === "bass_svt" ? 42 : 36));
+                    mixBassSegment(bSegG, bOff, ev.loud ? (bassMode === "bass_svt" ? 50 : 42) : (bassMode === "bass_svt" ? 42 : 36));
                   }
                 } else {
                   // Classic Orbital L02 Songs (01..06): 4-String E1..G2 Pitch-Tilted Picked SVT Bass + Walking 5th Pickups!
@@ -4284,7 +4298,7 @@
                     while (obFreq < 360) obFreq *= 2;
                     var obDur = Math.min(2, ev.durPulses - obp) * plan.pulseMs + bassTailMs;
                     var obSeg = getCachedVoice([obFreq], obDur, "bass_svt", 0);
-                    mixSegment(obSeg, obOff, isWalkStep ? 40 : ((ev.mvt === 1 || ev.mvt === 2) ? 48 : 42));
+                    mixBassSegment(obSeg, obOff, isWalkStep ? 40 : ((ev.mvt === 1 || ev.mvt === 2) ? 48 : 42));
                   }
                 }
               }
@@ -4298,9 +4312,11 @@
               if (ev.terminal === "T0") finVoices = [Math.trunc(tonicT / 2), tonicT, Math.trunc((tonicT * 4) / 3), tonicT * 2];
               else if (ev.terminal === "T2") finVoices = [Math.trunc(tonicT / 2), tonicT, Math.trunc((tonicT * 17) / 12), Math.trunc((tonicT * 3) / 2)];
               else if (ev.terminal === "T3" && !finStage.minor) finVoices = [Math.trunc(tonicT / 2), tonicT, Math.trunc((tonicT * 6) / 5), Math.trunc((tonicT * 3) / 2)];
-              var finWave = useGenreDsp ? resolveSectionAmpWave(true, false) : "s20";
-              var finSeg = getCachedVoice(finVoices, ev.durPulses * plan.pulseMs + 480, finWave, 0);
-              mixSegment(finSeg, startS, 74);
+              if (playChords || playLead) {
+                var finWave = useKeyboardRhythm ? rhythmKeyWave : (useGenreDsp ? resolveSectionAmpWave(true, false) : "s20");
+                var finSeg = getCachedVoice(finVoices, ev.durPulses * plan.pulseMs + 480, finWave, 0);
+                mixKeysSegment(finSeg, startS, 64);
+              }
               if (playDrum) {
                 mixDrumWithChoke("crash", startS, 68);
                 mixDrumWithChoke("kick", startS, 62);
@@ -4334,8 +4350,9 @@
                 : (hasImmediateNextLead ? 10 : Math.min(95, Math.max(18, Math.trunc((plan.pulseMs * 52) / 100))));
               var noteDurMs = ev.durPulses * plan.pulseMs + riffTailMs;
               var panRiff = useKeyboardRhythm ? 1 : (ev.role === "wc_octave" ? 1 : (ev.role === "gate2_octave" ? -1 : 1));
+              var isSoloRiffSec = (ev.secKind === "bridge" || ev.secKind === "climax");
               var baseRiffGain = ev.palm ? 35 : (isLoudRiff ? 42 : 37);
-              var leadGainHere = scaleLeadGain(baseRiffGain);
+              var leadGainHere = scaleLeadGain(baseRiffGain, isSoloRiffSec);
 
               var allowSlideHere = Boolean(
                 ev.graceFromRatio &&
@@ -4363,7 +4380,7 @@
 
               if (ev.harmonyRatio) {
                 var harmF = Math.trunc((riffF * ev.harmonyRatio[0]) / ev.harmonyRatio[1]);
-                mixLeadSegment(getCachedVoice([harmF], noteDurMs, noteWave, 1, 0, 880, allowLeadVib, activeLeadDist), startS, scaleLeadGain(23));
+                mixLeadSegment(getCachedVoice([harmF], noteDurMs, noteWave, 1, 0, 880, allowLeadVib, activeLeadDist), startS, scaleLeadGain(23, isSoloRiffSec));
               }
               return;
             }
@@ -4373,13 +4390,14 @@
               var ch = ev.chordStage || { rootNum: 1, rootDen: 1, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] };
               var vlLead = progOps.buildVoiceLedChordTenths(ch, tonicHz);
               var isLoudOrb = (ev.mvt === 1 || ev.mvt === 2 || alwaysDistLead);
+              var isSoloOrb = (ev.mvt === 2);
               var orbDistCode = isLoudOrb ? distCode : verseDistCode;
               var orbLeadWave = rigMode === "dual_piano" ? "piano_grand"
                 : (hasActiveDistCart ? "dqf_dist" : wMode);
               if (ev.pair[0] === 0 && ev.pair[1] === 0) {
                 var p7Voices = playChords ? [vlLead.voiceTenths[0], vlLead.voiceTenths[vlLead.voiceTenths.length - 1]] : vlLead.voiceTenths;
                 var p7Seg = getCachedVoice(p7Voices, ev.durPulses * plan.pulseMs + 190, orbLeadWave, 0, 0, 880, allowLeadVib, orbDistCode);
-                mixLeadSegment(p7Seg, startS, scaleLeadGain(38));
+                mixLeadSegment(p7Seg, startS, scaleLeadGain(38, isSoloOrb));
               } else {
                 var rInfo = mOps.pairToRatioInfo(ev.pair[0], ev.pair[1]);
                 var transNum = rInfo.num * ch.rootNum;
@@ -4394,7 +4412,7 @@
                 var panDir = ev.op === 0 ? -1 : 1;
                 var orbTailMs = hasImmediateNextLead ? 12 : 110;
                 var lSeg = getCachedVoice([leadF], ev.durPulses * plan.pulseMs + orbTailMs, orbLeadWave, panDir, 0, 920, allowLeadVib, orbDistCode);
-                mixLeadSegment(lSeg, startS, scaleLeadGain(ev.op === 0 ? 33 : (isLoudOrb ? 41 : 36)));
+                mixLeadSegment(lSeg, startS, scaleLeadGain(ev.op === 0 ? 33 : (isLoudOrb ? 41 : 36), isSoloOrb));
               }
             }
           }
@@ -4651,7 +4669,7 @@
                   while (chRootT >= tonicT * 2) chRootT = Math.trunc(chRootT / 2);
                   var bellF = [Math.trunc(chRootT / 2), Math.trunc((chRootT * 3) / 2), Math.trunc((chRootT * 7) / 4)];
                   var bellSeg = getCachedVoice(bellF, 210, "s20", 0);
-                  mixSegment(bellSeg, pSample, Math.trunc((22 * drumScale) / 100));
+                  mixSegment(bellSeg, pSample, Math.max(4, Math.trunc((22 * drumScale * drumMixPct) / 10000)));
                   mixDrumWithChoke("kick", pSample, Math.trunc((64 * drumScale) / 100));
                   mixDrumWithChoke("ride", pSample, Math.trunc((48 * drumScale) / 100));
                 } else if (cHit) {

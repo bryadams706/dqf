@@ -600,7 +600,13 @@ async function verifySinglePage(cdp, htmlPath) {
         "const dspBrickOk = Boolean(window.DQF && window.DQF.bricks && window.DQF.bricks['dqf.dsp_filter'] && window.DQF.bricks['dqf.dsp_filter'].verify());" +
         "const distBrickOk = Boolean(window.DQF && window.DQF.bricks && window.DQF.bricks['dqf.distortion_cartridge'] && window.DQF.bricks['dqf.distortion_cartridge'].verify());" +
         "const fxBrickOk = Boolean(window.DQF && window.DQF.bricks && window.DQF.bricks['dqf.fx_rack'] && window.DQF.bricks['dqf.fx_rack'].verify());" +
-        "const hasSvtOpt = Boolean(document.getElementById('selGuitarPickup') && document.getElementById('selLeadArtic') && document.getElementById('selLeadArtic').value === 'head_on' && document.getElementById('selLeadMix') && document.getElementById('selLeadMix').value === '100' && document.querySelector('#selDistDrive option[value=\"6\"]') && document.querySelector('#selDistDrive option[value=\"7\"]') && document.querySelector('#selWave option[value=\"bass_svt\"]') && document.querySelector('#selWave option[value=\"wah\"]') && document.querySelector('#selWave option[value=\"piano_grand\"]') && document.querySelector('#selWave option[value=\"ep_rhodes\"]') && document.querySelector('#selWave option[value=\"dqf_dist\"]'));" +
+        "const soloBassBtn = document.querySelector('#songStemConsole button[data-stemsolo=\"bass\"]');" +
+        "const clrSoloBtn = document.getElementById('btnClearStemSolo');" +
+        "if (soloBassBtn) soloBassBtn.click();" +
+        "const soloOnOk = Boolean(soloBassBtn && clrSoloBtn && app.state.soloStem === 'bass' && (clrSoloBtn.textContent || '').indexOf('SOLO:') === 0);" +
+        "if (clrSoloBtn) clrSoloBtn.click();" +
+        "const soloClrOk = Boolean(soloOnOk && app.state.soloStem === '' && document.getElementById('chkSoloLift') && document.getElementById('chkSoloLift').checked);" +
+        "const hasSvtOpt = Boolean(soloClrOk && document.getElementById('selGuitarPickup') && document.getElementById('selLeadArtic') && document.getElementById('selLeadArtic').value === 'head_on' && document.getElementById('selLeadMix') && document.getElementById('selLeadMix').value === '100' && document.querySelector('#selDistDrive option[value=\"6\"]') && document.querySelector('#selDistDrive option[value=\"7\"]') && document.querySelector('#selWave option[value=\"bass_svt\"]') && document.querySelector('#selWave option[value=\"wah\"]') && document.querySelector('#selWave option[value=\"piano_grand\"]') && document.querySelector('#selWave option[value=\"ep_rhodes\"]') && document.querySelector('#selWave option[value=\"dqf_dist\"]'));" +
         "const drvSel = document.getElementById('selDistDrive');" +
         "if (drvSel) { drvSel.value = '7'; drvSel.dispatchEvent(new Event('change')); }" +
         "const dxInp = document.getElementById('inpDistPatchHex');" +
