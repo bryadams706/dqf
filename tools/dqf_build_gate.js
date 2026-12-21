@@ -595,6 +595,11 @@ function runGate3And4HeadlessFuzz() {
   if (gravSnap[0] !== 5 || gravSnap[1] !== 4) {
     failGate(4, "resolveMelodicRatioWithGravity did not snap off-beat [4,3] clash onto [5,4]: got " + gravSnap[0] + ":" + gravSnap[1]);
   }
+  // Verify Symbolic Consonance Delay Gate in dqf.fx_rack (rest bounce vs 16:15 semitone cutoff vs palm-chug lock)
+  const FxOps = DFull.bricks["dqf.fx_rack"].ops;
+  if (!FxOps.isConsonantIntervalTenths(3863) || FxOps.isConsonantIntervalTenths(1117) || FxOps.isConsonantIntervalTenths(5900)) {
+    failGate(4, "dqf.fx_rack.isConsonantIntervalTenths JI consonance classification fault");
+  }
   const hiDist = Dist.encodeDist13({ topology: 4, driveIdx: 7, midFocus: 2, cabBody: 3, sustainComp: 3 });
   const waveModes16 = [
     "s20", "piano_grand", "ep_rhodes", "dqf_dist", "fuzz", "wall_fuzz",

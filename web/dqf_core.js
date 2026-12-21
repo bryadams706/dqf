@@ -14928,7 +14928,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_agent_link: install_agent_link };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_lattice.js (268692 B) */
+/* @dqf-brick src/music_lattice.js (276873 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -15815,7 +15815,86 @@ lfoPh24 = (lfoPh24 + lfoInc) & 16777215;
 }
 return true;
 }
-function processDelayStereoInt24(bufL, bufR, subdivIdxIn, mixIdxIn, pulseSamplesIn, optChordChangeSamples) {
+function circCentsDist(a, b) {
+var d = Math.abs(Math.trunc(a) - Math.trunc(b)) % 12000;
+return d > 6000 ? (12000 - d) : d;
+}
+function isConsonantIntervalTenths(d) {
+return (d <= 360) || (d >= 2620 && d <= 4260) || (d >= 4680 && d <= 5320);
+}
+function chordStageToCentsArray(chStage) {
+var cs = chStage || { rootNum: 1, rootDen: 1, minor: false };
+var rNum = cs.rootNum || 1, rDen = cs.rootDen || 1;
+var ivs = (Array.isArray(cs.intervals) && cs.intervals.length > 0)
+? cs.intervals
+: (cs.minor ? [[1, 1], [6, 5], [3, 2]] : [[1, 1], [5, 4], [3, 2]]);
+var out = new Int32Array(ivs.length);
+for (var k = 0; k < ivs.length; k++) {
+out[k] = centsTenthsFromRatio(rNum * ivs[k][0], rDen * ivs[k][1]);
+}
+return out;
+}
+function buildDelayHarmonicMap(totalSamplesIn, noteSpansIn, chordSpansIn) {
+var tot = Math.max(1, Math.trunc(totalSamplesIn || 1));
+var fShift = 8; // 256 samples = 5.33 ms per frame @ 48 kHz
+var nFrames = (tot >>> fShift) + 2;
+var leadCents = new Int16Array(nFrames);
+var leadHarmCents = new Int16Array(nFrames);
+var chordIdx = new Int16Array(nFrames);
+for (var f = 0; f < nFrames; f++) {
+leadCents[f] = -1;
+leadHarmCents[f] = -1;
+}
+var chordTonesList = [new Int32Array([0, 3863, 7020])];
+if (Array.isArray(chordSpansIn)) {
+for (var ci = 0; ci < chordSpansIn.length; ci++) {
+var cs = chordSpansIn[ci];
+if (!cs) continue;
+var cSlot = chordTonesList.length;
+chordTonesList.push(chordStageToCentsArray(cs.chordStage));
+var cf0 = Math.max(0, Math.trunc(cs.startSample || 0) >>> fShift);
+var cf1 = Math.min(nFrames - 1, Math.max(cf0, Math.trunc((cs.endSample || 0) - 1) >>> fShift));
+for (var cf = cf0; cf <= cf1; cf++) chordIdx[cf] = cSlot;
+}
+}
+if (Array.isArray(noteSpansIn)) {
+for (var ni = 0; ni < noteSpansIn.length; ni++) {
+var ns = noteSpansIn[ni];
+if (!ns) continue;
+var nf0 = Math.max(0, Math.trunc(ns.startSample || 0) >>> fShift);
+var nf1 = Math.min(nFrames - 1, Math.max(nf0, Math.trunc((ns.endSample || 0) - 1) >>> fShift));
+var pVal = ns.chugLock ? -2 : (((Math.trunc(ns.centsTenths || 0) % 12000) + 12000) % 12000);
+var hVal = (ns.harmCentsTenths !== undefined && ns.harmCentsTenths >= 0 && !ns.chugLock)
+? (((Math.trunc(ns.harmCentsTenths) % 12000) + 12000) % 12000)
+: -1;
+for (var nf = nf0; nf <= nf1; nf++) {
+leadCents[nf] = pVal;
+if (hVal >= 0) leadHarmCents[nf] = hVal;
+}
+}
+}
+return {
+frameShift: fShift,
+leadCents: leadCents,
+leadHarmCents: leadHarmCents,
+chordIdx: chordIdx,
+chordTonesList: chordTonesList
+};
+}
+function evalEchoConsonanceGate10(echoPitch, curLead, curLeadHarm, curChordTones) {
+if (echoPitch < 0 || curLead === -2) return 0;
+if (curChordTones) {
+for (var t = 0; t < curChordTones.length; t++) {
+if (!isConsonantIntervalTenths(circCentsDist(echoPitch, curChordTones[t]))) return 0;
+}
+}
+if (curLead < 0) return 1024; // Breathing melodic rest/gap + chord-consonant -> full 100% bounce!
+var dLead = circCentsDist(echoPitch, curLead);
+if (!isConsonantIntervalTenths(dLead)) return 0;
+if (curLeadHarm >= 0 && !isConsonantIntervalTenths(circCentsDist(echoPitch, curLeadHarm))) return 0;
+return dLead <= 360 ? 520 : 700; // Consonant unison/harmony overlap tucked smoothly behind dry lead
+}
+function processDelayStereoInt24(bufL, bufR, subdivIdxIn, mixIdxIn, pulseSamplesIn, optChordChangeSamples, optHarmonicMap) {
 var subdiv = Math.max(0, Math.min(7, Math.trunc(subdivIdxIn || 0)));
 var n = bufL ? bufL.length : 0;
 if (subdiv === 0 || n === 0) return false;
@@ -15826,6 +15905,13 @@ var dlyL = Math.max(960, Math.min(96000, Math.trunc((pulseS * rat[0]) / rat[1]))
 var dlyR = Math.max(983, Math.min(96023, dlyL + 23));
 var ringL = new Int32Array(dlyL);
 var ringR = new Int32Array(dlyR);
+var hMap = (optHarmonicMap && optHarmonicMap.leadCents && optHarmonicMap.chordTonesList) ? optHarmonicMap : null;
+var pitchRingL = hMap ? new Int16Array(dlyL) : null;
+var pitchRingR = hMap ? new Int16Array(dlyR) : null;
+if (pitchRingL) {
+for (var piL = 0; piL < dlyL; piL++) pitchRingL[piL] = -1;
+for (var piR = 0; piR < dlyR; piR++) pitchRingR[piR] = -1;
+}
 var ptrL = 0, ptrR = 0;
 var fbBps = mixIdx === 0 ? 2100 : (mixIdx === 1 ? 3100 : (mixIdx === 2 ? 4200 : 5300));
 var wetBps = mixIdx === 0 ? 1500 : (mixIdx === 1 ? 2250 : (mixIdx === 2 ? 3200 : 4300));
@@ -15834,6 +15920,13 @@ var chList = (optChordChangeSamples && optChordChangeSamples.length > 0) ? optCh
 var chLen = chList ? chList.length : 0;
 var chPtr = 0;
 var lpL = 0, lpR = 0, hpLpL = 0, hpLpR = 0, dcAccL = 0, dcAccR = 0, envIn = 0;
+var feedGate10 = hMap ? 0 : 1024, targetFeed10 = 1024;
+var wetGateL10 = hMap ? 0 : 1024, targetWetL10 = 1024;
+var wetGateR10 = hMap ? 0 : 1024, targetWetR10 = 1024;
+var curLeadNow = -1, curLeadHarmNow = -1, lastActivePitch = -1;
+var curChordNow = hMap ? hMap.chordTonesList[0] : null;
+var fMaxIdx = hMap ? (hMap.leadCents.length - 1) : 0;
+var fShift = hMap ? hMap.frameShift : 8;
 for (var i = 0; i < n; i++) {
 var dryL = bufL[i] || 0;
 var dryR = bufR[i] || 0;
@@ -15842,6 +15935,8 @@ if (magIn > envIn) envIn += Math.trunc((magIn - envIn) / 16);
 else envIn -= Math.trunc(envIn / 8192);
 var rawEchoR = ringL[ptrL];
 var rawEchoL = ringR[ptrR];
+var echoPitchForR = pitchRingL ? pitchRingL[ptrL] : -1;
+var echoPitchForL = pitchRingR ? pitchRingR[ptrR] : -1;
 lpR += Math.trunc(((rawEchoR - lpR) * cutQ10) / 1024);
 lpL += Math.trunc(((rawEchoL - lpL) * cutQ10) / 1024);
 hpLpR += Math.trunc(((lpR - hpLpR) * 42) / 1024);
@@ -15854,6 +15949,26 @@ dcAccR = dcOutR[1];
 dcAccL = dcOutL[1];
 var cleanEchoR = dcOutR[0];
 var cleanEchoL = dcOutL[0];
+if (hMap) {
+if ((i & 31) === 0) {
+var fIdx = i >>> fShift;
+if (fIdx > fMaxIdx) fIdx = fMaxIdx;
+curLeadNow = hMap.leadCents[fIdx];
+curLeadHarmNow = hMap.leadHarmCents[fIdx];
+curChordNow = hMap.chordTonesList[hMap.chordIdx[fIdx]];
+if (curLeadNow >= 0) lastActivePitch = curLeadNow;
+else if (curLeadNow === -2 || envIn < 24000) lastActivePitch = -1;
+targetFeed10 = (curLeadNow === -2) ? 0 : 1024;
+}
+targetWetR10 = evalEchoConsonanceGate10(echoPitchForR, curLeadNow, curLeadHarmNow, curChordNow);
+targetWetL10 = evalEchoConsonanceGate10(echoPitchForL, curLeadNow, curLeadHarmNow, curChordNow);
+if (feedGate10 < targetFeed10) feedGate10 = Math.min(targetFeed10, feedGate10 + 8);
+else if (feedGate10 > targetFeed10) feedGate10 = Math.max(targetFeed10, feedGate10 - 6);
+if (wetGateR10 < targetWetR10) wetGateR10 = Math.min(targetWetR10, wetGateR10 + 8);
+else if (wetGateR10 > targetWetR10) wetGateR10 = Math.max(targetWetR10, wetGateR10 - 5);
+if (wetGateL10 < targetWetL10) wetGateL10 = Math.min(targetWetL10, wetGateL10 + 8);
+else if (wetGateL10 > targetWetL10) wetGateL10 = Math.max(targetWetL10, wetGateL10 - 5);
+}
 var effWetBps = wetBps;
 var inFeedScale10 = 1024;
 if (envIn > 140000) {
@@ -15865,17 +15980,41 @@ if (chList) {
 while (chPtr + 1 < chLen && i > chList[chPtr] + 1400) chPtr++;
 var chSamp = chList[chPtr];
 if (i >= chSamp - 256 && i <= chSamp + 1400) {
-effFbBps = Math.trunc((fbBps * 38) / 100);
+effFbBps = Math.trunc((fbBps * 35) / 100);
+if (!hMap) effWetBps = Math.trunc((effWetBps * 45) / 100);
 }
 }
-var monoSeed = Math.trunc((Math.trunc((dryL * 640 + dryR * 384) / 1024) * inFeedScale10) / 1024);
-var rSeed = Math.trunc((Math.trunc((dryR * 300) / 1024) * inFeedScale10) / 1024);
-ringL[ptrL] = Math.max(-16000000, Math.min(16000000, monoSeed + Math.trunc((cleanEchoL * effFbBps) / 10000)));
-ringR[ptrR] = Math.max(-16000000, Math.min(16000000, rSeed + Math.trunc((cleanEchoR * effFbBps * 88) / 1000000)));
+var effInScale10 = Math.trunc((inFeedScale10 * feedGate10) / 1024);
+var monoSeed = Math.trunc((Math.trunc((dryL * 640 + dryR * 384) / 1024) * effInScale10) / 1024);
+var rSeed = Math.trunc((Math.trunc((dryR * 300) / 1024) * effInScale10) / 1024);
+var effFbL = Math.trunc((effFbBps * wetGateL10) / 1024);
+var effFbR = Math.trunc((effFbBps * wetGateR10) / 1024);
+var recircL = Math.trunc((cleanEchoL * effFbL) / 10000);
+var recircR = Math.trunc((cleanEchoR * effFbR * 88) / 1000000);
+if (pitchRingL) {
+if (Math.abs(monoSeed) >= Math.abs(recircL) && Math.abs(monoSeed) > 8000 && lastActivePitch >= 0) {
+pitchRingL[ptrL] = lastActivePitch;
+} else if (Math.abs(recircL) > 6000 && echoPitchForL >= 0 && wetGateL10 > 96) {
+pitchRingL[ptrL] = echoPitchForL;
+} else {
+pitchRingL[ptrL] = -1;
+}
+if (Math.abs(rSeed) >= Math.abs(recircR) && Math.abs(rSeed) > 8000 && lastActivePitch >= 0) {
+pitchRingR[ptrR] = lastActivePitch;
+} else if (Math.abs(recircR) > 6000 && echoPitchForR >= 0 && wetGateR10 > 96) {
+pitchRingR[ptrR] = echoPitchForR;
+} else {
+pitchRingR[ptrR] = -1;
+}
+}
+ringL[ptrL] = Math.max(-16000000, Math.min(16000000, monoSeed + recircL));
+ringR[ptrR] = Math.max(-16000000, Math.min(16000000, rSeed + recircR));
 ptrL++; if (ptrL === dlyL) ptrL = 0;
 ptrR++; if (ptrR === dlyR) ptrR = 0;
-bufL[i] = dryL + Math.trunc((cleanEchoL * effWetBps) / 10000);
-bufR[i] = dryR + Math.trunc((cleanEchoR * effWetBps) / 10000);
+var wetOutL = Math.trunc((effWetBps * wetGateL10) / 1024);
+var wetOutR = Math.trunc((effWetBps * wetGateR10) / 1024);
+bufL[i] = dryL + Math.trunc((cleanEchoL * wetOutL) / 10000);
+bufR[i] = dryR + Math.trunc((cleanEchoR * wetOutR) / 10000);
 }
 return true;
 }
@@ -16081,6 +16220,8 @@ encodeFx12: encodeFx12,
 decodeFx12: decodeFx12,
 packPatchHex: packPatchHex,
 unpackAndHealPatchHex: unpackAndHealPatchHex,
+isConsonantIntervalTenths: isConsonantIntervalTenths,
+buildDelayHarmonicMap: buildDelayHarmonicMap,
 processChorusStereoInt24: processChorusStereoInt24,
 processDelayStereoInt24: processDelayStereoInt24,
 processRoomStereoInt24: processRoomStereoInt24,
@@ -16180,6 +16321,32 @@ tailUnq += Math.abs(q1L[qt]) + Math.abs(q1R[qt]);
 tailQuench += Math.abs(q2L[qt]) + Math.abs(q2R[qt]);
 }
 if (tailQuench >= tailUnq || tailQuench === 0) return false;
+var cRestL = new Int32Array(4800), cRestR = new Int32Array(4800);
+var cClashL = new Int32Array(4800), cClashR = new Int32Array(4800);
+var cChugL = new Int32Array(4800), cChugR = new Int32Array(4800);
+for (var ci2 = 100; ci2 < 900; ci2++) {
+var sNote1 = sin16384((ci2 * 240) & 16383) * 2600;
+cRestL[ci2] = sNote1; cRestR[ci2] = sNote1;
+cClashL[ci2] = sNote1; cClashR[ci2] = sNote1;
+cChugL[ci2] = sNote1; cChugR[ci2] = sNote1;
+}
+var majChordSpan = [{ startSample: 0, endSample: 4800, chordStage: { rootNum: 1, rootDen: 1, intervals: [[1, 1], [5, 4], [3, 2]] } }];
+var mapRest = buildDelayHarmonicMap(4800, [{ startSample: 0, endSample: 1024, centsTenths: 3863, chugLock: false }], majChordSpan);
+var mapClash = buildDelayHarmonicMap(4800, [
+{ startSample: 0, endSample: 1024, centsTenths: 3863, chugLock: false },
+{ startSample: 1280, endSample: 2800, centsTenths: 4980, chugLock: false }
+], majChordSpan);
+var mapChug = buildDelayHarmonicMap(4800, [{ startSample: 0, endSample: 1024, centsTenths: 3863, chugLock: true }], majChordSpan);
+processDelayStereoInt24(cRestL, cRestR, 3, 2, 1400, null, mapRest);
+processDelayStereoInt24(cClashL, cClashR, 3, 2, 1400, null, mapClash);
+processDelayStereoInt24(cChugL, cChugR, 3, 2, 1400, null, mapChug);
+var eRest = 0, eClash = 0, eChug = 0;
+for (var ct = 1480; ct < 2450; ct++) {
+eRest += Math.abs(cRestL[ct]) + Math.abs(cRestR[ct]);
+eClash += Math.abs(cClashL[ct]) + Math.abs(cClashR[ct]);
+eChug += Math.abs(cChugL[ct]) + Math.abs(cChugR[ct]);
+}
+if (eRest <= 0 || eClash * 12 >= eRest || eChug !== 0) return false;
 return true;
 }
 };
@@ -19892,14 +20059,18 @@ function scaleLeadGain(basePct, isSoloSec) {
 var lifted = (soloLiftOn && isSoloSec) ? Math.trunc((basePct * 115) / 100) : basePct;
 return Math.max(6, Math.min(94, Math.trunc((lifted * leadMixPct) / 100)));
 }
+var usePedalDrone = Boolean(o.pedalDrone || (genreCfg && genreCfg.voicingMode === 6));
+var useApcNativeDelay = Boolean(fxCfg.delaySubdiv === 0 && useGenreDsp && genreCfg.ampProfile === 7);
+var effLeadDelaySubdiv = fxCfg.delaySubdiv > 0 ? fxCfg.delaySubdiv : (useApcNativeDelay ? 5 : 0);
+var effLeadDelayMix = fxCfg.delaySubdiv > 0 ? fxCfg.delayMix : 1;
 var pulseSamples = Math.trunc((SAMPLE_RATE * plan.pulseMs) / 1000);
-var extraDelayTail = fxCfg.delaySubdiv > 0 ? Math.min(SAMPLE_RATE * 2, Math.max(24000, pulseSamples * 3)) : 0;
+var extraDelayTail = effLeadDelaySubdiv > 0 ? Math.min(SAMPLE_RATE * 2, Math.max(24000, pulseSamples * 3)) : 0;
 var tailSamples = Math.trunc((SAMPLE_RATE * 950) / 1000) + extraDelayTail;
 var totalSamples = plan.totalPulses * pulseSamples + tailSamples;
 var mixL = new Int32Array(totalSamples);
 var mixR = new Int32Array(totalSamples);
 var useSplitKeysBus = Boolean(playChords && ((fxCfg.chorusMode > 0 && (fxCfg.routing === 1 || fxCfg.routing === 2)) || (fxCfg.delaySubdiv > 0 && fxCfg.routing === 2)));
-var useSplitLeadBus = Boolean(playLead && fxCfg.routing !== 3 && (fxCfg.chorusMode > 0 || fxCfg.delaySubdiv > 0));
+var useSplitLeadBus = Boolean(playLead && fxCfg.routing !== 3 && (fxCfg.chorusMode > 0 || effLeadDelaySubdiv > 0));
 var needTwoStemPasses = Boolean(useSplitKeysBus && useSplitLeadBus);
 var stemL = (useSplitKeysBus || useSplitLeadBus) ? new Int32Array(totalSamples) : null;
 var stemR = (useSplitKeysBus || useSplitLeadBus) ? new Int32Array(totalSamples) : null;
@@ -19907,6 +20078,8 @@ var keysDstL = useSplitKeysBus ? stemL : mixL;
 var keysDstR = useSplitKeysBus ? stemR : mixR;
 var leadDstL = useSplitLeadBus ? stemL : mixL;
 var leadDstR = useSplitLeadBus ? stemR : mixR;
+var leadDelayNotes = [];
+var keysDelayNotes = [];
 var cache = Object.create(null);
 var drumCache = Object.create(null);
 function getCachedVoice(freqs, durMs, mode, pan, optSlideFromT, optVelQ10, optAllowVib, optDistCode) {
@@ -19948,10 +20121,8 @@ if (ap === 6) return isLoud ? "wall_fuzz" : "chorus";
 if (ap === 7) return "chorus"; // APC strandL stays atmospheric chorus + 3:2 ping-pong delay!
 return wMode;
 }
-var usePedalDrone = Boolean(o.pedalDrone || (genreCfg && genreCfg.voicingMode === 6));
-var useApcNativeDelay = Boolean(fxCfg.delaySubdiv === 0 && useGenreDsp && genreCfg.ampProfile === 7);
 var cymbalTrimPct = Math.max(40, Math.min(180, Math.trunc(o.cymbalTrimPct || 100)));
-var pingPongEvents = useApcNativeDelay ? [] : null;
+var pingPongEvents = null;
 var bassQueue = [];
 var kickStarts = [];
 var openHatEndSample = -1;
@@ -20108,6 +20279,9 @@ chordVoices = [gtrRootT, vlPad.voiceTenths[0], Math.trunc((tonicT * 3) / 2), ton
 var padSegG = getCachedVoice(chordVoices, padDurMs, chordWave, -1);
 var padOffG = Math.min(totalSamples - 1, startS + 29); // +29-sample Fermat/Pell comb decorrelation
 mixKeysSegment(padSegG, padOffG, isLoudSec ? 46 : 32);
+if (isLoudSec) {
+keysDelayNotes.push({ startSample: startS, endSample: startS + ev.durPulses * pulseSamples, centsTenths: 0, chugLock: true });
+}
 }
 } else {
 var padGain = (ev.mvt === 1 || ev.mvt === 2) ? 40 : 32;
@@ -20234,6 +20408,17 @@ rVoices = [Math.trunc(riffF / 2), riffF]; // Classic 90s / Siamese Dream 1:2 oct
 }
 mixLeadSegment(getCachedVoice(rVoices, noteDurMs, noteWave, useApcNativeDelay ? -1 : panRiff, 0, 920, allowLeadVib, activeLeadDist), startS, leadGainHere);
 }
+var leadCentsHere = centsTenthsFromRatio(foldedR[0], foldedR[1]);
+var harmCentsHere = ev.harmonyRatio
+? centsTenthsFromRatio(foldedR[0] * ev.harmonyRatio[0], foldedR[1] * ev.harmonyRatio[1])
+: -1;
+leadDelayNotes.push({
+startSample: startS,
+endSample: startS + (ev.durPulses || 1) * pulseSamples,
+centsTenths: leadCentsHere,
+harmCentsTenths: harmCentsHere,
+chugLock: Boolean(ev.palm)
+});
 if (ev.harmonyRatio) {
 var harmF = Math.trunc((riffF * ev.harmonyRatio[0]) / ev.harmonyRatio[1]);
 mixLeadSegment(getCachedVoice([harmF], noteDurMs, noteWave, 1, 0, 880, allowLeadVib, activeLeadDist), startS, scaleLeadGain(23, isSoloRiffSec));
@@ -20252,6 +20437,13 @@ if (ev.pair[0] === 0 && ev.pair[1] === 0) {
 var p7Voices = playChords ? [vlLead.voiceTenths[0], vlLead.voiceTenths[vlLead.voiceTenths.length - 1]] : vlLead.voiceTenths;
 var p7Seg = getCachedVoice(p7Voices, ev.durPulses * plan.pulseMs + 190, orbLeadWave, 0, 0, 880, allowLeadVib, orbDistCode);
 mixLeadSegment(p7Seg, startS, scaleLeadGain(38, isSoloOrb));
+leadDelayNotes.push({
+startSample: startS,
+endSample: startS + (ev.durPulses || 1) * pulseSamples,
+centsTenths: centsTenthsFromRatio(ch.rootNum, ch.rootDen),
+harmCentsTenths: -1,
+chugLock: false
+});
 } else {
 var rInfo = mOps.pairToRatioInfo(ev.pair[0], ev.pair[1]);
 var transNum = rInfo.num * ch.rootNum;
@@ -20267,13 +20459,29 @@ var panDir = ev.op === 0 ? -1 : 1;
 var orbTailMs = hasImmediateNextLead ? 12 : 110;
 var lSeg = getCachedVoice([leadF], ev.durPulses * plan.pulseMs + orbTailMs, orbLeadWave, panDir, 0, 920, allowLeadVib, orbDistCode);
 mixLeadSegment(lSeg, startS, scaleLeadGain(ev.op === 0 ? 33 : (isLoudOrb ? 41 : 36), isSoloOrb));
+leadDelayNotes.push({
+startSample: startS,
+endSample: startS + (ev.durPulses || 1) * pulseSamples,
+centsTenths: centsTenthsFromRatio(folded[0], folded[1]),
+harmCentsTenths: -1,
+chugLock: false
+});
 }
 }
 }
 var chordChangeSamples = [];
+var chordDelaySpans = [];
 if (Array.isArray(plan.phrases)) {
-for (var cpi = 1; cpi < plan.phrases.length; cpi++) {
+for (var cpi = 0; cpi < plan.phrases.length; cpi++) {
 var curPh = plan.phrases[cpi];
+if (curPh && curPh.chordStage) {
+chordDelaySpans.push({
+startSample: curPh.startPulse * pulseSamples,
+endSample: (curPh.startPulse + curPh.pulses) * pulseSamples,
+chordStage: curPh.chordStage
+});
+}
+if (cpi > 0) {
 var prvPh = plan.phrases[cpi - 1];
 var curCs = (curPh && curPh.chordStage) || null;
 var prvCs = (prvPh && prvPh.chordStage) || null;
@@ -20282,10 +20490,12 @@ chordChangeSamples.push(curPh.startPulse * pulseSamples);
 }
 }
 }
+}
 if (useSplitKeysBus && stemL && stemR) {
 if (fxCfg.chorusMode > 0) fxOps.processChorusStereoInt24(stemL, stemR, fxCfg.chorusMode);
 if (fxCfg.delaySubdiv > 0 && fxCfg.routing === 2) {
-fxOps.processDelayStereoInt24(stemL, stemR, fxCfg.delaySubdiv, Math.max(0, fxCfg.delayMix - 1), pulseSamples, chordChangeSamples);
+var keysHarmMap = fxOps.buildDelayHarmonicMap(totalSamples, keysDelayNotes, chordDelaySpans);
+fxOps.processDelayStereoInt24(stemL, stemR, fxCfg.delaySubdiv, Math.max(0, fxCfg.delayMix - 1), pulseSamples, chordChangeSamples, keysHarmMap);
 }
 for (var ki = 0; ki < totalSamples; ki++) {
 mixL[ki] += stemL[ki];
@@ -20294,6 +20504,7 @@ mixR[ki] += stemR[ki];
 if (needTwoStemPasses) {
 stemL.fill(0);
 stemR.fill(0);
+leadDelayNotes = [];
 }
 }
 if (needTwoStemPasses) {
@@ -20307,7 +20518,10 @@ renderLeadTrackEvent(evL, startSL, liEv);
 }
 if (useSplitLeadBus && stemL && stemR) {
 if (fxCfg.chorusMode > 0) fxOps.processChorusStereoInt24(stemL, stemR, fxCfg.chorusMode);
-if (fxCfg.delaySubdiv > 0) fxOps.processDelayStereoInt24(stemL, stemR, fxCfg.delaySubdiv, fxCfg.delayMix, pulseSamples, chordChangeSamples);
+if (effLeadDelaySubdiv > 0) {
+var leadHarmMap = fxOps.buildDelayHarmonicMap(totalSamples, leadDelayNotes, chordDelaySpans);
+fxOps.processDelayStereoInt24(stemL, stemR, effLeadDelaySubdiv, effLeadDelayMix, pulseSamples, chordChangeSamples, leadHarmMap);
+}
 for (var li = 0; li < totalSamples; li++) {
 mixL[li] += stemL[li];
 mixR[li] += stemR[li];
@@ -20315,41 +20529,6 @@ mixR[li] += stemR[li];
 }
 stemL = null;
 stemR = null;
-if (useApcNativeDelay && pingPongEvents && pingPongEvents.length > 0) {
-pingPongEvents.sort(function (a, b) { return a.startSample - b.startSample; });
-var dlySamples = Math.max(1200, (pulseSamples * 3) >> 1);
-var ringL = new Int32Array(dlySamples);
-var ringR = new Int32Array(dlySamples);
-var activeEvs = [];
-var nextEvIdx = 0;
-var rPtr = 0;
-for (var ds = 0; ds < totalSamples; ds++) {
-while (nextEvIdx < pingPongEvents.length && pingPongEvents[nextEvIdx].startSample <= ds) {
-activeEvs.push(pingPongEvents[nextEvIdx++]);
-}
-var dryInL = 0, dryInR = 0;
-for (var ae = activeEvs.length - 1; ae >= 0; ae--) {
-var aEv = activeEvs[ae];
-var off = ds - aEv.startSample;
-if (off >= aEv.seg.pcmL.length) {
-activeEvs.splice(ae, 1);
-} else {
-dryInL += Math.trunc((aEv.seg.pcmL[off] * aEv.gainPct) / 100);
-dryInR += Math.trunc((aEv.seg.pcmR[off] * aEv.gainPct) / 100);
-}
-}
-var prevL = ringL[rPtr];
-var prevR = ringR[rPtr];
-var echoToR = ds >= dlySamples ? Math.trunc((prevL * 5858) / 10000) : 0;
-var echoToL = ds >= dlySamples ? Math.trunc((prevR * 4200) / 10000) : 0;
-ringL[rPtr] = dryInL + echoToL;
-ringR[rPtr] = dryInR + echoToR;
-if (echoToR !== 0) mixR[ds] += Math.trunc((echoToR * 64) / 100);
-if (echoToL !== 0) mixL[ds] += Math.trunc((echoToL * 54) / 100);
-rPtr++;
-if (rPtr === dlySamples) rPtr = 0;
-}
-}
 if (playDrum) {
 var halfPulseS = pulseSamples >> 1;
 var allow16thHat = (plan.bpm <= 220 && halfPulseS >= 1800);
@@ -20568,7 +20747,10 @@ mixDrumWithChoke("hat_c", pSample, Math.trunc((36 * drumScale) / 100));
 }
 if (fxCfg.routing === 3) {
 if (fxCfg.chorusMode > 0) fxOps.processChorusStereoInt24(mixL, mixR, fxCfg.chorusMode);
-if (fxCfg.delaySubdiv > 0) fxOps.processDelayStereoInt24(mixL, mixR, fxCfg.delaySubdiv, Math.max(0, fxCfg.delayMix - 1), pulseSamples, chordChangeSamples);
+if (fxCfg.delaySubdiv > 0) {
+var masterHarmMap = fxOps.buildDelayHarmonicMap(totalSamples, leadDelayNotes.concat(keysDelayNotes), chordDelaySpans);
+fxOps.processDelayStereoInt24(mixL, mixR, fxCfg.delaySubdiv, Math.max(0, fxCfg.delayMix - 1), pulseSamples, chordChangeSamples, masterHarmMap);
+}
 }
 var roomWet = o.roomWetBps !== undefined ? Math.trunc(o.roomWetBps) : (fxCfg.limiterMode > 0 ? (fxCfg.routing === 0 ? 950 : 1450) : 0);
 if (roomWet > 0) {
