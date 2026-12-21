@@ -875,6 +875,48 @@ function runGate3And4HeadlessFuzz() {
     }
   }
 
+  // Gate 4F: Tab 3 L02 L_rad Contraction & Iso-L_rad Dual-Preimage Counter-Groove Conservation, .mid Parity & CLASS-12 Check
+  const l02GrooveModes = ["l02_hybrid", "iso_lrad_counter", "l02_raw_walk"];
+  for (let gm = 0; gm < l02GrooveModes.length; gm++) {
+    const gMode = l02GrooveModes[gm];
+    const grPlan = S.compileOrbitalSongPlan({
+      songIds: ["grunge_seattle_anthem"],
+      genreCode29: gCode,
+      riffSeed: [24, 17],
+      grooveMode: gMode,
+      durationSec: 15,
+      bpmOverride: 132
+    });
+    let grSum = 0;
+    for (let mb = 0; mb < grPlan.mvtBoundaries.length; mb++) {
+      grSum += (grPlan.mvtBoundaries[mb].endPulse - grPlan.mvtBoundaries[mb].startPulse);
+    }
+    if (grSum !== grPlan.targetPulses || /[A-Za-z]/.test(grPlan.z12Packet)) {
+      failGate(4, "L02 grooveMode=" + gMode + " violated pulse conservation or ZLQ-12 zero-letter rule");
+    }
+    for (let ge = 0; ge < grPlan.events.length; ge++) {
+      const ev = grPlan.events[ge];
+      if (ev.kind === "riff_note" && ev.chordStage) {
+        const ch = ev.chordStage;
+        const ivs = ch.intervals || [[1, 1], [5, 4], [3, 2]];
+        const fr = M.resolveMelodicRatioWithGravity(ev.ratio, ch, ev.relPulse || 0, ev.durPulses || 1, Boolean(ev.palm));
+        const lc = M.centsTenthsFromRatio(fr[0], fr[1]);
+        for (let vi = 0; vi < ivs.length; vi++) {
+          const cf = M.foldOctaveRatio(ch.rootNum * ivs[vi][0], ch.rootDen * ivs[vi][1]);
+          const cc = M.centsTenthsFromRatio(cf[0], cf[1]);
+          const dl = Math.min(Math.abs(lc - cc), 12000 - Math.abs(lc - cc));
+          if (dl >= 160 && dl <= 890) {
+            failGate(4, "CLASS-12 rub in L02 grooveMode=" + gMode + " (" + dl + " tenths)");
+          }
+        }
+      }
+    }
+    const grAudio = S.renderSongPlanInt24(grPlan, { tonicHz: 147, gainBps: 7800 });
+    if (grAudio.peak <= 0 || grAudio.peak > 8388607) {
+      failGate(4, "L02 grooveMode=" + gMode + " audio peak out of bounds: " + grAudio.peak);
+    }
+  }
+
   return brickIds.length;
 }
 
