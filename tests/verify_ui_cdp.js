@@ -676,22 +676,31 @@ async function verifySinglePage(cdp, htmlPath) {
       notes.push("Deck=HotSwap(Ros<->UI,0Leak)");
     }
 
-    // DQF Chess v1.8 playable ergonomics check (Hint [K], 2-Player SAN e4, Obsidian/Paper theme & 6-tier Rookie..Titan ladder)
+    // DQF Chess v1.9 playable ergonomics check (Apex [7] 1600k, Ranked [D] fair-play lock, Hint [K], 2-Player SAN e4 & Obsidian/Paper theme)
     const chessCheck = await evalJson(
       cdp,
       sid,
       "(() => {" +
         "const roleTwo = document.getElementById('role-two');" +
         "const hintBtn = document.getElementById('btn-hint');" +
+        "const undoBtn = document.getElementById('btn-undo');" +
+        "const rankedBtn = document.getElementById('btn-ranked');" +
         "const themeBtn = document.getElementById('btn-theme');" +
         "const sndBtn = document.getElementById('btn-sound');" +
         "const titanBtn = document.querySelector('[data-tier=\"5\"]');" +
-        "if (!roleTwo || !hintBtn || !themeBtn || !sndBtn || !titanBtn) return { present: false };" +
+        "const apexBtn = document.querySelector('[data-tier=\"6\"]');" +
+        "if (!roleTwo || !hintBtn || !undoBtn || !rankedBtn || !themeBtn || !sndBtn || !titanBtn || !apexBtn) return { present: false };" +
+        "const bootTitan = titanBtn.classList.contains('seg-btn-active');" +
         "sndBtn.click();" +
-        "titanBtn.click();" +
-        "const titanActive = titanBtn.classList.contains('seg-btn-active');" +
+        "apexBtn.click();" +
+        "const apexActive = apexBtn.classList.contains('seg-btn-active');" +
+        "rankedBtn.click();" +
+        "const rankedLockOk = rankedBtn.classList.contains('btn-active') && undoBtn.disabled && hintBtn.disabled && (document.getElementById('eval-score-label').textContent || '').indexOf('RANKED') >= 0;" +
+        "rankedBtn.click();" +
+        "const rankedUnlockOk = !rankedBtn.classList.contains('btn-active') && !undoBtn.disabled && !hintBtn.disabled;" +
         "hintBtn.click();" +
         "const hintCount = document.querySelectorAll('#board-grid .sq-hint').length;" +
+        "const modeLblAfterHint = (document.getElementById('status-mode-label').textContent || '');" +
         "roleTwo.click();" +
         "const sqs0 = document.querySelectorAll('#board-grid .sq');" +
         "if (sqs0.length === 64) { sqs0[52].click(); document.querySelectorAll('#board-grid .sq')[36].click(); }" +
@@ -702,14 +711,14 @@ async function verifySinglePage(cdp, htmlPath) {
         "const tierCnt = document.querySelectorAll('[data-tier]').length;" +
         "return {" +
           "present: true," +
-          "ok: hintCount === 2 && sanTxt.indexOf('e4') >= 0 && toggledTheme && tierCnt === 6 && titanActive," +
-          "reason: 'hints=' + hintCount + ',san=' + sanTxt + ',theme=' + toggledTheme + ',tiers=' + tierCnt + ',titan=' + titanActive" +
+          "ok: bootTitan && apexActive && rankedLockOk && rankedUnlockOk && modeLblAfterHint.indexOf('0U/1H') >= 0 && hintCount === 2 && sanTxt.indexOf('e4') >= 0 && toggledTheme && tierCnt === 7," +
+          "reason: 'bootT=' + bootTitan + ',apex=' + apexActive + ',rk=' + rankedLockOk + '/' + rankedUnlockOk + ',lbl=' + modeLblAfterHint + ',hints=' + hintCount + ',san=' + sanTxt + ',theme=' + toggledTheme + ',tiers=' + tierCnt" +
         "};" +
       "})()"
     );
     if (chessCheck && chessCheck.present) {
-      if (!chessCheck.ok) throw new Error("DQF Chess v1.8 gameplay check failed (" + (chessCheck.reason || "DOM mismatch") + ")");
-      notes.push("Chess1.8=Titan360k+SEE+10PlyBook+6Tiers");
+      if (!chessCheck.ok) throw new Error("DQF Chess v1.9 gameplay check failed (" + (chessCheck.reason || "DOM mismatch") + ")");
+      notes.push("Chess1.9=Apex1600k+PeSTO+RankedSeal+7Tiers");
     }
 
     // Nourish & Move mobile-first Meals, Auto-Grocery & Guided Workout PWA check
