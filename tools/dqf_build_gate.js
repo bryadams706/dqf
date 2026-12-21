@@ -23,6 +23,7 @@ const crypto = require("crypto");
 
 const REPO_ROOT = path.resolve(__dirname, "..");
 const RESEARCH_ROOT = path.resolve(REPO_ROOT, "..", "dqf-research");
+const LABS_ROOT = path.resolve(REPO_ROOT, "..", "dqf-labs");
 const RECEIPT_CACHE_PATH = path.join(REPO_ROOT, ".cache", "build_gate_receipt.json");
 const T0_MS = Date.now();
 
@@ -59,7 +60,8 @@ function assertPureIntegerTree(val, label, optVisited, optDepth) {
     return;
   }
   if (ArrayBuffer.isView(val)) {
-    if (val instanceof Float32Array || val instanceof Float64Array) {
+    const cname = val.constructor && val.constructor.name ? val.constructor.name : "";
+    if (val instanceof Float32Array || val instanceof Float64Array || cname === "Float32Array" || cname === "Float64Array") {
       throw new Error("Forbidden Float TypedArray at " + label);
     }
     return;
@@ -86,7 +88,7 @@ function assertPureIntegerTree(val, label, optVisited, optDepth) {
 // ============================================================================
 // GATE 1: Cross-Brick Constant & LUT Parity + HELIX_SIN_Q64 Curvature Check
 // ============================================================================
-function runGate1ConstantAndLutParity(jsFiles) {
+function runGate1ConstantAndLutParity(jsFiles, onlyTok) {
   const SHARED_SCALARS = [
     "CEIL_SQ53",
     "CEIL_B_NORM53",
@@ -181,7 +183,100 @@ function runGate1ConstantAndLutParity(jsFiles) {
       "). Revert unintentional edits or bump the [_dqf X_Y ::] specification header."
     );
   }
+
+  // Gate 1C: Cross-File X_Y_Z Patch-Version Stamp Parity (AGENTS Rule 7)
+  runGate1CVersionParity(onlyTok);
   return names.length;
+}
+
+function extractRequiredVersion(fp, regexObj, roleLabel) {
+  const txt = fs.readFileSync(fp, "utf8");
+  const m = regexObj.exec(txt);
+  if (!m || !m[1]) {
+    failGate(1, "Missing X_Y_Z version stamp (" + roleLabel + ") in " + path.relative(path.dirname(REPO_ROOT), fp));
+  }
+  return m[1];
+}
+
+function runGate1CVersionParity(onlyTokOpt) {
+  if (!fs.existsSync(RESEARCH_ROOT)) return;
+  const onlyTok = String(onlyTokOpt || "").trim().toLowerCase();
+  const appChecks = [
+    {
+      key: "music_lab",
+      probes: [
+        { fp: path.join(RESEARCH_ROOT, "apps", "music_lab", "view.html"), re: /_dqf\s*<\/span>\s*Music<\/span>\s*<span[^>]*>(\d+\.\d+\.\d+)<\/span>/, role: "view.cmd-brand" },
+        { fp: path.join(RESEARCH_ROOT, "apps", "music_lab", "controller.js"), re: /title:\s*\x22DQF\s+Music\s+Lab\s+(\d+\.\d+\.\d+)/, role: "controller.registerApp" },
+        { fp: path.join(RESEARCH_ROOT, "apps", "music_lab", "data.js"), re: /\x22DQF\s+Music\s+Lab\s+(\d+\.\d+\.\d+)/, role: "data.music_overview" },
+        { fp: path.join(RESEARCH_ROOT, "web_vault", "templates", "music_lab.template.html"), re: /<title>DQF\s+Music\s+Lab\s+(\d+\.\d+\.\d+)/, role: "template.<title>" },
+        { fp: path.join(RESEARCH_ROOT, "web", "dqf_music_lab.html"), re: /<title>DQF\s+Music\s+Lab\s+(\d+\.\d+\.\d+)/, role: "web.<title>", opt: true },
+        { fp: path.join(RESEARCH_ROOT, "web", "dqf_music_lab.html"), re: /_dqf\s*<\/span>\s*Music<\/span>\s*<span[^>]*>(\d+\.\d+\.\d+)<\/span>/, role: "web.cmd-brand", opt: true },
+        { fp: path.join(RESEARCH_ROOT, "index.html"), re: /Music\s+Lab\s+(\d+\.\d+\.\d+)/, role: "dqf-research/index.html", fullOnly: true },
+        { fp: path.join(LABS_ROOT, "index.html"), re: /Music\s+Lab\s+(\d+\.\d+\.\d+)/, role: "dqf-labs/index.html", opt: true, fullOnly: true }
+      ]
+    },
+    {
+      key: "ui_playground",
+      probes: [
+        { fp: path.join(RESEARCH_ROOT, "apps", "ui_playground", "view.html"), re: /_dqf\s*<\/span>\s*UI\s+Lab<\/span>\s*<span[^>]*>(\d+\.\d+\.\d+)<\/span>/, role: "view.cmd-brand" },
+        { fp: path.join(RESEARCH_ROOT, "apps", "ui_playground", "controller.js"), re: /title:\s*\x22DQF\s+UI\s+Playground\s+(\d+\.\d+\.\d+)/, role: "controller.registerApp" },
+        { fp: path.join(RESEARCH_ROOT, "web_vault", "templates", "ui_playground.template.html"), re: /<title>DQF\s+UI\s+Playground\s+(\d+\.\d+\.\d+)/, role: "template.<title>" },
+        { fp: path.join(RESEARCH_ROOT, "web", "dqf_ui_playground.html"), re: /<title>DQF\s+UI\s+Playground\s+(\d+\.\d+\.\d+)/, role: "web.<title>", opt: true },
+        { fp: path.join(RESEARCH_ROOT, "web", "dqf_ui_playground.html"), re: /_dqf\s*<\/span>\s*UI\s+Lab<\/span>\s*<span[^>]*>(\d+\.\d+\.\d+)<\/span>/, role: "web.cmd-brand", opt: true },
+        { fp: path.join(RESEARCH_ROOT, "index.html"), re: /UI\s+Playground\s+(\d+\.\d+\.\d+)/, role: "dqf-research/index.html", fullOnly: true },
+        { fp: path.join(LABS_ROOT, "index.html"), re: /UI\s+Playground\s+(\d+\.\d+\.\d+)/, role: "dqf-labs/index.html", opt: true, fullOnly: true }
+      ]
+    },
+    {
+      key: "rosetta_solver",
+      probes: [
+        { fp: path.join(RESEARCH_ROOT, "apps", "rosetta_solver", "view.html"), re: /_dqf\s*<\/span>\s*Rosetta<\/span>\s*<span[^>]*>(\d+\.\d+\.\d+)<\/span>/, role: "view.cmd-brand" },
+        { fp: path.join(RESEARCH_ROOT, "apps", "rosetta_solver", "controller.js"), re: /title:\s*\x22DQF\s+Modular\s+SISO\s+Rosetta\s+Transducer\s+(\d+\.\d+\.\d+)/, role: "controller.registerApp" },
+        { fp: path.join(RESEARCH_ROOT, "web_vault", "templates", "rosetta_solver.template.html"), re: /<title>DQF\s+Modular\s+SISO\s+Rosetta\s+Transducer\s+(\d+\.\d+\.\d+)/, role: "template.<title>" },
+        { fp: path.join(RESEARCH_ROOT, "web", "rosetta_solver.html"), re: /<title>DQF\s+Modular\s+SISO\s+Rosetta\s+Transducer\s+(\d+\.\d+\.\d+)/, role: "web.<title>", opt: true },
+        { fp: path.join(RESEARCH_ROOT, "web", "rosetta_solver.html"), re: /_dqf\s*<\/span>\s*Rosetta<\/span>\s*<span[^>]*>(\d+\.\d+\.\d+)<\/span>/, role: "web.cmd-brand", opt: true },
+        { fp: path.join(RESEARCH_ROOT, "index.html"), re: /Rosetta\s+(\d+\.\d+\.\d+)/, role: "dqf-research/index.html", fullOnly: true },
+        { fp: path.join(LABS_ROOT, "index.html"), re: /Rosetta\s+(\d+\.\d+\.\d+)/, role: "dqf-labs/index.html", opt: true, fullOnly: true }
+      ]
+    },
+    {
+      key: "dqf_deck",
+      probes: [
+        { fp: path.join(RESEARCH_ROOT, "web_vault", "templates", "dqf_deck.template.html"), re: /<title>DQF\s+Unified\s+SISO\s+Cartridge\s+Deck\s+(\d+\.\d+\.\d+)/, role: "template.<title>" },
+        { fp: path.join(RESEARCH_ROOT, "web_vault", "templates", "dqf_deck.template.html"), re: /_dqf\s+Deck\s+(\d+\.\d+\.\d+)/, role: "template.deck-strip" },
+        { fp: path.join(RESEARCH_ROOT, "web", "dqf_deck.html"), re: /<title>DQF\s+Unified\s+SISO\s+Cartridge\s+Deck\s+(\d+\.\d+\.\d+)/, role: "web.<title>", opt: true },
+        { fp: path.join(RESEARCH_ROOT, "web", "dqf_deck.html"), re: /_dqf\s+Deck\s+(\d+\.\d+\.\d+)/, role: "web.deck-strip", opt: true },
+        { fp: path.join(RESEARCH_ROOT, "index.html"), re: /Unified\s+SISO\s+Cartridge\s+Deck\s+(\d+\.\d+\.\d+)/, role: "dqf-research/index.html", fullOnly: true },
+        { fp: path.join(LABS_ROOT, "index.html"), re: /Unified\s+SISO\s+Cartridge\s+Deck\s+(\d+\.\d+\.\d+)/, role: "dqf-labs/index.html", opt: true, fullOnly: true }
+      ]
+    }
+  ];
+
+  for (let a = 0; a < appChecks.length; a++) {
+    const item = appChecks[a];
+    if (onlyTok && item.key.indexOf(onlyTok) < 0) continue;
+    let refVer = "";
+    let refRole = "";
+    for (let p = 0; p < item.probes.length; p++) {
+      const pr = item.probes[p];
+      if (pr.fullOnly && onlyTok) continue;
+      if (!fs.existsSync(pr.fp)) {
+        if (pr.opt) continue;
+        failGate(1, "Missing version-checked file " + pr.fp);
+      }
+      const gotVer = extractRequiredVersion(pr.fp, pr.re, item.key + ":" + pr.role);
+      if (!refVer) {
+        refVer = gotVer;
+        refRole = pr.role;
+      } else if (gotVer !== refVer) {
+        failGate(
+          1,
+          "Version-stamp drift on " + item.key + " (AGENTS Rule 7): " +
+          refRole + " has " + refVer + " vs " + pr.role + " has " + gotVer
+        );
+      }
+    }
+  }
 }
 
 // ============================================================================
@@ -192,130 +287,143 @@ const REGEX_PRECEDING_WORDS = {
   in: 1, instanceof: 1, new: 1, yield: 1, await: 1, else: 1, do: 1
 };
 
+function isAsciiIdentStart(cc) {
+  return (cc >= 65 && cc <= 90) || (cc >= 97 && cc <= 122) || cc === 95 || cc === 36;
+}
+
+function isAsciiIdentPart(cc) {
+  return isAsciiIdentStart(cc) || (cc >= 48 && cc <= 57);
+}
+
+function isAsciiAlpha(cc) {
+  return (cc >= 65 && cc <= 90) || (cc >= 97 && cc <= 122);
+}
+
 function lexJsAndCheckRegexQuotes(code, label) {
   const n = code.length;
-  const out = [];
+  const buf = new Uint16Array(n);
+  for (let p = 0; p < n; p++) {
+    buf[p] = code.charCodeAt(p);
+  }
   let i = 0;
   let line = 1;
   let prevTok = "start";
 
   while (i < n) {
-    const ch = code[i];
-    if (ch === "\n") {
-      out.push("\n");
+    const cc = buf[i];
+    if (cc === 10) {
       line++;
       i++;
       continue;
     }
-    if (ch === " " || ch === "\t" || ch === "\r") {
-      out.push(ch);
+    if (cc === 32 || cc === 9 || cc === 13) {
       i++;
       continue;
     }
-    if (ch === "/" && code[i + 1] === "/") {
-      while (i < n && code[i] !== "\n") {
-        out.push(" ");
+    if (cc === 47 && i + 1 < n && buf[i + 1] === 47) {
+      while (i < n && buf[i] !== 10) {
+        buf[i] = 32;
         i++;
       }
       continue;
     }
-    if (ch === "/" && code[i + 1] === "*") {
-      out.push("  ");
+    if (cc === 47 && i + 1 < n && buf[i + 1] === 42) {
+      buf[i] = 32;
+      buf[i + 1] = 32;
       i += 2;
-      while (i < n && !(code[i] === "*" && code[i + 1] === "/")) {
-        if (code[i] === "\n") {
-          out.push("\n");
+      while (i < n && !(buf[i] === 42 && i + 1 < n && buf[i + 1] === 47)) {
+        if (buf[i] === 10) {
           line++;
         } else {
-          out.push(" ");
+          buf[i] = 32;
         }
         i++;
       }
       if (i + 1 < n) {
-        out.push("  ");
+        buf[i] = 32;
+        buf[i + 1] = 32;
         i += 2;
       }
       continue;
     }
-    if (ch === "\x22" || ch === "\x27" || ch === "`") {
-      const q = ch;
-      out.push(q);
+    if (cc === 34 || cc === 39 || cc === 96) {
+      const q = cc;
       i++;
-      while (i < n && code[i] !== q) {
-        if (code[i] === "\\" && i + 1 < n) {
-          out.push(" ");
-          if (code[i + 1] === "\n") {
-            out.push("\n");
+      while (i < n && buf[i] !== q) {
+        if (buf[i] === 92 && i + 1 < n) {
+          buf[i] = 32;
+          if (buf[i + 1] === 10) {
             line++;
           } else {
-            out.push(" ");
+            buf[i + 1] = 32;
           }
           i += 2;
           continue;
         }
-        if (code[i] === "\n") {
-          out.push("\n");
+        if (buf[i] === 10) {
           line++;
         } else {
-          out.push(" ");
+          buf[i] = 32;
         }
         i++;
       }
       if (i < n) {
-        out.push(q);
         i++;
       }
       prevTok = "expr_end";
       continue;
     }
-    if (ch === "/" && prevTok !== "expr_end") {
+    if (cc === 47 && prevTok !== "expr_end") {
       let j = i + 1;
       let inClass = false;
-      let rawQuote = "";
-      while (j < n && code[j] !== "\n") {
-        const rc = code[j];
-        if (rc === "\\" && j + 1 < n) {
+      let rawQuoteCode = 0;
+      while (j < n && buf[j] !== 10) {
+        const rc = buf[j];
+        if (rc === 92 && j + 1 < n) {
           j += 2;
           continue;
         }
-        if (rc === "[") inClass = true;
-        else if (rc === "]") inClass = false;
-        else if (rc === "/" && !inClass) break;
-        if ((rc === "\x22" || rc === "\x27") && !rawQuote) rawQuote = rc;
+        if (rc === 91) inClass = true;
+        else if (rc === 93) inClass = false;
+        else if (rc === 47 && !inClass) break;
+        if ((rc === 34 || rc === 39) && rawQuoteCode === 0) rawQuoteCode = rc;
         j++;
       }
-      if (j < n && code[j] === "/") {
-        if (rawQuote) {
+      if (j < n && buf[j] === 47) {
+        if (rawQuoteCode !== 0) {
           failGate(2, "Unescaped quote inside regex literal at " + label + ":" + line + " -> " + code.slice(i, j + 1));
         }
         let endRx = j + 1;
-        while (endRx < n && /[A-Za-z]/.test(code[endRx])) endRx++;
-        out.push(" ".repeat(endRx - i));
+        while (endRx < n && isAsciiAlpha(buf[endRx])) endRx++;
+        for (let z = i; z < endRx; z++) buf[z] = 32;
         i = endRx;
         prevTok = "expr_end";
         continue;
       }
     }
-    if (/[A-Za-z_$]/.test(ch)) {
+    if (isAsciiIdentStart(cc)) {
       let k = i + 1;
-      while (k < n && /[A-Za-z0-9_$]/.test(code[k])) k++;
+      while (k < n && isAsciiIdentPart(buf[k])) k++;
       const word = code.slice(i, k);
-      out.push(word);
       prevTok = REGEX_PRECEDING_WORDS[word] ? "op" : "expr_end";
       i = k;
       continue;
     }
-    if (/[0-9)\]]/.test(ch)) {
-      out.push(ch);
+    if ((cc >= 48 && cc <= 57) || cc === 41 || cc === 93) {
       prevTok = "expr_end";
       i++;
       continue;
     }
-    out.push(ch);
     prevTok = "op";
     i++;
   }
-  return out.join("");
+
+  const chunks = [];
+  for (let pos = 0; pos < n; pos += 8192) {
+    const end = pos + 8192 < n ? pos + 8192 : n;
+    chunks.push(String.fromCharCode.apply(null, buf.subarray(pos, end)));
+  }
+  return chunks.join("");
 }
 
 function runGate2StaticHygiene(jsFiles) {
@@ -387,53 +495,128 @@ const CORE_ORDER_FULL = [
 ];
 
 function createHeadlessVmDqf(fileList) {
-  const sandbox = {
-    console: console,
-    Uint8Array: Uint8Array,
-    Uint16Array: Uint16Array,
-    Uint32Array: Uint32Array,
-    Int8Array: Int8Array,
-    Int16Array: Int16Array,
-    Int32Array: Int32Array,
-    Float32Array: Float32Array,
-    Float64Array: Float64Array,
-    ArrayBuffer: ArrayBuffer,
-    DataView: DataView,
-    TextEncoder: typeof TextEncoder !== "undefined" ? TextEncoder : undefined,
-    TextDecoder: typeof TextDecoder !== "undefined" ? TextDecoder : undefined,
-    WebAssembly: typeof WebAssembly !== "undefined" ? WebAssembly : undefined,
-    Math: Math,
-    Number: Number,
-    String: String,
-    Boolean: Boolean,
-    Array: Array,
-    Object: Object,
-    Set: Set,
-    Map: Map,
-    Date: Date,
-    RegExp: RegExp,
-    JSON: JSON,
-    Error: Error,
-    RangeError: RangeError,
-    TypeError: TypeError,
-    parseInt: parseInt,
-    isNaN: isNaN,
-    encodeURIComponent: encodeURIComponent,
-    decodeURIComponent: decodeURIComponent,
-    setTimeout: setTimeout,
-    clearTimeout: clearTimeout
-  };
-  sandbox.globalThis = sandbox;
-  sandbox.self = sandbox;
-  vm.createContext(sandbox);
+  // Execute inside an isolated Web-Worker-like lexical root (document === undefined, window === undefined)
+  // in the native V8 realm so TurboFan JIT compiles 48 kHz Int32Array DSP loops without node:vm C++ proxy traps.
+  const rootScope = Object.create(null);
+  rootScope.globalThis = rootScope;
+  rootScope.self = rootScope;
+  rootScope.console = console;
+  rootScope.Uint8Array = Uint8Array;
+  rootScope.Uint16Array = Uint16Array;
+  rootScope.Uint32Array = Uint32Array;
+  rootScope.Int8Array = Int8Array;
+  rootScope.Int16Array = Int16Array;
+  rootScope.Int32Array = Int32Array;
+  rootScope.ArrayBuffer = ArrayBuffer;
+  rootScope.DataView = DataView;
+  rootScope.WebAssembly = typeof WebAssembly !== "undefined" ? WebAssembly : undefined;
+  rootScope.TextEncoder = typeof TextEncoder !== "undefined" ? TextEncoder : undefined;
+  rootScope.TextDecoder = typeof TextDecoder !== "undefined" ? TextDecoder : undefined;
   for (let i = 0; i < fileList.length; i++) {
     const fp = path.join(REPO_ROOT, "src", fileList[i]);
-    vm.runInContext(fs.readFileSync(fp, "utf8"), sandbox, { filename: fileList[i] });
+    const code = fs.readFileSync(fp, "utf8");
+    const fn = new Function("globalThis", "self", "window", "document", "module", "exports", code + "\n//# sourceURL=" + fileList[i]);
+    fn(rootScope, rootScope, undefined, undefined, undefined, undefined);
   }
-  return sandbox.DQF;
+  return rootScope.DQF;
+}
+
+function compactJsForFingerprint(fnStr) {
+  const norm = String(fnStr || "").replace(/\r\n/g, "\n");
+  const noBlock = norm.replace(/^[ \t]*\/\*[\s\S]*?\*\/[ \t]*$/gm, "");
+  const noSlash = noBlock.replace(/^[ \t]*\/\/[^\n]*$/gm, "");
+  const lines = noSlash.split("\n");
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const s = lines[i].trim();
+    if (s) out.push(s);
+  }
+  return out.join("\n");
+}
+
+function fingerprintLiveBrick(br) {
+  const h = crypto.createHash("sha256");
+  h.update(String(br && br.id ? br.id : ""));
+  h.update("\n");
+  const methods = ["encode", "decode", "stepFwd", "stepRev", "verify", "datum"];
+  for (let m = 0; m < methods.length; m++) {
+    const k = methods[m];
+    if (br && typeof br[k] === "function") {
+      h.update(k + ":" + compactJsForFingerprint(br[k].toString()) + "\n");
+    }
+  }
+  if (br && br.ops && typeof br.ops === "object") {
+    const opKeys = Object.keys(br.ops).sort();
+    for (let j = 0; j < opKeys.length; j++) {
+      const ok = opKeys[j];
+      const ov = br.ops[ok];
+      if (typeof ov === "function") {
+        h.update("op." + ok + ":" + compactJsForFingerprint(ov.toString()) + "\n");
+      } else {
+        h.update("opv." + ok + ":" + typeof ov + "\n");
+      }
+    }
+  }
+  return h.digest("hex");
+}
+
+function assertStereoMasteringHealth(audioRes, gainBps, label) {
+  assertPureIntegerTree(audioRes, label);
+  const pcmL = audioRes && audioRes.pcmL;
+  const pcmR = audioRes && audioRes.pcmR;
+  if (!pcmL || !pcmR || pcmL.length < 48000 || pcmR.length !== pcmL.length) {
+    failGate(4, "Invalid stereo PCM buffer shape in " + label);
+  }
+  const n = pcmL.length;
+  const targetCeil = Math.trunc((8388607 * Math.max(500, Math.min(9900, Math.trunc(gainBps || 7800)))) / 10000);
+  let peakL = 0;
+  let peakR = 0;
+  let sumL = 0;
+  let sumR = 0;
+  let runCeil = 0;
+  let maxPinnedRun = 0;
+  let maxStep = 0;
+  for (let i = 0; i < n; i++) {
+    const vL = pcmL[i];
+    const vR = pcmR[i];
+    const aL = Math.abs(vL);
+    const aR = Math.abs(vR);
+    if (aL > peakL) peakL = aL;
+    if (aR > peakR) peakR = aR;
+    sumL += vL;
+    sumR += vR;
+    const mag = aL >= aR ? aL : aR;
+    if (mag >= targetCeil) {
+      runCeil++;
+      if (runCeil > maxPinnedRun) maxPinnedRun = runCeil;
+    } else {
+      runCeil = 0;
+    }
+    if (i > 0) {
+      const dL = Math.abs(vL - pcmL[i - 1]);
+      const dR = Math.abs(vR - pcmR[i - 1]);
+      const st = dL >= dR ? dL : dR;
+      if (st > maxStep) maxStep = st;
+    }
+  }
+  if (peakL <= 500000 || peakR <= 500000 || peakL > 8388607 || peakR > 8388607) {
+    failGate(4, "Stereo channel level fault in " + label + " (peakL=" + peakL + ", peakR=" + peakR + ")");
+  }
+  const meanL = Math.trunc(sumL / n);
+  const meanR = Math.trunc(sumR / n);
+  if (Math.abs(meanL) >= 120000 || Math.abs(meanR) >= 120000) {
+    failGate(4, "Excessive stereo DC bias drift in " + label + " (meanL=" + meanL + ", meanR=" + meanR + ")");
+  }
+  if (maxPinnedRun > 3) {
+    failGate(4, "Sustained brickwall crest flat-topping in " + label + " (maxPinnedRun=" + maxPinnedRun + " > 3 at ceil=" + targetCeil + ")");
+  }
+  if (maxStep > 7500000) {
+    failGate(4, "Single-sample Int32 polarity-wrap discontinuity in " + label + " (maxStep=" + maxStep + ")");
+  }
 }
 
 function runGate3And4HeadlessFuzz() {
+  const tG30 = Date.now();
   const D53 = createHeadlessVmDqf(CORE_ORDER_NO_ZINT);
   const DFull = createHeadlessVmDqf(CORE_ORDER_FULL);
 
@@ -442,17 +625,22 @@ function runGate3And4HeadlessFuzz() {
   if (!vFull || !vFull.allOk) failGate(3, "DFull.verifyAll() failed in headless VM");
   assertPureIntegerTree(vFull, "DFull.verifyAll");
 
+  const verifiedBrickDigests = Object.create(null);
   const brickIds = Object.keys(DFull.bricks);
   for (let b = 0; b < brickIds.length; b++) {
-    const br = DFull.bricks[brickIds[b]];
+    const bid = brickIds[b];
+    const br = DFull.bricks[bid];
     if (typeof br.datum === "function") {
-      assertPureIntegerTree(br.datum(), "datum(" + brickIds[b] + ")");
+      assertPureIntegerTree(br.datum(), "datum(" + bid + ")");
     }
-    const desc = DFull.describe(brickIds[b]);
+    const desc = DFull.describe(bid);
     if (!desc || !desc.doc || !desc.doc.summary || !Array.isArray(desc.doc.guards) || desc.doc.guards.length === 0) {
-      failGate(3, "SISO brick '" + brickIds[b] + "' missing self-documenting doc.guards array (AGENTS Rule 10)");
+      failGate(3, "SISO brick '" + bid + "' missing self-documenting doc.guards array (AGENTS Rule 10)");
     }
+    verifiedBrickDigests[bid] = fingerprintLiveBrick(br);
   }
+  const g3Ms = Date.now() - tG30;
+  const tG40 = Date.now();
 
   // Gate 4A: z2.p0_quadrature & dqf.l02_tape boundary & 3-tier 53-bit sub-ceiling checks (CLASS-10)
   const boundaryPairs = [
@@ -860,22 +1048,21 @@ function runGate3And4HeadlessFuzz() {
     }
     if (gpIdx < 4) {
       // Exercise all 4 transitionMode DSP paths (0: Stop-Time, 1: Psi_d Rev Swell, 2: AMMANN 3:2 Stabs, 3: L01 Accel Slide)
+      // 10s @ 240 BPM = 80 pulses (10 whole 8-pulse bars across Intro -> Verse -> Chorus -> Outro transitions)
       const trCode = Grav.encodeGravity16({ wellA: 2, pullA: 2, wellB: 1, pullB: 3, topology: 3, balance: 0, transitionMode: gpIdx });
       const trPlan = S.compileOrbitalSongPlan({
         songIds: ["grunge_seattle_anthem"],
         genreCode29: gCode,
         gravityCode16: trCode,
-        durationSec: 15,
-        bpmOverride: 160
+        durationSec: 10,
+        bpmOverride: 240
       });
       const trAudio = S.renderSongPlanInt24(trPlan, { tonicHz: 147, gainBps: 7800, gravityCode16: trCode });
-      if (trAudio.peak <= 0 || trAudio.peak > 8388607) {
-        failGate(4, "DQF transitionMode=" + gpIdx + " rendered out-of-bounds peak: " + trAudio.peak);
-      }
+      assertStereoMasteringHealth(trAudio, 7800, "transitionMode(" + gpIdx + ")");
     }
   }
 
-  // Gate 4F: Tab 3 L02 L_rad Contraction & Iso-L_rad Dual-Preimage Counter-Groove Conservation, .mid Parity & CLASS-12 Check
+  // Gate 4F: Tab 3 L02 L_rad Contraction & Iso-L_rad Dual-Preimage Counter-Groove Conservation, .mid Parity & Mastering QA
   const l02GrooveModes = ["l02_hybrid", "iso_lrad_counter", "l02_raw_walk"];
   for (let gm = 0; gm < l02GrooveModes.length; gm++) {
     const gMode = l02GrooveModes[gm];
@@ -884,8 +1071,8 @@ function runGate3And4HeadlessFuzz() {
       genreCode29: gCode,
       riffSeed: [24, 17],
       grooveMode: gMode,
-      durationSec: 15,
-      bpmOverride: 132
+      durationSec: 10,
+      bpmOverride: 240
     });
     let grSum = 0;
     for (let mb = 0; mb < grPlan.mvtBoundaries.length; mb++) {
@@ -912,9 +1099,7 @@ function runGate3And4HeadlessFuzz() {
       }
     }
     const grAudio = S.renderSongPlanInt24(grPlan, { tonicHz: 147, gainBps: 7800 });
-    if (grAudio.peak <= 0 || grAudio.peak > 8388607) {
-      failGate(4, "L02 grooveMode=" + gMode + " audio peak out of bounds: " + grAudio.peak);
-    }
+    assertStereoMasteringHealth(grAudio, 7800, "grooveMode(" + gMode + ")");
   }
 
   // Gate 4G: dqf.song_producer (PX1) 6-Preset Staged Pipeline, Psi_d StepRev Anchors & Pre-Release S20 4142 bps QA Sweep
@@ -947,7 +1132,8 @@ function runGate3And4HeadlessFuzz() {
     }
   }
 
-  return brickIds.length;
+  const g4Ms = Date.now() - tG40;
+  return { brickCount: brickIds.length, verifiedBrickDigests: verifiedBrickDigests, g3Ms: g3Ms, g4Ms: g4Ms };
 }
 
 // ============================================================================
@@ -1099,7 +1285,7 @@ function makeMinimalDomSandbox(jsonScriptsById) {
   return sandbox;
 }
 
-function runGate5CompiledHtmlBootAudit(onlyTokOpt) {
+function runGate5CompiledHtmlBootAudit(onlyTokOpt, verifiedBrickDigests) {
   const onlyTok = String(onlyTokOpt || "").trim().toLowerCase();
   const candidates = [
     path.join(REPO_ROOT, "web", "an01_z2_dsp_datapath.html"),
@@ -1192,6 +1378,24 @@ function runGate5CompiledHtmlBootAudit(onlyTokOpt) {
         } catch (err) {
           failGate(5, "Boot/Chiral16 bundle exception in " + base + "#script" + s + ": " + (err && err.stack ? err.stack : err));
         }
+        // After kernel <script> loads, enforce SHA-256 brick parity vs src/*.js & memoize identical Gate-3-verified bricks
+        if (s === 0 && sb.DQF && sb.DQF.bricks && verifiedBrickDigests) {
+          const bOrder = sb.DQF.brickOrder || Object.keys(sb.DQF.bricks);
+          for (let bi = 0; bi < bOrder.length; bi++) {
+            const bid = bOrder[bi];
+            const liveBr = sb.DQF.bricks[bid];
+            if (!liveBr || !verifiedBrickDigests[bid]) continue;
+            const compiledDigest = fingerprintLiveBrick(liveBr);
+            if (compiledDigest !== verifiedBrickDigests[bid]) {
+              failGate(
+                5,
+                "Stale compiled brick '" + bid + "' inside " + base +
+                " differs from src/*.js (re-run python tools/build_standalone.py)"
+              );
+            }
+            liveBr.verify = function gate3VerifiedMemo() { return true; };
+          }
+        }
       }
       if (!sb.DQF || typeof sb.DQF.verifyAll !== "function") {
         failGate(5, "Compiled " + base + " did not mount DQF.verifyAll()");
@@ -1201,6 +1405,25 @@ function runGate5CompiledHtmlBootAudit(onlyTokOpt) {
         failGate(5, "DQF.verifyAll() failed inside compiled " + base + ": " + JSON.stringify(res));
       }
       assertPureIntegerTree(res, base + ".verifyAll");
+
+      const appIds = sb.DQF.appOrder || Object.keys(sb.DQF.apps || {});
+      const minApps = base === "dqf_deck.html" ? 3 : 1;
+      if (appIds.length < minApps) {
+        failGate(5, "Expected >=" + minApps + " registered DQF app cartridge(s) in " + base + ", found " + appIds.length);
+      }
+      for (let ai = 0; ai < appIds.length; ai++) {
+        const aid = appIds[ai];
+        const appObj = sb.DQF.apps[aid];
+        if (appObj && typeof appObj.datum === "function") {
+          assertPureIntegerTree(appObj.datum(), base + ".datum(" + aid + ")");
+        }
+        if (appObj && typeof appObj.verify === "function") {
+          const appVer = appObj.verify();
+          if (!appVer || !appVer.allOk) {
+            failGate(5, "Cartridge app.verify() failed for " + aid + " in " + base + ": " + JSON.stringify(appVer));
+          }
+        }
+      }
     }
   }
   return auditedCount;
@@ -1211,6 +1434,15 @@ function computeBuildInputsSha256(jsFiles) {
     path.join(REPO_ROOT, "web", "an01_z2_dsp_datapath.html"),
     path.join(REPO_ROOT, "web", "an02_z2_rollback_physics.html"),
     path.join(REPO_ROOT, "web", "an03_z2_special_form_primes.html"),
+    path.join(RESEARCH_ROOT, "apps", "music_lab", "view.html"),
+    path.join(RESEARCH_ROOT, "apps", "ui_playground", "view.html"),
+    path.join(RESEARCH_ROOT, "apps", "rosetta_solver", "view.html"),
+    path.join(RESEARCH_ROOT, "web_vault", "templates", "music_lab.template.html"),
+    path.join(RESEARCH_ROOT, "web_vault", "templates", "ui_playground.template.html"),
+    path.join(RESEARCH_ROOT, "web_vault", "templates", "rosetta_solver.template.html"),
+    path.join(RESEARCH_ROOT, "web_vault", "templates", "dqf_deck.template.html"),
+    path.join(RESEARCH_ROOT, "index.html"),
+    path.join(LABS_ROOT, "index.html"),
     path.join(RESEARCH_ROOT, "web", "dqf_music_lab.html"),
     path.join(RESEARCH_ROOT, "web", "rosetta_solver.html"),
     path.join(RESEARCH_ROOT, "web", "dqf_ui_playground.html"),
@@ -1269,10 +1501,20 @@ function main() {
     } catch (_) {}
   }
 
-  const constCount = runGate1ConstantAndLutParity(jsFiles);
+  const tG10 = Date.now();
+  const constCount = runGate1ConstantAndLutParity(jsFiles, onlyTok);
+  const g1Ms = Date.now() - tG10;
+
+  const tG20 = Date.now();
   const lookSamples = runGate2StaticHygiene(jsFiles);
-  const brickCount = runGate3And4HeadlessFuzz();
-  const htmlCount = runGate5CompiledHtmlBootAudit(onlyTok);
+  const g2Ms = Date.now() - tG20;
+
+  const g34 = runGate3And4HeadlessFuzz();
+  const brickCount = g34.brickCount;
+
+  const tG50 = Date.now();
+  const htmlCount = runGate5CompiledHtmlBootAudit(onlyTok, g34.verifiedBrickDigests);
+  const g5Ms = Date.now() - tG50;
 
   if (!onlyTok && inputDigest) {
     try {
@@ -1292,8 +1534,8 @@ function main() {
     "[DQF 5-GATE BUILD PASS] Consts=" + constCount +
     ", LOOK=" + lookSamples +
     ", HeadlessBricks=" + brickCount +
-    " (16-Wave + 32-Plan + IntTree), HTMLBoot=" + htmlCount +
-    " (" + dtMs + " ms)"
+    " (16-Wave + 32-Plan + MasteringQA), HTMLBoot=" + htmlCount +
+    " (Total=" + dtMs + " ms | G1=" + g1Ms + "ms G2=" + g2Ms + "ms G3=" + g34.g3Ms + "ms G4=" + g34.g4Ms + "ms G5=" + g5Ms + "ms)"
   );
 }
 

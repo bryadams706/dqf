@@ -19,11 +19,14 @@ Gates all modular `src/` bricks and compiled outputs through `dqf_static_audit.p
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import pathlib
 import re
 import subprocess
 import sys
+import time
 from typing import Any, Dict, List, Tuple
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -325,7 +328,46 @@ def compile_template(
     return imported, assets, bundle_stats
 
 
+def snapshot_input_source_hashes() -> Dict[str, str]:
+    """Captures SHA-256 hashes of all modular inputs so mid-build concurrent file truncations abort pre-upload."""
+    watch_dirs = [
+        REPO_ROOT / "src",
+        REPO_ROOT.parent / "dqf-research" / "apps",
+        REPO_ROOT.parent / "dqf-research" / "web_vault" / "templates",
+    ]
+    watch_exts = {".js", ".css", ".html", ".json"}
+    digests: Dict[str, str] = {}
+    for d in watch_dirs:
+        if not d.is_dir():
+            continue
+        for fp in sorted(d.rglob("*")):
+            if fp.is_file() and fp.suffix.lower() in watch_exts:
+                digests[str(fp)] = hashlib.sha256(fp.read_bytes()).hexdigest()
+    return digests
+
+
+def print_build_timing_report(stages: List[Tuple[str, int]], total_ms: int) -> None:
+    safe_total = max(1, total_ms)
+    slowest_name = "none"
+    slowest_ms = -1
+    print("\n=== DQF BUILD TIMING REPORT ===")
+    print(f"  {'Stage':<42} | {'Time (ms)':>10} | {'Share':>6} | Flag")
+    print("  " + ("-" * 70))
+    for name, ms in stages:
+        pct = (ms * 100) // safe_total
+        flag = "[>5s]" if ms >= 5000 else "OK"
+        print(f"  {name:<42} | {ms:>7} ms | {pct:>5}% | {flag}")
+        if ms > slowest_ms:
+            slowest_ms = ms
+            slowest_name = name
+    print("  " + ("-" * 70))
+    slow_pct = (max(0, slowest_ms) * 100) // safe_total
+    print(f"  TOTAL: {total_ms} ms | Slowest Stage: {slowest_name} ({slowest_ms} ms, {slow_pct}%)\n")
+
+
 def main(argv: List[str] | None = None) -> int:
+    t_build_start = int(time.monotonic_ns() // 1000000)
+    stage_timings: List[Tuple[str, int]] = []
     parser = argparse.ArgumentParser(description="Compile modular DQF SISO bricks into standalone deliverables.")
     parser.add_argument("--template", type=str, default="", help="Optional single template path (repo-relative)")
     parser.add_argument("--out", type=str, default="", help="Optional output path (repo-relative)")
@@ -352,9 +394,11 @@ def main(argv: List[str] | None = None) -> int:
             if not pairs:
                 print(f"[DQF BUILD FAIL] No build target matched --only '{args.only}'.", file=sys.stderr)
                 return 1
+    pre_input_hashes = snapshot_input_source_hashes()
     audit_files: List[pathlib.Path] = [pathlib.Path(__file__).resolve()]
     compiled_html_outputs: List[pathlib.Path] = []
 
+    t0 = int(time.monotonic_ns() // 1000000)
     for tpl_rel, out_rel in pairs:
         tpl_path = (REPO_ROOT / tpl_rel).resolve()
         out_path = (REPO_ROOT / out_rel).resolve()
@@ -377,12 +421,15 @@ def main(argv: List[str] | None = None) -> int:
             pct_whole = ((tot_raw - tot_pack) * 100) // max(1, tot_raw)
             bundle_msg = f", {len(b_stats)} LZ62 bundle(s) {tot_raw:,}->{tot_pack:,} B (-{pct_whole}%, Chiral16 {tag_hex})"
         print(f"[DQF BUILD] {tpl_rel} -> {out_rel} ({out_path.stat().st_size:,} B, {len(bricks)} SISO imports{bundle_msg})")
+    stage_timings.append(("1_Template_Compile_&_LZ62_Seal", int(time.monotonic_ns() // 1000000) - t0))
 
+    t0 = int(time.monotonic_ns() // 1000000)
     checked, violations = dqf_static_audit.audit_paths(
         audit_files,
         strict_float_literals=True,
         check_css_dom=True,
     )
+    stage_timings.append(("2_Static_CORE+UI_CSS_DOM_Audit", int(time.monotonic_ns() // 1000000) - t0))
     if violations:
         print(f"[DQF STATIC AUDIT FAIL] {len(violations)} violation(s) across {checked} file(s):", file=sys.stderr)
         for v in violations:
@@ -394,32 +441,73 @@ def main(argv: List[str] | None = None) -> int:
     if not args.template:
         gate_script = REPO_ROOT / "tools" / "dqf_build_gate.js"
         if gate_script.is_file():
+            t0 = int(time.monotonic_ns() // 1000000)
             gate_cmd = ["node", str(gate_script)]
             if only_tok:
                 gate_cmd.extend(["--only", only_tok])
             gate_proc = subprocess.run(gate_cmd, cwd=str(REPO_ROOT), check=False)
+            stage_timings.append(("3_Headless_5_Gate_Build_Verifier", int(time.monotonic_ns() // 1000000) - t0))
             if gate_proc.returncode != 0:
                 print("[DQF BUILD ABORT] 5-Gate build verification failed; blocking Google Drive upload.", file=sys.stderr)
                 return gate_proc.returncode
 
-    if not args.no_drive_sync and compiled_html_outputs:
-        try:
-            import sync_drive_html  # noqa: E402
-            sync_drive_html.sync_html_files(compiled_html_outputs)
-        except Exception as exc:
-            print(f"[DQF DRIVE SYNC] Skipped ({exc})", file=sys.stderr)
-
+    sdk_written: List[pathlib.Path] = []
+    sdk_mod: Any = None
     if not args.template and not args.deck and not only_tok:
+        t0 = int(time.monotonic_ns() // 1000000)
         try:
             import build_mobile_sdk  # noqa: E402
-            build_mobile_sdk.build_and_sync_mobile_sdk(sync_drive=not args.no_drive_sync)
+            sdk_mod = build_mobile_sdk
+            sdk_written, _sdk_rc = build_mobile_sdk.build_and_sync_mobile_sdk(sync_drive=False)
         except Exception as exc:
             msg = str(exc)
             if "inspect_siso_catalog.js failed" in msg or "SyntaxError" in msg:
                 print(f"[DQF BUILD ABORT] Mobile SDK live catalog extraction failed ({msg})", file=sys.stderr)
                 return 1
             print(f"[DQF MOBILE SDK] Skipped ({exc})", file=sys.stderr)
+        stage_timings.append(("4_Mobile_SDK_Live_Catalog_Build", int(time.monotonic_ns() // 1000000) - t0))
 
+    t0 = int(time.monotonic_ns() // 1000000)
+    post_input_hashes = snapshot_input_source_hashes()
+    mutated_inputs: List[str] = []
+    all_watched = sorted(set(pre_input_hashes.keys()) | set(post_input_hashes.keys()))
+    for k_fp in all_watched:
+        if pre_input_hashes.get(k_fp) != post_input_hashes.get(k_fp):
+            mutated_inputs.append(k_fp)
+    stage_timings.append(("5_Atomic_Input_SHA256_Lock", int(time.monotonic_ns() // 1000000) - t0))
+    if mutated_inputs:
+        print(
+            f"[DQF ATOMIC BUILD ABORT] {len(mutated_inputs)} input file(s) mutated mid-build; blocking Google Drive upload:",
+            file=sys.stderr,
+        )
+        for m_fp in mutated_inputs:
+            print(f"  * {m_fp}", file=sys.stderr)
+        return 1
+
+    if not args.no_drive_sync and (compiled_html_outputs or sdk_written):
+        t0 = int(time.monotonic_ns() // 1000000)
+        try:
+            import sync_drive_html  # noqa: E402
+            if compiled_html_outputs:
+                sync_drive_html.sync_html_files(compiled_html_outputs)
+            if sdk_written and sdk_mod is not None:
+                sdk_folder = (
+                    os.environ.get("DQF_DRIVE_SDK_FOLDER_ID", "").strip()
+                    or sdk_mod.DEFAULT_SDK_DRIVE_FOLDER_ID
+                )
+                sync_drive_html.sync_drive_files(
+                    paths=sdk_written,
+                    folder_id=sdk_folder,
+                    allowed_exts={".md", ".txt"},
+                    cache_path=sdk_mod.SDK_CACHE_FILE,
+                    label="Mobile-SDK",
+                )
+        except Exception as exc:
+            print(f"[DQF DRIVE SYNC] Skipped ({exc})", file=sys.stderr)
+        stage_timings.append(("6_Google_Drive_Delta_Sync", int(time.monotonic_ns() // 1000000) - t0))
+
+    total_build_ms = int(time.monotonic_ns() // 1000000) - t_build_start
+    print_build_timing_report(stage_timings, total_build_ms)
     return 0
 
 
