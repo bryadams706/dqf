@@ -508,6 +508,18 @@ function runGate3And4HeadlessFuzz() {
       }
     }
   }
+  // Verify cosine-aligned 25%-duty pulse25 exhibits genuine ~3:1 positive-vs-negative plateau asymmetry (zero DC, H4=H8=0)
+  const p25Mono = M.renderVoicesInt24([2200], 80, "pulse25", 8000, 0, { velQ10: 1024 });
+  let p25Pos = 0;
+  let p25Neg = 0;
+  for (let s = 256; s < p25Mono.pcmL.length - 256; s++) {
+    const v = p25Mono.pcmL[s];
+    if (v > p25Pos) p25Pos = v;
+    if (-v > p25Neg) p25Neg = -v;
+  }
+  if (p25Pos <= Math.trunc((p25Neg * 22) / 10)) {
+    failGate(4, "pulse25 missing cosine-aligned 25%-duty 3:1 crest/trough plateau asymmetry (" + p25Pos + " vs -" + p25Neg + ")");
+  }
 
   // Gate 4D: 32-Plan L01 Pulse Conservation, 15-Op + T0..T3 Prosody & .mid/.wav Pitch Gravity Parity
   const G = DFull.bricks["dqf.genre_cartridge"].ops;
@@ -534,6 +546,14 @@ function runGate3And4HeadlessFuzz() {
         }
         if (bSum !== plan.targetPulses) {
           failGate(4, "L01 pulse conservation fault (code29=" + code29 + ", dur=" + durs[di] + ", bpm=" + bpms[bi] + "): " + bSum + " !== " + plan.targetPulses);
+        }
+        if (plan.totalPulses !== plan.targetPulses + 4) {
+          failGate(4, "Terminal +4 #@(0,0) finale pulse invariant fault (code29=" + code29 + "): " + plan.totalPulses + " !== " + (plan.targetPulses + 4));
+        }
+        for (let pi = 0; pi < plan.phrases.length; pi++) {
+          if (!plan.phrases[pi] || plan.phrases[pi].pulses < 1) {
+            failGate(4, "Zero-pulse phantom phrase row emitted at phrase #" + pi + " (code29=" + code29 + ", dur=" + durs[di] + ", bpm=" + bpms[bi] + ")");
+          }
         }
         if (/[A-Za-z]/.test(plan.z12Packet)) {
           failGate(4, "Alphabetic leak inside ZLQ-12 packet (dur=" + durs[di] + ", bpm=" + bpms[bi] + ")");
