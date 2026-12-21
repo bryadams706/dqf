@@ -479,18 +479,66 @@
       }
     }, install_music_lattice);
 
+    // ---- 0A-Shared. Lean Zero-Closure Guitar Saturation, Big-Muff V4 Scoop & 4-Pole 4x12 Cab Primitives ----
+    // Shared across dqf.distortion_cartridge and renderVoicesInt24 so zero nonlinear/cabinet math is duplicated.
+    // 1. 1978 Op-Amp Big Muff V4 (Smashing Pumpkins "Quiet" / "Cherub Rock"): 3 cascaded op-amp + dual-silicon feedback rails (#@(0,0) exact)
+    function shapeOpAmpMuff3StageQ10(xIn, driveQ10) {
+      var x = Math.trunc(xIn || 0);
+      if (x === 0) return 0;
+      var g1 = Math.max(1900, Math.trunc((driveQ10 || 12000) / 2));
+      var u1 = Math.trunc((x * g1) / 1024);
+      var s1 = Math.trunc((u1 * 1540) / (500 + Math.abs(u1)));
+      var asym2 = Math.trunc((s1 * Math.abs(s1)) / 8192);
+      var u2 = Math.trunc((s1 * 2950) / 1024) + asym2;
+      var s2 = Math.trunc((u2 * 1580) / (450 + Math.abs(u2)));
+      var u3 = Math.trunc((s2 * 2450) / 1024);
+      var s3 = Math.trunc((u3 * 1500) / (470 + Math.abs(u3)));
+      return cleanZero(Math.max(-1460, Math.min(1460, s3)));
+    }
+
+    // 2. Raw Seattle Grunge Asymmetric Silicon-Diode Shunt Clipper (DS-1 / ProCo Rat: tighter + rail vs wider - rail -> even+odd snarl, 0 -> 0 exact)
+    function shapeSeattleGrungeAsymQ10(xIn, driveQ10) {
+      var x = Math.trunc(xIn || 0);
+      if (x === 0) return 0;
+      var u = Math.trunc((x * Math.max(2400, driveQ10 || 9600)) / 1024);
+      var s1 = u >= 0
+        ? Math.trunc((u * 1560) / (430 + u))
+        : Math.trunc((u * 1720) / (670 - u));
+      var u2 = Math.trunc((s1 * 1880) / 1024);
+      var s2 = Math.trunc((u2 * 1520) / (560 + Math.abs(u2)));
+      return cleanZero(Math.max(-1460, Math.min(1460, s2)));
+    }
+
+    // 3. Passive Dual-RC Big Muff V4 Tone Stack (~490 Hz chest slab + ~1680 Hz chainsaw bite -> ~1 kHz scoop + JCM800 midFocus presence, unity-trimmed)
+    function stepBigMuffToneStackQ10(acIn, stObj, isRight, midFocusIn) {
+      var mf = Math.max(0, Math.min(3, Math.trunc(midFocusIn === undefined ? 1 : midFocusIn)));
+      var lowW = mf === 0 ? 740 : (mf === 1 ? 690 : (mf === 2 ? 620 : 560));
+      var hiW  = mf === 0 ? 700 : (mf === 1 ? 740 : (mf === 2 ? 780 : 810));
+      var midRestore = 40 + mf * 115;
+      if (!isRight) {
+        stObj.muffLpL += ((acIn - stObj.muffLpL) * 62) >> 10;
+        stObj.muffHpLpL += ((acIn - stObj.muffHpLpL) * 204) >> 10;
+        var hpL = acIn - stObj.muffHpLpL;
+        return Math.trunc((stObj.muffLpL * lowW + hpL * hiW + acIn * midRestore) / 1024);
+      }
+      stObj.muffLpR += ((acIn - stObj.muffLpR) * 62) >> 10;
+      stObj.muffHpLpR += ((acIn - stObj.muffHpLpR) * 204) >> 10;
+      var hpR = acIn - stObj.muffHpLpR;
+      return Math.trunc((stObj.muffLpR * lowW + hpR * hiW + acIn * midRestore) / 1024);
+    }
+
     // ---- 0B. Brick Registration: dqf.distortion_cartridge (13-Bit 2x-Oversampled L01-Decimated High-Gain Lead Distortion & DX1 Seal) ----
     var DIST_DRIVE_GEARS_8 = [1400, 2100, 3200, 4800, 7200, 10800, 16000, 23500];
     var DIST_OUT_TRIM_8 = [940, 900, 860, 820, 760, 700, 660, 630];
     var DIST_MID_FQ10_4 = [0, 72, 102, 138];
     var DIST_WG_DAMP_4 = [9948, 9962, 9972, 9980];
     var DISTORTION_PRESETS_6 = [
-      { id: "chebyshev_sing", title: "Chebyshev T2+T3 JI Singing Lead", topology: 2, driveIdx: 5, midFocus: 2, cabBody: 3, sustainComp: 2 },
-      { id: "silver_tube",    title: "(-1,1) Silver Class-A Tube",      topology: 1, driveIdx: 3, midFocus: 1, cabBody: 2, sustainComp: 1 },
-      { id: "pell_oct_fuzz",  title: "Pell Full-Wave Octave Fuzz",      topology: 3, driveIdx: 6, midFocus: 2, cabBody: 3, sustainComp: 3 },
-      { id: "siamese_lead",   title: "Siamese 2-Stage Big-Muff Wall",   topology: 4, driveIdx: 7, midFocus: 1, cabBody: 1, sustainComp: 2 },
-      { id: "tight_modern",   title: "Tight High-Gain 5150 / SLO Lead", topology: 5, driveIdx: 6, midFocus: 3, cabBody: 1, sustainComp: 2 },
-      { id: "bypass_native",  title: "Bypass (Genre / Synth Native)",   topology: 0, driveIdx: 2, midFocus: 0, cabBody: 1, sustainComp: 0 }
+      { id: "chebyshev_sing", title: "Chebyshev T2+T3 JI Singing Lead",  topology: 2, driveIdx: 5, midFocus: 2, cabBody: 3, sustainComp: 2 },
+      { id: "silver_tube",    title: "(-1,1) Silver Class-A Tube",       topology: 1, driveIdx: 3, midFocus: 1, cabBody: 2, sustainComp: 1 },
+      { id: "pell_oct_fuzz",  title: "Pell Full-Wave Octave Fuzz",       topology: 3, driveIdx: 6, midFocus: 2, cabBody: 3, sustainComp: 3 },
+      { id: "siamese_lead",   title: "Siamese Op-Amp Big-Muff Wall",     topology: 4, driveIdx: 7, midFocus: 1, cabBody: 1, sustainComp: 3 },
+      { id: "tight_modern",   title: "Seattle DS-1 / Rat Grunge Snarl",  topology: 5, driveIdx: 6, midFocus: 3, cabBody: 1, sustainComp: 2 },
+      { id: "bypass_native",  title: "Bypass (Genre / Synth Native)",    topology: 0, driveIdx: 2, midFocus: 0, cabBody: 1, sustainComp: 0 }
     ];
 
     var distortionCartridgeBrick = DQF.defineBrick({
@@ -581,10 +629,12 @@
           return { code: wOk, spec: decodeDist13(wOk), healedBit: healedBit, hex: packPatchHex(wOk) };
         }
 
-        // Zero-datum (0 -> 0 exact) integer Q10 nonlinear waveshapers with Cascaded V1B High-Gain Triode Stage
+        // Zero-datum (0 -> 0 exact) integer Q10 nonlinear waveshapers (shared Op-Amp Big Muff V4 & Seattle DS-1/Rat topologies)
         function shapeNonlinearQ10(xIn, topo, driveQ10) {
           var x = Math.trunc(xIn || 0);
           if (x === 0 || topo === 0) return x;
+          if (topo === 4) return shapeOpAmpMuff3StageQ10(x, driveQ10);
+          if (topo === 5) return shapeSeattleGrungeAsymQ10(x, driveQ10);
           var u = Math.trunc((x * driveQ10) / 1024);
           if (driveQ10 >= 7200) {
             var v1Drv = Math.trunc(driveQ10 / 3);
@@ -608,21 +658,10 @@
             var evenT2 = z2 >> 1;
             return Math.max(-1450, Math.min(1450, Math.trunc((cubicT3 * 1080 + evenT2 * 560) / 1024)));
           }
-          if (topo === 3) {
-            var zp = Math.trunc((u * 1024) / (760 + Math.abs(u)));
-            var rect = Math.abs(zp) * 2;
-            var core = Math.trunc((u * 1120) / (980 + Math.abs(u)));
-            return Math.max(-1650, Math.min(1650, Math.trunc((rect * 860 + core * 680) / 1024)));
-          }
-          if (topo === 4) {
-            var ub4 = u + 48;
-            var s1 = Math.trunc((ub4 * 1680) / (740 + Math.abs(ub4))) - 102;
-            var s2 = Math.trunc((s1 * 1780) / (720 + Math.abs(s1)));
-            return Math.max(-1450, Math.min(1450, s2));
-          }
-          var sm = Math.trunc((u * 1720) / (680 + Math.abs(u)));
-          var z2m = Math.trunc((sm * Math.abs(sm)) / 2048);
-          return Math.max(-1450, Math.min(1450, Math.trunc((sm * 920 + z2m * 220) / 1024)));
+          var zp = Math.trunc((u * 1024) / (760 + Math.abs(u)));
+          var rect = Math.abs(zp) * 2;
+          var core = Math.trunc((u * 1120) / (980 + Math.abs(u)));
+          return Math.max(-1650, Math.min(1650, Math.trunc((rect * 860 + core * 680) / 1024)));
         }
 
         function createRigState() {
@@ -632,9 +671,11 @@
             env10: 0, gridBias10: 0, prevInL: 0, prevInR: 0,
             prevY0L: 0, prevY1L: 0, prevY0R: 0, prevY1R: 0,
             dcAccL: 0, dcAccR: 0,
+            muffLpL: 0, muffHpLpL: 0, muffLpR: 0, muffHpLpR: 0,
             thBpL: 0, thLpL: 0, thBpR: 0, thLpR: 0,
             prBpL: 0, prLpL: 0, prBpR: 0, prLpR: 0,
-            cone1L: 0, cone2L: 0, cone1R: 0, cone2R: 0,
+            cone1L: 0, cone2L: 0, cone3L: 0, cone4L: 0,
+            cone1R: 0, cone2R: 0, cone3R: 0, cone4R: 0,
             firRing: new Int8Array(8), firPtr: 0, dcA: 0, dcB: 0
           };
         }
@@ -643,16 +684,19 @@
           var cfg = cfgIn || { topology: 2, driveIdx: 5, midFocus: 2, cabBody: 3, sustainComp: 2 };
           if (cfg.topology === 0) return [cleanZero(Math.trunc(inL)), cleanZero(Math.trunc(inR))];
           var xL = Math.trunc(inL || 0), xR = Math.trunc(inR || 0);
-          stRig.preLpL += (xL - stRig.preLpL) >> 5;
-          stRig.preLpR += (xR - stRig.preLpR) >> 5;
-          var tightCut = cfg.topology === 5 ? 820 : (cfg.midFocus >= 2 ? 700 : 520);
+          var isMuffWall = (cfg.topology === 4);
+          var isGrungeRat = (cfg.topology === 5);
+          // Op-Amp Big Muff V4 keeps fuller low-string chest body (~95 Hz) into stage 1; DS-1/Rat cuts ~165 Hz pre-bass flub
+          stRig.preLpL += (xL - stRig.preLpL) >> (isMuffWall ? 6 : 5);
+          stRig.preLpR += (xR - stRig.preLpR) >> (isMuffWall ? 6 : 5);
+          var tightCut = isGrungeRat ? 860 : (isMuffWall ? 380 : (cfg.midFocus >= 2 ? 700 : 520));
           var fL = xL - ((stRig.preLpL * tightCut) >> 10);
           var fR = xR - ((stRig.preLpR * tightCut) >> 10);
-          if (cfg.midFocus > 0) {
-            var mfQ10 = DIST_MID_FQ10_4[cfg.midFocus];
-            dspOps.stepSvfQ10(fL, stRig.midSvfL, mfQ10, 340);
-            dspOps.stepSvfQ10(fR, stRig.midSvfR, mfQ10 + 6, 340);
-            var mBoost = 280 + cfg.midFocus * 150;
+          if (cfg.midFocus > 0 && !isMuffWall) {
+            var mfQ10 = isGrungeRat ? (96 + cfg.midFocus * 22) : DIST_MID_FQ10_4[cfg.midFocus];
+            dspOps.stepSvfQ10(fL, stRig.midSvfL, mfQ10, 420);
+            dspOps.stepSvfQ10(fR, stRig.midSvfR, mfQ10 + 6, 420);
+            var mBoost = (isGrungeRat ? 380 : 280) + cfg.midFocus * 155;
             fL += (stRig.midSvfL.bp * mBoost) >> 10;
             fR += (stRig.midSvfR.bp * mBoost) >> 10;
           }
@@ -695,22 +739,39 @@
           var dcR = dspOps.stepDcBlockQ18(decR, stRig.dcAccR);
           stRig.dcAccL = dcL[1]; stRig.dcAccR = dcR[1];
           var acL = dcL[0], acR = dcR[0];
+          if (isMuffWall) {
+            acL = stepBigMuffToneStackQ10(acL, stRig, false, cfg.midFocus);
+            acR = stepBigMuffToneStackQ10(acR, stRig, true, cfg.midFocus);
+          }
           var thHiL = acL - stRig.thLpL - ((420 * stRig.thBpL) >> 10);
           stRig.thBpL += (16 * thHiL) >> 10; stRig.thLpL += (16 * stRig.thBpL) >> 10;
           var thHiR = acR - stRig.thLpR - ((420 * stRig.thBpR) >> 10);
           stRig.thBpR += (16 * thHiR) >> 10; stRig.thLpR += (16 * stRig.thBpR) >> 10;
-          var prHiL = acL - stRig.prLpL - ((520 * stRig.prBpL) >> 10);
-          stRig.prBpL += (290 * prHiL) >> 10; stRig.prLpL += (290 * stRig.prBpL) >> 10;
-          var prHiR = acR - stRig.prLpR - ((520 * stRig.prBpR) >> 10);
-          stRig.prBpR += (290 * prHiR) >> 10; stRig.prLpR += (290 * stRig.prBpR) >> 10;
-          var cabCut = cfg.cabBody === 0 ? 480 : 380;
-          var cabInL = acL + ((stRig.thBpL * 380 + stRig.prBpL * 340) >> 10);
-          var cabInR = acR + ((stRig.thBpR * 380 + stRig.prBpR * 340) >> 10);
+          var prFreq = isGrungeRat ? 210 : 290;
+          var prHiL = acL - stRig.prLpL - ((560 * stRig.prBpL) >> 10);
+          stRig.prBpL += (prFreq * prHiL) >> 10; stRig.prLpL += (prFreq * stRig.prBpL) >> 10;
+          var prHiR = acR - stRig.prLpR - ((560 * stRig.prBpR) >> 10);
+          stRig.prBpR += (prFreq * prHiR) >> 10; stRig.prLpR += (prFreq * stRig.prBpR) >> 10;
+          var cabCut = cfg.cabBody === 0 ? 500 : (isMuffWall ? 425 : 410);
+          var prGain = isGrungeRat ? 460 : (isMuffWall ? 290 : 340);
+          var thGainD = isMuffWall ? 470 : 380;
+          var cabInL = acL + ((stRig.thBpL * thGainD + stRig.prBpL * prGain) >> 10);
+          var cabInR = acR + ((stRig.thBpR * thGainD + stRig.prBpR * prGain) >> 10);
           stRig.cone1L += ((cabInL - stRig.cone1L) * cabCut) >> 10;
           stRig.cone2L += ((stRig.cone1L - stRig.cone2L) * cabCut) >> 10;
           stRig.cone1R += ((cabInR - stRig.cone1R) * cabCut) >> 10;
           stRig.cone2R += ((stRig.cone1R - stRig.cone2R) * cabCut) >> 10;
           var outL = stRig.cone2L, outR = stRig.cone2R;
+          if (isMuffWall || isGrungeRat) {
+            // Steep 4-pole (~4.2 kHz -24 dB/oct) Celestion G12T-75 4x12 cone eliminates 6-12 kHz digital fizz
+            stRig.cone3L += ((stRig.cone2L - stRig.cone3L) * 460) >> 10;
+            stRig.cone4L += ((stRig.cone3L - stRig.cone4L) * 460) >> 10;
+            stRig.cone3R += ((stRig.cone2R - stRig.cone3R) * 460) >> 10;
+            stRig.cone4R += ((stRig.cone3R - stRig.cone4R) * 460) >> 10;
+            var postTrim4 = isMuffWall ? 900 : 880;
+            outL = Math.trunc((stRig.cone4L * postTrim4) / 1024);
+            outR = Math.trunc((stRig.cone4R * postTrim4) / 1024);
+          }
           if (cfg.cabBody >= 2) {
             var mono20 = Math.max(-20, Math.min(20, Math.trunc((outL + outR) / 96)));
             var old20 = stRig.firRing[stRig.firPtr];
@@ -725,9 +786,14 @@
             outR = Math.trunc((outR * (1024 - wet) + s20Body * wet) / 1024);
           }
           var outTrim = DIST_OUT_TRIM_8[cfg.driveIdx] || 760;
+          var scL = Math.trunc((outL * outTrim) / 1024);
+          var scR = Math.trunc((outR * outTrim) / 1024);
+          // Smooth master preamp ceiling (< 1160 Q10) guarantees 0 int24 clipping even at 9200 bps 4-voice chord sweeps
+          var ceilL = Math.abs(scL) > 960 ? Math.trunc((scL * 1140) / (300 + Math.abs(scL))) : scL;
+          var ceilR = Math.abs(scR) > 960 ? Math.trunc((scR * 1140) / (300 + Math.abs(scR))) : scR;
           return [
-            cleanZero(Math.max(-1800, Math.min(1800, Math.trunc((outL * outTrim) / 1024)))),
-            cleanZero(Math.max(-1800, Math.min(1800, Math.trunc((outR * outTrim) / 1024))))
+            cleanZero(Math.max(-1150, Math.min(1150, ceilL))),
+            cleanZero(Math.max(-1150, Math.min(1150, ceilR)))
           ];
         }
 
@@ -976,6 +1042,52 @@
           return true;
         }
 
+        // Zero-Float 4/6-Stage Cascaded Bilinear Allpass Phaser (Small Stone / Siamese Mu-Tron Bi-Phase Swirl)
+        // H_s(z) = (-a + z^-1) / (1 - a*z^-1) with quadratic LFO sweeping aQ14 in [12100..15860] (250 Hz .. 2310 Hz @ 48 kHz)
+        function processPhaserStereoInt24(bufL, bufR, phaserModeIn) {
+          var mode = Math.max(0, Math.min(3, Math.trunc(phaserModeIn || 0)));
+          var n = bufL ? bufL.length : 0;
+          if (mode === 0 || n === 0) return false;
+          var stages = mode === 1 ? 4 : 6;
+          var lfoInc = mode === 1 ? 146 : (mode === 2 ? 203 : 412);
+          var fbQ10  = mode === 1 ? 260 : (mode === 2 ? 410 : 330);
+          var wetQ10 = mode === 1 ? 430 : (mode === 2 ? 488 : 464);
+          var dryQ10 = 1024 - Math.trunc((wetQ10 * 440) / 1024);
+          var stXL = new Int32Array(6), stYL = new Int32Array(6);
+          var stXR = new Int32Array(6), stYR = new Int32Array(6);
+          var fbL = 0, fbR = 0, dcFbL = 0, dcFbR = 0;
+          var lfoPh24 = 0, aLQ14 = 14800, aRQ14 = 13600;
+          for (var i = 0; i < n; i++) {
+            if ((i & 15) === 0) {
+              var p14 = (lfoPh24 >>> 10) & 16383;
+              var uL10 = (sin16384(p14) + 1024) >> 1;
+              var uR10 = (sin16384((p14 + 4096) & 16383) + 1024) >> 1;
+              var sqL10 = (uL10 * uL10) >> 10;
+              var sqR10 = (uR10 * uR10) >> 10;
+              aLQ14 = 15860 - Math.trunc((sqL10 * 3760) / 1024);
+              aRQ14 = 15860 - Math.trunc((sqR10 * 3760) / 1024);
+            }
+            var inL = bufL[i] || 0;
+            var inR = bufR[i] || 0;
+            var xL = Math.max(-14000000, Math.min(14000000, inL + Math.trunc((fbL * fbQ10) / 1024)));
+            var xR = Math.max(-14000000, Math.min(14000000, inR + Math.trunc((fbR * fbQ10) / 1024)));
+            for (var s = 0; s < stages; s++) {
+              var yL = Math.trunc(((stYL[s] - xL) * aLQ14) / 16384) + stXL[s];
+              stXL[s] = xL; stYL[s] = yL; xL = yL;
+              var yR = Math.trunc(((stYR[s] - xR) * aRQ14) / 16384) + stXR[s];
+              stXR[s] = xR; stYR[s] = yR; xR = yR;
+            }
+            var dcL = dspOps.stepDcBlockQ18(xL, dcFbL);
+            var dcR = dspOps.stepDcBlockQ18(xR, dcFbR);
+            dcFbL = dcL[1]; dcFbR = dcR[1];
+            fbL = dcL[0];   fbR = dcR[0];
+            bufL[i] = Math.trunc((inL * dryQ10 + fbL * wetQ10) / 1024);
+            bufR[i] = Math.trunc((inR * dryQ10 + fbR * wetQ10) / 1024);
+            lfoPh24 = (lfoPh24 + lfoInc) & 16777215;
+          }
+          return true;
+        }
+
         function circCentsDist(a, b) {
           var d = Math.abs(Math.trunc(a) - Math.trunc(b)) % 12000;
           return d > 6000 ? (12000 - d) : d;
@@ -1007,6 +1119,7 @@
           var nFrames = (tot >>> fShift) + 2;
           var leadCents = new Int16Array(nFrames);
           var leadHarmCents = new Int16Array(nFrames);
+          var feedAllow = new Uint8Array(nFrames);
           var chordIdx = new Int16Array(nFrames);
           for (var f = 0; f < nFrames; f++) {
             leadCents[f] = -1;
@@ -1031,11 +1144,13 @@
               var nf0 = Math.max(0, Math.trunc(ns.startSample || 0) >>> fShift);
               var nf1 = Math.min(nFrames - 1, Math.max(nf0, Math.trunc((ns.endSample || 0) - 1) >>> fShift));
               var pVal = ns.chugLock ? -2 : (((Math.trunc(ns.centsTenths || 0) % 12000) + 12000) % 12000);
+              var allowFeedBit = (!ns.chugLock && !ns.skipFeed) ? 1 : 0;
               var hVal = (ns.harmCentsTenths !== undefined && ns.harmCentsTenths >= 0 && !ns.chugLock)
                 ? (((Math.trunc(ns.harmCentsTenths) % 12000) + 12000) % 12000)
                 : -1;
               for (var nf = nf0; nf <= nf1; nf++) {
                 leadCents[nf] = pVal;
+                feedAllow[nf] = allowFeedBit;
                 if (hVal >= 0) leadHarmCents[nf] = hVal;
               }
             }
@@ -1044,6 +1159,7 @@
             frameShift: fShift,
             leadCents: leadCents,
             leadHarmCents: leadHarmCents,
+            feedAllow: feedAllow,
             chordIdx: chordIdx,
             chordTonesList: chordTonesList
           };
@@ -1128,9 +1244,10 @@
                 curLeadNow = hMap.leadCents[fIdx];
                 curLeadHarmNow = hMap.leadHarmCents[fIdx];
                 curChordNow = hMap.chordTonesList[hMap.chordIdx[fIdx]];
-                if (curLeadNow >= 0) lastActivePitch = curLeadNow;
+                var allowNow = (!hMap.feedAllow || hMap.feedAllow[fIdx] === 1);
+                if (curLeadNow >= 0 && allowNow) lastActivePitch = curLeadNow;
                 else if (curLeadNow === -2 || envIn < 24000) lastActivePitch = -1;
-                targetFeed10 = (curLeadNow === -2) ? 0 : 1024;
+                targetFeed10 = (curLeadNow === -2 || (curLeadNow >= 0 && !allowNow)) ? 0 : (curLeadNow < 0 ? 0 : 1024);
               }
               targetWetR10 = evalEchoConsonanceGate10(echoPitchForR, curLeadNow, curLeadHarmNow, curChordNow);
               targetWetL10 = evalEchoConsonanceGate10(echoPitchForL, curLeadNow, curLeadHarmNow, curChordNow);
@@ -1376,8 +1493,9 @@
           return true;
         }
 
-        function applyInsertChainInt24(pcmL, pcmR, fxCodeIn, pulseSamplesIn, gainBpsIn) {
+        function applyInsertChainInt24(pcmL, pcmR, fxCodeIn, pulseSamplesIn, gainBpsIn, optPhaserMode) {
           var cfg = decodeFx12(fxCodeIn || 8869);
+          var phMode = Math.max(0, Math.min(3, Math.trunc(optPhaserMode || 0)));
           var outL = pcmL, outR = pcmR;
           if (cfg.delaySubdiv > 0) {
             var extraS = Math.min(48000, Math.max(12000, Math.trunc((pulseSamplesIn || 11000) * 2)));
@@ -1386,6 +1504,7 @@
             outL.set(pcmL, 0);
             outR.set(pcmR, 0);
           }
+          if (phMode > 0) processPhaserStereoInt24(outL, outR, phMode);
           if (cfg.chorusMode > 0) processChorusStereoInt24(outL, outR, cfg.chorusMode);
           if (cfg.delaySubdiv > 0) processDelayStereoInt24(outL, outR, cfg.delaySubdiv, cfg.delayMix, pulseSamplesIn || 11000);
           if (cfg.limiterMode > 0) processRoomStereoInt24(outL, outR, 1200);
@@ -1413,6 +1532,7 @@
             unpackAndHealPatchHex: unpackAndHealPatchHex,
             isConsonantIntervalTenths: isConsonantIntervalTenths,
             buildDelayHarmonicMap: buildDelayHarmonicMap,
+            processPhaserStereoInt24: processPhaserStereoInt24,
             processChorusStereoInt24: processChorusStereoInt24,
             processDelayStereoInt24: processDelayStereoInt24,
             processRoomStereoInt24: processRoomStereoInt24,
@@ -1448,12 +1568,26 @@
               if (healed.healedBit !== bit || healed.hex !== fxHex) return false;
             }
             var zL = new Int32Array(256), zR = new Int32Array(256);
+            processPhaserStereoInt24(zL, zR, 2);
             processChorusStereoInt24(zL, zR, 2);
             processDelayStereoInt24(zL, zR, 5, 2, 1200);
             processRoomStereoInt24(zL, zR, 1450);
             var zLim = limitMasterBusInt24(zL, zR, 7800, 2);
             if (zLim.peak !== 0) return false;
             for (var zi = 0; zi < 256; zi++) { if (zL[zi] !== 0 || zR[zi] !== 0) return false; }
+            var phTestL = new Int32Array(2048), phTestR = new Int32Array(2048);
+            for (var phi = 0; phi < 2048; phi++) {
+              var phIn = (sin16384((phi * 210) & 16383) + sin16384((phi * 630) & 16383)) * 1800;
+              phTestL[phi] = phIn; phTestR[phi] = phIn;
+            }
+            processPhaserStereoInt24(phTestL, phTestR, 2);
+            var phDiff = 0, phPeak = 0;
+            for (var phk = 0; phk < 2048; phk++) {
+              phDiff += Math.abs(phTestL[phk] - phTestR[phk]);
+              var phMag = Math.max(Math.abs(phTestL[phk]), Math.abs(phTestR[phk]));
+              if (phMag > phPeak) phPeak = phMag;
+            }
+            if (phDiff <= 0 || phPeak <= 1000000 || phPeak >= INT24_MAX) return false;
             var rmL = new Int32Array(2200), rmR = new Int32Array(2200);
             rmL[10] = 4000000;
             processRoomStereoInt24(rmL, rmR, 1500);
@@ -2579,13 +2713,18 @@
 
           var phases = new Int32Array(nV);
           var phases2 = isStereoDetune ? new Int32Array(nV) : null;
+          var phases3 = isWallFuzz ? new Int32Array(nV) : null;
           var inc = new Int32Array(nV);
           var incStart = slideSamples > 0 ? new Int32Array(nV) : null;
           var inc2 = isStereoDetune ? new Int32Array(nV) : null;
+          var inc3 = isWallFuzz ? new Int32Array(nV) : null;
           var wgA = [], wgB = [], wgFlip = new Uint8Array(nV);
           var wgAR = (isWallFuzz || isPalm) ? [] : null;
           var wgBR = (isWallFuzz || isPalm) ? [] : null;
           var wgFlipR = (isWallFuzz || isPalm) ? new Uint8Array(nV) : null;
+          var wgAC = isWallFuzz ? [] : null;
+          var wgBC = isWallFuzz ? [] : null;
+          var wgFlipC = isWallFuzz ? new Uint8Array(nV) : null;
 
           for (var v = 0; v < nV; v++) {
             var stepInc = Math.trunc((freqTenthsArr[v] * 16777216) / (SAMPLE_RATE * 10));
@@ -2595,10 +2734,14 @@
               incStart[v] = Math.trunc((sTenths * 16777216) / (SAMPLE_RATE * 10));
             }
             if (isStereoDetune) {
-              // Fermat-513 tight double-track wall-of-fuzz (~3 cents) vs Fermat-257 chorus shimmer (~7 cents)
-              var fDiv = (isWallFuzz || isPalm) ? 513 : 257;
+              // Siamese Tri-Track Wall (~+-5 cents via 341) vs tight Palm-Mute (~3 cents via 513) vs Chorus shimmer (~7 cents via 257)
+              var fDiv = isWallFuzz ? 341 : (isPalm ? 513 : 257);
               inc2[v] = stepInc + Math.max(1, Math.trunc(stepInc / fDiv));
               phases2[v] = ((v + 1) * 3145728) & 16777215;
+              if (isWallFuzz) {
+                inc3[v] = Math.max(1, stepInc - Math.max(1, Math.trunc(stepInc / 341)));
+                phases3[v] = ((v + 2) * 5242880) & 16777215;
+              }
             }
             if (isWg) {
               var gPick = (artic && artic.pickupMode !== undefined && artic.pickupMode >= 0)
@@ -2615,6 +2758,10 @@
               if (isWallFuzz || isPalm) {
                 wgAR.push(createPickupWaveguide256(v + 5, gPick));
                 wgBR.push(new Int32Array(256));
+                if (isWallFuzz) {
+                  wgAC.push(createPickupWaveguide256(v + 11, gPick));
+                  wgBC.push(new Int32Array(256));
+                }
               }
             }
           }
@@ -2629,11 +2776,13 @@
           var wahEnv14 = 16384;
           // Quadrature Pell chord gain (1448/1024 ~= sqrt(2)) prevents 6 dB chord gain starvation into preamp
           var normDiv = nV <= 1 ? 1024 : (nV === 2 ? 1448 : (nV === 3 ? 1774 : 2048));
-          var preLpL = 0, preLpR = 0, dcAccL = 0, dcAccR = 0;
+          var preLpL = 0, preLpR = 0, preLpC = 0, dcAccL = 0, dcAccR = 0, dcAccC = 0;
+          var muffState = { muffLpL: 0, muffHpLpL: 0, muffLpR: 0, muffHpLpR: 0 };
           var wahSvfL = { bp: 0, lp: 0, hp: 0 }, wahSvfR = { bp: 0, lp: 0, hp: 0 };
           var thBpL = 0, thLpL = 0, thBpR = 0, thLpR = 0;
           var prBpL = 0, prLpL = 0, prBpR = 0, prLpR = 0;
-          var cone1L = 0, cone2L = 0, cone1R = 0, cone2R = 0;
+          var cone1L = 0, cone2L = 0, cone3L = 0, cone4L = 0;
+          var cone1R = 0, cone2R = 0, cone3R = 0, cone4R = 0;
           var firRing = new Int8Array(8);
           var firPtr = 0, dcA = 0, dcB = 0;
           var rngPick = 2271560481;
@@ -2696,7 +2845,7 @@
               vibPpm = (sin256(vibStep) * vibScaleV) >> 10;
             }
 
-            var sumL = 0, sumR = 0;
+            var sumL = 0, sumR = 0, sumC = 0;
             for (var k = 0; k < nV; k++) {
               var curInc = inc[k];
               if (incStart && slidePermil < 1000) {
@@ -2707,7 +2856,7 @@
               }
               var ph24 = phases[k];
               var p14 = (ph24 >>> 10) & 16383;
-              var sigL = 0, sigR = 0;
+              var sigL = 0, sigR = 0, sigC = 0;
 
               if (isWg) {
                 var curTbl = wgFlip[k] === 0 ? wgA[k] : wgB[k];
@@ -2730,11 +2879,34 @@
                   var rawR2 = r0 + Math.trunc(((r1 - r0) * fracWR) / 64);
                   var biteL = sin16384((p14 * 2) & 16383);
                   var biteR = sin16384((p14w * 2) & 16383);
-                  sigL = Math.trunc((sigL * 780 + biteL * 244) / 1024);
-                  sigR = Math.trunc((rawR2 * 780 + biteR * 244) / 1024);
+                  if (isWallFuzz) {
+                    // Center take uses phases[k]; Left (-5c) uses phases3[k]; Right (+5c) uses phases2[k]
+                    sigC = Math.trunc((sigL * 780 + biteL * 244) / 1024);
+                    var curTblL3 = wgFlipC[k] === 0 ? wgAC[k] : wgBC[k];
+                    var p14l3 = (phases3[k] >>> 10) & 16383;
+                    var idxWL3 = p14l3 >>> 6, fracWL3 = p14l3 & 63;
+                    var l0 = curTblL3[idxWL3], l1 = curTblL3[(idxWL3 + 1) & 255];
+                    var rawL3 = l0 + Math.trunc(((l1 - l0) * fracWL3) / 64);
+                    var biteL3 = sin16384((p14l3 * 2) & 16383);
+                    sigL = Math.trunc((rawL3 * 780 + biteL3 * 244) / 1024);
+                    sigR = Math.trunc((rawR2 * 780 + biteR * 244) / 1024);
+                    var curInc3 = inc3[k];
+                    if (incStart && slidePermil < 1000) {
+                      curInc3 = Math.max(1, curInc - Math.max(1, Math.trunc(curInc / 341)));
+                    }
+                    var nxtPh3 = phases3[k] + curInc3;
+                    if (nxtPh3 >= 16777216) {
+                      if (wgFlipC[k] === 0) { stepWaveguideIntoL01(wgAC[k], wgBC[k], wgDamp); wgFlipC[k] = 1; }
+                      else { stepWaveguideIntoL01(wgBC[k], wgAC[k], wgDamp); wgFlipC[k] = 0; }
+                    }
+                    phases3[k] = nxtPh3 & 16777215;
+                  } else {
+                    sigL = Math.trunc((sigL * 780 + biteL * 244) / 1024);
+                    sigR = Math.trunc((rawR2 * 780 + biteR * 244) / 1024);
+                  }
                   var curInc2 = inc2[k];
                   if (incStart && slidePermil < 1000) {
-                    curInc2 = curInc + Math.max(1, Math.trunc(curInc / 513));
+                    curInc2 = curInc + Math.max(1, Math.trunc(curInc / (isWallFuzz ? 341 : 513)));
                   }
                   var nxtPh2 = phases2[k] + curInc2;
                   if (nxtPh2 >= 16777216) {
@@ -2797,6 +2969,7 @@
 
               sumL += sigL;
               sumR += sigR;
+              if (isWallFuzz) sumC += sigC;
               var nxtPh = ph24 + curInc;
               if (isWg && nxtPh >= 16777216) {
                 if (wgFlip[k] === 0) { stepWaveguideIntoL01(wgA[k], wgB[k], wgDamp); wgFlip[k] = 1; }
@@ -2807,6 +2980,7 @@
 
             var avgL = isHighGain ? (Math.trunc((sumL * 1024) / normDiv) + ((pickQ10 * 320) >> 10)) : Math.trunc(sumL / nV);
             var avgR = isHighGain ? (Math.trunc((sumR * 1024) / normDiv) - ((pickQ10 * 280) >> 10)) : Math.trunc(sumR / nV);
+            var avgC = isWallFuzz ? (Math.trunc((sumC * 1024) / normDiv) + ((pickQ10 * 140) >> 10)) : 0;
 
             if (isWah) {
               // Clamped [56..396] Zero-Float Crybaby / Talk-Box Wah Pedal before fuzz preamp
@@ -2820,47 +2994,93 @@
             }
 
             if (isHighGain) {
-              // 1. Pre-drive tight bass cut (~120 Hz) prevents flubby sub-bass chord intermodulation
-              preLpL += (avgL - preLpL) >> 6;
-              preLpR += (avgR - preLpR) >> 6;
-              var tightL = avgL - ((preLpL * 740) >> 10);
-              var tightR = avgR - ((preLpR * 740) >> 10);
+              var acL = 0, acR = 0;
+              if (isWallFuzz) {
+                // Siamese Dream ("Quiet") Multi-Tracked Op-Amp Big Muff V4 Wall:
+                // Clip Left (-5c), Center (0c), and Right (+5c) guitar takes INDEPENDENTLY before summing!
+                preLpL += (avgL - preLpL) >> 6;
+                preLpR += (avgR - preLpR) >> 6;
+                preLpC += (avgC - preLpC) >> 6;
+                var mInL = avgL - ((preLpL * 380) >> 10);
+                var mInR = avgR - ((preLpR * 380) >> 10);
+                var mInC = avgC - ((preLpC * 380) >> 10);
+                var mSatL = shapeOpAmpMuff3StageQ10(mInL, 16800);
+                var mSatR = shapeOpAmpMuff3StageQ10(mInR, 16800);
+                var mSatC = shapeOpAmpMuff3StageQ10(mInC, 15200);
+                var dcML = dspOps.stepDcBlockQ18(mSatL, dcAccL);
+                var dcMR = dspOps.stepDcBlockQ18(mSatR, dcAccR);
+                var dcMC = dspOps.stepDcBlockQ18(mSatC, dcAccC);
+                dcAccL = dcML[1]; dcAccR = dcMR[1]; dcAccC = dcMC[1];
+                var wallMixL = Math.trunc((dcML[0] * 780 + dcMC[0] * 380) / 1024);
+                var wallMixR = Math.trunc((dcMR[0] * 780 + dcMC[0] * 380) / 1024);
+                acL = stepBigMuffToneStackQ10(wallMixL, muffState, false, 1);
+                acR = stepBigMuffToneStackQ10(wallMixR, muffState, true, 1);
+              } else if (isFuzz) {
+                // Raw Seattle Grunge (DS-1 / ProCo Rat): ~165 Hz tight pre-cut + asymmetric silicon shunt snarl!
+                preLpL += (avgL - preLpL) >> 5;
+                preLpR += (avgR - preLpR) >> 5;
+                var gInL = avgL - ((preLpL * 850) >> 10);
+                var gInR = avgR - ((preLpR * 850) >> 10);
+                var gSatL = shapeSeattleGrungeAsymQ10(gInL, 10800);
+                var gSatR = shapeSeattleGrungeAsymQ10(gInR, 10800);
+                var dcGL = dspOps.stepDcBlockQ18(gSatL, dcAccL);
+                var dcGR = dspOps.stepDcBlockQ18(gSatR, dcAccR);
+                dcAccL = dcGL[1]; dcAccR = dcGR[1];
+                acL = dcGL[0]; acR = dcGR[0];
+              } else {
+                // Tight Palm-Mute Chug & Crybaby Wah Preamp
+                preLpL += (avgL - preLpL) >> 6;
+                preLpR += (avgR - preLpR) >> 6;
+                var tightL = avgL - ((preLpL * 740) >> 10);
+                var tightR = avgR - ((preLpR * 740) >> 10);
+                var drive1 = isPalm ? 2250 : 1980;
+                var u1L = Math.trunc((tightL * drive1) / 1024) + 64;
+                var u1R = Math.trunc((tightR * drive1) / 1024) + 64;
+                var st1L = Math.trunc((u1L * 1664) / (768 + Math.abs(u1L))) - 128;
+                var st1R = Math.trunc((u1R * 1664) / (768 + Math.abs(u1R))) - 128;
+                var st2L = Math.trunc((st1L * 1760) / (768 + Math.abs(st1L)));
+                var st2R = Math.trunc((st1R * 1760) / (768 + Math.abs(st1R)));
+                var dcPL = dspOps.stepDcBlockQ18(st2L, dcAccL);
+                var dcPR = dspOps.stepDcBlockQ18(st2R, dcAccR);
+                dcAccL = dcPL[1]; dcAccR = dcPR[1];
+                acL = dcPL[0]; acR = dcPR[0];
+              }
 
-              // 2. 2-Stage Cascaded Tube/Muff Clipper (#@(0,0) grounded: (64*1664)/(768+64) - 128 == 0)
-              var drive1 = isWallFuzz ? 2350 : (isPalm ? 2150 : 1980);
-              var u1L = Math.trunc((tightL * drive1) / 1024) + 64;
-              var u1R = Math.trunc((tightR * drive1) / 1024) + 64;
-              var st1L = Math.trunc((u1L * 1664) / (768 + Math.abs(u1L))) - 128;
-              var st1R = Math.trunc((u1R * 1664) / (768 + Math.abs(u1R))) - 128;
-              var st2L = Math.trunc((st1L * 1760) / (768 + Math.abs(st1L)));
-              var st2R = Math.trunc((st1R * 1760) / (768 + Math.abs(st1R)));
-
-              // 3. Q18 Leaky-Integrator DC Blocker (0 DC offset drift)
-              var qDcL = Math.trunc(dcAccL / 256), qDcR = Math.trunc(dcAccR / 256);
-              dcAccL += st2L - qDcL;
-              dcAccR += st2R - qDcR;
-              var acL = st2L - qDcL, acR = st2R - qDcR;
-
-              // 4. True Stereo 4x12 Closed-Back Cabinet (112 Hz Thump + 2400 Hz Celestion Presence + 3700 Hz 2-Pole Cone, 0 dry fizz)
+              // Stereo 4x12 Closed-Back Celestion Cabinet (112 Hz Thump + Upper-Mid Bark + 4-Pole 4.2 kHz Fizz Roll-Off)
               var thHiL = acL - thLpL - ((420 * thBpL) >> 10);
               thBpL += (15 * thHiL) >> 10; thLpL += (15 * thBpL) >> 10;
               var thHiR = acR - thLpR - ((420 * thBpR) >> 10);
               thBpR += (15 * thHiR) >> 10; thLpR += (15 * thBpR) >> 10;
 
-              var prHiL = acL - prLpL - ((540 * prBpL) >> 10);
-              prBpL += (310 * prHiL) >> 10; prLpL += (310 * prBpL) >> 10;
-              var prHiR = acR - prLpR - ((540 * prBpR) >> 10);
-              prBpR += (310 * prHiR) >> 10; prLpR += (310 * prBpR) >> 10;
+              var prF = isFuzz ? 215 : 295;
+              var prHiL = acL - prLpL - ((560 * prBpL) >> 10);
+              prBpL += (prF * prHiL) >> 10; prLpL += (prF * prBpL) >> 10;
+              var prHiR = acR - prLpR - ((560 * prBpR) >> 10);
+              prBpR += (prF * prHiR) >> 10; prLpR += (prF * prBpR) >> 10;
 
-              var thGain = isPalm ? 560 : 420;
-              var cabInL = acL + ((thBpL * thGain + prBpL * 340) >> 10);
-              var cabInR = acR + ((thBpR * thGain + prBpR * 340) >> 10);
-              cone1L += ((cabInL - cone1L) * 390) >> 10;
-              cone2L += ((cone1L - cone2L) * 390) >> 10;
-              cone1R += ((cabInR - cone1R) * 390) >> 10;
-              cone2R += ((cone1R - cone2R) * 390) >> 10;
-              avgL = Math.trunc((cone2L * 820) / 1024);
-              avgR = Math.trunc((cone2R * 820) / 1024);
+              var thGain = isPalm ? 560 : (isWallFuzz ? 490 : 410);
+              var prGainV = isFuzz ? 480 : (isWallFuzz ? 290 : 340);
+              var cabInL = acL + ((thBpL * thGain + prBpL * prGainV) >> 10);
+              var cabInR = acR + ((thBpR * thGain + prBpR * prGainV) >> 10);
+              var cAlpha = isWallFuzz ? 430 : 420;
+              cone1L += ((cabInL - cone1L) * cAlpha) >> 10;
+              cone2L += ((cone1L - cone2L) * cAlpha) >> 10;
+              cone1R += ((cabInR - cone1R) * cAlpha) >> 10;
+              cone2R += ((cone1R - cone2R) * cAlpha) >> 10;
+              if (isWallFuzz || isFuzz) {
+                cone3L += ((cone2L - cone3L) * 465) >> 10;
+                cone4L += ((cone3L - cone4L) * 465) >> 10;
+                cone3R += ((cone2R - cone3R) * 465) >> 10;
+                cone4R += ((cone3R - cone4R) * 465) >> 10;
+                var wTrim = isWallFuzz ? 760 : 730;
+                var wRawL = Math.trunc((cone4L * wTrim) / 1024);
+                var wRawR = Math.trunc((cone4R * wTrim) / 1024);
+                avgL = Math.abs(wRawL) > 940 ? Math.trunc((wRawL * 1130) / (300 + Math.abs(wRawL))) : wRawL;
+                avgR = Math.abs(wRawR) > 940 ? Math.trunc((wRawR * 1130) / (300 + Math.abs(wRawR))) : wRawR;
+              } else {
+                avgL = Math.trunc((cone2L * 820) / 1024);
+                avgR = Math.trunc((cone2R * 820) / 1024);
+              }
             } else if (isTube || isBass) {
               var drvB = isBass ? 1320 : 1750;
               var inBL = avgL + ((effPickQ10 * (isBass ? 96 : 140)) >> 10);
@@ -2936,7 +3156,7 @@
           var pcmR = new Int32Array(nSamples);
           var rng = 1513922103;
           var ph24 = 0, ph2_24 = 0, prevNoise = 0, prevHp = 0, bpState = 0, lpState = 0, beaterLp = 0;
-          var cymLp1L = 0, cymLp2L = 0, cymLp1R = 0, cymLp2R = 0, cymLowL = 0, cymLowR = 0, ridePingEnv = 16384, peak = 0;
+          var cymLp1L = 0, cymLp2L = 0, cymLp1R = 0, cymLp2R = 0, cymLowL = 0, cymLowR = 0, cymLow2L = 0, cymLow2R = 0, ridePingEnv = 16384, peak = 0;
           var mPh = new Int32Array(6);
           var cymHaasRing = new Int32Array(32);
 
@@ -3011,29 +3231,36 @@
               sigL10 = Math.trunc((mix * 1380) / (1024 + (Math.abs(mix) >> 1)));
               sigR10 = sigL10;
             } else if (kind === "hat_c" || kind === "hat_o" || kind === "ride") {
-              // Cascaded Phase-Modulated B20 Bronze Cluster + 2-Pole 10500 Hz Roll-Off + 320 Hz Mud Cut (0 fixed 6-sine chime!)
-              var cAtk10 = i < 16 ? Math.trunc((i * 1024) / 16) : 1024;
-              var turb14 = (bpState * 3) >> 1;
+              // Acoustic 14in New Beat Hi-Hat Pair (>3850 Hz 2-pole HP, 0% snare 2.6 kHz SVF honk, 0 Haas comb notch on short ticks) + 7:4 Ride!
+              var isHat = (kind === "hat_c" || kind === "hat_o");
+              var cAtk10 = i < 12 ? Math.trunc((i * 1024) / 12) : 1024;
+              // Bessel carrier-null cross-PM + wideband air jitter dissolves fixed 6-sine organ carriers into crisp B20 sizzle
+              var turb14 = isHat ? (((airQ10 * 5) + (hpQ10 * 3)) >> 1) : ((bpState * 3) >> 1);
+              var pmShift = isHat ? 3 : 2;
               mPh[0] = (mPh[0] + METAL_INC_6[0]) & 16383;
               var m0 = (sin16384((mPh[0] + turb14) & 16383) * 320) >> 10;
               mPh[1] = (mPh[1] + METAL_INC_6[1]) & 16383;
-              var m1 = (sin16384((mPh[1] + (m0 << 2)) & 16383) * 320) >> 10;
+              var m1 = (sin16384((mPh[1] + (m0 << pmShift)) & 16383) * 320) >> 10;
               mPh[2] = (mPh[2] + METAL_INC_6[2]) & 16383;
-              var m2 = (sin16384((mPh[2] - (m1 << 2) + turb14) & 16383) * 320) >> 10;
+              var m2 = (sin16384((mPh[2] - (m1 << pmShift) + turb14) & 16383) * 320) >> 10;
               mPh[3] = (mPh[3] + METAL_INC_6[3]) & 16383;
-              var m3 = (sin16384((mPh[3] + (m2 * 5)) & 16383) * 320) >> 10;
+              var m3 = (sin16384((mPh[3] + (m2 << pmShift)) & 16383) * 320) >> 10;
               mPh[4] = (mPh[4] + METAL_INC_6[4]) & 16383;
-              var m4 = (sin16384((mPh[4] - (m3 * 5)) & 16383) * 320) >> 10;
+              var m4 = (sin16384((mPh[4] - (m3 << pmShift)) & 16383) * 320) >> 10;
               mPh[5] = (mPh[5] + METAL_INC_6[5]) & 16383;
-              var m5 = (sin16384((mPh[5] + (m4 * 6) - turb14) & 16383) * 320) >> 10;
+              var m5 = (sin16384((mPh[5] + (m4 * (isHat ? 9 : 6)) - turb14) & 16383) * 320) >> 10;
               var ringProdL = ((m0 * m1) + (m2 * m3) + (m4 * m5)) >> 8;
               var ringProdR = ((m0 * m1) - (m2 * m3) + (m4 * m5)) >> 8;
               var ringSideL = Math.trunc((ringProdL * 480) / (320 + Math.abs(ringProdL)));
               var ringSideR = Math.trunc((ringProdR * 480) / (320 + Math.abs(ringProdR)));
-              var metalHiL = Math.max(-1024, Math.min(1024, ((m0 + m1 + m2 + m3 + m4 + m5) >> 1) + ((ringSideL * 620) >> 10)));
-              var metalHiR = Math.max(-1024, Math.min(1024, ((m0 - m1 + m2 - m3 + m4 + m5) >> 1) + ((ringSideR * 620) >> 10)));
-              var bronzeWashL = (bpState * 280 + hpQ10 * 340 + airQ10 * 140 + metalHiL * 540) >> 10;
-              var bronzeWashR = (bpState * 260 + hpQ10 * 320 - airQ10 * 140 + metalHiR * 540) >> 10;
+              var metalHiL = Math.max(-1024, Math.min(1024, ((m0 + m1 + m2 + m3 + m4 + m5) >> 1) + ((ringSideL * 640) >> 10)));
+              var metalHiR = Math.max(-1024, Math.min(1024, ((m0 - m1 + m2 - m3 + m4 + m5) >> 1) + ((ringSideR * 640) >> 10)));
+              var bronzeWashL = isHat
+                ? ((hpQ10 * 430 + airQ10 * 320 + metalHiL * 470) >> 10)
+                : ((bpState * 240 + hpQ10 * 340 + airQ10 * 140 + metalHiL * 540) >> 10);
+              var bronzeWashR = isHat
+                ? ((hpQ10 * 410 + airQ10 * 290 + metalHiR * 490) >> 10)
+                : ((bpState * 220 + hpQ10 * 320 - airQ10 * 140 + metalHiR * 540) >> 10);
               cymHaasRing[i & 31] = bronzeWashR;
               var haasWashR = cymHaasRing[(i - 19) & 31];
               var rawCymL = 0, rawCymR = 0;
@@ -3051,28 +3278,37 @@
                 rawCymL = (ping * 250 + washL * 680 + tipClick * 240) >> 10;
                 rawCymR = (ping * 210 + washR * 740 + tipClick * 220) >> 10;
               } else if (kind === "hat_o") {
-                ph2_24 = (ph2_24 + (97 << 10)) & 16777215;
-                var plateMod = 860 + ((sin16384((ph2_24 >>> 10) & 16383) * 164) >> 10);
-                var bark = (hpQ10 * eSnap10) >> 10;
-                var chickO = (bpState * eSnap10) >> 10;
-                rawCymL = ((((bronzeWashL * plateMod) >> 10) * eTail10) >> 10) + ((bark * 300 + chickO * 180) >> 10);
-                rawCymR = ((((haasWashR * (1720 - plateMod)) >> 10) * eTail10) >> 10) + ((bark * 320 + chickO * 180) >> 10);
+                ph2_24 = (ph2_24 + (83 << 10)) & 16777215;
+                var plateMod = 880 + ((sin16384((ph2_24 >>> 10) & 16383) * 144) >> 10);
+                var tipAirO = (((hpQ10 * 540 + airQ10 * 484) >> 10) * eSnap10) >> 10;
+                rawCymL = ((((bronzeWashL * plateMod) >> 10) * eTail10) >> 10) + ((tipAirO * 390) >> 10);
+                rawCymR = ((((bronzeWashR * (1760 - plateMod)) >> 10) * eTail10) >> 10) + ((tipAirO * 410) >> 10);
               } else {
-                var stickAir = (hpQ10 * eSnap10) >> 10;
-                var chickH = (bpState * eSnap10) >> 10;
-                rawCymL = ((((bronzeWashL * eTail10) >> 10) * 840) >> 10) + ((stickAir * 360 + chickH * 190) >> 10);
-                rawCymR = ((((haasWashR * eTail10) >> 10) * 880) >> 10) + ((stickAir * 380 + chickH * 190) >> 10);
+                var tipAirC = (((hpQ10 * 520 + airQ10 * 504) >> 10) * eSnap10) >> 10;
+                rawCymL = ((((bronzeWashL * eTail10) >> 10) * 860) >> 10) + ((tipAirC * 440) >> 10);
+                rawCymR = ((((bronzeWashR * eTail10) >> 10) * 890) >> 10) + ((tipAirC * 460) >> 10);
               }
-              cymLp1L += ((rawCymL - cymLp1L) * 660) >> 10;
-              cymLp2L += ((cymLp1L - cymLp2L) * 660) >> 10;
-              cymLp1R += ((rawCymR - cymLp1R) * 660) >> 10;
-              cymLp2R += ((cymLp1R - cymLp2R) * 660) >> 10;
-              cymLowL += ((cymLp2L - cymLowL) * 42) >> 10;
-              cymLowR += ((cymLp2R - cymLowR) * 42) >> 10;
-              var smCymL = ((cymLp2L - cymLowL) * cAtk10) >> 10;
-              var smCymR = ((cymLp2R - cymLowR) * cAtk10) >> 10;
-              sigL10 = Math.trunc((smCymL * 1160) / (1024 + (Math.abs(smCymL) >> 1)));
-              sigR10 = Math.trunc((smCymR * 1160) / (1024 + (Math.abs(smCymR) >> 1)));
+              var lpCutCym = isHat ? 760 : 660;
+              cymLp1L += ((rawCymL - cymLp1L) * lpCutCym) >> 10;
+              cymLp2L += ((cymLp1L - cymLp2L) * lpCutCym) >> 10;
+              cymLp1R += ((rawCymR - cymLp1R) * lpCutCym) >> 10;
+              cymLp2R += ((cymLp1R - cymLp2R) * lpCutCym) >> 10;
+              var hpAlpha = isHat ? 408 : 46;
+              cymLowL += ((cymLp2L - cymLowL) * hpAlpha) >> 10;
+              cymLowR += ((cymLp2R - cymLowR) * hpAlpha) >> 10;
+              var hiStage1L = cymLp2L - cymLowL;
+              var hiStage1R = cymLp2R - cymLowR;
+              if (isHat) {
+                cymLow2L += ((hiStage1L - cymLow2L) * 408) >> 10;
+                cymLow2R += ((hiStage1R - cymLow2R) * 408) >> 10;
+                hiStage1L = hiStage1L - cymLow2L;
+                hiStage1R = hiStage1R - cymLow2R;
+              }
+              var smCymL = (hiStage1L * cAtk10) >> 10;
+              var smCymR = (hiStage1R * cAtk10) >> 10;
+              var hatDrive = isHat ? 1420 : 1160;
+              sigL10 = Math.trunc((smCymL * hatDrive) / (1024 + (Math.abs(smCymL) >> 1)));
+              sigR10 = Math.trunc((smCymR * hatDrive) / (1024 + (Math.abs(smCymR) >> 1)));
             } else {
               // 3 Just-Tuned Stereo Toms: 4:3 (156 Hz Hi-Left), 1:1 (117 Hz Mid-Center), 3:4 (88 Hz Lo-Right)
               var tBase = kind === "tom_hi" ? 156 : (kind === "tom_mid" ? 117 : 88);
@@ -3097,7 +3333,7 @@
             if (mag > peak) peak = mag;
             envSnap = (envSnap * snapMul) >> 14;
             envShell = (envShell * shellMul) >> 14;
-            var curTailMul = (kind === "hat_c" && i < 720) ? 16379 : tailMul;
+            var curTailMul = kind === "hat_c" ? (16374 - Math.min(86, Math.trunc(i / 14))) : tailMul;
             envTail = (envTail * curTailMul) >> 14;
           }
           return { pcmL: pcmL, pcmR: pcmR, peak: peak };
@@ -3507,6 +3743,13 @@
                   if (kd > maxKickStep) maxKickStep = kd;
                 }
                 if (maxKickStep > 450000) return false;
+              } else if (drumKinds9[dk] === "hat_c") {
+                // Verify >3.8 kHz acoustic hi-hat high-pass (high zero-crossing sizzle density & zero boxy low-mid honk)
+                var hatZc = 0;
+                for (var hzi = 64; hzi < 1600 && hzi < dChk.pcmL.length; hzi++) {
+                  if ((dChk.pcmL[hzi] >= 0) !== (dChk.pcmL[hzi - 1] >= 0)) hatZc++;
+                }
+                if (hatZc < 260) return false;
               }
             }
             // Verify piano_grand, ep_rhodes, dqf_dist (all 3 pickups), 4-string bass_svt and wah voices within int24 bounds
@@ -5533,6 +5776,7 @@
             ? Math.trunc(o.cymbalCode)
             : 12969;
           var fxCfg = fxOps.decodeFx12(fxCode >= 8192 && fxCode < 10240 ? fxCode : 9013);
+          var phaserMode = Math.max(0, Math.min(3, Math.trunc(o.phaserMode || 0)));
           var alwaysDistLead = Boolean(o.alwaysDistLead);
           var pocketMask8Opt = Math.trunc(o.pocketMask8 || 181) & 255;
           var useKeyboardRhythm = (rigMode === "piano_lead" || rigMode === "rhodes_lead" || rigMode === "dual_piano");
@@ -5567,8 +5811,8 @@
           var mixL = new Int32Array(totalSamples);
           var mixR = new Int32Array(totalSamples);
           // Single reusable stereo stem scratch buffer saves 115 MB on 5-minute (300 s) mobile Worker renders!
-          var useSplitKeysBus = Boolean(playChords && ((fxCfg.chorusMode > 0 && (fxCfg.routing === 1 || fxCfg.routing === 2)) || (fxCfg.delaySubdiv > 0 && fxCfg.routing === 2)));
-          var useSplitLeadBus = Boolean(playLead && fxCfg.routing !== 3 && (fxCfg.chorusMode > 0 || effLeadDelaySubdiv > 0));
+          var useSplitKeysBus = Boolean(playChords && (((fxCfg.chorusMode > 0 || phaserMode > 0) && (fxCfg.routing === 1 || fxCfg.routing === 2)) || (fxCfg.delaySubdiv > 0 && fxCfg.routing === 2)));
+          var useSplitLeadBus = Boolean(playLead && fxCfg.routing !== 3 && (phaserMode > 0 || fxCfg.chorusMode > 0 || effLeadDelaySubdiv > 0));
           var needTwoStemPasses = Boolean(useSplitKeysBus && useSplitLeadBus);
           var stemL = (useSplitKeysBus || useSplitLeadBus) ? new Int32Array(totalSamples) : null;
           var stemR = (useSplitKeysBus || useSplitLeadBus) ? new Int32Array(totalSamples) : null;
@@ -5917,6 +6161,7 @@
                 noteDurMs > 110 &&
                 (leadArtic === "legato_slide" || (leadArtic === "rare_bend" && (ev.secKind === "bridge" || ev.secKind === "climax") && ev.durPulses >= 2))
               );
+              var activeVoiceCount = 1;
               if (allowSlideHere) {
                 var gfFold = mOps.foldOctaveRatio(ev.graceFromRatio[0] * chR.rootNum, ev.graceFromRatio[1] * chR.rootDen);
                 var graceF = Math.trunc((tonicT * gfFold[0]) / gfFold[1]) * (ev.octaveMul || 1);
@@ -5933,19 +6178,36 @@
                 } else if (!useKeyboardRhythm && useGenreDsp && (ev.role === "gate2_octave" || genreCfg.voicingMode === 5) && (genreCfg.voicingMode === 1 || genreCfg.voicingMode === 2 || genreCfg.voicingMode === 5)) {
                   rVoices = [Math.trunc(riffF / 2), riffF]; // Classic 90s / Siamese Dream 1:2 octave-dyad hook!
                 }
+                activeVoiceCount = rVoices.length;
                 mixLeadSegment(getCachedVoice(rVoices, noteDurMs, noteWave, useApcNativeDelay ? -1 : panRiff, 0, 920, allowLeadVib, activeLeadDist), startS, leadGainHere);
               }
 
+              // Clean-Only Sparse "Throw Delay": keep distorted/heavy/dyad sections 100% dry, and open clean delay feed sparsely on phrase ends & held anchors
+              var activeDriveHere = (noteWave === "dqf_dist" && activeLeadDist >= 4096 && activeLeadDist < 8192)
+                ? ((activeLeadDist >>> 3) & 7)
+                : 0;
+              var isDistortedOrMulti = Boolean(
+                ev.palm ||
+                isLoudRiff ||
+                activeVoiceCount > 1 ||
+                noteWave === "fuzz" ||
+                noteWave === "wall_fuzz" ||
+                noteWave === "wah" ||
+                (noteWave === "dqf_dist" && activeDriveHere >= 3)
+              );
+              var durPNow = ev.durPulses || 1;
+              var isSparseThrow = Boolean(!hasImmediateNextLead || durPNow >= 3 || (durPNow === 2 && Math.trunc(ev.relPulse || 0) === 0));
               var leadCentsHere = centsTenthsFromRatio(foldedR[0], foldedR[1]);
               var harmCentsHere = ev.harmonyRatio
                 ? centsTenthsFromRatio(foldedR[0] * ev.harmonyRatio[0], foldedR[1] * ev.harmonyRatio[1])
                 : -1;
               leadDelayNotes.push({
                 startSample: startS,
-                endSample: startS + (ev.durPulses || 1) * pulseSamples,
+                endSample: startS + durPNow * pulseSamples,
                 centsTenths: leadCentsHere,
                 harmCentsTenths: harmCentsHere,
-                chugLock: Boolean(ev.palm)
+                chugLock: isDistortedOrMulti,
+                skipFeed: !isSparseThrow
               });
 
               if (ev.harmonyRatio) {
@@ -5964,6 +6226,10 @@
               var orbDistCode = isLoudOrb ? distCode : verseDistCode;
               var orbLeadWave = rigMode === "dual_piano" ? "piano_grand"
                 : (hasActiveDistCart ? "dqf_dist" : wMode);
+              var orbDriveHere = (orbLeadWave === "dqf_dist" && orbDistCode >= 4096 && orbDistCode < 8192)
+                ? ((orbDistCode >>> 3) & 7)
+                : 0;
+              var orbDistLock = Boolean(isLoudOrb || orbLeadWave === "fuzz" || orbLeadWave === "wall_fuzz" || (orbLeadWave === "dqf_dist" && orbDriveHere >= 3));
               if (ev.pair[0] === 0 && ev.pair[1] === 0) {
                 var p7Voices = playChords ? [vlLead.voiceTenths[0], vlLead.voiceTenths[vlLead.voiceTenths.length - 1]] : vlLead.voiceTenths;
                 var p7Seg = getCachedVoice(p7Voices, ev.durPulses * plan.pulseMs + 190, orbLeadWave, 0, 0, 880, allowLeadVib, orbDistCode);
@@ -5973,7 +6239,7 @@
                   endSample: startS + (ev.durPulses || 1) * pulseSamples,
                   centsTenths: centsTenthsFromRatio(ch.rootNum, ch.rootDen),
                   harmCentsTenths: -1,
-                  chugLock: false
+                  chugLock: true
                 });
               } else {
                 var rInfo = mOps.pairToRatioInfo(ev.pair[0], ev.pair[1]);
@@ -5990,12 +6256,14 @@
                 var orbTailMs = hasImmediateNextLead ? 12 : 110;
                 var lSeg = getCachedVoice([leadF], ev.durPulses * plan.pulseMs + orbTailMs, orbLeadWave, panDir, 0, 920, allowLeadVib, orbDistCode);
                 mixLeadSegment(lSeg, startS, scaleLeadGain(ev.op === 0 ? 33 : (isLoudOrb ? 41 : 36), isSoloOrb));
+                var orbSparseThrow = Boolean(!hasImmediateNextLead || (ev.durPulses || 1) >= 2);
                 leadDelayNotes.push({
                   startSample: startS,
                   endSample: startS + (ev.durPulses || 1) * pulseSamples,
                   centsTenths: centsTenthsFromRatio(folded[0], folded[1]),
                   harmCentsTenths: -1,
-                  chugLock: false
+                  chugLock: orbDistLock,
+                  skipFeed: !orbSparseThrow
                 });
               }
             }
@@ -6025,6 +6293,7 @@
           }
 
           if (useSplitKeysBus && stemL && stemR) {
+            if (phaserMode > 0 && fxCfg.routing === 2) fxOps.processPhaserStereoInt24(stemL, stemR, phaserMode);
             if (fxCfg.chorusMode > 0) fxOps.processChorusStereoInt24(stemL, stemR, fxCfg.chorusMode);
             if (fxCfg.delaySubdiv > 0 && fxCfg.routing === 2) {
               var keysHarmMap = fxOps.buildDelayHarmonicMap(totalSamples, keysDelayNotes, chordDelaySpans);
@@ -6052,6 +6321,7 @@
           }
 
           if (useSplitLeadBus && stemL && stemR) {
+            if (phaserMode > 0) fxOps.processPhaserStereoInt24(stemL, stemR, phaserMode);
             if (fxCfg.chorusMode > 0) fxOps.processChorusStereoInt24(stemL, stemR, fxCfg.chorusMode);
             if (effLeadDelaySubdiv > 0) {
               var leadHarmMap = fxOps.buildDelayHarmonicMap(totalSamples, leadDelayNotes, chordDelaySpans);
@@ -6304,6 +6574,7 @@
           }
 
           if (fxCfg.routing === 3) {
+            if (phaserMode > 0) fxOps.processPhaserStereoInt24(mixL, mixR, phaserMode);
             if (fxCfg.chorusMode > 0) fxOps.processChorusStereoInt24(mixL, mixR, fxCfg.chorusMode);
             if (fxCfg.delaySubdiv > 0) {
               var masterHarmMap = fxOps.buildDelayHarmonicMap(totalSamples, leadDelayNotes.concat(keysDelayNotes), chordDelaySpans);
