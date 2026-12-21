@@ -917,6 +917,36 @@ function runGate3And4HeadlessFuzz() {
     }
   }
 
+  // Gate 4G: dqf.song_producer (PX1) 6-Preset Staged Pipeline, Psi_d StepRev Anchors & Pre-Release S20 4142 bps QA Sweep
+  const Prod = DFull.bricks["dqf.song_producer"].ops;
+  for (let pp = 0; pp < Prod.PRODUCER_PRESETS_6.length; pp++) {
+    const pPre = Prod.PRODUCER_PRESETS_6[pp];
+    const pxCode = Prod.encodeProducer12(pPre.spec);
+    const pPlan = S.compileOrbitalSongPlan({
+      songIds: ["grunge_seattle_anthem"],
+      genreCode29: gCode,
+      riffSeed: [24, 17],
+      grooveMode: "l02_hybrid",
+      producerCode12: pxCode,
+      durationSec: 30,
+      bpmOverride: 124
+    });
+    assertPureIntegerTree(pPlan.producerQa, "producerQa(" + pPre.id + ")");
+    if (pPre.spec.passCount >= 2 && (pPlan.producerQa.reverseAnchors < 1 || pPlan.producerQa.passes !== 3)) {
+      failGate(4, "PX1 3-pass producer preset " + pPre.id + " failed to emit Psi_d reverseAnchors");
+    }
+    if (pPre.spec.passCount === 0 && pPlan.producerQa.passes !== 1) {
+      failGate(4, "PX1 raw_1pass_bypass did not report passes===1");
+    }
+    let pSum = 0;
+    for (let mb = 0; mb < pPlan.mvtBoundaries.length; mb++) {
+      pSum += (pPlan.mvtBoundaries[mb].endPulse - pPlan.mvtBoundaries[mb].startPulse);
+    }
+    if (pSum !== pPlan.targetPulses || /[A-Za-z]/.test(pPlan.z12Packet)) {
+      failGate(4, "PX1 producer preset " + pPre.id + " broke L01 pulse conservation or ZLQ-12 zero-letter rule");
+    }
+  }
+
   return brickIds.length;
 }
 

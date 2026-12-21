@@ -414,6 +414,10 @@ def main(argv: List[str] | None = None) -> int:
             import build_mobile_sdk  # noqa: E402
             build_mobile_sdk.build_and_sync_mobile_sdk(sync_drive=not args.no_drive_sync)
         except Exception as exc:
+            msg = str(exc)
+            if "inspect_siso_catalog.js failed" in msg or "SyntaxError" in msg:
+                print(f"[DQF BUILD ABORT] Mobile SDK live catalog extraction failed ({msg})", file=sys.stderr)
+                return 1
             print(f"[DQF MOBILE SDK] Skipped ({exc})", file=sys.stderr)
 
     return 0
