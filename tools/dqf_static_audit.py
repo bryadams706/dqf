@@ -626,6 +626,31 @@ def audit_paths(
     return checked, all_violations
 
 
+RULE_FIX_HINTS = {
+    "NO_FLOAT_LITERAL": "Replace decimal literals with integer basis points (10000 == unity), Q10/Q14 shifts, or exact Z[sqrt(2)] [a, b] pairs.",
+    "NO_FLOAT_LITERAL_PY": "Replace Python float literals with exact integer ratios, basis points (10000 == unity), or (a, b) integer pairs.",
+    "NO_CSS_FLOAT_LITERAL": "Use integer px/pt/mm/%/ms/fr units and 8-digit #RRGGBBAA hex alpha instead of fractional CSS decimals or rgba(..., 0.x).",
+    "NO_CONTINUOUS_MATH": "Replace Math.sqrt/sin/cos/log/pow/random with 27-step isqrt53(n), 65-entry HELIX_SIN_Q64, or deterministic dqf.prng_weyl.",
+    "NO_CONTINUOUS_MATH_PY": "Replace floating math/numpy transcendentals with integer isqrt, exact rational bounds, or Z[sqrt(2)] ring recurrences.",
+    "NO_FLOAT_PARSE": "Replace parseFloat with Math.trunc(Number(x)) or parseInt(s, 10) scaled to integer units (tenths/bps).",
+    "NO_FLOAT_CAST_PY": "Replace float(...) casts with int(...) or exact integer numerator/denominator arithmetic.",
+    "NO_FLOAT_FORMATTER": "Replace .toFixed/.toPrecision with integer string helpers (e.g. DQF.ui.fmtPctFromBps or fmtTenths).",
+    "NO_BIGINT_API": "Replace native BigInt / BigUint64Array with ZInt / WasmALU Uint32Array limbs (port 'zint.uleb128') or NafRho shells.",
+    "NO_BIGINT_LITERAL": "Remove 'n' BigInt suffix; keep <= 94906265 (or 67108863 for norm b-limb) in JS Number and promote via zint.uleb128.",
+    "NO_MULTI_PRODUCT_HIGH_SHIFT": "Split multi-factor Q10 products into staged >> 10 shifts ((((a * b) >> 10) * c) >> 10) to prevent 32-bit Int32 sign wrap (CLASS-01).",
+    "NO_RAW_QUOTE_IN_REGEX": "Escape quotes inside /.../ regex literals as \\x22 and \\x27 so browser string-strippers keep quote parity (CLASS-03).",
+    "NO_LEGACY_REGISTER_BRICK": "Register bricks via DQF.defineBrick({ id, requires, doc: { summary, in, out, guards }, datum, create }, installFn).",
+    "NO_DIRECT_SIBLING_REACH": "Declare required ports in spec.requires and call bound 'ports[\"<portId>\"]' facades instead of reaching into DQF.<sibling>.",
+    "NO_RAW_HOST_IO_IN_BRICK": "Route storage/file/clipboard/WebAudio I/O through replaceable host.* edge ports in src/host_bridge.js.",
+    "NO_EXTERNAL_HTML_DEP": "Inline all scripts and styles via @dqf-import / @dqf-css so standalone .html files run 100% offline over file://.",
+    "NO_MISSING_DOM_ID": "Ensure every getElementById/$('id') matches a declared HTML id, or query optional shared elements via querySelector (CLASS-08).",
+    "NO_IMPLICIT_SUBMIT_BUTTON": "Add explicit type=\"button\" on every <button> element and strip native title=\"...\" on [data-doc] hosts (CLASS-05).",
+    "ORPHAN_UNREFERENCED_BUTTON_ID": "Bind an event listener to this button ID in controller.js (or mark static display buttons with data-static=\"1\").",
+    "NO_UNKNOWN_UI_STUDIO_METHOD": "Check DQF.ui method names against src/ui_studio.js (run 'node tools/preflight_context.js dqf.ui_q64_trig').",
+    "NO_LEGACY_VIEW_TIER_CLASS": "Use data-view-min=\"studio\" or data-view-min=\"bench\" instead of legacy studio-only / bench-only classes.",
+}
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="DQF Zero-Float & Zero-BigInt Architectural Static Gatekeeper"
@@ -668,8 +693,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     print(f"[DQF STATIC AUDIT FAIL] {len(violations)} architectural violation(s) across {checked} file(s):", file=sys.stderr)
+    seen_rules = set()
     for v in violations:
         print(f"  {v.filepath}:{v.line_no} [{v.rule_id}] token='{v.token}' -> {v.line_excerpt}", file=sys.stderr)
+        if v.rule_id not in seen_rules and v.rule_id in RULE_FIX_HINTS:
+            seen_rules.add(v.rule_id)
+            print(f"    -> DQF FIX [{v.rule_id}]: {RULE_FIX_HINTS[v.rule_id]}", file=sys.stderr)
     return 1
 
 

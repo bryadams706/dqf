@@ -53,8 +53,8 @@ function assertPureIntegerTree(val, label, optVisited, optDepth) {
   const depth = optDepth || 0;
   if (depth > 18) return;
   if (typeof val === "number") {
-    if (Number.isNaN(val) || !Number.isInteger(val)) {
-      throw new Error("Runtime float/NaN leak at " + label + ": " + String(val));
+    if (Number.isNaN(val) || !Number.isSafeInteger(val)) {
+      throw new Error("Runtime float/NaN/>53-bit unsafe Number leak at " + label + ": " + String(val));
     }
     return;
   }
@@ -89,6 +89,8 @@ function assertPureIntegerTree(val, label, optVisited, optDepth) {
 function runGate1ConstantAndLutParity(jsFiles) {
   const SHARED_SCALARS = [
     "CEIL_SQ53",
+    "CEIL_B_NORM53",
+    "CEIL_MUL53",
     "MAX_SAFE_INT",
     "INT24_MAX",
     "SAMPLE_RATE",
@@ -452,9 +454,9 @@ function runGate3And4HeadlessFuzz() {
     }
   }
 
-  // Gate 4A: z2.p0_quadrature & dqf.l02_tape boundary & 94,906,265 ceiling checks
+  // Gate 4A: z2.p0_quadrature & dqf.l02_tape boundary & 3-tier 53-bit sub-ceiling checks (CLASS-10)
   const boundaryPairs = [
-    [0, 0], [1, 1], [-1, 1], [-2, -1], [4, 2], [94906265, 0], [0, -94906265]
+    [0, 0], [1, 1], [-1, 1], [-2, -1], [4, 2], [94906265, 0], [0, -67108863], [94906265, -67108863]
   ];
   const p0Brick = D53.bricks["z2.p0_quadrature"];
   for (let i = 0; i < boundaryPairs.length; i++) {
@@ -477,6 +479,11 @@ function runGate3And4HeadlessFuzz() {
     const nVal = p0Brick.ops.norm53(pr[0], pr[1]);
     assertPureIntegerTree(nVal, "z2.norm53");
   }
+  // Verify P0 wire swap still works cleanly at [0, -94906265] while norm53 rejects |b| > 67108863 (CLASS-10)
+  const p0HiB = p0Brick.encode(p0Brick.decode([0, -94906265]));
+  if (p0HiB[0] !== 0 || p0HiB[1] !== -94906265) {
+    failGate(4, "z2.p0_quadrature [0, -94906265] swap round-trip mismatch");
+  }
   for (let i = 0; i < 5; i++) {
     const pr = boundaryPairs[i];
     const tape = D53.bricks["dqf.l02_tape"].encode(pr);
@@ -497,6 +504,39 @@ function runGate3And4HeadlessFuzz() {
   const promoted = DFull.z2.norm([94906266, 0]);
   if (promoted.toString(10) !== "9007199326062756") {
     failGate(4, "[94906266, 0] auto-promotion mismatch: " + promoted.toString(10));
+  }
+
+  // CLASS-10 Check 1: [1, 67108865] has |b| <= 94,906,265 yet 1 - 2*b^2 = -9007199523176449 (< -MAX_SAFE_INT!)
+  let threwNormB = false;
+  try {
+    D53.z2.norm53(1, 67108865);
+  } catch (err) {
+    threwNormB = Boolean(err && err.name === "RangeError");
+  }
+  if (!threwNormB) failGate(4, "CLASS-10 regression: norm53(1, 67108865) failed to throw RangeError (risks odd->even parity loss)");
+  const promNormB = DFull.z2.norm([1, 67108865]);
+  if (!promNormB || promNormB.toString(10) !== "-9007199523176449") {
+    failGate(4, "CLASS-10 regression: DFull.z2.norm([1, 67108865]) lost odd parity: " + (promNormB ? promNormB.toString(10) : "null"));
+  }
+
+  // CLASS-10 Check 2: Intermediate 2*b*d overflow with opposite-sign cancellation in mul()
+  let threwMulCancel = false;
+  try {
+    D53.z2.mul([80000000, 80000000], [80000000, -60000000]);
+  } catch (err) {
+    threwMulCancel = Boolean(err && err.name === "RangeError");
+  }
+  if (!threwMulCancel) failGate(4, "CLASS-10 regression: D53.z2.mul([80000000,80000000],[80000000,-60000000]) failed to reject >53-bit 2*b*d wire");
+  const promMulCancel = DFull.z2.mul([80000000, 80000000], [80000000, -60000000]);
+  if (promMulCancel[0].toString(10) !== "-3200000000000000" || promMulCancel[1].toString(10) !== "1600000000000000") {
+    failGate(4, "CLASS-10 regression: DFull.z2.mul auto-promotion mismatch");
+  }
+
+  // Verify DQF.exportAgentBrief() returns pure safe-integer metadata
+  const brief = DFull.exportAgentBrief();
+  assertPureIntegerTree(brief, "DFull.exportAgentBrief");
+  if (!brief || brief.verifyAllOk !== 1 || brief.ceilings53.bNorm53 !== 67108863) {
+    failGate(4, "DQF.exportAgentBrief() metadata check failed");
   }
 
   // Gate 4B: dqf.ui_q64_trig mountPreloadGauge without dcPair -> assertPureIntegerTree

@@ -338,10 +338,18 @@ function runSixClassPreventativeScan() {
       while ((mRe = reEntrantVerifyRe.exec(stripped)) !== null) {
         const ln = stripped.slice(0, mRe.index).split("\n").length;
         findings.push({
-          bugClass: "CLASS-04 [RE_ENTRANCY_VERIFY_LOOP]",
+          bugClass: "CLASS-07 [RE_ENTRANCY_VERIFY_LOOP]",
           file: rel,
           line: ln,
           detail: "Brick verify() calls inspectWiringTopology() without optRunVerify=false (recursive verify loop risk)."
+        });
+      }
+      if (/function\s+norm53\s*\([\s\S]{0,160}?guardSq53\s*\(/.test(stripped)) {
+        findings.push({
+          bugClass: "CLASS-10 [NORM53_B_LIMB_PARITY_LOSS]",
+          file: rel,
+          line: 1,
+          detail: "norm53 guards with CEIL_SQ53 (94,906,265) instead of CEIL_B_NORM53 (67,108,863), allowing 2*b^2 > 2^53 - 1 odd->even parity loss."
         });
       }
     }
