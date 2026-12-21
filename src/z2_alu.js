@@ -322,7 +322,12 @@
       doc: {
         summary: "Exact Z[sqrt(2)] quadratic-integer ALU, P0 wire-swap codec, cmpZ2 & L01 4-tap unity splitter.",
         in: "[2*k, b] even-a integer pair in Z[sqrt(2)]",
-        out: "[b, k] P0 /(0,1) reduced pair (decode -> *(0,1) [2*b, a])"
+        out: "[b, k] P0 /(0,1) reduced pair (decode -> *(0,1) [2*b, a])",
+        guards: [
+          "Keep |a|, |b| <= CEIL_SQ53 (94,906,265) in 53-bit paths or auto-promote via optional zint.uleb128.",
+          "Sanitize -0 via cleanZero and use floorDiv253 (never 32-bit >> 1 on >31-bit coordinates).",
+          "Preserve L01 4-tap unity conservation: [5858, 2426, 1005, 711] sums to 10,000 bps with 0 residue."
+        ]
       },
       datum: function () { return [0, 0]; },
       create: function (ports) {

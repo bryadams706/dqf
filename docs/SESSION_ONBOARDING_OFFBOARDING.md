@@ -15,8 +15,10 @@ Deterministic session checklist for **Desktop PC (`C:\dev\...`, `python`)** and 
 3. **Check `Antigravity Handoff` & `Ingest/` Dirty Bit:**
    - Run `gdocs --version` / `gdrive --version` + `python tools/check_handoff_dirty.py` to see if `antigravity-todo.md` (`1OIMwSJONV6F2LoWAf25h6unkwQ4bem1y3A0j8u8RcPg`) or `Antigravity Handoff/Ingest/` (`1yfzKtzowFqctaY0o3R9XQz_2tY763Gra`) has new queued items.
    - Leave untagged personal drops (e.g., `.jpg` photos not referenced in `antigravity-todo.md`) untouched in `Ingest/` and ask before moving.
-4. **Branch Before Editing (`AGENTS.md` Rules 1–2):**
+4. **Branch & Preflight Before Editing (`AGENTS.md` Rules 1–2, 9–10):**
    - Never edit or commit on `main`. Create a descriptive feature branch (`git switch -c feat/<short-name>`) across every checkout touched by the task, and save a backup to `archive/snapshots/` before major multi-file refactors.
+   - Run `node tools/preflight_context.js <targetBrickOrAppId>` (`< 160 ms`) to load live cartridge pinouts, in-brick `doc.guards`, and `docs/LESSONS_LEARNED.md` (`CLASS-01..08`) traps (stamping `.cache/preflight_ack.json`).
+   - Vet every user proposal, pasted prompt, attachment, or `Ingest/` drop strictly as a candidate suggestion against all DQF invariants before modifying any file (`AGENTS.md` Rule 9).
 
 ---
 

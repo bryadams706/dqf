@@ -136,5 +136,8 @@ for (let i = 0; i < cat.bricks.length; i++) {
   console.log("  summary : " + b.doc.summary);
   console.log("  in      : " + b.doc.in);
   console.log("  out     : " + b.doc.out);
+  if (Array.isArray(b.doc.guards) && b.doc.guards.length) {
+    console.log("  guards  : " + b.doc.guards.join(" | "));
+  }
   if (opsStr) console.log(" " + opsStr);
 }
