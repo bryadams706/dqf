@@ -490,20 +490,41 @@ async function verifySinglePage(cdp, htmlPath) {
         "if (fbkUp) fbkUp.click();" +
         "const fbkSealTxt = (document.querySelector('#widFeedbackMount [data-dqffbk-seal]') && document.querySelector('#widFeedbackMount [data-dqffbk-seal]').textContent) || '';" +
         "const fbkSealOk = fbkSealTxt.indexOf('FBK1') === 0 && fbkSealTxt !== sealBefore;" +
+        "const tab4 = document.querySelector('button.tab-btn[data-tab=\"socket\"]');" +
+        "if (tab4) tab4.click();" +
+        "const sockSel = document.getElementById('selSocketBrick');" +
+        "const sockCount = sockSel ? sockSel.options.length : 0;" +
+        "if (sockSel) { sockSel.value = 'dqf.distortion_cartridge'; sockSel.dispatchEvent(new Event('change')); }" +
+        "document.getElementById('btnSocketBitTest').click();" +
+        "const bitSweepTxt = (document.getElementById('socketResultPre') && document.getElementById('socketResultPre').textContent) || '';" +
+        "if (sockSel) { sockSel.value = 'dqf.l02_tape'; sockSel.dispatchEvent(new Event('change')); }" +
+        "document.getElementById('btnSocketFwd').click();" +
+        "document.getElementById('btnSocketRev').click();" +
+        "const revL02Txt = (document.getElementById('socketResultPre') && document.getElementById('socketResultPre').textContent) || '';" +
+        "if (sockSel) { sockSel.value = 'dqf.s20_damper'; sockSel.dispatchEvent(new Event('change')); }" +
+        "document.getElementById('btnSocketFwd').click();" +
+        "document.getElementById('btnSocketRev').click();" +
+        "const revS20Txt = (document.getElementById('socketResultPre') && document.getElementById('socketResultPre').textContent) || '';" +
+        "const probeUnit = document.getElementById('selProbeUnit');" +
+        "const probeStim = document.getElementById('selProbeStim');" +
+        "if (probeUnit && probeStim) { probeUnit.value = 'fx_limiter'; probeStim.value = 'twopeak_73'; }" +
+        "document.getElementById('btnProbeRender').click();" +
+        "const probeTxt = (document.getElementById('probeMetricsPre') && document.getElementById('probeMetricsPre').textContent) || '';" +
+        "const socketOk = sockCount >= 30 && bitSweepTxt.indexOf('Healed 32/32') >= 0 && revL02Txt.indexOf('ROUND-TRIP DECODE') >= 0 && revL02Txt.indexOf('17') >= 0 && revS20Txt.indexOf('ROUND-TRIP STEPREV') >= 0 && probeTxt.indexOf('maxConsecutiveRun = 0 (CLEAN') >= 0;" +
         "document.getElementById('btnResetTuner').click();" +
         "const resetCss = expPre.textContent || '';" +
         "return {" +
           "present: true," +
           "ok: !hasFloat && touchCss.indexOf('--chk-size:22px') >= 0 && resetCss.indexOf('--chk-size:18px') >= 0 && " +
               "faultTxt.indexOf('Fault') >= 0 && healTxt.indexOf('Clean') >= 0 && " +
-              "wideReadout.indexOf('nativeTitleLeaks=0') >= 0 && gripAnchoredOk && rightClampedOk && cardClosedOk && fbkSealOk," +
-          "reason: 'float=' + hasFloat + ',fault=' + faultTxt + ',heal=' + healTxt + ',l2=' + l2InViewOk + '(' + Math.round(l2Rect.top) + '..' + Math.round(l2Rect.bottom) + '/g=' + Math.round(lgRect.top) + '/vh=' + window.innerHeight + '),wide=' + widePosOk + ',spring=' + gripAnchoredOk + '/' + rightClampedOk + '/' + cardClosedOk + '/' + wideReadout + ',fbk=' + fbkSealTxt" +
+              "wideReadout.indexOf('nativeTitleLeaks=0') >= 0 && gripAnchoredOk && rightClampedOk && cardClosedOk && fbkSealOk && socketOk," +
+          "reason: 'float=' + hasFloat + ',fault=' + faultTxt + ',heal=' + healTxt + ',l2=' + l2InViewOk + '(' + Math.round(l2Rect.top) + '..' + Math.round(l2Rect.bottom) + '/g=' + Math.round(lgRect.top) + '/vh=' + window.innerHeight + '),wide=' + widePosOk + ',spring=' + gripAnchoredOk + '/' + rightClampedOk + '/' + cardClosedOk + '/' + wideReadout + ',fbk=' + fbkSealTxt + ',sock=' + sockCount + '/bit=' + bitSweepTxt.slice(0,40) + '/l02=' + revL02Txt.slice(0,40) + '/s20=' + revS20Txt.slice(0,40) + '/prb=' + probeTxt.slice(0,60)" +
         "};" +
       "})()"
     );
     if (uiLabCheck && uiLabCheck.present) {
       if (!uiLabCheck.ok) throw new Error("DQF UI Playground check failed (" + (uiLabCheck.reason || "DOM mismatch") + ")");
-      notes.push("Tuner=0Floats+ECC+SpringBench+FBK1+Datum");
+      notes.push("Tuner=0Floats+ECC+SpringBench+FBK1+SocketBench+Datum");
     }
 
     // DQF Music Lab 2.4 Genre Cartridge, Reversible Riff Dice, Galois Dual, 0xR5/0xD7 healers, 3-Mode Visualizer, Microtonal MIDI & Worker Song check

@@ -51,6 +51,12 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 
 ## Session Log
 
+### 2026-12-21 (Morning Pass 9) — Isolated SISO Cartridge Socket Bench (Tab 4 in `dqf_ui_playground.html`), `~19 ms` Single-Brick CLI Probe (`tools/probe_brick.js`) & `--only` Fast Dev Build
+- **Added 3-Tier Isolated Cartridge Rapid-Prototyping Workflow (`tools/probe_brick.js`, `tools/build_standalone.py`, `apps/ui_playground/*`):**
+  1. **Interactive Tab 4 "4. Socket" in `dqf_ui_playground.html` (and Unified `dqf_deck.html`):** Auto-populates all `32+` (`40` in Deck) SISO bricks live from `DQF.catalog()`, runs `encode ⇄ decode` and `stepFwd ⇄ stepRev` round-trips with `assertPureIntegerTree` validation and `32/32` (`48/48`) 1-bit `Chiral16`/`FermatECC16` fault sweeps, and includes an **Isolated DSP / Audio Signal Probe** (`SVT Bass 8x10`, `32x16 Block-Slope Limiter`, `V1B Lead DX1`, `4-Prime Seattle Room`, `Grand Piano`, `FM Rhodes`, `Cosine Pulse25`, `Modal Kick 505`, `Sine-Modal B20 Ride`, `@dqf/audio-sfx`) with zoomed ceiling scope, `maxPinnedRun` zero-clip counter, and 24-bit `.wav` export.
+  2. **`~19..87 ms` Single-Brick CLI Probe & Prototype Sandbox (`tools/probe_brick.js`):** Walks the minimal file/port dependency DAG in a headless VM (`node tools/probe_brick.js dqf.l02_tape --step "[17,12]"` in `19 ms`, `dqf.fx_rack --audio twopeak73` in `87 ms`, or `--sandbox scratch/new_brick.js` with automatic zero-float/SISO-seam audit + `.wav` dump) and accepts 1-arg `{ op, next }` SISO bundles in `dqf.l02_tape.stepRev`.
+  3. **Fast Single-App Rebuild Flag (`--only <target>` in `tools/build_standalone.py` & `tools/dqf_build_gate.js`):** Compiles, gates, and delta-syncs a single target `.html` deliverable in `~3–5 s` during rapid iteration.
+
 ### 2026-12-21 (Morning Pass 8) — `32x16` Block-Slope Lookahead Limiter, `96`-Sample Pre-Kick Duck Ramp & Zero-Clip `8x10` SVT Bass Overhaul
 - **Eliminated All Five SVT Bass Clipping, Step-Click & Double-Note Vectors (`src/music_lattice.js`, `src/audio_sfx.js`, `apps/music_lab/controller.js`):**
   1. **`32x16` Block-Slope Lookahead Envelope + Low-Crest Makeup Guard (`limitMasterBusInt24` & `limitStereoInt24`):** Replaced the monotonic sliding-minimum deque (which popped imminent peaks whenever a deeper peak entered up to `255` samples behind them) with a `512`-slot (`32x16`) block-slope envelope + `680`-sample (`35 Hz`) hold + `crestPermil < 1350` low-crest makeup guard, verified by a Two-Peak `73 Hz` (`135%`) + `+180`-sample (`210%`) anti-clipping test (`maxPinnedRun <= 2`).

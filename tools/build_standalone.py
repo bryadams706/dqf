@@ -330,9 +330,11 @@ def main(argv: List[str] | None = None) -> int:
     parser.add_argument("--template", type=str, default="", help="Optional single template path (repo-relative)")
     parser.add_argument("--out", type=str, default="", help="Optional output path (repo-relative)")
     parser.add_argument("--deck", action="store_true", help="Compile only unified multi-cartridge dqf_deck.html target(s)")
+    parser.add_argument("--only", type=str, default="", help="Fast single-app dev filter (e.g. --only ui_playground or --only music_lab)")
     parser.add_argument("--no-drive-sync", action="store_true", help="Skip automatic mobile/cloud Google Drive HTML sync")
     args = parser.parse_args(argv)
 
+    only_tok = args.only.strip().lower()
     if args.template and args.out:
         pairs = [(args.template, args.out)]
     elif args.deck:
@@ -345,6 +347,11 @@ def main(argv: List[str] | None = None) -> int:
         for tpl_rel, out_rel in OPTIONAL_LOCAL_TARGETS:
             if (REPO_ROOT / tpl_rel).exists():
                 pairs.append((tpl_rel, out_rel))
+        if only_tok:
+            pairs = [(t, o) for (t, o) in pairs if only_tok in t.lower() or only_tok in o.lower()]
+            if not pairs:
+                print(f"[DQF BUILD FAIL] No build target matched --only '{args.only}'.", file=sys.stderr)
+                return 1
     audit_files: List[pathlib.Path] = [pathlib.Path(__file__).resolve()]
     compiled_html_outputs: List[pathlib.Path] = []
 
@@ -387,7 +394,10 @@ def main(argv: List[str] | None = None) -> int:
     if not args.template:
         gate_script = REPO_ROOT / "tools" / "dqf_build_gate.js"
         if gate_script.is_file():
-            gate_proc = subprocess.run(["node", str(gate_script)], cwd=str(REPO_ROOT), check=False)
+            gate_cmd = ["node", str(gate_script)]
+            if only_tok:
+                gate_cmd.extend(["--only", only_tok])
+            gate_proc = subprocess.run(gate_cmd, cwd=str(REPO_ROOT), check=False)
             if gate_proc.returncode != 0:
                 print("[DQF BUILD ABORT] 5-Gate build verification failed; blocking Google Drive upload.", file=sys.stderr)
                 return gate_proc.returncode
@@ -399,7 +409,7 @@ def main(argv: List[str] | None = None) -> int:
         except Exception as exc:
             print(f"[DQF DRIVE SYNC] Skipped ({exc})", file=sys.stderr)
 
-    if not args.template and not args.deck:
+    if not args.template and not args.deck and not only_tok:
         try:
             import build_mobile_sdk  # noqa: E402
             build_mobile_sdk.build_and_sync_mobile_sdk(sync_drive=not args.no_drive_sync)

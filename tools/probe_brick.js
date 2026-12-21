@@ -1,0 +1,503 @@
+#!/usr/bin/env node
+/* ============================================================================
+ * tools/probe_brick.js — Fast (~150 ms) Isolated SISO Cartridge Probe & Sandbox
+ *
+ * Boots ONLY a target SISO brick (and its minimal transitive `requires` DAG) or
+ * an unintegrated prototype `--sandbox <file.js>` in a headless VM, verifies
+ * zero-float runtime trees (`assertPureIntegerTree`), tests round-trip codecs /
+ * steppers, and renders isolated DSP/Audio stimuli with clipped-sample telemetry
+ * and optional 24-bit stereo RIFF `.wav` export.
+ *
+ * Usage:
+ *   node tools/probe_brick.js                                  # list all bricks
+ *   node tools/probe_brick.js dqf.fx_rack                      # ~150ms verify+pinout
+ *   node tools/probe_brick.js dqf.l02_tape --step "[17,12]"    # stepFwd + stepRev
+ *   node tools/probe_brick.js wire.radix5_48 --encode "[24,17]"# encode + decode
+ *   node tools/probe_brick.js dqf.music_lattice --audio bass_svt --freq 734
+ *   node tools/probe_brick.js dqf.fx_rack --audio twopeak73 --wav scratch/lim.wav
+ *   node tools/probe_brick.js --sandbox scratch/my_brick.js    # audit+test prototype
+ *
+ * HARD DQF INVARIANTS:
+ *   FloatLiteral == 0, ContinuousMath == 0, BigInt == 0, ExternalDeps == 0.
+ * ============================================================================ */
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const childProcess = require("child_process");
+
+const REPO_ROOT = path.resolve(__dirname, "..");
+const T0_MS = Date.now();
+
+// Map each brick ID prefix/name to its defining `src/*.js` file for minimal ~150ms DAG loading
+const BRICK_TO_FILE = {
+  "host.storage": "host_bridge.js",
+  "host.clipboard": "host_bridge.js",
+  "host.file_io": "host_bridge.js",
+  "host.pcm_int24": "host_bridge.js",
+  "dqf.sfx_cartridge": "audio_sfx.js",
+  "dqf.ambient_loop": "audio_sfx.js",
+  "ui.lens": "ui_lens.js",
+  "z2.p0_quadrature": "z2_alu.js",
+  "z2.p6_pell_unit": "z2_alu.js",
+  "dqf.prng_weyl": "prng_weyl.js",
+  "zint.uleb128": "zint_wasm.js",
+  "dqf.nafrho": "nafrho.js",
+  "dqf.l02_tape": "l02_tape.js",
+  "dqf.lattice_cover": "lattice_cover.js",
+  "dqf.vec_expr": "vec_expr.js",
+  "dqf.s20_damper": "pll_stencil.js",
+  "wire.lz62": "lz62_bundle.js",
+  "wire.lz62_bundle": "lz62_bundle.js",
+  "dqf.kinematic_lexicon": "kinematic_lexicon.js",
+  "dqf.bare_prose": "bare_prose.js",
+  "dqf.domain_skin": "domain_skin.js",
+  "wire.radix5_48": "wire_ecc.js",
+  "dqf.wire_ecc": "wire_ecc.js",
+  "dqf.csv_cartridge": "csv_cartridge.js",
+  "dqf.problem_solver": "problem_solver.js",
+  "dqf.agent_turn": "agent_link.js",
+  "wire.agent_0xdb": "agent_link.js",
+  "dqf.dsp_filter": "music_lattice.js",
+  "dqf.distortion_cartridge": "music_lattice.js",
+  "dqf.fx_rack": "music_lattice.js",
+  "dqf.music_lattice": "music_lattice.js",
+  "dqf.genre_cartridge": "music_lattice.js",
+  "dqf.chord_progression": "music_lattice.js",
+  "dqf.orbital_song": "music_lattice.js",
+  "dqf.midi_ji": "music_lattice.js",
+  "dqf.riff_album": "music_lattice.js",
+  "dqf.prime_caliper": "prime_kernel.js",
+  "dqf.prime_prover": "prime_kernel.js",
+  "dqf.feedback_seal": "ui_studio.js",
+  "dqf.ui_q64_trig": "ui_studio.js"
+};
+
+// Minimal static dependency order per file so single-brick loads never parse unneeded 300KB modules
+const FILE_DEPS = {
+  "siso_bus.js": [],
+  "host_bridge.js": ["siso_bus.js"],
+  "ui_lens.js": ["siso_bus.js"],
+  "z2_alu.js": ["siso_bus.js"],
+  "prng_weyl.js": ["siso_bus.js"],
+  "zint_wasm.js": ["siso_bus.js"],
+  "nafrho.js": ["siso_bus.js", "z2_alu.js", "zint_wasm.js"],
+  "l02_tape.js": ["siso_bus.js", "z2_alu.js"],
+  "lattice_cover.js": ["siso_bus.js", "z2_alu.js", "l02_tape.js"],
+  "vec_expr.js": ["siso_bus.js", "z2_alu.js", "l02_tape.js"],
+  "pll_stencil.js": ["siso_bus.js", "z2_alu.js"],
+  "lz62_bundle.js": ["siso_bus.js"],
+  "kinematic_lexicon.js": ["siso_bus.js", "lz62_bundle.js"],
+  "bare_prose.js": ["siso_bus.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "kinematic_lexicon.js"],
+  "domain_skin.js": ["siso_bus.js", "kinematic_lexicon.js", "bare_prose.js"],
+  "wire_ecc.js": ["siso_bus.js", "z2_alu.js", "zint_wasm.js", "nafrho.js", "l02_tape.js", "lz62_bundle.js", "kinematic_lexicon.js", "bare_prose.js", "domain_skin.js"],
+  "csv_cartridge.js": ["siso_bus.js", "host_bridge.js", "wire_ecc.js"],
+  "problem_solver.js": ["siso_bus.js", "z2_alu.js", "l02_tape.js", "domain_skin.js", "wire_ecc.js"],
+  "agent_link.js": ["siso_bus.js", "z2_alu.js", "l02_tape.js", "pll_stencil.js", "kinematic_lexicon.js", "bare_prose.js", "domain_skin.js", "wire_ecc.js"],
+  "audio_sfx.js": ["siso_bus.js", "host_bridge.js", "prng_weyl.js"],
+  "music_lattice.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "wire_ecc.js"],
+  "prime_kernel.js": ["siso_bus.js", "z2_alu.js", "zint_wasm.js", "nafrho.js"],
+  "ui_studio.js": ["siso_bus.js", "host_bridge.js", "pll_stencil.js", "wire_ecc.js"]
+};
+
+const ALL_CORE_FILES = [
+  "siso_bus.js", "host_bridge.js", "audio_sfx.js", "ui_lens.js",
+  "z2_alu.js", "prng_weyl.js", "zint_wasm.js", "nafrho.js",
+  "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
+  "lz62_bundle.js", "kinematic_lexicon.js", "bare_prose.js", "domain_skin.js",
+  "wire_ecc.js", "csv_cartridge.js", "problem_solver.js", "agent_link.js",
+  "music_lattice.js", "prime_kernel.js", "ui_studio.js"
+];
+
+function assertPureIntegerTree(val, label, seenOpt, depthOpt) {
+  const depth = depthOpt || 0;
+  if (depth > 20) return;
+  if (typeof val === "number") {
+    if (Number.isNaN(val) || !Number.isInteger(val)) {
+      throw new Error("Runtime float/NaN leak at " + label + ": " + String(val));
+    }
+    return;
+  }
+  if (ArrayBuffer.isView(val)) {
+    if (val instanceof Float32Array || val instanceof Float64Array) {
+      throw new Error("Forbidden Float TypedArray at " + label);
+    }
+    return;
+  }
+  if (!val || typeof val !== "object") return;
+  const seen = seenOpt || [];
+  if (seen.indexOf(val) >= 0) return;
+  seen.push(val);
+  if (Array.isArray(val)) {
+    for (let i = 0; i < val.length; i++) {
+      assertPureIntegerTree(val[i], label + "[" + i + "]", seen, depth + 1);
+    }
+    return;
+  }
+  const keys = Object.keys(val);
+  for (let k = 0; k < keys.length; k++) {
+    const prop = keys[k];
+    if (typeof val[prop] !== "function") {
+      assertPureIntegerTree(val[prop], label + "." + prop, seen, depth + 1);
+    }
+  }
+}
+
+function makeHeadlessVm() {
+  const ctx = {
+    console: console,
+    Math: Math,
+    Date: Date,
+    JSON: JSON,
+    Object: Object,
+    Array: Array,
+    String: String,
+    Number: Number,
+    Boolean: Boolean,
+    RegExp: RegExp,
+    Error: Error,
+    RangeError: RangeError,
+    TypeError: TypeError,
+    ArrayBuffer: ArrayBuffer,
+    DataView: DataView,
+    Int8Array: Int8Array,
+    Uint8Array: Uint8Array,
+    Int16Array: Int16Array,
+    Uint16Array: Uint16Array,
+    Int32Array: Int32Array,
+    Uint32Array: Uint32Array,
+    Float32Array: Float32Array,
+    Float64Array: Float64Array,
+    WebAssembly: typeof WebAssembly !== "undefined" ? WebAssembly : undefined,
+    TextEncoder: typeof TextEncoder !== "undefined" ? TextEncoder : undefined,
+    TextDecoder: typeof TextDecoder !== "undefined" ? TextDecoder : undefined,
+    parseInt: parseInt,
+    isNaN: isNaN,
+    encodeURIComponent: encodeURIComponent,
+    decodeURIComponent: decodeURIComponent,
+    setTimeout: setTimeout,
+    clearTimeout: clearTimeout,
+    DQF: {}
+  };
+  ctx.globalThis = ctx;
+  ctx.self = ctx;
+  vm.createContext(ctx);
+  return ctx;
+}
+
+function collectRequiredFiles(fileList) {
+  const visited = Object.create(null);
+  const ordered = [];
+  function visit(fname) {
+    if (visited[fname]) return;
+    visited[fname] = 1;
+    const deps = FILE_DEPS[fname] || ["siso_bus.js"];
+    for (let i = 0; i < deps.length; i++) visit(deps[i]);
+    ordered.push(fname);
+  }
+  for (let i = 0; i < fileList.length; i++) visit(fileList[i]);
+  return ordered;
+}
+
+function parseArgs(argv) {
+  const out = {
+    brickId: "",
+    sandboxPath: "",
+    encodeJson: "",
+    decodeJson: "",
+    stepJson: "",
+    audioMode: "",
+    freqTenths: 734,
+    durMs: 420,
+    driveIdx: 5,
+    limiterMode: 2,
+    cueId: "wire_heal",
+    wavOut: "",
+    asJson: false,
+    listOnly: false
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--list") out.listOnly = true;
+    else if (a === "--json") out.asJson = true;
+    else if (a === "--sandbox" && argv[i + 1]) { out.sandboxPath = argv[++i]; }
+    else if (a === "--encode" && argv[i + 1]) { out.encodeJson = argv[++i]; }
+    else if (a === "--decode" && argv[i + 1]) { out.decodeJson = argv[++i]; }
+    else if (a === "--step" && argv[i + 1]) { out.stepJson = argv[++i]; }
+    else if (a === "--audio" && argv[i + 1]) { out.audioMode = argv[++i]; }
+    else if (a === "--freq" && argv[i + 1]) { out.freqTenths = parseInt(argv[++i], 10) || 734; }
+    else if (a === "--dur" && argv[i + 1]) { out.durMs = parseInt(argv[++i], 10) || 420; }
+    else if (a === "--drive" && argv[i + 1]) { out.driveIdx = parseInt(argv[++i], 10) || 5; }
+    else if (a === "--limiter" && argv[i + 1]) { out.limiterMode = parseInt(argv[++i], 10) || 2; }
+    else if (a === "--cue" && argv[i + 1]) { out.cueId = argv[++i]; }
+    else if (a === "--wav" && argv[i + 1]) { out.wavOut = argv[++i]; }
+    else if (a.indexOf("--") !== 0 && !out.brickId) { out.brickId = a; }
+  }
+  return out;
+}
+
+function measurePcmTelemetry(pcmL, pcmR, targetCeil) {
+  const n = pcmL.length;
+  let peak = 0;
+  let sumL = 0;
+  let pinnedTotal = 0;
+  let curRun = 0;
+  let maxPinnedRun = 0;
+  let maxStep = 0;
+  let blockMaxSum = 0;
+  let blockCnt = 0;
+
+  for (let i = 0; i < n; i++) {
+    const vL = pcmL[i];
+    const vR = pcmR ? pcmR[i] : vL;
+    const mag = Math.max(Math.abs(vL), Math.abs(vR));
+    if (mag > peak) peak = mag;
+    sumL += vL;
+    if (targetCeil > 0 && mag >= targetCeil) {
+      pinnedTotal++;
+      curRun++;
+      if (curRun > maxPinnedRun) maxPinnedRun = curRun;
+    } else {
+      curRun = 0;
+    }
+    if (i > 0) {
+      const st = Math.max(Math.abs(vL - pcmL[i - 1]), pcmR ? Math.abs(vR - pcmR[i - 1]) : 0);
+      if (st > maxStep) maxStep = st;
+    }
+  }
+  for (let b = 0; b < n; b += 512) {
+    const end = Math.min(n, b + 512);
+    let bp = 0;
+    for (let j = b; j < end; j++) {
+      const m = Math.max(Math.abs(pcmL[j]), pcmR ? Math.abs(pcmR[j]) : 0);
+      if (m > bp) bp = m;
+    }
+    if (bp > 16384) {
+      blockMaxSum += bp;
+      blockCnt++;
+    }
+  }
+  const meanBody = blockCnt > 0 ? Math.max(1, Math.trunc(blockMaxSum / blockCnt)) : Math.max(1, peak);
+  return {
+    frames: n,
+    peak: peak,
+    targetCeil: targetCeil,
+    pinnedTotal: pinnedTotal,
+    maxPinnedRun: maxPinnedRun,
+    dcMean: n > 0 ? Math.trunc(sumL / n) : 0,
+    maxSampleStep: maxStep,
+    crestPermil: peak > 0 ? Math.trunc((peak * 1000) / meanBody) : 0
+  };
+}
+
+function runAudioStimulus(D, opts) {
+  const M = D.bricks["dqf.music_lattice"] ? D.bricks["dqf.music_lattice"].ops : null;
+  const FX = D.bricks["dqf.fx_rack"] ? D.bricks["dqf.fx_rack"].ops : null;
+  const Dist = D.bricks["dqf.distortion_cartridge"] ? D.bricks["dqf.distortion_cartridge"].ops : null;
+  const Sfx = D.bricks["dqf.sfx_cartridge"] ? D.bricks["dqf.sfx_cartridge"].ops : null;
+  const Pcm = D.bricks["host.pcm_int24"] ? D.bricks["host.pcm_int24"].ops : null;
+
+  const mode = opts.audioMode;
+  const gainBps = 7800;
+  const targetCeil = Math.trunc((8388607 * gainBps) / 10000);
+  let pcmL = null;
+  let pcmR = null;
+  let label = mode;
+
+  if (mode === "sfx" || (!M && Sfx)) {
+    const rendered = Sfx.renderCueInt24({ cueId: opts.cueId, tonicIdx: 2, gainIdx: 6 });
+    pcmL = rendered.pcmL;
+    pcmR = rendered.pcmR;
+    label = "dqf.sfx_cartridge(" + opts.cueId + ")";
+  } else if (mode === "twopeak73" && M && FX) {
+    pcmL = new Int32Array(4096);
+    pcmR = new Int32Array(4096);
+    const subAmp = Math.trunc((targetCeil * 135) / 100);
+    const spikeAmp = Math.trunc((targetCeil * 210) / 100);
+    for (let s = 0; s < 4096; s++) {
+      const ph = Math.trunc((s * 73 * 16384) / 48000) & 16383;
+      let v = Math.trunc((M.sin16384(ph) * subAmp) / 1024);
+      if (s === 1659) v = spikeAmp;
+      pcmL[s] = v;
+      pcmR[s] = v;
+    }
+    FX.limitMasterBusInt24(pcmL, pcmR, gainBps, opts.limiterMode);
+    label = "dqf.fx_rack.limitMasterBusInt24(twopeak73, mode=" + opts.limiterMode + ")";
+  } else if (mode === "kick" || mode === "snare" || mode === "hat_c" || mode === "ride" || mode === "crash") {
+    const dr = M.synthDrumVoiceInt24(mode, gainBps);
+    pcmL = dr.pcmL;
+    pcmR = dr.pcmR;
+    label = "synthDrumVoiceInt24(" + mode + ")";
+  } else if (M) {
+    const dCode = Dist ? Dist.encodeDist13({ topology: 2, driveIdx: Math.max(0, Math.min(7, opts.driveIdx)), midFocus: 2, cabBody: 3, sustainComp: 2 }) : 7082;
+    const vRes = M.renderVoicesInt24([opts.freqTenths], opts.durMs, mode, gainBps, 0, { velQ10: 960, distCode: dCode });
+    pcmL = vRes.pcmL;
+    pcmR = vRes.pcmR;
+    label = "renderVoicesInt24(" + mode + ", freqTenths=" + opts.freqTenths + ", durMs=" + opts.durMs + ")";
+  } else {
+    throw new Error("Audio mode '" + mode + "' requires dqf.music_lattice or dqf.sfx_cartridge");
+  }
+
+  const metrics = measurePcmTelemetry(pcmL, pcmR, targetCeil);
+  if (opts.wavOut && Pcm) {
+    const outPath = path.resolve(REPO_ROOT, opts.wavOut);
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    const packed = Pcm.encodeWav24Bytes(pcmL, pcmR, 48000);
+    fs.writeFileSync(outPath, Buffer.from(packed.wavBytes));
+    metrics.wavFile = outPath;
+    metrics.wavBytes = packed.wavBytes.length;
+  }
+  return { label: label, telemetry: metrics };
+}
+
+function main() {
+  const opts = parseArgs(process.argv.slice(2));
+
+  if (opts.sandboxPath) {
+    const absSb = path.resolve(REPO_ROOT, opts.sandboxPath);
+    if (!fs.existsSync(absSb)) {
+      console.error("[DQF PROBE FAIL] Missing sandbox file: " + absSb);
+      process.exit(1);
+    }
+    const pyCmd = process.platform === "win32" ? "python" : "python3";
+    const aud = childProcess.spawnSync(
+      pyCmd,
+      [path.join(REPO_ROOT, "tools", "dqf_static_audit.py"), "--check-siso-seams", absSb],
+      { cwd: REPO_ROOT, encoding: "utf8" }
+    );
+    if (aud.status !== 0) {
+      console.error(aud.stdout || "");
+      console.error(aud.stderr || "[DQF PROBE FAIL] Static zero-float / SISO-seam audit rejected sandbox file.");
+      process.exit(1);
+    }
+  }
+
+  const ctx = makeHeadlessVm();
+  let filesToLoad = ALL_CORE_FILES;
+  if (opts.brickId && !opts.sandboxPath) {
+    const targetFile = BRICK_TO_FILE[opts.brickId];
+    if (targetFile) {
+      const seeds = [targetFile];
+      if (opts.audioMode && seeds.indexOf("host_bridge.js") < 0) seeds.unshift("host_bridge.js");
+      filesToLoad = collectRequiredFiles(seeds);
+    }
+  }
+
+  for (let i = 0; i < filesToLoad.length; i++) {
+    const fp = path.join(REPO_ROOT, "src", filesToLoad[i]);
+    if (fs.existsSync(fp)) {
+      vm.runInContext(fs.readFileSync(fp, "utf8"), ctx, { filename: filesToLoad[i] });
+    }
+  }
+
+  const preIds = ctx.DQF.brickOrder ? ctx.DQF.brickOrder.slice() : [];
+  if (opts.sandboxPath) {
+    const absSb = path.resolve(REPO_ROOT, opts.sandboxPath);
+    vm.runInContext(fs.readFileSync(absSb, "utf8"), ctx, { filename: path.basename(absSb) });
+    if (!opts.brickId && ctx.DQF.brickOrder.length > preIds.length) {
+      opts.brickId = ctx.DQF.brickOrder[ctx.DQF.brickOrder.length - 1];
+    }
+  }
+
+  const D = ctx.DQF;
+  if (opts.listOnly || (!opts.brickId && !opts.audioMode)) {
+    const cat = D.catalog();
+    if (opts.asJson) {
+      console.log(JSON.stringify(cat.bricks, null, 2));
+    } else {
+      console.log("[DQF SISO CARTRIDGE SOCKET CATALOG] (" + cat.bricks.length + " bricks)");
+      for (let i = 0; i < cat.bricks.length; i++) {
+        const b = cat.bricks[i];
+        console.log(
+          "  " + String(i + 1).padStart(2, "0") + ". " +
+          b.id.padEnd(26, " ") + " [" + b.kind.padEnd(7, " ") + "] " +
+          "reqs=" + (b.requires.length || 0) + " ops=" + (b.ops.length || 0) + " :: " + b.doc.summary
+        );
+      }
+    }
+    return;
+  }
+
+  const targetId = opts.brickId || (opts.audioMode === "sfx" ? "dqf.sfx_cartridge" : "dqf.music_lattice");
+  const brick = D.bricks[targetId];
+  if (!brick) {
+    console.error("[DQF PROBE FAIL] Unknown SISO brick '" + targetId + "'. Run with --list to see all IDs.");
+    process.exit(1);
+  }
+
+  const desc = D.describe(targetId);
+  const d0 = typeof brick.datum === "function" ? brick.datum() : [0, 0];
+  assertPureIntegerTree(d0, targetId + ".datum()");
+
+  const tVer0 = Date.now();
+  const verOk = Boolean(brick.verify());
+  const verMs = Date.now() - tVer0;
+  if (!verOk) {
+    console.error("[DQF PROBE FAIL] " + targetId + ".verify() returned false!");
+    process.exit(1);
+  }
+
+  const report = {
+    id: targetId,
+    kind: desc.kind,
+    loadedFiles: filesToLoad.length,
+    requires: desc.requires,
+    optional: desc.optional,
+    ops: desc.ops,
+    datum: d0,
+    verifyOk: verOk,
+    verifyMs: verMs,
+    doc: desc.doc
+  };
+
+  if (opts.encodeJson) {
+    const inp = JSON.parse(opts.encodeJson);
+    const enc = brick.encode(inp);
+    assertPureIntegerTree(enc, targetId + ".encode");
+    const dec = typeof brick.decode === "function" ? brick.decode(enc) : null;
+    if (dec !== null) assertPureIntegerTree(dec, targetId + ".decode");
+    report.encodeProbe = { input: inp, encoded: enc, decodedRoundTrip: dec };
+  }
+  if (opts.decodeJson) {
+    const inp = JSON.parse(opts.decodeJson);
+    const dec = brick.decode(inp);
+    assertPureIntegerTree(dec, targetId + ".decode");
+    report.decodeProbe = { input: inp, decoded: dec };
+  }
+  if (opts.stepJson) {
+    const inp = JSON.parse(opts.stepJson);
+    const fwd = brick.stepFwd(inp);
+    assertPureIntegerTree(fwd, targetId + ".stepFwd");
+    let rev = null;
+    if (typeof brick.stepRev === "function") {
+      rev = (fwd && typeof fwd === "object" && fwd.op !== undefined && fwd.next !== undefined && brick.stepRev.length >= 2)
+        ? brick.stepRev(fwd.op, fwd.next)
+        : brick.stepRev(fwd);
+    }
+    if (rev !== null) assertPureIntegerTree(rev, targetId + ".stepRev");
+    report.stepProbe = { input: inp, stepFwd: fwd, stepRev: rev };
+  }
+  if (opts.audioMode) {
+    report.audioProbe = runAudioStimulus(D, opts);
+  }
+
+  report.totalMs = Date.now() - T0_MS;
+  if (opts.asJson) {
+    console.log(JSON.stringify(report, null, 2));
+  } else {
+    console.log(
+      "[DQF PROBE PASS] " + report.id + " [" + report.kind + "] • " +
+      report.loadedFiles + " src file(s) • verify=" + report.verifyMs + " ms • total=" + report.totalMs + " ms"
+    );
+    console.log("  Summary : " + desc.doc.summary);
+    console.log("  Requires: " + (desc.requires.length ? desc.requires.join(", ") : "(none — root leaf)"));
+    console.log("  Ops     : " + (desc.ops.length ? desc.ops.join(", ") : "(codec/stepper only)"));
+    if (report.encodeProbe) console.log("  Encode  : " + JSON.stringify(report.encodeProbe));
+    if (report.decodeProbe) console.log("  Decode  : " + JSON.stringify(report.decodeProbe));
+    if (report.stepProbe) console.log("  Step    : " + JSON.stringify(report.stepProbe));
+    if (report.audioProbe) console.log("  Audio   : " + report.audioProbe.label + " -> " + JSON.stringify(report.audioProbe.telemetry));
+  }
+}
+
+main();
