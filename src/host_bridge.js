@@ -411,12 +411,19 @@
       var r = (rArr && rArr.length === n) ? rArr : lArr;
       var r65 = (sr + n) % 65537;
       var r257 = (sr ^ n) % 257;
-      var stride = Math.max(1, Math.trunc(n / 128));
+      var rawS = Math.max(1, Math.trunc(n / 131));
+      var stride = (rawS & 1) === 0 ? (rawS + 1) : rawS;
       for (var i = 0; i < n; i += stride) {
         var vL = (clampInt24(lArr[i]) + 8388608) >>> 0;
         var vR = (clampInt24(r[i]) + 8388608) >>> 0;
         r65 = (r65 * 131 + (vL & 65535) + ((vR & 255) << 8)) % 65537;
         r257 = (r257 * 131 + (vL >>> 16) + (vR & 255)) % 257;
+      }
+      if (n > 1) {
+        var fL = (clampInt24(lArr[n - 1]) + 8388608) >>> 0;
+        var fR = (clampInt24(r[n - 1]) + 8388608) >>> 0;
+        r65 = (r65 * 131 + (fL & 65535) + ((fR & 255) << 8)) % 65537;
+        r257 = (r257 * 131 + (fL >>> 16) + (fR & 255)) % 257;
       }
       return sr + ":" + n + ":" + r65 + ":" + r257;
     }
