@@ -703,6 +703,16 @@ async function verifySinglePage(cdp, htmlPath) {
         "extraInp.value = 'Sparkling Lemon Water';" +
         "document.getElementById('btnAddExtraGrocery').click();" +
         "const grocCount1 = document.querySelectorAll('#groceryAislesGrid input[type=\"checkbox\"]').length;" +
+        "document.getElementById('btnTogglePantryDrawer').click();" +
+        "const pantryPills = document.querySelectorAll('#pantryZonesBox button[data-pantryid]').length;" +
+        "document.getElementById('btnToggleHidePantry').click();" +
+        "const grocCountAfterHide = document.querySelectorAll('#groceryAislesGrid input[type=\"checkbox\"]').length;" +
+        "document.getElementById('btnToggleHidePantry').click();" +
+        "document.getElementById('btnTogglePantryDrawer').click();" +
+        "document.getElementById('tabBtnMeals').click();" +
+        "document.getElementById('btnLoadPantryWeek').click();" +
+        "const pantryWeekTitle = (document.getElementById('weekPlanGrid').textContent || '');" +
+        "const pantryOk = pantryPills === 48 && grocCountAfterHide < grocCount1 && pantryWeekTitle.indexOf('Brami Lupini Protein Pasta') >= 0;" +
         "document.getElementById('tabBtnWorkouts').click();" +
         "const clock0 = (document.getElementById('timerClockReadout').textContent || '');" +
         "document.getElementById('btnTimerPlus15').click();" +
@@ -725,14 +735,14 @@ async function verifySinglePage(cdp, htmlPath) {
         "document.getElementById('btnClearFeedback').click();" +
         "return {" +
           "present: true," +
-          "ok: clippedNav === 0 && hasLifesaver && badge0 !== badge1 && badge0 === badgeBack && grocCount0 >= 15 && grocCount1 === grocCount0 + 1 && clock0 !== clock1 && themeToggled && fbkOk," +
-          "reason: 'clip=' + clippedNav + ',life=' + hasLifesaver + ',menu=' + badge0 + '->' + badge1 + '->' + badgeBack + ',groc=' + grocCount0 + '->' + grocCount1 + ',clk=' + clock0 + '->' + clock1 + ',theme=' + themeToggled + ',fbk=' + fbkBadge" +
+          "ok: clippedNav === 0 && hasLifesaver && badge0 !== badge1 && badge0 === badgeBack && grocCount0 >= 15 && grocCount1 === grocCount0 + 1 && pantryOk && clock0 !== clock1 && themeToggled && fbkOk," +
+          "reason: 'clip=' + clippedNav + ',life=' + hasLifesaver + ',menu=' + badge0 + '->' + badge1 + '->' + badgeBack + ',groc=' + grocCount0 + '->' + grocCount1 + '/' + grocCountAfterHide + ',pantry=' + pantryOk + ',clk=' + clock0 + '->' + clock1 + ',theme=' + themeToggled + ',fbk=' + fbkBadge" +
         "};" +
       "})()"
     );
     if (nourishCheck && nourishCheck.present) {
       if (!nourishCheck.ok) throw new Error("Nourish & Move PWA check failed (" + (nourishCheck.reason || "DOM mismatch") + ")");
-      notes.push("NourishMove=Meals+UndoShuffle+Grocery+Timer+FBK1+390px");
+      notes.push("NourishMove=40Recipes+48PantryStock+Grocery+Timer+FBK1+390px");
     }
 
     // Desktop 1280x800 horizontal overflow & <= 48 px single-row command bar check
