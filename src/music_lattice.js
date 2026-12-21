@@ -1304,10 +1304,459 @@
       }
     }, install_music_lattice);
 
+    // ---- 0C. Brick Registration: dqf.cymbal_cartridge (12-Bit B20 Bronze Physical-Modal Crash & CY1 Self-Healing Patch) ----
+    var cymbalCartridgeBrick = DQF.defineBrick({
+      id: "dqf.cymbal_cartridge",
+      requires: ["dqf.prng_weyl", "dqf.dsp_filter"],
+      legacyAlias: "cymbalCartridge",
+      doc: {
+        summary: "Zero-float 12-mode Chladni B20 bronze physical-modal crash & chaotic energy-cascade cymbal cartridge with 1-bit self-healing CY1 patch hex.",
+        in: "12-bit cymbal code (12288..16383) or { alloyDiameter, bloomSwell, decayIdx, shimmerCut, turbulence, bellEdge }",
+        out: "48 kHz signed 24-bit stereo B20 crash PCM { pcmL, pcmR, peak } & 32-bit Chiral16 CY1 patch code"
+      },
+      datum: function () { return [0, 0]; },
+      create: function (ports) {
+        var prngPort = ports["dqf.prng_weyl"];
+        var prngOps = prngPort.ops;
+        var dspOps = ports["dqf.dsp_filter"].ops;
+
+        var ALLOY_SPECS_8 = [
+          { id: 0, label: "14in Fast Studio Thin Crash",         pitchScale: 1180, durMs: 980 },
+          { id: 1, label: "16in Seattle B20 Medium-Thin Crash",  pitchScale: 1024, durMs: 1380 },
+          { id: 2, label: "18in Arena B20 Rock Crash",           pitchScale: 890,  durMs: 1780 },
+          { id: 3, label: "20in Dark Hand-Hammered Crash-Ride",  pitchScale: 780,  durMs: 2150 },
+          { id: 4, label: "18in Trash China / Swish Pang",       pitchScale: 940,  durMs: 1460 },
+          { id: 5, label: "10in Quick B20 Splash",               pitchScale: 1440, durMs: 640 },
+          { id: 6, label: "19in Siamese Swell / Orchestra Crash",pitchScale: 830,  durMs: 2350 },
+          { id: 7, label: "16in Tight Choked Stack / FX Crash",  pitchScale: 1100, durMs: 520 }
+        ];
+
+        var CYMBAL_PRESETS_6 = [
+          { id: "seattle_b20_16",   title: "16in Seattle B20 Medium-Thin", alloyDiameter: 1, bloomSwell: 1, decayIdx: 1, shimmerCut: 1, turbulence: 1, bellEdge: 0 },
+          { id: "arena_rock_18",    title: "18in Arena B20 Rock Crash",    alloyDiameter: 2, bloomSwell: 1, decayIdx: 2, shimmerCut: 2, turbulence: 2, bellEdge: 1 },
+          { id: "dark_hammer_20",   title: "20in Dark Hand-Hammered",      alloyDiameter: 3, bloomSwell: 2, decayIdx: 2, shimmerCut: 0, turbulence: 1, bellEdge: 0 },
+          { id: "trash_china_18",   title: "18in Trash China / Pang",      alloyDiameter: 4, bloomSwell: 0, decayIdx: 1, shimmerCut: 3, turbulence: 3, bellEdge: 1 },
+          { id: "fast_splash_10",   title: "10in Quick B20 Splash",        alloyDiameter: 5, bloomSwell: 0, decayIdx: 0, shimmerCut: 2, turbulence: 1, bellEdge: 0 },
+          { id: "siamese_swell_19", title: "19in Siamese Orchestra Swell", alloyDiameter: 6, bloomSwell: 3, decayIdx: 3, shimmerCut: 1, turbulence: 2, bellEdge: 0 }
+        ];
+
+        var BOW_HZ_4 = [397, 541, 709, 887];
+        var MID_HZ_4 = [1193, 1637, 2213, 2879];
+        var HI_HZ_4  = [3671, 4933, 6577, 8713];
+        var BLOOM_RISE_TAU_4 = [384, 1056, 2112, 3744];
+        var DECAY_PCT_4 = [70, 100, 130, 160];
+
+        function clampInt(v, lo, hi) {
+          var n = Math.trunc(v);
+          return n < lo ? lo : (n > hi ? hi : n);
+        }
+
+        function encodeCymbal12(spec) {
+          var s = spec || {};
+          var alloy   = clampInt(s.alloyDiameter !== undefined ? s.alloyDiameter : 1, 0, 7);
+          var bloom   = clampInt(s.bloomSwell !== undefined ? s.bloomSwell : 1, 0, 3);
+          var decay   = clampInt(s.decayIdx !== undefined ? s.decayIdx : 1, 0, 3);
+          var shimmer = clampInt(s.shimmerCut !== undefined ? s.shimmerCut : 1, 0, 3);
+          var turb    = clampInt(s.turbulence !== undefined ? s.turbulence : 1, 0, 3);
+          var bell    = clampInt(s.bellEdge !== undefined ? s.bellEdge : 0, 0, 1);
+          return 12288 | alloy | (bloom << 3) | (decay << 5) | (shimmer << 7) | (turb << 9) | (bell << 11);
+        }
+
+        function decodeCymbal12(code) {
+          var w = Math.trunc(code);
+          if (w < 12288 || w >= 16384) {
+            throw new RangeError("dqf.cymbal_cartridge: invalid 12-bit CY1 code " + code + " (expected 12288..16383).");
+          }
+          return {
+            alloyDiameter: w & 7,
+            bloomSwell: (w >>> 3) & 3,
+            decayIdx: (w >>> 5) & 3,
+            shimmerCut: (w >>> 7) & 3,
+            turbulence: (w >>> 9) & 3,
+            bellEdge: (w >>> 11) & 1
+          };
+        }
+
+        function crc16Cy1(b0, b1) {
+          var crc = 65535;
+          var arr = [b0 & 255, b1 & 255];
+          for (var i = 0; i < 2; i++) {
+            crc ^= (arr[i] << 8);
+            for (var b = 0; b < 8; b++) {
+              crc = (crc & 32768) ? (((crc << 1) ^ 4129) & 65535) : ((crc << 1) & 65535);
+            }
+          }
+          return (crc ^ 32897) & 65535;
+        }
+
+        function packPatchHex(codeOrSpec) {
+          var w = typeof codeOrSpec === "number" ? Math.trunc(codeOrSpec) : encodeCymbal12(codeOrSpec);
+          decodeCymbal12(w);
+          var b0 = (w >>> 8) & 255;
+          var b1 = w & 255;
+          var tag = crc16Cy1(b0, b1);
+          var bytes = [b0, b1, (tag >>> 8) & 255, tag & 255];
+          var out = "CY1";
+          for (var i = 0; i < 4; i++) out += bytes[i].toString(16).toUpperCase().padStart(2, "0");
+          return out;
+        }
+
+        function unpackAndHealPatchHex(hexStr) {
+          var clean = String(hexStr || "").trim().replace(/^CY1/i, "").replace(/[^0-9A-Fa-f]/g, "");
+          if (clean.length !== 8) throw new Error("dqf.cymbal_cartridge: expected 8 hex digits after CY1.");
+          var buf = new Uint8Array(4);
+          for (var i = 0; i < 4; i++) buf[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+          function valid(b) {
+            var wChk = (b[0] << 8) | b[1];
+            if (wChk < 12288 || wChk >= 16384) return false;
+            return crc16Cy1(b[0], b[1]) === ((b[2] << 8) | b[3]);
+          }
+          var healedBit = -1;
+          if (!valid(buf)) {
+            for (var bit = 0; bit < 32; bit++) {
+              buf[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+              if (valid(buf)) { healedBit = bit; break; }
+              buf[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+            }
+            if (healedBit < 0) throw new Error("dqf.cymbal_cartridge: unrecoverable >1-bit CY1 fault.");
+          }
+          var wOk = (buf[0] << 8) | buf[1];
+          return { code: wOk, spec: decodeCymbal12(wOk), healedBit: healedBit, hex: packPatchHex(wOk) };
+        }
+
+        function getPresetById(id) {
+          for (var i = 0; i < CYMBAL_PRESETS_6.length; i++) {
+            if (CYMBAL_PRESETS_6[i].id === id) return CYMBAL_PRESETS_6[i];
+          }
+          return CYMBAL_PRESETS_6[0];
+        }
+
+        function deriveAccentCode12(baseCodeIn) {
+          var baseW = (typeof baseCodeIn === "number" && baseCodeIn >= 12288 && baseCodeIn < 16384)
+            ? Math.trunc(baseCodeIn)
+            : encodeCymbal12(CYMBAL_PRESETS_6[0]);
+          var d = decodeCymbal12(baseW);
+          var nextAlloy = d.alloyDiameter === 1 ? 2 : (d.alloyDiameter === 2 ? 1 : ((d.alloyDiameter + 1) & 7));
+          return encodeCymbal12({
+            alloyDiameter: nextAlloy,
+            bloomSwell: d.bloomSwell,
+            decayIdx: Math.min(3, d.decayIdx + 1),
+            shimmerCut: Math.min(3, d.shimmerCut + 1),
+            turbulence: Math.min(3, d.turbulence + 1),
+            bellEdge: d.bellEdge ^ 1
+          });
+        }
+
+        function renderCrashInt24(codeOrSpec, gainBpsIn) {
+          var code = typeof codeOrSpec === "number" ? Math.trunc(codeOrSpec) : encodeCymbal12(codeOrSpec);
+          var cfg = decodeCymbal12(code >= 12288 && code < 16384 ? code : encodeCymbal12(CYMBAL_PRESETS_6[0]));
+          var gBps = clampInt(gainBpsIn || 7800, 500, 9600);
+          var alloyMeta = ALLOY_SPECS_8[cfg.alloyDiameter] || ALLOY_SPECS_8[1];
+          var pitchScale = alloyMeta.pitchScale;
+          var durMs = clampInt(Math.trunc((alloyMeta.durMs * DECAY_PCT_4[cfg.decayIdx]) / 100), 420, 2600);
+          var nSamples = Math.trunc((SAMPLE_RATE * durMs) / 1000);
+          var pcmL = new Int32Array(nSamples);
+          var pcmR = new Int32Array(nSamples);
+
+          var inc24 = new Int32Array(12);
+          var ph24 = new Int32Array(12);
+          for (var m = 0; m < 12; m++) {
+            var baseHz = m < 4 ? BOW_HZ_4[m] : (m < 8 ? MID_HZ_4[m - 4] : HI_HZ_4[m - 8]);
+            var effHz = clampInt(Math.trunc((baseHz * pitchScale) / 1024), 120, 19400);
+            inc24[m] = Math.trunc((effHz * 16777216) / SAMPLE_RATE);
+            ph24[m] = ((prngOps.weyl2378(4161, m) * 6) & 16383) << 10;
+          }
+
+          // Q20 high-resolution physical envelopes (>> 6 -> Q14 [0..16384] so long 2350 ms tails never quantize to 0 early)
+          var envStick14 = 16384;
+          var stickMul14 = 16292;
+          var envFlexRise20 = 1048576;
+          var flexRiseTau = 320;
+          var envBow20 = 1048576;
+          var bowTau = Math.max(4200, Math.trunc((nSamples * 24) / 100));
+          var envSlow20 = 1048576;
+          var slowTau = Math.max(6800, Math.trunc((nSamples * 34) / 100));
+          var envRise20 = 1048576;
+          var riseTau = BLOOM_RISE_TAU_4[cfg.bloomSwell] || 1056;
+
+          var isChina = (cfg.alloyDiameter === 4);
+          var isStack = (cfg.alloyDiameter === 7);
+          if (isStack) {
+            bowTau = Math.max(2400, Math.trunc(bowTau / 2));
+            slowTau = Math.max(3200, Math.trunc(slowTau / 2));
+          }
+          var midGain10 = (cfg.bellEdge === 1 || isChina) ? 1280 : 860;
+          var turbDepth = 18 + cfg.turbulence * 15 + (isChina ? 16 : 0);
+          var airSvfFreq = 200 + cfg.shimmerCut * 64;
+          var airSvfQ = 380 - cfg.shimmerCut * 28;
+          var hiShelfMix10 = 620 + cfg.shimmerCut * 150;
+
+          // 2-stage prime-length Schroeder allpass diffusers (L: 149 & 389; R: 257 & 521, feedback g = 614 / 1024)
+          var apL1 = new Int32Array(149), apL2 = new Int32Array(389);
+          var apR1 = new Int32Array(257), apR2 = new Int32Array(521);
+          var pL1 = 0, pL2 = 0, pR1 = 0, pR2 = 0;
+          var svfL = { hp: 0, bp: 0, lp: 0 };
+          var svfR = { hp: 0, bp: 0, lp: 0 };
+          var dcAccL = 0, dcAccR = 0;
+          var rng = (1513922103 ^ (code * 2654435761)) >>> 0;
+          var prevWhite = 0, prevHp = 0;
+          var targetCeil = Math.trunc((INT24_MAX * gBps) / 10000);
+          var peak = 0;
+
+          for (var i = 0; i < nSamples; i++) {
+            var atk10 = i < 24 ? Math.trunc((i * 1024) / 24) : 1024;
+            var envSlow14 = envSlow20 >> 6;
+            var envRise14 = envRise20 >> 6;
+            var bloom10 = Math.max(0, (envSlow14 - envRise14) >> 4);
+            var flexOnset10 = Math.max(0, (1048576 - envFlexRise20) >> 10);
+            var envBow10 = ((envBow20 >> 10) * flexOnset10) >> 10;
+            var stickEnv10 = envStick14 >> 4;
+            var endFade10 = Math.min(1024, Math.trunc(((nSamples - i) * 1024) / 384));
+
+            rng = prngPort.stepFwd(rng);
+            var mixed = prngOps.mixU32(rng);
+            var whiteQ10 = (mixed & 2047) - 1024;
+            var hpQ10 = clampInt(whiteQ10 - prevWhite, -1024, 1024);
+            prevWhite = whiteQ10;
+            var airQ10 = clampInt(hpQ10 - prevHp, -1024, 1024);
+            prevHp = hpQ10;
+
+            // 1. 4 Bow / Flexural Low Modes ([397, 541, 709, 887] Hz scaled)
+            ph24[0] = (ph24[0] + inc24[0]) & 16777215;
+            ph24[1] = (ph24[1] + inc24[1]) & 16777215;
+            ph24[2] = (ph24[2] + inc24[2]) & 16777215;
+            ph24[3] = (ph24[3] + inc24[3]) & 16777215;
+            var bowRaw = (
+              sin16384((ph24[0] >>> 10) & 16383) * 310 +
+              sin16384((ph24[1] >>> 10) & 16383) * 275 +
+              sin16384((ph24[2] >>> 10) & 16383) * 235 +
+              sin16384((ph24[3] >>> 10) & 16383) * 204
+            ) >> 10;
+            var bowQ10 = (bowRaw * envBow10) >> 10;
+
+            // 2. 4 Bell / Cup Mid Modes ([1193, 1637, 2213, 2879] Hz, nonlinearly FM-modulated by bow flexure)
+            var midFm24 = bowQ10 * (turbDepth * 12);
+            ph24[4] = (ph24[4] + inc24[4] + midFm24) & 16777215;
+            ph24[5] = (ph24[5] + inc24[5] - midFm24) & 16777215;
+            ph24[6] = (ph24[6] + inc24[6] + (midFm24 >> 1)) & 16777215;
+            ph24[7] = (ph24[7] + inc24[7] - (midFm24 >> 1)) & 16777215;
+            var midRaw = (
+              sin16384((ph24[4] >>> 10) & 16383) * 300 +
+              sin16384((ph24[5] >>> 10) & 16383) * 270 +
+              sin16384((ph24[6] >>> 10) & 16383) * 240 +
+              sin16384((ph24[7] >>> 10) & 16383) * 214
+            ) >> 10;
+            var midEnv10 = (envBow10 * 440 + bloom10 * 584) >> 10;
+            var midQ10 = (((midRaw * midEnv10) >> 10) * midGain10) >> 10;
+
+            var plateSum = bowQ10 + midQ10;
+            if (isChina) {
+              // Gentle Chebyshev T2 + T3 upturned-lip pang fold for 18in Trash China
+              var xc = clampInt(plateSum, -1536, 1536);
+              var x2 = (xc * xc) >> 10;
+              var t2 = (x2 << 1) - 512;
+              var t3 = (((x2 << 2) - 3072) * xc) >> 11;
+              plateSum = ((plateSum * 620) >> 10) + ((t2 * 220 + t3 * 340) >> 10);
+              midQ10 = plateSum - bowQ10;
+            }
+
+            // 3. 4 Edge / Shimmer High Modes ([3671, 4933, 6577, 8713] Hz, chaotic bow+mid FM + crest burst gating)
+            var hiFm24 = plateSum * (turbDepth * 28);
+            ph24[8]  = (ph24[8]  + inc24[8]  + hiFm24) & 16777215;
+            ph24[9]  = (ph24[9]  + inc24[9]  - hiFm24) & 16777215;
+            ph24[10] = (ph24[10] + inc24[10] + (hiFm24 >> 1)) & 16777215;
+            ph24[11] = (ph24[11] + inc24[11] - (hiFm24 >> 1)) & 16777215;
+            var s8  = sin16384((ph24[8]  >>> 10) & 16383);
+            var s9  = sin16384((ph24[9]  >>> 10) & 16383);
+            var s10 = sin16384((ph24[10] >>> 10) & 16383);
+            var s11 = sin16384((ph24[11] >>> 10) & 16383);
+            var hiModalL = (s8 * 320 + s9 * 240 + s10 * 260 + s11 * 204) >> 10;
+            var hiModalR = (s8 * 230 + s9 * 330 + s10 * 204 + s11 * 260) >> 10;
+            var ringBurst = (((s8 * s9) >> 10) + ((s10 * s11) >> 10));
+
+            // Quadratic plate-excursion turbulence gate: erupts into realistic high-crest splashes when plate modes align!
+            var plateAbs = Math.abs(plateSum);
+            var crestGate10 = 220 + ((plateAbs * (620 + cfg.turbulence * 180)) >> 10) + (((plateAbs * plateAbs) >> 10) * (1 + cfg.turbulence));
+            var washMod10 = (640 + ((plateAbs * 620) >> 10));
+            var airBurstL = (((airQ10 * washMod10) >> 10) * 520 + hiModalL * 680 + ringBurst * 420) >> 10;
+            var airBurstR = ((((hpQ10 - airQ10) * washMod10) >> 10) * 480 + hiModalR * 680 - ringBurst * 420) >> 10;
+            var edgeInL = (((airBurstL * bloom10) >> 10) * crestGate10) >> 9;
+            var edgeInR = (((airBurstR * bloom10) >> 10) * crestGate10) >> 9;
+
+            // 4. 2-Stage Prime Schroeder Allpass Diffusers (L: 149 -> 389, R: 257 -> 521, g = 614 / 1024)
+            var dL1 = apL1[pL1];
+            var vL1 = clampInt(edgeInL + ((dL1 * 614) >> 10), -16384, 16384);
+            apL1[pL1] = vL1;
+            var uL1 = dL1 - ((vL1 * 614) >> 10);
+            pL1++; if (pL1 === 149) pL1 = 0;
+
+            var dL2 = apL2[pL2];
+            var vL2 = clampInt(uL1 + ((dL2 * 614) >> 10), -16384, 16384);
+            apL2[pL2] = vL2;
+            var diffL = dL2 - ((vL2 * 614) >> 10);
+            pL2++; if (pL2 === 389) pL2 = 0;
+
+            var dR1 = apR1[pR1];
+            var vR1 = clampInt(edgeInR + ((dR1 * 614) >> 10), -16384, 16384);
+            apR1[pR1] = vR1;
+            var uR1 = dR1 - ((vR1 * 614) >> 10);
+            pR1++; if (pR1 === 257) pR1 = 0;
+
+            var dR2 = apR2[pR2];
+            var vR2 = clampInt(uR1 + ((dR2 * 614) >> 10), -16384, 16384);
+            apR2[pR2] = vR2;
+            var diffR = dR2 - ((vR2 * 614) >> 10);
+            pR2++; if (pR2 === 521) pR2 = 0;
+
+            dspOps.stepSvfQ10(diffL, svfL, airSvfFreq, airSvfQ);
+            dspOps.stepSvfQ10(diffR, svfR, airSvfFreq, airSvfQ);
+            var edgeDiffL = ((svfL.bp * 460 + svfL.hp * hiShelfMix10) >> 10);
+            var edgeDiffR = ((svfR.bp * 460 + svfR.hp * hiShelfMix10) >> 10);
+            var stickQ10 = ((hpQ10 * 540 + midRaw * 320) >> 10);
+            stickQ10 = (stickQ10 * stickEnv10) >> 11;
+
+            // L01 Unity Sum: [5858, 2426, 1005, 711] / 10000 + Q18 DC Blocker + High-Headroom Soft Ceiling (knee > 1400 Q10)
+            var sumLQ10 = Math.trunc((edgeDiffL * 5858 + bowQ10 * 2426 + midQ10 * 1005 + stickQ10 * 711) / 10000);
+            var sumRQ10 = Math.trunc((edgeDiffR * 5858 - (bowQ10 * 1940) + midQ10 * 1005 + stickQ10 * 711) / 10000);
+            var dcL = dspOps.stepDcBlockQ18(sumLQ10, dcAccL);
+            var dcR = dspOps.stepDcBlockQ18(sumRQ10, dcAccR);
+            dcAccL = dcL[1];
+            dcAccR = dcR[1];
+            var acL = (((dcL[0] * atk10) >> 10) * endFade10) >> 10;
+            var acR = (((dcR[0] * atk10) >> 10) * endFade10) >> 10;
+
+            var absL = Math.abs(acL);
+            if (absL > 1800) {
+              var exL = absL - 1800;
+              var cL = 1800 + Math.trunc((exL * 1400) / (1400 + exL));
+              acL = acL < 0 ? -cL : cL;
+            }
+            var absR = Math.abs(acR);
+            if (absR > 1800) {
+              var exR = absR - 1800;
+              var cR = 1800 + Math.trunc((exR * 1400) / (1400 + exR));
+              acR = acR < 0 ? -cR : cR;
+            }
+
+            var outL = clampInt(Math.trunc((acL * targetCeil) / 2850), -targetCeil, targetCeil);
+            var outR = clampInt(Math.trunc((acR * targetCeil) / 2850), -targetCeil, targetCeil);
+            pcmL[i] = outL;
+            pcmR[i] = outR;
+            var mag = Math.max(Math.abs(outL), Math.abs(outR));
+            if (mag > peak) peak = mag;
+
+            envStick14 = (envStick14 * stickMul14) >> 14;
+            if (envFlexRise20 > 0) envFlexRise20 -= Math.max(1, Math.trunc(envFlexRise20 / flexRiseTau));
+            if (envRise20 > 0) envRise20 -= Math.max(1, Math.trunc(envRise20 / riseTau));
+            if (envBow20 > 0) envBow20 -= Math.max(1, Math.trunc(envBow20 / bowTau));
+            if (envSlow20 > 0) envSlow20 -= Math.max(1, Math.trunc(envSlow20 / slowTau));
+          }
+
+          // Normalize softly into [42%..96%] of targetCeil if gentle preset sat below 2.4M while preserving crest ratio 100%!
+          var minFloorPeak = Math.min(targetCeil, 2400000);
+          if (peak > 0 && peak < minFloorPeak) {
+            var boostNum = Math.min(targetCeil, 4800000);
+            var newPeak = 0;
+            for (var n = 0; n < nSamples; n++) {
+              pcmL[n] = clampInt(Math.trunc((pcmL[n] * boostNum) / peak), -targetCeil, targetCeil);
+              pcmR[n] = clampInt(Math.trunc((pcmR[n] * boostNum) / peak), -targetCeil, targetCeil);
+              var mn = Math.max(Math.abs(pcmL[n]), Math.abs(pcmR[n]));
+              if (mn > newPeak) newPeak = mn;
+            }
+            peak = newPeak;
+          }
+          return { pcmL: pcmL, pcmR: pcmR, peak: cleanZero(peak) };
+        }
+
+        return {
+          encode: encodeCymbal12,
+          decode: decodeCymbal12,
+          ops: {
+            ALLOY_SPECS_8: ALLOY_SPECS_8,
+            CYMBAL_PRESETS_6: CYMBAL_PRESETS_6,
+            getPresetById: getPresetById,
+            encodeCymbal12: encodeCymbal12,
+            decodeCymbal12: decodeCymbal12,
+            packPatchHex: packPatchHex,
+            unpackAndHealPatchHex: unpackAndHealPatchHex,
+            deriveAccentCode12: deriveAccentCode12,
+            renderCrashInt24: renderCrashInt24
+          },
+          verify: function () {
+            var total = 0;
+            for (var al = 0; al < 8; al++) {
+              for (var bl = 0; bl < 4; bl++) {
+                for (var dc = 0; dc < 4; dc++) {
+                  for (var sh = 0; sh < 4; sh++) {
+                    for (var tb = 0; tb < 4; tb++) {
+                      for (var be = 0; be < 2; be++) {
+                        var c = encodeCymbal12({
+                          alloyDiameter: al,
+                          bloomSwell: bl,
+                          decayIdx: dc,
+                          shimmerCut: sh,
+                          turbulence: tb,
+                          bellEdge: be
+                        });
+                        if (c < 12288 || c >= 16384) return false;
+                        var u = decodeCymbal12(c);
+                        if (u.alloyDiameter !== al || u.bloomSwell !== bl || u.decayIdx !== dc || u.shimmerCut !== sh || u.turbulence !== tb || u.bellEdge !== be) {
+                          return false;
+                        }
+                        total++;
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            if (total !== 4096) return false;
+
+            var cyHex = packPatchHex(CYMBAL_PRESETS_6[0]);
+            var raw = new Uint8Array(4);
+            for (var bi = 0; bi < 4; bi++) raw[bi] = parseInt(cyHex.slice(3 + bi * 2, 5 + bi * 2), 16);
+            for (var bit = 0; bit < 32; bit++) {
+              var mut = new Uint8Array(raw);
+              mut[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+              var bad = "CY1";
+              for (var h = 0; h < 4; h++) bad += mut[h].toString(16).toUpperCase().padStart(2, "0");
+              var healed = unpackAndHealPatchHex(bad);
+              if (healed.healedBit !== bit || healed.hex !== cyHex) return false;
+            }
+
+            var testIds = ["seattle_b20_16", "trash_china_18"];
+            for (var ti = 0; ti < testIds.length; ti++) {
+              var pr = getPresetById(testIds[ti]);
+              var res = renderCrashInt24(pr, 8400);
+              if (res.pcmL[0] !== 0 || res.pcmR[0] !== 0) return false;
+              if (res.peak <= 2000000 || res.peak >= INT24_MAX) return false;
+              var sumOnset = 0;
+              for (var i0 = 0; i0 < 240; i0++) sumOnset += Math.abs(res.pcmL[i0]);
+              var meanOnset = Math.trunc(sumOnset / 240);
+              var sumBloom = 0;
+              for (var ib = 960; ib < 2400; ib++) sumBloom += Math.abs(res.pcmL[ib]);
+              var meanBloom = Math.trunc(sumBloom / 1440);
+              if (meanBloom <= meanOnset) return false;
+              var win500 = Math.min(24000, res.pcmL.length);
+              var sum500 = 0, diffSum = 0;
+              for (var k = 0; k < win500; k++) {
+                sum500 += Math.max(Math.abs(res.pcmL[k]), Math.abs(res.pcmR[k]));
+                diffSum += Math.abs(res.pcmL[k] - res.pcmR[k]);
+              }
+              var mean500 = Math.max(1, Math.trunc(sum500 / win500));
+              if (res.peak < 4 * mean500) return false;
+              if (diffSum <= 0) return false;
+            }
+            return true;
+          }
+        };
+      }
+    }, install_music_lattice);
+
     // ---- 1. Brick Registration: dqf.music_lattice ----
     var musicLatticeBrick = DQF.defineBrick({
       id: "dqf.music_lattice",
-      requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge"],
+      requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.cymbal_cartridge"],
       optional: ["dqf.kinematic_lexicon", "wire.radix5_48"],
       legacyAlias: "music",
       doc: {
@@ -1324,6 +1773,7 @@
         var s20Ops = ports["dqf.s20_damper"].ops;
         var dspOps = ports["dqf.dsp_filter"].ops;
         var distOps = ports["dqf.distortion_cartridge"].ops;
+        var cymOps = ports["dqf.cymbal_cartridge"].ops;
 
         function encodeOrbit53(aIn, bIn) {
           var a = Math.trunc(aIn), b = Math.trunc(bIn);
@@ -2078,15 +2528,21 @@
         // Deterministic Zero-Float 9-Piece Studio Drum 505 Kit (B20 Bronze Cymbals + 24-Bit Phase Kick/Snare/Toms + Shell-Modulated Snare Wires + 15ms ASR Hat)
         // High-band coprime B20 bronze modal increments: [3185, 4257, 5505, 6976, 8522, 10304] Hz at 48 kHz
         var METAL_INC_6 = [1087, 1453, 1879, 2381, 2909, 3517];
-        function synthDrumVoiceInt24(kind, gainBps) {
+        function synthDrumVoiceInt24(kind, gainBps, optCymbalCode) {
           var gBps = Math.trunc(gainBps || 7800);
-          var durMs = kind === "crash" ? 760
-            : (kind === "ride" ? 560
+          if (kind === "crash" || kind === "crash_accent") {
+            var baseCyCode = (typeof optCymbalCode === "number" && optCymbalCode >= 12288 && optCymbalCode < 16384)
+              ? Math.trunc(optCymbalCode)
+              : 12969;
+            var effCyCode = kind === "crash_accent" ? cymOps.deriveAccentCode12(baseCyCode) : baseCyCode;
+            return cymOps.renderCrashInt24(effCyCode, gBps);
+          }
+          var durMs = kind === "ride" ? 560
             : (kind === "hat_o" ? 260
             : (kind === "snare" ? 185
             : (kind === "kick" ? 155
             : (kind === "hat_c" ? 72
-            : (kind === "ghost" ? 64 : 165))))));
+            : (kind === "ghost" ? 64 : 165)))));
           var nSamples = Math.trunc((SAMPLE_RATE * durMs) / 1000);
           var pcmL = new Int32Array(nSamples);
           var pcmR = new Int32Array(nSamples);
@@ -3722,7 +4178,7 @@
 
     var orbitalSongBrick = DQF.defineBrick({
       id: "dqf.orbital_song",
-      requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.fx_rack", "dqf.music_lattice", "dqf.chord_progression", "dqf.genre_cartridge"],
+      requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.fx_rack", "dqf.cymbal_cartridge", "dqf.music_lattice", "dqf.chord_progression", "dqf.genre_cartridge"],
       legacyAlias: "orbitalSong",
       doc: {
         summary: "Macro-Orbit whole-bar-quantized 8-archetype song form & 4-movement orbital JI song compiler.",
@@ -3735,6 +4191,7 @@
         var prngOps = ports["dqf.prng_weyl"].ops;
         var dspOps = ports["dqf.dsp_filter"].ops;
         var distOps = ports["dqf.distortion_cartridge"].ops;
+        var cymOps = ports["dqf.cymbal_cartridge"].ops;
         var mOps = ports["dqf.music_lattice"].ops;
         var progOps = ports["dqf.chord_progression"].ops;
         var genreOps = ports["dqf.genre_cartridge"].ops;
@@ -4664,6 +5121,9 @@
           var rigLocked = Boolean(o.rigLocked);
           var distCode = Math.trunc(o.distCode || 7082);
           var fxCode = Math.trunc(o.fxCode || 9013);
+          var cymbalCode = (typeof o.cymbalCode === "number" && o.cymbalCode >= 12288 && o.cymbalCode < 16384)
+            ? Math.trunc(o.cymbalCode)
+            : 12969;
           var fxCfg = fxOps.decodeFx12(fxCode >= 8192 && fxCode < 10240 ? fxCode : 9013);
           var alwaysDistLead = Boolean(o.alwaysDistLead);
           var pocketMask8Opt = Math.trunc(o.pocketMask8 || 181) & 255;
@@ -4727,10 +5187,11 @@
           }
 
           function getCachedDrum(kind) {
-            if (!drumCache[kind]) {
-              drumCache[kind] = mOps.synthDrumVoiceInt24(kind, 8600);
+            var dKey = (kind === "crash" || kind === "crash_accent") ? (kind + ":" + cymbalCode) : kind;
+            if (!drumCache[dKey]) {
+              drumCache[dKey] = mOps.synthDrumVoiceInt24(kind, 8600, cymbalCode);
             }
-            return drumCache[kind];
+            return drumCache[dKey];
           }
 
           function resolveSectionAmpWave(isLoud, isPalm) {
@@ -4805,7 +5266,7 @@
 
           function mixDrumWithChoke(kind, startSample, gainPct) {
             if (kind === "kick") kickStarts.push(startSample);
-            var isCym = (kind === "hat_c" || kind === "hat_o" || kind === "ride" || kind === "crash");
+            var isCym = (kind === "hat_c" || kind === "hat_o" || kind === "ride" || kind === "crash" || kind === "crash_accent");
             var rawPct = isCym ? cymGain(gainPct) : gainPct;
             var effPct = Math.max(4, Math.min(98, Math.trunc((rawPct * drumMixPct) / 100)));
             var seg = getCachedDrum(kind);
@@ -4999,7 +5460,7 @@
                 mixKeysSegment(finSeg, startS, 64);
               }
               if (playDrum) {
-                mixDrumWithChoke("crash", startS, 68);
+                mixDrumWithChoke("crash_accent", startS, 68);
                 mixDrumWithChoke("kick", startS, 62);
               }
               continue;
@@ -5217,7 +5678,8 @@
                 var isSecEntry = (dp === actPh.startPulse && (actPh.idx === 1 || !plan.phrases[actPh.idx - 2] || plan.phrases[actPh.idx - 2].secKind !== actPh.secKind));
                 var hasCrashHere = Boolean(isSecEntry && (isLoudD || actPh.secKind === "prechorus"));
                 if (hasCrashHere) {
-                  mixDrumWithChoke("crash", dSample, isLoudD ? 58 : 44);
+                  var useAccentCrash = (actPh.secKind === "chorus2" || actPh.secKind === "chorus3" || actPh.secKind === "bridge" || actPh.secKind === "climax");
+                  mixDrumWithChoke(useAccentCrash ? "crash_accent" : "crash", dSample, isLoudD ? 58 : 44);
                 }
 
                 // Synthwave / Electronic build_drop Snare-Riser Roll on final bar of prechorus (mask 11) before Drop slam!

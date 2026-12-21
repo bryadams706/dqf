@@ -657,6 +657,11 @@ async function verifySinglePage(cdp, htmlPath) {
         "const tileSel = document.getElementById('selClaveTileRatio');" +
         "if (tileSel) { tileSel.value = '5:2'; tileSel.dispatchEvent(new Event('change')); }" +
         "const tileOk = Boolean(tileSel) && ((document.getElementById('claveSummaryBadge') && document.getElementById('claveSummaryBadge').textContent) || '').indexOf('5:2') >= 0;" +
+        "const cymBrickOk = Boolean(window.DQF && window.DQF.bricks && window.DQF.bricks['dqf.cymbal_cartridge'] && window.DQF.bricks['dqf.cymbal_cartridge'].verify());" +
+        "const cyInp = document.getElementById('inpCymbalPatchHex');" +
+        "const cyOrig = cyInp ? cyInp.value : '';" +
+        "if (cyInp && cyOrig.length === 11) { const cFlip = (parseInt(cyOrig.slice(3, 5), 16) ^ 2).toString(16).toUpperCase().padStart(2, '0'); cyInp.value = 'CY1' + cFlip + cyOrig.slice(5); document.getElementById('btnLoadCymbalPatch').click(); }" +
+        "const cyHealedOk = Boolean(cymBrickOk && cyInp && cyOrig.indexOf('CY1') === 0 && cyInp.value === cyOrig && (document.getElementById('glbVoiceLabel').textContent || '').indexOf('B20 Crash CY1') >= 0);" +
         "const beatCells = document.querySelectorAll('#beatKitMatrix button.beat-cell').length;" +
         "const themeBtn = document.getElementById('btnToggleThemeQuick');" +
         "const wasPaper = document.body.classList.contains('theme-paper');" +
@@ -666,12 +671,12 @@ async function verifySinglePage(cdp, htmlPath) {
         "document.getElementById('btnStopAll').click();" +
         "return {" +
           "present: true," +
-          "ok: tonicOptCnt === 17 && songCardCnt === 16 && distBrickOk && dxHealedOk && fxBrickOk && fxHealedOk && canonOk && tileOk && songDiceOk && progLockOk && long5mOk && formSelOk && freshPlayOk && " +
+          "ok: tonicOptCnt === 17 && songCardCnt === 16 && distBrickOk && dxHealedOk && fxBrickOk && fxHealedOk && cyHealedOk && canonOk && tileOk && songDiceOk && progLockOk && long5mOk && formSelOk && freshPlayOk && " +
               "beforeRat.indexOf('3 : 2') >= 0 && afterRat.indexOf('4 : 3 (U)') >= 0 && " +
               "faultBadge.indexOf('FAULT') >= 0 && healBadge.indexOf('VALID') >= 0 && " +
               "z12NoAlpha && diceOk && beatCells === 64 && progPillCount >= 2 && progSummaryOk && songBadge.indexOf('Synthesized in') >= 0 && songZ12Ok && " +
               "radarChipCnt >= 2 && d7FaultTxt.indexOf('FAULT') >= 0 && d7CleanTxt.indexOf('CLEAN') >= 0 && midiOk && genreBrickOk && dspBrickOk && hasSvtOpt && themeToggled," +
-          "reason: 'keys=' + tonicOptCnt + ',cards=' + songCardCnt + ',dist=' + distBrickOk + '/' + dxHealedOk + ',fx=' + fxBrickOk + '/' + fxHealedOk + ',canon=' + canonOk + ',tile=' + tileOk + ',sDice=' + songDiceOk + ',pLock=' + progLockOk + ',5m=' + long5mOk + '(' + stats5m + '/rows=' + domRows5m + '),form=' + formSelOk + ',fresh=' + freshPlayOk + ',rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',dice=' + diceOk + ',beat=' + beatCells + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok + ',radar=' + radarChipCnt + ',d7=' + d7FaultTxt + '->' + d7CleanTxt + ',midi=' + midiOk + ',genre=' + genreBrickOk + ',dsp=' + dspBrickOk + ',svt=' + hasSvtOpt + ',theme=' + themeToggled" +
+          "reason: 'keys=' + tonicOptCnt + ',cards=' + songCardCnt + ',dist=' + distBrickOk + '/' + dxHealedOk + ',fx=' + fxBrickOk + '/' + fxHealedOk + ',cy=' + cyHealedOk + ',canon=' + canonOk + ',tile=' + tileOk + ',sDice=' + songDiceOk + ',pLock=' + progLockOk + ',5m=' + long5mOk + '(' + stats5m + '/rows=' + domRows5m + '),form=' + formSelOk + ',fresh=' + freshPlayOk + ',rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',dice=' + diceOk + ',beat=' + beatCells + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok + ',radar=' + radarChipCnt + ',d7=' + d7FaultTxt + '->' + d7CleanTxt + ',midi=' + midiOk + ',genre=' + genreBrickOk + ',dsp=' + dspBrickOk + ',svt=' + hasSvtOpt + ',theme=' + themeToggled" +
         "};" +
       "})()"
     );

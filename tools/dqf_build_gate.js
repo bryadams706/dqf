@@ -483,9 +483,22 @@ function runGate3And4HeadlessFuzz() {
     failGate(4, "mountPreloadGauge.update missing integer dcPair");
   }
 
-  // Gate 4C: 16-Mode 4-Voice Max-Velocity (velQ10: 1024, gainBps: 9200) Peak & Polarity-Wrap Sweep
+  // Gate 4C: 16-Mode 4-Voice Max-Velocity (velQ10: 1024, gainBps: 9200) + B20 Crash Cymbal CY1 Sweep
   const M = DFull.bricks["dqf.music_lattice"].ops;
   const Dist = DFull.bricks["dqf.distortion_cartridge"].ops;
+  const Cym = DFull.bricks["dqf.cymbal_cartridge"].ops;
+  const cyPreIds = ["seattle_b20_16", "trash_china_18"];
+  for (let cp = 0; cp < cyPreIds.length; cp++) {
+    const cMeta = Cym.getPresetById(cyPreIds[cp]);
+    const cHex = Cym.packPatchHex(cMeta);
+    const cUnp = Cym.unpackAndHealPatchHex(cHex);
+    assertPureIntegerTree(cUnp, "cymbal.unpack(" + cyPreIds[cp] + ")");
+    const cRes = Cym.renderCrashInt24(cMeta, 8400);
+    assertPureIntegerTree(cRes, "cymbal.renderCrashInt24(" + cyPreIds[cp] + ")");
+    if (cRes.pcmL[0] !== 0 || cRes.pcmR[0] !== 0 || cRes.peak <= 2000000 || cRes.peak >= 8388607) {
+      failGate(4, "B20 cymbal onset/peak check failed for " + cyPreIds[cp] + ": peak=" + cRes.peak);
+    }
+  }
   const hiDist = Dist.encodeDist13({ topology: 4, driveIdx: 7, midFocus: 2, cabBody: 3, sustainComp: 3 });
   const waveModes16 = [
     "s20", "piano_grand", "ep_rhodes", "dqf_dist", "fuzz", "wall_fuzz",
