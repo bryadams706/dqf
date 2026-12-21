@@ -169,10 +169,10 @@ def main(argv: List[str] | None = None) -> int:
     else:
         audit_targets = default_audit_targets()
 
-    # Gear 1: Static CORE+UI STRICT + CSS Float + DOM-ID Audit
+    # Gear 1: Static CORE+UI STRICT + CSS Float + DOM-ID + SISO-Seams Audit
     rc = run_step(
-        "Gear 1 (Static CORE+UI STRICT + CSS + DOM-ID Gate)",
-        [sys.executable, str(REPO_ROOT / "tools" / "dqf_static_audit.py"), "--check-css-dom", *audit_targets],
+        "Gear 1 (Static CORE+UI STRICT + CSS + DOM-ID + SISO-Seams Gate)",
+        [sys.executable, str(REPO_ROOT / "tools" / "dqf_static_audit.py"), "--check-css-dom", "--check-siso-seams", *audit_targets],
     )
     if rc != 0:
         return rc
