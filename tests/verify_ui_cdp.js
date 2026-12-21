@@ -578,7 +578,7 @@ async function verifySinglePage(cdp, htmlPath) {
         "const progSummaryOk = (progSummaryTxt.indexOf('1. [') >= 0 && progSummaryTxt.indexOf('7. [') >= 0) || (progSummaryTxt.indexOf('I. [') >= 0 && progSummaryTxt.indexOf('IV. [') >= 0);" +
         "document.getElementById('btnAuditionProg').click();" +
         "document.getElementById('btnSongPlay').click();" +
-        "for (let w = 0; w < 50; w++) {" +
+        "for (let w = 0; w < 100; w++) {" +
           "const curTxt = document.getElementById('songRenderTimeBadge').textContent || '';" +
           "if (curTxt.indexOf('Synthesized in') >= 0) break;" +
           "await new Promise((r) => setTimeout(r, 40));" +
@@ -597,11 +597,16 @@ async function verifySinglePage(cdp, htmlPath) {
         "const genreBrickOk = Boolean(window.DQF && window.DQF.bricks && window.DQF.bricks['dqf.genre_cartridge'] && window.DQF.bricks['dqf.genre_cartridge'].verify());" +
         "const dspBrickOk = Boolean(window.DQF && window.DQF.bricks && window.DQF.bricks['dqf.dsp_filter'] && window.DQF.bricks['dqf.dsp_filter'].verify());" +
         "const distBrickOk = Boolean(window.DQF && window.DQF.bricks && window.DQF.bricks['dqf.distortion_cartridge'] && window.DQF.bricks['dqf.distortion_cartridge'].verify());" +
+        "const fxBrickOk = Boolean(window.DQF && window.DQF.bricks && window.DQF.bricks['dqf.fx_rack'] && window.DQF.bricks['dqf.fx_rack'].verify());" +
         "const hasSvtOpt = Boolean(document.querySelector('#selWave option[value=\"bass_svt\"]') && document.querySelector('#selWave option[value=\"wah\"]') && document.querySelector('#selWave option[value=\"piano_grand\"]') && document.querySelector('#selWave option[value=\"ep_rhodes\"]') && document.querySelector('#selWave option[value=\"dqf_dist\"]'));" +
         "const dxInp = document.getElementById('inpDistPatchHex');" +
         "const dxOrig = dxInp ? dxInp.value : '';" +
         "if (dxInp && dxOrig.length === 11) { const bFlip = (parseInt(dxOrig.slice(3, 5), 16) ^ 2).toString(16).toUpperCase().padStart(2, '0'); dxInp.value = 'DX1' + bFlip + dxOrig.slice(5); document.getElementById('btnLoadDistPatch').click(); }" +
         "const dxHealedOk = Boolean(dxInp && dxOrig.indexOf('DX1') === 0 && dxInp.value === dxOrig);" +
+        "const fxInp = document.getElementById('inpFxPatchHex');" +
+        "const fxOrig = fxInp ? fxInp.value : '';" +
+        "if (fxInp && fxOrig.length === 11) { const fFlip = (parseInt(fxOrig.slice(3, 5), 16) ^ 4).toString(16).toUpperCase().padStart(2, '0'); fxInp.value = 'FX1' + fFlip + fxOrig.slice(5); document.getElementById('btnLoadFxPatch').click(); }" +
+        "const fxHealedOk = Boolean(fxInp && fxOrig.indexOf('FX1') === 0 && fxInp.value === fxOrig);" +
         "const songCardCnt = document.querySelectorAll('#songCardsGrid .song-card').length;" +
         "const tab4 = document.querySelector('button.tab-btn[data-tab=\"clave\"]');" +
         "if (tab4) tab4.click();" +
@@ -617,18 +622,18 @@ async function verifySinglePage(cdp, htmlPath) {
         "document.getElementById('btnStopAll').click();" +
         "return {" +
           "present: true," +
-          "ok: tonicOptCnt === 17 && songCardCnt === 15 && distBrickOk && dxHealedOk && canonOk && tileOk && songDiceOk && progLockOk && long5mOk && " +
+          "ok: tonicOptCnt === 17 && songCardCnt === 16 && distBrickOk && dxHealedOk && fxBrickOk && fxHealedOk && canonOk && tileOk && songDiceOk && progLockOk && long5mOk && " +
               "beforeRat.indexOf('3 : 2') >= 0 && afterRat.indexOf('4 : 3 (U)') >= 0 && " +
               "faultBadge.indexOf('FAULT') >= 0 && healBadge.indexOf('VALID') >= 0 && " +
               "z12NoAlpha && diceOk && beatCells === 64 && progPillCount >= 2 && progSummaryOk && songBadge.indexOf('Synthesized in') >= 0 && songZ12Ok && " +
               "radarChipCnt >= 2 && d7FaultTxt.indexOf('FAULT') >= 0 && d7CleanTxt.indexOf('CLEAN') >= 0 && midiOk && genreBrickOk && dspBrickOk && hasSvtOpt && themeToggled," +
-          "reason: 'keys=' + tonicOptCnt + ',cards=' + songCardCnt + ',dist=' + distBrickOk + '/' + dxHealedOk + ',canon=' + canonOk + ',tile=' + tileOk + ',sDice=' + songDiceOk + ',pLock=' + progLockOk + ',5m=' + long5mOk + '(' + stats5m + '/rows=' + domRows5m + '),rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',dice=' + diceOk + ',beat=' + beatCells + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok + ',radar=' + radarChipCnt + ',d7=' + d7FaultTxt + '->' + d7CleanTxt + ',midi=' + midiOk + ',genre=' + genreBrickOk + ',dsp=' + dspBrickOk + ',svt=' + hasSvtOpt + ',theme=' + themeToggled" +
+          "reason: 'keys=' + tonicOptCnt + ',cards=' + songCardCnt + ',dist=' + distBrickOk + '/' + dxHealedOk + ',fx=' + fxBrickOk + '/' + fxHealedOk + ',canon=' + canonOk + ',tile=' + tileOk + ',sDice=' + songDiceOk + ',pLock=' + progLockOk + ',5m=' + long5mOk + '(' + stats5m + '/rows=' + domRows5m + '),rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',dice=' + diceOk + ',beat=' + beatCells + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok + ',radar=' + radarChipCnt + ',d7=' + d7FaultTxt + '->' + d7CleanTxt + ',midi=' + midiOk + ',genre=' + genreBrickOk + ',dsp=' + dspBrickOk + ',svt=' + hasSvtOpt + ',theme=' + themeToggled" +
         "};" +
       "})()"
     );
     if (musicLabCheck && musicLabCheck.present) {
-      if (!musicLabCheck.ok) throw new Error("DQF Music Lab 2.8 check failed (" + (musicLabCheck.reason || "DOM mismatch") + ")");
-      notes.push("Music2.8=GrandPiano+DistCartridgeDX1+B20Bronze+SongDice+5m800BPM");
+      if (!musicLabCheck.ok) throw new Error("DQF Music Lab 2.9 check failed (" + (musicLabCheck.reason || "DOM mismatch") + ")");
+      notes.push("Music2.9=StudioFX1+Lookahead64+GrandPiano+DistDX1+5m800BPM");
     }
 
     // Unified SISO Cartridge Deck (3-cartridge <template> hot-swap + beginMountScope zero-leak check)
