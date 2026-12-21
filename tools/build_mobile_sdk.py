@@ -115,8 +115,8 @@ def build_readme_md(brick_count: int, app_count: int) -> str:
             f"| `02_DQF_Live_SISO_Catalog_and_UI_API.md` | **Live machine-extracted API contract**: all `{brick_count}` `DQF.defineBrick` SISO ports (`requires`, `optional`, `.ops`, `in`/`out`), all `{app_count}` `DQF.registerApp` cartridges, exact `DQF.ui.*` `assertKnownKeys` option whitelists, and `workbench.css` CSS tokens & responsive view-tier classes. |",
             "| `03_DQF_4Channel_Cartridge_Template.md` | Copy-pasteable 4-channel (`template.html`, `data.js`, `view.html`, `controller.js`) starter blueprint for creating or extending a DQF Studio cartridge that compiles to both standalone `file://` `.html` and the unified `dqf_deck.html` shell. |",
             "| `04_Source_Rosetta_Studio.txt` | Kernel-free 4-channel canonical source of **DQF Rosetta Studio** (`rosetta_solver`). |",
-            "| `05A_Digest_Music_Lab_State_and_DOM_IDs.md` | **Fast 1-read Music Lab 2.5 summary (~12 KB)**: all DOM `id`s, `data-pin`s, `data-doc` topics, `createMusicDatum()` keys, and genre/progression tables (read this first to save tool steps before opening the full `05_Source` bundle!). |",
-            "| `05_Source_Music_Lab_2_3.txt` | Full kernel-free 4-channel canonical source of **DQF Music Lab 2.5** (`dqf_music_lab`, plus `src/music_lattice.js`). |",
+            "| `05A_Digest_Music_Lab_State_and_DOM_IDs.md` | **Fast 1-read Music Lab 3.2 summary (~12 KB)**: all DOM `id`s, `data-pin`s, `data-doc` topics, `createMusicDatum()` keys, and genre/progression tables (read this first to save tool steps before opening the full `05_Source` bundle!). |",
+            "| `05_Source_Music_Lab_2_3.txt` | Full kernel-free 4-channel canonical source of **DQF Music Lab 3.2** (`dqf_music_lab`, plus `src/music_lattice.js`). |",
             "| `06_Source_UI_Playground.txt` | Kernel-free 4-channel canonical source of **DQF UI & Control Playground** (`dqf_ui_playground`). |",
             "",
             "*(Compiled single-file `.html` deliverables ready to open on mobile live in sibling Google Drive folder **`DQF - Mobile HTML`** `1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`.)*",
@@ -213,7 +213,7 @@ def build_music_lab_digest_md(cheat: Dict[str, Any]) -> str:
             datum_block = m_dat.group(0)
 
     lines: List[str] = [
-        "# DQF Music Lab 2.5 — Compact 1-Read Architecture, State & DOM Digest (`05A`)",
+        "# DQF Music Lab 3.2 — Compact 1-Read Architecture, State & DOM Digest (`05A`)",
         "",
         "> Read this lightweight ~10 KB digest first to design Music Lab features in 1 tool step without loading the full ~400 KB `05_Source` bundle.",
         "",
