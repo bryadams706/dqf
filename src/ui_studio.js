@@ -338,7 +338,8 @@
     var KEYS_PRELOAD_GAUGE = ["ceilingBps", "containerEl", "title"];
     var KEYS_INIT_VIEWS = ["buttons", "defaultView", "enableShortcuts", "onChange", "storageKey"];
     var KEYS_INIT_PIN = ["buttonEl", "enableShortcuts", "initialOpen", "onChange", "rootEl", "viewCtrl"];
-    var KEYS_INIT_SHORTCUTS = ["commands", "enableSlash", "onExecute", "paletteBtnEl", "pinCtrl", "shortcutsTableBodyEl", "viewCtrl"];
+    var KEYS_INIT_SHORTCUTS = ["commands", "enableDebugInspector", "enableSlash", "onExecute", "paletteBtnEl", "pinCtrl", "shortcutsTableBodyEl", "viewCtrl"];
+    var KEYS_INIT_DEBUG = ["appId", "buttonEl", "enableShortcuts", "initialOpen", "shortcutKey", "storagePrefix"];
 
     // ---- 1. Shared Theme Controller (Obsidian / Paper, Alt+M, localStorage) ----
     function initTheme(opts) {
@@ -1703,6 +1704,26 @@
 
       refreshHelpTable();
 
+      var debugCtrl = null;
+      if (cfg.enableDebugInspector !== false) {
+        debugCtrl = initDebugInspector({ enableShortcuts: true });
+        customCommands.push({
+          id: "dqf_open_debug_wiring",
+          key: "Alt+F",
+          group: "Diagnostics",
+          label: "Open Debug, Default-Diff & Cartridge Wiring Inspector",
+          run: function () { if (debugCtrl) debugCtrl.open("tweaks"); }
+        });
+        customCommands.push({
+          id: "dqf_open_cartridge_wiring",
+          key: "",
+          group: "Diagnostics",
+          label: "Inspect Live SISO Cartridge Wiring & Root-Cause DAG",
+          run: function () { if (debugCtrl) debugCtrl.open("wiring"); }
+        });
+        refreshHelpTable();
+      }
+
       return {
         openPalette: openPalette,
         closePalette: closePalette,
@@ -1710,8 +1731,10 @@
         refreshHelpTable: refreshHelpTable,
         listCommands: gatherAllCommands,
         scoreQuery: scoreFuzzyInt,
+        debugInspector: debugCtrl,
         unbind: function () {
           clearChord();
+          if (debugCtrl && typeof debugCtrl.unbind === "function") debugCtrl.unbind();
           if (cfg.paletteBtnEl && cfg.paletteBtnEl.removeEventListener) cfg.paletteBtnEl.removeEventListener("click", onBtnOpen);
           if (onKey && typeof window !== "undefined") window.removeEventListener("keydown", onKey);
           if (backdropEl && backdropEl.parentNode) backdropEl.parentNode.removeChild(backdropEl);
@@ -2614,6 +2637,834 @@
       };
     }
 
+    // ---- 7B. Live SISO Cartridge Wiring Topology Tracer & Alt+F Debug / Default-Proposal Inspector ----
+    function classifyBrickLayer(portId) {
+      var id = String(portId || "");
+      if (id.indexOf("host.") === 0) return "host";
+      if (id.indexOf("z2.") === 0 || id.indexOf("zint.") === 0 || id === "dqf.nafrho" || id === "dqf.l02_tape" || id === "dqf.prng_weyl" || id === "dqf.s20_damper") return "core";
+      if (id.indexOf("wire.") === 0 || id === "dqf.wire_ecc" || id === "dqf.kinematic_lexicon" || id === "dqf.bare_prose" || id === "dqf.domain_skin") return "wire";
+      if (id.indexOf("ui.") === 0 || id === "dqf.ui_q64_trig" || id === "dqf.feedback_seal") return "ui";
+      return "feature";
+    }
+
+    var activeTopoVerifyGuard = 0;
+
+    function inspectWiringTopology(optAppId, optRunVerify) {
+      var runVerify = (optRunVerify !== false) && (activeTopoVerifyGuard === 0);
+      var tStart = Date.now();
+      var cat = (typeof DQF.catalog === "function") ? DQF.catalog() : { bricks: [], apps: [], data: [] };
+      var graph = (typeof DQF.wiringGraph === "function") ? DQF.wiringGraph() : Object.create(null);
+      var brickMetaById = Object.create(null);
+      for (var i = 0; i < cat.bricks.length; i++) {
+        brickMetaById[cat.bricks[i].id] = cat.bricks[i];
+      }
+
+      // Bottom-up topological sort so leaf bricks verify before composite dependents
+      var topoOrder = [];
+      var visitState = Object.create(null);
+      function visitBrick(bid) {
+        if (!brickMetaById[bid] || visitState[bid] === 2) return;
+        if (visitState[bid] === 1) return;
+        visitState[bid] = 1;
+        var m = brickMetaById[bid];
+        var reqs = Array.isArray(m.requires) ? m.requires : [];
+        var opts = Array.isArray(m.optional) ? m.optional : [];
+        for (var r = 0; r < reqs.length; r++) visitBrick(reqs[r]);
+        for (var o = 0; o < opts.length; o++) {
+          if (brickMetaById[opts[o]]) visitBrick(opts[o]);
+        }
+        visitState[bid] = 2;
+        topoOrder.push(bid);
+      }
+      for (var b = 0; b < cat.bricks.length; b++) visitBrick(cat.bricks[b].id);
+
+      var statusById = Object.create(null);
+      var rootCauses = [];
+      var passCount = 0;
+      if (runVerify) activeTopoVerifyGuard++;
+      try {
+        for (var t = 0; t < topoOrder.length; t++) {
+          var pid = topoOrder[t];
+          var liveBrick = DQF.bricks && DQF.bricks[pid];
+          var meta = brickMetaById[pid];
+          var tB = Date.now();
+          var ok = true;
+          var errMsg = "";
+          if (runVerify) {
+            try {
+              ok = Boolean(liveBrick && typeof liveBrick.verify === "function" && liveBrick.verify());
+            } catch (err) {
+              ok = false;
+              errMsg = err && err.message ? err.message : String(err);
+            }
+          }
+          var dtB = Date.now() - tB;
+          var upstreamFault = "";
+          if (!ok) {
+            var rq = Array.isArray(meta.requires) ? meta.requires : [];
+            for (var u = 0; u < rq.length; u++) {
+              var upSt = statusById[rq[u]];
+              if (!upSt || !upSt.ok) {
+                upstreamFault = (upSt && upSt.rootCause) ? upSt.rootCause : rq[u];
+                break;
+              }
+            }
+            if (!upstreamFault) rootCauses.push(pid);
+          } else {
+            passCount++;
+          }
+          statusById[pid] = {
+            id: pid,
+            kind: meta.kind || "codec",
+            layer: classifyBrickLayer(pid),
+            ok: ok,
+            statusRole: ok ? "PASS" : (upstreamFault ? "DOWNSTREAM" : "ROOT_CAUSE"),
+            rootCause: ok ? "" : (upstreamFault || pid),
+            elapsedMs: dtB,
+            error: errMsg,
+            requires: Array.isArray(meta.requires) ? meta.requires.slice() : [],
+            optional: Array.isArray(meta.optional) ? meta.optional.slice() : [],
+            ops: Array.isArray(meta.ops) ? meta.ops.slice() : [],
+            doc: meta.doc || { summary: "", in: "", out: "" }
+          };
+        }
+      } finally {
+        if (runVerify) activeTopoVerifyGuard--;
+      }
+
+      var activeAppObj = DQF.activeApp || null;
+      var appId = String(optAppId || (activeAppObj && activeAppObj.id) || (cat.apps[0] && cat.apps[0].id) || "");
+      var appTitle = (activeAppObj && activeAppObj.id === appId && activeAppObj.title)
+        ? activeAppObj.title
+        : appId;
+      var appEdges = graph[appId] || { hard: [], opt: [] };
+      var directSet = Object.create(null);
+      var directPorts = [];
+      var hardApp = Array.isArray(appEdges.hard) ? appEdges.hard : [];
+      var optApp = Array.isArray(appEdges.opt) ? appEdges.opt : [];
+      for (var d1 = 0; d1 < hardApp.length; d1++) {
+        if (!directSet[hardApp[d1]] && statusById[hardApp[d1]]) {
+          directSet[hardApp[d1]] = 1;
+          directPorts.push(hardApp[d1]);
+        }
+      }
+      for (var d2 = 0; d2 < optApp.length; d2++) {
+        if (!directSet[optApp[d2]] && statusById[optApp[d2]]) {
+          directSet[optApp[d2]] = 1;
+          directPorts.push(optApp[d2]);
+        }
+      }
+
+      var reachable = Object.create(null);
+      function markReach(id) {
+        if (!statusById[id] || reachable[id]) return;
+        reachable[id] = 1;
+        var stN = statusById[id];
+        for (var k1 = 0; k1 < stN.requires.length; k1++) markReach(stN.requires[k1]);
+        for (var k2 = 0; k2 < stN.optional.length; k2++) {
+          if (statusById[stN.optional[k2]]) markReach(stN.optional[k2]);
+        }
+      }
+      for (var dp = 0; dp < directPorts.length; dp++) markReach(directPorts[dp]);
+
+      var nodes = [];
+      for (var n = topoOrder.length - 1; n >= 0; n--) {
+        var nid = topoOrder[n];
+        var item = statusById[nid];
+        item.isDirectAppPort = Boolean(directSet[nid]);
+        item.isReachableFromApp = directPorts.length > 0 ? Boolean(reachable[nid]) : true;
+        nodes.push(item);
+      }
+
+      // Build valid Mermaid flowchart + ASCII schematic for 1-click troubleshooting export
+      var mLines = ["flowchart TD"];
+      var safeNodeId = function (raw) { return "N_" + String(raw || "").replace(/[^A-Za-z0-9_]/g, "_"); };
+      if (appId) {
+        mLines.push("  " + safeNodeId(appId) + '["' + appId + ' (App Cartridge)"]');
+        for (var mp = 0; mp < directPorts.length; mp++) {
+          mLines.push("  " + safeNodeId(appId) + " --> " + safeNodeId(directPorts[mp]) + '["' + directPorts[mp] + '"]');
+        }
+      }
+      for (var mn = 0; mn < nodes.length; mn++) {
+        var nd = nodes[mn];
+        if (!nd.isReachableFromApp) continue;
+        if (!directSet[nd.id]) mLines.push("  " + safeNodeId(nd.id) + '["' + nd.id + '"]');
+        for (var mr = 0; mr < nd.requires.length; mr++) {
+          mLines.push("  " + safeNodeId(nd.id) + " --> " + safeNodeId(nd.requires[mr]));
+        }
+      }
+
+      var aLines = [
+        "[DQF LIVE SISO CARTRIDGE WIRING SCHEMATIC]",
+        "App Cartridge : " + (appId || "(headless kernel)") + (appTitle && appTitle !== appId ? (" — " + appTitle) : ""),
+        "SISO Health   : " + passCount + "/" + topoOrder.length + " PASS • Root-Cause Faults: " + (rootCauses.length ? rootCauses.join(", ") : "0 (CLEAN)"),
+        "Direct Ports  : " + (directPorts.length ? directPorts.join(", ") : "(none bound via bindPort)")
+      ];
+      for (var an = 0; an < nodes.length; an++) {
+        var and = nodes[an];
+        if (!and.isReachableFromApp) continue;
+        var tag = and.statusRole === "PASS" ? "PASS" : (and.statusRole === "ROOT_CAUSE" ? "ROOT-CAUSE!" : ("DOWNSTREAM<-" + and.rootCause));
+        var rolePrefix = and.isDirectAppPort ? "  ├─ [DIRECT] " : "  │    └─ ";
+        var depArrow = and.requires.length ? (" -> [" + and.requires.join(", ") + "]") : " -> [Base _ leaf]";
+        aLines.push(rolePrefix + and.id + " (" + and.kind + ", " + tag + ", " + and.elapsedMs + "ms)" + depArrow);
+      }
+
+      var mountCheck = auditMount();
+      return {
+        appId: appId,
+        appTitle: appTitle,
+        allOk: (rootCauses.length === 0 && passCount === topoOrder.length && mountCheck.ok),
+        brickCount: topoOrder.length,
+        passCount: passCount,
+        directPortCount: directPorts.length,
+        directPorts: directPorts,
+        rootCauses: rootCauses,
+        mountOk: mountCheck.ok,
+        mountFaults: mountCheck.faults,
+        elapsedMs: Date.now() - tStart,
+        nodes: nodes,
+        asciiSchematic: aLines.join("\n"),
+        mermaidFlowchart: mLines.join("\n")
+      };
+    }
+
+    function initDebugInspector(opts) {
+      assertKnownKeys("initDebugInspector", opts, KEYS_INIT_DEBUG);
+      var cfg = opts || {};
+      if (typeof document === "undefined" || !document.body || typeof document.createElement !== "function") {
+        return {
+          open: function () {},
+          close: function () {},
+          toggle: function () {},
+          captureBaseline: function () { return 0; },
+          getDiffs: function () { return []; },
+          buildRevisionPacket: function () { return inspectWiringTopology(cfg.appId).asciiSchematic; },
+          inspectWiring: function () { return inspectWiringTopology(cfg.appId); },
+          unbind: function () {}
+        };
+      }
+
+      var shortcutKey = cfg.shortcutKey !== undefined ? String(cfg.shortcutKey || "").toLowerCase() : "f";
+      var baselineMap = Object.create(null);
+      var baselineOrder = [];
+      var excludedDiffKeys = Object.create(null);
+      var pinnedNotes = [];
+      var verdict = 0; // +1 = Keep, -1 = Tweak, 0 = Unset
+      var summaryNote = "";
+      var activeTab = "tweaks";
+      var expandedWireId = "";
+      var isOpen = false;
+      var pickArmed = false;
+      var selectedTargetInfo = null;
+      var drawerEl = null;
+      var pickBannerEl = null;
+      var lastWiringSnap = null;
+
+      function readControlValue(el) {
+        if (!el || !el.tagName) return "";
+        var tag = el.tagName.toLowerCase();
+        if (tag === "input") {
+          var tp = String(el.type || "text").toLowerCase();
+          if (tp === "checkbox" || tp === "radio") return el.checked ? "true" : "false";
+        }
+        return String(el.value !== undefined ? el.value : "");
+      }
+
+      function describeControlKey(el, fallbackIdx) {
+        if (el.id) return "#" + el.id;
+        var pin = el.getAttribute && el.getAttribute("data-pin");
+        if (pin) return "[data-pin=" + padPin2(pin) + "]";
+        var nm = el.getAttribute && el.getAttribute("name");
+        if (nm) return "[name=" + nm + "]";
+        return "";
+      }
+
+      function describeControlLabel(el) {
+        if (!el) return "";
+        if (el.id && document.querySelector) {
+          var lbl = document.querySelector('label[for="' + el.id + '"]');
+          if (lbl && lbl.textContent) return String(lbl.textContent).replace(/\s+/g, " ").trim().slice(0, 48);
+        }
+        var cmd = el.getAttribute && (el.getAttribute("data-cmd") || el.getAttribute("aria-label") || el.getAttribute("title"));
+        if (cmd) return String(cmd).replace(/\s+/g, " ").trim().slice(0, 48);
+        var txt = String(el.textContent || "").replace(/\s+/g, " ").trim();
+        return txt.slice(0, 42);
+      }
+
+      function isIgnoredInternalControl(el) {
+        if (!el) return true;
+        if (el.closest && (el.closest(".dqf-dbg-drawer") || el.closest(".dqf-cmdk-backdrop") || el.closest(".dqf-dbg-pick-banner"))) {
+          return true;
+        }
+        if (el.tagName && el.tagName.toLowerCase() === "input") {
+          var tp = String(el.type || "text").toLowerCase();
+          if (tp === "file" || tp === "hidden" || tp === "button" || tp === "submit") return true;
+        }
+        return false;
+      }
+
+      function captureBaseline() {
+        baselineMap = Object.create(null);
+        baselineOrder = [];
+        excludedDiffKeys = Object.create(null);
+        if (!document.querySelectorAll) return 0;
+        var ctrls = document.querySelectorAll("select, input, textarea");
+        for (var i = 0; i < ctrls.length; i++) {
+          var el = ctrls[i];
+          if (isIgnoredInternalControl(el)) continue;
+          var key = describeControlKey(el, i);
+          if (!key || baselineMap[key]) continue;
+          var pinRaw = el.getAttribute ? el.getAttribute("data-pin") : "";
+          baselineMap[key] = {
+            key: key,
+            pin: pinRaw ? padPin2(pinRaw) : "",
+            label: describeControlLabel(el),
+            bootVal: readControlValue(el),
+            el: el
+          };
+          baselineOrder.push(key);
+        }
+        return baselineOrder.length;
+      }
+
+      function getDiffs() {
+        if (!baselineOrder.length) captureBaseline();
+        var diffs = [];
+        for (var i = 0; i < baselineOrder.length; i++) {
+          var k = baselineOrder[i];
+          var rec = baselineMap[k];
+          if (!rec || !rec.el || rec.el.isConnected === false) continue;
+          var curVal = readControlValue(rec.el);
+          if (curVal !== rec.bootVal) {
+            diffs.push({
+              key: rec.key,
+              pin: rec.pin,
+              label: rec.label,
+              bootVal: rec.bootVal,
+              curVal: curVal,
+              proposeDefault: !excludedDiffKeys[rec.key]
+            });
+          }
+        }
+        return diffs;
+      }
+
+      function getActiveContextSummary() {
+        var view = (document.body && document.body.getAttribute && document.body.getAttribute("data-dqf-view")) || "studio";
+        var actTabBtn = document.querySelector ? document.querySelector("button.tab-btn.active, button.nav-tab.active") : null;
+        var tabName = actTabBtn
+          ? (actTabBtn.getAttribute("data-tab") || String(actTabBtn.textContent || "").trim())
+          : "main";
+        return view + " / " + tabName;
+      }
+
+      function computeCurrentSeal(diffs) {
+        var propCnt = 0;
+        for (var i = 0; i < diffs.length; i++) {
+          if (diffs[i].proposeDefault) propCnt++;
+        }
+        return encodeFeedbackSeal({
+          votes: [verdict, propCnt > 0 ? 1 : 0, pinnedNotes.length > 0 ? 1 : 0, 0, 0, 0],
+          hasNotes: Boolean(pinnedNotes.length > 0 || propCnt > 0),
+          hasFeature: Boolean(String(summaryNote || "").trim().length > 0)
+        });
+      }
+
+      function buildRevisionPacket() {
+        var diffs = getDiffs();
+        var seal = computeCurrentSeal(diffs);
+        var topo = lastWiringSnap || inspectWiringTopology(cfg.appId);
+        lastWiringSnap = topo;
+        var propList = [];
+        for (var i = 0; i < diffs.length; i++) {
+          if (diffs[i].proposeDefault) propList.push(diffs[i]);
+        }
+        var lines = [
+          "[DQF REVISION & WIRING PACKET • " + seal + "]",
+          "App      : " + (topo.appId || "standalone") + (topo.appTitle ? (" (" + topo.appTitle + ")") : ""),
+          "View/Tab : " + getActiveContextSummary(),
+          "Wiring   : " + topo.passCount + "/" + topo.brickCount + " SISO Bricks PASS • Root-Cause Faults: " + (topo.rootCauses.length ? topo.rootCauses.join(", ") : "0") + (topo.mountOk ? " • DOM Mount OK" : (" • Mount Faults: " + topo.mountFaults.join(","))),
+          "Verdict  : " + (verdict > 0 ? "KEEP / SOLID (+1)" : (verdict < 0 ? "TWEAK REQUESTED (-1)" : "REVISION NOTES"))
+        ];
+        if (propList.length > 0) {
+          lines.push("Proposed Default Settings (" + propList.length + "):");
+          for (var p = 0; p < propList.length; p++) {
+            var d = propList[p];
+            var pinStr = d.pin ? (" [#" + d.pin + "]") : "";
+            var lblStr = d.label ? (" (" + d.label + ")") : "";
+            var bShort = d.bootVal.length > 64 ? (d.bootVal.slice(0, 61) + "...") : d.bootVal;
+            var cShort = d.curVal.length > 64 ? (d.curVal.slice(0, 61) + "...") : d.curVal;
+            lines.push("  - " + d.key + pinStr + lblStr + ': "' + bShort + '" -> "' + cShort + '"');
+          }
+        } else {
+          lines.push("Proposed Default Settings: (0 control changes from boot datum)");
+        }
+        if (pinnedNotes.length > 0) {
+          lines.push("Pinned Control Notes (" + pinnedNotes.length + "):");
+          for (var n = 0; n < pinnedNotes.length; n++) {
+            var pn = pinnedNotes[n];
+            lines.push("  - " + pn.target + (pn.val ? (' [val="' + pn.val + '"]') : "") + ": " + pn.note);
+          }
+        }
+        if (String(summaryNote || "").trim()) {
+          lines.push("Summary / Feature Notes:");
+          lines.push("  " + String(summaryNote).trim());
+        }
+        return lines.join("\n");
+      }
+
+      function copyViaHost(txt, toastMsg) {
+        var clipP = uiOptResolver ? uiOptResolver("host.clipboard") : null;
+        if (clipP && clipP.ops && typeof clipP.ops.copy === "function") {
+          clipP.ops.copy(txt);
+        } else if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
+          try { navigator.clipboard.writeText(txt); } catch (_) {}
+        }
+        var statusSpan = drawerEl && drawerEl.querySelector ? drawerEl.querySelector("[data-dbg-role='status']") : null;
+        if (statusSpan) statusSpan.textContent = toastMsg || "Copied!";
+      }
+
+      function cancelPickMode() {
+        pickArmed = false;
+        if (pickBannerEl) pickBannerEl.classList.add("hidden");
+      }
+
+      function startPickMode() {
+        ensureDrawerDom();
+        pickArmed = true;
+        if (drawerEl) drawerEl.classList.add("hidden");
+        if (!pickBannerEl && document.body) {
+          pickBannerEl = document.createElement("div");
+          pickBannerEl.className = "dqf-dbg-pick-banner mono";
+          pickBannerEl.innerHTML =
+            "<span>🎯 Tap any control on the page to annotate</span>" +
+            '<button type="button" class="btn-sec mono" data-dbg-cancelpick="1" style="padding:2px 8px;font-size:10px;">Cancel [Esc]</button>';
+          pickBannerEl.addEventListener("click", function (e) {
+            var cBtn = e.target && e.target.closest ? e.target.closest("[data-dbg-cancelpick]") : null;
+            if (cBtn) {
+              e.stopPropagation();
+              cancelPickMode();
+              if (isOpen && drawerEl) drawerEl.classList.remove("hidden");
+            }
+          });
+          document.body.appendChild(pickBannerEl);
+        }
+        if (pickBannerEl) pickBannerEl.classList.remove("hidden");
+      }
+
+      function ensureDrawerDom() {
+        if (drawerEl || !document.body) return;
+        drawerEl = document.createElement("aside");
+        drawerEl.className = "dqf-dbg-drawer mono hidden";
+        drawerEl.setAttribute("role", "dialog");
+        drawerEl.setAttribute("aria-label", "DQF Debug, Default-Diff & Cartridge Wiring Inspector");
+        drawerEl.innerHTML =
+          '<div class="dqf-dbg-hdr">' +
+            '<div>' +
+              '<div style="font-size:12px;font-weight:700;color:var(--cyan);">🛠 Debug, Tweaks &amp; SISO Wiring</div>' +
+              '<div data-dbg-role="subtitle" style="font-size:10px;color:var(--muted);">Alt+F • Live Datum Diff &amp; Seam DAG</div>' +
+            '</div>' +
+            '<div style="display:flex;gap:5px;align-items:center;">' +
+              '<span data-dbg-role="seal" class="badge b-vio">FBK100000000</span>' +
+              '<button type="button" class="btn-sec mono" data-dbg-act="close" style="padding:3px 8px;font-size:10px;">Esc</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="dqf-dbg-tabs">' +
+            '<button type="button" class="dqf-dbg-tab active" data-dbg-tab="tweaks">1. Tweaks &amp; Defaults</button>' +
+            '<button type="button" class="dqf-dbg-tab" data-dbg-tab="wiring">2. Cartridge Wiring</button>' +
+          '</div>' +
+          '<div class="dqf-dbg-body" data-dbg-role="body"></div>' +
+          '<div class="dqf-dbg-ftr">' +
+            '<span data-dbg-role="status" style="font-size:10px;color:var(--emerald);">Ready</span>' +
+            '<div style="display:flex;gap:5px;">' +
+              '<button type="button" class="btn-sec mono" data-dbg-act="copy-wiring" style="padding:4px 8px;font-size:10px;color:var(--cyan);">Copy Wiring</button>' +
+              '<button type="button" class="btn-pri mono" data-dbg-act="copy-packet" style="padding:4px 10px;font-size:10px;">📋 Copy Revision Packet</button>' +
+            '</div>' +
+          '</div>';
+
+        // Delegated click/change/input listeners on drawerEl (also marks parent data-dqf-bound="1" for auditMount!)
+        drawerEl.addEventListener("click", function (e) {
+          var t = e.target;
+          if (!t || !t.closest) return;
+          var tabBtn = t.closest("button[data-dbg-tab]");
+          if (tabBtn) {
+            activeTab = tabBtn.getAttribute("data-dbg-tab") || "tweaks";
+            if (activeTab === "wiring") lastWiringSnap = inspectWiringTopology(cfg.appId);
+            renderDrawerBody();
+            return;
+          }
+          var actBtn = t.closest("button[data-dbg-act]");
+          if (!actBtn) return;
+          var act = actBtn.getAttribute("data-dbg-act");
+          if (act === "close") {
+            closeInspector();
+          } else if (act === "resnap") {
+            var cnt = captureBaseline();
+            renderDrawerBody();
+            copyViaHost("", "Baseline re-snapped (" + cnt + " controls)");
+          } else if (act === "pick") {
+            startPickMode();
+          } else if (act === "vote-up") {
+            verdict = verdict === 1 ? 0 : 1;
+            renderDrawerBody();
+          } else if (act === "vote-down") {
+            verdict = verdict === -1 ? 0 : -1;
+            renderDrawerBody();
+          } else if (act === "add-pin-note") {
+            var noteInp = drawerEl.querySelector("[data-dbg-role='pin-note-inp']");
+            var noteTxt = noteInp ? String(noteInp.value || "").trim() : "";
+            if (selectedTargetInfo && noteTxt) {
+              pinnedNotes.push({
+                target: selectedTargetInfo.target,
+                val: selectedTargetInfo.val,
+                note: noteTxt
+              });
+              selectedTargetInfo = null;
+              renderDrawerBody();
+            }
+          } else if (act === "rm-note") {
+            var rIdx = parseInt(actBtn.getAttribute("data-dbg-idx"), 10);
+            if (!isNaN(rIdx) && rIdx >= 0 && rIdx < pinnedNotes.length) {
+              pinnedNotes.splice(rIdx, 1);
+              renderDrawerBody();
+            }
+          } else if (act === "reverify-wiring") {
+            lastWiringSnap = inspectWiringTopology(cfg.appId);
+            renderDrawerBody();
+            copyViaHost("", "Verified " + lastWiringSnap.passCount + "/" + lastWiringSnap.brickCount + " bricks (" + lastWiringSnap.elapsedMs + " ms)");
+          } else if (act === "toggle-wire-doc") {
+            var wid = actBtn.getAttribute("data-dbg-wid") || "";
+            expandedWireId = (expandedWireId === wid) ? "" : wid;
+            renderDrawerBody();
+          } else if (act === "copy-wiring") {
+            var snapW = inspectWiringTopology(cfg.appId);
+            lastWiringSnap = snapW;
+            copyViaHost(snapW.asciiSchematic + "\n\n```mermaid\n" + snapW.mermaidFlowchart + "\n```", "Copied Wiring Schematic + Mermaid!");
+          } else if (act === "copy-packet") {
+            var pkt = buildRevisionPacket();
+            copyViaHost(pkt, "Copied Sealed Revision Packet ✓");
+          }
+        });
+
+        drawerEl.addEventListener("change", function (e) {
+          var t = e.target;
+          if (!t) return;
+          var diffKey = t.getAttribute && t.getAttribute("data-dbg-diffkey");
+          if (diffKey) {
+            if (t.checked) delete excludedDiffKeys[diffKey];
+            else excludedDiffKeys[diffKey] = 1;
+            updateHeaderSeal();
+          }
+        });
+
+        drawerEl.addEventListener("input", function (e) {
+          var t = e.target;
+          if (t && t.getAttribute && t.getAttribute("data-dbg-role") === "summary-inp") {
+            summaryNote = t.value || "";
+            updateHeaderSeal();
+          }
+        });
+
+        document.body.appendChild(drawerEl);
+      }
+
+      function updateHeaderSeal() {
+        if (!drawerEl || !drawerEl.querySelector) return;
+        var diffs = getDiffs();
+        var sealSpan = drawerEl.querySelector("[data-dbg-role='seal']");
+        if (sealSpan) sealSpan.textContent = computeCurrentSeal(diffs);
+      }
+
+      function renderDrawerBody() {
+        if (!drawerEl || !drawerEl.querySelector) return;
+        var tabBtns = drawerEl.querySelectorAll("button[data-dbg-tab]");
+        for (var tb = 0; tb < tabBtns.length; tb++) {
+          tabBtns[tb].classList.toggle("active", tabBtns[tb].getAttribute("data-dbg-tab") === activeTab);
+        }
+        var bodyEl = drawerEl.querySelector("[data-dbg-role='body']");
+        var subEl = drawerEl.querySelector("[data-dbg-role='subtitle']");
+        if (!bodyEl) return;
+
+        var diffs = getDiffs();
+        updateHeaderSeal();
+        var appName = (DQF.activeApp && DQF.activeApp.id) ? DQF.activeApp.id : "standalone";
+        if (subEl) subEl.textContent = appName + " • " + getActiveContextSummary() + " • " + diffs.length + " changed";
+
+        if (activeTab === "wiring") {
+          var snap = lastWiringSnap || inspectWiringTopology(cfg.appId);
+          lastWiringSnap = snap;
+          var wHtml = [];
+          var okCls = snap.allOk ? "b-em" : "b-rose";
+          wHtml.push(
+            '<div class="dqf-dbg-box" style="border-color:#22d3ee66;">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
+                '<span class="badge ' + okCls + '">' + snap.passCount + "/" + snap.brickCount + " Bricks PASS (" + snap.elapsedMs + " ms)</span>" +
+                '<button type="button" class="btn-sec mono" data-dbg-act="reverify-wiring" style="padding:3px 8px;font-size:10px;color:var(--emerald);">⚡ Verify &amp; Trace Seams</button>' +
+              "</div>" +
+              '<div style="font-size:10px;color:var(--text);line-height:145%;">' +
+                '<div><strong style="color:var(--cyan);">App Root:</strong> ' + escUiHtml(snap.appId || "(kernel)") + " → <strong>" + snap.directPortCount + "</strong> direct Interface (|) ports</div>" +
+                '<div><strong style="color:var(--amber);">Root-Cause Check:</strong> ' +
+                  (snap.rootCauses.length ? ('<span style="color:var(--rose);">FAULT IN ' + escUiHtml(snap.rootCauses.join(", ")) + "</span>") : '<span style="color:var(--emerald);">0 Faults • DOM Mount ' + (snap.mountOk ? "CLEAN ✓" : "WARN") + "</span>") +
+                "</div>" +
+              "</div>" +
+            "</div>"
+          );
+
+          for (var n = 0; n < snap.nodes.length; n++) {
+            var nd = snap.nodes[n];
+            if (!nd.isReachableFromApp) continue;
+            var cardCls = "dqf-dbg-wire-card" + (nd.statusRole === "ROOT_CAUSE" ? " is-root-fault" : (nd.statusRole === "DOWNSTREAM" ? " is-downstream" : ""));
+            var stBadge = nd.statusRole === "PASS"
+              ? '<span class="badge b-em" style="font-size:9px;padding:1px 6px;">PASS ✓</span>'
+              : (nd.statusRole === "ROOT_CAUSE"
+                ? '<span class="badge b-rose" style="font-size:9px;padding:1px 6px;">ROOT CAUSE ✗</span>'
+                : '<span class="badge b-amb" style="font-size:9px;padding:1px 6px;">← ' + escUiHtml(nd.rootCause) + "</span>");
+            var dirTag = nd.isDirectAppPort
+              ? '<span style="color:var(--cyan);font-size:9px;">[App Port]</span> '
+              : '<span style="color:var(--muted);font-size:9px;">[Sub-Brick]</span> ';
+            var reqLine = nd.requires.length
+              ? ("requires → " + nd.requires.join(", "))
+              : "leaf brick on Base (_)";
+            var isExp = (expandedWireId === nd.id);
+            wHtml.push(
+              '<div class="' + cardCls + '">' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">' +
+                  '<button type="button" class="btn-sec mono" data-dbg-act="toggle-wire-doc" data-dbg-wid="' + escUiHtml(nd.id) + '" style="padding:2px 6px;font-size:10px;text-align:left;flex:1;">' +
+                    dirTag + "<strong>" + escUiHtml(nd.id) + "</strong> <span style=\"color:var(--muted);\">(" + escUiHtml(nd.kind) + ")</span>" +
+                  "</button>" +
+                  stBadge +
+                "</div>" +
+                '<div style="font-size:9px;color:var(--muted);">' + escUiHtml(reqLine) + "</div>" +
+                (isExp
+                  ? ('<div style="margin-top:4px;padding-top:4px;border-top:1px solid var(--border);font-size:10px;color:var(--text);line-height:145%;">' +
+                      "<div>" + escUiHtml(nd.doc.summary) + "</div>" +
+                      '<div style="color:var(--cyan);">IN : ' + escUiHtml(nd.doc.in) + "</div>" +
+                      '<div style="color:var(--emerald);">OUT: ' + escUiHtml(nd.doc.out) + "</div>" +
+                      (nd.ops.length ? ('<div style="color:var(--amber);">OPS: ' + escUiHtml(nd.ops.join(", ")) + "</div>") : "") +
+                    "</div>")
+                  : "") +
+              "</div>"
+            );
+          }
+          bodyEl.innerHTML = wHtml.join("");
+          return;
+        }
+
+        // Tab 1: Tweaks, Default-Setting Proposals & Pin Picker
+        var html = [];
+        html.push(
+          '<div class="dqf-dbg-box">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
+              '<span style="font-weight:700;color:var(--amber);">1. Overall Verdict &amp; Control Picker</span>' +
+              '<div style="display:flex;gap:4px;">' +
+                '<button type="button" class="btn-sec mono" data-dbg-act="vote-up" style="padding:3px 8px;font-size:10px;' + (verdict === 1 ? "border-color:var(--emerald);color:var(--emerald);" : "") + '">👍 Keep</button>' +
+                '<button type="button" class="btn-sec mono" data-dbg-act="vote-down" style="padding:3px 8px;font-size:10px;' + (verdict === -1 ? "border-color:var(--rose);color:var(--rose);" : "") + '">👎 Tweak</button>' +
+                '<button type="button" class="btn-sec mono" data-dbg-act="pick" style="padding:3px 8px;font-size:10px;color:var(--cyan);">🎯 Tap Control</button>' +
+              "</div>" +
+            "</div>" +
+            (selectedTargetInfo
+              ? ('<div style="padding:6px;border-radius:7px;background:var(--deep);border:1px solid var(--cyan);display:flex;flex-direction:column;gap:5px;">' +
+                  '<div style="font-size:10px;color:var(--cyan);">Selected: <strong>' + escUiHtml(selectedTargetInfo.target) + "</strong>" +
+                    (selectedTargetInfo.val ? (' (val="' + escUiHtml(selectedTargetInfo.val) + '")') : "") + "</div>" +
+                  '<div style="display:flex;gap:5px;">' +
+                    '<input type="text" data-dbg-role="pin-note-inp" class="mono" placeholder="Describe edit or default change..." style="font-size:11px;padding:4px 7px;flex:1;" />' +
+                    '<button type="button" class="btn-pri mono" data-dbg-act="add-pin-note" style="padding:4px 9px;font-size:10px;">+ Add</button>' +
+                  "</div>" +
+                "</div>")
+              : "") +
+          "</div>"
+        );
+
+        html.push(
+          '<div class="dqf-dbg-box" style="border-color:#fbbf2466;">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">' +
+              '<span style="font-weight:700;color:var(--amber);">2. Changed From Default (' + diffs.length + ')</span>' +
+              '<button type="button" class="btn-sec mono" data-dbg-act="resnap" style="padding:2px 7px;font-size:9px;">↺ Re-Snap Baseline</button>' +
+            "</div>" +
+            (diffs.length === 0
+              ? '<div style="font-size:10px;color:var(--muted);">Adjust any dropdown, slider, or checkbox on the page — it appears here automatically so you can propose your dialed-in values as new defaults!</div>'
+              : diffs.map(function (df) {
+                  var pTag = df.pin ? (" [#" + escUiHtml(df.pin) + "]") : "";
+                  var bVal = df.bootVal.length > 26 ? (df.bootVal.slice(0, 24) + "…") : df.bootVal;
+                  var cVal = df.curVal.length > 26 ? (df.curVal.slice(0, 24) + "…") : df.curVal;
+                  return (
+                    '<label class="dqf-dbg-diff-row" style="cursor:pointer;">' +
+                      '<input type="checkbox" data-dbg-diffkey="' + escUiHtml(df.key) + '"' + (df.proposeDefault ? " checked" : "") + " />" +
+                      '<div style="flex:1;min-width:0;">' +
+                        '<div style="color:var(--strong);font-weight:700;">' + escUiHtml(df.key) + pTag + ' <span style="color:var(--muted);font-weight:400;">' + escUiHtml(df.label) + "</span></div>" +
+                        '<div><span style="color:var(--muted);">"' + escUiHtml(bVal) + '"</span> → <span style="color:var(--emerald);font-weight:700;">"' + escUiHtml(cVal) + '"</span></div>' +
+                      "</div>" +
+                    "</label>"
+                  );
+                }).join("")) +
+          "</div>"
+        );
+
+        if (pinnedNotes.length > 0) {
+          html.push(
+            '<div class="dqf-dbg-box" style="border-color:#22d3ee66;">' +
+              '<span style="font-weight:700;color:var(--cyan);">3. Pinned Control Notes (' + pinnedNotes.length + ')</span>' +
+              pinnedNotes.map(function (pn, idx) {
+                return (
+                  '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 6px;border-radius:6px;background:var(--panel2);font-size:10px;">' +
+                    '<div style="min-width:0;flex:1;"><strong style="color:var(--cyan);">' + escUiHtml(pn.target) + ":</strong> " + escUiHtml(pn.note) + "</div>" +
+                    '<button type="button" class="btn-sec mono" data-dbg-act="rm-note" data-dbg-idx="' + idx + '" style="padding:1px 6px;font-size:9px;color:var(--rose);">×</button>' +
+                  "</div>"
+                );
+              }).join("") +
+            "</div>"
+          );
+        }
+
+        html.push(
+          '<div class="dqf-dbg-box">' +
+            '<span style="font-weight:700;color:var(--emerald);">Overall Revision / Feature Request Notes</span>' +
+            '<textarea data-dbg-role="summary-inp" rows="3" class="mono" placeholder="Optional notes, bug observations, or layout tweaks..." style="font-size:11px;padding:6px;">' + escUiHtml(summaryNote) + "</textarea>" +
+          "</div>"
+        );
+
+        bodyEl.innerHTML = html.join("");
+      }
+
+      function openInspector(optTab) {
+        if (!baselineOrder.length) captureBaseline();
+        if (optTab === "wiring" || optTab === "tweaks") activeTab = optTab;
+        if (activeTab === "wiring") lastWiringSnap = inspectWiringTopology(cfg.appId);
+        ensureDrawerDom();
+        if (!drawerEl) return;
+        isOpen = true;
+        drawerEl.classList.remove("hidden");
+        renderDrawerBody();
+      }
+
+      function closeInspector() {
+        cancelPickMode();
+        isOpen = false;
+        if (drawerEl) drawerEl.classList.add("hidden");
+      }
+
+      function toggleInspector() {
+        if (isOpen) closeInspector();
+        else openInspector();
+      }
+
+      // Auto-inject 1-tap "🛠 Debug [Alt+F]" button into .cmd-popover .cmd-popover-grid for mobile & desktop
+      // (Uses class/attribute querySelector rather than getElementById so AN-02 standalone HTMLs without .cmd-popover pass NO_MISSING_DOM_ID)
+      var popWrap = document.querySelector ? document.querySelector("div.cmd-popover") : null;
+      var popGrid = (popWrap && popWrap.querySelector) ? popWrap.querySelector(".cmd-popover-grid") : null;
+      var injectedBtn = null;
+      var onBtnClick = function () {
+        if (popWrap && popWrap.classList) popWrap.classList.add("hidden");
+        toggleInspector();
+      };
+      if (cfg.buttonEl && cfg.buttonEl.addEventListener) {
+        cfg.buttonEl.addEventListener("click", onBtnClick);
+      } else if (popGrid && !popGrid.querySelector("[data-dbg-open-btn='1']")) {
+        injectedBtn = document.createElement("button");
+        injectedBtn.type = "button";
+        injectedBtn.id = "btnAutoDebugInspector";
+        injectedBtn.setAttribute("data-dbg-open-btn", "1");
+        injectedBtn.className = "btn-sec";
+        injectedBtn.setAttribute("data-key", "Alt+F");
+        injectedBtn.setAttribute("data-cmd", "Open Debug, Default-Diff & Cartridge Wiring Inspector");
+        injectedBtn.style.color = "var(--amber)";
+        injectedBtn.textContent = "🛠 Debug [Alt+F]";
+        injectedBtn.addEventListener("click", onBtnClick);
+        popGrid.appendChild(injectedBtn);
+      }
+
+      var onDocChange = function (e) {
+        if (!isOpen || activeTab !== "tweaks") return;
+        if (e && e.target && isIgnoredInternalControl(e.target)) return;
+        renderDrawerBody();
+      };
+      var onDocPickCapture = function (e) {
+        if (!pickArmed) return;
+        var t = e.target;
+        if (t && t.closest && t.closest(".dqf-dbg-pick-banner")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        var focusEl = (t && t.closest && t.closest("button, select, input, textarea, [data-pin], [id]")) || t;
+        var key = focusEl ? (describeControlKey(focusEl, 0) || focusEl.tagName.toLowerCase()) : "page";
+        var pin = (focusEl && focusEl.getAttribute && focusEl.getAttribute("data-pin")) ? (" [#" + padPin2(focusEl.getAttribute("data-pin")) + "]") : "";
+        var lbl = describeControlLabel(focusEl);
+        var val = (focusEl && (focusEl.tagName === "SELECT" || focusEl.tagName === "INPUT" || focusEl.tagName === "TEXTAREA"))
+          ? readControlValue(focusEl)
+          : "";
+        selectedTargetInfo = {
+          target: key + pin + (lbl ? (" (" + lbl + ")") : ""),
+          val: val.slice(0, 48)
+        };
+        cancelPickMode();
+        isOpen = true;
+        activeTab = "tweaks";
+        if (drawerEl) {
+          drawerEl.classList.remove("hidden");
+          renderDrawerBody();
+          var inp = drawerEl.querySelector("[data-dbg-role='pin-note-inp']");
+          if (inp && inp.focus) inp.focus();
+        }
+      };
+      var onWinKey = function (e) {
+        if (cfg.enableShortcuts !== false && shortcutKey && e.altKey && !e.ctrlKey && !e.metaKey && String(e.key || "").toLowerCase() === shortcutKey) {
+          e.preventDefault();
+          toggleInspector();
+          return;
+        }
+        if (e.key === "Escape") {
+          if (pickArmed) {
+            e.preventDefault();
+            cancelPickMode();
+            if (isOpen && drawerEl) drawerEl.classList.remove("hidden");
+          } else if (isOpen) {
+            closeInspector();
+          }
+        }
+      };
+
+      if (document.addEventListener) {
+        document.addEventListener("change", onDocChange);
+        document.addEventListener("click", onDocPickCapture, true);
+      }
+      if (typeof window !== "undefined" && window.addEventListener) {
+        window.addEventListener("keydown", onWinKey);
+      }
+
+      // Defer baseline snapshot by 1 micro-tick so any boot control mutations after initShortcuts settle cleanly
+      if (typeof setTimeout === "function") {
+        setTimeout(function () {
+          if (!isOpen && !baselineOrder.length) captureBaseline();
+        }, 0);
+      }
+      if (typeof location !== "undefined" && location && (String(location.search || "").indexOf("debug=1") >= 0 || String(location.hash || "").indexOf("debug") >= 0 || cfg.initialOpen)) {
+        openInspector("tweaks");
+      }
+
+      return {
+        open: openInspector,
+        close: closeInspector,
+        toggle: toggleInspector,
+        captureBaseline: captureBaseline,
+        getDiffs: getDiffs,
+        buildRevisionPacket: buildRevisionPacket,
+        inspectWiring: function () { return inspectWiringTopology(cfg.appId); },
+        unbind: function () {
+          cancelPickMode();
+          if (cfg.buttonEl && cfg.buttonEl.removeEventListener) cfg.buttonEl.removeEventListener("click", onBtnClick);
+          if (injectedBtn && injectedBtn.parentNode) injectedBtn.parentNode.removeChild(injectedBtn);
+          if (document.removeEventListener) {
+            document.removeEventListener("change", onDocChange);
+            document.removeEventListener("click", onDocPickCapture, true);
+          }
+          if (typeof window !== "undefined" && window.removeEventListener) {
+            window.removeEventListener("keydown", onWinKey);
+          }
+          if (drawerEl && drawerEl.parentNode) drawerEl.parentNode.removeChild(drawerEl);
+          if (pickBannerEl && pickBannerEl.parentNode) pickBannerEl.parentNode.removeChild(pickBannerEl);
+        }
+      };
+    }
+
     DQF.defineBrick({
       id: "dqf.feedback_seal",
       requires: [],
@@ -2690,6 +3541,10 @@
         var caughtBadOpt = false;
         try { initTheme({ buttonId: "legacy_drift_test" }); } catch (_) { caughtBadOpt = true; }
         if (!caughtBadOpt) return false;
+        var topo = inspectWiringTopology("", false);
+        if (!topo || topo.brickCount < 1 || topo.rootCauses.length !== 0 || topo.mermaidFlowchart.indexOf("flowchart TD") !== 0) {
+          return false;
+        }
         return true;
       }
     };
@@ -2793,6 +3648,8 @@
       bindDualLabels: bindDualLabels,
       initSelfDocSpring: initSelfDocSpring,
       mountFeedbackStrip: mountFeedbackStrip,
+      inspectWiringTopology: inspectWiringTopology,
+      initDebugInspector: initDebugInspector,
       beginMountScope: beginMountScope,
       assertKnownKeys: assertKnownKeys,
       auditMount: auditMount

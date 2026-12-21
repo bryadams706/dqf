@@ -19,9 +19,11 @@
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const crypto = require("crypto");
 
 const REPO_ROOT = path.resolve(__dirname, "..");
 const RESEARCH_ROOT = path.resolve(REPO_ROOT, "..", "dqf-research");
+const RECEIPT_CACHE_PATH = path.join(REPO_ROOT, ".cache", "build_gate_receipt.json");
 const T0_MS = Date.now();
 
 function failGate(gateNum, msg) {
@@ -923,22 +925,84 @@ function runGate5CompiledHtmlBootAudit(onlyTokOpt) {
   return auditedCount;
 }
 
+function computeBuildInputsSha256(jsFiles) {
+  const htmlCandidates = [
+    path.join(REPO_ROOT, "web", "an01_z2_dsp_datapath.html"),
+    path.join(REPO_ROOT, "web", "an02_z2_rollback_physics.html"),
+    path.join(REPO_ROOT, "web", "an03_z2_special_form_primes.html"),
+    path.join(RESEARCH_ROOT, "web", "dqf_music_lab.html"),
+    path.join(RESEARCH_ROOT, "web", "rosetta_solver.html"),
+    path.join(RESEARCH_ROOT, "web", "dqf_ui_playground.html"),
+    path.join(RESEARCH_ROOT, "web", "dqf_deck.html")
+  ];
+  const allPaths = jsFiles.slice();
+  const cssFp = path.join(REPO_ROOT, "src", "skins", "workbench.css");
+  if (fs.existsSync(cssFp)) allPaths.push(cssFp);
+  for (let i = 0; i < htmlCandidates.length; i++) {
+    if (fs.existsSync(htmlCandidates[i])) allPaths.push(htmlCandidates[i]);
+  }
+  allPaths.sort();
+  const h = crypto.createHash("sha256");
+  for (let k = 0; k < allPaths.length; k++) {
+    h.update(allPaths[k]);
+    h.update("\n");
+    h.update(fs.readFileSync(allPaths[k]));
+    h.update("\n");
+  }
+  return h.digest("hex");
+}
+
 function main() {
   let onlyTok = "";
+  let forceRun = false;
   const argv = process.argv.slice(2);
   for (let a = 0; a < argv.length; a++) {
     if (argv[a] === "--only" && argv[a + 1]) onlyTok = argv[++a];
+    else if (argv[a] === "--force") forceRun = true;
   }
   const jsFiles = [__filename];
   const probeFp = path.join(REPO_ROOT, "tools", "probe_brick.js");
   if (fs.existsSync(probeFp)) jsFiles.push(probeFp);
+  const diagFp = path.join(REPO_ROOT, "tools", "diagnose_fault.js");
+  if (fs.existsSync(diagFp)) jsFiles.push(diagFp);
   walkJsFiles(path.join(REPO_ROOT, "src"), jsFiles);
   walkJsFiles(path.join(RESEARCH_ROOT, "apps"), jsFiles);
+
+  const inputDigest = (!onlyTok) ? computeBuildInputsSha256(jsFiles) : "";
+  if (!onlyTok && !forceRun && inputDigest && fs.existsSync(RECEIPT_CACHE_PATH)) {
+    try {
+      const prev = JSON.parse(fs.readFileSync(RECEIPT_CACHE_PATH, "utf8"));
+      if (prev && prev.sha256 === inputDigest) {
+        const fastMs = Date.now() - T0_MS;
+        console.log(
+          "[DQF 5-GATE BUILD PASS] Consts=" + prev.constCount +
+          ", LOOK=" + prev.lookSamples +
+          ", HeadlessBricks=" + prev.brickCount +
+          " (16-Wave + 32-Plan + IntTree), HTMLBoot=" + prev.htmlCount +
+          " (SHA256-cached " + fastMs + " ms)"
+        );
+        return;
+      }
+    } catch (_) {}
+  }
 
   const constCount = runGate1ConstantAndLutParity(jsFiles);
   const lookSamples = runGate2StaticHygiene(jsFiles);
   const brickCount = runGate3And4HeadlessFuzz();
   const htmlCount = runGate5CompiledHtmlBootAudit(onlyTok);
+
+  if (!onlyTok && inputDigest) {
+    try {
+      fs.mkdirSync(path.dirname(RECEIPT_CACHE_PATH), { recursive: true });
+      fs.writeFileSync(RECEIPT_CACHE_PATH, JSON.stringify({
+        sha256: inputDigest,
+        constCount: constCount,
+        lookSamples: lookSamples,
+        brickCount: brickCount,
+        htmlCount: htmlCount
+      }, null, 2));
+    } catch (_) {}
+  }
 
   const dtMs = Date.now() - T0_MS;
   console.log(
