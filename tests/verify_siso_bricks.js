@@ -12,6 +12,7 @@ const vm = require("vm");
 const ROOT = path.resolve(__dirname, "..");
 const { createDQF, install_siso_bus } = require(path.join(ROOT, "src/siso_bus.js"));
 const { install_host_bridge } = require(path.join(ROOT, "src/host_bridge.js"));
+const { install_audio_sfx } = require(path.join(ROOT, "src/audio_sfx.js"));
 const { install_ui_lens } = require(path.join(ROOT, "src/ui_lens.js"));
 const { install_z2_alu } = require(path.join(ROOT, "src/z2_alu.js"));
 const { install_prng_weyl } = require(path.join(ROOT, "src/prng_weyl.js"));
@@ -51,7 +52,7 @@ for (let ai = 0; ai < CLI_ARGS.length; ai++) {
 const BENCH_T0 = Date.now();
 
 // ---- 1. Lightweight 53-Bit-Only Assembly (NO zint_wasm attached!) ----
-const D53 = createDQF([install_host_bridge, install_ui_lens, install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_kinematic_lexicon, install_bare_prose, install_domain_skin, install_csv_cartridge, install_problem_solver, install_agent_link, install_music_lattice, install_ui_studio]);
+const D53 = createDQF([install_host_bridge, install_audio_sfx, install_ui_lens, install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_kinematic_lexicon, install_bare_prose, install_domain_skin, install_csv_cartridge, install_problem_solver, install_agent_link, install_music_lattice, install_ui_studio]);
 const v53 = D53.verifyAll();
 assert(v53.allOk, "53-bit lightweight brick suite failed: " + JSON.stringify(v53));
 
@@ -76,6 +77,7 @@ console.log("1. Lightweight 53-Bit Stack (0 ZInt) & 94,906,265 Ceiling Interlock
 // ---- 2. Full Multi-Limb SISO Stack (WITH zint_wasm + lattice_cover + wire_ecc + host_bridge + ui_lens) ----
 const DFull = createDQF([
   install_host_bridge,
+  install_audio_sfx,
   install_ui_lens,
   install_z2_alu,
   install_prng_weyl,

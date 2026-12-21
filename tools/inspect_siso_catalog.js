@@ -59,6 +59,7 @@ vm.createContext(ctx);
 const CORE_BRICK_FILES = [
   "siso_bus.js",
   "host_bridge.js",
+  "audio_sfx.js",
   "ui_lens.js",
   "z2_alu.js",
   "prng_weyl.js",
