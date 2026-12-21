@@ -821,6 +821,60 @@ function runGate3And4HeadlessFuzz() {
     }
   }
 
+  // Gate 4E: dqf.gravity_cartridge (GX1) 8-Preset CLASS-12 Zero-Clash + 4-Mode DQF Transition DSP Peak Sweep
+  const Grav = DFull.bricks["dqf.gravity_cartridge"].ops;
+  for (let gpIdx = 0; gpIdx < Grav.GRAVITY_PRESETS_8.length; gpIdx++) {
+    const gPre = Grav.GRAVITY_PRESETS_8[gpIdx];
+    const gxCode = Grav.encodeGravity16(gPre.spec);
+    const gxPlan = S.compileOrbitalSongPlan({
+      songIds: ["grunge_seattle_anthem"],
+      genreId: "pumpkins_dream",
+      genreCode29: G.encodeCartridge29(G.getGenreById("pumpkins_dream")),
+      gravityCode16: gxCode,
+      durationSec: 15,
+      bpmOverride: 132
+    });
+    let gxSum = 0;
+    for (let mb = 0; mb < gxPlan.mvtBoundaries.length; mb++) {
+      gxSum += (gxPlan.mvtBoundaries[mb].endPulse - gxPlan.mvtBoundaries[mb].startPulse);
+    }
+    if (gxSum !== gxPlan.targetPulses || /[A-Za-z]/.test(gxPlan.z12Packet)) {
+      failGate(4, "GX1 gravity preset " + gPre.id + " broke L01 pulse conservation or ZLQ-12 zero-letter invariant");
+    }
+    for (let ge = 0; ge < gxPlan.events.length; ge++) {
+      const ev = gxPlan.events[ge];
+      if (ev.kind === "riff_note" && ev.chordStage) {
+        const ch = ev.chordStage;
+        const ivs = ch.intervals || [[1, 1], [5, 4], [3, 2]];
+        const fr = M.resolveMelodicRatioWithGravity(ev.ratio, ch, ev.relPulse || 0, ev.durPulses || 1, Boolean(ev.palm));
+        const lc = M.centsTenthsFromRatio(fr[0], fr[1]);
+        for (let vi = 0; vi < ivs.length; vi++) {
+          const cf = M.foldOctaveRatio(ch.rootNum * ivs[vi][0], ch.rootDen * ivs[vi][1]);
+          const cc = M.centsTenthsFromRatio(cf[0], cf[1]);
+          const dl = Math.min(Math.abs(lc - cc), 12000 - Math.abs(lc - cc));
+          if (dl >= 160 && dl <= 890) {
+            failGate(4, "CLASS-12 rub under GX1 preset " + gPre.id + " (" + dl + " tenths)");
+          }
+        }
+      }
+    }
+    if (gpIdx < 4) {
+      // Exercise all 4 transitionMode DSP paths (0: Stop-Time, 1: Psi_d Rev Swell, 2: AMMANN 3:2 Stabs, 3: L01 Accel Slide)
+      const trCode = Grav.encodeGravity16({ wellA: 2, pullA: 2, wellB: 1, pullB: 3, topology: 3, balance: 0, transitionMode: gpIdx });
+      const trPlan = S.compileOrbitalSongPlan({
+        songIds: ["grunge_seattle_anthem"],
+        genreCode29: gCode,
+        gravityCode16: trCode,
+        durationSec: 15,
+        bpmOverride: 160
+      });
+      const trAudio = S.renderSongPlanInt24(trPlan, { tonicHz: 147, gainBps: 7800, gravityCode16: trCode });
+      if (trAudio.peak <= 0 || trAudio.peak > 8388607) {
+        failGate(4, "DQF transitionMode=" + gpIdx + " rendered out-of-bounds peak: " + trAudio.peak);
+      }
+    }
+  }
+
   return brickIds.length;
 }
 
