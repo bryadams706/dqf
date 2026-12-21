@@ -1,0 +1,870 @@
+#!/usr/bin/env node
+"use strict";
+/* ============================================================================
+ * tools/dqf_build_gate.js — 5-Gate Zero-Float Build & Release Verification Gate
+ *
+ * Enforces all 5 compile-time and headless VM invariants before any standalone
+ * HTML deliverable is released or synced to Google Drive:
+ *   Gate 1: Cross-Brick Constant & LUT Parity + HELIX_SIN_Q64 Discrete Curvature
+ *   Gate 2: Regex Quote Hygiene, Multi-Product >>16..31 Guard & LOOK Doc Parity
+ *   Gate 3: Deep Runtime Integer, NaN & Float TypedArray Tree Guard
+ *   Gate 4: Corner-Case, 16-Wave Polarity-Wrap & 32-Plan L01 Conservation Sweep
+ *   Gate 5: Compiled web/*.html CSS/JS Zero-Float & Chiral16 Bundle Boot Audit
+ *
+ * Hard Invariants for This Script Itself:
+ *   FloatLiteral == 0, ContinuousMath == 0, BigInt == 0, ExternalDeps == 0
+ *   (Node stdlib fs, path, vm only; \x22 and \x27 inside regex literals).
+ * ============================================================================ */
+
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+const REPO_ROOT = path.resolve(__dirname, "..");
+const RESEARCH_ROOT = path.resolve(REPO_ROOT, "..", "dqf-research");
+const T0_MS = Date.now();
+
+function failGate(gateNum, msg) {
+  console.error("[DQF BUILD GATE " + gateNum + " FAIL] " + msg);
+  process.exit(1);
+}
+
+function walkJsFiles(dirPath, outList) {
+  if (!fs.existsSync(dirPath)) return outList;
+  const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+  for (let i = 0; i < entries.length; i++) {
+    const ent = entries[i];
+    const fp = path.join(dirPath, ent.name);
+    if (ent.isDirectory()) {
+      walkJsFiles(fp, outList);
+    } else if (ent.isFile() && ent.name.slice(-3) === ".js") {
+      outList.push(fp);
+    }
+  }
+  return outList;
+}
+
+// ============================================================================
+// GATE 3 HELPER: Deep Runtime Integer, NaN & Float TypedArray Tree Guard
+// ============================================================================
+function assertPureIntegerTree(val, label, optVisited, optDepth) {
+  const depth = optDepth || 0;
+  if (depth > 18) return;
+  if (typeof val === "number") {
+    if (Number.isNaN(val) || !Number.isInteger(val)) {
+      throw new Error("Runtime float/NaN leak at " + label + ": " + String(val));
+    }
+    return;
+  }
+  if (ArrayBuffer.isView(val)) {
+    if (val instanceof Float32Array || val instanceof Float64Array) {
+      throw new Error("Forbidden Float TypedArray at " + label);
+    }
+    return;
+  }
+  if (!val || typeof val !== "object") return;
+  const visited = optVisited || new Set();
+  if (visited.has(val)) return;
+  visited.add(val);
+  if (Array.isArray(val)) {
+    for (let i = 0; i < val.length; i++) {
+      assertPureIntegerTree(val[i], label + "[" + i + "]", visited, depth + 1);
+    }
+    return;
+  }
+  const keys = Object.keys(val);
+  for (let k = 0; k < keys.length; k++) {
+    const prop = val[keys[k]];
+    if (typeof prop !== "function") {
+      assertPureIntegerTree(prop, label + "." + keys[k], visited, depth + 1);
+    }
+  }
+}
+
+// ============================================================================
+// GATE 1: Cross-Brick Constant & LUT Parity + HELIX_SIN_Q64 Curvature Check
+// ============================================================================
+function runGate1ConstantAndLutParity(jsFiles) {
+  const SHARED_SCALARS = [
+    "CEIL_SQ53",
+    "MAX_SAFE_INT",
+    "INT24_MAX",
+    "SAMPLE_RATE",
+    "PELL_SQ2_NUM",
+    "PELL_SQ2_DEN"
+  ];
+  const seen = Object.create(null);
+
+  function recordConst(name, normVal, fp) {
+    if (!seen[name]) seen[name] = [];
+    seen[name].push({ file: path.relative(path.dirname(REPO_ROOT), fp), val: normVal });
+  }
+
+  for (let i = 0; i < jsFiles.length; i++) {
+    const fp = jsFiles[i];
+    const src = fs.readFileSync(fp, "utf8");
+
+    const reHelix = /\b(?:var|const|let)\s+HELIX_SIN_Q64\s*=\s*(?:new\s+Int32Array\s*\(\s*)?\[([\s\S]*?)\]/g;
+    let mh;
+    while ((mh = reHelix.exec(src)) !== null) {
+      const nums = mh[1]
+        .split(",")
+        .map(function (s) { return s.trim(); })
+        .filter(Boolean)
+        .map(function (s) { return parseInt(s, 10); });
+      recordConst("HELIX_SIN_Q64", nums.join(","), fp);
+
+      if (nums.length !== 65 || nums[0] !== 0 || nums[64] !== 1024) {
+        failGate(1, "HELIX_SIN_Q64 shape fault in " + fp + " (len=" + nums.length + ", [0]=" + nums[0] + ", [64]=" + nums[64] + ")");
+      }
+      for (let k = 0; k < 64; k++) {
+        if (!Number.isInteger(nums[k]) || nums[k] > nums[k + 1]) {
+          failGate(1, "HELIX_SIN_Q64 monotonicity fault at idx " + k + " in " + fp);
+        }
+        if (k >= 1) {
+          const dPrev = nums[k] - nums[k - 1];
+          const dNext = nums[k + 1] - nums[k];
+          if (Math.abs(dNext - dPrev) > 2) {
+            failGate(1, "HELIX_SIN_Q64 slope kink |d2| > 2 at idx " + k + " in " + fp + " (dPrev=" + dPrev + ", dNext=" + dNext + ")");
+          }
+        }
+      }
+    }
+
+    for (let s = 0; s < SHARED_SCALARS.length; s++) {
+      const cname = SHARED_SCALARS[s];
+      const reScalar = new RegExp("\\b(?:var|const|let)\\s+" + cname + "\\s*=\\s*(-?\\d+|0x[0-9a-fA-F]+)\\s*;", "g");
+      let ms;
+      while ((ms = reScalar.exec(src)) !== null) {
+        recordConst(cname, String(parseInt(ms[1])), fp);
+      }
+    }
+  }
+
+  const names = Object.keys(seen);
+  if (!seen.HELIX_SIN_Q64 || seen.HELIX_SIN_Q64.length < 2) {
+    failGate(1, "Expected HELIX_SIN_Q64 across multiple bricks; found " + (seen.HELIX_SIN_Q64 ? seen.HELIX_SIN_Q64.length : 0));
+  }
+  for (let n = 0; n < names.length; n++) {
+    const k = names[n];
+    const list = seen[k];
+    const refVal = list[0].val;
+    for (let j = 1; j < list.length; j++) {
+      if (list[j].val !== refVal) {
+        failGate(
+          1,
+          "Cross-brick constant drift on " + k + ": " +
+          list[0].file + " (" + refVal + ") !== " + list[j].file + " (" + list[j].val + ")"
+        );
+      }
+    }
+  }
+  return names.length;
+}
+
+// ============================================================================
+// GATE 2: Regex Quote Hygiene, Multi-Product >>16..31 & Limiter LOOK Doc Check
+// ============================================================================
+const REGEX_PRECEDING_WORDS = {
+  return: 1, throw: 1, case: 1, delete: 1, typeof: 1, void: 1,
+  in: 1, instanceof: 1, new: 1, yield: 1, await: 1, else: 1, do: 1
+};
+
+function lexJsAndCheckRegexQuotes(code, label) {
+  const n = code.length;
+  const out = [];
+  let i = 0;
+  let line = 1;
+  let prevTok = "start";
+
+  while (i < n) {
+    const ch = code[i];
+    if (ch === "\n") {
+      out.push("\n");
+      line++;
+      i++;
+      continue;
+    }
+    if (ch === " " || ch === "\t" || ch === "\r") {
+      out.push(ch);
+      i++;
+      continue;
+    }
+    if (ch === "/" && code[i + 1] === "/") {
+      while (i < n && code[i] !== "\n") {
+        out.push(" ");
+        i++;
+      }
+      continue;
+    }
+    if (ch === "/" && code[i + 1] === "*") {
+      out.push("  ");
+      i += 2;
+      while (i < n && !(code[i] === "*" && code[i + 1] === "/")) {
+        if (code[i] === "\n") {
+          out.push("\n");
+          line++;
+        } else {
+          out.push(" ");
+        }
+        i++;
+      }
+      if (i + 1 < n) {
+        out.push("  ");
+        i += 2;
+      }
+      continue;
+    }
+    if (ch === "\x22" || ch === "\x27" || ch === "`") {
+      const q = ch;
+      out.push(q);
+      i++;
+      while (i < n && code[i] !== q) {
+        if (code[i] === "\\" && i + 1 < n) {
+          out.push(" ");
+          if (code[i + 1] === "\n") {
+            out.push("\n");
+            line++;
+          } else {
+            out.push(" ");
+          }
+          i += 2;
+          continue;
+        }
+        if (code[i] === "\n") {
+          out.push("\n");
+          line++;
+        } else {
+          out.push(" ");
+        }
+        i++;
+      }
+      if (i < n) {
+        out.push(q);
+        i++;
+      }
+      prevTok = "expr_end";
+      continue;
+    }
+    if (ch === "/" && prevTok !== "expr_end") {
+      let j = i + 1;
+      let inClass = false;
+      let rawQuote = "";
+      while (j < n && code[j] !== "\n") {
+        const rc = code[j];
+        if (rc === "\\" && j + 1 < n) {
+          j += 2;
+          continue;
+        }
+        if (rc === "[") inClass = true;
+        else if (rc === "]") inClass = false;
+        else if (rc === "/" && !inClass) break;
+        if ((rc === "\x22" || rc === "\x27") && !rawQuote) rawQuote = rc;
+        j++;
+      }
+      if (j < n && code[j] === "/") {
+        if (rawQuote) {
+          failGate(2, "Unescaped quote inside regex literal at " + label + ":" + line + " -> " + code.slice(i, j + 1));
+        }
+        let endRx = j + 1;
+        while (endRx < n && /[A-Za-z]/.test(code[endRx])) endRx++;
+        out.push(" ".repeat(endRx - i));
+        i = endRx;
+        prevTok = "expr_end";
+        continue;
+      }
+    }
+    if (/[A-Za-z_$]/.test(ch)) {
+      let k = i + 1;
+      while (k < n && /[A-Za-z0-9_$]/.test(code[k])) k++;
+      const word = code.slice(i, k);
+      out.push(word);
+      prevTok = REGEX_PRECEDING_WORDS[word] ? "op" : "expr_end";
+      i = k;
+      continue;
+    }
+    if (/[0-9)\]]/.test(ch)) {
+      out.push(ch);
+      prevTok = "expr_end";
+      i++;
+      continue;
+    }
+    out.push(ch);
+    prevTok = "op";
+    i++;
+  }
+  return out.join("");
+}
+
+function runGate2StaticHygiene(jsFiles) {
+  const multiProdShiftRe = /\([^()\n]*\*[^()\n]*\*[^()\n]*\)\s*>>>?\s*(?:1[6-9]|2\d|3[01])\b/;
+  const floatLitRe = /(?<![A-Za-z0-9_$.])\d+\.\d+(?:[eE][+-]?\d+)?\b/;
+
+  for (let i = 0; i < jsFiles.length; i++) {
+    const fp = jsFiles[i];
+    const rel = path.relative(path.dirname(REPO_ROOT), fp);
+    const raw = fs.readFileSync(fp, "utf8");
+    const stripped = lexJsAndCheckRegexQuotes(raw, rel);
+    const lines = stripped.split(/\r?\n/);
+    for (let ln = 0; ln < lines.length; ln++) {
+      if (multiProdShiftRe.test(lines[ln])) {
+        failGate(2, "Unshifted multi-term product before >>16..31 (Int32 overflow risk) at " + rel + ":" + (ln + 1));
+      }
+      if (floatLitRe.test(lines[ln])) {
+        failGate(2, "Float literal detected at " + rel + ":" + (ln + 1));
+      }
+    }
+  }
+
+  // Limiter LOOK lookahead doc/UI parity check
+  const mlPath = path.join(REPO_ROOT, "src", "music_lattice.js");
+  const mlSrc = fs.readFileSync(mlPath, "utf8");
+  const mLook = mlSrc.match(/\bvar\s+LOOK\s*=\s*(\d+)\s*;/);
+  if (!mLook) failGate(2, "Could not locate var LOOK = <int>; inside src/music_lattice.js");
+  const lookSamples = parseInt(mLook[1], 10);
+  if (lookSamples === 256) {
+    const lookTargets = [
+      mlPath,
+      path.join(RESEARCH_ROOT, "apps", "music_lab", "controller.js"),
+      path.join(RESEARCH_ROOT, "apps", "music_lab", "data.js"),
+      path.join(RESEARCH_ROOT, "apps", "music_lab", "view.html"),
+      path.join(RESEARCH_ROOT, "web", "dqf_music_lab.html")
+    ];
+    for (let t = 0; t < lookTargets.length; t++) {
+      const tp = lookTargets[t];
+      if (!fs.existsSync(tp)) continue;
+      const txt = fs.readFileSync(tp, "utf8");
+      if (/64-Sample|64-Smp|64-sample\s*\(1333\s*us\)/i.test(txt)) {
+        failGate(2, "Stale 64-Sample limiter label in " + path.basename(tp) + " while LOOK === " + lookSamples);
+      }
+    }
+  }
+  return lookSamples;
+}
+
+// ============================================================================
+// GATE 4: Headless VM (document === undefined) Corner-Case & Conservation Sweep
+// ============================================================================
+const CORE_ORDER_NO_ZINT = [
+  "siso_bus.js", "host_bridge.js", "audio_sfx.js", "ui_lens.js",
+  "z2_alu.js", "prng_weyl.js", "nafrho.js", "l02_tape.js",
+  "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js",
+  "kinematic_lexicon.js", "bare_prose.js", "domain_skin.js",
+  "csv_cartridge.js", "problem_solver.js", "agent_link.js",
+  "music_lattice.js", "ui_studio.js"
+];
+
+const CORE_ORDER_FULL = [
+  "siso_bus.js", "host_bridge.js", "audio_sfx.js", "ui_lens.js",
+  "z2_alu.js", "prng_weyl.js", "zint_wasm.js", "nafrho.js",
+  "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
+  "lz62_bundle.js", "kinematic_lexicon.js", "bare_prose.js",
+  "domain_skin.js", "wire_ecc.js", "csv_cartridge.js",
+  "problem_solver.js", "agent_link.js", "music_lattice.js",
+  "prime_kernel.js", "ui_studio.js"
+];
+
+function createHeadlessVmDqf(fileList) {
+  const sandbox = {
+    console: console,
+    Uint8Array: Uint8Array,
+    Uint16Array: Uint16Array,
+    Uint32Array: Uint32Array,
+    Int8Array: Int8Array,
+    Int16Array: Int16Array,
+    Int32Array: Int32Array,
+    Float32Array: Float32Array,
+    Float64Array: Float64Array,
+    ArrayBuffer: ArrayBuffer,
+    DataView: DataView,
+    TextEncoder: typeof TextEncoder !== "undefined" ? TextEncoder : undefined,
+    TextDecoder: typeof TextDecoder !== "undefined" ? TextDecoder : undefined,
+    WebAssembly: typeof WebAssembly !== "undefined" ? WebAssembly : undefined,
+    Math: Math,
+    Number: Number,
+    String: String,
+    Boolean: Boolean,
+    Array: Array,
+    Object: Object,
+    Set: Set,
+    Map: Map,
+    Date: Date,
+    RegExp: RegExp,
+    JSON: JSON,
+    Error: Error,
+    RangeError: RangeError,
+    TypeError: TypeError,
+    parseInt: parseInt,
+    isNaN: isNaN,
+    encodeURIComponent: encodeURIComponent,
+    decodeURIComponent: decodeURIComponent,
+    setTimeout: setTimeout,
+    clearTimeout: clearTimeout
+  };
+  sandbox.globalThis = sandbox;
+  sandbox.self = sandbox;
+  vm.createContext(sandbox);
+  for (let i = 0; i < fileList.length; i++) {
+    const fp = path.join(REPO_ROOT, "src", fileList[i]);
+    vm.runInContext(fs.readFileSync(fp, "utf8"), sandbox, { filename: fileList[i] });
+  }
+  return sandbox.DQF;
+}
+
+function runGate3And4HeadlessFuzz() {
+  const D53 = createHeadlessVmDqf(CORE_ORDER_NO_ZINT);
+  const DFull = createHeadlessVmDqf(CORE_ORDER_FULL);
+
+  // Gate 3: Inspect datum() & verifyAll() outputs across all bricks
+  const vFull = DFull.verifyAll();
+  if (!vFull || !vFull.allOk) failGate(3, "DFull.verifyAll() failed in headless VM");
+  assertPureIntegerTree(vFull, "DFull.verifyAll");
+
+  const brickIds = Object.keys(DFull.bricks);
+  for (let b = 0; b < brickIds.length; b++) {
+    const br = DFull.bricks[brickIds[b]];
+    if (typeof br.datum === "function") {
+      assertPureIntegerTree(br.datum(), "datum(" + brickIds[b] + ")");
+    }
+  }
+
+  // Gate 4A: z2.p0_quadrature & dqf.l02_tape boundary & 94,906,265 ceiling checks
+  const boundaryPairs = [
+    [0, 0], [1, 1], [-1, 1], [-2, -1], [4, 2], [94906265, 0], [0, -94906265]
+  ];
+  const p0Brick = D53.bricks["z2.p0_quadrature"];
+  for (let i = 0; i < boundaryPairs.length; i++) {
+    const pr = boundaryPairs[i];
+    // decode = *(0,1) -> (2*b, a) (always even a); encode = /(0,1) -> (a, b)
+    const p0Even = p0Brick.decode(pr);
+    const p0Back = p0Brick.encode(p0Even);
+    assertPureIntegerTree(p0Even, "p0.decode");
+    assertPureIntegerTree(p0Back, "p0.encode");
+    if (p0Back[0] !== pr[0] || p0Back[1] !== pr[1]) {
+      failGate(4, "z2.p0_quadrature *(0,1) / /(0,1) round-trip mismatch on (" + pr[0] + "," + pr[1] + ")");
+    }
+    if ((pr[0] & 1) === 0) {
+      const p0Fwd = p0Brick.encode(pr);
+      const p0Rev = p0Brick.decode(p0Fwd);
+      if (p0Rev[0] !== pr[0] || p0Rev[1] !== pr[1]) {
+        failGate(4, "z2.p0_quadrature even-a encode/decode mismatch on (" + pr[0] + "," + pr[1] + ")");
+      }
+    }
+    const nVal = p0Brick.ops.norm53(pr[0], pr[1]);
+    assertPureIntegerTree(nVal, "z2.norm53");
+  }
+  for (let i = 0; i < 5; i++) {
+    const pr = boundaryPairs[i];
+    const tape = D53.bricks["dqf.l02_tape"].encode(pr);
+    const dec = D53.bricks["dqf.l02_tape"].decode(tape);
+    assertPureIntegerTree(tape, "l02.encode");
+    if (Number(dec[0]) !== pr[0] || Number(dec[1]) !== pr[1]) {
+      failGate(4, "dqf.l02_tape round-trip mismatch on (" + pr[0] + "," + pr[1] + ")");
+    }
+  }
+
+  let threw53 = false;
+  try {
+    D53.z2.norm53(94906266, 0);
+  } catch (err) {
+    threw53 = Boolean(err && err.name === "RangeError");
+  }
+  if (!threw53) failGate(4, "[94906266, 0] did not throw RangeError when zint.uleb128 is detached");
+  const promoted = DFull.z2.norm([94906266, 0]);
+  if (promoted.toString(10) !== "9007199326062756") {
+    failGate(4, "[94906266, 0] auto-promotion mismatch: " + promoted.toString(10));
+  }
+
+  // Gate 4B: dqf.ui_q64_trig mountPreloadGauge without dcPair -> assertPureIntegerTree
+  const pg = DFull.ui.mountPreloadGauge({ ceilingBps: 4142 });
+  const pgOut = pg.update({ loadBps: 3000, streakTicks: 2, taps: [4, -8, 12, 16, -12, 8, -4, 2] });
+  assertPureIntegerTree(pgOut, "mountPreloadGauge.update");
+  if (!pgOut.dcPair || !Number.isInteger(pgOut.dcPair[0]) || !Number.isInteger(pgOut.dcPair[1])) {
+    failGate(4, "mountPreloadGauge.update missing integer dcPair");
+  }
+
+  // Gate 4C: 16-Mode 4-Voice Max-Velocity (velQ10: 1024, gainBps: 9200) Peak & Polarity-Wrap Sweep
+  const M = DFull.bricks["dqf.music_lattice"].ops;
+  const Dist = DFull.bricks["dqf.distortion_cartridge"].ops;
+  const hiDist = Dist.encodeDist13({ topology: 4, driveIdx: 7, midFocus: 2, cabBody: 3, sustainComp: 3 });
+  const waveModes16 = [
+    "s20", "piano_grand", "ep_rhodes", "dqf_dist", "fuzz", "wall_fuzz",
+    "wah", "palm", "bass_svt", "chorus", "tube", "pulse25",
+    "detune_saw", "fir8", "saw", "sine"
+  ];
+  for (let w = 0; w < waveModes16.length; w++) {
+    const wm = waveModes16[w];
+    const res = M.renderVoicesInt24([1470, 1837, 2205, 2940], 110, wm, 9200, 0, { velQ10: 1024, distCode: hiDist });
+    assertPureIntegerTree(res, "renderVoicesInt24(" + wm + ")");
+    if (res.peak <= 0 || res.peak > 8388607) {
+      failGate(4, "Peak out of bounds for mode " + wm + ": " + res.peak);
+    }
+    if (Math.abs(res.pcmL[0]) > 350000) {
+      failGate(4, "Unbounded sample-0 onset jump for mode " + wm + ": " + res.pcmL[0]);
+    }
+    for (let s = 1; s < res.pcmL.length; s++) {
+      if (Math.abs(res.pcmL[s] - res.pcmL[s - 1]) > 7500000 || Math.abs(res.pcmR[s] - res.pcmR[s - 1]) > 7500000) {
+        failGate(4, "32-bit >> polarity-wrap / >7500000 single-sample flip in mode " + wm + " at sample " + s);
+      }
+    }
+  }
+
+  // Gate 4D: 32-Plan L01 Pulse Conservation, 15-Op + T0..T3 Prosody & .mid/.wav Pitch Gravity Parity
+  const G = DFull.bricks["dqf.genre_cartridge"].ops;
+  const S = DFull.bricks["dqf.orbital_song"].ops;
+  const Midi = DFull.bricks["dqf.midi_ji"].ops;
+  const gCode = G.encodeCartridge29(G.GENRE_LIBRARY_9[0]);
+  const durs = [15, 30, 120, 300];
+  const bpms = [40, 59, 118, 800];
+
+  for (let ci = 0; ci < 2; ci++) {
+    const code29 = ci === 0 ? 0 : gCode;
+    const songId = ci === 0 ? "pell_aksak" : "grunge_seattle_anthem";
+    for (let di = 0; di < durs.length; di++) {
+      for (let bi = 0; bi < bpms.length; bi++) {
+        const plan = S.compileOrbitalSongPlan({
+          songIds: [songId],
+          genreCode29: code29,
+          durationSec: durs[di],
+          bpmOverride: bpms[bi]
+        });
+        let bSum = 0;
+        for (let m = 0; m < plan.mvtBoundaries.length; m++) {
+          bSum += (plan.mvtBoundaries[m].endPulse - plan.mvtBoundaries[m].startPulse);
+        }
+        if (bSum !== plan.targetPulses) {
+          failGate(4, "L01 pulse conservation fault (code29=" + code29 + ", dur=" + durs[di] + ", bpm=" + bpms[bi] + "): " + bSum + " !== " + plan.targetPulses);
+        }
+        if (/[A-Za-z]/.test(plan.z12Packet)) {
+          failGate(4, "Alphabetic leak inside ZLQ-12 packet (dur=" + durs[di] + ", bpm=" + bpms[bi] + ")");
+        }
+      }
+    }
+  }
+
+  // Sweep all 15 Rosetta opcodes + T0..T3 terminal cadences in lyricTokens
+  const all15Ops = [];
+  for (let op = 1; op <= 15; op++) {
+    const rm = M.ROSETTA_15[op];
+    all15Ops.push({ op: op, sym: rm.sym, kind: rm.kind, gen: rm.gen, ratio: rm.ratio });
+  }
+  const cadTerminals = [
+    { op: 4, kind: "verb", gen: [4, 3],   ratio: [4, 3] },
+    { op: 3, kind: "verb", gen: [17, 12], ratio: [17, 12] },
+    { op: 7, kind: "verb", gen: [15, 8],  ratio: [15, 8] },
+    { op: 1, kind: "verb", gen: [2, 1],   ratio: [2, 1] }
+  ];
+  const lyrPlan = S.compileOrbitalSongPlan({
+    songIds: ["grunge_seattle_anthem"],
+    genreCode29: gCode,
+    durationSec: 30,
+    lyricTokens: all15Ops.concat(cadTerminals)
+  });
+  let nonTonicVerbs = 0;
+  for (let e = 0; e < lyrPlan.events.length; e++) {
+    const ev = lyrPlan.events[e];
+    if (ev.kind === "riff_note" && ev.role === "lyric_verb") {
+      if ((ev.ratio[0] !== 1 || ev.ratio[1] !== 1) || (ev.octaveMul && ev.octaveMul > 1)) {
+        nonTonicVerbs++;
+      }
+    }
+  }
+  if (nonTonicVerbs === 0) {
+    failGate(4, "LEVER (op 13) & T0..T3 lyric cadence tokens collapsed to 1:1");
+  }
+
+  // Cross-check .mid vs .wav Chord-Tone Gravity pitch parity at tonicHz = 147
+  const tonicHz = 147;
+  const tonicT = tonicHz * 10;
+  const gCfg = G.decodeCartridge29(gCode);
+  const midiSpec = Midi.fromSongPlan(lyrPlan, tonicHz, { chords: false, bass: false, drum: false, lead: true });
+  const riffEvents = lyrPlan.events.filter(function (ev) { return ev.kind === "riff_note"; });
+  let midiIdx = 0;
+  for (let r = 0; r < riffEvents.length; r++) {
+    const ev = riffEvents[r];
+    const chR = ev.chordStage || { rootNum: 1, rootDen: 1 };
+    const usePar = Boolean(ev.palm || (!ev.lyricProsody && lyrPlan.useCyclicRiff && gCfg.voicingMode === 1 && !ev.loud));
+    const folded = M.resolveMelodicRatioWithGravity(ev.ratio, chR, Math.trunc(ev.relPulse || 0), ev.durPulses || 1, usePar);
+    let expFreq = Math.trunc((tonicT * folded[0]) / folded[1]) * (ev.octaveMul || 1);
+    if (!ev.palm && expFreq < tonicT) expFreq *= 2;
+    while (expFreq > tonicT * 4) expFreq = Math.trunc(expFreq / 2);
+    const gotNote = midiSpec.notes[midiIdx];
+    if (!gotNote || gotNote.freqTenths !== expFreq) {
+      failGate(4, ".mid vs .wav Chord-Tone Gravity pitch mismatch at riff_note #" + r + " (" + (gotNote ? gotNote.freqTenths : -1) + " !== " + expFreq + ")");
+    }
+    midiIdx += ev.harmonyRatio ? 2 : 1;
+  }
+
+  return brickIds.length;
+}
+
+// ============================================================================
+// GATE 5: Compiled web/*.html Artifact & Chiral16 Bundle Boot Audit
+// ============================================================================
+function makeMinimalDomSandbox(jsonScriptsById) {
+  function makeStubEl(tag, id) {
+    const el = {
+      tagName: String(tag || "DIV").toUpperCase(),
+      id: id || "",
+      value: "",
+      textContent: "",
+      innerHTML: "",
+      checked: false,
+      disabled: false,
+      width: 640,
+      height: 180,
+      style: Object.create(null),
+      dataset: Object.create(null),
+      attributes: Object.create(null),
+      children: [],
+      parentNode: null,
+      content: null,
+      classList: {
+        _set: Object.create(null),
+        add: function (c) { this._set[c] = 1; },
+        remove: function (c) { delete this._set[c]; },
+        toggle: function (c, force) {
+          const next = force !== undefined ? Boolean(force) : !this._set[c];
+          if (next) this._set[c] = 1; else delete this._set[c];
+          return next;
+        },
+        contains: function (c) { return Boolean(this._set[c]); }
+      },
+      setAttribute: function (k, v) { this.attributes[k] = String(v); },
+      getAttribute: function (k) { return this.attributes[k] !== undefined ? this.attributes[k] : null; },
+      removeAttribute: function (k) { delete this.attributes[k]; },
+      appendChild: function (child) { if (child) child.parentNode = this; this.children.push(child); return child; },
+      removeChild: function (child) { if (child) child.parentNode = null; return child; },
+      cloneNode: function () { return makeStubEl(this.tagName, this.id); },
+      addEventListener: function () {},
+      removeEventListener: function () {},
+      querySelector: function () { return null; },
+      querySelectorAll: function () { return []; },
+      closest: function () { return null; },
+      focus: function () {},
+      select: function () {},
+      click: function () {},
+      getBoundingClientRect: function () { return { left: 0, top: 0, right: 320, bottom: 36, width: 320, height: 36 }; },
+      getContext: function () {
+        return {
+          fillStyle: "", strokeStyle: "", lineWidth: 1, font: "", textAlign: "left",
+          fillRect: function () {}, strokeRect: function () {}, clearRect: function () {},
+          beginPath: function () {}, moveTo: function () {}, lineTo: function () {},
+          arc: function () {}, closePath: function () {}, stroke: function () {}, fill: function () {},
+          fillText: function () {}, setLineDash: function () {}, save: function () {}, restore: function () {}
+        };
+      }
+    };
+    el.content = { cloneNode: function () { return makeStubEl("FRAGMENT", ""); } };
+    return el;
+  }
+
+  const byId = Object.create(null);
+  const jsonIds = Object.keys(jsonScriptsById);
+  for (let i = 0; i < jsonIds.length; i++) {
+    const id = jsonIds[i];
+    const sEl = makeStubEl("SCRIPT", id);
+    sEl.textContent = jsonScriptsById[id];
+    byId[id] = sEl;
+  }
+
+  const doc = {
+    head: makeStubEl("HEAD", ""),
+    body: makeStubEl("BODY", ""),
+    documentElement: { clientWidth: 1280, scrollWidth: 1280, clientHeight: 800 },
+    createElement: function (tag) { return makeStubEl(tag, ""); },
+    createElementNS: function (_ns, tag) { return makeStubEl(tag, ""); },
+    createDocumentFragment: function () { return makeStubEl("FRAGMENT", ""); },
+    getElementById: function (id) {
+      if (!byId[id]) byId[id] = makeStubEl("DIV", id);
+      return byId[id];
+    },
+    querySelector: function () { return makeStubEl("HEADER", ""); },
+    querySelectorAll: function () { return []; },
+    addEventListener: function () {},
+    removeEventListener: function () {}
+  };
+
+  const sandbox = {
+    console: console,
+    document: doc,
+    navigator: { clipboard: { writeText: function () { return Promise.resolve(); } } },
+    location: { href: "file:///dqf_gate_test.html", hash: "", search: "" },
+    localStorage: {
+      _m: Object.create(null),
+      getItem: function (k) { return this._m[k] !== undefined ? this._m[k] : null; },
+      setItem: function (k, v) { this._m[k] = String(v); },
+      removeItem: function (k) { delete this._m[k]; }
+    },
+    Uint8Array: Uint8Array,
+    Uint16Array: Uint16Array,
+    Uint32Array: Uint32Array,
+    Int8Array: Int8Array,
+    Int16Array: Int16Array,
+    Int32Array: Int32Array,
+    Float32Array: Float32Array,
+    Float64Array: Float64Array,
+    ArrayBuffer: ArrayBuffer,
+    DataView: DataView,
+    TextEncoder: typeof TextEncoder !== "undefined" ? TextEncoder : undefined,
+    TextDecoder: typeof TextDecoder !== "undefined" ? TextDecoder : undefined,
+    WebAssembly: typeof WebAssembly !== "undefined" ? WebAssembly : undefined,
+    Math: Math,
+    Number: Number,
+    String: String,
+    Boolean: Boolean,
+    Array: Array,
+    Object: Object,
+    Set: Set,
+    Map: Map,
+    Date: Date,
+    RegExp: RegExp,
+    JSON: JSON,
+    Promise: Promise,
+    Error: Error,
+    RangeError: RangeError,
+    TypeError: TypeError,
+    parseInt: parseInt,
+    isNaN: isNaN,
+    encodeURIComponent: encodeURIComponent,
+    decodeURIComponent: decodeURIComponent,
+    getComputedStyle: function () {
+      return { display: "block", visibility: "visible", opacity: "1", position: "static", pointerEvents: "auto" };
+    },
+    requestAnimationFrame: function () { return 1; },
+    cancelAnimationFrame: function () {},
+    addEventListener: function () {},
+    removeEventListener: function () {},
+    setTimeout: function () { return 1; },
+    clearTimeout: function () {},
+    setInterval: function () { return 1; },
+    clearInterval: function () {}
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  sandbox.self = sandbox;
+  vm.createContext(sandbox);
+  return sandbox;
+}
+
+function runGate5CompiledHtmlBootAudit() {
+  const candidates = [
+    path.join(REPO_ROOT, "web", "an01_z2_dsp_datapath.html"),
+    path.join(REPO_ROOT, "web", "an02_z2_rollback_physics.html"),
+    path.join(REPO_ROOT, "web", "an03_z2_special_form_primes.html"),
+    path.join(RESEARCH_ROOT, "web", "dqf_music_lab.html"),
+    path.join(RESEARCH_ROOT, "web", "rosetta_solver.html"),
+    path.join(RESEARCH_ROOT, "web", "dqf_ui_playground.html"),
+    path.join(RESEARCH_ROOT, "web", "dqf_deck.html")
+  ];
+
+  const cssCommentStrRe = /\x22(?:\\.|[^\x22\\])*\x22|\x27(?:\\.|[^\x27\\])*\x27|\/\*[\s\S]*?\*\//g;
+  const floatRe = /(?<![A-Za-z0-9_$.])\d+\.\d+(?:[eE][+-]?\d+)?/;
+  const extTagRe = /<(?:script|link)\b[^>]*?\b(?:src|href)\s*=\s*[\x22\x27]([^\x22\x27]+)[\x22\x27][^>]*>/gi;
+  const styleRe = /<style(?:\b[^>]*)>([\s\S]*?)<\/style>/gi;
+  const scriptRe = /<script(\b[^>]*)>([\s\S]*?)<\/script>/gi;
+
+  let auditedCount = 0;
+  for (let i = 0; i < candidates.length; i++) {
+    const fp = candidates[i];
+    if (!fs.existsSync(fp)) continue;
+    auditedCount++;
+    const base = path.basename(fp);
+    const html = fs.readFileSync(fp, "utf8");
+
+    // 1. Zero external <script src> or <link rel="stylesheet" href>
+    let em;
+    extTagRe.lastIndex = 0;
+    while ((em = extTagRe.exec(html)) !== null) {
+      const tag = em[0].toLowerCase();
+      const url = em[1].trim();
+      if (tag.indexOf("<link") === 0 && tag.indexOf("stylesheet") < 0) continue;
+      if (url.indexOf("data:") === 0 || url.indexOf("#") === 0) continue;
+      failGate(5, "External dependency '" + url + "' inside compiled " + base);
+    }
+
+    // 2. Zero float literals inside <style> blocks
+    let sm;
+    styleRe.lastIndex = 0;
+    while ((sm = styleRe.exec(html)) !== null) {
+      const cleanCss = sm[1].replace(cssCommentStrRe, " ");
+      if (floatRe.test(cleanCss)) {
+        failGate(5, "CSS float literal inside <style> block of " + base);
+      }
+    }
+
+    // 3. Parse <script type="application/json"> & executable <script> blocks
+    const jsonById = Object.create(null);
+    const execScripts = [];
+    let scm;
+    scriptRe.lastIndex = 0;
+    while ((scm = scriptRe.exec(html)) !== null) {
+      const attrs = scm[1] || "";
+      const body = scm[2] || "";
+      if (/application\/json/i.test(attrs)) {
+        try {
+          JSON.parse(body);
+        } catch (err) {
+          failGate(5, "Invalid JSON script block in " + base + ": " + err.message);
+        }
+        const mId = attrs.match(/\bid\s*=\s*[\x22\x27]([^\x22\x27]+)[\x22\x27]/i);
+        if (mId) jsonById[mId[1]] = body;
+      } else {
+        const strippedJs = lexJsAndCheckRegexQuotes(body, base);
+        if (floatRe.test(strippedJs)) {
+          failGate(5, "JS float literal inside executable <script> of " + base);
+        }
+        execScripts.push(body);
+      }
+    }
+
+    // 4. Execute modular SISO cartridge HTMLs in stubbed DOM VM -> unpack Chiral16 bundles & run DQF.verifyAll()
+    const isModularCartridge = (
+      base === "dqf_music_lab.html" ||
+      base === "rosetta_solver.html" ||
+      base === "dqf_ui_playground.html" ||
+      base === "dqf_deck.html"
+    );
+    if (isModularCartridge) {
+      const sb = makeMinimalDomSandbox(jsonById);
+      for (let s = 0; s < execScripts.length; s++) {
+        try {
+          vm.runInContext(execScripts[s], sb, { filename: base + "#script" + s });
+        } catch (err) {
+          failGate(5, "Boot/Chiral16 bundle exception in " + base + "#script" + s + ": " + (err && err.stack ? err.stack : err));
+        }
+      }
+      if (!sb.DQF || typeof sb.DQF.verifyAll !== "function") {
+        failGate(5, "Compiled " + base + " did not mount DQF.verifyAll()");
+      }
+      const res = sb.DQF.verifyAll();
+      if (!res || !res.allOk) {
+        failGate(5, "DQF.verifyAll() failed inside compiled " + base + ": " + JSON.stringify(res));
+      }
+      assertPureIntegerTree(res, base + ".verifyAll");
+    }
+  }
+  return auditedCount;
+}
+
+function main() {
+  const jsFiles = [__filename];
+  walkJsFiles(path.join(REPO_ROOT, "src"), jsFiles);
+  walkJsFiles(path.join(RESEARCH_ROOT, "apps"), jsFiles);
+
+  const constCount = runGate1ConstantAndLutParity(jsFiles);
+  const lookSamples = runGate2StaticHygiene(jsFiles);
+  const brickCount = runGate3And4HeadlessFuzz();
+  const htmlCount = runGate5CompiledHtmlBootAudit();
+
+  const dtMs = Date.now() - T0_MS;
+  console.log(
+    "[DQF 5-GATE BUILD PASS] Consts=" + constCount +
+    ", LOOK=" + lookSamples +
+    ", HeadlessBricks=" + brickCount +
+    " (16-Wave + 32-Plan + IntTree), HTMLBoot=" + htmlCount +
+    " (" + dtMs + " ms)"
+  );
+}
+
+main();

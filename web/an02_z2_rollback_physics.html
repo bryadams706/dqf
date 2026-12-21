@@ -2438,7 +2438,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_l02_tape: install_l02_tape };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (97228 B) */
+/* @dqf-brick src/ui_studio.js (97231 B) */
 (function initDqfUiStudioModule(root) {
 "use strict";
 function install_ui_studio(DQF) {
@@ -4782,7 +4782,7 @@ box.innerHTML =
 '</div>' +
 rows.join("") +
 '<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">' +
-'<input type="text" data-dqffbk-inp="1" placeholder="Feature request or wish…" value="' + stF.feature.replace(/"/g, "&quot;") + '" style="flex:1;min-width:150px;font-size:11px;padding:5px 8px;" />' +
+'<input type="text" data-dqffbk-inp="1" placeholder="Feature request or wish…" value="' + stF.feature.replace(/\x22/g, "&quot;") + '" style="flex:1;min-width:150px;font-size:11px;padding:5px 8px;" />' +
 '<button type="button" class="btn-sec mono" data-dqffbk-act="copy" style="padding:5px 9px;font-size:11px;">Copy</button>' +
 '<button type="button" class="btn-sec mono" data-dqffbk-act="share" style="padding:5px 9px;font-size:11px;color:var(--cyan,#22d3ee);">Share</button>' +
 '</div>';

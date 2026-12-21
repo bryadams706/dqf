@@ -13775,7 +13775,7 @@ module.exports = { install_wire_ecc: install_wire_ecc };
     module.exports = { install_problem_solver: install_problem_solver };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/agent_link.js (32360 B) */
+/* @dqf-brick src/agent_link.js (32366 B) */
 (function initDqfAgentLinkModule(root) {
 "use strict";
 function install_agent_link(DQF) {
@@ -14316,7 +14316,7 @@ var speechWords = [];
 for (var v = 0; v < chRes.visualTokens.length; v++) {
 var vt = chRes.visualTokens[v];
 if (vt.role === "speech") {
-speechWords.push(String(vt.raw || "").replace(/^[^A-Za-z']+|[^A-Za-z']+$/g, "").toLowerCase());
+speechWords.push(String(vt.raw || "").replace(/^[^A-Za-z\x27]+|[^A-Za-z\x27]+$/g, "").toLowerCase());
 }
 }
 var spCursor = 0;
@@ -14751,7 +14751,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_agent_link: install_agent_link };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_lattice.js (219890 B) */
+/* @dqf-brick src/music_lattice.js (220529 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -16243,9 +16243,10 @@ var rawPick = (((mixedPick & 1023) - 512) * (pickSnap14 >> 4)) >> 10;
 var pickDiff = rawPick - pickPrev;
 pickPrev = rawPick;
 pickBp += ((pickDiff - pickBp) * 360) >> 10;
-var barkGain = distCfg.driveIdx >= 5 ? 360 : 270;
+var pickAtk10 = i < 24 ? Math.trunc((i * 1024) / 24) : 1024;
+var barkGain = ((distCfg.driveIdx >= 5 ? 360 : 270) * pickAtk10) >> 10;
 avgL += (pickBp * barkGain) >> 10;
-avgR -= (pickBp * (barkGain - 36)) >> 10;
+avgR -= (pickBp * Math.max(0, barkGain - 36)) >> 10;
 pickSnap14 = (pickSnap14 * 15920) >> 14;
 }
 var shaped = distOps.stepStereoQ10(distRig, avgL, avgR, distCfg);
@@ -16472,7 +16473,12 @@ sigL = Math.trunc((sigL * 780 + bite * 244) / 1024);
 sigR = sigL;
 }
 } else if (waveMode === "pulse25") {
-sigL = p14 < 4096 ? 820 : -820;
+sigL = (
+sin16384(p14) * 510 +
+sin16384((p14 * 2 + 4096) & 16383) * 360 +
+sin16384((p14 * 3) & 16383) * 170 -
+sin16384((p14 * 5) & 16383) * 102
+) >> 10;
 sigR = sigL;
 } else if (waveMode === "detune_saw") {
 var hs1 = Math.trunc((
@@ -16654,7 +16660,7 @@ ph2_24 = (ph2_24 + Math.trunc((kInc24 * 12) / 5)) & 16777215;
 var rawSin = sin16384((ph24 >>> 10) & 16383);
 var punchBody = Math.trunc((rawSin * (1024 + ((140 * eSnap10) >> 10))) / (1024 + ((((Math.abs(rawSin) * 140) >> 10) * eSnap10) >> 10)));
 var woodKnock = (sin16384((ph2_24 >>> 10) & 16383) * eSnap10) >> 10;
-var rawKick = Math.trunc(((((punchBody * eShell10 * 740) >> 20) + ((woodKnock * 155) >> 10)) * kAtk10) / 1024);
+var rawKick = Math.trunc(((((((punchBody * eShell10) >> 10) * 740) >> 10) + ((woodKnock * 155) >> 10)) * kAtk10) / 1024);
 sigL10 = Math.trunc((rawKick * 1024) / (1024 + Math.max(0, Math.abs(rawKick) - 800)));
 sigR10 = sigL10;
 } else if (kind === "snare" || kind === "ghost") {
@@ -16712,8 +16718,8 @@ rawCymR = ((((bronzeWash * (1720 - plateMod)) >> 10) * eTail10) >> 10) + ((bark 
 } else {
 var stickAir = (hpQ10 * eSnap10) >> 10;
 var chickH = (bpState * eSnap10) >> 10;
-rawCymL = ((bronzeWash * eTail10 * 840) >> 20) + ((stickAir * 360 + chickH * 190) >> 10);
-rawCymR = ((bronzeWash * eTail10 * 880) >> 20) + ((stickAir * 380 + chickH * 190) >> 10);
+rawCymL = ((((bronzeWash * eTail10) >> 10) * 840) >> 10) + ((stickAir * 360 + chickH * 190) >> 10);
+rawCymR = ((((bronzeWash * eTail10) >> 10) * 880) >> 10) + ((stickAir * 380 + chickH * 190) >> 10);
 }
 cymLpL = cymLpL + ((620 * (rawCymL - cymLpL)) >> 10);
 cymLpR = cymLpR + ((620 * (rawCymR - cymLpR)) >> 10);
@@ -18528,8 +18534,28 @@ var mvtNames = [
 "III. (10,-7)? Bridge",
 "IV. (-7,5)% Coda"
 ];
+if (targetPulses >= 16) {
+var mCurSum = 0;
+for (var mi = 0; mi < 4; mi++) {
+if (mvtBudgets[mi] < 4) mvtBudgets[mi] = 4;
+mCurSum += mvtBudgets[mi];
+}
+while (mCurSum > targetPulses) {
+var mBest = -1, mMax = 4;
+for (var mj = 0; mj < 4; mj++) {
+if (mvtBudgets[mj] > mMax) { mMax = mvtBudgets[mj]; mBest = mj; }
+}
+if (mBest < 0) break;
+mvtBudgets[mBest] -= 1;
+mCurSum -= 1;
+}
+while (mCurSum < targetPulses) {
+mvtBudgets[0] += 1;
+mCurSum += 1;
+}
+}
 for (var mvt = 0; mvt < 4; mvt++) {
-var budget = Math.max(4, mvtBudgets[mvt]);
+var budget = Math.max(1, mvtBudgets[mvt]);
 var mvtStart = curPulse;
 var mvtEndTarget = mvtStart + budget;
 var localPhraseIdx = 0;
@@ -18565,11 +18591,11 @@ for (var fs = 0; fs < syr.states.length; fs++) orderedStates.push(syr.states[fs]
 var pStart = curPulse;
 var phraseIdxNum = phrases.length;
 for (var stI = 0; stI < orderedStates.length; stI++) {
-if (curPulse >= mvtEndTarget && stI > 0 && mvt < 3) break;
+if (curPulse >= mvtEndTarget) break;
 var stObj = orderedStates[stI];
 var pw = mOps.gatePulseWeight(stObj.op, useLrad);
-if (curPulse + pw > mvtEndTarget + 2 && mvt < 3) pw = Math.max(1, mvtEndTarget - curPulse);
-var isLastInPhrase = (stI === orderedStates.length - 1) || (curPulse + pw >= mvtEndTarget && mvt < 3);
+if (curPulse + pw > mvtEndTarget) pw = Math.max(1, mvtEndTarget - curPulse);
+var isLastInPhrase = (stI === orderedStates.length - 1) || (curPulse + pw >= mvtEndTarget);
 events.push({
 kind: "lead",
 mvt: mvt,
@@ -21399,7 +21425,7 @@ module.exports = { install_music_lattice: install_music_lattice };
     module.exports = { install_prime_kernel: install_prime_kernel };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (97228 B) */
+/* @dqf-brick src/ui_studio.js (97231 B) */
 (function initDqfUiStudioModule(root) {
 "use strict";
 function install_ui_studio(DQF) {
@@ -23743,7 +23769,7 @@ box.innerHTML =
 '</div>' +
 rows.join("") +
 '<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">' +
-'<input type="text" data-dqffbk-inp="1" placeholder="Feature request or wish…" value="' + stF.feature.replace(/"/g, "&quot;") + '" style="flex:1;min-width:150px;font-size:11px;padding:5px 8px;" />' +
+'<input type="text" data-dqffbk-inp="1" placeholder="Feature request or wish…" value="' + stF.feature.replace(/\x22/g, "&quot;") + '" style="flex:1;min-width:150px;font-size:11px;padding:5px 8px;" />' +
 '<button type="button" class="btn-sec mono" data-dqffbk-act="copy" style="padding:5px 9px;font-size:11px;">Copy</button>' +
 '<button type="button" class="btn-sec mono" data-dqffbk-act="share" style="padding:5px 9px;font-size:11px;color:var(--cyan,#22d3ee);">Share</button>' +
 '</div>';

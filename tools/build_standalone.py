@@ -22,6 +22,7 @@ import argparse
 import json
 import pathlib
 import re
+import subprocess
 import sys
 from typing import Any, Dict, List, Tuple
 
@@ -382,6 +383,14 @@ def main(argv: List[str] | None = None) -> int:
         return 1
 
     print(f"[DQF STATIC AUDIT PASS] {checked} file(s) verified (CORE+UI STRICT): BigInt=0, ContinuousMath=0, FloatLiteral=0, ExternalDeps=0, CSS+DOM-ID=0.")
+
+    if not args.template:
+        gate_script = REPO_ROOT / "tools" / "dqf_build_gate.js"
+        if gate_script.is_file():
+            gate_proc = subprocess.run(["node", str(gate_script)], cwd=str(REPO_ROOT), check=False)
+            if gate_proc.returncode != 0:
+                print("[DQF BUILD ABORT] 5-Gate build verification failed; blocking Google Drive upload.", file=sys.stderr)
+                return gate_proc.returncode
 
     if not args.no_drive_sync and compiled_html_outputs:
         try:

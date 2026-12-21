@@ -56,8 +56,145 @@ def _blank_preserving_newlines(match: re.Match[str]) -> str:
     return re.sub(r"[^\n]", " ", text)
 
 
+_REGEX_PRECEDING_KEYWORDS = frozenset(
+    {"return", "throw", "case", "delete", "typeof", "void", "in", "instanceof", "new", "yield", "await", "else", "do"}
+)
+
+
+def _lex_js_strip_and_find_regex_quotes(
+    code: str,
+    filepath: str,
+    base_line: int,
+) -> Tuple[str, List[AuditViolation]]:
+    """State-machine JS lexer tracking //, /* */, strings, template literals, and /regex/ literals."""
+    out: List[str] = []
+    violations: List[AuditViolation] = []
+    raw_lines = code.splitlines()
+    n = len(code)
+    i = 0
+    line_no = base_line
+    prev_tok = "start"
+
+    while i < n:
+        ch = code[i]
+        if ch == "\n":
+            out.append("\n")
+            line_no += 1
+            i += 1
+            continue
+        if ch in (" ", "\t", "\r", "\f", "\v"):
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "/" and i + 1 < n and code[i + 1] == "/":
+            while i < n and code[i] != "\n":
+                out.append(" ")
+                i += 1
+            continue
+        if ch == "/" and i + 1 < n and code[i + 1] == "*":
+            out.append(" ")
+            out.append(" ")
+            i += 2
+            while i < n and not (code[i] == "*" and i + 1 < n and code[i + 1] == "/"):
+                if code[i] == "\n":
+                    out.append("\n")
+                    line_no += 1
+                else:
+                    out.append(" ")
+                i += 1
+            if i + 1 < n:
+                out.append(" ")
+                out.append(" ")
+                i += 2
+            continue
+        if ch in ('"', "'", "`"):
+            q = ch
+            out.append(q)
+            i += 1
+            while i < n and code[i] != q:
+                if code[i] == "\\" and i + 1 < n:
+                    out.append(" ")
+                    if code[i + 1] == "\n":
+                        out.append("\n")
+                        line_no += 1
+                    else:
+                        out.append(" ")
+                    i += 2
+                    continue
+                if code[i] == "\n":
+                    out.append("\n")
+                    line_no += 1
+                else:
+                    out.append(" ")
+                i += 1
+            if i < n:
+                out.append(q)
+                i += 1
+            prev_tok = "expr_end"
+            continue
+        if ch == "/" and prev_tok != "expr_end":
+            j = i + 1
+            in_class = False
+            raw_quote = ""
+            while j < n and code[j] != "\n":
+                rc = code[j]
+                if rc == "\\" and j + 1 < n:
+                    j += 2
+                    continue
+                if rc == "[":
+                    in_class = True
+                elif rc == "]":
+                    in_class = False
+                elif rc == "/" and not in_class:
+                    break
+                if rc in ('"', "'") and not raw_quote:
+                    raw_quote = rc
+                j += 1
+            if j < n and code[j] == "/":
+                rx_text = code[i : j + 1]
+                if raw_quote:
+                    idx_line = line_no - base_line
+                    excerpt = raw_lines[idx_line].strip() if 0 <= idx_line < len(raw_lines) else rx_text
+                    violations.append(
+                        AuditViolation(
+                            filepath=filepath,
+                            line_no=line_no,
+                            rule_id="NO_RAW_QUOTE_IN_REGEX",
+                            token=rx_text[:48],
+                            line_excerpt=excerpt[:120],
+                        )
+                    )
+                end_rx = j + 1
+                while end_rx < n and code[end_rx].isalpha():
+                    end_rx += 1
+                out.append(" " * (end_rx - i))
+                i = end_rx
+                prev_tok = "expr_end"
+                continue
+        if ch.isalpha() or ch in ("_", "$"):
+            k = i + 1
+            while k < n and (code[k].isalnum() or code[k] in ("_", "$")):
+                k += 1
+            word = code[i:k]
+            out.append(word)
+            prev_tok = "op" if word in _REGEX_PRECEDING_KEYWORDS else "expr_end"
+            i = k
+            continue
+        if ch.isdigit() or ch in (")", "]"):
+            out.append(ch)
+            prev_tok = "expr_end"
+            i += 1
+            continue
+        out.append(ch)
+        prev_tok = "op"
+        i += 1
+
+    return "".join(out), violations
+
+
 def strip_js_comments_and_strings(code: str) -> str:
-    return _JS_TOKEN_RE.sub(_blank_preserving_newlines, code)
+    cleaned, _ = _lex_js_strip_and_find_regex_quotes(code, "<memory>", 1)
+    return cleaned
 
 
 def strip_py_comments_and_strings(code: str) -> str:
@@ -85,6 +222,10 @@ JS_RULES: Sequence[Tuple[str, re.Pattern[str]]] = (
     (
         "NO_FLOAT_PARSE",
         re.compile(r"\b(?:parseFloat)\b|\bNumber\s*\.\s*parseFloat\b"),
+    ),
+    (
+        "NO_MULTI_PRODUCT_HIGH_SHIFT",
+        re.compile(r"\([^()\n]*\*[^()\n]*\*[^()\n]*\)\s*>>>?\s*(?:1[6-9]|2\d|3[01])\b"),
     ),
 )
 
@@ -184,7 +325,7 @@ def audit_js_source(
     strict_float_literals: bool = True,
     check_siso_seams: bool = False,
 ) -> List[AuditViolation]:
-    cleaned = strip_js_comments_and_strings(code)
+    cleaned, rx_violations = _lex_js_strip_and_find_regex_quotes(code, filepath, base_line)
     active_rules = list(JS_RULES)
     if strict_float_literals:
         active_rules.append(JS_STRICT_FLOAT_RULE)
@@ -193,14 +334,15 @@ def audit_js_source(
     basename = p_obj.name
     is_standalone_html = filepath.lower().endswith((".html", ".htm"))
     is_src_brick = "src" in p_obj.parts and "apps" not in p_obj.parts
+    is_tooling_or_test = "tools" in p_obj.parts or "tests" in p_obj.parts or "scripts" in p_obj.parts
     if "apps" in p_obj.parts or is_standalone_html:
         active_rules.append(JS_UI_STUDIO_METHOD_RULE)
     if is_src_brick and basename != "siso_bus.js":
         active_rules.append(SISO_REGISTER_BRICK_RULE)
-    if not is_standalone_html and basename not in SISO_SEAM_EXEMPT_NAMES:
+    if not is_standalone_html and not is_tooling_or_test and basename not in SISO_SEAM_EXEMPT_NAMES:
         if check_siso_seams or is_src_brick:
             active_rules.extend(SISO_BYPASS_RULES)
-    return _scan_lines(cleaned, code, filepath, base_line, active_rules)
+    return rx_violations + _scan_lines(cleaned, code, filepath, base_line, active_rules)
 
 
 def audit_py_source(

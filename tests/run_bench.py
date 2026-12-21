@@ -188,6 +188,14 @@ def main(argv: List[str] | None = None) -> int:
     if rc != 0:
         return rc
 
+    if not args.changed and not brick_arg:
+        rc = run_step(
+            "Gear 2B (5-Gate Constant/LUT Parity, IntTree, 16-Wave/32-Plan Fuzz & HTML Chiral16 Boot Gate)",
+            ["node", str(REPO_ROOT / "tools" / "dqf_build_gate.js")],
+        )
+        if rc != 0:
+            return rc
+
     # Gear 3: Headless Chromium file:// & Mobile 390x844 Geometry Gate
     run_ui = args.with_ui or (not args.fast and not args.changed and not brick_arg)
     if run_ui:
