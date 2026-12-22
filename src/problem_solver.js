@@ -181,11 +181,24 @@
       var contrastCues = (low.match(/\b(while|whereas|but|versus|vs|against|without|neither|nor|cannot|blocked|blocking|deadlock|contention|jammed|standoff|lock-in|sole-source|exclusive|all-or-nothing)\b/g) || []).length;
       var urgencyCues = (low.match(/\b(ceiling|limit|deadline|urgent|peak|exceeds|saturates|overheating|starving|stalling|redlining)\b/g) || []).length;
 
-      var driveVal = clampInt(8 + driveHits * 4 + urgencyCues * 3, 4, 60);
-      var barrierVal = clampInt(8 + barrierHits * 4 + urgencyCues * 4, 4, 60);
-      var couplingVal = clampInt(4 + couplingHits * 5 + contrastCues * 6, 0, 62);
-      var groundVal = clampInt(6 + groundHits * 3, 2, 56);
+      // Diminishing word-count saturation prevents verbose prose from inflating pin units above terse critical outages
+      var dEff = driveHits <= 6 ? driveHits * 2 : (12 + (driveHits - 6));
+      var bEff = barrierHits <= 6 ? barrierHits * 2 : (12 + (barrierHits - 6));
+      var cEff = couplingHits <= 6 ? couplingHits * 2 : (12 + (couplingHits - 6));
+      var gEff = groundHits <= 6 ? groundHits * 2 : (12 + (groundHits - 6));
+
+      var driveVal = clampInt(8 + dEff * 2 + urgencyCues * 3, 4, 60);
+      var barrierVal = clampInt(8 + bEff * 2 + urgencyCues * 4, 4, 60);
+      var couplingVal = clampInt(4 + Math.trunc((cEff * 5) / 2) + contrastCues * 6, 0, 62);
+      var groundVal = clampInt(6 + Math.trunc((gEff * 3) / 2), 2, 56);
       var clash180 = (contrastCues >= 1 && (couplingHits >= 1 || barrierHits >= 1)) || (driveVal >= 20 && couplingVal >= 22) ? 1 : 0;
+
+      // 4-Bit Observability Mask: bit0=Drive, bit1=Barrier, bit2=Coupling, bit3=Return/Ground
+      var pinObservedMask =
+        ((driveHits > 0 || urgencyCues > 0) ? 1 : 0) |
+        ((barrierHits > 0 || urgencyCues > 0) ? 2 : 0) |
+        ((couplingHits > 0 || contrastCues > 0) ? 4 : 0) |
+        ((groundHits > 0) ? 8 : 0);
 
       return {
         pins: {
@@ -195,6 +208,7 @@
           ground: groundVal,
           clash180: clash180
         },
+        pinObservedMask: pinObservedMask,
         terms: {
           drive: driveWords,
           barrier: barrierWords,
@@ -202,6 +216,77 @@
           ground: groundWords
         },
         transduced: tx
+      };
+    }
+
+    // Direct Measured-Ratio 4-Pin Mapper (0 prose word-count heuristics; maps integer telemetry ratios straight to 1..64 pins)
+    // Expects integer fields: { demand, capacity, lockShareBps (0..10000), exhaustCap, bidirectional (0|1) }
+    function pinsFromMeasuredRatios(specIn) {
+      var s = specIn || {};
+      var demand = Math.max(1, toPlainInt(s.demand !== undefined ? s.demand : 100));
+      var capacity = Math.max(1, toPlainInt(s.capacity !== undefined ? s.capacity : 100));
+      var lockBps = clampInt(s.lockShareBps !== undefined ? s.lockShareBps : 0, 0, 10000);
+      var exhaustCap = Math.max(0, toPlainInt(s.exhaustCap !== undefined ? s.exhaustCap : Math.trunc(capacity / 2)));
+      var maxRef = Math.max(demand, capacity, exhaustCap, 1);
+      var drivePin = clampInt(Math.trunc((demand * 52 + maxRef - 1) / maxRef), 1, 64);
+      var barrierPin = clampInt(Math.trunc((capacity * 48 + maxRef - 1) / maxRef), 1, 64);
+      var couplingPin = clampInt(Math.trunc((lockBps * 63 + 5000) / 10000), 0, 63);
+      var groundPin = clampInt(Math.max(1, Math.trunc((exhaustCap * 52 + maxRef - 1) / maxRef)), 1, 64);
+      var clashBit = (s.bidirectional || (demand > capacity && couplingPin >= 24)) ? 1 : 0;
+      return {
+        pins: {
+          drive: drivePin,
+          barrier: barrierPin,
+          coupling: couplingPin,
+          ground: groundPin,
+          clash180: clashBit
+        },
+        pinObservedMask: 15,
+        terms: {
+          drive: ["measured:" + demand],
+          barrier: ["rating:" + capacity],
+          coupling: ["lock:" + lockBps + "bps"],
+          ground: ["relief:" + exhaustCap]
+        }
+      };
+    }
+
+    function buildObservabilityProbe(maskIn, pins, skinId) {
+      var mask = clampInt(maskIn === undefined ? 15 : maskIn, 0, 15);
+      var PIN_LABELS_4 = ["Drive", "Barrier", "Coupling", "Return"];
+      var observedPins = [];
+      var unobservedPins = [];
+      for (var bit = 0; bit < 4; bit++) {
+        if ((mask & (1 << bit)) !== 0) observedPins.push(PIN_LABELS_4[bit]);
+        else unobservedPins.push(PIN_LABELS_4[bit]);
+      }
+      var tWall = skinNoun(9, 0, skinId, "serial barrier");
+      var tLock = skinNoun(8, 0, skinId, "shared lock");
+      var tSink = skinNoun(10, 0, skinId, "exhaust sink");
+      var tDrive = skinNoun(7, 0, skinId, "peak inflow");
+      var question = "";
+      if (mask === 15) {
+        question = "All 4 force pins were directly observed in the input topology.";
+      } else if (mask === 0) {
+        question = "No explicit force primitives detected — state the active demand (" + tDrive + "), limiting constraint (" + tWall + "), and relief path (" + tSink + ").";
+      } else if ((mask & 1) !== 0 && (mask & 6) === 0) {
+        question = "Symptom load is stated while bottleneck/lock utilization is unobserved — what shared pool, " + tWall + ", or downstream " + tLock + " sits serially in the path?";
+      } else if ((mask & 3) === 3 && (mask & 4) === 0) {
+        question = "Inflow and threshold are stated without an explicit lock — what coupling (" + tLock + ") prevents shedding, batching, or queuing excess load?";
+      } else if ((mask & 6) !== 0 && (mask & 8) === 0) {
+        question = "Contention is stated without an explicit return/relief path — where does rejected energy, heat, rollback state, or overflow traffic currently drain (" + tSink + ")?";
+      } else if ((mask & 1) === 0) {
+        question = "Constraint topology is stated without inflow rate — what peak burst, duty cycle, or demand (" + tDrive + ") drives the system toward saturation?";
+      } else {
+        question = "Unobserved pin(s) [" + unobservedPins.join(", ") + "] defaulted to baseline floor — measure or specify them if hidden interactions remain.";
+      }
+      return {
+        mask: mask,
+        fullyObserved: mask === 15,
+        observedCount: observedPins.length,
+        observedPins: observedPins,
+        unobservedPins: unobservedPins,
+        diagnosticQuestion: question
       };
     }
 
@@ -250,6 +335,10 @@
       }
 
       var terms = (extracted && extracted.terms) || { drive: [], barrier: [], coupling: [], ground: [] };
+      var pinObservedMask = (cfg.pinObservedMask !== undefined)
+        ? clampInt(cfg.pinObservedMask, 0, 15)
+        : ((extracted && typeof extracted.pinObservedMask === "number") ? clampInt(extracted.pinObservedMask, 0, 15) : 15);
+      var observabilityProbe = buildObservabilityProbe(pinObservedMask, pins, skinId);
       var regPair = encodePinsPair(pins);
       var r5Port = getRadix5Port();
       var wire48 = (r5Port && typeof r5Port.encode === "function") ? r5Port.encode(regPair) : "";
@@ -339,8 +428,8 @@
         {
           step: 1,
           code: "4:3_INVERT",
-          title: "Dual-Thread Inversion & Return-Thread Subtraction (" + tGround + ")",
-          body: "Stop pushing " + dFocus + " head-on into " + bFocus + ". Invert onto the passive 4:3 return substrate (" + gFocus + ") and subtract the rigid coupling on " + cFocus + " (DropGate removes " + reliefBps + " bps of parasitic clamping load before adding any new parts)."
+          title: "Dual-Thread Inversion & Counterfactual DropGate Probe (" + tGround + ")",
+          body: "Stop pushing " + dFocus + " head-on into " + bFocus + ". Invert onto the passive 4:3 return substrate (" + gFocus + ") and evaluate the counterfactual DropGate constraint-removal probe on " + cFocus + " (removing rigid coupling sheds " + reliefBps + " bps of parasitic clamping load before adding parts, while norm-preserving *(3,-2) [N=+1] steps the decoupled load vector down cleanly)."
         },
         {
           step: 2,
@@ -384,6 +473,8 @@
 
       return {
         pins: pins,
+        pinObservedMask: pinObservedMask,
+        observabilityProbe: observabilityProbe,
         terms: terms,
         skin: skinId,
         regPair: regPair,
@@ -416,6 +507,7 @@
       encode: encodePinsPair,
       decode: decodePinsPair,
       extractPins: extractPinsFromText,
+      pinsFromRatios: pinsFromMeasuredRatios,
       solve: solveProblem
     };
 
@@ -462,6 +554,16 @@
             if (audit.afterBps >= audit.beforeBps || audit.overCeilingAfter || audit.recommendedGate !== "T1") return false;
             var subAudit = solveProblem({ drive: 10, barrier: 12, coupling: 26, ground: 24, clash180: 0 }, { skin: "ece" });
             if (subAudit.recommendedGate !== "T0") return false;
+            // Verify 4-bit pinObservedMask missing-variable probe & measured-ratio helper
+            var partialAudit = solveProblem("Checkout latency spikes hard during noon traffic bursts.", { skin: "cs" });
+            if (!partialAudit.observabilityProbe || partialAudit.pinObservedMask === 15 || partialAudit.observabilityProbe.unobservedPins.length < 1) {
+              return false;
+            }
+            var ratioSpec = pinsFromMeasuredRatios({ demand: 420, capacity: 250, lockShareBps: 6800, exhaustCap: 90, bidirectional: 1 });
+            var ratioAudit = solveProblem(ratioSpec, { skin: "ece" });
+            if (ratioAudit.pinObservedMask !== 15 || !ratioAudit.observabilityProbe.fullyObserved || !ratioAudit.overCeilingBefore) {
+              return false;
+            }
             return true;
           }
         };
