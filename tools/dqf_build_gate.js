@@ -1405,6 +1405,39 @@ function runGate3And4HeadlessFuzz() {
     failGate(4, "compileOrbitalSongPlan failed to apply distinct verseProgCode16 vs customProgCode16 across Verse/Chorus");
   }
 
+  // Gate 4L: CLASS-19 Per-Brick Isolated Minimal-Worker Closure & Seam Audit (51/51 Bricks)
+  for (let mwi = 0; mwi < brickIds.length; mwi++) {
+    const mwBid = brickIds[mwi];
+    const mwSrc = DFull.buildMinimalWorkerSource([mwBid]);
+    const isoRoot = Object.create(null);
+    isoRoot.globalThis = isoRoot;
+    isoRoot.self = isoRoot;
+    isoRoot.console = console;
+    isoRoot.Uint8Array = Uint8Array;
+    isoRoot.Uint16Array = Uint16Array;
+    isoRoot.Uint32Array = Uint32Array;
+    isoRoot.Int8Array = Int8Array;
+    isoRoot.Int16Array = Int16Array;
+    isoRoot.Int32Array = Int32Array;
+    isoRoot.ArrayBuffer = ArrayBuffer;
+    isoRoot.DataView = DataView;
+    isoRoot.WebAssembly = typeof WebAssembly !== "undefined" ? WebAssembly : undefined;
+    isoRoot.TextEncoder = typeof TextEncoder !== "undefined" ? TextEncoder : undefined;
+    isoRoot.TextDecoder = typeof TextDecoder !== "undefined" ? TextDecoder : undefined;
+    let mwOk = false;
+    let mwErr = "";
+    try {
+      const mwFn = new Function("globalThis", "self", "window", "document", "module", "exports", mwSrc);
+      mwFn(isoRoot, isoRoot, undefined, undefined, undefined, undefined);
+      mwOk = Boolean(isoRoot.DQF && isoRoot.DQF.verifyBrick(mwBid) === true);
+    } catch (err) {
+      mwErr = String(err && err.message ? err.message : err);
+    }
+    if (!mwOk) {
+      failGate(4, "CLASS-19 isolated buildMinimalWorkerSource([" + mwBid + "]) verifyBrick failed" + (mwErr ? (": " + mwErr) : ""));
+    }
+  }
+
   const g4Ms = Date.now() - tG40;
   return { brickCount: brickIds.length, verifiedBrickDigests: verifiedBrickDigests, g3Ms: g3Ms, g4Ms: g4Ms };
 }

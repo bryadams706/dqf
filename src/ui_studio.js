@@ -131,18 +131,41 @@
       return lines.join(eol);
     }
 
+    var uiOptResolver = null;
+    var uiMemStore = Object.create(null);
+
+    function uiReadStore(key, fallbackVal) {
+      if (!key) return fallbackVal;
+      var sPort = uiOptResolver ? uiOptResolver("host.storage") : null;
+      if (sPort && sPort.ops && typeof sPort.ops.get === "function") {
+        return sPort.ops.get(key, fallbackVal);
+      }
+      return uiMemStore[key] !== undefined ? uiMemStore[key] : fallbackVal;
+    }
+
+    function uiWriteStore(key, val) {
+      if (!key) return;
+      uiMemStore[key] = val;
+      var sPort = uiOptResolver ? uiOptResolver("host.storage") : null;
+      if (sPort && sPort.ops && typeof sPort.ops.set === "function") {
+        try { sPort.ops.set(key, val); } catch (_) {}
+      }
+    }
+
+    function uiCopyText(txt) {
+      var cPort = uiOptResolver ? uiOptResolver("host.clipboard") : null;
+      if (cPort && cPort.ops && typeof cPort.ops.copy === "function") {
+        cPort.ops.copy(txt);
+        return true;
+      }
+      return false;
+    }
+
     function downloadCsv(filename, headers, rows) {
       var csv = formatDelimitedTable(headers, rows, ",");
-      if (typeof document !== "undefined" && typeof Blob !== "undefined" && typeof URL !== "undefined") {
-        var blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
-        var url = URL.createObjectURL(blob);
-        var a = document.createElement("a");
-        a.href = url;
-        a.download = filename || "dqf_export.csv";
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(function () { URL.revokeObjectURL(url); }, 250);
+      var fPort = uiOptResolver ? uiOptResolver("host.file_io") : null;
+      if (fPort && fPort.ops && typeof fPort.ops.download === "function") {
+        fPort.ops.download(filename || "dqf_export.csv", "text/csv;charset=utf-8", "\uFEFF" + csv);
       }
       return csv;
     }
@@ -150,25 +173,8 @@
     function copyTsv(headers, rows, onDone) {
       var tsv = formatDelimitedTable(headers, rows, "\t");
       var rowCount = Array.isArray(rows) ? rows.length : 0;
-      function finish(ok) {
-        if (typeof onDone === "function") onDone(tsv, rowCount, ok);
-      }
-      if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-        navigator.clipboard.writeText(tsv).then(function () { finish(true); }, function () { finish(false); });
-      } else if (typeof document !== "undefined" && document.body) {
-        var ta = document.createElement("textarea");
-        ta.value = tsv;
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        document.body.appendChild(ta);
-        ta.select();
-        var okExec = false;
-        try { okExec = Boolean(document.execCommand("copy")); } catch (_) { okExec = false; }
-        document.body.removeChild(ta);
-        finish(okExec);
-      } else {
-        finish(false);
-      }
+      var ok = uiCopyText(tsv);
+      if (typeof onDone === "function") onDone(tsv, rowCount, ok);
       return tsv;
     }
 
@@ -350,11 +356,9 @@
       var shortcutKey = cfg.shortcutKey !== undefined ? String(cfg.shortcutKey || "").toLowerCase() : "m";
       var curTheme = defaultTheme;
 
-      if (typeof window !== "undefined" && storageKey) {
-        try {
-          var saved = window.localStorage && window.localStorage.getItem(storageKey);
-          if (saved === "paper" || saved === "obsidian") curTheme = saved;
-        } catch (_) {}
+      if (storageKey) {
+        var saved = uiReadStore(storageKey, null);
+        if (saved === "paper" || saved === "obsidian") curTheme = saved;
       }
 
       function formatButtonText(t) {
@@ -374,8 +378,8 @@
         if (cfg.buttonEl) {
           cfg.buttonEl.textContent = formatButtonText(curTheme);
         }
-        if (typeof window !== "undefined" && storageKey) {
-          try { if (window.localStorage) window.localStorage.setItem(storageKey, curTheme); } catch (_) {}
+        if (storageKey) {
+          uiWriteStore(storageKey, curTheme);
         }
         if (!silent && typeof cfg.onChange === "function") {
           cfg.onChange(curTheme);
@@ -574,10 +578,12 @@
         }
         try {
           var res;
+          var r5PortEcc = uiOptResolver ? uiOptResolver("wire.radix5_48") : null;
+          var wPortEcc = uiOptResolver ? uiOptResolver("dqf.wire_ecc") : null;
           if (typeof cfg.healFn === "function") {
             res = cfg.healFn(raw, parsed);
-          } else if (parsed.isR5 && DQF.wire && DQF.wire.radix5) {
-            var hr5 = DQF.wire.radix5.heal(raw);
+          } else if (parsed.isR5 && r5PortEcc && r5PortEcc.ops && typeof r5PortEcc.ops.heal === "function") {
+            var hr5 = r5PortEcc.ops.heal(raw);
             res = {
               alreadyValid: Boolean(hr5.alreadyValid),
               healedHex: hr5.healedHex,
@@ -585,8 +591,8 @@
               bitIdx: hr5.bitIdx >= 0 ? (7 - (hr5.bitIdx & 7)) : -1,
               globalBit: hr5.bitIdx
             };
-          } else if (DQF.wire && typeof DQF.wire.healWireBytes === "function") {
-            var hw = DQF.wire.healWireBytes(parsed.bytes);
+          } else if (wPortEcc && wPortEcc.ops && typeof wPortEcc.ops.healWireBytes === "function") {
+            var hw = wPortEcc.ops.healWireBytes(parsed.bytes);
             res = {
               alreadyValid: Boolean(hw.alreadyValid),
               healedHex: encodeStripBytesHex(parsed.prefix, hw.healedBytes || parsed.bytes),
@@ -595,7 +601,7 @@
               globalBit: (hw.byteIdx >= 0 && hw.bitIdx >= 0) ? (hw.byteIdx * 8 + (7 - hw.bitIdx)) : -1
             };
           } else {
-            throw new Error("No wire healer registered on DQF.wire.");
+            throw new Error("No wire healer registered on wire.radix5_48 / dqf.wire_ecc.");
           }
 
           if (res.alreadyValid) {
@@ -904,13 +910,14 @@
         }
 
         var dcPair = t.dcPair || null;
-        if (!dcPair && rawTaps.length === 8 && DQF.pll && typeof DQF.pll.dqf8TickDcZ2 === "function") {
+        var s20PortGauge = uiOptResolver ? uiOptResolver("dqf.s20_damper") : null;
+        if (!dcPair && rawTaps.length === 8 && s20PortGauge && s20PortGauge.ops && typeof s20PortGauge.ops.dqf8TickDcZ2 === "function") {
           var scalarAmps = [];
           for (var p = 0; p < 8; p++) {
             var tp = rawTaps[p];
             scalarAmps.push(Array.isArray(tp) ? Math.trunc(Number(tp[0]) || 0) : Math.trunc(Number(tp) || 0));
           }
-          dcPair = DQF.pll.dqf8TickDcZ2(scalarAmps);
+          dcPair = s20PortGauge.ops.dqf8TickDcZ2(scalarAmps);
         }
 
         var statusTxt = t.statusText || (
@@ -1012,11 +1019,9 @@
         autoDefault = "focus";
       }
       var curView = autoDefault;
-      if (storageKey && typeof window !== "undefined") {
-        try {
-          var saved = window.localStorage && window.localStorage.getItem(storageKey);
-          if (saved === "focus" || saved === "studio" || saved === "bench") curView = saved;
-        } catch (_) {}
+      if (storageKey) {
+        var saved = uiReadStore(storageKey, null);
+        if (saved === "focus" || saved === "studio" || saved === "bench") curView = saved;
       }
 
       function getButtons() {
@@ -1040,8 +1045,8 @@
           if (b.classList) b.classList.toggle("active", isAct);
           if (b.setAttribute) b.setAttribute("aria-pressed", isAct ? "true" : "false");
         }
-        if (storageKey && typeof window !== "undefined") {
-          try { if (window.localStorage) window.localStorage.setItem(storageKey, curView); } catch (_) {}
+        if (storageKey) {
+          uiWriteStore(storageKey, curView);
         }
         if (!silent && typeof cfg.onChange === "function") cfg.onChange(curView);
         return curView;
@@ -2514,20 +2519,16 @@
       var emailTo = String(cfg.emailTo || "bryadams706@gmail.com");
       var stF = { votes: [0, 0, 0, 0, 0, 0], feature: "" };
 
-      if (storageKey && typeof window !== "undefined") {
-        try {
-          var rawS = window.localStorage && window.localStorage.getItem(storageKey);
-          if (rawS) {
-            var pS = JSON.parse(rawS);
-            if (pS && Array.isArray(pS.votes)) stF.votes = pS.votes.slice(0, 6);
-            if (pS && typeof pS.feature === "string") stF.feature = pS.feature;
-          }
-        } catch (_) {}
+      if (storageKey) {
+        var savedF = uiReadStore(storageKey, null);
+        var pS = typeof savedF === "string" ? (function () { try { return JSON.parse(savedF); } catch (_) { return null; } })() : savedF;
+        if (pS && Array.isArray(pS.votes)) stF.votes = pS.votes.slice(0, 6);
+        if (pS && typeof pS.feature === "string") stF.feature = pS.feature;
       }
 
       function persist() {
-        if (storageKey && typeof window !== "undefined") {
-          try { if (window.localStorage) window.localStorage.setItem(storageKey, JSON.stringify(stF)); } catch (_) {}
+        if (storageKey) {
+          uiWriteStore(storageKey, { votes: stF.votes.slice(0, 6), feature: stF.feature });
         }
       }
 
@@ -2596,7 +2597,7 @@
             var txt = formatSummary();
             if (act === "copy") {
               if (typeof cfg.onCopy === "function") cfg.onCopy(txt);
-              else if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt);
+              else uiCopyText(txt);
             } else if (act === "share") {
               if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
                 navigator.share({ title: "[FBK-" + appSlug + "] Feedback", text: txt });
@@ -2685,14 +2686,13 @@
       try {
         for (var t = 0; t < topoOrder.length; t++) {
           var pid = topoOrder[t];
-          var liveBrick = DQF.bricks && DQF.bricks[pid];
           var meta = brickMetaById[pid];
           var tB = Date.now();
           var ok = true;
           var errMsg = "";
           if (runVerify) {
             try {
-              ok = Boolean(liveBrick && typeof liveBrick.verify === "function" && liveBrick.verify());
+              ok = Boolean(typeof DQF.verifyBrick === "function" && DQF.verifyBrick(pid));
             } catch (err) {
               ok = false;
               errMsg = err && err.message ? err.message : String(err);
@@ -3014,12 +3014,7 @@
       }
 
       function copyViaHost(txt, toastMsg) {
-        var clipP = uiOptResolver ? uiOptResolver("host.clipboard") : null;
-        if (clipP && clipP.ops && typeof clipP.ops.copy === "function") {
-          clipP.ops.copy(txt);
-        } else if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
-          try { navigator.clipboard.writeText(txt); } catch (_) {}
-        }
+        uiCopyText(txt);
         var statusSpan = drawerEl && drawerEl.querySelector ? drawerEl.querySelector("[data-dbg-role='status']") : null;
         if (statusSpan) statusSpan.textContent = toastMsg || "Copied!";
       }
@@ -3626,7 +3621,6 @@
       };
     }
 
-    var uiOptResolver = null;
     var uiApi = {
       HELIX_SIN_Q64: HELIX_SIN_Q64,
       sin256: sin256,
