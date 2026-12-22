@@ -1707,7 +1707,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_host_bridge: install_host_bridge };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/audio_sfx.js (39752 B) */
+/* @dqf-brick src/audio_sfx.js (39801 B) */
 /* ============================================================================
  * @dqf/audio-sfx (src/audio_sfx.js) — Lightweight Reusable Sound & Ambient SISO Pack
  * Drop-in Zero-Float 48 kHz Stereo int24 UI/Game/Timer Sound Effects Cartridge
@@ -2077,6 +2077,7 @@ module.exports = { install_host_bridge: install_host_bridge };
           var tIdx = (w >>> 4) & 7;
           var gIdx = (w >>> 7) & 7;
           return {
+            code: w,
             cueIdx: cIdx,
             cueId: CUE_LIBRARY_16[cIdx].id,
             title: CUE_LIBRARY_16[cIdx].title,
@@ -2116,14 +2117,14 @@ module.exports = { install_host_bridge: install_host_bridge };
 
           var direct = tryBytes(bytes);
           if (direct >= 0) {
-            return { ok: true, healedBit: -1, code11: direct, spec: decodeSfx11(direct), hex: packPatchHex(direct) };
+            return { ok: true, healedBit: -1, code: direct, code11: direct, spec: decodeSfx11(direct), hex: packPatchHex(direct) };
           }
           for (var bit = 0; bit < 32; bit++) {
             var mut = new Uint8Array(bytes);
             mut[bit >>> 3] ^= (1 << (7 - (bit & 7)));
             var healed = tryBytes(mut);
             if (healed >= 0) {
-              return { ok: true, healedBit: bit, code11: healed, spec: decodeSfx11(healed), hex: packPatchHex(healed) };
+              return { ok: true, healedBit: bit, code: healed, code11: healed, spec: decodeSfx11(healed), hex: packPatchHex(healed) };
             }
           }
           throw new Error("dqf.sfx_cartridge: uncorrectable multi-bit fault in " + raw);
@@ -2890,7 +2891,7 @@ module.exports = { install_host_bridge: install_host_bridge };
     module.exports = { install_ui_lens: install_ui_lens };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/z2_alu.js (13216 B) */
+/* @dqf-brick src/z2_alu.js (13837 B) */
 (function initDqfZ2AluModule(root) {
 "use strict";
 function install_z2_alu(DQF) {
@@ -3140,8 +3141,25 @@ var x = isqrt53(8 * sp * sp);
 return ((x + 1) >> 1) - sp;
 }
 function ratioBps(num, den) {
-if (den === 0) return 0;
-return Math.trunc((Math.trunc(num) * 10000 + (Math.trunc(den) >> 1)) / Math.trunc(den));
+var dRaw = Math.trunc(den);
+if (dRaw === 0) return 0;
+var nRaw = Math.trunc(num);
+if (nRaw === 0) return 0;
+var sgn = (nRaw < 0) !== (dRaw < 0) ? -1 : 1;
+var aN = Math.abs(nRaw), aD = Math.abs(dRaw);
+if (aN <= 900719925474 && aD <= MAX_SAFE_INT) {
+var halfD = Math.trunc(aD / 2);
+var prod = aN * 10000;
+if (prod <= MAX_SAFE_INT - halfD) {
+return cleanZero(sgn * Math.trunc((prod + halfD) / aD));
+}
+}
+var Z = getZInt();
+if (Z) {
+var zQ = Z.from(aN).mulSmall(10000).add(Z.from(aD).shr(1)).div(Z.from(aD));
+return cleanZero(sgn * zQ.toNumber());
+}
+throw new RangeError("ratioBps exceeded 53-bit integer product ceiling — attach zint_wasm brick.");
 }
 var UNITY_4TAPS = [
 { id: "tap0", label: "Primary (2,-1)", z2: [2, -1], bps: 5858 },
@@ -3255,6 +3273,7 @@ var threwNormB = false;
 try { norm53(1, 67108865); } catch (e) { threwNormB = (e && e.name === "RangeError"); }
 if (!threwNormB) return false;
 if (silverStepExact(10000) !== 4142) return false;
+if (ratioBps(1500000000, 3000000000) !== 5000 || ratioBps(-1, 3) !== -3333) return false;
 return true;
 }
 };
@@ -6761,7 +6780,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_vec_expr: install_vec_expr };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/pll_stencil.js (9379 B) */
+/* @dqf-brick src/pll_stencil.js (11054 B) */
 (function initDqfPllStencilModule(root) {
 "use strict";
 function install_pll_stencil(DQF) {
@@ -6809,22 +6828,38 @@ function stepDcRev(stateAndAmp) {
 var dcPair = stateAndAmp.dc, amp20 = Math.trunc(stateAndAmp.amp);
 var na = dcPair[0], nb = dcPair[1];
 if (!isZIntObj(na) && !isZIntObj(nb) && typeof na === "number" && typeof nb === "number") {
+if (Math.abs(na) <= LINEAR_CEIL50 && Math.abs(nb) <= LINEAR_CEIL50) {
 var prevA53 = floorShr1Num(na + 2 * nb + amp20);
 var prevB53 = floorShr1Num(na + nb - amp20);
 return { dc: [prevA53, prevB53], amp: amp20 };
 }
+}
 var Z = getZInt();
+if (!Z) throw new RangeError("S20 damper reverse register exceeded 50-bit linear ceiling — attach zint_wasm brick.");
 var naz = Z.from(na), nbz = Z.from(nb), ampZ = Z.fromNum(amp20);
 var prevA = naz.add(nbz.shl(1)).add(ampZ).shr(1);
 var prevB = naz.add(nbz).sub(ampZ).shr(1);
 return { dc: [prevA, prevB], amp: amp20 };
 }
+var CENTI_CEIL53 = 900719925474099; // floor((2^53 - 1) / 10)
 function dcZ2ToCenti(dcA, dcB) {
 if (dcA === 0 && dcB === 0) return 0;
 var cmp = z2Ops ? z2Ops.cmpZ2 : null;
 if (!cmp) throw new Error("dcZ2ToCenti requires @dqf/z2-alu.");
-var sA = isZIntObj(dcA) ? dcA.mulSmall(10) : 10 * dcA;
-var sB = isZIntObj(dcB) ? dcB.mulSmall(10) : 10 * dcB;
+var sA, sB;
+if (isZIntObj(dcA) || isZIntObj(dcB)) {
+var Z0 = getZInt();
+sA = Z0.from(dcA).mulSmall(10);
+sB = Z0.from(dcB).mulSmall(10);
+} else if (Math.abs(dcA) <= CENTI_CEIL53 && Math.abs(dcB) <= CENTI_CEIL53) {
+sA = 10 * dcA;
+sB = 10 * dcB;
+} else {
+var ZHi = getZInt();
+if (!ZHi) throw new RangeError("dcZ2ToCenti coordinate exceeded 53-bit *10 ceiling — attach zint_wasm brick.");
+sA = ZHi.from(dcA).mulSmall(10);
+sB = ZHi.from(dcB).mulSmall(10);
+}
 var lo = -100, hi = 100;
 while (lo < hi) {
 var mid = (lo + hi + 1) >> 1;
@@ -6834,18 +6869,32 @@ else hi = mid - 1;
 return lo;
 }
 function satAtLeastPreload(used, cap) {
-var s = used + cap;
-return (s * s) >= (2 * cap * cap);
+var u = Math.trunc(used), c = Math.trunc(cap);
+if (c <= 0) return u >= 0;
+if (z2Ops && typeof z2Ops.cmpZ2 === "function" && Math.abs(u) <= 4503599627370495 && c <= 4503599627370495) {
+return z2Ops.cmpZ2(u, 0, -c, c) >= 0;
+}
+var s = u + c;
+return (s * s) >= (2 * c * c);
 }
 function satAtLeastGearUp(used, cap) {
-if (used >= cap) return true;
-var d = 6 * cap - used;
-return (32 * cap * cap) >= (d * d);
+var u = Math.trunc(used), c = Math.trunc(cap);
+if (c <= 0 || u >= c) return true;
+if (z2Ops && typeof z2Ops.cmpZ2 === "function" && Math.abs(u) <= 1125899906842623 && c <= 1125899906842623) {
+return z2Ops.cmpZ2(u, 0, 6 * c, -4 * c) >= 0;
+}
+var d = 6 * c - u;
+return (32 * c * c) >= (d * d);
 }
 function phaseWatchdog135(consecHops, dcA, dcB, cap) {
 if (consecHops >= 3) return { tripped: true, reason: "Tick-3 (135°) 3-hop clamp" };
-if (z2Ops && cap > 0 && z2Ops.cmpZ2(Math.abs(dcA), Math.abs(dcB), -cap, cap) >= 0) {
+if (z2Ops && cap > 0) {
+var sgn = z2Ops.cmpZ2(dcA, dcB, 0, 0);
+var absA = sgn >= 0 ? dcA : (isZIntObj(dcA) ? dcA.neg() : (dcA === 0 ? 0 : -dcA));
+var absB = sgn >= 0 ? dcB : (isZIntObj(dcB) ? dcB.neg() : (dcB === 0 ? 0 : -dcB));
+if (z2Ops.cmpZ2(absA, absB, -cap, cap) >= 0) {
 return { tripped: true, reason: "Preload >= (-1,1) ceiling" };
+}
 }
 return { tripped: false, reason: "Nominal" };
 }
@@ -6984,6 +7033,11 @@ var hiB0 = evaluateL12Band(20000000, 14000000);
 var hiB1 = evaluateL12Band(20000000, 10000000);
 var hiB2 = evaluateL12Band(20000000, 8800000);
 if (!hiB0 || hiB0.band !== 0 || !hiB1 || hiB1.band !== 1 || !hiB2 || hiB2.band !== 2) return false;
+if (phaseWatchdog135(0, 3, -2, 10).tripped || phaseWatchdog135(0, -3, 2, 10).tripped) return false;
+if (phaseWatchdog135(0, 4497540, -3180240, 20).tripped) return false;
+if (!phaseWatchdog135(0, 5, 0, 10).tripped || !phaseWatchdog135(0, -5, 0, 10).tripped) return false;
+if (!satAtLeastPreload(41421357, 100000000) || satAtLeastPreload(41421356, 100000000)) return false;
+if (!satAtLeastGearUp(34314576, 100000000) || satAtLeastGearUp(34314575, 100000000)) return false;
 return satAtLeastPreload(415, 1000) && !satAtLeastPreload(414, 1000);
 }
 };
@@ -14150,7 +14204,7 @@ module.exports = { install_wire_ecc: install_wire_ecc };
     module.exports = { install_csv_cartridge: install_csv_cartridge };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/problem_solver.js (26968 B) */
+/* @dqf-brick src/problem_solver.js (26976 B) */
 /* ============================================================================
  * @dqf/problem-solver (src/problem_solver.js) — Brick 5D
  * Quadrature Problem-Solving & Dual-Thread Inversion SISO Engine:
@@ -14207,7 +14261,7 @@ module.exports = { install_wire_ecc: install_wire_ecc };
       }
       var d = Math.max(1, Math.trunc(den));
       var n = Math.max(0, Math.trunc(num));
-      return clampInt(Math.trunc((n * 10000 + (d >>> 1)) / d), 0, 10000);
+      return clampInt(Math.trunc((n * 10000 + Math.trunc(d / 2)) / d), 0, 10000);
     }
 
     function normalizePins(raw) {
@@ -18735,7 +18789,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_band_field: install_music_band_field };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_lattice.js (482049 B) */
+/* @dqf-brick src/music_lattice.js (482131 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -24785,6 +24839,8 @@ ROMAN_PALETTE_16: ROMAN_PALETTE_16,
 getProgressionPresetById: getProgressionPresetById,
 encodeCustomProg16: encodeCustomProg16,
 decodeCustomProg16: decodeCustomProg16,
+packPatchHex: packProgPatchHex,
+unpackAndHealPatchHex: unpackAndHealProgPatchHex,
 packProgPatchHex: packProgPatchHex,
 unpackAndHealProgPatchHex: unpackAndHealProgPatchHex,
 findNearestRomanPaletteIdx: findNearestRomanPaletteIdx,
@@ -30565,7 +30621,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_writers_room: install_music_writers_room };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_style_harvester.js (72685 B) */
+/* @dqf-brick src/music_style_harvester.js (72759 B) */
 (function (root) {
 "use strict";
 function install_music_style_harvester(DQF) {
@@ -32147,6 +32203,8 @@ encodeMx16: encodeSx16,
 decodeMx16: decodeSx16,
 encodeSx16: encodeSx16,
 decodeSx16: decodeSx16,
+packPatchHex: packStyleHex,
+unpackAndHealPatchHex: unpackAndHealStyleHex,
 packStyleHex: packStyleHex,
 unpackAndHealStyleHex: unpackAndHealStyleHex,
 mineInverseL02Progression: mineInverseL02Progression,
@@ -32249,7 +32307,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_style_harvester: install_music_style_harvester };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/prime_kernel.js (69692 B) */
+/* @dqf-brick src/prime_kernel.js (70434 B) */
 /* ============================================================================
  * @dqf/prime-kernel (src/prime_kernel.js) — Brick 6
  * Modular Prime Foundry, WasmALU Montgomery/SL2(Z)-Lucas/BPSW Certifier,
@@ -33219,15 +33277,18 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       return Z2Mod.cmpZ2(a, b, c, d);
     }
     function satAtLeastPreload(used, cap) {
+      if (PllOps && typeof PllOps.satAtLeastPreload === "function") return PllOps.satAtLeastPreload(used, cap);
       var s = used + cap;
       return (s * s) >= (2 * cap * cap);
     }
     function satAtLeastGearUp(used, cap) {
+      if (PllOps && typeof PllOps.satAtLeastGearUp === "function") return PllOps.satAtLeastGearUp(used, cap);
       if (used >= cap) return true;
       var d = 6 * cap - used;
       return (32 * cap * cap) >= (d * d);
     }
     function dcZ2ToCenti(dcA, dcB) {
+      if (PllOps && typeof PllOps.dcZ2ToCenti === "function") return PllOps.dcZ2ToCenti(dcA, dcB);
       if (dcA === 0 && dcB === 0) return 0;
       var sA = 10 * dcA, sB = 10 * dcB, lo = -100, hi = 100;
       while (lo < hi) {
@@ -33238,12 +33299,18 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       return lo;
     }
     function stepZ2DcFwdZ(dcPair, amp20) {
-      if (PllOps && typeof PllOps.stepDcFwd === "function") return PllOps.stepDcFwd(dcPair, amp20);
+      if (PllOps && typeof PllOps.stepDcFwd === "function") {
+        var rF = PllOps.stepDcFwd({ dc: [zFrom(dcPair[0]), zFrom(dcPair[1])], amp: Math.trunc(amp20) });
+        return [zFrom(rF.dc[0]), zFrom(rF.dc[1])];
+      }
       var a = zFrom(dcPair[0]), b = zFrom(dcPair[1]), ampZ = zFromNum(Math.trunc(amp20));
       return [b.shl(2).sub(a.shl(1)).add(ampZ.mulSmall(3)), a.shl(1).sub(b.shl(1)).sub(ampZ.shl(1))];
     }
     function stepZ2DcRevZ(dcPair, amp20) {
-      if (PllOps && typeof PllOps.stepDcRev === "function") return PllOps.stepDcRev(dcPair, amp20);
+      if (PllOps && typeof PllOps.stepDcRev === "function") {
+        var rR = PllOps.stepDcRev({ dc: [zFrom(dcPair[0]), zFrom(dcPair[1])], amp: Math.trunc(amp20) });
+        return [zFrom(rR.dc[0]), zFrom(rR.dc[1])];
+      }
       var na = zFrom(dcPair[0]), nb = zFrom(dcPair[1]), ampZ = zFromNum(Math.trunc(amp20));
       return [na.add(nb.shl(1)).add(ampZ).shr(1), na.add(nb).sub(ampZ).shr(1)];
     }
@@ -33303,6 +33370,9 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
             var bad = Uint8Array.from(w);
             bad[w.length - 1] ^= 2;
             var healed = healSisoWireBlob(bad);
+            var dcF = stepZ2DcFwdZ([0, 0], 17);
+            var dcR = stepZ2DcRevZ(dcF, 17);
+            if (!dcR || !dcR[0].isZero() || !dcR[1].isZero()) return false;
             return healed.flippedByte === (w.length - 1) && healed.decoded.kVal === foundK;
           }
         };

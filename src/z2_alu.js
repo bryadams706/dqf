@@ -287,8 +287,25 @@
     }
 
     function ratioBps(num, den) {
-      if (den === 0) return 0;
-      return Math.trunc((Math.trunc(num) * 10000 + (Math.trunc(den) >> 1)) / Math.trunc(den));
+      var dRaw = Math.trunc(den);
+      if (dRaw === 0) return 0;
+      var nRaw = Math.trunc(num);
+      if (nRaw === 0) return 0;
+      var sgn = (nRaw < 0) !== (dRaw < 0) ? -1 : 1;
+      var aN = Math.abs(nRaw), aD = Math.abs(dRaw);
+      if (aN <= 900719925474 && aD <= MAX_SAFE_INT) {
+        var halfD = Math.trunc(aD / 2);
+        var prod = aN * 10000;
+        if (prod <= MAX_SAFE_INT - halfD) {
+          return cleanZero(sgn * Math.trunc((prod + halfD) / aD));
+        }
+      }
+      var Z = getZInt();
+      if (Z) {
+        var zQ = Z.from(aN).mulSmall(10000).add(Z.from(aD).shr(1)).div(Z.from(aD));
+        return cleanZero(sgn * zQ.toNumber());
+      }
+      throw new RangeError("ratioBps exceeded 53-bit integer product ceiling — attach zint_wasm brick.");
     }
 
     // Exact 4-Tap Telescoping Partition of Unity: (1,0) == (2,-1)\ + (-4,3)? + (10,-7)? + (-7,5)%
@@ -410,6 +427,7 @@
             try { norm53(1, 67108865); } catch (e) { threwNormB = (e && e.name === "RangeError"); }
             if (!threwNormB) return false;
             if (silverStepExact(10000) !== 4142) return false;
+            if (ratioBps(1500000000, 3000000000) !== 5000 || ratioBps(-1, 3) !== -3333) return false;
             return true;
           }
         };

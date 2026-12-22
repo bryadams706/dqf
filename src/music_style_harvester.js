@@ -1722,6 +1722,8 @@
             decodeMx16: decodeSx16,
             encodeSx16: encodeSx16,
             decodeSx16: decodeSx16,
+            packPatchHex: packStyleHex,
+            unpackAndHealPatchHex: unpackAndHealStyleHex,
             packStyleHex: packStyleHex,
             unpackAndHealStyleHex: unpackAndHealStyleHex,
             mineInverseL02Progression: mineInverseL02Progression,

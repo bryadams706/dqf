@@ -308,6 +308,27 @@ function runGate3RRosettaExecutableProofs(DFull, rosettaSpec) {
       b3.band !== 3 || b3.sym !== "!>/(*1)=>!*4(12,8)->$0") {
     failGate(3, "Gate 3R [L12/L12_EXT_4BAND]: Ordered 4-band saturation classification or Rosetta L12 sym drifted");
   }
+  // CLASS-22 Galois-conjugate real-embedding |DC| & 50-bit stepDcRev ZInt promotion guards
+  if (S20.ops.phaseWatchdog135(0, 3, -2, 10).tripped ||
+      S20.ops.phaseWatchdog135(0, -3, 2, 10).tripped ||
+      S20.ops.phaseWatchdog135(0, 4497540, -3180240, 20).tripped ||
+      !S20.ops.phaseWatchdog135(0, 5, 0, 10).tripped) {
+    failGate(3, "Gate 3R [L10_EXT_QUAD4/S20/CLASS-22]: phaseWatchdog135 Galois-conjugate |DC| check drifted");
+  }
+  const hiRev = S20.stepRev({ dc: [5000000000000000, 3000000000000001], amp: 1 });
+  const hiRevA = typeof hiRev.dc[0] === "number" ? String(hiRev.dc[0]) : hiRev.dc[0].toString(10);
+  if (hiRevA !== "5500000000000001") {
+    failGate(3, "Gate 3R [S20/S38/CLASS-22]: stepDcRev >50-bit linear combination lost LSB precision (" + hiRevA + ")");
+  }
+  if (Z2.ratioBps(1500000000, 3000000000) !== 5000 || Z2.ratioBps(-1, 3) !== -3333) {
+    failGate(3, "Gate 3R [L01/CLASS-22]: z2.ratioBps >31-bit denominator or sign symmetry drifted");
+  }
+  if (typeof DFull.stepZ2DcFwdZ === "function" && typeof DFull.stepZ2DcRevZ === "function") {
+    const pkDc = DFull.stepZ2DcRevZ(DFull.stepZ2DcFwdZ([0, 0], 17), 17);
+    if (!Array.isArray(pkDc) || !pkDc[0].isZero() || !pkDc[1].isZero()) {
+      failGate(3, "Gate 3R [S20]: prime_kernel stepZ2DcFwdZ/stepZ2DcRevZ delegation broken");
+    }
+  }
 
   // 8. [S31] & [S32]: (4,4) Isotone Plateau Funnels & Helical D_snap Laws
   const isotones44 = [[82, 58], [82, 59], [82, 60], [124, 82], [126, 82]];

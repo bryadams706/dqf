@@ -367,6 +367,7 @@
           var tIdx = (w >>> 4) & 7;
           var gIdx = (w >>> 7) & 7;
           return {
+            code: w,
             cueIdx: cIdx,
             cueId: CUE_LIBRARY_16[cIdx].id,
             title: CUE_LIBRARY_16[cIdx].title,
@@ -406,14 +407,14 @@
 
           var direct = tryBytes(bytes);
           if (direct >= 0) {
-            return { ok: true, healedBit: -1, code11: direct, spec: decodeSfx11(direct), hex: packPatchHex(direct) };
+            return { ok: true, healedBit: -1, code: direct, code11: direct, spec: decodeSfx11(direct), hex: packPatchHex(direct) };
           }
           for (var bit = 0; bit < 32; bit++) {
             var mut = new Uint8Array(bytes);
             mut[bit >>> 3] ^= (1 << (7 - (bit & 7)));
             var healed = tryBytes(mut);
             if (healed >= 0) {
-              return { ok: true, healedBit: bit, code11: healed, spec: decodeSfx11(healed), hex: packPatchHex(healed) };
+              return { ok: true, healedBit: bit, code: healed, code11: healed, spec: decodeSfx11(healed), hex: packPatchHex(healed) };
             }
           }
           throw new Error("dqf.sfx_cartridge: uncorrectable multi-bit fault in " + raw);
