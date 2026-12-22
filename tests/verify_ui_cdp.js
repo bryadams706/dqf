@@ -525,13 +525,16 @@ async function verifySinglePage(cdp, htmlPath) {
         "if (dbgBtn) dbgBtn.click();" +
         "const dbgDrawer = document.querySelector('.dqf-dbg-drawer');" +
         "const dbgDiffRows = dbgDrawer ? dbgDrawer.querySelectorAll('.dqf-dbg-diff-row').length : 0;" +
+        "const dbgFlashBtn = dbgDrawer ? dbgDrawer.querySelector('button[data-dbg-act=\"flash-diff\"]') : null;" +
+        "if (dbgFlashBtn) dbgFlashBtn.click();" +
+        "const dbgFlashedOk = Boolean(document.querySelector('div.dqf-dbg-flash-box'));" +
         "const dbgSealTxt = (dbgDrawer && dbgDrawer.querySelector('[data-dbg-role=\"seal\"]') && dbgDrawer.querySelector('[data-dbg-role=\"seal\"]').textContent) || '';" +
         "const dbgWireTab = dbgDrawer ? dbgDrawer.querySelector('button[data-dbg-tab=\"wiring\"]') : null;" +
         "if (dbgWireTab) dbgWireTab.click();" +
         "const dbgWireCards = dbgDrawer ? dbgDrawer.querySelectorAll('.dqf-dbg-wire-card').length : 0;" +
         "const dbgClose = dbgDrawer ? dbgDrawer.querySelector('button[data-dbg-act=\"close\"]') : null;" +
         "if (dbgClose) dbgClose.click();" +
-        "const debugWiringOk = Boolean(dbgBtn && dbgDrawer && dbgDiffRows >= 1 && dbgSealTxt.indexOf('FBK1') === 0 && dbgWireCards >= 6 && dbgDrawer.classList.contains('hidden'));" +
+        "const debugWiringOk = Boolean(dbgBtn && dbgDrawer && dbgDiffRows >= 1 && dbgFlashedOk && dbgSealTxt.indexOf('FBK1') === 0 && dbgWireCards >= 6 && dbgDrawer.classList.contains('hidden'));" +
         "document.getElementById('btnResetTuner').click();" +
         "const resetCss = expPre.textContent || '';" +
         "let ctrlZRedoOk = true;" +
@@ -738,7 +741,9 @@ async function verifySinglePage(cdp, htmlPath) {
         "const wxZ12B = document.getElementById('songZ12Pre').textContent || '';" +
         "const wxTakeBOk = Boolean(takeBBtn && wxBadge0.indexOf('WX1') === 0 && (takeBBtn.textContent || '').indexOf('Take B ★') === 0 && wxZ12A !== wxZ12B && window.DQF.bricks['dqf.writers_room'] && window.DQF.bricks['dqf.writers_room'].verify());" +
         "document.getElementById('btnResetMusicDatum').click();" +
-        "const axDatumOk = wxTakeBOk && survivedB70M && survivedMul70M && peeledSxOk && app.state.verseProgCode16 === -1 && (document.getElementById('arrCodeBadge').textContent || '') === 'AX1528028C0' && !document.getElementById('chkSongPedalDrone').checked && !document.getElementById('chkLockKitToSong').checked && document.getElementById('chkSongLrad').checked;" +
+        "const allAutoPinsCnt = window.DQF.ui.pinMap().length;" +
+        "const freshBootSeedOk = Boolean(app.state.bootSongSeedU32 && app.state.bootSongSeedU32 !== 2654435769 && allAutoPinsCnt >= 240 && document.getElementById('selTimeSig').getAttribute('data-pin'));" +
+        "const axDatumOk = freshBootSeedOk && wxTakeBOk && survivedB70M && survivedMul70M && peeledSxOk && app.state.verseProgCode16 === -1 && (document.getElementById('arrCodeBadge').textContent || '') === 'AX1528028C0' && !document.getElementById('chkSongPedalDrone').checked && !document.getElementById('chkLockKitToSong').checked && document.getElementById('chkSongLrad').checked;" +
         "const themeBtn = document.getElementById('btnToggleThemeQuick');" +
         "const wasPaper = document.body.classList.contains('theme-paper');" +
         "if (themeBtn) themeBtn.click();" +

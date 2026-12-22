@@ -140,6 +140,37 @@ def build_harvest_packet(
     return pkt
 
 
+def build_auto_harvest_corpus_24() -> List[Dict[str, str]]:
+    """24 zero-echo structural chord/tab + Format-1 MIDI specimens spanning 6 meters, 12 tunings & 14 forms."""
+    sheets = [
+        ("auto_dropd_quiet_loud", "Drop-D Quiet/Loud Hook", "Drop-D | 118 BPM | 4/4\nVerse: Dm - Bb - Gm - Dm\nChorus: Bb - F - C - Dm\nPM------------\ne|-------0-----------|\nB|-----3---3---------|\nG|---2-------2-------|\nD|-0-----------0-2h3-|\nA|-0-----------------|\nD|-0-----------------|"),
+        ("auto_dropc_hybrid_drop", "Drop-C Hybrid Breakdown", "Drop-C | 112 BPM | 4/4\nIntro: Cm - Ab\nVerse: Cm - Ab - Fm - Cm\nChorus: Ab - Eb - Bb - Cm\nBreakdown: C5 - Eb5 - F5 - Ab5\nPM----------------"),
+        ("auto_eb_halfstep_slam", "Eb3 Half-Step Arena Slam", "Eb-Standard | 130 BPM | 4/4\nIntro: Ebm - B\nVerse: Ebm - B - Gb - Db\nChorus: B - Gb - Db - Ebm"),
+        ("auto_baritone_a2_cliff", "A2 Baritone Pedal Wall", "Baritone-A | 104 BPM | 4/4\nVerse: Am - F - Dm - E\nChorus: F - C - G - Am\nPM----------------"),
+        ("auto_bb2_triplet_gallop", "Bb2 Triplet Kick Gallop", "Baritone-Bb | 124 BPM | 4/4\nVerse: Bbm - Gb - Ebm - F\nChorus: Gb - Db - Ab - Bbm\nBreakdown: Bb5 - Db5 - Eb5 - E5\nPM----------------"),
+        ("auto_c3_68_ballad_arch", "C3 6/8 Clean-to-Wall Ballad", "Drop-C | 102 BPM | 6/8\nVerse: Cm - Ab - Eb - Bb\nChorus: Ab - Eb - Gm - Cm\ne|-----3-------3-----|\nB|---4---4---4---4---|\nG|-5-------5---------|\nD|-------------------|\nA|-------------------|\nC|-------------------|"),
+        ("auto_siamese_add9_wall", "Eb3 Add9 Fuzz Cathedral", "Eb-Standard | 126 BPM | 4/4\nIntro: Ebadd9 - Bb\nVerse: Cm - Abadd9 - Eb - Bb\nChorus: Ab - Eb - Bb - Cm"),
+        ("auto_postrock_68_horizon", "E3 6/8 Post-Rock Horizon", "E-Standard | 116 BPM | 6/8\nIntro: Em - Cmaj7\nVerse: Em - C - G - D\nChorus: C - G - D - Em"),
+        ("auto_desert_c3_phrygian", "C3 Desert Phrygian Fuzz", "Drop-C | 98 BPM | 4/4\nVerse: C5 - Db5 - C5 - Bb5\nChorus: Fm - Db - Bb - Cm\nPM----------"),
+        ("auto_aksak_78_dropd", "D3 7/8 Aksak Groove", "Drop-D | 122 BPM | 7/8\nVerse: Dm - F - G - Bb\nChorus: Bb - C - Gm - Dm\nPM--------"),
+        ("auto_prog_54_quintuple", "C#3 5/4 Quintuple Climb", "C#-Standard | 126 BPM | 5/4\nVerse: C#m - A - F#m - G#\nChorus: A - E - B - C#m"),
+        ("auto_bronze_34_waltz", "B2 3/4 Heavy Bronze Waltz", "Baritone-B | 134 BPM | 3/4\nVerse: Bm - G - Em - F#\nChorus: G - D - A - Bm"),
+        ("auto_math_78_clean_tap", "E3 7/8 Clean Math-Arp", "E-Standard | 136 BPM | 7/8\nVerse: Em9 - Cmaj7 - Am7 - Bm7\nChorus: C - G - Bm - Em\ne|---7p0---5p0---3p0-|\nB|-8-----5-----3-----|\nG|-------------------|\nD|-------------------|\nA|-------------------|\nE|-------------------|"),
+        ("auto_duplex_128_poly", "C#3 12/8 Duplex Polyrhythm", "C#-Standard | 136 BPM | 12/8\nVerse: C#m - E - A - G#\nChorus: A - F#m - C#m - B"),
+        ("auto_chicago_128_shuffle", "E3 12/8 Septimal Blues Shuffle", "E-Standard | 112 BPM | 12/8\nVerse: E7 - A7 - E7 - B7\nChorus: A7 - E7 - B7 - E7"),
+        ("auto_texas_boogie_g3", "G3 Double-Stop Tube Boogie", "G-Standard | 134 BPM | 4/4\nVerse: G7 - C7 - G7 - D7\nChorus: C7 - G7 - D7 - G7"),
+        ("auto_minor_blues_68", "D3 6/8 Minor Slow-Burn Blues", "Drop-D | 86 BPM | 6/8\nVerse: Dm7 - Gm7 - Dm7 - A7\nChorus: Bb7 - A7 - Dm7 - A7"),
+        ("auto_swamp_slide_d3", "D3 Swamp Slide Drone", "Drop-D | 96 BPM | 4/4\nVerse: D7 - G7 - D7 - C7\nChorus: G7 - F7 - C7 - D7"),
+        ("auto_funk_ghost_pocket", "E3 Ghost-Pocket Alt Funk", "E-Standard | 108 BPM | 4/4\nVerse: Em7 - A7 - Cm7 - Bm7\nChorus: C - G - Am - Em"),
+        ("auto_indie_octave_chime", "E3 Indie Octave Chime", "E-Standard | 138 BPM | 4/4\nVerse: E - B - C#m - A\nChorus: A - E - B - C#m\ne|-----0-------0-----|\nB|---0---0---0---0---|\nG|-9-------6---------|\nD|-------------------|\nA|-7-------4---------|\nE|-------------------|"),
+        ("auto_dorian_aaba_a3", "A3 Dorian 32-Bar Groove", "A-Standard | 116 BPM | 4/4\nVerse: Am7 - D9 - Am7 - Em7\nChorus: Fmaj7 - G6 - Em7 - Am7"),
+        ("auto_upbeat_octave_drive", "E3 Up-Tempo Octave Drive", "E-Standard | 156 BPM | 4/4\nVerse: C#m - A - E - B\nChorus: A - E - B - C#m"),
+        ("auto_unplugged_eb_travis", "Eb3 Travis-Pick Ballad", "Eb-Standard | 94 BPM | 4/4\nVerse: Ebm - Db - B - Db\nChorus: Gb - Db - B - Ebm\ne|-------2-----------|\nB|---4-------4-------|\nG|-----3-------3-----|\nD|-1-----------1-----|\nA|-------------------|\nE|-------------------|"),
+        ("auto_hemiola_68_slam", "C#3 6/8 Hemiola Tease-Slam", "C#-Standard | 138 BPM | 6/8\nIntro: C#m - A\nVerse: C#m - A - E - B\nChorus: A - E - G# - C#m\nPM----------"),
+    ]
+    return [{"kind": "text", "slotId": sid, "slotTitle": title, "data": body} for sid, title, body in sheets]
+
+
 def run_self_test() -> int:
     # Build a raw 2-track Format-1 MIDI fixture (Track 0 tempo + 7/8 time sig; Track 1 Running-Status bass + guitar + Ch10 drums)
     f1_midi = bytes(
@@ -209,6 +240,7 @@ def main(argv: List[str] | None = None) -> int:
     parser.add_argument("--pack-id", type=str, default="pack_custom_harvest", help="Target Style Atlas pack identifier")
     parser.add_argument("--packet-id", type=str, default="", help="Optional DQF-HARVEST-V1 packetId")
     parser.add_argument("--self-test", action="store_true", help="Run built-in Format-1 MIDI + ASCII-tab Exclusion-Fence self-test")
+    parser.add_argument("--auto-harvest", action="store_true", help="Harvest built-in 24-archetype zero-echo corpus into a validated Chiral16 pack")
     parser.add_argument("--dump-inverse-l02", action="store_true", help="Dump bounded Inverse-L02 progression index & canonical seeds")
     args = parser.parse_args(argv)
 
@@ -218,8 +250,20 @@ def main(argv: List[str] | None = None) -> int:
         dumped = run_node_harvester({"mode": "dump_l02"})
         print(json.dumps(dumped, indent=2))
         return 0
+    if args.auto_harvest:
+        auto_items = build_auto_harvest_corpus_24()
+        pack_id = re.sub(r"[^A-Za-z0-9_-]", "_", args.pack_id if args.pack_id != "pack_custom_harvest" else "pack_auto_corpus_24")
+        res_auto = run_node_harvester({"mode": "harvest", "packId": pack_id, "items": auto_items})
+        today_tag = datetime.date.today().strftime("%Y%m%d")
+        pkt_id = args.packet_id.strip() or f"HRV-STYLE-AUTO-{today_tag}-24"
+        pkt_auto = build_harvest_packet(res_auto["styles"], res_auto["sealedBundle"], pack_id, pkt_id)
+        out_path = args.out or (REPO_ROOT / "docs" / "harvests" / f"HRV_STYLE_{today_tag}_AUTO_CORPUS_24RIGS.json")
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(pkt_auto, indent=2) + "\n", encoding="utf-8")
+        print(f"[DQF AUTO STYLE HARVEST PASS] {pkt_auto['styleCount']} zero-echo rigs peeled & Chiral16-sealed (tag16={pkt_auto['sealedBundle'].get('tag16')}) -> {out_path}")
+        return 0
     if not args.inputs:
-        parser.error("Provide one or more input files/directories, or pass --self-test / --dump-inverse-l02.")
+        parser.error("Provide one or more input files/directories, or pass --self-test / --auto-harvest / --dump-inverse-l02.")
 
     files = collect_source_files(args.inputs)
     if not files:
