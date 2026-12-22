@@ -30,3 +30,4 @@
 /* @dqf-import src/music_lattice.js */
 /* @dqf-import src/prime_kernel.js */
 /* @dqf-import src/ui_studio.js */
+/* @dqf-import src/ui_page_layout.js */

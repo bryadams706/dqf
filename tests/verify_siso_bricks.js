@@ -36,6 +36,7 @@ const { install_music_interest } = require(path.join(ROOT, "src/music_interest.j
 const { install_music_lattice } = require(path.join(ROOT, "src/music_lattice.js"));
 const { install_prime_kernel } = require(path.join(ROOT, "src/prime_kernel.js"));
 const { install_ui_studio } = require(path.join(ROOT, "src/ui_studio.js"));
+const { install_ui_page_layout } = require(path.join(ROOT, "src/ui_page_layout.js"));
 
 function assert(cond, msg) {
   if (!cond) throw new Error("ASSERTION FAILED: " + msg);
@@ -55,7 +56,7 @@ for (let ai = 0; ai < CLI_ARGS.length; ai++) {
 const BENCH_T0 = Date.now();
 
 // ---- 1. Lightweight 53-Bit-Only Assembly (NO zint_wasm attached!) ----
-const D53 = createDQF([install_host_bridge, install_audio_sfx, install_ui_lens, install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_kinematic_lexicon, install_bare_prose, install_domain_skin, install_csv_cartridge, install_problem_solver, install_agent_link, install_music_arrangement, install_music_generators, install_music_interest, install_music_lattice, install_ui_studio]);
+const D53 = createDQF([install_host_bridge, install_audio_sfx, install_ui_lens, install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_kinematic_lexicon, install_bare_prose, install_domain_skin, install_csv_cartridge, install_problem_solver, install_agent_link, install_music_arrangement, install_music_generators, install_music_interest, install_music_lattice, install_ui_studio, install_ui_page_layout]);
 const v53 = D53.verifyAll();
 assert(v53.allOk, "53-bit lightweight brick suite failed: " + JSON.stringify(v53));
 
@@ -103,7 +104,8 @@ const DFull = createDQF([
   install_music_interest,
   install_music_lattice,
   install_prime_kernel,
-  install_ui_studio
+  install_ui_studio,
+  install_ui_page_layout
 ]);
 const vFull = DFull.verifyAll();
 assert(vFull.allOk, "Full SISO brick suite failed: " + JSON.stringify(vFull));

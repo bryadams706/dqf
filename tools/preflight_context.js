@@ -55,7 +55,8 @@ const CORE_BRICK_FILES = [
   "music_interest.js",
   "music_lattice.js",
   "prime_kernel.js",
-  "ui_studio.js"
+  "ui_studio.js",
+  "ui_page_layout.js"
 ];
 
 function readGitBranch(repoDir) {

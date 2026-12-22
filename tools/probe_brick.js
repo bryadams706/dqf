@@ -78,7 +78,8 @@ const BRICK_TO_FILE = {
   "dqf.prime_caliper": "prime_kernel.js",
   "dqf.prime_prover": "prime_kernel.js",
   "dqf.feedback_seal": "ui_studio.js",
-  "dqf.ui_q64_trig": "ui_studio.js"
+  "dqf.ui_q64_trig": "ui_studio.js",
+  "dqf.page_cartridge": "ui_page_layout.js"
 };
 
 // Minimal static dependency order per file so single-brick loads never parse unneeded 300KB modules
@@ -108,7 +109,8 @@ const FILE_DEPS = {
   "music_interest.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "music_generators.js"],
   "music_lattice.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "wire_ecc.js", "music_arrangement.js", "music_generators.js", "music_interest.js"],
   "prime_kernel.js": ["siso_bus.js", "z2_alu.js", "zint_wasm.js", "nafrho.js"],
-  "ui_studio.js": ["siso_bus.js", "host_bridge.js", "pll_stencil.js", "wire_ecc.js"]
+  "ui_studio.js": ["siso_bus.js", "host_bridge.js", "pll_stencil.js", "wire_ecc.js"],
+  "ui_page_layout.js": ["siso_bus.js", "z2_alu.js"]
 };
 
 const ALL_CORE_FILES = [
@@ -117,7 +119,7 @@ const ALL_CORE_FILES = [
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
   "lz62_bundle.js", "kinematic_lexicon.js", "bare_prose.js", "domain_skin.js",
   "wire_ecc.js", "csv_cartridge.js", "problem_solver.js", "agent_link.js",
-  "music_arrangement.js", "music_generators.js", "music_interest.js", "music_lattice.js", "prime_kernel.js", "ui_studio.js"
+  "music_arrangement.js", "music_generators.js", "music_interest.js", "music_lattice.js", "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
 function assertPureIntegerTree(val, label, seenOpt, depthOpt) {
