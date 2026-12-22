@@ -498,11 +498,12 @@
                 fn.accent = true;
                 fn.role = "bar6_doublestop_flare";
               } else {
-                // Natural 3:2 fifth harmonic chime at 12th/7th fret
+                // Artificial 3:1 / 4:1 Pinch-Harmonic Squeal on loud heavy flares; natural 3:2 12th-fret chime on clean bars!
                 fn.ratio = [3, 2];
                 fn.octaveMul = 2;
                 fn.octMul = 2;
                 fn.palm = false;
+                fn.pinchHarmonic = true;
                 fn.durPulses = Math.max(1, Math.min(2, barLen - fn.relPulse));
                 fn.accent = true;
                 fn.role = "harmonic_chime_flare";
@@ -815,6 +816,66 @@
           return { pcmL: pcmL, pcmR: pcmR, peak: peak, sampleRate: SAMPLE_RATE };
         }
 
+        // Percussive 4-String Staggered Fret-Hand Dead-String "Chuck / Scratch" (minute2-35326 / guitarsoundcheck-17433):
+        // Left-hand fingers damp all strings across the frets while pick rakes 4 inharmonic wound/plain clicks (0, +7, +14, +20 ms) + 275 Hz body knock!
+        function synthFretChuckInt24(isElectricIn, gainBpsIn) {
+          var isElec = Boolean(isElectricIn);
+          var totalSamples = Math.trunc((SAMPLE_RATE * 54) / 1000);
+          var pcmL = new Int32Array(totalSamples);
+          var pcmR = new Int32Array(totalSamples);
+          var gainBps = Math.max(1000, Math.min(10000, Math.trunc(gainBpsIn || 7400)));
+          var peakScale = Math.trunc((INT24_MAX * gainBps) / 12800);
+          var hitOffsets = [16, 352, 688, 992];
+          var rng = 198491317;
+          var envStr14 = 0, envWood14 = 16384;
+          var prevN = 0, bp1 = 0, lp1 = 0, woodPh = 0, dcAccL = 0, dcAccR = 0, peak = 0;
+          var haasRing = new Int32Array(16);
+
+          for (var i = 0; i < totalSamples; i++) {
+            for (var h = 0; h < 4; h++) {
+              if (i === hitOffsets[h]) {
+                envStr14 = 16384 - h * 1500;
+              }
+            }
+            rng = (rng + 2654435769) >>> 0;
+            var mixed = prngOps.mixU32(rng);
+            var wQ10 = (mixed & 2047) - 1024;
+            var hpQ10 = wQ10 - prevN;
+            prevN = wQ10;
+            var fCut = isElec ? 310 : 390;
+            var highSvf = hpQ10 - lp1 - ((420 * bp1) >> 10);
+            bp1 = Math.max(-1536, Math.min(1536, bp1 + ((fCut * highSvf) >> 10)));
+            lp1 = Math.max(-1536, Math.min(1536, lp1 + ((fCut * bp1) >> 10)));
+
+            woodPh = (woodPh + Math.trunc(((isElec ? 268 : 214) * 16384) / SAMPLE_RATE)) & 16383;
+            var woodThump = (sin16384(woodPh) * (envWood14 >> 4)) >> 10;
+            var scratch = (bp1 * (envStr14 >> 4)) >> 10;
+            var rawM = ((scratch * (isElec ? 740 : 820) + woodThump * (isElec ? 340 : 440)) >> 10);
+            if (isElec) {
+              rawM = Math.trunc((rawM * 1480) / (960 + Math.abs(rawM)));
+            }
+            var atk10 = i < 16 ? Math.trunc((i * 1024) / 16) : 1024;
+            var tail10 = (totalSamples - 1 - i) < 96 ? Math.trunc(((totalSamples - 1 - i) * 1024) / 96) : 1024;
+            var env10 = (atk10 * tail10) >> 10;
+            var sigL = (rawM * env10) >> 10;
+            haasRing[i & 15] = sigL;
+            var sigR = ((sigL * 780) >> 10) + ((haasRing[(i - 9) & 15] * 244) >> 10);
+            var dcL = stepDcBlockQ18(sigL, dcAccL);
+            var dcR = stepDcBlockQ18(sigR, dcAccR);
+            dcAccL = dcL[1];
+            dcAccR = dcR[1];
+            var outL = i === 0 ? 0 : Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((dcL[0] * peakScale) / 1024)));
+            var outR = i === 0 ? 0 : Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((dcR[0] * peakScale) / 1024)));
+            pcmL[i] = outL;
+            pcmR[i] = outR;
+            var m = Math.max(Math.abs(outL), Math.abs(outR));
+            if (m > peak) peak = m;
+            envStr14 = (envStr14 * 15820) >> 14;
+            envWood14 = (envWood14 * 16060) >> 14;
+          }
+          return { pcmL: pcmL, pcmR: pcmR, peak: peak, sampleRate: SAMPLE_RATE };
+        }
+
         return {
           kind: "codec",
           encode: encodeAx12,
@@ -836,6 +897,7 @@
             buildLinearCrossoverDrumHits: buildLinearCrossoverDrumHits,
             synthPickScrapeInt24: synthPickScrapeInt24,
             synthFeedbackBloomInt24: synthFeedbackBloomInt24,
+            synthFretChuckInt24: synthFretChuckInt24,
             hasHarshSemitoneRub: hasHarshSemitoneRub
           },
           verify: function () {
@@ -910,7 +972,11 @@
             if (blm.pcmL[0] !== 0 || blm.pcmR[0] !== 0 || blm.peak <= 100000 || blm.peak > INT24_MAX) {
               return { ok: false, reason: "Feedback-bloom DSP onset/peak out of int24 spec: " + blm.peak };
             }
-            return { ok: true, states: total, healedBits: 32, scrapePeak: scr.peak, bloomPeak: blm.peak };
+            var chk = synthFretChuckInt24(true, 7400);
+            if (chk.pcmL[0] !== 0 || chk.pcmR[0] !== 0 || chk.peak <= 100000 || chk.peak > INT24_MAX) {
+              return { ok: false, reason: "Fret-chuck DSP onset/peak out of int24 spec: " + chk.peak };
+            }
+            return { ok: true, states: total, healedBits: 32, scrapePeak: scr.peak, bloomPeak: blm.peak, chuckPeak: chk.peak };
           }
         };
       }

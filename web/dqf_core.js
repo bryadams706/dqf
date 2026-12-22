@@ -14929,7 +14929,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_agent_link: install_agent_link };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_arrangement.js (30695 B) */
+/* @dqf-brick src/music_arrangement.js (33347 B) */
 (function initDqfMusicArrangementModule(root) {
 "use strict";
 function install_music_arrangement(DQF) {
@@ -15367,6 +15367,7 @@ fn.ratio = [3, 2];
 fn.octaveMul = 2;
 fn.octMul = 2;
 fn.palm = false;
+fn.pinchHarmonic = true;
 fn.durPulses = Math.max(1, Math.min(2, barLen - fn.relPulse));
 fn.accent = true;
 fn.role = "harmonic_chime_flare";
@@ -15623,6 +15624,61 @@ if (m > peak) peak = m;
 }
 return { pcmL: pcmL, pcmR: pcmR, peak: peak, sampleRate: SAMPLE_RATE };
 }
+function synthFretChuckInt24(isElectricIn, gainBpsIn) {
+var isElec = Boolean(isElectricIn);
+var totalSamples = Math.trunc((SAMPLE_RATE * 54) / 1000);
+var pcmL = new Int32Array(totalSamples);
+var pcmR = new Int32Array(totalSamples);
+var gainBps = Math.max(1000, Math.min(10000, Math.trunc(gainBpsIn || 7400)));
+var peakScale = Math.trunc((INT24_MAX * gainBps) / 12800);
+var hitOffsets = [16, 352, 688, 992];
+var rng = 198491317;
+var envStr14 = 0, envWood14 = 16384;
+var prevN = 0, bp1 = 0, lp1 = 0, woodPh = 0, dcAccL = 0, dcAccR = 0, peak = 0;
+var haasRing = new Int32Array(16);
+for (var i = 0; i < totalSamples; i++) {
+for (var h = 0; h < 4; h++) {
+if (i === hitOffsets[h]) {
+envStr14 = 16384 - h * 1500;
+}
+}
+rng = (rng + 2654435769) >>> 0;
+var mixed = prngOps.mixU32(rng);
+var wQ10 = (mixed & 2047) - 1024;
+var hpQ10 = wQ10 - prevN;
+prevN = wQ10;
+var fCut = isElec ? 310 : 390;
+var highSvf = hpQ10 - lp1 - ((420 * bp1) >> 10);
+bp1 = Math.max(-1536, Math.min(1536, bp1 + ((fCut * highSvf) >> 10)));
+lp1 = Math.max(-1536, Math.min(1536, lp1 + ((fCut * bp1) >> 10)));
+woodPh = (woodPh + Math.trunc(((isElec ? 268 : 214) * 16384) / SAMPLE_RATE)) & 16383;
+var woodThump = (sin16384(woodPh) * (envWood14 >> 4)) >> 10;
+var scratch = (bp1 * (envStr14 >> 4)) >> 10;
+var rawM = ((scratch * (isElec ? 740 : 820) + woodThump * (isElec ? 340 : 440)) >> 10);
+if (isElec) {
+rawM = Math.trunc((rawM * 1480) / (960 + Math.abs(rawM)));
+}
+var atk10 = i < 16 ? Math.trunc((i * 1024) / 16) : 1024;
+var tail10 = (totalSamples - 1 - i) < 96 ? Math.trunc(((totalSamples - 1 - i) * 1024) / 96) : 1024;
+var env10 = (atk10 * tail10) >> 10;
+var sigL = (rawM * env10) >> 10;
+haasRing[i & 15] = sigL;
+var sigR = ((sigL * 780) >> 10) + ((haasRing[(i - 9) & 15] * 244) >> 10);
+var dcL = stepDcBlockQ18(sigL, dcAccL);
+var dcR = stepDcBlockQ18(sigR, dcAccR);
+dcAccL = dcL[1];
+dcAccR = dcR[1];
+var outL = i === 0 ? 0 : Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((dcL[0] * peakScale) / 1024)));
+var outR = i === 0 ? 0 : Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((dcR[0] * peakScale) / 1024)));
+pcmL[i] = outL;
+pcmR[i] = outR;
+var m = Math.max(Math.abs(outL), Math.abs(outR));
+if (m > peak) peak = m;
+envStr14 = (envStr14 * 15820) >> 14;
+envWood14 = (envWood14 * 16060) >> 14;
+}
+return { pcmL: pcmL, pcmR: pcmR, peak: peak, sampleRate: SAMPLE_RATE };
+}
 return {
 kind: "codec",
 encode: encodeAx12,
@@ -15644,6 +15700,7 @@ buildClimbingBuildDrumHits: buildClimbingBuildDrumHits,
 buildLinearCrossoverDrumHits: buildLinearCrossoverDrumHits,
 synthPickScrapeInt24: synthPickScrapeInt24,
 synthFeedbackBloomInt24: synthFeedbackBloomInt24,
+synthFretChuckInt24: synthFretChuckInt24,
 hasHarshSemitoneRub: hasHarshSemitoneRub
 },
 verify: function () {
@@ -15709,7 +15766,11 @@ return { ok: false, reason: "Pick-scrape DSP onset/peak out of int24 spec: " + s
 if (blm.pcmL[0] !== 0 || blm.pcmR[0] !== 0 || blm.peak <= 100000 || blm.peak > INT24_MAX) {
 return { ok: false, reason: "Feedback-bloom DSP onset/peak out of int24 spec: " + blm.peak };
 }
-return { ok: true, states: total, healedBits: 32, scrapePeak: scr.peak, bloomPeak: blm.peak };
+var chk = synthFretChuckInt24(true, 7400);
+if (chk.pcmL[0] !== 0 || chk.pcmR[0] !== 0 || chk.peak <= 100000 || chk.peak > INT24_MAX) {
+return { ok: false, reason: "Fret-chuck DSP onset/peak out of int24 spec: " + chk.peak };
+}
+return { ok: true, states: total, healedBits: 32, scrapePeak: scr.peak, bloomPeak: blm.peak, chuckPeak: chk.peak };
 }
 };
 }
@@ -16455,7 +16516,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_interest: install_music_interest };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_lattice.js (409023 B) */
+/* @dqf-brick src/music_lattice.js (415273 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -18893,6 +18954,56 @@ tbl[k] = Math.max(-1024, Math.min(1024, rawBuf[k] - meanDC));
 }
 return tbl;
 }
+function createVocalGlottal256() {
+var tbl = new Int32Array(256);
+var rawBuf = new Int32Array(256);
+var sumDC = 0;
+for (var m = 0; m < 256; m++) {
+var p = m * 64;
+var sig = Math.trunc((
+sin16384(p) * 520 +
+sin16384((p * 2) & 16383) * 390 +
+sin16384((p * 3) & 16383) * 270 +
+sin16384((p * 4) & 16383) * 185 +
+sin16384((p * 5) & 16383) * 128 +
+sin16384((p * 6) & 16383) * 86 +
+sin16384((p * 7) & 16383) * 56 +
+sin16384((p * 8) & 16383) * 36
+) / 1280);
+rawBuf[m] = sig;
+sumDC += sig;
+}
+var meanDC = Math.trunc(sumDC / 256);
+for (var k = 0; k < 256; k++) {
+tbl[k] = Math.max(-1024, Math.min(1024, rawBuf[k] - meanDC));
+}
+return tbl;
+}
+function createPinchHarmonicWaveguide256(voiceIdx) {
+var tbl = new Int32Array(256);
+var rawBuf = new Int32Array(256);
+var sumDC = 0;
+for (var m = 0; m < 256; m++) {
+var p = m * 64;
+var sig = Math.trunc((
+sin16384(p) * 72 +
+sin16384((p * 2) & 16383) * 210 +
+sin16384((p * 3) & 16383) * 580 +
+sin16384((p * 4) & 16383) * 440 +
+sin16384((p * 5) & 16383) * 250 +
+sin16384((p * 6) & 16383) * 130
+) / 1180);
+var jit = Math.trunc((prngOps.weyl2378(311 + voiceIdx * 59, m) - 1189) / 28);
+var w = sig + jit;
+rawBuf[m] = w;
+sumDC += w;
+}
+var meanDC = Math.trunc(sumDC / 256);
+for (var k = 0; k < 256; k++) {
+tbl[k] = Math.max(-1024, Math.min(1024, rawBuf[k] - meanDC));
+}
+return tbl;
+}
 function resolveAutoPickupMode(distCfg, waveMode) {
 if (distCfg) {
 if (distCfg.topology === 1 || distCfg.topology === 2 || distCfg.topology === 3) return 1; // Strat Neck L/4
@@ -18911,7 +19022,9 @@ if (nV === 0) return { pcmL: pcmL, pcmR: pcmR, peak: 0 };
 var artic = optArtic || {};
 var isPiano = (mode === "piano_grand");
 var isRhodes = (mode === "ep_rhodes");
+var isChoir = (mode === "vocal_choir");
 var isCart = (mode === "dqf_dist");
+var isPinch = Boolean(isCart && artic.pinchHarmonic);
 var distCfg = isCart ? distOps.decodeDist13(artic.distCode || distOps.encodeDist13(distOps.DISTORTION_PRESETS_6[0])) : null;
 var distRig = isCart ? distOps.createRigState() : null;
 var cartPickup = (artic.pickupMode !== undefined && artic.pickupMode >= 0)
@@ -18922,11 +19035,15 @@ var isObliqueBend = Boolean(isCart && artic.obliqueBend && nV >= 2 && slideFromT
 var slideSamples = slideFromT > 0
 ? Math.min(Math.trunc((nSamples * (isObliqueBend ? 3 : 1)) / (isObliqueBend ? 5 : 3)), Math.trunc((SAMPLE_RATE * (isObliqueBend ? 112 : 52)) / 1000))
 : 0;
+var pickAngle = Math.trunc(artic.pickAngle || 0);
+var maxGuitarRakeStep = nV > 1 ? Math.max(0, Math.trunc(Math.trunc(nSamples / 4) / (nV - 1))) : 0;
+var defaultCartRake = (nV > 1 && slideSamples === 0)
+? Math.min(maxGuitarRakeStep, (distCfg && distCfg.driveIdx >= 4) ? 340 : 560)
+: 0;
 var rollStep = (isPiano || isRhodes)
 ? (artic.rollSamples !== undefined ? Math.trunc(artic.rollSamples) : (nV > 1 ? 320 : 0))
-: 0;
+: (isCart ? (artic.rollSamples !== undefined ? Math.trunc(artic.rollSamples) : defaultCartRake) : 0);
 var velQ10 = Math.max(380, Math.min(1024, Math.trunc(artic.velQ10 || 900)));
-var pickAngle = Math.trunc(artic.pickAngle || 0);
 var fretMute = Boolean(isCart && artic.fretMute);
 var phC = new Int32Array(nV), phL = new Int32Array(nV), phR = new Int32Array(nV);
 var incC = new Int32Array(nV), incL = new Int32Array(nV), incR = new Int32Array(nV);
@@ -18937,7 +19054,7 @@ var chirpEnv14 = new Int32Array(nV);
 var strDampBps = new Int32Array(nV), strBright10 = new Int32Array(nV);
 var wgA = [], wgB = [], wgFlip = new Uint8Array(nV);
 var wgDamp = isPiano ? 9974 : (isCart && distCfg ? (distOps.DIST_WG_DAMP_4[distCfg.sustainComp] || 9962) : 9954);
-var baseTbl = isPiano ? createPianoWaveguide256() : null;
+var baseTbl = isPiano ? createPianoWaveguide256() : (isChoir ? createVocalGlottal256() : null);
 var isMuffDouble = Boolean(isCart && distCfg && distCfg.topology === 4);
 for (var v = 0; v < nV; v++) {
 var fTenthsV = Math.max(300, Math.trunc(freqTenthsArr[v] || 2200));
@@ -18953,7 +19070,7 @@ incStart[v] = Math.trunc((sT * 16777216) / (SAMPLE_RATE * 10));
 }
 phL[v] = ((v + 1) * 2097152) & 16777215;
 phR[v] = ((v + 2) * 3145728) & 16777215;
-onset[v] = v * rollStep;
+onset[v] = ((isCart && pickAngle < 0) ? (nV - 1 - v) : v) * rollStep;
 hamEnv14[v] = 16384;
 fastEnv14[v] = 16384;
 slowEnv14[v] = 16384;
@@ -18961,22 +19078,27 @@ chirpEnv14[v] = 16384;
 var compSustain = (distCfg && distCfg.sustainComp !== undefined) ? distCfg.sustainComp : 2;
 strDampBps[v] = Math.min(9994, 9968 + compSustain * 4 + Math.min(18, Math.trunc(fTenthsV / 420)));
 strBright10[v] = Math.max(46, 184 - Math.min(126, Math.trunc(fTenthsV / 65)));
-if (isPiano) {
+if (isPiano || isChoir) {
 wgA.push(Int32Array.from(baseTbl));
 wgB.push(new Int32Array(256));
 } else if (isCart) {
-wgA.push(createPickupWaveguide256(v, cartPickup, pickAngle));
+wgA.push(isPinch ? createPinchHarmonicWaveguide256(v) : createPickupWaveguide256(v, cartPickup, pickAngle));
 wgB.push(new Int32Array(256));
 }
 }
-var atkSamples = isCart
+var atkSamples = isChoir
+? Math.max(24, Math.min(Math.trunc(nSamples / 3), Math.trunc((SAMPLE_RATE * 92) / 1000)))
+: (isCart
 ? Math.max(10, Math.trunc((SAMPLE_RATE * 12) / 10000))
-: Math.max(12, Math.trunc((SAMPLE_RATE * (isPiano ? 3 : 4)) / 1000));
+: Math.max(12, Math.trunc((SAMPLE_RATE * (isPiano ? 3 : 4)) / 1000)));
 var tailFade = fretMute
 ? Math.max(96, Math.trunc((SAMPLE_RATE * 8) / 1000))
-: Math.max(128, Math.trunc((SAMPLE_RATE * 20) / 1000));
+: Math.max(128, Math.trunc((SAMPLE_RATE * (isChoir ? 42 : 20)) / 1000));
 var normDiv = nV <= 1 ? 1024 : (nV === 2 ? 1448 : (nV === 3 ? 1774 : 2048));
 var hammerSvfL = { bp: 0, lp: 0, hp: 0 }, hammerSvfR = { bp: 0, lp: 0, hp: 0 };
+var choirF1L = { bp: 0, lp: 0, hp: 0 }, choirF2L = { bp: 0, lp: 0, hp: 0 }, choirF3L = { bp: 0, lp: 0, hp: 0 };
+var choirF1R = { bp: 0, lp: 0, hp: 0 }, choirF2R = { bp: 0, lp: 0, hp: 0 }, choirF3R = { bp: 0, lp: 0, hp: 0 };
+var breathEnv14 = 16384;
 var pickupLcSvfL = { bp: 0, lp: 0, hp: 0 }, pickupLcSvfR = { bp: 0, lp: 0, hp: 0 };
 var bodyWoodSvf = { bp: 0, lp: 0, hp: 0 };
 var lcFreqQ10 = cartPickup === 0 ? 278 : (cartPickup === 2 ? 356 : 332);
@@ -19001,16 +19123,26 @@ var remPct = Math.trunc((remSl * 100) / slideSamples);
 slidePermil = 1000 - Math.trunc((remPct * remPct * remPct) / 1000);
 }
 var vibPpm = 0;
-if (isCart && nV === 1 && i > vibDelay) {
-var vibAge = i - vibDelay;
+if (isChoir) {
+var cVibDelay = Math.trunc((SAMPLE_RATE * 85) / 1000);
+if (i > cVibDelay) {
+var cAge = i - cVibDelay;
+var cScale10 = cAge < vibRamp ? Math.trunc((cAge * 1024) / vibRamp) : 1024;
+vibPpm = (sin256(Math.trunc((cAge * 1340) / SAMPLE_RATE) & 255) * cScale10) >> 10;
+}
+} else if (isCart && (nV === 1 || isPinch) && i > (isPinch ? Math.trunc((SAMPLE_RATE * 65) / 1000) : vibDelay)) {
+var vibAge = i - (isPinch ? Math.trunc((SAMPLE_RATE * 65) / 1000) : vibDelay);
 var vibScale10 = vibAge < vibRamp ? Math.trunc((vibAge * 1024) / vibRamp) : 1024;
-var vibRate = allowVib ? 1320 : 1140;
+var vibRate = isPinch ? 1520 : (allowVib ? 1320 : 1140);
 var rawVib = (sin256(Math.trunc((vibAge * vibRate) / SAMPLE_RATE) & 255) * vibScale10) >> 10;
-vibPpm = allowVib ? rawVib : Math.trunc((rawVib * 310) / 1024);
+vibPpm = isPinch ? (rawVib * 2) : (allowVib ? rawVib : Math.trunc((rawVib * 310) / 1024));
 }
 for (var k = 0; k < nV; k++) {
 var localI = i - onset[k];
 if (localI < 0) continue;
+if (isCart && localI === 0 && k > 0 && rollStep > 0) {
+pickSnap14 = Math.max(pickSnap14, 8800);
+}
 var vAtk10 = localI < atkSamples ? Math.trunc((localI * 1024) / atkSamples) : 1024;
 var h14 = hamEnv14[k];
 if (h14 > maxHam14) maxHam14 = h14;
@@ -19023,8 +19155,8 @@ var chirpScale = ((chirpEnv14[k] >> 4) * velQ10) >> 10;
 cInc += Math.trunc((cInc * chirpScale) / 168000);
 chirpEnv14[k] = (chirpEnv14[k] * 16215) >> 14;
 }
-var lInc = cInc - Math.max(1, cInc >> 11);
-var rInc = cInc + Math.max(1, cInc >> (isMuffDouble ? 9 : 10));
+var lInc = cInc - Math.max(1, cInc >> (isChoir ? 9 : 11));
+var rInc = cInc + Math.max(1, cInc >> (isChoir ? 8 : (isMuffDouble ? 9 : 10)));
 if (vibPpm !== 0) {
 var dInc = Math.trunc((cInc * vibPpm) / 122880);
 cInc += dInc; lInc += dInc; rInc += dInc;
@@ -19061,6 +19193,18 @@ vSigR = rWarm;
 hamEnv14[k] = (h14 * 16260) >> 14;
 fastEnv14[k] = (fastEnv14[k] * 16375) >> 14;
 slowEnv14[k] = (slowEnv14[k] * 16382) >> 14;
+} else if (isChoir) {
+var tblV = wgA[k];
+var ivC = pC >>> 6, fvC = pC & 63;
+var svC = tblV[ivC] + Math.trunc(((tblV[(ivC + 1) & 255] - tblV[ivC]) * fvC) / 64);
+var ivL = pL >>> 6, fvL = pL & 63;
+var svL = tblV[ivL] + Math.trunc(((tblV[(ivL + 1) & 255] - tblV[ivL]) * fvL) / 64);
+var ivR = pR >>> 6, fvR = pR & 63;
+var svR = tblV[ivR] + Math.trunc(((tblV[(ivR + 1) & 255] - tblV[ivR]) * fvR) / 64);
+var glotL = (svC * 440 + svL * 440 + svR * 144) >> 10;
+var glotR = (svC * 440 + svR * 440 + svL * 144) >> 10;
+vSigL = (glotL * vAtk10) >> 10;
+vSigR = (glotR * vAtk10) >> 10;
 } else {
 var tblD = wgFlip[k] === 0 ? wgA[k] : wgB[k];
 var idC = pC >>> 6, fdC = pC & 63;
@@ -19122,6 +19266,33 @@ var gL = 880 + ((trem * 144) >> 10);
 var gR = 880 - ((trem * 144) >> 10);
 avgL = (((rDcL[0] * gL) >> 10) * velQ10) >> 10;
 avgR = (((rDcR[0] * gR) >> 10) * velQ10) >> 10;
+} else if (isChoir) {
+var morphQ10 = Math.min(1024, Math.trunc((i * 1024) / Math.max(1, nSamples)));
+var f1Cut = 100 - ((38 * morphQ10) >> 10);
+var f2Cut = 156 - ((42 * morphQ10) >> 10);
+var f3Cut = 338 - ((32 * morphQ10) >> 10);
+var breathL = 0, breathR = 0;
+if (breathEnv14 > 64) {
+rngPick = prngPort.stepFwd(rngPick);
+var bMix = prngOps.mixU32(rngPick);
+var bAir = (((bMix & 1023) - 512) * (breathEnv14 >> 4)) >> 10;
+var bAtk = i < 32 ? Math.trunc((i * 1024) / 32) : 1024;
+breathL = (((bAir * 130) >> 10) * bAtk) >> 10;
+breathR = (((-bAir * 130) >> 10) * bAtk) >> 10;
+breathEnv14 = (breathEnv14 * 16270) >> 14;
+}
+var vInL = avgL + breathL;
+var vInR = avgR + breathR;
+dspOps.stepSvfQ10(vInL, choirF1L, f1Cut, 290);
+dspOps.stepSvfQ10(vInL, choirF2L, f2Cut, 320);
+dspOps.stepSvfQ10(vInL, choirF3L, f3Cut, 360);
+dspOps.stepSvfQ10(vInR, choirF1R, f1Cut + 3, 290);
+dspOps.stepSvfQ10(vInR, choirF2R, f2Cut - 4, 320);
+dspOps.stepSvfQ10(vInR, choirF3R, f3Cut + 5, 360);
+var vowL = ((choirF1L.bp * 620 + choirF2L.bp * 440 + choirF3L.bp * 240 + choirF1L.lp * 220) >> 10);
+var vowR = ((choirF1R.bp * 620 + choirF2R.bp * 440 + choirF3R.bp * 240 + choirF1R.lp * 220) >> 10);
+avgL = ((Math.trunc((vowL * 1320) / (920 + Math.abs(vowL))) * velQ10) >> 10);
+avgR = ((Math.trunc((vowR * 1320) / (920 + Math.abs(vowR))) * velQ10) >> 10);
 } else if (isCart && distRig && distCfg) {
 var pickAtk10 = i < 16 ? Math.trunc((i * 1024) / 16) : 1024;
 var monoTransient = 0;
@@ -19214,7 +19385,7 @@ stepWaveguideIntoL01(tblIn, nxt, 9920);
 return nxt;
 }
 function renderVoicesInt24(freqTenthsArr, durationMs, waveMode, gainBps, panBias, optArtic) {
-if (waveMode === "piano_grand" || waveMode === "ep_rhodes" || waveMode === "dqf_dist") {
+if (waveMode === "piano_grand" || waveMode === "ep_rhodes" || waveMode === "vocal_choir" || waveMode === "dqf_dist") {
 return renderStudioInstrumentInt24(freqTenthsArr, durationMs, waveMode, gainBps, panBias, optArtic);
 }
 var nSamples = Math.max(256, Math.trunc((SAMPLE_RATE * durationMs) / 1000));
@@ -23488,6 +23659,7 @@ palm: Boolean(rn.palm),
 lyricProsody: Boolean(rn.lyricProsody),
 transitionSlide: Boolean(rn.transitionSlide),
 obliquePedalBend: Boolean(rn.obliquePedalBend),
+pinchHarmonic: Boolean(rn.pinchHarmonic),
 graceFromRatio: rn.graceFromRatio,
 harmonyRatio: rn.harmonyRatio,
 pair: barSeed,
@@ -23877,8 +24049,8 @@ var powerWallMode = String(o.powerWallMode || "auto");
 var planTimeSig = String(plan.timeSig || "4_4");
 var alwaysDistLead = Boolean(o.alwaysDistLead);
 var pocketMask8Opt = Math.trunc(o.pocketMask8 || 181) & 255;
-var useKeyboardRhythm = (rigMode === "piano_lead" || rigMode === "rhodes_lead" || rigMode === "dual_piano");
-var rhythmKeyWave = (rigMode === "rhodes_lead") ? "ep_rhodes" : "piano_grand";
+var useKeyboardRhythm = (rigMode === "piano_lead" || rigMode === "rhodes_lead" || rigMode === "choir_lead" || rigMode === "dual_piano");
+var rhythmKeyWave = (rigMode === "rhodes_lead") ? "ep_rhodes" : (rigMode === "choir_lead" ? "vocal_choir" : "piano_grand");
 var hasActiveDistCart = (distCode >= 4096 && distCode < 8192 && (distCode & 7) > 0);
 var mainDistCfg = hasActiveDistCart ? distOps.decodeDist13(distCode) : null;
 var verseDistCode = mainDistCfg
@@ -23918,16 +24090,17 @@ var leadDelayNotes = [];
 var keysDelayNotes = [];
 var cache = Object.create(null);
 var drumCache = Object.create(null);
-function getCachedVoice(freqs, durMs, mode, pan, optSlideFromT, optVelQ10, optAllowVib, optDistCode, optPickAngle, optFretMute, optObliqueBend) {
+function getCachedVoice(freqs, durMs, mode, pan, optSlideFromT, optVelQ10, optAllowVib, optDistCode, optPickAngle, optFretMute, optObliqueBend, optPinchHarmonic) {
 var slideT = Math.trunc(optSlideFromT || 0);
 var velQ = Math.trunc(optVelQ10 || 900);
 var vibBit = optAllowVib ? 1 : 0;
 var pAng = Math.trunc(optPickAngle || 0);
 var fMuteBit = optFretMute ? 1 : 0;
 var obqBit = optObliqueBend ? 1 : 0;
+var pnhBit = optPinchHarmonic ? 1 : 0;
 var effDist = Math.trunc(optDistCode || distCode);
 var dTag = (mode === "dqf_dist") ? effDist : 0;
-var key = freqs.join(",") + "|" + durMs + "|" + mode + "|" + pan + "|" + slideT + "|" + velQ + "|" + dTag + "|" + pickupModeOpt + "|" + vibBit + "|" + pAng + "|" + fMuteBit + "|" + obqBit;
+var key = freqs.join(",") + "|" + durMs + "|" + mode + "|" + pan + "|" + slideT + "|" + velQ + "|" + dTag + "|" + pickupModeOpt + "|" + vibBit + "|" + pAng + "|" + fMuteBit + "|" + obqBit + "|" + pnhBit;
 if (!cache[key]) {
 cache[key] = mOps.renderVoicesInt24(freqs, durMs, mode, 8500, pan, {
 slideFromTenths: slideT,
@@ -23937,7 +24110,8 @@ pickupMode: pickupModeOpt,
 allowVibrato: Boolean(optAllowVib),
 pickAngle: pAng,
 fretMute: Boolean(optFretMute),
-obliqueBend: Boolean(optObliqueBend)
+obliqueBend: Boolean(optObliqueBend),
+pinchHarmonic: Boolean(optPinchHarmonic)
 });
 }
 return cache[key];
@@ -24273,7 +24447,10 @@ if (hitPowerHere) {
 var stabPulses = (ev.rhythmCompRole !== "upstroke_off" && cp + 1 < ev.durPulses && !isMeterPowerAccent(cp + 1, ev.durPulses)) ? 2 : 1;
 var stabDur = Math.min(ev.durPulses - cp, stabPulses) * plan.pulseMs + 36;
 var stabGain = Math.trunc(((isAccHit ? 47 : 39) * keyTrim) / 100);
-mixKeysSegment(getCachedVoice(powVoices, stabDur, openWave, (cp & 2) === 0 ? -1 : 1), cOff, stabGain);
+mixKeysSegment(getCachedVoice(powVoices, stabDur, openWave, (cp & 2) === 0 ? -1 : 1, 0, 920, false, distCode, (cp & 1) === 1 ? -1 : 1), cOff, stabGain);
+} else if (!fastChugBpm && (cp & 1) === 1) {
+if (!cache.fret_chuck_elec) cache.fret_chuck_elec = arrOps.synthFretChuckInt24(true, 7200);
+mixKeysSegment(cache.fret_chuck_elec, cOff, Math.trunc((24 * keyTrim) / 100));
 }
 } else if (subStyle === "comp_chug") {
 if (isAccHit) {
@@ -24310,7 +24487,20 @@ prevPadVoices = vlPad.voiceTenths;
 var padDurMs = ev.durPulses * plan.pulseMs + (ev.stopTimeDrop ? 0 : padTailMs);
 if (secChordsOn) {
 var layeredPowerGtr = renderPowerAndChugLayer(ev, startS, vlPad);
-if (useKeyboardRhythm) {
+var wantVelvetChoirSwell = Boolean(
+!useKeyboardRhythm &&
+ev.loud &&
+!ev.stopTimeDrop &&
+(ev.secKind === "chorus2" || ev.secKind === "chorus3" || ev.secKind === "climax") &&
+(plan.genreId === "pumpkins_dream" || plan.genreId === "apc_duplex12" || plan.genreId === "alt_indie90s" || plan.genreId === "dqf_orbital_ji")
+);
+if (wantVelvetChoirSwell) {
+mixKeysSegment(getCachedVoice(vlPad.voiceTenths, padDurMs, "vocal_choir", 0, 0, 820), Math.min(totalSamples - 1, startS + 31), 16);
+}
+if (useKeyboardRhythm && rhythmKeyWave === "vocal_choir") {
+var choirGain = Math.trunc(((ev.loud ? 42 : 35) * (layeredPowerGtr ? 72 : 100)) / 100);
+mixKeysSegment(getCachedVoice(vlPad.voiceTenths, padDurMs, "vocal_choir", 0, 0, 900), Math.min(totalSamples - 1, startS + 19), choirGain);
+} else if (useKeyboardRhythm) {
 var pnoTuck = layeredPowerGtr ? 76 : 100;
 var compStyle = pianoComp;
 if (compStyle === "auto") {
@@ -24537,7 +24727,8 @@ rVoices = [Math.trunc(riffF / 2), riffF];
 rVoices = [Math.trunc(riffF / 2), riffF]; // Classic 90s / Siamese Dream 1:2 octave-dyad hook!
 }
 activeVoiceCount = rVoices.length;
-mixLeadSegment(getCachedVoice(rVoices, noteDurMs, noteWave, useApcNativeDelay ? -1 : panRiff, 0, humanPickVel, allowLeadVib, activeLeadDist, isUpstrokePick, useFretMute), startS, leadGainHere);
+var usePinchSqueal = Boolean(ev.pinchHarmonic && (isLoudRiff || alwaysDistLead) && activeVoiceCount === 1 && noteWave === "dqf_dist");
+mixLeadSegment(getCachedVoice(rVoices, noteDurMs, noteWave, useApcNativeDelay ? -1 : panRiff, 0, humanPickVel, allowLeadVib || usePinchSqueal, activeLeadDist, isUpstrokePick, useFretMute, false, usePinchSqueal), startS, leadGainHere);
 }
 var activeDriveHere = (noteWave === "dqf_dist" && activeLeadDist >= 4096 && activeLeadDist < 8192)
 ? ((activeLeadDist >>> 3) & 7)
@@ -25547,7 +25738,7 @@ if (ev.kind === "chord_pad" && ev.chordStage) {
 var vl = pOps.buildVoiceLedChordTenths(ev.chordStage, tonicHz, prevPadV);
 prevPadV = vl.voiceTenths;
 if (playChordsM && ((evMask4 & 2) !== 0)) {
-var useKbdMidi = (o.rigMode === "piano_lead" || o.rigMode === "rhodes_lead" || o.rigMode === "dual_piano");
+var useKbdMidi = (o.rigMode === "piano_lead" || o.rigMode === "rhodes_lead" || o.rigMode === "choir_lead" || o.rigMode === "dual_piano");
 var midiArpEvs = (plan.useCyclicRiff && !ev.loud && !useKbdMidi)
 ? arrOps.buildLetRingArpEvents({
 vlPad: vl,
@@ -25640,7 +25831,7 @@ notes.push({ startTick: dTick, durTicks: 45, isDrum: true, drumNote: 42, vel: 72
 }
 }
 var rigM = o.rigMode || "genre_native";
-var gmProgram = rigM === "rhodes_lead" ? 4 : ((rigM === "piano_lead" || rigM === "dual_piano") ? 0 : 30);
+var gmProgram = rigM === "choir_lead" ? 52 : (rigM === "rhodes_lead" ? 4 : ((rigM === "piano_lead" || rigM === "dual_piano") ? 0 : 30));
 return { bpm: plan.bpm, ppq: ppq, program: gmProgram, notes: notes };
 }
 return {
