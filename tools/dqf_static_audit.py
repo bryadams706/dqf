@@ -597,6 +597,19 @@ def audit_file(
     text = path.read_text(encoding="utf-8")
     suffix = path.suffix.lower()
     label = str(path)
+    trunc_marker = "... [" + "truncated for diff preview" + "]"
+    if trunc_marker in text:
+        t_pos = text.find(trunc_marker)
+        t_ln = text.count("\n", 0, t_pos) + 1
+        return [
+            AuditViolation(
+                filepath=label,
+                line_no=t_ln,
+                rule_id="NO_IDE_DIFF_TRUNCATION",
+                token=trunc_marker,
+                line_excerpt=trunc_marker,
+            )
+        ]
     if suffix in {".html", ".htm"}:
         return audit_html_source(
             text,

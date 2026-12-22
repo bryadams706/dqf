@@ -371,6 +371,7 @@
           else if (effMode === 6) pat = PAT_AKSAK_8;
 
           var fastSkipOdd = Boolean(o.bpm && o.bpm > 250);
+          var effChordTail = o.chordChangesNextBar ? 0 : padTailMs;
           var events = [];
           for (var p = 0; p < durPulses; p++) {
             if (fastSkipOdd && (p & 1) === 1) continue;
@@ -378,9 +379,21 @@
             if (sIdx < 0) continue;
             var remPulses = durPulses - p;
             var isDampedMode = (effMode === 4 && sIdx > 0);
-            // Let-ring physics: each plucked string sustains across the remaining pulses of the chord!
-            var holdPulses = isDampedMode ? Math.min(2, remPulses) : remPulses;
-            var durMs = holdPulses * pulseMs + (isDampedMode ? 24 : padTailMs);
+            // Physical guitar string muting: truncate sustain right before the SAME physical string is re-picked (0 stacked pick-chirp swell!)
+            var nextSameStrP = durPulses;
+            for (var np = p + 1; np < durPulses; np++) {
+              if (fastSkipOdd && (np & 1) === 1) continue;
+              if (pat[np % pat.length] === sIdx) {
+                nextSameStrP = np;
+                break;
+              }
+            }
+            var isRePicked = (nextSameStrP < durPulses);
+            var maxRingPulses = nextSameStrP - p;
+            var holdPulses = isDampedMode ? Math.min(2, maxRingPulses) : maxRingPulses;
+            var durMs = isDampedMode
+              ? (holdPulses * pulseMs + 24)
+              : (isRePicked ? Math.max(48, holdPulses * pulseMs - 8) : (holdPulses * pulseMs + effChordTail));
             var isDownbeat = (p === 0);
             var isGroupAccent = (effMode === 6) ? (p === 0 || p === 3 || p === 6) : ((p & 1) === 0);
             var velQ10 = isDownbeat ? 940 : (isGroupAccent ? 820 : 710);
@@ -937,8 +950,18 @@
                 usePedalDrone: (m === 2)
               });
               if (evs.length < 4) return { ok: false, reason: "Empty let-ring arp at mode " + m };
-              if (m !== 4 && evs[0].durMs <= evs[1].durMs) {
-                return { ok: false, reason: "Let-ring string 0 did not sustain across string 1 at mode " + m };
+              if (m !== 4 && evs[0].durMs < 460) {
+                return { ok: false, reason: "Let-ring string 0 did not sustain across >= 2 pulses at mode " + m };
+              }
+              // Verify zero same-string re-pluck overlap (prevents 14 ms pick-chirp phase-swell beating!)
+              var strEndMs = [-1, -1, -1, -1];
+              for (var si = 0; si < evs.length; si++) {
+                var eNow = evs[si];
+                var startMs = eNow.relPulse * 240;
+                if (!eNow.damped && strEndMs[eNow.stringIdx] > startMs) {
+                  return { ok: false, reason: "Same-string re-pluck overlap on string " + eNow.stringIdx + " at mode " + m };
+                }
+                strEndMs[eNow.stringIdx] = startMs + eNow.durMs;
               }
               if (m === 2) {
                 var refAll = [clashChord.bassTenths].concat(clashChord.voiceTenths);

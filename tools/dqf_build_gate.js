@@ -535,7 +535,7 @@ const CORE_ORDER_NO_ZINT = [
   "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js",
   "kinematic_lexicon.js", "bare_prose.js", "domain_skin.js",
   "csv_cartridge.js", "problem_solver.js", "agent_link.js",
-  "music_arrangement.js", "music_generators.js", "music_interest.js", "music_lattice.js", "ui_studio.js", "ui_page_layout.js"
+  "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_lattice.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
 const CORE_ORDER_FULL = [
@@ -545,7 +545,7 @@ const CORE_ORDER_FULL = [
   "lz62_bundle.js", "kinematic_lexicon.js", "bare_prose.js",
   "domain_skin.js", "wire_ecc.js", "csv_cartridge.js",
   "problem_solver.js", "agent_link.js", "music_arrangement.js",
-  "music_generators.js", "music_interest.js", "music_lattice.js",
+  "music_generators.js", "music_interest.js", "music_band_field.js", "music_lattice.js",
   "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
 ];
 

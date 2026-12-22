@@ -48,6 +48,7 @@ const KERNEL_LOAD_ORDER = [
   "music_arrangement.js",
   "music_generators.js",
   "music_interest.js",
+  "music_band_field.js",
   "music_lattice.js",
   "prime_kernel.js",
   "ui_studio.js",

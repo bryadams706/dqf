@@ -27,6 +27,7 @@
 /* @dqf-import src/music_arrangement.js */
 /* @dqf-import src/music_generators.js */
 /* @dqf-import src/music_interest.js */
+/* @dqf-import src/music_band_field.js */
 /* @dqf-import src/music_lattice.js */
 /* @dqf-import src/prime_kernel.js */
 /* @dqf-import src/ui_studio.js */
