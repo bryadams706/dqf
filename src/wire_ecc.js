@@ -1231,6 +1231,7 @@
       var useDualNibble = (mode !== "syracuse_gate");
       var nibbles = useDualNibble ? Z.Z2 : Z.Z1;
       var rotorA = 1, rotorB = 0;
+      var kinVecA = 0, kinVecB = 0;
       for (var si = 0; si < capped.length; si++) {
         var opId = capped[si].op & 15;
         var subId = useDualNibble ? ((capped[si].subRole || 0) & 15) : 0;
@@ -1240,6 +1241,10 @@
           nibbles = nibbles.shl(4).add(Z.fromNum(opId));
         }
         var gv = ROS_PRIMITIVES[opId].gen;
+        if (opId > 0) {
+          kinVecA += gv[0];
+          kinVecB += gv[1];
+        }
         var nextRA = (((rotorA * gv[0] + 2 * rotorB * gv[1]) % 65537) + 65537) % 65537;
         var nextRB = (((rotorA * gv[1] + rotorB * gv[0]) % 65537) + 65537) % 65537;
         rotorA = nextRA; rotorB = nextRB;
@@ -1283,9 +1288,20 @@
       var tag16 = ((wBytesOut[1] << 8) | wBytesOut[2]) >>> 0;
 
       var pllOps = getPllOps();
-      var l12Info = (pllOps && typeof pllOps.evaluateL12Band === "function")
-        ? pllOps.evaluateL12Band(aTrack, bTrack)
-        : { band: 0, sym: "\\-$->#0", label: "L12 Nominal" };
+      var l12Info;
+      if (capped.length === 0) {
+        l12Info = { band: 0, sym: "\\-$->#0", label: "#@(0,0) [0 bps] ⇒ \\-$->#0 (Datum Equilibrium)", kinVec: [0, 0] };
+      } else if (pllOps && typeof pllOps.evaluateL12Band === "function") {
+        var rawL12 = pllOps.evaluateL12Band(kinVecA === 0 ? 1 : kinVecA, kinVecB);
+        l12Info = {
+          band: rawL12.band,
+          sym: rawL12.sym,
+          label: rawL12.label + " • ΣZ=(" + kinVecA + ", " + kinVecB + ")",
+          kinVec: [kinVecA, kinVecB]
+        };
+      } else {
+        l12Info = { band: 0, sym: "\\-$->#0", label: "L12 Nominal • ΣZ=(" + kinVecA + ", " + kinVecB + ")", kinVec: [kinVecA, kinVecB] };
+      }
 
       var z12Lines = [];
       if (keepSpeech && clean.length > 0) {
@@ -1357,6 +1373,7 @@
         tagHex: tag16.toString(16).toUpperCase().padStart(4, "0"),
         hexWire: hexWire,
         wireByteLen: wBytesOut.length,
+        kinVec: [kinVecA, kinVecB],
         l12Info: l12Info,
         z12Packet: z12Lines.join("\n")
       };
@@ -1717,9 +1734,28 @@
         var hops = (ln.replace(/::/g, "").match(/:/g) || []).length;
         if (hops > maxHops) maxHops = hops;
         if (hops > 3) issues.push("Line " + (i + 1) + ": Exceeds 3-hop bus limit (" + hops + " ':' colons; max 3).");
-        if (/#\s*@?\s*\(0,0\)|#\s*0|\\\s*\$\s*\(0,0\)|\.[\s\]]*$/.test(ln)) hasSink = true;
+        if (/#\s*@?\s*\(0,0\)|#\s*0|\\\s*\$\s*\(0,0\)|[.?][\s\]]*$/.test(ln)) hasSink = true;
+        if (/^\[\s*\\\s*\(-?\d+\s*,\s*-?\d+\)/.test(ln)) {
+          var metaChk = /@\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)/.exec(ln);
+          var cPart = metaChk ? ln.slice(0, metaChk.index) : ln;
+          var dIdx = cPart.indexOf("\\ $");
+          if (dIdx >= 0) cPart = cPart.slice(0, dIdx);
+          var cRx = /\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)/g, cMatch;
+          while ((cMatch = cRx.exec(cPart)) !== null) {
+            var cA = parseInt(cMatch[1], 10), cB = parseInt(cMatch[2], 10);
+            var cDiff = cA - cB;
+            if ((cDiff % 3) !== 0) {
+              issues.push("Line " + (i + 1) + ": Invalid ZLQ-12 carrier tuple (" + cA + "," + cB + ") — (a - b) must be divisible by 3.");
+            } else {
+              var cb1 = Math.trunc(cDiff / 3), cb0 = cB + cb1;
+              if (cb0 < 0 || cb0 > 255 || cb1 < 0 || cb1 > 255) {
+                issues.push("Line " + (i + 1) + ": Out-of-range UTF-8 byte in ZLQ-12 carrier tuple (" + cA + "," + cB + ").");
+              }
+            }
+          }
+        }
       }
-      if (lines.length > 0 && !hasSink) issues.push("Packet lacks explicit datum/sink closure (#@(0,0), # 0, \\ $(0,0), or terminal '.').");
+      if (lines.length > 0 && !hasSink) issues.push("Packet lacks explicit datum/sink closure (#@(0,0), # 0, \\ $(0,0), or terminal '.' / '?').");
       return { valid: issues.length === 0, lineCount: lines.length, totalLetters: totalLetters, maxHops: maxHops, hasSink: hasSink, issues: issues };
     }
 
@@ -1768,25 +1804,39 @@
         "/(4,3)": "wedge(/)", "^(6,4)": "incline(^)", "~(9,8)": "spectrum(~)",
         ">(15,8)": "gradient(>)", "!(8,6)": "breaker(!)", "|(12,8)": "interface(|)",
         "$(-4,3)": "becklin($)", "=": "mesh(=)", "+": "torque(+)",
-        "%": "lever(%)", "?": "damper(?)", "-": "diverge(-)"
+        "%": "lever(%)", "?": "damper(?)", "-": "diverge(-)",
+        "(2,-1)\\": "skin_tap((2,-1)\\)", "(-4,3)?": "buffer_tap((-4,3)?)",
+        "(10,-7)?": "polar_tap((10,-7)?)", "(-7,5)%": "seed_tap((-7,5)%)",
+        "(3,-2)%": "pilot_lever((3,-2)%)", "(-1,1)": "silver_ceil((-1,1))",
+        "(1,1)": "pell_unit((1,1))", "(3,2)": "pell_even((3,2))",
+        "\\$(0,0)": "becklin_sink(\\$(0,0))", "#@(0,0)": "datum_ground(#@(0,0))",
+        "#0": "nominal_ground(#0)", "8\x27": "agent_lead(8\x27)", "&,": "peer_dyad(&,)"
       };
       var opsOut = [];
       for (var nl = 0; nl < nonCarrier.length; nl++) {
         var line = nonCarrier[nl];
         if (/^\[\s*[_?!]\s*\(\d+\s*,\s*\d+\)\s*\*/.test(line)) continue;
         var inner = line.replace(/^\[|\]$/g, "").replace(/[.?]\s*$/, "").trim();
-        var steps = inner.split(/\s*(?:->|:)\s*/);
+        var steps = inner.split(/\s*(?:->|:|=>|\/\/|\+|&(?!\s*,))\s*/);
         for (var st = 0; st < steps.length; st++) {
-          var tok = steps[st].replace(/\s+/g, "");
-          if (symMap[tok]) opsOut.push(symMap[tok]);
+          var rawStep = steps[st].replace(/\s+/g, "");
+          if (symMap[rawStep]) {
+            opsOut.push(symMap[rawStep]);
+          } else {
+            var lhs = rawStep.split(/(?:==|!=|<=|>=|<|>)/)[0];
+            var rhs = rawStep.split(/(?:==|!=|<=|>=|<|>)/)[1] || "";
+            if (symMap[lhs]) opsOut.push(symMap[lhs]);
+            if (rhs && symMap[rhs]) opsOut.push(symMap[rhs]);
+          }
         }
       }
 
       var intents = [];
       if (/\[\s*\?\s*\(/.test(raw) || /\?\s*\]$/.test(raw)) intents.push("Direct Query (?)");
       if (/\[\s*!\s*\(/.test(raw)) intents.push("Directive (!)");
-      if (/!=\s*\(0,0\)/.test(raw)) intents.push("Negated Guard (!=)");
-      if (/8\x27\s*==\s*\(0,0\)\s*==\s*&,/.test(raw)) intents.push("Collaborative Dyad (8' == &,)");
+      if (/!=\s*(?:\(0,0\)|0)/.test(raw)) intents.push("Negated Guard (!=)");
+      if (/8\x27\s*(?:==|\/\/)\s*\(0,0\)\s*(?:==|\/\/)\s*&,/.test(raw)) intents.push("Collaborative Dyad (8\x27 // &,)");
+      if (/\(2,-1\)\\/.test(raw) && /\(-4,3\)\?/.test(raw)) intents.push("L01 Unity-Tap Drain");
       if (isKinematicText) intents.push("Kinematic Noun-Verb Carrier");
       if (isBareProse) intents.push("Blind Bare (-7,5)% Prose Carrier");
 
@@ -1859,6 +1909,16 @@
         var encLong = encodeTextToRosetta(longParts.join(" "), "bare_prose");
         if (encLong.cappedSeqLen !== 64 || encLong.truncatedOps <= 0) return false;
         if (encLong.nouns.length + encLong.verbs.length > 64) return false;
+
+        // Verify empty #@(0,0) Datum evaluates to L12 Band 0 (\-$->#0) and broken mod-3 ZLQ-12 carrier tuples fail hardware lint
+        var encEmpty = encodeTextToRosetta("", "kinematic_text");
+        if (encEmpty.l12Info.band !== 0) return false;
+        var badCarrier = lintZ12Packet("[ \\ (207,18) -> (313,-7) -> (316,4) : @ (6,49211) + (0,0) -> # @ (0,0) . ]");
+        if (badCarrier.valid) return false;
+        var okCarrier = decodeZ12Packet("[ \\ (295,-5) -> (317,11) -> (154,4) : @ (6,56772) + (0,0) -> # @ (0,0) . ]");
+        if (!okCarrier.lint.valid || okCarrier.recoveredText !== "_dqf62") return false;
+        var drainZ = decodeZ12Packet("[ (2,-1)\\ + (-4,3)? == 0 => \\ $ (0,0) : (-7,5)% != 0 . ]");
+        if (!drainZ.lint.valid || !drainZ.decodedDsl) return false;
         return true;
       }
     };

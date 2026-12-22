@@ -241,12 +241,22 @@
       var use53 = !Z;
       var cur = use53 ? [0, 0] : [Z.Z0, Z.Z0];
       var s38Violations = 0;
+      var unitOps = 0;
       for (var i = list.length - 1; i >= 0; i--) {
-        var r = stepRev(list[i], cur);
+        var opCode = list[i];
+        if (opCode >= 5) unitOps++;
+        var r = stepRev(opCode, cur);
         if (!r.s38Ok) s38Violations++;
         cur = r.prev;
       }
-      return { a: cur[0], b: cur[1], pair: cur, s38Canonical: s38Violations === 0, s38Violations: s38Violations };
+      return {
+        a: cur[0],
+        b: cur[1],
+        pair: cur,
+        s38Canonical: (s38Violations === 0 && unitOps === 0),
+        s38Violations: s38Violations,
+        unitOps: unitOps
+      };
     }
 
     function formatCompact(ops) {
