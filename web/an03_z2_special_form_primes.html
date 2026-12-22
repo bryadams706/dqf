@@ -738,7 +738,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
 
   <!-- MODULAR SISO BRICK IMPORTS (Compiled by tools/build_standalone.py) -->
   <script>
-/* @dqf-brick src/siso_bus.js (33831 B) */
+/* @dqf-brick src/siso_bus.js (34199 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -1126,6 +1126,16 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       return assertSisoBrick(stepperChain);
     }
 
+    function hasBrick(id) {
+      return Boolean(id && bricks[id]);
+    }
+
+    function verifyBrick(id) {
+      var b = id ? bricks[id] : null;
+      if (!b || typeof b.verify !== "function") return false;
+      return Boolean(b.verify());
+    }
+
     function verifyAll() {
       var t0 = Date.now();
       var results = [];
@@ -1150,7 +1160,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
     // Zero-Closure Self-Contained Worker Source Generator (DQF_DESIGN_PRINCIPLES Sec 3.2)
     function buildWorkerSource(optInstallerList, workerMainFn) {
       var list = optInstallerList || installers;
-      var chunks = ['"use strict";', "var DQF = {};"];
+      var chunks = ['"use strict";', 'var DQF = {}; if (typeof self !== "undefined" && self) self.DQF = DQF;'];
       for (var i = 0; i < list.length; i++) {
         chunks.push("(" + list[i].toString() + ")(DQF);");
       }
@@ -1601,6 +1611,8 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
     DQF.mountApp = mountApp;
     DQF.use = useInstaller;
     DQF.pipe = pipe;
+    DQF.hasBrick = hasBrick;
+    DQF.verifyBrick = verifyBrick;
     DQF.verifyAll = verifyAll;
     DQF.buildWorkerSource = buildWorkerSource;
     DQF.buildMinimalWorkerSource = buildMinimalWorkerSource;

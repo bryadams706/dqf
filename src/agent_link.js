@@ -50,9 +50,18 @@
       var p = optPortResolver ? optPortResolver("dqf.domain_skin") : null;
       return p ? p.ops : null;
     }
+    var frame0xDbRegistered = false;
     function getWireOps() {
       var p = optPortResolver ? optPortResolver("dqf.wire_ecc") : null;
-      return p ? p.ops : null;
+      var wOps = p ? p.ops : null;
+      if (wOps && !frame0xDbRegistered && typeof wOps.registerFrame === "function") {
+        frame0xDbRegistered = true;
+        wOps.registerFrame(HDR_AGENT_DB, {
+          encode: encodeSegmentFrame,
+          decode: unpackSegmentBytes
+        });
+      }
+      return wOps;
     }
 
     function cleanZero(x) {

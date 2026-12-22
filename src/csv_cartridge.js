@@ -503,16 +503,6 @@
         var fPort = optPortResolver ? optPortResolver("host.file_io") : null;
         if (fPort && fPort.ops && typeof fPort.ops.download === "function") {
           fPort.ops.download(filename, "text/csv;charset=utf-8", "\uFEFF" + src);
-        } else if (typeof document !== "undefined" && typeof Blob !== "undefined" && typeof URL !== "undefined") {
-          var blob = new Blob(["\uFEFF" + src], { type: "text/csv;charset=utf-8" });
-          var url = URL.createObjectURL(blob);
-          var a = document.createElement("a");
-          a.href = url;
-          a.download = filename;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          setTimeout(function () { URL.revokeObjectURL(url); }, 250);
         }
         if (typeof cfg.onExport === "function") cfg.onExport("csv", src);
         return src;

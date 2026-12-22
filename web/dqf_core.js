@@ -4,7 +4,7 @@
  * DO NOT EDIT DIRECTLY — edit the individual SISO cartridges in `src/*.js`.
  * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0.
  * ============================================================================ */
-/* @dqf-brick src/siso_bus.js (33831 B) */
+/* @dqf-brick src/siso_bus.js (34199 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -392,6 +392,16 @@
       return assertSisoBrick(stepperChain);
     }
 
+    function hasBrick(id) {
+      return Boolean(id && bricks[id]);
+    }
+
+    function verifyBrick(id) {
+      var b = id ? bricks[id] : null;
+      if (!b || typeof b.verify !== "function") return false;
+      return Boolean(b.verify());
+    }
+
     function verifyAll() {
       var t0 = Date.now();
       var results = [];
@@ -416,7 +426,7 @@
     // Zero-Closure Self-Contained Worker Source Generator (DQF_DESIGN_PRINCIPLES Sec 3.2)
     function buildWorkerSource(optInstallerList, workerMainFn) {
       var list = optInstallerList || installers;
-      var chunks = ['"use strict";', "var DQF = {};"];
+      var chunks = ['"use strict";', 'var DQF = {}; if (typeof self !== "undefined" && self) self.DQF = DQF;'];
       for (var i = 0; i < list.length; i++) {
         chunks.push("(" + list[i].toString() + ")(DQF);");
       }
@@ -867,6 +877,8 @@
     DQF.mountApp = mountApp;
     DQF.use = useInstaller;
     DQF.pipe = pipe;
+    DQF.hasBrick = hasBrick;
+    DQF.verifyBrick = verifyBrick;
     DQF.verifyAll = verifyAll;
     DQF.buildWorkerSource = buildWorkerSource;
     DQF.buildMinimalWorkerSource = buildMinimalWorkerSource;
@@ -891,7 +903,7 @@
     module.exports = { install_siso_bus: install_siso_bus, createDQF: createDQF };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/host_bridge.js (18267 B) */
+/* @dqf-brick src/host_bridge.js (19240 B) */
 (function initDqfHostBridgeModule(root) {
 "use strict";
 function install_host_bridge(DQF) {
@@ -1018,7 +1030,12 @@ raw = typeof keyOrPacket.raw === "string" ? keyOrPacket.raw : rawStorageRead(key
 if (raw === null || raw === undefined) {
 return { key: key, value: null, tag16: 0, found: false };
 }
-var env = JSON.parse(raw);
+var env = null;
+try {
+env = JSON.parse(raw);
+} catch (_) {
+return { key: key, value: raw, tag16: computeHostChiral16(JSON.stringify(raw)), legacy: true };
+}
 if (!env || typeof env !== "object" || env.v !== 1 || env.tag16 === undefined) {
 return { key: key, value: env, tag16: computeHostChiral16(JSON.stringify(env)), legacy: true };
 }
@@ -1091,11 +1108,24 @@ function encodeClip(textIn, opts) {
 var txt = String(textIn === undefined || textIn === null ? "" : textIn);
 var dryRun = Boolean(opts && opts.dryRun);
 lastClipText = txt;
-if (!dryRun && typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+if (!dryRun) {
+if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
 try {
 var pr = navigator.clipboard.writeText(txt);
 if (pr && typeof pr.catch === "function") pr.catch(function () {});
 } catch (_) {}
+} else if (typeof document !== "undefined" && document.body) {
+try {
+var ta = document.createElement("textarea");
+ta.value = txt;
+ta.style.position = "fixed";
+ta.style.opacity = "0";
+document.body.appendChild(ta);
+ta.select();
+document.execCommand("copy");
+document.body.removeChild(ta);
+} catch (_) {}
+}
 }
 return { text: txt, tag16: computeHostChiral16(txt), byteLen: utf8Bytes(txt).length };
 }
@@ -1196,13 +1226,26 @@ if (typeof cb === "function") cb(u8, fileObj.name || "file.mid");
 rdr.readAsArrayBuffer(fileObj);
 return true;
 }
+function createWorkerUrl(jsSource) {
+if (typeof Blob === "undefined" || typeof URL === "undefined" || !URL.createObjectURL) {
+return "";
+}
+var blob = new Blob([String(jsSource || "")], { type: "application/javascript" });
+return URL.createObjectURL(blob);
+}
+function revokeWorkerUrl(url) {
+if (!url || typeof URL === "undefined" || typeof URL.revokeObjectURL !== "function") return false;
+try { URL.revokeObjectURL(url); return true; } catch (_) { return false; }
+}
 return {
 encode: encodeFile,
 decode: decodeFile,
 ops: {
 download: triggerDownload,
 readInputFile: readInputFile,
-readInputBytes: readInputBytes
+readInputBytes: readInputBytes,
+createWorkerUrl: createWorkerUrl,
+revokeWorkerUrl: revokeWorkerUrl
 },
 verify: function () {
 var env = encodeFile({ filename: "test.csv", mime: "text/csv", content: "A,B\n17,12" });
@@ -12927,7 +12970,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_wire_ecc: install_wire_ecc };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/csv_cartridge.js (27987 B) */
+/* @dqf-brick src/csv_cartridge.js (27465 B) */
 /* ============================================================================
  * @dqf/csv-cartridge (src/csv_cartridge.js) — Brick 5C
  * Bijective RFC-4180 Multi-Domain CSV / TSV & Wire48 Cartridge I/O Brick:
@@ -13433,16 +13476,6 @@ module.exports = { install_wire_ecc: install_wire_ecc };
         var fPort = optPortResolver ? optPortResolver("host.file_io") : null;
         if (fPort && fPort.ops && typeof fPort.ops.download === "function") {
           fPort.ops.download(filename, "text/csv;charset=utf-8", "\uFEFF" + src);
-        } else if (typeof document !== "undefined" && typeof Blob !== "undefined" && typeof URL !== "undefined") {
-          var blob = new Blob(["\uFEFF" + src], { type: "text/csv;charset=utf-8" });
-          var url = URL.createObjectURL(blob);
-          var a = document.createElement("a");
-          a.href = url;
-          a.download = filename;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          setTimeout(function () { URL.revokeObjectURL(url); }, 250);
         }
         if (typeof cfg.onExport === "function") cfg.onExport("csv", src);
         return src;
@@ -14110,7 +14143,7 @@ module.exports = { install_wire_ecc: install_wire_ecc };
     module.exports = { install_problem_solver: install_problem_solver };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/agent_link.js (32648 B) */
+/* @dqf-brick src/agent_link.js (32902 B) */
 (function initDqfAgentLinkModule(root) {
 "use strict";
 function install_agent_link(DQF) {
@@ -14146,9 +14179,18 @@ function getSkinOps() {
 var p = optPortResolver ? optPortResolver("dqf.domain_skin") : null;
 return p ? p.ops : null;
 }
+var frame0xDbRegistered = false;
 function getWireOps() {
 var p = optPortResolver ? optPortResolver("dqf.wire_ecc") : null;
-return p ? p.ops : null;
+var wOps = p ? p.ops : null;
+if (wOps && !frame0xDbRegistered && typeof wOps.registerFrame === "function") {
+frame0xDbRegistered = true;
+wOps.registerFrame(HDR_AGENT_DB, {
+encode: encodeSegmentFrame,
+decode: unpackSegmentBytes
+});
+}
+return wOps;
 }
 function cleanZero(x) {
 return x === 0 ? 0 : x;
@@ -30652,7 +30694,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
     module.exports = { install_prime_kernel: install_prime_kernel };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (165257 B) */
+/* @dqf-brick src/ui_studio.js (164553 B) */
 /* ============================================================================
  * @dqf/ui-studio (src/ui_studio.js) — Brick 5B
  * 90° Read-Only Telemetry & Ergonomics Kit (Zero Kernel Coupling):
@@ -30786,18 +30828,41 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       return lines.join(eol);
     }
 
+    var uiOptResolver = null;
+    var uiMemStore = Object.create(null);
+
+    function uiReadStore(key, fallbackVal) {
+      if (!key) return fallbackVal;
+      var sPort = uiOptResolver ? uiOptResolver("host.storage") : null;
+      if (sPort && sPort.ops && typeof sPort.ops.get === "function") {
+        return sPort.ops.get(key, fallbackVal);
+      }
+      return uiMemStore[key] !== undefined ? uiMemStore[key] : fallbackVal;
+    }
+
+    function uiWriteStore(key, val) {
+      if (!key) return;
+      uiMemStore[key] = val;
+      var sPort = uiOptResolver ? uiOptResolver("host.storage") : null;
+      if (sPort && sPort.ops && typeof sPort.ops.set === "function") {
+        try { sPort.ops.set(key, val); } catch (_) {}
+      }
+    }
+
+    function uiCopyText(txt) {
+      var cPort = uiOptResolver ? uiOptResolver("host.clipboard") : null;
+      if (cPort && cPort.ops && typeof cPort.ops.copy === "function") {
+        cPort.ops.copy(txt);
+        return true;
+      }
+      return false;
+    }
+
     function downloadCsv(filename, headers, rows) {
       var csv = formatDelimitedTable(headers, rows, ",");
-      if (typeof document !== "undefined" && typeof Blob !== "undefined" && typeof URL !== "undefined") {
-        var blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
-        var url = URL.createObjectURL(blob);
-        var a = document.createElement("a");
-        a.href = url;
-        a.download = filename || "dqf_export.csv";
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(function () { URL.revokeObjectURL(url); }, 250);
+      var fPort = uiOptResolver ? uiOptResolver("host.file_io") : null;
+      if (fPort && fPort.ops && typeof fPort.ops.download === "function") {
+        fPort.ops.download(filename || "dqf_export.csv", "text/csv;charset=utf-8", "\uFEFF" + csv);
       }
       return csv;
     }
@@ -30805,25 +30870,8 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
     function copyTsv(headers, rows, onDone) {
       var tsv = formatDelimitedTable(headers, rows, "\t");
       var rowCount = Array.isArray(rows) ? rows.length : 0;
-      function finish(ok) {
-        if (typeof onDone === "function") onDone(tsv, rowCount, ok);
-      }
-      if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-        navigator.clipboard.writeText(tsv).then(function () { finish(true); }, function () { finish(false); });
-      } else if (typeof document !== "undefined" && document.body) {
-        var ta = document.createElement("textarea");
-        ta.value = tsv;
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        document.body.appendChild(ta);
-        ta.select();
-        var okExec = false;
-        try { okExec = Boolean(document.execCommand("copy")); } catch (_) { okExec = false; }
-        document.body.removeChild(ta);
-        finish(okExec);
-      } else {
-        finish(false);
-      }
+      var ok = uiCopyText(tsv);
+      if (typeof onDone === "function") onDone(tsv, rowCount, ok);
       return tsv;
     }
 
@@ -31005,11 +31053,9 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       var shortcutKey = cfg.shortcutKey !== undefined ? String(cfg.shortcutKey || "").toLowerCase() : "m";
       var curTheme = defaultTheme;
 
-      if (typeof window !== "undefined" && storageKey) {
-        try {
-          var saved = window.localStorage && window.localStorage.getItem(storageKey);
-          if (saved === "paper" || saved === "obsidian") curTheme = saved;
-        } catch (_) {}
+      if (storageKey) {
+        var saved = uiReadStore(storageKey, null);
+        if (saved === "paper" || saved === "obsidian") curTheme = saved;
       }
 
       function formatButtonText(t) {
@@ -31029,8 +31075,8 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
         if (cfg.buttonEl) {
           cfg.buttonEl.textContent = formatButtonText(curTheme);
         }
-        if (typeof window !== "undefined" && storageKey) {
-          try { if (window.localStorage) window.localStorage.setItem(storageKey, curTheme); } catch (_) {}
+        if (storageKey) {
+          uiWriteStore(storageKey, curTheme);
         }
         if (!silent && typeof cfg.onChange === "function") {
           cfg.onChange(curTheme);
@@ -31229,10 +31275,12 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
         }
         try {
           var res;
+          var r5PortEcc = uiOptResolver ? uiOptResolver("wire.radix5_48") : null;
+          var wPortEcc = uiOptResolver ? uiOptResolver("dqf.wire_ecc") : null;
           if (typeof cfg.healFn === "function") {
             res = cfg.healFn(raw, parsed);
-          } else if (parsed.isR5 && DQF.wire && DQF.wire.radix5) {
-            var hr5 = DQF.wire.radix5.heal(raw);
+          } else if (parsed.isR5 && r5PortEcc && r5PortEcc.ops && typeof r5PortEcc.ops.heal === "function") {
+            var hr5 = r5PortEcc.ops.heal(raw);
             res = {
               alreadyValid: Boolean(hr5.alreadyValid),
               healedHex: hr5.healedHex,
@@ -31240,8 +31288,8 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
               bitIdx: hr5.bitIdx >= 0 ? (7 - (hr5.bitIdx & 7)) : -1,
               globalBit: hr5.bitIdx
             };
-          } else if (DQF.wire && typeof DQF.wire.healWireBytes === "function") {
-            var hw = DQF.wire.healWireBytes(parsed.bytes);
+          } else if (wPortEcc && wPortEcc.ops && typeof wPortEcc.ops.healWireBytes === "function") {
+            var hw = wPortEcc.ops.healWireBytes(parsed.bytes);
             res = {
               alreadyValid: Boolean(hw.alreadyValid),
               healedHex: encodeStripBytesHex(parsed.prefix, hw.healedBytes || parsed.bytes),
@@ -31250,7 +31298,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
               globalBit: (hw.byteIdx >= 0 && hw.bitIdx >= 0) ? (hw.byteIdx * 8 + (7 - hw.bitIdx)) : -1
             };
           } else {
-            throw new Error("No wire healer registered on DQF.wire.");
+            throw new Error("No wire healer registered on wire.radix5_48 / dqf.wire_ecc.");
           }
 
           if (res.alreadyValid) {
@@ -31559,13 +31607,14 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
         }
 
         var dcPair = t.dcPair || null;
-        if (!dcPair && rawTaps.length === 8 && DQF.pll && typeof DQF.pll.dqf8TickDcZ2 === "function") {
+        var s20PortGauge = uiOptResolver ? uiOptResolver("dqf.s20_damper") : null;
+        if (!dcPair && rawTaps.length === 8 && s20PortGauge && s20PortGauge.ops && typeof s20PortGauge.ops.dqf8TickDcZ2 === "function") {
           var scalarAmps = [];
           for (var p = 0; p < 8; p++) {
             var tp = rawTaps[p];
             scalarAmps.push(Array.isArray(tp) ? Math.trunc(Number(tp[0]) || 0) : Math.trunc(Number(tp) || 0));
           }
-          dcPair = DQF.pll.dqf8TickDcZ2(scalarAmps);
+          dcPair = s20PortGauge.ops.dqf8TickDcZ2(scalarAmps);
         }
 
         var statusTxt = t.statusText || (
@@ -31667,11 +31716,9 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
         autoDefault = "focus";
       }
       var curView = autoDefault;
-      if (storageKey && typeof window !== "undefined") {
-        try {
-          var saved = window.localStorage && window.localStorage.getItem(storageKey);
-          if (saved === "focus" || saved === "studio" || saved === "bench") curView = saved;
-        } catch (_) {}
+      if (storageKey) {
+        var saved = uiReadStore(storageKey, null);
+        if (saved === "focus" || saved === "studio" || saved === "bench") curView = saved;
       }
 
       function getButtons() {
@@ -31695,8 +31742,8 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
           if (b.classList) b.classList.toggle("active", isAct);
           if (b.setAttribute) b.setAttribute("aria-pressed", isAct ? "true" : "false");
         }
-        if (storageKey && typeof window !== "undefined") {
-          try { if (window.localStorage) window.localStorage.setItem(storageKey, curView); } catch (_) {}
+        if (storageKey) {
+          uiWriteStore(storageKey, curView);
         }
         if (!silent && typeof cfg.onChange === "function") cfg.onChange(curView);
         return curView;
@@ -33169,20 +33216,16 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       var emailTo = String(cfg.emailTo || "bryadams706@gmail.com");
       var stF = { votes: [0, 0, 0, 0, 0, 0], feature: "" };
 
-      if (storageKey && typeof window !== "undefined") {
-        try {
-          var rawS = window.localStorage && window.localStorage.getItem(storageKey);
-          if (rawS) {
-            var pS = JSON.parse(rawS);
-            if (pS && Array.isArray(pS.votes)) stF.votes = pS.votes.slice(0, 6);
-            if (pS && typeof pS.feature === "string") stF.feature = pS.feature;
-          }
-        } catch (_) {}
+      if (storageKey) {
+        var savedF = uiReadStore(storageKey, null);
+        var pS = typeof savedF === "string" ? (function () { try { return JSON.parse(savedF); } catch (_) { return null; } })() : savedF;
+        if (pS && Array.isArray(pS.votes)) stF.votes = pS.votes.slice(0, 6);
+        if (pS && typeof pS.feature === "string") stF.feature = pS.feature;
       }
 
       function persist() {
-        if (storageKey && typeof window !== "undefined") {
-          try { if (window.localStorage) window.localStorage.setItem(storageKey, JSON.stringify(stF)); } catch (_) {}
+        if (storageKey) {
+          uiWriteStore(storageKey, { votes: stF.votes.slice(0, 6), feature: stF.feature });
         }
       }
 
@@ -33251,7 +33294,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
             var txt = formatSummary();
             if (act === "copy") {
               if (typeof cfg.onCopy === "function") cfg.onCopy(txt);
-              else if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt);
+              else uiCopyText(txt);
             } else if (act === "share") {
               if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
                 navigator.share({ title: "[FBK-" + appSlug + "] Feedback", text: txt });
@@ -33340,14 +33383,13 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       try {
         for (var t = 0; t < topoOrder.length; t++) {
           var pid = topoOrder[t];
-          var liveBrick = DQF.bricks && DQF.bricks[pid];
           var meta = brickMetaById[pid];
           var tB = Date.now();
           var ok = true;
           var errMsg = "";
           if (runVerify) {
             try {
-              ok = Boolean(liveBrick && typeof liveBrick.verify === "function" && liveBrick.verify());
+              ok = Boolean(typeof DQF.verifyBrick === "function" && DQF.verifyBrick(pid));
             } catch (err) {
               ok = false;
               errMsg = err && err.message ? err.message : String(err);
@@ -33669,12 +33711,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       }
 
       function copyViaHost(txt, toastMsg) {
-        var clipP = uiOptResolver ? uiOptResolver("host.clipboard") : null;
-        if (clipP && clipP.ops && typeof clipP.ops.copy === "function") {
-          clipP.ops.copy(txt);
-        } else if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
-          try { navigator.clipboard.writeText(txt); } catch (_) {}
-        }
+        uiCopyText(txt);
         var statusSpan = drawerEl && drawerEl.querySelector ? drawerEl.querySelector("[data-dbg-role='status']") : null;
         if (statusSpan) statusSpan.textContent = toastMsg || "Copied!";
       }
@@ -34281,7 +34318,6 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       };
     }
 
-    var uiOptResolver = null;
     var uiApi = {
       HELIX_SIN_Q64: HELIX_SIN_Q64,
       sin256: sin256,

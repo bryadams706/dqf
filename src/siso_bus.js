@@ -385,6 +385,16 @@
       return assertSisoBrick(stepperChain);
     }
 
+    function hasBrick(id) {
+      return Boolean(id && bricks[id]);
+    }
+
+    function verifyBrick(id) {
+      var b = id ? bricks[id] : null;
+      if (!b || typeof b.verify !== "function") return false;
+      return Boolean(b.verify());
+    }
+
     function verifyAll() {
       var t0 = Date.now();
       var results = [];
@@ -409,7 +419,7 @@
     // Zero-Closure Self-Contained Worker Source Generator (DQF_DESIGN_PRINCIPLES Sec 3.2)
     function buildWorkerSource(optInstallerList, workerMainFn) {
       var list = optInstallerList || installers;
-      var chunks = ['"use strict";', "var DQF = {};"];
+      var chunks = ['"use strict";', 'var DQF = {}; if (typeof self !== "undefined" && self) self.DQF = DQF;'];
       for (var i = 0; i < list.length; i++) {
         chunks.push("(" + list[i].toString() + ")(DQF);");
       }
@@ -860,6 +870,8 @@
     DQF.mountApp = mountApp;
     DQF.use = useInstaller;
     DQF.pipe = pipe;
+    DQF.hasBrick = hasBrick;
+    DQF.verifyBrick = verifyBrick;
     DQF.verifyAll = verifyAll;
     DQF.buildWorkerSource = buildWorkerSource;
     DQF.buildMinimalWorkerSource = buildMinimalWorkerSource;

@@ -241,16 +241,17 @@ JS_STRICT_FLOAT_FORMAT_RULE = (
 
 SISO_REGISTER_BRICK_RULE = (
     "NO_LEGACY_REGISTER_BRICK",
-    re.compile(r"\bDQF\s*\.\s*registerBrick\s*\("),
+    re.compile(r"\b(?:DQF|D)\s*\.\s*registerBrick\s*\("),
 )
-SISO_SEAM_EXEMPT_NAMES = frozenset({"siso_bus.js", "host_bridge.js", "ui_studio.js", "dqf_core.js"})
+SISO_SEAM_EXEMPT_NAMES = frozenset({"siso_bus.js", "host_bridge.js", "dqf_core.js"})
 
 SISO_BYPASS_RULES: Sequence[Tuple[str, re.Pattern[str]]] = (
     (
         "NO_DIRECT_SIBLING_REACH",
         re.compile(
-            r"\bDQF\s*\.\s*(?:z2|zint|nafrho|l02|cover|vecExpr|pll|lz62|bundle|"
-            r"lexicon|bareProse|skin|wire|csv|solver|agentTurn|agentLink|prng|ui|host|uiLens)\b"
+            r"\b(?:DQF|D)\s*\.\s*(?:bricks|brickOrder|z2|pell|zint|nafrho|l02|cover|vec|vecExpr|pll|lz62|bundle|"
+            r"lexicon|bare|bareProse|skin|wire|r5|csv|solver|agent|agentTurn|agentLink|prng|ui|host|uiLens|"
+            r"sfx|ambient|music|dist|fxRack|cymbalCartridge|genre|prog|orbitalSong|midiJi|riffAlbum|styleHarvester|pageCartridge)\b"
         ),
     ),
     (
@@ -258,6 +259,9 @@ SISO_BYPASS_RULES: Sequence[Tuple[str, re.Pattern[str]]] = (
         re.compile(
             r"\b(?:localStorage|sessionStorage|FileReader|AudioContext|webkitAudioContext)\b"
             r"|\bnavigator\s*\.\s*clipboard\b"
+            r"|\bnew\s+Blob\s*\("
+            r"|\bcreateObjectURL\s*\("
+            r"|\bexecCommand\s*\("
         ),
     ),
 )
@@ -339,7 +343,7 @@ def audit_js_source(
     is_tooling_or_test = "tools" in p_obj.parts or "tests" in p_obj.parts or "scripts" in p_obj.parts
     if "apps" in p_obj.parts or is_standalone_html:
         active_rules.append(JS_UI_STUDIO_METHOD_RULE)
-    if is_src_brick and basename != "siso_bus.js":
+    if (is_src_brick or "apps" in p_obj.parts) and basename != "siso_bus.js":
         active_rules.append(SISO_REGISTER_BRICK_RULE)
     if not is_standalone_html and not is_tooling_or_test and basename not in SISO_SEAM_EXEMPT_NAMES:
         if check_siso_seams or is_src_brick:

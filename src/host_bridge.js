@@ -145,7 +145,12 @@
           if (raw === null || raw === undefined) {
             return { key: key, value: null, tag16: 0, found: false };
           }
-          var env = JSON.parse(raw);
+          var env = null;
+          try {
+            env = JSON.parse(raw);
+          } catch (_) {
+            return { key: key, value: raw, tag16: computeHostChiral16(JSON.stringify(raw)), legacy: true };
+          }
           if (!env || typeof env !== "object" || env.v !== 1 || env.tag16 === undefined) {
             return { key: key, value: env, tag16: computeHostChiral16(JSON.stringify(env)), legacy: true };
           }
@@ -221,11 +226,24 @@
           var txt = String(textIn === undefined || textIn === null ? "" : textIn);
           var dryRun = Boolean(opts && opts.dryRun);
           lastClipText = txt;
-          if (!dryRun && typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-            try {
-              var pr = navigator.clipboard.writeText(txt);
-              if (pr && typeof pr.catch === "function") pr.catch(function () {});
-            } catch (_) {}
+          if (!dryRun) {
+            if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+              try {
+                var pr = navigator.clipboard.writeText(txt);
+                if (pr && typeof pr.catch === "function") pr.catch(function () {});
+              } catch (_) {}
+            } else if (typeof document !== "undefined" && document.body) {
+              try {
+                var ta = document.createElement("textarea");
+                ta.value = txt;
+                ta.style.position = "fixed";
+                ta.style.opacity = "0";
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand("copy");
+                document.body.removeChild(ta);
+              } catch (_) {}
+            }
           }
           return { text: txt, tag16: computeHostChiral16(txt), byteLen: utf8Bytes(txt).length };
         }
@@ -335,13 +353,28 @@
           return true;
         }
 
+        function createWorkerUrl(jsSource) {
+          if (typeof Blob === "undefined" || typeof URL === "undefined" || !URL.createObjectURL) {
+            return "";
+          }
+          var blob = new Blob([String(jsSource || "")], { type: "application/javascript" });
+          return URL.createObjectURL(blob);
+        }
+
+        function revokeWorkerUrl(url) {
+          if (!url || typeof URL === "undefined" || typeof URL.revokeObjectURL !== "function") return false;
+          try { URL.revokeObjectURL(url); return true; } catch (_) { return false; }
+        }
+
         return {
           encode: encodeFile,
           decode: decodeFile,
           ops: {
             download: triggerDownload,
             readInputFile: readInputFile,
-            readInputBytes: readInputBytes
+            readInputBytes: readInputBytes,
+            createWorkerUrl: createWorkerUrl,
+            revokeWorkerUrl: revokeWorkerUrl
           },
           verify: function () {
             var env = encodeFile({ filename: "test.csv", mime: "text/csv", content: "A,B\n17,12" });
