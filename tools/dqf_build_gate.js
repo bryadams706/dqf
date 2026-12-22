@@ -302,6 +302,35 @@ function runGate1CVersionParity(onlyTokOpt) {
       }
     }
   }
+
+  // Gate 1D: CLI Tooling Brick-Loader Parity Guard (every src/*.js file must be listed in all 5 CLI loaders)
+  const srcDir = path.join(REPO_ROOT, "src");
+  if (fs.existsSync(srcDir)) {
+    const srcEntries = fs.readdirSync(srcDir, { withFileTypes: true });
+    const srcJsNames = [];
+    for (let s = 0; s < srcEntries.length; s++) {
+      if (srcEntries[s].isFile() && srcEntries[s].name.slice(-3) === ".js") {
+        srcJsNames.push(srcEntries[s].name);
+      }
+    }
+    const loaderTargets = [
+      path.join(REPO_ROOT, "src", "apps", "dqf_core_bundle.template.js"),
+      path.join(REPO_ROOT, "tools", "preflight_context.js"),
+      path.join(REPO_ROOT, "tools", "inspect_siso_catalog.js"),
+      path.join(REPO_ROOT, "tools", "diagnose_fault.js"),
+      path.join(REPO_ROOT, "tools", "probe_brick.js")
+    ];
+    for (let lt = 0; lt < loaderTargets.length; lt++) {
+      const lfp = loaderTargets[lt];
+      if (!fs.existsSync(lfp)) continue;
+      const ltxt = fs.readFileSync(lfp, "utf8");
+      for (let sj = 0; sj < srcJsNames.length; sj++) {
+        if (ltxt.indexOf(srcJsNames[sj]) < 0) {
+          failGate(1, "CLI loader drift: " + path.basename(lfp) + " is missing src/" + srcJsNames[sj]);
+        }
+      }
+    }
+  }
 }
 
 // ============================================================================
@@ -506,7 +535,7 @@ const CORE_ORDER_NO_ZINT = [
   "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js",
   "kinematic_lexicon.js", "bare_prose.js", "domain_skin.js",
   "csv_cartridge.js", "problem_solver.js", "agent_link.js",
-  "music_arrangement.js", "music_lattice.js", "ui_studio.js"
+  "music_arrangement.js", "music_generators.js", "music_interest.js", "music_lattice.js", "ui_studio.js"
 ];
 
 const CORE_ORDER_FULL = [
@@ -515,7 +544,8 @@ const CORE_ORDER_FULL = [
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
   "lz62_bundle.js", "kinematic_lexicon.js", "bare_prose.js",
   "domain_skin.js", "wire_ecc.js", "csv_cartridge.js",
-  "problem_solver.js", "agent_link.js", "music_arrangement.js", "music_lattice.js",
+  "problem_solver.js", "agent_link.js", "music_arrangement.js",
+  "music_generators.js", "music_interest.js", "music_lattice.js",
   "prime_kernel.js", "ui_studio.js"
 ];
 
@@ -1188,6 +1218,23 @@ function runGate3And4HeadlessFuzz() {
     const fAudio = S.renderSongPlanInt24(fPlan, { tonicHz: 147, gainBps: 7800, pedalDrone: (fm === 5) });
     assertStereoMasteringHealth(fAudio, 7800, "guitarArranger_fillMode(" + fm + ")");
   }
+
+  // Gate 4J: dqf.gravity_baseline (BX1), dqf.part_generators & dqf.interest_scanner Double-Kick Triplet + Chorus Shimmer Sweep
+  const Bx = DFull.bricks["dqf.gravity_baseline"].ops;
+  const bxTripCode = Bx.encodeBx12({ doubleKickMode: 3, chorusCymbalEnergy: 2, partFreedomLevel: 2, interestFloorMode: 3, generatorMask3: 7 });
+  const tripPlan = S.compileOrbitalSongPlan({
+    songIds: ["grunge_seattle_anthem"],
+    genreCode29: gCode,
+    baselineCode12: bxTripCode,
+    durationSec: 15,
+    bpmOverride: 124
+  });
+  assertPureIntegerTree(tripPlan.interestReport, "interestReport(BX1_triplets)");
+  if (!tripPlan.interestReport || tripPlan.interestReport.doubleKickTripletBars < 1 || tripPlan.interestReport.chorusCymbalBoosts < 1) {
+    failGate(4, "BX1 double-kick triplet / chorus cymbal baseline did not schedule triplet kick bars & chorus boosts");
+  }
+  const tripAudio = S.renderSongPlanInt24(tripPlan, { tonicHz: 147, gainBps: 7800 });
+  assertStereoMasteringHealth(tripAudio, 7800, "doubleKickTriplets_BX1");
 
   const g4Ms = Date.now() - tG40;
   return { brickCount: brickIds.length, verifiedBrickDigests: verifiedBrickDigests, g3Ms: g3Ms, g4Ms: g4Ms };
