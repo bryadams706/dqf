@@ -1137,9 +1137,172 @@
       return el.id || (el.tagName ? String(el.tagName).toLowerCase() : "control");
     }
 
+    function isExcludedFromAutoPin(el) {
+      if (!el || !el.tagName) return true;
+      if (el.getAttribute && el.getAttribute("data-no-pin") === "1") return true;
+      var tag = String(el.tagName).toLowerCase();
+      if (tag === "input") {
+        var tp = String(el.getAttribute("type") || el.type || "text").toLowerCase();
+        if (tp === "file" || tp === "hidden") return true;
+      }
+      if (el.classList && (
+        el.classList.contains("bit-cell") ||
+        el.classList.contains("bit48-cell") ||
+        el.classList.contains("beat-cell") ||
+        el.classList.contains("drum-step") ||
+        el.classList.contains("motif-tok") ||
+        el.classList.contains("dqf-pull-grip")
+      )) {
+        return true;
+      }
+      if (el.closest && el.closest(
+        ".dqf-dbg-drawer, .dqf-dbg-pick-banner, .dqf-cmdk-backdrop, .dqf-pin-layer, " +
+        ".dqf-pull-grip, #dqfSpringCard, #dqfDocDrawer, #dqfL1Whisper, .dqf-deck-bar, " +
+        ".dqf-dbg-flash-box, .dqf-dbg-hover-box"
+      )) {
+        return true;
+      }
+      return false;
+    }
+
+    function ensureAutoPins(rootNode) {
+      var scope = rootNode || (typeof document !== "undefined" ? document : null);
+      if (!scope || typeof scope.querySelectorAll !== "function") return 0;
+      var usedNums = Object.create(null);
+      var maxExplicit = 0;
+      var existing = scope.querySelectorAll("[data-pin]");
+      for (var i = 0; i < existing.length; i++) {
+        var pEl = existing[i];
+        var pStr = padPin2(pEl.getAttribute("data-pin"));
+        if (!pStr) continue;
+        var pNum = parseInt(pStr, 10);
+        if (Number.isNaN(pNum) || pNum < 0) continue;
+        if (pEl.getAttribute("data-auto-pin") !== "1") {
+          usedNums[pNum] = 2;
+          if (pNum > maxExplicit) maxExplicit = pNum;
+        } else if (!usedNums[pNum]) {
+          usedNums[pNum] = 1;
+        } else {
+          // Explicit pin later claimed this number (e.g. dynamic slot mount); clear stale auto-pin for reassignment
+          pEl.removeAttribute("data-pin");
+          pEl.removeAttribute("data-auto-pin");
+        }
+      }
+      var nextNum = Math.max(200, maxExplicit + 1);
+      var stamped = 0;
+      var ctrls = scope.querySelectorAll("button, select, input, textarea");
+      for (var k = 0; k < ctrls.length; k++) {
+        var el = ctrls[k];
+        if (el.getAttribute && el.getAttribute("data-pin")) continue;
+        if (isExcludedFromAutoPin(el)) continue;
+        while (usedNums[nextNum]) nextNum++;
+        el.setAttribute("data-pin", String(nextNum));
+        el.setAttribute("data-auto-pin", "1");
+        usedNums[nextNum] = 1;
+        nextNum++;
+        stamped++;
+      }
+      return stamped;
+    }
+
+    var activeFlashTimer = null;
+
+    function ensureFlashStyleInstalled() {
+      if (typeof document === "undefined" || !document.head || typeof document.querySelector !== "function") return;
+      if (document.querySelector("style[data-dqf-flash-style='1']")) return;
+      var stEl = document.createElement("style");
+      stEl.setAttribute("data-dqf-flash-style", "1");
+      stEl.textContent = [
+        "@keyframes dqfCtrlBeacon{0%{box-shadow:0 0 0 0 #fbbf24e6,inset 0 0 0 2px #22d3ee;border-color:#fbbf24;background:#fbbf2433;}35%{box-shadow:0 0 0 11px #fbbf2400,inset 0 0 0 2px #fbbf24;border-color:#22d3ee;background:#22d3ee24;}68%{box-shadow:0 0 0 0 #22d3eed9,inset 0 0 0 2px #fbbf24;border-color:#fbbf24;background:#fbbf2429;}100%{box-shadow:0 0 0 12px #22d3ee00,inset 0 0 0 0 #22d3ee00;border-color:#22d3ee00;background:#22d3ee00;}}",
+        ".dqf-dbg-flash-box{position:fixed;z-index:96;pointer-events:none;border:2px solid #fbbf24;border-radius:9px;animation:dqfCtrlBeacon 1100ms ease-out 1 forwards;}",
+        ".dqf-dbg-flash-tag{position:absolute;left:-2px;top:-21px;padding:1px 7px;border-radius:5px;background:#050912f2;border:1px solid #fbbf24;color:#fbbf24;font-size:10px;font-weight:700;white-space:nowrap;}",
+        ".dqf-dbg-hover-box{position:fixed;z-index:95;pointer-events:none;border:2px dashed #22d3ee;border-radius:8px;background:#22d3ee1a;box-shadow:0 0 0 3px #22d3ee2e;transition:left 40ms linear,top 40ms linear,width 40ms linear,height 40ms linear;}",
+        ".dqf-dbg-hover-tag{position:absolute;left:-2px;top:-21px;padding:1px 7px;border-radius:5px;background:#050912f2;border:1px solid #22d3ee;color:#22d3ee;font-size:10px;font-weight:700;white-space:nowrap;}"
+      ].join("");
+      document.head.appendChild(stEl);
+    }
+
+    function revealControlAncestors(el, viewCtrl) {
+      if (!el || typeof document === "undefined") return;
+      if (viewCtrl && typeof viewCtrl.ensureViewForElement === "function") {
+        viewCtrl.ensureViewForElement(el);
+      } else if (el.closest && document.body && document.querySelector) {
+        var curV = document.body.getAttribute("data-dqf-view") || "studio";
+        if (el.closest(".v-bench-only") && curV !== "bench") {
+          var bBtn = document.querySelector("button[data-dqf-setview='bench']");
+          if (bBtn && typeof bBtn.click === "function") bBtn.click();
+        } else if (el.closest(".v-studio-up") && curV === "focus") {
+          var sBtn = document.querySelector("button[data-dqf-setview='studio']");
+          if (sBtn && typeof sBtn.click === "function") sBtn.click();
+        }
+      }
+      if (el.closest) {
+        var det = el.closest("details");
+        while (det) {
+          det.open = true;
+          det = det.parentElement && det.parentElement.closest ? det.parentElement.closest("details") : null;
+        }
+        var hiddenSec = el.closest("section[id^='tab-'].hidden");
+        if (hiddenSec && hiddenSec.id && document.querySelector) {
+          var tabKey = hiddenSec.id.replace(/^tab-/, "");
+          var tabBtn = document.querySelector("button.tab-btn[data-tab='" + tabKey + "'], button[data-tab='" + tabKey + "']");
+          if (tabBtn && typeof tabBtn.click === "function") tabBtn.click();
+        }
+      }
+    }
+
+    function flashControl(el, opts) {
+      if (!el || typeof document === "undefined" || !document.body || typeof el.getBoundingClientRect !== "function") {
+        return false;
+      }
+      var cfgF = opts || {};
+      ensureAutoPins();
+      revealControlAncestors(el, cfgF.viewCtrl || null);
+      if (typeof el.scrollIntoView === "function" && cfgF.scroll !== false) {
+        try { el.scrollIntoView({ block: "center", inline: "nearest" }); } catch (_) {}
+      }
+      ensureFlashStyleInstalled();
+      var prevBox = document.querySelector("div.dqf-dbg-flash-box");
+      if (prevBox && prevBox.parentNode) prevBox.parentNode.removeChild(prevBox);
+      if (activeFlashTimer) {
+        clearTimeout(activeFlashTimer);
+        activeFlashTimer = null;
+      }
+      var r = el.getBoundingClientRect();
+      var rw = Math.round(r.width || 0);
+      var rh = Math.round(r.height || 0);
+      if (rw <= 0 || rh <= 0) return false;
+      var vw = typeof window !== "undefined" && window.innerWidth ? Math.trunc(window.innerWidth) : 1280;
+      var vh = typeof window !== "undefined" && window.innerHeight ? Math.trunc(window.innerHeight) : 800;
+      var fx = Math.max(2, Math.min(vw - 16, Math.round(r.left) - 4));
+      var fy = Math.max(22, Math.min(vh - 16, Math.round(r.top) - 4));
+      var fw = Math.max(16, Math.min(vw - fx - 2, rw + 8));
+      var fh = Math.max(16, Math.min(vh - fy - 2, rh + 8));
+      var pinRaw = el.getAttribute ? el.getAttribute("data-pin") : "";
+      var pinTag = pinRaw ? ("#" + padPin2(pinRaw)) : "";
+      var idTag = el.id ? ("#" + el.id) : describeDomActionLabel(el).slice(0, 28);
+      var tagTxt = (pinTag && idTag) ? (pinTag + " • " + idTag) : (pinTag || idTag || "Control");
+
+      var box = document.createElement("div");
+      box.className = "dqf-dbg-flash-box mono";
+      box.setAttribute("aria-hidden", "true");
+      box.style.left = fx + "px";
+      box.style.top = fy + "px";
+      box.style.width = fw + "px";
+      box.style.height = fh + "px";
+      box.innerHTML = '<span class="dqf-dbg-flash-tag">' + escUiHtml(tagTxt) + "</span>";
+      document.body.appendChild(box);
+      activeFlashTimer = setTimeout(function () {
+        if (box && box.parentNode) box.parentNode.removeChild(box);
+        activeFlashTimer = null;
+      }, 1150);
+      return true;
+    }
+
     function collectPinMap(rootNode) {
       var scope = rootNode || (typeof document !== "undefined" ? document : null);
       if (!scope || typeof scope.querySelectorAll !== "function") return [];
+      ensureAutoPins(scope);
       var nodes = scope.querySelectorAll("[data-pin]");
       var list = [];
       for (var i = 0; i < nodes.length; i++) {
@@ -1293,7 +1456,9 @@
         var items = collectPinMap(cfg.rootEl);
         for (var i = 0; i < items.length; i++) {
           if (items[i].pin === norm) {
+            revealControlAncestors(items[i].el, cfg.viewCtrl);
             activateElementSmart(items[i].el, cfg.viewCtrl);
+            flashControl(items[i].el, { viewCtrl: cfg.viewCtrl, scroll: false });
             scheduleRefresh();
             return items[i];
           }
@@ -1446,6 +1611,7 @@
           });
         }
         if (typeof document !== "undefined" && document.querySelectorAll) {
+          ensureAutoPins(document);
           var domNodes = document.querySelectorAll("[data-pin],[data-key],[data-cmd]");
           for (var d = 0; d < domNodes.length; d++) {
             var el = domNodes[d];
@@ -1463,7 +1629,11 @@
               group: pin ? ("Zone " + pinZoneFromNum(parseInt(pin, 10))) : "Control",
               el: el,
               run: (function (targetEl) {
-                return function () { activateElementSmart(targetEl, cfg.viewCtrl); };
+                return function () {
+                  revealControlAncestors(targetEl, cfg.viewCtrl);
+                  activateElementSmart(targetEl, cfg.viewCtrl);
+                  flashControl(targetEl, { viewCtrl: cfg.viewCtrl, scroll: false });
+                };
               })(el)
             });
           }
@@ -1477,7 +1647,7 @@
         var cmds = gatherAllCommands();
         var rows = [
           '<tr><td><span class="kbd">Ctrl+K</span> / <span class="kbd">/</span></td><td>Open fuzzy command &amp; #pin jump palette</td></tr>',
-          '<tr><td><span class="kbd">#01</span>..<span class="kbd">#79</span></td><td>Type <code>#</code> + 2 digits to focus or trigger any pinned control</td></tr>',
+          '<tr><td><span class="kbd">#01</span>..<span class="kbd">#399</span></td><td>Type <code>#</code> + 2 or 3 digits (or <code>Enter</code>) to focus, flash &amp; trigger any control</td></tr>',
           '<tr><td><span class="kbd">Alt+N</span></td><td>Toggle zero-layout-shift <code>#N</code> UI pin callout badges</td></tr>',
           '<tr><td><span class="kbd">Alt+1</span> / <span class="kbd">2</span> / <span class="kbd">3</span></td><td>Switch <code>Focus</code> / <code>Studio</code> / <code>Bench</code> density tier</td></tr>'
         ];
@@ -1636,33 +1806,67 @@
 
           var inEdit = isEditableTarget(e.target);
           if (!inEdit && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            function commitPinChord(rawDigits) {
+              var targetPin = padPin2(rawDigits);
+              clearChord();
+              if (!targetPin) return;
+              var hit = cfg.pinCtrl && typeof cfg.pinCtrl.activatePin === "function"
+                ? cfg.pinCtrl.activatePin(targetPin)
+                : null;
+              if (!hit && typeof document !== "undefined") {
+                ensureAutoPins(document);
+                var pNode = document.querySelector('[data-pin="' + targetPin + '"]') || document.querySelector('[data-pin="' + parseInt(targetPin, 10) + '"]');
+                if (pNode) {
+                  revealControlAncestors(pNode, cfg.viewCtrl);
+                  activateElementSmart(pNode, cfg.viewCtrl);
+                  flashControl(pNode, { viewCtrl: cfg.viewCtrl, scroll: false });
+                  hit = { pin: targetPin, label: describeDomActionLabel(pNode) };
+                }
+              }
+              if (typeof cfg.onExecute === "function") {
+                cfg.onExecute({ layer: "chord", pin: targetPin, found: Boolean(hit), item: hit });
+              }
+            }
+
             if (chordArmed) {
               if (e.key === "Escape") {
                 e.preventDefault();
                 clearChord();
                 return;
               }
+              if (e.key === "Enter" && chordBuf.length >= 1) {
+                e.preventDefault();
+                commitPinChord(chordBuf);
+                return;
+              }
               if (e.key >= "0" && e.key <= "9") {
                 e.preventDefault();
                 chordBuf += e.key;
-                showChordStatus("#" + chordBuf + (chordBuf.length < 2 ? "_" : ""));
-                if (chordBuf.length >= 2) {
-                  var targetPin = chordBuf.slice(0, 2);
-                  clearChord();
-                  var hit = cfg.pinCtrl && typeof cfg.pinCtrl.activatePin === "function"
-                    ? cfg.pinCtrl.activatePin(targetPin)
-                    : null;
-                  if (!hit && typeof document !== "undefined") {
-                    var pNode = document.querySelector('[data-pin="' + targetPin + '"]');
-                    if (pNode) {
-                      activateElementSmart(pNode, cfg.viewCtrl);
-                      hit = { pin: targetPin, label: describeDomActionLabel(pNode) };
+                if (chordTimer) { clearTimeout(chordTimer); chordTimer = null; }
+                if (chordBuf.length >= 3) {
+                  commitPinChord(chordBuf.slice(0, 3));
+                  return;
+                }
+                if (chordBuf.length === 2) {
+                  var allPinsNow = collectPinMap();
+                  var has3DigitPrefix = false;
+                  for (var pi = 0; pi < allPinsNow.length; pi++) {
+                    if (allPinsNow[pi].pin.length >= 3 && allPinsNow[pi].pin.indexOf(chordBuf) === 0) {
+                      has3DigitPrefix = true;
+                      break;
                     }
                   }
-                  if (typeof cfg.onExecute === "function") {
-                    cfg.onExecute({ layer: "chord", pin: targetPin, found: Boolean(hit), item: hit });
+                  if (!has3DigitPrefix) {
+                    commitPinChord(chordBuf);
+                  } else {
+                    showChordStatus("#" + chordBuf + "_ (type 3rd digit or wait)");
+                    var snap2 = chordBuf;
+                    chordTimer = setTimeout(function () { commitPinChord(snap2); }, 440);
                   }
+                  return;
                 }
+                showChordStatus("#" + chordBuf + "_");
+                chordTimer = setTimeout(clearChord, 2600);
                 return;
               }
               clearChord();
@@ -1672,7 +1876,7 @@
               e.preventDefault();
               chordArmed = true;
               chordBuf = "";
-              showChordStatus("#__ (2-digit pin)");
+              showChordStatus("#___ (2 or 3-digit pin)");
               if (chordTimer) clearTimeout(chordTimer);
               chordTimer = setTimeout(clearChord, 2600);
               return;
@@ -2970,7 +3174,62 @@
       var selectedTargetInfo = null;
       var drawerEl = null;
       var pickBannerEl = null;
+      var hoverBoxEl = null;
       var lastWiringSnap = null;
+
+      function resolveControlByKey(ctrlKey) {
+        if (!ctrlKey || typeof document === "undefined") return null;
+        if (baselineMap[ctrlKey] && baselineMap[ctrlKey].el && baselineMap[ctrlKey].el.isConnected !== false) {
+          return baselineMap[ctrlKey].el;
+        }
+        try {
+          return document.querySelector(ctrlKey);
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function hidePickHoverBox() {
+        if (hoverBoxEl) hoverBoxEl.classList.add("hidden");
+      }
+
+      function updatePickHoverBox(focusEl) {
+        if (!pickArmed || !focusEl || isIgnoredInternalControl(focusEl) || typeof focusEl.getBoundingClientRect !== "function") {
+          hidePickHoverBox();
+          return;
+        }
+        ensureFlashStyleInstalled();
+        ensureAutoPins();
+        var r = focusEl.getBoundingClientRect();
+        var rw = Math.round(r.width || 0);
+        var rh = Math.round(r.height || 0);
+        if (rw <= 0 || rh <= 0) {
+          hidePickHoverBox();
+          return;
+        }
+        if (!hoverBoxEl && document.body) {
+          hoverBoxEl = document.createElement("div");
+          hoverBoxEl.className = "dqf-dbg-hover-box mono hidden";
+          hoverBoxEl.setAttribute("aria-hidden", "true");
+          document.body.appendChild(hoverBoxEl);
+        }
+        if (!hoverBoxEl) return;
+        var vw = typeof window !== "undefined" && window.innerWidth ? Math.trunc(window.innerWidth) : 1280;
+        var vh = typeof window !== "undefined" && window.innerHeight ? Math.trunc(window.innerHeight) : 800;
+        var hx = Math.max(2, Math.min(vw - 16, Math.round(r.left) - 3));
+        var hy = Math.max(22, Math.min(vh - 16, Math.round(r.top) - 3));
+        var hw = Math.max(14, Math.min(vw - hx - 2, rw + 6));
+        var hh = Math.max(14, Math.min(vh - hy - 2, rh + 6));
+        var pinRaw = focusEl.getAttribute ? focusEl.getAttribute("data-pin") : "";
+        var pTag = pinRaw ? ("#" + padPin2(pinRaw)) : "";
+        var idTag = focusEl.id ? ("#" + focusEl.id) : (describeControlLabel(focusEl) || focusEl.tagName.toLowerCase());
+        hoverBoxEl.style.left = hx + "px";
+        hoverBoxEl.style.top = hy + "px";
+        hoverBoxEl.style.width = hw + "px";
+        hoverBoxEl.style.height = hh + "px";
+        hoverBoxEl.innerHTML = '<span class="dqf-dbg-hover-tag">' + escUiHtml((pTag ? (pTag + " • ") : "") + idTag) + "</span>";
+        hoverBoxEl.classList.remove("hidden");
+      }
 
       function readControlValue(el) {
         if (!el || !el.tagName) return "";
@@ -3020,6 +3279,7 @@
         baselineOrder = [];
         excludedDiffKeys = Object.create(null);
         if (!document.querySelectorAll) return 0;
+        ensureAutoPins(document);
         var ctrls = document.querySelectorAll("select, input, textarea");
         for (var i = 0; i < ctrls.length; i++) {
           var el = ctrls[i];
@@ -3133,18 +3393,20 @@
 
       function cancelPickMode() {
         pickArmed = false;
+        hidePickHoverBox();
         if (pickBannerEl) pickBannerEl.classList.add("hidden");
       }
 
       function startPickMode() {
         ensureDrawerDom();
+        ensureAutoPins(document);
         pickArmed = true;
         if (drawerEl) drawerEl.classList.add("hidden");
         if (!pickBannerEl && document.body) {
           pickBannerEl = document.createElement("div");
           pickBannerEl.className = "dqf-dbg-pick-banner mono";
           pickBannerEl.innerHTML =
-            "<span>[+] Tap any control on the page to annotate</span>" +
+            "<span>[+] Hover to preview #pin • Tap any control to highlight &amp; annotate</span>" +
             '<button type="button" class="btn-sec mono" data-dbg-cancelpick="1" style="padding:2px 8px;font-size:10px;">Cancel [Esc]</button>';
           pickBannerEl.addEventListener("click", function (e) {
             var cBtn = e.target && e.target.closest ? e.target.closest("[data-dbg-cancelpick]") : null;
@@ -3223,11 +3485,33 @@
             if (selectedTargetInfo && noteTxt) {
               pinnedNotes.push({
                 target: selectedTargetInfo.target,
+                ctrlKey: selectedTargetInfo.ctrlKey || "",
+                el: selectedTargetInfo.el || null,
                 val: selectedTargetInfo.val,
                 note: noteTxt
               });
               selectedTargetInfo = null;
               renderDrawerBody();
+            }
+          } else if (act === "flash-selected") {
+            if (selectedTargetInfo) {
+              var selEl = (selectedTargetInfo.el && selectedTargetInfo.el.isConnected !== false)
+                ? selectedTargetInfo.el
+                : resolveControlByKey(selectedTargetInfo.ctrlKey);
+              if (selEl) flashControl(selEl);
+            }
+          } else if (act === "flash-diff") {
+            e.preventDefault();
+            e.stopPropagation();
+            var dKey = actBtn.getAttribute("data-dbg-targetkey") || "";
+            var dEl = resolveControlByKey(dKey);
+            if (dEl) flashControl(dEl);
+          } else if (act === "flash-note") {
+            var fIdx = parseInt(actBtn.getAttribute("data-dbg-idx"), 10);
+            if (!isNaN(fIdx) && fIdx >= 0 && fIdx < pinnedNotes.length) {
+              var pnItem = pinnedNotes[fIdx];
+              var nEl = (pnItem.el && pnItem.el.isConnected !== false) ? pnItem.el : resolveControlByKey(pnItem.ctrlKey);
+              if (nEl) flashControl(nEl);
             }
           } else if (act === "rm-note") {
             var rIdx = parseInt(actBtn.getAttribute("data-dbg-idx"), 10);
@@ -3372,8 +3656,11 @@
             "</div>" +
             (selectedTargetInfo
               ? ('<div style="padding:6px;border-radius:7px;background:var(--deep);border:1px solid var(--cyan);display:flex;flex-direction:column;gap:5px;">' +
-                  '<div style="font-size:10px;color:var(--cyan);">Selected: <strong>' + escUiHtml(selectedTargetInfo.target) + "</strong>" +
-                    (selectedTargetInfo.val ? (' (val="' + escUiHtml(selectedTargetInfo.val) + '")') : "") + "</div>" +
+                  '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">' +
+                    '<div style="font-size:10px;color:var(--cyan);min-width:0;overflow:hidden;text-overflow:ellipsis;">Selected: <strong>' + escUiHtml(selectedTargetInfo.target) + "</strong>" +
+                      (selectedTargetInfo.val ? (' (val="' + escUiHtml(selectedTargetInfo.val) + '")') : "") + "</div>" +
+                    '<button type="button" class="btn-sec mono" data-dbg-act="flash-selected" style="padding:1px 7px;font-size:9px;color:var(--amber);border-color:#fbbf2466;">Flash</button>' +
+                  "</div>" +
                   '<div style="display:flex;gap:5px;">' +
                     '<input type="text" data-dbg-role="pin-note-inp" class="mono" placeholder="Describe edit or default change..." style="font-size:11px;padding:4px 7px;flex:1;" />' +
                     '<button type="button" class="btn-pri mono" data-dbg-act="add-pin-note" style="padding:4px 9px;font-size:10px;">+ Add</button>' +
@@ -3396,13 +3683,16 @@
                   var bVal = df.bootVal.length > 26 ? (df.bootVal.slice(0, 24) + "…") : df.bootVal;
                   var cVal = df.curVal.length > 26 ? (df.curVal.slice(0, 24) + "…") : df.curVal;
                   return (
-                    '<label class="dqf-dbg-diff-row" style="cursor:pointer;">' +
-                      '<input type="checkbox" data-dbg-diffkey="' + escUiHtml(df.key) + '"' + (df.proposeDefault ? " checked" : "") + " />" +
-                      '<div style="flex:1;min-width:0;">' +
-                        '<div style="color:var(--strong);font-weight:700;">' + escUiHtml(df.key) + pTag + ' <span style="color:var(--muted);font-weight:400;">' + escUiHtml(df.label) + "</span></div>" +
-                        '<div><span style="color:var(--muted);">"' + escUiHtml(bVal) + '"</span> → <span style="color:var(--emerald);font-weight:700;">"' + escUiHtml(cVal) + '"</span></div>' +
-                      "</div>" +
-                    "</label>"
+                    '<div class="dqf-dbg-diff-row" style="display:flex;align-items:center;gap:6px;">' +
+                      '<label style="display:flex;align-items:center;gap:6px;flex:1;min-width:0;cursor:pointer;">' +
+                        '<input type="checkbox" data-dbg-diffkey="' + escUiHtml(df.key) + '"' + (df.proposeDefault ? " checked" : "") + " />" +
+                        '<div style="flex:1;min-width:0;">' +
+                          '<div style="color:var(--strong);font-weight:700;">' + escUiHtml(df.key) + pTag + ' <span style="color:var(--muted);font-weight:400;">' + escUiHtml(df.label) + "</span></div>" +
+                          '<div><span style="color:var(--muted);">"' + escUiHtml(bVal) + '"</span> → <span style="color:var(--emerald);font-weight:700;">"' + escUiHtml(cVal) + '"</span></div>' +
+                        "</div>" +
+                      "</label>" +
+                      '<button type="button" class="btn-sec mono" data-dbg-act="flash-diff" data-dbg-targetkey="' + escUiHtml(df.key) + '" style="padding:2px 6px;font-size:9px;color:var(--amber);border-color:#fbbf2466;">Flash</button>' +
+                    "</div>"
                   );
                 }).join("")) +
           "</div>"
@@ -3414,8 +3704,9 @@
               '<span style="font-weight:700;color:var(--cyan);">3. Pinned Control Notes (' + pinnedNotes.length + ')</span>' +
               pinnedNotes.map(function (pn, idx) {
                 return (
-                  '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 6px;border-radius:6px;background:var(--panel2);font-size:10px;">' +
+                  '<div style="display:flex;justify-content:space-between;align-items:center;gap:5px;padding:4px 6px;border-radius:6px;background:var(--panel2);font-size:10px;">' +
                     '<div style="min-width:0;flex:1;"><strong style="color:var(--cyan);">' + escUiHtml(pn.target) + ":</strong> " + escUiHtml(pn.note) + "</div>" +
+                    '<button type="button" class="btn-sec mono" data-dbg-act="flash-note" data-dbg-idx="' + idx + '" style="padding:1px 6px;font-size:9px;color:var(--amber);border-color:#fbbf2466;">Flash</button>' +
                     '<button type="button" class="btn-sec mono" data-dbg-act="rm-note" data-dbg-idx="' + idx + '" style="padding:1px 6px;font-size:9px;color:var(--rose);">×</button>' +
                   "</div>"
                 );
@@ -3486,12 +3777,23 @@
         if (e && e.target && isIgnoredInternalControl(e.target)) return;
         renderDrawerBody();
       };
+      var onDocPointerMove = function (e) {
+        if (!pickArmed) return;
+        var t = e.target;
+        if (t && t.closest && t.closest(".dqf-dbg-pick-banner")) {
+          hidePickHoverBox();
+          return;
+        }
+        var focusEl = (t && t.closest && t.closest("button, select, input, textarea, [data-pin]")) || null;
+        updatePickHoverBox(focusEl);
+      };
       var onDocPickCapture = function (e) {
         if (!pickArmed) return;
         var t = e.target;
         if (t && t.closest && t.closest(".dqf-dbg-pick-banner")) return;
         e.preventDefault();
         e.stopPropagation();
+        ensureAutoPins(document);
         var focusEl = (t && t.closest && t.closest("button, select, input, textarea, [data-pin], [id]")) || t;
         var key = focusEl ? (describeControlKey(focusEl, 0) || focusEl.tagName.toLowerCase()) : "page";
         var pin = (focusEl && focusEl.getAttribute && focusEl.getAttribute("data-pin")) ? (" [#" + padPin2(focusEl.getAttribute("data-pin")) + "]") : "";
@@ -3501,9 +3803,12 @@
           : "";
         selectedTargetInfo = {
           target: key + pin + (lbl ? (" (" + lbl + ")") : ""),
+          ctrlKey: (focusEl && (focusEl.id || (focusEl.getAttribute && focusEl.getAttribute("data-pin")))) ? describeControlKey(focusEl, 0) : "",
+          el: focusEl || null,
           val: val.slice(0, 48)
         };
         cancelPickMode();
+        if (focusEl) flashControl(focusEl, { scroll: false });
         isOpen = true;
         activeTab = "tweaks";
         if (drawerEl) {
@@ -3532,6 +3837,7 @@
 
       if (document.addEventListener) {
         document.addEventListener("change", onDocChange);
+        document.addEventListener("pointermove", onDocPointerMove, true);
         document.addEventListener("click", onDocPickCapture, true);
       }
       if (typeof window !== "undefined" && window.addEventListener) {
@@ -3562,6 +3868,7 @@
           if (injectedBtn && injectedBtn.parentNode) injectedBtn.parentNode.removeChild(injectedBtn);
           if (document.removeEventListener) {
             document.removeEventListener("change", onDocChange);
+            document.removeEventListener("pointermove", onDocPointerMove, true);
             document.removeEventListener("click", onDocPickCapture, true);
           }
           if (typeof window !== "undefined" && window.removeEventListener) {
@@ -3569,6 +3876,11 @@
           }
           if (drawerEl && drawerEl.parentNode) drawerEl.parentNode.removeChild(drawerEl);
           if (pickBannerEl && pickBannerEl.parentNode) pickBannerEl.parentNode.removeChild(pickBannerEl);
+          if (hoverBoxEl && hoverBoxEl.parentNode) hoverBoxEl.parentNode.removeChild(hoverBoxEl);
+          var flBox = document.querySelector ? document.querySelector("div.dqf-dbg-flash-box") : null;
+          if (flBox && flBox.parentNode) flBox.parentNode.removeChild(flBox);
+          var flStyle = document.querySelector ? document.querySelector("style[data-dqf-flash-style='1']") : null;
+          if (flStyle && flStyle.parentNode) flStyle.parentNode.removeChild(flStyle);
         }
       };
     }
@@ -4323,6 +4635,8 @@
       mountPreloadGauge: mountPreloadGauge,
       scoreFuzzyInt: scoreFuzzyInt,
       initViews: initViews,
+      ensureAutoPins: ensureAutoPins,
+      flashControl: flashControl,
       initPinOverlay: initPinOverlay,
       pinMap: pinMapPublic,
       initShortcuts: initShortcuts,

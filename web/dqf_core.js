@@ -28794,7 +28794,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_lattice: install_music_lattice };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_writers_room.js (29421 B) */
+/* @dqf-brick src/music_writers_room.js (32526 B) */
 (function initDqfMusicWritersRoomModule(root) {
 "use strict";
 function install_music_writers_room(DQF) {
@@ -29012,6 +29012,29 @@ hex: packPatchHex(healedCode)
 }
 throw new Error("Unrecoverable multi-bit fault in WX1 patch hex: " + hexIn);
 }
+var HARVESTED_HOOK_ARCHETYPES_12 = [
+{ id: "seattle_sigh_leap",      label: "Stepwise Sigh -> Chorus Leap",   gateMask8: 149, idealOnsets: 4, leapBonus: 420, stepBonus: 360, octBonus: 450 },
+{ id: "anthem_fifth_sustain",   label: "Anthem 5th-to-3rd Sustain",      gateMask8: 145, idealOnsets: 3, leapBonus: 520, stepBonus: 260, octBonus: 350 },
+{ id: "syncopated_call_stab",   label: "Syncopated Call & Band Stab",    gateMask8: 173, idealOnsets: 5, leapBonus: 340, stepBonus: 380, octBonus: 300 },
+{ id: "shoegaze_add9_bell",     label: "Floating Add9 Bell Arch",        gateMask8: 169, idealOnsets: 4, leapBonus: 300, stepBonus: 440, octBonus: 620 },
+{ id: "baritone_pedal_climb",   label: "Baritone Pedal -> Upper 3rd",    gateMask8: 165, idealOnsets: 4, leapBonus: 480, stepBonus: 310, octBonus: 380 },
+{ id: "aksak_223_hook",         label: "Aksak 2+2+3 Odd-Meter Hook",     gateMask8: 85,  idealOnsets: 4, leapBonus: 390, stepBonus: 390, octBonus: 320 },
+{ id: "phrygian_tension_drop",  label: "Phrygian Tension -> Tonic Lock", gateMask8: 153, idealOnsets: 4, leapBonus: 310, stepBonus: 460, octBonus: 240 },
+{ id: "postgrunge_pickup_tag",  label: "Beat-4 Pickup -> Downbeat Hook", gateMask8: 209, idealOnsets: 4, leapBonus: 460, stepBonus: 340, octBonus: 480 },
+{ id: "septimal_blues_cry",     label: "Septimal 7:4 Cry & Fall",        gateMask8: 171, idealOnsets: 4, leapBonus: 440, stepBonus: 350, octBonus: 280 },
+{ id: "funk_offbeat_answer",    label: "16th Off-Beat Pocket Answer",    gateMask8: 218, idealOnsets: 5, leapBonus: 320, stepBonus: 410, octBonus: 360 },
+{ id: "octave_chime_cascade",   label: "Octave Chime Cascade",           gateMask8: 181, idealOnsets: 5, leapBonus: 400, stepBonus: 330, octBonus: 720 },
+{ id: "duplex_12_8_soar",       label: "12/8 Compound Soaring Arch",     gateMask8: 149, idealOnsets: 4, leapBonus: 500, stepBonus: 360, octBonus: 540 }
+];
+function selectHookArchetype(contourBias, barLen, seedU32) {
+if (barLen === 7) return HARVESTED_HOOK_ARCHETYPES_12[5];
+if (barLen === 12 || barLen === 6) return HARVESTED_HOOK_ARCHETYPES_12[11];
+if (contourBias === 1) return HARVESTED_HOOK_ARCHETYPES_12[1 + ((seedU32 >>> 3) % 2) * 6];
+if (contourBias === 2) return HARVESTED_HOOK_ARCHETYPES_12[6];
+if (contourBias === 3) return HARVESTED_HOOK_ARCHETYPES_12[10];
+var pool8 = [0, 1, 2, 3, 4, 7, 8, 9];
+return HARVESTED_HOOK_ARCHETYPES_12[pool8[(seedU32 >>> 4) % pool8.length]];
+}
 function getPresetById(id) {
 for (var i = 0; i < WRITERS_PRESETS_6.length; i++) {
 if (WRITERS_PRESETS_6[i].id === id) return WRITERS_PRESETS_6[i];
@@ -29125,7 +29148,10 @@ if (contourBias === 1) contourBonus = Math.min(1600, leapCount * 550);
 else if (contourBias === 2) contourBonus = Math.min(1600, stepCount * 420 - leapCount * 200);
 else if (contourBias === 3) contourBonus = Math.min(1600, octavePops * 700 + archResolutions * 400);
 else contourBonus = Math.min(1600, archResolutions * 650 + nonRootLong * 350);
-var melodyHookBps = clampInt(varietyScore + breathScore + archScore + contourBonus, 0, 10000);
+var hookArch = opts.hookArchetype || HARVESTED_HOOK_ARCHETYPES_12[0];
+var archGateMatch = 8 - popcount8((gate8 ^ hookArch.gateMask8) & 255);
+var archFitBonus = Math.min(750, archGateMatch * 75 + (leapCount > 0 ? Math.trunc(hookArch.leapBonus / 4) : 0) + (stepCount > 0 ? Math.trunc(hookArch.stepBonus / 4) : 0));
+var melodyHookBps = clampInt(varietyScore + breathScore + archScore + contourBonus + archFitBonus, 0, 10000);
 var onsets = popcount8(gate8);
 var hasDownbeatOrPush = ((gate8 & 1) !== 0 || (gate8 & 8) !== 0);
 var backbeatClutter = ((gate8 & 4) !== 0 && (gate8 & 64) !== 0 && onsets >= 7);
@@ -29311,6 +29337,7 @@ var grav16 = Math.trunc(o.gravityCode16 || 0);
 var seedU32 = (o.seedU32 === undefined ? 2654435769 : (Math.trunc(o.seedU32) >>> 0));
 var isMelodyFirst = (cfg.writingMode === 3);
 var isChorusFirst = (cfg.writingMode === 2 || cfg.writingMode === 3);
+var activeHookArch = selectHookArchetype(cfg.melodyContourBias, barLen, seedU32);
 var pool = buildCandidatePool(seedU32, cfg.poolSize, baseRiff);
 var chorusRanked = [];
 for (var i = 0; i < pool.length; i++) {
@@ -29320,6 +29347,7 @@ barLen: barLen,
 pocketMask8: basePocket8,
 gravityCode16: grav16,
 melodyContourBias: cfg.melodyContourBias,
+hookArchetype: activeHookArch,
 secRole: "chorus",
 melodyFirst: isMelodyFirst
 });
@@ -29430,7 +29458,7 @@ outPocket8 = buildCallResponsePocket8(chorusGate8, basePocket8);
 }
 var summaryTxt =
 cfg.takeLabel + "/" + pool.length +
-" • Hook (" + chorusSeed[0] + "," + chorusSeed[1] + ") " + winningChorusObj.scoreBps + " bps" +
+" • Hook (" + chorusSeed[0] + "," + chorusSeed[1] + ") " + winningChorusObj.scoreBps + " bps [" + activeHookArch.label + "]" +
 " • Verse (" + bestVerseSeed[0] + "," + bestVerseSeed[1] + ") HD=" + bestVerseContrast +
 (melodyHarmony ? (" • Chords [" + melodyHarmony.chorusSummary + "]") : "");
 return {
@@ -29439,6 +29467,8 @@ code: cfg.code,
 wx1Hex: packPatchHex(cfg.code),
 modeName: cfg.modeName,
 modeLabel: cfg.modeLabel,
+hookArchetypeId: activeHookArch.id,
+hookArchetypeLabel: activeHookArch.label,
 poolSize: pool.length,
 activeTakeIdx: selTakeIdx,
 takeLabel: TAKE_LABELS_4[selTakeIdx],
@@ -29465,6 +29495,7 @@ ops: {
 WX_BASE: WX_BASE,
 WX_SPAN: WX_SPAN,
 WRITERS_PRESETS_6: WRITERS_PRESETS_6,
+HARVESTED_HOOK_ARCHETYPES_12: HARVESTED_HOOK_ARCHETYPES_12,
 getPresetById: getPresetById,
 encodeWx12: encodeWx12,
 decodeWx12: decodeWx12,
@@ -29521,6 +29552,8 @@ barLen: 8,
 lockedChorusSeed: trnA.chorusSeed
 });
 return Boolean(
+HARVESTED_HOOK_ARCHETYPES_12.length === 12 &&
+Boolean(trnA.hookArchetypeId) &&
 trnLocked.chorusSeed[0] === trnA.chorusSeed[0] &&
 trnLocked.chorusSeed[1] === trnA.chorusSeed[1] &&
 CEIL_SQ53 === 94906265
@@ -29538,7 +29571,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_writers_room: install_music_writers_room };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_style_harvester.js (56469 B) */
+/* @dqf-brick src/music_style_harvester.js (64090 B) */
 (function (root) {
 "use strict";
 function install_music_style_harvester(DQF) {
@@ -29569,7 +29602,7 @@ optional: ["wire.lz62_bundle", "wire.radix5_48"],
 legacyAlias: "styleHarvester",
 doc: {
 title: "16-Bit Exclusion-Fence Music Style Harvester & 6-Pack Atlas (MX1)",
-summary: "Zero-float Exclusion-Fence (.mid / Roman-Chord / ASCII-Tab) style peeler, bounded Inverse-L02 progression miner, MX1 1-bit self-healing style descriptor & 6-Pack Style Atlas.",
+summary: "Zero-float Exclusion-Fence (.mid / Roman-Chord / ASCII-Tab) style peeler, bounded Inverse-L02 progression miner, MX1 1-bit self-healing style descriptor & 36-Rig 6-Pack Style Atlas.",
 in: "Uint8Array .mid bytes, decoded { bpm, ppq, notes }, chord/ASCII-tab text, or StyleRig / MX1 hex string",
 out: "Zero-melody StyleRig integer envelope { mx1Hex, sx1Hex, genreId, tonicHz, bpm, timeSig, macroForm, progSeed, verseCx1, chorusCx1, genre29, dist13, fx12, cym12, grav16, prod12, arr12, base12, pocketMask8 }",
 l1: "Peels {{skin_tap}} melodies, titles, and lyrics at the Exclusion Fence while extracting pure-integer harmonic, rhythmic, and guitar-voicing descriptors.",
@@ -30552,6 +30585,24 @@ id: "pnw_halfstep_anthem", title: "Eb3 Half-Step Arena Chorus-First", packId: "p
 genreId: "grunge_seattle", tonicHz: 156, bpm: 132, timeSig: "4_4", macroForm: "chorus_first",
 progSeed: [-24, -11], verseCx1: -1, chorusCx1: 3733, riffSeed: [11, 8], pocketMask8: 213,
 verseArpMode: 2, phraseArc8Mode: 2, chugBuildLevel: 2, distPreset: "chebyshev_sing"
+}),
+buildCompleteStyleRig({
+id: "pnw_acoustic_unplugged", title: "Eb3 Acoustic-to-Tube Unplugged Ballad", packId: "pack_pnw_grunge",
+genreId: "alt_indie90s", tonicHz: 156, bpm: 94, timeSig: "4_4", macroForm: "baritone_trio",
+progSeed: [-27, -17], verseCx1: 2056, chorusCx1: 3733, riffSeed: [8, 5], pocketMask8: 149,
+verseArpMode: 4, phraseArc8Mode: 1, chugBuildLevel: 1, distPreset: "silver_tube", fxPreset: "seattle_glue"
+}),
+buildCompleteStyleRig({
+id: "pnw_dropd_syncopated_hook", title: "Drop-D Syncopated Stop-Time Hook", packId: "pack_pnw_grunge",
+genreId: "grunge_seattle", tonicHz: 147, bpm: 126, timeSig: "4_4", macroForm: "postgrunge_hook",
+progSeed: [-21, -8], verseCx1: 2056, chorusCx1: 3925, riffSeed: [13, 8], pocketMask8: 185,
+verseArpMode: 2, phraseArc8Mode: 2, chugBuildLevel: 3, distPreset: "tight_modern"
+}),
+buildCompleteStyleRig({
+id: "pnw_bronze_midtempo_swirl", title: "D3 Rotary Chorus -> Heavy Bridge Climb", packId: "pack_pnw_grunge",
+genreId: "grunge_seattle", tonicHz: 147, bpm: 112, timeSig: "4_4", macroForm: "tease_slam",
+progSeed: [-19, -11], verseCx1: 3600, chorusCx1: 2381, riffSeed: [12, 7], pocketMask8: 173,
+verseArpMode: 3, phraseArc8Mode: 2, chugBuildLevel: 2, distPreset: "chebyshev_sing", fxPreset: "seattle_glue", cymPreset: "arena_rock_18"
 })
 ]
 },
@@ -30577,6 +30628,24 @@ id: "alt_nu_hybrid_drop", title: "Drop-C Clean Motif -> Chug Breakdown", packId:
 genreId: "grunge_seattle", tonicHz: 132, bpm: 112, timeSig: "4_4", macroForm: "nu_hybrid_drop",
 progSeed: [-21, -8], verseCx1: 3600, chorusCx1: 3925, riffSeed: [7, 4], pocketMask8: 185,
 verseArpMode: 5, phraseArc8Mode: 2, chugBuildLevel: 3, doubleKickMode: 3, distPreset: "tight_modern"
+}),
+buildCompleteStyleRig({
+id: "alt_postgrunge_anthem", title: "C#3 Radio Anthem Hook & Octave Tag", packId: "pack_alt_baritone",
+genreId: "grunge_seattle", tonicHz: 139, bpm: 134, timeSig: "4_4", macroForm: "postgrunge_hook",
+progSeed: [-24, -11], verseCx1: 2056, chorusCx1: 2453, riffSeed: [11, 7], pocketMask8: 213,
+verseArpMode: 1, phraseArc8Mode: 2, chugBuildLevel: 2, doubleKickMode: 1, distPreset: "chebyshev_sing"
+}),
+buildCompleteStyleRig({
+id: "alt_dropb_triplet_gallop", title: "Bb2 Baritone Triplet Double-Kick Gallop", packId: "pack_alt_baritone",
+genreId: "staind_baritone", tonicHz: 117, bpm: 124, timeSig: "4_4", macroForm: "nu_hybrid_drop",
+progSeed: [-56, -50], verseCx1: 3840, chorusCx1: 3925, riffSeed: [15, 11], pocketMask8: 189,
+verseArpMode: 5, phraseArc8Mode: 2, chugBuildLevel: 3, doubleKickMode: 3, distPreset: "tight_modern"
+}),
+buildCompleteStyleRig({
+id: "alt_melodic_6_8_ballad", title: "C3 6/8 Clean Arpeggio -> Heavy Chorus", packId: "pack_alt_baritone",
+genreId: "staind_baritone", tonicHz: 132, bpm: 102, timeSig: "6_8", macroForm: "quiet_loud",
+progSeed: [-27, -17], verseCx1: 2056, chorusCx1: 2381, riffSeed: [9, 6], pocketMask8: 153,
+verseArpMode: 3, phraseArc8Mode: 1, chugBuildLevel: 2, distPreset: "chebyshev_sing", fxPreset: "cathedral_prog"
 })
 ]
 },
@@ -30604,13 +30673,33 @@ id: "wall_octavia_lead", title: "Pell Octave-Fuzz & Post-Grunge Tag", packId: "p
 genreId: "pumpkins_dream", tonicHz: 147, bpm: 138, timeSig: "4_4", macroForm: "postgrunge_hook",
 progSeed: [-24, -11], verseCx1: -1, chorusCx1: 2381, riffSeed: [17, 10], pocketMask8: 217,
 verseArpMode: 2, phraseArc8Mode: 2, chugBuildLevel: 2, distPreset: "pell_oct_fuzz"
+}),
+buildCompleteStyleRig({
+id: "wall_dream_add9_glide", title: "E3 Lush Add9 Glide & Phaser Cathedral", packId: "pack_shoegaze_wall",
+genreId: "pumpkins_dream", tonicHz: 165, bpm: 108, timeSig: "4_4", macroForm: "quiet_loud",
+progSeed: [-19, -11], verseCx1: 2056, chorusCx1: 2453, riffSeed: [11, 8], pocketMask8: 177,
+verseArpMode: 3, phraseArc8Mode: 1, chugBuildLevel: 1, wellA: 2, wellB: 1,
+distPreset: "siamese_lead", fxPreset: "siamese_phaser_wall"
+}),
+buildCompleteStyleRig({
+id: "wall_desert_fuzz_groove", title: "C3 Desert Stoner Fuzz & SVT Lock", packId: "pack_shoegaze_wall",
+genreId: "grunge_sludge", tonicHz: 132, bpm: 100, timeSig: "4_4", macroForm: "sludge_doom_harmony",
+progSeed: [-45, -25], verseCx1: 3074, chorusCx1: 3842, riffSeed: [13, 9], pocketMask8: 157,
+verseArpMode: 5, phraseArc8Mode: 2, chugBuildLevel: 3, distPreset: "pell_oct_fuzz", cymPreset: "dark_hammer_20"
+}),
+buildCompleteStyleRig({
+id: "wall_tremolo_horizon", title: "G3 12/8 Tremolo Horizon Crescendo", packId: "pack_shoegaze_wall",
+genreId: "pumpkins_dream", tonicHz: 198, bpm: 122, timeSig: "12_8", macroForm: "post_arch",
+progSeed: [-27, -17], verseCx1: -1, chorusCx1: 2453, riffSeed: [16, 11], pocketMask8: 169,
+verseArpMode: 1, phraseArc8Mode: 2, chugBuildLevel: 2, chorusCymbalEnergy: 3,
+distPreset: "siamese_lead", fxPreset: "cathedral_prog", cymPreset: "siamese_swell_19"
 })
 ]
 },
 {
 id: "pack_odd_aksak",
 title: "Odd-Meter Aksak & Progressive Rock",
-era: "7/8 Spoonman • 5/4 Quintuple • 3/4 Heavy Bronze Waltz",
+era: "7/8 Aksak • 5/4 Quintuple • 3/4 Heavy Bronze Waltz",
 styles: [
 buildCompleteStyleRig({
 id: "odd_7_8_aksak", title: "7/8 Drop-D Aksak Riff (2+2+3)", packId: "pack_odd_aksak",
@@ -30629,6 +30718,24 @@ id: "odd_3_4_bronze_waltz", title: "3/4 Heavy Bronze Waltz", packId: "pack_odd_a
 genreId: "staind_baritone", tonicHz: 124, bpm: 134, timeSig: "3_4", macroForm: "quiet_loud",
 progSeed: [-27, -17], verseCx1: -1, chorusCx1: -1, riffSeed: [9, 6], pocketMask8: 149,
 verseArpMode: 4, phraseArc8Mode: 1, chugBuildLevel: 2, cymPreset: "dark_hammer_20"
+}),
+buildCompleteStyleRig({
+id: "odd_7_8_clean_tap_math", title: "E3 7/8 Clean Math-Arp -> Tube Drive", packId: "pack_odd_aksak",
+genreId: "grunge_odd7", tonicHz: 165, bpm: 136, timeSig: "7_8", macroForm: "funk_alt_dynamic",
+progSeed: [-19, -11], verseCx1: 2056, chorusCx1: 2453, riffSeed: [17, 12], pocketMask8: 91,
+verseArpMode: 4, phraseArc8Mode: 2, chugBuildLevel: 1, distPreset: "silver_tube"
+}),
+buildCompleteStyleRig({
+id: "odd_5_4_desert_march", title: "D3 5/4 Phrygian SVT March", packId: "pack_odd_aksak",
+genreId: "grunge_sludge", tonicHz: 147, bpm: 114, timeSig: "5_4", macroForm: "sludge_doom_harmony",
+progSeed: [-56, -50], verseCx1: 3074, chorusCx1: 3842, riffSeed: [11, 8], pocketMask8: 149,
+verseArpMode: 3, phraseArc8Mode: 2, chugBuildLevel: 3, wellA: 4, distPreset: "tight_modern"
+}),
+buildCompleteStyleRig({
+id: "odd_6_8_hemiola_slam", title: "C#3 6/8 Ammann Hemiola -> Arena Slam", packId: "pack_odd_aksak",
+genreId: "apc_duplex12", tonicHz: 139, bpm: 138, timeSig: "6_8", macroForm: "tease_slam",
+progSeed: [-24, -11], verseCx1: 3600, chorusCx1: 3925, riffSeed: [14, 9], pocketMask8: 169,
+verseArpMode: 2, phraseArc8Mode: 2, chugBuildLevel: 2, distPreset: "chebyshev_sing"
 })
 ]
 },
@@ -30654,6 +30761,24 @@ id: "blues_minor_slowburn", title: "Minor Septimal Slow-Burn Blues", packId: "pa
 genreId: "chicago_blues", tonicHz: 147, isMinor: 1, bpm: 86, timeSig: "6_8", macroForm: "blues_12bar",
 progSeed: [-27, -17], verseCx1: 2048, chorusCx1: 4736, riffSeed: [8, 5], pocketMask8: 145,
 verseArpMode: 1, phraseArc8Mode: 2, chugBuildLevel: 1, flareStyle: 1, distPreset: "silver_tube"
+}),
+buildCompleteStyleRig({
+id: "blues_swamp_slide_dropd", title: "D3 Swamp Slide Drone & Septimal 7:4", packId: "pack_blues_septimal",
+genreId: "chicago_blues", tonicHz: 147, isMinor: 0, bpm: 96, timeSig: "4_4", macroForm: "blues_12bar",
+progSeed: [4, 7], verseCx1: -1, chorusCx1: 5009, riffSeed: [11, 7], pocketMask8: 149,
+verseArpMode: 3, phraseArc8Mode: 2, chugBuildLevel: 2, flareStyle: 1, distPreset: "silver_tube"
+}),
+buildCompleteStyleRig({
+id: "blues_soul_6_8_pocket", title: "F3 6/8 Soul-Blues Pocket & Warm Tube", packId: "pack_blues_septimal",
+genreId: "chicago_blues", tonicHz: 176, isMinor: 0, bpm: 92, timeSig: "6_8", macroForm: "aaba_32",
+progSeed: [-17, -10], verseCx1: -1, chorusCx1: 3985, riffSeed: [9, 5], pocketMask8: 153,
+verseArpMode: 4, phraseArc8Mode: 1, chugBuildLevel: 1, flareStyle: 1, distPreset: "silver_tube"
+}),
+buildCompleteStyleRig({
+id: "blues_heavy_fuzz_rock", title: "E3 Heavy Septimal Blues-Fuzz Riff", packId: "pack_blues_septimal",
+genreId: "chicago_blues", tonicHz: 165, isMinor: 1, bpm: 126, timeSig: "4_4", macroForm: "chorus_first",
+progSeed: [-21, -8], verseCx1: 2048, chorusCx1: 4736, riffSeed: [12, 7], pocketMask8: 213,
+verseArpMode: 2, phraseArc8Mode: 2, chugBuildLevel: 2, flareStyle: 1, distPreset: "pell_oct_fuzz"
 })
 ]
 },
@@ -30679,6 +30804,24 @@ id: "modal_dorian_32bar", title: "Dorian 32-Bar AABA Pocket Groove", packId: "pa
 genreId: "modal_funk_jazz", tonicHz: 220, bpm: 116, timeSig: "4_4", macroForm: "aaba_32",
 progSeed: [-17, -10], verseCx1: -1, chorusCx1: -1, riffSeed: [13, 8], pocketMask8: 179,
 verseArpMode: 2, phraseArc8Mode: 1, chugBuildLevel: 1, distPreset: "silver_tube"
+}),
+buildCompleteStyleRig({
+id: "indie_melodic_punk_drive", title: "E3 Up-Tempo Octave Drive & Downstroke", packId: "pack_funk_indie",
+genreId: "alt_indie90s", tonicHz: 165, isMinor: 0, bpm: 158, timeSig: "4_4", macroForm: "chorus_first",
+progSeed: [-24, -11], verseCx1: 3985, chorusCx1: 2453, riffSeed: [14, 9], pocketMask8: 213,
+verseArpMode: 2, phraseArc8Mode: 2, chugBuildLevel: 2, distPreset: "chebyshev_sing"
+}),
+buildCompleteStyleRig({
+id: "funk_syncopated_slap_16", title: "G3 Tight 16th Ghost-Snare & Clean Stabs", packId: "pack_funk_indie",
+genreId: "modal_funk_jazz", tonicHz: 198, bpm: 114, timeSig: "4_4", macroForm: "funk_alt_dynamic",
+progSeed: [-17, -10], verseCx1: 2176, chorusCx1: 3985, riffSeed: [15, 11], pocketMask8: 218,
+verseArpMode: 4, phraseArc8Mode: 2, chugBuildLevel: 1, distPreset: "silver_tube"
+}),
+buildCompleteStyleRig({
+id: "synth_prog_outrun_pulse", title: "A3 Dual-Lead Pulse Drive & Pell Arp", packId: "pack_funk_indie",
+genreId: "synth_outrun", tonicHz: 220, bpm: 128, timeSig: "4_4", macroForm: "build_drop",
+progSeed: [-27, -17], verseCx1: 2056, chorusCx1: 2381, riffSeed: [17, 12], pocketMask8: 181,
+verseArpMode: 1, phraseArc8Mode: 2, chugBuildLevel: 2, distPreset: "tight_modern"
 })
 ]
 }
@@ -30861,15 +31004,15 @@ notes: [
 });
 var peeledMid = peelMidiBytes(midiBytes);
 if (peeledMid.bpm !== 132 || peeledMid.notes !== undefined) return false;
-var all18 = getActiveStylesFromMask(63, []);
-if (all18.length !== 18) return false;
-for (var r = 0; r < all18.length; r++) {
-var rig = all18[r];
+var all36 = getActiveStylesFromMask(63, []);
+if (all36.length !== 36) return false;
+for (var r = 0; r < all36.length; r++) {
+var rig = all36[r];
 if (rig.genre29 <= 0 || rig.arr12 < 20480 || rig.base12 < 24576) return false;
 }
 var expAtlas = exportAtlasPackJson(3, []);
 var impAtlas = importAtlasPackJson({ sealedBundle: expAtlas.sealedBundle, styles: expAtlas.styles });
-if (impAtlas.length !== 6 || impAtlas[0].id !== "pnw_seattle_quiet_loud") return false;
+if (impAtlas.length !== 12 || impAtlas[0].id !== "pnw_seattle_quiet_loud") return false;
 var s0 = 2654435769;
 var s1 = prngPort.stepFwd(s0);
 var s2 = prngPort.stepFwd(s1);
@@ -32280,7 +32423,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
     module.exports = { install_prime_kernel: install_prime_kernel };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (195202 B) */
+/* @dqf-brick src/ui_studio.js (211567 B) */
 /* ============================================================================
  * @dqf/ui-studio (src/ui_studio.js) — Brick 5B
  * 90° Read-Only Telemetry & Ergonomics Kit (Zero Kernel Coupling):
@@ -33420,9 +33563,172 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       return el.id || (el.tagName ? String(el.tagName).toLowerCase() : "control");
     }
 
+    function isExcludedFromAutoPin(el) {
+      if (!el || !el.tagName) return true;
+      if (el.getAttribute && el.getAttribute("data-no-pin") === "1") return true;
+      var tag = String(el.tagName).toLowerCase();
+      if (tag === "input") {
+        var tp = String(el.getAttribute("type") || el.type || "text").toLowerCase();
+        if (tp === "file" || tp === "hidden") return true;
+      }
+      if (el.classList && (
+        el.classList.contains("bit-cell") ||
+        el.classList.contains("bit48-cell") ||
+        el.classList.contains("beat-cell") ||
+        el.classList.contains("drum-step") ||
+        el.classList.contains("motif-tok") ||
+        el.classList.contains("dqf-pull-grip")
+      )) {
+        return true;
+      }
+      if (el.closest && el.closest(
+        ".dqf-dbg-drawer, .dqf-dbg-pick-banner, .dqf-cmdk-backdrop, .dqf-pin-layer, " +
+        ".dqf-pull-grip, #dqfSpringCard, #dqfDocDrawer, #dqfL1Whisper, .dqf-deck-bar, " +
+        ".dqf-dbg-flash-box, .dqf-dbg-hover-box"
+      )) {
+        return true;
+      }
+      return false;
+    }
+
+    function ensureAutoPins(rootNode) {
+      var scope = rootNode || (typeof document !== "undefined" ? document : null);
+      if (!scope || typeof scope.querySelectorAll !== "function") return 0;
+      var usedNums = Object.create(null);
+      var maxExplicit = 0;
+      var existing = scope.querySelectorAll("[data-pin]");
+      for (var i = 0; i < existing.length; i++) {
+        var pEl = existing[i];
+        var pStr = padPin2(pEl.getAttribute("data-pin"));
+        if (!pStr) continue;
+        var pNum = parseInt(pStr, 10);
+        if (Number.isNaN(pNum) || pNum < 0) continue;
+        if (pEl.getAttribute("data-auto-pin") !== "1") {
+          usedNums[pNum] = 2;
+          if (pNum > maxExplicit) maxExplicit = pNum;
+        } else if (!usedNums[pNum]) {
+          usedNums[pNum] = 1;
+        } else {
+          // Explicit pin later claimed this number (e.g. dynamic slot mount); clear stale auto-pin for reassignment
+          pEl.removeAttribute("data-pin");
+          pEl.removeAttribute("data-auto-pin");
+        }
+      }
+      var nextNum = Math.max(200, maxExplicit + 1);
+      var stamped = 0;
+      var ctrls = scope.querySelectorAll("button, select, input, textarea");
+      for (var k = 0; k < ctrls.length; k++) {
+        var el = ctrls[k];
+        if (el.getAttribute && el.getAttribute("data-pin")) continue;
+        if (isExcludedFromAutoPin(el)) continue;
+        while (usedNums[nextNum]) nextNum++;
+        el.setAttribute("data-pin", String(nextNum));
+        el.setAttribute("data-auto-pin", "1");
+        usedNums[nextNum] = 1;
+        nextNum++;
+        stamped++;
+      }
+      return stamped;
+    }
+
+    var activeFlashTimer = null;
+
+    function ensureFlashStyleInstalled() {
+      if (typeof document === "undefined" || !document.head || typeof document.querySelector !== "function") return;
+      if (document.querySelector("style[data-dqf-flash-style='1']")) return;
+      var stEl = document.createElement("style");
+      stEl.setAttribute("data-dqf-flash-style", "1");
+      stEl.textContent = [
+        "@keyframes dqfCtrlBeacon{0%{box-shadow:0 0 0 0 #fbbf24e6,inset 0 0 0 2px #22d3ee;border-color:#fbbf24;background:#fbbf2433;}35%{box-shadow:0 0 0 11px #fbbf2400,inset 0 0 0 2px #fbbf24;border-color:#22d3ee;background:#22d3ee24;}68%{box-shadow:0 0 0 0 #22d3eed9,inset 0 0 0 2px #fbbf24;border-color:#fbbf24;background:#fbbf2429;}100%{box-shadow:0 0 0 12px #22d3ee00,inset 0 0 0 0 #22d3ee00;border-color:#22d3ee00;background:#22d3ee00;}}",
+        ".dqf-dbg-flash-box{position:fixed;z-index:96;pointer-events:none;border:2px solid #fbbf24;border-radius:9px;animation:dqfCtrlBeacon 1100ms ease-out 1 forwards;}",
+        ".dqf-dbg-flash-tag{position:absolute;left:-2px;top:-21px;padding:1px 7px;border-radius:5px;background:#050912f2;border:1px solid #fbbf24;color:#fbbf24;font-size:10px;font-weight:700;white-space:nowrap;}",
+        ".dqf-dbg-hover-box{position:fixed;z-index:95;pointer-events:none;border:2px dashed #22d3ee;border-radius:8px;background:#22d3ee1a;box-shadow:0 0 0 3px #22d3ee2e;transition:left 40ms linear,top 40ms linear,width 40ms linear,height 40ms linear;}",
+        ".dqf-dbg-hover-tag{position:absolute;left:-2px;top:-21px;padding:1px 7px;border-radius:5px;background:#050912f2;border:1px solid #22d3ee;color:#22d3ee;font-size:10px;font-weight:700;white-space:nowrap;}"
+      ].join("");
+      document.head.appendChild(stEl);
+    }
+
+    function revealControlAncestors(el, viewCtrl) {
+      if (!el || typeof document === "undefined") return;
+      if (viewCtrl && typeof viewCtrl.ensureViewForElement === "function") {
+        viewCtrl.ensureViewForElement(el);
+      } else if (el.closest && document.body && document.querySelector) {
+        var curV = document.body.getAttribute("data-dqf-view") || "studio";
+        if (el.closest(".v-bench-only") && curV !== "bench") {
+          var bBtn = document.querySelector("button[data-dqf-setview='bench']");
+          if (bBtn && typeof bBtn.click === "function") bBtn.click();
+        } else if (el.closest(".v-studio-up") && curV === "focus") {
+          var sBtn = document.querySelector("button[data-dqf-setview='studio']");
+          if (sBtn && typeof sBtn.click === "function") sBtn.click();
+        }
+      }
+      if (el.closest) {
+        var det = el.closest("details");
+        while (det) {
+          det.open = true;
+          det = det.parentElement && det.parentElement.closest ? det.parentElement.closest("details") : null;
+        }
+        var hiddenSec = el.closest("section[id^='tab-'].hidden");
+        if (hiddenSec && hiddenSec.id && document.querySelector) {
+          var tabKey = hiddenSec.id.replace(/^tab-/, "");
+          var tabBtn = document.querySelector("button.tab-btn[data-tab='" + tabKey + "'], button[data-tab='" + tabKey + "']");
+          if (tabBtn && typeof tabBtn.click === "function") tabBtn.click();
+        }
+      }
+    }
+
+    function flashControl(el, opts) {
+      if (!el || typeof document === "undefined" || !document.body || typeof el.getBoundingClientRect !== "function") {
+        return false;
+      }
+      var cfgF = opts || {};
+      ensureAutoPins();
+      revealControlAncestors(el, cfgF.viewCtrl || null);
+      if (typeof el.scrollIntoView === "function" && cfgF.scroll !== false) {
+        try { el.scrollIntoView({ block: "center", inline: "nearest" }); } catch (_) {}
+      }
+      ensureFlashStyleInstalled();
+      var prevBox = document.querySelector("div.dqf-dbg-flash-box");
+      if (prevBox && prevBox.parentNode) prevBox.parentNode.removeChild(prevBox);
+      if (activeFlashTimer) {
+        clearTimeout(activeFlashTimer);
+        activeFlashTimer = null;
+      }
+      var r = el.getBoundingClientRect();
+      var rw = Math.round(r.width || 0);
+      var rh = Math.round(r.height || 0);
+      if (rw <= 0 || rh <= 0) return false;
+      var vw = typeof window !== "undefined" && window.innerWidth ? Math.trunc(window.innerWidth) : 1280;
+      var vh = typeof window !== "undefined" && window.innerHeight ? Math.trunc(window.innerHeight) : 800;
+      var fx = Math.max(2, Math.min(vw - 16, Math.round(r.left) - 4));
+      var fy = Math.max(22, Math.min(vh - 16, Math.round(r.top) - 4));
+      var fw = Math.max(16, Math.min(vw - fx - 2, rw + 8));
+      var fh = Math.max(16, Math.min(vh - fy - 2, rh + 8));
+      var pinRaw = el.getAttribute ? el.getAttribute("data-pin") : "";
+      var pinTag = pinRaw ? ("#" + padPin2(pinRaw)) : "";
+      var idTag = el.id ? ("#" + el.id) : describeDomActionLabel(el).slice(0, 28);
+      var tagTxt = (pinTag && idTag) ? (pinTag + " • " + idTag) : (pinTag || idTag || "Control");
+
+      var box = document.createElement("div");
+      box.className = "dqf-dbg-flash-box mono";
+      box.setAttribute("aria-hidden", "true");
+      box.style.left = fx + "px";
+      box.style.top = fy + "px";
+      box.style.width = fw + "px";
+      box.style.height = fh + "px";
+      box.innerHTML = '<span class="dqf-dbg-flash-tag">' + escUiHtml(tagTxt) + "</span>";
+      document.body.appendChild(box);
+      activeFlashTimer = setTimeout(function () {
+        if (box && box.parentNode) box.parentNode.removeChild(box);
+        activeFlashTimer = null;
+      }, 1150);
+      return true;
+    }
+
     function collectPinMap(rootNode) {
       var scope = rootNode || (typeof document !== "undefined" ? document : null);
       if (!scope || typeof scope.querySelectorAll !== "function") return [];
+      ensureAutoPins(scope);
       var nodes = scope.querySelectorAll("[data-pin]");
       var list = [];
       for (var i = 0; i < nodes.length; i++) {
@@ -33576,7 +33882,9 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
         var items = collectPinMap(cfg.rootEl);
         for (var i = 0; i < items.length; i++) {
           if (items[i].pin === norm) {
+            revealControlAncestors(items[i].el, cfg.viewCtrl);
             activateElementSmart(items[i].el, cfg.viewCtrl);
+            flashControl(items[i].el, { viewCtrl: cfg.viewCtrl, scroll: false });
             scheduleRefresh();
             return items[i];
           }
@@ -33729,6 +34037,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
           });
         }
         if (typeof document !== "undefined" && document.querySelectorAll) {
+          ensureAutoPins(document);
           var domNodes = document.querySelectorAll("[data-pin],[data-key],[data-cmd]");
           for (var d = 0; d < domNodes.length; d++) {
             var el = domNodes[d];
@@ -33746,7 +34055,11 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
               group: pin ? ("Zone " + pinZoneFromNum(parseInt(pin, 10))) : "Control",
               el: el,
               run: (function (targetEl) {
-                return function () { activateElementSmart(targetEl, cfg.viewCtrl); };
+                return function () {
+                  revealControlAncestors(targetEl, cfg.viewCtrl);
+                  activateElementSmart(targetEl, cfg.viewCtrl);
+                  flashControl(targetEl, { viewCtrl: cfg.viewCtrl, scroll: false });
+                };
               })(el)
             });
           }
@@ -33760,7 +34073,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
         var cmds = gatherAllCommands();
         var rows = [
           '<tr><td><span class="kbd">Ctrl+K</span> / <span class="kbd">/</span></td><td>Open fuzzy command &amp; #pin jump palette</td></tr>',
-          '<tr><td><span class="kbd">#01</span>..<span class="kbd">#79</span></td><td>Type <code>#</code> + 2 digits to focus or trigger any pinned control</td></tr>',
+          '<tr><td><span class="kbd">#01</span>..<span class="kbd">#399</span></td><td>Type <code>#</code> + 2 or 3 digits (or <code>Enter</code>) to focus, flash &amp; trigger any control</td></tr>',
           '<tr><td><span class="kbd">Alt+N</span></td><td>Toggle zero-layout-shift <code>#N</code> UI pin callout badges</td></tr>',
           '<tr><td><span class="kbd">Alt+1</span> / <span class="kbd">2</span> / <span class="kbd">3</span></td><td>Switch <code>Focus</code> / <code>Studio</code> / <code>Bench</code> density tier</td></tr>'
         ];
@@ -33919,33 +34232,67 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
 
           var inEdit = isEditableTarget(e.target);
           if (!inEdit && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            function commitPinChord(rawDigits) {
+              var targetPin = padPin2(rawDigits);
+              clearChord();
+              if (!targetPin) return;
+              var hit = cfg.pinCtrl && typeof cfg.pinCtrl.activatePin === "function"
+                ? cfg.pinCtrl.activatePin(targetPin)
+                : null;
+              if (!hit && typeof document !== "undefined") {
+                ensureAutoPins(document);
+                var pNode = document.querySelector('[data-pin="' + targetPin + '"]') || document.querySelector('[data-pin="' + parseInt(targetPin, 10) + '"]');
+                if (pNode) {
+                  revealControlAncestors(pNode, cfg.viewCtrl);
+                  activateElementSmart(pNode, cfg.viewCtrl);
+                  flashControl(pNode, { viewCtrl: cfg.viewCtrl, scroll: false });
+                  hit = { pin: targetPin, label: describeDomActionLabel(pNode) };
+                }
+              }
+              if (typeof cfg.onExecute === "function") {
+                cfg.onExecute({ layer: "chord", pin: targetPin, found: Boolean(hit), item: hit });
+              }
+            }
+
             if (chordArmed) {
               if (e.key === "Escape") {
                 e.preventDefault();
                 clearChord();
                 return;
               }
+              if (e.key === "Enter" && chordBuf.length >= 1) {
+                e.preventDefault();
+                commitPinChord(chordBuf);
+                return;
+              }
               if (e.key >= "0" && e.key <= "9") {
                 e.preventDefault();
                 chordBuf += e.key;
-                showChordStatus("#" + chordBuf + (chordBuf.length < 2 ? "_" : ""));
-                if (chordBuf.length >= 2) {
-                  var targetPin = chordBuf.slice(0, 2);
-                  clearChord();
-                  var hit = cfg.pinCtrl && typeof cfg.pinCtrl.activatePin === "function"
-                    ? cfg.pinCtrl.activatePin(targetPin)
-                    : null;
-                  if (!hit && typeof document !== "undefined") {
-                    var pNode = document.querySelector('[data-pin="' + targetPin + '"]');
-                    if (pNode) {
-                      activateElementSmart(pNode, cfg.viewCtrl);
-                      hit = { pin: targetPin, label: describeDomActionLabel(pNode) };
+                if (chordTimer) { clearTimeout(chordTimer); chordTimer = null; }
+                if (chordBuf.length >= 3) {
+                  commitPinChord(chordBuf.slice(0, 3));
+                  return;
+                }
+                if (chordBuf.length === 2) {
+                  var allPinsNow = collectPinMap();
+                  var has3DigitPrefix = false;
+                  for (var pi = 0; pi < allPinsNow.length; pi++) {
+                    if (allPinsNow[pi].pin.length >= 3 && allPinsNow[pi].pin.indexOf(chordBuf) === 0) {
+                      has3DigitPrefix = true;
+                      break;
                     }
                   }
-                  if (typeof cfg.onExecute === "function") {
-                    cfg.onExecute({ layer: "chord", pin: targetPin, found: Boolean(hit), item: hit });
+                  if (!has3DigitPrefix) {
+                    commitPinChord(chordBuf);
+                  } else {
+                    showChordStatus("#" + chordBuf + "_ (type 3rd digit or wait)");
+                    var snap2 = chordBuf;
+                    chordTimer = setTimeout(function () { commitPinChord(snap2); }, 440);
                   }
+                  return;
                 }
+                showChordStatus("#" + chordBuf + "_");
+                chordTimer = setTimeout(clearChord, 2600);
                 return;
               }
               clearChord();
@@ -33955,7 +34302,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
               e.preventDefault();
               chordArmed = true;
               chordBuf = "";
-              showChordStatus("#__ (2-digit pin)");
+              showChordStatus("#___ (2 or 3-digit pin)");
               if (chordTimer) clearTimeout(chordTimer);
               chordTimer = setTimeout(clearChord, 2600);
               return;
@@ -35253,7 +35600,62 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       var selectedTargetInfo = null;
       var drawerEl = null;
       var pickBannerEl = null;
+      var hoverBoxEl = null;
       var lastWiringSnap = null;
+
+      function resolveControlByKey(ctrlKey) {
+        if (!ctrlKey || typeof document === "undefined") return null;
+        if (baselineMap[ctrlKey] && baselineMap[ctrlKey].el && baselineMap[ctrlKey].el.isConnected !== false) {
+          return baselineMap[ctrlKey].el;
+        }
+        try {
+          return document.querySelector(ctrlKey);
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function hidePickHoverBox() {
+        if (hoverBoxEl) hoverBoxEl.classList.add("hidden");
+      }
+
+      function updatePickHoverBox(focusEl) {
+        if (!pickArmed || !focusEl || isIgnoredInternalControl(focusEl) || typeof focusEl.getBoundingClientRect !== "function") {
+          hidePickHoverBox();
+          return;
+        }
+        ensureFlashStyleInstalled();
+        ensureAutoPins();
+        var r = focusEl.getBoundingClientRect();
+        var rw = Math.round(r.width || 0);
+        var rh = Math.round(r.height || 0);
+        if (rw <= 0 || rh <= 0) {
+          hidePickHoverBox();
+          return;
+        }
+        if (!hoverBoxEl && document.body) {
+          hoverBoxEl = document.createElement("div");
+          hoverBoxEl.className = "dqf-dbg-hover-box mono hidden";
+          hoverBoxEl.setAttribute("aria-hidden", "true");
+          document.body.appendChild(hoverBoxEl);
+        }
+        if (!hoverBoxEl) return;
+        var vw = typeof window !== "undefined" && window.innerWidth ? Math.trunc(window.innerWidth) : 1280;
+        var vh = typeof window !== "undefined" && window.innerHeight ? Math.trunc(window.innerHeight) : 800;
+        var hx = Math.max(2, Math.min(vw - 16, Math.round(r.left) - 3));
+        var hy = Math.max(22, Math.min(vh - 16, Math.round(r.top) - 3));
+        var hw = Math.max(14, Math.min(vw - hx - 2, rw + 6));
+        var hh = Math.max(14, Math.min(vh - hy - 2, rh + 6));
+        var pinRaw = focusEl.getAttribute ? focusEl.getAttribute("data-pin") : "";
+        var pTag = pinRaw ? ("#" + padPin2(pinRaw)) : "";
+        var idTag = focusEl.id ? ("#" + focusEl.id) : (describeControlLabel(focusEl) || focusEl.tagName.toLowerCase());
+        hoverBoxEl.style.left = hx + "px";
+        hoverBoxEl.style.top = hy + "px";
+        hoverBoxEl.style.width = hw + "px";
+        hoverBoxEl.style.height = hh + "px";
+        hoverBoxEl.innerHTML = '<span class="dqf-dbg-hover-tag">' + escUiHtml((pTag ? (pTag + " • ") : "") + idTag) + "</span>";
+        hoverBoxEl.classList.remove("hidden");
+      }
 
       function readControlValue(el) {
         if (!el || !el.tagName) return "";
@@ -35303,6 +35705,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
         baselineOrder = [];
         excludedDiffKeys = Object.create(null);
         if (!document.querySelectorAll) return 0;
+        ensureAutoPins(document);
         var ctrls = document.querySelectorAll("select, input, textarea");
         for (var i = 0; i < ctrls.length; i++) {
           var el = ctrls[i];
@@ -35416,18 +35819,20 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
 
       function cancelPickMode() {
         pickArmed = false;
+        hidePickHoverBox();
         if (pickBannerEl) pickBannerEl.classList.add("hidden");
       }
 
       function startPickMode() {
         ensureDrawerDom();
+        ensureAutoPins(document);
         pickArmed = true;
         if (drawerEl) drawerEl.classList.add("hidden");
         if (!pickBannerEl && document.body) {
           pickBannerEl = document.createElement("div");
           pickBannerEl.className = "dqf-dbg-pick-banner mono";
           pickBannerEl.innerHTML =
-            "<span>[+] Tap any control on the page to annotate</span>" +
+            "<span>[+] Hover to preview #pin • Tap any control to highlight &amp; annotate</span>" +
             '<button type="button" class="btn-sec mono" data-dbg-cancelpick="1" style="padding:2px 8px;font-size:10px;">Cancel [Esc]</button>';
           pickBannerEl.addEventListener("click", function (e) {
             var cBtn = e.target && e.target.closest ? e.target.closest("[data-dbg-cancelpick]") : null;
@@ -35506,11 +35911,33 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
             if (selectedTargetInfo && noteTxt) {
               pinnedNotes.push({
                 target: selectedTargetInfo.target,
+                ctrlKey: selectedTargetInfo.ctrlKey || "",
+                el: selectedTargetInfo.el || null,
                 val: selectedTargetInfo.val,
                 note: noteTxt
               });
               selectedTargetInfo = null;
               renderDrawerBody();
+            }
+          } else if (act === "flash-selected") {
+            if (selectedTargetInfo) {
+              var selEl = (selectedTargetInfo.el && selectedTargetInfo.el.isConnected !== false)
+                ? selectedTargetInfo.el
+                : resolveControlByKey(selectedTargetInfo.ctrlKey);
+              if (selEl) flashControl(selEl);
+            }
+          } else if (act === "flash-diff") {
+            e.preventDefault();
+            e.stopPropagation();
+            var dKey = actBtn.getAttribute("data-dbg-targetkey") || "";
+            var dEl = resolveControlByKey(dKey);
+            if (dEl) flashControl(dEl);
+          } else if (act === "flash-note") {
+            var fIdx = parseInt(actBtn.getAttribute("data-dbg-idx"), 10);
+            if (!isNaN(fIdx) && fIdx >= 0 && fIdx < pinnedNotes.length) {
+              var pnItem = pinnedNotes[fIdx];
+              var nEl = (pnItem.el && pnItem.el.isConnected !== false) ? pnItem.el : resolveControlByKey(pnItem.ctrlKey);
+              if (nEl) flashControl(nEl);
             }
           } else if (act === "rm-note") {
             var rIdx = parseInt(actBtn.getAttribute("data-dbg-idx"), 10);
@@ -35655,8 +36082,11 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
             "</div>" +
             (selectedTargetInfo
               ? ('<div style="padding:6px;border-radius:7px;background:var(--deep);border:1px solid var(--cyan);display:flex;flex-direction:column;gap:5px;">' +
-                  '<div style="font-size:10px;color:var(--cyan);">Selected: <strong>' + escUiHtml(selectedTargetInfo.target) + "</strong>" +
-                    (selectedTargetInfo.val ? (' (val="' + escUiHtml(selectedTargetInfo.val) + '")') : "") + "</div>" +
+                  '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">' +
+                    '<div style="font-size:10px;color:var(--cyan);min-width:0;overflow:hidden;text-overflow:ellipsis;">Selected: <strong>' + escUiHtml(selectedTargetInfo.target) + "</strong>" +
+                      (selectedTargetInfo.val ? (' (val="' + escUiHtml(selectedTargetInfo.val) + '")') : "") + "</div>" +
+                    '<button type="button" class="btn-sec mono" data-dbg-act="flash-selected" style="padding:1px 7px;font-size:9px;color:var(--amber);border-color:#fbbf2466;">Flash</button>' +
+                  "</div>" +
                   '<div style="display:flex;gap:5px;">' +
                     '<input type="text" data-dbg-role="pin-note-inp" class="mono" placeholder="Describe edit or default change..." style="font-size:11px;padding:4px 7px;flex:1;" />' +
                     '<button type="button" class="btn-pri mono" data-dbg-act="add-pin-note" style="padding:4px 9px;font-size:10px;">+ Add</button>' +
@@ -35679,13 +36109,16 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
                   var bVal = df.bootVal.length > 26 ? (df.bootVal.slice(0, 24) + "…") : df.bootVal;
                   var cVal = df.curVal.length > 26 ? (df.curVal.slice(0, 24) + "…") : df.curVal;
                   return (
-                    '<label class="dqf-dbg-diff-row" style="cursor:pointer;">' +
-                      '<input type="checkbox" data-dbg-diffkey="' + escUiHtml(df.key) + '"' + (df.proposeDefault ? " checked" : "") + " />" +
-                      '<div style="flex:1;min-width:0;">' +
-                        '<div style="color:var(--strong);font-weight:700;">' + escUiHtml(df.key) + pTag + ' <span style="color:var(--muted);font-weight:400;">' + escUiHtml(df.label) + "</span></div>" +
-                        '<div><span style="color:var(--muted);">"' + escUiHtml(bVal) + '"</span> → <span style="color:var(--emerald);font-weight:700;">"' + escUiHtml(cVal) + '"</span></div>' +
-                      "</div>" +
-                    "</label>"
+                    '<div class="dqf-dbg-diff-row" style="display:flex;align-items:center;gap:6px;">' +
+                      '<label style="display:flex;align-items:center;gap:6px;flex:1;min-width:0;cursor:pointer;">' +
+                        '<input type="checkbox" data-dbg-diffkey="' + escUiHtml(df.key) + '"' + (df.proposeDefault ? " checked" : "") + " />" +
+                        '<div style="flex:1;min-width:0;">' +
+                          '<div style="color:var(--strong);font-weight:700;">' + escUiHtml(df.key) + pTag + ' <span style="color:var(--muted);font-weight:400;">' + escUiHtml(df.label) + "</span></div>" +
+                          '<div><span style="color:var(--muted);">"' + escUiHtml(bVal) + '"</span> → <span style="color:var(--emerald);font-weight:700;">"' + escUiHtml(cVal) + '"</span></div>' +
+                        "</div>" +
+                      "</label>" +
+                      '<button type="button" class="btn-sec mono" data-dbg-act="flash-diff" data-dbg-targetkey="' + escUiHtml(df.key) + '" style="padding:2px 6px;font-size:9px;color:var(--amber);border-color:#fbbf2466;">Flash</button>' +
+                    "</div>"
                   );
                 }).join("")) +
           "</div>"
@@ -35697,8 +36130,9 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
               '<span style="font-weight:700;color:var(--cyan);">3. Pinned Control Notes (' + pinnedNotes.length + ')</span>' +
               pinnedNotes.map(function (pn, idx) {
                 return (
-                  '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 6px;border-radius:6px;background:var(--panel2);font-size:10px;">' +
+                  '<div style="display:flex;justify-content:space-between;align-items:center;gap:5px;padding:4px 6px;border-radius:6px;background:var(--panel2);font-size:10px;">' +
                     '<div style="min-width:0;flex:1;"><strong style="color:var(--cyan);">' + escUiHtml(pn.target) + ":</strong> " + escUiHtml(pn.note) + "</div>" +
+                    '<button type="button" class="btn-sec mono" data-dbg-act="flash-note" data-dbg-idx="' + idx + '" style="padding:1px 6px;font-size:9px;color:var(--amber);border-color:#fbbf2466;">Flash</button>' +
                     '<button type="button" class="btn-sec mono" data-dbg-act="rm-note" data-dbg-idx="' + idx + '" style="padding:1px 6px;font-size:9px;color:var(--rose);">×</button>' +
                   "</div>"
                 );
@@ -35769,12 +36203,23 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
         if (e && e.target && isIgnoredInternalControl(e.target)) return;
         renderDrawerBody();
       };
+      var onDocPointerMove = function (e) {
+        if (!pickArmed) return;
+        var t = e.target;
+        if (t && t.closest && t.closest(".dqf-dbg-pick-banner")) {
+          hidePickHoverBox();
+          return;
+        }
+        var focusEl = (t && t.closest && t.closest("button, select, input, textarea, [data-pin]")) || null;
+        updatePickHoverBox(focusEl);
+      };
       var onDocPickCapture = function (e) {
         if (!pickArmed) return;
         var t = e.target;
         if (t && t.closest && t.closest(".dqf-dbg-pick-banner")) return;
         e.preventDefault();
         e.stopPropagation();
+        ensureAutoPins(document);
         var focusEl = (t && t.closest && t.closest("button, select, input, textarea, [data-pin], [id]")) || t;
         var key = focusEl ? (describeControlKey(focusEl, 0) || focusEl.tagName.toLowerCase()) : "page";
         var pin = (focusEl && focusEl.getAttribute && focusEl.getAttribute("data-pin")) ? (" [#" + padPin2(focusEl.getAttribute("data-pin")) + "]") : "";
@@ -35784,9 +36229,12 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
           : "";
         selectedTargetInfo = {
           target: key + pin + (lbl ? (" (" + lbl + ")") : ""),
+          ctrlKey: (focusEl && (focusEl.id || (focusEl.getAttribute && focusEl.getAttribute("data-pin")))) ? describeControlKey(focusEl, 0) : "",
+          el: focusEl || null,
           val: val.slice(0, 48)
         };
         cancelPickMode();
+        if (focusEl) flashControl(focusEl, { scroll: false });
         isOpen = true;
         activeTab = "tweaks";
         if (drawerEl) {
@@ -35815,6 +36263,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
 
       if (document.addEventListener) {
         document.addEventListener("change", onDocChange);
+        document.addEventListener("pointermove", onDocPointerMove, true);
         document.addEventListener("click", onDocPickCapture, true);
       }
       if (typeof window !== "undefined" && window.addEventListener) {
@@ -35845,6 +36294,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
           if (injectedBtn && injectedBtn.parentNode) injectedBtn.parentNode.removeChild(injectedBtn);
           if (document.removeEventListener) {
             document.removeEventListener("change", onDocChange);
+            document.removeEventListener("pointermove", onDocPointerMove, true);
             document.removeEventListener("click", onDocPickCapture, true);
           }
           if (typeof window !== "undefined" && window.removeEventListener) {
@@ -35852,6 +36302,11 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
           }
           if (drawerEl && drawerEl.parentNode) drawerEl.parentNode.removeChild(drawerEl);
           if (pickBannerEl && pickBannerEl.parentNode) pickBannerEl.parentNode.removeChild(pickBannerEl);
+          if (hoverBoxEl && hoverBoxEl.parentNode) hoverBoxEl.parentNode.removeChild(hoverBoxEl);
+          var flBox = document.querySelector ? document.querySelector("div.dqf-dbg-flash-box") : null;
+          if (flBox && flBox.parentNode) flBox.parentNode.removeChild(flBox);
+          var flStyle = document.querySelector ? document.querySelector("style[data-dqf-flash-style='1']") : null;
+          if (flStyle && flStyle.parentNode) flStyle.parentNode.removeChild(flStyle);
         }
       };
     }
@@ -36606,6 +37061,8 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       mountPreloadGauge: mountPreloadGauge,
       scoreFuzzyInt: scoreFuzzyInt,
       initViews: initViews,
+      ensureAutoPins: ensureAutoPins,
+      flashControl: flashControl,
       initPinOverlay: initPinOverlay,
       pinMap: pinMapPublic,
       initShortcuts: initShortcuts,

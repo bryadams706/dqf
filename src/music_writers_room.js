@@ -254,6 +254,32 @@
           throw new Error("Unrecoverable multi-bit fault in WX1 patch hex: " + hexIn);
         }
 
+        // 12 Zero-Echo Harvested Vocal/Guitar Hook-Contour & Breath Phrasing Archetypes (ESSENCE-01 / CLASS-18: 0 melodies, pure interval/gate envelopes)
+        var HARVESTED_HOOK_ARCHETYPES_12 = [
+          { id: "seattle_sigh_leap",      label: "Stepwise Sigh -> Chorus Leap",   gateMask8: 149, idealOnsets: 4, leapBonus: 420, stepBonus: 360, octBonus: 450 },
+          { id: "anthem_fifth_sustain",   label: "Anthem 5th-to-3rd Sustain",      gateMask8: 145, idealOnsets: 3, leapBonus: 520, stepBonus: 260, octBonus: 350 },
+          { id: "syncopated_call_stab",   label: "Syncopated Call & Band Stab",    gateMask8: 173, idealOnsets: 5, leapBonus: 340, stepBonus: 380, octBonus: 300 },
+          { id: "shoegaze_add9_bell",     label: "Floating Add9 Bell Arch",        gateMask8: 169, idealOnsets: 4, leapBonus: 300, stepBonus: 440, octBonus: 620 },
+          { id: "baritone_pedal_climb",   label: "Baritone Pedal -> Upper 3rd",    gateMask8: 165, idealOnsets: 4, leapBonus: 480, stepBonus: 310, octBonus: 380 },
+          { id: "aksak_223_hook",         label: "Aksak 2+2+3 Odd-Meter Hook",     gateMask8: 85,  idealOnsets: 4, leapBonus: 390, stepBonus: 390, octBonus: 320 },
+          { id: "phrygian_tension_drop",  label: "Phrygian Tension -> Tonic Lock", gateMask8: 153, idealOnsets: 4, leapBonus: 310, stepBonus: 460, octBonus: 240 },
+          { id: "postgrunge_pickup_tag",  label: "Beat-4 Pickup -> Downbeat Hook", gateMask8: 209, idealOnsets: 4, leapBonus: 460, stepBonus: 340, octBonus: 480 },
+          { id: "septimal_blues_cry",     label: "Septimal 7:4 Cry & Fall",        gateMask8: 171, idealOnsets: 4, leapBonus: 440, stepBonus: 350, octBonus: 280 },
+          { id: "funk_offbeat_answer",    label: "16th Off-Beat Pocket Answer",    gateMask8: 218, idealOnsets: 5, leapBonus: 320, stepBonus: 410, octBonus: 360 },
+          { id: "octave_chime_cascade",   label: "Octave Chime Cascade",           gateMask8: 181, idealOnsets: 5, leapBonus: 400, stepBonus: 330, octBonus: 720 },
+          { id: "duplex_12_8_soar",       label: "12/8 Compound Soaring Arch",     gateMask8: 149, idealOnsets: 4, leapBonus: 500, stepBonus: 360, octBonus: 540 }
+        ];
+
+        function selectHookArchetype(contourBias, barLen, seedU32) {
+          if (barLen === 7) return HARVESTED_HOOK_ARCHETYPES_12[5];
+          if (barLen === 12 || barLen === 6) return HARVESTED_HOOK_ARCHETYPES_12[11];
+          if (contourBias === 1) return HARVESTED_HOOK_ARCHETYPES_12[1 + ((seedU32 >>> 3) % 2) * 6];
+          if (contourBias === 2) return HARVESTED_HOOK_ARCHETYPES_12[6];
+          if (contourBias === 3) return HARVESTED_HOOK_ARCHETYPES_12[10];
+          var pool8 = [0, 1, 2, 3, 4, 7, 8, 9];
+          return HARVESTED_HOOK_ARCHETYPES_12[pool8[(seedU32 >>> 4) % pool8.length]];
+        }
+
         function getPresetById(id) {
           for (var i = 0; i < WRITERS_PRESETS_6.length; i++) {
             if (WRITERS_PRESETS_6[i].id === id) return WRITERS_PRESETS_6[i];
@@ -381,7 +407,10 @@
           else if (contourBias === 2) contourBonus = Math.min(1600, stepCount * 420 - leapCount * 200);
           else if (contourBias === 3) contourBonus = Math.min(1600, octavePops * 700 + archResolutions * 400);
           else contourBonus = Math.min(1600, archResolutions * 650 + nonRootLong * 350);
-          var melodyHookBps = clampInt(varietyScore + breathScore + archScore + contourBonus, 0, 10000);
+          var hookArch = opts.hookArchetype || HARVESTED_HOOK_ARCHETYPES_12[0];
+          var archGateMatch = 8 - popcount8((gate8 ^ hookArch.gateMask8) & 255);
+          var archFitBonus = Math.min(750, archGateMatch * 75 + (leapCount > 0 ? Math.trunc(hookArch.leapBonus / 4) : 0) + (stepCount > 0 ? Math.trunc(hookArch.stepBonus / 4) : 0));
+          var melodyHookBps = clampInt(varietyScore + breathScore + archScore + contourBonus + archFitBonus, 0, 10000);
 
           // 2. Drummer + Bassist Pocket-Lock Score (pocketLockBps: 0..10000)
           var onsets = popcount8(gate8);
@@ -603,6 +632,7 @@
           var seedU32 = (o.seedU32 === undefined ? 2654435769 : (Math.trunc(o.seedU32) >>> 0));
           var isMelodyFirst = (cfg.writingMode === 3);
           var isChorusFirst = (cfg.writingMode === 2 || cfg.writingMode === 3);
+          var activeHookArch = selectHookArchetype(cfg.melodyContourBias, barLen, seedU32);
 
           var pool = buildCandidatePool(seedU32, cfg.poolSize, baseRiff);
 
@@ -615,6 +645,7 @@
               pocketMask8: basePocket8,
               gravityCode16: grav16,
               melodyContourBias: cfg.melodyContourBias,
+              hookArchetype: activeHookArch,
               secRole: "chorus",
               melodyFirst: isMelodyFirst
             });
@@ -739,7 +770,7 @@
 
           var summaryTxt =
             cfg.takeLabel + "/" + pool.length +
-            " • Hook (" + chorusSeed[0] + "," + chorusSeed[1] + ") " + winningChorusObj.scoreBps + " bps" +
+            " • Hook (" + chorusSeed[0] + "," + chorusSeed[1] + ") " + winningChorusObj.scoreBps + " bps [" + activeHookArch.label + "]" +
             " • Verse (" + bestVerseSeed[0] + "," + bestVerseSeed[1] + ") HD=" + bestVerseContrast +
             (melodyHarmony ? (" • Chords [" + melodyHarmony.chorusSummary + "]") : "");
 
@@ -749,6 +780,8 @@
             wx1Hex: packPatchHex(cfg.code),
             modeName: cfg.modeName,
             modeLabel: cfg.modeLabel,
+            hookArchetypeId: activeHookArch.id,
+            hookArchetypeLabel: activeHookArch.label,
             poolSize: pool.length,
             activeTakeIdx: selTakeIdx,
             takeLabel: TAKE_LABELS_4[selTakeIdx],
@@ -776,6 +809,7 @@
             WX_BASE: WX_BASE,
             WX_SPAN: WX_SPAN,
             WRITERS_PRESETS_6: WRITERS_PRESETS_6,
+            HARVESTED_HOOK_ARCHETYPES_12: HARVESTED_HOOK_ARCHETYPES_12,
             getPresetById: getPresetById,
             encodeWx12: encodeWx12,
             decodeWx12: decodeWx12,
@@ -837,6 +871,8 @@
               lockedChorusSeed: trnA.chorusSeed
             });
             return Boolean(
+              HARVESTED_HOOK_ARCHETYPES_12.length === 12 &&
+              Boolean(trnA.hookArchetypeId) &&
               trnLocked.chorusSeed[0] === trnA.chorusSeed[0] &&
               trnLocked.chorusSeed[1] === trnA.chorusSeed[1] &&
               CEIL_SQ53 === 94906265
