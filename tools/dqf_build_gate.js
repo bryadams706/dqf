@@ -1775,6 +1775,43 @@ function runGate3And4HeadlessFuzz() {
     failGate(4, "orbital_song.render4BarPreviewInt24 peak out of int24 bounds");
   }
 
+  // Gate 4O: High-Gain Distorted Palm-Chug Build Escalation, Sub-Bass Consonance Guard & 6-Archetype Band Outro Diversity
+  const palmLo = M.renderVoicesInt24([1470, 2205], 120, "palm", 8500, 0, { velQ10: 760 });
+  const palmHi = M.renderVoicesInt24([1470, 2205], 120, "palm", 8500, 0, { velQ10: 1024 });
+  let sumLoAbs = 0, sumHiAbs = 0;
+  for (let pi = 0; pi < palmLo.pcmL.length; pi++) {
+    sumLoAbs += Math.abs(palmLo.pcmL[pi]);
+    sumHiAbs += Math.abs(palmHi.pcmL[pi]);
+  }
+  if (palmLo.peak <= 0 || palmHi.peak > 8388607 || sumHiAbs <= sumLoAbs) {
+    failGate(4, "Distorted palm-chug build velocity escalation failed (sumHiAbs=" + sumHiAbs + " <= sumLoAbs=" + sumLoAbs + ")");
+  }
+  const minGuardCh = { rootNum: 1, rootDen: 1, minor: true, intervals: [[1, 1], [6, 5], [3, 2]] };
+  if (S.guardBassPitchTenths(918, 735, minGuardCh) === 918 || S.guardBassPitchTenths(1176, 735, minGuardCh) === 1176) {
+    failGate(4, "guardBassPitchTenths failed to block 5:4-under-minor or 8:5-vs-3:2 sub-bass dissonance");
+  }
+  const seenGateOutros = Object.create(null);
+  let uniqGateOutros = 0;
+  for (let goi = 1; goi <= 24; goi++) {
+    const gSeed = ((2654435769 * goi) ^ (goi * 40503)) >>> 0;
+    const oPlan = S.compileOrbitalSongPlan({
+      songIds: ["grunge_seattle_anthem"],
+      songForm: (goi & 1) === 0 ? "postgrunge_hook" : "nu_hybrid_drop",
+      genreCode29: gCode,
+      durationSec: 30,
+      bpmOverride: 120,
+      riffSeed: [7 + (goi % 7), 5],
+      generatorSeedU32: gSeed
+    });
+    if (oPlan.outroArchetype && !seenGateOutros[oPlan.outroArchetype]) {
+      seenGateOutros[oPlan.outroArchetype] = 1;
+      uniqGateOutros++;
+    }
+  }
+  if (uniqGateOutros < 4) {
+    failGate(4, "Band outro engine collapsed below 4 distinct outroArchetype endings (" + uniqGateOutros + ")");
+  }
+
   const g4Ms = Date.now() - tG40;
   return { brickCount: brickIds.length, verifiedBrickDigests: verifiedBrickDigests, g3Ms: g3Ms, g4Ms: g4Ms };
 }

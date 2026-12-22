@@ -56,9 +56,9 @@
       "z12Fnv32": "0xA10589D0",
       "audio": {
         "frames": 645600,
-        "peak": 6543105,
-        "hostFp": "48000:645600:56801:18",
-        "exactLsbFnv32": "0xF1D6144C"
+        "peak": 6542874,
+        "hostFp": "48000:645600:39526:3",
+        "exactLsbFnv32": "0x2FD7109A"
       }
     }
   }
