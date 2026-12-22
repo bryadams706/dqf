@@ -8308,7 +8308,7 @@
 
           function scaleLeadGain(basePct, isSoloSec) {
             var lifted = (soloLiftOn && isSoloSec) ? Math.trunc((basePct * 115) / 100) : basePct;
-            return Math.max(6, Math.min(94, Math.trunc((lifted * leadMixPct) / 100)));
+            return Math.max(6, Math.min(94, Math.trunc((lifted * leadMixPct * 90) / 10000)));
           }
 
           var usePedalDrone = Boolean(o.pedalDrone || (genreCfg && genreCfg.voicingMode === 6));
@@ -8439,13 +8439,13 @@
             bassQueue.push({
               seg: seg,
               startSample: startSample,
-              effPct: Math.max(4, Math.min(96, Math.trunc((gainPct * bassMixPct) / 100)))
+              effPct: Math.max(4, Math.min(145, Math.trunc((gainPct * bassMixPct * 112) / 10000)))
             });
           }
 
           // 18-sample (375 us @ 48 kHz) True Haas Inter-Aural Stereo Width on rhythm keys/chords around center pocket
           function mixKeysSegment(seg, startSample, gainPct) {
-            var effK = Math.max(4, Math.min(96, Math.trunc((gainPct * keysMixPct) / 100)));
+            var effK = Math.max(4, Math.min(115, Math.trunc((gainPct * keysMixPct * 88) / 10000)));
             var maxKL = Math.min(seg.pcmL.length, totalSamples - startSample);
             for (var k = 0; k < maxKL; k++) {
               keysDstL[startSample + k] += Math.trunc((seg.pcmL[k] * effK) / 100);
@@ -8467,7 +8467,8 @@
             if (kind === "kick" || kind === "kick_r") kickStarts.push(startSample);
             var isCym = (kind === "hat_c" || kind === "hat_o" || kind === "ride" || kind === "crash" || kind === "crash_accent");
             var rawPct = isCym ? cymGain(gainPct) : gainPct;
-            var effPct = Math.max(4, Math.min(98, Math.trunc((rawPct * drumMixPct) / 100)));
+            var drumCalib = isCym ? 124 : 142;
+            var effPct = Math.max(4, Math.min(168, Math.trunc((rawPct * drumMixPct * drumCalib) / 10000)));
             var seg = getCachedDrum(kind);
             if (kind === "hat_c" && openHatEndSample > startSample && lastOpenHatStart >= 0) {
               // L01 reversible open-hat-only pedal choke: subtract ringing hat_o tail with 0% guitar/bass ducking!
@@ -9318,7 +9319,7 @@
                 // Mode 1 (Psi_d Time-Reversed B20 Bronze Swell): trigger 2-pulse reverse-cymbal vacuum leading directly into next section's Beat-1 Crash!
                 if (phTransM === 1 && actPh.isSectionEndBar && actPh.pulses >= 4 && relB === actPh.pulses - 2) {
                   var revSwSeg = getCachedReverseCrashSwell(2);
-                  var revGain = Math.max(10, Math.min(92, Math.trunc((cymGain(actPh.leadsIntoLoud ? 54 : 42) * drumMixPct) / 100)));
+                  var revGain = Math.max(10, Math.min(132, Math.trunc((cymGain(actPh.leadsIntoLoud ? 54 : 42) * drumMixPct * 124) / 10000)));
                   mixSegment(revSwSeg, dSample, revGain);
                 }
 

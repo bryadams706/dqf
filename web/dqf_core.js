@@ -16646,7 +16646,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_interest: install_music_interest };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_lattice.js (420146 B) */
+/* @dqf-brick src/music_lattice.js (420229 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -24337,7 +24337,7 @@ sustainComp: Math.min(1, mainDistCfg.sustainComp)
 var isNativeSynthGenre = Boolean(!rigLocked && rigMode === "genre_native" && useGenreDsp && (genreCfg.ampProfile === 4 || genreCfg.ampProfile === 5));
 function scaleLeadGain(basePct, isSoloSec) {
 var lifted = (soloLiftOn && isSoloSec) ? Math.trunc((basePct * 115) / 100) : basePct;
-return Math.max(6, Math.min(94, Math.trunc((lifted * leadMixPct) / 100)));
+return Math.max(6, Math.min(94, Math.trunc((lifted * leadMixPct * 90) / 10000)));
 }
 var usePedalDrone = Boolean(o.pedalDrone || (genreCfg && genreCfg.voicingMode === 6));
 var useApcNativeDelay = Boolean(fxCfg.delaySubdiv === 0 && useGenreDsp && genreCfg.ampProfile === 7);
@@ -24456,11 +24456,11 @@ function mixBassSegment(seg, startSample, gainPct) {
 bassQueue.push({
 seg: seg,
 startSample: startSample,
-effPct: Math.max(4, Math.min(96, Math.trunc((gainPct * bassMixPct) / 100)))
+effPct: Math.max(4, Math.min(145, Math.trunc((gainPct * bassMixPct * 112) / 10000)))
 });
 }
 function mixKeysSegment(seg, startSample, gainPct) {
-var effK = Math.max(4, Math.min(96, Math.trunc((gainPct * keysMixPct) / 100)));
+var effK = Math.max(4, Math.min(115, Math.trunc((gainPct * keysMixPct * 88) / 10000)));
 var maxKL = Math.min(seg.pcmL.length, totalSamples - startSample);
 for (var k = 0; k < maxKL; k++) {
 keysDstL[startSample + k] += Math.trunc((seg.pcmL[k] * effK) / 100);
@@ -24480,7 +24480,8 @@ function mixDrumWithChoke(kind, startSample, gainPct) {
 if (kind === "kick" || kind === "kick_r") kickStarts.push(startSample);
 var isCym = (kind === "hat_c" || kind === "hat_o" || kind === "ride" || kind === "crash" || kind === "crash_accent");
 var rawPct = isCym ? cymGain(gainPct) : gainPct;
-var effPct = Math.max(4, Math.min(98, Math.trunc((rawPct * drumMixPct) / 100)));
+var drumCalib = isCym ? 124 : 142;
+var effPct = Math.max(4, Math.min(168, Math.trunc((rawPct * drumMixPct * drumCalib) / 10000)));
 var seg = getCachedDrum(kind);
 if (kind === "hat_c" && openHatEndSample > startSample && lastOpenHatStart >= 0) {
 var hatOSeg = getCachedDrum("hat_o");
@@ -25266,7 +25267,7 @@ continue;
 }
 if (phTransM === 1 && actPh.isSectionEndBar && actPh.pulses >= 4 && relB === actPh.pulses - 2) {
 var revSwSeg = getCachedReverseCrashSwell(2);
-var revGain = Math.max(10, Math.min(92, Math.trunc((cymGain(actPh.leadsIntoLoud ? 54 : 42) * drumMixPct) / 100)));
+var revGain = Math.max(10, Math.min(132, Math.trunc((cymGain(actPh.leadsIntoLoud ? 54 : 42) * drumMixPct * 124) / 10000)));
 mixSegment(revSwSeg, dSample, revGain);
 }
 if (actPh.isFillBar && phTransM === 2) {
