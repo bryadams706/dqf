@@ -877,6 +877,14 @@ function runGate3And4HeadlessFuzz() {
   if (p25Pos <= Math.trunc((p25Neg * 22) / 10)) {
     failGate(4, "pulse25 missing cosine-aligned 25%-duty 3:1 crest/trough plateau asymmetry (" + p25Pos + " vs -" + p25Neg + ")");
   }
+  // Verify all 4 harvested genre snare profiles (Seattle Live Wood, Crisp Maple/Brass, TR-707 Mono PCM, Piccolo Funk)
+  for (let sp = 0; sp < 4; sp++) {
+    const snRes = M.synthDrumVoiceInt24("snare", 8600, undefined, sp);
+    assertPureIntegerTree(snRes, "synthDrumVoiceInt24(snare,style=" + sp + ")");
+    if (snRes.pcmL[0] !== 0 || snRes.pcmR[0] !== 0 || snRes.peak <= 1500000 || snRes.peak >= 8388607) {
+      failGate(4, "Harvested snare profile " + sp + " onset/peak out of bounds: peak=" + snRes.peak);
+    }
+  }
 
   // Gate 4D: 32-Plan L01 Pulse Conservation, 15-Op + T0..T3 Prosody & .mid/.wav Pitch Gravity Parity
   const G = DFull.bricks["dqf.genre_cartridge"].ops;
@@ -1425,7 +1433,8 @@ function runGate5CompiledHtmlBootAudit(onlyTokOpt, verifiedBrickDigests) {
       failGate(5, "Extended_Pictographic emoji character leaked into IEEE Application Note " + base + " (CLASS-09)");
     }
 
-    // 1. Zero external <script src> or <link rel="stylesheet" href>
+    // 1. Zero third-party external <script src> or <link rel="stylesheet" href>; allow only local Chiral16-sealed ./packs/*.pack.js
+    const localPackRe = /^(?:\.\/)?packs\/[A-Za-z0-9_.-]+\.pack\.js$/;
     let em;
     extTagRe.lastIndex = 0;
     while ((em = extTagRe.exec(html)) !== null) {
@@ -1433,7 +1442,19 @@ function runGate5CompiledHtmlBootAudit(onlyTokOpt, verifiedBrickDigests) {
       const url = em[1].trim();
       if (tag.indexOf("<link") === 0 && tag.indexOf("stylesheet") < 0) continue;
       if (url.indexOf("data:") === 0 || url.indexOf("#") === 0) continue;
-      failGate(5, "External dependency '" + url + "' inside compiled " + base);
+      if (tag.indexOf("<script") === 0 && localPackRe.test(url)) {
+        const relPack = url.indexOf("./") === 0 ? url.slice(2) : url;
+        const packFp = path.join(path.dirname(fp), relPack);
+        if (!fs.existsSync(packFp)) {
+          failGate(5, "Missing local DQF Native Pack '" + url + "' referenced by " + base);
+        }
+        const packBody = fs.readFileSync(packFp, "utf8");
+        if (packBody.indexOf("DQF.registerPack(") < 0) {
+          failGate(5, "Unsealed local script '" + url + "' missing DQF.registerPack() in " + base);
+        }
+        continue;
+      }
+      failGate(5, "Third-party / external dependency '" + url + "' inside compiled " + base);
     }
 
     // 2. Zero float literals inside <style> blocks
@@ -1465,17 +1486,25 @@ function runGate5CompiledHtmlBootAudit(onlyTokOpt, verifiedBrickDigests) {
       } else if (/\btype\s*=\s*[\x22\x27](?!text\/javascript|application\/javascript|module)/i.test(attrs)) {
         continue;
       } else {
-        const strippedJs = lexJsAndCheckRegexQuotes(body, base);
+        let scriptText = body;
+        const mSrc = attrs.match(/\bsrc\s*=\s*[\x22\x27]([^\x22\x27]+)[\x22\x27]/i);
+        if (mSrc && mSrc[1]) {
+          const srcUrl = mSrc[1].trim();
+          const relPack = srcUrl.indexOf("./") === 0 ? srcUrl.slice(2) : srcUrl;
+          const packFp = path.join(path.dirname(fp), relPack);
+          scriptText = fs.readFileSync(packFp, "utf8");
+        }
+        const strippedJs = lexJsAndCheckRegexQuotes(scriptText, base);
         if (floatRe.test(strippedJs)) {
           failGate(5, "JS float literal inside executable <script> of " + base);
         }
         // CLASS-13: Compile every executable <script> via V8 parser (catches SyntaxError on standalone HTMLs in <15 ms)
         try {
-          new vm.Script(body, { filename: base + "#script" + execScripts.length });
+          new vm.Script(scriptText, { filename: base + "#script" + execScripts.length });
         } catch (synErr) {
           failGate(5, "JS SyntaxError inside <script> of " + base + ": " + (synErr && synErr.message ? synErr.message : synErr));
         }
-        execScripts.push(body);
+        execScripts.push(scriptText);
       }
     }
 
@@ -1515,6 +1544,13 @@ function runGate5CompiledHtmlBootAudit(onlyTokOpt, verifiedBrickDigests) {
       }
       if (!sb.DQF || typeof sb.DQF.verifyAll !== "function") {
         failGate(5, "Compiled " + base + " did not mount DQF.verifyAll()");
+      }
+      if (typeof sb.DQF.verifyPacks === "function") {
+        const packVer = sb.DQF.verifyPacks();
+        if (!packVer || !packVer.allOk) {
+          failGate(5, "DQF.verifyPacks() failed inside compiled " + base + ": " + JSON.stringify(packVer));
+        }
+        assertPureIntegerTree(packVer, base + ".verifyPacks");
       }
       const res = sb.DQF.verifyAll();
       if (!res || !res.allOk) {

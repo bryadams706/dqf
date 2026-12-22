@@ -3612,10 +3612,97 @@
           return { pcmL: pcmL, pcmR: pcmR, peak: peak };
         }
 
-        // Deterministic Zero-Float 9-Piece Studio Drum 505 Kit (B20 Bronze Cymbals + 24-Bit Phase Kick/Snare/Toms + Shell-Modulated Snare Wires + 15ms ASR Hat)
+        // Deterministic Zero-Float 9-Piece Studio Drum 505 Kit + 4 Harvested Genre Snare Profiles (455287, 455289, TR-707 241412, Piccolo 107465)
         // High-band coprime B20 bronze modal increments: [3185, 4257, 5505, 6976, 8522, 10304] Hz at 48 kHz
         var METAL_INC_6 = [1087, 1453, 1879, 2381, 2909, 3517];
-        function synthDrumVoiceInt24(kind, gainBps, optCymbalCode) {
+        var SNARE_PROFILES_4 = [
+          {
+            id: 0,
+            key: "seattle_arena_live",
+            title: "0 - Seattle / Arena Deep Wood (380 ms Live Room)",
+            durMs: 380,
+            ghostMs: 84,
+            baseHz: 172,
+            snapHz: 58,
+            besselHz: 348,
+            rimHzA: 518,
+            rimHzB: 658,
+            rimGain: 185,
+            shellMul: 16358,
+            wireTau: 4650,
+            svfCut: 296,
+            wireGain: 590,
+            monoPcm: false
+          },
+          {
+            id: 1,
+            key: "crisp_maple_crack",
+            title: "1 - Crisp Maple & Brass Rim Crack (305 ms Studio)",
+            durMs: 305,
+            ghostMs: 76,
+            baseHz: 216,
+            snapHz: 54,
+            besselHz: 354,
+            rimHzA: 542,
+            rimHzB: 658,
+            rimGain: 272,
+            shellMul: 16348,
+            wireTau: 3050,
+            svfCut: 342,
+            wireGain: 555,
+            monoPcm: false
+          },
+          {
+            id: 2,
+            key: "tr707_pcm_tight",
+            title: "2 - Vintage TR-707 80s Tight PCM (148 ms Mono)",
+            durMs: 148,
+            ghostMs: 64,
+            baseHz: 154,
+            snapHz: 42,
+            besselHz: 218,
+            rimHzA: 282,
+            rimHzB: 466,
+            rimGain: 130,
+            shellMul: 16334,
+            wireTau: 1620,
+            svfCut: 368,
+            wireGain: 520,
+            monoPcm: true
+          },
+          {
+            id: 3,
+            key: "tight_piccolo_funk",
+            title: "3 - Tight Dry Piccolo & Funk Pocket (182 ms)",
+            durMs: 182,
+            ghostMs: 66,
+            baseHz: 194,
+            snapHz: 62,
+            besselHz: 338,
+            rimHzA: 546,
+            rimHzB: 682,
+            rimGain: 225,
+            shellMul: 16336,
+            wireTau: 1920,
+            svfCut: 376,
+            wireGain: 535,
+            monoPcm: false
+          }
+        ];
+
+        function resolveGenreSnareStyle(genreId, genreCfg, optBpm) {
+          var gid = String(genreId || "");
+          var bpmVal = Math.trunc(optBpm || 120);
+          if (gid === "synth_outrun" || gid === "chip_arcade") return 2;
+          if (genreCfg && (genreCfg.ampProfile === 4 || genreCfg.ampProfile === 5 || genreCfg.drumGroove === 5)) return 2;
+          if (gid === "modal_funk_jazz" || (genreCfg && (genreCfg.voicingMode === 4 || genreCfg.drumGroove === 4))) return 3;
+          if (bpmVal >= 215) return 3;
+          if (gid === "alt_indie90s" || gid === "chicago_blues" || gid === "dqf_orbital_ji") return 1;
+          if (genreCfg && (genreCfg.voicingMode === 3 || genreCfg.drumGroove === 2 || genreCfg.ampProfile === 0 || genreCfg.ampProfile === 3)) return 1;
+          return 0;
+        }
+
+        function synthDrumVoiceInt24(kind, gainBps, optCymbalCode, optSnareStyle) {
           var gBps = Math.trunc(gainBps || 7800);
           if (kind === "crash" || kind === "crash_accent") {
             var baseCyCode = (typeof optCymbalCode === "number" && optCymbalCode >= 12288 && optCymbalCode < 16384)
@@ -3624,33 +3711,39 @@
             var effCyCode = kind === "crash_accent" ? cymOps.deriveAccentCode12(baseCyCode) : baseCyCode;
             return cymOps.renderCrashInt24(effCyCode, gBps);
           }
+          var sIdx = (typeof optSnareStyle === "number" && optSnareStyle >= 0 && optSnareStyle <= 3)
+            ? Math.trunc(optSnareStyle)
+            : 0;
+          var snProf = SNARE_PROFILES_4[sIdx] || SNARE_PROFILES_4[0];
           var durMs = kind === "ride" ? 560
             : (kind === "hat_o" ? 260
-            : (kind === "snare" ? 225
+            : (kind === "snare" ? snProf.durMs
             : (kind === "kick" ? 155
             : (kind === "kick_r" ? 132
             : (kind === "hat_c" ? 72
-            : (kind === "ghost" ? 74 : 235))))));
+            : (kind === "ghost" ? snProf.ghostMs : 235))))));
           var nSamples = Math.trunc((SAMPLE_RATE * durMs) / 1000);
           var pcmL = new Int32Array(nSamples);
           var pcmR = new Int32Array(nSamples);
           var rng = 1513922103;
-          var ph24 = 0, ph2_24 = 0, ph3_24 = 0, prevNoise = 0, prevHp = 0, bpState = 0, lpState = 0, beaterLp = 0;
+          var ph24 = 0, ph2_24 = 0, ph3_24 = 0, ph4_24 = 0, prevNoise = 0, prevHp = 0, bpState = 0, lpState = 0, beaterLp = 0;
           var cymLp1L = 0, cymLp2L = 0, cymLp1R = 0, cymLp2R = 0, cymLowL = 0, cymLowR = 0, cymLow2L = 0, cymLow2R = 0, ridePingEnv = 16384, peak = 0;
           var mPh = new Int32Array(6);
           var cymHaasRing = new Int32Array(32);
-          var snareHaasRing = new Int32Array(16);
+          var snareHaasRing = new Int32Array(32);
+          var pcmHoldNoise = 0;
 
-          // 3-Stage Q14 (16384 == 1) Zero-Division Exponential Envelopes:
-          // envSnap (~2.5 ms Kick 505 beater / ~5 ms stick crack), envShell (~55 ms drumhead/bell), envTail (wire/bronze wash)
-          var envSnap = 16384, envShell = 16384, envTail = 16384;
-          var snapMul = (kind === "kick" || kind === "kick_r") ? 16180 : 16325;
-          var shellMul = kind === "kick" ? 16363 : (kind === "kick_r" ? 16356 : (kind === "ride" ? 16371 : ((kind === "snare" || kind === "ghost") ? 16352 : 16360)));
+          // 3-Stage Q14 + Q20 Long-Tail (CLASS-02) Envelopes:
+          // envSnap (~2.5 ms Kick 505 beater / ~5 ms stick crack), envShell (~40-60 ms drumhead/bell), envWire20 (148-380 ms Q20 snare wires)
+          var envSnap = 16384, envShell = 16384, envTail = 16384, envWire20 = 1048576;
+          var snapMul = (kind === "kick" || kind === "kick_r") ? 16180 : (sIdx === 3 ? 16295 : 16325);
+          var shellMul = kind === "kick" ? 16363 : (kind === "kick_r" ? 16356 : (kind === "ride" ? 16371 : ((kind === "snare" || kind === "ghost") ? snProf.shellMul : 16360)));
           var tailMul = kind === "crash" ? 16380
             : (kind === "ride" ? 16378
             : (kind === "hat_o" ? 16372
             : (kind === "hat_c" ? 16296
-            : ((kind === "snare" || kind === "tom_hi" || kind === "tom_mid" || kind === "tom_lo") ? 16368 : 16326))));
+            : ((kind === "tom_hi" || kind === "tom_mid" || kind === "tom_lo") ? 16368 : 16326))));
+          var svfCut = (kind === "snare" || kind === "ghost") ? snProf.svfCut : 340;
 
           // Stereo headphone staging: Hats right-leaning, Ride left-leaning, 3 Toms L -> C -> R, Twin-Pedal Kick_R subtle right offset!
           var panL = (kind === "hat_c" || kind === "hat_o") ? 820
@@ -3672,15 +3765,16 @@
             var airQ10 = Math.max(-1024, Math.min(1024, hpQ10 - prevHp));
             prevHp = hpQ10;
 
-            // 2-pole integer SVF bandpass (~2600 Hz) for focused snare-wire snap + warm ~700 Hz felt-beater low-pass
+            // 2-pole integer SVF bandpass (~2150..2850 Hz) for focused snare-wire snap + warm ~700 Hz felt-beater low-pass
             var highSvf = whiteQ10 - lpState - ((380 * bpState) >> 10);
-            bpState = Math.max(-1536, Math.min(1536, bpState + ((340 * highSvf) >> 10)));
-            lpState = Math.max(-1536, Math.min(1536, lpState + ((340 * bpState) >> 10)));
+            bpState = Math.max(-1536, Math.min(1536, bpState + ((svfCut * highSvf) >> 10)));
+            lpState = Math.max(-1536, Math.min(1536, lpState + ((svfCut * bpState) >> 10)));
             beaterLp = beaterLp + ((110 * (lpState - beaterLp)) >> 10);
 
             var eSnap10 = envSnap >> 4;
             var eShell10 = envShell >> 4;
             var eTail10 = envTail >> 4;
+            var eWire10 = envWire20 >> 10;
             var endFade = Math.min(1024, Math.trunc(((nSamples - i) * 1024) / 192));
             var sigL10 = 0, sigR10 = 0;
 
@@ -3700,34 +3794,67 @@
               sigL10 = Math.trunc((rawKick * 1024) / (1024 + Math.max(0, Math.abs(rawKick) - 800)));
               sigR10 = sigL10;
             } else if (kind === "snare" || kind === "ghost") {
-              // 2. Snare 505 (Harvested Rimshot + Stereo 20-Strand Bottom-Wire Air): 182/328 Hz head + 534 Hz brass/maple hoop rimshot + L/R wire sheen
-              var sAtk10 = i < 12 ? Math.trunc((i * 1024) / 12) : 1024;
-              var sHz = 182 + ((56 * eSnap10) >> 10);
+              // 2. 4-Profile Genre Snare Engine (0: Seattle Live Wood 455287, 1: Crisp Maple/Brass 455289, 2: Vintage TR-707 PCM 241412, 3: Piccolo Funk 107465)
+              var atkSmp = sIdx === 3 ? 8 : (sIdx === 2 ? 6 : 12);
+              var sAtk10 = i < atkSmp ? Math.trunc((i * 1024) / atkSmp) : 1024;
+              var sHz = snProf.baseHz + ((snProf.snapHz * eSnap10) >> 10) + (sIdx === 0 ? ((14 * eShell10) >> 10) : 0);
               ph24 = (ph24 + Math.trunc((sHz * 16777216) / SAMPLE_RATE)) & 16777215;
-              ph2_24 = (ph2_24 + Math.trunc((328 * 16777216) / SAMPLE_RATE)) & 16777215;
-              ph3_24 = (ph3_24 + Math.trunc((534 * 16777216) / SAMPLE_RATE)) & 16777215;
-              var shell = (sin16384((ph24 >>> 10) & 16383) * 740 + sin16384((ph2_24 >>> 10) & 16383) * 260) >> 10;
-              var rimHoop = (sin16384((ph3_24 >>> 10) & 16383) * ((eSnap10 * 640 + eShell10 * 180) >> 10)) >> 10;
-              var shellHit = ((shell * eShell10) >> 10) + ((rimHoop * (kind === "ghost" ? 90 : 210)) >> 10);
-              var wireBodyL = kind === "ghost"
-                ? ((bpState * 720 + hpQ10 * 304) >> 10)
-                : ((bpState * 510 + hpQ10 * 290 + airQ10 * 224) >> 10);
-              var wireMod10 = 610 + ((Math.abs(shell) * 414) >> 10);
-              var wiresL = (((wireBodyL * wireMod10) >> 10) * eTail10) >> 10;
-              snareHaasRing[i & 15] = wiresL;
-              var wiresR = kind === "ghost"
-                ? wiresL
-                : (((snareHaasRing[(i - 11) & 15] * 860) >> 10) - ((airQ10 * eTail10) >> 12));
-              var stickCrack = (((bpState * 680 + airQ10 * 344) >> 10) * eSnap10) >> 10;
-              var wGain = kind === "ghost" ? 310 : 560;
-              var mixSL = (((shellHit * 650 + wiresL * wGain + stickCrack * 400) >> 10) * sAtk10) >> 10;
-              var mixSR = (((shellHit * 650 + wiresR * wGain + stickCrack * 390) >> 10) * sAtk10) >> 10;
+              ph2_24 = (ph2_24 + Math.trunc((snProf.besselHz * 16777216) / SAMPLE_RATE)) & 16777215;
+              ph3_24 = (ph3_24 + Math.trunc((snProf.rimHzA * 16777216) / SAMPLE_RATE)) & 16777215;
+              ph4_24 = (ph4_24 + Math.trunc((snProf.rimHzB * 16777216) / SAMPLE_RATE)) & 16777215;
+              var wFund = sIdx === 2 ? 620 : 730;
+              var wBess = sIdx === 2 ? 410 : 270;
+              var shell = (sin16384((ph24 >>> 10) & 16383) * wFund + sin16384((ph2_24 >>> 10) & 16383) * wBess) >> 10;
+              var rimEnv10 = (eSnap10 * (sIdx === 1 ? 690 : 580) + eShell10 * (sIdx === 2 ? 80 : 190)) >> 10;
+              var rimWave = sIdx === 2
+                ? sin16384((ph3_24 >>> 10) & 16383)
+                : ((sin16384((ph3_24 >>> 10) & 16383) * 580 + sin16384((ph4_24 >>> 10) & 16383) * 444) >> 10);
+              var rimHoop = (rimWave * rimEnv10) >> 10;
+              var effRimGain = kind === "ghost" ? Math.trunc(snProf.rimGain / 3) : snProf.rimGain;
+              var shellHit = ((shell * eShell10) >> 10) + ((rimHoop * effRimGain) >> 10);
+              var wireBodyL = 0;
+              if (snProf.monoPcm) {
+                // Vintage 24 kHz 12-bit PCM DAC stepped noise burst (TR-707 241412)
+                if ((i & 1) === 0) {
+                  pcmHoldNoise = ((bpState * 390 + hpQ10 * 370 + airQ10 * 264) >> 10) & -16;
+                }
+                wireBodyL = pcmHoldNoise;
+              } else if (kind === "ghost") {
+                wireBodyL = (bpState * 720 + hpQ10 * 304) >> 10;
+              } else if (sIdx === 0) {
+                wireBodyL = (bpState * 540 + hpQ10 * 300 + airQ10 * 184) >> 10;
+              } else {
+                wireBodyL = (bpState * 490 + hpQ10 * 280 + airQ10 * 254) >> 10;
+              }
+              var wireMod10 = snProf.monoPcm ? 920 : (600 + ((Math.abs(shell) * 424) >> 10));
+              var wiresL = (((wireBodyL * wireMod10) >> 10) * eWire10) >> 10;
+              snareHaasRing[i & 31] = wiresL;
+              var wiresR = wiresL;
+              if (!snProf.monoPcm && kind !== "ghost") {
+                if (sIdx === 0) {
+                  // Live Wood Room Stereo Early Reflections (13-sample & 29-sample prime offsets from 455287)
+                  var rTapA = snareHaasRing[(i - 13) & 31];
+                  var rTapB = snareHaasRing[(i - 29) & 31];
+                  wiresR = ((rTapA * 680 + rTapB * 240) >> 10) - ((airQ10 * eWire10) >> 12);
+                } else {
+                  wiresR = ((snareHaasRing[(i - 11) & 31] * 860) >> 10) - ((airQ10 * eWire10) >> 12);
+                }
+              }
+              var stickCrack = (((bpState * 660 + airQ10 * 364) >> 10) * eSnap10) >> 10;
+              var wGain = kind === "ghost" ? 310 : snProf.wireGain;
+              var shWeight = sIdx === 2 ? 730 : 655;
+              var ckWeight = sIdx === 1 ? 430 : 395;
+              var mixSL = (((shellHit * shWeight + wiresL * wGain + stickCrack * ckWeight) >> 10) * sAtk10) >> 10;
+              var mixSR = snProf.monoPcm
+                ? mixSL
+                : ((((shellHit * shWeight + wiresR * wGain + stickCrack * (ckWeight - 10)) >> 10) * sAtk10) >> 10);
               if (kind === "ghost") {
                 mixSL = (mixSL * 460) >> 10;
                 mixSR = (mixSR * 460) >> 10;
               }
-              sigL10 = Math.trunc((mixSL * 1380) / (1024 + (Math.abs(mixSL) >> 1)));
-              sigR10 = Math.trunc((mixSR * 1380) / (1024 + (Math.abs(mixSR) >> 1)));
+              var snDrive = sIdx === 2 ? 1440 : 1380;
+              sigL10 = Math.trunc((mixSL * snDrive) / (1024 + (Math.abs(mixSL) >> 1)));
+              sigR10 = Math.trunc((mixSR * snDrive) / (1024 + (Math.abs(mixSR) >> 1)));
             } else if (kind === "hat_c" || kind === "hat_o" || kind === "ride") {
               // Acoustic 14in New Beat Hi-Hat Pair (>3850 Hz 2-pole HP, 0% snare 2.6 kHz SVF honk, 0 Haas comb notch on short ticks) + 7:4 Ride!
               var isHat = (kind === "hat_c" || kind === "hat_o");
@@ -3842,6 +3969,10 @@
             envShell = (envShell * shellMul) >> 14;
             var curTailMul = kind === "hat_c" ? (16374 - Math.min(86, Math.trunc(i / 14))) : tailMul;
             envTail = (envTail * curTailMul) >> 14;
+            if (envWire20 > 0) {
+              var wireTauNow = kind === "ghost" ? Math.max(720, Math.trunc(snProf.wireTau / 2)) : snProf.wireTau;
+              envWire20 = Math.max(0, envWire20 - Math.max(1, Math.trunc(envWire20 / wireTauNow)));
+            }
           }
           return { pcmL: pcmL, pcmR: pcmR, peak: peak };
         }
@@ -4194,6 +4325,8 @@
           stepWaveguideIntoL01: stepWaveguideIntoL01,
           stepWaveguideCycleL01: stepWaveguideCycleL01,
           renderVoicesInt24: renderVoicesInt24,
+          SNARE_PROFILES_4: SNARE_PROFILES_4,
+          resolveGenreSnareStyle: resolveGenreSnareStyle,
           synthDrumVoiceInt24: synthDrumVoiceInt24,
           buildRhombicClave: buildRhombicClave,
           synthClaveStepInt24: synthClaveStepInt24,
@@ -4260,6 +4393,17 @@
                 if (hatZc < 260) return false;
               }
             }
+            // Verify all 4 harvested genre snare profiles (0: Seattle Wood, 1: Crisp Maple/Brass, 2: TR-707 Mono PCM, 3: Piccolo Funk)
+            var snLens = [];
+            for (var spI = 0; spI < 4; spI++) {
+              var snOut = synthDrumVoiceInt24("snare", 8600, undefined, spI);
+              if (!snOut.pcmL.length || snOut.pcmL[0] !== 0 || snOut.pcmR[0] !== 0 || snOut.peak <= 1500000 || snOut.peak >= INT24_MAX) return false;
+              snLens.push(snOut.pcmL.length);
+              if (spI === 2 && snOut.pcmL[320] !== snOut.pcmR[320]) return false;
+              if (spI === 0 && snOut.pcmL[480] === snOut.pcmR[480]) return false;
+            }
+            if (!(snLens[0] > snLens[1] && snLens[1] > snLens[3] && snLens[3] > snLens[2])) return false;
+            if (resolveGenreSnareStyle("grunge_seattle", null, 118) !== 0 || resolveGenreSnareStyle("alt_indie90s", null, 126) !== 1 || resolveGenreSnareStyle("synth_outrun", null, 122) !== 2 || resolveGenreSnareStyle("modal_funk_jazz", null, 116) !== 3) return false;
             // Verify piano_grand, ep_rhodes, dqf_dist (all 3 pickups), 4-string bass_svt and wah voices within int24 bounds
             for (var pmChk = 0; pmChk <= 2; pmChk++) {
               var pkTbl = createPickupWaveguide256(0, pmChk);
@@ -8132,6 +8276,9 @@
           var cymbalCode = (typeof o.cymbalCode === "number" && o.cymbalCode >= 12288 && o.cymbalCode < 16384)
             ? Math.trunc(o.cymbalCode)
             : 12969;
+          var activeSnareStyle = (typeof o.snareStyle === "number" && o.snareStyle >= 0 && o.snareStyle <= 3)
+            ? Math.trunc(o.snareStyle)
+            : mOps.resolveGenreSnareStyle(plan.genreId, genreCfg, plan.bpm);
           var effGravityCode16 = (typeof o.gravityCode16 === "number" && o.gravityCode16 >= 0 && o.gravityCode16 <= 65535)
             ? Math.trunc(o.gravityCode16)
             : Math.trunc(plan.gravityCode16 || 0);
@@ -8217,9 +8364,11 @@
           }
 
           function getCachedDrum(kind) {
-            var dKey = (kind === "crash" || kind === "crash_accent") ? (kind + ":" + cymbalCode) : kind;
+            var dKey = (kind === "crash" || kind === "crash_accent")
+              ? (kind + ":" + cymbalCode)
+              : ((kind === "snare" || kind === "ghost") ? (kind + ":sn" + activeSnareStyle) : kind);
             if (!drumCache[dKey]) {
-              drumCache[dKey] = mOps.synthDrumVoiceInt24(kind, 8600, cymbalCode);
+              drumCache[dKey] = mOps.synthDrumVoiceInt24(kind, 8600, cymbalCode, activeSnareStyle);
             }
             return drumCache[dKey];
           }

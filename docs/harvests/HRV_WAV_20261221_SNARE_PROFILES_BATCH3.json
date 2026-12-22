@@ -1,0 +1,96 @@
+{
+  "schema": "DQF-HARVEST-V1",
+  "packetId": "HRV-WAV-20261221-SNARES3",
+  "generatedAt": "2026-12-21T22:59:00-05:00",
+  "timezone": "America/Detroit",
+  "domain": "MUSIC_GENRE_ERA",
+  "rule9Policy": "CANDIDATE_SUGGESTION_VET_BEFORE_MERGE",
+  "sources": [
+    {
+      "id": "SMP-SNARE-455287",
+      "title": "Handoff Reference Acoustic Snare Drum 455287 (soundreality-snare-drum-acoustic-sample-455287.mp3)",
+      "url": "https://drive.google.com/drive/folders/11ykr1Nb2A1zSutD-EjCH5YtmIuEtzn_M",
+      "accessedAt": "2026-12-21"
+    },
+    {
+      "id": "SMP-SNARE-455289",
+      "title": "Handoff Reference Acoustic Maple/Brass Snare Drum 3 (soundreality-snare-drum-acoustic-sample-3-455289.mp3)",
+      "url": "https://drive.google.com/drive/folders/11ykr1Nb2A1zSutD-EjCH5YtmIuEtzn_M",
+      "accessedAt": "2026-12-21"
+    },
+    {
+      "id": "SMP-SNARE-TR707-241412",
+      "title": "Handoff Reference Vintage TR-707 PCM Snare Drum (11325622-tr707-snare-drum-241412.mp3)",
+      "url": "https://drive.google.com/drive/folders/11ykr1Nb2A1zSutD-EjCH5YtmIuEtzn_M",
+      "accessedAt": "2026-12-21"
+    }
+  ],
+  "entries": [
+    {
+      "genreId": "harvested_seattle_arena_live_wood_snare_455287",
+      "displayName": "Seattle & Arena Deep Live Wood Snare (172-222 Hz Batter + 19:12 Bessel + Q20 380 ms Stereo Room Tail)",
+      "tempoBpm": { "min": 78, "nominal": 118, "max": 164, "meterPulses": 8, "swingBps": 5000 },
+      "harmonicProfile": {
+        "tonicHzTenths": [1720, 2220, 3480],
+        "preferredMode": "natural_minor_aeolian",
+        "jiScaleRatios": [[1, 1], [19, 12], [7, 3], [3, 1]]
+      },
+      "instrumentationAndTone": {
+        "drums": {
+          "snareProfileId": 0,
+          "snareKey": "seattle_arena_live",
+          "topShellModesHz": [222, 348, 518, 658],
+          "decay37Ms": 60,
+          "decay10Ms": 210,
+          "durMs": 380,
+          "stereoWidthBps": 1158
+        },
+        "measuredBandProfileBps": { "subBps": 2785, "bodyBps": 3416, "biteBps": 2415, "fizzBps": 1382 }
+      }
+    },
+    {
+      "genreId": "harvested_crisp_maple_brass_crack_snare_455289",
+      "displayName": "Crisp Maple & Brass Rimshot Studio Snare (226 Hz Batter + 354 Hz Bessel + 542/658 Hz Brass Hoop Crack)",
+      "tempoBpm": { "min": 92, "nominal": 126, "max": 184, "meterPulses": 8, "swingBps": 5000 },
+      "harmonicProfile": {
+        "tonicHzTenths": [2260, 3540, 5420],
+        "preferredMode": "major_pentatonic_indie_blues",
+        "jiScaleRatios": [[1, 1], [19, 12], [12, 5], [3, 1]]
+      },
+      "instrumentationAndTone": {
+        "drums": {
+          "snareProfileId": 1,
+          "snareKey": "crisp_maple_crack",
+          "topShellModesHz": [226, 354, 542, 658],
+          "decay37Ms": 50,
+          "decay10Ms": 110,
+          "durMs": 305,
+          "stereoWidthBps": 973
+        },
+        "measuredBandProfileBps": { "subBps": 3058, "bodyBps": 3410, "biteBps": 2142, "fizzBps": 1389 }
+      }
+    },
+    {
+      "genreId": "harvested_tr707_vintage_pcm_tight_snare_241412",
+      "displayName": "Vintage Roland TR-707 80s Tight PCM Snare (154/218 Hz 17:12 Pell Dual-Body + 24 kHz 12-Bit Mono Burst)",
+      "tempoBpm": { "min": 96, "nominal": 124, "max": 176, "meterPulses": 8, "swingBps": 5000 },
+      "harmonicProfile": {
+        "tonicHzTenths": [1540, 2180, 2820],
+        "preferredMode": "synthwave_aeolian_outrun",
+        "jiScaleRatios": [[1, 1], [17, 12], [11, 6]]
+      },
+      "instrumentationAndTone": {
+        "drums": {
+          "snareProfileId": 2,
+          "snareKey": "tr707_pcm_tight",
+          "topShellModesHz": [154, 218, 282],
+          "decay37Ms": 40,
+          "decay10Ms": 80,
+          "durMs": 148,
+          "stereoWidthBps": 0
+        },
+        "measuredBandProfileBps": { "subBps": 4429, "bodyBps": 2896, "biteBps": 1397, "fizzBps": 1276 }
+      }
+    }
+  ]
+}

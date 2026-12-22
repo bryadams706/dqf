@@ -13,6 +13,8 @@
     var brickOrder = [];
     var dataPacks = Object.create(null);
     var dataOrder = [];
+    var nativePacks = Object.create(null);
+    var packOrder = [];
     var apps = Object.create(null);
     var appOrder = [];
     var installers = [install_siso_bus];
@@ -517,6 +519,111 @@
       return dataPacks[id] ? dataPacks[id].value : undefined;
     }
 
+    // Deterministic Zero-Closure Chiral16 Manifest Tag for First-Party Sealed DQF Native Packages (Base _ + Interface |)
+    function computePackTag16(packId, requiresPacks, providesBricks) {
+      var reqs = Array.isArray(requiresPacks) ? requiresPacks.slice() : [];
+      var provs = Array.isArray(providesBricks) ? providesBricks.slice() : [];
+      var sig = "DQFPACK1|" + String(packId || "") + "|req:" + reqs.join(",") + "|out:" + provs.join(",");
+      var crc = 32897;
+      var r65537 = 0;
+      var r257 = 0;
+      for (var i = 0; i < sig.length; i++) {
+        var bv = sig.charCodeAt(i) & 255;
+        crc ^= (bv << 8);
+        for (var bit = 0; bit < 8; bit++) {
+          if ((crc & 32768) !== 0) crc = ((crc << 1) ^ 4129) & 65535;
+          else crc = (crc << 1) & 65535;
+        }
+        r65537 = (r65537 * 131 + bv) % 65537;
+        r257 = (r257 * 131 + bv) % 257;
+      }
+      var fk = ((r65537 & 65535) ^ ((r257 & 255) << 8)) & 65535;
+      return cleanZero((crc ^ fk) & 65535);
+    }
+
+    // First-Party Sealed DQF Native Package Gate: Base (_) + Explicit Interface (|) + Self-Documenting doc + Chiral16 tag16
+    function registerPack(spec) {
+      if (!spec || typeof spec.id !== "string" || !spec.id) {
+        throw new Error("DQF.registerPack requires a non-empty string 'id'.");
+      }
+      var normDoc = normalizeDoc(spec.doc);
+      if (!normDoc.summary || !normDoc.in || !normDoc.out) {
+        throw new Error("SISO Pack Doc Fault: '" + spec.id + "' must embed self-documenting doc { summary, in, out }.");
+      }
+      var reqPacks = Array.isArray(spec.requiresPacks) ? spec.requiresPacks.slice() : [];
+      for (var r = 0; r < reqPacks.length; r++) {
+        if (!nativePacks[reqPacks[r]]) {
+          throw new Error("SISO Pack Interface Fault: '" + spec.id + "' missing required upstream pack '" + reqPacks[r] + "'.");
+        }
+      }
+      if (typeof spec.install === "function") {
+        useInstaller(spec.install);
+      }
+      var provBricks = Array.isArray(spec.providesBricks) ? spec.providesBricks.slice() : [];
+      if (provBricks.length === 0) {
+        throw new Error("SISO Pack Interface Fault: '" + spec.id + "' must declare >= 1 exported brick in providesBricks.");
+      }
+      for (var p = 0; p < provBricks.length; p++) {
+        if (!bricks[provBricks[p]]) {
+          throw new Error("SISO Pack Interface Fault: '" + spec.id + "' did not mount declared brick '" + provBricks[p] + "'.");
+        }
+      }
+      var expectedTag16 = computePackTag16(spec.id, reqPacks, provBricks);
+      if (spec.tag16 !== undefined && ((spec.tag16 & 65535) !== expectedTag16)) {
+        throw new Error("SISO Pack Chiral16 Fault: '" + spec.id + "' expected tag16 " + expectedTag16 + ", got " + (spec.tag16 & 65535) + ".");
+      }
+      var rec = freezeShallow({
+        id: spec.id,
+        tag16: expectedTag16,
+        requiresPacks: freezeShallow(reqPacks),
+        providesBricks: freezeShallow(provBricks),
+        doc: normDoc
+      });
+      if (!nativePacks[spec.id]) packOrder.push(spec.id);
+      nativePacks[spec.id] = rec;
+      return rec;
+    }
+
+    function verifyPacks() {
+      var results = [];
+      var allOk = true;
+      for (var i = 0; i < packOrder.length; i++) {
+        var pid = packOrder[i];
+        var pk = nativePacks[pid];
+        var ok = true;
+        var errMsg = "";
+        if (!pk || !pk.doc || !pk.doc.summary || !pk.doc.in || !pk.doc.out) {
+          ok = false;
+          errMsg = "missing self-documenting doc";
+        }
+        if (ok) {
+          for (var r = 0; r < pk.requiresPacks.length; r++) {
+            if (!nativePacks[pk.requiresPacks[r]]) {
+              ok = false;
+              errMsg = "missing upstream pack " + pk.requiresPacks[r];
+              break;
+            }
+          }
+        }
+        if (ok) {
+          for (var b = 0; b < pk.providesBricks.length; b++) {
+            if (!bricks[pk.providesBricks[b]]) {
+              ok = false;
+              errMsg = "unmounted brick " + pk.providesBricks[b];
+              break;
+            }
+          }
+        }
+        if (ok && pk.tag16 !== computePackTag16(pk.id, pk.requiresPacks, pk.providesBricks)) {
+          ok = false;
+          errMsg = "Chiral16 tag16 drift";
+        }
+        if (!ok) allOk = false;
+        results.push({ id: pid, ok: ok, tag16: pk ? pk.tag16 : 0, error: errMsg });
+      }
+      return { allOk: allOk, count: results.length, results: results };
+    }
+
     // _ / # / @ Datum-Grounded Application Shell Registry & Deck Mounter
     function registerApp(spec) {
       if (!spec || typeof spec.id !== "string" || !spec.id) {
@@ -661,6 +768,17 @@
           packB: dp.packB
         });
       }
+      if (nativePacks[id]) {
+        var np = nativePacks[id];
+        return freezeShallow({
+          id: id,
+          type: "pack",
+          tag16: np.tag16,
+          requiresPacks: np.requiresPacks,
+          providesBricks: np.providesBricks,
+          doc: np.doc
+        });
+      }
       return null;
     }
 
@@ -668,16 +786,19 @@
       var bList = [];
       var aList = [];
       var dList = [];
+      var pList = [];
       for (var i = 0; i < brickOrder.length; i++) bList.push(describe(brickOrder[i]));
       for (var j = 0; j < appOrder.length; j++) aList.push(describe(appOrder[j]));
       for (var k = 0; k < dataOrder.length; k++) dList.push(describe(dataOrder[k]));
-      return { bricks: bList, apps: aList, data: dList };
+      for (var m = 0; m < packOrder.length; m++) pList.push(describe(packOrder[m]));
+      return { bricks: bList, apps: aList, data: dList, packs: pList };
     }
 
     function exportAgentBrief(optAppId) {
       var targetId = optAppId || (DQF.activeApp ? DQF.activeApp.id : (appOrder.length > 0 ? appOrder[0] : ""));
       var appMeta = targetId && apps[targetId] ? describe(targetId) : null;
       var vRes = verifyAll();
+      var pRes = verifyPacks();
       var cat = catalog();
       return {
         schema: "DQF-AGENT-BRIEF-V1",
@@ -686,6 +807,8 @@
           ContinuousMath: 0,
           FloatLiteral: 0,
           ExternalDeps: 0,
+          ThirdPartyDeps: 0,
+          NativePacksSealed: pRes.allOk ? 1 : 0,
           Closures: 0,
           SISOSeams: 0
         },
@@ -696,9 +819,11 @@
           maxSafeInt: 9007199254740991
         },
         activeApp: appMeta,
-        verifyAllOk: vRes.allOk ? 1 : 0,
+        verifyAllOk: (vRes.allOk && pRes.allOk) ? 1 : 0,
         verifiedBrickCount: vRes.count,
-        bricks: cat.bricks
+        verifiedPackCount: pRes.count,
+        bricks: cat.bricks,
+        packs: cat.packs
       };
     }
 
@@ -706,6 +831,8 @@
     DQF.brickOrder = brickOrder;
     DQF.data = dataPacks;
     DQF.dataOrder = dataOrder;
+    DQF.packs = nativePacks;
+    DQF.packOrder = packOrder;
     DQF.apps = apps;
     DQF.appOrder = appOrder;
     DQF.activeApp = DQF.activeApp || null;
@@ -726,6 +853,9 @@
     DQF.exportAgentBrief = exportAgentBrief;
     DQF.registerData = registerData;
     DQF.getData = getData;
+    DQF.computePackTag16 = computePackTag16;
+    DQF.registerPack = registerPack;
+    DQF.verifyPacks = verifyPacks;
     DQF.registerApp = registerApp;
     DQF.mountApp = mountApp;
     DQF.use = useInstaller;

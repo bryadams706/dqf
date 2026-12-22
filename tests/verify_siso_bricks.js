@@ -204,6 +204,57 @@ assert(regApp.state.a === 17 && regApp.verify().allOk, "registerApp init/verify 
 regApp.resetDatum();
 assert(regApp.state.a === 0 && regApp.state.b === 0, "registerApp resetDatum() #@(0,0) ground reset failed");
 
+// Verify First-Party Sealed DQF Native Package Gate (DQF.registerPack / Base _ + Interface | + Chiral16 + doc)
+const pCoreTag = DFull.computePackTag16("dqf.pack.core_alu", [], ["z2.p0_quadrature", "dqf.prng_weyl"]);
+const regPackCore = DFull.registerPack({
+  id: "dqf.pack.core_alu",
+  tag16: pCoreTag,
+  requiresPacks: [],
+  providesBricks: ["z2.p0_quadrature", "dqf.prng_weyl"],
+  doc: {
+    summary: "Core Z[sqrt(2)] quadrature ALU and Weyl PRNG SISO Native Pack.",
+    in: "[a, b] integer pairs and 32-bit Weyl seeds",
+    out: "Frozen z2.p0_quadrature and dqf.prng_weyl brick interfaces",
+    specRef: "PROC-08"
+  }
+});
+const pDownTag = DFull.computePackTag16("dqf.pack.l02_layer", ["dqf.pack.core_alu"], ["dqf.l02_tape"]);
+const regPackDown = DFull.registerPack({
+  id: "dqf.pack.l02_layer",
+  tag16: pDownTag,
+  requiresPacks: ["dqf.pack.core_alu"],
+  providesBricks: ["dqf.l02_tape"],
+  doc: {
+    summary: "L02 Syracuse contraction/expansion Native Pack atop core_alu.",
+    in: "[a, b] integer pairs",
+    out: "Bijective L02 opcode tape port",
+    specRef: "PROC-08"
+  }
+});
+assert(regPackCore.tag16 === pCoreTag && regPackDown.tag16 === pDownTag && DFull.verifyPacks().allOk, "DQF.registerPack valid chain failed");
+assert(DFull.describe("dqf.pack.l02_layer").type === "pack", "DQF.describe(packId) failed");
+let caughtBadPack = 0;
+try {
+  DFull.registerPack({ id: "dqf.pack.no_doc", providesBricks: ["z2.p0_quadrature"], doc: {} });
+} catch (_) { caughtBadPack++; }
+try {
+  DFull.registerPack({
+    id: "dqf.pack.bad_tag",
+    tag16: (pCoreTag ^ 1) & 65535,
+    providesBricks: ["z2.p0_quadrature"],
+    doc: { summary: "Mismatch tag test pack.", in: "in", out: "out" }
+  });
+} catch (_) { caughtBadPack++; }
+try {
+  DFull.registerPack({
+    id: "dqf.pack.missing_dep",
+    requiresPacks: ["dqf.pack.nonexistent"],
+    providesBricks: ["z2.p0_quadrature"],
+    doc: { summary: "Missing upstream pack test.", in: "in", out: "out" }
+  });
+} catch (_) { caughtBadPack++; }
+assert(caughtBadPack === 3, "DQF.registerPack failed to reject undocumented, unsealed, or missing-dependency packs");
+
 // Verify self-contained brick & app pinouts via DQF.describe() & DQF.catalog() (0 undocumented bricks allowed)
 const liveCat = DFull.catalog();
 assert(liveCat.bricks.length >= 30 && liveCat.apps.length >= 1, "DQF.catalog() count mismatch");
