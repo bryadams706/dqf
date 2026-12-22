@@ -40,7 +40,7 @@ PRIVATE_ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEV_ROOT = PRIVATE_ROOT.parent
 
 PUBLIC_BLOCKED_TOP = {"patent", "archive", "research_private", ".cache", ".git", "node_modules"}
-PUBLIC_MIRROR_DIRS = ("src", "rtl", "tools", "tests", "docs", "lexicons")
+PUBLIC_MIRROR_DIRS = ("src", "rtl", "tools", "tests", "docs", "lexicons", ".agents")
 PUBLIC_MIRROR_FILES = (
     "index.html",
     "README.md",
@@ -188,6 +188,16 @@ def sync_all_boundaries(dry_run: bool = False) -> List[str]:
                 continue
             if copy_if_different(PRIVATE_ROOT / rel_p, pub_root / rel_p, dry_run):
                 copied.append(f"dqf-public/{rel_p.as_posix()}")
+
+    res_root = DEV_ROOT / "dqf-research"
+    agents_src = PRIVATE_ROOT / ".agents"
+    if res_root.is_dir() and (res_root / ".git").exists() and agents_src.is_dir():
+        for src_file in sorted(agents_src.rglob("*")):
+            if not src_file.is_file() or "__pycache__" in src_file.parts:
+                continue
+            rel_ag = src_file.relative_to(PRIVATE_ROOT)
+            if copy_if_different(src_file, res_root / rel_ag, dry_run):
+                copied.append(f"dqf-research/{rel_ag.as_posix()}")
 
     res_web = DEV_ROOT / "dqf-research" / "web"
     labs_web = DEV_ROOT / "dqf-labs" / "web"

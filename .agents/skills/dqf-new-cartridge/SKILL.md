@@ -1,0 +1,48 @@
+---
+name: dqf-new-cartridge
+description: >-
+  Scaffold or extract a reusable 5-pillar DQF SISO brick (src/*.js), a Chiral16-sealed first-party Native Pack (packs/*.pack.js), or a 4-channel studio / PG1 3-zone page layout. Use whenever adding a new src/*.js module, allocating a disjoint 12..16-bit XX1 patch code, or wiring a brick into the 11-file build/test/SDK pipeline.
+---
+
+# 5-Pillar SISO Cartridge, Native Pack & 11-File Pipeline Registration (`PROC-02` / `PROC-08`)
+
+Follow this checklist whenever creating or extracting a new `src/<domain>.js` SISO brick so zero loader lists, `Chiral16` bit windows, or `UI Playground` socket fixtures drift.
+
+## 1. Disjoint Integer Descriptor Address Map (`ARC-03`)
+
+Assign new 12-bit (`4,096`-state) or 13-bit descriptors to the next free disjoint window, or use a dedicated `0..65535` 16-bit codec with a unique 3-char `XX1` prefix and distinct `CRC16` final XOR mask:
+
+| Prefix & Brick ID | Bit Width & Integer Window | States | Purpose |
+| :--- | :--- | :--- | :--- |
+| `DX1` (`dqf.distortion_cartridge`) | 13-bit: `4096..8191` | `3,072` | Preamp topology, drive, mid, 4x12 cab, sag |
+| `FX1` (`dqf.fx_rack`) | 12-bit: `8192..12287` | `2,048` | Chorus, damped delay, Haas, 256-smp limiter |
+| `CY1` (`dqf.cymbal_cartridge`) | 12-bit: `12288..16383` | `4,096` | 12-mode Chladni B20 bronze crash & roll |
+| `PX1` (`dqf.song_producer`) | 12-bit: `16384..20479` | `4,096` | Multi-pass `Phi_s <-> Psi_d` producer & QA |
+| `AX1` (`dqf.guitar_arranger`) | 12-bit: `20480..24575` | `4,096` | Let-ring verse arps, 8-bar risers, 8 fills |
+| `BX1` (`dqf.gravity_baseline`) | 12-bit: `24576..28671` | `4,096` | 10-dim generators, kick triplets, shimmer |
+| `PG1` (`dqf.page_cartridge`) | 12-bit: `28672..32767` | `4,096` | 3-zone use-case UI layout ranker & auditor |
+| **Next Free 12-Bit Window** | **12-bit: `32768..36863`** | **`4,096`** | **Available for next 12-bit cartridge** |
+| `GX1` / `CX1` / `SX1` | 16-bit: `0..65535` | `65,536` | Dual-well gravity / 4-chord Roman / StyleRig |
+
+Every `decode*` function **must** return `code: w` (`CLASS-17`) and heal all `32/32` MSB-first bit flips (`buf[bit >>> 3] ^= (1 << (7 - (bit & 7)))`).
+
+## 2. Exact 11-File Pipeline Registration Checklist for New `src/<name>.js` Files
+
+Place the new `<name>.js` in topological order (immediately after its upstream `requires` files) across all 11 locations:
+
+1. `src/apps/dqf_core_bundle.template.js` (`/* @dqf-import src/<name>.js */`)
+2. `tests/verify_siso_bricks.js` (`require`, `D53` if 53-bit-compatible, and `DFull`)
+3. `tools/probe_brick.js` (`BRICK_TO_FILE`, `FILE_DEPS`, and `ALL_CORE_FILES`)
+4. `tools/dqf_build_gate.js` (`lookTargets` if music-related, `CORE_ORDER_NO_ZINT`, and `CORE_ORDER_FULL`)
+5. `tools/diagnose_fault.js` (`CORE_FILES`)
+6. `tools/inspect_siso_catalog.js` (`CORE_BRICK_FILES`)
+7. `tools/preflight_context.js` (`CORE_BRICK_FILES`)
+8. `tools/build_mobile_sdk.py` (`query_live_l02_music_cheatsheet` / `studio_specs` if music-related)
+9. `../dqf-research/web_vault/templates/dqf_deck.template.html` (`/* @dqf-import src/<name>.js */`)
+10. Target app template(s) in `../dqf-research/web_vault/templates/<app>.template.html` + `ui_playground.template.html`
+11. `../dqf-research/apps/ui_playground/controller.js` (`SOCKET_SAMPLES["<brick.id>"]` deterministic JSON fixture)
+
+## 3. UI & `PG1` Page Zone Guards (`CLASS-05`, `CLASS-06`, `UI-03`)
+
+- Keep Zone 1 (`1-cockpit`) dedicated to primary transport, top everyday selectors, and live visual feedback; house raw `XX1` patch hex `<input>` fields inside Zone 3 `<details>` drawers or modals so `dqf.page_cartridge.ops.auditPageZones` passes.
+- Every `<button>` requires `type="button"` and a bound listener; never place native `title="..."` on `[data-doc]` elements (`CLASS-05`); assign unique `data-pin` integers (`NO_DUPLICATE_DATA_PIN`).
