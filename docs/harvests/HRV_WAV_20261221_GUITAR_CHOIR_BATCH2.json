@@ -1,0 +1,94 @@
+{
+  "schema": "DQF-HARVEST-V1",
+  "packetId": "HRV-WAV-20261221-BATCH2-STRUM-CHOIR",
+  "generatedAt": "2026-12-21T21:12:00-05:00",
+  "timezone": "America/Detroit",
+  "domain": "MUSIC_GENRE_ERA",
+  "rule9Policy": "CANDIDATE_SUGGESTION_VET_BEFORE_MERGE",
+  "sources": [
+    {
+      "id": "SMP-BATCH2-STRUM-CHUCK",
+      "title": "Handoff Batch-2 Guitar Strum, Fret-Chuck & Acoustic Clips (guitar-f-strum-508252, acoustic-intro-163329, minute2-35326, guitarsoundcheck-17433, winmutedguitar-39644)",
+      "url": "https://drive.google.com/drive/folders/11ykr1Nb2A1zSutD-EjCH5YtmIuEtzn_M",
+      "accessedAt": "2026-12-21"
+    },
+    {
+      "id": "SMP-BATCH2-CHOIR-PINCH-INDIE",
+      "title": "Handoff Batch-2 Vocal Formant Choir, Metal Pinch-Harmonic & Indie Sparkle Clips (vocal-chords-morphagene-26171, iron-in-the-rain-2-574111, indie-loop-456145, soft-indie-456142)",
+      "url": "https://drive.google.com/drive/folders/11ykr1Nb2A1zSutD-EjCH5YtmIuEtzn_M",
+      "accessedAt": "2026-12-21"
+    }
+  ],
+  "entries": [
+    {
+      "genreId": "harvested_raked_guitar_strum_and_fret_chuck",
+      "displayName": "6-String Directional Down/Up Strum Rake + Fret-Hand Dead-String Chuck (508252 / 163329 / 35326 / 17433)",
+      "tempoBpm": { "min": 84, "nominal": 118, "max": 164, "meterPulses": 8, "swingBps": 5000 },
+      "harmonicProfile": {
+        "tonicHzTenths": [1100, 1468, 1746],
+        "preferredMode": "acoustic_and_crunch_open_chord_rake",
+        "jiScaleRatios": [[1, 1], [9, 8], [5, 4], [4, 3], [3, 2], [5, 3], [15, 8]]
+      },
+      "instrumentationAndTone": {
+        "leadGuitar": {
+          "strumStepSamplesClean": 560,
+          "strumStepSamplesDrive": 340,
+          "fretChuckDurationMs": 54,
+          "dx1PatchHex": "DX11F48470F",
+          "soundcheckDx1Hex": "DX11E48743E"
+        },
+        "fxBus": {
+          "fx1PatchHex": "FX1233698AE",
+          "stereoWidthBps": 3162
+        },
+        "measuredAcousticBandBps": { "subBps": 3065, "bodyBps": 3519, "biteBps": 2258, "fizzBps": 1156 }
+      }
+    },
+    {
+      "genreId": "harvested_satb_vocal_formant_choir_26171",
+      "displayName": "SATB Rosenberg Glottal + 3-SVF Vowel Formant Choir Pad (Haaa -> Oooo Morph, 26171)",
+      "tempoBpm": { "min": 64, "nominal": 96, "max": 144, "meterPulses": 8, "swingBps": 5000 },
+      "harmonicProfile": {
+        "tonicHzTenths": [1308, 1468, 1960],
+        "preferredMode": "satb_formant_choir_swell",
+        "jiScaleRatios": [[1, 1], [9, 8], [6, 5], [4, 3], [3, 2], [8, 5], [2, 1]]
+      },
+      "instrumentationAndTone": {
+        "choirPad": {
+          "waveMode": "vocal_choir",
+          "studioRig": "choir_lead",
+          "gmProgram": 52,
+          "formantMorphHz": [[730, 1140, 2600], [450, 840, 2350]],
+          "dx1PatchHex": "DX11E88AD72"
+        },
+        "fxBus": {
+          "fx1PatchHex": "FX1233698AE",
+          "stereoWidthBps": 3510
+        },
+        "measuredChoirBandBps": { "subBps": 2732, "bodyBps": 3511, "biteBps": 2549, "fizzBps": 1206 }
+      }
+    },
+    {
+      "genreId": "harvested_metalcore_pinch_harmonic_574111",
+      "displayName": "Gated Drop-Chug Breakdown + Artificial 3:1 / 4:1 Pinch-Harmonic Squeal (574111)",
+      "tempoBpm": { "min": 112, "nominal": 140, "max": 184, "meterPulses": 8, "swingBps": 5000 },
+      "harmonicProfile": {
+        "tonicHzTenths": [734, 824, 1100],
+        "preferredMode": "drop_tuned_pinch_squeal",
+        "jiScaleRatios": [[1, 1], [16, 15], [6, 5], [4, 3], [3, 2], [8, 5], [9, 5]]
+      },
+      "instrumentationAndTone": {
+        "leadGuitar": {
+          "articulation": "artificial_pinch_harmonic_h3_h4",
+          "vibratoCents": 30,
+          "dx1PatchHex": "DX11E083CFA"
+        },
+        "fxBus": {
+          "fx1PatchHex": "FX12335A8CD",
+          "stereoWidthBps": 2168
+        },
+        "measuredMetalBandBps": { "subBps": 5290, "bodyBps": 2016, "biteBps": 1255, "fizzBps": 1436 }
+      }
+    }
+  ]
+}

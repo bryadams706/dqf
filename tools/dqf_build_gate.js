@@ -845,7 +845,7 @@ function runGate3And4HeadlessFuzz() {
   }
   const hiDist = Dist.encodeDist13({ topology: 4, driveIdx: 7, midFocus: 2, cabBody: 3, sustainComp: 3 });
   const waveModes16 = [
-    "s20", "piano_grand", "ep_rhodes", "dqf_dist", "fuzz", "wall_fuzz",
+    "s20", "piano_grand", "ep_rhodes", "vocal_choir", "dqf_dist", "fuzz", "wall_fuzz",
     "wah", "palm", "bass_svt", "chorus", "tube", "pulse25",
     "detune_saw", "fir8", "saw", "sine"
   ];

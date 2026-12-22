@@ -2677,6 +2677,60 @@
           return tbl;
         }
 
+        // Rosenberg Glottal Vocal-Fold Pulse Table (vocal-chords-morphagene-reel-26171): warm -12 dB/oct H1..H8 human choir excitation
+        function createVocalGlottal256() {
+          var tbl = new Int32Array(256);
+          var rawBuf = new Int32Array(256);
+          var sumDC = 0;
+          for (var m = 0; m < 256; m++) {
+            var p = m * 64;
+            var sig = Math.trunc((
+              sin16384(p) * 520 +
+              sin16384((p * 2) & 16383) * 390 +
+              sin16384((p * 3) & 16383) * 270 +
+              sin16384((p * 4) & 16383) * 185 +
+              sin16384((p * 5) & 16383) * 128 +
+              sin16384((p * 6) & 16383) * 86 +
+              sin16384((p * 7) & 16383) * 56 +
+              sin16384((p * 8) & 16383) * 36
+            ) / 1280);
+            rawBuf[m] = sig;
+            sumDC += sig;
+          }
+          var meanDC = Math.trunc(sumDC / 256);
+          for (var k = 0; k < 256; k++) {
+            tbl[k] = Math.max(-1024, Math.min(1024, rawBuf[k] - meanDC));
+          }
+          return tbl;
+        }
+
+        // Right-Thumb Artificial Pinch-Harmonic Waveguide (iron-in-the-rain-2-574111 0:14): suppresses H1 fundamental, screams on H3/H4/H5!
+        function createPinchHarmonicWaveguide256(voiceIdx) {
+          var tbl = new Int32Array(256);
+          var rawBuf = new Int32Array(256);
+          var sumDC = 0;
+          for (var m = 0; m < 256; m++) {
+            var p = m * 64;
+            var sig = Math.trunc((
+              sin16384(p) * 72 +
+              sin16384((p * 2) & 16383) * 210 +
+              sin16384((p * 3) & 16383) * 580 +
+              sin16384((p * 4) & 16383) * 440 +
+              sin16384((p * 5) & 16383) * 250 +
+              sin16384((p * 6) & 16383) * 130
+            ) / 1180);
+            var jit = Math.trunc((prngOps.weyl2378(311 + voiceIdx * 59, m) - 1189) / 28);
+            var w = sig + jit;
+            rawBuf[m] = w;
+            sumDC += w;
+          }
+          var meanDC = Math.trunc(sumDC / 256);
+          for (var k = 0; k < 256; k++) {
+            tbl[k] = Math.max(-1024, Math.min(1024, rawBuf[k] - meanDC));
+          }
+          return tbl;
+        }
+
         function resolveAutoPickupMode(distCfg, waveMode) {
           if (distCfg) {
             if (distCfg.topology === 1 || distCfg.topology === 2 || distCfg.topology === 3) return 1; // Strat Neck L/4
@@ -2696,7 +2750,9 @@
           var artic = optArtic || {};
           var isPiano = (mode === "piano_grand");
           var isRhodes = (mode === "ep_rhodes");
+          var isChoir = (mode === "vocal_choir");
           var isCart = (mode === "dqf_dist");
+          var isPinch = Boolean(isCart && artic.pinchHarmonic);
           var distCfg = isCart ? distOps.decodeDist13(artic.distCode || distOps.encodeDist13(distOps.DISTORTION_PRESETS_6[0])) : null;
           var distRig = isCart ? distOps.createRigState() : null;
           var cartPickup = (artic.pickupMode !== undefined && artic.pickupMode >= 0)
@@ -2707,11 +2763,15 @@
           var slideSamples = slideFromT > 0
             ? Math.min(Math.trunc((nSamples * (isObliqueBend ? 3 : 1)) / (isObliqueBend ? 5 : 3)), Math.trunc((SAMPLE_RATE * (isObliqueBend ? 112 : 52)) / 1000))
             : 0;
+          var pickAngle = Math.trunc(artic.pickAngle || 0);
+          var maxGuitarRakeStep = nV > 1 ? Math.max(0, Math.trunc(Math.trunc(nSamples / 4) / (nV - 1))) : 0;
+          var defaultCartRake = (nV > 1 && slideSamples === 0)
+            ? Math.min(maxGuitarRakeStep, (distCfg && distCfg.driveIdx >= 4) ? 340 : 560)
+            : 0;
           var rollStep = (isPiano || isRhodes)
             ? (artic.rollSamples !== undefined ? Math.trunc(artic.rollSamples) : (nV > 1 ? 320 : 0))
-            : 0;
+            : (isCart ? (artic.rollSamples !== undefined ? Math.trunc(artic.rollSamples) : defaultCartRake) : 0);
           var velQ10 = Math.max(380, Math.min(1024, Math.trunc(artic.velQ10 || 900)));
-          var pickAngle = Math.trunc(artic.pickAngle || 0);
           var fretMute = Boolean(isCart && artic.fretMute);
           var phC = new Int32Array(nV), phL = new Int32Array(nV), phR = new Int32Array(nV);
           var incC = new Int32Array(nV), incL = new Int32Array(nV), incR = new Int32Array(nV);
@@ -2722,7 +2782,7 @@
           var strDampBps = new Int32Array(nV), strBright10 = new Int32Array(nV);
           var wgA = [], wgB = [], wgFlip = new Uint8Array(nV);
           var wgDamp = isPiano ? 9974 : (isCart && distCfg ? (distOps.DIST_WG_DAMP_4[distCfg.sustainComp] || 9962) : 9954);
-          var baseTbl = isPiano ? createPianoWaveguide256() : null;
+          var baseTbl = isPiano ? createPianoWaveguide256() : (isChoir ? createVocalGlottal256() : null);
           var isMuffDouble = Boolean(isCart && distCfg && distCfg.topology === 4);
           for (var v = 0; v < nV; v++) {
             var fTenthsV = Math.max(300, Math.trunc(freqTenthsArr[v] || 2200));
@@ -2738,7 +2798,7 @@
             }
             phL[v] = ((v + 1) * 2097152) & 16777215;
             phR[v] = ((v + 2) * 3145728) & 16777215;
-            onset[v] = v * rollStep;
+            onset[v] = ((isCart && pickAngle < 0) ? (nV - 1 - v) : v) * rollStep;
             hamEnv14[v] = 16384;
             fastEnv14[v] = 16384;
             slowEnv14[v] = 16384;
@@ -2747,22 +2807,27 @@
             var compSustain = (distCfg && distCfg.sustainComp !== undefined) ? distCfg.sustainComp : 2;
             strDampBps[v] = Math.min(9994, 9968 + compSustain * 4 + Math.min(18, Math.trunc(fTenthsV / 420)));
             strBright10[v] = Math.max(46, 184 - Math.min(126, Math.trunc(fTenthsV / 65)));
-            if (isPiano) {
+            if (isPiano || isChoir) {
               wgA.push(Int32Array.from(baseTbl));
               wgB.push(new Int32Array(256));
             } else if (isCart) {
-              wgA.push(createPickupWaveguide256(v, cartPickup, pickAngle));
+              wgA.push(isPinch ? createPinchHarmonicWaveguide256(v) : createPickupWaveguide256(v, cartPickup, pickAngle));
               wgB.push(new Int32Array(256));
             }
           }
-          var atkSamples = isCart
-            ? Math.max(10, Math.trunc((SAMPLE_RATE * 12) / 10000))
-            : Math.max(12, Math.trunc((SAMPLE_RATE * (isPiano ? 3 : 4)) / 1000));
+          var atkSamples = isChoir
+            ? Math.max(24, Math.min(Math.trunc(nSamples / 3), Math.trunc((SAMPLE_RATE * 92) / 1000)))
+            : (isCart
+              ? Math.max(10, Math.trunc((SAMPLE_RATE * 12) / 10000))
+              : Math.max(12, Math.trunc((SAMPLE_RATE * (isPiano ? 3 : 4)) / 1000)));
           var tailFade = fretMute
             ? Math.max(96, Math.trunc((SAMPLE_RATE * 8) / 1000))
-            : Math.max(128, Math.trunc((SAMPLE_RATE * 20) / 1000));
+            : Math.max(128, Math.trunc((SAMPLE_RATE * (isChoir ? 42 : 20)) / 1000));
           var normDiv = nV <= 1 ? 1024 : (nV === 2 ? 1448 : (nV === 3 ? 1774 : 2048));
           var hammerSvfL = { bp: 0, lp: 0, hp: 0 }, hammerSvfR = { bp: 0, lp: 0, hp: 0 };
+          var choirF1L = { bp: 0, lp: 0, hp: 0 }, choirF2L = { bp: 0, lp: 0, hp: 0 }, choirF3L = { bp: 0, lp: 0, hp: 0 };
+          var choirF1R = { bp: 0, lp: 0, hp: 0 }, choirF2R = { bp: 0, lp: 0, hp: 0 }, choirF3R = { bp: 0, lp: 0, hp: 0 };
+          var breathEnv14 = 16384;
           // Passive magnetic pickup LC coil resonance (~2.15 kHz PAF Humbucker vs ~2.85 kHz Alnico Strat Single-Coil) + alder/mahogany body resonance
           var pickupLcSvfL = { bp: 0, lp: 0, hp: 0 }, pickupLcSvfR = { bp: 0, lp: 0, hp: 0 };
           var bodyWoodSvf = { bp: 0, lp: 0, hp: 0 };
@@ -2788,17 +2853,28 @@
               slidePermil = 1000 - Math.trunc((remPct * remPct * remPct) / 1000);
             }
             var vibPpm = 0;
-            if (isCart && nV === 1 && i > vibDelay) {
-              var vibAge = i - vibDelay;
+            if (isChoir) {
+              var cVibDelay = Math.trunc((SAMPLE_RATE * 85) / 1000);
+              if (i > cVibDelay) {
+                var cAge = i - cVibDelay;
+                var cScale10 = cAge < vibRamp ? Math.trunc((cAge * 1024) / vibRamp) : 1024;
+                vibPpm = (sin256(Math.trunc((cAge * 1340) / SAMPLE_RATE) & 255) * cScale10) >> 10;
+              }
+            } else if (isCart && (nV === 1 || isPinch) && i > (isPinch ? Math.trunc((SAMPLE_RATE * 65) / 1000) : vibDelay)) {
+              var vibAge = i - (isPinch ? Math.trunc((SAMPLE_RATE * 65) / 1000) : vibDelay);
               var vibScale10 = vibAge < vibRamp ? Math.trunc((vibAge * 1024) / vibRamp) : 1024;
-              var vibRate = allowVib ? 1320 : 1140;
+              var vibRate = isPinch ? 1520 : (allowVib ? 1320 : 1140);
               var rawVib = (sin256(Math.trunc((vibAge * vibRate) / SAMPLE_RATE) & 255) * vibScale10) >> 10;
-              // Expressive finger vibrato (+-15c) when enabled; subtle human left-hand fret micro-shimmer (+-4.5c) on held Head-On notes!
-              vibPpm = allowVib ? rawVib : Math.trunc((rawVib * 310) / 1024);
+              // Expressive finger vibrato (+-15c) or wide +-30c pinch-harmonic squeal vibrato; subtle +-4.5c human shimmer on held Head-On notes!
+              vibPpm = isPinch ? (rawVib * 2) : (allowVib ? rawVib : Math.trunc((rawVib * 310) / 1024));
             }
             for (var k = 0; k < nV; k++) {
               var localI = i - onset[k];
               if (localI < 0) continue;
+              if (isCart && localI === 0 && k > 0 && rollStep > 0) {
+                // Re-excite plectrum transient as pick crosses each string in a 6-string downstrum/upstrum!
+                pickSnap14 = Math.max(pickSnap14, 8800);
+              }
               var vAtk10 = localI < atkSamples ? Math.trunc((localI * 1024) / atkSamples) : 1024;
               var h14 = hamEnv14[k];
               if (h14 > maxHam14) maxHam14 = h14;
@@ -2812,8 +2888,8 @@
                 cInc += Math.trunc((cInc * chirpScale) / 168000);
                 chirpEnv14[k] = (chirpEnv14[k] * 16215) >> 14;
               }
-              var lInc = cInc - Math.max(1, cInc >> 11);
-              var rInc = cInc + Math.max(1, cInc >> (isMuffDouble ? 9 : 10));
+              var lInc = cInc - Math.max(1, cInc >> (isChoir ? 9 : 11));
+              var rInc = cInc + Math.max(1, cInc >> (isChoir ? 8 : (isMuffDouble ? 9 : 10)));
               if (vibPpm !== 0) {
                 var dInc = Math.trunc((cInc * vibPpm) / 122880);
                 cInc += dInc; lInc += dInc; rInc += dInc;
@@ -2850,6 +2926,18 @@
                 hamEnv14[k] = (h14 * 16260) >> 14;
                 fastEnv14[k] = (fastEnv14[k] * 16375) >> 14;
                 slowEnv14[k] = (slowEnv14[k] * 16382) >> 14;
+              } else if (isChoir) {
+                var tblV = wgA[k];
+                var ivC = pC >>> 6, fvC = pC & 63;
+                var svC = tblV[ivC] + Math.trunc(((tblV[(ivC + 1) & 255] - tblV[ivC]) * fvC) / 64);
+                var ivL = pL >>> 6, fvL = pL & 63;
+                var svL = tblV[ivL] + Math.trunc(((tblV[(ivL + 1) & 255] - tblV[ivL]) * fvL) / 64);
+                var ivR = pR >>> 6, fvR = pR & 63;
+                var svR = tblV[ivR] + Math.trunc(((tblV[(ivR + 1) & 255] - tblV[ivR]) * fvR) / 64);
+                var glotL = (svC * 440 + svL * 440 + svR * 144) >> 10;
+                var glotR = (svC * 440 + svR * 440 + svL * 144) >> 10;
+                vSigL = (glotL * vAtk10) >> 10;
+                vSigR = (glotR * vAtk10) >> 10;
               } else {
                 var tblD = wgFlip[k] === 0 ? wgA[k] : wgB[k];
                 var idC = pC >>> 6, fdC = pC & 63;
@@ -2914,6 +3002,34 @@
               var gR = 880 - ((trem * 144) >> 10);
               avgL = (((rDcL[0] * gL) >> 10) * velQ10) >> 10;
               avgR = (((rDcR[0] * gR) >> 10) * velQ10) >> 10;
+            } else if (isChoir) {
+              // SATB Human Vocal Choir Formant Morph ("Haaa -> Oooo" across F1=730->450 Hz, F2=1140->840 Hz, F3=2600->2350 Hz + soft "Hhh" breath!)
+              var morphQ10 = Math.min(1024, Math.trunc((i * 1024) / Math.max(1, nSamples)));
+              var f1Cut = 100 - ((38 * morphQ10) >> 10);
+              var f2Cut = 156 - ((42 * morphQ10) >> 10);
+              var f3Cut = 338 - ((32 * morphQ10) >> 10);
+              var breathL = 0, breathR = 0;
+              if (breathEnv14 > 64) {
+                rngPick = prngPort.stepFwd(rngPick);
+                var bMix = prngOps.mixU32(rngPick);
+                var bAir = (((bMix & 1023) - 512) * (breathEnv14 >> 4)) >> 10;
+                var bAtk = i < 32 ? Math.trunc((i * 1024) / 32) : 1024;
+                breathL = (((bAir * 130) >> 10) * bAtk) >> 10;
+                breathR = (((-bAir * 130) >> 10) * bAtk) >> 10;
+                breathEnv14 = (breathEnv14 * 16270) >> 14;
+              }
+              var vInL = avgL + breathL;
+              var vInR = avgR + breathR;
+              dspOps.stepSvfQ10(vInL, choirF1L, f1Cut, 290);
+              dspOps.stepSvfQ10(vInL, choirF2L, f2Cut, 320);
+              dspOps.stepSvfQ10(vInL, choirF3L, f3Cut, 360);
+              dspOps.stepSvfQ10(vInR, choirF1R, f1Cut + 3, 290);
+              dspOps.stepSvfQ10(vInR, choirF2R, f2Cut - 4, 320);
+              dspOps.stepSvfQ10(vInR, choirF3R, f3Cut + 5, 360);
+              var vowL = ((choirF1L.bp * 620 + choirF2L.bp * 440 + choirF3L.bp * 240 + choirF1L.lp * 220) >> 10);
+              var vowR = ((choirF1R.bp * 620 + choirF2R.bp * 440 + choirF3R.bp * 240 + choirF1R.lp * 220) >> 10);
+              avgL = ((Math.trunc((vowL * 1320) / (920 + Math.abs(vowL))) * velQ10) >> 10);
+              avgR = ((Math.trunc((vowR * 1320) / (920 + Math.abs(vowR))) * velQ10) >> 10);
             } else if (isCart && distRig && distCfg) {
               // Mono-coherent Tortex plectrum chirp (~1.9 kHz, 2.5 ms) + 255 Hz mahogany/alder neck-joint wood thunk (9 ms)
               var pickAtk10 = i < 16 ? Math.trunc((i * 1024) / 16) : 1024;
@@ -3015,7 +3131,7 @@
         // O(1) Sliding-Window S20 Guitar/Synth Engine + 2-Stage Pre-EQ/Muff/Tube Amp + Stereo 4x12 Cab + Picked SVT Bass + Wah:
         // (-2, 2)^8 * (3, -2) == (860928, -608768) in Z[sqrt(2)] (0 heap allocs/sample, 0 drift)
         function renderVoicesInt24(freqTenthsArr, durationMs, waveMode, gainBps, panBias, optArtic) {
-          if (waveMode === "piano_grand" || waveMode === "ep_rhodes" || waveMode === "dqf_dist") {
+          if (waveMode === "piano_grand" || waveMode === "ep_rhodes" || waveMode === "vocal_choir" || waveMode === "dqf_dist") {
             return renderStudioInstrumentInt24(freqTenthsArr, durationMs, waveMode, gainBps, panBias, optArtic);
           }
           var nSamples = Math.max(256, Math.trunc((SAMPLE_RATE * durationMs) / 1000));
@@ -7612,6 +7728,7 @@
                     lyricProsody: Boolean(rn.lyricProsody),
                     transitionSlide: Boolean(rn.transitionSlide),
                     obliquePedalBend: Boolean(rn.obliquePedalBend),
+                    pinchHarmonic: Boolean(rn.pinchHarmonic),
                     graceFromRatio: rn.graceFromRatio,
                     harmonyRatio: rn.harmonyRatio,
                     pair: barSeed,
@@ -8026,8 +8143,8 @@
           var planTimeSig = String(plan.timeSig || "4_4");
           var alwaysDistLead = Boolean(o.alwaysDistLead);
           var pocketMask8Opt = Math.trunc(o.pocketMask8 || 181) & 255;
-          var useKeyboardRhythm = (rigMode === "piano_lead" || rigMode === "rhodes_lead" || rigMode === "dual_piano");
-          var rhythmKeyWave = (rigMode === "rhodes_lead") ? "ep_rhodes" : "piano_grand";
+          var useKeyboardRhythm = (rigMode === "piano_lead" || rigMode === "rhodes_lead" || rigMode === "choir_lead" || rigMode === "dual_piano");
+          var rhythmKeyWave = (rigMode === "rhodes_lead") ? "ep_rhodes" : (rigMode === "choir_lead" ? "vocal_choir" : "piano_grand");
           var hasActiveDistCart = (distCode >= 4096 && distCode < 8192 && (distCode & 7) > 0);
           var mainDistCfg = hasActiveDistCart ? distOps.decodeDist13(distCode) : null;
           // Channel-1 Silver Class-A Tube Clean / Edge-Breakup for quiet verses (keeps same Alnico pickup, SVF & 4x12+S20 cab!)
@@ -8072,16 +8189,17 @@
           var cache = Object.create(null);
           var drumCache = Object.create(null);
 
-          function getCachedVoice(freqs, durMs, mode, pan, optSlideFromT, optVelQ10, optAllowVib, optDistCode, optPickAngle, optFretMute, optObliqueBend) {
+          function getCachedVoice(freqs, durMs, mode, pan, optSlideFromT, optVelQ10, optAllowVib, optDistCode, optPickAngle, optFretMute, optObliqueBend, optPinchHarmonic) {
             var slideT = Math.trunc(optSlideFromT || 0);
             var velQ = Math.trunc(optVelQ10 || 900);
             var vibBit = optAllowVib ? 1 : 0;
             var pAng = Math.trunc(optPickAngle || 0);
             var fMuteBit = optFretMute ? 1 : 0;
             var obqBit = optObliqueBend ? 1 : 0;
+            var pnhBit = optPinchHarmonic ? 1 : 0;
             var effDist = Math.trunc(optDistCode || distCode);
             var dTag = (mode === "dqf_dist") ? effDist : 0;
-            var key = freqs.join(",") + "|" + durMs + "|" + mode + "|" + pan + "|" + slideT + "|" + velQ + "|" + dTag + "|" + pickupModeOpt + "|" + vibBit + "|" + pAng + "|" + fMuteBit + "|" + obqBit;
+            var key = freqs.join(",") + "|" + durMs + "|" + mode + "|" + pan + "|" + slideT + "|" + velQ + "|" + dTag + "|" + pickupModeOpt + "|" + vibBit + "|" + pAng + "|" + fMuteBit + "|" + obqBit + "|" + pnhBit;
             if (!cache[key]) {
               cache[key] = mOps.renderVoicesInt24(freqs, durMs, mode, 8500, pan, {
                 slideFromTenths: slideT,
@@ -8091,7 +8209,8 @@
                 allowVibrato: Boolean(optAllowVib),
                 pickAngle: pAng,
                 fretMute: Boolean(optFretMute),
-                obliqueBend: Boolean(optObliqueBend)
+                obliqueBend: Boolean(optObliqueBend),
+                pinchHarmonic: Boolean(optPinchHarmonic)
               });
             }
             return cache[key];
@@ -8455,7 +8574,11 @@
                   var stabPulses = (ev.rhythmCompRole !== "upstroke_off" && cp + 1 < ev.durPulses && !isMeterPowerAccent(cp + 1, ev.durPulses)) ? 2 : 1;
                   var stabDur = Math.min(ev.durPulses - cp, stabPulses) * plan.pulseMs + 36;
                   var stabGain = Math.trunc(((isAccHit ? 47 : 39) * keyTrim) / 100);
-                  mixKeysSegment(getCachedVoice(powVoices, stabDur, openWave, (cp & 2) === 0 ? -1 : 1), cOff, stabGain);
+                  mixKeysSegment(getCachedVoice(powVoices, stabDur, openWave, (cp & 2) === 0 ? -1 : 1, 0, 920, false, distCode, (cp & 1) === 1 ? -1 : 1), cOff, stabGain);
+                } else if (!fastChugBpm && (cp & 1) === 1) {
+                  // Percussive fret-hand dead-string "chk-ka" chuck on off-beat comp gaps (guitarsoundcheck-17433 / minute2-35326)!
+                  if (!cache.fret_chuck_elec) cache.fret_chuck_elec = arrOps.synthFretChuckInt24(true, 7200);
+                  mixKeysSegment(cache.fret_chuck_elec, cOff, Math.trunc((24 * keyTrim) / 100));
                 }
               } else if (subStyle === "comp_chug") {
                 if (isAccHit) {
@@ -8498,7 +8621,22 @@
 
               if (secChordsOn) {
                 var layeredPowerGtr = renderPowerAndChugLayer(ev, startS, vlPad);
-                if (useKeyboardRhythm) {
+                var wantVelvetChoirSwell = Boolean(
+                  !useKeyboardRhythm &&
+                  ev.loud &&
+                  !ev.stopTimeDrop &&
+                  (ev.secKind === "chorus2" || ev.secKind === "chorus3" || ev.secKind === "climax") &&
+                  (plan.genreId === "pumpkins_dream" || plan.genreId === "apc_duplex12" || plan.genreId === "alt_indie90s" || plan.genreId === "dqf_orbital_ji")
+                );
+                if (wantVelvetChoirSwell) {
+                  // Velvet SATB "Haaa -> Oooo" Vocal Choir backing swell in Chorus 2/Climax (vocal-chords-morphagene-26171)!
+                  mixKeysSegment(getCachedVoice(vlPad.voiceTenths, padDurMs, "vocal_choir", 0, 0, 820), Math.min(totalSamples - 1, startS + 31), 16);
+                }
+                if (useKeyboardRhythm && rhythmKeyWave === "vocal_choir") {
+                  // Full-bar sustained SATB Human Vocal Choir Formant Pad when Studio Rig === "choir_lead"!
+                  var choirGain = Math.trunc(((ev.loud ? 42 : 35) * (layeredPowerGtr ? 72 : 100)) / 100);
+                  mixKeysSegment(getCachedVoice(vlPad.voiceTenths, padDurMs, "vocal_choir", 0, 0, 900), Math.min(totalSamples - 1, startS + 19), choirGain);
+                } else if (useKeyboardRhythm) {
                   var pnoTuck = layeredPowerGtr ? 76 : 100;
                   var compStyle = pianoComp;
                   if (compStyle === "auto") {
@@ -8743,7 +8881,8 @@
                   rVoices = [Math.trunc(riffF / 2), riffF]; // Classic 90s / Siamese Dream 1:2 octave-dyad hook!
                 }
                 activeVoiceCount = rVoices.length;
-                mixLeadSegment(getCachedVoice(rVoices, noteDurMs, noteWave, useApcNativeDelay ? -1 : panRiff, 0, humanPickVel, allowLeadVib, activeLeadDist, isUpstrokePick, useFretMute), startS, leadGainHere);
+                var usePinchSqueal = Boolean(ev.pinchHarmonic && (isLoudRiff || alwaysDistLead) && activeVoiceCount === 1 && noteWave === "dqf_dist");
+                mixLeadSegment(getCachedVoice(rVoices, noteDurMs, noteWave, useApcNativeDelay ? -1 : panRiff, 0, humanPickVel, allowLeadVib || usePinchSqueal, activeLeadDist, isUpstrokePick, useFretMute, false, usePinchSqueal), startS, leadGainHere);
               }
 
               // Clean-Only Sparse "Throw Delay": keep distorted/heavy/dyad sections 100% dry, and open clean delay feed sparsely on phrase ends & held anchors
@@ -9845,7 +9984,7 @@
               var vl = pOps.buildVoiceLedChordTenths(ev.chordStage, tonicHz, prevPadV);
               prevPadV = vl.voiceTenths;
               if (playChordsM && ((evMask4 & 2) !== 0)) {
-                var useKbdMidi = (o.rigMode === "piano_lead" || o.rigMode === "rhodes_lead" || o.rigMode === "dual_piano");
+                var useKbdMidi = (o.rigMode === "piano_lead" || o.rigMode === "rhodes_lead" || o.rigMode === "choir_lead" || o.rigMode === "dual_piano");
                 var midiArpEvs = (plan.useCyclicRiff && !ev.loud && !useKbdMidi)
                   ? arrOps.buildLetRingArpEvents({
                       vlPad: vl,
@@ -9938,7 +10077,7 @@
             }
           }
           var rigM = o.rigMode || "genre_native";
-          var gmProgram = rigM === "rhodes_lead" ? 4 : ((rigM === "piano_lead" || rigM === "dual_piano") ? 0 : 30);
+          var gmProgram = rigM === "choir_lead" ? 52 : (rigM === "rhodes_lead" ? 4 : ((rigM === "piano_lead" || rigM === "dual_piano") ? 0 : 30));
           return { bpm: plan.bpm, ppq: ppq, program: gmProgram, notes: notes };
         }
 
