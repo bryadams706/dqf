@@ -211,6 +211,26 @@ function runGate1ConstantAndLutParity(jsFiles, onlyTok) {
 
   // Gate 1C: Cross-File X_Y_Z Patch-Version Stamp Parity (AGENTS Rule 7)
   runGate1CVersionParity(onlyTok);
+
+  // Gate 1D: Cross-File 3/4-Char Chiral16 Patch-Prefix Uniqueness Audit (SX1 vs MX1 Collision Guard)
+  const prefixByTag = Object.create(null);
+  const srcDir = path.join(REPO_ROOT, "src");
+  const srcFiles = fs.readdirSync(srcDir).filter(function (f) { return f.slice(-3) === ".js"; });
+  const patchLitRe = /(?:\b(?:var|let|const)\s+out\s*=\s*\x22([A-Z]{2,3}[1-9])\x22|\breturn\s+\x22([A-Z]{2,3}[1-9])\x22\s*\+)/g;
+  for (let pfi = 0; pfi < srcFiles.length; pfi++) {
+    const sName = srcFiles[pfi];
+    const sCode = fs.readFileSync(path.join(srcDir, sName), "utf8");
+    let pm;
+    while ((pm = patchLitRe.exec(sCode)) !== null) {
+      const tag = pm[1] || pm[2];
+      if (!tag) continue;
+      if (prefixByTag[tag] && prefixByTag[tag] !== sName) {
+        failGate(1, "Duplicate Chiral16 patch prefix '" + tag + "' emitted across " + prefixByTag[tag] + " and " + sName);
+      }
+      prefixByTag[tag] = sName;
+    }
+  }
+
   return names.length;
 }
 
@@ -696,6 +716,24 @@ function runGate3And4HeadlessFuzz() {
     const desc = DFull.describe(bid);
     if (!desc || !desc.doc || !desc.doc.summary || !Array.isArray(desc.doc.guards) || desc.doc.guards.length === 0) {
       failGate(3, "SISO brick '" + bid + "' missing self-documenting doc.guards array (AGENTS Rule 10)");
+    }
+    if (desc.doc.patch && typeof desc.doc.patch === "object") {
+      const pfx = String(desc.doc.patch.prefix || "");
+      if (!pfx || !Array.isArray(desc.doc.patch.fields) || desc.doc.patch.fields.length === 0) {
+        failGate(3, "SISO brick '" + bid + "' carries malformed doc.patch descriptor");
+      }
+      let bitSum = 0;
+      for (let f = 0; f < desc.doc.patch.fields.length; f++) {
+        const fw = desc.doc.patch.fields[f];
+        if (!Array.isArray(fw) || typeof fw[0] !== "string" || !Number.isInteger(fw[1]) || fw[1] <= 0) {
+          failGate(3, "SISO brick '" + bid + "' doc.patch.fields[" + f + "] must be [name, positiveIntBits]");
+        }
+        bitSum += fw[1];
+      }
+      const maxStates = bitSum < 30 ? (1 << bitSum) : 1073741824;
+      if (!Number.isInteger(desc.doc.patch.span) || desc.doc.patch.span <= 0 || desc.doc.patch.span > maxStates) {
+        failGate(3, "SISO brick '" + bid + "' doc.patch.span (" + desc.doc.patch.span + ") exceeds bitSum=" + bitSum + " capacity (" + maxStates + ")");
+      }
     }
     verifiedBrickDigests[bid] = fingerprintLiveBrick(br);
   }
@@ -1436,6 +1474,79 @@ function runGate3And4HeadlessFuzz() {
     if (!mwOk) {
       failGate(4, "CLASS-19 isolated buildMinimalWorkerSource([" + mwBid + "]) verifyBrick failed" + (mwErr ? (": " + mwErr) : ""));
     }
+  }
+
+  // Gate 4M: Cross-Skin PCM & Wire Determinism Lock (9 Skins x 828 Coordinates)
+  const SkinOps = DFull.bricks["dqf.domain_skin"].ops;
+  const WireOps = DFull.bricks["dqf.wire_ecc"].ops;
+  const SfxOps = DFull.bricks["dqf.sfx_cartridge"].ops;
+  const PcmOps = DFull.bricks["host.pcm_int24"].ops;
+  if (SkinOps.SKIN_ORDER.length !== 9) {
+    failGate(4, "Expected 9 domain skins (including music & layout), got " + SkinOps.SKIN_ORDER.length);
+  }
+  const refSfx = SfxOps.renderCueInt24({ cueId: "wire_heal", tonicIdx: 3, gainIdx: 5 });
+  const refPcmFp = PcmOps.fingerprintPcm(refSfx.pcmL, refSfx.pcmR);
+  const refWirePkt = WireOps.encodeTextToRosetta("Validate incoming API payloads before writing records to storage.", "kinematic_text");
+  const seenInterps = Object.create(null);
+  for (let ski = 0; ski < SkinOps.SKIN_ORDER.length; ski++) {
+    const skId = SkinOps.SKIN_ORDER[ski];
+    const interpTxt = SkinOps.interpolate("Clamps {{preload_4142}} across {{op:9:1}} into {{op:10:0}}.", skId);
+    if (!interpTxt || interpTxt.indexOf("{{") >= 0) {
+      failGate(4, "Unresolved {{token}} in domain_skin.interpolate for skin=" + skId);
+    }
+    seenInterps[interpTxt] = 1;
+    const skGloss = refWirePkt.formatInSkin(skId);
+    if (!skGloss || typeof skGloss !== "string") {
+      failGate(4, "Empty formatInSkin gloss for skin=" + skId);
+    }
+    const curSfx = SfxOps.renderCueInt24({ cueId: "wire_heal", tonicIdx: 3, gainIdx: 5 });
+    const curFp = PcmOps.fingerprintPcm(curSfx.pcmL, curSfx.pcmR);
+    if (curFp.tag16 !== refPcmFp.tag16 || curFp.peak !== refPcmFp.peak) {
+      failGate(4, "Cross-skin PCM fingerprint drift on skin=" + skId);
+    }
+  }
+  if (Object.keys(seenInterps).length < 7) {
+    failGate(4, "domain_skin.interpolate collapsed distinct discipline vocabularies");
+  }
+
+  // Gate 4N: Headless Declarative uiSpec + ui.lens mountCartridgeSlot Hot-Swap, Undo (stepRev) & URL-Hash Rig Seal
+  const headSlot = DFull.ui.mountCartridgeSlot({
+    slotId: "gate_slot",
+    socketKind: "music_shaper",
+    defaultBrickId: "dqf.guitar_arranger",
+    basePin: 70
+  });
+  const initSlotHex = headSlot.getPatchHex();
+  if (initSlotHex.indexOf("AX1") !== 0) {
+    failGate(4, "Expected AX1 default patch hex in mountCartridgeSlot, got " + initSlotHex);
+  }
+  const modSlotHex = headSlot.setField("verseArpMode", 2);
+  if (modSlotHex === initSlotHex || modSlotHex.indexOf("AX1") !== 0) {
+    failGate(4, "mountCartridgeSlot.setField did not update AX1 patch hex");
+  }
+  headSlot.setBrick("dqf.gravity_baseline");
+  const bxSlotHex = headSlot.getPatchHex();
+  if (bxSlotHex.indexOf("BX1") !== 0) {
+    failGate(4, "mountCartridgeSlot.setBrick('dqf.gravity_baseline') did not emit BX1 patch hex: " + bxSlotHex);
+  }
+  const undo1Hex = headSlot.undo();
+  const undo0Hex = headSlot.undo();
+  if (undo1Hex !== modSlotHex || undo0Hex !== initSlotHex) {
+    failGate(4, "mountCartridgeSlot ui.lens stepRev undo mismatch (" + undo1Hex + " / " + undo0Hex + ")");
+  }
+  const stOps = DFull.bricks["host.storage"].ops;
+  const hSealed = stOps.writeUrlHash({ skin: "ece", slots: [modSlotHex] }, "dqf");
+  const hUnpacked = stOps.readUrlHash("dqf", hSealed.hash);
+  if (!hUnpacked.found || !hUnpacked.value || hUnpacked.value.slots[0] !== modSlotHex) {
+    failGate(4, "host.storage writeUrlHash/readUrlHash round-trip failed");
+  }
+  const prev4Out = S.render4BarPreviewInt24(
+    { genreCode29: peeledGateRig.genre29, riffSeed: [7, 5], bpmOverride: 480 },
+    { tonicHz: 147, gainBps: 7800 }
+  );
+  assertPureIntegerTree(prev4Out, "orbital_song.render4BarPreviewInt24");
+  if (!prev4Out.pcmL || prev4Out.peak <= 0 || prev4Out.peak > 8388607) {
+    failGate(4, "orbital_song.render4BarPreviewInt24 peak out of int24 bounds");
   }
 
   const g4Ms = Date.now() - tG40;

@@ -45,15 +45,32 @@
       optional: ["wire.lz62_bundle", "wire.radix5_48"],
       legacyAlias: "styleHarvester",
       doc: {
-        summary: "Zero-float Exclusion-Fence (.mid / Roman-Chord / ASCII-Tab) style peeler, bounded Inverse-L02 progression miner, SX1 1-bit self-healing style descriptor & 6-Pack Style Atlas.",
-        in: "Uint8Array .mid bytes, decoded { bpm, ppq, notes }, chord/ASCII-tab text, or StyleRig / SX1 hex string",
-        out: "Zero-melody StyleRig integer envelope { sx1Hex, genreId, tonicHz, bpm, timeSig, macroForm, progSeed, verseCx1, chorusCx1, genre29, dist13, fx12, cym12, grav16, prod12, arr12, base12, pocketMask8 }",
+        title: "16-Bit Exclusion-Fence Music Style Harvester & 6-Pack Atlas (MX1)",
+        summary: "Zero-float Exclusion-Fence (.mid / Roman-Chord / ASCII-Tab) style peeler, bounded Inverse-L02 progression miner, MX1 1-bit self-healing style descriptor & 6-Pack Style Atlas.",
+        in: "Uint8Array .mid bytes, decoded { bpm, ppq, notes }, chord/ASCII-tab text, or StyleRig / MX1 hex string",
+        out: "Zero-melody StyleRig integer envelope { mx1Hex, sx1Hex, genreId, tonicHz, bpm, timeSig, macroForm, progSeed, verseCx1, chorusCx1, genre29, dist13, fx12, cym12, grav16, prod12, arr12, base12, pocketMask8 }",
+        l1: "Peels {{skin_tap}} melodies, titles, and lyrics at the Exclusion Fence while extracting pure-integer harmonic, rhythmic, and guitar-voicing descriptors.",
+        eq: "code16 = genreIdx | (formIdx << 4) | (meterIdx << 8) | (arpIdx << 11) | (minorFlag << 14) | (highGainFlag << 15)",
+        l3: "Runs bounded Inverse-L02 preimage search (CRC_v2 + D_snap <= 7) and packs 6 toggleable era/technique Style Atlas packs sealed via {{ecc_chiral16}}.",
+        patch: {
+          prefix: "MX1",
+          base: 0,
+          span: 65536,
+          fields: [
+            ["genreIdx", 4],
+            ["formIdx", 4],
+            ["meterIdx", 3],
+            ["arpIdx", 3],
+            ["minorFlag", 1],
+            ["highGainFlag", 1]
+          ]
+        },
         specRef: "docs/DQF_DESIGN_PRINCIPLES.md",
         guards: [
           "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0 (Worker-safe)",
           "Exclusion Fence ((-7,5)%): strip all proper nouns, lyrics, and raw MIDI note sequences; emit strictly key-normalized integer cartridge codes",
           "Bound Inverse-L02 preimage search to CRC_v2 + D_snap <= 7 and D_snap <= 5 so lookup builds in < 15 ms and fits 48-bit 0xR5 wire",
-          "CLASS-03: use \\x22 and \\x27 inside regex literals; CLASS-09: zero Extended_Pictographic emojis; CLASS-17: decodeSx16 must return code: w"
+          "CLASS-03: use \\x22 and \\x27 inside regex literals; CLASS-09: zero Extended_Pictographic emojis; CLASS-17: decodeMx16/decodeSx16 must return code: w"
         ]
       },
       datum: function () {
@@ -62,8 +79,10 @@
           id: "pnw_seattle_quiet_loud",
           title: "Seattle Quiet/Loud Drop-D",
           packId: "pack_pnw_grunge",
+          mx1Code16: 49664,
+          mx1Hex: "MX1C2009C9F",
           sx1Code16: 49664,
-          sx1Hex: "SX1C2009C9F",
+          sx1Hex: "MX1C2009C9F",
           tonicHz: 147,
           isMinor: 1,
           bpm: 118,
@@ -195,15 +214,15 @@
           var b0 = (w >>> 8) & 255, b1 = w & 255;
           var tag = crc16Sx1(b0, b1);
           var bytes = [b0, b1, (tag >>> 8) & 255, tag & 255];
-          var out = "SX1";
+          var out = "MX1";
           for (var i = 0; i < 4; i++) out += bytes[i].toString(16).toUpperCase().padStart(2, "0");
           return out;
         }
 
         function unpackAndHealStyleHex(hexStr) {
-          var clean = String(hexStr || "").trim().replace(/^SX1/i, "").replace(/[^0-9A-Fa-f]/g, "");
+          var clean = String(hexStr || "").trim().replace(/^(?:MX1|SX1)/i, "").replace(/[^0-9A-Fa-f]/g, "");
           if (clean.length !== 8) {
-            throw new Error("dqf.style_harvester: expected 8 hex digits after SX1.");
+            throw new Error("dqf.style_harvester: expected 8 hex digits after MX1 (or legacy SX1).");
           }
           var buf = new Uint8Array(4);
           for (var i = 0; i < 4; i++) buf[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
@@ -218,7 +237,7 @@
               buf[bit >>> 3] ^= (1 << (7 - (bit & 7)));
             }
             if (healedBit < 0) {
-              throw new Error("dqf.style_harvester: unrecoverable >1-bit SX1 fault.");
+              throw new Error("dqf.style_harvester: unrecoverable >1-bit MX1 fault.");
             }
           }
           var wOk = ((buf[0] << 8) | buf[1]) & 65535;
@@ -453,6 +472,8 @@
             id: String(c.id || "peeled_style").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 48) || "peeled_style",
             title: String(c.title || "Harvested Guitar Band Style").slice(0, 72),
             packId: String(c.packId || "custom_peeled"),
+            mx1Code16: sx1Code16,
+            mx1Hex: sx1Hex,
             sx1Code16: sx1Code16,
             sx1Hex: sx1Hex,
             tonicHz: tonicHz,
@@ -1295,7 +1316,7 @@
             list = obj.styles;
           } else if (Array.isArray(obj.entries)) {
             list = obj.entries;
-          } else if (obj.schema === "DQF-STYLE-RIG-V1" || obj.genreId || obj.sx1Hex) {
+          } else if (obj.schema === "DQF-STYLE-RIG-V1" || obj.genreId || obj.mx1Hex || obj.sx1Hex) {
             list = [obj];
           }
           var out = [];
@@ -1305,13 +1326,13 @@
           return out;
         }
 
-        // SISO Codec Entry Points: encode(source) -> StyleRig; decode(rigOrSx1) -> StyleRig
+        // SISO Codec Entry Points: encode(source) -> StyleRig; decode(rigOrMx1) -> StyleRig
         function encodeStyleSource(input) {
           if (input instanceof Uint8Array) return peelMidiBytes(input);
           if (Array.isArray(input)) return peelMidiBytes(new Uint8Array(input));
           if (typeof input === "string") {
             var trimmed = input.trim();
-            if (/^SX1[0-9A-Fa-f]{8}$/i.test(trimmed)) return decodeStyleTarget(trimmed);
+            if (/^(?:MX1|SX1)[0-9A-Fa-f]{8}$/i.test(trimmed)) return decodeStyleTarget(trimmed);
             return peelChordOrTabText(trimmed);
           }
           if (input && typeof input === "object") {
@@ -1326,12 +1347,12 @@
         function decodeStyleTarget(rigOrHex) {
           if (typeof rigOrHex === "string") {
             var s = rigOrHex.trim();
-            if (/^SX1[0-9A-Fa-f]{8}$/i.test(s)) {
+            if (/^(?:MX1|SX1)[0-9A-Fa-f]{8}$/i.test(s)) {
               var healed = unpackAndHealStyleHex(s);
               var d = healed.decoded;
               return buildCompleteStyleRig({
-                id: "sx1_" + healed.hex.toLowerCase(),
-                title: "Healed SX1 Style (" + d.genreId + " • " + d.macroForm + ")",
+                id: "mx1_" + healed.hex.toLowerCase(),
+                title: "Healed MX1 Style (" + d.genreId + " • " + d.macroForm + ")",
                 genreId: d.genreId,
                 macroForm: d.macroForm,
                 timeSig: d.timeSig,
@@ -1367,6 +1388,8 @@
             GENRE_IDS_12: GENRE_IDS_12,
             FORM_IDS_14: FORM_IDS_14,
             METER_LIST_6: METER_LIST_6,
+            encodeMx16: encodeSx16,
+            decodeMx16: decodeSx16,
             encodeSx16: encodeSx16,
             decodeSx16: decodeSx16,
             packStyleHex: packStyleHex,
@@ -1380,16 +1403,18 @@
             importAtlasPackJson: importAtlasPackJson
           },
           verify: function () {
-            // 1. SX1 16-bit encode/decode + all 32 single-bit Chiral16 heals (CLASS-17 .code check)
+            // 1. MX1 16-bit encode/decode + all 32 single-bit Chiral16 heals + legacy SX1 shim (CLASS-17 .code check)
             var sxSample = encodeSx16({ genreId: "apc_duplex12", macroForm: "post_arch", timeSig: "12_8", arpIdx: 3, minorFlag: 1, highGainFlag: 1 });
             var sxDec = decodeSx16(sxSample);
             if (sxDec.code !== sxSample || sxDec.genreId !== "apc_duplex12" || sxDec.timeSig !== "12_8" || sxDec.arpIdx !== 3) return false;
             var sxHex = packStyleHex(sxSample);
+            if (sxHex.slice(0, 3) !== "MX1") return false;
+            if (unpackAndHealStyleHex("SX1" + sxHex.slice(3)).code !== sxSample) return false;
             var rawBytes = new Uint8Array(4);
             for (var bi = 0; bi < 4; bi++) rawBytes[bi] = parseInt(sxHex.slice(3 + bi * 2, 5 + bi * 2), 16);
             for (var bit = 0; bit < 32; bit++) {
               rawBytes[bit >>> 3] ^= (1 << (7 - (bit & 7)));
-              var mutHex = "SX1";
+              var mutHex = "MX1";
               for (var h = 0; h < 4; h++) mutHex += rawBytes[h].toString(16).toUpperCase().padStart(2, "0");
               var healed = unpackAndHealStyleHex(mutHex);
               rawBytes[bit >>> 3] ^= (1 << (7 - (bit & 7)));

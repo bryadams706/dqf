@@ -128,15 +128,42 @@
       legacyAlias: "guitarArranger",
       requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.l02_tape"],
       doc: {
+        title: "12-Bit Polyphonic Let-Ring Arranger & 8-Mode Fill Engine (AX1)",
         summary: "Bijective 12-bit AX1 Guitar Arranger & 8-Mode Fill Cartridge (20480..24575): polyphonic let-ring verse arpeggios, 8-bar A-A'-A-B guitarist phrase arc with ascending low-to-high string-chug risers, and 8 zero-float DQF drum/guitar transitions.",
         in: "12-bit AX1 spec {verseArpMode, phraseArc8Mode, fillEngineMode, chugBuildLevel, flareStyle} or chord/bar schedule",
         out: "Polyphonic let-ring string schedules (.wav/.mid aligned), 8-bar riff/chug risers, and int24 pick-scrape / feedback-bloom transition buffers",
+        l1: "Replaces static block chords with picked let-ring strings across {{conn_tap}} while enforcing {{preload_4142}} headroom.",
+        eq: "code12 = 20480 | arp | (arc << 3) | (fill << 5) | (chug << 8) | (flare << 10)",
+        l3: "Applies an 8-bar A-A'-A-B phrase arc with Bar-2/6 flares, Bar-4 walkups, and Bar-8 string-chug risers sealed via {{ecc_chiral16}}.",
+        patch: {
+          prefix: "AX1",
+          base: 20480,
+          span: 4096,
+          fields: [
+            ["verseArpMode", 3],
+            ["phraseArc8Mode", 2],
+            ["fillEngineMode", 3],
+            ["chugBuildLevel", 2],
+            ["flareStyle", 2]
+          ]
+        },
         guards: [
           "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0 (Worker-safe)",
           "CLASS-01: split multi-factor Q10 scaling into staged >> 10 shifts (zero >> 20 Int32 wraps)",
           "CLASS-02: use Q20 (1048576) envelope state on feedback bloom tails > 250 ms",
           "CLASS-12: filter open pedal-drone strings and sus2/sus4 flares against 150..1350 cent-tenth rubs",
           "Click-free onset/tail: pcmL[0] === 0 && pcmR[0] === 0 and 0 < peak <= 8388607"
+        ]
+      },
+      uiSpec: {
+        socketKind: "music_shaper",
+        title: "AX1 Guitar Arranger & Fill Shaper",
+        patchPrefix: "AX1",
+        controls: [
+          { key: "verseArpMode", label: "Verse Picking", kind: "select", offset: 0, def: 0, options: [[0, "Auto by Genre"], [1, "Grunge Cross-Pick"], [2, "Pedal-Drone 1:1/3:2"], [3, "Pell 4-String Roll"], [4, "Palm-Damped 8ths"], [5, "Travis Inside-Out"], [6, "Aksak 3+3+2"], [7, "Block Sustain"]] },
+          { key: "phraseArc8Mode", label: "Phrase Arc", kind: "select", offset: 1, def: 0, options: [[0, "8-Bar Guitarist Arc"], [1, "4-Bar Anthem Arc"], [2, "8-Bar Double-Build"], [3, "Classic 3+1 Loop"]] },
+          { key: "fillEngineMode", label: "Transition Fill", kind: "select", offset: 2, def: 4, options: [[0, "Stop-Time Vacuum"], [1, "Reverse B20 Swell"], [2, "Ammann 3:2 Stabs"], [3, "L01 Accelerando"], [4, "8th Snare + Chug"], [5, "Karplus Pick-Scrape"], [6, "Linear Triplet"], [7, "Feedback Bloom"]] },
+          { key: "chugBuildLevel", label: "Bar-8 Chug Riser", kind: "range", offset: 3, min: 0, max: 3, def: 2 }
         ]
       },
       create: function (ports) {

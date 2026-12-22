@@ -48,6 +48,7 @@ BUNDLE_RE = re.compile(
     r"/\*\s*@dqf-lz62-bundle-begin\s*\*/(?P<json_body>[\s\S]*?)/\*\s*@dqf-lz62-bundle-end\s*\*/"
 )
 JSON_FILE_RE = re.compile(r"/\*\s*@dqf-json-file\s+(?P<rel>[^\s*]+)\s*\*/")
+JSON_SLICE_RE = re.compile(r"/\*\s*@dqf-json-slice\s+(?P<spec>[^\s*]+)\s*\*/")
 SINGLE_WORD_RE = re.compile(r"[A-Za-z0-9_-]{3,20}")
 SHARED_CSS_ARRAY_RE = re.compile(r"var\s+SHARED_CSS\s*=\s*(\[[\s\S]*?\])\s*\.join\(")
 STYLE_TAG_RE = re.compile(r"<style[^>]*>([\s\S]*?)</style>", re.IGNORECASE)
@@ -313,8 +314,40 @@ def compile_template(
         json_path = (REPO_ROOT / rel).resolve()
         if not json_path.is_file():
             raise FileNotFoundError(f"Missing @dqf-json-file asset: {rel} ({json_path})")
+        assets.append(json_path)
         obj = json.loads(json_path.read_text(encoding="utf-8"))
         return json.dumps(obj, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+
+    def _replace_json_slice(match: re.Match[str]) -> str:
+        spec = match.group("spec").strip()
+        rel_part, _, query_part = spec.partition("?")
+        json_path = (REPO_ROOT / rel_part).resolve()
+        if not json_path.is_file():
+            raise FileNotFoundError(f"Missing @dqf-json-slice asset: {rel_part} ({json_path})")
+        assets.append(json_path)
+        obj = json.loads(json_path.read_text(encoding="utf-8"))
+        pack_keys: List[str] = []
+        use_lz62 = False
+        if query_part:
+            for kv in query_part.split("&"):
+                k, _, v = kv.partition("=")
+                if k == "packs" and v:
+                    pack_keys = [p.strip() for p in v.split(",") if p.strip()]
+                elif k == "lz62" and v == "1":
+                    use_lz62 = True
+        sliced = dict(obj) if isinstance(obj, dict) else obj
+        if pack_keys and isinstance(sliced, dict):
+            if isinstance(sliced.get("packs"), dict):
+                sliced = dict(sliced)
+                sliced["packs"] = {pk: sliced["packs"][pk] for pk in pack_keys if pk in sliced["packs"]}
+            else:
+                sliced = {pk: sliced[pk] for pk in pack_keys if pk in sliced}
+        raw_json = json.dumps(sliced, ensure_ascii=False, separators=(",", ":"))
+        if use_lz62:
+            packed_json, raw_b, pack_b, saved_bps, tag16 = pack_dqf_bundle_json(raw_json)
+            bundle_stats.append((raw_b, pack_b, saved_bps, tag16))
+            return packed_json.replace("</", "<\\/")
+        return raw_json.replace("</", "<\\/")
 
     compiled = HTML_IMPORT_RE.sub(_replace_html_import, raw_src)
     compiled = CSS_IMPORT_RE.sub(_replace_css_import, compiled)
@@ -323,6 +356,7 @@ def compile_template(
     compiled = PAGE_PART_RE.sub(_replace_page_part, compiled)
     compiled = BUNDLE_RE.sub(_replace_bundle, compiled)
     compiled = JSON_FILE_RE.sub(_replace_json_file, compiled)
+    compiled = JSON_SLICE_RE.sub(_replace_json_slice, compiled)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(compiled, encoding="utf-8")
     return imported, assets, bundle_stats

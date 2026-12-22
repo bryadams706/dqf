@@ -10,6 +10,7 @@ Every reusable domain subsystem decomposes into a standalone stateless SISO bric
 
 1. **Bijective Integer Descriptor Address Window:**
    - Assign each cartridge family a disjoint integer code range so any raw integer code identifies its owning cartridge family unambiguously:
+     - `SX1` (`dqf.sfx_cartridge`): `2048..3071` (`11`-bit UI, board-game & timer stereo SFX cues, `1,024` states)
      - `DX1` (`dqf.distortion_cartridge`): `4096..8191` (`13`-bit waveshaper & speaker rig, `3,072` valid states)
      - `FX1` (`dqf.fx_rack`): `8192..10239` (`12`-bit chorus, damped ping-pong, Haas & 32x16 lookahead limiter, `2,048` states)
      - `CY1` (`dqf.cymbal_cartridge`): `12288..16383` (`12`-bit Hadamard B20 modal bronze crash synthesizer, `4,096` states)
@@ -17,7 +18,7 @@ Every reusable domain subsystem decomposes into a standalone stateless SISO bric
      - `AX1` (`dqf.guitar_arranger`): `20480..24575` (`12`-bit polyphonic let-ring verse arpeggiator, 8-bar guitarist risers & 8-mode fill engine, `4,096` states)
      - `BX1` (`dqf.gravity_baseline`): `24576..28671` (`12`-bit per-part gravity baseline, twin-pedal double-kick triplets, chorus B20 shimmer & interest floor, `4,096` states)
      - `PG1` (`dqf.page_cartridge`): `28672..32767` (`12`-bit 3-zone use-case-first UI page layout ranker, auditor & template compiler, `4,096` states)
-     - `GX1` (`dqf.gravity_cartridge`) / `CX1` (`dqf.chord_progression`) / `SX1` (`dqf.style_harvester`): `0..65535` (`16`-bit dual-well gravity / 4-chord Roman progression / Exclusion-Fence StyleRig descriptors, each with its own prefix & `CRC16` XOR mask)
+     - `GX1` (`dqf.gravity_cartridge`) / `CX1` (`dqf.chord_progression`) / `MX1` (`dqf.style_harvester`, backward-compatible w/ legacy `SX1` decode): `0..65535` (`16`-bit dual-well gravity / 4-chord Roman progression / Exclusion-Fence StyleRig descriptors, each with its own prefix & `CRC16` XOR mask)
 2. **0-RTT 1-Bit Self-Healing `Chiral16` Patch Code (`<TAG>XXXXXXXX`):**
    - Pack the big-endian 16-bit integer descriptor (`b0, b1`) with its 16-bit `CRC16-CCITT ^ 32897` check tag (`t0, t1`) into a human-pasteable 11-character string (`DX1`/`FX1`/`CY1`/`PX1`/`AX1`/`BX1`/`GX1` + 8 uppercase hex digits).
    - Heal any single-bit transmission fault across all `32` MSB-first bits (`bit 0..31` via `buf[bit >>> 3] ^= (1 << (7 - (bit & 7)))`) in `0` round trips, returning `{ code, decoded, healedBit, hex }`.

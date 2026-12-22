@@ -33,8 +33,19 @@
       return Object.freeze ? Object.freeze(obj) : obj;
     }
 
+    function unpackDocIfSealed(rawDoc) {
+      if (!rawDoc || typeof rawDoc !== "object") return Object.create(null);
+      if (rawDoc._dqfBundle === "LZ62v1") {
+        var bPort = bricks["wire.lz62_bundle"];
+        if (bPort && bPort.ops && typeof bPort.ops.unpack === "function") {
+          return bPort.ops.unpack(rawDoc).value || Object.create(null);
+        }
+      }
+      return rawDoc;
+    }
+
     function normalizeDoc(rawDoc) {
-      var d = (rawDoc && typeof rawDoc === "object") ? rawDoc : Object.create(null);
+      var d = unpackDocIfSealed(rawDoc);
       var gArr = [];
       if (Array.isArray(d.guards)) {
         for (var i = 0; i < d.guards.length; i++) {
@@ -42,9 +53,17 @@
         }
       }
       return freezeShallow({
+        title: typeof d.title === "string" ? d.title : "",
+        short: typeof d.short === "string" ? d.short : "",
         summary: typeof d.summary === "string" ? d.summary : "",
         in: typeof d.in === "string" ? d.in : "",
         out: typeof d.out === "string" ? d.out : "",
+        l1: typeof d.l1 === "string" ? d.l1 : "",
+        l2: typeof d.l2 === "string" ? d.l2 : "",
+        eq: typeof d.eq === "string" ? d.eq : "",
+        l3: (typeof d.l3 === "string" || Array.isArray(d.l3)) ? d.l3 : "",
+        patch: (d.patch && typeof d.patch === "object") ? d.patch : null,
+        skinHints: (d.skinHints && typeof d.skinHints === "object") ? d.skinHints : null,
         specRef: typeof d.specRef === "string" ? d.specRef : "",
         guards: freezeShallow(gArr)
       });
@@ -106,6 +125,7 @@
         stepRev: isStepper ? brick.stepRev : null,
         ops: freezeShallow(opsCopy),
         doc: normalizeDoc(brick.doc),
+        uiSpec: (brick.uiSpec && typeof brick.uiSpec === "object") ? brick.uiSpec : null,
         verify: brick.verify
       });
       facadeCache[brick.id] = facade;
@@ -192,6 +212,9 @@
       built.optional = optList;
       if (spec.doc && !built.doc) {
         built.doc = spec.doc;
+      }
+      if (spec.uiSpec && !built.uiSpec) {
+        built.uiSpec = spec.uiSpec;
       }
       if (typeof spec.datum === "function" && typeof built.datum !== "function") {
         built.datum = spec.datum;
@@ -755,7 +778,8 @@
           requires: freezeShallow(node.hard.slice()),
           optional: freezeShallow(node.opt.slice()),
           ops: freezeShallow(Object.keys(fac.ops)),
-          doc: fac.doc
+          doc: fac.doc,
+          uiSpec: fac.uiSpec
         });
       }
       if (apps[id]) {
@@ -859,6 +883,7 @@
     DQF.chainPorts = chainPorts;
     DQF.wiringGraph = wiringGraph;
     DQF.describe = describe;
+    DQF.getBrickDoc = function (id) { return bricks[id] ? makeFrozenPortFacade(bricks[id]).doc : null; };
     DQF.catalog = catalog;
     DQF.exportAgentBrief = exportAgentBrief;
     DQF.registerData = registerData;

@@ -45,14 +45,42 @@
       legacyAlias: "pageCartridge",
       requires: ["z2.p0_quadrature"],
       doc: {
+        title: "12-Bit Use-Case Page Layout & Zone Budget Ranker (PG1)",
         summary: "Bijective 12-bit PG1 Use-Case-First Page Cartridge Layout & Relevance-Ordering Brick (28672..32767): partitions controls into Zone 1 Above-the-Fold Cockpit, Zone 2 Daily Shapers, and Zone 3 Progressive-Disclosure Cartridge Drawers with 32/32 1-bit PG1 healing.",
         in: "12-bit PG1 spec {archetype, cockpitCapIdx, shaperColsIdx, drawerPolicy, feedbackPlacement, mobileStackFirst} or control relevance manifest",
         out: "Relevance-ordered 3-zone control partitions, zero-float HTML page cartridge skeletons, DOM zone hierarchy audits & 32-bit PG1 patch hex",
+        l1: "Allocates {{skin_tap}} to Zone-1 Cockpit, {{conn_tap}} to Zone-2 Shapers, {{mod_tap}} to Zone-3 Drawers, and {{kern_tap}} to Zone-4 Feedback.",
+        eq: "code12 = 28672 | archetype | (cap << 3) | (cols << 5) | (drawer << 7) | (fbk << 9) | (mobile << 11)",
+        l3: "Freezes #NN pins during live sessions while surfacing PG1 frequency promotions in Alt+F, sealed with {{ecc_chiral16}}.",
+        patch: {
+          prefix: "PG1",
+          base: 28672,
+          span: 4096,
+          fields: [
+            ["archetype", 3],
+            ["cockpitCapIdx", 2],
+            ["shaperColsIdx", 2],
+            ["drawerPolicy", 2],
+            ["feedbackPlacement", 2],
+            ["mobileStackFirst", 1]
+          ]
+        },
         specRef: "PROC-02",
         guards: [
           "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, Extended_Pictographic == 0 (CLASS-09)",
           "Maintain 4096-state bijection across [28672..32767] and 32/32 MSB-first 1-bit PG1 healing",
           "Keep Zone 1 focused on primary use-case transport, top everyday dials, and live visual feedback; house raw Chiral16 patch hex inputs in Zone 3 drawers"
+        ]
+      },
+      uiSpec: {
+        socketKind: "layout_shaper",
+        title: "PG1 Page Layout & Zone Budget",
+        patchPrefix: "PG1",
+        controls: [
+          { key: "archetype", label: "Page Archetype", kind: "select", offset: 0, def: 0, options: [[0, "Studio Composer"], [1, "Solver Workbench"], [2, "Board & Coach"], [3, "Daily Planner"], [4, "Socket Inspector"], [5, "Single-Discipline Note"], [6, "Multi-Cartridge Deck"], [7, "Guided Step Flow"]] },
+          { key: "cockpitCapIdx", label: "Zone-1 Cockpit Cap", kind: "select", offset: 1, def: 1, options: [[0, "4 Primary Controls"], [1, "5 Primary Controls"], [2, "6 Primary Controls"], [3, "8 Primary Controls"]] },
+          { key: "shaperColsIdx", label: "Zone-2 Shaper Cols", kind: "select", offset: 2, def: 1, options: [[0, "1 Column"], [1, "2 Columns"], [2, "3 Columns"], [3, "4 Columns"]] },
+          { key: "drawerPolicy", label: "Zone-3 Drawer Mode", kind: "range", offset: 3, min: 0, max: 3, def: 0 }
         ]
       },
       create: function () {

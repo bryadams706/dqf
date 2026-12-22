@@ -98,7 +98,7 @@
     var storageBrick = DQF.defineBrick({
       id: "host.storage",
       requires: [],
-      optional: ["wire.lz62_bundle"],
+      optional: ["wire.lz62_bundle", "wire.lz62"],
       doc: {
         summary: "Chiral16-sealed key-value persistence edge (localStorage with file:// & Node Map fallback).",
         in: "{ key, value } JSON-serializable record",
@@ -165,6 +165,73 @@
           return { key: env.key || key, value: recovered };
         }
 
+        var memUrlHash = "";
+        var lastHashWriteMs = 0;
+
+        function writeUrlHash(rigVal, optParamName) {
+          var pName = String(optParamName || "dqf").replace(/[^A-Za-z0-9_-]/g, "") || "dqf";
+          var jsonStr = JSON.stringify(rigVal === undefined ? null : rigVal);
+          var tag16 = computeHostChiral16(jsonStr);
+          var tagHex = tag16.toString(16).toUpperCase();
+          while (tagHex.length < 4) tagHex = "0" + tagHex;
+          var lzPort = ports.optional("wire.lz62");
+          var isLz = Boolean(lzPort && typeof lzPort.encode === "function");
+          var bodyStr = isLz ? ("L:" + lzPort.encode(jsonStr)) : ("J:" + jsonStr);
+          var token = tagHex + "|" + bodyStr;
+          var nextHash = "#" + pName + "=" + encodeURIComponent(token);
+          memUrlHash = nextHash;
+          var nowMs = Date.now();
+          if (typeof window !== "undefined" && window.history && typeof window.history.replaceState === "function") {
+            if (nowMs - lastHashWriteMs >= 80 || lastHashWriteMs === 0) {
+              lastHashWriteMs = nowMs;
+              try { window.history.replaceState(null, "", nextHash); } catch (_) {}
+            }
+          }
+          return { hash: nextHash, tag16: tag16, lz62: isLz };
+        }
+
+        function readUrlHash(optParamName, optRawHash) {
+          var pName = String(optParamName || "dqf").replace(/[^A-Za-z0-9_-]/g, "") || "dqf";
+          var rawH = typeof optRawHash === "string"
+            ? optRawHash
+            : ((typeof window !== "undefined" && window.location && typeof window.location.hash === "string" && window.location.hash.length > 1)
+                ? window.location.hash
+                : memUrlHash);
+          if (!rawH || rawH.length < 3) return { found: false, value: null, tag16: 0 };
+          var body = rawH.charAt(0) === "#" ? rawH.slice(1) : rawH;
+          var parts = body.split("&");
+          var prefix = pName + "=";
+          var encodedTok = "";
+          for (var i = 0; i < parts.length; i++) {
+            if (parts[i].indexOf(prefix) === 0) {
+              encodedTok = parts[i].slice(prefix.length);
+              break;
+            }
+          }
+          if (!encodedTok) return { found: false, value: null, tag16: 0 };
+          var tok = decodeURIComponent(encodedTok);
+          var barIdx = tok.indexOf("|");
+          if (barIdx !== 4) throw new Error("host.storage.readUrlHash: malformed Chiral16 hash envelope.");
+          var gotTag = parseInt(tok.slice(0, 4), 16) >>> 0;
+          var paySpec = tok.slice(5);
+          var jsonOut = "";
+          if (paySpec.indexOf("L:") === 0) {
+            var lzPortR = ports.optional("wire.lz62");
+            if (!lzPortR || typeof lzPortR.decode !== "function") {
+              throw new Error("host.storage.readUrlHash: wire.lz62 required to unpack L: hash.");
+            }
+            jsonOut = lzPortR.decode(paySpec.slice(2));
+          } else if (paySpec.indexOf("J:") === 0) {
+            jsonOut = paySpec.slice(2);
+          } else {
+            throw new Error("host.storage.readUrlHash: unknown hash payload mode.");
+          }
+          if (computeHostChiral16(jsonOut) !== gotTag) {
+            throw new Error("host.storage.readUrlHash: Chiral16 integrity mismatch on URL hash.");
+          }
+          return { found: true, value: JSON.parse(jsonOut), tag16: gotTag };
+        }
+
         return {
           encode: encodeKv,
           decode: decodeKv,
@@ -180,7 +247,9 @@
                 return fallbackVal !== undefined ? fallbackVal : null;
               }
             },
-            remove: rawStorageRemove
+            remove: rawStorageRemove,
+            writeUrlHash: writeUrlHash,
+            readUrlHash: readUrlHash
           },
           verify: function () {
             var k = "__dqf_host_storage_selfcheck__";
@@ -197,8 +266,22 @@
             }
             rawStorageRemove(k);
             var miss = decodeKv(k);
+            var hPkt = writeUrlHash({ skin: "music", slots: ["AX1528028C0", "PG170489A4B"] }, "dqf");
+            var hDec = readUrlHash("dqf", hPkt.hash);
+            var hashTamperCaught = false;
+            try {
+              var flipCh = hPkt.hash.indexOf("#dqf=0") === 0 ? "#dqf=1" + hPkt.hash.slice(6) : "#dqf=0" + hPkt.hash.slice(6);
+              readUrlHash("dqf", flipCh);
+            } catch (_) {
+              hashTamperCaught = true;
+            }
+            memUrlHash = "";
             return Boolean(
               tamperCaught &&
+              hashTamperCaught &&
+              hDec.found === true &&
+              hDec.value &&
+              hDec.value.skin === "music" &&
               miss.found === false &&
               dec.key === k &&
               JSON.stringify(dec.value) === JSON.stringify(sample)

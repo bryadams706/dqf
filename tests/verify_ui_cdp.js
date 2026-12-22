@@ -510,7 +510,17 @@ async function verifySinglePage(cdp, htmlPath) {
         "if (probeUnit && probeStim) { probeUnit.value = 'fx_limiter'; probeStim.value = 'twopeak_73'; }" +
         "document.getElementById('btnProbeRender').click();" +
         "const probeTxt = (document.getElementById('probeMetricsPre') && document.getElementById('probeMetricsPre').textContent) || '';" +
-        "const socketOk = sockCount >= 30 && bitSweepTxt.indexOf('Healed 32/32') >= 0 && revL02Txt.indexOf('ROUND-TRIP DECODE') >= 0 && revL02Txt.indexOf('17') >= 0 && revS20Txt.indexOf('ROUND-TRIP STEPREV') >= 0 && probeTxt.indexOf('maxConsecutiveRun = 0 (CLEAN') >= 0;" +
+        "const slotASel = document.getElementById('dqfSlotSwitch_slot_a');" +
+        "const slotAPatch0 = (document.querySelector('#hotSwapSlotA [data-slot-role=\"patch\"]') && document.querySelector('#hotSwapSlotA [data-slot-role=\"patch\"]').textContent) || '';" +
+        "if (slotASel) { slotASel.value = 'dqf.gravity_baseline'; slotASel.dispatchEvent(new Event('change', { bubbles: true })); }" +
+        "const slotAPatch1 = (document.querySelector('#hotSwapSlotA [data-slot-role=\"patch\"]') && document.querySelector('#hotSwapSlotA [data-slot-role=\"patch\"]').textContent) || '';" +
+        "const slotAUndo = document.querySelector('#hotSwapSlotA button[data-slot-act=\"undo\"]');" +
+        "if (slotAUndo) slotAUndo.click();" +
+        "const slotAPatchBack = (document.querySelector('#hotSwapSlotA [data-slot-role=\"patch\"]') && document.querySelector('#hotSwapSlotA [data-slot-role=\"patch\"]').textContent) || '';" +
+        "const regBadgeTxt = (document.getElementById('codeRegistrySliceBadge') && document.getElementById('codeRegistrySliceBadge').textContent) || '';" +
+        "const slotAuditOk = window.DQF.ui.auditMount(document.getElementById('hotSwapSlotA')).ok && window.DQF.ui.auditMount(document.getElementById('hotSwapSlotB')).ok;" +
+        "const hotSlotOk = slotAPatch0.indexOf('AX1') === 0 && slotAPatch1.indexOf('BX1') === 0 && slotAPatchBack === slotAPatch0 && regBadgeTxt.indexOf('sfx+music+layout') >= 0 && slotAuditOk;" +
+        "const socketOk = hotSlotOk && sockCount >= 30 && bitSweepTxt.indexOf('Healed 32/32') >= 0 && revL02Txt.indexOf('ROUND-TRIP DECODE') >= 0 && revL02Txt.indexOf('17') >= 0 && revS20Txt.indexOf('ROUND-TRIP STEPREV') >= 0 && probeTxt.indexOf('maxConsecutiveRun = 0 (CLEAN') >= 0;" +
         "const dbgBtn = document.getElementById('btnAutoDebugInspector');" +
         "if (dbgBtn) dbgBtn.click();" +
         "const dbgDrawer = document.querySelector('.dqf-dbg-drawer');" +
@@ -529,7 +539,7 @@ async function verifySinglePage(cdp, htmlPath) {
           "ok: !hasFloat && touchCss.indexOf('--chk-size:22px') >= 0 && resetCss.indexOf('--chk-size:18px') >= 0 && " +
               "faultTxt.indexOf('Fault') >= 0 && healTxt.indexOf('Clean') >= 0 && " +
               "wideReadout.indexOf('nativeTitleLeaks=0') >= 0 && gripAnchoredOk && rightClampedOk && cardClosedOk && fbkSealOk && socketOk && debugWiringOk," +
-          "reason: 'float=' + hasFloat + ',fault=' + faultTxt + ',heal=' + healTxt + ',l2=' + l2InViewOk + '(' + Math.round(l2Rect.top) + '..' + Math.round(l2Rect.bottom) + '/g=' + Math.round(lgRect.top) + '/vh=' + window.innerHeight + '),wide=' + widePosOk + ',spring=' + gripAnchoredOk + '/' + rightClampedOk + '/' + cardClosedOk + '/' + wideReadout + ',fbk=' + fbkSealTxt + ',dbg=' + dbgDiffRows + '/' + dbgWireCards + '/' + dbgSealTxt + ',sock=' + sockCount + '/bit=' + bitSweepTxt.slice(0,40) + '/l02=' + revL02Txt.slice(0,40) + '/s20=' + revS20Txt.slice(0,40) + '/prb=' + probeTxt.slice(0,60)" +
+          "reason: 'slot=' + slotAPatch0 + '->' + slotAPatch1 + '->' + slotAPatchBack + '/reg=' + regBadgeTxt + '/aud=' + slotAuditOk + ',float=' + hasFloat + ',fault=' + faultTxt + ',heal=' + healTxt + ',l2=' + l2InViewOk + '(' + Math.round(l2Rect.top) + '..' + Math.round(l2Rect.bottom) + '/g=' + Math.round(lgRect.top) + '/vh=' + window.innerHeight + '),wide=' + widePosOk + ',spring=' + gripAnchoredOk + '/' + rightClampedOk + '/' + cardClosedOk + '/' + wideReadout + ',fbk=' + fbkSealTxt + ',dbg=' + dbgDiffRows + '/' + dbgWireCards + '/' + dbgSealTxt + ',sock=' + sockCount + '/bit=' + bitSweepTxt.slice(0,40) + '/l02=' + revL02Txt.slice(0,40) + '/s20=' + revS20Txt.slice(0,40) + '/prb=' + probeTxt.slice(0,60)" +
         "};" +
       "})()"
     );
@@ -704,7 +714,7 @@ async function verifySinglePage(cdp, htmlPath) {
         "document.getElementById('btnOpenStyleAtlas').click();" +
         "const styleModalOpen = !document.getElementById('styleAtlasModal').classList.contains('hidden');" +
         "document.getElementById('btnRunPeelText').click();" +
-        "const peeledSxOk = styleModalOpen && (document.getElementById('sx1CodeBadge').textContent || '').indexOf('SX1') === 0 && app.state.verseProgCode16 >= 0 && app.state.customProgCode16 >= 0;" +
+        "const peeledSxOk = styleModalOpen && (document.getElementById('sx1CodeBadge').textContent || '').indexOf('MX1') === 0 && app.state.verseProgCode16 >= 0 && app.state.customProgCode16 >= 0;" +
         "document.getElementById('btnCloseStyleModal').click();" +
         "document.getElementById('chkSongPedalDrone').checked = true; document.getElementById('chkLockKitToSong').checked = true;" +
         "document.getElementById('btnResetMusicDatum').click();" +

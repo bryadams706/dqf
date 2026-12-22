@@ -4,7 +4,7 @@
  * DO NOT EDIT DIRECTLY — edit the individual SISO cartridges in `src/*.js`.
  * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0.
  * ============================================================================ */
-/* @dqf-brick src/siso_bus.js (34199 B) */
+/* @dqf-brick src/siso_bus.js (35378 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -40,8 +40,19 @@
       return Object.freeze ? Object.freeze(obj) : obj;
     }
 
+    function unpackDocIfSealed(rawDoc) {
+      if (!rawDoc || typeof rawDoc !== "object") return Object.create(null);
+      if (rawDoc._dqfBundle === "LZ62v1") {
+        var bPort = bricks["wire.lz62_bundle"];
+        if (bPort && bPort.ops && typeof bPort.ops.unpack === "function") {
+          return bPort.ops.unpack(rawDoc).value || Object.create(null);
+        }
+      }
+      return rawDoc;
+    }
+
     function normalizeDoc(rawDoc) {
-      var d = (rawDoc && typeof rawDoc === "object") ? rawDoc : Object.create(null);
+      var d = unpackDocIfSealed(rawDoc);
       var gArr = [];
       if (Array.isArray(d.guards)) {
         for (var i = 0; i < d.guards.length; i++) {
@@ -49,9 +60,17 @@
         }
       }
       return freezeShallow({
+        title: typeof d.title === "string" ? d.title : "",
+        short: typeof d.short === "string" ? d.short : "",
         summary: typeof d.summary === "string" ? d.summary : "",
         in: typeof d.in === "string" ? d.in : "",
         out: typeof d.out === "string" ? d.out : "",
+        l1: typeof d.l1 === "string" ? d.l1 : "",
+        l2: typeof d.l2 === "string" ? d.l2 : "",
+        eq: typeof d.eq === "string" ? d.eq : "",
+        l3: (typeof d.l3 === "string" || Array.isArray(d.l3)) ? d.l3 : "",
+        patch: (d.patch && typeof d.patch === "object") ? d.patch : null,
+        skinHints: (d.skinHints && typeof d.skinHints === "object") ? d.skinHints : null,
         specRef: typeof d.specRef === "string" ? d.specRef : "",
         guards: freezeShallow(gArr)
       });
@@ -113,6 +132,7 @@
         stepRev: isStepper ? brick.stepRev : null,
         ops: freezeShallow(opsCopy),
         doc: normalizeDoc(brick.doc),
+        uiSpec: (brick.uiSpec && typeof brick.uiSpec === "object") ? brick.uiSpec : null,
         verify: brick.verify
       });
       facadeCache[brick.id] = facade;
@@ -199,6 +219,9 @@
       built.optional = optList;
       if (spec.doc && !built.doc) {
         built.doc = spec.doc;
+      }
+      if (spec.uiSpec && !built.uiSpec) {
+        built.uiSpec = spec.uiSpec;
       }
       if (typeof spec.datum === "function" && typeof built.datum !== "function") {
         built.datum = spec.datum;
@@ -762,7 +785,8 @@
           requires: freezeShallow(node.hard.slice()),
           optional: freezeShallow(node.opt.slice()),
           ops: freezeShallow(Object.keys(fac.ops)),
-          doc: fac.doc
+          doc: fac.doc,
+          uiSpec: fac.uiSpec
         });
       }
       if (apps[id]) {
@@ -866,6 +890,7 @@
     DQF.chainPorts = chainPorts;
     DQF.wiringGraph = wiringGraph;
     DQF.describe = describe;
+    DQF.getBrickDoc = function (id) { return bricks[id] ? makeFrozenPortFacade(bricks[id]).doc : null; };
     DQF.catalog = catalog;
     DQF.exportAgentBrief = exportAgentBrief;
     DQF.registerData = registerData;
@@ -903,7 +928,7 @@
     module.exports = { install_siso_bus: install_siso_bus, createDQF: createDQF };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/host_bridge.js (19240 B) */
+/* @dqf-brick src/host_bridge.js (22452 B) */
 (function initDqfHostBridgeModule(root) {
 "use strict";
 function install_host_bridge(DQF) {
@@ -984,7 +1009,7 @@ try { ls.removeItem(k); } catch (_) {}
 var storageBrick = DQF.defineBrick({
 id: "host.storage",
 requires: [],
-optional: ["wire.lz62_bundle"],
+optional: ["wire.lz62_bundle", "wire.lz62"],
 doc: {
 summary: "Chiral16-sealed key-value persistence edge (localStorage with file:// & Node Map fallback).",
 in: "{ key, value } JSON-serializable record",
@@ -1049,6 +1074,70 @@ throw new Error("host.storage: Chiral16 integrity mismatch on key '" + key + "'.
 }
 return { key: env.key || key, value: recovered };
 }
+var memUrlHash = "";
+var lastHashWriteMs = 0;
+function writeUrlHash(rigVal, optParamName) {
+var pName = String(optParamName || "dqf").replace(/[^A-Za-z0-9_-]/g, "") || "dqf";
+var jsonStr = JSON.stringify(rigVal === undefined ? null : rigVal);
+var tag16 = computeHostChiral16(jsonStr);
+var tagHex = tag16.toString(16).toUpperCase();
+while (tagHex.length < 4) tagHex = "0" + tagHex;
+var lzPort = ports.optional("wire.lz62");
+var isLz = Boolean(lzPort && typeof lzPort.encode === "function");
+var bodyStr = isLz ? ("L:" + lzPort.encode(jsonStr)) : ("J:" + jsonStr);
+var token = tagHex + "|" + bodyStr;
+var nextHash = "#" + pName + "=" + encodeURIComponent(token);
+memUrlHash = nextHash;
+var nowMs = Date.now();
+if (typeof window !== "undefined" && window.history && typeof window.history.replaceState === "function") {
+if (nowMs - lastHashWriteMs >= 80 || lastHashWriteMs === 0) {
+lastHashWriteMs = nowMs;
+try { window.history.replaceState(null, "", nextHash); } catch (_) {}
+}
+}
+return { hash: nextHash, tag16: tag16, lz62: isLz };
+}
+function readUrlHash(optParamName, optRawHash) {
+var pName = String(optParamName || "dqf").replace(/[^A-Za-z0-9_-]/g, "") || "dqf";
+var rawH = typeof optRawHash === "string"
+? optRawHash
+: ((typeof window !== "undefined" && window.location && typeof window.location.hash === "string" && window.location.hash.length > 1)
+? window.location.hash
+: memUrlHash);
+if (!rawH || rawH.length < 3) return { found: false, value: null, tag16: 0 };
+var body = rawH.charAt(0) === "#" ? rawH.slice(1) : rawH;
+var parts = body.split("&");
+var prefix = pName + "=";
+var encodedTok = "";
+for (var i = 0; i < parts.length; i++) {
+if (parts[i].indexOf(prefix) === 0) {
+encodedTok = parts[i].slice(prefix.length);
+break;
+}
+}
+if (!encodedTok) return { found: false, value: null, tag16: 0 };
+var tok = decodeURIComponent(encodedTok);
+var barIdx = tok.indexOf("|");
+if (barIdx !== 4) throw new Error("host.storage.readUrlHash: malformed Chiral16 hash envelope.");
+var gotTag = parseInt(tok.slice(0, 4), 16) >>> 0;
+var paySpec = tok.slice(5);
+var jsonOut = "";
+if (paySpec.indexOf("L:") === 0) {
+var lzPortR = ports.optional("wire.lz62");
+if (!lzPortR || typeof lzPortR.decode !== "function") {
+throw new Error("host.storage.readUrlHash: wire.lz62 required to unpack L: hash.");
+}
+jsonOut = lzPortR.decode(paySpec.slice(2));
+} else if (paySpec.indexOf("J:") === 0) {
+jsonOut = paySpec.slice(2);
+} else {
+throw new Error("host.storage.readUrlHash: unknown hash payload mode.");
+}
+if (computeHostChiral16(jsonOut) !== gotTag) {
+throw new Error("host.storage.readUrlHash: Chiral16 integrity mismatch on URL hash.");
+}
+return { found: true, value: JSON.parse(jsonOut), tag16: gotTag };
+}
 return {
 encode: encodeKv,
 decode: decodeKv,
@@ -1064,7 +1153,9 @@ return res.value;
 return fallbackVal !== undefined ? fallbackVal : null;
 }
 },
-remove: rawStorageRemove
+remove: rawStorageRemove,
+writeUrlHash: writeUrlHash,
+readUrlHash: readUrlHash
 },
 verify: function () {
 var k = "__dqf_host_storage_selfcheck__";
@@ -1081,8 +1172,22 @@ tamperCaught = true;
 }
 rawStorageRemove(k);
 var miss = decodeKv(k);
+var hPkt = writeUrlHash({ skin: "music", slots: ["AX1528028C0", "PG170489A4B"] }, "dqf");
+var hDec = readUrlHash("dqf", hPkt.hash);
+var hashTamperCaught = false;
+try {
+var flipCh = hPkt.hash.indexOf("#dqf=0") === 0 ? "#dqf=1" + hPkt.hash.slice(6) : "#dqf=0" + hPkt.hash.slice(6);
+readUrlHash("dqf", flipCh);
+} catch (_) {
+hashTamperCaught = true;
+}
+memUrlHash = "";
 return Boolean(
 tamperCaught &&
+hashTamperCaught &&
+hDec.found === true &&
+hDec.value &&
+hDec.value.skin === "music" &&
 miss.found === false &&
 dec.key === k &&
 JSON.stringify(dec.value) === JSON.stringify(sample)
@@ -1502,7 +1607,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_host_bridge: install_host_bridge };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/audio_sfx.js (38493 B) */
+/* @dqf-brick src/audio_sfx.js (39752 B) */
 /* ============================================================================
  * @dqf/audio-sfx (src/audio_sfx.js) — Lightweight Reusable Sound & Ambient SISO Pack
  * Drop-in Zero-Float 48 kHz Stereo int24 UI/Game/Timer Sound Effects Cartridge
@@ -1808,11 +1913,35 @@ module.exports = { install_host_bridge: install_host_bridge };
       optional: ["host.pcm_int24", "dqf.prng_weyl"],
       legacyAlias: "sfx",
       doc: {
+        title: "11-Bit Tactile UI, Board-Game & Timer SFX Cartridge (SX1)",
         summary: "Bijective 10-bit (1024-state) zero-float 48 kHz stereo int24 UI, Board-Game & Timer SFX cartridge with SX1 Chiral16 1-bit self-healing patch codes.",
         in: "{ cueId (or cueIdx 0..15), tonicIdx: 0..7, gainIdx: 0..7 } or 11-bit code (2048..3071)",
         out: "{ pcmL: Int32Array, pcmR: Int32Array, peak, cueId, code11 } & 1-call cached host.pcm_int24 playback",
+        l1: "Synthesizes zero-float 48 kHz stereo UI, chess, and wellness cues bounded by {{s20_fir}} and 32x16 lookahead limiting.",
+        eq: "code11 = 2048 | cueIdx | (tonicIdx << 4) | (gainIdx << 7)",
+        l3: "Seals 1,024 cue/tonic/gain states into SX1 {{ecc_chiral16}} patch strings with 32/32 single-bit self-healing.",
+        patch: {
+          prefix: "SX1",
+          base: 2048,
+          span: 1024,
+          fields: [
+            ["cueIdx", 4],
+            ["tonicIdx", 3],
+            ["gainIdx", 3]
+          ]
+        },
         guards: [
           "Keep HELIX_SIN_Q64 identical across bricks (Gate 1), preserve 32x16 block-slope limiter parity (CLASS-04), and keep pcmL[0] === 0."
+        ]
+      },
+      uiSpec: {
+        socketKind: "audio_fx_shaper",
+        title: "SX1 Tactile Audio Cue Cartridge",
+        patchPrefix: "SX1",
+        controls: [
+          { key: "cueIdx", label: "SFX Cue", kind: "select", offset: 0, def: 1, options: [[0, "Rosewood Tick"], [1, "Rhodes 1:1->3:2 Confirm"], [2, "Chiral16 4:5:6 Heal"], [3, "Tick-3 Guard Thud"], [4, "9:8->3:2 View Glide"], [5, "Staunton Piece Settle"]] },
+          { key: "tonicIdx", label: "Tonic Register", kind: "range", offset: 1, min: 0, max: 7, def: 3 },
+          { key: "gainIdx", label: "Output Level", kind: "range", offset: 2, min: 0, max: 7, def: 5 }
         ]
       },
       datum: function () { return [0, 0]; },
@@ -10627,7 +10756,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_bare_prose: install_bare_prose };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/domain_skin.js (34391 B) */
+/* @dqf-brick src/domain_skin.js (40459 B) */
 /* ============================================================================
  * @dqf/domain-skin (src/domain_skin.js) — Brick 5A
  * Multi-Domain Rosetta Noun/Verb & Telemetry Vocabulary Translator.
@@ -10651,7 +10780,7 @@ module.exports = { install_bare_prose: install_bare_prose };
   function install_domain_skin(DQF) {
     function cleanZero(x) { return x === 0 ? 0 : x; }
 
-    var SKIN_ORDER = ["simple", "mech", "ece", "cs", "chem", "nt", "rosetta"];
+    var SKIN_ORDER = ["simple", "mech", "ece", "cs", "chem", "nt", "rosetta", "music", "layout"];
 
     var SKIN_META = {
       simple:  { idx: 0, id: "simple",  short: "Simple",        title: "Plain Physical (Everyday)" },
@@ -10660,7 +10789,9 @@ module.exports = { install_bare_prose: install_bare_prose };
       cs:      { idx: 3, id: "cs",      short: "Computer",      title: "Computer Systems & Netcode" },
       chem:    { idx: 4, id: "chem",    short: "Chemistry",     title: "Chemistry & Valence Orbit" },
       nt:      { idx: 5, id: "nt",      short: "Number Theory", title: "Algebraic Number Theory" },
-      rosetta: { idx: 6, id: "rosetta", short: "Rosetta",       title: "Canonical DQF Rosetta" }
+      rosetta: { idx: 6, id: "rosetta", short: "Rosetta",       title: "Canonical DQF Rosetta" },
+      music:   { idx: 7, id: "music",   short: "Music",         title: "Music & Acoustic Studio" },
+      layout:  { idx: 8, id: "layout",  short: "UI Layout",     title: "UI & Page Architecture" }
     };
 
     var OP_SYMBOLS = ["", "_", "#", "@", "/", "^", "~", ">", "!", "|", "$", "=", "+", "%", "?", "-"];
@@ -10670,125 +10801,125 @@ module.exports = { install_bare_prose: install_bare_prose };
       [3, 2],  [6, 4], [3, -2],  [-4, 3], [-7, 5]
     ];
 
-    // Primary Opcode Names (1..15) per Skin [simple, mech, ece, cs, chem, nt, rosetta]
+    // Primary Opcode Names (1..15) per Skin [simple, mech, ece, cs, chem, nt, rosetta, music, layout]
     var OP_NAMES = {
-      1:  ["ground",    "housing",   "ground-bus", "runtime",   "medium",     "datum-ring", "base"],
-      2:  ["pattern",   "timing-cam","clock-grid", "schema",    "crystal",    "unit-grid",  "lattice"],
-      3:  ["thing",     "rotor",     "register",   "node",      "center",     "anchor-elt", "anchor"],
-      4:  ["helper",    "valve",     "coupler",    "adapter",   "catalyst",   "witness",    "wedge"],
-      5:  ["buildup",   "pressure",  "slew-ramp",  "load",      "strain",     "norm-climb", "incline"],
-      6:  ["flow",      "vibration", "waveform",   "stream",    "orbital",    "residue",    "spectrum"],
-      7:  ["path",      "drive-line","trace",      "pipeline",  "pathway",    "vector",     "gradient"],
-      8:  ["snap",      "latch",     "strobe",     "commit",    "cleavage",   "split-snap", "breaker"],
-      9:  ["gate",      "bulkhead",  "comparator", "gateway",   "barrier",    "bound-gate", "interface"],
-      10: ["drain",     "exhaust",   "shunt-sink", "drop-sink", "leaving-grp","zero-sink",  "becklin"],
-      11: ["MATCH",     "COUPLE",    "PHASE-LOCK", "SYNC",      "BOND",       "CONGRUENT",  "MESH"],
-      12: ["TURN",      "TORQUE",    "SLEW",       "COMMIT",    "PROMOTE",    "SCALE-UP",   "TORQUE"],
-      13: ["MOVE",      "ACTUATE",   "ROUTE",      "EXECUTE",   "DISPLACE",   "STEP-FWD",   "LEVER"],
-      14: ["HOLD",      "CUSHION",   "FILTER",     "VALIDATE",  "STABILIZE",  "BOUND-CHK",  "DAMPER"],
-      15: ["CLEAR",     "BLEED",     "CLAMP",      "SHED",      "ELIMINATE",  "REDUCE",     "DIVERGE"]
+      1:  ["ground",    "housing",   "ground-bus", "runtime",   "medium",     "datum-ring", "base",      "pedal-floor",   "page-stage"],
+      2:  ["pattern",   "timing-cam","clock-grid", "schema",    "crystal",    "unit-grid",  "lattice",   "meter-grid",    "layout-grid"],
+      3:  ["thing",     "rotor",     "register",   "node",      "center",     "anchor-elt", "anchor",    "tonic-root",    "cockpit-card"],
+      4:  ["helper",    "valve",     "coupler",    "adapter",   "catalyst",   "witness",    "wedge",     "pick-attack",   "slot-adapter"],
+      5:  ["buildup",   "pressure",  "slew-ramp",  "load",      "strain",     "norm-climb", "incline",   "chug-riser",    "focus-ramp"],
+      6:  ["flow",      "vibration", "waveform",   "stream",    "orbital",    "residue",    "spectrum",  "overtone-wash", "signal-feed"],
+      7:  ["path",      "drive-line","trace",      "pipeline",  "pathway",    "vector",     "gradient",  "voice-leading", "user-flow"],
+      8:  ["snap",      "latch",     "strobe",     "commit",    "cleavage",   "split-snap", "breaker",   "stop-choke",    "modal-latch"],
+      9:  ["gate",      "bulkhead",  "comparator", "gateway",   "barrier",    "bound-gate", "interface", "pocket-gate",   "zone-seam"],
+      10: ["drain",     "exhaust",   "shunt-sink", "drop-sink", "leaving-grp","zero-sink",  "becklin",   "room-tail",     "drawer-fold"],
+      11: ["MATCH",     "COUPLE",    "PHASE-LOCK", "SYNC",      "BOND",       "CONGRUENT",  "MESH",      "HARMONIZE",     "BIND-SLOT"],
+      12: ["TURN",      "TORQUE",    "SLEW",       "COMMIT",    "PROMOTE",    "SCALE-UP",   "TORQUE",    "MODULATE",      "PROMOTE-PIN"],
+      13: ["MOVE",      "ACTUATE",   "ROUTE",      "EXECUTE",   "DISPLACE",   "STEP-FWD",   "LEVER",     "STRUM-DRIVE",   "DISPATCH"],
+      14: ["HOLD",      "CUSHION",   "FILTER",     "VALIDATE",  "STABILIZE",  "BOUND-CHK",  "DAMPER",    "LET-RING",      "GUARD-AUDIT"],
+      15: ["CLEAR",     "BLEED",     "CLAMP",      "SHED",      "ELIMINATE",  "REDUCE",     "DIVERGE",   "DUCK-MUTE",     "COLLAPSE"]
     };
 
-    // 68 Sub-Role Glosses (Ops 1..15 x SubRoles) across all 7 Skins
+    // 68 Sub-Role Glosses (Ops 1..15 x SubRoles) across all 9 Skins
     // Indexed as SUB_GLOSS[opId][subIdx][skinIdx]
     var SUB_GLOSS = {
       1: [
-        ["home-floor",    "bedplate",       "ground-plane",   "base-state",     "solvent-base",   "zero-datum",     "datum_base"],
-        ["closed-room",   "sealed-chamber", "shielded-bay",   "sandbox-room",   "reaction-cell",  "bounded-coset",  "enclosure_room"],
-        ["shared-lane",   "manifold-duct",  "shared-bus",     "shared-channel", "transfer-bath",  "quotient-rail",  "bus_medium"],
-        ["open-ground",   "open-span",      "free-field",     "wide-network",   "bulk-phase",     "open-cone",      "terrain_span"]
+        ["home-floor",    "bedplate",       "ground-plane",   "base-state",     "solvent-base",   "zero-datum",     "datum_base",      "tonic-pedal",     "stage-canvas"],
+        ["closed-room",   "sealed-chamber", "shielded-bay",   "sandbox-room",   "reaction-cell",  "bounded-coset",  "enclosure_room",  "live-booth",      "modal-sheet"],
+        ["shared-lane",   "manifold-duct",  "shared-bus",     "shared-channel", "transfer-bath",  "quotient-rail",  "bus_medium",      "stereo-stem-bus", "shared-deck"],
+        ["open-ground",   "open-span",      "free-field",     "wide-network",   "bulk-phase",     "open-cone",      "terrain_span",    "wide-soundstage", "viewport-span"]
       ],
       2: [
-        ["steady-order",  "gear-train",     "grid-array",     "order-lattice",  "crystal-frame",  "ring-lattice",   "order_lattice"],
-        ["steady-beat",   "cam-cycle",      "pll-clock",      "cycle-clock",    "period-shell",   "unit-orbit",     "cycle_clock"],
-        ["house-rule",    "governor-spec",  "design-rule",    "policy-schema",  "selection-rule", "parity-law",     "policy_rule"],
-        ["tracking-list", "index-plate",    "lookup-table",   "ledger-grid",    "stoich-table",   "residue-table",  "ledger_grid"]
+        ["steady-order",  "gear-train",     "grid-array",     "order-lattice",  "crystal-frame",  "ring-lattice",   "order_lattice",   "scale-lattice",   "column-grid"],
+        ["steady-beat",   "cam-cycle",      "pll-clock",      "cycle-clock",    "period-shell",   "unit-orbit",     "cycle_clock",     "pulse-tempo",     "frame-tick"],
+        ["house-rule",    "governor-spec",  "design-rule",    "policy-schema",  "selection-rule", "parity-law",     "policy_rule",     "voice-rule",      "zone-policy"],
+        ["tracking-list", "index-plate",    "lookup-table",   "ledger-grid",    "stoich-table",   "residue-table",  "ledger_grid",     "bar-score-grid",  "pin-index-map"]
       ],
       3: [
-        ["core-piece",    "bearing-block",  "state-flipflop", "state-node",     "atom-core",      "lattice-point",  "state_anchor"],
-        ["mover",         "prime-mover",    "driver-stage",   "active-agent",   "reactant-agent", "operator-node",  "agent_anchor"],
-        ["spinner",       "flywheel-rotor", "phase-phasor",   "worker-loop",    "spin-rotor",     "pell-rotor",     "rotor_anchor"],
-        ["solid-post",    "fixed-mount",    "pin-header",     "fixture-handle", "ligand-post",    "fixed-anchor",   "fixture_prop"],
-        ["goal-point",    "target-stop",    "capture-latch",  "marked-target",  "electrophile",   "target-vertex",  "target_anchor"],
-        ["whole-group",   "coupled-pack",   "bus-bundle",     "peer-cluster",   "complex-cluster","coset-group",    "group_anchor"]
+        ["core-piece",    "bearing-block",  "state-flipflop", "state-node",     "atom-core",      "lattice-point",  "state_anchor",    "chord-root",      "primary-card"],
+        ["mover",         "prime-mover",    "driver-stage",   "active-agent",   "reactant-agent", "operator-node",  "agent_anchor",    "lead-player",     "active-control"],
+        ["spinner",       "flywheel-rotor", "phase-phasor",   "worker-loop",    "spin-rotor",     "pell-rotor",     "rotor_anchor",    "vibrato-lfo",     "orbit-dial"],
+        ["solid-post",    "fixed-mount",    "pin-header",     "fixture-handle", "ligand-post",    "fixed-anchor",   "fixture_prop",    "drone-string",    "sticky-header"],
+        ["goal-point",    "target-stop",    "capture-latch",  "marked-target",  "electrophile",   "target-vertex",  "target_anchor",   "cadence-target",  "drop-slot"],
+        ["whole-group",   "coupled-pack",   "bus-bundle",     "peer-cluster",   "complex-cluster","coset-group",    "group_anchor",    "full-band-stack", "control-cluster"]
       ],
       4: [
-        ["pry-tool",      "lever-wedge",    "test-probe",     "cli-tool",       "reagent-probe",  "euclid-step",    "tool_wedge"],
-        ["spoken-cue",    "pilot-signal",   "control-strobe", "command-prompt", "donor-cue",      "symbol-cue",     "speech_wedge"],
-        ["flow-helper",   "bypass-valve",   "bus-transceiver","valve-adapter",  "phase-catalyst", "bridge-map",     "adapter_wedge"],
-        ["side-entry",    "oblique-shim",   "shunt-tap",      "sidecar-hook",   "backside-attack","oblique-factor", "oblique_wedge"]
+        ["pry-tool",      "lever-wedge",    "test-probe",     "cli-tool",       "reagent-probe",  "euclid-step",    "tool_wedge",      "plectrum-pick",   "pull-tab-grip"],
+        ["spoken-cue",    "pilot-signal",   "control-strobe", "command-prompt", "donor-cue",      "symbol-cue",     "speech_wedge",    "count-in-cue",    "shortcut-chord"],
+        ["flow-helper",   "bypass-valve",   "bus-transceiver","valve-adapter",  "phase-catalyst", "bridge-map",     "adapter_wedge",   "fx-send-insert",  "slot-bridge"],
+        ["side-entry",    "oblique-shim",   "shunt-tap",      "sidecar-hook",   "backside-attack","oblique-factor", "oblique_wedge",   "grace-note-slide","popover-hook"]
       ],
       5: [
-        ["rising-push",   "cam-ramp",       "gain-ramp",      "backoff-ramp",   "energy-hill",    "exponent-ramp",  "phase_incline"],
-        ["growing-risk",  "head-pressure",  "voltage-stress", "threat-surge",   "steric-clash",   "norm-pressure",  "pressure_incline"],
-        ["heavy-load",    "axial-load",     "current-surge",  "load-surge",     "concentration",  "magnitude-load", "load_incline"],
-        ["rising-heat",   "thermal-climb",  "junction-heat",  "thermal-load",   "enthalpy-climb", "shell-climb",    "thermal_incline"]
+        ["rising-push",   "cam-ramp",       "gain-ramp",      "backoff-ramp",   "energy-hill",    "exponent-ramp",  "phase_incline",   "crescendo-swell", "scroll-climb"],
+        ["growing-risk",  "head-pressure",  "voltage-stress", "threat-surge",   "steric-clash",   "norm-pressure",  "pressure_incline","prechorus-tension","density-load"],
+        ["heavy-load",    "axial-load",     "current-surge",  "load-surge",     "concentration",  "magnitude-load", "load_incline",    "wall-of-fuzz",    "cockpit-load"],
+        ["rising-heat",   "thermal-climb",  "junction-heat",  "thermal-load",   "enthalpy-climb", "shell-climb",    "thermal_incline", "tube-drive-heat", "visual-emphasis"]
       ],
       6: [
-        ["moving-wave",   "pressure-wave",  "carrier-wave",   "signal-stream",  "electron-cloud", "harmonic-mode",  "wave_spectrum"],
-        ["cross-noise",   "viscous-shear",  "crosstalk-noise","jitter-shear",   "orbital-clash",  "parity-ripple",  "shear_spectrum"],
-        ["carried-pack",  "fluid-charge",   "frame-burst",    "data-payload",   "solute-packet",  "limb-word",      "payload_spectrum"],
-        ["word-stream",   "pulse-train",    "symbol-stream",  "token-stream",   "chain-sequence", "digit-tape",     "lexical_spectrum"]
+        ["moving-wave",   "pressure-wave",  "carrier-wave",   "signal-stream",  "electron-cloud", "harmonic-mode",  "wave_spectrum",   "string-standing", "scope-trace"],
+        ["cross-noise",   "viscous-shear",  "crosstalk-noise","jitter-shear",   "orbital-clash",  "parity-ripple",  "shear_spectrum",  "cymbal-shimmer",  "layout-jitter"],
+        ["carried-pack",  "fluid-charge",   "frame-burst",    "data-payload",   "solute-packet",  "limb-word",      "payload_spectrum","riff-phrase-cell","state-bundle"],
+        ["word-stream",   "pulse-train",    "symbol-stream",  "token-stream",   "chain-sequence", "digit-tape",     "lexical_spectrum","lyric-motif-line","command-stream"]
       ],
       7: [
-        ["forward-way",   "drive-vector",   "signal-path",    "forward-path",   "reaction-coord", "forward-ray",    "drive_gradient"],
-        ["travel-route",  "guideway-track", "routing-lane",   "transit-route",  "migration-path", "walk-trajectory","transit_gradient"],
-        ["link-line",     "hydraulic-line", "copper-trace",   "carrier-wire",   "sigma-bridge",   "edge-link",      "carrier_gradient"],
-        ["aim-line",      "thrust-axis",    "target-phasor",  "target-vector",  "dipole-axis",    "norm-cone-ray",  "intent_gradient"]
+        ["forward-way",   "drive-vector",   "signal-path",    "forward-path",   "reaction-coord", "forward-ray",    "drive_gradient",  "downbeat-drive",  "primary-cta-path"],
+        ["travel-route",  "guideway-track", "routing-lane",   "transit-route",  "migration-path", "walk-trajectory","transit_gradient","bass-walkup",     "tab-navigation"],
+        ["link-line",     "hydraulic-line", "copper-trace",   "carrier-wire",   "sigma-bridge",   "edge-link",      "carrier_gradient","patch-cable",     "port-binding"],
+        ["aim-line",      "thrust-axis",    "target-phasor",  "target-vector",  "dipole-axis",    "norm-cone-ray",  "intent_gradient", "gravity-pull",    "use-case-rank"]
       ],
       8: [
-        ["safety-catch",  "detent-pawl",    "trip-latch",     "safety-latch",   "quench-trap",    "ceiling-guard",  "snap_breaker"],
-        ["firm-lock",     "positive-lock",  "clocked-latch",  "atomic-commit",  "covalent-lock",  "exact-witness",  "commit_breaker"],
-        ["sudden-break",  "shear-pin-snap", "crowbar-trip",   "hard-abort",     "bond-cleavage",  "branch-cut",     "rupture_breaker"],
-        ["time-cutoff",   "stroke-limit",   "setup-deadline", "hard-deadline",  "half-life-cap",  "step-horizon",   "deadline_breaker"]
+        ["safety-catch",  "detent-pawl",    "trip-latch",     "safety-latch",   "quench-trap",    "ceiling-guard",  "snap_breaker",    "brickwall-limit", "ceiling-clamp"],
+        ["firm-lock",     "positive-lock",  "clocked-latch",  "atomic-commit",  "covalent-lock",  "exact-witness",  "commit_breaker",  "downbeat-slam",   "preset-latch"],
+        ["sudden-break",  "shear-pin-snap", "crowbar-trip",   "hard-abort",     "bond-cleavage",  "branch-cut",     "rupture_breaker", "stop-time-drop",  "unmount-reset"],
+        ["time-cutoff",   "stroke-limit",   "setup-deadline", "hard-deadline",  "half-life-cap",  "step-horizon",   "deadline_breaker","barline-cutoff",  "timeout-guard"]
       ],
       9: [
-        ["solid-wall",    "pressure-wall",  "isolation-wall", "firewall-guard", "steric-wall",    "domain-wall",    "barrier_interface"],
-        ["check-gate",    "check-port",     "enable-gate",    "threshold-gate", "selectivity-pore","sieve-gate",    "gate_interface"],
-        ["top-limit",     "relief-setpoint","rail-ceiling",   "ceiling-limit",  "saturation-cap", "safe-ceiling",   "limit_interface"],
-        ["if-check",      "trip-condition", "mux-condition",  "branch-guard",   "equilibrium-if", "case-branch",    "if_interface"]
+        ["solid-wall",    "pressure-wall",  "isolation-wall", "firewall-guard", "steric-wall",    "domain-wall",    "barrier_interface","exclusion-fence", "privacy-fence"],
+        ["check-gate",    "check-port",     "enable-gate",    "threshold-gate", "selectivity-pore","sieve-gate",    "gate_interface",  "noise-gate",      "socket-filter"],
+        ["top-limit",     "relief-setpoint","rail-ceiling",   "ceiling-limit",  "saturation-cap", "safe-ceiling",   "limit_interface", "headroom-ceiling","cockpit-cap"],
+        ["if-check",      "trip-condition", "mux-condition",  "branch-guard",   "equilibrium-if", "case-branch",    "if_interface",    "consonance-gate", "tier-visibility"]
       ],
       10: [
-        ["drain-out",     "sump-drain",     "ground-return",  "drain-sink",     "effluent-trap",  "remainder-sink", "exhaust_becklin"],
-        ["waste-heat",    "heat-exhaust",   "thermal-via",    "excess-load",    "exotherm-vent",  "entropy-bleed",  "thermal_becklin"],
-        ["quiet-rest",    "dead-volume",    "quiet-ground",   "null-sink",      "inert-pool",     "origin-zero",    "void_becklin"],
-        ["relief-vent",   "blowoff-port",   "clamp-diode",    "backpressure-vent","quench-vent",  "overflow-vent",  "relief_becklin"]
+        ["drain-out",     "sump-drain",     "ground-return",  "drain-sink",     "effluent-trap",  "remainder-sink", "exhaust_becklin", "reverb-decay",    "drawer-archive"],
+        ["waste-heat",    "heat-exhaust",   "thermal-via",    "excess-load",    "exotherm-vent",  "entropy-bleed",  "thermal_becklin", "cab-high-rolloff","overflow-scroll"],
+        ["quiet-rest",    "dead-volume",    "quiet-ground",   "null-sink",      "inert-pool",     "origin-zero",    "void_becklin",    "breath-rest",     "whitespace-gutter"],
+        ["relief-vent",   "blowoff-port",   "clamp-diode",    "backpressure-vent","quench-vent",  "overflow-vent",  "relief_becklin",  "kick-duck-pocket","toast-dismiss"]
       ],
       11: [
-        ["LINE-UP",       "ALIGN",          "PHASE-ALIGN",    "ALIGN",          "ORIENT",         "ALIGN-BASIS",    "MESH_ALIGN"],
-        ["JOIN",          "COUPLE",         "INDUCT-COUPLE",  "COUPLE",         "COORDINATE",     "PAIR-COUPLE",    "MESH_COUPLE"],
-        ["CONVERT",       "TRANSDUCE",      "MIX-CONVERT",    "TRANSDUCE",      "ISOMERIZE",      "MAP-RING",       "MESH_TRANSDUCE"],
-        ["LOCK-STEP",     "SYNCHRONIZE",    "PLL-LOCK",       "SYNC",           "CONCERT",        "CONGRUENCE-LOCK","MESH_SYNC"]
+        ["LINE-UP",       "ALIGN",          "PHASE-ALIGN",    "ALIGN",          "ORIENT",         "ALIGN-BASIS",    "MESH_ALIGN",      "VOICE-LOCK",      "SNAP-GRID"],
+        ["JOIN",          "COUPLE",         "INDUCT-COUPLE",  "COUPLE",         "COORDINATE",     "PAIR-COUPLE",    "MESH_COUPLE",     "DOUBLE-TRACK",    "MOUNT-SLOT"],
+        ["CONVERT",       "TRANSDUCE",      "MIX-CONVERT",    "TRANSDUCE",      "ISOMERIZE",      "MAP-RING",       "MESH_TRANSDUCE",  "TRANSPOSE-JI",    "RE-SKIN"],
+        ["LOCK-STEP",     "SYNCHRONIZE",    "PLL-LOCK",       "SYNC",           "CONCERT",        "CONGRUENCE-LOCK","MESH_SYNC",       "POCKET-LOCK",     "SYNC-STATE"]
       ],
       12: [
-        ["TURN-SIDEWAYS", "PIVOT",          "QUADRATURE-SHIFT","PIVOT",         "INVERT-CENTER",  "MULTIPLY-RHO",   "TORQUE_PIVOT"],
-        ["BUILD",         "FABRICATE",      "SYNTHESIZE",     "CONSTRUCT",      "ASSEMBLE",       "COMPOSE",        "TORQUE_BUILD"],
-        ["SAVE-IN",       "SEAT-FIRM",      "LATCH-WRITE",    "COMMIT",         "FIX-BOND",       "SEAL-STATE",     "TORQUE_COMMIT"],
-        ["RAMP-UP",       "PRESSURIZE",     "SLEW-UP",        "ESCALATE",       "EXCITE",         "STEP-UP",        "TORQUE_CLIMB"]
+        ["TURN-SIDEWAYS", "PIVOT",          "QUADRATURE-SHIFT","PIVOT",         "INVERT-CENTER",  "MULTIPLY-RHO",   "TORQUE_PIVOT",    "MODAL-PIVOT",     "SWAP-TAB"],
+        ["BUILD",         "FABRICATE",      "SYNTHESIZE",     "CONSTRUCT",      "ASSEMBLE",       "COMPOSE",        "TORQUE_BUILD",    "ARRANGE-SONG",    "RENDER-CARD"],
+        ["SAVE-IN",       "SEAT-FIRM",      "LATCH-WRITE",    "COMMIT",         "FIX-BOND",       "SEAL-STATE",     "TORQUE_COMMIT",   "PRINT-STEM",      "SEAL-PATCH"],
+        ["RAMP-UP",       "PRESSURIZE",     "SLEW-UP",        "ESCALATE",       "EXCITE",         "STEP-UP",        "TORQUE_CLIMB",    "OCTAVE-CLIMB",    "PROMOTE-ZONE"]
       ],
       13: [
-        ["TRIGGER",       "ACTUATE",        "STROBE",         "ACTUATE",        "INITIATE",       "APPLY-OP",       "LEVER_ACTUATE"],
-        ["PUSH-ON",       "DRIVE",          "DRIVE-LINE",     "DRIVE",          "PROPAGATE",      "ITERATE",        "LEVER_DRIVE"],
-        ["SEND-ALONG",    "CHANNEL",        "MUX-ROUTE",      "ROUTE",          "TRANSFER",       "DISPATCH",       "LEVER_ROUTE"],
-        ["OPEN-UP",       "CRACK-OPEN",     "UNLATCH-GATE",   "UNLOCK",         "UNMASK",         "EXPAND-STEP",    "LEVER_OPEN"],
-        ["SLIP-PAST",     "BYPASS",         "SHUNT-AROUND",   "BYPASS",         "TUNNEL-PAST",    "GLIDE-EVEN",     "LEVER_SLIP"],
-        ["FIX-UP",        "RESEAT",         "SELF-HEAL",      "REPAIR",         "REANNEAL",       "CORRECT-BIT",    "LEVER_REPAIR"]
+        ["TRIGGER",       "ACTUATE",        "STROBE",         "ACTUATE",        "INITIATE",       "APPLY-OP",       "LEVER_ACTUATE",   "PLUCK-TRIGGER",   "CLICK-FIRE"],
+        ["PUSH-ON",       "DRIVE",          "DRIVE-LINE",     "DRIVE",          "PROPAGATE",      "ITERATE",        "LEVER_DRIVE",     "CHUG-PUSH",       "STEP-NEXT"],
+        ["SEND-ALONG",    "CHANNEL",        "MUX-ROUTE",      "ROUTE",          "TRANSFER",       "DISPATCH",       "LEVER_ROUTE",     "BUS-SEND",        "ROUTE-PORT"],
+        ["OPEN-UP",       "CRACK-OPEN",     "UNLATCH-GATE",   "UNLOCK",         "UNMASK",         "EXPAND-STEP",    "LEVER_OPEN",      "OPEN-HIHAT",      "EXPAND-DRAWER"],
+        ["SLIP-PAST",     "BYPASS",         "SHUNT-AROUND",   "BYPASS",         "TUNNEL-PAST",    "GLIDE-EVEN",     "LEVER_SLIP",      "LEGATO-SLIDE",    "SKIP-DEFAULT"],
+        ["FIX-UP",        "RESEAT",         "SELF-HEAL",      "REPAIR",         "REANNEAL",       "CORRECT-BIT",    "LEVER_REPAIR",    "HEAL-PATCH",      "RESTORE-DATUM"]
       ],
       14: [
-        ["CHECK",         "GAUGE-CHECK",    "CRC-VERIFY",     "VERIFY",         "ASSAY",          "PROVE",          "DAMPER_VERIFY"],
-        ["CUSHION",       "ACCUMULATE",     "FIFO-BUFFER",    "BUFFER",         "BUFFER-PH",      "HOLD-CARRY",     "DAMPER_BUFFER"],
-        ["KEEP",          "RETAIN",         "HOLD-STATE",     "RETAIN",         "CHELATE",        "PRESERVE-INV",   "DAMPER_HOLD"],
-        ["PROTECT",       "GUARD",          "ISOLATE",        "SHIELD",         "PROTECT-GROUP",  "BOUND-GUARD",    "DAMPER_SHIELD"],
-        ["CALM-DOWN",     "DAMP-OUT",       "SETTLE-DC",      "SETTLE",         "EQUILIBRATE",    "CONVERGE",       "DAMPER_SETTLE"],
-        ["ASK",           "PROBE",          "POLL-BUS",       "QUERY",          "TITRATE-PROBE",  "TEST-WITNESS",   "DAMPER_QUERY"]
+        ["CHECK",         "GAUGE-CHECK",    "CRC-VERIFY",     "VERIFY",         "ASSAY",          "PROVE",          "DAMPER_VERIFY",   "CHECK-HEADROOM",  "AUDIT-MOUNT"],
+        ["CUSHION",       "ACCUMULATE",     "FIFO-BUFFER",    "BUFFER",         "BUFFER-PH",      "HOLD-CARRY",     "DAMPER_BUFFER",   "LOOKAHEAD-BUF",   "STAGE-BUFFER"],
+        ["KEEP",          "RETAIN",         "HOLD-STATE",     "RETAIN",         "CHELATE",        "PRESERVE-INV",   "DAMPER_HOLD",     "SUSTAIN-RING",    "PIN-FREEZE"],
+        ["PROTECT",       "GUARD",          "ISOLATE",        "SHIELD",         "PROTECT-GROUP",  "BOUND-GUARD",    "DAMPER_SHIELD",   "CONSONANCE-GUARD","SANDBOX-SLOT"],
+        ["CALM-DOWN",     "DAMP-OUT",       "SETTLE-DC",      "SETTLE",         "EQUILIBRATE",    "CONVERGE",       "DAMPER_SETTLE",   "DAMP-FEEDBACK",   "SPRING-SETTLE"],
+        ["ASK",           "PROBE",          "POLL-BUS",       "QUERY",          "TITRATE-PROBE",  "TEST-WITNESS",   "DAMPER_QUERY",    "AUDITION-PROBE",  "INSPECT-WIRING"]
       ],
       15: [
-        ["PIN-SHUT",      "CLAMP-HARD",     "RAIL-CLAMP",     "THROTTLE",       "STERIC-LOCK",    "CLAMP-BOUND",    "DIVERGE_CLAMP"],
-        ["STOP",          "SHUT-OFF",       "GATE-BLOCK",     "BLOCK",          "INHIBIT",        "REJECT",         "DIVERGE_BLOCK"],
-        ["DRAIN-OFF",     "BLEED-OFF",      "SHUNT-DRAIN",    "SHED",           "VENT-GAS",       "DIVIDE-OUT",     "DIVERGE_DRAIN"],
-        ["SPLIT-APART",   "UNCOUPLE",       "DECOUPLE",       "DECOUPLE",       "DISSOCIATE",     "FACTOR-SPLIT",   "DIVERGE_PART"],
-        ["PEEL-AWAY",     "STRIP-DOWN",     "STRIP-HEADER",   "STRIP",          "DEPROTECT",      "PEEL-SHELL",     "DIVERGE_STRIP"],
-        ["GIVE-WAY",      "YIELD-LOAD",     "DROP-LOAD",      "YIELD",          "RELAX-STATE",    "CONTRACT-STEP",  "DIVERGE_YIELD"]
+        ["PIN-SHUT",      "CLAMP-HARD",     "RAIL-CLAMP",     "THROTTLE",       "STERIC-LOCK",    "CLAMP-BOUND",    "DIVERGE_CLAMP",   "PALM-MUTE",       "CLAMP-RANGE"],
+        ["STOP",          "SHUT-OFF",       "GATE-BLOCK",     "BLOCK",          "INHIBIT",        "REJECT",         "DIVERGE_BLOCK",   "CHOKE-CYMBAL",    "BLOCK-INVALID"],
+        ["DRAIN-OFF",     "BLEED-OFF",      "SHUNT-DRAIN",    "SHED",           "VENT-GAS",       "DIVIDE-OUT",     "DIVERGE_DRAIN",   "FADE-OUTRO",      "PRUNE-UNUSED"],
+        ["SPLIT-APART",   "UNCOUPLE",       "DECOUPLE",       "DECOUPLE",       "DISSOCIATE",     "FACTOR-SPLIT",   "DIVERGE_PART",    "HAAS-SPREAD",     "SPLIT-PANEL"],
+        ["PEEL-AWAY",     "STRIP-DOWN",     "STRIP-HEADER",   "STRIP",          "DEPROTECT",      "PEEL-SHELL",     "DIVERGE_STRIP",   "PEEL-MELODY",     "STRIP-CHROME"],
+        ["GIVE-WAY",      "YIELD-LOAD",     "DROP-LOAD",      "YIELD",          "RELAX-STATE",    "CONTRACT-STEP",  "DIVERGE_YIELD",   "DUCK-SUBBASS",    "FOLD-COMPACT"]
       ]
     };
 
@@ -10802,30 +10933,30 @@ module.exports = { install_bare_prose: install_bare_prose };
     ];
 
     var TERM_TABLE = {
-      skin_tap:     ["Surface Naming (58.58%)",   "Outer Housing Bulk (58.58%)",  "I/O Pad Wrapper (58.58%)",     "Domain Surface Skin (58.58%)",  "Solvent Shell (58.58%)",      "Bulk Tap (2,-1) 5858 bps",    "(2,-1)\\ Skin Tap (5858 bps)"],
-      conn_tap:     ["Linking Words (24.26%)",    "Fluid Couplings (24.26%)",     "Interconnect Routing (24.26%)","Protocol Connectors (24.26%)",  "Bridging Ligands (24.26%)",   "Buffer Tap (-4,3) 2426 bps",  "(-4,3)? Cushion Tap (2426 bps)"],
-      mod_tap:      ["Detail Words (10.05%)",     "Trim Bias Shims (10.05%)",     "Gain / Bias Trim (10.05%)",    "Type Modifiers (10.05%)",       "Substituent Bias (10.05%)",   "Polar Tap (10,-7) 1005 bps",  "(10,-7)? Polar Tap (1005 bps)"],
-      kern_tap:     ["Core Actions (7.11%)",      "Kinematic Core (7.11%)",       "Datapath Micro-Ops (7.11%)",   "Irreducible Kernel (7.11%)",    "Reaction Core (7.11%)",       "Seed Tap (-7,5) 711 bps",     "(-7,5)% Bare Seed (711 bps)"],
-      l02_codec:    ["Two-Way Step Reducer",      "Reversible Gear Reducer",      "Bidirectional Shift-Add ALU",  "Zero-Snapshot State Codec",     "Reversible Pathway Map",      "Z[sqrt(2)] Euclidean Walk",   "L02 Syracuse P0..P7 Codec"],
-      p0_glide:     ["Even Half-Step (P0)",       "Frictionless Glide (P0)",      "Wire-Swap + 1b Shift (P0)",    "Zero-Branch Halving (P0)",      "Concerted Glide (P0)",        "/(0,1) Dyadic Step (P0)",     "P0 Even /(0,1) Glide"],
-      p1_p4_snap:   ["Corner Turn (P1..P4)",      "4-Quadrant Detent (P1..P4)",   "Quadrant Parity Add (P1..P4)", "4-Way Branch Snap (P1..P4)",    "Chiral Inversion (P1..P4)",   "Odd Coset Contraction",       "P1..P4 Odd Parity Snaps"],
-      p5_p6_unit:   ["Gear Shift (P5/P6)",        "Pell Ratio Gear (P5/P6)",      "Unit Gain Multiply (P5/P6)",   "Scale Preserving Step (P5/P6)", "Resonance Shift (P5/P6)",     "Z[sqrt(2)] Unit Power",       "P5/P6 Unit Gears (3,-2)/(-1,1)"],
-      p7_datum:     ["Zero Rest Point (0,0)",     "Dead-Center Datum (0,0)",      "Reset Ground (0,0)",           "Origin Sentinel (0,0)",         "Ground State (0,0)",          "Additive Identity (0,0)",     "P7 #@(0,0) Datum Halt"],
-      crc_v2:       ["Smooth Half-Steps",         "Glide Count (CRC_v2)",         "Shift-Stage Count (v2)",       "Dyadic Halving Depth",          "Shell Symmetry Count",        "2-Adic Valuation (CRC_v2)",   "CRC_v2 (Count P0)"],
-      d_snap:       ["Hard Turns",                "Detent Bends (D_snap)",        "Adder-Stage Count (D_snap)",   "Parity Branch Depth",           "Steric Bend Count",           "Odd Snap Depth (D_snap)",     "D_snap (Count P1..P4)"],
-      l_rad:        ["Total Step Weight",         "Total Path Length (L_rad)",    "Critical Path Weight",         "Total Bit Complexity",          "Pathway Coordinate Length",   "Radical Length (CRC+2*D)",    "L_rad (CRC_v2 + 2*D_snap)"],
-      norm_z2:      ["Exact Balance Score",       "Signed Preload Invariant",     "Quadratic Power Invariant",    "State Norm Invariant",          "Shell Cone Invariant",        "Algebraic Norm a^2 - 2b^2",   "N(a,b) = a^2 - 2*b^2"],
-      s20_fir:      ["8-Step Motion Smoother",    "8-Piston Viscous Damper",      "24-Bit 8-Tap Reversible FIR",  "Zero-Drift Rollback Filter",    "8-Step Relaxation Buffer",    "Galois-Conjugate 8-Tap Sum",  "S20 dqf8TickDcZ2 Damper"],
-      preload_4142: ["Safe Load Limit (41.42%)",  "Bearing Preload Cap (41.42%)", "Saturation Threshold (4142)",  "Congestion Ceiling (4142 bps)", "Steric Crowding Limit",       "Silver Ratio u = (-1,1)",     "(-1,1) 4142 bps Preload Cap"],
-      watchdog_135: ["3-Step Safety Cutoff",      "3-Stroke Jam Breaker (135°)",  "3-Cycle Phase Watchdog (135°)","3-Hop Loop Breaker",            "3-Step Quench Guard",         "u^3 Octant Sign Flip (135°)", "Tick-3 (135°) PhaseWatchdog"],
-      rewind_s38:   ["Exact Instant Rewind",      "Zero-Backlash Reverse",        "Division-Free Reverse ALU",    "0-Byte Snapshot Rollback",      "Microscopic Reversibility",   "Exact Preimage Replay",       "S38 Division-Free Rewind"],
-      ecc_chiral16: ["1-Bit Self-Healing Seal",   "Self-Sealing Joint Tag",       "Single-Cycle 1-Bit ECC16",     "0-RTT Packet Self-Heal Tag",    "Chiral Parity Witness",       "Fermat (257, 65537) Tag16",   "Chiral16 / FermatECC16 Seal"],
-      wire_d6:      ["Compact Step Tape (0xD6)",  "3-Bit Cam Tape (0xD6)",        "3-Bit Gate Bitstream (0xD6)",  "0xD6 Gate-Walk Frame",          "Pathway Step Code (0xD6)",    "3-Bit L02 Walk (0xD6)",       "0xD6 L02 3-Bit Gate Wire"],
-      wire_d7:      ["Action-Only Code (0xD7)",   "Kinematic Opcode Tape (0xD7)", "Dual-Nibble Opcode Bus (0xD7)","0xD7 Compact Opcode Frame",     "Reaction Skeleton (0xD7)",    "8k+2 Nibble Lattice (0xD7)",  "0xD7 8k+2 Dual-Nibble Wire"],
-      wire_d8:      ["Exact Text Packet (0xD8)",  "Full Spec Packet (0xD8)",      "Lossless Payload Frame (0xD8)","0xD8 Lossless LZ62 Frame",      "Full Formula Record (0xD8)",  "Bilingual Carrier (0xD8)",    "0xD8 Bilingual LZ62 Wire"],
-      wire_d8k:     ["Scrubbed Role Text (0xD8-K)","Pure Linkage Spec (0xD8-K)",  "RTL Behavioral Spec (0xD8-K)", "0xD8-K Anonymized Role Wire",   "Generic Mechanism (0xD8-K)",  "15-Generator Word (0xD8-K)",  "0xD8-K Kinematic Text Wire"],
-      wire_d8b:     ["Blind Story Riddle (0xD8-B)","Zero-Label Collision Prose",  "Black-Box Trajectory Text",    "0xD8-B Zero-Spoiler Wire",      "Blind Pathway Prose",         "Topology Equivalence Text",   "0xD8-B Bare (-7,5)% Wire"],
-      zlq12_bus:    ["Symbol-Only Formula",       "Zero-Word Schematic",          "Symbolic Register Netlist",    "Zero-Letter State Packet",      "Symbolic Reaction Bracket",   "Pure Ring Bracket [ ... ]",   "ZLQ-12 Zero-Letter Packet"]
+      skin_tap:     ["Surface Naming (58.58%)",   "Outer Housing Bulk (58.58%)",  "I/O Pad Wrapper (58.58%)",     "Domain Surface Skin (58.58%)",  "Solvent Shell (58.58%)",      "Bulk Tap (2,-1) 5858 bps",    "(2,-1)\\ Skin Tap (5858 bps)",   "Surface Melody Skin (58.58%)", "Zone-1 Cockpit Budget (58.58%)"],
+      conn_tap:     ["Linking Words (24.26%)",    "Fluid Couplings (24.26%)",     "Interconnect Routing (24.26%)","Protocol Connectors (24.26%)",  "Bridging Ligands (24.26%)",   "Buffer Tap (-4,3) 2426 bps",  "(-4,3)? Cushion Tap (2426 bps)", "Section Form Topology (24.26%)","Zone-2 Shapers Budget (24.26%)"],
+      mod_tap:      ["Detail Words (10.05%)",     "Trim Bias Shims (10.05%)",     "Gain / Bias Trim (10.05%)",    "Type Modifiers (10.05%)",       "Substituent Bias (10.05%)",   "Polar Tap (10,-7) 1005 bps",  "(10,-7)? Polar Tap (1005 bps)",  "Gravity Feel Bias (10.05%)",   "Zone-3 Drawers Budget (10.05%)"],
+      kern_tap:     ["Core Actions (7.11%)",      "Kinematic Core (7.11%)",       "Datapath Micro-Ops (7.11%)",   "Irreducible Kernel (7.11%)",    "Reaction Core (7.11%)",       "Seed Tap (-7,5) 711 bps",     "(-7,5)% Bare Seed (711 bps)",    "Riff & Chord Seed (7.11%)",    "Zone-4 Feedback Budget (7.11%)"],
+      l02_codec:    ["Two-Way Step Reducer",      "Reversible Gear Reducer",      "Bidirectional Shift-Add ALU",  "Zero-Snapshot State Codec",     "Reversible Pathway Map",      "Z[sqrt(2)] Euclidean Walk",   "L02 Syracuse P0..P7 Codec",      "L02 Cadence Resolver",         "Reversible Lens Reducer"],
+      p0_glide:     ["Even Half-Step (P0)",       "Frictionless Glide (P0)",      "Wire-Swap + 1b Shift (P0)",    "Zero-Branch Halving (P0)",      "Concerted Glide (P0)",        "/(0,1) Dyadic Step (P0)",     "P0 Even /(0,1) Glide",           "1-Pulse Passing Glide (P0)",   "Zero-Cost Tab Swap (P0)"],
+      p1_p4_snap:   ["Corner Turn (P1..P4)",      "4-Quadrant Detent (P1..P4)",   "Quadrant Parity Add (P1..P4)", "4-Way Branch Snap (P1..P4)",    "Chiral Inversion (P1..P4)",   "Odd Coset Contraction",       "P1..P4 Odd Parity Snaps",        "2-Pulse Chord Snap (P1..P4)",  "Slot Remount Step (P1..P4)"],
+      p5_p6_unit:   ["Gear Shift (P5/P6)",        "Pell Ratio Gear (P5/P6)",      "Unit Gain Multiply (P5/P6)",   "Scale Preserving Step (P5/P6)", "Resonance Shift (P5/P6)",     "Z[sqrt(2)] Unit Power",       "P5/P6 Unit Gears (3,-2)/(-1,1)", "Pell Register Lift (P5/P6)",   "View-Tier Shift (P5/P6)"],
+      p7_datum:     ["Zero Rest Point (0,0)",     "Dead-Center Datum (0,0)",      "Reset Ground (0,0)",           "Origin Sentinel (0,0)",         "Ground State (0,0)",          "Additive Identity (0,0)",     "P7 #@(0,0) Datum Halt",          "Home Tonic Cadence (0,0)",     "Reset Datum State (0,0)"],
+      crc_v2:       ["Smooth Half-Steps",         "Glide Count (CRC_v2)",         "Shift-Stage Count (v2)",       "Dyadic Halving Depth",          "Shell Symmetry Count",        "2-Adic Valuation (CRC_v2)",   "CRC_v2 (Count P0)",              "Passing-Note Count (CRC_v2)",  "Quick-Toggle Depth (CRC_v2)"],
+      d_snap:       ["Hard Turns",                "Detent Bends (D_snap)",        "Adder-Stage Count (D_snap)",   "Parity Branch Depth",           "Steric Bend Count",           "Odd Snap Depth (D_snap)",     "D_snap (Count P1..P4)",          "Harmonic Turn Count (D_snap)", "Drawer Hop Depth (D_snap)"],
+      l_rad:        ["Total Step Weight",         "Total Path Length (L_rad)",    "Critical Path Weight",         "Total Bit Complexity",          "Pathway Coordinate Length",   "Radical Length (CRC+2*D)",    "L_rad (CRC_v2 + 2*D_snap)",      "Groove Phrase Weight (L_rad)", "Interaction Cost (L_rad)"],
+      norm_z2:      ["Exact Balance Score",       "Signed Preload Invariant",     "Quadratic Power Invariant",    "State Norm Invariant",          "Shell Cone Invariant",        "Algebraic Norm a^2 - 2b^2",   "N(a,b) = a^2 - 2*b^2",           "Otonal/Utonal Polarity Norm",  "Zone Balance Invariant"],
+      s20_fir:      ["8-Step Motion Smoother",    "8-Piston Viscous Damper",      "24-Bit 8-Tap Reversible FIR",  "Zero-Drift Rollback Filter",    "8-Step Relaxation Buffer",    "Galois-Conjugate 8-Tap Sum",  "S20 dqf8TickDcZ2 Damper",        "S20 Body Resonator FIR",       "Spring Pull-Tab Damper"],
+      preload_4142: ["Safe Load Limit (41.42%)",  "Bearing Preload Cap (41.42%)", "Saturation Threshold (4142)",  "Congestion Ceiling (4142 bps)", "Steric Crowding Limit",       "Silver Ratio u = (-1,1)",     "(-1,1) 4142 bps Preload Cap",    "Pre-Chorus Headroom (4142 bps)","Above-Fold Cap (4142 bps)"],
+      watchdog_135: ["3-Step Safety Cutoff",      "3-Stroke Jam Breaker (135°)",  "3-Cycle Phase Watchdog (135°)","3-Hop Loop Breaker",            "3-Step Quench Guard",         "u^3 Octant Sign Flip (135°)", "Tick-3 (135°) PhaseWatchdog",    "Bar-4 Turnaround Fill (135°)", "3-Hop Chain Watchdog (135°)"],
+      rewind_s38:   ["Exact Instant Rewind",      "Zero-Backlash Reverse",        "Division-Free Reverse ALU",    "0-Byte Snapshot Rollback",      "Microscopic Reversibility",   "Exact Preimage Replay",       "S38 Division-Free Rewind",       "Reversible Seed Step-Back",    "0-Snapshot UI Undo (stepRev)"],
+      ecc_chiral16: ["1-Bit Self-Healing Seal",   "Self-Sealing Joint Tag",       "Single-Cycle 1-Bit ECC16",     "0-RTT Packet Self-Heal Tag",    "Chiral Parity Witness",       "Fermat (257, 65537) Tag16",   "Chiral16 / FermatECC16 Seal",    "Self-Healing Patch Hex",       "Chiral16 Bundle & FBK1 Seal"],
+      wire_d6:      ["Compact Step Tape (0xD6)",  "3-Bit Cam Tape (0xD6)",        "3-Bit Gate Bitstream (0xD6)",  "0xD6 Gate-Walk Frame",          "Pathway Step Code (0xD6)",    "3-Bit L02 Walk (0xD6)",       "0xD6 L02 3-Bit Gate Wire",       "0xD6 Cadence Walk Wire",       "0xD6 Compact Walk Wire"],
+      wire_d7:      ["Action-Only Code (0xD7)",   "Kinematic Opcode Tape (0xD7)", "Dual-Nibble Opcode Bus (0xD7)","0xD7 Compact Opcode Frame",     "Reaction Skeleton (0xD7)",    "8k+2 Nibble Lattice (0xD7)",  "0xD7 8k+2 Dual-Nibble Wire",     "0xD7 Motif Prosody Wire",      "0xD7 Action Stream Wire"],
+      wire_d8:      ["Exact Text Packet (0xD8)",  "Full Spec Packet (0xD8)",      "Lossless Payload Frame (0xD8)","0xD8 Lossless LZ62 Frame",      "Full Formula Record (0xD8)",  "Bilingual Carrier (0xD8)",    "0xD8 Bilingual LZ62 Wire",       "0xD8 Lyric & Motif Frame",     "0xD8 Full Copy Bundle"],
+      wire_d8k:     ["Scrubbed Role Text (0xD8-K)","Pure Linkage Spec (0xD8-K)",  "RTL Behavioral Spec (0xD8-K)", "0xD8-K Anonymized Role Wire",   "Generic Mechanism (0xD8-K)",  "15-Generator Word (0xD8-K)",  "0xD8-K Kinematic Text Wire",     "0xD8-K Arrangement Skeleton",  "0xD8-K Wireframe Spec"],
+      wire_d8b:     ["Blind Story Riddle (0xD8-B)","Zero-Label Collision Prose",  "Black-Box Trajectory Text",    "0xD8-B Zero-Spoiler Wire",      "Blind Pathway Prose",         "Topology Equivalence Text",   "0xD8-B Bare (-7,5)% Wire",       "0xD8-B Zero-Melody Style Rig", "0xD8-B Blind Archetype Wire"],
+      zlq12_bus:    ["Symbol-Only Formula",       "Zero-Word Schematic",          "Symbolic Register Netlist",    "Zero-Letter State Packet",      "Symbolic Reaction Bracket",   "Pure Ring Bracket [ ... ]",   "ZLQ-12 Zero-Letter Packet",      "ZLQ-12 Symbolic Score",        "ZLQ-12 Layout Topology"]
     };
 
     var TERM_INDEX = Object.create(null);
@@ -10899,8 +11030,27 @@ module.exports = { install_bare_prose: install_bare_prose };
       return row[sIdx];
     }
 
+    function interpolate(strIn, skinIn) {
+      if (typeof strIn !== "string" || strIn.indexOf("{{") < 0) return String(strIn === undefined || strIn === null ? "" : strIn);
+      var sIdx = resolveSkinIndex(skinIn);
+      return strIn.replace(/\{\{\s*([A-Za-z0-9_:]+)\s*\}\}/g, function (_m, tok) {
+        if (tok.indexOf("op:") === 0) {
+          var parts = tok.split(":");
+          var opN = parseInt(parts[1], 10) || 0;
+          if (opN >= 1 && opN <= 15) {
+            if (parts.length >= 3 && parts[2] !== "") {
+              return subGloss(opN, parseInt(parts[2], 10) || 0, sIdx);
+            }
+            return opLabel(opN, sIdx);
+          }
+          return tok;
+        }
+        return term(tok, sIdx);
+      });
+    }
+
     // Bijective SISO Descriptor Codec:
-    // Packs { skin (0..6), cat (0:OpSub | 1:Term), id, sub } <-> odd positive Int32 ((packed << 1) | 1)
+    // Packs { skin (0..8), cat (0:OpSub | 1:Term), id, sub } <-> odd positive Int32 ((packed << 1) | 1)
     function encodeCoord(spec) {
       var s = spec || {};
       var sIdx = resolveSkinIndex(s.skin !== undefined ? s.skin : "rosetta");
@@ -10925,7 +11075,7 @@ module.exports = { install_bare_prose: install_bare_prose };
           throw new RangeError("Out-of-range subRole " + subNum + " for op " + idNum);
         }
       }
-      var packed = ((sIdx & 7) << 12) | ((cat & 3) << 10) | ((idNum & 63) << 4) | (subNum & 15);
+      var packed = ((sIdx & 15) << 12) | ((cat & 3) << 10) | ((idNum & 63) << 4) | (subNum & 15);
       return cleanZero((packed << 1) | 1);
     }
 
@@ -10935,7 +11085,7 @@ module.exports = { install_bare_prose: install_bare_prose };
         throw new Error("Invalid @dqf/domain-skin odd sentinel code.");
       }
       var packed = code >>> 1;
-      var sIdx = (packed >>> 12) & 7;
+      var sIdx = (packed >>> 12) & 15;
       var cat = (packed >>> 10) & 3;
       var idNum = (packed >>> 4) & 63;
       var subNum = packed & 15;
@@ -11096,10 +11246,10 @@ module.exports = { install_bare_prose: install_bare_prose };
     var skinBrick = {
       id: "dqf.domain_skin",
       doc: {
-        summary: "644-coordinate bijective 7-skin audience vocabulary translator (simple, mech, ece, cs, chem, nt, rosetta).",
-        in: "{ skin, op, subRole } or canonical data-dqf-term identifier",
+        summary: "828-coordinate bijective 9-skin audience vocabulary translator (simple, mech, ece, cs, chem, nt, rosetta, music, layout) with {{term}} & {{op:k:s}} instruction interpolation.",
+        in: "{ skin, op, subRole } or canonical data-dqf-term identifier or tokenized {{term}}/{{op:k:s}} prose",
         out: "target-discipline terminology label (with allowedSkins front-door lock)",
-        guards: ["Keep all 7 skins bijectively collision-free across 15 opcodes + 68 sub-roles and lock outward AN-01..03 front doors to single-discipline allowedSkins."]
+        guards: ["Keep all 9 skins bijectively collision-free across 15 opcodes + 68 sub-roles and lock outward AN-01..03 front doors to single-discipline allowedSkins."]
       },
       SKIN_ORDER: SKIN_ORDER,
       SKIN_META: SKIN_META,
@@ -11113,21 +11263,23 @@ module.exports = { install_bare_prose: install_bare_prose };
       formatToken: formatToken,
       formatStream: formatStream,
       term: term,
+      interpolate: interpolate,
       describe: describeCoord,
       bindDomSkin: bindDomSkin,
       datum: function () { return { cat: 0, id: 1, sub: 0, skin: "rosetta" }; },
       encode: encodeCoord,
       decode: decodeCoord,
       verify: function () {
-        // Exhaustive bijection over all 7 skins x (68 op/subRoles + 24 telemetry terms) == 644 coordinates
+        // Exhaustive bijection over all 9 skins x (68 op/subRoles + 24 telemetry terms) == 828 coordinates
+        var skinLen = SKIN_ORDER.length;
         var count = 0;
-        for (var s = 0; s < SKIN_ORDER.length; s++) {
+        for (var s = 0; s < skinLen; s++) {
           var sid = SKIN_ORDER[s];
           for (var op = 1; op <= 15; op++) {
             var rows = SUB_GLOSS[op];
-            if (!rows || !OP_NAMES[op] || OP_NAMES[op].length !== 7) return false;
+            if (!rows || !OP_NAMES[op] || OP_NAMES[op].length !== skinLen) return false;
             for (var sub = 0; sub < rows.length; sub++) {
-              if (rows[sub].length !== 7 || !rows[sub][s]) return false;
+              if (rows[sub].length !== skinLen || !rows[sub][s]) return false;
               var c0 = encodeCoord({ cat: 0, id: op, sub: sub, skin: sid });
               var d0 = decodeCoord(c0);
               var info0 = describeCoord(c0);
@@ -11139,7 +11291,7 @@ module.exports = { install_bare_prose: install_bare_prose };
           }
           for (var ti = 0; ti < TERM_ORDER.length; ti++) {
             var tk = TERM_ORDER[ti];
-            if (!TERM_TABLE[tk] || TERM_TABLE[tk].length !== 7 || !TERM_TABLE[tk][s]) return false;
+            if (!TERM_TABLE[tk] || TERM_TABLE[tk].length !== skinLen || !TERM_TABLE[tk][s]) return false;
             var c1 = encodeCoord({ cat: 1, id: ti, sub: 0, skin: sid });
             var d1 = decodeCoord(c1);
             var info1 = describeCoord(c1);
@@ -11149,7 +11301,10 @@ module.exports = { install_bare_prose: install_bare_prose };
             count++;
           }
         }
-        if (count !== 644) return false;
+        if (count !== 828) return false;
+        var tpl = "Clamps {{preload_4142}} across {{op:9:1}} into {{op:10:0}}.";
+        if (interpolate(tpl, "ece") === interpolate(tpl, "mech")) return false;
+        if (interpolate(tpl, "music").indexOf("noise-gate") < 0) return false;
         // Verify single-discipline front-door lock rejects cross-domain skin injection
         var locked = bindDomSkin({ allowedSkins: ["ece", "simple"], defaultSkin: "ece", storageKey: null, shortcutKey: false });
         locked.setSkin("chem", true);
@@ -11175,6 +11330,7 @@ module.exports = { install_bare_prose: install_bare_prose };
       subGloss: subGloss,
       opLabel: opLabel,
       term: term,
+      interpolate: interpolate,
       formatToken: formatToken,
       formatStream: formatStream,
       describe: describeCoord,
@@ -15130,7 +15286,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_agent_link: install_agent_link };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_arrangement.js (34697 B) */
+/* @dqf-brick src/music_arrangement.js (36303 B) */
 (function initDqfMusicArrangementModule(root) {
 "use strict";
 function install_music_arrangement(DQF) {
@@ -15234,15 +15390,42 @@ id: "dqf.guitar_arranger",
 legacyAlias: "guitarArranger",
 requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.l02_tape"],
 doc: {
+title: "12-Bit Polyphonic Let-Ring Arranger & 8-Mode Fill Engine (AX1)",
 summary: "Bijective 12-bit AX1 Guitar Arranger & 8-Mode Fill Cartridge (20480..24575): polyphonic let-ring verse arpeggios, 8-bar A-A'-A-B guitarist phrase arc with ascending low-to-high string-chug risers, and 8 zero-float DQF drum/guitar transitions.",
 in: "12-bit AX1 spec {verseArpMode, phraseArc8Mode, fillEngineMode, chugBuildLevel, flareStyle} or chord/bar schedule",
 out: "Polyphonic let-ring string schedules (.wav/.mid aligned), 8-bar riff/chug risers, and int24 pick-scrape / feedback-bloom transition buffers",
+l1: "Replaces static block chords with picked let-ring strings across {{conn_tap}} while enforcing {{preload_4142}} headroom.",
+eq: "code12 = 20480 | arp | (arc << 3) | (fill << 5) | (chug << 8) | (flare << 10)",
+l3: "Applies an 8-bar A-A'-A-B phrase arc with Bar-2/6 flares, Bar-4 walkups, and Bar-8 string-chug risers sealed via {{ecc_chiral16}}.",
+patch: {
+prefix: "AX1",
+base: 20480,
+span: 4096,
+fields: [
+["verseArpMode", 3],
+["phraseArc8Mode", 2],
+["fillEngineMode", 3],
+["chugBuildLevel", 2],
+["flareStyle", 2]
+]
+},
 guards: [
 "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0 (Worker-safe)",
 "CLASS-01: split multi-factor Q10 scaling into staged >> 10 shifts (zero >> 20 Int32 wraps)",
 "CLASS-02: use Q20 (1048576) envelope state on feedback bloom tails > 250 ms",
 "CLASS-12: filter open pedal-drone strings and sus2/sus4 flares against 150..1350 cent-tenth rubs",
 "Click-free onset/tail: pcmL[0] === 0 && pcmR[0] === 0 and 0 < peak <= 8388607"
+]
+},
+uiSpec: {
+socketKind: "music_shaper",
+title: "AX1 Guitar Arranger & Fill Shaper",
+patchPrefix: "AX1",
+controls: [
+{ key: "verseArpMode", label: "Verse Picking", kind: "select", offset: 0, def: 0, options: [[0, "Auto by Genre"], [1, "Grunge Cross-Pick"], [2, "Pedal-Drone 1:1/3:2"], [3, "Pell 4-String Roll"], [4, "Palm-Damped 8ths"], [5, "Travis Inside-Out"], [6, "Aksak 3+3+2"], [7, "Block Sustain"]] },
+{ key: "phraseArc8Mode", label: "Phrase Arc", kind: "select", offset: 1, def: 0, options: [[0, "8-Bar Guitarist Arc"], [1, "4-Bar Anthem Arc"], [2, "8-Bar Double-Build"], [3, "Classic 3+1 Loop"]] },
+{ key: "fillEngineMode", label: "Transition Fill", kind: "select", offset: 2, def: 4, options: [[0, "Stop-Time Vacuum"], [1, "Reverse B20 Swell"], [2, "Ammann 3:2 Stabs"], [3, "L01 Accelerando"], [4, "8th Snare + Chug"], [5, "Karplus Pick-Scrape"], [6, "Linear Triplet"], [7, "Feedback Bloom"]] },
+{ key: "chugBuildLevel", label: "Bar-8 Chug Riser", kind: "range", offset: 3, min: 0, max: 3, def: 2 }
 ]
 },
 create: function (ports) {
@@ -16025,7 +16208,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_arrangement: install_music_arrangement };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_generators.js (20885 B) */
+/* @dqf-brick src/music_generators.js (22329 B) */
 (function initDqfMusicGeneratorsModule(root) {
 "use strict";
 function install_music_generators(DQF) {
@@ -16052,13 +16235,40 @@ id: "dqf.gravity_baseline",
 legacyAlias: "gravityBaseline",
 requires: ["z2.p0_quadrature", "dqf.prng_weyl"],
 doc: {
+title: "12-Bit Per-Part Gravity Baseline & Twin-Pedal Cartridge (BX1)",
 summary: "Bijective 12-bit BX1 Per-Part Gravity Baseline Cartridge (24576..28671): defines allowed and encouraged generator dimensions per part, double-kick pedal triplets/gallops, chorus B20 cymbal layering, and interest floor.",
 in: "12-bit BX1 spec {doubleKickMode, chorusCymbalEnergy, partFreedomLevel, interestFloorMode, generatorMask3}",
 out: "Per-part allowed/encouraged baseline contracts & 32-bit 1-bit self-healing BX1 patch hex",
+l1: "Shapes per-part {{mod_tap}} generator freedom, twin-pedal double-kick triplets, and chorus bronze wash without dictating fixed loops.",
+eq: "code12 = 24576 | doubleKick | (cymbal << 3) | (freedom << 5) | (interest << 7) | (genMask << 9)",
+l3: "Maintains 4,096-state bijection across [24576..28671] with 32/32 1-bit {{ecc_chiral16}} self-healing.",
+patch: {
+prefix: "BX1",
+base: 24576,
+span: 4096,
+fields: [
+["doubleKickMode", 3],
+["chorusCymbalEnergy", 2],
+["partFreedomLevel", 2],
+["interestFloorMode", 2],
+["generatorMask3", 3]
+]
+},
 specRef: "PROC-AUDIO-STUDIO",
 guards: [
 "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0 (Worker-safe)",
 "Maintain 4096-state bijection across [24576..28671] and 32/32 MSB-first 1-bit BX1 healing"
+]
+},
+uiSpec: {
+socketKind: "music_shaper",
+title: "BX1 Gravity Baseline & Twin-Kick",
+patchPrefix: "BX1",
+controls: [
+{ key: "doubleKickMode", label: "Double-Kick Mode", kind: "select", offset: 0, def: 0, options: [[0, "Auto Twin-Pedal"], [1, "Single Studio Pocket"], [2, "16th Pre-Snare"], [3, "3-Let Triplet Burst"], [4, "Iron Gallop 16ths"], [5, "Ammann 3+3+2"], [6, "Chorus Arena Slam"], [7, "Tribal Tom + Kick"]] },
+{ key: "chorusCymbalEnergy", label: "Chorus Bronze", kind: "select", offset: 1, def: 2, options: [[0, "Single Beat-1 Crash"], [1, "Rich Chorus Bronze"], [2, "Arena Shimmer"], [3, "Cathedral B20 Wash"]] },
+{ key: "partFreedomLevel", label: "Part Freedom", kind: "range", offset: 2, min: 0, max: 3, def: 1 },
+{ key: "interestFloorMode", label: "Interest Floor", kind: "range", offset: 3, min: 0, max: 3, def: 2 }
 ]
 },
 create: function () {
@@ -17870,7 +18080,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_band_field: install_music_band_field };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_lattice.js (435821 B) */
+/* @dqf-brick src/music_lattice.js (436867 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -27095,6 +27305,30 @@ elapsedMs: Date.now() - t0,
 durationSec: Math.trunc((totalSamples + 24000) / SAMPLE_RATE)
 };
 }
+function render4BarPreviewInt24(specIn, renderOptsIn) {
+var s = specIn || {};
+var bpmEst = Math.max(40, Math.min(800, Math.trunc(s.bpmOverride || 118)));
+var ts = String(s.timeSig || "4_4");
+var bLen = ts === "12_8" ? 12 : (ts === "5_4" ? 10 : (ts === "7_8" ? 7 : ((ts === "3_4" || ts === "6_8") ? 6 : 8)));
+var pulseMsEst = Math.max(36, Math.trunc(30000 / bpmEst));
+var dur4Sec = Math.max(10, Math.min(28, Math.trunc((4 * bLen * pulseMsEst + 1400) / 1000)));
+var previewSpec = Object.create(null);
+var keys = Object.keys(s);
+for (var i = 0; i < keys.length; i++) previewSpec[keys[i]] = s[keys[i]];
+previewSpec.durationSec = dur4Sec;
+previewSpec.songForm = "quiet_loud";
+var plan = compileOrbitalSongPlan(previewSpec);
+var audio = renderSongPlanInt24(plan, renderOptsIn || {});
+return {
+plan: plan,
+pcmL: audio.pcmL,
+pcmR: audio.pcmR,
+peak: audio.peak,
+totalPulses: plan.totalPulses,
+grTenthsDb: Math.min(120, (audio.compGrTenthsDb || 0) + (audio.grTenthsDb || 0)),
+elapsedMs: audio.elapsedMs
+};
+}
 var songOps = {
 SONG_LIBRARY_6: SONG_LIBRARY_6,
 SONG_FORMS_8: SONG_FORMS_8,
@@ -27107,7 +27341,8 @@ clampMusicalSeedZ2: clampMusicalSeedZ2,
 applyMovementAlgebraZ2: applyMovementAlgebraZ2,
 compileOrbitalSongPlan: compileOrbitalSongPlan,
 decodeSongPhraseSeeds: decodeSongPhraseSeeds,
-renderSongPlanInt24: renderSongPlanInt24
+renderSongPlanInt24: renderSongPlanInt24,
+render4BarPreviewInt24: render4BarPreviewInt24
 };
 return {
 encode: compileOrbitalSongPlan,
@@ -27977,7 +28212,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_lattice: install_music_lattice };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_style_harvester.js (55464 B) */
+/* @dqf-brick src/music_style_harvester.js (56469 B) */
 (function (root) {
 "use strict";
 function install_music_style_harvester(DQF) {
@@ -28007,15 +28242,32 @@ requires: [
 optional: ["wire.lz62_bundle", "wire.radix5_48"],
 legacyAlias: "styleHarvester",
 doc: {
-summary: "Zero-float Exclusion-Fence (.mid / Roman-Chord / ASCII-Tab) style peeler, bounded Inverse-L02 progression miner, SX1 1-bit self-healing style descriptor & 6-Pack Style Atlas.",
-in: "Uint8Array .mid bytes, decoded { bpm, ppq, notes }, chord/ASCII-tab text, or StyleRig / SX1 hex string",
-out: "Zero-melody StyleRig integer envelope { sx1Hex, genreId, tonicHz, bpm, timeSig, macroForm, progSeed, verseCx1, chorusCx1, genre29, dist13, fx12, cym12, grav16, prod12, arr12, base12, pocketMask8 }",
+title: "16-Bit Exclusion-Fence Music Style Harvester & 6-Pack Atlas (MX1)",
+summary: "Zero-float Exclusion-Fence (.mid / Roman-Chord / ASCII-Tab) style peeler, bounded Inverse-L02 progression miner, MX1 1-bit self-healing style descriptor & 6-Pack Style Atlas.",
+in: "Uint8Array .mid bytes, decoded { bpm, ppq, notes }, chord/ASCII-tab text, or StyleRig / MX1 hex string",
+out: "Zero-melody StyleRig integer envelope { mx1Hex, sx1Hex, genreId, tonicHz, bpm, timeSig, macroForm, progSeed, verseCx1, chorusCx1, genre29, dist13, fx12, cym12, grav16, prod12, arr12, base12, pocketMask8 }",
+l1: "Peels {{skin_tap}} melodies, titles, and lyrics at the Exclusion Fence while extracting pure-integer harmonic, rhythmic, and guitar-voicing descriptors.",
+eq: "code16 = genreIdx | (formIdx << 4) | (meterIdx << 8) | (arpIdx << 11) | (minorFlag << 14) | (highGainFlag << 15)",
+l3: "Runs bounded Inverse-L02 preimage search (CRC_v2 + D_snap <= 7) and packs 6 toggleable era/technique Style Atlas packs sealed via {{ecc_chiral16}}.",
+patch: {
+prefix: "MX1",
+base: 0,
+span: 65536,
+fields: [
+["genreIdx", 4],
+["formIdx", 4],
+["meterIdx", 3],
+["arpIdx", 3],
+["minorFlag", 1],
+["highGainFlag", 1]
+]
+},
 specRef: "docs/DQF_DESIGN_PRINCIPLES.md",
 guards: [
 "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0 (Worker-safe)",
 "Exclusion Fence ((-7,5)%): strip all proper nouns, lyrics, and raw MIDI note sequences; emit strictly key-normalized integer cartridge codes",
 "Bound Inverse-L02 preimage search to CRC_v2 + D_snap <= 7 and D_snap <= 5 so lookup builds in < 15 ms and fits 48-bit 0xR5 wire",
-"CLASS-03: use \\x22 and \\x27 inside regex literals; CLASS-09: zero Extended_Pictographic emojis; CLASS-17: decodeSx16 must return code: w"
+"CLASS-03: use \\x22 and \\x27 inside regex literals; CLASS-09: zero Extended_Pictographic emojis; CLASS-17: decodeMx16/decodeSx16 must return code: w"
 ]
 },
 datum: function () {
@@ -28024,8 +28276,10 @@ schema: "DQF-STYLE-RIG-V1",
 id: "pnw_seattle_quiet_loud",
 title: "Seattle Quiet/Loud Drop-D",
 packId: "pack_pnw_grunge",
+mx1Code16: 49664,
+mx1Hex: "MX1C2009C9F",
 sx1Code16: 49664,
-sx1Hex: "SX1C2009C9F",
+sx1Hex: "MX1C2009C9F",
 tonicHz: 147,
 isMinor: 1,
 bpm: 118,
@@ -28145,14 +28399,14 @@ decodeSx16(w);
 var b0 = (w >>> 8) & 255, b1 = w & 255;
 var tag = crc16Sx1(b0, b1);
 var bytes = [b0, b1, (tag >>> 8) & 255, tag & 255];
-var out = "SX1";
+var out = "MX1";
 for (var i = 0; i < 4; i++) out += bytes[i].toString(16).toUpperCase().padStart(2, "0");
 return out;
 }
 function unpackAndHealStyleHex(hexStr) {
-var clean = String(hexStr || "").trim().replace(/^SX1/i, "").replace(/[^0-9A-Fa-f]/g, "");
+var clean = String(hexStr || "").trim().replace(/^(?:MX1|SX1)/i, "").replace(/[^0-9A-Fa-f]/g, "");
 if (clean.length !== 8) {
-throw new Error("dqf.style_harvester: expected 8 hex digits after SX1.");
+throw new Error("dqf.style_harvester: expected 8 hex digits after MX1 (or legacy SX1).");
 }
 var buf = new Uint8Array(4);
 for (var i = 0; i < 4; i++) buf[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
@@ -28167,7 +28421,7 @@ if (valid(buf)) { healedBit = bit; break; }
 buf[bit >>> 3] ^= (1 << (7 - (bit & 7)));
 }
 if (healedBit < 0) {
-throw new Error("dqf.style_harvester: unrecoverable >1-bit SX1 fault.");
+throw new Error("dqf.style_harvester: unrecoverable >1-bit MX1 fault.");
 }
 }
 var wOk = ((buf[0] << 8) | buf[1]) & 65535;
@@ -28378,6 +28632,8 @@ schema: "DQF-STYLE-RIG-V1",
 id: String(c.id || "peeled_style").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 48) || "peeled_style",
 title: String(c.title || "Harvested Guitar Band Style").slice(0, 72),
 packId: String(c.packId || "custom_peeled"),
+mx1Code16: sx1Code16,
+mx1Hex: sx1Hex,
 sx1Code16: sx1Code16,
 sx1Hex: sx1Hex,
 tonicHz: tonicHz,
@@ -29146,7 +29402,7 @@ if (unp && Array.isArray(unp.styles)) list = unp.styles;
 list = obj.styles;
 } else if (Array.isArray(obj.entries)) {
 list = obj.entries;
-} else if (obj.schema === "DQF-STYLE-RIG-V1" || obj.genreId || obj.sx1Hex) {
+} else if (obj.schema === "DQF-STYLE-RIG-V1" || obj.genreId || obj.mx1Hex || obj.sx1Hex) {
 list = [obj];
 }
 var out = [];
@@ -29160,7 +29416,7 @@ if (input instanceof Uint8Array) return peelMidiBytes(input);
 if (Array.isArray(input)) return peelMidiBytes(new Uint8Array(input));
 if (typeof input === "string") {
 var trimmed = input.trim();
-if (/^SX1[0-9A-Fa-f]{8}$/i.test(trimmed)) return decodeStyleTarget(trimmed);
+if (/^(?:MX1|SX1)[0-9A-Fa-f]{8}$/i.test(trimmed)) return decodeStyleTarget(trimmed);
 return peelChordOrTabText(trimmed);
 }
 if (input && typeof input === "object") {
@@ -29174,12 +29430,12 @@ return buildCompleteStyleRig({});
 function decodeStyleTarget(rigOrHex) {
 if (typeof rigOrHex === "string") {
 var s = rigOrHex.trim();
-if (/^SX1[0-9A-Fa-f]{8}$/i.test(s)) {
+if (/^(?:MX1|SX1)[0-9A-Fa-f]{8}$/i.test(s)) {
 var healed = unpackAndHealStyleHex(s);
 var d = healed.decoded;
 return buildCompleteStyleRig({
-id: "sx1_" + healed.hex.toLowerCase(),
-title: "Healed SX1 Style (" + d.genreId + " • " + d.macroForm + ")",
+id: "mx1_" + healed.hex.toLowerCase(),
+title: "Healed MX1 Style (" + d.genreId + " • " + d.macroForm + ")",
 genreId: d.genreId,
 macroForm: d.macroForm,
 timeSig: d.timeSig,
@@ -29214,6 +29470,8 @@ EMBEDDED_STYLE_PACKS_6: EMBEDDED_STYLE_PACKS_6,
 GENRE_IDS_12: GENRE_IDS_12,
 FORM_IDS_14: FORM_IDS_14,
 METER_LIST_6: METER_LIST_6,
+encodeMx16: encodeSx16,
+decodeMx16: decodeSx16,
 encodeSx16: encodeSx16,
 decodeSx16: decodeSx16,
 packStyleHex: packStyleHex,
@@ -29231,11 +29489,13 @@ var sxSample = encodeSx16({ genreId: "apc_duplex12", macroForm: "post_arch", tim
 var sxDec = decodeSx16(sxSample);
 if (sxDec.code !== sxSample || sxDec.genreId !== "apc_duplex12" || sxDec.timeSig !== "12_8" || sxDec.arpIdx !== 3) return false;
 var sxHex = packStyleHex(sxSample);
+if (sxHex.slice(0, 3) !== "MX1") return false;
+if (unpackAndHealStyleHex("SX1" + sxHex.slice(3)).code !== sxSample) return false;
 var rawBytes = new Uint8Array(4);
 for (var bi = 0; bi < 4; bi++) rawBytes[bi] = parseInt(sxHex.slice(3 + bi * 2, 5 + bi * 2), 16);
 for (var bit = 0; bit < 32; bit++) {
 rawBytes[bit >>> 3] ^= (1 << (7 - (bit & 7)));
-var mutHex = "SX1";
+var mutHex = "MX1";
 for (var h = 0; h < 4; h++) mutHex += rawBytes[h].toString(16).toUpperCase().padStart(2, "0");
 var healed = unpackAndHealStyleHex(mutHex);
 rawBytes[bit >>> 3] ^= (1 << (7 - (bit & 7)));
@@ -30694,7 +30954,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
     module.exports = { install_prime_kernel: install_prime_kernel };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (164553 B) */
+/* @dqf-brick src/ui_studio.js (183108 B) */
 /* ============================================================================
  * @dqf/ui-studio (src/ui_studio.js) — Brick 5B
  * 90° Read-Only Telemetry & Ergonomics Kit (Zero Kernel Coupling):
@@ -32462,9 +32722,77 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       };
     }
 
-    // Declarative Spring-Loaded 1-2-3 Pull-Tab ([data-doc="key"]) Kit
-    function initSelfDocSpring(topics, liveWalkthroughFn) {
+    // Declarative Spring-Loaded 1-2-3 Pull-Tab ([data-doc="key"]) Kit (Auto-Hydrates Mounted SISO Bricks + {{term}} Domain Skins)
+    function initSelfDocSpring(topicsIn, liveWalkthroughFn) {
       if (typeof document === "undefined" || !document.body) return null;
+
+      var rawTopics = Object.create(null);
+      var inKeys = Object.keys(topicsIn || {});
+      for (var tk0 = 0; tk0 < inKeys.length; tk0++) {
+        rawTopics[inKeys[tk0]] = topicsIn[inKeys[tk0]];
+      }
+      if (typeof DQF.catalog === "function") {
+        var catB = DQF.catalog().bricks || [];
+        for (var cb = 0; cb < catB.length; cb++) {
+          var brInfo = catB[cb];
+          if (!brInfo || !brInfo.id || rawTopics[brInfo.id]) continue;
+          var bd = (typeof DQF.getBrickDoc === "function" ? DQF.getBrickDoc(brInfo.id) : brInfo.doc) || {};
+          var eqAuto = bd.eq || "";
+          if (!eqAuto && bd.patch && bd.patch.prefix) {
+            var pFields = Array.isArray(bd.patch.fields)
+              ? bd.patch.fields.map(function ( pair ) { return pair[0] + ":" + pair[1] + "b"; }).join(" + ")
+              : "";
+            eqAuto = bd.patch.prefix + " [" + bd.patch.base + ".." + (bd.patch.base + bd.patch.span - 1) + "]" + (pFields ? (" = " + pFields) : "");
+          }
+          rawTopics[brInfo.id] = {
+            title: bd.title || (brInfo.id + " (" + (brInfo.kind || "SISO") + ")"),
+            short: bd.short || bd.l1 || bd.summary || brInfo.id,
+            l1: bd.l1 || bd.summary || brInfo.id,
+            l2: bd.l2 || ((bd.in || bd.out) ? ("In: " + (bd.in || "datum") + " -> Out: " + (bd.out || "wire")) : ""),
+            eq: eqAuto,
+            l3: (bd.l3 && ((typeof bd.l3 === "string" && bd.l3.length > 0) || (Array.isArray(bd.l3) && bd.l3.length > 0)))
+              ? bd.l3
+              : (Array.isArray(bd.guards) && bd.guards.length > 0 ? bd.guards : ""),
+            skinHints: bd.skinHints || null
+          };
+        }
+      }
+
+      function interpolateSkinStr(val) {
+        var skPort = uiOptResolver ? uiOptResolver("dqf.domain_skin") : null;
+        if (!skPort || !skPort.ops || typeof skPort.ops.interpolate !== "function") return val;
+        var curSkin = (document.body && document.body.getAttribute("data-dqf-skin")) || "rosetta";
+        if (Array.isArray(val)) {
+          var outArr = [];
+          for (var i = 0; i < val.length; i++) outArr.push(skPort.ops.interpolate(String(val[i] || ""), curSkin));
+          return outArr;
+        }
+        return typeof val === "string" ? skPort.ops.interpolate(val, curSkin) : val;
+      }
+
+      var topics = Object.create(null);
+      var allTopicKeys = Object.keys(rawTopics);
+      function rebuildSkinnedTopics() {
+        var curSkin = (document.body && document.body.getAttribute("data-dqf-skin")) || "rosetta";
+        for (var i = 0; i < allTopicKeys.length; i++) {
+          var k = allTopicKeys[i];
+          var srcT = rawTopics[k];
+          if (!srcT) continue;
+          var unitSuffix = (srcT.skinHints && srcT.skinHints[curSkin] && srcT.skinHints[curSkin].unit)
+            ? (" [" + srcT.skinHints[curSkin].unit + "]")
+            : "";
+          topics[k] = {
+            title: interpolateSkinStr(srcT.title || k) + unitSuffix,
+            short: interpolateSkinStr(srcT.short || srcT.l1 || srcT.title || k),
+            l1: interpolateSkinStr(srcT.l1 || ""),
+            l2: interpolateSkinStr(srcT.l2 || ""),
+            eq: srcT.eq || "",
+            l3: interpolateSkinStr(srcT.l3 || ""),
+            rel: srcT.rel || null
+          };
+        }
+      }
+      rebuildSkinnedTopics();
 
       var styleEl = document.createElement("style");
       styleEl.textContent = [
@@ -32705,6 +33033,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       }
 
       function renderDrawer() {
+        rebuildSkinnedTopics();
         if (!st.drawerOpen) {
           drawer.classList.remove("dqf-open");
           document.body.classList.remove("dqf-drawer-open");
@@ -32786,6 +33115,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       }
 
       function renderCard() {
+        rebuildSkinnedTopics();
         var t = topics[st.activeKey];
         if (!t || (st.pullPx <= 0 && !st.latched && !st.pulling)) {
           card.classList.add("hidden");
@@ -32802,7 +33132,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
           '<strong class="mono" style="color:var(--cyan,#22d3ee);font-size:11px;">\u2af6\u25b8 L' + lvl + " \u2022 " + t.title + "</strong>",
           '<div style="display:flex;gap:4px;">',
           '<button type="button" id="dqfSpringDockBtn" class="badge mono b-cyan" aria-label="Dock non-overlapping side drawer (Alt+D)">\u21e5 Dock</button>',
-          '<button type="button" id="dqfSpringLatchBtn" class="badge mono ' + (st.latched ? "b-em" : "b-cyan") + '" aria-label="Toggle spring lock (Space or L)">' + (st.latched ? "\ud83d\udd12 Latched" : "Latch [Space/L]") + "</button>",
+          '<button type="button" id="dqfSpringLatchBtn" class="badge mono ' + (st.latched ? "b-em" : "b-cyan") + '" aria-label="Toggle spring lock (Space or L)">' + (st.latched ? "[L] Latched" : "Latch [Space/L]") + "</button>",
           '<button type="button" id="dqfSpringCloseBtn" class="badge mono b-rose" aria-label="Close pull-out doc">\u2715</button>',
           "</div></div>",
           '<div style="position:relative;height:6px;border-radius:99px;background:var(--sub,#050912);border:1px solid var(--border,#1d2c4a);overflow:hidden;margin-bottom:8px;">',
@@ -33229,8 +33559,37 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
         }
       }
 
+      function extractPinRefs() {
+        var rawTxt = String(stF.feature || "");
+        var seenPins = Object.create(null);
+        var refs = [];
+        var rePin = /#(\d{1,3})\b/g;
+        var m;
+        while ((m = rePin.exec(rawTxt)) !== null) {
+          var pStr = m[1];
+          if (seenPins[pStr]) continue;
+          seenPins[pStr] = 1;
+          var curVal = "";
+          var ctrlId = "";
+          var cmdLbl = "";
+          if (typeof document !== "undefined" && document.querySelector) {
+            var pEl = document.querySelector('[data-pin="' + pStr + '"]');
+            if (pEl) {
+              ctrlId = pEl.id || "";
+              cmdLbl = pEl.getAttribute("data-cmd") || "";
+              if (pEl.type === "checkbox") curVal = pEl.checked ? "1" : "0";
+              else if (pEl.value !== undefined && pEl.value !== "") curVal = String(pEl.value).slice(0, 32);
+              else curVal = String(pEl.textContent || "").trim().slice(0, 32);
+            }
+          }
+          refs.push("#" + pStr + "(" + (ctrlId || cmdLbl || "pin") + (curVal ? ("=" + curVal) : "") + ")");
+        }
+        return refs;
+      }
+
       function getSeal() {
-        return encodeFeedbackSeal({ votes: stF.votes, hasNotes: false, hasFeature: Boolean(stF.feature.trim()) });
+        var pRefs = extractPinRefs();
+        return encodeFeedbackSeal({ votes: stF.votes, hasNotes: pRefs.length > 0, hasFeature: Boolean(stF.feature.trim()) });
       }
 
       function formatSummary() {
@@ -33239,12 +33598,16 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
           if (stF.votes[i] === 1) keeps.push(secs[i].label);
           else if (stF.votes[i] === -1) tweaks.push(secs[i].label);
         }
-        return [
-          "[FBK-" + appSlug + "] " + (cfg.title || appSlug) + " (" + getSeal() + ")",
+        var curSkin = (typeof document !== "undefined" && document.body && document.body.getAttribute("data-dqf-skin")) || "rosetta";
+        var pRefs = extractPinRefs();
+        var lines = [
+          "[FBK-" + appSlug + "] " + (cfg.title || appSlug) + " (" + getSeal() + " | skin=" + curSkin + ")",
           "Keep (+): " + (keeps.length ? keeps.join("; ") : "None"),
-          "Tweak (-): " + (tweaks.length ? tweaks.join("; ") : "None"),
-          "Feature / Idea: " + (stF.feature.trim() || "None")
-        ].join("\n");
+          "Tweak (-): " + (tweaks.length ? tweaks.join("; ") : "None")
+        ];
+        if (pRefs.length > 0) lines.push("Pin Refs: " + pRefs.join(", "));
+        lines.push("Feature / Idea: " + (stF.feature.trim() || "None"));
+        return lines.join("\n");
       }
 
       var box = cfg.containerEl;
@@ -33328,6 +33691,15 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
           stF.feature = String(txt || "");
           persist();
           renderDom();
+          return getSeal();
+        },
+        tagPin: function (pinNum) {
+          var tok = "#" + String(pinNum || "").replace(/^#/, "");
+          if (stF.feature.indexOf(tok) < 0) {
+            stF.feature = (stF.feature ? (stF.feature + " ") : "") + tok;
+            persist();
+            renderDom();
+          }
           return getSeal();
         },
         getSeal: getSeal,
@@ -34318,6 +34690,290 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       };
     }
 
+    var KEYS_CARTRIDGE_SLOT = [
+      "basePin", "containerEl", "defaultBrickId", "onChange",
+      "onShareHash", "pinCtrl", "slotId", "socketKind", "springDocs"
+    ];
+
+    function mountCartridgeSlot(opts) {
+      assertKnownKeys("mountCartridgeSlot", opts, KEYS_CARTRIDGE_SLOT);
+      var cfg = opts || {};
+      var slotId = String(cfg.slotId || "slot_a").replace(/[^A-Za-z0-9_-]/g, "_");
+      var basePin = Math.max(10, Math.trunc(cfg.basePin === undefined ? 70 : cfg.basePin));
+      var wantKind = String(cfg.socketKind || "").trim();
+      var box = cfg.containerEl || null;
+
+      function listCompatibleBricks() {
+        var cat = (typeof DQF.catalog === "function") ? (DQF.catalog().bricks || []) : [];
+        var out = [];
+        for (var i = 0; i < cat.length; i++) {
+          var b = cat[i];
+          if (!b || !b.uiSpec || !Array.isArray(b.uiSpec.controls)) continue;
+          if (wantKind && wantKind !== "any" && String(b.uiSpec.socketKind || "") !== wantKind) continue;
+          out.push(b);
+        }
+        return out;
+      }
+
+      var candidates = listCompatibleBricks();
+      var initialBrick = String(cfg.defaultBrickId || (candidates[0] ? candidates[0].id : ""));
+      var hasInit = false;
+      for (var ci = 0; ci < candidates.length; ci++) {
+        if (candidates[ci].id === initialBrick) { hasInit = true; break; }
+      }
+      if (!hasInit && candidates.length > 0) initialBrick = candidates[0].id;
+
+      function defaultFieldsForBrick(bid) {
+        var fields = Object.create(null);
+        fields.__brickId = bid;
+        var desc = (typeof DQF.describe === "function") ? DQF.describe(bid) : null;
+        var ctrls = (desc && desc.uiSpec && Array.isArray(desc.uiSpec.controls)) ? desc.uiSpec.controls : [];
+        for (var k = 0; k < ctrls.length; k++) {
+          var c = ctrls[k];
+          fields[c.key] = Math.trunc(c.def === undefined ? 0 : c.def);
+        }
+        return fields;
+      }
+
+      var lensPort = uiOptResolver ? uiOptResolver("ui.lens") : null;
+      var store = (lensPort && lensPort.ops && typeof lensPort.ops.createStore === "function")
+        ? lensPort.ops.createStore({
+            datum: function () {
+              return { origin: [0, 0], rev: 0, tab: slotId, view: "studio", fields: defaultFieldsForBrick(initialBrick), flags: Object.create(null) };
+            }
+          })
+        : null;
+
+      var fallbackFields = defaultFieldsForBrick(initialBrick);
+      var fallbackHistory = [];
+
+      function getFields() {
+        return store ? store.getState().fields : fallbackFields;
+      }
+
+      function computePatchHex(fieldsObj) {
+        var bid = String(fieldsObj.__brickId || initialBrick);
+        if (!bid || typeof DQF.bindPort !== "function") return "";
+        var bPort = DQF.bindPort("dqf.ui_slot." + slotId, bid, true);
+        if (!bPort) return "";
+        var spec = Object.create(null);
+        var ks = Object.keys(fieldsObj);
+        for (var i = 0; i < ks.length; i++) {
+          if (ks[i] !== "__brickId") spec[ks[i]] = Math.trunc(Number(fieldsObj[ks[i]]) || 0);
+        }
+        if (bPort.ops && typeof bPort.ops.packPatchHex === "function") {
+          var code = typeof bPort.encode === "function" ? bPort.encode(spec) : spec;
+          return String(bPort.ops.packPatchHex(code));
+        }
+        if (bPort.ops && typeof bPort.ops.packStyleHex === "function") {
+          return String(bPort.ops.packStyleHex(spec));
+        }
+        if (typeof bPort.encode === "function") {
+          return String(bPort.encode(spec));
+        }
+        return "";
+      }
+
+      function renderSlotDom() {
+        if (!box || typeof document === "undefined") return;
+        box.setAttribute("data-dqf-bound", "1");
+        var f = getFields();
+        var activeBid = String(f.__brickId || initialBrick);
+        var desc = (typeof DQF.describe === "function") ? DQF.describe(activeBid) : null;
+        var uiSpec = (desc && desc.uiSpec) ? desc.uiSpec : { title: activeBid, controls: [] };
+        var patchHex = computePatchHex(f);
+        var histDepth = store ? store.historyDepth() : fallbackHistory.length;
+        var hasSpring = Boolean(cfg.springDocs && typeof cfg.springDocs.refreshGrips === "function");
+
+        var optHtml = [];
+        for (var i = 0; i < candidates.length; i++) {
+          var cb = candidates[i];
+          var selAttr = cb.id === activeBid ? " selected" : "";
+          optHtml.push('<option value="' + cb.id + '"' + selAttr + ">" + (cb.uiSpec.patchPrefix || "SISO") + " - " + (cb.uiSpec.title || cb.id) + "</option>");
+        }
+
+        var ctrlHtml = [];
+        var ctrls = Array.isArray(uiSpec.controls) ? uiSpec.controls : [];
+        for (var c = 0; c < ctrls.length; c++) {
+          var ct = ctrls[c];
+          var pinNum = basePin + 1 + Math.max(0, Math.min(6, Math.trunc(ct.offset || c)));
+          var curVal = Math.trunc(Number(f[ct.key] !== undefined ? f[ct.key] : ct.def) || 0);
+          var cId = "dqfSlot_" + slotId + "_" + ct.key;
+          if (ct.kind === "select" && Array.isArray(ct.options)) {
+            var sOpts = [];
+            for (var o = 0; o < ct.options.length; o++) {
+              var ov = Math.trunc(ct.options[o][0]);
+              var ol = String(ct.options[o][1] || ov);
+              sOpts.push('<option value="' + ov + '"' + (ov === curVal ? " selected" : "") + ">" + ol + "</option>");
+            }
+            ctrlHtml.push(
+              '<div>' +
+                '<label class="lbl" for="' + cId + '">' + ct.label + "</label>" +
+                '<select id="' + cId + '" class="mono" data-slot-key="' + ct.key + '" data-pin="' + pinNum + '" data-cmd="' + (uiSpec.patchPrefix || slotId) + ": " + ct.label + '">' + sOpts.join("") + "</select>" +
+              "</div>"
+            );
+          } else {
+            var minV = Math.trunc(ct.min !== undefined ? ct.min : 0);
+            var maxV = Math.trunc(ct.max !== undefined ? ct.max : 7);
+            ctrlHtml.push(
+              '<div>' +
+                '<label class="lbl" for="' + cId + '">' + ct.label + ': <span class="mono" style="color:var(--cyan,#22d3ee);">' + curVal + "</span></label>" +
+                '<input type="range" id="' + cId + '" data-slot-key="' + ct.key + '" data-pin="' + pinNum + '" data-cmd="' + (uiSpec.patchPrefix || slotId) + ": " + ct.label + '" min="' + minV + '" max="' + maxV + '" step="1" value="' + curVal + '" />' +
+              "</div>"
+            );
+          }
+        }
+
+        var swId = "dqfSlotSwitch_" + slotId;
+        var docAttr = hasSpring ? (' data-doc="' + activeBid + '"') : "";
+        box.innerHTML =
+          '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">' +
+            '<span class="mono" style="font-size:10px;font-weight:700;color:var(--emerald,#34d399);"' + docAttr + ">" + (uiSpec.title || activeBid) + "</span>" +
+            '<span class="badge mono b-amb" data-slot-role="patch">' + (patchHex || "READY") + "</span>" +
+          "</div>" +
+          '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">' +
+            '<select id="' + swId + '" class="mono" style="flex:1;min-width:170px;" data-slot-role="switcher" data-pin="' + basePin + '" data-cmd="Swap Cartridge in ' + slotId + '" aria-label="Swap Cartridge in ' + slotId + '">' + optHtml.join("") + "</select>" +
+            '<button type="button" class="btn-sec mono" data-slot-act="undo" data-dqf-bound="1" data-pin="' + (basePin + 8) + '" data-cmd="Undo Slot Change via ui.lens stepRev" style="padding:5px 8px;font-size:11px;">Undo (' + histDepth + ")</button>" +
+            '<button type="button" class="btn-sec mono" data-slot-act="share" data-dqf-bound="1" data-pin="' + (basePin + 9) + '" data-cmd="Seal &amp; Share Slot Rig to #dqf= URL Hash" style="padding:5px 8px;font-size:11px;color:var(--cyan,#22d3ee);">Share #dqf</button>' +
+          "</div>" +
+          '<div class="row-2">' + ctrlHtml.join("") + "</div>";
+
+        if (hasSpring) cfg.springDocs.refreshGrips(box);
+        if (cfg.pinCtrl && typeof cfg.pinCtrl.refresh === "function") cfg.pinCtrl.refresh();
+      }
+
+      function dispatchBatch(nextFields) {
+        if (store) {
+          store.dispatch({ type: "BATCH", fields: nextFields });
+        } else {
+          var prevCopy = Object.create(null);
+          var pk = Object.keys(fallbackFields);
+          for (var i = 0; i < pk.length; i++) prevCopy[pk[i]] = fallbackFields[pk[i]];
+          fallbackHistory.push(prevCopy);
+          var nk = Object.keys(nextFields);
+          for (var j = 0; j < nk.length; j++) fallbackFields[nk[j]] = nextFields[nk[j]];
+        }
+        renderSlotDom();
+        if (typeof cfg.onChange === "function") {
+          var fNow = getFields();
+          cfg.onChange({ slotId: slotId, brickId: fNow.__brickId, patchHex: computePatchHex(fNow), fields: fNow });
+        }
+      }
+
+      function setBrick(nextBid) {
+        var nextStr = String(nextBid || "");
+        var ok = false;
+        for (var i = 0; i < candidates.length; i++) {
+          if (candidates[i].id === nextStr) { ok = true; break; }
+        }
+        if (!ok) return getFields().__brickId;
+        dispatchBatch(defaultFieldsForBrick(nextStr));
+        return nextStr;
+      }
+
+      function setField(key, val) {
+        var patch = Object.create(null);
+        patch[String(key)] = Math.trunc(Number(val) || 0);
+        dispatchBatch(patch);
+        return computePatchHex(getFields());
+      }
+
+      function loadPatchHex(hexStr) {
+        var raw = String(hexStr || "").trim().toUpperCase();
+        if (raw.length < 4) return false;
+        var pfx = raw.slice(0, 3);
+        var matchedBid = "";
+        for (var i = 0; i < candidates.length; i++) {
+          if (candidates[i].uiSpec && candidates[i].uiSpec.patchPrefix === pfx) {
+            matchedBid = candidates[i].id;
+            break;
+          }
+        }
+        if (!matchedBid) return false;
+        var bPort = DQF.bindPort("dqf.ui_slot." + slotId, matchedBid, true);
+        if (!bPort || !bPort.ops || typeof bPort.ops.unpackAndHealPatchHex !== "function") return false;
+        var healed = bPort.ops.unpackAndHealPatchHex(raw);
+        var dec = healed && healed.decoded ? healed.decoded : null;
+        if (!dec) return false;
+        var nextF = defaultFieldsForBrick(matchedBid);
+        var dk = Object.keys(dec);
+        for (var k = 0; k < dk.length; k++) {
+          if (nextF[dk[k]] !== undefined) nextF[dk[k]] = Math.trunc(Number(dec[dk[k]]) || 0);
+        }
+        dispatchBatch(nextF);
+        return true;
+      }
+
+      function undoSlot() {
+        if (store) {
+          store.undo();
+        } else if (fallbackHistory.length > 0) {
+          fallbackFields = fallbackHistory.pop();
+        }
+        renderSlotDom();
+        if (typeof cfg.onChange === "function") {
+          var fNow = getFields();
+          cfg.onChange({ slotId: slotId, brickId: fNow.__brickId, patchHex: computePatchHex(fNow), fields: fNow, undone: true });
+        }
+        return computePatchHex(getFields());
+      }
+
+      var onBoxChange = null;
+      var onBoxClick = null;
+      if (box && typeof box.addEventListener === "function") {
+        onBoxChange = function (e) {
+          var t = e.target;
+          if (!t || !t.getAttribute) return;
+          if (t.getAttribute("data-slot-role") === "switcher") {
+            setBrick(t.value);
+            return;
+          }
+          var sk = t.getAttribute("data-slot-key");
+          if (sk) setField(sk, parseInt(t.value, 10) || 0);
+        };
+        onBoxClick = function (e) {
+          var btn = e.target && e.target.closest ? e.target.closest("button[data-slot-act]") : null;
+          if (!btn) return;
+          var act = btn.getAttribute("data-slot-act");
+          if (act === "undo") {
+            undoSlot();
+          } else if (act === "share") {
+            if (typeof cfg.onShareHash === "function") {
+              cfg.onShareHash({ slotId: slotId, brickId: getFields().__brickId, patchHex: computePatchHex(getFields()) });
+            }
+          }
+        };
+        box.addEventListener("change", onBoxChange);
+        box.addEventListener("input", onBoxChange);
+        box.addEventListener("click", onBoxClick);
+      }
+
+      renderSlotDom();
+
+      return {
+        getSlotId: function () { return slotId; },
+        getBrickId: function () { return String(getFields().__brickId || ""); },
+        getPatchHex: function () { return computePatchHex(getFields()); },
+        getState: function () { return getFields(); },
+        historyDepth: function () { return store ? store.historyDepth() : fallbackHistory.length; },
+        setBrick: setBrick,
+        setField: setField,
+        loadPatchHex: loadPatchHex,
+        undo: undoSlot,
+        refresh: renderSlotDom,
+        unmount: function () {
+          if (box && box.removeEventListener) {
+            if (onBoxChange) {
+              box.removeEventListener("change", onBoxChange);
+              box.removeEventListener("input", onBoxChange);
+            }
+            if (onBoxClick) box.removeEventListener("click", onBoxClick);
+          }
+          if (box) box.innerHTML = "";
+        }
+      };
+    }
+
     var uiApi = {
       HELIX_SIN_Q64: HELIX_SIN_Q64,
       sin256: sin256,
@@ -34346,6 +35002,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       bindDualLabels: bindDualLabels,
       initSelfDocSpring: initSelfDocSpring,
       mountFeedbackStrip: mountFeedbackStrip,
+      mountCartridgeSlot: mountCartridgeSlot,
       inspectWiringTopology: inspectWiringTopology,
       initDebugInspector: initDebugInspector,
       beginMountScope: beginMountScope,
@@ -34357,7 +35014,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
     DQF.defineBrick({
       id: "dqf.ui_q64_trig",
       requires: [],
-      optional: ["wire.radix5_48", "dqf.wire_ecc", "dqf.s20_damper", "host.storage", "host.clipboard", "host.file_io"],
+      optional: ["wire.radix5_48", "dqf.wire_ecc", "dqf.s20_damper", "dqf.domain_skin", "ui.lens", "host.storage", "host.clipboard", "host.file_io"],
       legacyAlias: "ui",
       legacyTarget: uiApi,
       doc: uiMathBrick.doc,
@@ -34379,7 +35036,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
     module.exports = { install_ui_studio: install_ui_studio };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_page_layout.js (13837 B) */
+/* @dqf-brick src/ui_page_layout.js (15377 B) */
 (function initDqfPageCartridgeModule(root) {
 "use strict";
 function install_ui_page_layout(DQF) {
@@ -34411,14 +35068,42 @@ id: "dqf.page_cartridge",
 legacyAlias: "pageCartridge",
 requires: ["z2.p0_quadrature"],
 doc: {
+title: "12-Bit Use-Case Page Layout & Zone Budget Ranker (PG1)",
 summary: "Bijective 12-bit PG1 Use-Case-First Page Cartridge Layout & Relevance-Ordering Brick (28672..32767): partitions controls into Zone 1 Above-the-Fold Cockpit, Zone 2 Daily Shapers, and Zone 3 Progressive-Disclosure Cartridge Drawers with 32/32 1-bit PG1 healing.",
 in: "12-bit PG1 spec {archetype, cockpitCapIdx, shaperColsIdx, drawerPolicy, feedbackPlacement, mobileStackFirst} or control relevance manifest",
 out: "Relevance-ordered 3-zone control partitions, zero-float HTML page cartridge skeletons, DOM zone hierarchy audits & 32-bit PG1 patch hex",
+l1: "Allocates {{skin_tap}} to Zone-1 Cockpit, {{conn_tap}} to Zone-2 Shapers, {{mod_tap}} to Zone-3 Drawers, and {{kern_tap}} to Zone-4 Feedback.",
+eq: "code12 = 28672 | archetype | (cap << 3) | (cols << 5) | (drawer << 7) | (fbk << 9) | (mobile << 11)",
+l3: "Freezes #NN pins during live sessions while surfacing PG1 frequency promotions in Alt+F, sealed with {{ecc_chiral16}}.",
+patch: {
+prefix: "PG1",
+base: 28672,
+span: 4096,
+fields: [
+["archetype", 3],
+["cockpitCapIdx", 2],
+["shaperColsIdx", 2],
+["drawerPolicy", 2],
+["feedbackPlacement", 2],
+["mobileStackFirst", 1]
+]
+},
 specRef: "PROC-02",
 guards: [
 "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, Extended_Pictographic == 0 (CLASS-09)",
 "Maintain 4096-state bijection across [28672..32767] and 32/32 MSB-first 1-bit PG1 healing",
 "Keep Zone 1 focused on primary use-case transport, top everyday dials, and live visual feedback; house raw Chiral16 patch hex inputs in Zone 3 drawers"
+]
+},
+uiSpec: {
+socketKind: "layout_shaper",
+title: "PG1 Page Layout & Zone Budget",
+patchPrefix: "PG1",
+controls: [
+{ key: "archetype", label: "Page Archetype", kind: "select", offset: 0, def: 0, options: [[0, "Studio Composer"], [1, "Solver Workbench"], [2, "Board & Coach"], [3, "Daily Planner"], [4, "Socket Inspector"], [5, "Single-Discipline Note"], [6, "Multi-Cartridge Deck"], [7, "Guided Step Flow"]] },
+{ key: "cockpitCapIdx", label: "Zone-1 Cockpit Cap", kind: "select", offset: 1, def: 1, options: [[0, "4 Primary Controls"], [1, "5 Primary Controls"], [2, "6 Primary Controls"], [3, "8 Primary Controls"]] },
+{ key: "shaperColsIdx", label: "Zone-2 Shaper Cols", kind: "select", offset: 2, def: 1, options: [[0, "1 Column"], [1, "2 Columns"], [2, "3 Columns"], [3, "4 Columns"]] },
+{ key: "drawerPolicy", label: "Zone-3 Drawer Mode", kind: "range", offset: 3, min: 0, max: 3, def: 0 }
 ]
 },
 create: function () {

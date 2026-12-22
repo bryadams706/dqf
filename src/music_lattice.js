@@ -9983,6 +9983,31 @@
           };
         }
 
+        function render4BarPreviewInt24(specIn, renderOptsIn) {
+          var s = specIn || {};
+          var bpmEst = Math.max(40, Math.min(800, Math.trunc(s.bpmOverride || 118)));
+          var ts = String(s.timeSig || "4_4");
+          var bLen = ts === "12_8" ? 12 : (ts === "5_4" ? 10 : (ts === "7_8" ? 7 : ((ts === "3_4" || ts === "6_8") ? 6 : 8)));
+          var pulseMsEst = Math.max(36, Math.trunc(30000 / bpmEst));
+          var dur4Sec = Math.max(10, Math.min(28, Math.trunc((4 * bLen * pulseMsEst + 1400) / 1000)));
+          var previewSpec = Object.create(null);
+          var keys = Object.keys(s);
+          for (var i = 0; i < keys.length; i++) previewSpec[keys[i]] = s[keys[i]];
+          previewSpec.durationSec = dur4Sec;
+          previewSpec.songForm = "quiet_loud";
+          var plan = compileOrbitalSongPlan(previewSpec);
+          var audio = renderSongPlanInt24(plan, renderOptsIn || {});
+          return {
+            plan: plan,
+            pcmL: audio.pcmL,
+            pcmR: audio.pcmR,
+            peak: audio.peak,
+            totalPulses: plan.totalPulses,
+            grTenthsDb: Math.min(120, (audio.compGrTenthsDb || 0) + (audio.grTenthsDb || 0)),
+            elapsedMs: audio.elapsedMs
+          };
+        }
+
         var songOps = {
           SONG_LIBRARY_6: SONG_LIBRARY_6,
           SONG_FORMS_8: SONG_FORMS_8,
@@ -9995,7 +10020,8 @@
           applyMovementAlgebraZ2: applyMovementAlgebraZ2,
           compileOrbitalSongPlan: compileOrbitalSongPlan,
           decodeSongPhraseSeeds: decodeSongPhraseSeeds,
-          renderSongPlanInt24: renderSongPlanInt24
+          renderSongPlanInt24: renderSongPlanInt24,
+          render4BarPreviewInt24: render4BarPreviewInt24
         };
 
         return {
