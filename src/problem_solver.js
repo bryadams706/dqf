@@ -17,6 +17,7 @@
 
   function install_problem_solver(DQF) {
     var SILVER_CEILING_BPS = 4142;
+    var CUSHION_GEAR_BPS = 3431;
     var PILOT_FULCRUM_BPS = 1716;
     var LAMINAR_FLOOR_BPS = 2500;
     var SATURATION_BPS = 7071;
@@ -135,7 +136,11 @@
         for (var ni = 0; ni < nouns.length; ni++) {
           var nn = nouns[ni];
           var nOp = SYM_TO_OP[nn.sym] || 3;
-          if (nOp === 7 || nOp === 5) {
+          var nSrcLow = String(nn.src || "").toLowerCase();
+          if (/\b(?:lock|locks|locked|locking|lock-in|deadlock|contention|jam|jammed|standoff|clamp|bottleneck)\b/.test(nSrcLow)) {
+            couplingHits += 2;
+            pushUnique(couplingWords, nn.src);
+          } else if (nOp === 7 || nOp === 5) {
             driveHits += 2;
             pushUnique(driveWords, nn.src);
           } else if (nOp === 9 || nOp === 2) {
@@ -144,8 +149,8 @@
           } else if (nOp === 8 || nOp === 6) {
             couplingHits += 2;
             pushUnique(couplingWords, nn.src);
-          } else {
-            // Ops 1 (_), 3 (@), 4 (/), 10 ($) -> 4:3 Return-Thread Substrate, Loop, Wedge, Sink
+          } else if (nOp === 1 || nOp === 10 || (nOp === 4 && nn.subRole !== 1) || (nOp === 3 && nn.subRole === 2)) {
+            // Rosetta.txt [L01/L10]: Passive 4:3 Return-Thread Substrate (_), Becklin Sink ($), Bypass Wedge (/), or Flywheel Buffer (@:2)
             groundHits += 2;
             pushUnique(groundWords, nn.src);
           }
@@ -154,14 +159,24 @@
         for (var vi = 0; vi < verbs.length; vi++) {
           var vv = verbs[vi];
           var vOp = SYM_TO_OP[vv.sym] || 13;
-          if (vOp === 11) {
+          if (vOp === 11 || vOp === 12) {
+            // Rosetta.txt [L10]: = (3,2) mesh & + (6,4) torque/climb/write drive active forward load
             driveHits += 2;
             pushUnique(driveWords, vv.src);
+          } else if (vOp === 13) {
+            // % (3,-2)% pilot lever: subRole 2 (route/bypass/open) feeds oblique relief; otherwise active actuation
+            if (vv.subRole === 2) {
+              groundHits += 2;
+              pushUnique(groundWords, vv.src);
+            } else {
+              driveHits += 2;
+              pushUnique(driveWords, vv.src);
+            }
           } else if (vOp === 14) {
             barrierHits += 2;
             pushUnique(barrierWords, vv.src);
           } else if (vOp === 15) {
-            // `-` verb: if paired with sink/vent subRole 2, feeds return exhaust; otherwise clamping/drop contention
+            // - (-7,5)% diverge: subRole 2 (vent/bleed/shed) feeds return exhaust; otherwise clamping/drop contention
             if (vv.subRole === 2) {
               groundHits += 2;
               pushUnique(groundWords, vv.src);
@@ -169,17 +184,15 @@
               couplingHits += 2;
               pushUnique(couplingWords, vv.src);
             }
-          } else if (vOp === 12 || vOp === 13) {
-            groundHits += 2;
-            pushUnique(groundWords, vv.src);
           }
         }
       }
 
-      // Structural contention & 180-deg anti-parallel channel-clash cues (complementing opcode peel)
+      // Structural contention, starved-return & 180-deg anti-parallel channel-clash cues (complementing opcode peel)
       var low = raw.toLowerCase();
       var contrastCues = (low.match(/\b(while|whereas|but|versus|vs|against|without|neither|nor|cannot|blocked|blocking|deadlock|contention|jammed|standoff|lock-in|sole-source|exclusive|all-or-nothing)\b/g) || []).length;
-      var urgencyCues = (low.match(/\b(ceiling|limit|deadline|urgent|peak|exceeds|saturates|overheating|starving|stalling|redlining)\b/g) || []).length;
+      var urgencyCues = (low.match(/\b(ceiling|limit|limits|deadline|urgent|peak|exceeds|saturates|overheating|starving|stalling|redlining|rapidly|severe)\b/g) || []).length;
+      var lacksReturnCue = /\b(?:lack|lacks|lacking|without|no|missing|starved|single-pipe)\b[^.;,]{0,44}\b(?:backup|fallback|secondary|relief|exhaust|vent|bleed|bypass|drain|buffer|channel|path|rail)\b/i.test(raw);
 
       // Diminishing word-count saturation prevents verbose prose from inflating pin units above terse critical outages
       var dEff = driveHits <= 6 ? driveHits * 2 : (12 + (driveHits - 6));
@@ -190,15 +203,16 @@
       var driveVal = clampInt(8 + dEff * 2 + urgencyCues * 3, 4, 60);
       var barrierVal = clampInt(8 + bEff * 2 + urgencyCues * 4, 4, 60);
       var couplingVal = clampInt(4 + Math.trunc((cEff * 5) / 2) + contrastCues * 6, 0, 62);
-      var groundVal = clampInt(6 + Math.trunc((gEff * 3) / 2), 2, 56);
-      var clash180 = (contrastCues >= 1 && (couplingHits >= 1 || barrierHits >= 1)) || (driveVal >= 20 && couplingVal >= 22) ? 1 : 0;
+      var rawGround = 8 + Math.trunc((gEff * 3) / 2) - (lacksReturnCue ? 8 : 0);
+      var groundVal = clampInt(rawGround, 2, 56);
+      var clash180 = (contrastCues >= 1 && (couplingHits >= 1 || barrierHits >= 1 || lacksReturnCue)) || (driveVal >= 20 && couplingVal >= 22) ? 1 : 0;
 
       // 4-Bit Observability Mask: bit0=Drive, bit1=Barrier, bit2=Coupling, bit3=Return/Ground
       var pinObservedMask =
         ((driveHits > 0 || urgencyCues > 0) ? 1 : 0) |
         ((barrierHits > 0 || urgencyCues > 0) ? 2 : 0) |
         ((couplingHits > 0 || contrastCues > 0) ? 4 : 0) |
-        ((groundHits > 0) ? 8 : 0);
+        ((groundHits > 0 || lacksReturnCue) ? 8 : 0);
 
       return {
         pins: {
@@ -394,15 +408,15 @@
         0
       ];
 
-      // Step 4: L12 4-Band Terminal Gate Selection (T0..T3)
+      // Step 4: L12 4-Band Terminal Gate Selection (T0..T3: 2500 / 3431 (6,-4) / 4142 (-1,1) / 7071 bps)
       var recommendedGate = "T1";
-      if (beforeBps >= SATURATION_BPS && pins.ground <= 6) {
+      if ((beforeBps >= SATURATION_BPS && pins.ground <= 10) || (afterBps >= SILVER_CEILING_BPS)) {
         recommendedGate = "T3";
-      } else if (pins.ground >= pins.barrier && pins.coupling >= pins.drive && !pins.clash180) {
+      } else if (!pins.clash180 && ((pins.ground >= pins.barrier && pins.coupling >= pins.drive) || (beforeBps < CUSHION_GEAR_BPS && afterBps < LAMINAR_FLOOR_BPS))) {
         recommendedGate = "T0";
-      } else if (pins.barrier > pins.drive + pins.ground && !pins.clash180) {
+      } else if (!pins.clash180 && (pins.barrier > pins.drive + pins.ground || overCeilingBefore || afterBps >= CUSHION_GEAR_BPS)) {
         recommendedGate = "T2";
-      } else if (pins.clash180 || overCeilingBefore) {
+      } else if (pins.clash180 || overCeilingBefore || beforeBps >= LAMINAR_FLOOR_BPS) {
         recommendedGate = "T1";
       } else {
         recommendedGate = "T0";
@@ -438,7 +452,10 @@
           body: (overCeilingBefore
             ? ("Coupled load (" + beforeBps + " bps) exceeds the 4142 bps ceiling" + (tripped135 ? (" and trips " + tWatchdog + " (180 deg head-on channel clash)") : "") + ".")
             : ("Coupled load (" + beforeBps + " bps) sits inside the 4142 bps envelope" + (pins.clash180 ? " but suffers 180 deg bidirectional channel contention." : "."))) +
-            " Subtracting rigid coupling drops preload to " + afterBps + " bps (" + (afterBps <= LAMINAR_FLOOR_BPS ? "Laminar Clearance" : "Safe Squeeze-Film Band") + ")."
+            " Subtracting rigid coupling drops preload to " + afterBps + " bps (" +
+            (afterBps <= LAMINAR_FLOOR_BPS
+              ? "Laminar Drain <= 2500 bps"
+              : (afterBps < CUSHION_GEAR_BPS ? "Octave-Latch Band < 3431 bps (6,-4)" : "Squeeze-Film Cushion < 4142 bps (-1,1)")) + ")."
         },
         {
           step: 3,
@@ -500,6 +517,7 @@
 
     var solverOps = {
       SILVER_CEILING_BPS: SILVER_CEILING_BPS,
+      CUSHION_GEAR_BPS: CUSHION_GEAR_BPS,
       PILOT_FULCRUM_BPS: PILOT_FULCRUM_BPS,
       LAMINAR_FLOOR_BPS: LAMINAR_FLOOR_BPS,
       SATURATION_BPS: SATURATION_BPS,
@@ -554,6 +572,10 @@
             if (audit.afterBps >= audit.beforeBps || audit.overCeilingAfter || audit.recommendedGate !== "T1") return false;
             var subAudit = solveProblem({ drive: 10, barrier: 12, coupling: 26, ground: 24, clash180: 0 }, { skin: "ece" });
             if (subAudit.recommendedGate !== "T0") return false;
+            var t2Audit = solveProblem({ drive: 12, barrier: 34, coupling: 20, ground: 14, clash180: 0 }, { skin: "mech" });
+            if (t2Audit.recommendedGate !== "T2") return false;
+            var vendorAudit = solveProblem("Sole-source supplier demands an exclusive multi-year lock-in hike while urgent sprint delivery lacks a qualified backup channel.", { skin: "cs" });
+            if (vendorAudit.recommendedGate !== "T3") return false;
             // Verify 4-bit pinObservedMask missing-variable probe & measured-ratio helper
             var partialAudit = solveProblem("Checkout latency spikes hard during noon traffic bursts.", { skin: "cs" });
             if (!partialAudit.observabilityProbe || partialAudit.pinObservedMask === 15 || partialAudit.observabilityProbe.unobservedPins.length < 1) {
