@@ -71,6 +71,11 @@
           return { scoreBps: Math.max(0, Math.min(10000, weighted)), sig: curSig };
         }
 
+        function cloneJsonVal(v) {
+          if (v === undefined) return undefined;
+          return JSON.parse(JSON.stringify(v));
+        }
+
         function stabilizeSongInterest(planObj, bxCode12In, seedU32In) {
           if (!planObj || !Array.isArray(planObj.phrases) || !Array.isArray(planObj.events)) {
             return planObj;
@@ -81,19 +86,32 @@
           var bxCfg = bxOps.decodeBx12(bxCode);
           var seedU32 = (seedU32In === undefined ? 2654435769 : (seedU32In >>> 0));
 
+          var hadBaseline = Object.prototype.hasOwnProperty.call(planObj, "baselineCode12");
+          var prevBaseline = planObj.baselineCode12;
+          var hadReport = Object.prototype.hasOwnProperty.call(planObj, "interestReport");
+          var prevReport = cloneJsonVal(planObj.interestReport);
+          var phraseDiffs = [];
+          var noteDiffs = [];
+
           var phrases = planObj.phrases;
           var notesByPh = [];
           var padsByPh  = [];
+          var noteGlobalIdxByPh = [];
           for (var p = 0; p < phrases.length; p++) {
             notesByPh.push([]);
             padsByPh.push([]);
+            noteGlobalIdxByPh.push([]);
           }
           for (var e = 0; e < planObj.events.length; e++) {
             var ev = planObj.events[e];
             var pIdx = Math.trunc(ev.phraseIdx || 0);
             if (pIdx >= 0 && pIdx < phrases.length) {
-              if (ev.kind === "riff_note") notesByPh[pIdx].push(ev);
-              else if (ev.kind === "chord_pad") padsByPh[pIdx].push(ev);
+              if (ev.kind === "riff_note") {
+                notesByPh[pIdx].push(ev);
+                noteGlobalIdxByPh[pIdx].push(e);
+              } else if (ev.kind === "chord_pad") {
+                padsByPh[pIdx].push(ev);
+              }
             }
           }
 
@@ -113,6 +131,16 @@
             var pNotes = notesByPh[i];
             var mainPad = padsByPh[i][0] || null;
             var isSecEntry = (i === 0 || phrases[i - 1].secKind !== ph.secKind);
+
+            var phKeys = ["doubleKickHits", "tribalTomHits", "dualEntryCrash", "chorusSizzleMode", "extraCymbalHits", "interestBps"];
+            var phPrev = Object.create(null);
+            var phExisted = Object.create(null);
+            for (var pk = 0; pk < phKeys.length; pk++) {
+              var pKey = phKeys[pk];
+              phExisted[pKey] = Object.prototype.hasOwnProperty.call(ph, pKey);
+              if (phExisted[pKey]) phPrev[pKey] = cloneJsonVal(ph[pKey]);
+            }
+            phraseDiffs.push({ idx: i, existed: phExisted, prev: phPrev });
 
             // 1. Attach Percussive Generator Plan (Double-Kick Triplets/Gallops + Chorus Cymbal Energy!)
             var percPlan = genOps.genPercussiveBarPlan({
@@ -150,8 +178,16 @@
               // Apply a 100% consonant CLASS-12-safe variation:
               // Option A: Octave or 3:2 chord-fifth answer on final melodic note of the bar
               if (leadContract.allowRegisterLift && pNotes.length > 0 && !(pNotes[0] && pNotes[0].lyricProsody)) {
-                var targetN = pNotes[pNotes.length - 1];
+                var lastLocalIdx = pNotes.length - 1;
+                var targetN = pNotes[lastLocalIdx];
                 if (!targetN.palm && (targetN.octaveMul || 1) === 1) {
+                  noteDiffs.push({
+                    evIdx: noteGlobalIdxByPh[i][lastLocalIdx],
+                    hadOct: Object.prototype.hasOwnProperty.call(targetN, "octaveMul"),
+                    prevOct: targetN.octaveMul,
+                    hadRole: Object.prototype.hasOwnProperty.call(targetN, "role"),
+                    prevRole: targetN.role
+                  });
                   targetN.octaveMul = 2;
                   targetN.role = "octave_pop";
                   liftsApplied++;
@@ -195,24 +231,92 @@
             doubleKickTripletBars: doubleKickTripletBars,
             summary: "Interest " + avgBps + " bps • " + doubleKickTripletBars + " 3-Let Kick Bars • " + chorusCymbalBoosts + " Cym Layers • " + liftsApplied + " Lifts"
           };
+          planObj.interestReceipt = {
+            hadBaseline: hadBaseline,
+            prevBaseline: prevBaseline,
+            hadReport: hadReport,
+            prevReport: prevReport,
+            phraseDiffs: phraseDiffs,
+            noteDiffs: noteDiffs
+          };
           return planObj;
+        }
+
+        function unapplySongInterest(planObj, optReceipt) {
+          if (!planObj || !Array.isArray(planObj.phrases) || !Array.isArray(planObj.events)) return planObj;
+          var rc = optReceipt || planObj.interestReceipt;
+          if (!rc) return planObj;
+          var nd = Array.isArray(rc.noteDiffs) ? rc.noteDiffs : [];
+          for (var ni = nd.length - 1; ni >= 0; ni--) {
+            var dN = nd[ni];
+            var ev = planObj.events[dN.evIdx];
+            if (!ev) continue;
+            if (dN.hadOct) ev.octaveMul = dN.prevOct; else delete ev.octaveMul;
+            if (dN.hadRole) ev.role = dN.prevRole; else delete ev.role;
+          }
+          var pd = Array.isArray(rc.phraseDiffs) ? rc.phraseDiffs : [];
+          var phKeys = ["doubleKickHits", "tribalTomHits", "dualEntryCrash", "chorusSizzleMode", "extraCymbalHits", "interestBps"];
+          for (var pi = 0; pi < pd.length; pi++) {
+            var dP = pd[pi];
+            var ph = planObj.phrases[dP.idx];
+            if (!ph) continue;
+            for (var pk = 0; pk < phKeys.length; pk++) {
+              var pKey = phKeys[pk];
+              if (dP.existed && dP.existed[pKey]) ph[pKey] = cloneJsonVal(dP.prev[pKey]);
+              else delete ph[pKey];
+            }
+          }
+          if (rc.hadBaseline) planObj.baselineCode12 = rc.prevBaseline; else delete planObj.baselineCode12;
+          if (rc.hadReport) planObj.interestReport = cloneJsonVal(rc.prevReport); else delete planObj.interestReport;
+          delete planObj.interestReceipt;
+          return planObj;
+        }
+
+        function stepInterestFwd(input) {
+          var isObj = Boolean(input && typeof input === "object" && !Array.isArray(input));
+          var s = Array.isArray(input) ? input : (isObj && Array.isArray(input.state) ? input.state : [2426, 4142]);
+          var prev0 = Math.trunc(s[0] === undefined ? 2426 : s[0]);
+          var ceil = Math.max(1, Math.trunc(s[1] === undefined ? 4142 : s[1]));
+          var stepD = Math.trunc(isObj && input.deltaBps !== undefined ? input.deltaBps : 250);
+          var next0 = Math.max(0, Math.min(ceil, prev0 + stepD));
+          return {
+            state: [next0 === 0 ? 0 : next0, ceil],
+            receipt: { deltaApplied: (next0 - prev0) === 0 ? 0 : (next0 - prev0) }
+          };
+        }
+
+        function stepInterestRev(bundleOrPair) {
+          if (bundleOrPair && typeof bundleOrPair === "object" && !Array.isArray(bundleOrPair) && Array.isArray(bundleOrPair.state) && bundleOrPair.receipt) {
+            var cur0 = Math.trunc(bundleOrPair.state[0] || 0);
+            var ceil = Math.max(1, Math.trunc(bundleOrPair.state[1] === undefined ? 4142 : bundleOrPair.state[1]));
+            var dApp = Math.trunc(bundleOrPair.receipt.deltaApplied || 0);
+            var prev0 = cur0 - dApp;
+            return [prev0 === 0 ? 0 : prev0, ceil];
+          }
+          var s = Array.isArray(bundleOrPair) ? bundleOrPair : [2676, 4142];
+          var fb0 = Math.max(0, Math.trunc(s[0]) - 250);
+          return [fb0 === 0 ? 0 : fb0, Math.max(1, Math.trunc(s[1] === undefined ? 4142 : s[1]))];
         }
 
         return {
           kind: "stepper",
-          stepFwd: function (statePair) {
-            var s = Array.isArray(statePair) ? statePair : [2426, 4142];
-            return [Math.min(4142, Math.trunc(s[0]) + 250), 4142];
-          },
-          stepRev: function (statePair) {
-            var s = Array.isArray(statePair) ? statePair : [2676, 4142];
-            return [Math.max(0, Math.trunc(s[0]) - 250), 4142];
-          },
+          stepFwd: stepInterestFwd,
+          stepRev: stepInterestRev,
           ops: {
             scanBarEngagementBps: scanBarEngagementBps,
-            stabilizeSongInterest: stabilizeSongInterest
+            stabilizeSongInterest: stabilizeSongInterest,
+            unapplySongInterest: unapplySongInterest
           },
           verify: function () {
+            // 1. Clamped stepper bijection check (CLASS-21: [4100, 4142] -> [4142, 4142] -> [4100, 4142])
+            var fClampHi = stepInterestFwd([4100, 4142]);
+            var rClampHi = stepInterestRev(fClampHi);
+            if (fClampHi.state[0] !== 4142 || fClampHi.receipt.deltaApplied !== 42 || rClampHi[0] !== 4100 || rClampHi[1] !== 4142) return false;
+            var fClampLo = stepInterestFwd({ state: [90, 4142], deltaBps: -250 });
+            var rClampLo = stepInterestRev(fClampLo);
+            if (fClampLo.state[0] !== 0 || fClampLo.receipt.deltaApplied !== -90 || rClampLo[0] !== 90 || rClampLo[1] !== 4142) return false;
+
+            // 2. Reversible stabilizeSongInterest + unapplySongInterest delta receipt check
             var bx = bxOps.encodeBx12({ doubleKickMode: 3, chorusCymbalEnergy: 2, partFreedomLevel: 2, interestFloorMode: 3, generatorMask3: 7 });
             var mock = {
               useCyclicRiff: true,
@@ -230,14 +334,17 @@
                 { kind: "chord_pad", phraseIdx: 2, durPulses: 8, loud: true }
               ]
             };
+            var snapBefore = JSON.stringify(mock);
             stabilizeSongInterest(mock, bx, 17);
-            return Boolean(
+            var reportOk = Boolean(
               mock.interestReport &&
+              mock.interestReceipt &&
               mock.interestReport.doubleKickTripletBars >= 1 &&
               mock.interestReport.chorusCymbalBoosts >= 1 &&
-              mock.interestReport.liftsApplied >= 1 &&
-              CEIL_SQ53 === 94906265
+              mock.interestReport.liftsApplied >= 1
             );
+            unapplySongInterest(mock);
+            return Boolean(reportOk && JSON.stringify(mock) === snapBefore && CEIL_SQ53 === 94906265);
           }
         };
       }

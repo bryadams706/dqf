@@ -92,7 +92,8 @@
       datum: function () { return [24, 17]; },
       create: function (ports) {
         var z2Ops = ports["z2.p0_quadrature"].ops;
-        var l02Ops = ports["dqf.l02_tape"].ops;
+        var l02Port = ports["dqf.l02_tape"];
+        var l02Ops = l02Port.ops;
         var prngOps = ports["dqf.prng_weyl"].ops;
 
         var L01_BAND_UNITY_4 = [5858, 2426, 1005, 711];
@@ -503,16 +504,43 @@
           return gate;
         }
 
+        function stepFieldFwd(pairIn) {
+          var rawA = cleanZero(Math.trunc((pairIn && pairIn[0]) !== undefined ? pairIn[0] : 24));
+          var rawB = cleanZero(Math.trunc((pairIn && pairIn[1]) !== undefined ? pairIn[1] : 17));
+          var p = clampFieldPair([rawA, rawB]);
+          var fw = l02Port.stepFwd(p);
+          return {
+            op: fw.op,
+            next: [cleanZero(Math.trunc(fw.next[0])), cleanZero(Math.trunc(fw.next[1]))],
+            receipt: {
+              dA: cleanZero(rawA - p[0]),
+              dB: cleanZero(rawB - p[1])
+            }
+          };
+        }
+
+        function stepFieldRev(bundleOrPair) {
+          if (bundleOrPair && typeof bundleOrPair === "object" && !Array.isArray(bundleOrPair) && typeof bundleOrPair.op === "number" && Array.isArray(bundleOrPair.next)) {
+            var rv = l02Port.stepRev(bundleOrPair.op, bundleOrPair.next);
+            var rc = bundleOrPair.receipt || { dA: 0, dB: 0 };
+            return [
+              cleanZero(Math.trunc(rv.prev[0]) + Math.trunc(rc.dA || 0)),
+              cleanZero(Math.trunc(rv.prev[1]) + Math.trunc(rc.dB || 0))
+            ];
+          }
+          return stepTensionClimb(bundleOrPair);
+        }
+
         return {
           encode: function (pair) {
             var p = clampFieldPair(pair);
             return l02Ops.encodeFull(p[0], p[1], false).ops;
           },
           decode: function (opsArr) {
-            return l02Ops.decodeFull(Array.isArray(opsArr) ? opsArr : [7]);
+            return l02Ops.decodeFull(Array.isArray(opsArr) ? opsArr : [7]).pair;
           },
-          stepFwd: stepTensionContract,
-          stepRev: stepTensionClimb,
+          stepFwd: stepFieldFwd,
+          stepRev: stepFieldRev,
           ops: {
             L01_BAND_UNITY_4: L01_BAND_UNITY_4,
             isConsonantIntervalTenths: isConsonantIntervalTenths,
@@ -560,7 +588,12 @@
               [{ startPulse: 0, pulses: 1 }, { startPulse: 1, pulses: 1 }],
               9600
             );
-            return gMap[10] === 1 && gMap[200] === 0;
+            return (
+              gMap[10] === 1 &&
+              gMap[200] === 0 &&
+              JSON.stringify(stepFieldRev(stepFieldFwd([24, -17]))) === JSON.stringify([24, -17]) &&
+              JSON.stringify(stepFieldRev(stepFieldFwd([5000, -3100]))) === JSON.stringify([5000, -3100])
+            );
           }
         };
       }

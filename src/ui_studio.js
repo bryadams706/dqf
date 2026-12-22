@@ -3659,6 +3659,24 @@
         if (!topo || topo.brickCount < 1 || topo.rootCauses.length !== 0 || topo.mermaidFlowchart.indexOf("flowchart TD") !== 0) {
           return false;
         }
+        var wsUndo = initWorkspaceUndo({ enableShortcuts: false, maxHistory: 16 });
+        var lensOpt = uiOptResolver ? uiOptResolver("ui.lens") : null;
+        if (lensOpt) {
+          wsUndo.dispatchField("selGenrePreset", "pumpkins_dream", "grunge_seattle");
+          wsUndo.dispatchFlag("chkKickDuck", false, true);
+          wsUndo.dispatchTab("drums", "songs");
+          if (wsUndo.historyDepth() !== 3 || !wsUndo.canUndo() || wsUndo.canRedo()) return false;
+          var u1 = wsUndo.undo();
+          var u2 = wsUndo.undo();
+          var u3 = wsUndo.undo();
+          if (!u1 || u1.tab !== "songs" || !u2 || u2.flags.chkKickDuck !== true || !u3 || u3.fields.selGenrePreset !== "grunge_seattle") return false;
+          if (wsUndo.canUndo() || wsUndo.redoDepth() !== 3) return false;
+          var r1 = wsUndo.redo();
+          if (!r1 || r1.fields.selGenrePreset !== "pumpkins_dream") return false;
+        } else if (wsUndo.canUndo() || wsUndo.historyDepth() !== 0) {
+          return false;
+        }
+        wsUndo.destroy();
         return true;
       }
     };
@@ -4017,6 +4035,272 @@
       };
     }
 
+    var KEYS_WORKSPACE_UNDO = ["enableShortcuts", "maxHistory", "onRestore", "rootEl"];
+
+    function initWorkspaceUndo(opts) {
+      assertKnownKeys("initWorkspaceUndo", opts, KEYS_WORKSPACE_UNDO);
+      var cfg = opts || {};
+      var rootScope = cfg.rootEl || (typeof document !== "undefined" ? document : null);
+      var enableKeys = cfg.enableShortcuts !== false;
+      var isRestoring = false;
+
+      function isTrackableControl(el) {
+        if (!el || !el.id || !el.tagName) return false;
+        if (el.getAttribute && (el.getAttribute("data-slot-key") || el.getAttribute("data-slot-role"))) return false;
+        if (el.closest && (el.closest(".dqf-fbk-drawer") || el.closest(".cmd-modal"))) return false;
+        var tag = el.tagName.toLowerCase();
+        if (tag === "select") return true;
+        if (tag === "input") {
+          var tp = String(el.type || "text").toLowerCase();
+          return tp === "range" || tp === "checkbox" || tp === "number";
+        }
+        return false;
+      }
+
+      function isCheckboxCtrl(el) {
+        return Boolean(el && el.tagName && el.tagName.toLowerCase() === "input" && String(el.type || "").toLowerCase() === "checkbox");
+      }
+
+      function findCtrlById(id) {
+        if (!id || !rootScope) return null;
+        if (rootScope !== (typeof document !== "undefined" ? document : null) && typeof rootScope.querySelector === "function") {
+          var esc = String(id).replace(/([^A-Za-z0-9_-])/g, "\\$1");
+          return rootScope.querySelector("#" + esc);
+        }
+        return (typeof document !== "undefined" && document.getElementById) ? document.getElementById(id) : null;
+      }
+
+      function readActiveTabId() {
+        if (!rootScope || typeof rootScope.querySelector !== "function") return "main";
+        var btn = rootScope.querySelector(".tab-btn.active[data-tab], [data-tab].active");
+        return (btn && btn.getAttribute("data-tab")) ? String(btn.getAttribute("data-tab")) : "main";
+      }
+
+      function captureInitialDatum() {
+        var fields = Object.create(null);
+        var flags = Object.create(null);
+        if (rootScope && typeof rootScope.querySelectorAll === "function") {
+          var list = rootScope.querySelectorAll("select[id], input[id]");
+          for (var i = 0; i < list.length; i++) {
+            var el = list[i];
+            if (!isTrackableControl(el)) continue;
+            if (isCheckboxCtrl(el)) flags[el.id] = Boolean(el.checked);
+            else fields[el.id] = String(el.value);
+          }
+        }
+        return {
+          origin: [0, 0],
+          rev: 0,
+          tab: readActiveTabId(),
+          view: "studio",
+          fields: fields,
+          flags: flags
+        };
+      }
+
+      var lensPort = uiOptResolver ? uiOptResolver("ui.lens") : null;
+      if (!lensPort || !lensPort.ops || typeof lensPort.ops.createStore !== "function") {
+        return {
+          dispatchField: function () { return null; },
+          dispatchFlag: function () { return null; },
+          dispatchTab: function () { return null; },
+          undo: function () { return null; },
+          redo: function () { return null; },
+          canUndo: function () { return false; },
+          canRedo: function () { return false; },
+          historyDepth: function () { return 0; },
+          redoDepth: function () { return 0; },
+          getState: captureInitialDatum,
+          destroy: function () {}
+        };
+      }
+
+      var store = lensPort.ops.createStore({
+        maxHistory: Math.max(8, Math.trunc(cfg.maxHistory || 96)),
+        datum: captureInitialDatum
+      });
+
+      function fireControlEvents(el) {
+        if (!el || typeof Event !== "function") return;
+        try {
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        } catch (_) {}
+      }
+
+      function applyStateTransitionToDom(prevState, nextState, kind) {
+        if (!prevState || !nextState) return nextState;
+        isRestoring = true;
+        try {
+          if (rootScope) {
+            if (nextState.tab && nextState.tab !== prevState.tab && typeof rootScope.querySelector === "function") {
+              var safeTab = String(nextState.tab).replace(/[^A-Za-z0-9_-]/g, "");
+              var tabBtn = safeTab ? rootScope.querySelector('[data-tab="' + safeTab + '"]') : null;
+              if (tabBtn && typeof tabBtn.click === "function") tabBtn.click();
+            }
+            var fKeys = Object.keys(nextState.fields || {});
+            for (var i = 0; i < fKeys.length; i++) {
+              var fk = fKeys[i];
+              if (nextState.fields[fk] !== prevState.fields[fk]) {
+                var elF = findCtrlById(fk);
+                if (elF && "value" in elF && String(elF.value) !== String(nextState.fields[fk])) {
+                  elF.value = String(nextState.fields[fk]);
+                  fireControlEvents(elF);
+                }
+              }
+            }
+            var gKeys = Object.keys(nextState.flags || {});
+            for (var j = 0; j < gKeys.length; j++) {
+              var gk = gKeys[j];
+              if (Boolean(nextState.flags[gk]) !== Boolean(prevState.flags[gk])) {
+                var elG = findCtrlById(gk);
+                if (elG && isCheckboxCtrl(elG) && Boolean(elG.checked) !== Boolean(nextState.flags[gk])) {
+                  elG.checked = Boolean(nextState.flags[gk]);
+                  fireControlEvents(elG);
+                }
+              }
+            }
+          }
+        } finally {
+          isRestoring = false;
+        }
+        if (typeof cfg.onRestore === "function") {
+          cfg.onRestore({
+            kind: kind,
+            state: nextState,
+            undoDepth: store.historyDepth(),
+            redoDepth: store.redoDepth()
+          });
+        }
+        return nextState;
+      }
+
+      function dispatchField(id, nextVal, optPrevVal) {
+        var cur = store.getState();
+        if (optPrevVal !== undefined) cur.fields[String(id)] = String(optPrevVal);
+        if (String(cur.fields[String(id)]) === String(nextVal)) return null;
+        return store.dispatch({ type: "SET_FIELD", key: String(id), value: String(nextVal) });
+      }
+
+      function dispatchFlag(id, nextBool, optPrevBool) {
+        var cur = store.getState();
+        if (optPrevBool !== undefined) cur.flags[String(id)] = Boolean(optPrevBool);
+        if (Boolean(cur.flags[String(id)]) === Boolean(nextBool)) return null;
+        return store.dispatch({ type: "TOGGLE_FLAG", key: String(id), value: Boolean(nextBool) });
+      }
+
+      function dispatchTab(nextTab, optPrevTab) {
+        var cur = store.getState();
+        if (optPrevTab !== undefined) cur.tab = String(optPrevTab);
+        if (String(cur.tab) === String(nextTab)) return null;
+        return store.dispatch({ type: "SET_TAB", tab: String(nextTab) });
+      }
+
+      function undo() {
+        if (!store.canUndo()) return null;
+        var before = store.getState();
+        var after = store.undo();
+        return applyStateTransitionToDom(before, after, "undo");
+      }
+
+      function redo() {
+        if (!store.canRedo()) return null;
+        var before = store.getState();
+        var after = store.redo();
+        return applyStateTransitionToDom(before, after, "redo");
+      }
+
+      var preGestureById = Object.create(null);
+      function snapshotPreGesture(e) {
+        if (isRestoring) return;
+        var t = e && e.target;
+        if (!isTrackableControl(t)) return;
+        preGestureById[t.id] = isCheckboxCtrl(t) ? Boolean(t.checked) : String(t.value);
+      }
+
+      function onRootChange(e) {
+        if (isRestoring) return;
+        var t = e && e.target;
+        if (!isTrackableControl(t)) return;
+        var hasPre = Object.prototype.hasOwnProperty.call(preGestureById, t.id);
+        var prevV = hasPre ? preGestureById[t.id] : undefined;
+        delete preGestureById[t.id];
+        if (isCheckboxCtrl(t)) dispatchFlag(t.id, Boolean(t.checked), prevV);
+        else dispatchField(t.id, String(t.value), prevV);
+      }
+
+      function onRootClick(e) {
+        if (isRestoring) return;
+        var btn = e && e.target && e.target.closest ? e.target.closest("[data-tab]") : null;
+        if (!btn) return;
+        var nextTab = btn.getAttribute("data-tab");
+        if (nextTab) dispatchTab(nextTab);
+      }
+
+      function isNativeTextEntryTarget(el) {
+        if (!el || !el.tagName) return false;
+        if (el.isContentEditable) return true;
+        var tag = el.tagName.toLowerCase();
+        if (tag === "textarea") return true;
+        if (tag === "input") {
+          var tp = String(el.type || "text").toLowerCase();
+          return tp !== "range" && tp !== "checkbox" && tp !== "radio" && tp !== "button";
+        }
+        return false;
+      }
+
+      function onKeyDown(e) {
+        if (!e || e.altKey || !(e.ctrlKey || e.metaKey)) return;
+        if (isNativeTextEntryTarget(e.target)) return;
+        var k = String(e.key || "");
+        if ((k === "z" || k === "Z") && !e.shiftKey) {
+          if (store.canUndo()) {
+            e.preventDefault();
+            undo();
+          }
+        } else if (k === "y" || k === "Y" || ((k === "z" || k === "Z") && e.shiftKey)) {
+          if (store.canRedo()) {
+            e.preventDefault();
+            redo();
+          }
+        }
+      }
+
+      if (rootScope && typeof rootScope.addEventListener === "function") {
+        rootScope.addEventListener("pointerdown", snapshotPreGesture, true);
+        rootScope.addEventListener("focusin", snapshotPreGesture, true);
+        rootScope.addEventListener("change", onRootChange, false);
+        rootScope.addEventListener("click", onRootClick, true);
+      }
+      if (enableKeys && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+        window.addEventListener("keydown", onKeyDown, false);
+      }
+
+      return {
+        dispatchField: dispatchField,
+        dispatchFlag: dispatchFlag,
+        dispatchTab: dispatchTab,
+        undo: undo,
+        redo: redo,
+        canUndo: function () { return store.canUndo(); },
+        canRedo: function () { return store.canRedo(); },
+        historyDepth: function () { return store.historyDepth(); },
+        redoDepth: function () { return store.redoDepth(); },
+        getState: function () { return store.getState(); },
+        destroy: function () {
+          if (rootScope && typeof rootScope.removeEventListener === "function") {
+            rootScope.removeEventListener("pointerdown", snapshotPreGesture, true);
+            rootScope.removeEventListener("focusin", snapshotPreGesture, true);
+            rootScope.removeEventListener("change", onRootChange, false);
+            rootScope.removeEventListener("click", onRootClick, true);
+          }
+          if (enableKeys && typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+            window.removeEventListener("keydown", onKeyDown, false);
+          }
+        }
+      };
+    }
+
     var uiApi = {
       HELIX_SIN_Q64: HELIX_SIN_Q64,
       sin256: sin256,
@@ -4046,6 +4330,7 @@
       initSelfDocSpring: initSelfDocSpring,
       mountFeedbackStrip: mountFeedbackStrip,
       mountCartridgeSlot: mountCartridgeSlot,
+      initWorkspaceUndo: initWorkspaceUndo,
       inspectWiringTopology: inspectWiringTopology,
       initDebugInspector: initDebugInspector,
       beginMountScope: beginMountScope,

@@ -534,11 +534,24 @@ async function verifySinglePage(cdp, htmlPath) {
         "const debugWiringOk = Boolean(dbgBtn && dbgDrawer && dbgDiffRows >= 1 && dbgSealTxt.indexOf('FBK1') === 0 && dbgWireCards >= 6 && dbgDrawer.classList.contains('hidden'));" +
         "document.getElementById('btnResetTuner').click();" +
         "const resetCss = expPre.textContent || '';" +
+        "let ctrlZRedoOk = true;" +
+        "if (probeStim) {" +
+          "const stimBefore = probeStim.value;" +
+          "probeStim.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));" +
+          "probeStim.value = (stimBefore === 'twopeak_73') ? 'step_click' : 'twopeak_73';" +
+          "const stimEdited = probeStim.value;" +
+          "probeStim.dispatchEvent(new Event('change', { bubbles: true }));" +
+          "window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }));" +
+          "const afterCtrlZ = probeStim.value;" +
+          "window.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true, bubbles: true, cancelable: true }));" +
+          "const afterCtrlY = probeStim.value;" +
+          "ctrlZRedoOk = (afterCtrlZ === stimBefore && afterCtrlY === stimEdited);" +
+        "}" +
         "return {" +
           "present: true," +
           "ok: !hasFloat && touchCss.indexOf('--chk-size:22px') >= 0 && resetCss.indexOf('--chk-size:18px') >= 0 && " +
               "faultTxt.indexOf('Fault') >= 0 && healTxt.indexOf('Clean') >= 0 && " +
-              "wideReadout.indexOf('nativeTitleLeaks=0') >= 0 && gripAnchoredOk && rightClampedOk && cardClosedOk && fbkSealOk && socketOk && debugWiringOk," +
+              "wideReadout.indexOf('nativeTitleLeaks=0') >= 0 && gripAnchoredOk && rightClampedOk && cardClosedOk && fbkSealOk && socketOk && debugWiringOk && ctrlZRedoOk," +
           "reason: 'slot=' + slotAPatch0 + '->' + slotAPatch1 + '->' + slotAPatchBack + '/reg=' + regBadgeTxt + '/aud=' + slotAuditOk + ',float=' + hasFloat + ',fault=' + faultTxt + ',heal=' + healTxt + ',l2=' + l2InViewOk + '(' + Math.round(l2Rect.top) + '..' + Math.round(l2Rect.bottom) + '/g=' + Math.round(lgRect.top) + '/vh=' + window.innerHeight + '),wide=' + widePosOk + ',spring=' + gripAnchoredOk + '/' + rightClampedOk + '/' + cardClosedOk + '/' + wideReadout + ',fbk=' + fbkSealTxt + ',dbg=' + dbgDiffRows + '/' + dbgWireCards + '/' + dbgSealTxt + ',sock=' + sockCount + '/bit=' + bitSweepTxt.slice(0,40) + '/l02=' + revL02Txt.slice(0,40) + '/s20=' + revS20Txt.slice(0,40) + '/prb=' + probeTxt.slice(0,60)" +
         "};" +
       "})()"

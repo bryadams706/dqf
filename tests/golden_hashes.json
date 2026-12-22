@@ -1,0 +1,64 @@
+{
+  "schemaRev": 1,
+  "wires": {
+    "wire_0xr5_pair_24_neg17": "0xR500000e824397",
+    "wire_0xd7_valve_hex": "0xd76624088689aaded0e99187cb9a29a8f4850e00",
+    "wire_0xd6_standoff_fnv32": "0x4E9707FE:38",
+    "wire_0xdb_turn_frame0": "0xdb4e7441000001160c0900c68123f88f50",
+    "wire_0xdb_turn_tag16": 20084,
+    "wire_lz62_bundle_tag16": "20721:112"
+  },
+  "patches": {
+    "DX1_seattle_stack": "DX11BAA56A7",
+    "FX1_studio_split": "FX1233698AE",
+    "CY1_seattle_16": "CY132A9DABA",
+    "AX1_boot_datum": "AX1528028C0",
+    "BX1_triplet_energy": "BX16F53D92E",
+    "PG1_studio_cockpit": "PG17828577C",
+    "SX1_wire_heal": "SX10AA24B90",
+    "MX1_harvest_dropd": "MX1C800F1A7",
+    "FBK1_six_section": "FBK114612EBE"
+  },
+  "pcm": {
+    "pcm_s20_fifth": {
+      "frames": 15360,
+      "peak": 3529012,
+      "hostFp": "48000:15360:42194:93",
+      "exactLsbFnv32": "0x568092D5"
+    },
+    "pcm_alnico_tube_chord": {
+      "frames": 13440,
+      "peak": 5499075,
+      "hostFp": "48000:13440:41801:134",
+      "exactLsbFnv32": "0x0DB47339"
+    },
+    "pcm_snare_profile0": {
+      "frames": 18240,
+      "peak": 6054003,
+      "hostFp": "48000:18240:47202:27",
+      "exactLsbFnv32": "0xBE5C2369"
+    },
+    "pcm_b20_cymbal_16": {
+      "frames": 66240,
+      "peak": 4800000,
+      "hostFp": "48000:66240:40230:87",
+      "exactLsbFnv32": "0xACACFF09"
+    },
+    "pcm_sfx_wire_heal": {
+      "frames": 11040,
+      "peak": 2726578,
+      "hostFp": "48000:11040:1380:156",
+      "exactLsbFnv32": "0x2F7637DE"
+    },
+    "pcm_orbital_song_4bar": {
+      "totalPulses": 84,
+      "z12Fnv32": "0xA10589D0",
+      "audio": {
+        "frames": 645600,
+        "peak": 6543105,
+        "hostFp": "48000:645600:56801:18",
+        "exactLsbFnv32": "0xF1D6144C"
+      }
+    }
+  }
+}
