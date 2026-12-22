@@ -295,7 +295,7 @@
           throw new Error("Unrecoverable multi-bit corruption in AX1 patch hex");
         }
 
-        function resolveEffectiveVerseArpMode(arpSettingIn, genreIdIn, usePedalDrone, timeSigIn) {
+        function resolveEffectiveVerseArpMode(arpSettingIn, genreIdIn, usePedalDrone, timeSigIn, optSeedU32) {
           var m = Math.trunc(Number(arpSettingIn) || 0);
           if (m >= 1 && m <= 7) return m;
           var gid = String(genreIdIn || "grunge_seattle");
@@ -303,6 +303,24 @@
           if (gid === "synth_outrun" || gid === "chip_arcade" || gid === "classic_l02") return 7;
           if (usePedalDrone) return 2;
           if (ts === "7_8" || ts === "5_4" || gid === "apc_duplex12" || gid === "grunge_odd7") return 6;
+          var sU32 = optSeedU32 === undefined ? 0 : (Math.trunc(optSeedU32) >>> 0);
+          if (sU32 > 0) {
+            var h = prngOps.mixU32((sU32 ^ 19349663) >>> 0);
+            if (gid === "punk_skate") {
+              var punkPool = [4, 1, 2];
+              return punkPool[h % punkPool.length];
+            }
+            if (gid === "alt_indie90s" || gid === "modal_funk_jazz") {
+              var altPool = [5, 1, 2, 3];
+              return altPool[h % altPool.length];
+            }
+            if (gid === "staind_baritone" || gid === "grunge_sludge") {
+              var barPool = [2, 1, 3, 5];
+              return barPool[h % barPool.length];
+            }
+            var rockPool = [1, 2, 3, 5, 4];
+            return rockPool[h % rockPool.length];
+          }
           if (gid === "alt_indie90s") return 5;
           if (gid === "punk_skate") return 4;
           if (gid === "dqf_orbital_ji") return 3;
@@ -319,7 +337,7 @@
           var padTailMs = Math.max(0, Math.trunc(o.padTailMs === undefined ? 70 : o.padTailMs));
           var tonicTenths = Math.max(320, Math.trunc(o.tonicTenths || 1470));
           var usePedalDrone = Boolean(o.usePedalDrone);
-          var effMode = resolveEffectiveVerseArpMode(o.verseArpMode, o.genreId, usePedalDrone, o.timeSig);
+          var effMode = resolveEffectiveVerseArpMode(o.verseArpMode, o.genreId, usePedalDrone, o.timeSig, o.generatorSeedU32);
           if (effMode === 7) return [];
 
           // 4 physical guitar strings ordered low -> high: [Low Root, Inner 1, Inner 2, High String]

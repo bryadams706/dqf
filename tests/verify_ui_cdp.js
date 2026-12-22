@@ -603,9 +603,11 @@ async function verifySinglePage(cdp, htmlPath) {
         "const long5mOk = stats5m.indexOf('800 BPM') >= 0 && stats5m.indexOf('Quiet/Loud') >= 0 && domRows5m === 161;" +
         "document.getElementById('selSongBpmMode').value = '0';" +
         "const formSel = document.getElementById('selSongForm');" +
+        "if (formSel) { formSel.value = 'tease_slam'; formSel.dispatchEvent(new Event('change')); }" +
+        "const statsTeaseForm = (document.getElementById('songStatsLine') && document.getElementById('songStatsLine').textContent) || '';" +
         "if (formSel) { formSel.value = 'blues_12bar'; formSel.dispatchEvent(new Event('change')); }" +
         "const statsBluesForm = (document.getElementById('songStatsLine') && document.getElementById('songStatsLine').textContent) || '';" +
-        "const formSelOk = Boolean(formSel && formSel.options.length === 9 && statsBluesForm.indexOf('12-Bar Blues') >= 0);" +
+        "const formSelOk = Boolean(formSel && formSel.options.length === 15 && statsBluesForm.indexOf('12-Bar Blues') >= 0 && statsTeaseForm.indexOf('Tease->Slam') >= 0);" +
         "if (formSel) { formSel.value = 'auto'; formSel.dispatchEvent(new Event('change')); }" +
         "document.getElementById('btnVisPhase').click();" +
         "document.getElementById('btnVisWave').click();" +

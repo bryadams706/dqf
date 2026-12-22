@@ -1,0 +1,124 @@
+{
+  "schema": "DQF-HARVEST-V1",
+  "packetId": "HRV-FORM-20261222-ALT-POSTGRUNGE-MACRO-ARCH",
+  "generatedAt": "2026-12-22T09:14:00-05:00",
+  "timezone": "America/Detroit",
+  "domain": "MUSIC_GENRE_ERA",
+  "rule9Policy": "CANDIDATE_SUGGESTION_VET_BEFORE_MERGE",
+  "sources": [
+    {
+      "id": "S1",
+      "title": "1990s Grunge & Alternative Macro-Form, Pedal Harmonic Rhythm & Mediant Chorus Lifts (STP, Alice In Chains, Smashing Pumpkins, Soundgarden/Cornell)",
+      "url": "https://www.soundonsound.com/techniques/arranging-rock",
+      "accessedAt": "2026-12-22"
+    },
+    {
+      "id": "S2",
+      "title": "2000s Post-Grunge & Hard-Rock Attention Architecture: Riff Cold-Opens, Post-Chorus Hook Tags, Fall-and-Rise Bridges & Breakdowns (Nickelback, Daughtry, Theory of a Deadman, Shinedown, Hinder, Buckcherry, Stone Sour)",
+      "url": "https://www.fender.com/articles/play/song-structure-101",
+      "accessedAt": "2026-12-22"
+    },
+    {
+      "id": "S3",
+      "title": "Alt-Metal, Baritone Trio & Funk-Alt Hybrid Dynamics: Clean Motif -> Syncopated Drop -> Heavy Chug Breakdown (Linkin Park, Chevelle, Staind, Three Days Grace, Papa Roach, Incubus)",
+      "url": "https://www.premierguitar.com/lessons",
+      "accessedAt": "2026-12-22"
+    }
+  ],
+  "entries": [
+    {
+      "genreId": "tease_slam_pumpkins_papa_tdg",
+      "displayName": "Lone Guitar Pedal Tease -> Full-Band Riff Slam (Smashing Pumpkins, Papa Roach, Three Days Grace, Shinedown)",
+      "tempoBpm": 126,
+      "harmonicProfile": {
+        "macroFormId": "tease_slam",
+        "verseHarmonicRhythmBars": 1,
+        "chorusPivotAlgebra": "Galois conjugate (a,-b) relative-major or *(0,1) subdominant lift",
+        "sectionFlow": "Intro Tease (mask 3) -> Full-Band Riff Slam (mask 15) -> Pocket Verse 1 (mask 14) -> Pre-Chorus Lift -> Chorus 1 -> Post-Chorus Riff Tag -> Verse 2 -> Chorus 2 -> Whisper/Chug Breakdown -> Final Chorus 3 -> Outro"
+      },
+      "instrumentationAndTone": {
+        "introStaging": "2-bar lone guitar/octave pedal riff tease exploding on Bar 3 into dual-wall guitars + crash + kick",
+        "postChorusRole": "2-bar loud main-riff hook reprise locking motif before dropping back into Verse 2"
+      }
+    },
+    {
+      "genreId": "postgrunge_hook_arena_2000s",
+      "displayName": "Cold-Open Riff Hook + Post-Chorus Tag + Fall-and-Rise Breakdown (Nickelback, Daughtry, Theory of a Deadman, Hinder, Buckcherry, Shinedown, Stone Sour)",
+      "tempoBpm": 132,
+      "harmonicProfile": {
+        "macroFormId": "postgrunge_hook",
+        "verseHarmonicRhythmBars": 1,
+        "prechorusSplitTurnaround": 1,
+        "chorusPivotAlgebra": "*(3,-2) fifth-pivot or Galois (a,-b) stadium power-chord release",
+        "sectionFlow": "Cold-Open Riff Hook -> Pocket Verse 1 -> Marching Pre-Chorus + Vacuum -> Stadium Chorus 1 -> Post-Chorus Hook Tag -> Verse 2 -> Pre-Chorus 2 -> Chorus 2 -> Solo/Bridge -> Stripped Breakdown -> Double Chorus -> Outro"
+      },
+      "instrumentationAndTone": {
+        "prechorusDrumRamp": "Straight 8th snare/floor-tom crescendo + 1-pulse or 2-pulse stop-time vocal/snare vacuum before Chorus Beat-1 slam",
+        "breakdownContrast": "Sudden 2-bar clean/bass breathless drop before final double-chorus harmony lift"
+      }
+    },
+    {
+      "genreId": "nu_hybrid_linkin_tdg_paparoach",
+      "displayName": "Clean Piano/Arp Motif -> Syncopated Drop Chorus -> Heavy Chug Breakdown (Linkin Park, Three Days Grace, Papa Roach)",
+      "tempoBpm": 108,
+      "harmonicProfile": {
+        "macroFormId": "nu_hybrid_drop",
+        "verseHarmonicRhythmBars": 2,
+        "asymmetricPhraseMode": "1-1-2 four-bar anchor option",
+        "chorusPivotAlgebra": "2-bar brooding verse compression into 1-bar wide drop-tuned wall chorus",
+        "sectionFlow": "Clean Arp/Motif Intro (mask 3) -> Tight Bass+Drum+Arp Groove Verse 1 (mask 14) -> Pre-Chorus Ramp -> Heavy Wall Chorus 1 -> Verse 2 -> Chorus 2 -> Heavy Syncopated Chug Bridge -> Whisper Breather (mask 2) -> Climax Chorus -> Outro"
+      },
+      "instrumentationAndTone": {
+        "verseTexture": "Dry tight staccato hi-hat + SVT bass groove under clean repeating high-register ostinato motif",
+        "bridgeBreakdown": "Synchronized kick + bass + palm-chug low-string rhythmic unison lock"
+      }
+    },
+    {
+      "genreId": "baritone_trio_chevelle_staind",
+      "displayName": "Hypnotic 2-Bar Baritone Pedal Verse -> Cliff-Drop Wall Chorus (Chevelle, Staind, Stone Sour)",
+      "tempoBpm": 102,
+      "harmonicProfile": {
+        "macroFormId": "baritone_trio",
+        "verseHarmonicRhythmBars": 2,
+        "chorusHarmonicRhythmBars": 1,
+        "chorusPivotAlgebra": "Bypass Pre-Chorus 1 for sudden Pixies/Chevelle cliff drop; add Pre-Chorus climb before Chorus 2",
+        "sectionFlow": "Baritone Pedal Intro (mask 6) -> 2-Bar-Per-Chord Brooding Verse 1 -> Sudden Wall Chorus 1 -> Verse 2 -> Pre-Chorus Climb -> Chorus 2 -> Syncopated Trio Breakdown -> Octave Climax Chorus 3 -> Outro"
+      },
+      "instrumentationAndTone": {
+        "harmonicTension": "Slow 2-bar stagnant/drone verse chord rhythm giving seismic weight when Chorus shifts to 1-bar wide chords",
+        "drumGrooveShift": "Half-time brooding verse snare on Beat 3 opening into full driving backbeat + sizzle/crash-ride chorus"
+      }
+    },
+    {
+      "genreId": "sludge_doom_aic_cornell",
+      "displayName": "SVT Bass-Led Phrygian Drone -> Parallel 4th/3rd Harmony Stomp (Alice In Chains, Chris Cornell / Soundgarden / Audioslave)",
+      "tempoBpm": 96,
+      "harmonicProfile": {
+        "macroFormId": "sludge_doom_harmony",
+        "verseHarmonicRhythmBars": 2,
+        "chorusPivotAlgebra": "Chromatic Phrygian bII (16:15) / tritone (17:12) verse resolving into open power-chord + 4:3/6:5 dual-lead chorus",
+        "sectionFlow": "Melodic SVT Bass + Drum Intro (mask 12) -> Drone Verse 1 (mask 14) -> Stepwise Register-Climb Pre-Chorus -> Dual-Harmony Chorus 1 -> Riff Interlude -> Verse 2 -> Chorus 2 -> Modal Odd-Accent Solo Bridge -> Chorus 3 -> Outro"
+      },
+      "instrumentationAndTone": {
+        "introStaging": "Exposed picked 4-string SVT bass hook + acoustic drum pocket (Would? / Outshined staging) before guitars enter",
+        "vocalLeadHarmony": "Close parallel 4:3 fourths and 6:5/5:4 thirds unlocked across Chorus 1..3"
+      }
+    },
+    {
+      "genreId": "funk_alt_incubus_stp",
+      "displayName": "Ghost-Snare & Chromatic-Mediant Groove Verse -> Soaring Alt Chorus (Incubus, Stone Temple Pilots)",
+      "tempoBpm": 118,
+      "harmonicProfile": {
+        "macroFormId": "funk_alt_dynamic",
+        "verseHarmonicRhythmBars": 1,
+        "splitTurnaroundBar4": 1,
+        "chorusPivotAlgebra": "Galois conjugate (a,-b) + split-bar chromatic-mediant turnaround",
+        "sectionFlow": "Jazz/SusVoiced Clean Riff Intro (mask 7) -> Ghost-Pocket Groove Verse 1 -> Phaser/Clean Pre-Chorus -> Wide Chorus 1 -> 2-Bar Groove Turnaround -> Verse 2 -> Chorus 2 -> Stripped Clean Breakdown (mask 3) -> Bridge Solo -> Final Chorus -> Outro"
+      },
+      "instrumentationAndTone": {
+        "drumPocket": "Syncopated E(5,17) / Weyl ghost-snare + shoulder/tip closed-hat pocket with consonance-gated phaser accents",
+        "guitarCounterpoint": "Interlocking Guitar 1 Left riff + Guitar 2 Right upper triad/sus2 conjugate answer"
+      }
+    }
+  ]
+}
