@@ -65,6 +65,7 @@ const BRICK_TO_FILE = {
   "dqf.interest_scanner": "music_interest.js",
   "dqf.orbital_band_field": "music_band_field.js",
   "dqf.macro_song_form": "music_band_field.js",
+  "dqf.writers_room": "music_writers_room.js",
   "dqf.style_harvester": "music_style_harvester.js",
   "dqf.dsp_filter": "music_lattice.js",
   "dqf.distortion_cartridge": "music_lattice.js",
@@ -112,6 +113,7 @@ const FILE_DEPS = {
   "music_interest.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "music_generators.js"],
   "music_band_field.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js"],
   "music_lattice.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "wire_ecc.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js"],
+  "music_writers_room.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "wire_ecc.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_lattice.js"],
   "music_style_harvester.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "wire_ecc.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_lattice.js"],
   "prime_kernel.js": ["siso_bus.js", "z2_alu.js", "zint_wasm.js", "nafrho.js"],
   "ui_studio.js": ["siso_bus.js", "host_bridge.js", "pll_stencil.js", "wire_ecc.js"],
@@ -124,7 +126,7 @@ const ALL_CORE_FILES = [
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
   "lz62_bundle.js", "kinematic_lexicon.js", "bare_prose.js", "domain_skin.js",
   "wire_ecc.js", "csv_cartridge.js", "problem_solver.js", "agent_link.js",
-  "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_lattice.js", "music_style_harvester.js", "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
+  "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_lattice.js", "music_writers_room.js", "music_style_harvester.js", "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
 function assertPureIntegerTree(val, label, seenOpt, depthOpt) {

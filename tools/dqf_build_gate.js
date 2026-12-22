@@ -533,6 +533,7 @@ function runGate2StaticHygiene(jsFiles) {
       path.join(REPO_ROOT, "src", "music_generators.js"),
       path.join(REPO_ROOT, "src", "music_interest.js"),
       path.join(REPO_ROOT, "src", "music_band_field.js"),
+      path.join(REPO_ROOT, "src", "music_writers_room.js"),
       path.join(REPO_ROOT, "src", "music_style_harvester.js"),
       path.join(RESEARCH_ROOT, "apps", "music_lab", "controller.js"),
       path.join(RESEARCH_ROOT, "apps", "music_lab", "data.js"),
@@ -560,7 +561,7 @@ const CORE_ORDER_NO_ZINT = [
   "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js",
   "kinematic_lexicon.js", "bare_prose.js", "domain_skin.js",
   "csv_cartridge.js", "problem_solver.js", "agent_link.js",
-  "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_lattice.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
+  "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_lattice.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
 const CORE_ORDER_FULL = [
@@ -570,7 +571,7 @@ const CORE_ORDER_FULL = [
   "lz62_bundle.js", "kinematic_lexicon.js", "bare_prose.js",
   "domain_skin.js", "wire_ecc.js", "csv_cartridge.js",
   "problem_solver.js", "agent_link.js", "music_arrangement.js",
-  "music_generators.js", "music_interest.js", "music_band_field.js", "music_lattice.js", "music_style_harvester.js",
+  "music_generators.js", "music_interest.js", "music_band_field.js", "music_lattice.js", "music_writers_room.js", "music_style_harvester.js",
   "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
@@ -1267,11 +1268,12 @@ function runGate3And4HeadlessFuzz() {
       }
     }
   }
-  // CLASS-17 Guard: All 8 Cartridge Decoders preserve integer .code & 4-arg Iso-L_rad Psi_d reversal is active
+  // CLASS-17 Guard: All 9 Cartridge Decoders preserve integer .code & 4-arg Iso-L_rad Psi_d reversal is active
   const ArrOps = DFull.bricks["dqf.guitar_arranger"].ops;
   const BxOps = DFull.bricks["dqf.gravity_baseline"].ops;
   const ProdOps = DFull.bricks["dqf.song_producer"].ops;
   const GravOps = DFull.bricks["dqf.gravity_cartridge"].ops;
+  const WxOps = DFull.bricks["dqf.writers_room"].ops;
   if (
     Dist.decodeDist13(7082).code !== 7082 ||
     FxOps.decodeFx12(9013).code !== 9013 ||
@@ -1280,9 +1282,43 @@ function runGate3And4HeadlessFuzz() {
     ArrOps.decodeAx12(21120).code !== 21120 ||
     BxOps.decodeBx12(28592).code !== 28592 ||
     ProdOps.decodeProducer12(17410).code !== 17410 ||
-    GravOps.decodeGravity16(3890).code !== 3890
+    GravOps.decodeGravity16(3890).code !== 3890 ||
+    WxOps.decodeWx12(36995).code !== 36995
   ) {
     failGate(4, "CLASS-17 regression: cartridge decode*() missing integer .code echo");
+  }
+  // Songwriters' Room (WX1) Melody-First Top-Line + Take A/B/C Tournament Integration Check
+  const wxTakeA = WxOps.encodeWx12({ writingMode: 3, poolSizeIdx: 2, activeTakeIdx: 0, contrastStrictness: 2, melodyContourBias: 0, lockMask2: 0 });
+  const wxTakeB = WxOps.encodeWx12({ writingMode: 3, poolSizeIdx: 2, activeTakeIdx: 1, contrastStrictness: 2, melodyContourBias: 0, lockMask2: 0 });
+  const wrPlanA = S.compileOrbitalSongPlan({
+    songIds: ["grunge_seattle_anthem"],
+    genreId: "grunge_seattle",
+    songForm: "quiet_loud",
+    genreCode29: gCode,
+    writersRoomCode12: wxTakeA,
+    writersSeedU32: 2654435769,
+    durationSec: 30,
+    bpmOverride: 120
+  });
+  const wrPlanB = S.compileOrbitalSongPlan({
+    songIds: ["grunge_seattle_anthem"],
+    genreId: "grunge_seattle",
+    songForm: "quiet_loud",
+    genreCode29: gCode,
+    writersRoomCode12: wxTakeB,
+    writersSeedU32: 2654435769,
+    durationSec: 30,
+    bpmOverride: 120
+  });
+  assertPureIntegerTree(wrPlanA.writersRoom, "compileOrbitalSongPlan.writersRoom(MelodyFirst)");
+  if (!wrPlanA.writersRoom || !wrPlanA.writersRoom.active || wrPlanA.writersRoom.takes.length < 3) {
+    failGate(4, "dqf.writers_room Melody-First tournament missing 3 finalist takes");
+  }
+  if (wrPlanA.writersRoom.chorusProgCode16 < 0 || wrPlanA.writersRoom.verseProgCode16 < 0 || wrPlanA.writersRoom.chorusProgCode16 === wrPlanA.writersRoom.verseProgCode16) {
+    failGate(4, "dqf.writers_room Melody-First failed to counter-harmonize distinct Chorus vs Verse CX1 progressions");
+  }
+  if (wrPlanA.z12Packet === wrPlanB.z12Packet) {
+    failGate(4, "dqf.writers_room Take A vs Take B failed to switch compiled ZLQ-12 song score");
   }
   const isoFwd = G.buildOrbitGateMaskForBar([24, 17], 8, 8, false);
   const isoRev = G.buildOrbitGateMaskForBar([24, 17], 8, 8, true);

@@ -27,7 +27,7 @@ const CORE_ORDER_FULL = [
   "domain_skin.js", "wire_ecc.js", "csv_cartridge.js",
   "problem_solver.js", "agent_link.js", "music_arrangement.js",
   "music_generators.js", "music_interest.js", "music_band_field.js",
-  "music_lattice.js", "music_style_harvester.js",
+  "music_lattice.js", "music_writers_room.js", "music_style_harvester.js",
   "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
@@ -97,6 +97,7 @@ function computeGoldenManifest(D) {
   const cymOps = D.bricks["dqf.cymbal_cartridge"].ops;
   const arrOps = D.bricks["dqf.guitar_arranger"].ops;
   const bxOps = D.bricks["dqf.gravity_baseline"].ops;
+  const wxOps = D.bricks["dqf.writers_room"].ops;
   const pgOps = D.bricks["dqf.page_cartridge"].ops;
   const sfxOps = D.bricks["dqf.sfx_cartridge"].ops;
   const styleBrick = D.bricks["dqf.style_harvester"];
@@ -141,6 +142,7 @@ function computeGoldenManifest(D) {
     CY1_seattle_16: cymOps.packPatchHex({ alloyDiameter: 1, bloomSwell: 1, decayIdx: 1, shimmerCut: 1, turbulence: 1, bellEdge: 0 }),
     AX1_boot_datum: arrOps.packPatchHex({ verseArpMode: 0, phraseArc8Mode: 0, fillEngineMode: 4, chugBuildLevel: 2, flareStyle: 0 }),
     BX1_triplet_energy: bxOps.packPatchHex({ doubleKickMode: 3, chorusCymbalEnergy: 2, partFreedomLevel: 2, interestFloorMode: 2, generatorMask3: 7 }),
+    WX1_melody_first12: wxOps.packPatchHex({ writingMode: 3, poolSizeIdx: 2, activeTakeIdx: 0, contrastStrictness: 2, melodyContourBias: 0, lockMask2: 0 }),
     PG1_studio_cockpit: pgOps.packPatchHex({ archetype: 0, cockpitCapIdx: 1, shaperColsIdx: 1, drawerPolicy: 0, feedbackPlacement: 0, mobileStackFirst: 1 }),
     SX1_wire_heal: sfxOps.packPatchHex({ cueId: "wire_heal", tonicIdx: 2, gainIdx: 5 }),
     MX1_harvest_dropd: styleBrick.ops.packStyleHex(styleDesc),

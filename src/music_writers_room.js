@@ -1,0 +1,857 @@
+/* ============================================================================
+ * src/music_writers_room.js — Symbolic Songwriters' Room & Melody-First Auditioner
+ *
+ * Registers SISO Brick:
+ *   - dqf.writers_room [codec] (WX1: 36864..40959, 4,096 bijective 12-bit states
+ *     + 32/32 1-bit self-healing Chiral16 WX1XXXXXXXX patch hex).
+ *     Runs a < 2 ms zero-float symbolic songwriting tournament BEFORE 48 kHz
+ *     int24 PCM synthesis:
+ *       1. Auditions 4..16 candidate Z[sqrt(2)] top-line melodies / riffs via a
+ *          4-Role Band Coalition (Lead Hook Arch, Drum/Bass Pocket Lock,
+ *          Rhythm Harmonic Color, and Producer Section-Contrast Envelope).
+ *       2. Supports Melody-First Top-Line Harmonization (mode 3): scores and
+ *          selects the Chorus melody hook first, then mines the 4-bar CX1 Roman
+ *          chord progression whose 3rds, 5ths, and add9s counter-harmonize the
+ *          melody's bar anchors (with CLASS-12 zero-rub safety) and shapes a
+ *          call-and-response rhythm pocket around the melody's breathing gaps.
+ *       3. Supports Chorus-First -> Backward L02 (Phi_s) Verse DNA derivation,
+ *          4 finalist takes [Take A | Take B | Take C | Take D], and independent
+ *          Chorus-Hook / Verse-Riff pin latches across random song rolls.
+ *
+ * HARD DQF INVARIANTS (CORE+UI STRICT):
+ *   BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, ExternalDeps == 0,
+ *   Closures == 0 (Worker-safe), DOM == 0, CLASS-01..21 compliant.
+ * ============================================================================ */
+(function initDqfMusicWritersRoomModule(root) {
+  "use strict";
+
+  function install_music_writers_room(DQF) {
+    if (!DQF || typeof DQF.defineBrick !== "function") {
+      throw new Error("install_music_writers_room requires DQF.defineBrick.");
+    }
+
+    var CEIL_SQ53 = 94906265;
+    var WX_BASE = 36864;
+    var WX_SPAN = 4096;
+    var WX_CRC_XOR = 39449;
+
+    function cleanZero(x) { return x === 0 ? 0 : x; }
+
+    function clampInt(v, lo, hi) {
+      var n = Math.trunc(v);
+      return n < lo ? lo : (n > hi ? hi : n);
+    }
+
+    function popcount8(maskIn) {
+      var m = maskIn & 255;
+      var c = 0;
+      while (m !== 0) {
+        c += (m & 1);
+        m >>>= 1;
+      }
+      return c;
+    }
+
+    function crc16WxBytes(bytes, len) {
+      var crc = 32897;
+      for (var i = 0; i < len; i++) {
+        crc ^= ((bytes[i] & 255) << 8);
+        for (var b = 0; b < 8; b++) {
+          crc = (crc & 32768) ? (((crc << 1) ^ 4129) & 65535) : ((crc << 1) & 65535);
+        }
+      }
+      return (crc ^ WX_CRC_XOR) & 65535;
+    }
+
+    function toHexByte(b) {
+      var h = (b & 255).toString(16).toUpperCase();
+      return h.length < 2 ? ("0" + h) : h;
+    }
+
+    DQF.defineBrick({
+      id: "dqf.writers_room",
+      kind: "codec",
+      requires: [
+        "z2.p0_quadrature",
+        "dqf.l02_tape",
+        "dqf.prng_weyl",
+        "dqf.music_lattice",
+        "dqf.genre_cartridge",
+        "dqf.chord_progression",
+        "dqf.interest_scanner"
+      ],
+      legacyAlias: "writersRoom",
+      doc: {
+        title: "12-Bit Songwriters' Room, 4-Role Band Jam & Melody-First Harmonizer (WX1)",
+        summary: "Symbolic < 2 ms Z[sqrt(2)] riff/melody tournament engine (WX1 36864..40959): auditions 4..16 candidate hooks via 4-role Band Coalition voting, harmonizes CX1 chords & call-and-response rhythm pockets around a winning top-line melody, derives Verse DNA via L02 contraction, and exposes Take A..D finalists + Hook/Verse locks.",
+        in: "12-bit WX1 descriptor (36864..40959), spec { writingMode, poolSizeIdx, activeTakeIdx, contrastStrictness, melodyContourBias, lockMask2 }, or tournament request { seedU32, writersRoomCode12, genreCode29, barLen, ... }",
+        out: "Bijective WX1 descriptor / 32-bit 1-bit self-healing WX1XXXXXXXX patch hex & WritersRoomPlan { takes, chorusSeed, verseSeed, prechorusSeed, bridgeSeed, melodyProgCode16, verseProgCode16, pocketMask8, summary }",
+        specRef: "PROC-02",
+        patch: {
+          prefix: "WX1",
+          base: 36864,
+          span: 4096,
+          fields: [
+            ["writingMode", 2],
+            ["poolSizeIdx", 2],
+            ["activeTakeIdx", 2],
+            ["contrastStrictness", 2],
+            ["melodyContourBias", 2],
+            ["lockMask2", 2]
+          ]
+        },
+        guards: [
+          "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, DOM == 0 (Worker-safe).",
+          "Echo code: w on decodeWx12 (CLASS-17) and repair all 32/32 single-bit flips in WX1 patch hex.",
+          "Reject < 140-cent chord-to-melody semitone rubs during Melody-First counter-harmonization (CLASS-12)."
+        ]
+      },
+      uiSpec: {
+        socketKind: "music_shaper",
+        controls: [
+          { key: "writingMode", label: "Songwriting Process", kind: "select", min: 0, max: 3, def: 3, options: ["0: Off (Single Seed)", "1: 4-Role Band Jam", "2: Chorus-First L02 DNA", "3: Melody-First Harmonizer"] },
+          { key: "poolSizeIdx", label: "Audition Pool", kind: "select", min: 0, max: 3, def: 2, options: ["4 Takes", "8 Takes", "12 Takes", "16 Takes"] },
+          { key: "activeTakeIdx", label: "Finalist Take", kind: "select", min: 0, max: 3, def: 0, options: ["Take A (#1)", "Take B (#2)", "Take C (#3)", "Take D (#4)"] },
+          { key: "contrastStrictness", label: "Verse/Chorus Contrast", kind: "range", min: 0, max: 3, def: 2 },
+          { key: "melodyContourBias", label: "Top-Line Arch", kind: "select", min: 0, max: 3, def: 0, options: ["Balanced 3+1 Arch", "Wide Anthem Leap", "Tight Stepwise", "Octave Call-Answer"] },
+          { key: "lockMask2", label: "Section Locks", kind: "select", min: 0, max: 3, def: 0, options: ["Unlocked", "Lock Hook", "Lock Verse", "Lock Hook+Verse"] }
+        ]
+      },
+      datum: function () {
+        return {
+          writingMode: 3,
+          poolSizeIdx: 2,
+          activeTakeIdx: 0,
+          contrastStrictness: 2,
+          melodyContourBias: 0,
+          lockMask2: 0
+        };
+      },
+      create: function (ports) {
+        var z2Ops = ports["z2.p0_quadrature"].ops;
+        var l02Port = ports["dqf.l02_tape"];
+        var prngPort = ports["dqf.prng_weyl"];
+        var prngOps = prngPort.ops;
+        var mOps = ports["dqf.music_lattice"].ops;
+        var genreOps = ports["dqf.genre_cartridge"].ops;
+        var progOps = ports["dqf.chord_progression"].ops;
+        var interestOps = ports["dqf.interest_scanner"].ops;
+
+        var MODE_NAMES_4 = ["off", "band_coalition", "chorus_first", "melody_first"];
+        var MODE_LABELS_4 = [
+          "Off (Single Riff Seed)",
+          "4-Role Band Riff Jam",
+          "Chorus-First -> L02 Verse DNA",
+          "Melody-First -> Write Band Around Hook"
+        ];
+        var POOL_SIZES_4 = [4, 8, 12, 16];
+        var TAKE_LABELS_4 = ["Take A", "Take B", "Take C", "Take D"];
+        var CONTOUR_NAMES_4 = ["balanced_arch", "wide_anthem", "stepwise_vocal", "octave_call"];
+
+        var WRITERS_PRESETS_6 = [
+          { id: "melody_first_12",   title: "Melody-First + Write Band Around Hook (12 Takes)", spec: { writingMode: 3, poolSizeIdx: 2, activeTakeIdx: 0, contrastStrictness: 2, melodyContourBias: 0, lockMask2: 0 } },
+          { id: "anthem_leap_16",    title: "Soaring Chorus Leap + Counter-Harmony (16 Takes)", spec: { writingMode: 3, poolSizeIdx: 3, activeTakeIdx: 0, contrastStrictness: 3, melodyContourBias: 1, lockMask2: 0 } },
+          { id: "chorus_dna_12",     title: "Chorus-First Hook -> L02 Contracted Verse (12 Takes)", spec: { writingMode: 2, poolSizeIdx: 2, activeTakeIdx: 0, contrastStrictness: 2, melodyContourBias: 0, lockMask2: 0 } },
+          { id: "band_coalition_12", title: "4-Role Band Jam Tournament (Drums/Bass/Gtr/Prod)", spec: { writingMode: 1, poolSizeIdx: 2, activeTakeIdx: 0, contrastStrictness: 2, melodyContourBias: 0, lockMask2: 0 } },
+          { id: "stepwise_vocal_12", title: "Intimate Stepwise Vocal Hook + Spacious Pocket", spec: { writingMode: 3, poolSizeIdx: 2, activeTakeIdx: 0, contrastStrictness: 2, melodyContourBias: 2, lockMask2: 0 } },
+          { id: "single_seed_off",   title: "Direct Single-Seed Bypass (Classic Mode)", spec: { writingMode: 0, poolSizeIdx: 0, activeTakeIdx: 0, contrastStrictness: 0, melodyContourBias: 0, lockMask2: 0 } }
+        ];
+
+        function encodeWx12(specIn) {
+          if (typeof specIn === "number" && Number.isInteger(specIn) && specIn >= WX_BASE && specIn < WX_BASE + WX_SPAN) {
+            return specIn;
+          }
+          var s = specIn || {};
+          var mode = clampInt(s.writingMode === undefined ? 3 : s.writingMode, 0, 3);
+          var pool = clampInt(s.poolSizeIdx === undefined ? 2 : s.poolSizeIdx, 0, 3);
+          var take = clampInt(s.activeTakeIdx === undefined ? 0 : s.activeTakeIdx, 0, 3);
+          var cont = clampInt(s.contrastStrictness === undefined ? 2 : s.contrastStrictness, 0, 3);
+          var arch = clampInt(s.melodyContourBias === undefined ? 0 : s.melodyContourBias, 0, 3);
+          var lock = clampInt(s.lockMask2 === undefined ? 0 : s.lockMask2, 0, 3);
+          return WX_BASE | mode | (pool << 2) | (take << 4) | (cont << 6) | (arch << 8) | (lock << 10);
+        }
+
+        function decodeWx12(codeIn) {
+          var w = Math.trunc(codeIn);
+          if (!Number.isInteger(w) || w < WX_BASE || w >= WX_BASE + WX_SPAN) {
+            throw new RangeError("Invalid 12-bit WX1 Writers' Room code: " + codeIn);
+          }
+          var raw = w - WX_BASE;
+          var writingMode = raw & 3;
+          var poolSizeIdx = (raw >>> 2) & 3;
+          var activeTakeIdx = (raw >>> 4) & 3;
+          var contrastStrictness = (raw >>> 6) & 3;
+          var melodyContourBias = (raw >>> 8) & 3;
+          var lockMask2 = (raw >>> 10) & 3;
+          return {
+            code: w,
+            writingMode: writingMode,
+            modeName: MODE_NAMES_4[writingMode],
+            modeLabel: MODE_LABELS_4[writingMode],
+            poolSizeIdx: poolSizeIdx,
+            poolSize: POOL_SIZES_4[poolSizeIdx],
+            activeTakeIdx: activeTakeIdx,
+            takeLabel: TAKE_LABELS_4[activeTakeIdx],
+            contrastStrictness: contrastStrictness,
+            minContrastBits: contrastStrictness + 1,
+            melodyContourBias: melodyContourBias,
+            contourName: CONTOUR_NAMES_4[melodyContourBias],
+            lockMask2: lockMask2,
+            lockChorus: (lockMask2 & 1) !== 0,
+            lockVerse: (lockMask2 & 2) !== 0
+          };
+        }
+
+        function packPatchHex(codeOrSpec) {
+          var w = encodeWx12(codeOrSpec);
+          var b = new Uint8Array(2);
+          b[0] = (w >>> 8) & 255;
+          b[1] = w & 255;
+          var tag = crc16WxBytes(b, 2);
+          return "WX1" + toHexByte(b[0]) + toHexByte(b[1]) + toHexByte((tag >>> 8) & 255) + toHexByte(tag & 255);
+        }
+
+        function unpackAndHealPatchHex(hexIn) {
+          var s = String(hexIn || "").trim().toUpperCase();
+          if (s.slice(0, 3) !== "WX1" || s.length !== 11 || !/^WX1[0-9A-F]{8}$/.test(s)) {
+            throw new Error("Malformed WX1 patch hex: " + hexIn);
+          }
+          var buf = new Uint8Array(4);
+          for (var i = 0; i < 4; i++) {
+            buf[i] = parseInt(s.slice(3 + i * 2, 5 + i * 2), 16) & 255;
+          }
+          function checkValid(arr) {
+            var code = ((arr[0] << 8) | arr[1]) & 65535;
+            if (code < WX_BASE || code >= WX_BASE + WX_SPAN) return null;
+            var gotTag = ((arr[2] << 8) | arr[3]) & 65535;
+            var expTag = crc16WxBytes(arr, 2);
+            return gotTag === expTag ? code : null;
+          }
+          var direct = checkValid(buf);
+          if (direct !== null) {
+            return {
+              code: direct,
+              decoded: decodeWx12(direct),
+              alreadyValid: true,
+              healedBit: -1,
+              hex: packPatchHex(direct)
+            };
+          }
+          for (var bit = 0; bit < 32; bit++) {
+            var trial = Uint8Array.from(buf);
+            trial[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+            var healedCode = checkValid(trial);
+            if (healedCode !== null) {
+              return {
+                code: healedCode,
+                decoded: decodeWx12(healedCode),
+                alreadyValid: false,
+                healedBit: bit,
+                hex: packPatchHex(healedCode)
+              };
+            }
+          }
+          throw new Error("Unrecoverable multi-bit fault in WX1 patch hex: " + hexIn);
+        }
+
+        function getPresetById(id) {
+          for (var i = 0; i < WRITERS_PRESETS_6.length; i++) {
+            if (WRITERS_PRESETS_6[i].id === id) return WRITERS_PRESETS_6[i];
+          }
+          return WRITERS_PRESETS_6[0];
+        }
+
+        function sanitizeCandidatePair(aIn, bIn) {
+          var a = cleanZero(clampInt(aIn || 7, -64, 64));
+          var b = cleanZero(clampInt(bIn || 5, -45, 45));
+          if (a === 0 && b === 0) { a = 7; b = 5; }
+          if (Math.abs(a) === Math.abs(b)) a = a >= 0 ? (a + 2) : (a - 2);
+          if (b === 0) b = a >= 0 ? 3 : -3;
+          if (a === 0) a = b >= 0 ? 5 : -5;
+          return [cleanZero(a), cleanZero(b)];
+        }
+
+        function buildCandidatePool(seedU32In, poolSizeIn, baseSeedIn) {
+          var poolSize = clampInt(poolSizeIn || 12, 4, 16);
+          var seen = Object.create(null);
+          var out = [];
+
+          function pushUnique(p) {
+            var sp = sanitizeCandidatePair(p[0], p[1]);
+            var k = sp[0] + "," + sp[1];
+            if (!seen[k]) {
+              seen[k] = 1;
+              out.push(sp);
+            }
+          }
+
+          if (Array.isArray(baseSeedIn) && baseSeedIn.length >= 2) {
+            pushUnique(baseSeedIn);
+            pushUnique(z2Ops.conj(sanitizeCandidatePair(baseSeedIn[0], baseSeedIn[1])));
+          }
+
+          var cur = (seedU32In === undefined ? 2654435769 : (seedU32In >>> 0));
+          var guard = 0;
+          while (out.length < poolSize && guard < 64) {
+            cur = prngPort.stepFwd(cur);
+            var h = prngOps.mixU32(cur);
+            var magA = 3 + (h % 47);
+            var magB = 2 + ((h >>> 8) % 33);
+            if (magA === magB) magA += 2;
+            var q = (guard + (h >>> 16)) & 3;
+            var sgnA = (q & 1) === 0 ? 1 : -1;
+            var sgnB = (q & 2) === 0 ? 1 : -1;
+            pushUnique([sgnA * magA, sgnB * magB]);
+            guard++;
+          }
+          return out;
+        }
+
+        function circDistCentsTenths(c1, c2) {
+          var d = Math.abs(c1 - c2) % 12000;
+          return d <= 6000 ? d : (12000 - d);
+        }
+
+        // Scores one candidate [a, b] riff/melody across 4-Role Band Coalition + Top-Line Hook Grammar
+        function evaluateCandidateForSection(seedPair, opts) {
+          var code29 = opts.genreCode29;
+          var barLen = Math.max(4, Math.trunc(opts.barLen || 8));
+          var pocket8 = (opts.pocketMask8 || 181) & 255;
+          var grav16 = Math.trunc(opts.gravityCode16 || 0);
+          var contourBias = Math.trunc(opts.melodyContourBias || 0);
+          var secRole = opts.secRole || "chorus";
+          var refCh = opts.refChord || { rootNum: 1, rootDen: 1, minor: true, intervals: [[1, 1], [6, 5], [3, 2]] };
+          var riffSec = secRole === "chorus" ? "chorus1" : (secRole === "prechorus" ? "verse2" : "verse1");
+
+          var bar0 = genreOps.buildRiffBarNotes(seedPair, code29, 0, riffSec, pocket8, [3, 2], barLen, grav16, refCh);
+          var bar1 = genreOps.buildRiffBarNotes(seedPair, code29, 1, riffSec, pocket8, [4, 3], barLen, grav16, refCh);
+          var bar2 = genreOps.buildRiffBarNotes(seedPair, code29, 2, riffSec, pocket8, [8, 5], barLen, grav16, refCh);
+          var bar3 = genreOps.buildRiffBarNotes(seedPair, code29, 3, riffSec, pocket8, [1, 1], barLen, grav16, refCh);
+
+          var notes01 = bar0.notes.concat(bar1.notes);
+          var gate8 = 0;
+          var activePulses0 = 0;
+          for (var i = 0; i < bar0.notes.length; i++) {
+            var rn0 = bar0.notes[i];
+            var rp = clampInt(rn0.relPulse || 0, 0, 7);
+            gate8 |= (1 << rp);
+            if (!rn0.palm) activePulses0 += Math.max(1, Math.trunc(rn0.durPulses || 1));
+          }
+
+          // 1. Lead / Vocalist Top-Line Hook Score (melodyHookBps: 0..10000)
+          var pitchCents = [];
+          var uniqMap = Object.create(null);
+          var uniqCount = 0;
+          var nonRootLong = 0;
+          var octavePops = 0;
+          for (var n = 0; n < notes01.length; n++) {
+            var nt = notes01[n];
+            if (nt.palm) continue;
+            var r = Array.isArray(nt.ratio) ? nt.ratio : [1, 1];
+            var ct = mOps.centsTenthsFromRatio(r[0], r[1]) + ((nt.octaveMul || 1) > 1 ? 12000 : 0);
+            pitchCents.push(ct);
+            var rk = r[0] + ":" + r[1] + ":" + (nt.octaveMul || 1);
+            if (!uniqMap[rk]) { uniqMap[rk] = 1; uniqCount++; }
+            if (!(r[0] === 1 && r[1] === 1) && (nt.durPulses || 1) >= 2) nonRootLong++;
+            if ((nt.octaveMul || 1) > 1) octavePops++;
+          }
+
+          var leapCount = 0;
+          var stepCount = 0;
+          var archResolutions = 0;
+          var prevDelta = 0;
+          for (var p = 1; p < pitchCents.length; p++) {
+            var d = pitchCents[p] - pitchCents[p - 1];
+            var ad = Math.abs(d);
+            if (ad >= 2600) leapCount++;
+            else if (ad >= 700 && ad <= 2500) stepCount++;
+            if (Math.abs(prevDelta) >= 2600 && ad >= 700 && ad <= 2500 && ((prevDelta > 0 && d < 0) || (prevDelta < 0 && d > 0))) {
+              archResolutions++;
+            }
+            if (ad > 0) prevDelta = d;
+          }
+
+          var varietyScore = (uniqCount >= 3 && uniqCount <= 5) ? 3400
+            : (uniqCount === 2 ? 1900 : (uniqCount >= 6 ? 2500 : 400));
+          var breathPulses = Math.max(0, barLen - activePulses0);
+          var breathScore = (breathPulses >= 1 && breathPulses <= 3) ? 2000 : (breathPulses === 0 ? 900 : 1300);
+          var archScore = Math.min(2800, archResolutions * 1200 + stepCount * 320 + Math.min(2, leapCount) * 450);
+          var contourBonus = 0;
+          if (contourBias === 1) contourBonus = Math.min(1600, leapCount * 550);
+          else if (contourBias === 2) contourBonus = Math.min(1600, stepCount * 420 - leapCount * 200);
+          else if (contourBias === 3) contourBonus = Math.min(1600, octavePops * 700 + archResolutions * 400);
+          else contourBonus = Math.min(1600, archResolutions * 650 + nonRootLong * 350);
+          var melodyHookBps = clampInt(varietyScore + breathScore + archScore + contourBonus, 0, 10000);
+
+          // 2. Drummer + Bassist Pocket-Lock Score (pocketLockBps: 0..10000)
+          var onsets = popcount8(gate8);
+          var hasDownbeatOrPush = ((gate8 & 1) !== 0 || (gate8 & 8) !== 0);
+          var backbeatClutter = ((gate8 & 4) !== 0 && (gate8 & 64) !== 0 && onsets >= 7);
+          var pocketOverlap = popcount8(gate8 & pocket8);
+          var pocketLockBps = clampInt(
+            (hasDownbeatOrPush ? 3600 : 1400) +
+            ((onsets >= 3 && onsets <= 6) ? 3200 : 1500) +
+            Math.min(2400, pocketOverlap * 600) -
+            (backbeatClutter ? 1600 : 0),
+            0,
+            10000
+          );
+
+          // 3. Rhythm Guitarist Harmonic-Color Score (harmonicColorBps: 0..10000)
+          var harmonicColorBps = clampInt(2400 + nonRootLong * 1450 + Math.min(3, uniqCount) * 950, 0, 10000);
+
+          // 4. Producer Section-Envelope Score (sectionEnvelopeBps: 0..10000)
+          var eng0 = interestOps.scanBarEngagementBps(
+            { pulses: barLen, isFillBar: false, loud: secRole === "chorus" },
+            bar0.notes,
+            "",
+            secRole === "chorus"
+          );
+          var targetBps = secRole === "chorus" ? 4142 : (secRole === "prechorus" ? 3431 : 2426);
+          var envDist = Math.abs(eng0.scoreBps - targetBps);
+          var sectionEnvelopeBps = clampInt(9200 - Math.trunc((envDist * 22) / 10), 0, 10000);
+
+          if (secRole === "prechorus" && pitchCents.length >= 2) {
+            var firstHalfAvg = pitchCents[0];
+            var lastNoteC = pitchCents[pitchCents.length - 1];
+            if (lastNoteC > firstHalfAvg) sectionEnvelopeBps = clampInt(sectionEnvelopeBps + 1200, 0, 10000);
+          }
+
+          // Extract 4 bar-anchor melodic ratios [r0, r1, r2, r3] for Melody-First chord counter-harmonization
+          function pickAnchorRatio(bNotes) {
+            var bestR = [1, 1];
+            var bestDur = -1;
+            for (var k = 0; k < bNotes.length; k++) {
+              var bn = bNotes[k];
+              if (bn.palm) continue;
+              var wDur = Math.trunc(bn.durPulses || 1) * 10 + (bn.relPulse === 0 ? 8 : 0);
+              if (wDur > bestDur && Array.isArray(bn.ratio)) {
+                bestDur = wDur;
+                bestR = [bn.ratio[0], bn.ratio[1]];
+              }
+            }
+            return bestR;
+          }
+
+          var anchors4 = [
+            pickAnchorRatio(bar0.notes),
+            pickAnchorRatio(bar1.notes),
+            pickAnchorRatio(bar2.notes),
+            pickAnchorRatio(bar3.notes)
+          ];
+
+          // L01 4-Tap Unity Coalition Weighting ([5858, 2426, 1005, 711] == 10000 bps)
+          var w = opts.melodyFirst
+            ? [5858, 1716, 1421, 1005] // Top-line melody leads at 58.58% in Melody-First mode!
+            : [2426, 3431, 1717, 2426]; // Balanced 4-member band jam in Coalition mode
+          var totalBps = Math.trunc(
+            (melodyHookBps * w[0] + pocketLockBps * w[1] + harmonicColorBps * w[2] + sectionEnvelopeBps * w[3]) / 10000
+          );
+
+          return {
+            seed: [seedPair[0], seedPair[1]],
+            totalBps: totalBps,
+            melodyHookBps: melodyHookBps,
+            pocketLockBps: pocketLockBps,
+            harmonicColorBps: harmonicColorBps,
+            sectionEnvelopeBps: sectionEnvelopeBps,
+            gateMask8: gate8 & 255,
+            anchors4: anchors4
+          };
+        }
+
+        // Melody-First Counter-Harmonizer: finds the 4-bar Roman CX1 progression that wraps lush 3rds/5ths/add9s around the winning hook!
+        function harmonizeMelodyToRoman4(anchors4, scaleMask18, seedU32) {
+          var pal = progOps.ROMAN_PALETTE_16;
+          var hasMin3 = (scaleMask18 & (1 << 5)) !== 0;
+          var hasMaj3 = (scaleMask18 & (1 << 6)) !== 0;
+          var hasPhryg = (scaleMask18 & (1 << 1)) !== 0;
+          var isMinorKey = Boolean(hasMin3 && !hasMaj3);
+
+          var allowedIdx = isMinorKey
+            ? (hasPhryg ? [0, 2, 5, 8, 9, 11, 12, 13, 15] : [0, 5, 8, 9, 11, 12, 13, 15])
+            : [1, 3, 6, 9, 12, 13, 14, 15];
+
+          var chosen4 = [isMinorKey ? 0 : 1, 13, 5, 15];
+          for (var b = 0; b < 4; b++) {
+            var melR = (anchors4 && anchors4[b]) ? anchors4[b] : [1, 1];
+            var melFold = mOps.foldOctaveRatio(melR[0], melR[1]);
+            var melCents = mOps.centsTenthsFromRatio(melFold[0], melFold[1]);
+            var bestIdx = allowedIdx[0];
+            var bestScore = -999999;
+
+            for (var ci = 0; ci < allowedIdx.length; ci++) {
+              var cIdx = allowedIdx[ci];
+              var ch = pal[cIdx];
+              if (!ch) continue;
+              var rFold = mOps.foldOctaveRatio(ch.rootNum, ch.rootDen);
+              var t3Fold = mOps.foldOctaveRatio(ch.rootNum * (ch.minor ? 6 : 5), ch.rootDen * (ch.minor ? 5 : 4));
+              var t5Fold = mOps.foldOctaveRatio(ch.rootNum * 3, ch.rootDen * 2);
+              var t9Fold = mOps.foldOctaveRatio(ch.rootNum * 9, ch.rootDen * 8);
+
+              var cRoot = mOps.centsTenthsFromRatio(rFold[0], rFold[1]);
+              var cThird = mOps.centsTenthsFromRatio(t3Fold[0], t3Fold[1]);
+              var cFifth = mOps.centsTenthsFromRatio(t5Fold[0], t5Fold[1]);
+              var cNinth = mOps.centsTenthsFromRatio(t9Fold[0], t9Fold[1]);
+
+              var dRoot = circDistCentsTenths(melCents, cRoot);
+              var dThird = circDistCentsTenths(melCents, cThird);
+              var dFifth = circDistCentsTenths(melCents, cFifth);
+              var dNinth = circDistCentsTenths(melCents, cNinth);
+
+              var sc = 0;
+              if (dThird <= 240) sc += 1120; // Lush 3rd-of-chord counter-harmony!
+              else if (dFifth <= 240) sc += 980; // Soaring 5th-of-chord support!
+              else if (dRoot <= 240) sc += (b === 0 || b === 3) ? 910 : 640;
+              else if (dNinth <= 240) sc += 720; // 90s alt/grunge add9 color!
+              else sc += 180;
+
+              // CLASS-12 Anti-Rub Guard: heavily penalize < 138-cent semitone/b9 or tritone clashes against any chord triad member
+              var minTriadDist = Math.min(dRoot, Math.min(dThird, dFifth));
+              if (minTriadDist >= 150 && minTriadDist <= 1380) sc -= 2800;
+              if ((dRoot >= 5620 && dRoot <= 6380) || (dThird >= 5620 && dThird <= 6380) || (dFifth >= 5620 && dFifth <= 6380)) {
+                sc -= 2200;
+              }
+
+              // Encourage Chorus lift (pivot off tonic on Bar 0 when non-tonic chord harmonizes melody cleanly!) and bar-to-bar harmonic motion
+              if (b === 0 && cIdx !== (isMinorKey ? 0 : 1) && (dThird <= 240 || dFifth <= 240)) sc += 190;
+              if (b > 0 && cIdx !== chosen4[b - 1]) sc += 360;
+              else if (b > 0) sc -= 420;
+              if (b === 3 && cIdx !== chosen4[0]) sc += 180;
+
+              var tie = prngOps.mixU32(((seedU32 >>> 0) ^ ((b + 1) * 2246822519 + cIdx * 3266489917)) >>> 0) & 127;
+              sc += tie;
+
+              if (sc > bestScore) {
+                bestScore = sc;
+                bestIdx = cIdx;
+              }
+            }
+            chosen4[b] = bestIdx;
+          }
+
+          // Build a contrasting home-tonic-grounded Verse progression so the Chorus harmonic lift pops!
+          var homeIdx = isMinorKey ? 0 : 1;
+          var v1 = chosen4[1] !== homeIdx ? chosen4[1] : (isMinorKey ? 13 : 14);
+          var v2 = chosen4[2] !== v1 ? chosen4[2] : (isMinorKey ? 5 : 9);
+          var v3 = chosen4[3] !== homeIdx ? chosen4[3] : (isMinorKey ? 15 : 12);
+          var verse4 = [homeIdx, v1, homeIdx, v3];
+          if (verse4[0] === chosen4[0] && verse4[1] === chosen4[1]) {
+            verse4 = [homeIdx, v2, v1, v3];
+          }
+
+          return {
+            chorusIndices4: chosen4,
+            chorusProgCode16: progOps.encodeCustomProg16(chosen4),
+            chorusSummary: chosen4.map(function (idx) { return pal[idx].roman; }).join(" -> "),
+            verseIndices4: verse4,
+            verseProgCode16: progOps.encodeCustomProg16(verse4),
+            verseSummary: verse4.map(function (idx) { return pal[idx].roman; }).join(" -> ")
+          };
+        }
+
+        // Call-and-Response Band Pocket Builder: locks Beat 1 with the hook and punches band accents into melody breathing gaps!
+        function buildCallResponsePocket8(melodyGate8, basePocket8) {
+          var mGate = melodyGate8 & 255;
+          var gaps = (~mGate) & 255;
+          var resp = 1; // Always anchor Beat 1 (bit 0)
+          // Preserve groove kick/push bits (3, 4) where aligned or in gaps, and punch off-beat turnaround answers (bits 5, 7) into vocal rests
+          if ((mGate & 8) !== 0 || (gaps & 8) !== 0) resp |= ((basePocket8 & 8) || 8);
+          if ((mGate & 16) !== 0) resp |= 16;
+          if ((gaps & 32) !== 0) resp |= 32;
+          if ((gaps & 128) !== 0) resp |= 128;
+          if ((gaps & 2) !== 0 && popcount8(resp) < 4) resp |= 2;
+          if (popcount8(resp) < 3) resp |= (basePocket8 & 255) | 9;
+          return resp & 255;
+        }
+
+        function runWritersRoomTournament(optsIn) {
+          var o = optsIn || {};
+          var cfg = decodeWx12(o.writersRoomCode12 !== undefined ? o.writersRoomCode12 : encodeWx12(o));
+          var baseRiff = sanitizeCandidatePair(
+            (o.baseRiffSeed && o.baseRiffSeed[0]) !== undefined ? o.baseRiffSeed[0] : 7,
+            (o.baseRiffSeed && o.baseRiffSeed[1]) !== undefined ? o.baseRiffSeed[1] : 5
+          );
+          var basePocket8 = (o.pocketMask8 === undefined ? 181 : Math.trunc(o.pocketMask8)) & 255;
+
+          if (cfg.writingMode === 0) {
+            return {
+              active: false,
+              code: cfg.code,
+              wx1Hex: packPatchHex(cfg.code),
+              modeName: cfg.modeName,
+              takes: [{ takeIdx: 0, takeLabel: "Take A", seed: baseRiff, scoreBps: 0, gateMask8: basePocket8 }],
+              activeTakeIdx: 0,
+              chorusSeed: baseRiff,
+              verseSeed: baseRiff,
+              prechorusSeed: baseRiff,
+              bridgeSeed: sanitizeCandidatePair(baseRiff[0] + baseRiff[1], baseRiff[0] + baseRiff[1]),
+              pocketMask8: basePocket8,
+              melodyProgCode16: -1,
+              melodyProgIndices4: null,
+              verseProgCode16: -1,
+              verseProgIndices4: null,
+              melodyProgSummary: "",
+              summary: "Writers' Room Off (Direct Seed)"
+            };
+          }
+
+          var code29 = Math.trunc(o.genreCode29 || 271092897);
+          var genreCfg = code29 > 0 ? genreOps.decodeCartridge29(code29) : { scaleMask18: 36001, voicingMode: 1 };
+          var barLen = Math.max(4, Math.trunc(o.barLen || 8));
+          var grav16 = Math.trunc(o.gravityCode16 || 0);
+          var seedU32 = (o.seedU32 === undefined ? 2654435769 : (Math.trunc(o.seedU32) >>> 0));
+          var isMelodyFirst = (cfg.writingMode === 3);
+          var isChorusFirst = (cfg.writingMode === 2 || cfg.writingMode === 3);
+
+          var pool = buildCandidatePool(seedU32, cfg.poolSize, baseRiff);
+
+          // 1. Audition all candidates for the Chorus Anthem / Top-Line Hook!
+          var chorusRanked = [];
+          for (var i = 0; i < pool.length; i++) {
+            var evC = evaluateCandidateForSection(pool[i], {
+              genreCode29: code29,
+              barLen: barLen,
+              pocketMask8: basePocket8,
+              gravityCode16: grav16,
+              melodyContourBias: cfg.melodyContourBias,
+              secRole: "chorus",
+              melodyFirst: isMelodyFirst
+            });
+            chorusRanked.push(evC);
+          }
+          chorusRanked.sort(function (a, b) {
+            if (b.totalBps !== a.totalBps) return b.totalBps - a.totalBps;
+            return Math.abs(a.seed[0]) - Math.abs(b.seed[0]);
+          });
+
+          var takes = [];
+          var maxTakes = Math.min(4, chorusRanked.length);
+          for (var t = 0; t < maxTakes; t++) {
+            takes.push({
+              takeIdx: t,
+              takeLabel: TAKE_LABELS_4[t],
+              seed: [chorusRanked[t].seed[0], chorusRanked[t].seed[1]],
+              scoreBps: chorusRanked[t].totalBps,
+              melodyHookBps: chorusRanked[t].melodyHookBps,
+              pocketLockBps: chorusRanked[t].pocketLockBps,
+              gateMask8: chorusRanked[t].gateMask8,
+              anchors4: chorusRanked[t].anchors4
+            });
+          }
+
+          var selTakeIdx = Math.min(takes.length - 1, cfg.activeTakeIdx);
+          var winningChorusObj = takes[selTakeIdx];
+          var chorusSeed = [winningChorusObj.seed[0], winningChorusObj.seed[1]];
+          var chorusGate8 = winningChorusObj.gateMask8;
+          var chorusAnchors4 = winningChorusObj.anchors4;
+
+          if (cfg.lockChorus && Array.isArray(o.lockedChorusSeed) && o.lockedChorusSeed.length >= 2) {
+            chorusSeed = sanitizeCandidatePair(o.lockedChorusSeed[0], o.lockedChorusSeed[1]);
+            var lockedEval = evaluateCandidateForSection(chorusSeed, {
+              genreCode29: code29,
+              barLen: barLen,
+              pocketMask8: basePocket8,
+              gravityCode16: grav16,
+              melodyContourBias: cfg.melodyContourBias,
+              secRole: "chorus",
+              melodyFirst: isMelodyFirst
+            });
+            chorusGate8 = lockedEval.gateMask8;
+            chorusAnchors4 = lockedEval.anchors4;
+          }
+
+          // 2. Audition / Derive the Verse Motif around the Chorus Hook (with L02 Phi_s DNA contraction + Contrast Gate!)
+          var versePool = pool.slice();
+          var dnaSeedKey = "";
+          if (isChorusFirst) {
+            var l02Step1 = l02Port.stepFwd(chorusSeed).next;
+            var dnaPair = sanitizeCandidatePair(l02Step1[0], l02Step1[1]);
+            if (dnaPair[0] === chorusSeed[0] && dnaPair[1] === chorusSeed[1]) {
+              dnaPair = sanitizeCandidatePair(z2Ops.conj(chorusSeed)[0], z2Ops.conj(chorusSeed)[1]);
+            }
+            dnaSeedKey = dnaPair[0] + "," + dnaPair[1];
+            versePool.unshift(dnaPair);
+          }
+
+          var bestVerseSeed = sanitizeCandidatePair(z2Ops.conj(chorusSeed)[0], z2Ops.conj(chorusSeed)[1]);
+          var bestVerseScore = -999999;
+          var bestVerseContrast = 0;
+
+          for (var vi = 0; vi < versePool.length; vi++) {
+            var vc = versePool[vi];
+            if (vc[0] === chorusSeed[0] && vc[1] === chorusSeed[1] && versePool.length > 1) continue;
+            var evV = evaluateCandidateForSection(vc, {
+              genreCode29: code29,
+              barLen: barLen,
+              pocketMask8: basePocket8,
+              gravityCode16: grav16,
+              melodyContourBias: cfg.melodyContourBias,
+              secRole: "verse",
+              melodyFirst: false
+            });
+            var hd = popcount8((evV.gateMask8 ^ chorusGate8) & 255);
+            var contrastBonus = hd >= cfg.minContrastBits ? (hd * 260) : (-900 * (cfg.minContrastBits - hd));
+            var dnaBonus = (isChorusFirst && (vc[0] + "," + vc[1]) === dnaSeedKey) ? 620 : 0;
+            var vTotal = evV.totalBps + contrastBonus + dnaBonus;
+            if (vTotal > bestVerseScore) {
+              bestVerseScore = vTotal;
+              bestVerseSeed = [vc[0], vc[1]];
+              bestVerseContrast = hd;
+            }
+          }
+
+          if (cfg.lockVerse && Array.isArray(o.lockedVerseSeed) && o.lockedVerseSeed.length >= 2) {
+            bestVerseSeed = sanitizeCandidatePair(o.lockedVerseSeed[0], o.lockedVerseSeed[1]);
+          }
+
+          // 3. Pick Rising-Centroid Pre-Chorus & Contrast Bridge Seeds from the Candidate Pool
+          var bestPreSeed = bestVerseSeed;
+          var bestPreScore = -999999;
+          for (var pi = 0; pi < pool.length; pi++) {
+            var pc = pool[pi];
+            if ((pc[0] === chorusSeed[0] && pc[1] === chorusSeed[1]) || (pc[0] === bestVerseSeed[0] && pc[1] === bestVerseSeed[1])) continue;
+            var evP = evaluateCandidateForSection(pc, {
+              genreCode29: code29,
+              barLen: barLen,
+              pocketMask8: basePocket8,
+              gravityCode16: grav16,
+              melodyContourBias: cfg.melodyContourBias,
+              secRole: "prechorus",
+              melodyFirst: isMelodyFirst
+            });
+            if (evP.totalBps > bestPreScore) {
+              bestPreScore = evP.totalBps;
+              bestPreSeed = [pc[0], pc[1]];
+            }
+          }
+
+          var rawBridge = z2Ops.mul(chorusSeed, [1, 1]);
+          var bridgeSeed = sanitizeCandidatePair(rawBridge[0], rawBridge[1]);
+
+          // 4. Melody-First Mode: Counter-Harmonize CX1 Chords & Shape Call-and-Response Band Pocket Around the Winning Hook!
+          var melodyHarmony = null;
+          var outPocket8 = basePocket8;
+          if (isMelodyFirst) {
+            melodyHarmony = harmonizeMelodyToRoman4(chorusAnchors4, genreCfg.scaleMask18, seedU32 ^ (selTakeIdx * 2654435769));
+            outPocket8 = buildCallResponsePocket8(chorusGate8, basePocket8);
+          }
+
+          var summaryTxt =
+            cfg.takeLabel + "/" + pool.length +
+            " • Hook (" + chorusSeed[0] + "," + chorusSeed[1] + ") " + winningChorusObj.scoreBps + " bps" +
+            " • Verse (" + bestVerseSeed[0] + "," + bestVerseSeed[1] + ") HD=" + bestVerseContrast +
+            (melodyHarmony ? (" • Chords [" + melodyHarmony.chorusSummary + "]") : "");
+
+          return {
+            active: true,
+            code: cfg.code,
+            wx1Hex: packPatchHex(cfg.code),
+            modeName: cfg.modeName,
+            modeLabel: cfg.modeLabel,
+            poolSize: pool.length,
+            activeTakeIdx: selTakeIdx,
+            takeLabel: TAKE_LABELS_4[selTakeIdx],
+            takes: takes,
+            chorusSeed: chorusSeed,
+            verseSeed: bestVerseSeed,
+            prechorusSeed: bestPreSeed,
+            bridgeSeed: bridgeSeed,
+            contrastBits: bestVerseContrast,
+            pocketMask8: outPocket8,
+            melodyProgCode16: melodyHarmony ? melodyHarmony.chorusProgCode16 : -1,
+            melodyProgIndices4: melodyHarmony ? melodyHarmony.chorusIndices4 : null,
+            melodyProgSummary: melodyHarmony ? melodyHarmony.chorusSummary : "",
+            verseProgCode16: melodyHarmony ? melodyHarmony.verseProgCode16 : -1,
+            verseProgIndices4: melodyHarmony ? melodyHarmony.verseIndices4 : null,
+            verseProgSummary: melodyHarmony ? melodyHarmony.verseSummary : "",
+            summary: summaryTxt
+          };
+        }
+
+        return {
+          encode: encodeWx12,
+          decode: decodeWx12,
+          ops: {
+            WX_BASE: WX_BASE,
+            WX_SPAN: WX_SPAN,
+            WRITERS_PRESETS_6: WRITERS_PRESETS_6,
+            getPresetById: getPresetById,
+            encodeWx12: encodeWx12,
+            decodeWx12: decodeWx12,
+            packPatchHex: packPatchHex,
+            unpackAndHealPatchHex: unpackAndHealPatchHex,
+            harmonizeMelodyToRoman4: harmonizeMelodyToRoman4,
+            buildCallResponsePocket8: buildCallResponsePocket8,
+            runWritersRoomTournament: runWritersRoomTournament
+          },
+          verify: function () {
+            // Gate 1: Exhaustive 4,096-state bijection + CLASS-17 .code echo
+            for (var c = WX_BASE; c < WX_BASE + WX_SPAN; c++) {
+              var dec = decodeWx12(c);
+              if (dec.code !== c || encodeWx12(dec) !== c) return false;
+            }
+            // Gate 2: Exhaustive 32/32 single-bit Chiral16 heal on WX1 patch hex
+            var sampleCode = encodeWx12(WRITERS_PRESETS_6[0].spec);
+            var hex0 = packPatchHex(sampleCode);
+            var raw4 = new Uint8Array(4);
+            for (var bi = 0; bi < 4; bi++) raw4[bi] = parseInt(hex0.slice(3 + bi * 2, 5 + bi * 2), 16) & 255;
+            for (var bit = 0; bit < 32; bit++) {
+              var fl = Uint8Array.from(raw4);
+              fl[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+              var flHex = "WX1" + toHexByte(fl[0]) + toHexByte(fl[1]) + toHexByte(fl[2]) + toHexByte(fl[3]);
+              var healed = unpackAndHealPatchHex(flHex);
+              if (healed.alreadyValid || healed.code !== sampleCode || healed.hex !== hex0) return false;
+            }
+            // Gate 3: Melody-First tournament selects distinct Chorus vs Verse seeds, >= 3 takes, and counter-harmonized CX1 chords
+            var gCode = genreOps.encodeCartridge29(genreOps.GENRE_LIBRARY_9[0]);
+            var trnA = runWritersRoomTournament({
+              seedU32: 2654435769,
+              writersRoomCode12: sampleCode,
+              genreCode29: gCode,
+              barLen: 8,
+              baseRiffSeed: [7, 5],
+              pocketMask8: 181
+            });
+            if (!trnA.active || trnA.takes.length < 3 || trnA.melodyProgCode16 < 0 || trnA.verseProgCode16 < 0) return false;
+            if (trnA.chorusSeed[0] === trnA.verseSeed[0] && trnA.chorusSeed[1] === trnA.verseSeed[1]) return false;
+            // Switching to Take B must select the #2 finalist seed
+            var codeTakeB = encodeWx12({ writingMode: 3, poolSizeIdx: 2, activeTakeIdx: 1, contrastStrictness: 2, melodyContourBias: 0, lockMask2: 0 });
+            var trnB = runWritersRoomTournament({
+              seedU32: 2654435769,
+              writersRoomCode12: codeTakeB,
+              genreCode29: gCode,
+              barLen: 8,
+              baseRiffSeed: [7, 5],
+              pocketMask8: 181
+            });
+            if (trnB.chorusSeed[0] !== trnA.takes[1].seed[0] || trnB.chorusSeed[1] !== trnA.takes[1].seed[1]) return false;
+            // Gate 4: Weyl stepFwd generative divergence & lockChorus pin preservation
+            var sNext = prngPort.stepFwd(2654435769);
+            var codeLockHook = encodeWx12({ writingMode: 3, poolSizeIdx: 2, activeTakeIdx: 0, contrastStrictness: 2, melodyContourBias: 0, lockMask2: 1 });
+            var trnLocked = runWritersRoomTournament({
+              seedU32: sNext,
+              writersRoomCode12: codeLockHook,
+              genreCode29: gCode,
+              barLen: 8,
+              lockedChorusSeed: trnA.chorusSeed
+            });
+            return Boolean(
+              trnLocked.chorusSeed[0] === trnA.chorusSeed[0] &&
+              trnLocked.chorusSeed[1] === trnA.chorusSeed[1] &&
+              CEIL_SQ53 === 94906265
+            );
+          }
+        };
+      }
+    }, install_music_writers_room);
+  }
+
+  install_music_writers_room._dqfInstallId = "install_music_writers_room";
+  if (root && root.DQF && typeof root.DQF.defineBrick === "function") {
+    install_music_writers_room(root.DQF);
+  }
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { install_music_writers_room: install_music_writers_room };
+  }
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
