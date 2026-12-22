@@ -156,6 +156,7 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "require('./src/music_arrangement.js');"
         "require('./src/music_generators.js');"
         "require('./src/music_interest.js');"
+        "require('./src/music_band_field.js');"
         "require('./src/music_lattice.js');"
         "require('./src/ui_page_layout.js');"
         "const B = globalThis.DQF.bricks;"
@@ -183,14 +184,14 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "  voicingMode: g.voicingMode, ampProfile: g.ampProfile, drumGroove: g.drumGroove,"
         "  code29Hex: '0x' + (G.encodeCartridge29(g) >>> 0).toString(16).toUpperCase()"
         "}));"
-        "const dx1 = Dist.DIST_PRESETS_8.map((p) => ({ id: p.id, hex: Dist.packPatchHex(p) }));"
+        "const dx1 = Dist.DISTORTION_PRESETS_6.map((p) => ({ id: p.id, hex: Dist.packPatchHex(p) }));"
         "const fx1 = Fx.FX_PRESETS_6.map((p) => ({ id: p.id, hex: Fx.packPatchHex(p) }));"
         "const cy1 = Cym.CYMBAL_PRESETS_6.map((p) => ({ id: p.id, hex: Cym.packPatchHex(p) }));"
         "const gx1 = Grav.GRAVITY_PRESETS_8.map((p) => ({ id: p.id, hex: Grav.packPatchHex(p.spec) }));"
         "const px1 = Prod.PRODUCER_PRESETS_6.map((p) => ({ id: p.id, hex: Prod.packPatchHex(p.spec) }));"
-        "const ax1 = Object.values(Arr.ARRANGER_PRESETS_6).map((p) => ({ id: p.id, hex: Arr.packPatchHex(p) }));"
+        "const ax1 = Object.entries(Arr.ARRANGER_PRESETS_6).map(([k, p]) => ({ id: p.id || k, hex: Arr.packPatchHex(p.spec || p) }));"
         "const bx1 = Bx.BASELINE_PRESETS_6.map((p) => ({ id: p.id, hex: Bx.packPatchHex(p.spec) }));"
-        "const forms = Song.SONG_FORMS_8.map((f) => ({ id: f.id, label: f.label }));"
+        "const forms = Song.SONG_FORMS_8.map((f) => ({ id: f.id, label: f.shortTitle || f.title || f.id }));"
         "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, ax1, bx1, forms }));"
     )
     proc = subprocess.run(
@@ -201,12 +202,11 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         check=False,
     )
     if proc.returncode != 0:
-        return {}
-    try:
-        parsed = json.loads(proc.stdout)
-        return parsed if isinstance(parsed, dict) else {}
-    except Exception:
-        return {}
+        raise RuntimeError(f"query_live_l02_music_cheatsheet failed: {proc.stderr.strip()}")
+    parsed = json.loads(proc.stdout)
+    if not isinstance(parsed, dict) or not parsed.get("genres") or not parsed.get("dx1") or not parsed.get("ax1") or not parsed.get("forms"):
+        raise RuntimeError("query_live_l02_music_cheatsheet returned empty preset tables for 05A digest")
+    return parsed
 
 
 def build_music_lab_digest_md(cheat: Dict[str, Any]) -> str:
@@ -276,9 +276,9 @@ def build_music_lab_digest_md(cheat: Dict[str, Any]) -> str:
     lines.extend(
         [
             "",
-            "## 6. Pre-Verified `Chiral16` Self-Healing Cartridge Hex Codes (`DX1 / FX1 / CY1 / GX1 / PX1 / AX1`) & 8 Whole-Bar Song Forms (`SDK-02`)",
+            "## 6. Pre-Verified `Chiral16` Self-Healing Cartridge Hex Codes (`DX1 / FX1 / CY1 / GX1 / PX1 / AX1 / BX1`) & 14 Whole-Bar Song Forms (`SDK-02`)",
             "",
-            "- **`SONG_FORMS_8` IDs:** " + (", ".join(f"`{f['id']}`" for f in cheat.get("forms", [])) or "—"),
+            "- **`SONG_FORMS_14` IDs:** " + (", ".join(f"`{f['id']}` ({f['label']})" for f in cheat.get("forms", [])) or "—"),
             "- **`DX1` Distortion Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("dx1", [])) or "—"),
             "- **`FX1` FX Rack Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("fx1", [])) or "—"),
             "- **`CY1` B20 Cymbal Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("cy1", [])) or "—"),

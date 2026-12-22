@@ -658,6 +658,7 @@
             throw new RangeError("dqf.distortion_cartridge: invalid 13-bit descriptor " + w);
           }
           return {
+            code: w,
             topology: w & 7,
             driveIdx: (w >>> 3) & 7,
             midFocus: (w >>> 6) & 3,
@@ -1073,6 +1074,7 @@
             throw new RangeError("dqf.fx_rack: invalid descriptor " + w);
           }
           return {
+            code: w,
             chorusMode: w & 3,
             delaySubdiv: (w >>> 2) & 7,
             delayMix: (w >>> 5) & 3,
@@ -1998,6 +2000,7 @@
             throw new RangeError("dqf.cymbal_cartridge: invalid 12-bit CY1 code " + code + " (expected 12288..16383).");
           }
           return {
+            code: w,
             alloyDiameter: w & 7,
             bloomSwell: (w >>> 3) & 3,
             decayIdx: (w >>> 5) & 3,
@@ -2578,7 +2581,10 @@
             }
 
             var rollRes = renderCymbalRollInt24(CYMBAL_PRESETS_6[0], 8200, 960);
+            var rollAlt = renderCymbalRollInt24(CYMBAL_PRESETS_6[3], 8200, 960);
+            if (decodeCymbal12(12969).code !== 12969) return false;
             if (rollRes.pcmL[0] !== 0 || rollRes.pcmR[0] !== 0 || rollRes.peak <= 1200000 || rollRes.peak >= INT24_MAX) return false;
+            if (rollRes.pcmL[4096] === rollAlt.pcmL[4096] && rollRes.pcmR[4096] === rollAlt.pcmR[4096]) return false;
             var rollEarly = 0, rollCrest = 0, rollStereoDiff = 0;
             for (var ri = 960; ri < 5760; ri++) rollEarly += Math.abs(rollRes.pcmL[ri]);
             for (var rc = 22000; rc < 26800 && rc < rollRes.pcmL.length; rc++) {
@@ -4831,6 +4837,7 @@
             throw new RangeError("dqf.gravity_cartridge.decode: expected 0..65535, got " + codeIn);
           }
           return {
+            code: w,
             wellA: w & 7,
             pullA: (w >>> 3) & 3,
             wellB: (w >>> 5) & 7,
@@ -5364,6 +5371,7 @@
         function decodeCartridge29(codeIn) {
           var w = Math.max(1, Math.trunc(codeIn || 36001));
           return {
+            code: w,
             scaleMask18: (w & 262143) | 1,
             voicingMode: (w >>> 18) & 7,
             ampProfile: (w >>> 21) & 7,
@@ -5640,7 +5648,7 @@
             var leadGate = buildOrbitGateMaskForBar(effSeed, activeP, barLen, isRevPsi);
             var twinSeed = (grooveMode === "iso_lrad_counter") ? findIsoLradTwinSeed(effSeed) : [effSeed[0], effSeed[1]];
             var rhyGate = (grooveMode === "iso_lrad_counter")
-              ? buildOrbitGateMaskForBar(twinSeed, barLen, !isRevPsi)
+              ? buildOrbitGateMaskForBar(twinSeed, barLen, barLen, !isRevPsi)
               : leadGate;
             var hasSusWellL02 = Boolean(
               gravField && (
@@ -5944,7 +5952,10 @@
             var bar4 = buildRiffBarNotes([7, 5], gCode0, 3, "chorus2", 181, [1, 1]);
             // Verify L02 L_rad Contraction & Iso-L_rad Dual-Preimage Counter-Groove conservation & twin preimage parity
             var twin24 = findIsoLradTwinSeed([24, 17]);
+            var fwdGateChk = buildOrbitGateMaskForBar(twin24, 8, 8, false);
+            var revGateChk = buildOrbitGateMaskForBar(twin24, 8, 8, true);
             var l02Bar = buildRiffBarNotes([24, 17], gCode0, 0, "verse1", 181, [4, 3], 8, 0, null, "iso_lrad_counter");
+            if (l02Bar.l02AccentMask !== revGateChk.accentMask16 || !revGateChk.steps[0].isDatumZero || fwdGateChk.steps[0].isDatumZero) return false;
             var l02Rev = buildRiffBarNotes([24, 17], gCode0, 1, "verse1", 181, [4, 3], 8, 0, null, "l02_hybrid");
             if (!l02Bar.notes.length || !l02Rev.notes.length || l02Bar.l02AccentMask <= 0 || !Array.isArray(twin24)) return false;
             for (var li = 0; li < l02Bar.notes.length; li++) {
@@ -6860,6 +6871,7 @@
           }
           var v = w & 4095;
           return {
+            code: w,
             passCount: v & 3,
             drumBassGravity: (v >>> 2) & 3,
             rhythmGravity: (v >>> 4) & 3,

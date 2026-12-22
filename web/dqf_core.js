@@ -891,7 +891,7 @@
     module.exports = { install_siso_bus: install_siso_bus, createDQF: createDQF };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/host_bridge.js (17488 B) */
+/* @dqf-brick src/host_bridge.js (17890 B) */
 (function initDqfHostBridgeModule(root) {
 "use strict";
 function install_host_bridge(DQF) {
@@ -1310,12 +1310,30 @@ var sr = Math.max(8000, Math.trunc(sampleRateIn || DEFAULT_SR));
 var rArr = (rightSamples && rightSamples.length === leftSamples.length) ? rightSamples : leftSamples;
 var canCache = leftSamples.length <= 96000;
 var cacheKey = canCache ? fingerprintPcmInt24(leftSamples, rArr, sr) : "";
+var handle = {
+ok: true,
+stopped: false,
+src: null,
+stop: function () {
+handle.stopped = true;
+if (handle.src) {
+var sNode = handle.src;
+handle.src = null;
+var sIdx = activePcmSources.indexOf(sNode);
+if (sIdx >= 0) activePcmSources.splice(sIdx, 1);
+try { sNode.stop(); } catch (_) {}
+}
+}
+};
 function startDecodedBuffer(audioBuf) {
+if (handle.stopped) return;
 var src = sharedAudioCtx.createBufferSource();
 src.buffer = audioBuf;
 src.connect(sharedAudioCtx.destination);
+handle.src = src;
 activePcmSources.push(src);
 src.onended = function () {
+if (handle.src === src) handle.src = null;
 var idx = activePcmSources.indexOf(src);
 if (idx >= 0) activePcmSources.splice(idx, 1);
 };
@@ -1324,7 +1342,7 @@ if (typeof optOnStartFn === "function") optOnStartFn(Date.now());
 }
 if (canCache && pcmAudioBufCache[cacheKey]) {
 startDecodedBuffer(pcmAudioBufCache[cacheKey]);
-return true;
+return handle;
 }
 var myGen = pcmGeneration;
 var packed = encodeWav24StereoBytes(leftSamples, rArr, sr);
@@ -1337,10 +1355,10 @@ delete pcmAudioBufCache[evicted];
 pcmAudioBufKeys.push(cacheKey);
 pcmAudioBufCache[cacheKey] = decoded;
 }
-if (myGen !== pcmGeneration) return;
+if (myGen !== pcmGeneration || handle.stopped) return;
 startDecodedBuffer(decoded);
 });
-return true;
+return handle;
 }
 var pcmBrick = DQF.defineBrick({
 id: "host.pcm_int24",
@@ -17799,7 +17817,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_band_field: install_music_band_field };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_lattice.js (431338 B) */
+/* @dqf-brick src/music_lattice.js (431897 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -18374,6 +18392,7 @@ if (w < 4096 || w >= 8192 || (w & 7) > 5) {
 throw new RangeError("dqf.distortion_cartridge: invalid 13-bit descriptor " + w);
 }
 return {
+code: w,
 topology: w & 7,
 driveIdx: (w >>> 3) & 7,
 midFocus: (w >>> 6) & 3,
@@ -18757,6 +18776,7 @@ if (w < 8192 || w >= 10240) {
 throw new RangeError("dqf.fx_rack: invalid descriptor " + w);
 }
 return {
+code: w,
 chorusMode: w & 3,
 delaySubdiv: (w >>> 2) & 7,
 delayMix: (w >>> 5) & 3,
@@ -19626,6 +19646,7 @@ if (w < 12288 || w >= 16384) {
 throw new RangeError("dqf.cymbal_cartridge: invalid 12-bit CY1 code " + code + " (expected 12288..16383).");
 }
 return {
+code: w,
 alloyDiameter: w & 7,
 bloomSwell: (w >>> 3) & 3,
 decayIdx: (w >>> 5) & 3,
@@ -20145,7 +20166,10 @@ var healed = unpackAndHealPatchHex(bad);
 if (healed.healedBit !== bit || healed.hex !== cyHex) return false;
 }
 var rollRes = renderCymbalRollInt24(CYMBAL_PRESETS_6[0], 8200, 960);
+var rollAlt = renderCymbalRollInt24(CYMBAL_PRESETS_6[3], 8200, 960);
+if (decodeCymbal12(12969).code !== 12969) return false;
 if (rollRes.pcmL[0] !== 0 || rollRes.pcmR[0] !== 0 || rollRes.peak <= 1200000 || rollRes.peak >= INT24_MAX) return false;
+if (rollRes.pcmL[4096] === rollAlt.pcmL[4096] && rollRes.pcmR[4096] === rollAlt.pcmR[4096]) return false;
 var rollEarly = 0, rollCrest = 0, rollStereoDiff = 0;
 for (var ri = 960; ri < 5760; ri++) rollEarly += Math.abs(rollRes.pcmL[ri]);
 for (var rc = 22000; rc < 26800 && rc < rollRes.pcmL.length; rc++) {
@@ -22251,6 +22275,7 @@ if (w < 0 || w > 65535) {
 throw new RangeError("dqf.gravity_cartridge.decode: expected 0..65535, got " + codeIn);
 }
 return {
+code: w,
 wellA: w & 7,
 pullA: (w >>> 3) & 3,
 wellB: (w >>> 5) & 7,
@@ -22742,6 +22767,7 @@ return cleanZero((mask18 | (vMode << 18) | (aProf << 21) | (dGrv << 24) | (flair
 function decodeCartridge29(codeIn) {
 var w = Math.max(1, Math.trunc(codeIn || 36001));
 return {
+code: w,
 scaleMask18: (w & 262143) | 1,
 voicingMode: (w >>> 18) & 7,
 ampProfile: (w >>> 21) & 7,
@@ -22993,7 +23019,7 @@ var activeP = (isRevPsi && barLen >= 7 && !isFillBar) ? (barLen - 1) : barLen;
 var leadGate = buildOrbitGateMaskForBar(effSeed, activeP, barLen, isRevPsi);
 var twinSeed = (grooveMode === "iso_lrad_counter") ? findIsoLradTwinSeed(effSeed) : [effSeed[0], effSeed[1]];
 var rhyGate = (grooveMode === "iso_lrad_counter")
-? buildOrbitGateMaskForBar(twinSeed, barLen, !isRevPsi)
+? buildOrbitGateMaskForBar(twinSeed, barLen, barLen, !isRevPsi)
 : leadGate;
 var hasSusWellL02 = Boolean(
 gravField && (
@@ -23282,7 +23308,10 @@ if (!uniqRats[rk]) { uniqRats[rk] = 1; uniqCnt++; }
 if (uniqCnt < 4) return false;
 var bar4 = buildRiffBarNotes([7, 5], gCode0, 3, "chorus2", 181, [1, 1]);
 var twin24 = findIsoLradTwinSeed([24, 17]);
+var fwdGateChk = buildOrbitGateMaskForBar(twin24, 8, 8, false);
+var revGateChk = buildOrbitGateMaskForBar(twin24, 8, 8, true);
 var l02Bar = buildRiffBarNotes([24, 17], gCode0, 0, "verse1", 181, [4, 3], 8, 0, null, "iso_lrad_counter");
+if (l02Bar.l02AccentMask !== revGateChk.accentMask16 || !revGateChk.steps[0].isDatumZero || fwdGateChk.steps[0].isDatumZero) return false;
 var l02Rev = buildRiffBarNotes([24, 17], gCode0, 1, "verse1", 181, [4, 3], 8, 0, null, "l02_hybrid");
 if (!l02Bar.notes.length || !l02Rev.notes.length || l02Bar.l02AccentMask <= 0 || !Array.isArray(twin24)) return false;
 for (var li = 0; li < l02Bar.notes.length; li++) {
@@ -24145,6 +24174,7 @@ throw new RangeError("dqf.song_producer.decode: expected 16384..20479, got " + c
 }
 var v = w & 4095;
 return {
+code: w,
 passCount: v & 3,
 drumBassGravity: (v >>> 2) & 3,
 rhythmGravity: (v >>> 4) & 3,

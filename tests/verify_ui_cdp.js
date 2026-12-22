@@ -692,6 +692,18 @@ async function verifySinglePage(cdp, htmlPath) {
         "if (cyInp && cyOrig.length === 11) { const cFlip = (parseInt(cyOrig.slice(3, 5), 16) ^ 2).toString(16).toUpperCase().padStart(2, '0'); cyInp.value = 'CY1' + cFlip + cyOrig.slice(5); document.getElementById('btnLoadCymbalPatch').click(); }" +
         "const cyHealedOk = Boolean(cymBrickOk && cyInp && cyOrig.indexOf('CY1') === 0 && cyInp.value === cyOrig && (document.getElementById('glbVoiceLabel').textContent || '').indexOf('B20 Crash CY1') >= 0);" +
         "const beatCells = document.querySelectorAll('#beatKitMatrix button.beat-cell').length;" +
+        "const tabLat4 = document.querySelector('button.tab-btn[data-tab=\"lattice\"]');" +
+        "if (tabLat4) tabLat4.click();" +
+        "document.getElementById('inpLatA').value = '1'; document.getElementById('inpLatB').value = '70000000';" +
+        "document.getElementById('btnLatAudition').click();" +
+        "const survivedB70M = document.getElementById('inpLatB').value === '70000000' && app.state.latPair[1] !== 70000000;" +
+        "document.getElementById('inpLatA').value = '70000000'; document.getElementById('inpLatB').value = '40000000';" +
+        "document.getElementById('btnLatAudition').click();" +
+        "document.getElementById('btnLatMulPell').click();" +
+        "const survivedMul70M = app.state.latPair[0] === 70000000;" +
+        "document.getElementById('chkSongPedalDrone').checked = true; document.getElementById('chkLockKitToSong').checked = true;" +
+        "document.getElementById('btnResetMusicDatum').click();" +
+        "const axDatumOk = survivedB70M && survivedMul70M && (document.getElementById('arrCodeBadge').textContent || '') === 'AX1528028C0' && !document.getElementById('chkSongPedalDrone').checked && !document.getElementById('chkLockKitToSong').checked && document.getElementById('chkSongLrad').checked;" +
         "const themeBtn = document.getElementById('btnToggleThemeQuick');" +
         "const wasPaper = document.body.classList.contains('theme-paper');" +
         "if (themeBtn) themeBtn.click();" +
@@ -704,7 +716,7 @@ async function verifySinglePage(cdp, htmlPath) {
               "beforeRat.indexOf('3 : 2') >= 0 && afterRat.indexOf('4 : 3 (U)') >= 0 && " +
               "faultBadge.indexOf('FAULT') >= 0 && healBadge.indexOf('VALID') >= 0 && " +
               "z12NoAlpha && diceOk && beatCells === 64 && progPillCount >= 2 && progSummaryOk && songBadge.indexOf('Synthesized in') >= 0 && songZ12Ok && " +
-              "radarChipCnt >= 2 && d7FaultTxt.indexOf('FAULT') >= 0 && d7CleanTxt.indexOf('CLEAN') >= 0 && midiOk && genreBrickOk && dspBrickOk && hasSvtOpt && themeToggled," +
+              "radarChipCnt >= 2 && d7FaultTxt.indexOf('FAULT') >= 0 && d7CleanTxt.indexOf('CLEAN') >= 0 && midiOk && genreBrickOk && dspBrickOk && hasSvtOpt && axDatumOk && themeToggled," +
           "reason: 'keys=' + tonicOptCnt + ',cards=' + songCardCnt + ',dist=' + distBrickOk + '/' + dxHealedOk + ',fx=' + fxBrickOk + '/' + fxHealedOk + ',gx=' + gxHealedOk + ',cy=' + cyHealedOk + ',canon=' + canonOk + ',tile=' + tileOk + ',sDice=' + songDiceOk + ',pLock=' + progLockOk + ',5m=' + long5mOk + '(' + stats5m + '/rows=' + domRows5m + '),form=' + formSelOk + ',fresh=' + freshPlayOk + ',rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',dice=' + diceOk + ',beat=' + beatCells + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok + ',radar=' + radarChipCnt + ',d7=' + d7FaultTxt + '->' + d7CleanTxt + ',midi=' + midiOk + ',genre=' + genreBrickOk + ',dsp=' + dspBrickOk + ',svt=' + hasSvtOpt + ',theme=' + themeToggled" +
         "};" +
       "})()"

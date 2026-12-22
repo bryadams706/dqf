@@ -1038,6 +1038,28 @@ function runGate3And4HeadlessFuzz() {
       }
     }
   }
+  // CLASS-17 Guard: All 8 Cartridge Decoders preserve integer .code & 4-arg Iso-L_rad Psi_d reversal is active
+  const ArrOps = DFull.bricks["dqf.guitar_arranger"].ops;
+  const BxOps = DFull.bricks["dqf.gravity_baseline"].ops;
+  const ProdOps = DFull.bricks["dqf.song_producer"].ops;
+  const GravOps = DFull.bricks["dqf.gravity_cartridge"].ops;
+  if (
+    Dist.decodeDist13(7082).code !== 7082 ||
+    FxOps.decodeFx12(9013).code !== 9013 ||
+    Cym.decodeCymbal12(12969).code !== 12969 ||
+    G.decodeCartridge29(gCode).code !== gCode ||
+    ArrOps.decodeAx12(21120).code !== 21120 ||
+    BxOps.decodeBx12(28592).code !== 28592 ||
+    ProdOps.decodeProducer12(17410).code !== 17410 ||
+    GravOps.decodeGravity16(3890).code !== 3890
+  ) {
+    failGate(4, "CLASS-17 regression: cartridge decode*() missing integer .code echo");
+  }
+  const isoFwd = G.buildOrbitGateMaskForBar([24, 17], 8, 8, false);
+  const isoRev = G.buildOrbitGateMaskForBar([24, 17], 8, 8, true);
+  if (isoFwd.steps[0].isDatumZero || !isoRev.steps[0].isDatumZero) {
+    failGate(4, "CLASS-17 regression: 4-arg buildOrbitGateMaskForBar Psi_d reversal broken");
+  }
   const blCode = G.encodeCartridge29(G.getGenreById("chicago_blues"));
   const blPlan = S.compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], songForm: "blues_12bar", genreCode29: blCode, durationSec: 60, bpmOverride: 112 });
   let saw96 = false;

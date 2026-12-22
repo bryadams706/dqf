@@ -554,6 +554,31 @@ def audit_html_source(
 
     if check_css_dom:
         markup_only = HTML_SCRIPT_OR_STYLE_RE.sub(_blank_preserving_newlines, html)
+        # Check per-cartridge <template> scopes and outer document scope for duplicate data-pin numbers
+        tpl_re = re.compile(r"<template\b[^>]*>[\s\S]*?</template>", re.IGNORECASE)
+        pin_attr_re = re.compile(r'\bdata-pin\s*=\s*["\x27](\d+)["\x27]')
+        pin_scopes = [(tm.start(), tm.group(0)) for tm in tpl_re.finditer(markup_only)]
+        outer_markup = tpl_re.sub(_blank_preserving_newlines, markup_only)
+        pin_scopes.append((0, outer_markup))
+        for scope_offset, scope_txt in pin_scopes:
+            seen_pins = {}
+            for pm in pin_attr_re.finditer(scope_txt):
+                p_num = int(pm.group(1))
+                abs_pos = scope_offset + pm.start()
+                ln_no = markup_only.count("\n", 0, abs_pos) + 1
+                if p_num in seen_pins:
+                    exc = raw_lines[ln_no - 1].strip() if ln_no - 1 < len(raw_lines) else pm.group(0)
+                    violations.append(
+                        AuditViolation(
+                            filepath=filepath,
+                            line_no=ln_no,
+                            rule_id="NO_DUPLICATE_DATA_PIN",
+                            token=f'data-pin="{pm.group(1)}" (collides with line {seen_pins[p_num]})',
+                            line_excerpt=exc[:120],
+                        )
+                    )
+                else:
+                    seen_pins[p_num] = ln_no
         joined_scripts = "\n".join(all_script_bodies)
         has_inline_scripts = bool(all_script_bodies)
         for bm in HTML_BUTTON_TAG_RE.finditer(markup_only):
@@ -597,6 +622,19 @@ def audit_file(
     text = path.read_text(encoding="utf-8")
     suffix = path.suffix.lower()
     label = str(path)
+    for moj_tok in ("\u00f0\u00b2", "\u00f0\u0178", "\ufffd"):
+        if moj_tok in text:
+            m_pos = text.find(moj_tok)
+            m_ln = text.count("\n", 0, m_pos) + 1
+            return [
+                AuditViolation(
+                    filepath=label,
+                    line_no=m_ln,
+                    rule_id="NO_UTF8_MOJIBAKE",
+                    token=moj_tok,
+                    line_excerpt=text.splitlines()[m_ln - 1].strip()[:120],
+                )
+            ]
     trunc_marker = "... [" + "truncated for diff preview" + "]"
     if trunc_marker in text:
         t_pos = text.find(trunc_marker)

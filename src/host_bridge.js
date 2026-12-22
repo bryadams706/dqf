@@ -458,12 +458,31 @@
       var canCache = leftSamples.length <= 96000;
       var cacheKey = canCache ? fingerprintPcmInt24(leftSamples, rArr, sr) : "";
 
+      var handle = {
+        ok: true,
+        stopped: false,
+        src: null,
+        stop: function () {
+          handle.stopped = true;
+          if (handle.src) {
+            var sNode = handle.src;
+            handle.src = null;
+            var sIdx = activePcmSources.indexOf(sNode);
+            if (sIdx >= 0) activePcmSources.splice(sIdx, 1);
+            try { sNode.stop(); } catch (_) {}
+          }
+        }
+      };
+
       function startDecodedBuffer(audioBuf) {
+        if (handle.stopped) return;
         var src = sharedAudioCtx.createBufferSource();
         src.buffer = audioBuf;
         src.connect(sharedAudioCtx.destination);
+        handle.src = src;
         activePcmSources.push(src);
         src.onended = function () {
+          if (handle.src === src) handle.src = null;
           var idx = activePcmSources.indexOf(src);
           if (idx >= 0) activePcmSources.splice(idx, 1);
         };
@@ -473,7 +492,7 @@
 
       if (canCache && pcmAudioBufCache[cacheKey]) {
         startDecodedBuffer(pcmAudioBufCache[cacheKey]);
-        return true;
+        return handle;
       }
       var myGen = pcmGeneration;
       var packed = encodeWav24StereoBytes(leftSamples, rArr, sr);
@@ -486,10 +505,10 @@
           pcmAudioBufKeys.push(cacheKey);
           pcmAudioBufCache[cacheKey] = decoded;
         }
-        if (myGen !== pcmGeneration) return;
+        if (myGen !== pcmGeneration || handle.stopped) return;
         startDecodedBuffer(decoded);
       });
-      return true;
+      return handle;
     }
 
     var pcmBrick = DQF.defineBrick({
