@@ -958,7 +958,54 @@ function runGate3And4HeadlessFuzz() {
     }
   }
 
-  // Sweep all 8 explicit SONG_FORMS_8 archetypes across 4/4 (8p), 12/8 (12p), 7/8 (7p) & 12-Bar Blues 96p chorus check
+  // Sweep all 14 explicit SONG_FORMS_14 archetypes across 4/4 (8p), 12/8 (12p), 7/8 (7p) & 12-Bar Blues 96p chorus check
+  if (!S.SONG_FORMS_14 || S.SONG_FORMS_14.length !== 14) {
+    failGate(4, "Expected 14 harvested macro-form archetypes in SONG_FORMS_14");
+  }
+  // Anti-Hardcoding Guard: 12 Weyl steps on grunge_seattle (songForm: auto) must explore >= 3 distinct forms, >= 2 drum pockets & >= 2 harmonic-rhythm modes
+  const seenAutoForms = Object.create(null);
+  const seenDrumVars = Object.create(null);
+  const seenHrSummaries = Object.create(null);
+  let uniqAutoForms = 0;
+  let uniqDrumVars = 0;
+  let uniqHrSummaries = 0;
+  let wSeed = 2654435769;
+  const WeylPort = DFull.bricks["dqf.prng_weyl"];
+  for (let wi = 0; wi < 12; wi++) {
+    wSeed = WeylPort.stepFwd(wSeed);
+    const ap = S.compileOrbitalSongPlan({
+      songIds: ["grunge_seattle_anthem"],
+      genreId: "grunge_seattle",
+      songForm: "auto",
+      genreCode29: gCode,
+      generatorSeedU32: wSeed,
+      durationSec: 60,
+      bpmOverride: 120
+    });
+    if (!seenAutoForms[ap.songForm]) { seenAutoForms[ap.songForm] = 1; uniqAutoForms++; }
+    if (!seenDrumVars[ap.drumPocketVariant]) { seenDrumVars[ap.drumPocketVariant] = 1; uniqDrumVars++; }
+    if (!seenHrSummaries[ap.harmonicRhythmSummary]) { seenHrSummaries[ap.harmonicRhythmSummary] = 1; uniqHrSummaries++; }
+    // Verify split-bar turnaround CLASS-12 synchronization: every riff_note chordStage matches the active chord_pad covering its pulse
+    const padByPulse = Object.create(null);
+    for (let ei = 0; ei < ap.events.length; ei++) {
+      const ev = ap.events[ei];
+      if (ev.kind === "chord_pad" && ev.chordStage) {
+        for (let p = 0; p < ev.durPulses; p++) padByPulse[ev.pulse + p] = ev.chordStage;
+      }
+    }
+    for (let ei = 0; ei < ap.events.length; ei++) {
+      const ev = ap.events[ei];
+      if (ev.kind === "riff_note" && ev.chordStage && padByPulse[ev.pulse]) {
+        const pCh = padByPulse[ev.pulse];
+        if (ev.chordStage.rootNum !== pCh.rootNum || ev.chordStage.rootDen !== pCh.rootDen) {
+          failGate(4, "Split-bar / anticipation chordStage desync at pulse " + ev.pulse + " in form " + ap.songForm);
+        }
+      }
+    }
+  }
+  if (uniqAutoForms < 3 || uniqDrumVars < 2 || uniqHrSummaries < 2) {
+    failGate(4, "Macro-form anti-hardcoding check failed: forms=" + uniqAutoForms + ", drumPockets=" + uniqDrumVars + ", hrModes=" + uniqHrSummaries);
+  }
   const g12 = G.encodeCartridge29({ scaleMask18: 36001, voicingMode: 1, ampProfile: 7, drumGroove: 6, flairLevel: 2 });
   const g7 = G.encodeCartridge29({ scaleMask18: 36001, voicingMode: 1, ampProfile: 6, drumGroove: 3, flairLevel: 2 });
   const formSweeps = [
