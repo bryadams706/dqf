@@ -127,6 +127,7 @@
               bpm: planObj.bpm || 124
             });
             ph.doubleKickHits = percPlan.doubleKickHits;
+            ph.tribalTomHits = percPlan.tribalTomHits || [];
             ph.dualEntryCrash = percPlan.dualEntryCrash;
             ph.chorusSizzleMode = percPlan.chorusSizzleMode;
             ph.extraCymbalHits = percPlan.extraCymbalHits;
@@ -139,7 +140,7 @@
             }
 
             // 2. Continuous Interest Scan & Boredom-Floor Lift (< floorBps or >= 2 identical bars)
-            var hasPercEnergy = (percPlan.doubleKickHits.length > 0 || percPlan.extraCymbalHits.length > 0);
+            var hasPercEnergy = (percPlan.doubleKickHits.length > 0 || percPlan.extraCymbalHits.length > 0 || (percPlan.tribalTomHits && percPlan.tribalTomHits.length > 0));
             var scan = scanBarEngagementBps(ph, pNotes, prevSig, hasPercEnergy);
             if (scan.sig === prevSig && scan.sig !== "empty") repeatStreak++;
             else repeatStreak = 0;

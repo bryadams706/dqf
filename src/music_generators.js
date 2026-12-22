@@ -56,7 +56,7 @@
           "4 - Iron Gallop 16ths (1-e-& Drive)",
           "5 - AMMANN_239 3+3+2 Quasicrystal Twin-Kick",
           "6 - Chorus-Only Arena Twin-Pedal Slam",
-          "7 - Full Double-Bass Triplets + Gallops"
+          "7 - Tribal Tom + Twin-Kick Gladiator"
         ];
 
         var CHORUS_CYMBAL_NAMES_4 = [
@@ -84,7 +84,7 @@
           },
           {
             id: "iron_gallop_thrash",
-            label: "Iron Gallop & Triplets (Full Double-Bass Assault + Arena Splash/China)",
+            label: "Tribal Tom & Twin-Kick Gladiator (2-Head Bessel Toms + 3-Let Kick + Ghost Snare)",
             spec: { doubleKickMode: 7, chorusCymbalEnergy: 2, partFreedomLevel: 2, interestFloorMode: 3, generatorMask3: 7 }
           },
           {
@@ -428,9 +428,29 @@
             }
           }
 
+          // Harvested Tribal 2-Head Tom + Ghost-Snare Breakbeat Pocket (skin-banger / groove-gladiator / percussion-prophet)
+          var tribalTomHits = [];
+          var useTribalPocket = Boolean(bpm <= 220 && ((dkMode === 7 && !isLoud) || (dkMode === 5 && (sec === "verse1" || sec === "bridge" || sec === "breakdown"))));
+          if (useTribalPocket) {
+            var tomCycle = ["tom_lo", "tom_mid", "tom_lo", "tom_hi"];
+            for (var tp = 0; tp < barPulses; tp++) {
+              if (tp === 2 || tp === 6) continue; // Keep Beat 2 & 4 rimshot snare backbeat clear
+              if ((tp & 1) === 1) {
+                tribalTomHits.push({ relPulse: tp, subNumer: 0, subDenom: 1, kind: tomCycle[(barIdx + tp) & 3], velPct: 48 });
+                if (barPulses >= 8 && ((tp + barIdx) & 3) === 1) {
+                  // Syncopated 16th-subdivision ghost-snare chatter (percussion-prophet linear pocket!)
+                  tribalTomHits.push({ relPulse: tp, subNumer: 1, subDenom: 2, kind: "ghost", velPct: 34 });
+                }
+              } else if (tp === 4 && (barIdx & 1) === 1) {
+                tribalTomHits.push({ relPulse: tp, subNumer: 1, subDenom: 2, kind: "tom_mid", velPct: 44 });
+              }
+            }
+          }
+
           return {
             doubleKickMode: dkMode,
             doubleKickHits: doubleKickHits,
+            tribalTomHits: tribalTomHits,
             dualEntryCrash: dualEntryCrash,
             chorusSizzleMode: chorusSizzleMode,
             extraCymbalHits: extraCymbalHits

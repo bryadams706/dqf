@@ -1,0 +1,97 @@
+{
+  "schema": "DQF-HARVEST-V1",
+  "packetId": "HRV-WAV-20261221-STUDIO11",
+  "generatedAt": "2026-12-21T20:52:00-05:00",
+  "timezone": "America/Detroit",
+  "domain": "MUSIC_GENRE_ERA",
+  "rule9Policy": "CANDIDATE_SUGGESTION_VET_BEFORE_MERGE",
+  "sources": [
+    {
+      "id": "SMP-GUITAR-4",
+      "title": "Handoff Reference Guitar Samples (Heavy Riff 135795, Clean Bend 289052, Emotional Clean 456141, Open-Drone Phrase 38142)",
+      "url": "https://drive.google.com/drive/folders/11ykr1Nb2A1zSutD-EjCH5YtmIuEtzn_M",
+      "accessedAt": "2026-12-21"
+    },
+    {
+      "id": "SMP-DRUM-7",
+      "title": "Handoff 24-Bit 48 kHz Reference Drum Suite (ArthurSnare4, Beat-Blaster, Groove-Gladiator, Percussion-Prophet, Snare-Slayer, Skin-Banger, Drum-Detonation-Dynamo)",
+      "url": "https://drive.google.com/drive/folders/11ykr1Nb2A1zSutD-EjCH5YtmIuEtzn_M",
+      "accessedAt": "2026-12-21"
+    }
+  ],
+  "entries": [
+    {
+      "genreId": "harvested_double_track_palm_metal_135795",
+      "displayName": "Double-Tracked Closed-Back 4x12 Palm-Chug & Open Bark (135795)",
+      "tempoBpm": { "min": 108, "nominal": 132, "max": 176, "meterPulses": 8, "swingBps": 5000 },
+      "harmonicProfile": {
+        "tonicHzTenths": [824, 1100, 1468],
+        "preferredMode": "natural_minor_phrygian",
+        "jiScaleRatios": [[1, 1], [16, 15], [6, 5], [4, 3], [3, 2], [8, 5], [9, 5]]
+      },
+      "instrumentationAndTone": {
+        "leadGuitar": {
+          "pickupMode": 0,
+          "waveMode": "wall_fuzz",
+          "distTopology": 3,
+          "driveIdx": 6,
+          "midFocus": 2,
+          "cabBody": 3,
+          "sustainComp": 3,
+          "dx1PatchHex": "DX11F080FCB"
+        },
+        "fxBus": {
+          "fx1PatchHex": "FX12335A8CD",
+          "stereoWidthBps": 1879
+        },
+        "measuredBandProfileBps": { "subBps": 4726, "bodyBps": 3073, "biteBps": 1331, "fizzBps": 868 }
+      }
+    },
+    {
+      "genreId": "harvested_let_ring_open_drone_clean_38142_456141",
+      "displayName": "Neck-Strat Open-Drone Let-Ring Arpeggio + 12th-Fret Bell Harmonics & Oblique Pedal Bend",
+      "tempoBpm": { "min": 76, "nominal": 104, "max": 138, "meterPulses": 8, "swingBps": 5000 },
+      "harmonicProfile": {
+        "tonicHzTenths": [1468, 1648, 1960],
+        "preferredMode": "aeolian_add9_let_ring",
+        "jiScaleRatios": [[1, 1], [9, 8], [6, 5], [4, 3], [3, 2], [8, 5], [9, 5]]
+      },
+      "instrumentationAndTone": {
+        "leadGuitar": {
+          "pickupMode": 1,
+          "waveMode": "chorus",
+          "articulation": "oblique_pedal_bend_and_12th_fret_bell_chime",
+          "dx1PatchHex": "DX11F48470F",
+          "countryBendDx1Hex": "DX11E48743E"
+        },
+        "fxBus": {
+          "fx1PatchHex": "FX123158CAF",
+          "stereoWidthBps": 2356
+        },
+        "measuredBandProfileBps": { "subBps": 3330, "bodyBps": 3668, "biteBps": 2161, "fizzBps": 839 }
+      }
+    },
+    {
+      "genreId": "harvested_24bit_tribal_tom_rimshot_drums",
+      "displayName": "24-Bit 48 kHz Rimshot Stereo-Wire Snare + 2-Head (1,1) Bessel Tribal Toms + Linear Ghost Chatter",
+      "tempoBpm": { "min": 88, "nominal": 122, "max": 190, "meterPulses": 8, "swingBps": 5000 },
+      "harmonicProfile": {
+        "tonicHzTenths": [880, 1170, 1560],
+        "preferredMode": "just_tuned_4_3_bessel_toms",
+        "jiScaleRatios": [[3, 4], [1, 1], [4, 3], [19, 12], [2, 1]]
+      },
+      "instrumentationAndTone": {
+        "drums": {
+          "snareRimHoopHz": 534,
+          "snareStereoWireHaasSamples": 11,
+          "snareTargetFizzBps": 1676,
+          "tomBesselRatio": [19, 12],
+          "tomStereoRoomSamples": 13,
+          "bx1Mode": 7
+        },
+        "measuredSnareBandBps": { "subBps": 3242, "bodyBps": 3215, "biteBps": 1865, "fizzBps": 1676 },
+        "measuredSkinBangerTomBandBps": { "subBps": 6359, "bodyBps": 2544, "biteBps": 789, "fizzBps": 306 }
+      }
+    }
+  ]
+}

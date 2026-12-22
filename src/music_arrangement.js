@@ -385,16 +385,19 @@
             var isGroupAccent = (effMode === 6) ? (p === 0 || p === 3 || p === 6) : ((p & 1) === 0);
             var velQ10 = isDownbeat ? 940 : (isGroupAccent ? 820 : 710);
             var pan = sIdx === 0 ? 0 : ((sIdx & 1) === 1 ? -1 : 1);
+            var isBellChime = Boolean(!isDampedMode && (barIn8 === 3 || barIn8 === 7) && p === durPulses - 1 && sIdx >= 2 && (effMode === 1 || effMode === 2 || effMode === 3 || effMode === 5));
+            var outFreqT = isBellChime ? Math.min(14080, strings4[sIdx] * 2) : strings4[sIdx];
             events.push({
               relPulse: p,
               stringIdx: sIdx,
-              freqTenths: strings4[sIdx],
+              freqTenths: outFreqT,
               holdPulses: holdPulses,
               durMs: durMs,
-              velQ10: velQ10,
-              gainPct: isDownbeat ? 36 : (isGroupAccent ? 31 : 26),
+              velQ10: isBellChime ? 680 : velQ10,
+              gainPct: isBellChime ? 22 : (isDownbeat ? 36 : (isGroupAccent ? 31 : 26)),
               pan: pan,
               damped: isDampedMode,
+              bellHarmonic: isBellChime,
               isUpstroke: (p & 1) === 1
             });
           }
@@ -485,12 +488,13 @@
                   fn.role = "bar2_sus_flare";
                 }
               } else if (effFlare === 2) {
-                // Syncopated 1-5-8 octave double-stop bark on Beat 3.5 / 4
-                fn.ratio = [3, 2];
+                // Polyphonic Oblique Pedal-Bend Double-Stop (lower voice bends 8:9 -> 1:1 while upper 3:2 fifth holds steady!)
+                fn.graceFromRatio = [8, 9];
+                fn.ratio = [1, 1];
                 fn.octaveMul = 2;
                 fn.octMul = 2;
                 fn.palm = false;
-                fn.harmonyRatio = [4, 3];
+                fn.obliquePedalBend = true;
                 fn.accent = true;
                 fn.role = "bar6_doublestop_flare";
               } else {
