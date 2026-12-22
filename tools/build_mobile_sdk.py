@@ -157,6 +157,7 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "require('./src/music_generators.js');"
         "require('./src/music_interest.js');"
         "require('./src/music_lattice.js');"
+        "require('./src/ui_page_layout.js');"
         "const B = globalThis.DQF.bricks;"
         "const Arr = B['dqf.guitar_arranger'].ops;"
         "const Bx = B['dqf.gravity_baseline'].ops;"

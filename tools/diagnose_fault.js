@@ -50,7 +50,8 @@ const KERNEL_LOAD_ORDER = [
   "music_interest.js",
   "music_lattice.js",
   "prime_kernel.js",
-  "ui_studio.js"
+  "ui_studio.js",
+  "ui_page_layout.js"
 ];
 
 function walkFilesByExt(dirPath, ext, outList) {
