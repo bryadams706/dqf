@@ -1028,7 +1028,7 @@
     module.exports = { install_siso_bus: install_siso_bus, createDQF: createDQF };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/host_bridge.js (22452 B) */
+/* @dqf-brick src/host_bridge.js (22489 B) */
 (function initDqfHostBridgeModule(root) {
 "use strict";
 function install_host_bridge(DQF) {
@@ -1176,7 +1176,7 @@ return { key: env.key || key, value: recovered };
 }
 var memUrlHash = "";
 var lastHashWriteMs = 0;
-function writeUrlHash(rigVal, optParamName) {
+function writeUrlHash(rigVal, optParamName, optDryRun) {
 var pName = String(optParamName || "dqf").replace(/[^A-Za-z0-9_-]/g, "") || "dqf";
 var jsonStr = JSON.stringify(rigVal === undefined ? null : rigVal);
 var tag16 = computeHostChiral16(jsonStr);
@@ -1187,12 +1187,14 @@ var isLz = Boolean(lzPort && typeof lzPort.encode === "function");
 var bodyStr = isLz ? ("L:" + lzPort.encode(jsonStr)) : ("J:" + jsonStr);
 var token = tagHex + "|" + bodyStr;
 var nextHash = "#" + pName + "=" + encodeURIComponent(token);
+if (!optDryRun) {
 memUrlHash = nextHash;
 var nowMs = Date.now();
 if (typeof window !== "undefined" && window.history && typeof window.history.replaceState === "function") {
 if (nowMs - lastHashWriteMs >= 80 || lastHashWriteMs === 0) {
 lastHashWriteMs = nowMs;
 try { window.history.replaceState(null, "", nextHash); } catch (_) {}
+}
 }
 }
 return { hash: nextHash, tag16: tag16, lz62: isLz };
@@ -1272,7 +1274,7 @@ tamperCaught = true;
 }
 rawStorageRemove(k);
 var miss = decodeKv(k);
-var hPkt = writeUrlHash({ skin: "music", slots: ["AX1528028C0", "PG170489A4B"] }, "dqf");
+var hPkt = writeUrlHash({ skin: "music", slots: ["AX1528028C0", "PG170489A4B"] }, "dqf", true);
 var hDec = readUrlHash("dqf", hPkt.hash);
 var hashTamperCaught = false;
 try {
@@ -5190,7 +5192,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_nafrho: install_nafrho };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/l02_tape.js (21116 B) */
+/* @dqf-brick src/l02_tape.js (21148 B) */
 (function initDqfL02TapeModule(root) {
 "use strict";
 function install_l02_tape(DQF) {
@@ -5422,6 +5424,7 @@ return {
 a: cur[0],
 b: cur[1],
 pair: cur,
+s38ZoneOk: s38Violations === 0,
 s38Canonical: (s38Violations === 0 && unitOps === 0),
 s38Violations: s38Violations,
 unitOps: unitOps
@@ -6790,7 +6793,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_vec_expr: install_vec_expr };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/pll_stencil.js (11054 B) */
+/* @dqf-brick src/pll_stencil.js (13344 B) */
 (function initDqfPllStencilModule(root) {
 "use strict";
 function install_pll_stencil(DQF) {
@@ -6896,6 +6899,45 @@ return z2Ops.cmpZ2(u, 0, 6 * c, -4 * c) >= 0;
 var d = 6 * c - u;
 return (32 * c * c) >= (d * d);
 }
+function satAtLeastHalfNull(used, cap) {
+var u = Math.trunc(used), c = Math.trunc(cap);
+if (c <= 0) return u >= 0;
+if (u <= 0) return false;
+if (z2Ops && typeof z2Ops.cmpZ2 === "function" && u <= 4503599627370495 && c <= 9007199254740991) {
+return z2Ops.cmpZ2(2 * u, 0, 0, c) >= 0;
+}
+var Z = getZInt();
+if (Z) {
+var uZ = Z.fromNum(u), cZ = Z.fromNum(c);
+return uZ.sqr().shl(1).ge(cZ.sqr());
+}
+if (u > 47453132 || c > 94906265) {
+throw new RangeError("53-bit satAtLeastHalfNull ceiling exceeded — attach zint.uleb128 brick.");
+}
+return (2 * u * u) >= (c * c);
+}
+function evaluateL12Preload(used, cap) {
+var u = Math.trunc(used), c = Math.trunc(cap);
+if (u <= 0) {
+return { band: 0, sym: "\\-$->#0", label: "#@(0,0) [0 bps] ⇒ \\-$->#0 (Datum Equilibrium)" };
+}
+if (c > 0 && u <= 2251799813685247 && (4 * u) < c) {
+return { band: 0, sym: "\\-$->#0", label: "< (1,0)/4 [2500 bps] ⇒ \\-$->#0 (Nominal Zero-Diff Drain)" };
+}
+if (c > 0 && u > 2251799813685247) {
+var Z = getZInt();
+if (Z && Z.fromNum(u).shl(2).lt(Z.fromNum(c))) {
+return { band: 0, sym: "\\-$->#0", label: "< (1,0)/4 [2500 bps] ⇒ \\-$->#0 (Nominal Zero-Diff Drain)" };
+}
+}
+if (!satAtLeastGearUp(u, c)) {
+return { band: 1, sym: "+*2(6,4)=>@(16,9).", label: "< (6,-4) [3431 bps] ⇒ +*2(6,4)=>@(16,9). (Octave Latch)" };
+}
+if (!satAtLeastPreload(u, c)) {
+return { band: 2, sym: "@,(4,3)!>$.(0,0)", label: "< (-1,1) [4142 bps] ⇒ @,(4,3)!>$.(0,0) (Cushion Clamp)" };
+}
+return { band: 3, sym: "!>/(*1)=>!*4(12,8)->$0", label: "≥ (-1,1) [4142 bps] ⇒ !>/(*1)=>!*4(12,8)->$0 (Fresh Band / Breaker)" };
+}
 function phaseWatchdog135(consecHops, dcA, dcB, cap) {
 if (consecHops >= 3) return { tripped: true, reason: "Tick-3 (135°) 3-hop clamp" };
 if (z2Ops && cap > 0) {
@@ -6913,6 +6955,9 @@ var band = 3;
 var Z = getZInt();
 if (Z) {
 var aAbs = Z.from(aIn).abs(), bAbs = Z.from(bIn).abs();
+if (aAbs.isZero() && bAbs.isZero()) {
+return { band: 0, sym: "\\-$->#0", label: "#@(0,0) [0 bps] ⇒ \\-$->#0 (Datum Equilibrium)" };
+}
 if (!aAbs.isZero()) {
 var D = aAbs, a2 = aAbs.sqr();
 var b2_32 = bAbs.sqr().shl(5);
@@ -6928,6 +6973,9 @@ else if (bAbs.add(D).sqr().gt(a2.shl(1)) && bAbs.lt(D)) band = 2;
 }
 } else {
 var a53 = Math.abs(Math.trunc(aIn)), b53 = Math.abs(Math.trunc(bIn));
+if (a53 === 0 && b53 === 0) {
+return { band: 0, sym: "\\-$->#0", label: "#@(0,0) [0 bps] ⇒ \\-$->#0 (Datum Equilibrium)" };
+}
 if (a53 > 1286742750677284 || b53 > 2251799813685247 || (b53 + 4 * a53) > 9007199254740991) {
 throw new RangeError("53-bit evaluateL12Band ceiling exceeded — attach zint.uleb128 brick.");
 }
@@ -6994,8 +7042,10 @@ stepDcRev: stepDcRev,
 dcZ2ToCenti: dcZ2ToCenti,
 satAtLeastPreload: satAtLeastPreload,
 satAtLeastGearUp: satAtLeastGearUp,
+satAtLeastHalfNull: satAtLeastHalfNull,
 phaseWatchdog135: phaseWatchdog135,
 evaluateL12Band: evaluateL12Band,
+evaluateL12Preload: evaluateL12Preload,
 WC_COMP: WC_COMP,
 GATE_SUBTYPE_NAMES: GATE_SUBTYPE_NAMES,
 classifyStencil16: classifyStencil16,
@@ -7048,6 +7098,10 @@ if (phaseWatchdog135(0, 4497540, -3180240, 20).tripped) return false;
 if (!phaseWatchdog135(0, 5, 0, 10).tripped || !phaseWatchdog135(0, -5, 0, 10).tripped) return false;
 if (!satAtLeastPreload(41421357, 100000000) || satAtLeastPreload(41421356, 100000000)) return false;
 if (!satAtLeastGearUp(34314576, 100000000) || satAtLeastGearUp(34314575, 100000000)) return false;
+if (!satAtLeastHalfNull(70710679, 100000000) || satAtLeastHalfNull(70710678, 100000000)) return false;
+if (evaluateL12Band(0, 0).band !== 0) return false;
+if (evaluateL12Preload(0, 100).band !== 0 || evaluateL12Preload(20, 100).band !== 0) return false;
+if (evaluateL12Preload(30, 100).band !== 1 || evaluateL12Preload(38, 100).band !== 2 || evaluateL12Preload(45, 100).band !== 3) return false;
 return satAtLeastPreload(415, 1000) && !satAtLeastPreload(414, 1000);
 }
 };
@@ -11855,7 +11909,7 @@ module.exports = { install_bare_prose: install_bare_prose };
     module.exports = { install_domain_skin: install_domain_skin };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/wire_ecc.js (97701 B) */
+/* @dqf-brick src/wire_ecc.js (99477 B) */
 (function initDqfWireEccModule(root) {
 "use strict";
 function install_wire_ecc(DQF) {
@@ -12991,6 +13045,7 @@ var useDualNibble = (mode !== "syracuse_gate");
 var nibbles = useDualNibble ? Z.Z2 : Z.Z1;
 var rotorA = 1, rotorB = 0;
 var kinVecA = 0, kinVecB = 0;
+var loadOps = 0, reliefOps = 0;
 for (var si = 0; si < capped.length; si++) {
 var opId = capped[si].op & 15;
 var subId = useDualNibble ? ((capped[si].subRole || 0) & 15) : 0;
@@ -13003,6 +13058,14 @@ var gv = ROS_PRIMITIVES[opId].gen;
 if (opId > 0) {
 kinVecA += gv[0];
 kinVecB += gv[1];
+if (opId === 5 || opId === 6 || opId === 8 || opId === 9 || (opId === 15 && subId !== 2)) {
+loadOps += 2;
+} else if (opId === 7 || opId === 11 || opId === 12 || (opId === 13 && subId < 3)) {
+loadOps += 1;
+}
+if (opId === 1 || opId === 10 || (opId === 4 && subId !== 1) || opId === 14 || (opId === 13 && subId >= 3) || (opId === 15 && subId === 2)) {
+reliefOps += 2;
+}
 }
 var nextRA = (((rotorA * gv[0] + 2 * rotorB * gv[1]) % 65537) + 65537) % 65537;
 var nextRB = (((rotorA * gv[1] + rotorB * gv[0]) % 65537) + 65537) % 65537;
@@ -13040,20 +13103,28 @@ var hexWire = (mode === "syracuse_gate")
 : packRosettaWireD7D8(includeText ? 0xD8 : 0xD7, aTrack, bTrack, baseChiral16, flagsByte, payloadU8);
 var wBytesOut = hexToBytes(hexWire);
 var tag16 = ((wBytesOut[1] << 8) | wBytesOut[2]) >>> 0;
+var preloadUsed = (capped.length === 0 || rawWords.length === 0) ? 0 : loadOps;
+var preloadCap = (capped.length === 0 || rawWords.length === 0)
+? 1
+: Math.max(1, Math.trunc((rawWords.length * 3) / 2) + reliefOps);
+var preloadBps = preloadUsed <= 0
+? 0
+: Math.min(10000, Math.trunc((preloadUsed * 10000 + Math.trunc(preloadCap / 2)) / preloadCap));
 var pllOps = getPllOps();
 var l12Info;
-if (capped.length === 0) {
-l12Info = { band: 0, sym: "\\-$->#0", label: "#@(0,0) [0 bps] ⇒ \\-$->#0 (Datum Equilibrium)", kinVec: [0, 0] };
-} else if (pllOps && typeof pllOps.evaluateL12Band === "function") {
-var rawL12 = pllOps.evaluateL12Band(kinVecA === 0 ? 1 : kinVecA, kinVecB);
+if (preloadUsed <= 0) {
+l12Info = { band: 0, sym: "\\-$->#0", label: "#@(0,0) [0 bps] ⇒ \\-$->#0 (Datum Equilibrium)", preloadBps: 0, kinVec: [0, 0] };
+} else if (pllOps && typeof pllOps.evaluateL12Preload === "function") {
+var rawL12 = pllOps.evaluateL12Preload(preloadUsed, preloadCap);
 l12Info = {
 band: rawL12.band,
 sym: rawL12.sym,
-label: rawL12.label + " • ΣZ=(" + kinVecA + ", " + kinVecB + ")",
+label: rawL12.label + " • " + preloadBps + " bps (" + preloadUsed + "/" + preloadCap + ")",
+preloadBps: preloadBps,
 kinVec: [kinVecA, kinVecB]
 };
 } else {
-l12Info = { band: 0, sym: "\\-$->#0", label: "L12 Nominal • ΣZ=(" + kinVecA + ", " + kinVecB + ")", kinVec: [kinVecA, kinVecB] };
+l12Info = { band: 0, sym: "\\-$->#0", label: "L12 Nominal • " + preloadBps + " bps", preloadBps: preloadBps, kinVec: [kinVecA, kinVecB] };
 }
 var z12Lines = [];
 if (keepSpeech && clean.length > 0) {
@@ -13124,6 +13195,9 @@ tagHex: tag16.toString(16).toUpperCase().padStart(4, "0"),
 hexWire: hexWire,
 wireByteLen: wBytesOut.length,
 kinVec: [kinVecA, kinVecB],
+preloadUsed: preloadUsed,
+preloadCap: preloadCap,
+preloadBps: preloadBps,
 l12Info: l12Info,
 z12Packet: z12Lines.join("\n")
 };
@@ -13453,6 +13527,7 @@ function lintZ12Packet(packetText) {
 var raw = String(packetText || "").trim();
 var lines = raw ? raw.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean) : [];
 var issues = [], maxHops = 0, totalLetters = 0, hasSink = false;
+var carrierTupleCount = 0, lastCb1 = 0, carrierExpectedBytes = -1, carrierFinalLine = 0;
 if (!lines.length) issues.push("Empty ZLQ-12 packet.");
 for (var i = 0; i < lines.length; i++) {
 var ln = lines[i];
@@ -13470,6 +13545,10 @@ if (/#\s*@?\s*\(0,0\)|#\s*0|\\\s*\$\s*\(0,0\)|[.?][\s\]]*$/.test(ln)) hasSink = 
 if (/^\[\s*\\\s*\(-?\d+\s*,\s*-?\d+\)/.test(ln)) {
 var metaChk = /@\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)/.exec(ln);
 var cPart = metaChk ? ln.slice(0, metaChk.index) : ln;
+if (metaChk) {
+carrierExpectedBytes = parseInt(metaChk[1], 10);
+carrierFinalLine = i + 1;
+}
 var dIdx = cPart.indexOf("\\ $");
 if (dIdx >= 0) cPart = cPart.slice(0, dIdx);
 var cRx = /\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)/g, cMatch;
@@ -13482,9 +13561,20 @@ issues.push("Line " + (i + 1) + ": Invalid ZLQ-12 carrier tuple (" + cA + "," + 
 var cb1 = Math.trunc(cDiff / 3), cb0 = cB + cb1;
 if (cb0 < 0 || cb0 > 255 || cb1 < 0 || cb1 > 255) {
 issues.push("Line " + (i + 1) + ": Out-of-range UTF-8 byte in ZLQ-12 carrier tuple (" + cA + "," + cB + ").");
+} else {
+carrierTupleCount++;
+lastCb1 = cb1;
 }
 }
 }
+}
+}
+if (carrierExpectedBytes >= 0) {
+var expTuples = Math.trunc((carrierExpectedBytes + 1) / 2);
+if (carrierTupleCount !== expTuples) {
+issues.push("Line " + carrierFinalLine + ": ZLQ-12 carrier tuple count (" + carrierTupleCount + ") mismatches @(" + carrierExpectedBytes + ",tag) (" + expTuples + " tuples expected).");
+} else if ((carrierExpectedBytes % 2) === 1 && lastCb1 !== 0) {
+issues.push("Line " + carrierFinalLine + ": Odd-length ZLQ-12 carrier final tuple must zero-pad b1 === 0 (got b1=" + lastCb1 + ").");
 }
 }
 if (lines.length > 0 && !hasSink) issues.push("Packet lacks explicit datum/sink closure (#@(0,0), # 0, \\ $(0,0), or terminal '.' / '?').");
@@ -13635,6 +13725,8 @@ var badCarrier = lintZ12Packet("[ \\ (207,18) -> (313,-7) -> (316,4) : @ (6,4921
 if (badCarrier.valid) return false;
 var okCarrier = decodeZ12Packet("[ \\ (295,-5) -> (317,11) -> (154,4) : @ (6,56772) + (0,0) -> # @ (0,0) . ]");
 if (!okCarrier.lint.valid || okCarrier.recoveredText !== "_dqf62") return false;
+var badOddPad = lintZ12Packet("[ \\ (295,-5) -> (317,11) -> (154,4) : @ (5,56772) + (0,0) -> # @ (0,0) . ]");
+if (badOddPad.valid) return false;
 var drainZ = decodeZ12Packet("[ (2,-1)\\ + (-4,3)? == 0 => \\ $ (0,0) : (-7,5)% != 0 . ]");
 if (!drainZ.lint.valid || !drainZ.decodedDsl) return false;
 return true;
@@ -14388,7 +14480,7 @@ module.exports = { install_wire_ecc: install_wire_ecc };
     module.exports = { install_csv_cartridge: install_csv_cartridge };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/problem_solver.js (21579 B) */
+/* @dqf-brick src/problem_solver.js (23131 B) */
 (function initDqfProblemSolverModule(root) {
 "use strict";
 function install_problem_solver(DQF) {
@@ -14492,6 +14584,20 @@ if (raw && wireOps && typeof wireOps.encodeTextToRosetta === "function") {
 tx = wireOps.encodeTextToRosetta(raw, "kinematic_text");
 var nouns = Array.isArray(tx.nouns) ? tx.nouns : [];
 var verbs = Array.isArray(tx.verbs) ? tx.verbs : [];
+var negatedReliefTokens = Object.create(null);
+var subClauses = raw.split(/[.;,!?]|\b(?:while|whereas|but|unless|although|though)\b/i);
+for (var sci = 0; sci < subClauses.length; sci++) {
+var scTxt = subClauses[sci];
+if (/\b(?:lack|lacks|lacking|without|no|neither|nor|cannot|cant|missing|starved|single-pipe|blocks|blocking|blocked)\b/i.test(scTxt)) {
+var scWords = scTxt.toLowerCase().match(/[a-z0-9-]+/g) || [];
+for (var swi = 0; swi < scWords.length; swi++) negatedReliefTokens[scWords[swi]] = 1;
+}
+}
+function isNegatedReliefPhrase(phrase) {
+var pw = String(phrase || "").toLowerCase().match(/[a-z0-9-]+/g) || [];
+if (!pw.length) return false;
+return Boolean(negatedReliefTokens[pw[pw.length - 1]]);
+}
 for (var ni = 0; ni < nouns.length; ni++) {
 var nn = nouns[ni];
 var nOp = SYM_TO_OP[nn.sym] || 3;
@@ -14508,7 +14614,7 @@ pushUnique(barrierWords, nn.src);
 } else if (nOp === 8 || nOp === 6) {
 couplingHits += 2;
 pushUnique(couplingWords, nn.src);
-} else if (nOp === 1 || nOp === 10 || (nOp === 4 && nn.subRole !== 1) || (nOp === 3 && nn.subRole === 2)) {
+} else if ((nOp === 1 || nOp === 10 || (nOp === 4 && nn.subRole !== 1)) && !isNegatedReliefPhrase(nn.src)) {
 groundHits += 2;
 pushUnique(groundWords, nn.src);
 }
@@ -14520,7 +14626,7 @@ if (vOp === 11 || vOp === 12) {
 driveHits += 2;
 pushUnique(driveWords, vv.src);
 } else if (vOp === 13) {
-if (vv.subRole === 2) {
+if (vv.subRole >= 3 && !isNegatedReliefPhrase(vv.src)) {
 groundHits += 2;
 pushUnique(groundWords, vv.src);
 } else {
@@ -14531,7 +14637,7 @@ pushUnique(driveWords, vv.src);
 barrierHits += 2;
 pushUnique(barrierWords, vv.src);
 } else if (vOp === 15) {
-if (vv.subRole === 2) {
+if (vv.subRole === 2 && !isNegatedReliefPhrase(vv.src)) {
 groundHits += 2;
 pushUnique(groundWords, vv.src);
 } else {
@@ -14709,7 +14815,21 @@ var zAfter = (z2Ops && typeof z2Ops.mul === "function")
 : [baseDecoupled[0] * 3 - 4 * baseDecoupled[1], -2 * baseDecoupled[0] + 3 * baseDecoupled[1]];
 var normBefore = zBefore[0] * zBefore[0] - 2 * zBefore[1] * zBefore[1];
 var normAfter = zAfter[0] * zAfter[0] - 2 * zAfter[1] * zAfter[1];
-var overCeilingBefore = beforeBps > SILVER_CEILING_BPS;
+var overCeilingBefore = (z2Ops && typeof z2Ops.cmpZ2 === "function")
+? (z2Ops.cmpZ2(loadBefore, 0, -capBefore, capBefore) >= 0)
+: (beforeBps > SILVER_CEILING_BPS);
+var overCeilingAfter = (z2Ops && typeof z2Ops.cmpZ2 === "function")
+? (z2Ops.cmpZ2(loadAfter, 0, -capAfter, capAfter) >= 0)
+: (afterBps > SILVER_CEILING_BPS);
+var overCushionBefore = (z2Ops && typeof z2Ops.cmpZ2 === "function")
+? (z2Ops.cmpZ2(loadBefore, 0, 6 * capBefore, -4 * capBefore) >= 0)
+: (beforeBps >= CUSHION_GEAR_BPS);
+var overCushionAfter = (z2Ops && typeof z2Ops.cmpZ2 === "function")
+? (z2Ops.cmpZ2(loadAfter, 0, 6 * capAfter, -4 * capAfter) >= 0)
+: (afterBps >= CUSHION_GEAR_BPS);
+var overHalfNullBefore = (z2Ops && typeof z2Ops.cmpZ2 === "function" && loadBefore <= 47453132 && capBefore <= 94906265)
+? (z2Ops.cmpZ2(2 * loadBefore, 0, 0, capBefore) >= 0)
+: ((2 * loadBefore * loadBefore) >= (capBefore * capBefore));
 var streakBefore = (overCeilingBefore && pins.clash180) ? 3 : (overCeilingBefore ? 2 : (beforeBps > LAMINAR_FLOOR_BPS ? 1 : 0));
 var tripped135 = streakBefore >= 3;
 var tapsBefore = [
@@ -14733,13 +14853,13 @@ residualCoupling,
 0
 ];
 var recommendedGate = "T1";
-if ((beforeBps >= SATURATION_BPS && pins.ground <= 10) || (afterBps >= SILVER_CEILING_BPS)) {
+if ((overHalfNullBefore && pins.ground <= 10) || overCeilingAfter) {
 recommendedGate = "T3";
-} else if (!pins.clash180 && ((pins.ground >= pins.barrier && pins.coupling >= pins.drive) || (beforeBps < CUSHION_GEAR_BPS && afterBps < LAMINAR_FLOOR_BPS))) {
+} else if (!pins.clash180 && ((pins.ground >= pins.barrier && pins.coupling >= pins.drive) || (!overCushionBefore && (4 * loadAfter) < capAfter))) {
 recommendedGate = "T0";
-} else if (!pins.clash180 && (pins.barrier > pins.drive + pins.ground || overCeilingBefore || afterBps >= CUSHION_GEAR_BPS)) {
+} else if (!pins.clash180 && (pins.barrier > pins.drive + pins.ground || overCeilingBefore || overCushionAfter)) {
 recommendedGate = "T2";
-} else if (pins.clash180 || overCeilingBefore || beforeBps >= LAMINAR_FLOOR_BPS) {
+} else if (pins.clash180 || overCeilingBefore || (4 * loadBefore) >= capBefore) {
 recommendedGate = "T1";
 } else {
 recommendedGate = "T0";
@@ -14817,7 +14937,7 @@ beforeBps: beforeBps,
 afterBps: afterBps,
 reliefBps: reliefBps,
 overCeilingBefore: overCeilingBefore,
-overCeilingAfter: afterBps > SILVER_CEILING_BPS,
+overCeilingAfter: overCeilingAfter,
 streakBefore: streakBefore,
 tripped135: tripped135,
 zBefore: zBefore,

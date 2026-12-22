@@ -253,6 +253,7 @@
         a: cur[0],
         b: cur[1],
         pair: cur,
+        s38ZoneOk: s38Violations === 0,
         s38Canonical: (s38Violations === 0 && unitOps === 0),
         s38Violations: s38Violations,
         unitOps: unitOps

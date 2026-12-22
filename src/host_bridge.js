@@ -168,7 +168,7 @@
         var memUrlHash = "";
         var lastHashWriteMs = 0;
 
-        function writeUrlHash(rigVal, optParamName) {
+        function writeUrlHash(rigVal, optParamName, optDryRun) {
           var pName = String(optParamName || "dqf").replace(/[^A-Za-z0-9_-]/g, "") || "dqf";
           var jsonStr = JSON.stringify(rigVal === undefined ? null : rigVal);
           var tag16 = computeHostChiral16(jsonStr);
@@ -179,12 +179,14 @@
           var bodyStr = isLz ? ("L:" + lzPort.encode(jsonStr)) : ("J:" + jsonStr);
           var token = tagHex + "|" + bodyStr;
           var nextHash = "#" + pName + "=" + encodeURIComponent(token);
-          memUrlHash = nextHash;
-          var nowMs = Date.now();
-          if (typeof window !== "undefined" && window.history && typeof window.history.replaceState === "function") {
-            if (nowMs - lastHashWriteMs >= 80 || lastHashWriteMs === 0) {
-              lastHashWriteMs = nowMs;
-              try { window.history.replaceState(null, "", nextHash); } catch (_) {}
+          if (!optDryRun) {
+            memUrlHash = nextHash;
+            var nowMs = Date.now();
+            if (typeof window !== "undefined" && window.history && typeof window.history.replaceState === "function") {
+              if (nowMs - lastHashWriteMs >= 80 || lastHashWriteMs === 0) {
+                lastHashWriteMs = nowMs;
+                try { window.history.replaceState(null, "", nextHash); } catch (_) {}
+              }
             }
           }
           return { hash: nextHash, tag16: tag16, lz62: isLz };
@@ -266,7 +268,7 @@
             }
             rawStorageRemove(k);
             var miss = decodeKv(k);
-            var hPkt = writeUrlHash({ skin: "music", slots: ["AX1528028C0", "PG170489A4B"] }, "dqf");
+            var hPkt = writeUrlHash({ skin: "music", slots: ["AX1528028C0", "PG170489A4B"] }, "dqf", true);
             var hDec = readUrlHash("dqf", hPkt.hash);
             var hashTamperCaught = false;
             try {

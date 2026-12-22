@@ -2226,7 +2226,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_z2_alu: install_z2_alu };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/l02_tape.js (21116 B) */
+/* @dqf-brick src/l02_tape.js (21148 B) */
 (function initDqfL02TapeModule(root) {
 "use strict";
 function install_l02_tape(DQF) {
@@ -2458,6 +2458,7 @@ return {
 a: cur[0],
 b: cur[1],
 pair: cur,
+s38ZoneOk: s38Violations === 0,
 s38Canonical: (s38Violations === 0 && unitOps === 0),
 s38Violations: s38Violations,
 unitOps: unitOps
