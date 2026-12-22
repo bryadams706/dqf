@@ -16,7 +16,7 @@ Assign new 12-bit (`4,096`-state) or 13-bit descriptors to the next free disjoin
 | :--- | :--- | :--- | :--- |
 | `SX1` (`dqf.sfx_cartridge`) | 11-bit: `2048..3071` | `1,024` | UI, board-game & timer 48 kHz stereo SFX |
 | `DX1` (`dqf.distortion_cartridge`) | 13-bit: `4096..8191` | `3,072` | Preamp topology, drive, mid, 4x12 cab, sag |
-| `FX1` (`dqf.fx_rack`) | 12-bit: `8192..12287` | `2,048` | Chorus, damped delay, Haas, 256-smp limiter |
+| `FX1` (`dqf.fx_rack`) | 12-bit: `8192..10239` | `2,048` | Chorus, damped delay, Haas, 256-smp limiter (`10240..12287` free) |
 | `CY1` (`dqf.cymbal_cartridge`) | 12-bit: `12288..16383` | `4,096` | 12-mode Chladni B20 bronze crash & roll |
 | `PX1` (`dqf.song_producer`) | 12-bit: `16384..20479` | `4,096` | Multi-pass `Phi_s <-> Psi_d` producer & QA |
 | `AX1` (`dqf.guitar_arranger`) | 12-bit: `20480..24575` | `4,096` | Let-ring verse arps, 8-bar risers, 8 fills |
@@ -25,7 +25,7 @@ Assign new 12-bit (`4,096`-state) or 13-bit descriptors to the next free disjoin
 | **Next Free 12-Bit Window** | **12-bit: `32768..36863`** | **`4,096`** | **Available for next 12-bit cartridge** |
 | `GX1` / `CX1` / `MX1` | 16-bit: `0..65535` | `65,536` | Dual-well gravity / 4-chord Roman / StyleRig (`MX1` accepts legacy `SX1`) |
 
-Every `decode*` function **must** return `code: w` (`CLASS-17`) and heal all `32/32` MSB-first bit flips (`buf[bit >>> 3] ^= (1 << (7 - (bit & 7)))`).
+Every `decode*` function **must** return `code: w` (`CLASS-17`) and heal all `32/32` MSB-first bit flips (`buf[bit >>> 3] ^= (1 << (7 - (bit & 7)))`). Declare `doc.patch: { prefix, span, fields: [[name, bits], ...] }` (`Gate 1D` / `Gate 3B`), register the prefix in `lexicons/dqf_code_registry.json`, and expose a pure-data `uiSpec: { socketKind, controls }` when the cartridge mounts inside `DQF.ui.mountCartridgeSlot` (`CLASS-20`). If `kind === "stepper"` or `"duplex"`, enforce `stepRev(stepFwd(x)) === x` with compact residual receipts and add a vector to **Gate 3C** (`CLASS-21`).
 
 ## 2. Exact 11-File Pipeline Registration Checklist for New `src/<name>.js` Files
 
@@ -42,6 +42,7 @@ Place the new `<name>.js` in topological order (immediately after its upstream `
 9. `../dqf-research/web_vault/templates/dqf_deck.template.html` (`/* @dqf-import src/<name>.js */`)
 10. Target app template(s) in `../dqf-research/web_vault/templates/<app>.template.html` + `ui_playground.template.html`
 11. `../dqf-research/apps/ui_playground/controller.js` (`SOCKET_SAMPLES["<brick.id>"]` deterministic JSON fixture)
+12. `tools/dqf_golden_lock.js` + `node tools/dqf_golden_lock.js --write` (when locking a new `XX1` patch prefix or canonical PCM/wire rail)
 
 ## 3. UI & `PG1` Page Zone Guards (`CLASS-05`, `CLASS-06`, `UI-03`)
 

@@ -20,7 +20,7 @@ Canonical Process Reference: [DQF_CARTRIDGE_STANDARD_AND_PROCESS_INDEX.md](DQF_C
    - Preserve untagged personal files in `Ingest - Needs Full Review` in place and ask before routing them.
 4. **ONB-4 — Feature Branch, Preflight Context & Cartridge Extraction Scan (`ARC-02` / `PROC-02`):**
    - Create a scoped feature branch (`git switch -c feat/<short-name>`) across each repository touched by the task, saving a snapshot to `archive/snapshots/` ahead of multi-file structural updates.
-   - Run `node tools/preflight_context.js <targetBrickOrAppId>` (`< 160 ms`) to load live `DQF.describe()` pinouts, `doc.specRef`, in-brick `doc.guards`, and `docs/LESSONS_LEARNED.md` (`CLASS-01..10`) guards.
+   - Run `node tools/preflight_context.js <targetBrickOrAppId>` (`< 180 ms`) to load live `DQF.describe()` pinouts, `doc.specRef`, in-brick `doc.guards`, and `docs/LESSONS_LEARNED.md` (`CLASS-01..21`) + `.agents/rules/{siso-bricks,studio-ui}.md` layer guards.
    - Check whether the requested feature qualifies for a standalone SISO cartridge (`ARC-02`: reusable across `>= 2` apps or `>= 400` lines of cohesive domain DSP/logic) and vet every candidate snippet or `Ingest - Needs Full Review` drop into 100% pure-integer DQF primitives (`PROC-03`).
 
 ---
@@ -31,7 +31,7 @@ Canonical Process Reference: [DQF_CARTRIDGE_STANDARD_AND_PROCESS_INDEX.md](DQF_C
    - Probe new or modified SISO bricks in isolation via `node tools/probe_brick.js <brickId>` (`< 20 ms`), then run `python tests/run_bench.py --changed` to confirm `CORE+UI STRICT` (`BigInt=0`, `ContinuousMath=0`, `FloatLiteral=0`, `ExternalDeps=0`, `SISO-Seams=0`) and downstream `DQF.pipe` seams.
 2. **DEV-2 — Compile Local HTML Studios & Run Dual-Viewport UI Gate:**
    - Increment the visible `X.Y.Z` hundredths patch digit (`X.Y.Z -> X.Y.(Z+1)`) inside HTML markup and quoted app-title strings whenever rebuilding an interactive `.html` application (`AGENTS.md` Rule 7).
-   - Run `python tools/build_standalone.py --no-drive-sync` followed by `python tests/run_bench.py --fast --with-ui` so the 5-Gate Node verifier (`tools/dqf_build_gate.js`) and headless Chrome (`390x844` mobile & `1280x800` desktop) confirm clean mounts prior to Drive upload.
+   - Run `python tools/build_standalone.py --no-drive-sync` followed by `python tests/run_bench.py --fast --with-ui` so the 5-Gate Node verifier (`tools/dqf_build_gate.js`), `21/21` golden wire/patch/PCM hash lock (`tools/dqf_golden_lock.js`), and headless Chrome (`390x844` mobile & `1280x800` desktop) confirm clean mounts prior to Drive upload.
 3. **DEV-3 — Empirical `L02` Verification & Root-Cause Triage:**
    - Verify new `L02` `(a, b)` seeds empirically in `node`, and run `node tools/diagnose_fault.js` whenever investigating any fault so root-cause leaf bricks and class-wide guards stay locked.
 

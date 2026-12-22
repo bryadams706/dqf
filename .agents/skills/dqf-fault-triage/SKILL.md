@@ -17,12 +17,12 @@ Never patch a single symptom line in isolation. Execute all 4 steps below whenev
    - `node tools/probe_brick.js <brickId>`
    - `node tools/probe_brick.js dqf.music_lattice --audio <mode> --freq 734 --wav .cache/probe.wav`
 
-## Step 2 — Classify Against `CLASS-01..18` & Scan All Sibling Bricks/Apps
+## Step 2 — Classify Against `CLASS-01..21` & Scan All Sibling Bricks/Apps
 
 Check [LESSONS_LEARNED.md](../../docs/LESSONS_LEARNED.md) and scan all sibling files (`src/*.js` and `../dqf-research/apps/*`) for the same structural pattern:
 
-- **DSP / Integer Math:** `CLASS-01` (`>> 20` `Int32` sign wrap -> stage `>> 10`), `CLASS-02` (Q14 `< 341 ms` floor -> use Q20 `1,048,576` for tails `> 250 ms`), `CLASS-04` (`32x16` block-slope limiter), `CLASS-10` (53-bit `|b| <= 67,108,863` norm & `54,794,158` mul ceilings), `CLASS-11` (SVF inverse `qQ10 >= 720` & lag-autocorrelation anti-ringing), `CLASS-12` (`< 89c` simultaneous-stem cross-relations & split-bar sync), `CLASS-16` (snare `shellMul >= 16375` & 2x 16th Beatmaker sub-steps).
-- **UI / Static / Tooling:** `CLASS-03` (`\x22`/`\x27` in regexes), `CLASS-05` (no `title` on `[data-doc]`, `<button type="button">` bound), `CLASS-06` (`<= 48 px` desktop / `<= 160 px` `390x844` mobile header), `CLASS-08` (optional host DOM via `querySelector`), `CLASS-09` (`0` emojis in `src/*.js`), `CLASS-13` (V8 `vm.Script` HTML syntax lock), `CLASS-15` (no IDE diff-preview truncation; write open editor files cleanly on disk), `CLASS-17` (cartridge decoder `.code` echo, 4-arg arity, unique `data-pin`s), `CLASS-18` (zero-echo Exclusion Fence & Weyl divergence).
+- **DSP / Integer Math / Steppers:** `CLASS-01` (`>> 20` `Int32` sign wrap -> stage `>> 10`), `CLASS-02` (Q14 `< 341 ms` floor -> use Q20 `1,048,576` for tails `> 250 ms`), `CLASS-04` (`32x16` block-slope limiter), `CLASS-10` (53-bit `|b| <= 67,108,863` norm & `54,794,158` mul ceilings), `CLASS-11` (SVF inverse `qQ10 >= 720` & lag-autocorrelation anti-ringing), `CLASS-12` (`< 89c` simultaneous-stem cross-relations & split-bar sync), `CLASS-16` (snare `shellMul >= 16375` & 2x 16th Beatmaker sub-steps), `CLASS-21` (`stepper`/`duplex` `stepRev(stepFwd(x)) === x` delta/residual receipts, dry pre-bus 4:3 stem diffs, and `node tools/dqf_golden_lock.js` 1-LSB parity).
+- **UI / SISO Seams / Static / Tooling:** `CLASS-03` (`\x22`/`\x27` in regexes), `CLASS-05` (no `title` on `[data-doc]`, `<button type="button">` bound), `CLASS-06` (`<= 48 px` desktop / `<= 160 px` `390x844` mobile header), `CLASS-08` (optional host DOM via `querySelector`), `CLASS-09` (`0` emojis in `src/*.js`), `CLASS-13` (V8 `vm.Script` HTML syntax lock), `CLASS-15` (no IDE diff-preview truncation; write open editor files cleanly on disk), `CLASS-17` (cartridge decoder `.code` echo, 4-arg arity, unique `data-pin`s), `CLASS-18` (zero-echo Exclusion Fence & Weyl divergence), `CLASS-19` (`SISO-Seams == 0` pure `D.bindPort` + `host.*` I/O + Gate 4L isolated `buildMinimalWorkerSource([id])`), `CLASS-20` (`0/90/180/270 deg` 4-channel quadrature seams + unique `XX1` patch prefixes).
 
 ## Step 3 — Promote a Permanent Automated Guard
 
