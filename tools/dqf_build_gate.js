@@ -513,6 +513,7 @@ function runGate2StaticHygiene(jsFiles) {
       path.join(REPO_ROOT, "src", "music_generators.js"),
       path.join(REPO_ROOT, "src", "music_interest.js"),
       path.join(REPO_ROOT, "src", "music_band_field.js"),
+      path.join(REPO_ROOT, "src", "music_style_harvester.js"),
       path.join(RESEARCH_ROOT, "apps", "music_lab", "controller.js"),
       path.join(RESEARCH_ROOT, "apps", "music_lab", "data.js"),
       path.join(RESEARCH_ROOT, "apps", "music_lab", "view.html"),
@@ -539,7 +540,7 @@ const CORE_ORDER_NO_ZINT = [
   "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js",
   "kinematic_lexicon.js", "bare_prose.js", "domain_skin.js",
   "csv_cartridge.js", "problem_solver.js", "agent_link.js",
-  "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_lattice.js", "ui_studio.js", "ui_page_layout.js"
+  "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_lattice.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
 const CORE_ORDER_FULL = [
@@ -549,7 +550,7 @@ const CORE_ORDER_FULL = [
   "lz62_bundle.js", "kinematic_lexicon.js", "bare_prose.js",
   "domain_skin.js", "wire_ecc.js", "csv_cartridge.js",
   "problem_solver.js", "agent_link.js", "music_arrangement.js",
-  "music_generators.js", "music_interest.js", "music_band_field.js", "music_lattice.js",
+  "music_generators.js", "music_interest.js", "music_band_field.js", "music_lattice.js", "music_style_harvester.js",
   "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
@@ -1374,6 +1375,35 @@ function runGate3And4HeadlessFuzz() {
   }
   const tripAudio = S.renderSongPlanInt24(tripPlan, { tonicHz: 147, gainBps: 7800 });
   assertStereoMasteringHealth(tripAudio, 7800, "doubleKickTriplets_BX1");
+
+  // Gate 4K: dqf.style_harvester Exclusion-Fence Peeler, SX1 .code Parity (CLASS-17) & Distinct Verse/Chorus CX1 Compilation
+  const StyleH = DFull.bricks["dqf.style_harvester"].ops;
+  if (StyleH.decodeSx16(49664).code !== 49664) {
+    failGate(4, "CLASS-17 regression: dqf.style_harvester.ops.decodeSx16 omitted .code echo");
+  }
+  const peeledGateRig = StyleH.peelChordOrTabText("Drop-D | 118 BPM | 4/4\nVerse: Dm - Bb - Gm - Dm\nChorus: Bb - F - C - Dm");
+  assertPureIntegerTree(peeledGateRig, "style_harvester.peelChordOrTabText");
+  if (peeledGateRig.verseCx1 < 0 || peeledGateRig.chorusCx1 < 0 || peeledGateRig.verseCx1 === peeledGateRig.chorusCx1) {
+    failGate(4, "dqf.style_harvester failed to separate distinct Verse vs Chorus CX1 progressions");
+  }
+  const dualCxPlan = S.compileOrbitalSongPlan({
+    songIds: ["grunge_seattle_anthem"],
+    genreCode29: peeledGateRig.genre29,
+    songForm: "quiet_loud",
+    verseProgCode16: peeledGateRig.verseCx1,
+    customProgCode16: peeledGateRig.chorusCx1,
+    durationSec: 30,
+    bpmOverride: 118
+  });
+  let sawVerseCx = false, sawChorusCx = false;
+  for (let spi = 0; spi < dualCxPlan.sectionProgressions.length; spi++) {
+    const sp = dualCxPlan.sectionProgressions[spi];
+    if (!sp.loud && sp.kind === "verse1" && sp.summary.indexOf("i →") === 0) sawVerseCx = true;
+    if (sp.loud && sp.kind === "chorus1" && sp.summary.indexOf("bVI →") === 0) sawChorusCx = true;
+  }
+  if (!sawVerseCx || !sawChorusCx) {
+    failGate(4, "compileOrbitalSongPlan failed to apply distinct verseProgCode16 vs customProgCode16 across Verse/Chorus");
+  }
 
   const g4Ms = Date.now() - tG40;
   return { brickCount: brickIds.length, verifiedBrickDigests: verifiedBrickDigests, g3Ms: g3Ms, g4Ms: g4Ms };

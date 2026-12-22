@@ -7588,6 +7588,8 @@
           var customProgSeed = (Array.isArray(spec.progSeed) && spec.progSeed.length === 2) ? spec.progSeed : null;
           var hasCustomProg16 = (typeof spec.customProgCode16 === "number" && spec.customProgCode16 >= 0 && spec.customProgCode16 <= 65535);
           var customProgIndices4 = hasCustomProg16 ? progOps.decodeCustomProg16(spec.customProgCode16) : null;
+          var hasVerseProg16 = (typeof spec.verseProgCode16 === "number" && spec.verseProgCode16 >= 0 && spec.verseProgCode16 <= 65535);
+          var verseProgIndices4 = hasVerseProg16 ? progOps.decodeCustomProg16(spec.verseProgCode16) : null;
           var genreCode29 = spec.genreCode29 ? Math.trunc(spec.genreCode29) : 0;
           var gravityCode16 = (typeof spec.gravityCode16 === "number" && spec.gravityCode16 >= 0 && spec.gravityCode16 <= 65535)
             ? Math.trunc(spec.gravityCode16)
@@ -7769,12 +7771,14 @@
               var secProgSeedC = harmPlan.progSeed;
               if (hrModesUsed.indexOf(harmPlan.harmonicRhythmMode) < 0) hrModesUsed.push(harmPlan.harmonicRhythmMode);
               var compProgC = null;
-              if (customProgIndices4) {
+              if (verseProgIndices4 && !sec.loud && sec.kind !== "bridge" && sec.kind !== "prechorus") {
+                compProgC = progOps.compileCustomRomanProgression(verseProgIndices4, genreCfg.voicingMode);
+              } else if (customProgIndices4) {
                 var secIdx4 = (sec.kind === "bridge")
                   ? [customProgIndices4[2], customProgIndices4[3], customProgIndices4[1], customProgIndices4[0]]
                   : (sec.kind === "prechorus"
                       ? [customProgIndices4[1], customProgIndices4[2], customProgIndices4[0], customProgIndices4[3]]
-                      : (sec.loud && sec.kind.indexOf("chorus") === 0 && genSeedU32 > 0
+                      : (!verseProgIndices4 && sec.loud && sec.kind.indexOf("chorus") === 0 && genSeedU32 > 0
                           ? [customProgIndices4[1], customProgIndices4[3], customProgIndices4[0], customProgIndices4[2]]
                           : customProgIndices4));
                 compProgC = progOps.compileCustomRomanProgression(secIdx4, genreCfg.voicingMode);
@@ -10308,75 +10312,183 @@
 
         function decodeMidiJi(u8In) {
           var u8 = u8In instanceof Uint8Array ? u8In : new Uint8Array(u8In);
-          if (u8.length < 22 || u8[0] !== 77 || u8[1] !== 84 || u8[2] !== 104 || u8[3] !== 100) {
+          if (u8.length < 18 || u8[0] !== 77 || u8[1] !== 84 || u8[2] !== 104 || u8[3] !== 100) {
             throw new Error("dqf.midi_ji: Invalid MThd header.");
           }
-          var ppq = (u8[12] << 8) | u8[13];
-          var tLen = ((u8[18] << 24) | (u8[19] << 16) | (u8[20] << 8) | u8[21]) >>> 0;
-          var pos = 22;
-          var endPos = Math.min(u8.length, 22 + tLen);
-          var curTick = 0;
+          var hdrLen = Math.max(6, ((u8[4] << 24) | (u8[5] << 16) | (u8[6] << 8) | u8[7]) >>> 0);
+          var formatType = (u8[8] << 8) | u8[9];
+          var numTracksHdr = Math.max(1, (u8[10] << 8) | u8[11]);
+          var rawDiv = (u8[12] << 8) | u8[13];
+          var ppq = (rawDiv & 32768) !== 0
+            ? Math.max(24, (256 - (rawDiv >>> 8)) * Math.max(1, rawDiv & 255))
+            : Math.max(1, rawDiv);
           var bpm = 124;
-          var chBend = new Int32Array(16);
-          for (var c = 0; c < 16; c++) chBend[c] = 8192;
-          var active = Object.create(null);
+          var hasBpm = false;
+          var timeSigNum = 4;
+          var timeSigDen = 4;
+          var hasTimeSig = false;
           var notes = [];
+          var chunkPos = 8 + hdrLen;
+          var parsedTracks = 0;
 
-          while (pos < endPos) {
-            var vRes = readVlq(u8, pos);
-            curTick += vRes[0];
-            pos = vRes[1];
-            if (pos >= endPos) break;
-            var status = u8[pos++];
-            if (status === 255) {
-              var metaType = u8[pos++];
-              var mLenRes = readVlq(u8, pos);
-              var mLen = mLenRes[0];
-              pos = mLenRes[1];
-              if (metaType === 81 && mLen === 3) {
-                var us = (u8[pos] << 16) | (u8[pos + 1] << 8) | u8[pos + 2];
-                if (us > 0) bpm = Math.trunc((60000000 + Math.trunc(us / 2)) / us);
-              }
-              pos += mLen;
-              continue;
+          while (chunkPos + 8 <= u8.length) {
+            var c0 = u8[chunkPos], c1 = u8[chunkPos + 1], c2 = u8[chunkPos + 2], c3 = u8[chunkPos + 3];
+            var tLen = ((u8[chunkPos + 4] << 24) | (u8[chunkPos + 5] << 16) | (u8[chunkPos + 6] << 8) | u8[chunkPos + 7]) >>> 0;
+            var trackStart = chunkPos + 8;
+            var endPos = Math.min(u8.length, trackStart + tLen);
+            chunkPos = trackStart + tLen;
+            if (c0 !== 77 || c1 !== 84 || c2 !== 114 || c3 !== 107) continue;
+
+            var trkIdx = parsedTracks++;
+            var pos = trackStart;
+            var curTick = 0;
+            var runningStatus = 0;
+            var chBend = new Int32Array(16);
+            var chProgram = new Int32Array(16);
+            for (var c = 0; c < 16; c++) {
+              chBend[c] = 8192;
+              chProgram[c] = 0;
             }
-            var hi = status & 240;
-            var chId = status & 15;
-            if (hi === 224) {
-              var lsb = u8[pos++], msb = u8[pos++];
-              chBend[chId] = ((msb & 127) << 7) | (lsb & 127);
-            } else if (hi === 144 || hi === 128) {
-              var noteNum = u8[pos++], vel = u8[pos++];
-              var key = chId + ":" + noteNum;
-              if (hi === 144 && vel > 0) {
-                active[key] = { startTick: curTick, midiNote: noteNum, vel: vel, channel: chId, bend14: chBend[chId] };
-              } else if (active[key]) {
-                var stObj = active[key];
-                delete active[key];
-                notes.push({
-                  startTick: stObj.startTick,
-                  durTicks: Math.max(1, curTick - stObj.startTick),
-                  midiNote: stObj.midiNote,
-                  bend14: stObj.bend14,
-                  vel: stObj.vel,
-                  channel: stObj.channel,
-                  isDrum: stObj.channel === 9,
-                  freqTenths: stObj.channel === 9 ? 0 : midiBendToFreqTenths(stObj.midiNote, stObj.bend14)
-                });
+            var active = Object.create(null);
+
+            while (pos < endPos) {
+              var vRes = readVlq(u8, pos);
+              curTick += vRes[0];
+              pos = vRes[1];
+              if (pos >= endPos) break;
+              var b0 = u8[pos];
+              if (b0 === 255) {
+                pos++;
+                runningStatus = 0;
+                if (pos >= endPos) break;
+                var metaType = u8[pos++];
+                var mLenRes = readVlq(u8, pos);
+                var mLen = mLenRes[0];
+                pos = mLenRes[1];
+                if (metaType === 81 && mLen === 3 && pos + 3 <= endPos) {
+                  var us = (u8[pos] << 16) | (u8[pos + 1] << 8) | u8[pos + 2];
+                  if (us > 0 && (!hasBpm || curTick === 0)) {
+                    bpm = Math.max(40, Math.min(800, Math.trunc((60000000 + Math.trunc(us / 2)) / us)));
+                    hasBpm = true;
+                  }
+                } else if (metaType === 88 && mLen >= 2 && pos + 2 <= endPos && !hasTimeSig) {
+                  var rawNum = u8[pos];
+                  var rawDenPow = Math.min(5, u8[pos + 1]);
+                  if (rawNum >= 1 && rawNum <= 32) {
+                    timeSigNum = rawNum;
+                    timeSigDen = 1 << rawDenPow;
+                    hasTimeSig = true;
+                  }
+                }
+                pos += mLen;
+                continue;
               }
-            } else if (hi === 176) {
-              pos += 2;
-            } else if (hi === 192 || hi === 208) {
-              pos += 1;
-            } else {
-              pos += 2;
+              if (b0 === 240 || b0 === 247) {
+                pos++;
+                runningStatus = 0;
+                var sxRes = readVlq(u8, pos);
+                pos = sxRes[1] + sxRes[0];
+                continue;
+              }
+              var status = 0;
+              if ((b0 & 128) !== 0) {
+                status = u8[pos++];
+                runningStatus = status;
+              } else if (runningStatus !== 0) {
+                status = runningStatus;
+              } else {
+                pos++;
+                continue;
+              }
+              var hi = status & 240;
+              var chId = status & 15;
+              if (hi === 224) {
+                if (pos + 2 > endPos) break;
+                var lsb = u8[pos++], msb = u8[pos++];
+                chBend[chId] = ((msb & 127) << 7) | (lsb & 127);
+              } else if (hi === 144 || hi === 128) {
+                if (pos + 2 > endPos) break;
+                var noteNum = u8[pos++] & 127, vel = u8[pos++] & 127;
+                var key = chId + ":" + noteNum;
+                if (hi === 144 && vel > 0) {
+                  if (active[key]) {
+                    var prevObj = active[key];
+                    notes.push({
+                      startTick: prevObj.startTick,
+                      durTicks: Math.max(1, curTick - prevObj.startTick),
+                      midiNote: prevObj.midiNote,
+                      bend14: prevObj.bend14,
+                      vel: prevObj.vel,
+                      channel: prevObj.channel,
+                      program: prevObj.program,
+                      track: trkIdx,
+                      isDrum: prevObj.channel === 9,
+                      drumNote: prevObj.channel === 9 ? prevObj.midiNote : 0,
+                      freqTenths: prevObj.channel === 9 ? 0 : midiBendToFreqTenths(prevObj.midiNote, prevObj.bend14)
+                    });
+                  }
+                  active[key] = { startTick: curTick, midiNote: noteNum, vel: vel, channel: chId, bend14: chBend[chId], program: chProgram[chId] };
+                } else if (active[key]) {
+                  var stObj = active[key];
+                  delete active[key];
+                  notes.push({
+                    startTick: stObj.startTick,
+                    durTicks: Math.max(1, curTick - stObj.startTick),
+                    midiNote: stObj.midiNote,
+                    bend14: stObj.bend14,
+                    vel: stObj.vel,
+                    channel: stObj.channel,
+                    program: stObj.program,
+                    track: trkIdx,
+                    isDrum: stObj.channel === 9,
+                    drumNote: stObj.channel === 9 ? stObj.midiNote : 0,
+                    freqTenths: stObj.channel === 9 ? 0 : midiBendToFreqTenths(stObj.midiNote, stObj.bend14)
+                  });
+                }
+              } else if (hi === 192) {
+                if (pos + 1 > endPos) break;
+                chProgram[chId] = u8[pos++] & 127;
+              } else if (hi === 208) {
+                pos += 1;
+              } else if (hi === 160 || hi === 176) {
+                pos += 2;
+              } else {
+                pos += 1;
+              }
+            }
+
+            var remKeys = Object.keys(active);
+            for (var rk = 0; rk < remKeys.length; rk++) {
+              var remObj = active[remKeys[rk]];
+              notes.push({
+                startTick: remObj.startTick,
+                durTicks: Math.max(1, curTick - remObj.startTick),
+                midiNote: remObj.midiNote,
+                bend14: remObj.bend14,
+                vel: remObj.vel,
+                channel: remObj.channel,
+                program: remObj.program,
+                track: trkIdx,
+                isDrum: remObj.channel === 9,
+                drumNote: remObj.channel === 9 ? remObj.midiNote : 0,
+                freqTenths: remObj.channel === 9 ? 0 : midiBendToFreqTenths(remObj.midiNote, remObj.bend14)
+              });
             }
           }
+
           notes.sort(function (a, b) {
             if (a.startTick !== b.startTick) return a.startTick - b.startTick;
             return a.midiNote - b.midiNote;
           });
-          return { bpm: bpm, ppq: ppq, notes: notes };
+          return {
+            bpm: bpm,
+            ppq: ppq,
+            format: formatType,
+            trackCount: Math.max(parsedTracks, numTracksHdr),
+            timeSigNum: timeSigNum,
+            timeSigDen: timeSigDen,
+            notes: notes
+          };
         }
 
         function midiSpecFromSongPlan(plan, tonicHz, opts) {
@@ -10563,6 +10675,26 @@
             for (var i = 0; i < 4; i++) {
               if (Math.abs(dec.notes[i].freqTenths - exp[i]) > 2) return false;
             }
+            // Verify Format-1 multi-track + MIDI Running Status + 7/8 TimeSig + GM Program Change decoding
+            var f1Midi = new Uint8Array([
+              77, 84, 104, 100, 0, 0, 0, 6, 0, 1, 0, 2, 0, 120,
+              // Track 0: Meta tempo 120 BPM (500000 = 0x07A120) + 7/8 TimeSig (0x58 0x04 07 03 24 08) + End
+              77, 84, 114, 107, 0, 0, 0, 19,
+              0, 255, 81, 3, 7, 161, 32,
+              0, 255, 88, 4, 7, 3, 24, 8,
+              0, 255, 47, 0,
+              // Track 1: Program 30 (Dist Guitar), NoteOn 62@100, Running-Status NoteOn 69@96, delta 120 Running-Status NoteOn vel=0 x2, End
+              77, 84, 114, 107, 0, 0, 0, 19,
+              0, 192, 30,
+              0, 144, 62, 100,
+              0, 69, 96,
+              120, 62, 0,
+              0, 69, 0,
+              0, 255, 47, 0
+            ]);
+            var decF1 = decodeMidiJi(f1Midi);
+            if (decF1.format !== 1 || decF1.trackCount !== 2 || decF1.timeSigNum !== 7 || decF1.timeSigDen !== 8) return false;
+            if (decF1.notes.length !== 2 || decF1.notes[0].program !== 30 || decF1.notes[1].midiNote !== 69) return false;
             return true;
           }
         };

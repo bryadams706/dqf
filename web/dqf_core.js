@@ -891,7 +891,7 @@
     module.exports = { install_siso_bus: install_siso_bus, createDQF: createDQF };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/host_bridge.js (17890 B) */
+/* @dqf-brick src/host_bridge.js (18267 B) */
 (function initDqfHostBridgeModule(root) {
 "use strict";
 function install_host_bridge(DQF) {
@@ -1186,12 +1186,23 @@ if (typeof cb === "function") cb(String(rdr.result || ""), fileObj.name || "file
 rdr.readAsText(fileObj);
 return true;
 }
+function readInputBytes(fileObj, cb) {
+if (!fileObj || typeof FileReader === "undefined") return false;
+var rdr = new FileReader();
+rdr.onload = function () {
+var u8 = rdr.result ? new Uint8Array(rdr.result) : new Uint8Array(0);
+if (typeof cb === "function") cb(u8, fileObj.name || "file.mid");
+};
+rdr.readAsArrayBuffer(fileObj);
+return true;
+}
 return {
 encode: encodeFile,
 decode: decodeFile,
 ops: {
 download: triggerDownload,
-readInputFile: readInputFile
+readInputFile: readInputFile,
+readInputBytes: readInputBytes
 },
 verify: function () {
 var env = encodeFile({ filename: "test.csv", mime: "text/csv", content: "A,B\n17,12" });
@@ -17817,7 +17828,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_band_field: install_music_band_field };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_lattice.js (431897 B) */
+/* @dqf-brick src/music_lattice.js (435821 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -24826,6 +24837,8 @@ var useLrad = spec.useLrad !== false;
 var customProgSeed = (Array.isArray(spec.progSeed) && spec.progSeed.length === 2) ? spec.progSeed : null;
 var hasCustomProg16 = (typeof spec.customProgCode16 === "number" && spec.customProgCode16 >= 0 && spec.customProgCode16 <= 65535);
 var customProgIndices4 = hasCustomProg16 ? progOps.decodeCustomProg16(spec.customProgCode16) : null;
+var hasVerseProg16 = (typeof spec.verseProgCode16 === "number" && spec.verseProgCode16 >= 0 && spec.verseProgCode16 <= 65535);
+var verseProgIndices4 = hasVerseProg16 ? progOps.decodeCustomProg16(spec.verseProgCode16) : null;
 var genreCode29 = spec.genreCode29 ? Math.trunc(spec.genreCode29) : 0;
 var gravityCode16 = (typeof spec.gravityCode16 === "number" && spec.gravityCode16 >= 0 && spec.gravityCode16 <= 65535)
 ? Math.trunc(spec.gravityCode16)
@@ -24992,12 +25005,14 @@ var harmPlan = macroOps.resolveSectionHarmonyPlan(baseProgSec, sec.kind, sec.lou
 var secProgSeedC = harmPlan.progSeed;
 if (hrModesUsed.indexOf(harmPlan.harmonicRhythmMode) < 0) hrModesUsed.push(harmPlan.harmonicRhythmMode);
 var compProgC = null;
-if (customProgIndices4) {
+if (verseProgIndices4 && !sec.loud && sec.kind !== "bridge" && sec.kind !== "prechorus") {
+compProgC = progOps.compileCustomRomanProgression(verseProgIndices4, genreCfg.voicingMode);
+} else if (customProgIndices4) {
 var secIdx4 = (sec.kind === "bridge")
 ? [customProgIndices4[2], customProgIndices4[3], customProgIndices4[1], customProgIndices4[0]]
 : (sec.kind === "prechorus"
 ? [customProgIndices4[1], customProgIndices4[2], customProgIndices4[0], customProgIndices4[3]]
-: (sec.loud && sec.kind.indexOf("chorus") === 0 && genSeedU32 > 0
+: (!verseProgIndices4 && sec.loud && sec.kind.indexOf("chorus") === 0 && genSeedU32 > 0
 ? [customProgIndices4[1], customProgIndices4[3], customProgIndices4[0], customProgIndices4[2]]
 : customProgIndices4));
 compProgC = progOps.compileCustomRomanProgression(secIdx4, genreCfg.voicingMode);
@@ -27341,47 +27356,119 @@ return out;
 }
 function decodeMidiJi(u8In) {
 var u8 = u8In instanceof Uint8Array ? u8In : new Uint8Array(u8In);
-if (u8.length < 22 || u8[0] !== 77 || u8[1] !== 84 || u8[2] !== 104 || u8[3] !== 100) {
+if (u8.length < 18 || u8[0] !== 77 || u8[1] !== 84 || u8[2] !== 104 || u8[3] !== 100) {
 throw new Error("dqf.midi_ji: Invalid MThd header.");
 }
-var ppq = (u8[12] << 8) | u8[13];
-var tLen = ((u8[18] << 24) | (u8[19] << 16) | (u8[20] << 8) | u8[21]) >>> 0;
-var pos = 22;
-var endPos = Math.min(u8.length, 22 + tLen);
-var curTick = 0;
+var hdrLen = Math.max(6, ((u8[4] << 24) | (u8[5] << 16) | (u8[6] << 8) | u8[7]) >>> 0);
+var formatType = (u8[8] << 8) | u8[9];
+var numTracksHdr = Math.max(1, (u8[10] << 8) | u8[11]);
+var rawDiv = (u8[12] << 8) | u8[13];
+var ppq = (rawDiv & 32768) !== 0
+? Math.max(24, (256 - (rawDiv >>> 8)) * Math.max(1, rawDiv & 255))
+: Math.max(1, rawDiv);
 var bpm = 124;
-var chBend = new Int32Array(16);
-for (var c = 0; c < 16; c++) chBend[c] = 8192;
-var active = Object.create(null);
+var hasBpm = false;
+var timeSigNum = 4;
+var timeSigDen = 4;
+var hasTimeSig = false;
 var notes = [];
+var chunkPos = 8 + hdrLen;
+var parsedTracks = 0;
+while (chunkPos + 8 <= u8.length) {
+var c0 = u8[chunkPos], c1 = u8[chunkPos + 1], c2 = u8[chunkPos + 2], c3 = u8[chunkPos + 3];
+var tLen = ((u8[chunkPos + 4] << 24) | (u8[chunkPos + 5] << 16) | (u8[chunkPos + 6] << 8) | u8[chunkPos + 7]) >>> 0;
+var trackStart = chunkPos + 8;
+var endPos = Math.min(u8.length, trackStart + tLen);
+chunkPos = trackStart + tLen;
+if (c0 !== 77 || c1 !== 84 || c2 !== 114 || c3 !== 107) continue;
+var trkIdx = parsedTracks++;
+var pos = trackStart;
+var curTick = 0;
+var runningStatus = 0;
+var chBend = new Int32Array(16);
+var chProgram = new Int32Array(16);
+for (var c = 0; c < 16; c++) {
+chBend[c] = 8192;
+chProgram[c] = 0;
+}
+var active = Object.create(null);
 while (pos < endPos) {
 var vRes = readVlq(u8, pos);
 curTick += vRes[0];
 pos = vRes[1];
 if (pos >= endPos) break;
-var status = u8[pos++];
-if (status === 255) {
+var b0 = u8[pos];
+if (b0 === 255) {
+pos++;
+runningStatus = 0;
+if (pos >= endPos) break;
 var metaType = u8[pos++];
 var mLenRes = readVlq(u8, pos);
 var mLen = mLenRes[0];
 pos = mLenRes[1];
-if (metaType === 81 && mLen === 3) {
+if (metaType === 81 && mLen === 3 && pos + 3 <= endPos) {
 var us = (u8[pos] << 16) | (u8[pos + 1] << 8) | u8[pos + 2];
-if (us > 0) bpm = Math.trunc((60000000 + Math.trunc(us / 2)) / us);
+if (us > 0 && (!hasBpm || curTick === 0)) {
+bpm = Math.max(40, Math.min(800, Math.trunc((60000000 + Math.trunc(us / 2)) / us)));
+hasBpm = true;
+}
+} else if (metaType === 88 && mLen >= 2 && pos + 2 <= endPos && !hasTimeSig) {
+var rawNum = u8[pos];
+var rawDenPow = Math.min(5, u8[pos + 1]);
+if (rawNum >= 1 && rawNum <= 32) {
+timeSigNum = rawNum;
+timeSigDen = 1 << rawDenPow;
+hasTimeSig = true;
+}
 }
 pos += mLen;
+continue;
+}
+if (b0 === 240 || b0 === 247) {
+pos++;
+runningStatus = 0;
+var sxRes = readVlq(u8, pos);
+pos = sxRes[1] + sxRes[0];
+continue;
+}
+var status = 0;
+if ((b0 & 128) !== 0) {
+status = u8[pos++];
+runningStatus = status;
+} else if (runningStatus !== 0) {
+status = runningStatus;
+} else {
+pos++;
 continue;
 }
 var hi = status & 240;
 var chId = status & 15;
 if (hi === 224) {
+if (pos + 2 > endPos) break;
 var lsb = u8[pos++], msb = u8[pos++];
 chBend[chId] = ((msb & 127) << 7) | (lsb & 127);
 } else if (hi === 144 || hi === 128) {
-var noteNum = u8[pos++], vel = u8[pos++];
+if (pos + 2 > endPos) break;
+var noteNum = u8[pos++] & 127, vel = u8[pos++] & 127;
 var key = chId + ":" + noteNum;
 if (hi === 144 && vel > 0) {
-active[key] = { startTick: curTick, midiNote: noteNum, vel: vel, channel: chId, bend14: chBend[chId] };
+if (active[key]) {
+var prevObj = active[key];
+notes.push({
+startTick: prevObj.startTick,
+durTicks: Math.max(1, curTick - prevObj.startTick),
+midiNote: prevObj.midiNote,
+bend14: prevObj.bend14,
+vel: prevObj.vel,
+channel: prevObj.channel,
+program: prevObj.program,
+track: trkIdx,
+isDrum: prevObj.channel === 9,
+drumNote: prevObj.channel === 9 ? prevObj.midiNote : 0,
+freqTenths: prevObj.channel === 9 ? 0 : midiBendToFreqTenths(prevObj.midiNote, prevObj.bend14)
+});
+}
+active[key] = { startTick: curTick, midiNote: noteNum, vel: vel, channel: chId, bend14: chBend[chId], program: chProgram[chId] };
 } else if (active[key]) {
 var stObj = active[key];
 delete active[key];
@@ -27392,23 +27479,55 @@ midiNote: stObj.midiNote,
 bend14: stObj.bend14,
 vel: stObj.vel,
 channel: stObj.channel,
+program: stObj.program,
+track: trkIdx,
 isDrum: stObj.channel === 9,
+drumNote: stObj.channel === 9 ? stObj.midiNote : 0,
 freqTenths: stObj.channel === 9 ? 0 : midiBendToFreqTenths(stObj.midiNote, stObj.bend14)
 });
 }
-} else if (hi === 176) {
-pos += 2;
-} else if (hi === 192 || hi === 208) {
+} else if (hi === 192) {
+if (pos + 1 > endPos) break;
+chProgram[chId] = u8[pos++] & 127;
+} else if (hi === 208) {
 pos += 1;
-} else {
+} else if (hi === 160 || hi === 176) {
 pos += 2;
+} else {
+pos += 1;
+}
+}
+var remKeys = Object.keys(active);
+for (var rk = 0; rk < remKeys.length; rk++) {
+var remObj = active[remKeys[rk]];
+notes.push({
+startTick: remObj.startTick,
+durTicks: Math.max(1, curTick - remObj.startTick),
+midiNote: remObj.midiNote,
+bend14: remObj.bend14,
+vel: remObj.vel,
+channel: remObj.channel,
+program: remObj.program,
+track: trkIdx,
+isDrum: remObj.channel === 9,
+drumNote: remObj.channel === 9 ? remObj.midiNote : 0,
+freqTenths: remObj.channel === 9 ? 0 : midiBendToFreqTenths(remObj.midiNote, remObj.bend14)
+});
 }
 }
 notes.sort(function (a, b) {
 if (a.startTick !== b.startTick) return a.startTick - b.startTick;
 return a.midiNote - b.midiNote;
 });
-return { bpm: bpm, ppq: ppq, notes: notes };
+return {
+bpm: bpm,
+ppq: ppq,
+format: formatType,
+trackCount: Math.max(parsedTracks, numTracksHdr),
+timeSigNum: timeSigNum,
+timeSigDen: timeSigDen,
+notes: notes
+};
 }
 function midiSpecFromSongPlan(plan, tonicHz, opts) {
 var o = opts || {};
@@ -27593,6 +27712,23 @@ var exp = [2640, 3300, 3960, 4620];
 for (var i = 0; i < 4; i++) {
 if (Math.abs(dec.notes[i].freqTenths - exp[i]) > 2) return false;
 }
+var f1Midi = new Uint8Array([
+77, 84, 104, 100, 0, 0, 0, 6, 0, 1, 0, 2, 0, 120,
+77, 84, 114, 107, 0, 0, 0, 19,
+0, 255, 81, 3, 7, 161, 32,
+0, 255, 88, 4, 7, 3, 24, 8,
+0, 255, 47, 0,
+77, 84, 114, 107, 0, 0, 0, 19,
+0, 192, 30,
+0, 144, 62, 100,
+0, 69, 96,
+120, 62, 0,
+0, 69, 0,
+0, 255, 47, 0
+]);
+var decF1 = decodeMidiJi(f1Midi);
+if (decF1.format !== 1 || decF1.trackCount !== 2 || decF1.timeSigNum !== 7 || decF1.timeSigDen !== 8) return false;
+if (decF1.notes.length !== 2 || decF1.notes[0].program !== 30 || decF1.notes[1].midiNote !== 69) return false;
 return true;
 }
 };
@@ -27799,6 +27935,1325 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_lattice: install_music_lattice };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/music_style_harvester.js (54526 B) */
+(function (root) {
+"use strict";
+function install_music_style_harvester(DQF) {
+if (!DQF || typeof DQF.defineBrick !== "function") {
+throw new Error("install_music_style_harvester requires DQF.defineBrick.");
+}
+DQF.defineBrick({
+id: "dqf.style_harvester",
+kind: "codec",
+requires: [
+"z2.p0_quadrature",
+"dqf.prng_weyl",
+"dqf.l02_tape",
+"dqf.guitar_arranger",
+"dqf.gravity_baseline",
+"dqf.macro_song_form",
+"dqf.music_lattice",
+"dqf.genre_cartridge",
+"dqf.chord_progression",
+"dqf.distortion_cartridge",
+"dqf.fx_rack",
+"dqf.cymbal_cartridge",
+"dqf.gravity_cartridge",
+"dqf.song_producer",
+"dqf.midi_ji"
+],
+optional: ["wire.lz62_bundle", "wire.radix5_48"],
+legacyAlias: "styleHarvester",
+doc: {
+summary: "Zero-float Exclusion-Fence (.mid / Roman-Chord / ASCII-Tab) style peeler, bounded Inverse-L02 progression miner, SX1 1-bit self-healing style descriptor & 6-Pack Style Atlas.",
+in: "Uint8Array .mid bytes, decoded { bpm, ppq, notes }, chord/ASCII-tab text, or StyleRig / SX1 hex string",
+out: "Zero-melody StyleRig integer envelope { sx1Hex, genreId, tonicHz, bpm, timeSig, macroForm, progSeed, verseCx1, chorusCx1, genre29, dist13, fx12, cym12, grav16, prod12, arr12, base12, pocketMask8 }",
+specRef: "docs/DQF_DESIGN_PRINCIPLES.md",
+guards: [
+"BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0 (Worker-safe)",
+"Exclusion Fence ((-7,5)%): strip all proper nouns, lyrics, and raw MIDI note sequences; emit strictly key-normalized integer cartridge codes",
+"Bound Inverse-L02 preimage search to CRC_v2 + D_snap <= 7 and D_snap <= 5 so lookup builds in < 15 ms and fits 48-bit 0xR5 wire",
+"CLASS-03: use \\x22 and \\x27 inside regex literals; CLASS-09: zero Extended_Pictographic emojis; CLASS-17: decodeSx16 must return code: w"
+]
+},
+datum: function () {
+return {
+schema: "DQF-STYLE-RIG-V1",
+id: "pnw_seattle_quiet_loud",
+title: "Seattle Quiet/Loud Drop-D",
+packId: "pack_pnw_grunge",
+sx1Code16: 49664,
+sx1Hex: "SX1C2009C9F",
+tonicHz: 147,
+isMinor: 1,
+bpm: 118,
+timeSig: "4_4",
+macroForm: "quiet_loud",
+genreId: "grunge_seattle",
+progSeed: [-27, -17],
+verseCx1: -1,
+chorusCx1: 2381,
+riffSeed: [7, 5],
+pocketMask8: 181,
+grooveMode: "iso_lrad_counter"
+};
+},
+create: function (ports) {
+var z2Ops    = ports["z2.p0_quadrature"].ops;
+var l02Ops   = ports["dqf.l02_tape"].ops;
+var arrOps   = ports["dqf.guitar_arranger"].ops;
+var baseOps  = ports["dqf.gravity_baseline"].ops;
+var macroOps = ports["dqf.macro_song_form"].ops;
+var mOps     = ports["dqf.music_lattice"].ops;
+var genreOps = ports["dqf.genre_cartridge"].ops;
+var progOps  = ports["dqf.chord_progression"].ops;
+var distPort = ports["dqf.distortion_cartridge"];
+var distOps  = distPort.ops;
+var fxPort   = ports["dqf.fx_rack"];
+var fxOps    = fxPort.ops;
+var cymPort  = ports["dqf.cymbal_cartridge"];
+var cymOps   = cymPort.ops;
+var gravOps  = ports["dqf.gravity_cartridge"].ops;
+var prodOps  = ports["dqf.song_producer"].ops;
+var midiOps  = ports["dqf.midi_ji"].ops;
+var STUDIO_KEYS_17 = [110, 117, 124, 132, 139, 147, 156, 165, 176, 185, 198, 208, 220, 234, 264, 297, 440];
+var PC_TO_TONIC_HZ_12 = [132, 139, 147, 156, 165, 176, 185, 198, 208, 110, 117, 124];
+var MINOR_PROFILE_12 = [6, 1, 3, 5, 1, 4, 1, 5, 4, 2, 4, 2];
+var MAJOR_PROFILE_12 = [6, 1, 3, 1, 5, 4, 1, 5, 1, 4, 2, 3];
+var SEMI_TO_ROMAN_MINOR_12 = [0, 2, 3, 5, 6, 8, 10, 11, 13, 14, 15, 6];
+var SEMI_TO_ROMAN_MAJOR_12 = [1, 2, 4, 5, 7, 9, 10, 12, 13, 14, 15, 7];
+var METER_LIST_6 = ["4_4", "6_8", "7_8", "3_4", "5_4", "12_8"];
+var GENRE_IDS_12 = [
+"grunge_seattle", "pumpkins_dream", "apc_duplex12", "staind_baritone",
+"grunge_sludge", "grunge_odd7", "alt_indie90s", "chicago_blues",
+"modal_funk_jazz", "dqf_orbital_ji", "synth_outrun", "chip_arcade"
+];
+var FORM_IDS_14 = [
+"quiet_loud", "tease_slam", "postgrunge_hook", "nu_hybrid_drop",
+"baritone_trio", "sludge_doom_harmony", "funk_alt_dynamic", "pop_modern",
+"chorus_first", "post_arch", "blues_12bar", "aaba_32",
+"build_drop", "arcade_loop"
+];
+function cleanZero(x) {
+return x === 0 ? 0 : x;
+}
+function clampInt(v, lo, hi) {
+var n = Math.trunc(v || 0);
+return n < lo ? lo : (n > hi ? hi : n);
+}
+function snapStudioTonicHz(hzIn) {
+var target = clampInt(hzIn || 147, 100, 460);
+var best = 147, bestDiff = 99999;
+for (var i = 0; i < STUDIO_KEYS_17.length; i++) {
+var d = Math.abs(STUDIO_KEYS_17[i] - target);
+if (d < bestDiff) { bestDiff = d; best = STUDIO_KEYS_17[i]; }
+}
+return best;
+}
+function encodeSx16(specIn) {
+var s = specIn || {};
+var gIdx = clampInt(s.genreIdx !== undefined ? s.genreIdx : GENRE_IDS_12.indexOf(String(s.genreId || "grunge_seattle")), 0, 15);
+var fIdx = clampInt(s.formIdx !== undefined ? s.formIdx : FORM_IDS_14.indexOf(String(s.macroForm || "quiet_loud")), 0, 15);
+var mIdx = clampInt(s.meterIdx !== undefined ? s.meterIdx : METER_LIST_6.indexOf(String(s.timeSig || "4_4")), 0, 7);
+var aIdx = clampInt(s.arpIdx !== undefined ? s.arpIdx : 1, 0, 7);
+var minF = s.minorFlag !== undefined ? (s.minorFlag ? 1 : 0) : (s.isMinor === 0 ? 0 : 1);
+var hiGF = s.highGainFlag !== undefined ? (s.highGainFlag ? 1 : 0) : 1;
+return cleanZero((gIdx & 15) | ((fIdx & 15) << 4) | ((mIdx & 7) << 8) | ((aIdx & 7) << 11) | ((minF & 1) << 14) | ((hiGF & 1) << 15));
+}
+function decodeSx16(codeIn) {
+var w = Math.trunc(codeIn || 0);
+if (w < 0 || w > 65535) {
+throw new RangeError("dqf.style_harvester: invalid 16-bit SX1 code " + w);
+}
+var gIdx = w & 15;
+var fIdx = (w >>> 4) & 15;
+var mIdx = (w >>> 8) & 7;
+var aIdx = (w >>> 11) & 7;
+var minF = (w >>> 14) & 1;
+var hiGF = (w >>> 15) & 1;
+return {
+code: w,
+genreIdx: gIdx,
+formIdx: fIdx,
+meterIdx: mIdx,
+arpIdx: aIdx,
+minorFlag: minF,
+highGainFlag: hiGF,
+genreId: GENRE_IDS_12[gIdx % GENRE_IDS_12.length],
+macroForm: FORM_IDS_14[fIdx % FORM_IDS_14.length],
+timeSig: METER_LIST_6[mIdx % METER_LIST_6.length]
+};
+}
+function crc16Sx1(b0, b1) {
+var crc = 65535;
+var arr = [b0 & 255, b1 & 255];
+for (var i = 0; i < 2; i++) {
+crc ^= (arr[i] << 8);
+for (var b = 0; b < 8; b++) {
+crc = (crc & 32768) ? (((crc << 1) ^ 4129) & 65535) : ((crc << 1) & 65535);
+}
+}
+return (crc ^ 29525) & 65535;
+}
+function packStyleHex(codeOrSpec) {
+var w = typeof codeOrSpec === "number" ? Math.trunc(codeOrSpec) : encodeSx16(codeOrSpec);
+decodeSx16(w);
+var b0 = (w >>> 8) & 255, b1 = w & 255;
+var tag = crc16Sx1(b0, b1);
+var bytes = [b0, b1, (tag >>> 8) & 255, tag & 255];
+var out = "SX1";
+for (var i = 0; i < 4; i++) out += bytes[i].toString(16).toUpperCase().padStart(2, "0");
+return out;
+}
+function unpackAndHealStyleHex(hexStr) {
+var clean = String(hexStr || "").trim().replace(/^SX1/i, "").replace(/[^0-9A-Fa-f]/g, "");
+if (clean.length !== 8) {
+throw new Error("dqf.style_harvester: expected 8 hex digits after SX1.");
+}
+var buf = new Uint8Array(4);
+for (var i = 0; i < 4; i++) buf[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+function valid(b) {
+return crc16Sx1(b[0], b[1]) === ((b[2] << 8) | b[3]);
+}
+var healedBit = -1;
+if (!valid(buf)) {
+for (var bit = 0; bit < 32; bit++) {
+buf[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+if (valid(buf)) { healedBit = bit; break; }
+buf[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+}
+if (healedBit < 0) {
+throw new Error("dqf.style_harvester: unrecoverable >1-bit SX1 fault.");
+}
+}
+var wOk = ((buf[0] << 8) | buf[1]) & 65535;
+return {
+code: wOk,
+decoded: decodeSx16(wOk),
+healedBit: healedBit,
+hex: packStyleHex(wOk)
+};
+}
+var _invProgCache = null;
+function getInverseL02ProgIndex() {
+if (_invProgCache) return _invProgCache;
+var byKey = Object.create(null);
+var list = [];
+var lib8 = progOps.PROGRESSION_LIBRARY_8 || [];
+for (var p = 0; p < lib8.length; p++) {
+var ps = lib8[p].seed;
+registerCandidateSeed(ps[0], ps[1], byKey, list);
+}
+for (var d = 1; d <= 4; d++) {
+for (var c = 0; c <= 3; c++) {
+if (c + d > 6) continue;
+var coords = l02Ops.expandPreimages(c, d);
+for (var k = 0; k < coords.length; k++) {
+var pair = coords[k];
+if (Math.abs(pair[0]) > 4096 || Math.abs(pair[1]) > 4096) continue;
+registerCandidateSeed(pair[0], pair[1], byKey, list);
+}
+}
+}
+_invProgCache = { byKey: byKey, entries: list };
+return _invProgCache;
+}
+function registerCandidateSeed(a, b, byKey, list) {
+if (a === 0 && b === 0) return;
+var comp = progOps.compileChordProgression([a, b], 0);
+var chs = comp.chords || [];
+if (chs.length < 3 || chs.length > 6) return;
+var idxs = [];
+for (var i = 0; i < chs.length; i++) {
+idxs.push(progOps.findNearestRomanPaletteIdx(chs[i]));
+}
+var key = idxs.join(",");
+var absNorm = Math.abs(z2Ops.norm53(a, b));
+var existing = byKey[key];
+if (!existing || absNorm < existing.absNorm) {
+var rec = { seed: [cleanZero(a), cleanZero(b)], indices: idxs, absNorm: absNorm, summary: comp.summary };
+byKey[key] = rec;
+list.push(rec);
+}
+}
+function mineInverseL02Progression(romanIndicesIn) {
+var raw = Array.isArray(romanIndicesIn) && romanIndicesIn.length > 0 ? romanIndicesIn : [13, 5, 9, 0];
+var idxs = [];
+for (var i = 0; i < raw.length; i++) idxs.push(clampInt(raw[i], 0, 15));
+var pad4 = [
+idxs[0],
+idxs[1 % idxs.length],
+idxs[2 % idxs.length],
+idxs[3 % idxs.length]
+];
+var cx1Code = progOps.encodeCustomProg16(pad4);
+var cx1Hex = progOps.packProgPatchHex(cx1Code);
+var idxDb = getInverseL02ProgIndex();
+var exactRec = idxDb.byKey[idxs.join(",")];
+if (exactRec) {
+return {
+exactL02: 1,
+progSeed: [exactRec.seed[0], exactRec.seed[1]],
+cx1Code16: cx1Code,
+cx1Hex: cx1Hex,
+indices: idxs,
+summary: exactRec.summary
+};
+}
+var bestSeed = [-27, -17];
+var bestDist = 999999;
+var entries = idxDb.entries;
+for (var e = 0; e < entries.length; e++) {
+var cand = entries[e];
+var lenDiff = Math.abs(cand.indices.length - idxs.length) * 4;
+var cmpLen = Math.min(cand.indices.length, idxs.length);
+var dSum = lenDiff;
+for (var j = 0; j < cmpLen; j++) {
+if (cand.indices[j] !== idxs[j]) {
+dSum += (j === 0 || j === cmpLen - 1) ? 3 : 2;
+}
+}
+if (dSum < bestDist || (dSum === bestDist && cand.absNorm < Math.abs(z2Ops.norm53(bestSeed[0], bestSeed[1])))) {
+bestDist = dSum;
+bestSeed = [cand.seed[0], cand.seed[1]];
+}
+}
+var cxComp = progOps.compileCustomRomanProgression(pad4, 0);
+return {
+exactL02: 0,
+progSeed: bestSeed,
+cx1Code16: cx1Code,
+cx1Hex: cx1Hex,
+indices: pad4,
+summary: cxComp.summary
+};
+}
+function findGenreObj(genreId) {
+var lib = genreOps.GENRE_LIBRARY_9 || [];
+for (var i = 0; i < lib.length; i++) {
+if (lib[i].id === genreId) return lib[i];
+}
+return lib[0];
+}
+function findPresetCode(list, id, encFn) {
+for (var i = 0; i < list.length; i++) {
+var it = list[i];
+if (it.id === id) return encFn(it.spec || it);
+}
+var fb = list[0];
+return encFn(fb.spec || fb);
+}
+function buildCompleteStyleRig(cfgIn) {
+var c = cfgIn || {};
+var genreId = GENRE_IDS_12.indexOf(String(c.genreId || "")) >= 0 ? String(c.genreId) : "grunge_seattle";
+var gBase = findGenreObj(genreId);
+var tonicHz = snapStudioTonicHz(c.tonicHz || gBase.tonicHz || 147);
+var bpm = clampInt(c.bpm || gBase.defaultBpm || 118, 40, 800);
+var timeSig = METER_LIST_6.indexOf(String(c.timeSig || "")) >= 0 ? String(c.timeSig) : "4_4";
+var macroForm = FORM_IDS_14.indexOf(String(c.macroForm || "")) >= 0 ? String(c.macroForm) : "quiet_loud";
+var isMinor = c.isMinor === 0 ? 0 : 1;
+var genre29 = (typeof c.genre29 === "number" && c.genre29 > 0)
+? Math.trunc(c.genre29)
+: genreOps.encodeCartridge29({
+scaleMask18: c.scaleMask18 || gBase.scaleMask18,
+voicingMode: c.voicingMode !== undefined ? c.voicingMode : gBase.voicingMode,
+ampProfile: c.ampProfile !== undefined ? c.ampProfile : gBase.ampProfile,
+drumGroove: c.drumGroove !== undefined ? c.drumGroove : gBase.drumGroove,
+flairLevel: c.flairLevel !== undefined ? c.flairLevel : gBase.flairLevel
+});
+var distPresetId = String(c.distPreset || (genreId === "pumpkins_dream" ? "siamese_lead" : (genreId === "chicago_blues" || genreId === "modal_funk_jazz" ? "silver_tube" : (genreId === "grunge_sludge" ? "tight_modern" : "chebyshev_sing"))));
+var dist13 = (typeof c.dist13 === "number" && c.dist13 >= 4096 && c.dist13 < 12288)
+? Math.trunc(c.dist13)
+: findPresetCode(distOps.DISTORTION_PRESETS_6, distPresetId, distPort.encode);
+var fxPresetId = String(c.fxPreset || (genreId === "apc_duplex12" ? "cathedral_prog" : (genreId === "pumpkins_dream" ? "siamese_phaser_wall" : "seattle_glue")));
+var fx12 = (typeof c.fx12 === "number" && c.fx12 >= 8192 && c.fx12 < 12288)
+? Math.trunc(c.fx12)
+: findPresetCode(fxOps.FX_PRESETS_6, fxPresetId, fxPort.encode);
+var cymPresetId = String(c.cymPreset || (genreId === "grunge_sludge" ? "dark_hammer_20" : (genreId === "pumpkins_dream" ? "siamese_swell_19" : "seattle_b20_16")));
+var cym12 = (typeof c.cym12 === "number" && c.cym12 >= 12288 && c.cym12 < 16384)
+? Math.trunc(c.cym12)
+: findPresetCode(cymOps.CYMBAL_PRESETS_6, cymPresetId, cymPort.encode);
+var grav16 = (typeof c.grav16 === "number" && c.grav16 >= 0 && c.grav16 <= 65535)
+? Math.trunc(c.grav16)
+: gravOps.encodeGravity16({
+wellA: clampInt(c.wellA !== undefined ? c.wellA : 3, 0, 7),
+pullA: clampInt(c.pullA !== undefined ? c.pullA : 2, 0, 3),
+wellB: clampInt(c.wellB !== undefined ? c.wellB : 1, 0, 7),
+pullB: clampInt(c.pullB !== undefined ? c.pullB : 2, 0, 3),
+topology: clampInt(c.topology !== undefined ? c.topology : 3, 0, 3),
+balance: 2,
+transitionMode: clampInt(c.transitionMode !== undefined ? c.transitionMode : 0, 0, 3)
+});
+var prodPresetId = String(c.prodPreset || "band_3pass_release");
+var prod12 = (typeof c.prod12 === "number" && c.prod12 >= 16384 && c.prod12 < 20480)
+? Math.trunc(c.prod12)
+: findPresetCode(prodOps.PRODUCER_PRESETS_6, prodPresetId, prodOps.encodeProducer12);
+var arr12 = (typeof c.arr12 === "number" && c.arr12 >= 20480 && c.arr12 < 24576)
+? Math.trunc(c.arr12)
+: arrOps.encodeAx12({
+verseArpMode: clampInt(c.verseArpMode !== undefined ? c.verseArpMode : 0, 0, 7),
+phraseArc8Mode: clampInt(c.phraseArc8Mode !== undefined ? c.phraseArc8Mode : 0, 0, 3),
+fillEngineMode: clampInt(c.fillEngineMode !== undefined ? c.fillEngineMode : 4, 0, 7),
+chugBuildLevel: clampInt(c.chugBuildLevel !== undefined ? c.chugBuildLevel : 2, 0, 3),
+flareStyle: clampInt(c.flareStyle !== undefined ? c.flareStyle : 0, 0, 1)
+});
+var arrDec = arrOps.decodeAx12(arr12);
+var base12 = (typeof c.base12 === "number" && c.base12 >= 24576 && c.base12 < 28672)
+? Math.trunc(c.base12)
+: baseOps.encodeBx12({
+doubleKickMode: clampInt(c.doubleKickMode !== undefined ? c.doubleKickMode : 1, 0, 3),
+chorusCymbalEnergy: clampInt(c.chorusCymbalEnergy !== undefined ? c.chorusCymbalEnergy : 2, 0, 3),
+interestFloorMode: clampInt(c.interestFloorMode !== undefined ? c.interestFloorMode : 2, 0, 3),
+generatorMask3: 7,
+partFreedomLevel: 2
+});
+var progSeed = (Array.isArray(c.progSeed) && c.progSeed.length === 2)
+? [cleanZero(Math.trunc(c.progSeed[0])), cleanZero(Math.trunc(c.progSeed[1]))]
+: [-27, -17];
+if (progSeed[0] === 0 && progSeed[1] === 0) progSeed = [-27, -17];
+var verseCx1 = (typeof c.verseCx1 === "number" && c.verseCx1 >= 0 && c.verseCx1 <= 65535) ? Math.trunc(c.verseCx1) : -1;
+var chorusCx1 = (typeof c.chorusCx1 === "number" && c.chorusCx1 >= 0 && c.chorusCx1 <= 65535) ? Math.trunc(c.chorusCx1) : -1;
+var riffSeed = (Array.isArray(c.riffSeed) && c.riffSeed.length === 2)
+? [clampInt(c.riffSeed[0], -256, 256) || 7, clampInt(c.riffSeed[1], -256, 256) || 5]
+: [7, 5];
+var pocketMask8 = clampInt(c.pocketMask8 || gBase.defaultPocket8 || 181, 1, 255);
+var grooveMode = String(c.grooveMode || "iso_lrad_counter");
+var highGainFlag = (distPort.decode(dist13).driveIdx >= 4) ? 1 : 0;
+var sx1Code16 = encodeSx16({
+genreId: genreId,
+macroForm: macroForm,
+timeSig: timeSig,
+arpIdx: arrDec.verseArpMode,
+minorFlag: isMinor,
+highGainFlag: highGainFlag
+});
+var sx1Hex = packStyleHex(sx1Code16);
+var activeCxCode = chorusCx1 >= 0 ? chorusCx1 : (verseCx1 >= 0 ? verseCx1 : progOps.encodeCustomProg16([13, 5, 9, 0]));
+return {
+schema: "DQF-STYLE-RIG-V1",
+id: String(c.id || "peeled_style").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 48) || "peeled_style",
+title: String(c.title || "Harvested Guitar Band Style").slice(0, 72),
+packId: String(c.packId || "custom_peeled"),
+sx1Code16: sx1Code16,
+sx1Hex: sx1Hex,
+tonicHz: tonicHz,
+isMinor: isMinor,
+bpm: bpm,
+timeSig: timeSig,
+macroForm: macroForm,
+genreId: genreId,
+progSeed: progSeed,
+verseCx1: verseCx1,
+chorusCx1: chorusCx1,
+cx1Hex: progOps.packProgPatchHex(activeCxCode),
+riffSeed: riffSeed,
+pocketMask8: pocketMask8,
+grooveMode: grooveMode,
+genre29: genre29,
+dist13: dist13,
+dx1Hex: distOps.packPatchHex(dist13),
+fx12: fx12,
+fx1Hex: fxOps.packPatchHex(fx12),
+cym12: cym12,
+cy1Hex: cymOps.packPatchHex(cym12),
+grav16: grav16,
+gx1Hex: gravOps.packPatchHex(grav16),
+prod12: prod12,
+px1Hex: prodOps.packPatchHex(prod12),
+arr12: arr12,
+ax1Hex: arrOps.packPatchHex(arr12),
+base12: base12,
+bx1Hex: baseOps.packPatchHex(base12),
+metrics: {
+barCount: clampInt(c.barCount || 8, 1, 512),
+letRingBps: clampInt(c.letRingBps || 0, 0, 10000),
+palmMuteBps: clampInt(c.palmMuteBps || 0, 0, 10000),
+quietDensityBps: clampInt(c.quietDensityBps || 2200, 0, 10000),
+loudDensityBps: clampInt(c.loudDensityBps || 5800, 0, 10000),
+tripletKickBps: clampInt(c.tripletKickBps || 0, 0, 10000),
+exactL02Match: c.exactL02Match ? 1 : 0
+}
+};
+}
+var NOTE_NAME_TO_PC = {
+"C": 0, "C#": 1, "DB": 1, "D": 2, "D#": 3, "EB": 3,
+"E": 4, "F": 5, "F#": 6, "GB": 6, "G": 7, "G#": 8,
+"AB": 8, "A": 9, "A#": 10, "BB": 10, "B": 11
+};
+var ROMAN_TOKEN_MAP = {
+"i": 0, "I": 1, "bII": 2, "N6": 2, "ii": 3, "ii°": 3, "II": 4,
+"bIII": 5, "iii": 6, "III": 7, "iv": 8, "IV": 9, "#IV": 10, "#IV°": 10, "bV": 10,
+"v": 11, "V": 12, "V7": 12, "bVI": 13, "vi": 14, "VI": 14, "bVII": 15, "VII": 15
+};
+function parseChordToken(tok) {
+var s = String(tok || "").trim().replace(/^[(\[]|[)\],;]+$/g, "");
+if (!s) return null;
+var mRom = s.match(/^(bII|bIII|bVI|bVII|#IV°?|bV|iii|III|ii°?|II|iv|IV|vi|VI|VII|V7|i|I|v|V)(5|7|m7|maj7|sus2|sus4|add9|dim|°)?$/);
+if (mRom) {
+var baseR = mRom[1];
+var sufR = mRom[2] || "";
+var idxR = ROMAN_TOKEN_MAP[baseR];
+if (idxR === undefined) return null;
+if (baseR === "V" && sufR === "7") idxR = 12;
+return { kind: "roman", romanIdx: idxR, suffix: sufR };
+}
+var mNote = s.match(/^([A-G])([#b]?)(m(?!aj)|min|-)?(5|7|maj7|m7|sus2|sus4|add9|dim|°)?(?:\/[A-G][#b]?)?$/);
+if (mNote) {
+var rootKey = (mNote[1] + (mNote[2] || "")).toUpperCase();
+var pc = NOTE_NAME_TO_PC[rootKey];
+if (pc === undefined) return null;
+var isMin = Boolean(mNote[3] || mNote[4] === "m7" || mNote[4] === "dim" || mNote[4] === "°");
+var isDom7 = (mNote[4] === "7" && !isMin);
+return {
+kind: "named",
+pc: pc,
+isMinor: isMin,
+isPower5: mNote[4] === "5",
+isDom7: isDom7,
+suffix: mNote[4] || ""
+};
+}
+return null;
+}
+function inferHomeKeyFromNamedChords(namedList) {
+var hist = new Int32Array(12);
+var minHint = new Int32Array(12);
+for (var i = 0; i < namedList.length; i++) {
+var ch = namedList[i];
+var w = (i === 0) ? 5 : ((i === namedList.length - 1) ? 4 : 2);
+hist[ch.pc] += w;
+if (ch.isMinor) minHint[ch.pc] += w;
+}
+var bestPc = namedList[0].pc;
+var bestMinor = namedList[0].isMinor ? 1 : 0;
+var bestScore = -1;
+for (var root = 0; root < 12; root++) {
+var scMin = hist[root] * 4 + minHint[root] * 5;
+var scMaj = hist[root] * 4 + (hist[root] - minHint[root]) * 3;
+for (var s = 0; s < 12; s++) {
+var pcS = (root + s) % 12;
+scMin += hist[pcS] * MINOR_PROFILE_12[s];
+scMaj += hist[pcS] * MAJOR_PROFILE_12[s];
+}
+if (scMin >= scMaj && scMin > bestScore) {
+bestScore = scMin; bestPc = root; bestMinor = 1;
+} else if (scMaj > scMin && scMaj > bestScore) {
+bestScore = scMaj; bestPc = root; bestMinor = 0;
+}
+}
+return { tonicPc: bestPc, isMinor: bestMinor, tonicHz: PC_TO_TONIC_HZ_12[bestPc] };
+}
+function peelChordOrTabText(rawTextIn) {
+var text = String(rawTextIn || "");
+var lines = text.split(/\r?\n/);
+var bpm = 0;
+var mBpm = text.match(/\b(\d{2,3})\s*BPM\b/i) || text.match(/\btempo\s*[:=]\s*(\d{2,3})\b/i);
+if (mBpm) bpm = clampInt(parseInt(mBpm[1], 10), 40, 800);
+var timeSig = "";
+var mTs = text.match(/\b(12\/8|7\/8|6\/8|5\/4|3\/4|4\/4)\b/);
+if (mTs) timeSig = mTs[1].replace("/", "_");
+var explicitTonicHz = 0;
+if (/drop[-\s]*c#/i.test(text)) explicitTonicHz = 139;
+else if (/drop[-\s]*c\b/i.test(text)) explicitTonicHz = 132;
+else if (/drop[-\s]*b\b/i.test(text)) explicitTonicHz = 124;
+else if (/drop[-\s]*a\b|baritone/i.test(text)) explicitTonicHz = 110;
+else if (/drop[-\s]*d\b/i.test(text)) explicitTonicHz = 147;
+else if (/eb\s*standard|half[-\s]*step/i.test(text)) explicitTonicHz = 156;
+else if (/e\s*standard/i.test(text)) explicitTonicHz = 165;
+var tabLines = [];
+var pmChars = 0, totalTabCols = 0;
+var flareHits = 0, slideBendHits = 0, noteHits = 0;
+for (var li = 0; li < lines.length; li++) {
+var ln = lines[li].trim();
+if (/^PM[-.\s|]+/i.test(ln)) {
+pmChars += ln.replace(/[^-.xX*]/g, "").length;
+continue;
+}
+var mTab = ln.match(/^([eEBGDAaCcFf][#b]?)\s*\|([-0-9hHpPsSbB\/\\~xX*|\s]+)\|?/);
+if (mTab && mTab[2].indexOf("-") >= 0 && mTab[2].length >= 8) {
+var sName = mTab[1];
+var body = mTab[2];
+tabLines.push({ str: sName, body: body });
+totalTabCols += body.length;
+var frets = body.match(/\d+/g);
+if (frets) noteHits += frets.length;
+var fl = body.match(/[hHpP]/g);
+if (fl) flareHits += fl.length;
+var sb = body.match(/[bB\/\\~]/g);
+if (sb) slideBendHits += sb.length;
+var mutes = body.match(/[xX]/g);
+if (mutes) pmChars += mutes.length * 2;
+}
+}
+if (!explicitTonicHz && tabLines.length >= 6) {
+var lowStr = tabLines[5].str.toUpperCase();
+if (lowStr === "D") explicitTonicHz = 147;
+else if (lowStr === "C#") explicitTonicHz = 139;
+else if (lowStr === "C") explicitTonicHz = 132;
+else if (lowStr === "B") explicitTonicHz = 124;
+else if (lowStr === "A") explicitTonicHz = 110;
+else if (lowStr === "EB") explicitTonicHz = 156;
+else if (lowStr === "E") explicitTonicHz = 165;
+}
+var stackedCols = 0, singleStrCols = 0, activeCols = 0;
+var stringOrder = [];
+if (tabLines.length >= 6) {
+var minCols = tabLines[0].body.length;
+for (var sIdx = 1; sIdx < 6; sIdx++) {
+if (tabLines[sIdx].body.length < minCols) minCols = tabLines[sIdx].body.length;
+}
+for (var col = 0; col < minCols; col++) {
+var hitCount = 0;
+var hitStr = -1;
+for (var st = 0; st < 6; st++) {
+var chC = tabLines[st].body.charAt(col);
+var prevC = col > 0 ? tabLines[st].body.charAt(col - 1) : "-";
+if (chC >= "0" && chC <= "9" && !(prevC >= "0" && prevC <= "9")) {
+hitCount++;
+hitStr = 5 - st; // 0 = lowest string .. 5 = highest string
+}
+}
+if (hitCount > 0) {
+activeCols++;
+if (hitCount >= 2) stackedCols++;
+else {
+singleStrCols++;
+if (stringOrder.length < 16) stringOrder.push(hitStr);
+}
+}
+}
+}
+var letRingBps = activeCols > 0 ? Math.trunc((singleStrCols * 10000) / activeCols) : 4500;
+var palmMuteBps = totalTabCols > 0
+? Math.min(10000, Math.trunc((pmChars * 60000) / Math.max(1, totalTabCols)))
+: (/palm|chug|pm\b/i.test(text) ? 4200 : 1200);
+var secChords = { verse: [], chorus: [], bridge: [], all: [] };
+var seenSections = [];
+var curSec = "all";
+var hasSusAdd9 = /\b[A-GivIV]+[#b]*(?:sus2|sus4|add9)\b/.test(text);
+var hasPower5 = /\b[A-G][#b]?5\b/.test(text);
+var hasDom7 = /\b(?:V7|[A-G][#b]?7)\b/.test(text);
+for (var i = 0; i < lines.length; i++) {
+var rawL = lines[i].trim();
+if (!rawL || /^[eEBGDAaCcFf][#b]?\s*\|/.test(rawL) || /^PM[-.\s]/i.test(rawL)) continue;
+var mSec = rawL.match(/^\[?\s*(intro|verse\s*\d*|pre[-\s]*chorus|pre|chorus\s*\d*|hook|bridge|solo|breakdown|outro)\s*\]?\s*[:=-]?\s*(.*)$/i);
+var bodyL = rawL;
+if (mSec) {
+var sk = mSec[1].toLowerCase();
+seenSections.push(sk);
+if (sk.indexOf("verse") === 0 || sk.indexOf("intro") === 0) curSec = "verse";
+else if (sk.indexOf("chorus") === 0 || sk.indexOf("hook") === 0) curSec = "chorus";
+else if (sk.indexOf("bridge") === 0 || sk.indexOf("solo") === 0 || sk.indexOf("pre") === 0) curSec = "bridge";
+else curSec = "all";
+bodyL = mSec[2] || "";
+} else if (/^(?:artist|title|song|tuning|tempo|key|meter|author|album)\s*[:=]/i.test(rawL)) {
+continue;
+}
+bodyL = bodyL.replace(/\bdrop[-\s]*[A-G][#b]?\b/gi, " ");
+var rawToks = bodyL.split(/[\s|\->–—,/]+/);
+for (var t = 0; t < rawToks.length; t++) {
+var parsed = parseChordToken(rawToks[t]);
+if (parsed) {
+secChords.all.push(parsed);
+if (curSec !== "all") secChords[curSec].push(parsed);
+}
+}
+}
+var namedOnly = [];
+for (var n = 0; n < secChords.all.length; n++) {
+if (secChords.all[n].kind === "named") namedOnly.push(secChords.all[n]);
+}
+var inferredKey = namedOnly.length > 0
+? inferHomeKeyFromNamedChords(namedOnly)
+: { tonicPc: 2, isMinor: 1, tonicHz: explicitTonicHz || 147 };
+var tonicHz = explicitTonicHz || inferredKey.tonicHz || 147;
+var isMinor = inferredKey.isMinor;
+function toRomanIndices(listIn) {
+var out = [];
+for (var k = 0; k < listIn.length; k++) {
+var item = listIn[k];
+if (item.kind === "roman") {
+out.push(item.romanIdx);
+if (k === 0 && item.romanIdx === 1) isMinor = 0;
+} else {
+var semi = ((item.pc - inferredKey.tonicPc) % 12 + 12) % 12;
+if (item.isDom7 && semi === 7) out.push(12);
+else if (item.isMinor) out.push(SEMI_TO_ROMAN_MINOR_12[semi]);
+else if (item.isPower5) out.push(inferredKey.isMinor ? (semi === 0 ? 0 : SEMI_TO_ROMAN_MAJOR_12[semi]) : SEMI_TO_ROMAN_MAJOR_12[semi]);
+else out.push(SEMI_TO_ROMAN_MAJOR_12[semi]);
+}
+}
+return out;
+}
+var allRom = toRomanIndices(secChords.all);
+var verseRom = toRomanIndices(secChords.verse);
+var chorusRom = toRomanIndices(secChords.chorus);
+if (allRom.length === 0) allRom = [13, 5, 9, 0];
+var primaryRom = chorusRom.length >= 2 ? chorusRom : (verseRom.length >= 2 ? verseRom : allRom);
+var mined = mineInverseL02Progression(primaryRom);
+var verseCx1 = verseRom.length >= 2 ? progOps.encodeCustomProg16([
+verseRom[0], verseRom[1 % verseRom.length], verseRom[2 % verseRom.length], verseRom[3 % verseRom.length]
+]) : -1;
+var chorusCx1 = (chorusRom.length >= 2 || !mined.exactL02) ? mined.cx1Code16 : -1;
+if (!timeSig) timeSig = "4_4";
+var genreId = "grunge_seattle";
+if (timeSig === "7_8" || timeSig === "5_4") genreId = "grunge_odd7";
+else if (timeSig === "12_8") genreId = "apc_duplex12";
+else if (hasDom7 && primaryRom.indexOf(9) >= 0 && primaryRom.indexOf(12) >= 0) genreId = "chicago_blues";
+else if (tonicHz <= 124) genreId = "staind_baritone";
+else if (palmMuteBps >= 4800 || primaryRom.indexOf(2) >= 0 || primaryRom.indexOf(10) >= 0) genreId = "grunge_sludge";
+else if (tonicHz === 156 || (hasSusAdd9 && letRingBps < 4500)) genreId = "pumpkins_dream";
+else if (!isMinor && letRingBps >= 5500) genreId = "alt_indie90s";
+var macroForm = "quiet_loud";
+var secJoin = seenSections.join(",");
+if (genreId === "chicago_blues") macroForm = "blues_12bar";
+else if (/breakdown/.test(secJoin)) macroForm = "nu_hybrid_drop";
+else if (seenSections.length > 0 && seenSections[0].indexOf("chorus") === 0) macroForm = "chorus_first";
+else if (/pre/.test(secJoin) && /hook|post/.test(secJoin)) macroForm = "postgrunge_hook";
+else if (tonicHz <= 132 && palmMuteBps >= 3500) macroForm = "baritone_trio";
+else if (genreId === "pumpkins_dream") macroForm = "tease_slam";
+else if (genreId === "grunge_sludge") macroForm = "sludge_doom_harmony";
+var verseArpMode = letRingBps >= 6000 ? (hasSusAdd9 ? 3 : 1) : (palmMuteBps >= 5000 ? 5 : 2);
+if (stringOrder.length >= 4 && stringOrder[0] === 0 && stringOrder[1] >= 2 && stringOrder[2] === 1) {
+verseArpMode = 4; // Alternating Travis / wide skip
+}
+var chugBuildLevel = palmMuteBps >= 5000 ? 3 : (palmMuteBps >= 2500 ? 2 : 1);
+var phraseArc8Mode = (flareHits + slideBendHits >= 3) ? 2 : 1;
+var wellA = hasSusAdd9 ? 2 : (primaryRom.indexOf(2) >= 0 ? 4 : 3);
+var wellB = hasPower5 ? 1 : 0;
+return buildCompleteStyleRig({
+id: "peeled_" + genreId + "_" + tonicHz,
+title: "Peeled " + timeSig.replace("_", "/") + " Style (" + tonicHz + " Hz • " + mined.summary + ")",
+packId: "custom_peeled",
+genreId: genreId,
+tonicHz: tonicHz,
+isMinor: isMinor,
+bpm: bpm || findGenreObj(genreId).defaultBpm || 118,
+timeSig: timeSig,
+macroForm: macroForm,
+progSeed: mined.progSeed,
+verseCx1: verseCx1,
+chorusCx1: chorusCx1,
+verseArpMode: verseArpMode,
+phraseArc8Mode: phraseArc8Mode,
+chugBuildLevel: chugBuildLevel,
+flareStyle: slideBendHits > flareHits ? 1 : 0,
+wellA: wellA,
+wellB: wellB,
+topology: 3,
+barCount: Math.max(4, allRom.length),
+letRingBps: letRingBps,
+palmMuteBps: palmMuteBps,
+quietDensityBps: letRingBps >= 5000 ? 2100 : 2800,
+loudDensityBps: hasPower5 || palmMuteBps >= 3500 ? 6400 : 4900,
+exactL02Match: mined.exactL02
+});
+}
+function peelMidiBytes(u8OrDecoded) {
+var dec = (u8OrDecoded && Array.isArray(u8OrDecoded.notes))
+? u8OrDecoded
+: midiOps.decodeMidiJi(u8OrDecoded);
+var notes = dec.notes || [];
+var ppq = Math.max(1, Math.trunc(dec.ppq || 240));
+var bpm = clampInt(dec.bpm || 120, 40, 800);
+var tsNum = Math.trunc(dec.timeSigNum || 4);
+var tsDen = Math.trunc(dec.timeSigDen || 4);
+var timeSig = "4_4";
+var pulsesPerBar = 8;
+if (tsNum === 7 && tsDen === 8) { timeSig = "7_8"; pulsesPerBar = 7; }
+else if (tsNum === 6 && tsDen === 8) { timeSig = "6_8"; pulsesPerBar = 6; }
+else if (tsNum === 12 && tsDen === 8) { timeSig = "12_8"; pulsesPerBar = 12; }
+else if (tsNum === 3 && tsDen === 4) { timeSig = "3_4"; pulsesPerBar = 6; }
+else if (tsNum === 5 && tsDen === 4) { timeSig = "5_4"; pulsesPerBar = 10; }
+var pulseTicks = tsDen === 8 ? Math.max(1, Math.trunc(ppq / 2)) : Math.max(1, Math.trunc(ppq / 2));
+var barTicks = Math.max(1, pulsesPerBar * pulseTicks);
+if (notes.length === 0) {
+return buildCompleteStyleRig({ id: "peeled_empty_midi", bpm: bpm, timeSig: timeSig });
+}
+var pcHist = new Int32Array(12);
+var bassHist = new Int32Array(12);
+var maxTick = 1;
+for (var i = 0; i < notes.length; i++) {
+var endT = notes[i].startTick + notes[i].durTicks;
+if (endT > maxTick) maxTick = endT;
+}
+var totalBars = clampInt(Math.trunc((maxTick + barTicks - 1) / barTicks), 1, 512);
+var lowestMidiPitch = 127;
+for (var ni = 0; ni < notes.length; ni++) {
+var nt = notes[ni];
+if (nt.isDrum) continue;
+var pc = ((nt.midiNote % 12) + 12) % 12;
+var durWeight = clampInt(Math.trunc((nt.durTicks * 4) / Math.max(1, pulseTicks)), 1, 16);
+pcHist[pc] += durWeight;
+if (nt.midiNote < lowestMidiPitch) lowestMidiPitch = nt.midiNote;
+var isBassNote = (nt.midiNote <= 52 || (nt.program >= 32 && nt.program <= 39));
+if (isBassNote) {
+var relBarTick = nt.startTick % barTicks;
+var onDownbeat = relBarTick < Math.max(12, Math.trunc(pulseTicks / 2));
+var inFinalBars = nt.startTick >= Math.max(0, (totalBars - 2) * barTicks);
+bassHist[pc] += durWeight * (inFinalBars ? 4 : (onDownbeat ? 3 : 1));
+}
+}
+var bestPc = 2, bestMinor = 1, bestKeyScore = -1;
+for (var root = 0; root < 12; root++) {
+var baseAnchor = bassHist[root] * 5 + pcHist[root] * 3;
+var scMin = baseAnchor + pcHist[(root + 3) % 12] * 4;
+var scMaj = baseAnchor + pcHist[(root + 4) % 12] * 4;
+for (var s = 0; s < 12; s++) {
+var idxPc = (root + s) % 12;
+scMin += pcHist[idxPc] * MINOR_PROFILE_12[s];
+scMaj += pcHist[idxPc] * MAJOR_PROFILE_12[s];
+}
+if (scMin >= scMaj && scMin > bestKeyScore) {
+bestKeyScore = scMin; bestPc = root; bestMinor = 1;
+} else if (scMaj > scMin && scMaj > bestKeyScore) {
+bestKeyScore = scMaj; bestPc = root; bestMinor = 0;
+}
+}
+var tonicHz = PC_TO_ROMAN_TONIC(bestPc, lowestMidiPitch);
+var barRoman = new Int32Array(totalBars);
+var barDensity = new Int32Array(totalBars);
+var barStemMask = new Int32Array(totalBars);
+var kickSlotHits = new Int32Array(8);
+var snareHits = 0, openHatRideHits = 0, tripletKickHits = 0, totalKickHits = 0;
+var prevKickTick = -99999;
+var overlapNotes = 0, shortMuteNotes = 0, pitchedCount = 0, bendInflections = 0;
+var gmDistHints = 0, gmCleanHints = 0;
+var quietStrongDegHist = new Int32Array(12);
+var loudStrongDegHist = new Int32Array(12);
+var barBuckets = [];
+for (var b = 0; b < totalBars; b++) barBuckets.push([]);
+for (var k = 0; k < notes.length; k++) {
+var bIdx = clampInt(Math.trunc(notes[k].startTick / barTicks), 0, totalBars - 1);
+barBuckets[bIdx].push(notes[k]);
+}
+for (var bi = 0; bi < totalBars; bi++) {
+var bucket = barBuckets[bi];
+var barPcW = new Int32Array(12);
+var barBassPc = -1, barBassMax = 0;
+var stemM = 0;
+var pitchEndPrev = -1;
+for (var m = 0; m < bucket.length; m++) {
+var ev = bucket[m];
+if (ev.isDrum) {
+stemM |= 8;
+var dn = ev.drumNote || ev.midiNote;
+var relSlot8 = clampInt(Math.trunc(((ev.startTick % barTicks) * 8) / barTicks), 0, 7);
+if (dn === 35 || dn === 36) {
+totalKickHits++;
+kickSlotHits[relSlot8]++;
+var dtKick = ev.startTick - prevKickTick;
+if (dtKick > 10 && dtKick <= Math.trunc((pulseTicks * 3) / 4)) tripletKickHits++;
+prevKickTick = ev.startTick;
+} else if (dn === 37 || dn === 38 || dn === 40) {
+snareHits++;
+} else if (dn === 46 || dn === 49 || dn === 51 || dn === 52 || dn === 55 || dn === 57) {
+openHatRideHits++;
+}
+continue;
+}
+pitchedCount++;
+if (ev.bend14 !== undefined && Math.abs(ev.bend14 - 8192) > 220) bendInflections++;
+if (ev.program >= 29 && ev.program <= 31) gmDistHints++;
+else if (ev.program >= 24 && ev.program <= 27) gmCleanHints++;
+var pClass = ((ev.midiNote % 12) + 12) % 12;
+barPcW[pClass] += clampInt(Math.trunc((ev.durTicks * 2) / Math.max(1, pulseTicks)), 1, 12);
+if (ev.midiNote <= 50 || (ev.program >= 32 && ev.program <= 39)) {
+stemM |= 4;
+var bw = (ev.startTick % barTicks < pulseTicks) ? 4 : 2;
+if (bw > barBassMax) { barBassMax = bw; barBassPc = pClass; }
+} else {
+if (ev.midiNote >= 64) stemM |= 1;
+else stemM |= 2;
+if (ev.startTick < pitchEndPrev - Math.trunc(pulseTicks / 4)) overlapNotes++;
+if (ev.durTicks <= Math.trunc((pulseTicks * 3) / 5)) shortMuteNotes++;
+if (ev.startTick + ev.durTicks > pitchEndPrev) pitchEndPrev = ev.startTick + ev.durTicks;
+}
+}
+barStemMask[bi] = stemM;
+barDensity[bi] = clampInt(Math.trunc((bucket.length * 10000) / Math.max(1, pulsesPerBar * 4)), 0, 10000);
+var rootPc = barBassPc >= 0 ? barBassPc : bestPc;
+if (barBassPc < 0) {
+var topW = -1;
+for (var p = 0; p < 12; p++) {
+if (barPcW[p] > topW) { topW = barPcW[p]; rootPc = p; }
+}
+}
+var hasMin3 = barPcW[(rootPc + 3) % 12];
+var hasMaj3 = barPcW[(rootPc + 4) % 12];
+var hasFlat7 = barPcW[(rootPc + 10) % 12];
+var semiRel = ((rootPc - bestPc) % 12 + 12) % 12;
+var chIsMin = hasMin3 > hasMaj3 ? 1 : (hasMaj3 > hasMin3 ? 0 : (semiRel === 0 ? bestMinor : 0));
+if (!chIsMin && semiRel === 7 && hasFlat7 > 0) barRoman[bi] = 12;
+else if (chIsMin) barRoman[bi] = SEMI_TO_ROMAN_MINOR_12[semiRel];
+else barRoman[bi] = SEMI_TO_ROMAN_MAJOR_12[semiRel];
+var isLoudBar = barDensity[bi] >= 3800;
+for (var q = 0; q < bucket.length; q++) {
+var mn = bucket[q];
+if (mn.isDrum || mn.midiNote <= 50) continue;
+var relDeg12 = (((mn.midiNote % 12) - rootPc) % 12 + 12) % 12;
+if (isLoudBar) loudStrongDegHist[relDeg12]++;
+else quietStrongDegHist[relDeg12]++;
+}
+}
+var quietSeq = [], loudSeq = [];
+var quietSum = 0, quietCnt = 0, loudSum = 0, loudCnt = 0;
+for (var sbi = 0; sbi < totalBars; sbi++) {
+if (barDensity[sbi] < 3600) {
+quietSum += barDensity[sbi]; quietCnt++;
+if (quietSeq.length < 8) quietSeq.push(barRoman[sbi]);
+} else {
+loudSum += barDensity[sbi]; loudCnt++;
+if (loudSeq.length < 8) loudSeq.push(barRoman[sbi]);
+}
+}
+var allBarRom = [];
+for (var ari = 0; ari < Math.min(8, totalBars); ari++) allBarRom.push(barRoman[ari]);
+var primarySeq = compress4BarCycle(loudSeq.length >= 2 ? loudSeq : allBarRom);
+var verseSeq = quietSeq.length >= 2 ? compress4BarCycle(quietSeq) : [];
+var minedMidi = mineInverseL02Progression(primarySeq);
+var pocket8 = 0;
+var kickThresh = Math.max(1, Math.trunc(totalBars / 4));
+for (var sl = 0; sl < 8; sl++) {
+if (kickSlotHits[sl] >= kickThresh) pocket8 |= (1 << sl);
+}
+if ((pocket8 & 1) === 0) pocket8 |= 1;
+var letRingBpsM = pitchedCount > 0 ? Math.trunc((overlapNotes * 10000) / pitchedCount) : 3500;
+var palmMuteBpsM = pitchedCount > 0 ? Math.trunc((shortMuteNotes * 10000) / pitchedCount) : 1800;
+var tripletKickBps = totalKickHits > 0 ? Math.trunc((tripletKickHits * 10000) / totalKickHits) : 0;
+var quietAvg = quietCnt > 0 ? Math.trunc(quietSum / quietCnt) : 2200;
+var loudAvg = loudCnt > 0 ? Math.trunc(loudSum / loudCnt) : 5600;
+var genreM = "grunge_seattle";
+if (timeSig === "7_8" || timeSig === "5_4") genreM = "grunge_odd7";
+else if (timeSig === "12_8") genreM = "apc_duplex12";
+else if (tonicHz <= 124) genreM = "staind_baritone";
+else if (gmCleanHints > gmDistHints * 2 && !bestMinor) genreM = "alt_indie90s";
+else if (palmMuteBpsM >= 4500) genreM = "grunge_sludge";
+else if (loudAvg >= 6500 && letRingBpsM >= 4000) genreM = "pumpkins_dream";
+var macroM = "quiet_loud";
+if (loudCnt > 0 && quietCnt > 0 && loudAvg - quietAvg >= 2600) {
+macroM = barDensity[0] >= 4200 ? "chorus_first" : "quiet_loud";
+} else if (palmMuteBpsM >= 4200 && tripletKickBps >= 1200) {
+macroM = "nu_hybrid_drop";
+} else if (tonicHz <= 132) {
+macroM = "baritone_trio";
+} else if (quietCnt >= loudCnt * 2) {
+macroM = "post_arch";
+} else {
+macroM = "postgrunge_hook";
+}
+var wellAM = pickGravityWellFromHist12(quietStrongDegHist, 3);
+var wellBM = pickGravityWellFromHist12(loudStrongDegHist, 1);
+return buildCompleteStyleRig({
+id: "peeled_midi_" + genreM + "_" + bpm,
+title: "Peeled MIDI Style (" + bpm + " BPM • " + timeSig.replace("_", "/") + " • " + minedMidi.summary + ")",
+packId: "custom_peeled",
+genreId: genreM,
+tonicHz: tonicHz,
+isMinor: bestMinor,
+bpm: bpm,
+timeSig: timeSig,
+macroForm: macroM,
+progSeed: minedMidi.progSeed,
+verseCx1: verseSeq.length >= 2 ? progOps.encodeCustomProg16([
+verseSeq[0], verseSeq[1 % verseSeq.length], verseSeq[2 % verseSeq.length], verseSeq[3 % verseSeq.length]
+]) : -1,
+chorusCx1: minedMidi.exactL02 ? -1 : minedMidi.cx1Code16,
+pocketMask8: pocket8,
+verseArpMode: letRingBpsM >= 4500 ? 1 : (palmMuteBpsM >= 4500 ? 5 : 2),
+phraseArc8Mode: bendInflections >= 4 ? 2 : 1,
+chugBuildLevel: palmMuteBpsM >= 4200 ? 3 : (palmMuteBpsM >= 2000 ? 2 : 1),
+doubleKickMode: tripletKickBps >= 1800 ? 3 : (tripletKickBps >= 600 ? 2 : 1),
+chorusCymbalEnergy: openHatRideHits >= totalBars * 2 ? 3 : 2,
+wellA: wellAM,
+wellB: wellBM,
+topology: 3,
+barCount: totalBars,
+letRingBps: letRingBpsM,
+palmMuteBps: palmMuteBpsM,
+quietDensityBps: quietAvg,
+loudDensityBps: loudAvg,
+tripletKickBps: tripletKickBps,
+exactL02Match: minedMidi.exactL02
+});
+}
+function PC_TO_ROMAN_TONIC(pc, lowestMidi) {
+var baseHz = PC_TO_TONIC_HZ_12[pc % 12];
+if (lowestMidi <= 37 && baseHz >= 147) {
+return snapStudioTonicHz(Math.trunc(baseHz / 2) < 110 ? 110 : baseHz);
+}
+if (lowestMidi >= 55 && baseHz <= 147) {
+return snapStudioTonicHz(baseHz * 2);
+}
+return baseHz;
+}
+function compress4BarCycle(seq) {
+if (!seq || seq.length === 0) return [13, 5, 9, 0];
+if (seq.length <= 4) return seq;
+if (seq.length >= 8 && seq[0] === seq[1] && seq[2] === seq[3]) {
+return [seq[0], seq[2], seq[4], seq[6]];
+}
+return [seq[0], seq[1], seq[2], seq[3]];
+}
+function pickGravityWellFromHist12(hist12, fallbackWell) {
+if (!hist12) return fallbackWell;
+var deg2 = hist12[2], deg1 = hist12[1], deg34 = hist12[3] + hist12[4], deg07 = hist12[0] + hist12[7];
+if (deg1 > deg2 && deg1 * 3 > deg07) return 4; // Phrygian dark b2
+if (deg2 * 2 >= deg34 && deg2 > 0) return 2;   // Dream add9 / sus2
+if (deg34 >= deg07) return 1;                  // Anthem 3rd + 5th hook
+return deg07 > 0 ? 3 : fallbackWell;           // Pedal root + 5th drone
+}
+var EMBEDDED_STYLE_PACKS_6 = [
+{
+id: "pack_pnw_grunge",
+title: "90s Pacific NW Grunge & Quiet/Loud",
+era: "1991-1996 • Drop-D / Eb3 • Let-Ring Verses -> 4x12 Fuzz Chorus",
+styles: [
+buildCompleteStyleRig({
+id: "pnw_seattle_quiet_loud", title: "Seattle Quiet/Loud Drop-D", packId: "pack_pnw_grunge",
+genreId: "grunge_seattle", tonicHz: 147, bpm: 118, timeSig: "4_4", macroForm: "quiet_loud",
+progSeed: [-27, -17], verseCx1: 2056, chorusCx1: 2381, riffSeed: [7, 5], pocketMask8: 181,
+verseArpMode: 1, phraseArc8Mode: 1, chugBuildLevel: 2, distPreset: "tight_modern", fxPreset: "seattle_glue"
+}),
+buildCompleteStyleRig({
+id: "pnw_phrygian_sludge", title: "SVT Drone & Phrygian 4th Harmony", packId: "pack_pnw_grunge",
+genreId: "grunge_sludge", tonicHz: 147, bpm: 98, timeSig: "4_4", macroForm: "sludge_doom_harmony",
+progSeed: [-56, -50], verseCx1: 3074, chorusCx1: 3842, riffSeed: [9, 7], pocketMask8: 149,
+verseArpMode: 3, phraseArc8Mode: 2, chugBuildLevel: 3, wellA: 4, wellB: 3, distPreset: "tight_modern", cymPreset: "dark_hammer_20"
+}),
+buildCompleteStyleRig({
+id: "pnw_halfstep_anthem", title: "Eb3 Half-Step Arena Chorus-First", packId: "pack_pnw_grunge",
+genreId: "grunge_seattle", tonicHz: 156, bpm: 132, timeSig: "4_4", macroForm: "chorus_first",
+progSeed: [-24, -11], verseCx1: -1, chorusCx1: 3733, riffSeed: [11, 8], pocketMask8: 213,
+verseArpMode: 2, phraseArc8Mode: 2, chugBuildLevel: 2, distPreset: "chebyshev_sing"
+})
+]
+},
+{
+id: "pack_alt_baritone",
+title: "Alt-Metal, Baritone & Post-Grunge",
+era: "1998-2007 • A2..C#3 • 2-Bar Pedal Tension & Breakdown Drops",
+styles: [
+buildCompleteStyleRig({
+id: "alt_baritone_cliff", title: "A2 Baritone Pedal -> Cliff Wall", packId: "pack_alt_baritone",
+genreId: "staind_baritone", tonicHz: 110, bpm: 106, timeSig: "4_4", macroForm: "baritone_trio",
+progSeed: [-45, -25], verseCx1: 3840, chorusCx1: 2381, riffSeed: [10, 7], pocketMask8: 165,
+verseArpMode: 3, phraseArc8Mode: 1, chugBuildLevel: 3, doubleKickMode: 2, distPreset: "chebyshev_sing"
+}),
+buildCompleteStyleRig({
+id: "alt_duplex_12_8", title: "C#3 12/8 Duplex Polyrhythm", packId: "pack_alt_baritone",
+genreId: "apc_duplex12", tonicHz: 139, bpm: 136, timeSig: "12_8", macroForm: "post_arch",
+progSeed: [-27, -17], verseCx1: -1, chorusCx1: -1, riffSeed: [17, 12], pocketMask8: 153,
+verseArpMode: 1, phraseArc8Mode: 2, chugBuildLevel: 2, wellA: 2, wellB: 1, fxPreset: "cathedral_prog"
+}),
+buildCompleteStyleRig({
+id: "alt_nu_hybrid_drop", title: "Drop-C Clean Motif -> Chug Breakdown", packId: "pack_alt_baritone",
+genreId: "grunge_seattle", tonicHz: 132, bpm: 112, timeSig: "4_4", macroForm: "nu_hybrid_drop",
+progSeed: [-21, -8], verseCx1: 3600, chorusCx1: 3925, riffSeed: [7, 4], pocketMask8: 185,
+verseArpMode: 5, phraseArc8Mode: 2, chugBuildLevel: 3, doubleKickMode: 3, distPreset: "tight_modern"
+})
+]
+},
+{
+id: "pack_shoegaze_wall",
+title: "Siamese Wall, Post-Rock & Shoegaze",
+era: "Op-Amp Big-Muff Sustain • Octave Leads • Add9 Cathedral",
+styles: [
+buildCompleteStyleRig({
+id: "wall_siamese_tease", title: "Eb3 Tease -> Op-Amp Fuzz Slam", packId: "pack_shoegaze_wall",
+genreId: "pumpkins_dream", tonicHz: 156, bpm: 128, timeSig: "4_4", macroForm: "tease_slam",
+progSeed: [-19, -11], verseCx1: -1, chorusCx1: 2453, riffSeed: [14, 9], pocketMask8: 213,
+verseArpMode: 3, phraseArc8Mode: 2, chugBuildLevel: 2, wellA: 2, wellB: 1,
+distPreset: "siamese_lead", fxPreset: "siamese_phaser_wall", cymPreset: "siamese_swell_19"
+}),
+buildCompleteStyleRig({
+id: "wall_post_crescendo", title: "Linear Post-Rock Crescendo Arch", packId: "pack_shoegaze_wall",
+genreId: "pumpkins_dream", tonicHz: 165, bpm: 116, timeSig: "6_8", macroForm: "post_arch",
+progSeed: [-27, -17], verseCx1: -1, chorusCx1: -1, riffSeed: [12, 7], pocketMask8: 169,
+verseArpMode: 1, phraseArc8Mode: 1, chugBuildLevel: 1, chorusCymbalEnergy: 3,
+distPreset: "siamese_lead", fxPreset: "cathedral_prog", cymPreset: "siamese_swell_19"
+}),
+buildCompleteStyleRig({
+id: "wall_octavia_lead", title: "Pell Octave-Fuzz & Post-Grunge Tag", packId: "pack_shoegaze_wall",
+genreId: "pumpkins_dream", tonicHz: 147, bpm: 138, timeSig: "4_4", macroForm: "postgrunge_hook",
+progSeed: [-24, -11], verseCx1: -1, chorusCx1: 2381, riffSeed: [17, 10], pocketMask8: 217,
+verseArpMode: 2, phraseArc8Mode: 2, chugBuildLevel: 2, distPreset: "pell_oct_fuzz"
+})
+]
+},
+{
+id: "pack_odd_aksak",
+title: "Odd-Meter Aksak & Progressive Rock",
+era: "7/8 Spoonman • 5/4 Quintuple • 3/4 Heavy Bronze Waltz",
+styles: [
+buildCompleteStyleRig({
+id: "odd_7_8_aksak", title: "7/8 Drop-D Aksak Riff (2+2+3)", packId: "pack_odd_aksak",
+genreId: "grunge_odd7", tonicHz: 147, bpm: 122, timeSig: "7_8", macroForm: "tease_slam",
+progSeed: [-21, -8], verseCx1: -1, chorusCx1: -1, riffSeed: [13, 9], pocketMask8: 85,
+verseArpMode: 5, phraseArc8Mode: 2, chugBuildLevel: 3, distPreset: "chebyshev_sing"
+}),
+buildCompleteStyleRig({
+id: "odd_5_4_prog", title: "5/4 Quintuple Polyrhythmic Climb", packId: "pack_odd_aksak",
+genreId: "apc_duplex12", tonicHz: 139, bpm: 126, timeSig: "5_4", macroForm: "post_arch",
+progSeed: [-45, -25], verseCx1: -1, chorusCx1: -1, riffSeed: [15, 11], pocketMask8: 173,
+verseArpMode: 1, phraseArc8Mode: 2, chugBuildLevel: 2, fxPreset: "cathedral_prog"
+}),
+buildCompleteStyleRig({
+id: "odd_3_4_bronze_waltz", title: "3/4 Heavy Bronze Waltz", packId: "pack_odd_aksak",
+genreId: "staind_baritone", tonicHz: 124, bpm: 134, timeSig: "3_4", macroForm: "quiet_loud",
+progSeed: [-27, -17], verseCx1: -1, chorusCx1: -1, riffSeed: [9, 6], pocketMask8: 149,
+verseArpMode: 4, phraseArc8Mode: 1, chugBuildLevel: 2, cymPreset: "dark_hammer_20"
+})
+]
+},
+{
+id: "pack_blues_septimal",
+title: "7-Limit Electric & Delta Blues",
+era: "7:4 Harmonic Seventh • 12-Bar I-IV-V7 • Class-A Tube Sag",
+styles: [
+buildCompleteStyleRig({
+id: "blues_chicago_12bar", title: "Chicago 7-Limit 12-Bar Shuffle", packId: "pack_blues_septimal",
+genreId: "chicago_blues", tonicHz: 165, isMinor: 0, bpm: 112, timeSig: "12_8", macroForm: "blues_12bar",
+progSeed: [4, 7], verseCx1: -1, chorusCx1: 5009, riffSeed: [7, 4], pocketMask8: 171,
+verseArpMode: 2, phraseArc8Mode: 2, chugBuildLevel: 1, flareStyle: 1, distPreset: "silver_tube"
+}),
+buildCompleteStyleRig({
+id: "blues_texas_boogie", title: "Texas Double-Stop Tube Boogie", packId: "pack_blues_septimal",
+genreId: "chicago_blues", tonicHz: 198, isMinor: 0, bpm: 134, timeSig: "4_4", macroForm: "blues_12bar",
+progSeed: [4, 7], verseCx1: -1, chorusCx1: 5009, riffSeed: [10, 7], pocketMask8: 213,
+verseArpMode: 4, phraseArc8Mode: 2, chugBuildLevel: 2, flareStyle: 1, distPreset: "silver_tube"
+}),
+buildCompleteStyleRig({
+id: "blues_minor_slowburn", title: "Minor Septimal Slow-Burn Blues", packId: "pack_blues_septimal",
+genreId: "chicago_blues", tonicHz: 147, isMinor: 1, bpm: 86, timeSig: "6_8", macroForm: "blues_12bar",
+progSeed: [-27, -17], verseCx1: 2048, chorusCx1: 4736, riffSeed: [8, 5], pocketMask8: 145,
+verseArpMode: 1, phraseArc8Mode: 2, chugBuildLevel: 1, flareStyle: 1, distPreset: "silver_tube"
+})
+]
+},
+{
+id: "pack_funk_indie",
+title: "Funk Pocket, Indie & Modal Groove",
+era: "Ghost-Note Syncopation • Pos-4 Quack • Octave Hook Chime",
+styles: [
+buildCompleteStyleRig({
+id: "funk_alt_ghost_pocket", title: "Ghost-Pocket -> Wide Alt Chorus", packId: "pack_funk_indie",
+genreId: "modal_funk_jazz", tonicHz: 165, bpm: 108, timeSig: "4_4", macroForm: "funk_alt_dynamic",
+progSeed: [-19, -11], verseCx1: 2176, chorusCx1: 2381, riffSeed: [11, 7], pocketMask8: 218,
+verseArpMode: 4, phraseArc8Mode: 2, chugBuildLevel: 2, distPreset: "chebyshev_sing"
+}),
+buildCompleteStyleRig({
+id: "indie_octave_chime", title: "90s Indie Octave Chime & Travis Pick", packId: "pack_funk_indie",
+genreId: "alt_indie90s", tonicHz: 165, isMinor: 0, bpm: 136, timeSig: "4_4", macroForm: "pop_modern",
+progSeed: [-24, -11], verseCx1: 3985, chorusCx1: 3985, riffSeed: [9, 5], pocketMask8: 181,
+verseArpMode: 4, phraseArc8Mode: 1, chugBuildLevel: 1, distPreset: "silver_tube"
+}),
+buildCompleteStyleRig({
+id: "modal_dorian_32bar", title: "Dorian 32-Bar AABA Pocket Groove", packId: "pack_funk_indie",
+genreId: "modal_funk_jazz", tonicHz: 220, bpm: 116, timeSig: "4_4", macroForm: "aaba_32",
+progSeed: [-17, -10], verseCx1: -1, chorusCx1: -1, riffSeed: [13, 8], pocketMask8: 179,
+verseArpMode: 2, phraseArc8Mode: 1, chugBuildLevel: 1, distPreset: "silver_tube"
+})
+]
+}
+];
+function getActiveStylesFromMask(packMask6In, customStylesIn) {
+var mask = (packMask6In === undefined || packMask6In === null) ? 63 : (Math.trunc(packMask6In) & 63);
+var out = [];
+for (var p = 0; p < EMBEDDED_STYLE_PACKS_6.length; p++) {
+if ((mask & (1 << p)) === 0) continue;
+var stArr = EMBEDDED_STYLE_PACKS_6[p].styles;
+for (var s = 0; s < stArr.length; s++) out.push(stArr[s]);
+}
+if (Array.isArray(customStylesIn)) {
+for (var c = 0; c < customStylesIn.length; c++) {
+if (customStylesIn[c] && typeof customStylesIn[c] === "object") {
+out.push(buildCompleteStyleRig(customStylesIn[c]));
+}
+}
+}
+return out;
+}
+function exportAtlasPackJson(packMask6In, customStylesIn) {
+var active = getActiveStylesFromMask(packMask6In, customStylesIn);
+var payload = {
+schema: "DQF-STYLE-ATLAS-V1",
+packMask6: (packMask6In === undefined || packMask6In === null) ? 63 : (Math.trunc(packMask6In) & 63),
+styleCount: active.length,
+styles: active
+};
+var bPort = ports.optional("wire.lz62_bundle");
+if (bPort && bPort.ops && typeof bPort.ops.pack === "function") {
+payload.sealedBundle = bPort.ops.pack({ styles: active });
+}
+return payload;
+}
+function importAtlasPackJson(rawObjOrStr) {
+var obj = typeof rawObjOrStr === "string" ? JSON.parse(rawObjOrStr) : rawObjOrStr;
+if (!obj || typeof obj !== "object") {
+throw new Error("dqf.style_harvester: invalid Style Atlas JSON payload.");
+}
+var bPort = ports.optional("wire.lz62_bundle");
+var list = [];
+if (obj.sealedBundle && typeof obj.sealedBundle === "object" && bPort && typeof bPort.decode === "function") {
+var unp = bPort.decode(obj.sealedBundle);
+if (unp && Array.isArray(unp.styles)) list = unp.styles;
+} else if (Array.isArray(obj.styles)) {
+list = obj.styles;
+} else if (Array.isArray(obj.entries)) {
+list = obj.entries;
+} else if (obj.schema === "DQF-STYLE-RIG-V1" || obj.genreId || obj.sx1Hex) {
+list = [obj];
+}
+var out = [];
+for (var i = 0; i < list.length; i++) {
+out.push(buildCompleteStyleRig(list[i]));
+}
+return out;
+}
+function encodeStyleSource(input) {
+if (input instanceof Uint8Array) return peelMidiBytes(input);
+if (Array.isArray(input)) return peelMidiBytes(new Uint8Array(input));
+if (typeof input === "string") {
+var trimmed = input.trim();
+if (/^SX1[0-9A-Fa-f]{8}$/i.test(trimmed)) return decodeStyleTarget(trimmed);
+return peelChordOrTabText(trimmed);
+}
+if (input && typeof input === "object") {
+if (input.midiBytes instanceof Uint8Array) return peelMidiBytes(input.midiBytes);
+if (Array.isArray(input.notes) && typeof input.ppq === "number") return peelMidiBytes(input);
+if (typeof input.chordOrTabText === "string") return peelChordOrTabText(input.chordOrTabText);
+return buildCompleteStyleRig(input);
+}
+return buildCompleteStyleRig({});
+}
+function decodeStyleTarget(rigOrHex) {
+if (typeof rigOrHex === "string") {
+var s = rigOrHex.trim();
+if (/^SX1[0-9A-Fa-f]{8}$/i.test(s)) {
+var healed = unpackAndHealStyleHex(s);
+var d = healed.decoded;
+return buildCompleteStyleRig({
+id: "sx1_" + healed.hex.toLowerCase(),
+title: "Healed SX1 Style (" + d.genreId + " • " + d.macroForm + ")",
+genreId: d.genreId,
+macroForm: d.macroForm,
+timeSig: d.timeSig,
+isMinor: d.minorFlag,
+verseArpMode: d.arpIdx,
+distPreset: d.highGainFlag ? "chebyshev_sing" : "silver_tube"
+});
+}
+if (s.charAt(0) === "{") {
+return buildCompleteStyleRig(JSON.parse(s));
+}
+return peelChordOrTabText(s);
+}
+if (typeof rigOrHex === "number") {
+var dec16 = decodeSx16(rigOrHex);
+return buildCompleteStyleRig({
+genreId: dec16.genreId,
+macroForm: dec16.macroForm,
+timeSig: dec16.timeSig,
+isMinor: dec16.minorFlag,
+verseArpMode: dec16.arpIdx,
+distPreset: dec16.highGainFlag ? "chebyshev_sing" : "silver_tube"
+});
+}
+return buildCompleteStyleRig(rigOrHex || {});
+}
+return {
+encode: encodeStyleSource,
+decode: decodeStyleTarget,
+ops: {
+EMBEDDED_STYLE_PACKS_6: EMBEDDED_STYLE_PACKS_6,
+GENRE_IDS_12: GENRE_IDS_12,
+FORM_IDS_14: FORM_IDS_14,
+METER_LIST_6: METER_LIST_6,
+encodeSx16: encodeSx16,
+decodeSx16: decodeSx16,
+packStyleHex: packStyleHex,
+unpackAndHealStyleHex: unpackAndHealStyleHex,
+mineInverseL02Progression: mineInverseL02Progression,
+buildCompleteStyleRig: buildCompleteStyleRig,
+peelChordOrTabText: peelChordOrTabText,
+peelMidiBytes: peelMidiBytes,
+getActiveStylesFromMask: getActiveStylesFromMask,
+exportAtlasPackJson: exportAtlasPackJson,
+importAtlasPackJson: importAtlasPackJson
+},
+verify: function () {
+var sxSample = encodeSx16({ genreId: "apc_duplex12", macroForm: "post_arch", timeSig: "12_8", arpIdx: 3, minorFlag: 1, highGainFlag: 1 });
+var sxDec = decodeSx16(sxSample);
+if (sxDec.code !== sxSample || sxDec.genreId !== "apc_duplex12" || sxDec.timeSig !== "12_8" || sxDec.arpIdx !== 3) return false;
+var sxHex = packStyleHex(sxSample);
+var rawBytes = new Uint8Array(4);
+for (var bi = 0; bi < 4; bi++) rawBytes[bi] = parseInt(sxHex.slice(3 + bi * 2, 5 + bi * 2), 16);
+for (var bit = 0; bit < 32; bit++) {
+rawBytes[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+var mutHex = "SX1";
+for (var h = 0; h < 4; h++) mutHex += rawBytes[h].toString(16).toUpperCase().padStart(2, "0");
+var healed = unpackAndHealStyleHex(mutHex);
+rawBytes[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+if (healed.code !== sxSample || healed.healedBit !== bit) return false;
+}
+var minedG = mineInverseL02Progression([13, 5, 8, 1]);
+var minedP = mineInverseL02Progression([4, 15, 13, 0]);
+if (minedG.exactL02 !== 1 || !Array.isArray(minedG.progSeed)) return false;
+if (minedP.exactL02 !== 1 || !Array.isArray(minedP.progSeed)) return false;
+var sampleSheet = [
+"Artist: Secret Band Name - Never Echo This Title | Drop-D | 118 BPM | 7/8",
+"Verse: Dm - Bb - Gm - Dm",
+"Chorus: Bb - F - Gm - Dm",
+"PM------------",
+"e|-------0-----------|",
+"B|-----3---3---------|",
+"G|---2-------2-------|",
+"D|-0-----------0-2h3-|",
+"A|-0-----------------|",
+"D|-0-----------------|"
+].join("\n");
+var peeledTxt = peelChordOrTabText(sampleSheet);
+if (peeledTxt.tonicHz !== 147 || peeledTxt.bpm !== 118 || peeledTxt.timeSig !== "7_8") return false;
+if (peeledTxt.verseCx1 < 0 || peeledTxt.chorusCx1 < 0 || peeledTxt.verseCx1 === peeledTxt.chorusCx1) return false;
+if (JSON.stringify(peeledTxt).indexOf("Secret Band") >= 0) return false;
+var midiBytes = midiOps.encodeMidiJi({
+bpm: 132,
+ppq: 240,
+notes: [
+{ startTick: 0,   durTicks: 480, freqTenths: 1470, vel: 96 },
+{ startTick: 0,   durTicks: 360, freqTenths: 2940, vel: 82 },
+{ startTick: 120, durTicks: 360, freqTenths: 3528, vel: 80 },
+{ startTick: 480, durTicks: 480, freqTenths: 2352, vel: 94 },
+{ startTick: 0,   durTicks: 60,  isDrum: true, drumNote: 36, vel: 100 },
+{ startTick: 240, durTicks: 60,  isDrum: true, drumNote: 38, vel: 100 }
+]
+});
+var peeledMid = peelMidiBytes(midiBytes);
+if (peeledMid.bpm !== 132 || peeledMid.notes !== undefined) return false;
+var all18 = getActiveStylesFromMask(63, []);
+if (all18.length !== 18) return false;
+for (var r = 0; r < all18.length; r++) {
+var rig = all18[r];
+if (rig.genre29 <= 0 || rig.arr12 < 20480 || rig.base12 < 24576) return false;
+}
+var expAtlas = exportAtlasPackJson(3, []);
+var impAtlas = importAtlasPackJson({ sealedBundle: expAtlas.sealedBundle, styles: expAtlas.styles });
+if (impAtlas.length !== 6 || impAtlas[0].id !== "pnw_seattle_quiet_loud") return false;
+return true;
+}
+};
+}
+}, install_music_style_harvester);
+}
+install_music_style_harvester._dqfInstallId = "install_music_style_harvester";
+if (root && root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_music_style_harvester);
+}
+if (typeof module !== "undefined" && module.exports) {
+module.exports = { install_music_style_harvester: install_music_style_harvester };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
 /* @dqf-brick src/prime_kernel.js (69692 B) */
 /* ============================================================================
  * @dqf/prime-kernel (src/prime_kernel.js) — Brick 6

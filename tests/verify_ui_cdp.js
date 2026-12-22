@@ -701,9 +701,14 @@ async function verifySinglePage(cdp, htmlPath) {
         "document.getElementById('btnLatAudition').click();" +
         "document.getElementById('btnLatMulPell').click();" +
         "const survivedMul70M = app.state.latPair[0] === 70000000;" +
+        "document.getElementById('btnOpenStyleAtlas').click();" +
+        "const styleModalOpen = !document.getElementById('styleAtlasModal').classList.contains('hidden');" +
+        "document.getElementById('btnRunPeelText').click();" +
+        "const peeledSxOk = styleModalOpen && (document.getElementById('sx1CodeBadge').textContent || '').indexOf('SX1') === 0 && app.state.verseProgCode16 >= 0 && app.state.customProgCode16 >= 0;" +
+        "document.getElementById('btnCloseStyleModal').click();" +
         "document.getElementById('chkSongPedalDrone').checked = true; document.getElementById('chkLockKitToSong').checked = true;" +
         "document.getElementById('btnResetMusicDatum').click();" +
-        "const axDatumOk = survivedB70M && survivedMul70M && (document.getElementById('arrCodeBadge').textContent || '') === 'AX1528028C0' && !document.getElementById('chkSongPedalDrone').checked && !document.getElementById('chkLockKitToSong').checked && document.getElementById('chkSongLrad').checked;" +
+        "const axDatumOk = survivedB70M && survivedMul70M && peeledSxOk && app.state.verseProgCode16 === -1 && (document.getElementById('arrCodeBadge').textContent || '') === 'AX1528028C0' && !document.getElementById('chkSongPedalDrone').checked && !document.getElementById('chkLockKitToSong').checked && document.getElementById('chkSongLrad').checked;" +
         "const themeBtn = document.getElementById('btnToggleThemeQuick');" +
         "const wasPaper = document.body.classList.contains('theme-paper');" +
         "if (themeBtn) themeBtn.click();" +
