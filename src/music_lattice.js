@@ -2703,7 +2703,10 @@
             ? Math.trunc(artic.pickupMode)
             : resolveAutoPickupMode(distCfg, mode);
           var slideFromT = (isCart && artic.slideFromTenths > 0) ? Math.trunc(artic.slideFromTenths) : 0;
-          var slideSamples = slideFromT > 0 ? Math.min(Math.trunc(nSamples / 3), Math.trunc((SAMPLE_RATE * 52) / 1000)) : 0;
+          var isObliqueBend = Boolean(isCart && artic.obliqueBend && nV >= 2 && slideFromT > 0);
+          var slideSamples = slideFromT > 0
+            ? Math.min(Math.trunc((nSamples * (isObliqueBend ? 3 : 1)) / (isObliqueBend ? 5 : 3)), Math.trunc((SAMPLE_RATE * (isObliqueBend ? 112 : 52)) / 1000))
+            : 0;
           var rollStep = (isPiano || isRhodes)
             ? (artic.rollSamples !== undefined ? Math.trunc(artic.rollSamples) : (nV > 1 ? 320 : 0))
             : 0;
@@ -2728,7 +2731,9 @@
             incL[v] = step - Math.max(1, step >> 11);
             incR[v] = step + Math.max(1, step >> (isMuffDouble ? 9 : 10));
             if (incStart) {
-              var sT = v === 0 ? slideFromT : Math.max(80, Math.trunc((fTenthsV * slideFromT) / Math.max(1, freqTenthsArr[0])));
+              var sT = v === 0
+                ? slideFromT
+                : (isObliqueBend ? fTenthsV : Math.max(80, Math.trunc((fTenthsV * slideFromT) / Math.max(1, freqTenthsArr[0]))));
               incStart[v] = Math.trunc((sT * 16777216) / (SAMPLE_RATE * 10));
             }
             phL[v] = ((v + 1) * 2097152) & 16777215;
@@ -3021,7 +3026,10 @@
 
           var artic = optArtic || null;
           var slideFromT = (artic && artic.slideFromTenths > 0) ? Math.trunc(artic.slideFromTenths) : 0;
-          var slideSamples = slideFromT > 0 ? Math.min(Math.trunc(nSamples / 3), Math.trunc((SAMPLE_RATE * 52) / 1000)) : 0;
+          var isObliqueBendV = Boolean(artic && artic.obliqueBend && nV >= 2 && slideFromT > 0);
+          var slideSamples = slideFromT > 0
+            ? Math.min(Math.trunc((nSamples * (isObliqueBendV ? 3 : 1)) / (isObliqueBendV ? 5 : 3)), Math.trunc((SAMPLE_RATE * (isObliqueBendV ? 112 : 52)) / 1000))
+            : 0;
 
           var isPalm = (waveMode === "palm");
           var isBass = (waveMode === "bass_svt");
@@ -3053,7 +3061,9 @@
             var stepInc = Math.trunc((freqTenthsArr[v] * 16777216) / (SAMPLE_RATE * 10));
             inc[v] = stepInc;
             if (incStart) {
-              var sTenths = v === 0 ? slideFromT : Math.max(80, Math.trunc((freqTenthsArr[v] * slideFromT) / Math.max(1, freqTenthsArr[0])));
+              var sTenths = v === 0
+                ? slideFromT
+                : (isObliqueBendV ? freqTenthsArr[v] : Math.max(80, Math.trunc((freqTenthsArr[v] * slideFromT) / Math.max(1, freqTenthsArr[0]))));
               incStart[v] = Math.trunc((sTenths * 16777216) / (SAMPLE_RATE * 10));
             }
             if (isStereoDetune) {
@@ -3500,19 +3510,20 @@
           }
           var durMs = kind === "ride" ? 560
             : (kind === "hat_o" ? 260
-            : (kind === "snare" ? 185
+            : (kind === "snare" ? 225
             : (kind === "kick" ? 155
             : (kind === "kick_r" ? 132
             : (kind === "hat_c" ? 72
-            : (kind === "ghost" ? 64 : 165))))));
+            : (kind === "ghost" ? 74 : 235))))));
           var nSamples = Math.trunc((SAMPLE_RATE * durMs) / 1000);
           var pcmL = new Int32Array(nSamples);
           var pcmR = new Int32Array(nSamples);
           var rng = 1513922103;
-          var ph24 = 0, ph2_24 = 0, prevNoise = 0, prevHp = 0, bpState = 0, lpState = 0, beaterLp = 0;
+          var ph24 = 0, ph2_24 = 0, ph3_24 = 0, prevNoise = 0, prevHp = 0, bpState = 0, lpState = 0, beaterLp = 0;
           var cymLp1L = 0, cymLp2L = 0, cymLp1R = 0, cymLp2R = 0, cymLowL = 0, cymLowR = 0, cymLow2L = 0, cymLow2R = 0, ridePingEnv = 16384, peak = 0;
           var mPh = new Int32Array(6);
           var cymHaasRing = new Int32Array(32);
+          var snareHaasRing = new Int32Array(16);
 
           // 3-Stage Q14 (16384 == 1) Zero-Division Exponential Envelopes:
           // envSnap (~2.5 ms Kick 505 beater / ~5 ms stick crack), envShell (~55 ms drumhead/bell), envTail (wire/bronze wash)
@@ -3573,21 +3584,34 @@
               sigL10 = Math.trunc((rawKick * 1024) / (1024 + Math.max(0, Math.abs(rawKick) - 800)));
               sigR10 = sigL10;
             } else if (kind === "snare" || kind === "ghost") {
-              // 2. Snare 505: smooth 12-sample onset + shell-modulated wire rattle ("furry sine" drumhead excursion contour)
+              // 2. Snare 505 (Harvested Rimshot + Stereo 20-Strand Bottom-Wire Air): 182/328 Hz head + 534 Hz brass/maple hoop rimshot + L/R wire sheen
               var sAtk10 = i < 12 ? Math.trunc((i * 1024) / 12) : 1024;
-              var sHz = 182 + ((54 * eSnap10) >> 10);
+              var sHz = 182 + ((56 * eSnap10) >> 10);
               ph24 = (ph24 + Math.trunc((sHz * 16777216) / SAMPLE_RATE)) & 16777215;
               ph2_24 = (ph2_24 + Math.trunc((328 * 16777216) / SAMPLE_RATE)) & 16777215;
-              var shell = (sin16384((ph24 >>> 10) & 16383) * 760 + sin16384((ph2_24 >>> 10) & 16383) * 264) >> 10;
-              var shellHit = (shell * eShell10) >> 10;
-              var wireBody = kind === "ghost" ? bpState : ((bpState * 680 + hpQ10 * 344) >> 10);
-              var wireMod10 = 620 + ((Math.abs(shell) * 404) >> 10);
-              var wires = (((wireBody * wireMod10) >> 10) * eTail10) >> 10;
-              var stickCrack = (bpState * eSnap10) >> 10;
-              var mix = (((shellHit * 660 + wires * (kind === "ghost" ? 300 : 520) + stickCrack * 380) >> 10) * sAtk10) >> 10;
-              if (kind === "ghost") mix = (mix * 460) >> 10;
-              sigL10 = Math.trunc((mix * 1380) / (1024 + (Math.abs(mix) >> 1)));
-              sigR10 = sigL10;
+              ph3_24 = (ph3_24 + Math.trunc((534 * 16777216) / SAMPLE_RATE)) & 16777215;
+              var shell = (sin16384((ph24 >>> 10) & 16383) * 740 + sin16384((ph2_24 >>> 10) & 16383) * 260) >> 10;
+              var rimHoop = (sin16384((ph3_24 >>> 10) & 16383) * ((eSnap10 * 640 + eShell10 * 180) >> 10)) >> 10;
+              var shellHit = ((shell * eShell10) >> 10) + ((rimHoop * (kind === "ghost" ? 90 : 210)) >> 10);
+              var wireBodyL = kind === "ghost"
+                ? ((bpState * 720 + hpQ10 * 304) >> 10)
+                : ((bpState * 510 + hpQ10 * 290 + airQ10 * 224) >> 10);
+              var wireMod10 = 610 + ((Math.abs(shell) * 414) >> 10);
+              var wiresL = (((wireBodyL * wireMod10) >> 10) * eTail10) >> 10;
+              snareHaasRing[i & 15] = wiresL;
+              var wiresR = kind === "ghost"
+                ? wiresL
+                : (((snareHaasRing[(i - 11) & 15] * 860) >> 10) - ((airQ10 * eTail10) >> 12));
+              var stickCrack = (((bpState * 680 + airQ10 * 344) >> 10) * eSnap10) >> 10;
+              var wGain = kind === "ghost" ? 310 : 560;
+              var mixSL = (((shellHit * 650 + wiresL * wGain + stickCrack * 400) >> 10) * sAtk10) >> 10;
+              var mixSR = (((shellHit * 650 + wiresR * wGain + stickCrack * 390) >> 10) * sAtk10) >> 10;
+              if (kind === "ghost") {
+                mixSL = (mixSL * 460) >> 10;
+                mixSR = (mixSR * 460) >> 10;
+              }
+              sigL10 = Math.trunc((mixSL * 1380) / (1024 + (Math.abs(mixSL) >> 1)));
+              sigR10 = Math.trunc((mixSR * 1380) / (1024 + (Math.abs(mixSR) >> 1)));
             } else if (kind === "hat_c" || kind === "hat_o" || kind === "ride") {
               // Acoustic 14in New Beat Hi-Hat Pair (>3850 Hz 2-pole HP, 0% snare 2.6 kHz SVF honk, 0 Haas comb notch on short ticks) + 7:4 Ride!
               var isHat = (kind === "hat_c" || kind === "hat_o");
@@ -3668,15 +3692,24 @@
               sigL10 = Math.trunc((smCymL * hatDrive) / (1024 + (Math.abs(smCymL) >> 1)));
               sigR10 = Math.trunc((smCymR * hatDrive) / (1024 + (Math.abs(smCymR) >> 1)));
             } else {
-              // 3 Just-Tuned Stereo Toms: 4:3 (156 Hz Hi-Left), 1:1 (117 Hz Mid-Center), 3:4 (88 Hz Lo-Right)
+              // 3 Just-Tuned 2-Head Coupled Bessel (1,1) Stereo Toms (Harvested from skin-banger & groove-gladiator):
+              // Fundamental 1:1 batter head + 19:12 circular Bessel membrane mode + 2:1 resonant head bark + mylar slap!
+              var tAtk10 = i < 14 ? Math.trunc((i * 1024) / 14) : 1024;
               var tBase = kind === "tom_hi" ? 156 : (kind === "tom_mid" ? 117 : 88);
-              var tHz = tBase + ((64 * eSnap10) >> 10) + ((18 * eShell10) >> 10);
+              var tHz = tBase + ((68 * eSnap10) >> 10) + ((22 * eShell10) >> 10);
+              var tBesselHz = Math.trunc((tHz * 19) / 12);
               ph24 = (ph24 + Math.trunc((tHz * 16777216) / SAMPLE_RATE)) & 16777215;
-              var tomBody = (sin16384((ph24 >>> 10) & 16383) * eTail10) >> 10;
-              var stickT = (bpState * eSnap10) >> 10;
-              var rawTom = (tomBody * 860 + stickT * 380) >> 10;
-              sigL10 = Math.trunc((rawTom * 1420) / (1024 + (Math.abs(rawTom) >> 1)));
-              sigR10 = sigL10;
+              ph2_24 = (ph2_24 + Math.trunc((tBesselHz * 16777216) / SAMPLE_RATE)) & 16777215;
+              ph3_24 = (ph3_24 + Math.trunc((tHz * 2 * 16777216) / SAMPLE_RATE)) & 16777215;
+              var tomFund = (sin16384((ph24 >>> 10) & 16383) * eTail10) >> 10;
+              var tomBessel = (sin16384((ph2_24 >>> 10) & 16383) * eShell10) >> 10;
+              var tomReso = (sin16384((ph3_24 >>> 10) & 16383) * ((eSnap10 * 520 + eShell10 * 240) >> 10)) >> 10;
+              var stickT = (((bpState * 560 + beaterLp * 464) >> 10) * eSnap10) >> 10;
+              var rawTomL = (((tomFund * 730 + tomBessel * 220 + tomReso * 150 + stickT * 390) >> 10) * tAtk10) >> 10;
+              snareHaasRing[i & 15] = rawTomL;
+              var rawTomR = ((rawTomL * 820) >> 10) + ((snareHaasRing[(i - 13) & 15] * 204) >> 10);
+              sigL10 = Math.trunc((rawTomL * 1420) / (1024 + (Math.abs(rawTomL) >> 1)));
+              sigR10 = Math.trunc((rawTomR * 1420) / (1024 + (Math.abs(rawTomR) >> 1)));
             }
 
             sigL10 = (sigL10 * endFade) >> 10;
@@ -7578,6 +7611,7 @@
                     palm: Boolean(rn.palm),
                     lyricProsody: Boolean(rn.lyricProsody),
                     transitionSlide: Boolean(rn.transitionSlide),
+                    obliquePedalBend: Boolean(rn.obliquePedalBend),
                     graceFromRatio: rn.graceFromRatio,
                     harmonyRatio: rn.harmonyRatio,
                     pair: barSeed,
@@ -8038,15 +8072,16 @@
           var cache = Object.create(null);
           var drumCache = Object.create(null);
 
-          function getCachedVoice(freqs, durMs, mode, pan, optSlideFromT, optVelQ10, optAllowVib, optDistCode, optPickAngle, optFretMute) {
+          function getCachedVoice(freqs, durMs, mode, pan, optSlideFromT, optVelQ10, optAllowVib, optDistCode, optPickAngle, optFretMute, optObliqueBend) {
             var slideT = Math.trunc(optSlideFromT || 0);
             var velQ = Math.trunc(optVelQ10 || 900);
             var vibBit = optAllowVib ? 1 : 0;
             var pAng = Math.trunc(optPickAngle || 0);
             var fMuteBit = optFretMute ? 1 : 0;
+            var obqBit = optObliqueBend ? 1 : 0;
             var effDist = Math.trunc(optDistCode || distCode);
             var dTag = (mode === "dqf_dist") ? effDist : 0;
-            var key = freqs.join(",") + "|" + durMs + "|" + mode + "|" + pan + "|" + slideT + "|" + velQ + "|" + dTag + "|" + pickupModeOpt + "|" + vibBit + "|" + pAng + "|" + fMuteBit;
+            var key = freqs.join(",") + "|" + durMs + "|" + mode + "|" + pan + "|" + slideT + "|" + velQ + "|" + dTag + "|" + pickupModeOpt + "|" + vibBit + "|" + pAng + "|" + fMuteBit + "|" + obqBit;
             if (!cache[key]) {
               cache[key] = mOps.renderVoicesInt24(freqs, durMs, mode, 8500, pan, {
                 slideFromTenths: slideT,
@@ -8055,7 +8090,8 @@
                 pickupMode: pickupModeOpt,
                 allowVibrato: Boolean(optAllowVib),
                 pickAngle: pAng,
-                fretMute: Boolean(optFretMute)
+                fretMute: Boolean(optFretMute),
+                obliqueBend: Boolean(optObliqueBend)
               });
             }
             return cache[key];
@@ -8302,7 +8338,7 @@
                   var ae = arpEvs[ai];
                   var aOff = Math.min(totalSamples - 1, startS + ae.relPulse * pulseSamples + 23);
                   if (aOff >= totalSamples) break;
-                  var strWave = ae.damped ? "palm" : baseCleanWave;
+                  var strWave = ae.bellHarmonic ? "sine" : (ae.damped ? "palm" : baseCleanWave);
                   var strSeg = getCachedVoice(
                     [ae.freqTenths],
                     ae.durMs,
@@ -8691,7 +8727,14 @@
                 while (graceF > tonicT * 4) graceF = Math.trunc(graceF / 2);
                 graceF = Math.max(Math.trunc((riffF * 7) / 8), Math.min(Math.trunc((riffF * 9) / 8), graceF));
                 var slideWave = (!useCartLead && ev.secKind === "bridge" && useGenreDsp && (genreCfg.ampProfile === 1 || genreCfg.ampProfile === 2)) ? "wah" : noteWave;
-                mixLeadSegment(getCachedVoice([riffF], noteDurMs, slideWave, panRiff, graceF, humanPickVel, allowLeadVib, activeLeadDist, isUpstrokePick, false), startS, leadGainHere);
+                if (ev.obliquePedalBend && !ev.palm) {
+                  // Polyphonic Country/Blues/Rock Oblique Pedal Bend (lower voice bends graceF -> riffF while upper 3:2 string holds steady!)
+                  var pedalTopF = Math.min(14080, Math.trunc((riffF * 3) / 2));
+                  activeVoiceCount = 2;
+                  mixLeadSegment(getCachedVoice([riffF, pedalTopF], noteDurMs, slideWave, panRiff, graceF, humanPickVel, allowLeadVib, activeLeadDist, isUpstrokePick, false, true), startS, leadGainHere);
+                } else {
+                  mixLeadSegment(getCachedVoice([riffF], noteDurMs, slideWave, panRiff, graceF, humanPickVel, allowLeadVib, activeLeadDist, isUpstrokePick, false), startS, leadGainHere);
+                }
               } else {
                 var rVoices = [riffF];
                 if (noteWave === "piano_grand" && rigMode === "dual_piano") {
@@ -8942,6 +8985,19 @@
                     var dkSamp = dSample + Math.trunc((pulseSamples * subNum) / subDen);
                     if (dkSamp < totalSamples) {
                       mixDrumWithChoke(dkObj.rightFoot ? "kick_r" : "kick", dkSamp, Math.trunc((dkObj.velPct * dScale) / 100));
+                    }
+                  }
+                }
+                // Harvested Tribal 2-Head Tom + Ghost-Snare Jungle Pocket (skin-banger / groove-gladiator / percussion-prophet)!
+                if (!actPh.isFillBar && !actPh.stopTimeDrop && !isHyperBpm && Array.isArray(actPh.tribalTomHits)) {
+                  for (var tth = 0; tth < actPh.tribalTomHits.length; tth++) {
+                    var ttObj = actPh.tribalTomHits[tth];
+                    if (ttObj.relPulse !== relB) continue;
+                    var tSubDen = Math.max(1, Math.trunc(ttObj.subDenom || 1));
+                    var tSubNum = Math.max(0, Math.trunc(ttObj.subNumer || 0));
+                    var ttSamp = dSample + Math.trunc((pulseSamples * tSubNum) / tSubDen);
+                    if (ttSamp < totalSamples) {
+                      mixDrumWithChoke(ttObj.kind || "tom_lo", ttSamp, Math.trunc((ttObj.velPct * dScale) / 100));
                     }
                   }
                 }
