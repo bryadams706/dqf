@@ -7489,6 +7489,7 @@
     var orbitalSongBrick = DQF.defineBrick({
       id: "dqf.orbital_song",
       requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.fx_rack", "dqf.cymbal_cartridge", "dqf.guitar_arranger", "dqf.gravity_baseline", "dqf.part_generators", "dqf.interest_scanner", "dqf.orbital_band_field", "dqf.macro_song_form", "dqf.music_lattice", "dqf.gravity_cartridge", "dqf.chord_progression", "dqf.genre_cartridge", "dqf.song_producer"],
+      optional: ["dqf.writers_room"],
       legacyAlias: "orbitalSong",
       doc: {
         summary: "Macro-Orbit whole-bar-quantized 8-archetype song form & 4-movement orbital JI song compiler.",
@@ -7520,6 +7521,12 @@
         var genreOps = ports["dqf.genre_cartridge"].ops;
         var prodOps = ports["dqf.song_producer"].ops;
         var fxOps = ports["dqf.fx_rack"].ops;
+        var optSongPorts = ports.optional;
+
+        function getWritersRoomOps() {
+          var wp = optSongPorts ? optSongPorts("dqf.writers_room") : null;
+          return wp ? wp.ops : null;
+        }
 
         function clampMusicalSeedZ2(pairIn) {
           var a = Math.trunc(pairIn[0]), b = Math.trunc(pairIn[1]);
@@ -7779,6 +7786,33 @@
           var curPulse = 0;
           var mvtBoundaries = [];
           var hrModesUsed = [];
+          var writersRoomCode12 = (typeof spec.writersRoomCode12 === "number" && spec.writersRoomCode12 >= 36864 && spec.writersRoomCode12 < 40960)
+            ? Math.trunc(spec.writersRoomCode12)
+            : 0;
+          var writersPlan = null;
+          var wrOps = (useCyclicRiff && writersRoomCode12 > 0) ? getWritersRoomOps() : null;
+          if (wrOps && typeof wrOps.runWritersRoomTournament === "function") {
+            writersPlan = wrOps.runWritersRoomTournament({
+              seedU32: spec.writersSeedU32 !== undefined ? spec.writersSeedU32 : (genSeedU32 || 2654435769),
+              writersRoomCode12: writersRoomCode12,
+              genreCode29: genreCode29,
+              gravityCode16: gravityCode16,
+              barLen: barLen,
+              baseRiffSeed: customRiffSeed || (songs[0] && songs[0].seeds && songs[0].seeds[0]) || [7, 5],
+              pocketMask8: pocketMask8 || 181,
+              lockedChorusSeed: Array.isArray(spec.lockedChorusSeed) ? spec.lockedChorusSeed : null,
+              lockedVerseSeed: Array.isArray(spec.lockedVerseSeed) ? spec.lockedVerseSeed : null
+            });
+            if (writersPlan && writersPlan.active) {
+              pocketMask8 = writersPlan.pocketMask8;
+              if (!spec.progLockedByUser && !hasCustomProg16 && writersPlan.melodyProgIndices4) {
+                customProgIndices4 = writersPlan.melodyProgIndices4;
+              }
+              if (!spec.progLockedByUser && !hasVerseProg16 && writersPlan.verseProgIndices4) {
+                verseProgIndices4 = writersPlan.verseProgIndices4;
+              }
+            }
+          }
 
           if (useCyclicRiff) {
             var cycSecs = buildFormSectionsInBars(activeFormId, totalBars, barLen, genSeedU32);
@@ -7862,9 +7896,16 @@
                 var chObj = barChordPlan.primary;
                 var splitChObj = barChordPlan.split;
                 var nxtChObj = barChordPlan.next;
-                var barSeed = (sec.kind === "bridge" || sec.kind === "climax")
-                  ? clampMusicalSeedZ2(bridgeRiff)
-                  : ((sec.kind === "postchorus" && !sec.loud) ? clampMusicalSeedZ2(z2Ops.conj(anchorRiff)) : clampMusicalSeedZ2(anchorRiff));
+                var secRoleSeed = anchorRiff;
+                if (writersPlan && writersPlan.active) {
+                  if (sec.kind === "bridge") secRoleSeed = writersPlan.bridgeSeed;
+                  else if (sec.kind === "prechorus") secRoleSeed = writersPlan.prechorusSeed;
+                  else if (sec.loud || sec.kind.indexOf("chorus") === 0 || sec.kind === "climax") secRoleSeed = writersPlan.chorusSeed;
+                  else secRoleSeed = writersPlan.verseSeed;
+                }
+                var barSeed = (sec.kind === "bridge" || (sec.kind === "climax" && !(writersPlan && writersPlan.active)))
+                  ? clampMusicalSeedZ2(writersPlan && writersPlan.active ? writersPlan.bridgeSeed : bridgeRiff)
+                  : ((sec.kind === "postchorus" && !sec.loud) ? clampMusicalSeedZ2(z2Ops.conj(secRoleSeed)) : clampMusicalSeedZ2(secRoleSeed));
                 // Section-Aligned 4-Bar Cycle: every section opens on Bar 0 (Call) and fires its 135-deg Tick-3 Turnaround Fill on its final bar!
                 var barInCycle = (secBars >= 2 && localBarIdx === secBars - 1)
                   ? 3
@@ -8295,6 +8336,8 @@
             gravityCode16: gravityCode16,
             producerCode12: producerCode12,
             arrangerCode12: arrangerCode12,
+            writersRoomCode12: writersRoomCode12,
+            writersRoom: writersPlan,
             verseArpMode: arrCfg.verseArpMode,
             phraseArc8Mode: arrCfg.phraseArc8Mode,
             fillExplicit: fillExplicit,

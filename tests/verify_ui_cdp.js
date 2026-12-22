@@ -731,7 +731,14 @@ async function verifySinglePage(cdp, htmlPath) {
         "document.getElementById('btnCloseStyleModal').click();" +
         "document.getElementById('chkSongPedalDrone').checked = true; document.getElementById('chkLockKitToSong').checked = true;" +
         "document.getElementById('btnResetMusicDatum').click();" +
-        "const axDatumOk = survivedB70M && survivedMul70M && peeledSxOk && app.state.verseProgCode16 === -1 && (document.getElementById('arrCodeBadge').textContent || '') === 'AX1528028C0' && !document.getElementById('chkSongPedalDrone').checked && !document.getElementById('chkLockKitToSong').checked && document.getElementById('chkSongLrad').checked;" +
+        "const wxBadge0 = (document.getElementById('wx1PatchBadge') && document.getElementById('wx1PatchBadge').textContent) || '';" +
+        "const wxZ12A = document.getElementById('songZ12Pre').textContent || '';" +
+        "const takeBBtn = document.getElementById('btnWritersTakeB');" +
+        "if (takeBBtn) takeBBtn.click();" +
+        "const wxZ12B = document.getElementById('songZ12Pre').textContent || '';" +
+        "const wxTakeBOk = Boolean(takeBBtn && wxBadge0.indexOf('WX1') === 0 && (takeBBtn.textContent || '').indexOf('Take B ★') === 0 && wxZ12A !== wxZ12B && window.DQF.bricks['dqf.writers_room'] && window.DQF.bricks['dqf.writers_room'].verify());" +
+        "document.getElementById('btnResetMusicDatum').click();" +
+        "const axDatumOk = wxTakeBOk && survivedB70M && survivedMul70M && peeledSxOk && app.state.verseProgCode16 === -1 && (document.getElementById('arrCodeBadge').textContent || '') === 'AX1528028C0' && !document.getElementById('chkSongPedalDrone').checked && !document.getElementById('chkLockKitToSong').checked && document.getElementById('chkSongLrad').checked;" +
         "const themeBtn = document.getElementById('btnToggleThemeQuick');" +
         "const wasPaper = document.body.classList.contains('theme-paper');" +
         "if (themeBtn) themeBtn.click();" +

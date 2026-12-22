@@ -158,6 +158,7 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "require('./src/music_interest.js');"
         "require('./src/music_band_field.js');"
         "require('./src/music_lattice.js');"
+        "require('./src/music_writers_room.js');"
         "require('./src/music_style_harvester.js');"
         "require('./src/ui_page_layout.js');"
         "const B = globalThis.DQF.bricks;"
@@ -171,6 +172,7 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "const Cym = B['dqf.cymbal_cartridge'].ops;"
         "const Grav = B['dqf.gravity_cartridge'].ops;"
         "const Prod = B['dqf.song_producer'].ops;"
+        "const Wx = B['dqf.writers_room'].ops;"
         "const Song = B['dqf.orbital_song'].ops;"
         "const intervals = M.CANONICAL_18.map((it, idx) => ({"
         "  bit: idx, name: it.name, pair: it.pair, ratio: it.ratio,"
@@ -192,8 +194,9 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "const px1 = Prod.PRODUCER_PRESETS_6.map((p) => ({ id: p.id, hex: Prod.packPatchHex(p.spec) }));"
         "const ax1 = Object.entries(Arr.ARRANGER_PRESETS_6).map(([k, p]) => ({ id: p.id || k, hex: Arr.packPatchHex(p.spec || p) }));"
         "const bx1 = Bx.BASELINE_PRESETS_6.map((p) => ({ id: p.id, hex: Bx.packPatchHex(p.spec) }));"
+        "const wx1 = Wx.WRITERS_PRESETS_6.map((p) => ({ id: p.id, hex: Wx.packPatchHex(p.spec) }));"
         "const forms = Song.SONG_FORMS_8.map((f) => ({ id: f.id, label: f.shortTitle || f.title || f.id }));"
-        "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, ax1, bx1, forms }));"
+        "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, ax1, bx1, wx1, forms }));"
     )
     proc = subprocess.run(
         ["node", "-e", js_code],
@@ -277,7 +280,7 @@ def build_music_lab_digest_md(cheat: Dict[str, Any]) -> str:
     lines.extend(
         [
             "",
-            "## 6. Pre-Verified `Chiral16` Self-Healing Cartridge Hex Codes (`DX1 / FX1 / CY1 / GX1 / PX1 / AX1 / BX1`) & 14 Whole-Bar Song Forms (`SDK-02`)",
+            "## 6. Pre-Verified `Chiral16` Self-Healing Cartridge Hex Codes (`DX1 / FX1 / CY1 / GX1 / PX1 / AX1 / BX1 / WX1`) & 14 Whole-Bar Song Forms (`SDK-02`)",
             "",
             "- **`SONG_FORMS_14` IDs:** " + (", ".join(f"`{f['id']}` ({f['label']})" for f in cheat.get("forms", [])) or "—"),
             "- **`DX1` Distortion Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("dx1", [])) or "—"),
@@ -287,6 +290,7 @@ def build_music_lab_digest_md(cheat: Dict[str, Any]) -> str:
             "- **`PX1` Staged 3-Pass Producer Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("px1", [])) or "—"),
             "- **`AX1` Let-Ring Arranger & 8-Fill Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("ax1", [])) or "—"),
             "- **`BX1` Per-Part Gravity Baseline & Double-Kick Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("bx1", [])) or "—"),
+            "- **`WX1` Songwriters' Room & Melody-First 12-Take Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("wx1", [])) or "—"),
             "",
         ]
     )
@@ -730,7 +734,7 @@ def build_and_sync_mobile_sdk(
             "DQF Music Lab 3.7 (app.music_lab + src/music_arrangement.js + src/music_lattice.js)",
             "web_vault/templates/music_lab.template.html",
             "apps/music_lab",
-            ["src/music_arrangement.js", "src/music_generators.js", "src/music_interest.js", "src/music_band_field.js", "src/music_lattice.js", "src/music_style_harvester.js"],
+            ["src/music_arrangement.js", "src/music_generators.js", "src/music_interest.js", "src/music_band_field.js", "src/music_lattice.js", "src/music_writers_room.js", "src/music_style_harvester.js"],
         ),
         (
             "06_Source_UI_Playground.txt",
