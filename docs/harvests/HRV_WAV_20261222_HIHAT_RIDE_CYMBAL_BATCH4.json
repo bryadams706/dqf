@@ -1,0 +1,183 @@
+{
+  "schema": "DQF-HARVEST-V1",
+  "packetId": "HRV-WAV-20261222-CYMBALS4",
+  "generatedAt": "2026-12-22T08:27:00-05:00",
+  "timezone": "America/Detroit",
+  "domain": "MUSIC_GENRE_ERA",
+  "rule9Policy": "CANDIDATE_SUGGESTION_VET_BEFORE_MERGE",
+  "sources": [
+    {
+      "id": "SMP-HATO-SNAKE-100639",
+      "title": "Sloshy Sizzle Open Hi-Hat Snake (freesound_community-open-hat-snake-100639.mp3)",
+      "url": "https://drive.google.com/file/d/1aFVNk-8jZ783AyoPkiJFgTr3O0qao_V_/view",
+      "accessedAt": "2026-12-22"
+    },
+    {
+      "id": "SMP-HATO-ACOUSTIC-455284",
+      "title": "Crisp Overhead Stereo Open Hi-Hat Bark (soundreality-hi-hat-open-acoustic-sample-455284.mp3)",
+      "url": "https://drive.google.com/file/d/1XQubcuqWliXD94Q2cslMkr1WoqxtPfrW/view",
+      "accessedAt": "2026-12-22"
+    },
+    {
+      "id": "SMP-HATO-TIGHT-MRSTOKES",
+      "title": "Tight Fast-Attack Dry Open Hi-Hat (mrstokes302-open-hi-hat-mrstokes302.mp3)",
+      "url": "https://drive.google.com/file/d/1NLHJMbTxjAbStB-Wq3-qUz53qDvdup_W/view",
+      "accessedAt": "2026-12-22"
+    },
+    {
+      "id": "SMP-HAT-GROOVE-134",
+      "title": "Dynamic Shoulder-vs-Tip Acoustic Hi-Hat Groove 134 BPM (freesound_community-134-hi-hats-more.mp3)",
+      "url": "https://drive.google.com/file/d/11xGullcV9FibGVBIE-B1MOdEUlUEJaFn/view",
+      "accessedAt": "2026-12-22"
+    },
+    {
+      "id": "SMP-HAT-GROOVE-8BAR",
+      "title": "8-Bar Dynamic Studio Hi-Hat Pocket (music_ldq-hi-hat-groove-8-bars.mp3)",
+      "url": "https://drive.google.com/file/d/1KVZSJIsvDyHar6aMGPHn0FThy3GOqQsp/view",
+      "accessedAt": "2026-12-22"
+    },
+    {
+      "id": "SMP-RIDE-ACOUSTIC-B20",
+      "title": "Heavy 20in Acoustic B20 Ride Bow Hum & Bell Ping (freesound_community-hitting-ride-cymbal.mp3)",
+      "url": "https://drive.google.com/file/d/10VTFliqu4gHQ6zTijluEnB8V7KnkzumJ/view",
+      "accessedAt": "2026-12-22"
+    },
+    {
+      "id": "SMP-RIDE-ELEC",
+      "title": "Electronic 6-Oscillator Metallic Ride Cymbal (freesound_community-electronic-ride.mp3)",
+      "url": "https://drive.google.com/file/d/1hWth80S2FvlI45dyH0F9bbt_lybTsd9P/view",
+      "accessedAt": "2026-12-22"
+    },
+    {
+      "id": "SMP-CRASH-TR707-241376",
+      "title": "Vintage Roland TR-707 12-Bit Mono Crash Cymbal (11325622-tr707-crash-cymbal-241376.mp3)",
+      "url": "https://drive.google.com/file/d/1BkicG-viNaCeCMHh-1hTD7HtuvwYjUSF/view",
+      "accessedAt": "2026-12-22"
+    },
+    {
+      "id": "SMP-CRASH-TR909-241378",
+      "title": "Vintage Roland TR-909 Hybrid Metallic Crash Cymbal (11325622-tr909-crash-cymbal-241378.mp3)",
+      "url": "https://drive.google.com/file/d/11_baAjh4MJsl0JSs01OF3IrVlcXX8ylC/view",
+      "accessedAt": "2026-12-22"
+    },
+    {
+      "id": "SMP-CYMBAL-ROLL-618556",
+      "title": "Wide Stereo Mallet Cymbal Roll Crescendo Swell (u_17uae5n6i6-cymbal-roll-618556.mp3)",
+      "url": "https://drive.google.com/file/d/1cD2BvVyq0ONu_T1luE_ZJHoTClIscjJ-/view",
+      "accessedAt": "2026-12-22"
+    }
+  ],
+  "entries": [
+    {
+      "genreId": "harvested_sizzle_open_hihat_snake_100639",
+      "displayName": "Sloshy Half-Open Sizzle Hi-Hat Snake (46 ms Two-Plate Swell + Q20 760 ms Dual-Plate Edge Clatter & 6.5-8.8 kHz Wash)",
+      "tempoBpm": { "min": 72, "nominal": 118, "max": 168, "meterPulses": 8, "swingBps": 5000 },
+      "harmonicProfile": {
+        "tonicHzTenths": [64800, 72960, 84720],
+        "preferredMode": "natural_minor_aeolian",
+        "jiScaleRatios": [[1, 1], [9, 8], [17, 12], [3, 2]]
+      },
+      "instrumentationAndTone": {
+        "drums": {
+          "voiceId": "hat_sizzle",
+          "topModesHz": [6480, 6912, 7296, 7584, 8472, 8832],
+          "riseMs": 46,
+          "decay37Ms": 270,
+          "decay10Ms": 680,
+          "durMs": 760,
+          "stereoWidthBps": 1436
+        },
+        "measuredBandProfileBps": { "subBps": 624, "bodyBps": 1232, "biteBps": 2469, "fizzBps": 5675 }
+      }
+    },
+    {
+      "genreId": "harvested_crisp_stereo_open_hihat_bark_455284",
+      "displayName": "Crisp Overhead Stereo Open Hi-Hat Bark (400 ms Q20 + 61 ms Plate Contact Bloom + 6.6-9.5 kHz B20 Air)",
+      "tempoBpm": { "min": 88, "nominal": 128, "max": 196, "meterPulses": 8, "swingBps": 5000 },
+      "harmonicProfile": {
+        "tonicHzTenths": [66480, 77760, 89520],
+        "preferredMode": "dorian_rock_funk_pocket",
+        "jiScaleRatios": [[1, 1], [7, 6], [4, 3], [3, 2]]
+      },
+      "instrumentationAndTone": {
+        "drums": {
+          "voiceId": "hat_o",
+          "topModesHz": [6648, 7320, 7776, 8160, 8952, 9456],
+          "riseMs": 48,
+          "decay37Ms": 135,
+          "decay10Ms": 260,
+          "durMs": 400,
+          "stereoWidthBps": 4404
+        },
+        "measuredBandProfileBps": { "subBps": 230, "bodyBps": 640, "biteBps": 2028, "fizzBps": 7102 }
+      }
+    },
+    {
+      "genreId": "harvested_shoulder_tip_closed_hihat_pocket_134",
+      "displayName": "Dynamic Shoulder-vs-Tip Closed Hi-Hat Groove (2.2 kHz Stick-Shoulder Quarter Accents + 8.3-9.5 kHz Tip Ticks)",
+      "tempoBpm": { "min": 84, "nominal": 134, "max": 210, "meterPulses": 8, "swingBps": 5000 },
+      "harmonicProfile": {
+        "tonicHzTenths": [65520, 83040, 91440],
+        "preferredMode": "rock_indie_pocket",
+        "jiScaleRatios": [[1, 1], [5, 4], [7, 5], [3, 2]]
+      },
+      "instrumentationAndTone": {
+        "drums": {
+          "voiceId": "hat_c",
+          "topModesHz": [6552, 8064, 8304, 8808, 9144, 9528],
+          "riseMs": 2,
+          "decay37Ms": 24,
+          "decay10Ms": 58,
+          "durMs": 74,
+          "stereoWidthBps": 3645
+        },
+        "measuredBandProfileBps": { "subBps": 703, "bodyBps": 1019, "biteBps": 2192, "fizzBps": 6086 }
+      }
+    },
+    {
+      "genreId": "harvested_b20_acoustic_and_elec_ride_cymbal",
+      "displayName": "20in Acoustic B20 Ride (504/648/864 Hz Warm Bow Hum + 1440/3552 Hz Bell Ping + Q20 820 ms Wash) & 6-Osc Electronic Ride",
+      "tempoBpm": { "min": 76, "nominal": 124, "max": 192, "meterPulses": 8, "swingBps": 5000 },
+      "harmonicProfile": {
+        "tonicHzTenths": [5040, 8640, 14400],
+        "preferredMode": "keystone_7_4_compound_ride",
+        "jiScaleRatios": [[1, 1], [9, 7], [5, 3], [7, 4]]
+      },
+      "instrumentationAndTone": {
+        "drums": {
+          "voiceId": "ride",
+          "acousticModesHz": [504, 648, 864, 1440, 3552, 8952],
+          "electronicModesHz": [4368, 5760, 6072, 6504, 7248, 8976],
+          "decay37Ms": 120,
+          "decay10Ms": 490,
+          "durMs": 820,
+          "stereoWidthBps": 1980
+        },
+        "measuredBandProfileBps": { "subBps": 2652, "bodyBps": 1520, "biteBps": 2153, "fizzBps": 3675 }
+      }
+    },
+    {
+      "genreId": "harvested_mallet_cymbal_roll_swell_and_tr909_crash",
+      "displayName": "Wide Stereo Mallet Cymbal Roll Crescendo (806 ms Rise + 2640-5472 Hz Shimmer) & TR-707/909 Mono PCM Crashes",
+      "tempoBpm": { "min": 80, "nominal": 122, "max": 176, "meterPulses": 8, "swingBps": 5000 },
+      "harmonicProfile": {
+        "tonicHzTenths": [26400, 36000, 47040],
+        "preferredMode": "synthwave_and_orchestral_swell",
+        "jiScaleRatios": [[1, 1], [15, 11], [16, 9], [2, 1]]
+      },
+      "instrumentationAndTone": {
+        "drums": {
+          "voiceId": "cymbal_roll",
+          "rollModesHz": [2640, 3336, 3600, 4704, 5064, 5472],
+          "tr909ModesHz": [504, 4224, 4584, 4776, 6168, 9312],
+          "riseMs": 806,
+          "decay37Ms": 690,
+          "decay10Ms": 1820,
+          "durMs": 1400,
+          "stereoWidthBps": 4581
+        },
+        "measuredBandProfileBps": { "subBps": 714, "bodyBps": 1385, "biteBps": 3020, "fizzBps": 4881 }
+      }
+    }
+  ]
+}

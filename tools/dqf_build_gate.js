@@ -509,6 +509,10 @@ function runGate2StaticHygiene(jsFiles) {
   if (lookSamples === 256) {
     const lookTargets = [
       mlPath,
+      path.join(REPO_ROOT, "src", "music_arrangement.js"),
+      path.join(REPO_ROOT, "src", "music_generators.js"),
+      path.join(REPO_ROOT, "src", "music_interest.js"),
+      path.join(REPO_ROOT, "src", "music_band_field.js"),
       path.join(RESEARCH_ROOT, "apps", "music_lab", "controller.js"),
       path.join(RESEARCH_ROOT, "apps", "music_lab", "data.js"),
       path.join(RESEARCH_ROOT, "apps", "music_lab", "view.html"),
@@ -877,12 +881,39 @@ function runGate3And4HeadlessFuzz() {
   if (p25Pos <= Math.trunc((p25Neg * 22) / 10)) {
     failGate(4, "pulse25 missing cosine-aligned 25%-duty 3:1 crest/trough plateau asymmetry (" + p25Pos + " vs -" + p25Neg + ")");
   }
-  // Verify all 4 harvested genre snare profiles (Seattle Live Wood, Crisp Maple/Brass, TR-707 Mono PCM, Piccolo Funk)
+  // Verify all 4 harvested genre snare profiles + CLASS-16 Snare Drumhead Body vs Hi-Hat Fizz Separation Guard (10..45 ms window)
   for (let sp = 0; sp < 4; sp++) {
     const snRes = M.synthDrumVoiceInt24("snare", 8600, undefined, sp);
     assertPureIntegerTree(snRes, "synthDrumVoiceInt24(snare,style=" + sp + ")");
     if (snRes.pcmL[0] !== 0 || snRes.pcmR[0] !== 0 || snRes.peak <= 1500000 || snRes.peak >= 8388607) {
       failGate(4, "Harvested snare profile " + sp + " onset/peak out of bounds: peak=" + snRes.peak);
+    }
+    let snLp = 0;
+    let shBodyE = 0;
+    let shFizzE = 0;
+    const snWinEnd = Math.min(2160, snRes.pcmL.length);
+    for (let sbi = 0; sbi < snWinEnd; sbi++) {
+      const sx = snRes.pcmL[sbi];
+      snLp += ((sx - snLp) * 110) >> 10;
+      if (sbi >= 480) {
+        shBodyE += Math.abs(snLp);
+        shFizzE += Math.abs(sx - snLp);
+      }
+    }
+    if (shBodyE * 100 < shFizzE * 45) {
+      failGate(4, "CLASS-16 snare-decaying-into-hihat regression on profile " + sp + " (body=" + shBodyE + ", fizz=" + shFizzE + ")");
+    }
+  }
+  const batch4Drums = ["hat_c_tip", "hat_sizzle", "ride_elec", "crash_elec", "cymbal_roll"];
+  for (let bd = 0; bd < batch4Drums.length; bd++) {
+    const bKind = batch4Drums[bd];
+    const bRes = M.synthDrumVoiceInt24(bKind, 8600);
+    assertPureIntegerTree(bRes, "synthDrumVoiceInt24(" + bKind + ")");
+    if (bRes.pcmL[0] !== 0 || bRes.pcmR[0] !== 0 || bRes.peak <= 900000 || bRes.peak >= 8388607) {
+      failGate(4, "Batch-4 drum voice " + bKind + " onset/peak out of bounds: peak=" + bRes.peak);
+    }
+    if ((bKind === "ride_elec" || bKind === "crash_elec") && bRes.pcmL[640] !== bRes.pcmR[640]) {
+      failGate(4, "Batch-4 mono PCM drum voice " + bKind + " exhibited stereo drift");
     }
   }
 
@@ -967,6 +998,37 @@ function runGate3And4HeadlessFuzz() {
     if (blPlan.mvtBoundaries[bi].endPulse - blPlan.mvtBoundaries[bi].startPulse === 96) saw96 = true;
   }
   if (!saw96) failGate(4, "blues_12bar at 60s/112BPM did not emit 12-bar (96-pulse) I-IV-V chorus section");
+
+  // CLASS-16 Check: Backbeat Snare present in active-drum Intro + 16-step Beatmaker customBeatGrid maps Snare 4 & 12 onto Beats 2 & 4 (pulses 2 & 6)!
+  const mapPlan = S.compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], songForm: "chorus_hook_open", genreCode29: gCode, durationSec: 30, bpmOverride: 120 });
+  const mapMidi = Midi.fromSongPlan(mapPlan, 147, { drum: true });
+  let sawBackbeatSnare = false;
+  for (let mn = 0; mn < mapMidi.notes.length; mn++) {
+    if (mapMidi.notes[mn].isDrum && mapMidi.notes[mn].drumNote === 38) {
+      sawBackbeatSnare = true;
+      break;
+    }
+  }
+  if (!sawBackbeatSnare) failGate(4, "CLASS-16 regression: Midi.fromSongPlan omitted GM Snare (38) backbeat");
+  const gridPlan = S.compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreCode29: gCode, durationSec: 15, bpmOverride: 120 });
+  const empty16 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const snare24 = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0];
+  const gridWav = S.renderSongPlanInt24(gridPlan, {
+    tonicHz: 147, waveMode: "s20", lead: false, chords: false, bass: false, drum: true, roomWetBps: 0,
+    customBeatGrid: { steps: 16, kick: empty16, snare: snare24, hat: empty16, tom: empty16 }
+  });
+  const pSmp16 = Math.trunc((48000 * gridPlan.pulseMs) / 1000);
+  let beat1E = 0;
+  let beat2E = 0;
+  let beat3E = 0;
+  for (let gs = 64; gs < Math.min(2400, pSmp16 - 64); gs++) {
+    beat1E += Math.abs(gridWav.pcmL[gs]);
+    beat2E += Math.abs(gridWav.pcmL[pSmp16 * 2 + gs]);
+    beat3E += Math.abs(gridWav.pcmL[pSmp16 * 4 + gs]);
+  }
+  if (beat2E <= 1000000 || beat1E * 20 >= beat2E || beat3E * 10 >= beat2E) {
+    failGate(4, "CLASS-16 regression: 16-step customBeatGrid failed to map Snare step 4 onto Beat 2 (pulse 2): b1=" + beat1E + ", b2=" + beat2E + ", b3=" + beat3E);
+  }
 
   // Sweep all 15 Rosetta opcodes + T0..T3 terminal cadences in lyricTokens
   const all15Ops = [];
