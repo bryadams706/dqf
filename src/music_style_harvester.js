@@ -80,6 +80,8 @@
       },
       create: function (ports) {
         var z2Ops    = ports["z2.p0_quadrature"].ops;
+        var prngPort = ports["dqf.prng_weyl"];
+        var prngOps  = prngPort.ops;
         var l02Ops   = ports["dqf.l02_tape"].ops;
         var arrOps   = ports["dqf.guitar_arranger"].ops;
         var baseOps  = ports["dqf.gravity_baseline"].ops;
@@ -1444,6 +1446,20 @@
             var expAtlas = exportAtlasPackJson(3, []);
             var impAtlas = importAtlasPackJson({ sealedBundle: expAtlas.sealedBundle, styles: expAtlas.styles });
             if (impAtlas.length !== 6 || impAtlas[0].id !== "pnw_seattle_quiet_loud") return false;
+
+            // 6. Gate 4 (ESSENCE-01 / CLASS-18): Generative Divergence + 0-Byte Reversible Weyl stepFwd/stepRev Under Fixed Harvested Essence
+            var s0 = 2654435769;
+            var s1 = prngPort.stepFwd(s0);
+            var s2 = prngPort.stepFwd(s1);
+            if (prngPort.stepRev(s2) !== s1 || prngPort.stepRev(s1) !== s0) return false;
+            var form1 = macroOps.resolveAutoMacroForm(peeledTxt.genreId, genreOps.decodeCartridge29(peeledTxt.genre29), s1);
+            var form2 = macroOps.resolveAutoMacroForm(peeledTxt.genreId, genreOps.decodeCartridge29(peeledTxt.genre29), prngOps.mixU32(s2 ^ 1513922103));
+            var hPlan1 = macroOps.resolveSectionHarmonyPlan(peeledTxt.progSeed, "chorus1", true, form1, 8, "l01_unity", s1);
+            var hPlan2 = macroOps.resolveSectionHarmonyPlan(peeledTxt.progSeed, "chorus1", true, form2, 8, "l01_unity", s2 ^ 374761393);
+            var diverged = (form1 !== form2) ||
+              (hPlan1.progSeed[0] !== hPlan2.progSeed[0] || hPlan1.progSeed[1] !== hPlan2.progSeed[1]) ||
+              (hPlan1.harmonicRhythmMode !== hPlan2.harmonicRhythmMode);
+            if (!diverged) return false;
             return true;
           }
         };
