@@ -63,24 +63,41 @@
       var dcPair = stateAndAmp.dc, amp20 = Math.trunc(stateAndAmp.amp);
       var na = dcPair[0], nb = dcPair[1];
       if (!isZIntObj(na) && !isZIntObj(nb) && typeof na === "number" && typeof nb === "number") {
-        var prevA53 = floorShr1Num(na + 2 * nb + amp20);
-        var prevB53 = floorShr1Num(na + nb - amp20);
-        return { dc: [prevA53, prevB53], amp: amp20 };
+        if (Math.abs(na) <= LINEAR_CEIL50 && Math.abs(nb) <= LINEAR_CEIL50) {
+          var prevA53 = floorShr1Num(na + 2 * nb + amp20);
+          var prevB53 = floorShr1Num(na + nb - amp20);
+          return { dc: [prevA53, prevB53], amp: amp20 };
+        }
       }
       var Z = getZInt();
+      if (!Z) throw new RangeError("S20 damper reverse register exceeded 50-bit linear ceiling — attach zint_wasm brick.");
       var naz = Z.from(na), nbz = Z.from(nb), ampZ = Z.fromNum(amp20);
       var prevA = naz.add(nbz.shl(1)).add(ampZ).shr(1);
       var prevB = naz.add(nbz).sub(ampZ).shr(1);
       return { dc: [prevA, prevB], amp: amp20 };
     }
 
+    var CENTI_CEIL53 = 900719925474099; // floor((2^53 - 1) / 10)
+
     // 8-step binary-search centi-quantizer [-100..+100] via cmpZ2
     function dcZ2ToCenti(dcA, dcB) {
       if (dcA === 0 && dcB === 0) return 0;
       var cmp = z2Ops ? z2Ops.cmpZ2 : null;
       if (!cmp) throw new Error("dcZ2ToCenti requires @dqf/z2-alu.");
-      var sA = isZIntObj(dcA) ? dcA.mulSmall(10) : 10 * dcA;
-      var sB = isZIntObj(dcB) ? dcB.mulSmall(10) : 10 * dcB;
+      var sA, sB;
+      if (isZIntObj(dcA) || isZIntObj(dcB)) {
+        var Z0 = getZInt();
+        sA = Z0.from(dcA).mulSmall(10);
+        sB = Z0.from(dcB).mulSmall(10);
+      } else if (Math.abs(dcA) <= CENTI_CEIL53 && Math.abs(dcB) <= CENTI_CEIL53) {
+        sA = 10 * dcA;
+        sB = 10 * dcB;
+      } else {
+        var ZHi = getZInt();
+        if (!ZHi) throw new RangeError("dcZ2ToCenti coordinate exceeded 53-bit *10 ceiling — attach zint_wasm brick.");
+        sA = ZHi.from(dcA).mulSmall(10);
+        sB = ZHi.from(dcB).mulSmall(10);
+      }
       var lo = -100, hi = 100;
       while (lo < hi) {
         var mid = (lo + hi + 1) >> 1;
@@ -92,21 +109,36 @@
 
     // ---- 2. Exact Integer L12_EXT_4BAND Saturation & PhaseWatchdog135 ----
     function satAtLeastPreload(used, cap) {
-      var s = used + cap;
-      return (s * s) >= (2 * cap * cap);
+      var u = Math.trunc(used), c = Math.trunc(cap);
+      if (c <= 0) return u >= 0;
+      if (z2Ops && typeof z2Ops.cmpZ2 === "function" && Math.abs(u) <= 4503599627370495 && c <= 4503599627370495) {
+        return z2Ops.cmpZ2(u, 0, -c, c) >= 0;
+      }
+      var s = u + c;
+      return (s * s) >= (2 * c * c);
     }
 
     function satAtLeastGearUp(used, cap) {
-      if (used >= cap) return true;
-      var d = 6 * cap - used;
-      return (32 * cap * cap) >= (d * d);
+      var u = Math.trunc(used), c = Math.trunc(cap);
+      if (c <= 0 || u >= c) return true;
+      if (z2Ops && typeof z2Ops.cmpZ2 === "function" && Math.abs(u) <= 1125899906842623 && c <= 1125899906842623) {
+        return z2Ops.cmpZ2(u, 0, 6 * c, -4 * c) >= 0;
+      }
+      var d = 6 * c - u;
+      return (32 * c * c) >= (d * d);
     }
 
     // Tick-3 (135 deg) Watchdog: clamps unverified >= 3 consecutive odd-slip hops before 180 deg flip
+    // Evaluates true Z[sqrt(2)] real-embedding magnitude |dcA + dcB*sqrt(2)| >= (-1, 1)*cap (CLASS-22: NEVER component-wise Math.abs!)
     function phaseWatchdog135(consecHops, dcA, dcB, cap) {
       if (consecHops >= 3) return { tripped: true, reason: "Tick-3 (135°) 3-hop clamp" };
-      if (z2Ops && cap > 0 && z2Ops.cmpZ2(Math.abs(dcA), Math.abs(dcB), -cap, cap) >= 0) {
-        return { tripped: true, reason: "Preload >= (-1,1) ceiling" };
+      if (z2Ops && cap > 0) {
+        var sgn = z2Ops.cmpZ2(dcA, dcB, 0, 0);
+        var absA = sgn >= 0 ? dcA : (isZIntObj(dcA) ? dcA.neg() : (dcA === 0 ? 0 : -dcA));
+        var absB = sgn >= 0 ? dcB : (isZIntObj(dcB) ? dcB.neg() : (dcB === 0 ? 0 : -dcB));
+        if (z2Ops.cmpZ2(absA, absB, -cap, cap) >= 0) {
+          return { tripped: true, reason: "Preload >= (-1,1) ceiling" };
+        }
       }
       return { tripped: false, reason: "Nominal" };
     }
@@ -255,6 +287,12 @@
             var hiB1 = evaluateL12Band(20000000, 10000000);
             var hiB2 = evaluateL12Band(20000000, 8800000);
             if (!hiB0 || hiB0.band !== 0 || !hiB1 || hiB1.band !== 1 || !hiB2 || hiB2.band !== 2) return false;
+            // CLASS-22 Galois-conjugate real-embedding |DC| check & high-ceiling saturation checks
+            if (phaseWatchdog135(0, 3, -2, 10).tripped || phaseWatchdog135(0, -3, 2, 10).tripped) return false;
+            if (phaseWatchdog135(0, 4497540, -3180240, 20).tripped) return false;
+            if (!phaseWatchdog135(0, 5, 0, 10).tripped || !phaseWatchdog135(0, -5, 0, 10).tripped) return false;
+            if (!satAtLeastPreload(41421357, 100000000) || satAtLeastPreload(41421356, 100000000)) return false;
+            if (!satAtLeastGearUp(34314576, 100000000) || satAtLeastGearUp(34314575, 100000000)) return false;
             return satAtLeastPreload(415, 1000) && !satAtLeastPreload(414, 1000);
           }
         };

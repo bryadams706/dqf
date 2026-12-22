@@ -54,7 +54,7 @@
       }
       var d = Math.max(1, Math.trunc(den));
       var n = Math.max(0, Math.trunc(num));
-      return clampInt(Math.trunc((n * 10000 + (d >>> 1)) / d), 0, 10000);
+      return clampInt(Math.trunc((n * 10000 + Math.trunc(d / 2)) / d), 0, 10000);
     }
 
     function normalizePins(raw) {

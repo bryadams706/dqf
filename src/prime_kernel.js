@@ -967,15 +967,18 @@
       return Z2Mod.cmpZ2(a, b, c, d);
     }
     function satAtLeastPreload(used, cap) {
+      if (PllOps && typeof PllOps.satAtLeastPreload === "function") return PllOps.satAtLeastPreload(used, cap);
       var s = used + cap;
       return (s * s) >= (2 * cap * cap);
     }
     function satAtLeastGearUp(used, cap) {
+      if (PllOps && typeof PllOps.satAtLeastGearUp === "function") return PllOps.satAtLeastGearUp(used, cap);
       if (used >= cap) return true;
       var d = 6 * cap - used;
       return (32 * cap * cap) >= (d * d);
     }
     function dcZ2ToCenti(dcA, dcB) {
+      if (PllOps && typeof PllOps.dcZ2ToCenti === "function") return PllOps.dcZ2ToCenti(dcA, dcB);
       if (dcA === 0 && dcB === 0) return 0;
       var sA = 10 * dcA, sB = 10 * dcB, lo = -100, hi = 100;
       while (lo < hi) {
@@ -986,12 +989,18 @@
       return lo;
     }
     function stepZ2DcFwdZ(dcPair, amp20) {
-      if (PllOps && typeof PllOps.stepDcFwd === "function") return PllOps.stepDcFwd(dcPair, amp20);
+      if (PllOps && typeof PllOps.stepDcFwd === "function") {
+        var rF = PllOps.stepDcFwd({ dc: [zFrom(dcPair[0]), zFrom(dcPair[1])], amp: Math.trunc(amp20) });
+        return [zFrom(rF.dc[0]), zFrom(rF.dc[1])];
+      }
       var a = zFrom(dcPair[0]), b = zFrom(dcPair[1]), ampZ = zFromNum(Math.trunc(amp20));
       return [b.shl(2).sub(a.shl(1)).add(ampZ.mulSmall(3)), a.shl(1).sub(b.shl(1)).sub(ampZ.shl(1))];
     }
     function stepZ2DcRevZ(dcPair, amp20) {
-      if (PllOps && typeof PllOps.stepDcRev === "function") return PllOps.stepDcRev(dcPair, amp20);
+      if (PllOps && typeof PllOps.stepDcRev === "function") {
+        var rR = PllOps.stepDcRev({ dc: [zFrom(dcPair[0]), zFrom(dcPair[1])], amp: Math.trunc(amp20) });
+        return [zFrom(rR.dc[0]), zFrom(rR.dc[1])];
+      }
       var na = zFrom(dcPair[0]), nb = zFrom(dcPair[1]), ampZ = zFromNum(Math.trunc(amp20));
       return [na.add(nb.shl(1)).add(ampZ).shr(1), na.add(nb).sub(ampZ).shr(1)];
     }
@@ -1051,6 +1060,9 @@
             var bad = Uint8Array.from(w);
             bad[w.length - 1] ^= 2;
             var healed = healSisoWireBlob(bad);
+            var dcF = stepZ2DcFwdZ([0, 0], 17);
+            var dcR = stepZ2DcRevZ(dcF, 17);
+            if (!dcR || !dcR[0].isZero() || !dcR[1].isZero()) return false;
             return healed.flippedByte === (w.length - 1) && healed.decoded.kVal === foundK;
           }
         };

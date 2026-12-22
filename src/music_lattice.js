@@ -6556,6 +6556,8 @@
           getProgressionPresetById: getProgressionPresetById,
           encodeCustomProg16: encodeCustomProg16,
           decodeCustomProg16: decodeCustomProg16,
+          packPatchHex: packProgPatchHex,
+          unpackAndHealPatchHex: unpackAndHealProgPatchHex,
           packProgPatchHex: packProgPatchHex,
           unpackAndHealProgPatchHex: unpackAndHealProgPatchHex,
           findNearestRomanPaletteIdx: findNearestRomanPaletteIdx,
