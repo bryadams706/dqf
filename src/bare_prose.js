@@ -225,7 +225,8 @@
     };
     var CREW_SET = {
       "we":1,"our":1,"crew":1,"team":1,"unit":1,"group":1,"band":1,"survivors":1,"workers":1,"passengers":1,
-      "jurors":1,"voices":1,"members":1,"company":1,"squad":1,"crowd":1,"council":1,"nodes":1,"peers":1
+      "jurors":1,"voices":1,"members":1,"company":1,"squad":1,"crowd":1,"council":1,"nodes":1,"peers":1,
+      "guards":1,"wardens":1,"officers":1,"custodians":1,"soldiers":1,"agents":1
     };
     var RIVAL_SET = {
       "rival":1,"rivals":1,"opposing":1,"adversary":1,"opponent":1,"opponents":1,"enemy":1,"enemies":1,
@@ -567,6 +568,22 @@
       "adapter_wedge": 1,
       "rotor_anchor": 1
     };
+
+    var ANIMATE_NON_PROP_SET = {
+      "mouse":1,"mice":1,"rat":1,"rats":1,"dog":1,"dogs":1,"cat":1,"cats":1,"horse":1,"horses":1,
+      "bird":1,"birds":1,"pet":1,"pets":1,"animal":1,"animals":1,"child":1,"children":1,"baby":1,"infant":1
+    };
+
+    function isAnimateNonPropPhrase(srcText) {
+      var ws = extractClauseWordsLower(srcText);
+      if (ws.length === 0) return false;
+      var last = ws[ws.length - 1];
+      if (ANIMATE_NON_PROP_SET[last]) return true;
+      for (var i = 0; i < ws.length; i++) {
+        if (ANIMATE_NON_PROP_SET[ws[i]]) return true;
+      }
+      return false;
+    }
 
     var MOTION_PHRASE_NEUTRAL_BANK = {
       "nudge": [
@@ -962,7 +979,8 @@
       "we":1,"they":1,"three":1,"four":1,"five":1,"six":1,"seven":1,"eight":1,"nine":1,"ten":1,"eleven":1,"twelve":1,
       "several":1,"many":1,"multiple":1,"all":1,"crew":1,"team":1,"group":1,"unit":1,"squad":1,"council":1,
       "jurors":1,"passengers":1,"survivors":1,"workers":1,"friends":1,"companions":1,"partners":1,"brothers":1,"sisters":1,
-      "nodes":1,"peers":1,"voices":1,"members":1,"forces":1,"factions":1,"rivals":1
+      "nodes":1,"peers":1,"voices":1,"members":1,"forces":1,"factions":1,"rivals":1,
+      "guards":1,"wardens":1,"officers":1,"custodians":1,"soldiers":1,"agents":1
     };
     var SINGULAR_DETS = { "a":1,"an":1,"one":1,"he":1,"she":1,"i":1,"each":1,"every":1,"lone":1,"solitary":1,"single":1 };
     var FINITE_AUX_SING = { "is":1,"was":1,"has":1,"does":1 };
@@ -1015,10 +1033,10 @@
       for (var j = 0; j < subjWords.length; j++) {
         if (DUAL_SUBJ_TOKENS[subjWords[j]]) return "dual";
       }
-      if (hasAndInSubj) return "dual";
       for (var k = 0; k < subjWords.length; k++) {
         if (PLURAL_SUBJ_TOKENS[subjWords[k]]) return "plural";
       }
+      if (hasAndInSubj) return "dual";
       if (FINITE_AUX_PLUR[verbWord]) return "plural";
       if (FINITE_AUX_SING[verbWord]) return "singular";
       if (subjWords.length > 0 && SINGULAR_DETS[subjWords[0]]) return "singular";
@@ -1026,12 +1044,38 @@
       return "singular";
     }
 
+    var BACKSTORY_STOP_CONJ = { "while": 1, "when": 1, "as": 1, "before": 1, "after": 1, "until": 1, "but": 1, "though": 1, "although": 1 };
+
+    function filterOutBackstorySpanWords(spanWords) {
+      var out = [];
+      var skipLeft = 0;
+      for (var i = 0; i < spanWords.length; i++) {
+        var w = spanWords[i];
+        if (skipLeft > 0) {
+          if (BACKSTORY_STOP_CONJ[w]) {
+            skipLeft = 0;
+            out.push(w);
+          } else {
+            skipLeft--;
+          }
+          continue;
+        }
+        if (i + 2 < spanWords.length && BACKSTORY_PARTICIPLE_HEADS[w] && BACKSTORY_PARTICIPLE_PREPS[spanWords[i + 1]]) {
+          skipLeft = 6;
+          continue;
+        }
+        out.push(w);
+      }
+      return out;
+    }
+
     function detectCastArchetype(earlyWords, transitHits, sentences) {
       var subjNum = detectPrimarySubjectNumber(sentences);
-      var dyadHits = countSetHits(earlyWords, DYAD_SET);
-      var partnerHits = countSetHits(earlyWords, BONDED_PARTNER_SET);
-      var crewHits = countSetHits(earlyWords, CREW_SET);
-      var rivalHits = countSetHits(earlyWords, RIVAL_SET);
+      var cleanEarly = filterOutBackstorySpanWords(earlyWords);
+      var dyadHits = countSetHits(cleanEarly, DYAD_SET);
+      var partnerHits = countSetHits(cleanEarly, BONDED_PARTNER_SET);
+      var crewHits = countSetHits(cleanEarly, CREW_SET);
+      var rivalHits = countSetHits(cleanEarly, RIVAL_SET);
 
       if (subjNum === "dual") return "dyad";
       if (subjNum === "singular") {
@@ -1278,7 +1322,10 @@
         symCounts[sym] = (symCounts[sym] || 0) + 1;
         var nr = String(nn.role || "");
         var subR = nn.subRole !== undefined ? Math.trunc(nn.subRole) : -1;
-        if (TACTILE_PROP_ROLES[nr] || (sym === "@" && subR === 3) || (sym === "/" && (subR === 0 || subR === 1))) {
+        var isPropRole = nr
+          ? Boolean(TACTILE_PROP_ROLES[nr])
+          : ((sym === "@" && (subR === 2 || subR === 3)) || (sym === "/" && (subR === 0 || subR === 2)));
+        if (isPropRole && !isAnimateNonPropPhrase(nn.src || "")) {
           hasTactileProp = 1;
         }
         if (nr === "speech_wedge") hasSpeechWedge = true;
@@ -2708,26 +2755,28 @@
           seenProse[pCompact] = 1;
         }
 
-        // 12. Regression I: Indoor custodial deadline + backstory participle + zero tactile props -> Vessel A, zero outdoor/prop/heist leaks
+        // 12. Regression I: Indoor custodial deadline + backstory participle + speech_wedge/animate non-props -> Vessel A, zero outdoor/prop/heist leaks
         for (var cs = 0; cs < 4; cs++) {
           var custArc = synthesizeFromRosetta({
-            rawText: "Inside a prison cellblock before a midnight deadline, quiet guards watch over an inmate convicted of killing two strangers while offering a gentle gesture of mercy. As the clock nears the scheduled hour, mounting emotional pressure tests the wardens as they try to preserve calm inside the room. At the final threshold, the head custodian must carry out the execution order and sever the bond.",
-            wordCount: 65,
+            rawText: "On a prison cellblock before a midnight deadline, the head officer and his guards watch over an inmate convicted of killing two young sisters while offering a gentle gesture of mercy. When the inmate revives a pet mouse as the clock nears the scheduled hour, mounting pressure tests the wardens as they try to preserve calm inside the room. At the final threshold, prompting from the order forces the custodians to carry out the sentence and sever the bond.",
+            wordCount: 79,
             chiral16: cs,
             nouns: [
-              { src: "cellblock", sym: "_", role: "enclosure_room" },
-              { src: "guards", sym: "@", role: "group_anchor" },
-              { src: "mercy", sym: "~", role: "resonant_field" }
+              { src: "cellblock", sym: "_", role: "enclosure_room", subRole: 1 },
+              { src: "guards", sym: "@", role: "group_anchor", subRole: 5 },
+              { src: "pet mouse", sym: "@", role: "fixture_prop", subRole: 3 },
+              { src: "prompting", sym: "/", role: "speech_wedge", subRole: 1 }
             ],
             verbs: [
-              { src: "watch", sym: "?", role: "damper_hold" },
+              { src: "watch over", sym: "?", role: "damper_shield" },
               { src: "offering", sym: "%", role: "lever_place" },
+              { src: "revives", sym: "%", role: "lever_open" },
               { src: "preserve", sym: "?", role: "damper_hold" },
               { src: "sever", sym: "-", role: "diverge_cut" }
             ]
           });
           if (custArc.vessel !== "A" || hasCrossSentenceFourgramEcho(custArc.prose)) return false;
-          if (/\b(?:vault|deck|route|weather|grade|traction|mechanical advantage|tangible token|key physical piece|wreckage|outer horizon|shifting ground|steer sharply)\b/i.test(custArc.prose)) return false;
+          if (/\b(?:vault|deck|route|weather|grade|traction|mechanical advantage|vulnerable joint|tangible token|key physical piece|wreckage|outer horizon|shifting ground|steer sharply|two paired lives)\b/i.test(custArc.prose)) return false;
           var custBeat1 = String(custArc.prose.split(".")[0] || "");
           if (/(?:works?|moves?|seeks?|sets? out) to (?:sever|break|cut loose|end the contested entanglement)/i.test(custBeat1)) return false;
         }
