@@ -571,18 +571,64 @@
 
     var ANIMATE_NON_PROP_SET = {
       "mouse":1,"mice":1,"rat":1,"rats":1,"dog":1,"dogs":1,"cat":1,"cats":1,"horse":1,"horses":1,
-      "bird":1,"birds":1,"pet":1,"pets":1,"animal":1,"animals":1,"child":1,"children":1,"baby":1,"infant":1
+      "bird":1,"birds":1,"pet":1,"pets":1,"animal":1,"animals":1,"child":1,"children":1,"baby":1,"infant":1,
+      "shark":1,"sharks":1,"whale":1,"whales":1,"wolf":1,"wolves":1,"bear":1,"bears":1,"lion":1,"lions":1,
+      "tiger":1,"tigers":1,"snake":1,"snakes":1,"eagle":1,"eagles":1,"hawk":1,"deer":1,"fish":1,"hound":1,"hounds":1,
+      "bull":1,"crow":1,"crows":1,"raven":1,
+      "foot":1,"feet":1,"tooth":1,"teeth":1,"claw":1,"claws":1,"hand":1,"hands":1,"arm":1,"arms":1,
+      "leg":1,"legs":1,"eye":1,"eyes":1,"face":1,"head":1,"heart":1,"shoulder":1,"shoulders":1,
+      "finger":1,"fingers":1,"palm":1,"palms":1,"fist":1,"fists":1,"voice":1,"breath":1,"bone":1,"bones":1,"blood":1,"skin":1
+    };
+
+    var MECH_PROP_MODIFIER_SET = {
+      "gear":1,"pinion":1,"sprocket":1,"saw":1,"hammer":1,"prybar":1,"crowbar":1,"ratchet":1,"machine":1,"steel":1,"iron":1
     };
 
     function isAnimateNonPropPhrase(srcText) {
       var ws = extractClauseWordsLower(srcText);
       if (ws.length === 0) return false;
       var last = ws[ws.length - 1];
+      if (ws.length >= 2 && (MECH_PROP_MODIFIER_SET[ws[0]] || MECH_PROP_MODIFIER_SET[last])) {
+        return false;
+      }
       if (ANIMATE_NON_PROP_SET[last]) return true;
       for (var i = 0; i < ws.length; i++) {
         if (ANIMATE_NON_PROP_SET[ws[i]]) return true;
       }
       return false;
+    }
+
+    function isTactilePropNoun(nn) {
+      if (!nn) return false;
+      var sym = nn.sym || "@";
+      var nr = String(nn.role || "");
+      var subR = nn.subRole !== undefined ? Math.trunc(nn.subRole) : -1;
+      var isPropRole = nr
+        ? Boolean(TACTILE_PROP_ROLES[nr])
+        : ((sym === "@" && (subR === 2 || subR === 3)) || (sym === "/" && (subR === 0 || subR === 2)));
+      if (!isPropRole) return false;
+      return !isAnimateNonPropPhrase(nn.src || "");
+    }
+
+    function computeSpanTactileProp(spanWords, nouns, fallbackProp) {
+      if (!Array.isArray(nouns) || nouns.length === 0) return 0;
+      if (!Array.isArray(spanWords) || spanWords.length === 0) return fallbackProp ? 1 : 0;
+      var wordMap = Object.create(null);
+      for (var w = 0; w < spanWords.length; w++) wordMap[spanWords[w]] = 1;
+      var anySrcProvided = false;
+      for (var i = 0; i < nouns.length; i++) {
+        var nn = nouns[i];
+        if (!isTactilePropNoun(nn)) continue;
+        var nWords = extractClauseWordsLower(nn.src || "");
+        if (nWords.length === 0) continue;
+        anySrcProvided = true;
+        var allInSpan = true;
+        for (var k = 0; k < nWords.length; k++) {
+          if (!wordMap[nWords[k]]) { allInSpan = false; break; }
+        }
+        if (allInSpan) return 1;
+      }
+      return anySrcProvided ? 0 : (fallbackProp ? 1 : 0);
     }
 
     var MOTION_PHRASE_NEUTRAL_BANK = {
@@ -1321,11 +1367,7 @@
         var sym = nn.sym || "@";
         symCounts[sym] = (symCounts[sym] || 0) + 1;
         var nr = String(nn.role || "");
-        var subR = nn.subRole !== undefined ? Math.trunc(nn.subRole) : -1;
-        var isPropRole = nr
-          ? Boolean(TACTILE_PROP_ROLES[nr])
-          : ((sym === "@" && (subR === 2 || subR === 3)) || (sym === "/" && (subR === 0 || subR === 2)));
-        if (isPropRole && !isAnimateNonPropPhrase(nn.src || "")) {
+        if (isTactilePropNoun(nn)) {
           hasTactileProp = 1;
         }
         if (nr === "speech_wedge") hasSpeechWedge = true;
@@ -1582,6 +1624,18 @@
         var act1Verbs = extractActMotionVerbs(act1Span, act1Words, verbs);
         var act2Verbs = extractActMotionVerbs(act2Span, act2Words, verbs);
         var act3Verbs = extractActMotionVerbs(act3Span, act3Words, verbs);
+        var act1VerbFlags = {
+          hasTactileProp: computeSpanTactileProp(act1Words, nouns, hasTactileProp),
+          isIndoor: verbFlags.isIndoor
+        };
+        var act2VerbFlags = {
+          hasTactileProp: computeSpanTactileProp(act2Words, nouns, hasTactileProp),
+          isIndoor: verbFlags.isIndoor
+        };
+        var act3VerbFlags = {
+          hasTactileProp: computeSpanTactileProp(act3Words, nouns, hasTactileProp),
+          isIndoor: verbFlags.isIndoor
+        };
 
         // Enforce disjoint verb selection across Beat 1, Beat 2, and Beat 3
         // Require explicit counter-hunt / vengeance cue so custodial tragedies (e.g., prison death-row narratives) never false-trigger counter-hunt templates!
@@ -1644,10 +1698,10 @@
         var beat1Templates;
         if (earlyLossRevengeArc) {
           beat1Templates = [
-            vLead + ", a brutal opening assault shatters " + castPhrase + ", leaving a returning survivor to " + verbPhrase(vAct1, seed16, 0, verbFlags) + ".",
-            vLead + ", sudden violent rupture tears apart " + castPhrase + " before a revived counter-force rises to " + verbPhrase(vAct1, seed16, 0, verbFlags) + ".",
-            "After an ambush violently severs " + castPhrase + " inside " + vMid + ", a relentless returning agent emerges to " + verbPhrase(vAct1, seed16, 0, verbFlags) + ".",
-            vLead + ", catastrophic early loss fractures " + castPhrase + " and sets a lone avenging vector in motion to " + verbPhrase(vAct1, seed16, 0, verbFlags) + "."
+            vLead + ", a brutal opening assault shatters " + castPhrase + ", leaving a returning survivor to " + verbPhrase(vAct1, seed16, 0, act1VerbFlags) + ".",
+            vLead + ", sudden violent rupture tears apart " + castPhrase + " before a revived counter-force rises to " + verbPhrase(vAct1, seed16, 0, act1VerbFlags) + ".",
+            "After an ambush violently severs " + castPhrase + " inside " + vMid + ", a relentless returning agent emerges to " + verbPhrase(vAct1, seed16, 0, act1VerbFlags) + ".",
+            vLead + ", catastrophic early loss fractures " + castPhrase + " and sets a lone avenging vector in motion to " + verbPhrase(vAct1, seed16, 0, act1VerbFlags) + "."
           ];
         } else {
           var vWorks = castIsPlural ? "work" : "works";
@@ -1657,14 +1711,14 @@
           var b1TailHorizon = vessel === "A" ? " under sustained internal watch" : " beneath an unforgiving outer horizon";
           var b1TailGround = vessel === "A" ? " across a tightly bounded floor" : " across shifting ground";
           beat1Templates = [
-            vLead + ", " + castPhrase + " " + vWorks + " to " + verbPhrase(vAct1, seed16, 0, verbFlags) +
-              (vAct1b ? (" while acting to " + verbPhrase(vAct1b, seed16, 1, verbFlags)) : " along a committed forward course") + ".",
-            vLead + ", baseline momentum takes shape as " + castPhrase + " " + vMoves + " to " + verbPhrase(vAct1, seed16, 0, verbFlags) +
-              (vAct1b ? (" and " + verbPhrase(vAct1b, seed16, 1, verbFlags)) : b1TailHorizon) + ".",
-            vLead + ", an opening trajectory unfolds as " + castPhrase + " " + vSeeks + " to " + verbPhrase(vAct1, seed16, 0, verbFlags) +
-              (vAct1b ? (" while keeping readiness to " + verbPhrase(vAct1b, seed16, 1, verbFlags)) : " without tripping early resistance") + ".",
-            vLead + ", " + castPhrase + " " + vSetsOut + " to " + verbPhrase(vAct1, seed16, 0, verbFlags) +
-              (vAct1b ? (" while working to " + verbPhrase(vAct1b, seed16, 1, verbFlags)) : b1TailGround) + "."
+            vLead + ", " + castPhrase + " " + vWorks + " to " + verbPhrase(vAct1, seed16, 0, act1VerbFlags) +
+              (vAct1b ? (" while acting to " + verbPhrase(vAct1b, seed16, 1, act1VerbFlags)) : " along a committed forward course") + ".",
+            vLead + ", baseline momentum takes shape as " + castPhrase + " " + vMoves + " to " + verbPhrase(vAct1, seed16, 0, act1VerbFlags) +
+              (vAct1b ? (" and " + verbPhrase(vAct1b, seed16, 1, act1VerbFlags)) : b1TailHorizon) + ".",
+            vLead + ", an opening trajectory unfolds as " + castPhrase + " " + vSeeks + " to " + verbPhrase(vAct1, seed16, 0, act1VerbFlags) +
+              (vAct1b ? (" while keeping readiness to " + verbPhrase(vAct1b, seed16, 1, act1VerbFlags)) : " without tripping early resistance") + ".",
+            vLead + ", " + castPhrase + " " + vSetsOut + " to " + verbPhrase(vAct1, seed16, 0, act1VerbFlags) +
+              (vAct1b ? (" while working to " + verbPhrase(vAct1b, seed16, 1, act1VerbFlags)) : b1TailGround) + "."
           ];
         }
         var beat1 = pickRotor(beat1Templates, seed16, 0);
@@ -1672,130 +1726,131 @@
         // Beat 2: Mid-Passage Escalation / Hinge (Zero repetition of Beat-1 vLead or Beat-3 vClose!)
         var midPressureHits = countSetHits(act2Words, PRESSURE_P6_SET) + pressureP6Hits;
         var midStealthHits = countSetHits(act2Words, STEALTH_P1_SET);
+        var v2Phrase = verbPhrase(vAct2, seed16, 2, act2VerbFlags);
         var beat2Templates;
 
         if (earlyLossRevengeArc) {
           beat2Templates = [
             "Methodically dismantling entrenched adversaries one tier at a time, the counter-campaign moves to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " even when a counter-threat targets a remaining ally.",
+              v2Phrase + " even when a counter-threat targets a remaining ally.",
             "Advancing through the opposing hierarchy step by step, the returning force acts to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " while shielding vulnerable bystanders caught in the crossfire.",
+              v2Phrase + " while shielding vulnerable bystanders caught in the crossfire.",
             "As entrenched adversaries rally around a central instigator and seize leverage, the advancing counter-force refuses to stall, moving to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + ".",
+              v2Phrase + ".",
             "Cutting upward through the opposing network, sustained counter-pressure acts to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " despite a desperate counter-clamp."
+              v2Phrase + " despite a desperate counter-clamp."
           ];
         } else if ((circuit === "P6" || midPressureHits >= 2) && pursuitHits > 0) {
           beat2Templates = (vessel === "D") ? [
             "Midway across the exposed span, sudden converging pressure forces a hard defensive turn to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " while active pursuers close the flanks.",
+              v2Phrase + " while active pursuers close the flanks.",
             "Along the contested middle stretch, an escalating surge forces an urgent move to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " as outside pursuers close the gap.",
+              v2Phrase + " as outside pursuers close the gap.",
             "When acute cross-shear spikes along the open corridor, reactive force acts to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " under converging pursuit.",
+              v2Phrase + " under converging pursuit.",
             "An abrupt mid-journey shock compels the forward track to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " while hostile chasers converge across the field."
+              v2Phrase + " while hostile chasers converge across the field."
           ] : [
             "Midway through the arc, unintended over-force triggers an abrupt inward squeeze to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + ", drawing converging external pursuit.",
+              v2Phrase + ", drawing converging external pursuit.",
             "As containment tightens, an escalating surge trips a hard inward lock to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " while active pursuers close the perimeter.",
+              v2Phrase + " while active pursuers close the perimeter.",
             "When sudden panic spikes local preload past the safety limit, reactive force acts to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " and draws outside pursuit.",
+              v2Phrase + " and draws outside pursuit.",
             "An irreversible mid-course misstep acts to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + ", collapsing safe clearance as outside chasers converge."
+              v2Phrase + ", collapsing safe clearance as outside chasers converge."
           ];
         } else if (isOutdoorTransitHazard) {
           beat2Templates = [
             "Midway along the route, escalating environmental shear and a shrinking timing window force an urgent maneuver to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + ".",
+              v2Phrase + ".",
             "As surface traction falters under steepening grade and clock pressure, corrective control acts to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " before the deadline expires.",
+              v2Phrase + " before the deadline expires.",
             "Confronted by mechanical strain and severe weather shear, an active recovery stroke moves to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " without losing forward registration.",
+              v2Phrase + " without losing forward registration.",
             "When terrain hazards and a narrowing schedule threaten the run, coordinated steering acts to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + "."
+              v2Phrase + "."
           ];
         } else if (pursuitHits === 0 && !isOutdoorTransitHazard && clockStrainHits > 0) {
           beat2Templates = [
             "As the remaining timing window narrows inside the enclosure, mounting internal strain forces a focused move to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + ".",
+              v2Phrase + ".",
             "With scheduled hours running short and internal tension climbing, steady custodial control acts to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " before the deadline closes.",
+              v2Phrase + " before the deadline closes.",
             "Under a shrinking countdown and heavy procedural weight, a measured internal turn moves to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " without breaking composure.",
+              v2Phrase + " without breaking composure.",
             "When late-hour strain tightens against the closing schedule, deliberate restraint acts to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + "."
+              v2Phrase + "."
           ];
         } else if (circuit === "P6" || midPressureHits >= 2) {
           beat2Templates = (vessel === "D") ? [
             "Along the exposed middle stretch, an escalating surge forces a decisive move to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " before narrowing margins stall the run.",
+              v2Phrase + " before narrowing margins stall the run.",
             "Midway across the open span, acute cross-load spikes and compels the carrier to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + ".",
+              v2Phrase + ".",
             "Under mounting headwinds across the open track, unbuffered strain acts to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " without losing forward footing.",
+              v2Phrase + " without losing forward footing.",
             "Rising friction along the extended route compresses clearance, forcing active control to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + "."
+              v2Phrase + "."
           ] : [
             "As containment tightens, an escalating surge trips a hard inward lock to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + ", narrowing the remaining safety margin.",
+              v2Phrase + ", narrowing the remaining safety margin.",
             "Midway through the sequence, acute internal preload spikes and forces a decisive move to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + ".",
+              v2Phrase + ".",
             "Under mounting confinement, unbuffered pressure acts to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " against the surrounding walls.",
+              v2Phrase + " against the surrounding walls.",
             "Rising internal friction compresses available room, compelling the trapped vector to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + "."
+              v2Phrase + "."
           ];
         } else if (circuit === "P1" && midStealthHits > 0) {
           beat2Templates = [
             "Rather than contesting the rigid frontal barrier head-on, an oblique feint diverts scrutiny while a compact probe moves to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + ".",
+              v2Phrase + ".",
             "As surface distraction occupies the primary guard, a low-profile sideways pass threads underneath to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + ".",
+              v2Phrase + ".",
             "Side-stepping direct collision, a staged diversion opens just enough clearance to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + ".",
+              v2Phrase + ".",
             "While noisy foreground motion holds attention, an indirect maneuver slips laterally to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + "."
+              v2Phrase + "."
           ];
         } else if (circuit === "P5" && t3Mode === "drift") {
           beat2Templates = [
             "Across the middle span, passing cycles gradually stretch the shared cadence and prompt the paired tracks to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " along widening arcs.",
+              v2Phrase + " along widening arcs.",
             "Through successive seasons, diverging momentum softly shifts baseline alignment to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " without abrupt collision.",
+              v2Phrase + " without abrupt collision.",
             "As ongoing motion matures, natural phase drift nudges each trajectory to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " onto its own lane.",
+              v2Phrase + " onto its own lane.",
             "Gradual distance accumulates across the middle phase, leading both paths to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " without friction."
+              v2Phrase + " without friction."
           ];
         } else if (circuit === "P3" || hasContrast) {
           beat2Templates = [
             "At the hinge point, visible compliance diverges from quiet leverage as an asymmetric check acts to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + ".",
+              v2Phrase + ".",
             "Instead of forcing a blunt frontal exchange, a contrastive turn separates surface routine from underlying custody to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + ".",
+              v2Phrase + ".",
             "Mid-course friction exposes a hidden dependency, prompting an indirect move to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " without surrendering leverage.",
+              v2Phrase + " without surrendering leverage.",
             "Beneath outward procedure, a quiet counter-lever steps in to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + "."
+              v2Phrase + "."
           ];
         } else {
           beat2Templates = [
             "As intermediate load climbs, interacting vectors adjust posture to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " before preload breaches the lockup ceiling.",
+              v2Phrase + " before preload breaches the lockup ceiling.",
             "Through the middle phase, rising directional shear compels the coupled tracks to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + " along an indirect rail.",
+              v2Phrase + " along an indirect rail.",
             "Under mounting friction, a mid-course correction shifts laterally to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + ".",
+              v2Phrase + ".",
             "To keep rising strain from stalling forward progress, intermediate control moves to " +
-              verbPhrase(vAct2, seed16, 2, verbFlags) + "."
+              v2Phrase + "."
           ];
         }
         var beat2 = pickRotor(beat2Templates, seed16, 1);
 
         // Beat 3: Single Terminal Climax (Uses slotIdx=3 verb variant & distinct vClose)
-        var v3Phrase = verbPhrase(vAct3, seed16, 3, verbFlags);
+        var v3Phrase = verbPhrase(vAct3, seed16, 3, act3VerbFlags);
         var beat3Raw = pickRotor(ACT3_CLIMAX_BANK[tailBankKey], seed16, 2);
         var beat3 = beat3Raw.replace(/\{V3\}/g, v3Phrase).replace(/\{CLOSE\}/g, vClose);
 
@@ -2451,7 +2506,7 @@
         tails: {
           T0: ["letting the team fade cleanly back to safe-house baseline.", "returning the corridor to quiet routine with zero trace left behind."],
           T1: ["reuniting the crew on time with the handoff locked and verified.", "sealing the extraction cleanly with every ally accounted for."],
-          T2: ["leaving rival crews locked in a tense cross-street mexican standoff.", "holding leverage steady across an unresolved midnight face-off."],
+          T2: ["leaving rival crews locked in a tense cross-street tactical standoff.", "holding leverage steady across an unresolved midnight face-off."],
           T3_HARD: ["blowing the gangway in a permanent break before pursuers breach the pier.", "making an irreversible solo stand so the partner escapes clean."],
           T3_DRIFT: ["slipping onto separate outbound flights as shared cover fades into memory.", "parting quietly at the border station while one operative keeps the token."]
         }
@@ -2752,8 +2807,10 @@
           if (!pCompact || pCompact.length < 40 || seenProse[pCompact]) return false;
           if (hasCrossSentenceFourgramEcho(pCompact) || hasCrossSentenceFourgramEcho(pArc)) return false;
           if (/\b(?:Damaged|Floodlit|backupusters|boldy)\b/.test(pCompact) || /\b(?:Damaged|Floodlit|backupusters|boldy)\b/.test(pArc)) return false;
+          if (/mexican standoff/i.test(pCompact) || /mexican standoff/i.test(pArc)) return false;
           seenProse[pCompact] = 1;
         }
+        if (/mexican standoff/i.test(PROSE_PROFILES.modern_adventure.tails.T2[0])) return false;
 
         // 12. Regression I: Indoor custodial deadline + backstory participle + speech_wedge/animate non-props -> Vessel A, zero outdoor/prop/heist leaks
         for (var cs = 0; cs < 4; cs++) {
@@ -2779,6 +2836,31 @@
           if (/\b(?:vault|deck|route|weather|grade|traction|mechanical advantage|vulnerable joint|tangible token|key physical piece|wreckage|outer horizon|shifting ground|steer sharply|two paired lives)\b/i.test(custArc.prose)) return false;
           var custBeat1 = String(custArc.prose.split(".")[0] || "");
           if (/(?:works?|moves?|seeks?|sets? out) to (?:sever|break|cut loose|end the contested entanglement)/i.test(custBeat1)) return false;
+        }
+
+        // 13. Regression J: Somatic body parts / wildlife excluded + per-act prop isolation (Act-1 lantern does not leak into Act-3 interpersonal gesture)
+        for (var ps = 0; ps < 4; ps++) {
+          var perActArc = synthesizeFromRosetta({
+            rawText: "Inside a quiet prison ward, a weary guard lights a brass lantern to steady his nerve. Rising onto his feet and gritting his teeth as a wild wolf howls outside, he uses calm restraint to keep the room peaceful. At dawn, the custodian offers forgiveness across the threshold to settle the vigil.",
+            wordCount: 53,
+            chiral16: ps,
+            nouns: [
+              { src: "ward", sym: "_", role: "enclosure_room", subRole: 1 },
+              { src: "brass lantern", sym: "@", role: "fixture_prop", subRole: 3 },
+              { src: "feet", sym: "@", role: "fixture_prop", subRole: 3 },
+              { src: "teeth", sym: "@", role: "rotor_anchor", subRole: 2 },
+              { src: "wolf", sym: "@", role: "fixture_prop", subRole: 3 }
+            ],
+            verbs: [
+              { src: "lights", sym: "%", role: "lever_open" },
+              { src: "uses", sym: "%", role: "lever_nudge" },
+              { src: "offers", sym: "%", role: "lever_place" }
+            ]
+          });
+          if (hasCrossSentenceFourgramEcho(perActArc.prose)) return false;
+          var perActSents = perActArc.prose.split(/\.\s+/);
+          var perActMidEnd = perActSents.slice(1).join(". ");
+          if (/\b(?:mechanical advantage|vulnerable joint|tangible token|key physical piece|precise contact point|designated resting slot)\b/i.test(perActMidEnd)) return false;
         }
 
         return syn.tier === 2 && syn.prose.length > 40;
