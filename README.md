@@ -30,9 +30,9 @@
 | [`web/an02_z2_rollback_physics.html`](web/an02_z2_rollback_physics.html) | **Application Note AN-02:** Symplectic 11-body `Z[sqrt(2)]` collider, zero-snapshot peer-to-peer rollback netcode simulator (`48/48` `FermatECC16` UDP repair), and `1,536`-node isotropic double-slit waveguide. |
 | [`web/an03_z2_special_form_primes.html`](web/an03_z2_special_form_primes.html) | **Application Note AN-03:** Sparse signed base-`2^32` Word-NAF `O(K*L)` vs. dense `O(L^2)` `WasmALU` (`i64`) Montgomery shootout, deterministic Proth / Pocklington (`N-1`) / Morrison–Lucas (`N+1`) certificates at `512..2048` bits, and `RadixSqrt2NAF` + `Chiral16` stateless wire healing. |
 | [`rtl/z2_datapath_ip.v`](rtl/z2_datapath_ip.v) | Synthesizable IEEE 1364-2005 Verilog RTL (`z2_op_codec_stage`, `z2_pell_unit_step`, `bounded_fir8_z2`, `fermat_ecc16_48b`) + self-checking testbench [`rtl/z2_datapath_ip_tb.v`](rtl/z2_datapath_ip_tb.v). |
-| [`src/`](src/) | 14 modular zero-float SISO JavaScript & inline WebAssembly `i64` / `Uint32Array` compute modules (`siso_bus.js`, `z2_alu.js`, `prng_weyl.js`, `zint_wasm.js`, `nafrho.js`, `l02_tape.js`, `lattice_cover.js`, `vec_expr.js`, `pll_stencil.js`, `lz62_bundle.js`, `bare_prose.js`, `wire_ecc.js`, `prime_kernel.js`, `ui_studio.js`). |
-| [`tools/`](tools/) | Single-file compiler ([`build_standalone.py`](tools/build_standalone.py)) and automated static gatekeeper ([`dqf_static_audit.py`](tools/dqf_static_audit.py)) enforcing `BigInt == 0`, `ContinuousMath == 0`, `FloatLiteral == 0`, and `ExternalDeps == 0`. |
-| [`tests/verify_siso_bricks.js`](tests/verify_siso_bricks.js) | 12-suite deterministic Node verification runner covering 16 registered SISO bricks, 53-bit ceiling interlocks (`94,906,265`), `AN-01`..`AN-03` testbenches, and `48/48` single-bit wire repair. |
+| [`src/`](src/) | 29 modular zero-float SISO JavaScript & inline WebAssembly `i64` / `Uint32Array` compute, wire-ECC, DSP, and host-bridge modules (`50` self-verifying SISO bricks registered via `DQF.defineBrick`, `Closures == 0`, `SISO-Seams == 0`). |
+| [`tools/`](tools/) | Single-file compiler ([`build_standalone.py`](tools/build_standalone.py)), static gatekeeper ([`dqf_static_audit.py`](tools/dqf_static_audit.py)), 5-Gate headless runtime/stepper-bijection verifier ([`dqf_build_gate.js`](tools/dqf_build_gate.js)), and deterministic wire/PCM hash lock ([`dqf_golden_lock.js`](tools/dqf_golden_lock.js)). |
+| [`tests/`](tests/) | 3-tier verification harness ([`run_bench.py`](tests/run_bench.py) `--changed` / `--fast` / `--full`), 12-suite SISO brick & `6,016/6,016` 1-bit wire-repair runner ([`verify_siso_bricks.js`](tests/verify_siso_bricks.js)), canonical golden hash manifest ([`golden_hashes.json`](tests/golden_hashes.json)), and zero-dependency CDP viewport verifier ([`verify_ui_cdp.js`](tests/verify_ui_cdp.js)). |
 | [`benchmarks/`](benchmarks/) & [`python/`](python/) | Standalone Python CLI reference verifiers for reversible physics, DSP rotor vs. CORDIC drift, and deterministic multi-limb special-form primality proving. |
 
 ---
@@ -40,12 +40,13 @@
 ## Build & Verification Commands
 
 ```bash
-# 1. Compile modular src/ bricks into standalone deliverables & run CORE+UI STRICT static audit
-python tools/build_standalone.py
-python tools/dqf_static_audit.py index.html web/an01_z2_dsp_datapath.html web/an02_z2_rollback_physics.html web/an03_z2_special_form_primes.html
+# 1. Compile modular src/ bricks into standalone deliverables & run 5-Gate + CORE+UI STRICT audit
+python tools/build_standalone.py --no-drive-sync
+python tools/dqf_static_audit.py --check-css-dom --check-siso-seams src tools tests web
 
-# 2. Run headless Node SISO brick & AN-01 datasheet verification suite
-node tests/verify_siso_bricks.js
+# 2. Run 3-tier SISO brick, stepper-bijection, golden-hash & AN-01..AN-03 verification bench
+python tests/run_bench.py --fast
+node tools/dqf_golden_lock.js
 
 # 3. Run Python CLI reference benchmarks
 python benchmarks/z2_reversible_bench/z2_reversible_bench.py --verify
