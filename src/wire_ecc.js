@@ -309,6 +309,9 @@
       ops: {
         encode: function (pair) { return radix5Brick.encode(pair); },
         decode: function (hexStr) { return radix5Brick.decode(hexStr); },
+        packOps: packRadix5Frame48,
+        packDirect15: packDirect15Frame48,
+        packSignedGap: packSignedGapFrame48,
         unpack: unpackRadix5Frame48,
         heal: healRadix5Frame48
       },
@@ -1858,16 +1861,6 @@
         if (encLong.nouns.length + encLong.verbs.length > 64) return false;
         return true;
       }
-    };
-
-    radix5Brick.ops = {
-      encode: function (pair) { return radix5Brick.encode(pair); },
-      decode: function (hexStr) { return radix5Brick.decode(hexStr); },
-      packOps: radix5Brick.packOps,
-      packDirect15: radix5Brick.packDirect15,
-      packSignedGap: radix5Brick.packSignedGap,
-      unpack: radix5Brick.unpack,
-      heal: radix5Brick.heal
     };
 
     DQF.defineBrick({
