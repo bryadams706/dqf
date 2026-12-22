@@ -6,7 +6,13 @@ description: >-
 
 # 5-Pillar SISO Cartridge, Native Pack & 11-File Pipeline Registration (`PROC-02` / `PROC-08`)
 
-Follow this checklist whenever creating or extracting a new `src/<domain>.js` SISO brick so zero loader lists, `Chiral16` bit windows, or `UI Playground` socket fixtures drift.
+Follow this checklist whenever creating or extracting a new `src/<domain>.js` SISO brick so zero loader lists, `docs/DQF - Rosetta.txt` algebraic laws, `Chiral16` bit windows, or `UI Playground` socket fixtures drift.
+
+## 0. Mandatory Pre-Design `docs/DQF - Rosetta.txt` Theorem Alignment (`Gate 1R / 3R`)
+
+1. Before writing code for any new `0°` brick or codec, slice its governing `Rosetta.txt` rungs and theorems:
+   `node tools/preflight_context.js --rosetta KERNEL L01 L02 S20` (or `--rosetta <keyword>`).
+2. Declare `doc.rosettaRef: ["KERNEL", ...]` (or `doc.specRef` citing valid `[KERNEL | L01..L12 | L04_EXT_PROTH_Z2 | L10_EXT_QUAD4 | L12_EXT_4BAND | S08..S39]` tags) inside the brick's `doc` header. **Gate 3R** in `tools/dqf_build_gate.js` and `tests/verify_siso_bricks.js` verify that every registered SISO brick cites existing `docs/DQF - Rosetta.txt` sections and obeys `[KERNEL]` conservation (`[5858, 2426, 1005, 711] == 10000 bps`), `L02`/`S38` reversibility, and `S23` `Chiral16` framing.
 
 ## 1. Disjoint Integer Descriptor Address Map (`ARC-03`)
 

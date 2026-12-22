@@ -19,9 +19,9 @@ Before writing any bit-packer (changing bit widths after sealing invalidates sav
    - **Potential & Style Bias (`1005 bps (10,-7)?`):** Non-dictating integer attractor weights (`bps` or `Q10`) shaping feel while preserving kinetic variation.
    - **Irreducible Kinematic Seed (`711 bps (-7,5)%`):** `Z[sqrt(2)] (a, b)` coordinates, bounded Inverse-`L02` (`CRC_v2 + D_snap <= 6`) preimages, or a disjoint `12..29`-bit `Int32` descriptor + 3-char `XX1` `Chiral16` hex prefix (consult `.agents/skills/dqf-new-cartridge/SKILL.md` for the live disjoint bit-address map).
 
-## Step 2 — Vet Against `CORE+UI STRICT` & `CLASS-01..18`
+## Step 2 — Vet Against `docs/DQF - Rosetta.txt`, `CORE+UI STRICT` & `CLASS-01..21`
 
-1. Run `node tools/preflight_context.js <targetBrickOrAppId>` (`< 160 ms`).
+1. Run `node tools/preflight_context.js <targetBrickOrAppId> --rosetta L01` (`< 180 ms`) to load the governing `docs/DQF - Rosetta.txt` `[KERNEL]` + theorem equations alongside live cartridge pinouts, and declare `doc.rosettaRef` (`Gate 3R`) on any new harvested brick.
 2. Confirm `FloatLiteral == 0`, `ContinuousMath == 0`, `BigInt == 0`, `ThirdPartyDeps == 0`, `Closures == 0`, `CLASS-01` staged `>> 10` shifts, `CLASS-03` `\x22`/`\x27` regex hygiene, `CLASS-09` zero emojis in `src/*.js`, `CLASS-10` 53-bit sub-ceilings (`94,906,265` / `67,108,863` / `54,794,158`), and `CLASS-17` `.code` echo on all decoders.
 
 ## Step 3 — Build / Run Offline Integer Harvester & Schema Validator

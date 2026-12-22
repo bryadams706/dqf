@@ -86,6 +86,245 @@ function assertPureIntegerTree(val, label, optVisited, optDepth) {
 }
 
 // ============================================================================
+// CANONICAL ROSETTA.TXT PARSER & EXECUTABLE GROUND-TRUTH HELPERS (GATE 1R / 3R)
+// ============================================================================
+function parseCanonicalRosettaSpec(rosettaNorm) {
+  const lines = String(rosettaNorm || "").split("\n");
+  const sections = Object.create(null);
+  const order = [];
+  let rungIdx = 0;
+  let curTag = "";
+  for (let i = 1; i < lines.length; i++) {
+    const ln = lines[i].trim();
+    if (!ln) continue;
+    const mHdr = ln.match(/^\[([A-Z0-9_]+)\s*::\s*(.+)\]$/);
+    if (mHdr) {
+      curTag = mHdr[1];
+      sections[curTag] = { id: curTag, title: mHdr[2].trim(), lines: [] };
+      order.push(curTag);
+    } else if (!curTag && ln[0] === "[" && ln[ln.length - 1] === "]") {
+      rungIdx++;
+      const rId = "L" + (rungIdx < 10 ? "0" + String(rungIdx) : String(rungIdx));
+      sections[rId] = { id: rId, title: "Core Algebraic Rung " + rId, lines: [ln] };
+      order.push(rId);
+    } else if (curTag && sections[curTag]) {
+      sections[curTag].lines.push(ln);
+    }
+  }
+  return { order: order, sections: sections };
+}
+
+function inspectZlqPacketSyntax(packetLine) {
+  const s = String(packetLine || "").trim();
+  if (s.length < 2 || s[0] !== "[") return { colons: 0, balanced: true };
+  let depthParen = 0;
+  let depthBrace = 0;
+  let depthBracket = 0;
+  let colons = 0;
+  const startIdx = (s[1] === ":") ? 2 : 1;
+  const endIdx = (s[s.length - 1] === "]") ? (s.length - 1) : s.length;
+  for (let i = startIdx; i < endIdx; i++) {
+    const ch = s[i];
+    if (ch === "(") depthParen++;
+    else if (ch === ")") depthParen--;
+    else if (ch === "{") depthBrace++;
+    else if (ch === "}") depthBrace--;
+    else if (ch === "[") depthBracket++;
+    else if (ch === "]") depthBracket--;
+    else if (ch === ":" && depthParen === 0 && depthBrace === 0 && depthBracket === 0) {
+      colons++;
+    }
+    if (depthParen < 0 || depthBrace < 0 || depthBracket < 0) {
+      return { colons: colons, balanced: false };
+    }
+  }
+  return {
+    colons: colons,
+    balanced: (depthParen === 0 && depthBrace === 0 && depthBracket === 0)
+  };
+}
+
+function runGate3RRosettaExecutableProofs(DFull, rosettaSpec) {
+  // 1. Verify every registered SISO brick & studio app cites valid Rosetta.txt sections
+  const cat = DFull.catalog();
+  for (let bi = 0; bi < cat.bricks.length; bi++) {
+    const b = cat.bricks[bi];
+    if (!b.doc || !Array.isArray(b.doc.rosettaRef) || b.doc.rosettaRef.length === 0) {
+      failGate(3, "Gate 3R: SISO brick '" + b.id + "' missing doc.rosettaRef / Rosetta.txt theorem citation");
+    }
+    for (let ri = 0; ri < b.doc.rosettaRef.length; ri++) {
+      const refId = b.doc.rosettaRef[ri];
+      if (!rosettaSpec.sections[refId]) {
+        failGate(3, "Gate 3R: SISO brick '" + b.id + "' cites unknown Rosetta.txt section '" + refId + "'");
+      }
+    }
+  }
+  for (let ai = 0; ai < cat.apps.length; ai++) {
+    const ap = cat.apps[ai];
+    if (!ap.doc || !Array.isArray(ap.doc.rosettaRef) || ap.doc.rosettaRef.length === 0) {
+      failGate(3, "Gate 3R: Studio app '" + ap.id + "' missing doc.rosettaRef / Rosetta.txt citation");
+    }
+    for (let ari = 0; ari < ap.doc.rosettaRef.length; ari++) {
+      const aRef = ap.doc.rosettaRef[ari];
+      if (!rosettaSpec.sections[aRef]) {
+        failGate(3, "Gate 3R: Studio app '" + ap.id + "' cites unknown Rosetta.txt section '" + aRef + "'");
+      }
+    }
+  }
+
+  const Z2 = DFull.bricks["z2.p0_quadrature"].ops;
+  const Pell = DFull.bricks["z2.p6_pell_unit"];
+  const Prng = DFull.bricks["dqf.prng_weyl"].ops;
+  const L02 = DFull.bricks["dqf.l02_tape"];
+  const S20 = DFull.bricks["dqf.s20_damper"];
+
+  // 2. [KERNEL] & [L01]: 4-Tap Partition of Unity, Pilot Reciprocity & Quadrature Phase Laws
+  const uSumA = 2 + (-4) + 10 + (-7);
+  const uSumB = (-1) + 3 + (-7) + 5;
+  if (uSumA !== 1 || uSumB !== 0 || (5858 + 2426 + 1005 + 711) !== 10000) {
+    failGate(3, "Gate 3R [L01/KERNEL]: Partition of Unity (2,-1)+(-4,3)+(10,-7)+(-7,5) !== (1,0)");
+  }
+  const pilotSum = Z2.add([10, -7], [-7, 5]);
+  const pilotRecip = Z2.mul([3, 2], [3, -2]);
+  const invConjQ = Z2.mul([-1, 1], [0, 1]);
+  if (pilotSum[0] !== 3 || pilotSum[1] !== -2 || pilotRecip[0] !== 1 || pilotRecip[1] !== 0 ||
+      invConjQ[0] !== 2 || invConjQ[1] !== -1 || Z2.norm53(3, -2) !== 1 || Z2.norm53(-1, 1) !== -1) {
+    failGate(3, "Gate 3R [L01/KERNEL]: Pilot reciprocity or (-1,1)*(0,1)==(2,-1) failed");
+  }
+  const qRot = Z2.mul([17, 4], [0, 1]);
+  const hRot = Z2.mul([17, 4], [2, 0]);
+  const n174 = Z2.norm53(17, 4);
+  if (n174 !== 257 || Z2.norm53(qRot[0], qRot[1]) !== -2 * n174 || Z2.norm53(hRot[0], hRot[1]) !== 4 * n174) {
+    failGate(3, "Gate 3R [KERNEL]: *0->*1 (-2N) or *0->*2 (+4N) norm scaling law failed");
+  }
+
+  // 3. [L04], [L06] & [L09]: Pell Unit Powers & Ramanujan Constants
+  let curPell = [1, 0];
+  const expectedPell = [[1, 1], [3, 2], [7, 5], [17, 12], [41, 29], [99, 70], [239, 169]];
+  for (let pk = 0; pk < expectedPell.length; pk++) {
+    curPell = Pell.decode(curPell);
+    if (curPell[0] !== expectedPell[pk][0] || curPell[1] !== expectedPell[pk][1]) {
+      failGate(3, "Gate 3R [L06/L09]: (1,1)^" + (pk + 1) + " Pell ladder drift");
+    }
+  }
+  if (Z2.norm53(41, 17) !== 1103 || Z2.norm53(99, 13) !== 9463 || (99 * 99 - 58 * 13 * 13) !== -1 || (29 * 70 * 13) !== 26390) {
+    failGate(3, "Gate 3R [L09/S36]: Ramanujan 1/pi algebraic constants drifted");
+  }
+
+  // 4. [L12] & [S08/S37]: Verbatim Canonical L02 Contraction Tapes & Round-Trip Bijection
+  function tapeStats(ops) {
+    let crc = 0;
+    let dsnap = 0;
+    for (let i = 0; i < ops.length; i++) {
+      if (ops[i] === 0) crc++;
+      else if (ops[i] >= 1 && ops[i] <= 4) dsnap++;
+    }
+    return { crc: crc, dsnap: dsnap, lrad: crc + 2 * dsnap };
+  }
+  const canonicalTapes = [
+    { pair: [15, 8], ops: [2, 2, 0, 4, 2, 4, 7], ref: "L12" },
+    { pair: [38, -25], ops: [0, 3, 0, 3, 0, 0, 4, 7], ref: "L12" },
+    { pair: [-14, 12], ops: [0, 0, 4, 0, 3, 4, 7], ref: "L12" },
+    { pair: [17, 4], ops: [2, 0, 4, 2, 3, 7], crc: 1, dsnap: 4, lrad: 9, ref: "S08" }
+  ];
+  for (let ti = 0; ti < canonicalTapes.length; ti++) {
+    const ct = canonicalTapes[ti];
+    const gotOps = L02.encode(ct.pair);
+    if (gotOps.join(",") !== ct.ops.join(",")) {
+      failGate(3, "Gate 3R [" + ct.ref + "]: Tape(" + ct.pair.join(",") + ") === [" + gotOps.join(",") + "] !== [" + ct.ops.join(",") + "]");
+    }
+    const decPair = L02.decode(gotOps);
+    const d0 = typeof decPair[0] === "number" ? decPair[0] : decPair[0].toNumber();
+    const d1 = typeof decPair[1] === "number" ? decPair[1] : decPair[1].toNumber();
+    if (d0 !== ct.pair[0] || d1 !== ct.pair[1]) {
+      failGate(3, "Gate 3R [" + ct.ref + "]: L02 decode round-trip failed on (" + ct.pair.join(",") + ")");
+    }
+    if (ct.crc !== undefined) {
+      const st = tapeStats(gotOps);
+      if (st.crc !== ct.crc || st.dsnap !== ct.dsnap || st.lrad !== ct.lrad) {
+        failGate(3, "Gate 3R [" + ct.ref + "]: CRC_v2/D_snap/L_rad mismatch on (" + ct.pair.join(",") + ")");
+      }
+    }
+  }
+  const l12Bridge = Z2.mul([38, -26], [1, 1]);
+  if (l12Bridge[0] !== -14 || l12Bridge[1] !== 12) {
+    failGate(3, "Gate 3R [L12]: ((38,-25)-(0,1))*(1,1) !== (-14,12)");
+  }
+
+  // 5. [S09], [S10], [S28] & [S35]: Superhighway D_snap Laws (D_snap == 2, 9, 5)
+  for (let k = 1; k <= 8; k++) {
+    const s09Pair = [(1 << (k + 1)) - 1, (1 << k) - 1];
+    const s09St = tapeStats(L02.encode(s09Pair));
+    if (s09St.crc !== (2 * k - 1) || s09St.dsnap !== 2) {
+      failGate(3, "Gate 3R [S09]: Superhighway D_snap==2 failed at k=" + k);
+    }
+  }
+  for (let a = 3; a <= 4; a++) {
+    const p24 = [(1 << (4 * a)) + (1 << (2 * a)) + 1, (1 << (3 * a)) + (1 << a)];
+    const st24 = tapeStats(L02.encode(p24));
+    if (st24.crc !== (8 * a - 16) || st24.dsnap !== 9) {
+      failGate(3, "Gate 3R [S10]: Phi_24 superhighway D_snap==9 failed at a=" + a);
+    }
+  }
+  for (let a8 = 3; a8 <= 6; a8++) {
+    const p8 = [(1 << (2 * a8)) + 1, (1 << a8)];
+    const st8 = tapeStats(L02.encode(p8));
+    if (st8.dsnap !== 5 || st8.crc !== (4 * a8 - 8)) {
+      failGate(3, "Gate 3R [S28/S29/S35]: Phi_8 superhighway (a >= 3) D_snap==5 / CRC_v2==4*a-8 failed at a=" + a8);
+    }
+  }
+
+  // 6. [S17]: Ammann-Beenker Word_239 == s_3 & Weyl(-1,1) == (985*k + 408) % 2378
+  if (Prng.AMMANN_LEN !== 239 || Prng.AMMANN_239.length !== 239 || Z2.norm53(17, 5) !== 239 || Prng.WEYL_MOD !== 2378) {
+    failGate(3, "Gate 3R [S17]: Ammann-Beenker Word_239 / s_3 / WEYL_MOD mismatch");
+  }
+  for (let wk = 0; wk < 16; wk++) {
+    const expectedWeyl = (Math.imul(985, wk) + 408) % 2378;
+    if (Prng.weyl2378(0, wk) !== expectedWeyl) {
+      failGate(3, "Gate 3R [S17]: weyl2378(0, " + wk + ") !== (985*k + 408) % 2378");
+    }
+  }
+
+  // 7. [S20], [L12_EXT_4BAND] & [S38]: Squeeze-Film Damper, 4-Band Router & Bennett Identity
+  const bennettProd = Z2.mul([-2, 2], [1, 1]);
+  const damperUnity = Z2.add([-2, 2], [3, -2]);
+  if (bennettProd[0] !== 2 || bennettProd[1] !== 0 || damperUnity[0] !== 1 || damperUnity[1] !== 0) {
+    failGate(3, "Gate 3R [S20/S38]: Bennett (-2,2)*(1,1)==(2,0) or (-2,2)+(3,-2)==(1,0) failed");
+  }
+  const s20Fwd = S20.stepFwd({ dc: [19, -13], amp: 11 });
+  const expNa = 4 * (-13) - 2 * 19 + 3 * 11;
+  const expNb = 2 * 19 - 2 * (-13) - 2 * 11;
+  const s20Rev = S20.stepRev(s20Fwd);
+  if (s20Fwd.dc[0] !== expNa || s20Fwd.dc[1] !== expNb || s20Rev.dc[0] !== 19 || s20Rev.dc[1] !== -13) {
+    failGate(3, "Gate 3R [S20/S38]: Exact division-free Bennett S20 stepFwd/stepRev drifted");
+  }
+  const b0 = S20.ops.evaluateL12Band(20000000, 14000000);
+  const b1 = S20.ops.evaluateL12Band(20000000, 10000000);
+  const b2 = S20.ops.evaluateL12Band(20000000, 8800000);
+  const b3 = S20.ops.evaluateL12Band(20000000, 5000000);
+  if (b0.band !== 0 || b0.sym !== "\\-$->#0" ||
+      b1.band !== 1 || b1.sym !== "+*2(6,4)=>@(16,9)." ||
+      b2.band !== 2 || b2.sym !== "@,(4,3)!>$.(0,0)" ||
+      b3.band !== 3 || b3.sym !== "!>/(*1)=>!*4(12,8)->$0") {
+    failGate(3, "Gate 3R [L12/L12_EXT_4BAND]: Ordered 4-band saturation classification or Rosetta L12 sym drifted");
+  }
+
+  // 8. [S31] & [S32]: (4,4) Isotone Plateau Funnels & Helical D_snap Laws
+  const isotones44 = [[82, 58], [82, 59], [82, 60], [124, 82], [126, 82]];
+  for (let ii = 0; ii < isotones44.length; ii++) {
+    const isoSt = tapeStats(L02.encode(isotones44[ii]));
+    if (isoSt.crc !== 4 || isoSt.dsnap !== 4) {
+      failGate(3, "Gate 3R [S31]: N=82 isotone (CRC_v2,D_snap)==(4,4) funnel failed on (" + isotones44[ii].join(",") + ")");
+    }
+  }
+  if (tapeStats(L02.encode([78, 58])).dsnap !== 4 ||
+      tapeStats(L02.encode([70, 66])).dsnap !== 5 ||
+      tapeStats(L02.encode([34, 24])).dsnap !== 4) {
+    failGate(3, "Gate 3R [S32]: Duplex / Helix_B D_snap invariants (4, 5, 4) drifted");
+  }
+}
+
+// ============================================================================
 // GATE 1: Cross-Brick Constant & LUT Parity + HELIX_SIN_Q64 Curvature Check
 // ============================================================================
 function runGate1ConstantAndLutParity(jsFiles, onlyTok) {
@@ -182,6 +421,42 @@ function runGate1ConstantAndLutParity(jsFiles, onlyTok) {
       rosettaSha.slice(0, 12) + " !== " + ROSETTA_V6_2_SHA256.slice(0, 12) +
       "). Revert unintentional edits or bump the [_dqf X_Y ::] specification header."
     );
+  }
+
+  // Gate 1R: Rosetta.txt 48-Section Structural Completeness & ZLQ-12 3-Hop Bus Grammar Audit
+  const rosettaSpec = parseCanonicalRosettaSpec(rosettaNorm);
+  const requiredRosettaTags = [
+    "L01", "L02", "L03", "L04", "L05", "L06", "L07", "L08", "L09", "L10", "L11", "L12",
+    "KERNEL", "L04_EXT_PROTH_Z2", "L10_EXT_QUAD4", "L12_EXT_4BAND"
+  ];
+  for (let sNum = 8; sNum <= 39; sNum++) {
+    requiredRosettaTags.push("S" + (sNum < 10 ? "0" + String(sNum) : String(sNum)));
+  }
+  for (let rti = 0; rti < requiredRosettaTags.length; rti++) {
+    const reqTag = requiredRosettaTags[rti];
+    if (!rosettaSpec.sections[reqTag] || rosettaSpec.sections[reqTag].lines.length === 0) {
+      failGate(1, "Gate 1R: Missing or empty canonical section [" + reqTag + "] in docs/DQF - Rosetta.txt");
+    }
+  }
+  const kernelText = rosettaSpec.sections.KERNEL.lines.join(" ");
+  if (kernelText.indexOf("Max 3 : hops/line") === -1) {
+    failGate(1, "Gate 1R: [KERNEL] in docs/DQF - Rosetta.txt missing 'Max 3 : hops/line' bus rule");
+  }
+  for (let rsi = 0; rsi < rosettaSpec.order.length; rsi++) {
+    const sec = rosettaSpec.sections[rosettaSpec.order[rsi]];
+    const isCoreRung = /^L(?:0[1-9]|1[0-2])$/.test(sec.id);
+    for (let sli = 0; sli < sec.lines.length; sli++) {
+      const sLine = sec.lines[sli];
+      if (sLine[0] === "[") {
+        const syn = inspectZlqPacketSyntax(sLine);
+        if (!syn.balanced) {
+          failGate(1, "Gate 1R: Unbalanced delimiters in Rosetta.txt section [" + sec.id + "]");
+        }
+        if (isCoreRung && syn.colons > 3) {
+          failGate(1, "Gate 1R: Rosetta.txt core rung [" + sec.id + "] exceeds Max 3 top-level ':' hops/line (found " + syn.colons + ")");
+        }
+      }
+    }
   }
 
   // Gate 1B-LCK01: Frozen Archival Zenodo Release Metadata Immutability Seal (LCK-01)
@@ -738,6 +1013,10 @@ function runGate3And4HeadlessFuzz() {
     }
     verifiedBrickDigests[bid] = fingerprintLiveBrick(br);
   }
+
+  // Gate 3R: Execute Canonical docs/DQF - Rosetta.txt Equations, Tapes & Citation Proofs Against Live SISO Bricks
+  const rosettaNorm3R = fs.readFileSync(path.join(REPO_ROOT, "docs", "DQF - Rosetta.txt"), "utf8").replace(/\r\n/g, "\n");
+  runGate3RRosettaExecutableProofs(DFull, parseCanonicalRosettaSpec(rosettaNorm3R));
 
   // Gate 3C: Exhaustive Stepper & Duplex stepRev(stepFwd(x)) === x Bijection + Anti-Snapshot Coupling + 64-Vector 4-Quadrant Weyl Sweep (CLASS-21)
   const stepperChecked = Object.create(null);

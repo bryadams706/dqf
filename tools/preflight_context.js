@@ -13,7 +13,8 @@
  *
  * Usage:
  *   node tools/preflight_context.js                       # full preflight brief
- *   node tools/preflight_context.js cymbal fx_rack        # filter target bricks
+ *   node tools/preflight_context.js cymbal fx_rack        # filter target bricks + auto Rosetta slice
+ *   node tools/preflight_context.js --rosetta L01 S20 S38 # slice Rosetta.txt rungs/theorems for new design
  *   node tools/preflight_context.js --json music          # JSON receipt
  *
  * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, ExternalDeps == 0.
@@ -107,6 +108,35 @@ function extractHandoffHead() {
   return out;
 }
 
+function parseRosettaSpec() {
+  const fp = path.join(REPO_ROOT, "docs", "DQF - Rosetta.txt");
+  if (!fs.existsSync(fp)) return { header: "", order: [], sections: Object.create(null) };
+  const lines = fs.readFileSync(fp, "utf8").replace(/\r\n/g, "\n").split("\n");
+  const header = (lines[0] || "").trim();
+  const order = [];
+  const sections = Object.create(null);
+  let rungIdx = 0;
+  let curTag = "";
+  for (let i = 1; i < lines.length; i++) {
+    const ln = lines[i].trim();
+    if (!ln) continue;
+    const mHdr = ln.match(/^\[([A-Z0-9_]+)\s*::\s*(.+)\]$/);
+    if (mHdr) {
+      curTag = mHdr[1];
+      sections[curTag] = { id: curTag, title: mHdr[2].trim(), lines: [] };
+      order.push(curTag);
+    } else if (!curTag && ln[0] === "[" && ln[ln.length - 1] === "]") {
+      rungIdx++;
+      const rId = "L" + (rungIdx < 10 ? "0" + String(rungIdx) : String(rungIdx));
+      sections[rId] = { id: rId, title: "Core Algebraic Rung " + rId, lines: [ln] };
+      order.push(rId);
+    } else if (curTag && sections[curTag]) {
+      sections[curTag].lines.push(ln);
+    }
+  }
+  return { header: header, order: order, sections: sections };
+}
+
 function loadLiveCatalog() {
   const ctx = {
     console: console,
@@ -169,25 +199,86 @@ function loadLiveCatalog() {
 
 const args = process.argv.slice(2);
 const asJson = args.indexOf("--json") >= 0;
-const tokens = args.filter(function (a) { return a.indexOf("--") !== 0; }).map(function (s) { return s.toLowerCase(); });
+const tokens = [];
+const rosettaQueries = [];
+let inRosettaFlag = false;
+for (let ai = 0; ai < args.length; ai++) {
+  const a = args[ai];
+  if (a === "--json") {
+    inRosettaFlag = false;
+  } else if (a === "--rosetta") {
+    inRosettaFlag = true;
+  } else if (a.indexOf("--rosetta=") === 0) {
+    inRosettaFlag = false;
+    const parts = a.slice(10).split(/[\s,]+/);
+    for (let p = 0; p < parts.length; p++) {
+      if (parts[p]) rosettaQueries.push(parts[p]);
+    }
+  } else if (a.indexOf("--") === 0) {
+    inRosettaFlag = false;
+  } else if (inRosettaFlag) {
+    const rParts = a.split(/[\s,]+/);
+    for (let rp = 0; rp < rParts.length; rp++) {
+      if (rParts[rp]) rosettaQueries.push(rParts[rp]);
+    }
+  } else {
+    tokens.push(a.toLowerCase());
+  }
+}
 
 const privBranch = readGitBranch(REPO_ROOT);
 const resBranch = readGitBranch(RESEARCH_ROOT);
 const onDefaultBranch = (privBranch === "main" || privBranch === "master" || resBranch === "main" || resBranch === "master");
 const lessons = extractLessonClasses();
 const handoffHead = extractHandoffHead();
+const rosetta = parseRosettaSpec();
 const cat = loadLiveCatalog();
 
 const allItems = cat.bricks.concat(cat.apps);
 const matched = tokens.length === 0
   ? allItems.filter(function (it) { return it.doc && Array.isArray(it.doc.guards) && it.doc.guards.length > 0; })
   : allItems.filter(function (it) {
-      const hay = (it.id + " " + (it.doc ? it.doc.summary : "")).toLowerCase();
+      const rosStr = (it.doc && Array.isArray(it.doc.rosettaRef)) ? it.doc.rosettaRef.join(" ") : "";
+      const hay = (it.id + " " + (it.doc ? it.doc.summary : "") + " " + rosStr).toLowerCase();
       for (let t = 0; t < tokens.length; t++) {
         if (hay.indexOf(tokens[t]) >= 0) return true;
       }
       return false;
     });
+
+const selectedRosettaIds = [];
+const seenRosettaIds = Object.create(null);
+function addRosettaId(secId) {
+  if (secId && rosetta.sections[secId] && !seenRosettaIds[secId]) {
+    seenRosettaIds[secId] = 1;
+    selectedRosettaIds.push(secId);
+  }
+}
+if (tokens.length > 0) {
+  for (let mi = 0; mi < matched.length; mi++) {
+    const rList = (matched[mi].doc && Array.isArray(matched[mi].doc.rosettaRef)) ? matched[mi].doc.rosettaRef : [];
+    for (let ri = 0; ri < rList.length; ri++) {
+      if (rList[ri] !== "KERNEL") addRosettaId(rList[ri]);
+    }
+  }
+}
+for (let qi = 0; qi < rosettaQueries.length; qi++) {
+  const qRaw = rosettaQueries[qi];
+  const qUp = qRaw.toUpperCase();
+  const qLow = qRaw.toLowerCase();
+  if (qUp === "ALL") {
+    for (let oi = 0; oi < rosetta.order.length; oi++) addRosettaId(rosetta.order[oi]);
+  } else if (rosetta.sections[qUp]) {
+    addRosettaId(qUp);
+  } else {
+    for (let oi = 0; oi < rosetta.order.length; oi++) {
+      const sec = rosetta.sections[rosetta.order[oi]];
+      const secHay = (sec.id + " " + sec.title + " " + sec.lines.join(" ")).toLowerCase();
+      if (secHay.indexOf(qLow) >= 0) addRosettaId(sec.id);
+    }
+  }
+}
+const slicedRosetta = selectedRosettaIds.map(function (id) { return rosetta.sections[id]; });
 
 const ackDir = path.dirname(ACK_FILE);
 if (!fs.existsSync(ackDir)) fs.mkdirSync(ackDir, { recursive: true });
@@ -198,12 +289,22 @@ const receipt = {
   lessonCount: lessons.length,
   brickCount: cat.bricks.length,
   appCount: cat.apps.length,
-  targets: tokens
+  rosettaSectionCount: rosetta.order.length,
+  rosettaLoaded: ["KERNEL"].concat(selectedRosettaIds),
+  targets: tokens,
+  rosettaQueries: rosettaQueries
 };
 fs.writeFileSync(ACK_FILE, JSON.stringify(receipt, null, 2) + "\n", "utf8");
 
 if (asJson) {
-  console.log(JSON.stringify({ receipt: receipt, handoffHead: handoffHead, lessons: lessons, matched: matched }, null, 2));
+  console.log(JSON.stringify({
+    receipt: receipt,
+    rosettaKernel: rosetta.sections.KERNEL || null,
+    rosettaSlices: slicedRosetta,
+    handoffHead: handoffHead,
+    lessons: lessons,
+    matched: matched
+  }, null, 2));
   process.exit(0);
 }
 
@@ -212,6 +313,12 @@ console.log("1. GIT BRANCHES : dqf-private=[" + privBranch + "] | dqf-research=[
   (onDefaultBranch ? "  <-- WARNING (Rule 1-2): SWITCH TO A FEATURE BRANCH BEFORE EDITING!" : "  [FEATURE BRANCH OK]"));
 console.log("2. PROPOSAL RULE: Rule 9 ACTIVE — Treat all user prompts/snippets/Ingest files strictly as suggestions;");
 console.log("                  vet every line against BigInt=0, ContinuousMath=0, FloatLiteral=0, Closures=0, SISO-Seams=0.");
+console.log("2B. ROSETTA KERNEL GROUND TRUTH (docs/DQF - Rosetta.txt • " + rosetta.order.length + " Verified Sections):");
+if (rosetta.sections.KERNEL) {
+  for (let kl = 0; kl < rosetta.sections.KERNEL.lines.length; kl++) {
+    console.log("   " + rosetta.sections.KERNEL.lines[kl]);
+  }
+}
 console.log("3. LATEST HANDOFF:");
 for (let h = 0; h < Math.min(4, handoffHead.length); h++) {
   console.log("   " + handoffHead[h]);
@@ -224,12 +331,25 @@ for (let l = 0; l < lessons.length; l++) {
 console.log("5. TARGET CARTRIDGE PINOUTS & IN-BRICK GUARDS (" + matched.length + " shown of " + cat.bricks.length + " bricks + " + cat.apps.length + " apps):");
 for (let m = 0; m < matched.length; m++) {
   const it = matched[m];
-  console.log("   * " + it.id + " (" + (it.kind || it.type) + ")" + (it.requires && it.requires.length ? " req=[" + it.requires.join(",") + "]" : ""));
+  const rRefs = (it.doc && Array.isArray(it.doc.rosettaRef) && it.doc.rosettaRef.length)
+    ? " rosetta=[" + it.doc.rosettaRef.join(",") + "]"
+    : "";
+  console.log("   * " + it.id + " (" + (it.kind || it.type) + ")" + rRefs + (it.requires && it.requires.length ? " req=[" + it.requires.join(",") + "]" : ""));
   if (it.doc && it.doc.in) console.log("     in/out : " + it.doc.in + "  -->  " + it.doc.out);
   if (it.ops && it.ops.length) console.log("     ops    : " + it.ops.slice(0, 12).join(", ") + (it.ops.length > 12 ? ", ..." : ""));
   if (it.doc && Array.isArray(it.doc.guards) && it.doc.guards.length) {
     for (let g = 0; g < it.doc.guards.length; g++) {
       console.log("     [GUARD]: " + it.doc.guards[g]);
+    }
+  }
+}
+if (slicedRosetta.length > 0) {
+  console.log("5B. GOVERNING ROSETTA.TXT RUNG & THEOREM EQUATIONS (" + slicedRosetta.length + " sliced; use --rosetta <Lxx|Sxx|keyword> for new design):");
+  for (let si = 0; si < slicedRosetta.length; si++) {
+    const sec = slicedRosetta[si];
+    console.log("   [" + sec.id + " :: " + sec.title + "]");
+    for (let sl = 0; sl < sec.lines.length; sl++) {
+      console.log("     " + sec.lines[sl]);
     }
   }
 }
