@@ -97,6 +97,44 @@
         var prngOps = ports["dqf.prng_weyl"].ops;
 
         var L01_BAND_UNITY_4 = [5858, 2426, 1005, 711];
+        var OUTRO_ARCHETYPES_6 = [
+          "unison_ritard_stabs",
+          "riff_breakdown_choke",
+          "quiet_clean_deconstruct",
+          "double_time_drum_flurry",
+          "descending_cadence_walk",
+          "pedal_drone_fade"
+        ];
+
+        function hashAsciiSaltU32(strIn) {
+          var s = String(strIn || "");
+          var h = 2166136261;
+          for (var i = 0; i < s.length; i++) {
+            h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0;
+          }
+          return h >>> 0;
+        }
+
+        // Meter-aware 4-step descending cadential walkdown pulses for "descending_cadence_walk"
+        function getOutroWalkdownPulses(barLenIn, timeSigIn) {
+          var len = Math.max(4, Math.trunc(barLenIn || 8));
+          var ts = String(timeSigIn || "4_4");
+          if (ts === "12_8" && len >= 12) return [0, 3, 6, 9];
+          if (ts === "5_4" && len >= 10) return [0, 3, 6, 8];
+          if (ts === "7_8" && len >= 7) return [0, 2, 4, 6];
+          if ((ts === "6_8" || ts === "3_4") && len >= 6) return [0, 2, 4];
+          if (len >= 8) return [0, 2, 4, 6];
+          return [0, Math.max(1, Math.trunc(len / 2))];
+        }
+
+        // Meter-aware syncopated chug-and-choke pulses for "riff_breakdown_choke" (cuts dead silent after final choke!)
+        function getOutroChugChokePulses(barLenIn) {
+          var len = Math.max(4, Math.trunc(barLenIn || 8));
+          if (len >= 10) return { chugs: [0, 1, 3, 4, 6], chokePulse: 8 };
+          if (len >= 8) return { chugs: [0, 1, 3, 4], chokePulse: 6 };
+          if (len >= 6) return { chugs: [0, 1, 3], chokePulse: 4 };
+          return { chugs: [0, 1], chokePulse: Math.max(2, len - 2) };
+        }
 
         function clampFieldPair(pairIn) {
           var a = Math.trunc((pairIn && pairIn[0]) || 24);
@@ -144,7 +182,7 @@
         }
 
         // Evolves one coupled Z[sqrt(2)] Song Tension Orbit across all bars of a compiled plan
-        function compileSongTensionOrbit(phrasesIn, seedPairIn, genreIdIn, cyEnergyIn, optSeedU32) {
+        function compileSongTensionOrbit(phrasesIn, seedPairIn, genreIdIn, cyEnergyIn, optSeedU32, optSongForm) {
           var phrases = Array.isArray(phrasesIn) ? phrasesIn : [];
           var gid = String(genreIdIn || "grunge_seattle");
           var cyEnergy = Math.max(0, Math.min(3, Math.trunc(cyEnergyIn === undefined ? 2 : cyEnergyIn)));
@@ -153,6 +191,14 @@
           var baseSeedPair = clampFieldPair(seedPairIn || [17, 12]);
           if (baseSeedPair[0] === 0 && baseSeedPair[1] === 0) baseSeedPair = [17, 12];
           var curPair = [baseSeedPair[0], baseSeedPair[1]];
+
+          var outroArchetype = "unison_ritard_stabs";
+          if (seedU32 > 0) {
+            var formSalt = hashAsciiSaltU32(String(optSongForm || "") + ":" + gid);
+            var pairSalt = ((Math.abs(baseSeedPair[0]) * 131 + Math.abs(baseSeedPair[1]) * 17) >>> 0);
+            var archMix = prngOps.mixU32((seedHash ^ formSalt ^ pairSalt) >>> 0);
+            outroArchetype = OUTRO_ARCHETYPES_6[archMix % OUTRO_ARCHETYPES_6.length];
+          }
 
           var isRockCrashGenre = Boolean(
             gid !== "synth_outrun" &&
@@ -220,25 +266,48 @@
               : (sec === "outro" ? 2950 : 3650))));
             var preloadBps = Math.min(4142, baseLoad + Math.min(680, lRad * 42));
 
-            // Determine 3-Stage Outro role
+            // Determine 6-Archetype Band Outro role (unison stabs, chug choke, clean deconstruct, double-time flurry, descending walk, or drone fade)
             var outroStage = "none";
             var outroStabs = null;
             if (sec === "outro") {
               var isFinalOutroBar = (i === outroStartIdx + outroBarCount - 1);
-              if (isFinalOutroBar) {
-                outroStage = "unison_ritard_stabs";
-                outroStabs = getOutroUnisonStabPulses(barLen, ph.timeSig || "4_4");
+              if (outroArchetype === "riff_breakdown_choke") {
+                outroStage = isFinalOutroBar ? "riff_breakdown_choke" : "syncopated_chug_tag";
+                if (isFinalOutroBar) {
+                  var chkSpec = getOutroChugChokePulses(barLen);
+                  outroStabs = chkSpec.chugs.concat([chkSpec.chokePulse]);
+                }
+              } else if (outroArchetype === "quiet_clean_deconstruct") {
+                outroStage = "quiet_clean_deconstruct";
+              } else if (outroArchetype === "double_time_drum_flurry") {
+                outroStage = isFinalOutroBar ? "double_time_drum_flurry" : "double_time_blitz";
+              } else if (outroArchetype === "descending_cadence_walk") {
+                outroStage = isFinalOutroBar ? "descending_cadence_walk" : "halftime_crash_tag";
+                if (isFinalOutroBar) {
+                  outroStabs = getOutroWalkdownPulses(barLen, ph.timeSig || "4_4");
+                }
+              } else if (outroArchetype === "pedal_drone_fade") {
+                outroStage = "pedal_drone_fade";
               } else {
-                outroStage = "halftime_crash_tag";
+                if (isFinalOutroBar) {
+                  outroStage = "unison_ritard_stabs";
+                  outroStabs = getOutroUnisonStabPulses(barLen, ph.timeSig || "4_4");
+                } else {
+                  outroStage = "halftime_crash_tag";
+                }
               }
             }
 
             // Determine Guitar 2 (Right-Channel Galois Conjugate) behavior (seed-varied intro staging when seedU32 > 0)
             var introG2EntryBar = seedU32 > 0 ? ((seedHash >>> 4) % 3) : 1; // 0 = immediate dual-clean weave, 1 = Bar-2 answer, 2 = lone Guitar 1 intro
             var guitar2Mode = "off";
-            if (outroStage === "unison_ritard_stabs") {
+            if (outroStage === "unison_ritard_stabs" || outroStage === "descending_cadence_walk") {
               guitar2Mode = "unison_ritard_stabs";
-            } else if (isLoud || outroStage === "halftime_crash_tag") {
+            } else if (outroStage === "quiet_clean_deconstruct") {
+              guitar2Mode = isFinalOutroBar ? "off" : "conjugate_answer";
+            } else if (outroStage === "pedal_drone_fade") {
+              guitar2Mode = "conjugate_answer";
+            } else if (isLoud || outroStage === "halftime_crash_tag" || outroStage === "double_time_blitz" || outroStage === "double_time_drum_flurry") {
               guitar2Mode = "stereo_double_wall";
             } else if (sec === "intro") {
               guitar2Mode = secLocalIdx >= introG2EntryBar ? "conjugate_answer" : "off";
@@ -251,6 +320,10 @@
             if (isRockCrashGenre && cyEnergy >= 1) {
               if (outroStage === "halftime_crash_tag") {
                 crashRideMode = "quarter_wash";
+              } else if (outroStage === "double_time_blitz") {
+                crashRideMode = "eighth_roar";
+              } else if (outroStage === "quiet_clean_deconstruct" || outroStage === "pedal_drone_fade" || outroStage === "riff_breakdown_choke") {
+                crashRideMode = "none";
               } else if (sec === "chorus2" || sec === "chorus3" || sec === "climax" || (sec === "postchorus" && isLoud && cyEnergy >= 2)) {
                 crashRideMode = cyEnergy >= 3 ? "eighth_roar" : "quarter_wash";
               } else if (sec === "chorus1" && cyEnergy >= 2 && (gid === "grunge_seattle" || gid === "pumpkins_dream" || gid === "grunge_sludge" || gid === "staind_baritone")) {
@@ -259,11 +332,13 @@
             }
 
             // Bypass LFO pitch-vibrato chorus on exposed clean polyphonic let-ring guitar bars (eliminates 0.82 Hz intro detuned swell!)
-            var bypassKeysLfoChorus = Boolean(!isLoud && (sec === "intro" || sec === "verse1" || sec === "verse2" || sec === "breakdown"));
+            var bypassKeysLfoChorus = Boolean((!isLoud && (sec === "intro" || sec === "verse1" || sec === "verse2" || sec === "breakdown")) || outroStage === "quiet_clean_deconstruct");
             // Sparse phaser eligibility: only airy/clean sections or melodic bridge (still subject to sample-level JI consonance check!)
             var phaserSectionEligible = Boolean(
               sec === "intro" ||
               sec === "breakdown" ||
+              outroStage === "quiet_clean_deconstruct" ||
+              outroStage === "pedal_drone_fade" ||
               (sec === "bridge" && (secLocalIdx & 1) === 0) ||
               (sec === "verse2" && (secLocalIdx & 3) === 1)
             );
@@ -278,6 +353,7 @@
               unity4Bps: L01_BAND_UNITY_4,
               guitar2Mode: guitar2Mode,
               crashRideMode: crashRideMode,
+              outroArchetype: outroArchetype,
               outroStage: outroStage,
               outroStabPulses: outroStabs,
               bypassKeysLfoChorus: bypassKeysLfoChorus,
@@ -543,17 +619,21 @@
           stepRev: stepFieldRev,
           ops: {
             L01_BAND_UNITY_4: L01_BAND_UNITY_4,
+            OUTRO_ARCHETYPES_6: OUTRO_ARCHETYPES_6,
             isConsonantIntervalTenths: isConsonantIntervalTenths,
             hasHarshSemitoneRub: hasHarshSemitoneRub,
             stepTensionContract: stepTensionContract,
             stepTensionClimb: stepTensionClimb,
             getOutroUnisonStabPulses: getOutroUnisonStabPulses,
+            getOutroWalkdownPulses: getOutroWalkdownPulses,
+            getOutroChugChokePulses: getOutroChugChokePulses,
             compileSongTensionOrbit: compileSongTensionOrbit,
             buildGuitar2CounterpointEvents: buildGuitar2CounterpointEvents,
             buildPhaserConsonanceGateMap: buildPhaserConsonanceGateMap
           },
           verify: function () {
             if (L01_BAND_UNITY_4[0] + L01_BAND_UNITY_4[1] + L01_BAND_UNITY_4[2] + L01_BAND_UNITY_4[3] !== 10000) return false;
+            if (OUTRO_ARCHETYPES_6.length !== 6) return false;
             var mockPhrases = [
               { secKind: "intro", loud: false, pulses: 8, startPulse: 0 },
               { secKind: "intro", loud: false, pulses: 8, startPulse: 8 },
@@ -568,6 +648,19 @@
             if (orb[0].guitar2Mode !== "off" || orb[1].guitar2Mode !== "conjugate_answer" || !orb[0].bypassKeysLfoChorus) return false;
             if (orb[4].guitar2Mode !== "stereo_double_wall" || orb[4].crashRideMode === "none") return false;
             if (orb[5].outroStage !== "halftime_crash_tag" || orb[6].outroStage !== "unison_ritard_stabs") return false;
+            var seenOutros = Object.create(null);
+            var uniqOutroCount = 0;
+            var oSeed = 2654435769;
+            for (var oi = 0; oi < 18; oi++) {
+              oSeed = prngOps.mixU32((oSeed + 2654435769) >>> 0);
+              var sOrb = compileSongTensionOrbit(mockPhrases, [7 + oi, 5], "grunge_seattle", 2, oSeed, "postgrunge_hook");
+              var arch = sOrb[6] && sOrb[6].outroArchetype;
+              if (arch && !seenOutros[arch]) {
+                seenOutros[arch] = 1;
+                uniqOutroCount++;
+              }
+            }
+            if (uniqOutroCount < 4) return false;
             var g2Clean = buildGuitar2CounterpointEvents({
               guitar2Mode: "conjugate_answer",
               durPulses: 8,
