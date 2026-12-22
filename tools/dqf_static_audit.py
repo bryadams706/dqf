@@ -434,7 +434,7 @@ HTML_BUTTON_DELEGATED_RE = re.compile(
 JS_UI_STUDIO_METHOD_RULE = (
     "NO_UNKNOWN_UI_STUDIO_METHOD",
     re.compile(
-        r"""\b(?:DQF\.ui|D\.ui|UI)\s*\.\s*(?!HELIX_SIN_Q64\b|sin256\b|cos256\b|project3D\b|polyRing256\b|polyDot\b|stepSpringRecoil\b|fmtPctFromBps\b|escapeCsvCell\b|escapeTsvCell\b|formatDelimitedTable\b|downloadCsv\b|copyTsv\b|bindTableExport\b|registerHeadlessVerify\b|initTheme\b|mountEccStrip\b|createOrbitViewport\b|mountPreloadGauge\b|scoreFuzzyInt\b|initViews\b|initPinOverlay\b|pinMap\b|initShortcuts\b|bindDualLabels\b|initSelfDocSpring\b|mountFeedbackStrip\b|mountCartridgeSlot\b|beginMountScope\b|assertKnownKeys\b|auditMount\b)[A-Za-z_][A-Za-z0-9_]*\s*\("""
+        r"""\b(?:DQF\.ui|D\.ui|UI)\s*\.\s*(?!HELIX_SIN_Q64\b|sin256\b|cos256\b|project3D\b|polyRing256\b|polyDot\b|stepSpringRecoil\b|fmtPctFromBps\b|escapeCsvCell\b|escapeTsvCell\b|formatDelimitedTable\b|downloadCsv\b|copyTsv\b|bindTableExport\b|registerHeadlessVerify\b|initTheme\b|mountEccStrip\b|createOrbitViewport\b|mountPreloadGauge\b|scoreFuzzyInt\b|initViews\b|initPinOverlay\b|pinMap\b|initShortcuts\b|bindDualLabels\b|initSelfDocSpring\b|mountFeedbackStrip\b|mountCartridgeSlot\b|initWorkspaceUndo\b|inspectWiringTopology\b|initDebugInspector\b|beginMountScope\b|assertKnownKeys\b|auditMount\b)[A-Za-z_][A-Za-z0-9_]*\s*\("""
     ),
 )
 

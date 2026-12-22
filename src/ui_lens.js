@@ -221,32 +221,56 @@
     function createLensStore(opts) {
       var cfg = opts || {};
       var projector = typeof cfg.project === "function" ? cfg.project : defaultProjectPatch;
+      var onSync = typeof cfg.onSync === "function" ? cfg.onSync : null;
+      var maxDepth = Math.max(8, Math.trunc(cfg.maxHistory || 128));
       var rootEl = cfg.rootEl || null;
       var curState = normalizeLensState(typeof cfg.datum === "function" ? cfg.datum() : createLensDatum());
       var receiptStack = [];
+      var redoIntentStack = [];
 
       return {
         getState: function () { return curState; },
         historyDepth: function () { return receiptStack.length; },
+        redoDepth: function () { return redoIntentStack.length; },
+        canUndo: function () { return receiptStack.length > 0; },
+        canRedo: function () { return redoIntentStack.length > 0; },
         project: function () { return projector(curState); },
         dispatch: function (intent) {
           var res = stepLensFwd({ state: curState, intent: intent, project: projector });
           curState = res.state;
-          receiptStack.push(res.receipt);
+          receiptStack.push({ receipt: res.receipt, intent: intent });
+          if (receiptStack.length > maxDepth) receiptStack.shift();
+          redoIntentStack = [];
           if (rootEl) applyDomPatch(rootEl, res.patch);
+          if (onSync) onSync(curState, "dispatch", res.receipt);
           return res;
         },
         undo: function () {
           if (!receiptStack.length) return curState;
-          var rc = receiptStack.pop();
-          curState = stepLensRev({ state: curState, receipt: rc });
-          if (rootEl) applyDomPatch(rootEl, projector(curState));
+          var entry = receiptStack.pop();
+          redoIntentStack.push(entry.intent);
+          curState = stepLensRev({ state: curState, receipt: entry.receipt });
+          var patch = projector(curState);
+          if (rootEl) applyDomPatch(rootEl, patch);
+          if (onSync) onSync(curState, "undo", entry.receipt);
+          return curState;
+        },
+        redo: function () {
+          if (!redoIntentStack.length) return curState;
+          var intent = redoIntentStack.pop();
+          var res = stepLensFwd({ state: curState, intent: intent, project: projector });
+          curState = res.state;
+          receiptStack.push({ receipt: res.receipt, intent: intent });
+          if (rootEl) applyDomPatch(rootEl, res.patch);
+          if (onSync) onSync(curState, "redo", res.receipt);
           return curState;
         },
         resetDatum: function () {
           receiptStack = [];
+          redoIntentStack = [];
           curState = normalizeLensState(typeof cfg.datum === "function" ? cfg.datum() : createLensDatum());
           if (rootEl) applyDomPatch(rootEl, projector(curState));
+          if (onSync) onSync(curState, "reset", null);
           return curState;
         }
       };
@@ -281,9 +305,14 @@
             store.dispatch({ type: "SET_FIELD", key: "txInput", value: "open bypass valve" });
             store.dispatch({ type: "TOGGLE_FLAG", key: "chkBlind:active" });
             store.dispatch({ type: "BATCH", fields: { txInput: "bleed heat" }, view: "bench" });
+            var d4 = JSON.stringify(store.getState());
             if (store.getState().tab !== "widgets" || store.getState().view !== "bench" || store.historyDepth() !== 4) {
               return false;
             }
+            while (store.historyDepth() > 0) store.undo();
+            if (JSON.stringify(store.getState()) !== d0 || store.redoDepth() !== 4) return false;
+            while (store.redoDepth() > 0) store.redo();
+            if (JSON.stringify(store.getState()) !== d4) return false;
             while (store.historyDepth() > 0) store.undo();
             return JSON.stringify(store.getState()) === d0;
           }

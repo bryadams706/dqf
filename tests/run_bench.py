@@ -229,6 +229,13 @@ def main(argv: List[str] | None = None) -> int:
         )
         if rc != 0:
             return rc
+        rc = run_step(
+            "Gear_2C_Golden_Wire_&_PCM_Hash_Lock",
+            ["node", str(REPO_ROOT / "tools" / "dqf_golden_lock.js")],
+            gear_timings,
+        )
+        if rc != 0:
+            return rc
 
     # Gear 3: Headless Chromium file:// & Mobile 390x844 Geometry Gate
     run_ui = args.with_ui or (not args.fast and not args.changed and not brick_arg)

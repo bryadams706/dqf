@@ -737,6 +737,145 @@ function runGate3And4HeadlessFuzz() {
     }
     verifiedBrickDigests[bid] = fingerprintLiveBrick(br);
   }
+
+  // Gate 3C: Exhaustive Stepper & Duplex stepRev(stepFwd(x)) === x Bijection + Anti-Snapshot Coupling + 64-Vector 4-Quadrant Weyl Sweep (CLASS-21)
+  const stepperChecked = Object.create(null);
+  function checkStepperRoundTrip(id, input, eqFn) {
+    const br = DFull.bricks[id];
+    if (!br || typeof br.stepFwd !== "function" || typeof br.stepRev !== "function") {
+      failGate(3, "Stepper brick '" + id + "' missing stepFwd/stepRev functions");
+    }
+    const fwd = br.stepFwd(input);
+    assertPureIntegerTree(fwd, "stepFwd(" + id + ")");
+    const rev = br.stepRev(fwd);
+    assertPureIntegerTree(rev, "stepRev(" + id + ")");
+    if (!eqFn(rev, input, fwd)) {
+      failGate(3, "CLASS-21 stepper bijection fault in '" + id + "': stepRev(stepFwd(x)) !== x");
+    }
+    stepperChecked[id] = 1;
+  }
+
+  checkStepperRoundTrip(
+    "host.pcm_int24",
+    { cursor: 128, sampleRate: 48000, left: new Int32Array([0, 42000, -42000, 8388607]), right: new Int32Array([0, -21000, 21000, -8388607]) },
+    function (rev, inp) {
+      return rev.cursor === inp.cursor && rev.sampleRate === inp.sampleRate && rev.left.length === 4 && rev.left[1] === 42000 && rev.right[3] === -8388607;
+    }
+  );
+  const lensDatum0 = DFull.bricks["ui.lens"].ops.createDatum();
+  checkStepperRoundTrip(
+    "ui.lens",
+    { state: lensDatum0, intent: { type: "BATCH", tab: "songs", view: "bench", fields: { selGenre: "pumpkins_dream" }, flags: { lockRig: true } } },
+    function (rev, inp) { return JSON.stringify(rev) === JSON.stringify(inp.state); }
+  );
+  checkStepperRoundTrip("dqf.prng_weyl", 3141592653, function (rev, inp) { return rev === inp; });
+  checkStepperRoundTrip("dqf.part_generators", 2654435769, function (rev, inp) { return rev === inp; });
+  checkStepperRoundTrip("dqf.ui_q64_trig", 193, function (rev, inp) { return rev === inp; });
+  checkStepperRoundTrip(
+    "dqf.s20_damper",
+    { dc: [17, -12], amp: 25 },
+    function (rev) { return rev && Array.isArray(rev.dc) && rev.dc[0] === 17 && rev.dc[1] === -12 && rev.amp === 25; }
+  );
+  const agDatum0 = DFull.bricks["dqf.agent_turn"].datum();
+  checkStepperRoundTrip(
+    "dqf.agent_turn",
+    { state: agDatum0, tokens: [{ op: 4, sub: 0 }, { op: 13, sub: 0 }], amp: 14, addGateMask: 1, commitDatum: false },
+    function (rev, inp) { return JSON.stringify(rev) === JSON.stringify(inp.state); }
+  );
+  checkStepperRoundTrip(
+    "dqf.l02_tape",
+    [24, -17],
+    function (rev) {
+      return Boolean(
+        rev && Array.isArray(rev.prev) &&
+        String(rev.prev[0]) === "24" &&
+        String(rev.prev[1]) === "-17" &&
+        rev.s38Ok === true
+      );
+    }
+  );
+  // Clamped ceiling & floor boundary vectors on dqf.interest_scanner (CLASS-21 counterexample [4100, 4142])
+  checkStepperRoundTrip(
+    "dqf.interest_scanner",
+    [4100, 4142],
+    function (rev, _inp, fwd) {
+      return fwd && fwd.state[0] === 4142 && fwd.receipt && fwd.receipt.deltaApplied === 42 && rev[0] === 4100 && rev[1] === 4142;
+    }
+  );
+  checkStepperRoundTrip(
+    "dqf.interest_scanner",
+    { state: [80, 4142], deltaBps: -250 },
+    function (rev, _inp, fwd) {
+      return fwd && fwd.state[0] === 0 && fwd.receipt && fwd.receipt.deltaApplied === -80 && rev[0] === 80 && rev[1] === 4142;
+    }
+  );
+  // State-coupled delta receipt check on dqf.dsp_filter (forbids full-snapshot receipt bypass)
+  checkStepperRoundTrip(
+    "dqf.dsp_filter",
+    { sig: 740, fQ10: 320, qQ10: 360, envMul14: 16320, state: { bp: 112, lp: -245, dcAcc: 4096, env14: 15900 } },
+    function (rev, inp, fwd) {
+      if (fwd.receipt.bp !== undefined || fwd.receipt.dBp === undefined) return false;
+      const perturbed = DFull.bricks["dqf.dsp_filter"].stepRev({
+        state: { bp: fwd.state.bp, lp: fwd.state.lp + 7, dcAcc: fwd.state.dcAcc, env14: fwd.state.env14 },
+        receipt: fwd.receipt
+      });
+      return (
+        rev.bp === inp.state.bp &&
+        rev.lp === inp.state.lp &&
+        rev.dcAcc === inp.state.dcAcc &&
+        rev.env14 === inp.state.env14 &&
+        perturbed.lp === inp.state.lp + 7
+      );
+    }
+  );
+  // Clamped & interior vectors on dqf.orbital_band_field
+  checkStepperRoundTrip("dqf.orbital_band_field", [24, -17], function (rev) { return rev[0] === 24 && rev[1] === -17; });
+  checkStepperRoundTrip("dqf.orbital_band_field", [5120, -3200], function (rev) { return rev[0] === 5120 && rev[1] === -3200; });
+
+  const allCatBricks = DFull.catalog().bricks || [];
+  for (let cb = 0; cb < allCatBricks.length; cb++) {
+    const item = allCatBricks[cb];
+    if ((item.kind === "stepper" || item.kind === "duplex") && !stepperChecked[item.id]) {
+      failGate(3, "Unverified stepper/duplex brick '" + item.id + "' — add stepRev(stepFwd(x)) vector to Gate 3C");
+    }
+  }
+
+  // 64-Vector 4-Quadrant (+-a, +-b) dqf.prng_weyl Algebraic & DQF.pipe Sweep
+  const weyl3C = DFull.bricks["dqf.prng_weyl"];
+  const l023C = DFull.bricks["dqf.l02_tape"];
+  const naf3C = DFull.bricks["dqf.nafrho"];
+  const r53C = DFull.bricks["wire.radix5_48"];
+  const pipeR5Lz = DFull.pipe("gate3c.pair_radix5_lz62", [r53C, DFull.bricks["wire.lz62"]]);
+  let w3Seed = 2654435769;
+  for (let qv = 0; qv < 64; qv++) {
+    w3Seed = weyl3C.stepFwd(w3Seed);
+    const magA = (w3Seed % 4095) + 1;
+    w3Seed = weyl3C.stepFwd(w3Seed);
+    const magB = (w3Seed % 2895) + 1;
+    const sgnA = (qv & 1) === 0 ? 1 : -1;
+    const sgnB = (qv & 2) === 0 ? 1 : -1;
+    const qPair = [sgnA * magA, sgnB * magB];
+    const l02Dec = l023C.decode(l023C.encode(qPair));
+    if (String(l02Dec[0]) !== String(qPair[0]) || String(l02Dec[1]) !== String(qPair[1])) {
+      failGate(3, "64-vector 4-quadrant L02 bijection fault at [" + qPair[0] + ", " + qPair[1] + "]");
+    }
+    const nafDec = naf3C.decode(naf3C.encode(qPair));
+    if (String(nafDec[0]) !== String(qPair[0]) || String(nafDec[1]) !== String(qPair[1])) {
+      failGate(3, "64-vector 4-quadrant NafRho bijection fault at [" + qPair[0] + ", " + qPair[1] + "]");
+    }
+    const r5Dec = r53C.decode(r53C.encode(qPair));
+    if (String(r5Dec[0]) !== String(qPair[0]) || String(r5Dec[1]) !== String(qPair[1])) {
+      failGate(3, "64-vector 4-quadrant 0xR5 bijection fault at [" + qPair[0] + ", " + qPair[1] + "]");
+    }
+    if (qv < 16) {
+      const pEnc = pipeR5Lz.encode(qPair);
+      const pDec = pipeR5Lz.decode(pEnc);
+      if (String(pDec[0]) !== String(qPair[0]) || String(pDec[1]) !== String(qPair[1])) {
+        failGate(3, "DQF.pipe(radix5_48 -> lz62) round-trip fault at [" + qPair[0] + ", " + qPair[1] + "]");
+      }
+    }
+  }
+
   const g3Ms = Date.now() - tG30;
   const tG40 = Date.now();
 
@@ -1044,6 +1183,57 @@ function runGate3And4HeadlessFuzz() {
   }
   if (uniqAutoForms < 3 || uniqDrumVars < 2 || uniqHrSummaries < 2) {
     failGate(4, "Macro-form anti-hardcoding check failed: forms=" + uniqAutoForms + ", drumPockets=" + uniqDrumVars + ", hrModes=" + uniqHrSummaries);
+  }
+
+  // CLASS-21 Check 1: Reversible Z[sqrt(2)] + L02 Rosetta Lyric-to-Seed Bridge (0 lossy % 29 / % 19 modulo drift)
+  const motVault = M.transduceTextToMotif(M.ROS_PASSAGES.vault);
+  const foldedSeeds = S.foldMotifTokensToSeeds(motVault.tokens, [7, 5], [-27, -17]);
+  assertPureIntegerTree(foldedSeeds, "orbital_song.foldMotifTokensToSeeds");
+  const unfoldedSeeds = S.unfoldMotifSeedReceipt(foldedSeeds);
+  if (unfoldedSeeds.baseRiff[0] !== 7 || unfoldedSeeds.baseRiff[1] !== 5 || unfoldedSeeds.baseProg[0] !== -27 || unfoldedSeeds.baseProg[1] !== -17) {
+    failGate(4, "foldMotifTokensToSeeds / unfoldMotifSeedReceipt failed lossless Z[sqrt(2)] round-trip");
+  }
+
+  // CLASS-21 Check 2: Bit-Exact 4:3 Subtractive Pre-Bus Stem Cache (0-LSB difference vs fresh full render across Lead, Chords, Drums & Bass tweaks)
+  const stemPlan = S.compileOrbitalSongPlan({
+    songIds: ["grunge_seattle_anthem"],
+    genreId: "grunge_seattle",
+    songForm: "quiet_loud",
+    genreCode29: gCode,
+    durationSec: 15,
+    bpmOverride: 240
+  });
+  const stemCache = S.createStemCache();
+  const baseStemOpts = { distCode: 7082, fxCode: 9013, leadMixPct: 100, keysMixPct: 100, drumMixPct: 100, bassMixPct: 100, tonicHz: 147, gainBps: 7800 };
+  const cCold = S.renderSongPlanWithStemCacheInt24(stemPlan, baseStemOpts, stemCache);
+  const refCold = S.renderSongPlanInt24(stemPlan, baseStemOpts);
+  if (cCold.cacheHit !== false || cCold.stemsRebuilt !== 4 || cCold.pcmL.length !== refCold.pcmL.length) {
+    failGate(4, "Stem cache cold boot metadata mismatch");
+  }
+  for (let si = 0; si < refCold.pcmL.length; si++) {
+    if (cCold.pcmL[si] !== refCold.pcmL[si] || cCold.pcmR[si] !== refCold.pcmR[si]) {
+      failGate(4, "Stem cache cold render 1-LSB mismatch at sample " + si);
+    }
+  }
+  const stemTweaks = [
+    { label: "lead_tone",   expectedRebuilt: 1, opts: { distCode: 7082, fxCode: 9013, leadMixPct: 125, leadArtic: "legato_slide", keysMixPct: 100, drumMixPct: 100, bassMixPct: 100, tonicHz: 147, gainBps: 7800 } },
+    { label: "chords_wall", expectedRebuilt: 1, opts: { distCode: 7082, fxCode: 9013, leadMixPct: 125, leadArtic: "legato_slide", keysMixPct: 84, powerWallMode: "wall_sustain", drumMixPct: 100, bassMixPct: 100, tonicHz: 147, gainBps: 7800 } },
+    { label: "bass_pocket", expectedRebuilt: 1, opts: { distCode: 7082, fxCode: 9013, leadMixPct: 125, leadArtic: "legato_slide", keysMixPct: 84, powerWallMode: "wall_sustain", drumMixPct: 100, bassMixPct: 118, tonicHz: 147, gainBps: 7800 } },
+    { label: "drums_snare", expectedRebuilt: 1, opts: { distCode: 7082, fxCode: 9013, leadMixPct: 125, leadArtic: "legato_slide", keysMixPct: 84, powerWallMode: "wall_sustain", drumMixPct: 112, snareStyle: 2, bassMixPct: 118, tonicHz: 147, gainBps: 7800 } },
+    { label: "master_only", expectedRebuilt: 0, opts: { distCode: 7082, fxCode: 9013, leadMixPct: 125, leadArtic: "legato_slide", keysMixPct: 84, powerWallMode: "wall_sustain", drumMixPct: 112, snareStyle: 2, bassMixPct: 118, tonicHz: 147, gainBps: 8400 } }
+  ];
+  for (let tw = 0; tw < stemTweaks.length; tw++) {
+    const tk = stemTweaks[tw];
+    const cWarm = S.renderSongPlanWithStemCacheInt24(stemPlan, tk.opts, stemCache);
+    const refWarm = S.renderSongPlanInt24(stemPlan, tk.opts);
+    if (!cWarm.cacheHit || cWarm.stemsRebuilt !== tk.expectedRebuilt) {
+      failGate(4, "Stem cache warm hit count mismatch on " + tk.label + ": hit=" + cWarm.cacheHit + ", rebuilt=" + cWarm.stemsRebuilt + " (expected " + tk.expectedRebuilt + ")");
+    }
+    for (let si = 0; si < refWarm.pcmL.length; si++) {
+      if (cWarm.pcmL[si] !== refWarm.pcmL[si] || cWarm.pcmR[si] !== refWarm.pcmR[si]) {
+        failGate(4, "Stem cache 4:3 subtractive diff 1-LSB mismatch on " + tk.label + " at sample " + si + " (" + cWarm.pcmL[si] + " vs " + refWarm.pcmL[si] + ")");
+      }
+    }
   }
   const g12 = G.encodeCartridge29({ scaleMask18: 36001, voicingMode: 1, ampProfile: 7, drumGroove: 6, flairLevel: 2 });
   const g7 = G.encodeCartridge29({ scaleMask18: 36001, voicingMode: 1, ampProfile: 6, drumGroove: 3, flairLevel: 2 });
