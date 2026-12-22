@@ -506,7 +506,7 @@ const CORE_ORDER_NO_ZINT = [
   "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js",
   "kinematic_lexicon.js", "bare_prose.js", "domain_skin.js",
   "csv_cartridge.js", "problem_solver.js", "agent_link.js",
-  "music_lattice.js", "ui_studio.js"
+  "music_arrangement.js", "music_lattice.js", "ui_studio.js"
 ];
 
 const CORE_ORDER_FULL = [
@@ -515,7 +515,7 @@ const CORE_ORDER_FULL = [
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
   "lz62_bundle.js", "kinematic_lexicon.js", "bare_prose.js",
   "domain_skin.js", "wire_ecc.js", "csv_cartridge.js",
-  "problem_solver.js", "agent_link.js", "music_lattice.js",
+  "problem_solver.js", "agent_link.js", "music_arrangement.js", "music_lattice.js",
   "prime_kernel.js", "ui_studio.js"
 ];
 
@@ -1155,6 +1155,38 @@ function runGate3And4HeadlessFuzz() {
     if (pSum !== pPlan.targetPulses || /[A-Za-z]/.test(pPlan.z12Packet)) {
       failGate(4, "PX1 producer preset " + pPre.id + " broke L01 pulse conservation or ZLQ-12 zero-letter rule");
     }
+  }
+
+  // Gate 4I: dqf.guitar_arranger (AX1) Let-Ring Verse Arpeggio .wav/.mid Parity & Fill Modes 4..7 Mastering Sweep
+  const Arr = DFull.bricks["dqf.guitar_arranger"].ops;
+  assertPureIntegerTree(Arr.decodeAx12(20609), "guitar_arranger.decodeAx12");
+  const arpPlan = S.compileOrbitalSongPlan({
+    songIds: ["grunge_seattle_anthem"],
+    genreCode29: gCode,
+    verseArpMode: 1,
+    phraseArc8Mode: 0,
+    fillEngineMode: -1,
+    durationSec: 15,
+    bpmOverride: 118
+  });
+  const midiArp = Midi.fromSongPlan(arpPlan, 147, { rigMode: "genre_native", verseArpMode: 1 });
+  const midiBlk = Midi.fromSongPlan(arpPlan, 147, { rigMode: "genre_native", verseArpMode: 7 });
+  assertPureIntegerTree(midiArp, "midi_ji.fromSongPlan(letRingArp)");
+  if (midiArp.notes.length <= midiBlk.notes.length) {
+    failGate(4, "Let-ring verse arpeggio did not expand .mid picked chord notes vs block pad (" + midiArp.notes.length + " <= " + midiBlk.notes.length + ")");
+  }
+  for (let fm = 4; fm <= 7; fm++) {
+    const fPlan = S.compileOrbitalSongPlan({
+      songIds: ["grunge_seattle_anthem"],
+      genreCode29: gCode,
+      verseArpMode: (fm === 5 ? 2 : 1),
+      phraseArc8Mode: 0,
+      fillEngineMode: fm,
+      durationSec: 15,
+      bpmOverride: 124
+    });
+    const fAudio = S.renderSongPlanInt24(fPlan, { tonicHz: 147, gainBps: 7800, pedalDrone: (fm === 5) });
+    assertStereoMasteringHealth(fAudio, 7800, "guitarArranger_fillMode(" + fm + ")");
   }
 
   const g4Ms = Date.now() - tG40;
