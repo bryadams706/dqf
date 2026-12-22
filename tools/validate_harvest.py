@@ -19,7 +19,7 @@ import re
 import sys
 from typing import Any, Dict, List
 
-ALLOWED_DOMAINS = {"MUSIC_GENRE_ERA", "KINEMATICS_SYSTEM", "RESEARCH_LINK"}
+ALLOWED_DOMAINS = {"MUSIC_GENRE_ERA", "MUSIC_STYLE_RIG", "KINEMATICS_SYSTEM", "RESEARCH_LINK"}
 FENCED_JSON_RE = re.compile(r"```(?:json)?\s*(\{[\s\S]*?\})\s*```")
 
 
@@ -87,6 +87,31 @@ def validate_packet_obj(pkt: Dict[str, Any]) -> List[str]:
                 for req_k in ("genreId", "displayName", "tempoBpm", "harmonicProfile", "instrumentationAndTone"):
                     if req_k not in ent:
                         errs.append(f"MUSIC_GENRE_ERA entries[{idx}] missing '{req_k}'")
+            elif dom == "MUSIC_STYLE_RIG":
+                for req_k in (
+                    "id",
+                    "sx1Code16",
+                    "sx1Hex",
+                    "genreId",
+                    "tonicHz",
+                    "bpm",
+                    "timeSig",
+                    "macroForm",
+                    "progSeed",
+                    "genre29",
+                    "dist13",
+                    "fx12",
+                    "cym12",
+                    "grav16",
+                    "prod12",
+                    "arr12",
+                    "base12",
+                    "pocketMask8",
+                ):
+                    if req_k not in ent:
+                        errs.append(f"MUSIC_STYLE_RIG entries[{idx}] missing '{req_k}'")
+                if "notes" in ent or "lyrics" in ent:
+                    errs.append(f"MUSIC_STYLE_RIG entries[{idx}] violates Exclusion Fence (melody/lyric retention forbidden)")
             elif dom == "KINEMATICS_SYSTEM":
                 for req_k in ("systemId", "discipline", "nounVerbChain", "z2Generators", "tick3Anchored"):
                     if req_k not in ent:

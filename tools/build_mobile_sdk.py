@@ -158,6 +158,7 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "require('./src/music_interest.js');"
         "require('./src/music_band_field.js');"
         "require('./src/music_lattice.js');"
+        "require('./src/music_style_harvester.js');"
         "require('./src/ui_page_layout.js');"
         "const B = globalThis.DQF.bricks;"
         "const Arr = B['dqf.guitar_arranger'].ops;"
@@ -735,7 +736,7 @@ def build_and_sync_mobile_sdk(
             "DQF Music Lab 3.7 (app.music_lab + src/music_arrangement.js + src/music_lattice.js)",
             "web_vault/templates/music_lab.template.html",
             "apps/music_lab",
-            ["src/music_arrangement.js", "src/music_generators.js", "src/music_interest.js", "src/music_lattice.js"],
+            ["src/music_arrangement.js", "src/music_generators.js", "src/music_interest.js", "src/music_band_field.js", "src/music_lattice.js", "src/music_style_harvester.js"],
         ),
         (
             "06_Source_UI_Playground.txt",

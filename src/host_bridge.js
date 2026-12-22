@@ -324,12 +324,24 @@
           return true;
         }
 
+        function readInputBytes(fileObj, cb) {
+          if (!fileObj || typeof FileReader === "undefined") return false;
+          var rdr = new FileReader();
+          rdr.onload = function () {
+            var u8 = rdr.result ? new Uint8Array(rdr.result) : new Uint8Array(0);
+            if (typeof cb === "function") cb(u8, fileObj.name || "file.mid");
+          };
+          rdr.readAsArrayBuffer(fileObj);
+          return true;
+        }
+
         return {
           encode: encodeFile,
           decode: decodeFile,
           ops: {
             download: triggerDownload,
-            readInputFile: readInputFile
+            readInputFile: readInputFile,
+            readInputBytes: readInputBytes
           },
           verify: function () {
             var env = encodeFile({ filename: "test.csv", mime: "text/csv", content: "A,B\n17,12" });
