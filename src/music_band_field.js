@@ -81,7 +81,7 @@
       doc: {
         summary: "Unified Z[sqrt(2)] Song Tension Orbit (L_rad) & L01 4-Tap Band Counterpoint Field ([5858, 2426, 1005, 711] bps): couples Drums/SVT, Guitar 1 Left, Galois-Conjugate Guitar 2 Right, Chorus Crash-Riding, 3-Stage Band Outro, and Chord-Consonance Phaser Gating.",
         in: "Z[sqrt(2)] seed coordinate [a, b] or compiled song phrase list + chord stages",
-        out: "Coupled per-bar L_rad orbital field, Guitar 2 Right counterpoint events, unison outro stabs, and 64-sample phaser consonance gate map",
+        out: "Coupled per-bar L_rad orbital field, Guitar 2 Right counterpoint events, unison outro stabs, and 64-frame phaser consonance gate map",
         specRef: "PROC-02",
         guards: [
           "Conserve exact L01 4-tap band unity budget: 5858 + 2426 + 1005 + 711 === 10000 bps.",
@@ -400,7 +400,7 @@
           return evs;
         }
 
-        // Builds a 64-sample-block consonance & sparsity gate map (Uint8Array: 1 = open phaser, 0 = ramp phaser wet to 0)
+        // Builds a 64-frame-block consonance & sparsity gate map (Uint8Array: 1 = open phaser, 0 = ramp phaser wet to 0)
         function buildPhaserConsonanceGateMap(totalSamplesIn, noteSpansIn, chordSpansIn, orbitBarsIn, phrasesIn, pulseSamplesIn) {
           var tot = Math.max(1, Math.trunc(totalSamplesIn || 1));
           var nBlocks = Math.max(1, Math.trunc((tot + 63) / 64));

@@ -729,7 +729,7 @@
             var asym = bpState + 84;
             var satQ10 = Math.trunc((asym * 1680) / (920 + Math.abs(asym))) - 72;
 
-            // Click-free 64-sample onset ramp and 128-sample choke cutoff
+            // Click-free 64-frame onset ramp and 128-frame choke cutoff
             var atk10 = i < 64 ? Math.trunc((i * 1024) / 64) : 1024;
             var tail10 = (totalSamples - 1 - i) < 128 ? Math.trunc(((totalSamples - 1 - i) * 1024) / 128) : 1024;
             var env10 = (atk10 * tail10) >> 10;
