@@ -153,8 +153,10 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "require('./src/prng_weyl.js');"
         "require('./src/l02_tape.js');"
         "require('./src/pll_stencil.js');"
+        "require('./src/music_arrangement.js');"
         "require('./src/music_lattice.js');"
         "const B = globalThis.DQF.bricks;"
+        "const Arr = B['dqf.guitar_arranger'].ops;"
         "const M = B['dqf.music_lattice'].ops;"
         "const G = B['dqf.genre_cartridge'].ops;"
         "const P = B['dqf.chord_progression'].ops;"
@@ -182,8 +184,9 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "const cy1 = Cym.CYMBAL_PRESETS_6.map((p) => ({ id: p.id, hex: Cym.packPatchHex(p) }));"
         "const gx1 = Grav.GRAVITY_PRESETS_8.map((p) => ({ id: p.id, hex: Grav.packPatchHex(p.spec) }));"
         "const px1 = Prod.PRODUCER_PRESETS_6.map((p) => ({ id: p.id, hex: Prod.packPatchHex(p.spec) }));"
+        "const ax1 = Object.values(Arr.ARRANGER_PRESETS_6).map((p) => ({ id: p.id, hex: Arr.packPatchHex(p) }));"
         "const forms = Song.SONG_FORMS_8.map((f) => ({ id: f.id, label: f.label }));"
-        "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, forms }));"
+        "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, ax1, forms }));"
     )
     proc = subprocess.run(
         ["node", "-e", js_code],
@@ -268,7 +271,7 @@ def build_music_lab_digest_md(cheat: Dict[str, Any]) -> str:
     lines.extend(
         [
             "",
-            "## 6. Pre-Verified `Chiral16` Self-Healing Cartridge Hex Codes (`DX1 / FX1 / CY1 / GX1 / PX1`) & 8 Whole-Bar Song Forms (`SDK-02`)",
+            "## 6. Pre-Verified `Chiral16` Self-Healing Cartridge Hex Codes (`DX1 / FX1 / CY1 / GX1 / PX1 / AX1`) & 8 Whole-Bar Song Forms (`SDK-02`)",
             "",
             "- **`SONG_FORMS_8` IDs:** " + (", ".join(f"`{f['id']}`" for f in cheat.get("forms", [])) or "—"),
             "- **`DX1` Distortion Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("dx1", [])) or "—"),
@@ -276,6 +279,7 @@ def build_music_lab_digest_md(cheat: Dict[str, Any]) -> str:
             "- **`CY1` B20 Cymbal Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("cy1", [])) or "—"),
             "- **`GX1` Dual-Well Gravity Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("gx1", [])) or "—"),
             "- **`PX1` Staged 3-Pass Producer Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("px1", [])) or "—"),
+            "- **`AX1` Let-Ring Arranger & 8-Fill Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("ax1", [])) or "—"),
             "",
         ]
     )
@@ -722,10 +726,10 @@ def build_and_sync_mobile_sdk(
         ),
         (
             "05_Source_Music_Lab_2_3.txt",
-            "DQF Music Lab 2.5 (app.music_lab + src/music_lattice.js)",
+            "DQF Music Lab 3.7 (app.music_lab + src/music_arrangement.js + src/music_lattice.js)",
             "web_vault/templates/music_lab.template.html",
             "apps/music_lab",
-            ["src/music_lattice.js"],
+            ["src/music_arrangement.js", "src/music_lattice.js"],
         ),
         (
             "06_Source_UI_Playground.txt",

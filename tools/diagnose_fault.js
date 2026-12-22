@@ -45,6 +45,7 @@ const KERNEL_LOAD_ORDER = [
   "csv_cartridge.js",
   "problem_solver.js",
   "agent_link.js",
+  "music_arrangement.js",
   "music_lattice.js",
   "prime_kernel.js",
   "ui_studio.js"

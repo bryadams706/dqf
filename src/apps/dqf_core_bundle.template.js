@@ -24,6 +24,7 @@
 /* @dqf-import src/csv_cartridge.js */
 /* @dqf-import src/problem_solver.js */
 /* @dqf-import src/agent_link.js */
+/* @dqf-import src/music_arrangement.js */
 /* @dqf-import src/music_lattice.js */
 /* @dqf-import src/prime_kernel.js */
 /* @dqf-import src/ui_studio.js */

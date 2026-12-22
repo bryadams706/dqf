@@ -50,6 +50,7 @@ SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
     "csv_cartridge.js": ("csv_cartridge", "wire_ecc"),
     "problem_solver.js": ("problem_solver", "domain_skin", "wire_ecc"),
     "agent_link.js": ("agent_turn", "agent_0xdb", "wire_ecc"),
+    "music_arrangement.js": ("guitar_arranger", "orbital_song", "midi_ji"),
     "music_lattice.js": ("dsp_filter", "distortion_cartridge", "fx_rack", "cymbal_cartridge", "music_lattice", "gravity_cartridge", "genre_cartridge", "chord_progression", "song_producer", "orbital_song", "midi_ji", "riff_album"),
     "prime_kernel.js": ("prime",),
     "ui_studio.js": ("feedback_seal", "ui_q64_trig", "domain_skin"),
