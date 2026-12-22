@@ -131,7 +131,21 @@
         }
       } else {
         var a53 = Math.abs(Math.trunc(aIn)), b53 = Math.abs(Math.trunc(bIn));
-        if (a53 > 0 && a53 <= 13421772) {
+        if (a53 > 1286742750677284 || b53 > 2251799813685247 || (b53 + 4 * a53) > 9007199254740991) {
+          throw new RangeError("53-bit evaluateL12Band ceiling exceeded — attach zint.uleb128 brick.");
+        }
+        if (a53 > 0 && z2Ops && typeof z2Ops.cmpZ2 === "function") {
+          if (z2Ops.cmpZ2(0, 4 * b53, 3 * a53, 0) > 0 && z2Ops.cmpZ2(0, 4 * b53, 5 * a53, 0) < 0) {
+            band = 0;
+          } else {
+            var lowOk53 = (b53 >= 4 * a53) || (z2Ops.cmpZ2(5 * a53, 0, 0, 4 * a53 - b53) > 0);
+            if (lowOk53 && z2Ops.cmpZ2(0, b53 + 4 * a53, 7 * a53, 0) < 0) {
+              band = 1;
+            } else if (b53 < a53 && z2Ops.cmpZ2(b53 + a53, 0, 0, a53) > 0) {
+              band = 2;
+            }
+          }
+        } else if (a53 > 0 && a53 <= 13421772) {
           var b2_32n = 32 * b53 * b53;
           if (b2_32n > 9 * a53 * a53 && b2_32n < 25 * a53 * a53) band = 0;
           else if ((b53 >= 4 * a53 || 25 * a53 * a53 > 2 * (4 * a53 - b53) * (4 * a53 - b53)) && 2 * (b53 + 4 * a53) * (b53 + 4 * a53) < 49 * a53 * a53) band = 1;
@@ -236,6 +250,11 @@
             }
             var fir8 = dqf8TickDcZ2([20, 20, 20, 20, 20, 20, 20, 20]);
             if (Math.abs(fir8[0]) >= 8388607 || Math.abs(fir8[1]) >= 8388607) return false;
+            // Verify high-magnitude 53-bit L12 null-cone band classification above 13,421,772 across Bands 0, 1, and 2 (instead of collapsing to Band 3 Breaker)
+            var hiB0 = evaluateL12Band(20000000, 14000000);
+            var hiB1 = evaluateL12Band(20000000, 10000000);
+            var hiB2 = evaluateL12Band(20000000, 8800000);
+            if (!hiB0 || hiB0.band !== 0 || !hiB1 || hiB1.band !== 1 || !hiB2 || hiB2.band !== 2) return false;
             return satAtLeastPreload(415, 1000) && !satAtLeastPreload(414, 1000);
           }
         };

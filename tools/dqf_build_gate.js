@@ -1812,6 +1812,34 @@ function runGate3And4HeadlessFuzz() {
     failGate(4, "Band outro engine collapsed below 4 distinct outroArchetype endings (" + uniqGateOutros + ")");
   }
 
+  // Gate 4P: Detached-ZInt 53-Bit L12 cmpZ2 Band Check, DadaGP Token Peeler, 64-Op Wire Sync & 4-Bit Solver Observability Mask
+  const isoS20Src = DFull.buildMinimalWorkerSource(["dqf.s20_damper"]);
+  const isoS20Root = Object.create(null);
+  isoS20Root.globalThis = isoS20Root;
+  isoS20Root.self = isoS20Root;
+  isoS20Root.Int32Array = Int32Array;
+  isoS20Root.Uint8Array = Uint8Array;
+  const isoS20Fn = new Function("globalThis", "self", "window", "document", isoS20Src);
+  isoS20Fn(isoS20Root, isoS20Root, undefined, undefined);
+  const isoL12B0 = isoS20Root.DQF.bricks["dqf.s20_damper"].ops.evaluateL12Band(20000000, 14000000);
+  const isoL12B1 = isoS20Root.DQF.bricks["dqf.s20_damper"].ops.evaluateL12Band(20000000, 10000000);
+  const isoL12B2 = isoS20Root.DQF.bricks["dqf.s20_damper"].ops.evaluateL12Band(20000000, 8800000);
+  const zintL12B1 = DFull.bricks["dqf.s20_damper"].ops.evaluateL12Band(20000000, 10000000);
+  if (!isoL12B0 || isoL12B0.band !== 0 || !isoL12B1 || isoL12B1.band !== 1 || !isoL12B2 || isoL12B2.band !== 2 || isoL12B1.band !== zintL12B1.band) {
+    failGate(4, "Detached-ZInt evaluateL12Band above 13,421,772 mismatched ZInt ground truth");
+  }
+  const StyleOps = DFull.bricks["dqf.style_harvester"].ops;
+  const gpRig = StyleOps.peelDadaGpTokens("artist:FencedName tempo:126 new_measure distorted0:note:s5:f0 nfx:palm_mute wait:480 clean0:note:s6:f0 wait:480 clean0:note:s4:f2 wait:480 clean0:note:s2:f3 wait:480");
+  if (!gpRig || gpRig.bpm !== 126 || gpRig.peelTelemetry.ascPickSteps < 2 || JSON.stringify(gpRig).indexOf("FencedName") >= 0) {
+    failGate(4, "peelDadaGpTokens failed CLASS-15 ascending string inversion or Exclusion Fence check");
+  }
+  const SolverOps = DFull.bricks["dqf.problem_solver"].ops;
+  const slvObs = SolverOps.solve("Checkout latency spikes hard during noon traffic bursts.", { skin: "cs" });
+  const slvRat = SolverOps.solve(SolverOps.pinsFromRatios({ demand: 400, capacity: 220, lockShareBps: 7000, exhaustCap: 80, bidirectional: 1 }), { skin: "ece" });
+  if (!slvObs.observabilityProbe || slvObs.pinObservedMask === 15 || slvRat.pinObservedMask !== 15) {
+    failGate(4, "dqf.problem_solver 4-bit pinObservedMask / pinsFromRatios validation failed");
+  }
+
   const g4Ms = Date.now() - tG40;
   return { brickCount: brickIds.length, verifiedBrickDigests: verifiedBrickDigests, g3Ms: g3Ms, g4Ms: g4Ms };
 }

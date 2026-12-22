@@ -6661,7 +6661,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_vec_expr: install_vec_expr };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/pll_stencil.js (8533 B) */
+/* @dqf-brick src/pll_stencil.js (9379 B) */
 (function initDqfPllStencilModule(root) {
 "use strict";
 function install_pll_stencil(DQF) {
@@ -6769,7 +6769,21 @@ else if (bAbs.add(D).sqr().gt(a2.shl(1)) && bAbs.lt(D)) band = 2;
 }
 } else {
 var a53 = Math.abs(Math.trunc(aIn)), b53 = Math.abs(Math.trunc(bIn));
-if (a53 > 0 && a53 <= 13421772) {
+if (a53 > 1286742750677284 || b53 > 2251799813685247 || (b53 + 4 * a53) > 9007199254740991) {
+throw new RangeError("53-bit evaluateL12Band ceiling exceeded — attach zint.uleb128 brick.");
+}
+if (a53 > 0 && z2Ops && typeof z2Ops.cmpZ2 === "function") {
+if (z2Ops.cmpZ2(0, 4 * b53, 3 * a53, 0) > 0 && z2Ops.cmpZ2(0, 4 * b53, 5 * a53, 0) < 0) {
+band = 0;
+} else {
+var lowOk53 = (b53 >= 4 * a53) || (z2Ops.cmpZ2(5 * a53, 0, 0, 4 * a53 - b53) > 0);
+if (lowOk53 && z2Ops.cmpZ2(0, b53 + 4 * a53, 7 * a53, 0) < 0) {
+band = 1;
+} else if (b53 < a53 && z2Ops.cmpZ2(b53 + a53, 0, 0, a53) > 0) {
+band = 2;
+}
+}
+} else if (a53 > 0 && a53 <= 13421772) {
 var b2_32n = 32 * b53 * b53;
 if (b2_32n > 9 * a53 * a53 && b2_32n < 25 * a53 * a53) band = 0;
 else if ((b53 >= 4 * a53 || 25 * a53 * a53 > 2 * (4 * a53 - b53) * (4 * a53 - b53)) && 2 * (b53 + 4 * a53) * (b53 + 4 * a53) < 49 * a53 * a53) band = 1;
@@ -6866,6 +6880,10 @@ if (WC_COMP[st.wcComp] !== st.subtype) return false;
 }
 var fir8 = dqf8TickDcZ2([20, 20, 20, 20, 20, 20, 20, 20]);
 if (Math.abs(fir8[0]) >= 8388607 || Math.abs(fir8[1]) >= 8388607) return false;
+var hiB0 = evaluateL12Band(20000000, 14000000);
+var hiB1 = evaluateL12Band(20000000, 10000000);
+var hiB2 = evaluateL12Band(20000000, 8800000);
+if (!hiB0 || hiB0.band !== 0 || !hiB1 || hiB1.band !== 1 || !hiB2 || hiB2.band !== 2) return false;
 return satAtLeastPreload(415, 1000) && !satAtLeastPreload(414, 1000);
 }
 };
@@ -8386,7 +8404,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_kinematic_lexicon: install_kinematic_lexicon };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/bare_prose.js (132318 B) */
+/* @dqf-brick src/bare_prose.js (132462 B) */
 (function initDqfBareProseModule(root) {
 "use strict";
 function install_bare_prose(DQF) {
@@ -10365,13 +10383,13 @@ bypass: ["reroute auxiliary power around the fused relay", "arc the shuttle wide
 nudge: ["fire a precision RCS thruster pulse at apoapsis", "trip the manual airlock release lever"],
 pivot: ["bank the vessel onto an orthogonal orbital inclination", "divert plasma flow into the secondary cooling loop"],
 place: ["seat the nav data core squarely into the console", "secure the cryo canister inside the shielded hold"],
-uncover: ["unseal the emergency escape pod hatch", "bring dormant backupusters online from cold sleep"],
+uncover: ["unseal the emergency escape pod hatch", "bring dormant backup thrusters online from cold sleep"],
 yield: ["throttle main drive output down before coil quench", "feather shield harmonics to shed resonance"],
 vent: ["vent superheated plasma cleanly through the radiator fins", "purge excess baffle pressure into vacuum"],
 settle: ["bring attitude gyros back to zero-spin trim", "stabilize cabin pressure at nominal cruise idle"],
 align: ["synchronize warp phase coils into harmonic lock", "dock both hulls in zero-drift orbital station-keeping"],
 decouple: ["blow explosive umbilicals to jettison the damaged stage", "sever the tractor tether before reactor breach"],
-shield: ["extend an umbrella deflector bubble over the Damaged transport", "interpose armored plating against solar flare radiation"]
+shield: ["extend an umbrella deflector bubble over the damaged transport", "interpose armored plating against solar flare radiation"]
 },
 tails: {
 T0: ["returning reactor conduits and cabin trim to nominal cruise idle.", "letting thruster vibration subside into quiet orbital station-keeping."],
@@ -10405,7 +10423,7 @@ verbs: {
 anchor: ["plant the banner staff firm upon ancestral stone", "bind the sanctuary ward to the deep bedrock"],
 retain: ["guard the ancient chronicle unbroken in memory", "keep the heirloom ember alive beneath cloak"],
 brace: ["hold the shield-wall steady under battering assault", "stand fast against the rising tempest"],
-press: ["advance boldy up the contested causeway", "drive forward against fierce shadow resistance"],
+press: ["advance boldly up the contested causeway", "drive forward against fierce shadow resistance"],
 block: ["drop the iron portcullis before the charging host", "raise a warding circle to bar foul entry"],
 clamp: ["draw the encirclement tight around the pass", "close iron bars around the trapped quarry"],
 slip: ["move cloaked through mist beneath the watchtower gaze", "thread a secret stair behind the tapestry"],
@@ -10432,7 +10450,7 @@ T3_DRIFT: ["wandering onto distant roads as turning seasons pass while the old s
 modern_adventure: {
 vessels: {
 A: ["Inside a soundproofed safe-house briefing room", "the shuttered interior floor", "within the secured safehouse"],
-B: ["Across a guarded border checkpoint", "the Floodlit inspection lane", "past the cleared security cordon"],
+B: ["Across a guarded border checkpoint", "the floodlit inspection lane", "past the cleared security cordon"],
 C: ["Inside a shrinking extraction window", "the cordoned alley pocket", "at the rooftop stairwell exit"],
 D: ["Along an exposed coastal highway corridor", "the cross-country rail line", "at the harbour rendezvous pier"]
 },
@@ -10447,7 +10465,7 @@ terms: {
 flow: "approaching convoy traffic", guard: "an outer perimeter check", checker: "a forward lookout",
 load: "closing pursuit heat", peak: "the main extraction corridor bottlenecks",
 bypass: "a service-alley detour", carrier: "the field vehicle",
-idle: "A routine radio check clears an quiet sector with zero tail activity and returns to standby watch."
+idle: "A routine radio check clears a quiet sector with zero tail activity and returns to standby watch."
 },
 verbs: {
 anchor: ["establish a clean staging foothold off the grid", "lock down a secure rendezvous perch"],
@@ -10739,6 +10757,7 @@ var pCompact = coop.formatInProfile(pid);
 var pArc = openArc.formatInProfile(pid);
 if (!pCompact || pCompact.length < 40 || seenProse[pCompact]) return false;
 if (hasCrossSentenceFourgramEcho(pCompact) || hasCrossSentenceFourgramEcho(pArc)) return false;
+if (/\b(?:Damaged|Floodlit|backupusters|boldy)\b/.test(pCompact) || /\b(?:Damaged|Floodlit|backupusters|boldy)\b/.test(pArc)) return false;
 seenProse[pCompact] = 1;
 }
 return syn.tier === 2 && syn.prose.length > 40;
@@ -11390,7 +11409,7 @@ module.exports = { install_bare_prose: install_bare_prose };
     module.exports = { install_domain_skin: install_domain_skin };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/wire_ecc.js (93718 B) */
+/* @dqf-brick src/wire_ecc.js (95194 B) */
 (function initDqfWireEccModule(root) {
 "use strict";
 function install_wire_ecc(DQF) {
@@ -12306,7 +12325,7 @@ subComma = /,[\x22\x27\u201D\u2019)]*$/.test(nextOrig);
 }
 visualTokens.push({ raw: lvRaw, role: "verb", tag: lvMeta.kin.toUpperCase() + " (" + lvName + ") [" + lvMeta.sym + "]" });
 verbs.push({ src: lvSrc, kin: lvMeta.kin, role: lvName, subRole: lexHit.subRole, motionId: lexHit.motionId, sym: lvMeta.sym, gen: "(" + lvMeta.gen[0] + "," + lvMeta.gen[1] + ")" });
-seq.push({ op: lvOp, subRole: lexHit.subRole, kind: "verb", kin: lvMeta.kin, label: lvName, src: lvSrc, sym: lvMeta.sym, prep: activePrep, conj: activeConj, commaAfter: subComma });
+seq.push({ op: lvOp, subRole: lexHit.subRole, kind: "verb", kin: lvMeta.kin, label: lvName, src: lvSrc, sym: lvMeta.sym, prep: activePrep, conj: activeConj, commaAfter: subComma, verbIdx: verbs.length - 1, wordIdx: i });
 lastVerbOp = lvOp; clauseHasVerb = true; inDetNP = false; afterConj = false; activePrep = ""; activeConj = ""; prevLw = lw; prevWasPoss = false; atClauseStart = false;
 if (endsQ && keepSpeech) seq.push({ op: 14, subRole: 5, kind: "verb", kin: "damper", label: "query_latch", sym: "?", queryTail: true });
 if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; lastVerbOp = 0; clauseHasVerb = false; subjectSeen = false; atClauseStart = true; }
@@ -12320,7 +12339,7 @@ kernCnt++; pendingMod = [];
 var vOp = vHit[0], vName = vHit[1], vMeta = ROS_PRIMITIVES[vOp];
 visualTokens.push({ raw: orig, role: "verb", tag: vMeta.kin.toUpperCase() + " (" + vName + ") [" + vMeta.sym + "]" });
 verbs.push({ src: stripped, kin: vMeta.kin, role: vName, subRole: 0, sym: vMeta.sym, gen: "(" + vMeta.gen[0] + "," + vMeta.gen[1] + ")" });
-seq.push({ op: vOp, subRole: 0, kind: "verb", kin: vMeta.kin, label: vName, src: stripped, sym: vMeta.sym, prep: activePrep, conj: activeConj, commaAfter: subComma });
+seq.push({ op: vOp, subRole: 0, kind: "verb", kin: vMeta.kin, label: vName, src: stripped, sym: vMeta.sym, prep: activePrep, conj: activeConj, commaAfter: subComma, verbIdx: verbs.length - 1, wordIdx: i });
 lastVerbOp = vOp; clauseHasVerb = true; inDetNP = false; afterConj = false; activePrep = ""; activeConj = ""; prevLw = lw; prevWasPoss = false; atClauseStart = false;
 if (endsQ && keepSpeech) seq.push({ op: 14, subRole: 5, kind: "verb", kin: "damper", label: "query_latch", sym: "?", queryTail: true });
 if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; lastVerbOp = 0; clauseHasVerb = false; subjectSeen = false; atClauseStart = true; }
@@ -12403,7 +12422,9 @@ sym: nMeta.sym,
 prep: activePrep,
 conj: activeConj,
 poss: isPoss,
-commaAfter: subComma
+commaAfter: subComma,
+nounIdx: nouns.length - 1,
+wordIdx: i
 });
 pendingMod = [];
 activePrep = "";
@@ -12420,7 +12441,25 @@ if (inCondSubClause) { inCondSubClause = false; clauseHasVerb = false; subjectSe
 }
 }
 while (seq.length > 0 && seq[seq.length - 1].op === 0) seq.pop();
+var totalSeqLen = seq.length;
 var capped = seq.slice(0, 64);
+var truncatedOps = Math.max(0, totalSeqLen - capped.length);
+var cappedNouns = nouns;
+var cappedVerbs = verbs;
+var cappedRawText = clean;
+var cappedWordCount = rawWords.length;
+if (truncatedOps > 0) {
+var maxNounIdx = -1, maxVerbIdx = -1, maxWordIdx = 0;
+for (var cs = 0; cs < capped.length; cs++) {
+if (typeof capped[cs].nounIdx === "number" && capped[cs].nounIdx > maxNounIdx) maxNounIdx = capped[cs].nounIdx;
+if (typeof capped[cs].verbIdx === "number" && capped[cs].verbIdx > maxVerbIdx) maxVerbIdx = capped[cs].verbIdx;
+if (typeof capped[cs].wordIdx === "number" && capped[cs].wordIdx > maxWordIdx) maxWordIdx = capped[cs].wordIdx;
+}
+cappedNouns = maxNounIdx >= 0 ? nouns.slice(0, maxNounIdx + 1) : [];
+cappedVerbs = maxVerbIdx >= 0 ? verbs.slice(0, maxVerbIdx + 1) : [];
+cappedWordCount = Math.min(rawWords.length, maxWordIdx + 1);
+cappedRawText = rawWords.slice(0, cappedWordCount).join(" ");
+}
 var partBps = computePartitionBps(skinCnt, connCnt, modCnt, kernCnt);
 var speechLabel = isQuestion
 ? (hasCollab ? "Collab Query (?)" : "Direct Query (?)")
@@ -12486,10 +12525,10 @@ var mappedText = mappedSents.length ? mappedSents.join(" ") : "No kinematic toke
 var bpOps = getBareProseOps();
 var bpInfo = (bpOps && typeof bpOps.synthesizeFromRosetta === "function")
 ? bpOps.synthesizeFromRosetta({
-rawText: clean,
-wordCount: rawWords.length,
-nouns: nouns,
-verbs: verbs
+rawText: cappedRawText,
+wordCount: cappedWordCount,
+nouns: cappedNouns,
+verbs: cappedVerbs
 })
 : {
 prose: kinematicText,
@@ -12585,8 +12624,11 @@ payloadByteLen: payloadU8 ? payloadU8.length : 0,
 lzInfo: lzInfo,
 partBps: partBps,
 visualTokens: visualTokens,
-nouns: nouns,
-verbs: verbs,
+nouns: cappedNouns,
+verbs: cappedVerbs,
+totalSeqLen: totalSeqLen,
+cappedSeqLen: capped.length,
+truncatedOps: truncatedOps,
 seqCodes: seqCodes,
 seqSubs: seqSubs,
 formatInSkin: function (skinId) {
@@ -13082,7 +13124,13 @@ if (unpBare.isBareProse !== true || unpBare.exactText !== encBare.bareProseText)
 var badBare = Uint8Array.from(wbBare);
 badBare[Math.min(6, badBare.length - 1)] ^= 0x10;
 var healedBare = healWireBytes(badBare);
-return !healedBare.alreadyValid && healedBare.decoded.exactText === encBare.bareProseText;
+if (healedBare.alreadyValid || healedBare.decoded.exactText !== encBare.bareProseText) return false;
+var longParts = [];
+for (var lp = 0; lp < 10; lp++) longParts.push(sample);
+var encLong = encodeTextToRosetta(longParts.join(" "), "bare_prose");
+if (encLong.cappedSeqLen !== 64 || encLong.truncatedOps <= 0) return false;
+if (encLong.nouns.length + encLong.verbs.length > 64) return false;
+return true;
 }
 };
 radix5Brick.ops = {
@@ -13842,7 +13890,7 @@ module.exports = { install_wire_ecc: install_wire_ecc };
     module.exports = { install_csv_cartridge: install_csv_cartridge };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/problem_solver.js (20767 B) */
+/* @dqf-brick src/problem_solver.js (26968 B) */
 /* ============================================================================
  * @dqf/problem-solver (src/problem_solver.js) — Brick 5D
  * Quadrature Problem-Solving & Dual-Thread Inversion SISO Engine:
@@ -14026,11 +14074,24 @@ module.exports = { install_wire_ecc: install_wire_ecc };
       var contrastCues = (low.match(/\b(while|whereas|but|versus|vs|against|without|neither|nor|cannot|blocked|blocking|deadlock|contention|jammed|standoff|lock-in|sole-source|exclusive|all-or-nothing)\b/g) || []).length;
       var urgencyCues = (low.match(/\b(ceiling|limit|deadline|urgent|peak|exceeds|saturates|overheating|starving|stalling|redlining)\b/g) || []).length;
 
-      var driveVal = clampInt(8 + driveHits * 4 + urgencyCues * 3, 4, 60);
-      var barrierVal = clampInt(8 + barrierHits * 4 + urgencyCues * 4, 4, 60);
-      var couplingVal = clampInt(4 + couplingHits * 5 + contrastCues * 6, 0, 62);
-      var groundVal = clampInt(6 + groundHits * 3, 2, 56);
+      // Diminishing word-count saturation prevents verbose prose from inflating pin units above terse critical outages
+      var dEff = driveHits <= 6 ? driveHits * 2 : (12 + (driveHits - 6));
+      var bEff = barrierHits <= 6 ? barrierHits * 2 : (12 + (barrierHits - 6));
+      var cEff = couplingHits <= 6 ? couplingHits * 2 : (12 + (couplingHits - 6));
+      var gEff = groundHits <= 6 ? groundHits * 2 : (12 + (groundHits - 6));
+
+      var driveVal = clampInt(8 + dEff * 2 + urgencyCues * 3, 4, 60);
+      var barrierVal = clampInt(8 + bEff * 2 + urgencyCues * 4, 4, 60);
+      var couplingVal = clampInt(4 + Math.trunc((cEff * 5) / 2) + contrastCues * 6, 0, 62);
+      var groundVal = clampInt(6 + Math.trunc((gEff * 3) / 2), 2, 56);
       var clash180 = (contrastCues >= 1 && (couplingHits >= 1 || barrierHits >= 1)) || (driveVal >= 20 && couplingVal >= 22) ? 1 : 0;
+
+      // 4-Bit Observability Mask: bit0=Drive, bit1=Barrier, bit2=Coupling, bit3=Return/Ground
+      var pinObservedMask =
+        ((driveHits > 0 || urgencyCues > 0) ? 1 : 0) |
+        ((barrierHits > 0 || urgencyCues > 0) ? 2 : 0) |
+        ((couplingHits > 0 || contrastCues > 0) ? 4 : 0) |
+        ((groundHits > 0) ? 8 : 0);
 
       return {
         pins: {
@@ -14040,6 +14101,7 @@ module.exports = { install_wire_ecc: install_wire_ecc };
           ground: groundVal,
           clash180: clash180
         },
+        pinObservedMask: pinObservedMask,
         terms: {
           drive: driveWords,
           barrier: barrierWords,
@@ -14047,6 +14109,77 @@ module.exports = { install_wire_ecc: install_wire_ecc };
           ground: groundWords
         },
         transduced: tx
+      };
+    }
+
+    // Direct Measured-Ratio 4-Pin Mapper (0 prose word-count heuristics; maps integer telemetry ratios straight to 1..64 pins)
+    // Expects integer fields: { demand, capacity, lockShareBps (0..10000), exhaustCap, bidirectional (0|1) }
+    function pinsFromMeasuredRatios(specIn) {
+      var s = specIn || {};
+      var demand = Math.max(1, toPlainInt(s.demand !== undefined ? s.demand : 100));
+      var capacity = Math.max(1, toPlainInt(s.capacity !== undefined ? s.capacity : 100));
+      var lockBps = clampInt(s.lockShareBps !== undefined ? s.lockShareBps : 0, 0, 10000);
+      var exhaustCap = Math.max(0, toPlainInt(s.exhaustCap !== undefined ? s.exhaustCap : Math.trunc(capacity / 2)));
+      var maxRef = Math.max(demand, capacity, exhaustCap, 1);
+      var drivePin = clampInt(Math.trunc((demand * 52 + maxRef - 1) / maxRef), 1, 64);
+      var barrierPin = clampInt(Math.trunc((capacity * 48 + maxRef - 1) / maxRef), 1, 64);
+      var couplingPin = clampInt(Math.trunc((lockBps * 63 + 5000) / 10000), 0, 63);
+      var groundPin = clampInt(Math.max(1, Math.trunc((exhaustCap * 52 + maxRef - 1) / maxRef)), 1, 64);
+      var clashBit = (s.bidirectional || (demand > capacity && couplingPin >= 24)) ? 1 : 0;
+      return {
+        pins: {
+          drive: drivePin,
+          barrier: barrierPin,
+          coupling: couplingPin,
+          ground: groundPin,
+          clash180: clashBit
+        },
+        pinObservedMask: 15,
+        terms: {
+          drive: ["measured:" + demand],
+          barrier: ["rating:" + capacity],
+          coupling: ["lock:" + lockBps + "bps"],
+          ground: ["relief:" + exhaustCap]
+        }
+      };
+    }
+
+    function buildObservabilityProbe(maskIn, pins, skinId) {
+      var mask = clampInt(maskIn === undefined ? 15 : maskIn, 0, 15);
+      var PIN_LABELS_4 = ["Drive", "Barrier", "Coupling", "Return"];
+      var observedPins = [];
+      var unobservedPins = [];
+      for (var bit = 0; bit < 4; bit++) {
+        if ((mask & (1 << bit)) !== 0) observedPins.push(PIN_LABELS_4[bit]);
+        else unobservedPins.push(PIN_LABELS_4[bit]);
+      }
+      var tWall = skinNoun(9, 0, skinId, "serial barrier");
+      var tLock = skinNoun(8, 0, skinId, "shared lock");
+      var tSink = skinNoun(10, 0, skinId, "exhaust sink");
+      var tDrive = skinNoun(7, 0, skinId, "peak inflow");
+      var question = "";
+      if (mask === 15) {
+        question = "All 4 force pins were directly observed in the input topology.";
+      } else if (mask === 0) {
+        question = "No explicit force primitives detected — state the active demand (" + tDrive + "), limiting constraint (" + tWall + "), and relief path (" + tSink + ").";
+      } else if ((mask & 1) !== 0 && (mask & 6) === 0) {
+        question = "Symptom load is stated while bottleneck/lock utilization is unobserved — what shared pool, " + tWall + ", or downstream " + tLock + " sits serially in the path?";
+      } else if ((mask & 3) === 3 && (mask & 4) === 0) {
+        question = "Inflow and threshold are stated without an explicit lock — what coupling (" + tLock + ") prevents shedding, batching, or queuing excess load?";
+      } else if ((mask & 6) !== 0 && (mask & 8) === 0) {
+        question = "Contention is stated without an explicit return/relief path — where does rejected energy, heat, rollback state, or overflow traffic currently drain (" + tSink + ")?";
+      } else if ((mask & 1) === 0) {
+        question = "Constraint topology is stated without inflow rate — what peak burst, duty cycle, or demand (" + tDrive + ") drives the system toward saturation?";
+      } else {
+        question = "Unobserved pin(s) [" + unobservedPins.join(", ") + "] defaulted to baseline floor — measure or specify them if hidden interactions remain.";
+      }
+      return {
+        mask: mask,
+        fullyObserved: mask === 15,
+        observedCount: observedPins.length,
+        observedPins: observedPins,
+        unobservedPins: unobservedPins,
+        diagnosticQuestion: question
       };
     }
 
@@ -14095,6 +14228,10 @@ module.exports = { install_wire_ecc: install_wire_ecc };
       }
 
       var terms = (extracted && extracted.terms) || { drive: [], barrier: [], coupling: [], ground: [] };
+      var pinObservedMask = (cfg.pinObservedMask !== undefined)
+        ? clampInt(cfg.pinObservedMask, 0, 15)
+        : ((extracted && typeof extracted.pinObservedMask === "number") ? clampInt(extracted.pinObservedMask, 0, 15) : 15);
+      var observabilityProbe = buildObservabilityProbe(pinObservedMask, pins, skinId);
       var regPair = encodePinsPair(pins);
       var r5Port = getRadix5Port();
       var wire48 = (r5Port && typeof r5Port.encode === "function") ? r5Port.encode(regPair) : "";
@@ -14184,8 +14321,8 @@ module.exports = { install_wire_ecc: install_wire_ecc };
         {
           step: 1,
           code: "4:3_INVERT",
-          title: "Dual-Thread Inversion & Return-Thread Subtraction (" + tGround + ")",
-          body: "Stop pushing " + dFocus + " head-on into " + bFocus + ". Invert onto the passive 4:3 return substrate (" + gFocus + ") and subtract the rigid coupling on " + cFocus + " (DropGate removes " + reliefBps + " bps of parasitic clamping load before adding any new parts)."
+          title: "Dual-Thread Inversion & Counterfactual DropGate Probe (" + tGround + ")",
+          body: "Stop pushing " + dFocus + " head-on into " + bFocus + ". Invert onto the passive 4:3 return substrate (" + gFocus + ") and evaluate the counterfactual DropGate constraint-removal probe on " + cFocus + " (removing rigid coupling sheds " + reliefBps + " bps of parasitic clamping load before adding parts, while norm-preserving *(3,-2) [N=+1] steps the decoupled load vector down cleanly)."
         },
         {
           step: 2,
@@ -14229,6 +14366,8 @@ module.exports = { install_wire_ecc: install_wire_ecc };
 
       return {
         pins: pins,
+        pinObservedMask: pinObservedMask,
+        observabilityProbe: observabilityProbe,
         terms: terms,
         skin: skinId,
         regPair: regPair,
@@ -14261,6 +14400,7 @@ module.exports = { install_wire_ecc: install_wire_ecc };
       encode: encodePinsPair,
       decode: decodePinsPair,
       extractPins: extractPinsFromText,
+      pinsFromRatios: pinsFromMeasuredRatios,
       solve: solveProblem
     };
 
@@ -14307,6 +14447,16 @@ module.exports = { install_wire_ecc: install_wire_ecc };
             if (audit.afterBps >= audit.beforeBps || audit.overCeilingAfter || audit.recommendedGate !== "T1") return false;
             var subAudit = solveProblem({ drive: 10, barrier: 12, coupling: 26, ground: 24, clash180: 0 }, { skin: "ece" });
             if (subAudit.recommendedGate !== "T0") return false;
+            // Verify 4-bit pinObservedMask missing-variable probe & measured-ratio helper
+            var partialAudit = solveProblem("Checkout latency spikes hard during noon traffic bursts.", { skin: "cs" });
+            if (!partialAudit.observabilityProbe || partialAudit.pinObservedMask === 15 || partialAudit.observabilityProbe.unobservedPins.length < 1) {
+              return false;
+            }
+            var ratioSpec = pinsFromMeasuredRatios({ demand: 420, capacity: 250, lockShareBps: 6800, exhaustCap: 90, bidirectional: 1 });
+            var ratioAudit = solveProblem(ratioSpec, { skin: "ece" });
+            if (ratioAudit.pinObservedMask !== 15 || !ratioAudit.observabilityProbe.fullyObserved || !ratioAudit.overCeilingBefore) {
+              return false;
+            }
             return true;
           }
         };
@@ -30155,7 +30305,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_writers_room: install_music_writers_room };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_style_harvester.js (64090 B) */
+/* @dqf-brick src/music_style_harvester.js (72685 B) */
 (function (root) {
 "use strict";
 function install_music_style_harvester(DQF) {
@@ -30388,7 +30538,7 @@ registerCandidateSeed(ps[0], ps[1], byKey, list);
 for (var d = 1; d <= 4; d++) {
 for (var c = 0; c <= 3; c++) {
 if (c + d > 6) continue;
-var coords = l02Ops.expandPreimages(c, d);
+var census = l02Ops.expandPreimages(c, d); var coords = (census && Array.isArray(census.all)) ? census.all : (Array.isArray(census) ? census : []);
 for (var k = 0; k < coords.length; k++) {
 var pair = coords[k];
 if (Math.abs(pair[0]) > 4096 || Math.abs(pair[1]) > 4096) continue;
@@ -30484,6 +30634,23 @@ if (it.id === id) return encFn(it.spec || it);
 var fb = list[0];
 return encFn(fb.spec || fb);
 }
+function normalizeFxPresetId(rawId, genreId) {
+var s = String(rawId || "");
+if (s === "cathedral_prog" || s === "siamese_phaser_wall") return "lush_cathedral";
+if (s === "seattle_glue") return "tight_slap_arena";
+if (s) return s;
+if (genreId === "apc_duplex12" || genreId === "pumpkins_dream") return "lush_cathedral";
+if (genreId === "grunge_seattle" || genreId === "grunge_sludge" || genreId === "staind_baritone") return "tight_slap_arena";
+return "studio_pocket";
+}
+function normalizeProdPresetId(rawId, genreId) {
+var s = String(rawId || "");
+if (s === "band_3pass_release") return "full_band_producer";
+if (s) return s;
+if (genreId === "modal_funk_jazz") return "funk_push_pocket";
+if (genreId === "apc_duplex12" || genreId === "pumpkins_dream") return "psi_reverse_cinematic";
+return "full_band_producer";
+}
 function buildCompleteStyleRig(cfgIn) {
 var c = cfgIn || {};
 var genreId = GENRE_IDS_12.indexOf(String(c.genreId || "")) >= 0 ? String(c.genreId) : "grunge_seattle";
@@ -30506,7 +30673,7 @@ var distPresetId = String(c.distPreset || (genreId === "pumpkins_dream" ? "siame
 var dist13 = (typeof c.dist13 === "number" && c.dist13 >= 4096 && c.dist13 < 12288)
 ? Math.trunc(c.dist13)
 : findPresetCode(distOps.DISTORTION_PRESETS_6, distPresetId, distPort.encode);
-var fxPresetId = String(c.fxPreset || (genreId === "apc_duplex12" ? "cathedral_prog" : (genreId === "pumpkins_dream" ? "siamese_phaser_wall" : "seattle_glue")));
+var fxPresetId = normalizeFxPresetId(c.fxPreset, genreId);
 var fx12 = (typeof c.fx12 === "number" && c.fx12 >= 8192 && c.fx12 < 12288)
 ? Math.trunc(c.fx12)
 : findPresetCode(fxOps.FX_PRESETS_6, fxPresetId, fxPort.encode);
@@ -30525,7 +30692,7 @@ topology: clampInt(c.topology !== undefined ? c.topology : 3, 0, 3),
 balance: 2,
 transitionMode: clampInt(c.transitionMode !== undefined ? c.transitionMode : 0, 0, 3)
 });
-var prodPresetId = String(c.prodPreset || "band_3pass_release");
+var prodPresetId = normalizeProdPresetId(c.prodPreset, genreId);
 var prod12 = (typeof c.prod12 === "number" && c.prod12 >= 16384 && c.prod12 < 20480)
 ? Math.trunc(c.prod12)
 : findPresetCode(prodOps.PRODUCER_PRESETS_6, prodPresetId, prodOps.encodeProducer12);
@@ -31156,7 +31323,7 @@ buildCompleteStyleRig({
 id: "pnw_seattle_quiet_loud", title: "Seattle Quiet/Loud Drop-D", packId: "pack_pnw_grunge",
 genreId: "grunge_seattle", tonicHz: 147, bpm: 118, timeSig: "4_4", macroForm: "quiet_loud",
 progSeed: [-27, -17], verseCx1: 2056, chorusCx1: 2381, riffSeed: [7, 5], pocketMask8: 181,
-verseArpMode: 1, phraseArc8Mode: 1, chugBuildLevel: 2, distPreset: "tight_modern", fxPreset: "seattle_glue"
+verseArpMode: 1, phraseArc8Mode: 1, chugBuildLevel: 2, distPreset: "tight_modern", fxPreset: "tight_slap_arena"
 }),
 buildCompleteStyleRig({
 id: "pnw_phrygian_sludge", title: "SVT Drone & Phrygian 4th Harmony", packId: "pack_pnw_grunge",
@@ -31174,7 +31341,7 @@ buildCompleteStyleRig({
 id: "pnw_acoustic_unplugged", title: "Eb3 Acoustic-to-Tube Unplugged Ballad", packId: "pack_pnw_grunge",
 genreId: "alt_indie90s", tonicHz: 156, bpm: 94, timeSig: "4_4", macroForm: "baritone_trio",
 progSeed: [-27, -17], verseCx1: 2056, chorusCx1: 3733, riffSeed: [8, 5], pocketMask8: 149,
-verseArpMode: 4, phraseArc8Mode: 1, chugBuildLevel: 1, distPreset: "silver_tube", fxPreset: "seattle_glue"
+verseArpMode: 4, phraseArc8Mode: 1, chugBuildLevel: 1, distPreset: "silver_tube", fxPreset: "tight_slap_arena"
 }),
 buildCompleteStyleRig({
 id: "pnw_dropd_syncopated_hook", title: "Drop-D Syncopated Stop-Time Hook", packId: "pack_pnw_grunge",
@@ -31186,7 +31353,7 @@ buildCompleteStyleRig({
 id: "pnw_bronze_midtempo_swirl", title: "D3 Rotary Chorus -> Heavy Bridge Climb", packId: "pack_pnw_grunge",
 genreId: "grunge_seattle", tonicHz: 147, bpm: 112, timeSig: "4_4", macroForm: "tease_slam",
 progSeed: [-19, -11], verseCx1: 3600, chorusCx1: 2381, riffSeed: [12, 7], pocketMask8: 173,
-verseArpMode: 3, phraseArc8Mode: 2, chugBuildLevel: 2, distPreset: "chebyshev_sing", fxPreset: "seattle_glue", cymPreset: "arena_rock_18"
+verseArpMode: 3, phraseArc8Mode: 2, chugBuildLevel: 2, distPreset: "chebyshev_sing", fxPreset: "tight_slap_arena", cymPreset: "arena_rock_18"
 })
 ]
 },
@@ -31205,7 +31372,7 @@ buildCompleteStyleRig({
 id: "alt_duplex_12_8", title: "C#3 12/8 Duplex Polyrhythm", packId: "pack_alt_baritone",
 genreId: "apc_duplex12", tonicHz: 139, bpm: 136, timeSig: "12_8", macroForm: "post_arch",
 progSeed: [-27, -17], verseCx1: -1, chorusCx1: -1, riffSeed: [17, 12], pocketMask8: 153,
-verseArpMode: 1, phraseArc8Mode: 2, chugBuildLevel: 2, wellA: 2, wellB: 1, fxPreset: "cathedral_prog"
+verseArpMode: 1, phraseArc8Mode: 2, chugBuildLevel: 2, wellA: 2, wellB: 1, fxPreset: "lush_cathedral"
 }),
 buildCompleteStyleRig({
 id: "alt_nu_hybrid_drop", title: "Drop-C Clean Motif -> Chug Breakdown", packId: "pack_alt_baritone",
@@ -31229,7 +31396,7 @@ buildCompleteStyleRig({
 id: "alt_melodic_6_8_ballad", title: "C3 6/8 Clean Arpeggio -> Heavy Chorus", packId: "pack_alt_baritone",
 genreId: "staind_baritone", tonicHz: 132, bpm: 102, timeSig: "6_8", macroForm: "quiet_loud",
 progSeed: [-27, -17], verseCx1: 2056, chorusCx1: 2381, riffSeed: [9, 6], pocketMask8: 153,
-verseArpMode: 3, phraseArc8Mode: 1, chugBuildLevel: 2, distPreset: "chebyshev_sing", fxPreset: "cathedral_prog"
+verseArpMode: 3, phraseArc8Mode: 1, chugBuildLevel: 2, distPreset: "chebyshev_sing", fxPreset: "lush_cathedral"
 })
 ]
 },
@@ -31243,14 +31410,14 @@ id: "wall_siamese_tease", title: "Eb3 Tease -> Op-Amp Fuzz Slam", packId: "pack_
 genreId: "pumpkins_dream", tonicHz: 156, bpm: 128, timeSig: "4_4", macroForm: "tease_slam",
 progSeed: [-19, -11], verseCx1: -1, chorusCx1: 2453, riffSeed: [14, 9], pocketMask8: 213,
 verseArpMode: 3, phraseArc8Mode: 2, chugBuildLevel: 2, wellA: 2, wellB: 1,
-distPreset: "siamese_lead", fxPreset: "siamese_phaser_wall", cymPreset: "siamese_swell_19"
+distPreset: "siamese_lead", fxPreset: "lush_cathedral", cymPreset: "siamese_swell_19"
 }),
 buildCompleteStyleRig({
 id: "wall_post_crescendo", title: "Linear Post-Rock Crescendo Arch", packId: "pack_shoegaze_wall",
 genreId: "pumpkins_dream", tonicHz: 165, bpm: 116, timeSig: "6_8", macroForm: "post_arch",
 progSeed: [-27, -17], verseCx1: -1, chorusCx1: -1, riffSeed: [12, 7], pocketMask8: 169,
 verseArpMode: 1, phraseArc8Mode: 1, chugBuildLevel: 1, chorusCymbalEnergy: 3,
-distPreset: "siamese_lead", fxPreset: "cathedral_prog", cymPreset: "siamese_swell_19"
+distPreset: "siamese_lead", fxPreset: "lush_cathedral", cymPreset: "siamese_swell_19"
 }),
 buildCompleteStyleRig({
 id: "wall_octavia_lead", title: "Pell Octave-Fuzz & Post-Grunge Tag", packId: "pack_shoegaze_wall",
@@ -31263,7 +31430,7 @@ id: "wall_dream_add9_glide", title: "E3 Lush Add9 Glide & Phaser Cathedral", pac
 genreId: "pumpkins_dream", tonicHz: 165, bpm: 108, timeSig: "4_4", macroForm: "quiet_loud",
 progSeed: [-19, -11], verseCx1: 2056, chorusCx1: 2453, riffSeed: [11, 8], pocketMask8: 177,
 verseArpMode: 3, phraseArc8Mode: 1, chugBuildLevel: 1, wellA: 2, wellB: 1,
-distPreset: "siamese_lead", fxPreset: "siamese_phaser_wall"
+distPreset: "siamese_lead", fxPreset: "lush_cathedral"
 }),
 buildCompleteStyleRig({
 id: "wall_desert_fuzz_groove", title: "C3 Desert Stoner Fuzz & SVT Lock", packId: "pack_shoegaze_wall",
@@ -31276,7 +31443,7 @@ id: "wall_tremolo_horizon", title: "G3 12/8 Tremolo Horizon Crescendo", packId: 
 genreId: "pumpkins_dream", tonicHz: 198, bpm: 122, timeSig: "12_8", macroForm: "post_arch",
 progSeed: [-27, -17], verseCx1: -1, chorusCx1: 2453, riffSeed: [16, 11], pocketMask8: 169,
 verseArpMode: 1, phraseArc8Mode: 2, chugBuildLevel: 2, chorusCymbalEnergy: 3,
-distPreset: "siamese_lead", fxPreset: "cathedral_prog", cymPreset: "siamese_swell_19"
+distPreset: "siamese_lead", fxPreset: "lush_cathedral", cymPreset: "siamese_swell_19"
 })
 ]
 },
@@ -31295,7 +31462,7 @@ buildCompleteStyleRig({
 id: "odd_5_4_prog", title: "5/4 Quintuple Polyrhythmic Climb", packId: "pack_odd_aksak",
 genreId: "apc_duplex12", tonicHz: 139, bpm: 126, timeSig: "5_4", macroForm: "post_arch",
 progSeed: [-45, -25], verseCx1: -1, chorusCx1: -1, riffSeed: [15, 11], pocketMask8: 173,
-verseArpMode: 1, phraseArc8Mode: 2, chugBuildLevel: 2, fxPreset: "cathedral_prog"
+verseArpMode: 1, phraseArc8Mode: 2, chugBuildLevel: 2, fxPreset: "lush_cathedral"
 }),
 buildCompleteStyleRig({
 id: "odd_3_4_bronze_waltz", title: "3/4 Heavy Bronze Waltz", packId: "pack_odd_aksak",
@@ -31464,12 +31631,205 @@ out.push(buildCompleteStyleRig(list[i]));
 }
 return out;
 }
+function flushDadaTickSlice(acc) {
+var pulse8 = Math.min(7, Math.trunc((acc.tickInBar * 8 + 240) / 3840));
+if (acc.chordSliceMidis.length > 0) {
+acc.pocketHits8[pulse8] += 1;
+if (acc.chordSliceMidis.length >= 3) acc.letRingMultiHits += 1;
+if (acc.chordSliceMidis.length === 2 && Math.abs(acc.chordSliceMidis[0] - acc.chordSliceMidis[1]) === 12) {
+acc.octaveDyadHits += 1;
+}
+if (acc.chordSliceStrings.length === 1) {
+var curStr = acc.chordSliceStrings[0];
+if (acc.prevSingleStr >= 0) {
+if (curStr > acc.prevSingleStr) acc.ascPickSteps += 1;
+else if (curStr < acc.prevSingleStr) acc.descPickSteps += 1;
+}
+acc.prevSingleStr = curStr;
+}
+}
+if (acc.sliceHasKick && acc.sliceHasTom) acc.floorTomWithKick += 1;
+if (acc.sliceHasKick && (acc.tickInBar % 480) !== 0) {
+acc.kickSubdivHits += 1;
+if ((acc.tickInBar % 320) === 0) acc.tripletKickHits += 1;
+}
+acc.chordSliceMidis.length = 0;
+acc.chordSliceStrings.length = 0;
+acc.sliceHasKick = false;
+acc.sliceHasTom = false;
+}
+function peelDadaGpTokens(tokenText) {
+var STD_TUNING_6 = [64, 59, 55, 50, 45, 40];
+var lines = String(tokenText || "").trim().split(/\s+/);
+var acc = {
+bpm: 120,
+downtuneSemis: 0,
+tickInBar: 0,
+barCount: 0,
+totalGuitarNotes: 0,
+palmHits: 0,
+distortedHits: 0,
+cleanHits: 0,
+octaveDyadHits: 0,
+letRingMultiHits: 0,
+ascPickSteps: 0,
+descPickSteps: 0,
+prevSingleStr: -1,
+floorTomWithKick: 0,
+kickSubdivHits: 0,
+tripletKickHits: 0,
+pocketHits8: new Int32Array(8),
+pcHist12: new Int32Array(12),
+barRootMidis: [],
+curBarLowestMidi: 999,
+chordSliceMidis: [],
+chordSliceStrings: [],
+sliceHasKick: false,
+sliceHasTom: false
+};
+for (var i = 0; i < lines.length; i++) {
+var tok = lines[i];
+if (!tok) continue;
+if (tok === "new_measure") {
+flushDadaTickSlice(acc);
+if (acc.curBarLowestMidi < 999) acc.barRootMidis.push(acc.curBarLowestMidi);
+acc.curBarLowestMidi = 999;
+acc.prevSingleStr = -1;
+acc.tickInBar = 0;
+acc.barCount += 1;
+} else if (tok.indexOf("tempo:") === 0 || tok.indexOf("bfx:tempo_change:") === 0) {
+var tParts = tok.split(":");
+var parsedBpm = parseInt(tParts[tParts.length - 1], 10);
+if (!isNaN(parsedBpm) && parsedBpm >= 40 && parsedBpm <= 800) acc.bpm = parsedBpm;
+} else if (tok.indexOf("downtune:") === 0) {
+var dtVal = parseInt(tok.split(":")[1], 10);
+if (!isNaN(dtVal)) acc.downtuneSemis = Math.max(-12, Math.min(12, dtVal));
+} else if (tok.indexOf("wait:") === 0) {
+flushDadaTickSlice(acc);
+var wTicks = parseInt(tok.slice(5), 10) || 0;
+acc.tickInBar += Math.max(0, wTicks);
+} else if (tok === "nfx:palm_mute") {
+acc.palmHits += 1;
+} else if (tok.indexOf("drums:note:") === 0) {
+var gmNote = parseInt(tok.slice(11), 10) || 0;
+if (gmNote === 35 || gmNote === 36) acc.sliceHasKick = true;
+if (gmNote === 41 || gmNote === 43 || gmNote === 45 || gmNote === 47) acc.sliceHasTom = true;
+} else if (
+tok.indexOf("distorted") === 0 ||
+tok.indexOf("clean") === 0 ||
+tok.indexOf("leads") === 0 ||
+tok.indexOf("bass:note:") === 0
+) {
+var parts = tok.split(":");
+if (parts.length >= 4 && parts[1] === "note") {
+var isBassTok = (parts[0] === "bass");
+var maxStr = isBassTok ? 4 : 6;
+var sNum = parseInt(parts[2].slice(1), 10) || maxStr;
+var fret = parseInt(parts[3].slice(1), 10) || 0;
+if (isBassTok) {
+var BASS_TUNING_4 = [43, 38, 33, 28];
+var bIdx = clampInt(sNum - 1, 0, 3);
+var bMidi = BASS_TUNING_4[bIdx] + fret + acc.downtuneSemis;
+if (bMidi < acc.curBarLowestMidi) acc.curBarLowestMidi = bMidi;
+} else {
+var sIdx = sNum - 1;
+if (sIdx >= 0 && sIdx < 6) {
+var dqfStrIdx = 5 - sIdx;
+var midiPitch = STD_TUNING_6[sIdx] + fret + acc.downtuneSemis;
+acc.chordSliceMidis.push(midiPitch);
+acc.chordSliceStrings.push(dqfStrIdx);
+acc.pcHist12[((midiPitch % 12) + 12) % 12] += 1;
+if (midiPitch < acc.curBarLowestMidi) acc.curBarLowestMidi = midiPitch;
+acc.totalGuitarNotes += 1;
+if (tok.indexOf("clean") === 0) acc.cleanHits += 1;
+else acc.distortedHits += 1;
+}
+}
+}
+}
+}
+flushDadaTickSlice(acc);
+if (acc.curBarLowestMidi < 999) acc.barRootMidis.push(acc.curBarLowestMidi);
+var effBars = Math.max(1, acc.barCount);
+var pocketMask8 = 1;
+var threshold = Math.max(1, Math.trunc(effBars / 3));
+for (var p = 0; p < 8; p++) {
+if (acc.pocketHits8[p] >= threshold) pocketMask8 |= (1 << p);
+}
+var palmBps = acc.totalGuitarNotes > 0 ? Math.trunc((acc.palmHits * 10000) / acc.totalGuitarNotes) : 0;
+var octBps = acc.totalGuitarNotes > 0 ? Math.trunc((acc.octaveDyadHits * 20000) / acc.totalGuitarNotes) : 0;
+var verseArpMode = palmBps >= 3500
+? 5
+: (acc.letRingMultiHits > effBars
+? 7
+: (acc.descPickSteps > acc.ascPickSteps ? 3 : 1));
+var chugLevel = palmBps >= 5000 ? 3 : (palmBps >= 2000 ? 2 : 1);
+var doubleKickMode = acc.tripletKickHits >= 1 ? 3 : (acc.kickSubdivHits >= 2 ? 2 : (acc.floorTomWithKick >= 1 ? 1 : 0));
+var dominantPc = 2;
+var bestPcHits = -1;
+for (var pc = 0; pc < 12; pc++) {
+if (acc.pcHist12[pc] > bestPcHits) {
+bestPcHits = acc.pcHist12[pc];
+dominantPc = pc;
+}
+}
+var PC_TO_STUDIO_HZ = [132, 139, 147, 156, 165, 176, 185, 198, 208, 110, 117, 124];
+var tonicHz = snapStudioTonicHz(PC_TO_STUDIO_HZ[dominantPc] || 147);
+var minorVotes = acc.pcHist12[(dominantPc + 3) % 12] + acc.pcHist12[(dominantPc + 8) % 12] + acc.pcHist12[(dominantPc + 10) % 12];
+var majorVotes = acc.pcHist12[(dominantPc + 4) % 12] + acc.pcHist12[(dominantPc + 9) % 12] + acc.pcHist12[(dominantPc + 11) % 12];
+var isMinor = minorVotes >= majorVotes ? 1 : 0;
+var SEMI_TO_ROMAN_MIN = [0, 2, 4, 5, 6, 8, 10, 11, 13, 14, 15, 12];
+var SEMI_TO_ROMAN_MAJ = [1, 2, 3, 5, 6, 7, 10, 11, 13, 14, 15, 12];
+var romanSeq = [];
+for (var br = 0; br < acc.barRootMidis.length && romanSeq.length < 4; br++) {
+var semiRel = (((acc.barRootMidis[br] - dominantPc) % 12) + 12) % 12;
+romanSeq.push(isMinor ? SEMI_TO_ROMAN_MIN[semiRel] : SEMI_TO_ROMAN_MAJ[semiRel]);
+}
+if (romanSeq.length === 0) romanSeq = isMinor ? [0, 13, 5, 15] : [1, 11, 14, 7];
+var minedProg = mineInverseL02Progression(romanSeq);
+var genreId = acc.downtuneSemis <= -3
+? "staind_baritone"
+: (octBps >= 3000 && acc.distortedHits > acc.cleanHits
+? "pumpkins_dream"
+: (acc.cleanHits > acc.distortedHits ? "alt_indie90s" : "grunge_seattle"));
+var histOut = [];
+for (var hi = 0; hi < 12; hi++) histOut.push(acc.pcHist12[hi]);
+var rig = buildCompleteStyleRig({
+id: "dadagp_peel_" + tonicHz + "_" + acc.bpm,
+title: "Peeled GuitarPro Token Rig (" + tonicHz + " Hz • " + acc.bpm + " BPM)",
+genreId: genreId,
+tonicHz: tonicHz,
+bpm: acc.bpm,
+timeSig: "4_4",
+macroForm: palmBps >= 3500 ? "nu_hybrid_drop" : (octBps >= 3000 ? "tease_slam" : "quiet_loud"),
+isMinor: isMinor,
+progSeed: minedProg.progSeed,
+chorusCx1: minedProg.cx1Code16,
+pocketMask8: pocketMask8 & 255,
+verseArpMode: verseArpMode,
+phraseArc8Mode: effBars >= 8 ? 0 : 1,
+fillEngineMode: acc.floorTomWithKick > 0 ? 4 : 0,
+chugBuildLevel: chugLevel,
+flareStyle: octBps >= 2500 ? 1 : 0,
+doubleKickMode: doubleKickMode
+});
+rig.peelTelemetry = {
+bars: effBars,
+palmBps: palmBps,
+octaveBps: octBps,
+ascPickSteps: acc.ascPickSteps,
+descPickSteps: acc.descPickSteps,
+pcHist12: histOut
+};
+return rig;
+}
 function encodeStyleSource(input) {
 if (input instanceof Uint8Array) return peelMidiBytes(input);
 if (Array.isArray(input)) return peelMidiBytes(new Uint8Array(input));
 if (typeof input === "string") {
 var trimmed = input.trim();
 if (/^(?:MX1|SX1)[0-9A-Fa-f]{8}$/i.test(trimmed)) return decodeStyleTarget(trimmed);
+if (trimmed.indexOf("new_measure") >= 0 || trimmed.indexOf("wait:") >= 0 || /(?:distorted|clean|leads)\d*:note:s[1-6]:f\d+/.test(trimmed)) return peelDadaGpTokens(trimmed);
 return peelChordOrTabText(trimmed);
 }
 if (input && typeof input === "object") {
@@ -31532,6 +31892,7 @@ unpackAndHealStyleHex: unpackAndHealStyleHex,
 mineInverseL02Progression: mineInverseL02Progression,
 buildCompleteStyleRig: buildCompleteStyleRig,
 peelChordOrTabText: peelChordOrTabText,
+peelDadaGpTokens: peelDadaGpTokens,
 peelMidiBytes: peelMidiBytes,
 getActiveStylesFromMask: getActiveStylesFromMask,
 exportAtlasPackJson: exportAtlasPackJson,
@@ -31554,6 +31915,11 @@ var healed = unpackAndHealStyleHex(mutHex);
 rawBytes[bit >>> 3] ^= (1 << (7 - (bit & 7)));
 if (healed.code !== sxSample || healed.healedBit !== bit) return false;
 }
+var preIdxDb = getInverseL02ProgIndex();
+if (!preIdxDb || preIdxDb.entries.length <= 16) return false;
+var dadaSpec = "artist:Secret_GP_Artist tempo:120 new_measure distorted0:note:s5:f0 nfx:palm_mute wait:480 distorted0:note:s5:f3 distorted0:note:s3:f5 bass:note:s3:f3 drums:note:35 drums:note:43 wait:480 clean0:note:s6:f0 wait:480 clean0:note:s4:f2 wait:480 clean0:note:s2:f3 wait:480";
+var peeledGp = encodeStyleSource(dadaSpec);
+if (peeledGp.bpm !== 120 || !peeledGp.peelTelemetry || peeledGp.peelTelemetry.ascPickSteps < 2 || peeledGp.peelTelemetry.octaveBps <= 0 || JSON.stringify(peeledGp).indexOf("Secret_GP") >= 0) return false;
 var minedG = mineInverseL02Progression([13, 5, 8, 1]);
 var minedP = mineInverseL02Progression([4, 15, 13, 0]);
 if (minedG.exactL02 !== 1 || !Array.isArray(minedG.progSeed)) return false;

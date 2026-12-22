@@ -266,7 +266,7 @@
           for (var d = 1; d <= 4; d++) {
             for (var c = 0; c <= 3; c++) {
               if (c + d > 6) continue;
-              var coords = l02Ops.expandPreimages(c, d);
+              var census = l02Ops.expandPreimages(c, d); var coords = (census && Array.isArray(census.all)) ? census.all : (Array.isArray(census) ? census : []);
               for (var k = 0; k < coords.length; k++) {
                 var pair = coords[k];
                 if (Math.abs(pair[0]) > 4096 || Math.abs(pair[1]) > 4096) continue;
@@ -369,6 +369,25 @@
           return encFn(fb.spec || fb);
         }
 
+        function normalizeFxPresetId(rawId, genreId) {
+          var s = String(rawId || "");
+          if (s === "cathedral_prog" || s === "siamese_phaser_wall") return "lush_cathedral";
+          if (s === "seattle_glue") return "tight_slap_arena";
+          if (s) return s;
+          if (genreId === "apc_duplex12" || genreId === "pumpkins_dream") return "lush_cathedral";
+          if (genreId === "grunge_seattle" || genreId === "grunge_sludge" || genreId === "staind_baritone") return "tight_slap_arena";
+          return "studio_pocket";
+        }
+
+        function normalizeProdPresetId(rawId, genreId) {
+          var s = String(rawId || "");
+          if (s === "band_3pass_release") return "full_band_producer";
+          if (s) return s;
+          if (genreId === "modal_funk_jazz") return "funk_push_pocket";
+          if (genreId === "apc_duplex12" || genreId === "pumpkins_dream") return "psi_reverse_cinematic";
+          return "full_band_producer";
+        }
+
         function buildCompleteStyleRig(cfgIn) {
           var c = cfgIn || {};
           var genreId = GENRE_IDS_12.indexOf(String(c.genreId || "")) >= 0 ? String(c.genreId) : "grunge_seattle";
@@ -394,7 +413,7 @@
             ? Math.trunc(c.dist13)
             : findPresetCode(distOps.DISTORTION_PRESETS_6, distPresetId, distPort.encode);
 
-          var fxPresetId = String(c.fxPreset || (genreId === "apc_duplex12" ? "cathedral_prog" : (genreId === "pumpkins_dream" ? "siamese_phaser_wall" : "seattle_glue")));
+          var fxPresetId = normalizeFxPresetId(c.fxPreset, genreId);
           var fx12 = (typeof c.fx12 === "number" && c.fx12 >= 8192 && c.fx12 < 12288)
             ? Math.trunc(c.fx12)
             : findPresetCode(fxOps.FX_PRESETS_6, fxPresetId, fxPort.encode);
@@ -416,7 +435,7 @@
                 transitionMode: clampInt(c.transitionMode !== undefined ? c.transitionMode : 0, 0, 3)
               });
 
-          var prodPresetId = String(c.prodPreset || "band_3pass_release");
+          var prodPresetId = normalizeProdPresetId(c.prodPreset, genreId);
           var prod12 = (typeof c.prod12 === "number" && c.prod12 >= 16384 && c.prod12 < 20480)
             ? Math.trunc(c.prod12)
             : findPresetCode(prodOps.PRODUCER_PRESETS_6, prodPresetId, prodOps.encodeProducer12);
@@ -1124,7 +1143,7 @@
                 id: "pnw_seattle_quiet_loud", title: "Seattle Quiet/Loud Drop-D", packId: "pack_pnw_grunge",
                 genreId: "grunge_seattle", tonicHz: 147, bpm: 118, timeSig: "4_4", macroForm: "quiet_loud",
                 progSeed: [-27, -17], verseCx1: 2056, chorusCx1: 2381, riffSeed: [7, 5], pocketMask8: 181,
-                verseArpMode: 1, phraseArc8Mode: 1, chugBuildLevel: 2, distPreset: "tight_modern", fxPreset: "seattle_glue"
+                verseArpMode: 1, phraseArc8Mode: 1, chugBuildLevel: 2, distPreset: "tight_modern", fxPreset: "tight_slap_arena"
               }),
               buildCompleteStyleRig({
                 id: "pnw_phrygian_sludge", title: "SVT Drone & Phrygian 4th Harmony", packId: "pack_pnw_grunge",
@@ -1142,7 +1161,7 @@
                 id: "pnw_acoustic_unplugged", title: "Eb3 Acoustic-to-Tube Unplugged Ballad", packId: "pack_pnw_grunge",
                 genreId: "alt_indie90s", tonicHz: 156, bpm: 94, timeSig: "4_4", macroForm: "baritone_trio",
                 progSeed: [-27, -17], verseCx1: 2056, chorusCx1: 3733, riffSeed: [8, 5], pocketMask8: 149,
-                verseArpMode: 4, phraseArc8Mode: 1, chugBuildLevel: 1, distPreset: "silver_tube", fxPreset: "seattle_glue"
+                verseArpMode: 4, phraseArc8Mode: 1, chugBuildLevel: 1, distPreset: "silver_tube", fxPreset: "tight_slap_arena"
               }),
               buildCompleteStyleRig({
                 id: "pnw_dropd_syncopated_hook", title: "Drop-D Syncopated Stop-Time Hook", packId: "pack_pnw_grunge",
@@ -1154,7 +1173,7 @@
                 id: "pnw_bronze_midtempo_swirl", title: "D3 Rotary Chorus -> Heavy Bridge Climb", packId: "pack_pnw_grunge",
                 genreId: "grunge_seattle", tonicHz: 147, bpm: 112, timeSig: "4_4", macroForm: "tease_slam",
                 progSeed: [-19, -11], verseCx1: 3600, chorusCx1: 2381, riffSeed: [12, 7], pocketMask8: 173,
-                verseArpMode: 3, phraseArc8Mode: 2, chugBuildLevel: 2, distPreset: "chebyshev_sing", fxPreset: "seattle_glue", cymPreset: "arena_rock_18"
+                verseArpMode: 3, phraseArc8Mode: 2, chugBuildLevel: 2, distPreset: "chebyshev_sing", fxPreset: "tight_slap_arena", cymPreset: "arena_rock_18"
               })
             ]
           },
@@ -1173,7 +1192,7 @@
                 id: "alt_duplex_12_8", title: "C#3 12/8 Duplex Polyrhythm", packId: "pack_alt_baritone",
                 genreId: "apc_duplex12", tonicHz: 139, bpm: 136, timeSig: "12_8", macroForm: "post_arch",
                 progSeed: [-27, -17], verseCx1: -1, chorusCx1: -1, riffSeed: [17, 12], pocketMask8: 153,
-                verseArpMode: 1, phraseArc8Mode: 2, chugBuildLevel: 2, wellA: 2, wellB: 1, fxPreset: "cathedral_prog"
+                verseArpMode: 1, phraseArc8Mode: 2, chugBuildLevel: 2, wellA: 2, wellB: 1, fxPreset: "lush_cathedral"
               }),
               buildCompleteStyleRig({
                 id: "alt_nu_hybrid_drop", title: "Drop-C Clean Motif -> Chug Breakdown", packId: "pack_alt_baritone",
@@ -1197,7 +1216,7 @@
                 id: "alt_melodic_6_8_ballad", title: "C3 6/8 Clean Arpeggio -> Heavy Chorus", packId: "pack_alt_baritone",
                 genreId: "staind_baritone", tonicHz: 132, bpm: 102, timeSig: "6_8", macroForm: "quiet_loud",
                 progSeed: [-27, -17], verseCx1: 2056, chorusCx1: 2381, riffSeed: [9, 6], pocketMask8: 153,
-                verseArpMode: 3, phraseArc8Mode: 1, chugBuildLevel: 2, distPreset: "chebyshev_sing", fxPreset: "cathedral_prog"
+                verseArpMode: 3, phraseArc8Mode: 1, chugBuildLevel: 2, distPreset: "chebyshev_sing", fxPreset: "lush_cathedral"
               })
             ]
           },
@@ -1211,14 +1230,14 @@
                 genreId: "pumpkins_dream", tonicHz: 156, bpm: 128, timeSig: "4_4", macroForm: "tease_slam",
                 progSeed: [-19, -11], verseCx1: -1, chorusCx1: 2453, riffSeed: [14, 9], pocketMask8: 213,
                 verseArpMode: 3, phraseArc8Mode: 2, chugBuildLevel: 2, wellA: 2, wellB: 1,
-                distPreset: "siamese_lead", fxPreset: "siamese_phaser_wall", cymPreset: "siamese_swell_19"
+                distPreset: "siamese_lead", fxPreset: "lush_cathedral", cymPreset: "siamese_swell_19"
               }),
               buildCompleteStyleRig({
                 id: "wall_post_crescendo", title: "Linear Post-Rock Crescendo Arch", packId: "pack_shoegaze_wall",
                 genreId: "pumpkins_dream", tonicHz: 165, bpm: 116, timeSig: "6_8", macroForm: "post_arch",
                 progSeed: [-27, -17], verseCx1: -1, chorusCx1: -1, riffSeed: [12, 7], pocketMask8: 169,
                 verseArpMode: 1, phraseArc8Mode: 1, chugBuildLevel: 1, chorusCymbalEnergy: 3,
-                distPreset: "siamese_lead", fxPreset: "cathedral_prog", cymPreset: "siamese_swell_19"
+                distPreset: "siamese_lead", fxPreset: "lush_cathedral", cymPreset: "siamese_swell_19"
               }),
               buildCompleteStyleRig({
                 id: "wall_octavia_lead", title: "Pell Octave-Fuzz & Post-Grunge Tag", packId: "pack_shoegaze_wall",
@@ -1231,7 +1250,7 @@
                 genreId: "pumpkins_dream", tonicHz: 165, bpm: 108, timeSig: "4_4", macroForm: "quiet_loud",
                 progSeed: [-19, -11], verseCx1: 2056, chorusCx1: 2453, riffSeed: [11, 8], pocketMask8: 177,
                 verseArpMode: 3, phraseArc8Mode: 1, chugBuildLevel: 1, wellA: 2, wellB: 1,
-                distPreset: "siamese_lead", fxPreset: "siamese_phaser_wall"
+                distPreset: "siamese_lead", fxPreset: "lush_cathedral"
               }),
               buildCompleteStyleRig({
                 id: "wall_desert_fuzz_groove", title: "C3 Desert Stoner Fuzz & SVT Lock", packId: "pack_shoegaze_wall",
@@ -1244,7 +1263,7 @@
                 genreId: "pumpkins_dream", tonicHz: 198, bpm: 122, timeSig: "12_8", macroForm: "post_arch",
                 progSeed: [-27, -17], verseCx1: -1, chorusCx1: 2453, riffSeed: [16, 11], pocketMask8: 169,
                 verseArpMode: 1, phraseArc8Mode: 2, chugBuildLevel: 2, chorusCymbalEnergy: 3,
-                distPreset: "siamese_lead", fxPreset: "cathedral_prog", cymPreset: "siamese_swell_19"
+                distPreset: "siamese_lead", fxPreset: "lush_cathedral", cymPreset: "siamese_swell_19"
               })
             ]
           },
@@ -1263,7 +1282,7 @@
                 id: "odd_5_4_prog", title: "5/4 Quintuple Polyrhythmic Climb", packId: "pack_odd_aksak",
                 genreId: "apc_duplex12", tonicHz: 139, bpm: 126, timeSig: "5_4", macroForm: "post_arch",
                 progSeed: [-45, -25], verseCx1: -1, chorusCx1: -1, riffSeed: [15, 11], pocketMask8: 173,
-                verseArpMode: 1, phraseArc8Mode: 2, chugBuildLevel: 2, fxPreset: "cathedral_prog"
+                verseArpMode: 1, phraseArc8Mode: 2, chugBuildLevel: 2, fxPreset: "lush_cathedral"
               }),
               buildCompleteStyleRig({
                 id: "odd_3_4_bronze_waltz", title: "3/4 Heavy Bronze Waltz", packId: "pack_odd_aksak",
@@ -1437,12 +1456,213 @@
         }
 
         // SISO Codec Entry Points: encode(source) -> StyleRig; decode(rigOrMx1) -> StyleRig
+        // Zero-closure DadaGP v1.1 GuitarPro token-stream peeler (960 PPQ -> 8-pulse bar essence, CLASS-15 5 - sIdx string inversion)
+        function flushDadaTickSlice(acc) {
+          var pulse8 = Math.min(7, Math.trunc((acc.tickInBar * 8 + 240) / 3840));
+          if (acc.chordSliceMidis.length > 0) {
+            acc.pocketHits8[pulse8] += 1;
+            if (acc.chordSliceMidis.length >= 3) acc.letRingMultiHits += 1;
+            if (acc.chordSliceMidis.length === 2 && Math.abs(acc.chordSliceMidis[0] - acc.chordSliceMidis[1]) === 12) {
+              acc.octaveDyadHits += 1;
+            }
+            if (acc.chordSliceStrings.length === 1) {
+              var curStr = acc.chordSliceStrings[0];
+              if (acc.prevSingleStr >= 0) {
+                if (curStr > acc.prevSingleStr) acc.ascPickSteps += 1;
+                else if (curStr < acc.prevSingleStr) acc.descPickSteps += 1;
+              }
+              acc.prevSingleStr = curStr;
+            }
+          }
+          if (acc.sliceHasKick && acc.sliceHasTom) acc.floorTomWithKick += 1;
+          if (acc.sliceHasKick && (acc.tickInBar % 480) !== 0) {
+            acc.kickSubdivHits += 1;
+            if ((acc.tickInBar % 320) === 0) acc.tripletKickHits += 1;
+          }
+          acc.chordSliceMidis.length = 0;
+          acc.chordSliceStrings.length = 0;
+          acc.sliceHasKick = false;
+          acc.sliceHasTom = false;
+        }
+
+        function peelDadaGpTokens(tokenText) {
+          var STD_TUNING_6 = [64, 59, 55, 50, 45, 40];
+          var lines = String(tokenText || "").trim().split(/\s+/);
+          var acc = {
+            bpm: 120,
+            downtuneSemis: 0,
+            tickInBar: 0,
+            barCount: 0,
+            totalGuitarNotes: 0,
+            palmHits: 0,
+            distortedHits: 0,
+            cleanHits: 0,
+            octaveDyadHits: 0,
+            letRingMultiHits: 0,
+            ascPickSteps: 0,
+            descPickSteps: 0,
+            prevSingleStr: -1,
+            floorTomWithKick: 0,
+            kickSubdivHits: 0,
+            tripletKickHits: 0,
+            pocketHits8: new Int32Array(8),
+            pcHist12: new Int32Array(12),
+            barRootMidis: [],
+            curBarLowestMidi: 999,
+            chordSliceMidis: [],
+            chordSliceStrings: [],
+            sliceHasKick: false,
+            sliceHasTom: false
+          };
+
+          for (var i = 0; i < lines.length; i++) {
+            var tok = lines[i];
+            if (!tok) continue;
+            if (tok === "new_measure") {
+              flushDadaTickSlice(acc);
+              if (acc.curBarLowestMidi < 999) acc.barRootMidis.push(acc.curBarLowestMidi);
+              acc.curBarLowestMidi = 999;
+              acc.prevSingleStr = -1;
+              acc.tickInBar = 0;
+              acc.barCount += 1;
+            } else if (tok.indexOf("tempo:") === 0 || tok.indexOf("bfx:tempo_change:") === 0) {
+              var tParts = tok.split(":");
+              var parsedBpm = parseInt(tParts[tParts.length - 1], 10);
+              if (!isNaN(parsedBpm) && parsedBpm >= 40 && parsedBpm <= 800) acc.bpm = parsedBpm;
+            } else if (tok.indexOf("downtune:") === 0) {
+              var dtVal = parseInt(tok.split(":")[1], 10);
+              if (!isNaN(dtVal)) acc.downtuneSemis = Math.max(-12, Math.min(12, dtVal));
+            } else if (tok.indexOf("wait:") === 0) {
+              flushDadaTickSlice(acc);
+              var wTicks = parseInt(tok.slice(5), 10) || 0;
+              acc.tickInBar += Math.max(0, wTicks);
+            } else if (tok === "nfx:palm_mute") {
+              acc.palmHits += 1;
+            } else if (tok.indexOf("drums:note:") === 0) {
+              var gmNote = parseInt(tok.slice(11), 10) || 0;
+              if (gmNote === 35 || gmNote === 36) acc.sliceHasKick = true;
+              if (gmNote === 41 || gmNote === 43 || gmNote === 45 || gmNote === 47) acc.sliceHasTom = true;
+            } else if (
+              tok.indexOf("distorted") === 0 ||
+              tok.indexOf("clean") === 0 ||
+              tok.indexOf("leads") === 0 ||
+              tok.indexOf("bass:note:") === 0
+            ) {
+              var parts = tok.split(":");
+              if (parts.length >= 4 && parts[1] === "note") {
+                var isBassTok = (parts[0] === "bass");
+                var maxStr = isBassTok ? 4 : 6;
+                var sNum = parseInt(parts[2].slice(1), 10) || maxStr;
+                var fret = parseInt(parts[3].slice(1), 10) || 0;
+                if (isBassTok) {
+                  var BASS_TUNING_4 = [43, 38, 33, 28];
+                  var bIdx = clampInt(sNum - 1, 0, 3);
+                  var bMidi = BASS_TUNING_4[bIdx] + fret + acc.downtuneSemis;
+                  if (bMidi < acc.curBarLowestMidi) acc.curBarLowestMidi = bMidi;
+                } else {
+                  var sIdx = sNum - 1;
+                  if (sIdx >= 0 && sIdx < 6) {
+                    var dqfStrIdx = 5 - sIdx;
+                    var midiPitch = STD_TUNING_6[sIdx] + fret + acc.downtuneSemis;
+                    acc.chordSliceMidis.push(midiPitch);
+                    acc.chordSliceStrings.push(dqfStrIdx);
+                    acc.pcHist12[((midiPitch % 12) + 12) % 12] += 1;
+                    if (midiPitch < acc.curBarLowestMidi) acc.curBarLowestMidi = midiPitch;
+                    acc.totalGuitarNotes += 1;
+                    if (tok.indexOf("clean") === 0) acc.cleanHits += 1;
+                    else acc.distortedHits += 1;
+                  }
+                }
+              }
+            }
+          }
+          flushDadaTickSlice(acc);
+          if (acc.curBarLowestMidi < 999) acc.barRootMidis.push(acc.curBarLowestMidi);
+
+          var effBars = Math.max(1, acc.barCount);
+          var pocketMask8 = 1;
+          var threshold = Math.max(1, Math.trunc(effBars / 3));
+          for (var p = 0; p < 8; p++) {
+            if (acc.pocketHits8[p] >= threshold) pocketMask8 |= (1 << p);
+          }
+          var palmBps = acc.totalGuitarNotes > 0 ? Math.trunc((acc.palmHits * 10000) / acc.totalGuitarNotes) : 0;
+          var octBps = acc.totalGuitarNotes > 0 ? Math.trunc((acc.octaveDyadHits * 20000) / acc.totalGuitarNotes) : 0;
+          var verseArpMode = palmBps >= 3500
+            ? 5
+            : (acc.letRingMultiHits > effBars
+                ? 7
+                : (acc.descPickSteps > acc.ascPickSteps ? 3 : 1));
+          var chugLevel = palmBps >= 5000 ? 3 : (palmBps >= 2000 ? 2 : 1);
+          var doubleKickMode = acc.tripletKickHits >= 1 ? 3 : (acc.kickSubdivHits >= 2 ? 2 : (acc.floorTomWithKick >= 1 ? 1 : 0));
+
+          var dominantPc = 2;
+          var bestPcHits = -1;
+          for (var pc = 0; pc < 12; pc++) {
+            if (acc.pcHist12[pc] > bestPcHits) {
+              bestPcHits = acc.pcHist12[pc];
+              dominantPc = pc;
+            }
+          }
+          var PC_TO_STUDIO_HZ = [132, 139, 147, 156, 165, 176, 185, 198, 208, 110, 117, 124];
+          var tonicHz = snapStudioTonicHz(PC_TO_STUDIO_HZ[dominantPc] || 147);
+          var minorVotes = acc.pcHist12[(dominantPc + 3) % 12] + acc.pcHist12[(dominantPc + 8) % 12] + acc.pcHist12[(dominantPc + 10) % 12];
+          var majorVotes = acc.pcHist12[(dominantPc + 4) % 12] + acc.pcHist12[(dominantPc + 9) % 12] + acc.pcHist12[(dominantPc + 11) % 12];
+          var isMinor = minorVotes >= majorVotes ? 1 : 0;
+
+          var SEMI_TO_ROMAN_MIN = [0, 2, 4, 5, 6, 8, 10, 11, 13, 14, 15, 12];
+          var SEMI_TO_ROMAN_MAJ = [1, 2, 3, 5, 6, 7, 10, 11, 13, 14, 15, 12];
+          var romanSeq = [];
+          for (var br = 0; br < acc.barRootMidis.length && romanSeq.length < 4; br++) {
+            var semiRel = (((acc.barRootMidis[br] - dominantPc) % 12) + 12) % 12;
+            romanSeq.push(isMinor ? SEMI_TO_ROMAN_MIN[semiRel] : SEMI_TO_ROMAN_MAJ[semiRel]);
+          }
+          if (romanSeq.length === 0) romanSeq = isMinor ? [0, 13, 5, 15] : [1, 11, 14, 7];
+          var minedProg = mineInverseL02Progression(romanSeq);
+          var genreId = acc.downtuneSemis <= -3
+            ? "staind_baritone"
+            : (octBps >= 3000 && acc.distortedHits > acc.cleanHits
+                ? "pumpkins_dream"
+                : (acc.cleanHits > acc.distortedHits ? "alt_indie90s" : "grunge_seattle"));
+
+          var histOut = [];
+          for (var hi = 0; hi < 12; hi++) histOut.push(acc.pcHist12[hi]);
+          var rig = buildCompleteStyleRig({
+            id: "dadagp_peel_" + tonicHz + "_" + acc.bpm,
+            title: "Peeled GuitarPro Token Rig (" + tonicHz + " Hz • " + acc.bpm + " BPM)",
+            genreId: genreId,
+            tonicHz: tonicHz,
+            bpm: acc.bpm,
+            timeSig: "4_4",
+            macroForm: palmBps >= 3500 ? "nu_hybrid_drop" : (octBps >= 3000 ? "tease_slam" : "quiet_loud"),
+            isMinor: isMinor,
+            progSeed: minedProg.progSeed,
+            chorusCx1: minedProg.cx1Code16,
+            pocketMask8: pocketMask8 & 255,
+            verseArpMode: verseArpMode,
+            phraseArc8Mode: effBars >= 8 ? 0 : 1,
+            fillEngineMode: acc.floorTomWithKick > 0 ? 4 : 0,
+            chugBuildLevel: chugLevel,
+            flareStyle: octBps >= 2500 ? 1 : 0,
+            doubleKickMode: doubleKickMode
+          });
+          rig.peelTelemetry = {
+            bars: effBars,
+            palmBps: palmBps,
+            octaveBps: octBps,
+            ascPickSteps: acc.ascPickSteps,
+            descPickSteps: acc.descPickSteps,
+            pcHist12: histOut
+          };
+          return rig;
+        }
+
         function encodeStyleSource(input) {
           if (input instanceof Uint8Array) return peelMidiBytes(input);
           if (Array.isArray(input)) return peelMidiBytes(new Uint8Array(input));
           if (typeof input === "string") {
             var trimmed = input.trim();
             if (/^(?:MX1|SX1)[0-9A-Fa-f]{8}$/i.test(trimmed)) return decodeStyleTarget(trimmed);
+            if (trimmed.indexOf("new_measure") >= 0 || trimmed.indexOf("wait:") >= 0 || /(?:distorted|clean|leads)\d*:note:s[1-6]:f\d+/.test(trimmed)) return peelDadaGpTokens(trimmed);
             return peelChordOrTabText(trimmed);
           }
           if (input && typeof input === "object") {
@@ -1507,6 +1727,7 @@
             mineInverseL02Progression: mineInverseL02Progression,
             buildCompleteStyleRig: buildCompleteStyleRig,
             peelChordOrTabText: peelChordOrTabText,
+            peelDadaGpTokens: peelDadaGpTokens,
             peelMidiBytes: peelMidiBytes,
             getActiveStylesFromMask: getActiveStylesFromMask,
             exportAtlasPackJson: exportAtlasPackJson,
@@ -1532,6 +1753,11 @@
             }
 
             // 2. Bounded Inverse-L02 miner finds exact L02 preimage for bVI -> bIII -> iv -> I ([13, 5, 8, 1]) & II -> bVII -> bVI -> i ([4, 15, 13, 0])
+            var preIdxDb = getInverseL02ProgIndex();
+            if (!preIdxDb || preIdxDb.entries.length <= 16) return false;
+            var dadaSpec = "artist:Secret_GP_Artist tempo:120 new_measure distorted0:note:s5:f0 nfx:palm_mute wait:480 distorted0:note:s5:f3 distorted0:note:s3:f5 bass:note:s3:f3 drums:note:35 drums:note:43 wait:480 clean0:note:s6:f0 wait:480 clean0:note:s4:f2 wait:480 clean0:note:s2:f3 wait:480";
+            var peeledGp = encodeStyleSource(dadaSpec);
+            if (peeledGp.bpm !== 120 || !peeledGp.peelTelemetry || peeledGp.peelTelemetry.ascPickSteps < 2 || peeledGp.peelTelemetry.octaveBps <= 0 || JSON.stringify(peeledGp).indexOf("Secret_GP") >= 0) return false;
             var minedG = mineInverseL02Progression([13, 5, 8, 1]);
             var minedP = mineInverseL02Progression([4, 15, 13, 0]);
             if (minedG.exactL02 !== 1 || !Array.isArray(minedG.progSeed)) return false;

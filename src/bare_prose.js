@@ -2150,13 +2150,13 @@
           nudge: ["fire a precision RCS thruster pulse at apoapsis", "trip the manual airlock release lever"],
           pivot: ["bank the vessel onto an orthogonal orbital inclination", "divert plasma flow into the secondary cooling loop"],
           place: ["seat the nav data core squarely into the console", "secure the cryo canister inside the shielded hold"],
-          uncover: ["unseal the emergency escape pod hatch", "bring dormant backupusters online from cold sleep"],
+          uncover: ["unseal the emergency escape pod hatch", "bring dormant backup thrusters online from cold sleep"],
           yield: ["throttle main drive output down before coil quench", "feather shield harmonics to shed resonance"],
           vent: ["vent superheated plasma cleanly through the radiator fins", "purge excess baffle pressure into vacuum"],
           settle: ["bring attitude gyros back to zero-spin trim", "stabilize cabin pressure at nominal cruise idle"],
           align: ["synchronize warp phase coils into harmonic lock", "dock both hulls in zero-drift orbital station-keeping"],
           decouple: ["blow explosive umbilicals to jettison the damaged stage", "sever the tractor tether before reactor breach"],
-          shield: ["extend an umbrella deflector bubble over the Damaged transport", "interpose armored plating against solar flare radiation"]
+          shield: ["extend an umbrella deflector bubble over the damaged transport", "interpose armored plating against solar flare radiation"]
         },
         tails: {
           T0: ["returning reactor conduits and cabin trim to nominal cruise idle.", "letting thruster vibration subside into quiet orbital station-keeping."],
@@ -2190,7 +2190,7 @@
           anchor: ["plant the banner staff firm upon ancestral stone", "bind the sanctuary ward to the deep bedrock"],
           retain: ["guard the ancient chronicle unbroken in memory", "keep the heirloom ember alive beneath cloak"],
           brace: ["hold the shield-wall steady under battering assault", "stand fast against the rising tempest"],
-          press: ["advance boldy up the contested causeway", "drive forward against fierce shadow resistance"],
+          press: ["advance boldly up the contested causeway", "drive forward against fierce shadow resistance"],
           block: ["drop the iron portcullis before the charging host", "raise a warding circle to bar foul entry"],
           clamp: ["draw the encirclement tight around the pass", "close iron bars around the trapped quarry"],
           slip: ["move cloaked through mist beneath the watchtower gaze", "thread a secret stair behind the tapestry"],
@@ -2217,7 +2217,7 @@
       modern_adventure: {
         vessels: {
           A: ["Inside a soundproofed safe-house briefing room", "the shuttered interior floor", "within the secured safehouse"],
-          B: ["Across a guarded border checkpoint", "the Floodlit inspection lane", "past the cleared security cordon"],
+          B: ["Across a guarded border checkpoint", "the floodlit inspection lane", "past the cleared security cordon"],
           C: ["Inside a shrinking extraction window", "the cordoned alley pocket", "at the rooftop stairwell exit"],
           D: ["Along an exposed coastal highway corridor", "the cross-country rail line", "at the harbour rendezvous pier"]
         },
@@ -2232,7 +2232,7 @@
           flow: "approaching convoy traffic", guard: "an outer perimeter check", checker: "a forward lookout",
           load: "closing pursuit heat", peak: "the main extraction corridor bottlenecks",
           bypass: "a service-alley detour", carrier: "the field vehicle",
-          idle: "A routine radio check clears an quiet sector with zero tail activity and returns to standby watch."
+          idle: "A routine radio check clears a quiet sector with zero tail activity and returns to standby watch."
         },
         verbs: {
           anchor: ["establish a clean staging foothold off the grid", "lock down a secure rendezvous perch"],
@@ -2557,6 +2557,7 @@
           var pArc = openArc.formatInProfile(pid);
           if (!pCompact || pCompact.length < 40 || seenProse[pCompact]) return false;
           if (hasCrossSentenceFourgramEcho(pCompact) || hasCrossSentenceFourgramEcho(pArc)) return false;
+          if (/\b(?:Damaged|Floodlit|backupusters|boldy)\b/.test(pCompact) || /\b(?:Damaged|Floodlit|backupusters|boldy)\b/.test(pArc)) return false;
           seenProse[pCompact] = 1;
         }
 

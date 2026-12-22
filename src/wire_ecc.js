@@ -998,7 +998,7 @@
           }
           visualTokens.push({ raw: lvRaw, role: "verb", tag: lvMeta.kin.toUpperCase() + " (" + lvName + ") [" + lvMeta.sym + "]" });
           verbs.push({ src: lvSrc, kin: lvMeta.kin, role: lvName, subRole: lexHit.subRole, motionId: lexHit.motionId, sym: lvMeta.sym, gen: "(" + lvMeta.gen[0] + "," + lvMeta.gen[1] + ")" });
-          seq.push({ op: lvOp, subRole: lexHit.subRole, kind: "verb", kin: lvMeta.kin, label: lvName, src: lvSrc, sym: lvMeta.sym, prep: activePrep, conj: activeConj, commaAfter: subComma });
+          seq.push({ op: lvOp, subRole: lexHit.subRole, kind: "verb", kin: lvMeta.kin, label: lvName, src: lvSrc, sym: lvMeta.sym, prep: activePrep, conj: activeConj, commaAfter: subComma, verbIdx: verbs.length - 1, wordIdx: i });
           lastVerbOp = lvOp; clauseHasVerb = true; inDetNP = false; afterConj = false; activePrep = ""; activeConj = ""; prevLw = lw; prevWasPoss = false; atClauseStart = false;
           if (endsQ && keepSpeech) seq.push({ op: 14, subRole: 5, kind: "verb", kin: "damper", label: "query_latch", sym: "?", queryTail: true });
           if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; lastVerbOp = 0; clauseHasVerb = false; subjectSeen = false; atClauseStart = true; }
@@ -1014,7 +1014,7 @@
           var vOp = vHit[0], vName = vHit[1], vMeta = ROS_PRIMITIVES[vOp];
           visualTokens.push({ raw: orig, role: "verb", tag: vMeta.kin.toUpperCase() + " (" + vName + ") [" + vMeta.sym + "]" });
           verbs.push({ src: stripped, kin: vMeta.kin, role: vName, subRole: 0, sym: vMeta.sym, gen: "(" + vMeta.gen[0] + "," + vMeta.gen[1] + ")" });
-          seq.push({ op: vOp, subRole: 0, kind: "verb", kin: vMeta.kin, label: vName, src: stripped, sym: vMeta.sym, prep: activePrep, conj: activeConj, commaAfter: subComma });
+          seq.push({ op: vOp, subRole: 0, kind: "verb", kin: vMeta.kin, label: vName, src: stripped, sym: vMeta.sym, prep: activePrep, conj: activeConj, commaAfter: subComma, verbIdx: verbs.length - 1, wordIdx: i });
           lastVerbOp = vOp; clauseHasVerb = true; inDetNP = false; afterConj = false; activePrep = ""; activeConj = ""; prevLw = lw; prevWasPoss = false; atClauseStart = false;
           if (endsQ && keepSpeech) seq.push({ op: 14, subRole: 5, kind: "verb", kin: "damper", label: "query_latch", sym: "?", queryTail: true });
           if (clauseBrk) { seq.push({ op: 0, subRole: 0, kind: "sep", label: ";", kin: ";", sym: ";" }); prevLw = ""; lastVerbOp = 0; clauseHasVerb = false; subjectSeen = false; atClauseStart = true; }
@@ -1100,7 +1100,9 @@
           prep: activePrep,
           conj: activeConj,
           poss: isPoss,
-          commaAfter: subComma
+          commaAfter: subComma,
+          nounIdx: nouns.length - 1,
+          wordIdx: i
         });
         pendingMod = [];
         activePrep = "";
@@ -1118,7 +1120,25 @@
       }
 
       while (seq.length > 0 && seq[seq.length - 1].op === 0) seq.pop();
+      var totalSeqLen = seq.length;
       var capped = seq.slice(0, 64);
+      var truncatedOps = Math.max(0, totalSeqLen - capped.length);
+      var cappedNouns = nouns;
+      var cappedVerbs = verbs;
+      var cappedRawText = clean;
+      var cappedWordCount = rawWords.length;
+      if (truncatedOps > 0) {
+        var maxNounIdx = -1, maxVerbIdx = -1, maxWordIdx = 0;
+        for (var cs = 0; cs < capped.length; cs++) {
+          if (typeof capped[cs].nounIdx === "number" && capped[cs].nounIdx > maxNounIdx) maxNounIdx = capped[cs].nounIdx;
+          if (typeof capped[cs].verbIdx === "number" && capped[cs].verbIdx > maxVerbIdx) maxVerbIdx = capped[cs].verbIdx;
+          if (typeof capped[cs].wordIdx === "number" && capped[cs].wordIdx > maxWordIdx) maxWordIdx = capped[cs].wordIdx;
+        }
+        cappedNouns = maxNounIdx >= 0 ? nouns.slice(0, maxNounIdx + 1) : [];
+        cappedVerbs = maxVerbIdx >= 0 ? verbs.slice(0, maxVerbIdx + 1) : [];
+        cappedWordCount = Math.min(rawWords.length, maxWordIdx + 1);
+        cappedRawText = rawWords.slice(0, cappedWordCount).join(" ");
+      }
       var partBps = computePartitionBps(skinCnt, connCnt, modCnt, kernCnt);
 
       var speechLabel = isQuestion
@@ -1191,10 +1211,10 @@
       var bpOps = getBareProseOps();
       var bpInfo = (bpOps && typeof bpOps.synthesizeFromRosetta === "function")
         ? bpOps.synthesizeFromRosetta({
-            rawText: clean,
-            wordCount: rawWords.length,
-            nouns: nouns,
-            verbs: verbs
+            rawText: cappedRawText,
+            wordCount: cappedWordCount,
+            nouns: cappedNouns,
+            verbs: cappedVerbs
           })
         : {
             prose: kinematicText,
@@ -1300,8 +1320,11 @@
         lzInfo: lzInfo,
         partBps: partBps,
         visualTokens: visualTokens,
-        nouns: nouns,
-        verbs: verbs,
+        nouns: cappedNouns,
+        verbs: cappedVerbs,
+        totalSeqLen: totalSeqLen,
+        cappedSeqLen: capped.length,
+        truncatedOps: truncatedOps,
         seqCodes: seqCodes,
         seqSubs: seqSubs,
         formatInSkin: function (skinId) {
@@ -1825,7 +1848,15 @@
         var badBare = Uint8Array.from(wbBare);
         badBare[Math.min(6, badBare.length - 1)] ^= 0x10;
         var healedBare = healWireBytes(badBare);
-        return !healedBare.alreadyValid && healedBare.decoded.exactText === encBare.bareProseText;
+        if (healedBare.alreadyValid || healedBare.decoded.exactText !== encBare.bareProseText) return false;
+
+        // Verify > 64-opcode frame cap aligns capped nouns/verbs/0xD8-B carrier with (aTrack, bTrack) and flags truncatedOps > 0
+        var longParts = [];
+        for (var lp = 0; lp < 10; lp++) longParts.push(sample);
+        var encLong = encodeTextToRosetta(longParts.join(" "), "bare_prose");
+        if (encLong.cappedSeqLen !== 64 || encLong.truncatedOps <= 0) return false;
+        if (encLong.nouns.length + encLong.verbs.length > 64) return false;
+        return true;
       }
     };
 
