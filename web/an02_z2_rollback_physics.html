@@ -777,7 +777,7 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
 
   <!-- MODULAR SISO BRICKS + AN-02 SIMULATION & ROLLBACK KERNEL -->
   <script>
-/* @dqf-brick src/siso_bus.js (34199 B) */
+/* @dqf-brick src/siso_bus.js (35378 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -813,8 +813,19 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
       return Object.freeze ? Object.freeze(obj) : obj;
     }
 
+    function unpackDocIfSealed(rawDoc) {
+      if (!rawDoc || typeof rawDoc !== "object") return Object.create(null);
+      if (rawDoc._dqfBundle === "LZ62v1") {
+        var bPort = bricks["wire.lz62_bundle"];
+        if (bPort && bPort.ops && typeof bPort.ops.unpack === "function") {
+          return bPort.ops.unpack(rawDoc).value || Object.create(null);
+        }
+      }
+      return rawDoc;
+    }
+
     function normalizeDoc(rawDoc) {
-      var d = (rawDoc && typeof rawDoc === "object") ? rawDoc : Object.create(null);
+      var d = unpackDocIfSealed(rawDoc);
       var gArr = [];
       if (Array.isArray(d.guards)) {
         for (var i = 0; i < d.guards.length; i++) {
@@ -822,9 +833,17 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
         }
       }
       return freezeShallow({
+        title: typeof d.title === "string" ? d.title : "",
+        short: typeof d.short === "string" ? d.short : "",
         summary: typeof d.summary === "string" ? d.summary : "",
         in: typeof d.in === "string" ? d.in : "",
         out: typeof d.out === "string" ? d.out : "",
+        l1: typeof d.l1 === "string" ? d.l1 : "",
+        l2: typeof d.l2 === "string" ? d.l2 : "",
+        eq: typeof d.eq === "string" ? d.eq : "",
+        l3: (typeof d.l3 === "string" || Array.isArray(d.l3)) ? d.l3 : "",
+        patch: (d.patch && typeof d.patch === "object") ? d.patch : null,
+        skinHints: (d.skinHints && typeof d.skinHints === "object") ? d.skinHints : null,
         specRef: typeof d.specRef === "string" ? d.specRef : "",
         guards: freezeShallow(gArr)
       });
@@ -886,6 +905,7 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
         stepRev: isStepper ? brick.stepRev : null,
         ops: freezeShallow(opsCopy),
         doc: normalizeDoc(brick.doc),
+        uiSpec: (brick.uiSpec && typeof brick.uiSpec === "object") ? brick.uiSpec : null,
         verify: brick.verify
       });
       facadeCache[brick.id] = facade;
@@ -972,6 +992,9 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
       built.optional = optList;
       if (spec.doc && !built.doc) {
         built.doc = spec.doc;
+      }
+      if (spec.uiSpec && !built.uiSpec) {
+        built.uiSpec = spec.uiSpec;
       }
       if (typeof spec.datum === "function" && typeof built.datum !== "function") {
         built.datum = spec.datum;
@@ -1535,7 +1558,8 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
           requires: freezeShallow(node.hard.slice()),
           optional: freezeShallow(node.opt.slice()),
           ops: freezeShallow(Object.keys(fac.ops)),
-          doc: fac.doc
+          doc: fac.doc,
+          uiSpec: fac.uiSpec
         });
       }
       if (apps[id]) {
@@ -1639,6 +1663,7 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
     DQF.chainPorts = chainPorts;
     DQF.wiringGraph = wiringGraph;
     DQF.describe = describe;
+    DQF.getBrickDoc = function (id) { return bricks[id] ? makeFrozenPortFacade(bricks[id]).doc : null; };
     DQF.catalog = catalog;
     DQF.exportAgentBrief = exportAgentBrief;
     DQF.registerData = registerData;
@@ -2691,7 +2716,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_l02_tape: install_l02_tape };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (164553 B) */
+/* @dqf-brick src/ui_studio.js (183108 B) */
 /* ============================================================================
  * @dqf/ui-studio (src/ui_studio.js) — Brick 5B
  * 90° Read-Only Telemetry & Ergonomics Kit (Zero Kernel Coupling):
@@ -4459,9 +4484,77 @@ module.exports = { install_l02_tape: install_l02_tape };
       };
     }
 
-    // Declarative Spring-Loaded 1-2-3 Pull-Tab ([data-doc="key"]) Kit
-    function initSelfDocSpring(topics, liveWalkthroughFn) {
+    // Declarative Spring-Loaded 1-2-3 Pull-Tab ([data-doc="key"]) Kit (Auto-Hydrates Mounted SISO Bricks + {{term}} Domain Skins)
+    function initSelfDocSpring(topicsIn, liveWalkthroughFn) {
       if (typeof document === "undefined" || !document.body) return null;
+
+      var rawTopics = Object.create(null);
+      var inKeys = Object.keys(topicsIn || {});
+      for (var tk0 = 0; tk0 < inKeys.length; tk0++) {
+        rawTopics[inKeys[tk0]] = topicsIn[inKeys[tk0]];
+      }
+      if (typeof DQF.catalog === "function") {
+        var catB = DQF.catalog().bricks || [];
+        for (var cb = 0; cb < catB.length; cb++) {
+          var brInfo = catB[cb];
+          if (!brInfo || !brInfo.id || rawTopics[brInfo.id]) continue;
+          var bd = (typeof DQF.getBrickDoc === "function" ? DQF.getBrickDoc(brInfo.id) : brInfo.doc) || {};
+          var eqAuto = bd.eq || "";
+          if (!eqAuto && bd.patch && bd.patch.prefix) {
+            var pFields = Array.isArray(bd.patch.fields)
+              ? bd.patch.fields.map(function ( pair ) { return pair[0] + ":" + pair[1] + "b"; }).join(" + ")
+              : "";
+            eqAuto = bd.patch.prefix + " [" + bd.patch.base + ".." + (bd.patch.base + bd.patch.span - 1) + "]" + (pFields ? (" = " + pFields) : "");
+          }
+          rawTopics[brInfo.id] = {
+            title: bd.title || (brInfo.id + " (" + (brInfo.kind || "SISO") + ")"),
+            short: bd.short || bd.l1 || bd.summary || brInfo.id,
+            l1: bd.l1 || bd.summary || brInfo.id,
+            l2: bd.l2 || ((bd.in || bd.out) ? ("In: " + (bd.in || "datum") + " -> Out: " + (bd.out || "wire")) : ""),
+            eq: eqAuto,
+            l3: (bd.l3 && ((typeof bd.l3 === "string" && bd.l3.length > 0) || (Array.isArray(bd.l3) && bd.l3.length > 0)))
+              ? bd.l3
+              : (Array.isArray(bd.guards) && bd.guards.length > 0 ? bd.guards : ""),
+            skinHints: bd.skinHints || null
+          };
+        }
+      }
+
+      function interpolateSkinStr(val) {
+        var skPort = uiOptResolver ? uiOptResolver("dqf.domain_skin") : null;
+        if (!skPort || !skPort.ops || typeof skPort.ops.interpolate !== "function") return val;
+        var curSkin = (document.body && document.body.getAttribute("data-dqf-skin")) || "rosetta";
+        if (Array.isArray(val)) {
+          var outArr = [];
+          for (var i = 0; i < val.length; i++) outArr.push(skPort.ops.interpolate(String(val[i] || ""), curSkin));
+          return outArr;
+        }
+        return typeof val === "string" ? skPort.ops.interpolate(val, curSkin) : val;
+      }
+
+      var topics = Object.create(null);
+      var allTopicKeys = Object.keys(rawTopics);
+      function rebuildSkinnedTopics() {
+        var curSkin = (document.body && document.body.getAttribute("data-dqf-skin")) || "rosetta";
+        for (var i = 0; i < allTopicKeys.length; i++) {
+          var k = allTopicKeys[i];
+          var srcT = rawTopics[k];
+          if (!srcT) continue;
+          var unitSuffix = (srcT.skinHints && srcT.skinHints[curSkin] && srcT.skinHints[curSkin].unit)
+            ? (" [" + srcT.skinHints[curSkin].unit + "]")
+            : "";
+          topics[k] = {
+            title: interpolateSkinStr(srcT.title || k) + unitSuffix,
+            short: interpolateSkinStr(srcT.short || srcT.l1 || srcT.title || k),
+            l1: interpolateSkinStr(srcT.l1 || ""),
+            l2: interpolateSkinStr(srcT.l2 || ""),
+            eq: srcT.eq || "",
+            l3: interpolateSkinStr(srcT.l3 || ""),
+            rel: srcT.rel || null
+          };
+        }
+      }
+      rebuildSkinnedTopics();
 
       var styleEl = document.createElement("style");
       styleEl.textContent = [
@@ -4702,6 +4795,7 @@ module.exports = { install_l02_tape: install_l02_tape };
       }
 
       function renderDrawer() {
+        rebuildSkinnedTopics();
         if (!st.drawerOpen) {
           drawer.classList.remove("dqf-open");
           document.body.classList.remove("dqf-drawer-open");
@@ -4783,6 +4877,7 @@ module.exports = { install_l02_tape: install_l02_tape };
       }
 
       function renderCard() {
+        rebuildSkinnedTopics();
         var t = topics[st.activeKey];
         if (!t || (st.pullPx <= 0 && !st.latched && !st.pulling)) {
           card.classList.add("hidden");
@@ -4799,7 +4894,7 @@ module.exports = { install_l02_tape: install_l02_tape };
           '<strong class="mono" style="color:var(--cyan,#22d3ee);font-size:11px;">\u2af6\u25b8 L' + lvl + " \u2022 " + t.title + "</strong>",
           '<div style="display:flex;gap:4px;">',
           '<button type="button" id="dqfSpringDockBtn" class="badge mono b-cyan" aria-label="Dock non-overlapping side drawer (Alt+D)">\u21e5 Dock</button>',
-          '<button type="button" id="dqfSpringLatchBtn" class="badge mono ' + (st.latched ? "b-em" : "b-cyan") + '" aria-label="Toggle spring lock (Space or L)">' + (st.latched ? "\ud83d\udd12 Latched" : "Latch [Space/L]") + "</button>",
+          '<button type="button" id="dqfSpringLatchBtn" class="badge mono ' + (st.latched ? "b-em" : "b-cyan") + '" aria-label="Toggle spring lock (Space or L)">' + (st.latched ? "[L] Latched" : "Latch [Space/L]") + "</button>",
           '<button type="button" id="dqfSpringCloseBtn" class="badge mono b-rose" aria-label="Close pull-out doc">\u2715</button>',
           "</div></div>",
           '<div style="position:relative;height:6px;border-radius:99px;background:var(--sub,#050912);border:1px solid var(--border,#1d2c4a);overflow:hidden;margin-bottom:8px;">',
@@ -5226,8 +5321,37 @@ module.exports = { install_l02_tape: install_l02_tape };
         }
       }
 
+      function extractPinRefs() {
+        var rawTxt = String(stF.feature || "");
+        var seenPins = Object.create(null);
+        var refs = [];
+        var rePin = /#(\d{1,3})\b/g;
+        var m;
+        while ((m = rePin.exec(rawTxt)) !== null) {
+          var pStr = m[1];
+          if (seenPins[pStr]) continue;
+          seenPins[pStr] = 1;
+          var curVal = "";
+          var ctrlId = "";
+          var cmdLbl = "";
+          if (typeof document !== "undefined" && document.querySelector) {
+            var pEl = document.querySelector('[data-pin="' + pStr + '"]');
+            if (pEl) {
+              ctrlId = pEl.id || "";
+              cmdLbl = pEl.getAttribute("data-cmd") || "";
+              if (pEl.type === "checkbox") curVal = pEl.checked ? "1" : "0";
+              else if (pEl.value !== undefined && pEl.value !== "") curVal = String(pEl.value).slice(0, 32);
+              else curVal = String(pEl.textContent || "").trim().slice(0, 32);
+            }
+          }
+          refs.push("#" + pStr + "(" + (ctrlId || cmdLbl || "pin") + (curVal ? ("=" + curVal) : "") + ")");
+        }
+        return refs;
+      }
+
       function getSeal() {
-        return encodeFeedbackSeal({ votes: stF.votes, hasNotes: false, hasFeature: Boolean(stF.feature.trim()) });
+        var pRefs = extractPinRefs();
+        return encodeFeedbackSeal({ votes: stF.votes, hasNotes: pRefs.length > 0, hasFeature: Boolean(stF.feature.trim()) });
       }
 
       function formatSummary() {
@@ -5236,12 +5360,16 @@ module.exports = { install_l02_tape: install_l02_tape };
           if (stF.votes[i] === 1) keeps.push(secs[i].label);
           else if (stF.votes[i] === -1) tweaks.push(secs[i].label);
         }
-        return [
-          "[FBK-" + appSlug + "] " + (cfg.title || appSlug) + " (" + getSeal() + ")",
+        var curSkin = (typeof document !== "undefined" && document.body && document.body.getAttribute("data-dqf-skin")) || "rosetta";
+        var pRefs = extractPinRefs();
+        var lines = [
+          "[FBK-" + appSlug + "] " + (cfg.title || appSlug) + " (" + getSeal() + " | skin=" + curSkin + ")",
           "Keep (+): " + (keeps.length ? keeps.join("; ") : "None"),
-          "Tweak (-): " + (tweaks.length ? tweaks.join("; ") : "None"),
-          "Feature / Idea: " + (stF.feature.trim() || "None")
-        ].join("\n");
+          "Tweak (-): " + (tweaks.length ? tweaks.join("; ") : "None")
+        ];
+        if (pRefs.length > 0) lines.push("Pin Refs: " + pRefs.join(", "));
+        lines.push("Feature / Idea: " + (stF.feature.trim() || "None"));
+        return lines.join("\n");
       }
 
       var box = cfg.containerEl;
@@ -5325,6 +5453,15 @@ module.exports = { install_l02_tape: install_l02_tape };
           stF.feature = String(txt || "");
           persist();
           renderDom();
+          return getSeal();
+        },
+        tagPin: function (pinNum) {
+          var tok = "#" + String(pinNum || "").replace(/^#/, "");
+          if (stF.feature.indexOf(tok) < 0) {
+            stF.feature = (stF.feature ? (stF.feature + " ") : "") + tok;
+            persist();
+            renderDom();
+          }
           return getSeal();
         },
         getSeal: getSeal,
@@ -6315,6 +6452,290 @@ module.exports = { install_l02_tape: install_l02_tape };
       };
     }
 
+    var KEYS_CARTRIDGE_SLOT = [
+      "basePin", "containerEl", "defaultBrickId", "onChange",
+      "onShareHash", "pinCtrl", "slotId", "socketKind", "springDocs"
+    ];
+
+    function mountCartridgeSlot(opts) {
+      assertKnownKeys("mountCartridgeSlot", opts, KEYS_CARTRIDGE_SLOT);
+      var cfg = opts || {};
+      var slotId = String(cfg.slotId || "slot_a").replace(/[^A-Za-z0-9_-]/g, "_");
+      var basePin = Math.max(10, Math.trunc(cfg.basePin === undefined ? 70 : cfg.basePin));
+      var wantKind = String(cfg.socketKind || "").trim();
+      var box = cfg.containerEl || null;
+
+      function listCompatibleBricks() {
+        var cat = (typeof DQF.catalog === "function") ? (DQF.catalog().bricks || []) : [];
+        var out = [];
+        for (var i = 0; i < cat.length; i++) {
+          var b = cat[i];
+          if (!b || !b.uiSpec || !Array.isArray(b.uiSpec.controls)) continue;
+          if (wantKind && wantKind !== "any" && String(b.uiSpec.socketKind || "") !== wantKind) continue;
+          out.push(b);
+        }
+        return out;
+      }
+
+      var candidates = listCompatibleBricks();
+      var initialBrick = String(cfg.defaultBrickId || (candidates[0] ? candidates[0].id : ""));
+      var hasInit = false;
+      for (var ci = 0; ci < candidates.length; ci++) {
+        if (candidates[ci].id === initialBrick) { hasInit = true; break; }
+      }
+      if (!hasInit && candidates.length > 0) initialBrick = candidates[0].id;
+
+      function defaultFieldsForBrick(bid) {
+        var fields = Object.create(null);
+        fields.__brickId = bid;
+        var desc = (typeof DQF.describe === "function") ? DQF.describe(bid) : null;
+        var ctrls = (desc && desc.uiSpec && Array.isArray(desc.uiSpec.controls)) ? desc.uiSpec.controls : [];
+        for (var k = 0; k < ctrls.length; k++) {
+          var c = ctrls[k];
+          fields[c.key] = Math.trunc(c.def === undefined ? 0 : c.def);
+        }
+        return fields;
+      }
+
+      var lensPort = uiOptResolver ? uiOptResolver("ui.lens") : null;
+      var store = (lensPort && lensPort.ops && typeof lensPort.ops.createStore === "function")
+        ? lensPort.ops.createStore({
+            datum: function () {
+              return { origin: [0, 0], rev: 0, tab: slotId, view: "studio", fields: defaultFieldsForBrick(initialBrick), flags: Object.create(null) };
+            }
+          })
+        : null;
+
+      var fallbackFields = defaultFieldsForBrick(initialBrick);
+      var fallbackHistory = [];
+
+      function getFields() {
+        return store ? store.getState().fields : fallbackFields;
+      }
+
+      function computePatchHex(fieldsObj) {
+        var bid = String(fieldsObj.__brickId || initialBrick);
+        if (!bid || typeof DQF.bindPort !== "function") return "";
+        var bPort = DQF.bindPort("dqf.ui_slot." + slotId, bid, true);
+        if (!bPort) return "";
+        var spec = Object.create(null);
+        var ks = Object.keys(fieldsObj);
+        for (var i = 0; i < ks.length; i++) {
+          if (ks[i] !== "__brickId") spec[ks[i]] = Math.trunc(Number(fieldsObj[ks[i]]) || 0);
+        }
+        if (bPort.ops && typeof bPort.ops.packPatchHex === "function") {
+          var code = typeof bPort.encode === "function" ? bPort.encode(spec) : spec;
+          return String(bPort.ops.packPatchHex(code));
+        }
+        if (bPort.ops && typeof bPort.ops.packStyleHex === "function") {
+          return String(bPort.ops.packStyleHex(spec));
+        }
+        if (typeof bPort.encode === "function") {
+          return String(bPort.encode(spec));
+        }
+        return "";
+      }
+
+      function renderSlotDom() {
+        if (!box || typeof document === "undefined") return;
+        box.setAttribute("data-dqf-bound", "1");
+        var f = getFields();
+        var activeBid = String(f.__brickId || initialBrick);
+        var desc = (typeof DQF.describe === "function") ? DQF.describe(activeBid) : null;
+        var uiSpec = (desc && desc.uiSpec) ? desc.uiSpec : { title: activeBid, controls: [] };
+        var patchHex = computePatchHex(f);
+        var histDepth = store ? store.historyDepth() : fallbackHistory.length;
+        var hasSpring = Boolean(cfg.springDocs && typeof cfg.springDocs.refreshGrips === "function");
+
+        var optHtml = [];
+        for (var i = 0; i < candidates.length; i++) {
+          var cb = candidates[i];
+          var selAttr = cb.id === activeBid ? " selected" : "";
+          optHtml.push('<option value="' + cb.id + '"' + selAttr + ">" + (cb.uiSpec.patchPrefix || "SISO") + " - " + (cb.uiSpec.title || cb.id) + "</option>");
+        }
+
+        var ctrlHtml = [];
+        var ctrls = Array.isArray(uiSpec.controls) ? uiSpec.controls : [];
+        for (var c = 0; c < ctrls.length; c++) {
+          var ct = ctrls[c];
+          var pinNum = basePin + 1 + Math.max(0, Math.min(6, Math.trunc(ct.offset || c)));
+          var curVal = Math.trunc(Number(f[ct.key] !== undefined ? f[ct.key] : ct.def) || 0);
+          var cId = "dqfSlot_" + slotId + "_" + ct.key;
+          if (ct.kind === "select" && Array.isArray(ct.options)) {
+            var sOpts = [];
+            for (var o = 0; o < ct.options.length; o++) {
+              var ov = Math.trunc(ct.options[o][0]);
+              var ol = String(ct.options[o][1] || ov);
+              sOpts.push('<option value="' + ov + '"' + (ov === curVal ? " selected" : "") + ">" + ol + "</option>");
+            }
+            ctrlHtml.push(
+              '<div>' +
+                '<label class="lbl" for="' + cId + '">' + ct.label + "</label>" +
+                '<select id="' + cId + '" class="mono" data-slot-key="' + ct.key + '" data-pin="' + pinNum + '" data-cmd="' + (uiSpec.patchPrefix || slotId) + ": " + ct.label + '">' + sOpts.join("") + "</select>" +
+              "</div>"
+            );
+          } else {
+            var minV = Math.trunc(ct.min !== undefined ? ct.min : 0);
+            var maxV = Math.trunc(ct.max !== undefined ? ct.max : 7);
+            ctrlHtml.push(
+              '<div>' +
+                '<label class="lbl" for="' + cId + '">' + ct.label + ': <span class="mono" style="color:var(--cyan,#22d3ee);">' + curVal + "</span></label>" +
+                '<input type="range" id="' + cId + '" data-slot-key="' + ct.key + '" data-pin="' + pinNum + '" data-cmd="' + (uiSpec.patchPrefix || slotId) + ": " + ct.label + '" min="' + minV + '" max="' + maxV + '" step="1" value="' + curVal + '" />' +
+              "</div>"
+            );
+          }
+        }
+
+        var swId = "dqfSlotSwitch_" + slotId;
+        var docAttr = hasSpring ? (' data-doc="' + activeBid + '"') : "";
+        box.innerHTML =
+          '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">' +
+            '<span class="mono" style="font-size:10px;font-weight:700;color:var(--emerald,#34d399);"' + docAttr + ">" + (uiSpec.title || activeBid) + "</span>" +
+            '<span class="badge mono b-amb" data-slot-role="patch">' + (patchHex || "READY") + "</span>" +
+          "</div>" +
+          '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">' +
+            '<select id="' + swId + '" class="mono" style="flex:1;min-width:170px;" data-slot-role="switcher" data-pin="' + basePin + '" data-cmd="Swap Cartridge in ' + slotId + '" aria-label="Swap Cartridge in ' + slotId + '">' + optHtml.join("") + "</select>" +
+            '<button type="button" class="btn-sec mono" data-slot-act="undo" data-dqf-bound="1" data-pin="' + (basePin + 8) + '" data-cmd="Undo Slot Change via ui.lens stepRev" style="padding:5px 8px;font-size:11px;">Undo (' + histDepth + ")</button>" +
+            '<button type="button" class="btn-sec mono" data-slot-act="share" data-dqf-bound="1" data-pin="' + (basePin + 9) + '" data-cmd="Seal &amp; Share Slot Rig to #dqf= URL Hash" style="padding:5px 8px;font-size:11px;color:var(--cyan,#22d3ee);">Share #dqf</button>' +
+          "</div>" +
+          '<div class="row-2">' + ctrlHtml.join("") + "</div>";
+
+        if (hasSpring) cfg.springDocs.refreshGrips(box);
+        if (cfg.pinCtrl && typeof cfg.pinCtrl.refresh === "function") cfg.pinCtrl.refresh();
+      }
+
+      function dispatchBatch(nextFields) {
+        if (store) {
+          store.dispatch({ type: "BATCH", fields: nextFields });
+        } else {
+          var prevCopy = Object.create(null);
+          var pk = Object.keys(fallbackFields);
+          for (var i = 0; i < pk.length; i++) prevCopy[pk[i]] = fallbackFields[pk[i]];
+          fallbackHistory.push(prevCopy);
+          var nk = Object.keys(nextFields);
+          for (var j = 0; j < nk.length; j++) fallbackFields[nk[j]] = nextFields[nk[j]];
+        }
+        renderSlotDom();
+        if (typeof cfg.onChange === "function") {
+          var fNow = getFields();
+          cfg.onChange({ slotId: slotId, brickId: fNow.__brickId, patchHex: computePatchHex(fNow), fields: fNow });
+        }
+      }
+
+      function setBrick(nextBid) {
+        var nextStr = String(nextBid || "");
+        var ok = false;
+        for (var i = 0; i < candidates.length; i++) {
+          if (candidates[i].id === nextStr) { ok = true; break; }
+        }
+        if (!ok) return getFields().__brickId;
+        dispatchBatch(defaultFieldsForBrick(nextStr));
+        return nextStr;
+      }
+
+      function setField(key, val) {
+        var patch = Object.create(null);
+        patch[String(key)] = Math.trunc(Number(val) || 0);
+        dispatchBatch(patch);
+        return computePatchHex(getFields());
+      }
+
+      function loadPatchHex(hexStr) {
+        var raw = String(hexStr || "").trim().toUpperCase();
+        if (raw.length < 4) return false;
+        var pfx = raw.slice(0, 3);
+        var matchedBid = "";
+        for (var i = 0; i < candidates.length; i++) {
+          if (candidates[i].uiSpec && candidates[i].uiSpec.patchPrefix === pfx) {
+            matchedBid = candidates[i].id;
+            break;
+          }
+        }
+        if (!matchedBid) return false;
+        var bPort = DQF.bindPort("dqf.ui_slot." + slotId, matchedBid, true);
+        if (!bPort || !bPort.ops || typeof bPort.ops.unpackAndHealPatchHex !== "function") return false;
+        var healed = bPort.ops.unpackAndHealPatchHex(raw);
+        var dec = healed && healed.decoded ? healed.decoded : null;
+        if (!dec) return false;
+        var nextF = defaultFieldsForBrick(matchedBid);
+        var dk = Object.keys(dec);
+        for (var k = 0; k < dk.length; k++) {
+          if (nextF[dk[k]] !== undefined) nextF[dk[k]] = Math.trunc(Number(dec[dk[k]]) || 0);
+        }
+        dispatchBatch(nextF);
+        return true;
+      }
+
+      function undoSlot() {
+        if (store) {
+          store.undo();
+        } else if (fallbackHistory.length > 0) {
+          fallbackFields = fallbackHistory.pop();
+        }
+        renderSlotDom();
+        if (typeof cfg.onChange === "function") {
+          var fNow = getFields();
+          cfg.onChange({ slotId: slotId, brickId: fNow.__brickId, patchHex: computePatchHex(fNow), fields: fNow, undone: true });
+        }
+        return computePatchHex(getFields());
+      }
+
+      var onBoxChange = null;
+      var onBoxClick = null;
+      if (box && typeof box.addEventListener === "function") {
+        onBoxChange = function (e) {
+          var t = e.target;
+          if (!t || !t.getAttribute) return;
+          if (t.getAttribute("data-slot-role") === "switcher") {
+            setBrick(t.value);
+            return;
+          }
+          var sk = t.getAttribute("data-slot-key");
+          if (sk) setField(sk, parseInt(t.value, 10) || 0);
+        };
+        onBoxClick = function (e) {
+          var btn = e.target && e.target.closest ? e.target.closest("button[data-slot-act]") : null;
+          if (!btn) return;
+          var act = btn.getAttribute("data-slot-act");
+          if (act === "undo") {
+            undoSlot();
+          } else if (act === "share") {
+            if (typeof cfg.onShareHash === "function") {
+              cfg.onShareHash({ slotId: slotId, brickId: getFields().__brickId, patchHex: computePatchHex(getFields()) });
+            }
+          }
+        };
+        box.addEventListener("change", onBoxChange);
+        box.addEventListener("input", onBoxChange);
+        box.addEventListener("click", onBoxClick);
+      }
+
+      renderSlotDom();
+
+      return {
+        getSlotId: function () { return slotId; },
+        getBrickId: function () { return String(getFields().__brickId || ""); },
+        getPatchHex: function () { return computePatchHex(getFields()); },
+        getState: function () { return getFields(); },
+        historyDepth: function () { return store ? store.historyDepth() : fallbackHistory.length; },
+        setBrick: setBrick,
+        setField: setField,
+        loadPatchHex: loadPatchHex,
+        undo: undoSlot,
+        refresh: renderSlotDom,
+        unmount: function () {
+          if (box && box.removeEventListener) {
+            if (onBoxChange) {
+              box.removeEventListener("change", onBoxChange);
+              box.removeEventListener("input", onBoxChange);
+            }
+            if (onBoxClick) box.removeEventListener("click", onBoxClick);
+          }
+          if (box) box.innerHTML = "";
+        }
+      };
+    }
+
     var uiApi = {
       HELIX_SIN_Q64: HELIX_SIN_Q64,
       sin256: sin256,
@@ -6343,6 +6764,7 @@ module.exports = { install_l02_tape: install_l02_tape };
       bindDualLabels: bindDualLabels,
       initSelfDocSpring: initSelfDocSpring,
       mountFeedbackStrip: mountFeedbackStrip,
+      mountCartridgeSlot: mountCartridgeSlot,
       inspectWiringTopology: inspectWiringTopology,
       initDebugInspector: initDebugInspector,
       beginMountScope: beginMountScope,
@@ -6354,7 +6776,7 @@ module.exports = { install_l02_tape: install_l02_tape };
     DQF.defineBrick({
       id: "dqf.ui_q64_trig",
       requires: [],
-      optional: ["wire.radix5_48", "dqf.wire_ecc", "dqf.s20_damper", "host.storage", "host.clipboard", "host.file_io"],
+      optional: ["wire.radix5_48", "dqf.wire_ecc", "dqf.s20_damper", "dqf.domain_skin", "ui.lens", "host.storage", "host.clipboard", "host.file_io"],
       legacyAlias: "ui",
       legacyTarget: uiApi,
       doc: uiMathBrick.doc,

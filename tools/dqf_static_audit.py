@@ -244,6 +244,22 @@ SISO_REGISTER_BRICK_RULE = (
     re.compile(r"\b(?:DQF|D)\s*\.\s*registerBrick\s*\("),
 )
 SISO_SEAM_EXEMPT_NAMES = frozenset({"siso_bus.js", "host_bridge.js", "dqf_core.js"})
+CORE_DOM_EXEMPT_NAMES = frozenset({
+    "siso_bus.js",
+    "host_bridge.js",
+    "ui_studio.js",
+    "ui_lens.js",
+    "ui_page_layout.js",
+    "domain_skin.js",
+    "csv_cartridge.js",
+    "dqf_core.js",
+})
+CORE_ZERO_DOM_RULE = (
+    "NO_DOM_IN_CORE_BRICK",
+    re.compile(r"\b(?:document|window)\s*\.|\.\s*innerHTML\b"),
+)
+DATA_BUNDLE_FN_RE = re.compile(r"\bfunction\b|=>")
+VIEW_INLINE_HANDLER_RE = re.compile(r"<\s*script\b|\bon[a-z]+\s*=", re.IGNORECASE)
 
 SISO_BYPASS_RULES: Sequence[Tuple[str, re.Pattern[str]]] = (
     (
@@ -321,6 +337,21 @@ def _scan_lines(
                         line_excerpt=raw_excerpt[:120],
                     )
                 )
+    p_html = pathlib.Path(filepath)
+    if "apps" in p_html.parts and p_html.name == "view.html":
+        for vm in VIEW_INLINE_HANDLER_RE.finditer(html):
+            v_ln = html.count("\n", 0, vm.start()) + 1
+            v_exc = raw_lines[v_ln - 1].strip() if v_ln - 1 < len(raw_lines) else vm.group(0)
+            violations.append(
+                AuditViolation(
+                    filepath=filepath,
+                    line_no=v_ln,
+                    rule_id="NO_INLINE_SCRIPT_OR_HANDLER_IN_VIEW",
+                    token=vm.group(0).strip(),
+                    line_excerpt=v_exc[:120],
+                )
+            )
+
     return violations
 
 
@@ -348,7 +379,17 @@ def audit_js_source(
     if not is_standalone_html and not is_tooling_or_test and basename not in SISO_SEAM_EXEMPT_NAMES:
         if check_siso_seams or is_src_brick:
             active_rules.extend(SISO_BYPASS_RULES)
-    return rx_violations + _scan_lines(cleaned, code, filepath, base_line, active_rules)
+    if is_src_brick and basename not in CORE_DOM_EXEMPT_NAMES:
+        active_rules.append(CORE_ZERO_DOM_RULE)
+    extra_violations: List[AuditViolation] = []
+    if "apps" in p_obj.parts and basename == "data.js":
+        for bm in re.finditer(r"/\*\s*@dqf-lz62-bundle-begin\s*\*/([\s\S]*?)/\*\s*@dqf-lz62-bundle-end\s*\*/", code):
+            b_start_ln = base_line + code.count("\n", 0, bm.start(1))
+            b_clean, _ = _lex_js_strip_and_find_regex_quotes(bm.group(1), filepath, b_start_ln)
+            extra_violations.extend(
+                _scan_lines(b_clean, bm.group(1), filepath, b_start_ln, [("NO_FUNCTION_IN_DATA_BUNDLE", DATA_BUNDLE_FN_RE)])
+            )
+    return rx_violations + extra_violations + _scan_lines(cleaned, code, filepath, base_line, active_rules)
 
 
 def audit_py_source(
@@ -393,7 +434,7 @@ HTML_BUTTON_DELEGATED_RE = re.compile(
 JS_UI_STUDIO_METHOD_RULE = (
     "NO_UNKNOWN_UI_STUDIO_METHOD",
     re.compile(
-        r"""\b(?:DQF\.ui|D\.ui|UI)\s*\.\s*(?!HELIX_SIN_Q64\b|sin256\b|cos256\b|project3D\b|polyRing256\b|polyDot\b|stepSpringRecoil\b|fmtPctFromBps\b|escapeCsvCell\b|escapeTsvCell\b|formatDelimitedTable\b|downloadCsv\b|copyTsv\b|bindTableExport\b|registerHeadlessVerify\b|initTheme\b|mountEccStrip\b|createOrbitViewport\b|mountPreloadGauge\b|scoreFuzzyInt\b|initViews\b|initPinOverlay\b|pinMap\b|initShortcuts\b|bindDualLabels\b|initSelfDocSpring\b|mountFeedbackStrip\b|beginMountScope\b|assertKnownKeys\b|auditMount\b)[A-Za-z_][A-Za-z0-9_]*\s*\("""
+        r"""\b(?:DQF\.ui|D\.ui|UI)\s*\.\s*(?!HELIX_SIN_Q64\b|sin256\b|cos256\b|project3D\b|polyRing256\b|polyDot\b|stepSpringRecoil\b|fmtPctFromBps\b|escapeCsvCell\b|escapeTsvCell\b|formatDelimitedTable\b|downloadCsv\b|copyTsv\b|bindTableExport\b|registerHeadlessVerify\b|initTheme\b|mountEccStrip\b|createOrbitViewport\b|mountPreloadGauge\b|scoreFuzzyInt\b|initViews\b|initPinOverlay\b|pinMap\b|initShortcuts\b|bindDualLabels\b|initSelfDocSpring\b|mountFeedbackStrip\b|mountCartridgeSlot\b|beginMountScope\b|assertKnownKeys\b|auditMount\b)[A-Za-z_][A-Za-z0-9_]*\s*\("""
     ),
 )
 
@@ -614,6 +655,21 @@ def audit_html_source(
                             )
                         )
 
+    p_html = pathlib.Path(filepath)
+    if "apps" in p_html.parts and p_html.name == "view.html":
+        for vm in VIEW_INLINE_HANDLER_RE.finditer(html):
+            v_ln = html.count("\n", 0, vm.start()) + 1
+            v_exc = raw_lines[v_ln - 1].strip() if v_ln - 1 < len(raw_lines) else vm.group(0)
+            violations.append(
+                AuditViolation(
+                    filepath=filepath,
+                    line_no=v_ln,
+                    rule_id="NO_INLINE_SCRIPT_OR_HANDLER_IN_VIEW",
+                    token=vm.group(0).strip(),
+                    line_excerpt=v_exc[:120],
+                )
+            )
+
     return violations
 
 
@@ -626,7 +682,7 @@ def audit_file(
     text = path.read_text(encoding="utf-8")
     suffix = path.suffix.lower()
     label = str(path)
-    for moj_tok in ("\u00f0\u00b2", "\u00f0\u0178", "\ufffd"):
+    for moj_tok in ("\u00f0\u00b2", "\u00f0\u0178", "\u00f0\u009f", "\u00c3\u00b0", "\ufffd"):
         if moj_tok in text:
             m_pos = text.find(moj_tok)
             m_ln = text.count("\n", 0, m_pos) + 1
@@ -731,6 +787,9 @@ RULE_FIX_HINTS = {
     "ORPHAN_UNREFERENCED_BUTTON_ID": "Bind an event listener to this button ID in controller.js (or mark static display buttons with data-static=\"1\").",
     "NO_UNKNOWN_UI_STUDIO_METHOD": "Check DQF.ui method names against src/ui_studio.js (run 'node tools/preflight_context.js dqf.ui_q64_trig').",
     "NO_LEGACY_VIEW_TIER_CLASS": "Use data-view-min=\"studio\" or data-view-min=\"bench\" instead of legacy studio-only / bench-only classes.",
+    "NO_DOM_IN_CORE_BRICK": "Keep 0-deg src/*.js math/wire/DSP bricks free of document.*, window.*, and .innerHTML so Workers and Node stay pure.",
+    "NO_INLINE_SCRIPT_OR_HANDLER_IN_VIEW": "Keep 270-deg apps/*/view.html declarative (bind listeners in 90-deg controller.js or mountCartridgeSlot).",
+    "NO_FUNCTION_IN_DATA_BUNDLE": "Keep 180-deg @dqf-lz62-bundle blocks pure JSON-serializable integer/string data trees.",
 }
 
 

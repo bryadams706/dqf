@@ -303,11 +303,35 @@
       optional: ["host.pcm_int24", "dqf.prng_weyl"],
       legacyAlias: "sfx",
       doc: {
+        title: "11-Bit Tactile UI, Board-Game & Timer SFX Cartridge (SX1)",
         summary: "Bijective 10-bit (1024-state) zero-float 48 kHz stereo int24 UI, Board-Game & Timer SFX cartridge with SX1 Chiral16 1-bit self-healing patch codes.",
         in: "{ cueId (or cueIdx 0..15), tonicIdx: 0..7, gainIdx: 0..7 } or 11-bit code (2048..3071)",
         out: "{ pcmL: Int32Array, pcmR: Int32Array, peak, cueId, code11 } & 1-call cached host.pcm_int24 playback",
+        l1: "Synthesizes zero-float 48 kHz stereo UI, chess, and wellness cues bounded by {{s20_fir}} and 32x16 lookahead limiting.",
+        eq: "code11 = 2048 | cueIdx | (tonicIdx << 4) | (gainIdx << 7)",
+        l3: "Seals 1,024 cue/tonic/gain states into SX1 {{ecc_chiral16}} patch strings with 32/32 single-bit self-healing.",
+        patch: {
+          prefix: "SX1",
+          base: 2048,
+          span: 1024,
+          fields: [
+            ["cueIdx", 4],
+            ["tonicIdx", 3],
+            ["gainIdx", 3]
+          ]
+        },
         guards: [
           "Keep HELIX_SIN_Q64 identical across bricks (Gate 1), preserve 32x16 block-slope limiter parity (CLASS-04), and keep pcmL[0] === 0."
+        ]
+      },
+      uiSpec: {
+        socketKind: "audio_fx_shaper",
+        title: "SX1 Tactile Audio Cue Cartridge",
+        patchPrefix: "SX1",
+        controls: [
+          { key: "cueIdx", label: "SFX Cue", kind: "select", offset: 0, def: 1, options: [[0, "Rosewood Tick"], [1, "Rhodes 1:1->3:2 Confirm"], [2, "Chiral16 4:5:6 Heal"], [3, "Tick-3 Guard Thud"], [4, "9:8->3:2 View Glide"], [5, "Staunton Piece Settle"]] },
+          { key: "tonicIdx", label: "Tonic Register", kind: "range", offset: 1, min: 0, max: 7, def: 3 },
+          { key: "gainIdx", label: "Output Level", kind: "range", offset: 2, min: 0, max: 7, def: 5 }
         ]
       },
       datum: function () { return [0, 0]; },

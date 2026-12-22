@@ -14,6 +14,7 @@ Assign new 12-bit (`4,096`-state) or 13-bit descriptors to the next free disjoin
 
 | Prefix & Brick ID | Bit Width & Integer Window | States | Purpose |
 | :--- | :--- | :--- | :--- |
+| `SX1` (`dqf.sfx_cartridge`) | 11-bit: `2048..3071` | `1,024` | UI, board-game & timer 48 kHz stereo SFX |
 | `DX1` (`dqf.distortion_cartridge`) | 13-bit: `4096..8191` | `3,072` | Preamp topology, drive, mid, 4x12 cab, sag |
 | `FX1` (`dqf.fx_rack`) | 12-bit: `8192..12287` | `2,048` | Chorus, damped delay, Haas, 256-smp limiter |
 | `CY1` (`dqf.cymbal_cartridge`) | 12-bit: `12288..16383` | `4,096` | 12-mode Chladni B20 bronze crash & roll |
@@ -22,7 +23,7 @@ Assign new 12-bit (`4,096`-state) or 13-bit descriptors to the next free disjoin
 | `BX1` (`dqf.gravity_baseline`) | 12-bit: `24576..28671` | `4,096` | 10-dim generators, kick triplets, shimmer |
 | `PG1` (`dqf.page_cartridge`) | 12-bit: `28672..32767` | `4,096` | 3-zone use-case UI layout ranker & auditor |
 | **Next Free 12-Bit Window** | **12-bit: `32768..36863`** | **`4,096`** | **Available for next 12-bit cartridge** |
-| `GX1` / `CX1` / `SX1` | 16-bit: `0..65535` | `65,536` | Dual-well gravity / 4-chord Roman / StyleRig |
+| `GX1` / `CX1` / `MX1` | 16-bit: `0..65535` | `65,536` | Dual-well gravity / 4-chord Roman / StyleRig (`MX1` accepts legacy `SX1`) |
 
 Every `decode*` function **must** return `code: w` (`CLASS-17`) and heal all `32/32` MSB-first bit flips (`buf[bit >>> 3] ^= (1 << (7 - (bit & 7)))`).
 

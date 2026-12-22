@@ -38,13 +38,40 @@
       legacyAlias: "gravityBaseline",
       requires: ["z2.p0_quadrature", "dqf.prng_weyl"],
       doc: {
+        title: "12-Bit Per-Part Gravity Baseline & Twin-Pedal Cartridge (BX1)",
         summary: "Bijective 12-bit BX1 Per-Part Gravity Baseline Cartridge (24576..28671): defines allowed and encouraged generator dimensions per part, double-kick pedal triplets/gallops, chorus B20 cymbal layering, and interest floor.",
         in: "12-bit BX1 spec {doubleKickMode, chorusCymbalEnergy, partFreedomLevel, interestFloorMode, generatorMask3}",
         out: "Per-part allowed/encouraged baseline contracts & 32-bit 1-bit self-healing BX1 patch hex",
+        l1: "Shapes per-part {{mod_tap}} generator freedom, twin-pedal double-kick triplets, and chorus bronze wash without dictating fixed loops.",
+        eq: "code12 = 24576 | doubleKick | (cymbal << 3) | (freedom << 5) | (interest << 7) | (genMask << 9)",
+        l3: "Maintains 4,096-state bijection across [24576..28671] with 32/32 1-bit {{ecc_chiral16}} self-healing.",
+        patch: {
+          prefix: "BX1",
+          base: 24576,
+          span: 4096,
+          fields: [
+            ["doubleKickMode", 3],
+            ["chorusCymbalEnergy", 2],
+            ["partFreedomLevel", 2],
+            ["interestFloorMode", 2],
+            ["generatorMask3", 3]
+          ]
+        },
         specRef: "PROC-AUDIO-STUDIO",
         guards: [
           "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0 (Worker-safe)",
           "Maintain 4096-state bijection across [24576..28671] and 32/32 MSB-first 1-bit BX1 healing"
+        ]
+      },
+      uiSpec: {
+        socketKind: "music_shaper",
+        title: "BX1 Gravity Baseline & Twin-Kick",
+        patchPrefix: "BX1",
+        controls: [
+          { key: "doubleKickMode", label: "Double-Kick Mode", kind: "select", offset: 0, def: 0, options: [[0, "Auto Twin-Pedal"], [1, "Single Studio Pocket"], [2, "16th Pre-Snare"], [3, "3-Let Triplet Burst"], [4, "Iron Gallop 16ths"], [5, "Ammann 3+3+2"], [6, "Chorus Arena Slam"], [7, "Tribal Tom + Kick"]] },
+          { key: "chorusCymbalEnergy", label: "Chorus Bronze", kind: "select", offset: 1, def: 2, options: [[0, "Single Beat-1 Crash"], [1, "Rich Chorus Bronze"], [2, "Arena Shimmer"], [3, "Cathedral B20 Wash"]] },
+          { key: "partFreedomLevel", label: "Part Freedom", kind: "range", offset: 2, min: 0, max: 3, def: 1 },
+          { key: "interestFloorMode", label: "Interest Floor", kind: "range", offset: 3, min: 0, max: 3, def: 2 }
         ]
       },
       create: function () {
