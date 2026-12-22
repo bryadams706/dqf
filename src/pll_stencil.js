@@ -128,6 +128,53 @@
       return (32 * c * c) >= (d * d);
     }
 
+    // Exact 53-bit & ZInt test for used / cap >= (0, 1)/2 == sqrt(2)/2 (~7071 bps): 2*used >= cap*sqrt(2)
+    function satAtLeastHalfNull(used, cap) {
+      var u = Math.trunc(used), c = Math.trunc(cap);
+      if (c <= 0) return u >= 0;
+      if (u <= 0) return false;
+      if (z2Ops && typeof z2Ops.cmpZ2 === "function" && u <= 4503599627370495 && c <= 9007199254740991) {
+        return z2Ops.cmpZ2(2 * u, 0, 0, c) >= 0;
+      }
+      var Z = getZInt();
+      if (Z) {
+        var uZ = Z.fromNum(u), cZ = Z.fromNum(c);
+        return uZ.sqr().shl(1).ge(cZ.sqr());
+      }
+      if (u > 47453132 || c > 94906265) {
+        throw new RangeError("53-bit satAtLeastHalfNull ceiling exceeded — attach zint.uleb128 brick.");
+      }
+      return (2 * u * u) >= (c * c);
+    }
+
+    // Exact [L12] 4-Band Preload Ratio Evaluator on (usedUnits, capUnits) via integer cmpZ2:
+    //   Band 0: used / cap < (1,0)/4  [2500 bps] => \-$->#0
+    //   Band 1: used / cap < (6,-4)   [3431 bps] => +*2(6,4)=>@(16,9).
+    //   Band 2: used / cap < (-1,1)   [4142 bps] => @,(4,3)!>$.(0,0)
+    //   Band 3: used / cap >= (-1,1)  [4142 bps] => !>/(*1)=>!*4(12,8)->$0
+    function evaluateL12Preload(used, cap) {
+      var u = Math.trunc(used), c = Math.trunc(cap);
+      if (u <= 0) {
+        return { band: 0, sym: "\\-$->#0", label: "#@(0,0) [0 bps] ⇒ \\-$->#0 (Datum Equilibrium)" };
+      }
+      if (c > 0 && u <= 2251799813685247 && (4 * u) < c) {
+        return { band: 0, sym: "\\-$->#0", label: "< (1,0)/4 [2500 bps] ⇒ \\-$->#0 (Nominal Zero-Diff Drain)" };
+      }
+      if (c > 0 && u > 2251799813685247) {
+        var Z = getZInt();
+        if (Z && Z.fromNum(u).shl(2).lt(Z.fromNum(c))) {
+          return { band: 0, sym: "\\-$->#0", label: "< (1,0)/4 [2500 bps] ⇒ \\-$->#0 (Nominal Zero-Diff Drain)" };
+        }
+      }
+      if (!satAtLeastGearUp(u, c)) {
+        return { band: 1, sym: "+*2(6,4)=>@(16,9).", label: "< (6,-4) [3431 bps] ⇒ +*2(6,4)=>@(16,9). (Octave Latch)" };
+      }
+      if (!satAtLeastPreload(u, c)) {
+        return { band: 2, sym: "@,(4,3)!>$.(0,0)", label: "< (-1,1) [4142 bps] ⇒ @,(4,3)!>$.(0,0) (Cushion Clamp)" };
+      }
+      return { band: 3, sym: "!>/(*1)=>!*4(12,8)->$0", label: "≥ (-1,1) [4142 bps] ⇒ !>/(*1)=>!*4(12,8)->$0 (Fresh Band / Breaker)" };
+    }
+
     // Tick-3 (135 deg) Watchdog: clamps unverified >= 3 consecutive odd-slip hops before 180 deg flip
     // Evaluates true Z[sqrt(2)] real-embedding magnitude |dcA + dcB*sqrt(2)| >= (-1, 1)*cap (CLASS-22: NEVER component-wise Math.abs!)
     function phaseWatchdog135(consecHops, dcA, dcB, cap) {
@@ -148,6 +195,9 @@
       var Z = getZInt();
       if (Z) {
         var aAbs = Z.from(aIn).abs(), bAbs = Z.from(bIn).abs();
+        if (aAbs.isZero() && bAbs.isZero()) {
+          return { band: 0, sym: "\\-$->#0", label: "#@(0,0) [0 bps] ⇒ \\-$->#0 (Datum Equilibrium)" };
+        }
         if (!aAbs.isZero()) {
           var D = aAbs, a2 = aAbs.sqr();
           var b2_32 = bAbs.sqr().shl(5);
@@ -163,6 +213,9 @@
         }
       } else {
         var a53 = Math.abs(Math.trunc(aIn)), b53 = Math.abs(Math.trunc(bIn));
+        if (a53 === 0 && b53 === 0) {
+          return { band: 0, sym: "\\-$->#0", label: "#@(0,0) [0 bps] ⇒ \\-$->#0 (Datum Equilibrium)" };
+        }
         if (a53 > 1286742750677284 || b53 > 2251799813685247 || (b53 + 4 * a53) > 9007199254740991) {
           throw new RangeError("53-bit evaluateL12Band ceiling exceeded — attach zint.uleb128 brick.");
         }
@@ -236,8 +289,10 @@
       dcZ2ToCenti: dcZ2ToCenti,
       satAtLeastPreload: satAtLeastPreload,
       satAtLeastGearUp: satAtLeastGearUp,
+      satAtLeastHalfNull: satAtLeastHalfNull,
       phaseWatchdog135: phaseWatchdog135,
       evaluateL12Band: evaluateL12Band,
+      evaluateL12Preload: evaluateL12Preload,
       WC_COMP: WC_COMP,
       GATE_SUBTYPE_NAMES: GATE_SUBTYPE_NAMES,
       classifyStencil16: classifyStencil16,
@@ -293,6 +348,10 @@
             if (!phaseWatchdog135(0, 5, 0, 10).tripped || !phaseWatchdog135(0, -5, 0, 10).tripped) return false;
             if (!satAtLeastPreload(41421357, 100000000) || satAtLeastPreload(41421356, 100000000)) return false;
             if (!satAtLeastGearUp(34314576, 100000000) || satAtLeastGearUp(34314575, 100000000)) return false;
+            if (!satAtLeastHalfNull(70710679, 100000000) || satAtLeastHalfNull(70710678, 100000000)) return false;
+            if (evaluateL12Band(0, 0).band !== 0) return false;
+            if (evaluateL12Preload(0, 100).band !== 0 || evaluateL12Preload(20, 100).band !== 0) return false;
+            if (evaluateL12Preload(30, 100).band !== 1 || evaluateL12Preload(38, 100).band !== 2 || evaluateL12Preload(45, 100).band !== 3) return false;
             return satAtLeastPreload(415, 1000) && !satAtLeastPreload(414, 1000);
           }
         };

@@ -133,6 +133,22 @@
         var nouns = Array.isArray(tx.nouns) ? tx.nouns : [];
         var verbs = Array.isArray(tx.verbs) ? tx.verbs : [];
 
+        // Build negated-relief token map so clauses like "lacks a backup channel" / "without relief valve" do not credit Return/Ground!
+        var negatedReliefTokens = Object.create(null);
+        var subClauses = raw.split(/[.;,!?]|\b(?:while|whereas|but|unless|although|though)\b/i);
+        for (var sci = 0; sci < subClauses.length; sci++) {
+          var scTxt = subClauses[sci];
+          if (/\b(?:lack|lacks|lacking|without|no|neither|nor|cannot|cant|missing|starved|single-pipe|blocks|blocking|blocked)\b/i.test(scTxt)) {
+            var scWords = scTxt.toLowerCase().match(/[a-z0-9-]+/g) || [];
+            for (var swi = 0; swi < scWords.length; swi++) negatedReliefTokens[scWords[swi]] = 1;
+          }
+        }
+        function isNegatedReliefPhrase(phrase) {
+          var pw = String(phrase || "").toLowerCase().match(/[a-z0-9-]+/g) || [];
+          if (!pw.length) return false;
+          return Boolean(negatedReliefTokens[pw[pw.length - 1]]);
+        }
+
         for (var ni = 0; ni < nouns.length; ni++) {
           var nn = nouns[ni];
           var nOp = SYM_TO_OP[nn.sym] || 3;
@@ -149,8 +165,8 @@
           } else if (nOp === 8 || nOp === 6) {
             couplingHits += 2;
             pushUnique(couplingWords, nn.src);
-          } else if (nOp === 1 || nOp === 10 || (nOp === 4 && nn.subRole !== 1) || (nOp === 3 && nn.subRole === 2)) {
-            // Rosetta.txt [L01/L10]: Passive 4:3 Return-Thread Substrate (_), Becklin Sink ($), Bypass Wedge (/), or Flywheel Buffer (@:2)
+          } else if ((nOp === 1 || nOp === 10 || (nOp === 4 && nn.subRole !== 1)) && !isNegatedReliefPhrase(nn.src)) {
+            // Rosetta.txt [L01/L10]: Strictly passive 4:3 Return-Thread Substrate (_), Becklin Sink ($), or Bypass Wedge (/) when non-negated (0 op 3 @ actors!)
             groundHits += 2;
             pushUnique(groundWords, nn.src);
           }
@@ -164,8 +180,8 @@
             driveHits += 2;
             pushUnique(driveWords, vv.src);
           } else if (vOp === 13) {
-            // % (3,-2)% pilot lever: subRole 2 (route/bypass/open) feeds oblique relief; otherwise active actuation
-            if (vv.subRole === 2) {
+            // % (3,-2)% SUBROLE_TABLE[13]: 0..2 (actuate/drive/route) push forward load; 3..5 (open/slip/repair) act as oblique relief when non-negated
+            if (vv.subRole >= 3 && !isNegatedReliefPhrase(vv.src)) {
               groundHits += 2;
               pushUnique(groundWords, vv.src);
             } else {
@@ -176,8 +192,8 @@
             barrierHits += 2;
             pushUnique(barrierWords, vv.src);
           } else if (vOp === 15) {
-            // - (-7,5)% diverge: subRole 2 (vent/bleed/shed) feeds return exhaust; otherwise clamping/drop contention
-            if (vv.subRole === 2) {
+            // - (-7,5)% SUBROLE_TABLE[15]: subRole 2 (drain/vent/bleed) feeds return exhaust when non-negated; otherwise clamping/drop contention
+            if (vv.subRole === 2 && !isNegatedReliefPhrase(vv.src)) {
               groundHits += 2;
               pushUnique(groundWords, vv.src);
             } else {
@@ -383,7 +399,22 @@
       var normBefore = zBefore[0] * zBefore[0] - 2 * zBefore[1] * zBefore[1];
       var normAfter = zAfter[0] * zAfter[0] - 2 * zAfter[1] * zAfter[1];
 
-      var overCeilingBefore = beforeBps > SILVER_CEILING_BPS;
+      // Exact Z[sqrt(2)] cmpZ2 threshold checks against [L12] (1,0)/4, (6,-4), (-1,1), and (0,1)/2 (~7071 bps)
+      var overCeilingBefore = (z2Ops && typeof z2Ops.cmpZ2 === "function")
+        ? (z2Ops.cmpZ2(loadBefore, 0, -capBefore, capBefore) >= 0)
+        : (beforeBps > SILVER_CEILING_BPS);
+      var overCeilingAfter = (z2Ops && typeof z2Ops.cmpZ2 === "function")
+        ? (z2Ops.cmpZ2(loadAfter, 0, -capAfter, capAfter) >= 0)
+        : (afterBps > SILVER_CEILING_BPS);
+      var overCushionBefore = (z2Ops && typeof z2Ops.cmpZ2 === "function")
+        ? (z2Ops.cmpZ2(loadBefore, 0, 6 * capBefore, -4 * capBefore) >= 0)
+        : (beforeBps >= CUSHION_GEAR_BPS);
+      var overCushionAfter = (z2Ops && typeof z2Ops.cmpZ2 === "function")
+        ? (z2Ops.cmpZ2(loadAfter, 0, 6 * capAfter, -4 * capAfter) >= 0)
+        : (afterBps >= CUSHION_GEAR_BPS);
+      var overHalfNullBefore = (z2Ops && typeof z2Ops.cmpZ2 === "function" && loadBefore <= 47453132 && capBefore <= 94906265)
+        ? (z2Ops.cmpZ2(2 * loadBefore, 0, 0, capBefore) >= 0)
+        : ((2 * loadBefore * loadBefore) >= (capBefore * capBefore));
       var streakBefore = (overCeilingBefore && pins.clash180) ? 3 : (overCeilingBefore ? 2 : (beforeBps > LAMINAR_FLOOR_BPS ? 1 : 0));
       var tripped135 = streakBefore >= 3;
 
@@ -408,15 +439,15 @@
         0
       ];
 
-      // Step 4: L12 4-Band Terminal Gate Selection (T0..T3: 2500 / 3431 (6,-4) / 4142 (-1,1) / 7071 bps)
+      // Step 4: L12 4-Band Terminal Gate Selection via exact cmpZ2 (T0..T3: (1,0)/4 / (6,-4) / (-1,1) / (0,1)/2)
       var recommendedGate = "T1";
-      if ((beforeBps >= SATURATION_BPS && pins.ground <= 10) || (afterBps >= SILVER_CEILING_BPS)) {
+      if ((overHalfNullBefore && pins.ground <= 10) || overCeilingAfter) {
         recommendedGate = "T3";
-      } else if (!pins.clash180 && ((pins.ground >= pins.barrier && pins.coupling >= pins.drive) || (beforeBps < CUSHION_GEAR_BPS && afterBps < LAMINAR_FLOOR_BPS))) {
+      } else if (!pins.clash180 && ((pins.ground >= pins.barrier && pins.coupling >= pins.drive) || (!overCushionBefore && (4 * loadAfter) < capAfter))) {
         recommendedGate = "T0";
-      } else if (!pins.clash180 && (pins.barrier > pins.drive + pins.ground || overCeilingBefore || afterBps >= CUSHION_GEAR_BPS)) {
+      } else if (!pins.clash180 && (pins.barrier > pins.drive + pins.ground || overCeilingBefore || overCushionAfter)) {
         recommendedGate = "T2";
-      } else if (pins.clash180 || overCeilingBefore || beforeBps >= LAMINAR_FLOOR_BPS) {
+      } else if (pins.clash180 || overCeilingBefore || (4 * loadBefore) >= capBefore) {
         recommendedGate = "T1";
       } else {
         recommendedGate = "T0";
@@ -500,7 +531,7 @@
         afterBps: afterBps,
         reliefBps: reliefBps,
         overCeilingBefore: overCeilingBefore,
-        overCeilingAfter: afterBps > SILVER_CEILING_BPS,
+        overCeilingAfter: overCeilingAfter,
         streakBefore: streakBefore,
         tripped135: tripped135,
         zBefore: zBefore,
