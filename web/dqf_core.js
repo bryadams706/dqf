@@ -4,7 +4,7 @@
  * DO NOT EDIT DIRECTLY — edit the individual SISO cartridges in `src/*.js`.
  * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0.
  * ============================================================================ */
-/* @dqf-brick src/siso_bus.js (35378 B) */
+/* @dqf-brick src/siso_bus.js (40267 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -51,12 +51,111 @@
       return rawDoc;
     }
 
-    function normalizeDoc(rawDoc) {
+    // Canonical docs/DQF - Rosetta.txt section mapping across all 51 SISO bricks & 3 studio apps (Closures == 0)
+    var ROSETTA_ENTITY_REFS = {
+      "host.storage": ["KERNEL", "S23"],
+      "host.clipboard": ["KERNEL"],
+      "host.file_io": ["KERNEL"],
+      "host.pcm_int24": ["KERNEL", "S20"],
+      "dqf.sfx_cartridge": ["KERNEL", "L01", "S20"],
+      "dqf.ambient_loop": ["KERNEL", "L02", "S17"],
+      "ui.lens": ["KERNEL", "L02", "S38"],
+      "z2.p0_quadrature": ["KERNEL", "L01", "L02", "L10"],
+      "z2.p6_pell_unit": ["KERNEL", "L04", "L09", "L10"],
+      "dqf.prng_weyl": ["KERNEL", "S17"],
+      "zint.uleb128": ["KERNEL", "L04", "S23"],
+      "dqf.nafrho": ["L01", "L02", "L10"],
+      "dqf.l02_tape": ["L02", "L10", "L12", "S08", "S09", "S10", "S37", "S38"],
+      "dqf.lattice_cover": ["L01", "L11", "S27"],
+      "dqf.vec_expr": ["KERNEL", "L01", "L10"],
+      "dqf.s20_damper": ["L12", "L10_EXT_QUAD4", "L12_EXT_4BAND", "S15", "S18", "S20", "S38"],
+      "wire.lz62": ["KERNEL", "L02"],
+      "wire.lz62_bundle": ["KERNEL", "S23", "S33"],
+      "dqf.kinematic_lexicon": ["KERNEL", "L01", "L10"],
+      "dqf.bare_prose": ["KERNEL", "L01", "S17", "S20"],
+      "dqf.domain_skin": ["KERNEL", "L01"],
+      "wire.radix5_48": ["L10", "L12", "S23"],
+      "dqf.wire_ecc": ["KERNEL", "L12", "S23", "S33"],
+      "dqf.csv_cartridge": ["KERNEL", "L01", "S23"],
+      "dqf.problem_solver": ["KERNEL", "L01", "L10", "L12", "S20"],
+      "dqf.agent_turn": ["KERNEL", "S20", "S38"],
+      "wire.agent_0xdb": ["KERNEL", "S20", "S23"],
+      "dqf.guitar_arranger": ["KERNEL", "L01", "L02", "S17"],
+      "dqf.gravity_baseline": ["KERNEL", "L01", "S20"],
+      "dqf.part_generators": ["KERNEL", "L02", "S17", "S38"],
+      "dqf.interest_scanner": ["KERNEL", "L01", "L12", "S20"],
+      "dqf.orbital_band_field": ["KERNEL", "L01", "L12", "S20"],
+      "dqf.macro_song_form": ["KERNEL", "L01", "L12"],
+      "dqf.dsp_filter": ["KERNEL", "L01", "S20"],
+      "dqf.distortion_cartridge": ["KERNEL", "L01", "S23"],
+      "dqf.fx_rack": ["KERNEL", "L01", "S20", "S23"],
+      "dqf.cymbal_cartridge": ["KERNEL", "L01", "S17", "S23"],
+      "dqf.music_lattice": ["KERNEL", "L01", "L02", "S08", "S20"],
+      "dqf.gravity_cartridge": ["KERNEL", "L01", "S20", "S23"],
+      "dqf.genre_cartridge": ["KERNEL", "L01", "L02", "S17"],
+      "dqf.chord_progression": ["L02", "L12", "S08", "S23"],
+      "dqf.song_producer": ["KERNEL", "L01", "L02", "S20", "S38"],
+      "dqf.orbital_song": ["KERNEL", "L01", "L02", "L12", "S20"],
+      "dqf.midi_ji": ["KERNEL", "L02"],
+      "dqf.riff_album": ["KERNEL", "S23"],
+      "dqf.writers_room": ["KERNEL", "L01", "L02", "S17", "S23"],
+      "dqf.style_harvester": ["KERNEL", "L01", "L02", "S23"],
+      "dqf.prime_wire": ["L03", "L04", "L05", "L06", "L11", "L12", "L04_EXT_PROTH_Z2", "S09", "S10", "S11", "S16", "S23", "S26", "S34", "S35", "S37", "S39"],
+      "dqf.feedback_seal": ["KERNEL", "S23"],
+      "dqf.ui_q64_trig": ["KERNEL", "L01", "S25"],
+      "dqf.page_cartridge": ["KERNEL", "L01", "S23"],
+      "app.rosetta_solver": ["KERNEL", "L01", "L02", "L12", "S08", "S20", "S38"],
+      "app.music_lab": ["KERNEL", "L01", "L02", "L12", "S17", "S20", "S38"],
+      "app.ui_playground": ["KERNEL", "L01", "S20", "S23"]
+    };
+
+    var ROSETTA_TOKEN_RE = /\b(?:KERNEL|L0[1-9]|L1[0-2]|L04_EXT_PROTH_Z2|L10_EXT_QUAD4|L12_EXT_4BAND|S0[89]|S[1-3][0-9])\b/g;
+
+    function extractRosettaRefs(d, optEntityId) {
+      var out = [];
+      var seen = Object.create(null);
+      function pushTok(tok) {
+        var t = String(tok || "").trim().toUpperCase();
+        if (!t || seen[t]) return;
+        seen[t] = 1;
+        out.push(t);
+      }
+      if (Array.isArray(d.rosettaRef)) {
+        for (var i = 0; i < d.rosettaRef.length; i++) pushTok(d.rosettaRef[i]);
+      } else if (typeof d.rosettaRef === "string" && d.rosettaRef) {
+        var parts = d.rosettaRef.split(/[\s,|;]+/);
+        for (var p = 0; p < parts.length; p++) pushTok(parts[p]);
+      }
+      if (typeof d.specRef === "string" && d.specRef) {
+        var mList = d.specRef.match(ROSETTA_TOKEN_RE);
+        if (mList) {
+          for (var m = 0; m < mList.length; m++) pushTok(mList[m]);
+        }
+      }
+      var defaults = optEntityId && ROSETTA_ENTITY_REFS[optEntityId];
+      if (Array.isArray(defaults)) {
+        for (var k = 0; k < defaults.length; k++) pushTok(defaults[k]);
+      }
+      return out;
+    }
+
+    function normalizeDoc(rawDoc, optEntityId) {
       var d = unpackDocIfSealed(rawDoc);
       var gArr = [];
       if (Array.isArray(d.guards)) {
         for (var i = 0; i < d.guards.length; i++) {
           if (d.guards[i]) gArr.push(String(d.guards[i]));
+        }
+      }
+      var rArr = extractRosettaRefs(d, optEntityId);
+      var rawSpecRef = typeof d.specRef === "string" ? d.specRef : "";
+      var finalSpecRef = rawSpecRef;
+      if (rArr.length > 0) {
+        var rosTag = "Rosetta:" + rArr.join(",");
+        if (!rawSpecRef) {
+          finalSpecRef = rosTag;
+        } else if (rawSpecRef.indexOf("Rosetta:") === -1) {
+          finalSpecRef = rawSpecRef + " | " + rosTag;
         }
       }
       return freezeShallow({
@@ -71,7 +170,8 @@
         l3: (typeof d.l3 === "string" || Array.isArray(d.l3)) ? d.l3 : "",
         patch: (d.patch && typeof d.patch === "object") ? d.patch : null,
         skinHints: (d.skinHints && typeof d.skinHints === "object") ? d.skinHints : null,
-        specRef: typeof d.specRef === "string" ? d.specRef : "",
+        specRef: finalSpecRef,
+        rosettaRef: freezeShallow(rArr),
         guards: freezeShallow(gArr)
       });
     }
@@ -131,7 +231,7 @@
         stepFwd: isStepper ? brick.stepFwd : null,
         stepRev: isStepper ? brick.stepRev : null,
         ops: freezeShallow(opsCopy),
-        doc: normalizeDoc(brick.doc),
+        doc: normalizeDoc(brick.doc, brick.id),
         uiSpec: (brick.uiSpec && typeof brick.uiSpec === "object") ? brick.uiSpec : null,
         verify: brick.verify
       });
@@ -675,7 +775,7 @@
       var app = {
         id: spec.id,
         title: String(spec.title || spec.id),
-        doc: normalizeDoc(spec.doc),
+        doc: normalizeDoc(spec.doc, spec.id),
         state: spec.datum(),
         actions: spec.actions || Object.create(null),
         datum: spec.datum,

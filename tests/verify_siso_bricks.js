@@ -261,13 +261,17 @@ try {
 } catch (_) { caughtBadPack++; }
 assert(caughtBadPack === 3, "DQF.registerPack failed to reject undocumented, unsealed, or missing-dependency packs");
 
-// Verify self-contained brick & app pinouts via DQF.describe() & DQF.catalog() (0 undocumented bricks allowed)
+// Verify self-contained brick & app pinouts + Rosetta.txt theorem citations via DQF.describe() & DQF.catalog()
 const liveCat = DFull.catalog();
 assert(liveCat.bricks.length >= 30 && liveCat.apps.length >= 1, "DQF.catalog() count mismatch");
 for (const bDesc of liveCat.bricks) {
   assert(
     bDesc.doc && bDesc.doc.summary.length > 10 && bDesc.doc.in.length > 2 && bDesc.doc.out.length > 2,
     "Missing self-contained doc pinout on SISO brick: " + bDesc.id
+  );
+  assert(
+    Array.isArray(bDesc.doc.rosettaRef) && bDesc.doc.rosettaRef.length > 0 && bDesc.doc.specRef.indexOf("Rosetta:") >= 0,
+    "Missing docs/DQF - Rosetta.txt theorem citation (doc.rosettaRef) on SISO brick: " + bDesc.id
   );
 }
 for (const aDesc of liveCat.apps) {
