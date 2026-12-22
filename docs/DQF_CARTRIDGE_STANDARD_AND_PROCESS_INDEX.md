@@ -16,6 +16,7 @@ Every reusable domain subsystem decomposes into a standalone stateless SISO bric
      - `PX1` (`dqf.song_producer`): `16384..20479` (`12`-bit multi-stage song producer & reverse QA auditor, `4,096` states)
      - `AX1` (`dqf.guitar_arranger`): `20480..24575` (`12`-bit polyphonic let-ring verse arpeggiator, 8-bar guitarist risers & 8-mode fill engine, `4,096` states)
      - `BX1` (`dqf.gravity_baseline`): `24576..28671` (`12`-bit per-part gravity baseline, twin-pedal double-kick triplets, chorus B20 shimmer & interest floor, `4,096` states)
+     - `PG1` (`dqf.page_cartridge`): `28672..32767` (`12`-bit 3-zone use-case-first UI page layout ranker, auditor & template compiler, `4,096` states)
      - `GX1` (`dqf.gravity_cartridge`): `0..65535` (`16`-bit dual-well series/parallel compositional pull router)
 2. **0-RTT 1-Bit Self-Healing `Chiral16` Patch Code (`<TAG>XXXXXXXX`):**
    - Pack the big-endian 16-bit integer descriptor (`b0, b1`) with its 16-bit `CRC16-CCITT ^ 32897` check tag (`t0, t1`) into a human-pasteable 11-character string (`DX1`/`FX1`/`CY1`/`PX1`/`AX1`/`BX1`/`GX1` + 8 uppercase hex digits).
@@ -85,3 +86,16 @@ Write rules, commit notes, `doc.guards`, and operations logs in **affirmative, s
      `python tools/flush_ops_log.py --flush`
 3. **Track & Promote Uncovered Gaps (`docs/ACTION_NEEDED.md`):**
    - Record any newly spotted manual step or tooling gap in `docs/ACTION_NEEDED.md` as `[ACT-NN | OPEN] <Desired Action> => <Target Guard / Brick>`, and flip it to `[ACT-NN | APPLIED YYYY-MM-DD]` once promoted into permanent code or build gates.
+
+---
+
+## 6. First-Party Sealed DQF Native Packages (`DQF.registerPack` — Base `_` + Interface `|`) {#proc-08-native-packs}
+
+Treat every first-party DQF Native Package (`./packs/<domain>.pack.js`) as a macro-level SISO Base (`_`) talking to sibling Packs and Apps solely across declared Brick Interfaces (`|`) while keeping `ThirdPartyDeps == 0`:
+
+1. **Base & Interface Contract (`DQF.registerPack` in `src/siso_bus.js`):**
+   - Register each pack via `DQF.registerPack({ id, doc: { summary, in, out, specRef, guards }, requiresPacks, providesBricks, tag16, install })`.
+   - `siso_bus.js` enforces non-empty self-documentation (`doc.summary`, `doc.in`, `doc.out`), verifies that all upstream `requiresPacks` are already mounted, executes `install(DQF)`, confirms every declared port in `providesBricks` is live on `DQF.bricks`, and validates the 16-bit `Chiral16` manifest seal (`DQF.computePackTag16` / `DQF.verifyPacks()`).
+2. **Offline `file://` & Dual-Target Mobile Drive Compatibility:**
+   - Load modular packs via classic `<script src="./packs/<domain>.pack.js"></script>` tags so desktop folders and static hosts run 100% offline over `file://` without ES-module or `fetch` CORS blocks.
+   - Enforce `CORE+UI STRICT` (`FloatLiteral == 0`, `ContinuousMath == 0`, `BigInt == 0`, `ThirdPartyDeps == 0`) on every `.pack.js` file in `tools/dqf_static_audit.py` and Gate 5 of `tools/dqf_build_gate.js`, while preserving automatic 1-file rollup builds for 1-tap phone testing in `DQF - Mobile HTML`.

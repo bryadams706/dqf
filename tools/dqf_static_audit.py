@@ -286,6 +286,8 @@ HTML_EXTERNAL_RESOURCE_RE = re.compile(
     re.IGNORECASE,
 )
 
+LOCAL_NATIVE_PACK_URL_RE = re.compile(r"^(?:\./)?packs/[A-Za-z0-9_.-]+\.pack\.js$")
+
 HTML_SCRIPT_BLOCK_RE = re.compile(
     r"""<script(?P<attrs>\b[^>]*)>(?P<body>[\s\S]*?)</script>""",
     re.IGNORECASE,
@@ -448,6 +450,32 @@ def audit_html_source(
             continue
         line_no = html.count("\n", 0, m.start()) + 1
         excerpt = raw_lines[line_no - 1].strip() if line_no - 1 < len(raw_lines) else tag_text
+        if tag_text.lower().startswith("<script") and LOCAL_NATIVE_PACK_URL_RE.match(url):
+            html_dir = pathlib.Path(filepath).parent if filepath and not filepath.startswith("<") else None
+            rel_pack = url[2:] if url.startswith("./") else url
+            pack_fp = (html_dir / rel_pack) if html_dir is not None else None
+            if pack_fp is not None and pack_fp.is_file():
+                pack_js = pack_fp.read_text(encoding="utf-8")
+                if "DQF.registerPack(" in pack_js:
+                    violations.extend(
+                        audit_js_source(
+                            pack_js,
+                            filepath=str(pack_fp),
+                            base_line=1,
+                            strict_float_literals=strict_float_literals,
+                        )
+                    )
+                    continue
+            violations.append(
+                AuditViolation(
+                    filepath=filepath,
+                    line_no=line_no,
+                    rule_id="UNSEALED_OR_MISSING_NATIVE_PACK",
+                    token=url,
+                    line_excerpt=excerpt[:120],
+                )
+            )
+            continue
         violations.append(
             AuditViolation(
                 filepath=filepath,
