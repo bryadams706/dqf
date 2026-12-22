@@ -60,6 +60,9 @@ const BRICK_TO_FILE = {
   "dqf.agent_turn": "agent_link.js",
   "wire.agent_0xdb": "agent_link.js",
   "dqf.guitar_arranger": "music_arrangement.js",
+  "dqf.gravity_baseline": "music_generators.js",
+  "dqf.part_generators": "music_generators.js",
+  "dqf.interest_scanner": "music_interest.js",
   "dqf.dsp_filter": "music_lattice.js",
   "dqf.distortion_cartridge": "music_lattice.js",
   "dqf.fx_rack": "music_lattice.js",
@@ -101,7 +104,9 @@ const FILE_DEPS = {
   "agent_link.js": ["siso_bus.js", "z2_alu.js", "l02_tape.js", "pll_stencil.js", "kinematic_lexicon.js", "bare_prose.js", "domain_skin.js", "wire_ecc.js"],
   "audio_sfx.js": ["siso_bus.js", "host_bridge.js", "prng_weyl.js"],
   "music_arrangement.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js"],
-  "music_lattice.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "wire_ecc.js", "music_arrangement.js"],
+  "music_generators.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js"],
+  "music_interest.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "music_generators.js"],
+  "music_lattice.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "wire_ecc.js", "music_arrangement.js", "music_generators.js", "music_interest.js"],
   "prime_kernel.js": ["siso_bus.js", "z2_alu.js", "zint_wasm.js", "nafrho.js"],
   "ui_studio.js": ["siso_bus.js", "host_bridge.js", "pll_stencil.js", "wire_ecc.js"]
 };
@@ -112,7 +117,7 @@ const ALL_CORE_FILES = [
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
   "lz62_bundle.js", "kinematic_lexicon.js", "bare_prose.js", "domain_skin.js",
   "wire_ecc.js", "csv_cartridge.js", "problem_solver.js", "agent_link.js",
-  "music_arrangement.js", "music_lattice.js", "prime_kernel.js", "ui_studio.js"
+  "music_arrangement.js", "music_generators.js", "music_interest.js", "music_lattice.js", "prime_kernel.js", "ui_studio.js"
 ];
 
 function assertPureIntegerTree(val, label, seenOpt, depthOpt) {

@@ -43,6 +43,7 @@
         summary: typeof d.summary === "string" ? d.summary : "",
         in: typeof d.in === "string" ? d.in : "",
         out: typeof d.out === "string" ? d.out : "",
+        specRef: typeof d.specRef === "string" ? d.specRef : "",
         guards: freezeShallow(gArr)
       });
     }

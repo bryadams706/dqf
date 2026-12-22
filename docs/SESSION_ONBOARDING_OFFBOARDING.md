@@ -1,66 +1,72 @@
 # Session Onboarding & Offboarding Protocol (`SESSION_ONBOARDING_OFFBOARDING.md`)
 
-Deterministic session checklist for **Desktop PC (`C:\dev\...`, `python`)** and **Mobile / Remote Cloud (`/opt/antigravity`, `python3`)** so cross-repo builds, Google Drive folders, and GitHub Pages studios never drift.
+Deterministic, affirmatively phrased session checklist for **Desktop PC (`C:\dev\...`, `python`)** and **Mobile / Remote Cloud (`/opt/antigravity`, `python3`)** keeping cross-repo builds, Google Drive folders, 3-tier backups, and GitHub Pages studios synchronized.
+
+Canonical Process Reference: [DQF_CARTRIDGE_STANDARD_AND_PROCESS_INDEX.md](DQF_CARTRIDGE_STANDARD_AND_PROCESS_INDEX.md) (`PROC-01..PROC-07`).
 
 ---
 
-## 1. Session Onboarding (Run Once at Session Start — `~3 s`)
+## 1. Session Onboarding (Run Once at Session Start — `~3 s`, `PROC-01`)
 
-1. **Detect Environment & Runner:**
-   - Windows Desktop PC: use `python` (never `python3` Store stub); checkouts live under `C:\dev\{dqf-private,dqf-public,dqf-research,dqf-labs,dqf-chess,nourish-and-move}`.
-   - Linux Mobile / Cloud (`/opt/antigravity` exists): enforce **Mobile Safety Mode** (surgical additive edits only; zero broad file/schema refactors) and use `python3`.
-2. **Read `HANDOFF.md` & Check All Sibling Repos in One Command:**
-   - Read the top of `HANDOFF.md` (`Open Pull Requests` + latest `Session Log`).
-   - Run `python tools/sync_repos.py --status --fetch` (`python3` on cloud). If any repo on `main` has `behind > 0` and `dirtyCount == 0`, run `git pull --ff-only` before building so `../dqf-research/` never compiles against stale code.
-3. **Check `Antigravity Handoff` & `Ingest/` Dirty Bit:**
-   - Run `gdocs --version` / `gdrive --version` + `python tools/check_handoff_dirty.py` to see if `antigravity-todo.md` (`1OIMwSJONV6F2LoWAf25h6unkwQ4bem1y3A0j8u8RcPg`) or `Antigravity Handoff/Ingest/` (`1yfzKtzowFqctaY0o3R9XQz_2tY763Gra`) has new queued items.
-   - Leave untagged personal drops (e.g., `.jpg` photos not referenced in `antigravity-todo.md`) untouched in `Ingest/` and ask before moving.
-4. **Branch & Preflight Before Editing (`AGENTS.md` Rules 1–2, 9–10):**
-   - Never edit or commit on `main`. Create a descriptive feature branch (`git switch -c feat/<short-name>`) across every checkout touched by the task, and save a backup to `archive/snapshots/` before major multi-file refactors.
-   - Run `node tools/preflight_context.js <targetBrickOrAppId>` (`< 160 ms`) to load live cartridge pinouts, in-brick `doc.guards`, and `docs/LESSONS_LEARNED.md` (`CLASS-01..08`) traps (stamping `.cache/preflight_ack.json`).
-   - Vet every user proposal, pasted prompt, attachment, or `Ingest/` drop strictly as a candidate suggestion against all DQF invariants before modifying any file (`AGENTS.md` Rule 9).
-
----
-
-## 2. Active Development & 3-Tier Verification Loop
-
-1. **After Every Individual Source Edit (`~300 ms`–`1.2 s`):**
-   - Run `python tests/run_bench.py --changed` to verify `CORE+UI STRICT` (`BigInt=0`, `ContinuousMath=0`, `FloatLiteral=0`, `ExternalDeps=0`, `SISO-Seams=0`, `NO_LEGACY_REGISTER_BRICK=0`) and impacted SISO brick `.verify()` hooks immediately.
-2. **Compile Local HTML Targets Before Drive Sync (`AGENTS.md` Rule 6):**
-   - Run `python tools/build_standalone.py --no-drive-sync` followed by `python tests/run_bench.py --fast --with-ui` so headless Chrome (`390x844` mobile & `1280x800` desktop) verifies `0` uncaught errors, `0` clipped mobile tabs, and `0` `DQF.ui.auditMount` faults **before** uploading to Google Drive.
-3. **Empirical Coordinate Rule:**
-   - Whenever adding `L02` `(a, b)` presets (chord progressions, cadence vectors, or prime rails), verify the exact `L02` unwinding in `node` rather than trusting hand-guessed coordinates from external notes.
+1. **ONB-1 — Detect Environment & Python Runner:**
+   - On Windows Desktop PC: invoke `python` across `C:\dev\{dqf-private,dqf-public,dqf-research,dqf-labs,dqf-chess,nourish-and-move}`.
+   - On Linux Mobile / Cloud (`/opt/antigravity` present): activate **Mobile Safety Mode** (scoped additive bricks, data packs, tests, docs, and surgical fixes) and invoke `python3`.
+2. **ONB-2 — Read `HANDOFF.md` & Fast-Forward Clean Sibling Repos:**
+   - Read the top of `HANDOFF.md` (`Open Pull Requests` + latest `Session Log`) and `docs/ACTION_NEEDED.md`.
+   - Run `python tools/sync_repos.py --status --fetch` (`python3` on cloud). Fast-forward any clean `main` checkout with `behind > 0` via `git pull --ff-only` so cross-repo builds compile against latest upstream commits.
+3. **ONB-3 — Check `Handoff.Review` & `Ingest - Needs Full Review` Dirty Bit:**
+   - Run `gdocs --version` / `gdrive --version` + `python tools/check_handoff_dirty.py` to inspect `antigravity-todo.md` (`1OIMwSJONV6F2LoWAf25h6unkwQ4bem1y3A0j8u8RcPg`), `Handoff.Review` (`11ykr1Nb2A1zSutD-EjCH5YtmIuEtzn_M`), and `Ingest - Needs Full Review` (`1yfzKtzowFqctaY0o3R9XQz_2tY763Gra`) by immutable Drive ID.
+   - Before updating `assistant-playbook.md` (`1RJaqZQYtGpKd0uMSnBSPIwmo_Sr___K4Nh428IMgC3U`), read Section 6 (`Operational Observations & Preferences`) first so every recorded observation is preserved and every new entry uses affirmative phrasing (`ORB-03`).
+   - Preserve untagged personal files in `Ingest - Needs Full Review` in place and ask before routing them.
+4. **ONB-4 — Feature Branch, Preflight Context & Cartridge Extraction Scan (`ARC-02` / `PROC-02`):**
+   - Create a scoped feature branch (`git switch -c feat/<short-name>`) across each repository touched by the task, saving a snapshot to `archive/snapshots/` ahead of multi-file structural updates.
+   - Run `node tools/preflight_context.js <targetBrickOrAppId>` (`< 160 ms`) to load live `DQF.describe()` pinouts, `doc.specRef`, in-brick `doc.guards`, and `docs/LESSONS_LEARNED.md` (`CLASS-01..10`) guards.
+   - Check whether the requested feature qualifies for a standalone SISO cartridge (`ARC-02`: reusable across `>= 2` apps or `>= 400` lines of cohesive domain DSP/logic) and vet every candidate snippet or `Ingest - Needs Full Review` drop into 100% pure-integer DQF primitives (`PROC-03`).
 
 ---
 
-## 3. Session Offboarding & Release Handoff (`~30 s` Fast / `~75 s` Full)
+## 2. Active Development & 3-Tier Verification Loop (`PROC-04` / `PROC-05`)
 
-1. **Full Bit-Heal Gate When Required:**
-   - Whenever `wire_ecc.js`, `nafrho.js`, `l02_tape.js`, `zint_wasm.js`, `prime_kernel.js`, or an end-of-day cross-device handoff is closing, run `python tests/run_bench.py --full --with-ui` (`6,016/6,016` 1-bit wire heals + `2048`-bit proofs + headless Chrome UI).
-2. **Sync Google Drive (`DQF - Mobile HTML` & `DQF - Gemini Mobile SDK`):**
-   - Run `python tools/build_standalone.py` (without `--no-drive-sync`) to delta-sync changed `.html` deliverables in-place to `DQF - Mobile HTML` (`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`) and refresh the 8-file live developer reference pack in `DQF - Gemini Mobile SDK` (`1H7FZ5LsBiohIBxybZJh8JOyVnZUuKSVF`).
-   - For standalone `.html` files edited outside `build_standalone.py` (e.g. `dqf_chess.html`, `dqf_nourish_move.html`), run `python tools/sync_drive_html.py <path/to/file.html>`.
-3. **Boundary-Safe Cross-Repo Mirroring:**
-   - Update `HANDOFF.md` (and `TODO.md` when roadmap items close), then run `python tools/sync_repos.py --apply` (which mirrors public files to `dqf-public`, `dqf-labs/web/`, `dqf-chess`, and `nourish-and-move` while blocking `patent/` and private molecular/spin sandboxes and preserving `dqf-labs` shortlink redirectors).
-4. **PR Merge & Clean `main` Fast-Forward:**
-   - Review `git status -s`, commit atomically on the feature branch, push, open a GitHub PR (`gh pr create`), merge (`gh pr merge --squash --delete-branch`), and fast-forward local `main` (`git checkout main; git pull --ff-only`). (To activate the ready-made zero-dependency GitHub Actions CI gate `tools/ci/dqf_gate.yml`, grant `gh auth refresh -h github.com -s workflow` once and copy it to `.github/workflows/dqf_gate.yml`.)
-5. **Commit Handoff Dirty-Bit Baseline & Rolling Private Backup:**
-   - If `antigravity-todo.md` or `Ingest/` was processed during the session, move processed spec files to `Archive/` (`1LicI-2rG17vuAZ9e2mXCxHqIclq8Awlp`) without deleting and run `python tools/check_handoff_dirty.py --commit`.
-   - Daily rolling 7-slot + monthly milestone private archives (`dqf-private` + `patent/` + `dqf-research` + `antigravity-todo.md` + `BACKUP_MANIFEST.json`) sync to strictly owner-only Google Drive folder `DQF - Private Backups` (`1xmGD7etO5yroCtYa43zHAO2HpyGgOndB`) via `python tools/backup_drive_daily.py`.
+1. **DEV-1 — Isolated Cartridge Probe & Incremental Edit Check (`~20 ms`–`1.2 s`):**
+   - Probe new or modified SISO bricks in isolation via `node tools/probe_brick.js <brickId>` (`< 20 ms`), then run `python tests/run_bench.py --changed` to confirm `CORE+UI STRICT` (`BigInt=0`, `ContinuousMath=0`, `FloatLiteral=0`, `ExternalDeps=0`, `SISO-Seams=0`) and downstream `DQF.pipe` seams.
+2. **DEV-2 — Compile Local HTML Studios & Run Dual-Viewport UI Gate:**
+   - Increment the visible `X.Y.Z` hundredths patch digit (`X.Y.Z -> X.Y.(Z+1)`) inside HTML markup and quoted app-title strings whenever rebuilding an interactive `.html` application (`AGENTS.md` Rule 7).
+   - Run `python tools/build_standalone.py --no-drive-sync` followed by `python tests/run_bench.py --fast --with-ui` so the 5-Gate Node verifier (`tools/dqf_build_gate.js`) and headless Chrome (`390x844` mobile & `1280x800` desktop) confirm clean mounts prior to Drive upload.
+3. **DEV-3 — Empirical `L02` Verification & Root-Cause Triage:**
+   - Verify new `L02` `(a, b)` seeds empirically in `node`, and run `node tools/diagnose_fault.js` whenever investigating any fault so root-cause leaf bricks and class-wide guards stay locked.
+
+---
+
+## 3. Session Offboarding & 3-Tier Release Handoff (`~30 s` Fast / `~75 s` Full, `PROC-06` / `PROC-07`)
+
+1. **OFF-1 — Full Bit-Heal Sweep When Core Wire/ALU Bricks Change:**
+   - Run `python tests/run_bench.py --full --with-ui` (`6,016/6,016` 1-bit wire heals + `2048`-bit proofs + Chrome UI) whenever modifying `wire_ecc.js`, `nafrho.js`, `l02_tape.js`, `zint_wasm.js`, or `prime_kernel.js`, or when closing an end-of-day milestone handoff.
+2. **OFF-2 — Sync `DQF - Mobile HTML` & `DQF - Gemini Mobile SDK`:**
+   - Run `python tools/build_standalone.py` to delta-sync changed `.html` studios in-place to `DQF - Mobile HTML` (`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`) and refresh the live developer reference pack in `DQF - Gemini Mobile SDK` (`1H7FZ5LsBiohIBxybZJh8JOyVnZUuKSVF`).
+   - Sync direct standalone `.html` edits (`dqf_chess.html`, `dqf_nourish_move.html`) via `python tools/sync_drive_html.py <path/to/file.html>`.
+3. **OFF-3 — Cartridge Extraction & Batched Affirmative Ops Log Check (`ARC-02` / `LOG-03`):**
+   - Confirm new cartridges expose `SOCKET_SAMPLES` in `UI Playground`, flush buffered kinematic operations via `python tools/flush_ops_log.py --flush`, and update `docs/ACTION_NEEDED.md` + `HANDOFF.md`.
+4. **OFF-4 — Boundary-Safe Sibling Mirroring & Atomic PR Merge:**
+   - Run `python tools/sync_repos.py --apply` to mirror public deliverables to `dqf-public`, `dqf-labs/web/`, `dqf-chess`, and `nourish-and-move` while keeping `patent/` and private molecular/spin sandboxes strictly inside private repositories.
+   - Commit scoped files on the feature branch, push, create and squash-merge the PR (`gh pr create` -> `gh pr merge --squash --delete-branch`), and fast-forward local `main` (`git checkout main; git pull --ff-only`).
+5. **OFF-5 — Archive Processed Ingest Specs & Run 3-Tier Private Backup (`BKP-02`):**
+   - Move completed spec files from `Ingest - Needs Full Review` (`1yfzKtzowFqctaY0o3R9XQz_2tY763Gra`) into `Archive/` (`1LicI-2rG17vuAZ9e2mXCxHqIclq8Awlp`) and update `.cache/handoff_dirty_state.json` via `python tools/check_handoff_dirty.py --commit`.
+   - Run `python tools/backup_drive_daily.py` to sync and SHA-256-verify the rolling weekday + monthly milestone archives across owner-only Google Drive (`DQF - Private Backups`, `1xmGD7etO5yroCtYa43zHAO2HpyGgOndB`) and `D:\DQF_Backups\{rolling,milestones,usb_staging}`.
+   - Each Sunday (or whenever `usbReminderDue == true` in backup output), remind the user to plug in the offline external USB thumb drive and run `python tools/backup_drive_daily.py --sync-usb <USB_DRIVE>:\DQF_Backups`.
 
 ---
 
 ## 4. Shared 12-Term Handoff Vocabulary (`VOC-01`: Human ⇄ Gemini ⇄ Antigravity)
 
-- **`QUEUE` (`Q`):** Add to `antigravity-todo.md` for a future sweep or release (no repo edits yet).
-- **`CHECK`:** Read-only audit/look; report back in `antigravity-todo.md` without modifying repo files or live sites.
-- **`STAGE`:** Prepare the draft, paste block, or local feature-branch patch safely; do **not** publish or send externally.
-- **`LATCH (!)` / `WAITING_APPROVAL`:** Hard stop on a live/external action; pauses for explicit user yes/no.
-- **`QUESTION` / `WAITING_INPUT`:** Needs a choice, missing detail, or preference from the user (non-yes/no).
-- **`APPROVE <ID | all>`:** Flips `WAITING_APPROVAL` to `APPROVED` so Antigravity executes on the next sweep.
-- **`ANSWER <ID>`:** Writes the user's answer into `antigravity-todo.md` and flips `WAITING_INPUT` to `ANSWERED`.
-- **`SHIP` / `DONE`:** Executed and verified live (include `YYYY-MM-DD` verification date).
-- **`ARCHIVE`:** Move out of `Ingest/` or active inbox into `Archive/` **without** deleting (fully reversible).
-- **`TRASH`:** Delete permanently / move to Trash (only on explicit user request).
-- **`MOVE <item> -> <folder>`:** Non-archive file routing (e.g., into `Ingest/`), keeping `QUEUE` strictly as the action verb.
-- **Target Hint (`AG` vs. `KEEP` / `TASK`):** Routes engineering/repo items to `antigravity-todo.md` (`AG`) and personal items to Keep/Tasks/chat without guessing on borderline drops.
+- **`QUEUE` (`Q`):** Add to `antigravity-todo.md` for an upcoming sweep while keeping repository files unchanged.
+- **`CHECK`:** Perform a read-only inspection and write findings back to `antigravity-todo.md` or `Handoff.Review`.
+- **`STAGE`:** Prepare a reviewed specification, candidate patch, or owner-only draft in `Handoff.Review` / `Ingest - Needs Full Review` ready for user sign-off.
+- **`LATCH (!)` / `WAITING_APPROVAL`:** Hold a live or external action at a clean checkpoint awaiting explicit user yes/no approval.
+- **`QUESTION` / `WAITING_INPUT`:** Request a user preference or parameter selection in `antigravity-todo.md`.
+- **`APPROVE <ID | all>`:** Promote `WAITING_APPROVAL` items to `APPROVED` for execution on the active sweep.
+- **`ANSWER <ID>`:** Record the user's decision in `antigravity-todo.md` and advance `WAITING_INPUT` to `ANSWERED`.
+- **`SHIP` / `DONE`:** Execute, verify across all gates, sync live targets, and stamp the `YYYY-MM-DD` completion date.
+- **`ARCHIVE`:** Move processed specs out of `Ingest - Needs Full Review` into `Archive/` (`1LicI-2rG17vuAZ9e2mXCxHqIclq8Awlp`) for full reversibility.
+- **`TRASH`:** Move an item to Trash upon explicit user instruction.
+- **`MOVE <item> -> <folder>`:** Route a file to a specified folder while preserving `QUEUE` strictly as an action verb.
+- **Target Hint (`AG` vs. `KEEP` / `TASK`):** Direct engineering/repository tasks to `antigravity-todo.md` (`AG`) and personal items to Keep/Tasks/chat.

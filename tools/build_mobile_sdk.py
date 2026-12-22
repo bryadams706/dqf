@@ -154,9 +154,12 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "require('./src/l02_tape.js');"
         "require('./src/pll_stencil.js');"
         "require('./src/music_arrangement.js');"
+        "require('./src/music_generators.js');"
+        "require('./src/music_interest.js');"
         "require('./src/music_lattice.js');"
         "const B = globalThis.DQF.bricks;"
         "const Arr = B['dqf.guitar_arranger'].ops;"
+        "const Bx = B['dqf.gravity_baseline'].ops;"
         "const M = B['dqf.music_lattice'].ops;"
         "const G = B['dqf.genre_cartridge'].ops;"
         "const P = B['dqf.chord_progression'].ops;"
@@ -185,8 +188,9 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "const gx1 = Grav.GRAVITY_PRESETS_8.map((p) => ({ id: p.id, hex: Grav.packPatchHex(p.spec) }));"
         "const px1 = Prod.PRODUCER_PRESETS_6.map((p) => ({ id: p.id, hex: Prod.packPatchHex(p.spec) }));"
         "const ax1 = Object.values(Arr.ARRANGER_PRESETS_6).map((p) => ({ id: p.id, hex: Arr.packPatchHex(p) }));"
+        "const bx1 = Bx.BASELINE_PRESETS_6.map((p) => ({ id: p.id, hex: Bx.packPatchHex(p.spec) }));"
         "const forms = Song.SONG_FORMS_8.map((f) => ({ id: f.id, label: f.label }));"
-        "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, ax1, forms }));"
+        "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, ax1, bx1, forms }));"
     )
     proc = subprocess.run(
         ["node", "-e", js_code],
@@ -280,6 +284,7 @@ def build_music_lab_digest_md(cheat: Dict[str, Any]) -> str:
             "- **`GX1` Dual-Well Gravity Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("gx1", [])) or "—"),
             "- **`PX1` Staged 3-Pass Producer Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("px1", [])) or "—"),
             "- **`AX1` Let-Ring Arranger & 8-Fill Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("ax1", [])) or "—"),
+            "- **`BX1` Per-Part Gravity Baseline & Double-Kick Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("bx1", [])) or "—"),
             "",
         ]
     )
@@ -729,7 +734,7 @@ def build_and_sync_mobile_sdk(
             "DQF Music Lab 3.7 (app.music_lab + src/music_arrangement.js + src/music_lattice.js)",
             "web_vault/templates/music_lab.template.html",
             "apps/music_lab",
-            ["src/music_arrangement.js", "src/music_lattice.js"],
+            ["src/music_arrangement.js", "src/music_generators.js", "src/music_interest.js", "src/music_lattice.js"],
         ),
         (
             "06_Source_UI_Playground.txt",
