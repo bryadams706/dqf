@@ -5,7 +5,8 @@
  * Bug-Pattern Scanner & Live SISO Cartridge Wiring CLI
  *
  * Modes:
- *   node tools/diagnose_fault.js                  # Root-cause DAG + 6-class scan
+ *   node tools/diagnose_fault.js                  # Root-cause DAG + 7-class scan
+ *   node tools/diagnose_fault.js --ui-format      # PG1 3-zone UI format & conversion scorecard
  *   node tools/diagnose_fault.js --wiring         # Live cartridge wiring for all apps
  *   node tools/diagnose_fault.js --wiring music   # Filter to matching HTML app
  *   node tools/diagnose_fault.js --mermaid music  # Print Mermaid flowchart TD
@@ -403,7 +404,7 @@ function runSixClassPreventativeScan() {
   return findings;
 }
 
-function inspectKernelTopologyHeadless() {
+function loadHeadlessKernelSandbox() {
   const sb = makeStubDomSandbox({});
   sb.DQF = {};
   for (let i = 0; i < KERNEL_LOAD_ORDER.length; i++) {
@@ -412,6 +413,43 @@ function inspectKernelTopologyHeadless() {
     const code = fs.readFileSync(fp, "utf8");
     vm.runInContext(code, sb, { filename: KERNEL_LOAD_ORDER[i] });
   }
+  return sb;
+}
+
+function inspectUiFormatReadiness(filterTok, optSb) {
+  const sb = optSb || loadHeadlessKernelSandbox();
+  const tok = String(filterTok || "").trim().toLowerCase();
+  const pgOps = (sb.DQF && sb.DQF.pageCartridge && sb.DQF.pageCartridge.ops) ? sb.DQF.pageCartridge.ops : null;
+  if (!pgOps || typeof pgOps.auditHtmlFormat !== "function") {
+    return [];
+  }
+  const targets = [
+    { label: "app.music_lab (apps/music_lab/view.html)", fp: path.join(RESEARCH_ROOT, "apps", "music_lab", "view.html"), maxUndrawered: 14 },
+    { label: "app.rosetta_solver (apps/rosetta_solver/view.html)", fp: path.join(RESEARCH_ROOT, "apps", "rosetta_solver", "view.html"), maxUndrawered: 14 },
+    { label: "app.ui_playground (apps/ui_playground/view.html)", fp: path.join(RESEARCH_ROOT, "apps", "ui_playground", "view.html"), maxUndrawered: 14 },
+    { label: "dqf_chess.html (Archetype 2: Board & Coach)", fp: path.join(RESEARCH_ROOT, "web", "dqf_chess.html"), maxUndrawered: 24 },
+    { label: "dqf_nourish_move.html (Archetype 3: Daily Planner)", fp: path.join(RESEARCH_ROOT, "web", "dqf_nourish_move.html"), maxUndrawered: 24 },
+    { label: "dqf_orbital_planner.html (Archetype 3: Daily Planner)", fp: path.join(RESEARCH_ROOT, "web", "dqf_orbital_planner.html"), maxUndrawered: 24 },
+    { label: "dqf_kinematic_trainer.html (Archetype 7: Guided Step Flow)", fp: path.join(RESEARCH_ROOT, "web", "dqf_kinematic_trainer.html"), maxUndrawered: 24 }
+  ];
+  const out = [];
+  for (let i = 0; i < targets.length; i++) {
+    const t = targets[i];
+    if (!fs.existsSync(t.fp)) continue;
+    if (tok && t.label.toLowerCase().indexOf(tok) < 0) continue;
+    const html = fs.readFileSync(t.fp, "utf8");
+    const rep = pgOps.auditHtmlFormat(html, { maxUndrawered: t.maxUndrawered });
+    out.push({
+      target: t.label,
+      file: path.relative(REPO_ROOT, t.fp).replace(/\\/g, "/"),
+      report: rep
+    });
+  }
+  return out;
+}
+
+function inspectKernelTopologyHeadless() {
+  const sb = loadHeadlessKernelSandbox();
   const topo = sb.DQF.ui.inspectWiringTopology("", true);
   if (typeof sb.DQF.buildMinimalWorkerSource === "function" && typeof sb.DQF.catalog === "function") {
     const cat = sb.DQF.catalog();
@@ -423,6 +461,7 @@ function inspectKernelTopologyHeadless() {
       }
     }
   }
+  topo._sb = sb;
   return topo;
 }
 
@@ -491,9 +530,43 @@ function main() {
     } else if (a === "--mermaid") {
       mode = "mermaid";
       if (argv[i + 1] && argv[i + 1].indexOf("--") !== 0) filterTok = argv[++i];
+    } else if (a === "--ui-format") {
+      mode = "ui_format";
+      if (argv[i + 1] && argv[i + 1].indexOf("--") !== 0) filterTok = argv[++i];
     } else if (a === "--json") {
       asJson = true;
     }
+  }
+
+  if (mode === "ui_format") {
+    const uiReps = inspectUiFormatReadiness(filterTok, null);
+    let hardViolations = 0;
+    let totalConvertTabs = 0;
+    for (let u = 0; u < uiReps.length; u++) {
+      hardViolations += uiReps[u].report.hardIssues.length;
+      totalConvertTabs += uiReps[u].report.needsConversionCount;
+    }
+    if (asJson) {
+      console.log(JSON.stringify({ ok: hardViolations === 0, hardViolations: hardViolations, conversionCandidates: totalConvertTabs, apps: uiReps }, null, 2));
+      if (hardViolations > 0) process.exit(1);
+      return;
+    }
+    console.log("[DQF PG1 UI FORMAT & CONVERSION READINESS SCORECARD]");
+    for (let u = 0; u < uiReps.length; u++) {
+      const item = uiReps[u];
+      const r = item.report;
+      console.log("  * " + item.target + " -> readiness=" + r.readinessBps + " bps (" + (r.convertedCount + r.compactOkCount) + "/" + r.panelCount + " panels ready, " + r.needsConversionCount + " convert candidate(s))");
+      for (let p = 0; p < r.panels.length; p++) {
+        const pan = r.panels[p];
+        const zStr = "Z1=" + pan.zones.z1 + ",Z2=" + pan.zones.z2 + ",Z3=" + pan.zones.z3;
+        console.log("      [" + pan.status + "] " + pan.panelId + " (" + zStr + " | undrawered=" + pan.undraweredControls + "/" + pan.totalControls + " ctrls | drawers=" + pan.drawerCount + " | hexOut=" + pan.exposedHexInputs + ")");
+        for (let rc = 0; rc < pan.recommendations.length; rc++) {
+          console.log("        -> " + pan.recommendations[rc]);
+        }
+      }
+    }
+    if (hardViolations > 0) process.exit(1);
+    return;
   }
 
   if (mode === "wiring" || mode === "mermaid") {
@@ -513,6 +586,18 @@ function main() {
 
   const kernelTopo = inspectKernelTopologyHeadless();
   const classFindings = runSixClassPreventativeScan();
+  const uiFormatChecks = inspectUiFormatReadiness("", kernelTopo._sb);
+  for (let u = 0; u < uiFormatChecks.length; u++) {
+    const ur = uiFormatChecks[u];
+    for (let h = 0; h < ur.report.hardIssues.length; h++) {
+      classFindings.push({
+        bugClass: "CLASS-20 [PG1_ZONE_VIOLATION]",
+        file: ur.file,
+        line: 1,
+        detail: ur.report.hardIssues[h]
+      });
+    }
+  }
   const ok = (kernelTopo.rootCauses.length === 0 && classFindings.length === 0);
   const dtMs = Date.now() - T0_MS;
 

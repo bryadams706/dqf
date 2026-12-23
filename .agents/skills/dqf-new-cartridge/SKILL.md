@@ -54,7 +54,7 @@ Place the new `<name>.js` in topological order (immediately after its upstream `
 11. `../dqf-research/apps/ui_playground/controller.js` (`SOCKET_SAMPLES["<brick.id>"]` deterministic JSON fixture)
 12. `tools/dqf_golden_lock.js` + `node tools/dqf_golden_lock.js --write` (when locking a new `XX1` patch prefix or canonical PCM/wire rail)
 
-## 3. UI & `PG1` Page Zone Guards (`CLASS-05`, `CLASS-06`, `UI-03`)
+## 3. UI & `PG1` Page Zone Guards (`CLASS-05`, `CLASS-06`, `CLASS-20`, `UI-03`)
 
-- Keep Zone 1 (`1-cockpit`) dedicated to primary transport, top everyday selectors, and live visual feedback; house raw `XX1` patch hex `<input>` fields inside Zone 3 `<details>` drawers or modals so `dqf.page_cartridge.ops.auditPageZones` passes.
+- Keep Zone 1 (`1-cockpit`) dedicated to primary transport, top `<= 6` everyday selectors, and live visual feedback; house raw `XX1` patch hex `<input>` fields and deep `uiSpec` racks inside Zone 3 `<details>` drawers (`3-drawers`) or modals so `dqf.page_cartridge.ops.{auditPageZones,auditHtmlFormat}` and `node tools/diagnose_fault.js --ui-format` pass cleanly.
 - Every `<button>` requires `type="button"` and a bound listener; never place native `title="..."` on `[data-doc]` elements (`CLASS-05`); assign unique `data-pin` integers (`NO_DUPLICATE_DATA_PIN`).

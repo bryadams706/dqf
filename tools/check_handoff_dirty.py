@@ -16,19 +16,82 @@ Invariants (`dqf_static_audit.py` CORE+UI STRICT):
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import json
 import pathlib
 import shutil
 import subprocess
 import sys
+import time
 from typing import Any, Dict, List, Tuple
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 STATE_FILE = REPO_ROOT / ".cache" / "handoff_dirty_state.json"
+LOCAL_BACKUP_ROLLING_DIR = pathlib.Path("D:/DQF_Backups/rolling")
 DEFAULT_HANDOFF_FOLDER_ID = "11ykr1Nb2A1zSutD-EjCH5YtmIuEtzn_M"
 DEFAULT_INGEST_FOLDER_ID = "1yfzKtzowFqctaY0o3R9XQz_2tY763Gra"
+DEFAULT_ARCHIVE_FOLDER_ID = "1LicI-2rG17vuAZ9e2mXCxHqIclq8Awlp"
+DEFAULT_PLAYBOOK_DOC_ID = "1RJaqZQYtGpKd0uMSnBSPIwmo_Sr___K4Nh428IMgC3U"
 DEFAULT_TODO_DOC_ID = "1OIMwSJONV6F2LoWAf25h6unkwQ4bem1y3A0j8u8RcPg"
+
+STANDING_EXACT_IDS = {
+    DEFAULT_TODO_DOC_ID,
+    DEFAULT_PLAYBOOK_DOC_ID,
+    DEFAULT_ARCHIVE_FOLDER_ID,
+    DEFAULT_INGEST_FOLDER_ID,
+}
+
+
+def is_standing_handoff_item(rec: Dict[str, str]) -> bool:
+    eid = str(rec.get("id") or "")
+    name = str(rec.get("name") or "")
+    if eid in STANDING_EXACT_IDS:
+        return True
+    low = name.lower()
+    if low.startswith("ingest/"):
+        return "active_ingest" in low
+    return (
+        low in ("antigravity-todo.md", "assistant-playbook.md", "archive - delete only with permission", "ingest - needs full review")
+        or "provisional" in low
+        or "active_ingest" in low
+    )
+
+
+def inspect_local_backup_freshness() -> Dict[str, int | str]:
+    is_sunday = 1 if datetime.datetime.now().weekday() == 6 else 0
+    if not LOCAL_BACKUP_ROLLING_DIR.is_dir():
+        return {
+            "available": 0,
+            "newestArchive": "",
+            "ageHours": -1,
+            "staleOver24h": 0,
+            "sundayUsbReminder": is_sunday,
+        }
+    newest_mtime = 0
+    newest_name = ""
+    for zp in LOCAL_BACKUP_ROLLING_DIR.glob("*.zip"):
+        mt = int(zp.stat().st_mtime)
+        if mt > newest_mtime:
+            newest_mtime = mt
+            newest_name = zp.name
+    if newest_mtime <= 0:
+        return {
+            "available": 1,
+            "newestArchive": "",
+            "ageHours": -1,
+            "staleOver24h": 1,
+            "sundayUsbReminder": is_sunday,
+        }
+    now_sec = int(time.time())
+    age_hours = max(0, (now_sec - newest_mtime) // 3600)
+    return {
+        "available": 1,
+        "newestArchive": newest_name,
+        "ageHours": age_hours,
+        "staleOver24h": 1 if age_hours > 24 else 0,
+        "sundayUsbReminder": is_sunday,
+    }
 
 
 def resolve_cli(name: str) -> str:
@@ -150,7 +213,39 @@ def main(argv: List[str] | None = None) -> int:
     combined = json.dumps({"docSha256": doc_sha, "otherItems": other_items}, sort_keys=True)
     digest = hashlib.sha256(combined.encode("utf-8")).hexdigest()
 
+    prev_by_id: Dict[str, Dict[str, str]] = {}
+    for p_it in prev_items:
+        if isinstance(p_it, dict) and p_it.get("id"):
+            prev_by_id[str(p_it["id"])] = p_it
+
+    curr_ids = set()
+    added_items: List[Dict[str, str]] = []
+    modified_items: List[Dict[str, str]] = []
+    archive_candidates: List[Dict[str, str]] = []
+
+    for c_it in other_items:
+        cid = str(c_it.get("id") or "")
+        curr_ids.add(cid)
+        p_match = prev_by_id.get(cid)
+        if p_match is None:
+            added_items.append(c_it)
+        elif (
+            str(p_match.get("modifiedTime") or "") != str(c_it.get("modifiedTime") or "")
+            or str(p_match.get("name") or "") != str(c_it.get("name") or "")
+            or str(p_match.get("size") or "") != str(c_it.get("size") or "")
+        ):
+            modified_items.append(c_it)
+        elif not is_standing_handoff_item(c_it):
+            archive_candidates.append(c_it)
+
+    removed_count = 0
+    for pid in prev_by_id:
+        if pid not in curr_ids:
+            removed_count += 1
+
+    todo_changed = bool(prev.get("docSha256") and prev.get("docSha256") != doc_sha)
     is_dirty = bool(args.force_dirty or prev.get("sha256") != digest)
+    backup_info = inspect_local_backup_freshness()
 
     if args.commit:
         save_state(
@@ -169,9 +264,16 @@ def main(argv: List[str] | None = None) -> int:
             {
                 "status": "COMMITTED" if args.commit else ("DIRTY" if is_dirty else "CLEAN"),
                 "dirty": is_dirty,
+                "todoDocChanged": todo_changed,
                 "driveLsAvailable": drive_ls_ok,
                 "docSha256": doc_sha,
                 "otherItemCount": len(other_items),
+                "addedItems": added_items,
+                "modifiedItems": modified_items,
+                "removedItemCount": removed_count,
+                "archiveCandidateCount": len(archive_candidates),
+                "archiveCandidates": [{"id": r["id"], "name": r["name"]} for r in archive_candidates[:12]],
+                "localBackup": backup_info,
                 "sha256": digest,
             },
             indent=2,

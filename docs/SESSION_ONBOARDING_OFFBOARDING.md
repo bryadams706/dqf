@@ -14,13 +14,14 @@ Canonical Process Reference: [DQF_CARTRIDGE_STANDARD_AND_PROCESS_INDEX.md](DQF_C
 2. **ONB-2 — Read `HANDOFF.md` & Fast-Forward Clean Sibling Repos:**
    - Read the top of `HANDOFF.md` (`Open Pull Requests` + latest `Session Log`) and `docs/ACTION_NEEDED.md`.
    - Run `python tools/sync_repos.py --status --fetch` (`python3` on cloud). Fast-forward any clean `main` checkout with `behind > 0` via `git pull --ff-only` so cross-repo builds compile against latest upstream commits.
-3. **ONB-3 — Check `Handoff.Review` & `Ingest - Needs Full Review` Dirty Bit:**
+3. **ONB-3 — Check `Handoff.Review` & `Ingest - Needs Full Review` Dirty Bit + Backup Freshness:**
    - Run `gdocs --version` / `gdrive --version` + `python tools/check_handoff_dirty.py` to inspect `antigravity-todo.md` (`1OIMwSJONV6F2LoWAf25h6unkwQ4bem1y3A0j8u8RcPg`), `Handoff.Review` (`11ykr1Nb2A1zSutD-EjCH5YtmIuEtzn_M`), and `Ingest - Needs Full Review` (`1yfzKtzowFqctaY0o3R9XQz_2tY763Gra`) by immutable Drive ID.
+   - Read only the exact `addedItems` / `modifiedItems` reported by `check_handoff_dirty.py` (minimizing Drive API burst quota calls), check `localBackup.staleOver24h` / `sundayUsbReminder`, and review `archiveCandidates` for post-merge cleanup.
    - Before updating `assistant-playbook.md` (`1RJaqZQYtGpKd0uMSnBSPIwmo_Sr___K4Nh428IMgC3U`), read Section 6 (`Operational Observations & Preferences`) first so every recorded observation is preserved and every new entry uses affirmative phrasing (`ORB-03`).
    - Preserve untagged personal files in `Ingest - Needs Full Review` in place and ask before routing them.
-4. **ONB-4 — Feature Branch, Preflight Context & Cartridge Extraction Scan (`ARC-02` / `PROC-02`):**
+4. **ONB-4 — Feature Branch, Preflight Context, `PG1` UI Readiness & Cartridge Extraction Scan (`ARC-02` / `PROC-02` / `UI-03`):**
    - Create a scoped feature branch (`git switch -c feat/<short-name>`) across each repository touched by the task, saving a snapshot to `archive/snapshots/` ahead of multi-file structural updates.
-   - Run `node tools/preflight_context.js <targetBrickOrAppId>` (`< 180 ms`) to load live `DQF.describe()` pinouts, `doc.specRef`, in-brick `doc.guards`, and `docs/LESSONS_LEARNED.md` (`CLASS-01..21`) + `.agents/rules/{siso-bricks,studio-ui}.md` layer guards.
+   - Run `node tools/preflight_context.js <targetBrickOrAppId>` (`< 185 ms`, adding `--rosetta <Lxx|Sxx|keyword>` for new design) to load live `DQF.describe()` pinouts, `Rosetta.txt` equations, in-brick `doc.guards`, per-app `[PG1 UI]` conversion readiness (`node tools/diagnose_fault.js --ui-format <app>` for full per-tab detail), and `docs/LESSONS_LEARNED.md` (`CLASS-01..22`) + `.agents/rules/{siso-bricks,studio-ui}.md` layer guards.
    - Check whether the requested feature qualifies for a standalone SISO cartridge (`ARC-02`: reusable across `>= 2` apps or `>= 400` lines of cohesive domain DSP/logic) and vet every candidate snippet or `Ingest - Needs Full Review` drop into 100% pure-integer DQF primitives (`PROC-03`).
 
 ---
@@ -49,8 +50,9 @@ Canonical Process Reference: [DQF_CARTRIDGE_STANDARD_AND_PROCESS_INDEX.md](DQF_C
 4. **OFF-4 — Boundary-Safe Sibling Mirroring & Atomic PR Merge:**
    - Run `python tools/sync_repos.py --apply` to mirror public deliverables to `dqf-public`, `dqf-labs/web/`, `dqf-chess`, and `nourish-and-move` while keeping `patent/` and private molecular/spin sandboxes strictly inside private repositories.
    - Commit scoped files on the feature branch, push, create and squash-merge the PR (`gh pr create` -> `gh pr merge --squash --delete-branch`), and fast-forward local `main` (`git checkout main; git pull --ff-only`).
-5. **OFF-5 — Archive Processed Ingest Specs & Run 3-Tier Private Backup (`BKP-02`):**
-   - Move completed spec files from `Ingest - Needs Full Review` (`1yfzKtzowFqctaY0o3R9XQz_2tY763Gra`) into `Archive/` (`1LicI-2rG17vuAZ9e2mXCxHqIclq8Awlp`) and update `.cache/handoff_dirty_state.json` via `python tools/check_handoff_dirty.py --commit`.
+5. **OFF-5 — 3-Bucket Handoff/Ingest Archiving & 3-Tier Private Backup (`BKP-02`):**
+   - **Standing Root (`Handoff.Review`, `11ykr1Nb2A1zSutD-EjCH5YtmIuEtzn_M`):** Keep only permanent living docs at the root (`antigravity-todo.md`, `assistant-playbook.md`, active `DQF_Provisional_*` patent drafts, and the `Ingest/` + `Archive/` folders).
+   - **Zero-Inbox Queue (`Ingest - Needs Full Review`, `1yfzKtzowFqctaY0o3R9XQz_2tY763Gra`):** Once a spec drop, Gemini thread export, or harvested audio specimen is merged on `main`, rename generic titles with a date/pass slug (`gdrive mutate rename <ID> "YYYY-MM-DD_PassNN_<topic>"` so duplicate `"DQF Skill Initialization"` titles never collide) and move into `Archive - Delete Only With Permission` (`gdrive mutate mv <ID> 1LicI-2rG17vuAZ9e2mXCxHqIclq8Awlp`). Keep at most one active `ACTIVE_INGEST_SCRATCHPAD` doc if appending across turns, leave untagged personal files/photos untouched until confirmed, and commit `.cache/handoff_dirty_state.json` via `python tools/check_handoff_dirty.py --commit`.
    - Run `python tools/backup_drive_daily.py` to sync and SHA-256-verify the rolling weekday + monthly milestone archives across owner-only Google Drive (`DQF - Private Backups`, `1xmGD7etO5yroCtYa43zHAO2HpyGgOndB`) and `D:\DQF_Backups\{rolling,milestones,usb_staging}`.
    - Each Sunday (or whenever `usbReminderDue == true` in backup output), remind the user to plug in the offline external USB thumb drive and run `python tools/backup_drive_daily.py --sync-usb <USB_DRIVE>:\DQF_Backups`.
 

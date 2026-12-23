@@ -16,3 +16,8 @@ description: "4-channel quadrature studio UI rules (apps/*, src/ui_studio.js, sr
 
 3. **Reversible Workspace Undo/Redo (`ui.lens` + `#dqf=` Seal):**
    - Route interactive workspace state changes through `ui.lens` delta receipts (`Ctrl+Z` undo / `Ctrl+Y` or `Ctrl+Shift+Z` redo, ignoring native text-editing focus inside `<input>` / `<textarea>`), and persist shareable rig snapshots via throttled `Chiral16`-sealed `host.storage.ops.{writeUrlHash,readUrlHash}`.
+
+4. **Two-Tier `PG1` Use-Case UI Format & Conversion Gate (`UI-03` / `dqf.page_cartridge`):**
+   - **4 Progressive Zones:** Structure multi-control workbenches into `data-zone="1-cockpit"` (primary transport + top `<= 6` everyday use-case controls + live visual feedback; **`0` raw `*PatchHex` inputs**), `data-zone="2-shapers"` (secondary presets/mixers), `data-zone="3-drawers"` (`<details>` deep cartridge racks, `DQF.ui.mountCartridgeSlot` `uiSpec` slots, and `XX1` hex wires), and `data-zone="4-feedback"` (`Alt+F` beacon/inspector & `FBK1` share).
+   - **8 `PG1` Page Archetypes:** Match each page to its natural `PG1` archetype (`0: Studio Composer`, `1: Solver Workbench`, `2: Board & Coach`, `3: Daily Planner`, `4: Socket Inspector`, `5: Single-Discipline Note`, `6: Multi-Cartridge Deck`, `7: Guided Step Flow`) rather than forcing compact boards/PWAs into heavy multi-rack layouts.
+   - **Automated Check (`node tools/diagnose_fault.js --ui-format`):** Converted `data-zone` tabs are hard-locked in `tests/verify_ui_cdp.js` and `diagnose_fault.js` (`CLASS-20`); legacy/partial tabs exceeding `14` undrawered controls (`24` on standalone board/planner screens) or exposing raw `*PatchHex` inputs are flagged automatically in `preflight_context.js` and `--ui-format` for incremental conversion.

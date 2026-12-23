@@ -262,14 +262,21 @@
           var zones = rootEl.querySelectorAll("[data-zone]");
           var issues = [];
           var lastRank = 0;
+          var prevPanel = null;
           for (var i = 0; i < zones.length; i++) {
-            var zAttr = String(zones[i].getAttribute("data-zone") || "");
+            var zEl = zones[i];
+            var curPanel = typeof zEl.closest === "function" ? zEl.closest("[id^=\x27tab-\x27], [data-pg1]") : null;
+            if (curPanel !== prevPanel) {
+              lastRank = 0;
+              prevPanel = curPanel;
+            }
+            var zAttr = String(zEl.getAttribute("data-zone") || "");
             var rank = zAttr.indexOf("1-") === 0 ? 1 : (zAttr.indexOf("2-") === 0 ? 2 : (zAttr.indexOf("3-") === 0 ? 3 : 4));
             if (rank < lastRank && rank <= 3 && lastRank <= 3) {
               issues.push("Zone order inversion: " + zAttr + " appeared after higher zone " + lastRank);
             }
             if (rank === 1) {
-              var hexInputs = zones[i].querySelectorAll("input[id$='PatchHex']");
+              var hexInputs = zEl.querySelectorAll("input[id$=\x27PatchHex\x27]");
               if (hexInputs && hexInputs.length > 0) {
                 issues.push("Zone 1 Cockpit contains " + hexInputs.length + " raw PatchHex input(s); move deep hex wires to Zone 3 drawers");
               }
@@ -277,6 +284,167 @@
             if (rank <= 3) lastRank = rank;
           }
           return { ok: issues.length === 0, headless: false, zoneCount: zones.length, issues: issues };
+        }
+
+        function countControlsInHtml(chunk) {
+          var s = String(chunk || "");
+          var btns = (s.match(/<button\b[^>]*>/gi) || []).length;
+          var sels = (s.match(/<select\b[^>]*>/gi) || []).length;
+          var txts = (s.match(/<textarea\b[^>]*>/gi) || []).length;
+          var rawInps = s.match(/<input\b[^>]*>/gi) || [];
+          var inps = 0;
+          for (var i = 0; i < rawInps.length; i++) {
+            if (!/\btype\s*=\s*[\x22\x27]hidden[\x22\x27]/i.test(rawInps[i])) inps++;
+          }
+          return btns + sels + txts + inps;
+        }
+
+        function stripClosedTagBlocks(htmlStr, tagName) {
+          var out = String(htmlStr || "");
+          var re = new RegExp("<" + tagName + "\\b[^>]*>[\\s\\S]*?<\\/" + tagName + ">", "gi");
+          var prev = "";
+          var guard = 0;
+          while (out !== prev && guard < 8) {
+            prev = out;
+            out = out.replace(re, " ");
+            guard++;
+          }
+          return out;
+        }
+
+        // Static / Headless Two-Tier PG1 UI Format & Conversion Readiness Auditor:
+        //   1. Hard regression gate on converted data-zone tabs (monotonic 1->2->3 order + 0 Zone-1 PatchHex leaks).
+        //   2. Objective conversion detector flagging legacy / partial tabs exceeding compact undrawered control budgets.
+        function auditHtmlFormat(htmlIn, optSpec) {
+          var cfg = optSpec || {};
+          var maxUndrawered = Math.max(4, Math.min(32, Math.trunc(cfg.maxUndrawered === undefined ? 14 : cfg.maxUndrawered)));
+          var clean = String(htmlIn || "")
+            .replace(/<!--[\s\S]*?-->/g, " ")
+            .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+            .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ");
+          // Exclude top global command bar, tab strip, and modal overlays from per-tab cockpit density
+          var bodyOnly = clean
+            .replace(/<header\b[^>]*class\s*=\s*[\x22\x27][^\x22\x27]*\bcmd-bar\b[\s\S]*?<\/header>/gi, " ")
+            .replace(/<nav\b[^>]*class\s*=\s*[\x22\x27][^\x22\x27]*\bcmd-tabs\b[\s\S]*?<\/nav>/gi, " ");
+
+          var tabRe = /<(?:section|div)\b[^>]*\bid\s*=\s*[\x22\x27](tab-[A-Za-z0-9_-]+)[\x22\x27][^>]*>/gi;
+          var starts = [];
+          var m;
+          while ((m = tabRe.exec(bodyOnly)) !== null) {
+            starts.push({ id: m[1], idx: m.index });
+          }
+
+          var panels = [];
+          if (starts.length > 0) {
+            for (var s = 0; s < starts.length; s++) {
+              var endIdx = (s + 1 < starts.length) ? starts[s + 1].idx : bodyOnly.length;
+              var sliceRaw = bodyOnly.slice(starts[s].idx, endIdx);
+              var modalIdx = sliceRaw.search(/<(?:div|section)\b[^>]*\bclass\s*=\s*[\x22\x27][^\x22\x27]*\bmodal-backdrop\b/i);
+              if (modalIdx > 0) sliceRaw = sliceRaw.slice(0, modalIdx);
+              panels.push({ id: starts[s].id, html: sliceRaw });
+            }
+          } else {
+            var mainMatch = bodyOnly.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
+            panels.push({ id: "main", html: mainMatch ? mainMatch[1] : bodyOnly });
+          }
+
+          var hardIssues = [];
+          var panelReports = [];
+          var convertedCount = 0;
+          var compactOkCount = 0;
+          var needsConversionCount = 0;
+
+          for (var p = 0; p < panels.length; p++) {
+            var pan = panels[p];
+            var h = pan.html;
+            var pg1Match = h.match(/\bdata-pg1\s*=\s*[\x22\x27](PG1[0-9A-Fa-f]{8})[\x22\x27]/);
+            var pg1Hex = pg1Match ? pg1Match[1].toUpperCase() : "";
+
+            var zoneRe = /\bdata-zone\s*=\s*[\x22\x27]([^\x22\x27]+)[\x22\x27]/gi;
+            var zm;
+            var z1 = 0, z2 = 0, z3 = 0, z4 = 0;
+            var lastRank = 0;
+            var orderOk = true;
+            while ((zm = zoneRe.exec(h)) !== null) {
+              var zv = zm[1];
+              var r = zv.indexOf("1-") === 0 ? 1 : (zv.indexOf("2-") === 0 ? 2 : (zv.indexOf("3-") === 0 ? 3 : 4));
+              if (r === 1) z1++;
+              else if (r === 2) z2++;
+              else if (r === 3) z3++;
+              else z4++;
+              if (r < lastRank && r <= 3 && lastRank <= 3) {
+                orderOk = false;
+                hardIssues.push(pan.id + ": zone order inversion (" + zv + " after zone " + lastRank + ")");
+              }
+              if (r <= 3) lastRank = r;
+            }
+
+            var undrawered = stripClosedTagBlocks(h, "details");
+            var totalControls = countControlsInHtml(h);
+            var undraweredControls = countControlsInHtml(undrawered);
+            var drawerCount = (h.match(/<details\b[^>]*>/gi) || []).length;
+            var exposedHexInputs = (undrawered.match(/<input\b[^>]*\bid\s*=\s*[\x22\x27][^\x22\x27]*PatchHex[\x22\x27][^>]*>/gi) || []).length;
+            var semanticBtns = (h.match(/\bbtn-(?:go|stop|latch|warn)\b/g) || []).length;
+            var dataDocCount = (h.match(/\bdata-doc\s*=\s*[\x22\x27]dqf\./gi) || []).length;
+
+            if (z1 > 0 && exposedHexInputs > 0) {
+              hardIssues.push(pan.id + ": " + exposedHexInputs + " raw *PatchHex input(s) exposed outside Zone-3 <details> drawers");
+            }
+
+            var status = "COMPACT_ARCHETYPE_OK";
+            var recs = [];
+            if (!orderOk || (z1 > 0 && exposedHexInputs > 0)) {
+              status = "PG1_ZONE_VIOLATION";
+              needsConversionCount++;
+              recs.push("Restore monotonic 1-cockpit -> 2-shapers -> 3-drawers order and move *PatchHex inputs into Zone-3 <details>.");
+            } else if (z1 > 0) {
+              status = "CONVERTED_PG1";
+              convertedCount++;
+              if (!pg1Hex) recs.push("Optional: stamp data-pg1=\x22PG1...\x22 on tab root to lock cockpit dial cap.");
+            } else if ((z2 + z3 + z4) > 0) {
+              status = "PARTIAL_PG1";
+              needsConversionCount++;
+              recs.push("Wrap primary transport + top <= 6 everyday controls in data-zone=\x221-cockpit\x22 and secondary controls in data-zone=\x222-shapers\x22.");
+            } else if (undraweredControls > maxUndrawered || exposedHexInputs > 0) {
+              status = "NEEDS_PG1_CONVERSION";
+              needsConversionCount++;
+              recs.push("Partition " + undraweredControls + " undrawered controls into 1-cockpit (<= 6 dials), 2-shapers, and 3-drawers (<details>).");
+              if (exposedHexInputs > 0) {
+                recs.push("Move " + exposedHexInputs + " raw *PatchHex wire input(s) into a collapsed Zone-3 <details> drawer.");
+              }
+            } else {
+              compactOkCount++;
+            }
+
+            panelReports.push({
+              panelId: pan.id,
+              status: status,
+              pg1Hex: pg1Hex,
+              zones: { z1: z1, z2: z2, z3: z3, z4: z4 },
+              totalControls: totalControls,
+              undraweredControls: undraweredControls,
+              drawerCount: drawerCount,
+              exposedHexInputs: exposedHexInputs,
+              semanticBtns: semanticBtns,
+              dataDocCount: dataDocCount,
+              needsConversion: (status === "PARTIAL_PG1" || status === "NEEDS_PG1_CONVERSION" || status === "PG1_ZONE_VIOLATION"),
+              recommendations: recs
+            });
+          }
+
+          var readyPanels = convertedCount + compactOkCount;
+          var readinessBps = panels.length > 0 ? Math.trunc((readyPanels * 10000) / panels.length) : 10000;
+
+          return {
+            ok: hardIssues.length === 0,
+            hardIssues: hardIssues,
+            panelCount: panels.length,
+            convertedCount: convertedCount,
+            compactOkCount: compactOkCount,
+            needsConversionCount: needsConversionCount,
+            readinessBps: readinessBps,
+            panels: panelReports
+          };
         }
 
         function compilePageTemplateHtml(specIn) {
@@ -352,6 +520,7 @@
             unpackAndHealPatchHex: unpackAndHealPatchHex,
             rankControlsByUseCase: rankControlsByUseCase,
             auditPageZones: auditPageZones,
+            auditHtmlFormat: auditHtmlFormat,
             compilePageTemplateHtml: compilePageTemplateHtml
           },
           verify: function () {
@@ -376,7 +545,15 @@
             if (ranked.zone1Dials.length !== 2 || ranked.zone1Dials[0].id !== "selGenrePreset" || ranked.zone3Drawers.length !== 1) {
               return false;
             }
-            var tpl = compilePageTemplateHtml({ title: "Test Studio", controls: [{ id: "selGenre", label: "Genre", tier: 1 }] });
+            var tpl = compilePageTemplateHtml({ title: "Test Studio", controls: [{ id: "selGenre", label: "Genre", tier: 1 }, { id: "inpDistPatchHex", label: "DX1 Hex", tier: 3 }] });
+            var audGood = auditHtmlFormat("<section id=\x22tab-main\x22>" + tpl + "</section>");
+            if (!audGood.ok || audGood.convertedCount !== 1 || audGood.needsConversionCount !== 0) return false;
+            var legacyControls = [];
+            for (var li = 0; li < 16; li++) legacyControls.push("<button type=\x22button\x22 id=\x22b" + li + "\x22>B</button>");
+            var audLegacy = auditHtmlFormat("<section id=\x22tab-legacy\x22>" + legacyControls.join("") + "</section>");
+            if (!audLegacy.ok || audLegacy.panels[0].status !== "NEEDS_PG1_CONVERSION") return false;
+            var audBadOrder = auditHtmlFormat("<section id=\x22tab-bad\x22><div data-zone=\x223-drawers\x22></div><div data-zone=\x221-cockpit\x22></div></section>");
+            if (audBadOrder.ok || audBadOrder.panels[0].status !== "PG1_ZONE_VIOLATION") return false;
             return tpl.indexOf("data-zone=\x221-cockpit\x22") >= 0 && tpl.indexOf("data-zone=\x223-drawers\x22") >= 0;
           }
         };
@@ -385,8 +562,13 @@
   }
 
   install_ui_page_layout._dqfInstallId = "install_ui_page_layout";
-  if (root && root.DQF && typeof root.DQF.defineBrick === "function") {
+  if (root && root.DQF && typeof root.DQF.use === "function") {
+    root.DQF.use(install_ui_page_layout);
+  } else if (root && root.DQF && typeof root.DQF.defineBrick === "function") {
     install_ui_page_layout(root.DQF);
+  }
+  if (root && root.DQF) {
+    root.DQF.install_ui_page_layout = install_ui_page_layout;
   }
   if (typeof module !== "undefined" && module.exports) {
     module.exports = { install_ui_page_layout: install_ui_page_layout };
