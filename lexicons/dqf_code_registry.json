@@ -12,6 +12,7 @@
       { "prefix": "AX1", "brickId": "dqf.guitar_arranger", "socketKind": "music_shaper", "base": 20480, "span": 4096, "bits": 12 },
       { "prefix": "BX1", "brickId": "dqf.gravity_baseline", "socketKind": "music_shaper", "base": 24576, "span": 4096, "bits": 12 },
       { "prefix": "WX1", "brickId": "dqf.writers_room", "socketKind": "music_shaper", "base": 36864, "span": 4096, "bits": 12 },
+      { "prefix": "LX1", "brickId": "dqf.vocal_harmonics", "socketKind": "music_shaper", "base": 32768, "span": 4096, "bits": 12 },
       { "prefix": "KX1", "brickId": "dqf.full_band_kit", "socketKind": "music_shaper", "base": 49152, "span": 4096, "bits": 12 },
       { "prefix": "GX1", "brickId": "dqf.gravity_cartridge", "socketKind": "music_shaper", "base": 0, "span": 65536, "bits": 16 },
       { "prefix": "CX1", "brickId": "dqf.chord_progression", "socketKind": "music_shaper", "base": 0, "span": 65536, "bits": 16 },
@@ -26,7 +27,7 @@
       { "prefix": "KT1", "brickId": "dqf.kinematic_twin", "socketKind": "prose_shaper", "base": 45056, "span": 4096, "bits": 12 }
     ],
     "reserved": [
-      { "prefix": "LX1", "brickId": "dqf.level_sim_reserved", "socketKind": "sim_shaper", "base": 32768, "span": 4096, "bits": 12 }
+      { "prefix": "YX1", "brickId": "dqf.level_sim_reserved", "socketKind": "sim_shaper", "base": 53248, "span": 4096, "bits": 12 }
     ]
   }
 }
