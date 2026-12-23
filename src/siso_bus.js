@@ -530,14 +530,16 @@
         var b = bricks[id];
         var ok = false;
         var errMsg = "";
+        var bt0 = Date.now();
         try {
           ok = Boolean(b.verify());
         } catch (err) {
           ok = false;
           errMsg = err && err.message ? err.message : String(err);
         }
+        var bElapsed = Date.now() - bt0;
         if (!ok) allOk = false;
-        results.push({ id: id, ok: ok, error: errMsg });
+        results.push({ id: id, ok: ok, elapsedMs: bElapsed, error: errMsg });
       }
       return { allOk: allOk, elapsedMs: Date.now() - t0, count: results.length, results: results };
     }

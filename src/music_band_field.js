@@ -296,6 +296,7 @@
             // Determine 6-Archetype Staged Intro role & 9-Archetype Band Outro role
             var introStage = "none";
             var introStemMask4 = -1;
+            var introStemMask8 = -1;
             if (sec === "intro" && seedU32 > 0) {
               var isSecondHalfIntro = (introBarCount >= 2 && secLocalIdx >= Math.trunc(introBarCount / 2));
               var isLastIntroBar = (introBarCount >= 1 && secLocalIdx === introBarCount - 1);
@@ -313,6 +314,7 @@
               } else {
                 introStemMask4 = 15; // Cold-Open Arena Riff Hook
               }
+              introStemMask8 = (introStemMask4 & 15) | ((introStemMask4 & 2) ? 16 : 0) | (introStemMask4 === 15 && isLoud ? 32 : 0);
             }
 
             var outroStage = "none";
@@ -410,6 +412,7 @@
               introArchetype: introArchetype,
               introStage: introStage,
               introStemMask4: introStemMask4,
+              introStemMask8: introStemMask8,
               outroArchetype: outroArchetype,
               outroStage: outroStage,
               outroStabPulses: outroStabs,
@@ -1025,6 +1028,36 @@
           }
         ];
 
+        // Derives 8-Bus stemMask8 (0..255) from section role + 4-bit core stemMask4 (bits 0..3 preserved 100%):
+        //   1=Lead Gtr 1 | 2=Rhythm Gtr L | 4=SVT Bass | 8=Drums | 16=Gtr 2 R & Keys | 32=Harmony & Solo | 64=Lead Vocal | 128=Backup Choir (LX1)
+        function deriveSectionStemMask8(kindIn, loudIn, mask4In) {
+          var m4 = Math.trunc(mask4In === undefined ? 15 : mask4In) & 15;
+          var k = String(kindIn || "verse1");
+          var loud = Boolean(loudIn);
+          var hasRhy = (m4 & 2) !== 0;
+          var hasLead = (m4 & 1) !== 0;
+          var hi = 0;
+          if (k === "intro" || k === "breakdown") {
+            if (loud) {
+              hi = (hasRhy ? 16 : 0) | (hasLead ? 32 : 0);
+            } else {
+              hi = hasRhy ? 16 : 0; // Allows YX1 Felt Piano / ZX1 Cello & subtle Gtr 2 while holding Harmony & Choir in reserve!
+            }
+          } else if (k === "verse1") {
+            hi = (hasRhy ? 16 : 0) | 64; // Pocket foundation + subtle Gtr 2 answer / Chamber pluck + Lead Vocal slot (Harmony & Choir held back!)
+          } else if (k === "verse2") {
+            hi = (hasRhy ? 16 : 0) | (hasLead ? 32 : 0) | 64; // Verse 2 adds Gtr 2 & Twin-Lead turnaround fills!
+          } else if (k === "prechorus") {
+            hi = (hasRhy ? 16 : 0) | (hasLead ? 32 : 0) | 64 | 128; // Pre-Chorus lift brings in Gtr 2 build + Backup Ooh pad!
+          } else if (k === "outro") {
+            hi = loud ? ((hasRhy ? 16 : 0) | (hasLead ? 32 : 0) | 128) : (hasRhy ? 16 : 0);
+          } else {
+            // chorus1, chorus2, chorus3, postchorus, bridge, climax -> Full 8-Bus Arena Wall!
+            hi = (hasRhy ? 16 : 0) | (hasLead ? 32 : 0) | 64 | 128;
+          }
+          return cleanZero(m4 | hi);
+        }
+
         function getMacroFormById(formId) {
           for (var i = 0; i < MACRO_FORMS_14.length; i++) {
             if (MACRO_FORMS_14[i].id === formId) return MACRO_FORMS_14[i];
@@ -1108,6 +1141,7 @@
             }
             for (var bi = 0; bi < rawBlues.length; bi++) {
               var rb = rawBlues[bi];
+              var rbMask8 = deriveSectionStemMask8(rb.kind, rb.loud, rb.stemMask4);
               outSecs.push({
                 secIdx: bi,
                 mvt: rb.mvt,
@@ -1116,6 +1150,7 @@
                 bars: rb.bars,
                 pulses: rb.bars * barLen,
                 stemMask4: rb.stemMask4,
+                stemMask8: rbMask8,
                 label: (bi + 1) + ". " + rb.baseLabel,
                 color: rb.color
               });
@@ -1199,6 +1234,9 @@
             if (sU32 > 0 && fIdx === 0 && sl.kind === "intro" && !sl.loud && (form.id === "quiet_loud" || form.id === "pop_modern")) {
               effMask = INTRO_MASKS_4[(sHash >>> 6) & 3];
             }
+            var effMask8 = sl.stemMask8 !== undefined
+              ? ((sl.stemMask8 & 240) | (effMask & 15))
+              : deriveSectionStemMask8(sl.kind, sl.loud, effMask);
             outSecs.push({
               secIdx: fIdx,
               mvt: sl.mvt,
@@ -1207,6 +1245,7 @@
               bars: sb,
               pulses: sb * barLen,
               stemMask4: effMask,
+              stemMask8: effMask8,
               label: (fIdx + 1) + ". " + sl.baseLabel,
               color: sl.color
             });
@@ -1361,6 +1400,7 @@
           },
           ops: {
             MACRO_FORMS_14: MACRO_FORMS_14,
+            deriveSectionStemMask8: deriveSectionStemMask8,
             getMacroFormById: getMacroFormById,
             getCompatibleFormPool: getCompatibleFormPool,
             resolveAutoMacroForm: resolveAutoMacroForm,
@@ -1386,6 +1426,7 @@
                 var sumB = 0, sumP = 0;
                 for (var s = 0; s < secs.length; s++) {
                   if (secs[s].bars < 1 || secs[s].pulses !== secs[s].bars * 8) return false;
+                  if (typeof secs[s].stemMask8 !== "number" || (secs[s].stemMask8 & 15) !== secs[s].stemMask4 || secs[s].stemMask8 < 0 || secs[s].stemMask8 > 255) return false;
                   sumB += secs[s].bars;
                   sumP += secs[s].pulses;
                 }

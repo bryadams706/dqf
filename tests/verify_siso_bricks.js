@@ -127,6 +127,13 @@ const DFull = createDQF([
 ]);
 const vFull = DFull.verifyAll();
 assert(vFull.allOk, "Full SISO brick suite failed: " + JSON.stringify(vFull));
+for (let ri = 0; ri < vFull.results.length; ri++) {
+  const brRes = vFull.results[ri];
+  assert(
+    typeof brRes.elapsedMs === "number" && brRes.elapsedMs <= 5500,
+    "CLASS-29 synchronous .verify() latency budget exceeded on '" + brRes.id + "' (" + brRes.elapsedMs + " ms > 5500 ms)"
+  );
+}
 
 // Auto-promotion above 94,906,265 seamlessly promotes to ZInt!
 const bigNorm = DFull.z2.norm([94906266, 1]);

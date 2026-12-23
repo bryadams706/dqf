@@ -883,7 +883,7 @@
   </main>
 
   <script>
-/* @dqf-brick src/siso_bus.js (40546 B) */
+/* @dqf-brick src/siso_bus.js (40638 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -1416,14 +1416,16 @@
         var b = bricks[id];
         var ok = false;
         var errMsg = "";
+        var bt0 = Date.now();
         try {
           ok = Boolean(b.verify());
         } catch (err) {
           ok = false;
           errMsg = err && err.message ? err.message : String(err);
         }
+        var bElapsed = Date.now() - bt0;
         if (!ok) allOk = false;
-        results.push({ id: id, ok: ok, error: errMsg });
+        results.push({ id: id, ok: ok, elapsedMs: bElapsed, error: errMsg });
       }
       return { allOk: allOk, elapsedMs: Date.now() - t0, count: results.length, results: results };
     }

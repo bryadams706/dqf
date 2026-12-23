@@ -30,7 +30,7 @@
       { "prefix": "KT1", "brickId": "dqf.kinematic_twin", "socketKind": "prose_shaper", "base": 45056, "span": 4096, "bits": 12 }
     ],
     "reserved": [
-      { "prefix": "QX1", "brickId": "dqf.level_sim_reserved", "socketKind": "sim_shaper", "base": 65536, "span": 4096, "bits": 12 }
+      { "prefix": "QX1", "brickId": "dqf.level_sim_reserved", "socketKind": "sim_shaper", "base": 3072, "span": 1024, "bits": 10 }
     ]
   }
 }

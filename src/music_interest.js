@@ -241,7 +241,9 @@
               drums: [0, 0, 0],
               bass: [0, 0, 0],
               rhythm1: [0, 0, 0],
-              lead2: [0, 0, 0]
+              lead2: [0, 0, 0],
+              harm: [0, 0, 0],
+              vocals: [0, 0, 0]
             },
             // Section-specific signed accumulators [-12..+12]: [arr, tone, rhy]
             secBias: {
@@ -267,7 +269,7 @@
 
         function normalizePartId(partIn) {
           var p = String(partIn || "band").toLowerCase();
-          if (p === "drums" || p === "bass" || p === "rhythm1" || p === "lead2") return p;
+          if (p === "drums" || p === "bass" || p === "rhythm1" || p === "lead2" || p === "harm" || p === "vocals") return p;
           return "band";
         }
 
@@ -321,7 +323,7 @@
               base.s20.fill = s20Port.stepFwd({ dc: base.s20.fill, amp: impulseForLevel(curIx.fillLevel) }).dc;
             }
           } else if (axis === "tone") {
-            if (part === "lead2") {
+            if (part === "lead2" || part === "harm" || part === "vocals") {
               base.s20.melodyHook = s20Port.stepFwd({ dc: base.s20.melodyHook, amp: impulseForLevel(curIx.melodyHookLevel) }).dc;
             } else if (part === "rhythm1" || part === "bass") {
               base.s20.chordTone = s20Port.stepFwd({ dc: base.s20.chordTone, amp: impulseForLevel(curIx.chordToneLevel) }).dc;
@@ -338,6 +340,7 @@
             }
           }
 
+          if (!Array.isArray(base.partBias[part])) base.partBias[part] = [0, 0, 0];
           base.partBias[part][axisIdx] = clampIxInt(base.partBias[part][axisIdx] + sign, -12, 12);
           base.secBias[secB][axisIdx] = clampIxInt(base.secBias[secB][axisIdx] + sign, -12, 12);
           base.voteCount = Math.trunc(base.voteCount || 0) + 1;
@@ -432,7 +435,7 @@
             "VOTES=" + Math.trunc(ts.voteCount || 0) + " POS=" + Math.trunc(ts.posCount || 0) + " NEG=" + Math.trunc(ts.negCount || 0),
             "IX1_BASE=" + packPatchHex(eff.baseCode) + " IX1_LEARNED=" + eff.effectiveHex,
             "S20_RHY=(" + ts.s20.rhythm[0] + "," + ts.s20.rhythm[1] + ") S20_TONE=(" + ts.s20.chordTone[0] + "," + ts.s20.chordTone[1] + ") S20_MEL=(" + ts.s20.melodyHook[0] + "," + ts.s20.melodyHook[1] + ") S20_ARR=(" + ts.s20.arrangement[0] + "," + ts.s20.arrangement[1] + ") S20_FILL=(" + ts.s20.fill[0] + "," + ts.s20.fill[1] + ")",
-            "PART_BIAS=band:" + ts.partBias.band.join("/") + ",drums:" + ts.partBias.drums.join("/") + ",bass:" + ts.partBias.bass.join("/") + ",rhythm1:" + ts.partBias.rhythm1.join("/") + ",lead2:" + ts.partBias.lead2.join("/"),
+            "PART_BIAS=band:" + (ts.partBias.band || [0, 0, 0]).join("/") + ",drums:" + (ts.partBias.drums || [0, 0, 0]).join("/") + ",bass:" + (ts.partBias.bass || [0, 0, 0]).join("/") + ",rhythm1:" + (ts.partBias.rhythm1 || [0, 0, 0]).join("/") + ",lead2:" + (ts.partBias.lead2 || [0, 0, 0]).join("/") + ",harm:" + (ts.partBias.harm || [0, 0, 0]).join("/") + ",vocals:" + (ts.partBias.vocals || [0, 0, 0]).join("/"),
             "SEC_BIAS=intro:" + ts.secBias.intro.join("/") + ",verse:" + ts.secBias.verse.join("/") + ",chorus:" + ts.secBias.chorus.join("/") + ",bridge:" + ts.secBias.bridge.join("/") + ",outro:" + ts.secBias.outro.join("/"),
             "COLUMNS=seq|ts|vote|axis|part|sec|bar|bps|genre|hz|bpm|riff|prog|ix1|patches"
           ];
