@@ -264,16 +264,27 @@
       var evR = Array.isArray(evRatio) ? evRatio : [1, 1];
       var chS = chStage || { rootNum: 1, rootDen: 1 };
       var rNum = chS.rootNum || 1, rDen = chS.rootDen || 1;
+      var ints = Array.isArray(chS.intervals) && chS.intervals.length >= 2
+        ? chS.intervals
+        : [[1, 1], chS.minor ? [6, 5] : [5, 4], [3, 2]];
       if (forceParallel) {
-        return foldOctaveRatio(evR[0] * rNum, evR[1] * rDen);
+        var parFold = foldOctaveRatio(evR[0] * rNum, evR[1] * rDen);
+        var parCents = centsTenthsFromRatio(parFold[0], parFold[1]);
+        for (var pi = 0; pi < ints.length; pi++) {
+          var pCt = foldOctaveRatio(rNum * ints[pi][0], rDen * ints[pi][1]);
+          var pCtCents = centsTenthsFromRatio(pCt[0], pCt[1]);
+          var pRaw = Math.abs(parCents - pCtCents);
+          var pDist = Math.min(pRaw, 12000 - pRaw);
+          if (pDist >= 160 && pDist <= 1380) {
+            return foldOctaveRatio(rNum, rDen);
+          }
+        }
+        return parFold;
       }
       var relPulse = Math.trunc(relPulseIn || 0);
       var durP = Math.trunc(durPIn || 1);
       var homeFold = foldOctaveRatio(evR[0], evR[1]);
       var homeCents = centsTenthsFromRatio(homeFold[0], homeFold[1]);
-      var ints = Array.isArray(chS.intervals) && chS.intervals.length >= 2
-        ? chS.intervals
-        : [[1, 1], chS.minor ? [6, 5] : [5, 4], [3, 2]];
       var bestTone = null;
       var bestDist = 99999;
       var hasMicroDetune = false;
@@ -284,15 +295,13 @@
         var ctCents = centsTenthsFromRatio(ctFold[0], ctFold[1]);
         var above = (homeCents - ctCents + 12000) % 12000;
         var circD = above <= 6000 ? above : (12000 - above);
-        // 1. Critical-band microtonal / Maj-Min 3rd cross-relation (< 89c, e.g. 6:5 315.6c vs Maj 5:4 386.3c = 70.7c)
-        if (circD >= 160 && circD <= 890) {
+        // 1. Symmetric critical-band & semitone cross-relation guard (16..138c on BOTH sides of any active chord tone,
+        //    preventing both +70.7c Maj/Min 3rd clashes and -111.7c 15:8/16:15 semitone rubs like 3:2 under bVI 8:5!)
+        if (circD >= 160 && circD <= 1380) {
           hasMicroDetune = true;
-        }
-        // 2. Upper b9 avoid rub (+45..+138c above a chord tone, e.g. 16:15 held over 1:1 or 4:3 held over Maj 5:4)
-        if (above >= 450 && above <= 1380) {
           hasAvoidRub = true;
         }
-        // 3. Tritone rub against an active chord tone (5620..6380 tenths = +-38c around 600c)
+        // 2. Tritone rub against an active chord tone (5620..6380 tenths = +-38c around 600c)
         if (circD >= 5620 && circD <= 6380) {
           hasChordTritone = true;
         }
@@ -9166,7 +9175,7 @@
             var chugDyad = [gtrRootT, Math.trunc((gtrRootT * 3) / 2)];
             var chugRoot = [gtrRootT];
             var keyTrim = useKeyboardRhythm ? 86 : 100;
-            var effWallTail = ev.stopTimeDrop ? 0 : padTailMs;
+            var effWallTail = (ev.stopTimeDrop || ev.chordChangesNextBar) ? 0 : padTailMs;
             var evOutroSt = String(ev.outroStage || "none");
             if (evOutroSt === "quiet_clean_deconstruct") {
               subStyle = "clean_bed";
@@ -9275,19 +9284,37 @@
                 : (hasActiveDistCart && rigMode === "genre_native" ? "dqf_dist" : (usePedalDrone ? "s20" : "chorus"));
               if (arpEvs.length > 0) {
                 if (kxActive && kxCfg.guitarWallMode === 3 && (secK === "intro" || secK === "bridge" || secK === "breakdown") && ((ev.phraseIdx || 0) & 1) === 0) {
-                  var swlDur = Math.max(420, Math.min(1900, ev.durPulses * plan.pulseMs));
-                  var swlKey = "amb_swell:" + vlPad.voiceTenths.join(",") + ":" + swlDur;
+                  var swlDur = Math.max(380, Math.min(1850, ev.durPulses * plan.pulseMs - (ev.chordChangesNextBar ? 24 : 0)));
+                  var swlFifthOk = true;
+                  var swlIvs = (ev.chordStage && ev.chordStage.intervals) || [[1, 1], [3, 2]];
+                  for (var swi = 0; swi < swlIvs.length; swi++) {
+                    var swC = mOps.centsTenthsFromRatio(swlIvs[swi][0], swlIvs[swi][1]);
+                    var swDf = Math.min(Math.abs(swC - 7020), 12000 - Math.abs(swC - 7020));
+                    if (swDf >= 160 && swDf <= 1380) swlFifthOk = false;
+                  }
+                  var swlVoices = swlFifthOk ? [gtrRootT, Math.trunc((gtrRootT * 3) / 2), gtrRootT * 2] : [gtrRootT, gtrRootT * 2];
+                  var swlKey = "amb_swell:" + swlVoices.join(",") + ":" + swlDur;
                   if (!cache[swlKey] && typeof arrOps.synthAmbientVolumeSwellInt24 === "function") {
-                    cache[swlKey] = arrOps.synthAmbientVolumeSwellInt24(vlPad.voiceTenths, swlDur, 6800);
+                    cache[swlKey] = arrOps.synthAmbientVolumeSwellInt24(swlVoices, swlDur, 6800);
                   }
                   if (cache[swlKey]) {
                     mixGuitarDirectSegment(cache[swlKey], Math.min(totalSamples - 1, startS + 32), Math.trunc((24 * keyTrim) / 100));
                   }
                 }
                 if (kxActive && kxCfg.guitarWallMode === 3 && ((ev.phraseIdx || 0) & 1) === 1 && typeof arrOps.synthBellHarmonicInt24 === "function") {
-                  var bhFreq = (vlPad.voiceTenths[vlPad.voiceTenths.length - 1] || tonicT) * 2;
-                  while (bhFreq > 12000) bhFreq = Math.trunc(bhFreq / 2);
-                  var bhDur = Math.max(280, Math.min(820, plan.pulseMs * 3));
+                  // Anchor natural nodal bell harmonic strictly on active chord's 12th-fret Root (2:1) or 7th-fret Fifth (3:1), clamped within bar!
+                  var bhFifthOk = true;
+                  var bhIvs = (ev.chordStage && ev.chordStage.intervals) || [[1, 1], [3, 2]];
+                  for (var bhi = 0; bhi < bhIvs.length; bhi++) {
+                    var bhC = mOps.centsTenthsFromRatio(bhIvs[bhi][0], bhIvs[bhi][1]);
+                    var bhDf = Math.min(Math.abs(bhC - 7020), 12000 - Math.abs(bhC - 7020));
+                    if (bhDf >= 160 && bhDf <= 1380) bhFifthOk = false;
+                  }
+                  var bhFreq = (bhFifthOk && (((ev.phraseIdx || 0) & 2) !== 0)) ? (gtrRootT * 3) : (gtrRootT * 2);
+                  while (bhFreq < 2200) bhFreq *= 2;
+                  while (bhFreq > 11000) bhFreq = Math.trunc(bhFreq / 2);
+                  var bhMaxBarMs = Math.max(200, Math.min(2, ev.durPulses) * plan.pulseMs - (ev.chordChangesNextBar ? 20 : 0));
+                  var bhDur = Math.max(200, Math.min(780, bhMaxBarMs));
                   var bhKey = "bell_harm:" + bhFreq + ":" + bhDur;
                   if (!cache[bhKey]) cache[bhKey] = arrOps.synthBellHarmonicInt24(bhFreq, bhDur, 6800);
                   var bhStart = Math.min(totalSamples - 1, startS + Math.max(0, (ev.durPulses - 2)) * pulseSamples + 29);
@@ -9506,8 +9533,8 @@
               var secBassOn = emitBass && ((padMask4 & 4) !== 0);
               var vlPad = progOps.buildVoiceLedChordTenths(chSt, tonicHz, prevPadVoices);
               prevPadVoices = vlPad.voiceTenths;
-              // Crisp dead-silent 2-pulse Pre-Chorus Vacuum when ev.stopTimeDrop > 0 (0 padTailMs bleed into dry Snare 505 flam!)
-              var padDurMs = ev.durPulses * plan.pulseMs + (ev.stopTimeDrop ? 0 : padTailMs);
+              // Crisp dead-silent 2-pulse Pre-Chorus Vacuum when ev.stopTimeDrop > 0 and 0 cross-chord overhang when chordChangesNextBar!
+              var padDurMs = ev.durPulses * plan.pulseMs + ((ev.stopTimeDrop || ev.chordChangesNextBar) ? 0 : padTailMs);
 
               if (secChordsOn) {
                 var layeredPowerGtr = renderPowerAndChugLayer(ev, startS, vlPad);
@@ -9875,13 +9902,26 @@
                 (ev.durPulses * plan.pulseMs) > 95 &&
                 (Boolean(ev.transitionSlide) || leadArtic === "legato_slide" || (leadArtic === "rare_bend" && (ev.secKind === "bridge" || ev.secKind === "climax") && ev.durPulses >= 2))
               );
-              // Left-hand fretting-finger string mute: trim 6 ms before re-picked notes so fast runs articulate on frets instead of legato organ overlap!
+              // Left-hand fretting-finger string mute: trim 6 ms before re-picked notes (and -8 ms before chord changes) so notes never bleed dissonantly!
+              var nxtChR = ev.nextChordStage || chR;
+              var barChordChanges = Boolean(
+                ev.chordChangesNextBar ||
+                nxtChR.rootNum !== chR.rootNum ||
+                nxtChR.rootDen !== chR.rootDen ||
+                Boolean(nxtChR.minor) !== Boolean(chR.minor)
+              );
+              var barPulsesHere = (plan.phrases && ev.phraseIdx !== undefined && plan.phrases[ev.phraseIdx])
+                ? plan.phrases[ev.phraseIdx].pulses
+                : (plan.barLen || 8);
+              var endsAtChordChange = Boolean(barChordChanges && (relPulseHere + (ev.durPulses || 1) >= barPulsesHere));
               var useFretMute = Boolean(noteWave === "dqf_dist" && hasImmediateNextLead && !allowSlideHere);
               var noteDurMs = ev.palm
-                ? (ev.durPulses * plan.pulseMs + Math.min(14, Math.max(5, Math.trunc(plan.pulseMs / 3))))
+                ? (ev.durPulses * plan.pulseMs + (endsAtChordChange ? 0 : Math.min(14, Math.max(5, Math.trunc(plan.pulseMs / 3)))))
                 : (useFretMute
                     ? Math.max(38, ev.durPulses * plan.pulseMs - 6)
-                    : (ev.durPulses * plan.pulseMs + (hasImmediateNextLead ? 8 : Math.min(95, Math.max(18, Math.trunc((plan.pulseMs * 52) / 100))))));
+                    : (endsAtChordChange
+                        ? Math.max(42, ev.durPulses * plan.pulseMs - 8)
+                        : (ev.durPulses * plan.pulseMs + (hasImmediateNextLead ? 8 : Math.min(95, Math.max(18, Math.trunc((plan.pulseMs * 52) / 100)))))));
               var panRiff = useKeyboardRhythm ? 1 : (ev.role === "wc_octave" ? 1 : (ev.role === "gate2_octave" ? -1 : 1));
               var baseRiffGain = ev.palm
                 ? ((ev.chugRiserStep !== undefined && ev.chugRiserStep >= 0) ? (30 + Math.min(7, ev.chugRiserStep)) : (ev.secKind === "prechorus" || isLoudRiff ? 32 : 30))
@@ -9889,13 +9929,33 @@
               var leadGainHere = scaleLeadGain(baseRiffGain, isSoloRiffSec);
 
               var activeVoiceCount = 1;
+              var graceF = 0;
               if (allowSlideHere) {
-                var gfFold = mOps.foldOctaveRatio(ev.graceFromRatio[0] * chR.rootNum, ev.graceFromRatio[1] * chR.rootDen);
-                var graceF = Math.trunc((tonicT * gfFold[0]) / gfFold[1]) * (ev.octaveMul || 1);
-                if (!ev.palm && graceF < tonicT) graceF *= 2;
-                if ((noteWave === "piano_grand" || (noteWave === "dqf_dist" && isSoloRiffSec)) && !ev.palm && graceF < tonicT * 2) graceF *= 2;
-                while (graceF > tonicT * 4) graceF = Math.trunc(graceF / 2);
-                graceF = Math.max(Math.trunc((riffF * 7) / 8), Math.min(Math.trunc((riffF * 9) / 8), graceF));
+                // graceFromRatio is already in home-key coordinates: resolve via chord-tone gravity (NEVER double-multiply by chR.root!)
+                var gfFold = mOps.resolveMelodicRatioWithGravity(ev.graceFromRatio, chR, relPulseHere, 1, false);
+                if (gfFold[0] === foldedR[0] && gfFold[1] === foldedR[1]) {
+                  gfFold = mOps.foldOctaveRatio(foldedR[0] * 8, foldedR[1] * 9);
+                }
+                var gfCents = centsTenthsFromRatio(gfFold[0], gfFold[1]);
+                var gfIvs = Array.isArray(chR.intervals) && chR.intervals.length > 0
+                  ? chR.intervals
+                  : [[1, 1], chR.minor ? [6, 5] : [5, 4], [3, 2]];
+                var gfClashes = false;
+                for (var gfi = 0; gfi < gfIvs.length; gfi++) {
+                  var gCt = mOps.foldOctaveRatio((chR.rootNum || 1) * gfIvs[gfi][0], (chR.rootDen || 1) * gfIvs[gfi][1]);
+                  var gCc = centsTenthsFromRatio(gCt[0], gCt[1]);
+                  var gDf = Math.min(Math.abs(gfCents - gCc), 12000 - Math.abs(gfCents - gCc));
+                  if (gDf >= 160 && gDf <= 1380) { gfClashes = true; break; }
+                }
+                if (!gfClashes) {
+                  graceF = Math.trunc((tonicT * gfFold[0]) / gfFold[1]) * (ev.octaveMul || 1);
+                  if (!ev.palm && graceF < tonicT) graceF *= 2;
+                  if ((noteWave === "piano_grand" || (noteWave === "dqf_dist" && isSoloRiffSec)) && !ev.palm && graceF < tonicT * 2) graceF *= 2;
+                  while (graceF > tonicT * 4) graceF = Math.trunc(graceF / 2);
+                  graceF = Math.max(Math.trunc((riffF * 7) / 8), Math.min(Math.trunc((riffF * 9) / 8), graceF));
+                }
+              }
+              if (allowSlideHere && graceF > 0 && graceF !== riffF) {
                 var slideWave = (!useCartLead && ev.secKind === "bridge" && useGenreDsp && (genreCfg.ampProfile === 1 || genreCfg.ampProfile === 2)) ? "wah" : noteWave;
                 if (ev.obliquePedalBend && !ev.palm) {
                   // Polyphonic Country/Blues/Rock Oblique Pedal Bend (lower voice bends graceF -> riffF while upper 3:2 string holds steady!)
@@ -11747,7 +11807,9 @@
                       usePedalDrone: Boolean(o.pedalDrone),
                       timeSig: plan.timeSig,
                       barIn8: ev.barIn8 || 0,
-                      bpm: plan.bpm
+                      bpm: plan.bpm,
+                      chordChangesNextBar: Boolean(ev.chordChangesNextBar),
+                      generatorSeedU32: plan.generatorSeedU32 || 0
                     })
                   : [];
                 if (midiArpEvs.length > 0) {
