@@ -1,3 +1,7 @@
+---
+description: "DQF & ZLQ-12 core integer invariants (ContinuousMath==0, BigInt==0, FloatLiteral==0, ThirdPartyDeps==0, Chiral16 NativePacks), 53-bit ceilings, Rule 9 candidate vetting, 3-tier SISO bench, and Rosetta.txt alignment."
+---
+
 # DQF & ZLQ-12 Workspace Engineering Contract
 
 ## 0. Integrity

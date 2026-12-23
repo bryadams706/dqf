@@ -1,4 +1,6 @@
 ---
+trigger: glob
+globs: "apps/**/*,src/ui_*.js,src/skins/**/*.css,web/*.html"
 description: "4-channel quadrature studio UI rules (apps/*, src/ui_studio.js, src/skins/*.css), PG1 3-zone layout, #NN pin banking, and ui.lens Ctrl+Z/Ctrl+Y delta undo."
 ---
 

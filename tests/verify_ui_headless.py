@@ -269,22 +269,23 @@ def main(argv: List[str] | None = None) -> int:
         print("[DQF UI BENCH SKIP] No HTML targets found.")
         return 0
 
+    cdp_script = pathlib.Path(__file__).resolve().parent / "verify_ui_cdp.js"
+    if cdp_script.is_file():
+        cdp_cmd = ["node", str(cdp_script)]
+        if args.require_browser:
+            cdp_cmd.append("--require-browser")
+        for t in targets:
+            cdp_cmd.append(str(t))
+        proc = subprocess.run(cdp_cmd, check=False)
+        return proc.returncode
+
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
-        cdp_script = pathlib.Path(__file__).resolve().parent / "verify_ui_cdp.js"
-        if cdp_script.is_file():
-            cdp_cmd = ["node", str(cdp_script)]
-            if args.require_browser:
-                cdp_cmd.append("--require-browser")
-            for t in targets:
-                cdp_cmd.append(str(t))
-            proc = subprocess.run(cdp_cmd, check=False)
-            return proc.returncode
         if args.require_browser:
-            print("[DQF UI BENCH FAIL] Python playwright package is not installed.", file=sys.stderr)
+            print("[DQF UI BENCH FAIL] Neither verify_ui_cdp.js nor playwright is available.", file=sys.stderr)
             return 1
-        print("[DQF UI BENCH SKIP] Playwright not installed locally; skipping Gear 3 browser geometry check.")
+        print("[DQF UI BENCH SKIP] Browser harness unavailable locally; skipping Gear 3 browser geometry check.")
         return 0
 
     t0_ms = int(time.monotonic_ns() // 1000000)

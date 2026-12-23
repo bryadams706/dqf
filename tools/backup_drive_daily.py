@@ -40,10 +40,12 @@ BACKUP_FOLDER_NAME = "DQF - Private Backups"
 DEFAULT_BACKUP_FOLDER_ID = "1xmGD7etO5yroCtYa43zHAO2HpyGgOndB"
 OWNER_EMAIL = "bryadams706@gmail.com"
 TODO_DOC_ID = "1OIMwSJONV6F2LoWAf25h6unkwQ4bem1y3A0j8u8RcPg"
+PLAYBOOK_DOC_ID = "1RJaqZQYtGpKd0uMSnBSPIwmo_Sr___K4Nh428IMgC3U"
 WEEKDAYS_7 = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 MAX_STAGED_USB_WEEKS = 4
 
 SKIP_DIRS = {".git", ".cache", "node_modules", "__pycache__", "snapshots"}
+CACHE_WHITELIST_FILES = ("OPS_LOG.md", "private_backup_state.json", "ix1_feedback_inbox.jsonl")
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import sync_drive_html  # noqa: E402
@@ -215,6 +217,17 @@ def collect_backup_sources() -> List[Tuple[str, pathlib.Path]]:
             continue
         pairs.append((f"dqf-private/{rel.as_posix()}", fpath))
 
+    for cname in CACHE_WHITELIST_FILES:
+        cpath = REPO_ROOT / ".cache" / cname
+        if cpath.is_file():
+            pairs.append((f"dqf-private/.cache/{cname}", cpath))
+    todo_arch_dir = REPO_ROOT / ".cache" / "todo_archives"
+    if todo_arch_dir.is_dir():
+        for apath in sorted(todo_arch_dir.rglob("*")):
+            if apath.is_file():
+                arel = apath.relative_to(REPO_ROOT).as_posix()
+                pairs.append((f"dqf-private/{arel}", apath))
+
     res_root = DEV_ROOT / "dqf-research"
     if res_root.is_dir():
         for fpath in sorted(res_root.rglob("*")):
@@ -230,10 +243,10 @@ def collect_backup_sources() -> List[Tuple[str, pathlib.Path]]:
     return pairs
 
 
-def fetch_todo_snapshot_best_effort() -> str:
+def fetch_gdoc_snapshot_best_effort(doc_id: str) -> str:
     gdocs_bin = resolve_cli("gdocs")
     proc = subprocess.run(
-        [gdocs_bin, "readonly", "read", TODO_DOC_ID],
+        [gdocs_bin, "readonly", "read", doc_id, "--comments=false"],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -245,8 +258,10 @@ def fetch_todo_snapshot_best_effort() -> str:
     return ""
 
 
-def collect_git_heads() -> Dict[str, str]:
+def collect_git_heads_and_patches() -> Tuple[Dict[str, str], Dict[str, str], Dict[str, str]]:
     heads: Dict[str, str] = {}
+    branches: Dict[str, str] = {}
+    patches: Dict[str, str] = {}
     for name in ("dqf-private", "dqf-public", "dqf-research", "dqf-labs", "dqf-chess", "nourish-and-move"):
         rdir = DEV_ROOT / name
         if (rdir / ".git").exists():
@@ -258,7 +273,40 @@ def collect_git_heads() -> Dict[str, str]:
             )
             if p.returncode == 0:
                 heads[name] = p.stdout.strip()
-    return heads
+            br = subprocess.run(
+                ["git", "-C", str(rdir), "branch", "--show-current"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            bname = br.stdout.strip() if br.returncode == 0 else ""
+            if bname:
+                branches[name] = bname
+            chunks: List[str] = []
+            if bname and bname not in ("main", "master"):
+                br_log = subprocess.run(
+                    ["git", "-C", str(rdir), "log", "--patch", "main..HEAD"],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    check=False,
+                )
+                if br_log.returncode == 0 and (br_log.stdout or "").strip():
+                    chunks.append(f"# Branch commits ({bname} ahead of main)\n" + br_log.stdout)
+            wt_diff = subprocess.run(
+                ["git", "-C", str(rdir), "diff", "HEAD"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
+            if wt_diff.returncode == 0 and (wt_diff.stdout or "").strip():
+                chunks.append("# Uncommitted working-tree diff\n" + wt_diff.stdout)
+            if chunks:
+                patches[name] = "\n".join(chunks)
+    return heads, branches, patches
 
 
 def mirror_to_local_drive(
@@ -313,8 +361,9 @@ def main(argv: List[str] | None = None) -> int:
 
     state = load_state()
     sources = collect_backup_sources()
-    todo_text = fetch_todo_snapshot_best_effort()
-    heads = collect_git_heads()
+    todo_text = fetch_gdoc_snapshot_best_effort(TODO_DOC_ID)
+    playbook_text = fetch_gdoc_snapshot_best_effort(PLAYBOOK_DOC_ID)
+    heads, branches, git_patches = collect_git_heads_and_patches()
 
     hasher = hashlib.sha256()
     for arc_name, fpath in sources:
@@ -323,6 +372,12 @@ def main(argv: List[str] | None = None) -> int:
     if todo_text:
         t_sha = hashlib.sha256(todo_text.encode("utf-8")).hexdigest()
         hasher.update(f"handoff/antigravity-todo.md:{t_sha}\n".encode("utf-8"))
+    if playbook_text:
+        p_sha = hashlib.sha256(playbook_text.encode("utf-8")).hexdigest()
+        hasher.update(f"handoff/assistant-playbook.md:{p_sha}\n".encode("utf-8"))
+    for repo_k in sorted(git_patches.keys()):
+        g_sha = hashlib.sha256(git_patches[repo_k].encode("utf-8")).hexdigest()
+        hasher.update(f"git_state/{repo_k}.patch:{g_sha}\n".encode("utf-8"))
     content_digest = hasher.hexdigest()
 
     now_local = datetime.datetime.now()
@@ -366,21 +421,29 @@ def main(argv: List[str] | None = None) -> int:
 
     STAGE_DIR.mkdir(parents=True, exist_ok=True)
     weekday_zip = STAGE_DIR / f"dqf_backup_{weekday_tag}.zip"
+    extra_doc_cnt = (1 if todo_text else 0) + (1 if playbook_text else 0) + len(git_patches)
     manifest = {
         "generatedLocalDate": now_local.strftime("%Y-%m-%d"),
         "weekdaySlot": weekday_tag,
         "isoWeek": iso_week_tag,
-        "fileCount": len(sources) + (1 if todo_text else 0),
+        "fileCount": len(sources) + extra_doc_cnt,
         "contentSha256": content_digest,
         "gitHeads": heads,
+        "gitBranches": branches,
+        "gitPatchRepos": sorted(git_patches.keys()),
         "includesPatentDir": (REPO_ROOT / "patent").is_dir(),
         "includesTodoSnapshot": bool(todo_text),
+        "includesPlaybookSnapshot": bool(playbook_text),
     }
 
     with zipfile.ZipFile(weekday_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("BACKUP_MANIFEST.json", json.dumps(manifest, indent=2, sort_keys=True) + "\n")
         if todo_text:
             zf.writestr("handoff/antigravity-todo.md", todo_text)
+        if playbook_text:
+            zf.writestr("handoff/assistant-playbook.md", playbook_text)
+        for repo_k in sorted(git_patches.keys()):
+            zf.writestr(f"git_state/{repo_k}.patch", git_patches[repo_k])
         for arc_name, fpath in sources:
             zf.write(fpath, arcname=arc_name)
 

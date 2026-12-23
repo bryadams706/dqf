@@ -697,24 +697,31 @@ def audit_file(
             ]
     trunc_marker = "... [" + "truncated for diff preview" + "]"
     if trunc_marker in text:
-        t_pos = text.find(trunc_marker)
-        t_ln = text.count("\n", 0, t_pos) + 1
-        return [
-            AuditViolation(
-                filepath=label,
-                line_no=t_ln,
-                rule_id="NO_IDE_DIFF_TRUNCATION",
-                token=trunc_marker,
-                line_excerpt=trunc_marker,
-            )
-        ]
+        for t_ln, raw_ln in enumerate(text.splitlines(), start=1):
+            if trunc_marker in raw_ln and f"`{trunc_marker}`" not in raw_ln:
+                return [
+                    AuditViolation(
+                        filepath=label,
+                        line_no=t_ln,
+                        rule_id="NO_IDE_DIFF_TRUNCATION",
+                        token=trunc_marker,
+                        line_excerpt=raw_ln.strip()[:120],
+                    )
+                ]
     if suffix in {".html", ".htm"}:
-        return audit_html_source(
+        html_v = audit_html_source(
             text,
             label,
             strict_float_literals=strict_float_literals,
             check_css_dom=check_css_dom,
         )
+        if "web" in path.parts or "docs" in path.parts:
+            html_v.extend(audit_no_local_file_uri(text, label))
+        return html_v
+    if suffix == ".md":
+        if "docs" in path.parts:
+            return audit_no_local_file_uri(text, label)
+        return []
     if suffix == ".css":
         return audit_css_source(text, label, strict_float_literals=strict_float_literals)
     if suffix in {".js", ".mjs", ".cjs"}:
@@ -729,6 +736,26 @@ def audit_file(
     return []
 
 
+_LOCAL_FILE_URI_RE = re.compile(r"file:///[A-Za-z0-9_%:/\\.-]+")
+
+
+def audit_no_local_file_uri(text: str, filepath: str) -> List[AuditViolation]:
+    out: List[AuditViolation] = []
+    for idx, line in enumerate(text.splitlines(), start=1):
+        m = _LOCAL_FILE_URI_RE.search(line)
+        if m:
+            out.append(
+                AuditViolation(
+                    filepath=filepath,
+                    line_no=idx,
+                    rule_id="NO_LOCAL_FILE_URI",
+                    token=m.group(0)[:64],
+                    line_excerpt=line.strip()[:120],
+                )
+            )
+    return out
+
+
 def audit_paths(
     paths: Iterable[pathlib.Path],
     strict_float_literals: bool = True,
@@ -740,7 +767,7 @@ def audit_paths(
     for p in paths:
         if p.is_dir():
             for child in sorted(p.rglob("*")):
-                if child.suffix.lower() in {".html", ".htm", ".css", ".js", ".mjs", ".py"}:
+                if child.suffix.lower() in {".html", ".htm", ".css", ".js", ".mjs", ".py", ".md"}:
                     if "archive" in child.parts or "node_modules" in child.parts:
                         continue
                     checked += 1
@@ -790,6 +817,7 @@ RULE_FIX_HINTS = {
     "NO_DOM_IN_CORE_BRICK": "Keep 0-deg src/*.js math/wire/DSP bricks free of document.*, window.*, and .innerHTML so Workers and Node stay pure.",
     "NO_INLINE_SCRIPT_OR_HANDLER_IN_VIEW": "Keep 270-deg apps/*/view.html declarative (bind listeners in 90-deg controller.js or mountCartridgeSlot).",
     "NO_FUNCTION_IN_DATA_BUNDLE": "Keep 180-deg @dqf-lz62-bundle blocks pure JSON-serializable integer/string data trees.",
+    "NO_LOCAL_FILE_URI": "Replace hardcoded local machine file:/// links in mirrored docs/ and web/ files with portable repo-relative paths (e.g. ./DQF%20-%20Rosetta.txt or ../src/...).",
 }
 
 

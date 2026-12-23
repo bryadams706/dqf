@@ -1,6 +1,6 @@
 # Use-Case-First Page Cartridge Template & `Alt+F` Feedback Guide (`UI-03` / `ARC-03`)
 
-Canonical page design blueprint backed by SISO brick `dqf.page_cartridge` ([ui_page_layout.js](file:///C:/dev/dqf-private/src/ui_page_layout.js), `PG1` `28672..32767`, `32/32` 1-bit `Chiral16` self-healing).
+Canonical page design blueprint backed by SISO brick `dqf.page_cartridge` ([ui_page_layout.js](../src/ui_page_layout.js), `PG1` `28672..32767`, `32/32` 1-bit `Chiral16` self-healing).
 
 ---
 
