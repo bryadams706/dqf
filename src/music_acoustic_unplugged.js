@@ -593,19 +593,14 @@
                 pickEnv20 = 920000;
                 thumpEnv20 = 760000;
               } else if (isBridgeChug) {
-                // Damped bridge-palm open-5ths acoustic chug on lowest 2 strings!
+                // Damped bridge-palm open-5ths acoustic chug on lowest 2 strings while upper chord strings keep ringing open (CLASS-27)!
                 var nChugStr = Math.min(2, nV);
-                for (var sChg = 0; sChg < nV; sChg++) {
-                  if (sChg < nChugStr) {
-                    strOnset[sChg] = slotStart + sChg * 190;
-                    strTau[sChg] = 3400;
-                  } else {
-                    // Gently damp high strings during tight palm chug
-                    strTau[sChg] = 2800;
-                  }
+                for (var sChg = 0; sChg < nChugStr; sChg++) {
+                  strOnset[sChg] = slotStart + sChg * 190;
+                  strTau[sChg] = 4800;
                 }
-                pickEnv20 = 780000;
-                thumpEnv20 = 980000;
+                pickEnv20 = 720000;
+                thumpEnv20 = 920000;
               }
             }
 

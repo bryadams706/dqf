@@ -478,12 +478,13 @@
             var sIdx = pat[p % pat.length];
             if (sIdx < 0) continue;
             var isStrumChordMode = (effMode === 4);
-            // Physical guitar string muting: truncate sustain right before the SAME physical string (or next full chord strum in Mode 4) is re-picked!
+            // Physical guitar string muting (CLASS-27): truncate sustain right before the SAME string/register group (nxtIdx === sIdx) is re-picked!
+            // In Mode 4 clean chord strumming, Beat-1 full 4-string downstrum (sIdx=0) rings continuously across upper-string brushes (sIdx=1,2)!
             var nextSameStrP = durPulses;
             for (var np = p + 1; np < durPulses; np++) {
               if (fastSkipOdd && (np & 1) === 1) continue;
               var nxtIdx = pat[np % pat.length];
-              if (isStrumChordMode ? (nxtIdx >= 0) : (nxtIdx === sIdx)) {
+              if (nxtIdx === sIdx) {
                 nextSameStrP = np;
                 break;
               }
@@ -505,14 +506,14 @@
             var hold12 = Math.max(6, holdPulses * 12 - off12);
             var spanMs = Math.trunc((hold12 * pulseMs) / 12);
             var durMs = isRePicked
-              ? Math.max(44, spanMs - 8)
-              : (o.chordChangesNextBar ? Math.max(44, spanMs - 10) : (spanMs + effChordTail));
+              ? Math.max(44, spanMs - 4)
+              : (o.chordChangesNextBar ? Math.max(44, spanMs - 6) : (spanMs + effChordTail));
             if (o.chordChangesNextBar && (p * pulseMs + offMs + durMs) > durPulses * pulseMs) {
               durMs = Math.max(36, durPulses * pulseMs - p * pulseMs - offMs);
             }
             var isDownbeat = (p === 0);
             var isGroupAccent = (effMode === 6) ? (p === 0 || p === 3 || p === 6) : ((p & 1) === 0);
-            var velQ10 = isDownbeat ? 940 : (off12 > 0 ? 775 : (isGroupAccent ? 835 : 735));
+            var velQ10 = isDownbeat ? 950 : (off12 > 0 ? 785 : (isGroupAccent ? 850 : 755));
             var pan = isStrumChordMode ? ((p & 1) === 1 ? 1 : -1) : (sIdx === 0 ? 0 : ((sIdx & 1) === 1 ? -1 : 1));
             var isBellChime = Boolean(!isStrumChordMode && (barIn8 === 3 || barIn8 === 7) && p === durPulses - 1 && sIdx >= 2 && (effMode === 1 || effMode === 2 || effMode === 3 || effMode === 5));
             var outFreqT = isBellChime ? Math.min(14080, strings4[sIdx] * 2) : strings4[sIdx];
@@ -529,7 +530,7 @@
               holdPulses: holdPulses,
               durMs: durMs,
               velQ10: isBellChime ? 680 : velQ10,
-              gainPct: isStrumChordMode ? (isDownbeat ? 38 : (sIdx === 0 ? 35 : 30)) : (isBellChime ? 22 : (isDownbeat ? 36 : (isGroupAccent ? 31 : 26))),
+              gainPct: isStrumChordMode ? (isDownbeat ? 39 : (sIdx === 0 ? 35 : 26)) : (isBellChime ? 23 : (isDownbeat ? 38 : (isGroupAccent ? 33 : 28))),
               pan: pan,
               damped: false,
               strumChord: isStrumChordMode,

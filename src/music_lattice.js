@@ -1734,8 +1734,8 @@
           var upMidW  = mode === 1 ? 1190 : (mode === 2 ? 1310 : 1360);
           var airW    = mode === 1 ? 1380 : (mode === 2 ? 1620 : 1720);
           var ultraW  = mode === 1 ? 620 : 460;
-          var lp1L = 0, lp2L = 0, lp3L = 0, lp4L = 0, prevTpL = 0;
-          var lp1R = 0, lp2R = 0, lp3R = 0, lp4R = 0, prevTpR = 0;
+          var lp1L = 0, lp2L = 0, lp3L = 0, lp4L = 0, prevTpL = 0, dcLpL = 0;
+          var lp1R = 0, lp2R = 0, lp3R = 0, lp4R = 0, prevTpR = 0, dcLpR = 0;
           var bodyRef = Math.max(250000, pkInfo[1]);
           var tapeKnee = Math.max(600000, Math.trunc((bodyRef * (mode === 1 ? 2200 : (mode === 2 ? 1650 : 1350))) / 1000));
           var tapeNumScale = tapeKnee + Math.trunc((bodyRef * 940) / 1000);
@@ -1765,11 +1765,15 @@
             var tapeGain14 = Math.min(26624, Math.max(2048, Math.trunc((tapeNumScale * 16384) / (tapeKnee + tapeEnv))));
             var tpL = Math.trunc((eqL * tapeGain14) / 16384);
             var tpR = Math.trunc((eqR * tapeGain14) / 16384);
-            // Exact 2-inch playback head-gap z = -1 Nyquist null: cos(pi*f/48k) -> 0.00 @ 24 kHz, 0.87 @ 8 kHz, 0.97 @ 4 kHz
-            mixL[i] = Math.trunc((tpL + prevTpL) / 2);
-            mixR[i] = Math.trunc((tpR + prevTpR) / 2);
+            // Exact 2-inch playback head-gap z = -1 Nyquist null + 7.5 Hz transformer-coupled AC output DC blocker
+            var hdOutL = Math.trunc((tpL + prevTpL) / 2);
+            var hdOutR = Math.trunc((tpR + prevTpR) / 2);
             prevTpL = tpL;
             prevTpR = tpR;
+            dcLpL += Math.trunc((hdOutL - dcLpL) / 1024);
+            dcLpR += Math.trunc((hdOutR - dcLpR) / 1024);
+            mixL[i] = hdOutL - dcLpL;
+            mixR[i] = hdOutR - dcLpR;
           }
           return true;
         }
@@ -3055,8 +3059,9 @@
             : 0;
           var pickAngle = Math.trunc(artic.pickAngle || 0);
           var maxGuitarRakeStep = nV > 1 ? Math.max(0, Math.trunc(Math.trunc(nSamples / 4) / (nV - 1))) : 0;
+          var isCleanClassAChord = Boolean(isCart && distCfg && distCfg.topology === 1 && distCfg.driveIdx <= 2 && nV >= 3);
           var defaultCartRake = (nV > 1 && slideSamples === 0)
-            ? Math.min(maxGuitarRakeStep, (distCfg && distCfg.driveIdx >= 4) ? 340 : 560)
+            ? Math.min(maxGuitarRakeStep, isCleanClassAChord ? 240 : ((distCfg && distCfg.driveIdx >= 4) ? 340 : 560))
             : 0;
           var rollStep = (isPiano || isRhodes)
             ? (artic.rollSamples !== undefined ? Math.trunc(artic.rollSamples) : (nV > 1 ? 320 : 0))
@@ -3097,7 +3102,8 @@
             chirpEnv14[v] = 16384;
             // Pitch-compensated steel-bridge reflection: decays naturally into wooden sustain without synthetic endless reed ring
             var compSustain = (distCfg && distCfg.sustainComp !== undefined) ? distCfg.sustainComp : 2;
-            strDampBps[v] = Math.min(9989, 9956 + compSustain * 5 + Math.min(18, Math.trunc(fTenthsV / 420)));
+            var cleanRingBonus = (distCfg && distCfg.topology === 1 && distCfg.driveIdx <= 2) ? 14 : 0;
+            strDampBps[v] = Math.min(9992, 9956 + compSustain * 5 + cleanRingBonus + Math.min(18, Math.trunc(fTenthsV / 420)));
             strBright10[v] = Math.max(54, 196 - Math.min(126, Math.trunc(fTenthsV / 65)));
             if (isPiano || isChoir) {
               wgA.push(Int32Array.from(baseTbl));
@@ -3164,8 +3170,8 @@
               var localI = i - onset[k];
               if (localI < 0) continue;
               if (isCart && localI === 0 && k > 0 && rollStep > 0) {
-                // Re-excite plectrum transient as pick crosses each string in a 6-string downstrum/upstrum!
-                pickSnap14 = Math.max(pickSnap14, 8800);
+                // Re-excite plectrum transient as pick crosses each string (softer wrist-brush transient on clean Class-A chords so strings ring!)
+                pickSnap14 = Math.max(pickSnap14, isCleanClassAChord ? 4200 : 8800);
               }
               var vAtk10 = localI < atkSamples ? Math.trunc((localI * 1024) / atkSamples) : 1024;
               var h14 = hamEnv14[k];
@@ -3250,10 +3256,11 @@
                   vSigL = monoWire;
                   vSigR = monoWire;
                 }
-                var strTauSamples = 42000 + ((distCfg && distCfg.sustainComp !== undefined ? distCfg.sustainComp : 2) * 18000);
+                var isCleanRing = Boolean(distCfg && distCfg.topology === 1 && distCfg.driveIdx <= 2);
+                var strTauSamples = (isCleanRing ? 64000 : 42000) + ((distCfg && distCfg.sustainComp !== undefined ? distCfg.sustainComp : 2) * 18000);
                 strEnv20[k] = Math.max(0, strEnv20[k] - Math.max(1, Math.trunc(strEnv20[k] / strTauSamples)));
                 fastEnv14[k] = (fastEnv14[k] * 16346) >> 14;
-                slowEnv14[k] = (slowEnv14[k] * 16379) >> 14;
+                slowEnv14[k] = (slowEnv14[k] * (isCleanRing ? 16381 : 16379)) >> 14;
               }
               sumL += vSigL;
               sumR += vSigR;
@@ -3337,7 +3344,7 @@
                 var pickDiff = rawPick - pickPrev;
                 pickPrev = rawPick;
                 pickBp += ((pickDiff - pickBp) * 235) >> 10;
-                var scrapeGain = (((pickAngle === 1 ? 120 : 170) * velQ10) >> 10);
+                var scrapeGain = (((isCleanClassAChord ? 102 : (pickAngle === 1 ? 120 : 170)) * velQ10) >> 10);
                 monoTransient += (((pickBp * scrapeGain) >> 10) * pickAtk10) >> 10;
                 pickSnap14 = (pickSnap14 * 15380) >> 14;
               }
@@ -9342,14 +9349,14 @@
           var rhythmKeyWave = (rigMode === "rhodes_lead") ? "ep_rhodes" : (rigMode === "choir_lead" ? "vocal_choir" : "piano_grand");
           var hasActiveDistCart = (distCode >= 4096 && distCode < 8192 && (distCode & 7) > 0);
           var mainDistCfg = hasActiveDistCart ? distOps.decodeDist13(distCode) : null;
-          // Channel-1 Silver Class-A Tube Clean / Edge-Breakup strictly for polyphonic clean_bed chords & let-ring arpeggios!
+          // Channel-1 Silver Class-A Tube Clean / Edge-Breakup with optical sustain bloom strictly for polyphonic clean_bed chords & let-ring arpeggios!
           var verseDistCode = mainDistCfg
             ? distOps.encodeDist13({
                 topology: 1,
-                driveIdx: Math.min(1, mainDistCfg.driveIdx),
+                driveIdx: Math.max(1, Math.min(2, mainDistCfg.driveIdx)),
                 midFocus: mainDistCfg.midFocus,
                 cabBody: mainDistCfg.cabBody,
-                sustainComp: Math.min(1, mainDistCfg.sustainComp)
+                sustainComp: Math.max(2, mainDistCfg.sustainComp)
               })
             : distCode;
           // Channel-2 Overdriven Tube Crunch for single-note Verse riffs, Pre-Chorus hooks & Intro motifs (CLASS-25: 0 bare dry clean single-note plinking!)
@@ -9651,13 +9658,16 @@
             } else if (powerWallMode === "chug_wall") {
               subStyle = (isLoudSec || alwaysDistLead) ? "comp_chug" : "chug_only";
             } else {
-              // "auto": Dynamic song arc -> prechorus/verse2 muted chugs -> Chorus 1 comped power+chugs -> Chorus 2/3 full sustained wall!
+              // "auto": Dynamic song arc (CLASS-27):
+              //   - Verse 1 & Verse 2 keep a warm ringing clean_bed strum/arpeggio foundation underneath any single-note melody!
+              //   - Pre-Chorus opens Beat-1/3 ringing power chords with driving off-beat palm chugs ("comp_chug") into Chorus!
+              //   - Chorus 1 plays comped power+chugs -> Chorus 2/3/Climax full sustained wall!
               if (isLoudSec) {
                 subStyle = (secK === "chorus2" || secK === "chorus3" || secK === "climax" || secK === "outro" || genreCfg.ampProfile === 6)
                   ? "wall_sustain"
                   : "comp_chug";
-              } else if (isRockHeavy && (secK === "prechorus" || (secK === "verse2" && !useKeyboardRhythm))) {
-                subStyle = "chug_only";
+              } else if (isRockHeavy && secK === "prechorus" && !useKeyboardRhythm) {
+                subStyle = "comp_chug";
               } else if (!useKeyboardRhythm) {
                 subStyle = "clean_bed";
               }
@@ -9801,8 +9811,19 @@
               var baseCleanWave = genreCfg.ampProfile === 4
                 ? "pulse25"
                 : (hasActiveDistCart && rigMode === "genre_native" ? "dqf_dist" : (usePedalDrone ? "s20" : "chorus"));
+              var barMaskNow = (soloActive || ev.stemMask4 === undefined) ? 15 : (ev.stemMask4 & 15);
+              var hasActiveLeadInBar = Boolean(playLead && ((barMaskNow & 1) !== 0));
+              // Verse 2 Evolution: reinforce Beat 1 & mid-bar downbeat with a warm DC-centered Class-A root-5th anchor UNDER the ringing clean_bed chords!
+              if (isRockHeavy && (secK === "verse2" || ev.verse2Evolved) && !ev.stopTimeDrop && ev.durPulses >= 4) {
+                var v2HoldMs = Math.min(ev.durPulses, 2) * plan.pulseMs + 42;
+                var v2MidP = Math.trunc(ev.durPulses / 2);
+                mixKeysSegment(getCachedVoice(chugDyad, v2HoldMs, baseCleanWave, -1, 0, 860, false, verseDistCode), Math.min(totalSamples - 1, startS + 25), Math.trunc((21 * keyTrim) / 100));
+                if (v2MidP >= 3 && (startS + v2MidP * pulseSamples + 25) < totalSamples) {
+                  mixKeysSegment(getCachedVoice(chugDyad, v2HoldMs, baseCleanWave, -1, 0, 830, false, verseDistCode), startS + v2MidP * pulseSamples + 25, Math.trunc((19 * keyTrim) / 100));
+                }
+              }
               if (arpEvs.length > 0) {
-                // Keep clean_bed intros/verses 100% pure picked guitar strings (retired synthetic sine amb_swell / bell_harm overlays):
+                // Keep clean_bed intros/verses 100% pure picked/strummed guitar strings ringing underneath any right-panned single-note melody:
                 for (var ai = 0; ai < arpEvs.length; ai++) {
                   var ae = arpEvs[ai];
                   var aeOffS = ae.off12 ? Math.trunc((pulseSamples * ae.off12) / 12) : 0;
@@ -9810,11 +9831,15 @@
                   if (aOff >= totalSamples) break;
                   var strWave = ae.damped ? "palm" : baseCleanWave;
                   var aeVoices = (Array.isArray(ae.voicesTenths) && ae.voicesTenths.length > 0) ? ae.voicesTenths : [ae.freqTenths];
+                  // Seat full chord strums & bass notes on Left/Center when Right-channel Lead melody is active so both guitars sit wide & clear!
+                  var effCleanPan = hasActiveLeadInBar
+                    ? (ae.strumChord ? ((ae.relPulse & 1) === 0 ? -1 : 0) : (ae.stringIdx <= 1 ? -1 : ae.pan))
+                    : ae.pan;
                   var strSeg = getCachedVoice(
                     aeVoices,
                     ae.durMs,
                     strWave,
-                    ae.pan,
+                    effCleanPan,
                     0,
                     ae.velQ10,
                     false,
@@ -9822,13 +9847,14 @@
                     ae.isUpstroke ? 1 : -1,
                     ae.damped
                   );
-                  mixKeysSegment(strSeg, aOff, Math.trunc((ae.gainPct * keyTrim) / 100));
+                  var cleanGainBoost = hasActiveLeadInBar ? 118 : 112;
+                  mixKeysSegment(strSeg, aOff, Math.trunc((ae.gainPct * cleanGainBoost * keyTrim) / 10000));
                 }
                 return true;
               }
               var cleanVoices = usePedalDrone ? powVoices : vlPad.voiceTenths.slice();
-              mixKeysSegment(getCachedVoice(cleanVoices, ev.durPulses * plan.pulseMs + effWallTail, baseCleanWave, -1, 0, 860, false, verseDistCode), Math.min(totalSamples - 1, startS + 29), 32);
-              return false;
+              mixKeysSegment(getCachedVoice(cleanVoices, ev.durPulses * plan.pulseMs + effWallTail, baseCleanWave, -1, 0, 880, false, verseDistCode), Math.min(totalSamples - 1, startS + 29), Math.trunc((36 * keyTrim) / 100));
+              return true;
             }
             var evTransM = ev.transitionMode !== undefined ? ev.transitionMode : activeTransModeRender;
             if (ev.isSectionEndBar && evTransM === 5 && ev.durPulses >= 3) {
@@ -9917,19 +9943,23 @@
             var l02AccM = Math.trunc(ev.l02AccentMask || 0);
             var l02ChgM = Math.trunc(ev.l02ChugMask || 0);
             if (l02AccM > 0 && !fastChugBpm) {
-              // L02 L_rad / Iso-L_rad Gate Coupling: P1..P4/P7 (2p+) parity snaps ring open 1-5-8 power stabs; P0 (1p) wire-swaps fire tight distorted 1-5 palm chugs!
+              // L02 L_rad / Iso-L_rad Gate Coupling (CLASS-27): P1..P4/P7 parity snaps ring open 2p+ 1-5-8 power chords;
+              // fill open non-snap pulses when l02ChgM === 0 (l02_hybrid) so Pre-Chorus/Chorus rhythm never drops 6/8 of the bar!
+              var barBitMask = (1 << Math.min(16, ev.durPulses)) - 1;
+              var effL02Chg = l02ChgM > 0 ? l02ChgM : ((~l02AccM) & barBitMask);
               for (var lp = 0; lp < ev.durPulses; lp++) {
                 var lOff = Math.min(totalSamples - 1, startS + lp * pulseSamples + 23);
                 if (lOff >= totalSamples) break;
                 var isSnapHere = ((l02AccM >>> lp) & 1) === 1;
-                var isChugHere = ((l02ChgM >>> lp) & 1) === 1;
+                var isChugHere = ((effL02Chg >>> lp) & 1) === 1;
                 var lBuildVel = isBuildChugBar
                   ? Math.min(1020, 860 + Math.trunc((lp * 155) / Math.max(1, ev.durPulses - 1)))
                   : (isSnapHere ? 940 : 875);
                 if (isSnapHere && subStyle !== "chug_only") {
-                  var snapHold = (lp + 1 < ev.durPulses && (((l02AccM | l02ChgM) >>> (lp + 1)) & 1) === 0) ? 2 : 1;
-                  var snapDur = Math.min(ev.durPulses - lp, snapHold) * plan.pulseMs + 28;
+                  var snapHold = (lp + 1 < ev.durPulses && ((l02AccM >>> (lp + 1)) & 1) === 0) ? 2 : 1;
+                  var snapDur = Math.min(ev.durPulses - lp, snapHold) * plan.pulseMs + 32;
                   mixKeysSegment(getCachedVoice(powVoices, snapDur, openWave, (lp & 2) === 0 ? -1 : 1, 0, Math.max(940, lBuildVel)), lOff, Math.trunc((47 * keyTrim) / 100));
+                  if (snapHold === 2) lp++; // Let the 2-pulse open power chord ring out cleanly before palm chugs resume!
                 } else if (isChugHere || (isSnapHere && subStyle === "chug_only")) {
                   var launchTail = Boolean(!ev.stopTimeDrop && ev.leadsIntoLoud && lp >= ev.durPulses - 2);
                   var gChugV = (isSnapHere || isBuildChugBar) ? chugDyad : chugRoot;
@@ -10132,7 +10162,7 @@
                         plkSeg = zxOps.renderSyncopatedPluckBarInt24(vlPad.voiceTenths, plkDur, ev.durPulses || 8, zxCode12, zxCue.pluckMask, gBps, zxSeedHere);
                         zxSegCache[plkKey] = plkSeg;
                       }
-                      var plkGain = layeredPowerGtr ? Math.max(10, Math.trunc((zxCue.pluckGainPct * 80) / 100)) : zxCue.pluckGainPct;
+                      var plkGain = layeredPowerGtr ? Math.max(8, Math.trunc((zxCue.pluckGainPct * 52) / 100)) : zxCue.pluckGainPct;
                       mixGuitarDirectSegment(plkSeg, Math.min(totalSamples - 1, startS + 11), plkGain);
                     }
                   }
@@ -12212,6 +12242,37 @@
                 if ((igEv.secKind === "verse1" || igEv.secKind === "verse2") && !igEv.loud && ((igEv.stemMask4 === undefined ? 15 : igEv.stemMask4) & 2) === 0) return false;
               }
             }
+            // CLASS-27 Guard: Verse 2 & Pre-Chorus backing rhythm chords MUST ring out underneath single-note Lead melodies (never collapse to <50k percussive clicks)!
+            var v2RingPlan = compileOrbitalSongPlan({
+              songIds: ["grunge_seattle_anthem"],
+              genreId: "grunge_seattle",
+              genreCode29: gCode,
+              songForm: "quiet_loud",
+              durationSec: 60,
+              bpmOverride: 160
+            });
+            var v2ChOnly = renderSongPlanInt24(v2RingPlan, { tonicHz: 147, distCode: 6762, fxCode: 9013, lead: false, chords: true, bass: false, drum: false, _rawPreBus: true, _onlyStem: "chords" });
+            var v2PSmp = Math.trunc((SAMPLE_RATE * v2RingPlan.pulseMs) / 1000);
+            var checkedV2Bar = false;
+            for (var v2i = 0; v2i < v2RingPlan.phrases.length; v2i++) {
+              var v2Ph = v2RingPlan.phrases[v2i];
+              if (v2Ph && v2Ph.secKind === "verse2" && !v2Ph.isFillBar && !v2Ph.stopTimeDrop) {
+                var vs0 = v2Ph.startPulse * v2PSmp;
+                var vs1 = Math.min(v2ChOnly.pcmL.length, (v2Ph.startPulse + v2Ph.pulses) * v2PSmp);
+                var lateSum = 0, lateCnt = 0;
+                for (var vs = vs0; vs < vs1; vs++) {
+                  var inPulse = (vs - vs0) % v2PSmp;
+                  if (inPulse > Math.trunc((v2PSmp * 55) / 100) && inPulse < Math.trunc((v2PSmp * 92) / 100)) {
+                    lateSum += Math.max(Math.abs(v2ChOnly.pcmL[vs]), Math.abs(v2ChOnly.pcmR[vs]));
+                    lateCnt++;
+                  }
+                }
+                if (lateCnt > 0 && Math.trunc(lateSum / lateCnt) < 220000) return false;
+                checkedV2Bar = true;
+                break;
+              }
+            }
+            if (!checkedV2Bar) return false;
             return true;
           }
         };
