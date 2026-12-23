@@ -538,7 +538,9 @@
 
           var pulses = (cue && cue.pulses) ? clampInt(cue.pulses, 1, 16) : (sp === 3 ? 8 : (sp >= 1 ? 4 : 1));
           var pulseMask = (cue && cue.pulseMask) ? cue.pulseMask : (sp === 0 ? 1 : 65535);
-          var pulseSamples = Math.max(256, Math.trunc(nSamples / pulses));
+          var pulseSamples = (cue && cue.pulseMs && cue.pulseMs > 0)
+            ? Math.max(256, Math.trunc((SAMPLE_RATE * Math.trunc(cue.pulseMs)) / 1000))
+            : Math.max(256, Math.trunc(nSamples / pulses));
 
           var atkSamples = sp === 3
             ? Math.trunc((SAMPLE_RATE * 5) / 1000)

@@ -334,18 +334,18 @@
           if (sU32 > 0) {
             var h = prngOps.mixU32((sU32 ^ 19349663) >>> 0);
             if (gid === "punk_skate") {
-              var punkPool = [4, 1, 2];
+              var punkPool = [4, 4, 1, 2];
               return punkPool[h % punkPool.length];
             }
             if (gid === "alt_indie90s" || gid === "modal_funk_jazz") {
-              var altPool = [5, 1, 2, 3];
+              var altPool = [4, 5, 1, 2, 3];
               return altPool[h % altPool.length];
             }
             if (gid === "staind_baritone" || gid === "grunge_sludge") {
-              var barPool = [2, 1, 3, 5];
+              var barPool = [2, 1, 4, 3, 5];
               return barPool[h % barPool.length];
             }
-            var rockPool = [1, 2, 3, 5, 4];
+            var rockPool = [1, 4, 2, 3, 5, 4];
             return rockPool[h % rockPool.length];
           }
           if (gid === "alt_indie90s") return 5;
@@ -454,18 +454,19 @@
             }
           }
 
-          // Picking topologies (-1 = hold/breathe so previous picked strings keep ringing!)
+          // Picking & Clean Chord-Strumming topologies (-1 = hold/breathe so previous strings keep ringing!)
           var PAT_CROSS_8   = [0, 1, 2, 3, 1, 3, 2, 1]; // Classic Come-As-You-Are / Plush cross-pick
           var PAT_DRONE_8   = [0, 2, 3, 2, 1, 3, 2, 3]; // Open top-string drone shimmer
           var PAT_PELL_8    = [0, 1, 2, 3, -1, 2, 1, -1]; // Rising 4-string roll + breathing hold
-          var PAT_PALM_8    = [0, 0, 1, 2, 0, 1, 3, 2]; // Tight pop-rock 8th pick
+          var PAT_STRUM_A_8 = [0, -1, 1, 2, -1, 2, 0, 1]; // Classic "Down . Down-Up . Up-Down-Up" full clean chord strum
+          var PAT_STRUM_B_8 = [0, -1, 1, -1, 0, 2, -1, 3]; // Spacious clean rock chord strum + Beat-3/4 syncopated lift
           var PAT_TRAVIS_8  = [0, 2, 1, 3, 0, 2, 1, 2]; // Inside-out alternating thumb fingerpick
           var PAT_AKSAK_8   = [0, 1, 3, 0, 2, 3, 1, 2]; // 3 + 3 + 2 odd-accent baritone grouping
 
           var pat = PAT_CROSS_8;
           if (effMode === 2) pat = PAT_DRONE_8;
           else if (effMode === 3) pat = PAT_PELL_8;
-          else if (effMode === 4) pat = PAT_PALM_8;
+          else if (effMode === 4) pat = ((barIn8 & 1) === 1) ? PAT_STRUM_A_8 : PAT_STRUM_B_8;
           else if (effMode === 5) pat = PAT_TRAVIS_8;
           else if (effMode === 6) pat = PAT_AKSAK_8;
 
@@ -476,20 +477,20 @@
             if (fastSkipOdd && (p & 1) === 1) continue;
             var sIdx = pat[p % pat.length];
             if (sIdx < 0) continue;
-            var remPulses = durPulses - p;
-            var isDampedMode = (effMode === 4 && sIdx > 0);
-            // Physical guitar string muting: truncate sustain right before the SAME physical string is re-picked (0 stacked pick-chirp swell!)
+            var isStrumChordMode = (effMode === 4);
+            // Physical guitar string muting: truncate sustain right before the SAME physical string (or next full chord strum in Mode 4) is re-picked!
             var nextSameStrP = durPulses;
             for (var np = p + 1; np < durPulses; np++) {
               if (fastSkipOdd && (np & 1) === 1) continue;
-              if (pat[np % pat.length] === sIdx) {
+              var nxtIdx = pat[np % pat.length];
+              if (isStrumChordMode ? (nxtIdx >= 0) : (nxtIdx === sIdx)) {
                 nextSameStrP = np;
                 break;
               }
             }
             var isRePicked = (nextSameStrP < durPulses);
             var maxRingPulses = nextSameStrP - p;
-            var holdPulses = isDampedMode ? Math.min(2, maxRingPulses) : maxRingPulses;
+            var holdPulses = maxRingPulses;
             // Q12 Dotted-8th + 16th Picked Arpeggio Bounce (18 + 6 Q12 units on odd flare/answer bars when <= 185 BPM):
             // Pulse 2 rings across as a Dotted-8th while Pulse 3 delays by off12=6 ("a" of Beat 2) with 0 cross-chord bleed!
             var allowDottedArp = Boolean(
@@ -503,32 +504,35 @@
             var offMs = off12 > 0 ? Math.trunc((off12 * pulseMs) / 12) : 0;
             var hold12 = Math.max(6, holdPulses * 12 - off12);
             var spanMs = Math.trunc((hold12 * pulseMs) / 12);
-            var durMs = isDampedMode
-              ? Math.max(36, spanMs + (o.chordChangesNextBar && !isRePicked ? 0 : 24))
-              : (isRePicked
-                  ? Math.max(44, spanMs - 8)
-                  : (o.chordChangesNextBar ? Math.max(44, spanMs - 10) : (spanMs + effChordTail)));
-            if (o.chordChangesNextBar && !isDampedMode && (p * pulseMs + offMs + durMs) > durPulses * pulseMs) {
+            var durMs = isRePicked
+              ? Math.max(44, spanMs - 8)
+              : (o.chordChangesNextBar ? Math.max(44, spanMs - 10) : (spanMs + effChordTail));
+            if (o.chordChangesNextBar && (p * pulseMs + offMs + durMs) > durPulses * pulseMs) {
               durMs = Math.max(36, durPulses * pulseMs - p * pulseMs - offMs);
             }
             var isDownbeat = (p === 0);
             var isGroupAccent = (effMode === 6) ? (p === 0 || p === 3 || p === 6) : ((p & 1) === 0);
-            var velQ10 = isDownbeat ? 940 : (off12 > 0 ? 775 : (isGroupAccent ? 820 : 710));
-            var pan = sIdx === 0 ? 0 : ((sIdx & 1) === 1 ? -1 : 1);
-            var isBellChime = Boolean(!isDampedMode && (barIn8 === 3 || barIn8 === 7) && p === durPulses - 1 && sIdx >= 2 && (effMode === 1 || effMode === 2 || effMode === 3 || effMode === 5));
+            var velQ10 = isDownbeat ? 940 : (off12 > 0 ? 775 : (isGroupAccent ? 835 : 735));
+            var pan = isStrumChordMode ? ((p & 1) === 1 ? 1 : -1) : (sIdx === 0 ? 0 : ((sIdx & 1) === 1 ? -1 : 1));
+            var isBellChime = Boolean(!isStrumChordMode && (barIn8 === 3 || barIn8 === 7) && p === durPulses - 1 && sIdx >= 2 && (effMode === 1 || effMode === 2 || effMode === 3 || effMode === 5));
             var outFreqT = isBellChime ? Math.min(14080, strings4[sIdx] * 2) : strings4[sIdx];
+            var chordVoices = isStrumChordMode
+              ? (sIdx === 0 ? [strings4[0], strings4[1], strings4[2], strings4[3]] : [strings4[1], strings4[2], strings4[3]])
+              : [outFreqT];
             events.push({
               relPulse: p,
               off12: off12,
               hold12: hold12,
               stringIdx: sIdx,
               freqTenths: outFreqT,
+              voicesTenths: chordVoices,
               holdPulses: holdPulses,
               durMs: durMs,
               velQ10: isBellChime ? 680 : velQ10,
-              gainPct: isBellChime ? 22 : (isDownbeat ? 36 : (isGroupAccent ? 31 : 26)),
+              gainPct: isStrumChordMode ? (isDownbeat ? 38 : (sIdx === 0 ? 35 : 30)) : (isBellChime ? 22 : (isDownbeat ? 36 : (isGroupAccent ? 31 : 26))),
               pan: pan,
-              damped: isDampedMode,
+              damped: false,
+              strumChord: isStrumChordMode,
               bellHarmonic: isBellChime,
               isUpstroke: off12 > 0 ? true : ((p & 1) === 1)
             });
@@ -1278,6 +1282,15 @@
                   for (var dei = 0; dei < dEvs.length; dei++) {
                     if (hasHarshSemitoneRub(dEvs[dei].freqTenths, dcRef)) {
                       return { ok: false, reason: "CLASS-23 linear-offset or add9/drone clash (" + dEvs[dei].freqTenths + ") at chord " + dci + " mode " + dm };
+                    }
+                    var vChk = Array.isArray(dEvs[dei].voicesTenths) ? dEvs[dei].voicesTenths : [dEvs[dei].freqTenths];
+                    if (dm === 4 && vChk.length < 3) {
+                      return { ok: false, reason: "CLASS-25 Mode 4 clean chord strum must emit >= 3 chord voices" };
+                    }
+                    for (var vci = 0; vci < vChk.length; vci++) {
+                      if (hasHarshSemitoneRub(vChk[vci], dcRef)) {
+                        return { ok: false, reason: "CLASS-25 strum voice clash (" + vChk[vci] + ") at chord " + dci };
+                      }
                     }
                     if (!dEvs[dei].damped && (dEvs[dei].relPulse * 254 + dEvs[dei].durMs) > 7 * 254) {
                       return { ok: false, reason: "CLASS-23 let-ring cross-chord bleed at mode " + dm };

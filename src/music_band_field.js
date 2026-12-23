@@ -118,7 +118,7 @@
         ];
         var INTRO_ARCHETYPES_6 = [
           "lone_motif_flam_slam",
-          "cello_noir_swell",
+          "clean_strum_hat_pocket",
           "picked_bass_hat_build",
           "clean_palm_pluck_pickup",
           "octave_dyad_halftime_drop",
@@ -301,15 +301,15 @@
               var isLastIntroBar = (introBarCount >= 1 && secLocalIdx === introBarCount - 1);
               introStage = introArchetype;
               if (introArchetype === "lone_motif_flam_slam") {
-                introStemMask4 = isLastIntroBar ? 11 : 3; // Lone guitar motif -> last-bar drum flam pickup (bass enters on Verse 1!)
-              } else if (introArchetype === "cello_noir_swell") {
-                introStemMask4 = isSecondHalfIntro ? 7 : 2; // Cello + Noir Piano/Clean swell -> bass + melody enter on second half
+                introStemMask4 = 11; // Exposed guitar motif + subtle steady drummer hat pulse -> last-bar flam slam (bass enters on Verse 1!)
+              } else if (introArchetype === "clean_strum_hat_pocket" || introArchetype === "cello_noir_swell") {
+                introStemMask4 = isSecondHalfIntro ? 14 : 10; // Clean strum/arpeggio chord pocket + steady warm hi-hat pulse -> SVT bass joins halfway!
               } else if (introArchetype === "picked_bass_hat_build") {
                 introStemMask4 = isSecondHalfIntro ? 15 : 12; // Picked Bass + 15in Warm Hat groove -> Guitar hook joins halfway!
               } else if (introArchetype === "clean_palm_pluck_pickup") {
                 introStemMask4 = isSecondHalfIntro ? 14 : 10; // Syncopated Palm-Mute Pluck + Heartbeat Kick -> Bass joins
               } else if (introArchetype === "octave_dyad_halftime_drop") {
-                introStemMask4 = isSecondHalfIntro ? 15 : 3; // Exposed Octave-Dyad Tease -> Full-Band Half-Time Riff Drop!
+                introStemMask4 = isSecondHalfIntro ? 15 : 11; // Exposed Octave-Dyad Hook + steady hat count-in -> Full-Band Half-Time Riff Drop!
               } else {
                 introStemMask4 = 15; // Cold-Open Arena Riff Hook
               }
@@ -808,7 +808,7 @@
             title: "90s Quiet/Loud Dynamic (Grunge / Alt)",
             slots: [
               { kind: "intro",      baseLabel: "Intro Hook",          mvt: 0, loud: false, weightBars: 2, minTotal: 6,  stemMask4: 14, color: "#0369a1" },
-              { kind: "verse1",     baseLabel: "Verse 1 (Sparse)",    mvt: 0, loud: false, weightBars: 4, minTotal: 4,  stemMask4: 13, color: "#0284c7" },
+              { kind: "verse1",     baseLabel: "Verse 1 (Clean Arp)", mvt: 0, loud: false, weightBars: 4, minTotal: 4,  stemMask4: 14, color: "#0284c7" },
               { kind: "chorus1",    baseLabel: "Chorus 1 (Fuzz)",     mvt: 1, loud: true,  weightBars: 4, minTotal: 4,  stemMask4: 15, color: "#7c3aed" },
               { kind: "verse2",     baseLabel: "Verse 2 (+8va)",      mvt: 0, loud: false, weightBars: 4, minTotal: 8,  stemMask4: 15, color: "#0ea5e9" },
               { kind: "chorus2",    baseLabel: "Chorus 2 (+4ths)",    mvt: 1, loud: true,  weightBars: 4, minTotal: 6,  stemMask4: 15, color: "#9333ea" },
@@ -946,7 +946,7 @@
             title: "Cold-Open Hook / Punk Anthem",
             slots: [
               { kind: "chorus1",    baseLabel: "Cold-Open Chorus",    mvt: 1, loud: true,  weightBars: 4, minTotal: 4,  stemMask4: 15, color: "#7c3aed" },
-              { kind: "verse1",     baseLabel: "Verse 1 (Pocket)",    mvt: 0, loud: false, weightBars: 4, minTotal: 4,  stemMask4: 13, color: "#0284c7" },
+              { kind: "verse1",     baseLabel: "Verse 1 (Strum/Arp)", mvt: 0, loud: false, weightBars: 4, minTotal: 4,  stemMask4: 14, color: "#0284c7" },
               { kind: "chorus2",    baseLabel: "Chorus 2 Slam",       mvt: 1, loud: true,  weightBars: 4, minTotal: 6,  stemMask4: 15, color: "#9333ea" },
               { kind: "verse2",     baseLabel: "Verse 2 Drive",       mvt: 0, loud: false, weightBars: 4, minTotal: 10, stemMask4: 15, color: "#0ea5e9" },
               { kind: "bridge",     baseLabel: "Lead Solo Break",     mvt: 2, loud: true,  weightBars: 4, minTotal: 16, stemMask4: 15, color: "#d97706" },
@@ -1373,6 +1373,13 @@
             var barCounts = [4, 6, 12, 24, 48];
             for (var fi = 0; fi < MACRO_FORMS_14.length; fi++) {
               var fid = MACRO_FORMS_14[fi].id;
+              var fSlots = MACRO_FORMS_14[fi].slots;
+              for (var fsi = 0; fsi < fSlots.length; fsi++) {
+                // CLASS-25 Guard: never mute polyphonic rhythm chords/arpeggios behind a lone monophonic verse lead!
+                if ((fSlots[fsi].kind === "verse1" || fSlots[fsi].kind === "verse2") && !fSlots[fsi].loud && (fSlots[fsi].stemMask4 & 2) === 0) {
+                  return false;
+                }
+              }
               for (var bi = 0; bi < barCounts.length; bi++) {
                 var tb = barCounts[bi];
                 var secs = buildMacroFormSectionsInBars(fid, tb, 8, 2654435769 + fi * 17);
