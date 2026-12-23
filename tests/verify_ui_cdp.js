@@ -370,12 +370,23 @@ async function verifySinglePage(cdp, htmlPath) {
         "const fanBtnLbl = btnProse.textContent || '';" +
         "btnAll.click();" +
         "const allBadge = (document.getElementById('btnLoadLexicon').textContent || '');" +
+        "const btnRollVx = document.getElementById('btnTxProseRoll');" +
+        "const btnPrevVx = document.getElementById('btnTxProsePrev');" +
+        "let vxRewindOk = true;" +
+        "if (btnRollVx && btnPrevVx) {" +
+          "const p0 = txOut.textContent || '';" +
+          "btnRollVx.click();" +
+          "const p1 = txOut.textContent || '';" +
+          "btnPrevVx.click();" +
+          "const pBack = txOut.textContent || '';" +
+          "vxRewindOk = (p0.length > 20 && p1.length > 20 && p1 !== p0 && pBack === p0);" +
+        "}" +
         "return {" +
           "present: true," +
-          "ok: csProse !== bareProse && chemProse !== csProse && fantasyProse !== bareProse && fantasyProse !== csProse && " +
+          "ok: vxRewindOk && csProse !== bareProse && chemProse !== csProse && fantasyProse !== bareProse && fantasyProse !== csProse && " +
               "csBtnLbl.indexOf('Prose: Computer') >= 0 && fanBtnLbl.indexOf('Prose: Fantasy') >= 0 && " +
               "coreBadge.indexOf('(0/6)') >= 0 && allBadge.indexOf('(6/6)') >= 0," +
-          "reason: 'csLbl=' + csBtnLbl + ',fanLbl=' + fanBtnLbl + ',core=' + coreBadge + ',all=' + allBadge" +
+          "reason: 'vxRewind=' + vxRewindOk + ',csLbl=' + csBtnLbl + ',fanLbl=' + fanBtnLbl + ',core=' + coreBadge + ',all=' + allBadge" +
         "};" +
       "})()"
     );

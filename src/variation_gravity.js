@@ -111,13 +111,15 @@
       },
       uiSpec: {
         socketKind: "prose_shaper",
+        title: "VX1 Natural Prose & Creativity Shaper",
+        patchPrefix: "VX1",
         controls: [
-          { key: "freedomLevel", label: "Roam Freedom", kind: "select", min: 0, max: 3, def: 2, options: ["0: Top Lock", "1: Top-2 Tight", "2: Top-3 Balanced", "3: Top-5 Wide"] },
-          { key: "gravityPull", label: "Topology Pull", kind: "range", min: 0, max: 3, def: 2 },
-          { key: "cadenceMode", label: "Clause Cadence", kind: "select", min: 0, max: 7, def: 1, options: ["0: Short-Long-Short", "1: Ammann-239", "2: Odyssey Sweep", "3: Crisp Noir", "4: Flowing Stride", "5: Ammann-Inv", "6: Rising Build", "7: Hook-Pivot-Close"] },
-          { key: "rubGuard", label: "Jargon Rub Guard", kind: "select", min: 0, max: 3, def: 2, options: ["0: Off (Bench OK)", "1: Cast-Gated", "2: Strict Physical", "3: Genre-Strict"] },
-          { key: "delayEcho", label: "Act-3 Callback", kind: "select", min: 0, max: 3, def: 1, options: ["0: Dry", "1: (3,-2)% Motif Echo", "2: Wide Conjugate", "3: Strong Anchor"] },
-          { key: "limiterLook", label: "Clue-Spike Limiter", kind: "select", min: 0, max: 1, def: 1, options: ["0: Bypass", "1: Guard Back-to-Back"] }
+          { key: "freedomLevel", label: "Roam Freedom", kind: "select", offset: 0, min: 0, max: 3, def: 2, options: [[0, "0 - Top Lock"], [1, "1 - Top-2 Tight"], [2, "2 - Top-3 Balanced"], [3, "3 - Top-5 Wide"]] },
+          { key: "gravityPull", label: "Topology Pull", kind: "range", offset: 1, min: 0, max: 3, def: 2 },
+          { key: "cadenceMode", label: "Clause Cadence", kind: "select", offset: 2, min: 0, max: 7, def: 1, options: [[0, "0 - Short-Long-Short"], [1, "1 - Ammann-239"], [2, "2 - Odyssey Sweep"], [3, "3 - Crisp Noir"], [4, "4 - Flowing Stride"], [5, "5 - Ammann-Inv"], [6, "6 - Rising Build"], [7, "7 - Hook-Pivot-Close"]] },
+          { key: "rubGuard", label: "Jargon Rub Guard", kind: "select", offset: 3, min: 0, max: 3, def: 2, options: [[0, "0 - Off (Bench OK)"], [1, "1 - Cast-Gated"], [2, "2 - Strict Physical"], [3, "3 - Genre-Strict"]] },
+          { key: "delayEcho", label: "Act-3 Callback", kind: "select", offset: 4, min: 0, max: 3, def: 1, options: [[0, "0 - Dry"], [1, "1 - (3,-2)% Motif Echo"], [2, "2 - Wide Conjugate"], [3, "3 - Strong Anchor"]] },
+          { key: "limiterLook", label: "Clue-Spike Limiter", kind: "select", offset: 5, min: 0, max: 1, def: 1, options: [[0, "0 - Bypass"], [1, "1 - Guard Back-to-Back"]] }
         ]
       },
       datum: function () {
