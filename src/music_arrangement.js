@@ -79,7 +79,7 @@
       return Math.trunc((bits * 12000 + 8192) / 16384);
     }
 
-    // CLASS-12 pitch-distance guard: detects 15..135 cent (150..1350 tenth) semitone/maj7 rubs
+    // CLASS-12/23 pitch-distance guard: detects 15..140 cent (150..1400 tenth) semitone/maj7 rubs
     function circCentsTenthsBetweenFreqs(fAIn, fBIn) {
       var fA = Math.max(10, Math.trunc(fAIn || 10));
       var fB = Math.max(10, Math.trunc(fBIn || 10));
@@ -94,7 +94,7 @@
         var rF = refTenthsArr[i];
         if (!rF || rF <= 0) continue;
         var dist = circCentsTenthsBetweenFreqs(candTenths, rF);
-        if (dist >= 150 && dist <= 1350) return true;
+        if (dist >= 150 && dist <= 1400) return true;
       }
       return false;
     }
@@ -368,23 +368,77 @@
           if (effMode === 7) return [];
 
           // 4 physical guitar strings ordered low -> high: [Low Root, Inner 1, Inner 2, High String]
+          // Lift unison/close chord tones strictly by exact 2:1 octaves (NEVER linear +80 tenths Hz offsets, CLASS-23)!
           var vt = Array.isArray(vl.voiceTenths) && vl.voiceTenths.length > 0 ? vl.voiceTenths : [2205, 2940, 3675];
           var s0 = Math.max(320, Math.trunc(vl.bassTenths || tonicTenths));
-          var s1 = Math.max(s0 + 80, Math.trunc(vt[0] || Math.trunc((s0 * 3) / 2)));
-          var s2 = Math.max(s1 + 80, Math.trunc(vt[1] || (s0 * 2)));
-          var s3 = Math.max(s2 + 80, Math.trunc(vt[2] || Math.trunc((s1 * 2))));
-          var chordRef = [s0, s1, s2, s3];
+          var rawPool = [];
+          for (var vi = 0; vi < vt.length; vi++) {
+            var vCand = Math.trunc(vt[vi] || 0);
+            if (vCand > 0) rawPool.push(vCand);
+          }
+          var fifthFromBass = Math.trunc((s0 * 3) / 2);
+          if (!hasHarshSemitoneRub(fifthFromBass, [s0].concat(rawPool))) {
+            rawPool.push(fifthFromBass);
+          }
+          rawPool.push(s0 * 2);
+          var lifted = [];
+          for (var li = 0; li < rawPool.length; li++) {
+            var fc = rawPool[li];
+            while (fc <= s0) fc *= 2;
+            while (fc > 13200) fc = Math.trunc(fc / 2);
+            if (fc > s0) lifted.push(fc);
+          }
+          lifted.sort(function (a, b) { return a - b; });
+          var strCands = [s0];
+          for (var si = 0; si < lifted.length && strCands.length < 4; si++) {
+            var sc = lifted[si];
+            var topSoFar = strCands[strCands.length - 1];
+            while (sc <= topSoFar + Math.trunc(topSoFar / 14) && sc * 2 <= 13200) {
+              sc *= 2;
+            }
+            if (sc > topSoFar + Math.trunc(topSoFar / 14) && !hasHarshSemitoneRub(sc, strCands)) {
+              strCands.push(sc);
+              strCands.sort(function (a, b) { return a - b; });
+            }
+          }
+          var fillStep = 0;
+          while (strCands.length < 4 && fillStep < 8) {
+            var baseTone = strCands[fillStep % strCands.length];
+            var lastTop = strCands[strCands.length - 1];
+            var octCand = baseTone * 2;
+            while (octCand <= lastTop + Math.trunc(lastTop / 14) && octCand * 2 <= 14080) {
+              octCand *= 2;
+            }
+            if (octCand > lastTop && octCand <= 14080 && !hasHarshSemitoneRub(octCand, strCands)) {
+              strCands.push(octCand);
+            } else {
+              var safeOct = s0 * 2;
+              while (safeOct <= lastTop && safeOct * 2 <= 14080) safeOct *= 2;
+              strCands.push(safeOct);
+            }
+            fillStep++;
+          }
+          var s1 = strCands[1];
+          var s2 = strCands[2];
+          var s3 = strCands[3];
+          var allChordRef = [s0, s1, s2, s3].concat(vt);
 
-          // Mode 2 (Open Pedal-Drone Shimmer): anchor top 2 strings on home key 3:2 & 2:1 when CLASS-12 consonant!
+          // Mode 2 (Open Pedal-Drone Shimmer): anchor top 2 strings on home key 3:2 & 2:1 ONLY when consonant with ALL active chord voices!
           if (effMode === 2 || usePedalDrone) {
             var homeFifth = tonicTenths * 3; // 3:2 in upper guitar register
             var homeOct = tonicTenths * 4;   // 4:1 high E/B open string shimmer
-            while (homeFifth < s1 + 120) homeFifth *= 2;
-            while (homeFifth > s3 + 1200) homeFifth = Math.trunc(homeFifth / 2);
-            while (homeOct < homeFifth + 120) homeOct *= 2;
-            while (homeOct > 13200) homeOct = Math.trunc(homeOct / 2);
-            if (!hasHarshSemitoneRub(homeFifth, chordRef)) s2 = homeFifth;
-            if (!hasHarshSemitoneRub(homeOct, chordRef)) s3 = homeOct;
+            while (homeFifth <= s1 + Math.trunc(s1 / 14)) homeFifth *= 2;
+            while (homeFifth > s3 + 1200 && Math.trunc(homeFifth / 2) > s1) homeFifth = Math.trunc(homeFifth / 2);
+            if (!hasHarshSemitoneRub(homeFifth, allChordRef)) {
+              s2 = homeFifth;
+              allChordRef = [s0, s1, s2, s3].concat(vt);
+            }
+            while (homeOct <= s2 + Math.trunc(s2 / 14)) homeOct *= 2;
+            while (homeOct > 13200 && Math.trunc(homeOct / 2) > s2) homeOct = Math.trunc(homeOct / 2);
+            if (!hasHarshSemitoneRub(homeOct, [s0, s1, s2].concat(vt))) {
+              s3 = homeOct;
+              allChordRef = [s0, s1, s2, s3].concat(vt);
+            }
           }
 
           var strings4 = [s0, s1, s2, s3];
@@ -393,9 +447,9 @@
           var barIn8 = Math.max(0, Math.trunc(o.barIn8 || 0)) & 7;
           if ((barIn8 === 1 || barIn8 === 5) && effMode !== 4) {
             var add9Cand = Math.trunc((s0 * 9) / 4);
-            while (add9Cand < s2 + 100) add9Cand *= 2;
-            while (add9Cand > 13200) add9Cand = Math.trunc(add9Cand / 2);
-            if (!hasHarshSemitoneRub(add9Cand, chordRef)) {
+            while (add9Cand <= s2 + Math.trunc(s2 / 14)) add9Cand *= 2;
+            while (add9Cand > 13200 && Math.trunc(add9Cand / 2) > s2) add9Cand = Math.trunc(add9Cand / 2);
+            if (!hasHarshSemitoneRub(add9Cand, [s0, s1, s2].concat(vt))) {
               strings4 = [s0, s1, s2, add9Cand];
             }
           }
@@ -437,8 +491,10 @@
             var maxRingPulses = nextSameStrP - p;
             var holdPulses = isDampedMode ? Math.min(2, maxRingPulses) : maxRingPulses;
             var durMs = isDampedMode
-              ? (holdPulses * pulseMs + 24)
-              : (isRePicked ? Math.max(48, holdPulses * pulseMs - 8) : (holdPulses * pulseMs + effChordTail));
+              ? (holdPulses * pulseMs + (o.chordChangesNextBar && !isRePicked ? 0 : 24))
+              : (isRePicked
+                  ? Math.max(48, holdPulses * pulseMs - 8)
+                  : (o.chordChangesNextBar ? Math.max(48, holdPulses * pulseMs - 10) : (holdPulses * pulseMs + effChordTail)));
             var isDownbeat = (p === 0);
             var isGroupAccent = (effMode === 6) ? (p === 0 || p === 3 || p === 6) : ((p & 1) === 0);
             var velQ10 = isDownbeat ? 940 : (isGroupAccent ? 820 : 710);
@@ -521,10 +577,24 @@
             });
           }
 
-          // Chord reference pitches (in relative basis 1000) for CLASS-12 clash check
+          // Chord reference pitches (in relative basis 1000) for CLASS-12/23 clash check
+          // Note: palm === false notes resolve in HOME-KEY coordinates inside renderLeadTrackEvent,
+          // whereas palm === true chugs transpose in parallel by chStage.root!
+          var chRootNum = chStage.rootNum || 1;
+          var chRootDen = chStage.rootDen || 1;
+          function toHomeKeyRatio(relNum, relDen) {
+            return foldOctaveRatio(relNum * chRootNum, relDen * chRootDen);
+          }
           var thirdNum = chStage.minor ? 6 : 5;
           var thirdDen = chStage.minor ? 5 : 4;
           var refTriad = [1000, Math.trunc((1000 * thirdNum) / thirdDen), 1500];
+          if (Array.isArray(chStage.intervals) && chStage.intervals.length > 0) {
+            refTriad = [];
+            for (var rti = 0; rti < chStage.intervals.length; rti++) {
+              var ivF = foldOctaveRatio(chStage.intervals[rti][0], chStage.intervals[rti][1]);
+              refTriad.push(Math.trunc((1000 * ivF[0]) / ivF[1]));
+            }
+          }
 
           if (role === "flare_ap" && notes.length > 0) {
             // Beats 3-4 Guitar Flare on last 1..2 notes of Bar 2 & Bar 6 (leaves Beats 1-2 locked!)
@@ -537,9 +607,10 @@
                 // Sus2 (9:8) or Sus4 (4:3) hammer-on snap into chord 3rd or 5th!
                 var susCand = (barIn8 === 1) ? [9, 8] : [4, 3];
                 var susF = Math.trunc((1000 * susCand[0]) / susCand[1]);
+                var targetThird = hasHarshSemitoneRub(Math.trunc((1000 * thirdNum) / thirdDen), refTriad) ? [3, 2] : [thirdNum, thirdDen];
                 if (!hasHarshSemitoneRub(susF, refTriad)) {
-                  fn.graceFromRatio = susCand;
-                  fn.ratio = [thirdNum, thirdDen];
+                  fn.graceFromRatio = toHomeKeyRatio(susCand[0], susCand[1]);
+                  fn.ratio = toHomeKeyRatio(targetThird[0], targetThird[1]);
                   fn.palm = false;
                   fn.gate = 3;
                   fn.accent = true;
@@ -547,17 +618,20 @@
                 }
               } else if (effFlare === 2) {
                 // Polyphonic Oblique Pedal-Bend Double-Stop (lower voice bends 8:9 -> 1:1 while upper 3:2 fifth holds steady!)
-                fn.graceFromRatio = [8, 9];
-                fn.ratio = [1, 1];
+                var bend89Ok = !hasHarshSemitoneRub(Math.trunc((1000 * 8) / 9), refTriad);
+                fn.graceFromRatio = bend89Ok ? toHomeKeyRatio(8, 9) : null;
+                fn.ratio = toHomeKeyRatio(1, 1);
                 fn.octaveMul = 2;
                 fn.octMul = 2;
                 fn.palm = false;
-                fn.obliquePedalBend = true;
+                fn.obliquePedalBend = bend89Ok;
                 fn.accent = true;
                 fn.role = "bar6_doublestop_flare";
               } else {
                 // Artificial 3:1 / 4:1 Pinch-Harmonic Squeal on loud heavy flares; natural 3:2 12th-fret chime on clean bars!
-                fn.ratio = [3, 2];
+                var harmRel = hasHarshSemitoneRub(1500, refTriad) ? [1, 1] : [3, 2];
+                fn.ratio = toHomeKeyRatio(harmRel[0], harmRel[1]);
+                fn.graceFromRatio = null;
                 fn.octaveMul = 2;
                 fn.octMul = 2;
                 fn.palm = false;
@@ -569,14 +643,16 @@
               break;
             }
           } else if (role === "tie_b1" && notes.length > 0) {
-            // Bar 4 Mid-Phrase Tie-In: walk final 2 notes smoothly 3rd -> 5th toward Bar 5 root
+            // Bar 4 Mid-Phrase Tie-In: walk final note smoothly 2nd/5th toward Bar 5 root in active chord's harmonic frame
             var lastTie = notes[notes.length - 1];
-            lastTie.ratio = (nextStage.rootNum !== chStage.rootNum || nextStage.rootDen !== chStage.rootDen)
+            var relTie = (nextStage.rootNum !== chStage.rootNum || nextStage.rootDen !== chStage.rootDen)
               ? [9, 8]
               : [3, 2];
-            if (hasHarshSemitoneRub(Math.trunc((1000 * lastTie.ratio[0]) / lastTie.ratio[1]), refTriad)) {
-              lastTie.ratio = [3, 2];
+            if (hasHarshSemitoneRub(Math.trunc((1000 * relTie[0]) / relTie[1]), refTriad)) {
+              relTie = hasHarshSemitoneRub(1500, refTriad) ? [1, 1] : [3, 2];
             }
+            lastTie.ratio = lastTie.palm ? relTie : toHomeKeyRatio(relTie[0], relTie[1]);
+            lastTie.graceFromRatio = null;
             lastTie.octaveMul = 1;
             lastTie.octMul = 1;
             lastTie.accent = true;
@@ -611,14 +687,18 @@
               var stepIdx = Math.min(7, Math.trunc(((rp - startRiserP) * 8) / spanP));
               var rung = CLIMB_LADDER_8[stepIdx];
               var candF = Math.trunc((1000 * rung.ratio[0]) / rung.ratio[1]);
-              var useRatio = hasHarshSemitoneRub(candF, refTriad) ? [3, 2] : [rung.ratio[0], rung.ratio[1]];
+              var relRung = hasHarshSemitoneRub(candF, refTriad)
+                ? (hasHarshSemitoneRub(1500, refTriad) ? [1, 1] : [3, 2])
+                : [rung.ratio[0], rung.ratio[1]];
+              var isStepPalm = (stepIdx <= 4);
+              var useRatio = isStepPalm ? relRung : toHomeKeyRatio(relRung[0], relRung[1]);
               kept.push({
                 relPulse: rp,
                 durPulses: 1,
                 ratio: useRatio,
                 octaveMul: rung.octMul,
                 octMul: rung.octMul,
-                palm: stepIdx <= 4,
+                palm: isStepPalm,
                 gate: stepIdx >= 6 ? 2 : 0,
                 accent: stepIdx >= 4 || (rp & 1) === 0,
                 role: stepIdx >= 6 ? "octave_pop" : "fill",
@@ -934,7 +1014,7 @@
           return { pcmL: pcmL, pcmR: pcmR, peak: peak, sampleRate: SAMPLE_RATE };
         }
 
-        // Natural 12th/7th-Fret Nodal Bell Harmonic (8670 bps pure mid-bell nodal ring, 0 pick thump, Q20 long tail CLASS-02):
+        // Natural 12th/5th-Fret Octave Nodal Bell Harmonic (pure 1:1 + 2:1 nodal ring, 0 3:2 cross-relation rub, Q20 long tail CLASS-02):
         function synthBellHarmonicInt24(freqTenthsIn, durMsIn, gainBpsIn) {
           var fTenths = Math.max(550, Math.min(24000, Math.trunc(freqTenthsIn || 2940)));
           var durMs = Math.max(180, Math.min(2600, Math.trunc(durMsIn || 680)));
@@ -945,8 +1025,7 @@
           var peakScale = Math.trunc((INT24_MAX * gainBps) / 15200);
           var inc1 = Math.max(8, Math.trunc((fTenths * 16777216) / (SAMPLE_RATE * 10)));
           var inc2 = Math.min(6000000, inc1 * 2);
-          var inc3 = Math.min(6800000, Math.trunc((inc1 * 3) / 2));
-          var ph1 = 0, ph2 = 4096, ph3 = 8192;
+          var ph1 = 0, ph2 = 4096;
           var envMain20 = 1048576, envOvertone20 = 1048576;
           var tauMain = Math.max(4800, Math.trunc((totalSamples * 58) / 100));
           var tauOver = Math.max(2400, Math.trunc((totalSamples * 28) / 100));
@@ -956,13 +1035,11 @@
           for (var i = 0; i < totalSamples; i++) {
             ph1 = (ph1 + inc1) & 16777215;
             ph2 = (ph2 + inc2) & 16777215;
-            ph3 = (ph3 + inc3) & 16777215;
             var s1 = sin16384((ph1 >>> 10) & 16383);
             var s2 = sin16384((ph2 >>> 10) & 16383);
-            var s3 = sin16384((ph3 >>> 10) & 16383);
             var eMain10 = envMain20 >> 10;
             var eOver10 = envOvertone20 >> 10;
-            var bell = (((s1 * 690 + s3 * 190) >> 10) * eMain10 + ((s2 * 240) >> 10) * eOver10) >> 10;
+            var bell = (((s1 * 810) >> 10) * eMain10 + ((s2 * 260) >> 10) * eOver10) >> 10;
             var atk10 = i < 144 ? Math.trunc((i * 1024) / 144) : 1024;
             var end10 = (totalSamples - 1 - i) < 256 ? Math.trunc(((totalSamples - 1 - i) * 1024) / 256) : 1024;
             var win10 = (atk10 * end10) >> 10;
@@ -1020,15 +1097,17 @@
               var p14 = (phs[k] >>> 10) & 16383;
               var h1 = sin16384(p14);
               var h2 = sin16384((p14 * 2) & 16383);
-              var h3 = sin16384((p14 * 3) & 16383);
-              var tone = (h1 * 680 + h2 * 230 + h3 * 114) >> 10;
+              // Suppress 3x harmonic on non-root voices (3 * 5:4 = 15:8 Maj7 -> 112c semitone rub against root!)
+              // and apply gentle per-voice tube warmth BEFORE summing voices (0 multi-voice intermodulation difference tones!)
+              var rawTone = k === 0
+                ? ((h1 * 720 + h2 * 224 + sin16384((p14 * 3) & 16383) * 80) >> 10)
+                : ((h1 * 790 + h2 * 234) >> 10);
+              var tone = Math.trunc((rawTone * 1240) / (980 + Math.abs(rawTone)));
               if ((k & 1) === 0) { sumL += tone; sumR += (tone * 720) >> 10; }
               else { sumR += tone; sumL += (tone * 720) >> 10; }
             }
-            var avgL = Math.trunc(sumL / nV);
-            var avgR = Math.trunc(sumR / nV);
-            var satL = Math.trunc((avgL * 1380) / (960 + Math.abs(avgL)));
-            var satR = Math.trunc((avgR * 1380) / (960 + Math.abs(avgR)));
+            var satL = Math.trunc(sumL / nV);
+            var satR = Math.trunc(sumR / nV);
 
             var swell10 = 1024;
             if (i <= crestIdx) {
@@ -1149,11 +1228,39 @@
                 }
                 strEndMs[eNow.stringIdx] = startMs + eNow.durMs;
               }
-              if (m === 2) {
+                if (m === 2) {
                 var refAll = [clashChord.bassTenths].concat(clashChord.voiceTenths);
                 for (var ei = 0; ei < evs.length; ei++) {
                   if (hasHarshSemitoneRub(evs[ei].freqTenths, refAll)) {
                     return { ok: false, reason: "CLASS-12 pedal-drone rub leaked in let-ring arp mode 2" };
+                  }
+                }
+              }
+            }
+
+            // 3B. CLASS-23 Zero-Linear-Detune & Cross-Chord Trim Regression Lock (139 Hz IV5 duplicate/unison voice-led regression: 0 100.6/193.3 Hz phantom strings!)
+            var dupChords = [
+              { bassTenths: 926, voiceTenths: [926, 1390, 1853] },
+              { bassTenths: 926, voiceTenths: [1853, 1853, 2780] },
+              { bassTenths: 868, voiceTenths: [1737, 2085, 2606] } // iii minor (5:4 + 6:5 = 3:2) add9 guard!
+            ];
+            for (var dci = 0; dci < dupChords.length; dci++) {
+              var dcVl = dupChords[dci];
+              var dcRef = [dcVl.bassTenths].concat(dcVl.voiceTenths);
+              for (var dm = 1; dm <= 6; dm++) {
+                for (var db8 = 0; db8 <= 1; db8++) {
+                  var dEvs = buildLetRingArpEvents({
+                    vlPad: dcVl, durPulses: 7, pulseMs: 254, padTailMs: 120,
+                    tonicTenths: 1390, verseArpMode: dm, usePedalDrone: (dm === 2),
+                    barIn8: db8, chordChangesNextBar: true
+                  });
+                  for (var dei = 0; dei < dEvs.length; dei++) {
+                    if (hasHarshSemitoneRub(dEvs[dei].freqTenths, dcRef)) {
+                      return { ok: false, reason: "CLASS-23 linear-offset or add9/drone clash (" + dEvs[dei].freqTenths + ") at chord " + dci + " mode " + dm };
+                    }
+                    if (!dEvs[dei].damped && (dEvs[dei].relPulse * 254 + dEvs[dei].durMs) > 7 * 254) {
+                      return { ok: false, reason: "CLASS-23 let-ring cross-chord bleed at mode " + dm };
+                    }
                   }
                 }
               }

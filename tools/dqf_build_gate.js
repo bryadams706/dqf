@@ -1741,11 +1741,14 @@ function runGate3And4HeadlessFuzz() {
     midiIdx += hRel ? 2 : 1;
   }
 
-  // CLASS-12 Sweep: Verify 0 <89c micro-detune cross-relations, 0 <140c internal chord clusters & 0 quarter-tone roots across all genres
+  // CLASS-12 & CLASS-23 Sweep: Verify 0 16..138c symmetric semitone/micro-detune clashes across riff_notes AND voice-led let-ring arps, 0 <140c internal chord clusters & 0 quarter-tone roots across all genres
+  const ArrGate = DFull.bricks["dqf.guitar_arranger"].ops;
+  const ProgGate = DFull.bricks["dqf.chord_progression"].ops;
   for (let gi = 0; gi < G.GENRE_LIBRARY_9.length; gi++) {
     const gItem = G.GENRE_LIBRARY_9[gi];
     const gc29 = G.encodeCartridge29(gItem);
     const gp = S.compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreId: gItem.id, genreCode29: gc29, durationSec: 30 });
+    let prevGateVoices = null;
     for (let ge = 0; ge < gp.events.length; ge++) {
       const ev = gp.events[ge];
       if (ev.kind === "chord_pad" && ev.chordStage) {
@@ -1767,6 +1770,30 @@ function runGate3And4HeadlessFuzz() {
             }
           }
         }
+        // CLASS-23 Let-Ring Arpeggio Voice-Led Consonance & Cross-Chord Trim Audit at 139 Hz
+        const vlG = ProgGate.buildVoiceLedChordTenths(ev.chordStage, 139, prevGateVoices);
+        prevGateVoices = vlG.voiceTenths;
+        const arpG = ArrGate.buildLetRingArpEvents({
+          vlPad: vlG, durPulses: ev.durPulses, pulseMs: gp.pulseMs, padTailMs: 120,
+          tonicTenths: 1390, verseArpMode: gp.verseArpMode || 0, genreId: gp.genreId,
+          usePedalDrone: gItem.voicingMode === 6, timeSig: gp.timeSig, barIn8: ev.barIn8 || 0,
+          bpm: gp.bpm, chordChangesNextBar: Boolean(ev.chordChangesNextBar),
+          generatorSeedU32: gp.generatorSeedU32 || 0
+        });
+        const chordRefG = [vlG.bassTenths].concat(vlG.voiceTenths);
+        for (let ai = 0; ai < arpG.length; ai++) {
+          const ac = M.centsTenthsFromRatio(arpG[ai].freqTenths, 1390);
+          for (let cri = 0; cri < chordRefG.length; cri++) {
+            const rc = M.centsTenthsFromRatio(chordRefG[cri], 1390);
+            const da = Math.min(Math.abs(ac - rc), 12000 - Math.abs(ac - rc));
+            if (da >= 160 && da <= 1380) {
+              failGate(4, "CLASS-23 let-ring arp clash (" + da + " tenths, " + arpG[ai].freqTenths + " vs " + chordRefG[cri] + ") in " + gItem.id + " over " + ev.chordStage.label);
+            }
+          }
+          if (ev.chordChangesNextBar && !arpG[ai].damped && (arpG[ai].relPulse * gp.pulseMs + arpG[ai].durMs) > ev.durPulses * gp.pulseMs) {
+            failGate(4, "CLASS-23 let-ring arp cross-chord bleed in " + gItem.id);
+          }
+        }
       } else if (ev.kind === "riff_note" && ev.chordStage) {
         const ch = ev.chordStage;
         const ivs = ch.intervals || [[1, 1], [5, 4], [3, 2]];
@@ -1778,8 +1805,8 @@ function runGate3And4HeadlessFuzz() {
           const cf = M.foldOctaveRatio(ch.rootNum * ivs[vi][0], ch.rootDen * ivs[vi][1]);
           const cc = M.centsTenthsFromRatio(cf[0], cf[1]);
           const dl = Math.min(Math.abs(lc - cc), 12000 - Math.abs(lc - cc));
-          if (dl >= 160 && dl <= 890) {
-            failGate(4, "CLASS-12 simultaneous <89c micro-detune rub (" + dl + " tenths) in " + gItem.id + " over " + ch.label);
+          if (dl >= 160 && dl <= 1380) {
+            failGate(4, "CLASS-12/23 simultaneous 16..138c semitone/micro-detune rub (" + dl + " tenths) in " + gItem.id + " over " + ch.label);
           }
           if (hc >= 0) {
             const dh = Math.min(Math.abs(hc - cc), 12000 - Math.abs(hc - cc));
@@ -1823,8 +1850,8 @@ function runGate3And4HeadlessFuzz() {
           const cf = M.foldOctaveRatio(ch.rootNum * ivs[vi][0], ch.rootDen * ivs[vi][1]);
           const cc = M.centsTenthsFromRatio(cf[0], cf[1]);
           const dl = Math.min(Math.abs(lc - cc), 12000 - Math.abs(lc - cc));
-          if (dl >= 160 && dl <= 890) {
-            failGate(4, "CLASS-12 rub under GX1 preset " + gPre.id + " (" + dl + " tenths)");
+          if (dl >= 160 && dl <= 1380) {
+            failGate(4, "CLASS-12/23 rub under GX1 preset " + gPre.id + " (" + dl + " tenths)");
           }
         }
       }
