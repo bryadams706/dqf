@@ -153,7 +153,7 @@ class DQFUnifiedTransceiverV43:
 
     def mint_all_6_primes(self, target_bits: int = 256) -> Dict[str, object]:
         """Fire all 7 SISO cores in `MINT` mode and collect 6 certified 48b-compressed primes!"""
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         self._req_id += 1
         req_id = self._req_id
         for cq in self.cmd_queues.values():
@@ -162,7 +162,7 @@ class DQFUnifiedTransceiverV43:
         by_sector: Dict[int, Dict[str, object]] = {}
         lower_by_bank: Dict[int, Dict[str, object]] = {}
         replies = 0
-        wall_done_ms = 0.0
+        wall_done_ms = 0
 
         while replies < len(UNIFIED_7CORE_TOPOLOGY):
             msg = self.out_q.get()
@@ -178,19 +178,19 @@ class DQFUnifiedTransceiverV43:
                 if m_param not in lower_by_bank:
                     assert self.verify_wire_descriptor(res["descriptor"]) == res["prime"]
                     lower_by_bank[m_param] = res
-            if wall_done_ms == 0.0 and len(by_sector) == 4 and len(lower_by_bank) == 2:
-                wall_done_ms = (time.perf_counter() - t0) * 1000.0
+            if wall_done_ms == 0 and len(by_sector) == 4 and len(lower_by_bank) == 2:
+                wall_done_ms = ((time.perf_counter_ns() - t0) // 1_000_000)
 
-        if wall_done_ms == 0.0:
-            wall_done_ms = (time.perf_counter() - t0) * 1000.0
+        if wall_done_ms == 0:
+            wall_done_ms = ((time.perf_counter_ns() - t0) // 1_000_000)
         lower_factored = [lower_by_bank[0], lower_by_bank[1]]
         all_6 = [by_sector[1], by_sector[3], by_sector[5], by_sector[7]] + lower_factored
         sum_cpu = sum(x["worker_ms"] for x in all_6)
         return {
             "target_bits": target_bits,
             "wall_ms": wall_done_ms,
-            "effective_ms_per_prime": wall_done_ms / 6.0,
-            "parallel_speedup": sum_cpu / max(0.001, wall_done_ms),
+            "effective_ms_per_prime": wall_done_ms // 6,
+            "parallel_speedup": sum_cpu / max(1, wall_done_ms),
             "total_mr": sum(x["mr_calls"] for x in all_6),
             "by_sector": by_sector,
             "lower_factored": lower_factored,
@@ -204,9 +204,9 @@ class DQFUnifiedTransceiverV43:
 
     def factor_composite(self, n_comp: int) -> Dict[str, object]:
         """Fire all 7 SISO cores in `FACTOR` mode with First-Lock Hardware Breaker Drain!"""
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         if (n_comp & 1) == 0:
-            return {"n": n_comp, "bits": n_comp.bit_length(), "factors": (2, n_comp >> 1), "winning_core": "Master_Parity", "method": "Even", "pid": os.getpid(), "wall_ms": 0.01, "factor_tracks_2d": {}}
+            return {"n": n_comp, "bits": n_comp.bit_length(), "factors": (2, n_comp >> 1), "winning_core": "Master_Parity", "method": "Even", "pid": os.getpid(), "wall_ms": 0, "factor_tracks_2d": {}}
 
         g0 = math.gcd(n_comp, self.primorial_gate)
         if 1 < g0 < n_comp:
@@ -214,7 +214,7 @@ class DQFUnifiedTransceiverV43:
             return {
                 "n": n_comp, "bits": n_comp.bit_length(), "factors": (f1, f2),
                 "winning_core": "Master_PrimorialGate", "method": "Primorial_262K_GCD",
-                "pid": os.getpid(), "wall_ms": (time.perf_counter() - t0) * 1000.0,
+                "pid": os.getpid(), "wall_ms": ((time.perf_counter_ns() - t0) // 1_000_000),
                 "factor_tracks_2d": self._resolve_tracks(f1, f2),
             }
 
@@ -225,7 +225,7 @@ class DQFUnifiedTransceiverV43:
             cq.put(("FACTOR", req_id, n_comp))
 
         winner: Optional[Dict[str, object]] = None
-        wall_hit_ms = 0.0
+        wall_hit_ms = 0
         replies = 0
         while replies < len(UNIFIED_7CORE_TOPOLOGY):
             msg = self.out_q.get()
@@ -238,7 +238,7 @@ class DQFUnifiedTransceiverV43:
                 if 1 < g < n_comp and (n_comp % g) == 0:
                     self.stop_ev.set()
                     winner = res
-                    wall_hit_ms = (time.perf_counter() - t0) * 1000.0
+                    wall_hit_ms = ((time.perf_counter_ns() - t0) // 1_000_000)
 
         if winner is None:
             raise RuntimeError(f"All 7 SISO Factoring Cores exhausted bounds on N={n_comp}")
@@ -257,7 +257,7 @@ class DQFUnifiedTransceiverV43:
         for cq in self.cmd_queues.values():
             cq.put(("STOP",))
         for _, p in self.procs:
-            p.join(timeout=2.0)
+            p.join(timeout=2)
 
     def __enter__(self) -> "DQFUnifiedTransceiverV43":
         return self
@@ -333,9 +333,9 @@ def _build_v43_factor_suite() -> List[Tuple[str, int, Tuple[int, int]]]:
 
 if __name__ == "__main__":
     mp.freeze_support()
-    t_boot = time.perf_counter()
+    t_boot = time.perf_counter_ns()
     with DQFUnifiedTransceiverV43() as trx:
-        boot_ms = (time.perf_counter() - t_boot) * 1000.0
+        boot_ms = ((time.perf_counter_ns() - t_boot) // 1_000_000)
         print("=" * 122)
         print(
             f" DQF-V7 v4.3 :: UNIFIED 7-CORE SISO TRANSCEIVER (PRIME MINTING + STAGE-2 BSGS MONT-ECM FACTORING) "
@@ -358,7 +358,7 @@ if __name__ == "__main__":
         print("-" * 122)
         print(" [MODE B] PARALLEL 7-CORE COMPOSITE FACTORING + STAGE-2 BSGS (D=210) MONTGOMERY ECM (88b..512b):")
         suite = _build_v43_factor_suite()
-        tot_f_ms = 0.0
+        tot_f_ms = 0
         for label, n_val, expected in suite:
             f_res = trx.factor_composite(n_val)
             assert f_res["factors"] == expected, f"Mismatch on {label}: {f_res['factors']} != {expected}"

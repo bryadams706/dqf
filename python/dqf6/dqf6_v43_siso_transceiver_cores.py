@@ -233,7 +233,7 @@ class SectorMintUnit:
         return min(28, tot) if bits < 400 else (min(210, tot) if bits < 768 else tot)
 
     def solve(self, target_bits: int, force_orth_phase: Optional[int] = None) -> Dict[str, object]:
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         half_b = target_bits >> 1
         odd_t = (target_bits & 1) == 1
         x_base = beam_base_x(half_b, odd_t)
@@ -311,7 +311,7 @@ class SectorMintUnit:
                                 "quat_4d": (xh, self.yq, self.zq, self.wq),
                                 "wire_bits": len(blob) * 8, "descriptor": blob,
                                 "mr_calls": mr_calls, "gcd_cuts": gcd_cuts,
-                                "worker_ms": (time.perf_counter() - t0) * 1000.0, "pid": os.getpid(),
+                                "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000), "pid": os.getpid(),
                             }
 
             if self.sector_id in (1, 7):
@@ -365,7 +365,7 @@ class SectorMintUnit:
                                 "bits": cand.bit_length(), "prime": cand, "quat_4d": (xo, 0, zc, 0),
                                 "wire_bits": len(blob) * 8, "descriptor": blob,
                                 "mr_calls": mr_calls, "gcd_cuts": gcd_cuts,
-                                "worker_ms": (time.perf_counter() - t0) * 1000.0, "pid": os.getpid(),
+                                "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000), "pid": os.getpid(),
                             }
 
 
@@ -419,7 +419,7 @@ class KeystoneMintUnit:
         return x, stride
 
     def solve(self, target_bits: int) -> Dict[str, object]:
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         x_base = beam_base_x(target_bits >> 1, (target_bits & 1) == 1)
         ps = [self._spin_pin(x_base, qk, rq2) for _, qk, _, rq2 in self.keystones]
         x_pins = [item[0] for item in ps]
@@ -496,7 +496,7 @@ class KeystoneMintUnit:
                                 "factored_out": [q_low], "track_2d": tr_q,
                                 "wire_bits": len(blob) * 8, "descriptor": blob,
                                 "mr_calls": mr_calls, "gcd_cuts": gcd_cuts,
-                                "worker_ms": (time.perf_counter() - t0) * 1000.0, "pid": os.getpid(),
+                                "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000), "pid": os.getpid(),
                             }
             rev_num += 1
 
@@ -525,7 +525,7 @@ class CoinSorterFermatFactorUnit:
             self.qr_plates.append((m, tuple(by_kn)))
 
     def solve(self, n_comp: int, stop_ev) -> Optional[Dict[str, object]]:
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         w, ones = self.w, self.ones
         states = []
         for k in HARMONIC_MULTIPLIERS:
@@ -536,7 +536,7 @@ class CoinSorterFermatFactorUnit:
             if a0 * a0 == kn:
                 g = math.gcd(a0, n_comp)
                 if 1 < g < n_comp:
-                    return {"factor": g, "method": f"CoinFermat(k={k},exact)", "steps": 1, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                    return {"factor": g, "method": f"CoinFermat(k={k},exact)", "steps": 1, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
             states.append([k, kn, a0, tuple((m, tbl[kn % m]) for m, tbl in self.qr_plates)])
 
         steps = 0
@@ -561,7 +561,7 @@ class CoinSorterFermatFactorUnit:
                             if 1 < g < n_comp:
                                 return {
                                     "factor": g, "method": f"CoinSorter_Fermat(k={k},off={r_idx*w+off})",
-                                    "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0,
+                                    "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000),
                                 }
                 states[s_idx][2] = a_cur + w
         return None
@@ -589,7 +589,7 @@ class TrackZ2SqrtPellFactorUnit:
     def solve(self, n_comp: int, stop_ev) -> Optional[Dict[str, object]]:
         if (n_comp & 7) not in (1, 7):
             return None
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         w = self.w
         b_max = math.isqrt((n_comp - 1) >> 1)
         p_masks = tuple((m, tbl[n_comp % m]) for m, tbl in self.b_plates)
@@ -616,7 +616,7 @@ class TrackZ2SqrtPellFactorUnit:
                         if g0 > 1:
                             gn = math.gcd(g0, n_comp)
                             if 1 < gn < n_comp:
-                                return {"factor": gn, "method": "TrackZ2_NonPrimitiveRay", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                                return {"factor": gn, "method": "TrackZ2_NonPrimitiveRay", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                             continue
                         pt = (a_try, b_try)
                         if pt not in tracks:
@@ -626,7 +626,7 @@ class TrackZ2SqrtPellFactorUnit:
                                 for cd in (abs(a1 * b2_t - a2_t * b1), a1 * b2_t + a2_t * b1):
                                     g = math.gcd(cd, n_comp)
                                     if 1 < g < n_comp:
-                                        return {"factor": g, "method": "TrackZ2_CrossDet+SqrtPell", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                                        return {"factor": g, "method": "TrackZ2_CrossDet+SqrtPell", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
             b_cur += w
             b_top = max(1, b_top - w)
         return None
@@ -657,14 +657,14 @@ class Hilbert90QuadRotorFactorUnit:
         return (r0, r1)
 
     def solve(self, n_comp: int, stop_ev) -> Optional[Dict[str, object]]:
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         d = self.d_rad
         rotors: List[Tuple[int, int]] = []
         for a, b in self.gears:
             ng = (a * a - d * b * b) % n_comp
             g = math.gcd(ng, n_comp)
             if 1 < g < n_comp:
-                return {"factor": g, "method": f"{self.label}_GearNorm", "steps": 1, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                return {"factor": g, "method": f"{self.label}_GearNorm", "steps": 1, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
             if g < n_comp:
                 inv_ng = pow(ng, -1, n_comp)
                 rotors.append((((a * a + d * b * b) * inv_ng) % n_comp, (2 * a * b * inv_ng) % n_comp))
@@ -688,17 +688,17 @@ class Hilbert90QuadRotorFactorUnit:
             if (idx & 63) == 0:
                 g = math.gcd(acc, n_comp)
                 if 1 < g < n_comp:
-                    return {"factor": g, "method": f"{self.label}_Stage1(q<={q})", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                    return {"factor": g, "method": f"{self.label}_Stage1(q<={q})", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                 if g == n_comp:
                     for uc in rotors:
                         g2 = math.gcd(uc[1], n_comp)
                         if 1 < g2 < n_comp:
-                            return {"factor": g2, "method": f"{self.label}_Stage1", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                            return {"factor": g2, "method": f"{self.label}_Stage1", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                     acc = 1
 
         g = math.gcd(acc, n_comp)
         if 1 < g < n_comp:
-            return {"factor": g, "method": f"{self.label}_Stage1_End", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+            return {"factor": g, "method": f"{self.label}_Stage1_End", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
 
         if not self.p_stage2 or stop_ev.is_set():
             return None
@@ -729,16 +729,16 @@ class Hilbert90QuadRotorFactorUnit:
             if (idx2 & 255) == 0:
                 g2 = math.gcd(acc2, n_comp)
                 if 1 < g2 < n_comp:
-                    return {"factor": g2, "method": f"{self.label}_Stage2(p<={p_cur})", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                    return {"factor": g2, "method": f"{self.label}_Stage2(p<={p_cur})", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                 if g2 == n_comp:
                     g3 = math.gcd(cur_u[1], n_comp)
                     if 1 < g3 < n_comp:
-                        return {"factor": g3, "method": f"{self.label}_Stage2", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                        return {"factor": g3, "method": f"{self.label}_Stage2", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                     acc2 = 1
 
         g2 = math.gcd(acc2, n_comp)
         if 1 < g2 < n_comp:
-            return {"factor": g2, "method": f"{self.label}_Stage2_End", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+            return {"factor": g2, "method": f"{self.label}_Stage2_End", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
         return None
 
 
@@ -833,21 +833,21 @@ class Stage2BSGSMontgomeryECMUnit:
                     k += ms
                     if g > 1:
                         if g < n_comp:
-                            return {"factor": g, "method": f"Toroid_BrentRho(c={c_off})", "steps": iters, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                            return {"factor": g, "method": f"Toroid_BrentRho(c={c_off})", "steps": iters, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                         yb = ys
                         for _ in range(ms):
                             yb = (yb * yb + c_off) % n_comp
                             gb = math.gcd(abs(x - yb), n_comp)
                             if gb > 1:
                                 if gb < n_comp:
-                                    return {"factor": gb, "method": f"Toroid_BrentRho_BT(c={c_off})", "steps": iters, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                                    return {"factor": gb, "method": f"Toroid_BrentRho_BT(c={c_off})", "steps": iters, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                                 break
                         break
                 r <<= 1
         return None
 
     def solve(self, n_comp: int, stop_ev) -> Optional[Dict[str, object]]:
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         nbits = n_comp.bit_length()
 
         # Core 4 runs a high-speed Toroidal Brent-Rho burst (`<= 8192` steps for >=96b, `<= 131072` for <96b)
@@ -880,7 +880,7 @@ class Stage2BSGSMontgomeryECMUnit:
                 den = (16 * u3 * v) % n_comp
                 g = math.gcd(den, n_comp)
                 if 1 < g < n_comp:
-                    return {"factor": g, "method": f"MontECM_B{self.bank_id}_Init(s={sigma})", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                    return {"factor": g, "method": f"MontECM_B{self.bank_id}_Init(s={sigma})", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                 if g == n_comp:
                     continue
                 a24 = ((vmu * vmu * vmu * (3 * u + v)) * pow(den, -1, n_comp)) % n_comp
@@ -903,7 +903,7 @@ class Stage2BSGSMontgomeryECMUnit:
                                 "factor": gz,
                                 "method": f"MontECM_B{self.bank_id}_Stage1(s={sigma},B1={b1})",
                                 "steps": steps,
-                                "worker_ms": (time.perf_counter() - t0) * 1000.0,
+                                "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000),
                             }
                         if gz == n_comp:
                             dead_curve = True
@@ -916,7 +916,7 @@ class Stage2BSGSMontgomeryECMUnit:
                         "factor": gz,
                         "method": f"MontECM_B{self.bank_id}_Stage1(s={sigma},B1={b1})",
                         "steps": steps,
-                        "worker_ms": (time.perf_counter() - t0) * 1000.0,
+                        "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000),
                     }
                 if pz == 0 or gz == n_comp:
                     continue
@@ -956,7 +956,7 @@ class Stage2BSGSMontgomeryECMUnit:
                                 "factor": g2,
                                 "method": f"MontECM_B{self.bank_id}_Stage2_BSGS(s={sigma},p<={m_val*210})",
                                 "steps": steps,
-                                "worker_ms": (time.perf_counter() - t0) * 1000.0,
+                                "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000),
                             }
                         if g2 == n_comp:
                             break
@@ -969,7 +969,7 @@ class Stage2BSGSMontgomeryECMUnit:
                         "factor": g2,
                         "method": f"MontECM_B{self.bank_id}_Stage2_BSGS(s={sigma},B2={b2})",
                         "steps": steps,
-                        "worker_ms": (time.perf_counter() - t0) * 1000.0,
+                        "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000),
                     }
         return None
 
@@ -991,7 +991,7 @@ def unified_siso_worker_loop(
     Generates the odd prime table ONCE up to `1,400,000` (`~18 ms`!) and initializes BOTH
     its assigned Prime-Minting SISO Unit and its assigned Composite-Factoring SISO Unit!
     """
-    tb = time.perf_counter()
+    tb = time.perf_counter_ns()
     all_odd_master = fast_odd_primes_upto(1400000)
     odd_524k = [p for p in all_odd_master if p <= 524288]
 
@@ -1017,7 +1017,7 @@ def unified_siso_worker_loop(
     else:
         raise ValueError(f"Unknown factor role: {f_type}")
 
-    boot_ms = (time.perf_counter() - tb) * 1000.0
+    boot_ms = ((time.perf_counter_ns() - tb) // 1_000_000)
     out_q.put(("READY", slot_idx, core_name, os.getpid(), boot_ms))
 
     while True:

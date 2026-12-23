@@ -146,7 +146,7 @@ class MulticoreSISODQFEngineV41:
         (Whichever of `Core1_Axial` or `Core2_Orth1` locks `Sector 1` first wins; the late
         duplicate routes to Non-Compressive `Drain` `Q = 0` automatically on the next cycle!)
         """
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         self._req_counter += 1
         req_id = self._req_counter
 
@@ -172,7 +172,7 @@ class MulticoreSISODQFEngineV41:
                 assert self.verify_wire_descriptor(res["descriptor"]) == res["prime"]
                 lower_by_bank[r_param] = res
 
-        wall_ms = (time.perf_counter() - t0) * 1000.0
+        wall_ms = ((time.perf_counter_ns() - t0) // 1_000_000)
         lower_factored = [lower_by_bank[0], lower_by_bank[1]]
         all_6 = [by_sector[1], by_sector[3], by_sector[5], by_sector[7]] + lower_factored
         sum_cpu_ms = sum(x["worker_ms"] for x in all_6)
@@ -183,8 +183,8 @@ class MulticoreSISODQFEngineV41:
             "target_bits": target_bits,
             "wall_ms": wall_ms,
             "sum_core_cpu_ms": sum_cpu_ms,
-            "parallel_speedup": sum_cpu_ms / max(0.001, wall_ms),
-            "effective_ms_per_prime": wall_ms / 6.0,
+            "parallel_speedup": sum_cpu_ms / max(1, wall_ms),
+            "effective_ms_per_prime": wall_ms // 6,
             "total_mr": tot_mr,
             "total_gcd": tot_gcd,
             "by_sector": by_sector,
@@ -195,7 +195,7 @@ class MulticoreSISODQFEngineV41:
         for cq, _ in self.cmd_queues.values():
             cq.put(("STOP",))
         for _, p in self.procs:
-            p.join(timeout=2.0)
+            p.join(timeout=2)
 
     def __enter__(self) -> "MulticoreSISODQFEngineV41":
         return self
@@ -206,9 +206,9 @@ class MulticoreSISODQFEngineV41:
 
 if __name__ == "__main__":
     mp.freeze_support()
-    t_boot = time.perf_counter()
+    t_boot = time.perf_counter_ns()
     with MulticoreSISODQFEngineV41() as eng:
-        boot_wall_ms = (time.perf_counter() - t_boot) * 1000.0
+        boot_wall_ms = ((time.perf_counter_ns() - t_boot) // 1_000_000)
         print("=" * 118)
         print(
             f" DQF-V7 v4.1 :: 7-CORE DEDICATED-FUNCTION SISO MULTICORE ARRAY "

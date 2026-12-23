@@ -855,7 +855,7 @@ const CORE_ORDER_NO_ZINT = [
   "siso_bus.js", "host_bridge.js", "audio_sfx.js", "ui_lens.js",
   "z2_alu.js", "prng_weyl.js", "nafrho.js", "l02_tape.js",
   "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js",
-  "kinematic_lexicon.js", "bare_prose.js", "domain_skin.js",
+  "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js", "domain_skin.js",
   "csv_cartridge.js", "problem_solver.js", "agent_link.js",
   "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_lattice.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
 ];
@@ -864,7 +864,7 @@ const CORE_ORDER_FULL = [
   "siso_bus.js", "host_bridge.js", "audio_sfx.js", "ui_lens.js",
   "z2_alu.js", "prng_weyl.js", "zint_wasm.js", "nafrho.js",
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
-  "lz62_bundle.js", "kinematic_lexicon.js", "bare_prose.js",
+  "lz62_bundle.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js",
   "domain_skin.js", "wire_ecc.js", "csv_cartridge.js",
   "problem_solver.js", "agent_link.js", "music_arrangement.js",
   "music_generators.js", "music_interest.js", "music_band_field.js", "music_lattice.js", "music_writers_room.js", "music_style_harvester.js",
@@ -1072,6 +1072,16 @@ function runGate3And4HeadlessFuzz() {
   checkStepperRoundTrip("dqf.prng_weyl", 3141592653, function (rev, inp) { return rev === inp; });
   checkStepperRoundTrip("dqf.part_generators", 2654435769, function (rev, inp) { return rev === inp; });
   checkStepperRoundTrip("dqf.ui_q64_trig", 193, function (rev, inp) { return rev === inp; });
+  checkStepperRoundTrip(
+    "dqf.variation_gravity",
+    { seedU32: 2654435769, step: 0 },
+    function (rev, inp) { return rev && rev.seedU32 === inp.seedU32 && rev.step === inp.step; }
+  );
+  checkStepperRoundTrip(
+    "dqf.kinematic_twin",
+    { rung: 3, clampedTicks: 0, targetIdx: 0, axisCode: 1 },
+    function (rev, inp) { return JSON.stringify(rev) === JSON.stringify(inp); }
+  );
   checkStepperRoundTrip(
     "dqf.s20_damper",
     { dc: [17, -12], amp: 25 },

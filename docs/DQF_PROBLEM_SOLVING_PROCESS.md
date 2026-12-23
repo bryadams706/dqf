@@ -20,10 +20,10 @@ Every problem is decomposed by `@dqf/kinematic-lexicon` (`7,801` stems) and expo
 
 | Pin | Kinematic Primitives | Thread Role | Physical / System Meaning |
 | :--- | :--- | :--- | :--- |
-| **1. Forward Drive** | `>` `^` `=` | `3:2` Active Forward Thread | Throughput demand, actuator thrust, deadline, or target objective |
+| **1. Forward Drive** | `>` `^` `=` `+` `% (0..2)` | `3:2` Active Forward Thread | Throughput demand, actuator torque, forward lever, deadline, or target objective |
 | **2. Frontal Barrier** | `\|` `#` `?` | `0 deg` Wall / Threshold | Capacity ceiling, lead-time wall, tolerance limit, or policy gate |
-| **3. Rigid Coupling** | `!` `~` `-` | Parasitic Lock / Sizzle | All-or-nothing bundling, shared-lock contention, or friction tax |
-| **4. Return Ground** | `_` `$` `/` `@` | `4:3` Passive Return Thread | Ambient substrate, natural exhaust sink, oblique wedge, or cyclic buffer |
+| **3. Rigid Coupling** | `!` `~` `- (0..1)` | Parasitic Lock / Sizzle | All-or-nothing bundling, shared-lock contention, or friction tax |
+| **4. Return Ground** | `_` `$` `/ (non-speech)` `% (3..5)` `- (2)` | `4:3` Passive Return Thread | Non-negated ambient substrate, natural exhaust sink, oblique bypass/slip relief, or clean decouple |
 
 The 4-pin state packs bijectively into a positive-cone $\mathbb{Z}[\sqrt{2}]$ coordinate $(a, b)$ (`DQF.solver.encode` $\leftrightarrow$ `DQF.solver.decode`) and chains directly into `@dqf/wire-ecc` (`0xR5...` 48-bit self-healing `FermatECC16` frames).
 
@@ -36,10 +36,11 @@ Instead of asking *"How do we push harder through the barrier?"* (`3:2` forward 
 - **Tetris Subtraction (`DropGate`):** Identify which rigid coupling (`Pin 3`) is artificially tying immediate continuity to permanent lock-in or forcing inflow and exhaust through one pipe, and **subtract** that coupling onto `_ / $` ground before adding any new mechanism.
 
 ### Step 2 — Preload, `180 deg` Clash & `Tick-3` (`135 deg`) Breaker Audit
-Compute exact basis-point preload `Z2.ratioBps(load, capacity)` before and after `DropGate` coupling subtraction:
-- **`<= 2500 bps` (Laminar Band):** Unclamped clearance; direct execution is safe.
-- **`2501..4142 bps` (Squeeze-Film Preload Band):** Loaded below the $(-1, 1)$ silver ceiling; guard against `> 2` consecutive odd-parity streak ticks.
-- **`> 4142 bps` (Clamped Over-Preload) or `clash180 == 1`:** Normal-incidence stall (`Tick-3` `135 deg` watchdog trip). Forward `0 deg` force must be halted immediately.
+Compute exact basis-point preload `Z2.ratioBps(load, capacity)` and `cmpZ2` band comparisons before and after `DropGate` coupling subtraction:
+- **`< 2500 bps` (`< (1,0)/4` Laminar Drain Band):** Unclamped clearance; direct execution is safe (`\-$->#0`).
+- **`2500..3430 bps` (`< (6,-4)` Octave Latch Band):** Moderate forward traction (`+*2(6,4)=>@(16,9).`).
+- **`3431..4141 bps` (`< (-1,1)` Squeeze-Film Cushion Band):** Approaching the `4142 bps` silver ceiling; guard against `> 2` consecutive odd-parity streak ticks (`@,(4,3)!>$.(0,0)`).
+- **`>= 4142 bps` (`>= (-1,1)` Clamped Over-Preload) or `clash180 == 1`:** Normal-incidence stall (`Tick-3` `135 deg` watchdog trip, `!>/(*1)=>!*4(12,8)->$0`). Forward `0 deg` force must be halted immediately.
 
 ### Step 3 — `90 deg` Orthogonal Extraction & `1716 bps` `(3, -2)%` Pilot
 1. **`90 deg` Axis Split (`+`):** Separate active forward drive (`0 deg`) from evacuation, validation, or recovery (`90 deg`) onto independent non-interfering rails so `clash180 -> 0`.
@@ -49,7 +50,7 @@ Compute exact basis-point preload `Z2.ratioBps(load, capacity)` before and after
 
 | Gate | Name | Selection Condition | Structural Action |
 | :--- | :--- | :--- | :--- |
-| **`T0`** | **Return-Thread Subtraction (`#@(0,0)`)** | `ground >= barrier` and `coupling >= drive` | Remove the parasitic tie-in and drain load directly into existing `_ / $` ground with zero added parts. |
-| **`T1`** | **`90 deg` Orthogonal Split + `1716 bps` Pilot** | `clash180 == 1` or (`preload > 4142` and `drive >= barrier`) | Split conflicting flows onto orthogonal axes (`+`) and stage a `1716 bps` `(3,-2)%` pilot wedge (`/ %`). |
-| **`T2`** | **Buffered Bulkhead & `Tick-3` Shear Guard** | `barrier > drive + ground` | Ring-fence a bounded bridge buffer (`@` / `\|`) and enforce a `Tick-3` (`135 deg`) trip ceiling while a parallel rail matures. |
-| **`T3`** | **Clean Parallel Cutover** | `preload >= 7071 bps` and `ground <= 4` | Existing carrier is saturated; stand up a clean parallel substrate (`_`) and cut over atomically (`!`). |
+| **`T0`** | **Return-Thread Subtraction (`#@(0,0)`)** | `!clash180`, `after < (-1,1)` (`4142 bps`), `ground >= barrier` and `coupling >= drive` | Remove the parasitic tie-in and drain load directly into existing non-negated `_ / $` ground with zero added parts. |
+| **`T1`** | **`90 deg` Orthogonal Split + `1716 bps` Pilot** | `clash180 == 1` or (`preload >= (-1,1)` and `drive >= barrier`) | Split conflicting flows onto orthogonal axes (`+`) and stage a `1716 bps` `(3,-2)%` pilot wedge (`/ %`). |
+| **`T2`** | **Buffered Bulkhead & `Tick-3` Shear Guard** | `!clash180` and (`barrier > drive + ground` or `after >= (6,-4)` `[3431 bps]`) | Ring-fence a bounded bridge buffer (`@` / `\|`) and enforce a `Tick-3` (`135 deg`) trip ceiling while a parallel rail matures. |
+| **`T3`** | **Clean Parallel Cutover** | `preload >= (0,1)/2` (`cmpZ2(2*load, 0, 0, cap) >= 0`, `~7071 bps`) and `ground <= 4` | Existing carrier is saturated; stand up a clean parallel substrate (`_`) and cut over atomically (`!`). |

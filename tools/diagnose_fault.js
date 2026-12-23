@@ -39,7 +39,9 @@ const KERNEL_LOAD_ORDER = [
   "pll_stencil.js",
   "lz62_bundle.js",
   "kinematic_lexicon.js",
+  "variation_gravity.js",
   "bare_prose.js",
+  "kinematic_twin.js",
   "domain_skin.js",
   "wire_ecc.js",
   "csv_cartridge.js",
@@ -410,7 +412,18 @@ function inspectKernelTopologyHeadless() {
     const code = fs.readFileSync(fp, "utf8");
     vm.runInContext(code, sb, { filename: KERNEL_LOAD_ORDER[i] });
   }
-  return sb.DQF.ui.inspectWiringTopology("", true);
+  const topo = sb.DQF.ui.inspectWiringTopology("", true);
+  if (typeof sb.DQF.buildMinimalWorkerSource === "function" && typeof sb.DQF.catalog === "function") {
+    const cat = sb.DQF.catalog();
+    for (let b = 0; b < cat.bricks.length; b++) {
+      const bid = cat.bricks[b].id;
+      const wSrc = sb.DQF.buildMinimalWorkerSource([bid]);
+      if (wSrc.indexOf(bid) < 0 && topo.rootCauses.indexOf(bid) < 0) {
+        topo.rootCauses.push(bid + " [CLASS-19 missing defineBrick optInstallerFn]");
+      }
+    }
+  }
+  return topo;
 }
 
 function inspectCompiledAppWiring(filterTok) {

@@ -249,7 +249,7 @@ class SingleSectorSISOCore:
 
     def solve(self, target_bits: int, force_orth_phase: Optional[int] = None) -> Dict[str, object]:
         """Execute ONE dedicated sector solve (with Tick-3 `*3` Rhombic Orthogonal Pivot!)."""
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         half_b = target_bits >> 1
         odd_t = (target_bits & 1) == 1
         x_base = beam_base_x(half_b, odd_t)
@@ -337,7 +337,7 @@ class SingleSectorSISOCore:
                                 "quat_4d": (xh, self.yq, self.zq, self.wq),
                                 "wire_bits": len(blob) * 8, "descriptor": blob,
                                 "mr_calls": mr_calls, "gcd_cuts": gcd_cuts,
-                                "worker_ms": (time.perf_counter() - t0) * 1000.0,
+                                "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000),
                                 "pid": os.getpid(),
                             }
 
@@ -397,7 +397,7 @@ class SingleSectorSISOCore:
                                 "quat_4d": (xo, 0, zc, 0),
                                 "wire_bits": len(blob) * 8, "descriptor": blob,
                                 "mr_calls": mr_calls, "gcd_cuts": gcd_cuts,
-                                "worker_ms": (time.perf_counter() - t0) * 1000.0,
+                                "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000),
                                 "pid": os.getpid(),
                             }
 
@@ -487,7 +487,7 @@ class KeystoneBankSISOCore:
         return x, stride
 
     def solve(self, target_bits: int) -> Dict[str, object]:
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         x_base = beam_base_x(target_bits >> 1, (target_bits & 1) == 1)
         ps = [self._spin_pin(x_base, qk, rq2) for _, qk, _, rq2 in self.keystones]
         x_pins = [item[0] for item in ps]
@@ -583,7 +583,7 @@ class KeystoneBankSISOCore:
                                 "descriptor": blob,
                                 "mr_calls": mr_calls,
                                 "gcd_cuts": gcd_cuts,
-                                "worker_ms": (time.perf_counter() - t0) * 1000.0,
+                                "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000),
                                 "pid": os.getpid(),
                             }
             rev_num += 1
@@ -599,12 +599,12 @@ def siso_worker_loop(
     Top-level Windows-`spawn`-safe SISO Worker Entrypoint:
     Builds ONLY its single assigned core at boot, signals `READY`, and serves requests!
     """
-    t_b = time.perf_counter()
+    t_b = time.perf_counter_ns()
     if role_type == "SECTOR":
         core_obj = SingleSectorSISOCore(sector_id=role_param)
     else:
         core_obj = KeystoneBankSISOCore(bank_id=role_param)
-    boot_ms = (time.perf_counter() - t_b) * 1000.0
+    boot_ms = ((time.perf_counter_ns() - t_b) // 1_000_000)
     out_q.put(("READY", role_type, role_param, os.getpid(), boot_ms))
 
     while True:

@@ -44,7 +44,9 @@ SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
     "pll_stencil.js": ("s20_damper", "bare_prose", "agent_turn"),
     "lz62_bundle.js": ("lz62", "kinematic_lexicon", "wire_ecc"),
     "kinematic_lexicon.js": ("kinematic_lexicon", "bare_prose", "wire_ecc", "agent_0xdb"),
-    "bare_prose.js": ("bare_prose", "wire_ecc", "agent_0xdb"),
+    "variation_gravity.js": ("variation_gravity", "bare_prose", "kinematic_twin", "wire_ecc"),
+    "bare_prose.js": ("bare_prose", "kinematic_twin", "wire_ecc", "agent_0xdb"),
+    "kinematic_twin.js": ("kinematic_twin",),
     "domain_skin.js": ("domain_skin", "wire_ecc", "agent_0xdb"),
     "wire_ecc.js": ("wire_ecc", "problem_solver", "agent_0xdb"),
     "csv_cartridge.js": ("csv_cartridge", "wire_ecc"),
@@ -156,6 +158,7 @@ def default_audit_targets() -> List[str]:
         str(REPO_ROOT / "tools"),
         str(REPO_ROOT / "tests"),
         str(REPO_ROOT / "web"),
+        str(REPO_ROOT / "python"),
     ]
     for ro_dir in [
         REPO_ROOT / "research_private" / "apps",

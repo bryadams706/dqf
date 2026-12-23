@@ -90,7 +90,7 @@ def run_all_tests(verbose: bool = True) -> Dict[str, object]:
     """Execute all 20 DQF 6.2 (v3.8.3 / v12.30) verification suites and return structured results."""
     if verbose:
         print(f"Running DQF 6.2 ({dqf.__version__}) Automated Verification Suite (20 Stages)...")
-    t_start = time.perf_counter()
+    t_start = time.perf_counter_ns()
     spiro = dqf.SpiroSeedEngine(30000)
     passed_stages: List[str] = []
 
@@ -182,8 +182,8 @@ def run_all_tests(verbose: bool = True) -> Dict[str, object]:
     spawned_1103 = dqf.factor_prime_by_orbits(1103, (41, 17), spiro=spiro)
     assert {7, 17, 31, 47, 71, 79, 113, 313, 593}.issubset(spawned_1103.keys())
     arc_hops = dqf.golden_silver_arc_stepper((3, 1), steps=18, spiro=spiro)
-    assert len(arc_hops) >= 16 and arc_hops[-1]["arc_error"] < 0.001
-    _log(f"Stage 07 | Orbital Factorization (p=1103 -> {len(spawned_1103)} primes) & Golden-Arc Stepper ({len(arc_hops)}/18 hops, err={arc_hops[-1]['arc_error']:.5f})")
+    assert len(arc_hops) >= 16 and arc_hops[-1]["arc_error_bps"] < 10
+    _log(f"Stage 07 | Orbital Factorization (p=1103 -> {len(spawned_1103)} primes) & Golden-Arc Stepper ({len(arc_hops)}/18 hops, err_bps={arc_hops[-1]['arc_error_bps']})")
 
     # Stage 8: World-Record Mersenne M_136279841 (41M Digits) & 8,193-Bit Cone Wire Verification
     mers_vec = GOLDEN_PRIMES["World_Record_Mersenne_M136279841"]
@@ -390,7 +390,7 @@ def run_all_tests(verbose: bool = True) -> Dict[str, object]:
         assert (ds_sh2 % 4) != 0, f"S30 Shell 0 mod 4 forbidden failed at n={n_sh2}"
     _log("Stage 20 | DQF 6.2 Rosetta S26..S30 (Binary Gap, Forbidden Mod-4 Pell Horizon, Phi_120 Pentadecet, & Universal 8p Law)")
 
-    total_ms = (time.perf_counter() - t_start) * 1000.0
+    total_ms = ((time.perf_counter_ns() - t_start) // 1_000_000)
     if verbose:
         print(f"All 20 DQF 6.2 ({dqf.__version__}) verification stages passed in {total_ms:.1f} ms.")
     return {"version": dqf.__version__, "stages_passed": len(passed_stages), "elapsed_ms": total_ms}
@@ -406,10 +406,10 @@ def run_benchmark_table() -> List[Dict[str, object]]:
     rows: List[Dict[str, object]] = []
 
     def _add_wire_row(label: str, prime_bits: int, coord: dqf.Coord) -> None:
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         blob, wmode, pbits = dqf.pack_auto(*coord)
         dec = dqf.unpack_auto(blob)
-        dt_ms = (time.perf_counter() - t0) * 1000.0
+        dt_ms = ((time.perf_counter_ns() - t0) // 1_000_000)
         assert dec == coord
         rows.append({
             "target": label,

@@ -97,9 +97,9 @@ class MulticoreSISOFactorEngineV42:
         Crack `n_comp` across all 7 dedicated SISO cores simultaneously with instant
         Hardware Breaker cancellation (`stop_ev.set()`) on first lock!
         """
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         if (n_comp & 1) == 0:
-            return {"n": n_comp, "factors": (2, n_comp >> 1), "winning_core": "Master_ParityGate", "wall_ms": 0.01}
+            return {"n": n_comp, "factors": (2, n_comp >> 1), "winning_core": "Master_ParityGate", "wall_ms": 0}
 
         # Stage-0 Master Interface Primorial Coin-Plate Gate (`<= 262,144`)
         g0 = math.gcd(n_comp, self.primorial_gate)
@@ -110,11 +110,11 @@ class MulticoreSISOFactorEngineV42:
                 "winning_core": "Master_PrimorialGate", "method": "Primorial_262K_GCD",
                 "pid": os.getpid() if hasattr(os, "getpid") else 0,
                 "factor_tracks_2d": self._resolve_factor_tracks(f1, f2),
-                "wall_ms": (time.perf_counter() - t0) * 1000.0,
+                "wall_ms": ((time.perf_counter_ns() - t0) // 1_000_000),
             }
 
         if fast_certify_bpsw_discrete(n_comp):
-            return {"n": n_comp, "bits": n_comp.bit_length(), "factors": (n_comp,), "winning_core": "Prime_Input", "wall_ms": (time.perf_counter() - t0) * 1000.0}
+            return {"n": n_comp, "bits": n_comp.bit_length(), "factors": (n_comp,), "winning_core": "Prime_Input", "wall_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
 
         # Broadcast `n_comp` to all 7 dedicated SISO cores simultaneously
         self.stop_ev.clear()
@@ -142,7 +142,7 @@ class MulticoreSISOFactorEngineV42:
                     if winner is None:
                         self.stop_ev.set()
                         winner = res
-                        wall_hit_ms = (time.perf_counter() - t0) * 1000.0
+                        wall_hit_ms = ((time.perf_counter_ns() - t0) // 1_000_000)
 
         if winner is None:
             raise RuntimeError(f"All 7 SISO cores exhausted bounds on N={n_comp}.")
@@ -168,7 +168,7 @@ class MulticoreSISOFactorEngineV42:
         for cq in self.cmd_queues.values():
             cq.put(("STOP",))
         for _, p in self.procs:
-            p.join(timeout=2.0)
+            p.join(timeout=2)
 
     def __enter__(self) -> "MulticoreSISOFactorEngineV42":
         return self
@@ -262,9 +262,9 @@ def _build_benchmark_semiprimes() -> List[Tuple[str, int, Tuple[int, int]]]:
 if __name__ == "__main__":
     import os
     mp.freeze_support()
-    t_b = time.perf_counter()
+    t_b = time.perf_counter_ns()
     with MulticoreSISOFactorEngineV42() as eng:
-        boot_ms = (time.perf_counter() - t_b) * 1000.0
+        boot_ms = ((time.perf_counter_ns() - t_b) // 1_000_000)
         print("=" * 120)
         print(
             f" DQF-V7 v4.2 :: 7-CORE DEDICATED-FUNCTION SISO COMPOSITE FACTORING ARRAY "
@@ -276,7 +276,7 @@ if __name__ == "__main__":
         print("-" * 120)
 
         suite = _build_benchmark_semiprimes()
-        tot_wall = 0.0
+        tot_wall = 0
         for label, n_val, expected in suite:
             res = eng.factor_composite_parallel(n_val)
             assert res["factors"] == expected, f"Expected {expected}, got {res['factors']}"

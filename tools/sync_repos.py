@@ -40,7 +40,7 @@ PRIVATE_ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEV_ROOT = PRIVATE_ROOT.parent
 
 PUBLIC_BLOCKED_TOP = {"patent", "archive", "research_private", ".cache", ".git", "node_modules"}
-PUBLIC_MIRROR_DIRS = ("src", "rtl", "tools", "tests", "docs", "lexicons", ".agents")
+PUBLIC_MIRROR_DIRS = ("src", "rtl", "tools", "tests", "docs", "lexicons", "python", ".agents")
 PUBLIC_MIRROR_FILES = (
     "index.html",
     "README.md",

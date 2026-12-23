@@ -4,7 +4,7 @@
  * DO NOT EDIT DIRECTLY — edit the individual SISO cartridges in `src/*.js`.
  * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0.
  * ============================================================================ */
-/* @dqf-brick src/siso_bus.js (40267 B) */
+/* @dqf-brick src/siso_bus.js (40472 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -42,7 +42,7 @@
 
     function unpackDocIfSealed(rawDoc) {
       if (!rawDoc || typeof rawDoc !== "object") return Object.create(null);
-      if (rawDoc._dqfBundle === "LZ62v1") {
+      if (rawDoc._dqfBundle === "LZ62v1" || (rawDoc.v === 1 && typeof rawDoc.t === "string")) {
         var bPort = bricks["wire.lz62_bundle"];
         if (bPort && bPort.ops && typeof bPort.ops.unpack === "function") {
           return bPort.ops.unpack(rawDoc).value || Object.create(null);
@@ -72,7 +72,9 @@
       "wire.lz62": ["KERNEL", "L02"],
       "wire.lz62_bundle": ["KERNEL", "S23", "S33"],
       "dqf.kinematic_lexicon": ["KERNEL", "L01", "L10"],
+      "dqf.variation_gravity": ["KERNEL", "L01", "L12", "S17", "S23", "S38"],
       "dqf.bare_prose": ["KERNEL", "L01", "S17", "S20"],
+      "dqf.kinematic_twin": ["KERNEL", "L01", "L02", "S20", "S23", "S38"],
       "dqf.domain_skin": ["KERNEL", "L01"],
       "wire.radix5_48": ["L10", "L12", "S23"],
       "dqf.wire_ecc": ["KERNEL", "L12", "S23", "S33"],
@@ -8622,7 +8624,562 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_kinematic_lexicon: install_kinematic_lexicon };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/bare_prose.js (143857 B) */
+/* @dqf-brick src/variation_gravity.js (20483 B) */
+(function initDqfVariationGravityModule(root) {
+"use strict";
+function install_variation_gravity(DQF) {
+if (!DQF || typeof DQF.defineBrick !== "function") {
+throw new Error("install_variation_gravity requires DQF.defineBrick.");
+}
+var CEIL_SQ53 = 94906265;
+var VX1_BASE = 40960;
+var VX1_SPAN = 4096;
+var VX1_LIMIT = 45056;
+var FLOOR_BPS = 2426;
+var CEILING_BPS = 4142;
+var WEYL_STRIDE_U32 = 2654435769;
+function cleanZero(x) {
+return x === 0 ? 0 : x;
+}
+function clampInt(v, lo, hi) {
+var n = Math.trunc(v || 0);
+return n < lo ? lo : (n > hi ? hi : cleanZero(n));
+}
+function popcount8(x) {
+var m = x & 255;
+var c = 0;
+while (m !== 0) {
+m &= (m - 1);
+c++;
+}
+return c;
+}
+function crc16Vx1(word16) {
+var crc = 65535;
+var w = word16 & 65535;
+for (var b = 0; b < 16; b++) {
+var bit = ((w >>> b) ^ crc) & 1;
+crc >>>= 1;
+if (bit) crc ^= 40961;
+}
+return (crc ^ 54613) & 65535;
+}
+function byteToHex2(bv) {
+var h = (bv & 255).toString(16).toUpperCase();
+return h.length < 2 ? ("0" + h) : h;
+}
+function buildLocalAmmann239() {
+var word = [1];
+for (var it = 0; it < 6; it++) {
+var nxt = [];
+for (var i = 0; i < word.length; i++) {
+if (word[i] === 1) nxt.push(1, 0, 1);
+else nxt.push(1);
+}
+word = nxt;
+}
+return new Uint8Array(word);
+}
+DQF.defineBrick({
+id: "dqf.variation_gravity",
+legacyAlias: "variationGravity",
+requires: ["z2.p0_quadrature", "dqf.prng_weyl"],
+doc: {
+title: "12-Bit Bounded-Creativity, Topological Gravity & Prose Consonance Engine (VX1)",
+summary: "Bijective 12-bit VX1 Variation, Gravity & Prose Consonance Brick (40960..45055): steers phrase selection via L01 [5858,2426,1005,711] topological gravity, blocks bench-jargon rubs on human cast narratives, damps verbatim repeats, and stabilizes 3-act engagement in [2426..4142 bps].",
+in: "12-bit VX1 spec {freedomLevel, gravityPull, cadenceMode, rubGuard, delayEcho, limiterLook} or {beats, context, vxCode12, seedU32}",
+out: "Stabilized candidate selections, engagementBps receipt, reversible Weyl take state & 32-bit 1-bit self-healing VX1 patch hex",
+specRef: "PROC-02",
+rosettaRef: ["KERNEL", "L01", "L12", "S17", "S23", "S38"],
+patch: {
+prefix: "VX1",
+base: 40960,
+span: 4096,
+fields: [
+["freedomLevel", 2],
+["gravityPull", 2],
+["cadenceMode", 3],
+["rubGuard", 2],
+["delayEcho", 2],
+["limiterLook", 1]
+]
+},
+guards: [
+"BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, Extended_Pictographic == 0.",
+"Echo code: c on decodeVx12 (CLASS-17), maintain 4096-state bijection across [40960..45055], and repair all 32/32 MSB-first 1-bit VX1 flips.",
+"Block bench-telemetry jargon rubs on human-cast narratives when rubGuard >= 1 (prose CLASS-12 equivalent) and preserve stepRev(stepFwd(s)) === s (CLASS-21)."
+]
+},
+uiSpec: {
+socketKind: "prose_shaper",
+controls: [
+{ key: "freedomLevel", label: "Roam Freedom", kind: "select", min: 0, max: 3, def: 2, options: ["0: Top Lock", "1: Top-2 Tight", "2: Top-3 Balanced", "3: Top-5 Wide"] },
+{ key: "gravityPull", label: "Topology Pull", kind: "range", min: 0, max: 3, def: 2 },
+{ key: "cadenceMode", label: "Clause Cadence", kind: "select", min: 0, max: 7, def: 1, options: ["0: Short-Long-Short", "1: Ammann-239", "2: Odyssey Sweep", "3: Crisp Noir", "4: Flowing Stride", "5: Ammann-Inv", "6: Rising Build", "7: Hook-Pivot-Close"] },
+{ key: "rubGuard", label: "Jargon Rub Guard", kind: "select", min: 0, max: 3, def: 2, options: ["0: Off (Bench OK)", "1: Cast-Gated", "2: Strict Physical", "3: Genre-Strict"] },
+{ key: "delayEcho", label: "Act-3 Callback", kind: "select", min: 0, max: 3, def: 1, options: ["0: Dry", "1: (3,-2)% Motif Echo", "2: Wide Conjugate", "3: Strong Anchor"] },
+{ key: "limiterLook", label: "Clue-Spike Limiter", kind: "select", min: 0, max: 1, def: 1, options: ["0: Bypass", "1: Guard Back-to-Back"] }
+]
+},
+datum: function () {
+return {
+freedomLevel: 2,
+gravityPull: 2,
+cadenceMode: 1,
+rubGuard: 2,
+delayEcho: 1,
+limiterLook: 1
+};
+},
+create: function (ports) {
+var z2Ops = ports["z2.p0_quadrature"].ops;
+var prngPort = ports["dqf.prng_weyl"];
+var prngOps = (prngPort && prngPort.ops) ? prngPort.ops : {};
+var AMMANN = prngOps.AMMANN_239 || buildLocalAmmann239();
+var VX_PRESETS_4 = [
+{
+id: "natural_riddle_studio",
+label: "Natural Riddle Studio (Balanced Gravity + Human Consonance + Damped Act-3 Callback + Clue Limiter)",
+spec: { freedomLevel: 2, gravityPull: 2, cadenceMode: 1, rubGuard: 2, delayEcho: 1, limiterLook: 1 }
+},
+{
+id: "noir_thriller_tight",
+label: "Tight Noir / Heist (High Root Pull + Crisp Short Cadence + Zero-Spoiler Clamp)",
+spec: { freedomLevel: 1, gravityPull: 3, cadenceMode: 3, rubGuard: 2, delayEcho: 0, limiterLook: 1 }
+},
+{
+id: "sweeping_odyssey_arc",
+label: "Sweeping Odyssey Arc (Wide Roam + Let-Ring Subject Carry + Conjugate Callback)",
+spec: { freedomLevel: 3, gravityPull: 3, cadenceMode: 2, rubGuard: 2, delayEcho: 2, limiterLook: 1 }
+},
+{
+id: "ece_bench_literal",
+label: "Raw Engineering Bench (Locked Canonical + Technical Register Allowed)",
+spec: { freedomLevel: 0, gravityPull: 0, cadenceMode: 0, rubGuard: 0, delayEcho: 0, limiterLook: 0 }
+}
+];
+function encodeVx12(specIn) {
+if (typeof specIn === "number" && specIn >= VX1_BASE && specIn < VX1_LIMIT) {
+return Math.trunc(specIn);
+}
+var s = specIn || {};
+var free = clampInt(s.freedomLevel === undefined ? 2 : s.freedomLevel, 0, 3);
+var grav = clampInt(s.gravityPull === undefined ? 2 : s.gravityPull, 0, 3);
+var cad = clampInt(s.cadenceMode === undefined ? 1 : s.cadenceMode, 0, 7);
+var rub = clampInt(s.rubGuard === undefined ? 2 : s.rubGuard, 0, 3);
+var dly = clampInt(s.delayEcho === undefined ? 1 : s.delayEcho, 0, 3);
+var lim = clampInt(s.limiterLook === undefined ? 1 : s.limiterLook, 0, 1);
+var off12 = (free & 3) |
+((grav & 3) << 2) |
+((cad & 7) << 4) |
+((rub & 3) << 7) |
+((dly & 3) << 9) |
+((lim & 1) << 11);
+return VX1_BASE + off12;
+}
+function decodeVx12(codeIn) {
+var c = Math.trunc(codeIn);
+if (c < VX1_BASE || c >= VX1_LIMIT || c > CEIL_SQ53) {
+throw new RangeError("VX1 descriptor out of [40960..45055] range: " + c);
+}
+var off = c - VX1_BASE;
+return {
+code: c,
+freedomLevel: off & 3,
+gravityPull: (off >>> 2) & 3,
+cadenceMode: (off >>> 4) & 7,
+rubGuard: (off >>> 7) & 3,
+delayEcho: (off >>> 9) & 3,
+limiterLook: (off >>> 11) & 1
+};
+}
+function packVx1Hex(code12In) {
+var c = (typeof code12In === "object" && code12In !== null) ? encodeVx12(code12In) : Math.trunc(code12In);
+if (c < VX1_BASE || c >= VX1_LIMIT) {
+throw new RangeError("packVx1Hex expects code in [40960..45055].");
+}
+var tag = crc16Vx1(c);
+return "VX1" +
+byteToHex2((c >>> 8) & 255) +
+byteToHex2(c & 255) +
+byteToHex2((tag >>> 8) & 255) +
+byteToHex2(tag & 255);
+}
+function healVx1Hex(patchStr) {
+var clean = String(patchStr || "").trim().replace(/^VX1/i, "").replace(/[^0-9A-Fa-f]/g, "");
+if (clean.length !== 8) {
+return { ok: false, code: VX1_BASE, decoded: decodeVx12(VX1_BASE), healedBit: -1, hex: "" };
+}
+var buf = new Uint8Array(4);
+for (var i = 0; i < 4; i++) {
+buf[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16) & 255;
+}
+function checkBuf(b) {
+var w = ((b[0] << 8) | b[1]) & 65535;
+var t = ((b[2] << 8) | b[3]) & 65535;
+return w >= VX1_BASE && w < VX1_LIMIT && crc16Vx1(w) === t;
+}
+var healedBit = -1;
+if (!checkBuf(buf)) {
+for (var bit = 0; bit < 32; bit++) {
+var byteIdx = bit >>> 3;
+var mask = 1 << (7 - (bit & 7));
+buf[byteIdx] ^= mask;
+if (checkBuf(buf)) {
+healedBit = bit;
+break;
+}
+buf[byteIdx] ^= mask;
+}
+if (healedBit < 0) {
+return { ok: false, code: VX1_BASE, decoded: decodeVx12(VX1_BASE), healedBit: -1, hex: "" };
+}
+}
+var validCode = ((buf[0] << 8) | buf[1]) & 65535;
+return {
+ok: true,
+code: validCode,
+decoded: decodeVx12(validCode),
+healedBit: healedBit,
+hex: packVx1Hex(validCode)
+};
+}
+function mixLocalU32(u32In) {
+if (typeof prngOps.mixU32 === "function") return prngOps.mixU32(u32In >>> 0);
+var x = u32In >>> 0;
+x = (x ^ (x >>> 16)) >>> 0;
+x = Math.imul(x, 2146121005) >>> 0;
+x = (x ^ (x >>> 15)) >>> 0;
+x = Math.imul(x, 2221713035) >>> 0;
+return (x ^ (x >>> 16)) >>> 0;
+}
+function deriveSeedU32(aIn, bIn, tag16In) {
+var a = Math.trunc(typeof aIn === "number" ? aIn : (aIn && aIn.toNumber ? aIn.toNumber() : 0));
+var b = Math.trunc(typeof bIn === "number" ? bIn : (bIn && bIn.toNumber ? bIn.toNumber() : 0));
+var tg = (Math.trunc(tag16In || 0) & 65535) >>> 0;
+var folded = (Math.imul(a | 0, 2246822519) ^ Math.imul(b | 0, 3266489917) ^ Math.imul(tg, 668265263)) >>> 0;
+return mixLocalU32(folded ^ WEYL_STRIDE_U32);
+}
+function stepTakeFwd(stateIn) {
+if (typeof stateIn === "number") {
+return typeof prngPort.stepFwd === "function"
+? prngPort.stepFwd(stateIn >>> 0)
+: (((stateIn >>> 0) + WEYL_STRIDE_U32) >>> 0);
+}
+var s = stateIn || { seedU32: WEYL_STRIDE_U32, step: 0 };
+var nxt = typeof prngPort.stepFwd === "function"
+? prngPort.stepFwd(s.seedU32 >>> 0)
+: (((s.seedU32 >>> 0) + WEYL_STRIDE_U32) >>> 0);
+return { seedU32: nxt, step: cleanZero(Math.trunc(s.step || 0) + 1) };
+}
+function stepTakeRev(stateIn) {
+if (typeof stateIn === "number") {
+return typeof prngPort.stepRev === "function"
+? prngPort.stepRev(stateIn >>> 0)
+: (((stateIn >>> 0) - WEYL_STRIDE_U32) >>> 0);
+}
+var s = stateIn || { seedU32: WEYL_STRIDE_U32, step: 0 };
+var prv = typeof prngPort.stepRev === "function"
+? prngPort.stepRev(s.seedU32 >>> 0)
+: (((s.seedU32 >>> 0) - WEYL_STRIDE_U32) >>> 0);
+return { seedU32: prv, step: cleanZero(Math.trunc(s.step || 0) - 1) };
+}
+function hasRegisterRub(cand, ctx, rubGuard) {
+if (rubGuard <= 0) return false;
+var reg = String((cand && cand.registerTag) || "physical");
+var hasHumanCast = Math.trunc((ctx && ctx.castFlag) || 0) > 0;
+if (rubGuard >= 2 && (reg === "bench" || reg === "legalese")) return true;
+if (rubGuard === 1 && hasHumanCast && (reg === "bench" || reg === "legalese")) return true;
+if (rubGuard === 3 && ctx && ctx.genreTag && cand && cand.genreTag && cand.genreTag !== ctx.genreTag) {
+return true;
+}
+return false;
+}
+function preferredClausePulse(cfg, seedU32, beatIdx) {
+var m = cfg.cadenceMode;
+if (m === 3) return 0;
+if (m === 4) return 1;
+if (m === 0) return beatIdx === 1 ? 1 : 0;
+if (m === 6) return beatIdx >= 1 ? 1 : 0;
+if (m === 7) return beatIdx === 1 ? 0 : 1;
+var aIdx = ((seedU32 >>> 0) + beatIdx * 17) % AMMANN.length;
+return m === 5 ? (AMMANN[aIdx] === 1 ? 0 : 1) : (AMMANN[aIdx] === 1 ? 1 : 0);
+}
+function selectWeightedSlot(candidates, contextIn, vxCode12In, seedU32In, beatIdxIn) {
+if (!Array.isArray(candidates) || candidates.length === 0) return null;
+var cfg = (typeof vxCode12In === "number" && vxCode12In >= VX1_BASE && vxCode12In < VX1_LIMIT)
+? decodeVx12(vxCode12In)
+: decodeVx12(encodeVx12({}));
+var ctx = contextIn || {};
+var beatIdx = clampInt(beatIdxIn || 0, 0, 15);
+var seed = mixLocalU32(((seedU32In >>> 0) + Math.imul(beatIdx + 1, 1640531527)) >>> 0);
+var wL01 = (z2Ops && z2Ops.L01_WEIGHTS_BPS) ? z2Ops.L01_WEIGHTS_BPS : [5858, 2426, 1005, 711];
+var pullScale = 1 + cfg.gravityPull; // 1..4 integer pull amplifier
+var wantLong = preferredClausePulse(cfg, seed, beatIdx);
+var usedSigs = Array.isArray(ctx.usedSigs) ? ctx.usedSigs : [];
+var act1Motif = String(ctx.act1Motif || "");
+var prevClueBps = Math.trunc(ctx.prevClueBps || 0);
+var eligible = [];
+for (var i = 0; i < candidates.length; i++) {
+if (!hasRegisterRub(candidates[i], ctx, cfg.rubGuard)) {
+eligible.push({ idx: i, cand: candidates[i] });
+}
+}
+if (eligible.length === 0) {
+for (var fb = 0; fb < candidates.length; fb++) {
+eligible.push({ idx: fb, cand: candidates[fb] });
+}
+}
+var scored = [];
+for (var e = 0; e < eligible.length; e++) {
+var item = eligible[e];
+var c = item.cand || {};
+var topoHits = popcount8((c.topoMask || 0) & (ctx.topoMask || 0));
+var castHit = ((c.castMask || 0) !== 0 && ((c.castMask & (1 << (ctx.castFlag || 0))) !== 0)) ? 1 : 0;
+var lenPulse = (Math.trunc(c.wordCount || 6) >= 8) ? 1 : 0;
+var cadHit = (lenPulse === wantLong) ? 1 : 0;
+var gravScore = wL01[3]; // 711 bps base seed floor
+if (topoHits > 0) gravScore += Math.trunc(((wL01[0] + Math.min(2, topoHits - 1) * 600) * pullScale) / 3);
+if (castHit) gravScore += Math.trunc((wL01[1] * pullScale) / 3);
+if (cadHit) gravScore += wL01[2];
+var sig = String(c.sig || c.id || item.idx);
+if (usedSigs.indexOf(sig) >= 0) {
+gravScore = Math.max(100, gravScore - 5858);
+} else if (cfg.delayEcho >= 1 && beatIdx >= 2 && act1Motif && c.motifFamily === act1Motif) {
+gravScore += 1716 * cfg.delayEcho; // (3,-2)% damped callback resonance
+}
+var clueBps = clampInt(c.clueBps || 1600, 200, 6000);
+if (cfg.limiterLook === 1 && prevClueBps >= 2500 && clueBps >= 2500) {
+gravScore = Math.max(120, gravScore - 3431);
+}
+scored.push({ idx: item.idx, cand: c, weight: Math.max(64, gravScore), sig: sig, clueBps: clueBps });
+}
+scored.sort(function (x, y) {
+if (y.weight !== x.weight) return y.weight - x.weight;
+return x.idx - y.idx;
+});
+var poolCaps = [1, 2, 3, 5];
+var cap = Math.min(scored.length, poolCaps[cfg.freedomLevel]);
+if (cap <= 1) return scored[0];
+var totalW = 0;
+for (var k = 0; k < cap; k++) totalW += scored[k].weight;
+var draw = seed % totalW;
+var acc = 0;
+for (var pick = 0; pick < cap; pick++) {
+acc += scored[pick].weight;
+if (draw < acc) return scored[pick];
+}
+return scored[0];
+}
+function scoreProseWindowBps(beatSigs, wordCounts, clueBpsArr) {
+var sigs = Array.isArray(beatSigs) ? beatSigs : [];
+var lens = Array.isArray(wordCounts) ? wordCounts : [];
+var clues = Array.isArray(clueBpsArr) ? clueBpsArr : [];
+var n = sigs.length;
+if (n === 0) return { scoreBps: 0, cloneHits: 0, spoilerSpike: 0, inBand: false };
+var cloneHits = 0;
+var seen = Object.create(null);
+for (var i = 0; i < n; i++) {
+var k = String(sigs[i] || "");
+if (k && seen[k]) cloneHits++;
+if (k) seen[k] = 1;
+}
+var noveltyBps = cloneHits === 0 ? 3600 : Math.max(800, 3600 - cloneHits * 1600);
+var contourMoves = 0;
+for (var j = 1; j < lens.length; j++) {
+if (Math.abs(Math.trunc(lens[j]) - Math.trunc(lens[j - 1])) >= 2) contourMoves++;
+}
+var rhythmBps = Math.min(3900, 2100 + contourMoves * 850);
+var spoilerSpike = 0;
+var peakClue = 0;
+for (var c = 0; c < clues.length; c++) {
+var cb = Math.trunc(clues[c] || 1600);
+if (cb > peakClue) peakClue = cb;
+if (c > 0 && cb >= 2600 && Math.trunc(clues[c - 1] || 0) >= 2600) spoilerSpike++;
+}
+var clueContourBps = spoilerSpike > 0 ? 4800 : clampInt(peakClue + 900, 1800, 3800);
+var cadenceBps = n >= 3 ? 3400 : 2400;
+var w = (z2Ops && z2Ops.L01_WEIGHTS_BPS) ? z2Ops.L01_WEIGHTS_BPS : [5858, 2426, 1005, 711];
+var rawScore = Math.trunc(
+(noveltyBps * w[0] + rhythmBps * w[1] + clueContourBps * w[2] + cadenceBps * w[3]) / 10000
+);
+if (spoilerSpike > 0) rawScore = Math.max(rawScore, CEILING_BPS + 450);
+var scoreBps = clampInt(rawScore, 0, 10000);
+return {
+scoreBps: scoreBps,
+cloneHits: cloneHits,
+spoilerSpike: spoilerSpike,
+inBand: scoreBps >= FLOOR_BPS && scoreBps <= CEILING_BPS && cloneHits === 0 && spoilerSpike === 0
+};
+}
+function stabilizeRiddlePlan(planSpec, vxCode12In, seedU32In) {
+var beats = (planSpec && Array.isArray(planSpec.beats)) ? planSpec.beats : [];
+var baseCtx = (planSpec && planSpec.context) || {};
+var vxCode = (typeof vxCode12In === "number" && vxCode12In >= VX1_BASE && vxCode12In < VX1_LIMIT)
+? Math.trunc(vxCode12In)
+: encodeVx12(vxCode12In || {});
+var curState = { seedU32: (seedU32In === undefined ? WEYL_STRIDE_U32 : (seedU32In >>> 0)), step: 0 };
+var bestOut = null;
+for (var attempt = 0; attempt < 8; attempt++) {
+var picks = [];
+var sigs = [];
+var lens = [];
+var clues = [];
+var act1Motif = "";
+var prevClue = 0;
+for (var b = 0; b < beats.length; b++) {
+var slotPick = selectWeightedSlot(
+beats[b],
+{
+topoMask: baseCtx.topoMask || 0,
+castFlag: baseCtx.castFlag || 0,
+genreTag: baseCtx.genreTag || "",
+usedSigs: sigs,
+act1Motif: act1Motif,
+prevClueBps: prevClue
+},
+vxCode,
+curState.seedU32,
+b
+);
+if (slotPick) {
+picks.push(slotPick.idx);
+sigs.push(slotPick.sig);
+lens.push(Math.trunc((slotPick.cand && slotPick.cand.wordCount) || (b === 1 ? 10 : 7)));
+clues.push(slotPick.clueBps);
+if (b === 0 && slotPick.cand && slotPick.cand.motifFamily) {
+act1Motif = String(slotPick.cand.motifFamily);
+}
+prevClue = slotPick.clueBps;
+} else {
+picks.push(0);
+}
+}
+var audit = scoreProseWindowBps(sigs, lens, clues);
+var candidateOut = {
+picks: picks,
+seedU32: curState.seedU32,
+attemptsUsed: attempt + 1,
+vxCode12: vxCode,
+vxHex: packVx1Hex(vxCode),
+audit: audit
+};
+if (audit.inBand) return candidateOut;
+if (!bestOut || (audit.cloneHits < bestOut.audit.cloneHits)) {
+bestOut = candidateOut;
+}
+curState = stepTakeFwd(curState);
+}
+return bestOut;
+}
+function verifyVariationGravity() {
+for (var c = VX1_BASE; c < VX1_LIMIT; c++) {
+var dec = decodeVx12(c);
+if (dec.code !== c || encodeVx12(dec) !== c) return false;
+}
+var refCode = VX1_BASE + 2202;
+var refHex = packVx1Hex(refCode);
+var raw4 = new Uint8Array(4);
+for (var bi = 0; bi < 4; bi++) {
+raw4[bi] = parseInt(refHex.slice(3 + bi * 2, 5 + bi * 2), 16);
+}
+for (var bit = 0; bit < 32; bit++) {
+var mut = new Uint8Array(raw4);
+mut[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+var badHex = "VX1" + byteToHex2(mut[0]) + byteToHex2(mut[1]) + byteToHex2(mut[2]) + byteToHex2(mut[3]);
+var healed = healVx1Hex(badHex);
+if (!healed.ok || healed.code !== refCode || healed.healedBit !== bit || healed.hex !== refHex) {
+return false;
+}
+}
+var st0 = { seedU32: deriveSeedU32(17, 12, 23441), step: 0 };
+var cur = st0;
+for (var s = 0; s < 16; s++) cur = stepTakeFwd(cur);
+for (var r = 0; r < 16; r++) cur = stepTakeRev(cur);
+if (cur.seedU32 !== st0.seedU32 || cur.step !== 0) return false;
+var rubPick = selectWeightedSlot(
+[
+{ id: "bench_vec", sig: "vec", registerTag: "bench", topoMask: 2, castMask: 2, wordCount: 8, clueBps: 1800 },
+{ id: "human_path", sig: "path", registerTag: "physical", topoMask: 2, castMask: 2, wordCount: 8, clueBps: 1800 }
+],
+{ topoMask: 2, castFlag: 1 },
+encodeVx12({ rubGuard: 2, freedomLevel: 0 }),
+st0.seedU32,
+0
+);
+if (!rubPick || rubPick.cand.id !== "human_path") return false;
+var sampleSpec = {
+context: { topoMask: 2, castFlag: 1 },
+beats: [
+[
+{ id: "a0", sig: "dup_open", registerTag: "physical", topoMask: 2, wordCount: 7, motifFamily: "road", clueBps: 1700 },
+{ id: "a1", sig: "stride_open", registerTag: "physical", topoMask: 2, wordCount: 7, motifFamily: "road", clueBps: 1700 },
+{ id: "a2", sig: "trail_open", registerTag: "physical", topoMask: 2, wordCount: 6, motifFamily: "road", clueBps: 1650 }
+],
+[
+{ id: "b0", sig: "dup_open", registerTag: "physical", topoMask: 2, wordCount: 11, clueBps: 1900 },
+{ id: "b1", sig: "turn_mid", registerTag: "physical", topoMask: 2, wordCount: 11, clueBps: 1900 },
+{ id: "b2", sig: "miles_mid", registerTag: "physical", topoMask: 2, wordCount: 10, clueBps: 1850 }
+],
+[
+{ id: "c0", sig: "home_close", registerTag: "physical", topoMask: 34, wordCount: 8, motifFamily: "road", clueBps: 1800 },
+{ id: "c1", sig: "horizon_close", registerTag: "physical", topoMask: 34, wordCount: 9, motifFamily: "road", clueBps: 1750 }
+]
+]
+};
+var wideCode = encodeVx12({ freedomLevel: 3, gravityPull: 2, cadenceMode: 1, rubGuard: 2, delayEcho: 1, limiterLook: 1 });
+var planA = stabilizeRiddlePlan(sampleSpec, wideCode, st0.seedU32);
+if (!planA || !planA.audit || !planA.audit.inBand || planA.audit.cloneHits !== 0) return false;
+var diverged = false;
+var walk = st0;
+for (var w = 0; w < 6; w++) {
+walk = stepTakeFwd(walk);
+var planB = stabilizeRiddlePlan(sampleSpec, wideCode, walk.seedU32);
+if (!planB || !planB.audit || !planB.audit.inBand) return false;
+if (planB.picks.join(",") !== planA.picks.join(",")) diverged = true;
+}
+return diverged;
+}
+return {
+encode: encodeVx12,
+decode: decodeVx12,
+stepFwd: stepTakeFwd,
+stepRev: stepTakeRev,
+ops: {
+VX1_BASE: VX1_BASE,
+VX1_SPAN: VX1_SPAN,
+PRESETS: VX_PRESETS_4,
+encodeVx12: encodeVx12,
+decodeVx12: decodeVx12,
+packVx1Hex: packVx1Hex,
+healVx1Hex: healVx1Hex,
+packPatchHex: packVx1Hex,
+unpackAndHealPatchHex: healVx1Hex,
+deriveSeedU32: deriveSeedU32,
+selectWeightedSlot: selectWeightedSlot,
+scoreProseWindowBps: scoreProseWindowBps,
+stabilizeRiddlePlan: stabilizeRiddlePlan
+},
+verify: verifyVariationGravity
+};
+}
+}, install_variation_gravity);
+return DQF;
+}
+install_variation_gravity._dqfInstallId = "install_variation_gravity";
+if (root && root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_variation_gravity);
+} else if (root && root.DQF && typeof root.DQF.defineBrick === "function") {
+install_variation_gravity(root.DQF);
+}
+if (root && root.DQF) {
+root.DQF.install_variation_gravity = install_variation_gravity;
+}
+if (typeof module === "object" && module && module.exports) {
+module.exports = { install_variation_gravity: install_variation_gravity };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
+/* @dqf-brick src/bare_prose.js (177644 B) */
 (function initDqfBareProseModule(root) {
 "use strict";
 function install_bare_prose(DQF) {
@@ -8642,6 +9199,10 @@ return lp ? lp.ops : null;
 function getWireOps() {
 var wp = optPortResolver ? optPortResolver("dqf.wire_ecc") : null;
 return wp ? wp.ops : null;
+}
+function getVxOps() {
+var vp = optPortResolver ? optPortResolver("dqf.variation_gravity") : null;
+return vp ? vp.ops : null;
 }
 var CIRCUITS = ["P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7"];
 var VESSELS = ["A", "B", "C", "D"];
@@ -8702,7 +9263,7 @@ var COMMON_STARTERS = {
 "what":1,"how":1,"why":1,"where":1,"who":1,"which":1,"hello":1,"hi":1,"hey":1,"greetings":1,"welcome":1,"thanks":1,"please":1,
 "okay":1,"yes":1,"maybe":1,"good":1,"great":1,"quiet":1,"single":1,"raw":1,"prior":1,"automated":1,"incoming":1,"first":1,
 "next":1,"then":1,"finally":1,"meanwhile":1,"later":1,"soon":1,"suddenly":1,"eventually":1,"together":1,"alone":1,"working":1,
-"as":1,"years":1,"guided":1,"along":1,"armed":1,"soon":1
+"as":1,"years":1,"guided":1,"along":1,"armed":1
 };
 var PHATIC_SET = {
 "hello":1,"hi":1,"hey":1,"greetings":1,"welcome":1,"thanks":1,"thank":1,"please":1,
@@ -10286,8 +10847,8 @@ v2Phrase + "."
 ];
 } else {
 beat2Templates = [
-"As intermediate load climbs, interacting vectors adjust posture to " +
-v2Phrase + " before preload breaches the lockup ceiling.",
+"As mounting strain tests the middle stretch, converging paths adjust course to " +
+v2Phrase + " before pressure reaches a breaking point.",
 "Through the middle phase, rising directional shear compels the coupled tracks to " +
 v2Phrase + " along an indirect rail.",
 "Under mounting friction, a mid-course correction shifts laterally to " +
@@ -10451,6 +11012,46 @@ terminal: terminal,
 verbCodes: motionCodes
 });
 var topoPair = encodeTopologySpec(topoSpec);
+var resolvedCastKey = useThreeActArc ? castKey : detectCastArchetype(allWords, transitHits, sentences);
+var castFlagNum = resolvedCastKey === "dyad" ? 1 : (resolvedCastKey === "crew" ? 2 : (resolvedCastKey === "rivals" ? 3 : 0));
+var topoMaskNum = (midStealthHits > 0 ? 1 : 0) |
+(transitHits > 0 ? 2 : 0) |
+(hazardHits > 0 ? 4 : 0) |
+((circuit === "P6" || midPressureHits > 0) ? 8 : 0) |
+(pursuitHits > 0 ? 16 : 0) |
+(terminal === "T1" ? 32 : 0) |
+(terminal === "T0" ? 64 : 0) |
+((terminal === "T3" && t3Mode === "hard") ? 128 : 0);
+if (topoMaskNum === 0) topoMaskNum = (vessel === "D" ? 2 : 8);
+var dcBondCenti = (pllOps && typeof pllOps.dcZ2ToCenti === "function")
+? Math.max(0, Math.min(100, cleanZero(50 + Math.trunc(pllOps.dcZ2ToCenti(dcBond[0], dcBond[1]) / 2))))
+: 45;
+var dcStrainCenti = (pllOps && typeof pllOps.dcZ2ToCenti === "function")
+? Math.max(0, Math.min(100, cleanZero(50 + Math.trunc(pllOps.dcZ2ToCenti(dcStrain[0], dcStrain[1]) / 2))))
+: 50;
+var fenceLower = Object.create(null);
+for (var fli = 0; fli < exclusionFence.length; fli++) {
+fenceLower[String(exclusionFence[fli] || "").toLowerCase()] = 1;
+}
+var peeledProps = [];
+for (var pni = 0; pni < nouns.length; pni++) {
+var candN = nouns[pni];
+if (!isTactilePropNoun(candN)) continue;
+var pRaw = String(candN.src || "").trim().toLowerCase().replace(/[^a-z0-9\s-]/g, "");
+if (!pRaw || pRaw.length < 3 || fenceLower[pRaw]) continue;
+if (peeledProps.indexOf(pRaw) === -1) peeledProps.push(pRaw);
+if (peeledProps.length >= 2) break;
+}
+var propHintStr = peeledProps.length > 0
+? peeledProps.join(" & ")
+: (verbFlags.isIndoor ? "guarded chamber threshold" : "contested route marker");
+var vxActCodes = [];
+if (useThreeActArc) {
+if (VERB_NAME_TO_CODE[vAct1]) vxActCodes.push(VERB_NAME_TO_CODE[vAct1]);
+if (VERB_NAME_TO_CODE[vAct2]) vxActCodes.push(VERB_NAME_TO_CODE[vAct2]);
+if (VERB_NAME_TO_CODE[vAct3]) vxActCodes.push(VERB_NAME_TO_CODE[vAct3]);
+}
+if (vxActCodes.length === 0) vxActCodes = topoSpec.verbCodes.slice(0, 3);
 var profileCtx = {
 rawText: rawText,
 tier: tier,
@@ -10469,22 +11070,64 @@ pursuitHits: pursuitHits,
 hazardHits: hazardHits,
 transitHits: transitHits,
 motionVerbs: topoSpec.verbNames,
-castKey: useThreeActArc ? castKey : detectCastArchetype(allWords, transitHits, sentences),
+castKey: resolvedCastKey,
 earlyLossRevengeArc: useThreeActArc ? earlyLossRevengeArc : false,
 vAct1: useThreeActArc ? vAct1 : "",
 vAct1b: useThreeActArc ? vAct1b : "",
 vAct2: useThreeActArc ? vAct2 : "",
 vAct3: useThreeActArc ? vAct3 : ""
 };
-function formatInProfile(profileId) {
+function composeVxTake(optVxCode12, optSeedU32) {
+if (tier === 0) {
+return {
+prose: cleanProse,
+vxCode12: Math.trunc(optVxCode12 || 0),
+vxHex: "",
+seedU32: (optSeedU32 === undefined ? (seed16 >>> 0) : (optSeedU32 >>> 0)),
+engagementBps: 0
+};
+}
+var rawVx = composeVxBareProse(VX_PROSE_BANKS, getVxOps(), {
+vessel: vessel,
+terminal: terminal,
+t3Mode: t3Mode,
+motionCodes: vxActCodes,
+topoMask: topoMaskNum,
+castFlag: castFlagNum,
+isIndoor: verbFlags.isIndoor,
+hasTactileProp: hasTactileProp,
+pursuitHits: pursuitHits,
+vxCode12: optVxCode12 !== undefined ? optVxCode12 : ctx.vxCode12,
+seedU32: optSeedU32 !== undefined ? optSeedU32 : ctx.seedU32,
+regA: typeof topoPair[0] === "number" ? topoPair[0] : (topoPair[0] && topoPair[0].toNumber ? topoPair[0].toNumber() : seed16),
+regB: typeof topoPair[1] === "number" ? topoPair[1] : (topoPair[1] && topoPair[1].toNumber ? topoPair[1].toNumber() : seed16),
+tag16: seed16
+});
+rawVx.prose = scrubBannedProse(dedupeSentences(rawVx.prose));
+return rawVx;
+}
+var vxDefault = composeVxTake(ctx.vxCode12, ctx.seedU32);
+function formatInProfile(profileId, optVxOverride) {
 var pid = normalizeProseProfileId(profileId);
 if (pid === "bare") return cleanProse;
+if (pid === "riddle_vx1") {
+if (optVxOverride && (optVxOverride.vxCode12 !== undefined || optVxOverride.seedU32 !== undefined)) {
+return composeVxTake(optVxOverride.vxCode12, optVxOverride.seedU32).prose;
+}
+return vxDefault.prose;
+}
 return composeProfiledProse(pid, profileCtx);
 }
 var requestedProfile = ctx && ctx.profile ? normalizeProseProfileId(ctx.profile) : "bare";
 return {
 prose: requestedProfile === "bare" ? cleanProse : formatInProfile(requestedProfile),
 bareProse: cleanProse,
+vxProse: vxDefault.prose,
+vxCode12: vxDefault.vxCode12,
+vxHex: vxDefault.vxHex,
+vxSeedU32: vxDefault.seedU32,
+vxEngagementBps: vxDefault.engagementBps,
+composeVxTake: composeVxTake,
 profile: requestedProfile,
 formatInProfile: formatInProfile,
 tier: tier,
@@ -10492,17 +11135,325 @@ circuit: circuit,
 vessel: vessel,
 terminal: terminal,
 t3Mode: t3Mode,
+castFlag: castFlagNum,
+topoMask: topoMaskNum,
+dcBondCenti: dcBondCenti,
+dcStrainCenti: dcStrainCenti,
+propHint: propHintStr,
 s20Bond: dcBond,
 s20Strain: dcStrain,
 topologyAddr: "[" + circuit + " | Vessel " + vessel + " | " + terminal + "]",
 verbCodes: topoSpec.verbCodes,
+motionCodes: vxActCodes,
 motionVerbs: topoSpec.verbNames,
 exclusionFence: exclusionFence,
 pair: topoPair
 };
 }
+function buildVxProseBanks() {
+function vSlot(id, sgText, plText, topo, cast, reg, motif, clue) {
+var wc = sgText.trim().split(/\s+/).length;
+return {
+id: id,
+sig: id,
+text: sgText,
+plText: plText,
+topoMask: topo,
+castMask: cast,
+registerTag: reg,
+motifFamily: motif,
+wordCount: wc,
+clueBps: clue
+};
+}
+var OPENERS = {
+A: [
+{ id: "op_a_solo",  sig: "op_a_solo",  lead: "Inside a closed room, a lone figure",             plural: 0, topoMask: 9,   castMask: 1,  registerTag: "physical", motifFamily: "room", wordCount: 7, clueBps: 1400 },
+{ id: "op_a_dyad",  sig: "op_a_dyad",  lead: "Behind closed doors, two guarded counterparts",   plural: 1, topoMask: 40,  castMask: 2,  registerTag: "physical", motifFamily: "room", wordCount: 6, clueBps: 1500 },
+{ id: "op_a_crew",  sig: "op_a_crew",  lead: "Within a quiet station, a tight-knit crew",       plural: 1, topoMask: 3,   castMask: 4,  registerTag: "physical", motifFamily: "room", wordCount: 7, clueBps: 1500 },
+{ id: "op_a_rival", sig: "op_a_rival", lead: "Inside a cramped hall, two opposing sides",       plural: 1, topoMask: 12,  castMask: 8,  registerTag: "physical", motifFamily: "room", wordCount: 7, clueBps: 1600 },
+{ id: "op_a_bench", sig: "op_a_bench", lead: "Within an isolated chamber, an active node",      plural: 0, topoMask: 8,   castMask: 15, registerTag: "bench",    motifFamily: "room", wordCount: 7, clueBps: 1200 }
+],
+B: [
+{ id: "op_b_solo",  sig: "op_b_solo",  lead: "Along a narrow corridor, a lone runner",          plural: 0, topoMask: 18,  castMask: 1,  registerTag: "physical", motifFamily: "road", wordCount: 7, clueBps: 1500 },
+{ id: "op_b_dyad",  sig: "op_b_dyad",  lead: "Midway down a shared path, two companions",       plural: 1, topoMask: 34,  castMask: 2,  registerTag: "physical", motifFamily: "road", wordCount: 7, clueBps: 1500 },
+{ id: "op_b_crew",  sig: "op_b_crew",  lead: "Moving through a busy passage, a small team",     plural: 1, topoMask: 19,  castMask: 4,  registerTag: "physical", motifFamily: "road", wordCount: 8, clueBps: 1500 },
+{ id: "op_b_rival", sig: "op_b_rival", lead: "Down a contested lane, rival contenders",         plural: 1, topoMask: 20,  castMask: 8,  registerTag: "physical", motifFamily: "line", wordCount: 6, clueBps: 1600 },
+{ id: "op_b_bench", sig: "op_b_bench", lead: "Across a shared bus channel, a primary thread",   plural: 0, topoMask: 2,   castMask: 15, registerTag: "bench",    motifFamily: "line", wordCount: 8, clueBps: 1200 }
+],
+C: [
+{ id: "op_c_solo",  sig: "op_c_solo",  lead: "At a guarded threshold, a lone challenger",       plural: 0, topoMask: 13,  castMask: 1,  registerTag: "physical", motifFamily: "line", wordCount: 7, clueBps: 1600 },
+{ id: "op_c_dyad",  sig: "op_c_dyad",  lead: "At a dividing line, two estranged partners",      plural: 1, topoMask: 40,  castMask: 2,  registerTag: "physical", motifFamily: "bond", wordCount: 7, clueBps: 1700 },
+{ id: "op_c_crew",  sig: "op_c_crew",  lead: "Pinned near a bottleneck, an outnumbered group",  plural: 1, topoMask: 12,  castMask: 4,  registerTag: "physical", motifFamily: "line", wordCount: 7, clueBps: 1700 },
+{ id: "op_c_rival", sig: "op_c_rival", lead: "On contested ground, rival factions",             plural: 1, topoMask: 140, castMask: 8,  registerTag: "physical", motifFamily: "line", wordCount: 5, clueBps: 1600 },
+{ id: "op_c_bench", sig: "op_c_bench", lead: "At a saturating threshold gate, an input vector", plural: 0, topoMask: 8,   castMask: 15, registerTag: "bench",    motifFamily: "line", wordCount: 8, clueBps: 1200 }
+],
+D: [
+{ id: "op_d_solo",  sig: "op_d_solo",  lead: "Across wide-open country, a lone traveler",       plural: 0, topoMask: 18,  castMask: 1,  registerTag: "physical", motifFamily: "road", wordCount: 6, clueBps: 1600 },
+{ id: "op_d_guard", sig: "op_d_guard", lead: "Out on exposed ground, a lone protector",         plural: 0, topoMask: 12,  castMask: 9,  registerTag: "physical", motifFamily: "line", wordCount: 7, clueBps: 1600 },
+{ id: "op_d_dyad",  sig: "op_d_dyad",  lead: "Across a long divide, two drifting lives",        plural: 1, topoMask: 34,  castMask: 2,  registerTag: "physical", motifFamily: "bond", wordCount: 7, clueBps: 1700 },
+{ id: "op_d_crew",  sig: "op_d_crew",  lead: "Out across open terrain, a determined group",     plural: 1, topoMask: 18,  castMask: 4,  registerTag: "physical", motifFamily: "road", wordCount: 7, clueBps: 1600 },
+{ id: "op_d_rival", sig: "op_d_rival", lead: "Across open turf, two rival camps",               plural: 1, topoMask: 28,  castMask: 8,  registerTag: "physical", motifFamily: "line", wordCount: 6, clueBps: 1600 },
+{ id: "op_d_bench", sig: "op_d_bench", lead: "Along an unshielded frontier, an isolated datum", plural: 0, topoMask: 2,   castMask: 15, registerTag: "bench",    motifFamily: "road", wordCount: 7, clueBps: 1200 }
+]
+};
+var VERB_BANKS = {
+1: [ // anchor
+vSlot("v01_tr", "plants a firm foothold on shifting ground",        "plant a firm foothold on shifting ground",        2,   5,  "physical", "road", 1600),
+vSlot("v01_st", "slips into position behind cover",                 "slip into position behind cover",                 1,   5,  "physical", "room", 1700),
+vSlot("v01_rv", "stakes out contested ground without flinching",    "stake out contested ground without flinching",    28,  8,  "physical", "line", 1800),
+vSlot("v01_bd", "puts down steady roots beside home",               "put down steady roots beside home",               32,  6,  "physical", "bond", 1800),
+vSlot("v01_bn", "locks register state onto the base datum",         "lock register state onto the base datum",         8,   15, "bench",    "line", 1200)
+],
+2: [ // brace
+vSlot("v02_tr", "leans into the headwind as the grade steepens",    "lean into the headwind as the grade steepens",    6,   5,  "physical", "road", 1700),
+vSlot("v02_st", "crouches low against the approaching sweep",       "crouch low against the approaching sweep",        5,   5,  "physical", "room", 1800),
+vSlot("v02_rv", "digs in hard against incoming blows",              "dig in hard against incoming blows",              12,  8,  "physical", "line", 1800),
+vSlot("v02_bd", "steadies a shaken partner through the storm",      "steady each other through the gathering storm",   36,  6,  "physical", "bond", 1900),
+vSlot("v02_bn", "absorbs normal-incidence preload against the stop","absorb normal-incidence preload against the stop", 8,   15, "bench",    "line", 1200)
+],
+3: [ // press
+vSlot("v03_tr", "keeps a relentless pace across shifting ground",   "keep a relentless pace across shifting ground",   18,  5,  "physical", "road", 1900),
+vSlot("v03_st", "inches forward under the watchline",               "inch forward under the watchline",                17,  5,  "physical", "room", 1700),
+vSlot("v03_rv", "drives straight down the contested line",          "drive straight down the contested line",          148, 8,  "physical", "line", 1800),
+vSlot("v03_bd", "pushes past exhaustion for someone close",         "push past exhaustion for each other",             34,  6,  "physical", "bond", 1900),
+vSlot("v03_bn", "applies sustained forward force along the axis",   "apply sustained forward force along the axis",    2,   15, "bench",    "line", 1200)
+],
+4: [ // block
+vSlot("v04_tr", "meets a sudden barricade across the route",        "meet a sudden barricade across the route",        10,  5,  "physical", "road", 1700),
+vSlot("v04_st", "bars the inner door before alarms sound",          "bar the inner door before alarms sound",          9,   5,  "physical", "room", 1900),
+vSlot("v04_rv", "cuts off the rival advance at the doorway",        "cut off the rival advance at the doorway",        12,  8,  "physical", "line", 1800),
+vSlot("v04_bd", "stands squarely between danger and a friend",      "stand squarely between danger and their own",     12,  6,  "physical", "bond", 2000),
+vSlot("v04_bn", "halts forward throughput at the frontal gate",     "halt forward throughput at the frontal gate",     8,   15, "bench",    "line", 1200)
+],
+5: [ // clamp
+vSlot("v05_tr", "hits a tightening bottleneck along the climb",     "hit a tightening bottleneck along the climb",     10,  5,  "physical", "road", 1600),
+vSlot("v05_st", "seals the chamber latch without a sound",          "seal the chamber latch without a sound",          9,   5,  "physical", "room", 1800),
+vSlot("v05_rv", "tightens a fierce grip on contested turf",         "tighten a fierce grip on contested turf",         12,  8,  "physical", "line", 1800),
+vSlot("v05_bd", "holds stubbornly to an old grudge",                "hold stubbornly to an old grievance",             8,   10, "physical", "bond", 1800),
+vSlot("v05_bn", "engages the saturating clamp below lockup",        "engage the saturating clamp below lockup",        8,   15, "bench",    "line", 1200)
+],
+6: [ // slip
+vSlot("v06_tr", "threads a narrow gap before it closes",            "thread a narrow gap before it closes",            18,  5,  "physical", "road", 1800),
+vSlot("v06_st", "glides past outer lookouts unseen",                "glide past outer lookouts unseen",                1,   5,  "physical", "room", 2000),
+vSlot("v06_rv", "feints past an aggressive lunge",                  "feint past an aggressive lunge",                  21,  8,  "physical", "line", 1900),
+vSlot("v06_bd", "lets quiet humor disarm a tense moment",           "let quiet humor disarm a tense moment",           33,  6,  "physical", "bond", 1800),
+vSlot("v06_bn", "routes a sub-ceiling pilot pulse past the barrier","route a sub-ceiling pilot pulse past the barrier", 1,   15, "bench",    "line", 1200)
+],
+7: [ // bypass
+vSlot("v07_tr", "cuts sideways onto an unmapped detour",            "cut sideways onto an unmapped detour",            2,   5,  "physical", "road", 1800),
+vSlot("v07_st", "skirts the watched front gate by a side passage",  "skirt the watched front gate by a side passage",  3,   5,  "physical", "room", 2000),
+vSlot("v07_rv", "sidesteps a head-on trap to flank the line",       "sidestep a head-on trap to flank the line",       20,  8,  "physical", "line", 1900),
+vSlot("v07_bd", "steps around bruised pride to reach common ground","step around bruised pride to reach common ground", 32,  6,  "physical", "bond", 1900),
+vSlot("v07_bn", "diverts load across an orthogonal bypass rail",    "divert load across an orthogonal bypass rail",    2,   15, "bench",    "line", 1200)
+],
+8: [ // nudge
+vSlot("v08_tr", "tests the footing one cautious step at a time",    "test the footing one cautious step at a time",    2,   5,  "physical", "road", 1600),
+vSlot("v08_st", "tips a delicate balance in the quiet room",        "tip a delicate balance in the quiet room",        1,   5,  "physical", "room", 1900),
+vSlot("v08_rv", "probes the opposing guard for a weak seam",        "probe the opposing guard for a weak seam",        5,   8,  "physical", "line", 1800),
+vSlot("v08_bd", "offers a small olive branch across the silence",   "offer a small olive branch across the silence",   32,  6,  "physical", "bond", 1900),
+vSlot("v08_bn", "injects a small pilot trim below threshold",       "inject a small pilot trim below threshold",       1,   15, "bench",    "line", 1200)
+],
+9: [ // pivot
+vSlot("v09_tr", "wheels onto a fresh heading mid-stride",           "wheel onto a fresh heading mid-stride",           18,  5,  "physical", "road", 1700),
+vSlot("v09_st", "abandons the first plan for an improvised turn",   "abandon the first plan for an improvised turn",   3,   5,  "physical", "room", 1900),
+vSlot("v09_rv", "shifts stance to turn momentum back on a rival",   "shift stance to turn momentum back on a rival",   20,  8,  "physical", "line", 2000),
+vSlot("v09_bd", "trades an old plan for what truly matters",        "trade an old plan for what truly matters",        32,  6,  "physical", "bond", 1800),
+vSlot("v09_bn", "rotates drive sideways onto an open axis",         "rotate drive sideways onto an open axis",         2,   15, "bench",    "line", 1200)
+],
+10: [ // place
+vSlot("v10_tr", "sets down a firm commitment along the trail",      "set down a firm commitment along the trail",      2,   5,  "physical", "road", 1600),
+vSlot("v10_st", "stakes a quiet foothold inside the shelter",       "stake a quiet foothold inside the shelter",       1,   5,  "physical", "room", 1900),
+vSlot("v10_rv", "draws a clear boundary across the floor",          "draw a clear boundary across the floor",          12,  8,  "physical", "line", 1700),
+vSlot("v10_bd", "makes a lasting promise to someone dear",          "make a lasting promise to each other",            32,  6,  "physical", "bond", 2000),
+vSlot("v10_bn", "commits payload coordinates into the target slot", "commit payload coordinates into the target slot",  8,   15, "bench",    "line", 1200)
+],
+11: [ // uncover
+vSlot("v11_tr", "spots a hidden trail beyond the ridge",            "spot a hidden trail beyond the ridge",            2,   5,  "physical", "road", 1800),
+vSlot("v11_st", "exposes a buried secret behind the facade",        "expose a buried secret behind the facade",        1,   7,  "physical", "room", 2000),
+vSlot("v11_rv", "sees right through an opponent's bluff",           "see right through an opponent's bluff",           5,   8,  "physical", "line", 1900),
+vSlot("v11_bd", "drops the mask to speak an honest truth",          "drop their masks to speak an honest truth",       33,  6,  "physical", "bond", 1900),
+vSlot("v11_bn", "peels surface framing down to bare signal",        "peel surface framing down to bare signal",        64,  15, "bench",    "line", 1200)
+],
+12: [ // yield
+vSlot("v12_tr", "steps aside to let a heavier surge pass",          "step aside to let a heavier surge pass",          66,  5,  "physical", "road", 1600),
+vSlot("v12_st", "lets the outer lure go to protect the core",       "let the outer lure go to protect the core",       65,  5,  "physical", "room", 1900),
+vSlot("v12_rv", "cedes outer ground to avoid a reckless clash",     "cede outer ground to avoid a reckless clash",     68,  8,  "physical", "line", 1800),
+vSlot("v12_bd", "lets go of stubborn pride before it breaks them",  "let go of stubborn pride before it breaks them",  96,  6,  "physical", "bond", 1900),
+vSlot("v12_bn", "sheds coupled load onto the passive return rail",  "shed coupled load onto the passive return rail",  64,  15, "bench",    "line", 1200)
+],
+13: [ // vent
+vSlot("v13_tr", "shakes off dead weight along the climb",           "shake off dead weight along the climb",           66,  5,  "physical", "road", 1600),
+vSlot("v13_st", "bleeds off trapped pressure through a side hatch", "bleed off trapped pressure through a side hatch", 65,  5,  "physical", "room", 1900),
+vSlot("v13_rv", "defuses a boiling confrontation before it snaps",  "defuse a boiling confrontation before it snaps",  68,  8,  "physical", "line", 1800),
+vSlot("v13_bd", "clears the air after long-held tension",           "clear the air after long-held tension",           96,  6,  "physical", "bond", 1800),
+vSlot("v13_bn", "drains excess thermal buildup into ground sink",   "drain excess thermal buildup into ground sink",   64,  15, "bench",    "line", 1200)
+],
+14: [ // settle
+vSlot("v14_tr", "eases into an unhurried rhythm along the way",     "ease into an unhurried rhythm along the way",     66,  5,  "physical", "road", 1500),
+vSlot("v14_st", "holds still in the shadows until footsteps fade",  "hold still in the shadows until footsteps fade",  1,   5,  "physical", "room", 2000),
+vSlot("v14_rv", "regains balance after a heavy exchange",           "regain balance after a heavy exchange",           36,  8,  "physical", "line", 1800),
+vSlot("v14_bd", "finds quiet footing together once dust clears",    "find quiet footing together once dust clears",    96,  6,  "physical", "bond", 1800),
+vSlot("v14_bn", "damps transient oscillation back toward baseline", "damp transient oscillation back toward baseline", 64,  15, "bench",    "line", 1200)
+],
+15: [ // align
+vSlot("v15_tr", "falls into step along a converging route",         "fall into step along a converging route",         34,  7,  "physical", "road", 1700),
+vSlot("v15_st", "times each move to match the inner beat",          "time each move to match the inner beat",          33,  5,  "physical", "room", 1900),
+vSlot("v15_rv", "squares off eye-to-eye across the line",           "square off eye-to-eye across the line",           44,  8,  "physical", "line", 1900),
+vSlot("v15_bd", "turns back to mend a long-parted bond",            "turn back toward each other after long drift",    34,  2,  "physical", "bond", 2000),
+vSlot("v15_bn", "synchronizes phase posture across coupled rails",  "synchronize phase posture across coupled rails",  32,  15, "bench",    "line", 1200)
+],
+16: [ // decouple
+vSlot("v16_tr", "breaks away from the pack onto a solo track",      "part ways at the fork onto separate tracks",      194, 7,  "physical", "road", 1800),
+vSlot("v16_st", "cuts loose a compromised trail to vanish clean",   "cut loose a compromised trail to vanish clean",   193, 5,  "physical", "room", 2000),
+vSlot("v16_rv", "severs a bad bargain to stand on clean terms",     "sever a bad bargain to stand on clean terms",     200, 8,  "physical", "line", 1900),
+vSlot("v16_bd", "walks away from a tangled tie for good",           "walk away from a tangled tie for good",           192, 6,  "physical", "bond", 1900),
+vSlot("v16_bn", "subtracts parasitic coupling from the active rail","subtract parasitic coupling from the active rail", 192, 15, "bench",    "line", 1200)
+],
+17: [ // shield
+vSlot("v17_tr", "shelters a fragile charge across rough miles",     "shelter a fragile charge across rough miles",     6,   5,  "physical", "road", 1900),
+vSlot("v17_st", "screens a vulnerable spot from surrounding danger","screen a vulnerable spot from surrounding danger", 9,   7,  "physical", "room", 1800),
+vSlot("v17_rv", "steps in to defend someone cornered under threat", "close ranks to protect their own under threat",   12,  14, "physical", "line", 2100),
+vSlot("v17_bd", "guards a fragile bond against outside strain",     "guard a fragile bond against outside strain",     36,  6,  "physical", "bond", 1800),
+vSlot("v17_bn", "isolates the vulnerable payload behind a buffer",  "isolate the vulnerable payload behind a buffer",  8,   15, "bench",    "line", 1200)
+],
+18: [ // retain
+vSlot("v18_tr", "carries an unbroken promise across long distance", "carry an unbroken promise across long distance",   34,  7,  "physical", "road", 1900),
+vSlot("v18_st", "holds the last safe footing before time runs out", "hold the last safe footing before time runs out",  9,   7,  "physical", "room", 1900),
+vSlot("v18_rv", "holds fast to hard-won ground under pressure",     "hold fast to hard-won ground under pressure",     12,  8,  "physical", "line", 1700),
+vSlot("v18_bd", "steps up to care for someone dear",                "hold fast to the people who matter most",         32,  6,  "physical", "bond", 2000),
+vSlot("v18_bn", "preserves state custody below the saturation cap", "preserve state custody below the saturation cap",  8,   15, "bench",    "line", 1200)
+]
+};
+var ACT2_HINGES = [
+{ id: "h2_road",  sig: "h2_road",  lead: "As the miles and years take their toll,",         topoMask: 2,   castMask: 7,  registerTag: "physical", motifFamily: "road", wordCount: 8, clueBps: 1700 },
+{ id: "h2_room",  sig: "h2_room",  lead: "As the walls close in and options narrow,",       topoMask: 9,   castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 8, clueBps: 1600 },
+{ id: "h2_rival", sig: "h2_rival", lead: "As rival pressure escalates toward a flashpoint,",topoMask: 28,  castMask: 8,  registerTag: "physical", motifFamily: "line", wordCount: 7, clueBps: 1600 },
+{ id: "h2_bond",  sig: "h2_bond",  lead: "When mounting strain tests every loyalty,",       topoMask: 36,  castMask: 6,  registerTag: "physical", motifFamily: "bond", wordCount: 6, clueBps: 1600 },
+{ id: "h2_chase", sig: "h2_chase", lead: "With pursuit closing in and time running short,", topoMask: 16,  castMask: 15, registerTag: "physical", motifFamily: "road", wordCount: 8, clueBps: 1700, requiresPursuit: 1 },
+{ id: "h2_bench", sig: "h2_bench", lead: "As intermediate load climbs toward saturation,",  topoMask: 8,   castMask: 15, registerTag: "bench",    motifFamily: "line", wordCount: 6, clueBps: 1200 }
+];
+var TERMINAL_TAILS = {
+T0: [
+{ id: "t0_road",  sig: "t0_road",  clause: "At journey's end, quiet acceptance sets the burden down and restores an easy peace along the road.",        topoMask: 66,  castMask: 7,  registerTag: "physical", motifFamily: "road", wordCount: 17, clueBps: 1600 },
+{ id: "t0_room",  sig: "t0_room",  clause: "Once the storm passes, the room settles back into an unhurried, unburdened calm.",                          topoMask: 65,  castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 14, clueBps: 1500 },
+{ id: "t0_bond",  sig: "t0_bond",  clause: "In the end, letting go of old armor dissolves the strain and leaves a quiet, steady grace.",                topoMask: 96,  castMask: 6,  registerTag: "physical", motifFamily: "bond", wordCount: 17, clueBps: 1600 },
+{ id: "t0_bench", sig: "t0_bench", clause: "At terminal closure, passive return subtraction drains residual load cleanly to zero datum.",               topoMask: 64,  castMask: 15, registerTag: "bench",    motifFamily: "line", wordCount: 13, clueBps: 1200 }
+],
+T1: [
+{ id: "t1_road",  sig: "t1_road",  clause: "At the final turn, enduring devotion mends parted paths into lasting peace along the road home.",           topoMask: 34,  castMask: 3,  registerTag: "physical", motifFamily: "road", wordCount: 16, clueBps: 1800 },
+{ id: "t1_room",  sig: "t1_room",  clause: "By the final beat, bold coordination unlocks the room and seals a hard-won triumph.",                       topoMask: 33,  castMask: 5,  registerTag: "physical", motifFamily: "room", wordCount: 15, clueBps: 1700 },
+{ id: "t1_bond",  sig: "t1_bond",  clause: "When the dust settles, mutual trust bridges the divide and locks in a lasting bond.",                       topoMask: 32,  castMask: 6,  registerTag: "physical", motifFamily: "bond", wordCount: 15, clueBps: 1700 },
+{ id: "t1_line",  sig: "t1_line",  clause: "At the decisive moment, an angled counter-move breaks the deadlock into shared alignment.",                 topoMask: 36,  castMask: 8,  registerTag: "physical", motifFamily: "line", wordCount: 13, clueBps: 1600 },
+{ id: "t1_bench", sig: "t1_bench", clause: "At the final junction, orthogonal coupling locks a resonant phase alignment across the return rail.",       topoMask: 32,  castMask: 15, registerTag: "bench",    motifFamily: "line", wordCount: 15, clueBps: 1200 }
+],
+T2: [
+{ id: "t2_line",  sig: "t2_line",  clause: "Refusing to yield an inch, both sides dig in across the fault line in a charged, unresolved standoff.",     topoMask: 12,  castMask: 8,  registerTag: "physical", motifFamily: "line", wordCount: 18, clueBps: 1800 },
+{ id: "t2_room",  sig: "t2_room",  clause: "Cornered inside the last intact foothold, the defenders hold their ground across a tense, unfinished vigil.",topoMask: 13,  castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 16, clueBps: 1700 },
+{ id: "t2_road",  sig: "t2_road",  clause: "Rather than turning back, the lone lead pushes deeper into uncertain ground under a gathering storm.",      topoMask: 22,  castMask: 1,  registerTag: "physical", motifFamily: "road", wordCount: 16, clueBps: 1700 },
+{ id: "t2_bond",  sig: "t2_bond",  clause: "With unspoken truths still hanging in the air, the truce holds across a fragile, watchful pause.",         topoMask: 40,  castMask: 6,  registerTag: "physical", motifFamily: "bond", wordCount: 16, clueBps: 1700 },
+{ id: "t2_bench", sig: "t2_bench", clause: "Under sustained preload, opposing vectors hold a buffered bulkhead vigil below the shear trip ceiling.",    topoMask: 8,   castMask: 15, registerTag: "bench",    motifFamily: "line", wordCount: 15, clueBps: 1200 }
+],
+T3: [
+{ id: "t3_road",  sig: "t3_road",  clause: "At the breaking point, a clean break leaves the old road behind for an uncharted horizon.",                topoMask: 130, castMask: 7,  registerTag: "physical", motifFamily: "road", wordCount: 16, clueBps: 1800 },
+{ id: "t3_room",  sig: "t3_room",  clause: "Pushing past the point of return, the survivors abandon the compromised shelter for open air.",            topoMask: 133, castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 15, clueBps: 1800 },
+{ id: "t3_line",  sig: "t3_line",  clause: "When the old order gives way, a decisive cutover carves out an independent path forward.",                  topoMask: 140, castMask: 9,  registerTag: "physical", motifFamily: "line", wordCount: 15, clueBps: 1700 },
+{ id: "t3_bond",  sig: "t3_bond",  clause: "Parting from the last shared tie, each side steps onto a separate life as memory lingers.",                 topoMask: 128, castMask: 10, registerTag: "physical", motifFamily: "bond", wordCount: 16, clueBps: 1800 },
+{ id: "t3_bench", sig: "t3_bench", clause: "Past saturation, an atomic cutover abandons the clamped carrier for a fresh parallel substrate.",          topoMask: 128, castMask: 15, registerTag: "bench",    motifFamily: "line", wordCount: 14, clueBps: 1200 }
+]
+};
+return {
+OPENERS: OPENERS,
+VERB_BANKS: VERB_BANKS,
+ACT2_HINGES: ACT2_HINGES,
+TERMINAL_TAILS: TERMINAL_TAILS
+};
+}
+var VX_PROSE_BANKS = buildVxProseBanks();
+function filterIndoorAndPursuitPool(pool, isIndoor, pursuitHits) {
+var out = [];
+for (var i = 0; i < pool.length; i++) {
+var c = pool[i];
+if (c.requiresPursuit && !(pursuitHits > 0)) continue;
+if (isIndoor && c.motifFamily === "road") continue;
+out.push(c);
+}
+return out.length > 0 ? out : pool;
+}
+function composeVxBareProse(banks, vxOps, spec) {
+var s = spec || {};
+var vessel = Object.prototype.hasOwnProperty.call(banks.OPENERS, s.vessel) ? s.vessel : "D";
+var terminal = Object.prototype.hasOwnProperty.call(banks.TERMINAL_TAILS, s.terminal) ? s.terminal : "T1";
+var isIndoor = Boolean(s.isIndoor);
+var pursuitHits = Math.trunc(s.pursuitHits || 0);
+var codes = Array.isArray(s.motionCodes) && s.motionCodes.length > 0 ? s.motionCodes : [3, 15, 18];
+var v1 = filterIndoorAndPursuitPool(banks.VERB_BANKS[codes[0]] || banks.VERB_BANKS[3], isIndoor, pursuitHits);
+var v2 = filterIndoorAndPursuitPool(banks.VERB_BANKS[codes.length > 1 ? codes[1] : codes[0]] || banks.VERB_BANKS[15], isIndoor, pursuitHits);
+var v3 = codes.length > 2 ? filterIndoorAndPursuitPool(banks.VERB_BANKS[codes[2]] || banks.VERB_BANKS[18], isIndoor, pursuitHits) : null;
+var openerPool = banks.OPENERS[vessel];
+var hingePool = filterIndoorAndPursuitPool(banks.ACT2_HINGES, isIndoor, pursuitHits);
+var tailPool = filterIndoorAndPursuitPool(banks.TERMINAL_TAILS[terminal], isIndoor, pursuitHits);
+var topoMask = Math.trunc(s.topoMask || 2);
+var castFlag = Math.trunc(s.castFlag || 0);
+var vxCode12 = Math.trunc(s.vxCode12 || 0);
+if (!vxOps || typeof vxOps.stabilizeRiddlePlan !== "function") {
+var op0 = openerPool[Math.min(openerPool.length - 1, castFlag)];
+var p1 = op0.plural ? v1[0].plText : v1[0].text;
+var p2 = op0.plural ? v2[0].plText : v2[0].text;
+return {
+prose: op0.lead + " " + p1 + ". " + hingePool[0].lead + " " +
+(op0.plural ? "the counterparts " : "the lone figure ") + p2 + ". " + tailPool[0].clause,
+vxCode12: vxCode12,
+vxHex: "",
+seedU32: (s.seedU32 === undefined ? (Math.trunc(s.tag16 || 0) >>> 0) : (s.seedU32 >>> 0)),
+engagementBps: 3000
+};
+}
+var baseSeed = s.seedU32 !== undefined
+? (s.seedU32 >>> 0)
+: vxOps.deriveSeedU32(s.regA || 0, s.regB || 0, s.tag16 || 0);
+var beatList = v3
+? [openerPool, v1, hingePool, v2, v3, tailPool]
+: [openerPool, v1, hingePool, v2, tailPool];
+var plan = vxOps.stabilizeRiddlePlan(
+{ context: { topoMask: topoMask, castFlag: castFlag }, beats: beatList },
+vxCode12 > 0 ? vxCode12 : vxOps.encodeVx12({}),
+baseSeed
+);
+var picks = plan.picks;
+var op = openerPool[picks[0] % openerPool.length];
+var isPl = op.plural === 1;
+var act1Verb = v1[picks[1] % v1.length];
+var hinge2 = hingePool[picks[2] % hingePool.length];
+var act2VerbA = v2[picks[3] % v2.length];
+var pron = isPl
+? (castFlag === 3 ? "the rivals " : (castFlag === 2 ? "the crew " : "the two "))
+: "the lone figure ";
+var sent1 = op.lead + " " + (isPl ? act1Verb.plText : act1Verb.text) + ".";
+var sent2;
+var tail;
+if (v3) {
+var act2VerbB = v3[picks[4] % v3.length];
+tail = tailPool[picks[5] % tailPool.length];
+var joiner = (act2VerbA.sig === act2VerbB.sig)
+? ""
+: (" and " + (isPl ? act2VerbB.plText : act2VerbB.text));
+sent2 = hinge2.lead + " " + pron + (isPl ? act2VerbA.plText : act2VerbA.text) + joiner + ".";
+} else {
+tail = tailPool[picks[4] % tailPool.length];
+sent2 = hinge2.lead + " " + pron + (isPl ? act2VerbA.plText : act2VerbA.text) + ".";
+}
+return {
+prose: sent1 + " " + sent2 + " " + tail.clause,
+vxCode12: plan.vxCode12,
+vxHex: plan.vxHex,
+seedU32: plan.seedU32,
+engagementBps: plan.audit ? plan.audit.scoreBps : 3200
+};
+}
 var PROSE_PROFILE_META = {
 bare: { id: "bare", short: "Bare (-7,5)%", title: "Zero-Spoiler Blind Riddle Prose" },
+riddle_vx1: { id: "riddle_vx1", short: "VX1 Riddle", title: "Natural Conjugated Let-Ring Riddle (VX1)" },
 simple: { id: "simple", short: "Simple", title: "Plain Everyday Physical Prose" },
 mech: { id: "mech", short: "Mechanical", title: "Mechanical & Hydraulic Prose" },
 ece: { id: "ece", short: "Electrical", title: "Electrical / DSP / FPGA Prose" },
@@ -10950,6 +11901,7 @@ T3_DRIFT: ["slipping onto separate outbound flights as shared cover fades into m
 function normalizeProseProfileId(profileId) {
 var raw = String(profileId || "").toLowerCase().trim();
 if (!raw || raw === "bare" || raw === "rosetta" || raw === "riddle") return "bare";
+if (raw === "riddle_vx1" || raw === "vx1" || raw === "natural_riddle") return "riddle_vx1";
 if (raw === "physics_ece") return "ece";
 if (raw === "chemistry") return "chem";
 if (raw === "general_narrative") return "simple";
@@ -11260,6 +12212,33 @@ var perActSents = perActArc.prose.split(/\.\s+/);
 var perActMidEnd = perActSents.slice(1).join(". ");
 if (/\b(?:mechanical advantage|vulnerable joint|tangible token|key physical piece|precise contact point|designated resting slot)\b/i.test(perActMidEnd)) return false;
 }
+var vxRival = composeVxBareProse(VX_PROSE_BANKS, getVxOps(), {
+vessel: "C",
+terminal: "T2",
+motionCodes: [17, 2, 3],
+topoMask: 28,
+castFlag: 3,
+isIndoor: false,
+pursuitHits: 1,
+regA: 15,
+regB: 8,
+tag16: 12001
+});
+var vxOdyssey = composeVxBareProse(VX_PROSE_BANKS, getVxOps(), {
+vessel: "D",
+terminal: "T1",
+motionCodes: [3, 15, 18],
+topoMask: 34,
+castFlag: 1,
+isIndoor: false,
+pursuitHits: 0,
+regA: 38,
+regB: -25,
+tag16: 24002
+});
+if (!vxRival.prose || !vxOdyssey.prose || vxRival.prose === vxOdyssey.prose) return false;
+if (/\b(?:interacting vectors|lockup ceiling|sets out to|while working to|wanted|feared|wedge|manifold|relief|click|hiss)\b/i.test(vxRival.prose + " " + vxOdyssey.prose)) return false;
+if (hasCrossSentenceFourgramEcho(vxRival.prose) || hasCrossSentenceFourgramEcho(vxOdyssey.prose)) return false;
 return syn.tier === 2 && syn.prose.length > 40;
 }
 };
@@ -11269,6 +12248,7 @@ VESSELS: VESSELS,
 TERMINALS: TERMINALS,
 MOTION_VERBS: MOTION_VERBS,
 PROSE_PROFILE_META: PROSE_PROFILE_META,
+VX_PROSE_BANKS: VX_PROSE_BANKS,
 normalizeProseProfileId: normalizeProseProfileId,
 verbNamesForCodes: verbNamesForCodes,
 evalS20Fir8: evalS20Fir8,
@@ -11277,12 +12257,13 @@ encode: encodeTopologySpec,
 decode: decodeTopologyPair,
 scrubBannedProse: scrubBannedProse,
 collectExclusionFence: collectExclusionFence,
+composeVxBareProse: composeVxBareProse,
 synthesizeFromRosetta: synthesizeFromRosetta
 };
 DQF.defineBrick({
 id: "dqf.bare_prose",
 requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.s20_damper"],
-optional: ["zint.uleb128", "dqf.kinematic_lexicon", "dqf.wire_ecc"],
+optional: ["zint.uleb128", "dqf.kinematic_lexicon", "dqf.wire_ecc", "dqf.variation_gravity"],
 legacyAlias: "bareProse",
 doc: bareProseBrick.doc,
 datum: function () { return [0, 0]; },
@@ -11304,6 +12285,561 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_bare_prose: install_bare_prose };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/kinematic_twin.js (20292 B) */
+(function initDqfKinematicTwinModule(root) {
+"use strict";
+function install_kinematic_twin(DQF) {
+if (!DQF || typeof DQF.defineBrick !== "function") {
+throw new Error("install_kinematic_twin requires DQF.defineBrick.");
+}
+var CEIL_SQ53 = 94906265;
+var KT1_BASE = 45056;
+var KT1_SPAN = 4096;
+var KT1_LIMIT = 49152;
+function cleanZero(x) {
+return x === 0 ? 0 : x;
+}
+function clampInt(v, lo, hi) {
+var n = Math.trunc(v || 0);
+return n < lo ? lo : (n > hi ? hi : cleanZero(n));
+}
+function popcount8(x) {
+var m = x & 255;
+var c = 0;
+while (m !== 0) {
+m &= (m - 1);
+c++;
+}
+return c;
+}
+function crc16Kt1(word16) {
+var crc = 65535;
+var w = word16 & 65535;
+for (var b = 0; b < 16; b++) {
+var bit = ((w >>> b) ^ crc) & 1;
+crc >>>= 1;
+if (bit) crc ^= 40961;
+}
+return (crc ^ 58731) & 65535;
+}
+function byteToHex2(bv) {
+var h = (bv & 255).toString(16).toUpperCase();
+return h.length < 2 ? ("0" + h) : h;
+}
+DQF.defineBrick({
+id: "dqf.kinematic_twin",
+legacyAlias: "kinematicTwin",
+requires: ["z2.p0_quadrature"],
+optional: ["dqf.bare_prose", "dqf.variation_gravity"],
+doc: {
+title: "12-Bit Progressive 3-Clue Riddle Stepper & Two-Axis Kinematic Story Twin Matcher (KT1)",
+summary: "Bijective 12-bit KT1 Progressive 3-Clue Riddle Stepper & Two-Axis Kinematic Story/Movie Twin Matcher (45056..49151) with 32/32 1-bit Chiral16 self-healing, Rule-11 trademark-free Public-Domain Classics core index, and external optCatalog support.",
+in: "12-bit KT1 spec {circuit, vessel, castFlag, terminal, genreIdx} or reversible riddle ladder state {rung, clampedTicks, targetIdx, axisCode}",
+out: "Progressive Rung 1..4 clue cards, ranked Same-Vibe / Fresh-Skin twin matches & 32-bit KT1 patch hex",
+specRef: "PROC-02",
+rosettaRef: ["KERNEL", "L01", "L02", "S20", "S23", "S38"],
+patch: {
+prefix: "KT1",
+base: 45056,
+span: 4096,
+fields: [
+["circuit", 3],
+["vessel", 2],
+["castFlag", 2],
+["terminal", 2],
+["genreIdx", 3]
+]
+},
+guards: [
+"BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, Extended_Pictographic == 0.",
+"Echo code: c on decodeKt12 (CLASS-17), maintain 4096-state bijection across [45056..49151], and repair all 32/32 MSB-first 1-bit KT1 flips.",
+"Preserve exact stepRev(stepFwd(x)) === x bijection via clampedTicks residual (CLASS-21) and withhold title/proper names on Rungs 1..3 (ESSENCE-01)."
+]
+},
+uiSpec: {
+socketKind: "prose_shaper",
+controls: [
+{ key: "circuit", label: "L02 Circuit", kind: "select", min: 0, max: 7, def: 2, options: ["P0: Drain", "P1: +Snap0", "P2: +Snap1", "P3: -Snap0", "P4: -Snap1", "P5: (3,-2)% Pilot", "P6: (-1,1) Clamp", "P7: #@(0,0)"] },
+{ key: "vessel", label: "Spatial Vessel", kind: "select", min: 0, max: 3, def: 3, options: ["A: Chamber", "B: Corridor", "C: Chokepoint", "D: Open Frontier"] },
+{ key: "castFlag", label: "Cast Topology", kind: "select", min: 0, max: 3, def: 1, options: ["0: Lone Lead", "1: Bonded Pair", "2: Tight Crew", "3: Rival Sides"] },
+{ key: "terminal", label: "L12 Terminal", kind: "select", min: 0, max: 3, def: 1, options: ["T0: Return Peace", "T1: Resonant Lock", "T2: Charged Standoff", "T3: Clean Cutover"] },
+{ key: "genreIdx", label: "Genre Skin", kind: "select", min: 0, max: 7, def: 1, options: ["0: Comedy", "1: Comedy-Drama", "2: Action / Thriller", "3: Sci-Fi / Horror", "4: Adventure / Heist", "5: Drama", "6: Mystery / Crime", "7: Rivalry / Martial"] }
+]
+},
+datum: function () {
+return {
+circuit: 2,
+vessel: 3,
+castFlag: 1,
+terminal: 1,
+genreIdx: 1
+};
+},
+create: function () {
+var CIRCUIT_CODES = ["P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7"];
+var VESSEL_CODES = ["A", "B", "C", "D"];
+var VESSEL_LABELS = [
+"Enclosed Structure / Room",
+"Corridor / Transit Channel",
+"Guarded Chokepoint / Line",
+"Open Frontier / Wide Country"
+];
+var CAST_LABELS = [
+"Lone Lead",
+"Closely Bonded Pair",
+"Tight-Knit Crew",
+"Rival Factions"
+];
+var TERMINAL_CODES = ["T0", "T1", "T2", "T3"];
+var GENRE_LABELS = [
+"Comedy",
+"Comedy-Drama",
+"Action / Thriller",
+"Sci-Fi / Horror",
+"Adventure / Heist",
+"Drama",
+"Mystery / Crime",
+"Martial-Arts / Rivalry"
+];
+function encodeKt12(specIn) {
+if (typeof specIn === "number" && specIn >= KT1_BASE && specIn < KT1_LIMIT) {
+return Math.trunc(specIn);
+}
+var s = specIn || {};
+var cir = clampInt(s.circuit, 0, 7);
+var ves = clampInt(s.vessel, 0, 3);
+var cst = clampInt(s.castFlag, 0, 3);
+var trm = clampInt(s.terminal, 0, 3);
+var gen = clampInt(s.genreIdx, 0, 7);
+var off12 = (cir & 7) |
+((ves & 3) << 3) |
+((cst & 3) << 5) |
+((trm & 3) << 7) |
+((gen & 7) << 9);
+return KT1_BASE + off12;
+}
+function decodeKt12(codeIn) {
+var c = Math.trunc(codeIn);
+if (c < KT1_BASE || c >= KT1_LIMIT || c > CEIL_SQ53) {
+throw new RangeError("KT1 descriptor out of [45056..49151] range: " + c);
+}
+var off = c - KT1_BASE;
+var cir = off & 7;
+var ves = (off >>> 3) & 3;
+var cst = (off >>> 5) & 3;
+var trm = (off >>> 7) & 3;
+var gen = (off >>> 9) & 7;
+return {
+code: c,
+circuit: cir,
+vessel: ves,
+castFlag: cst,
+terminal: trm,
+genreIdx: gen,
+circuitCode: CIRCUIT_CODES[cir],
+vesselCode: VESSEL_CODES[ves],
+terminalCode: TERMINAL_CODES[trm],
+genreLabel: GENRE_LABELS[gen],
+castLabel: CAST_LABELS[cst],
+vesselLabel: VESSEL_LABELS[ves]
+};
+}
+function packKt1Hex(codeOrSpec) {
+var c = (typeof codeOrSpec === "object" && codeOrSpec !== null)
+? encodeKt12(codeOrSpec)
+: Math.trunc(codeOrSpec);
+if (c < KT1_BASE || c >= KT1_LIMIT) {
+throw new RangeError("packKt1Hex expects code in [45056..49151].");
+}
+var tag = crc16Kt1(c);
+return "KT1" +
+byteToHex2((c >>> 8) & 255) +
+byteToHex2(c & 255) +
+byteToHex2((tag >>> 8) & 255) +
+byteToHex2(tag & 255);
+}
+function healKt1Hex(patchStr) {
+var clean = String(patchStr || "").trim().replace(/^KT1/i, "").replace(/[^0-9A-Fa-f]/g, "");
+if (clean.length !== 8) {
+return { ok: false, code: KT1_BASE, decoded: decodeKt12(KT1_BASE), healedBit: -1, hex: "" };
+}
+var buf = new Uint8Array(4);
+for (var i = 0; i < 4; i++) {
+buf[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16) & 255;
+}
+function checkBuf(b) {
+var w = ((b[0] << 8) | b[1]) & 65535;
+var t = ((b[2] << 8) | b[3]) & 65535;
+return w >= KT1_BASE && w < KT1_LIMIT && crc16Kt1(w) === t;
+}
+var healedBit = -1;
+if (!checkBuf(buf)) {
+for (var bit = 0; bit < 32; bit++) {
+var byteIdx = bit >>> 3;
+var mask = 1 << (7 - (bit & 7));
+buf[byteIdx] ^= mask;
+if (checkBuf(buf)) {
+healedBit = bit;
+break;
+}
+buf[byteIdx] ^= mask;
+}
+if (healedBit < 0) {
+return { ok: false, code: KT1_BASE, decoded: decodeKt12(KT1_BASE), healedBit: -1, hex: "" };
+}
+}
+var validCode = ((buf[0] << 8) | buf[1]) & 65535;
+return {
+ok: true,
+code: validCode,
+decoded: decodeKt12(validCode),
+healedBit: healedBit,
+hex: packKt1Hex(validCode)
+};
+}
+function makeSeedEntry(id, title, year, spec, topoMask, motions, dcBond, dcStrain, propHint) {
+var code12 = encodeKt12(spec);
+return {
+id: id,
+title: title,
+year: year,
+ktCode12: code12,
+ktHex: packKt1Hex(code12),
+topoMask: topoMask,
+motions: motions,
+dcBond: dcBond,
+dcStrain: dcStrain,
+propHint: propHint
+};
+}
+var SEED_CATALOG = Object.freeze([
+makeSeedEntry("three_men_boat_1889", "Three Men in a Boat", 1889,
+{ circuit: 6, vessel: 0, castFlag: 1, terminal: 2, genreIdx: 0 },
+44, [18, 17, 9, 2], 44, 66, "canvas cabin tarpaulin & stubborn tin-opener"),
+makeSeedEntry("war_worlds_1898", "The War of the Worlds", 1898,
+{ circuit: 6, vessel: 0, castFlag: 1, terminal: 2, genreIdx: 3 },
+44, [18, 17, 9, 2], 46, 74, "collapsed scullery wall & heat-ray cylinder"),
+makeSeedEntry("eighty_days_1872", "Around the World in Eighty Days", 1872,
+{ circuit: 2, vessel: 3, castFlag: 1, terminal: 1, genreIdx: 1 },
+34, [3, 15, 18], 60, 38, "carpetbag bankroll & club reform wall-clock"),
+makeSeedEntry("don_quixote_1605", "Don Quixote", 1605,
+{ circuit: 2, vessel: 3, castFlag: 1, terminal: 1, genreIdx: 1 },
+34, [3, 9, 15], 58, 42, "dented barber-basin helm & windmill sail"),
+makeSeedEntry("robin_hood_1883", "The Merry Adventures of Robin Hood", 1883,
+{ circuit: 4, vessel: 2, castFlag: 3, terminal: 2, genreIdx: 7 },
+28, [17, 2, 3], 30, 62, "quarterstaff footbridge & split yew arrow"),
+makeSeedEntry("scarlet_pimpernel_1905", "The Scarlet Pimpernel", 1905,
+{ circuit: 1, vessel: 0, castFlag: 0, terminal: 1, genreIdx: 2 },
+13, [6, 7, 17], 36, 72, "wax signet blossom & disguised barricade cart"),
+makeSeedEntry("importance_earnest_1895", "The Importance of Being Earnest", 1895,
+{ circuit: 1, vessel: 0, castFlag: 1, terminal: 1, genreIdx: 0 },
+33, [6, 11, 15], 52, 36, "station cloakroom handbag & cucumber-sandwich tray"),
+makeSeedEntry("treasure_island_1883", "Treasure Island", 1883,
+{ circuit: 2, vessel: 3, castFlag: 2, terminal: 2, genreIdx: 4 },
+22, [6, 3, 18], 26, 68, "oilskin sea-chest map & stockade blockhouse"),
+makeSeedEntry("hound_baskervilles_1902", "The Hound of the Baskervilles", 1902,
+{ circuit: 3, vessel: 1, castFlag: 1, terminal: 1, genreIdx: 6 },
+19, [6, 11, 7], 34, 70, "missing hotel boot & mire stepping-stones"),
+makeSeedEntry("monte_cristo_1844", "The Count of Monte Cristo", 1844,
+{ circuit: 5, vessel: 0, castFlag: 1, terminal: 3, genreIdx: 5 },
+193, [14, 6, 16], 54, 60, "chiseled flagstone mortar & weighted canvas sack"),
+makeSeedEntry("christmas_carol_1843", "A Christmas Carol", 1843,
+{ circuit: 5, vessel: 0, castFlag: 0, terminal: 1, genreIdx: 5 },
+96, [5, 12, 15], 50, 40, "forged ledger chain & brass bedpost bell"),
+makeSeedEntry("twenty_thousand_1870", "Twenty Thousand Leagues Under the Sea", 1870,
+{ circuit: 6, vessel: 0, castFlag: 2, terminal: 2, genreIdx: 3 },
+133, [4, 17, 16], 20, 84, "iron observation shutter & maelstrom skiff hatch")
+]);
+function parseCatalogRows(rows) {
+var out = [];
+if (!Array.isArray(rows)) return out;
+for (var i = 0; i < rows.length; i++) {
+var r = rows[i];
+if (!r || !r.id || !r.title) continue;
+var healed = r.ktHex ? healKt1Hex(r.ktHex) : { ok: false };
+var code12 = healed.ok
+? healed.code
+: (typeof r.ktCode12 === "number" && r.ktCode12 >= KT1_BASE && r.ktCode12 < KT1_LIMIT
+? Math.trunc(r.ktCode12)
+: encodeKt12(r));
+out.push({
+id: String(r.id),
+title: String(r.title),
+year: Math.trunc(r.year || 1900),
+ktCode12: code12,
+ktHex: packKt1Hex(code12),
+topoMask: Math.trunc(r.topoMask || 2),
+motions: Array.isArray(r.motions) ? r.motions.slice(0, 6) : [3, 15],
+dcBond: Math.trunc(r.dcBond === undefined ? 40 : r.dcBond),
+dcStrain: Math.trunc(r.dcStrain === undefined ? 50 : r.dcStrain),
+propHint: String(r.propHint || "shared anchor prop")
+});
+}
+return out;
+}
+function resolveCatalog(optCatalog) {
+if (Array.isArray(optCatalog) && optCatalog.length > 0) {
+return parseCatalogRows(optCatalog);
+}
+return SEED_CATALOG;
+}
+function motionOverlapCount(aArr, bArr) {
+if (!Array.isArray(aArr) || !Array.isArray(bArr)) return 0;
+var hits = 0;
+for (var i = 0; i < aArr.length; i++) {
+if (bArr.indexOf(aArr[i]) >= 0) hits++;
+}
+return hits;
+}
+function scoreTwinPairBps(queryRec, candRec, axisMode) {
+var qCode = (typeof queryRec.ktCode12 === "number" && queryRec.ktCode12 >= KT1_BASE && queryRec.ktCode12 < KT1_LIMIT)
+? Math.trunc(queryRec.ktCode12)
+: encodeKt12(queryRec);
+var cCode = (typeof candRec.ktCode12 === "number" && candRec.ktCode12 >= KT1_BASE && candRec.ktCode12 < KT1_LIMIT)
+? Math.trunc(candRec.ktCode12)
+: encodeKt12(candRec);
+var qDec = decodeKt12(qCode);
+var cDec = decodeKt12(cCode);
+var kinBps = 0;
+if (qDec.circuit === cDec.circuit) kinBps += 1800;
+else if (Math.abs(qDec.circuit - cDec.circuit) === 1) kinBps += 700;
+if (qDec.vessel === cDec.vessel) kinBps += 1500;
+if (qDec.castFlag === cDec.castFlag) kinBps += 1400;
+if (qDec.terminal === cDec.terminal) kinBps += 1300;
+var topoOverlap = popcount8((queryRec.topoMask || 0) & (candRec.topoMask || 0));
+kinBps += Math.min(900, topoOverlap * 450);
+var verbHits = motionOverlapCount(queryRec.motions, candRec.motions);
+kinBps += Math.min(900, verbHits * 300);
+var dBond = Math.abs(Math.trunc(queryRec.dcBond === undefined ? 40 : queryRec.dcBond) - Math.trunc(candRec.dcBond === undefined ? 40 : candRec.dcBond));
+var dStrain = Math.abs(Math.trunc(queryRec.dcStrain === undefined ? 50 : queryRec.dcStrain) - Math.trunc(candRec.dcStrain === undefined ? 50 : candRec.dcStrain));
+var s20Penalty = Math.min(1400, (dBond + dStrain) * 12);
+kinBps = Math.max(200, kinBps - s20Penalty);
+var sameGenre = (qDec.genreIdx === cDec.genreIdx);
+var yrGap = Math.abs(Math.trunc(queryRec.year || 1900) - Math.trunc(candRec.year || 1900));
+var skinBps = 0;
+if (axisMode === "fresh_skin") {
+skinBps = sameGenre ? -1800 : 2200;
+} else {
+skinBps = sameGenre ? 1900 : 300;
+if (yrGap <= 15) skinBps += 500;
+}
+return clampInt(kinBps + skinBps, 0, 10000);
+}
+function rankTwins(queryOrId, axisModeIn, limitIn, optCatalog) {
+var cat = resolveCatalog(optCatalog);
+var mode = axisModeIn === "fresh_skin" ? "fresh_skin" : "same_vibe";
+var lim = clampInt(limitIn || 3, 1, 24);
+var query = null;
+if (typeof queryOrId === "string") {
+for (var i = 0; i < cat.length; i++) {
+if (cat[i].id === queryOrId) {
+query = cat[i];
+break;
+}
+}
+} else if (queryOrId && typeof queryOrId === "object") {
+query = queryOrId;
+}
+if (!query) query = cat[0];
+var out = [];
+for (var c = 0; c < cat.length; c++) {
+var item = cat[c];
+if (query.id && item.id === query.id) continue;
+var bps = scoreTwinPairBps(query, item, mode);
+var dec = decodeKt12(item.ktCode12);
+out.push({
+id: item.id,
+title: item.title,
+year: item.year,
+genreLabel: dec.genreLabel,
+ktHex: item.ktHex,
+propHint: item.propHint,
+topologyTag: "[" + dec.circuitCode + " | Vessel " + dec.vesselCode + " | " + dec.terminalCode + "]",
+matchBps: bps
+});
+}
+out.sort(function (a, b) {
+if (b.matchBps !== a.matchBps) return b.matchBps - a.matchBps;
+return a.id < b.id ? -1 : 1;
+});
+return out.slice(0, lim);
+}
+function fingerprintFromPassage(txObj, optMeta) {
+var tx = txObj || {};
+var meta = optMeta || {};
+var bp = tx.bareProse || {};
+var cirIdx = Math.max(0, CIRCUIT_CODES.indexOf(String(bp.circuit || meta.circuitCode || "P2")));
+var vesIdx = Math.max(0, VESSEL_CODES.indexOf(String(bp.vessel || meta.vesselCode || "D")));
+var trmIdx = Math.max(0, TERMINAL_CODES.indexOf(String(bp.terminal || meta.terminalCode || "T1")));
+var cstIdx = clampInt(bp.castFlag !== undefined ? bp.castFlag : (meta.castFlag || 0), 0, 3);
+var genIdx = clampInt(meta.genreIdx || 0, 0, 7);
+var ktCode12 = encodeKt12({
+circuit: cirIdx,
+vessel: vesIdx,
+castFlag: cstIdx,
+terminal: trmIdx,
+genreIdx: genIdx
+});
+return {
+id: String(meta.id || "live_passage"),
+title: String(meta.title || "Encoded Source Passage"),
+year: Math.trunc(meta.year || 1994),
+ktCode12: ktCode12,
+ktHex: packKt1Hex(ktCode12),
+topoMask: Math.trunc(bp.topoMask !== undefined ? bp.topoMask : (meta.topoMask || 2)),
+motions: Array.isArray(bp.motionCodes) && bp.motionCodes.length > 0 ? bp.motionCodes.slice(0, 5) : [3, 15, 18],
+dcBond: Math.trunc(bp.dcBondCenti !== undefined ? bp.dcBondCenti : 40),
+dcStrain: Math.trunc(bp.dcStrainCenti !== undefined ? bp.dcStrainCenti : 50),
+propHint: String(bp.propHint || meta.propHint || "peeled tactile anchor"),
+bareText: String(bp.text || tx.bareText || "")
+};
+}
+function stepClueFwd(stateIn) {
+var st = stateIn || { rung: 1, clampedTicks: 0, targetIdx: 0, axisCode: 0 };
+var cur = clampInt(st.rung === undefined ? 1 : st.rung, 1, 4);
+var clamped = Math.trunc(st.clampedTicks || 0);
+var nextRung = cur;
+var nextClamped = clamped;
+if (clamped < 0) {
+nextClamped = cleanZero(clamped + 1);
+} else if (cur < 4) {
+nextRung = cur + 1;
+} else {
+nextClamped = cleanZero(clamped + 1);
+}
+var out = {
+rung: nextRung,
+clampedTicks: nextClamped,
+targetIdx: cleanZero(Math.trunc(st.targetIdx || 0)),
+axisCode: cleanZero(Math.trunc(st.axisCode || 0))
+};
+if (st.targetId !== undefined) out.targetId = String(st.targetId);
+if (st.axisMode !== undefined) out.axisMode = String(st.axisMode);
+return out;
+}
+function stepClueRev(stateIn) {
+var st = stateIn || { rung: 1, clampedTicks: 0, targetIdx: 0, axisCode: 0 };
+var cur = clampInt(st.rung === undefined ? 1 : st.rung, 1, 4);
+var clamped = Math.trunc(st.clampedTicks || 0);
+var prevRung = cur;
+var prevClamped = clamped;
+if (clamped > 0) {
+prevClamped = cleanZero(clamped - 1);
+} else if (cur > 1) {
+prevRung = cur - 1;
+} else {
+prevClamped = cleanZero(clamped - 1);
+}
+var out = {
+rung: prevRung,
+clampedTicks: prevClamped,
+targetIdx: cleanZero(Math.trunc(st.targetIdx || 0)),
+axisCode: cleanZero(Math.trunc(st.axisCode || 0))
+};
+if (st.targetId !== undefined) out.targetId = String(st.targetId);
+if (st.axisMode !== undefined) out.axisMode = String(st.axisMode);
+return out;
+}
+function buildClueCard(entryIn, rungIn, optBareProse, optCatalog) {
+var cat = resolveCatalog(optCatalog);
+var ent = entryIn || cat[0];
+var rung = clampInt(rungIn || 1, 1, 4);
+var code12 = (typeof ent.ktCode12 === "number" && ent.ktCode12 >= KT1_BASE && ent.ktCode12 < KT1_LIMIT)
+? Math.trunc(ent.ktCode12)
+: encodeKt12(ent);
+var dec = decodeKt12(code12);
+var yr = Math.trunc(ent.year || 1900);
+var decade = Math.trunc(yr / 10) * 10;
+return {
+rung: rung,
+ktHex: packKt1Hex(code12),
+topologyBadge: "[" + dec.circuitCode + " | Vessel " + dec.vesselCode + " | " + dec.terminalCode + "]",
+clue1BareProse: String(optBareProse || ent.bareText || (dec.vesselLabel + " • " + dec.castLabel)),
+clue2EraGenre: rung >= 2 ? (yr + " " + dec.genreLabel + " (" + decade + "s)") : "Locked (Step to Rung 2)",
+clue3CastAndProp: rung >= 3 ? (dec.castLabel + " • @*7 Prop: " + String(ent.propHint || "shared anchor prop")) : "Locked (Step to Rung 3)",
+revealedTitle: rung >= 4 ? (ent.title + " (" + yr + ")") : "Hidden Until Rung 4",
+sameVibeTwins: rung >= 4 ? rankTwins(ent, "same_vibe", 3, cat) : [],
+freshSkinTwins: rung >= 4 ? rankTwins(ent, "fresh_skin", 3, cat) : []
+};
+}
+function verifyKinematicTwin() {
+for (var c = KT1_BASE; c < KT1_LIMIT; c++) {
+var dec = decodeKt12(c);
+if (dec.code !== c || encodeKt12(dec) !== c) return false;
+}
+var refCode = SEED_CATALOG[0].ktCode12;
+var refHex = packKt1Hex(refCode);
+var raw4 = new Uint8Array(4);
+for (var bi = 0; bi < 4; bi++) {
+raw4[bi] = parseInt(refHex.slice(3 + bi * 2, 5 + bi * 2), 16);
+}
+for (var bit = 0; bit < 32; bit++) {
+var mut = new Uint8Array(raw4);
+mut[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+var badHex = "KT1" + byteToHex2(mut[0]) + byteToHex2(mut[1]) + byteToHex2(mut[2]) + byteToHex2(mut[3]);
+var healed = healKt1Hex(badHex);
+if (!healed.ok || healed.code !== refCode || healed.healedBit !== bit || healed.hex !== refHex) {
+return false;
+}
+}
+var s1 = { rung: 1, clampedTicks: 0, targetIdx: 0, axisCode: 1 };
+var cur = s1;
+for (var f = 0; f < 6; f++) cur = stepClueFwd(cur);
+if (cur.rung !== 4 || cur.clampedTicks !== 3) return false;
+for (var b = 0; b < 6; b++) cur = stepClueRev(cur);
+if (JSON.stringify(cur) !== JSON.stringify(s1)) return false;
+var card3 = buildClueCard(SEED_CATALOG[0], 3, "Bare prose sample.");
+if (card3.revealedTitle.indexOf("Three Men") >= 0) return false;
+var card4 = buildClueCard(SEED_CATALOG[0], 4, "Bare prose sample.");
+if (card4.revealedTitle.indexOf("Three Men") < 0) return false;
+var freshTwins = rankTwins("three_men_boat_1889", "fresh_skin", 3);
+if (!freshTwins.length || freshTwins[0].id !== "war_worlds_1898") return false;
+var vibeTwins = rankTwins("eighty_days_1872", "same_vibe", 3);
+return Boolean(vibeTwins.length && vibeTwins[0].id === "don_quixote_1605");
+}
+return {
+encode: encodeKt12,
+decode: decodeKt12,
+stepFwd: stepClueFwd,
+stepRev: stepClueRev,
+ops: {
+KT1_BASE: KT1_BASE,
+KT1_SPAN: KT1_SPAN,
+GENRE_LABELS: GENRE_LABELS,
+CAST_LABELS: CAST_LABELS,
+VESSEL_LABELS: VESSEL_LABELS,
+SEED_CATALOG: SEED_CATALOG,
+encodeKt12: encodeKt12,
+decodeKt12: decodeKt12,
+packKt1Hex: packKt1Hex,
+healKt1Hex: healKt1Hex,
+packPatchHex: packKt1Hex,
+unpackAndHealPatchHex: healKt1Hex,
+parseCatalogRows: parseCatalogRows,
+scoreTwinPairBps: scoreTwinPairBps,
+fingerprintFromPassage: fingerprintFromPassage,
+rankTwins: rankTwins,
+buildClueCard: buildClueCard
+},
+verify: verifyKinematicTwin
+};
+}
+}, install_kinematic_twin);
+return DQF;
+}
+install_kinematic_twin._dqfInstallId = "install_kinematic_twin";
+if (root && root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_kinematic_twin);
+} else if (root && root.DQF && typeof root.DQF.defineBrick === "function") {
+install_kinematic_twin(root.DQF);
+}
+if (root && root.DQF) {
+root.DQF.install_kinematic_twin = install_kinematic_twin;
+}
+if (typeof module === "object" && module && module.exports) {
+module.exports = { install_kinematic_twin: install_kinematic_twin };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
 /* @dqf-brick src/domain_skin.js (40459 B) */
 /* ============================================================================
  * @dqf/domain-skin (src/domain_skin.js) — Brick 5A
@@ -11909,7 +13445,7 @@ module.exports = { install_bare_prose: install_bare_prose };
     module.exports = { install_domain_skin: install_domain_skin };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/wire_ecc.js (99477 B) */
+/* @dqf-brick src/wire_ecc.js (100628 B) */
 (function initDqfWireEccModule(root) {
 "use strict";
 function install_wire_ecc(DQF) {
@@ -12689,7 +14225,8 @@ var mB = Math.trunc((modCnt * 10000) / tot);
 var kB = 10000 - (sB + cB + mB);
 return { skin: sB, conn: cB, mod: mB, kern: kB, sum: sB + cB + mB + kB };
 }
-function encodeTextToRosetta(rawText, railMode) {
+function encodeTextToRosetta(rawText, railMode, optOpts) {
+var encOpts = (optOpts && typeof optOpts === "object") ? optOpts : Object.create(null);
 var mode = railMode || "lz62_bilingual";
 var keepSpeech = (mode !== "syracuse_gate");
 var isKinematicTextRail = (mode === "kinematic_text");
@@ -13031,11 +14568,29 @@ var bpInfo = (bpOps && typeof bpOps.synthesizeFromRosetta === "function")
 rawText: cappedRawText,
 wordCount: cappedWordCount,
 nouns: cappedNouns,
-verbs: cappedVerbs
+verbs: cappedVerbs,
+profile: encOpts.proseProfile,
+vxCode12: encOpts.vxCode12,
+seedU32: encOpts.vxSeedU32
 })
 : {
 prose: kinematicText,
+vxProse: kinematicText,
+vxCode12: 0,
+vxHex: "",
+vxSeedU32: 0,
+vxEngagementBps: 0,
 tier: clean.length > 0 ? 1 : 0,
+circuit: "P0",
+vessel: "A",
+terminal: "T1",
+castFlag: 0,
+topoMask: 2,
+verbCodes: [],
+motionCodes: [],
+dcBondCenti: 45,
+dcStrainCenti: 50,
+propHint: "shared tactile anchor",
 topologyAddr: "[P0 | Vessel A | T1]",
 exclusionFence: [],
 motionVerbs: []
@@ -13175,9 +14730,27 @@ kinematicText: kinematicText,
 functionalText: functionalText,
 mappedText: mappedText,
 bareProseText: bareProseText,
-formatBareProse: function (profileId) {
+vxProseText: bpInfo.vxProse || bareProseText,
+bareProse: {
+text: bareProseText,
+vxProse: bpInfo.vxProse || bareProseText,
+vxCode12: bpInfo.vxCode12 || 0,
+vxHex: bpInfo.vxHex || "",
+vxSeedU32: bpInfo.vxSeedU32 || 0,
+vxEngagementBps: bpInfo.vxEngagementBps || 0,
+circuit: bpInfo.circuit || "P0",
+vessel: bpInfo.vessel || "A",
+terminal: bpInfo.terminal || "T1",
+castFlag: bpInfo.castFlag || 0,
+topoMask: bpInfo.topoMask || 2,
+motionCodes: bpInfo.motionCodes || bpInfo.verbCodes || [],
+dcBondCenti: bpInfo.dcBondCenti !== undefined ? bpInfo.dcBondCenti : 45,
+dcStrainCenti: bpInfo.dcStrainCenti !== undefined ? bpInfo.dcStrainCenti : 50,
+propHint: bpInfo.propHint || "shared tactile anchor"
+},
+formatBareProse: function (profileId, optVxSpec) {
 return (bpInfo && typeof bpInfo.formatInProfile === "function")
-? bpInfo.formatInProfile(profileId)
+? bpInfo.formatInProfile(profileId, optVxSpec)
 : bareProseText;
 },
 topologyAddr: bpInfo.topologyAddr,

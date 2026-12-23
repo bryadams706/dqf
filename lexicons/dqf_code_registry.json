@@ -20,6 +20,10 @@
       { "prefix": "PG1", "brickId": "dqf.page_cartridge", "socketKind": "layout_shaper", "base": 28672, "span": 4096, "bits": 12 },
       { "prefix": "FBK1", "brickId": "dqf.feedback_seal", "socketKind": "telemetry_seal", "base": 0, "span": 16384, "bits": 14 }
     ],
+    "prose": [
+      { "prefix": "VX1", "brickId": "dqf.variation_gravity", "socketKind": "prose_shaper", "base": 40960, "span": 4096, "bits": 12 },
+      { "prefix": "KT1", "brickId": "dqf.kinematic_twin", "socketKind": "prose_shaper", "base": 45056, "span": 4096, "bits": 12 }
+    ],
     "reserved": [
       { "prefix": "LX1", "brickId": "dqf.level_sim_reserved", "socketKind": "sim_shaper", "base": 32768, "span": 4096, "bits": 12 }
     ]
