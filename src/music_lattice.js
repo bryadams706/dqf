@@ -7502,19 +7502,22 @@
             // Stage 3: Lead & Vocal Hook Call-and-Response Over Foundation
             var isLyricBar = (notes1.length > 0 && Boolean(notes1[0].lyricProsody));
             if (!isLyricBar && notes1.length > 0) {
-              var wantCallResp = (cfg.passCount === 3 || cfg.leadGravityRole === 0 || cfg.leadGravityRole === 1);
+              var wantCallResp = (cfg.passCount >= 2 || cfg.leadGravityRole === 0 || cfg.leadGravityRole === 1);
               if (wantCallResp && !ph1.loud && !ph1.isFillBar && notes1.length >= (cfg.passCount === 3 ? 3 : 4)) {
-                // Carve a breathing window in the back half of Verse bars where Rhythm/Keys answers!
-                var candDrop = -1;
-                for (var ni = notes1.length - 1; ni >= 1; ni--) {
-                  var rn = notes1[ni];
-                  var rp = Math.trunc(rn.relPulse || 0);
-                  if ((rn.durPulses || 1) === 1 && rp >= midSlot1 && !rn.anticipateNext && (((ansMask1 >>> rp) & 1) === 1 || rp === bLen1 - 2)) {
-                    candDrop = ni;
-                    break;
+                // Carve 1..2 breathing windows in Verse bars where Rhythm/Arpeggio answers so distorted Verse riffs sing rather than chatter!
+                var hasRhyBedHere = (((ph1.stemMask4 === undefined ? 15 : ph1.stemMask4) & 2) !== 0);
+                var maxVerseDrops = (hasRhyBedHere && notes1.length >= 5) ? 2 : 1;
+                for (var vd = 0; vd < maxVerseDrops; vd++) {
+                  var candDrop = -1;
+                  for (var ni = notes1.length - 1; ni >= 1; ni--) {
+                    var rn = notes1[ni];
+                    var rp = Math.trunc(rn.relPulse || 0);
+                    if ((rn.durPulses || 1) === 1 && rp >= midSlot1 && !rn.anticipateNext && (((ansMask1 >>> rp) & 1) === 1 || rp >= bLen1 - 3)) {
+                      candDrop = ni;
+                      break;
+                    }
                   }
-                }
-                if (candDrop >= 1) {
+                  if (candDrop < 1) break;
                   var prevN = notes1[candDrop - 1];
                   var dropN = notes1[candDrop];
                   if (prevN && !prevN.palm && (prevN.relPulse + prevN.durPulses === dropN.relPulse)) {
@@ -8330,7 +8333,8 @@
                 var stopTimeDrop = (isLastBarBeforeChorus && (barTransMode === 0 || barTransMode === 5))
                   ? (barTransMode === 5 ? 1 : (availP >= 4 ? 2 : 1))
                   : 0;
-                var arcPlan = (!lyricTokens && (sec.kind !== "intro" || secBars >= 2))
+                var isQuietIntroSec = (sec.kind === "intro" && !sec.loud);
+                var arcPlan = (!lyricTokens && !isQuietIntroSec)
                   ? arrOps.apply8BarGuitarPhraseArc({
                       barNotes: riffBar.notes,
                       barIn8: barIn8,
@@ -9126,7 +9130,7 @@
           var rhythmKeyWave = (rigMode === "rhodes_lead") ? "ep_rhodes" : (rigMode === "choir_lead" ? "vocal_choir" : "piano_grand");
           var hasActiveDistCart = (distCode >= 4096 && distCode < 8192 && (distCode & 7) > 0);
           var mainDistCfg = hasActiveDistCart ? distOps.decodeDist13(distCode) : null;
-          // Channel-1 Silver Class-A Tube Clean / Edge-Breakup for quiet verses (keeps same Alnico pickup, SVF & 4x12+S20 cab!)
+          // Channel-1 Silver Class-A Tube Clean / Edge-Breakup strictly for polyphonic clean_bed chords & let-ring arpeggios!
           var verseDistCode = mainDistCfg
             ? distOps.encodeDist13({
                 topology: 1,
@@ -9134,6 +9138,16 @@
                 midFocus: mainDistCfg.midFocus,
                 cabBody: mainDistCfg.cabBody,
                 sustainComp: Math.min(1, mainDistCfg.sustainComp)
+              })
+            : distCode;
+          // Channel-2 Overdriven Tube Crunch for single-note Verse riffs, Pre-Chorus hooks & Intro motifs (CLASS-25: 0 bare dry clean single-note plinking!)
+          var verseLeadDistCode = mainDistCfg
+            ? distOps.encodeDist13({
+                topology: Math.max(2, mainDistCfg.topology),
+                driveIdx: Math.max(3, mainDistCfg.driveIdx - 1),
+                midFocus: mainDistCfg.midFocus,
+                cabBody: mainDistCfg.cabBody,
+                sustainComp: Math.max(2, mainDistCfg.sustainComp)
               })
             : distCode;
           var isNativeSynthGenre = Boolean(!rigLocked && rigMode === "genre_native" && useGenreDsp && (genreCfg.ampProfile === 4 || genreCfg.ampProfile === 5));
@@ -9583,8 +9597,9 @@
                   var aOff = Math.min(totalSamples - 1, startS + ae.relPulse * pulseSamples + aeOffS + 23);
                   if (aOff >= totalSamples) break;
                   var strWave = ae.damped ? "palm" : baseCleanWave;
+                  var aeVoices = (Array.isArray(ae.voicesTenths) && ae.voicesTenths.length > 0) ? ae.voicesTenths : [ae.freqTenths];
                   var strSeg = getCachedVoice(
-                    [ae.freqTenths],
+                    aeVoices,
                     ae.durMs,
                     strWave,
                     ae.pan,
@@ -9809,9 +9824,10 @@
                 var yxReplacedRhythm = Boolean(yxCue && yxCue.active && yxCue.replaceElectricRhythm && !useKeyboardRhythm);
                 var layeredPowerGtr = yxReplacedRhythm ? false : renderPowerAndChugLayer(ev, startS, vlPad);
                 if (yxCue && yxCue.active) {
+                  yxCue.pulseMs = plan.pulseMs;
                   if (yxCue.useAcoustic && yxCue.acousticGainPct > 0) {
                     var acPitches = [vlPad.bassTenths].concat(vlPad.voiceTenths);
-                    var acKey = "AC|" + acPitches.join(",") + "|" + padDurMs + "|" + yxCode12 + "|" + yxCue.strumPatternMask + "|" + yxCue.chugPatternMask;
+                    var acKey = "AC|" + acPitches.join(",") + "|" + padDurMs + "|" + plan.pulseMs + "|" + yxCode12 + "|" + yxCue.strumPatternMask + "|" + yxCue.chugPatternMask;
                     var acSeg = yxSegCache[acKey];
                     if (!acSeg) {
                       acSeg = yxOps.renderAcousticCueInt24(acPitches, padDurMs, yxCode12, yxCue, gBps, yxSeedHere ^ ((yxCue.rakeJitterIdx + 1) * 40503));
@@ -9852,7 +9868,8 @@
                     pulses: Math.max(4, Math.trunc(ev.durPulses || plan.barLen || 8))
                   }, lxSeedHere);
                   if (lxCue && lxCue.active && lxCue.gainPct > 0) {
-                    var lxKey = vlPad.voiceTenths.join(",") + "|" + padDurMs + "|" + lxCode12 + "|" + lxCue.effectiveTimbre + "|" + lxCue.pulseMask + "|" + (lxCue.gangShout ? 1 : 0) + "|" + lxCue.onsetScatterIdx;
+                    lxCue.pulseMs = plan.pulseMs;
+                    var lxKey = vlPad.voiceTenths.join(",") + "|" + padDurMs + "|" + plan.pulseMs + "|" + lxCode12 + "|" + lxCue.effectiveTimbre + "|" + lxCue.pulseMask + "|" + (lxCue.gangShout ? 1 : 0) + "|" + lxCue.onsetScatterIdx;
                     var lxSeg = lxSegCache[lxKey];
                     if (!lxSeg) {
                       lxSeg = lxOps.renderVocalCueInt24(vlPad.voiceTenths, padDurMs, lxCode12, lxCue, gBps, lxSeedHere ^ ((lxCue.onsetScatterIdx + 1) * 40503));
@@ -10277,10 +10294,11 @@
 
               var isLoudRiff = Boolean(ev.loud) || alwaysDistLead;
               var isSoloRiffSec = (ev.secKind === "bridge" || ev.secKind === "climax");
+              var isGentleOutroBell = (ev.role === "outro_clean_bell" || ev.role === "outro_drone_bloom");
               var useCartLead = Boolean(rigMode !== "dual_piano" && !ev.palm && hasActiveDistCart && !isNativeSynthGenre);
-              var activeLeadDist = isLoudRiff ? distCode : verseDistCode;
+              var activeLeadDist = isGentleOutroBell ? verseDistCode : (isLoudRiff ? distCode : verseLeadDistCode);
               var noteWave = rigMode === "dual_piano" ? "piano_grand"
-                : (useCartLead ? "dqf_dist" : resolveSectionAmpWave(Boolean(ev.loud), Boolean(ev.palm)));
+                : (useCartLead ? "dqf_dist" : resolveSectionAmpWave(Boolean(ev.loud) || !isGentleOutroBell, Boolean(ev.palm)));
               // Keep Verse/Chorus guitar leads in their natural singing D/G-string midrange; in KX1 3-Layer Wall mode, clear Chorus hooks into the 2:1 singing octave above the 396 Hz rhythm wall!
               if ((noteWave === "piano_grand" || (noteWave === "dqf_dist" && isSoloRiffSec)) && !ev.palm && riffF < tonicT * 2) riffF *= 2;
               else if (kxActive && kxCfg.guitarWallMode >= 2 && isLoudRiff && !ev.palm && noteWave === "dqf_dist" && riffF < Math.trunc((tonicT * 7) / 4)) {
@@ -10373,9 +10391,11 @@
                 }
               } else {
                 var rVoices = [riffF];
+                var phHere = (plan.phrases && ev.phraseIdx !== undefined) ? plan.phrases[ev.phraseIdx] : null;
+                var isOctaveIntroHook = Boolean(phHere && phHere.introStage === "octave_dyad_halftime_drop" && !ev.palm);
                 if (noteWave === "piano_grand" && rigMode === "dual_piano") {
                   rVoices = [Math.trunc(riffF / 2), riffF];
-                } else if (!useKeyboardRhythm && useGenreDsp && (ev.role === "gate2_octave" || genreCfg.voicingMode === 5) && (genreCfg.voicingMode === 1 || genreCfg.voicingMode === 2 || genreCfg.voicingMode === 5)) {
+                } else if (!useKeyboardRhythm && useGenreDsp && (isOctaveIntroHook || ((ev.role === "gate2_octave" || genreCfg.voicingMode === 5) && (genreCfg.voicingMode === 1 || genreCfg.voicingMode === 2 || genreCfg.voicingMode === 5)))) {
                   rVoices = [Math.trunc(riffF / 2), riffF]; // Classic 90s / Siamese Dream 1:2 octave-dyad hook!
                 }
                 activeVoiceCount = rVoices.length;
@@ -10743,12 +10763,25 @@
                   continue;
                 }
                 if (actPh.introStage === "lone_motif_flam_slam" && (dMask4 & 8) !== 0) {
-                  // Staged Lone-Motif Intro Pickup: silent until final 2 pulses, then open-close hat + snare flam slam into Verse 1!
-                  if (relB === Math.max(0, actPh.pulses - 2)) {
+                  // Staged Lone-Motif Intro: subtle steady quarter-note closed/warm hat timekeeping anchor -> final 2-pulse snare flam slam into Verse 1!
+                  if (actPh.isSectionEndBar && relB === Math.max(0, actPh.pulses - 2)) {
                     mixDrumWithChoke(isElecKit ? "hat_o" : "hat_open_close", dSample, 48);
-                  } else if (relB === actPh.pulses - 1) {
+                  } else if (actPh.isSectionEndBar && relB === actPh.pulses - 1) {
                     mixDrumWithChoke("kick", dSample, 58);
                     mixDrumWithChoke(isElecKit ? "snare" : "snare_flam", dSample, 70);
+                  } else if ((relB & 1) === 0) {
+                    mixDrumWithChoke(isElecKit ? "hat_c" : "hat_15_warm", dSample, relB === 0 ? 32 : 26);
+                  }
+                  continue;
+                }
+                if ((actPh.introStage === "clean_strum_hat_pocket" || actPh.introStage === "octave_dyad_halftime_drop") && !actPh.loud && (dMask4 & 8) !== 0) {
+                  // Crisp Beat-1 Kick + steady quarter-note Warm 15in Hi-Hat count-in pulse so clean strums & syncopated octave hooks lock to Beat 1!
+                  if (relB === 0) mixDrumWithChoke("kick", dSample, 42);
+                  if (actPh.isSectionEndBar && relB === actPh.pulses - 1) {
+                    mixDrumWithChoke("kick", dSample, 54);
+                    mixDrumWithChoke(isElecKit ? "snare" : "snare_flam", dSample, 66);
+                  } else if ((relB & 1) === 0) {
+                    mixDrumWithChoke(isElecKit ? "hat_c" : "hat_15_warm", dSample, relB === 0 ? 36 : 28);
                   }
                   continue;
                 }
@@ -11949,6 +11982,15 @@
               var lxProbeAudio = renderSongPlanInt24(lxProbePlan, { kxCode12: 52219, lxCode12: 35395, yxCode12: 54609, tonicHz: 147, gainBps: 7800 });
               if (!lxProbeAudio || lxProbeAudio.peak <= 0) return false;
             }
+            // CLASS-25 Guard: verify quiet Intro bars carry 0 accidental 8-step chugRiserSteps velocity/pitch ramps & Verses always carry active Rhythm Chords!
+            var introGridPlan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreCode29: gCode, durationSec: 45, generatorSeedU32: 1513922103 });
+            for (var igi = 0; igi < introGridPlan.events.length; igi++) {
+              var igEv = introGridPlan.events[igi];
+              if (igEv.kind === "chord_pad") {
+                if (igEv.secKind === "intro" && !igEv.loud && Array.isArray(igEv.chugRiserSteps) && igEv.chugRiserSteps.length > 0) return false;
+                if ((igEv.secKind === "verse1" || igEv.secKind === "verse2") && !igEv.loud && ((igEv.stemMask4 === undefined ? 15 : igEv.stemMask4) & 2) === 0) return false;
+              }
+            }
             return true;
           }
         };
@@ -12352,7 +12394,10 @@
                     var mHold12 = mae.hold12 !== undefined ? Math.trunc(mae.hold12) : (mae.holdPulses * 12);
                     var mDurT = Math.max(18, mHold12 * 10 - 6);
                     var mVel = Math.max(48, Math.min(96, Math.trunc((mae.velQ10 * 92) / 1024)));
-                    notes.push({ startTick: mStartT, durTicks: mDurT, freqTenths: mae.freqTenths, vel: mVel });
+                    var mVoices = (Array.isArray(mae.voicesTenths) && mae.voicesTenths.length > 0) ? mae.voicesTenths : [mae.freqTenths];
+                    for (var mvi = 0; mvi < mVoices.length; mvi++) {
+                      notes.push({ startTick: mStartT, durTicks: mDurT, freqTenths: mVoices[mvi], vel: mVel });
+                    }
                   }
                 } else {
                   for (var v = 0; v < vl.voiceTenths.length; v++) {

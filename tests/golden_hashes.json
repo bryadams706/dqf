@@ -62,9 +62,9 @@
       "z12Fnv32": "0xA10589D0",
       "audio": {
         "frames": 645600,
-        "peak": 6543086,
-        "hostFp": "48000:645600:22435:102",
-        "exactLsbFnv32": "0x933CD189"
+        "peak": 6543026,
+        "hostFp": "48000:645600:59108:59",
+        "exactLsbFnv32": "0xE5FE0381"
       }
     },
     "pcm_kx1_snare_flam": {

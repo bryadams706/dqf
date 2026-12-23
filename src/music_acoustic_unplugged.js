@@ -524,10 +524,12 @@
           var strTau = new Int32Array(nV);
 
           var pulses = (cue && cue.pulses) ? clampInt(cue.pulses, 1, 16) : 8;
-          var pulseSamples = Math.max(512, Math.trunc(nSamples / pulses));
+          var pulseSamples = (cue && cue.pulseMs && cue.pulseMs > 0)
+            ? Math.max(512, Math.trunc((SAMPLE_RATE * Math.trunc(cue.pulseMs)) / 1000))
+            : Math.max(512, Math.trunc(nSamples / pulses));
           var strumMask = (cue && cue.strumPatternMask) ? cue.strumPatternMask : 65535;
           var chugMask = (cue && cue.chugPatternMask) ? cue.chugPatternMask : 0;
-          var rakeBase = bodyMode === 3 ? 720 : (bodyMode === 1 ? 380 : 620);
+          var rakeBase = bodyMode === 3 ? 280 : (bodyMode === 1 ? 180 : 240);
 
           var rng = (((seedU32In || 2654435769) >>> 0) ^ ((cfg.code * 40503) >>> 0)) >>> 0;
           if (rng === 0) rng = 2654435769;
@@ -562,8 +564,9 @@
           var peak = 0;
 
           for (var i = 0; i < nSamples; i++) {
-            var slot = Math.min(pulses - 1, Math.trunc(i / pulseSamples));
-            if (slot !== curSlot) {
+            var rawSlot = Math.trunc(i / pulseSamples);
+            if (rawSlot < pulses && rawSlot !== curSlot) {
+              var slot = rawSlot;
               curSlot = slot;
               var slotStart = slot * pulseSamples;
               var isOpenStrum = (((strumMask >>> slot) & 1) === 1);
@@ -972,6 +975,12 @@
           if (!pcmAc || pcmAc.peak <= 50000 || pcmAc.peak > INT24_MAX) return false;
           if (!pcmNoir || pcmNoir.peak <= 50000 || pcmNoir.peak > INT24_MAX) return false;
           if (!pcmMosh || pcmMosh.peak <= 50000 || pcmMosh.peak > INT24_MAX) return false;
+          // CLASS-25 Guard: trailing padTailMs (+160 ms) must NEVER stretch pulse grid onsets when cue.pulseMs is set!
+          var gridCue = { pulses: 4, pulseMs: 120, strumPatternMask: 5, chugPatternMask: 0, acousticBody: 1, jangleAndCourse: 1, micWoodAir: 0 };
+          var pcmGridExact = renderAcousticCueInt24([1470, 2205, 2940], 480, chugCode, gridCue, 7800, s0);
+          var pcmGridTail = renderAcousticCueInt24([1470, 2205, 2940], 640, chugCode, gridCue, 7800, s0);
+          var beat3Sample = 2 * Math.trunc((SAMPLE_RATE * 120) / 1000);
+          if (pcmGridExact.pcmL[beat3Sample + 64] !== pcmGridTail.pcmL[beat3Sample + 64]) return false;
           return diverged && CEIL_SQ53 === 94906265;
         }
 
