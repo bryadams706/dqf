@@ -210,10 +210,10 @@
       }
     }
 
-    function addPhrasalGroup(vOp, mot, sub, topo, pairsStr) {
+    function addPhrasalGroup(vOp, mot, sub, topo, pairsStr, optCast) {
       var packed = packDesc({
         tap: TAP_VERB, nounOp: 0, verbOp: vOp, motionId: mot,
-        subRole: sub, topoMask: topo, castFlag: 0
+        subRole: sub, topoMask: topo, castFlag: optCast || 0
       });
       var arr = pairsStr.split(" ");
       for (var i = 0; i < arr.length; i++) {
@@ -257,7 +257,7 @@
         "matrices:matrix vertices:vertex axes:axis crises:crisis analyses:analysis"
       );
 
-      // ---- 2. Phrasal Verb 2-Word Lookahead (150+ entries, stem_particle) ----
+      // ---- 2. Phrasal Verb 2-Word Lookahead (260+ entries, stem_particle) ----
       addPhrasalGroup(15, 13, 2, TOPO_DRAIN,
         "bleed_off bleed_out vent_off vent_out drain_off drain_out flush_out shed_off blow_off " +
         "cool_down die_down subside_to clear_out clean_out wash_out pump_out purge_out air_out"
@@ -267,44 +267,67 @@
         "let_up slack_off soften_up drop_back fall_back"
       );
       addPhrasalGroup(15, 16, 3, TOPO_RUPTURE,
-        "break_off break_up cut_off cut_loose sever_from split_up part_ways walk_away pull_out " +
-        "opt_out drop_out phase_out cast_off throw_out shut_off power_down tear_down"
+        "break_off break_up break_out break_free bust_out cut_off cut_loose sever_from split_up " +
+        "part_ways walk_away walk_out run_away escape_from slip_free pull_out opt_out drop_out " +
+        "phase_out cast_off cast_out drive_out kick_out throw_out shut_off power_down tear_down " +
+        "turn_on turn_against sell_out double_cross",
+        0
       );
       addPhrasalGroup(15, 5, 0, TOPO_CLAMP,
         "clamp_down lock_down crack_down hem_in close_in zero_in box_in wall_off seal_off " +
-        "shut_down choke_off bottle_up bog_down tie_up"
+        "shut_down choke_off bottle_up bog_down tie_up pin_in trap_in"
       );
       addPhrasalGroup(15, 4, 1, TOPO_CLAMP,
-        "hold_back hold_off ward_off fend_off keep_out rule_out filter_out screen_out block_off"
+        "hold_back hold_off ward_off fend_off keep_out rule_out filter_out screen_out block_off " +
+        "bar_from shut_out"
       );
       addPhrasalGroup(11, 15, 0, TOPO_RESON,
         "lock_onto sync_up line_up mesh_with team_up join_up link_up hook_up pair_up " +
-        "blend_in fit_in settle_on agree_on sign_off"
+        "blend_in fit_in settle_on agree_on sign_off bond_with side_with stand_with stick_with " +
+        "ally_with make_peace make_amends warm_to confide_in",
+        CAST_DYAD
+      );
+      addPhrasalGroup(11, 15, 1, TOPO_RESON,
+        "band_together rally_around come_together join_forces pull_together",
+        CAST_CREW
       );
       addPhrasalGroup(11, 1, 1, TOPO_DRAIN,
         "lock_in pin_down root_in touch_down settle_down bed_down dock_with"
       );
+      addPhrasalGroup(11, 14, 2, TOPO_RESON | TOPO_DRAIN,
+        "head_home go_home return_home retire_to move_away start_over settle_in live_on " +
+        "ride_off drive_off sail_away fly_away"
+      );
       addPhrasalGroup(12, 9, 0, 0,
-        "turn_around pivot_to branch_off veer_off switch_over roll_over shift_over hand_over"
+        "turn_around pivot_to branch_off veer_off switch_over switch_out swap_out roll_over " +
+        "shift_over hand_over double_back trade_places"
       );
       addPhrasalGroup(12, 10, 1, 0,
-        "set_up spin_up stand_up build_up put_together lay_down lay_out map_out roll_out"
+        "set_up spin_up stand_up build_up put_together lay_down lay_out map_out roll_out " +
+        "pass_down hand_down entrust_to"
       );
       addPhrasalGroup(13, 3, 1, 0,
         "push_through press_on drive_on power_through break_through follow_through carry_out " +
-        "step_up ramp_up gear_up speed_up hunt_down track_down"
+        "step_up ramp_up gear_up speed_up hunt_down track_down fight_back push_back"
       );
       addPhrasalGroup(13, 6, 4, TOPO_STEALTH,
-        "slip_past slip_through slip_by sneak_past thread_through creep_past duck_under"
+        "slip_past slip_through slip_by slip_away sneak_past sneak_out sneak_away thread_through " +
+        "creep_past duck_under fake_out throw_off shake_off decoy_away"
       );
       addPhrasalGroup(13, 7, 2, TOPO_STEALTH,
         "go_around work_around route_around pass_by skirt_around"
       );
       addPhrasalGroup(13, 11, 3, 0,
-        "open_up pry_open dig_up bring_out point_out sort_out figure_out clear_up patch_up"
+        "open_up pry_open dig_up bring_out point_out sort_out figure_out clear_up patch_up " +
+        "tip_off wake_up come_alive stumble_on stumble_upon find_out"
       );
       addPhrasalGroup(14, 2, 3, 0,
-        "hold_on hang_on stand_by watch_over look_after check_on double_check back_up shore_up"
+        "hold_on hang_on stand_by watch_over look_after check_on double_check back_up shore_up " +
+        "hole_up dig_in hunker_down stand_ground hold_ground face_down"
+      );
+      addPhrasalGroup(14, 17, 3, TOPO_RESON,
+        "take_in care_for stick_up shelter_with",
+        CAST_DYAD
       );
 
       // ---- 3. 10 STRUCTURAL KINEMATIC NOUNS (Tap 0, NounOps 1..10, SubRoles 0..5) ----
@@ -925,7 +948,7 @@
             label: subRoleLabel(phD.verbOp, phD.subRole),
             motionId: phD.motionId,
             topoMask: phD.topoMask,
-            castFlag: 0,
+            castFlag: phD.castFlag || 0,
             tap: TAP_VERB
           };
         }
