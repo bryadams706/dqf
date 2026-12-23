@@ -16,6 +16,7 @@
       { "prefix": "KX1", "brickId": "dqf.full_band_kit", "socketKind": "music_shaper", "base": 49152, "span": 4096, "bits": 12 },
       { "prefix": "YX1", "brickId": "dqf.acoustic_unplugged", "socketKind": "music_shaper", "base": 53248, "span": 4096, "bits": 12 },
       { "prefix": "ZX1", "brickId": "dqf.chamber_rock_palette", "socketKind": "music_shaper", "base": 57344, "span": 4096, "bits": 12 },
+      { "prefix": "IX1", "brickId": "dqf.channel_interest", "socketKind": "music_shaper", "base": 61440, "span": 4096, "bits": 12 },
       { "prefix": "GX1", "brickId": "dqf.gravity_cartridge", "socketKind": "music_shaper", "base": 0, "span": 65536, "bits": 16 },
       { "prefix": "CX1", "brickId": "dqf.chord_progression", "socketKind": "music_shaper", "base": 0, "span": 65536, "bits": 16 },
       { "prefix": "MX1", "brickId": "dqf.style_harvester", "socketKind": "music_shaper", "base": 0, "span": 65536, "bits": 16 }
@@ -29,7 +30,7 @@
       { "prefix": "KT1", "brickId": "dqf.kinematic_twin", "socketKind": "prose_shaper", "base": 45056, "span": 4096, "bits": 12 }
     ],
     "reserved": [
-      { "prefix": "QX1", "brickId": "dqf.level_sim_reserved", "socketKind": "sim_shaper", "base": 61440, "span": 4096, "bits": 12 }
+      { "prefix": "QX1", "brickId": "dqf.level_sim_reserved", "socketKind": "sim_shaper", "base": 65536, "span": 4096, "bits": 12 }
     ]
   }
 }

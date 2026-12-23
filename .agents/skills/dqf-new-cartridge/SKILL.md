@@ -35,8 +35,9 @@ Assign new 12-bit (`4,096`-state) or 13-bit descriptors to the next free disjoin
 | `KX1` (`dqf.full_band_kit`) | 12-bit: `49152..53247` | `4,096` | Full-band L/R guitar wall, snare flams, 5-artic hats & big toms |
 | `YX1` (`dqf.acoustic_unplugged`) | 12-bit: `53248..57343` | `4,096` | Sitka dreadnought, chuggy 5ths, 12-str jangle, felt noir & moshpit |
 | `ZX1` (`dqf.chamber_rock_palette`) | 12-bit: `57344..61439` | `4,096` | Bowed/pizz chamber cello, Hammond B3 Leslie, picked bass & plucks |
-| **Next Free 12-Bit Window (`QX1`)** | **12-bit: `61440..65535`** | **`4,096`** | **Reserved / available for next 12-bit cartridge** |
-| `GX1` / `CX1` / `MX1` | 16-bit: `0..65535` | `65,536` | Dual-well gravity / 4-chord Roman / StyleRig (`MX1` accepts legacy `SX1`) |
+| `IX1` (`dqf.channel_interest`) | 12-bit: `61440..65535` | `4,096` | 5-channel symbolic interest mixer & `S20` ear-trainer learning telemetry |
+| **Next Free Windows (`QX1` / `11b`)** | **12-bit: `65536..69631`** | **`4,096`** | **Next 12-bit `Int32` window (`10240..12287` `2,048`-state 11-bit gap also free)** |
+| `GX1` / `CX1` / `MX1` / `FBK1` | `14..16`-bit: `0..65535` | `65,536` | Dual-well gravity / 4-chord Roman / StyleRig / `14`-bit `FBK1` feedback seal |
 
 Every `decode*` function **must** return `code: w` (`CLASS-17`) and heal all `32/32` MSB-first bit flips (`buf[bit >>> 3] ^= (1 << (7 - (bit & 7)))`). Pass `, install_<name>` as the 2nd argument to `DQF.defineBrick({ ... }, install_<name>)` and register via `root.DQF.use(install_<name>)` so `DQF.buildMinimalWorkerSource([id])` (`Gate 4L` / `CLASS-19`) emits the brick installer into isolated Web Workers. Declare `doc.patch: { prefix, span, fields: [[name, bits], ...] }` (`Gate 1D` / `Gate 3B`), register the prefix in `lexicons/dqf_code_registry.json`, and expose a pure-data `uiSpec: { socketKind, controls }` when the cartridge mounts inside `DQF.ui.mountCartridgeSlot` (`CLASS-20`). If `kind === "stepper"` or `"duplex"`, enforce `stepRev(stepFwd(x)) === x` with compact residual receipts and add a vector to **Gate 3C** (`CLASS-21`).
 
