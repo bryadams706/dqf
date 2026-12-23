@@ -52,6 +52,12 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 
 ## Session Log
 
+### 2026-12-23 (Afternoon Pass 71) — Whole-Project Sanity Audit, `IX1` / `QX1` Code-Registry Sync & Gate 3 Disjoint Descriptor Window Guard (`dqf_code_registry.json`, `dqf_build_gate.js`, `README.md`, `.agents/skills/*`)
+- **Code-Registry Completeness & Disjoint Window Guard (`lexicons/dqf_code_registry.json`, `tools/dqf_build_gate.js`, `.agents/skills/dqf-new-cartridge/SKILL.md`):**
+  - Registered `IX1` (`dqf.channel_interest`, `61440..65535`) in `lexicons/dqf_code_registry.json` & `dqf-new-cartridge/SKILL.md`, moved reserved `QX1` to `65536..69631` (with `10240..12287` `11`-bit gap documented), and added a permanent **Gate 3** check in `tools/dqf_build_gate.js` verifying that every brick declaring `doc.patch` is registered in `dqf_code_registry.json` with zero overlapping `base > 0` windows.
+- **Documentation & Skill Guardrail Refresh (`README.md`, `dqf-labs/index.html`, `.agents/skills/dqf-fault-triage/SKILL.md`):**
+  - Synced live module/brick counts (`36` `src/*.js` modules, `58/58` self-guarded headless SISO bricks) across `README.md` and `dqf-labs/index.html`, and updated `dqf-fault-triage/SKILL.md` through `CLASS-01..27`.
+
 ### 2026-12-23 (Afternoon Pass 70) — Fixed Verse 2 / Pre-Chorus `"chug_only"` + `l02AccM` Rhythm Starvation & Mode-4 Strum Cross-Register Choking (`CLASS-27`, `Music Lab 3.7.58`, `Unified Deck 1.4.61`)
 - **Sustained Let-Ring Verse 1/2 & Pre-Chorus Backing Chord Beds (`CLASS-27`, `src/music_lattice.js`, `src/music_arrangement.js`, `src/music_chamber_palette.js`, `src/music_acoustic_unplugged.js`, `docs/LESSONS_LEARNED.md`):**
   - Fixed `renderPowerAndChugLayer` routing all rock `verse2` and `prechorus` bars to `subStyle = "chug_only"` (where `l02_hybrid` `l02AccM = 17, l02ChgM = 0` suppressed open chords and dropped 6/8 of each bar silent, leaving only two `140 ms` damped `"palm"` thuds at `lateTail ~ 25,443` under the single-note melody): `verse2` now retains the full `clean_bed` let-ring strummed/arpeggiated chord bed (reinforced on evolved Verse 2 bars by a warm tucked Beat-1/3 tube root-5th anchor and seated Left/Stereo opposite Right-panned single-note melodies), while `prechorus` routes to `comp_chug` (`2`-pulse open Beat-1/3 power chords + filled `effL02Chg` off-beat chugs).

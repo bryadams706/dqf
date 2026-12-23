@@ -1006,6 +1006,33 @@ function runGate3And4HeadlessFuzz() {
   if (!vFull || !vFull.allOk) failGate(3, "DFull.verifyAll() failed in headless VM");
   assertPureIntegerTree(vFull, "DFull.verifyAll");
 
+  const codeRegPath = path.join(REPO_ROOT, "lexicons", "dqf_code_registry.json");
+  const codeRegObj = JSON.parse(fs.readFileSync(codeRegPath, "utf8"));
+  const regByPrefix = Object.create(null);
+  const posWindows = [];
+  const regPacks = (codeRegObj && codeRegObj.packs) || {};
+  const packKeys = Object.keys(regPacks);
+  for (let pk = 0; pk < packKeys.length; pk++) {
+    const entries = regPacks[packKeys[pk]] || [];
+    for (let ei = 0; ei < entries.length; ei++) {
+      const ent = entries[ei];
+      if (!ent || !ent.prefix) continue;
+      if (regByPrefix[ent.prefix]) {
+        failGate(3, "Duplicate prefix '" + ent.prefix + "' in lexicons/dqf_code_registry.json");
+      }
+      regByPrefix[ent.prefix] = ent;
+      if (Number.isInteger(ent.base) && ent.base > 0 && Number.isInteger(ent.span) && ent.span > 0) {
+        for (let wi = 0; wi < posWindows.length; wi++) {
+          const wPrev = posWindows[wi];
+          if (ent.base < wPrev.end && (ent.base + ent.span) > wPrev.base) {
+            failGate(3, "Overlapping descriptor window in dqf_code_registry.json between " + ent.prefix + " [" + ent.base + ".." + (ent.base + ent.span - 1) + "] and " + wPrev.prefix + " [" + wPrev.base + ".." + (wPrev.end - 1) + "]");
+          }
+        }
+        posWindows.push({ prefix: ent.prefix, base: ent.base, end: ent.base + ent.span });
+      }
+    }
+  }
+
   const verifiedBrickDigests = Object.create(null);
   const brickIds = Object.keys(DFull.bricks);
   for (let b = 0; b < brickIds.length; b++) {
@@ -1022,6 +1049,10 @@ function runGate3And4HeadlessFuzz() {
       const pfx = String(desc.doc.patch.prefix || "");
       if (!pfx || !Array.isArray(desc.doc.patch.fields) || desc.doc.patch.fields.length === 0) {
         failGate(3, "SISO brick '" + bid + "' carries malformed doc.patch descriptor");
+      }
+      const regHit = regByPrefix[pfx];
+      if (!regHit || regHit.brickId !== bid || (Number.isInteger(desc.doc.patch.base) && regHit.base !== desc.doc.patch.base)) {
+        failGate(3, "SISO brick '" + bid + "' doc.patch (" + pfx + ") missing or mismatched in lexicons/dqf_code_registry.json");
       }
       let bitSum = 0;
       for (let f = 0; f < desc.doc.patch.fields.length; f++) {
