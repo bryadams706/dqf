@@ -4044,7 +4044,7 @@
             : (kind === "hat_bark" ? 4800 : 6400))))))));
           var cymRiseTau = kind === "ride_shoulder" ? 2600 : (kind === "hat_sizzle" ? 760 : 420);
           var snapMul = (kind === "kick" || kind === "kick_r" || kind === "kick_metal") ? (kind === "kick_metal" ? 16120 : 16180) : (kind === "hat_c_tip" ? 16260 : (sIdx === 3 ? 16295 : 16325));
-          var shellMul = kind === "kick_metal" ? 16358 : (kind === "kick" ? 16363 : (kind === "kick_r" ? 16356 : ((kind === "ride" || kind === "ride_shoulder" || kind === "ride_bell") ? 16379 : ((kind === "snare" || kind === "snare_off" || kind === "ghost") ? snProf.shellMul : 16360))));
+          var shellMul = kind === "kick_metal" ? 16358 : (kind === "kick" ? 16363 : (kind === "kick_r" ? 16356 : ((kind === "ride" || kind === "ride_shoulder" || kind === "ride_bell") ? 16240 : ((kind === "snare" || kind === "snare_off" || kind === "ghost") ? snProf.shellMul : 16360))));
           var tailMul = (kind === "hat_c" || kind === "hat_c_tip" || kind === "hat_pedal") ? (kind === "hat_pedal" ? 16210 : 16296)
             : ((kind === "tom_hi" || kind === "tom_mid" || kind === "tom_lo" || isBigRoomTom) ? 16368 : 16326);
           var svfCut = (kind === "snare" || kind === "snare_off" || kind === "ghost") ? snProf.svfCut : 340;
@@ -4218,10 +4218,10 @@
               var isTipHat = (kind === "hat_c_tip");
               var isWarm15 = (kind === "hat_15_warm");
               var cAtk10 = i < 12 ? Math.trunc((i * 1024) / 12) : 1024;
-              var incTbl = isHat ? HAT_INC_6 : METAL_INC_6;
-              var incScale = isWarm15 ? 884 : (kind === "ride_shoulder" ? 912 : 1024);
-              var turb14 = isHat ? (((airQ10 * 5) + (hpQ10 * 3)) >> 1) : ((bpState * (kind === "ride_shoulder" ? 5 : 3)) >> 1);
-              var pmShift = isHat ? 3 : (kind === "ride_shoulder" ? 3 : 2);
+              var incTbl = HAT_INC_6;
+              var incScale = isWarm15 ? 884 : (isAnyRide ? (kind === "ride_shoulder" ? 856 : 896) : 1024);
+              var turb14 = ((airQ10 * 5) + (hpQ10 * 3)) >> 1;
+              var pmShift = 3;
               mPh[0] = (mPh[0] + ((incTbl[0] * incScale) >> 10)) & 16383;
               var m0 = (sin16384((mPh[0] + turb14) & 16383) * 320) >> 10;
               mPh[1] = (mPh[1] + ((incTbl[1] * incScale) >> 10)) & 16383;
@@ -4257,31 +4257,25 @@
               var rawCymL = 0, rawCymR = 0;
 
               if (isAnyRide) {
-                var pingMod24 = m0 << 7;
-                var bellF1 = kind === "ride_bell" ? 1480 : 1440;
-                var bellF2 = kind === "ride_bell" ? 3620 : 3552;
+                // Crisp Broadband Harvested Bronze Cymbal (0 unmodulated 504/864 Hz eerie bowHum sine drone!):
+                var pingMod24 = (turb14 << 9) + (m0 << 8);
+                var bellF1 = kind === "ride_bell" ? 1520 : 1460;
                 ph24 = (ph24 + Math.trunc((bellF1 * 16777216) / SAMPLE_RATE) + pingMod24) & 16777215;
-                ph2_24 = (ph2_24 + Math.trunc((bellF2 * 16777216) / SAMPLE_RATE) - pingMod24) & 16777215;
-                ph3_24 = (ph3_24 + Math.trunc((504 * 16777216) / SAMPLE_RATE)) & 16777215;
-                ph4_24 = (ph4_24 + Math.trunc((864 * 16777216) / SAMPLE_RATE)) & 16777215;
                 var eRidePing10 = ridePingEnv >> 4;
-                ridePingEnv = (ridePingEnv * (kind === "ride_bell" ? 16368 : 16354)) >> 14;
-                var ping = (((sin16384((ph24 >>> 10) & 16383) * 560 + sin16384((ph2_24 >>> 10) & 16383) * 464) >> 10) * eRidePing10) >> 10;
-                var bowHum = (((sin16384((ph3_24 >>> 10) & 16383) * 580 + sin16384((ph4_24 >>> 10) & 16383) * 444) >> 10) * eShell10) >> 10;
+                ridePingEnv = (ridePingEnv * (kind === "ride_bell" ? 16290 : 16230)) >> 14;
+                var cupTick = (sin16384((ph24 >>> 10) & 16383) * eRidePing10) >> 10;
                 var washL = (bronzeWashL * eLongCym10) >> 10;
                 var washR = (haasWashR * eLongCym10) >> 10;
                 var tipClick = (((hpQ10 * 580 + airQ10 * 444) >> 10) * eSnap10) >> 10;
                 if (kind === "ride_shoulder") {
-                  // Wild Shoulder Chorus Roar: 4524 bps warm mid-bronze roar + wide ~4850 bps stereo overhead wash!
-                  rawCymL = (ping * 140 + bowHum * 290 + washL * 840 + tipClick * 190) >> 10;
-                  rawCymR = (ping * 120 - bowHum * 180 + washR * 860 + tipClick * 170) >> 10;
+                  rawCymL = (cupTick * 110 + washL * 890 + tipClick * 240) >> 10;
+                  rawCymR = (cupTick * 95 + washR * 910 + tipClick * 220) >> 10;
                 } else if (kind === "ride_bell") {
-                  // Cutting Wild Bell Accent: 5:2 crystal cup ping + focused 1200 bps bell image!
-                  rawCymL = (ping * 590 + bowHum * 210 + washL * 380 + tipClick * 260) >> 10;
-                  rawCymR = (ping * 540 + bowHum * 195 + washR * 410 + tipClick * 240) >> 10;
+                  rawCymL = (cupTick * 310 + washL * 620 + tipClick * 360) >> 10;
+                  rawCymR = (cupTick * 285 + washR * 650 + tipClick * 340) >> 10;
                 } else {
-                  rawCymL = (ping * 280 + bowHum * 165 + washL * 640 + tipClick * 230) >> 10;
-                  rawCymR = (ping * 240 + bowHum * 150 + washR * 700 + tipClick * 210) >> 10;
+                  rawCymL = (cupTick * 150 + washL * 780 + tipClick * 310) >> 10;
+                  rawCymR = (cupTick * 135 + washR * 820 + tipClick * 290) >> 10;
                 }
               } else if (kind === "hat_open_close") {
                 // 14in Open-Close Foot-Choke Gesture: wide 4394 bps open wash 0..250 ms -> clutch chick at 250 ms -> 4x clamp over 55 ms!
@@ -4342,13 +4336,13 @@
               cymLp2L += ((cymLp1L - cymLp2L) * lpCutCym) >> 10;
               cymLp1R += ((rawCymR - cymLp1R) * lpCutCym) >> 10;
               cymLp2R += ((cymLp1R - cymLp2R) * lpCutCym) >> 10;
-              var hpAlpha = isTipHat ? 436 : (kind === "hat_pedal" ? 210 : ((kind === "hat_bark" || isWarm15) ? 260 : (kind === "hat_sizzle" ? 310 : (isHat ? 392 : (kind === "ride_shoulder" ? 28 : 38)))));
+              var hpAlpha = isTipHat ? 436 : (kind === "hat_pedal" ? 210 : ((kind === "hat_bark" || isWarm15) ? 260 : (kind === "hat_sizzle" ? 310 : (isHat ? 392 : (kind === "ride_shoulder" ? 225 : 250)))));
               cymLowL += ((cymLp2L - cymLowL) * hpAlpha) >> 10;
               cymLowR += ((cymLp2R - cymLowR) * hpAlpha) >> 10;
               var hiStage1L = cymLp2L - cymLowL;
               var hiStage1R = cymLp2R - cymLowR;
-              if (isHat) {
-                var hpAlpha2 = kind === "hat_sizzle" ? 290 : hpAlpha;
+              if (isHat || isAnyRide) {
+                var hpAlpha2 = kind === "hat_sizzle" ? 290 : (isAnyRide ? 210 : hpAlpha);
                 cymLow2L += ((hiStage1L - cymLow2L) * hpAlpha2) >> 10;
                 cymLow2R += ((hiStage1R - cymLow2R) * hpAlpha2) >> 10;
                 hiStage1L = hiStage1L - cymLow2L;
@@ -4356,7 +4350,7 @@
               }
               var smCymL = (hiStage1L * cAtk10) >> 10;
               var smCymR = (hiStage1R * cAtk10) >> 10;
-              var hatDrive = isHat ? 1420 : (kind === "ride_shoulder" ? 1320 : 1220);
+              var hatDrive = isHat ? 1420 : (kind === "ride_shoulder" ? 1460 : 1400);
               sigL10 = Math.trunc((smCymL * hatDrive) / (1024 + (Math.abs(smCymL) >> 1)));
               sigR10 = Math.trunc((smCymR * hatDrive) / (1024 + (Math.abs(smCymR) >> 1)));
             } else {
@@ -9026,12 +9020,14 @@
           function mixDrumWithChoke(kindIn, startSample, gainPct) {
             var kind = kindIn;
             var snOverride = -1;
+            if (!kxDrumElec && (kind === "tom_hi" || kind === "tom_mid" || kind === "tom_lo") && (!kxCfg || kxCfg.tomKickWeight > 0)) {
+              // Promote legacy short Q14 toms to harvested Q20 deep pitch-drop Big-Room Toms across acoustic song renders!
+              kind = kind === "tom_hi" ? "tom_room_hi" : (kind === "tom_mid" ? "tom_room_mid" : "tom_room_lo");
+            }
             if (kxActive && kxDrumPh && !kxDrumElec) {
               var isLoudKx = Boolean(kxDrumPh.loud);
               var phIdxKx = Math.max(0, Math.trunc(kxDrumPh.idx || 1) - 1);
-              if ((kind === "tom_hi" || kind === "tom_mid" || kind === "tom_lo") && kxCfg.tomKickWeight >= 2) {
-                kind = kind === "tom_hi" ? "tom_room_hi" : (kind === "tom_mid" ? "tom_room_mid" : "tom_room_lo");
-              } else if (kind === "kick" && (kxCfg.tomKickWeight === 1 || kxCfg.tomKickWeight === 3) && isLoudKx) {
+              if (kind === "kick" && (kxCfg.tomKickWeight === 1 || kxCfg.tomKickWeight === 3) && isLoudKx) {
                 kind = "kick_metal";
               } else if (kind === "snare") {
                 if (kxCfg.snareFlamRoom === 3 && !isLoudKx && kxDrumPh.secKind === "breakdown") {
@@ -9045,8 +9041,6 @@
                 } else if (kxCfg.snareFlamRoom >= 2 && isLoudKx && activeSnareStyle === 0) {
                   snOverride = 4;
                 }
-              } else if (kind === "ride" && kxCfg.rideWashMode >= 2) {
-                kind = (kxDrumRelB === 0 || kxDrumRelB === 3) ? "ride_bell" : (isLoudKx ? "ride_shoulder" : "ride");
               } else if (kind === "hat_o" && kxCfg.hatArticMode >= 2) {
                 kind = (kxCfg.hatArticMode === 3 && (phIdxKx & 1) === 0) ? "hat_open_close" : "hat_bark";
               } else if (kind === "hat_c" && kxCfg.hatArticMode === 3 && !isLoudKx && kxDrumRelB === 0) {
@@ -9238,11 +9232,8 @@
               return true;
             } else if (evOutroSt === "pedal_drone_fade") {
               var droneDur = ev.durPulses * plan.pulseMs + effWallTail + 140;
-              mixKeysSegment(getCachedVoice(powVoices, droneDur, "tube", -1, 0, 840), Math.min(totalSamples - 1, startS + 29), Math.trunc((35 * keyTrim) / 100));
-              var drBlmDur = Math.max(260, Math.trunc((ev.durPulses * plan.pulseMs * 3) / 4));
-              var drBlmKey = "fdbk_bloom:" + gtrRootT + ":" + drBlmDur;
-              if (!cache[drBlmKey]) cache[drBlmKey] = arrOps.synthFeedbackBloomInt24(gtrRootT, drBlmDur, 6800);
-              mixKeysSegment(cache[drBlmKey], Math.min(totalSamples - 1, startS + pulseSamples), Math.trunc((28 * keyTrim) / 100));
+              var drnBarWave = (hasActiveDistCart && rigMode === "genre_native") ? "dqf_dist" : "tube";
+              mixKeysSegment(getCachedVoice(powVoices, droneDur, drnBarWave, -1, 0, 840, false, verseDistCode), Math.min(totalSamples - 1, startS + 29), Math.trunc((35 * keyTrim) / 100));
               keysDelayNotes.push({ startSample: startS, endSample: startS + ev.durPulses * pulseSamples, centsTenths: 0, chugLock: false });
               return true;
             } else if (evOutroSt === "double_time_drum_flurry" || evOutroSt === "double_time_blitz") {
@@ -9283,48 +9274,12 @@
                 ? "pulse25"
                 : (hasActiveDistCart && rigMode === "genre_native" ? "dqf_dist" : (usePedalDrone ? "s20" : "chorus"));
               if (arpEvs.length > 0) {
-                if (kxActive && kxCfg.guitarWallMode === 3 && (secK === "intro" || secK === "bridge" || secK === "breakdown") && ((ev.phraseIdx || 0) & 1) === 0) {
-                  var swlDur = Math.max(380, Math.min(1850, ev.durPulses * plan.pulseMs - (ev.chordChangesNextBar ? 24 : 0)));
-                  var swlFifthOk = true;
-                  var swlIvs = (ev.chordStage && ev.chordStage.intervals) || [[1, 1], [3, 2]];
-                  for (var swi = 0; swi < swlIvs.length; swi++) {
-                    var swC = mOps.centsTenthsFromRatio(swlIvs[swi][0], swlIvs[swi][1]);
-                    var swDf = Math.min(Math.abs(swC - 7020), 12000 - Math.abs(swC - 7020));
-                    if (swDf >= 160 && swDf <= 1380) swlFifthOk = false;
-                  }
-                  var swlVoices = swlFifthOk ? [gtrRootT, Math.trunc((gtrRootT * 3) / 2), gtrRootT * 2] : [gtrRootT, gtrRootT * 2];
-                  var swlKey = "amb_swell:" + swlVoices.join(",") + ":" + swlDur;
-                  if (!cache[swlKey] && typeof arrOps.synthAmbientVolumeSwellInt24 === "function") {
-                    cache[swlKey] = arrOps.synthAmbientVolumeSwellInt24(swlVoices, swlDur, 6800);
-                  }
-                  if (cache[swlKey]) {
-                    mixGuitarDirectSegment(cache[swlKey], Math.min(totalSamples - 1, startS + 32), Math.trunc((24 * keyTrim) / 100));
-                  }
-                }
-                if (kxActive && kxCfg.guitarWallMode === 3 && ((ev.phraseIdx || 0) & 1) === 1 && typeof arrOps.synthBellHarmonicInt24 === "function") {
-                  // Anchor natural nodal bell harmonic strictly on active chord's 12th-fret Root (2:1) or 7th-fret Fifth (3:1), clamped within bar!
-                  var bhFifthOk = true;
-                  var bhIvs = (ev.chordStage && ev.chordStage.intervals) || [[1, 1], [3, 2]];
-                  for (var bhi = 0; bhi < bhIvs.length; bhi++) {
-                    var bhC = mOps.centsTenthsFromRatio(bhIvs[bhi][0], bhIvs[bhi][1]);
-                    var bhDf = Math.min(Math.abs(bhC - 7020), 12000 - Math.abs(bhC - 7020));
-                    if (bhDf >= 160 && bhDf <= 1380) bhFifthOk = false;
-                  }
-                  var bhFreq = (bhFifthOk && (((ev.phraseIdx || 0) & 2) !== 0)) ? (gtrRootT * 3) : (gtrRootT * 2);
-                  while (bhFreq < 2200) bhFreq *= 2;
-                  while (bhFreq > 11000) bhFreq = Math.trunc(bhFreq / 2);
-                  var bhMaxBarMs = Math.max(200, Math.min(2, ev.durPulses) * plan.pulseMs - (ev.chordChangesNextBar ? 20 : 0));
-                  var bhDur = Math.max(200, Math.min(780, bhMaxBarMs));
-                  var bhKey = "bell_harm:" + bhFreq + ":" + bhDur;
-                  if (!cache[bhKey]) cache[bhKey] = arrOps.synthBellHarmonicInt24(bhFreq, bhDur, 6800);
-                  var bhStart = Math.min(totalSamples - 1, startS + Math.max(0, (ev.durPulses - 2)) * pulseSamples + 29);
-                  mixGuitarDirectSegment(cache[bhKey], bhStart, Math.trunc((20 * keyTrim) / 100));
-                }
+                // Keep clean_bed intros/verses 100% pure picked guitar strings (retired synthetic sine amb_swell / bell_harm overlays):
                 for (var ai = 0; ai < arpEvs.length; ai++) {
                   var ae = arpEvs[ai];
                   var aOff = Math.min(totalSamples - 1, startS + ae.relPulse * pulseSamples + 23);
                   if (aOff >= totalSamples) break;
-                  var strWave = ae.bellHarmonic ? "sine" : (ae.damped ? "palm" : baseCleanWave);
+                  var strWave = ae.damped ? "palm" : baseCleanWave;
                   var strSeg = getCachedVoice(
                     [ae.freqTenths],
                     ae.durMs,
@@ -9812,13 +9767,13 @@
                   mixBassSegment(getCachedVoice([bFinCln], ev.durPulses * plan.pulseMs + 240, "bass_svt", 0), startS + 17, 34);
                 }
                 if (emitDrum) {
-                  mixDrumWithChoke("ride", startS, 32);
+                  mixDrumWithChoke("hat_15_warm", startS, 34);
                 }
               } else if (finArch === "pedal_drone_fade") {
-                // Atmospheric warm drone + mallet cymbal shimmer fadeout
+                // Atmospheric warm Class-A tube guitar sustain + harvested 14in open-close hi-hat decay
                 if (emitFinChord) {
-                  var drnFinWave = useKeyboardRhythm ? rhythmKeyWave : "tube";
-                  mixKeysSegment(getCachedVoice(finVoices, ev.durPulses * plan.pulseMs + 720, drnFinWave, 0, 0, 800), startS, 40);
+                  var drnFinWave = useKeyboardRhythm ? rhythmKeyWave : (hasActiveDistCart && rigMode === "genre_native" ? "dqf_dist" : "tube");
+                  mixKeysSegment(getCachedVoice(finVoices, ev.durPulses * plan.pulseMs + 720, drnFinWave, 0, 0, 800, false, verseDistCode), startS, 40);
                 }
                 if (emitBass) {
                   var bFinDrn = vlFin.bassTenths;
@@ -9827,7 +9782,7 @@
                   mixBassSegment(getCachedVoice([bFinDrn], ev.durPulses * plan.pulseMs + 320, "bass_svt", 0), startS + 17, 36);
                 }
                 if (emitDrum) {
-                  mixDrumWithChoke("cymbal_roll", startS, 36);
+                  mixDrumWithChoke("hat_open_close", startS, 36);
                 }
               } else {
                 if (emitFinChord) {
@@ -10196,7 +10151,8 @@
             } else if (useGenreDsp) {
               var grv = genreCfg.drumGroove;
               var isElecKit = Boolean(grv === 5 || genreCfg.ampProfile === 4 || genreCfg.ampProfile === 5);
-              var rideVoice = isElecKit ? "ride_elec" : "ride";
+              // Retired legacy eerie ride cymbal in acoustic song grooves in favor of harvested 15in Warm Loose / Half-Open Bark Hi-Hats!
+              var rideVoice = isElecKit ? "ride_elec" : "hat_15_warm";
               var aksakWord = grv === 3 ? prngOps.buildAmmannWord(2) : (grv === 4 ? prngOps.buildAmmannWord(3) : null);
               var phCursor = 0;
               for (var dp = 0; dp < plan.totalPulses - 4; dp++) {
@@ -10349,7 +10305,7 @@
                   if (relB === 0) {
                     mixDrumWithChoke("kick", dSample, 46);
                     mixDrumWithChoke("tom_lo", dSample, 44);
-                    if (!isElecKit && !hasCrashHere) mixDrumWithChoke("cymbal_roll", dSample, 38);
+                    if (!isElecKit && !hasCrashHere) mixDrumWithChoke("hat_open_close", dSample, 38);
                   } else if (relB === Math.trunc(actPh.pulses / 2)) {
                     mixDrumWithChoke("tom_lo", dSample, 36);
                   }
@@ -10387,14 +10343,11 @@
                   continue;
                 }
 
-                // Mode 1 (Psi_d Reverse B20 Swell or Yarn-Mallet Cymbal Roll on quiet/intro builds -> Beat-1 Crash!):
+                // Mode 1 (Harvested 14in Open-Close Foot-Choke Hat + 15 ms Snare Flam Launch -> Beat-1 Crash; retired eerie cymbal_roll & rev_swell!):
                 if ((phTransM === 1 || (isIntroSec && actPh.leadsIntoLoud)) && actPh.isSectionEndBar && actPh.pulses >= 4 && relB === actPh.pulses - 2) {
-                  if (isIntroSec && !isElecKit) {
-                    mixDrumWithChoke("cymbal_roll", dSample, actPh.leadsIntoLoud ? 52 : 42);
-                  } else {
-                    var revSwSeg = getCachedReverseCrashSwell(2);
-                    var revGain = Math.max(10, Math.min(132, Math.trunc((cymGain(actPh.leadsIntoLoud ? 54 : 42) * drumMixPct * 124) / 10000)));
-                    mixSegment(revSwSeg, dSample, revGain);
+                  mixDrumWithChoke(isElecKit ? "hat_o" : "hat_open_close", dSample, actPh.leadsIntoLoud ? 48 : 40);
+                  if (actPh.leadsIntoLoud && dSample + pulseSamples < totalSamples) {
+                    mixDrumWithChoke(isElecKit ? "snare" : "snare_flam", dSample + pulseSamples, 68);
                   }
                 }
 
@@ -10489,17 +10442,17 @@
                   continue;
                 }
 
-                // Mode 7 (Controlled Cabinet-Feedback Harmonic Bloom): spacious Ride Bell + Floor-Tom heartbeat under H2/H3 feedback!
+                // Mode 7 (Controlled Cabinet-Feedback Harmonic Bloom): spacious Floor-Tom + Half-Open Bark Hat heartbeat under H2/H3 feedback!
                 if (actPh.isFillBar && phTransM === 7 && relB >= Math.max(2, actPh.pulses - 4)) {
                   var rem7 = actPh.pulses - relB;
                   if (rem7 === 4 || rem7 === 2) {
                     mixDrumWithChoke("kick", dSample, Math.trunc((58 * dScale) / 100));
                     mixDrumWithChoke("tom_lo", dSample, Math.trunc((56 * dScale) / 100));
-                    if (!hasCrashHere) mixDrumWithChoke("ride", dSample, Math.trunc((48 * dScale) / 100));
+                    if (!hasCrashHere) mixDrumWithChoke("hat_bark", dSample, Math.trunc((46 * dScale) / 100));
                   } else if (rem7 === 1) {
-                    mixDrumWithChoke("snare", dSample, Math.trunc((72 * dScale) / 100));
+                    mixDrumWithChoke(isElecKit ? "snare" : "snare_flam", dSample, Math.trunc((72 * dScale) / 100));
                   } else if (!hasCrashHere) {
-                    mixDrumWithChoke("ride", dSample, Math.trunc((44 * dScale) / 100));
+                    mixDrumWithChoke("hat_15_warm", dSample, Math.trunc((42 * dScale) / 100));
                   }
                   continue;
                 }
@@ -10716,21 +10669,15 @@
                 if (isOrbBackbeat) {
                   mixDrumWithChoke("snare", pSample, Math.trunc((66 * drumScale) / 100));
                   if (!hasOrbCrash && (!isHyperBpm || (p & 1) === 0)) {
-                    mixDrumWithChoke(activePhrase.mvt === 2 ? "ride" : "hat_c", pSample, Math.trunc((38 * drumScale) / 100));
+                    mixDrumWithChoke(activePhrase.mvt === 2 ? "hat_15_warm" : "hat_c", pSample, Math.trunc((38 * drumScale) / 100));
                   }
                 } else if (cHit && rHit) {
-                  var chNow = activePhrase.chordStage || { rootNum: 1, rootDen: 1 };
-                  var chRootT = Math.trunc((tonicT * chNow.rootNum) / chNow.rootDen);
-                  while (chRootT >= tonicT * 2) chRootT = Math.trunc(chRootT / 2);
-                  var bellF = [Math.trunc(chRootT / 2), Math.trunc((chRootT * 3) / 2), Math.trunc((chRootT * 7) / 4)];
-                  var bellSeg = getCachedVoice(bellF, 210, "s20", 0);
-                  mixSegment(bellSeg, pSample, Math.max(4, Math.trunc((22 * drumScale * drumMixPct) / 10000)));
                   mixDrumWithChoke("kick", pSample, Math.trunc((64 * drumScale) / 100));
-                  if (!hasOrbCrash) mixDrumWithChoke("ride", pSample, Math.trunc((48 * drumScale) / 100));
+                  if (!hasOrbCrash) mixDrumWithChoke("hat_bark", pSample, Math.trunc((46 * drumScale) / 100));
                 } else if (cHit) {
                   mixDrumWithChoke("kick", pSample, Math.trunc((60 * drumScale) / 100));
                   if (!hasOrbCrash && (!isHyperBpm || (p & 1) === 0)) {
-                    mixDrumWithChoke(activePhrase.mvt === 2 ? "ride" : ((p & 1) === 1 ? "hat_c_tip" : "hat_c"), pSample, Math.trunc((38 * drumScale) / 100));
+                    mixDrumWithChoke(activePhrase.mvt === 2 ? "hat_15_warm" : ((p & 1) === 1 ? "hat_c_tip" : "hat_c"), pSample, Math.trunc((38 * drumScale) / 100));
                   }
                 } else if (rHit) {
                   if (fHit) {

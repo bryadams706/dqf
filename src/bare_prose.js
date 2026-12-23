@@ -2095,6 +2095,8 @@
           };
         }
         var rawVx = composeVxBareProse(VX_PROSE_BANKS, getVxOps(), {
+          tier: tier,
+          isQuestion: isQuestion,
           vessel: vessel,
           terminal: terminal,
           t3Mode: t3Mode,
@@ -2118,14 +2120,27 @@
 
       function formatInProfile(profileId, optVxOverride) {
         var pid = normalizeProseProfileId(profileId);
-        if (pid === "bare") return cleanProse;
+        var hasCustomSeed = Boolean(optVxOverride && optVxOverride.seedU32 !== undefined);
+        if (pid === "bare") {
+          if (hasCustomSeed && tier > 0 && !ctx._reseededBareGuard) {
+            var mixFnB = (prngOps && typeof prngOps.mixU32 === "function") ? prngOps.mixU32 : null;
+            var s32B = mixFnB ? mixFnB(((seed16 ^ (optVxOverride.seedU32 >>> 0)) + 2654435769) >>> 0) : ((seed16 ^ (optVxOverride.seedU32 >>> 0)) >>> 0);
+            var subCtx = Object.create(null);
+            var cKeys = Object.keys(ctx);
+            for (var cki = 0; cki < cKeys.length; cki++) subCtx[cKeys[cki]] = ctx[cKeys[cki]];
+            subCtx.chiral16 = ((s32B >>> 16) ^ (s32B & 65535)) & 65535;
+            subCtx._reseededBareGuard = 1;
+            return synthesizeFromRosetta(subCtx).bareProse;
+          }
+          return cleanProse;
+        }
         if (pid === "riddle_vx1") {
           if (optVxOverride && (optVxOverride.vxCode12 !== undefined || optVxOverride.seedU32 !== undefined)) {
             return composeVxTake(optVxOverride.vxCode12, optVxOverride.seedU32).prose;
           }
           return vxDefault.prose;
         }
-        return composeProfiledProse(pid, profileCtx);
+        return composeProfiledProse(pid, profileCtx, hasCustomSeed ? (optVxOverride.seedU32 >>> 0) : undefined);
       }
 
       var requestedProfile = ctx && ctx.profile ? normalizeProseProfileId(ctx.profile) : "bare";
@@ -2183,13 +2198,16 @@
       var OPENERS = {
         A: [
           { id: "op_a_solo",  sig: "op_a_solo",  lead: "Inside a closed room, a lone figure",             plural: 0, topoMask: 9,   castMask: 1,  registerTag: "physical", motifFamily: "room", wordCount: 7, clueBps: 1400 },
+          { id: "op_a_quiet", sig: "op_a_quiet", lead: "Behind quiet walls, one watchful soul",           plural: 0, topoMask: 65,  castMask: 1,  registerTag: "physical", motifFamily: "room", wordCount: 6, clueBps: 1450 },
           { id: "op_a_dyad",  sig: "op_a_dyad",  lead: "Behind closed doors, two guarded counterparts",   plural: 1, topoMask: 40,  castMask: 2,  registerTag: "physical", motifFamily: "room", wordCount: 6, clueBps: 1500 },
+          { id: "op_a_pair",  sig: "op_a_pair",  lead: "Sharing a sheltered room, two close allies",      plural: 1, topoMask: 33,  castMask: 2,  registerTag: "physical", motifFamily: "bond", wordCount: 7, clueBps: 1500 },
           { id: "op_a_crew",  sig: "op_a_crew",  lead: "Within a quiet station, a tight-knit crew",       plural: 1, topoMask: 3,   castMask: 4,  registerTag: "physical", motifFamily: "room", wordCount: 7, clueBps: 1500 },
           { id: "op_a_rival", sig: "op_a_rival", lead: "Inside a cramped hall, two opposing sides",       plural: 1, topoMask: 12,  castMask: 8,  registerTag: "physical", motifFamily: "room", wordCount: 7, clueBps: 1600 },
           { id: "op_a_bench", sig: "op_a_bench", lead: "Within an isolated chamber, an active node",      plural: 0, topoMask: 8,   castMask: 15, registerTag: "bench",    motifFamily: "room", wordCount: 7, clueBps: 1200 }
         ],
         B: [
           { id: "op_b_solo",  sig: "op_b_solo",  lead: "Along a narrow corridor, a lone runner",          plural: 0, topoMask: 18,  castMask: 1,  registerTag: "physical", motifFamily: "road", wordCount: 7, clueBps: 1500 },
+          { id: "op_b_gate",  sig: "op_b_gate",  lead: "Stepping up to a watched crossing, one newcomer", plural: 0, topoMask: 5,   castMask: 1,  registerTag: "physical", motifFamily: "line", wordCount: 8, clueBps: 1500 },
           { id: "op_b_dyad",  sig: "op_b_dyad",  lead: "Midway down a shared path, two companions",       plural: 1, topoMask: 34,  castMask: 2,  registerTag: "physical", motifFamily: "road", wordCount: 7, clueBps: 1500 },
           { id: "op_b_crew",  sig: "op_b_crew",  lead: "Moving through a busy passage, a small team",     plural: 1, topoMask: 19,  castMask: 4,  registerTag: "physical", motifFamily: "road", wordCount: 8, clueBps: 1500 },
           { id: "op_b_rival", sig: "op_b_rival", lead: "Down a contested lane, rival contenders",         plural: 1, topoMask: 20,  castMask: 8,  registerTag: "physical", motifFamily: "line", wordCount: 6, clueBps: 1600 },
@@ -2197,6 +2215,7 @@
         ],
         C: [
           { id: "op_c_solo",  sig: "op_c_solo",  lead: "At a guarded threshold, a lone challenger",       plural: 0, topoMask: 13,  castMask: 1,  registerTag: "physical", motifFamily: "line", wordCount: 7, clueBps: 1600 },
+          { id: "op_c_edge",  sig: "op_c_edge",  lead: "Backed against a shrinking margin, one defender", plural: 0, topoMask: 12,  castMask: 1,  registerTag: "physical", motifFamily: "room", wordCount: 7, clueBps: 1650 },
           { id: "op_c_dyad",  sig: "op_c_dyad",  lead: "At a dividing line, two estranged partners",      plural: 1, topoMask: 40,  castMask: 2,  registerTag: "physical", motifFamily: "bond", wordCount: 7, clueBps: 1700 },
           { id: "op_c_crew",  sig: "op_c_crew",  lead: "Pinned near a bottleneck, an outnumbered group",  plural: 1, topoMask: 12,  castMask: 4,  registerTag: "physical", motifFamily: "line", wordCount: 7, clueBps: 1700 },
           { id: "op_c_rival", sig: "op_c_rival", lead: "On contested ground, rival factions",             plural: 1, topoMask: 140, castMask: 8,  registerTag: "physical", motifFamily: "line", wordCount: 5, clueBps: 1600 },
@@ -2206,6 +2225,7 @@
           { id: "op_d_solo",  sig: "op_d_solo",  lead: "Across wide-open country, a lone traveler",       plural: 0, topoMask: 18,  castMask: 1,  registerTag: "physical", motifFamily: "road", wordCount: 6, clueBps: 1600 },
           { id: "op_d_guard", sig: "op_d_guard", lead: "Out on exposed ground, a lone protector",         plural: 0, topoMask: 12,  castMask: 9,  registerTag: "physical", motifFamily: "line", wordCount: 7, clueBps: 1600 },
           { id: "op_d_dyad",  sig: "op_d_dyad",  lead: "Across a long divide, two drifting lives",        plural: 1, topoMask: 34,  castMask: 2,  registerTag: "physical", motifFamily: "bond", wordCount: 7, clueBps: 1700 },
+          { id: "op_d_pair",  sig: "op_d_pair",  lead: "Along a far horizon, two steadfast companions",   plural: 1, topoMask: 38,  castMask: 2,  registerTag: "physical", motifFamily: "road", wordCount: 7, clueBps: 1650 },
           { id: "op_d_crew",  sig: "op_d_crew",  lead: "Out across open terrain, a determined group",     plural: 1, topoMask: 18,  castMask: 4,  registerTag: "physical", motifFamily: "road", wordCount: 7, clueBps: 1600 },
           { id: "op_d_rival", sig: "op_d_rival", lead: "Across open turf, two rival camps",               plural: 1, topoMask: 28,  castMask: 8,  registerTag: "physical", motifFamily: "line", wordCount: 6, clueBps: 1600 },
           { id: "op_d_bench", sig: "op_d_bench", lead: "Along an unshielded frontier, an isolated datum", plural: 0, topoMask: 2,   castMask: 15, registerTag: "bench",    motifFamily: "road", wordCount: 7, clueBps: 1200 }
@@ -2342,12 +2362,15 @@
       };
 
       var ACT2_HINGES = [
-        { id: "h2_road",  sig: "h2_road",  lead: "As the miles and years take their toll,",         topoMask: 2,   castMask: 7,  registerTag: "physical", motifFamily: "road", wordCount: 8, clueBps: 1700 },
-        { id: "h2_room",  sig: "h2_room",  lead: "As the walls close in and options narrow,",       topoMask: 9,   castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 8, clueBps: 1600 },
-        { id: "h2_rival", sig: "h2_rival", lead: "As rival pressure escalates toward a flashpoint,",topoMask: 28,  castMask: 8,  registerTag: "physical", motifFamily: "line", wordCount: 7, clueBps: 1600 },
-        { id: "h2_bond",  sig: "h2_bond",  lead: "When mounting strain tests every loyalty,",       topoMask: 36,  castMask: 6,  registerTag: "physical", motifFamily: "bond", wordCount: 6, clueBps: 1600 },
-        { id: "h2_chase", sig: "h2_chase", lead: "With pursuit closing in and time running short,", topoMask: 16,  castMask: 15, registerTag: "physical", motifFamily: "road", wordCount: 8, clueBps: 1700, requiresPursuit: 1 },
-        { id: "h2_bench", sig: "h2_bench", lead: "As intermediate load climbs toward saturation,",  topoMask: 8,   castMask: 15, registerTag: "bench",    motifFamily: "line", wordCount: 6, clueBps: 1200 }
+        { id: "h2_road",  sig: "h2_road",  lead: "As the miles and years take their toll,",          topoMask: 2,   castMask: 7,  registerTag: "physical", motifFamily: "road", wordCount: 8, clueBps: 1700 },
+        { id: "h2_turn",  sig: "h2_turn",  lead: "Midway through the push, when footing grows thin,",topoMask: 6,   castMask: 7,  registerTag: "physical", motifFamily: "road", wordCount: 8, clueBps: 1600 },
+        { id: "h2_room",  sig: "h2_room",  lead: "As the walls close in and options narrow,",        topoMask: 9,   castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 8, clueBps: 1600 },
+        { id: "h2_clock", sig: "h2_clock", lead: "As the quiet window shrinks and tension rises,",   topoMask: 13,  castMask: 15, registerTag: "physical", motifFamily: "room", wordCount: 8, clueBps: 1650 },
+        { id: "h2_rival", sig: "h2_rival", lead: "As rival pressure escalates toward a flashpoint,", topoMask: 28,  castMask: 8,  registerTag: "physical", motifFamily: "line", wordCount: 7, clueBps: 1600 },
+        { id: "h2_line",  sig: "h2_line",  lead: "Caught at a sudden crossroads under sharp resistance,", topoMask: 12, castMask: 15, registerTag: "physical", motifFamily: "line", wordCount: 8, clueBps: 1650 },
+        { id: "h2_bond",  sig: "h2_bond",  lead: "When mounting strain tests every loyalty,",        topoMask: 36,  castMask: 6,  registerTag: "physical", motifFamily: "bond", wordCount: 6, clueBps: 1600 },
+        { id: "h2_chase", sig: "h2_chase", lead: "With pursuit closing in and time running short,",  topoMask: 16,  castMask: 15, registerTag: "physical", motifFamily: "road", wordCount: 8, clueBps: 1700, requiresPursuit: 1 },
+        { id: "h2_bench", sig: "h2_bench", lead: "As intermediate load climbs toward saturation,",   topoMask: 8,   castMask: 15, registerTag: "bench",    motifFamily: "line", wordCount: 6, clueBps: 1200 }
       ];
 
       var TERMINAL_TAILS = {
@@ -2453,23 +2476,95 @@
       var act1Verb = v1[picks[1] % v1.length];
       var hinge2 = hingePool[picks[2] % hingePool.length];
       var act2VerbA = v2[picks[3] % v2.length];
-      var pron = isPl
-        ? (castFlag === 3 ? "the rivals " : (castFlag === 2 ? "the crew " : "the two "))
-        : "the lone figure ";
+      var carryRot = (((plan.seedU32 >>> 3) + plan.vxCode12) >>> 0) & 3;
+      var plCarries = castFlag === 3
+        ? ["the rivals ", "both camps ", "neither side flinches as they ", "the contenders "]
+        : (castFlag === 2
+            ? ["they ", "the crew ", "shoulder to shoulder, they ", "the companions "]
+            : ["they ", "the two ", "side by side, they ", "both partners "]);
+      var sgCarries = isIndoor
+        ? ["that lone lead ", "one steady hand ", "without backing down, the lead ", "holding poise, one quiet figure "]
+        : ["the lone figure ", "that lone lead ", "without slowing down, the traveler ", "holding course, one steady hand "];
+      // Note: "the crew " takes plural verb in British or singular in US; keep every plural carry strictly plural-conjugating:
+      if (isPl && castFlag === 2) {
+        plCarries = ["they ", "the teammates ", "shoulder to shoulder, they ", "the companions "];
+      }
+      var pron = isPl ? plCarries[carryRot] : sgCarries[carryRot];
 
+      // Speech-Act 1: Natural Human Question / Diagnostic Inquiry
+      if (Boolean(s.isQuestion)) {
+        var qParts = op.lead.split(", ");
+        var qScene = qParts.length > 1 ? qParts[0] : "At the decisive moment";
+        var qSubj = qParts.length > 1 ? qParts.slice(1).join(", ") : op.lead.toLowerCase();
+        var qHasSecond = Boolean(codes.length > 1 && act2VerbA.sig !== act1Verb.sig);
+        var qSecond = qHasSecond ? (" and still " + act2VerbA.plText) : "";
+        var qTemplates = [
+          qScene + ", can " + qSubj + " " + act1Verb.plText + qSecond + " before the window closes?",
+          qScene + ", what does it take for " + qSubj + " to " + act1Verb.plText + (qHasSecond ? (" without failing to " + act2VerbA.plText) : " when pressure rises") + "?",
+          "When push comes to shove " + qScene.charAt(0).toLowerCase() + qScene.slice(1) + ", can " + qSubj + " " + act1Verb.plText + qSecond + " in time?",
+          qScene + ", is there still room for " + qSubj + " to " + act1Verb.plText + (qHasSecond ? (" while moving to " + act2VerbA.plText) : " cleanly") + "?"
+        ];
+        return {
+          prose: qTemplates[(plan.seedU32 >>> 1) & 3],
+          vxCode12: plan.vxCode12,
+          vxHex: plan.vxHex,
+          seedU32: plan.seedU32,
+          engagementBps: plan.audit ? plan.audit.scoreBps : 3100
+        };
+      }
+
+      // Speech-Act 2: Crisp Tier-1 Compact Rule / Single-Turn Statement
+      if (Math.trunc(s.tier || 2) === 1) {
+        var hasT1Second = Boolean(codes.length > 1 && act2VerbA.sig !== act1Verb.sig);
+        var t1Act1 = isPl ? act1Verb.plText : act1Verb.text;
+        var t1Close = terminal === "T0"
+          ? "keeping the space calm and unstrained."
+          : (terminal === "T2"
+              ? "holding the line poised without giving ground."
+              : (terminal === "T3" ? "making a clean break before tension locks up." : "bringing the moment cleanly into stride."));
+        var t1Templates = hasT1Second
+          ? [
+              op.lead + " " + t1Act1 + " before moving to " + act2VerbA.plText + ", " + t1Close,
+              op.lead + " " + t1Act1 + ", then steps up to " + act2VerbA.plText + "—" + t1Close,
+              op.lead + " moves first to " + act1Verb.plText + " and " + act2VerbA.plText + ", " + t1Close,
+              op.lead + " " + t1Act1 + " while staying ready to " + act2VerbA.plText + ", " + t1Close
+            ]
+          : [
+              op.lead + " " + t1Act1 + ", " + t1Close,
+              op.lead + " moves decisively to " + act1Verb.plText + ", " + t1Close,
+              op.lead + " " + t1Act1 + " without wasted motion, " + t1Close,
+              op.lead + " takes a steady beat to " + act1Verb.plText + ", " + t1Close
+            ];
+        return {
+          prose: t1Templates[(plan.seedU32 >>> 2) & 3],
+          vxCode12: plan.vxCode12,
+          vxHex: plan.vxHex,
+          seedU32: plan.seedU32,
+          engagementBps: plan.audit ? plan.audit.scoreBps : 3000
+        };
+      }
+
+      // Speech-Act 3: Full 3-Act Let-Ring Narrative Arc
       var sent1 = op.lead + " " + (isPl ? act1Verb.plText : act1Verb.text) + ".";
       var sent2;
       var tail;
+      var joinWords = [" and ", " while working to ", ", then moves to ", " before stepping in to "];
       if (v3) {
         var act2VerbB = v3[picks[4] % v3.length];
         tail = tailPool[picks[5] % tailPool.length];
-        var joiner = (act2VerbA.sig === act2VerbB.sig)
-          ? ""
-          : (" and " + (isPl ? act2VerbB.plText : act2VerbB.text));
+        var jPick = carryRot === 0
+          ? (" and " + (isPl ? act2VerbB.plText : act2VerbB.text))
+          : (carryRot === 1
+              ? (" while moving to " + act2VerbB.plText)
+              : (carryRot === 2
+                  ? (" before acting to " + act2VerbB.plText)
+                  : (" and " + (isPl ? act2VerbB.plText : act2VerbB.text))));
+        var joiner = (act2VerbA.sig === act2VerbB.sig) ? "" : jPick;
         sent2 = hinge2.lead + " " + pron + (isPl ? act2VerbA.plText : act2VerbA.text) + joiner + ".";
       } else {
         tail = tailPool[picks[4] % tailPool.length];
         sent2 = hinge2.lead + " " + pron + (isPl ? act2VerbA.plText : act2VerbA.text) + ".";
+        void joinWords;
       }
 
       return {
@@ -2947,7 +3042,7 @@
       return list[((seed16 >>> 0) + Math.abs(Math.trunc(slotIdx || 0))) % list.length];
     }
 
-    function composeProfiledProse(profileId, ctx) {
+    function composeProfiledProse(profileId, ctx, optSeedU32) {
       var prof = PROSE_PROFILES[profileId];
       if (!prof) return "";
       var vTuple = prof.vessels[ctx.vessel] || prof.vessels.A;
@@ -2955,7 +3050,13 @@
       var vMid = vTuple[1].toLowerCase();
       var vClose = vTuple[2];
       var tm = prof.terms;
-      var seed16 = ctx.seed16 >>> 0;
+      var rawSeed = ctx.seed16 >>> 0;
+      var seed16 = optSeedU32 !== undefined
+        ? ((prngOps && typeof prngOps.mixU32 === "function")
+            ? prngOps.mixU32(((rawSeed ^ (optSeedU32 >>> 0)) + 2654435769) >>> 0)
+            : (((rawSeed ^ (optSeedU32 >>> 0)) + 2654435769) >>> 0))
+        : rawSeed;
+      var rotShift = optSeedU32 !== undefined ? ((seed16 >>> 5) & 7) : 0;
 
       if (ctx.tier === 0) {
         return ctx.rawText
@@ -2969,33 +3070,35 @@
         var mv1 = (mVerbs[1] && mVerbs[1] !== mv0) ? mVerbs[1] : "";
         if (ctx.isQuestion) {
           return vLead + ", a targeted check asks whether " + tm.carrier + " can " +
-            pickProfVerb(prof, mv0, seed16, 0) +
-            (mv1 ? (" and " + pickProfVerb(prof, mv1, seed16, 1)) : "") +
+            pickProfVerb(prof, mv0, seed16, rotShift) +
+            (mv1 ? (" and " + pickProfVerb(prof, mv1, seed16, rotShift + 1)) : "") +
             " before committing state " + vClose + ".";
         }
         if (mv1) {
-          return vLead + ", " + tm.carrier + " moves to " + pickProfVerb(prof, mv0, seed16, 0) +
-            " before acting to " + pickProfVerb(prof, mv1, seed16, 1) +
+          return vLead + ", " + tm.carrier + " moves to " + pickProfVerb(prof, mv0, seed16, rotShift) +
+            " before acting to " + pickProfVerb(prof, mv1, seed16, rotShift + 1) +
             ", clearing " + vMid + " without lockup.";
         }
-        return vLead + ", " + tm.checker + " acts to " + pickProfVerb(prof, mv0, seed16, 0) +
+        return vLead + ", " + tm.checker + " acts to " + pickProfVerb(prof, mv0, seed16, rotShift) +
           " before returning cleanly to baseline " + vClose + ".";
       }
 
       var tailArr = prof.tails[ctx.tailBankKey] || prof.tails.T0;
-      var tailTxt = tailArr[seed16 % tailArr.length];
+      var tailTxt = tailArr[(seed16 + rotShift) % tailArr.length];
 
       if (ctx.useThreeActArc) {
         var cArr = prof.cast[ctx.castKey] || prof.cast.solitary;
-        var castSubj = cArr[seed16 % cArr.length];
-        var pA1 = pickProfVerb(prof, ctx.vAct1 || "anchor", seed16, 0);
-        var pA1b = ctx.vAct1b ? pickProfVerb(prof, ctx.vAct1b, seed16, 1) : "";
-        var pA2 = pickProfVerb(prof, ctx.vAct2 || "pivot", seed16 + 1, 1);
-        var pA3 = pickProfVerb(prof, ctx.vAct3 || "settle", seed16 + 2, 0);
+        var castSubj = cArr[((seed16 >>> 2) + rotShift) % cArr.length];
+        var pA1 = pickProfVerb(prof, ctx.vAct1 || "anchor", seed16, rotShift);
+        var pA1b = ctx.vAct1b ? pickProfVerb(prof, ctx.vAct1b, seed16, rotShift + 1) : "";
+        var pA2 = pickProfVerb(prof, ctx.vAct2 || "pivot", seed16 + 1, rotShift + 1);
+        var pA3 = pickProfVerb(prof, ctx.vAct3 || "settle", seed16 + 2, rotShift);
+        var leadVerbs4 = ["works to ", "moves steadily to ", "steps forward to ", "commits early effort to "];
+        var leadVerbPick = optSeedU32 !== undefined ? leadVerbs4[(seed16 >>> 4) & 3] : "works to ";
 
         var b1 = ctx.earlyLossRevengeArc
           ? (vLead + ", an acute opening disruption fractures " + castSubj + ", prompting a determined recovery effort to " + pA1 + ".")
-          : (vLead + ", " + castSubj + " works to " + pA1 + (pA1b ? (" while acting to " + pA1b) : (" as " + tm.flow + " engage")) + ".");
+          : (vLead + ", " + castSubj + " " + leadVerbPick + pA1 + (pA1b ? (" while acting to " + pA1b) : (" as " + tm.flow + " engage")) + ".");
 
         var b2;
         if (ctx.circuit === "P6") {
@@ -3310,6 +3413,28 @@
         if (!vxRival.prose || !vxOdyssey.prose || vxRival.prose === vxOdyssey.prose) return false;
         if (/\b(?:interacting vectors|lockup ceiling|sets out to|while working to|wanted|feared|wedge|manifold|relief|click|hiss)\b/i.test(vxRival.prose + " " + vxOdyssey.prose)) return false;
         if (hasCrossSentenceFourgramEcho(vxRival.prose) || hasCrossSentenceFourgramEcho(vxOdyssey.prose)) return false;
+
+        // 15. Regression L: VX1 Question/Tier-1 speech acts & @dqf/prng-weyl seed divergence across riddle_vx1 + genre profiles
+        var qRes = synthesizeFromRosetta({
+          rawText: "Can a lone operator bypass the blocked front door and vent pressure before midnight?",
+          wordCount: 14,
+          nouns: [{ src: "operator", sym: "@", role: "agent_anchor" }, { src: "door", sym: "|", role: "barrier_interface" }],
+          verbs: [{ src: "bypass", sym: "%", role: "lever_bypass" }, { src: "vent", sym: "?", role: "damper_vent" }]
+        });
+        var qVx = qRes.formatInProfile("riddle_vx1");
+        if (qVx.indexOf("?") === -1) return false;
+        var seenVxTakes = Object.create(null);
+        var seenSciTakes = Object.create(null);
+        var uniqVx = 0, uniqSci = 0;
+        var rollS = 2654435769;
+        for (var rt = 0; rt < 6; rt++) {
+          rollS = (rollS + 2654435769) >>> 0;
+          var tkV = openArc.formatInProfile("riddle_vx1", { seedU32: rollS });
+          var tkS = openArc.formatInProfile("sci_fi", { seedU32: rollS });
+          if (!seenVxTakes[tkV]) { seenVxTakes[tkV] = 1; uniqVx++; }
+          if (!seenSciTakes[tkS]) { seenSciTakes[tkS] = 1; uniqSci++; }
+        }
+        if (uniqVx < 2 || uniqSci < 2) return false;
 
         return syn.tier === 2 && syn.prose.length > 40;
       }
