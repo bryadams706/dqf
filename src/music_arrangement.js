@@ -806,29 +806,32 @@
           return hits;
         }
 
-        // Fill Mode 6: Linear Grohl / Bonham Triplet Crossover (Hand-Hand-Foot, Zero Voice Overlap)
+        // Fill Mode 6: True Quarter-Beat Linear Grohl / Bonham 8th-Note Triplet Crossover (6 Spacious Hand-Hand-Foot Hits Across Beats 3 & 4)
         function buildLinearCrossoverDrumHits(barPulses, dScalePct) {
           var len = Math.max(2, Math.trunc(barPulses || 8));
           var sc = Math.max(40, Math.min(140, Math.trunc(dScalePct || 100)));
           var startP = Math.max(0, len - 4);
-          // 12 triplet slots across 4 pulses (3 per pulse): H-H-F -> TomHi, TomMid, Kick, Snare, TomMid, Kick, TomLo, Ghost, Kick, Snare, TomLo, Snare!
-          var PATTERN_12 = [
-            { v: "tom_hi", vel: 58 }, { v: "tom_mid", vel: 54 }, { v: "kick", vel: 66 },
-            { v: "snare",  vel: 64 }, { v: "tom_mid", vel: 58 }, { v: "kick", vel: 68 },
-            { v: "tom_lo", vel: 64 }, { v: "ghost",   vel: 48 }, { v: "kick", vel: 70 },
-            { v: "snare",  vel: 72 }, { v: "tom_lo",  vel: 68 }, { v: "snare", vel: 76 }
+          // 6 quarter-beat triplet slots across 4 eighth-pulses (3 hits per 2 pulses): TomHi -> TomMid -> Kick | Snare -> TomLo -> Snare!
+          var PATTERN_6 = [
+            { v: "tom_hi", vel: 60 }, { v: "tom_mid", vel: 58 }, { v: "kick",  vel: 66 },
+            { v: "snare",  vel: 68 }, { v: "tom_lo",  vel: 66 }, { v: "snare", vel: 74 }
           ];
           var hits = [];
           var pSpan = len - startP;
-          for (var i = 0; i < pSpan * 3 && i < PATTERN_12.length; i++) {
-            var relP = startP + Math.trunc(i / 3);
-            var tripRem = i % 3; // 0, 1/3, 2/3 of a pulse
-            hits.push({
-              relPulse: relP,
-              tripletNumer: tripRem,
-              voices: [PATTERN_12[i].v],
-              velPct: Math.trunc((PATTERN_12[i].vel * sc) / 100)
-            });
+          var nGroups = pSpan >= 4 ? 2 : 1;
+          for (var g = 0; g < nGroups; g++) {
+            var baseP = startP + g * 2;
+            for (var sub = 0; sub < 3; sub++) {
+              var pat = PATTERN_6[g * 3 + sub];
+              // Offset in thirds of a 2-pulse quarter beat: (0, 2/3, 4/3 pulses) -> exact 8th-note triplets!
+              var numPulses3 = sub * 2;
+              hits.push({
+                relPulse: baseP + Math.trunc(numPulses3 / 3),
+                tripletNumer: numPulses3 % 3,
+                voices: [pat.v],
+                velPct: Math.trunc((pat.vel * sc) / 100)
+              });
+            }
           }
           return hits;
         }

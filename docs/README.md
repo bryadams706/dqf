@@ -5,7 +5,7 @@
 **Live Self-Contained SISO Brick & Cartridge Pinouts:** Embedded inside each `src/*.js` brick (`doc: { summary, in, out }`); query live via `node tools/inspect_siso_catalog.js` or `DQF.catalog()` / `DQF.describe(portId)`  
 **Native Operator & Zero-Float Design Contract:** [DQF_DESIGN_PRINCIPLES.md](./DQF_DESIGN_PRINCIPLES.md)  
 **Live Runtime Baseline:** Zero-`BigInt`, Zero-Float Modular SISO Suite (`src/*.js` -> `web/dqf_core.js`, `AN-01..AN-03`, `dqf_deck.html`, `WasmALU` + `NafRho`)  
-**Patent Attribution:** **Patent Pending — USPTO Provisional Patent Application No. `64/109,394`** (*Non-Volatile Spintronic Architecture*, filed July 10, 2026)
+**Patent Attribution:** **Patent Pending — USPTO Provisional Patent Application Nos. `64/109,394` & `64/228,166`** (*Non-Volatile Spintronic Architecture*, filed July 10, 2026; *Multiplier-Free Quadratic-Integer Digital Logic, Reversible Contraction State Machines, Bounded Sliding-Window Dampers, Single-Cycle Self-Healing Codecs, Zero-Echo Kinematic Transducers, and Zero-Float Physical-Modal Synthesis Systems*, filed December 23, 2026)
 
 ---
 

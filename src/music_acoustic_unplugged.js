@@ -218,8 +218,8 @@
         var YX_PRESETS_6 = [
           {
             id: "intro_unplugged_slam",
-            label: "Intro & Breakdown Sitka Dreadnought + Felt Noir -> Electric Chorus Slam (Default)",
-            spec: { unpluggedRole: 1, acousticBody: 0, jangleAndCourse: 1, noirKeysBlend: 1, heavyContrastMode: 1, micWoodAir: 1 }
+            label: "Intro & Breakdown Sitka Dreadnought -> Electric Chorus Slam (Default)",
+            spec: { unpluggedRole: 1, acousticBody: 0, jangleAndCourse: 1, noirKeysBlend: 0, heavyContrastMode: 1, micWoodAir: 1 }
           },
           {
             id: "grunge_chuggy_5ths_arc",

@@ -276,8 +276,8 @@
           },
           {
             id: "tight_plectrum_palm_groove",
-            label: "Tight Indie/Post-Grunge Pocket (Bright Plectrum Bass + Syncopated Clean Palm-Mute Plucks)",
-            spec: { celloMode: 0, hammondMode: 1, bassArticMode: 2, pluckTextureMode: 1, sectionStaging: 1, stereoRoomDepth: 0 }
+            label: "Tight Guitar/Bass Pocket (Verse Palm-Mute 8ths -> Chorus Pick Bass + Clean Palm-Mute Plucks, 0 Synth/Organ)",
+            spec: { celloMode: 0, hammondMode: 0, bassArticMode: 1, pluckTextureMode: 1, sectionStaging: 1, stereoRoomDepth: 0 }
           },
           {
             id: "raw_four_piece_bypass",
