@@ -898,8 +898,8 @@
           var snapEnv20 = 0;
           var curSlot = -1;
           var activeVoiceIdx = 0;
-          // Banjo drum-head membrane decays fast (~85 ms, Snap=25040 bps); Clean palm-mute (~105 ms); Chorus pick (~210 ms)
-          var tauDecay = mode === 3 ? 4100 : (mode === 1 ? 5100 : 10200);
+          // Banjo drum-head membrane decays fast (~85 ms, Snap=25040 bps); Warm clean chord pulse rings ~280 ms (CLASS-27: 0 dry 105 ms percussive tick!); Chorus pick (~210 ms)
+          var tauDecay = mode === 3 ? 4100 : (mode === 1 ? 13500 : 10200);
           var peak = 0;
 
           for (var i = 0; i < nSamples; i++) {
