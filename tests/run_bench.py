@@ -54,10 +54,16 @@ SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
     "agent_link.js": ("agent_turn", "agent_0xdb", "wire_ecc"),
     "music_arrangement.js": ("guitar_arranger", "orbital_song", "midi_ji"),
     "music_generators.js": ("gravity_baseline", "part_generators", "interest_scanner", "orbital_song"),
-    "music_interest.js": ("interest_scanner", "writers_room", "orbital_song"),
+    "music_interest.js": ("channel_interest", "interest_scanner", "writers_room", "orbital_song"),
     "music_band_field.js": ("orbital_band_field", "macro_song_form", "orbital_song"),
     "music_full_band.js": ("full_band_kit", "orbital_song"),
+    "music_vocal_harmonics.js": ("vocal_harmonics", "orbital_song", "midi_ji"),
+    "music_acoustic_unplugged.js": ("acoustic_unplugged", "orbital_song"),
+    "music_chamber_palette.js": ("chamber_rock_palette", "orbital_song"),
+    "music_harmony_solo.js": ("harmony_solo", "lead_vocal", "orbital_song", "midi_ji"),
+    "music_lead_vocal.js": ("lead_vocal", "orbital_song", "midi_ji"),
     "music_writers_room.js": ("writers_room", "orbital_song"),
+    "music_style_harvester.js": ("style_harvester",),
     "music_lattice.js": ("dsp_filter", "distortion_cartridge", "fx_rack", "cymbal_cartridge", "music_lattice", "gravity_cartridge", "genre_cartridge", "chord_progression", "song_producer", "orbital_song", "midi_ji", "riff_album"),
     "prime_kernel.js": ("prime",),
     "ui_studio.js": ("feedback_seal", "ui_q64_trig", "domain_skin"),
@@ -161,6 +167,7 @@ def default_audit_targets() -> List[str]:
         str(REPO_ROOT / "tests"),
         str(REPO_ROOT / "web"),
         str(REPO_ROOT / "python"),
+        str(REPO_ROOT / "docs"),
     ]
     for ro_dir in [
         REPO_ROOT / "research_private" / "apps",
@@ -247,6 +254,8 @@ def main(argv: List[str] | None = None) -> int:
     run_ui = args.with_ui or (not args.fast and not args.changed and not brick_arg)
     if run_ui:
         ui_cmd = [sys.executable, str(REPO_ROOT / "tests" / "verify_ui_headless.py")]
+        if args.with_ui:
+            ui_cmd.append("--require-browser")
         if args.all_sandboxes:
             ui_cmd.append("--all-sandboxes")
         rc = run_step("Gear_3_Headless_Chromium_Desktop_&_390x844_UI", ui_cmd, gear_timings)

@@ -2,8 +2,8 @@
 *Technical / DQF Spec: Prime Discovery Engines, Antiparallel Chiral Duplex PLL & Empirical Benchmark Ledger*
 
 **Package:** Package A (`DQF-Core-Hardware-and-Prover`)  
-**Target Baseline:** `DQF v12.46` ([dqf_core.js](file:///g:/My%20Drive/DQF%20-%20WORKING/web/dqf_core.js), [dqf_engines.js](file:///g:/My%20Drive/DQF%20-%20WORKING/web/dqf_engines.js), [ladder.html](file:///g:/My%20Drive/DQF%20-%20WORKING/web/ladder.html), [dqf6_core.py](file:///g:/My%20Drive/DQF%20-%20WORKING/python/dqf6/dqf6_core.py), [dqf_ladder_headless.py](file:///g:/My%20Drive/DQF%20-%20WORKING/python/prime_cli/dqf_ladder_headless.py), `dqf_m0..m5`)  
-**Kernel Reference:** [DQF - Rosetta.txt](file:///g:/My%20Drive/DQF%20-%20WORKING/docs/DQF%20-%20Rosetta.txt) (`L01..L12` + `EXT`, `S08..S39`)
+**Target Baseline:** `DQF v12.46` ([dqf_core.js](../web/dqf_core.js), [an03_z2_special_form_primes.html](../web/an03_z2_special_form_primes.html), [dqf6_core.py](../python/dqf6/dqf6_core.py), [dqf_ladder_headless.py](../python/prime_cli/dqf_ladder_headless.py), `dqf_m0..m5`)  
+**Kernel Reference:** [DQF - Rosetta.txt](./DQF%20-%20Rosetta.txt) (`L01..L12` + `EXT`, `S08..S39`)
 
 ---
 

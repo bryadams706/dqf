@@ -16,8 +16,8 @@
         "3": 6,
         "4": 32
       },
-      "peak_f_hat_white": 0.262,
-      "peak_f_hat_black": 0.3936,
+      "peak_f_hat_white": 2620,
+      "peak_f_hat_black": 3936,
       "quartets": {
         "total": 54,
         "flat_ap4": 13,
@@ -40,8 +40,8 @@
         "3": 3,
         "4": 27
       },
-      "peak_f_hat_white": 0.2774,
-      "peak_f_hat_black": 0.1763,
+      "peak_f_hat_white": 2774,
+      "peak_f_hat_black": 1763,
       "quartets": {
         "total": 43,
         "flat_ap4": 13,
@@ -64,8 +64,8 @@
         "3": 3,
         "4": 15
       },
-      "peak_f_hat_white": 0.2934,
-      "peak_f_hat_black": 0.0308,
+      "peak_f_hat_white": 2934,
+      "peak_f_hat_black": 308,
       "quartets": {
         "total": 15,
         "flat_ap4": 2,
@@ -88,8 +88,8 @@
         "3": 8,
         "4": 43
       },
-      "peak_f_hat_white": 0.4505,
-      "peak_f_hat_black": 0.0818,
+      "peak_f_hat_white": 4505,
+      "peak_f_hat_black": 818,
       "quartets": {
         "total": 65,
         "flat_ap4": 23,
@@ -112,8 +112,8 @@
         "3": 7,
         "4": 40
       },
-      "peak_f_hat_white": 0.7661,
-      "peak_f_hat_black": 0.4622,
+      "peak_f_hat_white": 7661,
+      "peak_f_hat_black": 4622,
       "quartets": {
         "total": 62,
         "flat_ap4": 18,
@@ -136,8 +136,8 @@
         "3": 6,
         "4": 87
       },
-      "peak_f_hat_white": 0.6979,
-      "peak_f_hat_black": 1.0,
+      "peak_f_hat_white": 6979,
+      "peak_f_hat_black": 10000,
       "quartets": {
         "total": 110,
         "flat_ap4": 49,
@@ -160,8 +160,8 @@
         "3": 8,
         "4": 82
       },
-      "peak_f_hat_white": 0.8153,
-      "peak_f_hat_black": 1.0,
+      "peak_f_hat_white": 8153,
+      "peak_f_hat_black": 10000,
       "quartets": {
         "total": 110,
         "flat_ap4": 33,
@@ -184,8 +184,8 @@
         "3": 9,
         "4": 45
       },
-      "peak_f_hat_white": 0.426,
-      "peak_f_hat_black": 0.2694,
+      "peak_f_hat_white": 4260,
+      "peak_f_hat_black": 2694,
       "quartets": {
         "total": 61,
         "flat_ap4": 14,
@@ -208,8 +208,8 @@
         "3": 10,
         "4": 80
       },
-      "peak_f_hat_white": 1.0,
-      "peak_f_hat_black": 1.0,
+      "peak_f_hat_white": 10000,
+      "peak_f_hat_black": 10000,
       "quartets": {
         "total": 110,
         "flat_ap4": 44,
@@ -232,8 +232,8 @@
         "3": 12,
         "4": 65
       },
-      "peak_f_hat_white": 0.2536,
-      "peak_f_hat_black": 0.732,
+      "peak_f_hat_white": 2536,
+      "peak_f_hat_black": 7320,
       "quartets": {
         "total": 90,
         "flat_ap4": 19,
@@ -256,8 +256,8 @@
         "3": 10,
         "4": 48
       },
-      "peak_f_hat_white": 0.6356,
-      "peak_f_hat_black": 0.25,
+      "peak_f_hat_white": 6356,
+      "peak_f_hat_black": 2500,
       "quartets": {
         "total": 77,
         "flat_ap4": 20,
@@ -280,8 +280,8 @@
         "3": 12,
         "4": 87
       },
-      "peak_f_hat_white": 1.0,
-      "peak_f_hat_black": 0.7856,
+      "peak_f_hat_white": 10000,
+      "peak_f_hat_black": 7856,
       "quartets": {
         "total": 110,
         "flat_ap4": 41,
@@ -304,8 +304,8 @@
         "3": 11,
         "4": 86
       },
-      "peak_f_hat_white": 0.7107,
-      "peak_f_hat_black": 1.0,
+      "peak_f_hat_white": 7107,
+      "peak_f_hat_black": 10000,
       "quartets": {
         "total": 110,
         "flat_ap4": 47,
@@ -328,8 +328,8 @@
         "3": 10,
         "4": 80
       },
-      "peak_f_hat_white": 0.8153,
-      "peak_f_hat_black": 0.5578,
+      "peak_f_hat_white": 8153,
+      "peak_f_hat_black": 5578,
       "quartets": {
         "total": 110,
         "flat_ap4": 22,
@@ -352,8 +352,8 @@
         "3": 4,
         "4": 40
       },
-      "peak_f_hat_white": 0.4605,
-      "peak_f_hat_black": 0.3315,
+      "peak_f_hat_white": 4605,
+      "peak_f_hat_black": 3315,
       "quartets": {
         "total": 62,
         "flat_ap4": 7,
@@ -376,8 +376,8 @@
         "3": 10,
         "4": 92
       },
-      "peak_f_hat_white": 0.3278,
-      "peak_f_hat_black": 1.0,
+      "peak_f_hat_white": 3278,
+      "peak_f_hat_black": 10000,
       "quartets": {
         "total": 110,
         "flat_ap4": 47,

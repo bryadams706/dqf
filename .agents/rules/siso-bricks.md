@@ -1,4 +1,6 @@
 ---
+trigger: glob
+globs: "src/**/*.js,packs/**/*.js,tools/**/*.js,tests/**/*.js"
 description: "0-degree SISO brick invariants (src/*.js, packs/*.pack.js), zero-allocation inner loops, stepper stepRev bijection law, and the 5 DQF Mathematical Caveats."
 ---
 

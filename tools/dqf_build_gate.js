@@ -527,6 +527,32 @@ function runGate1ConstantAndLutParity(jsFiles, onlyTok) {
     }
   }
 
+  // Gate 1E: tests/run_bench.py SISO_IMPACT_MAP 1-for-1 Completeness Against src/*.js
+  const benchPyPath = path.join(REPO_ROOT, "tests", "run_bench.py");
+  if (fs.existsSync(benchPyPath)) {
+    const benchTxt = fs.readFileSync(benchPyPath, "utf8");
+    const mapStart = benchTxt.indexOf("SISO_IMPACT_MAP");
+    const mapEnd = mapStart >= 0 ? benchTxt.indexOf("\n}", mapStart) : -1;
+    const mapBlock = (mapStart >= 0 && mapEnd > mapStart) ? benchTxt.slice(mapStart, mapEnd + 2) : "";
+    const mapKeyRe = /\x22([A-Za-z0-9_]+\.js)\x22\s*:/g;
+    const mappedSet = Object.create(null);
+    let mk;
+    while ((mk = mapKeyRe.exec(mapBlock)) !== null) {
+      mappedSet[mk[1]] = true;
+    }
+    for (let sfi = 0; sfi < srcFiles.length; sfi++) {
+      if (!mappedSet[srcFiles[sfi]]) {
+        failGate(1, "Gate 1E: src/" + srcFiles[sfi] + " is missing from SISO_IMPACT_MAP in tests/run_bench.py (--changed would skip downstream verification)");
+      }
+    }
+    const mappedKeys = Object.keys(mappedSet);
+    for (let mki = 0; mki < mappedKeys.length; mki++) {
+      if (srcFiles.indexOf(mappedKeys[mki]) < 0) {
+        failGate(1, "Gate 1E: tests/run_bench.py SISO_IMPACT_MAP lists non-existent src/" + mappedKeys[mki]);
+      }
+    }
+  }
+
   return names.length;
 }
 

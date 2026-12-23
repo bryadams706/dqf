@@ -2,7 +2,7 @@
 *Technical / DQF Spec: Hardware, Logic Gates, ISA, Bounded 24-Bit FIR DSP (`dqf8TickDcZ2Of`) & Rosetta Operators*
 
 **Package:** Package A (`DQF-Core-Hardware-and-Prover`)  
-**Reference Baseline:** [DQF - Rosetta.txt](file:///g:/My%20Drive/DQF%20-%20WORKING/docs/DQF%20-%20Rosetta.txt) (`_dqf 6.2`, `L01..L12` + `S08..S39`), DQF-V7 Hardware Specification, & Modular/Standalone Suite `v12.46`  
+**Reference Baseline:** [DQF - Rosetta.txt](./DQF%20-%20Rosetta.txt) (`_dqf 6.2`, `L01..L12` + `S08..S39`), DQF-V7 Hardware Specification, & Modular/Standalone Suite `v12.46`  
 **Algebraic Spine:** Quadratic Integer Ring $\mathbb{Z}[\sqrt{2}]$ — Ordered Signed Integer Pairs $(a, b) = a + b\sqrt{2}$ with Exact Integer Norm $N(a, b) = a^2 - 2b^2$
 
 ---
@@ -144,7 +144,7 @@ dqf_forward_step:
 ```
 
 ### 3.3 Zero-`BigInt` Runtime Hierarchy (`WasmALU` + `ZInt` + `NafRho`)
-In [dqf_core.js](file:///g:/My%20Drive/DQF%20-%20WORKING/web/dqf_core.js), all browser and worker arithmetic runs with **`0` `BigInt` tokens** and **`0` continuous `Math.*` calls**:
+In [dqf_core.js](../web/dqf_core.js), all browser and worker arithmetic runs with **`0` `BigInt` tokens** and **`0` continuous `Math.*` calls**:
 1. **Inline `WasmALU` (`WebAssembly.Module`):** Assembles raw WASM bytecode in memory over flat 64 KB linear RAM (`Uint32Array` 32-bit limbs with native `i64.mul`/`i64.add` carry chains), accelerating CIOS Montgomery squaring/multiplication and sparse Word-NAF Solinas/2-adic reductions.
 2. **Sparse $\rho$-Shells (`NafRho` `Int32Array`):** Represents structured coordinates $Z = \sum_{j=0}^{K-1} c_j \rho^{d_j}$ ($c_j \in \{\pm 1\}$, $c_d c_{d+2} = 0$, $\rho = (0, 1)$) as two compact `Int32Array` buffers (`shells`, `signs`) up to $d_{\max} = 2^{31} - 1$, executing Leapfrog Carry (`2 * rho^d -> rho^(d + 2)`) and bit-exact `Chiral16` Fermat syndromes via `& 15` ($\bmod\, 257$) and `& 31` ($\bmod\, 65537$) bitmasks.
 3. **53-Bit Exact Wheel & Integer Guard:** All JS prime-wheel stride multiplications strictly obey the IEEE-754 exact integer ceiling $\sqrt{2^{53} - 1} = 94{,}906{,}265$, paired with a 27-step shift-subtract hardware `isqrt53(n)` and 8-step binary-searched `dcZ2ToCenti`.
@@ -154,7 +154,7 @@ In [dqf_core.js](file:///g:/My%20Drive/DQF%20-%20WORKING/web/dqf_core.js), all b
 ## 4. Compact Self-Healing Packet Formats (5 to 8 Bytes)
 *Technical / DQF Spec: Tier-2 Stateless Manifold Wire Matrix (`0x00`–`0x56`, `0x38`) & `Chiral16` (`FermatECC16`)*
 
-Every certified prime packs into a stateless 40-to-64-bit wire protected by a 16-bit `Chiral16` syndrome (`[tag16_hi, tag16_lo, opcode, ULEB128_params...]`) with `100%` single-bit self-healing in [vault.html](file:///g:/My%20Drive/DQF%20-%20WORKING/web/vault.html) and [dqf6_core.py](file:///g:/My%20Drive/DQF%20-%20WORKING/python/dqf6/dqf6_core.py):
+Every certified prime packs into a stateless 40-to-64-bit wire protected by a 16-bit `Chiral16` syndrome (`[tag16_hi, tag16_lo, opcode, ULEB128_params...]`) with `100%` single-bit self-healing in [an03_z2_special_form_primes.html](../web/an03_z2_special_form_primes.html) and [dqf6_core.py](../python/dqf6/dqf6_core.py):
 
 | Wire Header | Engine / Manifold Family | Algebraic Form & Proof / Verification Class | Typical Wire |
 | :--- | :--- | :--- | :---: |
@@ -185,7 +185,7 @@ Every certified prime packs into a stateless 40-to-64-bit wire protected by a 16
   - `|`: Piecewise branch separator inside `{ ... }`, integer absolute value `|x|`, or set cardinality `|Track_N|`.
 - **Unit Postfix & Star Prefix Sigils:** `\` marks the $\rho$-reflector `(2,-1)\` ($N=+2$); `?` marks intermediate $\rho$-probes `(-4,3)?` ($N=-2$) and `(10,-7)?` ($N=+2$); `'` marks expansion Pell gears `*0'(3,2)`, `1*8'(17,12)'`; `*0..*7` index radical $\rho^k = (0,1)^k$ shells (`*0'(3,2) -> *1,(4,3) -> +*2(6,4) -> !*3(8,6) -> *4(12,8)`) and $\bmod\, 8$ split/inert track sectors; `!@(N,0)` asserts certified primality.
 
-### 5.2 Core Specification Functions $\leftrightarrow$ [dqf6_core.py](file:///g:/My%20Drive/DQF%20-%20WORKING/python/dqf6/dqf6_core.py) Entry Points
+### 5.2 Core Specification Functions $\leftrightarrow$ [dqf6_core.py](../python/dqf6/dqf6_core.py) Entry Points
 
 | Rosetta Symbol | Line(s) | Algebraic Definition | `dqf6_core.py` Entry Point |
 | :--- | :---: | :--- | :--- |
