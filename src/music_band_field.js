@@ -105,6 +105,25 @@
           "descending_cadence_walk",
           "pedal_drone_fade"
         ];
+        var OUTRO_ARCHETYPES_9 = [
+          "chamber_cello_fade",
+          "organ_tube_letring",
+          "quiet_clean_deconstruct",
+          "riff_breakdown_choke",
+          "descending_cadence_walk",
+          "bass_groove_stripdown",
+          "pedal_drone_fade",
+          "double_time_drum_flurry",
+          "unison_ritard_stabs"
+        ];
+        var INTRO_ARCHETYPES_6 = [
+          "lone_motif_flam_slam",
+          "cello_noir_swell",
+          "picked_bass_hat_build",
+          "clean_palm_pluck_pickup",
+          "octave_dyad_halftime_drop",
+          "cold_open_riff_hook"
+        ];
 
         function hashAsciiSaltU32(strIn) {
           var s = String(strIn || "");
@@ -193,11 +212,14 @@
           var curPair = [baseSeedPair[0], baseSeedPair[1]];
 
           var outroArchetype = "unison_ritard_stabs";
+          var introArchetype = "lone_motif_flam_slam";
           if (seedU32 > 0) {
             var formSalt = hashAsciiSaltU32(String(optSongForm || "") + ":" + gid);
             var pairSalt = ((Math.abs(baseSeedPair[0]) * 131 + Math.abs(baseSeedPair[1]) * 17) >>> 0);
             var archMix = prngOps.mixU32((seedHash ^ formSalt ^ pairSalt) >>> 0);
-            outroArchetype = OUTRO_ARCHETYPES_6[archMix % OUTRO_ARCHETYPES_6.length];
+            outroArchetype = OUTRO_ARCHETYPES_9[archMix % OUTRO_ARCHETYPES_9.length];
+            var introMix = prngOps.mixU32((archMix ^ 2246822519) >>> 0);
+            introArchetype = INTRO_ARCHETYPES_6[introMix % INTRO_ARCHETYPES_6.length];
           }
 
           var isRockCrashGenre = Boolean(
@@ -210,11 +232,16 @@
           var secLocalIdx = 0;
           var prevSecKind = "";
 
-          // Count total outro bars so we can stage Halftime Tag -> Final Unison Contraction Bar!
+          // Count total intro & outro bars so we can stage 2-phase Intro Builds & 2-phase Outro Contractions!
+          var introBarCount = 0;
           var outroStartIdx = -1;
           var outroBarCount = 0;
           for (var oi = 0; oi < phrases.length; oi++) {
-            if (phrases[oi] && phrases[oi].secKind === "outro") {
+            if (!phrases[oi]) continue;
+            if (phrases[oi].secKind === "intro" && outroStartIdx < 0 && oi < 6) {
+              introBarCount++;
+            }
+            if (phrases[oi].secKind === "outro") {
               if (outroStartIdx < 0) outroStartIdx = oi;
               outroBarCount++;
             }
@@ -266,7 +293,28 @@
               : (sec === "outro" ? 2950 : 3650))));
             var preloadBps = Math.min(4142, baseLoad + Math.min(680, lRad * 42));
 
-            // Determine 6-Archetype Band Outro role (unison stabs, chug choke, clean deconstruct, double-time flurry, descending walk, or drone fade)
+            // Determine 6-Archetype Staged Intro role & 9-Archetype Band Outro role
+            var introStage = "none";
+            var introStemMask4 = -1;
+            if (sec === "intro" && seedU32 > 0) {
+              var isSecondHalfIntro = (introBarCount >= 2 && secLocalIdx >= Math.trunc(introBarCount / 2));
+              var isLastIntroBar = (introBarCount >= 1 && secLocalIdx === introBarCount - 1);
+              introStage = introArchetype;
+              if (introArchetype === "lone_motif_flam_slam") {
+                introStemMask4 = isLastIntroBar ? 11 : 3; // Lone guitar motif -> last-bar drum flam pickup (bass enters on Verse 1!)
+              } else if (introArchetype === "cello_noir_swell") {
+                introStemMask4 = isSecondHalfIntro ? 7 : 2; // Cello + Noir Piano/Clean swell -> bass + melody enter on second half
+              } else if (introArchetype === "picked_bass_hat_build") {
+                introStemMask4 = isSecondHalfIntro ? 15 : 12; // Picked Bass + 15in Warm Hat groove -> Guitar hook joins halfway!
+              } else if (introArchetype === "clean_palm_pluck_pickup") {
+                introStemMask4 = isSecondHalfIntro ? 14 : 10; // Syncopated Palm-Mute Pluck + Heartbeat Kick -> Bass joins
+              } else if (introArchetype === "octave_dyad_halftime_drop") {
+                introStemMask4 = isSecondHalfIntro ? 15 : 3; // Exposed Octave-Dyad Tease -> Full-Band Half-Time Riff Drop!
+              } else {
+                introStemMask4 = 15; // Cold-Open Arena Riff Hook
+              }
+            }
+
             var outroStage = "none";
             var outroStabs = null;
             if (sec === "outro") {
@@ -279,6 +327,12 @@
                 }
               } else if (outroArchetype === "quiet_clean_deconstruct") {
                 outroStage = "quiet_clean_deconstruct";
+              } else if (outroArchetype === "chamber_cello_fade") {
+                outroStage = isFinalOutroBar ? "chamber_cello_fade" : "quiet_clean_deconstruct";
+              } else if (outroArchetype === "organ_tube_letring") {
+                outroStage = "organ_tube_letring";
+              } else if (outroArchetype === "bass_groove_stripdown") {
+                outroStage = "bass_groove_stripdown";
               } else if (outroArchetype === "double_time_drum_flurry") {
                 outroStage = isFinalOutroBar ? "double_time_drum_flurry" : "double_time_blitz";
               } else if (outroArchetype === "descending_cadence_walk") {
@@ -303,9 +357,9 @@
             var guitar2Mode = "off";
             if (outroStage === "unison_ritard_stabs" || outroStage === "descending_cadence_walk") {
               guitar2Mode = "unison_ritard_stabs";
-            } else if (outroStage === "quiet_clean_deconstruct") {
+            } else if (outroStage === "quiet_clean_deconstruct" || outroStage === "chamber_cello_fade" || outroStage === "bass_groove_stripdown") {
               guitar2Mode = isFinalOutroBar ? "off" : "conjugate_answer";
-            } else if (outroStage === "pedal_drone_fade") {
+            } else if (outroStage === "pedal_drone_fade" || outroStage === "organ_tube_letring") {
               guitar2Mode = "conjugate_answer";
             } else if (isLoud || outroStage === "halftime_crash_tag" || outroStage === "double_time_blitz" || outroStage === "double_time_drum_flurry") {
               guitar2Mode = "stereo_double_wall";
@@ -322,7 +376,7 @@
                 crashRideMode = "quarter_wash";
               } else if (outroStage === "double_time_blitz") {
                 crashRideMode = "eighth_roar";
-              } else if (outroStage === "quiet_clean_deconstruct" || outroStage === "pedal_drone_fade" || outroStage === "riff_breakdown_choke") {
+              } else if (outroStage === "quiet_clean_deconstruct" || outroStage === "chamber_cello_fade" || outroStage === "organ_tube_letring" || outroStage === "bass_groove_stripdown" || outroStage === "pedal_drone_fade" || outroStage === "riff_breakdown_choke") {
                 crashRideMode = "none";
               } else if (sec === "chorus2" || sec === "chorus3" || sec === "climax" || (sec === "postchorus" && isLoud && cyEnergy >= 2)) {
                 crashRideMode = cyEnergy >= 3 ? "eighth_roar" : "quarter_wash";
@@ -353,6 +407,9 @@
               unity4Bps: L01_BAND_UNITY_4,
               guitar2Mode: guitar2Mode,
               crashRideMode: crashRideMode,
+              introArchetype: introArchetype,
+              introStage: introStage,
+              introStemMask4: introStemMask4,
               outroArchetype: outroArchetype,
               outroStage: outroStage,
               outroStabPulses: outroStabs,
@@ -620,6 +677,8 @@
           ops: {
             L01_BAND_UNITY_4: L01_BAND_UNITY_4,
             OUTRO_ARCHETYPES_6: OUTRO_ARCHETYPES_6,
+            OUTRO_ARCHETYPES_9: OUTRO_ARCHETYPES_9,
+            INTRO_ARCHETYPES_6: INTRO_ARCHETYPES_6,
             isConsonantIntervalTenths: isConsonantIntervalTenths,
             hasHarshSemitoneRub: hasHarshSemitoneRub,
             stepTensionContract: stepTensionContract,
@@ -1110,6 +1169,17 @@
           }
           if (!prioOrder.length) {
             for (var pf = 0; pf < nSlots; pf++) prioOrder.push(pf);
+          }
+          // On full-length tracks (>= 36 bars), give Intro & Outro 4 bars so 2+2 staged builds & gradual endings breathe!
+          if (totalBars >= 36) {
+            for (var io = 0; io < nSlots; io++) {
+              var ioKind = activeSlots[io].kind;
+              if ((ioKind === "intro" || ioKind === "outro") && barsArr[io] < 4 && (totalBars - barSum) >= (4 - barsArr[io])) {
+                var needIo = 4 - barsArr[io];
+                barsArr[io] += needIo;
+                barSum += needIo;
+              }
+            }
           }
           var rr = 0;
           while (barSum < totalBars) {

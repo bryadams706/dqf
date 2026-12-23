@@ -490,19 +490,37 @@
             var isRePicked = (nextSameStrP < durPulses);
             var maxRingPulses = nextSameStrP - p;
             var holdPulses = isDampedMode ? Math.min(2, maxRingPulses) : maxRingPulses;
+            // Q12 Dotted-8th + 16th Picked Arpeggio Bounce (18 + 6 Q12 units on odd flare/answer bars when <= 185 BPM):
+            // Pulse 2 rings across as a Dotted-8th while Pulse 3 delays by off12=6 ("a" of Beat 2) with 0 cross-chord bleed!
+            var allowDottedArp = Boolean(
+              !fastSkipOdd &&
+              (!o.bpm || o.bpm <= 185) &&
+              durPulses >= 8 &&
+              (barIn8 & 1) === 1 &&
+              (effMode === 1 || effMode === 2 || effMode === 5)
+            );
+            var off12 = (allowDottedArp && (p === 3 || (p === 5 && durPulses >= 8 && nextSameStrP > p + 1))) ? 6 : 0;
+            var offMs = off12 > 0 ? Math.trunc((off12 * pulseMs) / 12) : 0;
+            var hold12 = Math.max(6, holdPulses * 12 - off12);
+            var spanMs = Math.trunc((hold12 * pulseMs) / 12);
             var durMs = isDampedMode
-              ? (holdPulses * pulseMs + (o.chordChangesNextBar && !isRePicked ? 0 : 24))
+              ? Math.max(36, spanMs + (o.chordChangesNextBar && !isRePicked ? 0 : 24))
               : (isRePicked
-                  ? Math.max(48, holdPulses * pulseMs - 8)
-                  : (o.chordChangesNextBar ? Math.max(48, holdPulses * pulseMs - 10) : (holdPulses * pulseMs + effChordTail)));
+                  ? Math.max(44, spanMs - 8)
+                  : (o.chordChangesNextBar ? Math.max(44, spanMs - 10) : (spanMs + effChordTail)));
+            if (o.chordChangesNextBar && !isDampedMode && (p * pulseMs + offMs + durMs) > durPulses * pulseMs) {
+              durMs = Math.max(36, durPulses * pulseMs - p * pulseMs - offMs);
+            }
             var isDownbeat = (p === 0);
             var isGroupAccent = (effMode === 6) ? (p === 0 || p === 3 || p === 6) : ((p & 1) === 0);
-            var velQ10 = isDownbeat ? 940 : (isGroupAccent ? 820 : 710);
+            var velQ10 = isDownbeat ? 940 : (off12 > 0 ? 775 : (isGroupAccent ? 820 : 710));
             var pan = sIdx === 0 ? 0 : ((sIdx & 1) === 1 ? -1 : 1);
             var isBellChime = Boolean(!isDampedMode && (barIn8 === 3 || barIn8 === 7) && p === durPulses - 1 && sIdx >= 2 && (effMode === 1 || effMode === 2 || effMode === 3 || effMode === 5));
             var outFreqT = isBellChime ? Math.min(14080, strings4[sIdx] * 2) : strings4[sIdx];
             events.push({
               relPulse: p,
+              off12: off12,
+              hold12: hold12,
               stringIdx: sIdx,
               freqTenths: outFreqT,
               holdPulses: holdPulses,
@@ -512,7 +530,7 @@
               pan: pan,
               damped: isDampedMode,
               bellHarmonic: isBellChime,
-              isUpstroke: (p & 1) === 1
+              isUpstroke: off12 > 0 ? true : ((p & 1) === 1)
             });
           }
           return events;

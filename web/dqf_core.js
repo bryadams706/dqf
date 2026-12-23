@@ -17718,7 +17718,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_agent_link: install_agent_link };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_arrangement.js (46490 B) */
+/* @dqf-brick src/music_arrangement.js (47123 B) */
 (function initDqfMusicArrangementModule(root) {
 "use strict";
 function install_music_arrangement(DQF) {
@@ -18159,19 +18159,35 @@ break;
 var isRePicked = (nextSameStrP < durPulses);
 var maxRingPulses = nextSameStrP - p;
 var holdPulses = isDampedMode ? Math.min(2, maxRingPulses) : maxRingPulses;
+var allowDottedArp = Boolean(
+!fastSkipOdd &&
+(!o.bpm || o.bpm <= 185) &&
+durPulses >= 8 &&
+(barIn8 & 1) === 1 &&
+(effMode === 1 || effMode === 2 || effMode === 5)
+);
+var off12 = (allowDottedArp && (p === 3 || (p === 5 && durPulses >= 8 && nextSameStrP > p + 1))) ? 6 : 0;
+var offMs = off12 > 0 ? Math.trunc((off12 * pulseMs) / 12) : 0;
+var hold12 = Math.max(6, holdPulses * 12 - off12);
+var spanMs = Math.trunc((hold12 * pulseMs) / 12);
 var durMs = isDampedMode
-? (holdPulses * pulseMs + (o.chordChangesNextBar && !isRePicked ? 0 : 24))
+? Math.max(36, spanMs + (o.chordChangesNextBar && !isRePicked ? 0 : 24))
 : (isRePicked
-? Math.max(48, holdPulses * pulseMs - 8)
-: (o.chordChangesNextBar ? Math.max(48, holdPulses * pulseMs - 10) : (holdPulses * pulseMs + effChordTail)));
+? Math.max(44, spanMs - 8)
+: (o.chordChangesNextBar ? Math.max(44, spanMs - 10) : (spanMs + effChordTail)));
+if (o.chordChangesNextBar && !isDampedMode && (p * pulseMs + offMs + durMs) > durPulses * pulseMs) {
+durMs = Math.max(36, durPulses * pulseMs - p * pulseMs - offMs);
+}
 var isDownbeat = (p === 0);
 var isGroupAccent = (effMode === 6) ? (p === 0 || p === 3 || p === 6) : ((p & 1) === 0);
-var velQ10 = isDownbeat ? 940 : (isGroupAccent ? 820 : 710);
+var velQ10 = isDownbeat ? 940 : (off12 > 0 ? 775 : (isGroupAccent ? 820 : 710));
 var pan = sIdx === 0 ? 0 : ((sIdx & 1) === 1 ? -1 : 1);
 var isBellChime = Boolean(!isDampedMode && (barIn8 === 3 || barIn8 === 7) && p === durPulses - 1 && sIdx >= 2 && (effMode === 1 || effMode === 2 || effMode === 3 || effMode === 5));
 var outFreqT = isBellChime ? Math.min(14080, strings4[sIdx] * 2) : strings4[sIdx];
 events.push({
 relPulse: p,
+off12: off12,
+hold12: hold12,
 stringIdx: sIdx,
 freqTenths: outFreqT,
 holdPulses: holdPulses,
@@ -18181,7 +18197,7 @@ gainPct: isBellChime ? 22 : (isDownbeat ? 36 : (isGroupAccent ? 31 : 26)),
 pan: pan,
 damped: isDampedMode,
 bellHarmonic: isBellChime,
-isUpstroke: (p & 1) === 1
+isUpstroke: off12 > 0 ? true : ((p & 1) === 1)
 });
 }
 return events;
@@ -18879,7 +18895,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_arrangement: install_music_arrangement };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_generators.js (22329 B) */
+/* @dqf-brick src/music_generators.js (24789 B) */
 (function initDqfMusicGeneratorsModule(root) {
 "use strict";
 function install_music_generators(DQF) {
@@ -19226,10 +19242,14 @@ var bpm = Math.max(40, Math.min(800, Math.trunc(o.bpm || 124)));
 var dkMode = bx.doubleKickMode;
 if ((bx.generatorMask3 & 1) === 0) dkMode = 1;
 else if (dkMode === 0) {
-if (gid === "grunge_sludge" || gid === "apc_duplex12" || gid === "grunge_odd7") {
-dkMode = isLoud ? 3 : 2; // Triplet bursts in Chorus/Bridge, 16th pickups in Verse!
-} else if (gid === "punk_skate" || gid === "pumpkins_dream" || gid === "grunge_seattle" || gid === "staind_baritone") {
-dkMode = isLoud ? (sec === "bridge" || sec === "chorus3" ? 3 : 2) : 1;
+if (!isLoud || sec === "intro" || sec === "verse1" || sec === "verse2" || sec === "prechorus" || sec === "breakdown") {
+dkMode = 1;
+} else if (gid === "grunge_sludge") {
+dkMode = (sec === "bridge" || sec === "climax" || sec === "chorus3") ? ((barIdx & 1) === 0 ? 3 : 4) : 2;
+} else if (gid === "grunge_odd7") {
+dkMode = (sec === "bridge" || sec === "climax" || sec === "chorus3") ? 5 : 1;
+} else if ((gid === "staind_baritone" || gid === "apc_duplex12") && (sec === "climax" || sec === "bridge" || (sec === "chorus3" && isBarEnd))) {
+dkMode = 6;
 } else {
 dkMode = 1;
 }
@@ -19237,27 +19257,46 @@ dkMode = 1;
 dkMode = 1;
 }
 var doubleKickHits = [];
+var barIn4 = barIdx & 3;
 if (dkMode > 1 && bpm <= 240) {
 var midSnareP = Math.trunc(barPulses / 2);
 var lateSnareP = Math.max(2, barPulses - 2);
 if (dkMode === 2 || dkMode === 7) {
 var preP = Math.max(1, lateSnareP - 1);
-doubleKickHits.push({ relPulse: preP, subNumer: 1, subDenom: 2, rightFoot: true, velPct: isLoud ? 56 : 48 });
+if (barIn4 === 0 || barIn4 === 2) {
+doubleKickHits.push({ relPulse: 0, subNumer: 1, subDenom: 2, rightFoot: true, velPct: isLoud ? 57 : 48 });
+doubleKickHits.push({ relPulse: preP, subNumer: 1, subDenom: 2, rightFoot: true, velPct: isLoud ? 56 : 47 });
+} else if (barIn4 === 3 || isBarEnd) {
+doubleKickHits.push({ relPulse: Math.max(1, barPulses - 2), subNumer: 1, subDenom: 2, rightFoot: true, velPct: 56 });
+doubleKickHits.push({ relPulse: barPulses - 1, subNumer: 0, subDenom: 2, rightFoot: false, velPct: 59 });
+doubleKickHits.push({ relPulse: barPulses - 1, subNumer: 1, subDenom: 2, rightFoot: true, velPct: 62 });
+} else {
+doubleKickHits.push({ relPulse: preP, subNumer: 1, subDenom: 2, rightFoot: true, velPct: isLoud ? 54 : 46 });
+}
 }
 if (dkMode === 3 || dkMode === 7) {
+if (barIn4 === 2 && dkMode === 3 && barPulses >= 8) {
+doubleKickHits.push({ relPulse: 0, subNumer: 1, subDenom: 2, rightFoot: true,  velPct: 58 });
+doubleKickHits.push({ relPulse: 1, subNumer: 0, subDenom: 2, rightFoot: false, velPct: 60 });
+doubleKickHits.push({ relPulse: 1, subNumer: 1, subDenom: 2, rightFoot: true,  velPct: 57 });
+} else {
 var tripP = isBarEnd ? Math.max(1, barPulses - 2) : Math.max(1, midSnareP - 1);
 doubleKickHits.push({ relPulse: tripP, subNumer: 0, subDenom: 3, rightFoot: false, velPct: isLoud ? 62 : 54 });
 doubleKickHits.push({ relPulse: tripP, subNumer: 1, subDenom: 3, rightFoot: true,  velPct: isLoud ? 57 : 49 });
 doubleKickHits.push({ relPulse: tripP, subNumer: 2, subDenom: 3, rightFoot: false, velPct: isLoud ? 60 : 52 });
+}
 if (dkMode === 7 && barPulses >= 8 && (barIdx & 1) === 1) {
 var tripP2 = barPulses - 1;
 doubleKickHits.push({ relPulse: tripP2, subNumer: 1, subDenom: 3, rightFoot: true,  velPct: 58 });
 doubleKickHits.push({ relPulse: tripP2, subNumer: 2, subDenom: 3, rightFoot: false, velPct: 61 });
 }
 } else if (dkMode === 4) {
-for (var gp = 0; gp < barPulses; gp += 2) {
-if (gp === 2 || gp === 6) continue;
-doubleKickHits.push({ relPulse: gp, subNumer: 1, subDenom: 2, rightFoot: true, velPct: 54 });
+var galSlots = barPulses >= 8 ? (barIn4 === 3 ? [0, 3, 5, 7] : [0, 3, 5]) : [0, Math.max(1, barPulses - 2)];
+for (var gi = 0; gi < galSlots.length; gi++) {
+var gp = galSlots[gi];
+if (gp < barPulses) {
+doubleKickHits.push({ relPulse: gp, subNumer: 1, subDenom: 2, rightFoot: true, velPct: 55 });
+}
 }
 } else if (dkMode === 5) {
 var ammW = prngOps.AMMANN_239;
@@ -19269,8 +19308,12 @@ doubleKickHits.push({ relPulse: ap, subNumer: 2, subDenom: 3, rightFoot: false, 
 }
 } else if (dkMode === 6 && isLoud) {
 var chTripP = barPulses - 1;
+if (isBarEnd || barIn4 === 3) {
 doubleKickHits.push({ relPulse: chTripP, subNumer: 1, subDenom: 3, rightFoot: true,  velPct: 58 });
 doubleKickHits.push({ relPulse: chTripP, subNumer: 2, subDenom: 3, rightFoot: false, velPct: 62 });
+} else if ((barIdx & 1) === 1) {
+doubleKickHits.push({ relPulse: chTripP, subNumer: 1, subDenom: 2, rightFoot: true,  velPct: 55 });
+}
 }
 }
 var cyEnergy = (bx.generatorMask3 & 1) !== 0 ? bx.chorusCymbalEnergy : 0;
@@ -19301,6 +19344,39 @@ tribalTomHits.push({ relPulse: tp, subNumer: 1, subDenom: 2, kind: "ghost", velP
 }
 } else if (tp === 4 && (barIdx & 1) === 1) {
 tribalTomHits.push({ relPulse: tp, subNumer: 1, subDenom: 2, kind: "tom_mid", velPct: 44 });
+}
+}
+} else if (
+dkMode === 1 &&
+(bx.generatorMask3 & 1) !== 0 &&
+bpm <= 184 &&
+barPulses >= 7 &&
+!o.isFillBar &&
+sec !== "intro" &&
+sec !== "outro" &&
+gid !== "synth_outrun" &&
+gid !== "chip_arcade"
+) {
+if (barIn4 === 0 || barIn4 === 2) {
+if (bpm <= 172 && (isLoud || barIn4 === 2)) {
+tribalTomHits.push({ relPulse: 1, subNumer: 1, subDenom: 2, kind: "kick", velPct: isLoud ? 54 : 45 });
+} else {
+tribalTomHits.push({ relPulse: 1, subNumer: 1, subDenom: 2, kind: "ghost", velPct: isLoud ? 31 : 27 });
+}
+if (barPulses >= 8 && barIn4 === 2) {
+tribalTomHits.push({ relPulse: 4, subNumer: 1, subDenom: 2, kind: "ghost", velPct: isLoud ? 33 : 29 });
+}
+} else {
+var useSnap32 = (bpm <= 156 && barIn4 === 3);
+tribalTomHits.push({
+relPulse: 3,
+subNumer: useSnap32 ? 3 : 1,
+subDenom: useSnap32 ? 4 : 2,
+kind: "ghost",
+velPct: isLoud ? 33 : 28
+});
+if (barPulses >= 8 && !isBarEnd) {
+tribalTomHits.push({ relPulse: 5, subNumer: 1, subDenom: 2, kind: "ghost", velPct: isLoud ? 30 : 26 });
 }
 }
 }
@@ -19736,7 +19812,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_interest: install_music_interest };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_band_field.js (58792 B) */
+/* @dqf-brick src/music_band_field.js (61730 B) */
 (function initDqfMusicBandFieldModule(root) {
 "use strict";
 function install_music_band_field(DQF) {
@@ -19821,6 +19897,25 @@ var OUTRO_ARCHETYPES_6 = [
 "descending_cadence_walk",
 "pedal_drone_fade"
 ];
+var OUTRO_ARCHETYPES_9 = [
+"chamber_cello_fade",
+"organ_tube_letring",
+"quiet_clean_deconstruct",
+"riff_breakdown_choke",
+"descending_cadence_walk",
+"bass_groove_stripdown",
+"pedal_drone_fade",
+"double_time_drum_flurry",
+"unison_ritard_stabs"
+];
+var INTRO_ARCHETYPES_6 = [
+"lone_motif_flam_slam",
+"cello_noir_swell",
+"picked_bass_hat_build",
+"clean_palm_pluck_pickup",
+"octave_dyad_halftime_drop",
+"cold_open_riff_hook"
+];
 function hashAsciiSaltU32(strIn) {
 var s = String(strIn || "");
 var h = 2166136261;
@@ -19894,11 +19989,14 @@ var baseSeedPair = clampFieldPair(seedPairIn || [17, 12]);
 if (baseSeedPair[0] === 0 && baseSeedPair[1] === 0) baseSeedPair = [17, 12];
 var curPair = [baseSeedPair[0], baseSeedPair[1]];
 var outroArchetype = "unison_ritard_stabs";
+var introArchetype = "lone_motif_flam_slam";
 if (seedU32 > 0) {
 var formSalt = hashAsciiSaltU32(String(optSongForm || "") + ":" + gid);
 var pairSalt = ((Math.abs(baseSeedPair[0]) * 131 + Math.abs(baseSeedPair[1]) * 17) >>> 0);
 var archMix = prngOps.mixU32((seedHash ^ formSalt ^ pairSalt) >>> 0);
-outroArchetype = OUTRO_ARCHETYPES_6[archMix % OUTRO_ARCHETYPES_6.length];
+outroArchetype = OUTRO_ARCHETYPES_9[archMix % OUTRO_ARCHETYPES_9.length];
+var introMix = prngOps.mixU32((archMix ^ 2246822519) >>> 0);
+introArchetype = INTRO_ARCHETYPES_6[introMix % INTRO_ARCHETYPES_6.length];
 }
 var isRockCrashGenre = Boolean(
 gid !== "synth_outrun" &&
@@ -19908,10 +20006,15 @@ gid !== "modal_funk_jazz"
 var barsOut = [];
 var secLocalIdx = 0;
 var prevSecKind = "";
+var introBarCount = 0;
 var outroStartIdx = -1;
 var outroBarCount = 0;
 for (var oi = 0; oi < phrases.length; oi++) {
-if (phrases[oi] && phrases[oi].secKind === "outro") {
+if (!phrases[oi]) continue;
+if (phrases[oi].secKind === "intro" && outroStartIdx < 0 && oi < 6) {
+introBarCount++;
+}
+if (phrases[oi].secKind === "outro") {
 if (outroStartIdx < 0) outroStartIdx = oi;
 outroBarCount++;
 }
@@ -19958,6 +20061,26 @@ var baseLoad = sec === "intro" ? 1850
 : (sec === "prechorus" ? 3250
 : (sec === "outro" ? 2950 : 3650))));
 var preloadBps = Math.min(4142, baseLoad + Math.min(680, lRad * 42));
+var introStage = "none";
+var introStemMask4 = -1;
+if (sec === "intro" && seedU32 > 0) {
+var isSecondHalfIntro = (introBarCount >= 2 && secLocalIdx >= Math.trunc(introBarCount / 2));
+var isLastIntroBar = (introBarCount >= 1 && secLocalIdx === introBarCount - 1);
+introStage = introArchetype;
+if (introArchetype === "lone_motif_flam_slam") {
+introStemMask4 = isLastIntroBar ? 11 : 3; // Lone guitar motif -> last-bar drum flam pickup (bass enters on Verse 1!)
+} else if (introArchetype === "cello_noir_swell") {
+introStemMask4 = isSecondHalfIntro ? 7 : 2; // Cello + Noir Piano/Clean swell -> bass + melody enter on second half
+} else if (introArchetype === "picked_bass_hat_build") {
+introStemMask4 = isSecondHalfIntro ? 15 : 12; // Picked Bass + 15in Warm Hat groove -> Guitar hook joins halfway!
+} else if (introArchetype === "clean_palm_pluck_pickup") {
+introStemMask4 = isSecondHalfIntro ? 14 : 10; // Syncopated Palm-Mute Pluck + Heartbeat Kick -> Bass joins
+} else if (introArchetype === "octave_dyad_halftime_drop") {
+introStemMask4 = isSecondHalfIntro ? 15 : 3; // Exposed Octave-Dyad Tease -> Full-Band Half-Time Riff Drop!
+} else {
+introStemMask4 = 15; // Cold-Open Arena Riff Hook
+}
+}
 var outroStage = "none";
 var outroStabs = null;
 if (sec === "outro") {
@@ -19970,6 +20093,12 @@ outroStabs = chkSpec.chugs.concat([chkSpec.chokePulse]);
 }
 } else if (outroArchetype === "quiet_clean_deconstruct") {
 outroStage = "quiet_clean_deconstruct";
+} else if (outroArchetype === "chamber_cello_fade") {
+outroStage = isFinalOutroBar ? "chamber_cello_fade" : "quiet_clean_deconstruct";
+} else if (outroArchetype === "organ_tube_letring") {
+outroStage = "organ_tube_letring";
+} else if (outroArchetype === "bass_groove_stripdown") {
+outroStage = "bass_groove_stripdown";
 } else if (outroArchetype === "double_time_drum_flurry") {
 outroStage = isFinalOutroBar ? "double_time_drum_flurry" : "double_time_blitz";
 } else if (outroArchetype === "descending_cadence_walk") {
@@ -19992,9 +20121,9 @@ var introG2EntryBar = seedU32 > 0 ? ((seedHash >>> 4) % 3) : 1; // 0 = immediate
 var guitar2Mode = "off";
 if (outroStage === "unison_ritard_stabs" || outroStage === "descending_cadence_walk") {
 guitar2Mode = "unison_ritard_stabs";
-} else if (outroStage === "quiet_clean_deconstruct") {
+} else if (outroStage === "quiet_clean_deconstruct" || outroStage === "chamber_cello_fade" || outroStage === "bass_groove_stripdown") {
 guitar2Mode = isFinalOutroBar ? "off" : "conjugate_answer";
-} else if (outroStage === "pedal_drone_fade") {
+} else if (outroStage === "pedal_drone_fade" || outroStage === "organ_tube_letring") {
 guitar2Mode = "conjugate_answer";
 } else if (isLoud || outroStage === "halftime_crash_tag" || outroStage === "double_time_blitz" || outroStage === "double_time_drum_flurry") {
 guitar2Mode = "stereo_double_wall";
@@ -20009,7 +20138,7 @@ if (outroStage === "halftime_crash_tag") {
 crashRideMode = "quarter_wash";
 } else if (outroStage === "double_time_blitz") {
 crashRideMode = "eighth_roar";
-} else if (outroStage === "quiet_clean_deconstruct" || outroStage === "pedal_drone_fade" || outroStage === "riff_breakdown_choke") {
+} else if (outroStage === "quiet_clean_deconstruct" || outroStage === "chamber_cello_fade" || outroStage === "organ_tube_letring" || outroStage === "bass_groove_stripdown" || outroStage === "pedal_drone_fade" || outroStage === "riff_breakdown_choke") {
 crashRideMode = "none";
 } else if (sec === "chorus2" || sec === "chorus3" || sec === "climax" || (sec === "postchorus" && isLoud && cyEnergy >= 2)) {
 crashRideMode = cyEnergy >= 3 ? "eighth_roar" : "quarter_wash";
@@ -20036,6 +20165,9 @@ preloadBps: preloadBps,
 unity4Bps: L01_BAND_UNITY_4,
 guitar2Mode: guitar2Mode,
 crashRideMode: crashRideMode,
+introArchetype: introArchetype,
+introStage: introStage,
+introStemMask4: introStemMask4,
 outroArchetype: outroArchetype,
 outroStage: outroStage,
 outroStabPulses: outroStabs,
@@ -20279,6 +20411,8 @@ stepRev: stepFieldRev,
 ops: {
 L01_BAND_UNITY_4: L01_BAND_UNITY_4,
 OUTRO_ARCHETYPES_6: OUTRO_ARCHETYPES_6,
+OUTRO_ARCHETYPES_9: OUTRO_ARCHETYPES_9,
+INTRO_ARCHETYPES_6: INTRO_ARCHETYPES_6,
 isConsonantIntervalTenths: isConsonantIntervalTenths,
 hasHarshSemitoneRub: hasHarshSemitoneRub,
 stepTensionContract: stepTensionContract,
@@ -20752,6 +20886,16 @@ prioOrder.push(p);
 }
 if (!prioOrder.length) {
 for (var pf = 0; pf < nSlots; pf++) prioOrder.push(pf);
+}
+if (totalBars >= 36) {
+for (var io = 0; io < nSlots; io++) {
+var ioKind = activeSlots[io].kind;
+if ((ioKind === "intro" || ioKind === "outro") && barsArr[io] < 4 && (totalBars - barSum) >= (4 - barsArr[io])) {
+var needIo = 4 - barsArr[io];
+barsArr[io] += needIo;
+barSum += needIo;
+}
+}
 }
 var rr = 0;
 while (barSum < totalBars) {
@@ -23010,7 +23154,916 @@ if (typeof module === "object" && module && module.exports) {
 module.exports = { install_music_acoustic_unplugged: install_music_acoustic_unplugged };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_lattice.js (502297 B) */
+/* @dqf-brick src/music_chamber_palette.js (37206 B) */
+(function initDqfMusicChamberPaletteModule(root) {
+"use strict";
+function install_music_chamber_palette(DQF) {
+if (!DQF || typeof DQF.defineBrick !== "function") {
+throw new Error("install_music_chamber_palette requires DQF.defineBrick.");
+}
+var CEIL_SQ53 = 94906265;
+var SAMPLE_RATE = 48000;
+var INT24_MAX = 8388607;
+var ZX1_BASE = 57344;
+var ZX1_SPAN = 4096;
+var ZX1_LIMIT = 61440;
+var HELIX_SIN_Q64 = [
+0, 25, 50, 75, 100, 125, 150, 175,
+200, 224, 249, 273, 297, 321, 345, 369,
+392, 415, 438, 460, 483, 505, 526, 548,
+569, 590, 610, 630, 650, 669, 688, 706,
+724, 742, 759, 775, 792, 807, 822, 837,
+851, 865, 878, 891, 903, 915, 926, 936,
+946, 955, 964, 972, 980, 987, 993, 999,
+1004, 1009, 1013, 1016, 1019, 1021, 1023, 1024, 1024
+];
+function cleanZero(x) {
+return x === 0 ? 0 : x;
+}
+function clampInt(v, lo, hi) {
+var n = Math.trunc(v || 0);
+return n < lo ? lo : (n > hi ? hi : cleanZero(n));
+}
+function sin256Q10(idx256) {
+var k = idx256 & 255;
+var q = k >>> 6;
+var off = k & 63;
+if (q === 0) return HELIX_SIN_Q64[off];
+if (q === 1) return HELIX_SIN_Q64[64 - off];
+if (q === 2) return cleanZero(-HELIX_SIN_Q64[off]);
+return cleanZero(-HELIX_SIN_Q64[64 - off]);
+}
+function sin16384Q10(ph14) {
+var p = ph14 & 16383;
+var idx = p >>> 6;
+var frac = p & 63;
+var y0 = sin256Q10(idx);
+var y1 = sin256Q10((idx + 1) & 255);
+return cleanZero(y0 + Math.trunc(((y1 - y0) * frac) / 64));
+}
+function stepSvfQ10(sigIn, stObj, fQ10In, qQ10In) {
+var sig = Math.trunc(sigIn || 0);
+var fQ10 = clampInt(fQ10In || 128, 8, 440);
+var qQ10 = clampInt(qQ10In || 340, 240, 900);
+var bp0 = Math.trunc(stObj.bp || 0);
+var lp0 = Math.trunc(stObj.lp || 0);
+var hp = sig - lp0 - ((qQ10 * bp0) >> 10);
+var bp1 = clampInt(bp0 + ((fQ10 * hp) >> 10), -4096, 4096);
+var lp1 = clampInt(lp0 + ((fQ10 * bp1) >> 10), -4096, 4096);
+stObj.hp = cleanZero(hp);
+stObj.bp = cleanZero(bp1);
+stObj.lp = cleanZero(lp1);
+return stObj;
+}
+function stepDcBlockQ18(sigIn, accIn) {
+var sig = Math.trunc(sigIn || 0);
+var acc = Math.trunc(accIn || 0);
+var qDc = Math.trunc(acc / 256);
+var nextAcc = acc + (sig - qDc);
+return [cleanZero(sig - qDc), cleanZero(nextAcc)];
+}
+function crc16Zx1(word16) {
+var crc = 65535;
+var w = word16 & 65535;
+for (var b = 0; b < 16; b++) {
+var bit = ((w >>> b) ^ crc) & 1;
+crc >>>= 1;
+if (bit) crc ^= 40961;
+}
+return (crc ^ 60917) & 65535;
+}
+function byteToHex2(bv) {
+var h = (bv & 255).toString(16).toUpperCase();
+return h.length < 2 ? ("0" + h) : h;
+}
+function buildChamberWaveTable256(modeIdx) {
+var tbl = new Int32Array(256);
+var raw = new Int32Array(256);
+var sumDC = 0;
+for (var m = 0; m < 256; m++) {
+var p = m * 64;
+var sig = 0;
+if (modeIdx === 0) {
+sig = Math.trunc((
+sin16384Q10(p) * 520 +
+sin16384Q10((p * 2) & 16383) * 390 +
+sin16384Q10((p * 3) & 16383) * 310 +
+sin16384Q10((p * 4) & 16383) * 235 +
+sin16384Q10((p * 5) & 16383) * 180 +
+sin16384Q10((p * 6) & 16383) * 130 +
+sin16384Q10((p * 7) & 16383) * 95 +
+sin16384Q10((p * 8) & 16383) * 68
+) / 1480);
+} else if (modeIdx === 1) {
+sig = Math.trunc((
+sin16384Q10(p) * 680 +
+sin16384Q10((p * 2) & 16383) * 340 +
+sin16384Q10((p * 3) & 16383) * 180 +
+sin16384Q10((p * 4) & 16383) * 75 +
+sin16384Q10((p * 5) & 16383) * 32
+) / 1160);
+} else if (modeIdx === 2) {
+sig = Math.trunc((
+sin16384Q10(p) * 240 +
+sin16384Q10((p * 2) & 16383) * 560 +
+sin16384Q10((p * 3) & 16383) * 360 +
+sin16384Q10((p * 4) & 16383) * 340 +
+sin16384Q10((p * 6) & 16383) * 210 +
+sin16384Q10((p * 8) & 16383) * 145
+) / 1420);
+} else if (modeIdx === 3) {
+sig = Math.trunc((
+sin16384Q10(p) * 410 +
+sin16384Q10((p * 2) & 16383) * 480 +
+sin16384Q10((p * 3) & 16383) * 370 +
+sin16384Q10((p * 4) & 16383) * 260 +
+sin16384Q10((p * 5) & 16383) * 185 +
+sin16384Q10((p * 6) & 16383) * 130 +
+sin16384Q10((p * 7) & 16383) * 85
+) / 1460);
+} else {
+sig = Math.trunc((
+sin16384Q10(p) * 420 +
+sin16384Q10((p * 2) & 16383) * 410 +
+sin16384Q10((p * 3) & 16383) * 340 +
+sin16384Q10((p * 4) & 16383) * 270 +
+sin16384Q10((p * 5) & 16383) * 210 +
+sin16384Q10((p * 6) & 16383) * 150 +
+sin16384Q10((p * 7) & 16383) * 105
+) / 1450);
+}
+raw[m] = sig;
+sumDC += sig;
+}
+var meanDC = Math.trunc(sumDC / 256);
+for (var k = 0; k < 256; k++) {
+tbl[k] = clampInt(raw[k] - meanDC, -1024, 1024);
+}
+return tbl;
+}
+DQF.defineBrick({
+id: "dqf.chamber_rock_palette",
+legacyAlias: "chamberRockPalette",
+requires: ["z2.p0_quadrature", "dqf.prng_weyl"],
+doc: {
+title: "12-Bit Chamber Cello, Hammond B3 Rotary Organ, Picked Rock Bass & Syncopated Pluck Cartridge (ZX1)",
+summary: "Bijective 12-bit ZX1 Chamber-Rock Palette Brick (57344..61439): synthesizes 2-part rosin cello harmony & 4-voice bowed/pizzicato chamber quartet, Hammond B3 tonewheel drawbars with stereo Doppler Leslie horn, midrange-articulated picked & palm-muted 8th rock bass (zero < 135 Hz sub excursion boost), and syncopated clean palm-mute / banjo membrane plucks.",
+in: "12-bit ZX1 spec {celloMode, hammondMode, bassArticMode, pluckTextureMode, sectionStaging, stereoRoomDepth} or bar synthesis request",
+out: "Bijective ZX1 integer [57344..61439], 32-bit 1-bit self-healing ZX1 hex, zero-echo scrubbed essence & 48 kHz signed int24 stereo PCM",
+specRef: "ESSENCE-01",
+rosettaRef: ["KERNEL", "L01", "L02", "S17", "S20", "S23"],
+patch: {
+prefix: "ZX1",
+base: 57344,
+span: 4096,
+fields: [
+["celloMode", 2],
+["hammondMode", 2],
+["bassArticMode", 2],
+["pluckTextureMode", 2],
+["sectionStaging", 2],
+["stereoRoomDepth", 2]
+]
+},
+guards: [
+"BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, Extended_Pictographic == 0.",
+"Echo code: c on decodeZx12 (CLASS-17), maintain 4096-state bijection across [57344..61439], and repair all 32/32 MSB-first 1-bit ZX1 flips.",
+"Scrub all external pack/artist names at the Exclusion Fence (ESSENCE-01), stage Q10 shifts pairwise (CLASS-01), use Q20 tails (CLASS-02), and keep picked/palm-muted bass < 135 Hz sub-energy at or below unity fingered baseline (Pass 62 excursion guard)."
+]
+},
+uiSpec: {
+socketKind: "music_shaper",
+title: "ZX1 Chamber Cello, Hammond B3, Picked Bass & Pluck",
+patchPrefix: "ZX1",
+controls: [
+{ key: "celloMode", label: "Chamber & Solo Cello", kind: "select", offset: 0, min: 0, max: 3, def: 1, options: [[0, "0 - Off"], [1, "1 - Rosin 2-Part Cello Harmony (Bridge/Outro)"], [2, "2 - 4-Voice Chamber Cello Quartet"], [3, "3 - Pizzicato Verse -> Bowed Quartet"]] },
+{ key: "hammondMode", label: "Hammond B3 & Leslie", kind: "select", offset: 1, min: 0, max: 3, def: 1, options: [[0, "0 - Off"], [1, "1 - Warm Chorale B3 Cushion"], [2, "2 - Fast Rotary Leslie Rock B3"], [3, "3 - Overdriven B3 + Key-Click"]] },
+{ key: "bassArticMode", label: "Rock Bass Articulation", kind: "select", offset: 2, min: 0, max: 3, def: 1, options: [[0, "0 - Classic Fingered SVT"], [1, "1 - Verse Palm-Mute 8ths -> Chorus Pick"], [2, "2 - Bright Plectrum Alt-Rock Bass"], [3, "3 - Gritty Drop-Rock Pick Bass"]] },
+{ key: "pluckTextureMode", label: "Syncopated Pluck & Twang", kind: "select", offset: 3, min: 0, max: 3, def: 1, options: [[0, "0 - Off"], [1, "1 - Clean Palm-Mute Chord Pulse"], [2, "2 - Shimmer Chorus Hook Pick"], [3, "3 - Resonant Membrane Banjo Pluck"]] },
+{ key: "sectionStaging", label: "Ensemble Staging Arc", kind: "select", offset: 4, min: 0, max: 3, def: 1, options: [[0, "0 - Subtle Intro/Bridge/Outro Accents"], [1, "1 - Dynamic Song Arc (Default)"], [2, "2 - Lush 90s Chamber-Rock Wall"], [3, "3 - Full Studio Ensemble"]] },
+{ key: "stereoRoomDepth", label: "Quartet & Leslie Stage", kind: "select", offset: 5, min: 0, max: 3, def: 1, options: [[0, "0 - Close-Mic Studio"], [1, "1 - Wide Quartet & Leslie (4900 bps)"], [2, "2 - Warm Tape Chamber"], [3, "3 - Concert Wood Hall"]] }
+]
+},
+datum: function () {
+return {
+celloMode: 1,
+hammondMode: 1,
+bassArticMode: 1,
+pluckTextureMode: 1,
+sectionStaging: 1,
+stereoRoomDepth: 1
+};
+},
+create: function (ports) {
+var prngPort = ports["dqf.prng_weyl"];
+var prngOps = prngPort.ops;
+var CHAMBER_TABLES_5 = [
+buildChamberWaveTable256(0),
+buildChamberWaveTable256(1),
+buildChamberWaveTable256(2),
+buildChamberWaveTable256(3),
+buildChamberWaveTable256(4)
+];
+var ZX_PRESETS_6 = [
+{
+id: "dynamic_90s_chamber_rock",
+label: "Dynamic 90s Alt-Rock Arc (Verse Palm-Mute Bass & Pluck + Chorus B3 Glue + Bridge/Outro Cello)",
+spec: { celloMode: 1, hammondMode: 1, bassArticMode: 1, pluckTextureMode: 1, sectionStaging: 1, stereoRoomDepth: 1 }
+},
+{
+id: "tonight_cello_quartet_wall",
+label: "Soaring 4-Voice Chamber Cello Quartet & Pizzicato Verse + Chorus Hook Pick",
+spec: { celloMode: 3, hammondMode: 0, bassArticMode: 2, pluckTextureMode: 2, sectionStaging: 2, stereoRoomDepth: 3 }
+},
+{
+id: "leslie_b3_gritty_pick_rock",
+label: "Fast Rotary Leslie Hammond B3 Organ + Gritty Picked Rock Bass & Chorus Shimmer",
+spec: { celloMode: 0, hammondMode: 3, bassArticMode: 3, pluckTextureMode: 2, sectionStaging: 2, stereoRoomDepth: 1 }
+},
+{
+id: "acoustic_roots_cello_banjo",
+label: "Unplugged Roots Crossover (2-Part Cello Harmony + Resonant Banjo Pluck + Warm Chorale B3)",
+spec: { celloMode: 1, hammondMode: 1, bassArticMode: 1, pluckTextureMode: 3, sectionStaging: 2, stereoRoomDepth: 2 }
+},
+{
+id: "tight_plectrum_palm_groove",
+label: "Tight Indie/Post-Grunge Pocket (Bright Plectrum Bass + Syncopated Clean Palm-Mute Plucks)",
+spec: { celloMode: 0, hammondMode: 1, bassArticMode: 2, pluckTextureMode: 1, sectionStaging: 1, stereoRoomDepth: 0 }
+},
+{
+id: "raw_four_piece_bypass",
+label: "Off — Raw 4-Piece Guitar/Bass/Drums Only (Zero Cello, Hammond, or Extra Pluck Layers)",
+spec: { celloMode: 0, hammondMode: 0, bassArticMode: 0, pluckTextureMode: 0, sectionStaging: 0, stereoRoomDepth: 0 }
+}
+];
+function encodeZx12(specIn) {
+if (typeof specIn === "number" && specIn >= ZX1_BASE && specIn < ZX1_LIMIT) {
+return Math.trunc(specIn);
+}
+var s = specIn || {};
+var cm = clampInt(s.celloMode === undefined ? 1 : s.celloMode, 0, 3);
+var hm = clampInt(s.hammondMode === undefined ? 1 : s.hammondMode, 0, 3);
+var bm = clampInt(s.bassArticMode === undefined ? 1 : s.bassArticMode, 0, 3);
+var pm = clampInt(s.pluckTextureMode === undefined ? 1 : s.pluckTextureMode, 0, 3);
+var st = clampInt(s.sectionStaging === undefined ? 1 : s.sectionStaging, 0, 3);
+var sr = clampInt(s.stereoRoomDepth === undefined ? 1 : s.stereoRoomDepth, 0, 3);
+var off12 = (cm & 3) |
+((hm & 3) << 2) |
+((bm & 3) << 4) |
+((pm & 3) << 6) |
+((st & 3) << 8) |
+((sr & 3) << 10);
+return ZX1_BASE + off12;
+}
+function decodeZx12(codeIn) {
+var c = Math.trunc(codeIn);
+if (c < ZX1_BASE || c >= ZX1_LIMIT || c > CEIL_SQ53) {
+throw new RangeError("ZX1 descriptor out of [57344..61439] range: " + c);
+}
+var off = c - ZX1_BASE;
+return {
+code: c,
+celloMode: off & 3,
+hammondMode: (off >>> 2) & 3,
+bassArticMode: (off >>> 4) & 3,
+pluckTextureMode: (off >>> 6) & 3,
+sectionStaging: (off >>> 8) & 3,
+stereoRoomDepth: (off >>> 10) & 3
+};
+}
+function packPatchHex(codeOrSpec) {
+var c = (typeof codeOrSpec === "object" && codeOrSpec !== null)
+? encodeZx12(codeOrSpec)
+: Math.trunc(codeOrSpec);
+if (c < ZX1_BASE || c >= ZX1_LIMIT) {
+throw new RangeError("packPatchHex expects ZX1 code in [57344..61439].");
+}
+var tag = crc16Zx1(c);
+return "ZX1" +
+byteToHex2((c >>> 8) & 255) +
+byteToHex2(c & 255) +
+byteToHex2((tag >>> 8) & 255) +
+byteToHex2(tag & 255);
+}
+function unpackAndHealPatchHex(patchStr) {
+var clean = String(patchStr || "").trim().replace(/^ZX1/i, "").replace(/[^0-9A-Fa-f]/g, "");
+if (clean.length !== 8) {
+var d0 = encodeZx12(ZX_PRESETS_6[0].spec);
+return { ok: false, healed: false, code: d0, decoded: decodeZx12(d0), healedBit: -1, hex: "" };
+}
+var buf = new Uint8Array(4);
+for (var i = 0; i < 4; i++) {
+buf[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16) & 255;
+}
+function checkBuf(b) {
+var w = ((b[0] << 8) | b[1]) & 65535;
+var t = ((b[2] << 8) | b[3]) & 65535;
+return w >= ZX1_BASE && w < ZX1_LIMIT && crc16Zx1(w) === t;
+}
+var healedBit = -1;
+if (!checkBuf(buf)) {
+for (var bit = 0; bit < 32; bit++) {
+var byteIdx = bit >>> 3;
+var mask = 1 << (7 - (bit & 7));
+buf[byteIdx] ^= mask;
+if (checkBuf(buf)) {
+healedBit = bit;
+break;
+}
+buf[byteIdx] ^= mask;
+}
+}
+if (!checkBuf(buf)) {
+var df = encodeZx12(ZX_PRESETS_6[0].spec);
+return { ok: false, healed: false, code: df, decoded: decodeZx12(df), healedBit: -1, hex: "" };
+}
+var word = ((buf[0] << 8) | buf[1]) & 65535;
+return {
+ok: true,
+healed: healedBit >= 0,
+code: word,
+decoded: decodeZx12(word),
+healedBit: healedBit,
+hex: packPatchHex(word)
+};
+}
+function getPresetById(idIn) {
+var key = String(idIn || "");
+for (var i = 0; i < ZX_PRESETS_6.length; i++) {
+if (ZX_PRESETS_6[i].id === key) return ZX_PRESETS_6[i];
+}
+return ZX_PRESETS_6[0];
+}
+function peelSpecimenEssence(rawDescIn) {
+var s = String(rawDescIn || "").toLowerCase();
+var hasPizz = /\b(?:pizz|pizzicato)\b/.test(s);
+var hasQuartet = /\b(?:fourvoices|ensemble|doubled|quartet)\b/.test(s);
+var hasCello = hasPizz || hasQuartet || /\b(?:cello|bowed|strings)\b/.test(s);
+var hasHammond = /\b(?:hammond|organ|leslie|drawbar)\b/.test(s);
+var hasDropBass = /\b(?:dropdirty|gritty|overdrive_bass)\b/.test(s);
+var hasPickBass = /\b(?:picked|pickedclassic|palm_muted_eighths|plectrum)\b/.test(s);
+var hasBanjo = /\b(?:banjo|twang)\b/.test(s);
+var hasChorusPick = /\b(?:chorus_pick|hook_pick)\b/.test(s);
+var hasPalmPluck = /\b(?:palm_mutes|pluck|clean_chords)\b/.test(s);
+var code = encodeZx12({
+celloMode: hasPizz ? 3 : (hasQuartet ? 2 : (hasCello ? 1 : 0)),
+hammondMode: hasHammond ? (/\b(?:hardchords|riff)\b/.test(s) ? 3 : 2) : 1,
+bassArticMode: hasDropBass ? 3 : (hasPickBass ? 2 : 1),
+pluckTextureMode: hasBanjo ? 3 : (hasChorusPick ? 2 : (hasPalmPluck ? 1 : 0)),
+sectionStaging: (hasQuartet || hasHammond) ? 2 : 1,
+stereoRoomDepth: hasQuartet ? 3 : (hasHammond ? 1 : 1)
+});
+return {
+zxCode12: code,
+zxHex: packPatchHex(code),
+unityPartitionBps: [5858, 2426, 1005, 711],
+decoded: decodeZx12(code)
+};
+}
+function planBarChamberCue(zxCodeIn, barCtxIn, seedU32In) {
+var cfg = (typeof zxCodeIn === "number" && zxCodeIn >= ZX1_BASE && zxCodeIn < ZX1_LIMIT)
+? decodeZx12(zxCodeIn)
+: decodeZx12(encodeZx12(zxCodeIn || ZX_PRESETS_6[0].spec));
+var ctx = barCtxIn || {};
+var barIdx = Math.max(0, Math.trunc(ctx.barIdx || 0));
+var secKind = String(ctx.secKind || "verse1");
+var isLoud = Boolean(ctx.loud);
+var pulses = Math.max(4, Math.trunc(ctx.pulses || 8));
+var outroStage = String(ctx.outroStage || "none");
+var introStage = String(ctx.introStage || "none");
+var mix = prngOps.mixU32((((seedU32In >>> 0) ^ ((barIdx + 1) * 2246822519)) >>> 0));
+if (cfg.celloMode === 0 && cfg.hammondMode === 0 && cfg.bassArticMode === 0 && cfg.pluckTextureMode === 0) {
+return {
+active: false,
+zxCode12: cfg.code,
+useCello: false,
+celloPizz: false,
+useHammond: false,
+leslieFast: false,
+bassArtic: 0,
+usePluck: false,
+celloGainPct: 0,
+hammondGainPct: 0,
+pluckGainPct: 0,
+pluckMask: 0
+};
+}
+var isIntro = (secKind === "intro");
+var isVerse = (secKind === "verse1" || secKind === "verse2");
+var isPre = (secKind === "prechorus");
+var isBridgeOrBreak = (secKind === "bridge" || secKind === "breakdown");
+var isClimaxChorus = (secKind === "chorus2" || secKind === "chorus3" || secKind === "climax");
+var isAnyChorus = (isLoud && (secKind === "chorus1" || isClimaxChorus || secKind === "postchorus"));
+var isOutro = (secKind === "outro");
+var isChokeOutro = (outroStage === "riff_breakdown_choke" || outroStage === "syncopated_chug_tag");
+var useCello = false;
+var celloPizz = false;
+if (cfg.celloMode > 0 && !isChokeOutro) {
+if (introStage === "cello_noir_swell" || outroStage === "chamber_cello_fade" || outroStage === "quiet_clean_deconstruct") {
+useCello = true;
+} else if (cfg.celloMode === 3 && isVerse && !isLoud) {
+useCello = (cfg.sectionStaging >= 2) || ((barIdx & 1) === 0);
+celloPizz = true;
+} else if (isBridgeOrBreak || isOutro || (isIntro && !isLoud && cfg.sectionStaging >= 1)) {
+useCello = true;
+} else if (isClimaxChorus && cfg.sectionStaging >= 1) {
+useCello = true;
+} else if (isAnyChorus && cfg.sectionStaging >= 2) {
+useCello = true;
+}
+}
+var useHammond = false;
+if (cfg.hammondMode > 0 && !isChokeOutro) {
+if (outroStage === "organ_tube_letring" || outroStage === "pedal_drone_fade") {
+useHammond = true;
+} else if (cfg.sectionStaging === 0) {
+useHammond = (isBridgeOrBreak || isClimaxChorus);
+} else if (cfg.sectionStaging === 1) {
+useHammond = (isClimaxChorus || (isBridgeOrBreak && isLoud) || (isPre && (barIdx & 1) === 1));
+} else {
+useHammond = (isAnyChorus || isBridgeOrBreak || isPre || (isOutro && outroStage !== "quiet_clean_deconstruct"));
+}
+}
+var leslieFast = Boolean(cfg.hammondMode >= 2 && (isLoud || isClimaxChorus));
+var bassArtic = cfg.bassArticMode;
+if (cfg.bassArticMode === 1) {
+bassArtic = isLoud ? 2 : 1;
+}
+var usePluck = false;
+if (cfg.pluckTextureMode > 0 && !isChokeOutro) {
+if (cfg.pluckTextureMode === 2) {
+usePluck = (isAnyChorus || (isPre && cfg.sectionStaging >= 2));
+} else if (cfg.pluckTextureMode === 3) {
+usePluck = (!isLoud && (isIntro || isVerse || isBridgeOrBreak || isOutro)) || (cfg.sectionStaging >= 3 && isAnyChorus);
+} else {
+usePluck = (!isLoud && (isIntro || isVerse || isPre || isBridgeOrBreak));
+}
+}
+var PLUCK_MASKS_8 = [
+149, // [1,0,1,0,1,0,0,1] syncopated push
+73,  // [1,0,0,1,0,0,1,0] 3+3+2 tresillo
+165, // [1,0,1,0,0,1,0,1] 3+2+3 cross-accent
+85   // [1,0,1,0,1,0,1,0] crisp muted 8th pulse
+];
+var pMask = PLUCK_MASKS_8[(mix >>> 3) & 3];
+if (pulses > 8) pMask |= ((pMask & 15) << 8);
+return {
+active: Boolean(useCello || useHammond || bassArtic > 0 || usePluck),
+zxCode12: cfg.code,
+useCello: useCello,
+celloPizz: celloPizz,
+useHammond: useHammond,
+leslieFast: leslieFast,
+bassArtic: bassArtic,
+usePluck: usePluck,
+celloGainPct: celloPizz ? 30 : (isLoud ? 26 : 32),
+hammondGainPct: isLoud ? 25 : 22,
+pluckGainPct: cfg.pluckTextureMode === 3 ? 26 : (isLoud ? 22 : 27),
+pluckMask: pMask
+};
+}
+function renderChamberCelloInt24(freqTenthsArr, durationMsIn, zxCodeIn, isPizzIn, gainBpsIn, seedU32In) {
+var cfg = (typeof zxCodeIn === "number" && zxCodeIn >= ZX1_BASE && zxCodeIn < ZX1_LIMIT)
+? decodeZx12(zxCodeIn)
+: decodeZx12(encodeZx12(zxCodeIn || ZX_PRESETS_6[0].spec));
+var durMs = clampInt(durationMsIn || 900, 90, 12000);
+var nSamples = Math.max(256, Math.trunc((SAMPLE_RATE * durMs) / 1000));
+var pcmL = new Int32Array(nSamples);
+var pcmR = new Int32Array(nSamples);
+var nIn = Array.isArray(freqTenthsArr) ? Math.min(4, freqTenthsArr.length) : 0;
+if (nIn === 0) return { pcmL: pcmL, pcmR: pcmR, peak: 0 };
+var isPizz = Boolean(isPizzIn);
+var gainBps = clampInt(gainBpsIn || 7400, 800, 9800);
+var waveTbl = CHAMBER_TABLES_5[isPizz ? 1 : 0];
+var maxVoices = (cfg.celloMode === 1 && !isPizz) ? Math.min(2, nIn) : nIn;
+var incsL = new Int32Array(maxVoices);
+var incsR = new Int32Array(maxVoices);
+var phL = new Int32Array(maxVoices);
+var phR = new Int32Array(maxVoices);
+var panL = new Int32Array(maxVoices);
+var panR = new Int32Array(maxVoices);
+var rng = (((seedU32In || 2654435769) >>> 0) ^ 1357924681) >>> 0;
+for (var v = 0; v < maxVoices; v++) {
+var srcIdx = (cfg.celloMode === 1 && nIn > 2) ? (nIn - maxVoices + v) : v;
+var fT = Math.max(680, Math.trunc(freqTenthsArr[srcIdx] || 1470));
+if (cfg.celloMode === 1 && !isPizz) {
+while (fT < 1450) fT *= 2;
+while (fT > 4400) fT = Math.trunc(fT / 2);
+} else {
+if (v === 0 && fT >= 1460) fT = Math.trunc(fT / 2);
+while (fT < 740) fT *= 2;
+while (fT > 3800) fT = Math.trunc(fT / 2);
+}
+var baseInc = Math.max(16, Math.trunc((fT * 16777216) / (SAMPLE_RATE * 10)));
+var spread = (!isPizz && cfg.stereoRoomDepth >= 1) ? Math.max(1, baseInc >>> 10) : 0;
+incsL[v] = baseInc - spread;
+incsR[v] = baseInc + spread;
+rng = prngPort.stepFwd(rng);
+phL[v] = prngOps.mixU32(rng) & 16777215;
+phR[v] = (phL[v] + 4194304 + v * 2097152) & 16777215;
+var seatPan = maxVoices === 1 ? 0 : (v === 0 ? -240 : (v === 1 ? 240 : (v === 2 ? -380 : 380)));
+panL[v] = 740 - seatPan;
+panR[v] = 740 + seatPan;
+}
+var bowAtkSamples = isPizz
+? Math.trunc((SAMPLE_RATE * 4) / 1000)
+: Math.min(Math.trunc(nSamples / 3), Math.trunc((SAMPLE_RATE * 78) / 1000));
+var relSamples = isPizz
+? Math.trunc((SAMPLE_RATE * 24) / 1000)
+: Math.min(Math.trunc(nSamples / 3), Math.trunc((SAMPLE_RATE * 90) / 1000));
+var env20 = 1048576;
+var bodySvfL = { bp: 0, lp: 0, hp: 0 }, bodySvfR = { bp: 0, lp: 0, hp: 0 };
+var bridgeSvfL = { bp: 0, lp: 0, hp: 0 }, bridgeSvfR = { bp: 0, lp: 0, hp: 0 };
+var dcAccL = 0, dcAccR = 0;
+var vibPh = (rng >>> 4) & 16383;
+var vibInc = 18; // ~5.2 Hz warm wrist vibrato on bowed sustains
+var peak = 0;
+for (var i = 0; i < nSamples; i++) {
+var vibMod = (!isPizz && i > bowAtkSamples) ? Math.trunc(sin16384Q10(vibPh) / 340) : 0;
+vibPh = (vibPh + vibInc) & 16383;
+var sumL = 0, sumR = 0;
+for (var c = 0; c < maxVoices; c++) {
+var pL = (phL[c] >>> 10) & 16383;
+var pR = (phR[c] >>> 10) & 16383;
+var iL = pL >>> 6, fL = pL & 63;
+var iR = pR >>> 6, fR = pR & 63;
+var wL = waveTbl[iL] + Math.trunc(((waveTbl[(iL + 1) & 255] - waveTbl[iL]) * fL) / 64);
+var wR = waveTbl[iR] + Math.trunc(((waveTbl[(iR + 1) & 255] - waveTbl[iR]) * fR) / 64);
+sumL += (wL * panL[c]) >> 10;
+sumR += (wR * panR[c]) >> 10;
+phL[c] = (phL[c] + incsL[c] + vibMod) & 16777215;
+phR[c] = (phR[c] + incsR[c] + vibMod) & 16777215;
+}
+var normDiv = 960 + (maxVoices - 1) * 460;
+var rawL = Math.trunc((sumL * 1024) / normDiv);
+var rawR = Math.trunc((sumR * 1024) / normDiv);
+stepSvfQ10(rawL, bodySvfL, 32, 380);
+stepSvfQ10(rawR, bodySvfR, 33, 380);
+stepSvfQ10(rawL, bridgeSvfL, isPizz ? 96 : 150, 420);
+stepSvfQ10(rawR, bridgeSvfR, isPizz ? 98 : 154, 420);
+var resL = isPizz
+? (((bodySvfL.lp * 760) >> 10) + ((bridgeSvfL.bp * 460) >> 10))
+: (((bodySvfL.lp * 520) >> 10) + ((bodySvfL.bp * 360) >> 10) + ((bridgeSvfL.bp * 540) >> 10));
+var resR = isPizz
+? (((bodySvfR.lp * 760) >> 10) + ((bridgeSvfR.bp * 460) >> 10))
+: (((bodySvfR.lp * 520) >> 10) + ((bodySvfR.bp * 360) >> 10) + ((bridgeSvfR.bp * 540) >> 10));
+if (isPizz) {
+env20 = Math.max(0, env20 - Math.max(1, Math.trunc(env20 / 8900)));
+} else {
+env20 = Math.max(262144, env20 - Math.max(1, Math.trunc(env20 / 160000)));
+}
+var atk10 = i < bowAtkSamples ? Math.trunc((i * 1024) / Math.max(1, bowAtkSamples)) : 1024;
+var rel10 = (nSamples - i < relSamples) ? Math.trunc(((nSamples - i) * 1024) / Math.max(1, relSamples)) : 1024;
+var env10 = ((((env20 >> 10) * atk10) >> 10) * rel10) >> 10;
+var dcL = stepDcBlockQ18(resL, dcAccL);
+var dcR = stepDcBlockQ18(resR, dcAccR);
+dcAccL = dcL[1];
+dcAccR = dcR[1];
+var shapedL = (dcL[0] * env10) >> 10;
+var shapedR = (dcR[0] * env10) >> 10;
+var outL = clampInt(Math.trunc(((shapedL * 6800) * gainBps) / 10000), -INT24_MAX, INT24_MAX);
+var outR = clampInt(Math.trunc(((shapedR * 6800) * gainBps) / 10000), -INT24_MAX, INT24_MAX);
+pcmL[i] = outL;
+pcmR[i] = outR;
+var mag = Math.max(Math.abs(outL), Math.abs(outR));
+if (mag > peak) peak = mag;
+}
+return { pcmL: pcmL, pcmR: pcmR, peak: peak };
+}
+function renderHammondLeslieInt24(freqTenthsArr, durationMsIn, zxCodeIn, leslieFastIn, gainBpsIn, seedU32In) {
+var cfg = (typeof zxCodeIn === "number" && zxCodeIn >= ZX1_BASE && zxCodeIn < ZX1_LIMIT)
+? decodeZx12(zxCodeIn)
+: decodeZx12(encodeZx12(zxCodeIn || ZX_PRESETS_6[0].spec));
+var durMs = clampInt(durationMsIn || 900, 90, 12000);
+var nSamples = Math.max(256, Math.trunc((SAMPLE_RATE * durMs) / 1000));
+var pcmL = new Int32Array(nSamples);
+var pcmR = new Int32Array(nSamples);
+var nIn = Array.isArray(freqTenthsArr) ? Math.min(4, freqTenthsArr.length) : 0;
+if (nIn === 0) return { pcmL: pcmL, pcmR: pcmR, peak: 0 };
+var gainBps = clampInt(gainBpsIn || 7200, 800, 9800);
+var b3Tbl = CHAMBER_TABLES_5[2];
+var incs = new Int32Array(nIn);
+var ph = new Int32Array(nIn);
+var rng = (((seedU32In || 2654435769) >>> 0) ^ 2049581733) >>> 0;
+for (var v = 0; v < nIn; v++) {
+var fT = Math.max(800, Math.trunc(freqTenthsArr[v] || 2200));
+while (fT < 1650) fT *= 2;
+while (fT > 6400) fT = Math.trunc(fT / 2);
+incs[v] = Math.max(16, Math.trunc((fT * 8388608) / (SAMPLE_RATE * 10)));
+rng = prngPort.stepFwd(rng);
+ph[v] = prngOps.mixU32(rng) & 16777215;
+}
+var fastHorn = Boolean(leslieFastIn || cfg.hammondMode >= 2);
+var hornPh = (rng >>> 5) & 16383;
+var hornInc = fastHorn ? 20 : 3;
+var clickEnv20 = cfg.hammondMode === 3 ? 1048576 : 420000;
+var cabSvfL = { bp: 0, lp: 0, hp: 0 }, cabSvfR = { bp: 0, lp: 0, hp: 0 };
+var dcAccL = 0, dcAccR = 0;
+var atkSamples = Math.trunc((SAMPLE_RATE * 9) / 1000);
+var relSamples = Math.min(Math.trunc(nSamples / 3), Math.trunc((SAMPLE_RATE * 38) / 1000));
+var noiseReg = (rng | 1) >>> 0;
+var peak = 0;
+for (var i = 0; i < nSamples; i++) {
+var mono = 0;
+var doppler = fastHorn ? Math.trunc(sin16384Q10((hornPh + 4096) & 16383) / 180) : 0;
+for (var k = 0; k < nIn; k++) {
+var p14 = (ph[k] >>> 10) & 16383;
+var idx = p14 >>> 6, fr = p14 & 63;
+mono += b3Tbl[idx] + Math.trunc(((b3Tbl[(idx + 1) & 255] - b3Tbl[idx]) * fr) / 64);
+ph[k] = (ph[k] + incs[k] + doppler) & 16777215;
+}
+var normMono = Math.trunc((mono * 1024) / (980 + (nIn - 1) * 430));
+if (clickEnv20 > 2048) {
+noiseReg ^= (noiseReg << 13);
+noiseReg ^= (noiseReg >>> 17);
+noiseReg ^= (noiseReg << 5);
+var clk = ((noiseReg & 1023) - 512);
+normMono += ((clk * (clickEnv20 >> 10)) >> 11);
+clickEnv20 = Math.max(0, clickEnv20 - Math.max(1, Math.trunc(clickEnv20 / 260)));
+}
+var drvGain = cfg.hammondMode === 3 ? 2600 : 1450;
+var driven = Math.trunc((normMono * drvGain) / 1024);
+var sat = Math.trunc((driven * 1360) / (920 + Math.abs(driven)));
+var lfoL = sin16384Q10(hornPh);
+var lfoR = sin16384Q10((hornPh + 6800) & 16383);
+hornPh = (hornPh + hornInc) & 16383;
+var cutL = 165 + Math.trunc((lfoL * 52) / 1024);
+var cutR = 165 + Math.trunc((lfoR * 52) / 1024);
+stepSvfQ10(sat, cabSvfL, cutL, 430);
+stepSvfQ10(sat, cabSvfR, cutR, 430);
+var amL = 780 + Math.trunc((lfoL * 220) / 1024);
+var amR = 780 + Math.trunc((lfoR * 220) / 1024);
+var rotL = (((cabSvfL.lp + ((cabSvfL.bp * 360) >> 10)) * amL) >> 10);
+var rotR = (((cabSvfR.lp + ((cabSvfR.bp * 360) >> 10)) * amR) >> 10);
+var dcL = stepDcBlockQ18(rotL, dcAccL);
+var dcR = stepDcBlockQ18(rotR, dcAccR);
+dcAccL = dcL[1];
+dcAccR = dcR[1];
+var atk10 = i < atkSamples ? Math.trunc((i * 1024) / Math.max(1, atkSamples)) : 1024;
+var rel10 = (nSamples - i < relSamples) ? Math.trunc(((nSamples - i) * 1024) / Math.max(1, relSamples)) : 1024;
+var env10 = (atk10 * rel10) >> 10;
+var shapedL = (dcL[0] * env10) >> 10;
+var shapedR = (dcR[0] * env10) >> 10;
+var outL = clampInt(Math.trunc(((shapedL * 6400) * gainBps) / 10000), -INT24_MAX, INT24_MAX);
+var outR = clampInt(Math.trunc(((shapedR * 6400) * gainBps) / 10000), -INT24_MAX, INT24_MAX);
+pcmL[i] = outL;
+pcmR[i] = outR;
+var mag = Math.max(Math.abs(outL), Math.abs(outR));
+if (mag > peak) peak = mag;
+}
+return { pcmL: pcmL, pcmR: pcmR, peak: peak };
+}
+function renderPickedRockBassNoteInt24(freqTenthsIn, durationMsIn, articModeIn, gainBpsIn, seedU32In) {
+var durMs = clampInt(durationMsIn || 240, 40, 4000);
+var nSamples = Math.max(128, Math.trunc((SAMPLE_RATE * durMs) / 1000));
+var pcmL = new Int32Array(nSamples);
+var pcmR = new Int32Array(nSamples);
+var artic = clampInt(articModeIn === undefined ? 2 : articModeIn, 1, 3);
+var gainBps = clampInt(gainBpsIn || 7400, 800, 9600);
+var fT = Math.max(360, Math.trunc(freqTenthsIn || 735));
+while (fT > 1480) fT = Math.trunc(fT / 2);
+while (fT < 380) fT *= 2;
+var inc = Math.max(12, Math.trunc((fT * 16777216) / (SAMPLE_RATE * 10)));
+var pickTbl = CHAMBER_TABLES_5[3];
+var rng = (((seedU32In || 2654435769) >>> 0) ^ 1773991245) >>> 0;
+var ph = prngOps.mixU32(rng) & 16777215;
+var noiseReg = (rng | 1) >>> 0;
+var env20 = 1048576;
+var pickClickEnv20 = 1048576;
+var subLp = 0;
+var clankSvf = { bp: 0, lp: 0, hp: 0 };
+var bodySvf = { bp: 0, lp: 0, hp: 0 };
+var dcAcc = 0;
+var relSamples = Math.min(Math.trunc(nSamples / 3), Math.trunc((SAMPLE_RATE * 16) / 1000));
+var peak = 0;
+var envTau = artic === 1 ? 5600 : 26000;
+var clankFreqQ10 = artic === 1 ? 92 : (artic === 3 ? 156 : 138);
+for (var i = 0; i < nSamples; i++) {
+var p14 = (ph >>> 10) & 16383;
+var idx = p14 >>> 6, fr = p14 & 63;
+var raw = pickTbl[idx] + Math.trunc(((pickTbl[(idx + 1) & 255] - pickTbl[idx]) * fr) / 64);
+ph = (ph + inc) & 16777215;
+if (pickClickEnv20 > 2048) {
+noiseReg ^= (noiseReg << 13);
+noiseReg ^= (noiseReg >>> 17);
+noiseReg ^= (noiseReg << 5);
+var pNoise = ((noiseReg & 1023) - 512);
+raw += ((pNoise * (pickClickEnv20 >> 10)) >> (artic === 1 ? 11 : 10));
+pickClickEnv20 = Math.max(0, pickClickEnv20 - Math.max(1, Math.trunc(pickClickEnv20 / 165)));
+}
+subLp += ((raw - subLp) * 16) >> 10;
+var midHigh = raw - subLp;
+if (artic === 3) {
+var drvMid = Math.trunc((midHigh * 2850) / 1024);
+midHigh = Math.trunc((drvMid * 1340) / (860 + Math.abs(drvMid)));
+} else if (artic === 2) {
+var drvPick = Math.trunc((midHigh * 1720) / 1024);
+midHigh = Math.trunc((drvPick * 1280) / (940 + Math.abs(drvPick)));
+}
+stepSvfQ10(midHigh, bodySvf, 42, 420);   // ~310 Hz low-mid punch (Low=3430 bps!)
+stepSvfQ10(midHigh, clankSvf, clankFreqQ10, 390); // ~1050..1200 Hz pick definition (Mid=1760 bps!)
+var clankAmt = artic === 1 ? 300 : (artic === 3 ? 520 : 460);
+var combined = ((subLp * 430) >> 10) + ((bodySvf.bp * 560) >> 10) + ((clankSvf.bp * clankAmt) >> 10);
+env20 = Math.max(0, env20 - Math.max(1, Math.trunc(env20 / envTau)));
+var atk10 = i < 48 ? Math.trunc((i * 1024) / 48) : 1024;
+var rel10 = (nSamples - i < relSamples) ? Math.trunc(((nSamples - i) * 1024) / Math.max(1, relSamples)) : 1024;
+var env10 = ((((env20 >> 10) * atk10) >> 10) * rel10) >> 10;
+var dc = stepDcBlockQ18(combined, dcAcc);
+dcAcc = dc[1];
+var shaped = (dc[0] * env10) >> 10;
+var outS = clampInt(Math.trunc(((shaped * 5900) * gainBps) / 10000), -INT24_MAX, INT24_MAX);
+pcmL[i] = outS;
+pcmR[i] = outS;
+var mag = Math.abs(outS);
+if (mag > peak) peak = mag;
+}
+return { pcmL: pcmL, pcmR: pcmR, peak: peak };
+}
+function renderSyncopatedPluckBarInt24(freqTenthsArr, durationMsIn, pulsesIn, zxCodeIn, maskIn, gainBpsIn, seedU32In) {
+var cfg = (typeof zxCodeIn === "number" && zxCodeIn >= ZX1_BASE && zxCodeIn < ZX1_LIMIT)
+? decodeZx12(zxCodeIn)
+: decodeZx12(encodeZx12(zxCodeIn || ZX_PRESETS_6[0].spec));
+var durMs = clampInt(durationMsIn || 800, 90, 12000);
+var nSamples = Math.max(256, Math.trunc((SAMPLE_RATE * durMs) / 1000));
+var pcmL = new Int32Array(nSamples);
+var pcmR = new Int32Array(nSamples);
+var nIn = Array.isArray(freqTenthsArr) ? Math.min(4, freqTenthsArr.length) : 0;
+if (nIn === 0) return { pcmL: pcmL, pcmR: pcmR, peak: 0 };
+var mode = cfg.pluckTextureMode || 1;
+var pulses = clampInt(pulsesIn || 8, 2, 16);
+var pulseSamples = Math.max(384, Math.trunc(nSamples / pulses));
+var gainBps = clampInt(gainBpsIn || 7200, 800, 9600);
+var pluckTbl = CHAMBER_TABLES_5[4];
+var hitMask = (maskIn && maskIn > 0) ? Math.trunc(maskIn) : 149;
+var incs = new Int32Array(nIn);
+var ph = new Int32Array(nIn);
+var rng = (((seedU32In || 2654435769) >>> 0) ^ 991827365) >>> 0;
+for (var v = 0; v < nIn; v++) {
+var fT = Math.max(1100, Math.trunc(freqTenthsArr[v] || 2200));
+while (fT < (mode === 2 ? 2600 : 1800)) fT *= 2;
+while (fT > 8800) fT = Math.trunc(fT / 2);
+incs[v] = Math.max(20, Math.trunc((fT * 16777216) / (SAMPLE_RATE * 10)));
+rng = prngPort.stepFwd(rng);
+ph[v] = prngOps.mixU32(rng) & 16777215;
+}
+var resSvfL = { bp: 0, lp: 0, hp: 0 }, resSvfR = { bp: 0, lp: 0, hp: 0 };
+var dcAccL = 0, dcAccR = 0;
+var env20 = 0;
+var snapEnv20 = 0;
+var curSlot = -1;
+var activeVoiceIdx = 0;
+var tauDecay = mode === 3 ? 4100 : (mode === 1 ? 5100 : 10200);
+var peak = 0;
+for (var i = 0; i < nSamples; i++) {
+var slot = Math.min(pulses - 1, Math.trunc(i / pulseSamples));
+if (slot !== curSlot) {
+curSlot = slot;
+var fires = (mode === 2) ? true : (((hitMask >>> slot) & 1) === 1);
+if (fires) {
+env20 = 1048576;
+snapEnv20 = 1048576;
+activeVoiceIdx = (slot + (rng & 3)) % nIn;
+}
+}
+if (env20 <= 512) {
+pcmL[i] = 0;
+pcmR[i] = 0;
+continue;
+}
+var sigL = 0, sigR = 0;
+if (mode === 2 || mode === 3) {
+var vIdx = activeVoiceIdx;
+var p14 = (ph[vIdx] >>> 10) & 16383;
+var idx = p14 >>> 6, fr = p14 & 63;
+var w = pluckTbl[idx] + Math.trunc(((pluckTbl[(idx + 1) & 255] - pluckTbl[idx]) * fr) / 64);
+ph[vIdx] = (ph[vIdx] + incs[vIdx]) & 16777215;
+var panAlt = (curSlot & 1) === 0 ? 180 : -180;
+sigL = (w * (740 + panAlt)) >> 10;
+sigR = (w * (740 - panAlt)) >> 10;
+} else {
+var acc = 0;
+for (var c = 0; c < nIn; c++) {
+var pc = (ph[c] >>> 10) & 16383;
+var ic = pc >>> 6, fc = pc & 63;
+acc += pluckTbl[ic] + Math.trunc(((pluckTbl[(ic + 1) & 255] - pluckTbl[ic]) * fc) / 64);
+ph[c] = (ph[c] + incs[c]) & 16777215;
+}
+var normC = Math.trunc((acc * 1024) / (980 + (nIn - 1) * 440));
+sigL = (normC * 820) >> 10;
+sigR = (normC * 680) >> 10;
+}
+var cutQ10 = mode === 3
+? (82 + (((snapEnv20 >> 10) * 110) >> 10))
+: (mode === 1 ? (64 + (((snapEnv20 >> 10) * 96) >> 10)) : 180);
+stepSvfQ10(sigL, resSvfL, cutQ10, mode === 3 ? 280 : 420);
+stepSvfQ10(sigR, resSvfR, cutQ10 + 3, mode === 3 ? 280 : 420);
+var bodyL = mode === 3 ? (resSvfL.bp + ((resSvfL.lp * 420) >> 10)) : (resSvfL.lp + ((resSvfL.bp * 320) >> 10));
+var bodyR = mode === 3 ? (resSvfR.bp + ((resSvfR.lp * 420) >> 10)) : (resSvfR.lp + ((resSvfR.bp * 320) >> 10));
+env20 = Math.max(0, env20 - Math.max(1, Math.trunc(env20 / tauDecay)));
+snapEnv20 = Math.max(0, snapEnv20 - Math.max(1, Math.trunc(snapEnv20 / 1200)));
+var dcL = stepDcBlockQ18(bodyL, dcAccL);
+var dcR = stepDcBlockQ18(bodyR, dcAccR);
+dcAccL = dcL[1];
+dcAccR = dcR[1];
+var env10 = env20 >> 10;
+var shapedL = (dcL[0] * env10) >> 10;
+var shapedR = (dcR[0] * env10) >> 10;
+var outL = clampInt(Math.trunc(((shapedL * 6400) * gainBps) / 10000), -INT24_MAX, INT24_MAX);
+var outR = clampInt(Math.trunc(((shapedR * 6400) * gainBps) / 10000), -INT24_MAX, INT24_MAX);
+pcmL[i] = outL;
+pcmR[i] = outR;
+var mag = Math.max(Math.abs(outL), Math.abs(outR));
+if (mag > peak) peak = mag;
+}
+return { pcmL: pcmL, pcmR: pcmR, peak: peak };
+}
+function verifyChamberRockPalette() {
+for (var c = ZX1_BASE; c < ZX1_LIMIT; c++) {
+var dec = decodeZx12(c);
+if (dec.code !== c || encodeZx12(dec) !== c) return false;
+}
+var refCode = encodeZx12(ZX_PRESETS_6[0].spec);
+var refHex = packPatchHex(refCode);
+var raw4 = new Uint8Array(4);
+for (var bi = 0; bi < 4; bi++) {
+raw4[bi] = parseInt(refHex.slice(3 + bi * 2, 5 + bi * 2), 16);
+}
+for (var bit = 0; bit < 32; bit++) {
+var mut = new Uint8Array(raw4);
+mut[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+var badHex = "ZX1" + byteToHex2(mut[0]) + byteToHex2(mut[1]) + byteToHex2(mut[2]) + byteToHex2(mut[3]);
+var healed = unpackAndHealPatchHex(badHex);
+if (!healed.ok || !healed.healed || healed.code !== refCode || healed.healedBit !== bit || healed.hex !== refHex) {
+return false;
+}
+}
+var peeled = peelSpecimenEssence("WillowCreek Aquamarine StarsAndPaisley Moonshine Mustang cello_pizz hammond pickedclassic banjo");
+var ser = JSON.stringify(peeled);
+if (/willowcreek|aquamarine|starsandpaisley|moonshine|mustang/i.test(ser)) return false;
+if (peeled.unityPartitionBps[0] + peeled.unityPartitionBps[1] + peeled.unityPartitionBps[2] + peeled.unityPartitionBps[3] !== 10000) {
+return false;
+}
+var s0 = 2654435769;
+var s1 = prngPort.stepFwd(s0);
+if (prngPort.stepRev(s1) !== s0) return false;
+var cueA = planBarChamberCue(refCode, { barIdx: 0, secKind: "verse1", loud: false, pulses: 8 }, s0);
+var diverged = false;
+var cur = s0;
+for (var w = 0; w < 8; w++) {
+cur = prngPort.stepFwd(cur);
+var cueB = planBarChamberCue(refCode, { barIdx: 0, secKind: "verse1", loud: false, pulses: 8 }, cur);
+if (cueB.pluckMask !== cueA.pluckMask) diverged = true;
+}
+var pcmCello = renderChamberCelloInt24([1470, 1838, 2205], 220, refCode, false, 7400, s0);
+var pcmB3 = renderHammondLeslieInt24([1470, 1838, 2205], 220, encodeZx12(ZX_PRESETS_6[2].spec), true, 7200, s1);
+var pcmBass = renderPickedRockBassNoteInt24(735, 180, 2, 7400, s0);
+var pcmPluck = renderSyncopatedPluckBarInt24([1470, 2205, 2940], 220, 4, encodeZx12(ZX_PRESETS_6[3].spec), 149, 7200, s0);
+if (!pcmCello || pcmCello.peak <= 50000 || pcmCello.peak > INT24_MAX) return false;
+if (!pcmB3 || pcmB3.peak <= 50000 || pcmB3.peak > INT24_MAX) return false;
+if (!pcmBass || pcmBass.peak <= 50000 || pcmBass.peak > INT24_MAX) return false;
+if (!pcmPluck || pcmPluck.peak <= 50000 || pcmPluck.peak > INT24_MAX) return false;
+return diverged && CEIL_SQ53 === 94906265;
+}
+return {
+kind: "codec",
+encode: encodeZx12,
+decode: decodeZx12,
+ops: {
+ZX1_BASE: ZX1_BASE,
+ZX1_SPAN: ZX1_SPAN,
+ZX_PRESETS_6: ZX_PRESETS_6,
+getPresetById: getPresetById,
+encodeZx12: encodeZx12,
+decodeZx12: decodeZx12,
+packPatchHex: packPatchHex,
+unpackAndHealPatchHex: unpackAndHealPatchHex,
+peelSpecimenEssence: peelSpecimenEssence,
+planBarChamberCue: planBarChamberCue,
+renderChamberCelloInt24: renderChamberCelloInt24,
+renderHammondLeslieInt24: renderHammondLeslieInt24,
+renderPickedRockBassNoteInt24: renderPickedRockBassNoteInt24,
+renderSyncopatedPluckBarInt24: renderSyncopatedPluckBarInt24
+},
+verify: verifyChamberRockPalette
+};
+}
+}, install_music_chamber_palette);
+return DQF;
+}
+install_music_chamber_palette._dqfInstallId = "install_music_chamber_palette";
+if (root && root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_music_chamber_palette);
+} else if (root && root.DQF && typeof root.DQF.defineBrick === "function") {
+install_music_chamber_palette(root.DQF);
+}
+if (root && root.DQF) {
+root.DQF.install_music_chamber_palette = install_music_chamber_palette;
+}
+if (typeof module === "object" && module && module.exports) {
+module.exports = { install_music_chamber_palette: install_music_chamber_palette };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
+/* @dqf-brick src/music_lattice.js (523878 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -28292,11 +29345,19 @@ var effSeed = barInCycle === 2
 ? [baseA + 2 * baseB, baseA + baseB]
 : (barInCycle === 1 ? [baseA, -baseB] : [baseA, baseB]);
 var syr = mOps.encodeOrbit53(effSeed[0] || 7, effSeed[1] || 5);
-var POCKETS_8 = [
+var POCKETS_12 = [
 [1, 0, 1, 1, 0, 1, 1, 0],
 [1, 1, 0, 1, 0, 1, 1, 0],
 [1, 0, 0, 1, 1, 0, 1, 0],
-[1, 0, 1, 0, 1, 1, 0, 1]
+[1, 0, 1, 0, 1, 1, 0, 1],
+[1, 0, 0, 1, 0, 0, 1, 0], // 3+3+2 Tresillo rock pocket
+[1, 0, 0, 1, 0, 1, 0, 0], // 3+2+3 Syncopated breathing riff
+[1, 0, 1, 0, 0, 1, 1, 0], // Cross-beat Beat-3 anticipation push
+[1, 0, 0, 1, 1, 0, 0, 1], // Grunge syncopated drag + barline pickup
+[1, 1, 0, 0, 1, 0, 1, 0], // Post-grunge double-hit hook + space
+[1, 0, 1, 1, 0, 0, 1, 0], // Conversational call with open air
+[1, 0, 1, 0, 1, 0, 0, 1], // Indie palm-mute off-beat push
+[1, 0, 0, 1, 0, 0, 1, 1]  // Heavy Drop-D stomp + 2-note launch
 ];
 var hitArr;
 var pMask = Math.trunc(optPocketMask8 || 0) & 255;
@@ -28326,7 +29387,10 @@ for (var b = 0; b < barLen; b++) hitArr.push((pMask >>> (b & 7)) & 1);
 } else if (barLen === 7) {
 hitArr = [1, 0, 1, 1, 0, 1, 1];
 } else {
-hitArr = POCKETS_8[(Math.abs(baseA) + Math.abs(baseB)) & 3].slice();
+var pIdx12 = (baseA === 7 && baseB === 5)
+? ((Math.abs(baseA) + Math.abs(baseB)) & 3)
+: ((Math.abs(baseA) * 3 + Math.abs(baseB) * 5 + barInCycle) % POCKETS_12.length);
+hitArr = POCKETS_12[pIdx12].slice();
 }
 var watchdog = s20Ops.phaseWatchdog135(barInCycle, 0, 0, 0);
 var isFillBar = Boolean(watchdog.tripped); // Bar 4 (barInCycle === 3 == 135 deg Tick-3!)
@@ -28337,7 +29401,24 @@ var activeTransMode = gravField ? gravField.transitionMode : 0;
 if (isFillBar && activeTransMode === 2) {
 hitArr = gravOps.getAmmannHemiolaMask(barLen);
 } else if (isFillBar && cfg.flairLevel >= 1) {
-for (var f = Math.max(0, barLen - Math.min(4, barLen - 2)); f < barLen; f++) hitArr[f] = 1;
+var TURN_TAILS_4 = [
+[1, 0, 1, 1],
+[1, 1, 0, 1],
+[0, 1, 1, 1],
+[1, 1, 1, 0]
+];
+var tailPat = TURN_TAILS_4[(Math.abs(baseA) + Math.abs(baseB)) & 3];
+var fStart = Math.max(0, barLen - Math.min(4, barLen - 2));
+hitArr[0] = 1;
+if (barLen >= 6 && hitArr[2] === 0 && hitArr[3] === 0) hitArr[2] = 1;
+for (var f = fStart; f < barLen; f++) {
+hitArr[f] = tailPat[(f - fStart) & 3];
+}
+var cntFillHits = 0;
+for (var cfh = 0; cfh < barLen; cfh++) { if (hitArr[cfh]) cntFillHits++; }
+for (var padF = barLen - 1; padF >= 0 && cntFillHits < 4; padF--) {
+if (!hitArr[padF]) { hitArr[padF] = 1; cntFillHits++; }
+}
 } else if (barInCycle === 1 && barLen >= 6) {
 hitArr[barLen - 1] = 0;
 if (barLen >= 7) hitArr[barLen - 2] = 0;
@@ -28381,6 +29462,59 @@ bestTurnDiff = score;
 turnaroundDeg = dt;
 }
 }
+}
+function applyDottedQ12MicroTiming(noteList, bLen, bCycle, fillFlag, gCfg) {
+var outN = [];
+for (var i = 0; i < noteList.length; i++) {
+var n = noteList[i];
+var initOff12 = n.off12 !== undefined ? Math.trunc(n.off12) : (n.subHalf ? 6 : 0);
+var initDur12 = n.dur12 !== undefined ? Math.trunc(n.dur12) : Math.max(3, n.durPulses * 12 - initOff12);
+n.off12 = initOff12;
+n.dur12 = initDur12;
+outN.push(n);
+}
+if (fillFlag || gCfg.flairLevel < 1 || bLen < 6) return outN;
+var dottedMask = 0;
+for (var k = 0; k + 1 < outN.length; k++) {
+var a = outN[k];
+var b = outN[k + 1];
+if (
+a.off12 === 0 &&
+a.durPulses === 1 &&
+b.relPulse === a.relPulse + 1 &&
+b.durPulses === 1 &&
+!b.palm &&
+!b.anticipateNext
+) {
+var wantDot8 = Boolean(
+b.off12 === 6 ||
+(a.relPulse === 0 && ((bCycle + Math.abs(baseA)) & 1) === 0) ||
+(a.relPulse === 4 && ((bCycle + Math.abs(baseB)) & 1) === 1) ||
+(a.relPulse === 2 && bCycle === 2)
+);
+if (wantDot8) {
+var useSnap32 = Boolean(gCfg.flairLevel >= 2 && bCycle === 2 && a.relPulse === 2 && !a.palm);
+if (useSnap32) {
+a.dur12 = 18;
+b.off12 = 9;
+b.dur12 = 3;
+b.subHalf = 1;
+b.dottedRole = "snap_32nd";
+} else {
+a.dur12 = 18;
+b.off12 = 6;
+b.dur12 = 6;
+b.subHalf = 1;
+a.dottedRole = "dotted_8th";
+b.dottedRole = "pickup_16th";
+}
+dottedMask |= (1 << a.relPulse);
+k++; // Advance past coupled pair so two adjacent pairs never collide
+}
+}
+}
+outN._dottedMask = dottedMask;
+return outN;
 }
 var notes = [];
 if (useL02Groove && !(isFillBar && activeTransMode === 2)) {
@@ -28476,6 +29610,7 @@ graceFromRatio: isAccelLaunchL02
 harmonyRatio: harmL02
 });
 }
+applyDottedQ12MicroTiming(notes, barLen, barInCycle, isFillBar, cfg);
 return {
 barLen: barLen,
 isFillBar: isFillBar,
@@ -28484,6 +29619,7 @@ grooveMode: grooveMode,
 twinSeed: twinSeed,
 l02AccentMask: rhyGate.accentMask16,
 l02ChugMask: rhyGate.p0ChugMask16,
+dottedBounceMask: Math.trunc(notes._dottedMask || 0),
 hitMask: leadGate.hitMask,
 notes: notes
 };
@@ -28569,9 +29705,7 @@ gravField && (
 );
 var durP = (isFillBar && activeTransMode === 2)
 ? Math.min(2, nextGap)
-: ((!isFillBar && nextGap > 1)
-? ((isChorusSec || hasSustainWell || (barInCycle === 1 && t === lastHitT)) ? nextGap : Math.min(2, nextGap))
-: 1);
+: ((!isFillBar && nextGap > 1) ? nextGap : 1);
 var octMul = 1;
 var isPalm = false;
 var isAccelSlideLaunch = Boolean(isFillBar && activeTransMode === 3 && t === lastHitT);
@@ -28604,9 +29738,21 @@ var hDeg = degs[(curDeg + 2) % nDeg] || chosen;
 var hfRel = mOps.foldOctaveRatio(hDeg.ratio[0] * chosen.ratio[1], hDeg.ratio[1] * chosen.ratio[0]);
 harmRat = (hfRel[0] === 1 && hfRel[1] === 1) ? [2, 1] : hfRel;
 }
+var useSubHalf16 = Boolean(
+!isFillBar &&
+!isPalm &&
+cfg.flairLevel >= 1 &&
+durP === 1 &&
+t > 0 &&
+t < barLen - 1 &&
+r1 === 1 &&
+l1 === 0 &&
+((t + barInCycle + Math.abs(baseA)) & 3) === 1
+);
 notes.push({
 relPulse: t,
 durPulses: durP,
+subHalf: useSubHalf16 ? 1 : 0,
 ratio: [chosen.ratio[0], chosen.ratio[1]],
 octaveMul: octMul,
 role: roleTag,
@@ -28622,7 +29768,15 @@ graceFromRatio: isAccelSlideLaunch
 harmonyRatio: harmRat
 });
 }
-return { barLen: barLen, isFillBar: isFillBar, transitionMode: activeTransMode, hitMask: hitArr, notes: notes };
+applyDottedQ12MicroTiming(notes, barLen, barInCycle, isFillBar, cfg);
+return {
+barLen: barLen,
+isFillBar: isFillBar,
+transitionMode: activeTransMode,
+dottedBounceMask: Math.trunc(notes._dottedMask || 0),
+hitMask: hitArr,
+notes: notes
+};
 }
 function getGenreById(id) {
 for (var i = 0; i < GENRE_LIBRARY_9.length; i++) {
@@ -28708,7 +29862,11 @@ var PROGRESSION_LIBRARY_8 = [
 { id: "synth_outrun_prog",  seed: [-50, -28], title: "Outrun Night Drive (bVII → ii → bVI → i)",     style: "80s Dark Synthwave" },
 { id: "pumpkins_cherub",    seed: [-56, -50], title: "Siamese Dream Wall (II → bVII → bVI → i)",     style: "Pumpkins Sus2/#11" },
 { id: "apc_judith",         seed: [-45, -25], title: "Mer de Noms 12/8 (bVII → bVI → III → i)",      style: "APC Compound Duplex" },
-{ id: "staind_awhile",      seed: [-71, -15], title: "Pedal-Drone Ballad (bIII → iv → II → bVII → i)", style: "Staind / Unplugged" }
+{ id: "staind_awhile",      seed: [-71, -15], title: "Pedal-Drone Ballad (bIII → iv → II → bVII → i)", style: "Staind / Unplugged" },
+{ id: "alt_slash_walkdown", seed: [-19, 14],  title: "Slash-Bass Walkdown (I → V/7 → vi7 → IVadd9)", style: "90s Alt Slash Walk" },
+{ id: "incubus_dorian_m7",  seed: [-31, 21],  title: "Dorian Pocket 7ths (i7 → iv7 → bVIIsus2 → I)", style: "Incubus / STP Groove" },
+{ id: "cornell_mediant",    seed: [29, -18],  title: "Chromatic Mediant Sigh (i → III → IV → iv → i)", style: "Cornell / Soundgarden" },
+{ id: "chamber_cello_elegy",seed: [-23, 17],  title: "Chamber Cello Elegy (vi7 → II7 → IVadd9 → I)", style: "Chamber Rock / Quartet" }
 ];
 var ROMAN_DEGREE_MAP = {
 "1:1M": "I",    "1:1m": "i",
@@ -28801,7 +29959,9 @@ var halfT = Math.trunc(tonicT / 2);
 var twoT = tonicT * 2;
 var rNum = chordStage.rootNum || 1;
 var rDen = chordStage.rootDen || 1;
-var bassT = Math.trunc((tonicT * rNum) / (2 * rDen));
+var bNum = chordStage.bassRootNum || rNum;
+var bDen = chordStage.bassRootDen || rDen;
+var bassT = Math.trunc((tonicT * bNum) / (2 * bDen));
 while (bassT < halfT) bassT *= 2;
 while (bassT >= tonicT) bassT = Math.trunc(bassT / 2);
 var ivs = chordStage.intervals || [[1, 1], [5, 4], [3, 2]];
@@ -29186,6 +30346,76 @@ curP += ch.pulses;
 var peak = dspOps.finalizeMasterBusInt24(mixL, mixR, gBps);
 return { pcmL: mixL, pcmR: mixR, peak: peak, totalPulses: totalPulses, pulseMs: pulseMs };
 }
+function enrichSectionChordStage(chIn, nxtIn, localBarIdx, secBars, secKind, isLoud, optVoicingMode, optSeedU32) {
+if (!chIn) return chIn;
+var vMode = Math.trunc(optVoicingMode || 0);
+var seed = optSeedU32 === undefined ? 0 : (Math.trunc(optSeedU32) >>> 0);
+if (seed === 0) return chIn;
+var sec = String(secKind || "verse1");
+var rNum = chIn.rootNum || 1;
+var rDen = chIn.rootDen || 1;
+var isMin = Boolean(chIn.minor);
+var baseIvs = Array.isArray(chIn.intervals) ? chIn.intervals.slice() : [[1, 1], isMin ? [6, 5] : [5, 4], [3, 2]];
+var mix = ((seed ^ ((localBarIdx + 1) * 2654435761)) >>> 0);
+var newIvs = baseIvs;
+var colorSuffix = "";
+var bassNum = rNum;
+var bassDen = rDen;
+var slashTag = "";
+if (nxtIn && (nxtIn.rootNum !== rNum || nxtIn.rootDen !== rDen) && sec !== "outro") {
+if (!isMin && rNum === 3 && rDen === 2 && ((nxtIn.rootNum === 5 && nxtIn.rootDen === 3) || (nxtIn.rootNum === 1 && nxtIn.rootDen === 1)) && (mix & 1) === 0) {
+bassNum = 15; bassDen = 8; slashTag = "/7";
+} else if (!isMin && rNum === 1 && rDen === 1 && ((nxtIn.rootNum === 9 && nxtIn.rootDen === 8) || (nxtIn.rootNum === 4 && nxtIn.rootDen === 3)) && ((mix >>> 1) & 1) === 1) {
+bassNum = 5; bassDen = 4; slashTag = "/3";
+} else if (!isMin && rNum === 4 && rDen === 3 && nxtIn.rootNum === 3 && nxtIn.rootDen === 2 && ((mix >>> 2) & 1) === 1) {
+bassNum = 5; bassDen = 3; slashTag = "/6";
+}
+}
+if (vMode !== 3 && chIn.quality !== "dim" && chIn.quality !== "dom7") {
+var flavor = (mix >>> 4) & 3;
+if (!isLoud && (sec === "intro" || sec === "verse1" || sec === "verse2" || sec === "breakdown" || sec === "outro")) {
+if (isMin) {
+if (flavor === 0 || sec === "bridge") {
+newIvs = [[1, 1], [6, 5], [3, 2], [9, 5]];
+colorSuffix = "7";
+} else if (flavor === 1) {
+newIvs = [[1, 1], [6, 5], [3, 2], [9, 4]];
+colorSuffix = "(add9)";
+}
+} else {
+if ((rNum === 8 && rDen === 5) || (rNum === 4 && rDen === 3)) {
+newIvs = flavor === 2 ? [[1, 1], [5, 4], [3, 2], [5, 3]] : [[1, 1], [5, 4], [3, 2], [9, 4]];
+colorSuffix = flavor === 2 ? "6" : "add9";
+} else if (flavor === 0 && slashTag === "") {
+newIvs = [[1, 1], [9, 8], [3, 2], [2, 1]];
+colorSuffix = "sus2";
+} else if (flavor === 1 && localBarIdx === secBars - 1 && rNum === 3 && rDen === 2 && slashTag === "") {
+newIvs = [[1, 1], [4, 3], [3, 2], [16, 9]];
+colorSuffix = "7sus4";
+}
+}
+} else if (sec === "prechorus" || sec === "bridge" || sec === "chorus2" || sec === "chorus3" || sec === "climax") {
+if (!isMin && ((rNum === 8 && rDen === 5) || (rNum === 4 && rDen === 3) || (rNum === 16 && rDen === 9))) {
+newIvs = [[1, 1], [5, 4], [3, 2], [9, 4]];
+colorSuffix = "add9";
+} else if (isMin && (sec === "bridge" || flavor === 0)) {
+newIvs = [[1, 1], [6, 5], [3, 2], [9, 5]];
+colorSuffix = "7";
+}
+}
+}
+if (newIvs === baseIvs && slashTag === "") return chIn;
+var outCh = {};
+var cKeys = Object.keys(chIn);
+for (var k = 0; k < cKeys.length; k++) outCh[cKeys[k]] = chIn[cKeys[k]];
+outCh.intervals = newIvs;
+outCh.bassRootNum = bassNum;
+outCh.bassRootDen = bassDen;
+var baseRom = String(chIn.roman || "i").replace(/5$/, "");
+outCh.roman = baseRom + colorSuffix + slashTag;
+outCh.label = outCh.roman + " [" + rNum + ":" + rDen + "]";
+return outCh;
+}
 var progOps = {
 PROGRESSION_LIBRARY_8: PROGRESSION_LIBRARY_8,
 ROMAN_PALETTE_16: ROMAN_PALETTE_16,
@@ -29199,6 +30429,7 @@ unpackAndHealProgPatchHex: unpackAndHealProgPatchHex,
 findNearestRomanPaletteIdx: findNearestRomanPaletteIdx,
 compileCustomRomanProgression: compileCustomRomanProgression,
 compileChordProgression: compileChordProgression,
+enrichSectionChordStage: enrichSectionChordStage,
 decodeChordProgression: decodeChordProgression,
 buildVoiceLedChordTenths: buildVoiceLedChordTenths,
 voiceLeadSequence: voiceLeadSequence,
@@ -30079,7 +31310,7 @@ return Boolean(mockPlan.producerQa && mockPlan.producerQa.passes === 3 && mockPl
 var orbitalSongBrick = DQF.defineBrick({
 id: "dqf.orbital_song",
 requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.fx_rack", "dqf.cymbal_cartridge", "dqf.guitar_arranger", "dqf.gravity_baseline", "dqf.part_generators", "dqf.interest_scanner", "dqf.orbital_band_field", "dqf.macro_song_form", "dqf.music_lattice", "dqf.gravity_cartridge", "dqf.chord_progression", "dqf.genre_cartridge", "dqf.song_producer"],
-optional: ["dqf.writers_room", "dqf.full_band_kit", "dqf.vocal_harmonics", "dqf.acoustic_unplugged"],
+optional: ["dqf.writers_room", "dqf.full_band_kit", "dqf.vocal_harmonics", "dqf.acoustic_unplugged", "dqf.chamber_rock_palette"],
 legacyAlias: "orbitalSong",
 doc: {
 summary: "Macro-Orbit whole-bar-quantized 8-archetype song form & 4-movement orbital JI song compiler.",
@@ -30127,6 +31358,10 @@ return lp ? lp.ops : null;
 function getAcousticUnpluggedOps() {
 var yp = optSongPorts ? optSongPorts("dqf.acoustic_unplugged") : null;
 return yp ? yp.ops : null;
+}
+function getChamberPaletteOps() {
+var zp = optSongPorts ? optSongPorts("dqf.chamber_rock_palette") : null;
+return zp ? zp.ops : null;
 }
 function clampMusicalSeedZ2(pairIn) {
 var a = Math.trunc(pairIn[0]), b = Math.trunc(pairIn[1]);
@@ -30469,6 +31704,24 @@ barLen
 var chObj = barChordPlan.primary;
 var splitChObj = barChordPlan.split;
 var nxtChObj = barChordPlan.next;
+var enrichSeed = (genSeedU32 > 0 || durSec >= 45)
+? ((genSeedU32 || ((Math.abs(baseProgSec[0]) * 2654435761 + Math.abs(baseProgSec[1]) * 40503 + sc * 7919) >>> 0)) >>> 0)
+: 0;
+if (enrichSeed > 0) {
+chObj = progOps.enrichSectionChordStage(chObj, splitChObj || nxtChObj, localBarIdx, secBars, sec.kind, sec.loud, genreCfg.voicingMode, enrichSeed);
+if (splitChObj) {
+splitChObj = progOps.enrichSectionChordStage(splitChObj, nxtChObj, localBarIdx + 1, secBars, sec.kind, sec.loud, genreCfg.voicingMode, enrichSeed ^ 40503);
+} else if (!sec.loud && chObj && String(chObj.roman || "").indexOf("sus4") >= 0 && barLen >= 6) {
+splitChObj = {
+idx: chObj.idx, pair: chObj.pair, op: chObj.op,
+roman: String(chObj.roman).replace(/7?sus4/, ""),
+quality: "maj", rootNum: chObj.rootNum, rootDen: chObj.rootDen,
+bassRootNum: chObj.bassRootNum || chObj.rootNum, bassRootDen: chObj.bassRootDen || chObj.rootDen,
+minor: false, pulses: 4, intervals: [[1, 1], [5, 4], [3, 2]],
+centsTenths: chObj.centsTenths, label: chObj.label
+};
+}
+}
 var secRoleSeed = anchorRiff;
 if (writersPlan && writersPlan.active) {
 if (sec.kind === "bridge") secRoleSeed = writersPlan.bridgeSeed;
@@ -30501,7 +31754,7 @@ var barTransMode = fillAutoArc
 var stopTimeDrop = (isLastBarBeforeChorus && (barTransMode === 0 || barTransMode === 5))
 ? (barTransMode === 5 ? 1 : (availP >= 4 ? 2 : 1))
 : 0;
-var arcPlan = (!lyricTokens && sec.kind !== "intro")
+var arcPlan = (!lyricTokens && (sec.kind !== "intro" || secBars >= 2))
 ? arrOps.apply8BarGuitarPhraseArc({
 barNotes: riffBar.notes,
 barIn8: barIn8,
@@ -30527,6 +31780,7 @@ var halfSplitP = (splitChObj && !stopTimeDrop && availP >= 6) ? (availP >> 1) : 
 var effEndCh = halfSplitP > 0 ? splitChObj : chObj;
 var chordChangesNextBar = (nxtChObj.rootNum !== effEndCh.rootNum || nxtChObj.rootDen !== effEndCh.rootDen || Boolean(nxtChObj.minor) !== Boolean(effEndCh.minor));
 var hasBarAnticipation = false;
+var barDottedMask = Math.trunc(riffBar.dottedBounceMask || 0);
 for (var ni = 0; ni < activeBarNotes.length; ni++) {
 var rn = activeBarNotes[ni];
 if (rn.relPulse >= availP - stopTimeDrop) break;
@@ -30537,6 +31791,13 @@ maxNoteDur = halfSplitP - rn.relPulse; // Truncate cleanly at half-bar split cho
 var noteDurP = Math.max(1, Math.min(rn.durPulses, maxNoteDur));
 var isAnticHere = Boolean(rn.anticipateNext && !stopTimeDrop && chordChangesNextBar && availP >= 4 && rn.relPulse === availP - 1);
 if (isAnticHere) hasBarAnticipation = true;
+var rawOff12 = (!isAnticHere && rn.off12 !== undefined) ? Math.max(0, Math.min(9, Math.trunc(rn.off12))) : ((!isAnticHere && rn.subHalf) ? 6 : 0);
+var maxAvail12 = maxNoteDur * 12 - rawOff12;
+if (maxAvail12 < 3) { rawOff12 = 0; maxAvail12 = maxNoteDur * 12; }
+var rawDur12 = (!isAnticHere && rn.dur12 !== undefined)
+? Math.max(3, Math.min(maxAvail12, Math.trunc(rn.dur12)))
+: Math.max(3, noteDurP * 12 - rawOff12);
+if (rawDur12 === 18) barDottedMask |= (1 << rn.relPulse);
 var activeBarCh = (halfSplitP > 0 && rn.relPulse >= halfSplitP) ? splitChObj : chObj;
 var noteChStage = isAnticHere ? nxtChObj : activeBarCh;
 events.push({
@@ -30549,6 +31810,9 @@ phraseIdx: phIdxC,
 pulse: pStartC + rn.relPulse,
 relPulse: rn.relPulse,
 durPulses: noteDurP,
+off12: rawOff12,
+dur12: rawDur12,
+subHalf: rawOff12 >= 6 ? 1 : 0,
 ratio: rn.ratio,
 octaveMul: rn.octaveMul || 1,
 role: rn.role,
@@ -30586,6 +31850,7 @@ verseArpMode: arrCfg.verseArpMode,
 grooveMode: riffBar.grooveMode || grooveMode,
 l02AccentMask: Math.trunc(riffBar.l02AccentMask || 0),
 l02ChugMask: Math.trunc(riffBar.l02ChugMask || 0),
+dottedBounceMask: barDottedMask,
 stopTimeDrop: halfSplitP > 0 ? 0 : (stopTimeDrop || (hasBarAnticipation ? 1 : 0)),
 chordChangesNextBar: halfSplitP > 0 ? true : chordChangesNextBar,
 phraseIdx: phIdxC,
@@ -30613,6 +31878,7 @@ verseArpMode: arrCfg.verseArpMode,
 grooveMode: riffBar.grooveMode || grooveMode,
 l02AccentMask: Math.trunc(riffBar.l02AccentMask >>> halfSplitP),
 l02ChugMask: Math.trunc(riffBar.l02ChugMask >>> halfSplitP),
+dottedBounceMask: Math.trunc(barDottedMask >>> halfSplitP),
 stopTimeDrop: hasBarAnticipation ? 1 : 0,
 chordChangesNextBar: chordChangesNextBar,
 phraseIdx: phIdxC,
@@ -30910,9 +32176,13 @@ var producedPlan = prodOps.produceSongPlan(compiledPlan, producerCode12, genreCo
 var stabilizedPlan = interestOps.stabilizeSongInterest(producedPlan, baselineCode12, spec.generatorSeedU32 || 2654435769);
 if (useCyclicRiff && Array.isArray(stabilizedPlan.phrases) && stabilizedPlan.phrases.length > 0) {
 var orbitSeed = customRiffSeed || (songs[0] && songs[0].seeds && songs[0].seeds[0]) || [17, 12];
-var bandOrbit = bandOps.compileSongTensionOrbit(stabilizedPlan.phrases, orbitSeed, stabilizedPlan.genreId, bxDecPlan.chorusCymbalEnergy, genSeedU32, stabilizedPlan.songForm);
+var effOrbitSeedU32 = genSeedU32 > 0
+? genSeedU32
+: (durSec >= 45 ? (((Math.abs(orbitSeed[0]) * 2246822519 + Math.abs(orbitSeed[1]) * 3266489917 + totalBars * 40503) >>> 0) || 2654435769) : 0);
+var bandOrbit = bandOps.compileSongTensionOrbit(stabilizedPlan.phrases, orbitSeed, stabilizedPlan.genreId, bxDecPlan.chorusCymbalEnergy, effOrbitSeedU32, stabilizedPlan.songForm);
 stabilizedPlan.bandOrbit = bandOrbit;
 var outroArchPlan = "unison_ritard_stabs";
+var introArchPlan = "lone_motif_flam_slam";
 var finalOutroBarIdx = -1;
 var finalOutroStage = "none";
 var finalOutroPulses = null;
@@ -30921,18 +32191,31 @@ var bo = bandOrbit[boi];
 var phTarget = stabilizedPlan.phrases[boi];
 if (!bo || !phTarget) continue;
 if (bo.outroArchetype) outroArchPlan = bo.outroArchetype;
+if (bo.introArchetype) introArchPlan = bo.introArchetype;
 phTarget.timeSig = effTimeSig;
 phTarget.lRadOrbit = bo.lRad;
 phTarget.preloadOrbitBps = bo.preloadBps;
 phTarget.guitar2Mode = bo.guitar2Mode;
 phTarget.crashRideMode = bo.crashRideMode;
+phTarget.introArchetype = bo.introArchetype || introArchPlan;
+phTarget.introStage = bo.introStage || "none";
+if (phTarget.secKind === "intro" && bo.introStemMask4 > 0) {
+phTarget.stemMask4 = bo.introStemMask4;
+if (bo.introStage === "lone_motif_flam_slam" || bo.introStage === "cello_noir_swell" || bo.introStage === "clean_palm_pluck_pickup") {
+phTarget.loud = false;
+} else if (bo.introStage === "octave_dyad_halftime_drop") {
+phTarget.loud = (bo.introStemMask4 === 15);
+}
+}
 phTarget.outroArchetype = bo.outroArchetype || outroArchPlan;
 phTarget.outroStage = bo.outroStage;
 phTarget.outroStabPulses = bo.outroStabPulses;
 phTarget.bypassKeysLfoChorus = bo.bypassKeysLfoChorus;
 phTarget.phaserSectionEligible = bo.phaserSectionEligible;
-if (bo.outroStage === "quiet_clean_deconstruct" || bo.outroStage === "pedal_drone_fade") {
+if (bo.outroStage === "quiet_clean_deconstruct" || bo.outroStage === "chamber_cello_fade" || bo.outroStage === "organ_tube_letring" || bo.outroStage === "bass_groove_stripdown" || bo.outroStage === "pedal_drone_fade") {
 phTarget.loud = false;
+if (bo.outroStage === "chamber_cello_fade") phTarget.stemMask4 = 3;
+else if (bo.outroStage === "bass_groove_stripdown") phTarget.stemMask4 = 12;
 }
 if (phTarget.secKind === "outro") {
 finalOutroBarIdx = boi;
@@ -30949,19 +32232,26 @@ finalOutroPulses = bo.outroStabPulses;
 }
 }
 stabilizedPlan.outroArchetype = outroArchPlan;
+stabilizedPlan.introArchetype = introArchPlan;
 for (var evi = 0; evi < stabilizedPlan.events.length; evi++) {
 var evP = stabilizedPlan.events[evi];
 if (evP.kind === "finale") {
 evP.outroArchetype = outroArchPlan;
-} else if (evP.kind === "chord_pad" && evP.phraseIdx !== undefined && bandOrbit[evP.phraseIdx]) {
+} else if (evP.phraseIdx !== undefined && stabilizedPlan.phrases[evP.phraseIdx] && bandOrbit[evP.phraseIdx]) {
+var phSync = stabilizedPlan.phrases[evP.phraseIdx];
 var boEv = bandOrbit[evP.phraseIdx];
+evP.stemMask4 = phSync.stemMask4;
+evP.loud = phSync.loud;
+if (evP.kind === "chord_pad") {
 evP.guitar2Mode = boEv.guitar2Mode;
+evP.introStage = phSync.introStage || "none";
 evP.outroArchetype = boEv.outroArchetype || outroArchPlan;
 evP.outroStage = boEv.outroStage;
-evP.outroStabPulses = stabilizedPlan.phrases[evP.phraseIdx].outroStabPulses;
+evP.outroStabPulses = phSync.outroStabPulses;
 evP.bypassKeysLfoChorus = boEv.bypassKeysLfoChorus;
-if (boEv.outroStage === "quiet_clean_deconstruct" || boEv.outroStage === "pedal_drone_fade") {
-evP.loud = false;
+} else if (evP.kind === "riff_note" && phSync.introStage === "octave_dyad_halftime_drop" && !phSync.loud) {
+evP.octaveMul = 2;
+evP.palm = false;
 }
 }
 }
@@ -30971,7 +32261,7 @@ var keptEvents = [];
 for (var ke = 0; ke < stabilizedPlan.events.length; ke++) {
 var candEv = stabilizedPlan.events[ke];
 if (candEv.kind === "riff_note" && candEv.phraseIdx === finalOutroBarIdx) continue;
-if (candEv.kind === "riff_note" && stabilizedPlan.phrases[candEv.phraseIdx] && stabilizedPlan.phrases[candEv.phraseIdx].outroStage === "quiet_clean_deconstruct") {
+if (candEv.kind === "riff_note" && stabilizedPlan.phrases[candEv.phraseIdx] && (stabilizedPlan.phrases[candEv.phraseIdx].outroStage === "quiet_clean_deconstruct" || stabilizedPlan.phrases[candEv.phraseIdx].outroStage === "chamber_cello_fade" || stabilizedPlan.phrases[candEv.phraseIdx].outroStage === "organ_tube_letring")) {
 candEv.loud = false;
 candEv.palm = false;
 }
@@ -31034,7 +32324,7 @@ octaveMul: 1, role: "outro_cadence_walk", gate: 2, palm: false,
 pair: finPh.seed, chordStage: finPh.chordStage, nextChordStage: finPh.chordStage, terminal: "T1"
 });
 }
-} else if (finalOutroStage === "quiet_clean_deconstruct") {
+} else if (finalOutroStage === "quiet_clean_deconstruct" || finalOutroStage === "chamber_cello_fade" || finalOutroStage === "organ_tube_letring") {
 var halfOutP = Math.max(2, Math.trunc(finPh.pulses / 2));
 keptEvents.push({
 kind: "riff_note", mvt: finPh.mvt, secKind: "outro", loud: false,
@@ -31208,6 +32498,13 @@ var yxCode12 = (typeof o.yxCode12 === "number" && o.yxCode12 >= 53248 && o.yxCod
 var yxCfg = (yxOps && yxCode12 >= 53248) ? yxOps.decodeYx12(yxCode12) : null;
 var yxActive = Boolean(yxCfg && (yxCfg.unpluggedRole > 0 || yxCfg.noirKeysBlend > 0 || yxCfg.heavyContrastMode >= 2));
 var yxSegCache = yxActive ? Object.create(null) : null;
+var zxOps = getChamberPaletteOps();
+var zxCode12 = (typeof o.zxCode12 === "number" && o.zxCode12 >= 57344 && o.zxCode12 < 61440)
+? Math.trunc(o.zxCode12)
+: ((typeof plan.zxCode12 === "number" && plan.zxCode12 >= 57344 && plan.zxCode12 < 61440) ? Math.trunc(plan.zxCode12) : 0);
+var zxCfg = (zxOps && zxCode12 >= 57344) ? zxOps.decodeZx12(zxCode12) : null;
+var zxActive = Boolean(zxCfg && (zxCfg.celloMode > 0 || zxCfg.hammondMode > 0 || zxCfg.bassArticMode > 0 || zxCfg.pluckTextureMode > 0));
+var zxSegCache = zxActive ? Object.create(null) : null;
 var effGravityCode16 = (typeof o.gravityCode16 === "number" && o.gravityCode16 >= 0 && o.gravityCode16 <= 65535)
 ? Math.trunc(o.gravityCode16)
 : Math.trunc(plan.gravityCode16 || 0);
@@ -31454,17 +32751,18 @@ openHatEndSample = Math.min(totalSamples, startSample + seg.pcmL.length);
 }
 var padTailMs = Math.min(160, Math.max(24, Math.trunc((plan.pulseMs * 90) / 100)));
 var bassTailMs = Math.min(16, Math.max(6, Math.trunc((plan.pulseMs * 16) / 100)));
-var nextLeadPulseAt = new Int32Array(plan.events.length);
-var curLeadGroupPulse = 2147483647;
-var nextAfterLeadGroup = 2147483647;
+var nextLeadQ12At = new Int32Array(plan.events.length);
+var curLeadGroupQ12 = 2147483647;
+var nextAfterLeadGroupQ12 = 2147483647;
 for (var scanI = plan.events.length - 1; scanI >= 0; scanI--) {
 var evS = plan.events[scanI];
 if (evS.kind === "riff_note" || evS.kind === "lead") {
-if (evS.pulse < curLeadGroupPulse) {
-nextAfterLeadGroup = curLeadGroupPulse;
-curLeadGroupPulse = evS.pulse;
+var evStartQ12 = evS.pulse * 12 + Math.trunc(evS.off12 || 0);
+if (evStartQ12 < curLeadGroupQ12) {
+nextAfterLeadGroupQ12 = curLeadGroupQ12;
+curLeadGroupQ12 = evStartQ12;
 }
-nextLeadPulseAt[scanI] = nextAfterLeadGroup;
+nextLeadQ12At[scanI] = nextAfterLeadGroupQ12;
 }
 }
 function isMeterPowerAccent(kp, durP) {
@@ -31537,7 +32835,7 @@ var chugRoot = [gtrRootT];
 var keyTrim = useKeyboardRhythm ? 86 : 100;
 var effWallTail = (ev.stopTimeDrop || ev.chordChangesNextBar) ? 0 : padTailMs;
 var evOutroSt = String(ev.outroStage || "none");
-if (evOutroSt === "quiet_clean_deconstruct") {
+if (evOutroSt === "quiet_clean_deconstruct" || evOutroSt === "chamber_cello_fade" || evOutroSt === "bass_groove_stripdown") {
 subStyle = "clean_bed";
 } else if (evOutroSt === "unison_ritard_stabs") {
 var uStabs = (Array.isArray(ev.outroStabPulses) && ev.outroStabPulses.length > 0)
@@ -31596,10 +32894,10 @@ mixKeysSegment(getCachedVoice(stepPow, wHold * plan.pulseMs + 32, openWave, (wsi
 }
 keysDelayNotes.push({ startSample: startS, endSample: startS + ev.durPulses * pulseSamples, centsTenths: 0, chugLock: true });
 return true;
-} else if (evOutroSt === "pedal_drone_fade") {
+} else if (evOutroSt === "pedal_drone_fade" || evOutroSt === "organ_tube_letring") {
 var droneDur = ev.durPulses * plan.pulseMs + effWallTail + 140;
 var drnBarWave = (hasActiveDistCart && rigMode === "genre_native") ? "dqf_dist" : "tube";
-mixKeysSegment(getCachedVoice(powVoices, droneDur, drnBarWave, -1, 0, 840, false, verseDistCode), Math.min(totalSamples - 1, startS + 29), Math.trunc((35 * keyTrim) / 100));
+mixKeysSegment(getCachedVoice(evOutroSt === "organ_tube_letring" ? vlPad.voiceTenths : powVoices, droneDur, drnBarWave, -1, 0, 840, false, verseDistCode), Math.min(totalSamples - 1, startS + 29), Math.trunc((35 * keyTrim) / 100));
 keysDelayNotes.push({ startSample: startS, endSample: startS + ev.durPulses * pulseSamples, centsTenths: 0, chugLock: false });
 return true;
 } else if (evOutroSt === "double_time_drum_flurry" || evOutroSt === "double_time_blitz") {
@@ -31641,7 +32939,8 @@ var baseCleanWave = genreCfg.ampProfile === 4
 if (arpEvs.length > 0) {
 for (var ai = 0; ai < arpEvs.length; ai++) {
 var ae = arpEvs[ai];
-var aOff = Math.min(totalSamples - 1, startS + ae.relPulse * pulseSamples + 23);
+var aeOffS = ae.off12 ? Math.trunc((pulseSamples * ae.off12) / 12) : 0;
+var aOff = Math.min(totalSamples - 1, startS + ae.relPulse * pulseSamples + aeOffS + 23);
 if (aOff >= totalSamples) break;
 var strWave = ae.damped ? "palm" : baseCleanWave;
 var strSeg = getCachedVoice(
@@ -31909,6 +33208,51 @@ mixGuitarDirectSegment(lxSeg, Math.min(totalSamples - 1, startS + 23), lxEffGain
 renderedLxHere = true;
 }
 }
+if (zxActive && !ev.stopTimeDrop && !isNativeSynthGenre) {
+var zxBarIdx = Math.max(0, Math.trunc(ev.phraseIdx !== undefined ? ev.phraseIdx : (ev.idx || 0)));
+var zxSeedHere = ((plan.generatorSeedU32 || 2654435769) >>> 0);
+var zxCue = zxOps.planBarChamberCue(zxCode12, {
+barIdx: zxBarIdx,
+secKind: ev.secKind,
+loud: Boolean(ev.loud),
+pulses: Math.max(4, Math.trunc(ev.durPulses || plan.barLen || 8)),
+introStage: ev.introStage || "none",
+outroStage: ev.outroStage || "none"
+}, zxSeedHere);
+if (zxCue && zxCue.active) {
+if (zxCue.useCello && zxCue.celloGainPct > 0) {
+var celKey = "CL|" + vlPad.voiceTenths.join(",") + "|" + padDurMs + "|" + zxCode12 + "|" + (zxCue.celloPizz ? 1 : 0);
+var celSeg = zxSegCache[celKey];
+if (!celSeg) {
+celSeg = zxOps.renderChamberCelloInt24(vlPad.voiceTenths, padDurMs, zxCode12, zxCue.celloPizz, gBps, zxSeedHere ^ 192837465);
+zxSegCache[celKey] = celSeg;
+}
+var celGain = layeredPowerGtr ? Math.max(12, Math.trunc((zxCue.celloGainPct * 84) / 100)) : zxCue.celloGainPct;
+mixGuitarDirectSegment(celSeg, Math.min(totalSamples - 1, startS + 35), celGain);
+}
+if (zxCue.useHammond && zxCue.hammondGainPct > 0 && !useKeyboardRhythm) {
+var b3Key = "B3|" + vlPad.voiceTenths.join(",") + "|" + padDurMs + "|" + zxCode12 + "|" + (zxCue.leslieFast ? 1 : 0);
+var b3Seg = zxSegCache[b3Key];
+if (!b3Seg) {
+b3Seg = zxOps.renderHammondLeslieInt24(vlPad.voiceTenths, padDurMs, zxCode12, zxCue.leslieFast, gBps, zxSeedHere ^ 918273645);
+zxSegCache[b3Key] = b3Seg;
+}
+var b3Gain = layeredPowerGtr ? Math.max(12, Math.trunc((zxCue.hammondGainPct * 82) / 100)) : zxCue.hammondGainPct;
+mixGuitarDirectSegment(b3Seg, Math.min(totalSamples - 1, startS + 15), b3Gain);
+}
+if (zxCue.usePluck && zxCue.pluckGainPct > 0 && !useKeyboardRhythm) {
+var plkDur = Math.max(120, (ev.durPulses || 8) * plan.pulseMs);
+var plkKey = "PK|" + vlPad.voiceTenths.join(",") + "|" + plkDur + "|" + (ev.durPulses || 8) + "|" + zxCode12 + "|" + zxCue.pluckMask;
+var plkSeg = zxSegCache[plkKey];
+if (!plkSeg) {
+plkSeg = zxOps.renderSyncopatedPluckBarInt24(vlPad.voiceTenths, plkDur, ev.durPulses || 8, zxCode12, zxCue.pluckMask, gBps, zxSeedHere);
+zxSegCache[plkKey] = plkSeg;
+}
+var plkGain = layeredPowerGtr ? Math.max(10, Math.trunc((zxCue.pluckGainPct * 80) / 100)) : zxCue.pluckGainPct;
+mixGuitarDirectSegment(plkSeg, Math.min(totalSamples - 1, startS + 11), plkGain);
+}
+}
+}
 var wantVelvetChoirSwell = Boolean(
 !renderedLxHere &&
 (!lxCfg || lxCode12 === 0) &&
@@ -32035,14 +33379,14 @@ var fckDur = bOutroSt === "riff_breakdown_choke" ? Math.max(48, Math.trunc((plan
 mixBassSegment(getCachedVoice(bVoicesC, fckDur, bassMode, 0), fckOff, bassMode === "bass_svt" ? 54 : 45);
 }
 }
-} else if (bOutroSt === "quiet_clean_deconstruct" || bOutroSt === "pedal_drone_fade") {
+} else if (bOutroSt === "quiet_clean_deconstruct" || bOutroSt === "chamber_cello_fade" || bOutroSt === "organ_tube_letring" || bOutroSt === "pedal_drone_fade") {
 var bPedal = vlPad.bassTenths;
 while (bPedal > 1180) bPedal = Math.trunc(bPedal / 2);
 while (bPedal < 360) bPedal *= 2;
 var bPedVoices = bassMode === "bass_svt" ? [bPedal] : [bPedal, bPedal * 2];
-if (bOutroSt === "pedal_drone_fade") {
+if (bOutroSt === "pedal_drone_fade" || bOutroSt === "organ_tube_letring") {
 mixBassSegment(getCachedVoice(bPedVoices, ev.durPulses * plan.pulseMs + 90, bassMode, 0), Math.min(totalSamples - 1, startS + 17), 38);
-} else {
+} else if (bOutroSt !== "chamber_cello_fade") {
 var halfBP = Math.max(2, Math.trunc(ev.durPulses / 2));
 mixBassSegment(getCachedVoice(bPedVoices, halfBP * plan.pulseMs, bassMode, 0), Math.min(totalSamples - 1, startS + 17), 36);
 if (halfBP < ev.durPulses && startS + halfBP * pulseSamples + 17 < totalSamples) {
@@ -32054,10 +33398,14 @@ var evTransB = ev.transitionMode !== undefined ? ev.transitionMode : activeTrans
 var hemMaskB = (ev.isFillBar && !ev.stopTimeDrop && evTransB === 2) ? gravOps.getAmmannHemiolaMask(ev.durPulses) : null;
 var bL02Acc = (!hemMaskB && ev.l02AccentMask > 0) ? Math.trunc(ev.l02AccentMask) : 0;
 var bL02Chg = (!hemMaskB && ev.l02AccentMask > 0) ? Math.trunc(ev.l02ChugMask || 0) : 0;
+var bDotMask = (!hemMaskB && plan.bpm <= 195 && pulseSamples >= 2800) ? Math.trunc(ev.dottedBounceMask || 0) : 0;
 for (var bp = 0; bp < ev.durPulses; bp++) {
 if (hemMaskB && !hemMaskB[bp]) continue;
-if (bL02Acc > 0 && (((bL02Acc | bL02Chg) >>> bp) & 1) === 0 && bp !== ev.durPulses - 1) continue;
-var bOff = Math.min(totalSamples - 1, startS + bp * pulseSamples + 17);
+var isDotLeadB = Boolean(((bDotMask >>> bp) & 1) === 1 && bp + 1 < ev.durPulses);
+var isDotPickupB = Boolean(bp > 0 && ((bDotMask >>> (bp - 1)) & 1) === 1);
+if (!isDotLeadB && !isDotPickupB && bL02Acc > 0 && (((bL02Acc | bL02Chg) >>> bp) & 1) === 0 && bp !== ev.durPulses - 1) continue;
+var bSubOffS = isDotPickupB ? (pulseSamples >> 1) : 0;
+var bOff = Math.min(totalSamples - 1, startS + bp * pulseSamples + bSubOffS + 17);
 if (bOff >= totalSamples) break;
 var bFreq = vlPad.bassTenths;
 var isChordChangeNext = Boolean(
@@ -32109,13 +33457,36 @@ while (bassRootT > 1180) bassRootT = Math.trunc(bassRootT / 2);
 while (bassRootT < 360) bassRootT *= 2;
 bassVoices = [bassRootT];
 }
-var bHoldP = hemMaskB
-? ((bp + 1 < ev.durPulses && !hemMaskB[bp + 1]) ? 2 : 1)
-: ((bL02Acc > 0 && ((bL02Acc >>> bp) & 1) === 1 && bp + 1 < ev.durPulses && (((bL02Acc | bL02Chg) >>> (bp + 1)) & 1) === 0) ? 2 : 1);
+var bHold12 = 12;
+if (isDotLeadB) {
+bHold12 = 18; // Dotted-8th bass hold (3 sixteenths)!
+} else if (isDotPickupB) {
+bHold12 = 6;  // Coupled 16th bass bounce ("a" of beat)!
+} else if (hemMaskB) {
+bHold12 = ((bp + 1 < ev.durPulses && !hemMaskB[bp + 1]) ? 24 : 12);
+} else if (bL02Acc > 0 && ((bL02Acc >>> bp) & 1) === 1) {
+var bGap = 1;
+while (bGap < 3 && (bp + bGap) < ev.durPulses - 1 && (((bL02Acc | bL02Chg) >>> (bp + bGap)) & 1) === 0) bGap++;
+bHold12 = bGap * 12; // Holds 24 (quarter) or 36 (Dotted-Quarter!) smoothly across open L02 gaps
+}
+var bSpanMs = Math.trunc((bHold12 * plan.pulseMs) / 12);
 var effBassDur = (ev.stopTimeDrop && bp === ev.durPulses - 1)
-? Math.max(36, plan.pulseMs - 8)
-: (bHoldP * plan.pulseMs + (hemMaskB ? 10 : bassTailMs));
-var bSegG = getCachedVoice(bassVoices, effBassDur, bassMode, 0);
+? Math.max(36, bSpanMs - 8)
+: (bSpanMs + (hemMaskB || isDotPickupB ? 8 : bassTailMs));
+var zxBassArtic = (zxActive && zxCfg && zxCfg.bassArticMode > 0 && bassMode === "bass_svt")
+? (zxCfg.bassArticMode === 1 ? (ev.loud ? 2 : 1) : zxCfg.bassArticMode)
+: 0;
+var bSegG;
+if (zxBassArtic > 0) {
+var zbKey = "ZB|" + bassVoices[0] + "|" + effBassDur + "|" + zxBassArtic;
+bSegG = zxSegCache[zbKey];
+if (!bSegG) {
+bSegG = zxOps.renderPickedRockBassNoteInt24(bassVoices[0], effBassDur, zxBassArtic, gBps, 2654435769);
+zxSegCache[zbKey] = bSegG;
+}
+} else {
+bSegG = getCachedVoice(bassVoices, effBassDur, bassMode, 0);
+}
 mixBassSegment(bSegG, bOff, ev.loud ? (bassMode === "bass_svt" ? 50 : 42) : (bassMode === "bass_svt" ? 42 : 36));
 }
 }
@@ -32161,24 +33532,32 @@ if (emitDrum) {
 mixDrumWithChoke("kick", startS, 70);
 mixDrumWithChoke("snare", startS, 74);
 }
-} else if (finArch === "quiet_clean_deconstruct") {
-if (emitFinChord) {
-var clnFinWave = useKeyboardRhythm ? rhythmKeyWave : (hasActiveDistCart && rigMode === "genre_native" ? "dqf_dist" : "s20");
-mixKeysSegment(getCachedVoice(vlFin.voiceTenths.concat([tonicT * 2]), ev.durPulses * plan.pulseMs + 680, clnFinWave, 0, 0, 760, false, verseDistCode), startS, 38);
+} else if (finArch === "quiet_clean_deconstruct" || finArch === "chamber_cello_fade" || finArch === "bass_groove_stripdown") {
+if (emitFinChord && finArch !== "bass_groove_stripdown") {
+if (zxActive && zxCfg && zxCfg.celloMode > 0 && finArch === "chamber_cello_fade") {
+var finCello = zxOps.renderChamberCelloInt24(vlFin.voiceTenths, ev.durPulses * plan.pulseMs + 920, zxCode12, false, gBps, 2654435769);
+mixGuitarDirectSegment(finCello, startS, 36);
 }
-if (emitBass) {
+var clnFinWave = useKeyboardRhythm ? rhythmKeyWave : (hasActiveDistCart && rigMode === "genre_native" ? "dqf_dist" : "s20");
+mixKeysSegment(getCachedVoice(vlFin.voiceTenths.concat([tonicT * 2]), ev.durPulses * plan.pulseMs + 680, clnFinWave, 0, 0, 760, false, verseDistCode), startS, finArch === "chamber_cello_fade" ? 28 : 38);
+}
+if (emitBass && finArch !== "chamber_cello_fade") {
 var bFinCln = vlFin.bassTenths;
 while (bFinCln > 1180) bFinCln = Math.trunc(bFinCln / 2);
 while (bFinCln < 360) bFinCln *= 2;
-mixBassSegment(getCachedVoice([bFinCln], ev.durPulses * plan.pulseMs + 240, "bass_svt", 0), startS + 17, 34);
+mixBassSegment(getCachedVoice([bFinCln], ev.durPulses * plan.pulseMs + 240, "bass_svt", 0), startS + 17, finArch === "bass_groove_stripdown" ? 40 : 34);
 }
-if (emitDrum) {
-mixDrumWithChoke("hat_15_warm", startS, 34);
+if (emitDrum && finArch !== "chamber_cello_fade") {
+mixDrumWithChoke("hat_15_warm", startS, 32);
 }
-} else if (finArch === "pedal_drone_fade") {
+} else if (finArch === "pedal_drone_fade" || finArch === "organ_tube_letring") {
 if (emitFinChord) {
+if (zxActive && zxCfg && zxCfg.hammondMode > 0 && finArch === "organ_tube_letring" && !useKeyboardRhythm) {
+var finB3 = zxOps.renderHammondLeslieInt24(vlFin.voiceTenths, ev.durPulses * plan.pulseMs + 860, zxCode12, false, gBps, 2654435769);
+mixGuitarDirectSegment(finB3, startS, 28);
+}
 var drnFinWave = useKeyboardRhythm ? rhythmKeyWave : (hasActiveDistCart && rigMode === "genre_native" ? "dqf_dist" : "tube");
-mixKeysSegment(getCachedVoice(finVoices, ev.durPulses * plan.pulseMs + 720, drnFinWave, 0, 0, 800, false, verseDistCode), startS, 40);
+mixKeysSegment(getCachedVoice(finArch === "organ_tube_letring" ? vlFin.voiceTenths.concat([tonicT * 2]) : finVoices, ev.durPulses * plan.pulseMs + 720, drnFinWave, 0, 0, 800, false, verseDistCode), startS, 38);
 }
 if (emitBass) {
 var bFinDrn = vlFin.bassTenths;
@@ -32187,7 +33566,7 @@ while (bFinDrn < 360) bFinDrn *= 2;
 mixBassSegment(getCachedVoice([bFinDrn], ev.durPulses * plan.pulseMs + 320, "bass_svt", 0), startS + 17, 36);
 }
 if (emitDrum) {
-mixDrumWithChoke("hat_open_close", startS, 36);
+mixDrumWithChoke("hat_open_close", startS, 34);
 }
 } else {
 if (emitFinChord) {
@@ -32215,10 +33594,16 @@ if (needTwoStemPasses || !emitLead) continue;
 renderLeadTrackEvent(ev, startS, i);
 }
 function renderLeadTrackEvent(ev, startS, evIdx) {
-var hasImmediateNextLead = (evIdx !== undefined && nextLeadPulseAt[evIdx] <= ev.pulse + (ev.durPulses || 1));
+var allowQ12Sub = Boolean(plan.bpm <= 210 && pulseSamples >= 2400);
+var evOff12Here = (allowQ12Sub && ev.off12 !== undefined) ? Math.trunc(ev.off12) : ((allowQ12Sub && ev.subHalf) ? 6 : 0);
+var evDur12Here = (allowQ12Sub && ev.dur12 !== undefined) ? Math.trunc(ev.dur12) : ((ev.durPulses || 1) * 12);
+var evEndQ12 = ev.pulse * 12 + evOff12Here + evDur12Here;
+var hasImmediateNextLead = (evIdx !== undefined && nextLeadQ12At[evIdx] <= evEndQ12);
 if (ev.kind === "riff_note") {
 var leadMask4 = (soloActive || ev.stemMask4 === undefined) ? 15 : (ev.stemMask4 & 15);
 if (!playLead || (leadMask4 & 1) === 0) return;
+var effStartS = evOff12Here > 0 ? Math.min(totalSamples - 1, startS + Math.trunc((pulseSamples * evOff12Here) / 12)) : startS;
+var spanMsQ12 = Math.max(32, Math.trunc((evDur12Here * plan.pulseMs) / 12));
 var chR = ev.chordStage || { rootNum: 1, rootDen: 1 };
 var useParallelPower = Boolean(ev.palm);
 var foldedR = mOps.resolveMelodicRatioWithGravity(ev.ratio, chR, Math.trunc(ev.relPulse || 0), ev.durPulses || 1, useParallelPower);
@@ -32265,15 +33650,15 @@ Boolean(nxtChR.minor) !== Boolean(chR.minor)
 var barPulsesHere = (plan.phrases && ev.phraseIdx !== undefined && plan.phrases[ev.phraseIdx])
 ? plan.phrases[ev.phraseIdx].pulses
 : (plan.barLen || 8);
-var endsAtChordChange = Boolean(barChordChanges && (relPulseHere + (ev.durPulses || 1) >= barPulsesHere));
+var endsAtChordChange = Boolean(barChordChanges && (relPulseHere * 12 + evOff12Here + evDur12Here >= barPulsesHere * 12));
 var useFretMute = Boolean(noteWave === "dqf_dist" && hasImmediateNextLead && !allowSlideHere);
-var noteDurMs = ev.palm
-? (ev.durPulses * plan.pulseMs + (endsAtChordChange ? 0 : Math.min(14, Math.max(5, Math.trunc(plan.pulseMs / 3)))))
+var noteDurMs = Math.max(34, ev.palm
+? (spanMsQ12 + (endsAtChordChange ? 0 : Math.min(14, Math.max(5, Math.trunc(plan.pulseMs / 3)))))
 : (useFretMute
-? Math.max(38, ev.durPulses * plan.pulseMs - 6)
+? Math.max(36, spanMsQ12 - 6)
 : (endsAtChordChange
-? Math.max(42, ev.durPulses * plan.pulseMs - 8)
-: (ev.durPulses * plan.pulseMs + (hasImmediateNextLead ? 8 : Math.min(95, Math.max(18, Math.trunc((plan.pulseMs * 52) / 100)))))));
+? Math.max(40, spanMsQ12 - 8)
+: (spanMsQ12 + (hasImmediateNextLead ? 8 : Math.min(95, Math.max(18, Math.trunc((plan.pulseMs * 52) / 100))))))));
 var panRiff = useKeyboardRhythm ? 1 : (ev.role === "wc_octave" ? 1 : (ev.role === "gate2_octave" ? -1 : 1));
 var baseRiffGain = ev.palm
 ? ((ev.chugRiserStep !== undefined && ev.chugRiserStep >= 0) ? (30 + Math.min(7, ev.chugRiserStep)) : (ev.secKind === "prechorus" || isLoudRiff ? 32 : 30))
@@ -32310,9 +33695,9 @@ var slideWave = (!useCartLead && ev.secKind === "bridge" && useGenreDsp && (genr
 if (ev.obliquePedalBend && !ev.palm) {
 var pedalTopF = Math.min(14080, Math.trunc((riffF * 3) / 2));
 activeVoiceCount = 2;
-mixLeadSegment(getCachedVoice([riffF, pedalTopF], noteDurMs, slideWave, panRiff, graceF, humanPickVel, allowLeadVib, activeLeadDist, isUpstrokePick, false, true), startS, leadGainHere);
+mixLeadSegment(getCachedVoice([riffF, pedalTopF], noteDurMs, slideWave, panRiff, graceF, humanPickVel, allowLeadVib, activeLeadDist, isUpstrokePick, false, true), effStartS, leadGainHere);
 } else {
-mixLeadSegment(getCachedVoice([riffF], noteDurMs, slideWave, panRiff, graceF, humanPickVel, allowLeadVib, activeLeadDist, isUpstrokePick, false), startS, leadGainHere);
+mixLeadSegment(getCachedVoice([riffF], noteDurMs, slideWave, panRiff, graceF, humanPickVel, allowLeadVib, activeLeadDist, isUpstrokePick, false), effStartS, leadGainHere);
 }
 } else {
 var rVoices = [riffF];
@@ -32324,7 +33709,7 @@ rVoices = [Math.trunc(riffF / 2), riffF]; // Classic 90s / Siamese Dream 1:2 oct
 activeVoiceCount = rVoices.length;
 var kxPreChorusPinch = Boolean(kxActive && kxCfg.guitarWallMode === 3 && ev.isSectionEndBar && ev.leadsIntoLoud && !hasImmediateNextLead);
 var usePinchSqueal = Boolean((ev.pinchHarmonic || kxPreChorusPinch) && (isLoudRiff || alwaysDistLead || kxPreChorusPinch) && activeVoiceCount === 1 && noteWave === "dqf_dist");
-mixLeadSegment(getCachedVoice(rVoices, noteDurMs, noteWave, useApcNativeDelay ? -1 : panRiff, 0, humanPickVel, allowLeadVib || usePinchSqueal, activeLeadDist, isUpstrokePick, useFretMute, false, usePinchSqueal), startS, leadGainHere);
+mixLeadSegment(getCachedVoice(rVoices, noteDurMs, noteWave, useApcNativeDelay ? -1 : panRiff, 0, humanPickVel, allowLeadVib || usePinchSqueal, activeLeadDist, isUpstrokePick, useFretMute, false, usePinchSqueal), effStartS, leadGainHere);
 }
 var activeDriveHere = (noteWave === "dqf_dist" && activeLeadDist >= 4096 && activeLeadDist < 8192)
 ? ((activeLeadDist >>> 3) & 7)
@@ -32360,7 +33745,7 @@ harmF = Math.trunc(harmF / 2); // Seat harmony in focused 461 Hz center-mid pock
 }
 var harmPan = (kxActive && kxCfg.guitarWallMode >= 2) ? 0 : 1;
 var harmGainBase = (kxActive && kxCfg.guitarWallMode >= 2) ? 20 : 17;
-mixLeadSegment(getCachedVoice([harmF], noteDurMs, noteWave, harmPan, 0, 860, allowLeadVib, activeLeadDist, isUpstrokePick, useFretMute), startS, scaleLeadGain(harmGainBase, isSoloRiffSec));
+mixLeadSegment(getCachedVoice([harmF], noteDurMs, noteWave, harmPan, 0, 860, allowLeadVib, activeLeadDist, isUpstrokePick, useFretMute), effStartS, scaleLeadGain(harmGainBase, isSoloRiffSec));
 }
 return;
 }
@@ -32660,7 +34045,24 @@ mixDrumWithChoke("hat_o", dSample, 50);
 }
 continue;
 }
-if (actPh.outroStage === "quiet_clean_deconstruct") {
+if (actPh.introStage === "lone_motif_flam_slam" && (dMask4 & 8) !== 0) {
+if (relB === Math.max(0, actPh.pulses - 2)) {
+mixDrumWithChoke(isElecKit ? "hat_o" : "hat_open_close", dSample, 48);
+} else if (relB === actPh.pulses - 1) {
+mixDrumWithChoke("kick", dSample, 58);
+mixDrumWithChoke(isElecKit ? "snare" : "snare_flam", dSample, 70);
+}
+continue;
+}
+if (actPh.introStage === "clean_palm_pluck_pickup" && !actPh.isSectionEndBar) {
+if (relB === 0 || relB === Math.trunc(actPh.pulses / 2)) {
+mixDrumWithChoke("kick", dSample, 48);
+mixDrumWithChoke("hat_15_warm", dSample, 36);
+}
+continue;
+}
+if (actPh.outroStage === "quiet_clean_deconstruct" || actPh.outroStage === "chamber_cello_fade") {
+if (actPh.outroStage === "chamber_cello_fade") continue;
 if (relB === 0) {
 mixDrumWithChoke("kick", dSample, 38);
 if (!hasCrashHere) mixDrumWithChoke(rideVoice, dSample, 36);
@@ -32670,13 +34072,25 @@ mixDrumWithChoke(rideVoice, dSample, 32);
 }
 continue;
 }
-if (actPh.outroStage === "pedal_drone_fade") {
-if (relB === 0) {
+if (actPh.outroStage === "bass_groove_stripdown") {
+if (relB === 0 || relB === Math.max(2, Math.trunc(actPh.pulses / 2) + 1)) {
 mixDrumWithChoke("kick", dSample, 46);
-mixDrumWithChoke("tom_lo", dSample, 44);
-if (!isElecKit && !hasCrashHere) mixDrumWithChoke("hat_open_close", dSample, 38);
-} else if (relB === Math.trunc(actPh.pulses / 2)) {
-mixDrumWithChoke("tom_lo", dSample, 36);
+}
+if (relB === Math.trunc(actPh.pulses / 2)) {
+mixDrumWithChoke("ghost", dSample, 40);
+}
+if ((relB & 1) === 0) {
+mixDrumWithChoke("hat_15_warm", dSample, 36);
+}
+continue;
+}
+if (actPh.outroStage === "pedal_drone_fade" || actPh.outroStage === "organ_tube_letring") {
+if (relB === 0) {
+mixDrumWithChoke("kick", dSample, 44);
+if (actPh.outroStage === "pedal_drone_fade") mixDrumWithChoke("tom_lo", dSample, 42);
+if (!isElecKit && !hasCrashHere) mixDrumWithChoke("hat_open_close", dSample, 36);
+} else if (actPh.outroStage === "pedal_drone_fade" && relB === Math.trunc(actPh.pulses / 2)) {
+mixDrumWithChoke("tom_lo", dSample, 34);
 }
 continue;
 }
@@ -32813,9 +34227,48 @@ continue;
 }
 if (actPh.isFillBar && genreCfg.flairLevel >= 1 && relB >= Math.max(2, actPh.pulses - 4)) {
 var fillStep = relB - Math.max(2, actPh.pulses - 4);
-var fillKind = fillStep === 0 ? "snare" : (fillStep === 1 ? "tom_hi" : (fillStep === 2 ? "tom_mid" : "tom_lo"));
-mixDrumWithChoke(fillKind, dSample, Math.trunc((66 * dScale) / 100));
-if (fillStep === 3) mixDrumWithChoke("kick", dSample, Math.trunc((56 * dScale) / 100));
+var fillVar = ((Math.trunc(actPh.idx || 1) + (plan.drumPocketVariant || 0)) & 3);
+if (fillVar === 0) {
+if (fillStep === 0) {
+mixDrumWithChoke("snare", dSample, Math.trunc((64 * dScale) / 100));
+if (!isHyperBpm && dSample + halfPulseS < totalSamples) {
+mixDrumWithChoke("ghost", dSample + halfPulseS, Math.trunc((46 * dScale) / 100));
+}
+} else if (fillStep === 2) {
+mixDrumWithChoke("tom_mid", dSample, Math.trunc((64 * dScale) / 100));
+if (!isHyperBpm && dSample + halfPulseS < totalSamples) {
+mixDrumWithChoke("tom_lo", dSample + halfPulseS, Math.trunc((60 * dScale) / 100));
+}
+} else if (fillStep === 3) {
+mixDrumWithChoke("kick", dSample, Math.trunc((60 * dScale) / 100));
+mixDrumWithChoke(isElecKit ? "snare" : "snare_flam", dSample, Math.trunc((70 * dScale) / 100));
+}
+} else if (fillVar === 1) {
+if (fillStep === 0) mixDrumWithChoke("tom_hi", dSample, Math.trunc((60 * dScale) / 100));
+else if (fillStep === 1) mixDrumWithChoke("kick", dSample, Math.trunc((56 * dScale) / 100));
+else if (fillStep === 2) mixDrumWithChoke("tom_mid", dSample, Math.trunc((64 * dScale) / 100));
+else {
+mixDrumWithChoke("tom_lo", dSample, Math.trunc((68 * dScale) / 100));
+if (!isElecKit && !hasCrashHere) mixDrumWithChoke("hat_bark", dSample, Math.trunc((44 * dScale) / 100));
+}
+} else if (fillVar === 2) {
+if (fillStep === 0) mixDrumWithChoke("ghost", dSample, Math.trunc((44 * dScale) / 100));
+else if (fillStep === 1) mixDrumWithChoke("snare", dSample, Math.trunc((66 * dScale) / 100));
+else if (fillStep === 2) {
+mixDrumWithChoke("kick", dSample, Math.trunc((58 * dScale) / 100));
+if (!isElecKit && !hasCrashHere) mixDrumWithChoke("hat_open_close", dSample, Math.trunc((42 * dScale) / 100));
+} else {
+mixDrumWithChoke(isElecKit ? "snare" : "snare_flam", dSample, Math.trunc((70 * dScale) / 100));
+}
+} else {
+var fillKind3 = fillStep === 0 ? "tom_hi" : (fillStep === 1 ? "tom_mid" : (fillStep === 2 ? "tom_lo" : "snare"));
+mixDrumWithChoke(fillKind3, dSample, Math.trunc((65 * dScale) / 100));
+if (fillStep === 3) {
+mixDrumWithChoke("kick", dSample, Math.trunc((58 * dScale) / 100));
+} else if (fillStep === 2 && !isHyperBpm && dSample + halfPulseS < totalSamples) {
+mixDrumWithChoke("ghost", dSample + halfPulseS, Math.trunc((48 * dScale) / 100));
+}
+}
 continue;
 }
 if (!isHyperBpm && actPh.l02AccentMask > 0 && relB > 0) {
@@ -33268,6 +34721,9 @@ var lxCodeCache = (typeof o.lxCode12 === "number" && o.lxCode12 >= 32768 && o.lx
 var yxCodeCache = (typeof o.yxCode12 === "number" && o.yxCode12 >= 53248 && o.yxCode12 < 57344)
 ? Math.trunc(o.yxCode12)
 : ((typeof plan.yxCode12 === "number" && plan.yxCode12 >= 53248 && plan.yxCode12 < 57344) ? Math.trunc(plan.yxCode12) : 0);
+var zxCodeCache = (typeof o.zxCode12 === "number" && o.zxCode12 >= 57344 && o.zxCode12 < 61440)
+? Math.trunc(o.zxCode12)
+: ((typeof plan.zxCode12 === "number" && plan.zxCode12 >= 57344 && plan.zxCode12 < 61440) ? Math.trunc(plan.zxCode12) : 0);
 var effGravityCode16 = (typeof o.gravityCode16 === "number" && o.gravityCode16 >= 0 && o.gravityCode16 <= 65535)
 ? Math.trunc(o.gravityCode16)
 : Math.trunc(plan.gravityCode16 || 0);
@@ -33290,7 +34746,7 @@ playLead ? 1 : 0, playChords ? 1 : 0, playBass ? 1 : 0, playDrum ? 1 : 0, soloAc
 hashPlanEventsU32(plan)
 ].join("|");
 var chordsKey = playChords
-? [keysMixPct, rigMode, rigLocked ? 1 : 0, pianoComp, wMode, distCode, pickupModeOpt, powerWallMode, usePedalDrone ? 1 : 0, o.verseArpMode === undefined ? "p" : Math.trunc(o.verseArpMode), pocketMask8Opt, alwaysDistLead ? 1 : 0, fxCfg.chorusMode, fxCfg.delaySubdiv, fxCfg.delayMix, fxCfg.routing, phaserMode, kxCodeCache, lxCodeCache, yxCodeCache].join("|")
+? [keysMixPct, rigMode, rigLocked ? 1 : 0, pianoComp, wMode, distCode, pickupModeOpt, powerWallMode, usePedalDrone ? 1 : 0, o.verseArpMode === undefined ? "p" : Math.trunc(o.verseArpMode), pocketMask8Opt, alwaysDistLead ? 1 : 0, fxCfg.chorusMode, fxCfg.delaySubdiv, fxCfg.delayMix, fxCfg.routing, phaserMode, kxCodeCache, lxCodeCache, yxCodeCache, zxCodeCache].join("|")
 : "OFF";
 var leadKey = playLead
 ? [leadMixPct, soloLiftOn ? 1 : 0, rigMode, rigLocked ? 1 : 0, wMode, distCode, pickupModeOpt, leadArtic, alwaysDistLead ? 1 : 0, fxCfg.chorusMode, fxCfg.delaySubdiv, fxCfg.delayMix, fxCfg.limiterMode, fxCfg.routing, phaserMode, kxCodeCache].join("|")
@@ -33299,7 +34755,7 @@ var drumsKey = playDrum
 ? [drumMixPct, cymbalCode, activeSnareStyle, cymbalTrimPct, customGridSig, kxCodeCache].join("|")
 : "OFF";
 var bassKey = playBass
-? [bassMixPct, wMode, pocketMask8Opt, o.kickDuck !== false ? 1 : 0].join("|")
+? [bassMixPct, wMode, pocketMask8Opt, o.kickDuck !== false ? 1 : 0, zxCodeCache].join("|")
 : "OFF";
 function cloneOptsWith(extra) {
 var c = Object.create(null);
@@ -34015,8 +35471,10 @@ var prevPadV = null;
 for (var i = 0; i < plan.events.length; i++) {
 var ev = plan.events[i];
 var evMask4 = (soloActiveM || ev.stemMask4 === undefined) ? 15 : (ev.stemMask4 & 15);
-var stT = ev.pulse * pulseTicks;
-var durT = Math.max(24, ev.durPulses * pulseTicks - 6); // 6-tick release guard frees 15-ch pitch-bend lanes cleanly
+var evOff12M = Math.trunc(ev.off12 || 0);
+var evDur12M = ev.dur12 !== undefined ? Math.trunc(ev.dur12) : (ev.durPulses * 12);
+var stT = ev.pulse * pulseTicks + evOff12M * 10;
+var durT = Math.max(18, evDur12M * 10 - 6); // 10 ticks/Q12 unit @ 240 PPQ (180+60 Dotted-8th+16th, 360+120 Dotted-Qtr+8th!)
 if (ev.kind === "chord_pad" && ev.chordStage) {
 var vl = pOps.buildVoiceLedChordTenths(ev.chordStage, tonicHz, prevPadV);
 prevPadV = vl.voiceTenths;
@@ -34042,8 +35500,9 @@ generatorSeedU32: plan.generatorSeedU32 || 0
 if (midiArpEvs.length > 0) {
 for (var ma = 0; ma < midiArpEvs.length; ma++) {
 var mae = midiArpEvs[ma];
-var mStartT = stT + mae.relPulse * pulseTicks;
-var mDurT = Math.max(24, mae.holdPulses * pulseTicks - 6);
+var mStartT = stT + mae.relPulse * pulseTicks + Math.trunc(mae.off12 || 0) * 10;
+var mHold12 = mae.hold12 !== undefined ? Math.trunc(mae.hold12) : (mae.holdPulses * 12);
+var mDurT = Math.max(18, mHold12 * 10 - 6);
 var mVel = Math.max(48, Math.min(96, Math.trunc((mae.velQ10 * 92) / 1024)));
 notes.push({ startTick: mStartT, durTicks: mDurT, freqTenths: mae.freqTenths, vel: mVel });
 }
@@ -34054,7 +35513,23 @@ notes.push({ startTick: stT, durTicks: durT, freqTenths: vl.voiceTenths[v], vel:
 }
 }
 if (playBassM && ((evMask4 & 4) !== 0)) {
+var bDotM = plan.useCyclicRiff ? Math.trunc(ev.dottedBounceMask || 0) : 0;
+if (bDotM > 0 && ev.durPulses >= 4) {
+for (var mbp = 0; mbp < ev.durPulses; mbp++) {
+var isDotLeadM = Boolean(((bDotM >>> mbp) & 1) === 1 && mbp + 1 < ev.durPulses);
+var isDotPickM = Boolean(mbp > 0 && ((bDotM >>> (mbp - 1)) & 1) === 1);
+var bTickOffM = isDotPickM ? 60 : 0;
+var bHold12M = isDotLeadM ? 18 : (isDotPickM ? 6 : 12);
+notes.push({
+startTick: stT + mbp * pulseTicks + bTickOffM,
+durTicks: Math.max(18, bHold12M * 10 - 6),
+freqTenths: vl.bassTenths,
+vel: isDotPickM ? 84 : 92
+});
+}
+} else {
 notes.push({ startTick: stT, durTicks: durT, freqTenths: vl.bassTenths, vel: 90 });
+}
 }
 } else if (ev.kind === "riff_note" && playLeadM && ((evMask4 & 1) !== 0)) {
 var chR = ev.chordStage || { rootNum: 1, rootDen: 1 };
@@ -34141,6 +35616,27 @@ notes.push({ startTick: dTick + 60, durTicks: 55, isDrum: true, drumNote: mTom, 
 continue;
 }
 var isSecEntryM = Boolean(actPhM && dp === actPhM.startPulse && (actPhM.idx === 1 || !plan.phrases[actPhM.idx - 2] || plan.phrases[actPhM.idx - 2].secKind !== actPhM.secKind));
+if (actPhM && !actPhM.isFillBar && !actPhM.stopTimeDrop) {
+if (Array.isArray(actPhM.doubleKickHits)) {
+for (var mdk = 0; mdk < actPhM.doubleKickHits.length; mdk++) {
+var dkM = actPhM.doubleKickHits[mdk];
+if (dkM.relPulse !== relM) continue;
+var dkSubT = Math.trunc((pulseTicks * Math.max(0, Math.trunc(dkM.subNumer || 0))) / Math.max(1, Math.trunc(dkM.subDenom || 1)));
+if (dkSubT > 0) {
+notes.push({ startTick: dTick + dkSubT, durTicks: 32, isDrum: true, drumNote: 36, vel: Math.min(110, Math.max(54, Math.trunc((dkM.velPct * 110) / 70))) });
+}
+}
+}
+if (Array.isArray(actPhM.tribalTomHits)) {
+for (var mtt = 0; mtt < actPhM.tribalTomHits.length; mtt++) {
+var ttM = actPhM.tribalTomHits[mtt];
+if (ttM.relPulse !== relM) continue;
+var ttSubT = Math.trunc((pulseTicks * Math.max(0, Math.trunc(ttM.subNumer || 0))) / Math.max(1, Math.trunc(ttM.subDenom || 1)));
+var gmNote = ttM.kind === "kick" ? 36 : (ttM.kind === "ghost" ? 38 : (ttM.kind === "tom_hi" ? 48 : (ttM.kind === "tom_mid" ? 45 : 41)));
+notes.push({ startTick: dTick + ttSubT, durTicks: 30, isDrum: true, drumNote: gmNote, vel: ttM.kind === "ghost" ? 46 : 86 });
+}
+}
+}
 var hasCrashM = Boolean(isSecEntryM && (isLoudM || (actPhM && actPhM.secKind === "prechorus")));
 var isKickM = false, isSnareM = false;
 if (!plan.useCyclicRiff) {
