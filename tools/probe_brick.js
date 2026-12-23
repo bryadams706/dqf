@@ -64,6 +64,7 @@ const BRICK_TO_FILE = {
   "dqf.guitar_arranger": "music_arrangement.js",
   "dqf.gravity_baseline": "music_generators.js",
   "dqf.part_generators": "music_generators.js",
+  "dqf.channel_interest": "music_interest.js",
   "dqf.interest_scanner": "music_interest.js",
   "dqf.orbital_band_field": "music_band_field.js",
   "dqf.macro_song_form": "music_band_field.js",

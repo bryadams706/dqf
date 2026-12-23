@@ -102,6 +102,7 @@ function computeGoldenManifest(D) {
   const lxOps = D.bricks["dqf.vocal_harmonics"].ops;
   const yxOps = D.bricks["dqf.acoustic_unplugged"].ops;
   const zxOps = D.bricks["dqf.chamber_rock_palette"].ops;
+  const ixOps = D.bricks["dqf.channel_interest"].ops;
   const vxOps = D.bricks["dqf.variation_gravity"].ops;
   const ktOps = D.bricks["dqf.kinematic_twin"].ops;
   const pgOps = D.bricks["dqf.page_cartridge"].ops;
@@ -153,6 +154,7 @@ function computeGoldenManifest(D) {
     LX1_climax_cushion: lxOps.packPatchHex({ vocalRole: 1, vowelTimbre: 0, ensembleWidth: 2, breathAndScoop: 1, syllabicPulse: 0, bandBlend: 1 }),
     YX1_intro_unplugged: yxOps.packPatchHex({ unpluggedRole: 1, acousticBody: 0, jangleAndCourse: 1, noirKeysBlend: 1, heavyContrastMode: 1, micWoodAir: 1 }),
     ZX1_chamber_palette: zxOps.packPatchHex({ celloMode: 1, hammondMode: 1, bassArticMode: 1, pluckTextureMode: 1, sectionStaging: 1, stereoRoomDepth: 1 }),
+    IX1_channel_interest: ixOps.packPatchHex({ rhythmLevel: 2, chordToneLevel: 2, melodyHookLevel: 2, arrangementLevel: 2, fillLevel: 2, learnCoupling: 2 }),
     VX1_natural_riddle: vxOps.packPatchHex({ freedomLevel: 2, gravityPull: 2, cadenceMode: 1, rubGuard: 2, delayEcho: 1, limiterLook: 1 }),
     KT1_classic_twin: ktOps.packPatchHex({ circuit: 6, vessel: 0, castFlag: 1, terminal: 2, genreIdx: 0 }),
     PG1_studio_cockpit: pgOps.packPatchHex({ archetype: 0, cockpitCapIdx: 1, shaperColsIdx: 1, drawerPolicy: 0, feedbackPlacement: 0, mobileStackFirst: 1 }),
