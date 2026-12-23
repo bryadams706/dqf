@@ -234,9 +234,10 @@ async function verifySinglePage(cdp, htmlPath) {
         "const h = Math.round(hdr.getBoundingClientRect().height);" +
         "const pins = (window.DQF && window.DQF.ui && typeof window.DQF.ui.pinMap === 'function') ? window.DQF.ui.pinMap().length : 0;" +
         "const mAud = (window.DQF && window.DQF.ui && typeof window.DQF.ui.auditMount === 'function') ? window.DQF.ui.auditMount(document) : { ok: true, faults: [] };" +
+        "const pgAud = (window.DQF && window.DQF.pageCartridge && window.DQF.pageCartridge.ops && typeof window.DQF.pageCartridge.ops.auditPageZones === 'function') ? window.DQF.pageCartridge.ops.auditPageZones(document) : { ok: true, zoneCount: 0, issues: [] };" +
         "const tabBtns = Array.from(document.querySelectorAll('nav.cmd-tabs button.tab-btn'));" +
         "const clippedTabs = tabBtns.filter((b) => { const r = b.getBoundingClientRect(); return r.width < 48 || r.height < 22 || r.left < 0 || r.right > 392; }).length;" +
-        "return { present: true, heightPx: h, pinCount: pins, tabCount: tabBtns.length, clippedTabs: clippedTabs, view: document.body.getAttribute('data-dqf-view') || '', mountOk: mAud.ok, mountFaults: mAud.faults };" +
+        "return { present: true, heightPx: h, pinCount: pins, tabCount: tabBtns.length, clippedTabs: clippedTabs, view: document.body.getAttribute('data-dqf-view') || '', mountOk: mAud.ok, mountFaults: mAud.faults, pgOk: pgAud.ok, pgZones: pgAud.zoneCount, pgIssues: pgAud.issues };" +
       "})()"
     );
     if (cmdGeom && cmdGeom.present) {
@@ -248,6 +249,9 @@ async function verifySinglePage(cdp, htmlPath) {
       }
       if (!cmdGeom.mountOk) {
         throw new Error("DQF.ui.auditMount failed: " + (cmdGeom.mountFaults || []).join(", "));
+      }
+      if (!cmdGeom.pgOk) {
+        throw new Error("dqf.page_cartridge.auditPageZones failed: " + (cmdGeom.pgIssues || []).join(", "));
       }
       notes.push("cmd-bar=" + cmdGeom.heightPx + "px/" + cmdGeom.view + "/" + cmdGeom.tabCount + "tabs/" + cmdGeom.pinCount + "pins");
     }

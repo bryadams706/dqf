@@ -92,6 +92,8 @@ Any signed integer pair `(a, b)` contracts deterministically to ground datum **`
   * **`0xD8-K`:** Domain-scrubbed 10-Noun / 5-Verb kinematic text rewrite.
   * **`0xD8-B`:** Blind Riddle / Bare `(-7, 5)%` physical collision prose (100% proper-noun/date/number exclusion fence).
   * **`ZLQ-12`:** Zero-letter `[ ... ]` symbolic state packets (`0` `[A-Za-z]` letters inside brackets, `<= 3` `:` hops/line).
+* **Disjoint Self-Healing `XX1` Cartridge Address Map (`32/32` MSB-First 1-Bit `Chiral16` Repair, `CLASS-17` `.code` Echo):**
+  * `SX1` (`2048..3071`, 11b SFX) • `DX1` (`4096..8191`, 13b Preamp/Cab) • `FX1` (`8192..10239`, 12b FX/Limiter; `10240..12287` free) • `CY1` (`12288..16383`, 12b Bronze Cymbal) • `PX1` (`16384..20479`, 12b Producer) • `AX1` (`20480..24575`, 12b Arranger) • `BX1` (`24576..28671`, 12b Gravity Baseline) • `PG1` (`28672..32767`, 12b Use-Case 3-Zone UI Layout) • `LX1` (`32768..36863`, reserved) • `WX1` (`36864..40959`, 12b Writers' Room) • `VX1` (`40960..45055`, 12b Prose Variation Gravity) • `KT1` (`45056..49151`, 12b 3-Clue Riddle & Twin Stepper) • **Next Free 12-Bit Window:** `49152..53247` (plus dedicated 16b `0..65535` `GX1` / `CX1` / `MX1`).
 
 ---
 

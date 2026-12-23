@@ -196,7 +196,31 @@ function loadLiveCatalog() {
     }
     break;
   }
-  return ctx.DQF.catalog();
+  return {
+    cat: ctx.DQF.catalog(),
+    pgOps: (ctx.DQF.pageCartridge && ctx.DQF.pageCartridge.ops) ? ctx.DQF.pageCartridge.ops : null
+  };
+}
+
+function summarizeAppPg1Readiness(appId, pgOps) {
+  if (!pgOps || typeof pgOps.auditHtmlFormat !== "function") return null;
+  const map = {
+    "app.music_lab": "music_lab",
+    "app.rosetta_solver": "rosetta_solver",
+    "app.ui_playground": "ui_playground"
+  };
+  const slug = map[appId];
+  if (!slug) return null;
+  const candidates = [
+    path.join(REPO_ROOT, "research_private", "apps", slug, "view.html"),
+    path.join(RESEARCH_ROOT, "apps", slug, "view.html")
+  ];
+  for (let i = 0; i < candidates.length; i++) {
+    if (fs.existsSync(candidates[i])) {
+      return pgOps.auditHtmlFormat(fs.readFileSync(candidates[i], "utf8"), { maxUndrawered: 14 });
+    }
+  }
+  return null;
 }
 
 const args = process.argv.slice(2);
@@ -234,7 +258,9 @@ const onDefaultBranch = (privBranch === "main" || privBranch === "master" || res
 const lessons = extractLessonClasses();
 const handoffHead = extractHandoffHead();
 const rosetta = parseRosettaSpec();
-const cat = loadLiveCatalog();
+const live = loadLiveCatalog();
+const cat = live.cat;
+const pgOps = live.pgOps;
 
 const allItems = cat.bricks.concat(cat.apps);
 const matched = tokens.length === 0
@@ -342,6 +368,19 @@ for (let m = 0; m < matched.length; m++) {
   if (it.doc && Array.isArray(it.doc.guards) && it.doc.guards.length) {
     for (let g = 0; g < it.doc.guards.length; g++) {
       console.log("     [GUARD]: " + it.doc.guards[g]);
+    }
+  }
+  if (it.type === "app") {
+    const pgRep = summarizeAppPg1Readiness(it.id, pgOps);
+    if (pgRep) {
+      const conv = [];
+      for (let pi = 0; pi < pgRep.panels.length; pi++) {
+        if (pgRep.panels[pi].needsConversion) {
+          conv.push(pgRep.panels[pi].panelId + "(" + pgRep.panels[pi].status + ")");
+        }
+      }
+      console.log("     [PG1 UI]: readiness=" + pgRep.readinessBps + " bps (" + (pgRep.convertedCount + pgRep.compactOkCount) + "/" + pgRep.panelCount + " tabs ready)" +
+        (conv.length ? " | convert=[" + conv.join(", ") + "]" : " | ALL TABS PG1 READY"));
     }
   }
 }
