@@ -473,8 +473,10 @@
           var w = opts.melodyFirst
             ? [5858, 1716, 1421, 1005] // Top-line melody leads at 58.58% in Melody-First mode!
             : [2426, 3431, 1717, 2426]; // Balanced 4-member band jam in Coalition mode
+          var hookAdj = Math.max(0, melodyHookBps + Math.trunc(opts.hookBonusBps || 0));
+          var pockAdj = Math.max(0, pocketLockBps + Math.trunc(opts.pocketBonusBps || 0));
           var totalBps = Math.trunc(
-            (melodyHookBps * w[0] + pocketLockBps * w[1] + harmonicColorBps * w[2] + sectionEnvelopeBps * w[3]) / 10000
+            (hookAdj * w[0] + pockAdj * w[1] + harmonicColorBps * w[2] + sectionEnvelopeBps * w[3]) / 10000
           );
 
           return {
@@ -629,7 +631,12 @@
           var genreCfg = code29 > 0 ? genreOps.decodeCartridge29(code29) : { scaleMask18: 36001, voicingMode: 1 };
           var barLen = Math.max(4, Math.trunc(o.barLen || 8));
           var grav16 = Math.trunc(o.gravityCode16 || 0);
-          var seedU32 = (o.seedU32 === undefined ? 2654435769 : (Math.trunc(o.seedU32) >>> 0));
+          var rawSeedU32 = (o.seedU32 === undefined ? 2654435769 : (Math.trunc(o.seedU32) >>> 0));
+          var mutSaltU32 = (o.mutationSaltU32 === undefined ? 0 : (Math.trunc(o.mutationSaltU32) >>> 0));
+          var seedU32 = ((rawSeedU32 ^ mutSaltU32) >>> 0) || 2654435769;
+          var hookBonusBps = Math.trunc(o.hookBonusBps || 0);
+          var pocketBonusBps = Math.trunc(o.pocketBonusBps || 0);
+          var contrastBonusExtra = Math.trunc(o.contrastBonusBps || 0);
           var isMelodyFirst = (cfg.writingMode === 3);
           var isChorusFirst = (cfg.writingMode === 2 || cfg.writingMode === 3);
           var activeHookArch = selectHookArchetype(cfg.melodyContourBias, barLen, seedU32);
@@ -646,6 +653,8 @@
               gravityCode16: grav16,
               melodyContourBias: cfg.melodyContourBias,
               hookArchetype: activeHookArch,
+              hookBonusBps: hookBonusBps,
+              pocketBonusBps: pocketBonusBps,
               secRole: "chorus",
               melodyFirst: isMelodyFirst
             });
@@ -722,7 +731,7 @@
               melodyFirst: false
             });
             var hd = popcount8((evV.gateMask8 ^ chorusGate8) & 255);
-            var contrastBonus = hd >= cfg.minContrastBits ? (hd * 260) : (-900 * (cfg.minContrastBits - hd));
+            var contrastBonus = (hd >= cfg.minContrastBits ? (hd * 260) : (-900 * (cfg.minContrastBits - hd))) + (hd >= 2 ? contrastBonusExtra : 0);
             var dnaBonus = (isChorusFirst && (vc[0] + "," + vc[1]) === dnaSeedKey) ? 620 : 0;
             var vTotal = evV.totalBps + contrastBonus + dnaBonus;
             if (vTotal > bestVerseScore) {

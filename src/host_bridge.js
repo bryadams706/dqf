@@ -451,11 +451,66 @@
           try { URL.revokeObjectURL(url); return true; } catch (_) { return false; }
         }
 
+        function openMailto(specIn) {
+          var sp = specIn || {};
+          var toAddr = String(sp.to || "").replace(/[\r\n<>]/g, "").trim();
+          var subj = String(sp.subject || "[DQF-IX1-FEEDBACK] Studio Ratings").replace(/[\r\n]+/g, " ").trim();
+          var rawBody = String(sp.body === undefined ? "" : sp.body);
+          // Keep mailto: URI safely within cross-platform desktop/mobile mail-client URL limits
+          var maxChars = Math.max(240, Math.trunc(sp.maxBodyChars || 1750));
+          var clipped = rawBody.length > maxChars
+            ? (rawBody.slice(0, maxChars) + "\n...[full packet copied to clipboard]")
+            : rawBody;
+          var uri = "mailto:" + encodeURIComponent(toAddr) +
+            "?subject=" + encodeURIComponent(subj) +
+            "&body=" + encodeURIComponent(clipped);
+          var dry = Boolean(sp.dryRun);
+          if (!dry && typeof window !== "undefined" && window.location) {
+            try {
+              window.location.href = uri;
+            } catch (_) {}
+          }
+          return {
+            ok: true,
+            uriLength: uri.length,
+            truncated: rawBody.length > maxChars,
+            tag16: computeHostChiral16(subj + "\n" + rawBody)
+          };
+        }
+
+        function shareOrDownloadText(specIn) {
+          var sp = specIn || {};
+          var fname = String(sp.filename || "dqf_feedback.txt");
+          var title = String(sp.title || fname);
+          var text = String(sp.text === undefined ? "" : sp.text);
+          var mime = String(sp.mime || "text/plain;charset=utf-8");
+          var dry = Boolean(sp.dryRun);
+          var tag = computeHostChiral16(fname + "\n" + text);
+          if (dry) {
+            return { ok: true, mode: "dry_run", filename: fname, byteLen: utf8Bytes(text).length, tag16: tag };
+          }
+          if (typeof navigator !== "undefined" && navigator && typeof navigator.share === "function") {
+            try {
+              var pr = navigator.share({ title: title, text: text });
+              if (pr && typeof pr.catch === "function") {
+                pr.catch(function () {
+                  triggerDownload(fname, mime, text);
+                });
+              }
+              return { ok: true, mode: "web_share", filename: fname, byteLen: utf8Bytes(text).length, tag16: tag };
+            } catch (_) {}
+          }
+          var dlOk = triggerDownload(fname, mime, text);
+          return { ok: dlOk, mode: "download", filename: fname, byteLen: utf8Bytes(text).length, tag16: tag };
+        }
+
         return {
           encode: encodeFile,
           decode: decodeFile,
           ops: {
             download: triggerDownload,
+            openMailto: openMailto,
+            shareOrDownloadText: shareOrDownloadText,
             readInputFile: readInputFile,
             readInputBytes: readInputBytes,
             createWorkerUrl: createWorkerUrl,
@@ -464,7 +519,9 @@
           verify: function () {
             var env = encodeFile({ filename: "test.csv", mime: "text/csv", content: "A,B\n17,12" });
             var dec = decodeFile(env);
-            return dec.filename === "test.csv" && dec.content === "A,B\n17,12";
+            var mRes = openMailto({ to: "bryadams706@gmail.com", subject: "[DQF-IX1-FEEDBACK] Test", body: "IX1FAAA0000", dryRun: true });
+            var sRes = shareOrDownloadText({ filename: "ix1.txt", title: "IX1", text: "IX1FAAA0000", dryRun: true });
+            return Boolean(dec.filename === "test.csv" && dec.content === "A,B\n17,12" && mRes.ok && mRes.uriLength > 24 && sRes.ok);
           }
         };
       }

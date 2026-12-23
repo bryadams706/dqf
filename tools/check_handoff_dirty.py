@@ -246,6 +246,15 @@ def main(argv: List[str] | None = None) -> int:
     todo_changed = bool(prev.get("docSha256") and prev.get("docSha256") != doc_sha)
     is_dirty = bool(args.force_dirty or prev.get("sha256") != digest)
     backup_info = inspect_local_backup_freshness()
+    ix1_email_info: Dict[str, Any] = {"available": False, "newPackets": 0, "newVotes": 0}
+    if not args.commit:
+        try:
+            import harvest_ix1_feedback as h_ix1
+            ix1_email_info = h_ix1.harvest_from_gmail(max_msgs=8, upload_ingest=True, ingest_folder_id=args.ingest_folder_id)
+            if int(ix1_email_info.get("newPackets") or 0) > 0:
+                is_dirty = True
+        except Exception:
+            pass
 
     if args.commit:
         save_state(
@@ -274,6 +283,7 @@ def main(argv: List[str] | None = None) -> int:
                 "archiveCandidateCount": len(archive_candidates),
                 "archiveCandidates": [{"id": r["id"], "name": r["name"]} for r in archive_candidates[:12]],
                 "localBackup": backup_info,
+                "ix1EmailFeedback": ix1_email_info,
                 "sha256": digest,
             },
             indent=2,

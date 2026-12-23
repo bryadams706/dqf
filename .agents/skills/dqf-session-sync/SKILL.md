@@ -24,8 +24,8 @@ Use `python` on Windows Desktop PC (`C:\dev\...`) and `python3` on `/opt/antigra
 1. Read top of [HANDOFF.md](../../HANDOFF.md) (`Open Pull Requests` + latest `Session Log`) and [ACTION_NEEDED.md](../../docs/ACTION_NEEDED.md).
 2. Check all 6 sibling checkouts (`dqf-private`, `dqf-public`/`dqf`, `dqf-research`, `dqf-labs`, `dqf-chess`, `nourish-and-move`):
    `python tools/sync_repos.py --status --fetch` (and `git pull --ff-only` on clean `main` repos with `behind > 0`).
-3. Check `antigravity-todo.md`, `Ingest/` diff, archive candidates & local backup freshness:
-   `python tools/check_handoff_dirty.py` (inspect `addedItems` / `modifiedItems` via `gdocs readonly read <ID> --comments=false` rather than re-reading unchanged docs, and note `localBackup.staleOver24h` / `sundayUsbReminder`).
+3. Check `antigravity-todo.md`, `Ingest/` diff, emailed `[DQF-IX1-FEEDBACK]` listener ratings (auto-harvested from Gmail into `Ingest/` via `tools/harvest_ix1_feedback.py`), archive candidates & local backup freshness:
+   `python tools/check_handoff_dirty.py` (inspect `addedItems` / `modifiedItems` via `gdocs readonly read <ID> --comments=false` and any `ix1EmailFeedback.newVotes > 0` batches in `.cache/ix1_feedback_inbox.jsonl` rather than re-reading unchanged docs, and note `localBackup.staleOver24h` / `sundayUsbReminder`).
 4. Preflight target cartridges/apps (`< 185 ms`, includes live `[PG1 UI]` conversion readiness on `app.*`):
    `node tools/preflight_context.js <brickOrAppId>` (and `node tools/diagnose_fault.js --ui-format <app>` when reviewing tab layouts).
 

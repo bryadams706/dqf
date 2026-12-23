@@ -7852,7 +7852,7 @@
 
     var orbitalSongBrick = DQF.defineBrick({
       id: "dqf.orbital_song",
-      requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.fx_rack", "dqf.cymbal_cartridge", "dqf.guitar_arranger", "dqf.gravity_baseline", "dqf.part_generators", "dqf.interest_scanner", "dqf.orbital_band_field", "dqf.macro_song_form", "dqf.music_lattice", "dqf.gravity_cartridge", "dqf.chord_progression", "dqf.genre_cartridge", "dqf.song_producer"],
+      requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.fx_rack", "dqf.cymbal_cartridge", "dqf.guitar_arranger", "dqf.gravity_baseline", "dqf.part_generators", "dqf.channel_interest", "dqf.interest_scanner", "dqf.orbital_band_field", "dqf.macro_song_form", "dqf.music_lattice", "dqf.gravity_cartridge", "dqf.chord_progression", "dqf.genre_cartridge", "dqf.song_producer"],
       optional: ["dqf.writers_room", "dqf.full_band_kit", "dqf.vocal_harmonics", "dqf.acoustic_unplugged", "dqf.chamber_rock_palette"],
       legacyAlias: "orbitalSong",
       doc: {
@@ -7876,6 +7876,7 @@
         var arrOps = ports["dqf.guitar_arranger"].ops;
         var bxOps = ports["dqf.gravity_baseline"].ops;
         var genOps = ports["dqf.part_generators"].ops;
+        var ixOps = ports["dqf.channel_interest"].ops;
         var interestOps = ports["dqf.interest_scanner"].ops;
         var bandOps = ports["dqf.orbital_band_field"].ops;
         var macroOps = ports["dqf.macro_song_form"].ops;
@@ -8170,6 +8171,11 @@
           var curPulse = 0;
           var mvtBoundaries = [];
           var hrModesUsed = [];
+          var hasExplicitIx12 = (typeof spec.ixCode12 === "number" && spec.ixCode12 >= ixOps.IX1_BASE && spec.ixCode12 < ixOps.IX1_BASE + ixOps.IX1_SPAN);
+          var ixProfile = ixOps.resolveEffectiveInterestProfile(
+            hasExplicitIx12 ? Math.trunc(spec.ixCode12) : ixOps.encodeIx12(ixOps.IX_PRESETS_6[0].spec),
+            spec.tasteState || null
+          );
           var writersRoomCode12 = (typeof spec.writersRoomCode12 === "number" && spec.writersRoomCode12 >= 36864 && spec.writersRoomCode12 < 40960)
             ? Math.trunc(spec.writersRoomCode12)
             : 0;
@@ -8178,6 +8184,10 @@
           if (wrOps && typeof wrOps.runWritersRoomTournament === "function") {
             writersPlan = wrOps.runWritersRoomTournament({
               seedU32: spec.writersSeedU32 !== undefined ? spec.writersSeedU32 : (genSeedU32 || 2654435769),
+              mutationSaltU32: ixProfile.mutationSaltU32 || 0,
+              hookBonusBps: ixProfile.writersHookBonusBps || 0,
+              pocketBonusBps: ixProfile.writersPocketBonusBps || 0,
+              contrastBonusBps: ixProfile.writersContrastBonusBps || 0,
               writersRoomCode12: writersRoomCode12,
               genreCode29: genreCode29,
               gravityCode16: gravityCode16,
@@ -8201,6 +8211,8 @@
           if (useCyclicRiff) {
             var cycSecs = buildFormSectionsInBars(activeFormId, totalBars, barLen, genSeedU32);
             var lyricCursor = 0;
+            var seenVerse1Section = false;
+            var chorusHookMotifBars = [null, null];
             var BLUES_GRID_12 = [0, 1, 0, 0, 1, 1, 0, 0, 2, 1, 0, 2];
             var BLUES_GRID_8  = [0, 1, 0, 0, 1, 2, 0, 2];
             var BLUES_GRID_4  = [0, 1, 2, 0];
@@ -8269,18 +8281,21 @@
               var localBarIdx = 0;
 
               while (curPulse < secEndTarget) {
+                var effAllowSplitTurn = ixProfile.chordToneLevel === 0
+                  ? false
+                  : (ixProfile.chordToneLevel >= 3 ? true : harmPlan.allowSplitTurnaround);
                 var barChordPlan = macroOps.pickSectionBarChordPair(
                   secChords,
                   localBarIdx,
                   secBars,
                   harmPlan.harmonicRhythmMode,
-                  harmPlan.allowSplitTurnaround,
+                  effAllowSplitTurn,
                   barLen
                 );
                 var chObj = barChordPlan.primary;
                 var splitChObj = barChordPlan.split;
                 var nxtChObj = barChordPlan.next;
-                var enrichSeed = (genSeedU32 > 0 || durSec >= 45)
+                var enrichSeed = (ixProfile.chordToneLevel > 0 && (genSeedU32 > 0 || durSec >= 45))
                   ? ((genSeedU32 || ((Math.abs(baseProgSec[0]) * 2654435761 + Math.abs(baseProgSec[1]) * 40503 + sc * 7919) >>> 0)) >>> 0)
                   : 0;
                 if (enrichSeed > 0) {
@@ -8327,20 +8342,24 @@
                 var isLastBarOfSec = (localBarIdx === secBars - 1);
                 var isLastBarBeforeLoud = Boolean(isLastBarOfSec && nextSecMeta && nextSecMeta.loud);
                 var isLastBarBeforeChorus = Boolean(leadsIntoLoudChorus && isLastBarOfSec && availP >= 3);
+                if (ixProfile.fillLevel === 0 && !isLastBarOfSec) {
+                  riffBar.isFillBar = false;
+                }
                 var barTransMode = fillAutoArc
-                  ? arrOps.resolveSectionFillMode8(-1, sc, cycSecs.length, isLastBarBeforeLoud, gxTransMode)
+                  ? arrOps.resolveSectionFillMode8(-1, sc, cycSecs.length, isLastBarBeforeLoud || ixProfile.fillLevel >= 3, gxTransMode)
                   : planTransMode;
-                var stopTimeDrop = (isLastBarBeforeChorus && (barTransMode === 0 || barTransMode === 5))
+                var stopTimeDrop = (ixProfile.arrangementLevel >= 1 && isLastBarBeforeChorus && (barTransMode === 0 || barTransMode === 5 || ixProfile.arrangementLevel >= 3))
                   ? (barTransMode === 5 ? 1 : (availP >= 4 ? 2 : 1))
                   : 0;
                 var isQuietIntroSec = (sec.kind === "intro" && !sec.loud);
+                var effChugBuild = ixProfile.fillLevel === 0 ? 0 : Math.min(3, Math.max(0, arrCfg.chugBuildLevel + (ixProfile.fillLevel === 3 ? 1 : 0)));
                 var arcPlan = (!lyricTokens && !isQuietIntroSec)
                   ? arrOps.apply8BarGuitarPhraseArc({
                       barNotes: riffBar.notes,
                       barIn8: barIn8,
                       barLen: availP,
-                      phraseArc8Mode: arrCfg.phraseArc8Mode,
-                      chugBuildLevel: arrCfg.chugBuildLevel,
+                      phraseArc8Mode: ixProfile.melodyHookLevel === 0 ? 3 : arrCfg.phraseArc8Mode,
+                      chugBuildLevel: effChugBuild,
                       flareStyle: arrCfg.flareStyle,
                       isSectionEndBar: isLastBarOfSec,
                       leadsIntoLoud: isLastBarBeforeLoud,
@@ -8349,6 +8368,57 @@
                     })
                   : { barRole: "basic_a", notes: riffBar.notes, chugRiserSteps: [] };
                 var activeBarNotes = arcPlan.notes;
+
+                // Chorus Hook Motif Memory (Call -> Variation -> Climax Payoff across Chorus 1 -> Chorus 2 -> Chorus 3!)
+                var isChorusSecHere = (sec.kind === "chorus1" || sec.kind === "chorus2" || sec.kind === "chorus3" || sec.kind === "climax");
+                var isHookAnchorSlot = (isChorusSecHere && !isLastBarOfSec && ((localBarIdx & 3) === 0 || (localBarIdx & 3) === 1));
+                if (!lyricTokens && ixProfile.arrangementLevel >= 2 && isHookAnchorSlot) {
+                  var hookSlot = localBarIdx & 1;
+                  if (sec.kind === "chorus1" && !chorusHookMotifBars[hookSlot] && activeBarNotes.length > 0) {
+                    var snapHook = [];
+                    for (var hi = 0; hi < activeBarNotes.length; hi++) {
+                      var hn = activeBarNotes[hi];
+                      snapHook.push({
+                        relPulse: hn.relPulse,
+                        durPulses: hn.durPulses,
+                        off12: hn.off12,
+                        dur12: hn.dur12,
+                        ratio: [hn.ratio[0], hn.ratio[1]],
+                        octaveMul: hn.octaveMul || 1,
+                        role: hn.role || "hook_mem",
+                        gate: hn.gate || 2,
+                        palm: Boolean(hn.palm),
+                        graceFromRatio: hn.graceFromRatio ? [hn.graceFromRatio[0], hn.graceFromRatio[1]] : null,
+                        harmonyRatio: hn.harmonyRatio ? [hn.harmonyRatio[0], hn.harmonyRatio[1]] : null
+                      });
+                    }
+                    chorusHookMotifBars[hookSlot] = snapHook;
+                  } else if ((sec.kind === "chorus2" || sec.kind === "chorus3" || sec.kind === "climax") && chorusHookMotifBars[hookSlot]) {
+                    var recalled = [];
+                    var savedH = chorusHookMotifBars[hookSlot];
+                    for (var rhi = 0; rhi < savedH.length; rhi++) {
+                      var sh = savedH[rhi];
+                      var liftOct = ((sec.kind === "chorus3" || sec.kind === "climax") && ixProfile.arrangementLevel >= 3 && rhi === 0 && !sh.palm)
+                        ? Math.min(2, (sh.octaveMul || 1) * 2)
+                        : (sh.octaveMul || 1);
+                      var addTwinHarm = (ixProfile.melodyHookLevel >= 2 && rhi === 0 && !sh.palm && !sh.harmonyRatio) ? [3, 2] : (sh.harmonyRatio ? [sh.harmonyRatio[0], sh.harmonyRatio[1]] : null);
+                      recalled.push({
+                        relPulse: sh.relPulse,
+                        durPulses: sh.durPulses,
+                        off12: sh.off12,
+                        dur12: sh.dur12,
+                        ratio: [sh.ratio[0], sh.ratio[1]],
+                        octaveMul: liftOct,
+                        role: "chorus_hook_recall",
+                        gate: sh.gate,
+                        palm: sh.palm,
+                        graceFromRatio: sh.graceFromRatio ? [sh.graceFromRatio[0], sh.graceFromRatio[1]] : null,
+                        harmonyRatio: addTwinHarm
+                      });
+                    }
+                    activeBarNotes = recalled;
+                  }
+                }
                 if (lyricTokens) {
                   var lyrBar = buildLyricBarNotes(lyricTokens, lyricCursor, genreCode29, availP - stopTimeDrop, sec.loud);
                   activeBarNotes = lyrBar.notes;
@@ -8361,7 +8431,23 @@
                 var chordChangesNextBar = (nxtChObj.rootNum !== effEndCh.rootNum || nxtChObj.rootDen !== effEndCh.rootDen || Boolean(nxtChObj.minor) !== Boolean(effEndCh.minor));
                 var hasBarAnticipation = false;
 
-                var barDottedMask = Math.trunc(riffBar.dottedBounceMask || 0);
+                var barDottedMask = ixProfile.rhythmLevel === 0 ? 0 : Math.trunc(riffBar.dottedBounceMask || 0);
+                if (ixProfile.rhythmLevel >= 3 && !riffBar.isFillBar && !stopTimeDrop && bpm <= 185 && availP >= 8 && (localBarIdx & 1) === 0) {
+                  barDottedMask |= 4;
+                }
+                var isVerseSecHere = (!sec.loud && (sec.kind === "verse1" || sec.kind === "verse2"));
+                var verseBar4 = localBarIdx & 3;
+                var verseMicroGainPct = (isVerseSecHere && ixProfile.arrangementLevel >= 1)
+                  ? (verseBar4 === 0 ? 96 : (verseBar4 === 1 ? 103 : (verseBar4 === 2 ? 92 : 109)))
+                  : 100;
+                var barVerseArpMode = arrCfg.verseArpMode;
+                if (isVerseSecHere && barVerseArpMode === 0 && ixProfile.chordToneLevel >= 2 && effTimeSig === "4_4") {
+                  if (verseBar4 === 1 || (ixProfile.chordToneLevel === 3 && verseBar4 === 3)) {
+                    barVerseArpMode = 4;
+                  }
+                }
+                var verse2Evolved = Boolean(sec.kind === "verse2" && seenVerse1Section && ixProfile.arrangementLevel >= 2);
+                if (sec.kind === "verse1") seenVerse1Section = true;
                 for (var ni = 0; ni < activeBarNotes.length; ni++) {
                   var rn = activeBarNotes[ni];
                   if (rn.relPulse >= availP - stopTimeDrop) break;
@@ -8381,6 +8467,8 @@
                   if (rawDur12 === 18) barDottedMask |= (1 << rn.relPulse);
                   var activeBarCh = (halfSplitP > 0 && rn.relPulse >= halfSplitP) ? splitChObj : chObj;
                   var noteChStage = isAnticHere ? nxtChObj : activeBarCh;
+                  var noteHarmRatio = rn.harmonyRatio;
+                  if (ixProfile.melodyHookLevel === 0) noteHarmRatio = null;
                   events.push({
                     kind: "riff_note",
                     mvt: sec.mvt,
@@ -8391,9 +8479,9 @@
                     pulse: pStartC + rn.relPulse,
                     relPulse: rn.relPulse,
                     durPulses: noteDurP,
-                    off12: rawOff12,
-                    dur12: rawDur12,
-                    subHalf: rawOff12 >= 6 ? 1 : 0,
+                    off12: ixProfile.rhythmLevel === 0 ? 0 : rawOff12,
+                    dur12: ixProfile.rhythmLevel === 0 ? (noteDurP * 12) : rawDur12,
+                    subHalf: (ixProfile.rhythmLevel > 0 && rawOff12 >= 6) ? 1 : 0,
                     ratio: rn.ratio,
                     octaveMul: rn.octaveMul || 1,
                     role: rn.role,
@@ -8404,9 +8492,41 @@
                     obliquePedalBend: Boolean(rn.obliquePedalBend),
                     pinchHarmonic: Boolean(rn.pinchHarmonic),
                     graceFromRatio: rn.graceFromRatio,
-                    harmonyRatio: rn.harmonyRatio,
+                    harmonyRatio: noteHarmRatio,
                     pair: barSeed,
                     chordStage: noteChStage,
+                    nextChordStage: nxtChObj,
+                    terminal: activeSongSec.terminal || "T1"
+                  });
+                }
+
+                if (!lyricTokens && sec.kind === "verse1" && !sec.loud && (secMask4 & 1) === 0 && (secMask4 & 2) !== 0 &&
+                    ixProfile.arrangementLevel >= 2 && ixProfile.chordToneLevel >= 2 && verseBar4 === 1 && (availP - stopTimeDrop) >= 6) {
+                  var g2AnsPulse = availP - 2;
+                  var g2AnsCh = (halfSplitP > 0 && g2AnsPulse >= halfSplitP) ? splitChObj : chObj;
+                  var g2RootRatio = mOps.foldOctaveRatio(g2AnsCh.rootNum || 1, g2AnsCh.rootDen || 1);
+                  events.push({
+                    kind: "riff_note",
+                    mvt: sec.mvt,
+                    secKind: sec.kind,
+                    loud: false,
+                    stemMask4: 15,
+                    g2VerseAnswer: true,
+                    phraseIdx: phIdxC,
+                    pulse: pStartC + g2AnsPulse,
+                    relPulse: g2AnsPulse,
+                    durPulses: 2,
+                    off12: 0,
+                    dur12: 24,
+                    subHalf: 0,
+                    ratio: g2RootRatio,
+                    octaveMul: 2,
+                    role: "verse_g2_dyad_answer",
+                    gate: 2,
+                    palm: false,
+                    lyricProsody: false,
+                    pair: barSeed,
+                    chordStage: g2AnsCh,
                     nextChordStage: nxtChObj,
                     terminal: activeSongSec.terminal || "T1"
                   });
@@ -8428,7 +8548,10 @@
                   barIn8: barIn8,
                   guitarBarRole: arcPlan.barRole,
                   chugRiserSteps: halfSplitP > 0 ? [] : arcPlan.chugRiserSteps,
-                  verseArpMode: arrCfg.verseArpMode,
+                  verseArpMode: barVerseArpMode,
+                  verseMicroGainPct: verseMicroGainPct,
+                  verse2Evolved: verse2Evolved,
+                  psiBassWalk: Boolean((verse2Evolved || verseBar4 === 3) && ixProfile.rhythmLevel >= 2),
                   grooveMode: riffBar.grooveMode || grooveMode,
                   l02AccentMask: Math.trunc(riffBar.l02AccentMask || 0),
                   l02ChugMask: Math.trunc(riffBar.l02ChugMask || 0),
@@ -8456,7 +8579,10 @@
                     barIn8: barIn8,
                     guitarBarRole: arcPlan.barRole,
                     chugRiserSteps: [],
-                    verseArpMode: arrCfg.verseArpMode,
+                    verseArpMode: barVerseArpMode,
+                    verseMicroGainPct: verseMicroGainPct,
+                    verse2Evolved: verse2Evolved,
+                    psiBassWalk: Boolean((verse2Evolved || verseBar4 === 3) && ixProfile.rhythmLevel >= 2),
                     grooveMode: riffBar.grooveMode || grooveMode,
                     l02AccentMask: Math.trunc(riffBar.l02AccentMask >>> halfSplitP),
                     l02ChugMask: Math.trunc(riffBar.l02ChugMask >>> halfSplitP),
@@ -8755,6 +8881,9 @@
             arrangerCode12: arrangerCode12,
             writersRoomCode12: writersRoomCode12,
             writersRoom: writersPlan,
+            ixCode12: ixProfile.effectiveCode,
+            ixHex: ixProfile.effectiveHex,
+            ixProfile: ixProfile,
             verseArpMode: arrCfg.verseArpMode,
             phraseArc8Mode: arrCfg.phraseArc8Mode,
             fillExplicit: fillExplicit,
@@ -8775,7 +8904,12 @@
             : bxOps.encodeBx12(bxOps.BASELINE_PRESETS_6[0].spec);
           var bxDecPlan = bxOps.decodeBx12(baselineCode12);
           var producedPlan = prodOps.produceSongPlan(compiledPlan, producerCode12, genreCode29);
-          var stabilizedPlan = interestOps.stabilizeSongInterest(producedPlan, baselineCode12, spec.generatorSeedU32 || 2654435769);
+          var stabilizedPlan = interestOps.stabilizeSongInterest(
+            producedPlan,
+            baselineCode12,
+            (spec.generatorSeedU32 || 2654435769) ^ (ixProfile.mutationSaltU32 || 0),
+            hasExplicitIx12 || (spec.tasteState && spec.tasteState.voteCount > 0) ? ixProfile.effectiveCode : undefined
+          );
           if (useCyclicRiff && Array.isArray(stabilizedPlan.phrases) && stabilizedPlan.phrases.length > 0) {
             var orbitSeed = customRiffSeed || (songs[0] && songs[0].seeds && songs[0].seeds[0]) || [17, 12];
             // Ensure full-length preset songs (>= 45 s) ALSO get varied Intro/Outro archetypes rather than 100% unison_ritard_stabs!
@@ -8843,7 +8977,9 @@
               } else if (evP.phraseIdx !== undefined && stabilizedPlan.phrases[evP.phraseIdx] && bandOrbit[evP.phraseIdx]) {
                 var phSync = stabilizedPlan.phrases[evP.phraseIdx];
                 var boEv = bandOrbit[evP.phraseIdx];
-                evP.stemMask4 = phSync.stemMask4;
+                if (!evP.g2VerseAnswer) {
+                  evP.stemMask4 = phSync.stemMask4;
+                }
                 evP.loud = phSync.loud;
                 if (evP.kind === "chord_pad") {
                   evP.guitar2Mode = boEv.guitar2Mode;
@@ -9484,7 +9620,7 @@
             }
             var chugDyad = [gtrRootT, Math.trunc((gtrRootT * 3) / 2)];
             var chugRoot = [gtrRootT];
-            var keyTrim = useKeyboardRhythm ? 86 : 100;
+            var keyTrim = Math.trunc(((useKeyboardRhythm ? 86 : 100) * (ev.verseMicroGainPct || 100)) / 100);
             var effWallTail = (ev.stopTimeDrop || ev.chordChangesNextBar) ? 0 : padTailMs;
             var evOutroSt = String(ev.outroStage || "none");
             if (evOutroSt === "quiet_clean_deconstruct" || evOutroSt === "chamber_cello_fade" || evOutroSt === "bass_groove_stripdown") {
@@ -9568,7 +9704,7 @@
             }
 
             if (subStyle === "clean_bed") {
-              var effArpSetting = o.verseArpMode !== undefined
+              var effArpSetting = (o.verseArpMode !== undefined && o.verseArpMode > 0)
                 ? Math.trunc(o.verseArpMode)
                 : (ev.verseArpMode !== undefined ? Math.trunc(ev.verseArpMode) : (plan.verseArpMode || 0));
               var arpEvs = arrOps.buildLetRingArpEvents({
@@ -9821,7 +9957,7 @@
                       pulses: Math.max(4, Math.trunc(ev.durPulses || plan.barLen || 8))
                     }, yxSeedHere)
                   : null;
-                var yxReplacedRhythm = Boolean(yxCue && yxCue.active && yxCue.replaceElectricRhythm && !useKeyboardRhythm);
+                var yxReplacedRhythm = Boolean(yxCue && yxCue.active && yxCue.replaceElectricRhythm && !ev.verse2Evolved && !useKeyboardRhythm);
                 var layeredPowerGtr = yxReplacedRhythm ? false : renderPowerAndChugLayer(ev, startS, vlPad);
                 if (yxCue && yxCue.active) {
                   yxCue.pulseMs = plan.pulseMs;
@@ -10294,7 +10430,8 @@
 
               var isLoudRiff = Boolean(ev.loud) || alwaysDistLead;
               var isSoloRiffSec = (ev.secKind === "bridge" || ev.secKind === "climax");
-              var isGentleOutroBell = (ev.role === "outro_clean_bell" || ev.role === "outro_drone_bloom");
+              var isVerseG2Answer = (ev.role === "verse_g2_dyad_answer");
+              var isGentleOutroBell = (ev.role === "outro_clean_bell" || ev.role === "outro_drone_bloom" || isVerseG2Answer);
               var useCartLead = Boolean(rigMode !== "dual_piano" && !ev.palm && hasActiveDistCart && !isNativeSynthGenre);
               var activeLeadDist = isGentleOutroBell ? verseDistCode : (isLoudRiff ? distCode : verseLeadDistCode);
               var noteWave = rigMode === "dual_piano" ? "piano_grand"
@@ -10349,7 +10486,7 @@
               var panRiff = useKeyboardRhythm ? 1 : (ev.role === "wc_octave" ? 1 : (ev.role === "gate2_octave" ? -1 : 1));
               var baseRiffGain = ev.palm
                 ? ((ev.chugRiserStep !== undefined && ev.chugRiserStep >= 0) ? (30 + Math.min(7, ev.chugRiserStep)) : (ev.secKind === "prechorus" || isLoudRiff ? 32 : 30))
-                : (ev.role === "outro_clean_bell" || ev.role === "outro_drone_bloom" ? 24 : (isLoudRiff ? 33 : 29));
+                : (isVerseG2Answer ? 23 : (ev.role === "outro_clean_bell" || ev.role === "outro_drone_bloom" ? 24 : (isLoudRiff ? 33 : 29)));
               var leadGainHere = scaleLeadGain(baseRiffGain, isSoloRiffSec);
 
               var activeVoiceCount = 1;
@@ -10393,7 +10530,9 @@
                 var rVoices = [riffF];
                 var phHere = (plan.phrases && ev.phraseIdx !== undefined) ? plan.phrases[ev.phraseIdx] : null;
                 var isOctaveIntroHook = Boolean(phHere && phHere.introStage === "octave_dyad_halftime_drop" && !ev.palm);
-                if (noteWave === "piano_grand" && rigMode === "dual_piano") {
+                if (isVerseG2Answer && !useKeyboardRhythm) {
+                  rVoices = [riffF, Math.min(14080, Math.trunc((riffF * 3) / 2))];
+                } else if (noteWave === "piano_grand" && rigMode === "dual_piano") {
                   rVoices = [Math.trunc(riffF / 2), riffF];
                 } else if (!useKeyboardRhythm && useGenreDsp && (isOctaveIntroHook || ((ev.role === "gate2_octave" || genreCfg.voicingMode === 5) && (genreCfg.voicingMode === 1 || genreCfg.voicingMode === 2 || genreCfg.voicingMode === 5)))) {
                   rVoices = [Math.trunc(riffF / 2), riffF]; // Classic 90s / Siamese Dream 1:2 octave-dyad hook!
