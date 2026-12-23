@@ -829,6 +829,7 @@ function runGate2StaticHygiene(jsFiles) {
       path.join(REPO_ROOT, "src", "music_generators.js"),
       path.join(REPO_ROOT, "src", "music_interest.js"),
       path.join(REPO_ROOT, "src", "music_band_field.js"),
+      path.join(REPO_ROOT, "src", "music_full_band.js"),
       path.join(REPO_ROOT, "src", "music_writers_room.js"),
       path.join(REPO_ROOT, "src", "music_style_harvester.js"),
       path.join(RESEARCH_ROOT, "apps", "music_lab", "controller.js"),
@@ -857,7 +858,7 @@ const CORE_ORDER_NO_ZINT = [
   "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js",
   "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js", "domain_skin.js",
   "csv_cartridge.js", "problem_solver.js", "agent_link.js",
-  "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_lattice.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
+  "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_lattice.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
 const CORE_ORDER_FULL = [
@@ -867,7 +868,7 @@ const CORE_ORDER_FULL = [
   "lz62_bundle.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js",
   "domain_skin.js", "wire_ecc.js", "csv_cartridge.js",
   "problem_solver.js", "agent_link.js", "music_arrangement.js",
-  "music_generators.js", "music_interest.js", "music_band_field.js", "music_lattice.js", "music_writers_room.js", "music_style_harvester.js",
+  "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_lattice.js", "music_writers_room.js", "music_style_harvester.js",
   "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
@@ -1370,8 +1371,8 @@ function runGate3And4HeadlessFuzz() {
   if (p25Pos <= Math.trunc((p25Neg * 22) / 10)) {
     failGate(4, "pulse25 missing cosine-aligned 25%-duty 3:1 crest/trough plateau asymmetry (" + p25Pos + " vs -" + p25Neg + ")");
   }
-  // Verify all 4 harvested genre snare profiles + CLASS-16 Snare Drumhead Body vs Hi-Hat Fizz Separation Guard (10..45 ms window)
-  for (let sp = 0; sp < 4; sp++) {
+  // Verify all 5 harvested genre snare profiles + CLASS-16 Snare Drumhead Body vs Hi-Hat Fizz Separation Guard (10..45 ms window)
+  for (let sp = 0; sp < 5; sp++) {
     const snRes = M.synthDrumVoiceInt24("snare", 8600, undefined, sp);
     assertPureIntegerTree(snRes, "synthDrumVoiceInt24(snare,style=" + sp + ")");
     if (snRes.pcmL[0] !== 0 || snRes.pcmR[0] !== 0 || snRes.peak <= 1500000 || snRes.peak >= 8388607) {
@@ -1393,7 +1394,7 @@ function runGate3And4HeadlessFuzz() {
       failGate(4, "CLASS-16 snare-decaying-into-hihat regression on profile " + sp + " (body=" + shBodyE + ", fizz=" + shFizzE + ")");
     }
   }
-  const batch4Drums = ["hat_c_tip", "hat_sizzle", "ride_elec", "crash_elec", "cymbal_roll"];
+  const batch4Drums = ["hat_c_tip", "hat_sizzle", "ride_elec", "crash_elec", "cymbal_roll", "snare_flam", "snare_off", "kick_metal", "tom_room_hi", "tom_room_mid", "tom_room_lo", "hat_bark", "hat_pedal", "hat_open_close", "hat_15_warm", "ride_shoulder", "ride_bell"];
   for (let bd = 0; bd < batch4Drums.length; bd++) {
     const bKind = batch4Drums[bd];
     const bRes = M.synthDrumVoiceInt24(bKind, 8600);
@@ -1584,6 +1585,7 @@ function runGate3And4HeadlessFuzz() {
   const ProdOps = DFull.bricks["dqf.song_producer"].ops;
   const GravOps = DFull.bricks["dqf.gravity_cartridge"].ops;
   const WxOps = DFull.bricks["dqf.writers_room"].ops;
+  const KxOps = DFull.bricks["dqf.full_band_kit"].ops;
   if (
     Dist.decodeDist13(7082).code !== 7082 ||
     FxOps.decodeFx12(9013).code !== 9013 ||
@@ -1593,9 +1595,21 @@ function runGate3And4HeadlessFuzz() {
     BxOps.decodeBx12(28592).code !== 28592 ||
     ProdOps.decodeProducer12(17410).code !== 17410 ||
     GravOps.decodeGravity16(3890).code !== 3890 ||
-    WxOps.decodeWx12(36995).code !== 36995
+    WxOps.decodeWx12(36995).code !== 36995 ||
+    KxOps.decodeKx12(52219).code !== 52219
   ) {
     failGate(4, "CLASS-17 regression: cartridge decode*() missing integer .code echo");
+  }
+  const kxFullCode = KxOps.encodeKx12(KxOps.getPresetById("full_studio_wall").spec);
+  const kxCache = S.createStemCache();
+  const kxOpts = { distCode: 7082, fxCode: 9013, kxCode12: kxFullCode, tonicHz: 147, gainBps: 7800 };
+  const kxRef = S.renderSongPlanInt24(stemPlan, kxOpts);
+  assertStereoMasteringHealth(kxRef, 7800, "full_band_kit(KX1_full_studio_wall)");
+  const kxCached = S.renderSongPlanWithStemCacheInt24(stemPlan, kxOpts, kxCache);
+  for (let ksi = 0; ksi < kxRef.pcmL.length; ksi++) {
+    if (kxCached.pcmL[ksi] !== kxRef.pcmL[ksi] || kxCached.pcmR[ksi] !== kxRef.pcmR[ksi]) {
+      failGate(4, "KX1 stem-cache parity mismatch at sample " + ksi);
+    }
   }
   // Songwriters' Room (WX1) Melody-First Top-Line + Take A/B/C Tournament Integration Check
   const wxTakeA = WxOps.encodeWx12({ writingMode: 3, poolSizeIdx: 2, activeTakeIdx: 0, contrastStrictness: 2, melodyContourBias: 0, lockMask2: 0 });

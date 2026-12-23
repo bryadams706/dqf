@@ -30,6 +30,7 @@
 /* @dqf-import src/music_generators.js */
 /* @dqf-import src/music_interest.js */
 /* @dqf-import src/music_band_field.js */
+/* @dqf-import src/music_full_band.js */
 /* @dqf-import src/music_lattice.js */
 /* @dqf-import src/music_writers_room.js */
 /* @dqf-import src/music_style_harvester.js */

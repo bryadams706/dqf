@@ -12,6 +12,7 @@
       { "prefix": "AX1", "brickId": "dqf.guitar_arranger", "socketKind": "music_shaper", "base": 20480, "span": 4096, "bits": 12 },
       { "prefix": "BX1", "brickId": "dqf.gravity_baseline", "socketKind": "music_shaper", "base": 24576, "span": 4096, "bits": 12 },
       { "prefix": "WX1", "brickId": "dqf.writers_room", "socketKind": "music_shaper", "base": 36864, "span": 4096, "bits": 12 },
+      { "prefix": "KX1", "brickId": "dqf.full_band_kit", "socketKind": "music_shaper", "base": 49152, "span": 4096, "bits": 12 },
       { "prefix": "GX1", "brickId": "dqf.gravity_cartridge", "socketKind": "music_shaper", "base": 0, "span": 65536, "bits": 16 },
       { "prefix": "CX1", "brickId": "dqf.chord_progression", "socketKind": "music_shaper", "base": 0, "span": 65536, "bits": 16 },
       { "prefix": "MX1", "brickId": "dqf.style_harvester", "socketKind": "music_shaper", "base": 0, "span": 65536, "bits": 16 }
