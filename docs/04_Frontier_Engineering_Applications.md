@@ -1,7 +1,7 @@
 # Frontier Engineering & Physics Applications — `Z2RegisterALU` Systems Guide
-*Technical / DQF Spec: High-Leverage Hardware, Robotics, Baseband DSP, Quantum Compilation & Relativistic Lattice Applications (`v12.46` / `64/109,394`)*
+*Technical / DQF Spec: High-Leverage Hardware, Robotics, Baseband DSP, Quantum Compilation & Relativistic Lattice Applications (`v12.46` / `64/109,394` & `64/228,166`)*
 
-**Baseline Specification:** Discrete Quadrature Framework (`DQF v12.46` / Rosetta `_dqf 6.2`, `L01..L12 + EXT`, `S08..S39`; **Patent Pending: USPTO Provisional App. No. `64/109,394`**, Inventor: Bryan Adams)
+**Baseline Specification:** Discrete Quadrature Framework (`DQF v12.46` / Rosetta `_dqf 6.2`, `L01..L12 + EXT`, `S08..S39`; **Patent Pending: USPTO Provisional App. Nos. `64/109,394` & `64/228,166`**, Inventor: Bryan Adams)
 
 ---
 

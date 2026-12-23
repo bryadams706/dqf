@@ -2,7 +2,7 @@
 // File: rtl/z2_datapath_ip.v
 // Standard: IEEE 1364-2005 (Verilog-2005), 100% Synthesizable RTL
 // Inferred DSP Multipliers: 0 (Pure wire permutation, 1-bit shifts, and adders)
-// Patent Notice: Patent Pending — USPTO Provisional App. No. 64/109,394
+// Patent Notice: Patent Pending — USPTO Provisional App. Nos. 64/109,394 & 64/228,166
 //
 // Modules:
 //   1. z2_op_codec_stage   : Single-cycle reversible OP0..OP7 contraction/replay

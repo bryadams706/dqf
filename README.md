@@ -7,7 +7,7 @@
 **Rollback Netcode & Simulation Datasheet (`AN-02`):** [https://bryadams706.github.io/dqf/web/an02_z2_rollback_physics.html](https://bryadams706.github.io/dqf/web/an02_z2_rollback_physics.html)  
 **Special-Form Multi-Limb & Primality Datasheet (`AN-03`):** [https://bryadams706.github.io/dqf/web/an03_z2_special_form_primes.html](https://bryadams706.github.io/dqf/web/an03_z2_special_form_primes.html)  
 **Archival DOI (`v12.55`):** [10.5281/zenodo.25366938](https://doi.org/10.5281/zenodo.25366938) (Concept DOI: [10.5281/zenodo.21313555](https://doi.org/10.5281/zenodo.21313555))  
-**IP Notice:** Patent Pending — USPTO Provisional Patent Application No. `64/109,394` (*Non-Volatile Spintronic Architecture*, filed July 10, 2026; Inventor: Bryan Adams)
+**IP Notice:** Patent Pending — USPTO Provisional Patent Application Nos. `64/109,394` (*Non-Volatile Spintronic Architecture*, filed July 10, 2026) & `64/228,166` (*Multiplier-Free Quadratic-Integer Digital Logic, Reversible Contraction State Machines, Bounded Sliding-Window Dampers, Single-Cycle Self-Healing Codecs, Zero-Echo Kinematic Transducers, and Zero-Float Physical-Modal Synthesis Systems*, filed December 23, 2026; Inventor: Bryan Adams)
 
 ---
 
