@@ -32,6 +32,7 @@
 /* @dqf-import src/music_band_field.js */
 /* @dqf-import src/music_full_band.js */
 /* @dqf-import src/music_vocal_harmonics.js */
+/* @dqf-import src/music_acoustic_unplugged.js */
 /* @dqf-import src/music_lattice.js */
 /* @dqf-import src/music_writers_room.js */
 /* @dqf-import src/music_style_harvester.js */

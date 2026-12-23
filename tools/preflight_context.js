@@ -59,6 +59,7 @@ const CORE_BRICK_FILES = [
   "music_band_field.js",
   "music_full_band.js",
   "music_vocal_harmonics.js",
+  "music_acoustic_unplugged.js",
   "music_lattice.js",
   "music_writers_room.js",
   "music_style_harvester.js",
