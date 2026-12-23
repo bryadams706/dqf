@@ -34,6 +34,7 @@
 /* @dqf-import src/music_vocal_harmonics.js */
 /* @dqf-import src/music_acoustic_unplugged.js */
 /* @dqf-import src/music_chamber_palette.js */
+/* @dqf-import src/music_harmony_solo.js */
 /* @dqf-import src/music_lattice.js */
 /* @dqf-import src/music_writers_room.js */
 /* @dqf-import src/music_style_harvester.js */

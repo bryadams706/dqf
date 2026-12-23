@@ -7936,7 +7936,7 @@
     var orbitalSongBrick = DQF.defineBrick({
       id: "dqf.orbital_song",
       requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.fx_rack", "dqf.cymbal_cartridge", "dqf.guitar_arranger", "dqf.gravity_baseline", "dqf.part_generators", "dqf.channel_interest", "dqf.interest_scanner", "dqf.orbital_band_field", "dqf.macro_song_form", "dqf.music_lattice", "dqf.gravity_cartridge", "dqf.chord_progression", "dqf.genre_cartridge", "dqf.song_producer"],
-      optional: ["dqf.writers_room", "dqf.full_band_kit", "dqf.vocal_harmonics", "dqf.acoustic_unplugged", "dqf.chamber_rock_palette"],
+      optional: ["dqf.writers_room", "dqf.full_band_kit", "dqf.vocal_harmonics", "dqf.acoustic_unplugged", "dqf.chamber_rock_palette", "dqf.harmony_solo"],
       legacyAlias: "orbitalSong",
       doc: {
         summary: "Macro-Orbit whole-bar-quantized 8-archetype song form & 4-movement orbital JI song compiler.",
@@ -7994,6 +7994,11 @@
         function getChamberPaletteOps() {
           var zp = optSongPorts ? optSongPorts("dqf.chamber_rock_palette") : null;
           return zp ? zp.ops : null;
+        }
+
+        function getHarmonySoloOps() {
+          var hp = optSongPorts ? optSongPorts("dqf.harmony_solo") : null;
+          return hp ? hp.ops : null;
         }
 
         function clampMusicalSeedZ2(pairIn) {
@@ -9211,6 +9216,19 @@
               });
               stabilizedPlan.events = keptEvents;
             }
+            var hxPlanOps = getHarmonySoloOps();
+            var hxSpecCode = (typeof spec.hxCode12 === "number" && spec.hxCode12 >= 65536 && spec.hxCode12 < 69632)
+              ? Math.trunc(spec.hxCode12)
+              : 0;
+            if (hxPlanOps && hxSpecCode >= 65536) {
+              var harmBiasVal = (spec.tasteState && spec.tasteState.partBias && typeof spec.tasteState.partBias.harm === "number")
+                ? Math.trunc(spec.tasteState.partBias.harm)
+                : 0;
+              hxPlanOps.planHarmonySoloLayer(stabilizedPlan, hxSpecCode, {
+                melodyHookLevel: ixProfile.melodyHookLevel,
+                harmBias: harmBiasVal
+              });
+            }
           }
           return stabilizedPlan;
         }
@@ -9608,7 +9626,7 @@
             });
           }
 
-          function pushHarmSlab(seg, startSample, basePct, isSoloSec) {
+          function pushHarmSlab(seg, startSample, basePct, isSoloSec, optHaas18) {
             var liftedH = (soloLiftOn && isSoloSec) ? Math.trunc((basePct * 115) / 100) : basePct;
             harmSlabs.push({
               seg: seg,
@@ -9616,8 +9634,8 @@
               basePct: liftedH,
               scale: 90,
               minPct: 6,
-              maxPct: 94,
-              haas18: false
+              maxPct: 108,
+              haas18: Boolean(optHaas18)
             });
           }
 
@@ -9735,20 +9753,27 @@
 
           var padTailMs = Math.min(160, Math.max(24, Math.trunc((plan.pulseMs * 90) / 100)));
           var bassTailMs = Math.min(16, Math.max(6, Math.trunc((plan.pulseMs * 16) / 100)));
-          // Monophonic lead string-mute lookahead in Q12 integer units (12 units = 1 eighth pulse):
-          // eliminates two-note bleed while letting Dotted-8th (18/12) notes ring cleanly up to their coupled 16th (off12=6) pickup!
+          // Per-bus monophonic string-mute lookahead in Q12 integer units (12 units = 1 eighth pulse):
+          // isolates Ch 1, Ch 5, Ch 6 (HX1), and Ch 7 (LV1) so overdub licks never prematurely fret-mute Ch 1 notes!
           var nextLeadQ12At = new Int32Array(plan.events.length);
-          var curLeadGroupQ12 = 2147483647;
-          var nextAfterLeadGroupQ12 = 2147483647;
+          var curGroupByBus = new Int32Array(9);
+          var nextAfterByBus = new Int32Array(9);
+          for (var gb = 0; gb < 9; gb++) {
+            curGroupByBus[gb] = 2147483647;
+            nextAfterByBus[gb] = 2147483647;
+          }
           for (var scanI = plan.events.length - 1; scanI >= 0; scanI--) {
             var evS = plan.events[scanI];
             if (evS.kind === "riff_note" || evS.kind === "lead") {
+              var busSlot = evS.overdubChannel
+                ? Math.max(1, Math.min(8, Math.trunc(evS.overdubChannel)))
+                : (evS.role === "verse_g2_dyad_answer" ? 5 : 1);
               var evStartQ12 = evS.pulse * 12 + Math.trunc(evS.off12 || 0);
-              if (evStartQ12 < curLeadGroupQ12) {
-                nextAfterLeadGroupQ12 = curLeadGroupQ12;
-                curLeadGroupQ12 = evStartQ12;
+              if (evStartQ12 < curGroupByBus[busSlot]) {
+                nextAfterByBus[busSlot] = curGroupByBus[busSlot];
+                curGroupByBus[busSlot] = evStartQ12;
               }
-              nextLeadQ12At[scanI] = nextAfterLeadGroupQ12;
+              nextLeadQ12At[scanI] = nextAfterByBus[busSlot];
             }
           }
           function isMeterPowerAccent(kp, durP) {
@@ -10651,7 +10676,30 @@
           }
 
           function renderLeadTrackEvent(ev, startS, evIdx) {
-            // Track 3A: Scale-Quantized 4-Bar Riff, Guitar 2 Answer (Ch 5), Harmony/Solo (Ch 6) & Lead Vocal Socket (Ch 7)
+            // Track 3A: Scale-Quantized 4-Bar Riff, Guitar 2 Answer (Ch 5), HX1 Harmony/Solo/Chimes (Ch 6) & Lead Vocal Socket (Ch 7)
+            if (ev.kind === "hx_ear_candy") {
+              var candyMask8 = soloActive
+                ? 255
+                : (ev.stemMask8 !== undefined ? (ev.stemMask8 & 255) : 255);
+              if (!emitHarm || ((candyMask8 & 32) === 0)) return;
+              var candyDurMs = Math.max(180, (ev.durPulses || 2) * plan.pulseMs - (ev.chordChangesNextBar ? 18 : 0));
+              var vlCandy = progOps.buildVoiceLedChordTenths(ev.chordStage || { rootNum: 1, rootDen: 1, minor: false }, tonicHz);
+              var cRootT = vlCandy.bassTenths < 1050 ? vlCandy.bassTenths * 2 : vlCandy.bassTenths;
+              var candyGain = Math.max(12, Math.min(36, Math.trunc(ev.hxGainPct || 22)));
+              if (ev.candyKind === "bell_harm") {
+                var bellF = ev.allowFifthNode ? Math.trunc((cRootT * 3) / 2) * 2 : cRootT * 2;
+                while (bellF > 11800) bellF = Math.trunc(bellF / 2);
+                var bellKey = "hx_bell:" + bellF + ":" + candyDurMs;
+                if (!cache[bellKey]) cache[bellKey] = arrOps.synthBellHarmonicInt24(bellF, candyDurMs, 7200);
+                pushHarmSlab(cache[bellKey], startS, candyGain, false, true);
+              } else {
+                var swVoices = ev.allowFifthNode ? [cRootT, Math.trunc((cRootT * 3) / 2), cRootT * 2] : [cRootT, cRootT * 2];
+                var swKey = "hx_swell:" + swVoices.join(",") + ":" + candyDurMs;
+                if (!cache[swKey]) cache[swKey] = arrOps.synthAmbientVolumeSwellInt24(swVoices, candyDurMs, 7000);
+                pushHarmSlab(cache[swKey], startS, candyGain, false, true);
+              }
+              return;
+            }
             var allowQ12Sub = Boolean(plan.bpm <= 210 && pulseSamples >= 2400);
             var evOff12Here = (allowQ12Sub && ev.off12 !== undefined) ? Math.trunc(ev.off12) : ((allowQ12Sub && ev.subHalf) ? 6 : 0);
             var evDur12Here = (allowQ12Sub && ev.dur12 !== undefined) ? Math.trunc(ev.dur12) : ((ev.durPulses || 1) * 12);
@@ -10737,16 +10785,22 @@
                     : (endsAtChordChange
                         ? Math.max(40, spanMsQ12 - 8)
                         : (spanMsQ12 + (hasImmediateNextLead ? 8 : Math.min(95, Math.max(18, Math.trunc((plan.pulseMs * 52) / 100))))))));
-              var panRiff = useKeyboardRhythm ? 1 : (ev.role === "wc_octave" ? 1 : (ev.role === "gate2_octave" ? -1 : 1));
-              var baseRiffGain = ev.palm
-                ? ((ev.chugRiserStep !== undefined && ev.chugRiserStep >= 0) ? (30 + Math.min(7, ev.chugRiserStep)) : (ev.secKind === "prechorus" || isLoudRiff ? 32 : 30))
-                : (isVerseG2Answer ? 23 : (ev.role === "outro_clean_bell" || ev.role === "outro_drone_bloom" ? 24 : (isLoudRiff ? 33 : 29)));
+              var panRiff = isHarmNote
+                ? (ev.hxPanSign !== undefined ? Math.trunc(ev.hxPanSign) : -1)
+                : (useKeyboardRhythm ? 1 : (ev.role === "wc_octave" ? 1 : (ev.role === "gate2_octave" ? -1 : 1)));
+              var baseRiffGain = isHarmNote && ev.hxGainPct !== undefined
+                ? Math.trunc(ev.hxGainPct)
+                : (ev.palm
+                    ? ((ev.chugRiserStep !== undefined && ev.chugRiserStep >= 0) ? (30 + Math.min(7, ev.chugRiserStep)) : (ev.secKind === "prechorus" || isLoudRiff ? 32 : 30))
+                    : (isVerseG2Answer ? 23 : (ev.role === "outro_clean_bell" || ev.role === "outro_drone_bloom" ? 24 : (isLoudRiff ? 33 : 29))));
               var liftedBaseGain = (soloLiftOn && isSoloRiffSec) ? Math.trunc((baseRiffGain * 115) / 100) : baseRiffGain;
               var leadGainHere = scaleLeadGain(baseRiffGain, isSoloRiffSec);
+              var effNoteVib = Boolean(allowLeadVib || ev.hxVibrato);
+              var effHarmHaas = Boolean(ev.hxHaasWide);
               function emitPrimaryRiffVoice(vSeg) {
                 if (!wantPrimaryNote) return;
                 if (isLeadVoxNote) pushLeadVoxSlab(vSeg, effStartS, liftedBaseGain);
-                else if (isHarmNote) pushHarmSlab(vSeg, effStartS, baseRiffGain, isSoloRiffSec);
+                else if (isHarmNote) pushHarmSlab(vSeg, effStartS, baseRiffGain, isSoloRiffSec, effHarmHaas);
                 else if (isG2Note) pushGtr2Slab(vSeg, effStartS, liftedBaseGain, true);
                 else mixLeadSegment(vSeg, effStartS, leadGainHere);
               }
@@ -10784,9 +10838,9 @@
                   // Polyphonic Country/Blues/Rock Oblique Pedal Bend (lower voice bends graceF -> riffF while upper 3:2 string holds steady!)
                   var pedalTopF = Math.min(14080, Math.trunc((riffF * 3) / 2));
                   activeVoiceCount = 2;
-                  if (wantPrimaryNote) emitPrimaryRiffVoice(getCachedVoice([riffF, pedalTopF], noteDurMs, slideWave, panRiff, graceF, humanPickVel, allowLeadVib, activeLeadDist, isUpstrokePick, false, true));
+                  if (wantPrimaryNote) emitPrimaryRiffVoice(getCachedVoice([riffF, pedalTopF], noteDurMs, slideWave, panRiff, graceF, humanPickVel, effNoteVib, activeLeadDist, isUpstrokePick, false, true));
                 } else {
-                  if (wantPrimaryNote) emitPrimaryRiffVoice(getCachedVoice([riffF], noteDurMs, slideWave, panRiff, graceF, humanPickVel, allowLeadVib, activeLeadDist, isUpstrokePick, false));
+                  if (wantPrimaryNote) emitPrimaryRiffVoice(getCachedVoice([riffF], noteDurMs, slideWave, panRiff, graceF, humanPickVel, effNoteVib, activeLeadDist, isUpstrokePick, false));
                 }
               } else {
                 var rVoices = [riffF];
@@ -10796,13 +10850,13 @@
                   rVoices = [riffF, Math.min(14080, Math.trunc((riffF * 3) / 2))];
                 } else if (noteWave === "piano_grand" && rigMode === "dual_piano") {
                   rVoices = [Math.trunc(riffF / 2), riffF];
-                } else if (!useKeyboardRhythm && useGenreDsp && (isOctaveIntroHook || ((ev.role === "gate2_octave" || genreCfg.voicingMode === 5) && (genreCfg.voicingMode === 1 || genreCfg.voicingMode === 2 || genreCfg.voicingMode === 5)))) {
+                } else if (!isHarmNote && !useKeyboardRhythm && useGenreDsp && (isOctaveIntroHook || ((ev.role === "gate2_octave" || genreCfg.voicingMode === 5) && (genreCfg.voicingMode === 1 || genreCfg.voicingMode === 2 || genreCfg.voicingMode === 5)))) {
                   rVoices = [Math.trunc(riffF / 2), riffF]; // Classic 90s / Siamese Dream 1:2 octave-dyad hook!
                 }
                 activeVoiceCount = rVoices.length;
                 var kxPreChorusPinch = Boolean(kxActive && kxCfg.guitarWallMode === 3 && ev.isSectionEndBar && ev.leadsIntoLoud && !hasImmediateNextLead);
                 var usePinchSqueal = Boolean((ev.pinchHarmonic || kxPreChorusPinch) && (isLoudRiff || alwaysDistLead || kxPreChorusPinch) && activeVoiceCount === 1 && noteWave === "dqf_dist");
-                if (wantPrimaryNote) emitPrimaryRiffVoice(getCachedVoice(rVoices, noteDurMs, noteWave, useApcNativeDelay ? -1 : panRiff, 0, humanPickVel, allowLeadVib || usePinchSqueal, activeLeadDist, isUpstrokePick, useFretMute, false, usePinchSqueal));
+                if (wantPrimaryNote) emitPrimaryRiffVoice(getCachedVoice(rVoices, noteDurMs, noteWave, useApcNativeDelay ? -1 : panRiff, 0, humanPickVel, effNoteVib || usePinchSqueal, activeLeadDist, isUpstrokePick, useFretMute, false, usePinchSqueal));
               }
 
               // Clean-Only Sparse "Throw Delay": keep distorted/heavy/dyad sections 100% dry, and open clean delay feed sparsely on phrase ends & held anchors
@@ -10838,12 +10892,12 @@
 
               if (wantHarmTwin && resolvedHarmRel) {
                 var harmF = Math.trunc((riffF * resolvedHarmRel[0]) / resolvedHarmRel[1]);
-                if (kxActive && kxCfg.guitarWallMode >= 2 && harmF > tonicT * 2) {
+                if (kxActive && kxCfg.guitarWallMode >= 2 && harmF > tonicT * 2 && ev.hxPanSign === undefined) {
                   harmF = Math.trunc(harmF / 2); // Seat harmony in focused 461 Hz center-mid pocket below 938 Hz lead!
                 }
-                var harmPan = (kxActive && kxCfg.guitarWallMode >= 2) ? 0 : 1;
-                var harmGainBase = (kxActive && kxCfg.guitarWallMode >= 2) ? 20 : 17;
-                pushHarmSlab(getCachedVoice([harmF], noteDurMs, noteWave, harmPan, 0, 860, allowLeadVib, activeLeadDist, isUpstrokePick, useFretMute), effStartS, harmGainBase, isSoloRiffSec);
+                var harmPan = ev.hxPanSign !== undefined ? Math.trunc(ev.hxPanSign) : ((kxActive && kxCfg.guitarWallMode >= 2) ? 0 : -1);
+                var harmGainBase = ev.hxGainPct !== undefined ? Math.trunc(ev.hxGainPct) : ((kxActive && kxCfg.guitarWallMode >= 2) ? 20 : 17);
+                pushHarmSlab(getCachedVoice([harmF], noteDurMs, noteWave, harmPan, 0, 860, effNoteVib, activeLeadDist, isUpstrokePick, useFretMute), effStartS, harmGainBase, isSoloRiffSec, effHarmHaas);
               }
               return;
             }
@@ -11992,6 +12046,9 @@
           var zxCodeCache = (typeof o.zxCode12 === "number" && o.zxCode12 >= 57344 && o.zxCode12 < 61440)
             ? Math.trunc(o.zxCode12)
             : ((typeof plan.zxCode12 === "number" && plan.zxCode12 >= 57344 && plan.zxCode12 < 61440) ? Math.trunc(plan.zxCode12) : 0);
+          var hxCodeCache = (typeof o.hxCode12 === "number" && o.hxCode12 >= 65536 && o.hxCode12 < 69632)
+            ? Math.trunc(o.hxCode12)
+            : ((typeof plan.hxCode12 === "number" && plan.hxCode12 >= 65536 && plan.hxCode12 < 69632) ? Math.trunc(plan.hxCode12) : 0);
           var effGravityCode16 = (typeof o.gravityCode16 === "number" && o.gravityCode16 >= 0 && o.gravityCode16 <= 65535)
             ? Math.trunc(o.gravityCode16)
             : Math.trunc(plan.gravityCode16 || 0);
@@ -12030,7 +12087,7 @@
           var gBpsCache = Math.trunc(o.gainBps || 7800);
           var wantAnyOverdub = Boolean(playGtr2 || playHarm || playLeadVox || playBackupVox);
           var overdubsKey = wantAnyOverdub
-            ? [rigMode, rigLocked ? 1 : 0, wMode, distCode, pickupModeOpt, leadArtic, soloLiftOn ? 1 : 0, powerWallMode, usePedalDrone ? 1 : 0, pocketMask8Opt, alwaysDistLead ? 1 : 0, kxCodeCache, lxCodeCache, yxCodeCache, zxCodeCache, gBpsCache, playBass ? 1 : 0, soloActive ? 1 : 0].join("|")
+            ? [rigMode, rigLocked ? 1 : 0, wMode, distCode, pickupModeOpt, leadArtic, soloLiftOn ? 1 : 0, powerWallMode, usePedalDrone ? 1 : 0, pocketMask8Opt, alwaysDistLead ? 1 : 0, kxCodeCache, lxCodeCache, yxCodeCache, zxCodeCache, hxCodeCache, gBpsCache, playBass ? 1 : 0, soloActive ? 1 : 0].join("|")
             : "OFF";
 
           function cloneOptsWith(extra) {
@@ -12485,22 +12542,25 @@
               }
             }
             if (!checkedV2Bar) return false;
-            // Rule 8 + CLASS-21 + CLASS-29 Guard: 8-Bus Sparse-Slab Console (KX1 + LX1 + YX1 + ZX1 active at 4s @ 600 BPM, <= 5500 ms synchronous .verify() budget!)
+            // Rule 8 + CLASS-21 + CLASS-29 Guard: 8-Bus Sparse-Slab Console (KX1 + LX1 + YX1 + ZX1 + HX1 active at 4s @ 600 BPM, <= 5500 ms synchronous .verify() budget!)
             if (getVocalHarmonicsOps() && getFullBandKitOps() && getAcousticUnpluggedOps()) {
-              var bus8Plan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreId: "grunge_seattle", genreCode29: gCode, durationSec: 4, bpmOverride: 600 });
-              var bus8Opts = { kxCode12: 52219, lxCode12: 35395, yxCode12: 54545, zxCode12: 59573, tonicHz: 147, gainBps: 7800, gtr2MixPct: 115, harmMixPct: 95, backupVoxMixPct: 110 };
+              var hxVerifyOps = getHarmonySoloOps();
+              var hxVerifyCode = hxVerifyOps ? hxVerifyOps.encodeHx12(hxVerifyOps.HX_PRESETS_6[0].spec) : 0;
+              var bus8Plan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreId: "grunge_seattle", genreCode29: gCode, hxCode12: hxVerifyCode, durationSec: 4, bpmOverride: 600 });
+              var bus8Opts = { kxCode12: 52219, lxCode12: 35395, yxCode12: 54545, zxCode12: 59573, hxCode12: hxVerifyCode, tonicHz: 147, gainBps: 7800, gtr2MixPct: 115, harmMixPct: 95, backupVoxMixPct: 110 };
               var bus8Direct = renderSongPlanInt24(bus8Plan, bus8Opts);
               var bus8Cache = createStemCache();
               var bus8Cached = renderSongPlanWithStemCacheInt24(bus8Plan, bus8Opts, bus8Cache);
               if (!bus8Direct || bus8Direct.peak <= 0 || !Array.isArray(bus8Cache.gtr2Slabs) || bus8Cache.gtr2Slabs.length < 1 || !Array.isArray(bus8Cache.backupVoxSlabs) || bus8Cache.backupVoxSlabs.length < 1) return false;
+              if (hxVerifyOps && (!Array.isArray(bus8Cache.harmSlabs) || bus8Cache.harmSlabs.length < 1 || !bus8Plan.occupancyGrid)) return false;
               if (bus8Direct.pcmL.length !== bus8Cached.pcmL.length) return false;
               for (var b8s = 0; b8s < bus8Direct.pcmL.length; b8s += 37) {
                 if (bus8Direct.pcmL[b8s] !== bus8Cached.pcmL[b8s] || bus8Direct.pcmR[b8s] !== bus8Cached.pcmR[b8s]) return false;
               }
               // Verify trimming Ch 8 Backup Choir reuses 8/8 cached stems without rebuilding dense buffers, and Ch 8 Solo isolates vocal choir cleanly!
-              var bus8Trimmed = renderSongPlanWithStemCacheInt24(bus8Plan, { kxCode12: 52219, lxCode12: 35395, yxCode12: 54545, zxCode12: 59573, tonicHz: 147, gainBps: 7800, gtr2MixPct: 115, harmMixPct: 95, backupVoxMixPct: 75 }, bus8Cache);
+              var bus8Trimmed = renderSongPlanWithStemCacheInt24(bus8Plan, { kxCode12: 52219, lxCode12: 35395, yxCode12: 54545, zxCode12: 59573, hxCode12: hxVerifyCode, tonicHz: 147, gainBps: 7800, gtr2MixPct: 115, harmMixPct: 95, backupVoxMixPct: 75 }, bus8Cache);
               if (!bus8Trimmed.cacheHit || bus8Trimmed.stemsRebuilt !== 0 || bus8Trimmed.overdubSlabsRebuilt !== 0 || bus8Trimmed.peak <= 0) return false;
-              var voxSolo = renderSongPlanWithStemCacheInt24(bus8Plan, { kxCode12: 52219, lxCode12: 35395, yxCode12: 54545, zxCode12: 59573, tonicHz: 147, gainBps: 7800, lead: false, chords: false, bass: false, drum: false, gtr2: false, harm: false, leadvox: false, backupvox: true, soloActive: true }, bus8Cache);
+              var voxSolo = renderSongPlanWithStemCacheInt24(bus8Plan, { kxCode12: 52219, lxCode12: 35395, yxCode12: 54545, zxCode12: 59573, hxCode12: hxVerifyCode, tonicHz: 147, gainBps: 7800, lead: false, chords: false, bass: false, drum: false, gtr2: false, harm: false, leadvox: false, backupvox: true, soloActive: true }, bus8Cache);
               if (!voxSolo || voxSolo.peak <= 0 || voxSolo.overdubSlabsRebuilt !== 1) return false;
             }
             return true;
@@ -13147,6 +13207,18 @@
                     notes.push({ startTick: stT, durTicks: durT, freqTenths: Math.trunc((rFreq * midiHarmRel[0]) / midiHarmRel[1]), vel: 82, track: 6 });
                   }
                 }
+              }
+            } else if (ev.kind === "hx_ear_candy" && playHarmM && ((evMask8 & 32) !== 0)) {
+              var vlCandyM = pOps.buildVoiceLedChordTenths(ev.chordStage || { rootNum: 1, rootDen: 1, minor: false }, tonicHz);
+              var cRootM = vlCandyM.bassTenths < 1050 ? vlCandyM.bassTenths * 2 : vlCandyM.bassTenths;
+              if (ev.candyKind === "bell_harm") {
+                var bellFM = ev.allowFifthNode ? Math.trunc((cRootM * 3) / 2) * 2 : cRootM * 2;
+                while (bellFM > 11800) bellFM = Math.trunc(bellFM / 2);
+                notes.push({ startTick: stT, durTicks: durT, freqTenths: bellFM, vel: 72, track: 6 });
+              } else {
+                notes.push({ startTick: stT, durTicks: durT, freqTenths: cRootM, vel: 68, track: 6 });
+                if (ev.allowFifthNode) notes.push({ startTick: stT, durTicks: durT, freqTenths: Math.trunc((cRootM * 3) / 2), vel: 64, track: 6 });
+                notes.push({ startTick: stT, durTicks: durT, freqTenths: cRootM * 2, vel: 66, track: 6 });
               }
             } else if (ev.kind === "lead" && playLeadM) {
               var ch = ev.chordStage || { rootNum: 1, rootDen: 1 };
