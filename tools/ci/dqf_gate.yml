@@ -8,7 +8,7 @@ on:
 
 jobs:
   siso-fast-gate:
-    name: CORE+UI STRICT Static Audit & 53-Brick SISO Verification
+    name: CORE+UI STRICT Static Audit & 54-Brick SISO Verification
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

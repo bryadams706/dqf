@@ -15,6 +15,7 @@
     "AX1_boot_datum": "AX1528028C0",
     "BX1_triplet_energy": "BX16F53D92E",
     "WX1_melody_first12": "WX1908B3820",
+    "KX1_full_studio_wall": "KX1CBFBE6D6",
     "VX1_natural_riddle": "VX1AB1ABA1E",
     "KT1_classic_twin": "KT1B12641B0",
     "PG1_studio_cockpit": "PG17828577C",
@@ -62,6 +63,12 @@
         "hostFp": "48000:645600:39526:3",
         "exactLsbFnv32": "0x2FD7109A"
       }
+    },
+    "pcm_kx1_snare_flam": {
+      "frames": 23760,
+      "peak": 8223813,
+      "hostFp": "48000:23760:13579:158",
+      "exactLsbFnv32": "0x0842A246"
     }
   }
 }

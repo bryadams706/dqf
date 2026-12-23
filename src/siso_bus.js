@@ -81,6 +81,7 @@
       "dqf.interest_scanner": ["KERNEL", "L01", "L12", "S20"],
       "dqf.orbital_band_field": ["KERNEL", "L01", "L12", "S20"],
       "dqf.macro_song_form": ["KERNEL", "L01", "L12"],
+      "dqf.full_band_kit": ["KERNEL", "L01", "L02", "S17", "S20", "S23"],
       "dqf.dsp_filter": ["KERNEL", "L01", "S20"],
       "dqf.distortion_cartridge": ["KERNEL", "L01", "S23"],
       "dqf.fx_rack": ["KERNEL", "L01", "S20", "S23"],

@@ -267,7 +267,7 @@ SISO_BYPASS_RULES: Sequence[Tuple[str, re.Pattern[str]]] = (
         re.compile(
             r"\b(?:DQF|D)\s*\.\s*(?:bricks|brickOrder|z2|pell|zint|nafrho|l02|cover|vec|vecExpr|pll|lz62|bundle|"
             r"lexicon|bare|bareProse|skin|wire|r5|csv|solver|agent|agentTurn|agentLink|prng|ui|host|uiLens|"
-            r"sfx|ambient|music|dist|fxRack|cymbalCartridge|genre|prog|orbitalSong|midiJi|riffAlbum|writersRoom|variationGravity|kinematicTwin|styleHarvester|pageCartridge)\b"
+            r"sfx|ambient|music|dist|fxRack|cymbalCartridge|genre|prog|orbitalSong|midiJi|riffAlbum|writersRoom|variationGravity|kinematicTwin|styleHarvester|fullBandKit|pageCartridge)\b"
         ),
     ),
     (

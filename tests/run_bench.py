@@ -55,6 +55,8 @@ SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
     "music_arrangement.js": ("guitar_arranger", "orbital_song", "midi_ji"),
     "music_generators.js": ("gravity_baseline", "part_generators", "interest_scanner", "orbital_song"),
     "music_interest.js": ("interest_scanner", "writers_room", "orbital_song"),
+    "music_band_field.js": ("orbital_band_field", "macro_song_form", "orbital_song"),
+    "music_full_band.js": ("full_band_kit", "orbital_song"),
     "music_writers_room.js": ("writers_room", "orbital_song"),
     "music_lattice.js": ("dsp_filter", "distortion_cartridge", "fx_rack", "cymbal_cartridge", "music_lattice", "gravity_cartridge", "genre_cartridge", "chord_progression", "song_producer", "orbital_song", "midi_ji", "riff_album"),
     "prime_kernel.js": ("prime",),

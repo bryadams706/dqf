@@ -934,6 +934,145 @@
           return { pcmL: pcmL, pcmR: pcmR, peak: peak, sampleRate: SAMPLE_RATE };
         }
 
+        // Natural 12th/7th-Fret Nodal Bell Harmonic (8670 bps pure mid-bell nodal ring, 0 pick thump, Q20 long tail CLASS-02):
+        function synthBellHarmonicInt24(freqTenthsIn, durMsIn, gainBpsIn) {
+          var fTenths = Math.max(550, Math.min(24000, Math.trunc(freqTenthsIn || 2940)));
+          var durMs = Math.max(180, Math.min(2600, Math.trunc(durMsIn || 680)));
+          var totalSamples = Math.trunc((SAMPLE_RATE * durMs) / 1000);
+          var pcmL = new Int32Array(totalSamples);
+          var pcmR = new Int32Array(totalSamples);
+          var gainBps = Math.max(1000, Math.min(10000, Math.trunc(gainBpsIn || 7200)));
+          var peakScale = Math.trunc((INT24_MAX * gainBps) / 15200);
+          var inc1 = Math.max(8, Math.trunc((fTenths * 16777216) / (SAMPLE_RATE * 10)));
+          var inc2 = Math.min(6000000, inc1 * 2);
+          var inc3 = Math.min(6800000, Math.trunc((inc1 * 3) / 2));
+          var ph1 = 0, ph2 = 4096, ph3 = 8192;
+          var envMain20 = 1048576, envOvertone20 = 1048576;
+          var tauMain = Math.max(4800, Math.trunc((totalSamples * 58) / 100));
+          var tauOver = Math.max(2400, Math.trunc((totalSamples * 28) / 100));
+          var haasRing = new Int32Array(32);
+          var dcAccL = 0, dcAccR = 0, peak = 0;
+
+          for (var i = 0; i < totalSamples; i++) {
+            ph1 = (ph1 + inc1) & 16777215;
+            ph2 = (ph2 + inc2) & 16777215;
+            ph3 = (ph3 + inc3) & 16777215;
+            var s1 = sin16384((ph1 >>> 10) & 16383);
+            var s2 = sin16384((ph2 >>> 10) & 16383);
+            var s3 = sin16384((ph3 >>> 10) & 16383);
+            var eMain10 = envMain20 >> 10;
+            var eOver10 = envOvertone20 >> 10;
+            var bell = (((s1 * 690 + s3 * 190) >> 10) * eMain10 + ((s2 * 240) >> 10) * eOver10) >> 10;
+            var atk10 = i < 144 ? Math.trunc((i * 1024) / 144) : 1024;
+            var end10 = (totalSamples - 1 - i) < 256 ? Math.trunc(((totalSamples - 1 - i) * 1024) / 256) : 1024;
+            var win10 = (atk10 * end10) >> 10;
+            var sigL = (bell * win10) >> 10;
+            haasRing[i & 31] = sigL;
+            var sigR = ((sigL * 810) >> 10) + ((haasRing[(i - 23) & 31] * 260) >> 10);
+            var dcL = stepDcBlockQ18(sigL, dcAccL);
+            var dcR = stepDcBlockQ18(sigR, dcAccR);
+            dcAccL = dcL[1];
+            dcAccR = dcR[1];
+            var outL = i === 0 ? 0 : Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((dcL[0] * peakScale) / 1024)));
+            var outR = i === 0 ? 0 : Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((dcR[0] * peakScale) / 1024)));
+            pcmL[i] = outL;
+            pcmR[i] = outR;
+            var m = Math.max(Math.abs(outL), Math.abs(outR));
+            if (m > peak) peak = m;
+            if (envMain20 > 0) envMain20 -= Math.max(1, Math.trunc(envMain20 / tauMain));
+            if (envOvertone20 > 0) envOvertone20 -= Math.max(1, Math.trunc(envOvertone20 / tauOver));
+          }
+          return { pcmL: pcmL, pcmR: pcmR, peak: peak, sampleRate: SAMPLE_RATE };
+        }
+
+        // Parabolic 680 ms Volume-Pedal Stereo Ambient Guitar Swell (0 pick click, 2443 bps prime allpass shimmer):
+        function synthAmbientVolumeSwellInt24(voicesTenthsIn, durMsIn, gainBpsIn) {
+          var rawV = Array.isArray(voicesTenthsIn) && voicesTenthsIn.length > 0 ? voicesTenthsIn : [1470, 2205, 2940];
+          var nV = Math.min(4, rawV.length);
+          var durMs = Math.max(360, Math.min(3600, Math.trunc(durMsIn || 1100)));
+          var totalSamples = Math.trunc((SAMPLE_RATE * durMs) / 1000);
+          var crestIdx = Math.max(2400, Math.trunc((totalSamples * 58) / 100));
+          var pcmL = new Int32Array(totalSamples);
+          var pcmR = new Int32Array(totalSamples);
+          var gainBps = Math.max(1000, Math.min(10000, Math.trunc(gainBpsIn || 7000)));
+          var peakScale = Math.trunc((INT24_MAX * gainBps) / 15600);
+          var incs = new Int32Array(nV);
+          var phs = new Int32Array(nV);
+          for (var v = 0; v < nV; v++) {
+            var ft = Math.max(450, Math.min(18000, Math.trunc(rawV[v] || 1470)));
+            incs[v] = Math.max(8, Math.trunc((ft * 16777216) / (SAMPLE_RATE * 10)));
+            phs[v] = (v * 3917) & 16777215;
+          }
+          var apL = new Int32Array(149);
+          var apR = new Int32Array(263);
+          var pL = 0, pR = 0;
+          var tailEnv20 = 1048576;
+          var tailTau = Math.max(4800, Math.trunc(((totalSamples - crestIdx) * 68) / 100));
+          var lpL = 0, lpR = 0, dcAccL = 0, dcAccR = 0, lfoPh = 0, peak = 0;
+
+          for (var i = 0; i < totalSamples; i++) {
+            lfoPh = (lfoPh + 29) & 16777215;
+            var vibShift = sin16384((lfoPh >>> 10) & 16383) >> 4;
+            var sumL = 0, sumR = 0;
+            for (var k = 0; k < nV; k++) {
+              var incK = incs[k] + ((k & 1) === 0 ? vibShift : -vibShift);
+              phs[k] = (phs[k] + incK) & 16777215;
+              var p14 = (phs[k] >>> 10) & 16383;
+              var h1 = sin16384(p14);
+              var h2 = sin16384((p14 * 2) & 16383);
+              var h3 = sin16384((p14 * 3) & 16383);
+              var tone = (h1 * 680 + h2 * 230 + h3 * 114) >> 10;
+              if ((k & 1) === 0) { sumL += tone; sumR += (tone * 720) >> 10; }
+              else { sumR += tone; sumL += (tone * 720) >> 10; }
+            }
+            var avgL = Math.trunc(sumL / nV);
+            var avgR = Math.trunc(sumR / nV);
+            var satL = Math.trunc((avgL * 1380) / (960 + Math.abs(avgL)));
+            var satR = Math.trunc((avgR * 1380) / (960 + Math.abs(avgR)));
+
+            var swell10 = 1024;
+            if (i <= crestIdx) {
+              var lin10 = Math.trunc((i * 1024) / crestIdx);
+              swell10 = (lin10 * lin10) >> 10;
+            } else {
+              tailEnv20 = Math.max(0, tailEnv20 - Math.max(1, Math.trunc(tailEnv20 / tailTau)));
+              swell10 = tailEnv20 >> 10;
+            }
+            var end10 = (totalSamples - 1 - i) < 320 ? Math.trunc(((totalSamples - 1 - i) * 1024) / 320) : 1024;
+            var env10 = (swell10 * end10) >> 10;
+            var inSL = (satL * env10) >> 10;
+            var inSR = (satR * env10) >> 10;
+
+            var dL = apL[pL];
+            var vL = Math.max(-16384, Math.min(16384, inSL + ((dL * 560) >> 10)));
+            apL[pL] = vL;
+            pL++; if (pL === 149) pL = 0;
+            var diffL = dL - ((vL * 560) >> 10);
+
+            var dR = apR[pR];
+            var vR = Math.max(-16384, Math.min(16384, inSR + ((dR * 560) >> 10)));
+            apR[pR] = vR;
+            pR++; if (pR === 263) pR = 0;
+            var diffR = dR - ((vR * 560) >> 10);
+
+            lpL += ((diffL - lpL) * 420) >> 10;
+            lpR += ((diffR - lpR) * 420) >> 10;
+            var mixL = ((inSL * 660 + lpL * 480) >> 10);
+            var mixR = ((inSR * 660 + lpR * 480) >> 10);
+            var dcL = stepDcBlockQ18(mixL, dcAccL);
+            var dcR = stepDcBlockQ18(mixR, dcAccR);
+            dcAccL = dcL[1];
+            dcAccR = dcR[1];
+            var outL = i === 0 ? 0 : Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((dcL[0] * peakScale) / 1024)));
+            var outR = i === 0 ? 0 : Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((dcR[0] * peakScale) / 1024)));
+            pcmL[i] = outL;
+            pcmR[i] = outR;
+            var m = Math.max(Math.abs(outL), Math.abs(outR));
+            if (m > peak) peak = m;
+          }
+          return { pcmL: pcmL, pcmR: pcmR, peak: peak, sampleRate: SAMPLE_RATE };
+        }
+
         return {
           kind: "codec",
           encode: encodeAx12,
@@ -956,6 +1095,8 @@
             synthPickScrapeInt24: synthPickScrapeInt24,
             synthFeedbackBloomInt24: synthFeedbackBloomInt24,
             synthFretChuckInt24: synthFretChuckInt24,
+            synthBellHarmonicInt24: synthBellHarmonicInt24,
+            synthAmbientVolumeSwellInt24: synthAmbientVolumeSwellInt24,
             hasHarshSemitoneRub: hasHarshSemitoneRub
           },
           verify: function () {
@@ -1043,6 +1184,14 @@
             var chk = synthFretChuckInt24(true, 7400);
             if (chk.pcmL[0] !== 0 || chk.pcmR[0] !== 0 || chk.peak <= 100000 || chk.peak > INT24_MAX) {
               return { ok: false, reason: "Fret-chuck DSP onset/peak out of int24 spec: " + chk.peak };
+            }
+            var bh = synthBellHarmonicInt24(2940, 420, 7200);
+            if (bh.pcmL[0] !== 0 || bh.pcmR[0] !== 0 || bh.peak <= 100000 || bh.peak > INT24_MAX) {
+              return { ok: false, reason: "Bell-harmonic DSP onset/peak out of int24 spec: " + bh.peak };
+            }
+            var swl = synthAmbientVolumeSwellInt24([1470, 2205, 2940], 680, 7000);
+            if (swl.pcmL[0] !== 0 || swl.pcmR[0] !== 0 || swl.peak <= 100000 || swl.peak > INT24_MAX) {
+              return { ok: false, reason: "Ambient-swell DSP onset/peak out of int24 spec: " + swl.peak };
             }
             return { ok: true, states: total, healedBits: 32, scrapePeak: scr.peak, bloomPeak: blm.peak, chuckPeak: chk.peak };
           }
