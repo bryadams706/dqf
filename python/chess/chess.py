@@ -60,8 +60,9 @@ FLAG_EP = 2
 FLAG_CASTLE_K = 3
 FLAG_CASTLE_Q = 4
 
-SQRT2 = math.sqrt(2.0)
-SILVER_INV = SQRT2 - 1.0
+PELL_SQ2_NUM = 3363
+PELL_SQ2_DEN = 2378
+SILVER_INV_BPS = 4142
 
 Z2_COORDS: Dict[int, Tuple[int, int]] = {
     PAWN:   (1, 0),
@@ -71,7 +72,7 @@ Z2_COORDS: Dict[int, Tuple[int, int]] = {
     QUEEN:  (5, 3),
     KING:   (24, 17),
 }
-Z2_REAL_MAG = {pt: a + b * SQRT2 for pt, (a, b) in Z2_COORDS.items()}
+Z2_MAG_BPS = {pt: (a * 23780000 + b * 33630000) // PELL_SQ2_DEN for pt, (a, b) in Z2_COORDS.items()}
 PLAIN_CP = (100, 305, 333, 563, 950, 20000)
 
 def _build_pll64() -> Tuple[Tuple[int, ...], Tuple[int, ...]]:
@@ -174,7 +175,7 @@ Z_EP = [_zrng.getrandbits(64) for _ in range(9)]
 Z_SIDE = _zrng.getrandbits(64)
 
 CENTRAL_PST = tuple(
-    int(12 - 2 * (abs((sq & 7) - 3.5) + abs((sq >> 3) - 3.5))) for sq in range(64)
+    12 - (abs(2 * (sq & 7) - 7) + abs(2 * (sq >> 3) - 7)) for sq in range(64)
 )
 
 # ============================================================================
@@ -639,13 +640,13 @@ def classify_square_gate(ep_walls: int, sq: int, friendly_guard: int = 0) -> Tup
         sc = -10 + (diag_walls + orth_walls) * 3 + outpost_anchor + pll_bonus
     return tp, sc
 
-def compute_4register_telemetry(board: BitBoard, color: int) -> Dict[str, float]:
+def compute_4register_telemetry(board: BitBoard, color: int) -> Dict[str, int]:
     friendly_pawn_guard = board.pawn_attacks(color)
     enemy_pawn_walls = board.pawn_attacks(1 - color)
-    king_mag = Z2_REAL_MAG[KING]
-    active_mag = 0.0
-    unanchored_fwd_mag = 0.0
-    bulk_mag = 0.0
+    king_mag_bps = Z2_MAG_BPS[KING]
+    active_mag_bps = 0
+    unanchored_fwd_mag_bps = 0
+    bulk_mag_bps = 0
 
     bb = board.occ[color]
     while bb:
@@ -655,31 +656,32 @@ def compute_4register_telemetry(board: BitBoard, color: int) -> Dict[str, float]
         pt = board.mailbox[sq] & 7
         if pt == KING:
             continue
-        mag = Z2_REAL_MAG[pt]
-        active_mag += mag
+        mag = Z2_MAG_BPS[pt]
+        active_mag_bps += mag
         r = sq >> 3
         in_enemy_half = (r >= 4) if color == WHITE else (r <= 3)
         guarded = bool((friendly_pawn_guard >> sq) & 1)
         hit = bool((enemy_pawn_walls >> sq) & 1)
 
         if pt == PAWN and not in_enemy_half:
-            bulk_mag += mag
+            bulk_mag_bps += mag
         elif in_enemy_half and (not guarded or hit):
-            unanchored_fwd_mag += mag
+            unanchored_fwd_mag_bps += mag
 
-    denom_anchored = king_mag + active_mag
+    denom_anchored = max(1, king_mag_bps + active_mag_bps)
+    denom_active = max(1, active_mag_bps)
     k_bb = board.pieces[color][KING]
     k_sq = (k_bb & -k_bb).bit_length() - 1 if k_bb else 0
     ring_tot = max(1, KING_MASK[k_sq].bit_count())
     free_dof = board.king_escape_dof(color)
-    king_clamp = (ring_tot - free_dof + (1.5 if board.in_check(color) else 0.0)) / ring_tot
+    king_clamp_bps = ((2 * (ring_tot - free_dof) + (3 if board.in_check(color) else 0)) * 10000) // (2 * ring_tot)
 
     return {
-        "total_z2": round(active_mag, 3),
-        "bulk_share": round(bulk_mag / max(1e-9, active_mag), 4),
-        "f_hat_n": round(unanchored_fwd_mag / max(1e-9, active_mag), 4),
-        "f_hat_anchored": round(unanchored_fwd_mag / denom_anchored, 4),
-        "f_hat_king_clamp": round(king_clamp, 4),
+        "total_z2_bps": active_mag_bps,
+        "bulk_share_bps": (bulk_mag_bps * 10000) // denom_active if active_mag_bps > 0 else 0,
+        "f_hat_n": (unanchored_fwd_mag_bps * 10000) // denom_active if active_mag_bps > 0 else 0,
+        "f_hat_anchored": (unanchored_fwd_mag_bps * 10000) // denom_anchored,
+        "f_hat_king_clamp": king_clamp_bps,
     }
 
 # ============================================================================
@@ -885,15 +887,15 @@ def _shootout_worker(args: Tuple[int, int]) -> Dict:
     results = {}
     for mode in ("linear_0_63", "random_ctrl", "dqf_moat_pll17"):
         b, seq = make_opening_seed_board(pos_id, 4)
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         mv, sc, st = search_best_move(b, depth, mode, False, {b.zobrist: 1})
-        ms = (time.perf_counter() - t0) * 1000.0
+        ms = (time.perf_counter_ns() - t0) // 1_000_000
         results[mode] = {
             "move": move_uci(mv) if mv else "none",
             "score": sc,
             "nodes": st["nodes"],
             "cutoffs": st["cutoffs"],
-            "ms": round(ms, 3),
+            "ms": ms,
             "opening": " ".join(seq),
         }
     return {"pos_id": pos_id, "results": results}
@@ -921,7 +923,7 @@ def _selfplay_worker(args: Tuple[int, int, int]) -> Dict:
     p0_glides = 0
     d_snap = 0
     gate_counts = {1: 0, 2: 0, 3: 0, 4: 0}
-    peak_f_hat = [0.0, 0.0]
+    peak_f_hat = [0, 0]
     step_dists: List[List[int]] = [[], []]
     prev_target_sq = -1
     ply_rows = []
@@ -1082,7 +1084,7 @@ def audit_pgn_file(pgn_path: str, max_games: int = 500) -> List[Dict]:
         b = BitBoard.from_fen(START_FEN)
         p0_cnt, ds_cnt = 0, 0
         gates = {1: 0, 2: 0, 3: 0, 4: 0}
-        peak_fh = [0.0, 0.0]
+        peak_fh = [0, 0]
         steps: List[List[int]] = [[], []]
         prev_t = -1
         plies = 0
@@ -1170,7 +1172,7 @@ def perft(board: BitBoard, depth: int) -> int:
     return nodes
 
 def cmd_selfcheck() -> None:
-    t0 = time.perf_counter()
+    t0 = time.perf_counter_ns()
     b0 = BitBoard.from_fen(START_FEN)
     z0 = b0.zobrist
     p1, p2, p3 = perft(b0, 1), perft(b0, 2), perft(b0, 3)
@@ -1194,18 +1196,18 @@ def cmd_selfcheck() -> None:
                 assert healed == w48 and fb == byte_i and fbit == bit_i
                 total_heals += 1
 
-    ms = (time.perf_counter() - t0) * 1000.0
-    out_print(f"[STEP 1: DQF-CHESS SELFCHECK OK in {ms:.1f} ms]")
+    ms = (time.perf_counter_ns() - t0) // 1_000_000
+    out_print(f"[STEP 1: DQF-CHESS SELFCHECK OK in {ms} ms]")
     out_print(f"  Start Perft(1..3) : {p1}, {p2}, {p3} (Zobrist invariant preserved)")
     out_print(f"  Kiwipete Perft(2) : {kp1}, {kp2} (Castling, EP, Pins & Promotions verified)")
     out_print(f"  CRC16-Chiral16 48b: {total_heals}/{total_heals} single-bit flips detected & healed")
     out_print(f"  PLL_64[0..11]     : {PLL_64[:12]}\n")
 
 def cmd_shootout(positions: int, depth: int, workers: int) -> None:
-    t0 = time.perf_counter()
+    t0 = time.perf_counter_ns()
     rows = _map_tasks(_shootout_worker, [(i, depth) for i in range(positions)], workers)
 
-    totals = {m: {"nodes": 0, "cutoffs": 0, "ms": 0.0} for m in ("linear_0_63", "random_ctrl", "dqf_moat_pll17")}
+    totals = {m: {"nodes": 0, "cutoffs": 0, "ms": 0} for m in ("linear_0_63", "random_ctrl", "dqf_moat_pll17")}
     score_mismatches = 0
     for r in rows:
         res = r["results"]
@@ -1217,19 +1219,19 @@ def cmd_shootout(positions: int, depth: int, workers: int) -> None:
             totals[m]["cutoffs"] += res[m]["cutoffs"]
             totals[m]["ms"] += res[m]["ms"]
 
-    wall_s = time.perf_counter() - t0
+    wall_ms = max(1, (time.perf_counter_ns() - t0) // 1_000_000)
     lin_n = max(1, totals["linear_0_63"]["nodes"])
     rnd_n = max(1, totals["random_ctrl"]["nodes"])
     dqf_n = max(1, totals["dqf_moat_pll17"]["nodes"])
 
-    out_print(f"[STEP 2: A/B MOVE-ORDERING SHOOTOUT | {positions} Positions @ Depth {depth} | {wall_s:.2f}s]")
+    out_print(f"[STEP 2: A/B MOVE-ORDERING SHOOTOUT | {positions} Positions @ Depth {depth} | {wall_ms} ms]")
     out_print(f"  Minimax Score Mismatches : {score_mismatches} / {positions} (0 confirms identical search truth)")
     out_print(f"  1. Linear 0..63 Scan     : {lin_n:,} nodes ({totals['linear_0_63']['cutoffs']:,} cutoffs)")
     out_print(f"  2. Seeded Random Control : {rnd_n:,} nodes ({totals['random_ctrl']['cutoffs']:,} cutoffs)")
     out_print(f"  3. DQF Moat + PLL_64     : {dqf_n:,} nodes ({totals['dqf_moat_pll17']['cutoffs']:,} cutoffs)")
-    out_print(f"  -> DQF Node Reduction    : {lin_n / dqf_n:.3f}x vs Linear | {rnd_n / dqf_n:.3f}x vs Random\n")
+    out_print(f"  -> DQF Node Reduction    : {(lin_n * 1000) // dqf_n} permil vs Linear | {(rnd_n * 1000) // dqf_n} permil vs Random\n")
 
-def _print_batch_summary(label: str, games: List[Dict], wall_s: float) -> None:
+def _print_batch_summary(label: str, games: List[Dict], wall_ms: int) -> None:
     n = len(games)
     if not n:
         out_print("No games processed.")
@@ -1260,34 +1262,35 @@ def _print_batch_summary(label: str, games: List[Dict], wall_s: float) -> None:
 
     qt = max(1, q_sum["total"])
     gt = max(1, sum(g_sum.values()))
-    out_print(f"[{label} | {n} Games ({tot_plies:,} Plies) in {wall_s:.2f}s ({tot_plies / max(0.001, wall_s):,.0f} plies/s)]")
+    safe_ms = max(1, wall_ms)
+    out_print(f"[{label} | {n} Games ({tot_plies:,} Plies) in {safe_ms} ms ({(tot_plies * 1000) // safe_ms:,} plies/s)]")
     out_print(f"  Outcomes                 : {outcomes}")
-    out_print(f"  Syracuse Tape Split      : P0 Glides = {tot_p0:,} ({100*tot_p0/max(1,tot_plies):.1f}%) | D_snap Choices = {tot_ds:,} ({100*tot_ds/max(1,tot_plies):.1f}%)")
+    out_print(f"  Syracuse Tape Split      : P0 Glides = {tot_p0:,} ({(10000*tot_p0)//max(1,tot_plies)} bps) | D_snap Choices = {tot_ds:,} ({(10000*tot_ds)//max(1,tot_plies)} bps)")
     out_print(
-        f"  Sieve-Gate Destinations  : [█●█] Pin={g_sum[1]} ({100*g_sum[1]/gt:.1f}%) | "
-        f"[█●○] Ent={g_sum[2]} ({100*g_sum[2]/gt:.1f}%) | "
-        f"[○●█] Ext={g_sum[3]} ({100*g_sum[3]/gt:.1f}%) | "
-        f"[○●○] Int={g_sum[4]} ({100*g_sum[4]/gt:.1f}%)"
+        f"  Sieve-Gate Destinations  : [█●█] Pin={g_sum[1]} ({(10000*g_sum[1])//gt} bps) | "
+        f"[█●○] Ent={g_sum[2]} ({(10000*g_sum[2])//gt} bps) | "
+        f"[○●█] Ext={g_sum[3]} ({(10000*g_sum[3])//gt} bps) | "
+        f"[○●○] Int={g_sum[4]} ({(10000*g_sum[4])//gt} bps)"
     )
     out_print(
-        f"  4-Move Quartet Rhythm    : Flat AP-4={q_sum['flat_ap4']} ({100*q_sum['flat_ap4']/qt:.1f}%) | "
-        f"Arch(^)={q_sum['arch']} ({100*q_sum['arch']/qt:.1f}%) | "
-        f"Pinch(v)={q_sum['pinch']} ({100*q_sum['pinch']/qt:.1f}%)"
+        f"  4-Move Quartet Rhythm    : Flat AP-4={q_sum['flat_ap4']} ({(10000*q_sum['flat_ap4'])//qt} bps) | "
+        f"Arch(^)={q_sum['arch']} ({(10000*q_sum['arch'])//qt} bps) | "
+        f"Pinch(v)={q_sum['pinch']} ({(10000*q_sum['pinch'])//qt} bps)"
     )
     if winner_fhat and loser_fhat:
-        mw = sum(winner_fhat) / len(winner_fhat)
-        ml = sum(loser_fhat) / len(loser_fhat)
-        over_l = sum(1 for x in loser_fhat if x >= SILVER_INV)
+        mw = sum(winner_fhat) // len(winner_fhat)
+        ml = sum(loser_fhat) // len(loser_fhat)
+        over_l = sum(1 for x in loser_fhat if x >= SILVER_INV_BPS)
         out_print(
-            f"  Peak Unanchored F_hat_N  : Winners mean={mw:.3f} vs Losers mean={ml:.3f} "
-            f"(Losers >= 0.4142 ceiling: {over_l}/{len(loser_fhat)})"
+            f"  Peak Unanchored F_hat_N  : Winners mean={mw} bps vs Losers mean={ml} bps "
+            f"(Losers >= 4142 bps ceiling: {over_l}/{len(loser_fhat)})"
         )
 
 def cmd_batch(games_cnt: int, depth: int, max_plies: int, workers: int, out_prefix: str) -> None:
-    t0 = time.perf_counter()
+    t0 = time.perf_counter_ns()
     games = _map_tasks(_selfplay_worker, [(i, depth, max_plies) for i in range(games_cnt)], workers)
-    wall_s = time.perf_counter() - t0
-    _print_batch_summary("STEP 3: DQF HEADLESS SELF-PLAY BATCH", games, wall_s)
+    wall_ms = max(1, (time.perf_counter_ns() - t0) // 1_000_000)
+    _print_batch_summary("STEP 3: DQF HEADLESS SELF-PLAY BATCH", games, wall_ms)
 
     base = Path(out_prefix)
     if not base.is_absolute():
@@ -1314,10 +1317,10 @@ def cmd_pgn(pgn_path: str, max_games: int, out_prefix: str) -> None:
         p_file = SCRIPT_DIR / p_file
     if not p_file.is_file():
         raise SystemExit(f"PGN file not found: {p_file}")
-    t0 = time.perf_counter()
+    t0 = time.perf_counter_ns()
     games = audit_pgn_file(str(p_file), max_games=max_games)
-    wall_s = time.perf_counter() - t0
-    _print_batch_summary(f"DQF HUMAN/MASTER PGN AUDIT ({p_file.name})", games, wall_s)
+    wall_ms = max(1, (time.perf_counter_ns() - t0) // 1_000_000)
+    _print_batch_summary(f"DQF HUMAN/MASTER PGN AUDIT ({p_file.name})", games, wall_ms)
 
     base = Path(out_prefix)
     if not base.is_absolute():

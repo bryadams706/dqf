@@ -444,7 +444,7 @@ class L05ProvenStone:
     lucas_p: int
     track_a: int
     track_b: int
-    elapsed_ms: float
+    elapsed_ms: int
 
 
 def find_lucas_witness_l05(n: int, m_mult: int, p_prev: int) -> Optional[int]:
@@ -540,7 +540,7 @@ def climb_l05_quadratic_stones(
             lucas_p=0,
             track_a=tr0[0],
             track_b=tr0[1],
-            elapsed_ms=0.0,
+            elapsed_ms=0,
         )
     ]
 
@@ -554,7 +554,7 @@ def climb_l05_quadratic_stones(
 
     cur_p = seed_prime
     for step in range(1, num_stones + 1):
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         window = 4_000
         m_base = 1
         found_stone: Optional[L05ProvenStone] = None
@@ -590,7 +590,7 @@ def climb_l05_quadratic_stones(
                     continue
                 lucas_p = find_lucas_witness_l05(n_cand, m_val, cur_p)
                 if lucas_p is not None:
-                    dt_ms = (time.perf_counter() - t0) * 1000.0
+                    dt_ms = ((time.perf_counter_ns() - t0) // 1_000_000)
                     found_stone = L05ProvenStone(
                         step=step,
                         prime=n_cand,
@@ -623,7 +623,7 @@ class PocklingtonZ2Stone:
     k_mult: int
     witness_a: int
     track_z2: Optional[Tuple[int, int]]
-    elapsed_ms: float
+    elapsed_ms: int
 
 
 def verify_pocklington_chain(chain: List[PocklingtonZ2Stone]) -> bool:
@@ -661,4 +661,64 @@ def climb_pocklington_z2_staircase(
     seeding k from SHA-256(Track_{p_i}) and proving 100% deterministic primality.
     """
     if not prove_small_prime_trial(seed_prime):
-        raise ValueError(f"Root seed_
+        raise ValueError(f"Root seed_prime={seed_prime} failed trial-division proof")
+
+    tr0 = cornacchia_track_z2(seed_prime) if seed_prime.bit_length() <= cornacchia_max_bits else None
+    chain: List[PocklingtonZ2Stone] = [
+        PocklingtonZ2Stone(
+            step=0,
+            prime=seed_prime,
+            bits=seed_prime.bit_length(),
+            digits=len(str(seed_prime)),
+            k_mult=0,
+            witness_a=0,
+            track_z2=tr0,
+            elapsed_ms=0,
+        )
+    ]
+
+    cur_p = seed_prime
+    cur_tr = tr0
+    step_idx = 0
+    while cur_p.bit_length() < target_bits:
+        t0 = time.perf_counter_ns()
+        step_idx += 1
+        max_k = max(1, (cur_p - 2) // 8)
+        eff_step = min(max(1, step_bits), max(1, cur_p.bit_length() - 4))
+        want_k_bits = max(1, eff_step - 3)
+        seed_str = f"{cur_tr[0]}:{cur_tr[1]}" if cur_tr is not None else str(cur_p)
+        h_int = int.from_bytes(hashlib.sha256(seed_str.encode("utf-8")).digest(), "big")
+        k_base = (1 << (want_k_bits - 1)) | (h_int & ((1 << max(0, want_k_bits - 1)) - 1))
+        if k_base > max_k:
+            k_base = max(1, max_k // 2)
+
+        odd_sieve = [q for q in sieve_primes if q > 2 and cur_p % q != 0]
+        k_cur = max(1, k_base)
+        found: Optional[PocklingtonZ2Stone] = None
+        while found is None:
+            if k_cur > max_k:
+                k_cur = 1
+            n_cand = 8 * k_cur * cur_p + 1
+            if all(n_cand % q != 0 for q in odd_sieve[:256]):
+                for a_wit in (2, 3, 5, 7, 11, 13):
+                    u_val = pow(a_wit, 8 * k_cur, n_cand)
+                    if u_val != 1 and pow(u_val, cur_p, n_cand) == 1 and math.gcd(u_val - 1, n_cand) == 1:
+                        tr_next = cornacchia_track_z2(n_cand) if n_cand.bit_length() <= cornacchia_max_bits else None
+                        dt_ms = (time.perf_counter_ns() - t0) // 1_000_000
+                        found = PocklingtonZ2Stone(
+                            step=step_idx,
+                            prime=n_cand,
+                            bits=n_cand.bit_length(),
+                            digits=len(str(n_cand)),
+                            k_mult=k_cur,
+                            witness_a=a_wit,
+                            track_z2=tr_next,
+                            elapsed_ms=dt_ms,
+                        )
+                        break
+            k_cur += 1
+
+        chain.append(found)
+        cur_p = found.prime
+        cur_tr = found.track_z2
+    return chain

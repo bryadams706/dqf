@@ -99,8 +99,74 @@ except ImportError:
                 shift += 7
 
         @staticmethod
-        def compute_chiral16_tag(a: int, b: int) -> int:
-            return ((a % 65537) ^ ((b % 65537) * 257)) & 0xFFFF
+        def _int_to_naf2_sparse(x: int) -> List[Tuple[int, int]]:
+            nz: List[Tuple[int, int]] = []
+            pos = 0
+            while x != 0:
+                if (x & 1) == 0:
+                    m = (x & -x).bit_length() - 1
+                    x >>= m
+                    pos += m
+                c = 2 - (x & 3)
+                nz.append((pos, c))
+                x = (x - c) >> 1
+                pos += 1
+            return nz
+
+        @classmethod
+        def compute_chiral16_tag(cls, a: int, b: int) -> int:
+            p0_cnt, odd_cnt, lspin_cnt = 0, 0, 0
+            gate_poly, cursor_idx = 0x5A3C, 0
+            ca, cb = a, b
+            while ca != 0 or cb != 0:
+                if (ca & 1) == 0 and (cb & 1) == 0:
+                    ma = (ca & -ca).bit_length() - 1 if ca != 0 else cb.bit_length() + 1
+                    mb = (cb & -cb).bit_length() - 1 if cb != 0 else ca.bit_length() + 1
+                    m = ma if ma < mb else mb
+                    if m > 0:
+                        ca >>= m
+                        cb >>= m
+                        p0_cnt += 2 * m
+                        cursor_idx += 2 * m
+                        continue
+                if (ca & 1) == 0:
+                    ca, cb = cb, ca >> 1
+                    p0_cnt += 1
+                    cursor_idx += 1
+                else:
+                    s = 1 - 2 * ((ca < 0) ^ (cb <= 0))
+                    d0 = (ca ^ cb) & 1
+                    op = 1 + (1 - s) + d0
+                    ca, cb = s * cb - (ca >> 1), (s * ca - cb + 1) >> 1
+                    odd_cnt += 1
+                    if op >= 3:
+                        lspin_cnt += 1
+                    gate_poly = ((gate_poly * 131) ^ ((cursor_idx + 1) * (op + 3))) & 0xFFFFFFFF
+                    cursor_idx += 1
+
+            na_sp = cls._int_to_naf2_sparse(a)
+            nb_sp = cls._int_to_naf2_sparse(b)
+            w_even = sum(((m + 1) * (m + 3)) * c for m, c in na_sp)
+            w_odd = sum(((m + 1) * (m + 2)) * c for m, c in nb_sp)
+            l_rad_val = p0_cnt + 2 * odd_cnt
+            af16, bf16 = a % 65537, b % 65537
+            af8, bf8 = a % 257, b % 257
+            h = (
+                (p0_cnt * 0x9E3779B1)
+                ^ (l_rad_val * 0x85EBCA77)
+                ^ ((w_even & 0xFFFFFFFF) * 0xC2B2AE3D)
+                ^ ((w_odd & 0xFFFFFFFF) * 0x27D4EB2F)
+                ^ (af16 * 0x165667B1)
+                ^ (bf16 * 0xD3A2646C)
+                ^ ((af8 << 8) | bf8)
+                ^ gate_poly
+            ) & 0xFFFFFFFF
+            h ^= h >> 16
+            h = (h * 0x7FEB352D) & 0xFFFFFFFF
+            h ^= h >> 15
+            h = (h * 0x846CA68B) & 0xFFFFFFFF
+            h ^= h >> 16
+            return ((h & 0x3FFF) << 2) | ((lspin_cnt & 1) << 1) | (p0_cnt & 1)
 
         @staticmethod
         def sqrt_mod_p(a: int, p: int) -> Optional[int]:
@@ -450,7 +516,7 @@ class SectorMintUnit:
     def solve(
         self, target_bits: int, force_orth_phase: Optional[int] = None, race_stop_ev=None
     ) -> Optional[Dict[str, object]]:
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         half_b = target_bits >> 1
         odd_t = (target_bits & 1) == 1
         x_base = beam_base_x(half_b, odd_t)
@@ -534,7 +600,7 @@ class SectorMintUnit:
                                 "quat_4d": (xh, self.yq, self.zq, self.wq),
                                 "wire_bits": len(blob) * 8, "descriptor": blob,
                                 "mr_calls": mr_calls, "gcd_cuts": gcd_cuts,
-                                "worker_ms": (time.perf_counter() - t0) * 1000.0, "pid": os.getpid(),
+                                "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000), "pid": os.getpid(),
                             }
 
             if self.sector_id in (1, 7):
@@ -590,7 +656,7 @@ class SectorMintUnit:
                                 "bits": cand.bit_length(), "prime": cand, "quat_4d": (xo, 0, zc, 0),
                                 "wire_bits": len(blob) * 8, "descriptor": blob,
                                 "mr_calls": mr_calls, "gcd_cuts": gcd_cuts,
-                                "worker_ms": (time.perf_counter() - t0) * 1000.0, "pid": os.getpid(),
+                                "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000), "pid": os.getpid(),
                             }
 
 
@@ -644,7 +710,7 @@ class KeystoneMintUnit:
         return x, stride
 
     def solve(self, target_bits: int, race_stop_ev=None) -> Optional[Dict[str, object]]:
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         x_base = beam_base_x(target_bits >> 1, (target_bits & 1) == 1)
         ps = [self._spin_pin(x_base, qk, rq2) for _, qk, _, rq2 in self.keystones]
         x_pins = [item[0] for item in ps]
@@ -727,7 +793,7 @@ class KeystoneMintUnit:
                                 "factored_out": [q_low], "track_2d": tr_q,
                                 "wire_bits": len(blob) * 8, "descriptor": blob,
                                 "mr_calls": mr_calls, "gcd_cuts": gcd_cuts,
-                                "worker_ms": (time.perf_counter() - t0) * 1000.0, "pid": os.getpid(),
+                                "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000), "pid": os.getpid(),
                             }
             rev_num += 1
 
@@ -756,7 +822,7 @@ class CoinSorterFermatFactorUnit:
             self.qr_plates.append((m, tuple(by_kn)))
 
     def solve(self, n_comp: int, stop_ev) -> Optional[Dict[str, object]]:
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         w, ones = self.w, self.ones
         states = []
         for k in HARMONIC_MULTIPLIERS:
@@ -767,7 +833,7 @@ class CoinSorterFermatFactorUnit:
             if a0 * a0 == kn:
                 g = math.gcd(a0, n_comp)
                 if 1 < g < n_comp:
-                    return {"factor": g, "method": f"CoinFermat(k={k},exact)", "steps": 1, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                    return {"factor": g, "method": f"CoinFermat(k={k},exact)", "steps": 1, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
             states.append([k, kn, a0, tuple((m, tbl[kn % m]) for m, tbl in self.qr_plates)])
 
         steps = 0
@@ -792,7 +858,7 @@ class CoinSorterFermatFactorUnit:
                             if 1 < g < n_comp:
                                 return {
                                     "factor": g, "method": f"CoinSorter_Fermat(k={k},off={r_idx*w+off})",
-                                    "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0,
+                                    "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000),
                                 }
                 states[s_idx][2] = a_cur + w
         return None
@@ -820,7 +886,7 @@ class TrackZ2SqrtPellFactorUnit:
     def solve(self, n_comp: int, stop_ev) -> Optional[Dict[str, object]]:
         if (n_comp & 7) not in (1, 7):
             return None
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         w = self.w
         b_max = math.isqrt((n_comp - 1) >> 1)
         p_masks = tuple((m, tbl[n_comp % m]) for m, tbl in self.b_plates)
@@ -847,7 +913,7 @@ class TrackZ2SqrtPellFactorUnit:
                         if g0 > 1:
                             gn = math.gcd(g0, n_comp)
                             if 1 < gn < n_comp:
-                                return {"factor": gn, "method": "TrackZ2_NonPrimitiveRay", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                                return {"factor": gn, "method": "TrackZ2_NonPrimitiveRay", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                             continue
                         pt = (a_try, b_try)
                         if pt not in tracks:
@@ -857,7 +923,7 @@ class TrackZ2SqrtPellFactorUnit:
                                 for cd in (abs(a1 * b2_t - a2_t * b1), a1 * b2_t + a2_t * b1):
                                     g = math.gcd(cd, n_comp)
                                     if 1 < g < n_comp:
-                                        return {"factor": g, "method": "TrackZ2_CrossDet+SqrtPell", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                                        return {"factor": g, "method": "TrackZ2_CrossDet+SqrtPell", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
             b_cur += w
             b_top = max(1, b_top - w)
         return None
@@ -888,14 +954,14 @@ class Hilbert90QuadRotorFactorUnit:
         return (r0, r1)
 
     def solve(self, n_comp: int, stop_ev) -> Optional[Dict[str, object]]:
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         d = self.d_rad
         rotors: List[Tuple[int, int]] = []
         for a, b in self.gears:
             ng = (a * a - d * b * b) % n_comp
             g = math.gcd(ng, n_comp)
             if 1 < g < n_comp:
-                return {"factor": g, "method": f"{self.label}_GearNorm", "steps": 1, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                return {"factor": g, "method": f"{self.label}_GearNorm", "steps": 1, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
             if g < n_comp:
                 inv_ng = pow(ng, -1, n_comp)
                 rotors.append((((a * a + d * b * b) * inv_ng) % n_comp, (2 * a * b * inv_ng) % n_comp))
@@ -919,17 +985,17 @@ class Hilbert90QuadRotorFactorUnit:
             if (idx & 63) == 0:
                 g = math.gcd(acc, n_comp)
                 if 1 < g < n_comp:
-                    return {"factor": g, "method": f"{self.label}_Stage1(q<={q})", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                    return {"factor": g, "method": f"{self.label}_Stage1(q<={q})", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                 if g == n_comp:
                     for uc in rotors:
                         g2 = math.gcd(uc[1], n_comp)
                         if 1 < g2 < n_comp:
-                            return {"factor": g2, "method": f"{self.label}_Stage1", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                            return {"factor": g2, "method": f"{self.label}_Stage1", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                     acc = 1
 
         g = math.gcd(acc, n_comp)
         if 1 < g < n_comp:
-            return {"factor": g, "method": f"{self.label}_Stage1_End", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+            return {"factor": g, "method": f"{self.label}_Stage1_End", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
 
         if not self.p_stage2 or stop_ev.is_set():
             return None
@@ -960,16 +1026,16 @@ class Hilbert90QuadRotorFactorUnit:
             if (idx2 & 255) == 0:
                 g2 = math.gcd(acc2, n_comp)
                 if 1 < g2 < n_comp:
-                    return {"factor": g2, "method": f"{self.label}_Stage2(p<={p_cur})", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                    return {"factor": g2, "method": f"{self.label}_Stage2(p<={p_cur})", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                 if g2 == n_comp:
                     g3 = math.gcd(cur_u[1], n_comp)
                     if 1 < g3 < n_comp:
-                        return {"factor": g3, "method": f"{self.label}_Stage2", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                        return {"factor": g3, "method": f"{self.label}_Stage2", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                     acc2 = 1
 
         g2 = math.gcd(acc2, n_comp)
         if 1 < g2 < n_comp:
-            return {"factor": g2, "method": f"{self.label}_Stage2_End", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+            return {"factor": g2, "method": f"{self.label}_Stage2_End", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
         return None
 
 
@@ -1053,21 +1119,21 @@ class Stage2BSGSMontgomeryECMUnit:
                     k += ms
                     if g > 1:
                         if g < n_comp:
-                            return {"factor": g, "method": f"Toroid_BrentRho(c={c_off})", "steps": iters, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                            return {"factor": g, "method": f"Toroid_BrentRho(c={c_off})", "steps": iters, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                         yb = ys
                         for _ in range(ms):
                             yb = (yb * yb + c_off) % n_comp
                             gb = math.gcd(abs(x - yb), n_comp)
                             if gb > 1:
                                 if gb < n_comp:
-                                    return {"factor": gb, "method": f"Toroid_BrentRho_BT(c={c_off})", "steps": iters, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                                    return {"factor": gb, "method": f"Toroid_BrentRho_BT(c={c_off})", "steps": iters, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                                 break
                         break
                 r <<= 1
         return None
 
     def solve(self, n_comp: int, stop_ev) -> Optional[Dict[str, object]]:
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         nbits = n_comp.bit_length()
         if self.rho_preamble_limit > 0:
             r_lim = (1 << 16) if nbits <= 84 else (1 << 12)
@@ -1096,7 +1162,7 @@ class Stage2BSGSMontgomeryECMUnit:
                 den = (16 * u3 * v) % n_comp
                 g = math.gcd(den, n_comp)
                 if 1 < g < n_comp:
-                    return {"factor": g, "method": f"MontECM_B{self.bank_id}_Init(s={sigma})", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                    return {"factor": g, "method": f"MontECM_B{self.bank_id}_Init(s={sigma})", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                 if g == n_comp:
                     continue
                 a24 = ((vmu * vmu * vmu * (3 * u + v)) * pow(den, -1, n_comp)) % n_comp
@@ -1113,7 +1179,7 @@ class Stage2BSGSMontgomeryECMUnit:
                     if (idx & 127) == 0:
                         gz = math.gcd(acc1, n_comp)
                         if 1 < gz < n_comp:
-                            return {"factor": gz, "method": f"MontECM_B{self.bank_id}_Stage1(s={sigma},B1={b1})", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                            return {"factor": gz, "method": f"MontECM_B{self.bank_id}_Stage1(s={sigma},B1={b1})", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                         if gz == n_comp:
                             dead = True
                             break
@@ -1121,7 +1187,7 @@ class Stage2BSGSMontgomeryECMUnit:
                     continue
                 gz = math.gcd(acc1, n_comp)
                 if 1 < gz < n_comp:
-                    return {"factor": gz, "method": f"MontECM_B{self.bank_id}_Stage1(s={sigma},B1={b1})", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                    return {"factor": gz, "method": f"MontECM_B{self.bank_id}_Stage1(s={sigma},B1={b1})", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                 if pz == 0 or gz == n_comp:
                     continue
 
@@ -1155,7 +1221,7 @@ class Stage2BSGSMontgomeryECMUnit:
                     if (step_m & 127) == 0:
                         g2 = math.gcd(acc2, n_comp)
                         if 1 < g2 < n_comp:
-                            return {"factor": g2, "method": f"MontECM_B{self.bank_id}_Stage2_BSGS(s={sigma},p<={m_val*210})", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                            return {"factor": g2, "method": f"MontECM_B{self.bank_id}_Stage2_BSGS(s={sigma},p<={m_val*210})", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                         if g2 == n_comp:
                             break
                     gm_nxt = self._xadd(gm_cur[0], gm_cur[1], wx, wz, gm_prev[0], gm_prev[1], n_comp)
@@ -1163,7 +1229,7 @@ class Stage2BSGSMontgomeryECMUnit:
 
                 g2 = math.gcd(acc2, n_comp)
                 if 1 < g2 < n_comp:
-                    return {"factor": g2, "method": f"MontECM_B{self.bank_id}_Stage2_BSGS(s={sigma},B2={b2})", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                    return {"factor": g2, "method": f"MontECM_B{self.bank_id}_Stage2_BSGS(s={sigma},B2={b2})", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
         return None
 
 
@@ -1190,7 +1256,7 @@ def unified_siso_worker_loop(
     out_q: mp.Queue,
     stop_ev,
 ) -> None:
-    tb = time.perf_counter()
+    tb = time.perf_counter_ns()
     all_odd_master = fast_odd_primes_upto(1600000)
     odd_524k = [p for p in all_odd_master if p <= 524288]
 
@@ -1209,7 +1275,7 @@ def unified_siso_worker_loop(
     else:
         factor_unit = Stage2BSGSMontgomeryECMUnit(f_param, 3, all_odd_master, rho_preamble_limit=0)
 
-    out_q.put(("READY", slot_idx, core_name, os.getpid(), (time.perf_counter() - tb) * 1000.0))
+    out_q.put(("READY", slot_idx, core_name, os.getpid(), ((time.perf_counter_ns() - tb) // 1_000_000)))
 
     while True:
         msg = cmd_q.get()
@@ -1331,7 +1397,7 @@ class DQFMasterTransceiverV44:
         return dqf.norm_split_quat(q4)
 
     def mint_all_6_primes(self, target_bits: int = 256) -> Dict[str, object]:
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         self._req_id += 1
         req_id = self._req_id
         for cq in self.cmd_queues.values():
@@ -1339,7 +1405,7 @@ class DQFMasterTransceiverV44:
 
         by_sector: Dict[int, Dict[str, object]] = {}
         lower_by_bank: Dict[int, Dict[str, object]] = {}
-        replies, wall_done_ms = 0, 0.0
+        replies, wall_done_ms = 0, 0
 
         while replies < len(UNIFIED_7CORE_TOPOLOGY):
             msg = self.out_q.get()
@@ -1355,18 +1421,18 @@ class DQFMasterTransceiverV44:
                 if m_param not in lower_by_bank:
                     assert self.decode_wire_descriptor(res["descriptor"]) == res["prime"]
                     lower_by_bank[m_param] = res
-            if wall_done_ms == 0.0 and len(by_sector) == 4 and len(lower_by_bank) == 2:
-                wall_done_ms = (time.perf_counter() - t0) * 1000.0
+            if wall_done_ms == 0 and len(by_sector) == 4 and len(lower_by_bank) == 2:
+                wall_done_ms = ((time.perf_counter_ns() - t0) // 1_000_000)
 
-        if wall_done_ms == 0.0:
-            wall_done_ms = (time.perf_counter() - t0) * 1000.0
+        if wall_done_ms == 0:
+            wall_done_ms = ((time.perf_counter_ns() - t0) // 1_000_000)
         lower_factored = [lower_by_bank[0], lower_by_bank[1]]
         all_6 = [by_sector[1], by_sector[3], by_sector[5], by_sector[7]] + lower_factored
         sum_cpu = sum(x["worker_ms"] for x in all_6)
         return {
             "target_bits": target_bits, "wall_ms": wall_done_ms,
-            "effective_ms_per_prime": wall_done_ms / 6.0,
-            "parallel_speedup": sum_cpu / max(0.001, wall_done_ms),
+            "effective_ms_per_prime": wall_done_ms // 6,
+            "parallel_speedup": sum_cpu / max(1, wall_done_ms),
             "total_mr": sum(x["mr_calls"] for x in all_6),
             "by_sector": by_sector, "lower_factored": lower_factored,
         }
@@ -1377,7 +1443,7 @@ class DQFMasterTransceiverV44:
         Fires all 7 dedicated SISO cores simultaneously; the instant ANY core certifies a
         `target_bits` prime, `stop_ev.set()` trips the Hardware Breaker across the other 6 cores!
         """
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         self.stop_ev.clear()
         self._req_id += 1
         req_id = self._req_id
@@ -1387,7 +1453,7 @@ class DQFMasterTransceiverV44:
             self.cmd_queues[c_name].put(("MINT_RACE", req_id, target_bits))
 
         winner: Optional[Dict[str, object]] = None
-        wall_hit_ms = 0.0
+        wall_hit_ms = 0
         replies = 0
         while replies < len(direct_cores):
             msg = self.out_q.get()
@@ -1399,11 +1465,11 @@ class DQFMasterTransceiverV44:
                 self.stop_ev.set()
                 assert self.decode_wire_descriptor(res["descriptor"]) == res["prime"]
                 winner = res
-                wall_hit_ms = (time.perf_counter() - t0) * 1000.0
+                wall_hit_ms = ((time.perf_counter_ns() - t0) // 1_000_000)
 
         assert winner is not None
         winner["wall_ms"] = wall_hit_ms
-        winner["compression_ratio"] = winner["bits"] / float(winner["wire_bits"])
+        winner["compression_ratio"] = winner["bits"] // max(1, int(winner["wire_bits"]))
         return winner
 
     def _resolve_tracks(self, f1: int, f2: int) -> Dict[int, Optional[Tuple[int, int]]]:
@@ -1413,9 +1479,9 @@ class DQFMasterTransceiverV44:
         }
 
     def factor_composite(self, n_comp: int) -> Dict[str, object]:
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         if (n_comp & 1) == 0:
-            return {"n": n_comp, "bits": n_comp.bit_length(), "factors": (2, n_comp >> 1), "winning_core": "Master_Parity", "method": "Even", "pid": os.getpid(), "wall_ms": 0.01, "factor_tracks_2d": {}}
+            return {"n": n_comp, "bits": n_comp.bit_length(), "factors": (2, n_comp >> 1), "winning_core": "Master_Parity", "method": "Even", "pid": os.getpid(), "wall_ms": 0, "factor_tracks_2d": {}}
 
         g0 = math.gcd(n_comp, self.primorial_gate)
         if 1 < g0 < n_comp:
@@ -1423,7 +1489,7 @@ class DQFMasterTransceiverV44:
             return {
                 "n": n_comp, "bits": n_comp.bit_length(), "factors": (f1, f2),
                 "winning_core": "Master_PrimorialGate", "method": "Primorial_262K_GCD",
-                "pid": os.getpid(), "wall_ms": (time.perf_counter() - t0) * 1000.0,
+                "pid": os.getpid(), "wall_ms": ((time.perf_counter_ns() - t0) // 1_000_000),
                 "factor_tracks_2d": self._resolve_tracks(f1, f2),
             }
 
@@ -1434,7 +1500,7 @@ class DQFMasterTransceiverV44:
             cq.put(("FACTOR", req_id, n_comp))
 
         winner: Optional[Dict[str, object]] = None
-        wall_hit_ms, replies = 0.0, 0
+        wall_hit_ms, replies = 0, 0
         while replies < len(UNIFIED_7CORE_TOPOLOGY):
             msg = self.out_q.get()
             if msg[0] != "FACTOR_DONE" or msg[1] != req_id:
@@ -1446,7 +1512,7 @@ class DQFMasterTransceiverV44:
                 if 1 < g < n_comp and (n_comp % g) == 0:
                     self.stop_ev.set()
                     winner = res
-                    wall_hit_ms = (time.perf_counter() - t0) * 1000.0
+                    wall_hit_ms = ((time.perf_counter_ns() - t0) // 1_000_000)
 
         if winner is None:
             raise RuntimeError(f"All 7 SISO Factoring Cores exhausted bounds on N={n_comp}")
@@ -1465,7 +1531,7 @@ class DQFMasterTransceiverV44:
         for cq in self.cmd_queues.values():
             cq.put(("STOP",))
         for _, p in self.procs:
-            p.join(timeout=2.0)
+            p.join(timeout=2)
 
     def __enter__(self) -> "DQFMasterTransceiverV44":
         return self
@@ -1527,9 +1593,9 @@ def _build_v44_factor_suite() -> List[Tuple[str, int, Tuple[int, int]]]:
 
 if __name__ == "__main__":
     mp.freeze_support()
-    t_boot = time.perf_counter()
+    t_boot = time.perf_counter_ns()
     with DQFMasterTransceiverV44() as trx:
-        boot_ms = (time.perf_counter() - t_boot) * 1000.0
+        boot_ms = ((time.perf_counter_ns() - t_boot) // 1_000_000)
         print("=" * 124)
         print(
             f" DQF-V7 v4.4 :: STANDALONE SINGLE-FILE 7-CORE SISO MASTER TRANSCEIVER (256b..4096b MINT + 128b S2-ECM) "
@@ -1564,11 +1630,11 @@ if __name__ == "__main__":
         print(" [MODE C] ALICE -> BOB 12-BYTE (96-BIT) WIRE PAYLOAD -> 4,096-BIT MODULUS RECONSTRUCTION:")
         assert m2048 is not None
         wire_packet_12B = m2048["by_sector"][7]["descriptor"] + m2048["by_sector"][1]["descriptor"]
-        t_rx = time.perf_counter()
+        t_rx = time.perf_counter_ns()
         p_bob = trx.decode_wire_descriptor(wire_packet_12B[:6])
         q_bob = trx.decode_wire_descriptor(wire_packet_12B[6:])
         n_4096_mod = p_bob * q_bob
-        rx_ms = (time.perf_counter() - t_rx) * 1000.0
+        rx_ms = ((time.perf_counter_ns() - t_rx) // 1_000_000)
         assert p_bob == m2048["by_sector"][7]["prime"] and q_bob == m2048["by_sector"][1]["prime"]
         print(
             f"   Alice Wire Frame: {wire_packet_12B.hex()} ({len(wire_packet_12B)} bytes / {len(wire_packet_12B)*8} bits) -> "

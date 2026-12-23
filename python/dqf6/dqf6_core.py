@@ -46,10 +46,6 @@ PHI_GOLDEN_NUM, PHI_GOLDEN_DEN = 46368, 28657
 PHI_INV_Q24 = (28657 << 24) // 46368
 SILVER_NUM, SILVER_DEN = 5741, 2378       # (2378 + 3363) / 2378 == 1 + sqrt(2)
 SILVER_INV_Q24 = (985 << 24) // 2378      # 985 / 2378 == sqrt(2) - 1
-PHI_GOLDEN: float = PHI_GOLDEN_NUM / PHI_GOLDEN_DEN
-PHI_INV: float = (PHI_GOLDEN_NUM - PHI_GOLDEN_DEN) / PHI_GOLDEN_DEN
-SILVER_RATIO: float = SILVER_NUM / SILVER_DEN
-SILVER_INV: float = 985 / 2378
 
 
 # ==============================================================================
@@ -1883,9 +1879,9 @@ def golden_silver_arc_stepper(
             cand_p = next_a * next_a - 2 * cb * cb
             if cand_p > 2 and is_prime_fast_crypto(cand_p, engine) and is_non_power(cand_p):
                 act_q24 = hyperbolic_arc_phase_q24(next_a, cb)
-                target_theta = target_q24 / Q24
-                act_theta = act_q24 / Q24
-                results.append({"hop": step_i, "prime": cand_p, "track": (next_a, cb), "target_theta": target_theta, "actual_theta": act_theta, "arc_error": abs(act_theta - target_theta)})
+                err_q24 = abs(act_q24 - target_q24)
+                err_bps = (err_q24 * 10000) >> 24
+                results.append({"hop": step_i, "prime": cand_p, "track": (next_a, cb), "target_q24": target_q24, "actual_q24": act_q24, "arc_error_q24": err_q24, "arc_error_bps": err_bps})
                 cur_a, cur_b, cur_q24 = next_a, cb, act_q24
                 break
         else:
@@ -2866,7 +2862,7 @@ def mine_hotspot_corner_prime(
                 sp1 = (am * pow(rt2, -1, p)) % p
                 sp2 = (p - sp1) % p
                 forbidden_delta.append((p, (bm - sp1) % p, (bm - sp2) % p))
-    t0 = time.perf_counter()
+    t0 = time.perf_counter_ns()
     pow_tests = 0
     for delta in range(1, 100000):
         if any((delta % p) in (d1, d2) for p, d1, d2 in forbidden_delta):
@@ -2881,7 +2877,7 @@ def mine_hotspot_corner_prime(
         )
         pow_tests += 1
         if pow(2, cand_p - 1, cand_p) == 1 and is_prime_fast_crypto(cand_p, spiro=None) and is_non_power(cand_p):
-            dt_ms = (time.perf_counter() - t0) * 1000.0
+            dt_ms = ((time.perf_counter_ns() - t0) // 1_000_000)
             _, st1 = step_forward(a_val, b_val)
             blob, wmode, pbits = pack_auto(a_val, b_val)
             return {
@@ -2952,7 +2948,7 @@ def mine_chiral_power2_prime_pair(
                     sp1 = (am * inv_rt2) % p
                     bad_d.update(((bm - sp1) % p, (bm + sp1) % p))
             joint_forbidden.append((p, bad_d))
-    t0 = time.perf_counter()
+    t0 = time.perf_counter_ns()
     for delta in range(1, 500000):
         if any((delta % p) in bad_set for p, bad_set in joint_forbidden):
             continue
@@ -2966,7 +2962,7 @@ def mine_chiral_power2_prime_pair(
             continue
         p_L = p_M + (1 << (k_gen + 3))
         if pow(2, p_L - 1, p_L) == 1 and is_prime_fast_crypto(p_M, None) and is_prime_fast_crypto(p_L, None) and is_non_power(p_M) and is_non_power(p_L):
-            dt_ms = (time.perf_counter() - t0) * 1000.0
+            dt_ms = ((time.perf_counter_ns() - t0) // 1_000_000)
             c_blob_L, _, c_bits_L, tag_L = pack_chiral_auto(a_L, b_val)
             c_blob_M, _, c_bits_M, tag_M = pack_chiral_auto(a_M, b_val)
             return {
@@ -3001,7 +2997,7 @@ def mine_chiral_vertical_prime_pair(
                 sp2 = (p - sp1) % p
                 bad_d.update((sp1, sp2, (bm - sp1) % p, (bm - sp2) % p))
             joint_forbidden.append((p, bad_d))
-    t0 = time.perf_counter()
+    t0 = time.perf_counter_ns()
     for delta in range(1, 500000):
         if any((delta % p) in bad_set for p, bad_set in joint_forbidden):
             continue
@@ -3015,7 +3011,7 @@ def mine_chiral_vertical_prime_pair(
             continue
         p_top = (1 << (2 * k_gen + 1)) + (delta + 1) * (1 << (k_gen + 2)) - (2 * delta * delta - 1)
         if pow(2, p_top - 1, p_top) == 1 and is_prime_fast_crypto(p_bot, None) and is_prime_fast_crypto(p_top, None) and is_non_power(p_bot) and is_non_power(p_top):
-            dt_ms = (time.perf_counter() - t0) * 1000.0
+            dt_ms = ((time.perf_counter_ns() - t0) // 1_000_000)
             c_blob_B, _, c_bits_B, tag_B = pack_chiral_auto(a_val, delta)
             c_blob_T, _, c_bits_T, tag_T = pack_chiral_auto(a_val, b_top)
             return {

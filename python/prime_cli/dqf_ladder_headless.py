@@ -1345,7 +1345,7 @@ def solve_dyadic_solinas_tower(
     Discovery 57A/57B: Proven Dyadic-Solinas Phi_{24*2^m}(k * 2^a) solver with
     deterministic Pocklington primality proof & closed-form free sqrt(2) = y^3 + y - y^5.
     """
-    t0 = time.perf_counter()
+    t0 = time.perf_counter_ns()
     m_lvl = 6 if m_level == 6 else (4 if m_level == 4 else 0)
     hdr_byte = 0x31 if m_lvl == 0 else (0x34 if m_lvl == 4 else 0x35)
     k_base = 513 if m_lvl == 0 else 3
@@ -1376,7 +1376,7 @@ def solve_dyadic_solinas_tower(
 
     while True:
         if centered and did_centered:
-            return {"hit": False, "mrCalls": mrs, "wallMs": (time.perf_counter() - t0) * 1000.0}
+            return {"hit": False, "mrCalls": mrs, "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000)}
         if centered:
             did_centered = True
         full_buf, pad, slen = sieve_corridor_cached(f"CS:{m_lvl}:{a_exp}:{s_lim}", sieve_win, seg_base, seg_len, 1, 0)
@@ -1464,10 +1464,10 @@ def solve_dyadic_solinas_tower(
                     "primeType": PRIME_TYPE_NAMES[tp],
                     "gateEdgeStr": PRIME_SUBTYPE_GLYPHS[sub],
                     "ringMasks": extract_6ring_masks(sieve_win, st, 0),
-                    "wallMs": (time.perf_counter() - t0) * 1000.0,
+                    "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000),
                 }
             if max_mr > 0 and mrs >= max_mr:
-                return {"hit": False, "mrCalls": mrs, "lastStep": st, "wallMs": (time.perf_counter() - t0) * 1000.0}
+                return {"hit": False, "mrCalls": mrs, "lastStep": st, "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000)}
         seg_base += seg_len
 
 
@@ -1482,7 +1482,7 @@ def solve_proth_prime(
     seg_win: Optional[int] = None,
 ) -> Dict:
     """Unified u=1 Proth solver with radTie (15|k, 3|k, 7|k, 11|k) inside tight pockets and deterministic Proth proof."""
-    t0 = time.perf_counter()
+    t0 = time.perf_counter_ns()
     n_exp = max(16, bits - 10)
     s_lim = (524288 if bits >= 4096 else (262144 if bits >= 1024 else 65536)) if sieve_gear == 0 else resolve_sieve_limit(bits, sieve_gear)
     wheel = get_proth_wheel(n_exp, s_lim)
@@ -1503,7 +1503,7 @@ def solve_proth_prime(
 
     while True:
         if centered and did_centered:
-            return {"hit": False, "mrCalls": mrs, "wallMs": (time.perf_counter() - t0) * 1000.0}
+            return {"hit": False, "mrCalls": mrs, "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000)}
         if centered:
             did_centered = True
         full_buf, pad, slen = sieve_corridor_cached(f"CP:{n_exp}:{s_lim}", sieve_win, seg_base, seg_len, 1, 0)
@@ -1570,10 +1570,10 @@ def solve_proth_prime(
                     "gateEdgeStr": PRIME_SUBTYPE_GLYPHS[sub],
                     "grooveStepUnit": 1,
                     "ringMasks": extract_6ring_masks(sieve_win, st, 0),
-                    "wallMs": (time.perf_counter() - t0) * 1000.0,
+                    "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000),
                 }
             if max_mr > 0 and mrs >= max_mr:
-                return {"hit": False, "mrCalls": mrs, "lastStep": st, "wallMs": (time.perf_counter() - t0) * 1000.0}
+                return {"hit": False, "mrCalls": mrs, "lastStep": st, "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000)}
         seg_base += seg_len
 
 
@@ -1589,7 +1589,7 @@ def solve_rim_158(
     seg_win: Optional[int] = None,
 ) -> Dict:
     """15:8 Dual-Corner Rim solver (0x20 Fermat-left / 0x21 Mersenne-right) with trinomial sqrt(2) fold."""
-    t0 = time.perf_counter()
+    t0 = time.perf_counter_ns()
     kg = (bits >> 1) - 1
     b_base = 1 << kg
     a_f = (1 << (kg + 1)) + 1
@@ -1631,7 +1631,7 @@ def solve_rim_158(
 
     while True:
         if centered and did_centered:
-            return {"hit": False, "mrCalls": mrs, "wallMs": (time.perf_counter() - t0) * 1000.0}
+            return {"hit": False, "mrCalls": mrs, "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000)}
         if centered:
             did_centered = True
         bm, pm, slen = sieve_corridor_cached(f"CRM:{kg}:{s_lim}", lambda b, o, l: sieve_rail(True, b, o, l), seg_orig, seg_len, 2, 1)
@@ -1784,10 +1784,10 @@ def solve_rim_158(
                         "primeType": PRIME_TYPE_NAMES[tp],
                         "gateEdgeStr": PRIME_SUBTYPE_GLYPHS[sub],
                         "ringMasks": extract_6ring_masks(lambda b, o, l: sieve_rail(is_m, b, o, l), d, 1),
-                        "wallMs": (time.perf_counter() - t0) * 1000.0,
+                        "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000),
                     }
                 if max_mr > 0 and mrs >= max_mr:
-                    return {"hit": False, "mrCalls": mrs, "lastStep": d, "wallMs": (time.perf_counter() - t0) * 1000.0}
+                    return {"hit": False, "mrCalls": mrs, "lastStep": d, "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000)}
         seg_orig += seg_len
 
 
@@ -1981,7 +1981,7 @@ def solve_pell_l05(
     forbid: Optional[set] = None,
     seg_win: Optional[int] = None,
 ) -> Dict:
-    t0 = time.perf_counter()
+    t0 = time.perf_counter_ns()
     m_exp = max(4, (bits >> 1) - 16)
     d_start = max(1, int(start_step) | 1)
     seg_len = (seg_win if (seg_win and seg_win > 0) else 512) if centered else 4096
@@ -2043,7 +2043,7 @@ def solve_pell_l05(
     wraps_l = 0
     while True:
         if centered and did_centered:
-            return {"hit": False, "mrCalls": mrs, "lastStep": d_start, "wallMs": (time.perf_counter() - t0) * 1000.0}
+            return {"hit": False, "mrCalls": mrs, "lastStep": d_start, "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000)}
         if centered:
             did_centered = True
         n_rails_l = 10 if (bits >= 1536 or wraps_l >= 1) else 6
@@ -2236,7 +2236,7 @@ def solve_pell_l05(
                     "primeType": PRIME_TYPE_NAMES[tp_h],
                     "gateEdgeStr": PRIME_SUBTYPE_GLYPHS[sub_h],
                     "ringMasks": extract_6ring_masks(lambda b, o, l, r=ri_h: sieve_rail(r, b, o, l), q_val, 1),
-                    "wallMs": (time.perf_counter() - t0) * 1000.0,
+                    "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000),
                 }
 
             for r_oi, (_, _, ri) in enumerate(r_ord6):
@@ -2281,7 +2281,7 @@ def solve_pell_l05(
                             win_hit["wobbleSiblings"] = wob_hits
                     return win_hit
                 if max_mr > 0 and mrs >= max_mr:
-                    return {"hit": False, "mrCalls": mrs, "lastStep": q_val, "wallMs": (time.perf_counter() - t0) * 1000.0}
+                    return {"hit": False, "mrCalls": mrs, "lastStep": q_val, "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000)}
         seg_orig += seg_len
         if not centered and max_mr == 0 and wraps_l < 6 and seg_orig >= 15360:
             wraps_l += 1
@@ -2540,7 +2540,7 @@ def solve_phi40_silver_golden(
     forbid: Optional[set] = None,
     seg_win: Optional[int] = None,
 ) -> Dict:
-    t0 = time.perf_counter()
+    t0 = time.perf_counter_ns()
     k_base = 513
     a_exp = max(4, round((bits - 160) / 16))
     s_lim = min(2097152, resolve_sieve_limit(bits, sieve_gear))
@@ -2581,12 +2581,12 @@ def solve_phi40_silver_golden(
             mrs += 1
             if modpow(2, (phi - 1) >> 1, phi) != 1:
                 if max_mr > 0 and mrs >= max_mr:
-                    return {"hit": False, "mrCalls": mrs, "lastStep": st, "wallMs": (time.perf_counter() - t0) * 1000.0}
+                    return {"hit": False, "mrCalls": mrs, "lastStep": st, "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000)}
                 continue
             is_prov = _try_prove_bls75_phi40(phi, y, k_val)
             if not is_prov and not certify_sl2_bpsw(phi, bits >= 4096):
                 if max_mr > 0 and mrs >= max_mr:
-                    return {"hit": False, "mrCalls": mrs, "lastStep": st, "wallMs": (time.perf_counter() - t0) * 1000.0}
+                    return {"hit": False, "mrCalls": mrs, "lastStep": st, "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000)}
                 continue
             tr_a, tr_b = y8 + y6 - y4 + y2 + 1, y7 + y
             tag16 = compute_chiral16_tag(tr_a, tr_b)
@@ -2617,10 +2617,10 @@ def solve_phi40_silver_golden(
                 "gateEdgeStr": PRIME_SUBTYPE_GLYPHS[sub],
                 "grooveStepUnit": 1,
                 "ringMasks": extract_6ring_masks(sieve_win, st, 0),
-                "wallMs": (time.perf_counter() - t0) * 1000.0,
+                "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000),
             }
         if centered:
-            return {"hit": False, "mrCalls": mrs, "lastStep": seg_base + seg_len, "wallMs": (time.perf_counter() - t0) * 1000.0}
+            return {"hit": False, "mrCalls": mrs, "lastStep": seg_base + seg_len, "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000)}
         seg_base += seg_len
 
 
@@ -2634,7 +2634,7 @@ def solve_phi120_pentadecet(
     forbid: Optional[set] = None,
     seg_win: Optional[int] = None,
 ) -> Dict:
-    t0 = time.perf_counter()
+    t0 = time.perf_counter_ns()
     k_base = 513
     a_exp = max(3, round((bits - 320) / 32))
     s_lim = min(2097152, resolve_sieve_limit(bits, sieve_gear))
@@ -2679,12 +2679,12 @@ def solve_phi120_pentadecet(
             mrs += 1
             if modpow(2, (phi - 1) >> 1, phi) != 1:
                 if max_mr > 0 and mrs >= max_mr:
-                    return {"hit": False, "mrCalls": mrs, "lastStep": st, "wallMs": (time.perf_counter() - t0) * 1000.0}
+                    return {"hit": False, "mrCalls": mrs, "lastStep": st, "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000)}
                 continue
             is_prov = _try_prove_bls75_phi120(phi, y, k_val)
             if not is_prov and not certify_sl2_bpsw(phi, bits >= 4096):
                 if max_mr > 0 and mrs >= max_mr:
-                    return {"hit": False, "mrCalls": mrs, "lastStep": st, "wallMs": (time.perf_counter() - t0) * 1000.0}
+                    return {"hit": False, "mrCalls": mrs, "lastStep": st, "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000)}
                 continue
             tr_a = y16 + y14 + 2 * y12 + 3 * y10 + 3 * y8 + 3 * y6 + 2 * y4 + y2 + 1
             tr_b = (y14 + y12 + 2 * y10 + 2 * y8 + 2 * y6 + 2 * y4 + y2 + 1) * y
@@ -2716,10 +2716,10 @@ def solve_phi120_pentadecet(
                 "gateEdgeStr": PRIME_SUBTYPE_GLYPHS[sub],
                 "grooveStepUnit": 1,
                 "ringMasks": extract_6ring_masks(sieve_win, st, 0),
-                "wallMs": (time.perf_counter() - t0) * 1000.0,
+                "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000),
             }
         if centered:
-            return {"hit": False, "mrCalls": mrs, "lastStep": seg_base + seg_len, "wallMs": (time.perf_counter() - t0) * 1000.0}
+            return {"hit": False, "mrCalls": mrs, "lastStep": seg_base + seg_len, "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000)}
         seg_base += seg_len
 
 
@@ -2855,7 +2855,7 @@ def solve_reverse_ba3_solinas(
     forbid: Optional[set] = None,
     seg_win: Optional[int] = None,
 ) -> Dict:
-    t0 = time.perf_counter()
+    t0 = time.perf_counter_ns()
     k_base = 513
     a_exp = max(3, (bits - 120 + 6) // 12)
     s_lim = min(262144, resolve_sieve_limit(bits, sieve_gear))
@@ -2895,12 +2895,12 @@ def solve_reverse_ba3_solinas(
             mrs += 1
             if modpow(2, (n3 - 1) >> 1, n3) != 1:
                 if max_mr > 0 and mrs >= max_mr:
-                    return {"hit": False, "mrCalls": mrs, "lastStep": st, "wallMs": (time.perf_counter() - t0) * 1000.0}
+                    return {"hit": False, "mrCalls": mrs, "lastStep": st, "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000)}
                 continue
             p_set = {2} | set(factor_small_odd(k_val))
             if not _verify_bls_witnesses(n3, p_set):
                 if max_mr > 0 and mrs >= max_mr:
-                    return {"hit": False, "mrCalls": mrs, "lastStep": st, "wallMs": (time.perf_counter() - t0) * 1000.0}
+                    return {"hit": False, "mrCalls": mrs, "lastStep": st, "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000)}
                 continue
             u3 = y6 + y4 + y2 + 1
             v3 = y4 * y + y2 * y + y
@@ -2932,10 +2932,10 @@ def solve_reverse_ba3_solinas(
                 "gateEdgeStr": PRIME_SUBTYPE_GLYPHS[sub],
                 "grooveStepUnit": 1,
                 "ringMasks": extract_6ring_masks(sieve_win, st, 0),
-                "wallMs": (time.perf_counter() - t0) * 1000.0,
+                "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000),
             }
         if centered:
-            return {"hit": False, "mrCalls": mrs, "lastStep": seg_base + seg_len, "wallMs": (time.perf_counter() - t0) * 1000.0}
+            return {"hit": False, "mrCalls": mrs, "lastStep": seg_base + seg_len, "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000)}
         seg_base += seg_len
 
 
@@ -2975,7 +2975,7 @@ def solve_sector_4d(
     forbid: Optional[set] = None,
     seg_win: Optional[int] = None,
 ) -> Dict:
-    t0 = time.perf_counter()
+    t0 = time.perf_counter_ns()
     meta = {7: (0, 1, 0, -2), 1: (0, 2, 0, -8), 3: (6, 6, 1, -38), 5: (0, 5, 3, -68)}[sec_id]
     s_lim = 1048576 if bits >= 4096 else (524288 if bits >= 2048 else 262144)
     x_lock, w_arr = get_sec4d_wheel(bits, sec_id, s_lim)
@@ -3060,12 +3060,12 @@ def solve_sector_4d(
                     "gateEdgeStr": PRIME_SUBTYPE_GLYPHS[sub],
                     "grooveStepUnit": 1,
                     "ringMasks": extract_6ring_masks(lambda b, o, l, rv=(ph_id == 1): sieve_rail(rv, b, o, l), st, 0),
-                    "wallMs": (time.perf_counter() - t0) * 1000.0,
+                    "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000),
                 }
             if max_mr > 0 and mrs >= max_mr:
-                return {"hit": False, "mrCalls": mrs, "lastStep": st, "wallMs": (time.perf_counter() - t0) * 1000.0}
+                return {"hit": False, "mrCalls": mrs, "lastStep": st, "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000)}
         if centered:
-            return {"hit": False, "mrCalls": mrs, "lastStep": seg_base + seg_len, "wallMs": (time.perf_counter() - t0) * 1000.0}
+            return {"hit": False, "mrCalls": mrs, "lastStep": seg_base + seg_len, "wallMs": ((time.perf_counter_ns() - t0) // 1_000_000)}
         seg_base += seg_len
 
 
@@ -4623,7 +4623,7 @@ def run_ab(eng: str, bits: int, anchors: int, seed: int) -> int:
     if moat_mrs and prox_mrs:
         m_avg = sum(moat_mrs) / len(moat_mrs)
         p_avg = sum(prox_mrs) / len(prox_mrs)
-        delta_pct = ((m_avg - p_avg) / p_avg) * 100.0
+        delta_pct = ((sum(moat_mrs) - sum(prox_mrs)) * 100) // max(1, sum(prox_mrs))
         print(f"SUMMARY: Moat-Shoreline mean MR={m_avg:.2f} vs Pure-Prox mean MR={p_avg:.2f} ({delta_pct:+.1f}%)")
     return 0
 
@@ -4917,7 +4917,7 @@ def run_climb(eng: str, bits: int, rungs: int, vault_out: Optional[str], csv_out
     if vault:
         avg_mr = sum(e.get("totalMrCalls", e["mrCalls"]) for e in vault) / len(vault)
         w56 = sum(1 for e in vault if e["wireBits"] <= 56)
-        sh_pct = (100.0 * shell_hits / max(1, len(vault) - (len(cycle) if eng == "auto_cycle" else 1)))
+        sh_pct = (100 * shell_hits) // max(1, len(vault) - (len(cycle) if eng == "auto_cycle" else 1))
         print(f"SUMMARY: {len(vault)} rungs | avgMR={avg_mr:.2f} | Shell={sh_pct:.1f}% | MaxSlip={max_slip} | <=56b={w56}/{len(vault)}")
 
     if vault_out:

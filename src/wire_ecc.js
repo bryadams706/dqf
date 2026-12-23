@@ -855,7 +855,8 @@
       return { skin: sB, conn: cB, mod: mB, kern: kB, sum: sB + cB + mB + kB };
     }
 
-    function encodeTextToRosetta(rawText, railMode) {
+    function encodeTextToRosetta(rawText, railMode, optOpts) {
+      var encOpts = (optOpts && typeof optOpts === "object") ? optOpts : Object.create(null);
       var mode = railMode || "lz62_bilingual";
       var keepSpeech = (mode !== "syracuse_gate");
       var isKinematicTextRail = (mode === "kinematic_text");
@@ -1217,11 +1218,29 @@
             rawText: cappedRawText,
             wordCount: cappedWordCount,
             nouns: cappedNouns,
-            verbs: cappedVerbs
+            verbs: cappedVerbs,
+            profile: encOpts.proseProfile,
+            vxCode12: encOpts.vxCode12,
+            seedU32: encOpts.vxSeedU32
           })
         : {
             prose: kinematicText,
+            vxProse: kinematicText,
+            vxCode12: 0,
+            vxHex: "",
+            vxSeedU32: 0,
+            vxEngagementBps: 0,
             tier: clean.length > 0 ? 1 : 0,
+            circuit: "P0",
+            vessel: "A",
+            terminal: "T1",
+            castFlag: 0,
+            topoMask: 2,
+            verbCodes: [],
+            motionCodes: [],
+            dcBondCenti: 45,
+            dcStrainCenti: 50,
+            propHint: "shared tactile anchor",
             topologyAddr: "[P0 | Vessel A | T1]",
             exclusionFence: [],
             motionVerbs: []
@@ -1372,9 +1391,27 @@
         functionalText: functionalText,
         mappedText: mappedText,
         bareProseText: bareProseText,
-        formatBareProse: function (profileId) {
+        vxProseText: bpInfo.vxProse || bareProseText,
+        bareProse: {
+          text: bareProseText,
+          vxProse: bpInfo.vxProse || bareProseText,
+          vxCode12: bpInfo.vxCode12 || 0,
+          vxHex: bpInfo.vxHex || "",
+          vxSeedU32: bpInfo.vxSeedU32 || 0,
+          vxEngagementBps: bpInfo.vxEngagementBps || 0,
+          circuit: bpInfo.circuit || "P0",
+          vessel: bpInfo.vessel || "A",
+          terminal: bpInfo.terminal || "T1",
+          castFlag: bpInfo.castFlag || 0,
+          topoMask: bpInfo.topoMask || 2,
+          motionCodes: bpInfo.motionCodes || bpInfo.verbCodes || [],
+          dcBondCenti: bpInfo.dcBondCenti !== undefined ? bpInfo.dcBondCenti : 45,
+          dcStrainCenti: bpInfo.dcStrainCenti !== undefined ? bpInfo.dcStrainCenti : 50,
+          propHint: bpInfo.propHint || "shared tactile anchor"
+        },
+        formatBareProse: function (profileId, optVxSpec) {
           return (bpInfo && typeof bpInfo.formatInProfile === "function")
-            ? bpInfo.formatInProfile(profileId)
+            ? bpInfo.formatInProfile(profileId, optVxSpec)
             : bareProseText;
         },
         topologyAddr: bpInfo.topologyAddr,

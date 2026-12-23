@@ -516,7 +516,7 @@ def unpack_mode3_symbolic(blob: bytes) -> Tuple[SymbolicTrack2Adic, Dict[str, ob
 def sieve_arithmetic_neighbors(
     p_exp: int, half_span: int, primes: List[int]
 ) -> Tuple[List[int], int]:
-    """
+    r"""
     Sieves N(j) = (2^P - 1) + 2*j for j in [-half_span, +half_span] \ {0}
     against all odd primes in `primes`, returning surviving even offsets d = 2*j
     sorted by |d| (closest to M_P first) and total candidates scanned.
@@ -806,7 +806,7 @@ def main() -> None:
         p_exp = meta["p0_spine_len"] + 2  # type: ignore[operator]
         k_gen = (p_exp - 1) // 2
 
-    est_digits = int(p_exp * math.log10(2)) + 1
+    est_digits = (p_exp * 30103) // 100000 + 1
 
     print("=" * 82)
     print(" DQF 6.1 (v3.8) WORLD-RECORD MERSENNE SEEDED NEIGHBORHOOD PRIME FINDER")
@@ -814,33 +814,33 @@ def main() -> None:
     print(f" Input Wire Seed   : {seed_blob.hex()} ({meta['mode']}, {meta['payload_bits']} payload bits / {meta['framed_bytes']} B)")
     print(f" Decoded Z[sqrt2]  : Track = {sym_track.format_algebraic()}")
     print(f" Seed Prime Norm   : M_{p_exp:,} = 2^{p_exp:,} - 1 (~{est_digits:,} decimal digits)")
-    print(f" Expected PNT Gap  : ln(2^{p_exp:,}) ~ {p_exp * math.log(2):,.1f}")
+    print(f" Expected PNT Gap  : ln(2^{p_exp:,}) ~ {(p_exp * 693147) // 1000000:,}")
     print("-" * 82)
 
     # Precompute sieve primes up to B
-    t_s0 = time.perf_counter()
+    t_s0 = time.perf_counter_ns()
     primes = simple_prime_sieve(args.sieve_limit)
-    t_s1 = time.perf_counter()
+    t_s1 = time.perf_counter_ns()
     print(
         f" [Sieve Init] Generated {len(primes):,} primes <= {args.sieve_limit:,} "
-        f"in {(t_s1 - t_s0) * 1000:.1f} ms"
+        f"in {(t_s1 - t_s0) // 1_000_000} ms"
     )
 
     # ------------------------------------------------------------------------
     # Engine 1: Direct 41M-Digit Arithmetic Neighbors (M_P +/- 2*Delta)
     # ------------------------------------------------------------------------
-    t1 = time.perf_counter()
+    t1 = time.perf_counter_ns()
     arith_survivors, total_arith = sieve_arithmetic_neighbors(
         p_exp, args.arith_span, primes
     )
-    t2 = time.perf_counter()
-    elim_pct = 100.0 * (1.0 - len(arith_survivors) / max(1, total_arith))
+    t2 = time.perf_counter_ns()
+    elim_bps = ((max(1, total_arith) - len(arith_survivors)) * 10000) // max(1, total_arith)
     print(
         f"\n[1] 41M-Digit Arithmetic Neighborhood: (2^{p_exp} - 1) +/- 2*j "
-        f"(scanned {total_arith:,} offsets in {(t2 - t1) * 1000:.1f} ms)"
+        f"(scanned {total_arith:,} offsets in {(t2 - t1) // 1_000_000} ms)"
     )
     print(
-        f"    Eliminated {elim_pct:.2f}% as composite (no prime factor <= {args.sieve_limit:,}); "
+        f"    Eliminated {elim_bps // 100}.{elim_bps % 100:02d}% as composite (no prime factor <= {args.sieve_limit:,}); "
         f"{len(arith_survivors):,} candidates survive."
     )
     print(f"    Closest {args.top} Surviving Candidates to M_{p_exp}:")

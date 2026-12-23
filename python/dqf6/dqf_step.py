@@ -167,7 +167,7 @@ def _worker_titan_test(task: Tuple[int, int, int]) -> Optional[Tuple[int, float]
     Worker task: `(k_gen, mode_code, delta)` where mode_code:
       0 = fermat_left L_{k, delta}, 1 = mersenne_right M_{k, delta}, 2 = chiral_twin (both!)
     """
-    t0 = time.perf_counter()
+    t0 = time.perf_counter_ns()
     k_gen, mode_code, delta = task
     b_val = (1 << k_gen) - delta
     if b_val < 1:
@@ -193,7 +193,7 @@ def _worker_titan_test(task: Tuple[int, int, int]) -> Optional[Tuple[int, float]
         if not _strong_prp_bases(p_m, (2, 3, 5)):
             return None
 
-    return delta, (time.perf_counter() - t0) * 1000.0
+    return delta, ((time.perf_counter_ns() - t0) // 1_000_000)
 
 
 # ============================================================================
@@ -233,7 +233,7 @@ def pack_and_verify_v382(a_val: int, b_val: int, p_val: int, run_wire_heal: bool
         "heal_status": heal_status,
         "p0_ops": p0_ops,
         "total_ops": tot_ops,
-        "p0_pct": 100.0 * p0_ops / tot_ops,
+        "p0_pct": (100 * p0_ops) // max(1, tot_ops),
     }
 
 
@@ -248,25 +248,25 @@ def hunt_titan_primes_parallel(
 ) -> List[Dict[str, object]]:
     k_gen = (target_bits >> 1) - 1
     mode_code = 2 if family == "chiral_twin" else (1 if family == "mersenne_right" else 0)
-    est_digits = int(target_bits * math.log10(2.0)) + 1
+    est_digits = (target_bits * 30103) // 100000 + 1
 
     print(
         f"\n  [Launching {target_bits:,}-bit (~{est_digits:,}-digit) wave across {workers} cores...]",
         flush=True,
     )
 
-    t_s0 = time.perf_counter()
+    t_s0 = time.perf_counter_ns()
     window = 65_536
     delta_cursor = 1
     survivors = sieve_delta_window_vectorized(
         k_gen, delta_cursor, window, family, split_table, inert_small
     )
     delta_cursor += window
-    sieve_ms = (time.perf_counter() - t_s0) * 1000.0
+    sieve_ms = ((time.perf_counter_ns() - t_s0) // 1_000_000)
 
     results: List[Dict[str, object]] = []
     surv_idx = 0
-    t_wave0 = time.perf_counter()
+    t_wave0 = time.perf_counter_ns()
 
     while len(results) < count:
         if surv_idx >= len(survivors):
@@ -276,7 +276,7 @@ def hunt_titan_primes_parallel(
             delta_cursor += window
 
         win_delta: Optional[int] = None
-        worker_pow_ms = 0.0
+        worker_pow_ms = 0
         dispatched = 0
 
         if pool is None or workers <= 1:
@@ -314,7 +314,7 @@ def hunt_titan_primes_parallel(
                     in_flight.add(pool.submit(_worker_titan_test, (k_gen, mode_code, d_cand)))
 
         if win_delta is not None:
-            wall_ms = (time.perf_counter() - t_wave0) * 1000.0
+            wall_ms = ((time.perf_counter_ns() - t_wave0) // 1_000_000)
             sgn = -1 if mode_code == 1 else 1
             a_val = (1 << (k_gen + 1)) + sgn
             b_val = (1 << k_gen) - win_delta
@@ -343,7 +343,7 @@ def hunt_titan_primes_parallel(
                 "dispatched": dispatched,
                 **wire_meta,
             })
-            t_wave0 = time.perf_counter()
+            t_wave0 = time.perf_counter_ns()
 
     return results
 
@@ -372,9 +372,9 @@ def main() -> None:
     print("=" * 96)
     print(f" DQF 6.1 ({ver}) MULTI-CORE VECTORIZED TITAN PRIME ENGINE")
     print("=" * 96)
-    t_init = time.perf_counter()
+    t_init = time.perf_counter_ns()
     split_table, inert_small = build_split_sieve_table(args.sieve)
-    init_ms = (time.perf_counter() - t_init) * 1000.0
+    init_ms = ((time.perf_counter_ns() - t_init) // 1_000_000)
     print(f" CPU Workers : {workers} cores  |  Backend: {backend}  |  Corner Family: {args.family}")
     print(f" Spoke Sieve : {len(split_table):,} split primes <= {args.sieve:,} precomputed in {init_ms:.1f} ms")
     print(f" Output Files: {txt_out.name}  &  {json_out.name}")
@@ -388,7 +388,7 @@ def main() -> None:
         pool = None
 
     ledger: List[Dict[str, object]] = []
-    t_all = time.perf_counter()
+    t_all = time.perf_counter_ns()
     try:
         for b_target in args.bits:
             hits = hunt_titan_primes_parallel(
@@ -421,7 +421,7 @@ def main() -> None:
             pool.shutdown(wait=False, cancel_futures=True)
 
     print("\n" + "=" * 96)
-    print(f" Completed Titan Prime sweep in {time.perf_counter() - t_all:.2f}s -> Saved full digits to {txt_out.name}")
+    print(f" Completed Titan Prime sweep in {(time.perf_counter_ns() - t_all) // 1_000_000} ms -> Saved full digits to {txt_out.name}")
     print("=" * 96)
 
 

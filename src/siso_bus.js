@@ -35,7 +35,7 @@
 
     function unpackDocIfSealed(rawDoc) {
       if (!rawDoc || typeof rawDoc !== "object") return Object.create(null);
-      if (rawDoc._dqfBundle === "LZ62v1") {
+      if (rawDoc._dqfBundle === "LZ62v1" || (rawDoc.v === 1 && typeof rawDoc.t === "string")) {
         var bPort = bricks["wire.lz62_bundle"];
         if (bPort && bPort.ops && typeof bPort.ops.unpack === "function") {
           return bPort.ops.unpack(rawDoc).value || Object.create(null);
@@ -65,7 +65,9 @@
       "wire.lz62": ["KERNEL", "L02"],
       "wire.lz62_bundle": ["KERNEL", "S23", "S33"],
       "dqf.kinematic_lexicon": ["KERNEL", "L01", "L10"],
+      "dqf.variation_gravity": ["KERNEL", "L01", "L12", "S17", "S23", "S38"],
       "dqf.bare_prose": ["KERNEL", "L01", "S17", "S20"],
+      "dqf.kinematic_twin": ["KERNEL", "L01", "L02", "S20", "S23", "S38"],
       "dqf.domain_skin": ["KERNEL", "L01"],
       "wire.radix5_48": ["L10", "L12", "S23"],
       "dqf.wire_ecc": ["KERNEL", "L12", "S23", "S33"],

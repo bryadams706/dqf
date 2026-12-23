@@ -77,7 +77,7 @@ class CoinSorterFermatCore:
             self.qr_plates.append((m, tuple(by_kn)))
 
     def solve(self, n_comp: int, stop_ev) -> Optional[Dict[str, object]]:
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         w = self.w
         ones = self.ones
 
@@ -93,7 +93,7 @@ class CoinSorterFermatCore:
                 if 1 < g < n_comp:
                     return {
                         "factor": g, "method": f"CoinFermat(k={k},exact_sq)",
-                        "steps": 1, "worker_ms": (time.perf_counter() - t0) * 1000.0,
+                        "steps": 1, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000),
                     }
             plate_masks = tuple((m, tbl[kn % m]) for m, tbl in self.qr_plates)
             states.append([k, kn, a0, plate_masks])
@@ -124,7 +124,7 @@ class CoinSorterFermatCore:
                                     "factor": g,
                                     "method": f"CoinSorter_Fermat(k={k},off={round_idx*w+off})",
                                     "steps": steps_checked,
-                                    "worker_ms": (time.perf_counter() - t0) * 1000.0,
+                                    "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000),
                                 }
                 states[s_idx][2] = a_cur + w
         return None
@@ -160,7 +160,7 @@ class TrackZ2SqrtPellCore:
     def solve(self, n_comp: int, stop_ev) -> Optional[Dict[str, object]]:
         if (n_comp & 7) not in (1, 7):
             return None
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         w = self.w
         ones = self.ones
         b_max = math.isqrt((n_comp - 1) >> 1)
@@ -194,7 +194,7 @@ class TrackZ2SqrtPellCore:
                             if 1 < g_n < n_comp:
                                 return {
                                     "factor": g_n, "method": "TrackZ2_NonPrimitiveRay",
-                                    "steps": isqrt_calls, "worker_ms": (time.perf_counter() - t0) * 1000.0,
+                                    "steps": isqrt_calls, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000),
                                 }
                             continue
                         pt = (a_try, b_try)
@@ -210,7 +210,7 @@ class TrackZ2SqrtPellCore:
                                             "method": "TrackZ2_L11_CrossDet+SqrtPell",
                                             "tracks_found": (tracks[0], tracks[-1]),
                                             "steps": isqrt_calls,
-                                            "worker_ms": (time.perf_counter() - t0) * 1000.0,
+                                            "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000),
                                         }
             b_cur += w
             b_top = max(1, b_top - w)
@@ -256,14 +256,14 @@ class Hilbert90QuadRotorCore:
         return (r0, r1)
 
     def solve(self, n_comp: int, stop_ev) -> Optional[Dict[str, object]]:
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         d = self.d_rad
         rotors: List[Tuple[int, int]] = []
         for a, b in self.gears:
             ng = (a * a - d * b * b) % n_comp
             g = math.gcd(ng, n_comp)
             if 1 < g < n_comp:
-                return {"factor": g, "method": f"{self.label}_GearNorm", "steps": 1, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                return {"factor": g, "method": f"{self.label}_GearNorm", "steps": 1, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
             if g == n_comp:
                 continue
             inv_ng = pow(ng, -1, n_comp)
@@ -291,17 +291,17 @@ class Hilbert90QuadRotorCore:
             if (idx & 63) == 0:
                 g = math.gcd(acc, n_comp)
                 if 1 < g < n_comp:
-                    return {"factor": g, "method": f"{self.label}_Stage1(q<={q})", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                    return {"factor": g, "method": f"{self.label}_Stage1(q<={q})", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                 if g == n_comp:
                     for u_c in rotors:
                         g2 = math.gcd(u_c[1], n_comp)
                         if 1 < g2 < n_comp:
-                            return {"factor": g2, "method": f"{self.label}_Stage1", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                            return {"factor": g2, "method": f"{self.label}_Stage1", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                     acc = 1
 
         g = math.gcd(acc, n_comp)
         if 1 < g < n_comp:
-            return {"factor": g, "method": f"{self.label}_Stage1_End", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+            return {"factor": g, "method": f"{self.label}_Stage1_End", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
 
         # Stage 2: Prime-Gap Continuation (`B1 < q <= B2`) on Primary Rotor `rotors[0]`!
         if not self.p_stage2 or stop_ev.is_set():
@@ -334,16 +334,16 @@ class Hilbert90QuadRotorCore:
             if (idx2 & 255) == 0:
                 g2 = math.gcd(acc2, n_comp)
                 if 1 < g2 < n_comp:
-                    return {"factor": g2, "method": f"{self.label}_Stage2(p<={p_cur})", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                    return {"factor": g2, "method": f"{self.label}_Stage2(p<={p_cur})", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                 if g2 == n_comp:
                     g3 = math.gcd(cur_u[1], n_comp)
                     if 1 < g3 < n_comp:
-                        return {"factor": g3, "method": f"{self.label}_Stage2", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                        return {"factor": g3, "method": f"{self.label}_Stage2", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
                     acc2 = 1
 
         g2 = math.gcd(acc2, n_comp)
         if 1 < g2 < n_comp:
-            return {"factor": g2, "method": f"{self.label}_Stage2_End", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+            return {"factor": g2, "method": f"{self.label}_Stage2_End", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
         return None
 
 
@@ -354,7 +354,7 @@ class ToroidalBrentRhoCore:
     """
 
     def solve(self, n_comp: int, stop_ev) -> Optional[Dict[str, object]]:
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         total_iters = 0
 
         for c_off in (1, 3, 5, 7, 11, 13):
@@ -389,7 +389,7 @@ class ToroidalBrentRhoCore:
                         if g < n_comp:
                             return {
                                 "factor": g, "method": f"Toroid_BrentRho(c={c_off})",
-                                "steps": total_iters, "worker_ms": (time.perf_counter() - t0) * 1000.0,
+                                "steps": total_iters, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000),
                             }
                         # Backtrack from `ys` 1 step at a time
                         yb = ys
@@ -400,7 +400,7 @@ class ToroidalBrentRhoCore:
                                 if gb < n_comp:
                                     return {
                                         "factor": gb, "method": f"Toroid_BrentRho_BT(c={c_off})",
-                                        "steps": total_iters, "worker_ms": (time.perf_counter() - t0) * 1000.0,
+                                        "steps": total_iters, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000),
                                     }
                                 break
                         break
@@ -465,7 +465,7 @@ class ProjectiveMontgomeryECMCore:
         return r0x, r0z
 
     def solve(self, n_comp: int, stop_ev) -> Optional[Dict[str, object]]:
-        t0 = time.perf_counter()
+        t0 = time.perf_counter_ns()
         steps = 0
 
         for sigma in self.sigmas:
@@ -480,7 +480,7 @@ class ProjectiveMontgomeryECMCore:
             den = (16 * u3 * v) % n_comp
             g = math.gcd(den, n_comp)
             if 1 < g < n_comp:
-                return {"factor": g, "method": f"MontECM_Bank{self.bank_id}_Init(s={sigma})", "steps": steps, "worker_ms": (time.perf_counter() - t0) * 1000.0}
+                return {"factor": g, "method": f"MontECM_Bank{self.bank_id}_Init(s={sigma})", "steps": steps, "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000)}
             if g == n_comp:
                 continue
             a24 = (num * pow(den, -1, n_comp)) % n_comp
@@ -502,7 +502,7 @@ class ProjectiveMontgomeryECMCore:
                             "factor": gz,
                             "method": f"MontECM_Bank{self.bank_id}(sigma={sigma})",
                             "steps": steps,
-                            "worker_ms": (time.perf_counter() - t0) * 1000.0,
+                            "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000),
                         }
                     if gz == n_comp:
                         break
@@ -512,7 +512,7 @@ class ProjectiveMontgomeryECMCore:
                     "factor": gz,
                     "method": f"MontECM_Bank{self.bank_id}(sigma={sigma})",
                     "steps": steps,
-                    "worker_ms": (time.perf_counter() - t0) * 1000.0,
+                    "worker_ms": ((time.perf_counter_ns() - t0) // 1_000_000),
                 }
         return None
 
@@ -526,7 +526,7 @@ def factor_siso_worker_loop(
     stop_ev,
 ) -> None:
     """Windows-`spawn`-safe Dedicated Factoring Worker Process."""
-    tb = time.perf_counter()
+    tb = time.perf_counter_ns()
     if role_code == "COIN_FERMAT":
         core = CoinSorterFermatCore()
     elif role_code == "TRACK_Z2":
@@ -540,7 +540,7 @@ def factor_siso_worker_loop(
     else:
         raise ValueError(f"Unknown SISO factoring role: {role_code}")
 
-    boot_ms = (time.perf_counter() - tb) * 1000.0
+    boot_ms = ((time.perf_counter_ns() - tb) // 1_000_000)
     out_q.put(("READY", core_name, os.getpid(), boot_ms))
 
     while True:

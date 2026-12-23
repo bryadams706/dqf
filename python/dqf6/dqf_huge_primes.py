@@ -78,14 +78,14 @@ def hunt_huge_primes(
     lead_term = 1 << (2 * k_gen + 1)
     mid_shift = k_gen + 2
 
-    t_setup0 = time.perf_counter()
+    t_setup0 = time.perf_counter_ns()
     spoke_filters, _ = build_split_spoke_filter(k_gen, a_val, sieve_limit=sieve_limit, spiro=spiro)
-    dt_setup_ms = (time.perf_counter() - t_setup0) * 1000.0
+    dt_setup_ms = (time.perf_counter_ns() - t_setup0) // 1_000_000
 
     discovered: List[Dict[str, object]] = []
     pow_tests_run = 0
     deltas_scanned = 0
-    t_hunt0 = time.perf_counter()
+    t_hunt0 = time.perf_counter_ns()
 
     for delta in range(1, 2_000_000):
         deltas_scanned += 1
@@ -111,11 +111,11 @@ def hunt_huge_primes(
             cand_p = lead_term + ((delta + 1) << mid_shift) - (2 * delta * delta - 1)
 
         pow_tests_run += 1
-        t_pow0 = time.perf_counter()
+        t_pow0 = time.perf_counter_ns()
         if pow(2, cand_p - 1, cand_p) == 1:
             if not full_frobenius or dqf.is_prime_fast_crypto(cand_p, spiro=None):
-                dt_pow_ms = (time.perf_counter() - t_pow0) * 1000.0
-                dt_total_ms = (time.perf_counter() - t_hunt0) * 1000.0
+                dt_pow_ms = (time.perf_counter_ns() - t_pow0) // 1_000_000
+                dt_total_ms = (time.perf_counter_ns() - t_hunt0) // 1_000_000
 
                 c_blob, c_mode, c_bits, c_tag = dqf.pack_chiral_auto(a_val, b_val)
                 assert dqf.unpack_chiral_auto(c_blob) == (a_val, b_val)
@@ -123,7 +123,7 @@ def hunt_huge_primes(
                 runs = dqf.encode_rle_runs(a_val, b_val)
                 tot_ops = sum(cnt for _, cnt in runs)
                 p0_ops = sum(cnt for op, cnt in runs if op == 0)
-                digits = int(cand_p.bit_length() * math.log10(2.0)) + 1
+                digits = (cand_p.bit_length() * 30103) // 100000 + 1
 
                 if is_bottom:
                     formula_str = f"(2^{k_gen+1} + 1)^2 - 2*{delta}^2"
@@ -147,12 +147,12 @@ def hunt_huge_primes(
                     "track": (a_val, b_val),
                     "p0_ops": p0_ops,
                     "total_ops": tot_ops,
-                    "p0_density_pct": 100.0 * p0_ops / tot_ops,
+                    "p0_density_pct": (10000 * p0_ops) // max(1, tot_ops) // 100,
                     "chiral_wire_mode": c_mode,
                     "chiral_wire_bits": c_bits,
                     "chiral_wire_bytes": c_blob,
                     "chiral_tag": c_tag,
-                    "compression_ratio": cand_p.bit_length() / c_bits,
+                    "compression_ratio": cand_p.bit_length() // max(1, c_bits),
                     "deltas_scanned": deltas_scanned,
                     "pow_tests_run": pow_tests_run,
                     "setup_ms": dt_setup_ms,
