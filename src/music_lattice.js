@@ -3796,19 +3796,19 @@
               avgL = Math.abs(tRawL) > 940 ? Math.trunc((tRawL * 1130) / (300 + Math.abs(tRawL))) : tRawL;
               avgR = Math.abs(tRawR) > 940 ? Math.trunc((tRawR * 1130) / (300 + Math.abs(tRawR))) : tRawR;
             } else if (isBass) {
-              var inBL = avgL + ((effPickQ10 * 108) >> 10);
-              var inBR = avgR + ((effPickQ10 * 108) >> 10);
-              var satL = Math.trunc((inBL * 1440) / (980 + Math.abs(inBL)));
-              var satR = Math.trunc((inBR * 1440) / (980 + Math.abs(inBR)));
-              cone1L += ((satL - cone1L) * 208) >> 10;
-              cone1R += ((satR - cone1R) * 208) >> 10;
-              cone2L += ((cone1L - cone2L) * 208) >> 10;
-              cone2R += ((cone1R - cone2R) * 208) >> 10;
+              var inBL = avgL + ((effPickQ10 * 96) >> 10);
+              var inBR = avgR + ((effPickQ10 * 96) >> 10);
+              var satL = Math.trunc((inBL * 1320) / (1024 + Math.abs(inBL)));
+              var satR = Math.trunc((inBR * 1320) / (1024 + Math.abs(inBR)));
+              cone1L += ((satL - cone1L) * 185) >> 10;
+              cone1R += ((satR - cone1R) * 185) >> 10;
+              cone2L += ((cone1L - cone2L) * 185) >> 10;
+              cone2R += ((cone1R - cone2R) * 185) >> 10;
               var dcBL = dspOps.stepDcBlockQ18(cone2L, dcAccL);
               var dcBR = dspOps.stepDcBlockQ18(cone2R, dcAccR);
               dcAccL = dcBL[1]; dcAccR = dcBR[1];
-              avgL = Math.trunc((dcBL[0] * 1120) / 1024);
-              avgR = Math.trunc((dcBR[0] * 1120) / 1024);
+              avgL = Math.trunc((dcBL[0] * 1060) / 1024);
+              avgR = Math.trunc((dcBR[0] * 1060) / 1024);
             } else if (isWg || waveMode === "fir8") {
               var mono20 = Math.max(-20, Math.min(20, Math.trunc((avgL + avgR) / 88)));
               var old20 = firRing[firPtr];
@@ -8995,7 +8995,7 @@
             bassQueue.push({
               seg: seg,
               startSample: startSample,
-              effPct: Math.max(6, Math.min(228, Math.trunc((gainPct * bassMixPct * 175) / 10000)))
+              effPct: Math.max(4, Math.min(145, Math.trunc((gainPct * bassMixPct * 112) / 10000)))
             });
           }
 
