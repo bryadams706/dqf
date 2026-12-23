@@ -24659,7 +24659,7 @@ if (typeof module === "object" && module && module.exports) {
 module.exports = { install_music_chamber_palette: install_music_chamber_palette };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_lattice.js (534418 B) */
+/* @dqf-brick src/music_lattice.js (537827 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -26224,6 +26224,54 @@ wPtr = (wPtr + 1) & 2047;
 }
 return true;
 }
+function processStudioConsoleEqAndTapeInt24(mixL, mixR, consoleModeIn) {
+var mode = Math.max(0, Math.min(3, Math.trunc(consoleModeIn === undefined ? 0 : consoleModeIn)));
+var n = mixL ? mixL.length : 0;
+if (mode === 0 || n === 0) return false;
+var pkInfo = measureBlockPeak92(mixL, mixR);
+if (pkInfo[0] === 0) return false;
+var lowMidW = mode === 1 ? 780 : (mode === 2 ? 680 : 640);
+var upMidW  = mode === 1 ? 1190 : (mode === 2 ? 1310 : 1360);
+var airW    = mode === 1 ? 1380 : (mode === 2 ? 1620 : 1720);
+var ultraW  = mode === 1 ? 620 : 460;
+var lp1L = 0, lp2L = 0, lp3L = 0, lp4L = 0, prevTpL = 0;
+var lp1R = 0, lp2R = 0, lp3R = 0, lp4R = 0, prevTpR = 0;
+var bodyRef = Math.max(250000, pkInfo[1]);
+var tapeKnee = Math.max(600000, Math.trunc((bodyRef * (mode === 1 ? 2200 : (mode === 2 ? 1650 : 1350))) / 1000));
+var tapeNumScale = tapeKnee + Math.trunc((bodyRef * 940) / 1000);
+var tapeEnv = 0;
+for (var i = 0; i < n; i++) {
+var xL = mixL[i] || 0;
+var xR = mixR[i] || 0;
+lp1L += Math.trunc(((xL - lp1L) * 24) / 1024);
+lp2L += Math.trunc(((xL - lp2L) * 96) / 1024);
+lp3L += Math.trunc(((xL - lp3L) * 365) / 1024);
+lp4L += Math.trunc(((xL - lp4L) * 680) / 1024);
+lp1R += Math.trunc(((xR - lp1R) * 24) / 1024);
+lp2R += Math.trunc(((xR - lp2R) * 96) / 1024);
+lp3R += Math.trunc(((xR - lp3R) * 365) / 1024);
+lp4R += Math.trunc(((xR - lp4R) * 680) / 1024);
+var lmL = lp2L - lp1L, umL = lp3L - lp2L, arL = lp4L - lp3L, usL = xL - lp4L;
+var lmR = lp2R - lp1R, umR = lp3R - lp2R, arR = lp4R - lp3R, usR = xR - lp4R;
+var eqL = lp1L + Math.trunc((lmL * lowMidW + umL * upMidW + arL * airW + usL * ultraW) / 1024);
+var eqR = lp1R + Math.trunc((lmR * lowMidW + umR * upMidW + arR * airW + usR * ultraW) / 1024);
+var magEq = Math.max(Math.abs(eqL), Math.abs(eqR));
+if (magEq > tapeEnv) {
+tapeEnv += Math.max(1, Math.trunc((magEq - tapeEnv) / 16));
+} else if (tapeEnv > 0) {
+tapeEnv -= Math.max(1, Math.trunc(tapeEnv / 256));
+if (tapeEnv < 0) tapeEnv = 0;
+}
+var tapeGain14 = Math.min(26624, Math.max(2048, Math.trunc((tapeNumScale * 16384) / (tapeKnee + tapeEnv))));
+var tpL = Math.trunc((eqL * tapeGain14) / 16384);
+var tpR = Math.trunc((eqR * tapeGain14) / 16384);
+mixL[i] = Math.trunc((tpL + prevTpL) / 2);
+mixR[i] = Math.trunc((tpR + prevTpR) / 2);
+prevTpL = tpL;
+prevTpR = tpR;
+}
+return true;
+}
 function processBusCompressorStereoInt24(mixL, mixR, compModeIn) {
 var mode = Math.max(0, Math.min(3, Math.trunc(compModeIn === undefined ? 0 : compModeIn)));
 var n = mixL ? mixL.length : 0;
@@ -26311,6 +26359,7 @@ processPhaserStereoInt24: processPhaserStereoInt24,
 processChorusStereoInt24: processChorusStereoInt24,
 processDelayStereoInt24: processDelayStereoInt24,
 processRoomStereoInt24: processRoomStereoInt24,
+processStudioConsoleEqAndTapeInt24: processStudioConsoleEqAndTapeInt24,
 processBusCompressorStereoInt24: processBusCompressorStereoInt24,
 limitMasterBusInt24: limitMasterBusInt24,
 applyInsertChainInt24: applyInsertChainInt24
@@ -26348,11 +26397,29 @@ processPhaserStereoInt24(zL, zR, 2);
 processChorusStereoInt24(zL, zR, 2);
 processDelayStereoInt24(zL, zR, 5, 2, 1200);
 processRoomStereoInt24(zL, zR, 1450);
+if (processStudioConsoleEqAndTapeInt24(zL, zR, 2) !== false) return false;
 var zComp = processBusCompressorStereoInt24(zL, zR, 2);
 if (zComp.minGain14 !== 16384 || zComp.grTenthsDb !== 0) return false;
 var zLim = limitMasterBusInt24(zL, zR, 7800, 2);
 if (zLim.peak !== 0) return false;
 for (var zi = 0; zi < 256; zi++) { if (zL[zi] !== 0 || zR[zi] !== 0) return false; }
+var nyqL = new Int32Array(2048), nyqR = new Int32Array(2048);
+for (var ni = 0; ni < 2048; ni++) {
+var bodySig = (sin16384((ni * 68) & 16383) * 1800) + (sin16384((ni * 410) & 16383) * 1200);
+var nyqBurst = (ni >= 512 && ni < 640) ? (((ni & 1) === 0 ? 1 : -1) * 5800000) : 0;
+nyqL[ni] = bodySig + nyqBurst;
+nyqR[ni] = bodySig - nyqBurst;
+}
+processStudioConsoleEqAndTapeInt24(nyqL, nyqR, 2);
+limitMasterBusInt24(nyqL, nyqR, 7800, 2);
+var maxConStep = 0;
+var maxNyqInterior = 0;
+for (var ns = 1; ns < 2048; ns++) {
+var dCon = Math.max(Math.abs(nyqL[ns] - nyqL[ns - 1]), Math.abs(nyqR[ns] - nyqR[ns - 1]));
+if (dCon > maxConStep) maxConStep = dCon;
+if (ns >= 518 && ns < 634 && dCon > maxNyqInterior) maxNyqInterior = dCon;
+}
+if (maxConStep > 6600000 || maxNyqInterior > 2200000) return false;
 var phTestL = new Int32Array(2048), phTestR = new Int32Array(2048);
 for (var phi = 0; phi < 2048; phi++) {
 var phIn = (sin16384((phi * 210) & 16383) + sin16384((phi * 630) & 16383)) * 1800;
@@ -35371,6 +35438,9 @@ kickStarts: kickStarts,
 totalSamples: totalSamples
 };
 }
+if (busCompMode > 0) {
+fxOps.processStudioConsoleEqAndTapeInt24(mixL, mixR, busCompMode);
+}
 var compRes = busCompMode > 0
 ? fxOps.processBusCompressorStereoInt24(mixL, mixR, busCompMode)
 : { minGain14: 16384, grTenthsDb: 0 };
@@ -35645,6 +35715,9 @@ outR[bi] += bR[bi];
 }
 var busCompMode = Math.max(0, Math.min(3, Math.trunc(o.busCompMode !== undefined ? o.busCompMode : (fxCfg.limiterMode > 0 ? 2 : 0))));
 var gBps = Math.trunc(o.gainBps || 7800);
+if (busCompMode > 0) {
+fxOps.processStudioConsoleEqAndTapeInt24(outL, outR, busCompMode);
+}
 var compRes = busCompMode > 0
 ? fxOps.processBusCompressorStereoInt24(outL, outR, busCompMode)
 : { minGain14: 16384, grTenthsDb: 0 };
@@ -37522,7 +37595,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_writers_room: install_music_writers_room };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_style_harvester.js (72759 B) */
+/* @dqf-brick src/music_style_harvester.js (72763 B) */
 (function (root) {
 "use strict";
 function install_music_style_harvester(DQF) {
@@ -38637,10 +38710,10 @@ verseArpMode: 1, phraseArc8Mode: 1, chugBuildLevel: 1, chorusCymbalEnergy: 3,
 distPreset: "siamese_lead", fxPreset: "lush_cathedral", cymPreset: "siamese_swell_19"
 }),
 buildCompleteStyleRig({
-id: "wall_octavia_lead", title: "Pell Octave-Fuzz & Post-Grunge Tag", packId: "pack_shoegaze_wall",
+id: "wall_octavia_lead", title: "Siamese Op-Amp Sustain & Post-Grunge Tag", packId: "pack_shoegaze_wall",
 genreId: "pumpkins_dream", tonicHz: 147, bpm: 138, timeSig: "4_4", macroForm: "postgrunge_hook",
 progSeed: [-24, -11], verseCx1: -1, chorusCx1: 2381, riffSeed: [17, 10], pocketMask8: 217,
-verseArpMode: 2, phraseArc8Mode: 2, chugBuildLevel: 2, distPreset: "pell_oct_fuzz"
+verseArpMode: 2, phraseArc8Mode: 2, chugBuildLevel: 2, distPreset: "siamese_lead"
 }),
 buildCompleteStyleRig({
 id: "wall_dream_add9_glide", title: "E3 Lush Add9 Glide & Phaser Cathedral", packId: "pack_shoegaze_wall",
@@ -38650,10 +38723,10 @@ verseArpMode: 3, phraseArc8Mode: 1, chugBuildLevel: 1, wellA: 2, wellB: 1,
 distPreset: "siamese_lead", fxPreset: "lush_cathedral"
 }),
 buildCompleteStyleRig({
-id: "wall_desert_fuzz_groove", title: "C3 Desert Stoner Fuzz & SVT Lock", packId: "pack_shoegaze_wall",
+id: "wall_desert_fuzz_groove", title: "C3 Desert Heavy Stack & SVT Lock", packId: "pack_shoegaze_wall",
 genreId: "grunge_sludge", tonicHz: 132, bpm: 100, timeSig: "4_4", macroForm: "sludge_doom_harmony",
 progSeed: [-45, -25], verseCx1: 3074, chorusCx1: 3842, riffSeed: [13, 9], pocketMask8: 157,
-verseArpMode: 5, phraseArc8Mode: 2, chugBuildLevel: 3, distPreset: "pell_oct_fuzz", cymPreset: "dark_hammer_20"
+verseArpMode: 5, phraseArc8Mode: 2, chugBuildLevel: 3, distPreset: "tight_modern", cymPreset: "dark_hammer_20"
 }),
 buildCompleteStyleRig({
 id: "wall_tremolo_horizon", title: "G3 12/8 Tremolo Horizon Crescendo", packId: "pack_shoegaze_wall",
@@ -38743,10 +38816,10 @@ progSeed: [-17, -10], verseCx1: -1, chorusCx1: 3985, riffSeed: [9, 5], pocketMas
 verseArpMode: 4, phraseArc8Mode: 1, chugBuildLevel: 1, flareStyle: 1, distPreset: "silver_tube"
 }),
 buildCompleteStyleRig({
-id: "blues_heavy_fuzz_rock", title: "E3 Heavy Septimal Blues-Fuzz Riff", packId: "pack_blues_septimal",
+id: "blues_heavy_fuzz_rock", title: "E3 Heavy Septimal Overdrive Riff", packId: "pack_blues_septimal",
 genreId: "chicago_blues", tonicHz: 165, isMinor: 1, bpm: 126, timeSig: "4_4", macroForm: "chorus_first",
 progSeed: [-21, -8], verseCx1: 2048, chorusCx1: 4736, riffSeed: [12, 7], pocketMask8: 213,
-verseArpMode: 2, phraseArc8Mode: 2, chugBuildLevel: 2, flareStyle: 1, distPreset: "pell_oct_fuzz"
+verseArpMode: 2, phraseArc8Mode: 2, chugBuildLevel: 2, flareStyle: 1, distPreset: "chebyshev_sing"
 })
 ]
 },

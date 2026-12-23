@@ -1240,10 +1240,10 @@
                 distPreset: "siamese_lead", fxPreset: "lush_cathedral", cymPreset: "siamese_swell_19"
               }),
               buildCompleteStyleRig({
-                id: "wall_octavia_lead", title: "Pell Octave-Fuzz & Post-Grunge Tag", packId: "pack_shoegaze_wall",
+                id: "wall_octavia_lead", title: "Siamese Op-Amp Sustain & Post-Grunge Tag", packId: "pack_shoegaze_wall",
                 genreId: "pumpkins_dream", tonicHz: 147, bpm: 138, timeSig: "4_4", macroForm: "postgrunge_hook",
                 progSeed: [-24, -11], verseCx1: -1, chorusCx1: 2381, riffSeed: [17, 10], pocketMask8: 217,
-                verseArpMode: 2, phraseArc8Mode: 2, chugBuildLevel: 2, distPreset: "pell_oct_fuzz"
+                verseArpMode: 2, phraseArc8Mode: 2, chugBuildLevel: 2, distPreset: "siamese_lead"
               }),
               buildCompleteStyleRig({
                 id: "wall_dream_add9_glide", title: "E3 Lush Add9 Glide & Phaser Cathedral", packId: "pack_shoegaze_wall",
@@ -1253,10 +1253,10 @@
                 distPreset: "siamese_lead", fxPreset: "lush_cathedral"
               }),
               buildCompleteStyleRig({
-                id: "wall_desert_fuzz_groove", title: "C3 Desert Stoner Fuzz & SVT Lock", packId: "pack_shoegaze_wall",
+                id: "wall_desert_fuzz_groove", title: "C3 Desert Heavy Stack & SVT Lock", packId: "pack_shoegaze_wall",
                 genreId: "grunge_sludge", tonicHz: 132, bpm: 100, timeSig: "4_4", macroForm: "sludge_doom_harmony",
                 progSeed: [-45, -25], verseCx1: 3074, chorusCx1: 3842, riffSeed: [13, 9], pocketMask8: 157,
-                verseArpMode: 5, phraseArc8Mode: 2, chugBuildLevel: 3, distPreset: "pell_oct_fuzz", cymPreset: "dark_hammer_20"
+                verseArpMode: 5, phraseArc8Mode: 2, chugBuildLevel: 3, distPreset: "tight_modern", cymPreset: "dark_hammer_20"
               }),
               buildCompleteStyleRig({
                 id: "wall_tremolo_horizon", title: "G3 12/8 Tremolo Horizon Crescendo", packId: "pack_shoegaze_wall",
@@ -1346,10 +1346,10 @@
                 verseArpMode: 4, phraseArc8Mode: 1, chugBuildLevel: 1, flareStyle: 1, distPreset: "silver_tube"
               }),
               buildCompleteStyleRig({
-                id: "blues_heavy_fuzz_rock", title: "E3 Heavy Septimal Blues-Fuzz Riff", packId: "pack_blues_septimal",
+                id: "blues_heavy_fuzz_rock", title: "E3 Heavy Septimal Overdrive Riff", packId: "pack_blues_septimal",
                 genreId: "chicago_blues", tonicHz: 165, isMinor: 1, bpm: 126, timeSig: "4_4", macroForm: "chorus_first",
                 progSeed: [-21, -8], verseCx1: 2048, chorusCx1: 4736, riffSeed: [12, 7], pocketMask8: 213,
-                verseArpMode: 2, phraseArc8Mode: 2, chugBuildLevel: 2, flareStyle: 1, distPreset: "pell_oct_fuzz"
+                verseArpMode: 2, phraseArc8Mode: 2, chugBuildLevel: 2, flareStyle: 1, distPreset: "chebyshev_sing"
               })
             ]
           },

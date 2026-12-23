@@ -1718,6 +1718,62 @@
           return true;
         }
 
+        // Harvested Commercial Rock Console 5-Zone Contour EQ + 2-Inch Studer Tape Flux & Head-Gap Glue (CLASS-26):
+        //   - Preserves centered Sub (<180 Hz) punch at 1.00x (~4250 bps)
+        //   - Scoops boxy Low-Mid mud (180..740 Hz) to 680/1024 (-3.5 dB -> ~2610 bps commercial rock target)
+        //   - Lifts Upper-Mid Guitar/Snare bite (740..3100 Hz) to 1310/1024 (+2.1 dB -> ~1950 bps)
+        //   - Lifts Band-Limited Condenser/B20 Air (3100..9500 Hz) to 1620/1024 (+4.0 dB -> ~1200 bps)
+        //   - Attenuates >9500 Hz Ultrasonic Nyquist steps (460/1024 + 760/1024 playback head pole) & smooths tape flux over 16..256 samples.
+        function processStudioConsoleEqAndTapeInt24(mixL, mixR, consoleModeIn) {
+          var mode = Math.max(0, Math.min(3, Math.trunc(consoleModeIn === undefined ? 0 : consoleModeIn)));
+          var n = mixL ? mixL.length : 0;
+          if (mode === 0 || n === 0) return false;
+          var pkInfo = measureBlockPeak92(mixL, mixR);
+          if (pkInfo[0] === 0) return false;
+          var lowMidW = mode === 1 ? 780 : (mode === 2 ? 680 : 640);
+          var upMidW  = mode === 1 ? 1190 : (mode === 2 ? 1310 : 1360);
+          var airW    = mode === 1 ? 1380 : (mode === 2 ? 1620 : 1720);
+          var ultraW  = mode === 1 ? 620 : 460;
+          var lp1L = 0, lp2L = 0, lp3L = 0, lp4L = 0, prevTpL = 0;
+          var lp1R = 0, lp2R = 0, lp3R = 0, lp4R = 0, prevTpR = 0;
+          var bodyRef = Math.max(250000, pkInfo[1]);
+          var tapeKnee = Math.max(600000, Math.trunc((bodyRef * (mode === 1 ? 2200 : (mode === 2 ? 1650 : 1350))) / 1000));
+          var tapeNumScale = tapeKnee + Math.trunc((bodyRef * 940) / 1000);
+          var tapeEnv = 0;
+          for (var i = 0; i < n; i++) {
+            var xL = mixL[i] || 0;
+            var xR = mixR[i] || 0;
+            lp1L += Math.trunc(((xL - lp1L) * 24) / 1024);
+            lp2L += Math.trunc(((xL - lp2L) * 96) / 1024);
+            lp3L += Math.trunc(((xL - lp3L) * 365) / 1024);
+            lp4L += Math.trunc(((xL - lp4L) * 680) / 1024);
+            lp1R += Math.trunc(((xR - lp1R) * 24) / 1024);
+            lp2R += Math.trunc(((xR - lp2R) * 96) / 1024);
+            lp3R += Math.trunc(((xR - lp3R) * 365) / 1024);
+            lp4R += Math.trunc(((xR - lp4R) * 680) / 1024);
+            var lmL = lp2L - lp1L, umL = lp3L - lp2L, arL = lp4L - lp3L, usL = xL - lp4L;
+            var lmR = lp2R - lp1R, umR = lp3R - lp2R, arR = lp4R - lp3R, usR = xR - lp4R;
+            var eqL = lp1L + Math.trunc((lmL * lowMidW + umL * upMidW + arL * airW + usL * ultraW) / 1024);
+            var eqR = lp1R + Math.trunc((lmR * lowMidW + umR * upMidW + arR * airW + usR * ultraW) / 1024);
+            var magEq = Math.max(Math.abs(eqL), Math.abs(eqR));
+            if (magEq > tapeEnv) {
+              tapeEnv += Math.max(1, Math.trunc((magEq - tapeEnv) / 16));
+            } else if (tapeEnv > 0) {
+              tapeEnv -= Math.max(1, Math.trunc(tapeEnv / 256));
+              if (tapeEnv < 0) tapeEnv = 0;
+            }
+            var tapeGain14 = Math.min(26624, Math.max(2048, Math.trunc((tapeNumScale * 16384) / (tapeKnee + tapeEnv))));
+            var tpL = Math.trunc((eqL * tapeGain14) / 16384);
+            var tpR = Math.trunc((eqR * tapeGain14) / 16384);
+            // Exact 2-inch playback head-gap z = -1 Nyquist null: cos(pi*f/48k) -> 0.00 @ 24 kHz, 0.87 @ 8 kHz, 0.97 @ 4 kHz
+            mixL[i] = Math.trunc((tpL + prevTpL) / 2);
+            mixR[i] = Math.trunc((tpR + prevTpR) / 2);
+            prevTpL = tpL;
+            prevTpR = tpR;
+          }
+          return true;
+        }
+
         // Zero-Float SSL G-Bus VCA Master Glue Compressor (>135 Hz Sidechain HPF, 18 ms Attack / 112 ms Release)
         // Lets drum transients crack through uncompressed while gluing Lead Guitar, Power-Chord Wall, Bass & Snare into one pocket!
         function processBusCompressorStereoInt24(mixL, mixR, compModeIn) {
@@ -1810,6 +1866,7 @@
             processChorusStereoInt24: processChorusStereoInt24,
             processDelayStereoInt24: processDelayStereoInt24,
             processRoomStereoInt24: processRoomStereoInt24,
+            processStudioConsoleEqAndTapeInt24: processStudioConsoleEqAndTapeInt24,
             processBusCompressorStereoInt24: processBusCompressorStereoInt24,
             limitMasterBusInt24: limitMasterBusInt24,
             applyInsertChainInt24: applyInsertChainInt24
@@ -1847,11 +1904,30 @@
             processChorusStereoInt24(zL, zR, 2);
             processDelayStereoInt24(zL, zR, 5, 2, 1200);
             processRoomStereoInt24(zL, zR, 1450);
+            if (processStudioConsoleEqAndTapeInt24(zL, zR, 2) !== false) return false;
             var zComp = processBusCompressorStereoInt24(zL, zR, 2);
             if (zComp.minGain14 !== 16384 || zComp.grTenthsDb !== 0) return false;
             var zLim = limitMasterBusInt24(zL, zR, 7800, 2);
             if (zLim.peak !== 0) return false;
             for (var zi = 0; zi < 256; zi++) { if (zL[zi] !== 0 || zR[zi] !== 0) return false; }
+            // CLASS-26 Guard: Band-limited condenser air + 2-inch tape head-gap & flux follower prevents >6.2M single-sample Nyquist steps
+            var nyqL = new Int32Array(2048), nyqR = new Int32Array(2048);
+            for (var ni = 0; ni < 2048; ni++) {
+              var bodySig = (sin16384((ni * 68) & 16383) * 1800) + (sin16384((ni * 410) & 16383) * 1200);
+              var nyqBurst = (ni >= 512 && ni < 640) ? (((ni & 1) === 0 ? 1 : -1) * 5800000) : 0;
+              nyqL[ni] = bodySig + nyqBurst;
+              nyqR[ni] = bodySig - nyqBurst;
+            }
+            processStudioConsoleEqAndTapeInt24(nyqL, nyqR, 2);
+            limitMasterBusInt24(nyqL, nyqR, 7800, 2);
+            var maxConStep = 0;
+            var maxNyqInterior = 0;
+            for (var ns = 1; ns < 2048; ns++) {
+              var dCon = Math.max(Math.abs(nyqL[ns] - nyqL[ns - 1]), Math.abs(nyqR[ns] - nyqR[ns - 1]));
+              if (dCon > maxConStep) maxConStep = dCon;
+              if (ns >= 518 && ns < 634 && dCon > maxNyqInterior) maxNyqInterior = dCon;
+            }
+            if (maxConStep > 6600000 || maxNyqInterior > 2200000) return false;
             var phTestL = new Int32Array(2048), phTestR = new Int32Array(2048);
             for (var phi = 0; phi < 2048; phi++) {
               var phIn = (sin16384((phi * 210) & 16383) + sin16384((phi * 630) & 16383)) * 1800;
@@ -11544,7 +11620,10 @@
             };
           }
 
-          // 3. Zero-Float SSL G-Bus VCA Master Glue Compressor (>135 Hz sidechain HPF glues Lead + Power Chords + Drums before brickwall ceiling)
+          // 3. Harvested 4-Band Studio Rock Console EQ + 2-Inch Tape Soft-Knee Glue + SSL G-Bus VCA Master Compressor
+          if (busCompMode > 0) {
+            fxOps.processStudioConsoleEqAndTapeInt24(mixL, mixR, busCompMode);
+          }
           var compRes = busCompMode > 0
             ? fxOps.processBusCompressorStereoInt24(mixL, mixR, busCompMode)
             : { minGain14: 16384, grTenthsDb: 0 };
@@ -11832,6 +11911,9 @@
           }
           var busCompMode = Math.max(0, Math.min(3, Math.trunc(o.busCompMode !== undefined ? o.busCompMode : (fxCfg.limiterMode > 0 ? 2 : 0))));
           var gBps = Math.trunc(o.gainBps || 7800);
+          if (busCompMode > 0) {
+            fxOps.processStudioConsoleEqAndTapeInt24(outL, outR, busCompMode);
+          }
           var compRes = busCompMode > 0
             ? fxOps.processBusCompressorStereoInt24(outL, outR, busCompMode)
             : { minGain14: 16384, grTenthsDb: 0 };
