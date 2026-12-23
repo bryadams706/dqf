@@ -831,6 +831,7 @@ function runGate2StaticHygiene(jsFiles) {
       path.join(REPO_ROOT, "src", "music_band_field.js"),
       path.join(REPO_ROOT, "src", "music_full_band.js"),
       path.join(REPO_ROOT, "src", "music_vocal_harmonics.js"),
+      path.join(REPO_ROOT, "src", "music_acoustic_unplugged.js"),
       path.join(REPO_ROOT, "src", "music_writers_room.js"),
       path.join(REPO_ROOT, "src", "music_style_harvester.js"),
       path.join(RESEARCH_ROOT, "apps", "music_lab", "controller.js"),
@@ -859,7 +860,7 @@ const CORE_ORDER_NO_ZINT = [
   "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js",
   "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js", "domain_skin.js",
   "csv_cartridge.js", "problem_solver.js", "agent_link.js",
-  "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_lattice.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
+  "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_lattice.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
 const CORE_ORDER_FULL = [
@@ -869,7 +870,7 @@ const CORE_ORDER_FULL = [
   "lz62_bundle.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js",
   "domain_skin.js", "wire_ecc.js", "csv_cartridge.js",
   "problem_solver.js", "agent_link.js", "music_arrangement.js",
-  "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_lattice.js", "music_writers_room.js", "music_style_harvester.js",
+  "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_lattice.js", "music_writers_room.js", "music_style_harvester.js",
   "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
@@ -1588,6 +1589,7 @@ function runGate3And4HeadlessFuzz() {
   const WxOps = DFull.bricks["dqf.writers_room"].ops;
   const KxOps = DFull.bricks["dqf.full_band_kit"].ops;
   const LxOps = DFull.bricks["dqf.vocal_harmonics"].ops;
+  const YxOps = DFull.bricks["dqf.acoustic_unplugged"].ops;
   if (
     Dist.decodeDist13(7082).code !== 7082 ||
     FxOps.decodeFx12(9013).code !== 9013 ||
@@ -1599,20 +1601,22 @@ function runGate3And4HeadlessFuzz() {
     GravOps.decodeGravity16(3890).code !== 3890 ||
     WxOps.decodeWx12(36995).code !== 36995 ||
     KxOps.decodeKx12(52219).code !== 52219 ||
-    LxOps.decodeLx12(33889).code !== 33889
+    LxOps.decodeLx12(33889).code !== 33889 ||
+    YxOps.decodeYx12(54609).code !== 54609
   ) {
     failGate(4, "CLASS-17 regression: cartridge decode*() missing integer .code echo");
   }
   const kxFullCode = KxOps.encodeKx12(KxOps.getPresetById("full_studio_wall").spec);
   const lxGangCode = LxOps.encodeLx12(LxOps.getPresetById("stadium_gang_anthem").spec);
+  const yxUnplCode = YxOps.encodeYx12(YxOps.getPresetById("grunge_chuggy_5ths_arc").spec);
   const kxCache = S.createStemCache();
-  const kxOpts = { distCode: 7082, fxCode: 9013, kxCode12: kxFullCode, lxCode12: lxGangCode, tonicHz: 147, gainBps: 7800 };
+  const kxOpts = { distCode: 7082, fxCode: 9013, kxCode12: kxFullCode, lxCode12: lxGangCode, yxCode12: yxUnplCode, tonicHz: 147, gainBps: 7800 };
   const kxRef = S.renderSongPlanInt24(stemPlan, kxOpts);
-  assertStereoMasteringHealth(kxRef, 7800, "full_band_kit+vocal_harmonics(KX1+LX1)");
+  assertStereoMasteringHealth(kxRef, 7800, "full_band_kit+vocal_harmonics+acoustic_unplugged(KX1+LX1+YX1)");
   const kxCached = S.renderSongPlanWithStemCacheInt24(stemPlan, kxOpts, kxCache);
   for (let ksi = 0; ksi < kxRef.pcmL.length; ksi++) {
     if (kxCached.pcmL[ksi] !== kxRef.pcmL[ksi] || kxCached.pcmR[ksi] !== kxRef.pcmR[ksi]) {
-      failGate(4, "KX1+LX1 stem-cache parity mismatch at sample " + ksi);
+      failGate(4, "KX1+LX1+YX1 stem-cache parity mismatch at sample " + ksi);
     }
   }
   // Songwriters' Room (WX1) Melody-First Top-Line + Take A/B/C Tournament Integration Check

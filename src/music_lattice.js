@@ -7643,7 +7643,7 @@
     var orbitalSongBrick = DQF.defineBrick({
       id: "dqf.orbital_song",
       requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.fx_rack", "dqf.cymbal_cartridge", "dqf.guitar_arranger", "dqf.gravity_baseline", "dqf.part_generators", "dqf.interest_scanner", "dqf.orbital_band_field", "dqf.macro_song_form", "dqf.music_lattice", "dqf.gravity_cartridge", "dqf.chord_progression", "dqf.genre_cartridge", "dqf.song_producer"],
-      optional: ["dqf.writers_room", "dqf.full_band_kit", "dqf.vocal_harmonics"],
+      optional: ["dqf.writers_room", "dqf.full_band_kit", "dqf.vocal_harmonics", "dqf.acoustic_unplugged"],
       legacyAlias: "orbitalSong",
       doc: {
         summary: "Macro-Orbit whole-bar-quantized 8-archetype song form & 4-movement orbital JI song compiler.",
@@ -7690,6 +7690,11 @@
         function getVocalHarmonicsOps() {
           var lp = optSongPorts ? optSongPorts("dqf.vocal_harmonics") : null;
           return lp ? lp.ops : null;
+        }
+
+        function getAcousticUnpluggedOps() {
+          var yp = optSongPorts ? optSongPorts("dqf.acoustic_unplugged") : null;
+          return yp ? yp.ops : null;
         }
 
         function clampMusicalSeedZ2(pairIn) {
@@ -8823,6 +8828,13 @@
           var lxCfg = (lxOps && lxCode12 >= 32768) ? lxOps.decodeLx12(lxCode12) : null;
           var lxActive = Boolean(lxCfg && lxCfg.vocalRole > 0);
           var lxSegCache = lxActive ? Object.create(null) : null;
+          var yxOps = getAcousticUnpluggedOps();
+          var yxCode12 = (typeof o.yxCode12 === "number" && o.yxCode12 >= 53248 && o.yxCode12 < 57344)
+            ? Math.trunc(o.yxCode12)
+            : ((typeof plan.yxCode12 === "number" && plan.yxCode12 >= 53248 && plan.yxCode12 < 57344) ? Math.trunc(plan.yxCode12) : 0);
+          var yxCfg = (yxOps && yxCode12 >= 53248) ? yxOps.decodeYx12(yxCode12) : null;
+          var yxActive = Boolean(yxCfg && (yxCfg.unpluggedRole > 0 || yxCfg.noirKeysBlend > 0 || yxCfg.heavyContrastMode >= 2));
+          var yxSegCache = yxActive ? Object.create(null) : null;
           var effGravityCode16 = (typeof o.gravityCode16 === "number" && o.gravityCode16 >= 0 && o.gravityCode16 <= 65535)
             ? Math.trunc(o.gravityCode16)
             : Math.trunc(plan.gravityCode16 || 0);
@@ -9504,7 +9516,51 @@
               var padDurMs = ev.durPulses * plan.pulseMs + ((ev.stopTimeDrop || ev.chordChangesNextBar) ? 0 : padTailMs);
 
               if (secChordsOn) {
-                var layeredPowerGtr = renderPowerAndChugLayer(ev, startS, vlPad);
+                var yxBarIdx = Math.max(0, Math.trunc(ev.phraseIdx !== undefined ? ev.phraseIdx : (ev.idx || 0)));
+                var yxSeedHere = ((plan.generatorSeedU32 || 2654435769) >>> 0);
+                var yxCue = (yxActive && !ev.stopTimeDrop && !isNativeSynthGenre)
+                  ? yxOps.planBarUnpluggedCue(yxCode12, {
+                      barIdx: yxBarIdx,
+                      secKind: ev.secKind,
+                      loud: Boolean(ev.loud),
+                      isSectionEnd: Boolean(ev.isSectionEndBar),
+                      pulses: Math.max(4, Math.trunc(ev.durPulses || plan.barLen || 8))
+                    }, yxSeedHere)
+                  : null;
+                var yxReplacedRhythm = Boolean(yxCue && yxCue.active && yxCue.replaceElectricRhythm && !useKeyboardRhythm);
+                var layeredPowerGtr = yxReplacedRhythm ? false : renderPowerAndChugLayer(ev, startS, vlPad);
+                if (yxCue && yxCue.active) {
+                  if (yxCue.useAcoustic && yxCue.acousticGainPct > 0) {
+                    var acPitches = [vlPad.bassTenths].concat(vlPad.voiceTenths);
+                    var acKey = "AC|" + acPitches.join(",") + "|" + padDurMs + "|" + yxCode12 + "|" + yxCue.strumPatternMask + "|" + yxCue.chugPatternMask;
+                    var acSeg = yxSegCache[acKey];
+                    if (!acSeg) {
+                      acSeg = yxOps.renderAcousticCueInt24(acPitches, padDurMs, yxCode12, yxCue, gBps, yxSeedHere ^ ((yxCue.rakeJitterIdx + 1) * 40503));
+                      yxSegCache[acKey] = acSeg;
+                    }
+                    mixGuitarDirectSegment(acSeg, Math.min(totalSamples - 1, startS + 9), yxCue.acousticGainPct);
+                  }
+                  if (yxCue.useFeltPiano && yxCue.pianoGainPct > 0 && !useKeyboardRhythm) {
+                    var fpKey = "FP|" + vlPad.voiceTenths.join(",") + "|" + padDurMs + "|" + yxCode12;
+                    var fpSeg = yxSegCache[fpKey];
+                    if (!fpSeg) {
+                      fpSeg = yxOps.renderFeltNoirPianoInt24(vlPad.voiceTenths, padDurMs, yxCode12, gBps, yxSeedHere ^ 135792468);
+                      yxSegCache[fpKey] = fpSeg;
+                    }
+                    mixGuitarDirectSegment(fpSeg, Math.min(totalSamples - 1, startS + 27), yxCue.pianoGainPct);
+                  }
+                  if (yxCue.useMoshpitChug && yxCue.moshGainPct > 0) {
+                    var mpDur = Math.max(120, (ev.durPulses || 8) * plan.pulseMs);
+                    var mpKey = "MP|" + vlPad.bassTenths + "|" + mpDur + "|" + (ev.durPulses || 8) + "|" + yxCode12;
+                    var mpSeg = yxSegCache[mpKey];
+                    if (!mpSeg) {
+                      mpSeg = yxOps.renderMoshpitChugBarInt24(vlPad.bassTenths, mpDur, ev.durPulses || 8, yxCode12, gBps, yxSeedHere);
+                      yxSegCache[mpKey] = mpSeg;
+                    }
+                    mixGuitarDirectSegment(mpSeg, Math.min(totalSamples - 1, startS + 5), yxCue.moshGainPct);
+                    layeredPowerGtr = true;
+                  }
+                }
                 var renderedLxHere = false;
                 if (lxActive && !ev.stopTimeDrop) {
                   var lxSeedHere = ((plan.generatorSeedU32 || 2654435769) >>> 0);
@@ -10988,6 +11044,9 @@
           var lxCodeCache = (typeof o.lxCode12 === "number" && o.lxCode12 >= 32768 && o.lxCode12 < 36864)
             ? Math.trunc(o.lxCode12)
             : ((typeof plan.lxCode12 === "number" && plan.lxCode12 >= 32768 && plan.lxCode12 < 36864) ? Math.trunc(plan.lxCode12) : 0);
+          var yxCodeCache = (typeof o.yxCode12 === "number" && o.yxCode12 >= 53248 && o.yxCode12 < 57344)
+            ? Math.trunc(o.yxCode12)
+            : ((typeof plan.yxCode12 === "number" && plan.yxCode12 >= 53248 && plan.yxCode12 < 57344) ? Math.trunc(plan.yxCode12) : 0);
           var effGravityCode16 = (typeof o.gravityCode16 === "number" && o.gravityCode16 >= 0 && o.gravityCode16 <= 65535)
             ? Math.trunc(o.gravityCode16)
             : Math.trunc(plan.gravityCode16 || 0);
@@ -11012,7 +11071,7 @@
           ].join("|");
 
           var chordsKey = playChords
-            ? [keysMixPct, rigMode, rigLocked ? 1 : 0, pianoComp, wMode, distCode, pickupModeOpt, powerWallMode, usePedalDrone ? 1 : 0, o.verseArpMode === undefined ? "p" : Math.trunc(o.verseArpMode), pocketMask8Opt, alwaysDistLead ? 1 : 0, fxCfg.chorusMode, fxCfg.delaySubdiv, fxCfg.delayMix, fxCfg.routing, phaserMode, kxCodeCache, lxCodeCache].join("|")
+            ? [keysMixPct, rigMode, rigLocked ? 1 : 0, pianoComp, wMode, distCode, pickupModeOpt, powerWallMode, usePedalDrone ? 1 : 0, o.verseArpMode === undefined ? "p" : Math.trunc(o.verseArpMode), pocketMask8Opt, alwaysDistLead ? 1 : 0, fxCfg.chorusMode, fxCfg.delaySubdiv, fxCfg.delayMix, fxCfg.routing, phaserMode, kxCodeCache, lxCodeCache, yxCodeCache].join("|")
             : "OFF";
           var leadKey = playLead
             ? [leadMixPct, soloLiftOn ? 1 : 0, rigMode, rigLocked ? 1 : 0, wMode, distCode, pickupModeOpt, leadArtic, alwaysDistLead ? 1 : 0, fxCfg.chorusMode, fxCfg.delaySubdiv, fxCfg.delayMix, fxCfg.limiterMode, fxCfg.routing, phaserMode, kxCodeCache].join("|")
@@ -11405,10 +11464,10 @@
                 }
               }
             }
-            // Rule 8 permanent guard: exercise optional KX1 + LX1 active rendering inside renderSongPlanInt24
-            if (getVocalHarmonicsOps() && getFullBandKitOps()) {
+            // Rule 8 permanent guard: exercise optional KX1 + LX1 + YX1 active rendering inside renderSongPlanInt24
+            if (getVocalHarmonicsOps() && getFullBandKitOps() && getAcousticUnpluggedOps()) {
               var lxProbePlan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], durationSec: 12, bpmOverride: 480 });
-              var lxProbeAudio = renderSongPlanInt24(lxProbePlan, { kxCode12: 52219, lxCode12: 35395, tonicHz: 147, gainBps: 7800 });
+              var lxProbeAudio = renderSongPlanInt24(lxProbePlan, { kxCode12: 52219, lxCode12: 35395, yxCode12: 54609, tonicHz: 147, gainBps: 7800 });
               if (!lxProbeAudio || lxProbeAudio.peak <= 0) return false;
             }
             return true;

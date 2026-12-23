@@ -26,7 +26,7 @@ const CORE_ORDER_FULL = [
   "lz62_bundle.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js",
   "domain_skin.js", "wire_ecc.js", "csv_cartridge.js",
   "problem_solver.js", "agent_link.js", "music_arrangement.js",
-  "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js",
+  "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js",
   "music_lattice.js", "music_writers_room.js", "music_style_harvester.js",
   "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
 ];
@@ -100,6 +100,7 @@ function computeGoldenManifest(D) {
   const wxOps = D.bricks["dqf.writers_room"].ops;
   const kxOps = D.bricks["dqf.full_band_kit"].ops;
   const lxOps = D.bricks["dqf.vocal_harmonics"].ops;
+  const yxOps = D.bricks["dqf.acoustic_unplugged"].ops;
   const vxOps = D.bricks["dqf.variation_gravity"].ops;
   const ktOps = D.bricks["dqf.kinematic_twin"].ops;
   const pgOps = D.bricks["dqf.page_cartridge"].ops;
@@ -149,6 +150,7 @@ function computeGoldenManifest(D) {
     WX1_melody_first12: wxOps.packPatchHex({ writingMode: 3, poolSizeIdx: 2, activeTakeIdx: 0, contrastStrictness: 2, melodyContourBias: 0, lockMask2: 0 }),
     KX1_full_studio_wall: kxOps.packPatchHex({ guitarWallMode: 3, snareFlamRoom: 2, hatArticMode: 3, rideWashMode: 3, tomKickWeight: 3, roomGlueLevel: 2 }),
     LX1_climax_cushion: lxOps.packPatchHex({ vocalRole: 1, vowelTimbre: 0, ensembleWidth: 2, breathAndScoop: 1, syllabicPulse: 0, bandBlend: 1 }),
+    YX1_intro_unplugged: yxOps.packPatchHex({ unpluggedRole: 1, acousticBody: 0, jangleAndCourse: 1, noirKeysBlend: 1, heavyContrastMode: 1, micWoodAir: 1 }),
     VX1_natural_riddle: vxOps.packPatchHex({ freedomLevel: 2, gravityPull: 2, cadenceMode: 1, rubGuard: 2, delayEcho: 1, limiterLook: 1 }),
     KT1_classic_twin: ktOps.packPatchHex({ circuit: 6, vessel: 0, castFlag: 1, terminal: 2, genreIdx: 0 }),
     PG1_studio_cockpit: pgOps.packPatchHex({ archetype: 0, cockpitCapIdx: 1, shaperColsIdx: 1, drawerPolicy: 0, feedbackPlacement: 0, mobileStackFirst: 1 }),
