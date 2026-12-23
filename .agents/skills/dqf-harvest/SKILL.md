@@ -40,9 +40,10 @@ Implement `DQF.defineBrick` (see [music_style_harvester.js](../../src/music_styl
 3. **Zero-Echo Fence:** Feed a specimen containing sentinel names/titles/notes and assert `0` sentinel tokens or raw note arrays appear in the serialized output.
 4. **Generative Divergence:** Step `dqf.prng_weyl` (`stepFwd` / `stepRev`) across `>= 2` seeds under a fixed harvested essence, asserting `stepRev(stepFwd(s)) === s` and distinct valid outputs.
 
-## Step 5 — Probe, Audit & Sync Live SDK
+## Step 5 — Probe, Audit, Archive Drive Specimens & Sync Live SDK (`ING-03`)
 
 1. Probe in isolation (`< 65 ms`): `node tools/probe_brick.js <brickId>`
 2. Run incremental audit: `python tests/run_bench.py --changed`
-3. Compile standalone HTMLs, 5-Gate verifier & Mobile SDK: `python tools/build_standalone.py`
-4. Run full pre-commit UI bench: `python tests/run_bench.py --fast --with-ui`
+3. **Immediate Post-Harvest Specimen Archival (`ING-03` — Default Normal Process):** As soon as all 4 Rule-11 `.verify()` gates pass, automatically rename any harvested specimen drop or `packs/` folder in `Ingest - Needs Full Review` (`1yfzKtzowFqctaY0o3R9XQz_2tY763Gra`) or `Handoff.Review` (`11ykr1Nb2A1zSutD-EjCH5YtmIuEtzn_M`) with a date/pass slug (`gdrive mutate rename <ID> "YYYY-MM-DD_PassNN_<DescriptiveSlug>"`), move it into `Archive - Delete Only With Permission` (`1LicI-2rG17vuAZ9e2mXCxHqIclq8Awlp`, or `Audio_Specimens_YYYY_MM` / `Specs_YYYY_MM` inside it), remove temporary `<artifactDir>/scratch/` audio copies, and commit the clean queue snapshot (`python tools/check_handoff_dirty.py --commit`). Preserve untagged personal photos/files in place and ask before routing them.
+4. Compile standalone HTMLs, 5-Gate verifier & Mobile SDK: `python tools/build_standalone.py`
+5. Run full pre-commit UI bench: `python tests/run_bench.py --fast --with-ui`

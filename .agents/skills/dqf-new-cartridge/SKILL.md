@@ -28,12 +28,12 @@ Assign new 12-bit (`4,096`-state) or 13-bit descriptors to the next free disjoin
 | `AX1` (`dqf.guitar_arranger`) | 12-bit: `20480..24575` | `4,096` | Let-ring verse arps, 8-bar risers, 8 fills |
 | `BX1` (`dqf.gravity_baseline`) | 12-bit: `24576..28671` | `4,096` | 10-dim generators, kick triplets, shimmer |
 | `PG1` (`dqf.page_cartridge`) | 12-bit: `28672..32767` | `4,096` | 3-zone use-case UI layout ranker & auditor |
-| `LX1` *(reserved)* | 12-bit: `32768..36863` | `4,096` | Reserved lyrics/prosody window (`dqf_code_registry.json`) |
+| `LX1` (`dqf.vocal_harmonics`) | 12-bit: `32768..36863` | `4,096` | Climax choir, 5-voice stadium gang shouts & formant hooks |
 | `WX1` (`dqf.writers_room`) | 12-bit: `36864..40959` | `4,096` | Melody-First hook/riff tournament & `CX1` counter-harmony |
 | `VX1` (`dqf.variation_gravity`) | 12-bit: `40960..45055` | `4,096` | Bounded prose variation, topological gravity & rub guard |
 | `KT1` (`dqf.kinematic_twin`) | 12-bit: `45056..49151` | `4,096` | Progressive 3-clue riddle stepper & 2-axis story/movie twins |
 | `KX1` (`dqf.full_band_kit`) | 12-bit: `49152..53247` | `4,096` | Full-band L/R guitar wall, snare flams, 5-artic hats & big toms |
-| **Next Free 12-Bit Window** | **12-bit: `53248..57343`** | **`4,096`** | **Available for next 12-bit cartridge** |
+| **Next Free 12-Bit Window (`YX1`)** | **12-bit: `53248..57343`** | **`4,096`** | **Reserved / available for next 12-bit cartridge** |
 | `GX1` / `CX1` / `MX1` | 16-bit: `0..65535` | `65,536` | Dual-well gravity / 4-chord Roman / StyleRig (`MX1` accepts legacy `SX1`) |
 
 Every `decode*` function **must** return `code: w` (`CLASS-17`) and heal all `32/32` MSB-first bit flips (`buf[bit >>> 3] ^= (1 << (7 - (bit & 7)))`). Pass `, install_<name>` as the 2nd argument to `DQF.defineBrick({ ... }, install_<name>)` and register via `root.DQF.use(install_<name>)` so `DQF.buildMinimalWorkerSource([id])` (`Gate 4L` / `CLASS-19`) emits the brick installer into isolated Web Workers. Declare `doc.patch: { prefix, span, fields: [[name, bits], ...] }` (`Gate 1D` / `Gate 3B`), register the prefix in `lexicons/dqf_code_registry.json`, and expose a pure-data `uiSpec: { socketKind, controls }` when the cartridge mounts inside `DQF.ui.mountCartridgeSlot` (`CLASS-20`). If `kind === "stepper"` or `"duplex"`, enforce `stepRev(stepFwd(x)) === x` with compact residual receipts and add a vector to **Gate 3C** (`CLASS-21`).

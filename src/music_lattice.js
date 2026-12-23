@@ -3796,19 +3796,19 @@
               avgL = Math.abs(tRawL) > 940 ? Math.trunc((tRawL * 1130) / (300 + Math.abs(tRawL))) : tRawL;
               avgR = Math.abs(tRawR) > 940 ? Math.trunc((tRawR * 1130) / (300 + Math.abs(tRawR))) : tRawR;
             } else if (isBass) {
-              var inBL = avgL + ((effPickQ10 * 96) >> 10);
-              var inBR = avgR + ((effPickQ10 * 96) >> 10);
-              var satL = Math.trunc((inBL * 1320) / (1024 + Math.abs(inBL)));
-              var satR = Math.trunc((inBR * 1320) / (1024 + Math.abs(inBR)));
-              cone1L += ((satL - cone1L) * 185) >> 10;
-              cone1R += ((satR - cone1R) * 185) >> 10;
-              cone2L += ((cone1L - cone2L) * 185) >> 10;
-              cone2R += ((cone1R - cone2R) * 185) >> 10;
+              var inBL = avgL + ((effPickQ10 * 108) >> 10);
+              var inBR = avgR + ((effPickQ10 * 108) >> 10);
+              var satL = Math.trunc((inBL * 1440) / (980 + Math.abs(inBL)));
+              var satR = Math.trunc((inBR * 1440) / (980 + Math.abs(inBR)));
+              cone1L += ((satL - cone1L) * 208) >> 10;
+              cone1R += ((satR - cone1R) * 208) >> 10;
+              cone2L += ((cone1L - cone2L) * 208) >> 10;
+              cone2R += ((cone1R - cone2R) * 208) >> 10;
               var dcBL = dspOps.stepDcBlockQ18(cone2L, dcAccL);
               var dcBR = dspOps.stepDcBlockQ18(cone2R, dcAccR);
               dcAccL = dcBL[1]; dcAccR = dcBR[1];
-              avgL = Math.trunc((dcBL[0] * 1060) / 1024);
-              avgR = Math.trunc((dcBR[0] * 1060) / 1024);
+              avgL = Math.trunc((dcBL[0] * 1120) / 1024);
+              avgR = Math.trunc((dcBR[0] * 1120) / 1024);
             } else if (isWg || waveMode === "fir8") {
               var mono20 = Math.max(-20, Math.min(20, Math.trunc((avgL + avgR) / 88)));
               var old20 = firRing[firPtr];
@@ -7643,7 +7643,7 @@
     var orbitalSongBrick = DQF.defineBrick({
       id: "dqf.orbital_song",
       requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.fx_rack", "dqf.cymbal_cartridge", "dqf.guitar_arranger", "dqf.gravity_baseline", "dqf.part_generators", "dqf.interest_scanner", "dqf.orbital_band_field", "dqf.macro_song_form", "dqf.music_lattice", "dqf.gravity_cartridge", "dqf.chord_progression", "dqf.genre_cartridge", "dqf.song_producer"],
-      optional: ["dqf.writers_room", "dqf.full_band_kit"],
+      optional: ["dqf.writers_room", "dqf.full_band_kit", "dqf.vocal_harmonics"],
       legacyAlias: "orbitalSong",
       doc: {
         summary: "Macro-Orbit whole-bar-quantized 8-archetype song form & 4-movement orbital JI song compiler.",
@@ -7685,6 +7685,11 @@
         function getFullBandKitOps() {
           var kp = optSongPorts ? optSongPorts("dqf.full_band_kit") : null;
           return kp ? kp.ops : null;
+        }
+
+        function getVocalHarmonicsOps() {
+          var lp = optSongPorts ? optSongPorts("dqf.vocal_harmonics") : null;
+          return lp ? lp.ops : null;
         }
 
         function clampMusicalSeedZ2(pairIn) {
@@ -8811,6 +8816,13 @@
             : ((typeof plan.kxCode12 === "number" && plan.kxCode12 >= 49152 && plan.kxCode12 < 53248) ? Math.trunc(plan.kxCode12) : 0);
           var kxCfg = (kxOps && kxCode12 >= 49152) ? kxOps.decodeKx12(kxCode12) : null;
           var kxActive = Boolean(kxCfg && (kxCfg.guitarWallMode > 0 || kxCfg.snareFlamRoom > 0 || kxCfg.hatArticMode > 0 || kxCfg.rideWashMode > 0 || kxCfg.tomKickWeight > 0 || kxCfg.roomGlueLevel > 0));
+          var lxOps = getVocalHarmonicsOps();
+          var lxCode12 = (typeof o.lxCode12 === "number" && o.lxCode12 >= 32768 && o.lxCode12 < 36864)
+            ? Math.trunc(o.lxCode12)
+            : ((typeof plan.lxCode12 === "number" && plan.lxCode12 >= 32768 && plan.lxCode12 < 36864) ? Math.trunc(plan.lxCode12) : 0);
+          var lxCfg = (lxOps && lxCode12 >= 32768) ? lxOps.decodeLx12(lxCode12) : null;
+          var lxActive = Boolean(lxCfg && lxCfg.vocalRole > 0);
+          var lxSegCache = lxActive ? Object.create(null) : null;
           var effGravityCode16 = (typeof o.gravityCode16 === "number" && o.gravityCode16 >= 0 && o.gravityCode16 <= 65535)
             ? Math.trunc(o.gravityCode16)
             : Math.trunc(plan.gravityCode16 || 0);
@@ -8983,7 +8995,7 @@
             bassQueue.push({
               seg: seg,
               startSample: startSample,
-              effPct: Math.max(4, Math.min(145, Math.trunc((gainPct * bassMixPct * 112) / 10000)))
+              effPct: Math.max(6, Math.min(228, Math.trunc((gainPct * bassMixPct * 175) / 10000)))
             });
           }
 
@@ -9493,7 +9505,32 @@
 
               if (secChordsOn) {
                 var layeredPowerGtr = renderPowerAndChugLayer(ev, startS, vlPad);
+                var renderedLxHere = false;
+                if (lxActive && !ev.stopTimeDrop) {
+                  var lxSeedHere = ((plan.generatorSeedU32 || 2654435769) >>> 0);
+                  var lxCue = lxOps.planBarVocalCue(lxCode12, {
+                    barIdx: Math.max(0, Math.trunc(ev.phraseIdx !== undefined ? ev.phraseIdx : (ev.idx || 0))),
+                    secKind: ev.secKind,
+                    loud: Boolean(ev.loud),
+                    isSectionEntry: Boolean(ev.isSectionEntryBar),
+                    isSectionEnd: Boolean(ev.isSectionEndBar),
+                    pulses: Math.max(4, Math.trunc(ev.durPulses || plan.barLen || 8))
+                  }, lxSeedHere);
+                  if (lxCue && lxCue.active && lxCue.gainPct > 0) {
+                    var lxKey = vlPad.voiceTenths.join(",") + "|" + padDurMs + "|" + lxCode12 + "|" + lxCue.effectiveTimbre + "|" + lxCue.pulseMask + "|" + (lxCue.gangShout ? 1 : 0) + "|" + lxCue.onsetScatterIdx;
+                    var lxSeg = lxSegCache[lxKey];
+                    if (!lxSeg) {
+                      lxSeg = lxOps.renderVocalCueInt24(vlPad.voiceTenths, padDurMs, lxCode12, lxCue, gBps, lxSeedHere ^ ((lxCue.onsetScatterIdx + 1) * 40503));
+                      lxSegCache[lxKey] = lxSeg;
+                    }
+                    var lxEffGain = layeredPowerGtr ? Math.max(8, Math.trunc((lxCue.gainPct * 86) / 100)) : lxCue.gainPct;
+                    mixGuitarDirectSegment(lxSeg, Math.min(totalSamples - 1, startS + 23), lxEffGain);
+                    renderedLxHere = true;
+                  }
+                }
                 var wantVelvetChoirSwell = Boolean(
+                  !renderedLxHere &&
+                  (!lxCfg || lxCode12 === 0) &&
                   !useKeyboardRhythm &&
                   ev.loud &&
                   !ev.stopTimeDrop &&
@@ -10948,6 +10985,9 @@
             ? Math.trunc(o.kxCode12)
             : ((typeof plan.kxCode12 === "number" && plan.kxCode12 >= 49152 && plan.kxCode12 < 53248) ? Math.trunc(plan.kxCode12) : 0);
           var kxCfgCache = (kxOpsCache && kxCodeCache >= 49152) ? kxOpsCache.decodeKx12(kxCodeCache) : null;
+          var lxCodeCache = (typeof o.lxCode12 === "number" && o.lxCode12 >= 32768 && o.lxCode12 < 36864)
+            ? Math.trunc(o.lxCode12)
+            : ((typeof plan.lxCode12 === "number" && plan.lxCode12 >= 32768 && plan.lxCode12 < 36864) ? Math.trunc(plan.lxCode12) : 0);
           var effGravityCode16 = (typeof o.gravityCode16 === "number" && o.gravityCode16 >= 0 && o.gravityCode16 <= 65535)
             ? Math.trunc(o.gravityCode16)
             : Math.trunc(plan.gravityCode16 || 0);
@@ -10972,7 +11012,7 @@
           ].join("|");
 
           var chordsKey = playChords
-            ? [keysMixPct, rigMode, rigLocked ? 1 : 0, pianoComp, wMode, distCode, pickupModeOpt, powerWallMode, usePedalDrone ? 1 : 0, o.verseArpMode === undefined ? "p" : Math.trunc(o.verseArpMode), pocketMask8Opt, alwaysDistLead ? 1 : 0, fxCfg.chorusMode, fxCfg.delaySubdiv, fxCfg.delayMix, fxCfg.routing, phaserMode, kxCodeCache].join("|")
+            ? [keysMixPct, rigMode, rigLocked ? 1 : 0, pianoComp, wMode, distCode, pickupModeOpt, powerWallMode, usePedalDrone ? 1 : 0, o.verseArpMode === undefined ? "p" : Math.trunc(o.verseArpMode), pocketMask8Opt, alwaysDistLead ? 1 : 0, fxCfg.chorusMode, fxCfg.delaySubdiv, fxCfg.delayMix, fxCfg.routing, phaserMode, kxCodeCache, lxCodeCache].join("|")
             : "OFF";
           var leadKey = playLead
             ? [leadMixPct, soloLiftOn ? 1 : 0, rigMode, rigLocked ? 1 : 0, wMode, distCode, pickupModeOpt, leadArtic, alwaysDistLead ? 1 : 0, fxCfg.chorusMode, fxCfg.delaySubdiv, fxCfg.delayMix, fxCfg.limiterMode, fxCfg.routing, phaserMode, kxCodeCache].join("|")
@@ -11364,6 +11404,12 @@
                   }
                 }
               }
+            }
+            // Rule 8 permanent guard: exercise optional KX1 + LX1 active rendering inside renderSongPlanInt24
+            if (getVocalHarmonicsOps() && getFullBandKitOps()) {
+              var lxProbePlan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], durationSec: 12, bpmOverride: 480 });
+              var lxProbeAudio = renderSongPlanInt24(lxProbePlan, { kxCode12: 52219, lxCode12: 35395, tonicHz: 147, gainBps: 7800 });
+              if (!lxProbeAudio || lxProbeAudio.peak <= 0) return false;
             }
             return true;
           }
