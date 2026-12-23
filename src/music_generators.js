@@ -377,14 +377,18 @@
           var gid = String(o.genreId || "grunge_seattle");
           var bpm = Math.max(40, Math.min(800, Math.trunc(o.bpm || 124)));
 
-          // Resolve effective double-kick mode (0 = Auto by Genre)
+          // Resolve effective double-kick mode (0 = Auto by Genre: strictly reserve twin-pedal kicks for heavy metal/sludge/odd-prog climaxes!)
           var dkMode = bx.doubleKickMode;
           if ((bx.generatorMask3 & 1) === 0) dkMode = 1;
           else if (dkMode === 0) {
-            if (gid === "grunge_sludge" || gid === "apc_duplex12" || gid === "grunge_odd7") {
-              dkMode = isLoud ? 3 : 2; // Triplet bursts in Chorus/Bridge, 16th pickups in Verse!
-            } else if (gid === "punk_skate" || gid === "pumpkins_dream" || gid === "grunge_seattle" || gid === "staind_baritone") {
-              dkMode = isLoud ? (sec === "bridge" || sec === "chorus3" ? 3 : 2) : 1;
+            if (!isLoud || sec === "intro" || sec === "verse1" || sec === "verse2" || sec === "prechorus" || sec === "breakdown") {
+              dkMode = 1;
+            } else if (gid === "grunge_sludge") {
+              dkMode = (sec === "bridge" || sec === "climax" || sec === "chorus3") ? ((barIdx & 1) === 0 ? 3 : 4) : 2;
+            } else if (gid === "grunge_odd7") {
+              dkMode = (sec === "bridge" || sec === "climax" || sec === "chorus3") ? 5 : 1;
+            } else if ((gid === "staind_baritone" || gid === "apc_duplex12") && (sec === "climax" || sec === "bridge" || (sec === "chorus3" && isBarEnd))) {
+              dkMode = 6;
             } else {
               dkMode = 1;
             }
@@ -394,30 +398,51 @@
 
           // Build Twin-Pedal Double-Kick sub-pulse hits (subDenom === 3 -> exact 3-let double-bass triplets!)
           var doubleKickHits = [];
+          var barIn4 = barIdx & 3;
           if (dkMode > 1 && bpm <= 240) {
             var midSnareP = Math.trunc(barPulses / 2);
             var lateSnareP = Math.max(2, barPulses - 2);
             if (dkMode === 2 || dkMode === 7) {
-              // Twin-pedal L-R 16th pickup right before backbeat snare!
+              // Chug-Locked Syncopated Burst & Pre-Snare Ruff (varied across 4-bar phrase so it never drones mechanically!)
               var preP = Math.max(1, lateSnareP - 1);
-              doubleKickHits.push({ relPulse: preP, subNumer: 1, subDenom: 2, rightFoot: true, velPct: isLoud ? 56 : 48 });
+              if (barIn4 === 0 || barIn4 === 2) {
+                doubleKickHits.push({ relPulse: 0, subNumer: 1, subDenom: 2, rightFoot: true, velPct: isLoud ? 57 : 48 });
+                doubleKickHits.push({ relPulse: preP, subNumer: 1, subDenom: 2, rightFoot: true, velPct: isLoud ? 56 : 47 });
+              } else if (barIn4 === 3 || isBarEnd) {
+                // Bar-4 RLKK Twin-Pedal Turnaround Ruff into next downbeat!
+                doubleKickHits.push({ relPulse: Math.max(1, barPulses - 2), subNumer: 1, subDenom: 2, rightFoot: true, velPct: 56 });
+                doubleKickHits.push({ relPulse: barPulses - 1, subNumer: 0, subDenom: 2, rightFoot: false, velPct: 59 });
+                doubleKickHits.push({ relPulse: barPulses - 1, subNumer: 1, subDenom: 2, rightFoot: true, velPct: 62 });
+              } else {
+                doubleKickHits.push({ relPulse: preP, subNumer: 1, subDenom: 2, rightFoot: true, velPct: isLoud ? 54 : 46 });
+              }
             }
             if (dkMode === 3 || dkMode === 7) {
-              // Double-Kick Triplet Burst (3-let L-R-L across pulse: 0/3, 1/3, 2/3) leading into downbeat or Beat-3 backbeat!
-              var tripP = isBarEnd ? Math.max(1, barPulses - 2) : Math.max(1, midSnareP - 1);
-              doubleKickHits.push({ relPulse: tripP, subNumer: 0, subDenom: 3, rightFoot: false, velPct: isLoud ? 62 : 54 });
-              doubleKickHits.push({ relPulse: tripP, subNumer: 1, subDenom: 3, rightFoot: true,  velPct: isLoud ? 57 : 49 });
-              doubleKickHits.push({ relPulse: tripP, subNumer: 2, subDenom: 3, rightFoot: false, velPct: isLoud ? 60 : 52 });
+              if (barIn4 === 2 && dkMode === 3 && barPulses >= 8) {
+                // Bar-3 Half-Time Breakdown Quad-Burst (tight 4-note L-R-L-R 16th burst under Beat 1 -> open air into Beat 3 snare!)
+                doubleKickHits.push({ relPulse: 0, subNumer: 1, subDenom: 2, rightFoot: true,  velPct: 58 });
+                doubleKickHits.push({ relPulse: 1, subNumer: 0, subDenom: 2, rightFoot: false, velPct: 60 });
+                doubleKickHits.push({ relPulse: 1, subNumer: 1, subDenom: 2, rightFoot: true,  velPct: 57 });
+              } else {
+                // Double-Kick Triplet Burst (3-let L-R-L across pulse: 0/3, 1/3, 2/3) leading into downbeat or Beat-3 backbeat!
+                var tripP = isBarEnd ? Math.max(1, barPulses - 2) : Math.max(1, midSnareP - 1);
+                doubleKickHits.push({ relPulse: tripP, subNumer: 0, subDenom: 3, rightFoot: false, velPct: isLoud ? 62 : 54 });
+                doubleKickHits.push({ relPulse: tripP, subNumer: 1, subDenom: 3, rightFoot: true,  velPct: isLoud ? 57 : 49 });
+                doubleKickHits.push({ relPulse: tripP, subNumer: 2, subDenom: 3, rightFoot: false, velPct: isLoud ? 60 : 52 });
+              }
               if (dkMode === 7 && barPulses >= 8 && (barIdx & 1) === 1) {
                 var tripP2 = barPulses - 1;
                 doubleKickHits.push({ relPulse: tripP2, subNumer: 1, subDenom: 3, rightFoot: true,  velPct: 58 });
                 doubleKickHits.push({ relPulse: tripP2, subNumer: 2, subDenom: 3, rightFoot: false, velPct: 61 });
               }
             } else if (dkMode === 4) {
-              // Iron Gallop 16ths on even pulses (0 + 1/2 -> next pulse 0 = 1-e-& gallop!)
-              for (var gp = 0; gp < barPulses; gp += 2) {
-                if (gp === 2 || gp === 6) continue;
-                doubleKickHits.push({ relPulse: gp, subNumer: 1, subDenom: 2, rightFoot: true, velPct: 54 });
+              // Syncopated 3+3+2 Riff-Locked Gallop (locks 16th double-strokes to 0, 3, 6 tresillo accents instead of flat carpet!)
+              var galSlots = barPulses >= 8 ? (barIn4 === 3 ? [0, 3, 5, 7] : [0, 3, 5]) : [0, Math.max(1, barPulses - 2)];
+              for (var gi = 0; gi < galSlots.length; gi++) {
+                var gp = galSlots[gi];
+                if (gp < barPulses) {
+                  doubleKickHits.push({ relPulse: gp, subNumer: 1, subDenom: 2, rightFoot: true, velPct: 55 });
+                }
               }
             } else if (dkMode === 5) {
               // AMMANN_239 3+3+2 Twin-Pedal Quasicrystal accents (with 3-let triplet on final 2-group!)
@@ -429,10 +454,14 @@
                 }
               }
             } else if (dkMode === 6 && isLoud) {
-              // Chorus Arena Twin-Pedal: 3-let triplet pickup on Beat 4 into next bar's Beat 1!
+              // Climactic Arena Twin-Pedal Pickup: 2-stroke ruff on odd bars, 3-let triplet pickup on phrase turnaround!
               var chTripP = barPulses - 1;
-              doubleKickHits.push({ relPulse: chTripP, subNumer: 1, subDenom: 3, rightFoot: true,  velPct: 58 });
-              doubleKickHits.push({ relPulse: chTripP, subNumer: 2, subDenom: 3, rightFoot: false, velPct: 62 });
+              if (isBarEnd || barIn4 === 3) {
+                doubleKickHits.push({ relPulse: chTripP, subNumer: 1, subDenom: 3, rightFoot: true,  velPct: 58 });
+                doubleKickHits.push({ relPulse: chTripP, subNumer: 2, subDenom: 3, rightFoot: false, velPct: 62 });
+              } else if ((barIdx & 1) === 1) {
+                doubleKickHits.push({ relPulse: chTripP, subNumer: 1, subDenom: 2, rightFoot: true,  velPct: 55 });
+              }
             }
           }
 
@@ -455,7 +484,7 @@
             }
           }
 
-          // Harvested Tribal 2-Head Tom + Ghost-Snare Breakbeat Pocket (skin-banger / groove-gladiator / percussion-prophet)
+          // Harvested Tribal 2-Head Tom + Ghost-Snare Breakbeat Pocket (plus Single-Pedal 16th Ghost-Snare Studio Pocket!)
           var tribalTomHits = [];
           var useTribalPocket = Boolean(bpm <= 220 && ((dkMode === 7 && !isLoud) || (dkMode === 5 && (sec === "verse1" || sec === "bridge" || sec === "breakdown"))));
           if (useTribalPocket) {
@@ -470,6 +499,42 @@
                 }
               } else if (tp === 4 && (barIdx & 1) === 1) {
                 tribalTomHits.push({ relPulse: tp, subNumer: 1, subDenom: 2, kind: "tom_mid", velPct: 44 });
+              }
+            }
+          } else if (
+            dkMode === 1 &&
+            (bx.generatorMask3 & 1) !== 0 &&
+            bpm <= 184 &&
+            barPulses >= 7 &&
+            !o.isFillBar &&
+            sec !== "intro" &&
+            sec !== "outro" &&
+            gid !== "synth_outrun" &&
+            gid !== "chip_arcade"
+          ) {
+            // Single-Pedal Human Studio Drummer Q12 Dotted-8th+16th Kick Bounce (18+6) & Dotted-16th+32nd Ghost Snaps (9+3)!
+            if (barIn4 === 0 || barIn4 === 2) {
+              // Beat-1 Dotted-8th -> "a"-of-1 16th Single-Foot Kick Bounce (relPulse 1 + 1/2 = 18/12 Q12 units before Beat-2 Snare!)
+              if (bpm <= 172 && (isLoud || barIn4 === 2)) {
+                tribalTomHits.push({ relPulse: 1, subNumer: 1, subDenom: 2, kind: "kick", velPct: isLoud ? 54 : 45 });
+              } else {
+                tribalTomHits.push({ relPulse: 1, subNumer: 1, subDenom: 2, kind: "ghost", velPct: isLoud ? 31 : 27 });
+              }
+              if (barPulses >= 8 && barIn4 === 2) {
+                tribalTomHits.push({ relPulse: 4, subNumer: 1, subDenom: 2, kind: "ghost", velPct: isLoud ? 33 : 29 });
+              }
+            } else {
+              // Dotted-16th + 32nd (subNumer=3, subDenom=4 -> 9+3 Q12 units!) crisp pre-beat ghost-snare pocket snap!
+              var useSnap32 = (bpm <= 156 && barIn4 === 3);
+              tribalTomHits.push({
+                relPulse: 3,
+                subNumer: useSnap32 ? 3 : 1,
+                subDenom: useSnap32 ? 4 : 2,
+                kind: "ghost",
+                velPct: isLoud ? 33 : 28
+              });
+              if (barPulses >= 8 && !isBarEnd) {
+                tribalTomHits.push({ relPulse: 5, subNumer: 1, subDenom: 2, kind: "ghost", velPct: isLoud ? 30 : 26 });
               }
             }
           }

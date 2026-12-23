@@ -18,6 +18,7 @@
     "KX1_full_studio_wall": "KX1CBFBE6D6",
     "LX1_climax_cushion": "LX18461AA7D",
     "YX1_intro_unplugged": "YX1D5515DA8",
+    "ZX1_chamber_palette": "ZX1E555860A",
     "VX1_natural_riddle": "VX1AB1ABA1E",
     "KT1_classic_twin": "KT1B12641B0",
     "PG1_studio_cockpit": "PG17828577C",
@@ -61,9 +62,9 @@
       "z12Fnv32": "0xA10589D0",
       "audio": {
         "frames": 645600,
-        "peak": 6542969,
-        "hostFp": "48000:645600:47033:83",
-        "exactLsbFnv32": "0x7FD9E808"
+        "peak": 6543059,
+        "hostFp": "48000:645600:30490:227",
+        "exactLsbFnv32": "0x6FD5A7D6"
       }
     },
     "pcm_kx1_snare_flam": {

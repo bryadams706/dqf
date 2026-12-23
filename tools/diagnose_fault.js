@@ -55,6 +55,7 @@ const KERNEL_LOAD_ORDER = [
   "music_full_band.js",
   "music_vocal_harmonics.js",
   "music_acoustic_unplugged.js",
+  "music_chamber_palette.js",
   "music_lattice.js",
   "music_writers_room.js",
   "music_style_harvester.js",
