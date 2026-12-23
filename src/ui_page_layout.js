@@ -507,6 +507,136 @@
           ].join("\n");
         }
 
+        // Plug-and-Play Module Page Compiler:
+        // Compiles a 4-Zone PG1-sealed page/tab HTML shell with relevance-ranked controls
+        // AND declarative [data-dqf-slot] uiSpec module sockets ready for 1-call hydration
+        // by DQF.ui.mountPageModules({ rootEl, pinCtrl, springDocs }).
+        function compileModulePageHtml(blueprintIn) {
+          var bp = blueprintIn || {};
+          var secIdAttr = bp.sectionId ? (" id=\x22" + escHtml(bp.sectionId) + "\x22") : "";
+          var title = escHtml(bp.title || "DQF Plug-and-Play Studio");
+          var subtitle = bp.subtitle ? escHtml(bp.subtitle) : "";
+          var goId = escHtml(bp.primaryActionId || "btnPrimaryGo");
+          var primaryLabel = escHtml(bp.primaryActionLabel || "Run Primary Action");
+          var stopId = escHtml(bp.stopActionId || "btnPrimaryStop");
+          var includeFeedback = bp.includeFeedback !== false;
+          var ranked = rankControlsByUseCase(bp.controls || [], bp.pgSpec || PAGE_PRESETS_4[0].spec);
+          var cfg = decodePg12(ranked.pgCode12);
+          var openDefault = cfg.drawerPolicy === 3 ? " open" : "";
+          var basePinCursor = Math.max(20, Math.trunc(bp.basePinStart === undefined ? 90 : bp.basePinStart));
+
+          function renderRankedCtrl(ctrl, defaultKind) {
+            var cid = escHtml(ctrl.id);
+            var clbl = escHtml(ctrl.label);
+            if (ctrl.isPatchWire || defaultKind === "text") {
+              return "        <div><label class=\x22lbl\x22 for=\x22" + cid + "\x22>" + clbl + "</label><input type=\x22text\x22 id=\x22" + cid + "\x22 class=\x22mono\x22 /></div>";
+            }
+            return "        <div><label class=\x22lbl\x22 for=\x22" + cid + "\x22>" + clbl + "</label><select id=\x22" + cid + "\x22 class=\x22mono\x22></select></div>";
+          }
+
+          var z1ExtraBtns = [];
+          for (var a = 0; a < ranked.zone1Actions.length; a++) {
+            var act = ranked.zone1Actions[a];
+            z1ExtraBtns.push("        <button type=\x22button\x22 id=\x22" + escHtml(act.id) + "\x22 class=\x22btn-sec mono\x22>" + escHtml(act.label) + "</button>");
+          }
+
+          var z1DialsHtml = [];
+          for (var i = 0; i < ranked.zone1Dials.length; i++) {
+            z1DialsHtml.push(renderRankedCtrl(ranked.zone1Dials[i], "select"));
+          }
+
+          var z2ShapersHtml = [];
+          for (var j = 0; j < ranked.zone2Shapers.length; j++) {
+            z2ShapersHtml.push(renderRankedCtrl(ranked.zone2Shapers[j], "select"));
+          }
+
+          var slotList = Array.isArray(bp.cartridgeSlots) ? bp.cartridgeSlots : [];
+          var z3DrawersHtml = [];
+          for (var s = 0; s < slotList.length; s++) {
+            var sl = slotList[s] || {};
+            var slotId = String(sl.slotId || ("slot_" + s)).replace(/[^A-Za-z0-9_-]/g, "_");
+            var sockKind = escHtml(sl.socketKind || "any");
+            var defBid = escHtml(sl.defaultBrickId || "");
+            var slotTitle = escHtml(sl.title || ("Cartridge Module: " + (sl.defaultBrickId || slotId)));
+            var slotPin = Math.max(10, Math.trunc(sl.basePin === undefined ? (basePinCursor + s * 10) : sl.basePin));
+            var slotOpen = sl.open === true ? " open" : (sl.open === false ? "" : openDefault);
+            z3DrawersHtml.push(
+              "    <details class=\x22sub dqf-cart-drawer\x22" + slotOpen + ">\n" +
+              "      <summary class=\x22mono\x22>" + slotTitle + "</summary>\n" +
+              "      <div id=\x22dqfModuleSlot_" + escHtml(slotId) + "\x22 data-dqf-slot=\x22" + escHtml(slotId) + "\x22 data-socket-kind=\x22" + sockKind + "\x22 data-default-brick=\x22" + defBid + "\x22 data-base-pin=\x22" + slotPin + "\x22 style=\x22margin-top:8px;\x22></div>\n" +
+              "    </details>"
+            );
+          }
+
+          if (ranked.zone3Drawers.length > 0) {
+            var z3Ctrls = [];
+            for (var m = 0; m < ranked.zone3Drawers.length; m++) {
+              z3Ctrls.push(renderRankedCtrl(ranked.zone3Drawers[m], "text"));
+            }
+            z3DrawersHtml.push(
+              "    <details class=\x22sub dqf-cart-drawer\x22" + openDefault + ">\n" +
+              "      <summary class=\x22mono\x22>Advanced Telemetry &amp; Chiral16 Patch Wires</summary>\n" +
+              "      <div class=\x22row-3 mono\x22 style=\x22margin-top:8px;\x22>\n" +
+              z3Ctrls.join("\n") + "\n" +
+              "      </div>\n" +
+              "    </details>"
+            );
+          }
+
+          var lines = [
+            "<!-- PG1 Plug-and-Play Module Page (" + ranked.pgHex + ") -->",
+            "<section" + secIdAttr + " class=\x22grid-12\x22 data-pg1=\x22" + ranked.pgHex + "\x22>",
+            "  <!-- ZONE 1: ABOVE-THE-FOLD PRIMARY USE-CASE COCKPIT -->",
+            "  <div class=\x22col-12 card\x22 data-zone=\x221-cockpit\x22>",
+            "    <div style=\x22display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;\x22>",
+            "      <div><h2>" + title + "</h2>" + (subtitle ? ("<div class=\x22mono\x22 style=\x22font-size:11px;color:var(--muted);\x22>" + subtitle + "</div>") : "") + "</div>",
+            "      <div style=\x22display:flex;gap:6px;flex-wrap:wrap;\x22>",
+            "        <button type=\x22button\x22 id=\x22" + goId + "\x22 class=\x22btn-go mono\x22>" + primaryLabel + "</button>",
+            "        <button type=\x22button\x22 id=\x22" + stopId + "\x22 class=\x22btn-stop mono\x22>Stop</button>"
+          ];
+          for (var eb = 0; eb < z1ExtraBtns.length; eb++) lines.push(z1ExtraBtns[eb]);
+          lines.push("      </div>", "    </div>");
+          if (z1DialsHtml.length > 0) {
+            lines.push("    <div class=\x22row-4 mono\x22>", z1DialsHtml.join("\n"), "    </div>");
+          }
+          lines.push("  </div>");
+
+          if (z2ShapersHtml.length > 0) {
+            lines.push(
+              "  <!-- ZONE 2: FREQUENT SHAPERS & PRESETS -->",
+              "  <div class=\x22col-12 card\x22 data-zone=\x222-shapers\x22>",
+              "    <div class=\x22row-" + Math.min(4, Math.max(2, cfg.shaperColumns)) + " mono\x22>",
+              z2ShapersHtml.join("\n"),
+              "    </div>",
+              "  </div>"
+            );
+          }
+
+          if (z3DrawersHtml.length > 0) {
+            lines.push(
+              "  <!-- ZONE 3: PLUG-IN CARTRIDGE MODULE SLOTS & DEEP HEX DRAWERS -->",
+              "  <div class=\x22col-12 card\x22 data-zone=\x223-drawers\x22>",
+              z3DrawersHtml.join("\n"),
+              "  </div>"
+            );
+          }
+
+          if (includeFeedback) {
+            lines.push(
+              "  <!-- ZONE 4: 1-CLICK FBK1 FEEDBACK & ALT+F WIRING INSPECTOR -->",
+              "  <div class=\x22col-12 card\x22 data-zone=\x224-feedback\x22>",
+              "    <div data-dqf-feedback-mount=\x221\x22 style=\x22display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;\x22>",
+              "      <span class=\x22mono\x22 style=\x22font-size:11px;color:var(--muted);\x22>Rate Output or Inspect Live SISO Wiring (Alt+F)</span>",
+              "      <button type=\x22button\x22 id=\x22btnOpenFeedback\x22 class=\x22btn-latch mono\x22>Feedback &amp; Wiring [Alt+F]</button>",
+              "    </div>",
+              "  </div>"
+            );
+          }
+
+          lines.push("</section>");
+          return lines.join("\n");
+        }
+
         return {
           kind: "codec",
           encode: encodePg12,
@@ -521,7 +651,8 @@
             rankControlsByUseCase: rankControlsByUseCase,
             auditPageZones: auditPageZones,
             auditHtmlFormat: auditHtmlFormat,
-            compilePageTemplateHtml: compilePageTemplateHtml
+            compilePageTemplateHtml: compilePageTemplateHtml,
+            compileModulePageHtml: compileModulePageHtml
           },
           verify: function () {
             if (CEIL_SQ53 !== 94906265) return false;
@@ -554,6 +685,22 @@
             if (!audLegacy.ok || audLegacy.panels[0].status !== "NEEDS_PG1_CONVERSION") return false;
             var audBadOrder = auditHtmlFormat("<section id=\x22tab-bad\x22><div data-zone=\x223-drawers\x22></div><div data-zone=\x221-cockpit\x22></div></section>");
             if (audBadOrder.ok || audBadOrder.panels[0].status !== "PG1_ZONE_VIOLATION") return false;
+            var modHtml = compileModulePageHtml({
+              sectionId: "tab-plug",
+              title: "Plug-and-Play Studio",
+              controls: [
+                { id: "selPrimaryStyle", label: "Style", tier: 1, usageBps: 9800, workflowOrder: 1 },
+                { id: "selQuickPreset", label: "Preset", tier: 2, usageBps: 6500, workflowOrder: 2 },
+                { id: "inpRawPatchHex", label: "Raw Patch Hex", tier: 1, usageBps: 9900 }
+              ],
+              cartridgeSlots: [
+                { slotId: "main_fx", title: "FX1 Studio Rack", socketKind: "studio_fx", defaultBrickId: "dqf.fx_rack", basePin: 90 }
+              ]
+            });
+            var audMod = auditHtmlFormat(modHtml);
+            if (!audMod.ok || audMod.readinessBps !== 10000 || audMod.convertedCount !== 1 || modHtml.indexOf("data-dqf-slot=\x22main_fx\x22") < 0) {
+              return false;
+            }
             return tpl.indexOf("data-zone=\x221-cockpit\x22") >= 0 && tpl.indexOf("data-zone=\x223-drawers\x22") >= 0;
           }
         };

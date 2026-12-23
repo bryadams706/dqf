@@ -40727,7 +40727,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
     module.exports = { install_prime_kernel: install_prime_kernel };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (211567 B) */
+/* @dqf-brick src/ui_studio.js (219258 B) */
 /* ============================================================================
  * @dqf/ui-studio (src/ui_studio.js) — Brick 5B
  * 90° Read-Only Telemetry & Ergonomics Kit (Zero Kernel Coupling):
@@ -44701,7 +44701,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
         if (!topo || topo.brickCount < 1 || topo.rootCauses.length !== 0 || topo.mermaidFlowchart.indexOf("flowchart TD") !== 0) {
           return false;
         }
-        var wsUndo = initWorkspaceUndo({ enableShortcuts: false, maxHistory: 16 });
+        var wsUndo = initWorkspaceUndo({ rootEl: null, enableShortcuts: false, maxHistory: 16 });
         var lensOpt = uiOptResolver ? uiOptResolver("ui.lens") : null;
         if (lensOpt) {
           wsUndo.dispatchField("selGenrePreset", "pumpkins_dream", "grunge_seattle");
@@ -44719,6 +44719,20 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
           return false;
         }
         wsUndo.destroy();
+        var pmHeadless = mountPageModules({
+          rootEl: null,
+          pgSpec: { archetype: 1, cockpitCapIdx: 1, shaperColsIdx: 1, drawerPolicy: 0 },
+          cartridgeSlots: [
+            { slotId: "headless_pg1", socketKind: "layout_shaper", defaultBrickId: "dqf.page_cartridge", basePin: 110 }
+          ]
+        });
+        if (!pmHeadless || pmHeadless.slotCount() !== 1 || !pmHeadless.getSlot("headless_pg1") || !pmHeadless.audit().ok) {
+          return false;
+        }
+        var caughtBadPmKey = false;
+        try { mountPageModules({ unknownDriftKey: true }); } catch (_) { caughtBadPmKey = true; }
+        if (!caughtBadPmKey) return false;
+        pmHeadless.unmount();
         return true;
       }
     };
@@ -45051,6 +45065,21 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
         box.addEventListener("click", onBoxClick);
       }
 
+      function setFields(fieldsMap) {
+        if (!fieldsMap || typeof fieldsMap !== "object") return computePatchHex(getFields());
+        var curF = getFields();
+        var patch = Object.create(null);
+        var ks = Object.keys(fieldsMap);
+        for (var i = 0; i < ks.length; i++) {
+          var k = ks[i];
+          if (k !== "__brickId" && curF[k] !== undefined) {
+            patch[k] = Math.trunc(Number(fieldsMap[k]) || 0);
+          }
+        }
+        dispatchBatch(patch);
+        return computePatchHex(getFields());
+      }
+
       renderSlotDom();
 
       return {
@@ -45058,9 +45087,11 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
         getBrickId: function () { return String(getFields().__brickId || ""); },
         getPatchHex: function () { return computePatchHex(getFields()); },
         getState: function () { return getFields(); },
+        getFields: function () { return getFields(); },
         historyDepth: function () { return store ? store.historyDepth() : fallbackHistory.length; },
         setBrick: setBrick,
         setField: setField,
+        setFields: setFields,
         loadPatchHex: loadPatchHex,
         undo: undoSlot,
         refresh: renderSlotDom,
@@ -45078,11 +45109,165 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
     }
 
     var KEYS_WORKSPACE_UNDO = ["enableShortcuts", "maxHistory", "onRestore", "rootEl"];
+    var KEYS_PAGE_MODULES = ["basePinStart", "cartridgeSlots", "onSlotChange", "onSlotShareHash", "pgSpec", "pinCtrl", "rootEl", "springDocs"];
+
+    function mountPageModules(opts) {
+      assertKnownKeys("mountPageModules", opts, KEYS_PAGE_MODULES);
+      var cfg = opts || {};
+      var rootScope = cfg.rootEl !== undefined ? cfg.rootEl : (typeof document !== "undefined" ? document : null);
+      var pgPort = uiOptResolver ? uiOptResolver("dqf.page_cartridge") : null;
+      var pgOps = (pgPort && pgPort.ops) ? pgPort.ops : null;
+      var pgHex = "";
+      if (pgOps && typeof pgOps.packPatchHex === "function" && cfg.pgSpec !== undefined) {
+        pgHex = pgOps.packPatchHex(cfg.pgSpec);
+        if (rootScope && typeof rootScope.setAttribute === "function") {
+          rootScope.setAttribute("data-pg1", pgHex);
+        }
+      } else if (rootScope && typeof rootScope.getAttribute === "function") {
+        pgHex = String(rootScope.getAttribute("data-pg1") || "");
+      }
+
+      var baseCursor = Math.max(20, Math.trunc(cfg.basePinStart === undefined ? 90 : cfg.basePinStart));
+      var seenSlotIds = Object.create(null);
+      var slotSpecs = [];
+
+      if (rootScope && typeof rootScope.querySelectorAll === "function") {
+        var domNodes = rootScope.querySelectorAll("[data-dqf-slot]");
+        for (var d = 0; d < domNodes.length; d++) {
+          var nd = domNodes[d];
+          var dId = String(nd.getAttribute("data-dqf-slot") || "").trim();
+          if (!dId || seenSlotIds[dId]) continue;
+          seenSlotIds[dId] = 1;
+          var dPin = parseInt(nd.getAttribute("data-base-pin") || "", 10);
+          slotSpecs.push({
+            slotId: dId,
+            containerEl: nd,
+            socketKind: String(nd.getAttribute("data-socket-kind") || ""),
+            defaultBrickId: String(nd.getAttribute("data-default-brick") || ""),
+            basePin: !isNaN(dPin) && dPin >= 10 ? dPin : (baseCursor + slotSpecs.length * 10)
+          });
+        }
+      }
+
+      var explicitSlots = Array.isArray(cfg.cartridgeSlots) ? cfg.cartridgeSlots : [];
+      for (var i = 0; i < explicitSlots.length; i++) {
+        var es = explicitSlots[i] || {};
+        var sId = String(es.slotId || ("slot_" + i)).trim();
+        if (!sId) continue;
+        var targetEl = es.containerEl || null;
+        if (!targetEl && rootScope && typeof rootScope.querySelector === "function") {
+          var safeAttr = sId.replace(/([^\w-])/g, "");
+          targetEl = safeAttr ? rootScope.querySelector('[data-dqf-slot="' + safeAttr + '"]') : null;
+        }
+        var ePin = Math.trunc(Number(es.basePin) || 0);
+        if (seenSlotIds[sId]) {
+          for (var u = 0; u < slotSpecs.length; u++) {
+            if (slotSpecs[u].slotId === sId) {
+              if (targetEl) slotSpecs[u].containerEl = targetEl;
+              if (es.socketKind) slotSpecs[u].socketKind = String(es.socketKind);
+              if (es.defaultBrickId) slotSpecs[u].defaultBrickId = String(es.defaultBrickId);
+              if (ePin >= 10) slotSpecs[u].basePin = ePin;
+              break;
+            }
+          }
+        } else {
+          seenSlotIds[sId] = 1;
+          slotSpecs.push({
+            slotId: sId,
+            containerEl: targetEl,
+            socketKind: String(es.socketKind || ""),
+            defaultBrickId: String(es.defaultBrickId || ""),
+            basePin: ePin >= 10 ? ePin : (baseCursor + slotSpecs.length * 10)
+          });
+        }
+      }
+
+      // Enforce disjoint 10-pin slot banks so sibling cartridge modules never collide on #NN pins
+      var occupiedBanks = Object.create(null);
+      for (var b = 0; b < slotSpecs.length; b++) {
+        var bankIdx = Math.trunc(slotSpecs[b].basePin / 10);
+        while (occupiedBanks[bankIdx]) {
+          bankIdx++;
+        }
+        occupiedBanks[bankIdx] = 1;
+        slotSpecs[b].basePin = bankIdx * 10;
+      }
+
+      var mountedById = Object.create(null);
+      var mountedList = [];
+      for (var m = 0; m < slotSpecs.length; m++) {
+        var sp = slotSpecs[m];
+        var handle = mountCartridgeSlot({
+          slotId: sp.slotId,
+          containerEl: sp.containerEl,
+          socketKind: sp.socketKind,
+          defaultBrickId: sp.defaultBrickId,
+          basePin: sp.basePin,
+          pinCtrl: cfg.pinCtrl,
+          springDocs: cfg.springDocs,
+          onChange: cfg.onSlotChange,
+          onShareHash: cfg.onSlotShareHash
+        });
+        mountedById[sp.slotId] = handle;
+        mountedList.push(handle);
+      }
+
+      if (rootScope && typeof document !== "undefined") {
+        ensureAutoPins(rootScope);
+        if (cfg.springDocs && typeof cfg.springDocs.refreshGrips === "function") {
+          cfg.springDocs.refreshGrips(rootScope);
+        }
+        if (cfg.pinCtrl && typeof cfg.pinCtrl.refresh === "function") {
+          cfg.pinCtrl.refresh();
+        }
+      }
+
+      function auditMountedPage() {
+        var mountRes = rootScope ? auditMount(rootScope) : { ok: true, headless: true, faults: [] };
+        var zoneRes = (rootScope && pgOps && typeof pgOps.auditPageZones === "function")
+          ? pgOps.auditPageZones(rootScope)
+          : { ok: true, headless: true, zoneCount: 0, issues: [] };
+        return {
+          ok: Boolean(mountRes.ok && zoneRes.ok),
+          pgHex: pgHex,
+          slotCount: mountedList.length,
+          mountOk: mountRes.ok,
+          mountFaults: mountRes.faults,
+          zonesOk: zoneRes.ok,
+          zoneCount: zoneRes.zoneCount,
+          zoneIssues: zoneRes.issues
+        };
+      }
+
+      function getPatchBundle() {
+        var out = Object.create(null);
+        for (var p = 0; p < mountedList.length; p++) {
+          var h = mountedList[p];
+          out[h.getSlotId()] = h.getPatchHex();
+        }
+        return out;
+      }
+
+      return {
+        pgHex: pgHex,
+        slots: mountedList,
+        slotCount: function () { return mountedList.length; },
+        getSlot: function (id) { return mountedById[String(id || "")] || null; },
+        getPatchBundle: getPatchBundle,
+        audit: auditMountedPage,
+        unmount: function () {
+          for (var k = 0; k < mountedList.length; k++) {
+            mountedList[k].unmount();
+          }
+          mountedList.length = 0;
+        }
+      };
+    }
 
     function initWorkspaceUndo(opts) {
       assertKnownKeys("initWorkspaceUndo", opts, KEYS_WORKSPACE_UNDO);
       var cfg = opts || {};
-      var rootScope = cfg.rootEl || (typeof document !== "undefined" ? document : null);
+      var rootScope = cfg.rootEl !== undefined ? cfg.rootEl : (typeof document !== "undefined" ? document : null);
       var enableKeys = cfg.enableShortcuts !== false;
       var isRestoring = false;
 
@@ -45374,6 +45559,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       initSelfDocSpring: initSelfDocSpring,
       mountFeedbackStrip: mountFeedbackStrip,
       mountCartridgeSlot: mountCartridgeSlot,
+      mountPageModules: mountPageModules,
       initWorkspaceUndo: initWorkspaceUndo,
       inspectWiringTopology: inspectWiringTopology,
       initDebugInspector: initDebugInspector,
@@ -45386,7 +45572,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
     DQF.defineBrick({
       id: "dqf.ui_q64_trig",
       requires: [],
-      optional: ["wire.radix5_48", "dqf.wire_ecc", "dqf.s20_damper", "dqf.domain_skin", "ui.lens", "host.storage", "host.clipboard", "host.file_io"],
+      optional: ["wire.radix5_48", "dqf.wire_ecc", "dqf.s20_damper", "dqf.domain_skin", "dqf.page_cartridge", "ui.lens", "host.storage", "host.clipboard", "host.file_io"],
       legacyAlias: "ui",
       legacyTarget: uiApi,
       doc: uiMathBrick.doc,
@@ -45408,7 +45594,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
     module.exports = { install_ui_studio: install_ui_studio };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_page_layout.js (22327 B) */
+/* @dqf-brick src/ui_page_layout.js (28836 B) */
 (function initDqfPageCartridgeModule(root) {
 "use strict";
 function install_ui_page_layout(DQF) {
@@ -45867,6 +46053,120 @@ z3Html.join("\n"),
 "</section>"
 ].join("\n");
 }
+function compileModulePageHtml(blueprintIn) {
+var bp = blueprintIn || {};
+var secIdAttr = bp.sectionId ? (" id=\x22" + escHtml(bp.sectionId) + "\x22") : "";
+var title = escHtml(bp.title || "DQF Plug-and-Play Studio");
+var subtitle = bp.subtitle ? escHtml(bp.subtitle) : "";
+var goId = escHtml(bp.primaryActionId || "btnPrimaryGo");
+var primaryLabel = escHtml(bp.primaryActionLabel || "Run Primary Action");
+var stopId = escHtml(bp.stopActionId || "btnPrimaryStop");
+var includeFeedback = bp.includeFeedback !== false;
+var ranked = rankControlsByUseCase(bp.controls || [], bp.pgSpec || PAGE_PRESETS_4[0].spec);
+var cfg = decodePg12(ranked.pgCode12);
+var openDefault = cfg.drawerPolicy === 3 ? " open" : "";
+var basePinCursor = Math.max(20, Math.trunc(bp.basePinStart === undefined ? 90 : bp.basePinStart));
+function renderRankedCtrl(ctrl, defaultKind) {
+var cid = escHtml(ctrl.id);
+var clbl = escHtml(ctrl.label);
+if (ctrl.isPatchWire || defaultKind === "text") {
+return "        <div><label class=\x22lbl\x22 for=\x22" + cid + "\x22>" + clbl + "</label><input type=\x22text\x22 id=\x22" + cid + "\x22 class=\x22mono\x22 /></div>";
+}
+return "        <div><label class=\x22lbl\x22 for=\x22" + cid + "\x22>" + clbl + "</label><select id=\x22" + cid + "\x22 class=\x22mono\x22></select></div>";
+}
+var z1ExtraBtns = [];
+for (var a = 0; a < ranked.zone1Actions.length; a++) {
+var act = ranked.zone1Actions[a];
+z1ExtraBtns.push("        <button type=\x22button\x22 id=\x22" + escHtml(act.id) + "\x22 class=\x22btn-sec mono\x22>" + escHtml(act.label) + "</button>");
+}
+var z1DialsHtml = [];
+for (var i = 0; i < ranked.zone1Dials.length; i++) {
+z1DialsHtml.push(renderRankedCtrl(ranked.zone1Dials[i], "select"));
+}
+var z2ShapersHtml = [];
+for (var j = 0; j < ranked.zone2Shapers.length; j++) {
+z2ShapersHtml.push(renderRankedCtrl(ranked.zone2Shapers[j], "select"));
+}
+var slotList = Array.isArray(bp.cartridgeSlots) ? bp.cartridgeSlots : [];
+var z3DrawersHtml = [];
+for (var s = 0; s < slotList.length; s++) {
+var sl = slotList[s] || {};
+var slotId = String(sl.slotId || ("slot_" + s)).replace(/[^A-Za-z0-9_-]/g, "_");
+var sockKind = escHtml(sl.socketKind || "any");
+var defBid = escHtml(sl.defaultBrickId || "");
+var slotTitle = escHtml(sl.title || ("Cartridge Module: " + (sl.defaultBrickId || slotId)));
+var slotPin = Math.max(10, Math.trunc(sl.basePin === undefined ? (basePinCursor + s * 10) : sl.basePin));
+var slotOpen = sl.open === true ? " open" : (sl.open === false ? "" : openDefault);
+z3DrawersHtml.push(
+"    <details class=\x22sub dqf-cart-drawer\x22" + slotOpen + ">\n" +
+"      <summary class=\x22mono\x22>" + slotTitle + "</summary>\n" +
+"      <div id=\x22dqfModuleSlot_" + escHtml(slotId) + "\x22 data-dqf-slot=\x22" + escHtml(slotId) + "\x22 data-socket-kind=\x22" + sockKind + "\x22 data-default-brick=\x22" + defBid + "\x22 data-base-pin=\x22" + slotPin + "\x22 style=\x22margin-top:8px;\x22></div>\n" +
+"    </details>"
+);
+}
+if (ranked.zone3Drawers.length > 0) {
+var z3Ctrls = [];
+for (var m = 0; m < ranked.zone3Drawers.length; m++) {
+z3Ctrls.push(renderRankedCtrl(ranked.zone3Drawers[m], "text"));
+}
+z3DrawersHtml.push(
+"    <details class=\x22sub dqf-cart-drawer\x22" + openDefault + ">\n" +
+"      <summary class=\x22mono\x22>Advanced Telemetry &amp; Chiral16 Patch Wires</summary>\n" +
+"      <div class=\x22row-3 mono\x22 style=\x22margin-top:8px;\x22>\n" +
+z3Ctrls.join("\n") + "\n" +
+"      </div>\n" +
+"    </details>"
+);
+}
+var lines = [
+"<!-- PG1 Plug-and-Play Module Page (" + ranked.pgHex + ") -->",
+"<section" + secIdAttr + " class=\x22grid-12\x22 data-pg1=\x22" + ranked.pgHex + "\x22>",
+"  <!-- ZONE 1: ABOVE-THE-FOLD PRIMARY USE-CASE COCKPIT -->",
+"  <div class=\x22col-12 card\x22 data-zone=\x221-cockpit\x22>",
+"    <div style=\x22display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;\x22>",
+"      <div><h2>" + title + "</h2>" + (subtitle ? ("<div class=\x22mono\x22 style=\x22font-size:11px;color:var(--muted);\x22>" + subtitle + "</div>") : "") + "</div>",
+"      <div style=\x22display:flex;gap:6px;flex-wrap:wrap;\x22>",
+"        <button type=\x22button\x22 id=\x22" + goId + "\x22 class=\x22btn-go mono\x22>" + primaryLabel + "</button>",
+"        <button type=\x22button\x22 id=\x22" + stopId + "\x22 class=\x22btn-stop mono\x22>Stop</button>"
+];
+for (var eb = 0; eb < z1ExtraBtns.length; eb++) lines.push(z1ExtraBtns[eb]);
+lines.push("      </div>", "    </div>");
+if (z1DialsHtml.length > 0) {
+lines.push("    <div class=\x22row-4 mono\x22>", z1DialsHtml.join("\n"), "    </div>");
+}
+lines.push("  </div>");
+if (z2ShapersHtml.length > 0) {
+lines.push(
+"  <!-- ZONE 2: FREQUENT SHAPERS & PRESETS -->",
+"  <div class=\x22col-12 card\x22 data-zone=\x222-shapers\x22>",
+"    <div class=\x22row-" + Math.min(4, Math.max(2, cfg.shaperColumns)) + " mono\x22>",
+z2ShapersHtml.join("\n"),
+"    </div>",
+"  </div>"
+);
+}
+if (z3DrawersHtml.length > 0) {
+lines.push(
+"  <!-- ZONE 3: PLUG-IN CARTRIDGE MODULE SLOTS & DEEP HEX DRAWERS -->",
+"  <div class=\x22col-12 card\x22 data-zone=\x223-drawers\x22>",
+z3DrawersHtml.join("\n"),
+"  </div>"
+);
+}
+if (includeFeedback) {
+lines.push(
+"  <!-- ZONE 4: 1-CLICK FBK1 FEEDBACK & ALT+F WIRING INSPECTOR -->",
+"  <div class=\x22col-12 card\x22 data-zone=\x224-feedback\x22>",
+"    <div data-dqf-feedback-mount=\x221\x22 style=\x22display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;\x22>",
+"      <span class=\x22mono\x22 style=\x22font-size:11px;color:var(--muted);\x22>Rate Output or Inspect Live SISO Wiring (Alt+F)</span>",
+"      <button type=\x22button\x22 id=\x22btnOpenFeedback\x22 class=\x22btn-latch mono\x22>Feedback &amp; Wiring [Alt+F]</button>",
+"    </div>",
+"  </div>"
+);
+}
+lines.push("</section>");
+return lines.join("\n");
+}
 return {
 kind: "codec",
 encode: encodePg12,
@@ -45881,7 +46181,8 @@ unpackAndHealPatchHex: unpackAndHealPatchHex,
 rankControlsByUseCase: rankControlsByUseCase,
 auditPageZones: auditPageZones,
 auditHtmlFormat: auditHtmlFormat,
-compilePageTemplateHtml: compilePageTemplateHtml
+compilePageTemplateHtml: compilePageTemplateHtml,
+compileModulePageHtml: compileModulePageHtml
 },
 verify: function () {
 if (CEIL_SQ53 !== 94906265) return false;
@@ -45914,6 +46215,22 @@ var audLegacy = auditHtmlFormat("<section id=\x22tab-legacy\x22>" + legacyContro
 if (!audLegacy.ok || audLegacy.panels[0].status !== "NEEDS_PG1_CONVERSION") return false;
 var audBadOrder = auditHtmlFormat("<section id=\x22tab-bad\x22><div data-zone=\x223-drawers\x22></div><div data-zone=\x221-cockpit\x22></div></section>");
 if (audBadOrder.ok || audBadOrder.panels[0].status !== "PG1_ZONE_VIOLATION") return false;
+var modHtml = compileModulePageHtml({
+sectionId: "tab-plug",
+title: "Plug-and-Play Studio",
+controls: [
+{ id: "selPrimaryStyle", label: "Style", tier: 1, usageBps: 9800, workflowOrder: 1 },
+{ id: "selQuickPreset", label: "Preset", tier: 2, usageBps: 6500, workflowOrder: 2 },
+{ id: "inpRawPatchHex", label: "Raw Patch Hex", tier: 1, usageBps: 9900 }
+],
+cartridgeSlots: [
+{ slotId: "main_fx", title: "FX1 Studio Rack", socketKind: "studio_fx", defaultBrickId: "dqf.fx_rack", basePin: 90 }
+]
+});
+var audMod = auditHtmlFormat(modHtml);
+if (!audMod.ok || audMod.readinessBps !== 10000 || audMod.convertedCount !== 1 || modHtml.indexOf("data-dqf-slot=\x22main_fx\x22") < 0) {
+return false;
+}
 return tpl.indexOf("data-zone=\x221-cockpit\x22") >= 0 && tpl.indexOf("data-zone=\x223-drawers\x22") >= 0;
 }
 };
