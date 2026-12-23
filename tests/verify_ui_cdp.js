@@ -775,14 +775,19 @@ async function verifySinglePage(cdp, htmlPath) {
         "const partHarmBtn = document.getElementById('btnPartHarm'); if (partHarmBtn) partHarmBtn.click();" +
         "const snareSel4 = document.getElementById('selSnareStyle'); if (snareSel4) { snareSel4.value = '4'; snareSel4.dispatchEvent(new Event('change')); }" +
         "const snare4Ok = Boolean(snareSel4 && app.state.snareStyle === '4' && (document.getElementById('glbVoiceLabel').textContent || '').indexOf('Sizzle') >= 0);" +
-        "const f1Spec = window.DQF.bricks['dqf.midi_ji'].ops.fromSongPlan(app.state.activePlan, 147, { kxCode12: 52219, lxCode12: 35395 });" +
+        "const hxInp = document.getElementById('inpHxPatchHex');" +
+        "const hxOrig = hxInp ? hxInp.value : '';" +
+        "if (hxInp && hxOrig.length === 11) { const hFlip = (parseInt(hxOrig.slice(3, 5), 16) ^ 2).toString(16).toUpperCase().padStart(2, '0'); hxInp.value = 'HX1' + hFlip + hxOrig.slice(5); document.getElementById('btnLoadHxPatch').click(); }" +
+        "const hxHealedOk = Boolean(hxInp && hxOrig.indexOf('HX1') === 0 && hxInp.value === hxOrig && document.getElementById('selHarmonyPreset') && app.state.activePlan && app.state.activePlan.occupancyGrid && app.state.activePlan.occupancyGrid.barCount >= 4 && app.state.activePlan.occupancyGrid.twinTaggedCount >= 1);" +
+        "const f1Spec = window.DQF.bricks['dqf.midi_ji'].ops.fromSongPlan(app.state.activePlan, 147, { kxCode12: 52219, lxCode12: 35395, hxCode12: 66770 });" +
         "const f1Dec = window.DQF.bricks['dqf.midi_ji'].decode(window.DQF.bricks['dqf.midi_ji'].encode(f1Spec));" +
-        "const f1MidiOk = Boolean(f1Dec && f1Dec.format === 1 && f1Dec.trackCount >= 5);" +
+        "const hasTrack6Harm = Boolean(f1Dec && Array.isArray(f1Dec.trackNames) && f1Dec.trackNames.some((n) => String(n).indexOf('Harmony & Solo') >= 0));" +
+        "const f1MidiOk = Boolean(hxHealedOk && hasTrack6Harm && f1Dec && f1Dec.format === 1 && f1Dec.trackCount >= 6);" +
         "const soloHarmBtn = document.querySelector('#songStemConsole button[data-stemsolo=\"harm\"]');" +
         "if (soloHarmBtn) soloHarmBtn.click();" +
         "const solo8Ok = Boolean(f1MidiOk && soloHarmBtn && app.state.soloStem === 'harm' && (document.getElementById('btnClearStemSolo').textContent || '').indexOf('SOLO:') === 0);" +
         "document.getElementById('btnResetMusicDatum').click();" +
-        "const reset8Ok = Boolean(snare4Ok && solo8Ok && app.state.soloStem === '' && (document.getElementById('btnClearStemSolo').textContent || '').indexOf('8/8 Stems') === 0 && (!ixRhySel || ixRhySel.value === '2') && app.state.trainerPart === 'band' && document.querySelectorAll('#songMvtTrack button[data-seekpulse]').length >= 4 && document.getElementById('selWritersContrast') && document.getElementById('selWritersContour'));" +
+        "const reset8Ok = Boolean(snare4Ok && solo8Ok && app.state.soloStem === '' && app.state.activePlan && app.state.activePlan.occupancyGrid && app.state.activePlan.occupancyGrid.soloBarCount >= 1 && (document.getElementById('btnClearStemSolo').textContent || '').indexOf('8/8 Stems') === 0 && (!ixRhySel || ixRhySel.value === '2') && app.state.trainerPart === 'band' && document.querySelectorAll('#songMvtTrack button[data-seekpulse]').length >= 4 && document.getElementById('selWritersContrast') && document.getElementById('selWritersContour'));" +
         "const wxBadge0 = (document.getElementById('wx1PatchBadge') && document.getElementById('wx1PatchBadge').textContent) || '';" +
         "const wxZ12A = document.getElementById('songZ12Pre').textContent || '';" +
         "const takeBBtn = document.getElementById('btnWritersTakeB');" +
@@ -806,7 +811,7 @@ async function verifySinglePage(cdp, htmlPath) {
               "faultBadge.indexOf('FAULT') >= 0 && healBadge.indexOf('VALID') >= 0 && " +
               "z12NoAlpha && diceOk && beatCells === 64 && progPillCount >= 2 && progSummaryOk && songBadge.indexOf('Synthesized in') >= 0 && songZ12Ok && " +
               "radarChipCnt >= 2 && d7FaultTxt.indexOf('FAULT') >= 0 && d7CleanTxt.indexOf('CLEAN') >= 0 && midiOk && genreBrickOk && dspBrickOk && hasSvtOpt && axDatumOk && themeToggled," +
-          "reason: 'keys=' + tonicOptCnt + ',cards=' + songCardCnt + ',dist=' + distBrickOk + '/' + dxHealedOk + ',fx=' + fxBrickOk + '/' + fxHealedOk + ',gx=' + gxHealedOk + ',cy=' + cyHealedOk + ',canon=' + canonOk + ',tile=' + tileOk + ',sDice=' + songDiceOk + ',pLock=' + progLockOk + ',5m=' + long5mOk + '(' + stats5m + '/rows=' + domRows5m + '),form=' + formSelOk + ',fresh=' + freshPlayOk + ',rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',dice=' + diceOk + ',beat=' + beatCells + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok + ',radar=' + radarChipCnt + ',d7=' + d7FaultTxt + '->' + d7CleanTxt + ',midi=' + midiOk + ',genre=' + genreBrickOk + ',dsp=' + dspBrickOk + ',svt=' + hasSvtOpt + ',theme=' + themeToggled" +
+          "reason: 'keys=' + tonicOptCnt + ',cards=' + songCardCnt + ',dist=' + distBrickOk + '/' + dxHealedOk + ',fx=' + fxBrickOk + '/' + fxHealedOk + ',gx=' + gxHealedOk + ',cy=' + cyHealedOk + ',hx=' + hxHealedOk + '/' + hasTrack6Harm + '/' + f1MidiOk + '/' + reset8Ok + '/' + wxTakeBOk + '/' + axDatumOk + ',canon=' + canonOk + ',tile=' + tileOk + ',sDice=' + songDiceOk + ',pLock=' + progLockOk + ',5m=' + long5mOk + '(' + stats5m + '/rows=' + domRows5m + '),form=' + formSelOk + ',fresh=' + freshPlayOk + ',rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',dice=' + diceOk + ',beat=' + beatCells + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok + ',radar=' + radarChipCnt + ',d7=' + d7FaultTxt + '->' + d7CleanTxt + ',midi=' + midiOk + ',genre=' + genreBrickOk + ',dsp=' + dspBrickOk + ',svt=' + hasSvtOpt + ',theme=' + themeToggled" +
         "};" +
       "})()"
     );
