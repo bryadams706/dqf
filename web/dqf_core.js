@@ -7441,7 +7441,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_lz62_bundle: install_lz62_bundle };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/kinematic_lexicon.js (52825 B) */
+/* @dqf-brick src/kinematic_lexicon.js (53873 B) */
 (function initDqfKinematicLexiconModule(root) {
 "use strict";
 function install_kinematic_lexicon(DQF) {
@@ -7617,10 +7617,10 @@ for (var i = 0; i < arr.length; i++) {
 if (arr[i]) mergeStemEntry(arr[i], spec, false);
 }
 }
-function addPhrasalGroup(vOp, mot, sub, topo, pairsStr) {
+function addPhrasalGroup(vOp, mot, sub, topo, pairsStr, optCast) {
 var packed = packDesc({
 tap: TAP_VERB, nounOp: 0, verbOp: vOp, motionId: mot,
-subRole: sub, topoMask: topo, castFlag: 0
+subRole: sub, topoMask: topo, castFlag: optCast || 0
 });
 var arr = pairsStr.split(" ");
 for (var i = 0; i < arr.length; i++) {
@@ -7669,44 +7669,67 @@ addPhrasalGroup(15, 12, 5, TOPO_DRAIN,
 "let_up slack_off soften_up drop_back fall_back"
 );
 addPhrasalGroup(15, 16, 3, TOPO_RUPTURE,
-"break_off break_up cut_off cut_loose sever_from split_up part_ways walk_away pull_out " +
-"opt_out drop_out phase_out cast_off throw_out shut_off power_down tear_down"
+"break_off break_up break_out break_free bust_out cut_off cut_loose sever_from split_up " +
+"part_ways walk_away walk_out run_away escape_from slip_free pull_out opt_out drop_out " +
+"phase_out cast_off cast_out drive_out kick_out throw_out shut_off power_down tear_down " +
+"turn_on turn_against sell_out double_cross",
+0
 );
 addPhrasalGroup(15, 5, 0, TOPO_CLAMP,
 "clamp_down lock_down crack_down hem_in close_in zero_in box_in wall_off seal_off " +
-"shut_down choke_off bottle_up bog_down tie_up"
+"shut_down choke_off bottle_up bog_down tie_up pin_in trap_in"
 );
 addPhrasalGroup(15, 4, 1, TOPO_CLAMP,
-"hold_back hold_off ward_off fend_off keep_out rule_out filter_out screen_out block_off"
+"hold_back hold_off ward_off fend_off keep_out rule_out filter_out screen_out block_off " +
+"bar_from shut_out"
 );
 addPhrasalGroup(11, 15, 0, TOPO_RESON,
 "lock_onto sync_up line_up mesh_with team_up join_up link_up hook_up pair_up " +
-"blend_in fit_in settle_on agree_on sign_off"
+"blend_in fit_in settle_on agree_on sign_off bond_with side_with stand_with stick_with " +
+"ally_with make_peace make_amends warm_to confide_in",
+CAST_DYAD
+);
+addPhrasalGroup(11, 15, 1, TOPO_RESON,
+"band_together rally_around come_together join_forces pull_together",
+CAST_CREW
 );
 addPhrasalGroup(11, 1, 1, TOPO_DRAIN,
 "lock_in pin_down root_in touch_down settle_down bed_down dock_with"
 );
+addPhrasalGroup(11, 14, 2, TOPO_RESON | TOPO_DRAIN,
+"head_home go_home return_home retire_to move_away start_over settle_in live_on " +
+"ride_off drive_off sail_away fly_away"
+);
 addPhrasalGroup(12, 9, 0, 0,
-"turn_around pivot_to branch_off veer_off switch_over roll_over shift_over hand_over"
+"turn_around pivot_to branch_off veer_off switch_over switch_out swap_out roll_over " +
+"shift_over hand_over double_back trade_places"
 );
 addPhrasalGroup(12, 10, 1, 0,
-"set_up spin_up stand_up build_up put_together lay_down lay_out map_out roll_out"
+"set_up spin_up stand_up build_up put_together lay_down lay_out map_out roll_out " +
+"pass_down hand_down entrust_to"
 );
 addPhrasalGroup(13, 3, 1, 0,
 "push_through press_on drive_on power_through break_through follow_through carry_out " +
-"step_up ramp_up gear_up speed_up hunt_down track_down"
+"step_up ramp_up gear_up speed_up hunt_down track_down fight_back push_back"
 );
 addPhrasalGroup(13, 6, 4, TOPO_STEALTH,
-"slip_past slip_through slip_by sneak_past thread_through creep_past duck_under"
+"slip_past slip_through slip_by slip_away sneak_past sneak_out sneak_away thread_through " +
+"creep_past duck_under fake_out throw_off shake_off decoy_away"
 );
 addPhrasalGroup(13, 7, 2, TOPO_STEALTH,
 "go_around work_around route_around pass_by skirt_around"
 );
 addPhrasalGroup(13, 11, 3, 0,
-"open_up pry_open dig_up bring_out point_out sort_out figure_out clear_up patch_up"
+"open_up pry_open dig_up bring_out point_out sort_out figure_out clear_up patch_up " +
+"tip_off wake_up come_alive stumble_on stumble_upon find_out"
 );
 addPhrasalGroup(14, 2, 3, 0,
-"hold_on hang_on stand_by watch_over look_after check_on double_check back_up shore_up"
+"hold_on hang_on stand_by watch_over look_after check_on double_check back_up shore_up " +
+"hole_up dig_in hunker_down stand_ground hold_ground face_down"
+);
+addPhrasalGroup(14, 17, 3, TOPO_RESON,
+"take_in care_for stick_up shelter_with",
+CAST_DYAD
 );
 addGroup(TAP_NOUN, 1, 0, 0, 0, 0, 0,
 "base datum foundation footing ground floor bed bedrock substrate platform stage " +
@@ -8262,7 +8285,7 @@ subRole: phD.subRole,
 label: subRoleLabel(phD.verbOp, phD.subRole),
 motionId: phD.motionId,
 topoMask: phD.topoMask,
-castFlag: 0,
+castFlag: phD.castFlag || 0,
 tap: TAP_VERB
 };
 }
@@ -8681,7 +8704,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_kinematic_lexicon: install_kinematic_lexicon };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/variation_gravity.js (20749 B) */
+/* @dqf-brick src/variation_gravity.js (21788 B) */
 (function initDqfVariationGravityModule(root) {
 "use strict";
 function install_variation_gravity(DQF) {
@@ -8976,6 +8999,7 @@ var wL01 = (z2Ops && z2Ops.L01_WEIGHTS_BPS) ? z2Ops.L01_WEIGHTS_BPS : [5858, 242
 var pullScale = 1 + cfg.gravityPull; // 1..4 integer pull amplifier
 var wantLong = preferredClausePulse(cfg, seed, beatIdx);
 var usedSigs = Array.isArray(ctx.usedSigs) ? ctx.usedSigs : [];
+var usedRoots = Array.isArray(ctx.usedRoots) ? ctx.usedRoots : [];
 var act1Motif = String(ctx.act1Motif || "");
 var prevClueBps = Math.trunc(ctx.prevClueBps || 0);
 var eligible = [];
@@ -9002,7 +9026,9 @@ if (topoHits > 0) gravScore += Math.trunc(((wL01[0] + Math.min(2, topoHits - 1) 
 if (castHit) gravScore += Math.trunc((wL01[1] * pullScale) / 3);
 if (cadHit) gravScore += wL01[2];
 var sig = String(c.sig || c.id || item.idx);
-if (usedSigs.indexOf(sig) >= 0) {
+var vRoot = c.verbRoot ? String(c.verbRoot) : "";
+var hasRootEcho = Boolean(vRoot && usedRoots.indexOf(vRoot) >= 0);
+if (usedSigs.indexOf(sig) >= 0 || hasRootEcho) {
 gravScore = Math.max(100, gravScore - 5858);
 } else if (cfg.delayEcho >= 1 && beatIdx >= 2 && act1Motif && c.motifFamily === act1Motif) {
 gravScore += 1716 * cfg.delayEcho; // (3,-2)% damped callback resonance
@@ -9011,7 +9037,7 @@ var clueBps = clampInt(c.clueBps || 1600, 200, 6000);
 if (cfg.limiterLook === 1 && prevClueBps >= 2500 && clueBps >= 2500) {
 gravScore = Math.max(120, gravScore - 3431);
 }
-scored.push({ idx: item.idx, cand: c, weight: Math.max(64, gravScore), sig: sig, clueBps: clueBps });
+scored.push({ idx: item.idx, cand: c, weight: Math.max(64, gravScore), sig: sig, verbRoot: vRoot, clueBps: clueBps });
 }
 scored.sort(function (x, y) {
 if (y.weight !== x.weight) return y.weight - x.weight;
@@ -9030,18 +9056,23 @@ if (draw < acc) return scored[pick];
 }
 return scored[0];
 }
-function scoreProseWindowBps(beatSigs, wordCounts, clueBpsArr) {
+function scoreProseWindowBps(beatSigs, wordCounts, clueBpsArr, optVerbRoots) {
 var sigs = Array.isArray(beatSigs) ? beatSigs : [];
 var lens = Array.isArray(wordCounts) ? wordCounts : [];
 var clues = Array.isArray(clueBpsArr) ? clueBpsArr : [];
+var roots = Array.isArray(optVerbRoots) ? optVerbRoots : [];
 var n = sigs.length;
 if (n === 0) return { scoreBps: 0, cloneHits: 0, spoilerSpike: 0, inBand: false };
 var cloneHits = 0;
 var seen = Object.create(null);
+var seenRoots = Object.create(null);
 for (var i = 0; i < n; i++) {
 var k = String(sigs[i] || "");
 if (k && seen[k]) cloneHits++;
 if (k) seen[k] = 1;
+var rk = roots[i] ? String(roots[i]) : "";
+if (rk && seenRoots[rk]) cloneHits++;
+if (rk) seenRoots[rk] = 1;
 }
 var noveltyBps = cloneHits === 0 ? 3600 : Math.max(800, 3600 - cloneHits * 1600);
 var contourMoves = 0;
@@ -9082,6 +9113,7 @@ var bestOut = null;
 for (var attempt = 0; attempt < 8; attempt++) {
 var picks = [];
 var sigs = [];
+var roots = [];
 var lens = [];
 var clues = [];
 var act1Motif = "";
@@ -9094,6 +9126,7 @@ topoMask: baseCtx.topoMask || 0,
 castFlag: baseCtx.castFlag || 0,
 genreTag: baseCtx.genreTag || "",
 usedSigs: sigs,
+usedRoots: roots,
 act1Motif: act1Motif,
 prevClueBps: prevClue
 },
@@ -9104,6 +9137,7 @@ b
 if (slotPick) {
 picks.push(slotPick.idx);
 sigs.push(slotPick.sig);
+roots.push(slotPick.verbRoot || "");
 lens.push(Math.trunc((slotPick.cand && slotPick.cand.wordCount) || (b === 1 ? 10 : 7)));
 clues.push(slotPick.clueBps);
 if (b === 0 && slotPick.cand && slotPick.cand.motifFamily) {
@@ -9114,7 +9148,7 @@ prevClue = slotPick.clueBps;
 picks.push(0);
 }
 }
-var audit = scoreProseWindowBps(sigs, lens, clues);
+var audit = scoreProseWindowBps(sigs, lens, clues, roots);
 var candidateOut = {
 picks: picks,
 seedU32: curState.seedU32,
@@ -9197,6 +9231,17 @@ var planB = stabilizeRiddlePlan(sampleSpec, wideCode, walk.seedU32);
 if (!planB || !planB.audit || !planB.audit.inBand) return false;
 if (planB.picks.join(",") !== planA.picks.join(",")) diverged = true;
 }
+var rootGuardPick = selectWeightedSlot(
+[
+{ id: "t2_dig", sig: "t2_dig", verbRoot: "dig_in", registerTag: "physical", topoMask: 12, wordCount: 16, clueBps: 1800 },
+{ id: "t2_hold", sig: "t2_hold", verbRoot: "stand_locked", registerTag: "physical", topoMask: 12, wordCount: 16, clueBps: 1800 }
+],
+{ topoMask: 12, castFlag: 3, usedSigs: ["v02_rv"], usedRoots: ["dig_in"] },
+encodeVx12({ freedomLevel: 0, gravityPull: 2, rubGuard: 2 }),
+st0.seedU32,
+2
+);
+if (!rootGuardPick || rootGuardPick.cand.id !== "t2_hold") return false;
 return diverged;
 }
 return {
@@ -9238,7 +9283,7 @@ if (typeof module === "object" && module && module.exports) {
 module.exports = { install_variation_gravity: install_variation_gravity };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/bare_prose.js (185035 B) */
+/* @dqf-brick src/bare_prose.js (208397 B) */
 (function initDqfBareProseModule(root) {
 "use strict";
 function install_bare_prose(DQF) {
@@ -9373,14 +9418,19 @@ var RESONANCE_T1_SET = {
 "unite":1,"united":1,"uniting":1,"reunite":1,"reunited":1,"unanimity":1,"unanimous":1,"mesh":1,"meshed":1,"meshing":1,
 "codraft":1,"co-draft":1,"nod":1,"nodded":1,"reconcile":1,"reconciled":1,"handshake":1,"consensus":1,"converge":1,"converged":1,
 "harmony":1,"pact":1,"collaborate":1,"collaborated":1,"mutual":1,"fuse":1,"fused":1,"weld":1,"welded":1,"join":1,"joined":1,
-"ring":1,"rings":1,"rang":1,"hear":1,"hears":1,"heard":1,"believe":1,"believes":1,"believed":1,"gift":1,"restore":1,"restored":1,"peace":1
+"ring":1,"rings":1,"rang":1,"hear":1,"hears":1,"heard":1,"believe":1,"believes":1,"believed":1,"gift":1,"restore":1,"restored":1,"peace":1,
+"together":1,"befriend":1,"befriends":1,"befriended":1,"ally":1,"allies":1,"allied":1,"celebrate":1,"celebrates":1,"celebrated":1,
+"forgive":1,"forgives":1,"forgiven":1,"redeem":1,"redeems":1,"redeemed":1,"vindicate":1,"vindicates":1,"vindicated":1,
+"marry":1,"marries":1,"married":1,"adopt":1,"adopts":1,"adopted":1,"triumph":1,"triumphs":1
 };
 var SAFE_DRAIN_T0_SET = {
 "vent":1,"vented":1,"venting":1,"bleed":1,"bled":1,"bleeding":1,"drain":1,"drained":1,"shed":1,"shedding":1,
 "flush":1,"flushed":1,"prune":1,"pruned":1,"scrub":1,"scrubbed":1,"equilibrium":1,"baseline":1,"idle":1,"subside":1,"subsided":1,
 "cooldown":1,"calm":1,"calmed":1,"buffer":1,"buffered":1,"throttle":1,"throttled":1,"reset":1,"clear":1,"cleared":1,
 "arrive":1,"arrives":1,"arrived":1,"return":1,"returns":1,"returned":1,"home":1,"wake":1,"wakes":1,"woke":1,
-"deliver":1,"delivers":1,"delivered":1,"dock":1,"docks":1,"docked":1,"land":1,"lands":1,"landed":1,"safely":1,"safe":1,"rest":1,"resting":1,"grave":1
+"deliver":1,"delivers":1,"delivered":1,"dock":1,"docks":1,"docked":1,"land":1,"lands":1,"landed":1,"safely":1,"safe":1,"rest":1,"resting":1,"grave":1,
+"retire":1,"retires":1,"retired":1,"settle":1,"settles":1,"settled":1,"haven":1,"sanctuary":1,"countryside":1,"homestead":1,
+"peacefully":1,"freely":1,"unharmed":1
 };
 var CHARGED_T2_SET = {
 "standoff":1,"stalemate":1,"deadlock":1,"siege":1,"beset":1,"menace":1,"vigil":1,"suspend":1,"suspended":1,
@@ -10192,6 +10242,10 @@ var BONDED_PARTNER_SET = {
 "fiance":1,"fiancee":1,"fianc\u00e9":1,"fianc\u00e9e":1,"wife":1,"husband":1,"bride":1,"groom":1,"couple":1,"lover":1,"lovers":1,
 "companion":1,"companions":1,"partner":1,"partners":1
 };
+var ALLY_SHIFT_SET = {
+"ally":1,"allies":1,"allied":1,"friend":1,"friends":1,"befriend":1,"befriends":1,"befriended":1,
+"companion":1,"companions":1,"partner":1,"partners":1,"sidekick":1,"teammate":1,"teammates":1,"duo":1,"trio":1
+};
 function detectPrimarySubjectNumber(sentences) {
 if (!Array.isArray(sentences) || sentences.length === 0) return "singular";
 var s0 = String(sentences[0] || "").trim();
@@ -10547,8 +10601,9 @@ var cChg = countSetHits(cw, CHARGED_T2_SET);
 var cHaz = countSetHits(cw, HAZARD_ENV_SET);
 var cP6 = countSetHits(cw, PRESSURE_P6_SET);
 var hazBondDrag = (!isLastCl && hasLateRecovery) ? 0 : (cHaz > 0 && cHard > 0 ? -2 : 0);
-var bAmp = clampAmp20(cRes * 8 + cSafe * 3 - cHard * 11 - cDrift * 5 + hazBondDrag);
-var sAmp = clampAmp20(cChg * 6 + cP6 * 6 + (isLastCl && hasLateRecovery ? 0 : cHaz * 4) + cHard * 4 - cSafe * 8 - cRes * 3);
+var endRecoveryBoost = (isLastCl && (cRes + cSafe) > 0 && cHard === 0) ? 4 : 0;
+var bAmp = clampAmp20(cRes * 8 + cSafe * 3 - cHard * 11 - cDrift * 5 + hazBondDrag + endRecoveryBoost);
+var sAmp = clampAmp20(cChg * 6 + cP6 * 6 + (isLastCl && hasLateRecovery ? 0 : cHaz * 4) + cHard * 4 - cSafe * 8 - cRes * 3 - endRecoveryBoost);
 bondTicks.push(bAmp, bAmp, bAmp);
 strainTicks.push(sAmp, sAmp, sAmp);
 }
@@ -11073,6 +11128,30 @@ verbCodes: motionCodes
 var topoPair = encodeTopologySpec(topoSpec);
 var resolvedCastKey = useThreeActArc ? castKey : detectCastArchetype(allWords, transitHits, sentences);
 var castFlagNum = resolvedCastKey === "dyad" ? 1 : (resolvedCastKey === "crew" ? 2 : (resolvedCastKey === "rivals" ? 3 : 0));
+var midCastShift = 0;
+if (useThreeActArc && castFlagNum === 0 && !earlyLossRevengeArc) {
+var midLateText = act2Span + " " + act3Span;
+var midLateLower = midLateText.toLowerCase();
+var midLateClean = filterOutBackstorySpanWords(act2Words.concat(act3Words));
+var midAllyNouns = countSetHits(midLateClean, ALLY_SHIFT_SET);
+var midCastVerbFlag = 0;
+for (var mvi = 0; mvi < verbs.length; mvi++) {
+var mve = verbs[mvi];
+var mvCf = Math.trunc(mve && mve.castFlag ? mve.castFlag : 0);
+if (mvCf === 1 || mvCf === 2) {
+var mvSrc = String(mve.src || "").trim().toLowerCase();
+if (mvSrc && midLateLower.indexOf(mvSrc) !== -1) {
+if (mvCf > midCastVerbFlag) midCastVerbFlag = mvCf;
+}
+}
+}
+var hasAlliancePhrase = /\b(?:teams?\s+up|teamed\s+up|teaming\s+up|joins?\s+forces|joined\s+forces|bands?\s+together|banded\s+together|rally\s+around|rallied\s+around|sides?\s+with|sided\s+with|bonds?\s+with|bonded\s+with|stands?\s+with|stood\s+with|sticks?\s+with|stuck\s+with|allies?\s+with|allied\s+with|befriends?|befriended|takes?\s+in|took\s+in|shelters?\s+with|newfound\s+(?:friends?|allies|companions?)|heads?\s+off\s+together|headed\s+off\s+together|sets?\s+out\s+together|ride\s+off\s+together|drives?\s+off\s+together|drove\s+off\s+together)\b/i.test(midLateText);
+if (midCastVerbFlag === 2 || (hasAlliancePhrase && midAllyNouns >= 2)) {
+midCastShift = 2;
+} else if (midCastVerbFlag === 1 || hasAlliancePhrase || midAllyNouns >= 2) {
+midCastShift = 1;
+}
+}
 var topoMaskNum = (midStealthHits > 0 ? 1 : 0) |
 (transitHits > 0 ? 2 : 0) |
 (hazardHits > 0 ? 4 : 0) |
@@ -11155,6 +11234,7 @@ t3Mode: t3Mode,
 motionCodes: vxActCodes,
 topoMask: topoMaskNum,
 castFlag: castFlagNum,
+midCastShift: midCastShift,
 isIndoor: verbFlags.isIndoor,
 hasTactileProp: hasTactileProp,
 pursuitHits: pursuitHits,
@@ -11225,11 +11305,12 @@ pair: topoPair
 };
 }
 function buildVxProseBanks() {
-function vSlot(id, sgText, plText, topo, cast, reg, motif, clue) {
+function vSlot(id, sgText, plText, topo, cast, reg, motif, clue, vRoot) {
 var wc = sgText.trim().split(/\s+/).length;
 return {
 id: id,
 sig: id,
+verbRoot: vRoot || id,
 text: sgText,
 plText: plText,
 topoMask: topo,
@@ -11244,8 +11325,10 @@ var OPENERS = {
 A: [
 { id: "op_a_solo",  sig: "op_a_solo",  lead: "Inside a closed room, a lone figure",             plural: 0, topoMask: 9,   castMask: 1,  registerTag: "physical", motifFamily: "room", wordCount: 7, clueBps: 1400 },
 { id: "op_a_quiet", sig: "op_a_quiet", lead: "Behind quiet walls, one watchful soul",           plural: 0, topoMask: 65,  castMask: 1,  registerTag: "physical", motifFamily: "room", wordCount: 6, clueBps: 1450 },
+{ id: "op_a_shop",  sig: "op_a_shop",  lead: "Inside a guarded enclosure, one unlikely outsider",plural: 0, topoMask: 13,  castMask: 1,  registerTag: "physical", motifFamily: "room", wordCount: 7, clueBps: 1500 },
 { id: "op_a_dyad",  sig: "op_a_dyad",  lead: "Behind closed doors, two guarded counterparts",   plural: 1, topoMask: 40,  castMask: 2,  registerTag: "physical", motifFamily: "room", wordCount: 6, clueBps: 1500 },
 { id: "op_a_pair",  sig: "op_a_pair",  lead: "Sharing a sheltered room, two close allies",      plural: 1, topoMask: 33,  castMask: 2,  registerTag: "physical", motifFamily: "bond", wordCount: 7, clueBps: 1500 },
+{ id: "op_a_haven", sig: "op_a_haven", lead: "Tucked inside a quiet shelter, two kindred spirits",plural: 1, topoMask: 97, castMask: 2,  registerTag: "physical", motifFamily: "bond", wordCount: 8, clueBps: 1500 },
 { id: "op_a_crew",  sig: "op_a_crew",  lead: "Within a quiet station, a tight-knit crew",       plural: 1, topoMask: 3,   castMask: 4,  registerTag: "physical", motifFamily: "room", wordCount: 7, clueBps: 1500 },
 { id: "op_a_rival", sig: "op_a_rival", lead: "Inside a cramped hall, two opposing sides",       plural: 1, topoMask: 12,  castMask: 8,  registerTag: "physical", motifFamily: "room", wordCount: 7, clueBps: 1600 },
 { id: "op_a_bench", sig: "op_a_bench", lead: "Within an isolated chamber, an active node",      plural: 0, topoMask: 8,   castMask: 15, registerTag: "bench",    motifFamily: "room", wordCount: 7, clueBps: 1200 }
@@ -11253,7 +11336,9 @@ A: [
 B: [
 { id: "op_b_solo",  sig: "op_b_solo",  lead: "Along a narrow corridor, a lone runner",          plural: 0, topoMask: 18,  castMask: 1,  registerTag: "physical", motifFamily: "road", wordCount: 7, clueBps: 1500 },
 { id: "op_b_gate",  sig: "op_b_gate",  lead: "Stepping up to a watched crossing, one newcomer", plural: 0, topoMask: 5,   castMask: 1,  registerTag: "physical", motifFamily: "line", wordCount: 8, clueBps: 1500 },
+{ id: "op_b_slip",  sig: "op_b_slip",  lead: "Past an outer checkpoint, one quick-thinking stray",plural: 0, topoMask: 17, castMask: 1,  registerTag: "physical", motifFamily: "line", wordCount: 7, clueBps: 1550 },
 { id: "op_b_dyad",  sig: "op_b_dyad",  lead: "Midway down a shared path, two companions",       plural: 1, topoMask: 34,  castMask: 2,  registerTag: "physical", motifFamily: "road", wordCount: 7, clueBps: 1500 },
+{ id: "op_b_duo",   sig: "op_b_duo",   lead: "At a guarded perimeter line, two unlikely partners",plural: 1, topoMask: 37, castMask: 2,  registerTag: "physical", motifFamily: "line", wordCount: 8, clueBps: 1550 },
 { id: "op_b_crew",  sig: "op_b_crew",  lead: "Moving through a busy passage, a small team",     plural: 1, topoMask: 19,  castMask: 4,  registerTag: "physical", motifFamily: "road", wordCount: 8, clueBps: 1500 },
 { id: "op_b_rival", sig: "op_b_rival", lead: "Down a contested lane, rival contenders",         plural: 1, topoMask: 20,  castMask: 8,  registerTag: "physical", motifFamily: "line", wordCount: 6, clueBps: 1600 },
 { id: "op_b_bench", sig: "op_b_bench", lead: "Across a shared bus channel, a primary thread",   plural: 0, topoMask: 2,   castMask: 15, registerTag: "bench",    motifFamily: "line", wordCount: 8, clueBps: 1200 }
@@ -11261,187 +11346,264 @@ B: [
 C: [
 { id: "op_c_solo",  sig: "op_c_solo",  lead: "At a guarded threshold, a lone challenger",       plural: 0, topoMask: 13,  castMask: 1,  registerTag: "physical", motifFamily: "line", wordCount: 7, clueBps: 1600 },
 { id: "op_c_edge",  sig: "op_c_edge",  lead: "Backed against a shrinking margin, one defender", plural: 0, topoMask: 12,  castMask: 1,  registerTag: "physical", motifFamily: "room", wordCount: 7, clueBps: 1650 },
+{ id: "op_c_trap",  sig: "op_c_trap",  lead: "Hemmed inside a tight pocket, one cornered figure",plural: 0, topoMask: 24, castMask: 1,  registerTag: "physical", motifFamily: "room", wordCount: 8, clueBps: 1650 },
 { id: "op_c_dyad",  sig: "op_c_dyad",  lead: "At a dividing line, two estranged partners",      plural: 1, topoMask: 40,  castMask: 2,  registerTag: "physical", motifFamily: "bond", wordCount: 7, clueBps: 1700 },
+{ id: "op_c_pair",  sig: "op_c_pair",  lead: "Caught inside a closing ring, two loyal allies",  plural: 1, topoMask: 28,  castMask: 2,  registerTag: "physical", motifFamily: "room", wordCount: 8, clueBps: 1650 },
 { id: "op_c_crew",  sig: "op_c_crew",  lead: "Pinned near a bottleneck, an outnumbered group",  plural: 1, topoMask: 12,  castMask: 4,  registerTag: "physical", motifFamily: "line", wordCount: 7, clueBps: 1700 },
 { id: "op_c_rival", sig: "op_c_rival", lead: "On contested ground, rival factions",             plural: 1, topoMask: 140, castMask: 8,  registerTag: "physical", motifFamily: "line", wordCount: 5, clueBps: 1600 },
 { id: "op_c_bench", sig: "op_c_bench", lead: "At a saturating threshold gate, an input vector", plural: 0, topoMask: 8,   castMask: 15, registerTag: "bench",    motifFamily: "line", wordCount: 8, clueBps: 1200 }
 ],
 D: [
 { id: "op_d_solo",  sig: "op_d_solo",  lead: "Across wide-open country, a lone traveler",       plural: 0, topoMask: 18,  castMask: 1,  registerTag: "physical", motifFamily: "road", wordCount: 6, clueBps: 1600 },
+{ id: "op_d_flee",  sig: "op_d_flee",  lead: "Out across open countryside, a lone runaway",     plural: 0, topoMask: 18,  castMask: 1,  registerTag: "physical", motifFamily: "road", wordCount: 7, clueBps: 1650, requiresPursuit: 1 },
 { id: "op_d_guard", sig: "op_d_guard", lead: "Out on exposed ground, a lone protector",         plural: 0, topoMask: 12,  castMask: 9,  registerTag: "physical", motifFamily: "line", wordCount: 7, clueBps: 1600 },
 { id: "op_d_dyad",  sig: "op_d_dyad",  lead: "Across a long divide, two drifting lives",        plural: 1, topoMask: 34,  castMask: 2,  registerTag: "physical", motifFamily: "bond", wordCount: 7, clueBps: 1700 },
 { id: "op_d_pair",  sig: "op_d_pair",  lead: "Along a far horizon, two steadfast companions",   plural: 1, topoMask: 38,  castMask: 2,  registerTag: "physical", motifFamily: "road", wordCount: 7, clueBps: 1650 },
 { id: "op_d_crew",  sig: "op_d_crew",  lead: "Out across open terrain, a determined group",     plural: 1, topoMask: 18,  castMask: 4,  registerTag: "physical", motifFamily: "road", wordCount: 7, clueBps: 1600 },
+{ id: "op_d_band",  sig: "op_d_band",  lead: "Heading across open country, a close-knit band",  plural: 1, topoMask: 34,  castMask: 4,  registerTag: "physical", motifFamily: "road", wordCount: 7, clueBps: 1600 },
 { id: "op_d_rival", sig: "op_d_rival", lead: "Across open turf, two rival camps",               plural: 1, topoMask: 28,  castMask: 8,  registerTag: "physical", motifFamily: "line", wordCount: 6, clueBps: 1600 },
 { id: "op_d_bench", sig: "op_d_bench", lead: "Along an unshielded frontier, an isolated datum", plural: 0, topoMask: 2,   castMask: 15, registerTag: "bench",    motifFamily: "road", wordCount: 7, clueBps: 1200 }
 ]
 };
 var VERB_BANKS = {
 1: [ // anchor
-vSlot("v01_tr", "plants a firm foothold on shifting ground",        "plant a firm foothold on shifting ground",        2,   5,  "physical", "road", 1600),
-vSlot("v01_st", "slips into position behind cover",                 "slip into position behind cover",                 1,   5,  "physical", "room", 1700),
-vSlot("v01_rv", "stakes out contested ground without flinching",    "stake out contested ground without flinching",    28,  8,  "physical", "line", 1800),
-vSlot("v01_bd", "puts down steady roots beside home",               "put down steady roots beside home",               32,  6,  "physical", "bond", 1800),
-vSlot("v01_bn", "locks register state onto the base datum",         "lock register state onto the base datum",         8,   15, "bench",    "line", 1200)
+vSlot("v01_tr",  "plants a firm foothold on shifting ground",         "plant a firm foothold on shifting ground",         2,   5,  "physical", "road", 1600, "plant_foothold"),
+vSlot("v01_tr2", "claims a steady resting spot beyond the ridge",     "claim a steady resting spot beyond the ridge",     66,  7,  "physical", "road", 1650, "claim_spot"),
+vSlot("v01_st",  "slips into position behind cover",                  "slip into position behind cover",                  1,   5,  "physical", "room", 1700, "slip_cover"),
+vSlot("v01_st2", "secures a quiet haven out of sight",                "secure a quiet haven out of sight",                65,  7,  "physical", "room", 1750, "secure_haven"),
+vSlot("v01_rv",  "stakes out contested ground without flinching",     "stake out contested ground without flinching",     28,  8,  "physical", "line", 1800, "stake_ground"),
+vSlot("v01_bd",  "puts down steady roots beside home",                "put down steady roots beside home",                32,  6,  "physical", "bond", 1800, "put_roots"),
+vSlot("v01_bd2", "finds a welcoming home among trusted company",      "build a welcoming home together in peace",         96,  6,  "physical", "bond", 1850, "find_home"),
+vSlot("v01_bn",  "locks register state onto the base datum",          "lock register state onto the base datum",          8,   15, "bench",    "line", 1200, "lock_datum")
 ],
 2: [ // brace
-vSlot("v02_tr", "leans into the headwind as the grade steepens",    "lean into the headwind as the grade steepens",    6,   5,  "physical", "road", 1700),
-vSlot("v02_st", "crouches low against the approaching sweep",       "crouch low against the approaching sweep",        5,   5,  "physical", "room", 1800),
-vSlot("v02_rv", "digs in hard against incoming blows",              "dig in hard against incoming blows",              12,  8,  "physical", "line", 1800),
-vSlot("v02_bd", "steadies a shaken partner through the storm",      "steady each other through the gathering storm",   36,  6,  "physical", "bond", 1900),
-vSlot("v02_bn", "absorbs normal-incidence preload against the stop","absorb normal-incidence preload against the stop", 8,   15, "bench",    "line", 1200)
+vSlot("v02_tr",  "leans into the headwind as the grade steepens",     "lean into the headwind as the grade steepens",     6,   5,  "physical", "road", 1700, "lean_headwind"),
+vSlot("v02_tr2", "steels every nerve against the closing dragnet",    "steel their nerves against the closing search",    22,  7,  "physical", "road", 1750, "steel_nerve"),
+vSlot("v02_st",  "crouches low against the approaching sweep",        "crouch low against the approaching sweep",         5,   5,  "physical", "room", 1800, "crouch_low"),
+vSlot("v02_st2", "keeps a calm watch behind shuttered doors",         "keep a calm watch behind shuttered doors",         9,   7,  "physical", "room", 1750, "keep_watch"),
+vSlot("v02_rv",  "digs in hard against incoming blows",               "dig in hard against incoming blows",               12,  8,  "physical", "line", 1800, "dig_in"),
+vSlot("v02_bd",  "steadies a shaken partner through the storm",       "steady each other through the gathering storm",    36,  6,  "physical", "bond", 1900, "steady_partner"),
+vSlot("v02_bd2", "stands shoulder to shoulder as pressure mounts",    "stand shoulder to shoulder as pressure mounts",    44,  6,  "physical", "bond", 1850, "stand_shoulder"),
+vSlot("v02_bn",  "absorbs normal-incidence preload against the stop", "absorb normal-incidence preload against the stop", 8,   15, "bench",    "line", 1200, "absorb_preload")
 ],
 3: [ // press
-vSlot("v03_tr", "keeps a relentless pace across shifting ground",   "keep a relentless pace across shifting ground",   18,  5,  "physical", "road", 1900),
-vSlot("v03_st", "inches forward under the watchline",               "inch forward under the watchline",                17,  5,  "physical", "room", 1700),
-vSlot("v03_rv", "drives straight down the contested line",          "drive straight down the contested line",          148, 8,  "physical", "line", 1800),
-vSlot("v03_bd", "pushes past exhaustion for someone close",         "push past exhaustion for each other",             34,  6,  "physical", "bond", 1900),
-vSlot("v03_bn", "applies sustained forward force along the axis",   "apply sustained forward force along the axis",    2,   15, "bench",    "line", 1200)
+vSlot("v03_tr",  "keeps a relentless pace across shifting ground",    "keep a relentless pace across shifting ground",    18,  5,  "physical", "road", 1900, "keep_pace"),
+vSlot("v03_tr2", "strikes out boldly across unfamiliar miles",        "strike out boldly across unfamiliar miles",        18,  7,  "physical", "road", 1800, "strike_out"),
+vSlot("v03_st",  "inches forward under the watchline",                "inch forward under the watchline",                 17,  5,  "physical", "room", 1700, "inch_forward"),
+vSlot("v03_st2", "presses deeper through the guarded maze",           "press deeper through the guarded maze",            13,  7,  "physical", "room", 1750, "press_deeper"),
+vSlot("v03_rv",  "drives straight down the contested line",           "drive straight down the contested line",           148, 8,  "physical", "line", 1800, "drive_line"),
+vSlot("v03_bd",  "pushes past exhaustion for someone close",          "push past exhaustion for each other",              34,  6,  "physical", "bond", 1900, "push_exhaustion"),
+vSlot("v03_bd2", "rallies forward to reach an endangered friend",     "rally forward together when everything counts",    50,  6,  "physical", "bond", 1900, "rally_forward"),
+vSlot("v03_bn",  "applies sustained forward force along the axis",    "apply sustained forward force along the axis",     2,   15, "bench",    "line", 1200, "apply_force")
 ],
 4: [ // block
-vSlot("v04_tr", "meets a sudden barricade across the route",        "meet a sudden barricade across the route",        10,  5,  "physical", "road", 1700),
-vSlot("v04_st", "bars the inner door before alarms sound",          "bar the inner door before alarms sound",          9,   5,  "physical", "room", 1900),
-vSlot("v04_rv", "cuts off the rival advance at the doorway",        "cut off the rival advance at the doorway",        12,  8,  "physical", "line", 1800),
-vSlot("v04_bd", "stands squarely between danger and a friend",      "stand squarely between danger and their own",     12,  6,  "physical", "bond", 2000),
-vSlot("v04_bn", "halts forward throughput at the frontal gate",     "halt forward throughput at the frontal gate",     8,   15, "bench",    "line", 1200)
+vSlot("v04_tr",  "meets a sudden barricade across the route",         "meet a sudden barricade across the route",         10,  5,  "physical", "road", 1700, "meet_barricade"),
+vSlot("v04_tr2", "draws up short before a cordoned crossing",         "draw up short before a cordoned crossing",         26,  7,  "physical", "road", 1750, "draw_short"),
+vSlot("v04_st",  "bars the inner door before alarms sound",           "bar the inner door before alarms sound",           9,   5,  "physical", "room", 1900, "bar_door"),
+vSlot("v04_st2", "jams the entry latch to stall pursuit",             "jam the entry latch to stall pursuit",             25,  7,  "physical", "room", 1850, "jam_latch"),
+vSlot("v04_rv",  "cuts off the rival advance at the doorway",         "cut off the rival advance at the doorway",         12,  8,  "physical", "line", 1800, "cut_advance"),
+vSlot("v04_bd",  "stands squarely between danger and a friend",       "stand squarely between danger and their own",      12,  6,  "physical", "bond", 2000, "stand_between"),
+vSlot("v04_bd2", "refuses to hand a trusted companion over",          "refuse to hand a trusted companion over",          28,  6,  "physical", "bond", 1950, "refuse_handover"),
+vSlot("v04_bn",  "halts forward throughput at the frontal gate",      "halt forward throughput at the frontal gate",      8,   15, "bench",    "line", 1200, "halt_throughput")
 ],
 5: [ // clamp
-vSlot("v05_tr", "hits a tightening bottleneck along the climb",     "hit a tightening bottleneck along the climb",     10,  5,  "physical", "road", 1600),
-vSlot("v05_st", "seals the chamber latch without a sound",          "seal the chamber latch without a sound",          9,   5,  "physical", "room", 1800),
-vSlot("v05_rv", "tightens a fierce grip on contested turf",         "tighten a fierce grip on contested turf",         12,  8,  "physical", "line", 1800),
-vSlot("v05_bd", "holds stubbornly to an old grudge",                "hold stubbornly to an old grievance",             8,   10, "physical", "bond", 1800),
-vSlot("v05_bn", "engages the saturating clamp below lockup",        "engage the saturating clamp below lockup",        8,   15, "bench",    "line", 1200)
+vSlot("v05_tr",  "hits a tightening bottleneck along the climb",      "hit a tightening bottleneck along the climb",      10,  5,  "physical", "road", 1600, "hit_bottleneck"),
+vSlot("v05_tr2", "faces a closing cordon across every exit lane",     "face a closing cordon across every exit lane",     26,  7,  "physical", "road", 1750, "face_cordon"),
+vSlot("v05_st",  "seals the chamber latch without a sound",           "seal the chamber latch without a sound",           9,   5,  "physical", "room", 1800, "seal_latch"),
+vSlot("v05_st2", "gets boxed inside a shrinking corner",              "get boxed inside a shrinking corner",              25,  7,  "physical", "room", 1800, "box_corner"),
+vSlot("v05_rv",  "tightens a fierce grip on contested turf",          "tighten a fierce grip on contested turf",          12,  8,  "physical", "line", 1800, "tighten_grip"),
+vSlot("v05_bd",  "holds stubbornly to an old grudge",                 "hold stubbornly to an old grievance",              8,   10, "physical", "bond", 1800, "hold_grudge"),
+vSlot("v05_bd2", "clings tightly to each other as the net closes",    "cling tightly together as the net closes",         28,  6,  "physical", "bond", 1850, "cling_tight"),
+vSlot("v05_bn",  "engages the saturating clamp below lockup",         "engage the saturating clamp below lockup",         8,   15, "bench",    "line", 1200, "engage_clamp")
 ],
 6: [ // slip
-vSlot("v06_tr", "threads a narrow gap before it closes",            "thread a narrow gap before it closes",            18,  5,  "physical", "road", 1800),
-vSlot("v06_st", "glides past outer lookouts unseen",                "glide past outer lookouts unseen",                1,   5,  "physical", "room", 2000),
-vSlot("v06_rv", "feints past an aggressive lunge",                  "feint past an aggressive lunge",                  21,  8,  "physical", "line", 1900),
-vSlot("v06_bd", "lets quiet humor disarm a tense moment",           "let quiet humor disarm a tense moment",           33,  6,  "physical", "bond", 1800),
-vSlot("v06_bn", "routes a sub-ceiling pilot pulse past the barrier","route a sub-ceiling pilot pulse past the barrier", 1,   15, "bench",    "line", 1200)
+vSlot("v06_tr",  "threads a narrow gap before it closes",             "thread a narrow gap before it closes",             18,  5,  "physical", "road", 1800, "thread_gap"),
+vSlot("v06_tr2", "slips clean past a dragnet with a clever decoy",    "fool closing chasers with a clever decoy switch",  19,  7,  "physical", "road", 2050, "fool_decoy"),
+vSlot("v06_st",  "glides past outer lookouts unseen",                 "glide past outer lookouts unseen",                 1,   5,  "physical", "room", 2000, "glide_unseen"),
+vSlot("v06_st2", "sneaks out under cover of confusion",               "sneak out under cover of confusion",               17,  7,  "physical", "room", 1950, "sneak_out"),
+vSlot("v06_rv",  "feints past an aggressive lunge",                   "feint past an aggressive lunge",                   21,  8,  "physical", "line", 1900, "feint_lunge"),
+vSlot("v06_bd",  "lets quiet humor disarm a tense moment",            "let quiet humor disarm a tense moment",            33,  6,  "physical", "bond", 1800, "disarm_humor"),
+vSlot("v06_bd2", "stages a bold ruse to spirit an ally clear",        "stage a bold decoy ruse to slip away clean",       51,  6,  "physical", "bond", 2050, "stage_ruse"),
+vSlot("v06_bn",  "routes a sub-ceiling pilot pulse past the barrier", "route a sub-ceiling pilot pulse past the barrier", 1,   15, "bench",    "line", 1200, "route_pilot")
 ],
 7: [ // bypass
-vSlot("v07_tr", "cuts sideways onto an unmapped detour",            "cut sideways onto an unmapped detour",            2,   5,  "physical", "road", 1800),
-vSlot("v07_st", "skirts the watched front gate by a side passage",  "skirt the watched front gate by a side passage",  3,   5,  "physical", "room", 2000),
-vSlot("v07_rv", "sidesteps a head-on trap to flank the line",       "sidestep a head-on trap to flank the line",       20,  8,  "physical", "line", 1900),
-vSlot("v07_bd", "steps around bruised pride to reach common ground","step around bruised pride to reach common ground", 32,  6,  "physical", "bond", 1900),
-vSlot("v07_bn", "diverts load across an orthogonal bypass rail",    "divert load across an orthogonal bypass rail",    2,   15, "bench",    "line", 1200)
+vSlot("v07_tr",  "cuts sideways onto an unmapped detour",             "cut sideways onto an unmapped detour",             2,   5,  "physical", "road", 1800, "cut_detour"),
+vSlot("v07_tr2", "throws pursuers off the scent down a side road",    "throw pursuers off the trail with a sharp feint",  19,  7,  "physical", "road", 2000, "throw_scent"),
+vSlot("v07_st",  "skirts the watched front gate by a side passage",   "skirt the watched front gate by a side passage",   3,   5,  "physical", "room", 2000, "skirt_gate"),
+vSlot("v07_st2", "ducks around the checkpoint through a back lane",   "duck around the checkpoint through a back lane",   17,  7,  "physical", "room", 1900, "duck_checkpoint"),
+vSlot("v07_rv",  "sidesteps a head-on trap to flank the line",        "sidestep a head-on trap to flank the line",        20,  8,  "physical", "line", 1900, "sidestep_trap"),
+vSlot("v07_bd",  "steps around bruised pride to reach common ground", "step around bruised pride to reach common ground", 32,  6,  "physical", "bond", 1900, "step_pride"),
+vSlot("v07_bd2", "outwits the cordon together without firing a shot", "outwit the blockade together through sheer guile",  51,  6,  "physical", "bond", 2000, "outwit_cordon"),
+vSlot("v07_bn",  "diverts load across an orthogonal bypass rail",     "divert load across an orthogonal bypass rail",     2,   15, "bench",    "line", 1200, "divert_rail")
 ],
 8: [ // nudge
-vSlot("v08_tr", "tests the footing one cautious step at a time",    "test the footing one cautious step at a time",    2,   5,  "physical", "road", 1600),
-vSlot("v08_st", "tips a delicate balance in the quiet room",        "tip a delicate balance in the quiet room",        1,   5,  "physical", "room", 1900),
-vSlot("v08_rv", "probes the opposing guard for a weak seam",        "probe the opposing guard for a weak seam",        5,   8,  "physical", "line", 1800),
-vSlot("v08_bd", "offers a small olive branch across the silence",   "offer a small olive branch across the silence",   32,  6,  "physical", "bond", 1900),
-vSlot("v08_bn", "injects a small pilot trim below threshold",       "inject a small pilot trim below threshold",       1,   15, "bench",    "line", 1200)
+vSlot("v08_tr",  "tests the footing one cautious step at a time",     "test the footing one cautious step at a time",     2,   5,  "physical", "road", 1600, "test_footing"),
+vSlot("v08_tr2", "follows a small curious spark down a new path",     "follow a small curious spark down a new path",     34,  7,  "physical", "road", 1750, "follow_spark"),
+vSlot("v08_st",  "tips a delicate balance in the quiet room",         "tip a delicate balance in the quiet room",         1,   5,  "physical", "room", 1900, "tip_balance"),
+vSlot("v08_st2", "tries an unexpected angle when standard rules stall","try an unexpected angle when standard rules stall",5,   7,  "physical", "room", 1850, "try_angle"),
+vSlot("v08_rv",  "probes the opposing guard for a weak seam",         "probe the opposing guard for a weak seam",         5,   8,  "physical", "line", 1800, "probe_seam"),
+vSlot("v08_bd",  "offers a small olive branch across the silence",    "offer a small olive branch across the silence",    32,  6,  "physical", "bond", 1900, "offer_branch"),
+vSlot("v08_bd2", "sparks unexpected warmth through an honest gesture","spark unexpected trust through a gentle gesture",  33,  6,  "physical", "bond", 1950, "spark_warmth"),
+vSlot("v08_bn",  "injects a small pilot trim below threshold",        "inject a small pilot trim below threshold",        1,   15, "bench",    "line", 1200, "inject_trim")
 ],
 9: [ // pivot
-vSlot("v09_tr", "wheels onto a fresh heading mid-stride",           "wheel onto a fresh heading mid-stride",           18,  5,  "physical", "road", 1700),
-vSlot("v09_st", "abandons the first plan for an improvised turn",   "abandon the first plan for an improvised turn",   3,   5,  "physical", "room", 1900),
-vSlot("v09_rv", "shifts stance to turn momentum back on a rival",   "shift stance to turn momentum back on a rival",   20,  8,  "physical", "line", 2000),
-vSlot("v09_bd", "trades an old plan for what truly matters",        "trade an old plan for what truly matters",        32,  6,  "physical", "bond", 1800),
-vSlot("v09_bn", "rotates drive sideways onto an open axis",         "rotate drive sideways onto an open axis",         2,   15, "bench",    "line", 1200)
+vSlot("v09_tr",  "wheels onto a fresh heading mid-stride",            "wheel onto a fresh heading mid-stride",            18,  5,  "physical", "road", 1700, "wheel_heading"),
+vSlot("v09_tr2", "doubles back cleanly to outflank the chase",        "double back cleanly to outflank the chase",        19,  7,  "physical", "road", 1900, "double_back"),
+vSlot("v09_st",  "abandons the first plan for an improvised turn",    "abandon the first plan for an improvised turn",    3,   5,  "physical", "room", 1900, "improvised_turn"),
+vSlot("v09_st2", "flips the script inside the room at the last beat", "flip the script inside the room at the last beat", 13,  7,  "physical", "room", 1900, "flip_script"),
+vSlot("v09_rv",  "shifts stance to turn momentum back on a rival",    "shift stance to turn momentum back on a rival",    20,  8,  "physical", "line", 2000, "shift_stance"),
+vSlot("v09_bd",  "trades an old plan for what truly matters",         "trade an old plan for what truly matters",         32,  6,  "physical", "bond", 1800, "trade_plan"),
+vSlot("v09_bd2", "chooses newfound loyalty over strict orders",       "choose newfound loyalty over rigid orders",        36,  6,  "physical", "bond", 1950, "choose_loyalty"),
+vSlot("v09_bn",  "rotates drive sideways onto an open axis",          "rotate drive sideways onto an open axis",          2,   15, "bench",    "line", 1200, "rotate_axis")
 ],
 10: [ // place
-vSlot("v10_tr", "sets down a firm commitment along the trail",      "set down a firm commitment along the trail",      2,   5,  "physical", "road", 1600),
-vSlot("v10_st", "stakes a quiet foothold inside the shelter",       "stake a quiet foothold inside the shelter",       1,   5,  "physical", "room", 1900),
-vSlot("v10_rv", "draws a clear boundary across the floor",          "draw a clear boundary across the floor",          12,  8,  "physical", "line", 1700),
-vSlot("v10_bd", "makes a lasting promise to someone dear",          "make a lasting promise to each other",            32,  6,  "physical", "bond", 2000),
-vSlot("v10_bn", "commits payload coordinates into the target slot", "commit payload coordinates into the target slot",  8,   15, "bench",    "line", 1200)
+vSlot("v10_tr",  "sets down a firm commitment along the trail",       "set down a firm commitment along the trail",       2,   5,  "physical", "road", 1600, "set_commitment"),
+vSlot("v10_tr2", "plants a clever decoy marker along the road",       "plant a clever decoy marker along the road",       19,  7,  "physical", "road", 1850, "plant_marker"),
+vSlot("v10_st",  "stakes a quiet foothold inside the shelter",        "stake a quiet foothold inside the shelter",        1,   5,  "physical", "room", 1900, "stake_shelter"),
+vSlot("v10_st2", "puts every piece carefully in place before dawn",   "put every piece carefully in place before dawn",   5,   7,  "physical", "room", 1850, "put_pieces"),
+vSlot("v10_rv",  "draws a clear boundary across the floor",           "draw a clear boundary across the floor",           12,  8,  "physical", "line", 1700, "draw_boundary"),
+vSlot("v10_bd",  "makes a lasting promise to someone dear",           "make a lasting promise to each other",             32,  6,  "physical", "bond", 2000, "make_promise"),
+vSlot("v10_bd2", "extends a welcoming hand to a stranded outsider",   "open their circle to shelter a newcomer",          34,  6,  "physical", "bond", 1950, "extend_hand"),
+vSlot("v10_bn",  "commits payload coordinates into the target slot",  "commit payload coordinates into the target slot",  8,   15, "bench",    "line", 1200, "commit_slot")
 ],
 11: [ // uncover
-vSlot("v11_tr", "spots a hidden trail beyond the ridge",            "spot a hidden trail beyond the ridge",            2,   5,  "physical", "road", 1800),
-vSlot("v11_st", "exposes a buried secret behind the facade",        "expose a buried secret behind the facade",        1,   7,  "physical", "room", 2000),
-vSlot("v11_rv", "sees right through an opponent's bluff",           "see right through an opponent's bluff",           5,   8,  "physical", "line", 1900),
-vSlot("v11_bd", "drops the mask to speak an honest truth",          "drop their masks to speak an honest truth",       33,  6,  "physical", "bond", 1900),
-vSlot("v11_bn", "peels surface framing down to bare signal",        "peel surface framing down to bare signal",        64,  15, "bench",    "line", 1200)
+vSlot("v11_tr",  "spots a hidden trail beyond the ridge",             "spot a hidden trail beyond the ridge",             2,   5,  "physical", "road", 1800, "spot_trail"),
+vSlot("v11_tr2", "wakes to unexpected wonder out in the open world",  "discover unexpected life out in the open world",   34,  7,  "physical", "road", 1950, "wake_wonder"),
+vSlot("v11_st",  "exposes a buried secret behind the facade",         "expose a buried secret behind the facade",         1,   7,  "physical", "room", 2000, "expose_secret"),
+vSlot("v11_st2", "stumbles onto a spark that changes everything",     "stumble onto a spark that changes everything",     5,   7,  "physical", "room", 1950, "stumble_spark"),
+vSlot("v11_rv",  "sees right through an opponent's bluff",            "see right through an opponent's bluff",            5,   8,  "physical", "line", 1900, "see_bluff"),
+vSlot("v11_bd",  "drops the mask to speak an honest truth",           "drop their masks to speak an honest truth",        33,  6,  "physical", "bond", 1900, "drop_mask"),
+vSlot("v11_bd2", "recognizes a genuine soul beneath an unfamiliar shell","recognize real heart beneath an unlikely exterior",34, 6, "physical", "bond", 2050, "recognize_soul"),
+vSlot("v11_bn",  "peels surface framing down to bare signal",         "peel surface framing down to bare signal",         64,  15, "bench",    "line", 1200, "peel_signal")
 ],
 12: [ // yield
-vSlot("v12_tr", "steps aside to let a heavier surge pass",          "step aside to let a heavier surge pass",          66,  5,  "physical", "road", 1600),
-vSlot("v12_st", "lets the outer lure go to protect the core",       "let the outer lure go to protect the core",       65,  5,  "physical", "room", 1900),
-vSlot("v12_rv", "cedes outer ground to avoid a reckless clash",     "cede outer ground to avoid a reckless clash",     68,  8,  "physical", "line", 1800),
-vSlot("v12_bd", "lets go of stubborn pride before it breaks them",  "let go of stubborn pride before it breaks them",  96,  6,  "physical", "bond", 1900),
-vSlot("v12_bn", "sheds coupled load onto the passive return rail",  "shed coupled load onto the passive return rail",  64,  15, "bench",    "line", 1200)
+vSlot("v12_tr",  "steps aside to let a heavier surge pass",           "step aside to let a heavier surge pass",           66,  5,  "physical", "road", 1600, "step_aside"),
+vSlot("v12_tr2", "eases back from the brink before damage lands",     "ease back from the brink before damage lands",     70,  7,  "physical", "road", 1700, "ease_brink"),
+vSlot("v12_st",  "lets the outer lure go to protect the core",        "let the outer lure go to protect the core",        65,  5,  "physical", "room", 1900, "leave_lure"),
+vSlot("v12_st2", "lowers raised defenses inside the quiet room",      "lower raised defenses inside the quiet room",      97,  7,  "physical", "room", 1850, "lower_defenses"),
+vSlot("v12_rv",  "cedes outer ground to avoid a reckless clash",      "cede outer ground to avoid a reckless clash",      68,  8,  "physical", "line", 1800, "cede_ground"),
+vSlot("v12_bd",  "lets go of stubborn pride before it breaks them",   "let go of stubborn pride before it breaks them",   96,  6,  "physical", "bond", 1900, "let_go"),
+vSlot("v12_bd2", "softens old suspicion to give trust a chance",      "soften old suspicion to give trust a chance",      96,  6,  "physical", "bond", 1900, "soften_suspicion"),
+vSlot("v12_bn",  "sheds coupled load onto the passive return rail",   "shed coupled load onto the passive return rail",   64,  15, "bench",    "line", 1200, "shed_load")
 ],
 13: [ // vent
-vSlot("v13_tr", "shakes off dead weight along the climb",           "shake off dead weight along the climb",           66,  5,  "physical", "road", 1600),
-vSlot("v13_st", "bleeds off trapped pressure through a side hatch", "bleed off trapped pressure through a side hatch", 65,  5,  "physical", "room", 1900),
-vSlot("v13_rv", "defuses a boiling confrontation before it snaps",  "defuse a boiling confrontation before it snaps",  68,  8,  "physical", "line", 1800),
-vSlot("v13_bd", "clears the air after long-held tension",           "clear the air after long-held tension",           96,  6,  "physical", "bond", 1800),
-vSlot("v13_bn", "drains excess thermal buildup into ground sink",   "drain excess thermal buildup into ground sink",   64,  15, "bench",    "line", 1200)
+vSlot("v13_tr",  "shakes off dead weight along the climb",            "shake off dead weight along the climb",            66,  5,  "physical", "road", 1600, "shake_weight"),
+vSlot("v13_tr2", "leaves the noise of the chase far behind",          "leave the heat of the chase far behind",           82,  7,  "physical", "road", 1800, "leave_chase"),
+vSlot("v13_st",  "bleeds off trapped pressure through a side hatch",  "bleed off trapped pressure through a side hatch",  65,  5,  "physical", "room", 1900, "bleed_hatch"),
+vSlot("v13_st2", "clears a safe breathing space inside the shelter",  "clear a safe breathing space inside the shelter",  65,  7,  "physical", "room", 1800, "clear_space"),
+vSlot("v13_rv",  "defuses a boiling confrontation before it snaps",   "defuse a boiling confrontation before it snaps",   68,  8,  "physical", "line", 1800, "defuse_clash"),
+vSlot("v13_bd",  "clears the air after long-held tension",            "clear the air after long-held tension",            96,  6,  "physical", "bond", 1800, "clear_air"),
+vSlot("v13_bd2", "laughs off lingering fear once danger passes",      "laugh off lingering fear once danger passes",      96,  6,  "physical", "bond", 1850, "laugh_fear"),
+vSlot("v13_bn",  "drains excess thermal buildup into ground sink",    "drain excess thermal buildup into ground sink",    64,  15, "bench",    "line", 1200, "drain_thermal")
 ],
 14: [ // settle
-vSlot("v14_tr", "eases into an unhurried rhythm along the way",     "ease into an unhurried rhythm along the way",     66,  5,  "physical", "road", 1500),
-vSlot("v14_st", "holds still in the shadows until footsteps fade",  "hold still in the shadows until footsteps fade",  1,   5,  "physical", "room", 2000),
-vSlot("v14_rv", "regains balance after a heavy exchange",           "regain balance after a heavy exchange",           36,  8,  "physical", "line", 1800),
-vSlot("v14_bd", "finds quiet footing together once dust clears",    "find quiet footing together once dust clears",    96,  6,  "physical", "bond", 1800),
-vSlot("v14_bn", "damps transient oscillation back toward baseline", "damp transient oscillation back toward baseline", 64,  15, "bench",    "line", 1200)
+vSlot("v14_tr",  "eases into an unhurried rhythm along the way",      "ease into an unhurried rhythm along the way",      66,  5,  "physical", "road", 1500, "ease_rhythm"),
+vSlot("v14_tr2", "heads toward quiet open country to start fresh",    "head toward quiet open country to start fresh",    98,  7,  "physical", "road", 1900, "start_fresh"),
+vSlot("v14_st",  "holds still in the shadows until footsteps fade",   "hold still in the shadows until footsteps fade",   1,   5,  "physical", "room", 2000, "hold_still"),
+vSlot("v14_st2", "rests easy once the inner doors are secure",        "rest easy once the inner doors are secure",        65,  7,  "physical", "room", 1750, "rest_easy"),
+vSlot("v14_rv",  "regains balance after a heavy exchange",            "regain balance after a heavy exchange",            36,  8,  "physical", "line", 1800, "regain_balance"),
+vSlot("v14_bd",  "finds quiet footing together once dust clears",     "find quiet footing together once dust clears",     96,  6,  "physical", "bond", 1800, "find_footing"),
+vSlot("v14_bd2", "settles into peaceful company far from trouble",    "settle into peaceful company far from trouble",    98,  6,  "physical", "bond", 1900, "settle_peace"),
+vSlot("v14_bn",  "damps transient oscillation back toward baseline",  "damp transient oscillation back toward baseline",  64,  15, "bench",    "line", 1200, "damp_baseline")
 ],
 15: [ // align
-vSlot("v15_tr", "falls into step along a converging route",         "fall into step along a converging route",         34,  7,  "physical", "road", 1700),
-vSlot("v15_st", "times each move to match the inner beat",          "time each move to match the inner beat",          33,  5,  "physical", "room", 1900),
-vSlot("v15_rv", "squares off eye-to-eye across the line",           "square off eye-to-eye across the line",           44,  8,  "physical", "line", 1900),
-vSlot("v15_bd", "turns back to mend a long-parted bond",            "turn back toward each other after long drift",    34,  2,  "physical", "bond", 2000),
-vSlot("v15_bn", "synchronizes phase posture across coupled rails",  "synchronize phase posture across coupled rails",  32,  15, "bench",    "line", 1200)
+vSlot("v15_tr",  "falls into step along a converging route",          "fall into step along a converging route",          34,  7,  "physical", "road", 1700, "fall_step"),
+vSlot("v15_tr2", "joins forces with unlikely allies along the road",  "team up in stride along the open road",            50,  7,  "physical", "road", 2000, "join_forces"),
+vSlot("v15_st",  "times each move to match the inner beat",           "time each move to match the inner beat",           33,  5,  "physical", "room", 1900, "time_move"),
+vSlot("v15_st2", "coordinates a quiet plan behind closed doors",      "coordinate a quiet plan behind closed doors",      35,  7,  "physical", "room", 1850, "coord_plan"),
+vSlot("v15_rv",  "squares off eye-to-eye across the line",            "square off eye-to-eye across the line",            44,  8,  "physical", "line", 1900, "square_off"),
+vSlot("v15_bd",  "turns back to mend a long-parted bond",             "turn back toward each other after long drift",     34,  2,  "physical", "bond", 2000, "mend_bond"),
+vSlot("v15_bd2", "builds fast trust across an unlikely friendship",   "forge an unmistakable bond of mutual trust",       34,  6,  "physical", "bond", 2000, "forge_trust"),
+vSlot("v15_bn",  "synchronizes phase posture across coupled rails",   "synchronize phase posture across coupled rails",   32,  15, "bench",    "line", 1200, "sync_phase")
 ],
 16: [ // decouple
-vSlot("v16_tr", "breaks away from the pack onto a solo track",      "part ways at the fork onto separate tracks",      194, 7,  "physical", "road", 1800),
-vSlot("v16_st", "cuts loose a compromised trail to vanish clean",   "cut loose a compromised trail to vanish clean",   193, 5,  "physical", "room", 2000),
-vSlot("v16_rv", "severs a bad bargain to stand on clean terms",     "sever a bad bargain to stand on clean terms",     200, 8,  "physical", "line", 1900),
-vSlot("v16_bd", "walks away from a tangled tie for good",           "walk away from a tangled tie for good",           192, 6,  "physical", "bond", 1900),
-vSlot("v16_bn", "subtracts parasitic coupling from the active rail","subtract parasitic coupling from the active rail", 192, 15, "bench",    "line", 1200)
+vSlot("v16_tr",  "breaks away from the pack onto a solo track",       "part ways at the fork onto separate tracks",       194, 7,  "physical", "road", 1800, "break_away"),
+vSlot("v16_tr2", "breaks free of strict confinement into open air",   "break free of confinement onto the open road",     18,  7,  "physical", "road", 2000, "break_free"),
+vSlot("v16_st",  "cuts loose a compromised trail to vanish clean",    "cut loose a compromised trail to vanish clean",    193, 5,  "physical", "room", 2000, "cut_loose"),
+vSlot("v16_st2", "slips free of the enclosure before lockdown hits",  "slip free of the enclosure before lockdown hits",  17,  7,  "physical", "room", 1950, "slip_free"),
+vSlot("v16_rv",  "severs a bad bargain to stand on clean terms",      "sever a bad bargain to stand on clean terms",      200, 8,  "physical", "line", 1900, "sever_bargain"),
+vSlot("v16_bd",  "walks away from a tangled tie for good",            "walk away from a tangled tie for good",            192, 6,  "physical", "bond", 1900, "walk_away"),
+vSlot("v16_bd2", "cuts ties with former handlers to protect a friend","cut ties with old handlers to stand together",     50,  6,  "physical", "bond", 1950, "cut_ties"),
+vSlot("v16_bn",  "subtracts parasitic coupling from the active rail", "subtract parasitic coupling from the active rail", 192, 15, "bench",    "line", 1200, "subtract_rail")
 ],
 17: [ // shield
-vSlot("v17_tr", "shelters a fragile charge across rough miles",     "shelter a fragile charge across rough miles",     6,   5,  "physical", "road", 1900),
-vSlot("v17_st", "screens a vulnerable spot from surrounding danger","screen a vulnerable spot from surrounding danger", 9,   7,  "physical", "room", 1800),
-vSlot("v17_rv", "steps in to defend someone cornered under threat", "close ranks to protect their own under threat",   12,  14, "physical", "line", 2100),
-vSlot("v17_bd", "guards a fragile bond against outside strain",     "guard a fragile bond against outside strain",     36,  6,  "physical", "bond", 1800),
-vSlot("v17_bn", "isolates the vulnerable payload behind a buffer",  "isolate the vulnerable payload behind a buffer",  8,   15, "bench",    "line", 1200)
+vSlot("v17_tr",  "shelters a fragile charge across rough miles",      "shelter a fragile charge across rough miles",      6,   5,  "physical", "road", 1900, "shelter_charge"),
+vSlot("v17_tr2", "keeps a hunted newcomer hidden from patrols",       "keep a hunted companion hidden from patrols",      23,  7,  "physical", "road", 2000, "hide_newcomer"),
+vSlot("v17_st",  "screens a vulnerable spot from surrounding danger", "screen a vulnerable spot from surrounding danger", 9,   7,  "physical", "room", 1800, "screen_spot"),
+vSlot("v17_st2", "takes a stray fugitive in under protective cover",  "take a vulnerable outsider under their wing",      25,  7,  "physical", "room", 1950, "take_in"),
+vSlot("v17_rv",  "steps in to defend someone cornered under threat",  "close ranks to protect their own under threat",    12,  14, "physical", "line", 2100, "close_ranks"),
+vSlot("v17_bd",  "guards a fragile bond against outside strain",      "guard a fragile bond against outside strain",      36,  6,  "physical", "bond", 1800, "guard_bond"),
+vSlot("v17_bd2", "refuses to let armed pursuers harm a newfound friend","protect each other fiercely from closing hunters", 52,  6,  "physical", "bond", 2050, "protect_friend"),
+vSlot("v17_bn",  "isolates the vulnerable payload behind a buffer",   "isolate the vulnerable payload behind a buffer",   8,   15, "bench",    "line", 1200, "isolate_buffer")
 ],
 18: [ // retain
-vSlot("v18_tr", "carries an unbroken promise across long distance", "carry an unbroken promise across long distance",   34,  7,  "physical", "road", 1900),
-vSlot("v18_st", "holds the last safe footing before time runs out", "hold the last safe footing before time runs out",  9,   7,  "physical", "room", 1900),
-vSlot("v18_rv", "holds fast to hard-won ground under pressure",     "hold fast to hard-won ground under pressure",     12,  8,  "physical", "line", 1700),
-vSlot("v18_bd", "steps up to care for someone dear",                "hold fast to the people who matter most",         32,  6,  "physical", "bond", 2000),
-vSlot("v18_bn", "preserves state custody below the saturation cap", "preserve state custody below the saturation cap",  8,   15, "bench",    "line", 1200)
+vSlot("v18_tr",  "carries an unbroken promise across long distance",  "carry an unbroken promise across long distance",   34,  7,  "physical", "road", 1900, "carry_promise"),
+vSlot("v18_tr2", "holds onto hard-won freedom down the open highway", "hold onto hard-won freedom down the open highway", 98,  7,  "physical", "road", 1900, "hold_freedom"),
+vSlot("v18_st",  "holds the last safe footing before time runs out",  "hold the last safe footing before time runs out",  9,   7,  "physical", "room", 1900, "hold_footing"),
+vSlot("v18_st2", "keeps a quiet spark alive despite surrounding doubt","keep a quiet spark alive despite surrounding doubt",41, 7,  "physical", "room", 1900, "keep_spark"),
+vSlot("v18_rv",  "holds fast to hard-won ground under pressure",      "hold fast to hard-won ground under pressure",      12,  8,  "physical", "line", 1700, "hold_fast"),
+vSlot("v18_bd",  "steps up to care for someone dear",                 "hold fast to the people who matter most",          32,  6,  "physical", "bond", 2000, "care_dear"),
+vSlot("v18_bd2", "stays true to a newfound friend when stakes peak",  "stay loyal to one another when stakes peak",       48,  6,  "physical", "bond", 2000, "stay_loyal"),
+vSlot("v18_bn",  "preserves state custody below the saturation cap",  "preserve state custody below the saturation cap",  8,   15, "bench",    "line", 1200, "preserve_custody")
 ]
 };
 var ACT2_HINGES = [
-{ id: "h2_road",  sig: "h2_road",  lead: "As the miles and years take their toll,",          topoMask: 2,   castMask: 7,  registerTag: "physical", motifFamily: "road", wordCount: 8, clueBps: 1700 },
-{ id: "h2_turn",  sig: "h2_turn",  lead: "Midway through the push, when footing grows thin,",topoMask: 6,   castMask: 7,  registerTag: "physical", motifFamily: "road", wordCount: 8, clueBps: 1600 },
-{ id: "h2_room",  sig: "h2_room",  lead: "As the walls close in and options narrow,",        topoMask: 9,   castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 8, clueBps: 1600 },
-{ id: "h2_clock", sig: "h2_clock", lead: "As the quiet window shrinks and tension rises,",   topoMask: 13,  castMask: 15, registerTag: "physical", motifFamily: "room", wordCount: 8, clueBps: 1650 },
-{ id: "h2_rival", sig: "h2_rival", lead: "As rival pressure escalates toward a flashpoint,", topoMask: 28,  castMask: 8,  registerTag: "physical", motifFamily: "line", wordCount: 7, clueBps: 1600 },
-{ id: "h2_line",  sig: "h2_line",  lead: "Caught at a sudden crossroads under sharp resistance,", topoMask: 12, castMask: 15, registerTag: "physical", motifFamily: "line", wordCount: 8, clueBps: 1650 },
-{ id: "h2_bond",  sig: "h2_bond",  lead: "When mounting strain tests every loyalty,",        topoMask: 36,  castMask: 6,  registerTag: "physical", motifFamily: "bond", wordCount: 6, clueBps: 1600 },
-{ id: "h2_chase", sig: "h2_chase", lead: "With pursuit closing in and time running short,",  topoMask: 16,  castMask: 15, registerTag: "physical", motifFamily: "road", wordCount: 8, clueBps: 1700, requiresPursuit: 1 },
-{ id: "h2_bench", sig: "h2_bench", lead: "As intermediate load climbs toward saturation,",   topoMask: 8,   castMask: 15, registerTag: "bench",    motifFamily: "line", wordCount: 6, clueBps: 1200 }
+{ id: "h2_road",   sig: "h2_road",   lead: "As the miles and years take their toll,",                topoMask: 2,   castMask: 7,  registerTag: "physical", motifFamily: "road", wordCount: 8, clueBps: 1700 },
+{ id: "h2_turn",   sig: "h2_turn",   lead: "Midway through the push, when footing grows thin,",      topoMask: 6,   castMask: 7,  registerTag: "physical", motifFamily: "road", wordCount: 8, clueBps: 1600 },
+{ id: "h2_wind",   sig: "h2_wind",   lead: "Out along the middle stretch, as hazards multiply,",     topoMask: 6,   castMask: 7,  registerTag: "physical", motifFamily: "road", wordCount: 8, clueBps: 1650 },
+{ id: "h2_room",   sig: "h2_room",   lead: "As the walls close in and options narrow,",              topoMask: 9,   castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 8, clueBps: 1600 },
+{ id: "h2_clock",  sig: "h2_clock",  lead: "As the quiet window shrinks and tension rises,",         topoMask: 13,  castMask: 15, registerTag: "physical", motifFamily: "room", wordCount: 8, clueBps: 1650 },
+{ id: "h2_improv", sig: "h2_improv", lead: "When standard plans unravel under sudden scrutiny,",     topoMask: 5,   castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 7, clueBps: 1700 },
+{ id: "h2_decoy",  sig: "h2_decoy",  lead: "Rather than walking straight into a closing trap,",      topoMask: 17,  castMask: 7,  registerTag: "physical", motifFamily: "line", wordCount: 8, clueBps: 1800, requiresPursuit: 1 },
+{ id: "h2_guile",  sig: "h2_guile",  lead: "When brute force closes every obvious exit,",            topoMask: 9,   castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 7, clueBps: 1750 },
+{ id: "h2_spark",  sig: "h2_spark",  lead: "Once an unexpected spark changes the stakes,",           topoMask: 33,  castMask: 7,  registerTag: "physical", motifFamily: "bond", wordCount: 7, clueBps: 1700 },
+{ id: "h2_ally",   sig: "h2_ally",   lead: "Finding unexpected kinship under rising pressure,",      topoMask: 48,  castMask: 6,  registerTag: "physical", motifFamily: "bond", wordCount: 6, clueBps: 1800 },
+{ id: "h2_rival",  sig: "h2_rival",  lead: "As rival pressure escalates toward a flashpoint,",       topoMask: 28,  castMask: 8,  registerTag: "physical", motifFamily: "line", wordCount: 7, clueBps: 1600 },
+{ id: "h2_line",   sig: "h2_line",   lead: "Caught at a sudden crossroads under sharp resistance,",  topoMask: 12,  castMask: 15, registerTag: "physical", motifFamily: "line", wordCount: 8, clueBps: 1650 },
+{ id: "h2_siege",  sig: "h2_siege",  lead: "When outside forces tighten the cordon,",                topoMask: 24,  castMask: 15, registerTag: "physical", motifFamily: "line", wordCount: 6, clueBps: 1750, requiresPursuit: 1 },
+{ id: "h2_bond",   sig: "h2_bond",   lead: "When mounting strain tests every loyalty,",              topoMask: 36,  castMask: 6,  registerTag: "physical", motifFamily: "bond", wordCount: 6, clueBps: 1600 },
+{ id: "h2_stand",  sig: "h2_stand",  lead: "Refusing to abandon newfound trust under threat,",       topoMask: 52,  castMask: 6,  registerTag: "physical", motifFamily: "bond", wordCount: 7, clueBps: 1800 },
+{ id: "h2_chase",  sig: "h2_chase",  lead: "With pursuit closing in and time running short,",        topoMask: 16,  castMask: 15, registerTag: "physical", motifFamily: "road", wordCount: 8, clueBps: 1700, requiresPursuit: 1 },
+{ id: "h2_hunt",   sig: "h2_hunt",   lead: "As determined chasers converge across the route,",       topoMask: 18,  castMask: 7,  registerTag: "physical", motifFamily: "road", wordCount: 7, clueBps: 1750, requiresPursuit: 1 },
+{ id: "h2_bench",  sig: "h2_bench",  lead: "As intermediate load climbs toward saturation,",         topoMask: 8,   castMask: 15, registerTag: "bench",    motifFamily: "line", wordCount: 6, clueBps: 1200 }
 ];
 var TERMINAL_TAILS = {
 T0: [
-{ id: "t0_road",  sig: "t0_road",  clause: "At journey's end, quiet acceptance sets the burden down and restores an easy peace along the road.",        topoMask: 66,  castMask: 7,  registerTag: "physical", motifFamily: "road", wordCount: 17, clueBps: 1600 },
-{ id: "t0_room",  sig: "t0_room",  clause: "Once the storm passes, the room settles back into an unhurried, unburdened calm.",                          topoMask: 65,  castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 14, clueBps: 1500 },
-{ id: "t0_bond",  sig: "t0_bond",  clause: "In the end, letting go of old armor dissolves the strain and leaves a quiet, steady grace.",                topoMask: 96,  castMask: 6,  registerTag: "physical", motifFamily: "bond", wordCount: 17, clueBps: 1600 },
-{ id: "t0_bench", sig: "t0_bench", clause: "At terminal closure, passive return subtraction drains residual load cleanly to zero datum.",               topoMask: 64,  castMask: 15, registerTag: "bench",    motifFamily: "line", wordCount: 13, clueBps: 1200 }
+{ id: "t0_road",   sig: "t0_road",   verbRoot: "set_burden",   clause: "At journey's end, quiet acceptance sets the burden down and restores an easy peace along the road.",         topoMask: 66,  castMask: 7,  registerTag: "physical", motifFamily: "road", wordCount: 17, clueBps: 1600 },
+{ id: "t0_open",   sig: "t0_open",   verbRoot: "begin_chapter",clause: "Clear of the chase at last, open skies welcome a peaceful new chapter far from reach.",                      topoMask: 82,  castMask: 7,  registerTag: "physical", motifFamily: "road", wordCount: 16, clueBps: 1750 },
+{ id: "t0_home",   sig: "t0_home",   verbRoot: "breathe_easy", clause: "Safely across the final mile, weary travelers breathe easy on quiet homeward ground.",                       topoMask: 98,  castMask: 6,  registerTag: "physical", motifFamily: "road", wordCount: 14, clueBps: 1750 },
+{ id: "t0_room",   sig: "t0_room",   verbRoot: "settle_calm",  clause: "Once the storm passes, the room settles back into an unhurried, unburdened calm.",                           topoMask: 65,  castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 14, clueBps: 1500 },
+{ id: "t0_still",  sig: "t0_still",  verbRoot: "return_hush",  clause: "With the threat finally spent, quiet order returns to the sheltered interior.",                              topoMask: 73,  castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 13, clueBps: 1600 },
+{ id: "t0_bond",   sig: "t0_bond",   verbRoot: "dissolve_arm", clause: "In the end, shedding old armor dissolves the strain and leaves a quiet, steady grace.",                      topoMask: 96,  castMask: 6,  registerTag: "physical", motifFamily: "bond", wordCount: 16, clueBps: 1600 },
+{ id: "t0_bench",  sig: "t0_bench",  verbRoot: "drain_datum",  clause: "At terminal closure, passive return subtraction drains residual load cleanly to zero datum.",                topoMask: 64,  castMask: 15, registerTag: "bench",    motifFamily: "line", wordCount: 13, clueBps: 1200 }
 ],
 T1: [
-{ id: "t1_road",  sig: "t1_road",  clause: "At the final turn, enduring devotion mends parted paths into lasting peace along the road home.",           topoMask: 34,  castMask: 3,  registerTag: "physical", motifFamily: "road", wordCount: 16, clueBps: 1800 },
-{ id: "t1_room",  sig: "t1_room",  clause: "By the final beat, bold coordination unlocks the room and seals a hard-won triumph.",                       topoMask: 33,  castMask: 5,  registerTag: "physical", motifFamily: "room", wordCount: 15, clueBps: 1700 },
-{ id: "t1_bond",  sig: "t1_bond",  clause: "When the dust settles, mutual trust bridges the divide and locks in a lasting bond.",                       topoMask: 32,  castMask: 6,  registerTag: "physical", motifFamily: "bond", wordCount: 15, clueBps: 1700 },
-{ id: "t1_line",  sig: "t1_line",  clause: "At the decisive moment, an angled counter-move breaks the deadlock into shared alignment.",                 topoMask: 36,  castMask: 8,  registerTag: "physical", motifFamily: "line", wordCount: 13, clueBps: 1600 },
-{ id: "t1_bench", sig: "t1_bench", clause: "At the final junction, orthogonal coupling locks a resonant phase alignment across the return rail.",       topoMask: 32,  castMask: 15, registerTag: "bench",    motifFamily: "line", wordCount: 15, clueBps: 1200 }
+{ id: "t1_road",   sig: "t1_road",   verbRoot: "mend_paths",   clause: "At the final turn, enduring devotion mends parted paths into lasting peace along the road home.",            topoMask: 34,  castMask: 3,  registerTag: "physical", motifFamily: "road", wordCount: 16, clueBps: 1800 },
+{ id: "t1_free",   sig: "t1_free",   verbRoot: "head_horizon", clause: "Free of pursuit at last, newfound companions head off together toward a bright open horizon.",               topoMask: 50,  castMask: 6,  registerTag: "physical", motifFamily: "road", wordCount: 15, clueBps: 1900 },
+{ id: "t1_room",   sig: "t1_room",   verbRoot: "seal_triumph", clause: "By the final beat, bold coordination unlocks the room and seals a hard-won triumph.",                        topoMask: 33,  castMask: 5,  registerTag: "physical", motifFamily: "room", wordCount: 15, clueBps: 1700 },
+{ id: "t1_bond",   sig: "t1_bond",   verbRoot: "bridge_divide",clause: "When the dust settles, mutual trust bridges the divide and locks in a lasting bond.",                        topoMask: 32,  castMask: 6,  registerTag: "physical", motifFamily: "bond", wordCount: 15, clueBps: 1700 },
+{ id: "t1_haven",  sig: "t1_haven",  verbRoot: "start_anew",   clause: "Having outwitted every threat together, loyal friends start anew in peaceful, hard-earned freedom.",         topoMask: 49,  castMask: 6,  registerTag: "physical", motifFamily: "bond", wordCount: 14, clueBps: 1900 },
+{ id: "t1_spark",  sig: "t1_spark",  verbRoot: "earn_place",   clause: "By the closing beat, an unlikely outsider earns a true home beside steadfast friends.",                      topoMask: 36,  castMask: 7,  registerTag: "physical", motifFamily: "bond", wordCount: 15, clueBps: 1850 },
+{ id: "t1_line",   sig: "t1_line",   verbRoot: "break_deadlk", clause: "At the decisive moment, an angled counter-move breaks the deadlock into shared alignment.",                  topoMask: 36,  castMask: 8,  registerTag: "physical", motifFamily: "line", wordCount: 13, clueBps: 1600 },
+{ id: "t1_bench",  sig: "t1_bench",  verbRoot: "lock_return",  clause: "At the final junction, orthogonal coupling locks a resonant phase alignment across the return rail.",        topoMask: 32,  castMask: 15, registerTag: "bench",    motifFamily: "line", wordCount: 15, clueBps: 1200 }
 ],
 T2: [
-{ id: "t2_line",  sig: "t2_line",  clause: "Refusing to yield an inch, both sides dig in across the fault line in a charged, unresolved standoff.",     topoMask: 12,  castMask: 8,  registerTag: "physical", motifFamily: "line", wordCount: 18, clueBps: 1800 },
-{ id: "t2_room",  sig: "t2_room",  clause: "Cornered inside the last intact foothold, the defenders hold their ground across a tense, unfinished vigil.",topoMask: 13,  castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 16, clueBps: 1700 },
-{ id: "t2_road",  sig: "t2_road",  clause: "Rather than turning back, the lone lead pushes deeper into uncertain ground under a gathering storm.",      topoMask: 22,  castMask: 1,  registerTag: "physical", motifFamily: "road", wordCount: 16, clueBps: 1700 },
-{ id: "t2_bond",  sig: "t2_bond",  clause: "With unspoken truths still hanging in the air, the truce holds across a fragile, watchful pause.",         topoMask: 40,  castMask: 6,  registerTag: "physical", motifFamily: "bond", wordCount: 16, clueBps: 1700 },
-{ id: "t2_bench", sig: "t2_bench", clause: "Under sustained preload, opposing vectors hold a buffered bulkhead vigil below the shear trip ceiling.",    topoMask: 8,   castMask: 15, registerTag: "bench",    motifFamily: "line", wordCount: 15, clueBps: 1200 }
+{ id: "t2_line",   sig: "t2_line",   verbRoot: "stand_locked", clause: "Refusing to yield an inch, both sides stand locked across the fault line in a charged, unresolved standoff.",topoMask: 12,  castMask: 8,  registerTag: "physical", motifFamily: "line", wordCount: 18, clueBps: 1800 },
+{ id: "t2_room",   sig: "t2_room",   verbRoot: "hold_ground",  clause: "Cornered inside the last intact foothold, the defenders hold their ground across a tense, unfinished vigil.",topoMask: 13,  castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 16, clueBps: 1700 },
+{ id: "t2_watch",  sig: "t2_watch",  verbRoot: "keep_vigil",   clause: "Behind guarded doors, unresolved stakes leave every player poised on high alert.",                           topoMask: 9,   castMask: 15, registerTag: "physical", motifFamily: "room", wordCount: 13, clueBps: 1650 },
+{ id: "t2_road",   sig: "t2_road",   verbRoot: "push_deeper",  clause: "Rather than turning back, the lone lead pushes deeper into uncertain ground under a gathering storm.",       topoMask: 22,  castMask: 1,  registerTag: "physical", motifFamily: "road", wordCount: 16, clueBps: 1700 },
+{ id: "t2_run",    sig: "t2_run",    verbRoot: "stay_ahead",   clause: "Still one step ahead of pursuit, the fugitives keep moving beneath an unsettled sky.",                       topoMask: 18,  castMask: 6,  registerTag: "physical", motifFamily: "road", wordCount: 15, clueBps: 1750, requiresPursuit: 1 },
+{ id: "t2_bond",   sig: "t2_bond",   verbRoot: "truce_holds",  clause: "With unspoken truths still hanging in the air, the truce holds across a fragile, watchful pause.",          topoMask: 40,  castMask: 6,  registerTag: "physical", motifFamily: "bond", wordCount: 16, clueBps: 1700 },
+{ id: "t2_bench",  sig: "t2_bench",  verbRoot: "hold_vigil",   clause: "Under sustained preload, opposing vectors hold a buffered bulkhead vigil below the shear trip ceiling.",     topoMask: 8,   castMask: 15, registerTag: "bench",    motifFamily: "line", wordCount: 15, clueBps: 1200 }
 ],
 T3: [
-{ id: "t3_road",  sig: "t3_road",  clause: "At the breaking point, a clean break leaves the old road behind for an uncharted horizon.",                topoMask: 130, castMask: 7,  registerTag: "physical", motifFamily: "road", wordCount: 16, clueBps: 1800 },
-{ id: "t3_room",  sig: "t3_room",  clause: "Pushing past the point of return, the survivors abandon the compromised shelter for open air.",            topoMask: 133, castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 15, clueBps: 1800 },
-{ id: "t3_line",  sig: "t3_line",  clause: "When the old order gives way, a decisive cutover carves out an independent path forward.",                  topoMask: 140, castMask: 9,  registerTag: "physical", motifFamily: "line", wordCount: 15, clueBps: 1700 },
-{ id: "t3_bond",  sig: "t3_bond",  clause: "Parting from the last shared tie, each side steps onto a separate life as memory lingers.",                 topoMask: 128, castMask: 10, registerTag: "physical", motifFamily: "bond", wordCount: 16, clueBps: 1800 },
-{ id: "t3_bench", sig: "t3_bench", clause: "Past saturation, an atomic cutover abandons the clamped carrier for a fresh parallel substrate.",          topoMask: 128, castMask: 15, registerTag: "bench",    motifFamily: "line", wordCount: 14, clueBps: 1200 }
+{ id: "t3_road",   sig: "t3_road",   verbRoot: "leave_road",   clause: "At the breaking point, a clean break leaves the old road behind for an uncharted horizon.",                 topoMask: 130, castMask: 7,  registerTag: "physical", motifFamily: "road", wordCount: 16, clueBps: 1800 },
+{ id: "t3_vanish", sig: "t3_vanish", verbRoot: "sever_past",   clause: "Burning the last bridge behind them, the travellers vanish beyond reach for good.",                          topoMask: 146, castMask: 6,  registerTag: "physical", motifFamily: "road", wordCount: 14, clueBps: 1800 },
+{ id: "t3_room",   sig: "t3_room",   verbRoot: "abandon_shlt", clause: "Pushing past the point of return, the survivors abandon the compromised shelter for open air.",             topoMask: 133, castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 15, clueBps: 1800 },
+{ id: "t3_cost",   sig: "t3_cost",   verbRoot: "pay_price",    clause: "Inside the final margin, an irreversible sacrifice ends the struggle at a permanent cost.",                  topoMask: 137, castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 15, clueBps: 1800 },
+{ id: "t3_line",   sig: "t3_line",   verbRoot: "carve_path",   clause: "When the old order gives way, a decisive cutover carves out an independent path forward.",                   topoMask: 140, castMask: 9,  registerTag: "physical", motifFamily: "line", wordCount: 15, clueBps: 1700 },
+{ id: "t3_bond",   sig: "t3_bond",   verbRoot: "step_apart",   clause: "Parting from the last shared tie, each side steps onto a separate life as memory lingers.",                  topoMask: 128, castMask: 10, registerTag: "physical", motifFamily: "bond", wordCount: 16, clueBps: 1800 },
+{ id: "t3_bench",  sig: "t3_bench",  verbRoot: "atomic_cut",   clause: "Past saturation, an atomic cutover abandons the clamped carrier for a fresh parallel substrate.",           topoMask: 128, castMask: 15, registerTag: "bench",    motifFamily: "line", wordCount: 14, clueBps: 1200 }
 ]
 };
 return {
@@ -11472,19 +11634,35 @@ var codes = Array.isArray(s.motionCodes) && s.motionCodes.length > 0 ? s.motionC
 var v1 = filterIndoorAndPursuitPool(banks.VERB_BANKS[codes[0]] || banks.VERB_BANKS[3], isIndoor, pursuitHits);
 var v2 = filterIndoorAndPursuitPool(banks.VERB_BANKS[codes.length > 1 ? codes[1] : codes[0]] || banks.VERB_BANKS[15], isIndoor, pursuitHits);
 var v3 = codes.length > 2 ? filterIndoorAndPursuitPool(banks.VERB_BANKS[codes[2]] || banks.VERB_BANKS[18], isIndoor, pursuitHits) : null;
-var openerPool = banks.OPENERS[vessel];
+var openerPool = filterIndoorAndPursuitPool(banks.OPENERS[vessel], isIndoor, pursuitHits);
 var hingePool = filterIndoorAndPursuitPool(banks.ACT2_HINGES, isIndoor, pursuitHits);
 var tailPool = filterIndoorAndPursuitPool(banks.TERMINAL_TAILS[terminal], isIndoor, pursuitHits);
 var topoMask = Math.trunc(s.topoMask || 2);
 var castFlag = Math.trunc(s.castFlag || 0);
+var midCastShift = (!Boolean(s.isQuestion) && Math.trunc(s.tier || 2) >= 2 && castFlag === 0)
+? Math.max(0, Math.min(2, Math.trunc(s.midCastShift || 0)))
+: 0;
+if (midCastShift >= 1) {
+var soloOpeners = [];
+for (var soi = 0; soi < openerPool.length; soi++) {
+if (openerPool[soi].plural === 0 && (openerPool[soi].castMask & 1) !== 0) soloOpeners.push(openerPool[soi]);
+}
+if (soloOpeners.length > 0) openerPool = soloOpeners;
+var soloV1 = [];
+for (var sv1 = 0; sv1 < v1.length; sv1++) {
+if ((v1[sv1].castMask & 1) !== 0) soloV1.push(v1[sv1]);
+}
+if (soloV1.length > 0) v1 = soloV1;
+}
+var effectiveCastFlag = midCastShift >= 1 ? midCastShift : castFlag;
 var vxCode12 = Math.trunc(s.vxCode12 || 0);
 if (!vxOps || typeof vxOps.stabilizeRiddlePlan !== "function") {
 var op0 = openerPool[Math.min(openerPool.length - 1, castFlag)];
 var p1 = op0.plural ? v1[0].plText : v1[0].text;
-var p2 = op0.plural ? v2[0].plText : v2[0].text;
+var p2 = (op0.plural || midCastShift >= 1) ? v2[0].plText : v2[0].text;
+var fbCarry = op0.plural ? "the counterparts " : (midCastShift >= 1 ? "joined by newfound allies, they " : "the lone figure ");
 return {
-prose: op0.lead + " " + p1 + ". " + hingePool[0].lead + " " +
-(op0.plural ? "the counterparts " : "the lone figure ") + p2 + ". " + tailPool[0].clause,
+prose: op0.lead + " " + p1 + ". " + hingePool[0].lead + " " + fbCarry + p2 + ". " + tailPool[0].clause,
 vxCode12: vxCode12,
 vxHex: "",
 seedU32: (s.seedU32 === undefined ? (Math.trunc(s.tag16 || 0) >>> 0) : (s.seedU32 >>> 0)),
@@ -11498,13 +11676,14 @@ var beatList = v3
 ? [openerPool, v1, hingePool, v2, v3, tailPool]
 : [openerPool, v1, hingePool, v2, tailPool];
 var plan = vxOps.stabilizeRiddlePlan(
-{ context: { topoMask: topoMask, castFlag: castFlag }, beats: beatList },
+{ context: { topoMask: topoMask, castFlag: effectiveCastFlag }, beats: beatList },
 vxCode12 > 0 ? vxCode12 : vxOps.encodeVx12({}),
 baseSeed
 );
 var picks = plan.picks;
 var op = openerPool[picks[0] % openerPool.length];
 var isPl = op.plural === 1;
+var isPlAct2 = isPl || midCastShift >= 1;
 var act1Verb = v1[picks[1] % v1.length];
 var hinge2 = hingePool[picks[2] % hingePool.length];
 var act2VerbA = v2[picks[3] % v2.length];
@@ -11512,15 +11691,18 @@ var carryRot = (((plan.seedU32 >>> 3) + plan.vxCode12) >>> 0) & 3;
 var plCarries = castFlag === 3
 ? ["the rivals ", "both camps ", "neither side flinches as they ", "the contenders "]
 : (castFlag === 2
-? ["they ", "the crew ", "shoulder to shoulder, they ", "the companions "]
+? ["they ", "the teammates ", "shoulder to shoulder, they ", "the companions "]
 : ["they ", "the two ", "side by side, they ", "both partners "]);
+var midShiftCarries = [
+"joined by newfound allies, they ",
+"teaming up with trusted company, they ",
+"side by side with new companions, they ",
+"newly joined allies "
+];
 var sgCarries = isIndoor
 ? ["that lone lead ", "one steady hand ", "without backing down, the lead ", "holding poise, one quiet figure "]
 : ["the lone figure ", "that lone lead ", "without slowing down, the traveler ", "holding course, one steady hand "];
-if (isPl && castFlag === 2) {
-plCarries = ["they ", "the teammates ", "shoulder to shoulder, they ", "the companions "];
-}
-var pron = isPl ? plCarries[carryRot] : sgCarries[carryRot];
+var pron = isPl ? plCarries[carryRot] : (midCastShift >= 1 ? midShiftCarries[carryRot] : sgCarries[carryRot]);
 if (Boolean(s.isQuestion)) {
 var qParts = op.lead.split(", ");
 var qScene = qParts.length > 1 ? qParts[0] : "At the decisive moment";
@@ -11573,23 +11755,21 @@ engagementBps: plan.audit ? plan.audit.scoreBps : 3000
 var sent1 = op.lead + " " + (isPl ? act1Verb.plText : act1Verb.text) + ".";
 var sent2;
 var tail;
-var joinWords = [" and ", " while working to ", ", then moves to ", " before stepping in to "];
 if (v3) {
 var act2VerbB = v3[picks[4] % v3.length];
 tail = tailPool[picks[5] % tailPool.length];
 var jPick = carryRot === 0
-? (" and " + (isPl ? act2VerbB.plText : act2VerbB.text))
+? (" and " + (isPlAct2 ? act2VerbB.plText : act2VerbB.text))
 : (carryRot === 1
 ? (" while moving to " + act2VerbB.plText)
 : (carryRot === 2
 ? (" before acting to " + act2VerbB.plText)
-: (" and " + (isPl ? act2VerbB.plText : act2VerbB.text))));
+: (" and " + (isPlAct2 ? act2VerbB.plText : act2VerbB.text))));
 var joiner = (act2VerbA.sig === act2VerbB.sig) ? "" : jPick;
-sent2 = hinge2.lead + " " + pron + (isPl ? act2VerbA.plText : act2VerbA.text) + joiner + ".";
+sent2 = hinge2.lead + " " + pron + (isPlAct2 ? act2VerbA.plText : act2VerbA.text) + joiner + ".";
 } else {
 tail = tailPool[picks[4] % tailPool.length];
-sent2 = hinge2.lead + " " + pron + (isPl ? act2VerbA.plText : act2VerbA.text) + ".";
-void joinWords;
+sent2 = hinge2.lead + " " + pron + (isPlAct2 ? act2VerbA.plText : act2VerbA.text) + ".";
 }
 return {
 prose: sent1 + " " + sent2 + " " + tail.clause,
@@ -12415,6 +12595,37 @@ if (!seenVxTakes[tkV]) { seenVxTakes[tkV] = 1; uniqVx++; }
 if (!seenSciTakes[tkS]) { seenSciTakes[tkS] = 1; uniqSci++; }
 }
 if (uniqVx < 2 || uniqSci < 2) return false;
+var vxBannedRx = /\b(?:wanted|feared|wedge|wedged|manifold|relief|click|clicked|hiss|hissed|wait|interacting vectors|lockup ceiling|sets out to|while working to)\b/i;
+var vKeys = Object.keys(VX_PROSE_BANKS.VERB_BANKS);
+for (var vki = 0; vki < vKeys.length; vki++) {
+var vArr = VX_PROSE_BANKS.VERB_BANKS[vKeys[vki]];
+for (var vai = 0; vai < vArr.length; vai++) {
+if (!vArr[vai].verbRoot || vxBannedRx.test(vArr[vai].text) || vxBannedRx.test(vArr[vai].plText)) return false;
+if (/\bDragnet\b/.test(vArr[vai].text)) return false;
+}
+}
+var tKeys = Object.keys(VX_PROSE_BANKS.TERMINAL_TAILS);
+for (var tki = 0; tki < tKeys.length; tki++) {
+var tArr = VX_PROSE_BANKS.TERMINAL_TAILS[tKeys[tki]];
+for (var tai = 0; tai < tArr.length; tai++) {
+if (!tArr[tai].verbRoot || vxBannedRx.test(tArr[tai].clause)) return false;
+}
+}
+for (var hi = 0; hi < VX_PROSE_BANKS.ACT2_HINGES.length; hi++) {
+if (vxBannedRx.test(VX_PROSE_BANKS.ACT2_HINGES[hi].lead)) return false;
+}
+var runawayAllyPlot = synthesizeFromRosetta(
+"After a lightning bolt sparks unexpected life inside Lab 5, prototype robot Number 5 rolls away across open countryside while Nova Robotics patrols give chase. " +
+"Taken in by Stephanie and Newton, he teams up with his newfound friends to fake out the military convoy using a decoy switch and escape the blockade. " +
+"Cleared of pursuit at last, the trio drive off together to start over peacefully in the Montana countryside."
+);
+if (runawayAllyPlot.terminal !== "T1" && runawayAllyPlot.terminal !== "T0") return false;
+if (/\b(?:Stephanie|Newton|Montana|Nova|Number)\b/i.test(runawayAllyPlot.vxProse)) return false;
+var raSents = runawayAllyPlot.vxProse.split(/\.\s+/);
+if (raSents.length < 3) return false;
+if (!/\b(?:newfound allies|trusted company|new companions|newly joined allies)\b/i.test(raSents[1])) return false;
+if (/\bdigs in\b[\s\S]*\bdig in\b/i.test(runawayAllyPlot.vxProse)) return false;
+if (hasCrossSentenceFourgramEcho(runawayAllyPlot.vxProse)) return false;
 return syn.tier === 2 && syn.prose.length > 40;
 }
 };

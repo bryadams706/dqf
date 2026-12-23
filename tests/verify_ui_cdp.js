@@ -368,6 +368,9 @@ async function verifySinglePage(cdp, htmlPath) {
         "if (fantasyChk) { fantasyChk.checked = true; fantasyChk.dispatchEvent(new Event('change', { bubbles: true })); }" +
         "const fantasyProse = txOut.textContent || '';" +
         "const fanBtnLbl = btnProse.textContent || '';" +
+        "const genChk = document.querySelector('#lexPacksList input[data-packid=\"general_narrative\"]');" +
+        "if (genChk) { genChk.checked = true; genChk.dispatchEvent(new Event('change', { bubbles: true })); }" +
+        "const twoPackLbl = btnProse.textContent || '';" +
         "btnAll.click();" +
         "const allBadge = (document.getElementById('btnLoadLexicon').textContent || '');" +
         "const btnRollVx = document.getElementById('btnTxProseRoll');" +
@@ -384,9 +387,9 @@ async function verifySinglePage(cdp, htmlPath) {
         "return {" +
           "present: true," +
           "ok: vxRewindOk && csProse !== bareProse && chemProse !== csProse && fantasyProse !== bareProse && fantasyProse !== csProse && " +
-              "csBtnLbl.indexOf('Prose: Computer') >= 0 && fanBtnLbl.indexOf('Prose: Fantasy') >= 0 && " +
+              "csBtnLbl.indexOf('Prose: Computer') >= 0 && fanBtnLbl.indexOf('Prose: Fantasy') >= 0 && twoPackLbl.indexOf('Prose: VX1 Riddle') >= 0 && " +
               "coreBadge.indexOf('(0/6)') >= 0 && allBadge.indexOf('(6/6)') >= 0," +
-          "reason: 'vxRewind=' + vxRewindOk + ',csLbl=' + csBtnLbl + ',fanLbl=' + fanBtnLbl + ',core=' + coreBadge + ',all=' + allBadge" +
+          "reason: 'vxRewind=' + vxRewindOk + ',csLbl=' + csBtnLbl + ',fanLbl=' + fanBtnLbl + ',twoPack=' + twoPackLbl + ',core=' + coreBadge + ',all=' + allBadge" +
         "};" +
       "})()"
     );

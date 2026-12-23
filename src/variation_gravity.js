@@ -336,6 +336,7 @@
           var pullScale = 1 + cfg.gravityPull; // 1..4 integer pull amplifier
           var wantLong = preferredClausePulse(cfg, seed, beatIdx);
           var usedSigs = Array.isArray(ctx.usedSigs) ? ctx.usedSigs : [];
+          var usedRoots = Array.isArray(ctx.usedRoots) ? ctx.usedRoots : [];
           var act1Motif = String(ctx.act1Motif || "");
           var prevClueBps = Math.trunc(ctx.prevClueBps || 0);
 
@@ -365,9 +366,11 @@
             if (castHit) gravScore += Math.trunc((wL01[1] * pullScale) / 3);
             if (cadHit) gravScore += wL01[2];
 
-            // FX1 Delay / Anti-Clone penalty & damped Act-3 callback bonus
+            // FX1 Delay / Anti-Clone penalty (exact sig OR shared verbRoot) & damped Act-3 callback bonus
             var sig = String(c.sig || c.id || item.idx);
-            if (usedSigs.indexOf(sig) >= 0) {
+            var vRoot = c.verbRoot ? String(c.verbRoot) : "";
+            var hasRootEcho = Boolean(vRoot && usedRoots.indexOf(vRoot) >= 0);
+            if (usedSigs.indexOf(sig) >= 0 || hasRootEcho) {
               gravScore = Math.max(100, gravScore - 5858);
             } else if (cfg.delayEcho >= 1 && beatIdx >= 2 && act1Motif && c.motifFamily === act1Motif) {
               gravScore += 1716 * cfg.delayEcho; // (3,-2)% damped callback resonance
@@ -379,7 +382,7 @@
               gravScore = Math.max(120, gravScore - 3431);
             }
 
-            scored.push({ idx: item.idx, cand: c, weight: Math.max(64, gravScore), sig: sig, clueBps: clueBps });
+            scored.push({ idx: item.idx, cand: c, weight: Math.max(64, gravScore), sig: sig, verbRoot: vRoot, clueBps: clueBps });
           }
 
           scored.sort(function (x, y) {
@@ -403,19 +406,24 @@
         }
 
         // L01 [5858, 2426, 1005, 711] 3-Act prose engagement & spoiler-ceiling audit
-        function scoreProseWindowBps(beatSigs, wordCounts, clueBpsArr) {
+        function scoreProseWindowBps(beatSigs, wordCounts, clueBpsArr, optVerbRoots) {
           var sigs = Array.isArray(beatSigs) ? beatSigs : [];
           var lens = Array.isArray(wordCounts) ? wordCounts : [];
           var clues = Array.isArray(clueBpsArr) ? clueBpsArr : [];
+          var roots = Array.isArray(optVerbRoots) ? optVerbRoots : [];
           var n = sigs.length;
           if (n === 0) return { scoreBps: 0, cloneHits: 0, spoilerSpike: 0, inBand: false };
 
           var cloneHits = 0;
           var seen = Object.create(null);
+          var seenRoots = Object.create(null);
           for (var i = 0; i < n; i++) {
             var k = String(sigs[i] || "");
             if (k && seen[k]) cloneHits++;
             if (k) seen[k] = 1;
+            var rk = roots[i] ? String(roots[i]) : "";
+            if (rk && seenRoots[rk]) cloneHits++;
+            if (rk) seenRoots[rk] = 1;
           }
           var noveltyBps = cloneHits === 0 ? 3600 : Math.max(800, 3600 - cloneHits * 1600);
 
@@ -462,6 +470,7 @@
           for (var attempt = 0; attempt < 8; attempt++) {
             var picks = [];
             var sigs = [];
+            var roots = [];
             var lens = [];
             var clues = [];
             var act1Motif = "";
@@ -475,6 +484,7 @@
                   castFlag: baseCtx.castFlag || 0,
                   genreTag: baseCtx.genreTag || "",
                   usedSigs: sigs,
+                  usedRoots: roots,
                   act1Motif: act1Motif,
                   prevClueBps: prevClue
                 },
@@ -485,6 +495,7 @@
               if (slotPick) {
                 picks.push(slotPick.idx);
                 sigs.push(slotPick.sig);
+                roots.push(slotPick.verbRoot || "");
                 lens.push(Math.trunc((slotPick.cand && slotPick.cand.wordCount) || (b === 1 ? 10 : 7)));
                 clues.push(slotPick.clueBps);
                 if (b === 0 && slotPick.cand && slotPick.cand.motifFamily) {
@@ -496,7 +507,7 @@
               }
             }
 
-            var audit = scoreProseWindowBps(sigs, lens, clues);
+            var audit = scoreProseWindowBps(sigs, lens, clues, roots);
             var candidateOut = {
               picks: picks,
               seedU32: curState.seedU32,
@@ -587,6 +598,18 @@
             if (!planB || !planB.audit || !planB.audit.inBand) return false;
             if (planB.picks.join(",") !== planA.picks.join(",")) diverged = true;
           }
+          // 6. Cross-sentence verbRoot anti-echo guard (blocks "digs in" -> "dig in" stem echoes across distinct slot IDs)
+          var rootGuardPick = selectWeightedSlot(
+            [
+              { id: "t2_dig", sig: "t2_dig", verbRoot: "dig_in", registerTag: "physical", topoMask: 12, wordCount: 16, clueBps: 1800 },
+              { id: "t2_hold", sig: "t2_hold", verbRoot: "stand_locked", registerTag: "physical", topoMask: 12, wordCount: 16, clueBps: 1800 }
+            ],
+            { topoMask: 12, castFlag: 3, usedSigs: ["v02_rv"], usedRoots: ["dig_in"] },
+            encodeVx12({ freedomLevel: 0, gravityPull: 2, rubGuard: 2 }),
+            st0.seedU32,
+            2
+          );
+          if (!rootGuardPick || rootGuardPick.cand.id !== "t2_hold") return false;
           return diverged;
         }
 
