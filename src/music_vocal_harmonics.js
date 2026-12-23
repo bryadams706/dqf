@@ -418,29 +418,40 @@
           var isClimaxLike = (secKind === "climax" || secKind === "chorus2" || secKind === "chorus3");
           var isAnyChorus = (isClimaxLike || secKind === "chorus1" || (isLoud && secKind === "outro"));
           var isPreOrBridge = (secKind === "prechorus" || secKind === "bridge" || secKind === "breakdown");
+          var lvActiveInBar = Boolean(ctx.lvActiveInBar);
+          var lvBreathingTail = Boolean(ctx.lvBreathingTail);
+
+          // BV1 Role Separation from LV1 Lead Vocal: when LV1 sings an active Verse melody, LX1 steps out of the way!
+          if (lvActiveInBar && (secKind === "verse1" || secKind === "verse2")) {
+            return { active: false, lxCode12: cfg.code, gainPct: 0, pulseMask: 0, effectiveTimbre: cfg.vowelTimbre, gangShout: false, callResponseEcho: false };
+          }
 
           var active = false;
           if (cfg.vocalRole === 1) {
-            active = Boolean(isClimaxLike || (secKind === "outro" && isLoud && (barIdx & 1) === 0));
+            active = Boolean(isClimaxLike || (lvBreathingTail && isAnyChorus) || (secKind === "outro" && isLoud && (barIdx & 1) === 0));
           } else if (cfg.vocalRole === 2) {
-            active = Boolean(isAnyChorus || (secKind === "prechorus" && isEnd));
+            active = Boolean(isAnyChorus || (secKind === "prechorus" && (isEnd || lvActiveInBar)));
           } else {
             active = Boolean(isAnyChorus || isPreOrBridge || ((barIdx + (mix & 1)) & 1) === 0);
           }
 
           if (!active) {
-            return { active: false, lxCode12: cfg.code, gainPct: 0, pulseMask: 0, effectiveTimbre: cfg.vowelTimbre, gangShout: false };
+            return { active: false, lxCode12: cfg.code, gainPct: 0, pulseMask: 0, effectiveTimbre: cfg.vowelTimbre, gangShout: false, callResponseEcho: false };
           }
 
           var gangShout = Boolean(
             cfg.vowelTimbre === 1 ||
-            (cfg.vocalRole >= 2 && isClimaxLike && (isEntry || (barIdx & 1) === 0) && cfg.syllabicPulse !== 3)
+            (cfg.vocalRole >= 2 && isClimaxLike && (isEntry || (barIdx & 1) === 0 || lvBreathingTail) && cfg.syllabicPulse !== 3)
           );
           var effectiveTimbre = gangShout && cfg.vowelTimbre === 0 && cfg.vocalRole >= 2 ? 1 : cfg.vowelTimbre;
 
           var pulseMask = 0;
           var maxP = Math.min(16, pulses);
-          if (cfg.syllabicPulse === 0) {
+          var callResponseEcho = Boolean(lvBreathingTail && isAnyChorus && maxP >= 4);
+          if (callResponseEcho && cfg.syllabicPulse !== 0) {
+            // BV1 Call-and-Response Echo Tag: answer in the final 2 pulses of Chorus Bar 2/4 where LV1 breathes!
+            pulseMask = (1 << (maxP - 2)) | (1 << (maxP - 1));
+          } else if (cfg.syllabicPulse === 0) {
             pulseMask = 1;
           } else if (cfg.syllabicPulse === 1) {
             // Natural phrase breathing: downbeat + mid-bar answer + occasional syncopated pickup
@@ -464,17 +475,19 @@
           }
 
           var secBoost = secKind === "climax" ? 112 : (secKind === "chorus1" ? 90 : (isLoud ? 100 : 78));
-          var gainPct = clampInt(Math.trunc((cfg.blendPct * secBoost) / 100), 10, 78);
+          var lvDuck = (lvActiveInBar && !callResponseEcho) ? 84 : (callResponseEcho ? 108 : 100);
+          var gainPct = clampInt(Math.trunc((cfg.blendPct * secBoost * lvDuck) / 10000), 10, 78);
 
           return {
             active: true,
             lxCode12: cfg.code,
-            effectiveTimbre: effectiveTimbre,
-            ensembleWidth: cfg.ensembleWidth,
+            effectiveTimbre: callResponseEcho && cfg.syllabicPulse === 0 ? 1 : effectiveTimbre,
+            ensembleWidth: callResponseEcho ? Math.max(2, cfg.ensembleWidth) : cfg.ensembleWidth,
             breathAndScoop: cfg.breathAndScoop,
-            syllabicPulse: cfg.syllabicPulse,
+            syllabicPulse: callResponseEcho && cfg.syllabicPulse === 0 ? 2 : cfg.syllabicPulse,
             gangShout: gangShout,
-            pulseMask: pulseMask,
+            callResponseEcho: callResponseEcho,
+            pulseMask: callResponseEcho && cfg.syllabicPulse === 0 ? ((1 << (maxP - 2)) | (1 << (maxP - 1))) : pulseMask,
             pulses: maxP,
             gainPct: gainPct,
             onsetScatterIdx: (mix >>> 8) & 7

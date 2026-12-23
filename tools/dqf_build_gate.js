@@ -834,6 +834,7 @@ function runGate2StaticHygiene(jsFiles) {
       path.join(REPO_ROOT, "src", "music_acoustic_unplugged.js"),
       path.join(REPO_ROOT, "src", "music_chamber_palette.js"),
       path.join(REPO_ROOT, "src", "music_harmony_solo.js"),
+      path.join(REPO_ROOT, "src", "music_lead_vocal.js"),
       path.join(REPO_ROOT, "src", "music_writers_room.js"),
       path.join(REPO_ROOT, "src", "music_style_harvester.js"),
       path.join(RESEARCH_ROOT, "apps", "music_lab", "controller.js"),
@@ -862,7 +863,7 @@ const CORE_ORDER_NO_ZINT = [
   "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js",
   "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js", "domain_skin.js",
   "csv_cartridge.js", "problem_solver.js", "agent_link.js",
-  "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lattice.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
+  "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_lattice.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
 const CORE_ORDER_FULL = [
@@ -872,7 +873,7 @@ const CORE_ORDER_FULL = [
   "lz62_bundle.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js",
   "domain_skin.js", "wire_ecc.js", "csv_cartridge.js",
   "problem_solver.js", "agent_link.js", "music_arrangement.js",
-  "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lattice.js", "music_writers_room.js", "music_style_harvester.js",
+  "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_lattice.js", "music_writers_room.js", "music_style_harvester.js",
   "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
 ];
 

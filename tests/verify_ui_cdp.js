@@ -779,15 +779,22 @@ async function verifySinglePage(cdp, htmlPath) {
         "const hxOrig = hxInp ? hxInp.value : '';" +
         "if (hxInp && hxOrig.length === 11) { const hFlip = (parseInt(hxOrig.slice(3, 5), 16) ^ 2).toString(16).toUpperCase().padStart(2, '0'); hxInp.value = 'HX1' + hFlip + hxOrig.slice(5); document.getElementById('btnLoadHxPatch').click(); }" +
         "const hxHealedOk = Boolean(hxInp && hxOrig.indexOf('HX1') === 0 && hxInp.value === hxOrig && document.getElementById('selHarmonyPreset') && app.state.activePlan && app.state.activePlan.occupancyGrid && app.state.activePlan.occupancyGrid.barCount >= 4 && app.state.activePlan.occupancyGrid.twinTaggedCount >= 1);" +
-        "const f1Spec = window.DQF.bricks['dqf.midi_ji'].ops.fromSongPlan(app.state.activePlan, 147, { kxCode12: 52219, lxCode12: 35395, hxCode12: 66770 });" +
+        "const lvSel = document.getElementById('selLeadVocalPreset');" +
+        "if (lvSel) { lvSel.value = 'alt_rock_rosetta_singer'; lvSel.dispatchEvent(new Event('change')); }" +
+        "const lvInp = document.getElementById('inpLvPatchHex');" +
+        "const lvOrig = lvInp ? lvInp.value : '';" +
+        "if (lvInp && lvOrig.length === 11) { const lFlip = (parseInt(lvOrig.slice(3, 5), 16) ^ 2).toString(16).toUpperCase().padStart(2, '0'); lvInp.value = 'LV1' + lFlip + lvOrig.slice(5); document.getElementById('btnLoadLvPatch').click(); }" +
+        "const lvHealedOk = Boolean(lvSel && lvInp && lvOrig === 'LV12442C5AA' && lvInp.value === 'LV12442C5AA' && app.state.activePlan && app.state.activePlan.leadVocalPlan && app.state.activePlan.leadVocalPlan.active === 1 && app.state.activePlan.leadVocalPlan.syllableCount >= 2);" +
+        "const f1Spec = window.DQF.bricks['dqf.midi_ji'].ops.fromSongPlan(app.state.activePlan, 147, { kxCode12: 52219, lxCode12: 35395, hxCode12: 66770, lvCode12: 70722 });" +
         "const f1Dec = window.DQF.bricks['dqf.midi_ji'].decode(window.DQF.bricks['dqf.midi_ji'].encode(f1Spec));" +
         "const hasTrack6Harm = Boolean(f1Dec && Array.isArray(f1Dec.trackNames) && f1Dec.trackNames.some((n) => String(n).indexOf('Harmony & Solo') >= 0));" +
-        "const f1MidiOk = Boolean(hxHealedOk && hasTrack6Harm && f1Dec && f1Dec.format === 1 && f1Dec.trackCount >= 6);" +
+        "const hasTrack7LeadVox = Boolean(f1Dec && Array.isArray(f1Dec.trackNames) && f1Dec.trackNames.some((n) => String(n).indexOf('Lead Vocal') >= 0));" +
+        "const f1MidiOk = Boolean(hxHealedOk && lvHealedOk && hasTrack6Harm && hasTrack7LeadVox && f1Dec && f1Dec.format === 1 && f1Dec.trackCount >= 7);" +
         "const soloHarmBtn = document.querySelector('#songStemConsole button[data-stemsolo=\"harm\"]');" +
         "if (soloHarmBtn) soloHarmBtn.click();" +
         "const solo8Ok = Boolean(f1MidiOk && soloHarmBtn && app.state.soloStem === 'harm' && (document.getElementById('btnClearStemSolo').textContent || '').indexOf('SOLO:') === 0);" +
         "document.getElementById('btnResetMusicDatum').click();" +
-        "const reset8Ok = Boolean(snare4Ok && solo8Ok && app.state.soloStem === '' && app.state.activePlan && app.state.activePlan.occupancyGrid && app.state.activePlan.occupancyGrid.soloBarCount >= 1 && (document.getElementById('btnClearStemSolo').textContent || '').indexOf('8/8 Stems') === 0 && (!ixRhySel || ixRhySel.value === '2') && app.state.trainerPart === 'band' && document.querySelectorAll('#songMvtTrack button[data-seekpulse]').length >= 4 && document.getElementById('selWritersContrast') && document.getElementById('selWritersContour'));" +
+        "const reset8Ok = Boolean(snare4Ok && solo8Ok && app.state.soloStem === '' && (!lvSel || lvSel.value === 'pure_instrumental_off') && (!lvInp || lvInp.value === 'LV12440A5AB') && app.state.activePlan && app.state.activePlan.occupancyGrid && app.state.activePlan.occupancyGrid.soloBarCount >= 1 && (document.getElementById('btnClearStemSolo').textContent || '').indexOf('8/8 Stems') === 0 && (!ixRhySel || ixRhySel.value === '2') && app.state.trainerPart === 'band' && document.querySelectorAll('#songMvtTrack button[data-seekpulse]').length >= 4 && document.getElementById('selWritersContrast') && document.getElementById('selWritersContour'));" +
         "const wxBadge0 = (document.getElementById('wx1PatchBadge') && document.getElementById('wx1PatchBadge').textContent) || '';" +
         "const wxZ12A = document.getElementById('songZ12Pre').textContent || '';" +
         "const takeBBtn = document.getElementById('btnWritersTakeB');" +
