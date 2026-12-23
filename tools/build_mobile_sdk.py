@@ -78,10 +78,14 @@ def extract_ui_studio_contract() -> Tuple[List[str], List[Tuple[str, List[str]]]
         "KEYS_INIT_VIEWS": "DQF.ui.initViews(opts)",
         "KEYS_INIT_PIN": "DQF.ui.initPinOverlay(opts)",
         "KEYS_INIT_SHORTCUTS": "DQF.ui.initShortcuts(opts)",
+        "KEYS_INIT_DEBUG": "DQF.ui.initDebugInspector(opts)",
         "KEYS_MOUNT_ECC": "DQF.ui.mountEccStrip(opts)",
         "KEYS_ORBIT_VP": "DQF.ui.createOrbitViewport(opts)",
         "KEYS_PRELOAD_GAUGE": "DQF.ui.mountPreloadGauge(opts)",
         "KEYS_FEEDBACK_STRIP": "DQF.ui.mountFeedbackStrip(opts)",
+        "KEYS_CARTRIDGE_SLOT": "DQF.ui.mountCartridgeSlot(opts)",
+        "KEYS_PAGE_MODULES": "DQF.ui.mountPageModules(opts)",
+        "KEYS_WORKSPACE_UNDO": "DQF.ui.initWorkspaceUndo(opts)",
     }
     whitelists: List[Tuple[str, List[str]]] = []
     for km in UI_KEYS_RE.finditer(ui_text):

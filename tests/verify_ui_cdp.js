@@ -411,8 +411,31 @@ async function verifySinglePage(cdp, htmlPath) {
         "const slvEce = app.state && app.state.lastSlv;" +
         "const stepsCount = document.querySelectorAll('#slvStepsBox .sub').length;" +
         "const termsCount = document.querySelectorAll('#slvTerminalsBox .sub').length;" +
+        "const slvInp = document.getElementById('slvInput');" +
+        "const btnAn = document.getElementById('btnSlvAnalyze');" +
+        "const fRow = document.getElementById('slvFollowupRow');" +
+        "const fInp = document.getElementById('slvFollowupInput');" +
+        "const fBtn = document.getElementById('btnSlvApplyFollowup');" +
+        "const rBtn = document.getElementById('btnSlvApplyRatios');" +
+        "const vBtn = document.getElementById('btnSlvVotePos');" +
+        "let followupOk = true;" +
+        "if (slvInp && btnAn && fRow && fInp && fBtn && rBtn) {" +
+          "slvInp.value = 'Checkout latency spikes hard during noon traffic bursts.';" +
+          "btnAn.click();" +
+          "const shownOnPartial = !fRow.classList.contains('hidden');" +
+          "const obsBefore = (app.state.lastSlv && app.state.lastSlv.observabilityProbe) ? app.state.lastSlv.observabilityProbe.observedCount : 4;" +
+          "fInp.value = 'Shared write mutex blocks parallel workers with no async relief queue.';" +
+          "fBtn.click();" +
+          "const obsAfter = (app.state.lastSlv && app.state.lastSlv.observabilityProbe) ? app.state.lastSlv.observabilityProbe.observedCount : 0;" +
+          "rBtn.click();" +
+          "const ratioFull = Boolean(app.state.lastSlv && app.state.lastSlv.pinObservedMask === 15 && app.state.lastSlv.afterBps < app.state.lastSlv.beforeBps);" +
+          "if (vBtn) vBtn.click();" +
+          "const fbkTxt = (document.getElementById('slvFbkSealBadge') && document.getElementById('slvFbkSealBadge').textContent) || '';" +
+          "followupOk = shownOnPartial && obsAfter > obsBefore && ratioFull && fbkTxt.indexOf('FBK1') >= 0;" +
+        "}" +
         "return {" +
-          "present: true, ok: stepsCount === 3 && termsCount === 4 && slvEce && slvEce.skin === 'ece'," +
+          "present: true, ok: stepsCount === 3 && termsCount === 4 && slvEce && slvEce.skin === 'ece' && followupOk," +
+          "reason: 'steps=' + stepsCount + ',terms=' + termsCount + ',followup=' + followupOk," +
           "gate: slv0.recommendedGate, beforeBps: slv0.beforeBps, afterBps: slv0.afterBps" +
         "};" +
       "})()"
@@ -829,7 +852,25 @@ async function verifySinglePage(cdp, htmlPath) {
     );
     if (deckCheck && deckCheck.present) {
       if (!deckCheck.ok) throw new Error("Unified Cartridge Deck hot-swap check failed (" + (deckCheck.reason || "DOM mismatch") + ")");
-      notes.push("Deck=HotSwap(Ros<->UI,0Leak)");
+      const deckBridgeCheck = await evalJson(
+        cdp,
+        sid,
+        "(() => {" +
+          "const hearBtn = document.getElementById('btnTxHearInMusic');" +
+          "const pillRos = document.querySelector('button[data-deck-app=\"app.rosetta_solver\"]');" +
+          "if (!hearBtn || !pillRos) return { ok: false, reason: 'missing btnTxHearInMusic' };" +
+          "hearBtn.click();" +
+          "const bridgedAppId = (window.DQF && window.DQF.activeApp && window.DQF.activeApp.id) || '';" +
+          "const bridgedTab = (window.DQF && window.DQF.activeApp && window.DQF.activeApp.state && window.DQF.activeApp.state.tab) || '';" +
+          "const motifCnt = (window.DQF && window.DQF.activeApp && window.DQF.activeApp.state && Array.isArray(window.DQF.activeApp.state.activeMotifTokens)) ? window.DQF.activeApp.state.activeMotifTokens.length : 0;" +
+          "pillRos.click();" +
+          "return { ok: bridgedAppId === 'app.music_lab' && bridgedTab === 'rosetta' && motifCnt > 0, reason: bridgedAppId + '/' + bridgedTab + '/' + motifCnt };" +
+        "})()"
+      );
+      if (!deckBridgeCheck || !deckBridgeCheck.ok) {
+        throw new Error("Unified Deck Rosetta->Music motif bridge failed (" + (deckBridgeCheck ? deckBridgeCheck.reason : "null") + ")");
+      }
+      notes.push("Deck=HotSwap(Ros<->UI+MotifBridge,0Leak)");
     }
 
     // DQF Chess v1.9 playable ergonomics check (Apex [7] 1600k, Ranked [D] fair-play lock, Hint [K], 2-Player SAN e4 & Obsidian/Paper theme)

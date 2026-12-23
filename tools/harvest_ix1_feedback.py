@@ -33,7 +33,7 @@ INBOX_JSONL = REPO_ROOT / ".cache" / "ix1_feedback_inbox.jsonl"
 DEFAULT_INGEST_FOLDER_ID = "1yfzKtzowFqctaY0o3R9XQz_2tY763Gra"
 
 PACKET_RE = re.compile(
-    r"\[DQF-IX1-FEEDBACK v1 TAG16=0x([0-9A-Fa-f]{4})\]\r?\n([\s\S]*?)\r?\n\[/DQF-IX1-FEEDBACK\]"
+    r"\[DQF-(IX1|ROSETTA)-FEEDBACK v1 TAG16=0x([0-9A-Fa-f]{4})\]\r?\n([\s\S]*?)\r?\n\[/DQF-\1-FEEDBACK\]"
 )
 
 
@@ -79,13 +79,14 @@ def save_seen_hashes(items: List[str]) -> None:
 def parse_verified_packets(raw_text: str) -> List[Dict[str, Any]]:
     results: List[Dict[str, Any]] = []
     for match in PACKET_RE.finditer(raw_text or ""):
-        exp_tag = int(match.group(1), 16) & 65535
-        body = match.group(2).replace("\r\n", "\n")
+        pkt_kind = match.group(1)
+        exp_tag = int(match.group(2), 16) & 65535
+        body = match.group(3).replace("\r\n", "\n")
         got_tag = compute_packet_tag16(body)
         if got_tag != exp_tag:
             continue
         sha = hashlib.sha256(body.encode("utf-8")).hexdigest()
-        ix_base = ""
+        ix_base = pkt_kind
         ix_learned = ""
         rows: List[Dict[str, Any]] = []
         note = ""
@@ -98,11 +99,35 @@ def parse_verified_packets(raw_text: str) -> List[Dict[str, Any]]:
                     ix_base = m_base.group(1)
                 if m_lrn:
                     ix_learned = m_lrn.group(1)
+            elif ln.startswith("FBK_SEAL="):
+                m_fbk = re.search(r"FBK_SEAL=(FBK1[0-9A-F]{8})", ln)
+                if m_fbk:
+                    ix_learned = m_fbk.group(1)
             elif ln.startswith("NOTE="):
                 note = ln[5:].strip()
             elif re.match(r"^\d+\|", ln):
                 cols = ln.split("|")
-                if len(cols) >= 14:
+                if pkt_kind == "ROSETTA" and len(cols) >= 7:
+                    rows.append(
+                        {
+                            "seq": int(cols[0]) if cols[0].isdigit() else 0,
+                            "ts": cols[1],
+                            "vote": 1 if cols[2] == "+1" else -1,
+                            "axis": cols[3],
+                            "part": "rosetta",
+                            "sec": cols[4],
+                            "bar": 1,
+                            "bps": int(cols[5]) if cols[5].isdigit() else 0,
+                            "genre": cols[6],
+                            "hz": 0,
+                            "bpm": 0,
+                            "riff": "(0,0)",
+                            "prog": "(0,0)",
+                            "ix1": ix_learned or "ROSETTA",
+                            "patches": cols[7] if len(cols) > 7 else "-",
+                        }
+                    )
+                elif len(cols) >= 14:
                     rows.append(
                         {
                             "seq": int(cols[0]) if cols[0].isdigit() else 0,
@@ -139,7 +164,7 @@ def parse_verified_packets(raw_text: str) -> List[Dict[str, Any]]:
 def harvest_from_gmail(max_msgs: int = 10, upload_ingest: bool = True, ingest_folder_id: str = DEFAULT_INGEST_FOLDER_ID) -> Dict[str, Any]:
     gmail_bin = resolve_cli("gmail")
     proc = subprocess.run(
-        [gmail_bin, "readonly", "read", "subject:DQF-IX1-FEEDBACK", "--max", str(max(1, min(25, max_msgs)))],
+        [gmail_bin, "readonly", "read", "subject:(DQF-IX1-FEEDBACK OR DQF-ROSETTA-FEEDBACK)", "--max", str(max(1, min(25, max_msgs)))],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -245,15 +270,26 @@ def main() -> int:
     args = ap.parse_args()
 
     if args.self_test:
-        sample_body = "STUDIO=DQF_Music_Lab_3.7.56\nVOTES=1 POS=0 NEG=1\nIX1_BASE=IX1FAAA0332 IX1_LEARNED=IX1FBAE0000\n1|2026-12-23T12:00:00Z|-1|tone|rhythm1|verse1|2|2100|grunge_seattle|147|118|(7,5)|(-27,-17)|IX1FAAA0332|-"
+        sample_body = "STUDIO=DQF_Music_Lab_3.7.59\nVOTES=1 POS=0 NEG=1\nIX1_BASE=IX1FAAA0332 IX1_LEARNED=IX1FBAE0000\n1|2026-12-23T12:00:00Z|-1|tone|rhythm1|verse1|2|2100|grunge_seattle|147|118|(7,5)|(-27,-17)|IX1FAAA0332|-"
         tag = compute_packet_tag16(sample_body)
-        raw = f"Hello\n[DQF-IX1-FEEDBACK v1 TAG16=0x{tag:04X}]\n{sample_body}\n[/DQF-IX1-FEEDBACK]\n"
+        ros_body = "STUDIO=DQF_Rosetta_Studio_12.56.33\nVOTES=1 POS=1 NEG=0\nFBK_SEAL=FBK11000A3C2\n1|2026-12-23T12:05:00Z|+1|solver|cs|2810|T1_0xR5|FBK11000A3C2"
+        ros_tag = compute_packet_tag16(ros_body)
+        raw = (
+            f"Hello\n[DQF-IX1-FEEDBACK v1 TAG16=0x{tag:04X}]\n{sample_body}\n[/DQF-IX1-FEEDBACK]\n"
+            f"[DQF-ROSETTA-FEEDBACK v1 TAG16=0x{ros_tag:04X}]\n{ros_body}\n[/DQF-ROSETTA-FEEDBACK]\n"
+        )
         parsed = parse_verified_packets(raw)
-        ok = len(parsed) == 1 and len(parsed[0]["rows"]) == 1 and parsed[0]["rows"][0]["part"] == "rhythm1"
-        bad = parse_verified_packets(raw.replace("grunge_seattle", "tampered"))
+        ok = (
+            len(parsed) == 2
+            and len(parsed[0]["rows"]) == 1
+            and parsed[0]["rows"][0]["part"] == "rhythm1"
+            and len(parsed[1]["rows"]) == 1
+            and parsed[1]["rows"][0]["part"] == "rosetta"
+        )
+        bad = parse_verified_packets(raw.replace("grunge_seattle", "tampered").replace("T1_0xR5", "tampered"))
         if not ok or len(bad) != 0:
             raise SystemExit("harvest_ix1_feedback --self-test FAILED")
-        print(json.dumps({"selfTest": "PASS", "tag16": f"0x{tag:04X}"}))
+        print(json.dumps({"selfTest": "PASS", "tag16": f"0x{tag:04X}", "rosettaTag16": f"0x{ros_tag:04X}"}))
         return 0
 
     res = harvest_from_gmail(max_msgs=args.max, upload_ingest=not args.no_upload, ingest_folder_id=args.ingest_folder_id)
