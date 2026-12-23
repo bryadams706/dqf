@@ -535,13 +535,17 @@ button.motif-tok.active-tok { box-shadow:0 0 0 2px var(--amber); border-color:va
   background:#34d39921; border:1px solid #34d39975; color:var(--emerald); font-size:11px; font-weight:700;
 }
 .mvt-track {
-  position:relative; display:flex; width:100%; height:22px; border-radius:8px;
-  overflow:hidden; border:1px solid var(--border); background:var(--deep);
+  position:relative; display:flex; width:100%; height:24px; border-radius:8px;
+  overflow-x:auto; overflow-y:hidden; scrollbar-width:none; border:1px solid var(--border); background:var(--deep);
 }
-.mvt-seg {
-  height:100%; display:flex; align-items:center; justify-content:center;
-  font-size:10px; font-weight:700; color:#ffffff; white-space:nowrap; overflow:hidden; border-right:1px solid #00000045;
+.mvt-track::-webkit-scrollbar { display:none; }
+.mvt-seg, button.mvt-seg {
+  height:100%; min-width:20px; min-height:22px; flex:1 0 auto; padding:0 3px;
+  display:flex; align-items:center; justify-content:center; border:0; border-radius:0;
+  font-size:10px; font-weight:700; color:#ffffff; white-space:nowrap; overflow:hidden;
+  border-right:1px solid #00000045; cursor:pointer;
 }
+button.mvt-seg:hover { filter:brightness(116%); }
 .mvt-cursor {
   position:absolute; top:0; bottom:0; width:3px; background:#ffffff;
   box-shadow:0 0 8px #fbbf24; pointer-events:none; left:0%;

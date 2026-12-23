@@ -523,7 +523,12 @@ def main(argv: List[str] | None = None) -> int:
         try:
             import sync_drive_html  # noqa: E402
             if compiled_html_outputs:
-                sync_drive_html.sync_html_files(compiled_html_outputs)
+                drive_html_targets = list(compiled_html_outputs)
+                if not args.template and not args.deck and not only_tok:
+                    research_idx = (REPO_ROOT.parent / "dqf-research" / "index.html").resolve()
+                    if research_idx.is_file() and research_idx not in drive_html_targets:
+                        drive_html_targets.append(research_idx)
+                sync_drive_html.sync_html_files(drive_html_targets)
             if sdk_written and sdk_mod is not None:
                 sdk_folder = (
                     os.environ.get("DQF_DRIVE_SDK_FOLDER_ID", "").strip()
