@@ -881,11 +881,292 @@
       }
     }, install_host_bridge);
 
+    // ---- 5. host.mic_int16 (Zero-Float 48 kHz Signed Int16 Microphone Capture Edge Stepper) ----
+    var INT16_MAX = 32767;
+    var INT16_MIN = -32768;
+    var activeMicSessions = [];
+
+    function clampInt16(v) {
+      var n = Math.trunc(v || 0);
+      if (n > INT16_MAX) return INT16_MAX;
+      if (n < INT16_MIN) return INT16_MIN;
+      return n === 0 ? 0 : n;
+    }
+
+    function packInt16MonoBytes(samplesIn, sampleRateIn) {
+      var sr = Math.max(8000, Math.trunc(sampleRateIn || DEFAULT_SR));
+      var n = samplesIn ? samplesIn.length : 0;
+      var u8 = new Uint8Array(8 + n * 2);
+      var dv = new DataView(u8.buffer);
+      dv.setUint32(0, sr >>> 0, true);
+      dv.setUint32(4, n >>> 0, true);
+      var peak = 0;
+      var wp = 8;
+      for (var i = 0; i < n; i++) {
+        var s = clampInt16(samplesIn[i]);
+        var av = s < 0 ? -s : s;
+        if (av > peak) peak = av;
+        var u = s < 0 ? (s + 65536) : s;
+        u8[wp] = u & 255;
+        u8[wp + 1] = (u >>> 8) & 255;
+        wp += 2;
+      }
+      return { pcmBytes: u8, frames: n, sampleRate: sr, peakInt16: peak };
+    }
+
+    function unpackInt16MonoBytes(bytesIn) {
+      var u8 = bytesIn instanceof Uint8Array ? bytesIn : new Uint8Array(bytesIn || 0);
+      if (u8.length < 8) return { samples: new Int16Array(0), sampleRate: DEFAULT_SR, frames: 0 };
+      var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+      var sr = dv.getUint32(0, true);
+      var n = Math.min(dv.getUint32(4, true), Math.trunc((u8.length - 8) / 2));
+      var out = new Int16Array(n);
+      var rp = 8;
+      for (var i = 0; i < n; i++) {
+        var u = (u8[rp] | (u8[rp + 1] << 8)) & 65535;
+        out[i] = u >= 32768 ? (u - 65536) : u;
+        rp += 2;
+      }
+      return { samples: out, sampleRate: sr, frames: n };
+    }
+
+    function fingerprintMicInt16(samplesIn, srIn) {
+      var sr = Math.max(8000, Math.trunc(srIn || DEFAULT_SR));
+      var n = samplesIn ? samplesIn.length : 0;
+      var r65 = (sr + n) % 65537;
+      var r257 = (sr ^ n) % 257;
+      var rawS = Math.max(1, Math.trunc(n / 131));
+      var stride = (rawS & 1) === 0 ? (rawS + 1) : rawS;
+      for (var i = 0; i < n; i += stride) {
+        var v = (clampInt16(samplesIn[i]) + 32768) >>> 0;
+        r65 = (r65 * 131 + v) % 65537;
+        r257 = (r257 * 131 + (v & 255) + (v >>> 8)) % 257;
+      }
+      if (n > 1) {
+        var fn = (clampInt16(samplesIn[n - 1]) + 32768) >>> 0;
+        r65 = (r65 * 131 + fn) % 65537;
+        r257 = (r257 * 131 + (fn & 255)) % 257;
+      }
+      return sr + ":" + n + ":" + r65 + ":" + r257;
+    }
+
+    function stopAllMicStreams() {
+      while (activeMicSessions.length > 0) {
+        var sess = activeMicSessions.pop();
+        try { sess.stop(); } catch (_) {}
+      }
+      return true;
+    }
+
+    // Hardware getUserMedia -> pure Int16Array(2048) edge quantizer (0 downstream floats in SISO bricks!)
+    function openMicStreamHardwareEdge(optsIn) {
+      var o = optsIn || {};
+      var slabFrames = (o.slabFrames === 1024 || o.slabFrames === 2048 || o.slabFrames === 4096) ? o.slabFrames : 2048;
+      var onSlab = typeof o.onSlab === "function" ? o.onSlab : null;
+      var onState = typeof o.onState === "function" ? o.onState : null;
+      if (o.dryRun) {
+        var drySlab = new Int16Array(slabFrames);
+        drySlab[0] = 0; drySlab[1] = 8192; drySlab[2] = -8192;
+        if (onSlab) onSlab({ slab16: drySlab, sampleRate: DEFAULT_SR, frameCursor: slabFrames, peak16: 8192, meanAbs16: 8 });
+        return { ok: true, dryRun: true, slabFrames: slabFrames, stop: function () { return true; } };
+      }
+      var nav = (typeof globalThis !== "undefined" && globalThis.navigator) ? globalThis.navigator : null;
+      var AC = (typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext)) || null;
+      if (!nav || !nav.mediaDevices || typeof nav.mediaDevices.getUserMedia !== "function" || !AC) {
+        if (onState) onState({ ok: false, status: "unsupported", reason: "Microphone capture unavailable in this host; use Demo Voice Take." });
+        return { ok: false, status: "unsupported", stop: function () { return false; } };
+      }
+
+      var closed = false;
+      var mediaStream = null;
+      var srcNode = null;
+      var procNode = null;
+      var muteGain = null;
+      var frameCursor = 0;
+
+      var sessionHandle = {
+        ok: true,
+        isActive: function () { return !closed; },
+        stop: function () {
+          if (closed) return false;
+          closed = true;
+          var idx = activeMicSessions.indexOf(sessionHandle);
+          if (idx >= 0) activeMicSessions.splice(idx, 1);
+          if (procNode) {
+            try { procNode.onaudioprocess = null; procNode.disconnect(); } catch (_) {}
+            procNode = null;
+          }
+          if (srcNode) {
+            try { srcNode.disconnect(); } catch (_) {}
+            srcNode = null;
+          }
+          if (muteGain) {
+            try { muteGain.disconnect(); } catch (_) {}
+            muteGain = null;
+          }
+          if (mediaStream && typeof mediaStream.getTracks === "function") {
+            var trks = mediaStream.getTracks();
+            for (var t = 0; t < trks.length; t++) {
+              try { trks[t].stop(); } catch (_) {}
+            }
+          }
+          mediaStream = null;
+          if (onState) onState({ ok: true, status: "stopped" });
+          return true;
+        }
+      };
+      activeMicSessions.push(sessionHandle);
+
+      nav.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false
+        }
+      }).then(function (stream) {
+        if (closed) {
+          var tEarly = stream.getTracks();
+          for (var e = 0; e < tEarly.length; e++) { try { tEarly[e].stop(); } catch (_) {} }
+          return;
+        }
+        mediaStream = stream;
+        if (!sharedAudioCtx) {
+          try { sharedAudioCtx = new AC(); } catch (_) {}
+        }
+        var ctx = sharedAudioCtx;
+        if (!ctx) {
+          sessionHandle.stop();
+          return;
+        }
+        if (ctx.state === "suspended") {
+          try { ctx.resume(); } catch (_) {}
+        }
+        var srActual = Math.max(8000, Math.trunc(ctx.sampleRate || DEFAULT_SR));
+        srcNode = ctx.createMediaStreamSource(stream);
+        procNode = ctx.createScriptProcessor(slabFrames, 1, 1);
+        muteGain = ctx.createGain();
+        muteGain.gain.value = 0;
+        procNode.onaudioprocess = function (ev) {
+          if (closed || !onSlab) return;
+          var ch0 = ev.inputBuffer.getChannelData(0);
+          var len = ch0.length;
+          var slab16 = new Int16Array(len);
+          var pk = 0;
+          var sumA = 0;
+          for (var k = 0; k < len; k++) {
+            var q = clampInt16(Math.trunc(ch0[k] * INT16_MAX));
+            slab16[k] = q;
+            var aq = q < 0 ? -q : q;
+            if (aq > pk) pk = aq;
+            sumA += aq;
+          }
+          frameCursor += len;
+          onSlab({
+            slab16: slab16,
+            sampleRate: srActual,
+            frameCursor: frameCursor,
+            peak16: pk,
+            meanAbs16: len > 0 ? Math.trunc(sumA / len) : 0
+          });
+        };
+        srcNode.connect(procNode);
+        procNode.connect(muteGain);
+        muteGain.connect(ctx.destination);
+        if (onState) onState({ ok: true, status: "listening", sampleRate: srActual, slabFrames: slabFrames });
+      }).catch(function (err) {
+        closed = true;
+        var idxE = activeMicSessions.indexOf(sessionHandle);
+        if (idxE >= 0) activeMicSessions.splice(idxE, 1);
+        if (onState) onState({ ok: false, status: "denied", reason: String((err && err.message) || "Mic permission declined") });
+      });
+
+      return sessionHandle;
+    }
+
+    var micBrick = DQF.defineBrick({
+      id: "host.mic_int16",
+      requires: [],
+      doc: {
+        summary: "Zero-float 48 kHz signed 16-bit mono microphone hardware capture edge stepper.",
+        in: "{ cursor, sampleRate, samples: Int16Array }",
+        out: "{ state, receipt: { pcmBytes: Uint8Array } } (stepRev restores exact Int16Array mic slab)",
+        rosettaRef: ["KERNEL", "S20"],
+        guards: [
+          "Quantize WebAudio microphone input once at the host.mic_int16 boundary via Math.trunc(sample * 32767) into Int16Array so downstream SISO bricks see 0 floats."
+        ]
+      },
+      datum: function () { return [0, 0]; },
+      create: function () {
+        return {
+          stepFwd: function (input) {
+            var cur = Math.trunc((input && input.cursor) || 0);
+            var sr = Math.trunc((input && input.sampleRate) || DEFAULT_SR);
+            var rawS = (input && input.samples) || new Int16Array(0);
+            var sArr = rawS instanceof Int16Array ? rawS : Int16Array.from(rawS);
+            var packed = packInt16MonoBytes(sArr, sr);
+            return {
+              state: {
+                cursor: cur + packed.frames,
+                sampleRate: packed.sampleRate,
+                peakInt16: packed.peakInt16,
+                pcmBytes: packed.pcmBytes
+              },
+              receipt: {
+                prevCursor: cur,
+                sampleRate: packed.sampleRate,
+                pcmBytes: packed.pcmBytes
+              }
+            };
+          },
+          stepRev: function (bundle) {
+            var rc = bundle.receipt;
+            var unpacked = unpackInt16MonoBytes(rc.pcmBytes);
+            return {
+              cursor: rc.prevCursor,
+              sampleRate: rc.sampleRate,
+              samples: unpacked.samples
+            };
+          },
+          ops: {
+            INT16_MAX: INT16_MAX,
+            SAMPLE_RATE: DEFAULT_SR,
+            clampInt16: clampInt16,
+            packInt16Bytes: packInt16MonoBytes,
+            unpackInt16Bytes: unpackInt16MonoBytes,
+            fingerprintMicInt16: fingerprintMicInt16,
+            openMicStream: openMicStreamHardwareEdge,
+            stopAllMic: stopAllMicStreams
+          },
+          verify: function () {
+            var blk = new Int16Array([0, 14142, -32768, 32767]);
+            var fp1 = fingerprintMicInt16(blk, 48000);
+            var fp2 = fingerprintMicInt16(new Int16Array([32767, -32768, 14142, 0]), 48000);
+            if (!fp1 || fp1 === fp2) return false;
+            var fwd = micBrick.stepFwd({ cursor: 2048, sampleRate: 48000, samples: blk });
+            if (fwd.state.cursor !== 2052 || fwd.state.peakInt16 !== 32768) return false;
+            var rev = micBrick.stepRev(fwd);
+            if (rev.cursor !== 2048 || rev.samples.length !== 4) return false;
+            for (var i = 0; i < 4; i++) {
+              if (rev.samples[i] !== blk[i]) return false;
+            }
+            var dryGot = 0;
+            var dryHandle = openMicStreamHardwareEdge({
+              slabFrames: 2048,
+              dryRun: true,
+              onSlab: function (sObj) { if (sObj && sObj.slab16 && sObj.slab16.length === 2048) dryGot = 1; }
+            });
+            return Boolean(dryHandle && dryHandle.ok && dryGot === 1);
+          }
+        };
+      }
+    }, install_host_bridge);
+
     DQF.setLegacyAlias("host", {
       storage: storageBrick,
       clipboard: clipboardBrick,
       fileIo: fileIoBrick,
-      pcmInt24: pcmBrick
+      pcmInt24: pcmBrick,
+      micInt16: micBrick
     });
     return DQF;
   }

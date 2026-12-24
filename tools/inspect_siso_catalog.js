@@ -90,6 +90,7 @@ const CORE_BRICK_FILES = [
   "music_harmony_solo.js",
   "music_lead_vocal.js",
   "music_lattice.js",
+  "music_vocal_coach.js",
   "music_writers_room.js",
   "music_style_harvester.js",
   "prime_kernel.js",

@@ -861,6 +861,7 @@ function runGate2StaticHygiene(jsFiles) {
       path.join(REPO_ROOT, "src", "music_chamber_palette.js"),
       path.join(REPO_ROOT, "src", "music_harmony_solo.js"),
       path.join(REPO_ROOT, "src", "music_lead_vocal.js"),
+      path.join(REPO_ROOT, "src", "music_vocal_coach.js"),
       path.join(REPO_ROOT, "src", "music_writers_room.js"),
       path.join(REPO_ROOT, "src", "music_style_harvester.js"),
       path.join(RESEARCH_ROOT, "apps", "music_lab", "controller.js"),
@@ -889,7 +890,7 @@ const CORE_ORDER_NO_ZINT = [
   "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js",
   "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js", "domain_skin.js",
   "csv_cartridge.js", "problem_solver.js", "agent_link.js",
-  "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_lattice.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
+  "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_lattice.js", "music_vocal_coach.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
 const CORE_ORDER_FULL = [
@@ -899,7 +900,7 @@ const CORE_ORDER_FULL = [
   "lz62_bundle.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js",
   "domain_skin.js", "wire_ecc.js", "csv_cartridge.js",
   "problem_solver.js", "agent_link.js", "music_arrangement.js",
-  "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_lattice.js", "music_writers_room.js", "music_style_harvester.js",
+  "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_lattice.js", "music_vocal_coach.js", "music_writers_room.js", "music_style_harvester.js",
   "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
@@ -1124,6 +1125,13 @@ function runGate3And4HeadlessFuzz() {
     { cursor: 128, sampleRate: 48000, left: new Int32Array([0, 42000, -42000, 8388607]), right: new Int32Array([0, -21000, 21000, -8388607]) },
     function (rev, inp) {
       return rev.cursor === inp.cursor && rev.sampleRate === inp.sampleRate && rev.left.length === 4 && rev.left[1] === 42000 && rev.right[3] === -8388607;
+    }
+  );
+  checkStepperRoundTrip(
+    "host.mic_int16",
+    { cursor: 2048, sampleRate: 48000, samples: new Int16Array([0, 14142, -32768, 32767]) },
+    function (rev, inp) {
+      return rev.cursor === inp.cursor && rev.sampleRate === inp.sampleRate && rev.samples.length === 4 && rev.samples[1] === 14142 && rev.samples[2] === -32768 && rev.samples[3] === 32767;
     }
   );
   const lensDatum0 = DFull.bricks["ui.lens"].ops.createDatum();

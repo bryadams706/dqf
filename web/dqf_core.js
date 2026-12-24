@@ -1033,7 +1033,7 @@
     module.exports = { install_siso_bus: install_siso_bus, createDQF: createDQF };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/host_bridge.js (28404 B) */
+/* @dqf-brick src/host_bridge.js (37003 B) */
 (function initDqfHostBridgeModule(root) {
 "use strict";
 function install_host_bridge(DQF) {
@@ -1858,11 +1858,278 @@ return true;
 };
 }
 }, install_host_bridge);
+var INT16_MAX = 32767;
+var INT16_MIN = -32768;
+var activeMicSessions = [];
+function clampInt16(v) {
+var n = Math.trunc(v || 0);
+if (n > INT16_MAX) return INT16_MAX;
+if (n < INT16_MIN) return INT16_MIN;
+return n === 0 ? 0 : n;
+}
+function packInt16MonoBytes(samplesIn, sampleRateIn) {
+var sr = Math.max(8000, Math.trunc(sampleRateIn || DEFAULT_SR));
+var n = samplesIn ? samplesIn.length : 0;
+var u8 = new Uint8Array(8 + n * 2);
+var dv = new DataView(u8.buffer);
+dv.setUint32(0, sr >>> 0, true);
+dv.setUint32(4, n >>> 0, true);
+var peak = 0;
+var wp = 8;
+for (var i = 0; i < n; i++) {
+var s = clampInt16(samplesIn[i]);
+var av = s < 0 ? -s : s;
+if (av > peak) peak = av;
+var u = s < 0 ? (s + 65536) : s;
+u8[wp] = u & 255;
+u8[wp + 1] = (u >>> 8) & 255;
+wp += 2;
+}
+return { pcmBytes: u8, frames: n, sampleRate: sr, peakInt16: peak };
+}
+function unpackInt16MonoBytes(bytesIn) {
+var u8 = bytesIn instanceof Uint8Array ? bytesIn : new Uint8Array(bytesIn || 0);
+if (u8.length < 8) return { samples: new Int16Array(0), sampleRate: DEFAULT_SR, frames: 0 };
+var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+var sr = dv.getUint32(0, true);
+var n = Math.min(dv.getUint32(4, true), Math.trunc((u8.length - 8) / 2));
+var out = new Int16Array(n);
+var rp = 8;
+for (var i = 0; i < n; i++) {
+var u = (u8[rp] | (u8[rp + 1] << 8)) & 65535;
+out[i] = u >= 32768 ? (u - 65536) : u;
+rp += 2;
+}
+return { samples: out, sampleRate: sr, frames: n };
+}
+function fingerprintMicInt16(samplesIn, srIn) {
+var sr = Math.max(8000, Math.trunc(srIn || DEFAULT_SR));
+var n = samplesIn ? samplesIn.length : 0;
+var r65 = (sr + n) % 65537;
+var r257 = (sr ^ n) % 257;
+var rawS = Math.max(1, Math.trunc(n / 131));
+var stride = (rawS & 1) === 0 ? (rawS + 1) : rawS;
+for (var i = 0; i < n; i += stride) {
+var v = (clampInt16(samplesIn[i]) + 32768) >>> 0;
+r65 = (r65 * 131 + v) % 65537;
+r257 = (r257 * 131 + (v & 255) + (v >>> 8)) % 257;
+}
+if (n > 1) {
+var fn = (clampInt16(samplesIn[n - 1]) + 32768) >>> 0;
+r65 = (r65 * 131 + fn) % 65537;
+r257 = (r257 * 131 + (fn & 255)) % 257;
+}
+return sr + ":" + n + ":" + r65 + ":" + r257;
+}
+function stopAllMicStreams() {
+while (activeMicSessions.length > 0) {
+var sess = activeMicSessions.pop();
+try { sess.stop(); } catch (_) {}
+}
+return true;
+}
+function openMicStreamHardwareEdge(optsIn) {
+var o = optsIn || {};
+var slabFrames = (o.slabFrames === 1024 || o.slabFrames === 2048 || o.slabFrames === 4096) ? o.slabFrames : 2048;
+var onSlab = typeof o.onSlab === "function" ? o.onSlab : null;
+var onState = typeof o.onState === "function" ? o.onState : null;
+if (o.dryRun) {
+var drySlab = new Int16Array(slabFrames);
+drySlab[0] = 0; drySlab[1] = 8192; drySlab[2] = -8192;
+if (onSlab) onSlab({ slab16: drySlab, sampleRate: DEFAULT_SR, frameCursor: slabFrames, peak16: 8192, meanAbs16: 8 });
+return { ok: true, dryRun: true, slabFrames: slabFrames, stop: function () { return true; } };
+}
+var nav = (typeof globalThis !== "undefined" && globalThis.navigator) ? globalThis.navigator : null;
+var AC = (typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext)) || null;
+if (!nav || !nav.mediaDevices || typeof nav.mediaDevices.getUserMedia !== "function" || !AC) {
+if (onState) onState({ ok: false, status: "unsupported", reason: "Microphone capture unavailable in this host; use Demo Voice Take." });
+return { ok: false, status: "unsupported", stop: function () { return false; } };
+}
+var closed = false;
+var mediaStream = null;
+var srcNode = null;
+var procNode = null;
+var muteGain = null;
+var frameCursor = 0;
+var sessionHandle = {
+ok: true,
+isActive: function () { return !closed; },
+stop: function () {
+if (closed) return false;
+closed = true;
+var idx = activeMicSessions.indexOf(sessionHandle);
+if (idx >= 0) activeMicSessions.splice(idx, 1);
+if (procNode) {
+try { procNode.onaudioprocess = null; procNode.disconnect(); } catch (_) {}
+procNode = null;
+}
+if (srcNode) {
+try { srcNode.disconnect(); } catch (_) {}
+srcNode = null;
+}
+if (muteGain) {
+try { muteGain.disconnect(); } catch (_) {}
+muteGain = null;
+}
+if (mediaStream && typeof mediaStream.getTracks === "function") {
+var trks = mediaStream.getTracks();
+for (var t = 0; t < trks.length; t++) {
+try { trks[t].stop(); } catch (_) {}
+}
+}
+mediaStream = null;
+if (onState) onState({ ok: true, status: "stopped" });
+return true;
+}
+};
+activeMicSessions.push(sessionHandle);
+nav.mediaDevices.getUserMedia({
+audio: {
+echoCancellation: false,
+noiseSuppression: false,
+autoGainControl: false
+}
+}).then(function (stream) {
+if (closed) {
+var tEarly = stream.getTracks();
+for (var e = 0; e < tEarly.length; e++) { try { tEarly[e].stop(); } catch (_) {} }
+return;
+}
+mediaStream = stream;
+if (!sharedAudioCtx) {
+try { sharedAudioCtx = new AC(); } catch (_) {}
+}
+var ctx = sharedAudioCtx;
+if (!ctx) {
+sessionHandle.stop();
+return;
+}
+if (ctx.state === "suspended") {
+try { ctx.resume(); } catch (_) {}
+}
+var srActual = Math.max(8000, Math.trunc(ctx.sampleRate || DEFAULT_SR));
+srcNode = ctx.createMediaStreamSource(stream);
+procNode = ctx.createScriptProcessor(slabFrames, 1, 1);
+muteGain = ctx.createGain();
+muteGain.gain.value = 0;
+procNode.onaudioprocess = function (ev) {
+if (closed || !onSlab) return;
+var ch0 = ev.inputBuffer.getChannelData(0);
+var len = ch0.length;
+var slab16 = new Int16Array(len);
+var pk = 0;
+var sumA = 0;
+for (var k = 0; k < len; k++) {
+var q = clampInt16(Math.trunc(ch0[k] * INT16_MAX));
+slab16[k] = q;
+var aq = q < 0 ? -q : q;
+if (aq > pk) pk = aq;
+sumA += aq;
+}
+frameCursor += len;
+onSlab({
+slab16: slab16,
+sampleRate: srActual,
+frameCursor: frameCursor,
+peak16: pk,
+meanAbs16: len > 0 ? Math.trunc(sumA / len) : 0
+});
+};
+srcNode.connect(procNode);
+procNode.connect(muteGain);
+muteGain.connect(ctx.destination);
+if (onState) onState({ ok: true, status: "listening", sampleRate: srActual, slabFrames: slabFrames });
+}).catch(function (err) {
+closed = true;
+var idxE = activeMicSessions.indexOf(sessionHandle);
+if (idxE >= 0) activeMicSessions.splice(idxE, 1);
+if (onState) onState({ ok: false, status: "denied", reason: String((err && err.message) || "Mic permission declined") });
+});
+return sessionHandle;
+}
+var micBrick = DQF.defineBrick({
+id: "host.mic_int16",
+requires: [],
+doc: {
+summary: "Zero-float 48 kHz signed 16-bit mono microphone hardware capture edge stepper.",
+in: "{ cursor, sampleRate, samples: Int16Array }",
+out: "{ state, receipt: { pcmBytes: Uint8Array } } (stepRev restores exact Int16Array mic slab)",
+rosettaRef: ["KERNEL", "S20"],
+guards: [
+"Quantize WebAudio microphone input once at the host.mic_int16 boundary via Math.trunc(sample * 32767) into Int16Array so downstream SISO bricks see 0 floats."
+]
+},
+datum: function () { return [0, 0]; },
+create: function () {
+return {
+stepFwd: function (input) {
+var cur = Math.trunc((input && input.cursor) || 0);
+var sr = Math.trunc((input && input.sampleRate) || DEFAULT_SR);
+var rawS = (input && input.samples) || new Int16Array(0);
+var sArr = rawS instanceof Int16Array ? rawS : Int16Array.from(rawS);
+var packed = packInt16MonoBytes(sArr, sr);
+return {
+state: {
+cursor: cur + packed.frames,
+sampleRate: packed.sampleRate,
+peakInt16: packed.peakInt16,
+pcmBytes: packed.pcmBytes
+},
+receipt: {
+prevCursor: cur,
+sampleRate: packed.sampleRate,
+pcmBytes: packed.pcmBytes
+}
+};
+},
+stepRev: function (bundle) {
+var rc = bundle.receipt;
+var unpacked = unpackInt16MonoBytes(rc.pcmBytes);
+return {
+cursor: rc.prevCursor,
+sampleRate: rc.sampleRate,
+samples: unpacked.samples
+};
+},
+ops: {
+INT16_MAX: INT16_MAX,
+SAMPLE_RATE: DEFAULT_SR,
+clampInt16: clampInt16,
+packInt16Bytes: packInt16MonoBytes,
+unpackInt16Bytes: unpackInt16MonoBytes,
+fingerprintMicInt16: fingerprintMicInt16,
+openMicStream: openMicStreamHardwareEdge,
+stopAllMic: stopAllMicStreams
+},
+verify: function () {
+var blk = new Int16Array([0, 14142, -32768, 32767]);
+var fp1 = fingerprintMicInt16(blk, 48000);
+var fp2 = fingerprintMicInt16(new Int16Array([32767, -32768, 14142, 0]), 48000);
+if (!fp1 || fp1 === fp2) return false;
+var fwd = micBrick.stepFwd({ cursor: 2048, sampleRate: 48000, samples: blk });
+if (fwd.state.cursor !== 2052 || fwd.state.peakInt16 !== 32768) return false;
+var rev = micBrick.stepRev(fwd);
+if (rev.cursor !== 2048 || rev.samples.length !== 4) return false;
+for (var i = 0; i < 4; i++) {
+if (rev.samples[i] !== blk[i]) return false;
+}
+var dryGot = 0;
+var dryHandle = openMicStreamHardwareEdge({
+slabFrames: 2048,
+dryRun: true,
+onSlab: function (sObj) { if (sObj && sObj.slab16 && sObj.slab16.length === 2048) dryGot = 1; }
+});
+return Boolean(dryHandle && dryHandle.ok && dryGot === 1);
+}
+};
+}
+}, install_host_bridge);
 DQF.setLegacyAlias("host", {
 storage: storageBrick,
 clipboard: clipboardBrick,
 fileIo: fileIoBrick,
-pcmInt24: pcmBrick
+pcmInt24: pcmBrick,
+micInt16: micBrick
 });
 return DQF;
 }
@@ -25151,7 +25418,7 @@ if (typeof module === "object" && module && module.exports) {
 module.exports = { install_music_chamber_palette: install_music_chamber_palette };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_harmony_solo.js (34128 B) */
+/* @dqf-brick src/music_harmony_solo.js (34212 B) */
 (function initDqfMusicHarmonySoloModule(root) {
 "use strict";
 function install_music_harmony_solo(DQF) {
@@ -25863,7 +26130,8 @@ var isCh1Note = (!ev2.overdubChannel || ev2.overdubChannel === 1) && ev2.role !=
 if (isCh1Note && bar2 && soloBridgeBarMap[pIdx2] === 1) {
 var relHere = Math.trunc(ev2.relPulse || 0);
 var midBeat = Math.trunc(bar2.pulses / 2);
-if (relHere === 0 || relHere === midBeat) {
+var inSoloBreathGap = (relHere >= Math.max(3, bar2.pulses - 2));
+if (relHere === 0 || relHere === midBeat || inSoloBreathGap) {
 var chR2 = bar2.chordStage;
 ev2.palm = true;
 ev2.durPulses = 1;
@@ -26911,7 +27179,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_lead_vocal: install_music_lead_vocal };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_lattice.js (600660 B) */
+/* @dqf-brick src/music_lattice.js (603279 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -30063,7 +30331,7 @@ var atkSamples = isChoir
 ? Math.max(10, Math.trunc((SAMPLE_RATE * 12) / 10000))
 : Math.max(12, Math.trunc((SAMPLE_RATE * (isPiano ? 3 : 4)) / 1000)));
 var tailFade = fretMute
-? Math.max(96, Math.trunc((SAMPLE_RATE * 8) / 1000))
+? Math.max(240, Math.trunc((SAMPLE_RATE * 24) / 1000))
 : Math.max(128, Math.trunc((SAMPLE_RATE * (isChoir ? 42 : 20)) / 1000));
 var normDiv = nV <= 1 ? 1024 : (nV === 2 ? 1448 : (nV === 3 ? 1774 : 2048));
 var hammerSvfL = { bp: 0, lp: 0, hp: 0 }, hammerSvfR = { bp: 0, lp: 0, hp: 0 };
@@ -30072,9 +30340,11 @@ var choirF1R = { bp: 0, lp: 0, hp: 0 }, choirF2R = { bp: 0, lp: 0, hp: 0 }, choi
 var breathEnv14 = 16384;
 var pickupLcSvfL = { bp: 0, lp: 0, hp: 0 }, pickupLcSvfR = { bp: 0, lp: 0, hp: 0 };
 var bodyWoodSvf = { bp: 0, lp: 0, hp: 0 };
+var isDrivenCart = Boolean(isCart && distCfg && distCfg.driveIdx >= 3);
+var bodyWoodGain = isDrivenCart ? 115 : 210;
 var lcFreqQ10 = cartPickup === 0 ? 278 : (cartPickup === 2 ? 356 : 332);
-var lcDampQ10 = cartPickup === 0 ? 520 : 470;
-var lcPeakGain = cartPickup === 0 ? 410 : 350;
+var lcDampQ10 = cartPickup === 0 ? (isDrivenCart ? 620 : 520) : (isDrivenCart ? 570 : 470);
+var lcPeakGain = isDrivenCart ? (cartPickup === 0 ? 215 : 185) : (cartPickup === 0 ? 390 : 335);
 var cabHaasRing = new Int32Array(16), cabHaasPtr = 0, ribbonLpR = 0;
 var rhodesDcAccL = 0, rhodesDcAccR = 0;
 var firRing = new Int8Array(8), firPtr = 0, dcA = 0, dcB = 0;
@@ -30302,8 +30572,8 @@ monoTransient += (woodHit * pickAtk10) >> 10;
 woodSnap14 = (woodSnap14 * 16090) >> 14;
 }
 dspOps.stepSvfQ10(avgL, bodyWoodSvf, 72, 540);
-var bodyWarmL = avgL + ((bodyWoodSvf.bp * 210) >> 10) + monoTransient;
-var bodyWarmR = avgR + ((bodyWoodSvf.bp * 210) >> 10) + monoTransient;
+var bodyWarmL = avgL + ((bodyWoodSvf.bp * bodyWoodGain) >> 10) + monoTransient;
+var bodyWarmR = avgR + ((bodyWoodSvf.bp * bodyWoodGain) >> 10) + monoTransient;
 dspOps.stepSvfQ10(bodyWarmL, pickupLcSvfL, lcFreqQ10, lcDampQ10);
 avgL = pickupLcSvfL.lp + ((pickupLcSvfL.bp * lcPeakGain) >> 10);
 if (isMuffDouble) {
@@ -30320,12 +30590,19 @@ avgR = shaped[1];
 var delayedCabR = cabHaasRing[(cabHaasPtr + 16 - 7) & 15];
 cabHaasRing[cabHaasPtr] = shaped[1];
 cabHaasPtr = (cabHaasPtr + 1) & 15;
+if (distCfg.cabBody >= 1) {
+avgL = shaped[0];
+avgR = delayedCabR;
+} else {
 ribbonLpR += ((delayedCabR - ribbonLpR) * 620) >> 10;
 avgL = shaped[0];
 avgR = ribbonLpR;
 }
 }
-var endEnv10 = (nSamples - i < tailFade) ? Math.trunc(((nSamples - i) * 1024) / tailFade) : 1024;
+}
+var remTail = nSamples - i;
+var linEnd10 = (remTail < tailFade) ? Math.trunc((remTail * 1024) / tailFade) : 1024;
+var endEnv10 = (fretMute && linEnd10 < 1024) ? Math.trunc((linEnd10 * (linEnd10 + 1024)) / 2048) : linEnd10;
 var rawL24 = Math.trunc((Math.trunc((avgL * endEnv10 * 7600) / 1024) * gainBps) / 10000);
 var rawR24 = Math.trunc((Math.trunc((avgR * endEnv10 * 7600) / 1024) * gainBps) / 10000);
 var outSL = Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((rawL24 * panL) / 1024)));
@@ -35157,6 +35434,31 @@ barVerseArpMode = 4;
 }
 var verse2Evolved = Boolean(sec.kind === "verse2" && seenVerse1Section && ixProfile.arrangementLevel >= 2);
 if (sec.kind === "verse1") seenVerse1Section = true;
+if (isVerseSecHere && !lyricTokens && activeBarNotes.length >= 5) {
+var breathedVerseNotes = [];
+for (var vni = 0; vni < activeBarNotes.length; vni++) {
+var curVn = activeBarNotes[vni];
+var nxtVn = (vni + 1 < activeBarNotes.length) ? activeBarNotes[vni + 1] : null;
+if (
+curVn && nxtVn &&
+!curVn.palm && !nxtVn.palm &&
+(curVn.durPulses || 1) === 1 && (nxtVn.durPulses || 1) === 1 &&
+(curVn.relPulse & 1) === 0 && nxtVn.relPulse === curVn.relPulse + 1
+) {
+var heldVn = Object.create(null);
+var vks = Object.keys(curVn);
+for (var vki = 0; vki < vks.length; vki++) heldVn[vks[vki]] = curVn[vks[vki]];
+heldVn.durPulses = 2;
+heldVn.dur12 = 24;
+heldVn.off12 = 0;
+breathedVerseNotes.push(heldVn);
+vni++;
+} else {
+breathedVerseNotes.push(curVn);
+}
+}
+activeBarNotes = breathedVerseNotes;
+}
 for (var ni = 0; ni < activeBarNotes.length; ni++) {
 var rn = activeBarNotes[ni];
 if (rn.relPulse >= availP - stopTimeDrop) break;
@@ -35704,19 +36006,20 @@ candEv.palm = false;
 }
 keptEvents.push(candEv);
 }
+var finMask8 = finPh.stemMask8 !== undefined ? (finPh.stemMask8 & 255) : ((finPh.stemMask4 & 15) | 240);
 if (finalOutroStage === "unison_ritard_stabs" && Array.isArray(finalOutroPulses)) {
-var stabRatios = [[3, 2], [9, 8], [1, 1], [1, 1]];
+var stabRatios = [[1, 1], [3, 2], [1, 1], [1, 1]];
 for (var usi = 0; usi < finalOutroPulses.length; usi++) {
 var usp = finalOutroPulses[usi];
 if (usp >= finPh.pulses) continue;
 var nxtUsp = (usi + 1 < finalOutroPulses.length) ? finalOutroPulses[usi + 1] : finPh.pulses;
 keptEvents.push({
 kind: "riff_note", mvt: finPh.mvt, secKind: "outro", loud: true,
-stemMask4: finPh.stemMask4, phraseIdx: finalOutroBarIdx,
+stemMask4: finPh.stemMask4, stemMask8: finMask8, phraseIdx: finalOutroBarIdx,
 pulse: finPh.startPulse + usp, relPulse: usp,
 durPulses: Math.max(1, Math.min(2, nxtUsp - usp)),
 ratio: stabRatios[usi % stabRatios.length],
-octaveMul: usi === finalOutroPulses.length - 1 ? 2 : 1,
+octaveMul: 1,
 role: "outro_unison_stab", gate: 2, palm: false,
 pair: finPh.seed, chordStage: finPh.chordStage, nextChordStage: finPh.chordStage, terminal: "T1"
 });
@@ -35728,7 +36031,7 @@ var chP = chkOut.chugs[chi];
 if (chP >= finPh.pulses) continue;
 keptEvents.push({
 kind: "riff_note", mvt: finPh.mvt, secKind: "outro", loud: true,
-stemMask4: finPh.stemMask4, phraseIdx: finalOutroBarIdx,
+stemMask4: finPh.stemMask4, stemMask8: finMask8, phraseIdx: finalOutroBarIdx,
 pulse: finPh.startPulse + chP, relPulse: chP, durPulses: 1,
 ratio: [1, 1], octaveMul: 1, role: "outro_chug_choke", gate: 1, palm: true,
 chugRiserStep: 4 + chi,
@@ -35738,7 +36041,7 @@ pair: finPh.seed, chordStage: finPh.chordStage, nextChordStage: finPh.chordStage
 if (chkOut.chokePulse < finPh.pulses) {
 keptEvents.push({
 kind: "riff_note", mvt: finPh.mvt, secKind: "outro", loud: true,
-stemMask4: finPh.stemMask4, phraseIdx: finalOutroBarIdx,
+stemMask4: finPh.stemMask4, stemMask8: finMask8, phraseIdx: finalOutroBarIdx,
 pulse: finPh.startPulse + chkOut.chokePulse, relPulse: chkOut.chokePulse, durPulses: 1,
 ratio: [3, 2], octaveMul: 1, role: "outro_choke_slam", gate: 2, palm: false,
 pair: finPh.seed, chordStage: finPh.chordStage, nextChordStage: finPh.chordStage, terminal: "T1"
@@ -35753,7 +36056,7 @@ if (wkp >= finPh.pulses) continue;
 var nxtWkp = (wki + 1 < finalOutroPulses.length) ? finalOutroPulses[wki + 1] : finPh.pulses;
 keptEvents.push({
 kind: "riff_note", mvt: finPh.mvt, secKind: "outro", loud: true,
-stemMask4: finPh.stemMask4, phraseIdx: finalOutroBarIdx,
+stemMask4: finPh.stemMask4, stemMask8: finMask8, phraseIdx: finalOutroBarIdx,
 pulse: finPh.startPulse + wkp, relPulse: wkp,
 durPulses: Math.max(1, Math.min(2, nxtWkp - wkp)),
 ratio: walkRatios[Math.min(walkRatios.length - 1, wki)],
@@ -35765,7 +36068,7 @@ pair: finPh.seed, chordStage: finPh.chordStage, nextChordStage: finPh.chordStage
 var halfOutP = Math.max(2, Math.trunc(finPh.pulses / 2));
 keptEvents.push({
 kind: "riff_note", mvt: finPh.mvt, secKind: "outro", loud: false,
-stemMask4: finPh.stemMask4, phraseIdx: finalOutroBarIdx,
+stemMask4: finPh.stemMask4, stemMask8: finMask8, phraseIdx: finalOutroBarIdx,
 pulse: finPh.startPulse, relPulse: 0, durPulses: halfOutP,
 ratio: [3, 2], octaveMul: 2, role: "outro_clean_bell", gate: 1, palm: false,
 pair: finPh.seed, chordStage: finPh.chordStage, nextChordStage: finPh.chordStage, terminal: "T1"
@@ -35773,7 +36076,7 @@ pair: finPh.seed, chordStage: finPh.chordStage, nextChordStage: finPh.chordStage
 if (halfOutP < finPh.pulses) {
 keptEvents.push({
 kind: "riff_note", mvt: finPh.mvt, secKind: "outro", loud: false,
-stemMask4: finPh.stemMask4, phraseIdx: finalOutroBarIdx,
+stemMask4: finPh.stemMask4, stemMask8: finMask8, phraseIdx: finalOutroBarIdx,
 pulse: finPh.startPulse + halfOutP, relPulse: halfOutP, durPulses: finPh.pulses - halfOutP,
 ratio: [1, 1], octaveMul: 2, role: "outro_clean_bell", gate: 1, palm: false,
 pair: finPh.seed, chordStage: finPh.chordStage, nextChordStage: finPh.chordStage, terminal: "T1"
@@ -35782,7 +36085,7 @@ pair: finPh.seed, chordStage: finPh.chordStage, nextChordStage: finPh.chordStage
 } else if (finalOutroStage === "pedal_drone_fade") {
 keptEvents.push({
 kind: "riff_note", mvt: finPh.mvt, secKind: "outro", loud: false,
-stemMask4: finPh.stemMask4, phraseIdx: finalOutroBarIdx,
+stemMask4: finPh.stemMask4, stemMask8: finMask8, phraseIdx: finalOutroBarIdx,
 pulse: finPh.startPulse, relPulse: 0, durPulses: finPh.pulses,
 ratio: [1, 1], octaveMul: 2, role: "outro_drone_bloom", gate: 2, palm: false,
 pair: finPh.seed, chordStage: finPh.chordStage, nextChordStage: finPh.chordStage, terminal: "T1"
@@ -35793,7 +36096,7 @@ for (var bzi = 0; bzi < finPh.pulses; bzi += 2) {
 var bzStep = Math.min(blitzRatios.length - 1, bzi >> 1);
 keptEvents.push({
 kind: "riff_note", mvt: finPh.mvt, secKind: "outro", loud: true,
-stemMask4: finPh.stemMask4, phraseIdx: finalOutroBarIdx,
+stemMask4: finPh.stemMask4, stemMask8: finMask8, phraseIdx: finalOutroBarIdx,
 pulse: finPh.startPulse + bzi, relPulse: bzi, durPulses: Math.min(2, finPh.pulses - bzi),
 ratio: blitzRatios[bzStep], octaveMul: bzStep === blitzRatios.length - 1 ? 2 : 1,
 role: "outro_flurry_climb", gate: 2, palm: false,
@@ -36058,11 +36361,11 @@ sustainComp: Math.max(2, mainDistCfg.sustainComp)
 : distCode;
 var verseLeadDistCode = mainDistCfg
 ? distOps.encodeDist13({
-topology: Math.max(2, mainDistCfg.topology),
-driveIdx: Math.max(3, mainDistCfg.driveIdx - 1),
-midFocus: mainDistCfg.midFocus,
+topology: 1,
+driveIdx: Math.max(2, Math.min(3, mainDistCfg.driveIdx - 2)),
+midFocus: Math.min(2, mainDistCfg.midFocus),
 cabBody: mainDistCfg.cabBody,
-sustainComp: Math.max(2, mainDistCfg.sustainComp)
+sustainComp: 1
 })
 : distCode;
 var isNativeSynthGenre = Boolean(!rigLocked && rigMode === "genre_native" && useGenreDsp && (genreCfg.ampProfile === 4 || genreCfg.ampProfile === 5));
@@ -37270,17 +37573,15 @@ var candyDurMs = Math.max(180, (ev.durPulses || 2) * plan.pulseMs - (ev.chordCha
 var vlCandy = progOps.buildVoiceLedChordTenths(ev.chordStage || { rootNum: 1, rootDen: 1, minor: false }, tonicHz);
 var cRootT = vlCandy.bassTenths < 1050 ? vlCandy.bassTenths * 2 : vlCandy.bassTenths;
 var candyGain = Math.max(12, Math.min(36, Math.trunc(ev.hxGainPct || 22)));
+var candyPan = ev.hxPanSign !== undefined ? Math.trunc(ev.hxPanSign) : -1;
+var candyWave = (hasActiveDistCart && rigMode !== "dual_piano" && !isNativeSynthGenre) ? "dqf_dist" : "s20";
 if (ev.candyKind === "bell_harm") {
 var bellF = ev.allowFifthNode ? Math.trunc((cRootT * 3) / 2) * 2 : cRootT * 2;
-while (bellF > 11800) bellF = Math.trunc(bellF / 2);
-var bellKey = "hx_bell:" + bellF + ":" + candyDurMs;
-if (!cache[bellKey]) cache[bellKey] = arrOps.synthBellHarmonicInt24(bellF, candyDurMs, 7200);
-pushHarmSlab(cache[bellKey], startS, candyGain, false, true);
+while (bellF > 8800) bellF = Math.trunc(bellF / 2);
+pushHarmSlab(getCachedVoice([bellF], candyDurMs, candyWave, candyPan, 0, 760, false, verseDistCode), startS, candyGain, false, false);
 } else {
 var swVoices = ev.allowFifthNode ? [cRootT, Math.trunc((cRootT * 3) / 2), cRootT * 2] : [cRootT, cRootT * 2];
-var swKey = "hx_swell:" + swVoices.join(",") + ":" + candyDurMs;
-if (!cache[swKey]) cache[swKey] = arrOps.synthAmbientVolumeSwellInt24(swVoices, candyDurMs, 7000);
-pushHarmSlab(cache[swKey], startS, candyGain, false, true);
+pushHarmSlab(getCachedVoice(swVoices, candyDurMs, candyWave, candyPan, 0, 740, false, verseDistCode), startS, candyGain, false, false);
 }
 return;
 }
@@ -37317,12 +37618,31 @@ var isSoloRiffSec = (ev.secKind === "bridge" || ev.secKind === "climax");
 var isVerseG2Answer = (ev.role === "verse_g2_dyad_answer");
 var isGentleOutroBell = (ev.role === "outro_clean_bell" || ev.role === "outro_drone_bloom" || isVerseG2Answer);
 var useCartLead = Boolean(rigMode !== "dual_piano" && !ev.palm && hasActiveDistCart && !isNativeSynthGenre);
-var activeLeadDist = isGentleOutroBell ? verseDistCode : (isLoudRiff ? distCode : verseLeadDistCode);
+var isPreChorusLead = (ev.secKind === "prechorus");
+var activeLeadDist = isGentleOutroBell
+? verseDistCode
+: (isLoudRiff
+? distCode
+: (isPreChorusLead && mainDistCfg
+? distOps.encodeDist13({
+topology: Math.max(2, mainDistCfg.topology),
+driveIdx: Math.max(3, mainDistCfg.driveIdx - 1),
+midFocus: mainDistCfg.midFocus,
+cabBody: mainDistCfg.cabBody,
+sustainComp: Math.max(1, mainDistCfg.sustainComp - 1)
+})
+: verseLeadDistCode));
 var noteWave = rigMode === "dual_piano" ? "piano_grand"
 : (useCartLead ? "dqf_dist" : resolveSectionAmpWave(Boolean(ev.loud) || !isGentleOutroBell, Boolean(ev.palm)));
-if ((noteWave === "piano_grand" || (noteWave === "dqf_dist" && isSoloRiffSec)) && !ev.palm && riffF < tonicT * 2) riffF *= 2;
-else if (kxActive && kxCfg.guitarWallMode >= 2 && isLoudRiff && !ev.palm && noteWave === "dqf_dist" && riffF < Math.trunc((tonicT * 7) / 4)) {
+var alreadyOctLifted = (ev.octaveMul || 1) >= 2;
+if ((noteWave === "piano_grand" || (noteWave === "dqf_dist" && isSoloRiffSec)) && !ev.palm && !alreadyOctLifted && riffF < tonicT * 2) {
 riffF *= 2;
+} else if (kxActive && kxCfg.guitarWallMode >= 2 && isLoudRiff && !ev.palm && !alreadyOctLifted && ev.role !== "outro_unison_stab" && noteWave === "dqf_dist" && riffF < Math.trunc((tonicT * 7) / 4)) {
+riffF *= 2;
+}
+var maxLeadCeilT = isSoloRiffSec ? Math.min(13200, tonicT * 4) : Math.min(10800, Math.trunc((tonicT * 11) / 4));
+while (!ev.palm && !isGentleOutroBell && riffF > maxLeadCeilT && riffF > tonicT) {
+riffF = Math.trunc(riffF / 2);
 }
 while (riffF > tonicT * 4) riffF = Math.trunc(riffF / 2);
 var relPulseHere = Math.trunc(ev.relPulse || 0);
@@ -37357,7 +37677,8 @@ var barPulsesHere = (plan.phrases && ev.phraseIdx !== undefined && plan.phrases[
 : (plan.barLen || 8);
 var endsAtChordChange = Boolean(barChordChanges && (relPulseHere * 12 + evOff12Here + evDur12Here >= barPulsesHere * 12));
 var isSparseOutroLead = Boolean(ev.secKind === "outro" && !ev.palm && !hasImmediateNextLead);
-var useFretMute = Boolean(noteWave === "dqf_dist" && hasImmediateNextLead && !allowSlideHere);
+var isOutroUnisonStab = (ev.role === "outro_unison_stab");
+var useFretMute = Boolean(noteWave === "dqf_dist" && hasImmediateNextLead && !allowSlideHere && !isOutroUnisonStab);
 var outroLetRingBonus = (isSparseOutroLead && !endsAtChordChange) ? Math.min(340, Math.max(170, plan.pulseMs)) : 0;
 var noteDurMs = Math.max(34, ev.palm
 ? (spanMsQ12 + (endsAtChordChange ? 0 : Math.min(14, Math.max(5, Math.trunc(plan.pulseMs / 3)))))
@@ -37427,7 +37748,12 @@ if (wantPrimaryNote) emitPrimaryRiffVoice(getCachedVoice([riffF], noteDurMs, sli
 var rVoices = [riffF];
 var phHere = (plan.phrases && ev.phraseIdx !== undefined) ? plan.phrases[ev.phraseIdx] : null;
 var isOctaveIntroHook = Boolean(phHere && phHere.introStage === "octave_dyad_halftime_drop" && !ev.palm);
-if (isVerseG2Answer && !useKeyboardRhythm) {
+if (isOutroUnisonStab && !useKeyboardRhythm) {
+var stabRootF = riffF;
+while (stabRootF > tonicT * 2 && stabRootF > 1400) stabRootF = Math.trunc(stabRootF / 2);
+if (stabRootF < tonicT) stabRootF *= 2;
+rVoices = [stabRootF, Math.trunc((stabRootF * 3) / 2)];
+} else if (isVerseG2Answer && !useKeyboardRhythm) {
 rVoices = [riffF, Math.min(14080, Math.trunc((riffF * 3) / 2))];
 } else if (noteWave === "piano_grand" && rigMode === "dual_piano") {
 rVoices = [Math.trunc(riffF / 2), riffF];
@@ -37470,8 +37796,12 @@ skipFeed: !isSparseThrow
 }
 if (wantHarmTwin && resolvedHarmRel) {
 var harmF = Math.trunc((riffF * resolvedHarmRel[0]) / resolvedHarmRel[1]);
-if (kxActive && kxCfg.guitarWallMode >= 2 && harmF > tonicT * 2 && ev.hxPanSign === undefined) {
-harmF = Math.trunc(harmF / 2); // Seat harmony in focused 461 Hz center-mid pocket below 938 Hz lead!
+var maxHarmCeilT = isSoloRiffSec ? Math.min(13600, tonicT * 4) : Math.min(11400, tonicT * 3);
+while (harmF > maxHarmCeilT && harmF > tonicT) {
+harmF = Math.trunc(harmF / 2);
+}
+if (kxActive && kxCfg.guitarWallMode >= 2 && harmF > Math.trunc((tonicT * 9) / 4) && ev.hxPanSign === undefined) {
+harmF = Math.trunc(harmF / 2); // Seat harmony in focused center-mid pocket below Ch 1 lead!
 }
 var harmPan = ev.hxPanSign !== undefined ? Math.trunc(ev.hxPanSign) : ((kxActive && kxCfg.guitarWallMode >= 2) ? 0 : -1);
 var harmGainBase = ev.hxGainPct !== undefined ? Math.trunc(ev.hxGainPct) : ((kxActive && kxCfg.guitarWallMode >= 2) ? 20 : 17);
@@ -37607,8 +37937,8 @@ if (phaserMode > 0) {
 var leadPhaserGate = bandOps.buildPhaserConsonanceGateMap(totalSamples, leadDelayNotes, chordDelaySpans, plan.bandOrbit, plan.phrases, pulseSamples);
 fxOps.processPhaserStereoInt24(stemL, stemR, phaserMode, leadPhaserGate);
 }
-var isHighGainCartLead = Boolean(rigMode !== "dual_piano" && mainDistCfg && mainDistCfg.topology > 0 && mainDistCfg.driveIdx >= 3);
-if (fxCfg.chorusMode > 0 && (!isHighGainCartLead || fxCfg.routing === 2 || useApcNativeDelay)) {
+var isTubeOrDistGuitarLead = Boolean(rigMode !== "dual_piano" && !isNativeSynthGenre && mainDistCfg && mainDistCfg.topology > 0);
+if (fxCfg.chorusMode > 0 && (!isTubeOrDistGuitarLead || useApcNativeDelay)) {
 fxOps.processChorusStereoInt24(stemL, stemR, fxCfg.chorusMode);
 }
 if (effLeadDelaySubdiv > 0) {
@@ -40312,6 +40642,1060 @@ root.DQF.use(install_music_lattice);
 if (root.DQF) root.DQF.install_music_lattice = install_music_lattice;
 if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_lattice: install_music_lattice };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/music_vocal_coach.js (41975 B) */
+(function initDqfMusicVocalCoachModule(root) {
+"use strict";
+function install_music_vocal_coach(DQF) {
+if (!DQF || typeof DQF.defineBrick !== "function") {
+throw new Error("install_music_vocal_coach requires DQF.defineBrick.");
+}
+var SAMPLE_RATE = 48000;
+var VC1_BASE = 73728;
+var VC1_SPAN = 4096;
+var VC1_LIMIT = 77824;
+var VC1_WIRE_TAG = 16384; // 0x4000..0x4FFF inside dedicated VC1 32-bit Chiral16 frame
+var LATENCY_MS_8 = [0, 20, 40, 60, 85, 115, 150, 200];
+var LOCK_WINDOW_CENTS_TENTHS_4 = [350, 180, 120, 80];
+var CLOSE_WINDOW_CENTS_TENTHS_4 = [650, 450, 320, 220];
+var STUDIO_TONICS_17 = [110, 117, 123, 131, 139, 147, 156, 165, 175, 185, 196, 208, 220, 233, 247, 262, 294];
+var HELIX_SIN_Q64 = [
+0, 25, 50, 75, 100, 125, 150, 175,
+200, 224, 249, 273, 297, 321, 345, 369,
+392, 415, 438, 460, 483, 505, 526, 548,
+569, 590, 610, 630, 650, 669, 688, 706,
+724, 742, 759, 775, 792, 807, 822, 837,
+851, 865, 878, 891, 903, 915, 926, 936,
+946, 955, 964, 972, 980, 987, 993, 999,
+1004, 1009, 1013, 1016, 1019, 1021, 1023, 1024, 1024
+];
+function cleanZero(x) {
+return x === 0 ? 0 : x;
+}
+function clampInt(v, lo, hi) {
+var n = Math.trunc(v || 0);
+return n < lo ? lo : (n > hi ? hi : cleanZero(n));
+}
+function sin256Q10(idx256) {
+var k = idx256 & 255;
+var q = k >>> 6;
+var off = k & 63;
+if (q === 0) return HELIX_SIN_Q64[off];
+if (q === 1) return HELIX_SIN_Q64[64 - off];
+if (q === 2) return cleanZero(-HELIX_SIN_Q64[off]);
+return cleanZero(-HELIX_SIN_Q64[64 - off]);
+}
+function sin16384Q10(ph14) {
+var p = ph14 & 16383;
+var idx = p >>> 6;
+var frac = p & 63;
+var y0 = sin256Q10(idx);
+var y1 = sin256Q10((idx + 1) & 255);
+return cleanZero(y0 + Math.trunc(((y1 - y0) * frac) / 64));
+}
+function stepSvfQ10(sigIn, stObj, fQ10In, qQ10In) {
+var sig = Math.trunc(sigIn || 0);
+var fQ10 = clampInt(fQ10In || 128, 8, 420);
+var qQ10 = clampInt(qQ10In || 360, 240, 900);
+var bp0 = Math.trunc(stObj.bp || 0);
+var lp0 = Math.trunc(stObj.lp || 0);
+var hp = sig - lp0 - ((qQ10 * bp0) >> 10);
+var bp1 = clampInt(bp0 + ((fQ10 * hp) >> 10), -8192, 8192);
+var lp1 = clampInt(lp0 + ((fQ10 * bp1) >> 10), -8192, 8192);
+stObj.hp = cleanZero(hp);
+stObj.bp = cleanZero(bp1);
+stObj.lp = cleanZero(lp1);
+return stObj;
+}
+function crc16Vc1(word16) {
+var crc = 65535;
+var w = word16 & 65535;
+for (var b = 0; b < 16; b++) {
+var bit = ((w >>> b) ^ crc) & 1;
+crc >>>= 1;
+if (bit) crc ^= 40961;
+}
+return (crc ^ 23715) & 65535;
+}
+function byteToHex2(bv) {
+var h = (bv & 255).toString(16).toUpperCase();
+return h.length < 2 ? ("0" + h) : h;
+}
+DQF.defineBrick({
+id: "dqf.vocal_coach",
+requires: [
+"z2.p0_quadrature",
+"dqf.l02_tape",
+"dqf.prng_weyl",
+"dqf.s20_damper",
+"dqf.music_lattice"
+],
+doc: {
+summary: "Bijective 12-bit VC1 (73728..77823) Call-and-Response Vocal Dojo: 4-bar Show-and-Echo auto-duck schedule, zero-float AMDF pitch tracker, S20 needle damper, 4-bit observability abstain gate, 3-second personal 'Ahhh' calibrator, Auto-Range Key Finder, and Take-1-vs-Take-2 A/B delta coach.",
+in: "{ dojoMode, octaveForgive, coachStrictness, confidenceGate, guideVoice, latencyCompIdx } (or VC1 hex / 48 kHz Int16Array mic slabs + target melody notes)",
+out: "12-bit VC1 code (73728..77823), 4-bar Show/Echo mix schedule, zero-float AMDF pitch/cent receipts, [5858, 2426, 1005, 711] == 10000 bps phrase score & A/B delta coaching cue",
+rosettaRef: ["KERNEL", "L01", "L02", "S20", "S23"],
+patch: {
+prefix: "VC1",
+span: 4096,
+fields: [
+["dojoMode", 2],
+["octaveForgive", 1],
+["coachStrictness", 2],
+["confidenceGate", 2],
+["guideVoice", 2],
+["latencyCompIdx", 3]
+]
+},
+guards: [
+"Keep all pitch detection (coarse-to-fine AMDF) and SVF posture probes 100% zero-float (0 FFT floats, 0 Math.log) using dqf.music_lattice.ops.centsTenthsFromRatio.",
+"Shift Q15 Int16 mic samples by >> 4 (-2048..2047) before 2-pole Chamberlin SVF energy sums so multi-slab accumulators stay strictly within 53-bit integer limits.",
+"Enforce the 4-bit observabilityMask4 abstain gate: never emit jaw/mouth posture cues unless SNR, >= 350 ms voiced sustain, personal 'Ahhh' baseline calibration, and target vowel are all observed."
+]
+},
+uiSpec: {
+socketKind: "music_shaper",
+controls: [
+{ key: "dojoMode", label: "Vocal Dojo Mode", bits: 2, min: 0, max: 3, def: 0, options: ["0: Off (Normal Playback)", "1: 4-Bar Show & Echo (2b Guide -> 2b You)", "2: Ghost-Guide Sing-Along (16% Ooh)", "3: Controlled Vowel Drill (Ooh -> Ahh)"] },
+{ key: "octaveForgive", label: "Octave Folding", bits: 1, min: 0, max: 1, def: 1, options: ["0: Strict Target Octave", "1: Auto-Fold Singer Octave (2:1)"] },
+{ key: "coachStrictness", label: "JI Lock Window", bits: 2, min: 0, max: 3, def: 1, options: ["0: Relaxed (+/-35c)", "1: Studio JI (+/-18c)", "2: Tight Choir (+/-12c)", "3: Strobe (+/-8c)"] },
+{ key: "confidenceGate", label: "Coaching Gate", bits: 2, min: 0, max: 3, def: 1, options: ["0: Pitch & Timing Only", "1: High-Confidence Support/Air", "2: Calibrated Baseline + Vowel", "3: Full Studio Telemetry"] },
+{ key: "guideVoice", label: "Guide Teacher", bits: 2, min: 0, max: 3, def: 0, options: ["0: LV1 Singer + LX1 Cushion", "1: Pure LX1 Vowel Pad", "2: Clean Class-A Guitar", "3: Dual Singer + Guitar"] },
+{ key: "latencyCompIdx", label: "Mic Latency Offset", bits: 3, min: 0, max: 7, def: 1, options: ["0: 0 ms (Direct)", "1: 20 ms (Wired Jack)", "2: 40 ms (USB Interface)", "3: 60 ms (Desktop OS)", "4: 85 ms (Mobile Mic)", "5: 115 ms", "6: 150 ms", "7: 200 ms"] }
+]
+},
+datum: function () {
+return {
+dojoMode: 0,
+octaveForgive: 1,
+coachStrictness: 1,
+confidenceGate: 1,
+guideVoice: 0,
+latencyCompIdx: 1
+};
+},
+create: function (ports) {
+var z2Ops = ports["z2.p0_quadrature"].ops;
+var prngOps = ports["dqf.prng_weyl"].ops;
+var s20Ops = ports["dqf.s20_damper"].ops;
+var mOps = ports["dqf.music_lattice"].ops;
+var VC_PRESETS_6 = [
+{
+id: "dojo_bypass_off",
+title: "Off -- Standard Band Playback (Vocal Dojo Inactive)",
+spec: { dojoMode: 0, octaveForgive: 1, coachStrictness: 1, confidenceGate: 1, guideVoice: 0, latencyCompIdx: 1 }
+},
+{
+id: "show_and_echo_studio",
+title: "4-Bar Show & Echo Dojo (Bars 1-2 Guide Shows -> Bars 3-4 You Echo, +/-18c JI Lock)",
+spec: { dojoMode: 1, octaveForgive: 1, coachStrictness: 1, confidenceGate: 2, guideVoice: 0, latencyCompIdx: 1 }
+},
+{
+id: "ghost_cushion_beginner",
+title: "Beginner Ghost-Guide Sing-Along (16% Ooh Cushion + +/-35c Octave-Forgiving)",
+spec: { dojoMode: 2, octaveForgive: 1, coachStrictness: 0, confidenceGate: 1, guideVoice: 1, latencyCompIdx: 2 }
+},
+{
+id: "controlled_vowel_drill",
+title: "Controlled Vowel & Jaw Drill (Ooh Cord Closure -> Ahh Open-Jaw Resonance)",
+spec: { dojoMode: 3, octaveForgive: 1, coachStrictness: 1, confidenceGate: 2, guideVoice: 1, latencyCompIdx: 1 }
+},
+{
+id: "guitar_topline_ear_dojo",
+title: "Clean Guitar Hook Ear-Trainer (Guitar Shows Melody -> Pure Pitch & Timing Echo)",
+spec: { dojoMode: 1, octaveForgive: 1, coachStrictness: 2, confidenceGate: 0, guideVoice: 2, latencyCompIdx: 1 }
+},
+{
+id: "strict_strobe_master",
+title: "Strict Octave Strobe Master (+/-8c Pure Just Intonation & Full Support Telemetry)",
+spec: { dojoMode: 1, octaveForgive: 0, coachStrictness: 3, confidenceGate: 3, guideVoice: 3, latencyCompIdx: 1 }
+}
+];
+function normalizeSpec(specIn) {
+var s = specIn || {};
+return {
+dojoMode: clampInt(s.dojoMode === undefined ? 0 : s.dojoMode, 0, 3),
+octaveForgive: clampInt(s.octaveForgive === undefined ? 1 : s.octaveForgive, 0, 1),
+coachStrictness: clampInt(s.coachStrictness === undefined ? 1 : s.coachStrictness, 0, 3),
+confidenceGate: clampInt(s.confidenceGate === undefined ? 1 : s.confidenceGate, 0, 3),
+guideVoice: clampInt(s.guideVoice === undefined ? 0 : s.guideVoice, 0, 3),
+latencyCompIdx: clampInt(s.latencyCompIdx === undefined ? 1 : s.latencyCompIdx, 0, 7)
+};
+}
+function encodeVc12(specIn) {
+if (typeof specIn === "number" && specIn >= VC1_BASE && specIn < VC1_LIMIT) {
+return Math.trunc(specIn);
+}
+var s = normalizeSpec(specIn);
+var idx12 = (
+(s.dojoMode & 3) |
+((s.octaveForgive & 1) << 2) |
+((s.coachStrictness & 3) << 3) |
+((s.confidenceGate & 3) << 5) |
+((s.guideVoice & 3) << 7) |
+((s.latencyCompIdx & 7) << 9)
+) & 4095;
+return VC1_BASE + idx12;
+}
+function decodeVc12(codeIn) {
+var raw = Math.trunc(codeIn === undefined ? (VC1_BASE + 549) : codeIn);
+var idx12 = (raw >= VC1_BASE && raw < VC1_LIMIT) ? (raw - VC1_BASE) : (raw & 4095);
+var w = VC1_BASE + idx12;
+var dojoMode = idx12 & 3;
+var octaveForgive = (idx12 >>> 2) & 1;
+var coachStrictness = (idx12 >>> 3) & 3;
+var confidenceGate = (idx12 >>> 5) & 3;
+var guideVoice = (idx12 >>> 7) & 3;
+var latencyCompIdx = (idx12 >>> 9) & 7;
+return {
+code: w,
+dojoMode: dojoMode,
+octaveForgive: octaveForgive,
+coachStrictness: coachStrictness,
+confidenceGate: confidenceGate,
+guideVoice: guideVoice,
+latencyCompIdx: latencyCompIdx,
+latencyOffsetMs: LATENCY_MS_8[latencyCompIdx],
+lockWindowCentsTenths: LOCK_WINDOW_CENTS_TENTHS_4[coachStrictness],
+closeWindowCentsTenths: CLOSE_WINDOW_CENTS_TENTHS_4[coachStrictness]
+};
+}
+function packPatchHex(specOrCode) {
+var code = typeof specOrCode === "number" ? encodeVc12(specOrCode) : encodeVc12(specOrCode || {});
+var idx12 = (code - VC1_BASE) & 4095;
+var word16 = VC1_WIRE_TAG | idx12;
+var tag16 = crc16Vc1(word16);
+return (
+"VC1" +
+byteToHex2((word16 >>> 8) & 255) +
+byteToHex2(word16 & 255) +
+byteToHex2((tag16 >>> 8) & 255) +
+byteToHex2(tag16 & 255)
+);
+}
+function unpackPatchHex(patchStr) {
+var s = String(patchStr || "").trim().toUpperCase();
+if (s.length !== 11 || s.slice(0, 3) !== "VC1" || !/^[0-9A-F]{8}$/.test(s.slice(3))) {
+return { ok: 0, valid: 0, healed: 0, flippedBit: -1, distance: -1, code: encodeVc12({}), spec: normalizeSpec({}) };
+}
+var buf = new Uint8Array(4);
+for (var bi = 0; bi < 4; bi++) {
+buf[bi] = parseInt(s.slice(3 + bi * 2, 5 + bi * 2), 16) & 255;
+}
+var w0 = ((buf[0] << 8) | buf[1]) & 65535;
+var c0 = ((buf[2] << 8) | buf[3]) & 65535;
+if ((w0 & 61440) === VC1_WIRE_TAG && crc16Vc1(w0) === c0) {
+var exactCode = VC1_BASE + (w0 & 4095);
+return { ok: 1, valid: 1, healed: 0, flippedBit: -1, distance: 0, code: exactCode, spec: decodeVc12(exactCode) };
+}
+for (var bit = 0; bit < 32; bit++) {
+var byteIdx = bit >>> 3;
+var mask = 1 << (7 - (bit & 7));
+buf[byteIdx] ^= mask;
+var candW = ((buf[0] << 8) | buf[1]) & 65535;
+var candC = ((buf[2] << 8) | buf[3]) & 65535;
+buf[byteIdx] ^= mask;
+if ((candW & 61440) === VC1_WIRE_TAG && crc16Vc1(candW) === candC) {
+var healedCode = VC1_BASE + (candW & 4095);
+return { ok: 1, valid: 1, healed: 1, flippedBit: bit, distance: 1, code: healedCode, spec: decodeVc12(healedCode) };
+}
+}
+return { ok: 0, valid: 0, healed: 0, flippedBit: -1, distance: -1, code: encodeVc12({}), spec: normalizeSpec({}) };
+}
+function getPresetById(presetId) {
+var want = String(presetId || "").trim().toLowerCase();
+for (var i = 0; i < VC_PRESETS_6.length; i++) {
+if (VC_PRESETS_6[i].id === want) return VC_PRESETS_6[i];
+}
+return VC_PRESETS_6[0];
+}
+function resolveDojoBarMixSchedule(vcCodeIn, barIdxIn) {
+var cfg = decodeVc12(vcCodeIn);
+var barIn4 = Math.abs(Math.trunc(barIdxIn || 0)) & 3;
+if (cfg.dojoMode === 0) {
+return {
+active: 0,
+phase: "normal",
+barIn4: barIn4,
+micListenOpen: 0,
+targetVowel: "any",
+leadMixPct: 100,
+leadVoxMixPct: 100,
+backupVoxMixPct: 100,
+bannerText: "Vocal Dojo Off -- Normal 8-Bus Playback"
+};
+}
+var isEchoHalf = (barIn4 >= 2);
+var targetVowel = cfg.dojoMode === 3
+? ((Math.trunc((barIdxIn || 0) / 4) & 1) === 0 ? "ooh" : "ahh")
+: "ahh";
+var vowelTag = targetVowel === "ooh" ? "'Oooh' (Gentle Cord Closure)" : "'Ahhh' (Open Jaw Resonance)";
+if (!isEchoHalf) {
+var guideLeadPct = (cfg.guideVoice === 2 || cfg.guideVoice === 3) ? 116 : 82;
+var guideLvPct = (cfg.guideVoice === 0 || cfg.guideVoice === 3) ? 124 : 0;
+var guideBvPct = (cfg.guideVoice === 1) ? 122 : 96;
+return {
+active: 1,
+phase: "show",
+barIn4: barIn4,
+micListenOpen: 0,
+targetVowel: targetVowel,
+leadMixPct: guideLeadPct,
+leadVoxMixPct: guideLvPct,
+backupVoxMixPct: guideBvPct,
+bannerText: "IT SHOWS YOU (Bar " + (barIn4 + 1) + "/2) -- Listen to Target Phrase " + (cfg.dojoMode === 3 ? vowelTag : "")
+};
+}
+var ghostPct = cfg.dojoMode === 2 ? 16 : 0;
+var echoLeadPct = cfg.guideVoice === 2 ? ghostPct : 72;
+return {
+active: 1,
+phase: "echo",
+barIn4: barIn4,
+micListenOpen: 1,
+targetVowel: targetVowel,
+leadMixPct: echoLeadPct,
+leadVoxMixPct: ghostPct,
+backupVoxMixPct: cfg.dojoMode === 2 ? 18 : 0,
+bannerText: "YOU SHOW IT (Bar " + (barIn4 - 1) + "/2) -- Sing Echo Over Band Wall " + (cfg.dojoMode === 3 ? vowelTag : "")
+};
+}
+function computeSignedCentOffsetTenths(detectedHzTenthsIn, targetHzTenthsIn, octaveForgiveIn) {
+var det = Math.max(1, Math.trunc(detectedHzTenthsIn || 1));
+var trg = Math.max(1, Math.trunc(targetHzTenthsIn || 1));
+var forgive = Boolean(octaveForgiveIn);
+var octaveShift = 0;
+if (forgive) {
+while (det * 3 < trg * 2 && octaveShift < 4) {
+det *= 2;
+octaveShift--;
+}
+while (det * 2 > trg * 3 && octaveShift > -4) {
+trg *= 2;
+octaveShift++;
+}
+}
+if (det === trg) {
+return { centsTenths: 0, foldedDetectedTenths: det, octaveShift: octaveShift };
+}
+var sign = 1;
+var hi = det;
+var lo = trg;
+if (det < trg) {
+sign = -1;
+hi = trg;
+lo = det;
+}
+var octs = 0;
+while (hi >= lo * 2 && octs < 6) {
+lo *= 2;
+octs++;
+}
+var remCentsTenths = mOps.centsTenthsFromRatio(hi, lo);
+var totalMag = octs * 12000 + remCentsTenths;
+if (forgive && totalMag > 6000) {
+var altMag = 12000 - (totalMag % 12000);
+sign = -sign;
+totalMag = altMag;
+}
+return {
+centsTenths: cleanZero(sign * totalMag),
+foldedDetectedTenths: det,
+octaveShift: octaveShift
+};
+}
+function detectPitchAmdfInt16(slab16, sampleRateIn, optNoiseFloor16) {
+var sr = Math.max(8000, Math.trunc(sampleRateIn || SAMPLE_RATE));
+var n = slab16 ? slab16.length : 0;
+if (n < 512) {
+return { voiced: 0, freqTenths: 0, tauSamples: 0, dipBps: 0, peak16: 0, meanAbs16: 0, snrDb: 0, clipped: 0 };
+}
+var peak16 = 0;
+var sumAbs = 0;
+for (var i = 0; i < n; i++) {
+var v = Math.trunc(slab16[i] || 0);
+var av = v < 0 ? -v : v;
+if (av > peak16) peak16 = av;
+sumAbs += av;
+}
+var meanAbs16 = Math.trunc(sumAbs / n);
+var clipped = peak16 >= 31800 ? 1 : 0;
+var floor16 = Math.max(48, Math.trunc(optNoiseFloor16 || 96));
+var snrRatio = Math.trunc((meanAbs16 * 100) / Math.max(1, floor16));
+var snrDb = snrRatio >= 1600 ? 24 : (snrRatio >= 800 ? 18 : (snrRatio >= 400 ? 12 : (snrRatio >= 200 ? 6 : 0)));
+if (meanAbs16 < Math.max(140, floor16 * 2)) {
+return { voiced: 0, freqTenths: 0, tauSamples: 0, dipBps: 0, peak16: peak16, meanAbs16: meanAbs16, snrDb: snrDb, clipped: clipped };
+}
+var minTau = Math.max(24, Math.trunc(sr / 800));
+var maxTau = Math.min(n >> 1, Math.trunc(sr / 72));
+var winLen = Math.min(n - maxTau - 2, Math.max(256, Math.trunc(sr / 60)));
+if (winLen < 128 || maxTau <= minTau) {
+return { voiced: 0, freqTenths: 0, tauSamples: 0, dipBps: 0, peak16: peak16, meanAbs16: meanAbs16, snrDb: snrDb, clipped: clipped };
+}
+function amdfAtLag(tau, stride) {
+var diffSum = 0;
+var cnt = 0;
+for (var j = 0; j < winLen; j += stride) {
+var d = Math.trunc(slab16[j]) - Math.trunc(slab16[j + tau]);
+diffSum += (d < 0 ? -d : d);
+cnt++;
+}
+return cnt > 0 ? Math.trunc(diffSum / cnt) : 65535;
+}
+var dArr = new Int32Array(maxTau + 3);
+var cmndBps = new Int32Array(maxTau + 3);
+var cumSum = 0;
+var countLags = 0;
+var globalBestTau = minTau;
+var globalMinCmnd = 100000;
+for (var tau = minTau; tau <= maxTau; tau++) {
+var dVal = (tau <= 180 || (tau & 1) === 0)
+? amdfAtLag(tau, 2)
+: dArr[tau - 1];
+dArr[tau] = dVal;
+cumSum += dVal;
+countLags++;
+var normBps = cumSum > 0 ? Math.trunc((dVal * countLags * 10000) / cumSum) : 10000;
+cmndBps[tau] = normBps;
+if (normBps < globalMinCmnd) {
+globalMinCmnd = normBps;
+globalBestTau = tau;
+}
+}
+var chosenCoarseTau = globalBestTau;
+var yinThresh = Math.max(2200, Math.trunc((globalMinCmnd * 1280) / 1024));
+for (var tScan = minTau + 1; tScan <= maxTau - 2; tScan++) {
+if (cmndBps[tScan] <= yinThresh) {
+while (tScan + 1 <= maxTau - 1 && cmndBps[tScan + 1] <= cmndBps[tScan]) {
+tScan++;
+}
+chosenCoarseTau = tScan;
+break;
+}
+}
+var fineStart = Math.max(minTau, chosenCoarseTau - 3);
+var fineEnd = Math.min(maxTau, chosenCoarseTau + 3);
+var bestTau = chosenCoarseTau;
+var bestFineD = 2147483647;
+for (var tf = fineStart; tf <= fineEnd; tf++) {
+var df = amdfAtLag(tf, 1);
+if (df < bestFineD) {
+bestFineD = df;
+bestTau = tf;
+}
+}
+var halfTau = bestTau >> 1;
+if (halfTau >= minTau) {
+var halfD = amdfAtLag(halfTau, 1);
+if (halfD * 1024 <= bestFineD * 1080) {
+bestTau = halfTau;
+bestFineD = halfD;
+}
+}
+var refScale = Math.max(1, meanAbs16 * 2);
+var dipBps = clampInt(10000 - Math.trunc((bestFineD * 10000) / refScale), 0, 10000);
+var voiced = (dipBps >= 5200 && bestTau > 0) ? 1 : 0;
+var tau16 = bestTau * 16;
+if (voiced && bestTau > minTau && bestTau < maxTau) {
+var dMinus = amdfAtLag(bestTau - 1, 1);
+var dPlus = amdfAtLag(bestTau + 1, 1);
+var denom = 2 * (dMinus + dPlus - 2 * bestFineD);
+if (denom > 8) {
+var delta16 = clampInt(Math.trunc(((dMinus - dPlus) * 16) / denom), -8, 8);
+tau16 = Math.max(minTau * 16, bestTau * 16 + delta16);
+}
+}
+var freqTenths = voiced ? Math.trunc((sr * 160) / Math.max(16, tau16)) : 0;
+return {
+voiced: voiced,
+freqTenths: freqTenths,
+tauSamples: bestTau,
+tau16: tau16,
+dipBps: dipBps,
+peak16: peak16,
+meanAbs16: meanAbs16,
+snrDb: snrDb,
+clipped: clipped
+};
+}
+function createPostureSvfState() {
+return {
+fund: { bp: 0, lp: 0, hp: 0 },
+open: { bp: 0, lp: 0, hp: 0 },
+ring: { bp: 0, lp: 0, hp: 0 }
+};
+}
+function probeVocalPostureInt16(slab16, tauSamplesIn, optSvfState, sampleRateIn) {
+var sr = Math.max(8000, Math.trunc(sampleRateIn || SAMPLE_RATE));
+var nFrames = slab16 ? slab16.length : 0;
+var svf = optSvfState || createPostureSvfState();
+if (nFrames <= 0) {
+return { fundBps: 0, openBps: 0, ringBps: 0, airBps: 0, attackRatioBps: 10000, posPeak: 0, negPeak: 0 };
+}
+var tau = Math.max(24, Math.trunc(tauSamplesIn || 240));
+var f0Hz = Math.trunc(sr / tau);
+var fFundQ10 = clampInt(Math.trunc((f0Hz * 134) / 1000), 12, 220);
+var fOpenQ10 = 104; // ~780 Hz open-jaw "Ahhh" F1/F2 vowel core
+var fRingQ10 = 388; // ~2900 Hz singer's formant presence ring (matches LV1/LX1 belt!)
+var eFund = 0, eOpen = 0, eRing = 0, eAir = 0;
+var peakOnset = 0, sumBody = 0, bodyCnt = 0;
+var posPeak = 0, negPeak = 0;
+var onsetLim = Math.min(512, Math.trunc(nFrames / 3));
+for (var i = 0; i < nFrames; i++) {
+var x = Math.trunc(slab16[i] || 0) >> 4;
+if (x > posPeak) posPeak = x;
+if (-x > negPeak) negPeak = -x;
+var ax = x < 0 ? -x : x;
+if (i < onsetLim) {
+if (ax > peakOnset) peakOnset = ax;
+} else {
+sumBody += ax;
+bodyCnt++;
+}
+stepSvfQ10(x, svf.fund, fFundQ10, 360);
+stepSvfQ10(x, svf.open, fOpenQ10, 380);
+stepSvfQ10(x, svf.ring, fRingQ10, 420);
+var bFund = svf.fund.bp;
+var bOpen = svf.open.bp;
+var bRing = svf.ring.bp;
+var hAir = svf.ring.hp;
+eFund += (bFund < 0 ? -bFund : bFund);
+eOpen += (bOpen < 0 ? -bOpen : bOpen);
+eRing += (bRing < 0 ? -bRing : bRing);
+eAir += (hAir < 0 ? -hAir : hAir);
+}
+var tot = Math.max(1, eFund + eOpen + eRing + eAir);
+var meanBody = Math.max(1, bodyCnt > 0 ? Math.trunc(sumBody / bodyCnt) : peakOnset);
+return {
+fundBps: Math.trunc((eFund * 10000) / tot),
+openBps: Math.trunc((eOpen * 10000) / tot),
+ringBps: Math.trunc((eRing * 10000) / tot),
+airBps: Math.trunc((eAir * 10000) / tot),
+attackRatioBps: Math.trunc((peakOnset * 10000) / meanBody),
+posPeak: posPeak,
+negPeak: negPeak
+};
+}
+function calibrateVoiceBaseline(slabsIn, sampleRateIn) {
+var slabs = Array.isArray(slabsIn) ? slabsIn : (slabsIn ? [slabsIn] : []);
+var sr = Math.max(8000, Math.trunc(sampleRateIn || SAMPLE_RATE));
+var svf = createPostureSvfState();
+var voicedCnt = 0;
+var sumFreqT = 0, minFreqT = 999999, maxFreqT = 0;
+var sumFund = 0, sumOpen = 0, sumRing = 0, sumAir = 0, sumDip = 0;
+var maxSilenceAbs = 48;
+for (var s = 0; s < slabs.length; s++) {
+var sl = slabs[s];
+var det = detectPitchAmdfInt16(sl, sr, 80);
+if (!det.voiced) {
+if (det.meanAbs16 > maxSilenceAbs && det.meanAbs16 < 900) maxSilenceAbs = det.meanAbs16;
+continue;
+}
+var post = probeVocalPostureInt16(sl, det.tauSamples, svf, sr);
+voicedCnt++;
+sumFreqT += det.freqTenths;
+if (det.freqTenths < minFreqT) minFreqT = det.freqTenths;
+if (det.freqTenths > maxFreqT) maxFreqT = det.freqTenths;
+sumFund += post.fundBps;
+sumOpen += post.openBps;
+sumRing += post.ringBps;
+sumAir += post.airBps;
+sumDip += det.dipBps;
+}
+if (voicedCnt < 1) {
+return {
+calibrated: 0,
+voicedFrames: 0,
+homeFreqTenths: 1470,
+lowFreqTenths: 1100,
+highFreqTenths: 2940,
+noiseFloor16: maxSilenceAbs,
+fundBps: 3600,
+openBps: 3400,
+ringBps: 1800,
+airBps: 1200,
+dipBps: 7500
+};
+}
+var avgF = Math.trunc(sumFreqT / voicedCnt);
+return {
+calibrated: 1,
+voicedFrames: voicedCnt,
+homeFreqTenths: avgF,
+lowFreqTenths: minFreqT,
+highFreqTenths: maxFreqT,
+noiseFloor16: clampInt(maxSilenceAbs, 48, 900),
+fundBps: Math.trunc(sumFund / voicedCnt),
+openBps: Math.trunc(sumOpen / voicedCnt),
+ringBps: Math.trunc(sumRing / voicedCnt),
+airBps: Math.trunc(sumAir / voicedCnt),
+dipBps: Math.trunc(sumDip / voicedCnt)
+};
+}
+function recommendTonicForVocalRange(lowHzTenthsIn, highHzTenthsIn, currentTonicHzIn) {
+var loT = clampInt(lowHzTenthsIn || 1100, 650, 6000);
+var hiT = clampInt(highHzTenthsIn || Math.max(loT * 2, 2600), loT + 200, 12000);
+var curHz = clampInt(currentTonicHzIn || 147, 110, 294);
+var idealTonicTenths = Math.trunc((hiT * 52) / 100);
+while (idealTonicTenths > 2940) idealTonicTenths = Math.trunc(idealTonicTenths / 2);
+while (idealTonicTenths < 1100) idealTonicTenths *= 2;
+if (idealTonicTenths < loT) {
+idealTonicTenths = clampInt(Math.trunc((loT * 112) / 100), 1100, 2940);
+}
+var bestHz = STUDIO_TONICS_17[0];
+var bestDist = 999999;
+for (var i = 0; i < STUDIO_TONICS_17.length; i++) {
+var candT = STUDIO_TONICS_17[i] * 10;
+var d = Math.abs(candT - idealTonicTenths);
+if (d < bestDist) {
+bestDist = d;
+bestHz = STUDIO_TONICS_17[i];
+}
+}
+var off = computeSignedCentOffsetTenths(bestHz * 10, curHz * 10, false);
+var semitoneShift = Math.trunc((off.centsTenths + (off.centsTenths >= 0 ? 500 : -500)) / 1000);
+var voiceClass = hiT < 2650 ? "Baritone / Low Chest"
+: (hiT < 3700 ? "Tenor / Mid-Rock"
+: (hiT < 5200 ? "High Tenor / Alto" : "Soprano / High Belt"));
+return {
+recommendedTonicHz: bestHz,
+currentTonicHz: curHz,
+semitoneShift: cleanZero(semitoneShift),
+voiceClass: voiceClass,
+comfortableLowHz: Math.trunc(loT / 10),
+comfortableHighHz: Math.trunc(hiT / 10)
+};
+}
+function evaluatePhraseTake(takeInput) {
+var inp = takeInput || {};
+var cfg = decodeVc12(inp.vcCode12);
+var sr = Math.max(8000, Math.trunc(inp.sampleRate || SAMPLE_RATE));
+var slabs = Array.isArray(inp.slabs) ? inp.slabs : [];
+var targets = Array.isArray(inp.targetNotes) ? inp.targetNotes : [];
+var baseline = (inp.baseline && inp.baseline.calibrated) ? inp.baseline : null;
+var targetVowel = String(inp.targetVowel || "any").toLowerCase();
+var prevTake = inp.prevTake || null;
+var noiseFloor16 = baseline ? baseline.noiseFloor16 : 96;
+var svf = createPostureSvfState();
+var trail = [];
+var ampRing8 = [];
+var voicedCount = 0;
+var lockedCount = 0;
+var closeCount = 0;
+var clippedCount = 0;
+var snrGoodCount = 0;
+var sumAbsCentsT = 0;
+var sumSignedCentsT = 0;
+var firstHalfCentsSum = 0, firstHalfCnt = 0;
+var backHalfCentsSum = 0, backHalfCnt = 0;
+var firstHalfEnvSum = 0, backHalfEnvSum = 0;
+var sumFundBps = 0, sumOpenBps = 0, sumRingBps = 0, sumAirBps = 0, sumDipBps = 0;
+var maxAttackRatioBps = 10000;
+var minSungFreqT = 999999, maxSungFreqT = 0;
+var firstVoicedSlabIdx = -1;
+var nSlabs = slabs.length;
+for (var s = 0; s < nSlabs; s++) {
+var rec = slabs[s];
+var slabArr = (rec && rec.slab16) ? rec.slab16 : rec;
+var slabMs = (rec && rec.timeMs !== undefined)
+? Math.max(0, Math.trunc(rec.timeMs) - cfg.latencyOffsetMs)
+: Math.max(0, Math.trunc((s * 2048 * 1000) / sr) - cfg.latencyOffsetMs);
+var targetHzT = Math.trunc(inp.fallbackTargetTenths || 2200);
+for (var ti = 0; ti < targets.length; ti++) {
+var tn = targets[ti];
+if (slabMs >= Math.trunc(tn.startMs || 0) && slabMs <= Math.trunc(tn.endMs || 999999)) {
+targetHzT = Math.max(300, Math.trunc(tn.freqTenths || targetHzT));
+break;
+}
+}
+var det = detectPitchAmdfInt16(slabArr, sr, noiseFloor16);
+if (det.clipped) clippedCount++;
+if (!det.voiced) {
+trail.push({ idx: s, timeMs: slabMs, voiced: 0, freqTenths: 0, targetTenths: targetHzT, centsTenths: 0, zone: "rest" });
+continue;
+}
+if (firstVoicedSlabIdx < 0) firstVoicedSlabIdx = s;
+voicedCount++;
+if (det.snrDb >= 18) snrGoodCount++;
+if (det.freqTenths < minSungFreqT) minSungFreqT = det.freqTenths;
+if (det.freqTenths > maxSungFreqT) maxSungFreqT = det.freqTenths;
+var cOff = computeSignedCentOffsetTenths(det.freqTenths, targetHzT, cfg.octaveForgive === 1);
+var rawCentsT = cOff.centsTenths;
+var ampStep = clampInt(Math.trunc(rawCentsT / 25), -48, 48);
+ampRing8.push(ampStep);
+if (ampRing8.length > 8) ampRing8.shift();
+var s20Dc = s20Ops.dqf8TickDcZ2(ampRing8);
+var sgnS20 = z2Ops.cmpZ2(s20Dc[0], s20Dc[1], 0, 0);
+var magCenti = sgnS20 === 0 ? 0 : s20Ops.dcZ2ToCenti(sgnS20 < 0 ? -s20Dc[0] : s20Dc[0], sgnS20 < 0 ? -s20Dc[1] : s20Dc[1]);
+var smoothCentsT = Math.trunc((rawCentsT * 65 + (sgnS20 < 0 ? -magCenti : magCenti) * 25 * 35) / 100);
+var absC = Math.abs(rawCentsT);
+sumAbsCentsT += absC;
+sumSignedCentsT += rawCentsT;
+var zone = absC <= cfg.lockWindowCentsTenths ? "emerald" : (absC <= cfg.closeWindowCentsTenths ? "amber" : "rose");
+if (zone === "emerald") lockedCount++;
+else if (zone === "amber") closeCount++;
+var post = probeVocalPostureInt16(slabArr, det.tauSamples, svf, sr);
+sumFundBps += post.fundBps;
+sumOpenBps += post.openBps;
+sumRingBps += post.ringBps;
+sumAirBps += post.airBps;
+sumDipBps += det.dipBps;
+if (voicedCount <= 2 && post.attackRatioBps > maxAttackRatioBps) {
+maxAttackRatioBps = post.attackRatioBps;
+}
+if (s < Math.trunc(nSlabs / 2)) {
+firstHalfCentsSum += rawCentsT;
+firstHalfEnvSum += det.meanAbs16;
+firstHalfCnt++;
+} else {
+backHalfCentsSum += rawCentsT;
+backHalfEnvSum += det.meanAbs16;
+backHalfCnt++;
+}
+trail.push({
+idx: s,
+timeMs: slabMs,
+voiced: 1,
+freqTenths: det.freqTenths,
+foldedTenths: cOff.foldedDetectedTenths,
+targetTenths: targetHzT,
+centsTenths: cleanZero(smoothCentsT),
+rawCentsTenths: cleanZero(rawCentsT),
+zone: zone
+});
+}
+var slabDurMs = Math.max(10, Math.trunc((2048 * 1000) / sr));
+var voicedMs = voicedCount * slabDurMs;
+var snrOk = (voicedCount > 0 && clippedCount === 0 && snrGoodCount * 2 >= voicedCount) ? 1 : 0;
+var sustainOk = (voicedMs >= 340 && voicedCount >= 6 && Math.trunc(sumDipBps / Math.max(1, voicedCount)) >= 5800) ? 1 : 0;
+var calibratedOk = baseline ? 1 : 0;
+var vowelKnownOk = (targetVowel === "ahh" || targetVowel === "ooh") ? 1 : 0;
+var observabilityMask4 = (snrOk ? 1 : 0) | (sustainOk ? 2 : 0) | (calibratedOk ? 4 : 0) | (vowelKnownOk ? 8 : 0);
+if (voicedCount === 0) {
+return {
+voiced: 0,
+scoreBps: 0,
+pitchLockBps: 0,
+onsetTimingBps: 0,
+sustainSteadinessBps: 0,
+cleanCutoffBps: 0,
+meanAbsCentsTenths: 0,
+meanSignedCentsTenths: 0,
+sagCentsTenths: 0,
+openBps: 0,
+fundBps: 0,
+ringBps: 0,
+airBps: 0,
+observabilityMask4: observabilityMask4,
+postureAbstained: 1,
+cueId: "no_voice_detected",
+coachingCue: "No clean voice signal heard during the echo bars -- plug in wired headphones and sing clearly into the mic.",
+delta: null,
+trail: trail
+};
+}
+var meanAbsCentsT = Math.trunc(sumAbsCentsT / voicedCount);
+var meanSignedCentsT = Math.trunc(sumSignedCentsT / voicedCount);
+var firstMeanCents = firstHalfCnt > 0 ? Math.trunc(firstHalfCentsSum / firstHalfCnt) : meanSignedCentsT;
+var backMeanCents = backHalfCnt > 0 ? Math.trunc(backHalfCentsSum / backHalfCnt) : meanSignedCentsT;
+var sagCentsTenths = cleanZero(backMeanCents - firstMeanCents);
+var firstMeanEnv = firstHalfCnt > 0 ? Math.trunc(firstHalfEnvSum / firstHalfCnt) : 1;
+var backMeanEnv = backHalfCnt > 0 ? Math.trunc(backHalfEnvSum / backHalfCnt) : firstMeanEnv;
+var envDropBps = firstMeanEnv > 0 ? clampInt(Math.trunc(((firstMeanEnv - backMeanEnv) * 10000) / firstMeanEnv), 0, 10000) : 0;
+var avgFundBps = Math.trunc(sumFundBps / voicedCount);
+var avgOpenBps = Math.trunc(sumOpenBps / voicedCount);
+var avgRingBps = Math.trunc(sumRingBps / voicedCount);
+var avgAirBps = Math.trunc(sumAirBps / voicedCount);
+var avgDipBps = Math.trunc(sumDipBps / voicedCount);
+var lockRatio1000 = Math.trunc(((lockedCount * 1000) + (closeCount * 550)) / voicedCount);
+var centPenalty1000 = clampInt(1000 - Math.trunc(meanAbsCentsT * 12 / 10), 0, 1000);
+var pitchLockBps = clampInt(Math.trunc((5858 * (lockRatio1000 * 60 + centPenalty1000 * 40)) / 100000), 0, 5858);
+var expectedStartMs = targets.length > 0 ? Math.trunc(targets[0].startMs || 0) : 0;
+var actualStartMs = firstVoicedSlabIdx >= 0 ? Math.max(0, firstVoicedSlabIdx * slabDurMs - cfg.latencyOffsetMs) : 0;
+var timingErrMs = Math.abs(actualStartMs - expectedStartMs);
+var onsetTimingBps = clampInt(2426 - Math.trunc((timingErrMs * 2426) / 480), 0, 2426);
+var sagPenalty = Math.max(0, -sagCentsTenths - 120);
+var sustainSteadinessBps = clampInt(1005 - Math.trunc((sagPenalty * 1005) / 480) - Math.trunc((envDropBps * 220) / 10000), 0, 1005);
+var cleanCutoffBps = clippedCount > 0 ? 250 : clampInt(711 - (maxAttackRatioBps > 24000 ? 280 : 0), 0, 711);
+var scoreBps = pitchLockBps + onsetTimingBps + sustainSteadinessBps + cleanCutoffBps;
+var cueId = "locked_ji_pocket";
+var coachingCue = "Locked right into pure Just Intonation (+/-" + Math.trunc(meanAbsCentsT / 10) + "c) -- zero acoustic beating against the guitar wall!";
+var postureAbstained = 1;
+if (clippedCount > 0) {
+cueId = "mic_clipping";
+coachingCue = "Mic input clipped -- step back 4 to 6 inches from the microphone so vowel peaks stay clean.";
+} else if (cfg.confidenceGate >= 1 && snrOk && sustainOk && sagCentsTenths <= -220 && envDropBps >= 3600) {
+cueId = "diaphragm_breath_support";
+coachingCue = "Note sagged " + Math.abs(Math.trunc(sagCentsTenths / 10)) + "c flat near the cutoff -- take a low belly/diaphragm breath and keep steady air moving through the final beat.";
+postureAbstained = 0;
+} else if (cfg.confidenceGate >= 1 && snrOk && maxAttackRatioBps >= 24500) {
+cueId = "glottal_attack_slam";
+coachingCue = "Hard glottal pop on note start -- ease airflow into the vowel like a gentle 'Haa' instead of holding breath against closed cords.";
+postureAbstained = 0;
+} else if (cfg.confidenceGate >= 1 && snrOk && sustainOk && avgAirBps >= 2700 && avgDipBps < 6500) {
+cueId = "breathy_cord_closure";
+coachingCue = "Extra unvoiced air escaping -- connect your cords gently (like humming into the note) so less breath leaks out.";
+postureAbstained = 0;
+} else if (cfg.confidenceGate >= 2 && observabilityMask4 === 15 && targetVowel === "ahh" && baseline && (baseline.openBps - avgOpenBps) >= 1150) {
+cueId = "open_jaw_wider";
+coachingCue = "Tone sounded tucked vs. your calibrated 'Ahhh' -- drop your jaw a finger-width wider (like the start of a yawn) on the next pass.";
+postureAbstained = 0;
+} else if (cfg.confidenceGate >= 2 && observabilityMask4 === 15 && baseline && avgFundBps + 1200 < baseline.fundBps && avgRingBps > baseline.ringBps + 1100 && meanSignedCentsT > 140) {
+cueId = "relax_throat_squeeze";
+coachingCue = "Upper throat sounded pinched and pulled sharp -- relax your neck/chin and anchor from low breath support.";
+postureAbstained = 0;
+} else if (meanAbsCentsT > cfg.lockWindowCentsTenths) {
+if (meanSignedCentsT < -cfg.lockWindowCentsTenths) {
+cueId = "pitch_flat";
+coachingCue = "Pulled " + Math.abs(Math.trunc(meanSignedCentsT / 10)) + "c flat on the phrase -- energize breath support or try Auto-Fit Key if the chorus sits too high.";
+} else if (meanSignedCentsT > cfg.lockWindowCentsTenths) {
+cueId = "pitch_sharp";
+coachingCue = "Pushed " + Math.trunc(meanSignedCentsT / 10) + "c sharp -- ease back throat pressure and let the vowel lock into the chord fifth/third.";
+} else {
+cueId = "pitch_wander";
+coachingCue = "Pitch drifted +/-" + Math.trunc(meanAbsCentsT / 10) + "c around center -- hold each vowel steady before stepping to the next syllable.";
+}
+} else if (timingErrMs > 180) {
+cueId = "onset_timing";
+coachingCue = "Entered " + timingErrMs + " ms off the downbeat -- breathe on Beat 4 of the guide bar so your vowel lands right on Beat 1.";
+}
+var delta = null;
+if (prevTake && prevTake.voiced) {
+var dScoreBps = cleanZero(scoreBps - Math.trunc(prevTake.scoreBps || 0));
+var dAbsCentsT = cleanZero(Math.trunc(prevTake.meanAbsCentsTenths || 0) - meanAbsCentsT);
+var dOpenBps = cleanZero(avgOpenBps - Math.trunc(prevTake.openBps || 0));
+var dSagCentsT = cleanZero(sagCentsTenths - Math.trunc(prevTake.sagCentsTenths || 0));
+var improvedPitch = dAbsCentsT >= 40 ? 1 : 0;
+var improvedOpenness = dOpenBps >= 450 ? 1 : 0;
+var improvedSupport = (prevTake.sagCentsTenths <= -220 && sagCentsTenths > prevTake.sagCentsTenths + 90) ? 1 : 0;
+var deltaMsg = "";
+if (improvedPitch && improvedOpenness) {
+deltaMsg = "Take 2 locked +" + Math.trunc(dAbsCentsT / 10) + "c closer to pure JI and open-jaw resonance jumped +" + Math.trunc(dOpenBps / 100) + "%!";
+} else if (improvedPitch) {
+deltaMsg = "Nice adjustment -- Take 2 tightened pitch lock by +" + Math.trunc(dAbsCentsT / 10) + "c (" + Math.trunc(scoreBps / 100) + "% unity score)!";
+} else if (improvedSupport) {
+deltaMsg = "Much steadier breath support -- end-of-phrase pitch sag improved by +" + Math.trunc(dSagCentsT / 10) + "c!";
+} else if (improvedOpenness) {
+deltaMsg = "Warmer open vowel -- mid-body resonance opened up +" + Math.trunc(dOpenBps / 100) + "% vs. Take 1!";
+} else if (meanSignedCentsT <= -220 && prevTake.meanSignedCentsTenths <= -220) {
+deltaMsg = "Still pulling flat across both takes -- click Auto-Fit Key to drop the song tonic into your natural vocal sweet spot.";
+} else {
+deltaMsg = "Take-to-Take Delta: " + (dScoreBps >= 0 ? "+" : "") + Math.trunc(dScoreBps / 100) + "% score (" + Math.trunc(meanAbsCentsT / 10) + "c avg offset).";
+}
+delta = {
+dScoreBps: dScoreBps,
+dAbsCentsTenths: dAbsCentsT,
+dOpenBps: dOpenBps,
+dSagCentsTenths: dSagCentsT,
+improvedPitch: improvedPitch,
+improvedOpenness: improvedOpenness,
+improvedSupport: improvedSupport,
+summary: deltaMsg
+};
+}
+return {
+voiced: 1,
+scoreBps: scoreBps,
+pitchLockBps: pitchLockBps,
+onsetTimingBps: onsetTimingBps,
+sustainSteadinessBps: sustainSteadinessBps,
+cleanCutoffBps: cleanCutoffBps,
+lockedFrames: lockedCount,
+voicedFrames: voicedCount,
+minFreqTenths: minSungFreqT,
+maxFreqTenths: maxSungFreqT,
+meanAbsCentsTenths: cleanZero(meanAbsCentsT),
+meanSignedCentsTenths: cleanZero(meanSignedCentsT),
+sagCentsTenths: sagCentsTenths,
+envDropBps: envDropBps,
+fundBps: avgFundBps,
+openBps: avgOpenBps,
+ringBps: avgRingBps,
+airBps: avgAirBps,
+observabilityMask4: observabilityMask4,
+postureAbstained: postureAbstained,
+advanceReady: scoreBps >= 7500 ? 1 : 0,
+cueId: cueId,
+coachingCue: coachingCue,
+delta: delta,
+trail: trail
+};
+}
+function synthesizeDemoVoiceSlabsInt16(specIn) {
+var s = specIn || {};
+var sr = Math.max(8000, Math.trunc(s.sampleRate || SAMPLE_RATE));
+var nSlabs = clampInt(s.slabCount === undefined ? 10 : s.slabCount, 1, 64);
+var slabLen = clampInt(s.slabFrames === undefined ? 2048 : s.slabFrames, 512, 4096);
+var baseFreqT = clampInt(s.freqTenths || 2200, 750, 7800);
+var endSagCentsT = clampInt(s.endSagCentsTenths || 0, -900, 900);
+var openWeight = clampInt(s.openWeight === undefined ? 520 : s.openWeight, 40, 900);
+var ringWeight = clampInt(s.ringWeight === undefined ? 240 : s.ringWeight, 20, 800);
+var airNoise = clampInt(s.airNoise === undefined ? 40 : s.airNoise, 0, 900);
+var envDropPct = clampInt(s.envDropPct || 0, 0, 85);
+var out = [];
+var ph24 = 0;
+var phOpen24 = 0;
+var phRing24 = 0;
+var rng = 2246822519;
+for (var b = 0; b < nSlabs; b++) {
+var slab = new Int16Array(slabLen);
+var prog1000 = nSlabs > 1 ? Math.trunc((b * 1000) / (nSlabs - 1)) : 0;
+var curSagC = b >= Math.trunc(nSlabs / 2)
+? Math.trunc((endSagCentsT * (prog1000 - 500)) / 500)
+: 0;
+var curFreqT = Math.max(600, Math.trunc((baseFreqT * (12000 + Math.trunc((curSagC * 693) / 1000))) / 12000));
+var ampScale10 = 1024 - Math.trunc((1024 * envDropPct * prog1000) / 100000);
+var inc24 = Math.max(1024, Math.trunc((curFreqT * 16777216) / (sr * 10)));
+var openMult = Math.max(2, Math.trunc((7800 + Math.trunc(curFreqT / 2)) / curFreqT));
+var ringMult = Math.max(5, Math.trunc((29000 + Math.trunc(curFreqT / 2)) / curFreqT));
+for (var i = 0; i < slabLen; i++) {
+var p14 = (ph24 >>> 10) & 16383;
+var h1 = sin16384Q10(p14);
+var h2 = sin16384Q10((p14 * 2) & 16383);
+var hOpen = sin16384Q10((phOpen24 >>> 10) & 16383);
+var hRing = sin16384Q10((phRing24 >>> 10) & 16383);
+rng = (Math.imul(rng, 1664525) + 1013904223) >>> 0;
+var hiss = (((rng >>> 16) & 1023) - 512) - (((rng >>> 6) & 1023) - 512);
+var mixQ10 = Math.trunc((h1 * 620 + h2 * 240 + hOpen * openWeight + hRing * ringWeight + Math.trunc((hiss * airNoise) / 2)) / 1400);
+var scaled16 = clampInt(Math.trunc(((mixQ10 * ampScale10) >> 10) * 14), -32767, 32767);
+slab[i] = scaled16;
+ph24 = (ph24 + inc24) & 16777215;
+phOpen24 = (phOpen24 + inc24 * openMult) & 16777215;
+phRing24 = (phRing24 + inc24 * ringMult) & 16777215;
+}
+out.push({
+slab16: slab,
+timeMs: Math.trunc((b * slabLen * 1000) / sr) + 20
+});
+}
+return out;
+}
+return {
+encode: encodeVc12,
+decode: decodeVc12,
+ops: {
+VC1_BASE: VC1_BASE,
+VC1_SPAN: VC1_SPAN,
+VC1_LIMIT: VC1_LIMIT,
+LATENCY_MS_8: LATENCY_MS_8,
+STUDIO_TONICS_17: STUDIO_TONICS_17,
+VC_PRESETS_6: VC_PRESETS_6,
+getPresetById: getPresetById,
+encodeVc12: encodeVc12,
+decodeVc12: decodeVc12,
+packPatchHex: packPatchHex,
+unpackPatchHex: unpackPatchHex,
+unpackAndHealPatchHex: unpackPatchHex,
+resolveDojoBarMixSchedule: resolveDojoBarMixSchedule,
+computeSignedCentOffsetTenths: computeSignedCentOffsetTenths,
+detectPitchAmdfInt16: detectPitchAmdfInt16,
+createPostureSvfState: createPostureSvfState,
+probeVocalPostureInt16: probeVocalPostureInt16,
+calibrateVoiceBaseline: calibrateVoiceBaseline,
+recommendTonicForVocalRange: recommendTonicForVocalRange,
+evaluatePhraseTake: evaluatePhraseTake,
+synthesizeDemoVoiceSlabsInt16: synthesizeDemoVoiceSlabsInt16
+},
+verify: function () {
+for (var idx = 0; idx < VC1_SPAN; idx++) {
+var code = VC1_BASE + idx;
+var dec = decodeVc12(code);
+if (dec.code !== code || encodeVc12(dec) !== code) return false;
+}
+for (var p = 0; p < VC_PRESETS_6.length; p++) {
+var pCode = encodeVc12(VC_PRESETS_6[p].spec);
+var hx = packPatchHex(pCode);
+var clean = unpackPatchHex(hx);
+if (!clean.ok || !clean.valid || clean.healed !== 0 || clean.code !== pCode) return false;
+var raw4 = new Uint8Array(4);
+for (var b = 0; b < 4; b++) raw4[b] = parseInt(hx.slice(3 + b * 2, 5 + b * 2), 16);
+for (var bit = 0; bit < 32; bit++) {
+var bi = bit >>> 3;
+var m = 1 << (7 - (bit & 7));
+raw4[bi] ^= m;
+var badHex = "VC1" + byteToHex2(raw4[0]) + byteToHex2(raw4[1]) + byteToHex2(raw4[2]) + byteToHex2(raw4[3]);
+raw4[bi] ^= m;
+var healed = unpackPatchHex(badHex);
+if (!healed.ok || !healed.valid || healed.healed !== 1 || healed.flippedBit !== bit || healed.code !== pCode) {
+return false;
+}
+}
+}
+var testFreqs = [1100, 2200, 4400];
+for (var tf = 0; tf < testFreqs.length; tf++) {
+var wantF = testFreqs[tf];
+var demoSlabs = synthesizeDemoVoiceSlabsInt16({ freqTenths: wantF, slabCount: 1 });
+var detRes = detectPitchAmdfInt16(demoSlabs[0].slab16, 48000, 80);
+if (!detRes.voiced) return false;
+var errC = computeSignedCentOffsetTenths(detRes.freqTenths, wantF, false);
+if (Math.abs(errC.centsTenths) > 25) return false;
+}
+var octFold = computeSignedCentOffsetTenths(1100, 2200, true);
+if (octFold.centsTenths !== 0 || octFold.octaveShift !== -1) return false;
+var vcStudio = encodeVc12(VC_PRESETS_6[1].spec);
+var schShow = resolveDojoBarMixSchedule(vcStudio, 0);
+var schEcho = resolveDojoBarMixSchedule(vcStudio, 2);
+if (schShow.phase !== "show" || schShow.micListenOpen !== 0 || schEcho.phase !== "echo" || schEcho.micListenOpen !== 1 || schEcho.leadVoxMixPct !== 0) {
+return false;
+}
+var shortSlabs = synthesizeDemoVoiceSlabsInt16({ freqTenths: 2160, slabCount: 2, openWeight: 90 });
+var uncalRes = evaluatePhraseTake({
+vcCode12: vcStudio,
+slabs: shortSlabs,
+targetNotes: [{ startMs: 0, endMs: 800, freqTenths: 2200 }],
+targetVowel: "ahh",
+baseline: null
+});
+if (!uncalRes.voiced || uncalRes.postureAbstained !== 1 || uncalRes.cueId === "open_jaw_wider") return false;
+var calSlabs = synthesizeDemoVoiceSlabsInt16({ freqTenths: 1470, slabCount: 10, openWeight: 620, ringWeight: 240 });
+var baseDatum = calibrateVoiceBaseline(calSlabs.map(function (r) { return r.slab16; }), 48000);
+if (!baseDatum.calibrated || baseDatum.openBps < 2200) return false;
+var take1Slabs = synthesizeDemoVoiceSlabsInt16({ freqTenths: 2158, slabCount: 10, openWeight: 80, ringWeight: 160 });
+var take1 = evaluatePhraseTake({
+vcCode12: vcStudio,
+slabs: take1Slabs,
+targetNotes: [{ startMs: 0, endMs: 900, freqTenths: 2200 }],
+targetVowel: "ahh",
+baseline: baseDatum
+});
+if (!take1.voiced || take1.observabilityMask4 !== 15 || take1.cueId !== "open_jaw_wider" || take1.postureAbstained !== 0) {
+return false;
+}
+var take2Slabs = synthesizeDemoVoiceSlabsInt16({ freqTenths: 2200, slabCount: 10, openWeight: 620, ringWeight: 250 });
+var take2 = evaluatePhraseTake({
+vcCode12: vcStudio,
+slabs: take2Slabs,
+targetNotes: [{ startMs: 0, endMs: 900, freqTenths: 2200 }],
+targetVowel: "ahh",
+baseline: baseDatum,
+prevTake: take1
+});
+if (!take2.voiced || !take2.delta || take2.delta.dScoreBps <= 0 || take2.delta.improvedPitch !== 1 || take2.delta.improvedOpenness !== 1) {
+return false;
+}
+var sagSlabs = synthesizeDemoVoiceSlabsInt16({ freqTenths: 2200, slabCount: 12, endSagCentsTenths: -520, envDropPct: 68 });
+var sagTake = evaluatePhraseTake({
+vcCode12: vcStudio,
+slabs: sagSlabs,
+targetNotes: [{ startMs: 0, endMs: 1200, freqTenths: 2200 }],
+targetVowel: "ahh",
+baseline: baseDatum
+});
+if (sagTake.cueId !== "diaphragm_breath_support") return false;
+var keyRec = recommendTonicForVocalRange(980, 2470, 165);
+if (keyRec.recommendedTonicHz >= 165 || keyRec.semitoneShift >= 0) return false;
+return true;
+}
+};
+}
+}, install_music_vocal_coach);
+}
+if (root && root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_music_vocal_coach);
+}
+if (typeof module !== "undefined" && module.exports) {
+module.exports = { install_music_vocal_coach: install_music_vocal_coach };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
 /* @dqf-brick src/music_writers_room.js (33105 B) */
