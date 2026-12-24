@@ -8315,13 +8315,84 @@
       optional: ["dqf.writers_room", "dqf.full_band_kit", "dqf.vocal_harmonics", "dqf.acoustic_unplugged", "dqf.chamber_rock_palette", "dqf.harmony_solo", "dqf.lead_vocal"],
       legacyAlias: "orbitalSong",
       doc: {
-        summary: "Macro-Orbit whole-bar-quantized 8-archetype song form & 4-movement orbital JI song compiler.",
+        summary: "Macro-Orbit whole-bar-quantized 14-archetype song form & 8-bus orbital JI song compiler.",
         in: "{ songIds, songForm, progSeed, genreCode29, gravityCode16, producerCode12, arrangerCode12, baselineCode12, riffSeed, pocketMask8, durationSec, bridgeMode, useLrad }",
-        out: "whole-bar-quantized 8-form motif/riff plan with let-ring verse arps, 8-bar chug risers, double-kick triplets, chorus B20 shimmer, interest scanner, zero-letter ZLQ-12 score & 4-track 48 kHz stereo int24 mix",
+        out: "whole-bar-quantized 14-form motif/riff plan with let-ring verse arps, 8-bar chug risers, double-kick triplets, chorus B20 shimmer, interest scanner, zero-letter ZLQ-12 score & 8-bus 48 kHz stereo int24 mix",
         specRef: "PROC-AUDIO-STUDIO",
+        wiring: {
+          buses: [
+            { ch: 1, bit: 1, id: "lead", label: "Lead Gtr 1", ports: ["dqf.writers_room", "dqf.distortion_cartridge", "dqf.fx_rack"], role: "Karplus waveguide top-line riff & hook (800..3200 Hz)" },
+            { ch: 2, bit: 2, id: "chords", label: "Rhythm Gtr L", ports: ["dqf.guitar_arranger", "dqf.acoustic_unplugged", "dqf.distortion_cartridge"], role: "Clean let-ring arps, Sitka 128-tap FIR strums & Left power wall" },
+            { ch: 3, bit: 4, id: "bass", label: "SVT Bass", ports: ["dqf.chamber_rock_palette", "dqf.music_lattice"], role: "Sub-bass foundation (50..250 Hz) + picked midrange clank" },
+            { ch: 4, bit: 8, id: "drum", label: "Drums & B20", ports: ["dqf.cymbal_cartridge", "dqf.gravity_baseline", "dqf.full_band_kit"], role: "9-piece kit, twin-pedal triplets & Chladni B20 bronze crashes" },
+            { ch: 5, bit: 16, id: "gtr2", label: "Gtr 2 R & Keys", ports: ["dqf.full_band_kit", "dqf.chamber_rock_palette"], role: "Galois conjugate (a,-b) Right wall, Hammond B3 & Chamber Cello" },
+            { ch: 6, bit: 32, id: "harm", label: "Harmony & Solo", ports: ["dqf.harmony_solo", "dqf.distortion_cartridge"], role: "Diatonic 5:4/6:5/4:3 twin-lead harmony & L02 Bridge solo" },
+            { ch: 7, bit: 64, id: "leadvox", label: "Lead Vocal", ports: ["dqf.lead_vocal"], role: "Rosetta 15-op prosody formant lead vocal (F1..F3 + 2950 Hz cut)" },
+            { ch: 8, bit: 128, id: "backupvox", label: "Backup Choir", ports: ["dqf.vocal_harmonics"], role: "3-part JI vowel pads, phrase-end answers & stadium gang shouts" }
+          ],
+          chains: [
+            {
+              id: "driven_guitar_lead",
+              label: "Driven Electric Guitar Lead Chain",
+              domain: "pcm_int24_48khz",
+              forbidRoles: ["lfo_chorus"],
+              stages: [
+                { id: "karplus_wg256", role: "waveguide_exciter", port: "dqf.music_lattice", notes: "256-slot triangular pluck + 14 ms tension chirp + 24 ms fretMute" },
+                { id: "wood_thunk_258", role: "narrow_bp", port: "dqf.dsp_filter", attenuated: 1, notes: "258 Hz body resonance attenuated pre-clipper" },
+                { id: "pickup_lc_peak", role: "narrow_bp", port: "dqf.dsp_filter", attenuated: 1, notes: "Alnico LC coil peak (<= 11/100) attenuated before high-gain clip" },
+                { id: "preamp_mid_svf", role: "narrow_bp", port: "dqf.distortion_cartridge", attenuated: 1, notes: "Mid-focus SVF damped before triode clipper (CLASS-31)" },
+                { id: "cold_clipper_39k", role: "high_gain_clip", port: "dqf.distortion_cartridge", exclusive: 1, notes: "C1-matched 8:5 triode clipper + EL34 B+ rail sag" },
+                { id: "cab_fir128", role: "cabinet_ir", port: "dqf.distortion_cartridge", exclusive: 1, notes: "Single-owner 128-tap Q14 Celestion V30/Greenback FIR (ribbonLp bypassed when cabBody>=1)" },
+                { id: "stereo_delay_z2", role: "echo_delay", port: "dqf.fx_rack", notes: "Consonance-gated Z[sqrt(2)] stereo delay (LFO chorus forbidden on tube leads)" }
+              ]
+            },
+            {
+              id: "clean_verse_bed",
+              label: "Touch-Sensitive Clean / Sitka Verse Bed",
+              domain: "pcm_int24_48khz",
+              forbidRoles: [],
+              stages: [
+                { id: "arp_strum_rake", role: "waveguide_exciter", port: "dqf.guitar_arranger", notes: "Let-ring octave-lifted arpeggio or 6-string strum rake" },
+                { id: "sitka_fir128", role: "cabinet_ir", port: "dqf.acoustic_unplugged", optionalPort: 1, exclusive: 1, notes: "128-tap Sitka dreadnought body FIR or Class-A edge-of-breakup amp" },
+                { id: "clean_lfo_chorus", role: "lfo_chorus", port: "dqf.fx_rack", notes: "Q64 helix chorus active strictly on clean/unplugged voices" }
+              ]
+            },
+            {
+              id: "overdub_vocal_tract",
+              label: "Prosody Glottal & Choir Formant Tract",
+              domain: "pcm_int24_48khz",
+              forbidRoles: ["high_gain_clip"],
+              stages: [
+                { id: "rosenberg_glottal", role: "glottal_source", port: "dqf.lead_vocal", optionalPort: 1, notes: "Weyl consonant burst + Rosenberg glottal pulse + 2-bar breath intake" },
+                { id: "svf_formants_f1_f3", role: "formant_bank", port: "dqf.dsp_filter", notes: "3-pole Chamberlin SVF vowel tract + 2950 Hz singer presence" },
+                { id: "choir_haas_spread", role: "stereo_spread", port: "dqf.vocal_harmonics", optionalPort: 1, notes: "4:5:6 / 10:12:15 JI choir cushion gated by S20 BarOccupancyGrid" }
+              ]
+            },
+            {
+              id: "master_8bus_console",
+              label: "8-Bus Console EQ, Bus Glue & Lookahead Mastering Chain",
+              domain: "pcm_int24_48khz",
+              forbidRoles: [],
+              stages: [
+                { id: "stem_sum_8bus", role: "bus_summing", port: "dqf.orbital_song", notes: "4 continuous core stems + 4 sparse overdub slabs + LV1 midrange pocket carve" },
+                { id: "room_er_network", role: "early_reflections", port: "dqf.fx_rack", exclusive: 1, notes: "Early-reflection studio room air" },
+                { id: "rock_console_eq5", role: "console_eq", port: "dqf.dsp_filter", exclusive: 1, notes: "5-zone rock console EQ + 2-inch tape head-gap Nyquist null" },
+                { id: "ssl_bus_comp", role: "bus_comp", port: "dqf.fx_rack", exclusive: 1, notes: "Kick-ducked stereo bus glue compressor" },
+                { id: "dc_block_out", role: "dc_output_block", port: "dqf.dsp_filter", exclusive: 1, notes: "Zero-DC integer highpass output guard" },
+                { id: "lookahead_lim_256", role: "master_limiter", port: "dqf.fx_rack", exclusive: 1, notes: "256-sample lookahead + 32x16 block-slope + 680-sample sub-bass hold (CLASS-04)" }
+              ]
+            }
+          ],
+          stateOwners: [
+            { key: "dry8StemPreBusBuffers", owner: "worker", port: "dqf.orbital_song", syncSeam: "renderSongPlanInt24 -> workerStemCache (CLASS-21 dry pre-bus stem diffing)" },
+            { key: "barOccupancyGridS20", owner: "worker", port: "dqf.s20_damper", syncSeam: "Pass-1 Ch 1..5 -> read-only Pass-2 HX1/LV1/LX1 4142 bps arbiter" }
+          ],
+          patchPorts: []
+        },
         guards: [
           "Conserve exact L01 section pulse budget: sum(mvtBoundaries) === plan.targetPulses and totalPulses === targetPulses + 4.",
-          "Keep ZLQ-12 score packet 100% free of [A-Za-z] letters and serialize cleanly into buildMinimalWorkerSource(['dqf.orbital_song'])."
+          "Keep ZLQ-12 score packet 100% free of [A-Za-z] letters and serialize cleanly into buildMinimalWorkerSource(['dqf.orbital_song']).",
+          "Enforce doc.wiring CLASS-31 single-owner cab_fir128, attenuated pre-clipper narrow_bp<=2, and zero lfo_chorus on driven_guitar_lead."
         ]
       },
       datum: function () { return [0, 0]; },

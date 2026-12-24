@@ -205,7 +205,9 @@ function loadLiveCatalog() {
   }
   return {
     cat: ctx.DQF.catalog(),
-    pgOps: (ctx.DQF.pageCartridge && ctx.DQF.pageCartridge.ops) ? ctx.DQF.pageCartridge.ops : null
+    pgOps: (ctx.DQF.pageCartridge && ctx.DQF.pageCartridge.ops) ? ctx.DQF.pageCartridge.ops : null,
+    auditSignalWiring: typeof ctx.DQF.auditSignalWiring === "function" ? ctx.DQF.auditSignalWiring : null,
+    formatWiringMapAscii: typeof ctx.DQF.formatWiringMapAscii === "function" ? ctx.DQF.formatWiringMapAscii : null
   };
 }
 
@@ -375,6 +377,21 @@ for (let m = 0; m < matched.length; m++) {
   if (it.doc && Array.isArray(it.doc.guards) && it.doc.guards.length) {
     for (let g = 0; g < it.doc.guards.length; g++) {
       console.log("     [GUARD]: " + it.doc.guards[g]);
+    }
+  }
+  if (it.doc && it.doc.wiring && live.auditSignalWiring) {
+    const wRep = live.auditSignalWiring(it.id, true);
+    console.log("     [GATE 3W]: " + (wRep.ok ? "PASS" : "FAIL") +
+      " (Buses=" + wRep.busCount + ", Chains=" + wRep.chainCount +
+      ", StateOwners=" + wRep.stateOwnerCount + ", PatchPorts=" + wRep.patchPortCount + ")");
+    if (tokens.length > 0 && live.formatWiringMapAscii) {
+      const wAscii = live.formatWiringMapAscii(it.id);
+      if (wAscii) {
+        const wLines = wAscii.split("\n");
+        for (let wl = 2; wl < wLines.length; wl++) {
+          console.log("       " + wLines[wl]);
+        }
+      }
     }
   }
   if (it.type === "app") {

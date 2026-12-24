@@ -235,9 +235,23 @@ async function verifySinglePage(cdp, htmlPath) {
         "const pins = (window.DQF && window.DQF.ui && typeof window.DQF.ui.pinMap === 'function') ? window.DQF.ui.pinMap().length : 0;" +
         "const mAud = (window.DQF && window.DQF.ui && typeof window.DQF.ui.auditMount === 'function') ? window.DQF.ui.auditMount(document) : { ok: true, faults: [] };" +
         "const pgAud = (window.DQF && window.DQF.pageCartridge && window.DQF.pageCartridge.ops && typeof window.DQF.pageCartridge.ops.auditPageZones === 'function') ? window.DQF.pageCartridge.ops.auditPageZones(document) : { ok: true, zoneCount: 0, issues: [] };" +
+        "const wAud = (window.DQF && typeof window.DQF.auditSignalWiring === 'function') ? window.DQF.auditSignalWiring('', false) : { ok: true, entityCount: 0, faults: [] };" +
+        "let wiringDrawerOk = true;" +
+        "if (window.DQF && window.DQF.activeApp && wAud.entityCount > 0) {" +
+          "window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', altKey: true, bubbles: true }));" +
+          "const wTab = document.querySelector('button[data-dbg-tab=\"wiring\"]');" +
+          "if (wTab) {" +
+            "wTab.click();" +
+            "wiringDrawerOk = Boolean(document.querySelector('.dqf-dbg-signal-map'));" +
+            "const twTab = document.querySelector('button[data-dbg-tab=\"tweaks\"]');" +
+            "if (twTab) twTab.click();" +
+            "const clsBtn = document.querySelector('button[data-dbg-act=\"close\"]');" +
+            "if (clsBtn) clsBtn.click();" +
+          "}" +
+        "}" +
         "const tabBtns = Array.from(document.querySelectorAll('nav.cmd-tabs button.tab-btn'));" +
         "const clippedTabs = tabBtns.filter((b) => { const r = b.getBoundingClientRect(); return r.width < 48 || r.height < 22 || r.left < 0 || r.right > 392; }).length;" +
-        "return { present: true, heightPx: h, pinCount: pins, tabCount: tabBtns.length, clippedTabs: clippedTabs, view: document.body.getAttribute('data-dqf-view') || '', mountOk: mAud.ok, mountFaults: mAud.faults, pgOk: pgAud.ok, pgZones: pgAud.zoneCount, pgIssues: pgAud.issues };" +
+        "return { present: true, heightPx: h, pinCount: pins, tabCount: tabBtns.length, clippedTabs: clippedTabs, view: document.body.getAttribute('data-dqf-view') || '', mountOk: mAud.ok, mountFaults: mAud.faults, pgOk: pgAud.ok, pgZones: pgAud.zoneCount, pgIssues: pgAud.issues, wiringOk: wAud.ok, wiringFaults: wAud.faults, wiringDrawerOk: wiringDrawerOk };" +
       "})()"
     );
     if (cmdGeom && cmdGeom.present) {
@@ -252,6 +266,12 @@ async function verifySinglePage(cdp, htmlPath) {
       }
       if (!cmdGeom.pgOk) {
         throw new Error("dqf.page_cartridge.auditPageZones failed: " + (cmdGeom.pgIssues || []).join(", "));
+      }
+      if (!cmdGeom.wiringOk) {
+        throw new Error("DQF.auditSignalWiring Gate 3W failed: " + JSON.stringify(cmdGeom.wiringFaults || []));
+      }
+      if (!cmdGeom.wiringDrawerOk) {
+        throw new Error("Alt+F Wiring drawer did not render .dqf-dbg-signal-map");
       }
       notes.push("cmd-bar=" + cmdGeom.heightPx + "px/" + cmdGeom.view + "/" + cmdGeom.tabCount + "tabs/" + cmdGeom.pinCount + "pins");
     }
@@ -597,9 +617,10 @@ async function verifySinglePage(cdp, htmlPath) {
         "const dbgWireTab = dbgDrawer ? dbgDrawer.querySelector('button[data-dbg-tab=\"wiring\"]') : null;" +
         "if (dbgWireTab) dbgWireTab.click();" +
         "const dbgWireCards = dbgDrawer ? dbgDrawer.querySelectorAll('.dqf-dbg-wire-card').length : 0;" +
+        "const dbgSigMapOk = Boolean(dbgDrawer && dbgDrawer.querySelector('.dqf-dbg-signal-map'));" +
         "const dbgClose = dbgDrawer ? dbgDrawer.querySelector('button[data-dbg-act=\"close\"]') : null;" +
         "if (dbgClose) dbgClose.click();" +
-        "const debugWiringOk = Boolean(dbgBtn && dbgDrawer && dbgDiffRows >= 1 && dbgFlashedOk && dbgSealTxt.indexOf('FBK1') === 0 && dbgWireCards >= 6 && dbgDrawer.classList.contains('hidden'));" +
+        "const debugWiringOk = Boolean(dbgBtn && dbgDrawer && dbgDiffRows >= 1 && dbgFlashedOk && dbgSealTxt.indexOf('FBK1') === 0 && dbgWireCards >= 6 && dbgSigMapOk && dbgDrawer.classList.contains('hidden'));" +
         "document.getElementById('btnResetTuner').click();" +
         "const resetCss = expPre.textContent || '';" +
         "let ctrlZRedoOk = true;" +

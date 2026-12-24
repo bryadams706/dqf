@@ -135,6 +135,111 @@
       return out;
     }
 
+    var EXCLUSIVE_WIRING_ROLES = {
+      cabinet_ir: 1,
+      console_eq: 1,
+      bus_comp: 1,
+      master_limiter: 1,
+      dc_output_block: 1,
+      ecc_frame_seal: 1
+    };
+
+    function normalizeWiringSpec(rawW) {
+      if (!rawW || typeof rawW !== "object") return null;
+      var buses = [];
+      if (Array.isArray(rawW.buses)) {
+        for (var b = 0; b < rawW.buses.length; b++) {
+          var rb = rawW.buses[b];
+          if (!rb || typeof rb !== "object") continue;
+          var bPorts = [];
+          if (Array.isArray(rb.ports)) {
+            for (var bp = 0; bp < rb.ports.length; bp++) {
+              if (rb.ports[bp]) bPorts.push(String(rb.ports[bp]));
+            }
+          }
+          buses.push(freezeShallow({
+            ch: typeof rb.ch === "number" ? cleanZero(Math.trunc(rb.ch)) : (b + 1),
+            bit: typeof rb.bit === "number" ? cleanZero(Math.trunc(rb.bit)) : (1 << b),
+            id: String(rb.id || ("ch" + (b + 1))),
+            label: String(rb.label || rb.id || ("Ch " + (b + 1))),
+            ports: freezeShallow(bPorts),
+            role: String(rb.role || "")
+          }));
+        }
+      }
+      var chains = [];
+      if (Array.isArray(rawW.chains)) {
+        for (var c = 0; c < rawW.chains.length; c++) {
+          var rc = rawW.chains[c];
+          if (!rc || typeof rc !== "object") continue;
+          var fRoles = [];
+          if (Array.isArray(rc.forbidRoles)) {
+            for (var fr = 0; fr < rc.forbidRoles.length; fr++) {
+              if (rc.forbidRoles[fr]) fRoles.push(String(rc.forbidRoles[fr]));
+            }
+          }
+          var stages = [];
+          if (Array.isArray(rc.stages)) {
+            for (var s = 0; s < rc.stages.length; s++) {
+              var rs = rc.stages[s];
+              if (!rs || typeof rs !== "object") continue;
+              var sRole = String(rs.role || "transform");
+              stages.push(freezeShallow({
+                id: String(rs.id || ("s" + (s + 1))),
+                role: sRole,
+                port: String(rs.port || ""),
+                optionalPort: rs.optionalPort ? 1 : 0,
+                exclusive: (rs.exclusive || EXCLUSIVE_WIRING_ROLES[sRole]) ? 1 : 0,
+                attenuated: rs.attenuated ? 1 : 0,
+                notes: String(rs.notes || "")
+              }));
+            }
+          }
+          chains.push(freezeShallow({
+            id: String(rc.id || ("chain_" + (c + 1))),
+            label: String(rc.label || rc.id || ("Chain " + (c + 1))),
+            domain: String(rc.domain || "int32"),
+            forbidRoles: freezeShallow(fRoles),
+            stages: freezeShallow(stages)
+          }));
+        }
+      }
+      var owners = [];
+      if (Array.isArray(rawW.stateOwners)) {
+        for (var o = 0; o < rawW.stateOwners.length; o++) {
+          var ro = rawW.stateOwners[o];
+          if (!ro || typeof ro !== "object") continue;
+          owners.push(freezeShallow({
+            key: String(ro.key || ""),
+            owner: String(ro.owner || ""),
+            port: String(ro.port || ""),
+            optionalPort: ro.optionalPort ? 1 : 0,
+            syncSeam: String(ro.syncSeam || "")
+          }));
+        }
+      }
+      var patchPorts = [];
+      if (Array.isArray(rawW.patchPorts)) {
+        for (var p = 0; p < rawW.patchPorts.length; p++) {
+          var rp = rawW.patchPorts[p];
+          if (!rp || typeof rp !== "object") continue;
+          patchPorts.push(freezeShallow({
+            prefix: String(rp.prefix || ""),
+            port: String(rp.port || ""),
+            optionalPort: rp.optionalPort ? 1 : 0,
+            urlHash: rp.urlHash === 0 ? 0 : 1,
+            resetDatum: rp.resetDatum === 0 ? 0 : 1
+          }));
+        }
+      }
+      return freezeShallow({
+        buses: freezeShallow(buses),
+        chains: freezeShallow(chains),
+        stateOwners: freezeShallow(owners),
+        patchPorts: freezeShallow(patchPorts)
+      });
+    }
+
     function normalizeDoc(rawDoc, optEntityId) {
       var d = unpackDocIfSealed(rawDoc);
       var gArr = [];
@@ -165,6 +270,7 @@
         eq: typeof d.eq === "string" ? d.eq : "",
         l3: (typeof d.l3 === "string" || Array.isArray(d.l3)) ? d.l3 : "",
         patch: (d.patch && typeof d.patch === "object") ? d.patch : null,
+        wiring: (d.wiring && typeof d.wiring === "object") ? normalizeWiringSpec(d.wiring) : null,
         skinHints: (d.skinHints && typeof d.skinHints === "object") ? d.skinHints : null,
         specRef: finalSpecRef,
         rosettaRef: freezeShallow(rArr),
@@ -966,6 +1072,266 @@
       };
     }
 
+    function auditWiringSpec(entityId, rawSpec, optStrictPorts) {
+      var w = (rawSpec && rawSpec.chains && rawSpec.buses) ? normalizeWiringSpec(rawSpec) : normalizeWiringSpec(rawSpec);
+      var strictPorts = (optStrictPorts !== false);
+      var faults = [];
+      var eid = String(entityId || "anonymous");
+      if (!w) {
+        return {
+          entityId: eid,
+          ok: false,
+          busCount: 0,
+          chainCount: 0,
+          stageCount: 0,
+          stateOwnerCount: 0,
+          patchPortCount: 0,
+          faultCount: 1,
+          faults: [{ entityId: eid, chainId: "", code: "MISSING_WIRING_SPEC", detail: "No doc.wiring spec provided" }]
+        };
+      }
+
+      function checkPortRef(portId, isOptional, ctxLabel, chainId) {
+        if (!portId || !strictPorts) return;
+        if (!bricks[portId] && !isOptional) {
+          faults.push({
+            entityId: eid,
+            chainId: chainId || "",
+            code: "UNKNOWN_WIRING_PORT",
+            detail: ctxLabel + " references unmounted SISO brick '" + portId + "'"
+          });
+        }
+      }
+
+      var seenBusCh = Object.create(null);
+      for (var b = 0; b < w.buses.length; b++) {
+        var bus = w.buses[b];
+        if (seenBusCh[bus.ch]) {
+          faults.push({
+            entityId: eid,
+            chainId: "bus:" + bus.id,
+            code: "DUPLICATE_BUS_CHANNEL",
+            detail: "Duplicate bus channel number " + bus.ch + " on '" + bus.id + "'"
+          });
+        }
+        seenBusCh[bus.ch] = 1;
+        for (var bp = 0; bp < bus.ports.length; bp++) {
+          checkPortRef(bus.ports[bp], true, "Bus Ch " + bus.ch + " (" + bus.id + ")", "bus:" + bus.id);
+        }
+      }
+
+      var totalStages = 0;
+      for (var c = 0; c < w.chains.length; c++) {
+        var ch = w.chains[c];
+        var forbidSet = Object.create(null);
+        for (var fr = 0; fr < ch.forbidRoles.length; fr++) {
+          forbidSet[ch.forbidRoles[fr]] = 1;
+        }
+        var exclSeen = Object.create(null);
+        var preClipUnattenBp = 0;
+        var clipSeen = 0;
+        if (ch.stages.length === 0) {
+          faults.push({
+            entityId: eid,
+            chainId: ch.id,
+            code: "EMPTY_SIGNAL_CHAIN",
+            detail: "Chain '" + ch.id + "' declares 0 stages"
+          });
+        }
+        for (var s = 0; s < ch.stages.length; s++) {
+          var st = ch.stages[s];
+          totalStages++;
+          checkPortRef(st.port, st.optionalPort === 1, "Stage '" + st.id + "'", ch.id);
+          if (forbidSet[st.role]) {
+            faults.push({
+              entityId: eid,
+              chainId: ch.id,
+              code: "FORBIDDEN_STAGE_ROLE",
+              detail: "Chain '" + ch.id + "' forbids role '" + st.role + "' at stage '" + st.id + "' (CLASS-31)"
+            });
+          }
+          if (st.exclusive === 1) {
+            if (exclSeen[st.role]) {
+              faults.push({
+                entityId: eid,
+                chainId: ch.id,
+                code: "DUPLICATE_EXCLUSIVE_STAGE",
+                detail: "Exclusive stage role '" + st.role + "' duplicated in chain '" + ch.id + "' ('" + exclSeen[st.role] + "' vs '" + st.id + "', CLASS-31)"
+              });
+            } else {
+              exclSeen[st.role] = st.id;
+            }
+          }
+          if (st.role === "narrow_bp" && st.attenuated === 0 && clipSeen === 0) {
+            preClipUnattenBp++;
+          }
+          if (st.role === "high_gain_clip") {
+            clipSeen = 1;
+            if (preClipUnattenBp >= 3) {
+              faults.push({
+                entityId: eid,
+                chainId: ch.id,
+                code: "RESONATOR_STACK_OVERFLOW",
+                detail: "Chain '" + ch.id + "' stacks " + preClipUnattenBp + " un-attenuated narrow_bp resonators before '" + st.id + "' (max 2, CLASS-31)"
+              });
+            }
+          }
+        }
+      }
+
+      for (var o = 0; o < w.stateOwners.length; o++) {
+        var ow = w.stateOwners[o];
+        var validOwner = (ow.owner === "worker" || ow.owner === "main" || ow.owner === "host_edge");
+        if (!ow.key || !validOwner || !ow.syncSeam) {
+          faults.push({
+            entityId: eid,
+            chainId: "state:" + ow.key,
+            code: "INVALID_STATE_OWNER",
+            detail: "State owner '" + ow.key + "' must specify owner in {worker,main,host_edge} and non-empty syncSeam"
+          });
+        }
+        checkPortRef(ow.port, ow.optionalPort === 1, "StateOwner '" + ow.key + "'", "state:" + ow.key);
+      }
+
+      var seenPatchPfx = Object.create(null);
+      for (var p = 0; p < w.patchPorts.length; p++) {
+        var pp = w.patchPorts[p];
+        if (!pp.prefix || seenPatchPfx[pp.prefix]) {
+          faults.push({
+            entityId: eid,
+            chainId: "patch:" + pp.prefix,
+            code: "DUPLICATE_OR_EMPTY_PATCH_PREFIX",
+            detail: "Duplicate or empty patchPorts prefix '" + pp.prefix + "'"
+          });
+        }
+        seenPatchPfx[pp.prefix] = 1;
+        checkPortRef(pp.port, pp.optionalPort === 1, "PatchPort '" + pp.prefix + "'", "patch:" + pp.prefix);
+      }
+
+      return {
+        entityId: eid,
+        ok: faults.length === 0,
+        busCount: w.buses.length,
+        chainCount: w.chains.length,
+        stageCount: totalStages,
+        stateOwnerCount: w.stateOwners.length,
+        patchPortCount: w.patchPorts.length,
+        faultCount: faults.length,
+        faults: faults
+      };
+    }
+
+    function auditSignalWiring(optTargetId, optStrictPorts) {
+      var strictPorts = (optStrictPorts !== false);
+      var targets = [];
+      if (typeof optTargetId === "string" && optTargetId) {
+        var dSingle = describe(optTargetId);
+        if (dSingle && dSingle.doc && dSingle.doc.wiring) {
+          targets.push({ id: dSingle.id, wiring: dSingle.doc.wiring });
+        }
+      } else {
+        for (var i = 0; i < brickOrder.length; i++) {
+          var bd = describe(brickOrder[i]);
+          if (bd && bd.doc && bd.doc.wiring) targets.push({ id: bd.id, wiring: bd.doc.wiring });
+        }
+        for (var j = 0; j < appOrder.length; j++) {
+          var ad = describe(appOrder[j]);
+          if (ad && ad.doc && ad.doc.wiring) targets.push({ id: ad.id, wiring: ad.doc.wiring });
+        }
+      }
+      var reports = [];
+      var allFaults = [];
+      var chainSum = 0;
+      var busSum = 0;
+      var ownerSum = 0;
+      var patchSum = 0;
+      for (var t = 0; t < targets.length; t++) {
+        var rep = auditWiringSpec(targets[t].id, targets[t].wiring, strictPorts);
+        reports.push(rep);
+        chainSum += rep.chainCount;
+        busSum += rep.busCount;
+        ownerSum += rep.stateOwnerCount;
+        patchSum += rep.patchPortCount;
+        for (var f = 0; f < rep.faults.length; f++) allFaults.push(rep.faults[f]);
+      }
+      return {
+        ok: allFaults.length === 0,
+        entityCount: reports.length,
+        busCount: busSum,
+        chainCount: chainSum,
+        stateOwnerCount: ownerSum,
+        patchPortCount: patchSum,
+        faultCount: allFaults.length,
+        faults: allFaults,
+        reports: reports
+      };
+    }
+
+    function formatWiringMapAscii(targetId) {
+      var descObj = describe(targetId);
+      if (!descObj || !descObj.doc || !descObj.doc.wiring) return "";
+      var w = descObj.doc.wiring;
+      var aud = auditWiringSpec(descObj.id, w, true);
+      var lines = [
+        "[DQF SIGNAL-CHAIN & STATE-OWNER WIRING MAP :: " + descObj.id + "]",
+        "Gate 3W Audit : " + (aud.ok ? "PASS" : ("FAIL (" + aud.faultCount + " fault(s))")) +
+          " | Buses=" + aud.busCount + " | Chains=" + aud.chainCount +
+          " | StateOwners=" + aud.stateOwnerCount + " | PatchPorts=" + aud.patchPortCount
+      ];
+      if (w.buses.length > 0) {
+        lines.push("Signal Buses  :");
+        for (var b = 0; b < w.buses.length; b++) {
+          var bus = w.buses[b];
+          lines.push(
+            "  [Ch " + bus.ch + " | bit " + bus.bit + "] " + bus.label +
+            (bus.ports.length ? (" <- " + bus.ports.join(" + ")) : "") +
+            (bus.role ? (" (" + bus.role + ")") : "")
+          );
+        }
+      }
+      if (w.chains.length > 0) {
+        lines.push("Stage Chains  :");
+        for (var c = 0; c < w.chains.length; c++) {
+          var ch = w.chains[c];
+          var arrows = [];
+          for (var s = 0; s < ch.stages.length; s++) {
+            var st = ch.stages[s];
+            var flags = [];
+            if (st.exclusive) flags.push("1x");
+            if (st.attenuated) flags.push("atten");
+            arrows.push(st.id + "[" + st.role + (flags.length ? (":" + flags.join(",")) : "") + "]");
+          }
+          lines.push(
+            "  * " + ch.label + " (" + ch.domain + ")" +
+            (ch.forbidRoles.length ? (" [forbid: " + ch.forbidRoles.join(",") + "]") : "") + ":"
+          );
+          lines.push("      " + arrows.join(" -> "));
+        }
+      }
+      if (w.stateOwners.length > 0) {
+        lines.push("State Owners  :");
+        for (var o = 0; o < w.stateOwners.length; o++) {
+          var ow = w.stateOwners[o];
+          lines.push("  * " + ow.key + " [" + ow.owner.toUpperCase() + (ow.port ? (" @ " + ow.port) : "") + "] <-> " + ow.syncSeam);
+        }
+      }
+      if (w.patchPorts.length > 0) {
+        var pTags = [];
+        for (var p = 0; p < w.patchPorts.length; p++) {
+          var pp = w.patchPorts[p];
+          pTags.push(pp.prefix + "->" + pp.port);
+        }
+        lines.push("Patch Wires   : " + pTags.join(", "));
+      }
+      if (!aud.ok) {
+        for (var f = 0; f < aud.faults.length; f++) {
+          var fl = aud.faults[f];
+          lines.push("  ! FAULT [" + fl.code + "] " + fl.chainId + ": " + fl.detail);
+        }
+      }
+      return lines.join("\n");
+    }
+
     DQF.bricks = bricks;
     DQF.brickOrder = brickOrder;
     DQF.data = dataPacks;
@@ -990,6 +1356,9 @@
     DQF.describe = describe;
     DQF.getBrickDoc = function (id) { return bricks[id] ? makeFrozenPortFacade(bricks[id]).doc : null; };
     DQF.catalog = catalog;
+    DQF.auditWiringSpec = auditWiringSpec;
+    DQF.auditSignalWiring = auditSignalWiring;
+    DQF.formatWiringMapAscii = formatWiringMapAscii;
     DQF.exportAgentBrief = exportAgentBrief;
     DQF.registerData = registerData;
     DQF.getData = getData;

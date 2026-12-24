@@ -3126,10 +3126,34 @@
       }
 
       var mountCheck = auditMount();
+      var wTargetId = "";
+      if (appId) {
+        var descA = (typeof DQF.describe === "function") ? DQF.describe(appId) : null;
+        if (descA && descA.doc && descA.doc.wiring) wTargetId = appId;
+      }
+      var sigAudit = (typeof DQF.auditSignalWiring === "function")
+        ? DQF.auditSignalWiring(wTargetId, false)
+        : { ok: true, entityCount: 0, busCount: 0, chainCount: 0, stateOwnerCount: 0, patchPortCount: 0, faultCount: 0, faults: [] };
+      var sigWiring = null;
+      if (wTargetId) {
+        var dW = DQF.describe(wTargetId);
+        sigWiring = (dW && dW.doc && dW.doc.wiring) ? dW.doc.wiring : null;
+      } else if (typeof DQF.describe === "function" && DQF.describe("dqf.orbital_song")) {
+        var dOrb = DQF.describe("dqf.orbital_song");
+        sigWiring = (dOrb && dOrb.doc && dOrb.doc.wiring) ? dOrb.doc.wiring : null;
+      }
+      if (typeof DQF.formatWiringMapAscii === "function") {
+        var mapTarget = wTargetId || (sigWiring ? "dqf.orbital_song" : "");
+        var sigAscii = mapTarget ? DQF.formatWiringMapAscii(mapTarget) : "";
+        if (sigAscii) {
+          aLines.push("");
+          aLines.push(sigAscii);
+        }
+      }
       return {
         appId: appId,
         appTitle: appTitle,
-        allOk: (rootCauses.length === 0 && passCount === topoOrder.length && mountCheck.ok),
+        allOk: (rootCauses.length === 0 && passCount === topoOrder.length && mountCheck.ok && sigAudit.ok),
         brickCount: topoOrder.length,
         passCount: passCount,
         directPortCount: directPorts.length,
@@ -3137,6 +3161,8 @@
         rootCauses: rootCauses,
         mountOk: mountCheck.ok,
         mountFaults: mountCheck.faults,
+        signalWiring: sigWiring,
+        signalAudit: sigAudit,
         elapsedMs: Date.now() - tStart,
         nodes: nodes,
         asciiSchematic: aLines.join("\n"),
@@ -3586,10 +3612,15 @@
           lastWiringSnap = snap;
           var wHtml = [];
           var okCls = snap.allOk ? "b-em" : "b-rose";
+          var sAud = snap.signalAudit || { ok: true, busCount: 0, chainCount: 0, stateOwnerCount: 0, patchPortCount: 0, faults: [] };
+          var g3wCls = sAud.ok ? "b-em" : "b-rose";
           wHtml.push(
             '<div class="dqf-dbg-box" style="border-color:#22d3ee66;">' +
               '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
-                '<span class="badge ' + okCls + '">' + snap.passCount + "/" + snap.brickCount + " Bricks PASS (" + snap.elapsedMs + " ms)</span>" +
+                '<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">' +
+                  '<span class="badge ' + okCls + '">' + snap.passCount + "/" + snap.brickCount + " Bricks PASS (" + snap.elapsedMs + " ms)</span>" +
+                  '<span class="badge ' + g3wCls + '">Gate 3W: ' + (sAud.ok ? "PASS ✓" : ("FAIL (" + sAud.faults.length + ")")) + "</span>" +
+                "</div>" +
                 '<button type="button" class="btn-sec mono" data-dbg-act="reverify-wiring" style="padding:3px 8px;font-size:10px;color:var(--emerald);">Verify &amp; Trace Seams</button>' +
               "</div>" +
               '<div style="font-size:10px;color:var(--text);line-height:145%;">' +
@@ -3600,6 +3631,77 @@
               "</div>" +
             "</div>"
           );
+
+          if (snap.signalWiring) {
+            var sw = snap.signalWiring;
+            var sigHtml = [];
+            sigHtml.push(
+              '<div class="dqf-dbg-box dqf-dbg-signal-map" style="border-color:#34d39966;">' +
+                '<div style="font-weight:700;font-size:11px;color:var(--emerald);">Signal-Chain, Bus &amp; State-Owner Schematic (doc.wiring)</div>'
+            );
+            if (sw.buses && sw.buses.length > 0) {
+              sigHtml.push('<div style="font-size:9px;color:var(--cyan);font-weight:700;margin-top:4px;">BUS TOPOLOGY (' + sw.buses.length + ')</div>');
+              for (var bi = 0; bi < sw.buses.length; bi++) {
+                var bus = sw.buses[bi];
+                sigHtml.push(
+                  '<div style="font-size:9px;padding:3px 5px;background:var(--deep);border:1px solid var(--border);border-radius:5px;">' +
+                    '<strong style="color:var(--amber);">[Ch ' + bus.ch + ']</strong> <strong style="color:var(--strong);">' + escUiHtml(bus.label) + "</strong>" +
+                    (bus.ports && bus.ports.length ? (' <span style="color:var(--cyan);">← ' + escUiHtml(bus.ports.join(" + ")) + "</span>") : "") +
+                    (bus.role ? ('<div style="color:var(--muted);">' + escUiHtml(bus.role) + "</div>") : "") +
+                  "</div>"
+                );
+              }
+            }
+            if (sw.chains && sw.chains.length > 0) {
+              sigHtml.push('<div style="font-size:9px;color:var(--amber);font-weight:700;margin-top:4px;">ORDERED STAGE CHAINS (' + sw.chains.length + ')</div>');
+              for (var ci = 0; ci < sw.chains.length; ci++) {
+                var ch = sw.chains[ci];
+                var stChips = [];
+                for (var si = 0; si < ch.stages.length; si++) {
+                  var stg = ch.stages[si];
+                  var tagBits = [stg.role];
+                  if (stg.exclusive) tagBits.push("1x");
+                  if (stg.attenuated) tagBits.push("atten");
+                  stChips.push('<span style="color:var(--strong);">' + escUiHtml(stg.id) + '</span><span style="color:var(--muted);">[' + escUiHtml(tagBits.join(":")) + "]</span>");
+                }
+                sigHtml.push(
+                  '<div style="font-size:9px;padding:4px 6px;background:var(--deep);border:1px solid var(--border);border-radius:5px;line-height:145%;">' +
+                    '<div style="display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;">' +
+                      '<strong style="color:var(--cyan);">' + escUiHtml(ch.label) + "</strong>" +
+                      (ch.forbidRoles && ch.forbidRoles.length ? ('<span style="color:var(--rose);">forbid: ' + escUiHtml(ch.forbidRoles.join(",")) + "</span>") : "") +
+                    "</div>" +
+                    "<div>" + stChips.join(' <span style="color:var(--emerald);">→</span> ') + "</div>" +
+                  "</div>"
+                );
+              }
+            }
+            if (sw.stateOwners && sw.stateOwners.length > 0) {
+              sigHtml.push('<div style="font-size:9px;color:var(--violet);font-weight:700;margin-top:4px;">STATE OWNERS &amp; SYNC SEAMS (' + sw.stateOwners.length + ')</div>');
+              for (var oi = 0; oi < sw.stateOwners.length; oi++) {
+                var own = sw.stateOwners[oi];
+                var ownColor = own.owner === "worker" ? "var(--emerald)" : (own.owner === "host_edge" ? "var(--amber)" : "var(--cyan)");
+                sigHtml.push(
+                  '<div style="font-size:9px;padding:3px 5px;background:var(--deep);border:1px solid var(--border);border-radius:5px;">' +
+                    '<span style="color:' + ownColor + ';font-weight:700;">[' + escUiHtml(own.owner.toUpperCase()) + "]</span> " +
+                    '<strong style="color:var(--strong);">' + escUiHtml(own.key) + "</strong> → " +
+                    '<span style="color:var(--muted);">' + escUiHtml(own.syncSeam) + "</span>" +
+                  "</div>"
+                );
+              }
+            }
+            if (sw.patchPorts && sw.patchPorts.length > 0) {
+              var pBadges = [];
+              for (var pi = 0; pi < sw.patchPorts.length; pi++) {
+                pBadges.push('<span class="badge b-cyan" style="font-size:9px;padding:1px 5px;">' + escUiHtml(sw.patchPorts[pi].prefix) + "</span>");
+              }
+              sigHtml.push(
+                '<div style="font-size:9px;color:var(--cyan);font-weight:700;margin-top:4px;">PATCH WIRES (' + sw.patchPorts.length + ')</div>' +
+                '<div style="display:flex;gap:4px;flex-wrap:wrap;">' + pBadges.join("") + "</div>"
+              );
+            }
+            sigHtml.push("</div>");
+            wHtml.push(sigHtml.join(""));
+          }
 
           for (var n = 0; n < snap.nodes.length; n++) {
             var nd = snap.nodes[n];
@@ -3968,7 +4070,7 @@
         try { initTheme({ buttonId: "legacy_drift_test" }); } catch (_) { caughtBadOpt = true; }
         if (!caughtBadOpt) return false;
         var topo = inspectWiringTopology("", false);
-        if (!topo || topo.brickCount < 1 || topo.rootCauses.length !== 0 || topo.mermaidFlowchart.indexOf("flowchart TD") !== 0) {
+        if (!topo || topo.brickCount < 1 || topo.rootCauses.length !== 0 || topo.mermaidFlowchart.indexOf("flowchart TD") !== 0 || !topo.signalAudit || !topo.signalAudit.ok) {
           return false;
         }
         var wsUndo = initWorkspaceUndo({ rootEl: null, enableShortcuts: false, maxHistory: 16 });
