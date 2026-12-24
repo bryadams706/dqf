@@ -1,10 +1,10 @@
 /* ============================================================================
- * web/dqf_core.js — Compiled Modular SISO Core Bundle (DQF v12.50)
+ * web/dqf_core.js — Compiled Modular Keyed SISO Core Bundle (DQF v12_56 • USPTO 64/109,394 & 64/228,166)
  * Generated reproducibly from modular `src/` SISO bricks by `tools/build_standalone.py`.
  * DO NOT EDIT DIRECTLY — edit the individual SISO cartridges in `src/*.js`.
  * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0.
  * ============================================================================ */
-/* @dqf-brick src/siso_bus.js (54587 B) */
+/* @dqf-brick src/siso_bus.js (64969 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -57,6 +57,7 @@
       "host.clipboard": ["KERNEL"],
       "host.file_io": ["KERNEL"],
       "host.pcm_int24": ["KERNEL", "S20"],
+      "host.mic_int16": ["KERNEL", "S20"],
       "dqf.sfx_cartridge": ["KERNEL", "L01", "S20"],
       "dqf.ambient_loop": ["KERNEL", "L02", "S17"],
       "ui.lens": ["KERNEL", "L02", "S38"],
@@ -103,6 +104,17 @@
       "dqf.riff_album": ["KERNEL", "S23"],
       "dqf.writers_room": ["KERNEL", "L01", "L02", "S17", "S23"],
       "dqf.style_harvester": ["KERNEL", "L01", "L02", "S23"],
+      "dqf.music_core": ["KERNEL", "L01", "L02", "L10_EXT_QUAD4", "L12_EXT_4BAND", "S17", "S20"],
+      "dqf.channel_interest": ["KERNEL", "L01", "L12", "S20", "S23"],
+      "dqf.vocal_harmonics": ["KERNEL", "L01", "L02", "S20", "S23"],
+      "dqf.acoustic_unplugged": ["KERNEL", "L01", "L02", "S20", "S23"],
+      "dqf.chamber_rock_palette": ["KERNEL", "L01", "L02", "S20", "S23"],
+      "dqf.harmony_solo": ["KERNEL", "L01", "L02", "L12", "S17", "S20", "S38"],
+      "dqf.lead_vocal": ["KERNEL", "L01", "L02", "L12", "S17", "S20", "S38"],
+      "dqf.guitar_waveguide": ["KERNEL", "L01", "L02", "S20", "S23"],
+      "dqf.guitar_tab": ["KERNEL", "L01", "L02", "S23"],
+      "dqf.vocal_coach": ["KERNEL", "L01", "L02", "L12", "S20", "S23"],
+      "dqf.tone_forge": ["KERNEL", "L01", "L02", "S20", "S23"],
       "dqf.prime_wire": ["L03", "L04", "L05", "L06", "L11", "L12", "L04_EXT_PROTH_Z2", "S09", "S10", "S11", "S16", "S23", "S26", "S34", "S35", "S37", "S39"],
       "dqf.feedback_seal": ["KERNEL", "S23"],
       "dqf.ui_q64_trig": ["KERNEL", "L01", "S25"],
@@ -140,6 +152,119 @@
         for (var k = 0; k < defaults.length; k++) pushTok(defaults[k]);
       }
       return out;
+    }
+
+    // Canonical Machine-Checked Cartridge Pin Keyways across all 66 SISO bricks (CLASS-35: 0 runtime DSP overhead)
+    var BRICK_CANONICAL_PINS = {
+      "host.storage": { in: "host_kv_frame", out: "host_kv_frame" },
+      "host.clipboard": { in: "utf8_text", out: "utf8_text" },
+      "host.file_io": { in: "file_blob_spec", out: "file_blob_spec" },
+      "host.pcm_int24": { in: "pcm_int24_48k", out: "pcm_int24_48k" },
+      "host.mic_int16": { in: "pcm_int16_48k", out: "pcm_int16_48k" },
+      "dqf.sfx_cartridge": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.ambient_loop": { in: "ambient_tick", out: "ambient_tick" },
+      "ui.lens": { in: "lens_frame", out: "lens_frame" },
+      "z2.p0_quadrature": { in: "z2_pair", out: "z2_pair" },
+      "z2.p6_pell_unit": { in: "z2_pair", out: "z2_pair" },
+      "dqf.prng_weyl": { in: "u32_seed", out: "u32_seed" },
+      "zint.uleb128": { in: "zint_limbs", out: "u8_wire" },
+      "dqf.nafrho": { in: "z2_pair", out: "nafrho_packet" },
+      "dqf.l02_tape": { in: "z2_pair", out: "l02_ops" },
+      "dqf.lattice_cover": { in: "lattice_query", out: "lattice_cover_set" },
+      "dqf.vec_expr": { in: "vec_expr_str", out: "z2_pair" },
+      "dqf.s20_damper": { in: "s20_frame", out: "s20_frame" },
+      "wire.lz62": { in: "utf8_wire", out: "utf8_wire" },
+      "wire.lz62_bundle": { in: "json_tree", out: "lz62_bundle" },
+      "dqf.kinematic_lexicon": { in: "lex_descriptor", out: "u32_lex_word" },
+      "dqf.variation_gravity": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.bare_prose": { in: "prose_spec", out: "z2_pair" },
+      "dqf.kinematic_twin": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.domain_skin": { in: "skin_term_key", out: "utf8_text" },
+      "wire.radix5_48": { in: "z2_pair", out: "utf8_wire" },
+      "dqf.wire_ecc": { in: "utf8_text", out: "u8_wire" },
+      "dqf.csv_cartridge": { in: "csv_table", out: "utf8_text" },
+      "dqf.problem_solver": { in: "solver_pins4", out: "z2_pair" },
+      "dqf.agent_turn": { in: "agent_turn_frame", out: "agent_turn_frame" },
+      "wire.agent_0xdb": { in: "agent_0xdb_spec", out: "utf8_wire" },
+      "dqf.music_core": { in: "ratio_pair", out: "cents_tenths" },
+      "dqf.guitar_arranger": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.gravity_baseline": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.part_generators": { in: "part_gen_frame", out: "part_gen_frame" },
+      "dqf.channel_interest": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.interest_scanner": { in: "song_plan_v3", out: "interest_report" },
+      "dqf.orbital_band_field": { in: "band_bar_frame", out: "band_bar_frame" },
+      "dqf.macro_song_form": { in: "macro_form_spec", out: "macro_form_bars" },
+      "dqf.full_band_kit": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.vocal_harmonics": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.acoustic_unplugged": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.chamber_rock_palette": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.harmony_solo": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.lead_vocal": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.guitar_waveguide": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.dsp_filter": { in: "dsp_svf_frame", out: "dsp_svf_frame" },
+      "dqf.distortion_cartridge": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.fx_rack": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.cymbal_cartridge": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.music_lattice": { in: "z2_pair", out: "l02_orbit" },
+      "dqf.gravity_cartridge": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.genre_cartridge": { in: "genre29_spec", out: "genre29_code" },
+      "dqf.chord_progression": { in: "z2_or_cx1_spec", out: "chord_prog_or_cx1" },
+      "dqf.song_producer": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.orbital_song": { in: "song_plan_spec", out: "song_plan_v3" },
+      "dqf.midi_ji": { in: "midi_ji_spec", out: "u8_smf_bytes" },
+      "dqf.riff_album": { in: "riff_album_obj", out: "utf8_json" },
+      "dqf.guitar_tab": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.vocal_coach": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.tone_forge": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.writers_room": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.style_harvester": { in: "style_source", out: "style_rig_v1" },
+      "dqf.prime_wire": { in: "prime_wire_spec", out: "u8_wire" },
+      "dqf.feedback_seal": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.ui_q64_trig": { in: "angle_u8", out: "angle_u8" },
+      "dqf.page_cartridge": { in: "xx1_spec", out: "xx1_code" },
+      "pipe.pair_l02_radix5": { in: "z2_pair", out: "utf8_wire" }
+    };
+
+    var KEYED_CALLER_RE = /^(?:dqf|z2|zint|wire|host|ui|app|pipe|chain|worker|tool|test|pack)\.[A-Za-z0-9_.-]+$/;
+
+    function normalizePins(rawPins, optEntityId) {
+      var defP = optEntityId && BRICK_CANONICAL_PINS[optEntityId] ? BRICK_CANONICAL_PINS[optEntityId] : null;
+      var inTok = (rawPins && typeof rawPins.in === "string" && rawPins.in.trim())
+        ? rawPins.in.trim()
+        : (defP ? defP.in : "");
+      var outTok = (rawPins && typeof rawPins.out === "string" && rawPins.out.trim())
+        ? rawPins.out.trim()
+        : (defP ? defP.out : "");
+      if (!inTok && !outTok) return null;
+      return freezeShallow({ in: inTok, out: outTok });
+    }
+
+    function assertKeyedSeam(upStage, downStage, seamLabel) {
+      var upP = upStage && upStage.pins;
+      var dnP = downStage && downStage.pins;
+      if (!upP || !dnP || !upP.out || !dnP.in) return true;
+      if (upP.out !== dnP.in) {
+        throw new Error(
+          "SISO Keyway Mismatch at " + String(seamLabel || "seam") + ": '" +
+          String(upStage.id || "upstream") + "' emits [" + upP.out + "] into '" +
+          String(downStage.id || "downstream") + "' expecting [" + dnP.in + "] (CLASS-35)."
+        );
+      }
+      return true;
+    }
+
+    function assertValidCallerId(callerId) {
+      if (typeof callerId !== "string") {
+        throw new Error("SISO Keyed Caller Fault: bindPort requires an explicit namespaced callerId string (CLASS-35).");
+      }
+      var c = callerId.trim();
+      if (!c || c === "dqf.anonymous") {
+        throw new Error("SISO Keyed Caller Fault: anonymous callerId '" + callerId + "' is forbidden (CLASS-35).");
+      }
+      if (bricks[c] || apps[c] || portGraph[c] || KEYED_CALLER_RE.test(c)) {
+        return c;
+      }
+      throw new Error("SISO Keyed Caller Fault: unauthenticated non-namespaced callerId '" + c + "' rejected (CLASS-35).");
     }
 
     var EXCLUSIVE_WIRING_ROLES = {
@@ -198,6 +323,8 @@
                 optionalPort: rs.optionalPort ? 1 : 0,
                 exclusive: (rs.exclusive || EXCLUSIVE_WIRING_ROLES[sRole]) ? 1 : 0,
                 attenuated: rs.attenuated ? 1 : 0,
+                inPin: typeof rs.inPin === "string" ? rs.inPin.trim() : "",
+                outPin: typeof rs.outPin === "string" ? rs.outPin.trim() : "",
                 notes: String(rs.notes || "")
               }));
             }
@@ -331,9 +458,12 @@
       for (var i = 0; i < opKeys.length; i++) {
         opsCopy[opKeys[i]] = rawOps[opKeys[i]];
       }
+      var resolvedPins = normalizePins(brick.pins, brick.id);
+      if (resolvedPins && !brick.pins) brick.pins = resolvedPins;
       var facade = freezeShallow({
         id: brick.id,
         kind: isCodec && isStepper ? "duplex" : (isCodec ? "codec" : "stepper"),
+        pins: resolvedPins,
         datum: typeof brick.datum === "function" ? brick.datum : function () { return [0, 0]; },
         encode: isCodec ? brick.encode : null,
         decode: isCodec ? brick.decode : null,
@@ -367,6 +497,8 @@
         brick.requires = optRequires.slice();
       }
       assertSisoBrick(brick);
+      var bPins = normalizePins(brick.pins, brick.id);
+      if (bPins) brick.pins = bPins;
       if (!bricks[brick.id]) brickOrder.push(brick.id);
       bricks[brick.id] = brick;
       recordBrickMeta(brick, optInstallerFn, false);
@@ -377,7 +509,7 @@
     }
 
     function bindPort(callerId, targetId, isOptional) {
-      var caller = String(callerId || "dqf.anonymous");
+      var caller = assertValidCallerId(callerId);
       if (!portGraph[caller]) {
         portGraph[caller] = { hard: [], opt: [], explicit: true };
       }
@@ -432,6 +564,11 @@
       if (spec.uiSpec && !built.uiSpec) {
         built.uiSpec = spec.uiSpec;
       }
+      if (spec.pins && !built.pins) {
+        built.pins = spec.pins;
+      }
+      var normBuiltPins = normalizePins(built.pins, spec.id);
+      if (normBuiltPins) built.pins = normBuiltPins;
       if (typeof spec.datum === "function" && typeof built.datum !== "function") {
         built.datum = spec.datum;
       }
@@ -468,6 +605,9 @@
         var st = stages[i];
         if (!st || typeof st.encode !== "function" || typeof st.decode !== "function") {
           throw new Error("DQF.pipe('" + pipeId + "') stage " + i + " must expose encode() & decode().");
+        }
+        if (i > 0) {
+          assertKeyedSeam(stages[i - 1], st, "DQF.pipe('" + pipeId + "')[" + (i - 1) + "->" + i + "]");
         }
       }
       var cmpEq = eqFn || deepEq;
@@ -538,8 +678,14 @@
       for (var sn = 0; sn < stages.length; sn++) stageNames.push(stages[sn].id || ("stage_" + sn));
       var firstDoc = normalizeDoc(stages[0].doc);
       var lastDoc = normalizeDoc(stages[stages.length - 1].doc);
+      var firstPins = stages[0].pins || normalizePins(null, stages[0].id);
+      var lastPins = stages[stages.length - 1].pins || normalizePins(null, stages[stages.length - 1].id);
+      var pipePins = (firstPins && lastPins && firstPins.in && lastPins.out)
+        ? freezeShallow({ in: firstPins.in, out: lastPins.out })
+        : null;
       return assertSisoBrick({
         id: pipeId,
+        pins: pipePins,
         doc: {
           summary: "Composite SISO codec pipeline (" + stageNames.join(" -> ") + ").",
           in: firstDoc.in || "stage_0 input",
@@ -578,8 +724,15 @@
       if (!allStepper) {
         throw new Error("DQF.chainPorts('" + chainId + "') mixes incompatible codec and stepper ports.");
       }
+      for (var si = 1; si < stages.length; si++) {
+        assertKeyedSeam(stages[si - 1], stages[si], "DQF.chainPorts('" + chainId + "')[" + (si - 1) + "->" + si + "]");
+      }
+      var chainPins = (stages[0].pins && stages[stages.length - 1].pins)
+        ? freezeShallow({ in: stages[0].pins.in, out: stages[stages.length - 1].pins.out })
+        : null;
       var stepperChain = {
         id: chainId,
+        pins: chainPins,
         doc: {
           summary: "Guarded Tick-3 (135 deg) SISO stepper chain (" + portIds.join(" -> ") + ").",
           in: stages[0].doc.in || "seed state",
@@ -993,6 +1146,7 @@
           id: id,
           type: "brick",
           kind: fac.kind,
+          pins: fac.pins,
           requires: freezeShallow(node.hard.slice()),
           optional: freezeShallow(node.opt.slice()),
           ops: freezeShallow(Object.keys(fac.ops)),
@@ -1169,6 +1323,14 @@
               exclSeen[st.role] = st.id;
             }
           }
+          if (s > 0 && ch.stages[s - 1].outPin && st.inPin && ch.stages[s - 1].outPin !== st.inPin) {
+            faults.push({
+              entityId: eid,
+              chainId: ch.id,
+              code: "STAGE_PIN_KEYWAY_MISMATCH",
+              detail: "Stage '" + ch.stages[s - 1].id + "' emits [" + ch.stages[s - 1].outPin + "] into '" + st.id + "' expecting [" + st.inPin + "] (CLASS-35)"
+            });
+          }
           if (st.role === "narrow_bp" && st.attenuated === 0 && clipSeen === 0) {
             preClipUnattenBp++;
           }
@@ -1339,7 +1501,31 @@
       return lines.join("\n");
     }
 
-    DQF.bricks = bricks;
+    var bricksReadOnlyView = typeof Proxy === "function"
+      ? new Proxy(bricks, {
+          set: function () {
+            throw new TypeError("SISO Sealed Brick Table: mutate bricks strictly via DQF.defineBrick (CLASS-35).");
+          },
+          deleteProperty: function () {
+            throw new TypeError("SISO Sealed Brick Table: deleting registered SISO bricks is forbidden (CLASS-35).");
+          },
+          defineProperty: function () {
+            throw new TypeError("SISO Sealed Brick Table: defining raw properties on DQF.bricks is forbidden (CLASS-35).");
+          }
+        })
+      : bricks;
+    if (Object.defineProperty) {
+      Object.defineProperty(DQF, "bricks", {
+        get: function () { return bricksReadOnlyView; },
+        set: function () {
+          throw new TypeError("SISO Sealed Brick Table: overwriting DQF.bricks is forbidden (CLASS-35).");
+        },
+        enumerable: true,
+        configurable: false
+      });
+    } else {
+      DQF.bricks = bricksReadOnlyView;
+    }
     DQF.brickOrder = brickOrder;
     DQF.data = dataPacks;
     DQF.dataOrder = dataOrder;
@@ -1353,6 +1539,8 @@
     DQF.cleanZero = cleanZero;
     DQF.deepEq = deepEq;
     DQF.assertSisoBrick = assertSisoBrick;
+    DQF.assertKeyedSeam = assertKeyedSeam;
+    DQF.assertValidCallerId = assertValidCallerId;
     DQF.registerBrick = registerBrick;
     DQF.bindPort = bindPort;
     DQF.port = function (targetId) { return bindPort("dqf.bus", targetId, false); };
@@ -7602,7 +7790,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_vec_expr: install_vec_expr };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/pll_stencil.js (13344 B) */
+/* @dqf-brick src/pll_stencil.js (14037 B) */
 (function initDqfPllStencilModule(root) {
 "use strict";
 function install_pll_stencil(DQF) {
@@ -7693,8 +7881,18 @@ return lo;
 function satAtLeastPreload(used, cap) {
 var u = Math.trunc(used), c = Math.trunc(cap);
 if (c <= 0) return u >= 0;
-if (z2Ops && typeof z2Ops.cmpZ2 === "function" && Math.abs(u) <= 4503599627370495 && c <= 4503599627370495) {
+if (u <= 0) return false;
+if (z2Ops && typeof z2Ops.cmpZ2 === "function" && u <= 4503599627370495 && c <= 4503599627370495) {
 return z2Ops.cmpZ2(u, 0, -c, c) >= 0;
+}
+var Z = getZInt();
+if (Z) {
+var sZ = Z.fromNum(u).add(Z.fromNum(c));
+var cZ = Z.fromNum(c);
+return sZ.sqr().ge(cZ.sqr().shl(1));
+}
+if ((u + c) > 94906265 || c > 67108863) {
+throw new RangeError("53-bit satAtLeastPreload ceiling exceeded — attach zint.uleb128 brick.");
 }
 var s = u + c;
 return (s * s) >= (2 * c * c);
@@ -7702,10 +7900,20 @@ return (s * s) >= (2 * c * c);
 function satAtLeastGearUp(used, cap) {
 var u = Math.trunc(used), c = Math.trunc(cap);
 if (c <= 0 || u >= c) return true;
-if (z2Ops && typeof z2Ops.cmpZ2 === "function" && Math.abs(u) <= 1125899906842623 && c <= 1125899906842623) {
+if (u <= 0) return false;
+if (z2Ops && typeof z2Ops.cmpZ2 === "function" && u <= 1125899906842623 && c <= 1125899906842623) {
 return z2Ops.cmpZ2(u, 0, 6 * c, -4 * c) >= 0;
 }
+var Z = getZInt();
+if (Z) {
+var dZ = Z.fromNum(c).mulSmall(6).sub(Z.fromNum(u));
+var cZ2 = Z.fromNum(c);
+return cZ2.sqr().shl(5).ge(dZ.sqr());
+}
 var d = 6 * c - u;
+if (d > 94906265 || c > 16777215) {
+throw new RangeError("53-bit satAtLeastGearUp ceiling exceeded — attach zint.uleb128 brick.");
+}
 return (32 * c * c) >= (d * d);
 }
 function satAtLeastHalfNull(used, cap) {
@@ -7911,6 +8119,7 @@ if (!satAtLeastHalfNull(70710679, 100000000) || satAtLeastHalfNull(70710678, 100
 if (evaluateL12Band(0, 0).band !== 0) return false;
 if (evaluateL12Preload(0, 100).band !== 0 || evaluateL12Preload(20, 100).band !== 0) return false;
 if (evaluateL12Preload(30, 100).band !== 1 || evaluateL12Preload(38, 100).band !== 2 || evaluateL12Preload(45, 100).band !== 3) return false;
+if (satAtLeastPreload(-300, 100) || satAtLeastGearUp(-300, 100) || satAtLeastHalfNull(-300, 100)) return false;
 return satAtLeastPreload(415, 1000) && !satAtLeastPreload(414, 1000);
 }
 };
@@ -18841,7 +19050,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_agent_link: install_agent_link };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_core.js (10867 B) */
+/* @dqf-brick src/music_core.js (11677 B) */
 (function initDqfMusicCoreModule(root) {
 "use strict";
 function install_music_core(DQF) {
@@ -18851,18 +19060,22 @@ var n = Math.trunc(v || 0);
 return n < lo ? lo : (n > hi ? hi : n);
 }
 var INT24_MAX = 8388607;
-var SIN_Q10_QUAD65 = new Int16Array([
-0, 25, 50, 75, 100, 125, 150, 175, 200, 224, 249, 273, 297, 321, 345, 368,
-392, 415, 438, 460, 483, 505, 526, 548, 569, 589, 610, 630, 649, 668, 687, 705,
-724, 741, 758, 775, 791, 807, 822, 837, 851, 865, 878, 891, 903, 915, 926, 937,
-947, 956, 965, 974, 982, 989, 996, 1002, 1007, 1012, 1016, 1019, 1021, 1023, 1024, 1024, 1024
+var HELIX_SIN_QUAD65 = new Int16Array([
+0,   25,   50,   75,  100,  125,  150,  175,
+200,  224,  249,  273,  297,  321,  345,  369,
+392,  415,  438,  460,  483,  505,  526,  548,
+569,  590,  610,  630,  650,  669,  688,  706,
+724,  742,  759,  775,  792,  807,  822,  837,
+851,  865,  878,  891,  903,  915,  926,  936,
+946,  955,  964,  972,  980,  987,  993,  999,
+1004, 1009, 1013, 1016, 1019, 1021, 1023, 1024, 1024
 ]);
 var HELIX_SIN_Q64 = new Int16Array(256);
 for (var qi = 0; qi < 256; qi++) {
 var qIdx = qi >>> 6;
 var qRem = qi & 63;
 var lk = (qIdx === 1 || qIdx === 3) ? (64 - qRem) : qRem;
-var mag = SIN_Q10_QUAD65[lk];
+var mag = HELIX_SIN_QUAD65[lk];
 HELIX_SIN_Q64[qi] = qIdx >= 2 ? -mag : mag;
 }
 function sin256Q10(stepIn) {
@@ -18873,15 +19086,26 @@ return HELIX_SIN_Q64[(stepIn + 64) & 255];
 }
 function sin16384Q10(ph14In) {
 var p = ph14In & 16383;
-var quad = p >>> 12;
-var rem = p & 4095;
-var idx = (quad === 1 || quad === 3) ? (4096 - rem) : rem;
-var i0 = idx >>> 6;
-var frac = idx & 63;
-var v0 = SIN_Q10_QUAD65[i0];
-var v1 = SIN_Q10_QUAD65[i0 + 1];
-var m = v0 + (((v1 - v0) * frac) >> 6);
-return quad >= 2 ? -m : m;
+var idx = p >>> 6;
+var frac = p & 63;
+var s0 = sin256Q10(idx);
+var s1 = sin256Q10((idx + 1) & 255);
+return cleanZero(s0 + Math.trunc(((s1 - s0) * frac) / 64));
+}
+function stepSvfQ10(sigIn, stObj, fQ10In, qQ10In, optClampAbs) {
+var lim = optClampAbs > 0 ? Math.trunc(optClampAbs) : 4096;
+var sig = Math.trunc(sigIn || 0);
+var fQ10 = clampInt(fQ10In || 128, 8, 420);
+var qQ10 = clampInt(qQ10In || 340, 220, 900);
+var bp0 = Math.trunc(stObj.bp || 0);
+var lp0 = Math.trunc(stObj.lp || 0);
+var hp = sig - lp0 - Math.trunc((qQ10 * bp0) / 1024);
+var bp1 = clampInt(bp0 + Math.trunc((fQ10 * hp) / 1024), -lim, lim);
+var lp1 = clampInt(lp0 + Math.trunc((fQ10 * bp1) / 1024), -lim, lim);
+stObj.hp = cleanZero(hp);
+stObj.bp = cleanZero(bp1);
+stObj.lp = cleanZero(lp1);
+return stObj;
 }
 function gcdInt(aIn, bIn) {
 var a = Math.abs(Math.trunc(aIn || 0));
@@ -18934,10 +19158,10 @@ function stepDcBlockQ18(sigIn, accQ18In) {
 var sig = Math.trunc(sigIn || 0);
 var acc = Math.trunc(accQ18In || 0);
 var diff18 = (sig * 256) - acc;
-var step = diff18 >= 0 ? ((diff18 + 1024) >> 11) : -(((-diff18) + 1024) >> 11);
+var step = diff18 >= 0 ? Math.trunc((diff18 + 1024) / 2048) : -Math.trunc(((-diff18) + 1024) / 2048);
 if (step === 0 && diff18 !== 0) step = diff18 > 0 ? 1 : -1;
 var nextAcc = acc + step;
-var dcEst = nextAcc >= 0 ? ((nextAcc + 128) >> 8) : -(((-nextAcc) + 128) >> 8);
+var dcEst = nextAcc >= 0 ? Math.trunc((nextAcc + 128) / 256) : -Math.trunc(((-nextAcc) + 128) / 256);
 return [cleanZero(sig - dcEst), cleanZero(nextAcc)];
 }
 function buildAmmann239() {
@@ -19125,11 +19349,13 @@ return { code: c, centsTenths: c };
 },
 ops: {
 INT24_MAX: INT24_MAX,
+HELIX_SIN_QUAD65: HELIX_SIN_QUAD65,
 HELIX_SIN_Q64: HELIX_SIN_Q64,
 AMMANN_239: AMMANN_239,
 sin256Q10: sin256Q10,
 cos256Q10: cos256Q10,
 sin16384Q10: sin16384Q10,
+stepSvfQ10: stepSvfQ10,
 foldOctaveRatio: foldOctaveRatio,
 centsTenthsFromRatio: centsTenthsFromRatio,
 circCentsDist: circCentsDist,
@@ -19145,7 +19371,9 @@ normalizeHealReceipt: normalizeHealReceipt,
 probePcmSeamInt24: probePcmSeamInt24
 },
 verify: function () {
-if (HELIX_SIN_Q64[0] !== 0 || HELIX_SIN_Q64[64] !== 1024 || HELIX_SIN_Q64[192] !== -1024) return false;
+if (HELIX_SIN_Q64[0] !== 0 || HELIX_SIN_Q64[15] !== 369 || HELIX_SIN_Q64[56] !== 1004 || HELIX_SIN_Q64[64] !== 1024 || HELIX_SIN_Q64[192] !== -1024) return false;
+var hiDc = stepDcBlockQ18(12000000, -700000000);
+if (hiDc[1] <= -700000000) return false;
 if (centsTenthsFromRatio(3, 2) !== 7020 || centsTenthsFromRatio(2, 1) !== 12000) return false;
 if (AMMANN_239.length !== 239) return false;
 var ones = 0;
@@ -19181,7 +19409,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_core: install_music_core };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_arrangement.js (47986 B) */
+/* @dqf-brick src/music_arrangement.js (48453 B) */
 (function initDqfMusicArrangementModule(root) {
 "use strict";
 function install_music_arrangement(DQF) {
@@ -19190,6 +19418,7 @@ var INT24_MAX = 8388607;
 var CEIL_SQ53 = 94906265;
 var PELL_SQ2_NUM = 19601;
 var PELL_SQ2_DEN = 13860;
+function cleanZero(x) { return x === 0 ? 0 : x; }
 var HELIX_SIN_Q64 = new Int32Array([
 0,   25,   50,   75,  100,  125,  150,  175,
 200,  224,  249,  273,  297,  321,  345,  369,
@@ -19261,9 +19490,15 @@ if (dist >= 150 && dist <= 1400) return true;
 }
 return false;
 }
+function floorDivPow2(val, divPow2) {
+var q = Math.trunc(val / divPow2);
+return (val < 0 && (val % divPow2) !== 0) ? (q - 1) : q;
+}
 function stepDcBlockQ18(xIn, accQ18) {
-var nextAcc = accQ18 + (((xIn << 8) - accQ18) >> 11);
-return [xIn - (nextAcc >> 8), nextAcc];
+var x = Math.trunc(xIn || 0);
+var acc = Math.trunc(accQ18 || 0);
+var nextAcc = acc + floorDivPow2((x * 256) - acc, 2048);
+return [cleanZero(x - floorDivPow2(nextAcc, 256)), cleanZero(nextAcc)];
 }
 function crc16Ax1(word16) {
 var crc = 65535;
@@ -20363,6 +20598,10 @@ return { ok: false, reason: "Bell-harmonic DSP onset/peak out of int24 spec: " +
 var swl = synthAmbientVolumeSwellInt24([1470, 2205, 2940], 680, 7000);
 if (swl.pcmL[0] !== 0 || swl.pcmR[0] !== 0 || swl.peak <= 100000 || swl.peak > INT24_MAX) {
 return { ok: false, reason: "Ambient-swell DSP onset/peak out of int24 spec: " + swl.peak };
+}
+var hiWrapChk = stepDcBlockQ18(12000000, -700000000);
+if (hiWrapChk[1] !== -698159180) {
+return { ok: false, reason: "CLASS-01 stepDcBlockQ18 Int32 wrap detected: " + hiWrapChk[1] };
 }
 return { ok: true, states: total, healedBits: 32, scrapePeak: scr.peak, bloomPeak: blm.peak, chuckPeak: chk.peak };
 }
@@ -26212,7 +26451,7 @@ if (typeof module === "object" && module && module.exports) {
 module.exports = { install_music_chamber_palette: install_music_chamber_palette };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_harmony_solo.js (36496 B) */
+/* @dqf-brick src/music_harmony_solo.js (36797 B) */
 (function initDqfMusicHarmonySoloModule(root) {
 "use strict";
 function install_music_harmony_solo(DQF) {
@@ -26403,8 +26642,12 @@ blendLevel: clampInt(s.blendLevel === undefined ? 1 : s.blendLevel, 0, 3)
 };
 }
 function encodeHx12(specIn) {
-if (typeof specIn === "number" && specIn >= HX1_BASE && specIn < HX1_LIMIT) {
-return Math.trunc(specIn);
+if (typeof specIn === "number") {
+var cNum = Math.trunc(specIn);
+if (cNum < HX1_BASE || cNum >= HX1_LIMIT) {
+throw new RangeError("dqf.harmony_solo: out-of-keyway HX1 code " + specIn + " (expected 65536..69631)");
+}
+return cNum;
 }
 var s = normalizeSpec(specIn);
 var idx12 = (
@@ -26419,7 +26662,10 @@ return HX1_BASE + idx12;
 }
 function decodeHx12(codeIn) {
 var raw = Math.trunc(codeIn === undefined ? (HX1_BASE + 1234) : codeIn);
-var idx12 = (raw >= HX1_BASE && raw < HX1_LIMIT) ? (raw - HX1_BASE) : (raw & 4095);
+if (codeIn !== undefined && (typeof codeIn !== "number" || !Number.isFinite(codeIn) || raw < HX1_BASE || raw >= HX1_LIMIT)) {
+throw new RangeError("dqf.harmony_solo: out-of-keyway HX1 code " + codeIn + " (expected 65536..69631)");
+}
+var idx12 = raw - HX1_BASE;
 var w = HX1_BASE + idx12;
 var harmonyRole = idx12 & 3;
 var harmonyInterval = (idx12 >>> 2) & 3;
@@ -27155,7 +27401,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_harmony_solo: install_music_harmony_solo };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_lead_vocal.js (35470 B) */
+/* @dqf-brick src/music_lead_vocal.js (35811 B) */
 (function initDqfMusicLeadVocalModule(root) {
 "use strict";
 function install_music_lead_vocal(DQF) {
@@ -27248,10 +27494,10 @@ function stepDcBlockQ18(sigIn, accQ18In) {
 var sig = Math.trunc(sigIn || 0);
 var acc = Math.trunc(accQ18In || 0);
 var diff18 = (sig * 256) - acc;
-var step = diff18 >= 0 ? ((diff18 + 1024) >> 11) : -(((-diff18) + 1024) >> 11);
+var step = diff18 >= 0 ? Math.trunc((diff18 + 1024) / 2048) : -Math.trunc(((-diff18) + 1024) / 2048);
 if (step === 0 && diff18 !== 0) step = diff18 > 0 ? 1 : -1;
 var nextAcc = acc + step;
-var dcEst = nextAcc >= 0 ? ((nextAcc + 128) >> 8) : -(((-nextAcc) + 128) >> 8);
+var dcEst = nextAcc >= 0 ? Math.trunc((nextAcc + 128) / 256) : -Math.trunc(((-nextAcc) + 128) / 256);
 return [cleanZero(sig - dcEst), cleanZero(nextAcc)];
 }
 function crc16Lv1(word16) {
@@ -27411,8 +27657,12 @@ mixPresence: clampInt(s.mixPresence === undefined ? 1 : s.mixPresence, 0, 3)
 };
 }
 function encodeLv12(specIn) {
-if (typeof specIn === "number" && specIn >= LV1_BASE && specIn < LV1_LIMIT) {
-return Math.trunc(specIn);
+if (typeof specIn === "number") {
+var cNum = Math.trunc(specIn);
+if (cNum < LV1_BASE || cNum >= LV1_LIMIT) {
+throw new RangeError("dqf.lead_vocal: out-of-keyway LV1 code " + specIn + " (expected 69632..73727)");
+}
+return cNum;
 }
 var s = normalizeSpec(specIn);
 var idx12 = (
@@ -27427,7 +27677,10 @@ return LV1_BASE + idx12;
 }
 function decodeLv12(codeIn) {
 var raw = Math.trunc(codeIn === undefined ? (LV1_BASE + 1088) : codeIn);
-var idx12 = (raw >= LV1_BASE && raw < LV1_LIMIT) ? (raw - LV1_BASE) : (raw & 4095);
+if (codeIn !== undefined && (typeof codeIn !== "number" || !Number.isFinite(codeIn) || raw < LV1_BASE || raw >= LV1_LIMIT)) {
+throw new RangeError("dqf.lead_vocal: out-of-keyway LV1 code " + codeIn + " (expected 69632..73727)");
+}
+var idx12 = raw - LV1_BASE;
 var w = LV1_BASE + idx12;
 var leadRole = idx12 & 3;
 var vocalCharacter = (idx12 >>> 2) & 3;
@@ -28038,7 +28291,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_lead_vocal: install_music_lead_vocal };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_guitar_waveguide.js (35586 B) */
+/* @dqf-brick src/music_guitar_waveguide.js (35643 B) */
 (function initDqfMusicGuitarWaveguideModule(root) {
 "use strict";
 function install_music_guitar_waveguide(DQF) {
@@ -28051,11 +28304,15 @@ var SAMPLE_RATE = 48000;
 var GW1_BASE = 77824;
 var GW1_SPAN = 4096;
 var GW1_WIRE_TAG = 45056; // 0xB000 top-nibble wire family tag inside GW1 payload word
-var SIN_Q10_QUAD65 = new Int16Array([
-0, 25, 50, 75, 100, 125, 150, 175, 200, 224, 249, 273, 297, 321, 345, 368,
-392, 415, 438, 460, 483, 505, 526, 548, 569, 589, 610, 630, 649, 668, 687, 705,
-724, 741, 758, 775, 791, 807, 822, 837, 851, 865, 878, 891, 903, 915, 926, 937,
-947, 956, 965, 974, 982, 989, 996, 1002, 1007, 1012, 1016, 1019, 1021, 1023, 1024, 1024, 1024
+var HELIX_SIN_QUAD65 = new Int16Array([
+0,   25,   50,   75,  100,  125,  150,  175,
+200,  224,  249,  273,  297,  321,  345,  369,
+392,  415,  438,  460,  483,  505,  526,  548,
+569,  590,  610,  630,  650,  669,  688,  706,
+724,  742,  759,  775,  792,  807,  822,  837,
+851,  865,  878,  891,  903,  915,  926,  936,
+946,  955,  964,  972,  980,  987,  993,  999,
+1004, 1009, 1013, 1016, 1019, 1021, 1023, 1024, 1024
 ]);
 function sin16384Q10(ph14In) {
 var p = ph14In & 16383;
@@ -28064,8 +28321,8 @@ var rem = p & 4095;
 var idx = quad === 1 || quad === 3 ? (4096 - rem) : rem;
 var i0 = idx >>> 6;
 var frac = idx & 63;
-var v0 = SIN_Q10_QUAD65[i0];
-var v1 = SIN_Q10_QUAD65[i0 + 1];
+var v0 = HELIX_SIN_QUAD65[i0];
+var v1 = HELIX_SIN_QUAD65[i0 + 1];
 var mag = v0 + (((v1 - v0) * frac) >> 6);
 return quad >= 2 ? -mag : mag;
 }
@@ -28871,7 +29128,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_guitar_waveguide: install_music_guitar_waveguide };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_lattice.js (646107 B) */
+/* @dqf-brick src/music_lattice.js (647683 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -34354,7 +34611,7 @@ in: "{ wellA, pullA, wellB, pullB, topology, balance, transitionMode }",
 out: "16-bit integer gravity descriptor (0..65535) + GX1 Chiral16/CRC16 self-healing patch hex",
 patch: {
 prefix: "GX1",
-base: 0,
+base: 131072,
 span: 65536,
 fields: [
 ["wellA", 3],
@@ -34396,9 +34653,18 @@ var BAL_WEIGHTS_4 = [
 [7500, 2500], // 2: Well A Dominant (75:25)
 [2500, 7500]  // 3: Well B Dominant (25:75)
 ];
+var GX1_BASE = 131072;
+var GX1_LIMIT = 196608;
+function fromPayload16(u16) {
+return cleanZero(GX1_BASE + (Math.trunc(u16 || 0) & 65535));
+}
 function encodeGravity16(specIn) {
 if (typeof specIn === "number") {
-return cleanZero(Math.max(0, Math.min(65535, Math.trunc(specIn))));
+var cNum = Math.trunc(specIn);
+if (cNum < GX1_BASE || cNum >= GX1_LIMIT) {
+throw new RangeError("dqf.gravity_cartridge.encode: out-of-keyway GX1 code " + specIn + " (expected 131072..196607)");
+}
+return cleanZero(cNum);
 }
 var s = specIn || {};
 var wA = Math.max(0, Math.min(7, Math.trunc(s.wellA || 0)));
@@ -34408,22 +34674,23 @@ var pB = Math.max(0, Math.min(3, Math.trunc(s.pullB || 0)));
 var tp = Math.max(0, Math.min(3, Math.trunc(s.topology || 0)));
 var bl = Math.max(0, Math.min(3, Math.trunc(s.balance || 0)));
 var tr = Math.max(0, Math.min(3, Math.trunc(s.transitionMode || 0)));
-return cleanZero((wA | (pA << 3) | (wB << 5) | (pB << 8) | (tp << 10) | (bl << 12) | (tr << 14)) & 65535);
+return cleanZero(GX1_BASE + ((wA | (pA << 3) | (wB << 5) | (pB << 8) | (tp << 10) | (bl << 12) | (tr << 14)) & 65535));
 }
 function decodeGravity16(codeIn) {
-var w = Math.trunc(codeIn || 0);
-if (w < 0 || w > 65535) {
-throw new RangeError("dqf.gravity_cartridge.decode: expected 0..65535, got " + codeIn);
+var w = codeIn === undefined ? GX1_BASE : Math.trunc(codeIn);
+if (codeIn !== undefined && (typeof codeIn !== "number" || !Number.isFinite(codeIn) || w < GX1_BASE || w >= GX1_LIMIT)) {
+throw new RangeError("dqf.gravity_cartridge.decode: expected 131072..196607, got " + codeIn);
 }
+var p16 = (w - GX1_BASE) & 65535;
 return {
 code: w,
-wellA: w & 7,
-pullA: (w >>> 3) & 3,
-wellB: (w >>> 5) & 7,
-pullB: (w >>> 8) & 3,
-topology: (w >>> 10) & 3,
-balance: (w >>> 12) & 3,
-transitionMode: (w >>> 14) & 3
+wellA: p16 & 7,
+pullA: (p16 >>> 3) & 3,
+wellB: (p16 >>> 5) & 7,
+pullB: (p16 >>> 8) & 3,
+topology: (p16 >>> 10) & 3,
+balance: (p16 >>> 12) & 3,
+transitionMode: (p16 >>> 14) & 3
 };
 }
 function crc16Gx(code16) {
@@ -34441,10 +34708,11 @@ return (crc ^ 19785) & 65535;
 }
 function packPatchHex(codeOrSpec) {
 var c = typeof codeOrSpec === "number" ? encodeGravity16(codeOrSpec) : encodeGravity16(codeOrSpec || {});
-var tag = crc16Gx(c);
+var p16 = (c - GX1_BASE) & 65535;
+var tag = crc16Gx(p16);
 var raw = [
-(c >>> 8) & 255,
-c & 255,
+(p16 >>> 8) & 255,
+p16 & 255,
 (tag >>> 8) & 255,
 tag & 255
 ];
@@ -34463,8 +34731,9 @@ for (var i = 0; i < 4; i++) bytes[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16);
 var c0 = ((bytes[0] << 8) | bytes[1]) & 65535;
 var t0 = ((bytes[2] << 8) | bytes[3]) & 65535;
 if (crc16Gx(c0) === t0) {
-var decG0 = decodeGravity16(c0);
-return { ok: true, valid: 1, healed: false, code: c0, spec: decG0, decoded: decG0, healedBit: -1, flippedBit: -1, hex: packPatchHex(c0) };
+var k0 = GX1_BASE + c0;
+var decG0 = decodeGravity16(k0);
+return { ok: true, valid: 1, healed: false, code: k0, spec: decG0, decoded: decG0, healedBit: -1, flippedBit: -1, hex: packPatchHex(k0) };
 }
 for (var bit = 0; bit < 32; bit++) {
 var mut = new Uint8Array(bytes);
@@ -34472,8 +34741,9 @@ mut[bit >>> 3] ^= (1 << (7 - (bit & 7)));
 var cm = ((mut[0] << 8) | mut[1]) & 65535;
 var tm = ((mut[2] << 8) | mut[3]) & 65535;
 if (crc16Gx(cm) === tm) {
-var decGm = decodeGravity16(cm);
-return { ok: true, valid: 1, healed: true, code: cm, spec: decGm, decoded: decGm, healedBit: bit, flippedBit: bit, hex: packPatchHex(cm) };
+var km = GX1_BASE + cm;
+var decGm = decodeGravity16(km);
+return { ok: true, valid: 1, healed: true, code: km, spec: decGm, decoded: decGm, healedBit: bit, flippedBit: bit, hex: packPatchHex(km) };
 }
 }
 throw new Error("Unrecoverable multi-bit corruption in GX1 gravity patch.");
@@ -34498,7 +34768,7 @@ return mask;
 }
 function resolveActiveField(codeOrSpec, sectionKind, isLoudSec) {
 var d = typeof codeOrSpec === "number"
-? decodeGravity16(Math.max(0, Math.min(65535, Math.trunc(codeOrSpec))))
+? decodeGravity16(codeOrSpec >= GX1_BASE && codeOrSpec < GX1_LIMIT ? Math.trunc(codeOrSpec) : GX1_BASE)
 : decodeGravity16(encodeGravity16(codeOrSpec));
 var pA10 = d.wellA === 0 ? 0 : PULL_Q10_4[d.pullA];
 var pB10 = d.wellB === 0 ? 0 : PULL_Q10_4[d.pullB];
@@ -34752,6 +35022,7 @@ GRAVITY_PRESETS_8: GRAVITY_PRESETS_8,
 getPresetById: getPresetById,
 encodeGravity16: encodeGravity16,
 decodeGravity16: decodeGravity16,
+fromPayload16: fromPayload16,
 packPatchHex: packPatchHex,
 unpackAndHealPatchHex: unpackAndHealPatchHex,
 getAmmannHemiolaMask: getAmmannHemiolaMask,
@@ -34760,7 +35031,7 @@ biasRhythmPocket: biasRhythmPocket,
 pullScaleDegreeStep: pullScaleDegreeStep
 },
 verify: function () {
-for (var code = 0; code < 65536; code++) {
+for (var code = GX1_BASE; code < GX1_LIMIT; code++) {
 var dec = decodeGravity16(code);
 if (encodeGravity16(dec) !== code) return false;
 }
@@ -35064,7 +35335,7 @@ var barLen = (optBarLen && optBarLen >= 5 && optBarLen <= 16)
 : (cfg.drumGroove === 6 ? 12 : (cfg.drumGroove === 3 ? 7 : 8));
 var baseA = Math.trunc((seedPair && seedPair[0]) || 7);
 var baseB = Math.trunc((seedPair && seedPair[1]) || 5);
-var gravCode16 = (typeof optGravityCode16 === "number" && optGravityCode16 > 0 && optGravityCode16 <= 65535)
+var gravCode16 = (typeof optGravityCode16 === "number" && optGravityCode16 > 131072 && optGravityCode16 < 196608)
 ? Math.trunc(optGravityCode16)
 : 0;
 var grooveMode = String(optGrooveMode || "stencil_pocket");
@@ -35636,7 +35907,7 @@ in: "[A_c, B_c] progression coordinate in Z[sqrt(2)] or 16-bit CX1 4-chord Roman
 out: "L02 functional chord tape (4:5:6 Major, 10:12:15 Minor, 4:5:6:7 V7, I vs i) & [tonic, 2*tonic) voice-led PCM",
 patch: {
 prefix: "CX1",
-base: 0,
+base: 196608,
 span: 65536,
 fields: [
 ["c0", 4],
@@ -35806,9 +36077,18 @@ var ROMAN_PALETTE_16 = [
 { idx: 14, roman: "vi",   rootNum: 5,  rootDen: 3,  minor: true },
 { idx: 15, roman: "bVII", rootNum: 16, rootDen: 9,  minor: false }
 ];
+var CX1_BASE = 196608;
+var CX1_LIMIT = 262144;
+function fromCxPayload16(u16) {
+return cleanZero(CX1_BASE + (Math.trunc(u16 || 0) & 65535));
+}
 function encodeCustomProg16(indicesIn) {
 if (typeof indicesIn === "number") {
-return cleanZero(Math.max(0, Math.min(65535, Math.trunc(indicesIn))));
+var cNum = Math.trunc(indicesIn);
+if (cNum < CX1_BASE || cNum >= CX1_LIMIT) {
+throw new RangeError("dqf.chord_progression: out-of-keyway CX1 code " + indicesIn + " (expected 196608..262143)");
+}
+return cleanZero(cNum);
 }
 var arr = Array.isArray(indicesIn)
 ? indicesIn
@@ -35819,12 +36099,15 @@ var c0 = Math.max(0, Math.min(15, Math.trunc(arr[0] !== undefined ? arr[0] : 13)
 var c1 = Math.max(0, Math.min(15, Math.trunc(arr[1] !== undefined ? arr[1] : 5)));
 var c2 = Math.max(0, Math.min(15, Math.trunc(arr[2] !== undefined ? arr[2] : 9)));
 var c3 = Math.max(0, Math.min(15, Math.trunc(arr[3] !== undefined ? arr[3] : 0)));
-return cleanZero(c0 | (c1 << 4) | (c2 << 8) | (c3 << 12));
+return cleanZero(CX1_BASE + (c0 | (c1 << 4) | (c2 << 8) | (c3 << 12)));
 }
 function decodeCustomProg16(codeIn) {
-var w = Math.trunc(codeIn || 0);
-if (w < 0 || w > 65535) throw new RangeError("dqf.chord_progression: invalid 16-bit CX1 code " + w);
-return [w & 15, (w >>> 4) & 15, (w >>> 8) & 15, (w >>> 12) & 15];
+var w = Math.trunc(codeIn === undefined ? -1 : codeIn);
+if (typeof codeIn !== "number" || !Number.isFinite(codeIn) || w < CX1_BASE || w >= CX1_LIMIT) {
+throw new RangeError("dqf.chord_progression: out-of-keyway CX1 code " + codeIn + " (expected 196608..262143)");
+}
+var p16 = (w - CX1_BASE) & 65535;
+return [p16 & 15, (p16 >>> 4) & 15, (p16 >>> 8) & 15, (p16 >>> 12) & 15];
 }
 function crc16Cx1(b0, b1) {
 var crc = 65535;
@@ -35840,7 +36123,8 @@ return (crc ^ 21930) & 65535;
 function packProgPatchHex(codeOrArr) {
 var w = typeof codeOrArr === "number" ? Math.trunc(codeOrArr) : encodeCustomProg16(codeOrArr);
 decodeCustomProg16(w);
-var b0 = (w >>> 8) & 255, b1 = w & 255;
+var p16 = (w - CX1_BASE) & 65535;
+var b0 = (p16 >>> 8) & 255, b1 = p16 & 255;
 var tag = crc16Cx1(b0, b1);
 var bytes = [b0, b1, (tag >>> 8) & 255, tag & 255];
 var out = "CX1";
@@ -35864,7 +36148,7 @@ buf[bit >>> 3] ^= (1 << (7 - (bit & 7)));
 }
 if (healedBit < 0) throw new Error("dqf.chord_progression: unrecoverable >1-bit CX1 fault.");
 }
-var wOk = ((buf[0] << 8) | buf[1]) & 65535;
+var wOk = CX1_BASE + (((buf[0] << 8) | buf[1]) & 65535);
 var idx4 = decodeCustomProg16(wOk);
 var cxSpec = { code: wOk, c0: idx4[0], c1: idx4[1], c2: idx4[2], c3: idx4[3], indices: idx4 };
 return { ok: true, valid: 1, healed: healedBit >= 0, code: wOk, indices: idx4, spec: cxSpec, decoded: cxSpec, healedBit: healedBit, flippedBit: healedBit, hex: packProgPatchHex(wOk) };
@@ -36179,6 +36463,7 @@ ROMAN_PALETTE_16: ROMAN_PALETTE_16,
 getProgressionPresetById: getProgressionPresetById,
 encodeCustomProg16: encodeCustomProg16,
 decodeCustomProg16: decodeCustomProg16,
+fromPayload16: fromCxPayload16,
 packPatchHex: packProgPatchHex,
 unpackAndHealPatchHex: unpackAndHealProgPatchHex,
 packProgPatchHex: packProgPatchHex,
@@ -37356,14 +37641,14 @@ var durSec = Math.max(10, Math.min(360, Math.trunc(spec.durationSec || 30)));
 var bridgeMode = spec.bridgeMode || "l01_unity";
 var useLrad = spec.useLrad !== false;
 var customProgSeed = (Array.isArray(spec.progSeed) && spec.progSeed.length === 2) ? spec.progSeed : null;
-var hasCustomProg16 = (typeof spec.customProgCode16 === "number" && spec.customProgCode16 >= 0 && spec.customProgCode16 <= 65535);
+var hasCustomProg16 = (typeof spec.customProgCode16 === "number" && spec.customProgCode16 >= 196608 && spec.customProgCode16 < 262144);
 var customProgIndices4 = hasCustomProg16 ? progOps.decodeCustomProg16(spec.customProgCode16) : null;
-var hasVerseProg16 = (typeof spec.verseProgCode16 === "number" && spec.verseProgCode16 >= 0 && spec.verseProgCode16 <= 65535);
+var hasVerseProg16 = (typeof spec.verseProgCode16 === "number" && spec.verseProgCode16 >= 196608 && spec.verseProgCode16 < 262144);
 var verseProgIndices4 = hasVerseProg16 ? progOps.decodeCustomProg16(spec.verseProgCode16) : null;
 var genreCode29 = spec.genreCode29 ? Math.trunc(spec.genreCode29) : 0;
-var gravityCode16 = (typeof spec.gravityCode16 === "number" && spec.gravityCode16 >= 0 && spec.gravityCode16 <= 65535)
+var gravityCode16 = (typeof spec.gravityCode16 === "number" && spec.gravityCode16 >= 131072 && spec.gravityCode16 < 196608)
 ? Math.trunc(spec.gravityCode16)
-: 0;
+: 131072;
 var gxTransMode = gravOps.decodeGravity16(gravityCode16).transitionMode;
 var arrangerCode12 = (typeof spec.arrangerCode12 === "number" && spec.arrangerCode12 >= 20480 && spec.arrangerCode12 < 24576)
 ? Math.trunc(spec.arrangerCode12)
@@ -38684,9 +38969,9 @@ var lvCfg = (lvOps && lvCode12 >= 69632) ? lvOps.decodeLv12(lvCode12) : null;
 var lvActive = Boolean(lvCfg && lvCfg.leadRole > 0);
 var lvSegCache = lvActive ? Object.create(null) : null;
 var wantVocalGuitarCarve = Boolean(lvActive && playLeadVox && plan.leadVocalPlan && plan.leadVocalPlan.active);
-var effGravityCode16 = (typeof o.gravityCode16 === "number" && o.gravityCode16 >= 0 && o.gravityCode16 <= 65535)
+var effGravityCode16 = (typeof o.gravityCode16 === "number" && o.gravityCode16 >= 131072 && o.gravityCode16 < 196608)
 ? Math.trunc(o.gravityCode16)
-: Math.trunc(plan.gravityCode16 || 0);
+: ((typeof plan.gravityCode16 === "number" && plan.gravityCode16 >= 131072 && plan.gravityCode16 < 196608) ? Math.trunc(plan.gravityCode16) : 131072);
 var activeTransModeRender = gravOps.decodeGravity16(effGravityCode16).transitionMode;
 var fxCfg = fxOps.decodeFx12(fxCode >= 8192 && fxCode < 10240 ? fxCode : 9013);
 var phaserMode = Math.max(0, Math.min(3, Math.trunc(o.phaserMode || 0)));
@@ -41282,9 +41567,9 @@ var lvCodeCache = (typeof o.lvCode12 === "number" && o.lvCode12 >= 69632 && o.lv
 ? Math.trunc(o.lvCode12)
 : ((typeof plan.lvCode12 === "number" && plan.lvCode12 >= 69632 && plan.lvCode12 < 73728) ? Math.trunc(plan.lvCode12) : 0);
 var lvCarveActiveCache = Boolean(playLeadVox && lvCodeCache >= 69632 && ((lvCodeCache - 69632) & 3) > 0 && plan.leadVocalPlan && plan.leadVocalPlan.active);
-var effGravityCode16 = (typeof o.gravityCode16 === "number" && o.gravityCode16 >= 0 && o.gravityCode16 <= 65535)
+var effGravityCode16 = (typeof o.gravityCode16 === "number" && o.gravityCode16 >= 131072 && o.gravityCode16 < 196608)
 ? Math.trunc(o.gravityCode16)
-: Math.trunc(plan.gravityCode16 || 0);
+: ((typeof plan.gravityCode16 === "number" && plan.gravityCode16 >= 131072 && plan.gravityCode16 < 196608) ? Math.trunc(plan.gravityCode16) : 131072);
 var phaserMode = Math.max(0, Math.min(3, Math.trunc(o.phaserMode || 0)));
 var powerWallMode = String(o.powerWallMode || "auto");
 var alwaysDistLead = Boolean(o.alwaysDistLead);
@@ -41921,6 +42206,7 @@ var fp = compileOrbitalSongPlan({
 songIds: ["grunge_seattle_anthem"],
 songForm: fId,
 genreCode29: fc.code,
+wxCode12: 36864,
 durationSec: fc.dur,
 bpmOverride: fc.bpm
 });
@@ -41956,6 +42242,7 @@ for (var mc = 0; mc < meterCases.length; mc++) {
 var mp = compileOrbitalSongPlan({
 songIds: ["grunge_seattle_anthem"],
 genreCode29: gCode,
+wxCode12: 36864,
 timeSig: meterCases[mc].ts,
 durationSec: 30,
 bpmOverride: 124
@@ -41969,7 +42256,7 @@ mSumChk += mSpan;
 }
 if (mSumChk !== mp.targetPulses) return false;
 }
-var longPlan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreCode29: gCode, durationSec: 300, bpmOverride: 800 });
+var longPlan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreCode29: gCode, wxCode12: 36864, durationSec: 300, bpmOverride: 800 });
 var longSum = 0;
 for (var lb = 0; lb < longPlan.mvtBoundaries.length; lb++) {
 var lsp = longPlan.mvtBoundaries[lb].endPulse - longPlan.mvtBoundaries[lb].startPulse;
@@ -41982,7 +42269,7 @@ if (!cxTestPlan || cxTestPlan.phrases.length < 4 || cxTestPlan.phrases[0].chordR
 var checkGenres = [genreOps.GENRE_LIBRARY_9[0], genreOps.getGenreById("pumpkins_dream"), genreOps.getGenreById("apc_duplex12")];
 for (var cgi = 0; cgi < checkGenres.length; cgi++) {
 var cgCode = genreOps.encodeCartridge29(checkGenres[cgi]);
-var cgPlan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreId: checkGenres[cgi].id, genreCode29: cgCode, durationSec: 30 });
+var cgPlan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreId: checkGenres[cgi].id, genreCode29: cgCode, wxCode12: 36864, durationSec: 30 });
 if (!Array.isArray(cgPlan.bandOrbit) || cgPlan.bandOrbit.length !== cgPlan.phrases.length) return false;
 var hasUnisonOutro = false;
 for (var bo = 0; bo < cgPlan.bandOrbit.length; bo++) {
@@ -42041,7 +42328,7 @@ if (earlyAbsSum <= 0 || midAbsSum <= 0 || lateAbsSum * 100 >= earlyAbsSum * 55) 
 var earlyBrightnessBps = Math.trunc((earlyDiffSum * 10000) / earlyAbsSum);
 var midBrightnessBps = Math.trunc((midDiffSum * 10000) / midAbsSum);
 if (midBrightnessBps >= earlyBrightnessBps || leadDecayProbe.pcmL[3600] === leadDecayProbe.pcmR[3600]) return false;
-var introGridPlan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreCode29: gCode, durationSec: 45, generatorSeedU32: 1513922103 });
+var introGridPlan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreCode29: gCode, wxCode12: 36864, durationSec: 45, generatorSeedU32: 1513922103 });
 for (var igi = 0; igi < introGridPlan.events.length; igi++) {
 var igEv = introGridPlan.events[igi];
 if (igEv.kind === "chord_pad") {
@@ -42053,8 +42340,9 @@ var v2RingPlan = compileOrbitalSongPlan({
 songIds: ["grunge_seattle_anthem"],
 genreId: "grunge_seattle",
 genreCode29: gCode,
+wxCode12: 36864,
 songForm: "quiet_loud",
-durationSec: 6,
+durationSec: 4,
 bpmOverride: 800
 });
 var v2ChOnly = renderSongPlanInt24(v2RingPlan, { tonicHz: 147, distCode: 6762, fxCode: 9013, lead: false, chords: true, bass: false, drum: false, _rawPreBus: true, _onlyStem: "chords" });
@@ -43987,7 +44275,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_guitar_tab: install_music_guitar_tab };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_vocal_coach.js (42399 B) */
+/* @dqf-brick src/music_vocal_coach.js (42698 B) */
 (function initDqfMusicVocalCoachModule(root) {
 "use strict";
 function install_music_vocal_coach(DQF) {
@@ -44167,8 +44455,12 @@ latencyCompIdx: clampInt(s.latencyCompIdx === undefined ? 1 : s.latencyCompIdx, 
 };
 }
 function encodeVc12(specIn) {
-if (typeof specIn === "number" && specIn >= VC1_BASE && specIn < VC1_LIMIT) {
-return Math.trunc(specIn);
+if (typeof specIn === "number") {
+var cNum = Math.trunc(specIn);
+if (cNum < VC1_BASE || cNum >= VC1_LIMIT) {
+throw new RangeError("dqf.vocal_coach: out-of-keyway VC1 code " + specIn + " (expected 73728..77823)");
+}
+return cNum;
 }
 var s = normalizeSpec(specIn);
 var idx12 = (
@@ -44183,7 +44475,10 @@ return VC1_BASE + idx12;
 }
 function decodeVc12(codeIn) {
 var raw = Math.trunc(codeIn === undefined ? (VC1_BASE + 549) : codeIn);
-var idx12 = (raw >= VC1_BASE && raw < VC1_LIMIT) ? (raw - VC1_BASE) : (raw & 4095);
+if (codeIn !== undefined && (typeof codeIn !== "number" || !Number.isFinite(codeIn) || raw < VC1_BASE || raw >= VC1_LIMIT)) {
+throw new RangeError("dqf.vocal_coach: out-of-keyway VC1 code " + codeIn + " (expected 73728..77823)");
+}
+var idx12 = raw - VC1_BASE;
 var w = VC1_BASE + idx12;
 var dojoMode = idx12 & 3;
 var octaveForgive = (idx12 >>> 2) & 1;
@@ -46637,7 +46932,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_writers_room: install_music_writers_room };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_style_harvester.js (74980 B) */
+/* @dqf-brick src/music_style_harvester.js (76004 B) */
 (function (root) {
 "use strict";
 function install_music_style_harvester(DQF) {
@@ -46676,7 +46971,7 @@ eq: "code16 = genreIdx | (formIdx << 4) | (meterIdx << 8) | (arpIdx << 11) | (mi
 l3: "Runs bounded Inverse-L02 preimage search (CRC_v2 + D_snap <= 7) and packs 6 toggleable era/technique Style Atlas packs sealed via {{ecc_chiral16}}.",
 patch: {
 prefix: "MX1",
-base: 0,
+base: 262144,
 span: 65536,
 fields: [
 ["genreIdx", 4],
@@ -46712,9 +47007,9 @@ schema: "DQF-STYLE-RIG-V1",
 id: "pnw_seattle_quiet_loud",
 title: "Seattle Quiet/Loud Drop-D",
 packId: "pack_pnw_grunge",
-mx1Code16: 49664,
+mx1Code16: 311808,
 mx1Hex: "MX1C2009C9F",
-sx1Code16: 49664,
+sx1Code16: 311808,
 sx1Hex: "MX1C2009C9F",
 tonicHz: 147,
 isMinor: 1,
@@ -46724,7 +47019,7 @@ macroForm: "quiet_loud",
 genreId: "grunge_seattle",
 progSeed: [-27, -17],
 verseCx1: -1,
-chorusCx1: 2381,
+chorusCx1: 198989,
 riffSeed: [7, 5],
 pocketMask8: 181,
 grooveMode: "iso_lrad_counter"
@@ -46785,7 +47080,19 @@ if (d < bestDiff) { bestDiff = d; best = STUDIO_KEYS_17[i]; }
 }
 return best;
 }
+var MX1_BASE = 262144;
+var MX1_LIMIT = 327680;
+function fromMxPayload16(u16) {
+return cleanZero(MX1_BASE + (Math.trunc(u16 || 0) & 65535));
+}
 function encodeSx16(specIn) {
+if (typeof specIn === "number") {
+var cNum = Math.trunc(specIn);
+if (cNum < MX1_BASE || cNum >= MX1_LIMIT) {
+throw new RangeError("dqf.style_harvester: out-of-keyway MX1 code " + specIn + " (expected 262144..327679)");
+}
+return cleanZero(cNum);
+}
 var s = specIn || {};
 var gIdx = clampInt(s.genreIdx !== undefined ? s.genreIdx : GENRE_IDS_12.indexOf(String(s.genreId || "grunge_seattle")), 0, 15);
 var fIdx = clampInt(s.formIdx !== undefined ? s.formIdx : FORM_IDS_14.indexOf(String(s.macroForm || "quiet_loud")), 0, 15);
@@ -46793,19 +47100,20 @@ var mIdx = clampInt(s.meterIdx !== undefined ? s.meterIdx : METER_LIST_6.indexOf
 var aIdx = clampInt(s.arpIdx !== undefined ? s.arpIdx : 1, 0, 7);
 var minF = s.minorFlag !== undefined ? (s.minorFlag ? 1 : 0) : (s.isMinor === 0 ? 0 : 1);
 var hiGF = s.highGainFlag !== undefined ? (s.highGainFlag ? 1 : 0) : 1;
-return cleanZero((gIdx & 15) | ((fIdx & 15) << 4) | ((mIdx & 7) << 8) | ((aIdx & 7) << 11) | ((minF & 1) << 14) | ((hiGF & 1) << 15));
+return cleanZero(MX1_BASE + ((gIdx & 15) | ((fIdx & 15) << 4) | ((mIdx & 7) << 8) | ((aIdx & 7) << 11) | ((minF & 1) << 14) | ((hiGF & 1) << 15)));
 }
 function decodeSx16(codeIn) {
-var w = Math.trunc(codeIn || 0);
-if (w < 0 || w > 65535) {
-throw new RangeError("dqf.style_harvester: invalid 16-bit SX1 code " + w);
+var w = Math.trunc(codeIn === undefined ? -1 : codeIn);
+if (typeof codeIn !== "number" || !Number.isFinite(codeIn) || w < MX1_BASE || w >= MX1_LIMIT) {
+throw new RangeError("dqf.style_harvester: out-of-keyway MX1 code " + codeIn + " (expected 262144..327679)");
 }
-var gIdx = w & 15;
-var fIdx = (w >>> 4) & 15;
-var mIdx = (w >>> 8) & 7;
-var aIdx = (w >>> 11) & 7;
-var minF = (w >>> 14) & 1;
-var hiGF = (w >>> 15) & 1;
+var p16 = (w - MX1_BASE) & 65535;
+var gIdx = p16 & 15;
+var fIdx = (p16 >>> 4) & 15;
+var mIdx = (p16 >>> 8) & 7;
+var aIdx = (p16 >>> 11) & 7;
+var minF = (p16 >>> 14) & 1;
+var hiGF = (p16 >>> 15) & 1;
 return {
 code: w,
 genreIdx: gIdx,
@@ -46833,7 +47141,8 @@ return (crc ^ 29525) & 65535;
 function packStyleHex(codeOrSpec) {
 var w = typeof codeOrSpec === "number" ? Math.trunc(codeOrSpec) : encodeSx16(codeOrSpec);
 decodeSx16(w);
-var b0 = (w >>> 8) & 255, b1 = w & 255;
+var p16 = (w - MX1_BASE) & 65535;
+var b0 = (p16 >>> 8) & 255, b1 = p16 & 255;
 var tag = crc16Sx1(b0, b1);
 var bytes = [b0, b1, (tag >>> 8) & 255, tag & 255];
 var out = "MX1";
@@ -46861,7 +47170,7 @@ if (healedBit < 0) {
 throw new Error("dqf.style_harvester: unrecoverable >1-bit MX1 fault.");
 }
 }
-var wOk = ((buf[0] << 8) | buf[1]) & 65535;
+var wOk = MX1_BASE + (((buf[0] << 8) | buf[1]) & 65535);
 var decOk = decodeSx16(wOk);
 return {
 ok: true,
@@ -47031,8 +47340,10 @@ var cymPresetId = String(c.cymPreset || (genreId === "grunge_sludge" ? "dark_ham
 var cym12 = (typeof c.cym12 === "number" && c.cym12 >= 12288 && c.cym12 < 16384)
 ? Math.trunc(c.cym12)
 : findPresetCode(cymOps.CYMBAL_PRESETS_6, cymPresetId, cymPort.encode);
-var grav16 = (typeof c.grav16 === "number" && c.grav16 >= 0 && c.grav16 <= 65535)
+var grav16 = (typeof c.grav16 === "number" && c.grav16 >= 131072 && c.grav16 < 196608)
 ? Math.trunc(c.grav16)
+: ((typeof c.grav16 === "number" && c.grav16 >= 0 && c.grav16 <= 65535)
+? gravOps.fromPayload16(c.grav16)
 : gravOps.encodeGravity16({
 wellA: clampInt(c.wellA !== undefined ? c.wellA : 3, 0, 7),
 pullA: clampInt(c.pullA !== undefined ? c.pullA : 2, 0, 3),
@@ -47041,7 +47352,7 @@ pullB: clampInt(c.pullB !== undefined ? c.pullB : 2, 0, 3),
 topology: clampInt(c.topology !== undefined ? c.topology : 3, 0, 3),
 balance: 2,
 transitionMode: clampInt(c.transitionMode !== undefined ? c.transitionMode : 0, 0, 3)
-});
+}));
 var prodPresetId = normalizeProdPresetId(c.prodPreset, genreId);
 var prod12 = (typeof c.prod12 === "number" && c.prod12 >= 16384 && c.prod12 < 20480)
 ? Math.trunc(c.prod12)
@@ -47069,8 +47380,12 @@ var progSeed = (Array.isArray(c.progSeed) && c.progSeed.length === 2)
 ? [cleanZero(Math.trunc(c.progSeed[0])), cleanZero(Math.trunc(c.progSeed[1]))]
 : [-27, -17];
 if (progSeed[0] === 0 && progSeed[1] === 0) progSeed = [-27, -17];
-var verseCx1 = (typeof c.verseCx1 === "number" && c.verseCx1 >= 0 && c.verseCx1 <= 65535) ? Math.trunc(c.verseCx1) : -1;
-var chorusCx1 = (typeof c.chorusCx1 === "number" && c.chorusCx1 >= 0 && c.chorusCx1 <= 65535) ? Math.trunc(c.chorusCx1) : -1;
+var verseCx1 = (typeof c.verseCx1 === "number" && c.verseCx1 >= 196608 && c.verseCx1 < 262144)
+? Math.trunc(c.verseCx1)
+: ((typeof c.verseCx1 === "number" && c.verseCx1 >= 0 && c.verseCx1 <= 65535) ? progOps.fromPayload16(c.verseCx1) : -1);
+var chorusCx1 = (typeof c.chorusCx1 === "number" && c.chorusCx1 >= 196608 && c.chorusCx1 < 262144)
+? Math.trunc(c.chorusCx1)
+: ((typeof c.chorusCx1 === "number" && c.chorusCx1 >= 0 && c.chorusCx1 <= 65535) ? progOps.fromPayload16(c.chorusCx1) : -1);
 var riffSeed = (Array.isArray(c.riffSeed) && c.riffSeed.length === 2)
 ? [clampInt(c.riffSeed[0], -256, 256) || 7, clampInt(c.riffSeed[1], -256, 256) || 5]
 : [7, 5];
@@ -48249,6 +48564,7 @@ encodeMx16: encodeSx16,
 decodeMx16: decodeSx16,
 encodeSx16: encodeSx16,
 decodeSx16: decodeSx16,
+fromPayload16: fromMxPayload16,
 packPatchHex: packStyleHex,
 unpackAndHealPatchHex: unpackAndHealStyleHex,
 packStyleHex: packStyleHex,
@@ -48356,7 +48672,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_style_harvester: install_music_style_harvester };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/prime_kernel.js (70434 B) */
+/* @dqf-brick src/prime_kernel.js (70624 B) */
 /* ============================================================================
  * @dqf/prime-kernel (src/prime_kernel.js) — Brick 6
  * Modular Prime Foundry, WasmALU Montgomery/SL2(Z)-Lucas/BPSW Certifier,
@@ -48398,7 +48714,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
     var PHASE_LABELS = ["8'_0deg_Fwd(+P_drum)", "8'_180deg_Rev(-P_drum)", "&,_90deg_Orth+(Fermat_z)", "&,_270deg_Orth-(Mersenne_z)"];
     var ALL_8_KEYSTONES = [
       [0, 7, [zFromNum(3), Z1], 3], [1, 17, [zFromNum(5), Z2], 11], [2, 23, [zFromNum(5), Z1], 5], [3, 31, [zFromNum(7), zFromNum(3)], 23],
-      [4, 41, [zFromNum(7), Z2], 24], [5, 47, [zFromNum(7), Z1], 7], [6, 71, [zFromNum(11), zFromNum(5)], 59], [7, 73, [zFromNum(9), Z2], 41]
+      [4, 41, [zFromNum(7), Z2], 65], [5, 47, [zFromNum(7), Z1], 7], [6, 71, [zFromNum(11), zFromNum(5)], 59], [7, 73, [zFromNum(9), Z2], 41]
     ];
     var SMALL_PRIMES_64_NUM = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61];
     var DET_MR64_BASES_NUM = [2, 325, 9375, 28178, 450775, 9780504, 1795265022];
@@ -49327,14 +49643,19 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
     }
     function satAtLeastPreload(used, cap) {
       if (PllOps && typeof PllOps.satAtLeastPreload === "function") return PllOps.satAtLeastPreload(used, cap);
-      var s = used + cap;
-      return (s * s) >= (2 * cap * cap);
+      var u = Math.trunc(used), c = Math.trunc(cap);
+      if (c <= 0) return u >= 0;
+      if (u <= 0) return false;
+      var s = u + c;
+      return (s * s) >= (2 * c * c);
     }
     function satAtLeastGearUp(used, cap) {
       if (PllOps && typeof PllOps.satAtLeastGearUp === "function") return PllOps.satAtLeastGearUp(used, cap);
-      if (used >= cap) return true;
-      var d = 6 * cap - used;
-      return (32 * cap * cap) >= (d * d);
+      var u = Math.trunc(used), c = Math.trunc(cap);
+      if (c <= 0 || u >= c) return true;
+      if (u <= 0) return false;
+      var d = 6 * c - u;
+      return (32 * c * c) >= (d * d);
     }
     function dcZ2ToCenti(dcA, dcB) {
       if (PllOps && typeof PllOps.dcZ2ToCenti === "function") return PllOps.dcZ2ToCenti(dcA, dcB);
@@ -49752,7 +50073,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
     module.exports = { install_prime_kernel: install_prime_kernel };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (237849 B) */
+/* @dqf-brick src/ui_studio.js (241822 B) */
 /* ============================================================================
  * @dqf/ui-studio (src/ui_studio.js) — Brick 5B
  * 90° Read-Only Telemetry & Ergonomics Kit (Zero Kernel Coupling):
@@ -50059,6 +50380,15 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       var skinTerms = scope.querySelectorAll("[data-dqf-term], [data-dqf-op]");
       if (skinSel && skinTerms.length > 0 && (!skinSel.options || skinSel.options.length < 2)) {
         faults.push("UNBOUND_SKIN_SELECT");
+      }
+      var isPlaygroundDiag = Boolean((DQF.activeApp && DQF.activeApp.id === "app.ui_playground") || scope.querySelector("[id='tab-sockets']"));
+      var slotNodes = scope.querySelectorAll("[data-dqf-slot]");
+      for (var sn = 0; sn < slotNodes.length; sn++) {
+        var skAttr = String(slotNodes[sn].getAttribute("data-socket-kind") || "").trim();
+        var sName = slotNodes[sn].getAttribute("data-dqf-slot") || ("slot#" + sn);
+        if (!skAttr || (skAttr === "any" && !isPlaygroundDiag)) {
+          faults.push("UNKEYED_SOCKET_KIND:" + sName);
+        }
       }
       var btnNodes = scope.querySelectorAll("button");
       var boundBtns = 0;
@@ -52462,17 +52792,60 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       return (crc ^ 32897) & 65535;
     }
 
-    function encodeFeedbackSeal(spec) {
-      var s = spec || {};
-      var arr = Array.isArray(s.votes) ? s.votes : [];
-      var word16 = 0;
+    var FBK1_BASE = 327680;
+    var FBK1_LIMIT = 344064;
+
+    function encodeFbk14(specIn) {
+      if (typeof specIn === "number") {
+        var cNum = Math.trunc(specIn);
+        if (cNum < FBK1_BASE || cNum >= FBK1_LIMIT) {
+          throw new RangeError("dqf.feedback_seal: out-of-keyway FBK1 code " + specIn + " (expected 327680..344063)");
+        }
+        return cNum;
+      }
+      var s = specIn || {};
+      var arr = Array.isArray(s.votes) ? s.votes : [s.v0 || 0, s.v1 || 0, s.v2 || 0, s.v3 || 0, s.v4 || 0, s.v5 || 0];
+      var word14 = 0;
       for (var i = 0; i < 6 && i < arr.length; i++) {
         var v = Math.trunc(arr[i] || 0);
-        var c2 = v > 0 ? 1 : (v < 0 ? 2 : 0);
-        word16 |= (c2 << (i * 2));
+        var c2 = (s["v" + i] !== undefined && !Array.isArray(s.votes))
+          ? (Math.trunc(s["v" + i]) & 3)
+          : (v > 0 ? 1 : (v < 0 ? 2 : 0));
+        if (c2 === 3) c2 = 0;
+        word14 |= (c2 << (i * 2));
       }
-      if (s.hasNotes) word16 |= (1 << 12);
-      if (s.hasFeature) word16 |= (1 << 13);
+      if (s.hasNotes) word14 |= (1 << 12);
+      if (s.hasFeature) word14 |= (1 << 13);
+      return FBK1_BASE + (word14 & 16383);
+    }
+
+    function decodeFbk14(codeIn) {
+      var w = Math.trunc(codeIn === undefined ? -1 : codeIn);
+      if (typeof codeIn !== "number" || !Number.isFinite(codeIn) || w < FBK1_BASE || w >= FBK1_LIMIT) {
+        throw new RangeError("dqf.feedback_seal: out-of-keyway FBK1 code " + codeIn + " (expected 327680..344063)");
+      }
+      var word14 = (w - FBK1_BASE) & 16383;
+      var votes = [];
+      var c2s = [];
+      for (var s = 0; s < 6; s++) {
+        var c2 = (word14 >>> (s * 2)) & 3;
+        c2s.push(c2 === 3 ? 0 : c2);
+        votes.push(c2 === 1 ? 1 : (c2 === 2 ? -1 : 0));
+      }
+      return {
+        code: w,
+        votes: votes,
+        v0: c2s[0], v1: c2s[1], v2: c2s[2], v3: c2s[3], v4: c2s[4], v5: c2s[5],
+        hasNotes: Boolean(word14 & (1 << 12)),
+        hasFeature: Boolean(word14 & (1 << 13)),
+        healedBit: -1
+      };
+    }
+
+    function packFbkPatchHex(codeOrSpec) {
+      var code = typeof codeOrSpec === "number" ? encodeFbk14(codeOrSpec) : encodeFbk14(codeOrSpec || {});
+      decodeFbk14(code);
+      var word16 = (code - FBK1_BASE) & 16383;
       var pay = new Uint8Array(2);
       pay[0] = (word16 >>> 8) & 255;
       pay[1] = word16 & 255;
@@ -52487,12 +52860,18 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       return out;
     }
 
-    function decodeFeedbackSeal(codeStr) {
+    function encodeFeedbackSeal(spec) {
+      return packFbkPatchHex(spec);
+    }
+
+    function unpackAndHealFbkPatchHex(codeStr) {
       var clean = String(codeStr || "").trim().replace(/^FBK1/i, "").replace(/[^0-9A-Fa-f]/g, "");
       if (clean.length !== 8) throw new Error("dqf.feedback_seal: expected 8 hex digits after FBK1.");
       var buf = new Uint8Array(4);
       for (var i = 0; i < 4; i++) buf[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
       function check(b) {
+        var wChk = ((b[0] << 8) | b[1]) & 65535;
+        if (wChk >= 16384) return false;
         return crc16ChiralUi(b.subarray(0, 2)) === (((b[2] << 8) | b[3]) & 65535);
       }
       var healedBit = -1;
@@ -52504,18 +52883,29 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
         }
         if (healedBit < 0) throw new Error("dqf.feedback_seal: unrecoverable >1-bit Chiral16 fault.");
       }
-      var word16 = ((buf[0] << 8) | buf[1]) & 65535;
-      var votes = [];
-      for (var s = 0; s < 6; s++) {
-        var c2 = (word16 >>> (s * 2)) & 3;
-        votes.push(c2 === 1 ? 1 : (c2 === 2 ? -1 : 0));
-      }
+      var word14 = ((buf[0] << 8) | buf[1]) & 16383;
+      var code = FBK1_BASE + word14;
+      var dec = decodeFbk14(code);
+      dec.healedBit = healedBit;
+      var hex = packFbkPatchHex(code);
       return {
-        votes: votes,
-        hasNotes: Boolean(word16 & (1 << 12)),
-        hasFeature: Boolean(word16 & (1 << 13)),
-        healedBit: healedBit
+        ok: true,
+        valid: 1,
+        healed: healedBit >= 0,
+        healedBit: healedBit,
+        flippedBit: healedBit,
+        code: code,
+        spec: dec,
+        decoded: dec,
+        hex: hex
       };
+    }
+
+    function decodeFeedbackSeal(codeOrStr) {
+      if (typeof codeOrStr === "number") {
+        return decodeFbk14(codeOrStr);
+      }
+      return unpackAndHealFbkPatchHex(codeOrStr).spec;
     }
 
     function verifyFeedbackSeal() {
@@ -53985,17 +54375,43 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       id: "dqf.feedback_seal",
       requires: [],
       doc: {
-        summary: "32-bit Chiral16-sealed 6-section thumbs Keep/Tweak & feature-request testing feedback codec.",
+        summary: "Keyed 14-bit (327680..344063) 32-bit Chiral16-sealed 6-section thumbs Keep/Tweak & feature-request testing feedback codec.",
         in: "{ votes: number[6] (-1|0|1), hasNotes: boolean, hasFeature: boolean }",
-        out: "'FBK1' + 8-hex-char self-healing feedback packet (decode repairs all 32 single-bit flips)",
-        guards: ["Repair all 32/32 single-bit flips in FBK1 hex packets and validate votes in [-1, 0, 1]."]
+        out: "Keyed FBK1 integer code (327680..344063) & 'FBK1' + 8-hex-char self-healing feedback packet (32/32 1-bit repair)",
+        patch: {
+          prefix: "FBK1",
+          base: 327680,
+          span: 16384,
+          fields: [
+            ["v0", 2], ["v1", 2], ["v2", 2], ["v3", 2], ["v4", 2], ["v5", 2],
+            ["hasNotes", 1], ["hasFeature", 1]
+          ]
+        },
+        guards: ["Repair all 32/32 single-bit flips in FBK1 hex packets and reject out-of-keyway integer codes outside 327680..344063."]
       },
-      datum: function () { return [0, 0]; },
+      uiSpec: {
+        socketKind: "telemetry_seal",
+        controls: [
+          { key: "v0", label: "Section 1 Vote", bits: 2, min: 0, max: 2, def: 0, options: ["0: Neutral", "1: Keep (+1)", "2: Tweak (-1)"] },
+          { key: "v1", label: "Section 2 Vote", bits: 2, min: 0, max: 2, def: 0, options: ["0: Neutral", "1: Keep (+1)", "2: Tweak (-1)"] },
+          { key: "v2", label: "Section 3 Vote", bits: 2, min: 0, max: 2, def: 0, options: ["0: Neutral", "1: Keep (+1)", "2: Tweak (-1)"] },
+          { key: "hasNotes", label: "Has Notes Flag", bits: 1, min: 0, max: 1, def: 0 },
+          { key: "hasFeature", label: "Has Feature Req", bits: 1, min: 0, max: 1, def: 0 }
+        ]
+      },
+      datum: function () { return { votes: [0, 0, 0, 0, 0, 0], hasNotes: false, hasFeature: false }; },
       create: function () {
         return {
-          encode: encodeFeedbackSeal,
+          encode: encodeFbk14,
           decode: decodeFeedbackSeal,
-          ops: { encodeFeedbackSeal: encodeFeedbackSeal, decodeFeedbackSeal: decodeFeedbackSeal },
+          ops: {
+            encodeFbk14: encodeFbk14,
+            decodeFbk14: decodeFbk14,
+            packPatchHex: packFbkPatchHex,
+            unpackAndHealPatchHex: unpackAndHealFbkPatchHex,
+            encodeFeedbackSeal: encodeFeedbackSeal,
+            decodeFeedbackSeal: decodeFeedbackSeal
+          },
           verify: verifyFeedbackSeal
         };
       }

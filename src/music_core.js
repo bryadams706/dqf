@@ -18,12 +18,16 @@
 
     var INT24_MAX = 8388607;
 
-    // 64-entry Quarter-Wave Q10 Sine Table (0..64 -> 0..1024; full 256-step & 16384-step derived with 0 ContinuousMath)
-    var SIN_Q10_QUAD65 = new Int16Array([
-      0, 25, 50, 75, 100, 125, 150, 175, 200, 224, 249, 273, 297, 321, 345, 368,
-      392, 415, 438, 460, 483, 505, 526, 548, 569, 589, 610, 630, 649, 668, 687, 705,
-      724, 741, 758, 775, 791, 807, 822, 837, 851, 865, 878, 891, 903, 915, 926, 937,
-      947, 956, 965, 974, 982, 989, 996, 1002, 1007, 1012, 1016, 1019, 1021, 1023, 1024, 1024, 1024
+    // Canonical 65-entry Quarter-Wave Q10 Sine Table (0..64 -> 0..1024; 0-LSB identical to HELIX_SIN_Q64 across all bricks)
+    var HELIX_SIN_QUAD65 = new Int16Array([
+         0,   25,   50,   75,  100,  125,  150,  175,
+       200,  224,  249,  273,  297,  321,  345,  369,
+       392,  415,  438,  460,  483,  505,  526,  548,
+       569,  590,  610,  630,  650,  669,  688,  706,
+       724,  742,  759,  775,  792,  807,  822,  837,
+       851,  865,  878,  891,  903,  915,  926,  936,
+       946,  955,  964,  972,  980,  987,  993,  999,
+      1004, 1009, 1013, 1016, 1019, 1021, 1023, 1024, 1024
     ]);
 
     var HELIX_SIN_Q64 = new Int16Array(256);
@@ -31,7 +35,7 @@
       var qIdx = qi >>> 6;
       var qRem = qi & 63;
       var lk = (qIdx === 1 || qIdx === 3) ? (64 - qRem) : qRem;
-      var mag = SIN_Q10_QUAD65[lk];
+      var mag = HELIX_SIN_QUAD65[lk];
       HELIX_SIN_Q64[qi] = qIdx >= 2 ? -mag : mag;
     }
 
@@ -45,15 +49,28 @@
 
     function sin16384Q10(ph14In) {
       var p = ph14In & 16383;
-      var quad = p >>> 12;
-      var rem = p & 4095;
-      var idx = (quad === 1 || quad === 3) ? (4096 - rem) : rem;
-      var i0 = idx >>> 6;
-      var frac = idx & 63;
-      var v0 = SIN_Q10_QUAD65[i0];
-      var v1 = SIN_Q10_QUAD65[i0 + 1];
-      var m = v0 + (((v1 - v0) * frac) >> 6);
-      return quad >= 2 ? -m : m;
+      var idx = p >>> 6;
+      var frac = p & 63;
+      var s0 = sin256Q10(idx);
+      var s1 = sin256Q10((idx + 1) & 255);
+      return cleanZero(s0 + Math.trunc(((s1 - s0) * frac) / 64));
+    }
+
+    // Stability-guarded 2-pole Chamberlin SVF (fQ10 clamped in [8..420], qQ10 in [220..900])
+    function stepSvfQ10(sigIn, stObj, fQ10In, qQ10In, optClampAbs) {
+      var lim = optClampAbs > 0 ? Math.trunc(optClampAbs) : 4096;
+      var sig = Math.trunc(sigIn || 0);
+      var fQ10 = clampInt(fQ10In || 128, 8, 420);
+      var qQ10 = clampInt(qQ10In || 340, 220, 900);
+      var bp0 = Math.trunc(stObj.bp || 0);
+      var lp0 = Math.trunc(stObj.lp || 0);
+      var hp = sig - lp0 - Math.trunc((qQ10 * bp0) / 1024);
+      var bp1 = clampInt(bp0 + Math.trunc((fQ10 * hp) / 1024), -lim, lim);
+      var lp1 = clampInt(lp0 + Math.trunc((fQ10 * bp1) / 1024), -lim, lim);
+      stObj.hp = cleanZero(hp);
+      stObj.bp = cleanZero(bp1);
+      stObj.lp = cleanZero(lp1);
+      return stObj;
     }
 
     function gcdInt(aIn, bIn) {
@@ -109,15 +126,15 @@
       return d >= 160 && d <= 1380;
     }
 
-    // Zero-Deadband Q18 1-Pole High-Pass DC Blocker (tau = 2048 samples @ 48 kHz => fc ~ 3.7 Hz, exact #@(0,0) ground)
+    // 53-Bit-Safe Zero-Deadband Q18 1-Pole High-Pass DC Blocker (tau = 2048 samples @ 48 kHz => fc ~ 3.7 Hz, 0 Int32 wrap & 0 <=255 freeze!)
     function stepDcBlockQ18(sigIn, accQ18In) {
       var sig = Math.trunc(sigIn || 0);
       var acc = Math.trunc(accQ18In || 0);
       var diff18 = (sig * 256) - acc;
-      var step = diff18 >= 0 ? ((diff18 + 1024) >> 11) : -(((-diff18) + 1024) >> 11);
+      var step = diff18 >= 0 ? Math.trunc((diff18 + 1024) / 2048) : -Math.trunc(((-diff18) + 1024) / 2048);
       if (step === 0 && diff18 !== 0) step = diff18 > 0 ? 1 : -1;
       var nextAcc = acc + step;
-      var dcEst = nextAcc >= 0 ? ((nextAcc + 128) >> 8) : -(((-nextAcc) + 128) >> 8);
+      var dcEst = nextAcc >= 0 ? Math.trunc((nextAcc + 128) / 256) : -Math.trunc(((-nextAcc) + 128) / 256);
       return [cleanZero(sig - dcEst), cleanZero(nextAcc)];
     }
 
@@ -323,11 +340,13 @@
           },
           ops: {
             INT24_MAX: INT24_MAX,
+            HELIX_SIN_QUAD65: HELIX_SIN_QUAD65,
             HELIX_SIN_Q64: HELIX_SIN_Q64,
             AMMANN_239: AMMANN_239,
             sin256Q10: sin256Q10,
             cos256Q10: cos256Q10,
             sin16384Q10: sin16384Q10,
+            stepSvfQ10: stepSvfQ10,
             foldOctaveRatio: foldOctaveRatio,
             centsTenthsFromRatio: centsTenthsFromRatio,
             circCentsDist: circCentsDist,
@@ -343,7 +362,9 @@
             probePcmSeamInt24: probePcmSeamInt24
           },
           verify: function () {
-            if (HELIX_SIN_Q64[0] !== 0 || HELIX_SIN_Q64[64] !== 1024 || HELIX_SIN_Q64[192] !== -1024) return false;
+            if (HELIX_SIN_Q64[0] !== 0 || HELIX_SIN_Q64[15] !== 369 || HELIX_SIN_Q64[56] !== 1004 || HELIX_SIN_Q64[64] !== 1024 || HELIX_SIN_Q64[192] !== -1024) return false;
+            var hiDc = stepDcBlockQ18(12000000, -700000000);
+            if (hiDc[1] <= -700000000) return false;
             if (centsTenthsFromRatio(3, 2) !== 7020 || centsTenthsFromRatio(2, 1) !== 12000) return false;
             if (AMMANN_239.length !== 239) return false;
             var ones = 0;

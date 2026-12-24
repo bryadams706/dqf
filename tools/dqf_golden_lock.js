@@ -172,7 +172,7 @@ function computeGoldenManifest(D) {
     PG1_studio_cockpit: pgOps.packPatchHex({ archetype: 0, cockpitCapIdx: 1, shaperColsIdx: 1, drawerPolicy: 0, feedbackPlacement: 0, mobileStackFirst: 1 }),
     SX1_wire_heal: sfxOps.packPatchHex({ cueId: "wire_heal", tonicIdx: 2, gainIdx: 5 }),
     MX1_harvest_dropd: styleBrick.ops.packStyleHex(styleDesc),
-    FBK1_six_section: fbkBrick.encode({ votes: [1, 0, -1, 1, 0, 1], hasNotes: true, hasFeature: false })
+    FBK1_six_section: fbkBrick.ops.packPatchHex({ votes: [1, 0, -1, 1, 0, 1], hasNotes: true, hasFeature: false })
   };
 
   function sealPcm(res) {

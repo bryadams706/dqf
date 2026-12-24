@@ -209,8 +209,12 @@
         }
 
         function encodeVc12(specIn) {
-          if (typeof specIn === "number" && specIn >= VC1_BASE && specIn < VC1_LIMIT) {
-            return Math.trunc(specIn);
+          if (typeof specIn === "number") {
+            var cNum = Math.trunc(specIn);
+            if (cNum < VC1_BASE || cNum >= VC1_LIMIT) {
+              throw new RangeError("dqf.vocal_coach: out-of-keyway VC1 code " + specIn + " (expected 73728..77823)");
+            }
+            return cNum;
           }
           var s = normalizeSpec(specIn);
           var idx12 = (
@@ -226,7 +230,10 @@
 
         function decodeVc12(codeIn) {
           var raw = Math.trunc(codeIn === undefined ? (VC1_BASE + 549) : codeIn);
-          var idx12 = (raw >= VC1_BASE && raw < VC1_LIMIT) ? (raw - VC1_BASE) : (raw & 4095);
+          if (codeIn !== undefined && (typeof codeIn !== "number" || !Number.isFinite(codeIn) || raw < VC1_BASE || raw >= VC1_LIMIT)) {
+            throw new RangeError("dqf.vocal_coach: out-of-keyway VC1 code " + codeIn + " (expected 73728..77823)");
+          }
+          var idx12 = raw - VC1_BASE;
           var w = VC1_BASE + idx12;
           var dojoMode = idx12 & 3;
           var octaveForgive = (idx12 >>> 2) & 1;

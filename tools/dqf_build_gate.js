@@ -660,7 +660,10 @@ function runGate1CVersionParity(onlyTokOpt) {
       path.join(REPO_ROOT, "tools", "preflight_context.js"),
       path.join(REPO_ROOT, "tools", "inspect_siso_catalog.js"),
       path.join(REPO_ROOT, "tools", "diagnose_fault.js"),
-      path.join(REPO_ROOT, "tools", "probe_brick.js")
+      path.join(REPO_ROOT, "tools", "probe_brick.js"),
+      path.join(REPO_ROOT, "tools", "dqf_golden_lock.js"),
+      path.join(REPO_ROOT, "tests", "verify_siso_bricks.js"),
+      path.join(REPO_ROOT, "tests", "run_bench.py")
     ];
     for (let lt = 0; lt < loaderTargets.length; lt++) {
       const lfp = loaderTargets[lt];
@@ -1253,7 +1256,7 @@ function runGate3And4HeadlessFuzz() {
     }
   }
 
-  // Gate 3S: Universal XX1 Cartridge Envelope & Live 24-Bit PCM Seam Contract Fuzzer (CLASS-34)
+  // Gate 3S: Universal XX1 Cartridge Envelope, Non-Overlapping Keyways, Machine-Checked Pins & Live 24-Bit PCM Seam Contract Fuzzer (CLASS-34 / CLASS-35)
   const uiOps3S = DFull.bricks["dqf.ui_q64_trig"] && DFull.bricks["dqf.ui_q64_trig"].ops;
   if (!uiOps3S || typeof uiOps3S.probeAllSeams !== "function") {
     failGate(3, "Gate 3S: DQF.ui.probeAllSeams missing on dqf.ui_q64_trig");
@@ -1262,6 +1265,72 @@ function runGate3And4HeadlessFuzz() {
   assertPureIntegerTree(seamRep, "Gate3S.probeAllSeams");
   if (!seamRep.ok || seamRep.failCount > 0 || seamRep.totalSeams < 25) {
     failGate(3, "Gate 3S seam contract fuzzer failed (" + seamRep.passCount + "/" + seamRep.totalSeams + " PASS): " + JSON.stringify(seamRep.seams.filter(function (s) { return !s.ok; })));
+  }
+  // CLASS-35 Gate 3S-K: Verify 100% of registered bricks carry machine-checked pins { in, out },
+  // 100% of doc.patch XX1 cartridges occupy globally disjoint integer intervals & reject foreign sibling codes,
+  // DQF.pipe rejects mismatched signal pin scales, bindPort rejects unauthenticated callers, and DQF.bricks is sealed.
+  const cat3S = DFull.catalog().bricks || [];
+  const xx1Windows = [];
+  for (let bi = 0; bi < cat3S.length; bi++) {
+    const bm = cat3S[bi];
+    if (!bm.pins || !bm.pins.in || !bm.pins.out) {
+      failGate(3, "Gate 3S-K (CLASS-35): SISO brick '" + bm.id + "' missing machine-checked pins { in, out }");
+    }
+    if (bm.doc && bm.doc.patch && bm.doc.patch.prefix) {
+      const pBase = Math.trunc(bm.doc.patch.base);
+      const pSpan = Math.trunc(bm.doc.patch.span || 0);
+      if (pBase < 0 || pSpan <= 0) {
+        failGate(3, "Gate 3S-K (CLASS-35): Invalid doc.patch window on '" + bm.id + "'");
+      }
+      for (let wi = 0; wi < xx1Windows.length; wi++) {
+        const prev = xx1Windows[wi];
+        if (pBase < (prev.base + prev.span) && prev.base < (pBase + pSpan)) {
+          failGate(3, "Gate 3S-K (CLASS-35): Overlapping XX1 integer keyspace between " + prev.prefix + " [" + prev.base + ".." + (prev.base + prev.span - 1) + "] and " + bm.doc.patch.prefix + " [" + pBase + ".." + (pBase + pSpan - 1) + "]");
+        }
+      }
+      xx1Windows.push({ id: bm.id, prefix: bm.doc.patch.prefix, base: pBase, span: pSpan });
+    }
+  }
+  for (let xi = 0; xi < xx1Windows.length; xi++) {
+    const curW = xx1Windows[xi];
+    const foreignW = xx1Windows[(xi + 1) % xx1Windows.length];
+    const curBrick = DFull.bricks[curW.id];
+    let rejectedForeign = false;
+    try {
+      curBrick.decode(foreignW.base);
+    } catch (eForeign) {
+      rejectedForeign = Boolean(eForeign);
+    }
+    if (!rejectedForeign) {
+      failGate(3, "Gate 3S-K (CLASS-35): '" + curW.id + "' (" + curW.prefix + ") failed to reject foreign '" + foreignW.prefix + "' integer code " + foreignW.base);
+    }
+  }
+  let rejectedPinMismatch = false;
+  try {
+    DFull.pipe("neg.pin_mismatch_lz62_z2", [DFull.bricks["wire.lz62"], DFull.bricks["z2.p0_quadrature"]]);
+  } catch (ePin) {
+    rejectedPinMismatch = String(ePin && ePin.message || ePin).indexOf("Keyway Mismatch") >= 0;
+  }
+  if (!rejectedPinMismatch) {
+    failGate(3, "Gate 3S-K (CLASS-35): DQF.pipe failed to reject [utf8_wire] -> [z2_pair] pin keyway mismatch");
+  }
+  let rejectedBadCaller = false;
+  try {
+    DFull.bindPort("unregistered_foreign_caller", "host.storage", true);
+  } catch (eCaller) {
+    rejectedBadCaller = String(eCaller && eCaller.message || eCaller).indexOf("Keyed Caller Fault") >= 0;
+  }
+  if (!rejectedBadCaller) {
+    failGate(3, "Gate 3S-K (CLASS-35): DQF.bindPort failed to reject unauthenticated non-namespaced callerId");
+  }
+  let rejectedBricksWrite = false;
+  try {
+    DFull.bricks["spoof.brick"] = { id: "spoof.brick" };
+  } catch (eSeal) {
+    rejectedBricksWrite = Boolean(eSeal);
+  }
+  if (!rejectedBricksWrite || DFull.bricks["spoof.brick"]) {
+    failGate(3, "Gate 3S-K (CLASS-35): DQF.bricks table is not write-sealed against direct mutation");
   }
 
   // Gate 3C: Exhaustive Stepper & Duplex stepRev(stepFwd(x)) === x Bijection + Anti-Snapshot Coupling + 64-Vector 4-Quadrant Weyl Sweep (CLASS-21)
@@ -1828,7 +1897,7 @@ function runGate3And4HeadlessFuzz() {
     ArrOps.decodeAx12(21120).code !== 21120 ||
     BxOps.decodeBx12(28592).code !== 28592 ||
     ProdOps.decodeProducer12(17410).code !== 17410 ||
-    GravOps.decodeGravity16(3890).code !== 3890 ||
+    GravOps.decodeGravity16(134962).code !== 134962 ||
     WxOps.decodeWx12(36995).code !== 36995 ||
     KxOps.decodeKx12(52219).code !== 52219 ||
     LxOps.decodeLx12(33889).code !== 33889 ||
@@ -2233,7 +2302,7 @@ function runGate3And4HeadlessFuzz() {
 
   // Gate 4K: dqf.style_harvester Exclusion-Fence Peeler, SX1 .code Parity (CLASS-17) & Distinct Verse/Chorus CX1 Compilation
   const StyleH = DFull.bricks["dqf.style_harvester"].ops;
-  if (StyleH.decodeSx16(49664).code !== 49664) {
+  if (StyleH.decodeSx16(311808).code !== 311808) {
     failGate(4, "CLASS-17 regression: dqf.style_harvester.ops.decodeSx16 omitted .code echo");
   }
   const peeledGateRig = StyleH.peelChordOrTabText("Drop-D | 118 BPM | 4/4\nVerse: Dm - Bb - Gm - Dm\nChorus: Bb - F - C - Dm");

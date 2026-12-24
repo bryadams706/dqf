@@ -777,7 +777,7 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
 
   <!-- MODULAR SISO BRICKS + AN-02 SIMULATION & ROLLBACK KERNEL -->
   <script>
-/* @dqf-brick src/siso_bus.js (54587 B) */
+/* @dqf-brick src/siso_bus.js (64969 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -830,6 +830,7 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
       "host.clipboard": ["KERNEL"],
       "host.file_io": ["KERNEL"],
       "host.pcm_int24": ["KERNEL", "S20"],
+      "host.mic_int16": ["KERNEL", "S20"],
       "dqf.sfx_cartridge": ["KERNEL", "L01", "S20"],
       "dqf.ambient_loop": ["KERNEL", "L02", "S17"],
       "ui.lens": ["KERNEL", "L02", "S38"],
@@ -876,6 +877,17 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
       "dqf.riff_album": ["KERNEL", "S23"],
       "dqf.writers_room": ["KERNEL", "L01", "L02", "S17", "S23"],
       "dqf.style_harvester": ["KERNEL", "L01", "L02", "S23"],
+      "dqf.music_core": ["KERNEL", "L01", "L02", "L10_EXT_QUAD4", "L12_EXT_4BAND", "S17", "S20"],
+      "dqf.channel_interest": ["KERNEL", "L01", "L12", "S20", "S23"],
+      "dqf.vocal_harmonics": ["KERNEL", "L01", "L02", "S20", "S23"],
+      "dqf.acoustic_unplugged": ["KERNEL", "L01", "L02", "S20", "S23"],
+      "dqf.chamber_rock_palette": ["KERNEL", "L01", "L02", "S20", "S23"],
+      "dqf.harmony_solo": ["KERNEL", "L01", "L02", "L12", "S17", "S20", "S38"],
+      "dqf.lead_vocal": ["KERNEL", "L01", "L02", "L12", "S17", "S20", "S38"],
+      "dqf.guitar_waveguide": ["KERNEL", "L01", "L02", "S20", "S23"],
+      "dqf.guitar_tab": ["KERNEL", "L01", "L02", "S23"],
+      "dqf.vocal_coach": ["KERNEL", "L01", "L02", "L12", "S20", "S23"],
+      "dqf.tone_forge": ["KERNEL", "L01", "L02", "S20", "S23"],
       "dqf.prime_wire": ["L03", "L04", "L05", "L06", "L11", "L12", "L04_EXT_PROTH_Z2", "S09", "S10", "S11", "S16", "S23", "S26", "S34", "S35", "S37", "S39"],
       "dqf.feedback_seal": ["KERNEL", "S23"],
       "dqf.ui_q64_trig": ["KERNEL", "L01", "S25"],
@@ -913,6 +925,119 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
         for (var k = 0; k < defaults.length; k++) pushTok(defaults[k]);
       }
       return out;
+    }
+
+    // Canonical Machine-Checked Cartridge Pin Keyways across all 66 SISO bricks (CLASS-35: 0 runtime DSP overhead)
+    var BRICK_CANONICAL_PINS = {
+      "host.storage": { in: "host_kv_frame", out: "host_kv_frame" },
+      "host.clipboard": { in: "utf8_text", out: "utf8_text" },
+      "host.file_io": { in: "file_blob_spec", out: "file_blob_spec" },
+      "host.pcm_int24": { in: "pcm_int24_48k", out: "pcm_int24_48k" },
+      "host.mic_int16": { in: "pcm_int16_48k", out: "pcm_int16_48k" },
+      "dqf.sfx_cartridge": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.ambient_loop": { in: "ambient_tick", out: "ambient_tick" },
+      "ui.lens": { in: "lens_frame", out: "lens_frame" },
+      "z2.p0_quadrature": { in: "z2_pair", out: "z2_pair" },
+      "z2.p6_pell_unit": { in: "z2_pair", out: "z2_pair" },
+      "dqf.prng_weyl": { in: "u32_seed", out: "u32_seed" },
+      "zint.uleb128": { in: "zint_limbs", out: "u8_wire" },
+      "dqf.nafrho": { in: "z2_pair", out: "nafrho_packet" },
+      "dqf.l02_tape": { in: "z2_pair", out: "l02_ops" },
+      "dqf.lattice_cover": { in: "lattice_query", out: "lattice_cover_set" },
+      "dqf.vec_expr": { in: "vec_expr_str", out: "z2_pair" },
+      "dqf.s20_damper": { in: "s20_frame", out: "s20_frame" },
+      "wire.lz62": { in: "utf8_wire", out: "utf8_wire" },
+      "wire.lz62_bundle": { in: "json_tree", out: "lz62_bundle" },
+      "dqf.kinematic_lexicon": { in: "lex_descriptor", out: "u32_lex_word" },
+      "dqf.variation_gravity": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.bare_prose": { in: "prose_spec", out: "z2_pair" },
+      "dqf.kinematic_twin": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.domain_skin": { in: "skin_term_key", out: "utf8_text" },
+      "wire.radix5_48": { in: "z2_pair", out: "utf8_wire" },
+      "dqf.wire_ecc": { in: "utf8_text", out: "u8_wire" },
+      "dqf.csv_cartridge": { in: "csv_table", out: "utf8_text" },
+      "dqf.problem_solver": { in: "solver_pins4", out: "z2_pair" },
+      "dqf.agent_turn": { in: "agent_turn_frame", out: "agent_turn_frame" },
+      "wire.agent_0xdb": { in: "agent_0xdb_spec", out: "utf8_wire" },
+      "dqf.music_core": { in: "ratio_pair", out: "cents_tenths" },
+      "dqf.guitar_arranger": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.gravity_baseline": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.part_generators": { in: "part_gen_frame", out: "part_gen_frame" },
+      "dqf.channel_interest": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.interest_scanner": { in: "song_plan_v3", out: "interest_report" },
+      "dqf.orbital_band_field": { in: "band_bar_frame", out: "band_bar_frame" },
+      "dqf.macro_song_form": { in: "macro_form_spec", out: "macro_form_bars" },
+      "dqf.full_band_kit": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.vocal_harmonics": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.acoustic_unplugged": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.chamber_rock_palette": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.harmony_solo": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.lead_vocal": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.guitar_waveguide": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.dsp_filter": { in: "dsp_svf_frame", out: "dsp_svf_frame" },
+      "dqf.distortion_cartridge": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.fx_rack": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.cymbal_cartridge": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.music_lattice": { in: "z2_pair", out: "l02_orbit" },
+      "dqf.gravity_cartridge": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.genre_cartridge": { in: "genre29_spec", out: "genre29_code" },
+      "dqf.chord_progression": { in: "z2_or_cx1_spec", out: "chord_prog_or_cx1" },
+      "dqf.song_producer": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.orbital_song": { in: "song_plan_spec", out: "song_plan_v3" },
+      "dqf.midi_ji": { in: "midi_ji_spec", out: "u8_smf_bytes" },
+      "dqf.riff_album": { in: "riff_album_obj", out: "utf8_json" },
+      "dqf.guitar_tab": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.vocal_coach": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.tone_forge": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.writers_room": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.style_harvester": { in: "style_source", out: "style_rig_v1" },
+      "dqf.prime_wire": { in: "prime_wire_spec", out: "u8_wire" },
+      "dqf.feedback_seal": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.ui_q64_trig": { in: "angle_u8", out: "angle_u8" },
+      "dqf.page_cartridge": { in: "xx1_spec", out: "xx1_code" },
+      "pipe.pair_l02_radix5": { in: "z2_pair", out: "utf8_wire" }
+    };
+
+    var KEYED_CALLER_RE = /^(?:dqf|z2|zint|wire|host|ui|app|pipe|chain|worker|tool|test|pack)\.[A-Za-z0-9_.-]+$/;
+
+    function normalizePins(rawPins, optEntityId) {
+      var defP = optEntityId && BRICK_CANONICAL_PINS[optEntityId] ? BRICK_CANONICAL_PINS[optEntityId] : null;
+      var inTok = (rawPins && typeof rawPins.in === "string" && rawPins.in.trim())
+        ? rawPins.in.trim()
+        : (defP ? defP.in : "");
+      var outTok = (rawPins && typeof rawPins.out === "string" && rawPins.out.trim())
+        ? rawPins.out.trim()
+        : (defP ? defP.out : "");
+      if (!inTok && !outTok) return null;
+      return freezeShallow({ in: inTok, out: outTok });
+    }
+
+    function assertKeyedSeam(upStage, downStage, seamLabel) {
+      var upP = upStage && upStage.pins;
+      var dnP = downStage && downStage.pins;
+      if (!upP || !dnP || !upP.out || !dnP.in) return true;
+      if (upP.out !== dnP.in) {
+        throw new Error(
+          "SISO Keyway Mismatch at " + String(seamLabel || "seam") + ": '" +
+          String(upStage.id || "upstream") + "' emits [" + upP.out + "] into '" +
+          String(downStage.id || "downstream") + "' expecting [" + dnP.in + "] (CLASS-35)."
+        );
+      }
+      return true;
+    }
+
+    function assertValidCallerId(callerId) {
+      if (typeof callerId !== "string") {
+        throw new Error("SISO Keyed Caller Fault: bindPort requires an explicit namespaced callerId string (CLASS-35).");
+      }
+      var c = callerId.trim();
+      if (!c || c === "dqf.anonymous") {
+        throw new Error("SISO Keyed Caller Fault: anonymous callerId '" + callerId + "' is forbidden (CLASS-35).");
+      }
+      if (bricks[c] || apps[c] || portGraph[c] || KEYED_CALLER_RE.test(c)) {
+        return c;
+      }
+      throw new Error("SISO Keyed Caller Fault: unauthenticated non-namespaced callerId '" + c + "' rejected (CLASS-35).");
     }
 
     var EXCLUSIVE_WIRING_ROLES = {
@@ -971,6 +1096,8 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
                 optionalPort: rs.optionalPort ? 1 : 0,
                 exclusive: (rs.exclusive || EXCLUSIVE_WIRING_ROLES[sRole]) ? 1 : 0,
                 attenuated: rs.attenuated ? 1 : 0,
+                inPin: typeof rs.inPin === "string" ? rs.inPin.trim() : "",
+                outPin: typeof rs.outPin === "string" ? rs.outPin.trim() : "",
                 notes: String(rs.notes || "")
               }));
             }
@@ -1104,9 +1231,12 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
       for (var i = 0; i < opKeys.length; i++) {
         opsCopy[opKeys[i]] = rawOps[opKeys[i]];
       }
+      var resolvedPins = normalizePins(brick.pins, brick.id);
+      if (resolvedPins && !brick.pins) brick.pins = resolvedPins;
       var facade = freezeShallow({
         id: brick.id,
         kind: isCodec && isStepper ? "duplex" : (isCodec ? "codec" : "stepper"),
+        pins: resolvedPins,
         datum: typeof brick.datum === "function" ? brick.datum : function () { return [0, 0]; },
         encode: isCodec ? brick.encode : null,
         decode: isCodec ? brick.decode : null,
@@ -1140,6 +1270,8 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
         brick.requires = optRequires.slice();
       }
       assertSisoBrick(brick);
+      var bPins = normalizePins(brick.pins, brick.id);
+      if (bPins) brick.pins = bPins;
       if (!bricks[brick.id]) brickOrder.push(brick.id);
       bricks[brick.id] = brick;
       recordBrickMeta(brick, optInstallerFn, false);
@@ -1150,7 +1282,7 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
     }
 
     function bindPort(callerId, targetId, isOptional) {
-      var caller = String(callerId || "dqf.anonymous");
+      var caller = assertValidCallerId(callerId);
       if (!portGraph[caller]) {
         portGraph[caller] = { hard: [], opt: [], explicit: true };
       }
@@ -1205,6 +1337,11 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
       if (spec.uiSpec && !built.uiSpec) {
         built.uiSpec = spec.uiSpec;
       }
+      if (spec.pins && !built.pins) {
+        built.pins = spec.pins;
+      }
+      var normBuiltPins = normalizePins(built.pins, spec.id);
+      if (normBuiltPins) built.pins = normBuiltPins;
       if (typeof spec.datum === "function" && typeof built.datum !== "function") {
         built.datum = spec.datum;
       }
@@ -1241,6 +1378,9 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
         var st = stages[i];
         if (!st || typeof st.encode !== "function" || typeof st.decode !== "function") {
           throw new Error("DQF.pipe('" + pipeId + "') stage " + i + " must expose encode() & decode().");
+        }
+        if (i > 0) {
+          assertKeyedSeam(stages[i - 1], st, "DQF.pipe('" + pipeId + "')[" + (i - 1) + "->" + i + "]");
         }
       }
       var cmpEq = eqFn || deepEq;
@@ -1311,8 +1451,14 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
       for (var sn = 0; sn < stages.length; sn++) stageNames.push(stages[sn].id || ("stage_" + sn));
       var firstDoc = normalizeDoc(stages[0].doc);
       var lastDoc = normalizeDoc(stages[stages.length - 1].doc);
+      var firstPins = stages[0].pins || normalizePins(null, stages[0].id);
+      var lastPins = stages[stages.length - 1].pins || normalizePins(null, stages[stages.length - 1].id);
+      var pipePins = (firstPins && lastPins && firstPins.in && lastPins.out)
+        ? freezeShallow({ in: firstPins.in, out: lastPins.out })
+        : null;
       return assertSisoBrick({
         id: pipeId,
+        pins: pipePins,
         doc: {
           summary: "Composite SISO codec pipeline (" + stageNames.join(" -> ") + ").",
           in: firstDoc.in || "stage_0 input",
@@ -1351,8 +1497,15 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
       if (!allStepper) {
         throw new Error("DQF.chainPorts('" + chainId + "') mixes incompatible codec and stepper ports.");
       }
+      for (var si = 1; si < stages.length; si++) {
+        assertKeyedSeam(stages[si - 1], stages[si], "DQF.chainPorts('" + chainId + "')[" + (si - 1) + "->" + si + "]");
+      }
+      var chainPins = (stages[0].pins && stages[stages.length - 1].pins)
+        ? freezeShallow({ in: stages[0].pins.in, out: stages[stages.length - 1].pins.out })
+        : null;
       var stepperChain = {
         id: chainId,
+        pins: chainPins,
         doc: {
           summary: "Guarded Tick-3 (135 deg) SISO stepper chain (" + portIds.join(" -> ") + ").",
           in: stages[0].doc.in || "seed state",
@@ -1766,6 +1919,7 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
           id: id,
           type: "brick",
           kind: fac.kind,
+          pins: fac.pins,
           requires: freezeShallow(node.hard.slice()),
           optional: freezeShallow(node.opt.slice()),
           ops: freezeShallow(Object.keys(fac.ops)),
@@ -1942,6 +2096,14 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
               exclSeen[st.role] = st.id;
             }
           }
+          if (s > 0 && ch.stages[s - 1].outPin && st.inPin && ch.stages[s - 1].outPin !== st.inPin) {
+            faults.push({
+              entityId: eid,
+              chainId: ch.id,
+              code: "STAGE_PIN_KEYWAY_MISMATCH",
+              detail: "Stage '" + ch.stages[s - 1].id + "' emits [" + ch.stages[s - 1].outPin + "] into '" + st.id + "' expecting [" + st.inPin + "] (CLASS-35)"
+            });
+          }
           if (st.role === "narrow_bp" && st.attenuated === 0 && clipSeen === 0) {
             preClipUnattenBp++;
           }
@@ -2112,7 +2274,31 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
       return lines.join("\n");
     }
 
-    DQF.bricks = bricks;
+    var bricksReadOnlyView = typeof Proxy === "function"
+      ? new Proxy(bricks, {
+          set: function () {
+            throw new TypeError("SISO Sealed Brick Table: mutate bricks strictly via DQF.defineBrick (CLASS-35).");
+          },
+          deleteProperty: function () {
+            throw new TypeError("SISO Sealed Brick Table: deleting registered SISO bricks is forbidden (CLASS-35).");
+          },
+          defineProperty: function () {
+            throw new TypeError("SISO Sealed Brick Table: defining raw properties on DQF.bricks is forbidden (CLASS-35).");
+          }
+        })
+      : bricks;
+    if (Object.defineProperty) {
+      Object.defineProperty(DQF, "bricks", {
+        get: function () { return bricksReadOnlyView; },
+        set: function () {
+          throw new TypeError("SISO Sealed Brick Table: overwriting DQF.bricks is forbidden (CLASS-35).");
+        },
+        enumerable: true,
+        configurable: false
+      });
+    } else {
+      DQF.bricks = bricksReadOnlyView;
+    }
     DQF.brickOrder = brickOrder;
     DQF.data = dataPacks;
     DQF.dataOrder = dataOrder;
@@ -2126,6 +2312,8 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
     DQF.cleanZero = cleanZero;
     DQF.deepEq = deepEq;
     DQF.assertSisoBrick = assertSisoBrick;
+    DQF.assertKeyedSeam = assertKeyedSeam;
+    DQF.assertValidCallerId = assertValidCallerId;
     DQF.registerBrick = registerBrick;
     DQF.bindPort = bindPort;
     DQF.port = function (targetId) { return bindPort("dqf.bus", targetId, false); };
@@ -3219,7 +3407,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_l02_tape: install_l02_tape };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (237849 B) */
+/* @dqf-brick src/ui_studio.js (241822 B) */
 /* ============================================================================
  * @dqf/ui-studio (src/ui_studio.js) — Brick 5B
  * 90° Read-Only Telemetry & Ergonomics Kit (Zero Kernel Coupling):
@@ -3526,6 +3714,15 @@ module.exports = { install_l02_tape: install_l02_tape };
       var skinTerms = scope.querySelectorAll("[data-dqf-term], [data-dqf-op]");
       if (skinSel && skinTerms.length > 0 && (!skinSel.options || skinSel.options.length < 2)) {
         faults.push("UNBOUND_SKIN_SELECT");
+      }
+      var isPlaygroundDiag = Boolean((DQF.activeApp && DQF.activeApp.id === "app.ui_playground") || scope.querySelector("[id='tab-sockets']"));
+      var slotNodes = scope.querySelectorAll("[data-dqf-slot]");
+      for (var sn = 0; sn < slotNodes.length; sn++) {
+        var skAttr = String(slotNodes[sn].getAttribute("data-socket-kind") || "").trim();
+        var sName = slotNodes[sn].getAttribute("data-dqf-slot") || ("slot#" + sn);
+        if (!skAttr || (skAttr === "any" && !isPlaygroundDiag)) {
+          faults.push("UNKEYED_SOCKET_KIND:" + sName);
+        }
       }
       var btnNodes = scope.querySelectorAll("button");
       var boundBtns = 0;
@@ -5929,17 +6126,60 @@ module.exports = { install_l02_tape: install_l02_tape };
       return (crc ^ 32897) & 65535;
     }
 
-    function encodeFeedbackSeal(spec) {
-      var s = spec || {};
-      var arr = Array.isArray(s.votes) ? s.votes : [];
-      var word16 = 0;
+    var FBK1_BASE = 327680;
+    var FBK1_LIMIT = 344064;
+
+    function encodeFbk14(specIn) {
+      if (typeof specIn === "number") {
+        var cNum = Math.trunc(specIn);
+        if (cNum < FBK1_BASE || cNum >= FBK1_LIMIT) {
+          throw new RangeError("dqf.feedback_seal: out-of-keyway FBK1 code " + specIn + " (expected 327680..344063)");
+        }
+        return cNum;
+      }
+      var s = specIn || {};
+      var arr = Array.isArray(s.votes) ? s.votes : [s.v0 || 0, s.v1 || 0, s.v2 || 0, s.v3 || 0, s.v4 || 0, s.v5 || 0];
+      var word14 = 0;
       for (var i = 0; i < 6 && i < arr.length; i++) {
         var v = Math.trunc(arr[i] || 0);
-        var c2 = v > 0 ? 1 : (v < 0 ? 2 : 0);
-        word16 |= (c2 << (i * 2));
+        var c2 = (s["v" + i] !== undefined && !Array.isArray(s.votes))
+          ? (Math.trunc(s["v" + i]) & 3)
+          : (v > 0 ? 1 : (v < 0 ? 2 : 0));
+        if (c2 === 3) c2 = 0;
+        word14 |= (c2 << (i * 2));
       }
-      if (s.hasNotes) word16 |= (1 << 12);
-      if (s.hasFeature) word16 |= (1 << 13);
+      if (s.hasNotes) word14 |= (1 << 12);
+      if (s.hasFeature) word14 |= (1 << 13);
+      return FBK1_BASE + (word14 & 16383);
+    }
+
+    function decodeFbk14(codeIn) {
+      var w = Math.trunc(codeIn === undefined ? -1 : codeIn);
+      if (typeof codeIn !== "number" || !Number.isFinite(codeIn) || w < FBK1_BASE || w >= FBK1_LIMIT) {
+        throw new RangeError("dqf.feedback_seal: out-of-keyway FBK1 code " + codeIn + " (expected 327680..344063)");
+      }
+      var word14 = (w - FBK1_BASE) & 16383;
+      var votes = [];
+      var c2s = [];
+      for (var s = 0; s < 6; s++) {
+        var c2 = (word14 >>> (s * 2)) & 3;
+        c2s.push(c2 === 3 ? 0 : c2);
+        votes.push(c2 === 1 ? 1 : (c2 === 2 ? -1 : 0));
+      }
+      return {
+        code: w,
+        votes: votes,
+        v0: c2s[0], v1: c2s[1], v2: c2s[2], v3: c2s[3], v4: c2s[4], v5: c2s[5],
+        hasNotes: Boolean(word14 & (1 << 12)),
+        hasFeature: Boolean(word14 & (1 << 13)),
+        healedBit: -1
+      };
+    }
+
+    function packFbkPatchHex(codeOrSpec) {
+      var code = typeof codeOrSpec === "number" ? encodeFbk14(codeOrSpec) : encodeFbk14(codeOrSpec || {});
+      decodeFbk14(code);
+      var word16 = (code - FBK1_BASE) & 16383;
       var pay = new Uint8Array(2);
       pay[0] = (word16 >>> 8) & 255;
       pay[1] = word16 & 255;
@@ -5954,12 +6194,18 @@ module.exports = { install_l02_tape: install_l02_tape };
       return out;
     }
 
-    function decodeFeedbackSeal(codeStr) {
+    function encodeFeedbackSeal(spec) {
+      return packFbkPatchHex(spec);
+    }
+
+    function unpackAndHealFbkPatchHex(codeStr) {
       var clean = String(codeStr || "").trim().replace(/^FBK1/i, "").replace(/[^0-9A-Fa-f]/g, "");
       if (clean.length !== 8) throw new Error("dqf.feedback_seal: expected 8 hex digits after FBK1.");
       var buf = new Uint8Array(4);
       for (var i = 0; i < 4; i++) buf[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
       function check(b) {
+        var wChk = ((b[0] << 8) | b[1]) & 65535;
+        if (wChk >= 16384) return false;
         return crc16ChiralUi(b.subarray(0, 2)) === (((b[2] << 8) | b[3]) & 65535);
       }
       var healedBit = -1;
@@ -5971,18 +6217,29 @@ module.exports = { install_l02_tape: install_l02_tape };
         }
         if (healedBit < 0) throw new Error("dqf.feedback_seal: unrecoverable >1-bit Chiral16 fault.");
       }
-      var word16 = ((buf[0] << 8) | buf[1]) & 65535;
-      var votes = [];
-      for (var s = 0; s < 6; s++) {
-        var c2 = (word16 >>> (s * 2)) & 3;
-        votes.push(c2 === 1 ? 1 : (c2 === 2 ? -1 : 0));
-      }
+      var word14 = ((buf[0] << 8) | buf[1]) & 16383;
+      var code = FBK1_BASE + word14;
+      var dec = decodeFbk14(code);
+      dec.healedBit = healedBit;
+      var hex = packFbkPatchHex(code);
       return {
-        votes: votes,
-        hasNotes: Boolean(word16 & (1 << 12)),
-        hasFeature: Boolean(word16 & (1 << 13)),
-        healedBit: healedBit
+        ok: true,
+        valid: 1,
+        healed: healedBit >= 0,
+        healedBit: healedBit,
+        flippedBit: healedBit,
+        code: code,
+        spec: dec,
+        decoded: dec,
+        hex: hex
       };
+    }
+
+    function decodeFeedbackSeal(codeOrStr) {
+      if (typeof codeOrStr === "number") {
+        return decodeFbk14(codeOrStr);
+      }
+      return unpackAndHealFbkPatchHex(codeOrStr).spec;
     }
 
     function verifyFeedbackSeal() {
@@ -7452,17 +7709,43 @@ module.exports = { install_l02_tape: install_l02_tape };
       id: "dqf.feedback_seal",
       requires: [],
       doc: {
-        summary: "32-bit Chiral16-sealed 6-section thumbs Keep/Tweak & feature-request testing feedback codec.",
+        summary: "Keyed 14-bit (327680..344063) 32-bit Chiral16-sealed 6-section thumbs Keep/Tweak & feature-request testing feedback codec.",
         in: "{ votes: number[6] (-1|0|1), hasNotes: boolean, hasFeature: boolean }",
-        out: "'FBK1' + 8-hex-char self-healing feedback packet (decode repairs all 32 single-bit flips)",
-        guards: ["Repair all 32/32 single-bit flips in FBK1 hex packets and validate votes in [-1, 0, 1]."]
+        out: "Keyed FBK1 integer code (327680..344063) & 'FBK1' + 8-hex-char self-healing feedback packet (32/32 1-bit repair)",
+        patch: {
+          prefix: "FBK1",
+          base: 327680,
+          span: 16384,
+          fields: [
+            ["v0", 2], ["v1", 2], ["v2", 2], ["v3", 2], ["v4", 2], ["v5", 2],
+            ["hasNotes", 1], ["hasFeature", 1]
+          ]
+        },
+        guards: ["Repair all 32/32 single-bit flips in FBK1 hex packets and reject out-of-keyway integer codes outside 327680..344063."]
       },
-      datum: function () { return [0, 0]; },
+      uiSpec: {
+        socketKind: "telemetry_seal",
+        controls: [
+          { key: "v0", label: "Section 1 Vote", bits: 2, min: 0, max: 2, def: 0, options: ["0: Neutral", "1: Keep (+1)", "2: Tweak (-1)"] },
+          { key: "v1", label: "Section 2 Vote", bits: 2, min: 0, max: 2, def: 0, options: ["0: Neutral", "1: Keep (+1)", "2: Tweak (-1)"] },
+          { key: "v2", label: "Section 3 Vote", bits: 2, min: 0, max: 2, def: 0, options: ["0: Neutral", "1: Keep (+1)", "2: Tweak (-1)"] },
+          { key: "hasNotes", label: "Has Notes Flag", bits: 1, min: 0, max: 1, def: 0 },
+          { key: "hasFeature", label: "Has Feature Req", bits: 1, min: 0, max: 1, def: 0 }
+        ]
+      },
+      datum: function () { return { votes: [0, 0, 0, 0, 0, 0], hasNotes: false, hasFeature: false }; },
       create: function () {
         return {
-          encode: encodeFeedbackSeal,
+          encode: encodeFbk14,
           decode: decodeFeedbackSeal,
-          ops: { encodeFeedbackSeal: encodeFeedbackSeal, decodeFeedbackSeal: decodeFeedbackSeal },
+          ops: {
+            encodeFbk14: encodeFbk14,
+            decodeFbk14: decodeFbk14,
+            packPatchHex: packFbkPatchHex,
+            unpackAndHealPatchHex: unpackAndHealFbkPatchHex,
+            encodeFeedbackSeal: encodeFeedbackSeal,
+            decodeFeedbackSeal: decodeFeedbackSeal
+          },
           verify: verifyFeedbackSeal
         };
       }

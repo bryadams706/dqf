@@ -2,7 +2,7 @@
 *Technical / DQF Spec: Foreword & Four-Level Reader’s Guide to the Discrete Quadrature Framework (DQF)*
 
 **Package:** Package A (`DQF-Core-Hardware-and-Prover`)  
-**Edition:** Zero-`BigInt` / Zero-Float Modular & Standalone Suite `v12.46`  
+**Edition:** Zero-`BigInt` / Zero-Float Modular & Standalone Keyed SISO Suite `v12.56` (**Patent Pending: USPTO Provisional App. Nos. `64/109,394` & `64/228,166`**)  
 **Specification Kernel:** [DQF - Rosetta.txt](./DQF%20-%20Rosetta.txt) (`_dqf 6.2`, `L01..L12` + `EXT`, `S08..S39`)
 
 ---

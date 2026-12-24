@@ -224,8 +224,12 @@
         }
 
         function encodeHx12(specIn) {
-          if (typeof specIn === "number" && specIn >= HX1_BASE && specIn < HX1_LIMIT) {
-            return Math.trunc(specIn);
+          if (typeof specIn === "number") {
+            var cNum = Math.trunc(specIn);
+            if (cNum < HX1_BASE || cNum >= HX1_LIMIT) {
+              throw new RangeError("dqf.harmony_solo: out-of-keyway HX1 code " + specIn + " (expected 65536..69631)");
+            }
+            return cNum;
           }
           var s = normalizeSpec(specIn);
           var idx12 = (
@@ -241,7 +245,10 @@
 
         function decodeHx12(codeIn) {
           var raw = Math.trunc(codeIn === undefined ? (HX1_BASE + 1234) : codeIn);
-          var idx12 = (raw >= HX1_BASE && raw < HX1_LIMIT) ? (raw - HX1_BASE) : (raw & 4095);
+          if (codeIn !== undefined && (typeof codeIn !== "number" || !Number.isFinite(codeIn) || raw < HX1_BASE || raw >= HX1_LIMIT)) {
+            throw new RangeError("dqf.harmony_solo: out-of-keyway HX1 code " + codeIn + " (expected 65536..69631)");
+          }
+          var idx12 = raw - HX1_BASE;
           var w = HX1_BASE + idx12;
           var harmonyRole = idx12 & 3;
           var harmonyInterval = (idx12 >>> 2) & 3;

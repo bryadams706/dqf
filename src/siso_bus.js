@@ -50,6 +50,7 @@
       "host.clipboard": ["KERNEL"],
       "host.file_io": ["KERNEL"],
       "host.pcm_int24": ["KERNEL", "S20"],
+      "host.mic_int16": ["KERNEL", "S20"],
       "dqf.sfx_cartridge": ["KERNEL", "L01", "S20"],
       "dqf.ambient_loop": ["KERNEL", "L02", "S17"],
       "ui.lens": ["KERNEL", "L02", "S38"],
@@ -96,6 +97,17 @@
       "dqf.riff_album": ["KERNEL", "S23"],
       "dqf.writers_room": ["KERNEL", "L01", "L02", "S17", "S23"],
       "dqf.style_harvester": ["KERNEL", "L01", "L02", "S23"],
+      "dqf.music_core": ["KERNEL", "L01", "L02", "L10_EXT_QUAD4", "L12_EXT_4BAND", "S17", "S20"],
+      "dqf.channel_interest": ["KERNEL", "L01", "L12", "S20", "S23"],
+      "dqf.vocal_harmonics": ["KERNEL", "L01", "L02", "S20", "S23"],
+      "dqf.acoustic_unplugged": ["KERNEL", "L01", "L02", "S20", "S23"],
+      "dqf.chamber_rock_palette": ["KERNEL", "L01", "L02", "S20", "S23"],
+      "dqf.harmony_solo": ["KERNEL", "L01", "L02", "L12", "S17", "S20", "S38"],
+      "dqf.lead_vocal": ["KERNEL", "L01", "L02", "L12", "S17", "S20", "S38"],
+      "dqf.guitar_waveguide": ["KERNEL", "L01", "L02", "S20", "S23"],
+      "dqf.guitar_tab": ["KERNEL", "L01", "L02", "S23"],
+      "dqf.vocal_coach": ["KERNEL", "L01", "L02", "L12", "S20", "S23"],
+      "dqf.tone_forge": ["KERNEL", "L01", "L02", "S20", "S23"],
       "dqf.prime_wire": ["L03", "L04", "L05", "L06", "L11", "L12", "L04_EXT_PROTH_Z2", "S09", "S10", "S11", "S16", "S23", "S26", "S34", "S35", "S37", "S39"],
       "dqf.feedback_seal": ["KERNEL", "S23"],
       "dqf.ui_q64_trig": ["KERNEL", "L01", "S25"],
@@ -133,6 +145,119 @@
         for (var k = 0; k < defaults.length; k++) pushTok(defaults[k]);
       }
       return out;
+    }
+
+    // Canonical Machine-Checked Cartridge Pin Keyways across all 66 SISO bricks (CLASS-35: 0 runtime DSP overhead)
+    var BRICK_CANONICAL_PINS = {
+      "host.storage": { in: "host_kv_frame", out: "host_kv_frame" },
+      "host.clipboard": { in: "utf8_text", out: "utf8_text" },
+      "host.file_io": { in: "file_blob_spec", out: "file_blob_spec" },
+      "host.pcm_int24": { in: "pcm_int24_48k", out: "pcm_int24_48k" },
+      "host.mic_int16": { in: "pcm_int16_48k", out: "pcm_int16_48k" },
+      "dqf.sfx_cartridge": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.ambient_loop": { in: "ambient_tick", out: "ambient_tick" },
+      "ui.lens": { in: "lens_frame", out: "lens_frame" },
+      "z2.p0_quadrature": { in: "z2_pair", out: "z2_pair" },
+      "z2.p6_pell_unit": { in: "z2_pair", out: "z2_pair" },
+      "dqf.prng_weyl": { in: "u32_seed", out: "u32_seed" },
+      "zint.uleb128": { in: "zint_limbs", out: "u8_wire" },
+      "dqf.nafrho": { in: "z2_pair", out: "nafrho_packet" },
+      "dqf.l02_tape": { in: "z2_pair", out: "l02_ops" },
+      "dqf.lattice_cover": { in: "lattice_query", out: "lattice_cover_set" },
+      "dqf.vec_expr": { in: "vec_expr_str", out: "z2_pair" },
+      "dqf.s20_damper": { in: "s20_frame", out: "s20_frame" },
+      "wire.lz62": { in: "utf8_wire", out: "utf8_wire" },
+      "wire.lz62_bundle": { in: "json_tree", out: "lz62_bundle" },
+      "dqf.kinematic_lexicon": { in: "lex_descriptor", out: "u32_lex_word" },
+      "dqf.variation_gravity": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.bare_prose": { in: "prose_spec", out: "z2_pair" },
+      "dqf.kinematic_twin": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.domain_skin": { in: "skin_term_key", out: "utf8_text" },
+      "wire.radix5_48": { in: "z2_pair", out: "utf8_wire" },
+      "dqf.wire_ecc": { in: "utf8_text", out: "u8_wire" },
+      "dqf.csv_cartridge": { in: "csv_table", out: "utf8_text" },
+      "dqf.problem_solver": { in: "solver_pins4", out: "z2_pair" },
+      "dqf.agent_turn": { in: "agent_turn_frame", out: "agent_turn_frame" },
+      "wire.agent_0xdb": { in: "agent_0xdb_spec", out: "utf8_wire" },
+      "dqf.music_core": { in: "ratio_pair", out: "cents_tenths" },
+      "dqf.guitar_arranger": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.gravity_baseline": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.part_generators": { in: "part_gen_frame", out: "part_gen_frame" },
+      "dqf.channel_interest": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.interest_scanner": { in: "song_plan_v3", out: "interest_report" },
+      "dqf.orbital_band_field": { in: "band_bar_frame", out: "band_bar_frame" },
+      "dqf.macro_song_form": { in: "macro_form_spec", out: "macro_form_bars" },
+      "dqf.full_band_kit": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.vocal_harmonics": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.acoustic_unplugged": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.chamber_rock_palette": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.harmony_solo": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.lead_vocal": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.guitar_waveguide": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.dsp_filter": { in: "dsp_svf_frame", out: "dsp_svf_frame" },
+      "dqf.distortion_cartridge": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.fx_rack": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.cymbal_cartridge": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.music_lattice": { in: "z2_pair", out: "l02_orbit" },
+      "dqf.gravity_cartridge": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.genre_cartridge": { in: "genre29_spec", out: "genre29_code" },
+      "dqf.chord_progression": { in: "z2_or_cx1_spec", out: "chord_prog_or_cx1" },
+      "dqf.song_producer": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.orbital_song": { in: "song_plan_spec", out: "song_plan_v3" },
+      "dqf.midi_ji": { in: "midi_ji_spec", out: "u8_smf_bytes" },
+      "dqf.riff_album": { in: "riff_album_obj", out: "utf8_json" },
+      "dqf.guitar_tab": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.vocal_coach": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.tone_forge": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.writers_room": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.style_harvester": { in: "style_source", out: "style_rig_v1" },
+      "dqf.prime_wire": { in: "prime_wire_spec", out: "u8_wire" },
+      "dqf.feedback_seal": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.ui_q64_trig": { in: "angle_u8", out: "angle_u8" },
+      "dqf.page_cartridge": { in: "xx1_spec", out: "xx1_code" },
+      "pipe.pair_l02_radix5": { in: "z2_pair", out: "utf8_wire" }
+    };
+
+    var KEYED_CALLER_RE = /^(?:dqf|z2|zint|wire|host|ui|app|pipe|chain|worker|tool|test|pack)\.[A-Za-z0-9_.-]+$/;
+
+    function normalizePins(rawPins, optEntityId) {
+      var defP = optEntityId && BRICK_CANONICAL_PINS[optEntityId] ? BRICK_CANONICAL_PINS[optEntityId] : null;
+      var inTok = (rawPins && typeof rawPins.in === "string" && rawPins.in.trim())
+        ? rawPins.in.trim()
+        : (defP ? defP.in : "");
+      var outTok = (rawPins && typeof rawPins.out === "string" && rawPins.out.trim())
+        ? rawPins.out.trim()
+        : (defP ? defP.out : "");
+      if (!inTok && !outTok) return null;
+      return freezeShallow({ in: inTok, out: outTok });
+    }
+
+    function assertKeyedSeam(upStage, downStage, seamLabel) {
+      var upP = upStage && upStage.pins;
+      var dnP = downStage && downStage.pins;
+      if (!upP || !dnP || !upP.out || !dnP.in) return true;
+      if (upP.out !== dnP.in) {
+        throw new Error(
+          "SISO Keyway Mismatch at " + String(seamLabel || "seam") + ": '" +
+          String(upStage.id || "upstream") + "' emits [" + upP.out + "] into '" +
+          String(downStage.id || "downstream") + "' expecting [" + dnP.in + "] (CLASS-35)."
+        );
+      }
+      return true;
+    }
+
+    function assertValidCallerId(callerId) {
+      if (typeof callerId !== "string") {
+        throw new Error("SISO Keyed Caller Fault: bindPort requires an explicit namespaced callerId string (CLASS-35).");
+      }
+      var c = callerId.trim();
+      if (!c || c === "dqf.anonymous") {
+        throw new Error("SISO Keyed Caller Fault: anonymous callerId '" + callerId + "' is forbidden (CLASS-35).");
+      }
+      if (bricks[c] || apps[c] || portGraph[c] || KEYED_CALLER_RE.test(c)) {
+        return c;
+      }
+      throw new Error("SISO Keyed Caller Fault: unauthenticated non-namespaced callerId '" + c + "' rejected (CLASS-35).");
     }
 
     var EXCLUSIVE_WIRING_ROLES = {
@@ -191,6 +316,8 @@
                 optionalPort: rs.optionalPort ? 1 : 0,
                 exclusive: (rs.exclusive || EXCLUSIVE_WIRING_ROLES[sRole]) ? 1 : 0,
                 attenuated: rs.attenuated ? 1 : 0,
+                inPin: typeof rs.inPin === "string" ? rs.inPin.trim() : "",
+                outPin: typeof rs.outPin === "string" ? rs.outPin.trim() : "",
                 notes: String(rs.notes || "")
               }));
             }
@@ -324,9 +451,12 @@
       for (var i = 0; i < opKeys.length; i++) {
         opsCopy[opKeys[i]] = rawOps[opKeys[i]];
       }
+      var resolvedPins = normalizePins(brick.pins, brick.id);
+      if (resolvedPins && !brick.pins) brick.pins = resolvedPins;
       var facade = freezeShallow({
         id: brick.id,
         kind: isCodec && isStepper ? "duplex" : (isCodec ? "codec" : "stepper"),
+        pins: resolvedPins,
         datum: typeof brick.datum === "function" ? brick.datum : function () { return [0, 0]; },
         encode: isCodec ? brick.encode : null,
         decode: isCodec ? brick.decode : null,
@@ -360,6 +490,8 @@
         brick.requires = optRequires.slice();
       }
       assertSisoBrick(brick);
+      var bPins = normalizePins(brick.pins, brick.id);
+      if (bPins) brick.pins = bPins;
       if (!bricks[brick.id]) brickOrder.push(brick.id);
       bricks[brick.id] = brick;
       recordBrickMeta(brick, optInstallerFn, false);
@@ -370,7 +502,7 @@
     }
 
     function bindPort(callerId, targetId, isOptional) {
-      var caller = String(callerId || "dqf.anonymous");
+      var caller = assertValidCallerId(callerId);
       if (!portGraph[caller]) {
         portGraph[caller] = { hard: [], opt: [], explicit: true };
       }
@@ -425,6 +557,11 @@
       if (spec.uiSpec && !built.uiSpec) {
         built.uiSpec = spec.uiSpec;
       }
+      if (spec.pins && !built.pins) {
+        built.pins = spec.pins;
+      }
+      var normBuiltPins = normalizePins(built.pins, spec.id);
+      if (normBuiltPins) built.pins = normBuiltPins;
       if (typeof spec.datum === "function" && typeof built.datum !== "function") {
         built.datum = spec.datum;
       }
@@ -461,6 +598,9 @@
         var st = stages[i];
         if (!st || typeof st.encode !== "function" || typeof st.decode !== "function") {
           throw new Error("DQF.pipe('" + pipeId + "') stage " + i + " must expose encode() & decode().");
+        }
+        if (i > 0) {
+          assertKeyedSeam(stages[i - 1], st, "DQF.pipe('" + pipeId + "')[" + (i - 1) + "->" + i + "]");
         }
       }
       var cmpEq = eqFn || deepEq;
@@ -531,8 +671,14 @@
       for (var sn = 0; sn < stages.length; sn++) stageNames.push(stages[sn].id || ("stage_" + sn));
       var firstDoc = normalizeDoc(stages[0].doc);
       var lastDoc = normalizeDoc(stages[stages.length - 1].doc);
+      var firstPins = stages[0].pins || normalizePins(null, stages[0].id);
+      var lastPins = stages[stages.length - 1].pins || normalizePins(null, stages[stages.length - 1].id);
+      var pipePins = (firstPins && lastPins && firstPins.in && lastPins.out)
+        ? freezeShallow({ in: firstPins.in, out: lastPins.out })
+        : null;
       return assertSisoBrick({
         id: pipeId,
+        pins: pipePins,
         doc: {
           summary: "Composite SISO codec pipeline (" + stageNames.join(" -> ") + ").",
           in: firstDoc.in || "stage_0 input",
@@ -571,8 +717,15 @@
       if (!allStepper) {
         throw new Error("DQF.chainPorts('" + chainId + "') mixes incompatible codec and stepper ports.");
       }
+      for (var si = 1; si < stages.length; si++) {
+        assertKeyedSeam(stages[si - 1], stages[si], "DQF.chainPorts('" + chainId + "')[" + (si - 1) + "->" + si + "]");
+      }
+      var chainPins = (stages[0].pins && stages[stages.length - 1].pins)
+        ? freezeShallow({ in: stages[0].pins.in, out: stages[stages.length - 1].pins.out })
+        : null;
       var stepperChain = {
         id: chainId,
+        pins: chainPins,
         doc: {
           summary: "Guarded Tick-3 (135 deg) SISO stepper chain (" + portIds.join(" -> ") + ").",
           in: stages[0].doc.in || "seed state",
@@ -986,6 +1139,7 @@
           id: id,
           type: "brick",
           kind: fac.kind,
+          pins: fac.pins,
           requires: freezeShallow(node.hard.slice()),
           optional: freezeShallow(node.opt.slice()),
           ops: freezeShallow(Object.keys(fac.ops)),
@@ -1162,6 +1316,14 @@
               exclSeen[st.role] = st.id;
             }
           }
+          if (s > 0 && ch.stages[s - 1].outPin && st.inPin && ch.stages[s - 1].outPin !== st.inPin) {
+            faults.push({
+              entityId: eid,
+              chainId: ch.id,
+              code: "STAGE_PIN_KEYWAY_MISMATCH",
+              detail: "Stage '" + ch.stages[s - 1].id + "' emits [" + ch.stages[s - 1].outPin + "] into '" + st.id + "' expecting [" + st.inPin + "] (CLASS-35)"
+            });
+          }
           if (st.role === "narrow_bp" && st.attenuated === 0 && clipSeen === 0) {
             preClipUnattenBp++;
           }
@@ -1332,7 +1494,31 @@
       return lines.join("\n");
     }
 
-    DQF.bricks = bricks;
+    var bricksReadOnlyView = typeof Proxy === "function"
+      ? new Proxy(bricks, {
+          set: function () {
+            throw new TypeError("SISO Sealed Brick Table: mutate bricks strictly via DQF.defineBrick (CLASS-35).");
+          },
+          deleteProperty: function () {
+            throw new TypeError("SISO Sealed Brick Table: deleting registered SISO bricks is forbidden (CLASS-35).");
+          },
+          defineProperty: function () {
+            throw new TypeError("SISO Sealed Brick Table: defining raw properties on DQF.bricks is forbidden (CLASS-35).");
+          }
+        })
+      : bricks;
+    if (Object.defineProperty) {
+      Object.defineProperty(DQF, "bricks", {
+        get: function () { return bricksReadOnlyView; },
+        set: function () {
+          throw new TypeError("SISO Sealed Brick Table: overwriting DQF.bricks is forbidden (CLASS-35).");
+        },
+        enumerable: true,
+        configurable: false
+      });
+    } else {
+      DQF.bricks = bricksReadOnlyView;
+    }
     DQF.brickOrder = brickOrder;
     DQF.data = dataPacks;
     DQF.dataOrder = dataOrder;
@@ -1346,6 +1532,8 @@
     DQF.cleanZero = cleanZero;
     DQF.deepEq = deepEq;
     DQF.assertSisoBrick = assertSisoBrick;
+    DQF.assertKeyedSeam = assertKeyedSeam;
+    DQF.assertValidCallerId = assertValidCallerId;
     DQF.registerBrick = registerBrick;
     DQF.bindPort = bindPort;
     DQF.port = function (targetId) { return bindPort("dqf.bus", targetId, false); };

@@ -8,9 +8,9 @@ on:
 
 jobs:
   siso-fast-gate:
-    name: CORE+UI STRICT Static Audit & 54-Brick SISO Verification
+    name: CORE+UI STRICT Static Audit, 66-Brick Keyed SISO & Headless 390x844 UI Gate
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -25,5 +25,5 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run Tier-2 SISO & Static Audit Gate
-        run: python3 tests/run_bench.py --fast
+      - name: Run Tier-2 Keyed SISO, Golden Lock & Headless Chromium UI Gate
+        run: python3 tests/run_bench.py --fast --with-ui
