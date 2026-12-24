@@ -1033,7 +1033,7 @@
     module.exports = { install_siso_bus: install_siso_bus, createDQF: createDQF };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/host_bridge.js (24727 B) */
+/* @dqf-brick src/host_bridge.js (28404 B) */
 (function initDqfHostBridgeModule(root) {
 "use strict";
 function install_host_bridge(DQF) {
@@ -1586,6 +1586,7 @@ rp += 6;
 return { left: left, right: right, sampleRate: sr, frames: nFrames };
 }
 var activePcmSources = [];
+var activePcmStreams = [];
 var pcmGeneration = 0;
 var pcmAudioBufCache = Object.create(null);
 var pcmAudioBufKeys = [];
@@ -1613,11 +1614,108 @@ return sr + ":" + n + ":" + r65 + ":" + r257;
 }
 function stopAllInt24() {
 pcmGeneration = (pcmGeneration + 1) >>> 0;
+while (activePcmStreams.length > 0) {
+var strm = activePcmStreams.pop();
+try { strm.stop(); } catch (_) {}
+}
 while (activePcmSources.length > 0) {
 var node = activePcmSources.pop();
 try { node.stop(); } catch (_) {}
 }
 return true;
+}
+function createInt24HardwareStream(sampleRateIn) {
+var sr = Math.max(8000, Math.trunc(sampleRateIn || DEFAULT_SR));
+var AC = (typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext)) || null;
+if (AC && !sharedAudioCtx) {
+try { sharedAudioCtx = new AC(); } catch (_) {}
+}
+var ctx = sharedAudioCtx || null;
+if (ctx && ctx.state === "suspended") {
+try { ctx.resume(); } catch (_) {}
+}
+var myGen = pcmGeneration;
+var baseTimeSec = 0;
+var baseAnchored = false;
+var scheduledFrames = 0;
+var completedFrames = 0;
+var streamSources = [];
+var closed = false;
+var streamApi = {
+isHeadless: !ctx,
+scheduledFrames: function () { return scheduledFrames; },
+completedFrames: function () { return completedFrames; },
+pushSlabInt24: function (leftSamples, rightSamples, optOnEndedFn) {
+if (closed || myGen !== pcmGeneration || !leftSamples || !leftSamples.length) return false;
+var nFrames = leftSamples.length;
+var rArr = (rightSamples && rightSamples.length === nFrames) ? rightSamples : leftSamples;
+var packed = encodeWav24StereoBytes(leftSamples, rArr, sr);
+var myStartFrame = scheduledFrames;
+scheduledFrames += nFrames;
+if (!ctx) {
+completedFrames = scheduledFrames;
+if (typeof optOnEndedFn === "function") optOnEndedFn(completedFrames);
+return true;
+}
+ctx.decodeAudioData(packed.buffer, function (audioBuf) {
+if (closed || myGen !== pcmGeneration) return;
+var nowSec = ctx.currentTime;
+if (!baseAnchored || (baseTimeSec + (myStartFrame / sr)) < nowSec) {
+baseTimeSec = nowSec + (3600 / sr) - (myStartFrame / sr);
+baseAnchored = true;
+}
+var src = ctx.createBufferSource();
+src.buffer = audioBuf;
+src.connect(ctx.destination);
+streamSources.push(src);
+activePcmSources.push(src);
+src.onended = function () {
+var si = streamSources.indexOf(src);
+if (si >= 0) streamSources.splice(si, 1);
+var gi = activePcmSources.indexOf(src);
+if (gi >= 0) activePcmSources.splice(gi, 1);
+if (myStartFrame + nFrames > completedFrames) {
+completedFrames = myStartFrame + nFrames;
+}
+if (!closed && myGen === pcmGeneration && typeof optOnEndedFn === "function") {
+optOnEndedFn(completedFrames);
+}
+};
+src.start(baseTimeSec + (myStartFrame / sr));
+});
+return true;
+},
+queuedAheadMs: function () {
+if (closed || scheduledFrames === 0) return 0;
+if (!ctx || !baseAnchored) return Math.trunc(((scheduledFrames - completedFrames) * 1000) / sr);
+var endSec = baseTimeSec + (scheduledFrames / sr);
+var remMs = Math.trunc((endSec - ctx.currentTime) * 1000);
+return remMs > 0 ? remMs : 0;
+},
+playedFrames: function () {
+if (closed) return completedFrames;
+if (!ctx || !baseAnchored) return completedFrames;
+var elapSec = ctx.currentTime - baseTimeSec;
+if (elapSec <= 0) return 0;
+var est = Math.trunc(elapSec * sr);
+return est > scheduledFrames ? scheduledFrames : est;
+},
+stop: function () {
+if (closed) return false;
+closed = true;
+var idxMe = activePcmStreams.indexOf(streamApi);
+if (idxMe >= 0) activePcmStreams.splice(idxMe, 1);
+while (streamSources.length > 0) {
+var s = streamSources.pop();
+var gi = activePcmSources.indexOf(s);
+if (gi >= 0) activePcmSources.splice(gi, 1);
+try { s.stop(); } catch (_) {}
+}
+return true;
+}
+};
+activePcmStreams.push(streamApi);
+return streamApi;
 }
 function playInt24HardwareEdge(leftSamples, rightSamples, sampleRateIn, optOnStartFn) {
 var AC = (typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext)) || null;
@@ -1732,6 +1830,7 @@ encodeWav24Bytes: encodeWav24StereoBytes,
 decodeWav24Bytes: decodeWav24StereoBytes,
 fingerprintPcm: fingerprintPcmInt24,
 playInt24: playInt24HardwareEdge,
+createInt24Stream: createInt24HardwareStream,
 stopAll: stopAllInt24
 },
 verify: function () {
@@ -1747,6 +1846,13 @@ if (rev.cursor !== 128 || rev.left.length !== 4) return false;
 for (var i = 0; i < 4; i++) {
 if (rev.left[i] !== blkL[i] || rev.right[i] !== blkR[i]) return false;
 }
+var strm = createInt24HardwareStream(48000);
+var slabA = new Int32Array(2400);
+var slabB = new Int32Array(2400);
+slabA[0] = 320000; slabB[2399] = -320000;
+if (!strm.pushSlabInt24(slabA, slabB) || !strm.pushSlabInt24(slabB, slabA)) return false;
+if (strm.scheduledFrames() !== 4800) return false;
+strm.stop();
 return true;
 }
 };
@@ -26805,7 +26911,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_lead_vocal: install_music_lead_vocal };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_lattice.js (580063 B) */
+/* @dqf-brick src/music_lattice.js (600660 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -28552,6 +28658,202 @@ if (optCompMode && optCompMode > 0) processBusCompressorStereoInt24(outL, outR, 
 var lim = limitMasterBusInt24(outL, outR, gainBpsIn || 7800, cfg.limiterMode);
 return { pcmL: outL, pcmR: outR, peak: lim.peak, grTenthsDb: lim.grTenthsDb };
 }
+function createLiveBusState(optRefBodyPeak) {
+var limReq = new Int32Array(512);
+var limBMin = new Int32Array(32);
+for (var k = 0; k < 512; k++) limReq[k] = 16384;
+for (var b = 0; b < 32; b++) limBMin[b] = 16384;
+return {
+refBodyPeak: Math.max(400000, Math.trunc(optRefBodyPeak || 2600000)),
+roomRingL: new Int32Array(2048),
+roomRingR: new Int32Array(2048),
+roomPtr: 0,
+roomHpLpL: 0, roomHpLpR: 0,
+roomDampL: 0, roomDampR: 0,
+prevRoomWet: -1,
+lp1L: 0, lp2L: 0, lp3L: 0, lp4L: 0, prevTpL: 0, dcLpL: 0,
+lp1R: 0, lp2R: 0, lp3R: 0, lp4R: 0, prevTpR: 0, dcLpR: 0,
+tapeEnv: 0,
+scLpL: 0, scLpR: 0, envDet: 0, compGain14: 16384,
+limDlyL: new Int32Array(512),
+limDlyR: new Int32Array(512),
+limReq: limReq,
+limBMin: limBMin,
+limStep: 0,
+limGain14: 16384,
+limHold: 0,
+stemGain14: new Int32Array([16384, 16384, 16384, 16384, 16384, 16384, 16384, 16384])
+};
+}
+function stepBusSlabInt24(busSt, preRoomL, preRoomR, bassSlabL, bassSlabR, liveOpts) {
+var st = busSt || createLiveBusState();
+var n = preRoomL ? preRoomL.length : 0;
+var outL = new Int32Array(n);
+var outR = new Int32Array(n);
+if (n === 0) return { pcmL: outL, pcmR: outR, peak: 0, grTenthsDb: 0 };
+var o = liveOpts || {};
+var targRoomWet = Math.max(0, Math.min(4000, Math.trunc(o.roomWetBps === undefined ? 1450 : o.roomWetBps)));
+var prevRoomWet = st.prevRoomWet < 0 ? targRoomWet : st.prevRoomWet;
+st.prevRoomWet = targRoomWet;
+var mode = Math.max(0, Math.min(3, Math.trunc(o.busCompMode === undefined ? 2 : o.busCompMode)));
+var limMode = Math.max(0, Math.min(3, Math.trunc(o.limiterMode === undefined ? 2 : o.limiterMode)));
+var gBps = Math.max(1000, Math.min(9800, Math.trunc(o.gainBps || 7800)));
+var targetPeak = Math.trunc((INT24_MAX * gBps) / 10000);
+var bodyRef = st.refBodyPeak;
+var lowMidW = mode === 1 ? 780 : (mode === 2 ? 680 : 640);
+var upMidW  = mode === 1 ? 1190 : (mode === 2 ? 1310 : 1360);
+var airW    = mode === 1 ? 1380 : (mode === 2 ? 1620 : 1720);
+var ultraW  = mode === 1 ? 620 : 460;
+var tapeKnee = Math.max(600000, Math.trunc((bodyRef * (mode === 1 ? 2200 : (mode === 2 ? 1650 : 1350))) / 1000));
+var tapeNumScale = tapeKnee + Math.trunc((bodyRef * 940) / 1000);
+var slopePermil  = mode === 1 ? 500  : (mode === 2 ? 750  : 833);
+var threshPermil = mode === 1 ? 450  : (mode === 2 ? 380  : 310);
+var atkDiv       = mode === 1 ? 1024 : (mode === 2 ? 864  : 576);
+var relDiv       = mode === 1 ? 6144 : (mode === 2 ? 5376 : 3840);
+var makeupPermil = mode === 1 ? 1080 : (mode === 2 ? 1140 : 1200);
+var thresh = Math.max(120000, Math.trunc((bodyRef * threshPermil) / 1000));
+var rampLen = Math.min(n, 384);
+var minComp14 = 16384;
+var minLim14 = 16384;
+var outPeak = 0;
+for (var i = 0; i < n; i++) {
+var dL = preRoomL[i] || 0;
+var dR = (preRoomR && preRoomR.length === n) ? (preRoomR[i] || 0) : dL;
+var curWet = (i < rampLen && prevRoomWet !== targRoomWet)
+? (prevRoomWet + Math.trunc(((targRoomWet - prevRoomWet) * i) / rampLen))
+: targRoomWet;
+st.roomHpLpL += Math.trunc(((dL - st.roomHpLpL) * 29) / 1024);
+st.roomHpLpR += Math.trunc(((dR - st.roomHpLpR) * 29) / 1024);
+var wPtr = st.roomPtr;
+st.roomRingL[wPtr] = dL - st.roomHpLpL;
+st.roomRingR[wPtr] = dR - st.roomHpLpR;
+var t1L = st.roomRingL[(wPtr - 1153 + 2048) & 2047];
+var t2R = st.roomRingR[(wPtr - 1697 + 2048) & 2047];
+var t3L = st.roomRingL[(wPtr - 1993 + 2048) & 2047];
+var t4R = st.roomRingR[(wPtr - 1399 + 2048) & 2047];
+var erL = Math.trunc((t1L * 5858 + t2R * 2426 - t3L * 1005 - t4R * 711) / 10000);
+var erR = Math.trunc((t4R * 5858 + t3L * 2426 - t1L * 1005 - t2R * 711) / 10000);
+st.roomDampL = Math.trunc((st.roomDampL * 680 + erL * 344) / 1024);
+st.roomDampR = Math.trunc((st.roomDampR * 680 + erR * 344) / 1024);
+st.roomPtr = (wPtr + 1) & 2047;
+var xL = dL + (curWet > 0 ? Math.trunc((st.roomDampL * curWet) / 10000) : 0) + (bassSlabL ? (bassSlabL[i] || 0) : 0);
+var xR = dR + (curWet > 0 ? Math.trunc((st.roomDampR * curWet) / 10000) : 0) + (bassSlabR ? (bassSlabR[i] || 0) : 0);
+if (mode > 0) {
+st.lp1L += Math.trunc(((xL - st.lp1L) * 24) / 1024);
+st.lp2L += Math.trunc(((xL - st.lp2L) * 96) / 1024);
+st.lp3L += Math.trunc(((xL - st.lp3L) * 365) / 1024);
+st.lp4L += Math.trunc(((xL - st.lp4L) * 680) / 1024);
+st.lp1R += Math.trunc(((xR - st.lp1R) * 24) / 1024);
+st.lp2R += Math.trunc(((xR - st.lp2R) * 96) / 1024);
+st.lp3R += Math.trunc(((xR - st.lp3R) * 365) / 1024);
+st.lp4R += Math.trunc(((xR - st.lp4R) * 680) / 1024);
+var eqL = st.lp1L + Math.trunc(((st.lp2L - st.lp1L) * lowMidW + (st.lp3L - st.lp2L) * upMidW + (st.lp4L - st.lp3L) * airW + (xL - st.lp4L) * ultraW) / 1024);
+var eqR = st.lp1R + Math.trunc(((st.lp2R - st.lp1R) * lowMidW + (st.lp3R - st.lp2R) * upMidW + (st.lp4R - st.lp3R) * airW + (xR - st.lp4R) * ultraW) / 1024);
+var magEq = Math.max(Math.abs(eqL), Math.abs(eqR));
+if (magEq > st.tapeEnv) st.tapeEnv += Math.max(1, Math.trunc((magEq - st.tapeEnv) / 16));
+else if (st.tapeEnv > 0) st.tapeEnv = Math.max(0, st.tapeEnv - Math.max(1, Math.trunc(st.tapeEnv / 256)));
+var tapeGain14 = Math.min(26624, Math.max(2048, Math.trunc((tapeNumScale * 16384) / (tapeKnee + st.tapeEnv))));
+var tpL = Math.trunc((eqL * tapeGain14) / 16384);
+var tpR = Math.trunc((eqR * tapeGain14) / 16384);
+var hdOutL = Math.trunc((tpL + st.prevTpL) / 2);
+var hdOutR = Math.trunc((tpR + st.prevTpR) / 2);
+st.prevTpL = tpL; st.prevTpR = tpR;
+st.dcLpL += Math.trunc((hdOutL - st.dcLpL) / 1024);
+st.dcLpR += Math.trunc((hdOutR - st.dcLpR) / 1024);
+xL = hdOutL - st.dcLpL;
+xR = hdOutR - st.dcLpR;
+st.scLpL += Math.trunc(((xL - st.scLpL) * 18) / 1024);
+st.scLpR += Math.trunc(((xR - st.scLpR) * 18) / 1024);
+var det = Math.max(Math.abs(xL - st.scLpL), Math.abs(xR - st.scLpR));
+if (det > st.envDet) st.envDet += Math.max(1, Math.trunc((det - st.envDet) / atkDiv));
+else if (st.envDet > 0) st.envDet = Math.max(0, st.envDet - Math.max(1, Math.trunc(st.envDet / relDiv)));
+var wantComp14 = 16384;
+if (st.envDet > thresh) {
+var over = st.envDet - thresh;
+var targetOut = thresh + Math.trunc((over * (1000 - slopePermil)) / 1000);
+wantComp14 = Math.max(5400, Math.min(16384, Math.trunc((targetOut * 16384) / st.envDet)));
+}
+if (wantComp14 !== st.compGain14) {
+var dG = wantComp14 - st.compGain14;
+var stepG = Math.trunc(dG / 64);
+if (stepG === 0) stepG = dG > 0 ? 1 : -1;
+st.compGain14 += stepG;
+}
+if (st.compGain14 < minComp14) minComp14 = st.compGain14;
+var effComp14 = Math.trunc((st.compGain14 * makeupPermil) / 1000);
+xL = Math.trunc((xL * effComp14) / 16384);
+xR = Math.trunc((xR * effComp14) / 16384);
+}
+if (limMode === 0) {
+var y0L = Math.max(-INT24_MAX, Math.min(INT24_MAX, xL));
+var y0R = Math.max(-INT24_MAX, Math.min(INT24_MAX, xR));
+outL[i] = y0L; outR[i] = y0R;
+var m0 = Math.max(Math.abs(y0L), Math.abs(y0R));
+if (m0 > outPeak) outPeak = m0;
+} else {
+var tStep = st.limStep;
+var magL = Math.max(Math.abs(xL), Math.abs(xR));
+var req14 = magL > targetPeak ? Math.max(256, Math.trunc((targetPeak * 16384) / magL)) : 16384;
+var wIdx = tStep & 511;
+var outIdx = tStep - 256;
+var rIdx = outIdx & 511;
+var outSmpL = outIdx >= 0 ? st.limDlyL[rIdx] : 0;
+var outSmpR = outIdx >= 0 ? st.limDlyR[rIdx] : 0;
+var oldReq = outIdx >= 0 ? st.limReq[rIdx] : 16384;
+st.limDlyL[wIdx] = xL;
+st.limDlyR[wIdx] = xR;
+st.limReq[wIdx] = req14;
+var bIn = (tStep >>> 4) & 31;
+if ((tStep & 15) === 0 || req14 < st.limBMin[bIn]) st.limBMin[bIn] = req14;
+st.limStep = tStep + 1;
+var s0 = outIdx > 0 ? outIdx : 0;
+var frontEnd = Math.min(tStep, s0 | 15);
+var winMin14 = 16384;
+var maxStepDn = 0;
+for (var f = s0; f <= frontEnd; f++) {
+var rf = st.limReq[f & 511];
+if (rf < winMin14) winMin14 = rf;
+if (rf < st.limGain14) {
+var remF = Math.max(1, f - outIdx + 1);
+var stF = Math.trunc((st.limGain14 - rf + remF - 1) / remF);
+if (stF > maxStepDn) maxStepDn = stF;
+}
+}
+for (var blk = frontEnd + 1; blk <= tStep; blk += 16) {
+var rb = st.limBMin[(blk >>> 4) & 31];
+if (rb < winMin14) winMin14 = rb;
+if (rb < st.limGain14) {
+var remB = Math.max(1, blk - outIdx + 1);
+var stB = Math.trunc((st.limGain14 - rb + remB - 1) / remB);
+if (stB > maxStepDn) maxStepDn = stB;
+}
+}
+if (maxStepDn > 0) {
+st.limGain14 = Math.max(winMin14, st.limGain14 - maxStepDn);
+st.limHold = 680;
+} else if (winMin14 <= st.limGain14 + 32 && st.limGain14 < 16384) {
+st.limHold = 680;
+} else if (st.limHold > 0) {
+st.limHold--;
+} else if (st.limGain14 < 16384) {
+var stepUpL = Math.max(1, (16384 - st.limGain14) >> 11);
+st.limGain14 = Math.min(winMin14, Math.min(16384, st.limGain14 + stepUpL));
+}
+if (outIdx >= 0) {
+var effLim14 = st.limGain14 <= oldReq ? st.limGain14 : oldReq;
+if (effLim14 < minLim14) minLim14 = effLim14;
+var yL = Math.max(-targetPeak, Math.min(targetPeak, Math.trunc((outSmpL * effLim14) / 16384)));
+var yR = Math.max(-targetPeak, Math.min(targetPeak, Math.trunc((outSmpR * effLim14) / 16384)));
+outL[i] = yL;
+outR[i] = yR;
+var ym = Math.max(Math.abs(yL), Math.abs(yR));
+if (ym > outPeak) outPeak = ym;
+}
+}
+}
+var totGr = Math.min(120, gain14ToGrTenthsDb(minComp14) + gain14ToGrTenthsDb(minLim14));
+return { pcmL: outL, pcmR: outR, peak: cleanZero(outPeak), grTenthsDb: cleanZero(totGr) };
+}
 function getPresetById(id) {
 for (var i = 0; i < FX_PRESETS_6.length; i++) {
 if (FX_PRESETS_6[i].id === id) return FX_PRESETS_6[i];
@@ -28578,7 +28880,9 @@ processRoomStereoInt24: processRoomStereoInt24,
 processStudioConsoleEqAndTapeInt24: processStudioConsoleEqAndTapeInt24,
 processBusCompressorStereoInt24: processBusCompressorStereoInt24,
 limitMasterBusInt24: limitMasterBusInt24,
-applyInsertChainInt24: applyInsertChainInt24
+applyInsertChainInt24: applyInsertChainInt24,
+createLiveBusState: createLiveBusState,
+stepBusSlabInt24: stepBusSlabInt24
 },
 verify: function () {
 var count = 0;
@@ -28694,6 +28998,24 @@ pinnedRun = 0;
 }
 }
 if (maxPinnedRun > 2) return false;
+var slFullL = new Int32Array(4800), slFullR = new Int32Array(4800);
+var slBasFullL = new Int32Array(4800), slBasFullR = new Int32Array(4800);
+for (var msI = 0; msI < 4800; msI++) {
+slFullL[msI] = sin16384((msI * 230) & 16383) * 1700;
+slFullR[msI] = sin16384((msI * 340) & 16383) * 1650;
+slBasFullL[msI] = sin16384((msI * 54) & 16383) * 1400;
+slBasFullR[msI] = slBasFullL[msI];
+}
+var liveOptsChk = { roomWetBps: 1450, busCompMode: 2, limiterMode: 2, gainBps: 7800 };
+var bsOne = createLiveBusState(2400000);
+var onePass = stepBusSlabInt24(bsOne, slFullL, slFullR, slBasFullL, slBasFullR, liveOptsChk);
+var bsTwo = createLiveBusState(2400000);
+var pA = stepBusSlabInt24(bsTwo, slFullL.subarray(0, 2400), slFullR.subarray(0, 2400), slBasFullL.subarray(0, 2400), slBasFullR.subarray(0, 2400), liveOptsChk);
+var pB = stepBusSlabInt24(bsTwo, slFullL.subarray(2400, 4800), slFullR.subarray(2400, 4800), slBasFullL.subarray(2400, 4800), slBasFullR.subarray(2400, 4800), liveOptsChk);
+for (var msK = 0; msK < 2400; msK++) {
+if (pA.pcmL[msK] !== onePass.pcmL[msK] || pA.pcmR[msK] !== onePass.pcmR[msK]) return false;
+if (pB.pcmL[msK] !== onePass.pcmL[2400 + msK] || pB.pcmR[msK] !== onePass.pcmR[2400 + msK]) return false;
+}
 var q1L = new Int32Array(7200), q1R = new Int32Array(7200);
 var q2L = new Int32Array(7200), q2R = new Int32Array(7200);
 for (var qi = 100; qi < 600; qi++) {
@@ -38408,6 +38730,202 @@ overdubSlabsRebuilt: rebuiltOverdubSlabs,
 stemsReused: Math.max(0, 4 - rebuiltStems)
 };
 }
+function mixOverdubSlabsWindowInto(dstL, dstR, winStart, winFrames, slabsArr, prevGain14, targGain14, rampLen) {
+if (!Array.isArray(slabsArr) || slabsArr.length === 0 || (prevGain14 === 0 && targGain14 === 0)) return;
+var winEnd = winStart + winFrames;
+for (var si = 0; si < slabsArr.length; si++) {
+var sl = slabsArr[si];
+if (!sl || !sl.pcmL) continue;
+var s0 = Math.trunc(sl.startSample || 0);
+var n = sl.pcmL.length;
+var s1 = s0 + n;
+if (s1 <= winStart || s0 >= winEnd) continue;
+var ov0 = s0 > winStart ? s0 : winStart;
+var ov1 = s1 < winEnd ? s1 : winEnd;
+var sL = sl.pcmL, sR = sl.pcmR || sl.pcmL;
+for (var pos = ov0; pos < ov1; pos++) {
+var wIdx = pos - winStart;
+var g14 = (wIdx < rampLen && prevGain14 !== targGain14)
+? (prevGain14 + Math.trunc(((targGain14 - prevGain14) * wIdx) / rampLen))
+: targGain14;
+if (g14 <= 0) continue;
+var rIdx = pos - s0;
+dstL[wIdx] += Math.trunc((sL[rIdx] * g14) / 16384);
+dstR[wIdx] += Math.trunc((sR[rIdx] * g14) / 16384);
+}
+}
+}
+function prepareLive8StemDeck(plan, optsIn, cacheIn) {
+var cacheObj = cacheIn || createStemCache();
+var baseOpts = Object.create(null);
+var srcO = optsIn || {};
+var keys = Object.keys(srcO);
+for (var i = 0; i < keys.length; i++) baseOpts[keys[i]] = srcO[keys[i]];
+baseOpts.lead = true;
+baseOpts.chords = true;
+baseOpts.bass = true;
+baseOpts.drum = true;
+baseOpts.gtr2 = true;
+baseOpts.harm = true;
+baseOpts.leadvox = true;
+baseOpts.backupvox = true;
+baseOpts.soloActive = false;
+baseOpts.leadMixPct = 100;
+baseOpts.keysMixPct = 100;
+baseOpts.bassMixPct = 100;
+baseOpts.drumMixPct = 100;
+baseOpts.gtr2MixPct = 100;
+baseOpts.harmMixPct = 100;
+baseOpts.leadVoxMixPct = 100;
+baseOpts.backupVoxMixPct = 100;
+var fullRes = renderSongPlanWithStemCacheInt24(plan, baseOpts, cacheObj);
+cacheObj.unityDeckReady = true;
+cacheObj.refBodyPeak = Math.max(600000, Math.trunc((fullRes.peak * 42) / 100));
+return { cache: cacheObj, unityRender: fullRes };
+}
+function computeTargetStemGains14(liveMixOpts) {
+var m = liveMixOpts || {};
+var solo = String(m.soloStem || "");
+var on = [
+solo ? (solo === "lead") : (m.lead !== false),
+solo ? (solo === "chords") : (m.chords !== false),
+solo ? (solo === "bass") : (m.bass !== false),
+solo ? (solo === "drum") : (m.drum !== false),
+solo ? (solo === "gtr2") : (m.gtr2 !== false),
+solo ? (solo === "harm") : (m.harm !== false),
+solo ? (solo === "leadvox") : (m.leadvox !== false),
+solo ? (solo === "backupvox") : (m.backupvox !== false)
+];
+var pcts = [
+Math.max(0, Math.min(200, Math.trunc(m.leadMixPct === undefined ? 100 : m.leadMixPct))),
+Math.max(0, Math.min(200, Math.trunc(m.keysMixPct === undefined ? 100 : m.keysMixPct))),
+Math.max(0, Math.min(200, Math.trunc(m.bassMixPct === undefined ? 100 : m.bassMixPct))),
+Math.max(0, Math.min(200, Math.trunc(m.drumMixPct === undefined ? 100 : m.drumMixPct))),
+Math.max(0, Math.min(200, Math.trunc(m.gtr2MixPct === undefined ? 100 : m.gtr2MixPct))),
+Math.max(0, Math.min(200, Math.trunc(m.harmMixPct === undefined ? 100 : m.harmMixPct))),
+Math.max(0, Math.min(200, Math.trunc(m.leadVoxMixPct === undefined ? 100 : m.leadVoxMixPct))),
+Math.max(0, Math.min(200, Math.trunc(m.backupVoxMixPct === undefined ? 100 : m.backupVoxMixPct)))
+];
+var out = new Int32Array(8);
+for (var i = 0; i < 8; i++) {
+out[i] = on[i] ? Math.trunc((pcts[i] * 16384) / 100) : 0;
+}
+return out;
+}
+function stepLive8StemSlabInt24(cacheObj, busStateIn, startSampleIn, frameCountIn, liveMixOpts) {
+var busSt = busStateIn || fxOps.createLiveBusState(cacheObj && cacheObj.refBodyPeak);
+var totalS = (cacheObj && cacheObj.totalSamples) ? cacheObj.totalSamples : 0;
+var startS = Math.max(0, Math.min(totalS, Math.trunc(startSampleIn || 0)));
+var nFrames = Math.max(0, Math.min(totalS - startS, Math.trunc(frameCountIn || 4800)));
+if (nFrames === 0 || !cacheObj || !cacheObj.leadL) {
+return { pcmL: new Int32Array(0), pcmR: new Int32Array(0), peak: 0, grTenthsDb: 0, frames: 0 };
+}
+var targ14 = computeTargetStemGains14(liveMixOpts);
+var prev14 = busSt.stemGain14 || targ14;
+var rampLen = Math.min(nFrames, 384);
+var preL = new Int32Array(nFrames);
+var preR = new Int32Array(nFrames);
+var basL = new Int32Array(nFrames);
+var basR = new Int32Array(nFrames);
+var ldL = cacheObj.leadL, ldR = cacheObj.leadR;
+var chL = cacheObj.chordsL, chR = cacheObj.chordsR;
+var bsL = cacheObj.bassL, bsR = cacheObj.bassR;
+var drL = cacheObj.drumsL, drR = cacheObj.drumsR;
+var p0 = prev14[0], t0 = targ14[0];
+var p1 = prev14[1], t1 = targ14[1];
+var p2 = prev14[2], t2 = targ14[2];
+var p3 = prev14[3], t3 = targ14[3];
+for (var i = 0; i < nFrames; i++) {
+var idx = startS + i;
+var g0 = (i < rampLen && p0 !== t0) ? (p0 + Math.trunc(((t0 - p0) * i) / rampLen)) : t0;
+var g1 = (i < rampLen && p1 !== t1) ? (p1 + Math.trunc(((t1 - p1) * i) / rampLen)) : t1;
+var g2 = (i < rampLen && p2 !== t2) ? (p2 + Math.trunc(((t2 - p2) * i) / rampLen)) : t2;
+var g3 = (i < rampLen && p3 !== t3) ? (p3 + Math.trunc(((t3 - p3) * i) / rampLen)) : t3;
+var sPreL = 0, sPreR = 0;
+if (g0 > 0) { sPreL += Math.trunc((ldL[idx] * g0) / 16384); sPreR += Math.trunc((ldR[idx] * g0) / 16384); }
+if (g1 > 0) { sPreL += Math.trunc((chL[idx] * g1) / 16384); sPreR += Math.trunc((chR[idx] * g1) / 16384); }
+if (g3 > 0) { sPreL += Math.trunc((drL[idx] * g3) / 16384); sPreR += Math.trunc((drR[idx] * g3) / 16384); }
+preL[i] = sPreL;
+preR[i] = sPreR;
+if (g2 > 0) {
+basL[i] = Math.trunc((bsL[idx] * g2) / 16384);
+basR[i] = Math.trunc((bsR[idx] * g2) / 16384);
+}
+}
+mixOverdubSlabsWindowInto(preL, preR, startS, nFrames, cacheObj.gtr2Slabs, prev14[4], targ14[4], rampLen);
+mixOverdubSlabsWindowInto(preL, preR, startS, nFrames, cacheObj.harmSlabs, prev14[5], targ14[5], rampLen);
+mixOverdubSlabsWindowInto(preL, preR, startS, nFrames, cacheObj.leadVoxSlabs, prev14[6], targ14[6], rampLen);
+mixOverdubSlabsWindowInto(preL, preR, startS, nFrames, cacheObj.backupVoxSlabs, prev14[7], targ14[7], rampLen);
+for (var c = 0; c < 8; c++) busSt.stemGain14[c] = targ14[c];
+var fxCfgLive = fxOps.decodeFx12((liveMixOpts && liveMixOpts.fxCode) || 9013);
+var stepped = fxOps.stepBusSlabInt24(busSt, preL, preR, basL, basR, {
+roomWetBps: (liveMixOpts && liveMixOpts.roomWetBps !== undefined) ? liveMixOpts.roomWetBps : 1450,
+busCompMode: (liveMixOpts && liveMixOpts.busCompMode !== undefined) ? liveMixOpts.busCompMode : 2,
+limiterMode: fxCfgLive.limiterMode,
+gainBps: (liveMixOpts && liveMixOpts.gainBps) || 7800
+});
+return {
+pcmL: stepped.pcmL,
+pcmR: stepped.pcmR,
+peak: stepped.peak,
+grTenthsDb: stepped.grTenthsDb,
+frames: nFrames
+};
+}
+function extract8StemsInt24(plan, optsIn, optCacheIn, optMaxFrames) {
+var deck = (optCacheIn && optCacheIn.unityDeckReady && optCacheIn.totalSamples > 0)
+? { cache: optCacheIn }
+: prepareLive8StemDeck(plan, optsIn || {}, optCacheIn || createStemCache());
+var c = deck.cache;
+var totalS = (optMaxFrames && optMaxFrames > 0)
+? Math.min(c.totalSamples, Math.trunc(optMaxFrames))
+: c.totalSamples;
+var o = optsIn || {};
+var gBps = Math.max(1000, Math.min(9800, Math.trunc(o.gainBps || 7800)));
+var ceilPeak = Math.trunc((INT24_MAX * gBps) / 10000);
+function buildDenseStemRecord(id, filename, srcL, srcR, pctIn) {
+var pct = Math.max(0, Math.min(200, Math.trunc(pctIn === undefined ? 100 : pctIn)));
+var outL = new Int32Array(totalS);
+var outR = new Int32Array(totalS);
+var pk = 0;
+for (var i = 0; i < totalS; i++) {
+var vL = Math.max(-ceilPeak, Math.min(ceilPeak, Math.trunc(((srcL[i] || 0) * pct) / 100)));
+var vR = Math.max(-ceilPeak, Math.min(ceilPeak, Math.trunc(((srcR[i] || 0) * pct) / 100)));
+outL[i] = vL; outR[i] = vR;
+var m = Math.max(Math.abs(vL), Math.abs(vR));
+if (m > pk) pk = m;
+}
+return { id: id, filename: filename, active: pk > 0, frames: totalS, peak: pk, pcmL: outL, pcmR: outR };
+}
+function buildSparseStemRecord(id, filename, slabsArr, pctIn) {
+var pct = Math.max(0, Math.min(200, Math.trunc(pctIn === undefined ? 100 : pctIn)));
+if (!Array.isArray(slabsArr) || slabsArr.length === 0 || pct === 0) {
+return { id: id, filename: filename, active: false, frames: totalS, peak: 0, pcmL: new Int32Array(0), pcmR: new Int32Array(0) };
+}
+var outL = new Int32Array(totalS);
+var outR = new Int32Array(totalS);
+mixOverdubSlabsInto(outL, outR, totalS, slabsArr, pct);
+var pk = 0;
+for (var i = 0; i < totalS; i++) {
+var vL = Math.max(-ceilPeak, Math.min(ceilPeak, outL[i]));
+var vR = Math.max(-ceilPeak, Math.min(ceilPeak, outR[i]));
+outL[i] = vL; outR[i] = vR;
+var m = Math.max(Math.abs(vL), Math.abs(vR));
+if (m > pk) pk = m;
+}
+return { id: id, filename: filename, active: pk > 0, frames: totalS, peak: pk, pcmL: pk > 0 ? outL : new Int32Array(0), pcmR: pk > 0 ? outR : new Int32Array(0) };
+}
+return [
+buildDenseStemRecord("lead", "01_lead_gtr.wav", c.leadL, c.leadR, o.leadMixPct),
+buildDenseStemRecord("chords", "02_rhy_gtr_left.wav", c.chordsL, c.chordsR, o.keysMixPct),
+buildDenseStemRecord("bass", "03_svt_bass.wav", c.bassL, c.bassR, o.bassMixPct),
+buildDenseStemRecord("drum", "04_drums_b20.wav", c.drumsL, c.drumsR, o.drumMixPct),
+buildSparseStemRecord("gtr2", "05_gtr2_keys.wav", c.gtr2Slabs, o.gtr2MixPct),
+buildSparseStemRecord("harm", "06_harmony_solo.wav", c.harmSlabs, o.harmMixPct),
+buildSparseStemRecord("leadvox", "07_lead_vocal.wav", c.leadVoxSlabs, o.leadVoxMixPct),
+buildSparseStemRecord("backupvox", "08_backup_choir_lx1.wav", c.backupVoxSlabs, o.backupVoxMixPct)
+];
+}
 function foldMotifTokensToSeeds(tokensIn, optBaseRiff, optBaseProg) {
 var toks = Array.isArray(tokensIn) ? tokensIn : [];
 var rA = cleanZero(Math.trunc((optBaseRiff && optBaseRiff[0]) !== undefined ? optBaseRiff[0] : 7));
@@ -38507,6 +39025,9 @@ guardBassPitchTenths: guardBassPitchTenths,
 renderSongPlanInt24: renderSongPlanInt24,
 createStemCache: createStemCache,
 renderSongPlanWithStemCacheInt24: renderSongPlanWithStemCacheInt24,
+prepareLive8StemDeck: prepareLive8StemDeck,
+stepLive8StemSlabInt24: stepLive8StemSlabInt24,
+extract8StemsInt24: extract8StemsInt24,
 foldMotifTokensToSeeds: foldMotifTokensToSeeds,
 unfoldMotifSeedReceipt: unfoldMotifSeedReceipt,
 render4BarPreviewInt24: render4BarPreviewInt24
@@ -38712,6 +39233,14 @@ if (bus8Direct.pcmL[b8s] !== bus8Cached.pcmL[b8s] || bus8Direct.pcmR[b8s] !== bu
 }
 var bus8Trimmed = renderSongPlanWithStemCacheInt24(bus8Plan, { kxCode12: 52219, lxCode12: 35395, yxCode12: 54545, zxCode12: 59573, hxCode12: hxVerifyCode, lvCode12: lvVerifyCode, tonicHz: 147, gainBps: 7800, gtr2MixPct: 115, harmMixPct: 95, leadVoxMixPct: 100, backupVoxMixPct: 75 }, bus8Cache);
 if (!bus8Trimmed.cacheHit || bus8Trimmed.stemsRebuilt !== 0 || bus8Trimmed.overdubSlabsRebuilt !== 0 || bus8Trimmed.peak <= 0) return false;
+bus8Cache.unityDeckReady = true;
+bus8Cache.refBodyPeak = 2400000;
+var liveBusChk = fxOps.createLiveBusState(2400000);
+var slLive1 = stepLive8StemSlabInt24(bus8Cache, liveBusChk, 0, 2400, { leadMixPct: 100, keysMixPct: 100, bassMixPct: 100, drumMixPct: 100, gtr2MixPct: 100, harmMixPct: 100, leadVoxMixPct: 100, backupVoxMixPct: 100, roomWetBps: 1450, busCompMode: 2, gainBps: 7800 });
+var slLive2 = stepLive8StemSlabInt24(bus8Cache, liveBusChk, 2400, 2400, { soloStem: "bass", bassMixPct: 125, roomWetBps: 950, busCompMode: 2, gainBps: 7800 });
+if (slLive1.frames !== 2400 || slLive2.frames !== 2400 || slLive1.peak >= INT24_MAX || slLive2.peak >= INT24_MAX) return false;
+var stems8 = extract8StemsInt24(bus8Plan, bus8Opts, bus8Cache, 48000);
+if (!Array.isArray(stems8) || stems8.length !== 8 || stems8[0].frames !== 48000 || stems8[3].frames !== 48000 || !stems8[1].active || !stems8[3].active) return false;
 var voxSolo = renderSongPlanWithStemCacheInt24(bus8Plan, { kxCode12: 52219, lxCode12: 35395, yxCode12: 54545, zxCode12: 59573, hxCode12: hxVerifyCode, lvCode12: lvVerifyCode, tonicHz: 147, gainBps: 7800, lead: false, chords: false, bass: false, drum: false, gtr2: false, harm: false, leadvox: false, backupvox: true, soloActive: true }, bus8Cache);
 if (!voxSolo || voxSolo.peak <= 0 || voxSolo.overdubSlabsRebuilt !== 1) return false;
 }
