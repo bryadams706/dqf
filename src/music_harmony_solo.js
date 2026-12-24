@@ -504,7 +504,7 @@
           return foldOctaveRatioLocal(rN, rD);
         }
 
-        // Builds an L02 Psi_d reverse-expansion scale run + melodic Bridge Solo bar on Channel 6!
+        // Builds a stepwise pentatonic / L02 Psi_d singing rock guitar Bridge Solo bar on Channel 6!
         function buildBridgeSoloEventsForBar(bar, ph, hxCfg, barInBridge, bridgeBarCount, seedU32) {
           var out = [];
           var bLen = bar.pulses;
@@ -518,53 +518,70 @@
           var traj = (full && Array.isArray(full.trajectory) && full.trajectory.length > 0) ? full.trajectory : [seedPair];
           var panMode = hxCfg.stereoPlacement;
           var soloPan = panMode === 1 ? 0 : (panMode === 0 ? -1 : ((barInBridge & 1) === 0 ? -1 : 1));
-          var soloGain = clampInt(Math.trunc((33 * hxCfg.blendPct) / 100), 18, 44);
+          var soloGain = clampInt(Math.trunc((32 * hxCfg.blendPct) / 100), 18, 42);
           var isFinalBridgeBar = (barInBridge + 1 >= bridgeBarCount);
 
-          // Mandatory human phrasing breath: leave final 1..2 pulses resting every 2nd bar (except final climax climb)!
-          var activeLimit = (!isFinalBridgeBar && (barInBridge & 1) === 1) ? Math.max(3, bLen - 2) : (bar.stopTimeDrop > 0 ? (bLen - bar.stopTimeDrop) : bLen);
+          // Ordered vocal pentatonic ladder (stepwise neighbor motion prevents arpeggiator-synth interval jumps!)
+          var orderedLadder = chSt.minor
+            ? [[1, 1], [6, 5], [4, 3], [3, 2], [8, 5]]
+            : [[1, 1], [9, 8], [5, 4], [3, 2], [5, 3]];
+          var ladderLen = orderedLadder.length;
+          var degPos = (barInBridge + (seedU32 & 3)) % ladderLen;
+
+          // Natural guitar phrasing breath: hold smooth singing notes across the bar and leave only a 1-pulse intake breath every 2nd bar!
+          var activeLimit = (!isFinalBridgeBar && (barInBridge & 1) === 1) ? Math.max(4, bLen - 1) : (bar.stopTimeDrop > 0 ? (bLen - bar.stopTimeDrop) : bLen);
 
           var cursor = 0;
           var stepIdx = 0;
+          var prevHomeRatio = foldOctaveRatioLocal(rN * 9, rD * 8);
           while (cursor < activeLimit) {
             var rem = activeLimit - cursor;
             var durP = 2;
             if (hxCfg.soloStyle === 3) {
-              // Ammann-239 metric shred: alternate crisp 1p runs with 2p vibrato target anchors
+              // Ammann-239 metric run: alternate 1p passing notes with 2p..3p vibrato target holds
               var amBit = prngOps.AMMANN_239[(bar.barIdx * 13 + cursor + (seedU32 & 63)) % 239];
-              durP = (amBit === 1 && rem >= 2 && (cursor & 1) === 0) ? 2 : 1;
-            } else if (barInBridge === 0 && cursor < Math.min(3, activeLimit - 1) && hxCfg.soloStyle === 1) {
-              // Bar-0 L02 Psi_d ascending 1-pulse scale climb into downbeat/mid-bar sustained target!
-              durP = 1;
-            } else if (cursor === 0 || rem <= 2) {
-              durP = Math.min(rem, rem >= 3 ? 2 : rem);
+              durP = (amBit === 1 && rem >= 2 && (cursor & 1) === 0) ? Math.min(rem, 3) : 1;
+            } else if (cursor === 0 && rem >= 4) {
+              durP = ((barInBridge & 1) === 0) ? 2 : 3;
+            } else if (rem >= 3 && (stepIdx === 1 || isFinalBridgeBar)) {
+              durP = Math.min(rem, isFinalBridgeBar && rem <= 4 ? rem : 3);
             } else {
-              durP = ((stepIdx + barInBridge) % 3 === 0 && rem >= 3) ? 3 : Math.min(2, rem);
+              durP = Math.min(2, rem);
             }
 
             var tStep = traj[stepIdx % traj.length];
-            var degChoice = Math.abs(Math.trunc(tStep[0] || 1) + Math.trunc(tStep[1] || 0) + stepIdx * (hxCfg.soloStyle === 1 ? 1 : 2));
-            var targetRatio = pickConsonantChordToneRatio(chSt, bar.chordCents, -1, degChoice, false);
-            var prevRatio = stepIdx > 0
-              ? pickConsonantChordToneRatio(chSt, bar.chordCents, -1, Math.max(0, degChoice - 1), false)
-              : foldOctaveRatioLocal(rN * 9, rD * 8);
-            if (ratioClashesWithChordOrLead(prevRatio, bar.chordCents, -1, false)) {
-              prevRatio = targetRatio;
+            var dirSign = ((Math.trunc(tStep[0] || 1) + stepIdx + barInBridge) & 2) === 0 ? 1 : -1;
+            if (isFinalBridgeBar) dirSign = 1;
+            degPos = (degPos + dirSign + ladderLen) % ladderLen;
+            var candRel = orderedLadder[degPos];
+            var targetRatio = foldOctaveRatioLocal(rN * candRel[0], rD * candRel[1]);
+            if (ratioClashesWithChordOrLead(targetRatio, bar.chordCents, -1, false)) {
+              targetRatio = pickConsonantChordToneRatio(chSt, bar.chordCents, -1, degPos, false);
             }
+            var prevRatio = prevHomeRatio;
+            if (ratioClashesWithChordOrLead(prevRatio, bar.chordCents, -1, false) || (prevRatio[0] === targetRatio[0] && prevRatio[1] === targetRatio[1])) {
+              var prevDeg = (degPos - 1 + ladderLen) % ladderLen;
+              prevRatio = foldOctaveRatioLocal(rN * orderedLadder[prevDeg][0], rD * orderedLadder[prevDeg][1]);
+              if (ratioClashesWithChordOrLead(prevRatio, bar.chordCents, -1, false)) prevRatio = targetRatio;
+            }
+            prevHomeRatio = targetRatio;
 
             var useDoubleStop = Boolean(
-              (hxCfg.soloStyle === 1 || hxCfg.soloStyle === 2) &&
-              durP >= 2 &&
-              (stepIdx === 1 || (isFinalBridgeBar && cursor + durP >= activeLimit))
+              hxCfg.soloStyle === 2 &&
+              durP >= 3 &&
+              isFinalBridgeBar &&
+              cursor + durP >= activeLimit
             );
             var usePinch = Boolean(
               hxCfg.soloStyle === 2 &&
               durP >= 2 &&
               isFinalBridgeBar &&
-              cursor + durP >= activeLimit &&
+              cursor === 0 &&
               !useDoubleStop
             );
-            var useSlide = Boolean(durP >= 2 && (useDoubleStop || hxCfg.soloStyle >= 1 || stepIdx === 0));
+            var useSlide = Boolean(durP >= 2 && (useDoubleStop || stepIdx === 0 || (stepIdx & 1) === 1));
+            // Seat Bridge Solo in thick vocal D/G/B-string chest register (octaveMul=1), climbing to high-fret climax only on final bar peak!
+            var soloOctMul = (isFinalBridgeBar && cursor + durP >= activeLimit) ? 2 : 1;
 
             out.push({
               kind: "riff_note",
@@ -588,7 +605,7 @@
               hxPanSign: panMode === 2 ? ((stepIdx & 1) === 0 ? -1 : 1) : soloPan,
               hxGainPct: soloGain,
               hxHaasWide: panMode === 3,
-              octaveMul: 2,
+              octaveMul: soloOctMul,
               gate: 2,
               palm: false,
               pair: seedPair,
@@ -778,6 +795,14 @@
           }
 
           // 4. Tag Chorus Ch 1 Hook Notes with HX1 Twin-Lead Harmony & Tuck Ch 1 on Active HX1 Bridge Solos!
+          var hasLaterChorusInSong = false;
+          for (var hci = 0; hci < grid.bars.length; hci++) {
+            var hSk = grid.bars[hci].secKind;
+            if (hSk === "chorus2" || hSk === "chorus3" || hSk === "climax") {
+              hasLaterChorusInSong = true;
+              break;
+            }
+          }
           var twinTaggedCount = 0;
           var nextEvents = [];
           for (var ei2 = 0; ei2 < plan.events.length; ei2++) {
@@ -790,17 +815,17 @@
             var bar2 = (pIdx2 >= 0 && pIdx2 < grid.bars.length) ? grid.bars[pIdx2] : null;
             var isCh1Note = (!ev2.overdubChannel || ev2.overdubChannel === 1) && ev2.role !== "verse_g2_dyad_answer";
 
-            // On HX1 Bridge Solo bars, tuck Ch 1 down to Beat-1 / mid-bar / solo-breath palm-muted root anchors so the two lead guitars never collide AND 2-pulse solo breaths never drop into a hole!
+            // On HX1 Bridge Solo bars, tuck Ch 1 down to soft Beat-1 / mid-bar palm-muted root anchors so Ch 6 commands the solo spotlight cleanly!
             if (isCh1Note && bar2 && soloBridgeBarMap[pIdx2] === 1) {
               var relHere = Math.trunc(ev2.relPulse || 0);
               var midBeat = Math.trunc(bar2.pulses / 2);
-              var inSoloBreathGap = (relHere >= Math.max(3, bar2.pulses - 2));
-              if (relHere === 0 || relHere === midBeat || inSoloBreathGap) {
+              if (relHere === 0 || relHere === midBeat) {
                 var chR2 = bar2.chordStage;
                 ev2.palm = true;
                 ev2.durPulses = 1;
                 ev2.dur12 = 12;
                 ev2.off12 = 0;
+                ev2.ch1TuckGainPct = 17;
                 ev2.ratio = foldOctaveRatioLocal(chR2.rootNum || 1, chR2.rootDen || 1);
                 ev2.harmonyRatio = null;
                 nextEvents.push(ev2);
@@ -809,7 +834,7 @@
             }
 
             // Chorus Twin-Lead Harmony Attachment (plus Showcase Pre-Chorus/Outro accents)
-            var isChorusSec = (ev2.secKind === "chorus1" || ev2.secKind === "chorus2" || ev2.secKind === "chorus3");
+            var isChorusSec = (ev2.secKind === "chorus1" || ev2.secKind === "chorus2" || ev2.secKind === "chorus3" || ev2.secKind === "climax");
             var isShowcaseTwinSec = (hxCfg.harmonyRole === 3 && (ev2.secKind === "outro" || (ev2.secKind === "prechorus" && ev2.isSectionEndBar)));
             if (
               isCh1Note &&
@@ -820,19 +845,28 @@
               (isChorusSec || isShowcaseTwinSec)
             ) {
               var relP2 = Math.trunc(ev2.relPulse || 0);
-              // Harmonize sustained or strong-beat Chorus hook notes (or full twin line in Arena Showcase mode)
-              var qualifyTwin = (
-                hxCfg.harmonyRole === 3 ||
-                (ev2.durPulses || 1) >= 2 ||
-                (relP2 & 1) === 0 ||
-                Boolean(ev2.harmonyRatio)
-              );
-              if (qualifyTwin) {
-                ev2.harmonyRatio = selectHarmonyRatioForBar(hxCfg, bar2.chordStage, relP2);
-                ev2.hxPanSign = hxCfg.stereoPlacement === 1 ? 0 : (hxCfg.stereoPlacement === 2 ? ((relP2 & 2) === 0 ? -1 : 1) : -1);
-                ev2.hxGainPct = clampInt(Math.trunc((21 * hxCfg.blendPct) / 100), 12, 30);
-                ev2.hxHaasWide = hxCfg.stereoPlacement === 3;
-                twinTaggedCount++;
+              var barRun2 = secRunIdx[pIdx2] || 0;
+              // CLASS-32 Single-Guitar Lead Authority: keep Chorus 1 100% single-guitar lead in multi-chorus songs under default studio_twin_and_solo,
+              // saving tucked twin-lead harmony for Chorus 2 / Final Chorus / Climax hooks (or the second half of a single-chorus short clip)!
+              var isLaterChorus = (ev2.secKind === "chorus2" || ev2.secKind === "chorus3" || ev2.secKind === "climax");
+              var allowThisChorus = isLaterChorus || isShowcaseTwinSec || (!hasLaterChorusInSong && barRun2 >= 1);
+              if (hxCfg.harmonyRole < 3 && !allowThisChorus) {
+                ev2.harmonyRatio = null;
+              } else {
+                var qualifyTwin = (
+                  hxCfg.harmonyRole === 3
+                    ? ((ev2.durPulses || 1) >= 2 || relP2 === 0)
+                    : ((ev2.durPulses || 1) >= 2 || (relP2 === 0 && (barRun2 >= 1 || !hasLaterChorusInSong)))
+                );
+                if (qualifyTwin) {
+                  ev2.harmonyRatio = selectHarmonyRatioForBar(hxCfg, bar2.chordStage, relP2);
+                  ev2.hxPanSign = hxCfg.stereoPlacement === 1 ? 0 : (hxCfg.stereoPlacement === 2 ? ((relP2 & 2) === 0 ? -1 : 1) : -1);
+                  ev2.hxGainPct = clampInt(Math.trunc((16 * hxCfg.blendPct) / 100), 10, 24);
+                  ev2.hxHaasWide = hxCfg.stereoPlacement === 3;
+                  twinTaggedCount++;
+                } else if (hxCfg.harmonyRole < 3) {
+                  ev2.harmonyRatio = null;
+                }
               }
             }
             nextEvents.push(ev2);
@@ -952,7 +986,8 @@
                 { idx: 3, mvt: 0, secKind: "verse2", loud: false, stemMask8: 47, startPulse: 16, pulses: 8, seed: [17, 12], chordStage: { rootNum: 4, rootDen: 3, minor: true, intervals: [[1, 1], [6, 5], [3, 2]] } },
                 { idx: 4, mvt: 0, secKind: "prechorus", loud: false, stemMask8: 63, startPulse: 24, pulses: 8, stopTimeDrop: 2, seed: [3, 2], chordStage: { rootNum: 3, rootDen: 2, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] } },
                 { idx: 5, mvt: 1, secKind: "chorus1", loud: true, stemMask8: 191, startPulse: 32, pulses: 8, seed: [17, 12], chordStage: { rootNum: 1, rootDen: 1, minor: true, intervals: [[1, 1], [6, 5], [3, 2]] } },
-                { idx: 6, mvt: 2, secKind: "bridge", loud: true, stemMask8: 63, startPulse: 40, pulses: 8, seed: [24, 17], chordStage: { rootNum: 6, rootDen: 5, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] } }
+                { idx: 6, mvt: 2, secKind: "bridge", loud: true, stemMask8: 63, startPulse: 40, pulses: 8, seed: [24, 17], chordStage: { rootNum: 6, rootDen: 5, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] } },
+                { idx: 7, mvt: 1, secKind: "chorus2", loud: true, stemMask8: 191, startPulse: 48, pulses: 8, seed: [17, 12], chordStage: { rootNum: 1, rootDen: 1, minor: true, intervals: [[1, 1], [6, 5], [3, 2]] } }
               ],
               events: [
                 { kind: "riff_note", phraseIdx: 0, secKind: "verse1", pulse: 0, relPulse: 0, durPulses: 2, ratio: [1, 1], palm: false },
@@ -961,7 +996,8 @@
                 { kind: "riff_note", phraseIdx: 3, secKind: "prechorus", pulse: 24, relPulse: 0, durPulses: 2, ratio: [3, 2], palm: true },
                 { kind: "riff_note", phraseIdx: 4, secKind: "chorus1", pulse: 32, relPulse: 0, durPulses: 2, ratio: [3, 2], palm: false },
                 { kind: "riff_note", phraseIdx: 5, secKind: "bridge", pulse: 40, relPulse: 0, durPulses: 1, ratio: [6, 5], palm: false },
-                { kind: "riff_note", phraseIdx: 5, secKind: "bridge", pulse: 42, relPulse: 2, durPulses: 1, ratio: [3, 2], palm: false }
+                { kind: "riff_note", phraseIdx: 5, secKind: "bridge", pulse: 42, relPulse: 2, durPulses: 1, ratio: [3, 2], palm: false },
+                { kind: "riff_note", phraseIdx: 6, secKind: "chorus2", pulse: 48, relPulse: 0, durPulses: 2, ratio: [3, 2], palm: false }
               ]
             };
             var defaultHxCode = encodeHx12(HX_PRESETS_6[0].spec);
