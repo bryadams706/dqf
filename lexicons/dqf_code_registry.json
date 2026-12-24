@@ -20,6 +20,8 @@
       { "prefix": "HX1", "brickId": "dqf.harmony_solo", "socketKind": "music_shaper", "base": 65536, "span": 4096, "bits": 12 },
       { "prefix": "LV1", "brickId": "dqf.lead_vocal", "socketKind": "music_shaper", "base": 69632, "span": 4096, "bits": 12 },
       { "prefix": "VC1", "brickId": "dqf.vocal_coach", "socketKind": "music_shaper", "base": 73728, "span": 4096, "bits": 12 },
+      { "prefix": "GW1", "brickId": "dqf.guitar_waveguide", "socketKind": "pcm_insert_int24", "base": 77824, "span": 4096, "bits": 12 },
+      { "prefix": "TB1", "brickId": "dqf.guitar_tab", "socketKind": "music_shaper", "base": 81920, "span": 4096, "bits": 12 },
       { "prefix": "GX1", "brickId": "dqf.gravity_cartridge", "socketKind": "music_shaper", "base": 0, "span": 65536, "bits": 16 },
       { "prefix": "CX1", "brickId": "dqf.chord_progression", "socketKind": "music_shaper", "base": 0, "span": 65536, "bits": 16 },
       { "prefix": "MX1", "brickId": "dqf.style_harvester", "socketKind": "music_shaper", "base": 0, "span": 65536, "bits": 16 }

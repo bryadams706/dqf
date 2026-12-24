@@ -26,8 +26,8 @@ const CORE_ORDER_FULL = [
   "lz62_bundle.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js",
   "domain_skin.js", "wire_ecc.js", "csv_cartridge.js",
   "problem_solver.js", "agent_link.js", "music_arrangement.js",
-  "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js",
-  "music_lattice.js", "music_vocal_coach.js", "music_writers_room.js", "music_style_harvester.js",
+  "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js",
+  "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_writers_room.js", "music_style_harvester.js",
   "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
@@ -105,6 +105,8 @@ function computeGoldenManifest(D) {
   const hxOps = D.bricks["dqf.harmony_solo"].ops;
   const lvOps = D.bricks["dqf.lead_vocal"].ops;
   const vcOps = D.bricks["dqf.vocal_coach"].ops;
+  const gwOps = D.bricks["dqf.guitar_waveguide"].ops;
+  const tbOps = D.bricks["dqf.guitar_tab"].ops;
   const ixOps = D.bricks["dqf.channel_interest"].ops;
   const vxOps = D.bricks["dqf.variation_gravity"].ops;
   const ktOps = D.bricks["dqf.kinematic_twin"].ops;
@@ -160,6 +162,8 @@ function computeGoldenManifest(D) {
     HX1_studio_twin_solo: hxOps.packPatchHex({ harmonyRole: 2, harmonyInterval: 0, soloStyle: 1, earCandyMode: 3, stereoPlacement: 0, blendLevel: 1 }),
     LV1_alt_rock_singer: lvOps.packPatchHex({ leadRole: 2, vocalCharacter: 0, prosodySource: 0, articulation: 1, breathPhrasing: 0, mixPresence: 1 }),
     VC1_show_and_echo: vcOps.packPatchHex({ dojoMode: 1, octaveForgive: 1, coachStrictness: 1, confidenceGate: 2, guideVoice: 0, latencyCompIdx: 1 }),
+    GW1_studio_nickel: gwOps.packPatchHex({ stringGauge: 1, pickMaterial: 2, bridgeWoodDamp: 1, pickupCoilVoicing: 0, doubleTrackMode: 1, sympatheticCoupling: 1 }),
+    TB1_lead_riff_tab: tbOps.packPatchHex({ tuningMode: 0, tabTarget: 0, neckZonePref: 0, articLegendMode: 0, gridDensity: 0, capoFret: 0 }),
     IX1_channel_interest: ixOps.packPatchHex({ rhythmLevel: 2, chordToneLevel: 2, melodyHookLevel: 2, arrangementLevel: 2, fillLevel: 2, learnCoupling: 2 }),
     VX1_natural_riddle: vxOps.packPatchHex({ freedomLevel: 2, gravityPull: 2, cadenceMode: 1, rubGuard: 2, delayEcho: 1, limiterLook: 1 }),
     KT1_classic_twin: ktOps.packPatchHex({ circuit: 6, vessel: 0, castFlag: 1, terminal: 2, genreIdx: 0 }),

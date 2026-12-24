@@ -73,6 +73,16 @@ def build_cab_fir128(profile_id):
         pres_f, pres_q, pres_g = 318, 390, 530
         cap_delay, cap_gain = 15, -245
         baffle_delay, baffle_gain = 46, -165
+    elif profile_id == "clean_alnico":
+        # Open-Back 1x12 / 2x12 American Alnico Clean Combo (harvested from 11 Splice dry clean electric guitars: sub=2980, body=3710, bite=2350, fizz=1050 bps):
+        # Airy 106 Hz open-back warmth, -210 Q10 anti-box dip @ 430 Hz, 2380 Hz glassy Alnico bell chime, smooth 5.4 kHz 3-pole paper cone!
+        cone_cut = 540
+        poles = 3
+        thump_f, thump_q, thump_g = 14, 380, 340
+        scoop_f, scoop_q, scoop_g = 58, 560, -210
+        pres_f, pres_q, pres_g = 308, 440, 430
+        cap_delay, cap_gain = 11, -155
+        baffle_delay, baffle_gain = 31, 135
     else:
         # Greenback 25W + Off-Axis Royer R-121 Ribbon: 98 Hz woody thump, creamy 1850 Hz mid, 19-sample off-axis ribbon dip, smoother 3.9 kHz cone
         cone_cut = 372
@@ -185,6 +195,7 @@ def main():
         "CAB_FIR128_TIGHT_MODERN_Q14": build_cab_fir128("tight_modern"),
         "CAB_FIR128_V30_SM57_Q14": build_cab_fir128("v30_sm57"),
         "CAB_FIR128_GREENBACK_R121_Q14": build_cab_fir128("greenback_r121"),
+        "CAB_FIR128_CLEAN_ALNICO_Q14": build_cab_fir128("clean_alnico"),
         "BODY_FIR128_SITKA_DREAD_Q14": build_acoustic_body_fir128(),
     }
     stats = [verify_kernel(k, v) for k, v in kernels.items()]

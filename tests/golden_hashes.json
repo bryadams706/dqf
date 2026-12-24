@@ -22,6 +22,8 @@
     "HX1_studio_twin_solo": "HX114D2A9C8",
     "LV1_alt_rock_singer": "LV12442C5AA",
     "VC1_show_and_echo": "VC1424D8D17",
+    "GW1_studio_nickel": "GW1B519259C",
+    "TB1_lead_riff_tab": "TB1C0009212",
     "IX1_channel_interest": "IX1FAAA0332",
     "VX1_natural_riddle": "VX1AB1ABA1E",
     "KT1_classic_twin": "KT1B12641B0",
@@ -39,9 +41,9 @@
     },
     "pcm_alnico_tube_chord": {
       "frames": 13440,
-      "peak": 5892731,
-      "hostFp": "48000:13440:20351:163",
-      "exactLsbFnv32": "0x2A4D6354"
+      "peak": 5396118,
+      "hostFp": "48000:13440:13772:172",
+      "exactLsbFnv32": "0x265D9E77"
     },
     "pcm_snare_profile0": {
       "frames": 18240,
@@ -66,9 +68,9 @@
       "z12Fnv32": "0xA10589D0",
       "audio": {
         "frames": 645600,
-        "peak": 6543110,
-        "hostFp": "48000:645600:30397:138",
-        "exactLsbFnv32": "0x8C2B7FBD"
+        "peak": 6543112,
+        "hostFp": "48000:645600:8546:138",
+        "exactLsbFnv32": "0x9C1EFCB2"
       }
     },
     "pcm_kx1_snare_flam": {
