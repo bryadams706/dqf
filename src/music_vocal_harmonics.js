@@ -307,7 +307,8 @@
           var clean = String(patchStr || "").trim().replace(/^LX1/i, "").replace(/[^0-9A-Fa-f]/g, "");
           if (clean.length !== 8) {
             var d0 = encodeLx12(LX_PRESETS_6[0].spec);
-            return { ok: false, healed: false, code: d0, decoded: decodeLx12(d0), healedBit: -1, hex: "" };
+            var dec0 = decodeLx12(d0);
+            return { ok: false, valid: 0, healed: false, code: d0, spec: dec0, decoded: dec0, healedBit: -1, flippedBit: -1, hex: "" };
           }
           var buf = new Uint8Array(4);
           for (var i = 0; i < 4; i++) {
@@ -333,15 +334,20 @@
           }
           if (!checkBuf(buf)) {
             var df = encodeLx12(LX_PRESETS_6[0].spec);
-            return { ok: false, healed: false, code: df, decoded: decodeLx12(df), healedBit: -1, hex: "" };
+            var decF = decodeLx12(df);
+            return { ok: false, valid: 0, healed: false, code: df, spec: decF, decoded: decF, healedBit: -1, flippedBit: -1, hex: "" };
           }
           var word = ((buf[0] << 8) | buf[1]) & 65535;
+          var decW = decodeLx12(word);
           return {
             ok: true,
+            valid: 1,
             healed: healedBit >= 0,
             code: word,
-            decoded: decodeLx12(word),
+            spec: decW,
+            decoded: decW,
             healedBit: healedBit,
+            flippedBit: healedBit,
             hex: packPatchHex(word)
           };
         }
@@ -478,6 +484,10 @@
           var lvDuck = (lvActiveInBar && !callResponseEcho) ? 84 : (callResponseEcho ? 108 : 100);
           var gainPct = clampInt(Math.trunc((cfg.blendPct * secBoost * lvDuck) / 10000), 10, 78);
 
+          var echoPanSign = callResponseEcho ? ([-1, 0, 1, 0][((barIdx % 4) + 4) % 4]) : 0;
+          if (ctx.barLoadBps !== undefined && Math.trunc(ctx.barLoadBps) >= 4142) {
+            echoPanSign = 0;
+          }
           return {
             active: true,
             lxCode12: cfg.code,
@@ -487,6 +497,7 @@
             syllabicPulse: callResponseEcho && cfg.syllabicPulse === 0 ? 2 : cfg.syllabicPulse,
             gangShout: gangShout,
             callResponseEcho: callResponseEcho,
+            panSign: echoPanSign,
             pulseMask: callResponseEcho && cfg.syllabicPulse === 0 ? ((1 << (maxP - 2)) | (1 << (maxP - 1))) : pulseMask,
             pulses: maxP,
             gainPct: gainPct,
@@ -744,10 +755,13 @@
             var shapedR = (satR * envQ10) >> 10;
 
             var endEnv10 = (nSamples - i < tailFade) ? Math.trunc(((nSamples - i) * 1024) / tailFade) : 1024;
+            var cuePanSign = (cue && cue.panSign !== undefined) ? Math.trunc(cue.panSign) : 0;
+            var panLQ10 = cuePanSign > 0 ? 640 : 1024;
+            var panRQ10 = cuePanSign < 0 ? 640 : 1024;
             var rawL24 = Math.trunc(((((shapedL * endEnv10) >> 10) * 7400) * gainBps) / 10000);
             var rawR24 = Math.trunc(((((shapedR * endEnv10) >> 10) * 7400) * gainBps) / 10000);
-            var outL = clampInt(rawL24, -INT24_MAX, INT24_MAX);
-            var outR = clampInt(rawR24, -INT24_MAX, INT24_MAX);
+            var outL = clampInt((rawL24 * panLQ10) >> 10, -INT24_MAX, INT24_MAX);
+            var outR = clampInt((rawR24 * panRQ10) >> 10, -INT24_MAX, INT24_MAX);
             pcmL[i] = outL;
             pcmR[i] = outR;
             var mag = Math.max(Math.abs(outL), Math.abs(outR));
@@ -812,7 +826,10 @@
         return {
           kind: "codec",
           encode: encodeLx12,
-          decode: decodeLx12,
+          decode: function (codeOrHex) {
+            if (typeof codeOrHex === "string") return unpackAndHealPatchHex(codeOrHex).spec;
+            return decodeLx12(codeOrHex);
+          },
           ops: {
             LX1_BASE: LX1_BASE,
             LX1_SPAN: LX1_SPAN,

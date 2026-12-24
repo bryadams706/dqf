@@ -48,6 +48,7 @@ const KERNEL_LOAD_ORDER = [
   "csv_cartridge.js",
   "problem_solver.js",
   "agent_link.js",
+  "music_core.js",
   "music_arrangement.js",
   "music_generators.js",
   "music_interest.js",
@@ -62,6 +63,7 @@ const KERNEL_LOAD_ORDER = [
   "music_lattice.js",
   "music_guitar_tab.js",
   "music_vocal_coach.js",
+  "music_tone_forge.js",
   "music_writers_room.js",
   "music_style_harvester.js",
   "prime_kernel.js",
@@ -542,9 +544,33 @@ function main() {
     } else if (a === "--ui-format") {
       mode = "ui_format";
       if (argv[i + 1] && argv[i + 1].indexOf("--") !== 0) filterTok = argv[++i];
+    } else if (a === "--probe-seams") {
+      mode = "probe_seams";
+      if (argv[i + 1] && argv[i + 1].indexOf("--") !== 0) filterTok = argv[++i];
     } else if (a === "--json") {
       asJson = true;
     }
+  }
+
+  if (mode === "probe_seams") {
+    const kTopo = inspectKernelTopologyHeadless();
+    const uiOps = (kTopo._sb && kTopo._sb.DQF && kTopo._sb.DQF.ui) ? kTopo._sb.DQF.ui : null;
+    if (!uiOps || typeof uiOps.probeAllSeams !== "function") {
+      console.error("[DQF SEAM PROBE FAIL] DQF.ui.probeAllSeams unavailable.");
+      process.exit(1);
+    }
+    const rep = uiOps.probeAllSeams(filterTok || "app.music_lab");
+    if (asJson) {
+      console.log(JSON.stringify(rep, null, 2));
+    } else {
+      console.log("[DQF GATE 3S LIVE SEAM PROBE] " + rep.passCount + "/" + rep.totalSeams + " PASS (" + rep.elapsedMs + " ms)");
+      for (let s = 0; s < rep.seams.length; s++) {
+        const it = rep.seams[s];
+        console.log("  [" + (it.ok ? "PASS" : "FAIL") + "] " + it.seamId.padEnd(26, " ") + " (" + it.port + ") -> " + it.status);
+      }
+    }
+    if (!rep.ok) process.exit(1);
+    return;
   }
 
   if (mode === "ui_format") {

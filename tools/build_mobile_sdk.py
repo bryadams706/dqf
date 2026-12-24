@@ -157,6 +157,7 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "require('./src/prng_weyl.js');"
         "require('./src/l02_tape.js');"
         "require('./src/pll_stencil.js');"
+        "require('./src/music_core.js');"
         "require('./src/music_arrangement.js');"
         "require('./src/music_generators.js');"
         "require('./src/music_interest.js');"
@@ -171,6 +172,7 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "require('./src/music_lattice.js');"
         "require('./src/music_guitar_tab.js');"
         "require('./src/music_vocal_coach.js');"
+        "require('./src/music_tone_forge.js');"
         "require('./src/music_writers_room.js');"
         "require('./src/music_style_harvester.js');"
         "require('./src/ui_page_layout.js');"
@@ -195,6 +197,7 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "const Vc = B['dqf.vocal_coach'].ops;"
         "const Gw = B['dqf.guitar_waveguide'].ops;"
         "const Tb = B['dqf.guitar_tab'].ops;"
+        "const Tf = B['dqf.tone_forge'].ops;"
         "const Ix = B['dqf.channel_interest'].ops;"
         "const Song = B['dqf.orbital_song'].ops;"
         "const intervals = M.CANONICAL_18.map((it, idx) => ({"
@@ -227,10 +230,11 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "const vc1 = Vc.VC_PRESETS_6.map((p) => ({ id: p.id, hex: Vc.packPatchHex(p.spec) }));"
         "const gw1 = Gw.GW_PRESETS_6.map((p) => ({ id: p.id, hex: Gw.packPatchHex(p.spec) }));"
         "const tb1 = Tb.TB_PRESETS_6.map((p) => ({ id: p.id, hex: Tb.packPatchHex(p.spec) }));"
+        "const tf1 = Tf.TF_PRESETS_6.map((p) => ({ id: p.id, hex: Tf.packPatchHex(p.spec) }));"
         "const ix1 = Ix.IX_PRESETS_6.map((p) => ({ id: p.id, hex: Ix.packPatchHex(p.spec) }));"
         "const forms = (Song.SONG_FORMS_14 || Song.SONG_FORMS_8).map((f) => ({ id: f.id, label: f.shortTitle || f.title || f.id }));"
         "const songWiringAscii = typeof globalThis.DQF.formatWiringMapAscii === 'function' ? globalThis.DQF.formatWiringMapAscii('dqf.orbital_song') : '';"
-        "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, ax1, bx1, wx1, kx1, lx1, yx1, zx1, hx1, lv1, vc1, gw1, tb1, ix1, forms, songWiringAscii }));"
+        "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, ax1, bx1, wx1, kx1, lx1, yx1, zx1, hx1, lv1, vc1, gw1, tb1, tf1, ix1, forms, songWiringAscii }));"
     )
     proc = subprocess.run(
         ["node", "-e", js_code],
@@ -334,6 +338,7 @@ def build_music_lab_digest_md(cheat: Dict[str, Any]) -> str:
             "- **`VC1` Call-and-Response Vocal Dojo, YIN Strobe & Take-Delta Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("vc1", [])) or "—"),
             "- **`GW1` Pitch-Locked Dispersive Steel-String Guitar Waveguide Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("gw1", [])) or "—"),
             "- **`TB1` 6-String Guitar & 4-String Bass DP Tablature Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("tb1", [])) or "—"),
+            "- **`TF1` Tone Forge, Algebraic 128-Tap Q14 Tone-Match FIR & Guitar Profiler Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("tf1", [])) or "—"),
             "- **`IX1` 5-Channel Interest Mixer & S20 Learning Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("ix1", [])) or "—"),
             "",
         ]
@@ -366,7 +371,7 @@ def build_one_page_guardrail_card_md(ui_whitelists: List[Tuple[str, List[str]]])
         "  - Uniform `Z[sqrt(2)]` product `a*c + 2*b*d`: `max(|a|,|b|,|c|,|d|) <= 54,794,158` (`CEIL_MUL53`) — promote above via `zint.uleb128`!",
         "- **`ExternalDeps == 0` & `Closures == 0`:** 100% offline `file://` execution; zero outer closures inside `DQF.defineBrick` factories.",
         "",
-        "## 2. Structural Trap Guards (`CLASS-01..21`)",
+        "## 2. Structural Trap Guards (`CLASS-01..34`)",
         "- **`CLASS-01` (`Int32` Shift Wrap):** Never write `(a * b * c) >> 20` — stage into two `>> 10` shifts: `(((a * b) >> 10) * c) >> 10`.",
         "- **`CLASS-02` (Long Decay Truncation):** Use `Q20` (`1,048,576 == 1`) with `env20 -= Math.max(1, Math.trunc(env20 / tau))` for tails `> 250 ms`.",
         "- **`CLASS-03` (Regex Quote Hygiene):** Never put raw `\"` or `'` inside `/regex/` literals — always write `\\x22` and `\\x27`.",
@@ -380,6 +385,9 @@ def build_one_page_guardrail_card_md(ui_whitelists: List[Tuple[str, List[str]]])
         "- **`CLASS-19` (`SISO-Seams == 0`):** Bind all sibling/UI bricks via `D.bindPort(appId, portId)` (`0` `D.<legacyAlias>` or `D.bricks[...]` reaches; route all host I/O via `host.*`).",
         "- **`CLASS-20` (`0/90/180/270 deg` Quadrature Seams):** Keep `0 deg` `src/*.js` DOM-free, `180 deg` `data.js` function-free (`@dqf-lz62-bundle`), `270 deg` `view.html` script/handler-free, and `XX1` patch prefixes unique (`MX1` for style rigs, `SX1` for SFX).",
         "- **`CLASS-21` (`stepper` Bijection & Pre-Bus Stem Cache):** Every `stepper`/`duplex` brick must satisfy `stepRev(stepFwd(x)) === x` using compact transition deltas (`0` full-state snapshots); run 4:3 subtractive stem diffs strictly on dry pre-bus buffers.",
+        "- **`CLASS-24..28` (Band Datum, Cab FIR128 & Live Stem Mixer):** Keep `LV1`/`LX1` defaulted Off on the instrumental guitar-band datum (`CLASS-24`), enforce exact `128`-tap Q14 Cabinet FIRs + zero-click re-pick damping (`CLASS-27`), and keep live WebAudio 8-bus solo/mute sample-locked (`CLASS-28`).",
+        "- **`CLASS-29..31` (Latency Budget & Exclusive Signal-Chain Roles):** Keep every `.verify()` `<= 5500 ms` (`CLASS-29`), guard exclusive `doc.wiring` roles (`cabinet_ir`, `console_eq`, `limiter`, `<= 2` un-attenuated `narrow_bp`, `forbidRoles: [\"lfo_chorus\"]` on driven leads — `CLASS-31`).",
+        "- **`CLASS-32..34` (Unconditional Chorus Bypass, Pitch-Locked Waveguide & Universal `XX1` Contract):** Bypass chorus modulation unconditionally on driven leads (`decayPct < 55`, `CLASS-32`), compensate Karplus-Strong loop + Thiran + stiffness delay within `+-3 cents` across `82..880 Hz` (`CLASS-33`), and enforce Universal `XX1` `.encode(spec) -> int`, dual `.decode(int|hex) -> { code, ... }`, and normalized `unpackAndHealPatchHex` across all cartridges (`Gate 3S` / `CLASS-34`).",
         "",
         "## 3. `UI-02` 5-Role WCAG-AA Semantic Control Tokens (`workbench.css`)",
         "- **GO / CONFIRM:** `--act-go` / `.btn-go` • **STOP / RESET:** `--act-stop` / `.btn-stop` • **EDITABLE INPUT:** `--act-edit` focus ring • **LATCH / ACTIVE:** `--act-latch` / `.btn-latch` • **SECONDARY:** `--act-neutral` / `.btn-neutral`.",
@@ -790,10 +798,10 @@ def build_and_sync_mobile_sdk(
         ),
         (
             "05_Source_Music_Lab_2_3.txt",
-            "DQF Music Lab 3.7 (app.music_lab + src/music_arrangement.js + src/music_lattice.js)",
+            "DQF Music Lab 3.8 (app.music_lab + src/music_core.js + src/music_tone_forge.js + src/music_lattice.js)",
             "web_vault/templates/music_lab.template.html",
             "apps/music_lab",
-            ["src/music_arrangement.js", "src/music_generators.js", "src/music_interest.js", "src/music_band_field.js", "src/music_harmony_solo.js", "src/music_lead_vocal.js", "src/music_guitar_waveguide.js", "src/music_lattice.js", "src/music_guitar_tab.js", "src/music_vocal_coach.js", "src/music_writers_room.js", "src/music_style_harvester.js"],
+            ["src/music_core.js", "src/music_arrangement.js", "src/music_generators.js", "src/music_interest.js", "src/music_band_field.js", "src/music_harmony_solo.js", "src/music_lead_vocal.js", "src/music_guitar_waveguide.js", "src/music_lattice.js", "src/music_guitar_tab.js", "src/music_vocal_coach.js", "src/music_tone_forge.js", "src/music_writers_room.js", "src/music_style_harvester.js"],
         ),
         (
             "06_Source_UI_Playground.txt",
@@ -828,6 +836,20 @@ def build_and_sync_mobile_sdk(
             require_gdrive=require_gdrive,
             force=force,
         )
+        if primer_src.is_file():
+            primer_txt = out_dir / "DQF_Gemini_Mobile_Primer.txt"
+            p_norm = primer_src.read_text(encoding="utf-8").rstrip() + "\n"
+            if not primer_txt.is_file() or primer_txt.read_text(encoding="utf-8") != p_norm:
+                primer_txt.write_text(p_norm, encoding="utf-8")
+            sync_drive_html.sync_drive_files(
+                paths=[primer_txt],
+                folder_id=MOBILE_HTML_DRIVE_FOLDER_ID,
+                allowed_exts={".txt"},
+                cache_path=SDK_CACHE_FILE,
+                label="Mobile-Primer-Txt",
+                require_gdrive=False,
+                force=force,
+            )
     return written, rc
 
 

@@ -73,6 +73,17 @@
           "CLASS-03: use \\x22 and \\x27 inside regex literals; CLASS-09: zero Extended_Pictographic emojis; CLASS-17: decodeMx16/decodeSx16 must return code: w"
         ]
       },
+      uiSpec: {
+        socketKind: "music_shaper",
+        controls: [
+          { key: "genreIdx", label: "Style Genre", bits: 4, min: 0, max: 12, def: 0, options: ["0: Seattle Grunge", "1: Siamese Dream", "2: Duplex 12/8", "3: Baritone Drop", "4: Sludge Doom", "5: Odd 7/8", "6: Alt Indie 90s", "7: Chicago Blues", "8: Modal Funk", "9: Orbital JI", "10: Outrun", "11: Chip Arcade", "12: Silver-Pell"] },
+          { key: "formIdx", label: "Macro Form", bits: 4, min: 0, max: 13, def: 0, options: ["0: Quiet/Loud", "1: Tease Slam", "2: Post-Grunge Hook", "3: Nu Hybrid Drop", "4: Baritone Trio", "5: Sludge Harmony", "6: Funk Alt", "7: Pop Modern", "8: Chorus First", "9: Post Arch", "10: 12-Bar Blues", "11: AABA 32", "12: Build Drop", "13: Arcade Loop"] },
+          { key: "meterIdx", label: "Meter", bits: 3, min: 0, max: 5, def: 0, options: ["0: 4/4", "1: 6/8", "2: 7/8", "3: 3/4", "4: 5/4", "5: 12/8"] },
+          { key: "arpIdx", label: "Verse Arp", bits: 3, min: 0, max: 7, def: 1 },
+          { key: "minorFlag", label: "Minor Mode", bits: 1, min: 0, max: 1, def: 1, options: ["0: Major", "1: Minor"] },
+          { key: "highGainFlag", label: "High Gain", bits: 1, min: 0, max: 1, def: 1, options: ["0: Clean/Edge", "1: High-Gain Stack"] }
+        ]
+      },
       datum: function () {
         return {
           schema: "DQF-STYLE-RIG-V1",
@@ -242,10 +253,16 @@
             }
           }
           var wOk = ((buf[0] << 8) | buf[1]) & 65535;
+          var decOk = decodeSx16(wOk);
           return {
+            ok: true,
+            valid: 1,
+            healed: healedBit >= 0,
             code: wOk,
-            decoded: decodeSx16(wOk),
+            spec: decOk,
+            decoded: decOk,
             healedBit: healedBit,
+            flippedBit: healedBit,
             hex: packStyleHex(wOk)
           };
         }
@@ -492,6 +509,7 @@
             id: String(c.id || "peeled_style").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 48) || "peeled_style",
             title: String(c.title || "Harvested Guitar Band Style").slice(0, 72),
             packId: String(c.packId || "custom_peeled"),
+            code: sx1Code16,
             mx1Code16: sx1Code16,
             mx1Hex: sx1Hex,
             sx1Code16: sx1Code16,
@@ -1665,6 +1683,7 @@
         }
 
         function encodeStyleSource(input) {
+          if (typeof input === "number") return encodeSx16(decodeSx16(input));
           if (input instanceof Uint8Array) return peelMidiBytes(input);
           if (Array.isArray(input)) return peelMidiBytes(new Uint8Array(input));
           if (typeof input === "string") {
@@ -1677,6 +1696,9 @@
             if (input.midiBytes instanceof Uint8Array) return peelMidiBytes(input.midiBytes);
             if (Array.isArray(input.notes) && typeof input.ppq === "number") return peelMidiBytes(input);
             if (typeof input.chordOrTabText === "string") return peelChordOrTabText(input.chordOrTabText);
+            if (input.genreIdx !== undefined && input.formIdx !== undefined && input.meterIdx !== undefined && input.id === undefined) {
+              return encodeSx16(input);
+            }
             return buildCompleteStyleRig(input);
           }
           return buildCompleteStyleRig({});

@@ -181,7 +181,7 @@
           var t0 = u32 & 65535;
           if (w0 >= 24576 && w0 < 28672 && crc16Bx1(w0) === t0) {
             var d0 = decodeBx12(w0);
-            return { healed: false, healedBit: -1, code: w0, spec: d0, decoded: d0, hex: "BX1" + toHex8Upper(u32) };
+            return { ok: true, valid: 1, healed: false, healedBit: -1, flippedBit: -1, code: w0, spec: d0, decoded: d0, hex: "BX1" + toHex8Upper(u32) };
           }
           for (var bit = 0; bit < 32; bit++) {
             var mask = (1 << (31 - bit)) >>> 0;
@@ -190,7 +190,7 @@
             var ct = cand & 65535;
             if (cw >= 24576 && cw < 28672 && crc16Bx1(cw) === ct) {
               var dc = decodeBx12(cw);
-              return { healed: true, healedBit: bit, code: cw, spec: dc, decoded: dc, hex: "BX1" + toHex8Upper(cand) };
+              return { ok: true, valid: 1, healed: true, healedBit: bit, flippedBit: bit, code: cw, spec: dc, decoded: dc, hex: "BX1" + toHex8Upper(cand) };
             }
           }
           throw new Error("Unrecoverable multi-bit corruption in BX1 patch hex");
@@ -250,7 +250,10 @@
         return {
           kind: "codec",
           encode: encodeBx12,
-          decode: decodeBx12,
+          decode: function (codeOrHex) {
+            if (typeof codeOrHex === "string") return unpackAndHealPatchHex(codeOrHex).spec;
+            return decodeBx12(codeOrHex);
+          },
           ops: {
             DOUBLE_KICK_NAMES_8: DOUBLE_KICK_NAMES_8,
             CHORUS_CYMBAL_NAMES_4: CHORUS_CYMBAL_NAMES_4,

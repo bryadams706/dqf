@@ -342,7 +342,8 @@
           var clean = String(patchStr || "").trim().replace(/^ZX1/i, "").replace(/[^0-9A-Fa-f]/g, "");
           if (clean.length !== 8) {
             var d0 = encodeZx12(ZX_PRESETS_6[0].spec);
-            return { ok: false, healed: false, code: d0, decoded: decodeZx12(d0), healedBit: -1, hex: "" };
+            var dec0 = decodeZx12(d0);
+            return { ok: false, valid: 0, healed: false, code: d0, spec: dec0, decoded: dec0, healedBit: -1, flippedBit: -1, hex: "" };
           }
           var buf = new Uint8Array(4);
           for (var i = 0; i < 4; i++) {
@@ -368,15 +369,20 @@
           }
           if (!checkBuf(buf)) {
             var df = encodeZx12(ZX_PRESETS_6[0].spec);
-            return { ok: false, healed: false, code: df, decoded: decodeZx12(df), healedBit: -1, hex: "" };
+            var decF = decodeZx12(df);
+            return { ok: false, valid: 0, healed: false, code: df, spec: decF, decoded: decF, healedBit: -1, flippedBit: -1, hex: "" };
           }
           var word = ((buf[0] << 8) | buf[1]) & 65535;
+          var decW = decodeZx12(word);
           return {
             ok: true,
+            valid: 1,
             healed: healedBit >= 0,
             code: word,
-            decoded: decodeZx12(word),
+            spec: decW,
+            decoded: decW,
             healedBit: healedBit,
+            flippedBit: healedBit,
             hex: packPatchHex(word)
           };
         }
@@ -1036,7 +1042,10 @@
         return {
           kind: "codec",
           encode: encodeZx12,
-          decode: decodeZx12,
+          decode: function (codeOrHex) {
+            if (typeof codeOrHex === "string") return unpackAndHealPatchHex(codeOrHex).spec;
+            return decodeZx12(codeOrHex);
+          },
           ops: {
             ZX1_BASE: ZX1_BASE,
             ZX1_SPAN: ZX1_SPAN,

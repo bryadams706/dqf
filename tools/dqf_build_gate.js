@@ -851,6 +851,7 @@ function runGate2StaticHygiene(jsFiles) {
   if (lookSamples === 256) {
     const lookTargets = [
       mlPath,
+      path.join(REPO_ROOT, "src", "music_core.js"),
       path.join(REPO_ROOT, "src", "music_arrangement.js"),
       path.join(REPO_ROOT, "src", "music_generators.js"),
       path.join(REPO_ROOT, "src", "music_interest.js"),
@@ -864,6 +865,7 @@ function runGate2StaticHygiene(jsFiles) {
       path.join(REPO_ROOT, "src", "music_guitar_waveguide.js"),
       path.join(REPO_ROOT, "src", "music_guitar_tab.js"),
       path.join(REPO_ROOT, "src", "music_vocal_coach.js"),
+      path.join(REPO_ROOT, "src", "music_tone_forge.js"),
       path.join(REPO_ROOT, "src", "music_writers_room.js"),
       path.join(REPO_ROOT, "src", "music_style_harvester.js"),
       path.join(RESEARCH_ROOT, "apps", "music_lab", "controller.js"),
@@ -892,7 +894,7 @@ const CORE_ORDER_NO_ZINT = [
   "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js",
   "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js", "domain_skin.js",
   "csv_cartridge.js", "problem_solver.js", "agent_link.js",
-  "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
+  "music_core.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
 const CORE_ORDER_FULL = [
@@ -901,8 +903,8 @@ const CORE_ORDER_FULL = [
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
   "lz62_bundle.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js",
   "domain_skin.js", "wire_ecc.js", "csv_cartridge.js",
-  "problem_solver.js", "agent_link.js", "music_arrangement.js",
-  "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_writers_room.js", "music_style_harvester.js",
+  "problem_solver.js", "agent_link.js", "music_core.js", "music_arrangement.js",
+  "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js",
   "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
@@ -1213,10 +1215,10 @@ function runGate3And4HeadlessFuzz() {
     const resetBody = mReset[1];
     const syncMarkers = {
       MX1: "optMx1Hex", DX1: "DIST.packPatchHex", FX1: "FX.packPatchHex", CY1: "CYM.packPatchHex",
-      GX1: "GRAV.packPatchHex", PX1: "PROD.packPatchHex", CX1: "PROG.packPatchHex", AX1: "ARR.packPatchHex",
+      GX1: "GRAV.packPatchHex", PX1: "PROD.packPatchHex", CX1: "PG.packPatchHex", AX1: "ARR.packPatchHex",
       BX1: "BASE.packPatchHex", WX1: "WRITERS.packPatchHex", KX1: "KX.packPatchHex", LX1: "LX.packPatchHex",
       YX1: "YX.packPatchHex", ZX1: "ZX.packPatchHex", HX1: "HX.packPatchHex", LV1: "LV.packPatchHex",
-      VC1: "VC.packPatchHex", GW1: "GW.packPatchHex", TB1: "TAB.packPatchHex", IX1: "IX.packPatchHex"
+      VC1: "VC.packPatchHex", GW1: "GW.packPatchHex", TB1: "TAB.packPatchHex", TF1: "TF.packPatchHex", IX1: "IX.packPatchHex"
     };
     const resetMarkers = {
       DX1: "applyDistPresetToDials", FX1: "applyFxPresetToDials", CY1: "applyCymbalPresetToDials",
@@ -1224,26 +1226,42 @@ function runGate3And4HeadlessFuzz() {
       AX1: "getActiveArrangerCode12", BX1: "applyBaselinePresetToDials", WX1: "selWritersMode",
       KX1: "applyFullBandPresetToDials", LX1: "applyVocalHarmPresetToDials", YX1: "applyUnpluggedPresetToDials",
       ZX1: "applyChamberPresetToDials", HX1: "applyHarmonyPresetToDials", LV1: "applyLeadVocalPresetToDials",
-      VC1: "applyVocalDojoPresetToDials", GW1: "applyGuitarWaveguidePresetToDials", TB1: "applyGuitarTabPresetToDials", IX1: "applyIxPresetToDials"
+      VC1: "applyVocalDojoPresetToDials", GW1: "applyGuitarWaveguidePresetToDials", TB1: "applyGuitarTabPresetToDials",
+      TF1: "applyToneForgePresetToDials", IX1: "applyIxPresetToDials"
     };
+    const hasRegistryTable = mlCtrlSrc.indexOf("PATCH_PORT_SPECS") >= 0;
     for (let pi = 0; pi < mlWiring.patchPorts.length; pi++) {
       const pp = mlWiring.patchPorts[pi];
+      const inRegTable = hasRegistryTable && mlCtrlSrc.indexOf("prefix: \x22" + pp.prefix + "\x22") >= 0;
       if (pp.urlHash === 1) {
-        if (hydrateBody.indexOf(pp.prefix) < 0) {
+        if (hydrateBody.indexOf(pp.prefix) < 0 && !(inRegTable && hydrateBody.indexOf("PATCH_PORT_SPECS") >= 0)) {
           failGate(3, "Gate 3W: Patch prefix '" + pp.prefix + "' declares urlHash=1 in doc.wiring but is missing from hydrateMusicBootUrlHash()");
         }
         const sm = syncMarkers[pp.prefix];
-        if (!sm || syncBody.indexOf(sm) < 0) {
+        const hasSm = (sm && syncBody.indexOf(sm) >= 0) || (pp.prefix === "CX1" && syncBody.indexOf("PROG.packPatchHex") >= 0) || (inRegTable && syncBody.indexOf("PATCH_PORT_SPECS") >= 0);
+        if (!hasSm) {
           failGate(3, "Gate 3W: Patch prefix '" + pp.prefix + "' declares urlHash=1 in doc.wiring but is missing from syncMusicRigUrlHash()");
         }
       }
       if (pp.resetDatum === 1) {
         const rm = resetMarkers[pp.prefix];
-        if (!rm || resetBody.indexOf(rm) < 0) {
+        const hasRm = (rm && resetBody.indexOf(rm) >= 0) || (inRegTable && resetBody.indexOf("PATCH_PORT_SPECS") >= 0);
+        if (!hasRm) {
           failGate(3, "Gate 3W: Patch prefix '" + pp.prefix + "' declares resetDatum=1 in doc.wiring but is missing from btnResetMusicDatum");
         }
       }
     }
+  }
+
+  // Gate 3S: Universal XX1 Cartridge Envelope & Live 24-Bit PCM Seam Contract Fuzzer (CLASS-34)
+  const uiOps3S = DFull.bricks["dqf.ui_q64_trig"] && DFull.bricks["dqf.ui_q64_trig"].ops;
+  if (!uiOps3S || typeof uiOps3S.probeAllSeams !== "function") {
+    failGate(3, "Gate 3S: DQF.ui.probeAllSeams missing on dqf.ui_q64_trig");
+  }
+  const seamRep = uiOps3S.probeAllSeams("app.music_lab");
+  assertPureIntegerTree(seamRep, "Gate3S.probeAllSeams");
+  if (!seamRep.ok || seamRep.failCount > 0 || seamRep.totalSeams < 25) {
+    failGate(3, "Gate 3S seam contract fuzzer failed (" + seamRep.passCount + "/" + seamRep.totalSeams + " PASS): " + JSON.stringify(seamRep.seams.filter(function (s) { return !s.ok; })));
   }
 
   // Gate 3C: Exhaustive Stepper & Duplex stepRev(stepFwd(x)) === x Bijection + Anti-Snapshot Coupling + 64-Vector 4-Quadrant Weyl Sweep (CLASS-21)

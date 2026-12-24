@@ -349,6 +349,9 @@
         }
 
         function encodeSfx11(specIn) {
+          if (typeof specIn === "number" && specIn >= 2048 && specIn < 3072) {
+            return cleanZero(Math.trunc(specIn));
+          }
           var s = (typeof specIn === "string" || typeof specIn === "number")
             ? { cueId: specIn }
             : (specIn || {});
@@ -407,14 +410,16 @@
 
           var direct = tryBytes(bytes);
           if (direct >= 0) {
-            return { ok: true, healedBit: -1, code: direct, code11: direct, spec: decodeSfx11(direct), hex: packPatchHex(direct) };
+            var decD = decodeSfx11(direct);
+            return { ok: true, valid: 1, healed: false, healedBit: -1, flippedBit: -1, code: direct, code11: direct, spec: decD, decoded: decD, hex: packPatchHex(direct) };
           }
           for (var bit = 0; bit < 32; bit++) {
             var mut = new Uint8Array(bytes);
             mut[bit >>> 3] ^= (1 << (7 - (bit & 7)));
             var healed = tryBytes(mut);
             if (healed >= 0) {
-              return { ok: true, healedBit: bit, code: healed, code11: healed, spec: decodeSfx11(healed), hex: packPatchHex(healed) };
+              var decH = decodeSfx11(healed);
+              return { ok: true, valid: 1, healed: true, healedBit: bit, flippedBit: bit, code: healed, code11: healed, spec: decH, decoded: decH, hex: packPatchHex(healed) };
             }
           }
           throw new Error("dqf.sfx_cartridge: uncorrectable multi-bit fault in " + raw);
@@ -552,7 +557,10 @@
 
         return {
           encode: encodeSfx11,
-          decode: decodeSfx11,
+          decode: function (codeOrHex) {
+            if (typeof codeOrHex === "string") return unpackAndHealPatchHex(codeOrHex).spec;
+            return decodeSfx11(codeOrHex);
+          },
           ops: {
             SAMPLE_RATE: SAMPLE_RATE,
             INT24_MAX: INT24_MAX,

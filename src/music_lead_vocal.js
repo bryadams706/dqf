@@ -121,12 +121,16 @@
       return stObj;
     }
 
-    function stepDcBlockQ18(sigIn, accIn) {
+    // Zero-Deadband Q18 1-Pole High-Pass DC Blocker (tau = 2048 samples @ 48 kHz => fc ~ 3.7 Hz, 0 <=255 deadband freeze!)
+    function stepDcBlockQ18(sigIn, accQ18In) {
       var sig = Math.trunc(sigIn || 0);
-      var acc = Math.trunc(accIn || 0);
-      var qDc = Math.trunc(acc / 256);
-      var nextAcc = acc + (sig - qDc);
-      return [cleanZero(sig - qDc), cleanZero(nextAcc)];
+      var acc = Math.trunc(accQ18In || 0);
+      var diff18 = (sig * 256) - acc;
+      var step = diff18 >= 0 ? ((diff18 + 1024) >> 11) : -(((-diff18) + 1024) >> 11);
+      if (step === 0 && diff18 !== 0) step = diff18 > 0 ? 1 : -1;
+      var nextAcc = acc + step;
+      var dcEst = nextAcc >= 0 ? ((nextAcc + 128) >> 8) : -(((-nextAcc) + 128) >> 8);
+      return [cleanZero(sig - dcEst), cleanZero(nextAcc)];
     }
 
     // 16-bit reflected CRC (^ 52891 domain separator for LV1, 32/32 distinct 1-bit syndromes)
@@ -191,7 +195,7 @@
     DQF.defineBrick({
       id: "dqf.lead_vocal",
       legacyAlias: "leadVocal",
-      requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.l02_tape", "dqf.s20_damper", "dqf.harmony_solo"],
+      requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.l02_tape", "dqf.s20_damper", "dqf.music_core", "dqf.harmony_solo"],
       doc: {
         title: "12-Bit Rosetta Prosody Lead Vocal, Talkbox & 2-Bar Breathing Cartridge (LV1)",
         summary: "Bijective 12-bit LV1 Lead Vocal Synth Brick (69632..73727): drives Channel 7 syllable phrasing from Tab 3 Rosetta 15-opcode Noun/Verb streams or WX1 hooks with 18..34 ms Weyl consonant bursts, Rosenberg glottal / Talkbox mouth-tube 5-vowel SVF formants + 2950 Hz singer's cut, mandatory 2-bar breathing rests (coupling LX1 Chorus echoes), and -2 dB (812/1024) 1.1..2.9 kHz guitar pocket carving.",
@@ -380,11 +384,16 @@
 
         function unpackAndHealPatchHex(rawStr) {
           var r = unpackPatchHex(rawStr);
+          var isOk = Boolean(r && r.valid);
           return {
-            ok: Boolean(r && r.valid),
+            ok: isOk,
+            valid: isOk ? 1 : 0,
+            healed: Boolean(isOk && r.healed),
             code: r.code,
             spec: r.spec,
-            healedBit: (r && r.healed) ? r.flippedBit : -1,
+            decoded: r.spec,
+            healedBit: (isOk && r.healed) ? r.flippedBit : -1,
+            flippedBit: (isOk && r.healed) ? r.flippedBit : -1,
             hex: packPatchHex(r.code)
           };
         }
@@ -880,9 +889,12 @@
         }
 
         return {
-          encode: packPatchHex,
-          decode: function (hexStr) {
-            return unpackPatchHex(hexStr).spec;
+          encode: encodeLv12,
+          decode: function (codeOrHex) {
+            if (typeof codeOrHex === "string") {
+              return unpackPatchHex(codeOrHex).spec;
+            }
+            return decodeLv12(codeOrHex);
           },
           ops: {
             LV1_BASE: LV1_BASE,

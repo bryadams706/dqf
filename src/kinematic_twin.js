@@ -220,7 +220,8 @@
         function healKt1Hex(patchStr) {
           var clean = String(patchStr || "").trim().replace(/^KT1/i, "").replace(/[^0-9A-Fa-f]/g, "");
           if (clean.length !== 8) {
-            return { ok: false, code: KT1_BASE, decoded: decodeKt12(KT1_BASE), healedBit: -1, hex: "" };
+            var dKt0 = decodeKt12(KT1_BASE);
+            return { ok: false, valid: 0, healed: false, code: KT1_BASE, spec: dKt0, decoded: dKt0, healedBit: -1, flippedBit: -1, hex: "" };
           }
           var buf = new Uint8Array(4);
           for (var i = 0; i < 4; i++) {
@@ -244,15 +245,21 @@
               buf[byteIdx] ^= mask;
             }
             if (healedBit < 0) {
-              return { ok: false, code: KT1_BASE, decoded: decodeKt12(KT1_BASE), healedBit: -1, hex: "" };
+              var dKtF = decodeKt12(KT1_BASE);
+              return { ok: false, valid: 0, healed: false, code: KT1_BASE, spec: dKtF, decoded: dKtF, healedBit: -1, flippedBit: -1, hex: "" };
             }
           }
           var validCode = ((buf[0] << 8) | buf[1]) & 65535;
+          var dKtOk = decodeKt12(validCode);
           return {
             ok: true,
+            valid: 1,
+            healed: healedBit >= 0,
             code: validCode,
-            decoded: decodeKt12(validCode),
+            spec: dKtOk,
+            decoded: dKtOk,
             healedBit: healedBit,
+            flippedBit: healedBit,
             hex: packKt1Hex(validCode)
           };
         }
@@ -668,7 +675,10 @@
 
         return {
           encode: encodeKt12,
-          decode: decodeKt12,
+          decode: function (codeOrHex) {
+            if (typeof codeOrHex === "string") return healKt1Hex(codeOrHex).decoded;
+            return decodeKt12(codeOrHex);
+          },
           stepFwd: stepClueFwd,
           stepRev: stepClueRev,
           ops: {

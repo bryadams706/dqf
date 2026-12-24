@@ -807,9 +807,12 @@
         }
 
         return {
-          encode: packPatchHex,
-          decode: function (hexIn) {
-            return unpackPatchHex(hexIn).spec;
+          encode: encodeGw12,
+          decode: function (codeOrHex) {
+            if (typeof codeOrHex === "string") {
+              return unpackPatchHex(codeOrHex).spec;
+            }
+            return decodeGw12(codeOrHex);
           },
           ops: {
             GW1_BASE: GW1_BASE,
@@ -825,14 +828,16 @@
             unpackPatchHex: unpackPatchHex,
             unpackAndHealPatchHex: function (rawStr) {
               var r = unpackPatchHex(rawStr);
+              var isOk = Boolean(r && r.valid);
               return {
-                ok: Boolean(r && r.valid),
-                valid: Boolean(r && r.valid),
+                ok: isOk,
+                valid: isOk ? 1 : 0,
                 code: r.code,
                 spec: r.spec,
-                healed: Boolean(r && r.healed),
-                healedBit: r ? r.flippedBit : -1,
-                flippedBit: r ? r.flippedBit : -1,
+                decoded: r.spec,
+                healed: Boolean(isOk && r.healed),
+                healedBit: (isOk && r.healed) ? r.flippedBit : -1,
+                flippedBit: (isOk && r.healed) ? r.flippedBit : -1,
                 hex: packPatchHex(r.code)
               };
             },
@@ -880,9 +885,9 @@
             if (hrv1.code === hrv2.code && hrv1.nextSeedU32 === hrv2.nextSeedU32) return false;
 
             // Gate 5 (CLASS-33 Permanent Pitch-Lock Guard):
-            // Verify <= 2.5 cents (<= 25 cent-tenths) fundamental tuning accuracy across A2(110), E3(164.8), B3(246.9), E4(329.6), A4(440.0)
+            // Verify <= 2.5 cents (<= 25 cent-tenths) fundamental tuning accuracy across A2(110), E3(164.8), B3(246.9), E4(329.6), A4(440.0), E5(659.3), A5(880.0)
             // and across BOTH glassy Tele (bridgeWoodDamp=0) and warm Mahogany/Hollowbody (bridgeWoodDamp=2,3) damping!
-            var pitchSet = [1100, 1648, 2469, 3296, 4400];
+            var pitchSet = [1100, 1648, 2469, 3296, 4400, 6593, 8800];
             var woodSet = [0, 2];
             for (var wi = 0; wi < woodSet.length; wi++) {
               var gCode = encodeGw12({
