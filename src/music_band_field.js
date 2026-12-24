@@ -518,9 +518,11 @@
             return evs;
           }
 
-          // "conjugate_answer" (Clean / Verse / Intro Bar 2+): sparse upper-register Galois answer on Right channel!
+          // "conjugate_answer" (Clean / Verse / Intro Bar 2+): Rosetta [L10_EXT_QUAD4] 4-beat quadrature pan {L(-1), C(0), R(+1), C(0)} when preloadBps < 4142!
           var ansPulses = durPulses >= 8 ? [2, 6] : (durPulses >= 6 ? [2, 4] : [Math.trunc(durPulses / 2)]);
           var barSeed = Math.trunc(o.barIdx || 0);
+          var barPreload = Math.trunc(o.preloadBps === undefined ? 2400 : o.preloadBps);
+          var quad4Tbl = [1, 0, -1, 0];
           for (var ai = 0; ai < ansPulses.length; ai++) {
             var ap = ansPulses[ai];
             if (ap >= durPulses) continue;
@@ -531,6 +533,7 @@
             var ansVoices = (ai === ansPulses.length - 1 && pickChoice === 1)
               ? [octRootT, shimmer9T]
               : [fifthT, topColorT];
+            var ansPan = barPreload >= 4142 ? 0 : quad4Tbl[((barSeed + ai) % 4 + 4) % 4];
             evs.push({
               relPulse: ap,
               sampleOffset: 384,
@@ -538,7 +541,7 @@
               durMs: Math.max(90, holdA * pulseMs - 10),
               velQ10: ai === 0 ? 780 : 730,
               gainPct: 26,
-              pan: 1,
+              pan: ansPan,
               pickAngle: -1,
               pickupMode: 2,
               isClean: true

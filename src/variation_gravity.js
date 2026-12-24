@@ -239,15 +239,21 @@
               buf[byteIdx] ^= mask;
             }
             if (healedBit < 0) {
-              return { ok: false, code: VX1_BASE, decoded: decodeVx12(VX1_BASE), healedBit: -1, hex: "" };
+              var dVxF = decodeVx12(VX1_BASE);
+              return { ok: false, valid: 0, healed: false, code: VX1_BASE, spec: dVxF, decoded: dVxF, healedBit: -1, flippedBit: -1, hex: "" };
             }
           }
           var validCode = ((buf[0] << 8) | buf[1]) & 65535;
+          var dVxOk = decodeVx12(validCode);
           return {
             ok: true,
+            valid: 1,
+            healed: healedBit >= 0,
             code: validCode,
-            decoded: decodeVx12(validCode),
+            spec: dVxOk,
+            decoded: dVxOk,
             healedBit: healedBit,
+            flippedBit: healedBit,
             hex: packVx1Hex(validCode)
           };
         }
@@ -615,7 +621,10 @@
 
         return {
           encode: encodeVx12,
-          decode: decodeVx12,
+          decode: function (codeOrHex) {
+            if (typeof codeOrHex === "string") return healVx1Hex(codeOrHex).decoded;
+            return decodeVx12(codeOrHex);
+          },
           stepFwd: stepTakeFwd,
           stepRev: stepTakeRev,
           ops: {

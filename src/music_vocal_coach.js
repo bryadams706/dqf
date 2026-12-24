@@ -1025,7 +1025,12 @@
 
         return {
           encode: encodeVc12,
-          decode: decodeVc12,
+          decode: function (codeOrHex) {
+            if (typeof codeOrHex === "string") {
+              return unpackPatchHex(codeOrHex).spec;
+            }
+            return decodeVc12(codeOrHex);
+          },
           ops: {
             VC1_BASE: VC1_BASE,
             VC1_SPAN: VC1_SPAN,
@@ -1038,7 +1043,22 @@
             decodeVc12: decodeVc12,
             packPatchHex: packPatchHex,
             unpackPatchHex: unpackPatchHex,
-            unpackAndHealPatchHex: unpackPatchHex,
+            unpackAndHealPatchHex: function (rawStr) {
+              var r = unpackPatchHex(rawStr);
+              var isOk = Boolean(r && r.valid);
+              var hb = (isOk && r.healed) ? r.flippedBit : -1;
+              return {
+                ok: isOk,
+                valid: isOk ? 1 : 0,
+                healed: Boolean(isOk && r.healed),
+                healedBit: hb,
+                flippedBit: hb,
+                code: r.code,
+                spec: r.spec,
+                decoded: r.spec,
+                hex: packPatchHex(r.code)
+              };
+            },
             resolveDojoBarMixSchedule: resolveDojoBarMixSchedule,
             computeSignedCentOffsetTenths: computeSignedCentOffsetTenths,
             detectPitchAmdfInt16: detectPitchAmdfInt16,

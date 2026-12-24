@@ -197,7 +197,7 @@
           var t0 = ((bytes[2] << 8) | bytes[3]) & 65535;
           if (c0 >= IX1_BASE && c0 < IX1_LIMIT && crc16Ix1(c0) === t0) {
             var dec0 = decodeIx12(c0);
-            return { ok: true, healed: false, healedBit: -1, code: c0, spec: dec0, decoded: dec0, hex: packPatchHex(c0) };
+            return { ok: true, valid: 1, healed: false, healedBit: -1, flippedBit: -1, code: c0, spec: dec0, decoded: dec0, hex: packPatchHex(c0) };
           }
           for (var bit = 0; bit < 32; bit++) {
             var mut = new Uint8Array(bytes);
@@ -206,7 +206,7 @@
             var tm = ((mut[2] << 8) | mut[3]) & 65535;
             if (cm >= IX1_BASE && cm < IX1_LIMIT && crc16Ix1(cm) === tm) {
               var decM = decodeIx12(cm);
-              return { ok: true, healed: true, healedBit: bit, code: cm, spec: decM, decoded: decM, hex: packPatchHex(cm) };
+              return { ok: true, valid: 1, healed: true, healedBit: bit, flippedBit: bit, code: cm, spec: decM, decoded: decM, hex: packPatchHex(cm) };
             }
           }
           throw new Error("Unrecoverable multi-bit corruption in IX1 patch hex.");
@@ -512,7 +512,10 @@
         return {
           kind: "codec",
           encode: encodeIx12,
-          decode: decodeIx12,
+          decode: function (codeOrHex) {
+            if (typeof codeOrHex === "string") return unpackAndHealPatchHex(codeOrHex).spec;
+            return decodeIx12(codeOrHex);
+          },
           ops: {
             IX1_BASE: IX1_BASE,
             IX1_SPAN: IX1_SPAN,

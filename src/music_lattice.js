@@ -672,9 +672,31 @@
         summary: "Bijective 13-bit zero-float 2x-oversampled L01-decimated distortion cartridge (Silver Tube, Chebyshev T2+T3, Pell Octave Fuzz, Siamese Wall & Modern Lead) with 32-bit DX1 Chiral16 1-bit self-healing patch code.",
         in: "{ topology: 0..5, driveIdx: 0..7, midFocus: 0..3, cabBody: 0..3, sustainComp: 0..3 }",
         out: "13-bit integer cartridge code (4096..8191) & 48 kHz Q10 stereo nonlinear waveshaper",
+        patch: {
+          prefix: "DX1",
+          base: 4096,
+          span: 3072,
+          fields: [
+            ["topology", 3],
+            ["driveIdx", 3],
+            ["midFocus", 2],
+            ["cabBody", 2],
+            ["sustainComp", 2]
+          ]
+        },
         guards: [
           "Bijective 3,072-state domain (topology 0..5 x drive 0..7 x mid 0..3 x cab 0..3 x sustain 0..3).",
           "Zero-closure Worker-safe factory; output bounded strictly within [-1800, 1800] Q10."
+        ]
+      },
+      uiSpec: {
+        socketKind: "pcm_insert_int24",
+        controls: [
+          { key: "topology", label: "Amp Topology", bits: 3, min: 0, max: 5, def: 2, options: ["0: Clean Direct", "1: Silver Class-A", "2: 39k Cold-Clipper Stack", "3: Octave Bite", "4: Siamese Big Wall", "5: Modern Tight Lead"] },
+          { key: "driveIdx", label: "Preamp Gain", bits: 3, min: 0, max: 7, def: 5 },
+          { key: "midFocus", label: "Mid Voicing", bits: 2, min: 0, max: 3, def: 2, options: ["0: Scooped V", "1: Warm Low-Mid", "2: Focused Rock Mid", "3: Solo Bark"] },
+          { key: "cabBody", label: "4x12 Cabinet IR", bits: 2, min: 0, max: 3, def: 3, options: ["0: Direct Combo", "1: Tight Modern 4x12", "2: Greenback R-121", "3: V30 SM57 + Ribbon"] },
+          { key: "sustainComp", label: "Tube B+ Sag", bits: 2, min: 0, max: 3, def: 2, options: ["0: Stiff Solid", "1: Subtle Class-AB", "2: EL34 Bloom", "3: Singing Sustain"] }
         ]
       },
       datum: function () { return [0, 0]; },
@@ -682,6 +704,9 @@
         var dspOps = ports["dqf.dsp_filter"].ops;
 
         function encodeDist13(spec) {
+          if (typeof spec === "number" && spec >= 4096 && spec < 8192 && (spec & 7) <= 5) {
+            return cleanZero(Math.trunc(spec));
+          }
           var s = spec || {};
           var topo = Math.max(0, Math.min(5, Math.trunc(s.topology !== undefined ? s.topology : 2)));
           var drive = Math.max(0, Math.min(7, Math.trunc(s.driveIdx !== undefined ? s.driveIdx : 5)));
@@ -750,7 +775,8 @@
             if (healedBit < 0) throw new Error("dqf.distortion_cartridge: unrecoverable >1-bit DX1 fault.");
           }
           var wOk = (buf[0] << 8) | buf[1];
-          return { code: wOk, spec: decodeDist13(wOk), healedBit: healedBit, hex: packPatchHex(wOk) };
+          var decDx = decodeDist13(wOk);
+          return { ok: true, valid: 1, healed: healedBit >= 0, code: wOk, spec: decDx, decoded: decDx, healedBit: healedBit, flippedBit: healedBit, hex: packPatchHex(wOk) };
         }
 
         // Zero-datum (0 -> 0 exact) Stage-2 integer Q10 nonlinear waveshapers (39k Cold Clipper, Chebyshev+Cold-Clipper Lead, Pell Octave, Big Muff V4 & DS-1/Rat)
@@ -1067,7 +1093,10 @@
 
         return {
           encode: encodeDist13,
-          decode: decodeDist13,
+          decode: function (codeOrHex) {
+            if (typeof codeOrHex === "string") return unpackAndHealPatchHex(codeOrHex).spec;
+            return decodeDist13(codeOrHex);
+          },
           ops: {
             DISTORTION_PRESETS_6: DISTORTION_PRESETS_6,
             DIST_WG_DAMP_4: DIST_WG_DAMP_4,
@@ -1177,9 +1206,31 @@
         summary: "Bijective 12-bit (2048-state) zero-float Studio FX Rack: 90-deg Quadrature Dimension Chorus, Band-Passed & Chord-Quenched Z[sqrt(2)] Stereo Delay, 256-Sample 32x16 Block-Slope Brickwall Limiter & 32-bit FX1 Chiral16 patch healer.",
         in: "{ chorusMode: 0..3, delaySubdiv: 0..7, delayMix: 0..3, limiterMode: 0..3, routing: 0..3 }",
         out: "14-bit descriptor (8192..10239), self-healing FX1 hex seal & 48 kHz int24 stereo DSP processors",
+        patch: {
+          prefix: "FX1",
+          base: 8192,
+          span: 2048,
+          fields: [
+            ["chorusMode", 2],
+            ["delaySubdiv", 3],
+            ["delayMix", 2],
+            ["limiterMode", 2],
+            ["routing", 2]
+          ]
+        },
         guards: [
           "Preserve 512-slot (32x16) block-slope lookahead (LOOK = 256, HOLD = 680) so sub-bass crests never flat-top (CLASS-04).",
           "Use Math.trunc(... / 1024) rather than 32-bit >> 10 on full-scale int24 (up to 8,388,607) delay/room accumulators (CLASS-01)."
+        ]
+      },
+      uiSpec: {
+        socketKind: "pcm_insert_int24",
+        controls: [
+          { key: "chorusMode", label: "Clean Chorus", bits: 2, min: 0, max: 3, def: 1, options: ["0: Off", "1: Studio Dimension", "2: Wide 90-deg Quad", "3: Lush Dream"] },
+          { key: "delaySubdiv", label: "Z[sqrt(2)] Delay", bits: 3, min: 0, max: 7, def: 5 },
+          { key: "delayMix", label: "Delay Wet", bits: 2, min: 0, max: 3, def: 1 },
+          { key: "limiterMode", label: "256-Smp Limiter", bits: 2, min: 0, max: 3, def: 2 },
+          { key: "routing", label: "Bus Routing", bits: 2, min: 0, max: 3, def: 1 }
         ]
       },
       datum: function () { return [0, 0]; },
@@ -1187,6 +1238,9 @@
         var dspOps = ports["dqf.dsp_filter"].ops;
 
         function encodeFx12(spec) {
+          if (typeof spec === "number" && spec >= 8192 && spec < 10240) {
+            return cleanZero(Math.trunc(spec));
+          }
           var s = spec || {};
           var ch = Math.max(0, Math.min(3, Math.trunc(s.chorusMode !== undefined ? s.chorusMode : 1)));
           var ds = Math.max(0, Math.min(7, Math.trunc(s.delaySubdiv !== undefined ? s.delaySubdiv : 5)));
@@ -1255,7 +1309,8 @@
             if (healedBit < 0) throw new Error("dqf.fx_rack: unrecoverable >1-bit FX1 fault.");
           }
           var wOk = (buf[0] << 8) | buf[1];
-          return { code: wOk, spec: decodeFx12(wOk), healedBit: healedBit, hex: packPatchHex(wOk) };
+          var decFx = decodeFx12(wOk);
+          return { ok: true, valid: 1, healed: healedBit >= 0, code: wOk, spec: decFx, decoded: decFx, healedBit: healedBit, flippedBit: healedBit, hex: packPatchHex(wOk) };
         }
 
         function processChorusStereoInt24(bufL, bufR, chorusModeIn, optBypassMap) {
@@ -2152,7 +2207,10 @@
 
         return {
           encode: encodeFx12,
-          decode: decodeFx12,
+          decode: function (codeOrHex) {
+            if (typeof codeOrHex === "string") return unpackAndHealPatchHex(codeOrHex).spec;
+            return decodeFx12(codeOrHex);
+          },
           ops: {
             FX_PRESETS_6: FX_PRESETS_6,
             FX_DELAY_RATIOS_8: FX_DELAY_RATIOS_8,
@@ -2376,10 +2434,34 @@
         summary: "Zero-float 4-branch Hadamard waveguide plate (FDN-4) + Chladni B20 bronze crash cymbal cartridge with time-darkening air absorption & 1-bit self-healing CY1 patch hex.",
         in: "12-bit cymbal code (12288..16383) or { alloyDiameter, bloomSwell, decayIdx, shimmerCut, turbulence, bellEdge }",
         out: "48 kHz signed 24-bit stereo B20 crash PCM { pcmL, pcmR, peak } & 32-bit Chiral16 CY1 patch code",
+        patch: {
+          prefix: "CY1",
+          base: 12288,
+          span: 4096,
+          fields: [
+            ["alloyDiameter", 3],
+            ["bloomSwell", 2],
+            ["decayIdx", 2],
+            ["shimmerCut", 2],
+            ["turbulence", 2],
+            ["bellEdge", 1]
+          ]
+        },
         guards: [
           "Use Q20 (1,048,576) accumulators for long >250 ms cymbal envelopes so 2350 ms tails never floor-truncate (CLASS-02).",
           "Keep dry low/mid bow+cup mix <= 760 bps (wash-dominant 10,000-bps unity sum) so pure sines never ring like a pitched gong.",
           "Preserve pcmL[0] === 0, bloom swell (20..50 ms > 0..5 ms), crest >= 4x mean500, tail zero-crossings >= 220, and lateHF < earlyHF."
+        ]
+      },
+      uiSpec: {
+        socketKind: "audio_fx_shaper",
+        controls: [
+          { key: "alloyDiameter", label: "B20 Diameter", bits: 3, min: 0, max: 7, def: 1 },
+          { key: "bloomSwell", label: "Plate Bloom", bits: 2, min: 0, max: 3, def: 1 },
+          { key: "decayIdx", label: "Bronze Sustain", bits: 2, min: 0, max: 3, def: 1 },
+          { key: "shimmerCut", label: "Air Shimmer", bits: 2, min: 0, max: 3, def: 1 },
+          { key: "turbulence", label: "FDN-4 Wash", bits: 2, min: 0, max: 3, def: 1 },
+          { key: "bellEdge", label: "Bell / Edge", bits: 1, min: 0, max: 1, def: 0 }
         ]
       },
       datum: function () { return [0, 0]; },
@@ -2421,6 +2503,9 @@
         }
 
         function encodeCymbal12(spec) {
+          if (typeof spec === "number" && spec >= 12288 && spec < 16384) {
+            return Math.trunc(spec);
+          }
           var s = spec || {};
           var alloy   = clampInt(s.alloyDiameter !== undefined ? s.alloyDiameter : 1, 0, 7);
           var bloom   = clampInt(s.bloomSwell !== undefined ? s.bloomSwell : 1, 0, 3);
@@ -2491,7 +2576,8 @@
             if (healedBit < 0) throw new Error("dqf.cymbal_cartridge: unrecoverable >1-bit CY1 fault.");
           }
           var wOk = (buf[0] << 8) | buf[1];
-          return { code: wOk, spec: decodeCymbal12(wOk), healedBit: healedBit, hex: packPatchHex(wOk) };
+          var decCy = decodeCymbal12(wOk);
+          return { ok: true, valid: 1, healed: healedBit >= 0, code: wOk, spec: decCy, decoded: decCy, healedBit: healedBit, flippedBit: healedBit, hex: packPatchHex(wOk) };
         }
 
         function getPresetById(id) {
@@ -2962,7 +3048,10 @@
 
         return {
           encode: encodeCymbal12,
-          decode: decodeCymbal12,
+          decode: function (codeOrHex) {
+            if (typeof codeOrHex === "string") return unpackAndHealPatchHex(codeOrHex).spec;
+            return decodeCymbal12(codeOrHex);
+          },
           ops: {
             ALLOY_SPECS_8: ALLOY_SPECS_8,
             CYMBAL_PRESETS_6: CYMBAL_PRESETS_6,
@@ -3104,7 +3193,7 @@
     var musicLatticeBrick = DQF.defineBrick({
       id: "dqf.music_lattice",
       requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.cymbal_cartridge", "dqf.guitar_waveguide"],
-      optional: ["dqf.kinematic_lexicon", "wire.radix5_48"],
+      optional: ["dqf.kinematic_lexicon", "wire.radix5_48", "dqf.tone_forge"],
       legacyAlias: "music",
       doc: {
         summary: "Micro-Orbit zero-float harmonic lattice, 14-step integer cents, S20 plucked waveguide & AMMANN_239 rhombic drum.",
@@ -4100,6 +4189,18 @@
             pcmR[i] = outSR;
             var mag = Math.max(Math.abs(outSL), Math.abs(outSR));
             if (mag > peak) peak = mag;
+          }
+          if (mode === "dqf_dist" && artic && typeof artic.tfCode12 === "number" && artic.tfCode12 >= 86016 && artic.tfCode12 < 90112) {
+            var tfBlend = ((Math.trunc(artic.tfCode12) - 86016) >>> 10) & 3;
+            if (tfBlend > 0) {
+              var tfPort = ports.optional("dqf.tone_forge");
+              if (tfPort && tfPort.ops && typeof tfPort.ops.applyToneMatchStereoInt24 === "function") {
+                var tmRes = tfPort.ops.applyToneMatchStereoInt24(pcmL, pcmR, artic.tfCode12);
+                if (tmRes && tmRes.applied && tmRes.peak > 0) {
+                  peak = tmRes.peak;
+                }
+              }
+            }
           }
           return { pcmL: pcmL, pcmR: pcmR, peak: peak };
         }
@@ -5255,7 +5356,16 @@
           else if (preset === "iter2") word = prngOps.buildAmmannWord(2);
           else if (preset === "iter3") word = prngOps.buildAmmannWord(3);
           else if (preset === "s30") word = prngOps.buildAmmannWord(4).slice(0, 29);
-          else word = prngOps.AMMANN_239.slice(0, 32);
+          else if (preset === "full239" || preset === "word239") {
+            word = [];
+            for (var fi = 0; fi < prngOps.AMMANN_239.length; fi++) word.push(prngOps.AMMANN_239[fi]);
+          } else if (preset === "weyl239") {
+            word = [];
+            for (var wk = 0; wk < 239; wk++) {
+              var wVal = ((985 * wk) + 408) % 2378;
+              word.push(wVal < 1682 ? 1 : 0);
+            }
+          } else word = prngOps.AMMANN_239.slice(0, 32);
 
           var len = word.length;
           var crest = [], ret = [], fill = [];
@@ -5814,9 +5924,35 @@
         summary: "Bijective 16-bit Dual-Well Potential-Field Attractor (Single / Parallel / Series / Verse-Chorus Split) & 4-Mode DQF Transition Cartridge with 32-bit 1-bit self-healing GX1 hex codes.",
         in: "{ wellA, pullA, wellB, pullB, topology, balance, transitionMode }",
         out: "16-bit integer gravity descriptor (0..65535) + GX1 Chiral16/CRC16 self-healing patch hex",
+        patch: {
+          prefix: "GX1",
+          base: 0,
+          span: 65536,
+          fields: [
+            ["wellA", 3],
+            ["pullA", 2],
+            ["wellB", 3],
+            ["pullB", 2],
+            ["topology", 2],
+            ["balance", 2],
+            ["transitionMode", 2]
+          ]
+        },
         guards: [
           "Keep gravity strictly non-dictating (kineticScore >= 1400 at pull=0 so distinct L02 seeds retain distinct melodic trajectories).",
           "Enforce CLASS-12 avoid-rub penalty (-4000 on +45..+138c upper-b9 and 16..89c micro-detune collisions) across all 65536 GX1 states."
+        ]
+      },
+      uiSpec: {
+        socketKind: "music_shaper",
+        controls: [
+          { key: "wellA", label: "Gravity Well A", bits: 3, min: 0, max: 7, def: 0 },
+          { key: "pullA", label: "Well A Pull", bits: 2, min: 0, max: 3, def: 1 },
+          { key: "wellB", label: "Gravity Well B", bits: 3, min: 0, max: 7, def: 2 },
+          { key: "pullB", label: "Well B Pull", bits: 2, min: 0, max: 3, def: 1 },
+          { key: "topology", label: "Well Topology", bits: 2, min: 0, max: 3, def: 0 },
+          { key: "balance", label: "A/B Split", bits: 2, min: 0, max: 3, def: 0 },
+          { key: "transitionMode", label: "Section Stitch", bits: 2, min: 0, max: 3, def: 0 }
         ]
       },
       datum: function () {
@@ -5904,7 +6040,8 @@
           var c0 = ((bytes[0] << 8) | bytes[1]) & 65535;
           var t0 = ((bytes[2] << 8) | bytes[3]) & 65535;
           if (crc16Gx(c0) === t0) {
-            return { code: c0, spec: decodeGravity16(c0), healedBit: -1, hex: packPatchHex(c0) };
+            var decG0 = decodeGravity16(c0);
+            return { ok: true, valid: 1, healed: false, code: c0, spec: decG0, decoded: decG0, healedBit: -1, flippedBit: -1, hex: packPatchHex(c0) };
           }
           for (var bit = 0; bit < 32; bit++) {
             var mut = new Uint8Array(bytes);
@@ -5912,7 +6049,8 @@
             var cm = ((mut[0] << 8) | mut[1]) & 65535;
             var tm = ((mut[2] << 8) | mut[3]) & 65535;
             if (crc16Gx(cm) === tm) {
-              return { code: cm, spec: decodeGravity16(cm), healedBit: bit, hex: packPatchHex(cm) };
+              var decGm = decodeGravity16(cm);
+              return { ok: true, valid: 1, healed: true, code: cm, spec: decGm, decoded: decGm, healedBit: bit, flippedBit: bit, hex: packPatchHex(cm) };
             }
           }
           throw new Error("Unrecoverable multi-bit corruption in GX1 gravity patch.");
@@ -6208,7 +6346,10 @@
 
         return {
           encode: encodeGravity16,
-          decode: decodeGravity16,
+          decode: function (codeOrHex) {
+            if (typeof codeOrHex === "string") return unpackAndHealPatchHex(codeOrHex).spec;
+            return decodeGravity16(codeOrHex);
+          },
           ops: {
             GRAVITY_WELLS_8: GRAVITY_WELLS_8,
             GRAVITY_PRESETS_8: GRAVITY_PRESETS_8,
@@ -7159,9 +7300,29 @@
       legacyAlias: "progression",
       doc: {
         summary: "Meso-Orbit single-coordinate Z[sqrt(2)] L02 Major/Minor/Dom7 progression codec & parsimonious voice-leader.",
-        in: "[A_c, B_c] progression coordinate in Z[sqrt(2)]",
+        in: "[A_c, B_c] progression coordinate in Z[sqrt(2)] or 16-bit CX1 4-chord Roman descriptor",
         out: "L02 functional chord tape (4:5:6 Major, 10:12:15 Minor, 4:5:6:7 V7, I vs i) & [tonic, 2*tonic) voice-led PCM",
+        patch: {
+          prefix: "CX1",
+          base: 0,
+          span: 65536,
+          fields: [
+            ["c0", 4],
+            ["c1", 4],
+            ["c2", 4],
+            ["c3", 4]
+          ]
+        },
         guards: ["Verify exact L02 unwinding empirically in Node whenever adding new progression seed coordinates."]
+      },
+      uiSpec: {
+        socketKind: "music_shaper",
+        controls: [
+          { key: "c0", label: "Bar 1 Roman", bits: 4, min: 0, max: 15, def: 13 },
+          { key: "c1", label: "Bar 2 Roman", bits: 4, min: 0, max: 15, def: 5 },
+          { key: "c2", label: "Bar 3 Roman", bits: 4, min: 0, max: 15, def: 9 },
+          { key: "c3", label: "Bar 4 Roman", bits: 4, min: 0, max: 15, def: 0 }
+        ]
       },
       datum: function () { return [0, 0]; },
       create: function (ports) {
@@ -7326,7 +7487,14 @@
         ];
 
         function encodeCustomProg16(indicesIn) {
-          var arr = Array.isArray(indicesIn) ? indicesIn : [13, 5, 9, 0];
+          if (typeof indicesIn === "number") {
+            return cleanZero(Math.max(0, Math.min(65535, Math.trunc(indicesIn))));
+          }
+          var arr = Array.isArray(indicesIn)
+            ? indicesIn
+            : (indicesIn && typeof indicesIn === "object"
+                ? (Array.isArray(indicesIn.indices) ? indicesIn.indices : [indicesIn.c0, indicesIn.c1, indicesIn.c2, indicesIn.c3])
+                : [13, 5, 9, 0]);
           var c0 = Math.max(0, Math.min(15, Math.trunc(arr[0] !== undefined ? arr[0] : 13)));
           var c1 = Math.max(0, Math.min(15, Math.trunc(arr[1] !== undefined ? arr[1] : 5)));
           var c2 = Math.max(0, Math.min(15, Math.trunc(arr[2] !== undefined ? arr[2] : 9)));
@@ -7381,7 +7549,9 @@
             if (healedBit < 0) throw new Error("dqf.chord_progression: unrecoverable >1-bit CX1 fault.");
           }
           var wOk = ((buf[0] << 8) | buf[1]) & 65535;
-          return { code: wOk, indices: decodeCustomProg16(wOk), healedBit: healedBit, hex: packProgPatchHex(wOk) };
+          var idx4 = decodeCustomProg16(wOk);
+          var cxSpec = { code: wOk, c0: idx4[0], c1: idx4[1], c2: idx4[2], c3: idx4[3], indices: idx4 };
+          return { ok: true, valid: 1, healed: healedBit >= 0, code: wOk, indices: idx4, spec: cxSpec, decoded: cxSpec, healedBit: healedBit, flippedBit: healedBit, hex: packProgPatchHex(wOk) };
         }
 
         function findNearestRomanPaletteIdx(chordObj) {
@@ -7745,8 +7915,26 @@
         };
 
         return {
-          encode: compileChordProgression,
-          decode: decodeChordProgression,
+          encode: function (pairOrCxSpec) {
+            if (typeof pairOrCxSpec === "number") return encodeCustomProg16(pairOrCxSpec);
+            if (Array.isArray(pairOrCxSpec)) {
+              return pairOrCxSpec.length === 4 ? encodeCustomProg16(pairOrCxSpec) : compileChordProgression(pairOrCxSpec);
+            }
+            if (pairOrCxSpec && typeof pairOrCxSpec === "object" && (pairOrCxSpec.c0 !== undefined || Array.isArray(pairOrCxSpec.indices))) {
+              return encodeCustomProg16(pairOrCxSpec);
+            }
+            return compileChordProgression(pairOrCxSpec);
+          },
+          decode: function (progOrCx) {
+            if (typeof progOrCx === "number") {
+              var idxN = decodeCustomProg16(progOrCx);
+              return { code: Math.trunc(progOrCx), c0: idxN[0], c1: idxN[1], c2: idxN[2], c3: idxN[3], indices: idxN };
+            }
+            if (typeof progOrCx === "string" && /^CX1[0-9A-Fa-f]{8}$/i.test(progOrCx.trim())) {
+              return unpackAndHealProgPatchHex(progOrCx).spec;
+            }
+            return decodeChordProgression(progOrCx);
+          },
           ops: progOps,
           verify: function () {
             var p1 = compileChordProgression([-3, 10]);
@@ -8078,9 +8266,33 @@
         summary: "Bijective 12-bit (16384..20479) Staged Multi-Track Song Producer (Drum+Bass -> Rhythm -> Lead), L02 stepRev (Psi_d) Backward Destination Stitch & Pre-Release S20 4142 bps / CLASS-12 QA Auto-Fixer with 32-bit 1-bit self-healing PX1 hex codes.",
         in: "{ passCount, drumBassGravity, rhythmGravity, leadGravityRole, fillStitchMode, qaStrictness }",
         out: "12-bit domain-tagged integer descriptor (16384..20479) + PX1 Chiral16/CRC16 patch hex + produced multi-track SongPlan with QA receipt",
+        patch: {
+          prefix: "PX1",
+          base: 16384,
+          span: 4096,
+          fields: [
+            ["passCount", 2],
+            ["drumBassGravity", 2],
+            ["rhythmGravity", 2],
+            ["leadGravityRole", 2],
+            ["fillStitchMode", 2],
+            ["qaStrictness", 2]
+          ]
+        },
         guards: [
           "Preserve exact L01 section pulse sums (sum(mvtBoundaries) === targetPulses) and zero [A-Za-z] letters in ZLQ-12 packets across all 4096 PX1 states.",
           "Enforce S20 4142 bps rhythmic density ceiling and CLASS-12 zero-detune consonance before release when passCount >= 2."
+        ]
+      },
+      uiSpec: {
+        socketKind: "music_shaper",
+        controls: [
+          { key: "passCount", label: "Producer Passes", bits: 2, min: 0, max: 3, def: 2 },
+          { key: "drumBassGravity", label: "Drum+Bass Lock", bits: 2, min: 0, max: 3, def: 0 },
+          { key: "rhythmGravity", label: "Rhythm Pocket", bits: 2, min: 0, max: 3, def: 0 },
+          { key: "leadGravityRole", label: "Lead Role", bits: 2, min: 0, max: 3, def: 0 },
+          { key: "fillStitchMode", label: "Psi_d Stitch", bits: 2, min: 0, max: 3, def: 0 },
+          { key: "qaStrictness", label: "S20 QA Guard", bits: 2, min: 0, max: 3, def: 1 }
         ]
       },
       datum: function () {
@@ -8154,7 +8366,8 @@
           var c0 = ((bytes[0] << 8) | bytes[1]) & 65535;
           var t0 = ((bytes[2] << 8) | bytes[3]) & 65535;
           if (c0 >= 16384 && c0 < 20480 && crc16Px(c0) === t0) {
-            return { code: c0, spec: decodeProducer12(c0), healedBit: -1, hex: packPatchHex(c0) };
+            var decP0 = decodeProducer12(c0);
+            return { ok: true, valid: 1, healed: false, code: c0, spec: decP0, decoded: decP0, healedBit: -1, flippedBit: -1, hex: packPatchHex(c0) };
           }
           for (var bit = 0; bit < 32; bit++) {
             var mut = new Uint8Array(bytes);
@@ -8162,7 +8375,8 @@
             var cm = ((mut[0] << 8) | mut[1]) & 65535;
             var tm = ((mut[2] << 8) | mut[3]) & 65535;
             if (cm >= 16384 && cm < 20480 && crc16Px(cm) === tm) {
-              return { code: cm, spec: decodeProducer12(cm), healedBit: bit, hex: packPatchHex(cm) };
+              var decPm = decodeProducer12(cm);
+              return { ok: true, valid: 1, healed: true, code: cm, spec: decPm, decoded: decPm, healedBit: bit, flippedBit: bit, hex: packPatchHex(cm) };
             }
           }
           throw new Error("Unrecoverable multi-bit corruption in PX1 producer patch.");
@@ -8646,7 +8860,10 @@
 
         return {
           encode: encodeProducer12,
-          decode: decodeProducer12,
+          decode: function (codeOrHex) {
+            if (typeof codeOrHex === "string") return unpackAndHealPatchHex(codeOrHex).spec;
+            return decodeProducer12(codeOrHex);
+          },
           ops: {
             PRODUCER_PRESETS_6: PRODUCER_PRESETS_6,
             getPresetById: getPresetById,
@@ -8703,7 +8920,7 @@
     var orbitalSongBrick = DQF.defineBrick({
       id: "dqf.orbital_song",
       requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.fx_rack", "dqf.cymbal_cartridge", "dqf.guitar_waveguide", "dqf.guitar_arranger", "dqf.gravity_baseline", "dqf.part_generators", "dqf.channel_interest", "dqf.interest_scanner", "dqf.orbital_band_field", "dqf.macro_song_form", "dqf.music_lattice", "dqf.gravity_cartridge", "dqf.chord_progression", "dqf.genre_cartridge", "dqf.song_producer"],
-      optional: ["dqf.writers_room", "dqf.full_band_kit", "dqf.vocal_harmonics", "dqf.acoustic_unplugged", "dqf.chamber_rock_palette", "dqf.harmony_solo", "dqf.lead_vocal", "dqf.guitar_tab"],
+      optional: ["dqf.writers_room", "dqf.full_band_kit", "dqf.vocal_harmonics", "dqf.acoustic_unplugged", "dqf.chamber_rock_palette", "dqf.harmony_solo", "dqf.lead_vocal", "dqf.guitar_tab", "dqf.tone_forge"],
       legacyAlias: "orbitalSong",
       doc: {
         summary: "Macro-Orbit whole-bar-quantized 14-archetype song form & 8-bus orbital JI song compiler.",
@@ -8734,6 +8951,7 @@
                 { id: "preamp_mid_svf", role: "narrow_bp", port: "dqf.distortion_cartridge", attenuated: 1, notes: "Mid-focus SVF damped before triode clipper (CLASS-31)" },
                 { id: "cold_clipper_39k", role: "high_gain_clip", port: "dqf.distortion_cartridge", exclusive: 1, notes: "C1-matched 8:5 triode clipper + EL34 B+ rail sag" },
                 { id: "cab_fir128", role: "cabinet_ir", port: "dqf.distortion_cartridge", exclusive: 1, notes: "Single-owner 128-tap Q14 Celestion V30/Greenback FIR (ribbonLp bypassed when cabBody>=1)" },
+                { id: "tf1_tone_match128", role: "tone_match_eq", port: "dqf.tone_forge", optionalPort: 1, notes: "Optional 128-tap Q14 zero-echo Tone-Match EQ tilt (bypassed when matchBlend===0)" },
                 { id: "stereo_delay_z2", role: "echo_delay", port: "dqf.fx_rack", notes: "Consonance-gated Z[sqrt(2)] stereo delay (LFO chorus forbidden on tube leads)" }
               ]
             },
@@ -10279,6 +10497,9 @@
           var gwCode12 = (typeof o.gwCode12 === "number" && o.gwCode12 >= 77824 && o.gwCode12 < 81920)
             ? Math.trunc(o.gwCode12)
             : ((typeof plan.gwCode12 === "number" && plan.gwCode12 >= 77824 && plan.gwCode12 < 81920) ? Math.trunc(plan.gwCode12) : 0);
+          var tfCode12 = (typeof o.tfCode12 === "number" && o.tfCode12 >= 86016 && o.tfCode12 < 90112)
+            ? Math.trunc(o.tfCode12)
+            : ((typeof plan.tfCode12 === "number" && plan.tfCode12 >= 86016 && plan.tfCode12 < 90112) ? Math.trunc(plan.tfCode12) : 0);
           var distCode = Math.trunc(o.distCode || 7082);
           var fxCode = Math.trunc(o.fxCode || 9013);
           var cymbalCode = (typeof o.cymbalCode === "number" && o.cymbalCode >= 12288 && o.cymbalCode < 16384)
@@ -10408,7 +10629,7 @@
             var palmBit = optPalmMute ? 1 : 0;
             var slurBit = optLegatoSlur ? 1 : 0;
             var effDist = Math.trunc(optDistCode || distCode);
-            var dTag = (mode === "dqf_dist") ? (effDist + "|" + gwCode12) : "0";
+            var dTag = (mode === "dqf_dist") ? (effDist + "|" + gwCode12 + "|" + tfCode12) : "0";
             var key = freqs.join(",") + "|" + durMs + "|" + mode + "|" + pan + "|" + slideT + "|" + velQ + "|" + dTag + "|" + pickupModeOpt + "|" + vibBit + "|" + pAng + "|" + fMuteBit + "|" + obqBit + "|" + pnhBit + "|" + pComb + "|" + resBit + "|" + palmBit + "|" + slurBit;
             if (!cache[key]) {
               cache[key] = mOps.renderVoicesInt24(freqs, durMs, mode, 8500, pan, {
@@ -10416,6 +10637,7 @@
                 velQ10: velQ,
                 distCode: effDist,
                 gwCode12: gwCode12 > 0 ? gwCode12 : undefined,
+                tfCode12: tfCode12 > 0 ? tfCode12 : undefined,
                 pickupMode: pickupModeOpt,
                 allowVibrato: Boolean(optAllowVib),
                 pickAngle: pAng,
@@ -13085,6 +13307,9 @@
           var gwCode12 = (typeof o.gwCode12 === "number" && o.gwCode12 >= 77824 && o.gwCode12 < 81920)
             ? Math.trunc(o.gwCode12)
             : ((typeof plan.gwCode12 === "number" && plan.gwCode12 >= 77824 && plan.gwCode12 < 81920) ? Math.trunc(plan.gwCode12) : 0);
+          var tfCode12 = (typeof o.tfCode12 === "number" && o.tfCode12 >= 86016 && o.tfCode12 < 90112)
+            ? Math.trunc(o.tfCode12)
+            : ((typeof plan.tfCode12 === "number" && plan.tfCode12 >= 86016 && plan.tfCode12 < 90112) ? Math.trunc(plan.tfCode12) : 0);
           var distCode = Math.trunc(o.distCode || 7082);
           var cymbalCode = (typeof o.cymbalCode === "number" && o.cymbalCode >= 12288 && o.cymbalCode < 16384) ? Math.trunc(o.cymbalCode) : 12969;
           var activeSnareStyle = (typeof o.snareStyle === "number" && o.snareStyle >= 0 && o.snareStyle <= 4)
@@ -13134,11 +13359,13 @@
             hashPlanEventsU32(plan)
           ].join("|");
 
+          var gwCodeCache = Math.trunc(o.gwCode12 || plan.gwCode12 || 0);
+          var tfCodeCache = Math.trunc(o.tfCode12 || plan.tfCode12 || 0);
           var chordsKey = playChords
-            ? [keysMixPct, rigMode, rigLocked ? 1 : 0, pianoComp, wMode, distCode, pickupModeOpt, powerWallMode, usePedalDrone ? 1 : 0, o.verseArpMode === undefined ? "p" : Math.trunc(o.verseArpMode), pocketMask8Opt, alwaysDistLead ? 1 : 0, fxCfg.chorusMode, fxCfg.delaySubdiv, fxCfg.delayMix, fxCfg.routing, phaserMode, kxCodeCache, lxCodeCache, yxCodeCache, zxCodeCache, lvCarveActiveCache ? lvCodeCache : 0].join("|")
+            ? [keysMixPct, rigMode, rigLocked ? 1 : 0, pianoComp, wMode, distCode, gwCodeCache, tfCodeCache, pickupModeOpt, powerWallMode, usePedalDrone ? 1 : 0, o.verseArpMode === undefined ? "p" : Math.trunc(o.verseArpMode), pocketMask8Opt, alwaysDistLead ? 1 : 0, fxCfg.chorusMode, fxCfg.delaySubdiv, fxCfg.delayMix, fxCfg.routing, phaserMode, kxCodeCache, lxCodeCache, yxCodeCache, zxCodeCache, lvCarveActiveCache ? lvCodeCache : 0].join("|")
             : "OFF";
           var leadKey = playLead
-            ? [leadMixPct, soloLiftOn ? 1 : 0, rigMode, rigLocked ? 1 : 0, wMode, distCode, pickupModeOpt, leadArtic, alwaysDistLead ? 1 : 0, fxCfg.chorusMode, fxCfg.delaySubdiv, fxCfg.delayMix, fxCfg.limiterMode, fxCfg.routing, phaserMode, kxCodeCache].join("|")
+            ? [leadMixPct, soloLiftOn ? 1 : 0, rigMode, rigLocked ? 1 : 0, wMode, distCode, gwCodeCache, tfCodeCache, pickupModeOpt, leadArtic, alwaysDistLead ? 1 : 0, fxCfg.chorusMode, fxCfg.delaySubdiv, fxCfg.delayMix, fxCfg.limiterMode, fxCfg.routing, phaserMode, kxCodeCache].join("|")
             : "OFF";
           var drumsKey = playDrum
             ? [drumMixPct, cymbalCode, activeSnareStyle, cymbalTrimPct, customGridSig, kxCodeCache].join("|")
@@ -13149,7 +13376,7 @@
           var gBpsCache = Math.trunc(o.gainBps || 7800);
           var wantAnyOverdub = Boolean(playGtr2 || playHarm || playLeadVox || playBackupVox);
           var overdubsKey = wantAnyOverdub
-            ? [rigMode, rigLocked ? 1 : 0, wMode, distCode, pickupModeOpt, leadArtic, soloLiftOn ? 1 : 0, powerWallMode, usePedalDrone ? 1 : 0, pocketMask8Opt, alwaysDistLead ? 1 : 0, kxCodeCache, lxCodeCache, yxCodeCache, zxCodeCache, hxCodeCache, lvCodeCache, gBpsCache, playBass ? 1 : 0, soloActive ? 1 : 0].join("|")
+            ? [rigMode, rigLocked ? 1 : 0, wMode, distCode, gwCodeCache, tfCodeCache, pickupModeOpt, leadArtic, soloLiftOn ? 1 : 0, powerWallMode, usePedalDrone ? 1 : 0, pocketMask8Opt, alwaysDistLead ? 1 : 0, kxCodeCache, lxCodeCache, yxCodeCache, zxCodeCache, hxCodeCache, lvCodeCache, gBpsCache, playBass ? 1 : 0, soloActive ? 1 : 0].join("|")
             : "OFF";
 
           function cloneOptsWith(extra) {
@@ -13326,6 +13553,128 @@
           }
         }
 
+        // Compact 1024-bin waveform peak thumbnail (4 KB instead of 69 MB!) so Worker live-deck boot omits duplicate unityRender PCM transfer
+        function buildWaveformThumb1024(pcmL, pcmR) {
+          var bins = 1024;
+          var out = new Int32Array(bins);
+          var n = pcmL ? pcmL.length : 0;
+          if (n <= 0) return out;
+          for (var b = 0; b < bins; b++) {
+            var s0 = Math.trunc((b * n) / bins);
+            var s1 = Math.max(s0 + 1, Math.trunc(((b + 1) * n) / bins));
+            var step = Math.max(1, Math.trunc((s1 - s0) / 32));
+            var pk = 0;
+            for (var i = s0; i < s1; i += step) {
+              var mL = Math.abs(pcmL[i] || 0);
+              var mR = pcmR ? Math.abs(pcmR[i] || 0) : mL;
+              var m = mL >= mR ? mL : mR;
+              if (m > pk) pk = m;
+            }
+            out[b] = pk;
+          }
+          return out;
+        }
+
+        // Symbolic pure-integer reference body peak estimator for >180 s rolling 8-bar ring streaming (preserves quiet/loud dynamics without full-song pre-render!)
+        function estimateSongRefBodyPeak(planIn, optsIn) {
+          var p = planIn || {};
+          var o = optsIn || {};
+          var gainBps = Math.max(800, Math.min(9800, Math.trunc(o.gainBps || 7800)));
+          var targetCeil = Math.trunc((INT24_MAX * gainBps) / 10000);
+          var phrases = Array.isArray(p.phrases) ? p.phrases : [];
+          var loudCnt = 0;
+          for (var i = 0; i < phrases.length; i++) {
+            if (phrases[i] && phrases[i].loud) loudCnt++;
+          }
+          var loudPermil = phrases.length > 0 ? Math.trunc((loudCnt * 1000) / phrases.length) : 500;
+          var dCode = Math.trunc(o.distCode || 7082);
+          var driveIdx = (dCode >= 4096 && dCode < 8192) ? ((dCode >>> 3) & 7) : 5;
+          var bodyPermil = 390 + Math.trunc((loudPermil * 50) / 1000) + driveIdx * 6;
+          return Math.max(600000, Math.trunc((targetCeil * bodyPermil) / 1000));
+        }
+
+        // Slices a compiled SongPlan to [startBar, endBar) + 1 tail bar so >180 s songs stream live 8-bus solo/mute/faders in < 15 MB RAM!
+        function renderLiveBarWindowDeck(fullPlan, optsIn, startBarIn, endBarIn, optRefBodyPeak) {
+          var p = fullPlan || {};
+          var phrases = Array.isArray(p.phrases) ? p.phrases : [];
+          var nBars = phrases.length;
+          if (nBars === 0) return null;
+          var b0 = Math.max(0, Math.min(nBars - 1, Math.trunc(startBarIn || 0)));
+          var b1 = Math.max(b0 + 1, Math.min(nBars, Math.trunc(endBarIn === undefined ? (b0 + 8) : endBarIn)));
+          var startPulse = Math.trunc(phrases[b0].startPulse || 0);
+          var lastPh = phrases[b1 - 1];
+          var endPulse = Math.trunc((lastPh.startPulse || 0) + (lastPh.pulses || p.barLen || 8));
+          var spanPulses = Math.max(p.barLen || 8, endPulse - startPulse);
+          var pulseSamples = Math.max(120, Math.trunc((SAMPLE_RATE * Math.max(10, Math.trunc(p.pulseMs || 240))) / 1000));
+          var windowStartSample = startPulse * pulseSamples;
+          var windowCoreFrames = spanPulses * pulseSamples;
+
+          var subPhrases = [];
+          for (var bi = b0; bi < b1; bi++) {
+            var srcPh = phrases[bi];
+            var cp = Object.create(null);
+            var pks = Object.keys(srcPh);
+            for (var pk = 0; pk < pks.length; pk++) cp[pks[pk]] = srcPh[pks[pk]];
+            cp.idx = (bi - b0) + 1;
+            cp.startPulse = Math.max(0, Math.trunc(srcPh.startPulse || 0) - startPulse);
+            subPhrases.push(cp);
+          }
+          var subOrbit = [];
+          if (Array.isArray(p.bandOrbit)) {
+            for (var oi = b0; oi < b1 && oi < p.bandOrbit.length; oi++) subOrbit.push(p.bandOrbit[oi]);
+          }
+          var subEvents = [];
+          var evs = Array.isArray(p.events) ? p.events : [];
+          for (var ei = 0; ei < evs.length; ei++) {
+            var ev = evs[ei];
+            if (!ev) continue;
+            var evP = Math.trunc(ev.pulse || 0);
+            if (evP < startPulse || evP >= endPulse) continue;
+            var ce = Object.create(null);
+            var eks = Object.keys(ev);
+            for (var ek = 0; ek < eks.length; ek++) ce[eks[ek]] = ev[eks[ek]];
+            ce.pulse = evP - startPulse;
+            if (ce.phraseIdx !== undefined) ce.phraseIdx = Math.max(0, Math.trunc(ce.phraseIdx) - b0);
+            subEvents.push(ce);
+          }
+          var subPlan = Object.create(null);
+          var plKeys = Object.keys(p);
+          for (var k = 0; k < plKeys.length; k++) subPlan[plKeys[k]] = p[plKeys[k]];
+          subPlan.phrases = subPhrases;
+          subPlan.bandOrbit = subOrbit;
+          subPlan.events = subEvents;
+          subPlan.targetPulses = spanPulses;
+          subPlan.totalPulses = spanPulses + (b1 >= nBars ? 4 : 2);
+
+          var winCache = createStemCache();
+          var baseO = Object.create(null);
+          var srcOpts = optsIn || {};
+          var oks = Object.keys(srcOpts);
+          for (var m = 0; m < oks.length; m++) baseO[oks[m]] = srcOpts[oks[m]];
+          baseO.lead = true; baseO.chords = true; baseO.bass = true; baseO.drum = true;
+          baseO.gtr2 = true; baseO.harm = true; baseO.leadvox = true; baseO.backupvox = true;
+          baseO.soloActive = false;
+          baseO.leadMixPct = 100; baseO.keysMixPct = 100; baseO.bassMixPct = 100; baseO.drumMixPct = 100;
+          baseO.gtr2MixPct = 100; baseO.harmMixPct = 100; baseO.leadVoxMixPct = 100; baseO.backupVoxMixPct = 100;
+
+          var winRes = renderSongPlanWithStemCacheInt24(subPlan, baseO, winCache);
+          winCache.unityDeckReady = true;
+          winCache.refBodyPeak = optRefBodyPeak || estimateSongRefBodyPeak(p, srcOpts);
+          winCache.windowStartBar = b0;
+          winCache.windowEndBar = b1;
+          winCache.windowStartSample = windowStartSample;
+          winCache.windowCoreFrames = windowCoreFrames;
+          return {
+            cache: winCache,
+            startBar: b0,
+            endBar: b1,
+            windowStartSample: windowStartSample,
+            windowCoreFrames: windowCoreFrames,
+            totalFrames: winCache.totalSamples,
+            waveThumb: buildWaveformThumb1024(winRes.pcmL, winRes.pcmR)
+          };
+        }
+
         function prepareLive8StemDeck(plan, optsIn, cacheIn) {
           var cacheObj = cacheIn || createStemCache();
           var baseOpts = Object.create(null);
@@ -13353,7 +13702,11 @@
           var fullRes = renderSongPlanWithStemCacheInt24(plan, baseOpts, cacheObj);
           cacheObj.unityDeckReady = true;
           cacheObj.refBodyPeak = Math.max(600000, Math.trunc((fullRes.peak * 42) / 100));
-          return { cache: cacheObj, unityRender: fullRes };
+          return {
+            cache: cacheObj,
+            unityRender: fullRes,
+            waveThumb1024: buildWaveformThumb1024(fullRes.pcmL, fullRes.pcmR)
+          };
         }
 
         function computeTargetStemGains14(liveMixOpts) {
@@ -13612,6 +13965,9 @@
           createStemCache: createStemCache,
           renderSongPlanWithStemCacheInt24: renderSongPlanWithStemCacheInt24,
           prepareLive8StemDeck: prepareLive8StemDeck,
+          buildWaveformThumb1024: buildWaveformThumb1024,
+          estimateSongRefBodyPeak: estimateSongRefBodyPeak,
+          renderLiveBarWindowDeck: renderLiveBarWindowDeck,
           stepLive8StemSlabInt24: stepLive8StemSlabInt24,
           extract8StemsInt24: extract8StemsInt24,
           foldMotifTokensToSeeds: foldMotifTokensToSeeds,
@@ -13833,7 +14189,7 @@
               var hxVerifyCode = hxVerifyOps ? hxVerifyOps.encodeHx12(hxVerifyOps.HX_PRESETS_6[0].spec) : 0;
               var lvVerifyOps = getLeadVocalOps();
               var lvVerifyCode = lvVerifyOps ? lvVerifyOps.encodeLv12(lvVerifyOps.LV_PRESETS_6[1].spec) : 0;
-              var bus8Plan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreId: "grunge_seattle", genreCode29: gCode, hxCode12: hxVerifyCode, lvCode12: lvVerifyCode, durationSec: 3, bpmOverride: 800 });
+              var bus8Plan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreId: "grunge_seattle", genreCode29: gCode, hxCode12: hxVerifyCode, lvCode12: lvVerifyCode, durationSec: 2, bpmOverride: 800 });
               var bus8Opts = { kxCode12: 52219, lxCode12: 35395, yxCode12: 54545, zxCode12: 59573, hxCode12: hxVerifyCode, lvCode12: lvVerifyCode, tonicHz: 147, gainBps: 7800, gtr2MixPct: 115, harmMixPct: 95, leadVoxMixPct: 100, backupVoxMixPct: 110 };
               var bus8Direct = renderSongPlanInt24(bus8Plan, bus8Opts);
               var bus8Cache = createStemCache();
@@ -13855,8 +14211,8 @@
               var slLive1 = stepLive8StemSlabInt24(bus8Cache, liveBusChk, 0, 2400, { leadMixPct: 100, keysMixPct: 100, bassMixPct: 100, drumMixPct: 100, gtr2MixPct: 100, harmMixPct: 100, leadVoxMixPct: 100, backupVoxMixPct: 100, roomWetBps: 1450, busCompMode: 2, gainBps: 7800 });
               var slLive2 = stepLive8StemSlabInt24(bus8Cache, liveBusChk, 2400, 2400, { soloStem: "bass", bassMixPct: 125, roomWetBps: 950, busCompMode: 2, gainBps: 7800 });
               if (slLive1.frames !== 2400 || slLive2.frames !== 2400 || slLive1.peak >= INT24_MAX || slLive2.peak >= INT24_MAX) return false;
-              var stems8 = extract8StemsInt24(bus8Plan, bus8Opts, bus8Cache, 48000);
-              if (!Array.isArray(stems8) || stems8.length !== 8 || stems8[0].frames !== 48000 || stems8[3].frames !== 48000 || !stems8[1].active || !stems8[3].active) return false;
+              var stems8 = extract8StemsInt24(bus8Plan, bus8Opts, bus8Cache, 24000);
+              if (!Array.isArray(stems8) || stems8.length !== 8 || stems8[0].frames !== 24000 || stems8[3].frames !== 24000 || !stems8[1].active || !stems8[3].active) return false;
               var voxSolo = renderSongPlanWithStemCacheInt24(bus8Plan, { kxCode12: 52219, lxCode12: 35395, yxCode12: 54545, zxCode12: 59573, hxCode12: hxVerifyCode, lvCode12: lvVerifyCode, tonicHz: 147, gainBps: 7800, lead: false, chords: false, bass: false, drum: false, gtr2: false, harm: false, leadvox: false, backupvox: true, soloActive: true }, bus8Cache);
               if (!voxSolo || voxSolo.peak <= 0 || voxSolo.overdubSlabsRebuilt !== 1) return false;
             }

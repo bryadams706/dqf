@@ -3170,6 +3170,176 @@
       };
     }
 
+    // Live <30 ms SISO Cartridge Envelope & 24-Bit Integer PCM Seam Probe (Gate 3S / Alt+F Visual Probe, 0 floats, 0 emojis)
+    function probeAllSeams(optAppId) {
+      var t0 = Date.now();
+      var cat = (typeof DQF.catalog === "function") ? DQF.catalog() : { bricks: [], apps: [] };
+      var seams = [];
+      var byPort = Object.create(null);
+      var passCount = 0;
+      var failCount = 0;
+
+      function recordSeam(item) {
+        seams.push(item);
+        if (item.port) {
+          if (!byPort[item.port]) byPort[item.port] = { ok: true, count: 0, failCount: 0, items: [] };
+          byPort[item.port].count++;
+          if (!item.ok) {
+            byPort[item.port].ok = false;
+            byPort[item.port].failCount++;
+          }
+          byPort[item.port].items.push(item);
+        }
+        if (item.ok) passCount++;
+        else failCount++;
+      }
+
+      // 1. Universal XX1 Cartridge Envelope Contract across every doc.patch brick via frozen DQF.bindPort facades
+      for (var i = 0; i < cat.bricks.length; i++) {
+        var bm = cat.bricks[i];
+        var pMeta = bm && bm.doc && bm.doc.patch;
+        if (!pMeta || !pMeta.prefix || !Array.isArray(pMeta.fields)) continue;
+        var pfx = String(pMeta.prefix);
+        var port = typeof DQF.bindPort === "function" ? DQF.bindPort("dqf.ui_q64_trig", bm.id, true) : null;
+        if (!port || typeof port.encode !== "function" || typeof port.decode !== "function" || !port.ops) {
+          recordSeam({
+            seamId: "xx1." + pfx,
+            kind: "xx1_envelope",
+            prefix: pfx,
+            port: bm.id,
+            ok: false,
+            code: 0,
+            healedBit: -1,
+            peak: 0,
+            dcMeanAbs: 0,
+            status: "FAULT: MISSING_FROZEN_PORT_OR_CODEC"
+          });
+          continue;
+        }
+        var sampleSpec = Object.create(null);
+        for (var f = 0; f < pMeta.fields.length; f++) {
+          var fk = pMeta.fields[f][0];
+          var fb = pMeta.fields[f][1];
+          sampleSpec[fk] = fb >= 2 ? 1 : 0;
+        }
+        var sOk = true;
+        var sCode = 0;
+        var sBit = -1;
+        var sMsg = "PASS";
+        try {
+          sCode = port.encode(sampleSpec);
+          if (!Number.isSafeInteger(sCode)) {
+            sOk = false;
+            sMsg = "FAULT: ENCODE_NON_INTEGER";
+          } else {
+            var decInt = port.decode(sCode);
+            if (!decInt || decInt.code !== sCode) {
+              sOk = false;
+              sMsg = "FAULT: DECODE_INT_MISSING_CODE";
+            } else if (typeof port.ops.packPatchHex === "function" && typeof port.ops.unpackAndHealPatchHex === "function") {
+              var hexClean = port.ops.packPatchHex(sCode);
+              var decHex = port.decode(hexClean);
+              if (!decHex || decHex.code !== sCode || hexClean.slice(0, pfx.length) !== pfx) {
+                sOk = false;
+                sMsg = "FAULT: DECODE_HEX_PARITY";
+              } else {
+                var body8 = hexClean.slice(pfx.length);
+                var b0 = parseInt(body8.slice(0, 2), 16) ^ 4; // flip MSB-first bit 5
+                var bHex = (b0 & 255).toString(16).toUpperCase();
+                if (bHex.length < 2) bHex = "0" + bHex;
+                var mutHex = pfx + bHex + body8.slice(2);
+                var heal = port.ops.unpackAndHealPatchHex(mutHex);
+                sBit = (heal && typeof heal.healedBit === "number") ? Math.trunc(heal.healedBit) : -1;
+                if (!heal || !heal.ok || !heal.valid || !heal.healed || sBit !== 5 || heal.code !== sCode) {
+                  sOk = false;
+                  sMsg = "FAULT: CHIRAL16_1BIT_HEAL";
+                } else {
+                  sMsg = "PASS: code=" + sCode + " healBit=" + sBit + " hex=" + hexClean;
+                }
+              }
+            }
+          }
+        } catch (err) {
+          sOk = false;
+          sMsg = "FAULT: " + (err && err.message ? err.message : String(err));
+        }
+        recordSeam({
+          seamId: "xx1." + pfx,
+          kind: "xx1_envelope",
+          prefix: pfx,
+          port: bm.id,
+          ok: sOk,
+          code: Number.isSafeInteger(sCode) ? sCode : 0,
+          healedBit: sBit,
+          peak: 0,
+          dcMeanAbs: 0,
+          status: sMsg
+        });
+      }
+
+      // 2. Live 24-Bit Integer DSP Signal-Chain Micro-Slab Probes (24 ms @ 48 kHz = 1152 frames)
+      var corePort = typeof DQF.bindPort === "function" ? DQF.bindPort("dqf.ui_q64_trig", "dqf.music_core", true) : null;
+      var mPort = typeof DQF.bindPort === "function" ? DQF.bindPort("dqf.ui_q64_trig", "dqf.music_lattice", true) : null;
+      var tfPort = typeof DQF.bindPort === "function" ? DQF.bindPort("dqf.ui_q64_trig", "dqf.tone_forge", true) : null;
+      var fxPort = typeof DQF.bindPort === "function" ? DQF.bindPort("dqf.ui_q64_trig", "dqf.fx_rack", true) : null;
+      var distPort = typeof DQF.bindPort === "function" ? DQF.bindPort("dqf.ui_q64_trig", "dqf.distortion_cartridge", true) : null;
+
+      function inspectPcm(pL, pR, sid, portId, requireZeroStart) {
+        if (corePort && corePort.ops && typeof corePort.ops.probePcmSeamInt24 === "function") {
+          var pr = corePort.ops.probePcmSeamInt24(pL, pR, sid);
+          var zOk = requireZeroStart ? pr.zeroStartOk : true;
+          recordSeam({
+            seamId: sid,
+            kind: "pcm_int24",
+            prefix: "",
+            port: portId,
+            ok: Boolean(pr.ok && zOk),
+            code: 0,
+            healedBit: -1,
+            peak: pr.peak,
+            dcMeanAbs: pr.dcMeanAbs,
+            status: (pr.ok && zOk) ? pr.status : (zOk ? pr.status : "FAULT: NON_ZERO_SAMPLE0_CLICK")
+          });
+        }
+      }
+
+      if (mPort && mPort.ops && typeof mPort.ops.renderVoicesInt24 === "function") {
+        var dCode = (distPort && typeof distPort.encode === "function") ? distPort.encode({ topology: 2, driveIdx: 5, midFocus: 2, cabBody: 3, sustainComp: 2 }) : 7082;
+        var gLead = mPort.ops.renderVoicesInt24([2200], 90, "dqf_dist", 7800, 0, { distCode: dCode, velQ10: 920 });
+        inspectPcm(gLead.pcmL, gLead.pcmR, "dsp.driven_guitar_lead", "dqf.guitar_waveguide", true);
+        inspectPcm(gLead.pcmL, gLead.pcmR, "dsp.cab_fir128", "dqf.distortion_cartridge", true);
+
+        if (tfPort && tfPort.ops && typeof tfPort.ops.applyToneMatchStereoInt24 === "function") {
+          var tfL = new Int32Array(gLead.pcmL);
+          var tfR = new Int32Array(gLead.pcmR);
+          var tfCode = tfPort.encode({ subThump: 2, bodyWood: 4, midBite: 5, fizzCut: 2, matchBlend: 3 });
+          tfPort.ops.applyToneMatchStereoInt24(tfL, tfR, tfCode);
+          inspectPcm(tfL, tfR, "dsp.tf1_tone_match128", "dqf.tone_forge", false);
+        }
+
+        var gClean = mPort.ops.renderVoicesInt24([1470, 2205, 2940], 90, "chorus", 7600, 0);
+        inspectPcm(gClean.pcmL, gClean.pcmR, "dsp.clean_verse_bed", "dqf.music_lattice", true);
+
+        if (fxPort && fxPort.ops && typeof fxPort.ops.limitMasterBusInt24 === "function") {
+          var limL = new Int32Array(gLead.pcmL);
+          var limR = new Int32Array(gLead.pcmR);
+          fxPort.ops.limitMasterBusInt24(limL, limR, 7800, 2);
+          inspectPcm(limL, limR, "dsp.lookahead_lim_256", "dqf.fx_rack", false);
+        }
+      }
+
+      return {
+        appId: String(optAppId || (DQF.activeApp && DQF.activeApp.id) || ""),
+        ok: failCount === 0 && passCount > 0,
+        totalSeams: seams.length,
+        passCount: passCount,
+        failCount: failCount,
+        elapsedMs: Date.now() - t0,
+        seams: seams,
+        byPort: byPort
+      };
+    }
+
     function initDebugInspector(opts) {
       assertKnownKeys("initDebugInspector", opts, KEYS_INIT_DEBUG);
       var cfg = opts || {};
@@ -3202,6 +3372,8 @@
       var pickBannerEl = null;
       var hoverBoxEl = null;
       var lastWiringSnap = null;
+      var lastSeamProbe = null;
+      var selectedSeamPort = "";
 
       function resolveControlByKey(ctrlKey) {
         if (!ctrlKey || typeof document === "undefined") return null;
@@ -3549,6 +3721,15 @@
             lastWiringSnap = inspectWiringTopology(cfg.appId);
             renderDrawerBody();
             copyViaHost("", "Verified " + lastWiringSnap.passCount + "/" + lastWiringSnap.brickCount + " bricks (" + lastWiringSnap.elapsedMs + " ms)");
+          } else if (act === "probe-seams") {
+            lastSeamProbe = probeAllSeams(cfg.appId);
+            renderDrawerBody();
+            copyViaHost("", "Seam Probe: " + lastSeamProbe.passCount + "/" + lastSeamProbe.totalSeams + " PASS (" + lastSeamProbe.elapsedMs + " ms)");
+          } else if (act === "select-seam-node") {
+            var spId = actBtn.getAttribute("data-dbg-port") || "";
+            selectedSeamPort = (selectedSeamPort === spId) ? "" : spId;
+            expandedWireId = spId;
+            renderDrawerBody();
           } else if (act === "toggle-wire-doc") {
             var wid = actBtn.getAttribute("data-dbg-wid") || "";
             expandedWireId = (expandedWireId === wid) ? "" : wid;
@@ -3614,63 +3795,114 @@
           var okCls = snap.allOk ? "b-em" : "b-rose";
           var sAud = snap.signalAudit || { ok: true, busCount: 0, chainCount: 0, stateOwnerCount: 0, patchPortCount: 0, faults: [] };
           var g3wCls = sAud.ok ? "b-em" : "b-rose";
+          var prSnap = lastSeamProbe;
+          var prBadge = prSnap
+            ? ('<span class="badge ' + (prSnap.ok ? "b-em" : "b-rose") + '">Gate 3S Probe: ' + prSnap.passCount + "/" + prSnap.totalSeams + " PASS (" + prSnap.elapsedMs + " ms)</span>")
+            : '<span class="badge b-cyan">Gate 3S Ready</span>';
           wHtml.push(
             '<div class="dqf-dbg-box" style="border-color:#22d3ee66;">' +
               '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
                 '<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">' +
                   '<span class="badge ' + okCls + '">' + snap.passCount + "/" + snap.brickCount + " Bricks PASS (" + snap.elapsedMs + " ms)</span>" +
-                  '<span class="badge ' + g3wCls + '">Gate 3W: ' + (sAud.ok ? "PASS ✓" : ("FAIL (" + sAud.faults.length + ")")) + "</span>" +
+                  '<span class="badge ' + g3wCls + '">Gate 3W: ' + (sAud.ok ? "PASS" : ("FAIL (" + sAud.faults.length + ")")) + "</span>" +
+                  prBadge +
                 "</div>" +
-                '<button type="button" class="btn-sec mono" data-dbg-act="reverify-wiring" style="padding:3px 8px;font-size:10px;color:var(--emerald);">Verify &amp; Trace Seams</button>' +
+                '<div style="display:flex;gap:4px;flex-wrap:wrap;">' +
+                  '<button type="button" class="btn-pri mono" data-dbg-act="probe-seams" style="padding:3px 9px;font-size:10px;">\u25b6 Probe All Seams</button>' +
+                  '<button type="button" class="btn-sec mono" data-dbg-act="reverify-wiring" style="padding:3px 8px;font-size:10px;color:var(--emerald);">Verify DAG</button>' +
+                "</div>" +
               "</div>" +
               '<div style="font-size:10px;color:var(--text);line-height:145%;">' +
-                '<div><strong style="color:var(--cyan);">App Root:</strong> ' + escUiHtml(snap.appId || "(kernel)") + " → <strong>" + snap.directPortCount + "</strong> direct Interface (|) ports</div>" +
+                '<div><strong style="color:var(--cyan);">App Root:</strong> ' + escUiHtml(snap.appId || "(kernel)") + " \u2192 <strong>" + snap.directPortCount + "</strong> direct Interface (|) ports</div>" +
                 '<div><strong style="color:var(--amber);">Root-Cause Check:</strong> ' +
-                  (snap.rootCauses.length ? ('<span style="color:var(--rose);">FAULT IN ' + escUiHtml(snap.rootCauses.join(", ")) + "</span>") : '<span style="color:var(--emerald);">0 Faults • DOM Mount ' + (snap.mountOk ? "CLEAN ✓" : "WARN") + "</span>") +
+                  (snap.rootCauses.length ? ('<span style="color:var(--rose);">FAULT IN ' + escUiHtml(snap.rootCauses.join(", ")) + "</span>") : '<span style="color:var(--emerald);">0 Faults • DOM Mount ' + (snap.mountOk ? "CLEAN" : "WARN") + "</span>") +
                 "</div>" +
               "</div>" +
             "</div>"
           );
+
+          if (prSnap && selectedSeamPort && prSnap.byPort[selectedSeamPort]) {
+            var spRec = prSnap.byPort[selectedSeamPort];
+            var spRows = [];
+            for (var spi = 0; spi < spRec.items.length; spi++) {
+              var sIt = spRec.items[spi];
+              spRows.push(
+                '<div style="font-size:9px;padding:3px 6px;border-radius:5px;background:var(--deep);border:1px solid ' + (sIt.ok ? "#34d39955" : "#fb718588") + ';">' +
+                  '<strong style="color:' + (sIt.ok ? "var(--emerald)" : "var(--rose)") + ';">[' + escUiHtml(sIt.seamId) + "]</strong> " +
+                  escUiHtml(sIt.status) +
+                "</div>"
+              );
+            }
+            wHtml.push(
+              '<div class="dqf-dbg-box" style="border-color:#fbbf2466;">' +
+                '<div style="font-size:10px;font-weight:700;color:var(--amber);">Live Seam Receipt: ' + escUiHtml(selectedSeamPort) + "</div>" +
+                spRows.join("") +
+              "</div>"
+            );
+          }
 
           if (snap.signalWiring) {
             var sw = snap.signalWiring;
             var sigHtml = [];
             sigHtml.push(
               '<div class="dqf-dbg-box dqf-dbg-signal-map" style="border-color:#34d39966;">' +
-                '<div style="font-weight:700;font-size:11px;color:var(--emerald);">Signal-Chain, Bus &amp; State-Owner Schematic (doc.wiring)</div>'
+                '<div style="font-weight:700;font-size:11px;color:var(--emerald);">Visual SISO Patchbay, Bus &amp; Signal-Chain Schematic (doc.wiring)</div>'
             );
             if (sw.buses && sw.buses.length > 0) {
-              sigHtml.push('<div style="font-size:9px;color:var(--cyan);font-weight:700;margin-top:4px;">BUS TOPOLOGY (' + sw.buses.length + ')</div>');
+              sigHtml.push('<div style="font-size:9px;color:var(--cyan);font-weight:700;margin-top:4px;">LEFT-TO-RIGHT BUS LANES (' + sw.buses.length + ')</div>');
               for (var bi = 0; bi < sw.buses.length; bi++) {
                 var bus = sw.buses[bi];
+                var busNodesHtml = [];
+                var bPorts = Array.isArray(bus.ports) ? bus.ports : [];
+                for (var bpi = 0; bpi < bPorts.length; bpi++) {
+                  var bpId = bPorts[bpi];
+                  var bpPr = prSnap && prSnap.byPort[bpId];
+                  var bpBorder = bpPr ? (bpPr.ok ? "#34d399" : "#fb7185") : "#22d3ee55";
+                  var bpColor = bpPr ? (bpPr.ok ? "var(--emerald)" : "var(--rose)") : "var(--cyan)";
+                  busNodesHtml.push(
+                    '<button type="button" class="btn-sec mono" data-dbg-act="select-seam-node" data-dbg-port="' + escUiHtml(bpId) + '" style="padding:1px 6px;font-size:9px;border-color:' + bpBorder + ";color:" + bpColor + ';">' +
+                      escUiHtml(bpId.replace(/^dqf\./, "")) +
+                    "</button>"
+                  );
+                }
                 sigHtml.push(
-                  '<div style="font-size:9px;padding:3px 5px;background:var(--deep);border:1px solid var(--border);border-radius:5px;">' +
-                    '<strong style="color:var(--amber);">[Ch ' + bus.ch + ']</strong> <strong style="color:var(--strong);">' + escUiHtml(bus.label) + "</strong>" +
-                    (bus.ports && bus.ports.length ? (' <span style="color:var(--cyan);">← ' + escUiHtml(bus.ports.join(" + ")) + "</span>") : "") +
+                  '<div style="font-size:9px;padding:4px 6px;background:var(--deep);border:1px solid var(--border);border-radius:6px;display:flex;flex-direction:column;gap:3px;">' +
+                    '<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">' +
+                      '<span class="badge b-amb" style="font-size:9px;padding:1px 5px;">Ch ' + bus.ch + "</span>" +
+                      '<strong style="color:var(--strong);">' + escUiHtml(bus.label) + "</strong>" +
+                      '<span style="color:var(--emerald);">\u2190</span>' +
+                      busNodesHtml.join('<span style="color:var(--muted);">\u2192</span>') +
+                    "</div>" +
                     (bus.role ? ('<div style="color:var(--muted);">' + escUiHtml(bus.role) + "</div>") : "") +
                   "</div>"
                 );
               }
             }
             if (sw.chains && sw.chains.length > 0) {
-              sigHtml.push('<div style="font-size:9px;color:var(--amber);font-weight:700;margin-top:4px;">ORDERED STAGE CHAINS (' + sw.chains.length + ')</div>');
+              sigHtml.push('<div style="font-size:9px;color:var(--amber);font-weight:700;margin-top:4px;">ORDERED DSP &amp; CODEC STAGE BLOCKS (' + sw.chains.length + ')</div>');
               for (var ci = 0; ci < sw.chains.length; ci++) {
                 var ch = sw.chains[ci];
                 var stChips = [];
                 for (var si = 0; si < ch.stages.length; si++) {
                   var stg = ch.stages[si];
+                  var stPr = prSnap && prSnap.byPort[stg.port];
+                  var stBdr = stPr ? (stPr.ok ? "#34d399" : "#fb7185") : "var(--border)";
                   var tagBits = [stg.role];
                   if (stg.exclusive) tagBits.push("1x");
                   if (stg.attenuated) tagBits.push("atten");
-                  stChips.push('<span style="color:var(--strong);">' + escUiHtml(stg.id) + '</span><span style="color:var(--muted);">[' + escUiHtml(tagBits.join(":")) + "]</span>");
+                  stChips.push(
+                    '<button type="button" class="btn-sec mono" data-dbg-act="select-seam-node" data-dbg-port="' + escUiHtml(stg.port) + '" style="padding:2px 6px;font-size:9px;border-color:' + stBdr + ';">' +
+                      '<strong style="color:var(--strong);">' + escUiHtml(stg.id) + '</strong> <span style="color:var(--muted);">[' + escUiHtml(tagBits.join(":")) + "]</span>" +
+                    "</button>"
+                  );
                 }
                 sigHtml.push(
-                  '<div style="font-size:9px;padding:4px 6px;background:var(--deep);border:1px solid var(--border);border-radius:5px;line-height:145%;">' +
-                    '<div style="display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;">' +
+                  '<div style="font-size:9px;padding:4px 6px;background:var(--deep);border:1px solid var(--border);border-radius:6px;line-height:145%;">' +
+                    '<div style="display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;margin-bottom:3px;">' +
                       '<strong style="color:var(--cyan);">' + escUiHtml(ch.label) + "</strong>" +
                       (ch.forbidRoles && ch.forbidRoles.length ? ('<span style="color:var(--rose);">forbid: ' + escUiHtml(ch.forbidRoles.join(",")) + "</span>") : "") +
                     "</div>" +
-                    "<div>" + stChips.join(' <span style="color:var(--emerald);">→</span> ') + "</div>" +
+                    '<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">' + stChips.join('<span style="color:var(--emerald);">\u2192</span>') + "</div>" +
                   "</div>"
                 );
               }
@@ -3683,7 +3915,7 @@
                 sigHtml.push(
                   '<div style="font-size:9px;padding:3px 5px;background:var(--deep);border:1px solid var(--border);border-radius:5px;">' +
                     '<span style="color:' + ownColor + ';font-weight:700;">[' + escUiHtml(own.owner.toUpperCase()) + "]</span> " +
-                    '<strong style="color:var(--strong);">' + escUiHtml(own.key) + "</strong> → " +
+                    '<strong style="color:var(--strong);">' + escUiHtml(own.key) + "</strong> \u2192 " +
                     '<span style="color:var(--muted);">' + escUiHtml(own.syncSeam) + "</span>" +
                   "</div>"
                 );
@@ -3692,10 +3924,17 @@
             if (sw.patchPorts && sw.patchPorts.length > 0) {
               var pBadges = [];
               for (var pi = 0; pi < sw.patchPorts.length; pi++) {
-                pBadges.push('<span class="badge b-cyan" style="font-size:9px;padding:1px 5px;">' + escUiHtml(sw.patchPorts[pi].prefix) + "</span>");
+                var ppObj = sw.patchPorts[pi];
+                var ppPr = prSnap && prSnap.byPort[ppObj.port];
+                var ppCls = ppPr ? (ppPr.ok ? "b-em" : "b-rose") : "b-cyan";
+                pBadges.push(
+                  '<button type="button" class="badge mono ' + ppCls + '" data-dbg-act="select-seam-node" data-dbg-port="' + escUiHtml(ppObj.port) + '" style="font-size:9px;padding:2px 6px;cursor:pointer;">' +
+                    escUiHtml(ppObj.prefix) + (ppPr ? (ppPr.ok ? " [OK]" : " [ERR]") : "") +
+                  "</button>"
+                );
               }
               sigHtml.push(
-                '<div style="font-size:9px;color:var(--cyan);font-weight:700;margin-top:4px;">PATCH WIRES (' + sw.patchPorts.length + ')</div>' +
+                '<div style="font-size:9px;color:var(--cyan);font-weight:700;margin-top:4px;">CHIRAL16 PATCH WIRES (' + sw.patchPorts.length + ')</div>' +
                 '<div style="display:flex;gap:4px;flex-wrap:wrap;">' + pBadges.join("") + "</div>"
               );
             }
@@ -4934,6 +5173,7 @@
       mountPageModules: mountPageModules,
       initWorkspaceUndo: initWorkspaceUndo,
       inspectWiringTopology: inspectWiringTopology,
+      probeAllSeams: probeAllSeams,
       initDebugInspector: initDebugInspector,
       beginMountScope: beginMountScope,
       assertKnownKeys: assertKnownKeys,
@@ -4944,7 +5184,7 @@
     DQF.defineBrick({
       id: "dqf.ui_q64_trig",
       requires: [],
-      optional: ["wire.radix5_48", "dqf.wire_ecc", "dqf.s20_damper", "dqf.domain_skin", "dqf.page_cartridge", "ui.lens", "host.storage", "host.clipboard", "host.file_io"],
+      optional: ["wire.radix5_48", "dqf.wire_ecc", "dqf.s20_damper", "dqf.domain_skin", "dqf.page_cartridge", "ui.lens", "host.storage", "host.clipboard", "host.file_io", "dqf.music_core", "dqf.music_lattice", "dqf.distortion_cartridge", "dqf.fx_rack", "dqf.tone_forge", "dqf.guitar_waveguide"],
       legacyAlias: "ui",
       legacyTarget: uiApi,
       doc: uiMathBrick.doc,

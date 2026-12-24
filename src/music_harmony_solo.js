@@ -124,7 +124,7 @@
     DQF.defineBrick({
       id: "dqf.harmony_solo",
       legacyAlias: "harmonySolo",
-      requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.l02_tape", "dqf.s20_damper"],
+      requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.l02_tape", "dqf.s20_damper", "dqf.music_core"],
       doc: {
         title: "12-Bit Twin-Lead, Counter-Hook, Swell/Chime & L02 Bridge Solo Cartridge (HX1)",
         summary: "Bijective 12-bit HX1 Overdub Layer Brick (65536..69631) + Shared S20 BarOccupancyGrid Arbiter: governs Channel 6 twin-lead harmonies (6:5/5:4 3rds, 4:3 4ths, 6ths, 2:1 shimmer), <2800 bps rest-gap call-and-response licks, Verse-2 12th-fret bell harmonics/volume swells, and L02 Psi_d Bridge solos.",
@@ -173,6 +173,7 @@
       },
       create: function (ports) {
         var z2Ops = ports["z2.p0_quadrature"].ops;
+        var coreOps = ports["dqf.music_core"].ops;
         var prngOps = ports["dqf.prng_weyl"].ops;
         var l02Port = ports["dqf.l02_tape"];
         var s20Port = ports["dqf.s20_damper"];
@@ -456,6 +457,7 @@
               : 0;
             var s20Scaled = clampInt(Math.trunc((s20Centi * 4142) / 100), 0, 5200);
             bar.barLoadBps = clampInt(Math.trunc((bar.rawLoadBps * 65 + s20Scaled * 35) / 100), 0, 5200);
+            bar.l12Band = coreOps.evalL12PreloadBand(bar.barLoadBps);
             totalLoad += bar.barLoadBps;
             if (bar.barLoadBps > maxLoad) maxLoad = bar.barLoadBps;
 
@@ -721,7 +723,7 @@
                 allowFifthNode: allowFifthNode ? 1 : 0,
                 chordStage: bar.chordStage,
                 chordChangesNextBar: Boolean(bar.chordChangesNextBar),
-                hxPanSign: hxCfg.stereoPlacement === 1 ? 0 : ((b & 1) === 0 ? -1 : 1),
+                hxPanSign: hxCfg.stereoPlacement === 1 ? 0 : coreOps.quad4PanFromPhase(b, bar.barLoadBps),
                 hxGainPct: clampInt(Math.trunc(((useBellHere ? 25 : 22) * hxCfg.blendPct) / 100), 12, 34)
               });
               earCandyCount++;
@@ -776,7 +778,7 @@
                     durPulses: aDur,
                     ratio: aRatio,
                     hxVibrato: aDur >= 2,
-                    hxPanSign: hxCfg.stereoPlacement === 1 ? 0 : -1,
+                    hxPanSign: hxCfg.stereoPlacement === 1 ? 0 : coreOps.quad4PanFromPhase(b + ai, bar.barLoadBps),
                     hxGainPct: clampInt(Math.trunc((24 * hxCfg.blendPct) / 100), 14, 32),
                     hxHaasWide: hxCfg.stereoPlacement === 3,
                     octaveMul: 1,
@@ -883,6 +885,16 @@
           });
           plan.events = nextEvents;
           plan.hxCode12 = hxCfg.code;
+          var barsSummary = [];
+          for (var bsi = 0; bsi < grid.bars.length; bsi++) {
+            var gb = grid.bars[bsi];
+            barsSummary.push({
+              barIdx: gb.barIdx,
+              loadBps: gb.barLoadBps,
+              s20Dc: gb.s20Dc,
+              l12Band: gb.l12Band
+            });
+          }
           plan.occupancyGrid = {
             barCount: grid.barCount,
             avgLoadBps: grid.avgLoadBps,
@@ -891,7 +903,8 @@
             twinTaggedCount: twinTaggedCount,
             soloBarCount: soloBarCount,
             answerBarCount: answerBarCount,
-            earCandyCount: earCandyCount
+            earCandyCount: earCandyCount,
+            bars: barsSummary
           };
 
           return {
@@ -908,9 +921,12 @@
         }
 
         return {
-          encode: packPatchHex,
-          decode: function (hexStr) {
-            return unpackPatchHex(hexStr).spec;
+          encode: encodeHx12,
+          decode: function (codeOrHex) {
+            if (typeof codeOrHex === "string") {
+              return unpackPatchHex(codeOrHex).spec;
+            }
+            return decodeHx12(codeOrHex);
           },
           ops: {
             HX1_BASE: HX1_BASE,
@@ -924,11 +940,16 @@
             unpackPatchHex: unpackPatchHex,
             unpackAndHealPatchHex: function (rawStr) {
               var r = unpackPatchHex(rawStr);
+              var isOk = Boolean(r && r.valid);
               return {
-                ok: Boolean(r && r.valid),
+                ok: isOk,
+                valid: isOk ? 1 : 0,
+                healed: Boolean(isOk && r.healed),
                 code: r.code,
                 spec: r.spec,
-                healedBit: (r && r.healed) ? r.flippedBit : -1,
+                decoded: r.spec,
+                healedBit: (isOk && r.healed) ? r.flippedBit : -1,
+                flippedBit: (isOk && r.healed) ? r.flippedBit : -1,
                 hex: packPatchHex(r.code)
               };
             },

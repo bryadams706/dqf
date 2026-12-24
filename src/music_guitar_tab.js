@@ -746,9 +746,12 @@
         }
 
         return {
-          encode: packPatchHex,
-          decode: function (hexIn) {
-            return unpackPatchHex(hexIn).spec;
+          encode: encodeTb12,
+          decode: function (codeOrHex) {
+            if (typeof codeOrHex === "string") {
+              return unpackPatchHex(codeOrHex).spec;
+            }
+            return decodeTb12(codeOrHex);
           },
           ops: {
             TB1_BASE: TB1_BASE,
@@ -763,14 +766,16 @@
             unpackPatchHex: unpackPatchHex,
             unpackAndHealPatchHex: function (rawStr) {
               var r = unpackPatchHex(rawStr);
+              var isOk = Boolean(r && r.valid);
               return {
-                ok: Boolean(r && r.valid),
-                valid: Boolean(r && r.valid),
+                ok: isOk,
+                valid: isOk ? 1 : 0,
                 code: r.code,
                 spec: r.spec,
-                healed: Boolean(r && r.healed),
-                healedBit: r ? r.flippedBit : -1,
-                flippedBit: r ? r.flippedBit : -1,
+                decoded: r.spec,
+                healed: Boolean(isOk && r.healed),
+                healedBit: (isOk && r.healed) ? r.flippedBit : -1,
+                flippedBit: (isOk && r.healed) ? r.flippedBit : -1,
                 hex: packPatchHex(r.code)
               };
             },

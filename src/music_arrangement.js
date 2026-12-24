@@ -308,7 +308,8 @@
           var w0 = (u32 >>> 16) & 65535;
           var t0 = u32 & 65535;
           if (w0 >= 20480 && w0 < 24576 && crc16Ax1(w0) === t0) {
-            return { healed: false, healedBit: -1, flippedBit: -1, code: w0, spec: decodeAx12(w0), decoded: decodeAx12(w0), hex: "AX1" + toHex8Upper(u32) };
+            var d0 = decodeAx12(w0);
+            return { ok: true, valid: 1, healed: false, healedBit: -1, flippedBit: -1, code: w0, spec: d0, decoded: d0, hex: "AX1" + toHex8Upper(u32) };
           }
           for (var bit = 0; bit < 32; bit++) {
             var mask = (1 << (31 - bit)) >>> 0;
@@ -316,7 +317,8 @@
             var cw = (cand >>> 16) & 65535;
             var ct = cand & 65535;
             if (cw >= 20480 && cw < 24576 && crc16Ax1(cw) === ct) {
-              return { healed: true, healedBit: bit, flippedBit: bit, code: cw, spec: decodeAx12(cw), decoded: decodeAx12(cw), hex: "AX1" + toHex8Upper(cand) };
+              var dc = decodeAx12(cw);
+              return { ok: true, valid: 1, healed: true, healedBit: bit, flippedBit: bit, code: cw, spec: dc, decoded: dc, hex: "AX1" + toHex8Upper(cand) };
             }
           }
           throw new Error("Unrecoverable multi-bit corruption in AX1 patch hex");
@@ -1181,7 +1183,10 @@
         return {
           kind: "codec",
           encode: encodeAx12,
-          decode: decodeAx12,
+          decode: function (codeOrHex) {
+            if (typeof codeOrHex === "string") return unpackAndHealPatchHex(codeOrHex).spec;
+            return decodeAx12(codeOrHex);
+          },
           ops: {
             VERSE_ARP_NAMES_8: VERSE_ARP_NAMES_8,
             PHRASE_ARC_NAMES_4: PHRASE_ARC_NAMES_4,

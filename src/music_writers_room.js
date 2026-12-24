@@ -229,11 +229,17 @@
           }
           var direct = checkValid(buf);
           if (direct !== null) {
+            var dSpec0 = decodeWx12(direct);
             return {
+              ok: true,
+              valid: 1,
+              healed: false,
               code: direct,
-              decoded: decodeWx12(direct),
+              spec: dSpec0,
+              decoded: dSpec0,
               alreadyValid: true,
               healedBit: -1,
+              flippedBit: -1,
               hex: packPatchHex(direct)
             };
           }
@@ -242,11 +248,17 @@
             trial[bit >>> 3] ^= (1 << (7 - (bit & 7)));
             var healedCode = checkValid(trial);
             if (healedCode !== null) {
+              var dSpecH = decodeWx12(healedCode);
               return {
+                ok: true,
+                valid: 1,
+                healed: true,
                 code: healedCode,
-                decoded: decodeWx12(healedCode),
+                spec: dSpecH,
+                decoded: dSpecH,
                 alreadyValid: false,
                 healedBit: bit,
+                flippedBit: bit,
                 hex: packPatchHex(healedCode)
               };
             }
@@ -813,7 +825,10 @@
 
         return {
           encode: encodeWx12,
-          decode: decodeWx12,
+          decode: function (codeOrHex) {
+            if (typeof codeOrHex === "string") return unpackAndHealPatchHex(codeOrHex).spec;
+            return decodeWx12(codeOrHex);
+          },
           ops: {
             WX_BASE: WX_BASE,
             WX_SPAN: WX_SPAN,

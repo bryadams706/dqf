@@ -813,81 +813,6 @@ async function verifySinglePage(cdp, htmlPath) {
         "document.getElementById('btnLatAudition').click();" +
         "document.getElementById('btnLatMulPell').click();" +
         "const survivedMul70M = app.state.latPair[0] === 70000000;" +
-        "document.getElementById('btnOpenStyleAtlas').click();" +
-        "const styleModalOpen = !document.getElementById('styleAtlasModal').classList.contains('hidden');" +
-        "document.getElementById('btnRunPeelText').click();" +
-        "const peeledSxOk = styleModalOpen && (document.getElementById('sx1CodeBadge').textContent || '').indexOf('MX1') === 0 && app.state.verseProgCode16 >= 0 && app.state.customProgCode16 >= 0;" +
-        "document.getElementById('btnCloseStyleModal').click();" +
-        "document.getElementById('chkSongPedalDrone').checked = true; document.getElementById('chkLockKitToSong').checked = true;" +
-        "const ixRhySel = document.getElementById('selIxRhythm'); if (ixRhySel) { ixRhySel.value = '0'; ixRhySel.dispatchEvent(new Event('change')); }" +
-        "const partHarmBtn = document.getElementById('btnPartHarm'); if (partHarmBtn) partHarmBtn.click();" +
-        "const snareSel4 = document.getElementById('selSnareStyle'); if (snareSel4) { snareSel4.value = '4'; snareSel4.dispatchEvent(new Event('change')); }" +
-        "const snare4Ok = Boolean(snareSel4 && app.state.snareStyle === '4' && (document.getElementById('glbVoiceLabel').textContent || '').indexOf('Sizzle') >= 0);" +
-        "const hxInp = document.getElementById('inpHxPatchHex');" +
-        "const hxOrig = hxInp ? hxInp.value : '';" +
-        "if (hxInp && hxOrig.length === 11) { const hFlip = (parseInt(hxOrig.slice(3, 5), 16) ^ 2).toString(16).toUpperCase().padStart(2, '0'); hxInp.value = 'HX1' + hFlip + hxOrig.slice(5); document.getElementById('btnLoadHxPatch').click(); }" +
-        "const hxHealedOk = Boolean(hxInp && hxOrig.indexOf('HX1') === 0 && hxInp.value === hxOrig && document.getElementById('selHarmonyPreset') && app.state.activePlan && app.state.activePlan.occupancyGrid && app.state.activePlan.occupancyGrid.barCount >= 4 && app.state.activePlan.occupancyGrid.twinTaggedCount >= 1);" +
-        "const lvSel = document.getElementById('selLeadVocalPreset');" +
-        "if (lvSel) { lvSel.value = 'alt_rock_rosetta_singer'; lvSel.dispatchEvent(new Event('change')); }" +
-        "const lvInp = document.getElementById('inpLvPatchHex');" +
-        "const lvOrig = lvInp ? lvInp.value : '';" +
-        "if (lvInp && lvOrig.length === 11) { const lFlip = (parseInt(lvOrig.slice(3, 5), 16) ^ 2).toString(16).toUpperCase().padStart(2, '0'); lvInp.value = 'LV1' + lFlip + lvOrig.slice(5); document.getElementById('btnLoadLvPatch').click(); }" +
-        "const lvHealedOk = Boolean(lvSel && lvInp && lvOrig === 'LV12442C5AA' && lvInp.value === 'LV12442C5AA' && app.state.activePlan && app.state.activePlan.leadVocalPlan && app.state.activePlan.leadVocalPlan.active === 1 && app.state.activePlan.leadVocalPlan.syllableCount >= 2);" +
-        "const f1Spec = window.DQF.bricks['dqf.midi_ji'].ops.fromSongPlan(app.state.activePlan, 147, { kxCode12: 52219, lxCode12: 35395, hxCode12: 66770, lvCode12: 70722 });" +
-        "const f1Dec = window.DQF.bricks['dqf.midi_ji'].decode(window.DQF.bricks['dqf.midi_ji'].encode(f1Spec));" +
-        "const hasTrack6Harm = Boolean(f1Dec && Array.isArray(f1Dec.trackNames) && f1Dec.trackNames.some((n) => String(n).indexOf('Harmony & Solo') >= 0));" +
-        "const hasTrack7LeadVox = Boolean(f1Dec && Array.isArray(f1Dec.trackNames) && f1Dec.trackNames.some((n) => String(n).indexOf('Lead Vocal') >= 0));" +
-        "const f1MidiOk = Boolean(hxHealedOk && lvHealedOk && hasTrack6Harm && hasTrack7LeadVox && f1Dec && f1Dec.format === 1 && f1Dec.trackCount >= 7);" +
-        "const soloHarmBtn = document.querySelector('#songStemConsole button[data-stemsolo=\"harm\"]');" +
-        "if (soloHarmBtn) soloHarmBtn.click();" +
-        "const solo8Ok = Boolean(f1MidiOk && soloHarmBtn && app.state.soloStem === 'harm' && (document.getElementById('btnClearStemSolo').textContent || '').indexOf('SOLO:') === 0);" +
-        "const loopSecBtn = document.getElementById('btnLoopSection');" +
-        "if (loopSecBtn) loopSecBtn.click();" +
-        "const loopOnOk = Boolean(loopSecBtn && app.state.loopSectionActive === true && (loopSecBtn.textContent || '').indexOf('Loop:') >= 0);" +
-        "const dojoLaunchBtn = document.getElementById('btnLaunchVocalDojoTab1');" +
-        "const dojoDemoBtn = document.getElementById('btnDojoDemoTake');" +
-        "if (dojoLaunchBtn) dojoLaunchBtn.click();" +
-        "if (dojoDemoBtn) { dojoDemoBtn.click(); dojoDemoBtn.click(); }" +
-        "const vcInp = document.getElementById('inpVcPatchHex');" +
-        "const vcOrig = vcInp ? vcInp.value : '';" +
-        "if (vcInp && vcOrig.length === 11) { const vFlip = (parseInt(vcOrig.slice(3, 5), 16) ^ 4).toString(16).toUpperCase().padStart(2, '0'); vcInp.value = 'VC1' + vFlip + vcOrig.slice(5); document.getElementById('btnLoadVcPatch').click(); }" +
-        "const dojoDeltaTxt = (document.getElementById('dojoDeltaLine') && document.getElementById('dojoDeltaLine').textContent) || '';" +
-        "const vocalDojoOk = Boolean(dojoLaunchBtn && dojoDemoBtn && vcInp && vcOrig === 'VC1424D8D17' && vcInp.value === 'VC1424D8D17' && dojoDeltaTxt.indexOf('Take 2 locked') >= 0 && window.DQF.bricks['dqf.vocal_coach'] && window.DQF.bricks['host.mic_int16']);" +
-        "const songsTabBtn = document.querySelector('button.tab-btn[data-tab=\"songs\"]');" +
-        "if (songsTabBtn) songsTabBtn.click();" +
-        "document.getElementById('btnResetMusicDatum').click();" +
-        "const liveSlabApisOk = Boolean(vocalDojoOk && (!vcInp || vcInp.value === 'VC1422C1D3E') && loopOnOk && app.state.loopSectionActive === false && document.getElementById('btnExportStemsWav') && window.DQF.bricks['host.pcm_int24'] && typeof window.DQF.bricks['host.pcm_int24'].ops.createInt24Stream === 'function' && typeof window.DQF.bricks['dqf.orbital_song'].ops.extract8StemsInt24 === 'function' && typeof window.DQF.bricks['dqf.fx_rack'].ops.stepBusSlabInt24 === 'function');" +
-        "const reset8Ok = Boolean(liveSlabApisOk && snare4Ok && solo8Ok && app.state.soloStem === '' && (!lvSel || lvSel.value === 'pure_instrumental_off') && (!lvInp || lvInp.value === 'LV12440A5AB') && app.state.activePlan && app.state.activePlan.occupancyGrid && app.state.activePlan.occupancyGrid.soloBarCount >= 1 && (document.getElementById('btnClearStemSolo').textContent || '').indexOf('8/8 Stems') === 0 && (!ixRhySel || ixRhySel.value === '2') && app.state.trainerPart === 'band' && document.querySelectorAll('#songMvtTrack button[data-seekpulse]').length >= 4 && document.getElementById('selWritersContrast') && document.getElementById('selWritersContour'));" +
-        "const wxBadge0 = (document.getElementById('wx1PatchBadge') && document.getElementById('wx1PatchBadge').textContent) || '';" +
-        "const wxZ12A = document.getElementById('songZ12Pre').textContent || '';" +
-        "const takeBBtn = document.getElementById('btnWritersTakeB');" +
-        "if (takeBBtn) takeBBtn.click();" +
-        "const wxZ12B = document.getElementById('songZ12Pre').textContent || '';" +
-        "const wxTakeBOk = Boolean(reset8Ok && takeBBtn && wxBadge0.indexOf('WX1') === 0 && (takeBBtn.textContent || '').indexOf('Take B ★') === 0 && wxZ12A !== wxZ12B && window.DQF.bricks['dqf.writers_room'] && window.DQF.bricks['dqf.writers_room'].verify());" +
-        "const gwInp = document.getElementById('inpGwPatchHex');" +
-        "const gwOrig = gwInp ? gwInp.value : '';" +
-        "if (gwInp && gwOrig.length === 11) { const gFlip = (parseInt(gwOrig.slice(3, 5), 16) ^ 2).toString(16).toUpperCase().padStart(2, '0'); gwInp.value = 'GW1' + gFlip + gwOrig.slice(5); document.getElementById('btnLoadGwPatch').click(); }" +
-        "const tbInp = document.getElementById('inpTbPatchHex');" +
-        "const tbOrig = tbInp ? tbInp.value : '';" +
-        "if (tbInp && tbOrig.length === 11) { const tFlip = (parseInt(tbOrig.slice(3, 5), 16) ^ 2).toString(16).toUpperCase().padStart(2, '0'); tbInp.value = 'TB1' + tFlip + tbOrig.slice(5); document.getElementById('btnLoadTbPatch').click(); }" +
-        "const tbHealedOk = Boolean(tbInp && tbOrig === 'TB1C0009212' && tbInp.value === 'TB1C0009212');" +
-        "const jumpTabBtn = document.getElementById('btnJumpSongTab');" +
-        "if (jumpTabBtn) jumpTabBtn.click();" +
-        "const gtrTabTxt = (document.getElementById('songTabPre') && document.getElementById('songTabPre').textContent) || '';" +
-        "const tabSel = document.getElementById('selTabPreset');" +
-        "if (tabSel) { tabSel.value = 'svt_bass_4string_tab'; tabSel.dispatchEvent(new Event('change')); }" +
-        "const bassTabTxt = (document.getElementById('songTabPre') && document.getElementById('songTabPre').textContent) || '';" +
-        "const gwTabOk = Boolean(tbHealedOk && gwInp && gwOrig === 'GW1B519259C' && gwInp.value === 'GW1B519259C' && tbInp.value.indexOf('TB1') === 0 && tbInp.value !== 'TB1C0009212' && document.getElementById('songTabDrawer') && document.getElementById('songTabDrawer').open && gtrTabTxt.indexOf('e|') >= 0 && bassTabTxt.indexOf('4-String SVT Bass') >= 0 && window.DQF.bricks['dqf.guitar_waveguide'] && window.DQF.bricks['dqf.guitar_tab']);" +
-        "document.getElementById('btnResetMusicDatum').click();" +
-        "const allAutoPinsCnt = window.DQF.ui.pinMap().length;" +
-        "const freshBootSeedOk = Boolean(app.state.bootSongSeedU32 && app.state.bootSongSeedU32 !== 2654435769 && allAutoPinsCnt >= 240 && document.getElementById('selTimeSig').getAttribute('data-pin'));" +
-        "const axDatumOk = gwTabOk && (!tbInp || tbInp.value === 'TB1C0009212') && freshBootSeedOk && wxTakeBOk && survivedB70M && survivedMul70M && peeledSxOk && app.state.verseProgCode16 === -1 && (document.getElementById('arrCodeBadge').textContent || '') === 'AX1528028C0' && !document.getElementById('chkSongPedalDrone').checked && !document.getElementById('chkLockKitToSong').checked && document.getElementById('chkSongLrad').checked;" +
-        "const themeBtn = document.getElementById('btnToggleThemeQuick');" +
-        "const wasPaper = document.body.classList.contains('theme-paper');" +
-        "if (themeBtn) themeBtn.click();" +
-        "const themeToggled = document.body.classList.contains('theme-paper') !== wasPaper;" +
-        "if (themeBtn) themeBtn.click();" +
-        "document.getElementById('btnStopAll').click();" +
         "const hasSilverPellOpt = Boolean(document.querySelector('#selGenrePreset option[value=\"dqf_silver_pell\"]'));" +
         "return {" +
           "present: true," +
@@ -895,14 +820,144 @@ async function verifySinglePage(cdp, htmlPath) {
               "beforeRat.indexOf('3 : 2') >= 0 && afterRat.indexOf('4 : 3 (U)') >= 0 && " +
               "faultBadge.indexOf('FAULT') >= 0 && healBadge.indexOf('VALID') >= 0 && " +
               "z12NoAlpha && diceOk && beatCells === 64 && progPillCount >= 2 && progSummaryOk && songBadge.indexOf('Synthesized in') >= 0 && songZ12Ok && " +
-              "radarChipCnt >= 2 && d7FaultTxt.indexOf('FAULT') >= 0 && d7CleanTxt.indexOf('CLEAN') >= 0 && midiOk && genreBrickOk && dspBrickOk && hasSvtOpt && axDatumOk && themeToggled," +
-          "reason: 'keys=' + tonicOptCnt + ',cards=' + songCardCnt + ',dist=' + distBrickOk + '/' + dxHealedOk + ',fx=' + fxBrickOk + '/' + fxHealedOk + ',gx=' + gxHealedOk + ',cy=' + cyHealedOk + ',hx=' + hxHealedOk + '/' + hasTrack6Harm + '/' + f1MidiOk + '/' + reset8Ok + '/' + wxTakeBOk + '/' + axDatumOk + ',canon=' + canonOk + ',tile=' + tileOk + ',sDice=' + songDiceOk + ',pLock=' + progLockOk + ',5m=' + long5mOk + '(' + stats5m + '/rows=' + domRows5m + '),form=' + formSelOk + ',fresh=' + freshPlayOk + ',rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',dice=' + diceOk + ',beat=' + beatCells + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok + ',radar=' + radarChipCnt + ',d7=' + d7FaultTxt + '->' + d7CleanTxt + ',midi=' + midiOk + ',genre=' + genreBrickOk + ',dsp=' + dspBrickOk + ',svt=' + hasSvtOpt + ',theme=' + themeToggled" +
+              "radarChipCnt >= 2 && d7FaultTxt.indexOf('FAULT') >= 0 && d7CleanTxt.indexOf('CLEAN') >= 0 && midiOk && genreBrickOk && dspBrickOk && hasSvtOpt && survivedB70M && survivedMul70M," +
+          "reason: 'keys=' + tonicOptCnt + ',cards=' + songCardCnt + ',dist=' + distBrickOk + '/' + dxHealedOk + ',fx=' + fxBrickOk + '/' + fxHealedOk + ',gx=' + gxHealedOk + ',cy=' + cyHealedOk + ',canon=' + canonOk + ',tile=' + tileOk + ',sDice=' + songDiceOk + ',pLock=' + progLockOk + ',5m=' + long5mOk + '(' + stats5m + '/rows=' + domRows5m + '),form=' + formSelOk + ',fresh=' + freshPlayOk + ',rat=' + beforeRat + '->' + afterRat + ',r5=' + faultBadge + '->' + healBadge + ',z12=' + z12NoAlpha + ',dice=' + diceOk + ',beat=' + beatCells + ',pills=' + progPillCount + ',progSum=' + progSummaryOk + ',song=' + songBadge + '/' + songZ12Ok + ',radar=' + radarChipCnt + ',d7=' + d7FaultTxt + '->' + d7CleanTxt + ',midi=' + midiOk + ',genre=' + genreBrickOk + ',dsp=' + dspBrickOk + ',svt=' + hasSvtOpt" +
         "};" +
       "})()"
     );
     if (musicLabCheck && musicLabCheck.present) {
-      if (!musicLabCheck.ok) throw new Error("DQF Music Lab 2.9 check failed (" + (musicLabCheck.reason || "DOM mismatch") + ")");
-      notes.push("Music2.9=StudioFX1+Lookahead64+GrandPiano+DistDX1+5m800BPM");
+      if (!musicLabCheck.ok) throw new Error("DQF Music Lab core check failed (" + (musicLabCheck.reason || "DOM mismatch") + ")");
+      const musicLab8BusCheck = await evalJson(
+        cdp,
+        sid,
+        "(() => {" +
+          "const app = window.DQF && window.DQF.activeApp;" +
+          "document.getElementById('btnOpenStyleAtlas').click();" +
+          "const styleModalOpen = !document.getElementById('styleAtlasModal').classList.contains('hidden');" +
+          "document.getElementById('btnRunPeelText').click();" +
+          "const peeledSxOk = styleModalOpen && (document.getElementById('sx1CodeBadge').textContent || '').indexOf('MX1') === 0 && app.state.verseProgCode16 >= 0 && app.state.customProgCode16 >= 0;" +
+          "document.getElementById('btnCloseStyleModal').click();" +
+          "document.getElementById('chkSongPedalDrone').checked = true; document.getElementById('chkLockKitToSong').checked = true;" +
+          "const ixRhySel = document.getElementById('selIxRhythm'); if (ixRhySel) { ixRhySel.value = '0'; ixRhySel.dispatchEvent(new Event('change')); }" +
+          "const partHarmBtn = document.getElementById('btnPartHarm'); if (partHarmBtn) partHarmBtn.click();" +
+          "const snareSel4 = document.getElementById('selSnareStyle'); if (snareSel4) { snareSel4.value = '4'; snareSel4.dispatchEvent(new Event('change')); }" +
+          "const snare4Ok = Boolean(snareSel4 && app.state.snareStyle === '4' && (document.getElementById('glbVoiceLabel').textContent || '').indexOf('Sizzle') >= 0);" +
+          "const hxInp = document.getElementById('inpHxPatchHex');" +
+          "const hxOrig = hxInp ? hxInp.value : '';" +
+          "if (hxInp && hxOrig.length === 11) { const hFlip = (parseInt(hxOrig.slice(3, 5), 16) ^ 2).toString(16).toUpperCase().padStart(2, '0'); hxInp.value = 'HX1' + hFlip + hxOrig.slice(5); document.getElementById('btnLoadHxPatch').click(); }" +
+          "const hxHealedOk = Boolean(hxInp && hxOrig.indexOf('HX1') === 0 && hxInp.value === hxOrig && document.getElementById('selHarmonyPreset') && app.state.activePlan && app.state.activePlan.occupancyGrid && app.state.activePlan.occupancyGrid.barCount >= 4 && app.state.activePlan.occupancyGrid.twinTaggedCount >= 1);" +
+          "const lvSel = document.getElementById('selLeadVocalPreset');" +
+          "if (lvSel) { lvSel.value = 'alt_rock_rosetta_singer'; lvSel.dispatchEvent(new Event('change')); }" +
+          "const lvInp = document.getElementById('inpLvPatchHex');" +
+          "const lvOrig = lvInp ? lvInp.value : '';" +
+          "if (lvInp && lvOrig.length === 11) { const lFlip = (parseInt(lvOrig.slice(3, 5), 16) ^ 2).toString(16).toUpperCase().padStart(2, '0'); lvInp.value = 'LV1' + lFlip + lvOrig.slice(5); document.getElementById('btnLoadLvPatch').click(); }" +
+          "const lvHealedOk = Boolean(lvSel && lvInp && lvOrig === 'LV12442C5AA' && lvInp.value === 'LV12442C5AA' && app.state.activePlan && app.state.activePlan.leadVocalPlan && app.state.activePlan.leadVocalPlan.active === 1 && app.state.activePlan.leadVocalPlan.syllableCount >= 2);" +
+          "const f1Spec = window.DQF.bricks['dqf.midi_ji'].ops.fromSongPlan(app.state.activePlan, 147, { kxCode12: 52219, lxCode12: 35395, hxCode12: 66770, lvCode12: 70722 });" +
+          "const f1Dec = window.DQF.bricks['dqf.midi_ji'].decode(window.DQF.bricks['dqf.midi_ji'].encode(f1Spec));" +
+          "const hasTrack6Harm = Boolean(f1Dec && Array.isArray(f1Dec.trackNames) && f1Dec.trackNames.some((n) => String(n).indexOf('Harmony & Solo') >= 0));" +
+          "const hasTrack7LeadVox = Boolean(f1Dec && Array.isArray(f1Dec.trackNames) && f1Dec.trackNames.some((n) => String(n).indexOf('Lead Vocal') >= 0));" +
+          "const f1MidiOk = Boolean(hxHealedOk && lvHealedOk && hasTrack6Harm && hasTrack7LeadVox && f1Dec && f1Dec.format === 1 && f1Dec.trackCount >= 7);" +
+          "const soloHarmBtn = document.querySelector('#songStemConsole button[data-stemsolo=\"harm\"]');" +
+          "if (soloHarmBtn) soloHarmBtn.click();" +
+          "const solo8Ok = Boolean(f1MidiOk && soloHarmBtn && app.state.soloStem === 'harm' && (document.getElementById('btnClearStemSolo').textContent || '').indexOf('SOLO:') === 0);" +
+          "const loopSecBtn = document.getElementById('btnLoopSection');" +
+          "if (loopSecBtn) loopSecBtn.click();" +
+          "const loopOnOk = Boolean(loopSecBtn && app.state.loopSectionActive === true && (loopSecBtn.textContent || '').indexOf('Loop:') >= 0);" +
+          "const dojoLaunchBtn = document.getElementById('btnLaunchVocalDojoTab1');" +
+          "const dojoDemoBtn = document.getElementById('btnDojoDemoTake');" +
+          "if (dojoLaunchBtn) dojoLaunchBtn.click();" +
+          "if (dojoDemoBtn) { dojoDemoBtn.click(); dojoDemoBtn.click(); }" +
+          "const vcInp = document.getElementById('inpVcPatchHex');" +
+          "const vcOrig = vcInp ? vcInp.value : '';" +
+          "if (vcInp && vcOrig.length === 11) { const vFlip = (parseInt(vcOrig.slice(3, 5), 16) ^ 4).toString(16).toUpperCase().padStart(2, '0'); vcInp.value = 'VC1' + vFlip + vcOrig.slice(5); document.getElementById('btnLoadVcPatch').click(); }" +
+          "const dojoDeltaTxt = (document.getElementById('dojoDeltaLine') && document.getElementById('dojoDeltaLine').textContent) || '';" +
+          "const vocalDojoOk = Boolean(dojoLaunchBtn && dojoDemoBtn && vcInp && vcOrig === 'VC1424D8D17' && vcInp.value === 'VC1424D8D17' && dojoDeltaTxt.indexOf('Take 2 locked') >= 0 && window.DQF.bricks['dqf.vocal_coach'] && window.DQF.bricks['host.mic_int16']);" +
+          "const songsTabBtn = document.querySelector('button.tab-btn[data-tab=\"songs\"]');" +
+          "if (songsTabBtn) songsTabBtn.click();" +
+          "document.getElementById('btnResetMusicDatum').click();" +
+          "const liveSlabApisOk = Boolean(vocalDojoOk && (!vcInp || vcInp.value === 'VC1422C1D3E') && loopOnOk && app.state.loopSectionActive === false && document.getElementById('btnExportStemsWav') && window.DQF.bricks['host.pcm_int24'] && typeof window.DQF.bricks['host.pcm_int24'].ops.createInt24Stream === 'function' && typeof window.DQF.bricks['dqf.orbital_song'].ops.extract8StemsInt24 === 'function' && typeof window.DQF.bricks['dqf.fx_rack'].ops.stepBusSlabInt24 === 'function');" +
+          "const reset8Ok = Boolean(liveSlabApisOk && snare4Ok && solo8Ok && app.state.soloStem === '' && (!lvSel || lvSel.value === 'pure_instrumental_off') && (!lvInp || lvInp.value === 'LV12440A5AB') && app.state.activePlan && app.state.activePlan.occupancyGrid && app.state.activePlan.occupancyGrid.soloBarCount >= 1 && (document.getElementById('btnClearStemSolo').textContent || '').indexOf('8/8 Stems') === 0 && (!ixRhySel || ixRhySel.value === '2') && app.state.trainerPart === 'band' && document.querySelectorAll('#songMvtTrack button[data-seekpulse]').length >= 4 && document.getElementById('selWritersContrast') && document.getElementById('selWritersContour'));" +
+          "const wxBadge0 = (document.getElementById('wx1PatchBadge') && document.getElementById('wx1PatchBadge').textContent) || '';" +
+          "const wxZ12A = document.getElementById('songZ12Pre').textContent || '';" +
+          "const takeBBtn = document.getElementById('btnWritersTakeB');" +
+          "if (takeBBtn) takeBBtn.click();" +
+          "const wxZ12B = document.getElementById('songZ12Pre').textContent || '';" +
+          "const wxTakeBOk = Boolean(reset8Ok && takeBBtn && wxBadge0.indexOf('WX1') === 0 && (takeBBtn.textContent || '').indexOf('Take B ★') === 0 && wxZ12A !== wxZ12B && window.DQF.bricks['dqf.writers_room'] && window.DQF.bricks['dqf.writers_room'].verify());" +
+          "const gwInp = document.getElementById('inpGwPatchHex');" +
+          "const gwOrig = gwInp ? gwInp.value : '';" +
+          "if (gwInp && gwOrig.length === 11) { const gFlip = (parseInt(gwOrig.slice(3, 5), 16) ^ 2).toString(16).toUpperCase().padStart(2, '0'); gwInp.value = 'GW1' + gFlip + gwOrig.slice(5); document.getElementById('btnLoadGwPatch').click(); }" +
+          "const tbInp = document.getElementById('inpTbPatchHex');" +
+          "const tbOrig = tbInp ? tbInp.value : '';" +
+          "if (tbInp && tbOrig.length === 11) { const tFlip = (parseInt(tbOrig.slice(3, 5), 16) ^ 2).toString(16).toUpperCase().padStart(2, '0'); tbInp.value = 'TB1' + tFlip + tbOrig.slice(5); document.getElementById('btnLoadTbPatch').click(); }" +
+          "const tbHealedOk = Boolean(tbInp && tbOrig === 'TB1C0009212' && tbInp.value === 'TB1C0009212');" +
+          "const jumpTabBtn = document.getElementById('btnJumpSongTab');" +
+          "if (jumpTabBtn) jumpTabBtn.click();" +
+          "const gtrTabTxt = (document.getElementById('songTabPre') && document.getElementById('songTabPre').textContent) || '';" +
+          "const tabSel = document.getElementById('selTabPreset');" +
+          "if (tabSel) { tabSel.value = 'svt_bass_4string_tab'; tabSel.dispatchEvent(new Event('change')); }" +
+          "const bassTabTxt = (document.getElementById('songTabPre') && document.getElementById('songTabPre').textContent) || '';" +
+          "const gwTabOk = Boolean(tbHealedOk && gwInp && gwOrig === 'GW1B519259C' && gwInp.value === 'GW1B519259C' && tbInp.value.indexOf('TB1') === 0 && tbInp.value !== 'TB1C0009212' && document.getElementById('songTabDrawer') && document.getElementById('songTabDrawer').open && gtrTabTxt.indexOf('e|') >= 0 && bassTabTxt.indexOf('4-String SVT Bass') >= 0 && window.DQF.bricks['dqf.guitar_waveguide'] && window.DQF.bricks['dqf.guitar_tab']);" +
+          "document.getElementById('btnResetMusicDatum').click();" +
+          "const allAutoPinsCnt = window.DQF.ui.pinMap().length;" +
+          "const freshBootSeedOk = Boolean(app.state.bootSongSeedU32 && app.state.bootSongSeedU32 !== 2654435769 && allAutoPinsCnt >= 240 && document.getElementById('selTimeSig').getAttribute('data-pin'));" +
+          "const axDatumOk = gwTabOk && (!tbInp || tbInp.value === 'TB1C0009212') && freshBootSeedOk && wxTakeBOk && peeledSxOk && app.state.verseProgCode16 === -1 && (document.getElementById('arrCodeBadge').textContent || '') === 'AX1528028C0' && !document.getElementById('chkSongPedalDrone').checked && !document.getElementById('chkLockKitToSong').checked && document.getElementById('chkSongLrad').checked;" +
+          "const themeBtn = document.getElementById('btnToggleThemeQuick');" +
+          "const wasPaper = document.body.classList.contains('theme-paper');" +
+          "if (themeBtn) themeBtn.click();" +
+          "const themeToggled = document.body.classList.contains('theme-paper') !== wasPaper;" +
+          "if (themeBtn) themeBtn.click();" +
+          "document.getElementById('btnStopAll').click();" +
+          "return { ok: Boolean(axDatumOk && themeToggled), reason: 'peel=' + peeledSxOk + ',hx=' + hxHealedOk + ',lv=' + lvHealedOk + ',f1=' + f1MidiOk + ',dojo=' + vocalDojoOk + ',reset8=' + reset8Ok + ',wx=' + wxTakeBOk + ',gwTab=' + gwTabOk + ',ax=' + axDatumOk + ',theme=' + themeToggled };" +
+        "})()"
+      );
+      if (!musicLab8BusCheck || !musicLab8BusCheck.ok) {
+        throw new Error("DQF Music Lab 8-bus check failed (" + (musicLab8BusCheck ? musicLab8BusCheck.reason : "null") + ")");
+      }
+      const musicLabV38Check = await evalJson(
+        cdp,
+        sid,
+        "(() => {" +
+          "const app = window.DQF && window.DQF.activeApp;" +
+          "if (!app || app.id !== 'app.music_lab') return { ok: false, reason: 'no music_lab' };" +
+          "const tfBtn = document.getElementById('btnOpenToneForge');" +
+          "if (tfBtn) tfBtn.click();" +
+          "const tfOpenOk = Boolean(document.getElementById('toneForgeModal') && !document.getElementById('toneForgeModal').classList.contains('hidden'));" +
+          "const tfCleanBtn = document.getElementById('btnTfDemoClean');" +
+          "if (tfCleanBtn) tfCleanBtn.click();" +
+          "const tfInp = document.getElementById('inpTfPatchHex');" +
+          "const tfOrig = tfInp ? tfInp.value : '';" +
+          "if (tfInp && tfOrig.length === 11) { const tfFlip = (parseInt(tfOrig.slice(3, 5), 16) ^ 4).toString(16).toUpperCase().padStart(2, '0'); tfInp.value = 'TF1' + tfFlip + tfOrig.slice(5); document.getElementById('btnLoadTfPatch').click(); }" +
+          "const tfHealedOk = Boolean(tfOpenOk && tfInp && tfOrig.indexOf('TF1') === 0 && tfInp.value === tfOrig);" +
+          "const tfCloseBtn = document.getElementById('btnCloseToneForge');" +
+          "if (tfCloseBtn) tfCloseBtn.click();" +
+          "const claveTab2 = document.querySelector('button.tab-btn[data-tab=\"clave\"]');" +
+          "if (claveTab2) claveTab2.click();" +
+          "const claveSel239 = document.getElementById('selClavePreset');" +
+          "if (claveSel239) { claveSel239.value = 'full239'; claveSel239.dispatchEvent(new Event('change')); }" +
+          "const clave239Ok = ((document.getElementById('claveSummaryBadge') && document.getElementById('claveSummaryBadge').textContent) || '').indexOf('239 Steps • 169 Crest') === 0;" +
+          "const latTab4b = document.querySelector('button.tab-btn[data-tab=\"lattice\"]');" +
+          "if (latTab4b) latTab4b.click();" +
+          "document.getElementById('inpLatA').value = '1'; document.getElementById('inpLatB').value = '0';" +
+          "document.getElementById('btnLatMulPell').click(); document.getElementById('btnLatMulP6').click();" +
+          "const p6UnitOk = (app.state.latPair[0] === 1 && app.state.latPair[1] === 0);" +
+          "document.getElementById('btnLatMulPilot').click(); document.getElementById('btnLatMulPilotInv').click();" +
+          "const p5InvUnitOk = (app.state.latPair[0] === 1 && app.state.latPair[1] === 0);" +
+          "const seamSnap = (window.DQF && window.DQF.ui && typeof window.DQF.ui.probeAllSeams === 'function') ? window.DQF.ui.probeAllSeams('app.music_lab') : null;" +
+          "const richSel = document.getElementById('selBandRichness');" +
+          "if (richSel) { richSel.value = 'trio_4piece'; richSel.dispatchEvent(new Event('change')); }" +
+          "const trioOk = Boolean(richSel && !document.getElementById('chkSongGtr2').checked && !document.getElementById('chkSongHarm').checked);" +
+          "document.getElementById('btnResetMusicDatum').click();" +
+          "document.getElementById('btnStopAll').click();" +
+          "return {" +
+            "ok: Boolean(tfHealedOk && clave239Ok && p6UnitOk && p5InvUnitOk && trioOk && seamSnap && seamSnap.ok && seamSnap.totalSeams >= 28)," +
+            "reason: 'tf=' + tfHealedOk + ',clave239=' + clave239Ok + ',p6=' + p6UnitOk + ',p5i=' + p5InvUnitOk + ',trio=' + trioOk + ',seams=' + (seamSnap ? (seamSnap.passCount + '/' + seamSnap.totalSeams) : 'none')" +
+          "};" +
+        "})()"
+      );
+      if (!musicLabV38Check || !musicLabV38Check.ok) {
+        throw new Error("DQF Music Lab 3.8 check failed (" + (musicLabV38Check ? musicLabV38Check.reason : "null") + ")");
+      }
+      notes.push("Music3.8=TF1+Clave239+P6P5Inv+Gate3S+8BarRing");
     }
 
     // Unified SISO Cartridge Deck (3-cartridge <template> hot-swap + beginMountScope zero-leak check; split per cartridge for CLASS-29 CDP isolation)

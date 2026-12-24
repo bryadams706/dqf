@@ -177,7 +177,8 @@
           var w0 = (u32 >>> 16) & 65535;
           var t0 = u32 & 65535;
           if (w0 >= 28672 && w0 < 32768 && crc16Pg1(w0) === t0) {
-            return { healed: false, healedBit: -1, code: w0, decoded: decodePg12(w0), hex: "PG1" + toHex8Upper(u32) };
+            var dPg0 = decodePg12(w0);
+            return { ok: true, valid: 1, healed: false, healedBit: -1, flippedBit: -1, code: w0, spec: dPg0, decoded: dPg0, hex: "PG1" + toHex8Upper(u32) };
           }
           for (var bit = 0; bit < 32; bit++) {
             var mask = (1 << (31 - bit)) >>> 0;
@@ -185,7 +186,8 @@
             var cw = (cand >>> 16) & 65535;
             var ct = cand & 65535;
             if (cw >= 28672 && cw < 32768 && crc16Pg1(cw) === ct) {
-              return { healed: true, healedBit: bit, code: cw, decoded: decodePg12(cw), hex: "PG1" + toHex8Upper(cand) };
+              var dPgc = decodePg12(cw);
+              return { ok: true, valid: 1, healed: true, healedBit: bit, flippedBit: bit, code: cw, spec: dPgc, decoded: dPgc, hex: "PG1" + toHex8Upper(cand) };
             }
           }
           throw new Error("Unrecoverable multi-bit corruption in PG1 patch hex");
@@ -640,7 +642,10 @@
         return {
           kind: "codec",
           encode: encodePg12,
-          decode: decodePg12,
+          decode: function (codeOrHex) {
+            if (typeof codeOrHex === "string") return unpackAndHealPatchHex(codeOrHex).spec;
+            return decodePg12(codeOrHex);
+          },
           ops: {
             ARCHETYPE_NAMES_8: ARCHETYPE_NAMES_8,
             PAGE_PRESETS_4: PAGE_PRESETS_4,
