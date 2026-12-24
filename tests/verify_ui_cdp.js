@@ -823,8 +823,19 @@ async function verifySinglePage(cdp, htmlPath) {
         "const loopSecBtn = document.getElementById('btnLoopSection');" +
         "if (loopSecBtn) loopSecBtn.click();" +
         "const loopOnOk = Boolean(loopSecBtn && app.state.loopSectionActive === true && (loopSecBtn.textContent || '').indexOf('Loop:') >= 0);" +
+        "const dojoLaunchBtn = document.getElementById('btnLaunchVocalDojoTab1');" +
+        "const dojoDemoBtn = document.getElementById('btnDojoDemoTake');" +
+        "if (dojoLaunchBtn) dojoLaunchBtn.click();" +
+        "if (dojoDemoBtn) { dojoDemoBtn.click(); dojoDemoBtn.click(); }" +
+        "const vcInp = document.getElementById('inpVcPatchHex');" +
+        "const vcOrig = vcInp ? vcInp.value : '';" +
+        "if (vcInp && vcOrig.length === 11) { const vFlip = (parseInt(vcOrig.slice(3, 5), 16) ^ 4).toString(16).toUpperCase().padStart(2, '0'); vcInp.value = 'VC1' + vFlip + vcOrig.slice(5); document.getElementById('btnLoadVcPatch').click(); }" +
+        "const dojoDeltaTxt = (document.getElementById('dojoDeltaLine') && document.getElementById('dojoDeltaLine').textContent) || '';" +
+        "const vocalDojoOk = Boolean(dojoLaunchBtn && dojoDemoBtn && vcInp && vcOrig === 'VC1424D8D17' && vcInp.value === 'VC1424D8D17' && dojoDeltaTxt.indexOf('Take 2 locked') >= 0 && window.DQF.bricks['dqf.vocal_coach'] && window.DQF.bricks['host.mic_int16']);" +
+        "const songsTabBtn = document.querySelector('button.tab-btn[data-tab=\"songs\"]');" +
+        "if (songsTabBtn) songsTabBtn.click();" +
         "document.getElementById('btnResetMusicDatum').click();" +
-        "const liveSlabApisOk = Boolean(loopOnOk && app.state.loopSectionActive === false && document.getElementById('btnExportStemsWav') && window.DQF.bricks['host.pcm_int24'] && typeof window.DQF.bricks['host.pcm_int24'].ops.createInt24Stream === 'function' && typeof window.DQF.bricks['dqf.orbital_song'].ops.extract8StemsInt24 === 'function' && typeof window.DQF.bricks['dqf.fx_rack'].ops.stepBusSlabInt24 === 'function');" +
+        "const liveSlabApisOk = Boolean(vocalDojoOk && (!vcInp || vcInp.value === 'VC1422C1D3E') && loopOnOk && app.state.loopSectionActive === false && document.getElementById('btnExportStemsWav') && window.DQF.bricks['host.pcm_int24'] && typeof window.DQF.bricks['host.pcm_int24'].ops.createInt24Stream === 'function' && typeof window.DQF.bricks['dqf.orbital_song'].ops.extract8StemsInt24 === 'function' && typeof window.DQF.bricks['dqf.fx_rack'].ops.stepBusSlabInt24 === 'function');" +
         "const reset8Ok = Boolean(liveSlabApisOk && snare4Ok && solo8Ok && app.state.soloStem === '' && (!lvSel || lvSel.value === 'pure_instrumental_off') && (!lvInp || lvInp.value === 'LV12440A5AB') && app.state.activePlan && app.state.activePlan.occupancyGrid && app.state.activePlan.occupancyGrid.soloBarCount >= 1 && (document.getElementById('btnClearStemSolo').textContent || '').indexOf('8/8 Stems') === 0 && (!ixRhySel || ixRhySel.value === '2') && app.state.trainerPart === 'band' && document.querySelectorAll('#songMvtTrack button[data-seekpulse]').length >= 4 && document.getElementById('selWritersContrast') && document.getElementById('selWritersContour'));" +
         "const wxBadge0 = (document.getElementById('wx1PatchBadge') && document.getElementById('wx1PatchBadge').textContent) || '';" +
         "const wxZ12A = document.getElementById('songZ12Pre').textContent || '';" +

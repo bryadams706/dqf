@@ -37,6 +37,7 @@
 /* @dqf-import src/music_harmony_solo.js */
 /* @dqf-import src/music_lead_vocal.js */
 /* @dqf-import src/music_lattice.js */
+/* @dqf-import src/music_vocal_coach.js */
 /* @dqf-import src/music_writers_room.js */
 /* @dqf-import src/music_style_harvester.js */
 /* @dqf-import src/prime_kernel.js */

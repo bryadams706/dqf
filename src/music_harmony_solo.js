@@ -790,11 +790,12 @@
             var bar2 = (pIdx2 >= 0 && pIdx2 < grid.bars.length) ? grid.bars[pIdx2] : null;
             var isCh1Note = (!ev2.overdubChannel || ev2.overdubChannel === 1) && ev2.role !== "verse_g2_dyad_answer";
 
-            // On HX1 Bridge Solo bars, tuck Ch 1 down to Beat-1 / mid-bar palm-muted root anchors so the two lead guitars never collide!
+            // On HX1 Bridge Solo bars, tuck Ch 1 down to Beat-1 / mid-bar / solo-breath palm-muted root anchors so the two lead guitars never collide AND 2-pulse solo breaths never drop into a hole!
             if (isCh1Note && bar2 && soloBridgeBarMap[pIdx2] === 1) {
               var relHere = Math.trunc(ev2.relPulse || 0);
               var midBeat = Math.trunc(bar2.pulses / 2);
-              if (relHere === 0 || relHere === midBeat) {
+              var inSoloBreathGap = (relHere >= Math.max(3, bar2.pulses - 2));
+              if (relHere === 0 || relHere === midBeat || inSoloBreathGap) {
                 var chR2 = bar2.chordStage;
                 ev2.palm = true;
                 ev2.durPulses = 1;
