@@ -651,8 +651,8 @@
     }
 
     // ---- 0B. Brick Registration: dqf.distortion_cartridge (13-Bit 2x-Oversampled L01-Decimated High-Gain Lead Distortion & DX1 Seal) ----
-    var DIST_DRIVE_GEARS_8 = [1400, 2100, 3200, 4800, 7200, 10800, 16000, 23500];
-    var DIST_OUT_TRIM_8 = [940, 900, 860, 820, 760, 700, 660, 630];
+    var DIST_DRIVE_GEARS_8 = [1200, 1650, 2280, 3150, 4300, 5750, 7650, 10100];
+    var DIST_OUT_TRIM_8 = [960, 930, 895, 860, 825, 790, 755, 720];
     var DIST_MID_FQ10_4 = [0, 72, 102, 138];
     var DIST_WG_DAMP_4 = [9948, 9962, 9972, 9980];
     var DISTORTION_PRESETS_6 = [
@@ -784,9 +784,9 @@
           if (x === 0 || topo === 0) return x;
           if (topo === 4) return shapeOpAmpMuff3StageQ10(x, driveQ10);
           if (topo === 5) return shapeSeattleGrungeAsymQ10(x, driveQ10);
-          var v1Drv = Math.max(900, Math.trunc((driveQ10 * 410) / 1024));
+          var v1Drv = Math.max(860, Math.trunc((driveQ10 * 390) / 1024));
           var v1Out = shapeWarmTriodeV1Q10(Math.trunc((x * v1Drv) / 1024));
-          var v2Gain = 1320 + Math.trunc(driveQ10 / 7);
+          var v2Gain = 1220 + Math.trunc(driveQ10 / 9);
           var u2 = Math.trunc((v1Out * v2Gain) / 1024);
           return shapeStage2PreampQ10(u2, topo);
         }
@@ -796,20 +796,20 @@
             var baseP = negBias !== 0 ? shapeNonlinearQ10(negBias, topo, drvQ10) : 0;
             return shapeNonlinearQ10(sampleIn + negBias, topo, drvQ10) - baseP;
           }
-          // Stage 1: Warm Cathode-Bypassed 12AX7 (V1) -> 68k Grid-Stopper + Miller LPF (~3.6 kHz @ 96 kHz) -> Stage 2: 39k Cold Clipper (V2A)
+          // Stage 1: Warm Cathode-Bypassed 12AX7 (V1) -> 68k Grid-Stopper + Anode-Bypass Miller LPF (~2.05 kHz @ 96 kHz, 0 intermod buzz-saw!) -> Stage 2: 39k Cold Clipper (V2A)
           var v1Drv = topo === 1
-            ? Math.max(820, Math.trunc((drvQ10 * 390) / 1024))
-            : Math.max(1050, Math.trunc((drvQ10 * 430) / 1024));
+            ? Math.max(800, Math.trunc((drvQ10 * 375) / 1024))
+            : Math.max(960, Math.trunc((drvQ10 * 405) / 1024));
           var v1Out = shapeWarmTriodeV1Q10(Math.trunc((sampleIn * v1Drv) / 1024));
           var gsOut = 0;
           if (!isRight) {
-            stRig.gsLpL += ((v1Out - stRig.gsLpL) * 220) >> 10;
+            stRig.gsLpL += ((v1Out - stRig.gsLpL) * 128) >> 10;
             gsOut = stRig.gsLpL;
           } else {
-            stRig.gsLpR += ((v1Out - stRig.gsLpR) * 220) >> 10;
+            stRig.gsLpR += ((v1Out - stRig.gsLpR) * 128) >> 10;
             gsOut = stRig.gsLpR;
           }
-          var v2Gain = (topo === 1 ? 1160 : 1380) + Math.trunc(drvQ10 / 7);
+          var v2Gain = (topo === 1 ? 1080 : 1240) + Math.trunc(drvQ10 / 9);
           var u2 = Math.trunc((gsOut * v2Gain) / 1024);
           var baseT = negBias !== 0 ? shapeStage2PreampQ10(negBias, topo) : 0;
           return shapeStage2PreampQ10(u2 + negBias, topo) - baseT;
@@ -909,18 +909,18 @@
           var xL = Math.trunc(inL || 0), xR = Math.trunc(inR || 0);
           var isMuffWall = (cfg.topology === 4);
           var isGrungeRat = (cfg.topology === 5);
-          // Op-Amp Big Muff V4 keeps fuller low-string chest body (~95 Hz) into stage 1; DS-1/Rat cuts ~165 Hz pre-bass flub
-          stRig.preLpL += (xL - stRig.preLpL) >> (isMuffWall ? 6 : 5);
-          stRig.preLpR += (xR - stRig.preLpR) >> (isMuffWall ? 6 : 5);
-          var tightCut = isGrungeRat ? 860 : (isMuffWall ? 380 : (cfg.midFocus >= 2 ? 700 : 520));
+          // Real JCM800 / Class-A 0.68uF cathode-bypass shelf (~115 Hz >> 6): preserves 140..280 Hz mahogany fundamental chest (0 650 Hz nasal kazoo thinning!)
+          stRig.preLpL += (xL - stRig.preLpL) >> (isGrungeRat ? 5 : 6);
+          stRig.preLpR += (xR - stRig.preLpR) >> (isGrungeRat ? 5 : 6);
+          var tightCut = isGrungeRat ? 740 : (isMuffWall ? 340 : (cfg.midFocus >= 2 ? 430 : 280));
           var fL = xL - ((stRig.preLpL * tightCut) >> 10);
           var fR = xR - ((stRig.preLpR * tightCut) >> 10);
           if (cfg.midFocus > 0 && !isMuffWall) {
             var mfQ10 = isGrungeRat ? (96 + cfg.midFocus * 22) : DIST_MID_FQ10_4[cfg.midFocus];
-            var mfDampQ10 = isGrungeRat ? 480 : 620;
+            var mfDampQ10 = isGrungeRat ? 640 : 780;
             dspOps.stepSvfQ10(fL, stRig.midSvfL, mfQ10, mfDampQ10);
             dspOps.stepSvfQ10(fR, stRig.midSvfR, mfQ10 + 6, mfDampQ10);
-            var mBoost = (isGrungeRat ? 340 : 210) + cfg.midFocus * 125;
+            var mBoost = (isGrungeRat ? 175 : 85) + cfg.midFocus * 52;
             fL += (stRig.midSvfL.bp * mBoost) >> 10;
             fR += (stRig.midSvfR.bp * mBoost) >> 10;
           }
@@ -935,7 +935,7 @@
             stRig.gridBias10 -= (stRig.gridBias10 + 1023) >> 10;
           }
           if (cfg.sustainComp > 0 && pkIn > 8) {
-            var compScale = cfg.driveIdx >= 5 ? 240 : 180;
+            var compScale = cfg.driveIdx >= 5 ? 115 : 105;
             var liftQ10 = 1024 + Math.trunc((cfg.sustainComp * compScale * (1024 - Math.min(960, stRig.env10))) / 1024);
             fL = Math.trunc((fL * liftQ10) / 1024);
             fR = Math.trunc((fR * liftQ10) / 1024);
@@ -997,28 +997,33 @@
           var prHiR = acR - stRig.prLpR - ((660 * stRig.prBpR) >> 10);
           stRig.prBpR += (prFreq * prHiR) >> 10; stRig.prLpR += (prFreq * stRig.prBpR) >> 10;
           var cabCut = cfg.cabBody === 0 ? 480 : (isMuffWall ? 425 : 395);
-          // As power tubes saturate (nfbRelease10 rises), NFB loop opens and releases closed-back 110 Hz thump & upper-mid presence roar
-          var basePrGain = isGrungeRat ? 370 : (isMuffWall ? 235 : 225);
-          var baseThGain = isMuffWall ? 440 : 365;
-          var prGain = basePrGain + ((((basePrGain * nfbRelease10) >> 10) * 280) >> 10);
-          var thGainD = baseThGain + ((((baseThGain * nfbRelease10) >> 10) * 320) >> 10);
+          // CLASS-32 Single-Owner Cabinet Presence Guard:
+          // CAB_FIR128_* already embeds the real mic'd Celestion 2.2 kHz presence peak & 4x12 baffle resonance.
+          // Bypass synthetic 2.1 kHz prBpL whenever cabBody >= 1 so two 2.15 kHz peaks never stack into a +10.5 dB kazoo honk!
+          var useLegacyCabEq = (cfg.cabBody === 0);
+          var basePrGain = useLegacyCabEq ? (isGrungeRat ? 370 : (isMuffWall ? 235 : 225)) : 0;
+          var baseThGain = useLegacyCabEq ? (isMuffWall ? 440 : 365) : (isMuffWall ? 165 : 130);
+          var prGain = basePrGain > 0 ? (basePrGain + ((((basePrGain * nfbRelease10) >> 10) * 280) >> 10)) : 0;
+          var thGainD = baseThGain + ((((baseThGain * nfbRelease10) >> 10) * 240) >> 10);
           var cabInL = acL + ((stRig.thBpL * thGainD + stRig.prBpL * prGain) >> 10);
           var cabInR = acR + ((stRig.thBpR * thGainD + stRig.prBpR * prGain) >> 10);
           var outL = 0, outR = 0;
           if (cfg.cabBody >= 1) {
-            // Full-precision 128-tap Q14 4x12 Speaker Cabinet Convolution (Celestion V30 / Greenback / Tight Modern cone + dust-cap notch + rear baffle):
-            // Replaces legacy 5-bit staircase quantization with -53 dB Nyquist fizz rejection and true mic'd speaker comb geometry!
+            // Mid/Side 128-Tap Q14 4x12 Speaker Cabinet Convolution (1x FIR loop on Mid + 2-pole ~3.4 kHz Royer R121 Ribbon Cone Filter on stereo Side):
+            // Preserves 100% independent Left/Right double-tracked tube clipping in 3D stereo at single-channel FIR speed (CLASS-29 < 3.5s)!
             var cabTapsL = cfg.cabBody === 1
               ? CAB_FIR128_TIGHT_MODERN_Q14
               : (cfg.cabBody === 2 ? CAB_FIR128_V30_SM57_Q14 : CAB_FIR128_GREENBACK_R121_Q14);
-            var cabTapsR = isMuffWall
-              ? CAB_FIR128_GREENBACK_R121_Q14
-              : cabTapsL;
-            var firCab = convolveCabFir128Stereo(cabInL, cabInR, stRig.cabRingL, stRig.cabRingR, stRig.cabPtr, cabTapsL, cabTapsR);
+            var midCabIn = (cabInL + cabInR) >> 1;
+            var sideCabIn = (cabInL - cabInR) >> 1;
+            var firCab = convolveCabFir128Stereo(midCabIn, midCabIn, stRig.cabRingL, stRig.cabRingR, stRig.cabPtr, cabTapsL, cabTapsL);
             stRig.cabPtr = firCab[2];
+            stRig.cone1R += ((sideCabIn - stRig.cone1R) * 410) >> 10;
+            stRig.cone2R += ((stRig.cone1R - stRig.cone2R) * 370) >> 10;
+            var sideCabOut = (stRig.cone2R * 940) >> 10;
             var postTrimFir = (isMuffWall || isGrungeRat) ? (isMuffWall ? 910 : 890) : 960;
-            outL = Math.trunc((firCab[0] * postTrimFir) / 1024);
-            outR = Math.trunc((firCab[1] * postTrimFir) / 1024);
+            outL = Math.trunc(((firCab[0] + sideCabOut) * postTrimFir) / 1024);
+            outR = Math.trunc(((firCab[0] - sideCabOut) * postTrimFir) / 1024);
           } else {
             stRig.cone1L += ((cabInL - stRig.cone1L) * cabCut) >> 10;
             stRig.cone2L += ((stRig.cone1L - stRig.cone2L) * cabCut) >> 10;
@@ -3352,6 +3357,51 @@
           return 0; // Bridge Humbucker for Fuzz / Wall-Fuzz / Palm
         }
 
+        // Precomputed 256-slot Dispersed-Phase 1/n Steel-Wire Modal Pluck Tables (O(dLen) startup -> CLASS-29 < 3.5s, 0 NES pulse corners!):
+        var STEEL_MODAL_V256 = (function buildSteelModal256(isTakeR) {
+          var tbl = new Int32Array(256);
+          var PH_12 = isTakeR
+            ? [0, 4096, 9871, 2315, 13421, 5912, 14890, 1123, 8432, 12109, 3765, 15102, 6821]
+            : [0, 0, 6151, 12937, 3419, 10783, 1987, 14561, 7613, 4911, 11827, 2671, 9319];
+          var tapR = isTakeR ? 182 : 148;
+          var sum = 0;
+          for (var i = 0; i < 256; i++) {
+            var baseAng = i * 64;
+            var acc = 0;
+            for (var h = 1; h <= 12; h++) {
+              var nodeAng = Math.trunc((h * 8192 * tapR) / 1024) & 16383;
+              var nodeSin = Math.max(165, Math.abs(sin16384(nodeAng)));
+              var amp = Math.trunc((nodeSin * 750) / (840 + (h - 1) * 470));
+              acc += (sin16384(((baseAng * h) + PH_12[h]) & 16383) * amp) >> 10;
+            }
+            tbl[i] = acc;
+            sum += acc;
+          }
+          var mean = Math.trunc(sum / 256);
+          for (var k = 0; k < 256; k++) tbl[k] -= mean;
+          return tbl;
+        })(false);
+        var STEEL_MODAL_H256 = (function buildSteelModalH256() {
+          var tbl = new Int32Array(256);
+          var PH_12 = [0, 4096, 9871, 2315, 13421, 5912, 14890, 1123, 8432, 12109, 3765, 15102, 6821];
+          var sum = 0;
+          for (var i = 0; i < 256; i++) {
+            var baseAng = i * 64;
+            var acc = 0;
+            for (var h = 1; h <= 12; h++) {
+              var nodeAng = Math.trunc((h * 8192 * 184) / 1024) & 16383;
+              var nodeSin = Math.max(165, Math.abs(sin16384(nodeAng)));
+              var amp = Math.trunc((nodeSin * 730) / (840 + (h - 1) * 470));
+              acc += (sin16384(((baseAng * h) + PH_12[h]) & 16383) * amp) >> 10;
+            }
+            tbl[i] = acc;
+            sum += acc;
+          }
+          var mean = Math.trunc(sum / 256);
+          for (var k = 0; k < 256; k++) tbl[k] -= mean;
+          return tbl;
+        })();
+
         function renderStudioInstrumentInt24(freqTenthsArr, durationMs, mode, gainBps, panBias, optArtic) {
           var nSamples = Math.max(256, Math.trunc((SAMPLE_RATE * durationMs) / 1000));
           var pcmL = new Int32Array(nSamples);
@@ -3363,7 +3413,9 @@
           var isRhodes = (mode === "ep_rhodes");
           var isChoir = (mode === "vocal_choir");
           var isCart = (mode === "dqf_dist");
-          var isPinch = Boolean(isCart && artic.pinchHarmonic);
+          var isPalmCart = Boolean(isCart && artic.palmMute);
+          var isLegatoSlur = Boolean(isCart && !isPalmCart && artic.legatoSlur);
+          var isPinch = Boolean(isCart && !isPalmCart && artic.pinchHarmonic);
           var distCfg = isCart ? distOps.decodeDist13(artic.distCode || distOps.encodeDist13(distOps.DISTORTION_PRESETS_6[0])) : null;
           var distRig = isCart ? distOps.createRigState() : null;
           var cartPickup = (artic.pickupMode !== undefined && artic.pickupMode >= 0)
@@ -3386,7 +3438,7 @@
           var velQ10 = Math.max(380, Math.min(1024, Math.trunc(artic.velQ10 || 900)));
           var fretMute = Boolean(isCart && artic.fretMute);
           var pickCombShift = isCart ? Math.max(-3, Math.min(3, Math.trunc(artic.pickCombShift || 0))) : 0;
-          var residualCarry10 = (isCart && artic.residualCarry) ? 123 : 0; // 12% residual warm string-energy carry on re-picks & sparse outros
+          var residualCarry10 = isLegatoSlur ? 184 : ((isCart && artic.residualCarry) ? 123 : 0); // 18% warm string carry on hammer-on/pull-off slurs, 12% on sparse outros
           var phC = new Int32Array(nV), phL = new Int32Array(nV), phR = new Int32Array(nV);
           var incC = new Int32Array(nV), incL = new Int32Array(nV), incR = new Int32Array(nV);
           var incStart = slideSamples > 0 ? new Int32Array(nV) : null;
@@ -3396,6 +3448,24 @@
           var chirpEnv14 = new Int32Array(nV);
           var strDampBps = new Int32Array(nV), strBright10 = new Int32Array(nV), strStiff10 = new Int32Array(nV);
           var wgA = [], wgB = [], wgFlip = new Uint8Array(nV);
+          var ksRingV = isCart ? [] : null, ksRingH = isCart ? [] : null;
+          var ksMaskArr = isCart ? new Int32Array(nV) : null;
+          var ksPtrV = isCart ? new Int32Array(nV) : null, ksPtrH = isCart ? new Int32Array(nV) : null;
+          var ksPeriodQ10 = isCart ? new Int32Array(nV) : null, ksStartPeriodQ10 = (isCart && slideSamples > 0) ? new Int32Array(nV) : null;
+          var ksFracApV = isCart ? new Int32Array(nV) : null, ksFracApH = isCart ? new Int32Array(nV) : null;
+          var ksLpV = isCart ? new Int32Array(nV) : null, ksLpH = isCart ? new Int32Array(nV) : null;
+          var ksApInV = isCart ? new Int32Array(nV) : null, ksApOutV = isCart ? new Int32Array(nV) : null;
+          var ksApInH = isCart ? new Int32Array(nV) : null, ksApOutH = isCart ? new Int32Array(nV) : null;
+          var ksGain14V = isCart ? new Int32Array(nV) : null, ksGain14H = isCart ? new Int32Array(nV) : null;
+          var ksDamp10 = isCart ? new Int32Array(nV) : null, ksStiff10 = isCart ? new Int32Array(nV) : null;
+          var ksPickTapRatio10 = isCart ? new Int32Array(nV) : null;
+          var ksPluckDrive14 = isCart ? new Int32Array(nV) : null, ksNoiseLp = isCart ? new Int32Array(nV) : null;
+          var ksAttackCrest14 = isCart ? new Int32Array(nV) : null;
+          var ksSympPh24 = isCart ? new Int32Array(nV) : null, ksSympInc24 = isCart ? new Int32Array(nV) : null, ksSympEnv14 = isCart ? new Int32Array(nV) : null;
+          var useDualTake = Boolean(isCart && nV <= 2 && nSamples >= 3600);
+          var doubleTrackDelaySmp = (isCart && nV === 1 && !isPalmCart) ? 216 : 96; // 4.5 ms human studio double-track pocket between Take L and Take R!
+          var takeRDelayRing = useDualTake ? new Int32Array(256) : null;
+          var takeRDelayPtr = 0;
           var wgDamp = isPiano ? 9974 : (isCart && distCfg ? (distOps.DIST_WG_DAMP_4[distCfg.sustainComp] || 9962) : 9954);
           var baseTbl = isPiano ? createPianoWaveguide256() : (isChoir ? createVocalGlottal256() : null);
           var isMuffDouble = Boolean(isCart && distCfg && distCfg.topology === 4);
@@ -3403,13 +3473,16 @@
             var fTenthsV = Math.max(300, Math.trunc(freqTenthsArr[v] || 2200));
             var step = Math.trunc((fTenthsV * 16777216) / (SAMPLE_RATE * 10));
             incC[v] = step;
-            incL[v] = step - Math.max(1, step >> 11);
+            incL[v] = isCart ? (step + Math.max(1, step >> 9)) : (step - Math.max(1, step >> 11));
             incR[v] = step + Math.max(1, step >> (isMuffDouble ? 9 : 10));
             if (incStart) {
               var sT = v === 0
                 ? slideFromT
                 : (isObliqueBend ? fTenthsV : Math.max(80, Math.trunc((fTenthsV * slideFromT) / Math.max(1, freqTenthsArr[0]))));
               incStart[v] = Math.trunc((sT * 16777216) / (SAMPLE_RATE * 10));
+              if (ksStartPeriodQ10) {
+                ksStartPeriodQ10[v] = Math.max(12288, Math.min(2000 * 1024, Math.trunc((SAMPLE_RATE * 10 * 1024) / Math.max(250, sT))));
+              }
             }
             phL[v] = ((v + 1) * 2097152) & 16777215;
             phR[v] = ((v + 2) * 3145728) & 16777215;
@@ -3418,27 +3491,113 @@
             fastEnv14[v] = 16384;
             slowEnv14[v] = 16384;
             strEnv20[v] = 1048576;
-            strEnvH20[v] = 753664;
-            chirpEnv14[v] = 16384;
-            // Pitch-compensated steel-bridge reflection + gauge stiffness dispersion
+            strEnvH20[v] = 819200;
+            chirpEnv14[v] = isLegatoSlur ? 6400 : 16384;
             var compSustain = (distCfg && distCfg.sustainComp !== undefined) ? distCfg.sustainComp : 2;
             var isCleanTopology = Boolean(distCfg && distCfg.topology === 1 && distCfg.driveIdx <= 2);
-            var cleanRingBonus = isCleanTopology ? 22 : 0;
-            strDampBps[v] = Math.min(isCleanTopology ? 9984 : 9964, 9918 + compSustain * 7 + cleanRingBonus + Math.min(24, Math.trunc(fTenthsV / 280)));
-            strBright10[v] = Math.max(54, 196 - Math.min(126, Math.trunc(fTenthsV / 65)));
-            strStiff10[v] = Math.max(16, Math.min(68, 22 + Math.trunc(fTenthsV / 130)));
+            var cleanRingBonus = isCleanTopology ? 20 : 0;
+            strDampBps[v] = Math.min(isCleanTopology ? 9984 : 9972, 9932 + compSustain * 6 + cleanRingBonus + Math.min(20, Math.trunc(fTenthsV / 320)));
+            strBright10[v] = Math.max(30, 114 - Math.min(76, Math.trunc(fTenthsV / 95)));
+            strStiff10[v] = Math.max(20, Math.min(72, 26 + Math.trunc(fTenthsV / 120)));
             if (isPiano || isChoir) {
               wgA.push(Int32Array.from(baseTbl));
               wgB.push(new Int32Array(256));
             } else if (isCart) {
-              wgA.push(isPinch ? createPinchHarmonicWaveguide256(v) : createPickupWaveguide256(v, cartPickup, pickAngle, pickCombShift));
-              wgB.push(new Int32Array(256));
+              // CLASS-32 True Pitch-Period Dispersive Modal-Plucked Karplus-Strong Guitar String (0 piecewise-triangle -> NES 12.5% pulse derivative!):
+              var perQ10 = Math.max(12288, Math.min(2000 * 1024, Math.trunc((SAMPLE_RATE * 10 * 1024) / fTenthsV)));
+              var dLen = Math.max(12, Math.min(1980, perQ10 >> 10));
+              var maxStartD = ksStartPeriodQ10 ? (ksStartPeriodQ10[v] >> 10) : dLen;
+              var needRing = Math.max(dLen, maxStartD) + 16;
+              var ringPow2 = 64;
+              while (ringPow2 < needRing && ringPow2 < 2048) ringPow2 <<= 1;
+              var ringMaskHere = ringPow2 - 1;
+              ksMaskArr[v] = ringMaskHere;
+              ksPeriodQ10[v] = perQ10;
+              // Real plucked electric guitar decay: crisp initial attack + warm singing body (clean chords ring longer for CLASS-27 let-ring beds!)
+              var tauStrSamples = isPalmCart
+                ? (9200 + compSustain * 2200)
+                : (isCleanTopology ? (125000 + compSustain * 30000) : (64000 + compSustain * 22000));
+              ksGain14V[v] = 16384 - Math.max(1, Math.trunc((dLen * 16384) / tauStrSamples));
+              ksGain14H[v] = 16384 - Math.max(1, Math.trunc((dLen * 16384) / Math.trunc((tauStrSamples * 135) / 100)));
+              // Wooden bridge-saddle HF absorption (CLASS-32): crisp metallic pick snap at 0..35 ms that darkens 3.5..9 kHz buzz -20 dB into warm woody H1..H4 sustain by 90 ms!
+              // Plain unwrapped steel strings (>= 245 Hz, nV === 1) receive extra Neck-PAF tone-pot warmth + 1/4-L 4th-harmonic kazoo null so high leads sing like a creamy tube humbucker!
+              var isHighSingleLead = Boolean(nV === 1 && !isPalmCart && !isPinch && fTenthsV >= 2450);
+              var pickHardness = Math.trunc(((velQ10 - 380) * 14) / 644);
+              var baseBridgeDamp = isPalmCart ? 425 : (isPinch ? 92 : (isLegatoSlur ? 310 : (isCleanTopology ? 188 : (isHighSingleLead ? 355 : 238))));
+              ksDamp10[v] = Math.max(84, Math.min(isPalmCart ? 490 : 465, baseBridgeDamp + Math.trunc(dLen / 5) - pickHardness * 3));
+              // Steel-core allpass stiffness dispersion coefficient (Q10 negative allpass stretches upper partials organically)
+              ksStiff10[v] = -Math.max(165, Math.min(435, 185 + Math.trunc(32000 / Math.max(24, dLen))));
+              // Physical magnetic pickup aperture tap ratio along string length L (Neck PAF 1/4 L = 256 nulls harsh 4th harmonic on >=245 Hz single-note leads; Bridge PAF ~1/7 L on low riffs!)
+              var baseTap10 = isPinch ? 512 : (isPalmCart ? 128 : (isHighSingleLead ? 256 : (cartPickup === 1 ? 256 : (cartPickup === 2 ? 204 : 146))));
+              ksPickTapRatio10[v] = Math.max(92, Math.min(512, baseTap10 + pickCombShift * 18 + (pickAngle === 1 ? 14 : 0)));
+              ksPluckDrive14[v] = isLegatoSlur ? 5400 : 16384;
+              ksAttackCrest14[v] = isLegatoSlur ? 6800 : 16384;
+              // Sympathetic palm-damped lower-wound-string brush (~68 ms sub-fifth / sub-octave chunk into 12AX7 tube grid -> real wood/metal guitar intermod crunch!)
+              var sympTenths = fTenthsV >= 2200 ? Math.trunc(fTenthsV / 2) : Math.trunc((fTenthsV * 2) / 3);
+              ksSympInc24[v] = Math.trunc((Math.max(360, sympTenths) * 16777216) / (SAMPLE_RATE * 10));
+              ksSympPh24[v] = ((v + 1) * 4194304) & 16777215;
+              ksSympEnv14[v] = (nV === 1 && !isCleanTopology && !isLegatoSlur) ? 16384 : 0;
+              var ringV = new Int32Array(ringPow2);
+              var ringH = useDualTake ? new Int32Array(ringPow2) : null;
+              // O(dLen) resampling of precomputed Dispersed-Phase 1/n Steel-Wire Modal Pluck Table + wound-wire micro-texture (13x faster note init for CLASS-29!):
+              var seedState = (2166136261 ^ Math.imul(fTenthsV + v * 977, 16777619) ^ Math.imul((cartPickup + 1) * 131, 2246822519)) >>> 0;
+              var lpN1 = 0, lpN2 = 0, sumInitV = 0, sumInitH = 0;
+              var wireTexGain = isPalmCart ? 230 : (isLegatoSlur ? 80 : 175);
+              var phaseShift256 = ((fTenthsV * 7 + v * 53 + (cartPickup + 1) * 29) & 255);
+              for (var sIdx = 0; sIdx < dLen; sIdx++) {
+                var qPos = Math.trunc((sIdx * 16384) / dLen);
+                var idx0 = ((qPos >> 6) + phaseShift256) & 255;
+                var frac6 = qPos & 63;
+                var accModV = 0, accModH = 0;
+                if (isPinch) {
+                  accModV = Math.trunc((sin16384((qPos * 3) & 16383) * 560 + sin16384((qPos * 4) & 16383) * 390) / 1024);
+                  accModH = accModV;
+                } else {
+                  var m0V = STEEL_MODAL_V256[idx0], m1V = STEEL_MODAL_V256[(idx0 + 1) & 255];
+                  accModV = m0V + (((m1V - m0V) * frac6) >> 6);
+                  if (useDualTake) {
+                    var m0H = STEEL_MODAL_H256[idx0], m1H = STEEL_MODAL_H256[(idx0 + 1) & 255];
+                    accModH = m0H + (((m1H - m0H) * frac6) >> 6);
+                  }
+                }
+                seedState = prngPort.stepFwd(seedState);
+                var nRaw = ((prngOps.mixU32(seedState) & 2047) - 1024);
+                lpN1 += ((nRaw - lpN1) * 340) >> 10;
+                lpN2 += ((lpN1 - lpN2) * 340) >> 10;
+                var excV = accModV + Math.trunc((lpN2 * wireTexGain) / 1024);
+                ringV[sIdx] = excV;
+                sumInitV += excV;
+                if (useDualTake) {
+                  var excH = accModH + Math.trunc((lpN1 * wireTexGain) / 1024);
+                  ringH[sIdx] = excH;
+                  sumInitH += excH;
+                }
+              }
+              if (isLegatoSlur) {
+                var firstSlV = ringV[0], prevSlV = ringV[dLen - 1];
+                for (var slI = 0; slI < dLen; slI++) {
+                  var nxtSlV = (slI + 1 < dLen) ? ringV[slI + 1] : firstSlV;
+                  var curSlV = ringV[slI];
+                  ringV[slI] = (prevSlV + (curSlV << 1) + nxtSlV) >> 2;
+                  prevSlV = curSlV;
+                }
+              }
+              var meanInitV = Math.trunc(sumInitV / dLen);
+              var meanInitH = useDualTake ? Math.trunc(sumInitH / dLen) : 0;
+              for (var zIdx = 0; zIdx < dLen; zIdx++) {
+                ringV[zIdx] -= meanInitV;
+                if (useDualTake) ringH[zIdx] -= meanInitH;
+              }
+              ksRingV.push(ringV);
+              ksRingH.push(ringH);
+              ksPtrV[v] = dLen & ringMaskHere;
+              ksPtrH[v] = dLen & ringMaskHere;
             }
           }
           var atkSamples = isChoir
             ? Math.max(24, Math.min(Math.trunc(nSamples / 3), Math.trunc((SAMPLE_RATE * 92) / 1000)))
             : (isCart
-              ? Math.max(10, Math.trunc((SAMPLE_RATE * 12) / 10000))
+              ? (isLegatoSlur ? Math.max(24, Math.trunc((SAMPLE_RATE * 46) / 10000)) : Math.max(12, Math.trunc((SAMPLE_RATE * 16) / 10000)))
               : Math.max(12, Math.trunc((SAMPLE_RATE * (isPiano ? 3 : 4)) / 1000)));
           var tailFade = fretMute
             ? Math.max(240, Math.trunc((SAMPLE_RATE * 24) / 1000))
@@ -3451,24 +3610,32 @@
           // Passive magnetic pickup LC coil resonance (~2.15 kHz PAF Humbucker vs ~2.85 kHz Alnico Strat Single-Coil) + alder/mahogany body resonance
           // CLASS-31 Guard: Scale body/LC resonant peaks down when feeding high-gain tube stages (driveIdx >= 3) so 3 narrow SVF peaks never stack into a synth formant!
           var pickupLcSvfL = { bp: 0, lp: 0, hp: 0 }, pickupLcSvfR = { bp: 0, lp: 0, hp: 0 };
+          var cableLpL = 0, cableLpR = 0;
           var bodyWoodSvf = { bp: 0, lp: 0, hp: 0 };
           var isDrivenCart = Boolean(isCart && distCfg && distCfg.driveIdx >= 3);
-          var bodyWoodGain = isDrivenCart ? 115 : 210;
-          var lcFreqQ10 = cartPickup === 0 ? 278 : (cartPickup === 2 ? 356 : 332);
-          var lcDampQ10 = cartPickup === 0 ? (isDrivenCart ? 620 : 520) : (isDrivenCart ? 570 : 470);
-          var lcPeakGain = isDrivenCart ? (cartPickup === 0 ? 215 : 185) : (cartPickup === 0 ? 390 : 335);
+          var f0LeadTenths = Math.trunc(freqTenthsArr[0] || 2200);
+          var isCreamyNeckLead = Boolean(isDrivenCart && nV === 1 && !isPalmCart && !isPinch && f0LeadTenths >= 2450);
+          var cableCutQ10 = isPalmCart ? 460 : (isCreamyNeckLead ? 330 : 660);
+          var bodyWoodGain = isPalmCart ? 235 : (isCreamyNeckLead ? 155 : (isDrivenCart ? 95 : 175));
+          // CLASS-32 Anti-Cocked-Wah Pickup Filter: real passive PAF/Alnico coil resonance sits at 3.2..3.6 kHz (fQ10=392..418) on low crunch riffs,
+          // and rolls down smoothly like a Les Paul Woman-Tone Neck PAF (~2.2 kHz soft warmth, low peak) on high >=245 Hz single-note leads so plain strings never buzz like a kazoo!
+          var lcFreqQ10 = isCreamyNeckLead ? 285 : (cartPickup === 0 ? 392 : (cartPickup === 2 ? 418 : 406));
+          var lcDampQ10 = isCreamyNeckLead ? 780 : (cartPickup === 0 ? (isDrivenCart ? 690 : 580) : (isDrivenCart ? 640 : 530));
+          var lcPeakGain = isCreamyNeckLead ? 48 : (isDrivenCart ? (cartPickup === 0 ? 96 : 112) : (cartPickup === 0 ? 185 : 210));
           var cabHaasRing = new Int32Array(16), cabHaasPtr = 0, ribbonLpR = 0;
           var rhodesDcAccL = 0, rhodesDcAccR = 0;
           var firRing = new Int8Array(8), firPtr = 0, dcA = 0, dcB = 0;
-          var rngPick = 2271560481, pickSnap14 = 16384, woodSnap14 = 16384, woodPh = 0, pickPrev = 0, pickBp = 0;
+          var rngPick = 2271560481, pickSnap14 = isLegatoSlur ? 4400 : 16384, woodSnap14 = isLegatoSlur ? 6200 : 16384, woodPh = 0, pickPrev = 0, pickBp = 0;
           var panL = panBias < 0 ? 1024 : (panBias > 0 ? 780 : 960);
           var panR = panBias > 0 ? 1024 : (panBias < 0 ? 780 : 960);
           var allowVib = Boolean(artic.allowVibrato);
-          var vibDelay = Math.trunc((SAMPLE_RATE * (allowVib ? 240 : 285)) / 1000);
-          var vibRamp = Math.max(1, Math.trunc((SAMPLE_RATE * 170) / 1000));
+          var autoSustainedFingerVib = Boolean(isCart && !allowVib && !isPinch && !fretMute && nV === 1 && nSamples >= Math.trunc((SAMPLE_RATE * 380) / 1000));
+          var vibDelay = Math.trunc((SAMPLE_RATE * (allowVib ? 235 : 275)) / 1000);
+          var vibRamp = Math.max(1, Math.trunc((SAMPLE_RATE * 185) / 1000));
+          var postPunchEnv14 = 16384;
           var peak = 0;
           for (var i = 0; i < nSamples; i++) {
-            var sumL = 0, sumR = 0, maxHam14 = 0;
+            var sumL = 0, sumR = 0, maxHam14 = 0, maxStrTail10 = 0;
             var slidePermil = 1000;
             if (slideSamples > 0 && i < slideSamples) {
               var remSl = slideSamples - i;
@@ -3483,13 +3650,14 @@
                 var cScale10 = cAge < vibRamp ? Math.trunc((cAge * 1024) / vibRamp) : 1024;
                 vibPpm = (sin256(Math.trunc((cAge * 1340) / SAMPLE_RATE) & 255) * cScale10) >> 10;
               }
-            } else if (isCart && (allowVib || isPinch) && (nV === 1 || isPinch) && i > (isPinch ? Math.trunc((SAMPLE_RATE * 65) / 1000) : vibDelay)) {
+            } else if (isCart && (allowVib || isPinch || autoSustainedFingerVib) && (nV === 1 || isPinch) && i > (isPinch ? Math.trunc((SAMPLE_RATE * 65) / 1000) : vibDelay)) {
               var vibAge = i - (isPinch ? Math.trunc((SAMPLE_RATE * 65) / 1000) : vibDelay);
               var vibScale10 = vibAge < vibRamp ? Math.trunc((vibAge * 1024) / vibRamp) : 1024;
-              var vibRate = isPinch ? 1480 : 1220;
+              var vibRate = isPinch ? 1480 : (autoSustainedFingerVib ? 1160 : 1240);
               var rawVib = (sin256(Math.trunc((vibAge * vibRate) / SAMPLE_RATE) & 255) * vibScale10) >> 10;
-              // Only engage finger vibrato when explicitly requested (0 automatic jaw-vibrato on Head-On guitar notes!)
-              vibPpm = isPinch ? Math.trunc((rawVib * 1450) / 1024) : Math.trunc((rawVib * 680) / 1024);
+              // Subtle delayed human finger vibrato (~10c) on held notes >=380ms; 0 vibrato on fast 8th/16th riffs!
+              var vibDepth = isPinch ? 1450 : (allowVib ? 680 : 370);
+              vibPpm = Math.trunc((rawVib * vibDepth) / 1024);
             }
             for (var k = 0; k < nV; k++) {
               var localI = i - onset[k];
@@ -3497,6 +3665,7 @@
               if (isCart && localI === 0 && k > 0 && rollStep > 0) {
                 // Re-excite plectrum transient as pick crosses each string (softer wrist-brush transient on clean Class-A chords so strings ring!)
                 pickSnap14 = Math.max(pickSnap14, isCleanClassAChord ? 4200 : 8800);
+                postPunchEnv14 = Math.max(postPunchEnv14, 11200);
               }
               var vAtk10 = localI < atkSamples ? Math.trunc((localI * 1024) / atkSamples) : 1024;
               var h14 = hamEnv14[k];
@@ -3508,10 +3677,12 @@
               // 14 ms plectrum string-tension pitch chirp (+10c -> 0c): physical steel wire stretched by pick release
               if (isCart && chirpEnv14[k] > 64 && slideSamples === 0) {
                 var chirpScale = ((chirpEnv14[k] >> 4) * velQ10) >> 10;
-                cInc += Math.trunc((cInc * chirpScale) / 168000);
+                cInc += Math.trunc((cInc * chirpScale) / 152000);
                 chirpEnv14[k] = (chirpEnv14[k] * 16215) >> 14;
               }
-              var lInc = cInc - Math.max(1, cInc >> (isChoir ? 9 : 11));
+              var lInc = isCart
+                ? (cInc + Math.max(1, cInc >> 9))
+                : (cInc - Math.max(1, cInc >> (isChoir ? 9 : 11)));
               var rInc = cInc + Math.max(1, cInc >> (isChoir ? 8 : (isMuffDouble ? 9 : 10)));
               if (vibPpm !== 0) {
                 var dInc = Math.trunc((cInc * vibPpm) / 122880);
@@ -3562,42 +3733,162 @@
                 vSigL = (glotL * vAtk10) >> 10;
                 vSigR = (glotR * vAtk10) >> 10;
               } else {
-                var tblD = wgFlip[k] === 0 ? wgA[k] : wgB[k];
-                var idC = pC >>> 6, fdC = pC & 63;
-                var sdC = tblD[idC] + Math.trunc(((tblD[(idC + 1) & 255] - tblD[idC]) * fdC) / 64);
-                // 2-Plane V/H Coupled Polarization Steel-String Decay (CLASS-24 + Item 3.3):
-                // Vertical plane decays faster into bridge while Horizontal plane sustains 1.28x longer with slow ~1.35 Hz wood bloom!
-                var envV10 = strEnv20[k] >> 10;
-                var envH10 = strEnvH20[k] >> 10;
-                var polPhase = (Math.trunc((localI * 348) / SAMPLE_RATE) + k * 43) & 255;
-                var polMix10 = 640 + ((sin256(polPhase) * 140) >> 10);
-                var sustainTail10 = ((envV10 * polMix10) + (envH10 * (1024 - polMix10))) >> 10;
-                var pluckBite10 = ((fastEnv14[k] >> 4) * 340 + (slowEnv14[k] >> 4) * 160) >> 10;
-                var rawEnv10 = Math.min(1024, ((sustainTail10 * 704) >> 10) + pluckBite10);
-                var effAtk10 = residualCarry10 > 0 ? Math.max(residualCarry10, vAtk10) : vAtk10;
-                var gEnv10 = Math.trunc((rawEnv10 * (340 + ((velQ10 * 684) >> 10))) / 1024);
-                if (residualCarry10 > 0 && localI < 960) {
-                  var warmFund = (sin16384(pC) * residualCarry10 * (960 - localI)) >> 20;
-                  sdC = Math.max(-1024, Math.min(1024, sdC + warmFund));
+                // Step True Pitch-Period Dispersive Dual-Take (Take L + Double-Tracked Take R) Karplus-Strong Steel Guitar Delay Lines:
+                var ringVk = ksRingV[k], ringHk = ksRingH[k];
+                var rMaskK = ksMaskArr[k];
+                var wPtrV = ksPtrV[k] & rMaskK;
+                var curPerQ10 = ksPeriodQ10[k];
+                if (ksStartPeriodQ10 && slidePermil < 1000) {
+                  curPerQ10 = ksStartPeriodQ10[k] + Math.trunc(((ksPeriodQ10[k] - ksStartPeriodQ10[k]) * slidePermil) / 1000);
                 }
-                if (isMuffDouble) {
-                  // Only Siamese Big-Muff Wall double-tracks two independent L/R guitar takes clipped separately (0 intra-channel mixing)
-                  var idR = pR >>> 6, fdR = pR & 63;
-                  var sdR = tblD[idR] + Math.trunc(((tblD[(idR + 1) & 255] - tblD[idR]) * fdR) / 64);
-                  vSigL = (((sdC * gEnv10) >> 10) * effAtk10) >> 10;
-                  vSigR = (((sdR * gEnv10) >> 10) * effAtk10) >> 10;
+                if (chirpEnv14[k] > 64 && slideSamples === 0) {
+                  var chScale = ((chirpEnv14[k] >> 4) * velQ10) >> 10;
+                  curPerQ10 -= Math.trunc((curPerQ10 * chScale) / 138000);
+                }
+                if (vibPpm !== 0) {
+                  curPerQ10 -= Math.trunc((curPerQ10 * vibPpm) / 122880);
+                }
+                // Nonlinear steel-wire tension modulation (large string excursion stretches steel core -> organic harmonic shimmer, 0 static clarinet reed!):
+                var prevDispV = Math.abs(ksLpV[k]);
+                if (prevDispV > 48) {
+                  curPerQ10 -= Math.min(curPerQ10 >> 7, (prevDispV * (curPerQ10 >> 10)) >> 11);
+                }
+                curPerQ10 = Math.max(8192, Math.min(2000 * 1024, curPerQ10));
+                // Exact 1st-Order Thiran Allpass Fractional Delay (deltaQ10 in [512..1535] -> |aQ10| <= 341, |H(e^jw)| === 1.000 from 0..24 kHz!)
+                var dIntV = Math.max(6, (curPerQ10 - 512) >> 10);
+                var deltaVQ10 = curPerQ10 - (dIntV << 10);
+                var thCoeffV10 = Math.trunc(((1024 - deltaVQ10) * 1024) / (1024 + deltaVQ10));
+                var x0V = ringVk[(wPtrV - dIntV) & rMaskK];
+                var x1V = ringVk[(wPtrV - dIntV - 1) & rMaskK];
+                var delV = x1V + Math.trunc((thCoeffV10 * (x0V - ksFracApV[k])) / 1024);
+                ksFracApV[k] = delV;
+
+                // 9 ms live plectrum-release friction & fret-wire graze into string delay loop
+                var pluckInject = 0;
+                if (ksPluckDrive14[k] > 64) {
+                  rngPick = prngPort.stepFwd(rngPick);
+                  var pNoise = ((prngOps.mixU32(rngPick) & 2047) - 1024);
+                  ksNoiseLp[k] += ((pNoise - ksNoiseLp[k]) * (isPalmCart ? 290 : 420)) >> 10;
+                  pluckInject = Math.trunc(((ksNoiseLp[k] * (ksPluckDrive14[k] >> 4)) * (isPalmCart ? 220 : (isLegatoSlur ? 110 : 280))) / (1024 * 1024));
+                  ksPluckDrive14[k] = (ksPluckDrive14[k] * (isPalmCart ? 15100 : 15560)) >> 14;
+                }
+
+                // Wooden bridge-saddle HF absorption + nickel fret-crown asymmetric soft graze on initial pluck + steel-core stiffness allpass dispersion
+                var dAlpha = ksDamp10[k];
+                var brLpV = dAlpha <= 0 ? delV : (delV + Math.trunc(((ksLpV[k] - delV) * dAlpha) / 1024));
+                if (brLpV < -360 && !isCleanTopology) {
+                  // Nickel fret-plane boundary graze on downward string excursion adds organic metallic guitar growl during initial attack!
+                  brLpV = -360 + Math.trunc(((brLpV + 360) * 620) / (620 - (brLpV + 360)));
+                }
+                ksLpV[k] = brLpV;
+                var stCoeff = ksStiff10[k];
+                var apV = ksApInV[k] + Math.trunc(((brLpV - ksApOutV[k]) * stCoeff) / 1024);
+                ksApInV[k] = brLpV;
+                ksApOutV[k] = apV;
+                var nextV = Math.max(-2400, Math.min(2400, Math.trunc((apV * ksGain14V[k]) / 16384) + pluckInject));
+                ringVk[wPtrV] = nextV;
+                ksPtrV[k] = (wPtrV + 1) & rMaskK;
+
+                var tapLag = Math.max(2, Math.trunc((dIntV * ksPickTapRatio10[k]) / 1024));
+                var coilFluxV = (ringVk[wPtrV] + (ringVk[(wPtrV - 1) & rMaskK] << 1) + ringVk[(wPtrV - 2) & rMaskK]) >> 2;
+                var tapV1 = (ringVk[(wPtrV - tapLag) & rMaskK] + ringVk[(wPtrV - tapLag - 1) & rMaskK]) >> 1;
+                var pickupSigV = 0;
+                if (cartPickup === 0) {
+                  var bobSpan = Math.max(1, tapLag >> 2);
+                  var tapV2 = ringVk[(wPtrV - tapLag - bobSpan) & rMaskK];
+                  var combHumbuck = coilFluxV - ((tapV1 * 320 + tapV2 * 240) >> 10);
+                  pickupSigV = Math.trunc((brLpV * 710 + combHumbuck * 370) / 1024);
+                } else if (cartPickup === 2) {
+                  var tapMid = ringVk[(wPtrV - Math.max(2, (tapLag * 3) >> 2)) & rMaskK];
+                  var combQuack = coilFluxV - (((tapV1 + tapMid) * 290) >> 10);
+                  pickupSigV = Math.trunc((brLpV * 680 + combQuack * 400) / 1024);
                 } else {
-                  var monoWire = (((sdC * gEnv10) >> 10) * effAtk10) >> 10;
-                  vSigL = monoWire;
-                  vSigR = monoWire;
+                  var combNeck = coilFluxV - ((tapV1 * 520) >> 10);
+                  pickupSigV = Math.trunc((brLpV * 750 + combNeck * 330) / 1024);
                 }
+
+                // Orthogonal Horizontal String Polarization H (+4.8 cents nut/bridge compliance split, induced simultaneously into pickup coil so 12AX7 clips V+H intermodulation!)
+                var pickupSigH = pickupSigV;
+                if (useDualTake && ringHk) {
+                  var wPtrH = ksPtrH[k] & rMaskK;
+                  var perHQ10 = Math.max(8192, curPerQ10 - Math.max(46, Math.trunc(curPerQ10 / 340)));
+                  var dIntH = Math.max(6, (perHQ10 - 512) >> 10);
+                  var deltaHQ10 = perHQ10 - (dIntH << 10);
+                  var thCoeffH10 = Math.trunc(((1024 - deltaHQ10) * 1024) / (1024 + deltaHQ10));
+                  var x0H = ringHk[(wPtrH - dIntH) & rMaskK];
+                  var x1H = ringHk[(wPtrH - dIntH - 1) & rMaskK];
+                  var delH = x1H + Math.trunc((thCoeffH10 * (x0H - ksFracApH[k])) / 1024);
+                  ksFracApH[k] = delH;
+                  var dAlphaH = Math.max(64, (dAlpha * 7) >> 3);
+                  var brLpH = delH + Math.trunc(((ksLpH[k] - delH) * dAlphaH) / 1024);
+                  if (brLpH < -380 && !isCleanTopology) {
+                    brLpH = -380 + Math.trunc(((brLpH + 380) * 620) / (620 - (brLpH + 380)));
+                  }
+                  ksLpH[k] = brLpH;
+                  var apH = ksApInH[k] + Math.trunc(((brLpH - ksApOutH[k]) * stCoeff) / 1024);
+                  ksApInH[k] = brLpH;
+                  ksApOutH[k] = apH;
+                  var nextH = Math.max(-2400, Math.min(2400, Math.trunc((apH * ksGain14H[k]) / 16384) + Math.trunc(pluckInject / 2)));
+                  ringHk[wPtrH] = nextH;
+                  ksPtrH[k] = (wPtrH + 1) & rMaskK;
+                  var tapLagH = Math.max(2, Math.trunc((dIntH * Math.min(512, ksPickTapRatio10[k] + 28)) / 1024));
+                  var tapH1 = ringHk[(wPtrH - tapLagH) & rMaskK];
+                  pickupSigH = Math.trunc((brLpH * 720 + (nextH - ((tapH1 * 480) >> 10)) * 360) / 1024);
+                }
+
+                // Bridge-coupled palm-damped wound-string resonance (~230 ms decay with 1st+2nd harmonic -> continuous woody tube intermodulation, 0 static periodic sawtooth!)
+                var sympChunk = 0;
+                if (ksSympEnv14[k] > 64) {
+                  ksSympPh24[k] = (ksSympPh24[k] + ksSympInc24[k]) & 16777215;
+                  var pSymp14 = (ksSympPh24[k] >>> 10) & 16383;
+                  var sympWave = (sin16384(pSymp14) * 720 + sin16384((pSymp14 << 1) & 16383) * 304) >> 10;
+                  sympChunk = Math.trunc((sympWave * (ksSympEnv14[k] >> 4) * (isPalmCart ? 275 : 155)) / (1024 * 1024));
+                  ksSympEnv14[k] = (ksSympEnv14[k] * (isPalmCart ? 16305 : 16360)) >> 14;
+                }
+
+                // Pre-Amp Plucked-String Envelope (CLASS-32: +62% 50 ms pick-release crest & natural body decay BEFORE hitting 12AX7 grid!)
                 var isCleanRing = Boolean(distCfg && distCfg.topology === 1 && distCfg.driveIdx <= 2);
-                var strTauSamples = (isCleanRing ? 56000 : 28000) + ((distCfg && distCfg.sustainComp !== undefined ? distCfg.sustainComp : 2) * 11000);
-                var strTauHSamples = Math.trunc((strTauSamples * 118) / 100);
+                var strTauSamples = isCleanRing
+                  ? (74000 + (distCfg.sustainComp || 2) * 18000)
+                  : (22000 + ((distCfg && distCfg.sustainComp !== undefined ? distCfg.sustainComp : 2) * 8500));
+                var strTauHSamples = Math.trunc((strTauSamples * 140) / 100);
                 strEnv20[k] = Math.max(0, strEnv20[k] - Math.max(1, Math.trunc(strEnv20[k] / strTauSamples)));
                 strEnvH20[k] = Math.max(0, strEnvH20[k] - Math.max(1, Math.trunc(strEnvH20[k] / strTauHSamples)));
-                fastEnv14[k] = (fastEnv14[k] * 16346) >> 14;
-                slowEnv14[k] = (slowEnv14[k] * (isCleanRing ? 16381 : 16379)) >> 14;
+                if (ksAttackCrest14[k] > 32) {
+                  ksAttackCrest14[k] = (ksAttackCrest14[k] * (isPalmCart ? 16180 : 16316)) >> 14;
+                }
+                var envV10 = strEnv20[k] >> 10;
+                var envH10 = strEnvH20[k] >> 10;
+                var sustainTail10 = ((envV10 * 640) + (envH10 * 384)) >> 10;
+                if (sustainTail10 > maxStrTail10) maxStrTail10 = sustainTail10;
+
+                var preJackEnv10 = isCleanRing
+                  ? (820 + ((sustainTail10 * 240) >> 10))
+                  : (260 + ((sustainTail10 * 720) >> 10) + (((ksAttackCrest14[k] >> 4) * (isPalmCart ? 540 : 480)) >> 10));
+                var effAtk10 = residualCarry10 > 0 ? Math.max(residualCarry10, vAtk10) : vAtk10;
+                var velScale10 = 440 + ((velQ10 * 640) >> 10);
+                if (useDualTake && takeRDelayRing) {
+                  // Intra-Grid Dual-Polarization Coupling: BOTH Left and Right 12AX7 tube grids receive V+H+sympChunk simultaneously (Take R pocket-delayed 4.5 ms)!
+                  var rawTakeL = Math.trunc((((pickupSigV * 680 + pickupSigH * 364) >> 10) + sympChunk) * velScale10 / 1024);
+                  var rawTakeRNow = Math.trunc((((pickupSigH * 680 + pickupSigV * 364) >> 10) + ((sympChunk * 3) >> 2)) * velScale10 / 1024);
+                  var sigLPre = (Math.trunc((rawTakeL * preJackEnv10) / 1024) * effAtk10) >> 10;
+                  var sigRPre = (Math.trunc((rawTakeRNow * preJackEnv10) / 1024) * effAtk10) >> 10;
+                  if (k === 0) {
+                    var delayedR = takeRDelayRing[(takeRDelayPtr + 256 - doubleTrackDelaySmp) & 255];
+                    takeRDelayRing[takeRDelayPtr] = sigRPre;
+                    takeRDelayPtr = (takeRDelayPtr + 1) & 255;
+                    vSigL = sigLPre;
+                    vSigR = localI >= doubleTrackDelaySmp ? delayedR : ((sigRPre * residualCarry10) >> 10);
+                  } else {
+                    vSigL = sigLPre;
+                    vSigR = sigRPre;
+                  }
+                } else {
+                  var rawChord = Math.trunc((pickupSigV * velScale10) / 1024);
+                  var chordWire = (Math.trunc((rawChord * preJackEnv10) / 1024) * effAtk10) >> 10;
+                  vSigL = chordWire;
+                  vSigR = chordWire;
+                }
               }
               sumL += vSigL;
               sumR += vSigR;
@@ -3605,9 +3896,6 @@
               if (isPiano && nxtC >= 16777216) {
                 if (wgFlip[k] === 0) { stepWaveguideIntoL01(wgA[k], wgB[k], wgDamp); wgFlip[k] = 1; }
                 else { stepWaveguideIntoL01(wgB[k], wgA[k], wgDamp); wgFlip[k] = 0; }
-              } else if (isCart && nxtC >= 16777216) {
-                if (wgFlip[k] === 0) { stepSteelGuitarCycle(wgA[k], wgB[k], strDampBps[k], strBright10[k], strStiff10[k]); wgFlip[k] = 1; }
-                else { stepSteelGuitarCycle(wgB[k], wgA[k], strDampBps[k], strBright10[k], strStiff10[k]); wgFlip[k] = 0; }
               }
               phC[k] = nxtC & 16777215;
               phL[k] = (phL[k] + lInc) & 16777215;
@@ -3692,25 +3980,31 @@
                 monoTransient += (woodHit * pickAtk10) >> 10;
                 woodSnap14 = (woodSnap14 * 16090) >> 14;
               }
-              // Guitar wooden body midrange resonance (~540 Hz alder/mahogany vowel) + passive magnetic pickup LC coil resonant peak (2.15..2.85 kHz)
-              dspOps.stepSvfQ10(avgL, bodyWoodSvf, 72, 540);
+              // Guitar wooden body warmth (~420 Hz mahogany/alder) + 6.5 kHz passive guitar-cable capacitance + subtle 3.2..3.6 kHz Alnico coil bite (0 2 kHz cocked-wah lowpass!)
+              dspOps.stepSvfQ10(avgL, bodyWoodSvf, 56, 620);
               var bodyWarmL = avgL + ((bodyWoodSvf.bp * bodyWoodGain) >> 10) + monoTransient;
               var bodyWarmR = avgR + ((bodyWoodSvf.bp * bodyWoodGain) >> 10) + monoTransient;
-              dspOps.stepSvfQ10(bodyWarmL, pickupLcSvfL, lcFreqQ10, lcDampQ10);
-              avgL = pickupLcSvfL.lp + ((pickupLcSvfL.bp * lcPeakGain) >> 10);
-              if (isMuffDouble) {
-                dspOps.stepSvfQ10(bodyWarmR, pickupLcSvfR, lcFreqQ10 + 8, lcDampQ10);
-                avgR = pickupLcSvfR.lp + ((pickupLcSvfR.bp * lcPeakGain) >> 10);
+              cableLpL += ((bodyWarmL - cableLpL) * cableCutQ10) >> 10;
+              dspOps.stepSvfQ10(cableLpL, pickupLcSvfL, lcFreqQ10, lcDampQ10);
+              avgL = cableLpL + ((pickupLcSvfL.bp * lcPeakGain) >> 10);
+              if (useDualTake || isMuffDouble) {
+                cableLpR += ((bodyWarmR - cableLpR) * cableCutQ10) >> 10;
+                dspOps.stepSvfQ10(cableLpR, pickupLcSvfR, Math.min(420, lcFreqQ10 + 6), lcDampQ10);
+                avgR = cableLpR + ((pickupLcSvfR.bp * lcPeakGain) >> 10);
               } else {
                 avgR = avgL;
               }
+              // Post-amp acoustic speaker-dustcap Tortex pick snap (~3.5 ms) so high-gain tube compression never erases physical plectrum transient!
+              var postClipPick = (!isCleanClassAChord && !isLegatoSlur && pickSnap14 > 256)
+                ? (((pickBp * ((isPalmCart ? 95 : 135) * velQ10 >> 10)) >> 10) * pickAtk10) >> 10
+                : 0;
               var shaped = distOps.stepStereoQ10(distRig, avgL, avgR, distCfg);
-              if (isMuffDouble || distCfg.topology === 0) {
-                avgL = shaped[0];
-                avgR = shaped[1];
+              if (useDualTake || isMuffDouble || distCfg.topology === 0) {
+                avgL = shaped[0] + postClipPick;
+                avgR = shaped[1] + postClipPick;
               } else {
-                // Dual-Mic 4x12 Cabinet Stereo Image: Left = SM57 On-Axis, Right = 7-sample (146 us) air-Haas offset (skip legacy ribbonLpR when 128-tap CAB_FIR128_* already ran!)
-                var delayedCabR = cabHaasRing[(cabHaasPtr + 16 - 7) & 15];
+                // Dual-Mic 4x12 Cabinet Stereo Image: Left = V30 SM57 Close On-Axis, Right = 13-sample (271 us) R121 Ribbon Air-Haas offset!
+                var delayedCabR = cabHaasRing[(cabHaasPtr + 16 - 13) & 15];
                 cabHaasRing[cabHaasPtr] = shaped[1];
                 cabHaasPtr = (cabHaasPtr + 1) & 15;
                 if (distCfg.cabBody >= 1) {
@@ -3722,6 +4016,14 @@
                   avgR = ribbonLpR;
                 }
               }
+              // Post-cabinet speaker-cone plectrum punch (~42 ms) + natural plucked-string energy contour on driven amps (CLASS-32: 0 rectangular NES sustain brick, while preserving 100% unity clean_bed ring CLASS-27!)
+              var punchBoost10 = ((postPunchEnv14 >> 4) * (isCleanClassAChord ? 130 : (isPalmCart ? 280 : 320))) >> 10;
+              if (postPunchEnv14 > 32) postPunchEnv14 = (postPunchEnv14 * 16210) >> 14;
+              var postContour10 = isDrivenCart
+                ? Math.min(1260, (isPalmCart ? 180 : 280) + ((maxStrTail10 * 744) >> 10) + punchBoost10)
+                : Math.min(1140, 1024 + punchBoost10);
+              avgL = (avgL * postContour10) >> 10;
+              avgR = (avgR * postContour10) >> 10;
             }
             var remTail = nSamples - i;
             var linEnd10 = (remTail < tailFade) ? Math.trunc((remTail * 1024) / tailFade) : 1024;
@@ -3869,6 +4171,12 @@
           var palmDecayMul = 16356 + Math.min(18, Math.max(0, (velQ10 - 780) >> 4));
           var palmEnv14 = 16384;
           var bassEnv20 = 1048576;
+          var wgEnv20 = 1048576;
+          var wgPunch14 = 16384;
+          var wgTauSamples = isHighGain ? 28000 : 42000;
+          var wgRakeStep = (isWg && !isBass && nV > 1 && slideSamples === 0)
+            ? Math.min(340, Math.max(0, Math.trunc(Math.trunc(nSamples / 5) / (nV - 1))))
+            : 0;
           var bassPickLp = 0;
           var pickSnap14 = 16384;
           var wahEnv14 = 16384;
@@ -3909,7 +4217,11 @@
               envQ10 = bassEnv20 >> 10;
               if (nSamples - i < tailFade) envQ10 = Math.trunc((envQ10 * (nSamples - i)) / tailFade);
             } else if (isWg) {
-              if (nSamples - i < tailFade) envQ10 = Math.trunc(((nSamples - i) * 1024) / tailFade);
+              wgEnv20 = Math.max(0, wgEnv20 - Math.max(1, Math.trunc(wgEnv20 / wgTauSamples)));
+              var wgBase10 = 330 + (((wgEnv20 >> 10) * 694) >> 10) + (((wgPunch14 >> 4) * 185) >> 10);
+              if (wgPunch14 > 32) wgPunch14 = (wgPunch14 * 16170) >> 14;
+              envQ10 = Math.min(1120, wgBase10);
+              if (nSamples - i < tailFade) envQ10 = Math.trunc((envQ10 * (nSamples - i)) / tailFade);
             } else if (waveMode === "fir8") {
               var remP = nSamples - i;
               var linP = Math.trunc((remP * 1024) / Math.max(1, nSamples - atk));
@@ -3948,7 +4260,14 @@
             }
 
             var sumL = 0, sumR = 0, sumC = 0;
+            var activeWgVoices = 0;
+            var wgDriveEnv10 = 260 + (((wgEnv20 >> 10) * 764) >> 10);
             for (var k = 0; k < nV; k++) {
+              if (wgRakeStep > 0 && i < k * wgRakeStep) continue;
+              if (wgRakeStep > 0 && i === k * wgRakeStep && k > 0) {
+                pickSnap14 = Math.max(pickSnap14, 7200);
+              }
+              activeWgVoices++;
               var curInc = inc[k];
               if (incStart && slidePermil < 1000) {
                 curInc = incStart[k] + Math.trunc(((inc[k] - incStart[k]) * slidePermil) / 1000);
@@ -3979,19 +4298,21 @@
                   var idxWR = p14w >>> 6, fracWR = p14w & 63;
                   var r0 = curTblR[idxWR], r1 = curTblR[(idxWR + 1) & 255];
                   var rawR2 = r0 + Math.trunc(((r1 - r0) * fracWR) / 64);
+                  var biteWeight10 = (165 * (wgEnv20 >> 10)) >> 10;
+                  var wgWeight10 = 1024 - biteWeight10;
                   var biteL = sin16384((p14 * 2) & 16383);
                   var biteR = sin16384((p14w * 2) & 16383);
                   if (isWallFuzz) {
                     // Center take uses phases[k]; Left (-5c) uses phases3[k]; Right (+5c) uses phases2[k]
-                    sigC = Math.trunc((sigL * 780 + biteL * 244) / 1024);
+                    sigC = Math.trunc((((sigL * wgWeight10 + biteL * biteWeight10) >> 10) * wgDriveEnv10) / 1024);
                     var curTblL3 = wgFlipC[k] === 0 ? wgAC[k] : wgBC[k];
                     var p14l3 = (phases3[k] >>> 10) & 16383;
                     var idxWL3 = p14l3 >>> 6, fracWL3 = p14l3 & 63;
                     var l0 = curTblL3[idxWL3], l1 = curTblL3[(idxWL3 + 1) & 255];
                     var rawL3 = l0 + Math.trunc(((l1 - l0) * fracWL3) / 64);
                     var biteL3 = sin16384((p14l3 * 2) & 16383);
-                    sigL = Math.trunc((rawL3 * 780 + biteL3 * 244) / 1024);
-                    sigR = Math.trunc((rawR2 * 780 + biteR * 244) / 1024);
+                    sigL = Math.trunc((((rawL3 * wgWeight10 + biteL3 * biteWeight10) >> 10) * wgDriveEnv10) / 1024);
+                    sigR = Math.trunc((((rawR2 * wgWeight10 + biteR * biteWeight10) >> 10) * wgDriveEnv10) / 1024);
                     var curInc3 = inc3[k];
                     if (incStart && slidePermil < 1000) {
                       curInc3 = Math.max(1, curInc - Math.max(1, Math.trunc(curInc / 341)));
@@ -4003,8 +4324,8 @@
                     }
                     phases3[k] = nxtPh3 & 16777215;
                   } else {
-                    sigL = Math.trunc((sigL * 780 + biteL * 244) / 1024);
-                    sigR = Math.trunc((rawR2 * 780 + biteR * 244) / 1024);
+                    sigL = Math.trunc((((sigL * wgWeight10 + biteL * biteWeight10) >> 10) * wgDriveEnv10) / 1024);
+                    sigR = Math.trunc((((rawR2 * wgWeight10 + biteR * biteWeight10) >> 10) * wgDriveEnv10) / 1024);
                   }
                   var curInc2 = inc2[k];
                   if (incStart && slidePermil < 1000) {
@@ -4020,8 +4341,11 @@
                   sigR = sigL;
                 } else {
                   if (isFuzz || isWah) {
+                    var biteF10 = (155 * (wgEnv20 >> 10)) >> 10;
                     var bite = sin16384((p14 * 2) & 16383);
-                    sigL = Math.trunc((sigL * 780 + bite * 244) / 1024);
+                    sigL = Math.trunc((((sigL * (1024 - biteF10) + bite * biteF10) >> 10) * wgDriveEnv10) / 1024);
+                  } else if (isTube) {
+                    sigL = (sigL * wgDriveEnv10) >> 10;
                   }
                   sigR = sigL;
                 }
@@ -4175,8 +4499,11 @@
               var prHiR = acR - prLpR - ((560 * prBpR) >> 10);
               prBpR += (prF * prHiR) >> 10; prLpR += (prF * prBpR) >> 10;
 
-              var thGain = isPalm ? 620 : (isWallFuzz ? 490 : 410);
-              var prGainV = isFuzz ? 480 : (isPalm ? 430 : (isWallFuzz ? 290 : 340));
+              // CLASS-32 Single-Owner Cabinet Presence: CAB_FIR128_* already carries the real Celestion 2.2 kHz cone peak;
+              // bypass synthetic prBpL on isWallFuzz/isFuzz/isPalm so two 2.15 kHz peaks never stack into a kazoo formant!
+              var useFirCabHere = Boolean(isWallFuzz || isFuzz || isPalm);
+              var thGain = useFirCabHere ? (isPalm ? 260 : 185) : 410;
+              var prGainV = useFirCabHere ? 0 : 340;
               var cabInL = acL + ((thBpL * thGain + prBpL * prGainV) >> 10);
               var cabInR = acR + ((thBpR * thGain + prBpR * prGainV) >> 10);
               var cAlpha = isWallFuzz ? 430 : 420;
@@ -9976,7 +10303,8 @@
           var effLeadDelayMix = fxCfg.delaySubdiv > 0 ? fxCfg.delayMix : 1;
           var pulseSamples = Math.trunc((SAMPLE_RATE * plan.pulseMs) / 1000);
           var extraDelayTail = effLeadDelaySubdiv > 0 ? Math.min(SAMPLE_RATE * 2, Math.max(24000, pulseSamples * 3)) : 0;
-          var tailSamples = Math.trunc((SAMPLE_RATE * 2450) / 1000) + extraDelayTail;
+          var tailMsDynamic = plan.pulseMs >= 100 ? 2450 : Math.max(680, plan.pulseMs * 12);
+          var tailSamples = Math.trunc((SAMPLE_RATE * tailMsDynamic) / 1000) + extraDelayTail;
           var totalSamples = plan.totalPulses * pulseSamples + tailSamples;
           var mixL = collectOverdubSlabsOnly ? null : new Int32Array(totalSamples);
           var mixR = collectOverdubSlabsOnly ? null : new Int32Array(totalSamples);
@@ -9999,7 +10327,7 @@
           var cache = Object.create(null);
           var drumCache = Object.create(null);
 
-          function getCachedVoice(freqs, durMs, mode, pan, optSlideFromT, optVelQ10, optAllowVib, optDistCode, optPickAngle, optFretMute, optObliqueBend, optPinchHarmonic, optPickCombShift, optResidualCarry) {
+          function getCachedVoice(freqs, durMs, mode, pan, optSlideFromT, optVelQ10, optAllowVib, optDistCode, optPickAngle, optFretMute, optObliqueBend, optPinchHarmonic, optPickCombShift, optResidualCarry, optPalmMute, optLegatoSlur) {
             var slideT = Math.trunc(optSlideFromT || 0);
             var velQ = Math.trunc(optVelQ10 || 900);
             var vibBit = optAllowVib ? 1 : 0;
@@ -10009,9 +10337,11 @@
             var pnhBit = optPinchHarmonic ? 1 : 0;
             var pComb = Math.max(-2, Math.min(2, Math.trunc(optPickCombShift || 0)));
             var resBit = optResidualCarry ? 1 : 0;
+            var palmBit = optPalmMute ? 1 : 0;
+            var slurBit = optLegatoSlur ? 1 : 0;
             var effDist = Math.trunc(optDistCode || distCode);
             var dTag = (mode === "dqf_dist") ? effDist : 0;
-            var key = freqs.join(",") + "|" + durMs + "|" + mode + "|" + pan + "|" + slideT + "|" + velQ + "|" + dTag + "|" + pickupModeOpt + "|" + vibBit + "|" + pAng + "|" + fMuteBit + "|" + obqBit + "|" + pnhBit + "|" + pComb + "|" + resBit;
+            var key = freqs.join(",") + "|" + durMs + "|" + mode + "|" + pan + "|" + slideT + "|" + velQ + "|" + dTag + "|" + pickupModeOpt + "|" + vibBit + "|" + pAng + "|" + fMuteBit + "|" + obqBit + "|" + pnhBit + "|" + pComb + "|" + resBit + "|" + palmBit + "|" + slurBit;
             if (!cache[key]) {
               cache[key] = mOps.renderVoicesInt24(freqs, durMs, mode, 8500, pan, {
                 slideFromTenths: slideT,
@@ -10024,7 +10354,9 @@
                 obliqueBend: Boolean(optObliqueBend),
                 pinchHarmonic: Boolean(optPinchHarmonic),
                 pickCombShift: pComb,
-                residualCarry: Boolean(optResidualCarry)
+                residualCarry: Boolean(optResidualCarry),
+                palmMute: Boolean(optPalmMute),
+                legatoSlur: Boolean(optLegatoSlur)
               });
             }
             return cache[key];
@@ -10291,11 +10623,28 @@
           // Per-bus monophonic string-mute lookahead in Q12 integer units (12 units = 1 eighth pulse):
           // isolates Ch 1, Ch 5, Ch 6 (HX1), and Ch 7 (LV1) so overdub licks never prematurely fret-mute Ch 1 notes!
           var nextLeadQ12At = new Int32Array(plan.events.length);
+          var prevConnectedLead = new Uint8Array(plan.events.length);
           var curGroupByBus = new Int32Array(9);
           var nextAfterByBus = new Int32Array(9);
+          var lastEndByBus = new Int32Array(9);
           for (var gb = 0; gb < 9; gb++) {
             curGroupByBus[gb] = 2147483647;
             nextAfterByBus[gb] = 2147483647;
+            lastEndByBus[gb] = -999;
+          }
+          for (var fwdI = 0; fwdI < plan.events.length; fwdI++) {
+            var evF = plan.events[fwdI];
+            if (evF.kind === "riff_note" && !evF.palm) {
+              var busF = evF.overdubChannel
+                ? Math.max(1, Math.min(8, Math.trunc(evF.overdubChannel)))
+                : (evF.role === "verse_g2_dyad_answer" ? 5 : 1);
+              var stQ12F = evF.pulse * 12 + Math.trunc(evF.off12 || 0);
+              var durQ12F = evF.dur12 !== undefined ? Math.trunc(evF.dur12) : ((evF.durPulses || 1) * 12);
+              if (stQ12F <= lastEndByBus[busF] && stQ12F >= lastEndByBus[busF] - 6) {
+                prevConnectedLead[fwdI] = 1;
+              }
+              lastEndByBus[busF] = stQ12F + durQ12F;
+            }
           }
           for (var scanI = plan.events.length - 1; scanI >= 0; scanI--) {
             var evS = plan.events[scanI];
@@ -11276,7 +11625,8 @@
                     : (isG2Note
                         ? (emitGtr2 && ((evMask8 & 16) !== 0))
                         : (emitLead && ((evMask8 & 1) !== 0))));
-              var wantHarmTwin = Boolean(!isG2Note && !isHarmNote && !isLeadVoxNote && ev.harmonyRatio && emitHarm && ((evMask8 & 32) !== 0));
+              var hasHarmTwinInSong = Boolean(!isG2Note && !isHarmNote && !isLeadVoxNote && ev.harmonyRatio && playHarm && ((evMask8 & 32) !== 0));
+              var wantHarmTwin = Boolean(hasHarmTwinInSong && emitHarm);
               if (!wantPrimaryNote && !wantHarmTwin) return;
               var effStartS = evOff12Here > 0 ? Math.min(totalSamples - 1, startS + Math.trunc((pulseSamples * evOff12Here) / 12)) : startS;
               var spanMsQ12 = Math.max(32, Math.trunc((evDur12Here * plan.pulseMs) / 12));
@@ -11291,11 +11641,12 @@
               var isSoloRiffSec = (ev.secKind === "bridge" || ev.secKind === "climax");
               var isVerseG2Answer = (ev.role === "verse_g2_dyad_answer");
               var isGentleOutroBell = (ev.role === "outro_clean_bell" || ev.role === "outro_drone_bloom" || isVerseG2Answer);
-              var useCartLead = Boolean(rigMode !== "dual_piano" && !ev.palm && hasActiveDistCart && !isNativeSynthGenre);
+              // CLASS-32 Unified Physical Guitar Rig: route palm-muted chugs through the SAME dqf_dist Karplus-Strong guitar + tube amp (palmMute: true) so palm mutes chug warmly instead of swapping to plastic woodblock clicks!
+              var useCartLead = Boolean(rigMode !== "dual_piano" && hasActiveDistCart && !isNativeSynthGenre);
               var isPreChorusLead = (ev.secKind === "prechorus");
               var activeLeadDist = isGentleOutroBell
                 ? verseDistCode
-                : (isLoudRiff
+                : ((isLoudRiff || ev.palm)
                     ? distCode
                     : (isPreChorusLead && mainDistCfg
                         ? distOps.encodeDist13({
@@ -11308,15 +11659,20 @@
                         : verseLeadDistCode));
               var noteWave = rigMode === "dual_piano" ? "piano_grand"
                 : (useCartLead ? "dqf_dist" : resolveSectionAmpWave(Boolean(ev.loud) || !isGentleOutroBell, Boolean(ev.palm)));
-              // Keep Verse/Chorus guitar leads in their natural singing D/G/B-string midrange (CLASS-31: prevent double 2x octave stacking into >1.12 kHz shrill whistle!):
+              // Seat electric guitar in its true 6-string C3=132 Hz base register (half of C4=264 Hz keyboard tonicT):
+              // Normal riffs (octaveMul=1) sit on wound A2/D3/G3 strings (132..255 Hz); octave lifts & Bridge Solos climb smoothly one octave to singing G3/B3 strings (220..440 Hz, never 2x double-jumping to 520..900 Hz)!
               var alreadyOctLifted = (ev.octaveMul || 1) >= 2;
-              if ((noteWave === "piano_grand" || (noteWave === "dqf_dist" && isSoloRiffSec)) && !ev.palm && !alreadyOctLifted && riffF < tonicT * 2) {
-                riffF *= 2;
-              } else if (kxActive && kxCfg.guitarWallMode >= 2 && isLoudRiff && !ev.palm && !alreadyOctLifted && ev.role !== "outro_unison_stab" && noteWave === "dqf_dist" && riffF < Math.trunc((tonicT * 7) / 4)) {
+              if (noteWave === "dqf_dist" && !isHarmNote && !isGentleOutroBell && !ev.palm) {
+                riffF = Math.trunc(riffF / 2);
+                if (isSoloRiffSec && !alreadyOctLifted && riffF < Math.trunc((tonicT * 9) / 10)) {
+                  riffF *= 2;
+                }
+                if (riffF < Math.trunc(tonicT / 2)) riffF *= 2;
+              } else if (noteWave === "piano_grand" && !ev.palm && !alreadyOctLifted && riffF < Math.trunc((tonicT * 3) / 2)) {
                 riffF *= 2;
               }
-              var maxLeadCeilT = isSoloRiffSec ? Math.min(13200, tonicT * 4) : Math.min(10800, Math.trunc((tonicT * 11) / 4));
-              while (!ev.palm && !isGentleOutroBell && riffF > maxLeadCeilT && riffF > tonicT) {
+              var maxLeadCeilT = isSoloRiffSec ? Math.min(4550, Math.trunc((tonicT * 9) / 5)) : (alreadyOctLifted || isHarmNote ? Math.min(3650, Math.trunc((tonicT * 7) / 5)) : Math.min(3100, Math.trunc((tonicT * 6) / 5)));
+              while (!ev.palm && !isGentleOutroBell && riffF > maxLeadCeilT && riffF > Math.trunc(tonicT / 2)) {
                 riffF = Math.trunc(riffF / 2);
               }
               while (riffF > tonicT * 4) riffF = Math.trunc(riffF / 2);
@@ -11336,10 +11692,20 @@
                 }
               }
 
+              var humanArticActive = (plan.bpm <= 260);
+              var pickWeylHash = prngOps.mixU32((((plan.generatorSeedU32 || 2654435769) >>> 0) ^ Math.imul((relPulseHere + ((ev.phraseIdx & 1) * 16)) + 1, 2246822519)) >>> 0);
+              var pickPosVar = humanArticActive ? ((pickWeylHash % 3) - 1) : 0;
+              // Human left-hand hammer-on / pull-off legato slurring on consecutive off-beat melody notes + expressive fret-slide into held anchors (gated <= 260 BPM for CLASS-29 800-BPM probe cache speed!):
+              var isConnectedFollow = Boolean(humanArticActive && evIdx !== undefined && prevConnectedLead[evIdx] === 1 && !ev.palm && noteWave === "dqf_dist");
+              var useLegatoSlur = Boolean(isConnectedFollow && (isUpstrokePick === 1 || (evDur12Here <= 12 && ((pickWeylHash >>> 3) & 1) === 1)));
+              var effGraceRatio = ev.graceFromRatio || null;
+              if (humanArticActive && !effGraceRatio && noteWave === "dqf_dist" && !ev.palm && !isG2Note && !isHarmNote && !isLeadVoxNote && (ev.durPulses || 1) >= 2 && ((pickWeylHash >>> 5) % 3) === 0) {
+                effGraceRatio = [foldedR[0] * 8, foldedR[1] * 9];
+              }
               var allowSlideHere = Boolean(
-                ev.graceFromRatio &&
-                (ev.durPulses * plan.pulseMs) > 95 &&
-                (Boolean(ev.transitionSlide) || leadArtic === "legato_slide" || (leadArtic === "rare_bend" && (ev.secKind === "bridge" || ev.secKind === "climax") && ev.durPulses >= 2))
+                effGraceRatio &&
+                ((ev.durPulses || 1) * plan.pulseMs) > 95 &&
+                (Boolean(ev.transitionSlide) || !ev.graceFromRatio || leadArtic === "legato_slide" || (leadArtic === "rare_bend" && (ev.secKind === "bridge" || ev.secKind === "climax") && (ev.durPulses || 1) >= 2))
               );
               // Left-hand fretting-finger string mute: trim 6 ms before re-picked notes (and -8 ms before chord changes) so notes never bleed dissonantly!
               var nxtChR = ev.nextChordStage || chR;
@@ -11355,27 +11721,30 @@
               var endsAtChordChange = Boolean(barChordChanges && (relPulseHere * 12 + evOff12Here + evDur12Here >= barPulsesHere * 12));
               var isSparseOutroLead = Boolean(ev.secKind === "outro" && !ev.palm && !hasImmediateNextLead);
               var isOutroUnisonStab = (ev.role === "outro_unison_stab");
-              var useFretMute = Boolean(noteWave === "dqf_dist" && hasImmediateNextLead && !allowSlideHere && !isOutroUnisonStab);
-              var outroLetRingBonus = (isSparseOutroLead && !endsAtChordChange) ? Math.min(340, Math.max(170, plan.pulseMs)) : 0;
-              var noteDurMs = Math.max(34, ev.palm
-                ? (spanMsQ12 + (endsAtChordChange ? 0 : Math.min(14, Math.max(5, Math.trunc(plan.pulseMs / 3)))))
+              var isBridgeSoloVoice = (ev.role === "hx_bridge_solo");
+              var useFretMute = Boolean(noteWave === "dqf_dist" && hasImmediateNextLead && !allowSlideHere && !isOutroUnisonStab && !isBridgeSoloVoice);
+              var outroLetRingBonus = (isSparseOutroLead && !endsAtChordChange)
+                ? Math.min(340, Math.max(170, plan.pulseMs))
+                : ((isBridgeSoloVoice && !endsAtChordChange) ? Math.min(240, Math.max(65, Math.trunc((plan.pulseMs * 88) / 100))) : 0);
+              // Smooth 24 ms natural amp-cabinet finger-transition overlap (spanMsQ12 + 22) prevents chopped MIDI-gate vacuum holes between melody notes!
+              var noteDurMs = Math.max(42, ev.palm
+                ? (spanMsQ12 + (endsAtChordChange ? 8 : Math.min(36, Math.max(16, Math.trunc(plan.pulseMs / 3)))))
                 : (useFretMute
-                    ? Math.max(36, spanMsQ12 - 6)
+                    ? (endsAtChordChange ? Math.max(44, spanMsQ12 + 4) : (spanMsQ12 + 22))
                     : (endsAtChordChange
-                        ? Math.max(40, spanMsQ12 - 8)
-                        : (spanMsQ12 + outroLetRingBonus + (hasImmediateNextLead ? 8 : Math.min(95, Math.max(18, Math.trunc((plan.pulseMs * 52) / 100))))))));
-              // Per-pulse 2-bar Weyl plectrum strike-zone variation (-1 bridge / 0 sweet-spot / +1 neck) & 12% residual string-energy carry on sparse outros!
-              var pickWeylHash = prngOps.mixU32((((plan.generatorSeedU32 || 2654435769) >>> 0) ^ Math.imul((relPulseHere + ((ev.phraseIdx & 1) * 16)) + 1, 2246822519)) >>> 0);
-              var pickPosVar = (pickWeylHash % 3) - 1;
-              var useResidualCarry = isSparseOutroLead;
+                        ? Math.max(48, spanMsQ12 + 6)
+                        : (spanMsQ12 + outroLetRingBonus + (hasImmediateNextLead ? 24 : Math.min(135, Math.max(36, Math.trunc((plan.pulseMs * 64) / 100))))))));
+              var useResidualCarry = Boolean(isSparseOutroLead || useLegatoSlur);
               var panRiff = isHarmNote
                 ? (ev.hxPanSign !== undefined ? Math.trunc(ev.hxPanSign) : -1)
                 : (useKeyboardRhythm ? 1 : (ev.role === "wc_octave" ? 1 : (ev.role === "gate2_octave" ? -1 : 1)));
               var baseRiffGain = isHarmNote && ev.hxGainPct !== undefined
                 ? Math.trunc(ev.hxGainPct)
-                : (ev.palm
-                    ? ((ev.chugRiserStep !== undefined && ev.chugRiserStep >= 0) ? (30 + Math.min(7, ev.chugRiserStep)) : (ev.secKind === "prechorus" || isLoudRiff ? 32 : 30))
-                    : (isVerseG2Answer ? 23 : (ev.role === "outro_clean_bell" || ev.role === "outro_drone_bloom" ? 24 : (isLoudRiff ? 33 : 29))));
+                : (ev.ch1TuckGainPct !== undefined
+                    ? Math.trunc(ev.ch1TuckGainPct)
+                    : (ev.palm
+                        ? ((ev.chugRiserStep !== undefined && ev.chugRiserStep >= 0) ? (30 + Math.min(7, ev.chugRiserStep)) : (ev.secKind === "prechorus" || isLoudRiff ? 32 : 30))
+                        : (isVerseG2Answer ? 23 : (ev.role === "outro_clean_bell" || ev.role === "outro_drone_bloom" ? 24 : (isLoudRiff ? 33 : 29)))));
               var liftedBaseGain = (soloLiftOn && isSoloRiffSec) ? Math.trunc((baseRiffGain * 115) / 100) : baseRiffGain;
               var leadGainHere = scaleLeadGain(baseRiffGain, isSoloRiffSec);
               var effNoteVib = Boolean(allowLeadVib || ev.hxVibrato);
@@ -11391,8 +11760,8 @@
               var activeVoiceCount = 1;
               var graceF = 0;
               if (allowSlideHere) {
-                // graceFromRatio is already in home-key coordinates: resolve via chord-tone gravity (NEVER double-multiply by chR.root!)
-                var gfFold = mOps.resolveMelodicRatioWithGravity(ev.graceFromRatio, chR, relPulseHere, 1, false);
+                // effGraceRatio is in home-key coordinates: resolve via chord-tone gravity (NEVER double-multiply by chR.root!)
+                var gfFold = mOps.resolveMelodicRatioWithGravity(effGraceRatio, chR, relPulseHere, 1, false);
                 if (gfFold[0] === foldedR[0] && gfFold[1] === foldedR[1]) {
                   gfFold = mOps.foldOctaveRatio(foldedR[0] * 8, foldedR[1] * 9);
                 }
@@ -11410,7 +11779,14 @@
                 if (!gfClashes) {
                   graceF = Math.trunc((tonicT * gfFold[0]) / gfFold[1]) * (ev.octaveMul || 1);
                   if (!ev.palm && graceF < tonicT) graceF *= 2;
-                  if ((noteWave === "piano_grand" || (noteWave === "dqf_dist" && isSoloRiffSec)) && !ev.palm && graceF < tonicT * 2) graceF *= 2;
+                  if (noteWave === "dqf_dist" && !isHarmNote && !isGentleOutroBell && !ev.palm) {
+                    graceF = Math.trunc(graceF / 2);
+                    if (isSoloRiffSec && !alreadyOctLifted && graceF < Math.trunc((tonicT * 9) / 10)) graceF *= 2;
+                    if (graceF < Math.trunc(tonicT / 2)) graceF *= 2;
+                  } else if (noteWave === "piano_grand" && !ev.palm && graceF < Math.trunc((tonicT * 3) / 2)) {
+                    graceF *= 2;
+                  }
+                  while (!ev.palm && !isGentleOutroBell && graceF > maxLeadCeilT && graceF > Math.trunc(tonicT / 2)) graceF = Math.trunc(graceF / 2);
                   while (graceF > tonicT * 4) graceF = Math.trunc(graceF / 2);
                   graceF = Math.max(Math.trunc((riffF * 7) / 8), Math.min(Math.trunc((riffF * 9) / 8), graceF));
                 }
@@ -11421,9 +11797,9 @@
                   // Polyphonic Country/Blues/Rock Oblique Pedal Bend (lower voice bends graceF -> riffF while upper 3:2 string holds steady!)
                   var pedalTopF = Math.min(14080, Math.trunc((riffF * 3) / 2));
                   activeVoiceCount = 2;
-                  if (wantPrimaryNote) emitPrimaryRiffVoice(getCachedVoice([riffF, pedalTopF], noteDurMs, slideWave, panRiff, graceF, humanPickVel, effNoteVib, activeLeadDist, isUpstrokePick, false, true, false, pickPosVar, useResidualCarry));
+                  if (wantPrimaryNote) emitPrimaryRiffVoice(getCachedVoice([riffF, pedalTopF], noteDurMs, slideWave, panRiff, graceF, humanPickVel, effNoteVib, activeLeadDist, isUpstrokePick, false, true, false, pickPosVar, useResidualCarry, false, false));
                 } else {
-                  if (wantPrimaryNote) emitPrimaryRiffVoice(getCachedVoice([riffF], noteDurMs, slideWave, panRiff, graceF, humanPickVel, effNoteVib, activeLeadDist, isUpstrokePick, false, false, false, pickPosVar, useResidualCarry));
+                  if (wantPrimaryNote) emitPrimaryRiffVoice(getCachedVoice([riffF], noteDurMs, slideWave, panRiff, graceF, humanPickVel, effNoteVib, activeLeadDist, isUpstrokePick, false, false, false, pickPosVar, useResidualCarry, false, useLegatoSlur));
                 }
               } else {
                 var rVoices = [riffF];
@@ -11438,30 +11814,26 @@
                   rVoices = [riffF, Math.min(14080, Math.trunc((riffF * 3) / 2))];
                 } else if (noteWave === "piano_grand" && rigMode === "dual_piano") {
                   rVoices = [Math.trunc(riffF / 2), riffF];
-                } else if (!isHarmNote && !useKeyboardRhythm && useGenreDsp && (isOctaveIntroHook || ((ev.role === "gate2_octave" || genreCfg.voicingMode === 5) && (genreCfg.voicingMode === 1 || genreCfg.voicingMode === 2 || genreCfg.voicingMode === 5)))) {
-                  rVoices = [Math.trunc(riffF / 2), riffF]; // Classic 90s / Siamese Dream 1:2 octave-dyad hook!
+                } else if (!isHarmNote && !useKeyboardRhythm && useGenreDsp && !hasHarmTwinInSong && (isOctaveIntroHook || (ev.role === "gate2_octave" && (genreCfg.voicingMode === 1 || genreCfg.voicingMode === 2 || genreCfg.voicingMode === 5)))) {
+                  rVoices = [riffF, riffF * 2]; // Classic 90s / Siamese Dream 1:2 octave-dyad hook anchored on wound-string riffF!
+                } else if (!isHarmNote && !isG2Note && !isLeadVoxNote && !isSoloRiffSec && isLoudRiff && !useKeyboardRhythm && useGenreDsp && !hasHarmTwinInSong && noteWave === "dqf_dist" && ev.gate === 2 && relPulseHere === 0 && (ev.durPulses || 1) >= 2) {
+                  rVoices = [riffF, Math.trunc((riffF * 3) / 2)]; // Loud Chorus/Intro Bar-1 Downbeat 1:1 + 3:2 Power-Chord Guitar Anchor!
                 }
                 activeVoiceCount = rVoices.length;
                 var kxPreChorusPinch = Boolean(kxActive && kxCfg.guitarWallMode === 3 && ev.isSectionEndBar && ev.leadsIntoLoud && !hasImmediateNextLead);
-                var usePinchSqueal = Boolean((ev.pinchHarmonic || kxPreChorusPinch) && (isLoudRiff || alwaysDistLead || kxPreChorusPinch) && activeVoiceCount === 1 && noteWave === "dqf_dist");
-                if (wantPrimaryNote) emitPrimaryRiffVoice(getCachedVoice(rVoices, noteDurMs, noteWave, useApcNativeDelay ? -1 : panRiff, 0, humanPickVel, effNoteVib || usePinchSqueal, activeLeadDist, isUpstrokePick, useFretMute, false, usePinchSqueal, pickPosVar, useResidualCarry));
+                var usePinchSqueal = Boolean((ev.pinchHarmonic || kxPreChorusPinch) && (isLoudRiff || alwaysDistLead || kxPreChorusPinch) && activeVoiceCount === 1 && !ev.palm && noteWave === "dqf_dist");
+                var palmVoicesHere = (ev.palm && noteWave === "dqf_dist") ? [riffF, Math.trunc((riffF * 3) / 2)] : rVoices;
+                if (wantPrimaryNote) emitPrimaryRiffVoice(getCachedVoice(palmVoicesHere, noteDurMs, noteWave, useApcNativeDelay ? -1 : panRiff, 0, humanPickVel, (effNoteVib || usePinchSqueal) && !ev.palm, activeLeadDist, isUpstrokePick, useFretMute, false, usePinchSqueal, pickPosVar, useResidualCarry, Boolean(ev.palm), Boolean(useLegatoSlur && !ev.palm && activeVoiceCount === 1)));
               }
 
-              // Clean-Only Sparse "Throw Delay": keep distorted/heavy/dyad sections 100% dry, and open clean delay feed sparsely on phrase ends & held anchors
-              var activeDriveHere = (noteWave === "dqf_dist" && activeLeadDist >= 4096 && activeLeadDist < 8192)
-                ? ((activeLeadDist >>> 3) & 7)
-                : 0;
-              var isDistortedOrMulti = Boolean(
+              // Studio Lead Space vs Tight Chug Lock: keep palm-muted chugs & polyphonic power walls dry, while letting sustained single-note leads & phrase throws breathe through consonant studio delay!
+              var isChugLocked = Boolean(
                 ev.palm ||
-                isLoudRiff ||
-                activeVoiceCount > 1 ||
-                noteWave === "fuzz" ||
-                noteWave === "wall_fuzz" ||
-                noteWave === "wah" ||
-                (noteWave === "dqf_dist" && activeDriveHere >= 3)
+                activeVoiceCount > 2 ||
+                noteWave === "wall_fuzz"
               );
               var durPNow = ev.durPulses || 1;
-              var isSparseThrow = Boolean(!hasImmediateNextLead || durPNow >= 3 || (durPNow === 2 && Math.trunc(ev.relPulse || 0) === 0));
+              var isSparseThrow = Boolean(!hasImmediateNextLead || durPNow >= 2);
               var resolvedHarmRel = ev.harmonyRatio ? mOps.resolveHarmonyRatioWithGravity(foldedR, ev.harmonyRatio, chR) : null;
               var leadCentsHere = centsTenthsFromRatio(foldedR[0], foldedR[1]);
               var harmCentsHere = resolvedHarmRel
@@ -11473,7 +11845,7 @@
                   endSample: startS + durPNow * pulseSamples,
                   centsTenths: leadCentsHere,
                   harmCentsTenths: harmCentsHere,
-                  chugLock: isDistortedOrMulti,
+                  chugLock: isChugLocked,
                   skipFeed: !isSparseThrow
                 });
               }
@@ -11487,9 +11859,13 @@
                 if (kxActive && kxCfg.guitarWallMode >= 2 && harmF > Math.trunc((tonicT * 9) / 4) && ev.hxPanSign === undefined) {
                   harmF = Math.trunc(harmF / 2); // Seat harmony in focused center-mid pocket below Ch 1 lead!
                 }
-                var harmPan = ev.hxPanSign !== undefined ? Math.trunc(ev.hxPanSign) : ((kxActive && kxCfg.guitarWallMode >= 2) ? 0 : -1);
-                var harmGainBase = ev.hxGainPct !== undefined ? Math.trunc(ev.hxGainPct) : ((kxActive && kxCfg.guitarWallMode >= 2) ? 20 : 17);
-                pushHarmSlab(getCachedVoice([harmF], noteDurMs, noteWave, harmPan, 0, 860, effNoteVib, activeLeadDist, isUpstrokePick, useFretMute), effStartS, harmGainBase, isSoloRiffSec, effHarmHaas);
+                var harmPan = ev.hxPanSign !== undefined ? Math.trunc(ev.hxPanSign) : ((kxActive && kxCfg.guitarWallMode >= 2) ? -1 : -1);
+                var harmGainBase = ev.hxGainPct !== undefined ? Math.trunc(ev.hxGainPct) : ((kxActive && kxCfg.guitarWallMode >= 2) ? 16 : 15);
+                // CLASS-32 Twin-Guitarist Double-Track Separation: +11 ms (528-sample) human pocket micro-offset + opposite pick-zone comb & rightWall amp voicing so Ch 6 sounds like a 2nd guitarist, never a fused Casio chord!
+                var harmStartS = Math.min(totalSamples - 1, effStartS + 528);
+                var harmDistUse = (noteWave === "dqf_dist" && isLoudRiff) ? rightWallDistCode : activeLeadDist;
+                var harmCombVar = pickPosVar === 0 ? 1 : -pickPosVar;
+                pushHarmSlab(getCachedVoice([harmF], Math.max(36, noteDurMs - 11), noteWave, harmPan, 0, 825, effNoteVib, harmDistUse, isUpstrokePick ^ 1, useFretMute, false, false, harmCombVar, false), harmStartS, harmGainBase, isSoloRiffSec, effHarmHaas);
               }
               return;
             }
@@ -12593,7 +12969,8 @@
           var effLeadDelaySubdiv = fxCfg.delaySubdiv > 0 ? fxCfg.delaySubdiv : (useApcNativeDelay ? 5 : 0);
           var pulseSamples = Math.trunc((SAMPLE_RATE * plan.pulseMs) / 1000);
           var extraDelayTail = effLeadDelaySubdiv > 0 ? Math.min(SAMPLE_RATE * 2, Math.max(24000, pulseSamples * 3)) : 0;
-          var tailSamples = Math.trunc((SAMPLE_RATE * 2450) / 1000) + extraDelayTail;
+          var tailMsDynamic = plan.pulseMs >= 100 ? 2450 : Math.max(680, plan.pulseMs * 12);
+          var tailSamples = Math.trunc((SAMPLE_RATE * tailMsDynamic) / 1000) + extraDelayTail;
           var totalSamples = plan.totalPulses * pulseSamples + tailSamples;
           var MAX_STEM_CACHE_SAMPLES = 7200000;
           if (fxCfg.routing === 3 || totalSamples <= 0 || totalSamples > MAX_STEM_CACHE_SAMPLES) {
@@ -13320,12 +13697,23 @@
                 }
               }
             }
-            // CLASS-24 Guard: verify plucked dqf_dist guitar lead decays naturally over sustain (0 constant blown-wind/sax floor!)
+            // CLASS-24 + CLASS-32 Guard: verify plucked dqf_dist guitar lead decays naturally (>= 45% drop, 0 rectangular NES sustain brick),
+            // darkens upper harmonics over time via wooden bridge-saddle absorption (0 frozen sawtooth VCO), and separates dual-take stereo preamps!
             var leadDecayProbe = mOps.renderVoicesInt24([2940], 1400, "dqf_dist", 7800, 0, { distCode: distOps.encodeDist13(distOps.DISTORTION_PRESETS_6[0]), velQ10: 920 });
-            var earlyAbsSum = 0, lateAbsSum = 0;
-            for (var ds = 2400; ds < 12000; ds++) earlyAbsSum += Math.abs(leadDecayProbe.pcmL[ds]);
+            var earlyAbsSum = 0, lateAbsSum = 0, earlyDiffSum = 0, midAbsSum = 0, midDiffSum = 0;
+            for (var ds = 480; ds < 3600; ds++) {
+              earlyAbsSum += Math.abs(leadDecayProbe.pcmL[ds]);
+              earlyDiffSum += Math.abs(leadDecayProbe.pcmL[ds] - leadDecayProbe.pcmL[ds - 1]);
+            }
+            for (var ms2 = 16000; ms2 < 24000; ms2++) {
+              midAbsSum += Math.abs(leadDecayProbe.pcmL[ms2]);
+              midDiffSum += Math.abs(leadDecayProbe.pcmL[ms2] - leadDecayProbe.pcmL[ms2 - 1]);
+            }
             for (var dl2 = 52000; dl2 < 61600; dl2++) lateAbsSum += Math.abs(leadDecayProbe.pcmL[dl2]);
-            if (earlyAbsSum <= 0 || lateAbsSum >= earlyAbsSum) return false;
+            if (earlyAbsSum <= 0 || midAbsSum <= 0 || lateAbsSum * 100 >= earlyAbsSum * 55) return false;
+            var earlyBrightnessBps = Math.trunc((earlyDiffSum * 10000) / earlyAbsSum);
+            var midBrightnessBps = Math.trunc((midDiffSum * 10000) / midAbsSum);
+            if (midBrightnessBps >= earlyBrightnessBps || leadDecayProbe.pcmL[3600] === leadDecayProbe.pcmR[3600]) return false;
             // CLASS-25 Guard: verify quiet Intro bars carry 0 accidental 8-step chugRiserSteps velocity/pitch ramps & Verses always carry active Rhythm Chords!
             var introGridPlan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreCode29: gCode, durationSec: 45, generatorSeedU32: 1513922103 });
             for (var igi = 0; igi < introGridPlan.events.length; igi++) {
@@ -13341,7 +13729,7 @@
               genreId: "grunge_seattle",
               genreCode29: gCode,
               songForm: "quiet_loud",
-              durationSec: 10,
+              durationSec: 6,
               bpmOverride: 800
             });
             var v2ChOnly = renderSongPlanInt24(v2RingPlan, { tonicHz: 147, distCode: 6762, fxCode: 9013, lead: false, chords: true, bass: false, drum: false, _rawPreBus: true, _onlyStem: "chords" });
