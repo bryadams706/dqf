@@ -131,7 +131,8 @@
         var GENRE_IDS_12 = [
           "grunge_seattle", "pumpkins_dream", "apc_duplex12", "staind_baritone",
           "grunge_sludge", "grunge_odd7", "alt_indie90s", "chicago_blues",
-          "modal_funk_jazz", "dqf_orbital_ji", "synth_outrun", "chip_arcade"
+          "modal_funk_jazz", "dqf_orbital_ji", "synth_outrun", "chip_arcade",
+          "dqf_silver_pell"
         ];
         var FORM_IDS_14 = [
           "quiet_loud", "tease_slam", "postgrunge_hook", "nu_hybrid_drop",
@@ -1222,9 +1223,16 @@
           },
           {
             id: "pack_shoegaze_wall",
-            title: "Siamese Wall, Post-Rock & Shoegaze",
-            era: "Op-Amp Big-Muff Sustain • Octave Leads • Add9 Cathedral",
+            title: "Siamese Wall, Post-Rock & DQF Silver-Pell",
+            era: "Op-Amp Big-Muff Sustain • 17:12 Silver-Pell Odyssey • Add9 Cathedral",
             styles: [
+              buildCompleteStyleRig({
+                id: "dqf_silver_pell_odyssey", title: "DQF Silver-Pell Quadrature Odyssey", packId: "pack_shoegaze_wall",
+                genreId: "dqf_silver_pell", tonicHz: 147, bpm: 122, timeSig: "4_4", macroForm: "post_arch",
+                progSeed: [-27, -17], verseCx1: 2056, chorusCx1: 2453, riffSeed: [17, 12], pocketMask8: 173,
+                verseArpMode: 3, phraseArc8Mode: 2, chugBuildLevel: 2, wellA: 2, wellB: 1, chorusCymbalEnergy: 3,
+                distPreset: "chebyshev_sing", fxPreset: "silver_solo", cymPreset: "siamese_swell_19"
+              }),
               buildCompleteStyleRig({
                 id: "wall_siamese_tease", title: "Eb3 Tease -> Op-Amp Fuzz Slam", packId: "pack_shoegaze_wall",
                 genreId: "pumpkins_dream", tonicHz: 156, bpm: 128, timeSig: "4_4", macroForm: "tease_slam",
@@ -1799,13 +1807,16 @@
             var peeledMid = peelMidiBytes(midiBytes);
             if (peeledMid.bpm !== 132 || peeledMid.notes !== undefined) return false;
 
-            // 5. All 36 embedded Style Atlas rigs carry valid integer cartridge ranges + LZ62 sealed export/import round-trip
-            var all36 = getActiveStylesFromMask(63, []);
-            if (all36.length !== 36) return false;
-            for (var r = 0; r < all36.length; r++) {
-              var rig = all36[r];
+            // 5. All 37 embedded Style Atlas rigs (36 harvested + 1 original DQF Silver-Pell Odyssey) carry valid integer cartridge ranges + LZ62 sealed export/import round-trip
+            var all37 = getActiveStylesFromMask(63, []);
+            if (all37.length !== 37) return false;
+            var hasSilverPell = false;
+            for (var r = 0; r < all37.length; r++) {
+              var rig = all37[r];
               if (rig.genre29 <= 0 || rig.arr12 < 20480 || rig.base12 < 24576) return false;
+              if (rig.id === "dqf_silver_pell_odyssey" && rig.genreId === "dqf_silver_pell") hasSilverPell = true;
             }
+            if (!hasSilverPell) return false;
             var expAtlas = exportAtlasPackJson(3, []);
             var impAtlas = importAtlasPackJson({ sealedBundle: expAtlas.sealedBundle, styles: expAtlas.styles });
             if (impAtlas.length !== 12 || impAtlas[0].id !== "pnw_seattle_quiet_loud") return false;

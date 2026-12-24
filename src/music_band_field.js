@@ -1077,6 +1077,7 @@
           if (gid === "apc_duplex12") return ["post_arch", "baritone_trio", "sludge_doom_harmony", "nu_hybrid_drop"];
           if (gid === "alt_indie90s") return ["pop_modern", "funk_alt_dynamic", "postgrunge_hook", "tease_slam", "quiet_loud"];
           if (gid === "pumpkins_dream") return ["quiet_loud", "tease_slam", "post_arch", "postgrunge_hook", "funk_alt_dynamic"];
+          if (gid === "dqf_silver_pell") return ["post_arch", "quiet_loud", "tease_slam", "postgrunge_hook", "baritone_trio"];
           if (gid === "grunge_sludge") return ["quiet_loud", "sludge_doom_harmony", "baritone_trio", "tease_slam", "nu_hybrid_drop"];
           if (gid === "punk_skate") return ["chorus_first", "postgrunge_hook", "tease_slam", "quiet_loud"];
           if (gid === "grunge_seattle") return ["quiet_loud", "tease_slam", "postgrunge_hook", "sludge_doom_harmony", "funk_alt_dynamic", "baritone_trio"];

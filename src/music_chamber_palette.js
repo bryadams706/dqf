@@ -702,11 +702,12 @@
           var hornPh = (rng >>> 5) & 16383;
           // Fast Leslie horn ~5.8 Hz (20/16384 @ 48 kHz); Slow Chorale ~0.95 Hz (3/16384 @ 48 kHz)
           var hornInc = fastHorn ? 20 : 3;
-          var clickEnv20 = cfg.hammondMode === 3 ? 1048576 : 420000;
+          var clickEnv20 = cfg.hammondMode === 3 ? 820000 : 380000;
           var cabSvfL = { bp: 0, lp: 0, hp: 0 }, cabSvfR = { bp: 0, lp: 0, hp: 0 };
+          var hornWoodLpL = 0, hornWoodLpR = 0;
           var dcAccL = 0, dcAccR = 0;
-          var atkSamples = Math.trunc((SAMPLE_RATE * 9) / 1000);
-          var relSamples = Math.min(Math.trunc(nSamples / 3), Math.trunc((SAMPLE_RATE * 38) / 1000));
+          var atkSamples = Math.trunc((SAMPLE_RATE * 14) / 1000);
+          var relSamples = Math.min(Math.trunc(nSamples / 3), Math.trunc((SAMPLE_RATE * 46) / 1000));
           var noiseReg = (rng | 1) >>> 0;
           var peak = 0;
 
@@ -732,25 +733,29 @@
               clickEnv20 = Math.max(0, clickEnv20 - Math.max(1, Math.trunc(clickEnv20 / 260)));
             }
 
-            // Tube 12AX7 warm rotary preamp drive (Mode 3 adds classic Jon Lord / 90s rock grit!)
-            var drvGain = cfg.hammondMode === 3 ? 2600 : 1450;
+            // Tube 12AX7 warm rotary preamp drive (ML-28: warm Leslie 122 wood crunch with 0 upper-drawbar buzzsaw reediness!)
+            var drvGain = cfg.hammondMode === 3 ? 1760 : 1220;
             var driven = Math.trunc((normMono * drvGain) / 1024);
-            var sat = Math.trunc((driven * 1360) / (920 + Math.abs(driven)));
+            var sat = Math.trunc((driven * 1360) / (980 + Math.abs(driven)));
 
-            // Stereo 90-deg quadrature Leslie horn AM + baffle cutoff modulation (produces measured Side ~ 4500..4900 bps!)
+            // Stereo 90-deg quadrature Leslie horn AM + damped wooden baffle cutoff modulation (Side ~ 4500..4900 bps!)
             var lfoL = sin16384Q10(hornPh);
             var lfoR = sin16384Q10((hornPh + 6800) & 16383);
             hornPh = (hornPh + hornInc) & 16383;
 
-            var cutL = 165 + Math.trunc((lfoL * 52) / 1024);
-            var cutR = 165 + Math.trunc((lfoR * 52) / 1024);
-            stepSvfQ10(sat, cabSvfL, cutL, 430);
-            stepSvfQ10(sat, cabSvfR, cutR, 430);
+            var cutL = 148 + Math.trunc((lfoL * 44) / 1024);
+            var cutR = 148 + Math.trunc((lfoR * 44) / 1024);
+            stepSvfQ10(sat, cabSvfL, cutL, 580);
+            stepSvfQ10(sat, cabSvfR, cutR, 580);
 
             var amL = 780 + Math.trunc((lfoL * 220) / 1024);
             var amR = 780 + Math.trunc((lfoR * 220) / 1024);
-            var rotL = (((cabSvfL.lp + ((cabSvfL.bp * 360) >> 10)) * amL) >> 10);
-            var rotR = (((cabSvfR.lp + ((cabSvfR.bp * 360) >> 10)) * amR) >> 10);
+            var rawRotL = (((cabSvfL.lp + ((cabSvfL.bp * 205) >> 10)) * amL) >> 10);
+            var rawRotR = (((cabSvfR.lp + ((cabSvfR.bp * 205) >> 10)) * amR) >> 10);
+            hornWoodLpL += ((rawRotL - hornWoodLpL) * 460) >> 10;
+            hornWoodLpR += ((rawRotR - hornWoodLpR) * 460) >> 10;
+            var rotL = hornWoodLpL;
+            var rotR = hornWoodLpR;
 
             var dcL = stepDcBlockQ18(rotL, dcAccL);
             var dcR = stepDcBlockQ18(rotR, dcAccR);
