@@ -167,7 +167,9 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "require('./src/music_chamber_palette.js');"
         "require('./src/music_harmony_solo.js');"
         "require('./src/music_lead_vocal.js');"
+        "require('./src/music_guitar_waveguide.js');"
         "require('./src/music_lattice.js');"
+        "require('./src/music_guitar_tab.js');"
         "require('./src/music_vocal_coach.js');"
         "require('./src/music_writers_room.js');"
         "require('./src/music_style_harvester.js');"
@@ -191,6 +193,8 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "const Hx = B['dqf.harmony_solo'].ops;"
         "const Lv = B['dqf.lead_vocal'].ops;"
         "const Vc = B['dqf.vocal_coach'].ops;"
+        "const Gw = B['dqf.guitar_waveguide'].ops;"
+        "const Tb = B['dqf.guitar_tab'].ops;"
         "const Ix = B['dqf.channel_interest'].ops;"
         "const Song = B['dqf.orbital_song'].ops;"
         "const intervals = M.CANONICAL_18.map((it, idx) => ({"
@@ -221,10 +225,12 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "const hx1 = Hx.HX_PRESETS_6.map((p) => ({ id: p.id, hex: Hx.packPatchHex(p.spec) }));"
         "const lv1 = Lv.LV_PRESETS_6.map((p) => ({ id: p.id, hex: Lv.packPatchHex(p.spec) }));"
         "const vc1 = Vc.VC_PRESETS_6.map((p) => ({ id: p.id, hex: Vc.packPatchHex(p.spec) }));"
+        "const gw1 = Gw.GW_PRESETS_6.map((p) => ({ id: p.id, hex: Gw.packPatchHex(p.spec) }));"
+        "const tb1 = Tb.TB_PRESETS_6.map((p) => ({ id: p.id, hex: Tb.packPatchHex(p.spec) }));"
         "const ix1 = Ix.IX_PRESETS_6.map((p) => ({ id: p.id, hex: Ix.packPatchHex(p.spec) }));"
         "const forms = (Song.SONG_FORMS_14 || Song.SONG_FORMS_8).map((f) => ({ id: f.id, label: f.shortTitle || f.title || f.id }));"
         "const songWiringAscii = typeof globalThis.DQF.formatWiringMapAscii === 'function' ? globalThis.DQF.formatWiringMapAscii('dqf.orbital_song') : '';"
-        "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, ax1, bx1, wx1, kx1, lx1, yx1, zx1, hx1, lv1, vc1, ix1, forms, songWiringAscii }));"
+        "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, ax1, bx1, wx1, kx1, lx1, yx1, zx1, hx1, lv1, vc1, gw1, tb1, ix1, forms, songWiringAscii }));"
     )
     proc = subprocess.run(
         ["node", "-e", js_code],
@@ -326,6 +332,8 @@ def build_music_lab_digest_md(cheat: Dict[str, Any]) -> str:
             "- **`HX1` Twin-Lead, Counter-Hook, Swell/Chime & L02 Bridge Solo Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("hx1", [])) or "—"),
             "- **`LV1` Rosetta Prosody Lead Vocal, Talkbox & 2-Bar Breathing Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("lv1", [])) or "—"),
             "- **`VC1` Call-and-Response Vocal Dojo, YIN Strobe & Take-Delta Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("vc1", [])) or "—"),
+            "- **`GW1` Pitch-Locked Dispersive Steel-String Guitar Waveguide Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("gw1", [])) or "—"),
+            "- **`TB1` 6-String Guitar & 4-String Bass DP Tablature Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("tb1", [])) or "—"),
             "- **`IX1` 5-Channel Interest Mixer & S20 Learning Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("ix1", [])) or "—"),
             "",
         ]
@@ -785,7 +793,7 @@ def build_and_sync_mobile_sdk(
             "DQF Music Lab 3.7 (app.music_lab + src/music_arrangement.js + src/music_lattice.js)",
             "web_vault/templates/music_lab.template.html",
             "apps/music_lab",
-            ["src/music_arrangement.js", "src/music_generators.js", "src/music_interest.js", "src/music_band_field.js", "src/music_harmony_solo.js", "src/music_lead_vocal.js", "src/music_lattice.js", "src/music_vocal_coach.js", "src/music_writers_room.js", "src/music_style_harvester.js"],
+            ["src/music_arrangement.js", "src/music_generators.js", "src/music_interest.js", "src/music_band_field.js", "src/music_harmony_solo.js", "src/music_lead_vocal.js", "src/music_guitar_waveguide.js", "src/music_lattice.js", "src/music_guitar_tab.js", "src/music_vocal_coach.js", "src/music_writers_room.js", "src/music_style_harvester.js"],
         ),
         (
             "06_Source_UI_Playground.txt",

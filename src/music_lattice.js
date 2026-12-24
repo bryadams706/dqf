@@ -846,6 +846,16 @@
           -10,-3,5,11,16,20,23,24,24,23,21,19,16,13,10,7,
           3,1,0,0,-1,-1,-1,0,0,0,0,1,0,0,0,0
         ]);
+        var CAB_FIR128_CLEAN_ALNICO_Q14 = new Int16Array([
+          1483,2225,2239,1874,1380,891,459,105,-167,-359,-477,-750,-852,-796,-647,-458,
+          -262,-78,79,204,290,337,349,328,283,220,149,77,11,-43,-82,91,
+          184,196,171,138,111,92,82,77,75,75,76,76,75,74,72,69,
+          67,64,196,260,260,227,182,138,99,68,43,26,15,10,10,14,
+          21,29,38,46,53,58,61,61,59,55,50,43,37,30,24,19,
+          15,12,10,9,9,10,10,11,12,12,12,12,10,9,7,4,
+          2,0,-3,-5,-6,-8,-9,-10,-10,-11,-11,-11,-11,-11,-12,-12,
+          -11,-11,-10,-10,-9,-9,-8,-7,-6,-5,-4,-3,-2,-1,0,0
+        ]);
 
         function convolveCabFir128Stereo(inL, inR, ringL256, ringR256, ptrIn, tapsL, tapsR) {
           var p = (ptrIn - 1) & 127;
@@ -1009,11 +1019,13 @@
           var cabInR = acR + ((stRig.thBpR * thGainD + stRig.prBpR * prGain) >> 10);
           var outL = 0, outR = 0;
           if (cfg.cabBody >= 1) {
-            // Mid/Side 128-Tap Q14 4x12 Speaker Cabinet Convolution (1x FIR loop on Mid + 2-pole ~3.4 kHz Royer R121 Ribbon Cone Filter on stereo Side):
-            // Preserves 100% independent Left/Right double-tracked tube clipping in 3D stereo at single-channel FIR speed (CLASS-29 < 3.5s)!
-            var cabTapsL = cfg.cabBody === 1
-              ? CAB_FIR128_TIGHT_MODERN_Q14
-              : (cfg.cabBody === 2 ? CAB_FIR128_V30_SM57_Q14 : CAB_FIR128_GREENBACK_R121_Q14);
+            // Mid/Side 128-Tap Q14 Speaker Cabinet Convolution (Open-Back American Alnico Clean Combo on Class-A cleans; V30 / Greenback / Tight 4x12 on driven tones):
+            var isCleanAlnicoCab = (cfg.topology === 1 && cfg.driveIdx <= 2);
+            var cabTapsL = isCleanAlnicoCab
+              ? CAB_FIR128_CLEAN_ALNICO_Q14
+              : (cfg.cabBody === 1
+                  ? CAB_FIR128_TIGHT_MODERN_Q14
+                  : (cfg.cabBody === 2 ? CAB_FIR128_V30_SM57_Q14 : CAB_FIR128_GREENBACK_R121_Q14));
             var midCabIn = (cabInL + cabInR) >> 1;
             var sideCabIn = (cabInL - cabInR) >> 1;
             var firCab = convolveCabFir128Stereo(midCabIn, midCabIn, stRig.cabRingL, stRig.cabRingR, stRig.cabPtr, cabTapsL, cabTapsL);
@@ -1062,6 +1074,7 @@
             CAB_FIR128_TIGHT_MODERN_Q14: CAB_FIR128_TIGHT_MODERN_Q14,
             CAB_FIR128_V30_SM57_Q14: CAB_FIR128_V30_SM57_Q14,
             CAB_FIR128_GREENBACK_R121_Q14: CAB_FIR128_GREENBACK_R121_Q14,
+            CAB_FIR128_CLEAN_ALNICO_Q14: CAB_FIR128_CLEAN_ALNICO_Q14,
             convolveCabFir128Stereo: convolveCabFir128Stereo,
             getPresetById: getPresetById,
             encodeDist13: encodeDist13,
@@ -1101,7 +1114,7 @@
               if (healed.healedBit !== bit || healed.hex !== patch) return false;
             }
             for (var tp = 1; tp <= 5; tp++) {
-              var gearChecks = [5, 7];
+              var gearChecks = [1, 5, 7];
               for (var gi = 0; gi < gearChecks.length; gi++) {
                 var rig = createRigState();
                 var cfgT = { topology: tp, driveIdx: gearChecks[gi], midFocus: 2, cabBody: 3, sustainComp: 2 };
@@ -1110,21 +1123,23 @@
                 for (var n = 0; n < 256; n++) {
                   var ex = ((n & 15) < 8) ? 720 : -720;
                   var outP = stepStereoQ10(rig, ex, -ex, cfgT);
-                  if (Math.abs(outP[0]) > 1800 || Math.abs(outP[1]) > 1800) return false;
+                  if (!Number.isInteger(outP[0]) || !Number.isInteger(outP[1]) || Math.abs(outP[0]) > 1800 || Math.abs(outP[1]) > 1800) return false;
                 }
-                if (rig.gridBias10 <= 0 || rig.bPlusQ10 >= 1024) return false;
-                var saggedRail = rig.bPlusQ10;
-                for (var bl = 0; bl < 3072; bl++) {
-                  stepStereoQ10(rig, 0, 0, cfgT);
+                if (gearChecks[gi] >= 5 && (rig.gridBias10 <= 0 || rig.bPlusQ10 >= 1024)) return false;
+                if (gearChecks[gi] >= 5) {
+                  var saggedRail = rig.bPlusQ10;
+                  for (var bl = 0; bl < 3072; bl++) {
+                    stepStereoQ10(rig, 0, 0, cfgT);
+                  }
+                  if (rig.gridBias10 !== 0 || rig.bPlusQ10 <= saggedRail) return false;
                 }
-                if (rig.gridBias10 !== 0 || rig.bPlusQ10 <= saggedRail) return false;
               }
             }
             // Verify 39k Cold-Clipper C^1 8:5 zero-crossing linearity + 2nd-harmonic rail asymmetry + 128-tap Q14 Cabinet FIR Nyquist fizz rejection
             if (shapeColdClipper39kQ10(0) !== 0) return false;
             if (Math.abs(shapeColdClipper39kQ10(16) + shapeColdClipper39kQ10(-16)) > 1) return false;
             if (shapeColdClipper39kQ10(1600) <= Math.abs(shapeColdClipper39kQ10(-1600)) + 200) return false;
-            if (CAB_FIR128_V30_SM57_Q14.length !== 128 || CAB_FIR128_GREENBACK_R121_Q14.length !== 128) return false;
+            if (CAB_FIR128_TIGHT_MODERN_Q14.length !== 128 || CAB_FIR128_V30_SM57_Q14.length !== 128 || CAB_FIR128_GREENBACK_R121_Q14.length !== 128 || CAB_FIR128_CLEAN_ALNICO_Q14.length !== 128) return false;
             var nyqV30 = 0;
             for (var nk = 0; nk < 128; nk++) nyqV30 += ((nk & 1) === 0 ? CAB_FIR128_V30_SM57_Q14[nk] : -CAB_FIR128_V30_SM57_Q14[nk]);
             if (Math.abs(nyqV30) > 256) return false;
@@ -3088,7 +3103,7 @@
     // ---- 1. Brick Registration: dqf.music_lattice ----
     var musicLatticeBrick = DQF.defineBrick({
       id: "dqf.music_lattice",
-      requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.cymbal_cartridge"],
+      requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.cymbal_cartridge", "dqf.guitar_waveguide"],
       optional: ["dqf.kinematic_lexicon", "wire.radix5_48"],
       legacyAlias: "music",
       doc: {
@@ -3110,6 +3125,7 @@
         var dspOps = ports["dqf.dsp_filter"].ops;
         var distOps = ports["dqf.distortion_cartridge"].ops;
         var cymOps = ports["dqf.cymbal_cartridge"].ops;
+        var gwOps = ports["dqf.guitar_waveguide"].ops;
 
         function encodeOrbit53(aIn, bIn) {
           var a = Math.trunc(aIn), b = Math.trunc(bIn);
@@ -3358,50 +3374,6 @@
         }
 
         // Precomputed 256-slot Dispersed-Phase 1/n Steel-Wire Modal Pluck Tables (O(dLen) startup -> CLASS-29 < 3.5s, 0 NES pulse corners!):
-        var STEEL_MODAL_V256 = (function buildSteelModal256(isTakeR) {
-          var tbl = new Int32Array(256);
-          var PH_12 = isTakeR
-            ? [0, 4096, 9871, 2315, 13421, 5912, 14890, 1123, 8432, 12109, 3765, 15102, 6821]
-            : [0, 0, 6151, 12937, 3419, 10783, 1987, 14561, 7613, 4911, 11827, 2671, 9319];
-          var tapR = isTakeR ? 182 : 148;
-          var sum = 0;
-          for (var i = 0; i < 256; i++) {
-            var baseAng = i * 64;
-            var acc = 0;
-            for (var h = 1; h <= 12; h++) {
-              var nodeAng = Math.trunc((h * 8192 * tapR) / 1024) & 16383;
-              var nodeSin = Math.max(165, Math.abs(sin16384(nodeAng)));
-              var amp = Math.trunc((nodeSin * 750) / (840 + (h - 1) * 470));
-              acc += (sin16384(((baseAng * h) + PH_12[h]) & 16383) * amp) >> 10;
-            }
-            tbl[i] = acc;
-            sum += acc;
-          }
-          var mean = Math.trunc(sum / 256);
-          for (var k = 0; k < 256; k++) tbl[k] -= mean;
-          return tbl;
-        })(false);
-        var STEEL_MODAL_H256 = (function buildSteelModalH256() {
-          var tbl = new Int32Array(256);
-          var PH_12 = [0, 4096, 9871, 2315, 13421, 5912, 14890, 1123, 8432, 12109, 3765, 15102, 6821];
-          var sum = 0;
-          for (var i = 0; i < 256; i++) {
-            var baseAng = i * 64;
-            var acc = 0;
-            for (var h = 1; h <= 12; h++) {
-              var nodeAng = Math.trunc((h * 8192 * 184) / 1024) & 16383;
-              var nodeSin = Math.max(165, Math.abs(sin16384(nodeAng)));
-              var amp = Math.trunc((nodeSin * 730) / (840 + (h - 1) * 470));
-              acc += (sin16384(((baseAng * h) + PH_12[h]) & 16383) * amp) >> 10;
-            }
-            tbl[i] = acc;
-            sum += acc;
-          }
-          var mean = Math.trunc(sum / 256);
-          for (var k = 0; k < 256; k++) tbl[k] -= mean;
-          return tbl;
-        })();
-
         function renderStudioInstrumentInt24(freqTenthsArr, durationMs, mode, gainBps, panBias, optArtic) {
           var nSamples = Math.max(256, Math.trunc((SAMPLE_RATE * durationMs) / 1000));
           var pcmL = new Int32Array(nSamples);
@@ -3409,6 +3381,98 @@
           var nV = freqTenthsArr ? freqTenthsArr.length : 0;
           if (nV === 0) return { pcmL: pcmL, pcmR: pcmR, peak: 0 };
           var artic = optArtic || {};
+          if (mode === "dqf_dist") {
+            // CLASS-32 + CLASS-33 Extracted Pitch-Locked Dispersive Steel-String Waveguide (dqf.guitar_waveguide / GW1 -> dqf.distortion_cartridge / DX1):
+            var isPalmGtr = Boolean(artic.palmMute);
+            var isLegatoGtr = Boolean(!isPalmGtr && artic.legatoSlur);
+            var isPinchGtr = Boolean(!isPalmGtr && artic.pinchHarmonic);
+            var distCfgGtr = distOps.decodeDist13(artic.distCode || distOps.encodeDist13(distOps.DISTORTION_PRESETS_6[0]));
+            var distRigGtr = distOps.createRigState();
+            var isCleanTopoGtr = Boolean(distCfgGtr.topology === 1 && distCfgGtr.driveIdx <= 2);
+            var isDrivenGtr = Boolean(distCfgGtr.driveIdx >= 3);
+            var isCleanChordGtr = Boolean(isCleanTopoGtr && nV >= 3);
+            var cartPickupGtr = (artic.pickupMode !== undefined && artic.pickupMode >= 0)
+              ? Math.trunc(artic.pickupMode)
+              : resolveAutoPickupMode(distCfgGtr, mode);
+            var slideFromTGtr = (artic.slideFromTenths > 0) ? Math.trunc(artic.slideFromTenths) : 0;
+            var maxRakeStep = nV > 1 ? Math.max(0, Math.trunc(Math.trunc(nSamples / 4) / (nV - 1))) : 0;
+            var defRake = (nV > 1 && slideFromTGtr === 0)
+              ? Math.min(maxRakeStep, isCleanChordGtr ? 240 : (distCfgGtr.driveIdx >= 4 ? 340 : 560))
+              : 0;
+            var rollSmpGtr = artic.rollSamples !== undefined ? Math.trunc(artic.rollSamples) : defRake;
+            var gwCodeUse = (typeof artic.gwCode12 === "number" && artic.gwCode12 >= gwOps.GW1_BASE && artic.gwCode12 < gwOps.GW1_BASE + gwOps.GW1_SPAN)
+              ? Math.trunc(artic.gwCode12)
+              : gwOps.encodeGw12(isCleanTopoGtr ? gwOps.GW_PRESETS_6[1].spec : gwOps.GW_PRESETS_6[0].spec);
+            var jackRes = gwOps.renderGuitarJackQ10(freqTenthsArr, nSamples, gwCodeUse, {
+              palmMute: isPalmGtr,
+              legatoSlur: isLegatoGtr,
+              pinchHarmonic: isPinchGtr,
+              isCleanTopology: isCleanTopoGtr,
+              isDrivenCart: isDrivenGtr,
+              sustainComp: distCfgGtr.sustainComp,
+              velQ10: Math.max(380, Math.min(1024, Math.trunc(artic.velQ10 || 900))),
+              pickupMode: cartPickupGtr,
+              slideFromTenths: slideFromTGtr,
+              obliqueBend: Boolean(artic.obliqueBend),
+              rollSamples: rollSmpGtr,
+              pickAngle: Math.trunc(artic.pickAngle || 0),
+              pickCombShift: Math.trunc(artic.pickCombShift || 0),
+              residualCarry: Boolean(artic.residualCarry),
+              allowVibrato: Boolean(artic.allowVibrato),
+              fretMute: Boolean(artic.fretMute)
+            });
+            var jL = jackRes.jackL, jR = jackRes.jackR, tEnv10 = jackRes.tailEnv10, pPick = jackRes.postPickQ10;
+            var useDualGtr = Boolean(jackRes.useDualTake);
+            var isMuffGtr = (distCfgGtr.topology === 4);
+            var fretMuteGtr = Boolean(artic.fretMute);
+            var tailFadeGtr = fretMuteGtr
+              ? Math.max(240, Math.trunc((SAMPLE_RATE * 24) / 1000))
+              : Math.max(128, Math.trunc((SAMPLE_RATE * 20) / 1000));
+            var panLGtr = panBias < 0 ? 1024 : (panBias > 0 ? 780 : 960);
+            var panRGtr = panBias > 0 ? 1024 : (panBias < 0 ? 780 : 960);
+            var cabHaasGtr = new Int32Array(16), cabPtrGtr = 0, ribLpGtr = 0;
+            var postPunch14 = 16384;
+            var peakGtr = 0;
+            for (var gi = 0; gi < nSamples; gi++) {
+              var sh = distOps.stepStereoQ10(distRigGtr, jL[gi], jR[gi], distCfgGtr);
+              var gOutL = 0, gOutR = 0;
+              if (useDualGtr || isMuffGtr || distCfgGtr.topology === 0) {
+                gOutL = sh[0] + pPick[gi];
+                gOutR = sh[1] + pPick[gi];
+              } else {
+                var dCabR = cabHaasGtr[(cabPtrGtr + 16 - 13) & 15];
+                cabHaasGtr[cabPtrGtr] = sh[1];
+                cabPtrGtr = (cabPtrGtr + 1) & 15;
+                if (distCfgGtr.cabBody >= 1) {
+                  gOutL = sh[0];
+                  gOutR = dCabR;
+                } else {
+                  ribLpGtr += ((dCabR - ribLpGtr) * 620) >> 10;
+                  gOutL = sh[0];
+                  gOutR = ribLpGtr;
+                }
+              }
+              var pBoost10 = ((postPunch14 >> 4) * (isCleanChordGtr ? 125 : (isPalmGtr ? 275 : 310))) >> 10;
+              if (postPunch14 > 32) postPunch14 = (postPunch14 * 16210) >> 14;
+              var pCont10 = isDrivenGtr
+                ? Math.min(1260, (isPalmGtr ? 140 : 195) + ((tEnv10[gi] * 829) >> 10) + pBoost10)
+                : Math.min(1140, 1024 + pBoost10);
+              gOutL = (gOutL * pCont10) >> 10;
+              gOutR = (gOutR * pCont10) >> 10;
+              var remTG = nSamples - gi;
+              var linEG = (remTG < tailFadeGtr) ? Math.trunc((remTG * 1024) / tailFadeGtr) : 1024;
+              var endEG = (fretMuteGtr && linEG < 1024) ? Math.trunc((linEG * (linEG + 1024)) / 2048) : linEG;
+              var rawGL = Math.trunc((Math.trunc((gOutL * endEG * 7600) / 1024) * gainBps) / 10000);
+              var rawGR = Math.trunc((Math.trunc((gOutR * endEG * 7600) / 1024) * gainBps) / 10000);
+              var sGL = Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((rawGL * panLGtr) / 1024)));
+              var sGR = Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((rawGR * panRGtr) / 1024)));
+              pcmL[gi] = sGL;
+              pcmR[gi] = sGR;
+              var mG = Math.max(Math.abs(sGL), Math.abs(sGR));
+              if (mG > peakGtr) peakGtr = mG;
+            }
+            return { pcmL: pcmL, pcmR: pcmR, peak: peakGtr };
+          }
           var isPiano = (mode === "piano_grand");
           var isRhodes = (mode === "ep_rhodes");
           var isChoir = (mode === "vocal_choir");
@@ -8638,8 +8702,8 @@
 
     var orbitalSongBrick = DQF.defineBrick({
       id: "dqf.orbital_song",
-      requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.fx_rack", "dqf.cymbal_cartridge", "dqf.guitar_arranger", "dqf.gravity_baseline", "dqf.part_generators", "dqf.channel_interest", "dqf.interest_scanner", "dqf.orbital_band_field", "dqf.macro_song_form", "dqf.music_lattice", "dqf.gravity_cartridge", "dqf.chord_progression", "dqf.genre_cartridge", "dqf.song_producer"],
-      optional: ["dqf.writers_room", "dqf.full_band_kit", "dqf.vocal_harmonics", "dqf.acoustic_unplugged", "dqf.chamber_rock_palette", "dqf.harmony_solo", "dqf.lead_vocal"],
+      requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.fx_rack", "dqf.cymbal_cartridge", "dqf.guitar_waveguide", "dqf.guitar_arranger", "dqf.gravity_baseline", "dqf.part_generators", "dqf.channel_interest", "dqf.interest_scanner", "dqf.orbital_band_field", "dqf.macro_song_form", "dqf.music_lattice", "dqf.gravity_cartridge", "dqf.chord_progression", "dqf.genre_cartridge", "dqf.song_producer"],
+      optional: ["dqf.writers_room", "dqf.full_band_kit", "dqf.vocal_harmonics", "dqf.acoustic_unplugged", "dqf.chamber_rock_palette", "dqf.harmony_solo", "dqf.lead_vocal", "dqf.guitar_tab"],
       legacyAlias: "orbitalSong",
       doc: {
         summary: "Macro-Orbit whole-bar-quantized 14-archetype song form & 8-bus orbital JI song compiler.",
@@ -8648,8 +8712,8 @@
         specRef: "PROC-AUDIO-STUDIO",
         wiring: {
           buses: [
-            { ch: 1, bit: 1, id: "lead", label: "Lead Gtr 1", ports: ["dqf.writers_room", "dqf.distortion_cartridge", "dqf.fx_rack"], role: "Karplus waveguide top-line riff & hook (800..3200 Hz)" },
-            { ch: 2, bit: 2, id: "chords", label: "Rhythm Gtr L", ports: ["dqf.guitar_arranger", "dqf.acoustic_unplugged", "dqf.distortion_cartridge"], role: "Clean let-ring arps, Sitka 128-tap FIR strums & Left power wall" },
+            { ch: 1, bit: 1, id: "lead", label: "Lead Gtr 1", ports: ["dqf.writers_room", "dqf.guitar_waveguide", "dqf.distortion_cartridge", "dqf.fx_rack"], role: "Pitch-locked GW1 steel-string waveguide top-line riff & hook" },
+            { ch: 2, bit: 2, id: "chords", label: "Rhythm Gtr L", ports: ["dqf.guitar_arranger", "dqf.guitar_waveguide", "dqf.acoustic_unplugged", "dqf.distortion_cartridge"], role: "Clean Alnico 128-tap FIR let-ring arps, Sitka strums & Left power wall" },
             { ch: 3, bit: 4, id: "bass", label: "SVT Bass", ports: ["dqf.chamber_rock_palette", "dqf.music_lattice"], role: "Sub-bass foundation (50..250 Hz) + picked midrange clank" },
             { ch: 4, bit: 8, id: "drum", label: "Drums & B20", ports: ["dqf.cymbal_cartridge", "dqf.gravity_baseline", "dqf.full_band_kit"], role: "9-piece kit, twin-pedal triplets & Chladni B20 bronze crashes" },
             { ch: 5, bit: 16, id: "gtr2", label: "Gtr 2 R & Keys", ports: ["dqf.full_band_kit", "dqf.chamber_rock_palette"], role: "Galois conjugate (a,-b) Right wall, Hammond B3 & Chamber Cello" },
@@ -8664,7 +8728,7 @@
               domain: "pcm_int24_48khz",
               forbidRoles: ["lfo_chorus"],
               stages: [
-                { id: "karplus_wg256", role: "waveguide_exciter", port: "dqf.music_lattice", notes: "256-slot triangular pluck + 14 ms tension chirp + 24 ms fretMute" },
+                { id: "karplus_wg256", role: "waveguide_exciter", port: "dqf.guitar_waveguide", notes: "3-tap symmetric linear-phase wooden bridge + Thiran pitch-locked steel string (CLASS-33 <=2.5c)" },
                 { id: "wood_thunk_258", role: "narrow_bp", port: "dqf.dsp_filter", attenuated: 1, notes: "258 Hz body resonance attenuated pre-clipper" },
                 { id: "pickup_lc_peak", role: "narrow_bp", port: "dqf.dsp_filter", attenuated: 1, notes: "Alnico LC coil peak (<= 11/100) attenuated before high-gain clip" },
                 { id: "preamp_mid_svf", role: "narrow_bp", port: "dqf.distortion_cartridge", attenuated: 1, notes: "Mid-focus SVF damped before triode clipper (CLASS-31)" },
@@ -8730,6 +8794,7 @@
         var dspOps = ports["dqf.dsp_filter"].ops;
         var distOps = ports["dqf.distortion_cartridge"].ops;
         var cymOps = ports["dqf.cymbal_cartridge"].ops;
+        var gwOps = ports["dqf.guitar_waveguide"].ops;
         var arrOps = ports["dqf.guitar_arranger"].ops;
         var bxOps = ports["dqf.gravity_baseline"].ops;
         var genOps = ports["dqf.part_generators"].ops;
@@ -10211,6 +10276,9 @@
           var emitLeadVox = collectOverdubSlabsOnly || (playLeadVox && (!onlyStem || onlyStem === "leadvox"));
           var emitBackupVox = collectOverdubSlabsOnly || (playBackupVox && (!onlyStem || onlyStem === "backupvox"));
           var rigLocked = Boolean(o.rigLocked);
+          var gwCode12 = (typeof o.gwCode12 === "number" && o.gwCode12 >= 77824 && o.gwCode12 < 81920)
+            ? Math.trunc(o.gwCode12)
+            : ((typeof plan.gwCode12 === "number" && plan.gwCode12 >= 77824 && plan.gwCode12 < 81920) ? Math.trunc(plan.gwCode12) : 0);
           var distCode = Math.trunc(o.distCode || 7082);
           var fxCode = Math.trunc(o.fxCode || 9013);
           var cymbalCode = (typeof o.cymbalCode === "number" && o.cymbalCode >= 12288 && o.cymbalCode < 16384)
@@ -10340,13 +10408,14 @@
             var palmBit = optPalmMute ? 1 : 0;
             var slurBit = optLegatoSlur ? 1 : 0;
             var effDist = Math.trunc(optDistCode || distCode);
-            var dTag = (mode === "dqf_dist") ? effDist : 0;
+            var dTag = (mode === "dqf_dist") ? (effDist + "|" + gwCode12) : "0";
             var key = freqs.join(",") + "|" + durMs + "|" + mode + "|" + pan + "|" + slideT + "|" + velQ + "|" + dTag + "|" + pickupModeOpt + "|" + vibBit + "|" + pAng + "|" + fMuteBit + "|" + obqBit + "|" + pnhBit + "|" + pComb + "|" + resBit + "|" + palmBit + "|" + slurBit;
             if (!cache[key]) {
               cache[key] = mOps.renderVoicesInt24(freqs, durMs, mode, 8500, pan, {
                 slideFromTenths: slideT,
                 velQ10: velQ,
                 distCode: effDist,
+                gwCode12: gwCode12 > 0 ? gwCode12 : undefined,
                 pickupMode: pickupModeOpt,
                 allowVibrato: Boolean(optAllowVib),
                 pickAngle: pAng,
@@ -11695,17 +11764,18 @@
               var humanArticActive = (plan.bpm <= 260);
               var pickWeylHash = prngOps.mixU32((((plan.generatorSeedU32 || 2654435769) >>> 0) ^ Math.imul((relPulseHere + ((ev.phraseIdx & 1) * 16)) + 1, 2246822519)) >>> 0);
               var pickPosVar = humanArticActive ? ((pickWeylHash % 3) - 1) : 0;
-              // Human left-hand hammer-on / pull-off legato slurring on consecutive off-beat melody notes + expressive fret-slide into held anchors (gated <= 260 BPM for CLASS-29 800-BPM probe cache speed!):
               var isConnectedFollow = Boolean(humanArticActive && evIdx !== undefined && prevConnectedLead[evIdx] === 1 && !ev.palm && noteWave === "dqf_dist");
               var useLegatoSlur = Boolean(isConnectedFollow && (isUpstrokePick === 1 || (evDur12Here <= 12 && ((pickWeylHash >>> 3) & 1) === 1)));
+              // CLASS-33 Pitch Discipline: NEVER auto-inject random [8, 9] (-204c) whole-tone slides on 1/3 of notes when leadArtic === "head_on"!
+              // Slides ONLY fire on explicit producer/arranger transitionSlide cues or when the user selects "legato_slide" / "rare_bend".
               var effGraceRatio = ev.graceFromRatio || null;
-              if (humanArticActive && !effGraceRatio && noteWave === "dqf_dist" && !ev.palm && !isG2Note && !isHarmNote && !isLeadVoxNote && (ev.durPulses || 1) >= 2 && ((pickWeylHash >>> 5) % 3) === 0) {
+              if (humanArticActive && !effGraceRatio && (leadArtic === "legato_slide" || (leadArtic === "rare_bend" && isSoloRiffSec)) && noteWave === "dqf_dist" && !ev.palm && !isG2Note && !isHarmNote && !isLeadVoxNote && (ev.durPulses || 1) >= 3 && ((pickWeylHash >>> 5) % 4) === 0) {
                 effGraceRatio = [foldedR[0] * 8, foldedR[1] * 9];
               }
               var allowSlideHere = Boolean(
                 effGraceRatio &&
-                ((ev.durPulses || 1) * plan.pulseMs) > 95 &&
-                (Boolean(ev.transitionSlide) || !ev.graceFromRatio || leadArtic === "legato_slide" || (leadArtic === "rare_bend" && (ev.secKind === "bridge" || ev.secKind === "climax") && (ev.durPulses || 1) >= 2))
+                ((ev.durPulses || 1) * plan.pulseMs) > 130 &&
+                (Boolean(ev.transitionSlide) || leadArtic === "legato_slide" || (leadArtic === "rare_bend" && isSoloRiffSec && (ev.durPulses || 1) >= 2))
               );
               // Left-hand fretting-finger string mute: trim 6 ms before re-picked notes (and -8 ms before chord changes) so notes never bleed dissonantly!
               var nxtChR = ev.nextChordStage || chR;
@@ -13012,6 +13082,9 @@
           var pickupModeOpt = (o.pickupMode !== undefined && o.pickupMode >= 0) ? Math.trunc(o.pickupMode) : -1;
           var leadArtic = o.leadArtic || "head_on";
           var soloLiftOn = (o.soloLift !== false);
+          var gwCode12 = (typeof o.gwCode12 === "number" && o.gwCode12 >= 77824 && o.gwCode12 < 81920)
+            ? Math.trunc(o.gwCode12)
+            : ((typeof plan.gwCode12 === "number" && plan.gwCode12 >= 77824 && plan.gwCode12 < 81920) ? Math.trunc(plan.gwCode12) : 0);
           var distCode = Math.trunc(o.distCode || 7082);
           var cymbalCode = (typeof o.cymbalCode === "number" && o.cymbalCode >= 12288 && o.cymbalCode < 16384) ? Math.trunc(o.cymbalCode) : 12969;
           var activeSnareStyle = (typeof o.snareStyle === "number" && o.snareStyle >= 0 && o.snareStyle <= 4)

@@ -864,10 +864,24 @@ async function verifySinglePage(cdp, htmlPath) {
         "if (takeBBtn) takeBBtn.click();" +
         "const wxZ12B = document.getElementById('songZ12Pre').textContent || '';" +
         "const wxTakeBOk = Boolean(reset8Ok && takeBBtn && wxBadge0.indexOf('WX1') === 0 && (takeBBtn.textContent || '').indexOf('Take B ★') === 0 && wxZ12A !== wxZ12B && window.DQF.bricks['dqf.writers_room'] && window.DQF.bricks['dqf.writers_room'].verify());" +
+        "const gwInp = document.getElementById('inpGwPatchHex');" +
+        "const gwOrig = gwInp ? gwInp.value : '';" +
+        "if (gwInp && gwOrig.length === 11) { const gFlip = (parseInt(gwOrig.slice(3, 5), 16) ^ 2).toString(16).toUpperCase().padStart(2, '0'); gwInp.value = 'GW1' + gFlip + gwOrig.slice(5); document.getElementById('btnLoadGwPatch').click(); }" +
+        "const tbInp = document.getElementById('inpTbPatchHex');" +
+        "const tbOrig = tbInp ? tbInp.value : '';" +
+        "if (tbInp && tbOrig.length === 11) { const tFlip = (parseInt(tbOrig.slice(3, 5), 16) ^ 2).toString(16).toUpperCase().padStart(2, '0'); tbInp.value = 'TB1' + tFlip + tbOrig.slice(5); document.getElementById('btnLoadTbPatch').click(); }" +
+        "const tbHealedOk = Boolean(tbInp && tbOrig === 'TB1C0009212' && tbInp.value === 'TB1C0009212');" +
+        "const jumpTabBtn = document.getElementById('btnJumpSongTab');" +
+        "if (jumpTabBtn) jumpTabBtn.click();" +
+        "const gtrTabTxt = (document.getElementById('songTabPre') && document.getElementById('songTabPre').textContent) || '';" +
+        "const tabSel = document.getElementById('selTabPreset');" +
+        "if (tabSel) { tabSel.value = 'svt_bass_4string_tab'; tabSel.dispatchEvent(new Event('change')); }" +
+        "const bassTabTxt = (document.getElementById('songTabPre') && document.getElementById('songTabPre').textContent) || '';" +
+        "const gwTabOk = Boolean(tbHealedOk && gwInp && gwOrig === 'GW1B519259C' && gwInp.value === 'GW1B519259C' && tbInp.value.indexOf('TB1') === 0 && tbInp.value !== 'TB1C0009212' && document.getElementById('songTabDrawer') && document.getElementById('songTabDrawer').open && gtrTabTxt.indexOf('e|') >= 0 && bassTabTxt.indexOf('4-String SVT Bass') >= 0 && window.DQF.bricks['dqf.guitar_waveguide'] && window.DQF.bricks['dqf.guitar_tab']);" +
         "document.getElementById('btnResetMusicDatum').click();" +
         "const allAutoPinsCnt = window.DQF.ui.pinMap().length;" +
         "const freshBootSeedOk = Boolean(app.state.bootSongSeedU32 && app.state.bootSongSeedU32 !== 2654435769 && allAutoPinsCnt >= 240 && document.getElementById('selTimeSig').getAttribute('data-pin'));" +
-        "const axDatumOk = freshBootSeedOk && wxTakeBOk && survivedB70M && survivedMul70M && peeledSxOk && app.state.verseProgCode16 === -1 && (document.getElementById('arrCodeBadge').textContent || '') === 'AX1528028C0' && !document.getElementById('chkSongPedalDrone').checked && !document.getElementById('chkLockKitToSong').checked && document.getElementById('chkSongLrad').checked;" +
+        "const axDatumOk = gwTabOk && (!tbInp || tbInp.value === 'TB1C0009212') && freshBootSeedOk && wxTakeBOk && survivedB70M && survivedMul70M && peeledSxOk && app.state.verseProgCode16 === -1 && (document.getElementById('arrCodeBadge').textContent || '') === 'AX1528028C0' && !document.getElementById('chkSongPedalDrone').checked && !document.getElementById('chkLockKitToSong').checked && document.getElementById('chkSongLrad').checked;" +
         "const themeBtn = document.getElementById('btnToggleThemeQuick');" +
         "const wasPaper = document.body.classList.contains('theme-paper');" +
         "if (themeBtn) themeBtn.click();" +
