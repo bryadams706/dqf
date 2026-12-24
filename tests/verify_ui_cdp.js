@@ -384,12 +384,36 @@ async function verifySinglePage(cdp, htmlPath) {
           "const pBack = txOut.textContent || '';" +
           "vxRewindOk = (p0.length > 20 && p1.length > 20 && p1 !== p0 && pBack === p0);" +
         "}" +
+        "let ktShareWikiOk = true;" +
+        "const ktDeckSel = document.getElementById('selKtCatalogDeck');" +
+        "const ktWikiBox = document.getElementById('ktWikiAttribBox');" +
+        "const ktNextBtn = document.getElementById('btnKtNextClue');" +
+        "const ktResetBtn = document.getElementById('btnKtResetClue');" +
+        "const ktCopyFull = document.getElementById('btnKtCopyRiddle');" +
+        "const ktCopy1 = document.getElementById('btnKtCopyClue1');" +
+        "const ktCopy2 = document.getElementById('btnKtCopyClue2');" +
+        "if (ktDeckSel && ktWikiBox && ktNextBtn && ktResetBtn && ktCopyFull && ktCopy1 && ktCopy2) {" +
+          "ktDeckSel.value = 'movie:money_pit_1986'; ktDeckSel.dispatchEvent(new Event('change'));" +
+          "const hiddenAt1 = ktWikiBox.classList.contains('hidden') && ktCopy2.disabled;" +
+          "ktCopy1.click();" +
+          "const copied1State = (ktCopy1.textContent || '').indexOf('Copied') >= 0;" +
+          "ktNextBtn.click(); ktNextBtn.click();" +
+          "const hiddenAt3 = ktWikiBox.classList.contains('hidden') && !ktCopy2.disabled;" +
+          "ktNextBtn.click();" +
+          "const artHref = (document.getElementById('ktWikiArticleLink') && document.getElementById('ktWikiArticleLink').getAttribute('href')) || '';" +
+          "const licHref = (document.getElementById('ktWikiLicenseLink') && document.getElementById('ktWikiLicenseLink').getAttribute('href')) || '';" +
+          "const shownAt4 = !ktWikiBox.classList.contains('hidden') && artHref.indexOf('The_Money_Pit') >= 0 && licHref.indexOf('by-sa/4.0') >= 0 && (ktWikiBox.textContent || '').indexOf('Wikipedia contributors') >= 0;" +
+          "ktCopyFull.click();" +
+          "const copiedFullState = (ktCopyFull.textContent || '').indexOf('Copied') >= 0;" +
+          "ktDeckSel.value = 'live_movies'; ktDeckSel.dispatchEvent(new Event('change'));" +
+          "ktShareWikiOk = Boolean(hiddenAt1 && copied1State && hiddenAt3 && shownAt4 && copiedFullState);" +
+        "}" +
         "return {" +
           "present: true," +
-          "ok: vxRewindOk && csProse !== bareProse && chemProse !== csProse && fantasyProse !== bareProse && fantasyProse !== csProse && " +
+          "ok: vxRewindOk && ktShareWikiOk && csProse !== bareProse && chemProse !== csProse && fantasyProse !== bareProse && fantasyProse !== csProse && " +
               "csBtnLbl.indexOf('Prose: Computer') >= 0 && fanBtnLbl.indexOf('Prose: Fantasy') >= 0 && twoPackLbl.indexOf('Prose: VX1 Riddle') >= 0 && " +
               "coreBadge.indexOf('(0/6)') >= 0 && allBadge.indexOf('(6/6)') >= 0," +
-          "reason: 'vxRewind=' + vxRewindOk + ',csLbl=' + csBtnLbl + ',fanLbl=' + fanBtnLbl + ',twoPack=' + twoPackLbl + ',core=' + coreBadge + ',all=' + allBadge" +
+          "reason: 'vxRewind=' + vxRewindOk + ',ktShareWiki=' + ktShareWikiOk + ',csLbl=' + csBtnLbl + ',fanLbl=' + fanBtnLbl + ',twoPack=' + twoPackLbl + ',core=' + coreBadge + ',all=' + allBadge" +
         "};" +
       "})()"
     );
