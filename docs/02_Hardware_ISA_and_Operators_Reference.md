@@ -2,7 +2,7 @@
 *Technical / DQF Spec: Hardware, Logic Gates, ISA, Bounded 24-Bit FIR DSP (`dqf8TickDcZ2Of`) & Rosetta Operators*
 
 **Package:** Package A (`DQF-Core-Hardware-and-Prover`)  
-**Reference Baseline:** [DQF - Rosetta.txt](./DQF%20-%20Rosetta.txt) (`_dqf 6.2`, `L01..L12` + `S08..S39`), DQF-V7 Hardware Specification, & Modular/Standalone Suite `v12.46`  
+**Reference Baseline:** [DQF - Rosetta.txt](./DQF%20-%20Rosetta.txt) (`_dqf 6.2`, `L01..L12` + `S08..S39`), DQF-V7 Hardware Specification, & Keyed SISO Suite `v12.56` (**USPTO Provisional App. Nos. `64/109,394` & `64/228,166`**)  
 **Algebraic Spine:** Quadratic Integer Ring $\mathbb{Z}[\sqrt{2}]$ — Ordered Signed Integer Pairs $(a, b) = a + b\sqrt{2}$ with Exact Integer Norm $N(a, b) = a^2 - 2b^2$
 
 ---

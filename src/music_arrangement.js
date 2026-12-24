@@ -16,6 +16,7 @@
     var CEIL_SQ53 = 94906265;
     var PELL_SQ2_NUM = 19601;
     var PELL_SQ2_DEN = 13860;
+    function cleanZero(x) { return x === 0 ? 0 : x; }
 
     // Worker-safe self-contained quarter-wave integer sine LUT (Q10 = 1024)
     var HELIX_SIN_Q64 = new Int32Array([
@@ -99,10 +100,17 @@
       return false;
     }
 
-    // High-precision Q18 1-pole DC blocker (~16 Hz @ 48 kHz)
+    // High-precision 53-bit-safe Q18 1-pole DC blocker (~16 Hz @ 48 kHz; CLASS-01: 0 Int32 <<8 sign-wrap on |xIn| >= 8,388,608!)
+    function floorDivPow2(val, divPow2) {
+      var q = Math.trunc(val / divPow2);
+      return (val < 0 && (val % divPow2) !== 0) ? (q - 1) : q;
+    }
+
     function stepDcBlockQ18(xIn, accQ18) {
-      var nextAcc = accQ18 + (((xIn << 8) - accQ18) >> 11);
-      return [xIn - (nextAcc >> 8), nextAcc];
+      var x = Math.trunc(xIn || 0);
+      var acc = Math.trunc(accQ18 || 0);
+      var nextAcc = acc + floorDivPow2((x * 256) - acc, 2048);
+      return [cleanZero(x - floorDivPow2(nextAcc, 256)), cleanZero(nextAcc)];
     }
 
     // 16-bit CCITT CRC (^ 42273 domain separator for AX1 patch seal)
@@ -1339,6 +1347,11 @@
             var swl = synthAmbientVolumeSwellInt24([1470, 2205, 2940], 680, 7000);
             if (swl.pcmL[0] !== 0 || swl.pcmR[0] !== 0 || swl.peak <= 100000 || swl.peak > INT24_MAX) {
               return { ok: false, reason: "Ambient-swell DSP onset/peak out of int24 spec: " + swl.peak };
+            }
+            // CLASS-01 guard: verify 53-bit-safe stepDcBlockQ18 never flips accumulator polarity on |xIn| >= 8,388,608
+            var hiWrapChk = stepDcBlockQ18(12000000, -700000000);
+            if (hiWrapChk[1] !== -698159180) {
+              return { ok: false, reason: "CLASS-01 stepDcBlockQ18 Int32 wrap detected: " + hiWrapChk[1] };
             }
             return { ok: true, states: total, healedBits: 32, scrapePeak: scr.peak, bloomPeak: blm.peak, chuckPeak: chk.peak };
           }

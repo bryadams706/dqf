@@ -19,7 +19,7 @@ import re
 import sys
 from typing import Any, Dict, List
 
-ALLOWED_DOMAINS = {"MUSIC_GENRE_ERA", "MUSIC_STYLE_RIG", "KINEMATICS_SYSTEM", "RESEARCH_LINK"}
+ALLOWED_DOMAINS = {"MUSIC_GENRE_ERA", "MUSIC_MACRO_FORM", "MUSIC_STYLE_RIG", "KINEMATICS_SYSTEM", "RESEARCH_LINK"}
 FENCED_JSON_RE = re.compile(r"```(?:json)?\s*(\{[\s\S]*?\})\s*```")
 
 
@@ -83,10 +83,21 @@ def validate_packet_obj(pkt: Dict[str, Any]) -> List[str]:
             if not isinstance(ent, dict):
                 errs.append(f"entries[{idx}] must be an object")
                 continue
-            if dom == "MUSIC_GENRE_ERA":
+            if dom in ("MUSIC_GENRE_ERA", "MUSIC_MACRO_FORM"):
                 for req_k in ("genreId", "displayName", "tempoBpm", "harmonicProfile", "instrumentationAndTone"):
                     if req_k not in ent:
-                        errs.append(f"MUSIC_GENRE_ERA entries[{idx}] missing '{req_k}'")
+                        errs.append(f"{dom} entries[{idx}] missing '{req_k}'")
+                tb = ent.get("tempoBpm")
+                if isinstance(tb, int) and not isinstance(tb, bool):
+                    if tb <= 0 or tb > 800:
+                        errs.append(f"{dom} entries[{idx}].tempoBpm scalar must sit in 1..800")
+                elif isinstance(tb, dict):
+                    for tk in ("min", "nominal", "max"):
+                        tv = tb.get(tk)
+                        if not isinstance(tv, int) or isinstance(tv, bool) or tv <= 0 or tv > 800:
+                            errs.append(f"{dom} entries[{idx}].tempoBpm.{tk} must be an integer in 1..800")
+                elif tb is not None:
+                    errs.append(f"{dom} entries[{idx}].tempoBpm must be an integer BPM or {{min, nominal, max}} dict")
             elif dom == "MUSIC_STYLE_RIG":
                 for req_k in (
                     "id",

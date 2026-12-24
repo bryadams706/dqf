@@ -39,7 +39,7 @@
     var PHASE_LABELS = ["8'_0deg_Fwd(+P_drum)", "8'_180deg_Rev(-P_drum)", "&,_90deg_Orth+(Fermat_z)", "&,_270deg_Orth-(Mersenne_z)"];
     var ALL_8_KEYSTONES = [
       [0, 7, [zFromNum(3), Z1], 3], [1, 17, [zFromNum(5), Z2], 11], [2, 23, [zFromNum(5), Z1], 5], [3, 31, [zFromNum(7), zFromNum(3)], 23],
-      [4, 41, [zFromNum(7), Z2], 24], [5, 47, [zFromNum(7), Z1], 7], [6, 71, [zFromNum(11), zFromNum(5)], 59], [7, 73, [zFromNum(9), Z2], 41]
+      [4, 41, [zFromNum(7), Z2], 65], [5, 47, [zFromNum(7), Z1], 7], [6, 71, [zFromNum(11), zFromNum(5)], 59], [7, 73, [zFromNum(9), Z2], 41]
     ];
     var SMALL_PRIMES_64_NUM = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61];
     var DET_MR64_BASES_NUM = [2, 325, 9375, 28178, 450775, 9780504, 1795265022];
@@ -968,14 +968,19 @@
     }
     function satAtLeastPreload(used, cap) {
       if (PllOps && typeof PllOps.satAtLeastPreload === "function") return PllOps.satAtLeastPreload(used, cap);
-      var s = used + cap;
-      return (s * s) >= (2 * cap * cap);
+      var u = Math.trunc(used), c = Math.trunc(cap);
+      if (c <= 0) return u >= 0;
+      if (u <= 0) return false;
+      var s = u + c;
+      return (s * s) >= (2 * c * c);
     }
     function satAtLeastGearUp(used, cap) {
       if (PllOps && typeof PllOps.satAtLeastGearUp === "function") return PllOps.satAtLeastGearUp(used, cap);
-      if (used >= cap) return true;
-      var d = 6 * cap - used;
-      return (32 * cap * cap) >= (d * d);
+      var u = Math.trunc(used), c = Math.trunc(cap);
+      if (c <= 0 || u >= c) return true;
+      if (u <= 0) return false;
+      var d = 6 * c - u;
+      return (32 * c * c) >= (d * d);
     }
     function dcZ2ToCenti(dcA, dcB) {
       if (PllOps && typeof PllOps.dcZ2ToCenti === "function") return PllOps.dcZ2ToCenti(dcA, dcB);

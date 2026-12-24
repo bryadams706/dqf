@@ -22,11 +22,16 @@
     var GW1_WIRE_TAG = 45056; // 0xB000 top-nibble wire family tag inside GW1 payload word
 
     // Quarter-wave 64-entry Q14 sine lookup (0..16384 phase -> -1024..1024 Q10 amplitude, 0 ContinuousMath!)
-    var SIN_Q10_QUAD65 = new Int16Array([
-      0, 25, 50, 75, 100, 125, 150, 175, 200, 224, 249, 273, 297, 321, 345, 368,
-      392, 415, 438, 460, 483, 505, 526, 548, 569, 589, 610, 630, 649, 668, 687, 705,
-      724, 741, 758, 775, 791, 807, 822, 837, 851, 865, 878, 891, 903, 915, 926, 937,
-      947, 956, 965, 974, 982, 989, 996, 1002, 1007, 1012, 1016, 1019, 1021, 1023, 1024, 1024, 1024
+    // Canonical 65-entry Quarter-Wave Q10 Sine Table (0-LSB identical to HELIX_SIN_Q64 across all bricks)
+    var HELIX_SIN_QUAD65 = new Int16Array([
+         0,   25,   50,   75,  100,  125,  150,  175,
+       200,  224,  249,  273,  297,  321,  345,  369,
+       392,  415,  438,  460,  483,  505,  526,  548,
+       569,  590,  610,  630,  650,  669,  688,  706,
+       724,  742,  759,  775,  792,  807,  822,  837,
+       851,  865,  878,  891,  903,  915,  926,  936,
+       946,  955,  964,  972,  980,  987,  993,  999,
+      1004, 1009, 1013, 1016, 1019, 1021, 1023, 1024, 1024
     ]);
 
     function sin16384Q10(ph14In) {
@@ -36,8 +41,8 @@
       var idx = quad === 1 || quad === 3 ? (4096 - rem) : rem;
       var i0 = idx >>> 6;
       var frac = idx & 63;
-      var v0 = SIN_Q10_QUAD65[i0];
-      var v1 = SIN_Q10_QUAD65[i0 + 1];
+      var v0 = HELIX_SIN_QUAD65[i0];
+      var v1 = HELIX_SIN_QUAD65[i0 + 1];
       var mag = v0 + (((v1 - v0) * frac) >> 6);
       return quad >= 2 ? -mag : mag;
     }

@@ -186,18 +186,9 @@ function makeStubDomSandbox(jsonScriptsById) {
       setItem: function (k, v) { this._m[k] = String(v); },
       removeItem: function (k) { delete this._m[k]; }
     },
-    Uint8Array: Uint8Array, Uint16Array: Uint16Array, Uint32Array: Uint32Array,
-    Int8Array: Int8Array, Int16Array: Int16Array, Int32Array: Int32Array,
-    Float32Array: Float32Array, Float64Array: Float64Array,
-    ArrayBuffer: ArrayBuffer, DataView: DataView,
     TextEncoder: typeof TextEncoder !== "undefined" ? TextEncoder : undefined,
     TextDecoder: typeof TextDecoder !== "undefined" ? TextDecoder : undefined,
     WebAssembly: typeof WebAssembly !== "undefined" ? WebAssembly : undefined,
-    Math: Math, Number: Number, String: String, Boolean: Boolean,
-    Array: Array, Object: Object, Set: Set, Map: Map, Date: Date,
-    RegExp: RegExp, JSON: JSON, Promise: Promise,
-    Error: Error, RangeError: RangeError, TypeError: TypeError,
-    parseInt: parseInt, isNaN: isNaN, encodeURIComponent: encodeURIComponent, decodeURIComponent: decodeURIComponent,
     getComputedStyle: function () {
       return { display: "block", visibility: "visible", opacity: "1", position: "static", pointerEvents: "auto" };
     },
@@ -553,8 +544,8 @@ function main() {
   }
 
   if (mode === "probe_seams") {
-    const kTopo = inspectKernelTopologyHeadless();
-    const uiOps = (kTopo._sb && kTopo._sb.DQF && kTopo._sb.DQF.ui) ? kTopo._sb.DQF.ui : null;
+    const sb = loadHeadlessKernelSandbox();
+    const uiOps = (sb && sb.DQF && sb.DQF.ui) ? sb.DQF.ui : null;
     if (!uiOps || typeof uiOps.probeAllSeams !== "function") {
       console.error("[DQF SEAM PROBE FAIL] DQF.ui.probeAllSeams unavailable.");
       process.exit(1);

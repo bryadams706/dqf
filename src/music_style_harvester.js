@@ -54,7 +54,7 @@
         l3: "Runs bounded Inverse-L02 preimage search (CRC_v2 + D_snap <= 7) and packs 6 toggleable era/technique Style Atlas packs sealed via {{ecc_chiral16}}.",
         patch: {
           prefix: "MX1",
-          base: 0,
+          base: 262144,
           span: 65536,
           fields: [
             ["genreIdx", 4],
@@ -90,9 +90,9 @@
           id: "pnw_seattle_quiet_loud",
           title: "Seattle Quiet/Loud Drop-D",
           packId: "pack_pnw_grunge",
-          mx1Code16: 49664,
+          mx1Code16: 311808,
           mx1Hex: "MX1C2009C9F",
-          sx1Code16: 49664,
+          sx1Code16: 311808,
           sx1Hex: "MX1C2009C9F",
           tonicHz: 147,
           isMinor: 1,
@@ -102,7 +102,7 @@
           genreId: "grunge_seattle",
           progSeed: [-27, -17],
           verseCx1: -1,
-          chorusCx1: 2381,
+          chorusCx1: 198989,
           riffSeed: [7, 5],
           pocketMask8: 181,
           grooveMode: "iso_lrad_counter"
@@ -171,8 +171,22 @@
           return best;
         }
 
-        // ---- 1. 16-Bit SX1 Style-Rig Summary Descriptor + 32-Bit 1-Bit Self-Healing Chiral16 ----
+        // ---- 1. 16-Bit MX1 Style-Rig Summary Descriptor (Keyed Window 262144..327679) + 32-Bit 1-Bit Self-Healing Chiral16 ----
+        var MX1_BASE = 262144;
+        var MX1_LIMIT = 327680;
+
+        function fromMxPayload16(u16) {
+          return cleanZero(MX1_BASE + (Math.trunc(u16 || 0) & 65535));
+        }
+
         function encodeSx16(specIn) {
+          if (typeof specIn === "number") {
+            var cNum = Math.trunc(specIn);
+            if (cNum < MX1_BASE || cNum >= MX1_LIMIT) {
+              throw new RangeError("dqf.style_harvester: out-of-keyway MX1 code " + specIn + " (expected 262144..327679)");
+            }
+            return cleanZero(cNum);
+          }
           var s = specIn || {};
           var gIdx = clampInt(s.genreIdx !== undefined ? s.genreIdx : GENRE_IDS_12.indexOf(String(s.genreId || "grunge_seattle")), 0, 15);
           var fIdx = clampInt(s.formIdx !== undefined ? s.formIdx : FORM_IDS_14.indexOf(String(s.macroForm || "quiet_loud")), 0, 15);
@@ -180,20 +194,21 @@
           var aIdx = clampInt(s.arpIdx !== undefined ? s.arpIdx : 1, 0, 7);
           var minF = s.minorFlag !== undefined ? (s.minorFlag ? 1 : 0) : (s.isMinor === 0 ? 0 : 1);
           var hiGF = s.highGainFlag !== undefined ? (s.highGainFlag ? 1 : 0) : 1;
-          return cleanZero((gIdx & 15) | ((fIdx & 15) << 4) | ((mIdx & 7) << 8) | ((aIdx & 7) << 11) | ((minF & 1) << 14) | ((hiGF & 1) << 15));
+          return cleanZero(MX1_BASE + ((gIdx & 15) | ((fIdx & 15) << 4) | ((mIdx & 7) << 8) | ((aIdx & 7) << 11) | ((minF & 1) << 14) | ((hiGF & 1) << 15)));
         }
 
         function decodeSx16(codeIn) {
-          var w = Math.trunc(codeIn || 0);
-          if (w < 0 || w > 65535) {
-            throw new RangeError("dqf.style_harvester: invalid 16-bit SX1 code " + w);
+          var w = Math.trunc(codeIn === undefined ? -1 : codeIn);
+          if (typeof codeIn !== "number" || !Number.isFinite(codeIn) || w < MX1_BASE || w >= MX1_LIMIT) {
+            throw new RangeError("dqf.style_harvester: out-of-keyway MX1 code " + codeIn + " (expected 262144..327679)");
           }
-          var gIdx = w & 15;
-          var fIdx = (w >>> 4) & 15;
-          var mIdx = (w >>> 8) & 7;
-          var aIdx = (w >>> 11) & 7;
-          var minF = (w >>> 14) & 1;
-          var hiGF = (w >>> 15) & 1;
+          var p16 = (w - MX1_BASE) & 65535;
+          var gIdx = p16 & 15;
+          var fIdx = (p16 >>> 4) & 15;
+          var mIdx = (p16 >>> 8) & 7;
+          var aIdx = (p16 >>> 11) & 7;
+          var minF = (p16 >>> 14) & 1;
+          var hiGF = (p16 >>> 15) & 1;
           return {
             code: w,
             genreIdx: gIdx,
@@ -223,7 +238,8 @@
         function packStyleHex(codeOrSpec) {
           var w = typeof codeOrSpec === "number" ? Math.trunc(codeOrSpec) : encodeSx16(codeOrSpec);
           decodeSx16(w);
-          var b0 = (w >>> 8) & 255, b1 = w & 255;
+          var p16 = (w - MX1_BASE) & 65535;
+          var b0 = (p16 >>> 8) & 255, b1 = p16 & 255;
           var tag = crc16Sx1(b0, b1);
           var bytes = [b0, b1, (tag >>> 8) & 255, tag & 255];
           var out = "MX1";
@@ -252,7 +268,7 @@
               throw new Error("dqf.style_harvester: unrecoverable >1-bit MX1 fault.");
             }
           }
-          var wOk = ((buf[0] << 8) | buf[1]) & 65535;
+          var wOk = MX1_BASE + (((buf[0] << 8) | buf[1]) & 65535);
           var decOk = decodeSx16(wOk);
           return {
             ok: true,
@@ -441,17 +457,19 @@
             ? Math.trunc(c.cym12)
             : findPresetCode(cymOps.CYMBAL_PRESETS_6, cymPresetId, cymPort.encode);
 
-          var grav16 = (typeof c.grav16 === "number" && c.grav16 >= 0 && c.grav16 <= 65535)
+          var grav16 = (typeof c.grav16 === "number" && c.grav16 >= 131072 && c.grav16 < 196608)
             ? Math.trunc(c.grav16)
-            : gravOps.encodeGravity16({
-                wellA: clampInt(c.wellA !== undefined ? c.wellA : 3, 0, 7),
-                pullA: clampInt(c.pullA !== undefined ? c.pullA : 2, 0, 3),
-                wellB: clampInt(c.wellB !== undefined ? c.wellB : 1, 0, 7),
-                pullB: clampInt(c.pullB !== undefined ? c.pullB : 2, 0, 3),
-                topology: clampInt(c.topology !== undefined ? c.topology : 3, 0, 3),
-                balance: 2,
-                transitionMode: clampInt(c.transitionMode !== undefined ? c.transitionMode : 0, 0, 3)
-              });
+            : ((typeof c.grav16 === "number" && c.grav16 >= 0 && c.grav16 <= 65535)
+                ? gravOps.fromPayload16(c.grav16)
+                : gravOps.encodeGravity16({
+                    wellA: clampInt(c.wellA !== undefined ? c.wellA : 3, 0, 7),
+                    pullA: clampInt(c.pullA !== undefined ? c.pullA : 2, 0, 3),
+                    wellB: clampInt(c.wellB !== undefined ? c.wellB : 1, 0, 7),
+                    pullB: clampInt(c.pullB !== undefined ? c.pullB : 2, 0, 3),
+                    topology: clampInt(c.topology !== undefined ? c.topology : 3, 0, 3),
+                    balance: 2,
+                    transitionMode: clampInt(c.transitionMode !== undefined ? c.transitionMode : 0, 0, 3)
+                  }));
 
           var prodPresetId = normalizeProdPresetId(c.prodPreset, genreId);
           var prod12 = (typeof c.prod12 === "number" && c.prod12 >= 16384 && c.prod12 < 20480)
@@ -484,8 +502,12 @@
             : [-27, -17];
           if (progSeed[0] === 0 && progSeed[1] === 0) progSeed = [-27, -17];
 
-          var verseCx1 = (typeof c.verseCx1 === "number" && c.verseCx1 >= 0 && c.verseCx1 <= 65535) ? Math.trunc(c.verseCx1) : -1;
-          var chorusCx1 = (typeof c.chorusCx1 === "number" && c.chorusCx1 >= 0 && c.chorusCx1 <= 65535) ? Math.trunc(c.chorusCx1) : -1;
+          var verseCx1 = (typeof c.verseCx1 === "number" && c.verseCx1 >= 196608 && c.verseCx1 < 262144)
+            ? Math.trunc(c.verseCx1)
+            : ((typeof c.verseCx1 === "number" && c.verseCx1 >= 0 && c.verseCx1 <= 65535) ? progOps.fromPayload16(c.verseCx1) : -1);
+          var chorusCx1 = (typeof c.chorusCx1 === "number" && c.chorusCx1 >= 196608 && c.chorusCx1 < 262144)
+            ? Math.trunc(c.chorusCx1)
+            : ((typeof c.chorusCx1 === "number" && c.chorusCx1 >= 0 && c.chorusCx1 <= 65535) ? progOps.fromPayload16(c.chorusCx1) : -1);
           var riffSeed = (Array.isArray(c.riffSeed) && c.riffSeed.length === 2)
             ? [clampInt(c.riffSeed[0], -256, 256) || 7, clampInt(c.riffSeed[1], -256, 256) || 5]
             : [7, 5];
@@ -1752,6 +1774,7 @@
             decodeMx16: decodeSx16,
             encodeSx16: encodeSx16,
             decodeSx16: decodeSx16,
+            fromPayload16: fromMxPayload16,
             packPatchHex: packStyleHex,
             unpackAndHealPatchHex: unpackAndHealStyleHex,
             packStyleHex: packStyleHex,

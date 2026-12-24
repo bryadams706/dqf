@@ -5926,7 +5926,7 @@
         out: "16-bit integer gravity descriptor (0..65535) + GX1 Chiral16/CRC16 self-healing patch hex",
         patch: {
           prefix: "GX1",
-          base: 0,
+          base: 131072,
           span: 65536,
           fields: [
             ["wellA", 3],
@@ -5969,9 +5969,20 @@
           [2500, 7500]  // 3: Well B Dominant (25:75)
         ];
 
+        var GX1_BASE = 131072;
+        var GX1_LIMIT = 196608;
+
+        function fromPayload16(u16) {
+          return cleanZero(GX1_BASE + (Math.trunc(u16 || 0) & 65535));
+        }
+
         function encodeGravity16(specIn) {
           if (typeof specIn === "number") {
-            return cleanZero(Math.max(0, Math.min(65535, Math.trunc(specIn))));
+            var cNum = Math.trunc(specIn);
+            if (cNum < GX1_BASE || cNum >= GX1_LIMIT) {
+              throw new RangeError("dqf.gravity_cartridge.encode: out-of-keyway GX1 code " + specIn + " (expected 131072..196607)");
+            }
+            return cleanZero(cNum);
           }
           var s = specIn || {};
           var wA = Math.max(0, Math.min(7, Math.trunc(s.wellA || 0)));
@@ -5981,23 +5992,24 @@
           var tp = Math.max(0, Math.min(3, Math.trunc(s.topology || 0)));
           var bl = Math.max(0, Math.min(3, Math.trunc(s.balance || 0)));
           var tr = Math.max(0, Math.min(3, Math.trunc(s.transitionMode || 0)));
-          return cleanZero((wA | (pA << 3) | (wB << 5) | (pB << 8) | (tp << 10) | (bl << 12) | (tr << 14)) & 65535);
+          return cleanZero(GX1_BASE + ((wA | (pA << 3) | (wB << 5) | (pB << 8) | (tp << 10) | (bl << 12) | (tr << 14)) & 65535));
         }
 
         function decodeGravity16(codeIn) {
-          var w = Math.trunc(codeIn || 0);
-          if (w < 0 || w > 65535) {
-            throw new RangeError("dqf.gravity_cartridge.decode: expected 0..65535, got " + codeIn);
+          var w = codeIn === undefined ? GX1_BASE : Math.trunc(codeIn);
+          if (codeIn !== undefined && (typeof codeIn !== "number" || !Number.isFinite(codeIn) || w < GX1_BASE || w >= GX1_LIMIT)) {
+            throw new RangeError("dqf.gravity_cartridge.decode: expected 131072..196607, got " + codeIn);
           }
+          var p16 = (w - GX1_BASE) & 65535;
           return {
             code: w,
-            wellA: w & 7,
-            pullA: (w >>> 3) & 3,
-            wellB: (w >>> 5) & 7,
-            pullB: (w >>> 8) & 3,
-            topology: (w >>> 10) & 3,
-            balance: (w >>> 12) & 3,
-            transitionMode: (w >>> 14) & 3
+            wellA: p16 & 7,
+            pullA: (p16 >>> 3) & 3,
+            wellB: (p16 >>> 5) & 7,
+            pullB: (p16 >>> 8) & 3,
+            topology: (p16 >>> 10) & 3,
+            balance: (p16 >>> 12) & 3,
+            transitionMode: (p16 >>> 14) & 3
           };
         }
 
@@ -6017,10 +6029,11 @@
 
         function packPatchHex(codeOrSpec) {
           var c = typeof codeOrSpec === "number" ? encodeGravity16(codeOrSpec) : encodeGravity16(codeOrSpec || {});
-          var tag = crc16Gx(c);
+          var p16 = (c - GX1_BASE) & 65535;
+          var tag = crc16Gx(p16);
           var raw = [
-            (c >>> 8) & 255,
-            c & 255,
+            (p16 >>> 8) & 255,
+            p16 & 255,
             (tag >>> 8) & 255,
             tag & 255
           ];
@@ -6040,8 +6053,9 @@
           var c0 = ((bytes[0] << 8) | bytes[1]) & 65535;
           var t0 = ((bytes[2] << 8) | bytes[3]) & 65535;
           if (crc16Gx(c0) === t0) {
-            var decG0 = decodeGravity16(c0);
-            return { ok: true, valid: 1, healed: false, code: c0, spec: decG0, decoded: decG0, healedBit: -1, flippedBit: -1, hex: packPatchHex(c0) };
+            var k0 = GX1_BASE + c0;
+            var decG0 = decodeGravity16(k0);
+            return { ok: true, valid: 1, healed: false, code: k0, spec: decG0, decoded: decG0, healedBit: -1, flippedBit: -1, hex: packPatchHex(k0) };
           }
           for (var bit = 0; bit < 32; bit++) {
             var mut = new Uint8Array(bytes);
@@ -6049,8 +6063,9 @@
             var cm = ((mut[0] << 8) | mut[1]) & 65535;
             var tm = ((mut[2] << 8) | mut[3]) & 65535;
             if (crc16Gx(cm) === tm) {
-              var decGm = decodeGravity16(cm);
-              return { ok: true, valid: 1, healed: true, code: cm, spec: decGm, decoded: decGm, healedBit: bit, flippedBit: bit, hex: packPatchHex(cm) };
+              var km = GX1_BASE + cm;
+              var decGm = decodeGravity16(km);
+              return { ok: true, valid: 1, healed: true, code: km, spec: decGm, decoded: decGm, healedBit: bit, flippedBit: bit, hex: packPatchHex(km) };
             }
           }
           throw new Error("Unrecoverable multi-bit corruption in GX1 gravity patch.");
@@ -6079,7 +6094,7 @@
 
         function resolveActiveField(codeOrSpec, sectionKind, isLoudSec) {
           var d = typeof codeOrSpec === "number"
-            ? decodeGravity16(Math.max(0, Math.min(65535, Math.trunc(codeOrSpec))))
+            ? decodeGravity16(codeOrSpec >= GX1_BASE && codeOrSpec < GX1_LIMIT ? Math.trunc(codeOrSpec) : GX1_BASE)
             : decodeGravity16(encodeGravity16(codeOrSpec));
           var pA10 = d.wellA === 0 ? 0 : PULL_Q10_4[d.pullA];
           var pB10 = d.wellB === 0 ? 0 : PULL_Q10_4[d.pullB];
@@ -6356,6 +6371,7 @@
             getPresetById: getPresetById,
             encodeGravity16: encodeGravity16,
             decodeGravity16: decodeGravity16,
+            fromPayload16: fromPayload16,
             packPatchHex: packPatchHex,
             unpackAndHealPatchHex: unpackAndHealPatchHex,
             getAmmannHemiolaMask: getAmmannHemiolaMask,
@@ -6364,8 +6380,8 @@
             pullScaleDegreeStep: pullScaleDegreeStep
           },
           verify: function () {
-            // 1. Exhaustive 65,536-state 16-bit bijection check
-            for (var code = 0; code < 65536; code++) {
+            // 1. Exhaustive 65,536-state 16-bit bijection check in keyed window [131072..196607]
+            for (var code = GX1_BASE; code < GX1_LIMIT; code++) {
               var dec = decodeGravity16(code);
               if (encodeGravity16(dec) !== code) return false;
             }
@@ -6691,7 +6707,7 @@
             : (cfg.drumGroove === 6 ? 12 : (cfg.drumGroove === 3 ? 7 : 8));
           var baseA = Math.trunc((seedPair && seedPair[0]) || 7);
           var baseB = Math.trunc((seedPair && seedPair[1]) || 5);
-          var gravCode16 = (typeof optGravityCode16 === "number" && optGravityCode16 > 0 && optGravityCode16 <= 65535)
+          var gravCode16 = (typeof optGravityCode16 === "number" && optGravityCode16 > 131072 && optGravityCode16 < 196608)
             ? Math.trunc(optGravityCode16)
             : 0;
           var grooveMode = String(optGrooveMode || "stencil_pocket");
@@ -7304,7 +7320,7 @@
         out: "L02 functional chord tape (4:5:6 Major, 10:12:15 Minor, 4:5:6:7 V7, I vs i) & [tonic, 2*tonic) voice-led PCM",
         patch: {
           prefix: "CX1",
-          base: 0,
+          base: 196608,
           span: 65536,
           fields: [
             ["c0", 4],
@@ -7486,9 +7502,20 @@
           { idx: 15, roman: "bVII", rootNum: 16, rootDen: 9,  minor: false }
         ];
 
+        var CX1_BASE = 196608;
+        var CX1_LIMIT = 262144;
+
+        function fromCxPayload16(u16) {
+          return cleanZero(CX1_BASE + (Math.trunc(u16 || 0) & 65535));
+        }
+
         function encodeCustomProg16(indicesIn) {
           if (typeof indicesIn === "number") {
-            return cleanZero(Math.max(0, Math.min(65535, Math.trunc(indicesIn))));
+            var cNum = Math.trunc(indicesIn);
+            if (cNum < CX1_BASE || cNum >= CX1_LIMIT) {
+              throw new RangeError("dqf.chord_progression: out-of-keyway CX1 code " + indicesIn + " (expected 196608..262143)");
+            }
+            return cleanZero(cNum);
           }
           var arr = Array.isArray(indicesIn)
             ? indicesIn
@@ -7499,13 +7526,16 @@
           var c1 = Math.max(0, Math.min(15, Math.trunc(arr[1] !== undefined ? arr[1] : 5)));
           var c2 = Math.max(0, Math.min(15, Math.trunc(arr[2] !== undefined ? arr[2] : 9)));
           var c3 = Math.max(0, Math.min(15, Math.trunc(arr[3] !== undefined ? arr[3] : 0)));
-          return cleanZero(c0 | (c1 << 4) | (c2 << 8) | (c3 << 12));
+          return cleanZero(CX1_BASE + (c0 | (c1 << 4) | (c2 << 8) | (c3 << 12)));
         }
 
         function decodeCustomProg16(codeIn) {
-          var w = Math.trunc(codeIn || 0);
-          if (w < 0 || w > 65535) throw new RangeError("dqf.chord_progression: invalid 16-bit CX1 code " + w);
-          return [w & 15, (w >>> 4) & 15, (w >>> 8) & 15, (w >>> 12) & 15];
+          var w = Math.trunc(codeIn === undefined ? -1 : codeIn);
+          if (typeof codeIn !== "number" || !Number.isFinite(codeIn) || w < CX1_BASE || w >= CX1_LIMIT) {
+            throw new RangeError("dqf.chord_progression: out-of-keyway CX1 code " + codeIn + " (expected 196608..262143)");
+          }
+          var p16 = (w - CX1_BASE) & 65535;
+          return [p16 & 15, (p16 >>> 4) & 15, (p16 >>> 8) & 15, (p16 >>> 12) & 15];
         }
 
         function crc16Cx1(b0, b1) {
@@ -7523,7 +7553,8 @@
         function packProgPatchHex(codeOrArr) {
           var w = typeof codeOrArr === "number" ? Math.trunc(codeOrArr) : encodeCustomProg16(codeOrArr);
           decodeCustomProg16(w);
-          var b0 = (w >>> 8) & 255, b1 = w & 255;
+          var p16 = (w - CX1_BASE) & 65535;
+          var b0 = (p16 >>> 8) & 255, b1 = p16 & 255;
           var tag = crc16Cx1(b0, b1);
           var bytes = [b0, b1, (tag >>> 8) & 255, tag & 255];
           var out = "CX1";
@@ -7548,7 +7579,7 @@
             }
             if (healedBit < 0) throw new Error("dqf.chord_progression: unrecoverable >1-bit CX1 fault.");
           }
-          var wOk = ((buf[0] << 8) | buf[1]) & 65535;
+          var wOk = CX1_BASE + (((buf[0] << 8) | buf[1]) & 65535);
           var idx4 = decodeCustomProg16(wOk);
           var cxSpec = { code: wOk, c0: idx4[0], c1: idx4[1], c2: idx4[2], c3: idx4[3], indices: idx4 };
           return { ok: true, valid: 1, healed: healedBit >= 0, code: wOk, indices: idx4, spec: cxSpec, decoded: cxSpec, healedBit: healedBit, flippedBit: healedBit, hex: packProgPatchHex(wOk) };
@@ -7900,6 +7931,7 @@
           getProgressionPresetById: getProgressionPresetById,
           encodeCustomProg16: encodeCustomProg16,
           decodeCustomProg16: decodeCustomProg16,
+          fromPayload16: fromCxPayload16,
           packPatchHex: packProgPatchHex,
           unpackAndHealPatchHex: unpackAndHealProgPatchHex,
           packProgPatchHex: packProgPatchHex,
@@ -9159,14 +9191,14 @@
           var bridgeMode = spec.bridgeMode || "l01_unity";
           var useLrad = spec.useLrad !== false;
           var customProgSeed = (Array.isArray(spec.progSeed) && spec.progSeed.length === 2) ? spec.progSeed : null;
-          var hasCustomProg16 = (typeof spec.customProgCode16 === "number" && spec.customProgCode16 >= 0 && spec.customProgCode16 <= 65535);
+          var hasCustomProg16 = (typeof spec.customProgCode16 === "number" && spec.customProgCode16 >= 196608 && spec.customProgCode16 < 262144);
           var customProgIndices4 = hasCustomProg16 ? progOps.decodeCustomProg16(spec.customProgCode16) : null;
-          var hasVerseProg16 = (typeof spec.verseProgCode16 === "number" && spec.verseProgCode16 >= 0 && spec.verseProgCode16 <= 65535);
+          var hasVerseProg16 = (typeof spec.verseProgCode16 === "number" && spec.verseProgCode16 >= 196608 && spec.verseProgCode16 < 262144);
           var verseProgIndices4 = hasVerseProg16 ? progOps.decodeCustomProg16(spec.verseProgCode16) : null;
           var genreCode29 = spec.genreCode29 ? Math.trunc(spec.genreCode29) : 0;
-          var gravityCode16 = (typeof spec.gravityCode16 === "number" && spec.gravityCode16 >= 0 && spec.gravityCode16 <= 65535)
+          var gravityCode16 = (typeof spec.gravityCode16 === "number" && spec.gravityCode16 >= 131072 && spec.gravityCode16 < 196608)
             ? Math.trunc(spec.gravityCode16)
-            : 0;
+            : 131072;
           var gxTransMode = gravOps.decodeGravity16(gravityCode16).transitionMode;
           var arrangerCode12 = (typeof spec.arrangerCode12 === "number" && spec.arrangerCode12 >= 20480 && spec.arrangerCode12 < 24576)
             ? Math.trunc(spec.arrangerCode12)
@@ -10543,9 +10575,9 @@
           var lvActive = Boolean(lvCfg && lvCfg.leadRole > 0);
           var lvSegCache = lvActive ? Object.create(null) : null;
           var wantVocalGuitarCarve = Boolean(lvActive && playLeadVox && plan.leadVocalPlan && plan.leadVocalPlan.active);
-          var effGravityCode16 = (typeof o.gravityCode16 === "number" && o.gravityCode16 >= 0 && o.gravityCode16 <= 65535)
+          var effGravityCode16 = (typeof o.gravityCode16 === "number" && o.gravityCode16 >= 131072 && o.gravityCode16 < 196608)
             ? Math.trunc(o.gravityCode16)
-            : Math.trunc(plan.gravityCode16 || 0);
+            : ((typeof plan.gravityCode16 === "number" && plan.gravityCode16 >= 131072 && plan.gravityCode16 < 196608) ? Math.trunc(plan.gravityCode16) : 131072);
           var activeTransModeRender = gravOps.decodeGravity16(effGravityCode16).transitionMode;
           var fxCfg = fxOps.decodeFx12(fxCode >= 8192 && fxCode < 10240 ? fxCode : 9013);
           var phaserMode = Math.max(0, Math.min(3, Math.trunc(o.phaserMode || 0)));
@@ -13336,9 +13368,9 @@
             ? Math.trunc(o.lvCode12)
             : ((typeof plan.lvCode12 === "number" && plan.lvCode12 >= 69632 && plan.lvCode12 < 73728) ? Math.trunc(plan.lvCode12) : 0);
           var lvCarveActiveCache = Boolean(playLeadVox && lvCodeCache >= 69632 && ((lvCodeCache - 69632) & 3) > 0 && plan.leadVocalPlan && plan.leadVocalPlan.active);
-          var effGravityCode16 = (typeof o.gravityCode16 === "number" && o.gravityCode16 >= 0 && o.gravityCode16 <= 65535)
+          var effGravityCode16 = (typeof o.gravityCode16 === "number" && o.gravityCode16 >= 131072 && o.gravityCode16 < 196608)
             ? Math.trunc(o.gravityCode16)
-            : Math.trunc(plan.gravityCode16 || 0);
+            : ((typeof plan.gravityCode16 === "number" && plan.gravityCode16 >= 131072 && plan.gravityCode16 < 196608) ? Math.trunc(plan.gravityCode16) : 131072);
           var phaserMode = Math.max(0, Math.min(3, Math.trunc(o.phaserMode || 0)));
           var powerWallMode = String(o.powerWallMode || "auto");
           var alwaysDistLead = Boolean(o.alwaysDistLead);
@@ -14012,6 +14044,7 @@
                   songIds: ["grunge_seattle_anthem"],
                   songForm: fId,
                   genreCode29: fc.code,
+                  wxCode12: 36864,
                   durationSec: fc.dur,
                   bpmOverride: fc.bpm
                 });
@@ -14053,6 +14086,7 @@
               var mp = compileOrbitalSongPlan({
                 songIds: ["grunge_seattle_anthem"],
                 genreCode29: gCode,
+                wxCode12: 36864,
                 timeSig: meterCases[mc].ts,
                 durationSec: 30,
                 bpmOverride: 124
@@ -14067,7 +14101,7 @@
               if (mSumChk !== mp.targetPulses) return false;
             }
 
-            var longPlan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreCode29: gCode, durationSec: 300, bpmOverride: 800 });
+            var longPlan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreCode29: gCode, wxCode12: 36864, durationSec: 300, bpmOverride: 800 });
             var longSum = 0;
             for (var lb = 0; lb < longPlan.mvtBoundaries.length; lb++) {
               var lsp = longPlan.mvtBoundaries[lb].endPulse - longPlan.mvtBoundaries[lb].startPulse;
@@ -14082,7 +14116,7 @@
             var checkGenres = [genreOps.GENRE_LIBRARY_9[0], genreOps.getGenreById("pumpkins_dream"), genreOps.getGenreById("apc_duplex12")];
             for (var cgi = 0; cgi < checkGenres.length; cgi++) {
               var cgCode = genreOps.encodeCartridge29(checkGenres[cgi]);
-              var cgPlan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreId: checkGenres[cgi].id, genreCode29: cgCode, durationSec: 30 });
+              var cgPlan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreId: checkGenres[cgi].id, genreCode29: cgCode, wxCode12: 36864, durationSec: 30 });
               if (!Array.isArray(cgPlan.bandOrbit) || cgPlan.bandOrbit.length !== cgPlan.phrases.length) return false;
               var hasUnisonOutro = false;
               for (var bo = 0; bo < cgPlan.bandOrbit.length; bo++) {
@@ -14144,7 +14178,7 @@
             var midBrightnessBps = Math.trunc((midDiffSum * 10000) / midAbsSum);
             if (midBrightnessBps >= earlyBrightnessBps || leadDecayProbe.pcmL[3600] === leadDecayProbe.pcmR[3600]) return false;
             // CLASS-25 Guard: verify quiet Intro bars carry 0 accidental 8-step chugRiserSteps velocity/pitch ramps & Verses always carry active Rhythm Chords!
-            var introGridPlan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreCode29: gCode, durationSec: 45, generatorSeedU32: 1513922103 });
+            var introGridPlan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreCode29: gCode, wxCode12: 36864, durationSec: 45, generatorSeedU32: 1513922103 });
             for (var igi = 0; igi < introGridPlan.events.length; igi++) {
               var igEv = introGridPlan.events[igi];
               if (igEv.kind === "chord_pad") {
@@ -14157,8 +14191,9 @@
               songIds: ["grunge_seattle_anthem"],
               genreId: "grunge_seattle",
               genreCode29: gCode,
+              wxCode12: 36864,
               songForm: "quiet_loud",
-              durationSec: 6,
+              durationSec: 4,
               bpmOverride: 800
             });
             var v2ChOnly = renderSongPlanInt24(v2RingPlan, { tonicHz: 147, distCode: 6762, fxCode: 9013, lead: false, chords: true, bass: false, drum: false, _rawPreBus: true, _onlyStem: "chords" });

@@ -2,7 +2,7 @@
 *Technical / DQF Spec: Prime Discovery Engines, Antiparallel Chiral Duplex PLL & Empirical Benchmark Ledger*
 
 **Package:** Package A (`DQF-Core-Hardware-and-Prover`)  
-**Target Baseline:** `DQF v12.46` ([dqf_core.js](../web/dqf_core.js), [an03_z2_special_form_primes.html](../web/an03_z2_special_form_primes.html), [dqf6_core.py](../python/dqf6/dqf6_core.py), [dqf_ladder_headless.py](../python/prime_cli/dqf_ladder_headless.py), `dqf_m0..m5`)  
+**Target Baseline:** `DQF v12.56` (**USPTO Provisional App. Nos. `64/109,394` & `64/228,166`**; [dqf_core.js](../web/dqf_core.js), [an03_z2_special_form_primes.html](../web/an03_z2_special_form_primes.html), [dqf6_core.py](../python/dqf6/dqf6_core.py), [dqf_ladder_headless.py](../python/prime_cli/dqf_ladder_headless.py), `dqf_m0..m5`)  
 **Kernel Reference:** [DQF - Rosetta.txt](./DQF%20-%20Rosetta.txt) (`L01..L12` + `EXT`, `S08..S39`)
 
 ---

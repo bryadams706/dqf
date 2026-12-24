@@ -60,7 +60,7 @@ def is_standing_handoff_item(rec: Dict[str, str]) -> bool:
 
 def inspect_local_backup_freshness() -> Dict[str, int | str]:
     is_sunday = 1 if datetime.datetime.now().weekday() == 6 else 0
-    if not LOCAL_BACKUP_ROLLING_DIR.is_dir():
+    if sys.platform != "win32" or not LOCAL_BACKUP_ROLLING_DIR.is_dir():
         return {
             "available": 0,
             "newestArchive": "",

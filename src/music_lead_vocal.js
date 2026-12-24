@@ -121,15 +121,15 @@
       return stObj;
     }
 
-    // Zero-Deadband Q18 1-Pole High-Pass DC Blocker (tau = 2048 samples @ 48 kHz => fc ~ 3.7 Hz, 0 <=255 deadband freeze!)
+    // 53-Bit-Safe Zero-Deadband Q18 1-Pole High-Pass DC Blocker (tau = 2048 samples @ 48 kHz => fc ~ 3.7 Hz, 0 Int32 wrap & 0 <=255 freeze!)
     function stepDcBlockQ18(sigIn, accQ18In) {
       var sig = Math.trunc(sigIn || 0);
       var acc = Math.trunc(accQ18In || 0);
       var diff18 = (sig * 256) - acc;
-      var step = diff18 >= 0 ? ((diff18 + 1024) >> 11) : -(((-diff18) + 1024) >> 11);
+      var step = diff18 >= 0 ? Math.trunc((diff18 + 1024) / 2048) : -Math.trunc(((-diff18) + 1024) / 2048);
       if (step === 0 && diff18 !== 0) step = diff18 > 0 ? 1 : -1;
       var nextAcc = acc + step;
-      var dcEst = nextAcc >= 0 ? ((nextAcc + 128) >> 8) : -(((-nextAcc) + 128) >> 8);
+      var dcEst = nextAcc >= 0 ? Math.trunc((nextAcc + 128) / 256) : -Math.trunc(((-nextAcc) + 128) / 256);
       return [cleanZero(sig - dcEst), cleanZero(nextAcc)];
     }
 
@@ -300,8 +300,12 @@
         }
 
         function encodeLv12(specIn) {
-          if (typeof specIn === "number" && specIn >= LV1_BASE && specIn < LV1_LIMIT) {
-            return Math.trunc(specIn);
+          if (typeof specIn === "number") {
+            var cNum = Math.trunc(specIn);
+            if (cNum < LV1_BASE || cNum >= LV1_LIMIT) {
+              throw new RangeError("dqf.lead_vocal: out-of-keyway LV1 code " + specIn + " (expected 69632..73727)");
+            }
+            return cNum;
           }
           var s = normalizeSpec(specIn);
           var idx12 = (
@@ -317,7 +321,10 @@
 
         function decodeLv12(codeIn) {
           var raw = Math.trunc(codeIn === undefined ? (LV1_BASE + 1088) : codeIn);
-          var idx12 = (raw >= LV1_BASE && raw < LV1_LIMIT) ? (raw - LV1_BASE) : (raw & 4095);
+          if (codeIn !== undefined && (typeof codeIn !== "number" || !Number.isFinite(codeIn) || raw < LV1_BASE || raw >= LV1_LIMIT)) {
+            throw new RangeError("dqf.lead_vocal: out-of-keyway LV1 code " + codeIn + " (expected 69632..73727)");
+          }
+          var idx12 = raw - LV1_BASE;
           var w = LV1_BASE + idx12;
           var leadRole = idx12 & 3;
           var vocalCharacter = (idx12 >>> 2) & 3;

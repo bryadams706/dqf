@@ -111,8 +111,18 @@
     function satAtLeastPreload(used, cap) {
       var u = Math.trunc(used), c = Math.trunc(cap);
       if (c <= 0) return u >= 0;
-      if (z2Ops && typeof z2Ops.cmpZ2 === "function" && Math.abs(u) <= 4503599627370495 && c <= 4503599627370495) {
+      if (u <= 0) return false;
+      if (z2Ops && typeof z2Ops.cmpZ2 === "function" && u <= 4503599627370495 && c <= 4503599627370495) {
         return z2Ops.cmpZ2(u, 0, -c, c) >= 0;
+      }
+      var Z = getZInt();
+      if (Z) {
+        var sZ = Z.fromNum(u).add(Z.fromNum(c));
+        var cZ = Z.fromNum(c);
+        return sZ.sqr().ge(cZ.sqr().shl(1));
+      }
+      if ((u + c) > 94906265 || c > 67108863) {
+        throw new RangeError("53-bit satAtLeastPreload ceiling exceeded — attach zint.uleb128 brick.");
       }
       var s = u + c;
       return (s * s) >= (2 * c * c);
@@ -121,10 +131,20 @@
     function satAtLeastGearUp(used, cap) {
       var u = Math.trunc(used), c = Math.trunc(cap);
       if (c <= 0 || u >= c) return true;
-      if (z2Ops && typeof z2Ops.cmpZ2 === "function" && Math.abs(u) <= 1125899906842623 && c <= 1125899906842623) {
+      if (u <= 0) return false;
+      if (z2Ops && typeof z2Ops.cmpZ2 === "function" && u <= 1125899906842623 && c <= 1125899906842623) {
         return z2Ops.cmpZ2(u, 0, 6 * c, -4 * c) >= 0;
       }
+      var Z = getZInt();
+      if (Z) {
+        var dZ = Z.fromNum(c).mulSmall(6).sub(Z.fromNum(u));
+        var cZ2 = Z.fromNum(c);
+        return cZ2.sqr().shl(5).ge(dZ.sqr());
+      }
       var d = 6 * c - u;
+      if (d > 94906265 || c > 16777215) {
+        throw new RangeError("53-bit satAtLeastGearUp ceiling exceeded — attach zint.uleb128 brick.");
+      }
       return (32 * c * c) >= (d * d);
     }
 
@@ -352,6 +372,7 @@
             if (evaluateL12Band(0, 0).band !== 0) return false;
             if (evaluateL12Preload(0, 100).band !== 0 || evaluateL12Preload(20, 100).band !== 0) return false;
             if (evaluateL12Preload(30, 100).band !== 1 || evaluateL12Preload(38, 100).band !== 2 || evaluateL12Preload(45, 100).band !== 3) return false;
+            if (satAtLeastPreload(-300, 100) || satAtLeastGearUp(-300, 100) || satAtLeastHalfNull(-300, 100)) return false;
             return satAtLeastPreload(415, 1000) && !satAtLeastPreload(414, 1000);
           }
         };

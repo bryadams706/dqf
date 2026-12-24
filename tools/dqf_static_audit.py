@@ -265,9 +265,11 @@ SISO_BYPASS_RULES: Sequence[Tuple[str, re.Pattern[str]]] = (
     (
         "NO_DIRECT_SIBLING_REACH",
         re.compile(
-            r"\b(?:DQF|D)\s*\.\s*(?:bricks|brickOrder|z2|pell|zint|nafrho|l02|cover|vec|vecExpr|pll|lz62|bundle|"
+            r"\b(?:DQF|WDQF|D)\s*\.\s*(?:bricks|brickOrder|z2|pell|zint|nafrho|l02|cover|vec|vecExpr|pll|lz62|bundle|"
             r"lexicon|bare|bareProse|skin|wire|r5|csv|solver|agent|agentTurn|agentLink|prng|ui|host|uiLens|"
-            r"sfx|ambient|music|dist|fxRack|cymbalCartridge|genre|prog|orbitalSong|midiJi|riffAlbum|writersRoom|variationGravity|kinematicTwin|styleHarvester|fullBandKit|pageCartridge)\b"
+            r"sfx|ambient|music|musicCore|dist|fxRack|cymbalCartridge|genre|prog|orbitalSong|midiJi|riffAlbum|writersRoom|"
+            r"variationGravity|kinematicTwin|styleHarvester|fullBandKit|vocalHarmonics|acousticUnplugged|chamberRock|"
+            r"harmonySolo|leadVocal|guitarWaveguide|guitarTab|vocalCoach|toneForge|pageCartridge)\b"
         ),
     ),
     (

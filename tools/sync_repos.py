@@ -191,13 +191,16 @@ def sync_all_boundaries(dry_run: bool = False) -> List[str]:
 
     res_root = DEV_ROOT / "dqf-research"
     agents_src = PRIVATE_ROOT / ".agents"
-    if res_root.is_dir() and (res_root / ".git").exists() and agents_src.is_dir():
-        for src_file in sorted(agents_src.rglob("*")):
-            if not src_file.is_file() or "__pycache__" in src_file.parts:
-                continue
-            rel_ag = src_file.relative_to(PRIVATE_ROOT)
-            if copy_if_different(src_file, res_root / rel_ag, dry_run):
-                copied.append(f"dqf-research/{rel_ag.as_posix()}")
+    if res_root.is_dir() and (res_root / ".git").exists():
+        if copy_if_different(PRIVATE_ROOT / "HANDOFF.md", res_root / "HANDOFF.md", dry_run):
+            copied.append("dqf-research/HANDOFF.md")
+        if agents_src.is_dir():
+            for src_file in sorted(agents_src.rglob("*")):
+                if not src_file.is_file() or "__pycache__" in src_file.parts:
+                    continue
+                rel_ag = src_file.relative_to(PRIVATE_ROOT)
+                if copy_if_different(src_file, res_root / rel_ag, dry_run):
+                    copied.append(f"dqf-research/{rel_ag.as_posix()}")
 
     res_web = DEV_ROOT / "dqf-research" / "web"
     labs_web = DEV_ROOT / "dqf-labs" / "web"

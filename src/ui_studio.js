@@ -305,6 +305,15 @@
       if (skinSel && skinTerms.length > 0 && (!skinSel.options || skinSel.options.length < 2)) {
         faults.push("UNBOUND_SKIN_SELECT");
       }
+      var isPlaygroundDiag = Boolean((DQF.activeApp && DQF.activeApp.id === "app.ui_playground") || scope.querySelector("[id='tab-sockets']"));
+      var slotNodes = scope.querySelectorAll("[data-dqf-slot]");
+      for (var sn = 0; sn < slotNodes.length; sn++) {
+        var skAttr = String(slotNodes[sn].getAttribute("data-socket-kind") || "").trim();
+        var sName = slotNodes[sn].getAttribute("data-dqf-slot") || ("slot#" + sn);
+        if (!skAttr || (skAttr === "any" && !isPlaygroundDiag)) {
+          faults.push("UNKEYED_SOCKET_KIND:" + sName);
+        }
+      }
       var btnNodes = scope.querySelectorAll("button");
       var boundBtns = 0;
       for (var b = 0; b < btnNodes.length; b++) {
@@ -2707,17 +2716,60 @@
       return (crc ^ 32897) & 65535;
     }
 
-    function encodeFeedbackSeal(spec) {
-      var s = spec || {};
-      var arr = Array.isArray(s.votes) ? s.votes : [];
-      var word16 = 0;
+    var FBK1_BASE = 327680;
+    var FBK1_LIMIT = 344064;
+
+    function encodeFbk14(specIn) {
+      if (typeof specIn === "number") {
+        var cNum = Math.trunc(specIn);
+        if (cNum < FBK1_BASE || cNum >= FBK1_LIMIT) {
+          throw new RangeError("dqf.feedback_seal: out-of-keyway FBK1 code " + specIn + " (expected 327680..344063)");
+        }
+        return cNum;
+      }
+      var s = specIn || {};
+      var arr = Array.isArray(s.votes) ? s.votes : [s.v0 || 0, s.v1 || 0, s.v2 || 0, s.v3 || 0, s.v4 || 0, s.v5 || 0];
+      var word14 = 0;
       for (var i = 0; i < 6 && i < arr.length; i++) {
         var v = Math.trunc(arr[i] || 0);
-        var c2 = v > 0 ? 1 : (v < 0 ? 2 : 0);
-        word16 |= (c2 << (i * 2));
+        var c2 = (s["v" + i] !== undefined && !Array.isArray(s.votes))
+          ? (Math.trunc(s["v" + i]) & 3)
+          : (v > 0 ? 1 : (v < 0 ? 2 : 0));
+        if (c2 === 3) c2 = 0;
+        word14 |= (c2 << (i * 2));
       }
-      if (s.hasNotes) word16 |= (1 << 12);
-      if (s.hasFeature) word16 |= (1 << 13);
+      if (s.hasNotes) word14 |= (1 << 12);
+      if (s.hasFeature) word14 |= (1 << 13);
+      return FBK1_BASE + (word14 & 16383);
+    }
+
+    function decodeFbk14(codeIn) {
+      var w = Math.trunc(codeIn === undefined ? -1 : codeIn);
+      if (typeof codeIn !== "number" || !Number.isFinite(codeIn) || w < FBK1_BASE || w >= FBK1_LIMIT) {
+        throw new RangeError("dqf.feedback_seal: out-of-keyway FBK1 code " + codeIn + " (expected 327680..344063)");
+      }
+      var word14 = (w - FBK1_BASE) & 16383;
+      var votes = [];
+      var c2s = [];
+      for (var s = 0; s < 6; s++) {
+        var c2 = (word14 >>> (s * 2)) & 3;
+        c2s.push(c2 === 3 ? 0 : c2);
+        votes.push(c2 === 1 ? 1 : (c2 === 2 ? -1 : 0));
+      }
+      return {
+        code: w,
+        votes: votes,
+        v0: c2s[0], v1: c2s[1], v2: c2s[2], v3: c2s[3], v4: c2s[4], v5: c2s[5],
+        hasNotes: Boolean(word14 & (1 << 12)),
+        hasFeature: Boolean(word14 & (1 << 13)),
+        healedBit: -1
+      };
+    }
+
+    function packFbkPatchHex(codeOrSpec) {
+      var code = typeof codeOrSpec === "number" ? encodeFbk14(codeOrSpec) : encodeFbk14(codeOrSpec || {});
+      decodeFbk14(code);
+      var word16 = (code - FBK1_BASE) & 16383;
       var pay = new Uint8Array(2);
       pay[0] = (word16 >>> 8) & 255;
       pay[1] = word16 & 255;
@@ -2732,12 +2784,18 @@
       return out;
     }
 
-    function decodeFeedbackSeal(codeStr) {
+    function encodeFeedbackSeal(spec) {
+      return packFbkPatchHex(spec);
+    }
+
+    function unpackAndHealFbkPatchHex(codeStr) {
       var clean = String(codeStr || "").trim().replace(/^FBK1/i, "").replace(/[^0-9A-Fa-f]/g, "");
       if (clean.length !== 8) throw new Error("dqf.feedback_seal: expected 8 hex digits after FBK1.");
       var buf = new Uint8Array(4);
       for (var i = 0; i < 4; i++) buf[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
       function check(b) {
+        var wChk = ((b[0] << 8) | b[1]) & 65535;
+        if (wChk >= 16384) return false;
         return crc16ChiralUi(b.subarray(0, 2)) === (((b[2] << 8) | b[3]) & 65535);
       }
       var healedBit = -1;
@@ -2749,18 +2807,29 @@
         }
         if (healedBit < 0) throw new Error("dqf.feedback_seal: unrecoverable >1-bit Chiral16 fault.");
       }
-      var word16 = ((buf[0] << 8) | buf[1]) & 65535;
-      var votes = [];
-      for (var s = 0; s < 6; s++) {
-        var c2 = (word16 >>> (s * 2)) & 3;
-        votes.push(c2 === 1 ? 1 : (c2 === 2 ? -1 : 0));
-      }
+      var word14 = ((buf[0] << 8) | buf[1]) & 16383;
+      var code = FBK1_BASE + word14;
+      var dec = decodeFbk14(code);
+      dec.healedBit = healedBit;
+      var hex = packFbkPatchHex(code);
       return {
-        votes: votes,
-        hasNotes: Boolean(word16 & (1 << 12)),
-        hasFeature: Boolean(word16 & (1 << 13)),
-        healedBit: healedBit
+        ok: true,
+        valid: 1,
+        healed: healedBit >= 0,
+        healedBit: healedBit,
+        flippedBit: healedBit,
+        code: code,
+        spec: dec,
+        decoded: dec,
+        hex: hex
       };
+    }
+
+    function decodeFeedbackSeal(codeOrStr) {
+      if (typeof codeOrStr === "number") {
+        return decodeFbk14(codeOrStr);
+      }
+      return unpackAndHealFbkPatchHex(codeOrStr).spec;
     }
 
     function verifyFeedbackSeal() {
@@ -4230,17 +4299,43 @@
       id: "dqf.feedback_seal",
       requires: [],
       doc: {
-        summary: "32-bit Chiral16-sealed 6-section thumbs Keep/Tweak & feature-request testing feedback codec.",
+        summary: "Keyed 14-bit (327680..344063) 32-bit Chiral16-sealed 6-section thumbs Keep/Tweak & feature-request testing feedback codec.",
         in: "{ votes: number[6] (-1|0|1), hasNotes: boolean, hasFeature: boolean }",
-        out: "'FBK1' + 8-hex-char self-healing feedback packet (decode repairs all 32 single-bit flips)",
-        guards: ["Repair all 32/32 single-bit flips in FBK1 hex packets and validate votes in [-1, 0, 1]."]
+        out: "Keyed FBK1 integer code (327680..344063) & 'FBK1' + 8-hex-char self-healing feedback packet (32/32 1-bit repair)",
+        patch: {
+          prefix: "FBK1",
+          base: 327680,
+          span: 16384,
+          fields: [
+            ["v0", 2], ["v1", 2], ["v2", 2], ["v3", 2], ["v4", 2], ["v5", 2],
+            ["hasNotes", 1], ["hasFeature", 1]
+          ]
+        },
+        guards: ["Repair all 32/32 single-bit flips in FBK1 hex packets and reject out-of-keyway integer codes outside 327680..344063."]
       },
-      datum: function () { return [0, 0]; },
+      uiSpec: {
+        socketKind: "telemetry_seal",
+        controls: [
+          { key: "v0", label: "Section 1 Vote", bits: 2, min: 0, max: 2, def: 0, options: ["0: Neutral", "1: Keep (+1)", "2: Tweak (-1)"] },
+          { key: "v1", label: "Section 2 Vote", bits: 2, min: 0, max: 2, def: 0, options: ["0: Neutral", "1: Keep (+1)", "2: Tweak (-1)"] },
+          { key: "v2", label: "Section 3 Vote", bits: 2, min: 0, max: 2, def: 0, options: ["0: Neutral", "1: Keep (+1)", "2: Tweak (-1)"] },
+          { key: "hasNotes", label: "Has Notes Flag", bits: 1, min: 0, max: 1, def: 0 },
+          { key: "hasFeature", label: "Has Feature Req", bits: 1, min: 0, max: 1, def: 0 }
+        ]
+      },
+      datum: function () { return { votes: [0, 0, 0, 0, 0, 0], hasNotes: false, hasFeature: false }; },
       create: function () {
         return {
-          encode: encodeFeedbackSeal,
+          encode: encodeFbk14,
           decode: decodeFeedbackSeal,
-          ops: { encodeFeedbackSeal: encodeFeedbackSeal, decodeFeedbackSeal: decodeFeedbackSeal },
+          ops: {
+            encodeFbk14: encodeFbk14,
+            decodeFbk14: decodeFbk14,
+            packPatchHex: packFbkPatchHex,
+            unpackAndHealPatchHex: unpackAndHealFbkPatchHex,
+            encodeFeedbackSeal: encodeFeedbackSeal,
+            decodeFeedbackSeal: decodeFeedbackSeal
+          },
           verify: verifyFeedbackSeal
         };
       }

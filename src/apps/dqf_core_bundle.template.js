@@ -1,5 +1,5 @@
 /* ============================================================================
- * web/dqf_core.js — Compiled Modular SISO Core Bundle (DQF v12.50)
+ * web/dqf_core.js — Compiled Modular Keyed SISO Core Bundle (DQF v12_56 • USPTO 64/109,394 & 64/228,166)
  * Generated reproducibly from modular `src/` SISO bricks by `tools/build_standalone.py`.
  * DO NOT EDIT DIRECTLY — edit the individual SISO cartridges in `src/*.js`.
  * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0.
