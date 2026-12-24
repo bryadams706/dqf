@@ -12672,7 +12672,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_bare_prose: install_bare_prose };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/kinematic_twin.js (20292 B) */
+/* @dqf-brick src/kinematic_twin.js (24793 B) */
 (function initDqfKinematicTwinModule(root) {
 "use strict";
 function install_kinematic_twin(DQF) {
@@ -12778,6 +12778,17 @@ var CAST_LABELS = [
 "Rival Factions"
 ];
 var TERMINAL_CODES = ["T0", "T1", "T2", "T3"];
+var WIKIPEDIA_BASE_URL = "https://en.wikipedia.org/wiki/";
+var CC_BY_SA_LICENSE_LABEL = "CC BY-SA 4.0";
+var CC_BY_SA_LICENSE_URL = "https://creativecommons.org/licenses/by-sa/4.0/";
+function deriveWikiSlug(slugOrTitle) {
+var raw = String(slugOrTitle || "").trim();
+if (!raw) return "";
+if (/^https?:\/\/[a-z]+\.wikipedia\.org\/wiki\//i.test(raw)) {
+raw = raw.replace(/^https?:\/\/[a-z]+\.wikipedia\.org\/wiki\//i, "");
+}
+return raw.replace(/\s+/g, "_").replace(/[#?].*$/, "");
+}
 var GENRE_LABELS = [
 "Comedy",
 "Comedy-Drama",
@@ -12884,8 +12895,9 @@ healedBit: healedBit,
 hex: packKt1Hex(validCode)
 };
 }
-function makeSeedEntry(id, title, year, spec, topoMask, motions, dcBond, dcStrain, propHint) {
+function makeSeedEntry(id, title, year, spec, topoMask, motions, dcBond, dcStrain, propHint, wikiSlug) {
 var code12 = encodeKt12(spec);
+var slug = deriveWikiSlug(wikiSlug || title);
 return {
 id: id,
 title: title,
@@ -12896,46 +12908,47 @@ topoMask: topoMask,
 motions: motions,
 dcBond: dcBond,
 dcStrain: dcStrain,
-propHint: propHint
+propHint: propHint,
+wikiSlug: slug
 };
 }
 var SEED_CATALOG = Object.freeze([
 makeSeedEntry("three_men_boat_1889", "Three Men in a Boat", 1889,
 { circuit: 6, vessel: 0, castFlag: 1, terminal: 2, genreIdx: 0 },
-44, [18, 17, 9, 2], 44, 66, "canvas cabin tarpaulin & stubborn tin-opener"),
+44, [18, 17, 9, 2], 44, 66, "canvas cabin tarpaulin & stubborn tin-opener", "Three_Men_in_a_Boat"),
 makeSeedEntry("war_worlds_1898", "The War of the Worlds", 1898,
 { circuit: 6, vessel: 0, castFlag: 1, terminal: 2, genreIdx: 3 },
-44, [18, 17, 9, 2], 46, 74, "collapsed scullery wall & heat-ray cylinder"),
+44, [18, 17, 9, 2], 46, 74, "collapsed scullery wall & heat-ray cylinder", "The_War_of_the_Worlds"),
 makeSeedEntry("eighty_days_1872", "Around the World in Eighty Days", 1872,
 { circuit: 2, vessel: 3, castFlag: 1, terminal: 1, genreIdx: 1 },
-34, [3, 15, 18], 60, 38, "carpetbag bankroll & club reform wall-clock"),
+34, [3, 15, 18], 60, 38, "carpetbag bankroll & club reform wall-clock", "Around_the_World_in_Eighty_Days"),
 makeSeedEntry("don_quixote_1605", "Don Quixote", 1605,
 { circuit: 2, vessel: 3, castFlag: 1, terminal: 1, genreIdx: 1 },
-34, [3, 9, 15], 58, 42, "dented barber-basin helm & windmill sail"),
+34, [3, 9, 15], 58, 42, "dented barber-basin helm & windmill sail", "Don_Quixote"),
 makeSeedEntry("robin_hood_1883", "The Merry Adventures of Robin Hood", 1883,
 { circuit: 4, vessel: 2, castFlag: 3, terminal: 2, genreIdx: 7 },
-28, [17, 2, 3], 30, 62, "quarterstaff footbridge & split yew arrow"),
+28, [17, 2, 3], 30, 62, "quarterstaff footbridge & split yew arrow", "The_Merry_Adventures_of_Robin_Hood"),
 makeSeedEntry("scarlet_pimpernel_1905", "The Scarlet Pimpernel", 1905,
 { circuit: 1, vessel: 0, castFlag: 0, terminal: 1, genreIdx: 2 },
-13, [6, 7, 17], 36, 72, "wax signet blossom & disguised barricade cart"),
+13, [6, 7, 17], 36, 72, "wax signet blossom & disguised barricade cart", "The_Scarlet_Pimpernel"),
 makeSeedEntry("importance_earnest_1895", "The Importance of Being Earnest", 1895,
 { circuit: 1, vessel: 0, castFlag: 1, terminal: 1, genreIdx: 0 },
-33, [6, 11, 15], 52, 36, "station cloakroom handbag & cucumber-sandwich tray"),
+33, [6, 11, 15], 52, 36, "station cloakroom handbag & cucumber-sandwich tray", "The_Importance_of_Being_Earnest"),
 makeSeedEntry("treasure_island_1883", "Treasure Island", 1883,
 { circuit: 2, vessel: 3, castFlag: 2, terminal: 2, genreIdx: 4 },
-22, [6, 3, 18], 26, 68, "oilskin sea-chest map & stockade blockhouse"),
+22, [6, 3, 18], 26, 68, "oilskin sea-chest map & stockade blockhouse", "Treasure_Island"),
 makeSeedEntry("hound_baskervilles_1902", "The Hound of the Baskervilles", 1902,
 { circuit: 3, vessel: 1, castFlag: 1, terminal: 1, genreIdx: 6 },
-19, [6, 11, 7], 34, 70, "missing hotel boot & mire stepping-stones"),
+19, [6, 11, 7], 34, 70, "missing hotel boot & mire stepping-stones", "The_Hound_of_the_Baskervilles"),
 makeSeedEntry("monte_cristo_1844", "The Count of Monte Cristo", 1844,
 { circuit: 5, vessel: 0, castFlag: 1, terminal: 3, genreIdx: 5 },
-193, [14, 6, 16], 54, 60, "chiseled flagstone mortar & weighted canvas sack"),
+193, [14, 6, 16], 54, 60, "chiseled flagstone mortar & weighted canvas sack", "The_Count_of_Monte_Cristo"),
 makeSeedEntry("christmas_carol_1843", "A Christmas Carol", 1843,
 { circuit: 5, vessel: 0, castFlag: 0, terminal: 1, genreIdx: 5 },
-96, [5, 12, 15], 50, 40, "forged ledger chain & brass bedpost bell"),
+96, [5, 12, 15], 50, 40, "forged ledger chain & brass bedpost bell", "A_Christmas_Carol"),
 makeSeedEntry("twenty_thousand_1870", "Twenty Thousand Leagues Under the Sea", 1870,
 { circuit: 6, vessel: 0, castFlag: 2, terminal: 2, genreIdx: 3 },
-133, [4, 17, 16], 20, 84, "iron observation shutter & maelstrom skiff hatch")
+133, [4, 17, 16], 20, 84, "iron observation shutter & maelstrom skiff hatch", "Twenty_Thousand_Leagues_Under_the_Sea")
 ]);
 function parseCatalogRows(rows) {
 var out = [];
@@ -12959,7 +12972,8 @@ topoMask: Math.trunc(r.topoMask || 2),
 motions: Array.isArray(r.motions) ? r.motions.slice(0, 6) : [3, 15],
 dcBond: Math.trunc(r.dcBond === undefined ? 40 : r.dcBond),
 dcStrain: Math.trunc(r.dcStrain === undefined ? 50 : r.dcStrain),
-propHint: String(r.propHint || "shared anchor prop")
+propHint: String(r.propHint || "shared anchor prop"),
+wikiSlug: deriveWikiSlug(r.wikiSlug !== undefined ? r.wikiSlug : r.title)
 });
 }
 return out;
@@ -13078,7 +13092,8 @@ motions: Array.isArray(bp.motionCodes) && bp.motionCodes.length > 0 ? bp.motionC
 dcBond: Math.trunc(bp.dcBondCenti !== undefined ? bp.dcBondCenti : 40),
 dcStrain: Math.trunc(bp.dcStrainCenti !== undefined ? bp.dcStrainCenti : 50),
 propHint: String(bp.propHint || meta.propHint || "peeled tactile anchor"),
-bareText: String(bp.text || tx.bareText || "")
+bareText: String(bp.text || tx.bareText || ""),
+wikiSlug: deriveWikiSlug(meta.wikiSlug || meta.wikiUrl || "")
 };
 }
 function stepClueFwd(stateIn) {
@@ -13137,6 +13152,27 @@ var code12 = (typeof ent.ktCode12 === "number" && ent.ktCode12 >= KT1_BASE && en
 var dec = decodeKt12(code12);
 var yr = Math.trunc(ent.year || 1900);
 var decade = Math.trunc(yr / 10) * 10;
+var slug = deriveWikiSlug(ent.wikiSlug !== undefined ? ent.wikiSlug : (ent.id && ent.id.indexOf("live_") === 0 ? "" : ent.title));
+var allowReveal = rung >= 4;
+var attrib = allowReveal
+? {
+revealed: 1,
+articleTitle: slug ? String(ent.title || slug.replace(/_/g, " ")) : "Wikipedia Reference",
+articleUrl: slug ? (WIKIPEDIA_BASE_URL + slug) : "https://en.wikipedia.org/wiki/Main_Page",
+hasExactSlug: slug ? 1 : 0,
+creditText: "Source plot summary adapted from Wikipedia contributors",
+licenseLabel: CC_BY_SA_LICENSE_LABEL,
+licenseUrl: CC_BY_SA_LICENSE_URL
+}
+: {
+revealed: 0,
+articleTitle: "",
+articleUrl: "",
+hasExactSlug: 0,
+creditText: "Wikipedia attribution locked until Rung 4 reveal (spoiler-guarded)",
+licenseLabel: CC_BY_SA_LICENSE_LABEL,
+licenseUrl: CC_BY_SA_LICENSE_URL
+};
 return {
 rung: rung,
 ktHex: packKt1Hex(code12),
@@ -13144,10 +13180,47 @@ topologyBadge: "[" + dec.circuitCode + " | Vessel " + dec.vesselCode + " | " + d
 clue1BareProse: String(optBareProse || ent.bareText || (dec.vesselLabel + " • " + dec.castLabel)),
 clue2EraGenre: rung >= 2 ? (yr + " " + dec.genreLabel + " (" + decade + "s)") : "Locked (Step to Rung 2)",
 clue3CastAndProp: rung >= 3 ? (dec.castLabel + " • @*7 Prop: " + String(ent.propHint || "shared anchor prop")) : "Locked (Step to Rung 3)",
-revealedTitle: rung >= 4 ? (ent.title + " (" + yr + ")") : "Hidden Until Rung 4",
-sameVibeTwins: rung >= 4 ? rankTwins(ent, "same_vibe", 3, cat) : [],
-freshSkinTwins: rung >= 4 ? rankTwins(ent, "fresh_skin", 3, cat) : []
+revealedTitle: allowReveal ? (ent.title + " (" + yr + ")") : "Hidden Until Rung 4",
+sourceAttribution: attrib,
+sameVibeTwins: allowReveal ? rankTwins(ent, "same_vibe", 3, cat) : [],
+freshSkinTwins: allowReveal ? rankTwins(ent, "fresh_skin", 3, cat) : []
 };
+}
+function formatRiddleShareText(cardIn, modeIn) {
+var card = cardIn || {};
+var rung = clampInt(card.rung || 1, 1, 4);
+var mode = String(modeIn || "full");
+if (mode === "clue1") {
+return "Story Riddle — Clue 1 (Plot Mechanics):\n" + String(card.clue1BareProse || "") + "\n\nCan you guess the movie or story?";
+}
+if (mode === "clue2") {
+if (rung < 2) return "";
+return "Story Riddle — Clue 2 (Era & Genre):\n" + String(card.clue2EraGenre || "");
+}
+if (mode === "clue3") {
+if (rung < 3) return "";
+return "Story Riddle — Clue 3 (Cast & Key Prop):\n" + String(card.clue3CastAndProp || "");
+}
+var unlockedCnt = Math.min(3, rung);
+var blocks = [];
+blocks.push(rung >= 4
+? ("Story Riddle + Answer (" + String(card.ktHex || "KT1") + "):")
+: ("Guess the Movie / Story (" + unlockedCnt + " of 3 Clues):"));
+blocks.push("Clue 1 (Plot Mechanics): " + String(card.clue1BareProse || ""));
+if (rung >= 2) blocks.push("Clue 2 (Era & Genre): " + String(card.clue2EraGenre || ""));
+if (rung >= 3) blocks.push("Clue 3 (Cast & Key Prop): " + String(card.clue3CastAndProp || ""));
+if (rung >= 4) {
+blocks.push("Answer: " + String(card.revealedTitle || ""));
+var att = card.sourceAttribution;
+if (att && att.revealed === 1 && att.articleUrl) {
+blocks.push("Source: " + att.articleUrl + " (Wikipedia contributors, " + att.licenseLabel + ")");
+}
+} else {
+blocks.push(rung < 3
+? ("Reply with your guess — or ask for Clue " + (rung + 1) + "!")
+: "Final clue unlocked — reply with your guess!");
+}
+return blocks.join("\n\n");
 }
 function verifyKinematicTwin() {
 for (var c = KT1_BASE; c < KT1_LIMIT; c++) {
@@ -13175,10 +13248,19 @@ for (var f = 0; f < 6; f++) cur = stepClueFwd(cur);
 if (cur.rung !== 4 || cur.clampedTicks !== 3) return false;
 for (var b = 0; b < 6; b++) cur = stepClueRev(cur);
 if (JSON.stringify(cur) !== JSON.stringify(s1)) return false;
+var card1 = buildClueCard(SEED_CATALOG[0], 1, "Bare prose sample.");
+if (formatRiddleShareText(card1, "clue2") !== "" || formatRiddleShareText(card1, "clue3") !== "") return false;
+if (formatRiddleShareText(card1, "clue1").indexOf("Bare prose sample.") < 0) return false;
 var card3 = buildClueCard(SEED_CATALOG[0], 3, "Bare prose sample.");
 if (card3.revealedTitle.indexOf("Three Men") >= 0) return false;
+if (!card3.sourceAttribution || card3.sourceAttribution.revealed !== 0 || card3.sourceAttribution.articleUrl !== "") return false;
+var share3 = formatRiddleShareText(card3, "full");
+if (share3.indexOf("Three Men") >= 0 || share3.indexOf("Clue 3") < 0) return false;
 var card4 = buildClueCard(SEED_CATALOG[0], 4, "Bare prose sample.");
 if (card4.revealedTitle.indexOf("Three Men") < 0) return false;
+if (!card4.sourceAttribution || card4.sourceAttribution.revealed !== 1 || card4.sourceAttribution.articleUrl.indexOf("Three_Men_in_a_Boat") < 0 || card4.sourceAttribution.licenseUrl.indexOf("by-sa/4.0") < 0) return false;
+var share4 = formatRiddleShareText(card4, "full");
+if (share4.indexOf("Answer: Three Men in a Boat (1889)") < 0 || share4.indexOf("Wikipedia contributors, CC BY-SA 4.0") < 0) return false;
 var freshTwins = rankTwins("three_men_boat_1889", "fresh_skin", 3);
 if (!freshTwins.length || freshTwins[0].id !== "war_worlds_1898") return false;
 var vibeTwins = rankTwins("eighty_days_1872", "same_vibe", 3);
@@ -13206,7 +13288,12 @@ parseCatalogRows: parseCatalogRows,
 scoreTwinPairBps: scoreTwinPairBps,
 fingerprintFromPassage: fingerprintFromPassage,
 rankTwins: rankTwins,
-buildClueCard: buildClueCard
+buildClueCard: buildClueCard,
+deriveWikiSlug: deriveWikiSlug,
+formatRiddleShareText: formatRiddleShareText,
+WIKIPEDIA_BASE_URL: WIKIPEDIA_BASE_URL,
+CC_BY_SA_LICENSE_LABEL: CC_BY_SA_LICENSE_LABEL,
+CC_BY_SA_LICENSE_URL: CC_BY_SA_LICENSE_URL
 },
 verify: verifyKinematicTwin
 };
