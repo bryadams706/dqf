@@ -215,6 +215,38 @@
           buildStringWaveTable256(4, prngOps)
         ];
 
+        // 128-tap (2667 us @ 48000 Hz) Q14 Sitka Spruce & Rosewood Dreadnought Top-Plate IR (harvested via tools/harvest_guitar_essence.py)
+        var BODY_FIR128_SITKA_DREAD_Q14 = new Int16Array([
+          2540,1520,1049,814,677,583,505,435,368,-416,-187,-111,-97,-107,-122,-136,
+          -146,-150,-149,-143,-132,-117,-98,767,451,319,265,244,236,231,226,220,
+          212,201,188,173,156,137,117,95,73,-544,-327,-239,-204,-192,-189,-187,
+          -186,-184,-180,-175,-169,-162,-154,-145,-136,-127,-117,-108,-100,-91,-84,-77,
+          -70,-65,-60,378,207,128,90,68,52,39,27,15,4,-7,-17,-26,
+          -34,-41,-47,-51,-53,-54,-53,-51,-48,-44,-38,-32,-25,-18,-283,-166,
+          -108,-76,-55,-39,-25,-14,-3,5,13,18,23,25,26,25,23,19,
+          13,7,0,-6,-12,-17,-21,-23,-25,-25,-24,-21,-18,-13,-7,0
+        ]);
+
+        function stepBodyFir128Q14(xIn, ring256, ptrIn) {
+          var p = (ptrIn - 1) & 127;
+          ring256[p] = xIn;
+          ring256[p + 128] = xIn;
+          var taps = BODY_FIR128_SITKA_DREAD_Q14;
+          var acc = 0;
+          for (var k = 0; k < 128; k += 8) {
+            var rk = p + k;
+            acc += ring256[rk] * taps[k] +
+                   ring256[rk + 1] * taps[k + 1] +
+                   ring256[rk + 2] * taps[k + 2] +
+                   ring256[rk + 3] * taps[k + 3] +
+                   ring256[rk + 4] * taps[k + 4] +
+                   ring256[rk + 5] * taps[k + 5] +
+                   ring256[rk + 6] * taps[k + 6] +
+                   ring256[rk + 7] * taps[k + 7];
+          }
+          return [Math.trunc(acc / 10240), p];
+        }
+
         var YX_PRESETS_6 = [
           {
             id: "intro_unplugged_slam",
@@ -550,6 +582,8 @@
           var chimeSvfL = { bp: 0, lp: 0, hp: 0 };
           var chimeSvfR = { bp: 0, lp: 0, hp: 0 };
           var pickSvf = { bp: 0, lp: 0, hp: 0 };
+          var bodyFirRing = new Int32Array(256);
+          var bodyFirPtr = 0;
           var dcAccL = 0, dcAccR = 0;
           var tapeLpL = 0, tapeLpR = 0;
 
@@ -667,11 +701,14 @@
             }
 
             var monoBodyIn = ((wireL + wireR) >> 1) + thumpOut;
+            var firBodyOut = stepBodyFir128Q14(monoBodyIn, bodyFirRing, bodyFirPtr);
+            bodyFirPtr = firBodyOut[1];
             stepSvfQ10(monoBodyIn, helmSvf, 14, 320);   // ~104 Hz Helmholtz soundhole air cavity
             stepSvfQ10(monoBodyIn, plateSvf, 29, 350);  // ~218 Hz Sitka spruce top-plate
             stepSvfQ10(monoBodyIn, woodSvf, 78, 420);   // ~590 Hz rosewood back/ribs
 
-            var bodyRes = ((helmSvf.bp * (bodyMode === 1 ? 520 : 420) + plateSvf.bp * 440 + woodSvf.bp * 270) >> 10);
+            var svfRes = ((helmSvf.bp * (bodyMode === 1 ? 420 : 330) + plateSvf.bp * 260 + woodSvf.bp * 160) >> 10);
+            var bodyRes = svfRes + ((firBodyOut[0] * 560) >> 10);
             var mixInL = wireL + bodyRes + pickOut;
             var mixInR = wireR + ((bodyRes * 820) >> 10) + pickOut;
 

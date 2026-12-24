@@ -814,9 +814,10 @@ async function verifySinglePage(cdp, htmlPath) {
         "const themeToggled = document.body.classList.contains('theme-paper') !== wasPaper;" +
         "if (themeBtn) themeBtn.click();" +
         "document.getElementById('btnStopAll').click();" +
+        "const hasSilverPellOpt = Boolean(document.querySelector('#selGenrePreset option[value=\"dqf_silver_pell\"]'));" +
         "return {" +
           "present: true," +
-          "ok: tonicOptCnt === 17 && songCardCnt === 16 && distBrickOk && dxHealedOk && fxBrickOk && fxHealedOk && gxHealedOk && pxHealedOk && l02GrooveOk && cyHealedOk && canonOk && tileOk && songDiceOk && progLockOk && long5mOk && formSelOk && freshPlayOk && " +
+          "ok: tonicOptCnt === 17 && songCardCnt === 17 && hasSilverPellOpt && distBrickOk && dxHealedOk && fxBrickOk && fxHealedOk && gxHealedOk && pxHealedOk && l02GrooveOk && cyHealedOk && canonOk && tileOk && songDiceOk && progLockOk && long5mOk && formSelOk && freshPlayOk && " +
               "beforeRat.indexOf('3 : 2') >= 0 && afterRat.indexOf('4 : 3 (U)') >= 0 && " +
               "faultBadge.indexOf('FAULT') >= 0 && healBadge.indexOf('VALID') >= 0 && " +
               "z12NoAlpha && diceOk && beatCells === 64 && progPillCount >= 2 && progSummaryOk && songBadge.indexOf('Synthesized in') >= 0 && songZ12Ok && " +
