@@ -597,6 +597,7 @@
     }
 
     var activePcmSources = [];
+    var activePcmStreams = [];
     var pcmGeneration = 0;
     var pcmAudioBufCache = Object.create(null);
     var pcmAudioBufKeys = [];
@@ -626,11 +627,112 @@
 
     function stopAllInt24() {
       pcmGeneration = (pcmGeneration + 1) >>> 0;
+      while (activePcmStreams.length > 0) {
+        var strm = activePcmStreams.pop();
+        try { strm.stop(); } catch (_) {}
+      }
       while (activePcmSources.length > 0) {
         var node = activePcmSources.pop();
         try { node.stop(); } catch (_) {}
       }
       return true;
+    }
+
+    // Lookahead 24-Bit RIFF/WAVE Micro-Slab Hardware Streamer (2400 = 50 ms or 4800 = 100 ms exact divisors of 48000 Hz; 0 Float32Array, 0 float literals!)
+    function createInt24HardwareStream(sampleRateIn) {
+      var sr = Math.max(8000, Math.trunc(sampleRateIn || DEFAULT_SR));
+      var AC = (typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext)) || null;
+      if (AC && !sharedAudioCtx) {
+        try { sharedAudioCtx = new AC(); } catch (_) {}
+      }
+      var ctx = sharedAudioCtx || null;
+      if (ctx && ctx.state === "suspended") {
+        try { ctx.resume(); } catch (_) {}
+      }
+      var myGen = pcmGeneration;
+      var baseTimeSec = 0;
+      var baseAnchored = false;
+      var scheduledFrames = 0;
+      var completedFrames = 0;
+      var streamSources = [];
+      var closed = false;
+
+      var streamApi = {
+        isHeadless: !ctx,
+        scheduledFrames: function () { return scheduledFrames; },
+        completedFrames: function () { return completedFrames; },
+        pushSlabInt24: function (leftSamples, rightSamples, optOnEndedFn) {
+          if (closed || myGen !== pcmGeneration || !leftSamples || !leftSamples.length) return false;
+          var nFrames = leftSamples.length;
+          var rArr = (rightSamples && rightSamples.length === nFrames) ? rightSamples : leftSamples;
+          var packed = encodeWav24StereoBytes(leftSamples, rArr, sr);
+          var myStartFrame = scheduledFrames;
+          scheduledFrames += nFrames;
+          if (!ctx) {
+            completedFrames = scheduledFrames;
+            if (typeof optOnEndedFn === "function") optOnEndedFn(completedFrames);
+            return true;
+          }
+          ctx.decodeAudioData(packed.buffer, function (audioBuf) {
+            if (closed || myGen !== pcmGeneration) return;
+            var nowSec = ctx.currentTime;
+            // Anchor 3600 / 48000 s (75 ms) ahead on first slab or resync smoothly on background underrun (0 float literals!)
+            if (!baseAnchored || (baseTimeSec + (myStartFrame / sr)) < nowSec) {
+              baseTimeSec = nowSec + (3600 / sr) - (myStartFrame / sr);
+              baseAnchored = true;
+            }
+            var src = ctx.createBufferSource();
+            src.buffer = audioBuf;
+            src.connect(ctx.destination);
+            streamSources.push(src);
+            activePcmSources.push(src);
+            src.onended = function () {
+              var si = streamSources.indexOf(src);
+              if (si >= 0) streamSources.splice(si, 1);
+              var gi = activePcmSources.indexOf(src);
+              if (gi >= 0) activePcmSources.splice(gi, 1);
+              if (myStartFrame + nFrames > completedFrames) {
+                completedFrames = myStartFrame + nFrames;
+              }
+              if (!closed && myGen === pcmGeneration && typeof optOnEndedFn === "function") {
+                optOnEndedFn(completedFrames);
+              }
+            };
+            src.start(baseTimeSec + (myStartFrame / sr));
+          });
+          return true;
+        },
+        queuedAheadMs: function () {
+          if (closed || scheduledFrames === 0) return 0;
+          if (!ctx || !baseAnchored) return Math.trunc(((scheduledFrames - completedFrames) * 1000) / sr);
+          var endSec = baseTimeSec + (scheduledFrames / sr);
+          var remMs = Math.trunc((endSec - ctx.currentTime) * 1000);
+          return remMs > 0 ? remMs : 0;
+        },
+        playedFrames: function () {
+          if (closed) return completedFrames;
+          if (!ctx || !baseAnchored) return completedFrames;
+          var elapSec = ctx.currentTime - baseTimeSec;
+          if (elapSec <= 0) return 0;
+          var est = Math.trunc(elapSec * sr);
+          return est > scheduledFrames ? scheduledFrames : est;
+        },
+        stop: function () {
+          if (closed) return false;
+          closed = true;
+          var idxMe = activePcmStreams.indexOf(streamApi);
+          if (idxMe >= 0) activePcmStreams.splice(idxMe, 1);
+          while (streamSources.length > 0) {
+            var s = streamSources.pop();
+            var gi = activePcmSources.indexOf(s);
+            if (gi >= 0) activePcmSources.splice(gi, 1);
+            try { s.stop(); } catch (_) {}
+          }
+          return true;
+        }
+      };
+      activePcmStreams.push(streamApi);
+      return streamApi;
     }
 
     function playInt24HardwareEdge(leftSamples, rightSamples, sampleRateIn, optOnStartFn) {
@@ -750,6 +852,7 @@
             decodeWav24Bytes: decodeWav24StereoBytes,
             fingerprintPcm: fingerprintPcmInt24,
             playInt24: playInt24HardwareEdge,
+            createInt24Stream: createInt24HardwareStream,
             stopAll: stopAllInt24
           },
           verify: function () {
@@ -765,6 +868,13 @@
             for (var i = 0; i < 4; i++) {
               if (rev.left[i] !== blkL[i] || rev.right[i] !== blkR[i]) return false;
             }
+            var strm = createInt24HardwareStream(48000);
+            var slabA = new Int32Array(2400);
+            var slabB = new Int32Array(2400);
+            slabA[0] = 320000; slabB[2399] = -320000;
+            if (!strm.pushSlabInt24(slabA, slabB) || !strm.pushSlabInt24(slabB, slabA)) return false;
+            if (strm.scheduledFrames() !== 4800) return false;
+            strm.stop();
             return true;
           }
         };
