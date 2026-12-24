@@ -4,7 +4,7 @@
  * DO NOT EDIT DIRECTLY — edit the individual SISO cartridges in `src/*.js`.
  * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0.
  * ============================================================================ */
-/* @dqf-brick src/siso_bus.js (40638 B) */
+/* @dqf-brick src/siso_bus.js (54587 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -142,6 +142,111 @@
       return out;
     }
 
+    var EXCLUSIVE_WIRING_ROLES = {
+      cabinet_ir: 1,
+      console_eq: 1,
+      bus_comp: 1,
+      master_limiter: 1,
+      dc_output_block: 1,
+      ecc_frame_seal: 1
+    };
+
+    function normalizeWiringSpec(rawW) {
+      if (!rawW || typeof rawW !== "object") return null;
+      var buses = [];
+      if (Array.isArray(rawW.buses)) {
+        for (var b = 0; b < rawW.buses.length; b++) {
+          var rb = rawW.buses[b];
+          if (!rb || typeof rb !== "object") continue;
+          var bPorts = [];
+          if (Array.isArray(rb.ports)) {
+            for (var bp = 0; bp < rb.ports.length; bp++) {
+              if (rb.ports[bp]) bPorts.push(String(rb.ports[bp]));
+            }
+          }
+          buses.push(freezeShallow({
+            ch: typeof rb.ch === "number" ? cleanZero(Math.trunc(rb.ch)) : (b + 1),
+            bit: typeof rb.bit === "number" ? cleanZero(Math.trunc(rb.bit)) : (1 << b),
+            id: String(rb.id || ("ch" + (b + 1))),
+            label: String(rb.label || rb.id || ("Ch " + (b + 1))),
+            ports: freezeShallow(bPorts),
+            role: String(rb.role || "")
+          }));
+        }
+      }
+      var chains = [];
+      if (Array.isArray(rawW.chains)) {
+        for (var c = 0; c < rawW.chains.length; c++) {
+          var rc = rawW.chains[c];
+          if (!rc || typeof rc !== "object") continue;
+          var fRoles = [];
+          if (Array.isArray(rc.forbidRoles)) {
+            for (var fr = 0; fr < rc.forbidRoles.length; fr++) {
+              if (rc.forbidRoles[fr]) fRoles.push(String(rc.forbidRoles[fr]));
+            }
+          }
+          var stages = [];
+          if (Array.isArray(rc.stages)) {
+            for (var s = 0; s < rc.stages.length; s++) {
+              var rs = rc.stages[s];
+              if (!rs || typeof rs !== "object") continue;
+              var sRole = String(rs.role || "transform");
+              stages.push(freezeShallow({
+                id: String(rs.id || ("s" + (s + 1))),
+                role: sRole,
+                port: String(rs.port || ""),
+                optionalPort: rs.optionalPort ? 1 : 0,
+                exclusive: (rs.exclusive || EXCLUSIVE_WIRING_ROLES[sRole]) ? 1 : 0,
+                attenuated: rs.attenuated ? 1 : 0,
+                notes: String(rs.notes || "")
+              }));
+            }
+          }
+          chains.push(freezeShallow({
+            id: String(rc.id || ("chain_" + (c + 1))),
+            label: String(rc.label || rc.id || ("Chain " + (c + 1))),
+            domain: String(rc.domain || "int32"),
+            forbidRoles: freezeShallow(fRoles),
+            stages: freezeShallow(stages)
+          }));
+        }
+      }
+      var owners = [];
+      if (Array.isArray(rawW.stateOwners)) {
+        for (var o = 0; o < rawW.stateOwners.length; o++) {
+          var ro = rawW.stateOwners[o];
+          if (!ro || typeof ro !== "object") continue;
+          owners.push(freezeShallow({
+            key: String(ro.key || ""),
+            owner: String(ro.owner || ""),
+            port: String(ro.port || ""),
+            optionalPort: ro.optionalPort ? 1 : 0,
+            syncSeam: String(ro.syncSeam || "")
+          }));
+        }
+      }
+      var patchPorts = [];
+      if (Array.isArray(rawW.patchPorts)) {
+        for (var p = 0; p < rawW.patchPorts.length; p++) {
+          var rp = rawW.patchPorts[p];
+          if (!rp || typeof rp !== "object") continue;
+          patchPorts.push(freezeShallow({
+            prefix: String(rp.prefix || ""),
+            port: String(rp.port || ""),
+            optionalPort: rp.optionalPort ? 1 : 0,
+            urlHash: rp.urlHash === 0 ? 0 : 1,
+            resetDatum: rp.resetDatum === 0 ? 0 : 1
+          }));
+        }
+      }
+      return freezeShallow({
+        buses: freezeShallow(buses),
+        chains: freezeShallow(chains),
+        stateOwners: freezeShallow(owners),
+        patchPorts: freezeShallow(patchPorts)
+      });
+    }
+
     function normalizeDoc(rawDoc, optEntityId) {
       var d = unpackDocIfSealed(rawDoc);
       var gArr = [];
@@ -172,6 +277,7 @@
         eq: typeof d.eq === "string" ? d.eq : "",
         l3: (typeof d.l3 === "string" || Array.isArray(d.l3)) ? d.l3 : "",
         patch: (d.patch && typeof d.patch === "object") ? d.patch : null,
+        wiring: (d.wiring && typeof d.wiring === "object") ? normalizeWiringSpec(d.wiring) : null,
         skinHints: (d.skinHints && typeof d.skinHints === "object") ? d.skinHints : null,
         specRef: finalSpecRef,
         rosettaRef: freezeShallow(rArr),
@@ -973,6 +1079,266 @@
       };
     }
 
+    function auditWiringSpec(entityId, rawSpec, optStrictPorts) {
+      var w = (rawSpec && rawSpec.chains && rawSpec.buses) ? normalizeWiringSpec(rawSpec) : normalizeWiringSpec(rawSpec);
+      var strictPorts = (optStrictPorts !== false);
+      var faults = [];
+      var eid = String(entityId || "anonymous");
+      if (!w) {
+        return {
+          entityId: eid,
+          ok: false,
+          busCount: 0,
+          chainCount: 0,
+          stageCount: 0,
+          stateOwnerCount: 0,
+          patchPortCount: 0,
+          faultCount: 1,
+          faults: [{ entityId: eid, chainId: "", code: "MISSING_WIRING_SPEC", detail: "No doc.wiring spec provided" }]
+        };
+      }
+
+      function checkPortRef(portId, isOptional, ctxLabel, chainId) {
+        if (!portId || !strictPorts) return;
+        if (!bricks[portId] && !isOptional) {
+          faults.push({
+            entityId: eid,
+            chainId: chainId || "",
+            code: "UNKNOWN_WIRING_PORT",
+            detail: ctxLabel + " references unmounted SISO brick '" + portId + "'"
+          });
+        }
+      }
+
+      var seenBusCh = Object.create(null);
+      for (var b = 0; b < w.buses.length; b++) {
+        var bus = w.buses[b];
+        if (seenBusCh[bus.ch]) {
+          faults.push({
+            entityId: eid,
+            chainId: "bus:" + bus.id,
+            code: "DUPLICATE_BUS_CHANNEL",
+            detail: "Duplicate bus channel number " + bus.ch + " on '" + bus.id + "'"
+          });
+        }
+        seenBusCh[bus.ch] = 1;
+        for (var bp = 0; bp < bus.ports.length; bp++) {
+          checkPortRef(bus.ports[bp], true, "Bus Ch " + bus.ch + " (" + bus.id + ")", "bus:" + bus.id);
+        }
+      }
+
+      var totalStages = 0;
+      for (var c = 0; c < w.chains.length; c++) {
+        var ch = w.chains[c];
+        var forbidSet = Object.create(null);
+        for (var fr = 0; fr < ch.forbidRoles.length; fr++) {
+          forbidSet[ch.forbidRoles[fr]] = 1;
+        }
+        var exclSeen = Object.create(null);
+        var preClipUnattenBp = 0;
+        var clipSeen = 0;
+        if (ch.stages.length === 0) {
+          faults.push({
+            entityId: eid,
+            chainId: ch.id,
+            code: "EMPTY_SIGNAL_CHAIN",
+            detail: "Chain '" + ch.id + "' declares 0 stages"
+          });
+        }
+        for (var s = 0; s < ch.stages.length; s++) {
+          var st = ch.stages[s];
+          totalStages++;
+          checkPortRef(st.port, st.optionalPort === 1, "Stage '" + st.id + "'", ch.id);
+          if (forbidSet[st.role]) {
+            faults.push({
+              entityId: eid,
+              chainId: ch.id,
+              code: "FORBIDDEN_STAGE_ROLE",
+              detail: "Chain '" + ch.id + "' forbids role '" + st.role + "' at stage '" + st.id + "' (CLASS-31)"
+            });
+          }
+          if (st.exclusive === 1) {
+            if (exclSeen[st.role]) {
+              faults.push({
+                entityId: eid,
+                chainId: ch.id,
+                code: "DUPLICATE_EXCLUSIVE_STAGE",
+                detail: "Exclusive stage role '" + st.role + "' duplicated in chain '" + ch.id + "' ('" + exclSeen[st.role] + "' vs '" + st.id + "', CLASS-31)"
+              });
+            } else {
+              exclSeen[st.role] = st.id;
+            }
+          }
+          if (st.role === "narrow_bp" && st.attenuated === 0 && clipSeen === 0) {
+            preClipUnattenBp++;
+          }
+          if (st.role === "high_gain_clip") {
+            clipSeen = 1;
+            if (preClipUnattenBp >= 3) {
+              faults.push({
+                entityId: eid,
+                chainId: ch.id,
+                code: "RESONATOR_STACK_OVERFLOW",
+                detail: "Chain '" + ch.id + "' stacks " + preClipUnattenBp + " un-attenuated narrow_bp resonators before '" + st.id + "' (max 2, CLASS-31)"
+              });
+            }
+          }
+        }
+      }
+
+      for (var o = 0; o < w.stateOwners.length; o++) {
+        var ow = w.stateOwners[o];
+        var validOwner = (ow.owner === "worker" || ow.owner === "main" || ow.owner === "host_edge");
+        if (!ow.key || !validOwner || !ow.syncSeam) {
+          faults.push({
+            entityId: eid,
+            chainId: "state:" + ow.key,
+            code: "INVALID_STATE_OWNER",
+            detail: "State owner '" + ow.key + "' must specify owner in {worker,main,host_edge} and non-empty syncSeam"
+          });
+        }
+        checkPortRef(ow.port, ow.optionalPort === 1, "StateOwner '" + ow.key + "'", "state:" + ow.key);
+      }
+
+      var seenPatchPfx = Object.create(null);
+      for (var p = 0; p < w.patchPorts.length; p++) {
+        var pp = w.patchPorts[p];
+        if (!pp.prefix || seenPatchPfx[pp.prefix]) {
+          faults.push({
+            entityId: eid,
+            chainId: "patch:" + pp.prefix,
+            code: "DUPLICATE_OR_EMPTY_PATCH_PREFIX",
+            detail: "Duplicate or empty patchPorts prefix '" + pp.prefix + "'"
+          });
+        }
+        seenPatchPfx[pp.prefix] = 1;
+        checkPortRef(pp.port, pp.optionalPort === 1, "PatchPort '" + pp.prefix + "'", "patch:" + pp.prefix);
+      }
+
+      return {
+        entityId: eid,
+        ok: faults.length === 0,
+        busCount: w.buses.length,
+        chainCount: w.chains.length,
+        stageCount: totalStages,
+        stateOwnerCount: w.stateOwners.length,
+        patchPortCount: w.patchPorts.length,
+        faultCount: faults.length,
+        faults: faults
+      };
+    }
+
+    function auditSignalWiring(optTargetId, optStrictPorts) {
+      var strictPorts = (optStrictPorts !== false);
+      var targets = [];
+      if (typeof optTargetId === "string" && optTargetId) {
+        var dSingle = describe(optTargetId);
+        if (dSingle && dSingle.doc && dSingle.doc.wiring) {
+          targets.push({ id: dSingle.id, wiring: dSingle.doc.wiring });
+        }
+      } else {
+        for (var i = 0; i < brickOrder.length; i++) {
+          var bd = describe(brickOrder[i]);
+          if (bd && bd.doc && bd.doc.wiring) targets.push({ id: bd.id, wiring: bd.doc.wiring });
+        }
+        for (var j = 0; j < appOrder.length; j++) {
+          var ad = describe(appOrder[j]);
+          if (ad && ad.doc && ad.doc.wiring) targets.push({ id: ad.id, wiring: ad.doc.wiring });
+        }
+      }
+      var reports = [];
+      var allFaults = [];
+      var chainSum = 0;
+      var busSum = 0;
+      var ownerSum = 0;
+      var patchSum = 0;
+      for (var t = 0; t < targets.length; t++) {
+        var rep = auditWiringSpec(targets[t].id, targets[t].wiring, strictPorts);
+        reports.push(rep);
+        chainSum += rep.chainCount;
+        busSum += rep.busCount;
+        ownerSum += rep.stateOwnerCount;
+        patchSum += rep.patchPortCount;
+        for (var f = 0; f < rep.faults.length; f++) allFaults.push(rep.faults[f]);
+      }
+      return {
+        ok: allFaults.length === 0,
+        entityCount: reports.length,
+        busCount: busSum,
+        chainCount: chainSum,
+        stateOwnerCount: ownerSum,
+        patchPortCount: patchSum,
+        faultCount: allFaults.length,
+        faults: allFaults,
+        reports: reports
+      };
+    }
+
+    function formatWiringMapAscii(targetId) {
+      var descObj = describe(targetId);
+      if (!descObj || !descObj.doc || !descObj.doc.wiring) return "";
+      var w = descObj.doc.wiring;
+      var aud = auditWiringSpec(descObj.id, w, true);
+      var lines = [
+        "[DQF SIGNAL-CHAIN & STATE-OWNER WIRING MAP :: " + descObj.id + "]",
+        "Gate 3W Audit : " + (aud.ok ? "PASS" : ("FAIL (" + aud.faultCount + " fault(s))")) +
+          " | Buses=" + aud.busCount + " | Chains=" + aud.chainCount +
+          " | StateOwners=" + aud.stateOwnerCount + " | PatchPorts=" + aud.patchPortCount
+      ];
+      if (w.buses.length > 0) {
+        lines.push("Signal Buses  :");
+        for (var b = 0; b < w.buses.length; b++) {
+          var bus = w.buses[b];
+          lines.push(
+            "  [Ch " + bus.ch + " | bit " + bus.bit + "] " + bus.label +
+            (bus.ports.length ? (" <- " + bus.ports.join(" + ")) : "") +
+            (bus.role ? (" (" + bus.role + ")") : "")
+          );
+        }
+      }
+      if (w.chains.length > 0) {
+        lines.push("Stage Chains  :");
+        for (var c = 0; c < w.chains.length; c++) {
+          var ch = w.chains[c];
+          var arrows = [];
+          for (var s = 0; s < ch.stages.length; s++) {
+            var st = ch.stages[s];
+            var flags = [];
+            if (st.exclusive) flags.push("1x");
+            if (st.attenuated) flags.push("atten");
+            arrows.push(st.id + "[" + st.role + (flags.length ? (":" + flags.join(",")) : "") + "]");
+          }
+          lines.push(
+            "  * " + ch.label + " (" + ch.domain + ")" +
+            (ch.forbidRoles.length ? (" [forbid: " + ch.forbidRoles.join(",") + "]") : "") + ":"
+          );
+          lines.push("      " + arrows.join(" -> "));
+        }
+      }
+      if (w.stateOwners.length > 0) {
+        lines.push("State Owners  :");
+        for (var o = 0; o < w.stateOwners.length; o++) {
+          var ow = w.stateOwners[o];
+          lines.push("  * " + ow.key + " [" + ow.owner.toUpperCase() + (ow.port ? (" @ " + ow.port) : "") + "] <-> " + ow.syncSeam);
+        }
+      }
+      if (w.patchPorts.length > 0) {
+        var pTags = [];
+        for (var p = 0; p < w.patchPorts.length; p++) {
+          var pp = w.patchPorts[p];
+          pTags.push(pp.prefix + "->" + pp.port);
+        }
+        lines.push("Patch Wires   : " + pTags.join(", "));
+      }
+      if (!aud.ok) {
+        for (var f = 0; f < aud.faults.length; f++) {
+          var fl = aud.faults[f];
+          lines.push("  ! FAULT [" + fl.code + "] " + fl.chainId + ": " + fl.detail);
+        }
+      }
+      return lines.join("\n");
+    }
+
     DQF.bricks = bricks;
     DQF.brickOrder = brickOrder;
     DQF.data = dataPacks;
@@ -997,6 +1363,9 @@
     DQF.describe = describe;
     DQF.getBrickDoc = function (id) { return bricks[id] ? makeFrozenPortFacade(bricks[id]).doc : null; };
     DQF.catalog = catalog;
+    DQF.auditWiringSpec = auditWiringSpec;
+    DQF.auditSignalWiring = auditSignalWiring;
+    DQF.formatWiringMapAscii = formatWiringMapAscii;
     DQF.exportAgentBrief = exportAgentBrief;
     DQF.registerData = registerData;
     DQF.getData = getData;
@@ -27179,7 +27548,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_lead_vocal: install_music_lead_vocal };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_lattice.js (603279 B) */
+/* @dqf-brick src/music_lattice.js (608794 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -34867,13 +35236,84 @@ requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper"
 optional: ["dqf.writers_room", "dqf.full_band_kit", "dqf.vocal_harmonics", "dqf.acoustic_unplugged", "dqf.chamber_rock_palette", "dqf.harmony_solo", "dqf.lead_vocal"],
 legacyAlias: "orbitalSong",
 doc: {
-summary: "Macro-Orbit whole-bar-quantized 8-archetype song form & 4-movement orbital JI song compiler.",
+summary: "Macro-Orbit whole-bar-quantized 14-archetype song form & 8-bus orbital JI song compiler.",
 in: "{ songIds, songForm, progSeed, genreCode29, gravityCode16, producerCode12, arrangerCode12, baselineCode12, riffSeed, pocketMask8, durationSec, bridgeMode, useLrad }",
-out: "whole-bar-quantized 8-form motif/riff plan with let-ring verse arps, 8-bar chug risers, double-kick triplets, chorus B20 shimmer, interest scanner, zero-letter ZLQ-12 score & 4-track 48 kHz stereo int24 mix",
+out: "whole-bar-quantized 14-form motif/riff plan with let-ring verse arps, 8-bar chug risers, double-kick triplets, chorus B20 shimmer, interest scanner, zero-letter ZLQ-12 score & 8-bus 48 kHz stereo int24 mix",
 specRef: "PROC-AUDIO-STUDIO",
+wiring: {
+buses: [
+{ ch: 1, bit: 1, id: "lead", label: "Lead Gtr 1", ports: ["dqf.writers_room", "dqf.distortion_cartridge", "dqf.fx_rack"], role: "Karplus waveguide top-line riff & hook (800..3200 Hz)" },
+{ ch: 2, bit: 2, id: "chords", label: "Rhythm Gtr L", ports: ["dqf.guitar_arranger", "dqf.acoustic_unplugged", "dqf.distortion_cartridge"], role: "Clean let-ring arps, Sitka 128-tap FIR strums & Left power wall" },
+{ ch: 3, bit: 4, id: "bass", label: "SVT Bass", ports: ["dqf.chamber_rock_palette", "dqf.music_lattice"], role: "Sub-bass foundation (50..250 Hz) + picked midrange clank" },
+{ ch: 4, bit: 8, id: "drum", label: "Drums & B20", ports: ["dqf.cymbal_cartridge", "dqf.gravity_baseline", "dqf.full_band_kit"], role: "9-piece kit, twin-pedal triplets & Chladni B20 bronze crashes" },
+{ ch: 5, bit: 16, id: "gtr2", label: "Gtr 2 R & Keys", ports: ["dqf.full_band_kit", "dqf.chamber_rock_palette"], role: "Galois conjugate (a,-b) Right wall, Hammond B3 & Chamber Cello" },
+{ ch: 6, bit: 32, id: "harm", label: "Harmony & Solo", ports: ["dqf.harmony_solo", "dqf.distortion_cartridge"], role: "Diatonic 5:4/6:5/4:3 twin-lead harmony & L02 Bridge solo" },
+{ ch: 7, bit: 64, id: "leadvox", label: "Lead Vocal", ports: ["dqf.lead_vocal"], role: "Rosetta 15-op prosody formant lead vocal (F1..F3 + 2950 Hz cut)" },
+{ ch: 8, bit: 128, id: "backupvox", label: "Backup Choir", ports: ["dqf.vocal_harmonics"], role: "3-part JI vowel pads, phrase-end answers & stadium gang shouts" }
+],
+chains: [
+{
+id: "driven_guitar_lead",
+label: "Driven Electric Guitar Lead Chain",
+domain: "pcm_int24_48khz",
+forbidRoles: ["lfo_chorus"],
+stages: [
+{ id: "karplus_wg256", role: "waveguide_exciter", port: "dqf.music_lattice", notes: "256-slot triangular pluck + 14 ms tension chirp + 24 ms fretMute" },
+{ id: "wood_thunk_258", role: "narrow_bp", port: "dqf.dsp_filter", attenuated: 1, notes: "258 Hz body resonance attenuated pre-clipper" },
+{ id: "pickup_lc_peak", role: "narrow_bp", port: "dqf.dsp_filter", attenuated: 1, notes: "Alnico LC coil peak (<= 11/100) attenuated before high-gain clip" },
+{ id: "preamp_mid_svf", role: "narrow_bp", port: "dqf.distortion_cartridge", attenuated: 1, notes: "Mid-focus SVF damped before triode clipper (CLASS-31)" },
+{ id: "cold_clipper_39k", role: "high_gain_clip", port: "dqf.distortion_cartridge", exclusive: 1, notes: "C1-matched 8:5 triode clipper + EL34 B+ rail sag" },
+{ id: "cab_fir128", role: "cabinet_ir", port: "dqf.distortion_cartridge", exclusive: 1, notes: "Single-owner 128-tap Q14 Celestion V30/Greenback FIR (ribbonLp bypassed when cabBody>=1)" },
+{ id: "stereo_delay_z2", role: "echo_delay", port: "dqf.fx_rack", notes: "Consonance-gated Z[sqrt(2)] stereo delay (LFO chorus forbidden on tube leads)" }
+]
+},
+{
+id: "clean_verse_bed",
+label: "Touch-Sensitive Clean / Sitka Verse Bed",
+domain: "pcm_int24_48khz",
+forbidRoles: [],
+stages: [
+{ id: "arp_strum_rake", role: "waveguide_exciter", port: "dqf.guitar_arranger", notes: "Let-ring octave-lifted arpeggio or 6-string strum rake" },
+{ id: "sitka_fir128", role: "cabinet_ir", port: "dqf.acoustic_unplugged", optionalPort: 1, exclusive: 1, notes: "128-tap Sitka dreadnought body FIR or Class-A edge-of-breakup amp" },
+{ id: "clean_lfo_chorus", role: "lfo_chorus", port: "dqf.fx_rack", notes: "Q64 helix chorus active strictly on clean/unplugged voices" }
+]
+},
+{
+id: "overdub_vocal_tract",
+label: "Prosody Glottal & Choir Formant Tract",
+domain: "pcm_int24_48khz",
+forbidRoles: ["high_gain_clip"],
+stages: [
+{ id: "rosenberg_glottal", role: "glottal_source", port: "dqf.lead_vocal", optionalPort: 1, notes: "Weyl consonant burst + Rosenberg glottal pulse + 2-bar breath intake" },
+{ id: "svf_formants_f1_f3", role: "formant_bank", port: "dqf.dsp_filter", notes: "3-pole Chamberlin SVF vowel tract + 2950 Hz singer presence" },
+{ id: "choir_haas_spread", role: "stereo_spread", port: "dqf.vocal_harmonics", optionalPort: 1, notes: "4:5:6 / 10:12:15 JI choir cushion gated by S20 BarOccupancyGrid" }
+]
+},
+{
+id: "master_8bus_console",
+label: "8-Bus Console EQ, Bus Glue & Lookahead Mastering Chain",
+domain: "pcm_int24_48khz",
+forbidRoles: [],
+stages: [
+{ id: "stem_sum_8bus", role: "bus_summing", port: "dqf.orbital_song", notes: "4 continuous core stems + 4 sparse overdub slabs + LV1 midrange pocket carve" },
+{ id: "room_er_network", role: "early_reflections", port: "dqf.fx_rack", exclusive: 1, notes: "Early-reflection studio room air" },
+{ id: "rock_console_eq5", role: "console_eq", port: "dqf.dsp_filter", exclusive: 1, notes: "5-zone rock console EQ + 2-inch tape head-gap Nyquist null" },
+{ id: "ssl_bus_comp", role: "bus_comp", port: "dqf.fx_rack", exclusive: 1, notes: "Kick-ducked stereo bus glue compressor" },
+{ id: "dc_block_out", role: "dc_output_block", port: "dqf.dsp_filter", exclusive: 1, notes: "Zero-DC integer highpass output guard" },
+{ id: "lookahead_lim_256", role: "master_limiter", port: "dqf.fx_rack", exclusive: 1, notes: "256-sample lookahead + 32x16 block-slope + 680-sample sub-bass hold (CLASS-04)" }
+]
+}
+],
+stateOwners: [
+{ key: "dry8StemPreBusBuffers", owner: "worker", port: "dqf.orbital_song", syncSeam: "renderSongPlanInt24 -> workerStemCache (CLASS-21 dry pre-bus stem diffing)" },
+{ key: "barOccupancyGridS20", owner: "worker", port: "dqf.s20_damper", syncSeam: "Pass-1 Ch 1..5 -> read-only Pass-2 HX1/LV1/LX1 4142 bps arbiter" }
+],
+patchPorts: []
+},
 guards: [
 "Conserve exact L01 section pulse budget: sum(mvtBoundaries) === plan.targetPulses and totalPulses === targetPulses + 4.",
-"Keep ZLQ-12 score packet 100% free of [A-Za-z] letters and serialize cleanly into buildMinimalWorkerSource(['dqf.orbital_song'])."
+"Keep ZLQ-12 score packet 100% free of [A-Za-z] letters and serialize cleanly into buildMinimalWorkerSource(['dqf.orbital_song']).",
+"Enforce doc.wiring CLASS-31 single-owner cab_fir128, attenuated pre-clipper narrow_bp<=2, and zero lfo_chorus on driven_guitar_lead."
 ]
 },
 datum: function () { return [0, 0]; },
@@ -45577,7 +46017,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
     module.exports = { install_prime_kernel: install_prime_kernel };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (219258 B) */
+/* @dqf-brick src/ui_studio.js (225751 B) */
 /* ============================================================================
  * @dqf/ui-studio (src/ui_studio.js) — Brick 5B
  * 90° Read-Only Telemetry & Ergonomics Kit (Zero Kernel Coupling):
@@ -48706,10 +49146,34 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       }
 
       var mountCheck = auditMount();
+      var wTargetId = "";
+      if (appId) {
+        var descA = (typeof DQF.describe === "function") ? DQF.describe(appId) : null;
+        if (descA && descA.doc && descA.doc.wiring) wTargetId = appId;
+      }
+      var sigAudit = (typeof DQF.auditSignalWiring === "function")
+        ? DQF.auditSignalWiring(wTargetId, false)
+        : { ok: true, entityCount: 0, busCount: 0, chainCount: 0, stateOwnerCount: 0, patchPortCount: 0, faultCount: 0, faults: [] };
+      var sigWiring = null;
+      if (wTargetId) {
+        var dW = DQF.describe(wTargetId);
+        sigWiring = (dW && dW.doc && dW.doc.wiring) ? dW.doc.wiring : null;
+      } else if (typeof DQF.describe === "function" && DQF.describe("dqf.orbital_song")) {
+        var dOrb = DQF.describe("dqf.orbital_song");
+        sigWiring = (dOrb && dOrb.doc && dOrb.doc.wiring) ? dOrb.doc.wiring : null;
+      }
+      if (typeof DQF.formatWiringMapAscii === "function") {
+        var mapTarget = wTargetId || (sigWiring ? "dqf.orbital_song" : "");
+        var sigAscii = mapTarget ? DQF.formatWiringMapAscii(mapTarget) : "";
+        if (sigAscii) {
+          aLines.push("");
+          aLines.push(sigAscii);
+        }
+      }
       return {
         appId: appId,
         appTitle: appTitle,
-        allOk: (rootCauses.length === 0 && passCount === topoOrder.length && mountCheck.ok),
+        allOk: (rootCauses.length === 0 && passCount === topoOrder.length && mountCheck.ok && sigAudit.ok),
         brickCount: topoOrder.length,
         passCount: passCount,
         directPortCount: directPorts.length,
@@ -48717,6 +49181,8 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
         rootCauses: rootCauses,
         mountOk: mountCheck.ok,
         mountFaults: mountCheck.faults,
+        signalWiring: sigWiring,
+        signalAudit: sigAudit,
         elapsedMs: Date.now() - tStart,
         nodes: nodes,
         asciiSchematic: aLines.join("\n"),
@@ -49166,10 +49632,15 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
           lastWiringSnap = snap;
           var wHtml = [];
           var okCls = snap.allOk ? "b-em" : "b-rose";
+          var sAud = snap.signalAudit || { ok: true, busCount: 0, chainCount: 0, stateOwnerCount: 0, patchPortCount: 0, faults: [] };
+          var g3wCls = sAud.ok ? "b-em" : "b-rose";
           wHtml.push(
             '<div class="dqf-dbg-box" style="border-color:#22d3ee66;">' +
               '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
-                '<span class="badge ' + okCls + '">' + snap.passCount + "/" + snap.brickCount + " Bricks PASS (" + snap.elapsedMs + " ms)</span>" +
+                '<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">' +
+                  '<span class="badge ' + okCls + '">' + snap.passCount + "/" + snap.brickCount + " Bricks PASS (" + snap.elapsedMs + " ms)</span>" +
+                  '<span class="badge ' + g3wCls + '">Gate 3W: ' + (sAud.ok ? "PASS ✓" : ("FAIL (" + sAud.faults.length + ")")) + "</span>" +
+                "</div>" +
                 '<button type="button" class="btn-sec mono" data-dbg-act="reverify-wiring" style="padding:3px 8px;font-size:10px;color:var(--emerald);">Verify &amp; Trace Seams</button>' +
               "</div>" +
               '<div style="font-size:10px;color:var(--text);line-height:145%;">' +
@@ -49180,6 +49651,77 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
               "</div>" +
             "</div>"
           );
+
+          if (snap.signalWiring) {
+            var sw = snap.signalWiring;
+            var sigHtml = [];
+            sigHtml.push(
+              '<div class="dqf-dbg-box dqf-dbg-signal-map" style="border-color:#34d39966;">' +
+                '<div style="font-weight:700;font-size:11px;color:var(--emerald);">Signal-Chain, Bus &amp; State-Owner Schematic (doc.wiring)</div>'
+            );
+            if (sw.buses && sw.buses.length > 0) {
+              sigHtml.push('<div style="font-size:9px;color:var(--cyan);font-weight:700;margin-top:4px;">BUS TOPOLOGY (' + sw.buses.length + ')</div>');
+              for (var bi = 0; bi < sw.buses.length; bi++) {
+                var bus = sw.buses[bi];
+                sigHtml.push(
+                  '<div style="font-size:9px;padding:3px 5px;background:var(--deep);border:1px solid var(--border);border-radius:5px;">' +
+                    '<strong style="color:var(--amber);">[Ch ' + bus.ch + ']</strong> <strong style="color:var(--strong);">' + escUiHtml(bus.label) + "</strong>" +
+                    (bus.ports && bus.ports.length ? (' <span style="color:var(--cyan);">← ' + escUiHtml(bus.ports.join(" + ")) + "</span>") : "") +
+                    (bus.role ? ('<div style="color:var(--muted);">' + escUiHtml(bus.role) + "</div>") : "") +
+                  "</div>"
+                );
+              }
+            }
+            if (sw.chains && sw.chains.length > 0) {
+              sigHtml.push('<div style="font-size:9px;color:var(--amber);font-weight:700;margin-top:4px;">ORDERED STAGE CHAINS (' + sw.chains.length + ')</div>');
+              for (var ci = 0; ci < sw.chains.length; ci++) {
+                var ch = sw.chains[ci];
+                var stChips = [];
+                for (var si = 0; si < ch.stages.length; si++) {
+                  var stg = ch.stages[si];
+                  var tagBits = [stg.role];
+                  if (stg.exclusive) tagBits.push("1x");
+                  if (stg.attenuated) tagBits.push("atten");
+                  stChips.push('<span style="color:var(--strong);">' + escUiHtml(stg.id) + '</span><span style="color:var(--muted);">[' + escUiHtml(tagBits.join(":")) + "]</span>");
+                }
+                sigHtml.push(
+                  '<div style="font-size:9px;padding:4px 6px;background:var(--deep);border:1px solid var(--border);border-radius:5px;line-height:145%;">' +
+                    '<div style="display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;">' +
+                      '<strong style="color:var(--cyan);">' + escUiHtml(ch.label) + "</strong>" +
+                      (ch.forbidRoles && ch.forbidRoles.length ? ('<span style="color:var(--rose);">forbid: ' + escUiHtml(ch.forbidRoles.join(",")) + "</span>") : "") +
+                    "</div>" +
+                    "<div>" + stChips.join(' <span style="color:var(--emerald);">→</span> ') + "</div>" +
+                  "</div>"
+                );
+              }
+            }
+            if (sw.stateOwners && sw.stateOwners.length > 0) {
+              sigHtml.push('<div style="font-size:9px;color:var(--violet);font-weight:700;margin-top:4px;">STATE OWNERS &amp; SYNC SEAMS (' + sw.stateOwners.length + ')</div>');
+              for (var oi = 0; oi < sw.stateOwners.length; oi++) {
+                var own = sw.stateOwners[oi];
+                var ownColor = own.owner === "worker" ? "var(--emerald)" : (own.owner === "host_edge" ? "var(--amber)" : "var(--cyan)");
+                sigHtml.push(
+                  '<div style="font-size:9px;padding:3px 5px;background:var(--deep);border:1px solid var(--border);border-radius:5px;">' +
+                    '<span style="color:' + ownColor + ';font-weight:700;">[' + escUiHtml(own.owner.toUpperCase()) + "]</span> " +
+                    '<strong style="color:var(--strong);">' + escUiHtml(own.key) + "</strong> → " +
+                    '<span style="color:var(--muted);">' + escUiHtml(own.syncSeam) + "</span>" +
+                  "</div>"
+                );
+              }
+            }
+            if (sw.patchPorts && sw.patchPorts.length > 0) {
+              var pBadges = [];
+              for (var pi = 0; pi < sw.patchPorts.length; pi++) {
+                pBadges.push('<span class="badge b-cyan" style="font-size:9px;padding:1px 5px;">' + escUiHtml(sw.patchPorts[pi].prefix) + "</span>");
+              }
+              sigHtml.push(
+                '<div style="font-size:9px;color:var(--cyan);font-weight:700;margin-top:4px;">PATCH WIRES (' + sw.patchPorts.length + ')</div>' +
+                '<div style="display:flex;gap:4px;flex-wrap:wrap;">' + pBadges.join("") + "</div>"
+              );
+            }
+            sigHtml.push("</div>");
+            wHtml.push(sigHtml.join(""));
+          }
 
           for (var n = 0; n < snap.nodes.length; n++) {
             var nd = snap.nodes[n];
@@ -49548,7 +50090,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
         try { initTheme({ buttonId: "legacy_drift_test" }); } catch (_) { caughtBadOpt = true; }
         if (!caughtBadOpt) return false;
         var topo = inspectWiringTopology("", false);
-        if (!topo || topo.brickCount < 1 || topo.rootCauses.length !== 0 || topo.mermaidFlowchart.indexOf("flowchart TD") !== 0) {
+        if (!topo || topo.brickCount < 1 || topo.rootCauses.length !== 0 || topo.mermaidFlowchart.indexOf("flowchart TD") !== 0 || !topo.signalAudit || !topo.signalAudit.ok) {
           return false;
         }
         var wsUndo = initWorkspaceUndo({ rootEl: null, enableShortcuts: false, maxHistory: 16 });

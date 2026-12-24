@@ -1103,6 +1103,147 @@ function runGate3And4HeadlessFuzz() {
   const rosettaNorm3R = fs.readFileSync(path.join(REPO_ROOT, "docs", "DQF - Rosetta.txt"), "utf8").replace(/\r\n/g, "\n");
   runGate3RRosettaExecutableProofs(DFull, parseCanonicalRosettaSpec(rosettaNorm3R));
 
+  // Gate 3W: Executable Signal-Chain, Exclusive Stage, CLASS-31 Resonator/Chorus Mutex & XX1 Patch-Wire Parity Proofs
+  if (typeof DFull.auditSignalWiring !== "function" || typeof DFull.auditWiringSpec !== "function") {
+    failGate(3, "Gate 3W: DFull missing auditSignalWiring / auditWiringSpec on siso_bus.js");
+  }
+  const g3wKernel = DFull.auditSignalWiring("", true);
+  assertPureIntegerTree(g3wKernel, "Gate3W.auditSignalWiring(kernel)");
+  if (!g3wKernel.ok || g3wKernel.entityCount < 1) {
+    failGate(3, "Gate 3W kernel doc.wiring audit failed: " + JSON.stringify(g3wKernel.faults));
+  }
+  // Negative Synthetic CLASS-31 Collision Proofs (ensure Gate 3W catches double-cab, 3x narrow_bp, forbidden lfo_chorus, and ghost ports)
+  const negDupCab = DFull.auditWiringSpec("neg.dup_cab", {
+    chains: [{
+      id: "bad_cab",
+      stages: [
+        { id: "fir128", role: "cabinet_ir", port: "dqf.distortion_cartridge" },
+        { id: "post_ribbon_lp", role: "cabinet_ir", port: "dqf.dsp_filter" }
+      ]
+    }]
+  }, true);
+  if (negDupCab.ok || !negDupCab.faults.some(function (f) { return f.code === "DUPLICATE_EXCLUSIVE_STAGE"; })) {
+    failGate(3, "Gate 3W negative test failed to reject duplicate cabinet_ir stage");
+  }
+  const negResStack = DFull.auditWiringSpec("neg.res_stack", {
+    chains: [{
+      id: "bad_bp_stack",
+      stages: [
+        { id: "bp1", role: "narrow_bp", port: "dqf.dsp_filter", attenuated: 0 },
+        { id: "bp2", role: "narrow_bp", port: "dqf.dsp_filter", attenuated: 0 },
+        { id: "bp3", role: "narrow_bp", port: "dqf.distortion_cartridge", attenuated: 0 },
+        { id: "clip", role: "high_gain_clip", port: "dqf.distortion_cartridge" }
+      ]
+    }]
+  }, true);
+  if (negResStack.ok || !negResStack.faults.some(function (f) { return f.code === "RESONATOR_STACK_OVERFLOW"; })) {
+    failGate(3, "Gate 3W negative test failed to reject 3 un-attenuated narrow_bp stages before high_gain_clip");
+  }
+  const negChorus = DFull.auditWiringSpec("neg.lead_chorus", {
+    chains: [{
+      id: "driven_lead",
+      forbidRoles: ["lfo_chorus"],
+      stages: [
+        { id: "clip", role: "high_gain_clip", port: "dqf.distortion_cartridge" },
+        { id: "bad_chorus", role: "lfo_chorus", port: "dqf.fx_rack" }
+      ]
+    }]
+  }, true);
+  if (negChorus.ok || !negChorus.faults.some(function (f) { return f.code === "FORBIDDEN_STAGE_ROLE"; })) {
+    failGate(3, "Gate 3W negative test failed to reject forbidden lfo_chorus on driven_lead");
+  }
+  const negGhost = DFull.auditWiringSpec("neg.ghost_port", {
+    chains: [{
+      id: "ghost",
+      stages: [{ id: "s1", role: "transform", port: "dqf.ghost_nonexistent_port" }]
+    }]
+  }, true);
+  if (negGhost.ok || !negGhost.faults.some(function (f) { return f.code === "UNKNOWN_WIRING_PORT"; })) {
+    failGate(3, "Gate 3W negative test failed to reject unmounted port reference");
+  }
+
+  // Verify all 3 studio controllers declare valid doc.wiring & Music Lab wires all 18 music XX1 prefixes into URL hash + Reset Datum
+  if (fs.existsSync( path.join(RESEARCH_ROOT, "apps", "music_lab", "controller.js") )) {
+    const DDeck = createHeadlessVmDqf(CORE_ORDER_FULL);
+    DDeck.deckMode = true;
+    const deckRoot = { DQF: DDeck };
+    deckRoot.globalThis = deckRoot;
+    deckRoot.self = deckRoot;
+    const studioSlugs = ["rosetta_solver", "music_lab", "ui_playground"];
+    for (let si = 0; si < studioSlugs.length; si++) {
+      const ctrlFp = path.join(RESEARCH_ROOT, "apps", studioSlugs[si], "controller.js");
+      if (fs.existsSync(ctrlFp)) {
+        const fnCtrl = new Function("globalThis", "self", "window", "document", fs.readFileSync(ctrlFp, "utf8"));
+        fnCtrl(deckRoot, deckRoot, undefined, undefined);
+      }
+    }
+    const g3wApps = DDeck.auditSignalWiring("", true);
+    assertPureIntegerTree(g3wApps, "Gate3W.auditSignalWiring(apps)");
+    if (!g3wApps.ok || g3wApps.entityCount < 4) {
+      failGate(3, "Gate 3W studio doc.wiring audit failed (expected >=4 entities, ok=true): " + JSON.stringify(g3wApps));
+    }
+    const mlDesc = DDeck.describe("app.music_lab");
+    const mlWiring = mlDesc && mlDesc.doc ? mlDesc.doc.wiring : null;
+    if (!mlWiring || mlWiring.buses.length !== 8) {
+      failGate(3, "Gate 3W: app.music_lab must declare 8 stemMask8 buses in doc.wiring");
+    }
+    const musicRegList = (codeRegObj && codeRegObj.packs && codeRegObj.packs.music) ? codeRegObj.packs.music : [];
+    const mlPatchByPfx = Object.create(null);
+    for (let pi = 0; pi < mlWiring.patchPorts.length; pi++) {
+      mlPatchByPfx[mlWiring.patchPorts[pi].prefix] = mlWiring.patchPorts[pi];
+    }
+    for (let mi = 0; mi < musicRegList.length; mi++) {
+      const mEnt = musicRegList[mi];
+      const wHit = mlPatchByPfx[mEnt.prefix];
+      if (!wHit || wHit.port !== mEnt.brickId) {
+        failGate(3, "Gate 3W: music cartridge '" + mEnt.prefix + "' (" + mEnt.brickId + ") missing from app.music_lab doc.wiring.patchPorts");
+      }
+    }
+    const mlCtrlSrc = fs.readFileSync(path.join(RESEARCH_ROOT, "apps", "music_lab", "controller.js"), "utf8");
+    const mSync = mlCtrlSrc.match(/function\s+syncMusicRigUrlHash\s*\([^)]*\)\s*\{([\s\S]*?)\n      function\s+hydrateMusicBootUrlHash/);
+    const mHydrate = mlCtrlSrc.match(/function\s+hydrateMusicBootUrlHash\s*\(\)\s*\{([\s\S]*?)\n      function\s+applyHarvestedStyleRig/);
+    const mReset = mlCtrlSrc.match(/\$\([\x22\x27]btnResetMusicDatum[\x22\x27]\)\.addEventListener\([\x22\x27]click[\x22\x27],\s*function\s*\(\)\s*\{([\s\S]*?)refreshStemConsoleUI\(\);/);
+    if (!mSync || !mHydrate || !mReset) {
+      failGate(3, "Gate 3W: Could not locate syncMusicRigUrlHash / hydrateMusicBootUrlHash / btnResetMusicDatum in apps/music_lab/controller.js");
+    }
+    const syncBody = mSync[1];
+    const hydrateBody = mHydrate[1];
+    const resetBody = mReset[1];
+    const syncMarkers = {
+      MX1: "optMx1Hex", DX1: "DIST.packPatchHex", FX1: "FX.packPatchHex", CY1: "CYM.packPatchHex",
+      GX1: "GRAV.packPatchHex", PX1: "PROD.packPatchHex", CX1: "PROG.packPatchHex", AX1: "ARR.packPatchHex",
+      BX1: "BASE.packPatchHex", WX1: "WRITERS.packPatchHex", KX1: "KX.packPatchHex", LX1: "LX.packPatchHex",
+      YX1: "YX.packPatchHex", ZX1: "ZX.packPatchHex", HX1: "HX.packPatchHex", LV1: "LV.packPatchHex",
+      VC1: "VC.packPatchHex", IX1: "IX.packPatchHex"
+    };
+    const resetMarkers = {
+      DX1: "applyDistPresetToDials", FX1: "applyFxPresetToDials", CY1: "applyCymbalPresetToDials",
+      GX1: "applyGravityPresetToDials", PX1: "applyProducerPresetToDials", CX1: "customProgCode16",
+      AX1: "getActiveArrangerCode12", BX1: "applyBaselinePresetToDials", WX1: "selWritersMode",
+      KX1: "applyFullBandPresetToDials", LX1: "applyVocalHarmPresetToDials", YX1: "applyUnpluggedPresetToDials",
+      ZX1: "applyChamberPresetToDials", HX1: "applyHarmonyPresetToDials", LV1: "applyLeadVocalPresetToDials",
+      VC1: "applyVocalDojoPresetToDials", IX1: "applyIxPresetToDials"
+    };
+    for (let pi = 0; pi < mlWiring.patchPorts.length; pi++) {
+      const pp = mlWiring.patchPorts[pi];
+      if (pp.urlHash === 1) {
+        if (hydrateBody.indexOf(pp.prefix) < 0) {
+          failGate(3, "Gate 3W: Patch prefix '" + pp.prefix + "' declares urlHash=1 in doc.wiring but is missing from hydrateMusicBootUrlHash()");
+        }
+        const sm = syncMarkers[pp.prefix];
+        if (!sm || syncBody.indexOf(sm) < 0) {
+          failGate(3, "Gate 3W: Patch prefix '" + pp.prefix + "' declares urlHash=1 in doc.wiring but is missing from syncMusicRigUrlHash()");
+        }
+      }
+      if (pp.resetDatum === 1) {
+        const rm = resetMarkers[pp.prefix];
+        if (!rm || resetBody.indexOf(rm) < 0) {
+          failGate(3, "Gate 3W: Patch prefix '" + pp.prefix + "' declares resetDatum=1 in doc.wiring but is missing from btnResetMusicDatum");
+        }
+      }
+    }
+  }
+
   // Gate 3C: Exhaustive Stepper & Duplex stepRev(stepFwd(x)) === x Bijection + Anti-Snapshot Coupling + 64-Vector 4-Quadrant Weyl Sweep (CLASS-21)
   const stepperChecked = Object.create(null);
   function checkStepperRoundTrip(id, input, eqFn) {
@@ -2584,6 +2725,13 @@ function runGate5CompiledHtmlBootAudit(onlyTokOpt, verifiedBrickDigests) {
       }
       assertPureIntegerTree(res, base + ".verifyAll");
 
+      if (typeof sb.DQF.auditSignalWiring === "function") {
+        const sigVer = sb.DQF.auditSignalWiring("", true);
+        if (!sigVer || !sigVer.ok) {
+          failGate(5, "DQF.auditSignalWiring() failed inside compiled " + base + ": " + JSON.stringify(sigVer));
+        }
+        assertPureIntegerTree(sigVer, base + ".auditSignalWiring");
+      }
       const appIds = sb.DQF.appOrder || Object.keys(sb.DQF.apps || {});
       const minApps = base === "dqf_deck.html" ? 3 : 1;
       if (appIds.length < minApps) {

@@ -190,6 +190,7 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "const Zx = B['dqf.chamber_rock_palette'].ops;"
         "const Hx = B['dqf.harmony_solo'].ops;"
         "const Lv = B['dqf.lead_vocal'].ops;"
+        "const Vc = B['dqf.vocal_coach'].ops;"
         "const Ix = B['dqf.channel_interest'].ops;"
         "const Song = B['dqf.orbital_song'].ops;"
         "const intervals = M.CANONICAL_18.map((it, idx) => ({"
@@ -219,9 +220,11 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "const zx1 = Zx.ZX_PRESETS_6.map((p) => ({ id: p.id, hex: Zx.packPatchHex(p.spec) }));"
         "const hx1 = Hx.HX_PRESETS_6.map((p) => ({ id: p.id, hex: Hx.packPatchHex(p.spec) }));"
         "const lv1 = Lv.LV_PRESETS_6.map((p) => ({ id: p.id, hex: Lv.packPatchHex(p.spec) }));"
+        "const vc1 = Vc.VC_PRESETS_6.map((p) => ({ id: p.id, hex: Vc.packPatchHex(p.spec) }));"
         "const ix1 = Ix.IX_PRESETS_6.map((p) => ({ id: p.id, hex: Ix.packPatchHex(p.spec) }));"
         "const forms = (Song.SONG_FORMS_14 || Song.SONG_FORMS_8).map((f) => ({ id: f.id, label: f.shortTitle || f.title || f.id }));"
-        "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, ax1, bx1, wx1, kx1, lx1, yx1, zx1, hx1, lv1, ix1, forms }));"
+        "const songWiringAscii = typeof globalThis.DQF.formatWiringMapAscii === 'function' ? globalThis.DQF.formatWiringMapAscii('dqf.orbital_song') : '';"
+        "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, ax1, bx1, wx1, kx1, lx1, yx1, zx1, hx1, lv1, vc1, ix1, forms, songWiringAscii }));"
     )
     proc = subprocess.run(
         ["node", "-e", js_code],
@@ -322,10 +325,22 @@ def build_music_lab_digest_md(cheat: Dict[str, Any]) -> str:
             "- **`ZX1` Chamber Cello, Hammond B3, Picked Bass & Pluck Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("zx1", [])) or "—"),
             "- **`HX1` Twin-Lead, Counter-Hook, Swell/Chime & L02 Bridge Solo Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("hx1", [])) or "—"),
             "- **`LV1` Rosetta Prosody Lead Vocal, Talkbox & 2-Bar Breathing Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("lv1", [])) or "—"),
+            "- **`VC1` Call-and-Response Vocal Dojo, YIN Strobe & Take-Delta Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("vc1", [])) or "—"),
             "- **`IX1` 5-Channel Interest Mixer & S20 Learning Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("ix1", [])) or "—"),
             "",
         ]
     )
+    if cheat.get("songWiringAscii"):
+        lines.extend(
+            [
+                "## 7. Live 8-Bus & Signal-Chain Wiring Schematic (`doc.wiring` • Gate 3W Enforced)",
+                "",
+                "```text",
+                str(cheat["songWiringAscii"]),
+                "```",
+                "",
+            ]
+        )
     return "\n".join(lines)
 
 
@@ -416,6 +431,10 @@ def build_live_catalog_md() -> Tuple[str, int, int, Dict[str, Any]]:
         )
         if guards_list:
             lines.append("- **In-Cartridge Guards (`doc.guards`):** " + " • ".join(guards_list))
+        w_spec = doc.get("wiring")
+        if isinstance(w_spec, dict) and w_spec.get("chains"):
+            c_names = ", ".join(f"`{c.get('id', '')}`" for c in w_spec.get("chains", []))
+            lines.append(f"- **Signal-Chain Wiring (`doc.wiring`):** `{len(w_spec.get('buses', []))}` buses, `{len(w_spec.get('chains', []))}` chains ({c_names}), `{len(w_spec.get('stateOwners', []))}` state owners")
         lines.append("")
 
     lines.extend(

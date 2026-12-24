@@ -593,6 +593,20 @@ function main() {
 
   const kernelTopo = inspectKernelTopologyHeadless();
   const classFindings = runSixClassPreventativeScan();
+  if (kernelTopo._sb && kernelTopo._sb.DQF && typeof kernelTopo._sb.DQF.auditSignalWiring === "function") {
+    const sigCheck = kernelTopo._sb.DQF.auditSignalWiring("", true);
+    if (!sigCheck.ok && Array.isArray(sigCheck.faults)) {
+      for (let sf = 0; sf < sigCheck.faults.length; sf++) {
+        const fl = sigCheck.faults[sf];
+        classFindings.push({
+          bugClass: "CLASS-31 [" + fl.code + "]",
+          file: fl.entityId,
+          line: 1,
+          detail: fl.detail
+        });
+      }
+    }
+  }
   const uiFormatChecks = inspectUiFormatReadiness("", kernelTopo._sb);
   for (let u = 0; u < uiFormatChecks.length; u++) {
     const ur = uiFormatChecks[u];
