@@ -968,8 +968,8 @@ async function verifySinglePage(cdp, htmlPath) {
       "(() => {" +
         "const app = window.DQF && window.DQF.activeApp;" +
         "if (!app || app.id !== 'app.studio_v4') return { present: false };" +
-        "const zeroMusicLattice = !window.DQF.bricks['dqf.music_lattice'] && Boolean(window.DQF.bricks['dqf.ref_amp']) && Boolean(window.DQF.bricks['dqf.wasm_dsp_int24']);" +
-        "const bootMatchOk = ((document.getElementById('txtV4BaselineDiffLine') && document.getElementById('txtV4BaselineDiffLine').textContent) || '').indexOf('EXACT 0-LSB PCM MATCH') >= 0;" +
+        "const zeroMusicLattice = !window.DQF.bricks['dqf.music_lattice'] && Boolean(window.DQF.bricks['dqf.ref_amp']) && Boolean(window.DQF.bricks['dqf.fourier_synth']) && Boolean(window.DQF.bricks['dqf.wasm_dsp_int24']);" +
+        "const bootMatchOk = app.state.engineMode === 1 && ((document.getElementById('txtV4BaselineDiffLine') && document.getElementById('txtV4BaselineDiffLine').textContent) || '').indexOf('EXACT 0-LSB PCM MATCH') >= 0;" +
         "document.getElementById('btnTap1Audition').click();" +
         "const tap1Ok = app.state.selectedTap === 1 && ((document.getElementById('txtV4BandsLine').textContent || '').indexOf('Tap 1 Spectrum') === 0);" +
         "document.getElementById('btnTap2Audition').click();" +
@@ -978,10 +978,15 @@ async function verifySinglePage(cdp, htmlPath) {
         "const chugPill = document.querySelector('button[data-v4preset=\"pnw_1990_drop_db_chug\"]');" +
         "if (chugPill) chugPill.click();" +
         "const chugMatchOk = app.state.patchHex === 'RA104D53938' && ((document.getElementById('txtV4BaselineDiffLine').textContent || '').indexOf('EXACT 0-LSB PCM MATCH') >= 0);" +
+        "const fsInp = document.getElementById('inpV4FsPatchHex');" +
+        "const origFsHex = fsInp ? fsInp.value : '';" +
+        "if (fsInp && origFsHex.length === 11) { const flFs = (parseInt(origFsHex.slice(3, 5), 16) ^ 2).toString(16).toUpperCase().padStart(2, '0'); fsInp.value = 'FS1' + flFs + origFsHex.slice(5); document.getElementById('btnV4LoadFsPatch').click(); }" +
+        "const fsHealOk = Boolean(fsInp && fsInp.value === origFsHex && ((document.getElementById('txtV4HealReceipt').textContent || '').indexOf('Healed 1-bit FS1 fault') === 0));" +
+        "const abEngBtn = document.getElementById('btnV4AbEngine'); if (abEngBtn) abEngBtn.click();" +
         "const raInp = document.getElementById('inpV4PatchHex');" +
         "const origHex = raInp ? raInp.value : '';" +
         "if (raInp && origHex.length === 11) { const fl = (parseInt(origHex.slice(3, 5), 16) ^ 4).toString(16).toUpperCase().padStart(2, '0'); raInp.value = 'RA1' + fl + origHex.slice(5); document.getElementById('btnV4LoadPatch').click(); }" +
-        "const healOk = Boolean(raInp && raInp.value === origHex && ((document.getElementById('txtV4HealReceipt').textContent || '').indexOf('Healed 1-bit fault') === 0));" +
+        "const healOk = Boolean(fsHealOk && abEngBtn && raInp && raInp.value === origHex && ((document.getElementById('txtV4HealReceipt').textContent || '').indexOf('Healed 1-bit fault') === 0));" +
         "const gainSel = document.getElementById('selV4Gain'); if (gainSel) { gainSel.value = '7'; gainSel.dispatchEvent(new Event('change')); }" +
         "const driftedOk = ((document.getElementById('txtV4BaselineDiffLine').textContent || '').indexOf('dHeadroom') >= 0);" +
         "document.getElementById('btnV4RecallBaseline').click();" +

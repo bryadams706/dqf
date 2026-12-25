@@ -247,7 +247,7 @@
       id: "dqf.ref_amp",
       kind: "codec",
       pins: { in: "xx1_spec", out: "xx1_code" },
-      requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.music_core", "dqf.wasm_dsp_int24", "dqf.guitar_waveguide"],
+      requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.music_core", "dqf.wasm_dsp_int24", "dqf.guitar_waveguide", "dqf.fourier_synth"],
       doc: {
         summary: "Clean-sheet single-wire 1990 half-step reference guitar chain (GW1 mono steel string -> 2x oversampled cold-clipper EL34 -> energy-normalized passive tone stack -> Wasm i64 128-tap 25W M-cone 4x12 IR) with 3-tap Seam Probe & Locked Acoustic Baseline Vault (RA1 90112..94207).",
         in: "12-bit RA1 rig spec { tuningMode: 0..3, preampGain: 0..7, midContour: 0..3, cabMicAxis: 0..3, phraseIdx: 0..3, tapPoint: 0..1 } or RA1 hex",
@@ -292,6 +292,7 @@
         var coreOps = ports["dqf.music_core"].ops;
         var wdspOps = ports["dqf.wasm_dsp_int24"].ops;
         var gwOps = ports["dqf.guitar_waveguide"].ops;
+        var fsOps = ports["dqf.fourier_synth"].ops;
 
         // 53-Bit-Safe Rosetta Phi_s Remainder-Carry Division by Power-of-2 Scale S = 2^k:
         // Guarantees out * scalePow2 + remArr[remSlot] === rawProduct + prevRem across all signed 53-bit integers
@@ -579,6 +580,7 @@
           var chirp14Arr = new Int32Array(nV);
           var scrapeEnv14Arr = new Int32Array(nV);
           var scrapeLpArr = new Int32Array(nV);
+          var magSqLpArr = new Int32Array(nV);
           // 6 Phi_s remainder slots per string: [brV, thV, dispV, gainV, brH, gainH]
           var remStr = new Int32Array(nV * 6);
 
@@ -615,13 +617,14 @@
             // Build 24-bit Hybrid Splice-Modal + Faraday Pick-Velocity Excitation Ring across [0 .. dLen - 1]:
             // 74% 1,024-point 24-bit Splice 32-harmonic dry-guitar modal wave (real pickup comb trough + Alnico/PAF coil formants!)
             // + 26% asymmetric bridge-side pick-release velocity step + wound-nickel edge friction!
+            var initPeriod = Math.max(dLen, maxStartD);
             var rv = new Int32Array(ringPow2);
             var rh = new Int32Array(ringPow2);
             var modalTblV = fT <= 1750 ? MODAL1024_WOUND_V : (fT <= 3400 ? MODAL1024_MID_V : MODAL1024_PLAIN_V);
             var phOff1024 = ((fT * 7 + v * 173) & 1023);
             var pickRatio10 = isPalm ? 132 : (isClean ? 212 : 146);
-            var snapLen = clampInt(Math.trunc((dLen * pickRatio10) / 1024), 4, Math.max(5, Math.trunc(dLen / 2)));
-            var pullLen = Math.max(4, dLen - snapLen);
+            var snapLen = clampInt(Math.trunc((initPeriod * pickRatio10) / 1024), 4, Math.max(5, Math.trunc(initPeriod / 2)));
+            var pullLen = Math.max(4, initPeriod - snapLen);
             var vSnap24 = ampVel24;
             var vPull24 = Math.trunc((vSnap24 * snapLen) / pullLen);
             var rngSeed = (2166136261 ^ Math.imul(fT + v * 977, 16777619)) >>> 0;
@@ -629,9 +632,9 @@
             var wrapTexAmp = fT < 2600 ? Math.trunc(ampVel24 / (isPalm ? 13 : 16)) : Math.trunc(ampVel24 / 28);
             var modalScale10 = Math.trunc((ampVel24 * 1024) / 2097152);
 
-            for (var s = 0; s < dLen; s++) {
-              // Sub-sample linear interpolation into 1,024-slot 24-bit Splice modal table
-              var qPos20 = Math.trunc((s * 1048576) / dLen);
+            for (var s = 0; s < initPeriod; s++) {
+              // Sub-sample linear interpolation into 1,024-slot 24-bit Splice modal table across full initPeriod (0 slide zero-gaps!)
+              var qPos20 = Math.trunc((s * 1048576) / initPeriod);
               var idx0 = ((qPos20 >>> 10) + phOff1024) & 1023;
               var frac10 = qPos20 & 1023;
               var m0 = modalTblV[idx0], m1 = modalTblV[(idx0 + 1) & 1023];
@@ -653,32 +656,32 @@
             // Smooth ONLY across the physical pick-tip bevel radius (1 smp crisp Tortex rock pick; 9 smp fleshy palm heel)
             var bevelPasses = isPalm ? 3 : (isLegato ? 2 : 1);
             var bevelHalf = isPalm ? 5 : (isLegato ? 4 : (isClean ? 2 : 1));
-            var tmpS = new Int32Array(dLen);
+            var tmpS = new Int32Array(initPeriod);
             for (var bp = 0; bp < bevelPasses; bp++) {
               var winW = 2 * bevelHalf + 1;
-              for (var j = 0; j < dLen; j++) {
+              for (var j = 0; j < initPeriod; j++) {
                 var accB = 0;
                 for (var d = -bevelHalf; d <= bevelHalf; d++) {
-                  accB += rv[(j + d + dLen) % dLen];
+                  accB += rv[(j + d + initPeriod) % initPeriod];
                 }
                 tmpS[j] = Math.trunc(accB / winW);
               }
-              for (var j2 = 0; j2 < dLen; j2++) rv[j2] = tmpS[j2];
+              for (var j2 = 0; j2 < initPeriod; j2++) rv[j2] = tmpS[j2];
             }
             // Smooth H-plane 1 extra pass so horizontal bloom stays warm and velvety
-            for (var jh = 0; jh < dLen; jh++) {
-              tmpS[jh] = Math.trunc((rh[(jh - 1 + dLen) % dLen] + 2 * rh[jh] + rh[(jh + 1) % dLen]) / 4);
+            for (var jh = 0; jh < initPeriod; jh++) {
+              tmpS[jh] = Math.trunc((rh[(jh - 1 + initPeriod) % initPeriod] + 2 * rh[jh] + rh[(jh + 1) % initPeriod]) / 4);
             }
-            for (var jh2 = 0; jh2 < dLen; jh2++) rh[jh2] = tmpS[jh2];
+            for (var jh2 = 0; jh2 < initPeriod; jh2++) rh[jh2] = tmpS[jh2];
 
-            // Enforce exact zero mean across one initial period so #@(0,0) DC momentum === 0
+            // Enforce exact zero mean across full initial period so #@(0,0) DC momentum === 0
             var sumV0 = 0, sumH0 = 0;
-            for (var zm = 0; zm < dLen; zm++) { sumV0 += rv[zm]; sumH0 += rh[zm]; }
-            var meanV0 = Math.trunc(sumV0 / dLen), meanH0 = Math.trunc(sumH0 / dLen);
-            for (var zm2 = 0; zm2 < dLen; zm2++) { rv[zm2] -= meanV0; rh[zm2] -= meanH0; }
+            for (var zm = 0; zm < initPeriod; zm++) { sumV0 += rv[zm]; sumH0 += rh[zm]; }
+            var meanV0 = Math.trunc(sumV0 / initPeriod), meanH0 = Math.trunc(sumH0 / initPeriod);
+            for (var zm2 = 0; zm2 < initPeriod; zm2++) { rv[zm2] -= meanV0; rh[zm2] -= meanH0; }
 
-            var initW = dLen & rMask;
-            var dInt0 = Math.max(4, (perQ10 - 512) >> 10);
+            var initW = initPeriod & rMask;
+            var dInt0 = Math.max(4, ((startPerQ10Arr ? startPerQ10Arr[v] : perQ10) - 512) >> 10);
             var p0V = rv[(initW - dInt0 - 1) & rMask];
             var p0H = rh[(initW - dInt0 - 1) & rMask];
             prevBrV[v] = p0V; prevApV[v] = p0V;
@@ -699,6 +702,7 @@
           var remOut = new Int32Array(5); // [lcDamp, lcBp, lcLp, lcMix, cablePole]
           var rngScrape = 2271560481;
           var atkRampSmp = isLegato ? 96 : 28; // 0.58 ms click-free pick contact onset
+          var relRampSmp = Math.min(224, Math.max(32, Math.trunc(nSamples / 16))); // 4.6 ms click-free note release
 
           for (var i = 0; i < nSamples; i++) {
             var sumFlux24 = 0;
@@ -819,28 +823,23 @@
               rhK[wH] = nextH;
               ptrH[k] = (wH + 1) & rMaskK;
 
-              // 7. Physical Dual-Coil PAF Humbucker / Single-Coil Spatial Aperture Sensing:
-              // Sum forward + backward traveling waves at the real pole-piece distances from the bridge saddle!
-              // Bridge PAF bobbins sit at ~9.2% and ~12.8% of scale length; Clean Neck/Mid sits at ~23.5% of scale length.
-              var tap1Smp = Math.max(2, Math.trunc((dIntV * (isClean ? 240 : 94)) / 1024));
-              var tap2Smp = Math.max(3, Math.trunc((dIntV * (isClean ? 258 : 132)) / 1024));
-              // Standing-wave displacement at pole piece x_tap === forward(t - x_tap) - reflected(t - (L - x_tap))
-              var fwd1 = rvK[(wV - tap1Smp) & rMaskK];
-              var ref1 = rvK[(wV - (dIntV - tap1Smp)) & rMaskK];
-              var coil1 = Math.trunc((fwd1 - ref1) / 2);
+              // 7. Pitch-Locked Pickup Aperture Sensing (CLASS-36 Guard: NEVER subtract rv[w - (dIntV - tap)]
+              // inside a 1-directional lumped KS ring — MODAL1024_* already embeds the harvested pickup comb,
+              // and subtracting a half-period delay wipes out 87% of H2 while zippering on dIntV pitch steps!).
+              // Instead read the fractional-delay pitch-locked string wave dispV directly, average across a
+              // fixed 4-sample (83 us) physical PAF dual-bobbin width on humbucker voices, and add zero-mean
+              // quadratic x^2 magnetic pole-piece asymmetry (true 2nd-harmonic H2 reinforcement!).
+              var coil1 = dispV;
               var coilFlux24 = coil1;
               if (!isClean) {
-                var fwd2 = rvK[(wV - tap2Smp) & rMaskK];
-                var ref2 = rvK[(wV - (dIntV - tap2Smp)) & rMaskK];
-                var coil2 = Math.trunc((fwd2 - ref2) / 2);
-                // Series PAF humbucker averages both bobbins (cancels ~6 kHz harshness while fattening 180..3200 Hz growl!)
+                var coil2 = rvK[(wV - 3) & rMaskK];
                 coilFlux24 = Math.trunc((coil1 + coil2) / 2);
               }
-              var hTap = rhK[(wH - tap1Smp) & rMaskK] - rhK[(wH - (dIntH - tap1Smp)) & rMaskK];
-              var strLinear24 = coilFlux24 + Math.trunc((hTap * 150) / 1024);
-              // Inverse-gap Alnico/Ceramic magnetic pole-piece reluctance (1/(g - y)^2 -> natural 57:43 2nd-harmonic magnetic pull observed in Splice dry DI WAVs!)
-              var absLin = strLinear24 < 0 ? -strLinear24 : strLinear24;
-              var strOut24 = strLinear24 + Math.trunc((strLinear24 * absLin) / Math.max(262144, ampVel24 * 5));
+              var strLinear24 = coilFlux24 + Math.trunc((delH * 148) / 1024);
+              var sqScale = Math.max(524288, ampVel24 * 6);
+              var sqRaw = Math.trunc((strLinear24 * strLinear24) / sqScale);
+              magSqLpArr[k] += Math.trunc(((sqRaw - magSqLpArr[k]) * 28) / 1024);
+              var strOut24 = strLinear24 + (sqRaw - magSqLpArr[k]);
               var atk10 = locI < atkRampSmp ? Math.trunc((locI * 1024) / atkRampSmp) : 1024;
               sumFlux24 += Math.trunc((strOut24 * atk10) / 1024);
             }
@@ -852,14 +851,26 @@
             lcLp24 += phiCarryDivInto(lcFreq10 * lcBp24, 1024, remOut, 2);
             var rawJack24 = phiCarryDivInto(lcLp24 * lcFloor10 + lcBp24 * lcFaraday10, 1024, remOut, 3);
             cablePole24 += phiCarryDivInto((rawJack24 - cablePole24) * (isClean ? 760 : 680), 1024, remOut, 4);
-            outBuf[i] = clampInt(cablePole24, -FULL_SCALE_24, FULL_SCALE_24);
+            var outSample24 = cablePole24;
+            if (i >= nSamples - relRampSmp) {
+              outSample24 = Math.trunc((outSample24 * (nSamples - 1 - i)) / relRampSmp);
+            }
+            outBuf[i] = clampInt(outSample24, -FULL_SCALE_24, FULL_SCALE_24);
           }
 
           return outBuf;
         }
 
         // Synthesize Tap 1: Native 24-Bit Mono Steel-String Jack in int24 with CLASS-27 Same-String Re-Pick Damping
-        function synthTap1RawStringInt24(cfg, optMaxSamples) {
+        // Supports engineMode:
+        //   0 = Fixed 24-Bit Physical Steel-String Waveguide (GW1)
+        //   1 = Pure-DQF Q(zeta_8) Inverse-Fourier PADsynth Spectral Engine (FS1)
+        //   2 = Rosetta [KERNEL] (2,-1)\ + (-1,1) == (1,0) Hybrid (5858 bps Fourier IFFT + 4142 bps Waveguide)
+        function synthTap1RawStringInt24(cfg, optMaxSamples, optSynthOpts) {
+          var sOpts = optSynthOpts || {};
+          var engineMode = clampInt(sOpts.engineMode !== undefined ? sOpts.engineMode : 0, 0, 2);
+          var fsCode12 = fsOps.encodeFs12(sOpts.fsSpec || {});
+          var fsDecoded = fsOps.decodeFs12(fsCode12);
           var phrase = buildDiagnosticPhraseEvents(cfg.phraseIdx, cfg.tuningMode, optMaxSamples);
           var nTot = phrase.totalSamples;
           var isClean = cfg.preampGain <= 2;
@@ -894,15 +905,30 @@
               lane[clr] = 0;
             }
 
-            var note24 = renderPhysicalGuitarEventInt24(ev.freqs, durSmp, {
+            var evOpts = {
               palmMute: ev.palmMute,
               legatoSlur: Boolean(ev.legatoSlur),
               slideFromTenths: ev.slideFromTenths || 0,
               isClean: isClean,
               isArp6: cfg.phraseIdx === 0,
               velQ10: ev.velQ10,
-              rollSamples: ev.rollSamples || 0
-            });
+              rollSamples: ev.rollSamples || 0,
+              fsSpec: sOpts.fsSpec ? fsDecoded : null
+            };
+            var note24 = null;
+            if (engineMode === 1) {
+              note24 = fsOps.renderFourierGuitarEventInt24(ev.freqs, durSmp, evOpts);
+            } else if (engineMode === 2) {
+              var noteFs = fsOps.renderFourierGuitarEventInt24(ev.freqs, durSmp, evOpts);
+              var noteWg = renderPhysicalGuitarEventInt24(ev.freqs, durSmp, evOpts);
+              note24 = new Int32Array(durSmp);
+              // Rosetta [KERNEL] exact unity split: 5858 bps (2,-1)\ Fourier + 4142 bps (-1,1) Waveguide == 10000 bps (1,0)
+              for (var hs = 0; hs < durSmp; hs++) {
+                note24[hs] = Math.trunc((noteFs[hs] * 5858 + noteWg[hs] * 4142) / 10000);
+              }
+            } else {
+              note24 = renderPhysicalGuitarEventInt24(ev.freqs, durSmp, evOpts);
+            }
             for (var s = 0; s < durSmp; s++) {
               lane[stSmp + s] += note24[s];
             }
@@ -920,7 +946,14 @@
             tap1[n] = clampInt(dcR1[0], -FULL_SCALE_24, FULL_SCALE_24);
           }
           applyZeroCrossingLoopWrapInt24(tap1);
-          return { pcm: tap1, phraseLabel: phrase.label, gwCode12: gwCode };
+          return {
+            pcm: tap1,
+            phraseLabel: phrase.label,
+            gwCode12: gwCode,
+            engineMode: engineMode,
+            fsCode12: fsCode12,
+            fsPatchHex: fsOps.packPatchHex(fsCode12)
+          };
         }
 
         // Enforce click-free seamless loop wrap boundary (pcm[0] === 0 and smooth 480-sample = 10 ms tail taper to pcm[n - 1] === 0)
@@ -1130,16 +1163,19 @@
           };
         }
 
-        function renderRung1PhraseInt24(specOrCode, optMaxSamples) {
+        function renderRung1PhraseInt24(specOrCode, optMaxSamples, optSynthOpts) {
           var code = typeof specOrCode === "number" ? codec.encode(specOrCode) : codec.encode(specOrCode || {});
           var cfg = codec.decode(code);
-          var t1 = synthTap1RawStringInt24(cfg, optMaxSamples);
+          var t1 = synthTap1RawStringInt24(cfg, optMaxSamples, optSynthOpts);
           var tap2 = processTap2El34PreampInt24(t1.pcm, cfg);
           var tap3 = processTap3CabinetInt24(tap2, cfg);
           var activePcm = cfg.tapPoint === 1 ? tap2 : tap3;
           return {
             code: code,
             patchHex: codec.packPatchHex(code),
+            engineMode: t1.engineMode,
+            fsCode12: t1.fsCode12,
+            fsPatchHex: t1.fsPatchHex,
             spec: cfg,
             phraseLabel: t1.phraseLabel,
             tuningLabel: TUNING_LABELS_4[cfg.tuningMode],
@@ -1290,6 +1326,34 @@
             var snap = renderRung1PhraseInt24(RA_PRESETS_4[0].spec, 48000).tap3Telem;
             var diff0 = diffAgainstBaseline(bWall.tap3Telem, snap);
             if (diff0.exactPcmMatch !== 1 || diff0.deltaPeak24 !== 0 || diff0.deltaRms24 !== 0) return false;
+
+            // 6. CLASS-36 Even-Harmonic H2 Preservation Guard (Waveguide & DQF Fourier IFFT must both keep H2 >= 35% of H1 on Eb2 77.8 Hz)
+            var wgEb = renderPhysicalGuitarEventInt24([778], 9600, { isClean: true });
+            var fsEb = fsOps.renderFourierGuitarEventInt24([778], 9600, { isClean: true });
+            var checks = [wgEb, fsEb];
+            for (var ci = 0; ci < checks.length; ci++) {
+              var arr = checks[ci];
+              var r1 = 0, i1 = 0, r2 = 0, i2 = 0;
+              for (var n = 2400; n < 7200; n++) {
+                var ph1 = Math.trunc((n * 778 * 16384) / 480000) & 16383;
+                var ph2 = (ph1 << 1) & 16383;
+                var smp = Math.trunc(arr[n] / 256);
+                r1 += smp * sin16384Q14((ph1 + 4096) & 16383);
+                i1 += smp * sin16384Q14(ph1);
+                r2 += smp * sin16384Q14((ph2 + 4096) & 16383);
+                i2 += smp * sin16384Q14(ph2);
+              }
+              var m1 = z2Ops.isqrt53(Math.trunc(r1 / 65536) * Math.trunc(r1 / 65536) + Math.trunc(i1 / 65536) * Math.trunc(i1 / 65536));
+              var m2 = z2Ops.isqrt53(Math.trunc(r2 / 65536) * Math.trunc(r2 / 65536) + Math.trunc(i2 / 65536) * Math.trunc(i2 / 65536));
+              if (m1 < 50 || Math.trunc((m2 * 1000) / m1) < 350) return false;
+            }
+
+            // 7. Verify Pure-DQF Fourier IFFT (engineMode == 1) & Hybrid (engineMode == 2) Rung-1 Headroom & Conservation
+            var bFourier = renderRung1PhraseInt24(RA_PRESETS_4[0].spec, 24000, { engineMode: 1 });
+            var bHybrid  = renderRung1PhraseInt24(RA_PRESETS_4[0].spec, 24000, { engineMode: 2 });
+            if (bFourier.tap3Telem.peak24 < 600000 || bFourier.tap3Telem.peak24 > 6500000) return false;
+            if (bHybrid.tap3Telem.peak24 < 600000 || bHybrid.tap3Telem.peak24 > 6500000) return false;
+            if ((bFourier.tap3Telem.bandBps4[0] + bFourier.tap3Telem.bandBps4[1] + bFourier.tap3Telem.bandBps4[2] + bFourier.tap3Telem.bandBps4[3]) !== 10000) return false;
             return true;
           }
         };

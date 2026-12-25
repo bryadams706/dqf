@@ -69,6 +69,7 @@ SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
     "music_guitar_tab.js": ("guitar_tab",),
     "music_vocal_coach.js": ("vocal_coach", "tone_forge"),
     "music_tone_forge.js": ("tone_forge", "music_lattice", "orbital_song"),
+    "music_fourier_synth.js": ("fourier_synth", "ref_amp"),
     "music_ref_amp.js": ("ref_amp",),
     "music_writers_room.js": ("writers_room", "orbital_song"),
     "music_style_harvester.js": ("style_harvester",),

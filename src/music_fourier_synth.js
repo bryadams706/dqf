@@ -1,0 +1,1228 @@
+/* ============================================================================
+ * src/music_fourier_synth.js — Native DQF Cyclotomic Q(zeta_8) Split-Radix FFT/IFFT,
+ * Line-5 Proth Number-Theoretic Transform (NTT), and Phase-Coherent PADsynth
+ * Inverse-Fourier Multi-Instrument Synthesizer (FS1 • 94208..98303)
+ *
+ * Governing Rosetta.txt Theorems:
+ *   1. [KERNEL] + [S27] + [S35] Phi_8(X) == X^4 + 1: Exact 0-LUT 0/45/90/135-deg
+ *      Q(zeta_8) = Z[sqrt(2), i] butterflies via P0(2k, b) == (b, k).
+ *   2. [S36] Tsirelson_L02: (2,-1)/4 + (2,1)/4 == sin^2(pi/8) + cos^2(pi/8) == (1,0)
+ *      half-angle dyadic twiddle bootstrap via exact integer isqrt53 (0 Math.sin/cos!).
+ *   3. Line 5 & [L04_EXT_PROTH_Z2]: (62493, 30758) ~ (15*2^27 + 1) == 2,013,265,921
+ *      exact 0-LSB 31-bit modular Number-Theoretic Transform (NTT/INTT) & convolution.
+ *   4. [S17] Word_239 & Weyl(-1,1) == (985*k + 408) % 2378: Deterministic aperiodic
+ *      partial-sideband phase dispersion eliminating static wavetable buzz.
+ *
+ * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, ExternalDeps == 0,
+ *             Closures == 0, ESSENCE-01 Fence == 0.
+ * ============================================================================ */
+(function initDqfMusicFourierSynthModule(root) {
+  "use strict";
+
+  function install_music_fourier_synth(DQF) {
+    function cleanZero(x) { return x === 0 ? 0 : x; }
+    function clampInt(v, lo, hi) {
+      var n = Math.trunc(v || 0);
+      return n < lo ? lo : (n > hi ? hi : n);
+    }
+
+    var SAMPLE_RATE = 48000;
+    var FULL_SCALE_24 = 8388607;
+    var FS1_BASE = 94208;
+    var FS1_SPAN = 4096;
+
+    // Q22 Unity (4,194,304 == 2^22) for 53-bit-safe complex butterflies (2 * 2^24 * 2^22 == 2^47 << 2^53 - 1)
+    var Q22_ONE = 4194304;
+    var Q24_BOOT = 16777216;
+
+    // Rosetta.txt Line 5 Canonical Proth NTT Prime: N(62493, 30758) == 62493^2 - 2*30758^2 == 15 * 2^27 + 1
+    var NTT_TRACK_A = 62493;
+    var NTT_TRACK_B = 30758;
+    var NTT_PRIME = 2013265921;
+    var NTT_K_ODD = 15;
+    var NTT_TWO_EXP = 27;
+
+    // 24-Bit Ensemble-Harvested 32-Harmonic Dry Electric Guitar Profile (Q14, from 106-specimen Splice 24-bit harvest)
+    var GTR_PAF_HARM32_Q14 = new Int16Array([
+      16384, 13439,  9454,  8894,  6696,  4433,  2134,  3395,
+       1391,  1911,   773,  3637,   849,  1030,  1232,  3653,
+        475,  1023,   901,  3026,  1174,   599,  1626,   508,
+        417,   407,  1220,   308,   879,   258,   467,   352
+    ]);
+
+    // Neck/Middle Single-Coil Clean Guitar 32-Harmonic Profile (stronger H1..H3 bell + airy H8..H18 chime)
+    var GTR_CLEAN_HARM32_Q14 = new Int16Array([
+      16384, 14120, 10680,  6120,  5840,  4920,  3180,  1420,
+       2890,  2410,  1980,  1120,  2140,  1680,  1390,   820,
+       1460,  1180,   940,   640,   980,   760,   610,   420,
+        540,   430,   360,   280,   310,   240,   190,   150
+    ]);
+
+    // Tight Palm-Mute Wound-String Chug Profile (heavy H1..H4 chest thump, steep flesh-damped upper roll-off)
+    var GTR_PALM_HARM32_Q14 = new Int16Array([
+      16384, 14680, 10240,  7180,  4320,  2640,  1580,  1120,
+        740,   520,   360,   290,   210,   160,   120,    96,
+         72,    56,    44,    34,    26,    20,    16,    12,
+         10,     8,     6,     5,     4,     3,     2,     2
+    ]);
+
+    // Acoustic Sitka Dreadnought Steel-String Profile (deep wood fundamental + crisp phosphor-bronze shimmer)
+    var ACOUSTIC_SITKA_HARM32_Q14 = new Int16Array([
+      16384, 14920, 11480,  9240,  7380,  5920,  4680,  3840,
+       3260,  2780,  2340,  1980,  1760,  1540,  1380,  1220,
+       1080,   960,   850,   760,   680,   610,   540,   480,
+        420,   370,   320,   280,   240,   210,   180,   150
+    ]);
+
+    // Picked Drop-Tuned SVT Electric Bass Profile (massive H1/H2 foundation + metallic 900..1800 Hz pick clank)
+    var BASS_PICKED_HARM32_Q14 = new Int16Array([
+      16384, 13840,  8960,  6420,  4680,  3520,  2680,  2140,
+       1890,  2120,  2380,  2240,  1860,  1480,  1120,   860,
+        640,   480,   360,   270,   200,   150,   110,    84,
+         64,    48,    36,    26,    20,    14,    10,     8
+    ]);
+
+    // Tonewheel Drawbar + Formant Choir Profile (16', 8', 5-1/3', 4', 2-2/3', 2' + warm vocal formants)
+    var ORGAN_CHOIR_HARM32_Q14 = new Int16Array([
+      16384, 15200, 11800, 12900,  3200,  8600,  2100,  7400,
+       1800,  3400,  1200,  4200,   900,  1400,   760,  2800,
+        520,   680,   420,   920,   340,   410,   280,   740,
+        210,   180,   160,   220,   130,   110,    90,   140
+    ]);
+
+    // Circular Drum Membrane Bessel Eigenmode Ratios in Permil of f0 (J_mn zeros: 1.000, 1.593, 2.136, 2.295, 2.653, 2.917, 3.155, 3.500...)
+    var DRUM_BESSEL_MODES16 = [
+      [1000, 16384], [1593, 9840], [2136, 7120], [2295, 6280],
+      [2653, 4640],  [2917, 3820], [3155, 3140], [3500, 2480],
+      [3600, 2120],  [3892, 1740], [4059, 1420], [4153, 1180],
+      [4480,  940],  [4785,  740], [5120,  580], [5460,  440]
+    ];
+
+    // B20 Cast Bronze Cymbal / Hi-Hat Chladni Plate Eigenmode Ratios in Permil (inharmonic f_mn ~ (m + 2n)^1.47)
+    var CYMBAL_CHLADNI_MODES24 = [
+      [1000,  6200], [1347,  7800], [1729,  9400], [2183, 11600],
+      [2671, 13800], [3194, 15400], [3763, 16384], [4359, 15800],
+      [4987, 14900], [5641, 14100], [6329, 13200], [7043, 12400],
+      [7789, 11500], [8563, 10600], [9367,  9800], [10199, 8900],
+      [11057, 8100], [11943, 7300], [12859, 6500], [13801, 5700],
+      [14773, 4900], [15771, 4200], [16799, 3500], [17853, 2800]
+    ];
+
+    // Short 64-Tap Studio Wood-Room Early-Reflection Kernel (Q14) for Zero-Loss Line-5 Proth NTT Ambience Option
+    var STUDIO_WOOD_ROOM64_Q14 = (function buildWoodRoom64() {
+      var h = new Int32Array(64);
+      h[0]  = 14680;
+      h[7]  =  1840;
+      h[11] = -1420;
+      h[17] =  1620;
+      h[23] = -1180;
+      h[29] =   980;
+      h[37] =  -820;
+      h[43] =   690;
+      h[53] =  -540;
+      h[61] =   410;
+      return h;
+    })();
+
+    var FS_PRESETS_4 = [
+      {
+        id: "fs_1990_paf_woody_guitar",
+        title: "Fourier PADsynth 1990 PAF Wound Guitar (Datum)",
+        spec: { voiceFamily: 0, bwSpread: 2, stiffnessMode: 1, attackEdge: 2, harmTilt: 1, nttRoomEnable: 0 }
+      },
+      {
+        id: "fs_1990_clean_bell_neck",
+        title: "Fourier PADsynth Clean Alnico Neck Bell",
+        spec: { voiceFamily: 1, bwSpread: 2, stiffnessMode: 1, attackEdge: 1, harmTilt: 2, nttRoomEnable: 0 }
+      },
+      {
+        id: "fs_1990_sitka_acoustic",
+        title: "Fourier PADsynth Sitka Steel Acoustic + NTT Wood",
+        spec: { voiceFamily: 3, bwSpread: 3, stiffnessMode: 1, attackEdge: 2, harmTilt: 2, nttRoomEnable: 1 }
+      },
+      {
+        id: "fs_1990_picked_svt_bass",
+        title: "Fourier PADsynth Picked Drop-Tuned SVT Bass",
+        spec: { voiceFamily: 4, bwSpread: 1, stiffnessMode: 2, attackEdge: 3, harmTilt: 1, nttRoomEnable: 0 }
+      }
+    ];
+
+    DQF.defineBrick({
+      id: "dqf.fourier_synth",
+      kind: "codec",
+      pins: { in: "xx1_spec", out: "xx1_code" },
+      requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.music_core"],
+      doc: {
+        summary: "Pure-integer DQF Cyclotomic Q(zeta_8) Radix-2/Radix-8 FFT/IFFT, Rosetta Line-5 Proth Number-Theoretic Transform (NTT mod 15*2^27+1), and phase-coherent PADsynth spectral synthesizer across 8 studio instrument families (FS1 94208..98303).",
+        in: "12-bit FS1 spectral descriptor { voiceFamily: 0..7, bwSpread: 0..3, stiffnessMode: 0..3, attackEdge: 0..3, harmTilt: 0..3, nttRoomEnable: 0..1 } or FS1 hex",
+        out: "FS1 Chiral16 self-healing patch code + 48 kHz 24-bit zero-echo IFFT/NTT synthesized PCM buffers",
+        rosettaRef: ["KERNEL", "L01", "L04_EXT_PROTH_Z2", "S17", "S23", "S27", "S35", "S36"],
+        patch: {
+          prefix: "FS1",
+          base: 94208,
+          span: 4096,
+          fields: [
+            ["voiceFamily", 3],
+            ["bwSpread", 2],
+            ["stiffnessMode", 2],
+            ["attackEdge", 2],
+            ["harmTilt", 2],
+            ["nttRoomEnable", 1]
+          ]
+        },
+        guards: [
+          "Bootstrap all dyadic FFT/IFFT twiddles strictly via Rosetta [KERNEL] P0 (zeta_8) and [S36] Tsirelson_L02 half-angle isqrt53 with 0 Math.sin/Math.cos and 0 floats.",
+          "Verify Rosetta Line-5 Proth NTT norm N(62493, 30758) == 15*2^27 + 1, [L04_EXT_PROTH_Z2] sqrt(2) mod P tap, and 0-LSB exact INTT(NTT(x)) == x identity.",
+          "Keep low fundamentals (< 380 Hz) single-bin pitch-locked while spreading upper partials via [S17] Weyl(-1,1) phase-coherent dual-IFFT envelopes."
+        ]
+      },
+      uiSpec: {
+        socketKind: "pcm_insert_int24",
+        controls: [
+          {
+            key: "voiceFamily",
+            label: "Spectral Voice Family",
+            bits: 3,
+            min: 0,
+            max: 7,
+            def: 0,
+            options: [
+              "0: Electric Guitar PAF",
+              "1: Clean Neck Single-Coil",
+              "2: Tight Palm-Mute Chug",
+              "3: Sitka Acoustic Steel",
+              "4: Picked SVT Electric Bass",
+              "5: Drum Shell Bessel Modal",
+              "6: B20 Bronze Cymbal Plate",
+              "7: Drawbar Organ & Choir"
+            ]
+          },
+          {
+            key: "bwSpread",
+            label: "PADsynth Micro-Spread",
+            bits: 2,
+            min: 0,
+            max: 3,
+            def: 2,
+            options: ["0: Locked Crystal", "1: Tight Wire (+-2c)", "2: Natural String (+-5c)", "3: Sympathetic Ensemble"]
+          },
+          {
+            key: "stiffnessMode",
+            label: "Core Stiffness Dispersion",
+            bits: 2,
+            min: 0,
+            max: 3,
+            def: 1,
+            options: ["0: Pure Harmonic", "1: Nickel-Wound Core", "2: Heavy Baritone Wire", "3: Plate/Shell Eigenmodes"]
+          },
+          {
+            key: "attackEdge",
+            label: "IFFT Transient Edge",
+            bits: 2,
+            min: 0,
+            max: 3,
+            def: 2,
+            options: ["0: Soft Finger/Legato", "1: Warm Rounded Pick", "2: Crisp Tortex Pick", "3: Aggressive Snap"]
+          },
+          {
+            key: "harmTilt",
+            label: "Spectral Tilt",
+            bits: 2,
+            min: 0,
+            max: 3,
+            def: 1,
+            options: ["0: Dark Wood", "1: 1990 Balanced", "2: Mid-Bite Presence", "3: Bright Bell Air"]
+          },
+          {
+            key: "nttRoomEnable",
+            label: "Line-5 Proth NTT Wood",
+            bits: 1,
+            min: 0,
+            max: 1,
+            def: 0,
+            options: ["0: Dry Direct", "1: Exact NTT Early Wood"]
+          }
+        ]
+      },
+      datum: function () {
+        return { voiceFamily: 0, bwSpread: 2, stiffnessMode: 1, attackEdge: 2, harmTilt: 1, nttRoomEnable: 0 };
+      },
+      create: function (ports) {
+        var z2Ops = ports["z2.p0_quadrature"].ops;
+        var prngPort = ports["dqf.prng_weyl"];
+        var prngOps = prngPort.ops;
+        var coreOps = ports["dqf.music_core"].ops;
+
+        var codec = DQF.createXx1Codec({
+          prefix: "FS1",
+          base: FS1_BASE,
+          span: FS1_SPAN,
+          xorMask16: 41789,
+          fields: [
+            ["voiceFamily", 3],
+            ["bwSpread", 2],
+            ["stiffnessMode", 2],
+            ["attackEdge", 2],
+            ["harmTilt", 2],
+            ["nttRoomEnable", 1]
+          ],
+          defaults: { voiceFamily: 0, bwSpread: 2, stiffnessMode: 1, attackEdge: 2, harmTilt: 1, nttRoomEnable: 0 },
+          presets: FS_PRESETS_4
+        });
+
+        // Nearest-integer rounded square root via z2Ops.isqrt53 (0 float literals, 0 Math.sqrt!)
+        function roundIsqrt53(xIn) {
+          var x = xIn <= 0 ? 0 : Math.trunc(xIn);
+          if (x === 0) return 0;
+          var r = z2Ops.isqrt53(x);
+          if ((x - r * r) > r) r += 1;
+          return r;
+        }
+
+        // Symmetric nearest-integer division by power-of-2 scale S (0 negative-floor bias, 53-bit safe!)
+        function divRoundSym(val, scale) {
+          var half = Math.trunc(scale / 2);
+          if (val >= 0) return cleanZero(Math.trunc((val + half) / scale));
+          return cleanZero(-Math.trunc(((-val) + half) / scale));
+        }
+
+        // 53-Bit-Safe Rosetta Phi_s Remainder-Carry Division by Power-of-2 Scale:
+        // Guarantees out * scale + remArr[slot] === raw + prevRem identically!
+        function phiCarryDivInto(rawProduct, scalePow2, remArr, remSlot) {
+          var acc = rawProduct + remArr[remSlot];
+          var rem = acc % scalePow2;
+          if (rem < 0) rem += scalePow2;
+          remArr[remSlot] = rem === 0 ? 0 : rem;
+          var out = (acc - rem) / scalePow2;
+          return out === 0 ? 0 : out;
+        }
+
+        // ====================================================================
+        // ENGINE 1: ZERO-LUT BOOTSTRAPPED Q(zeta_8) DYADIC FFT & IFFT (Q22)
+        // ====================================================================
+        // Precompute exact half-angle generators (cos(2*pi / 2^m), sin(2*pi / 2^m)) in Q24 (16,777,216)
+        // for m = 2..15 (up to N = 32,768) strictly from [KERNEL] P0 and [S36] Tsirelson_L02 + isqrt53!
+        var DYADIC_COS_Q24 = new Int32Array(16);
+        var DYADIC_SIN_Q24 = new Int32Array(16);
+        (function bootstrapDyadicTwiddleGenerators() {
+          DYADIC_COS_Q24[1] = -Q24_BOOT;
+          DYADIC_SIN_Q24[1] = 0;
+          DYADIC_COS_Q24[2] = 0;
+          DYADIC_SIN_Q24[2] = Q24_BOOT;
+          for (var m = 3; m <= 15; m++) {
+            var prevC = DYADIC_COS_Q24[m - 1];
+            // cos(theta/2) = sqrt((1 + cos(theta)) / 2), sin(theta/2) = sqrt((1 - cos(theta)) / 2) in Q24
+            // Max inner product: Q24_BOOT * (2 * Q24_BOOT) == 2^49 == 5.629e14 << 2^53 - 1!
+            DYADIC_COS_Q24[m] = roundIsqrt53(Math.trunc((Q24_BOOT * (Q24_BOOT + prevC) + 1) / 2));
+            DYADIC_SIN_Q24[m] = roundIsqrt53(Math.trunc((Q24_BOOT * (Q24_BOOT - prevC) + 1) / 2));
+          }
+        })();
+
+        // Exact [KERNEL] P0 = sqrt(2)/2 in Q22 (2,965,821 / 4,194,304)
+        var P0_INV_SQRT2_Q22 = divRoundSym(DYADIC_COS_Q24[3], 4);
+
+        // Cache dyadic twiddle tables & bit-reversal permutations by transform size N (powers of 2: 64..32768)
+        var twiddleCache = Object.create(null);
+
+        function getTwiddlePlan(nIn) {
+          var n = Math.trunc(nIn || 1024);
+          if (n < 4 || (n & (n - 1)) !== 0 || n > 32768) {
+            throw new Error("dqf.fourier_synth: FFT size must be power of 2 in [4..32768], got " + String(n));
+          }
+          if (twiddleCache[n]) return twiddleCache[n];
+
+          var logN = 0;
+          var tmp = n;
+          while (tmp > 1) { tmp = Math.trunc(tmp / 2); logN += 1; }
+
+          var bitRev = new Int32Array(n);
+          for (var i = 0; i < n; i++) {
+            var rev = 0;
+            var x = i;
+            for (var b = 0; b < logN; b++) {
+              rev = (rev << 1) | (x & 1);
+              x >>>= 1;
+            }
+            bitRev[i] = rev;
+          }
+
+          // Build half-circle twiddles W_N^k = cos(2*pi*k/N) + i*sin(2*pi*k/N) in Q24 via binary tree doubling
+          // so every entry is at most log2(N) <= 14 steps from exact *0/*2/*1 Q(zeta_8) axes (0 random-walk drift!)
+          var halfN = Math.trunc(n / 2);
+          var cos24 = new Int32Array(halfN);
+          var sin24 = new Int32Array(halfN);
+          cos24[0] = Q24_BOOT;
+          sin24[0] = 0;
+          if (n >= 4) {
+            var qIdx = Math.trunc(n / 4);
+            cos24[qIdx] = 0;
+            sin24[qIdx] = Q24_BOOT;
+          }
+          if (n >= 8) {
+            var eIdx = Math.trunc(n / 8);
+            cos24[eIdx] = DYADIC_COS_Q24[3];
+            sin24[eIdx] = DYADIC_SIN_Q24[3];
+            cos24[3 * eIdx] = -DYADIC_COS_Q24[3];
+            sin24[3 * eIdx] = DYADIC_SIN_Q24[3];
+          }
+          for (var level = 4; level <= logN; level++) {
+            var stride = Math.trunc(n / (1 << (level - 1)));
+            var halfStride = Math.trunc(stride / 2);
+            var gC = DYADIC_COS_Q24[level];
+            var gS = DYADIC_SIN_Q24[level];
+            for (var base = 0; base < halfN; base += stride) {
+              var c0 = cos24[base];
+              var s0 = sin24[base];
+              cos24[base + halfStride] = divRoundSym(c0 * gC - s0 * gS, Q24_BOOT);
+              sin24[base + halfStride] = divRoundSym(c0 * gS + s0 * gC, Q24_BOOT);
+            }
+          }
+
+          var cosQ22 = new Int32Array(halfN);
+          var sinQ22 = new Int32Array(halfN);
+          for (var k = 0; k < halfN; k++) {
+            cosQ22[k] = divRoundSym(cos24[k], 4);
+            sinQ22[k] = divRoundSym(sin24[k], 4);
+          }
+
+          var plan = { n: n, logN: logN, halfN: halfN, bitRev: bitRev, cosQ22: cosQ22, sinQ22: sinQ22 };
+          twiddleCache[n] = plan;
+          return plan;
+        }
+
+        // In-place Radix-2 / Q(zeta_8)-Accelerated Complex Transform:
+        //   inverseFlag === false : Forward DFT  X[k] = sum_n x[n] * exp(-i*2*pi*k*n/N) (optional scaleByN)
+        //   inverseFlag === true  : Inverse IDFT x[n] = sum_k X[k] * exp(+i*2*pi*k*n/N) (/ N when scaleByN === true)
+        // Stages len=2 (*0/*4), len=4 (*0/*2/*4/*6), and len=8 ([KERNEL] P0 zeta_8) execute with 0 LUT lookups!
+        function transformComplexQ22Into(reArr, imArr, inverseFlag, scaleByN) {
+          var n = reArr.length;
+          var plan = getTwiddlePlan(n);
+          var bitRev = plan.bitRev;
+          var cosQ22 = plan.cosQ22;
+          var sinQ22 = plan.sinQ22;
+          var isInv = Boolean(inverseFlag);
+
+          for (var i = 0; i < n; i++) {
+            var j = bitRev[i];
+            if (j > i) {
+              var tr0 = reArr[i]; reArr[i] = reArr[j]; reArr[j] = tr0;
+              var ti0 = imArr[i]; imArr[i] = imArr[j]; imArr[j] = ti0;
+            }
+          }
+
+          // Stage 1 (len == 2, 180-deg *0/*4): 0 multiplies, 0 rounding loss!
+          for (var b2 = 0; b2 < n; b2 += 2) {
+            var uR2 = reArr[b2], uI2 = imArr[b2];
+            var vR2 = reArr[b2 + 1], vI2 = imArr[b2 + 1];
+            reArr[b2]     = uR2 + vR2;
+            imArr[b2]     = uI2 + vI2;
+            reArr[b2 + 1] = uR2 - vR2;
+            imArr[b2 + 1] = uI2 - vI2;
+          }
+
+          // Stage 2 (len == 4, 90-deg *0/*2/*4/*6): pure +-i swap, 0 multiplies, 0 rounding loss!
+          if (n >= 4) {
+            for (var b4 = 0; b4 < n; b4 += 4) {
+              var u0R = reArr[b4],     u0I = imArr[b4];
+              var v0R = reArr[b4 + 2], v0I = imArr[b4 + 2];
+              reArr[b4]     = u0R + v0R;
+              imArr[b4]     = u0I + v0I;
+              reArr[b4 + 2] = u0R - v0R;
+              imArr[b4 + 2] = u0I - v0I;
+
+              var u1R = reArr[b4 + 1], u1I = imArr[b4 + 1];
+              var v1R = reArr[b4 + 3], v1I = imArr[b4 + 3];
+              // Forward twiddle exp(-i*pi/2) = -i -> (vI, -vR); Inverse exp(+i*pi/2) = +i -> (-vI, vR)
+              var t1R = isInv ? -v1I : v1I;
+              var t1I = isInv ?  v1R : -v1R;
+              reArr[b4 + 1] = u1R + t1R;
+              imArr[b4 + 1] = u1I + t1I;
+              reArr[b4 + 3] = u1R - t1R;
+              imArr[b4 + 3] = u1I - t1I;
+            }
+          }
+
+          // Stage 3 (len == 8, 45-deg [KERNEL] P0 zeta_8): 0 LUT lookups!
+          if (n >= 8) {
+            for (var b8 = 0; b8 < n; b8 += 8) {
+              // k = 0 (0 deg)
+              var a0R = reArr[b8], a0I = imArr[b8], c0R = reArr[b8 + 4], c0I = imArr[b8 + 4];
+              reArr[b8] = a0R + c0R; imArr[b8] = a0I + c0I;
+              reArr[b8 + 4] = a0R - c0R; imArr[b8 + 4] = a0I - c0I;
+
+              // k = 1 (45 deg = P0 * (1 +- i))
+              var a1R = reArr[b8 + 1], a1I = imArr[b8 + 1], c1R = reArr[b8 + 5], c1I = imArr[b8 + 5];
+              var p1R = isInv ? divRoundSym((c1R - c1I) * P0_INV_SQRT2_Q22, Q22_ONE) : divRoundSym((c1R + c1I) * P0_INV_SQRT2_Q22, Q22_ONE);
+              var p1I = isInv ? divRoundSym((c1R + c1I) * P0_INV_SQRT2_Q22, Q22_ONE) : divRoundSym((c1I - c1R) * P0_INV_SQRT2_Q22, Q22_ONE);
+              reArr[b8 + 1] = a1R + p1R; imArr[b8 + 1] = a1I + p1I;
+              reArr[b8 + 5] = a1R - p1R; imArr[b8 + 5] = a1I - p1I;
+
+              // k = 2 (90 deg = +-i)
+              var a2R = reArr[b8 + 2], a2I = imArr[b8 + 2], c2R = reArr[b8 + 6], c2I = imArr[b8 + 6];
+              var p2R = isInv ? -c2I : c2I;
+              var p2I = isInv ?  c2R : -c2R;
+              reArr[b8 + 2] = a2R + p2R; imArr[b8 + 2] = a2I + p2I;
+              reArr[b8 + 6] = a2R - p2R; imArr[b8 + 6] = a2I - p2I;
+
+              // k = 3 (135 deg = P0 * (-1 +- i))
+              var a3R = reArr[b8 + 3], a3I = imArr[b8 + 3], c3R = reArr[b8 + 7], c3I = imArr[b8 + 7];
+              var p3R = isInv ? divRoundSym((-c3R - c3I) * P0_INV_SQRT2_Q22, Q22_ONE) : divRoundSym((c3I - c3R) * P0_INV_SQRT2_Q22, Q22_ONE);
+              var p3I = isInv ? divRoundSym((c3R - c3I) * P0_INV_SQRT2_Q22, Q22_ONE)  : divRoundSym((-c3R - c3I) * P0_INV_SQRT2_Q22, Q22_ONE);
+              reArr[b8 + 3] = a3R + p3R; imArr[b8 + 3] = a3I + p3I;
+              reArr[b8 + 7] = a3R - p3R; imArr[b8 + 7] = a3I - p3I;
+            }
+          }
+
+          // Stages len == 16 .. N (53-bit wide complex accumulators)
+          for (var len = 16; len <= n; len <<= 1) {
+            var halfLen = len >>> 1;
+            var twStep = Math.trunc(n / len);
+            for (var base = 0; base < n; base += len) {
+              // j == 0 (0 deg, 0 mults)
+              var u0r = reArr[base], u0i = imArr[base];
+              var v0r = reArr[base + halfLen], v0i = imArr[base + halfLen];
+              reArr[base] = u0r + v0r;
+              imArr[base] = u0i + v0i;
+              reArr[base + halfLen] = u0r - v0r;
+              imArr[base + halfLen] = u0i - v0i;
+
+              for (var m = 1; m < halfLen; m++) {
+                var twIdx = m * twStep;
+                var wR = cosQ22[twIdx];
+                var wI = isInv ? sinQ22[twIdx] : -sinQ22[twIdx];
+                var idxU = base + m;
+                var idxV = idxU + halfLen;
+                var uR = reArr[idxU], uI = imArr[idxU];
+                var vR = reArr[idxV], vI = imArr[idxV];
+                var tR = divRoundSym(vR * wR - vI * wI, Q22_ONE);
+                var tI = divRoundSym(vR * wI + vI * wR, Q22_ONE);
+                reArr[idxU] = uR + tR;
+                imArr[idxU] = uI + tI;
+                reArr[idxV] = uR - tR;
+                imArr[idxV] = uI - tI;
+              }
+            }
+          }
+
+          if (scaleByN) {
+            for (var s = 0; s < n; s++) {
+              reArr[s] = divRoundSym(reArr[s], n);
+              imArr[s] = divRoundSym(imArr[s], n);
+            }
+          }
+          return { re: reArr, im: imArr };
+        }
+
+        // Synthesize a real N-point waveform from half-spectrum positive bins (k = 1 .. N/2 - 1) via Conjugate-Symmetric IFFT!
+        // Because X[N - k] = conj(X[k]) and X[0] = X[N/2] = 0, the output time-domain wave is guaranteed 100% real and zero-DC!
+        function synthesizeRealWaveFromBinsIfft(nSize, posBinRe, posBinIm, targetPeak24) {
+          var n = Math.trunc(nSize || 16384);
+          var halfN = Math.trunc(n / 2);
+          var re = new Int32Array(n);
+          var im = new Int32Array(n);
+          var lim = Math.min(halfN - 1, posBinRe.length - 1);
+          for (var k = 1; k <= lim; k++) {
+            var br = posBinRe[k];
+            var bi = posBinIm[k];
+            if (br === 0 && bi === 0) continue;
+            re[k] = br;
+            im[k] = bi;
+            re[n - k] = br;
+            im[n - k] = -bi;
+          }
+          transformComplexQ22Into(re, im, true, false);
+
+          var peak = 1;
+          var sum = 0;
+          for (var i = 0; i < n; i++) {
+            var v = re[i];
+            sum += v;
+            var av = v < 0 ? -v : v;
+            if (av > peak) peak = av;
+          }
+          var mean = Math.trunc(sum / n);
+          var pkTarget = clampInt(targetPeak24 || 2097152, 1024, FULL_SCALE_24);
+          var out = new Int32Array(n);
+          var pk2 = 1;
+          for (var j = 0; j < n; j++) {
+            var c = re[j] - mean;
+            out[j] = c;
+            var ac = c < 0 ? -c : c;
+            if (ac > pk2) pk2 = ac;
+          }
+          for (var m = 0; m < n; m++) {
+            out[m] = cleanZero(Math.trunc((out[m] * pkTarget) / pk2));
+          }
+          return out;
+        }
+
+        // ====================================================================
+        // ENGINE 2: ROSETTA LINE-5 PROTH NUMBER-THEORETIC TRANSFORM (NTT)
+        //           (62493, 30758) ~ (15*2^27 + 1) == 2,013,265,921 (0-LSB LOSS!)
+        // ====================================================================
+        // Exact 53-bit-safe modular product (a * b) % 2,013,265,921 with BigInt == 0!
+        // Splits a into 15-bit halves: max intermediate <= 65535 * 2,013,265,920 == 1.319e14 << 2^53 - 1!
+        function mulModP(aIn, bIn) {
+          var a = aIn % NTT_PRIME;
+          if (a < 0) a += NTT_PRIME;
+          var b = bIn % NTT_PRIME;
+          if (b < 0) b += NTT_PRIME;
+          var aHi = Math.trunc(a / 32768);
+          var aLo = a - aHi * 32768;
+          var hiTerm = (aHi * b) % NTT_PRIME;
+          return cleanZero(((hiTerm * 32768) + (aLo * b)) % NTT_PRIME);
+        }
+
+        function modPowP(baseIn, expIn) {
+          var res = 1;
+          var b = baseIn % NTT_PRIME;
+          if (b < 0) b += NTT_PRIME;
+          var e = Math.max(0, Math.trunc(expIn || 0));
+          while (e > 0) {
+            if ((e & 1) !== 0) res = mulModP(res, b);
+            b = mulModP(b, b);
+            e = Math.trunc(e / 2);
+          }
+          return res;
+        }
+
+        // Discover & seal [L04_EXT_PROTH_Z2] primitive 2^27-th root & O(1) 3-ring sqrt(2) tap mod P
+        var PROTH_TAP = (function initProthQzeta8Tap() {
+          var halfOrder = Math.trunc((NTT_PRIME - 1) / 2);
+          var genA = 2;
+          while (genA < 97) {
+            if (modPowP(genA, halfOrder) === (NTT_PRIME - 1)) break;
+            genA += 1;
+          }
+          // [L04_EXT_PROTH_Z2]: x_r == a^(k * 2^r) % N; x_0 is primitive 2^27-th root of unity!
+          var x0 = modPowP(genA, NTT_K_ODD);
+          var x24 = modPowP(x0, 1 << 24); // zeta_8 (order 8)
+          var x25 = modPowP(x0, 1 << 25); // zeta_4 = i (order 4, x25^2 == -1 mod P)
+          var x26 = modPowP(x0, 1 << 26); // -1 == P - 1
+          // Rosetta [L04_EXT_PROTH_Z2] exact identity: sqrt(2) == x_{n-3} * (1 - x_{n-2}) % N
+          var sqrt2Mod = mulModP(x24, (1 + NTT_PRIME - x25) % NTT_PRIME);
+          return {
+            genA: genA,
+            root27: x0,
+            invRoot27: modPowP(x0, NTT_PRIME - 2),
+            zeta8Mod: x24,
+            imagMod: x25,
+            minusOneMod: x26,
+            sqrt2Mod: sqrt2Mod
+          };
+        })();
+
+        function nttTransformInto(arr, inverseFlag) {
+          var n = arr.length;
+          var plan = getTwiddlePlan(n);
+          var bitRev = plan.bitRev;
+          for (var i = 0; i < n; i++) {
+            var j = bitRev[i];
+            if (j > i) {
+              var t0 = arr[i]; arr[i] = arr[j]; arr[j] = t0;
+            }
+          }
+          var baseRoot = inverseFlag ? PROTH_TAP.invRoot27 : PROTH_TAP.root27;
+          for (var len = 2; len <= n; len <<= 1) {
+            var halfLen = len >>> 1;
+            var shiftExp = Math.trunc((1 << NTT_TWO_EXP) / len);
+            var wLen = modPowP(baseRoot, shiftExp);
+            for (var base = 0; base < n; base += len) {
+              var w = 1;
+              for (var k = 0; k < halfLen; k++) {
+                var u = arr[base + k];
+                var v = mulModP(arr[base + k + halfLen], w);
+                var sum = u + v;
+                if (sum >= NTT_PRIME) sum -= NTT_PRIME;
+                var diff = u - v;
+                if (diff < 0) diff += NTT_PRIME;
+                arr[base + k] = sum;
+                arr[base + k + halfLen] = diff;
+                w = mulModP(w, wLen);
+              }
+            }
+          }
+          if (inverseFlag) {
+            var invN = modPowP(n, NTT_PRIME - 2);
+            for (var m = 0; m < n; m++) {
+              arr[m] = mulModP(arr[m], invN);
+            }
+          }
+          return arr;
+        }
+
+        // Exact 0-LSB Overlap-Add Linear Convolution for Full 24-Bit Signals via Two-Limb (Lo12 + 4096*Hi12) Line-5 Proth NTT!
+        // Because |limb| <= 4095 and sum(|irQ14|) <= 131,072, max dot product <= 536,870,912 < NTT_PRIME / 2 (1,006,632,960):
+        // literally 0 rounding error across arbitrary IR lengths!
+        function convolveNttExactInt24(sigArr, irQ14Arr, normDivIn) {
+          var nSig = sigArr ? sigArr.length : 0;
+          var nIr = irQ14Arr ? irQ14Arr.length : 0;
+          var out = new Int32Array(nSig);
+          if (nSig === 0 || nIr === 0) return out;
+          var normDiv = Math.max(1, Math.trunc(normDivIn || 16384));
+
+          var blockN = 256;
+          while (blockN < nIr * 2 && blockN < 8192) blockN <<= 1;
+          var stepL = blockN - nIr + 1;
+
+          var hMod = new Int32Array(blockN);
+          for (var h = 0; h < nIr; h++) {
+            var hv = Math.trunc(irQ14Arr[h] || 0);
+            hMod[h] = hv < 0 ? (hv + NTT_PRIME) : hv;
+          }
+          nttTransformInto(hMod, false);
+
+          var fullLen = nSig + nIr;
+          var accLo = new Int32Array(fullLen);
+          var accHi = new Int32Array(fullLen);
+          var bufLo = new Int32Array(blockN);
+          var bufHi = new Int32Array(blockN);
+
+          for (var pos = 0; pos < nSig; pos += stepL) {
+            var chunkEnd = Math.min(nSig, pos + stepL);
+            for (var z = 0; z < blockN; z++) { bufLo[z] = 0; bufHi[z] = 0; }
+            for (var s = pos; s < chunkEnd; s++) {
+              var v = Math.trunc(sigArr[s] || 0);
+              var vLo = v % 4096;
+              var vHi = (v - vLo) / 4096;
+              var kIdx = s - pos;
+              bufLo[kIdx] = vLo < 0 ? (vLo + NTT_PRIME) : vLo;
+              bufHi[kIdx] = vHi < 0 ? (vHi + NTT_PRIME) : vHi;
+            }
+            nttTransformInto(bufLo, false);
+            nttTransformInto(bufHi, false);
+            for (var b = 0; b < blockN; b++) {
+              var hm = hMod[b];
+              bufLo[b] = mulModP(bufLo[b], hm);
+              bufHi[b] = mulModP(bufHi[b], hm);
+            }
+            nttTransformInto(bufLo, true);
+            nttTransformInto(bufHi, true);
+
+            var halfP = Math.trunc(NTT_PRIME / 2);
+            var copyLim = Math.min(blockN, fullLen - pos);
+            for (var c = 0; c < copyLim; c++) {
+              var rLo = bufLo[c] > halfP ? (bufLo[c] - NTT_PRIME) : bufLo[c];
+              var rHi = bufHi[c] > halfP ? (bufHi[c] - NTT_PRIME) : bufHi[c];
+              accLo[pos + c] += rLo;
+              accHi[pos + c] += rHi;
+            }
+          }
+
+          var remNtt = new Int32Array(1);
+          for (var i = 0; i < nSig; i++) {
+            var wide = accHi[i] * 4096 + accLo[i];
+            var scaled = (normDiv & (normDiv - 1)) === 0
+              ? phiCarryDivInto(wide, normDiv, remNtt, 0)
+              : Math.trunc(wide / normDiv);
+            out[i] = clampInt(scaled, -FULL_SCALE_24, FULL_SCALE_24);
+          }
+          return out;
+        }
+
+        // ====================================================================
+        // ENGINE 3: PHASE-COHERENT DUAL-IFFT PADSYNTH INSTRUMENT SYNTHESIZER
+        // ====================================================================
+        // 16,384-sample (341 ms @ 48 kHz, 2.93 Hz bin resolution) dual phase-coherent IFFT table cache
+        var PAD_N = 16384;
+        var PAD_HALF = 8192;
+        var padTableCache = Object.create(null);
+        var padTableKeys = [];
+
+        function getHarmonicProfileForFamily(familyIdx) {
+          if (familyIdx === 1) return GTR_CLEAN_HARM32_Q14;
+          if (familyIdx === 2) return GTR_PALM_HARM32_Q14;
+          if (familyIdx === 3) return ACOUSTIC_SITKA_HARM32_Q14;
+          if (familyIdx === 4) return BASS_PICKED_HARM32_Q14;
+          if (familyIdx === 7) return ORGAN_CHOIR_HARM32_Q14;
+          return GTR_PAF_HARM32_Q14;
+        }
+
+        // Deterministic [S17] Weyl(-1,1) + Word_239 quadrature phase lookup on the 16,384-point twiddle circle
+        function weylPhaseCosSinQ14(seedIdx) {
+          var plan = getTwiddlePlan(PAD_N);
+          var w2378 = coreOps.stepWeyl2378(seedIdx);
+          var a239 = coreOps.AMMANN_239[seedIdx % 239];
+          var phIdx = ((w2378 * 7) + (a239 * 4096) + ((seedIdx * 1597) & 16383)) & (PAD_N - 1);
+          var half = PAD_HALF;
+          var c22 = phIdx < half ? plan.cosQ22[phIdx] : -plan.cosQ22[phIdx - half];
+          var s22 = phIdx < half ? plan.sinQ22[phIdx] : -plan.sinQ22[phIdx - half];
+          return [divRoundSym(c22, 256), divRoundSym(s22, 256)]; // exact Q14 [-16384..+16384]
+        }
+
+        // Build cached Phase-Coherent Dual-IFFT Pair { brightWave, warmWave, transient1024, cyclesC0, tblFreqTenths }
+        // Linearity law: alpha*IFFT(S_bright) + (1-alpha)*IFFT(S_warm) === IFFT(alpha*S_bright + (1-alpha)*S_warm)
+        // with 0 phase cancellation because every bin k shares the exact same [S17] Weyl phase angle!
+        function getDualPadTables(freqTenthsIn, fsCfg) {
+          var fT = clampInt(freqTenthsIn || 1100, 280, 14000);
+          var fam = clampInt(fsCfg.voiceFamily, 0, 7);
+          var bw = clampInt(fsCfg.bwSpread, 0, 3);
+          var stiff = clampInt(fsCfg.stiffnessMode, 0, 3);
+          var tilt = clampInt(fsCfg.harmTilt, 0, 3);
+          var atk = clampInt(fsCfg.attackEdge, 0, 3);
+
+          // Quantize pitch bucket to integer cycle count C0 inside 16,384 samples so cache hits cleanly across phrases!
+          var cyclesC0 = clampInt(Math.trunc((fT * PAD_N + 240000) / (SAMPLE_RATE * 10)), 6, 1200);
+          var cacheKey = fam + ":" + bw + ":" + stiff + ":" + tilt + ":" + atk + ":" + cyclesC0;
+          if (padTableCache[cacheKey]) return padTableCache[cacheKey];
+
+          var tblFreqTenths = Math.trunc((cyclesC0 * SAMPLE_RATE * 10) / PAD_N);
+          var brRe = new Int32Array(PAD_HALF);
+          var brIm = new Int32Array(PAD_HALF);
+          var wmRe = new Int32Array(PAD_HALF);
+          var wmIm = new Int32Array(PAD_HALF);
+
+          // Sideband Gaussian-like integer weights Q10 for delta = 0, +-1, +-2, +-3 bins
+          var BELL_WEIGHTS_Q10 = [1024, 612, 236, 68];
+          var TILT_HIGH_Q10 = [700, 1024, 1340, 1680][tilt];
+          // Wound core stiffness parameter B in parts-per-million: B * h^2 / 2
+          var stiffPpm = stiff === 0 ? 0 : (stiff === 1 ? (fT <= 1800 ? 68 : 24) : (stiff === 2 ? 145 : 260));
+
+          if (fam === 5 || fam === 6) {
+            // Inharmonic Drum Membrane Bessel (fam == 5) or B20 Bronze Cymbal Chladni Plate (fam == 6)
+            var modes = fam === 5 ? DRUM_BESSEL_MODES16 : CYMBAL_CHLADNI_MODES24;
+            for (var mi = 0; mi < modes.length; mi++) {
+              var ratioPermil = modes[mi][0];
+              var baseAmp14 = modes[mi][1];
+              if (mi >= 3) baseAmp14 = Math.trunc((baseAmp14 * TILT_HIGH_Q10) / 1024);
+              var centerBinM = Math.trunc((cyclesC0 * ratioPermil + 500) / 1000);
+              if (centerBinM < 2 || centerBinM >= PAD_HALF - 8) continue;
+              var spreadM = fam === 6 ? clampInt(1 + bw, 1, 3) : clampInt(mi >= 2 ? bw : 0, 0, 2);
+              var warmRatio10 = fam === 5 ? (mi === 0 ? 1024 : Math.max(40, Math.trunc(720 / (mi + 1)))) : Math.max(180, 960 - mi * 28);
+              for (var dm = -spreadM; dm <= spreadM; dm++) {
+                var bIdxM = centerBinM + dm;
+                if (bIdxM < 1 || bIdxM >= PAD_HALF - 1) continue;
+                var wBellM = BELL_WEIGHTS_Q10[dm < 0 ? -dm : dm];
+                var ampBinM = Math.trunc((baseAmp14 * wBellM) / 1024);
+                var phM = weylPhaseCosSinQ14(bIdxM * 13 + fam * 313 + cyclesC0 * 7);
+                var reValM = Math.trunc((ampBinM * phM[0]) / 16384);
+                var imValM = Math.trunc((ampBinM * phM[1]) / 16384);
+                brRe[bIdxM] += reValM;
+                brIm[bIdxM] += imValM;
+                wmRe[bIdxM] += Math.trunc((reValM * warmRatio10) / 1024);
+                wmIm[bIdxM] += Math.trunc((imValM * warmRatio10) / 1024);
+              }
+            }
+          } else {
+            // Harmonic + Stiff-Core Plucked String / Bass / Organ / Choir Spectrum (h = 1 .. 32)
+            var prof32 = getHarmonicProfileForFamily(fam);
+            for (var h = 1; h <= 32; h++) {
+              // Stiff string partial frequency f_h = h * f0 * sqrt(1 + B * h^2) via exact roundIsqrt53!
+              var stiffFactorPermil = stiffPpm > 0
+                ? roundIsqrt53(1000000 + stiffPpm * h * h)
+                : 1000;
+              var centerBin = Math.trunc((cyclesC0 * h * stiffFactorPermil + 500) / 1000);
+              // Strict Nyquist anti-aliasing fence (< 20,200 Hz => bin < 6895)
+              if (centerBin < 1 || centerBin >= 6895) break;
+
+              var hAmp14 = prof32[h - 1];
+              if (h >= 4) {
+                var tiltMix10 = 1024 + Math.trunc(((TILT_HIGH_Q10 - 1024) * Math.min(16, h - 3)) / 16);
+                hAmp14 = Math.trunc((hAmp14 * tiltMix10) / 1024);
+              }
+              // Boost upper pick-bite harmonics slightly on hard Tortex attack (attackEdge 2..3), soften on finger/legato (0)
+              if (h >= 5) {
+                var atkBoost10 = [680, 900, 1080, 1260][atk];
+                hAmp14 = Math.trunc((hAmp14 * atkBoost10) / 1024);
+              }
+              // Direct Fourier-domain Alnico/PAF Magnetic Coil Inductance Formant (1.6..3.6 kHz vocal bite, zero IIR phase smear!)
+              var freqHzEst = Math.trunc((centerBin * SAMPLE_RATE) / PAD_N);
+              if (fam === 0 || fam === 2) {
+                if (freqHzEst < 115) {
+                  hAmp14 = Math.trunc((hAmp14 * 840) / 1024);
+                } else if (freqHzEst >= 1450 && freqHzEst <= 3800) {
+                  var distPeak = Math.abs(freqHzEst - 2450);
+                  var pafPeak10 = 1024 + Math.trunc(((1350 - Math.min(1350, distPeak)) * 520) / 1350);
+                  hAmp14 = Math.trunc((hAmp14 * pafPeak10) / 1024);
+                }
+              } else if (fam === 1 && freqHzEst >= 2100 && freqHzEst <= 5200) {
+                // Single-coil Alnico V 3.4 kHz glassy bell peak
+                var scDist = Math.abs(freqHzEst - 3400);
+                var scPeak10 = 1024 + Math.trunc(((1800 - Math.min(1800, scDist)) * 440) / 1800);
+                hAmp14 = Math.trunc((hAmp14 * scPeak10) / 1024);
+              }
+
+              // CRITICAL ACOUSTIC GUARD: Keep fundamentals & low octaves (< 380 Hz => bin < 130) 100% single-bin pitch-locked
+              // so low Eb2/Db2 power chords NEVER wobble in pitch, while opening PADsynth ensemble bloom on upper partials!
+              var spreadBins = 0;
+              if (bw > 0 && centerBin >= 130) {
+                if (centerBin < 480) spreadBins = bw >= 2 ? 1 : 0;
+                else if (centerBin < 1400) spreadBins = Math.min(2, bw);
+                else spreadBins = bw;
+              }
+
+              // Sustained warm-body spectrum retains 100% of H1..H3 (including full 82% H2 octave warmth!)
+              // while naturally rolling down upper harmonics h >= 5 like wood/saddle absorption!
+              var warmKeep10 = h <= 2 ? 1024 : (h === 3 ? 960 : (h === 4 ? 880 : Math.max(96, Math.trunc(3400 / (h + 1)))));
+              if (fam === 2) {
+                // Palm-mute flesh damps upper harmonics even faster into tight low-mid thud
+                warmKeep10 = h === 1 ? 1024 : (h === 2 ? 840 : Math.max(16, Math.trunc(900 / (h * h))));
+              } else if (fam === 7) {
+                // Sustained organ/choir holds steady harmonic spectrum
+                warmKeep10 = 980;
+              }
+
+              var normBell10 = spreadBins === 0 ? 1024 : (spreadBins === 1 ? 1560 : (spreadBins === 2 ? 1820 : 1910));
+              for (var d = -spreadBins; d <= spreadBins; d++) {
+                var bIdx = centerBin + d;
+                if (bIdx < 1 || bIdx >= PAD_HALF - 1) continue;
+                var wBell = BELL_WEIGHTS_Q10[d < 0 ? -d : d];
+                // On 420..900 Hz partials with spreadBins==1, keep sidebands subtle (-14 dB) for crisp focus
+                if (centerBin < 320 && d !== 0) wBell = Math.trunc(wBell / 3);
+                var ampBin = Math.trunc((hAmp14 * wBell) / normBell10);
+                if (ampBin <= 0) continue;
+
+                // Deterministic [S17] Weyl phase per bin — shared identically between brRe/Im and wmRe/Im!
+                var ph = weylPhaseCosSinQ14(bIdx * 17 + h * 239 + cyclesC0 * 31 + fam * 97);
+                var reV = Math.trunc((ampBin * ph[0]) / 16384);
+                var imV = Math.trunc((ampBin * ph[1]) / 16384);
+                brRe[bIdx] += reV;
+                brIm[bIdx] += imV;
+                wmRe[bIdx] += Math.trunc((reV * warmKeep10) / 1024);
+                wmIm[bIdx] += Math.trunc((imV * warmKeep10) / 1024);
+              }
+            }
+          }
+
+          var brightWave = synthesizeRealWaveFromBinsIfft(PAD_N, brRe, brIm, 2097152);
+          var warmWave   = synthesizeRealWaveFromBinsIfft(PAD_N, wmRe, wmIm, 1960000);
+
+          // Synthesize 1,024-sample (21 ms) Pure-IFFT Physical Pick / Wood-Body Attack Transient Impulse
+          var trRe = new Int32Array(512);
+          var trIm = new Int32Array(512);
+          for (var tk = 2; tk < 140; tk++) {
+            // Dual-lobe acoustic transient: 110..280 Hz mahogany/birch knock (bins 2..6) + 1.3..4.4 kHz Tortex pick edge (bins 28..96)
+            var woodLobe = tk <= 8 ? (12000 - Math.abs(tk - 4) * 2200) : 0;
+            var pickLobe = (tk >= 22 && tk <= 108) ? (9600 - Math.abs(tk - 58) * 165) : 0;
+            var tMag = Math.max(0, woodLobe) + Math.max(0, fam === 2 ? Math.trunc(pickLobe / 2) : pickLobe);
+            if (tMag <= 0) continue;
+            var tPh = weylPhaseCosSinQ14(tk * 43 + cyclesC0 * 19 + atk * 131);
+            trRe[tk] = Math.trunc((tMag * tPh[0]) / 16384);
+            trIm[tk] = Math.trunc((tMag * tPh[1]) / 16384);
+          }
+          var rawTrans1024 = synthesizeRealWaveFromBinsIfft(1024, trRe, trIm, 1450000);
+          var transient1024 = new Int32Array(1024);
+          var trEnv20 = 1048576;
+          var trTau = fam === 2 ? 170 : (atk === 0 ? 110 : 210);
+          for (var ti = 0; ti < 1024; ti++) {
+            var trRamp10 = ti < 16 ? Math.trunc((ti * 1024) / 16) : 1024;
+            transient1024[ti] = Math.trunc((Math.trunc((rawTrans1024[ti] * trEnv20) / 1048576) * trRamp10) / 1024);
+            trEnv20 = coreOps.stepEnvQ20(trEnv20, trTau);
+          }
+
+          var entry = {
+            cyclesC0: cyclesC0,
+            tblFreqTenths: tblFreqTenths,
+            brightWave: brightWave,
+            warmWave: warmWave,
+            transient1024: transient1024
+          };
+          if (padTableKeys.length >= 32) {
+            var oldK = padTableKeys.shift();
+            delete padTableCache[oldK];
+          }
+          padTableKeys.push(cacheKey);
+          padTableCache[cacheKey] = entry;
+          return entry;
+        }
+
+        // 4-Point Integer Cubic Hermite Sub-Sample Wavetable Reader (frac10 in 0..1023, mask = N - 1, 0 zipper noise on slides!)
+        function readHermiteWaveInt24(waveArr, mask, idxInt, frac10) {
+          var ym1 = waveArr[(idxInt - 1) & mask];
+          var y0  = waveArr[idxInt & mask];
+          var y1  = waveArr[(idxInt + 1) & mask];
+          var y2  = waveArr[(idxInt + 2) & mask];
+          var c1 = Math.trunc((y1 - ym1) / 2);
+          var c2 = ym1 - Math.trunc((5 * y0) / 2) + 2 * y1 - Math.trunc(y2 / 2);
+          var c3 = Math.trunc((y2 - ym1) / 2) + Math.trunc((3 * (y0 - y1)) / 2);
+          var t1 = Math.trunc((c3 * frac10) / 1024) + c2;
+          var t2 = Math.trunc((t1 * frac10) / 1024) + c1;
+          return y0 + Math.trunc((t2 * frac10) / 1024);
+        }
+
+        // Render Polyphonic Guitar / Multi-Instrument Note or Chord Event Directly via Phase-Coherent DQF Fourier IFFT!
+        // Drop-in compatible signature with renderPhysicalGuitarEventInt24(freqsArr, nSamplesIn, opts).
+        function renderFourierGuitarEventInt24(freqsArr, nSamplesIn, opts) {
+          var nSamples = Math.max(128, Math.trunc(nSamplesIn || 4800));
+          var outBuf = new Int32Array(nSamples);
+          var nV = freqsArr ? freqsArr.length : 0;
+          if (nV === 0) return outBuf;
+
+          var cfg = opts || {};
+          var isPalm = Boolean(cfg.palmMute);
+          var isLegato = Boolean(!isPalm && cfg.legatoSlur);
+          var isClean = Boolean(cfg.isClean);
+          var velQ10 = clampInt(cfg.velQ10 !== undefined ? cfg.velQ10 : 920, 380, 1024);
+          var rollStep = Math.max(0, Math.trunc(cfg.rollSamples || 0));
+          var slideFromT = cfg.slideFromTenths > 0 ? Math.trunc(cfg.slideFromTenths) : 0;
+          var slideSamples = slideFromT > 0 ? Math.min(Math.trunc(nSamples / 3), 2400) : 0;
+
+          var fsSpec = cfg.fsSpec
+            ? codec.decode(codec.encode(cfg.fsSpec))
+            : {
+                voiceFamily: isPalm ? 2 : (isClean ? 1 : 0),
+                bwSpread: 2,
+                stiffnessMode: 1,
+                attackEdge: isLegato ? 0 : (isClean ? 1 : 2),
+                harmTilt: isClean ? 2 : 1,
+                nttRoomEnable: 0
+              };
+          if (isPalm && cfg.autoPalmFamily !== false && fsSpec.voiceFamily <= 1) {
+            fsSpec = {
+              voiceFamily: 2,
+              bwSpread: Math.min(1, fsSpec.bwSpread),
+              stiffnessMode: fsSpec.stiffnessMode,
+              attackEdge: fsSpec.attackEdge,
+              harmTilt: fsSpec.harmTilt,
+              nttRoomEnable: fsSpec.nttRoomEnable
+            };
+          }
+
+          var polyDiv = cfg.isArp6 ? 2 : 1;
+          var voiceAmp24 = Math.trunc((isClean ? 2050000 : (nV >= 3 ? 1580000 : (nV === 2 ? 1880000 : 2420000))) / polyDiv);
+          var ampScale10 = Math.trunc((voiceAmp24 * (384 + Math.trunc((velQ10 * 640) / 1024))) / (2097152));
+
+          var tables = [];
+          var phaseQ10Arr = new Int32Array(nV);
+          var targetStepQ10Arr = new Int32Array(nV);
+          var startStepQ10Arr = slideSamples > 0 ? new Int32Array(nV) : null;
+          var onsetArr = new Int32Array(nV);
+          var ampEnv20Arr = new Int32Array(nV);
+          var brtEnv20Arr = new Int32Array(nV);
+          var ampTauArr = new Int32Array(nV);
+          var brtTauArr = new Int32Array(nV);
+          var chirp14Arr = new Int32Array(nV);
+
+          for (var v = 0; v < nV; v++) {
+            var fT = Math.max(280, Math.trunc(freqsArr[v] || 1556));
+            onsetArr[v] = v * rollStep;
+            var tbl = getDualPadTables(fT, fsSpec);
+            tables.push(tbl);
+            // Stagger starting macro-phase across chord strings by coprime Word_239 offsets so 3-string power chords
+            // never constructively spike on sample 0 while keeping all harmonics phase-locked within each string!
+            phaseQ10Arr[v] = (((v * 4099) + (fT * 13)) & (PAD_N - 1)) * 1024;
+            targetStepQ10Arr[v] = Math.max(64, Math.trunc((fT * 1024 + (tbl.tblFreqTenths >> 1)) / tbl.tblFreqTenths));
+            if (startStepQ10Arr) {
+              var sT = v === 0 ? slideFromT : Math.max(250, Math.trunc((fT * slideFromT) / Math.max(1, freqsArr[0])));
+              startStepQ10Arr[v] = Math.max(64, Math.trunc((sT * 1024 + (tbl.tblFreqTenths >> 1)) / tbl.tblFreqTenths));
+            }
+            ampEnv20Arr[v] = 1048576;
+            brtEnv20Arr[v] = isLegato ? 640000 : 1048576;
+            var isDrum = fsSpec.voiceFamily === 5 || fsSpec.voiceFamily === 6;
+            ampTauArr[v] = isDrum
+              ? (fsSpec.voiceFamily === 5 ? 9600 : 28000)
+              : (isPalm ? 7800 : (fsSpec.voiceFamily === 7 ? 320000 : (isClean ? 148000 : 112000)));
+            brtTauArr[v] = isPalm ? 4200 : (isClean ? 48000 : 38000);
+            chirp14Arr[v] = (isLegato || isClean || fsSpec.voiceFamily === 7) ? 0 : (fsSpec.voiceFamily === 5 ? 32768 : 16384);
+          }
+
+          var transScale10 = [220, 480, 780, 1080][clampInt(fsSpec.attackEdge, 0, 3)];
+          if (isLegato) transScale10 = Math.trunc(transScale10 / 3);
+          var atkRampSmp = isLegato ? 84 : 24;
+          var relRampSmp = Math.min(240, Math.max(32, Math.trunc(nSamples / 16)));
+          var padMask = PAD_N - 1;
+          var remMix = new Int32Array(1);
+
+          for (var i = 0; i < nSamples; i++) {
+            var slidePermil = 1000;
+            if (slideSamples > 0 && i < slideSamples) {
+              var remSl = slideSamples - i;
+              var remPct = Math.trunc((remSl * 100) / slideSamples);
+              slidePermil = 1000 - Math.trunc((remPct * remPct * remPct) / 1000);
+            }
+
+            // Natural wrist vibrato (<= 4.5 cents after 280 ms) strictly on sustained single-note leads
+            var vibPpm = 0;
+            if (nV === 1 && !isPalm && nSamples >= 22000 && i > 13440 && fsSpec.voiceFamily <= 3) {
+              var vAge = i - 13440;
+              var vScale10 = vAge < 9600 ? Math.trunc((vAge * 1024) / 9600) : 1024;
+              var vPos = vAge % 9230;
+              var triLfo10 = vPos < 2307
+                ? Math.trunc((vPos * 1024) / 2307)
+                : (vPos < 6922 ? (1024 - Math.trunc(((vPos - 2307) * 2048) / 4615)) : (-1024 + Math.trunc(((vPos - 6922) * 1024) / 2308)));
+              vibPpm = Math.trunc((triLfo10 * vScale10 * 240) / (1024 * 1024));
+            }
+
+            var accWide = 0;
+            for (var k = 0; k < nV; k++) {
+              var locI = i - onsetArr[k];
+              if (locI < 0) continue;
+
+              var tb = tables[k];
+              var stepQ10 = targetStepQ10Arr[k];
+              if (startStepQ10Arr && slidePermil < 1000) {
+                stepQ10 = startStepQ10Arr[k] + Math.trunc(((targetStepQ10Arr[k] - startStepQ10Arr[k]) * slidePermil) / 1000);
+              }
+              if (chirp14Arr[k] > 128 && slideSamples === 0) {
+                var chScale = fsSpec.voiceFamily === 5 ? 42000 : 640000;
+                stepQ10 += Math.trunc((stepQ10 * chirp14Arr[k]) / chScale);
+                chirp14Arr[k] = Math.trunc((chirp14Arr[k] * (fsSpec.voiceFamily === 5 ? 15800 : 14680)) / 16384);
+              }
+              if (vibPpm !== 0) {
+                stepQ10 += Math.trunc((stepQ10 * vibPpm) / 131072);
+              }
+
+              var phQ10 = phaseQ10Arr[k];
+              var idxInt = (phQ10 >>> 10) & padMask;
+              var frac10 = phQ10 & 1023;
+              phaseQ10Arr[k] = (phQ10 + stepQ10) & ((PAD_N * 1024) - 1);
+
+              // Phase-coherent dual-IFFT read (bright attack spectrum -> warm sustained wood body, 0 phase cancellation!)
+              var sBright = readHermiteWaveInt24(tb.brightWave, padMask, idxInt, frac10);
+              var sWarm   = readHermiteWaveInt24(tb.warmWave,   padMask, idxInt, frac10);
+              var brt10 = brtEnv20Arr[k] >>> 10;
+              var morphed24 = sWarm + Math.trunc(((sBright - sWarm) * brt10) / 1024);
+
+              var env14 = ampEnv20Arr[k] >>> 6;
+              var voiced24 = Math.trunc((morphed24 * env14) / 16384);
+              if (locI < 1024 && transScale10 > 0) {
+                voiced24 += Math.trunc((tb.transient1024[locI] * transScale10) / 1024);
+              }
+
+              ampEnv20Arr[k] = coreOps.stepEnvQ20(ampEnv20Arr[k], ampTauArr[k]);
+              brtEnv20Arr[k] = coreOps.stepEnvQ20(brtEnv20Arr[k], brtTauArr[k]);
+
+              var atk10 = locI < atkRampSmp ? Math.trunc((locI * 1024) / atkRampSmp) : 1024;
+              accWide += voiced24 * ampScale10 * atk10;
+            }
+
+            var sample24 = phiCarryDivInto(accWide, 1024 * 1024, remMix, 0);
+            if (i >= nSamples - relRampSmp) {
+              var remTail = nSamples - 1 - i;
+              sample24 = Math.trunc((sample24 * remTail) / relRampSmp);
+            }
+            outBuf[i] = clampInt(sample24, -FULL_SCALE_24, FULL_SCALE_24);
+          }
+
+          if (fsSpec.nttRoomEnable === 1) {
+            return convolveNttExactInt24(outBuf, STUDIO_WOOD_ROOM64_Q14, 16384);
+          }
+          return outBuf;
+        }
+
+        function verify() {
+          // 1. Codec Bijection + .code Echo + 32/32 1-Bit Chiral16 Self-Healing
+          if (!codec.verifyKeyspace()) return false;
+          var d0 = codec.encode(codec.defaults);
+          if (d0 < FS1_BASE || d0 >= FS1_BASE + FS1_SPAN) return false;
+          var dec0 = codec.decode(d0);
+          if (!dec0 || dec0.code !== d0) return false;
+          for (var p = 0; p < FS_PRESETS_4.length; p++) {
+            var pc = codec.encode(FS_PRESETS_4[p].spec);
+            if (codec.encode(codec.decode(pc)) !== pc) return false;
+            var hex = codec.packPatchHex(pc);
+            if (!/^FS1[0-9A-F]{8}$/.test(hex)) return false;
+            for (var bit = 0; bit < 32; bit++) {
+              var nibIdx = bit >>> 2;
+              var bitInNib = 3 - (bit & 3);
+              var body = hex.slice(3);
+              var nib = parseInt(body[nibIdx], 16) ^ (1 << bitInNib);
+              var flipped = "FS1" + body.slice(0, nibIdx) + nib.toString(16).toUpperCase() + body.slice(nibIdx + 1);
+              var healed = codec.unpackAndHealPatchHex(flipped);
+              if (!healed.valid || healed.code !== pc || !healed.healed) return false;
+            }
+          }
+
+          // 2. Rosetta.txt Line-5 Proth Z[sqrt(2)] Norm & [L04_EXT_PROTH_Z2] 3-Ring sqrt(2) Tap Proof
+          var normLine5 = (NTT_TRACK_A * NTT_TRACK_A) - 2 * (NTT_TRACK_B * NTT_TRACK_B);
+          if (normLine5 !== NTT_PRIME || NTT_PRIME !== (NTT_K_ODD * (1 << NTT_TWO_EXP) + 1)) return false;
+          if (PROTH_TAP.minusOneMod !== (NTT_PRIME - 1)) return false;
+          if (mulModP(PROTH_TAP.imagMod, PROTH_TAP.imagMod) !== (NTT_PRIME - 1)) return false;
+          if (mulModP(PROTH_TAP.zeta8Mod, PROTH_TAP.zeta8Mod) !== PROTH_TAP.imagMod) return false;
+          if (mulModP(PROTH_TAP.sqrt2Mod, PROTH_TAP.sqrt2Mod) !== 2) return false;
+
+          // 3. Exact 0-LSB Proth NTT/INTT Bijection & Linear Convolution Identity
+          var testNtt = new Int32Array(64);
+          var origNtt = new Int32Array(64);
+          for (var n = 0; n < 64; n++) {
+            var val = ((n * 19937) % 500000) - 250000;
+            origNtt[n] = val;
+            testNtt[n] = val < 0 ? (val + NTT_PRIME) : val;
+          }
+          nttTransformInto(testNtt, false);
+          nttTransformInto(testNtt, true);
+          var halfP = Math.trunc(NTT_PRIME / 2);
+          for (var c = 0; c < 64; c++) {
+            var rec = testNtt[c] > halfP ? (testNtt[c] - NTT_PRIME) : testNtt[c];
+            if (rec !== origNtt[c]) return false;
+          }
+          var irTest = new Int32Array([8192, -3200, 1600, -800, 400]);
+          var sigTest = new Int32Array(48);
+          for (var si = 0; si < 48; si++) sigTest[si] = (si % 2 === 0 ? 1800000 : -1450000) + si * 1024;
+          var convFast = convolveNttExactInt24(sigTest, irTest, 1);
+          for (var ci = 0; ci < 48; ci++) {
+            var direct = 0;
+            for (var hi = 0; hi < irTest.length; hi++) {
+              if (ci - hi >= 0) direct += sigTest[ci - hi] * irTest[hi];
+            }
+            if (convFast[ci] !== clampInt(direct, -FULL_SCALE_24, FULL_SCALE_24)) return false;
+          }
+
+          // 4. Q(zeta_8) Split-Radix FFT -> IFFT Round-Trip Precision & Even-Harmonic Preservation Guard
+          var re64 = new Int32Array(64), im64 = new Int32Array(64), ref64 = new Int32Array(64);
+          for (var fi = 0; fi < 64; fi++) {
+            var fv = ((fi * 7919) % 1200000) - 600000;
+            re64[fi] = fv;
+            ref64[fi] = fv;
+          }
+          transformComplexQ22Into(re64, im64, false, false);
+          transformComplexQ22Into(re64, im64, true, true);
+          for (var fk = 0; fk < 64; fk++) {
+            if (Math.abs(re64[fk] - ref64[fk]) > 8 || Math.abs(im64[fk]) > 8) return false;
+          }
+
+          // 5. Render PAF Guitar & Cymbal Voices: verify strong H2 octave preservation & Weyl generative divergence
+          var gtrPcm = renderFourierGuitarEventInt24([778], 8192, { isClean: false });
+          var cymPcm = renderFourierGuitarEventInt24([3200], 4096, {
+            fsSpec: { voiceFamily: 6, bwSpread: 2, stiffnessMode: 3, attackEdge: 3, harmTilt: 3, nttRoomEnable: 0 }
+          });
+          var pkG = 0, pkC = 0, diffGC = 0;
+          for (var gi = 0; gi < 4096; gi++) {
+            var ag = Math.abs(gtrPcm[gi]), ac2 = Math.abs(cymPcm[gi]);
+            if (ag > pkG) pkG = ag;
+            if (ac2 > pkC) pkC = ac2;
+            if (gtrPcm[gi] !== cymPcm[gi]) diffGC += 1;
+          }
+          if (pkG < 200000 || pkG > FULL_SCALE_24 || pkC < 100000 || diffGC < 3000) return false;
+          if (gtrPcm[8191] !== 0) return false;
+          return true;
+        }
+
+        return {
+          encode: codec.encode,
+          decode: codec.decode,
+          verify: verify,
+          ops: {
+            FS1_BASE: FS1_BASE,
+            FS1_SPAN: FS1_SPAN,
+            NTT_PRIME: NTT_PRIME,
+            PROTH_TAP: PROTH_TAP,
+            FS_PRESETS_4: FS_PRESETS_4,
+            encodeFs12: codec.encode,
+            decodeFs12: codec.decode,
+            packPatchHex: codec.packPatchHex,
+            unpackAndHealPatchHex: codec.unpackAndHealPatchHex,
+            getPresetById: codec.getPresetById,
+            getTwiddlePlan: getTwiddlePlan,
+            transformComplexQ22Into: transformComplexQ22Into,
+            synthesizeRealWaveFromBinsIfft: synthesizeRealWaveFromBinsIfft,
+            mulModP: mulModP,
+            modPowP: modPowP,
+            nttTransformInto: nttTransformInto,
+            convolveNttExactInt24: convolveNttExactInt24,
+            getDualPadTables: getDualPadTables,
+            renderFourierGuitarEventInt24: renderFourierGuitarEventInt24
+          }
+        };
+      }
+    }, install_music_fourier_synth);
+  }
+
+  install_music_fourier_synth._dqfInstallId = "install_music_fourier_synth";
+  if (root && root.DQF && typeof root.DQF.use === "function") {
+    root.DQF.use(install_music_fourier_synth);
+  }
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { install_music_fourier_synth: install_music_fourier_synth };
+  }
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));

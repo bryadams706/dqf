@@ -44,6 +44,7 @@
 /* @dqf-import src/music_guitar_tab.js */
 /* @dqf-import src/music_vocal_coach.js */
 /* @dqf-import src/music_tone_forge.js */
+/* @dqf-import src/music_fourier_synth.js */
 /* @dqf-import src/music_ref_amp.js */
 /* @dqf-import src/music_writers_room.js */
 /* @dqf-import src/music_style_harvester.js */
