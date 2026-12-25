@@ -256,6 +256,13 @@ def main(argv: List[str] | None = None) -> int:
         )
         if rc != 0:
             return rc
+        rc = run_step(
+            "Gear_2R_Rosetta_Spec_Golden_Proofs",
+            ["node", str(REPO_ROOT / "tests" / "verify_rosetta_spec.js")],
+            gear_timings,
+        )
+        if rc != 0:
+            return rc
 
     # Gear 3: Headless Chromium file:// & Mobile 390x844 Geometry Gate
     run_ui = args.with_ui or (not args.fast and not args.changed and not brick_arg)

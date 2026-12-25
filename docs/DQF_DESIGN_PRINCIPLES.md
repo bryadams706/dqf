@@ -1,125 +1,132 @@
-# DQF Architectural Design Principles & Native Operator Contract
+# DQF Architectural Design Principles & Native Operator Contract (Edition 3)
 
-**Baseline:** Discrete Quadrature Framework (`DQF v12.56+` / `Rosetta _dqf 6.2`, `L01..L12 + EXT`, `S08..S39`) & Modular SISO Bus v2 (`src/siso_bus.js`, `50/50` Core Bricks, `51/51` in Unified Deck, 9-Skin `828`-Coordinate `dqf.domain_skin`)
-**Scope:** Mandatory architectural contract for all core modules, WebAssembly/JS kernels (`dqf_core.js`, `createDqfCore`), Python engines (`dqf6_core.py`, `dqf_bitboard.py`), worker pools, UI telemetry scopes, and cross-domain labs.
-
----
-
-## 1. Purpose: Native Synthesis Over Textbook Bolt-Ons
-
-Conventional software defaults to IEEE-754 floats, heap-allocated `BigInt` primitives, irreversible lossy filters, and ad-hoc empirical weights. Taking a textbook floating-point or logarithmic heuristic and rounding its output via `Math.trunc()` at the end **violates DQF architecture**—it hides irreversible precision drift behind an integer cast.
-
-Every algorithm, state machine, search heuristic, worker pipeline, and visualizer in this workspace must be synthesized natively from **quadratic-integer register pairs** `(a, b)` representing $a + b\sqrt{2} \in \mathbb{Z}[\sqrt{2}]$, flat limb arrays, reversible micro-ops, and closed algebraic partitions of unity.
+Generated: 2026-12-24
+Baseline: Discrete Quadrature Framework (`DQF` Release 12-56 / `Rosetta _dqf` Spec 6-2, `L01..L12 + EXT`, `S08..S39`) & Physically Keyed Modular SISO Bus (`src/siso_bus.js`, `70/70` Core SISO Bricks, `26/26` Disjoint `XX1` Cartridges, 9-Skin `828`-Coordinate `dqf.domain_skin`)
+Patent Attribution:
+- Dual-Thread Orthogonal Architecture & 3-Terminal `SOT-VCMA-MTJ` Hardware Embodiment: Patent Pending — USPTO Provisional Patent Application No. `64/109,394`
+- Reversible Quadratic-Integer Datapath, `S20` Bounded Damper, Keyed SISO Cartridge Bus & Single-Cycle `FermatECC16` / `Chiral16` Self-Healing Codec: Patent Pending — USPTO Provisional Patent Application No. `64/228,166`
 
 ---
 
-## 2. Non-Negotiable Hardware & Runtime Invariants
+## 1. Purpose: Native Quadratic-Integer Synthesis Over Continuous Bolt-Ons
 
-1. **Zero Continuous Math (`ContinuousMath == 0`) — Kernel AND UI:**
-   * Strictly forbidden across all kernel, worker, and UI rendering paths: `Math.sqrt`, `Math.cbrt`, `Math.hypot`, `Math.log`, `Math.log2`, `Math.log10`, `Math.exp`, `Math.pow`, `Math.sin`, `Math.cos`, `Math.tan`, `Math.atan2`, `Math.acos`, `Math.asin`, `Math.PI`, `Math.E`, `Math.random`, and `parseFloat`.
-   * **UI/Formatting Zero-Float Guard:** Do **not** use `.toFixed(...)`, float division (`a / b` without `Math.trunc`), or decimal pixel multipliers (e.g., `1.8 * sc`, `0.72`) in UI scopes or formatters. Format tenths/percentages via integer basis points and `Math.trunc((num * 100 + (den >> 1)) / den)` (`fmtPctTenths` / `fmtUnitBps`), and compute log10 digit estimates via integer `30103 / 100000` rational scaling (`approxDecimalDigits53`).
-2. **Zero Native `BigInt` (`BigInt == 0`):**
-   * Native JS `BigInt(...)`, `BigUint64Array`, `BigInt64Array`, and `123n` literals are strictly forbidden.
-   * Follow the **3-Tier Zero-BigInt Memory Hierarchy** from `dqf_core.js`:
-     * **Tier 1 (`NafRho`):** Zero-alloc `Int32Array` / `Int8Array` sparse $\rho$-shells ($\rho = (0, 1)$, non-adjacent $c_d c_{d+2} = 0$, Leapfrog Carry $2\rho^d \to \rho^{d+2}$) with $O(D_{\text{snap}})$ `Chiral16` evaluation via `& 15` ($\bmod\ 257$) and `& 31` ($\bmod\ 65537$) bitmasks.
-     * **Tier 2A (`WasmALU`):** Self-assembled zero-compiler inline WebAssembly bytecode over flat `Uint32Array` linear RAM using hardware `i64.mul` / `i64.add` carry chains, Karatsuba (`karPadLen`), and $O(K \cdot L)$ **Sparse Signed Word-NAF** Montgomery reduction (collapsing both `0x00000000` and `0xFFFFFFFF` limb runs).
-     * **Tier 2B (`ProthNTT` & `ZInt`):** Self-seeded 3-prime `0x40` Proth Number-Theoretic Transform ($P_0 = 25\cdot 2^{20}+1$, $P_1 = 27\cdot 2^{20}+1$, $P_2 = 67\cdot 2^{20}+1$, all $< 94,906,265$) for $>2048$-limb products, backed by signed `Uint32Array` `ZInt` with base-$10^6$ decimal readout.
-3. **53-Bit Exact Square Ceiling & Split-16 Limb Guard:**
-   * Any JS `Number` modular multiplication or wheel-stride product must respect the IEEE-754 exact integer square ceiling `94,906,265` ($94,906,265^2 \le 2^{53} - 1$).
-   * When multiplying two 32-bit words in pure JS fallback paths, always split into 16-bit halves (`lo = w & 0xFFFF`, `hi = w >>> 16`) or use `Math.imul` so intermediate products never exceed $2^{53} - 1$.
-   * In `cmpZ2Num(a, b, c, d)`, $|\Delta a|$ and $|\Delta b|$ must remain $\le 67,108,863$ (or arithmetic right-shift `>> 8` symmetrically above that bound) so $(\Delta a)^2 - 2(\Delta b)^2$ never overflows.
-4. **WebCrypto / Deterministic Integer Entropy Only:**
-   * Never call `Math.random()`. Use `crypto.getRandomValues(new Uint32Array(1))` for randomized control baselines/fuzzers, and deterministic 32-bit `xorshift` / Fermat-17 Weyl sequences for reproducible engine state, Zobrist keys, and Arena seeds.
-5. **Zero External Runtime Dependencies:**
-   * Standalone `.html` deliverables must execute 100% offline (`file://` and air-gapped sandboxes) with zero CDN links, zero external `<script src="...">` or `<link rel="stylesheet">` tags, and automatic `Direct Mode` fallback when `file://` blocks Web Worker `Blob` URLs.
+Conventional software defaults to IEEE-754 floating-point approximations, heap-allocated `BigInt` objects, irreversible Infinite-Impulse-Response filters, and ad-hoc empirical weights. Taking a textbook floating-point or logarithmic heuristic and wrapping its output in `Math.trunc()` at the end violates DQF architecture because it hides non-associative rounding drift behind an integer cast.
+
+Every algorithm, digital signal processor, search heuristic, worker pipeline, layout engine, and telemetry visualizer in DQF is synthesized natively from **quadratic-integer register pairs** `(a, b)` representing $a + b\sqrt{2} \in \mathbb{Z}[\sqrt{2}]$ (norm $N(a, b) = a^2 - 2b^2$, product $(ac + 2bd,\; ad + bc)$, Galois conjugate $(a, -b)$), flat `Uint32Array` / `Int32Array` limb arenas, division-free reversible micro-operations, and closed algebraic partitions of unity.
 
 ---
 
-## 3. SISO (Single-Input Single-Output) Transceiver & Concurrency Directive
+## 2. Non-Negotiable Algebraic, Memory & Runtime Invariants (`CORE+UI STRICT`)
 
-1. **Stateless Single-Frame Ingress / Egress:**
-   * Every DQF engine stage, Web Worker task, and wire codec (`0x00..0x56`, `0x38`, `48b` Chess ply wire) must operate as a pure **SISO transceiver**—accepting one self-contained register tuple or stateless wire descriptor (`[tag16_hi, tag16_lo, hdr, ULEB128_params...]`) and emitting one deterministic output frame with zero hidden global state affecting mathematical truth.
-2. **Self-Contained Worker Factory Serialization (`installKernel.toString()`):**
-   * Encapsulate the entire Layer-1 kernel inside a pure, zero-DOM factory function (`installKernel(env)` / `createDqfCore()`) with zero outer-scope closures so identical source serializes cleanly into `Blob` Web Workers, Node/CLI verification hooks, and main-thread fallback.
-3. **Domain-Skin Stripping on Ingress (`(2, -1)\` Drain):**
-   * Domain adapters strip `58.58%` `(2, -1)\` surface skin (FEN strings, PGN tokens, decimal text, UI labels) at the boundary into bare `(a, b)` pairs or `Uint32Array` `[lo, hi]` limbs, compute strictly in integer registers, and format human skin only on egress.
-4. **$90^\circ$ Orthogonal Channel Isolation & Antiparallel Duplex Strands:**
-   * Separate forward drive (`0°`), orthogonal telemetry/readout (`90°`, `rAF`-coalesced UI scopes that drop frames rather than stalling workers), `S38` division-free time-reversal (`180°`), and sibling/hot-reserve recharge (`270°`).
-   * Track bidirectional history along counter-rotating antiparallel strands (`5'->3'` `strandL` Entry/Pinpoint `[Types 2, 1]` vs. `3'->5'` `strandR` Exit/Interior `[Types 3, 4]`), using **3'->5' Exonuclease Proofreading** (back-stepping from the last verified low-drift anchor) before dropping out of phase lock.
-5. **Offline `file://`-Safe Worker Preemption & Zero-Copy Transferable `ArrayBuffer` Handoffs (Zero `SharedArrayBuffer`):**
-   * Do **not** depend on `SharedArrayBuffer` or WASM threads, which require HTTP `Cross-Origin-Embedder-Policy` (`COOP`/`COEP`) headers unavailable on offline `file://` desktop folders and Android `content://` standalone previews.
-   * Cache the compiled minimal-DAG Worker `Blob` URL (`host.file_io.ops.createWorkerUrl`) once at boot, preempt superseded multi-minute jobs immediately via `worker.terminate()` + `< 2 ms` respawn (`CLASS-14`), and hand off large `48 kHz` `Int32Array` stereo buffers zero-copy via transferable `[pcmL.buffer, pcmR.buffer]` lists (keeping a separate pre-bus `Int32Array` stem cache inside the Worker when incremental 4:3 stem un-mixing is active).
+1. **Zero Continuous Math & Zero Decimal Literals (`ContinuousMath == 0`, `FloatLiteral == 0`):**
+   - Forbidden across all kernel, worker, tool, CSS, SVG, and UI paths: `Math.sqrt`, `Math.cbrt`, `Math.hypot`, `Math.log`, `Math.log2`, `Math.log10`, `Math.exp`, `Math.pow`, `Math.sin`, `Math.cos`, `Math.tan`, `Math.atan2`, `Math.acos`, `Math.asin`, `Math.PI`, `Math.E`, `Math.SQRT2`, `Math.random`, `parseFloat`, `.toFixed`, and decimal literals in JS, Python, or CSS (`rgba(...)` float alpha, fractional `px` or `s` transitions).
+   - Express all proportions in exact integer basis points (`10,000 bps == (1, 0)`), permil (`1,000`), dyadic fixed-point scales (`Q10 = 1,024`, `Q14 = 16,384`, `Q18 = 262,144`, `Q20 = 1,048,576`), and 8-digit `#RRGGBBAA` hex colors.
+
+2. **Zero Native `BigInt` & 3-Tier Multi-Limb Hierarchy (`BigInt == 0`):**
+   - Native JS `BigInt(...)`, `BigUint64Array`, `BigInt64Array`, and `n`-suffixed integer literals are forbidden across JS and JS-to-Wasm boundaries (all inline WebAssembly exports use `i32` linear-memory pointers/counts so V8 never materializes `BigInt` wrappers).
+   - Multi-word arithmetic follows the 3-tier zero-`BigInt` memory hierarchy:
+     - **Tier 1 (`dqf.nafrho`):** Sparse $\rho$-shell coordinates ($\rho = (0, 1)$, non-adjacent $c_d c_{d+2} = 0$, Leapfrog Carry $2\rho^d \to \rho^{d+2}$) with $O(D_{\text{snap}})$ `Chiral16` syndrome evaluation modulo Fermat primes `257` and `65,537`.
+     - **Tier 2A (`zint.uleb128` & `dqf.wasm_dsp_int24`):** Zero-dependency byte-assembled inline `i64` WebAssembly kernels over flat `Uint32Array` / `Int32Array` linear RAM (`i64.mul` / `i64.add` carry chains, Karatsuba limb products, Sparse Signed Word-NAF Montgomery reduction, and `128`-tap `Q14` FIR / `AMDF` / `4x4` Hadamard FDN audio blocks with `0`-LSB pure-JS fallback).
+     - **Tier 2B (`ProthNTT`):** Self-seeded 3-prime `0x40` Proth Number-Theoretic Transform ($P_0 = 25\cdot 2^{20}+1$, $P_1 = 27\cdot 2^{20}+1$, $P_2 = 67\cdot 2^{20}+1$, all below `94,906,265`) for ultra-deep multi-limb products.
+
+3. **Exact 3-Tier 53-Bit Safe-Integer Sub-Ceilings (`CLASS-10` — Zero Lossy Shift Truncation):**
+   - IEEE-754 double integers remain exact up to `MAX_SAFE_INT = 9,007,199,254,740,991` ($2^{53} - 1$). Never apply lossy `>> 8` pre-shifts inside comparators; enforce all three exact `z2.p0_quadrature` sub-ceilings before auto-promoting to `zint.uleb128` (`15`-bit base-`32,768` limb comparison in `cmpZ2`):
+     - **Single-Square Ceiling (`CEIL_SQ53 = 94,906,265`):** $|a| \le 94,906,265 \implies a^2 \le 2^{53} - 1$.
+     - **Norm `2*b^2` Ceiling (`CEIL_B_NORM53 = 67,108,863`):** $|b| \le 67,108,863 \implies 2b^2 \le 2^{53} - 1$ (preventing odd-to-even norm parity corruption in `norm53(a, b)`).
+     - **Uniform Ring-Product Ceiling (`CEIL_MUL53 = 54,794,158`):** $\max(|a|,|b|,|c|,|d|) \le 54,794,158 \implies |ac| + |2bd| \le 2^{53} - 1$ (guarding intermediate `2*b*d` wires even when opposite signs cancel in `ac + 2bd`).
+   - Always sanitize negative zero via `x === 0 ? 0 : x`, split multi-factor `Q10` products into staged `>> 10` shifts (`CLASS-01`: never `(a * b * c) >> 20`), and use 53-bit-safe `floorDivPow2` arithmetic rather than 32-bit `>>` shifts on accumulators exceeding `Int32` (`Q18` DC blockers on full-scale `int24` PCM).
+
+4. **Deterministic Seed Trees & Host-Edge Entropy Isolation (`PRNG-01`, `CLASS-19`):**
+   - Zero-degree (`0 deg`) math and DSP bricks are pure deterministic functions of `#@(0, 0)` or an explicit integer `rootSeedU32` (`2,654,435,769` golden Weyl constant). Hardware CSPRNG draws (`crypto.getRandomValues`) are isolated exclusively inside `host.entropy` (`src/host_bridge.js`).
+   - Multi-bus applications derive order-independent sub-seeds statelessly from `(rootSeedU32, roleTag, slotIdx)` across the 8 split-prime $\mathbb{Z}[\sqrt{2}]$ Keystones (`norms 7, 17, 23, 31, 41, 47, 71, 73` via `deriveSeed32` / `deriveKeystoneSeed`) and step reversible prime-modulus Lehmer rotors over $M_{31} = 2^{31}-1 = N(65535, 32767)$ and $F_4 = 65,537$.
+
+5. **Zero Third-Party Runtime Dependencies & 100% Offline `file://` Execution (`ThirdPartyDeps == 0`):**
+   - Execute solely on host platform stdlibs (Browser Web APIs, Node stdlib, Python stdlib) and `Chiral16`-sealed first-party `@dqf/*` Native Packs (`DQF.registerPack`). Every compiled `.html` studio and datasheet boots 100% offline over `file://` with zero external CDN, font, or stylesheet requests and zero `SharedArrayBuffer` / `COOP` header requirements.
 
 ---
 
-## 4. The Complete Native DQF Operator Catalog (Bolt-On Replacement Matrix)
+## 3. Physically Keyed SISO Bus, 4-Channel Quadrature & Reference Baselines
 
-Whenever a problem tempts a standard CS heuristic, synthesize from these verified `v12.30`/`v12.46` operators:
+1. **Authenticated Base (`_`) + Pin-Keyed Interface (`|`) Bus (`src/siso_bus.js`, `CLASS-35`):**
+   - Every core module registers via `DQF.defineBrick({ id, kind, pins, requires, optional, doc, uiSpec, datum, create }, installerFn)`.
+   - `DQF.bricks` is write-sealed behind a read-only `Proxy`. Callers bind frozen port facades once at mount time via `DQF.bindPort(callerId, portId)` under an authenticated namespace (`dqf.*`, `z2.*`, `zint.*`, `wire.*`, `host.*`, `ui.*`, `app.*`, `pipe.*`, `chain.*`, `loop.*`, `worker.*`, `tool.*`, `test.*`, `pack.*`).
+   - Every brick declares machine-checked signal pins `pins: { in, out }`; `DQF.pipe`, `DQF.chainPorts`, `DQF.duplexLoop`, and `DQF.auditSignalWiring` reject mismatched upstream/downstream signal domains at mount time with zero per-sample runtime overhead.
+   - Zero-closure installer factories allow `DQF.buildMinimalWorkerSource(roots)` and build-time `/* @dqf-slice-dag <roots> */` (`tools/build_standalone.py`) to slice minimal transitive brick closures into Web Workers and standalone `.html` bundles while preserving `Gate 5` SHA-256 live-brick digest parity.
 
-| Engineering Need | Forbidden Textbook Bolt-On | Required Native DQF Mechanism (`v12.46` Reference) |
+2. **Stepper & Closed-Loop Duplex Bijection (`CLASS-21`, `DQF.duplexLoop`):**
+   - Every `stepper` and `duplex` brick satisfies `stepRev(stepFwd(x)) === x` across both interior and clamped boundary coordinates using minimal integer transition delta receipts (storing full `state` or `dc` snapshots inside `receipt` is forbidden and rejected by `Gate 3C/3D`).
+   - `DQF.duplexLoop(loopId, spec)` couples any reversible forward plant (`Phi_s`) with `dqf.s20_damper` (`[S20]`) and 4-band `[L12_EXT_4BAND]` preload classification (`< 2,500 | < 3,431 | < 4,142 | >= 4,142 bps autoFresh`).
+
+3. **4-Channel Quadrature Studio Architecture (`0 / 90 / 180 / 270 deg`, `CLASS-19`, `CLASS-20`):**
+   - **`0 deg` Kernel Bricks (`src/*.js`):** Pure DOM-free, host-I/O-free algebraic, wire, lexicon, and DSP transceivers with co-located `doc: { summary, in, out, rosettaRef, patch, guards }` pinouts and self-contained `.verify()` hooks (`<= 5,500 ms` budget, `CLASS-29`).
+   - **`90 deg` Datum-Grounded Controller (`apps/*/controller.js`):** Mounted via `DQF.registerApp({ id, title, doc, datum, init, verify })` inside `DQF.ui.beginMountScope()`, routing undoable user intents through `ui.lens` (`Ctrl+Z` / `Ctrl+Y` delta stack) and host interactions exclusively through `host.{storage,clipboard,file_io,pcm_int24,mic_int16,entropy}`.
+   - **`180 deg` Sealed Static Data & Reference Truth (`apps/*/data.js`, `lexicons/*`):** Pure JSON/integer tables (`NO_FUNCTION_IN_DATA_BUNDLE`) compressed at build time via key-interned `wire.lz62_bundle` (`LZ62 v2`) with `Chiral16` `tag16` verification.
+   - **`270 deg` Declarative View & `PG1` 3-Zone Hierarchy (`apps/*/view.html`, `src/skins/workbench.css`):** Handler-free HTML (`NO_INLINE_SCRIPT_OR_HANDLER_IN_VIEW`) organized by use-case value into `PG1` Zone 1 (Everyday Cockpit), Zone 2 (Guided Shapers), and Zone 3 (Deep Technical / Hex Patch Wires), paired with `UI-02` 5-role WCAG-AA (`>= 450:100`) semantic tokens and `<= 48 px` desktop / `<= 160 px` `390x844` mobile command bars (`CLASS-06`).
+
+4. **Universal `XX1` Cartridge Envelope (`CLASS-17`, `CLASS-34`, `CLASS-35`, `Gate 3S` & `Gate 3W`):**
+   - All `26+` `doc.patch` cartridges (`SX1`, `DX1`, `FX1`, `CY1`, `PX1`, `AX1`, `BX1`, `PG1`, `LX1`, `WX1`, `VX1`, `KT1`, `KX1`, `YX1`, `ZX1`, `IX1`, `HX1`, `LV1`, `VC1`, `GW1`, `TB1`, `TF1`, `RA1`, `GX1`, `CX1`, `MX1`, `FBK1`) occupy globally non-overlapping integer keyways `[base .. base + span - 1]` audited AOT by `tools/compile_xx1_codecs.py --check` and build-time `Gate 3S-K`.
+   - Generated or verified via `DQF.createXx1Codec(spec)`: `encode(spec) -> int`, `decode(foreignInt) -> RangeError`, `decode(validCodeOrHex) -> { code, ... }` (`CLASS-17`), and `32/32` MSB-first 1-bit `Chiral16` self-healing (`unpackAndHealPatchHex`).
+   - Multi-bus studios declare `doc.wiring` (`buses`, `chains`, `stateOwners`, `patchPorts`) enforcing single-owner exclusive roles (`cabinet_ir`, `console_eq`, `bus_comp`, `master_limiter`, `dc_output_block`, `ecc_frame_seal`) so duplicate cabinet convolutions or stacked narrow resonant formants (`CLASS-31`, `CLASS-32`) cannot silently cascade.
+
+5. **Essence-First Zero-Echo Fence (`ESSENCE-01` / `CLASS-18`) & Immutable Reference Baseline Vaults (`LCK-01` / `W_ref`):**
+   - **Exclusion Fence (`Fence == 0`):** External corpora, scores, tabs, and `.wav` specimens are peeled at ingest into `2,426 bps (-4, 3)?` Topology, `1,005 bps (10, -7)?` Style/Potential Bias, and `711 bps (-7, 5)%` Bare Kinematic Seeds—stripping `5,858 bps (2, -1)\` proper nouns, titles, trademarks, verbatim melodies, and raw PCM arrays.
+   - **Immutable `W_ref` Priors & Locked Acoustic Reference Baseline Library:** Empirical prior tables (`W_ref`, normalized with `+1` Laplace smoothing and remainder-absorbing `10,000 bps` conservation under a pinned `corpusEpoch` + `Chiral16` seal) and approved studio sound baselines (`{ rung, baselineId, patchHex, sha256Pcm24, peak24, rms24, crestPermil, bandBps4 }`) are frozen read-only at `180 deg`. Runtime taste/context modulation evaluates fresh from `W_ref` on every step (`W_eff = trunc((5858 * W_ref + 4142 * W_mod) / 10000)`), and every studio rung exposes 1-click **Recall / A/B vs. Locked Baseline** so exploratory tuning never erodes golden reference truth and resets bit-for-bit at `#@(0, 0)`.
+
+---
+
+## 4. The Native DQF Operator Catalog (Bolt-On Replacement Matrix)
+
+| Engineering Need | Forbidden Textbook Bolt-On | Required Native DQF Operator (`v12-56` Reference) |
 | :--- | :--- | :--- |
-| **$45^\circ$ Rotation / $\sqrt{2}$ Scaling** | `x * Math.SQRT2`, `Math.cos(Math.PI/4)`, CORDIC float gain | Dual-integer `(a, b)` wire-swap + 1-bit shift: `*(0, 1)` $\mapsto$ `(b << 1, a)` (`P0_inv`); `/(0, 1)` on even `a` $\mapsto$ `(b, a >> 1)` (`P0`). |
-| **Threshold & 4-Band Saturation** | `used / cap >= 0.4142` or float ratios | `cmpZ2Num` & `L12_EXT_4BAND` integer squares: `satAtLeastPreload` (`(used + cap)^2 >= 2*cap^2` for `(-1, 1)`) and `satAtLeastGearUp` (`32*cap^2 >= (6*cap - used)^2` for `(6, -4)`), triggering `aExp + 1` band shift. |
-| **Silver-Ratio Stepping** | `Math.round(span * (Math.sqrt(2) - 1))` | `silverStepExact(span)` (`((isqrt53(8 * span * span) + 1) >> 1) - span`, exact for `span <= 33,554,431`), **Ammann-Beenker Quasicrystal Word** (`L -> LSL`, `S -> L`, Pell-239 length), or low-discrepancy `(step * 985 + 408) % 2378` Weyl rebound. |
-| **Integer Square Root** | `Math.floor(Math.sqrt(n))` | 27-step shift-subtract hardware `isqrt53(n)` for 53-bit integers, or limb-shifted `isqrt(ZInt)`. |
-| **2D/3D Canvas & SVG Projection** | `Math.sin`, `Math.cos`, `ctx.arc(..., 2*Math.PI)` | 65-entry discrete quarter-wave table `HELIX_SIN_Q64` (`256` steps/circle, `scale = 1024`, `cos(k) = sin(k + 64)`), polygonal `polyArc256` / `polyDisc` rendering (zero `Math.PI`), and integer cubic easing `1000 - ((rem^3 * 1000) / dur^3)`. |
-| **Signal Damping & Loop Control** | Float EMA / PID (`0.828*y`, float integral) | 24-bit bounded 8-tap `dqf8TickDcZ2` (`S20` FIR, peak $< 2^{23}-1$), `dcZ2ToCenti` 8-step binary-search quantizer, `7/12` `S19` integer loop-integrator decay (`Math.trunc((prevIE * 7) / 12)`), and `S38` division-free `stepZ2DcRev` rewind. |
-| **Resource / Weight Partitioning** | Ad-hoc float weights (`0.58 / 0.24 / 0.18`) | Exact Telescoping Partition of Unity: `(1, 0) == (2, -1) + (-4, 3) + (10, -7) + (-7, 5)` (`Bulk + Cushion + Polar + Bare Seed`, where `(10, -7) + (-7, 5) == (3, -2)` Pilot). |
-| **Stencil & Topology Classification** | Ad-hoc neighbor heuristics | **16-State Mirror-Symmetric 5-Slot Stencil `[l2, l1, ●, r1, r2]`:** Classifies every coordinate into 4 primary gates (`1:[█●█] Pinpoint`, `2:[█●○] Entry`, `3:[○●█] Exit`, `4:[○●○] Interior`) and 16 subtypes (`11..14`, `21..24`, `31..34`, `41..44`) with halo-padded buffers. |
-| **Candidate / Move Ordering** | Linear `0..63` scan or random tie-break | Fermat-17 Vernier `PLL_64` (`[0, 6, 17, 34, 51, 1, ...]`, `4 * 17 == +4 mod 64`) + 4-step Moat-Shoreline score + **`WC_COMP` Watson-Crick Complementary Subtype Tie-Breaker** (`12<->13`, `21<->31`, `22<->32`, `23<->33`, `24<->34`, `42<->43`). |
-| **Batch Pre-Filtering** | Sequential trial division loops | **Fractal Product-Remainder Tree (`fractalProdRemFilter`):** Bottom-up binary product tree paired with top-down remainder tree to batch-eliminate dead candidates before heavy modular/search calls. |
-| **Tree Pruning & Watchdogs** | `Math.log(d) * Math.log(m)` LMR | Sieve-Gate LMR (exempting `[█●█]` `G1` Pinpoints and `P0` tactical forcing moves) + **Tick-3 (`135°`) `PhaseWatchdog135`** clamping unverified 3-hop chains (`(-58, 41) < 0`) prior to $180^\circ$ inversion. |
-| **Packet Framing & Error Repair** | Verbose JSON or drop-on-error CRC | Variable-length `ULEB128` integer parameters + 16-bit `Chiral16` Fermat-modulus (`mod 257`, `mod 65537`) syndrome with $O(L)$ single-bit / single-gate local self-healing. |
+| **$45^\circ$ Rotation / $\sqrt{2}$ Scaling** | `x * Math.SQRT2`, float CORDIC | Dual-integer `(a, b)` wire crossover + 1-bit shift: `*(0, 1)` $\mapsto$ `(2*b, a)` (`P0_inv`); `/(0, 1)` on even `a` $\mapsto$ `(b, a >> 1)` (`P0`). |
+| **4-Band `[L12]` Saturation Gates** | Float ratio `used / cap >= thresh` | Exact cross-multiply lowering (`dqf.s20_damper`): `satAtLeastGearUp` (`32*cap^2 >= (6*cap - used)^2` for `(6, -4)`), `satAtLeastPreload` (`(used + cap)^2 >= 2*cap^2` for `(-1, 1)`), and `2*used^2 >= cap^2` (`7,071 bps` `(0, 1)/2`), auto-promoting via `ZInt` above `53`-bit bounds. |
+| **Silver-Ratio & Aperiodic Stepping** | Float silver-ratio multiplication | `silverStepExact(span)` (`((isqrt53(8*span^2) + 1) >> 1) - span`), `Word_239` Ammann-Beenker substitution (`(L -> LSL, S -> L)^6`, length `239 == s_3`), and `(985*k + 408) % 2378` Weyl stepping (`[S17]`). |
+| **Integer Square Root & Pitch Cents** | `Math.sqrt(n)`, `1200 * Math.log2(p/q)` | 27-step hardware shift-subtract `isqrt53(n)` (or limb `ZInt.isqrt`) and 14-step binary shift-square `centsTenthsFromRatio(num, den)` (`0` logarithms). |
+| **2D/3D Projection & Sine Synthesis** | `Math.sin`, `Math.cos`, `Math.PI` | Canonical 65-entry quarter-wave `HELIX_SIN_Q64` LUT (`256` steps/circle, `Q10 = 1,024`, `0`-LSB unified across UI & audio bricks) and polygonal `polyArc256` / `project3D`. |
+| **Loop Damping & Reversible Rewind** | Float EMA / PID (`alpha * y`) | `int24`-bounded 8-tap sliding `dqf8TickDcZ2` (`[S20]`, peak `<= 8,388,607`) and division-free `[S38]` Bennett `stepDcRev` (`((na + 2*nb + A) >> 1, (na + nb - A) >> 1)`). |
+| **Unity Weight & Prior Blending** | Ad-hoc float probability vectors | Exact 4-tap Partition of Unity `splitUnity4Tap(10000) -> [5858, 2426, 1005, 711]` (`(2,-1) + (-4,3) + (10,-7) + (-7,5) == (1,0)`) and remainder-absorbing `10,000 bps` `W_ref` rows. |
+| **Dispersive Plucked Waveguides** | Asymmetric 2-point `(x + y) / 2` bridge lag | Symmetric 3-tap linear-phase wooden bridge `(b, 1024 - 2*b, b)` (`0` phase delay) + 1st-order Thiran allpass fractional delay (`stepBridgeFir3SymQ10` + `stepThiranAllpassQ10` in `dqf.music_core`, `<= 25` tenths-of-cent lock across `69..880 Hz`, `CLASS-33`). |
+| **Long Acoustic Envelopes & DC Block** | `Q14` decay (`341 ms` cutoff) or `/256` deadband | `Q20` (`1,048,576`) `stepEnvQ20` (`env20 -= max(1, trunc(env20 / tau))`, `CLASS-02`) and 53-bit-safe `Q18` zero-deadband `stepDcBlockQ18` (`tau = 2,048`, `CLASS-01`). |
+| **Cabinet Convolution & Peak Limiting** | Unnormalized FIR or deque blind-spot limiter | `Q14`-unity `128`-tap Cabinet FIR accelerated via inline `i64` Wasm (`dqf.wasm_dsp_int24.ops.convolveFir128I64`, `0`-LSB drift) and `512`-slot (`32x16`) block-slope lookahead limiting (`CLASS-04`). |
+| **Seed Decorrelation & Rollback Undo** | Global mutable PRNG counter or full DOM clones | Stateless 8-Keystone `deriveSeed32(rootU32, role, slot)` + reversible $M_{31}$ / $F_4$ Lehmer rotors (`PRNG-01`) and `ui.lens` minimal delta-receipt `Ctrl+Z` / `Ctrl+Y` unwind. |
+| **Topology & Wire Self-Healing** | Drop-on-error CRC or raw JSON blobs | 16-state mirror-symmetric 5-slot stencil `[l2, l1, *, r1, r2]` (`1:[X*X]` Pinpoint, `2:[X*o]` Entry, `3:[o*X]` Exit, `4:[o*o]` Interior), `48/48` `0xR5` `FermatECC16` / `32/32` `XX1` `Chiral16` single-bit repair, and `0xDB` causal agent chains (`Tick-3` `135 deg` watchdog). |
 
 ---
 
-## 5. UI, Ergonomics & Dual-Audience Presentation Rules
+## 5. Software-to-Silicon (`Verilog-2005 RTL`) & Spintronic (`SOT-VCMA-MTJ`) Boundary Map
 
-1. **Dual-Label Toggle (`Alt+T` — Friendly Plain-English vs. Technical DQF Spec):**
-   * Expose major module headers with paired `<span class="f-lbl">Plain-English Engineering Label</span>` and `<span class="t-sub">Technical / DQF Rosetta Spec Label</span>` elements cycled via `Alt+T` (`Dual` / `Friendly` / `Technical`) so conventional ECE/CS reviewers and DQF developers can read the exact same live interface without translation friction.
-2. **Keyboard-First Studio Operation & `rAF`-Coalesced 3D Visualization:**
-   * Bind every frequent operation (step, mine/climb, undo, flip, gate overlay, 3D azimuth/pitch, fault-bit injection, self-check, CSV/JSON export) to single-key shortcuts documented in an `[Esc]`-closable modal (`?`).
-   * Coalesce all 3D canvas/SVG redraws behind `requestAnimationFrame` flags (`rafPending`) so high-frequency worker telemetry never blocks compute threads; provide interactive 3D visualizations of phase slips, overclamp spikes, and blunder pillars so human 3D spatial inspection complements fast 2D machine search.
+Every DQF software invariant is structured so its register transfers lower 1-for-1 into multiplier-free digital RTL (`rtl/z2_datapath_ip.v`) and dual-thread spintronic hardware cells:
+
+### 5A. Synthesizable IEEE 1364-2005 Digital RTL Mapping (`rtl/z2_datapath_ip.v` — USPTO Provisional `64/228,166`)
+
+| DQF Software Primitive | Hardware RTL Module / Wire Realization | Inferred DSP48 / `18x18` Multipliers |
+| :--- | :--- | :--- |
+| `#@(0, 0)` `P7` Datum Detection | Wide-NOR zero sensor `is_zero = (a_in == 0) && (b_in == 0)` gating synchronous datum lock | `0` |
+| `L02` Even/Odd Branch & Sign `s` | Single-bit LSB parity tap `a_odd = a_in[0]` and 2-gate sign XOR `s_neg = a_in[W-1] ^ b_le0` | `0` |
+| `P0` / `P0_inv` ($\div\sqrt{2}$ / $\times\sqrt{2}$) | Pure bus crossover + 1-bit hardwired shift (`a_out = b_in; b_out = a_in >>> 1` / `a_out = b_in <<< 1; b_out = a_in`) inside `z2_op_codec_stage` | `0` (0 LUTs for crossover) |
+| `P1..P4` ($\Phi_s \leftrightarrow \Psi_d$) | Two's-complement conditional negate-add-shift datapath (`c_odd = sb_fwd - (a_in >>> 1)`, `u_rev +- (v_rev <<< 1)`) inside `z2_op_codec_stage` | `0` |
+| `P5` / `P6` Hyperbolic Unit Gears | Shift-add stage `z2_pell_unit_step` (`3*a +- 4*b = a + (a<<<1) +- (b<<<2)`) | `0` |
+| `S20` Damper & `135 deg` Watchdog | 8-tap sliding-window `bounded_fir8_z2` (`24`-bit exact register envelope cutting off Galois-conjugate `(-2 - 2*sqrt(2))` bit growth) + `Tick-3` `135 deg` clamp | `0` |
+| `48`-Bit `0xR5` Wire Repair | Single-cycle combinational syndrome XOR matrix + 48-line 1-hot bit-healer `fermat_ecc16_48b` | `0` |
+
+### 5B. 3-Terminal `SOT-VCMA-MTJ` Physical Embodiment Mapping (USPTO Provisional `64/109,394`)
+
+| DQF Dual-Thread Concept | Physical Spintronic Cell Mechanism (`3-Terminal SOT-VCMA-MTJ`) |
+| :--- | :--- |
+| `0 deg` Forward `[82]` vs. `180 deg` Reverse `[83]` Strands | `2..5 nm` heavy-metal (`beta-W` / `Pt`) Spin Hall orbit track injecting opposing spin polarizations across terminals `T1 <-> T3` |
+| `90 deg` Orthogonal Null Vector Boundary | Orthogonal in-plane / perpendicular anisotropy saddle sorting counter-propagating spin currents without destructive thread collision |
+| Non-Volatile `#@(0, 0)` Datum & Telemetry Read (`90 deg`) | `CoFeB / MgO / SAF` Magnetic Tunnel Junction storing non-volatile state with decoupled vertical `T2` TMR readout (read path isolated from `T1-T3` write track) |
+| `Tick-3` (`135 deg`) / `4,142 bps` Preload Circuit Breaker | Sub-nanosecond Voltage-Controlled Magnetic Anisotropy (`VCMA`) electric-field pulse executing an ultra-low-energy `90 deg` barrier modulation / clamp prior to phase slip |
 
 ---
 
-## 6. The 5-Gate Native DQF Litmus Test & Build Protocol
+## 6. 5-Gate Release Protocol & 3-Tier Verification Cadence
 
-Before merging any feature or shipping a standalone build, verify all five gates:
+Every change is verified proportionally to its blast radius while enforcing whole-file `CORE+UI STRICT` cleanliness:
 
-1. **Datum Grounding (`#@(0, 0)`):** Every register grounds explicitly to `(0, 0)`, and symmetric domain states evaluate to exact `0`.
-2. **Closed Conservation:** All split budgets sum algebraically to `(1, 0)` (or an exact integer scale) with zero rounding residue.
-3. **Bit-Exact Reversibility (`S38` / Zobrist Parity):** Every forward step (`makeMove`, `makeNullMove`, `stepZ2DcFwd`, `P0..P6`) rewinds bit-for-bit to its starting register and 64-bit Zobrist `[lo, hi]` state.
-4. **Galois-Conjugate & Limb Boundedness:** Worst-case bit growth on both $a + b\sqrt{2}$ and its conjugate $a - b\sqrt{2}$ (plus `Uint32Array` carry chains) is proven bounded inside `int24`, `int32`, or `53-bit` limits.
-5. **Static Audit + Boot Self-Check (`dqf_static_audit.py` + `[B]`):**
-   * Run `python3 dqf_static_audit.py <files...>` with zero violations (`BigInt=0`, `ContinuousMath=0`, `FloatLiteral=0`, `ExternalDeps=0`).
-   * Boot with a `<50 ms` deterministic self-check verifying state reversibility, `S20` 24-bit FIR bounds, `S38` zero-residue rewind, and `100%` single-bit `Chiral16` wire healing, while keeping lossless truth benchmarks (`[S]`) strictly separated from lossy pruning (`LMR` / `Null-Move`).
-
----
-
-## 7. Modular SISO Bus v2, Zero-Float Audio/Music & Operational Guardrails (`v12.55+`)
-
-1. **Base (`_`) + Interface (`|`) Port Binding, Isolated Minimal Workers & Stepper Bijection (`src/siso_bus.js`, `50/50` Core Bricks):**
-   * Declare dependencies explicitly via `DQF.defineBrick({ id, requires, optional, doc, uiSpec, datum, create }, installerFn)` and bind frozen port facades once at mount time (`ports[id]` or `D.bindPort(appId, id)`) rather than resolving port strings inside inner loops. Cross high-rate audio, search, and sieve boundaries in `TypedArray` block frames (`Int32Array` `int24` PCM blocks, `Uint8Array` wires), and prefer zero-allocation `*Into` (`addInto`, `subInto`, `mulInto`, `p0Into`, `p0InvInto`) scratch registers inside hot loops.
-   * Resolve load-order optional dependencies (such as `z2_alu -> zint.uleb128` or `wire.agent_0xdb -> dqf.wire_ecc`) lazily on first port access through the 1-slot integer epoch cache `ports.optional(id)` (`CLASS-19`), and verify every registered brick passes `DQF.buildMinimalWorkerSource([id])` in complete isolation (`Gate 4L`).
-   * Enforce the **Stepper Bijection Law (`CLASS-21` & Gate 3C)** across 100% (`11/11`) of `stepper` and `duplex` bricks: `stepRev(stepFwd(x)) === x` must hold across interior AND clamped boundary coordinates using compact integer transition delta/residual receipts (`0` full-state snapshots inside `receipt`), paired with `tools/dqf_golden_lock.js` (`tests/golden_hashes.json`) locking `21/21` wire, `Chiral16` patch, and exact-LSB `int24` PCM hashes.
-   * Keep documentation self-contained inside every brick and cartridge via `doc: { summary, in, out, specRef, patch, guards }` (`DQF.describe(id)` / `DQF.getBrickDoc(id)`), enforced at test time in `tests/verify_siso_bricks.js` and Gate 3 so zero separate global interface catalog can drift.
-   * Enforce 4-channel quadrature seams (`CLASS-19` & `CLASS-20` in `tools/dqf_static_audit.py`) across all modules (`NO_LEGACY_REGISTER_BRICK`, `NO_DIRECT_SIBLING_REACH` on `DQF.*` / `D.*`, `NO_RAW_HOST_IO_IN_BRICK`, `NO_DOM_IN_CORE_BRICK` on `0 deg` bricks, `NO_FUNCTION_IN_DATA_BUNDLE` on `180 deg` data, and `NO_INLINE_SCRIPT_OR_HANDLER_IN_VIEW` on `270 deg` views).
-
-2. **Unified `<template>` Cartridge Deck, `uiSpec` + `ui.lens` Undo & Mobile `<= 760 px` Tab Guard (`src/ui_studio.js`, `src/ui_lens.js`, `src/skins/workbench.css`):**
-   * Compile modular 4-channel cartridges (`view.html`, `data.js`, `controller.js`, `workbench.css`) simultaneously as standalone offline `file://` `.html` files and into the shared-kernel `web/dqf_deck.html` shell (`<template id="tpl-app-...">` hot-swapped via `DQF.mountApp`), wrapping DOM initialization inside `DQF.ui.beginMountScope()` and `DQF.ui.initWorkspaceUndo()` (`Ctrl+Z` / `Ctrl+Y` `ui.lens` delta-receipt undo/redo) so window listeners, `#N` pin overlays, Web Workers, and scoped `<style>` blocks tear down with zero leaks.
-   * **Strict UI Option-Key, Slot & Mount Auditing (`AUD-01`):** Enforce `DQF.ui.assertKnownKeys` across all `ui_studio.js` controllers (including `mountCartridgeSlot` for `0 deg` `uiSpec` hot-swap slots and `initWorkspaceUndo`) and auto-hydrate `data-doc="dqf.<brick_id>"` pull-tabs across all 9 domain skins (`828` coordinates with `{{term}}` interpolation).
-   * **Mobile `<= 760 px` Tab-Bar Flex Guard:** Below `760 px`, assign `nav.cmd-tabs` `order: 3; width: 100%; flex-wrap: wrap;` so `.cmd-right { flex-shrink: 0 }` never clips tab buttons off-screen on `390 x 844` phones (enforced via per-tab bounding-box assertions in `tests/verify_ui_cdp.js`).
-
-3. **Galois-Conjugate Audio Stability, $O(1)$ Sliding-Window `S20` & Empirical `L02` Harmony (`src/music_lattice.js`):**
-   * **Galois-Conjugate Feedback Trap & $O(1)$ Sliding `S20`:** Never multiply raw un-normalized `(a, b)` resonator state directly by `(-1, 1)` ($\sqrt{2} - 1$), whose Galois conjugate $(-1 - \sqrt{2})$ diverges (`> 2.41`). Use convergent Pell integer damping (`13860 / 19601`), in-place `stepWaveguideIntoL01`, and the bit-exact $O(1)$ zero-allocation sliding-window `S20` recurrence (`(-2, 2)^8 * (3, -2) == (860928, -608768)`) so `48 kHz` stereo `int24` fuzz/chorus/cabinet synthesis allocates zero arrays per sample before crossing `host.pcm_int24`.
-   * **Empirical `L02` Coordinate Verification & 29-Bit `dqf.genre_cartridge`:** Always verify `(A_c, B_c)` progression coordinates by executing `L02` unwinding in code rather than trusting heuristic draft seeds. Combine `dqf.genre_cartridge` (`[18b scaleMask18 | 3b voicingMode | 3b ampProfile | 3b drumGroove | 2b flairLevel]`) with `dqf.chord_progression` and `dqf.orbital_song` for conserved 7-section quiet/loud arrangements and 15-channel + GM Ch-10 Drum 14-bit pitch-bend `.mid` export (`dqf.midi_ji`).
-
-4. **Disjoint 48-Bit `0xR5` Sub-Spaces & `0xDB` Causal Agent Chains (`src/wire_ecc.js`, `src/agent_link.js`):**
-   * When adding new payload modes to 48-bit `0xR5` `FermatECC16` frames (such as `signed_gap` `[-5440..5439]^2` for `> 13`-hop musical intervals), allocate integer windows strictly above existing `direct15` (`[0..32767]^2`) and `radix5` ceilings so 1-bit syndrome repair stays collision-free.
-   * Use frame header `0xDB` (`11011011`, `HD >= 2` from `0xD6..0xD8` and `0x00..0x56`) for inter-agent causal `prevTag16` `Chiral16` chaining, `Tick-3` (`135 deg`) 3-hop unanchored delegation clamping (`DQF.chainPorts`), and zero-snapshot `S20` (`stepDcRev`) turn rollback.
-
-5. **3-Tier SISO Verification, Cloud Handoff & Mobile Hosting Hygiene:**
-   * **3-Tier Verification Cadence:** Run `tests/run_bench.py --changed` (`~300 ms`) per edit, `--fast --with-ui` (`~16 s`, zero-`npm` Node `--remote-debugging-pipe` Chrome CDP at `390x844` & `1280x800`) pre-commit, and reserve the exhaustive `6,016/6,016` bit-by-bit wire-healing & `2048`-bit proof sweep (`--full`) for PR offboarding or wire/ECC/limb edits.
-   * **Resilient Google Docs / Drive Handoff (`tools/check_handoff_dirty.py`):** Hash `gdocs readonly read` (`docs.googleapis.com`) as the primary dirty-bit signal and list both `Antigravity Handoff/` root and `Antigravity Handoff/Ingest/` (`1yfzKtzowFqctaY0o3R9XQz_2tY763Gra`, since Drive does not bump parent `modifiedTime` on subfolder drops) as best-effort secondary signals, moving processed `Ingest/` drops into `Archive/` (`1LicI-2rG17vuAZ9e2mXCxHqIclq8Awlp`) without deleting; apply `gdocs mutate sed` one literal expression per invocation (using `#` delimiter when patterns contain `/`) to preserve UTF-16 comment anchors; and when invoking Python scripts that shell out to `gdocs`/`gdrive`, touch top-level `gdocs`/`gdrive` in the shell command so plugin OAuth tokens are injected cleanly.
-   * **Mobile SDK, Drive Delta-Sync & Isolated GitHub Pages Hosting:** SHA-256 delta-sync all `.html` outputs to `DQF - Mobile HTML` (`tools/sync_drive_html.py`, with 5-attempt integer quota backoff) and auto-refresh the 9-file live developer pack in `DQF - Gemini Mobile SDK` (`tools/build_mobile_sdk.py`). Host public interactive studios in `bryadams706/dqf-labs` (preserving `{deck,music,rosetta,ui}/index.html` shortlink redirectors and excluding private molecular/spin sandboxes) and dedicated family/mobile PWAs on isolated clean GitHub Pages repos (`bryadams706/dqf-chess`, `bryadams706/nourish-and-move`) so `https://bryadams706.github.io/dqf/` remains 100% single-discipline academic.
+1. **Tier 1 — Per-Edit Incremental Gate (`python tests/run_bench.py --changed`, `~300 ms`):**
+   - Runs `tools/dqf_static_audit.py --check-css-dom --check-siso-seams` on touched files and probes modified `src/*.js` SISO bricks plus direct downstream `DQF.pipe` / `requires` consumers (`node tools/probe_brick.js <id>`).
+2. **Tier 2 — Pre-Commit 5-Gate + Golden + Headless UI Checkpoint (`python tests/run_bench.py --fast --with-ui`):**
+   - Verifies all `70/70` SISO bricks (`63` 53-bit lightweight + `70` multi-limb Wasm), `tools/dqf_build_gate.js` (Gates 1–5 including `Gate 1R/3R` `Rosetta.txt` citation checks, `Gate 3C/3D` stepper & `duplexLoop` bijection, `Gate 3W` signal-chain wiring, `Gate 3S/3S-K` `26/26` disjoint `XX1` keyways & live PCM seam fuzzer, `Gate 4L` isolated minimal workers, and `Gate 5` compiled HTML SHA-256 brick-digest boot audit), `21/21` `tools/dqf_golden_lock.js` wire/patch/PCM hashes, `tests/verify_rosetta_spec.js` (`[L01..L12]` + `[S08..S39]` constructive proofs), and `9/9` zero-dependency Chromium CDP `390x844` & `1280x800` UI checks.
+3. **Tier 3 — Offboarding & Wire/ALU Release Gate (`python tests/run_bench.py --full --with-ui`):**
+   - Adds the exhaustive `6,024/6,024` bit-by-bit wire self-healing sweep and `512..2048`-bit `AN-01..AN-03` deterministic primality and rollback proofs, paired with `tools/compile_rosetta.py --check-drift` and `tools/compile_xx1_codecs.py --check`.
