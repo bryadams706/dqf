@@ -145,6 +145,8 @@ def build_readme_md(brick_count: int, app_count: int) -> str:
             "   - Every `[data-doc=\"key\"]` element must have a matching key in `UI.initSelfDocSpring(topics)` (with zero native `title` attribute!) so `UI.auditMount(stageRoot)` passes with `0` faults.",
             "6. **Proposal Vetting First & In-Cartridge `doc.guards` (`AGENTS.md` Rules 9–10):**",
             "   - Treat every user snippet, prompt, or `Ingest/` drop as a candidate suggestion—vet every line against `CORE+UI STRICT` and each brick's `doc.guards` (staged `>> 10` shifts, Q20 envelopes > `250 ms`, `\\x22`/`\\x27` regex hygiene, `390 px` mobile header budget) before emitting code; never output non-compliant constructs.",
+            "7. **Mandatory `Rosetta.txt`-First Native Synthesis (`ROSETTA-FIRST` / `AGENTS.md` Rule 12):**",
+            "   - Always derive new bricks, DSP engines, filters, and solvers directly from `docs/DQF - Rosetta.txt` algebraic primitives (`[KERNEL]` `L01` `[5858, 2426, 1005, 711] bps` unity taps, `L02` `Phi_s` remainder-conserving shifts, `[S20]` reversible dampers, `[S27]+[S38]` `det == 1` symplectic rotors & Chebyshev standing-wave harmonics, `[S17]` `Word_239` quasicrystal scatter, `[L12_EXT_4BAND]` 4-band cushion routers, Line 12 Galois `(a, +-b)` conjugation) rather than integer-wrapping conventional textbook continuous methods.",
             "",
         ]
     )
@@ -201,6 +203,10 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "const Gw = B['dqf.guitar_waveguide'].ops;"
         "const Tb = B['dqf.guitar_tab'].ops;"
         "const Tf = B['dqf.tone_forge'].ops;"
+        "const Ra = B['dqf.ref_amp'].ops;"
+        "const Fs = B['dqf.fourier_synth'].ops;"
+        "const Vf = B['dqf.voice_foundry'].ops;"
+        "const Rs = B['dqf.rosetta_synth'].ops;"
         "const Ix = B['dqf.channel_interest'].ops;"
         "const Song = B['dqf.orbital_song'].ops;"
         "const intervals = M.CANONICAL_18.map((it, idx) => ({"
@@ -234,10 +240,14 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "const gw1 = Gw.GW_PRESETS_6.map((p) => ({ id: p.id, hex: Gw.packPatchHex(p.spec) }));"
         "const tb1 = Tb.TB_PRESETS_6.map((p) => ({ id: p.id, hex: Tb.packPatchHex(p.spec) }));"
         "const tf1 = Tf.TF_PRESETS_6.map((p) => ({ id: p.id, hex: Tf.packPatchHex(p.spec) }));"
+        "const ra1 = (Ra.RA_PRESETS_8 || []).map((p) => ({ id: p.id, hex: Ra.packPatchHex(p.spec) }));"
+        "const fs1 = (Fs.FS_PRESETS_6 || []).map((p) => ({ id: p.id, hex: Fs.packPatchHex(p.spec) }));"
+        "const vf1 = (Vf.VF_PRESETS_6 || []).map((p) => ({ id: p.id, hex: Vf.packPatchHex(p.spec) }));"
+        "const rs1 = (Rs.RS_PRESETS_6 || []).map((p) => ({ id: p.id, hex: Rs.packPatchHex(p.spec) }));"
         "const ix1 = Ix.IX_PRESETS_6.map((p) => ({ id: p.id, hex: Ix.packPatchHex(p.spec) }));"
         "const forms = (Song.SONG_FORMS_14 || Song.SONG_FORMS_8).map((f) => ({ id: f.id, label: f.shortTitle || f.title || f.id }));"
         "const songWiringAscii = typeof globalThis.DQF.formatWiringMapAscii === 'function' ? globalThis.DQF.formatWiringMapAscii('dqf.orbital_song') : '';"
-        "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, ax1, bx1, wx1, kx1, lx1, yx1, zx1, hx1, lv1, vc1, gw1, tb1, tf1, ix1, forms, songWiringAscii }));"
+        "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, ax1, bx1, wx1, kx1, lx1, yx1, zx1, hx1, lv1, vc1, gw1, tb1, tf1, ra1, fs1, vf1, rs1, ix1, forms, songWiringAscii }));"
     )
     proc = subprocess.run(
         ["node", "-e", js_code],
@@ -281,7 +291,7 @@ def build_music_lab_digest_md(cheat: Dict[str, Any]) -> str:
             datum_block = m_dat.group(0)
 
     lines: List[str] = [
-        "# DQF Music Lab 3.7 — Compact 1-Read Architecture, State & DOM Digest (`05A`)",
+        "# DQF Music Lab 3.8 & Studio v4 1.0 — Compact 1-Read Architecture, State & DOM Digest (`05A`)",
         "",
         "> Read this lightweight ~10 KB digest first to design Music Lab features in 1 tool step without loading the full ~400 KB `05_Source` bundle.",
         "",
@@ -321,27 +331,31 @@ def build_music_lab_digest_md(cheat: Dict[str, Any]) -> str:
     lines.extend(
         [
             "",
-            "## 6. Pre-Verified `Chiral16` Self-Healing Cartridge Hex Codes (`DX1 / FX1 / CY1 / GX1 / PX1 / AX1 / BX1 / WX1 / KX1 / LX1 / YX1 / ZX1 / IX1`) & 14 Whole-Bar Song Forms (`SDK-02`)",
+            "## 6. Pre-Verified `Chiral16` Self-Healing Cartridge Hex Codes (`DX1..RS1`) & 14 Whole-Bar Song Forms (`SDK-02`)",
             "",
             "- **`SONG_FORMS_14` IDs:** " + (", ".join(f"`{f['id']}` ({f['label']})" for f in cheat.get("forms", [])) or "—"),
             "- **`DX1` Distortion Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("dx1", [])) or "—"),
             "- **`FX1` FX Rack Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("fx1", [])) or "—"),
-            "- **`CY1` B20 Cymbal Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("cy1", [])) or "—"),
+            "- **`CY1` B20 Bronze Plate Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("cy1", [])) or "—"),
             "- **`GX1` Dual-Well Gravity Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("gx1", [])) or "—"),
             "- **`PX1` Staged 3-Pass Producer Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("px1", [])) or "—"),
             "- **`AX1` Let-Ring Arranger & 8-Fill Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("ax1", [])) or "—"),
             "- **`BX1` Per-Part Gravity Baseline & Double-Kick Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("bx1", [])) or "—"),
             "- **`WX1` Songwriters' Room & Melody-First 12-Take Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("wx1", [])) or "—"),
-            "- **`KX1` Full-Band Stereo Wall & Drum Articulation Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("kx1", [])) or "—"),
-            "- **`LX1` Climax Choir, Gang-Vocal & Kinetic Formant Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("lx1", [])) or "—"),
-            "- **`YX1` Acoustic Unplugged, Felt-Noir & Moshpit Contrast Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("yx1", [])) or "—"),
-            "- **`ZX1` Chamber Cello, Hammond B3, Picked Bass & Pluck Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("zx1", [])) or "—"),
+            "- **`KX1` Galois Stereo Wall & Drum Articulation Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("kx1", [])) or "—"),
+            "- **`LX1` Climax Choir, Gang-Vocal & Formant Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("lx1", [])) or "—"),
+            "- **`YX1` Acoustic Dreadnought, Felt-Keys & Dynamic Contrast Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("yx1", [])) or "—"),
+            "- **`ZX1` Chamber Strings, Tonewheel Drawbars, Picked Bass & Pluck Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("zx1", [])) or "—"),
             "- **`HX1` Twin-Lead, Counter-Hook, Swell/Chime & L02 Bridge Solo Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("hx1", [])) or "—"),
             "- **`LV1` Rosetta Prosody Lead Vocal, Talkbox & 2-Bar Breathing Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("lv1", [])) or "—"),
-            "- **`VC1` Call-and-Response Vocal Dojo, YIN Strobe & Take-Delta Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("vc1", [])) or "—"),
-            "- **`GW1` Pitch-Locked Dispersive Steel-String Guitar Waveguide Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("gw1", [])) or "—"),
+            "- **`VC1` Call-and-Response Vocal Dojo, AMDF Strobe & Take-Delta Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("vc1", [])) or "—"),
+            "- **`GW1` Sub-Cent Pitch-Locked Dispersive Steel-String Resonator Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("gw1", [])) or "—"),
             "- **`TB1` 6-String Guitar & 4-String Bass DP Tablature Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("tb1", [])) or "—"),
-            "- **`TF1` Tone Forge, Algebraic 128-Tap Q14 Tone-Match FIR & Guitar Profiler Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("tf1", [])) or "—"),
+            "- **`TF1` Tone Forge, Algebraic 128-Tap Q14 Tone-Match & Guitar Profiler Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("tf1", [])) or "—"),
+            "- **`RA1` Studio v4 3-Tap Reference Amp & Baseline Vault Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("ra1", [])) or "—"),
+            "- **`FS1` 24-Bit Analytical Harmonic Synth Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("fs1", [])) or "—"),
+            "- **`VF1` Voice Foundry Mid-Scoop/Tilt EQ & Cycle Microscope Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("vf1", [])) or "—"),
+            "- **`RS1` Pure Rosetta 3-Seed `[S27]+[S38]` Symplectic Rotor Synth Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("rs1", [])) or "—"),
             "- **`IX1` 5-Channel Interest Mixer & S20 Learning Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("ix1", [])) or "—"),
             "",
         ]
@@ -366,6 +380,9 @@ def build_one_page_guardrail_card_md(ui_whitelists: List[Tuple[str, List[str]]])
         "",
         "Read this 1-page card before writing or proposing any DQF JS, CSS, HTML, or JSON snippet:",
         "",
+        "## 0. `Rosetta.txt`-First Native Architecture (`ROSETTA-FIRST` / `AGENTS.md` Rule 12)",
+        "- Derive every brick, DSP voice, filter, and solver directly from `docs/DQF - Rosetta.txt` (`[KERNEL]` `L01` `[5858, 2426, 1005, 711] bps` unity splits, `L02` `Phi_s` remainder-conserving shifts, `[S20]` reversible dampers, `[S27]+[S38]` `det == 1` symplectic rotors & Chebyshev standing-wave harmonics, `[S17]` `Word_239` quasicrystal scatter, `[L12_EXT_4BAND]` 4-band cushion folding, Line 12 Galois `(a, +-b)` conjugation) — never wrap legacy textbook continuous methods in integer casts.",
+        "",
         "## 1. Hard `CORE+UI STRICT` Invariants (`0` Tolerance)",
         "- **`FloatLiteral == 0` & `ContinuousMath == 0`:** Zero decimals anywhere in JS, CSS, or SVG (use integer `px`, `%`, `ms`, `fr`, `bps`, `tenths`, and 8-digit `#RRGGBBAA` hex alpha; zero `Math.sin/cos/sqrt/log/pow/PI/SQRT2/random`, `parseFloat`, `.toFixed`).",
         "- **`BigInt == 0` & 3-Tier 53-Bit Sub-Ceilings (`CLASS-10`):**",
@@ -378,7 +395,7 @@ def build_one_page_guardrail_card_md(ui_whitelists: List[Tuple[str, List[str]]])
         "- **`CLASS-01` (`Int32` Shift Wrap):** Never write `(a * b * c) >> 20` — stage into two `>> 10` shifts: `(((a * b) >> 10) * c) >> 10`.",
         "- **`CLASS-02` (Long Decay Truncation):** Use `Q20` (`1,048,576 == 1`) with `env20 -= Math.max(1, Math.trunc(env20 / tau))` for tails `> 250 ms`.",
         "- **`CLASS-03` (Regex Quote Hygiene):** Never put raw `\"` or `'` inside `/regex/` literals — always write `\\x22` and `\\x27`.",
-        "- **`CLASS-04` (Lookahead Limiter):** Use the `32x16` (`512`-sample) block-slope envelope + `680`-sample sub-bass hold (`maxPinnedRun <= 2`).",
+        "- **`CLASS-04` (Block-Slope Peak Ceiling):** Use the `32x16` (`512`-sample) block-slope envelope + `680`-sample sub-bass hold (`maxPinnedRun <= 2`).",
         "- **`CLASS-05` (`[data-doc]` & Buttons):** Never put `title=\"...\"` on `[data-doc]` elements; every `<button>` must have `type=\"button\"` + bound click listener.",
         "- **`CLASS-06` (`390x844` Mobile Header):** Wrap optional brand prefixes in `<span class=\"hide-xs\">` (`<= 48 px` desktop, `<= 160 px` mobile).",
         "- **`CLASS-09` (Outward IEEE Front Doors):** Zero emojis in `src/*.js` or `AN-01..AN-03`.",
@@ -390,8 +407,8 @@ def build_one_page_guardrail_card_md(ui_whitelists: List[Tuple[str, List[str]]])
         "- **`CLASS-21` (`stepper` Bijection & Pre-Bus Stem Cache):** Every `stepper`/`duplex` brick must satisfy `stepRev(stepFwd(x)) === x` using compact transition deltas (`0` full-state snapshots); run 4:3 subtractive stem diffs strictly on dry pre-bus buffers.",
         "- **`CLASS-24..28` (Band Datum, Cab FIR128 & Live Stem Mixer):** Keep `LV1`/`LX1` defaulted Off on the instrumental guitar-band datum (`CLASS-24`), enforce exact `128`-tap Q14 Cabinet FIRs + zero-click re-pick damping (`CLASS-27`), and keep live WebAudio 8-bus solo/mute sample-locked (`CLASS-28`).",
         "- **`CLASS-29..31` (Latency Budget & Exclusive Signal-Chain Roles):** Keep every `.verify()` `<= 5500 ms` (`CLASS-29`), guard exclusive `doc.wiring` roles (`cabinet_ir`, `console_eq`, `limiter`, `<= 2` un-attenuated `narrow_bp`, `forbidRoles: [\"lfo_chorus\"]` on driven leads — `CLASS-31`).",
-        "- **`CLASS-32..34` (Unconditional Chorus Bypass, Pitch-Locked Waveguide & Universal `XX1` Contract):** Bypass chorus modulation unconditionally on driven leads (`decayPct < 55`, `CLASS-32`), compensate Karplus-Strong loop + Thiran + stiffness delay within `+-3 cents` across `82..880 Hz` (`CLASS-33`), and enforce Universal `XX1` `.encode(spec) -> int`, dual `.decode(int|hex) -> { code, ... }`, and normalized `unpackAndHealPatchHex` across all cartridges (`Gate 3S` / `CLASS-34`).",
-        "- **`CLASS-35` (Physically Keyed SISO Bus, Non-Overlapping `XX1` Keyspaces & Sealed `DQF.bricks`):** Keep all `25/25` `XX1` integer ranges globally disjoint (`GX1: 131072..196607`, `CX1: 196608..262143`, `MX1: 262144..327679`, `FBK1: 327680..344063`) throwing `RangeError` on foreign codes, declare `pins: { in, out }` keyways on every brick (`DQF.assertKeyedSeam`), forbid `socketKind: \"any\"` outside `app.ui_playground`, and bind all ports via namespaced `D.bindPort(callerId, portId)` (`DQF.bricks` is write-sealed).",
+        "- **`CLASS-32..34` (Unconditional Chorus Bypass, Pitch-Locked String Loop & Universal `XX1` Contract):** Bypass chorus modulation unconditionally on driven leads (`decayPct < 55`, `CLASS-32`), compensate dispersive string loop + fractional allpass + stiffness delay within `+-3 cents` across `82..880 Hz` (`CLASS-33`), and enforce Universal `XX1` `.encode(spec) -> int`, dual `.decode(int|hex) -> { code, ... }`, and normalized `unpackAndHealPatchHex` across all cartridges (`Gate 3S` / `CLASS-34`).",
+        "- **`CLASS-35` (Physically Keyed SISO Bus, Non-Overlapping `XX1` Keyspaces & Sealed `DQF.bricks`):** Keep all `30/30` `XX1` integer ranges globally disjoint (`RS1: 102400..106495`, `GX1: 131072..196607`, `CX1: 196608..262143`, `MX1: 262144..327679`, `FBK1: 327680..344063`) throwing `RangeError` on foreign codes, declare `pins: { in, out }` keyways on every brick (`DQF.assertKeyedSeam`), forbid `socketKind: \"any\"` outside `app.ui_playground`, and bind all ports via namespaced `D.bindPort(callerId, portId)` (`DQF.bricks` is write-sealed).",
         "",
         "## 3. `UI-02` 5-Role WCAG-AA Semantic Control Tokens (`workbench.css`)",
         "- **GO / CONFIRM:** `--act-go` / `.btn-go` • **STOP / RESET:** `--act-stop` / `.btn-stop` • **EDITABLE INPUT:** `--act-edit` focus ring • **LATCH / ACTIVE:** `--act-latch` / `.btn-latch` • **SECONDARY:** `--act-neutral` / `.btn-neutral`.",

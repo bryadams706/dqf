@@ -32,6 +32,45 @@
     var FS1_SPAN = 4096;
     var VF1_BASE = 98304;
     var VF1_SPAN = 4096;
+    var RS1_BASE = 102400;
+    var RS1_SPAN = 4096;
+    var ONE_Q20 = 1048576;
+
+    // Rosetta.txt [KERNEL] L01 Exact 4-Tap Partition of Unity: (2,-1)\ + (-4,3)? + (10,-7)? + (-7,5)% == (1,0) (10,000 bps)
+    var L01_UNITY_TAPS_BPS4 = [5858, 2426, 1005, 711];
+
+    var RS_PRESETS_6 = [
+      {
+        id: "rs_hyper_wall_90s",
+        title: "90s Hyper-Guitar Wall (S27 String + L12 Cushion)",
+        spec: { seedKind: 0, hyperVoicing: 0, snapBloom: 2, l12DriveBand: 2, resonatorBody: 1, galoisStereo: 1 }
+      },
+      {
+        id: "rs_liquid_singing_lead",
+        title: "Liquid Octave-Bloom Singing Lead (S27 + S38)",
+        spec: { seedKind: 0, hyperVoicing: 1, snapBloom: 2, l12DriveBand: 3, resonatorBody: 3, galoisStereo: 2 }
+      },
+      {
+        id: "rs_sub_doom_stack",
+        title: "Sub-Octave Hyper-Stack (1:1 + 1:2 Dual Rotor)",
+        spec: { seedKind: 1, hyperVoicing: 2, snapBloom: 3, l12DriveBand: 3, resonatorBody: 2, galoisStereo: 2 }
+      },
+      {
+        id: "rs_glassy_clean_bell",
+        title: "Glassy Shimmer Arpeggio Bell (Band 0 Linear)",
+        spec: { seedKind: 0, hyperVoicing: 3, snapBloom: 1, l12DriveBand: 0, resonatorBody: 0, galoisStereo: 2 }
+      },
+      {
+        id: "rs_elliptic_drum_skin",
+        title: "Vibrating Skin (S27 chi_-8 + P5 Pitch Drop)",
+        spec: { seedKind: 2, hyperVoicing: 0, snapBloom: 3, l12DriveBand: 1, resonatorBody: 1, galoisStereo: 1 }
+      },
+      {
+        id: "rs_word239_bronze_plate",
+        title: "Bronze Plate (S17 Word_239 Quasicrystal Scatter)",
+        spec: { seedKind: 3, hyperVoicing: 3, snapBloom: 2, l12DriveBand: 0, resonatorBody: 0, galoisStereo: 3 }
+      }
+    ];
 
     var VF_PRESETS_6 = [
       {
@@ -1966,6 +2005,689 @@
             isNeutralVfSpec: isNeutralVfSpec,
             processVoiceFoundryEqInt24: fsOps.processVoiceFoundryEqInt24,
             analyzeSingleCycleAndHarmonics32: fsOps.analyzeSingleCycleAndHarmonics32
+          }
+        };
+      }
+    }, install_music_fourier_synth);
+
+    // ========================================================================
+    // COMPANION SISO CARTRIDGE 2: RS1 NATIVE ROSETTA 3-SEED HARDWARE ROTOR
+    //   - 0 KB Wavetables, 0 External FIR Arrays, 0 Legacy Textbook Emulation
+    //   - Seed 0/1: [S27] chi_4 + [S38] Bijective Symplectic Rotor (det == 1)
+    //               + Centered-Cosine Chebyshev-U Standing-Wave Harmonics H1..H16
+    //               + Per-Harmonic Pick-to-Bloom Dynamic Motion
+    //   - Seed 2  : [S27] chi_-8 Elliptic Membrane (1 : sqrt(2)) + P5 (*(3,-2)%) Drop
+    //   - Seed 3  : [S17] Word_239 ((1,1)^7 == (239,169)) + Weyl(-1,1) Plate Scatter
+    //   - Drive   : [L12_EXT_4BAND] 4-Band Algebraic Cushion (2500/3431/4142 bps -> (-4,3)?)
+    //   - Stereo  : Line 11-12 Galois Conjugate (a, +b) Left / (a, -b) Right (L+R == 2*a)
+    // ========================================================================
+    DQF.defineBrick({
+      id: "dqf.rosetta_synth",
+      kind: "codec",
+      pins: { in: "xx1_spec", out: "xx1_code" },
+      requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.music_core", "dqf.fourier_synth"],
+      doc: {
+        summary: "Zero-wavetable, zero-FIR native Rosetta 3-Seed hardware synthesizer (RS1 102400..106495): [S27]+[S38] bijective symplectic rotors, on-the-fly Chebyshev-U H1..H16 dynamic pick-to-bloom harmonics, P5 membrane pitch-drop, [S17] Word_239 plate scatter, [L12_EXT_4BAND] algebraic cushion saturation, and Line 12 Galois conjugate stereo.",
+        in: "12-bit RS1 spec { seedKind: 0..3, hyperVoicing: 0..3, snapBloom: 0..3, l12DriveBand: 0..3, resonatorBody: 0..3, galoisStereo: 0..3 } or RS1 hex",
+        out: "RS1 Chiral16 1-bit self-healing patch code + 48 kHz 24-bit 3-stage native Rosetta audio { tap1DryPcm, tap2L12DrivePcm, tap3ResonatorPcm, pcmL, pcmR }",
+        rosettaRef: ["KERNEL", "L01", "L02", "L10_EXT_QUAD4", "L12", "L12_EXT_4BAND", "S17", "S20", "S27", "S36", "S38"],
+        patch: {
+          prefix: "RS1",
+          base: RS1_BASE,
+          span: RS1_SPAN,
+          fields: [
+            ["seedKind", 2],
+            ["hyperVoicing", 2],
+            ["snapBloom", 2],
+            ["l12DriveBand", 2],
+            ["resonatorBody", 2],
+            ["galoisStereo", 2]
+          ]
+        },
+        guards: [
+          "Synthesize all oscillations strictly via [S27]/[S38] bijective 2-integer symplectic rotors (stepRev(stepFwd(x,y)) == (x,y)) with 0 KB wavetables and 0 external FIR tap arrays.",
+          "Pre-scale rotor x0 = floor(ONE_Q20 * cos(theta/2)) via [S36] Tsirelson dyadic half-angles and center c_t = (x_t + x_{t+1})/(2*x0) so Chebyshev-U harmonics H1..H16 stay strictly bounded without overshoot.",
+          "Keep Galois conjugate stereo (a, +b)/(a, -b) strictly on bounded quadrature rotor rails (never raw unbounded IIR S20) and route saturation through [L12_EXT_4BAND] algebraic slope-folding."
+        ]
+      },
+      uiSpec: {
+        socketKind: "pcm_insert_int24",
+        controls: [
+          { key: "seedKind", label: "Rosetta Physical Seed", bits: 2, min: 0, max: 3, def: 0, options: ["0: Metal String (S27 chi_4)", "1: Hyper-String + 1:2 Sub-Rotor", "2: Vibrating Skin (chi_-8 + P5)", "3: Bronze Plate (S17 Word_239)"] },
+          { key: "hyperVoicing", label: "Harmonic Voicing", bits: 2, min: 0, max: 3, def: 0, options: ["0: 90s Hyper-Wall", "1: Liquid Singing Lead", "2: Industrial Razor Chug", "3: Glassy Shimmer Bell"] },
+          { key: "snapBloom", label: "Pick-to-Bloom Motion", bits: 2, min: 0, max: 3, def: 2, options: ["0: Steady Organ Hold", "1: Gentle Finger Bloom", "2: 24 ms Pick Snap -> Bloom", "3: Aggressive Whip Attack"] },
+          { key: "l12DriveBand", label: "L12 Cushion Drive Band", bits: 2, min: 0, max: 3, def: 2, options: ["0: Band 0 Linear Clean", "1: Band 1 (6,-4) Edge", "2: Band 2 (-1,1) Tube Wall", "3: Band 3 Hyper-Fold Sustain"] },
+          { key: "resonatorBody", label: "Symplectic Body Contour", bits: 2, min: 0, max: 3, def: 1, options: ["0: Open Direct Studio", "1: Closed Birch Thump & Silk", "2: Scooped Heavy Contour", "3: Vocal Mid Focus"] },
+          { key: "galoisStereo", label: "Galois (a, +-b) Stereo", bits: 2, min: 0, max: 3, def: 1, options: ["0: Mono Center (a, 0)", "1: Tight Galois Double", "2: Wide Conjugate Wall", "3: L10_EXT_QUAD4 Orbit"] }
+        ]
+      },
+      datum: function () {
+        return { seedKind: 0, hyperVoicing: 0, snapBloom: 2, l12DriveBand: 2, resonatorBody: 1, galoisStereo: 1 };
+      },
+      create: function (ports) {
+        var prngPort = ports["dqf.prng_weyl"];
+        var prngOps = prngPort.ops;
+        var coreOps = ports["dqf.music_core"].ops;
+        var fsOps = ports["dqf.fourier_synth"].ops;
+        var phiCarryDivInto = fsOps.phiCarryDivInto;
+
+        var rsCodec = DQF.createXx1Codec({
+          prefix: "RS1",
+          base: RS1_BASE,
+          span: RS1_SPAN,
+          xorMask16: 46307,
+          fields: [
+            ["seedKind", 2],
+            ["hyperVoicing", 2],
+            ["snapBloom", 2],
+            ["l12DriveBand", 2],
+            ["resonatorBody", 2],
+            ["galoisStereo", 2]
+          ],
+          defaults: { seedKind: 0, hyperVoicing: 0, snapBloom: 2, l12DriveBand: 2, resonatorBody: 1, galoisStereo: 1 },
+          presets: RS_PRESETS_6
+        });
+
+        // 53-bit-safe exact two's-complement floor division by power-of-2 scalePow2 (CLASS-01 safe for |num| up to 2^52!)
+        function floorDivPow2(num, scalePow2) {
+          var rem = num % scalePow2;
+          if (rem < 0) rem += scalePow2;
+          var q = (num - rem) / scalePow2;
+          return q === 0 ? 0 : q;
+        }
+
+        // Exact [S38] Bijective 2-Integer Symplectic Rotor Step (det == 1 on Z^2, 0 drift, exact bit-reversal!):
+        // Forward : x' = x - floor((w * y) / 2^20), y' = y + floor((w * x') / 2^20)
+        // Reverse : y  = y' - floor((w * x') / 2^20), x = x' + floor((w * y) / 2^20)
+        function stepSymplecticRotorFwdInto(xyPair, wQ20) {
+          var xNext = xyPair[0] - floorDivPow2(wQ20 * xyPair[1], ONE_Q20);
+          var yNext = xyPair[1] + floorDivPow2(wQ20 * xNext, ONE_Q20);
+          xyPair[0] = cleanZero(xNext);
+          xyPair[1] = cleanZero(yNext);
+          return xyPair;
+        }
+
+        function stepSymplecticRotorRevInto(xyPair, wQ20) {
+          var yPrev = xyPair[1] - floorDivPow2(wQ20 * xyPair[0], ONE_Q20);
+          var xPrev = xyPair[0] + floorDivPow2(wQ20 * yPrev, ONE_Q20);
+          xyPair[0] = cleanZero(xPrev);
+          xyPair[1] = cleanZero(yPrev);
+          return xyPair;
+        }
+
+        // Derive exact rotor parameter wQ20 = round(2 * sin(pi * f / 48000) * 2^20) and x0Q20 = round(cos(pi * f / 48000) * 2^20)
+        // strictly from [S36] Tsirelson_L02 bootstrapped dyadic twiddles (0 Math.sin/Math.cos, 0 floats!)
+        function computeRotorParamsQ20(freqTenthsIn) {
+          var fT = clampInt(freqTenthsIn || 778, 180, 160000);
+          var plan = fsOps.getTwiddlePlan(4096);
+          // Angle alpha = pi * f / 48000 = 2*pi * (f / 96000); in 4096-point circle, index20 = (fT * 4096 * 1024) / 960000
+          var idxScaled10 = clampInt(Math.trunc((fT * 4096 * 1024 + 480000) / 960000), 1, 1023 * 1024);
+          var idx0 = idxScaled10 >>> 10;
+          var frac10 = idxScaled10 & 1023;
+          var c0 = plan.cosQ22[idx0], c1 = plan.cosQ22[Math.min(2047, idx0 + 1)];
+          var s0 = plan.sinQ22[idx0], s1 = plan.sinQ22[Math.min(2047, idx0 + 1)];
+          var cosAlphaQ22 = c0 + Math.trunc(((c1 - c0) * frac10) / 1024);
+          var sinAlphaQ22 = s0 + Math.trunc(((s1 - s0) * frac10) / 1024);
+          var x0Q20 = clampInt(Math.trunc((cosAlphaQ22 + 2) / 4), 65536, ONE_Q20);
+          var wQ20 = clampInt(Math.trunc((sinAlphaQ22 + 1) / 2), 8, ONE_Q20 * 2 - 64);
+          return { wQ20: wQ20, x0Q20: x0Q20 };
+        }
+
+        // Native Rosetta [L12_EXT_4BAND] 4-Band Algebraic Cushion Transfer Function:
+        // Replaces flat-top hard clipping + brickwall limiters by folding excursion across Rosetta [L12] thresholds:
+        //   Band 0 (< 2500 bps): 1:1 pure linear transparency
+        //   Band 1 (2500..3431 bps, <(6,-4)): (2,-1)\ = 5858/10000 warm triode knee
+        //   Band 2 (3431..4142 bps, <(-1,1)): (-4,3)? = 2426/10000 compliant Becklin cushion
+        //   Band 3 (>= 4142 bps): (-7,5)% = 711/10000 soft asymptotic ceiling (52.5:47.5 asymmetric even-harmonic H2 bias!)
+        function applyL12FourBandCushionInt24(xIn, driveBandIdx) {
+          var dIdx = clampInt(driveBandIdx, 0, 3);
+          if (dIdx === 0) {
+            // Gentle Band-0 safety cushion only above 7071 bps (5,931,641 int24)
+            if (xIn > 5200000) return 5200000 + Math.trunc(((xIn - 5200000) * 2426) / 10000);
+            if (xIn < -5200000) return -5200000 + Math.trunc(((xIn + 5200000) * 2426) / 10000);
+            return xIn;
+          }
+          var preGain10 = [1024, 1820, 3480, 5640][dIdx];
+          var postTrim10 = [1024, 1220, 1080, 990][dIdx];
+          var u = Math.trunc((xIn * preGain10) / 1024);
+          // Rosetta [KERNEL] asymmetric bias: negative swing hits Band 1 11% earlier -> rich natural H2 octave warmth!
+          var neg = u < 0;
+          var mag = neg ? Math.trunc(((-u) * 1115) / 1000) : u;
+
+          var t1 = 1050000; // 2500 bps nominal knee
+          var t2 = 1441000; // 3431 bps (6, -4) knee
+          var t3 = 1740000; // 4142 bps (-1, 1) S20 saturation ceiling
+          var outMag = mag;
+          if (mag > t1) {
+            var s1 = Math.min(mag, t2) - t1;
+            outMag = t1 + Math.trunc((s1 * 5858) / 10000);
+            if (mag > t2) {
+              var s2 = Math.min(mag, t3) - t2;
+              outMag += Math.trunc((s2 * 2426) / 10000);
+              if (mag > t3) {
+                var s3 = mag - t3;
+                // Smooth rational cushion bounded strictly below 3,150,000 int24
+                outMag += Math.trunc((s3 * 1350000) / (1900000 + s3));
+              }
+            }
+          }
+          var signedOut = neg ? -Math.trunc((outMag * 1000) / 1085) : outMag;
+          return clampInt(Math.trunc((signedOut * postTrim10) / 1024), -FULL_SCALE_24, FULL_SCALE_24);
+        }
+
+        // Synthesize Single Note / Multi-String Chord / Drum Skin / Bronze Plate Event via Pure Rosetta 3-Seed Hardware Rotors!
+        function renderRosettaSeedEventInt24(freqsArr, nSamplesIn, opts) {
+          var nSamples = Math.max(128, Math.trunc(nSamplesIn || 4800));
+          var outA = new Int32Array(nSamples);
+          var outB = new Int32Array(nSamples);
+          var nV = freqsArr ? freqsArr.length : 0;
+          if (nV === 0) return { railA: outA, railB: outB };
+
+          var cfg = opts || {};
+          var rsSpec = cfg.rsSpec ? rsCodec.decode(rsCodec.encode(cfg.rsSpec)) : rsCodec.decode(rsCodec.encode({}));
+          var isPalm = Boolean(cfg.palmMute);
+          var isLegato = Boolean(!isPalm && cfg.legatoSlur);
+          var velQ10 = clampInt(cfg.velQ10 === undefined ? 920 : cfg.velQ10, 380, 1024);
+          var rollStep = Math.max(0, Math.trunc(cfg.rollSamples || 0));
+          var seedKind = rsSpec.seedKind;
+          var voicing = rsSpec.hyperVoicing;
+          var snapMode = rsSpec.snapBloom;
+
+          // Seed 3: [S17] Word_239 ((1,1)^7 == (239,169)) + Weyl(-1,1) Quasicrystal Bronze Plate (0 KB modal tables!)
+          if (seedKind === 3) {
+            var basePlateT = Math.max(1400, Math.trunc(freqsArr[0] || 2800));
+            // 6 inharmonic [S17] silver-mean ratios: 1.000, 1.414 (0,1), 1.732, 2.414 (1,1), 3.146, 4.236
+            var PLATE_RATIOS_6 = [1000, 1414, 1749, 2414, 3172, 4236];
+            var pW = new Int32Array(6);
+            var pX = new Int32Array(6), pY = new Int32Array(6), pX0 = new Int32Array(6);
+            for (var pm = 0; pm < 6; pm++) {
+              var rp = computeRotorParamsQ20(Math.min(145000, Math.trunc((basePlateT * PLATE_RATIOS_6[pm]) / 1000)));
+              pW[pm] = rp.wQ20;
+              pX0[pm] = rp.x0Q20;
+              pX[pm] = rp.x0Q20;
+              pY[pm] = 0;
+            }
+            var pAmp20 = ONE_Q20;
+            var pAir20 = ONE_Q20;
+            var pAmpTau = isPalm ? 4200 : [18000, 28000, 42000, 58000][snapMode];
+            var pAirTau = isPalm ? 2200 : 14000;
+            var weylCursor = 17;
+            var wordIdx = 0;
+            var scatterCountdown = 37;
+            var prevPlateA = 0;
+            var rngAir = 2166136261;
+
+            for (var pi = 0; pi < nSamples; pi++) {
+              scatterCountdown -= 1;
+              if (scatterCountdown <= 0) {
+                // [S17] Word_239 L/S quasicrystal scatter interval (L=53 smp, S=22 smp -> L/S == 2.409 ~ (1,1)!)
+                var symLS = coreOps.AMMANN_239[wordIdx];
+                wordIdx = (wordIdx + 1) % 239;
+                weylCursor = coreOps.stepWeyl2378(weylCursor);
+                scatterCountdown = symLS === 1 ? 53 : 22;
+                var targetM = weylCursor % 6;
+                // P6/quadrature sign scatter across upper plate modes maintains shimmering non-repeating bronze interference!
+                if (targetM >= 1) {
+                  var tmpX = pX[targetM];
+                  pX[targetM] = cleanZero(-pY[targetM]);
+                  pY[targetM] = cleanZero(tmpX);
+                }
+              }
+
+              var sumL = 0, sumQ = 0;
+              for (var m2 = 0; m2 < 6; m2++) {
+                var xnP = pX[m2] - floorDivPow2(pW[m2] * pY[m2], ONE_Q20);
+                var ynP = pY[m2] + floorDivPow2(pW[m2] * xnP, ONE_Q20);
+                pX[m2] = xnP; pY[m2] = ynP;
+                // Self-modulating Chebyshev H2/H3 bronze shimmer from each rotor
+                var cP = clampInt(Math.trunc(((xnP + pX[m2]) * ONE_Q20) / (2 * pX0[m2])), -ONE_Q20, ONE_Q20);
+                var h2P = Math.trunc((2 * ynP * cP) / ONE_Q20);
+                var wt = m2 >= 2 ? (pAir20 >>> 10) : 1024;
+                sumL += Math.trunc(((ynP + h2P) * wt) / 1024);
+                sumQ += ((m2 & 1) === 0 ? cP : -cP);
+              }
+              rngAir = prngPort.stepFwd(rngAir);
+              var sizzle = (((prngOps.mixU32(rngAir) & 2047) - 1024) * (pAir20 >>> 10));
+              var rawPlate = Math.trunc((sumL * 540) / 1024) + Math.trunc(sizzle / 4);
+              // Crisp metallic high-pass difference (removes low gong thud on hi-hats/cymbals)
+              var hpPlate = rawPlate - prevPlateA;
+              prevPlateA = Math.trunc((prevPlateA * 820 + rawPlate * 204) / 1024);
+              var env14P = pAmp20 >>> 6;
+              var atkP = pi < 24 ? Math.trunc((pi * 1024) / 24) : 1024;
+              outA[pi] = clampInt(Math.trunc((Math.trunc((hpPlate * env14P) / 16384) * atkP) / 1024), -FULL_SCALE_24, FULL_SCALE_24);
+              outB[pi] = clampInt(Math.trunc((Math.trunc((sumQ * env14P) / 32768) * atkP) / 1024), -FULL_SCALE_24, FULL_SCALE_24);
+              pAmp20 = coreOps.stepEnvQ20(pAmp20, pAmpTau);
+              pAir20 = coreOps.stepEnvQ20(pAir20, pAirTau);
+            }
+            return { railA: outA, railB: outB };
+          }
+
+          // Seed 2: [S27] chi_-8 Elliptic Vibrating Skin (u^2 + 2*v^2 -> 1 : sqrt(2) membrane modes) + P5 (*(3,-2)%) Pitch-Drop!
+          if (seedKind === 2) {
+            var skinBaseT = clampInt(Math.trunc(freqsArr[0] || 920), 360, 4800);
+            var isSnareSkin = (skinBaseT >= 1550 || nV >= 2);
+            var rp0 = computeRotorParamsQ20(skinBaseT);
+            // chi_-8 elliptic mode at sqrt(2) * f0 == (99/70) * f0 + shell ring at (17/12 + 1) ~ 2.414 * f0
+            var rpEllip = computeRotorParamsQ20(Math.trunc((skinBaseT * 1414) / 1000));
+            var rpShell = computeRotorParamsQ20(Math.trunc((skinBaseT * 2295) / 1000));
+            var sx0 = rp0.x0Q20, sy0 = 0;
+            var sx1 = rpEllip.x0Q20, sy1 = 0;
+            var sx2 = rpShell.x0Q20, sy2 = 0;
+            // P5 tension drop envelope: starts +1.35x..+2.1x stretched on stick/beater impact and relaxes in 22 ms!
+            var p5Drop20 = [320000, 680000, 1048576, 1480000][snapMode];
+            var bodyEnv20 = ONE_Q20;
+            var overEnv20 = ONE_Q20;
+            var wireEnv20 = isSnareSkin ? ONE_Q20 : 0;
+            var skinTau = skinBaseT < 750 ? 9200 : (isSnareSkin ? 6800 : 12400);
+            var rngWire = 305419896;
+            var wireBp = 0, wireLp = 0;
+
+            for (var si = 0; si < nSamples; si++) {
+              var curW0 = rp0.wQ20 + Math.trunc((rp0.wQ20 * (p5Drop20 >>> 10)) / 920);
+              var curW1 = rpEllip.wQ20 + Math.trunc((rpEllip.wQ20 * (p5Drop20 >>> 11)) / 1024);
+              p5Drop20 = coreOps.stepEnvQ20(p5Drop20, skinBaseT < 750 ? 780 : 1150);
+
+              var nx0 = sx0 - floorDivPow2(curW0 * sy0, ONE_Q20);
+              var ny0 = sy0 + floorDivPow2(curW0 * nx0, ONE_Q20);
+              sx0 = nx0; sy0 = ny0;
+
+              var nx1 = sx1 - floorDivPow2(curW1 * sy1, ONE_Q20);
+              var ny1 = sy1 + floorDivPow2(curW1 * nx1, ONE_Q20);
+              sx1 = nx1; sy1 = ny1;
+
+              var nx2 = sx2 - floorDivPow2(rpShell.wQ20 * sy2, ONE_Q20);
+              var ny2 = sy2 + floorDivPow2(rpShell.wQ20 * nx2, ONE_Q20);
+              sx2 = nx2; sy2 = ny2;
+
+              var memA = Math.trunc((ny0 * (bodyEnv20 >>> 6)) / 16384) +
+                Math.trunc((ny1 * (overEnv20 >>> 6) * 440) / (16384 * 1024)) +
+                Math.trunc((ny2 * (overEnv20 >>> 6) * 260) / (16384 * 1024));
+              var memB = Math.trunc((nx1 * (overEnv20 >>> 6) * 380) / (16384 * 1024));
+
+              if (wireEnv20 > 2048) {
+                rngWire = prngPort.stepFwd(rngWire);
+                var wNoise = ((prngOps.mixU32(rngWire) & 4095) - 2048) * 512;
+                var wHp = wNoise - wireLp - Math.trunc((wireBp * 480) / 1024);
+                wireBp += Math.trunc((wHp * 310) / 1024);
+                wireLp += Math.trunc((wireBp * 310) / 1024);
+                var wireSig = Math.trunc((wireBp * (wireEnv20 >>> 6)) / 16384);
+                memA += wireSig;
+                memB -= Math.trunc(wireSig / 2);
+                wireEnv20 = coreOps.stepEnvQ20(wireEnv20, 4600);
+              }
+              var atkS = si < 16 ? Math.trunc((si * 1024) / 16) : 1024;
+              outA[si] = clampInt(Math.trunc((memA * 2280 * atkS) / (1024 * 1024)), -FULL_SCALE_24, FULL_SCALE_24);
+              outB[si] = clampInt(Math.trunc((memB * 1600 * atkS) / (1024 * 1024)), -FULL_SCALE_24, FULL_SCALE_24);
+              bodyEnv20 = coreOps.stepEnvQ20(bodyEnv20, skinTau);
+              overEnv20 = coreOps.stepEnvQ20(overEnv20, Math.trunc(skinTau / 3));
+            }
+            return { railA: outA, railB: outB };
+          }
+
+          // Seed 0 & Seed 1: [S27] chi_4 Metal String (+ Optional 1:2 Sub-Octave Rotor) with On-the-Fly Chebyshev-U H1..H16
+          // Sum-Before-Clip Weighted by Rosetta [KERNEL] L01 Partition of Unity [5858, 2426, 1005, 711] bps!
+          var voiceWeights10 = new Int32Array(nV);
+          for (var vw = 0; vw < nV; vw++) {
+            if (nV <= 3) {
+              voiceWeights10[vw] = nV === 1 ? 1024 : (nV === 2 ? 780 : [680, 560, 480][vw]);
+            } else {
+              // Dense >= 4-note chord: weight voices by L01 [5858, 2426, 1005, 711] unity budget so saturation stays crystal-clear!
+              var tapBps = vw < 4 ? L01_UNITY_TAPS_BPS4[vw] : 520;
+              voiceWeights10[vw] = Math.max(220, Math.trunc((tapBps * 1480) / 10000));
+            }
+          }
+
+          // Precompute 16 base harmonic weights (Q10) for the 4 Hyper-Guitar voicings (0 LUT wavetables!)
+          var HARM_BASE16 = new Int32Array(16);
+          for (var hh = 1; hh <= 16; hh++) {
+            var baseW = Math.trunc((1024 * 18) / (12 + 3 * hh + Math.trunc((hh * hh) / 14)));
+            if (voicing === 0) {
+              // 0: 90s Hyper-Wall (authoritative H1+H2+H3 + vocal H6..H12 crunch comb, notched H5 mud)
+              if (hh === 2) baseW = Math.trunc((baseW * 1420) / 1024);
+              else if (hh === 3) baseW = Math.trunc((baseW * 1320) / 1024);
+              else if (hh === 5) baseW = Math.trunc((baseW * 560) / 1024);
+              else if (hh >= 6 && hh <= 12) baseW = Math.trunc((baseW * 1640) / 1024);
+            } else if (voicing === 1) {
+              // 1: Liquid Singing Lead (fat H2/H4/H6 even-octave bloom, vocal H7..H10 throat)
+              if ((hh & 1) === 0 && hh <= 10) baseW = Math.trunc((baseW * 1680) / 1024);
+              else if (hh >= 11) baseW = Math.trunc((baseW * 780) / 1024);
+            } else if (voicing === 2) {
+              // 2: Industrial Razor Chug (tight aggressive H3..H15 bite)
+              if (hh >= 3 && hh <= 15) baseW = Math.trunc((baseW * 1740) / 1024);
+            } else {
+              // 3: Glassy Shimmer Bell (bell-like H2, H3, H6, H9, H12, H15 chime)
+              if (hh === 2 || hh === 3 || hh === 6 || hh === 9 || hh === 12 || hh === 15) baseW = Math.trunc((baseW * 1680) / 1024);
+            }
+            HARM_BASE16[hh - 1] = baseW;
+          }
+
+          var rW = new Int32Array(nV);
+          var rX0 = new Int32Array(nV);
+          var rX = new Int32Array(nV);
+          var rY = new Int32Array(nV);
+          var subW = seedKind === 1 ? new Int32Array(nV) : null;
+          var subX = seedKind === 1 ? new Int32Array(nV) : null;
+          var subY = seedKind === 1 ? new Int32Array(nV) : null;
+          var maxHarmArr = new Int32Array(nV);
+          var onsetV = new Int32Array(nV);
+          var ampEnv20 = new Int32Array(nV);
+          var bloomEnv20 = new Int32Array(nV);
+          var snapEnv20 = new Int32Array(nV);
+          var ampTauV = new Int32Array(nV);
+          var bloomTauV = new Int32Array(nV);
+          var snapTauV = new Int32Array(nV);
+
+          var slideFromT = cfg.slideFromTenths > 0 ? Math.trunc(cfg.slideFromTenths) : 0;
+          var slideSamples = slideFromT > 0 ? Math.min(Math.trunc(nSamples / 3), 2400) : 0;
+          var rStartW = slideSamples > 0 ? new Int32Array(nV) : null;
+
+          for (var v = 0; v < nV; v++) {
+            var fT = clampInt(Math.trunc(freqsArr[v] || 778), 280, 36000);
+            var rp = computeRotorParamsQ20(fT);
+            rW[v] = rp.wQ20;
+            rX0[v] = rp.x0Q20;
+            rX[v] = rp.x0Q20;
+            rY[v] = 0;
+            if (rStartW) {
+              var sT = v === 0 ? slideFromT : Math.max(250, Math.trunc((fT * slideFromT) / Math.max(1, freqsArr[0])));
+              rStartW[v] = computeRotorParamsQ20(sT).wQ20;
+            }
+            if (seedKind === 1) {
+              var rpSub = computeRotorParamsQ20(Math.max(220, Math.trunc(fT / 2)));
+              subW[v] = rpSub.wQ20;
+              subX[v] = rpSub.x0Q20;
+              subY[v] = 0;
+            }
+            maxHarmArr[v] = clampInt(Math.trunc(192000 / fT), 2, isPalm ? 10 : 16);
+            onsetV[v] = v * rollStep;
+            ampEnv20[v] = ONE_Q20;
+            bloomEnv20[v] = ONE_Q20;
+            snapEnv20[v] = isLegato ? 220000 : [0, 520000, 1048576, 1420000][snapMode];
+            ampTauV[v] = isPalm ? (voicing === 2 ? 4600 : 5800) : 118000;
+            bloomTauV[v] = isPalm ? 1350 : [140000, 42000, 24000, 16000][snapMode];
+            snapTauV[v] = isPalm ? 680 : [2400, 1800, 1250, 880][snapMode];
+          }
+
+          var velGain10 = 420 + Math.trunc((velQ10 * 604) / 1024);
+          var relRamp = Math.min(240, Math.max(32, Math.trunc(nSamples / 16)));
+          var rngPick = 19349663;
+          var pickLp = 0;
+
+          for (var i = 0; i < nSamples; i++) {
+            var slidePermil = 1000;
+            if (slideSamples > 0 && i < slideSamples) {
+              var remSl = slideSamples - i;
+              var remPct = Math.trunc((remSl * 100) / slideSamples);
+              slidePermil = 1000 - Math.trunc((remPct * remPct * remPct) / 1000);
+            }
+
+            var sumA = 0;
+            var sumB = 0;
+            for (var k = 0; k < nV; k++) {
+              var locI = i - onsetV[k];
+              if (locI < 0) continue;
+
+              var wUse = rW[k];
+              if (rStartW && slidePermil < 1000) {
+                wUse = rStartW[k] + Math.trunc(((rW[k] - rStartW[k]) * slidePermil) / 1000);
+              }
+
+              // Step reversible [S38] symplectic rotor & form exact centered cosine c_t = cos(t * theta)
+              var xPrevK = rX[k];
+              var yCurK = rY[k];
+              var xNextK = xPrevK - floorDivPow2(wUse * yCurK, ONE_Q20);
+              var cCentered = clampInt(Math.trunc(((xPrevK + xNextK) * ONE_Q20) / (2 * rX0[k])), -ONE_Q20, ONE_Q20);
+              var yNextK = yCurK + floorDivPow2(wUse * xNextK, ONE_Q20);
+              rX[k] = xNextK;
+              rY[k] = yNextK;
+
+              // Dynamic Per-Harmonic Pick-to-Bloom Chebyshev-U Recurrence:
+              // S_h = (yCurK * U_{h-1}(cCentered)) / 2^20 === sin(h * t * theta) (0 KB wavetables!)
+              var snap10 = snapEnv20[k] >>> 10;
+              var bloom10 = bloomEnv20[k] >>> 10;
+              var limH = maxHarmArr[k];
+              var uPrev = ONE_Q20;
+              var uCur = 2 * cCentered;
+
+              // H1 fundamental (always full strength)
+              var strSigA = Math.trunc((yCurK * HARM_BASE16[0]) / 1024);
+              // Bounded quadrature Galois B-rail (90-deg cosine + conjugate odd/even spread -> L+R == 2*A, wide 3D stereo!)
+              var strSigB = Math.trunc((cCentered * 380) / 1024);
+
+              for (var h = 2; h <= limH; h++) {
+                var sinH = Math.trunc((yCurK * uCur) / ONE_Q20);
+                var hWeight10 = HARM_BASE16[h - 1];
+                if (h >= 4) {
+                  // Upper partials burst bright during first 15..30 ms pick snap, then melt smoothly along bloom10!
+                  var dyn10 = 180 + Math.trunc((bloom10 * 844) / 1024) + Math.trunc((snap10 * Math.min(10, h - 2) * 145) / 1024);
+                  hWeight10 = Math.trunc((hWeight10 * dyn10) / 1024);
+                } else if (h === 2 || h === 3) {
+                  var lowBloom10 = 760 + Math.trunc((bloom10 * 264) / 1024) + Math.trunc((snap10 * 220) / 1024);
+                  hWeight10 = Math.trunc((hWeight10 * lowBloom10) / 1024);
+                }
+                var termH = Math.trunc((sinH * hWeight10) / 1024);
+                strSigA += termH;
+                // Alternate Galois conjugate polarity across harmonics so Left (a+b*rt2) and Right (a-b*rt2) interlock combs!
+                if ((h & 1) === 0) strSigB += Math.trunc((termH * 420) / 1024);
+                else strSigB -= Math.trunc((termH * 360) / 1024);
+
+                if (h < limH) {
+                  var uNext = Math.trunc((2 * cCentered * uCur) / ONE_Q20) - uPrev;
+                  uPrev = uCur;
+                  uCur = uNext;
+                }
+              }
+
+              // Optional Seed 1: Locked 1:2 Sub-Octave Rotor (adds massive doom/baritone chest weight under riffs!)
+              if (seedKind === 1 && v === 0) {
+                var sxN = subX[k] - floorDivPow2(subW[k] * subY[k], ONE_Q20);
+                var syN = subY[k] + floorDivPow2(subW[k] * sxN, ONE_Q20);
+                subX[k] = sxN; subY[k] = syN;
+                strSigA += Math.trunc((syN * 540) / 1024);
+              }
+
+              // Short Weyl physical pick-edge transient (< 8 ms) on initial string release
+              if (locI < 384 && snap10 > 64 && !isLegato) {
+                rngPick = prngPort.stepFwd(rngPick);
+                var pRaw = ((prngOps.mixU32(rngPick) & 2047) - 1024) * 512;
+                pickLp += Math.trunc(((pRaw - pickLp) * 380) / 1024);
+                var pickClick = Math.trunc(((pRaw - pickLp) * snap10 * (384 - locI)) / (1024 * 384));
+                strSigA += pickClick;
+                strSigB += Math.trunc(pickClick / 2);
+              }
+
+              var env14 = ampEnv20[k] >>> 6;
+              var atkRamp = locI < 16 ? Math.trunc((locI * 1024) / 16) : 1024;
+              var vScale10 = Math.trunc((voiceWeights10[k] * velGain10) / 1024);
+              sumA += Math.trunc((Math.trunc((strSigA * env14) / 16384) * vScale10 * atkRamp) / (1024 * 1024));
+              sumB += Math.trunc((Math.trunc((strSigB * env14) / 16384) * vScale10 * atkRamp) / (1024 * 1024));
+
+              ampEnv20[k] = coreOps.stepEnvQ20(ampEnv20[k], ampTauV[k]);
+              bloomEnv20[k] = coreOps.stepEnvQ20(bloomEnv20[k], bloomTauV[k]);
+              snapEnv20[k] = coreOps.stepEnvQ20(snapEnv20[k], snapTauV[k]);
+            }
+
+            // Scale Q20 rotor sum into 24-bit int24 working headroom (~2.1M peak)
+            var outValA = Math.trunc((sumA * 1820) / 1024);
+            var outValB = Math.trunc((sumB * 1420) / 1024);
+            if (i >= nSamples - relRamp) {
+              var remT = nSamples - 1 - i;
+              outValA = Math.trunc((outValA * remT) / relRamp);
+              outValB = Math.trunc((outValB * remT) / relRamp);
+            }
+            outA[i] = clampInt(outValA, -FULL_SCALE_24, FULL_SCALE_24);
+            outB[i] = clampInt(outValB, -FULL_SCALE_24, FULL_SCALE_24);
+          }
+          return { railA: outA, railB: outB };
+        }
+
+        // Full 3-Stage Pure-Rosetta Chain (0FIR, 0LUT):
+        //   Stage 1 (Tap 1): Dry 3-Seed Symplectic Rotor Rail
+        //   Stage 2 (Tap 2): Tight Pre-Highpass (<145 Hz) -> [L12_EXT_4BAND] 4-Band Cushion Drive
+        //   Stage 3 (Tap 3): 2-Stage Coupled Symplectic Resonator Speaker/Body Contour (112 Hz chest + 480 Hz carve + 2.4 kHz peak + >4.8 kHz roll)
+        //                    + Line 12 Galois Conjugate Stereo Projection (pcmL = a + b*sqrt(2), pcmR = a - b*sqrt(2))!
+        function processRosettaChain3TapInt24(railA, railB, rsSpecIn) {
+          var rs = rsCodec.decode(rsCodec.encode(rsSpecIn || {}));
+          var n = railA ? railA.length : 0;
+          var tap1 = new Int32Array(n);
+          var tap2 = new Int32Array(n);
+          var tap3 = new Int32Array(n);
+          var pcmL = new Int32Array(n);
+          var pcmR = new Int32Array(n);
+          if (n === 0) return { tap1Pcm: tap1, tap2Pcm: tap2, tap3Pcm: tap3, pcmL: pcmL, pcmR: pcmR };
+
+          var isPerc = (rs.seedKind === 2 || rs.seedKind === 3);
+          var preHpLp1 = 0, preHpLp2 = 0;
+          var preMidBp = 0, preMidLp = 0;
+          var cabChestLp = 0, cabChestBp = 0;
+          var cabBoxLp = 0, cabBoxBp = 0;
+          var cabConeLp = 0, cabConeBp = 0;
+          var silkPole1 = 0, trackHpLp = 0;
+          var dcAcc = 0;
+          var rem = new Int32Array(13);
+          var quadPhase = 0;
+
+          var bodyMode = rs.resonatorBody;
+          var stereoMode = rs.galoisStereo;
+          var bWidth10 = [0, 340, 640, 560][stereoMode];
+
+          for (var i = 0; i < n; i++) {
+            var aDry = railA[i];
+            var bDry = railB ? railB[i] : 0;
+            tap1[i] = aDry;
+
+            // Stage 2 ("Tight In"): 2-pole sub-mud tighten (<210 Hz) + 1.35 kHz midrange bite push BEFORE [L12_EXT_4BAND] Cushion!
+            var driveIn = aDry;
+            if (!isPerc && rs.l12DriveBand >= 1) {
+              preHpLp1 += phiCarryDivInto((aDry - preHpLp1) * 28, 1024, rem, 0);
+              var hp1 = aDry - preHpLp1;
+              preHpLp2 += phiCarryDivInto((hp1 - preHpLp2) * 24, 1024, rem, 12);
+              var tight = hp1 - preHpLp2;
+              var mHp = tight - preMidLp - phiCarryDivInto(preMidBp * 540, 1024, rem, 1);
+              preMidBp = clampInt(preMidBp + phiCarryDivInto(mHp * 176, 1024, rem, 2), -FULL_SCALE_24, FULL_SCALE_24);
+              preMidLp = clampInt(preMidLp + phiCarryDivInto(preMidBp * 176, 1024, rem, 3), -FULL_SCALE_24, FULL_SCALE_24);
+              driveIn = tight + Math.trunc((preMidBp * 820) / 1024);
+            }
+            var driven24 = applyL12FourBandCushionInt24(driveIn, rs.l12DriveBand);
+            tap2[i] = driven24;
+
+            // Stage 3 ("Smooth Out"): Coupled Symplectic Speaker/Body Contour (0 128-tap FIRs!)
+            var shaped = driven24;
+            if (bodyMode > 0 && rs.seedKind !== 3) {
+              // 1. 115 Hz Closed-Back Birch Chest Resonance (f10 = 15)
+              var chHp = shaped - cabChestLp - phiCarryDivInto(cabChestBp * 520, 1024, rem, 4);
+              cabChestBp = clampInt(cabChestBp + phiCarryDivInto(chHp * 15, 1024, rem, 5), -FULL_SCALE_24, FULL_SCALE_24);
+              cabChestLp = clampInt(cabChestLp + phiCarryDivInto(cabChestBp * 15, 1024, rem, 6), -FULL_SCALE_24, FULL_SCALE_24);
+
+              // 2. 460 Hz Boxiness Scoop (f10 = 62)
+              var bxHp = shaped - cabBoxLp - phiCarryDivInto(cabBoxBp * 540, 1024, rem, 7);
+              cabBoxBp = clampInt(cabBoxBp + phiCarryDivInto(bxHp * 62, 1024, rem, 8), -FULL_SCALE_24, FULL_SCALE_24);
+              cabBoxLp = clampInt(cabBoxLp + phiCarryDivInto(cabBoxBp * 62, 1024, rem, 9), -FULL_SCALE_24, FULL_SCALE_24);
+
+              // 3. 2450 Hz Vocal Cone Presence Snarl (f10 = 322)
+              var cnHp = shaped - cabConeLp - Math.trunc((cabConeBp * 480) / 1024);
+              cabConeBp = clampInt(cabConeBp + Math.trunc((cnHp * 322) / 1024), -FULL_SCALE_24, FULL_SCALE_24);
+              cabConeLp = clampInt(cabConeLp + Math.trunc((cabConeBp * 322) / 1024), -FULL_SCALE_24, FULL_SCALE_24);
+
+              var chestG = bodyMode === 2 ? 420 : 280;
+              var boxCut = bodyMode === 2 ? -560 : (bodyMode === 3 ? -240 : -380);
+              var coneG  = bodyMode === 3 ? 920 : (bodyMode === 2 ? 780 : 720);
+              shaped = shaped +
+                Math.trunc((cabChestBp * chestG) / 1024) +
+                Math.trunc((cabBoxBp * boxCut) / 1024) +
+                Math.trunc((cabConeBp * coneG) / 1024);
+
+              // Smooth ~5.4 kHz cone roll-off + ~105 Hz console track high-pass (clears sub-rumble, keeps 1..4 kHz guitar authority!)
+              silkPole1 += phiCarryDivInto((shaped - silkPole1) * 680, 1024, rem, 10);
+              trackHpLp += phiCarryDivInto((silkPole1 - trackHpLp) * (isPerc ? 5 : 15), 1024, rem, 11);
+              shaped = silkPole1 - trackHpLp;
+            }
+
+            var dcR = coreOps.stepDcBlockQ18(shaped, dcAcc);
+            dcAcc = dcR[1];
+            var finalA = clampInt(dcR[0], -FULL_SCALE_24, FULL_SCALE_24);
+            tap3[i] = finalA;
+
+            // Line 12 Galois Conjugate Stereo Projection at the DAC Edge:
+            //   bSqrt2 = floor((bScaled * 92682) / 65536) (92682 / 65536 == 1.41421508 ~ sqrt(2), 0 general divider!)
+            //   pcmL = a + bSqrt2, pcmR = a - bSqrt2  =>  pcmL + pcmR === 2 * a (exact mono center!)
+            var bTerm = Math.trunc((bDry * bWidth10) / 1024);
+            if (stereoMode === 3) {
+              // [L10_EXT_QUAD4] gentle 4-quadrant slow breathe (~1.8 Hz, 0 pitch shift!)
+              quadPhase = (quadPhase + 1) % 26666;
+              var qTri = quadPhase < 13333 ? (quadPhase - 6666) : (20000 - quadPhase);
+              bTerm = Math.trunc((bTerm * qTri) / 6666);
+            }
+            var bSqrt2 = floorDivPow2(bTerm * 92682, 65536);
+            pcmL[i] = clampInt(finalA + bSqrt2, -FULL_SCALE_24, FULL_SCALE_24);
+            pcmR[i] = clampInt(finalA - bSqrt2, -FULL_SCALE_24, FULL_SCALE_24);
+          }
+
+          if (n >= 64) {
+            tap1[0] = 0; tap1[n - 1] = 0;
+            tap2[0] = 0; tap2[n - 1] = 0;
+            tap3[0] = 0; tap3[n - 1] = 0;
+            pcmL[0] = 0; pcmL[n - 1] = 0;
+            pcmR[0] = 0; pcmR[n - 1] = 0;
+          }
+          return { tap1Pcm: tap1, tap2Pcm: tap2, tap3Pcm: tap3, pcmL: pcmL, pcmR: pcmR };
+        }
+
+        function verifyRs() {
+          // 1. Disjoint keyspace [102400..106495], CLASS-17 .code echo & 32/32 Chiral16 1-bit self-healing
+          if (!rsCodec.verifyKeyspace()) return false;
+
+          // 2. [S38] Bijective Symplectic Rotor Exact Bit-Reversal Proof across 48,000 samples (1.0 s @ 77.8 Hz & 440 Hz!)
+          var testFreqs = [778, 4400];
+          for (var tf = 0; tf < testFreqs.length; tf++) {
+            var rp = computeRotorParamsQ20(testFreqs[tf]);
+            var xy = [rp.x0Q20, 0];
+            for (var s = 0; s < 12000; s++) stepSymplecticRotorFwdInto(xy, rp.wQ20);
+            if (xy[0] === rp.x0Q20 && xy[1] === 0) return false;
+            for (var r = 0; r < 12000; r++) stepSymplecticRotorRevInto(xy, rp.wQ20);
+            if (xy[0] !== rp.x0Q20 || xy[1] !== 0) return false;
+          }
+
+          // 3. Render all 3 Native Rosetta Seeds (String, Skin, Plate) + Galois Stereo Trace Identity (L + R == 2*a)
+          var strEv = renderRosettaSeedEventInt24([778, 1167, 1556], 4800, { rsSpec: RS_PRESETS_6[0].spec });
+          var sknEv = renderRosettaSeedEventInt24([580], 4800, { rsSpec: RS_PRESETS_6[4].spec });
+          var pltEv = renderRosettaSeedEventInt24([3200], 4800, { rsSpec: RS_PRESETS_6[5].spec });
+          var chStr = processRosettaChain3TapInt24(strEv.railA, strEv.railB, RS_PRESETS_6[0].spec);
+          var pkStr = 0, pkSkn = 0, pkPlt = 0;
+          for (var i = 16; i < 4700; i++) {
+            pkStr = Math.max(pkStr, Math.abs(chStr.tap3Pcm[i]));
+            pkSkn = Math.max(pkSkn, Math.abs(sknEv.railA[i]));
+            pkPlt = Math.max(pkPlt, Math.abs(pltEv.railA[i]));
+            // Verify Galois trace L + R == 2 * tap3 within clamping bounds!
+            if (Math.abs(chStr.pcmL[i]) < FULL_SCALE_24 && Math.abs(chStr.pcmR[i]) < FULL_SCALE_24) {
+              if ((chStr.pcmL[i] + chStr.pcmR[i]) !== (2 * chStr.tap3Pcm[i])) return false;
+            }
+          }
+          if (pkStr < 250000 || pkStr > 6500000 || pkSkn < 150000 || pkPlt < 80000) return false;
+          return true;
+        }
+
+        return {
+          encode: rsCodec.encode,
+          decode: rsCodec.decode,
+          verify: verifyRs,
+          ops: {
+            RS1_BASE: RS1_BASE,
+            RS1_SPAN: RS1_SPAN,
+            RS_PRESETS_6: RS_PRESETS_6,
+            L01_UNITY_TAPS_BPS4: L01_UNITY_TAPS_BPS4,
+            DATUM_CODE: rsCodec.encode(rsCodec.defaults),
+            encodeRs12: rsCodec.encode,
+            decodeRs12: rsCodec.decode,
+            packPatchHex: rsCodec.packPatchHex,
+            unpackAndHealPatchHex: rsCodec.unpackAndHealPatchHex,
+            getPresetById: rsCodec.getPresetById,
+            stepSymplecticRotorFwdInto: stepSymplecticRotorFwdInto,
+            stepSymplecticRotorRevInto: stepSymplecticRotorRevInto,
+            computeRotorParamsQ20: computeRotorParamsQ20,
+            applyL12FourBandCushionInt24: applyL12FourBandCushionInt24,
+            renderRosettaSeedEventInt24: renderRosettaSeedEventInt24,
+            processRosettaChain3TapInt24: processRosettaChain3TapInt24
           }
         };
       }

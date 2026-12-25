@@ -30,7 +30,8 @@
     "studio_v4": [
       { "prefix": "RA1", "brickId": "dqf.ref_amp", "socketKind": "pcm_insert_int24", "base": 90112, "span": 4096, "bits": 12 },
       { "prefix": "FS1", "brickId": "dqf.fourier_synth", "socketKind": "pcm_insert_int24", "base": 94208, "span": 4096, "bits": 12 },
-      { "prefix": "VF1", "brickId": "dqf.voice_foundry", "socketKind": "pcm_insert_int24", "base": 98304, "span": 4096, "bits": 12 }
+      { "prefix": "VF1", "brickId": "dqf.voice_foundry", "socketKind": "pcm_insert_int24", "base": 98304, "span": 4096, "bits": 12 },
+      { "prefix": "RS1", "brickId": "dqf.rosetta_synth", "socketKind": "pcm_insert_int24", "base": 102400, "span": 4096, "bits": 12 }
     ],
     "layout": [
       { "prefix": "PG1", "brickId": "dqf.page_cartridge", "socketKind": "layout_shaper", "base": 28672, "span": 4096, "bits": 12 },

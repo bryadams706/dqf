@@ -971,7 +971,7 @@ async function verifySinglePage(cdp, htmlPath) {
         "const zeroMusicLattice = !window.DQF.bricks['dqf.music_lattice'] && Boolean(window.DQF.bricks['dqf.ref_amp']) && Boolean(window.DQF.bricks['dqf.fourier_synth']) && Boolean(window.DQF.bricks['dqf.wasm_dsp_int24']);" +
         "const bootMatchOk = app.state.engineMode === 1 && ((document.getElementById('txtV4BaselineDiffLine') && document.getElementById('txtV4BaselineDiffLine').textContent) || '').indexOf('EXACT 0-LSB PCM MATCH') >= 0;" +
         "document.getElementById('btnTap1Audition').click();" +
-        "const tap1Ok = app.state.selectedTap === 1 && ((document.getElementById('txtV4BandsLine').textContent || '').indexOf('Tap 1 Spectrum') === 0);" +
+        "const tap1Ok = app.state.selectedTap === 1 && ((document.getElementById('txtV4BandsLine').textContent || '').indexOf('Tap 1 [') === 0);" +
         "document.getElementById('btnTap2Audition').click();" +
         "const tap2Ok = app.state.selectedTap === 2;" +
         "document.getElementById('btnTap3Audition').click();" +
@@ -1020,13 +1020,21 @@ async function verifySinglePage(cdp, htmlPath) {
         "const sendOk = Boolean(sendBtn && ((document.getElementById('txtV4CorridorReceipt').textContent || '').indexOf('Sent [') === 0));" +
         "const p0Btn = document.getElementById('btnV4P0Carrier'); if (p0Btn) p0Btn.click();" +
         "const p0CarrierOk = Boolean(p0Btn && vfHealOk && cycStatsOk && snapOk && evoOk && sendOk && ((document.getElementById('txtV4BandsLine').textContent || '').indexOf('Rosetta P0 Carrier') === 0));" +
+        "const rsInp = document.getElementById('inpV4RsPatchHex');" +
+        "const origRsHex = rsInp ? rsInp.value : '';" +
+        "if (rsInp && origRsHex.length === 11) { const flRs = (parseInt(origRsHex.slice(3, 5), 16) ^ 2).toString(16).toUpperCase().padStart(2, '0'); rsInp.value = 'RS1' + flRs + origRsHex.slice(5); document.getElementById('btnV4LoadRsPatch').click(); }" +
+        "const rsHealOk = Boolean(rsInp && rsInp.value === origRsHex && ((document.getElementById('txtV4HealReceipt').textContent || '').indexOf('Healed 1-bit RS1 fault') === 0));" +
+        "const rosBtn = document.getElementById('btnV4RosettaNative'); if (rosBtn) rosBtn.click();" +
+        "const t1TitleEl = document.getElementById('lblTap1Title');" +
+        "const bandsEl = document.getElementById('txtV4BandsLine');" +
+        "const rosModeOk = Boolean(rosBtn && rsHealOk && app.state.engineMode === 3 && t1TitleEl && (t1TitleEl.textContent || '').indexOf('RS1') >= 0 && bandsEl && (bandsEl.textContent || '').indexOf('Pure Rosetta RS1') >= 0);" +
         "document.getElementById('btnV4ResetDatum').click();" +
         "document.getElementById('btnV4Stop').click();" +
-        "const datumOk = p0CarrierOk && app.state.loopActive === 0 && app.state.patchHex === 'RA102541237' && window.DQF.ui.auditMount(document).ok;" +
+        "const datumOk = p0CarrierOk && rosModeOk && app.state.engineMode === 1 && app.state.loopActive === 0 && app.state.patchHex === 'RA102541237' && window.DQF.ui.auditMount(document).ok;" +
         "return {" +
           "present: true," +
           "ok: Boolean(zeroMusicLattice && bootMatchOk && tap1Ok && tap2Ok && chugMatchOk && healOk && driftedOk && recalledOk && vaultCntOk && liveLoopSwapOk && zeroWrapOk && datumOk)," +
-          "reason: 'noMonolith=' + zeroMusicLattice + ',boot=' + bootMatchOk + ',taps=' + tap1Ok + '/' + tap2Ok + ',chug=' + chugMatchOk + ',heal=' + healOk + ',drift=' + driftedOk + ',recall=' + recalledOk + ',vault=' + vaultCntOk + ',loopSwap=' + liveLoopSwapOk + ',zeroWrap=' + zeroWrapOk + ',datum=' + datumOk" +
+          "reason: 'noMonolith=' + zeroMusicLattice + ',boot=' + bootMatchOk + ',taps=' + tap1Ok + '/' + tap2Ok + ',chug=' + chugMatchOk + ',heal=' + healOk + ',drift=' + driftedOk + ',recall=' + recalledOk + ',vault=' + vaultCntOk + ',loopSwap=' + liveLoopSwapOk + ',zeroWrap=' + zeroWrapOk + ',datum=' + datumOk + '(p0=' + p0CarrierOk + ',rsH=' + rsHealOk + ',rosM=' + rosModeOk + ',eng=' + app.state.engineMode + ',aud=' + window.DQF.ui.auditMount(document).ok + ':' + JSON.stringify(window.DQF.ui.auditMount(document).issues || []) + ')'" +
         "};" +
       "})()"
     );

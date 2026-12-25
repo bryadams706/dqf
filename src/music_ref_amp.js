@@ -248,7 +248,7 @@
       id: "dqf.ref_amp",
       kind: "codec",
       pins: { in: "xx1_spec", out: "xx1_code" },
-      requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.music_core", "dqf.wasm_dsp_int24", "dqf.guitar_waveguide", "dqf.fourier_synth", "dqf.voice_foundry"],
+      requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.music_core", "dqf.wasm_dsp_int24", "dqf.guitar_waveguide", "dqf.fourier_synth", "dqf.voice_foundry", "dqf.rosetta_synth"],
       doc: {
         summary: "Clean-sheet single-wire 1990 half-step reference guitar chain (GW1 mono steel string -> 2x oversampled cold-clipper EL34 -> energy-normalized passive tone stack -> Wasm i64 128-tap 25W M-cone 4x12 IR) with 3-tap Seam Probe & Locked Acoustic Baseline Vault (RA1 90112..94207).",
         in: "12-bit RA1 rig spec { tuningMode: 0..3, preampGain: 0..7, midContour: 0..3, cabMicAxis: 0..3, phraseIdx: 0..3, tapPoint: 0..1 } or RA1 hex",
@@ -295,6 +295,7 @@
         var gwOps = ports["dqf.guitar_waveguide"].ops;
         var fsOps = ports["dqf.fourier_synth"].ops;
         var vfOps = ports["dqf.voice_foundry"].ops;
+        var rsOps = ports["dqf.rosetta_synth"].ops;
 
         // 53-Bit-Safe Rosetta Phi_s Remainder-Carry Division by Power-of-2 Scale S = 2^k:
         // Guarantees out * scalePow2 + remArr[remSlot] === rawProduct + prevRem across all signed 53-bit integers
@@ -990,9 +991,10 @@
         //   0 = Fixed 24-Bit Physical Steel-String Waveguide (GW1)
         //   1 = Pure-DQF Q(zeta_8) Inverse-Fourier PADsynth Spectral Engine (FS1)
         //   2 = Rosetta [KERNEL] (2,-1)\ + (-1,1) == (1,0) Hybrid (5858 bps Fourier IFFT + 4142 bps Waveguide)
+        //   3 = Pure Rosetta 3-Seed Hardware Rotor (RS1 — 0 KB Wavetables, 0 External FIRs, [S27]+[S38]+[L12_EXT_4BAND]+Galois)
         function synthTap1RawStringInt24(cfg, optMaxSamples, optSynthOpts) {
           var sOpts = optSynthOpts || {};
-          var engineMode = clampInt(sOpts.engineMode !== undefined ? sOpts.engineMode : 0, 0, 2);
+          var engineMode = clampInt(sOpts.engineMode !== undefined ? sOpts.engineMode : 0, 0, 3);
           var fsCode12 = fsOps.encodeFs12(sOpts.fsSpec || {});
           var fsDecoded = fsOps.decodeFs12(fsCode12);
           var vfCode12 = typeof sOpts.vfCode12 === "number"
@@ -1000,7 +1002,13 @@
             : vfOps.encodeVf12(sOpts.vfSpec || {});
           var vfDecoded = vfOps.decodeVf12(vfCode12);
           var hasVfActive = !vfOps.isNeutralVfSpec(vfDecoded);
-          var phraseFam = engineMode === 0 ? 0 : fsDecoded.voiceFamily;
+          var rsCode12 = typeof sOpts.rsCode12 === "number"
+            ? rsOps.encodeRs12(rsOps.decodeRs12(sOpts.rsCode12))
+            : rsOps.encodeRs12(sOpts.rsSpec || {});
+          var rsDecoded = rsOps.decodeRs12(rsCode12);
+          var phraseFam = engineMode === 3
+            ? (rsDecoded.seedKind === 2 ? 5 : (rsDecoded.seedKind === 3 ? 6 : fsDecoded.voiceFamily))
+            : (engineMode === 0 ? 0 : fsDecoded.voiceFamily);
           var phrase = buildDiagnosticPhraseEvents(cfg.phraseIdx, cfg.tuningMode, optMaxSamples, phraseFam);
           var nTot = phrase.totalSamples;
           var isClean = cfg.preampGain <= 2;
@@ -1019,12 +1027,15 @@
           // Separate per-stringGroup lanes (0..5) so re-picking the SAME string group damps the old note in 3 ms (144 smp),
           // while open cross-string arpeggios ring freely across all 6 strings!
           var groupBufs = [null, null, null, null, null, null];
+          var groupBufsB = engineMode === 3 ? [null, null, null, null, null, null] : null;
           var evs = phrase.events;
           for (var i = 0; i < evs.length; i++) {
             var ev = evs[i];
             var grp = clampInt(ev.stringGroup || 0, 0, 5);
             if (!groupBufs[grp]) groupBufs[grp] = new Int32Array(nTot);
+            if (groupBufsB && !groupBufsB[grp]) groupBufsB[grp] = new Int32Array(nTot);
             var lane = groupBufs[grp];
+            var laneB = groupBufsB ? groupBufsB[grp] : null;
             var stSmp = clampInt(ev.startSample, 0, nTot - 128);
             var durSmp = Math.min(ev.durSamples, nTot - stSmp);
 
@@ -1032,10 +1043,12 @@
             var fadeLen = Math.min(144, nTot - stSmp);
             for (var fd = 0; fd < fadeLen; fd++) {
               lane[stSmp + fd] = Math.trunc((lane[stSmp + fd] * (fadeLen - fd)) / fadeLen);
+              if (laneB) laneB[stSmp + fd] = Math.trunc((laneB[stSmp + fd] * (fadeLen - fd)) / fadeLen);
             }
             for (var clr = stSmp + fadeLen; clr < nTot; clr++) {
-              if (lane[clr] === 0 && clr > stSmp + 2048) break;
+              if (lane[clr] === 0 && (!laneB || laneB[clr] === 0) && clr > stSmp + 2048) break;
               lane[clr] = 0;
+              if (laneB) laneB[clr] = 0;
             }
 
             var evOpts = {
@@ -1048,10 +1061,16 @@
               rollSamples: ev.rollSamples || 0,
               fsSpec: (sOpts.fsSpec || hasVfActive) ? fsDecoded : null,
               vfSpec: hasVfActive ? vfDecoded : null,
+              rsSpec: rsDecoded,
               skipVfEq: true
             };
             var note24 = null;
-            if (engineMode === 1) {
+            var note24B = null;
+            if (engineMode === 3) {
+              var rsEv = rsOps.renderRosettaSeedEventInt24(ev.freqs, durSmp, evOpts);
+              note24 = rsEv.railA;
+              note24B = rsEv.railB;
+            } else if (engineMode === 1) {
               note24 = fsOps.renderFourierGuitarEventInt24(ev.freqs, durSmp, evOpts);
             } else if (engineMode === 2) {
               var noteFs = fsOps.renderFourierGuitarEventInt24(ev.freqs, durSmp, evOpts);
@@ -1066,23 +1085,30 @@
             }
             for (var s = 0; s < durSmp; s++) {
               lane[stSmp + s] += note24[s];
+              if (laneB && note24B) laneB[stSmp + s] += note24B[s];
             }
           }
 
           var tap1 = new Int32Array(nTot);
+          var tap1B = groupBufsB ? new Int32Array(nTot) : null;
           var dcAcc1 = 0;
           for (var n = 0; n < nTot; n++) {
             var sumV = 0;
+            var sumVB = 0;
             for (var g = 0; g < 6; g++) {
               if (groupBufs[g]) sumV += groupBufs[g][n];
+              if (groupBufsB && groupBufsB[g]) sumVB += groupBufsB[g][n];
             }
             var dcR1 = coreOps.stepDcBlockQ18(sumV, dcAcc1);
             dcAcc1 = dcR1[1];
             tap1[n] = clampInt(dcR1[0], -FULL_SCALE_24, FULL_SCALE_24);
+            if (tap1B) tap1B[n] = clampInt(sumVB, -FULL_SCALE_24, FULL_SCALE_24);
           }
           applyZeroCrossingLoopWrapInt24(tap1);
+          if (tap1B) applyZeroCrossingLoopWrapInt24(tap1B);
           return {
             pcm: tap1,
+            railB: tap1B,
             phraseLabel: phrase.label,
             hintFreqTenths: hintFreqT,
             gwCode12: gwCode,
@@ -1092,7 +1118,10 @@
             vfCode12: vfCode12,
             vfPatchHex: vfOps.packPatchHex(vfCode12),
             vfSpec: vfDecoded,
-            hasVfActive: hasVfActive
+            hasVfActive: hasVfActive,
+            rsCode12: rsCode12,
+            rsPatchHex: rsOps.packPatchHex(rsCode12),
+            rsSpec: rsDecoded
           };
         }
 
@@ -1513,12 +1542,29 @@
           var code = typeof specOrCode === "number" ? codec.encode(specOrCode) : codec.encode(specOrCode || {});
           var cfg = codec.decode(code);
           var t1 = synthTap1RawStringInt24(cfg, optMaxSamples, optSynthOpts);
-          var tap2 = processTap2El34PreampInt24(t1.pcm, cfg);
-          var tap3Raw = processTap3CabinetInt24(tap2, cfg);
-          // Apply VF1 Parametric Mid-Scoop + 4-Band Tilt independently to Tap 1 (Direct Instrument Bus) and Tap 3 (Post-Cab Studio Out):
-          // Exact 0-LSB reference identity when VF1 is at neutral datum {1,1,1,1,1,1}, and zero double-EQ across taps!
-          var tap1Out = t1.hasVfActive ? vfOps.processVoiceFoundryEqInt24(t1.pcm, t1.vfSpec) : t1.pcm;
-          var tap3 = t1.hasVfActive ? vfOps.processVoiceFoundryEqInt24(tap3Raw, t1.vfSpec) : tap3Raw;
+          var tap1Out = null, tap2 = null, tap3 = null;
+          var stereoL = null, stereoR = null;
+          if (t1.engineMode === 3) {
+            // Pure Rosetta 3-Seed Hardware Path: 0 KB Wavetables, 0 128-Tap FIRs!
+            var rsChain = rsOps.processRosettaChain3TapInt24(t1.pcm, t1.railB, t1.rsSpec);
+            tap1Out = t1.hasVfActive ? vfOps.processVoiceFoundryEqInt24(rsChain.tap1Pcm, t1.vfSpec) : rsChain.tap1Pcm;
+            tap2 = rsChain.tap2Pcm;
+            tap3 = t1.hasVfActive ? vfOps.processVoiceFoundryEqInt24(rsChain.tap3Pcm, t1.vfSpec) : rsChain.tap3Pcm;
+            stereoL = t1.hasVfActive ? vfOps.processVoiceFoundryEqInt24(rsChain.pcmL, t1.vfSpec) : rsChain.pcmL;
+            stereoR = t1.hasVfActive ? vfOps.processVoiceFoundryEqInt24(rsChain.pcmR, t1.vfSpec) : rsChain.pcmR;
+            applyZeroCrossingLoopWrapInt24(tap1Out);
+            applyZeroCrossingLoopWrapInt24(tap2);
+            applyZeroCrossingLoopWrapInt24(tap3);
+            applyZeroCrossingLoopWrapInt24(stereoL);
+            applyZeroCrossingLoopWrapInt24(stereoR);
+          } else {
+            tap2 = processTap2El34PreampInt24(t1.pcm, cfg);
+            var tap3Raw = processTap3CabinetInt24(tap2, cfg);
+            tap1Out = t1.hasVfActive ? vfOps.processVoiceFoundryEqInt24(t1.pcm, t1.vfSpec) : t1.pcm;
+            tap3 = t1.hasVfActive ? vfOps.processVoiceFoundryEqInt24(tap3Raw, t1.vfSpec) : tap3Raw;
+            stereoL = tap3;
+            stereoR = tap3;
+          }
           var activePcm = cfg.tapPoint === 1 ? tap2 : tap3;
           return {
             code: code,
@@ -1529,6 +1575,9 @@
             vfCode12: t1.vfCode12,
             vfPatchHex: t1.vfPatchHex,
             vfSpec: t1.vfSpec,
+            rsCode12: t1.rsCode12,
+            rsPatchHex: t1.rsPatchHex,
+            rsSpec: t1.rsSpec,
             hintFreqTenths: t1.hintFreqTenths,
             spec: cfg,
             phraseLabel: t1.phraseLabel,
@@ -1538,6 +1587,8 @@
             tap1StringPcm: tap1Out,
             tap2TubePcm: tap2,
             tap3CabPcm: tap3,
+            stereoPcmL: stereoL,
+            stereoPcmR: stereoR,
             tap1Telem: measureTapTelemetryInt24(tap1Out),
             tap2Telem: measureTapTelemetryInt24(tap2),
             tap3Telem: measureTapTelemetryInt24(tap3)

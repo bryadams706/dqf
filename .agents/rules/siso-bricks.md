@@ -1,10 +1,14 @@
 ---
 trigger: glob
 globs: "src/**/*.js,packs/**/*.js,tools/**/*.js,tests/**/*.js"
-description: "0-degree SISO brick invariants (src/*.js, packs/*.pack.js), zero-allocation inner loops, stepper stepRev bijection law, and the 5 DQF Mathematical Caveats."
+description: "Rosetta.txt-First native synthesis (zero legacy textbook emulation), 0-degree SISO brick invariants (src/*.js, packs/*.pack.js), zero-allocation inner loops, stepper stepRev bijection law, and the 5 DQF Mathematical Caveats."
 ---
 
 # 0-Degree SISO Brick & Algebraic Reversal Rules (`src/*.js`)
+
+0. **Mandatory `docs/DQF - Rosetta.txt`-First Native Synthesis (`ROSETTA-FIRST` / `AGENTS.md` Rule 12):**
+   - Before writing or extending any `0-deg` brick, run `node tools/preflight_context.js --rosetta <KERNEL|L01..L12|S08..S39|keyword>` and derive the mechanism directly from `docs/DQF - Rosetta.txt` algebraic laws (`[KERNEL]` `L01` `[5858, 2426, 1005, 711] bps` unity taps, `L02` `Phi_s` remainder-conserving shifts, `[S20]` reversible dampers, `[S27]+[S38]` `det == 1` symplectic rotors & Chebyshev standing-wave harmonics, `[S17]` `Word_239` quasicrystal scatter, `[L12_EXT_4BAND]` 4-band cushion routers, Line 12 Galois `(a, +-b)` conjugation).
+   - Never emulate historical textbook continuous DSP/CS pipelines via `Math.trunc` integer wrappers, and keep `doc` strings free of legacy textbook method labels so agent context remains 100% pure DQF.
 
 1. **Pure 0-Degree Worker Isolation (`Closures == 0`, `SISO-Seams == 0`, `DOM == 0`):**
    - Register every brick via `DQF.defineBrick({ id, requires, optional, doc, uiSpec, datum, create }, installFn)` so `DQF.buildMinimalWorkerSource([id])` serializes and passes `.verify()` in isolation (`Gate 4L`).

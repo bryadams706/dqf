@@ -1,7 +1,7 @@
 # DQF Architectural Design Principles & Native Operator Contract (Edition 3)
 
-Generated: 2026-12-24
-Baseline: Discrete Quadrature Framework (`DQF` Release 12-56 / `Rosetta _dqf` Spec 6-2, `L01..L12 + EXT`, `S08..S39`) & Physically Keyed Modular SISO Bus (`src/siso_bus.js`, `70/70` Core SISO Bricks, `26/26` Disjoint `XX1` Cartridges, 9-Skin `828`-Coordinate `dqf.domain_skin`)
+Generated: 2026-12-25
+Baseline: Discrete Quadrature Framework (`DQF` Release 12-56 / `Rosetta _dqf` Spec 6-2, `L01..L12 + EXT`, `S08..S39`) & Physically Keyed Modular SISO Bus (`src/siso_bus.js`, `75/75` Core SISO Bricks, `30/30` Disjoint `XX1` Cartridges, 9-Skin `828`-Coordinate `dqf.domain_skin`)
 Patent Attribution:
 - Dual-Thread Orthogonal Architecture & 3-Terminal `SOT-VCMA-MTJ` Hardware Embodiment: Patent Pending — USPTO Provisional Patent Application No. `64/109,394`
 - Reversible Quadratic-Integer Datapath, `S20` Bounded Damper, Keyed SISO Cartridge Bus & Single-Cycle `FermatECC16` / `Chiral16` Self-Healing Codec: Patent Pending — USPTO Provisional Patent Application No. `64/228,166`
@@ -12,7 +12,7 @@ Patent Attribution:
 
 Conventional software defaults to IEEE-754 floating-point approximations, heap-allocated `BigInt` objects, irreversible Infinite-Impulse-Response filters, and ad-hoc empirical weights. Taking a textbook floating-point or logarithmic heuristic and wrapping its output in `Math.trunc()` at the end violates DQF architecture because it hides non-associative rounding drift behind an integer cast.
 
-Every algorithm, digital signal processor, search heuristic, worker pipeline, layout engine, and telemetry visualizer in DQF is synthesized natively from **quadratic-integer register pairs** `(a, b)` representing $a + b\sqrt{2} \in \mathbb{Z}[\sqrt{2}]$ (norm $N(a, b) = a^2 - 2b^2$, product $(ac + 2bd,\; ad + bc)$, Galois conjugate $(a, -b)$), flat `Uint32Array` / `Int32Array` limb arenas, division-free reversible micro-operations, and closed algebraic partitions of unity.
+Every algorithm, digital signal processor, search heuristic, worker pipeline, layout engine, and telemetry visualizer in DQF is synthesized natively from **`docs/DQF - Rosetta.txt` (`ROSETTA-FIRST` / `AGENTS.md` Rule 12)**: quadratic-integer register pairs `(a, b)` representing $a + b\sqrt{2} \in \mathbb{Z}[\sqrt{2}]$ (norm $N(a, b) = a^2 - 2b^2$, product $(ac + 2bd,\; ad + bc)$, Galois conjugate $(a, -b)$), flat `Uint32Array` / `Int32Array` limb arenas, division-free reversible micro-operations, `[S27]+[S38]` `det == 1` symplectic standing-wave rotors, and closed algebraic partitions of unity—never by translating legacy textbook continuous methods into integer clones.
 
 ---
 
@@ -64,7 +64,7 @@ Every algorithm, digital signal processor, search heuristic, worker pipeline, la
    - **`270 deg` Declarative View & `PG1` 3-Zone Hierarchy (`apps/*/view.html`, `src/skins/workbench.css`):** Handler-free HTML (`NO_INLINE_SCRIPT_OR_HANDLER_IN_VIEW`) organized by use-case value into `PG1` Zone 1 (Everyday Cockpit), Zone 2 (Guided Shapers), and Zone 3 (Deep Technical / Hex Patch Wires), paired with `UI-02` 5-role WCAG-AA (`>= 450:100`) semantic tokens and `<= 48 px` desktop / `<= 160 px` `390x844` mobile command bars (`CLASS-06`).
 
 4. **Universal `XX1` Cartridge Envelope (`CLASS-17`, `CLASS-34`, `CLASS-35`, `Gate 3S` & `Gate 3W`):**
-   - All `26+` `doc.patch` cartridges (`SX1`, `DX1`, `FX1`, `CY1`, `PX1`, `AX1`, `BX1`, `PG1`, `LX1`, `WX1`, `VX1`, `KT1`, `KX1`, `YX1`, `ZX1`, `IX1`, `HX1`, `LV1`, `VC1`, `GW1`, `TB1`, `TF1`, `RA1`, `GX1`, `CX1`, `MX1`, `FBK1`) occupy globally non-overlapping integer keyways `[base .. base + span - 1]` audited AOT by `tools/compile_xx1_codecs.py --check` and build-time `Gate 3S-K`.
+   - All `30` `doc.patch` cartridges (`SX1`, `DX1`, `FX1`, `CY1`, `PX1`, `AX1`, `BX1`, `PG1`, `LX1`, `WX1`, `VX1`, `KT1`, `KX1`, `YX1`, `ZX1`, `IX1`, `HX1`, `LV1`, `VC1`, `GW1`, `TB1`, `TF1`, `RA1`, `FS1`, `VF1`, `RS1`, `GX1`, `CX1`, `MX1`, `FBK1`) occupy globally non-overlapping integer keyways `[base .. base + span - 1]` audited AOT by `tools/compile_xx1_codecs.py --check` and build-time `Gate 3S-K`.
    - Generated or verified via `DQF.createXx1Codec(spec)`: `encode(spec) -> int`, `decode(foreignInt) -> RangeError`, `decode(validCodeOrHex) -> { code, ... }` (`CLASS-17`), and `32/32` MSB-first 1-bit `Chiral16` self-healing (`unpackAndHealPatchHex`).
    - Multi-bus studios declare `doc.wiring` (`buses`, `chains`, `stateOwners`, `patchPorts`) enforcing single-owner exclusive roles (`cabinet_ir`, `console_eq`, `bus_comp`, `master_limiter`, `dc_output_block`, `ecc_frame_seal`) so duplicate cabinet convolutions or stacked narrow resonant formants (`CLASS-31`, `CLASS-32`) cannot silently cascade.
 
@@ -78,14 +78,15 @@ Every algorithm, digital signal processor, search heuristic, worker pipeline, la
 
 | Engineering Need | Forbidden Textbook Bolt-On | Required Native DQF Operator (`v12-56` Reference) |
 | :--- | :--- | :--- |
-| **$45^\circ$ Rotation / $\sqrt{2}$ Scaling** | `x * Math.SQRT2`, float CORDIC | Dual-integer `(a, b)` wire crossover + 1-bit shift: `*(0, 1)` $\mapsto$ `(2*b, a)` (`P0_inv`); `/(0, 1)` on even `a` $\mapsto$ `(b, a >> 1)` (`P0`). |
+| **$45^\circ$ Rotation / $\sqrt{2}$ Scaling** | `x * Math.SQRT2`, truncated angle tables | Dual-integer `(a, b)` wire crossover + 1-bit shift: `*(0, 1)` $\mapsto$ `(2*b, a)` (`P0_inv`); `/(0, 1)` on even `a` $\mapsto$ `(b, a >> 1)` (`P0`). |
+| **3-Seed Hardware Wave Synthesis (`RS1`)** | Multi-MB PCM sample banks or static `128`-tap FIR clones | `[S27]+[S38]` `det == 1` 2-integer symplectic rotor (`stepRev(stepFwd(x,y)) === (x,y)`) + centered-cosine Chebyshev-U standing-wave harmonics (`0 KB` LUTs), `[S27]` `chi_{-8}` $1:\sqrt{2}$ elliptic membrane, `[S17]` `Word_239` quasicrystal bronze scatter, `[L12_EXT_4BAND]` 4-band cushion saturation, coupled symplectic speaker body, and Line 12 Galois `(a, +-b)` stereo (`L + R === 2*a`). |
 | **4-Band `[L12]` Saturation Gates** | Float ratio `used / cap >= thresh` | Exact cross-multiply lowering (`dqf.s20_damper`): `satAtLeastGearUp` (`32*cap^2 >= (6*cap - used)^2` for `(6, -4)`), `satAtLeastPreload` (`(used + cap)^2 >= 2*cap^2` for `(-1, 1)`), and `2*used^2 >= cap^2` (`7,071 bps` `(0, 1)/2`), auto-promoting via `ZInt` above `53`-bit bounds. |
 | **Silver-Ratio & Aperiodic Stepping** | Float silver-ratio multiplication | `silverStepExact(span)` (`((isqrt53(8*span^2) + 1) >> 1) - span`), `Word_239` Ammann-Beenker substitution (`(L -> LSL, S -> L)^6`, length `239 == s_3`), and `(985*k + 408) % 2378` Weyl stepping (`[S17]`). |
 | **Integer Square Root & Pitch Cents** | `Math.sqrt(n)`, `1200 * Math.log2(p/q)` | 27-step hardware shift-subtract `isqrt53(n)` (or limb `ZInt.isqrt`) and 14-step binary shift-square `centsTenthsFromRatio(num, den)` (`0` logarithms). |
 | **2D/3D Projection & Sine Synthesis** | `Math.sin`, `Math.cos`, `Math.PI` | Canonical 65-entry quarter-wave `HELIX_SIN_Q64` LUT (`256` steps/circle, `Q10 = 1,024`, `0`-LSB unified across UI & audio bricks) and polygonal `polyArc256` / `project3D`. |
 | **Loop Damping & Reversible Rewind** | Float EMA / PID (`alpha * y`) | `int24`-bounded 8-tap sliding `dqf8TickDcZ2` (`[S20]`, peak `<= 8,388,607`) and division-free `[S38]` Bennett `stepDcRev` (`((na + 2*nb + A) >> 1, (na + nb - A) >> 1)`). |
 | **Unity Weight & Prior Blending** | Ad-hoc float probability vectors | Exact 4-tap Partition of Unity `splitUnity4Tap(10000) -> [5858, 2426, 1005, 711]` (`(2,-1) + (-4,3) + (10,-7) + (-7,5) == (1,0)`) and remainder-absorbing `10,000 bps` `W_ref` rows. |
-| **Dispersive Plucked Waveguides** | Asymmetric 2-point `(x + y) / 2` bridge lag | Symmetric 3-tap linear-phase wooden bridge `(b, 1024 - 2*b, b)` (`0` phase delay) + 1st-order Thiran allpass fractional delay (`stepBridgeFir3SymQ10` + `stepThiranAllpassQ10` in `dqf.music_core`, `<= 25` tenths-of-cent lock across `69..880 Hz`, `CLASS-33`). |
+| **Dispersive Plucked String Loops** | Asymmetric 2-point `(x + y) / 2` bridge lag | Symmetric 3-tap linear-phase wooden bridge `(b, 1024 - 2*b, b)` (`0` phase delay) + 1st-order unity-gain allpass fractional delay (`stepBridgeFir3SymQ10` + `stepThiranAllpassQ10` in `dqf.music_core`, `<= 25` tenths-of-cent lock across `69..880 Hz`, `CLASS-33`). |
 | **Long Acoustic Envelopes & DC Block** | `Q14` decay (`341 ms` cutoff) or `/256` deadband | `Q20` (`1,048,576`) `stepEnvQ20` (`env20 -= max(1, trunc(env20 / tau))`, `CLASS-02`) and 53-bit-safe `Q18` zero-deadband `stepDcBlockQ18` (`tau = 2,048`, `CLASS-01`). |
 | **Cabinet Convolution & Peak Limiting** | Unnormalized FIR or deque blind-spot limiter | `Q14`-unity `128`-tap Cabinet FIR accelerated via inline `i64` Wasm (`dqf.wasm_dsp_int24.ops.convolveFir128I64`, `0`-LSB drift) and `512`-slot (`32x16`) block-slope lookahead limiting (`CLASS-04`). |
 | **Seed Decorrelation & Rollback Undo** | Global mutable PRNG counter or full DOM clones | Stateless 8-Keystone `deriveSeed32(rootU32, role, slot)` + reversible $M_{31}$ / $F_4$ Lehmer rotors (`PRNG-01`) and `ui.lens` minimal delta-receipt `Ctrl+Z` / `Ctrl+Y` unwind. |

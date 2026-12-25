@@ -202,7 +202,7 @@ function loadLiveCatalog() {
   for (let r = 0; r < appRoots.length; r++) {
     const ar = appRoots[r];
     if (!fs.existsSync(ar)) continue;
-    const appDirs = ["rosetta_solver", "music_lab", "ui_playground"];
+    const appDirs = ["rosetta_solver", "music_lab", "ui_playground", "studio_v4"];
     for (let a = 0; a < appDirs.length; a++) {
       const ctrlFp = path.join(ar, appDirs[a], "controller.js");
       if (fs.existsSync(ctrlFp)) {
@@ -224,7 +224,8 @@ function summarizeAppPg1Readiness(appId, pgOps) {
   const map = {
     "app.music_lab": "music_lab",
     "app.rosetta_solver": "rosetta_solver",
-    "app.ui_playground": "ui_playground"
+    "app.ui_playground": "ui_playground",
+    "app.studio_v4": "studio_v4"
   };
   const slug = map[appId];
   if (!slug) return null;
@@ -335,6 +336,7 @@ const receipt = {
   brickCount: cat.bricks.length,
   appCount: cat.apps.length,
   rosettaSectionCount: rosetta.order.length,
+  rosettaFirstGate: true,
   rosettaLoaded: ["KERNEL"].concat(selectedRosettaIds),
   targets: tokens,
   rosettaQueries: rosettaQueries
@@ -364,6 +366,10 @@ if (rosetta.sections.KERNEL) {
     console.log("   " + rosetta.sections.KERNEL.lines[kl]);
   }
 }
+console.log("2C. ROSETTA-FIRST NATIVE ARCHITECTURE GATE (Rule 12 — ZERO LEGACY EMULATION):");
+console.log("   Analyze docs/DQF - Rosetta.txt (--rosetta <Lxx|Sxx|keyword>) BEFORE designing any brick, synth, filter, or solver.");
+console.log("   Synthesize directly from [KERNEL] L01 unity taps, L02 Phi_s remainder shifts, [S20] dampers, [S27]+[S38] symplectic");
+console.log("   rotors, [S17] Word_239 scatter, [L12_EXT_4BAND] cushions, and Line 12 Galois (a,+-b) — 0 legacy textbook clones.");
 console.log("3. LATEST HANDOFF:");
 for (let h = 0; h < Math.min(4, handoffHead.length); h++) {
   console.log("   " + handoffHead[h]);
