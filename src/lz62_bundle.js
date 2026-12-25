@@ -72,6 +72,75 @@
       return { compressed: true, dict: dict, body: packed, savedBytes: rawBytes - packedBytes };
     }
 
+    // Stage-3 LZ62 v2: Mines words, bigrams, trigrams & punctuation/phrase spans (4..36 chars) with greedy re-scoring
+    function packDqfLz62V2(rawStr) {
+      var src = String(rawStr || "");
+      if (src.length < 24) return { compressed: false, dict: [], body: src, savedBytes: 0 };
+      var esc = src.replace(/~/g, "~~");
+      var counts = Object.create(null);
+      var wordTokens = [];
+      var singleRx = /[A-Za-z0-9_/-]{3,24}/g;
+      var m;
+      while ((m = singleRx.exec(esc)) !== null) {
+        var w = m[0];
+        if (w.length >= 4) counts[w] = (counts[w] || 0) + 1;
+        wordTokens.push({ w: w, start: m.index, end: m.index + w.length });
+      }
+      for (var bi = 0; bi + 1 < wordTokens.length; bi++) {
+        var tA = wordTokens[bi], tB = wordTokens[bi + 1];
+        var sep1 = esc.slice(tA.end, tB.start);
+        if (sep1.length >= 1 && sep1.length <= 3 && !/[\r\n~]/.test(sep1)) {
+          var bg = tA.w + sep1 + tB.w;
+          if (bg.length >= 7 && bg.length <= 32) counts[bg] = (counts[bg] || 0) + 1;
+          if (bi + 2 < wordTokens.length) {
+            var tC = wordTokens[bi + 2];
+            var sep2 = esc.slice(tB.end, tC.start);
+            if (sep2.length >= 1 && sep2.length <= 3 && !/[\r\n~]/.test(sep2)) {
+              var tg = bg + sep2 + tC.w;
+              if (tg.length >= 11 && tg.length <= 36) counts[tg] = (counts[tg] || 0) + 1;
+            }
+          }
+        }
+      }
+      var cands = [], keys = Object.keys(counts);
+      for (var i = 0; i < keys.length; i++) {
+        var kw = keys[i], fq = counts[kw];
+        if (fq < 2) continue;
+        var gain = (kw.length - 2) * fq - (kw.length + 3);
+        if (gain > 2) cands.push({ word: kw, gain: gain });
+      }
+      if (!cands.length) return { compressed: false, dict: [], body: src, savedBytes: 0 };
+      cands.sort(function (x, y) { return y.gain !== x.gain ? (y.gain - x.gain) : (x.word < y.word ? -1 : 1); });
+
+      var dict = [], body = esc;
+      var pool = cands.slice(0, 240);
+      while (dict.length < 62 && pool.length > 0) {
+        var bestIdx = -1, bestGain = 1;
+        var scanLim = Math.min(pool.length, 48);
+        for (var p = 0; p < scanLim; p++) {
+          var candW = pool[p].word;
+          if (candW.indexOf("~") >= 0 && candW.indexOf("~~") < 0) continue;
+          var hits = body.split(candW).length - 1;
+          var rg = (candW.length - 2) * hits - (candW.length + 2);
+          if (rg > bestGain) {
+            bestGain = rg;
+            bestIdx = p;
+          }
+        }
+        if (bestIdx < 0) break;
+        var chosen = pool.splice(bestIdx, 1)[0].word;
+        var slotChar = LZ62_CHARS.charAt(dict.length);
+        dict.push(chosen);
+        body = body.split(chosen).join("~" + slotChar);
+      }
+      if (!dict.length) return { compressed: false, dict: [], body: src, savedBytes: 0 };
+      var packed = dict.join("\x1F") + "\x1E" + body;
+      var rawBytes = new TextEncoder().encode(src).length;
+      var packedBytes = new TextEncoder().encode(packed).length;
+      if (packedBytes >= rawBytes) return { compressed: false, dict: [], body: src, savedBytes: 0 };
+      return { compressed: true, dict: dict, body: packed, savedBytes: rawBytes - packedBytes };
+    }
+
     function expandLz62WithDict(body, dict) {
       var out = "", i = 0;
       while (i < body.length) {
@@ -177,14 +246,130 @@
       return bundle;
     }
 
+    function collectObjectKeys(node, counts) {
+      if (Array.isArray(node)) {
+        for (var i = 0; i < node.length; i++) collectObjectKeys(node[i], counts);
+        return;
+      }
+      if (node && typeof node === "object") {
+        var ks = Object.keys(node);
+        for (var k = 0; k < ks.length; k++) {
+          var key = ks[k];
+          if (key.length >= 3) counts[key] = (counts[key] || 0) + 1;
+          collectObjectKeys(node[key], counts);
+        }
+      }
+    }
+
+    function internTreeKeys(node, keyMap) {
+      if (Array.isArray(node)) {
+        var arr = new Array(node.length);
+        for (var i = 0; i < node.length; i++) arr[i] = internTreeKeys(node[i], keyMap);
+        return arr;
+      }
+      if (node && typeof node === "object") {
+        var out = {};
+        var ks = Object.keys(node);
+        for (var k = 0; k < ks.length; k++) {
+          var origK = ks[k];
+          var mappedK = keyMap[origK] !== undefined
+            ? ("$" + LZ62_CHARS.charAt(keyMap[origK]))
+            : (origK.charAt(0) === "$" ? ("$" + origK) : origK);
+          out[mappedK] = internTreeKeys(node[origK], keyMap);
+        }
+        return out;
+      }
+      return node;
+    }
+
+    function restoreTreeKeys(node, keyTable) {
+      if (Array.isArray(node)) {
+        var arr = new Array(node.length);
+        for (var i = 0; i < node.length; i++) arr[i] = restoreTreeKeys(node[i], keyTable);
+        return arr;
+      }
+      if (node && typeof node === "object") {
+        var out = {};
+        var ks = Object.keys(node);
+        for (var k = 0; k < ks.length; k++) {
+          var mk = ks[k];
+          var origK = mk;
+          if (mk.charAt(0) === "$") {
+            if (mk.charAt(1) === "$") {
+              origK = mk.slice(1);
+            } else if (mk.length === 2) {
+              var idx = LZ62_CHARS.indexOf(mk.charAt(1));
+              if (idx >= 0 && idx < keyTable.length) origK = keyTable[idx];
+            }
+          }
+          out[origK] = restoreTreeKeys(node[mk], keyTable);
+        }
+        return out;
+      }
+      return node;
+    }
+
+    function packDqfBundleV2(valueObj) {
+      var rawJson = JSON.stringify(valueObj);
+      var rawU8 = new TextEncoder().encode(rawJson);
+      var tag16 = computeBundleChiral16Bytes(rawU8);
+      var keyCounts = Object.create(null);
+      collectObjectKeys(valueObj, keyCounts);
+      var keyCands = [];
+      var kNames = Object.keys(keyCounts);
+      for (var ki = 0; ki < kNames.length; ki++) {
+        var kn = kNames[ki], kf = keyCounts[kn];
+        var kg = (kn.length - 2) * kf - (kn.length + 4);
+        if (kf >= 2 && kg > 2) keyCands.push({ key: kn, gain: kg });
+      }
+      keyCands.sort(function (a, b) { return b.gain !== a.gain ? (b.gain - a.gain) : (a.key < b.key ? -1 : 1); });
+      var keyTable = [];
+      var keyMap = Object.create(null);
+      for (var kj = 0; kj < keyCands.length && keyTable.length < 62; kj++) {
+        keyMap[keyCands[kj].key] = keyTable.length;
+        keyTable.push(keyCands[kj].key);
+      }
+
+      var leaves = [];
+      collectTreeStrings(valueObj, leaves);
+      var lz = packDqfLz62V2(leaves.join("\n"));
+      var dictOut = [];
+      if (lz.compressed) {
+        var sep = lz.body.indexOf("\x1E");
+        dictOut = (sep >= 0 && lz.body.slice(0, sep)) ? lz.body.slice(0, sep).split("\x1F") : [];
+      }
+      var treeStrMapped = dictOut.length > 0
+        ? mapTreeStrings(valueObj, function (s) {
+            var cur = s.replace(/~/g, "~~");
+            for (var di = 0; di < dictOut.length; di++) {
+              cur = cur.split(dictOut[di]).join("~" + LZ62_CHARS.charAt(di));
+            }
+            return cur;
+          })
+        : valueObj;
+      var packedTree = keyTable.length > 0 ? internTreeKeys(treeStrMapped, keyMap) : treeStrMapped;
+      var bundle = { v: 2, tag16: tag16, rawB: rawU8.length, k: keyTable, d: dictOut, t: packedTree };
+      var packB = new TextEncoder().encode(JSON.stringify(bundle)).length;
+      if (packB >= rawU8.length && (dictOut.length > 0 || keyTable.length > 0)) {
+        return packDqfBundle(valueObj);
+      }
+      bundle.packB = packB;
+      bundle.savedBps = rawU8.length > packB
+        ? Math.trunc(((rawU8.length - packB) * 10000 + Math.trunc(rawU8.length / 2)) / rawU8.length)
+        : 0;
+      return bundle;
+    }
+
     function unpackDqfBundle(bundle) {
       if (!bundle || typeof bundle !== "object" || bundle.t === undefined) {
         throw new Error("Invalid DQF-LZ62 bundle descriptor.");
       }
+      var keyTable = (bundle.v >= 2 && Array.isArray(bundle.k)) ? bundle.k : [];
+      var unkeyedTree = keyTable.length > 0 ? restoreTreeKeys(bundle.t, keyTable) : bundle.t;
       var dict = Array.isArray(bundle.d) ? bundle.d : [];
       var restored = dict.length > 0
-        ? mapTreeStrings(bundle.t, function (s) { return expandLz62WithDict(s, dict); })
-        : bundle.t;
+        ? mapTreeStrings(unkeyedTree, function (s) { return expandLz62WithDict(s, dict); })
+        : unkeyedTree;
       var rawJson = JSON.stringify(restored);
       var rawU8 = new TextEncoder().encode(rawJson);
       var expTag = computeBundleChiral16Bytes(rawU8);
@@ -216,8 +401,9 @@
       datum: function () { return [0, 0]; },
       create: function () {
         return {
-          ops: { pack: packDqfLz62, unpack: unpackDqfLz62, expandWithDict: expandLz62WithDict },
+          ops: { pack: packDqfLz62, packV2: packDqfLz62V2, unpack: unpackDqfLz62, expandWithDict: expandLz62WithDict },
           pack: packDqfLz62,
+          packV2: packDqfLz62V2,
           unpack: unpackDqfLz62,
           expandWithDict: expandLz62WithDict,
           encode: function (text) {
@@ -250,9 +436,10 @@
       datum: function () { return [0, 0]; },
       create: function () {
         return {
-          ops: { computeTag16: computeBundleChiral16, pack: packDqfBundle, unpack: unpackDqfBundle },
+          ops: { computeTag16: computeBundleChiral16, pack: packDqfBundle, packV2: packDqfBundleV2, unpack: unpackDqfBundle },
           computeTag16: computeBundleChiral16,
           pack: packDqfBundle,
+          packV2: packDqfBundleV2,
           unpack: unpackDqfBundle,
           encode: packDqfBundle,
           decode: function (b) { return unpackDqfBundle(b).value; },
@@ -263,7 +450,23 @@
             };
             var packed = packDqfBundle(sampleObj);
             var unpacked = unpackDqfBundle(packed);
-            return unpacked.tagOk && JSON.stringify(unpacked.value) === JSON.stringify(sampleObj);
+            var v2Items = [
+              { title: "Syracuse L02 Gate", equation: "Chiral16 == CRC16 ^ Fermat65537", summary: "Syracuse L02 Gate bijective contraction walk" },
+              { title: "NafRho Sparse Shell", equation: "Chiral16 == CRC16 ^ Fermat65537", summary: "Syracuse L02 Gate non-adjacent shell verify" },
+              { title: "S20 Squeeze Damper", equation: "Chiral16 == CRC16 ^ Fermat65537", summary: "Syracuse L02 Gate 24-bit sliding FIR damper" }
+            ];
+            var packedV2 = packDqfBundleV2(v2Items);
+            var unpackedV2 = unpackDqfBundle(packedV2);
+            return (
+              unpacked.tagOk &&
+              JSON.stringify(unpacked.value) === JSON.stringify(sampleObj) &&
+              unpackedV2.tagOk &&
+              packedV2.v === 2 &&
+              Array.isArray(packedV2.k) &&
+              packedV2.k.length >= 2 &&
+              packedV2.packB < packedV2.rawB &&
+              JSON.stringify(unpackedV2.value) === JSON.stringify(v2Items)
+            );
           }
         };
       }

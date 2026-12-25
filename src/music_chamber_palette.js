@@ -86,12 +86,15 @@
       return stObj;
     }
 
-    function stepDcBlockQ18(sigIn, accIn) {
+    function stepDcBlockQ18(sigIn, accQ18In) {
       var sig = Math.trunc(sigIn || 0);
-      var acc = Math.trunc(accIn || 0);
-      var qDc = Math.trunc(acc / 256);
-      var nextAcc = acc + (sig - qDc);
-      return [cleanZero(sig - qDc), cleanZero(nextAcc)];
+      var acc = Math.trunc(accQ18In || 0);
+      var diff18 = (sig * 256) - acc;
+      var step = diff18 >= 0 ? Math.trunc((diff18 + 1024) / 2048) : -Math.trunc(((-diff18) + 1024) / 2048);
+      if (step === 0 && diff18 !== 0) step = diff18 > 0 ? 1 : -1;
+      var nextAcc = acc + step;
+      var dcEst = nextAcc >= 0 ? Math.trunc((nextAcc + 128) / 256) : -Math.trunc(((-nextAcc) + 128) / 256);
+      return [cleanZero(sig - dcEst), cleanZero(nextAcc)];
     }
 
     // 16-bit reflected CRC (^ 60917 domain separator for ZX1, 32/32 distinct 1-bit syndromes)
@@ -192,6 +195,7 @@
       id: "dqf.chamber_rock_palette",
       legacyAlias: "chamberRockPalette",
       requires: ["z2.p0_quadrature", "dqf.prng_weyl"],
+      optional: ["dqf.music_core"],
       doc: {
         title: "12-Bit Chamber Cello, Hammond B3 Rotary Organ, Picked Rock Bass & Syncopated Pluck Cartridge (ZX1)",
         summary: "Bijective 12-bit ZX1 Chamber-Rock Palette Brick (57344..61439): synthesizes 2-part rosin cello harmony & 4-voice bowed/pizzicato chamber quartet, Hammond B3 tonewheel drawbars with stereo Doppler Leslie horn, midrange-articulated picked & palm-muted 8th rock bass (zero < 135 Hz sub excursion boost), and syncopated clean palm-mute / banjo membrane plucks.",

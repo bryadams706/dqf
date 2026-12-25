@@ -1750,7 +1750,7 @@
           }
           if (typeof rigOrHex === "number") {
             var dec16 = decodeSx16(rigOrHex);
-            return buildCompleteStyleRig({
+            var numRig = buildCompleteStyleRig({
               genreId: dec16.genreId,
               macroForm: dec16.macroForm,
               timeSig: dec16.timeSig,
@@ -1758,6 +1758,8 @@
               verseArpMode: dec16.arpIdx,
               distPreset: dec16.highGainFlag ? "chebyshev_sing" : "silver_tube"
             });
+            numRig.code = dec16.code;
+            return numRig;
           }
           return buildCompleteStyleRig(rigOrHex || {});
         }

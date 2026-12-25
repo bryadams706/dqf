@@ -98,6 +98,140 @@
     var irregulars = Object.create(null);
     var customOverlayCount = 0;
 
+    // CMP-01 Track 4: Zero-Float Flat Int32Array/Uint8Array Open-Addressing Stem Lookup Table
+    var flatMask = 0;
+    var flatCount = 0;
+    var flatOffsets32 = new Int32Array(0);
+    var flatLens8 = new Uint8Array(0);
+    var flatCodes32 = new Int32Array(0);
+    var flatDualSub8 = new Uint8Array(0);
+    var flatArenaU8 = new Uint8Array(0);
+
+    function fnv1aStemAscii(str) {
+      var h = 2166136261;
+      for (var i = 0; i < str.length; i++) {
+        h ^= (str.charCodeAt(i) & 255);
+        h = Math.imul(h, 16777619) >>> 0;
+      }
+      return h >>> 0;
+    }
+
+    function rebuildFlatStemTable() {
+      var keys = Object.keys(stems);
+      var n = keys.length;
+      flatCount = n;
+      if (n === 0) {
+        flatMask = 0;
+        flatOffsets32 = new Int32Array(0);
+        flatLens8 = new Uint8Array(0);
+        flatCodes32 = new Int32Array(0);
+        flatDualSub8 = new Uint8Array(0);
+        flatArenaU8 = new Uint8Array(0);
+        return;
+      }
+      var cap = 64;
+      while (cap < n * 2) cap <<= 1;
+      var mask = cap - 1;
+      var totalBytes = 0;
+      for (var i = 0; i < n; i++) totalBytes += Math.min(255, keys[i].length);
+      var offsets = new Int32Array(cap);
+      var lens = new Uint8Array(cap);
+      var codes = new Int32Array(cap);
+      var duals = new Uint8Array(cap);
+      var arena = new Uint8Array(totalBytes);
+      for (var s = 0; s < cap; s++) codes[s] = -1;
+      var writePos = 0;
+      for (var k = 0; k < n; k++) {
+        var w = keys[k];
+        var wLen = Math.min(255, w.length);
+        if (wLen === 0) continue;
+        var off = writePos;
+        for (var c = 0; c < wLen; c++) arena[writePos++] = w.charCodeAt(c) & 255;
+        var slot = fnv1aStemAscii(w) & mask;
+        while (codes[slot] !== -1) {
+          slot = (slot + 1) & mask;
+        }
+        offsets[slot] = off;
+        lens[slot] = wLen;
+        codes[slot] = stems[w] | 0;
+        duals[slot] = dualVerbSub[w] !== undefined ? (dualVerbSub[w] & 7) : 255;
+      }
+      flatMask = mask;
+      flatOffsets32 = offsets;
+      flatLens8 = lens;
+      flatCodes32 = codes;
+      flatDualSub8 = duals;
+      flatArenaU8 = arena;
+    }
+
+    function lookupFlatStem(w) {
+      var len = w ? w.length : 0;
+      if (len === 0 || len > 255 || flatCount === 0) return -1;
+      var mask = flatMask;
+      var slot = fnv1aStemAscii(w) & mask;
+      while (true) {
+        var code = flatCodes32[slot];
+        if (code === -1) return -1;
+        if (flatLens8[slot] === len) {
+          var off = flatOffsets32[slot];
+          var eq = true;
+          for (var i = 0; i < len; i++) {
+            if (flatArenaU8[off + i] !== (w.charCodeAt(i) & 255)) {
+              eq = false;
+              break;
+            }
+          }
+          if (eq) return code;
+        }
+        slot = (slot + 1) & mask;
+      }
+    }
+
+    function packFlatTrie() {
+      if (flatCount !== Object.keys(stems).length) rebuildFlatStemTable();
+      return {
+        format: "dqf.lexicon.flat_v1",
+        stemCount: flatCount,
+        capacity: flatMask > 0 ? (flatMask + 1) : 0,
+        arenaBytes: flatArenaU8.length,
+        offsets: new Int32Array(flatOffsets32),
+        lens: new Uint8Array(flatLens8),
+        codes: new Int32Array(flatCodes32),
+        dualSub: new Uint8Array(flatDualSub8),
+        arena: new Uint8Array(flatArenaU8)
+      };
+    }
+
+    function loadFlatTrie(flatObj) {
+      if (!flatObj || flatObj.format !== "dqf.lexicon.flat_v1" || !flatObj.codes || !flatObj.arena) {
+        throw new Error("Invalid dqf.lexicon.flat_v1 binary stem table.");
+      }
+      var cap = flatObj.codes.length;
+      if (cap < 2 || (cap & (cap - 1)) !== 0) {
+        throw new Error("dqf.lexicon.flat_v1 capacity must be a power of 2.");
+      }
+      flatMask = cap - 1;
+      flatCount = Math.trunc(flatObj.stemCount || 0);
+      flatOffsets32 = new Int32Array(flatObj.offsets);
+      flatLens8 = new Uint8Array(flatObj.lens);
+      flatCodes32 = new Int32Array(flatObj.codes);
+      flatDualSub8 = new Uint8Array(flatObj.dualSub);
+      flatArenaU8 = new Uint8Array(flatObj.arena);
+      stems = Object.create(null);
+      dualVerbSub = Object.create(null);
+      for (var s = 0; s < cap; s++) {
+        var code = flatCodes32[s];
+        if (code === -1) continue;
+        var off = flatOffsets32[s];
+        var len = flatLens8[s];
+        var chars = "";
+        for (var i = 0; i < len; i++) chars += String.fromCharCode(flatArenaU8[off + i]);
+        stems[chars] = code;
+        if (flatDualSub8[s] !== 255) dualVerbSub[chars] = flatDualSub8[s];
+      }
+      return stats();
+    }
+
     function mergeStemEntry(w, spec, fromOverlay) {
       if (!w) return;
       if (fromOverlay && coreLocked[w]) return;
@@ -751,6 +885,7 @@
         "alright yes yeah yep sure cheers sorry pardon excuse bye goodbye farewell"
       );
       loadingCore = false;
+      rebuildFlatStemTable();
     }
 
     loadBuiltInCore();
@@ -798,43 +933,55 @@
       if (!lw) return { stem: "", code: -1, inflectedVerb: false, pluralNoun: false };
       if (irregulars[lw]) {
         var ir = irregulars[lw];
-        if (stems[ir] !== undefined) return { stem: ir, code: stems[ir], inflectedVerb: ir !== lw, pluralNoun: false };
+        var irCode = lookupFlatStem(ir);
+        if (irCode !== -1) return { stem: ir, code: irCode, inflectedVerb: ir !== lw, pluralNoun: false };
         return { stem: ir, code: -1, inflectedVerb: ir !== lw, pluralNoun: false };
       }
-      if (stems[lw] !== undefined) return { stem: lw, code: stems[lw], inflectedVerb: false, pluralNoun: false };
+      var directCode = lookupFlatStem(lw);
+      if (directCode !== -1) return { stem: lw, code: directCode, inflectedVerb: false, pluralNoun: false };
 
       if (lw.length > 4 && lw.slice(-3) === "ing") {
         var b1 = lw.slice(0, -3);
-        if (stems[b1] !== undefined) return { stem: b1, code: stems[b1], inflectedVerb: true, pluralNoun: false };
-        if (stems[b1 + "e"] !== undefined) return { stem: b1 + "e", code: stems[b1 + "e"], inflectedVerb: true, pluralNoun: false };
-        if (b1.length > 2 && b1.charAt(b1.length - 1) === b1.charAt(b1.length - 2) && stems[b1.slice(0, -1)] !== undefined) {
-          return { stem: b1.slice(0, -1), code: stems[b1.slice(0, -1)], inflectedVerb: true, pluralNoun: false };
+        var cB1 = lookupFlatStem(b1);
+        if (cB1 !== -1) return { stem: b1, code: cB1, inflectedVerb: true, pluralNoun: false };
+        var cB1e = lookupFlatStem(b1 + "e");
+        if (cB1e !== -1) return { stem: b1 + "e", code: cB1e, inflectedVerb: true, pluralNoun: false };
+        if (b1.length > 2 && b1.charAt(b1.length - 1) === b1.charAt(b1.length - 2)) {
+          var cB1d = lookupFlatStem(b1.slice(0, -1));
+          if (cB1d !== -1) return { stem: b1.slice(0, -1), code: cB1d, inflectedVerb: true, pluralNoun: false };
         }
       }
       if (lw.length > 3 && lw.slice(-2) === "ed") {
         var b2 = lw.slice(0, -2);
-        if (stems[b2] !== undefined) return { stem: b2, code: stems[b2], inflectedVerb: true, pluralNoun: false };
-        if (stems[lw.slice(0, -1)] !== undefined) return { stem: lw.slice(0, -1), code: stems[lw.slice(0, -1)], inflectedVerb: true, pluralNoun: false };
-        if (b2.slice(-1) === "i" && stems[b2.slice(0, -1) + "y"] !== undefined) {
-          return { stem: b2.slice(0, -1) + "y", code: stems[b2.slice(0, -1) + "y"], inflectedVerb: true, pluralNoun: false };
+        var cB2 = lookupFlatStem(b2);
+        if (cB2 !== -1) return { stem: b2, code: cB2, inflectedVerb: true, pluralNoun: false };
+        var cEd1 = lookupFlatStem(lw.slice(0, -1));
+        if (cEd1 !== -1) return { stem: lw.slice(0, -1), code: cEd1, inflectedVerb: true, pluralNoun: false };
+        if (b2.slice(-1) === "i") {
+          var cB2y = lookupFlatStem(b2.slice(0, -1) + "y");
+          if (cB2y !== -1) return { stem: b2.slice(0, -1) + "y", code: cB2y, inflectedVerb: true, pluralNoun: false };
         }
-        if (b2.length > 2 && b2.charAt(b2.length - 1) === b2.charAt(b2.length - 2) && stems[b2.slice(0, -1)] !== undefined) {
-          return { stem: b2.slice(0, -1), code: stems[b2.slice(0, -1)], inflectedVerb: true, pluralNoun: false };
+        if (b2.length > 2 && b2.charAt(b2.length - 1) === b2.charAt(b2.length - 2)) {
+          var cB2d = lookupFlatStem(b2.slice(0, -1));
+          if (cB2d !== -1) return { stem: b2.slice(0, -1), code: cB2d, inflectedVerb: true, pluralNoun: false };
         }
       }
       if (lw.length > 4 && lw.slice(-3) === "ies") {
         var yStem = lw.slice(0, -3) + "y";
-        if (stems[yStem] !== undefined) return { stem: yStem, code: stems[yStem], inflectedVerb: false, pluralNoun: true };
+        var cYs = lookupFlatStem(yStem);
+        if (cYs !== -1) return { stem: yStem, code: cYs, inflectedVerb: false, pluralNoun: true };
       }
       // Check -s ("nodes"->"node", "planes"->"plane", "tapes"->"tape") BEFORE -es ("boxes"->"box", "watches"->"watch")
       var sibilantEs = lw.length > 4 && /(?:shes|ches|xes|zes|sses)$/.test(lw);
       if (!sibilantEs && lw.length > 3 && lw.slice(-1) === "s" && lw.slice(-2) !== "ss") {
         var sStem0 = lw.slice(0, -1);
-        if (stems[sStem0] !== undefined) return { stem: sStem0, code: stems[sStem0], inflectedVerb: false, pluralNoun: true };
+        var cS0 = lookupFlatStem(sStem0);
+        if (cS0 !== -1) return { stem: sStem0, code: cS0, inflectedVerb: false, pluralNoun: true };
       }
       if (lw.length > 4 && lw.slice(-2) === "es") {
         var esStem = lw.slice(0, -2);
-        if (stems[esStem] !== undefined) return { stem: esStem, code: stems[esStem], inflectedVerb: false, pluralNoun: true };
+        var cEs = lookupFlatStem(esStem);
+        if (cEs !== -1) return { stem: esStem, code: cEs, inflectedVerb: false, pluralNoun: true };
       }
       if (sibilantEs && lw.length > 3 && lw.slice(-1) === "s") {
         var sStem1 = lw.slice(0, -1);
@@ -1077,6 +1224,7 @@
           if (ik) irregulars[ik] = foldAscii(String(tableObj.irregulars[iKeys[r]]).toLowerCase().trim());
         }
       }
+      rebuildFlatStemTable();
     }
 
     function getAtlasPacks() {
@@ -1168,7 +1316,7 @@
     function loadExternalBundle(bundleOrObj, mergeMode, optEnabledPacks) {
       var data = bundleOrObj;
       var bPort = optPortResolver ? optPortResolver("wire.lz62_bundle") : null;
-      if (data && typeof data === "object" && data.v === 1 && data.t !== undefined && bPort && bPort.ops && typeof bPort.ops.unpack === "function") {
+      if (data && typeof data === "object" && (data.v === 1 || data.v === 2) && data.t !== undefined && bPort && bPort.ops && typeof bPort.ops.unpack === "function") {
         data = bPort.ops.unpack(data).value;
       }
       if (data && typeof data === "object" && data.packs && typeof data.packs === "object") {
@@ -1247,6 +1395,9 @@
       exportBundle: exportExternalBundle,
       loadBundle: loadExternalBundle,
       resetBuiltIn: resetToBuiltIn,
+      lookupFlatStem: lookupFlatStem,
+      packFlatTrie: packFlatTrie,
+      loadFlatTrie: loadFlatTrie,
       ops: {
         resolveStem: resolveStem,
         resolveCompositional: resolveCompositional,
@@ -1258,7 +1409,10 @@
         setAtlasPacks: setAtlasPacks,
         exportBundle: exportExternalBundle,
         loadBundle: loadExternalBundle,
-        resetBuiltIn: resetToBuiltIn
+        resetBuiltIn: resetToBuiltIn,
+        lookupFlatStem: lookupFlatStem,
+        packFlatTrie: packFlatTrie,
+        loadFlatTrie: loadFlatTrie
       },
       verify: function () {
         var sample = {
@@ -1273,6 +1427,10 @@
         }
         var st = stats();
         if (st.stemCount < 1100 || st.phrasalCount < 80 || st.irregularCount < 100) return false;
+        var flatSnap = packFlatTrie();
+        if (flatSnap.stemCount !== st.stemCount || lookupFlatStem("valve") !== stems.valve || lookupFlatStem("__nonexistent_dqf_stem__") !== -1) {
+          return false;
+        }
 
         // Phrasal lookahead checks: "bleed off" -> diverge(-) + vent(13), "touch down" -> mesh(=) + anchor(1)
         var ph = classifyInContext("to", "bleed", "off", {});
@@ -1376,7 +1534,10 @@
       setAtlasPacks: setAtlasPacks,
       exportBundle: exportExternalBundle,
       loadBundle: loadExternalBundle,
-      resetBuiltIn: resetToBuiltIn
+      resetBuiltIn: resetToBuiltIn,
+      lookupFlatStem: lookupFlatStem,
+      packFlatTrie: packFlatTrie,
+      loadFlatTrie: loadFlatTrie
     };
     lexiconBrick.ops = lexiconOps;
 

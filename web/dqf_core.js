@@ -4,7 +4,7 @@
  * DO NOT EDIT DIRECTLY — edit the individual SISO cartridges in `src/*.js`.
  * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0.
  * ============================================================================ */
-/* @dqf-brick src/siso_bus.js (65312 B) */
+/* @dqf-brick src/siso_bus.js (79831 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -42,7 +42,7 @@
 
     function unpackDocIfSealed(rawDoc) {
       if (!rawDoc || typeof rawDoc !== "object") return Object.create(null);
-      if (rawDoc._dqfBundle === "LZ62v1" || (rawDoc.v === 1 && typeof rawDoc.t === "string")) {
+      if (rawDoc._dqfBundle === "LZ62v1" || ((rawDoc.v === 1 || rawDoc.v === 2) && rawDoc.t !== undefined)) {
         var bPort = bricks["wire.lz62_bundle"];
         if (bPort && bPort.ops && typeof bPort.ops.unpack === "function") {
           return bPort.ops.unpack(rawDoc).value || Object.create(null);
@@ -118,6 +118,7 @@
       "dqf.guitar_tab": ["KERNEL", "L01", "L02", "S23"],
       "dqf.vocal_coach": ["KERNEL", "L01", "L02", "L12", "S20", "S23"],
       "dqf.tone_forge": ["KERNEL", "L01", "L02", "S20", "S23"],
+      "dqf.wasm_dsp_int24": ["KERNEL", "L01", "S20"],
       "dqf.prime_wire": ["L03", "L04", "L05", "L06", "L11", "L12", "L04_EXT_PROTH_Z2", "S09", "S10", "S11", "S16", "S23", "S26", "S34", "S35", "S37", "S39"],
       "dqf.feedback_seal": ["KERNEL", "S23"],
       "dqf.ui_q64_trig": ["KERNEL", "L01", "S25"],
@@ -222,6 +223,7 @@
       "dqf.guitar_tab": { in: "xx1_spec", out: "xx1_code" },
       "dqf.vocal_coach": { in: "xx1_spec", out: "xx1_code" },
       "dqf.tone_forge": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.wasm_dsp_int24": { in: "fir128_spec", out: "pcm_int24_48k" },
       "dqf.writers_room": { in: "xx1_spec", out: "xx1_code" },
       "dqf.style_harvester": { in: "style_source", out: "style_rig_v1" },
       "dqf.prime_wire": { in: "prime_wire_spec", out: "u8_wire" },
@@ -231,7 +233,7 @@
       "pipe.pair_l02_radix5": { in: "z2_pair", out: "utf8_wire" }
     };
 
-    var KEYED_CALLER_RE = /^(?:dqf|z2|zint|wire|host|ui|app|pipe|chain|worker|tool|test|pack)\.[A-Za-z0-9_.-]+$/;
+    var KEYED_CALLER_RE = /^(?:dqf|z2|zint|wire|host|ui|app|pipe|chain|loop|worker|tool|test|pack)\.[A-Za-z0-9_.-]+$/;
 
     function normalizePins(rawPins, optEntityId) {
       var defP = optEntityId && BRICK_CANONICAL_PINS[optEntityId] ? BRICK_CANONICAL_PINS[optEntityId] : null;
@@ -781,6 +783,320 @@
         }
       };
       return assertSisoBrick(stepperChain);
+    }
+
+    // Rosetta [S20] + [L12_EXT_4BAND] + [S38] Closed-Loop Duplex Plant-Damper Combinator (CLASS-21 state-coupled delta receipts)
+    function duplexLoop(loopId, specIn) {
+      var cfg = specIn || {};
+      var id = String(loopId || "").trim();
+      if (!id) throw new Error("DQF.duplexLoop requires a non-empty loopId.");
+      var plantId = String(cfg.plantPortId || cfg.plant || "").trim();
+      var damperId = String(cfg.damperPortId || cfg.damper || "dqf.s20_damper").trim();
+      if (!plantId) throw new Error("DQF.duplexLoop('" + id + "') requires plantPortId.");
+      var plantPort = bindPort(id, plantId, false);
+      var damperPort = bindPort(id, damperId, false);
+      if (!plantPort.stepFwd || !plantPort.stepRev) {
+        throw new Error("DQF.duplexLoop('" + id + "') plant '" + plantId + "' must expose stepFwd() & stepRev().");
+      }
+      if (!damperPort.stepFwd || !damperPort.stepRev) {
+        throw new Error("DQF.duplexLoop('" + id + "') damper '" + damperId + "' must expose stepFwd() & stepRev().");
+      }
+      var maxAmp = Math.max(1, Math.min(20, Math.trunc(cfg.maxAmp || 20)));
+      // S20 peak steady-state |DC_a| at maxAmp == 20 is 4,497,540 (int24 bounded); scale linearly for sub-20 caps
+      var satCapA = Math.max(1, Math.trunc((4497540 * maxAmp) / 20));
+      var customAmpFn = typeof cfg.ampFromState === "function" ? cfg.ampFromState : null;
+
+      function defaultAmpProject(plantSt) {
+        var raw = 0;
+        if (typeof plantSt === "number") raw = plantSt;
+        else if (Array.isArray(plantSt) && plantSt.length > 0) raw = Number(plantSt[0]) || 0;
+        else if (plantSt && typeof plantSt === "object") {
+          raw = Number(plantSt.amp !== undefined ? plantSt.amp : (plantSt.load !== undefined ? plantSt.load : 0)) || 0;
+        }
+        var t = Math.trunc(raw);
+        if (t > maxAmp) return maxAmp;
+        if (t < -maxAmp) return -maxAmp;
+        return cleanZero(t);
+      }
+
+      var plantDatumFn = typeof plantPort.datum === "function" ? plantPort.datum : function () { return 0; };
+      var loopBrick = {
+        id: id,
+        requires: [plantId, damperId],
+        pins: freezeShallow({ in: "duplex_loop_frame", out: "duplex_loop_frame" }),
+        doc: {
+          summary: "Closed-loop S20/L12 reversible plant-damper duplex (" + plantId + " <-> " + damperId + ").",
+          in: "{ plantState, dc: [a, b], amp }",
+          out: "{ state: { plantState, dc, band, loadBps, autoFresh }, receipt: { plantMode, plantReceipt, amp } }",
+          rosettaRef: ["L12_EXT_4BAND", "S20", "S38"],
+          guards: [
+            "Enforce CLASS-21 state-coupled Bennett stepRev(stepFwd(x)) === x without storing full plantState or dc snapshots in receipt.",
+            "Classify S20 preload across Rosetta [L12_EXT_4BAND] thresholds (<2500 | <3431 | <4142 | >=4142 autoFresh)."
+          ]
+        },
+        datum: function () {
+          return { plantState: plantDatumFn(), dc: [0, 0], amp: 0 };
+        },
+        stepFwd: function (frameIn) {
+          var f = (frameIn && typeof frameIn === "object" && frameIn.plantState !== undefined)
+            ? frameIn
+            : { plantState: frameIn !== undefined ? frameIn : plantDatumFn(), dc: [0, 0] };
+          var dc0 = Array.isArray(f.dc) && f.dc.length >= 2
+            ? [cleanZero(Math.trunc(f.dc[0] || 0)), cleanZero(Math.trunc(f.dc[1] || 0))]
+            : [0, 0];
+          var pOut = plantPort.stepFwd(f.plantState);
+          var plantMode = 0;
+          var nextPlant = pOut;
+          var plantReceipt = null;
+          if (pOut && typeof pOut === "object" && pOut.state !== undefined && pOut.receipt !== undefined) {
+            plantMode = 1;
+            nextPlant = pOut.state;
+            plantReceipt = pOut.receipt;
+          }
+          var ampVal = f.amp !== undefined
+            ? Math.max(-maxAmp, Math.min(maxAmp, Math.trunc(f.amp || 0)))
+            : (customAmpFn ? Math.max(-maxAmp, Math.min(maxAmp, Math.trunc(customAmpFn(nextPlant, f.plantState) || 0))) : defaultAmpProject(nextPlant));
+          var dOut = damperPort.stepFwd({ dc: dc0, amp: ampVal });
+          var nextDc = (dOut && Array.isArray(dOut.dc)) ? [cleanZero(Math.trunc(dOut.dc[0])), cleanZero(Math.trunc(dOut.dc[1]))] : [0, 0];
+          var loadBps = Math.min(10000, Math.trunc((Math.abs(nextDc[0]) * 4142) / satCapA));
+          var band = loadBps < 2500 ? 0 : (loadBps < 3431 ? 1 : (loadBps < 4142 ? 2 : 3));
+          return {
+            state: {
+              plantState: nextPlant,
+              dc: nextDc,
+              band: band,
+              loadBps: cleanZero(loadBps),
+              autoFresh: band >= 3 ? 1 : 0
+            },
+            receipt: {
+              plantMode: plantMode,
+              plantReceipt: plantReceipt,
+              amp: cleanZero(ampVal)
+            }
+          };
+        },
+        stepRev: function (bundleIn) {
+          var b = bundleIn || {};
+          var st = b.state || b;
+          var rc = b.receipt || { plantMode: 0, plantReceipt: null, amp: 0 };
+          var dc1 = Array.isArray(st.dc) ? [Math.trunc(st.dc[0] || 0), Math.trunc(st.dc[1] || 0)] : [0, 0];
+          var prevD = damperPort.stepRev({ dc: dc1, amp: Math.trunc(rc.amp || 0) });
+          var prevDc = (prevD && Array.isArray(prevD.dc)) ? [cleanZero(Math.trunc(prevD.dc[0])), cleanZero(Math.trunc(prevD.dc[1]))] : [0, 0];
+          var prevPlant = rc.plantMode === 1
+            ? plantPort.stepRev({ state: st.plantState, receipt: rc.plantReceipt })
+            : plantPort.stepRev(st.plantState);
+          return {
+            plantState: prevPlant,
+            dc: prevDc,
+            amp: cleanZero(Math.trunc(rc.amp || 0))
+          };
+        },
+        verify: function () {
+          if (!plantPort.verify() || !damperPort.verify()) return false;
+          var d0 = loopBrick.datum();
+          var fw0 = plantPort.stepFwd(d0.plantState);
+          var pCanon = (fw0 && typeof fw0 === "object" && fw0.state !== undefined && fw0.receipt !== undefined)
+            ? plantPort.stepRev(fw0)
+            : plantPort.stepRev(fw0);
+          var sample = { plantState: pCanon, dc: [17, -12], amp: 9 };
+          var fwd = loopBrick.stepFwd(sample);
+          if (!fwd || !fwd.receipt || fwd.receipt.dc !== undefined) return false;
+          var rev = loopBrick.stepRev(fwd);
+          return deepEq(rev, sample);
+        }
+      };
+      if (cfg.register) {
+        return registerBrick(loopBrick);
+      }
+      return assertSisoBrick(loopBrick);
+    }
+
+    // Universal Table-Driven XX1 Cartridge Codec Factory (CMP-01 Track 1: CLASS-17 .code + CLASS-34 32/32 Heal + CLASS-35 Disjoint Keyway)
+    function createXx1Codec(specIn) {
+      var s = specIn || {};
+      var prefix = String(s.prefix || "XX1").trim().toUpperCase();
+      var base = Math.trunc(s.base || 0);
+      var span = Math.max(1, Math.trunc(s.span || 4096));
+      var xorMask16 = (s.xorMask16 !== undefined ? Math.trunc(s.xorMask16) : 27961) & 65535;
+      var rawFields = Array.isArray(s.fields) ? s.fields : [];
+      var fields = [];
+      var bitOffset = 0;
+      for (var fi = 0; fi < rawFields.length; fi++) {
+        var rf = rawFields[fi];
+        var fname = String(rf[0] || ("f" + fi));
+        var fbits = Math.max(1, Math.min(24, Math.trunc(rf[1] || 1)));
+        var fmax = (1 << fbits) - 1;
+        fields.push({ name: fname, bits: fbits, shift: bitOffset, mask: fmax });
+        bitOffset += fbits;
+      }
+      var defaults = (s.defaults && typeof s.defaults === "object") ? s.defaults : Object.create(null);
+      var presets = Array.isArray(s.presets) ? s.presets.slice() : [];
+      var highBase = (base + span) > 65536;
+
+      function crc16Xx1(word16In) {
+        var w = word16In & 65535;
+        var crc = 65535;
+        var b0 = (w >>> 8) & 255;
+        var b1 = w & 255;
+        for (var bi = 0; bi < 2; bi++) {
+          crc ^= ((bi === 0 ? b0 : b1) << 8);
+          for (var bit = 0; bit < 8; bit++) {
+            crc = (crc & 32768) ? (((crc << 1) ^ 4129) & 65535) : ((crc << 1) & 65535);
+          }
+        }
+        return ((crc ^ xorMask16) & 65535) >>> 0;
+      }
+
+      function hexByte2(v) {
+        var h = (v & 255).toString(16).toUpperCase();
+        return h.length < 2 ? ("0" + h) : h;
+      }
+
+      function encode(input) {
+        if (typeof input === "number") {
+          var n = Math.trunc(input);
+          if (n < base || n >= base + span) {
+            throw new RangeError(prefix + ".encode: integer code " + input + " outside keyway [" + base + ".." + (base + span - 1) + "] (CLASS-35).");
+          }
+          return cleanZero(n);
+        }
+        var obj = (input && typeof input === "object") ? input : defaults;
+        if (typeof obj.code === "number" && Object.keys(obj).length === 1) {
+          var cn = Math.trunc(obj.code);
+          if (cn >= base && cn < base + span) return cleanZero(cn);
+        }
+        var rel = 0;
+        for (var i = 0; i < fields.length; i++) {
+          var fd = fields[i];
+          var rawV = obj[fd.name] !== undefined ? obj[fd.name] : (defaults[fd.name] !== undefined ? defaults[fd.name] : 0);
+          var cl = Math.trunc(rawV || 0);
+          if (cl < 0) cl = 0;
+          else if (cl > fd.mask) cl = fd.mask;
+          rel |= (cl << fd.shift);
+        }
+        rel = rel >>> 0;
+        if (rel >= span) rel = rel % span;
+        return cleanZero(base + rel);
+      }
+
+      function decodeInt(codeIn) {
+        var c = Math.trunc(codeIn);
+        if (!Number.isFinite(codeIn) || c < base || c >= base + span) {
+          throw new RangeError(prefix + ".decode: integer code " + codeIn + " outside keyway [" + base + ".." + (base + span - 1) + "] (CLASS-35).");
+        }
+        var rel = (c - base) >>> 0;
+        var out = { code: cleanZero(c) };
+        for (var i = 0; i < fields.length; i++) {
+          var fd = fields[i];
+          out[fd.name] = cleanZero((rel >>> fd.shift) & fd.mask);
+        }
+        return out;
+      }
+
+      function packPatchHex(specOrCode) {
+        var c = encode(specOrCode);
+        var w16 = highBase ? ((c - base) & 65535) : (c & 65535);
+        var tag = crc16Xx1(w16);
+        return (
+          prefix +
+          hexByte2((w16 >>> 8) & 255) +
+          hexByte2(w16 & 255) +
+          hexByte2((tag >>> 8) & 255) +
+          hexByte2(tag & 255)
+        );
+      }
+
+      function word16ToCode(w16) {
+        var cand = highBase ? (base + (w16 & 65535)) : (w16 & 65535);
+        return (cand >= base && cand < base + span) ? cand : -1;
+      }
+
+      function unpackAndHealPatchHex(hexIn) {
+        var raw = String(hexIn || "").trim().toUpperCase().replace(/[^0-9A-Z]/g, "");
+        if (raw.slice(0, prefix.length) === prefix) raw = raw.slice(prefix.length);
+        if (raw.length !== 8 || /[^0-9A-F]/.test(raw)) {
+          throw new Error("Invalid " + prefix + " patch hex (expected " + prefix + " + 8 hex digits).");
+        }
+        var bytes = new Uint8Array(4);
+        for (var i = 0; i < 4; i++) bytes[i] = parseInt(raw.slice(i * 2, i * 2 + 2), 16);
+        var w0 = ((bytes[0] << 8) | bytes[1]) & 65535;
+        var t0 = ((bytes[2] << 8) | bytes[3]) & 65535;
+        var c0 = word16ToCode(w0);
+        if (c0 >= 0 && crc16Xx1(w0) === t0) {
+          var dec0 = decodeInt(c0);
+          return { ok: true, valid: 1, healed: false, healedBit: -1, flippedBit: -1, code: c0, spec: dec0, decoded: dec0, hex: packPatchHex(c0) };
+        }
+        for (var bit = 0; bit < 32; bit++) {
+          var mut = new Uint8Array(bytes);
+          mut[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+          var wm = ((mut[0] << 8) | mut[1]) & 65535;
+          var tm = ((mut[2] << 8) | mut[3]) & 65535;
+          var cm = word16ToCode(wm);
+          if (cm >= 0 && crc16Xx1(wm) === tm) {
+            var decM = decodeInt(cm);
+            return { ok: true, valid: 1, healed: true, healedBit: bit, flippedBit: bit, code: cm, spec: decM, decoded: decM, hex: packPatchHex(cm) };
+          }
+        }
+        throw new Error("Unrecoverable multi-bit corruption in " + prefix + " patch.");
+      }
+
+      function decode(codeOrHex) {
+        if (typeof codeOrHex === "string") {
+          return unpackAndHealPatchHex(codeOrHex).spec;
+        }
+        return decodeInt(codeOrHex);
+      }
+
+      function getPresetById(id) {
+        for (var i = 0; i < presets.length; i++) {
+          if (presets[i] && presets[i].id === id) return presets[i];
+        }
+        return presets.length > 0 ? presets[0] : null;
+      }
+
+      function verifyKeyspace() {
+        var step = span <= 8192 ? 1 : Math.max(1, Math.trunc(span / 4096));
+        for (var c = base; c < base + span; c += step) {
+          var dec = decodeInt(c);
+          if (dec.code !== c || encode(dec) !== c) return false;
+        }
+        var lastC = base + span - 1;
+        if (encode(decodeInt(lastC)) !== lastC) return false;
+        var rejectedLow = false;
+        try { decodeInt(base - 1); } catch (_) { rejectedLow = true; }
+        if (!rejectedLow) return false;
+        var rejectedHigh = false;
+        try { decodeInt(base + span); } catch (_) { rejectedHigh = true; }
+        if (!rejectedHigh) return false;
+        var sampleCode = presets.length > 0 && presets[0].spec ? encode(presets[0].spec) : base;
+        var cleanHex = packPatchHex(sampleCode);
+        var pLen = prefix.length;
+        var rawB = new Uint8Array(4);
+        for (var bi = 0; bi < 4; bi++) rawB[bi] = parseInt(cleanHex.slice(pLen + bi * 2, pLen + 2 + bi * 2), 16);
+        for (var bit = 0; bit < 32; bit++) {
+          var mut = new Uint8Array(rawB);
+          mut[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+          var bad = prefix + hexByte2(mut[0]) + hexByte2(mut[1]) + hexByte2(mut[2]) + hexByte2(mut[3]);
+          var h = unpackAndHealPatchHex(bad);
+          if (!h.ok || !h.healed || h.healedBit !== bit || h.code !== sampleCode || h.hex !== cleanHex) return false;
+        }
+        return true;
+      }
+
+      return {
+        prefix: prefix,
+        base: base,
+        span: span,
+        xorMask16: xorMask16,
+        fields: fields,
+        presets: presets,
+        encode: encode,
+        decode: decode,
+        packPatchHex: packPatchHex,
+        unpackAndHealPatchHex: unpackAndHealPatchHex,
+        getPresetById: getPresetById,
+        verifyKeyspace: verifyKeyspace
+      };
     }
 
     function hasBrick(id) {
@@ -1553,6 +1869,8 @@
     DQF.defineBrick = defineBrick;
     DQF.setLegacyAlias = setLegacyAlias;
     DQF.chainPorts = chainPorts;
+    DQF.duplexLoop = duplexLoop;
+    DQF.createXx1Codec = createXx1Codec;
     DQF.wiringGraph = wiringGraph;
     DQF.describe = describe;
     DQF.getBrickDoc = function (id) { return bricks[id] ? makeFrozenPortFacade(bricks[id]).doc : null; };
@@ -8387,7 +8705,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_pll_stencil: install_pll_stencil };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/lz62_bundle.js (9319 B) */
+/* @dqf-brick src/lz62_bundle.js (16333 B) */
 (function initDqfLz62BundleModule(root) {
 "use strict";
 function install_lz62_bundle(DQF) {
@@ -8442,6 +8760,72 @@ var slotChar = LZ62_CHARS.charAt(dict.length);
 dict.push(target);
 body = parts.join("~" + slotChar);
 }
+}
+if (!dict.length) return { compressed: false, dict: [], body: src, savedBytes: 0 };
+var packed = dict.join("\x1F") + "\x1E" + body;
+var rawBytes = new TextEncoder().encode(src).length;
+var packedBytes = new TextEncoder().encode(packed).length;
+if (packedBytes >= rawBytes) return { compressed: false, dict: [], body: src, savedBytes: 0 };
+return { compressed: true, dict: dict, body: packed, savedBytes: rawBytes - packedBytes };
+}
+function packDqfLz62V2(rawStr) {
+var src = String(rawStr || "");
+if (src.length < 24) return { compressed: false, dict: [], body: src, savedBytes: 0 };
+var esc = src.replace(/~/g, "~~");
+var counts = Object.create(null);
+var wordTokens = [];
+var singleRx = /[A-Za-z0-9_/-]{3,24}/g;
+var m;
+while ((m = singleRx.exec(esc)) !== null) {
+var w = m[0];
+if (w.length >= 4) counts[w] = (counts[w] || 0) + 1;
+wordTokens.push({ w: w, start: m.index, end: m.index + w.length });
+}
+for (var bi = 0; bi + 1 < wordTokens.length; bi++) {
+var tA = wordTokens[bi], tB = wordTokens[bi + 1];
+var sep1 = esc.slice(tA.end, tB.start);
+if (sep1.length >= 1 && sep1.length <= 3 && !/[\r\n~]/.test(sep1)) {
+var bg = tA.w + sep1 + tB.w;
+if (bg.length >= 7 && bg.length <= 32) counts[bg] = (counts[bg] || 0) + 1;
+if (bi + 2 < wordTokens.length) {
+var tC = wordTokens[bi + 2];
+var sep2 = esc.slice(tB.end, tC.start);
+if (sep2.length >= 1 && sep2.length <= 3 && !/[\r\n~]/.test(sep2)) {
+var tg = bg + sep2 + tC.w;
+if (tg.length >= 11 && tg.length <= 36) counts[tg] = (counts[tg] || 0) + 1;
+}
+}
+}
+}
+var cands = [], keys = Object.keys(counts);
+for (var i = 0; i < keys.length; i++) {
+var kw = keys[i], fq = counts[kw];
+if (fq < 2) continue;
+var gain = (kw.length - 2) * fq - (kw.length + 3);
+if (gain > 2) cands.push({ word: kw, gain: gain });
+}
+if (!cands.length) return { compressed: false, dict: [], body: src, savedBytes: 0 };
+cands.sort(function (x, y) { return y.gain !== x.gain ? (y.gain - x.gain) : (x.word < y.word ? -1 : 1); });
+var dict = [], body = esc;
+var pool = cands.slice(0, 240);
+while (dict.length < 62 && pool.length > 0) {
+var bestIdx = -1, bestGain = 1;
+var scanLim = Math.min(pool.length, 48);
+for (var p = 0; p < scanLim; p++) {
+var candW = pool[p].word;
+if (candW.indexOf("~") >= 0 && candW.indexOf("~~") < 0) continue;
+var hits = body.split(candW).length - 1;
+var rg = (candW.length - 2) * hits - (candW.length + 2);
+if (rg > bestGain) {
+bestGain = rg;
+bestIdx = p;
+}
+}
+if (bestIdx < 0) break;
+var chosen = pool.splice(bestIdx, 1)[0].word;
+var slotChar = LZ62_CHARS.charAt(dict.length);
+dict.push(chosen);
+body = body.split(chosen).join("~" + slotChar);
 }
 if (!dict.length) return { compressed: false, dict: [], body: src, savedBytes: 0 };
 var packed = dict.join("\x1F") + "\x1E" + body;
@@ -8548,14 +8932,125 @@ bundle.savedBps = rawU8.length > packB
 : 0;
 return bundle;
 }
+function collectObjectKeys(node, counts) {
+if (Array.isArray(node)) {
+for (var i = 0; i < node.length; i++) collectObjectKeys(node[i], counts);
+return;
+}
+if (node && typeof node === "object") {
+var ks = Object.keys(node);
+for (var k = 0; k < ks.length; k++) {
+var key = ks[k];
+if (key.length >= 3) counts[key] = (counts[key] || 0) + 1;
+collectObjectKeys(node[key], counts);
+}
+}
+}
+function internTreeKeys(node, keyMap) {
+if (Array.isArray(node)) {
+var arr = new Array(node.length);
+for (var i = 0; i < node.length; i++) arr[i] = internTreeKeys(node[i], keyMap);
+return arr;
+}
+if (node && typeof node === "object") {
+var out = {};
+var ks = Object.keys(node);
+for (var k = 0; k < ks.length; k++) {
+var origK = ks[k];
+var mappedK = keyMap[origK] !== undefined
+? ("$" + LZ62_CHARS.charAt(keyMap[origK]))
+: (origK.charAt(0) === "$" ? ("$" + origK) : origK);
+out[mappedK] = internTreeKeys(node[origK], keyMap);
+}
+return out;
+}
+return node;
+}
+function restoreTreeKeys(node, keyTable) {
+if (Array.isArray(node)) {
+var arr = new Array(node.length);
+for (var i = 0; i < node.length; i++) arr[i] = restoreTreeKeys(node[i], keyTable);
+return arr;
+}
+if (node && typeof node === "object") {
+var out = {};
+var ks = Object.keys(node);
+for (var k = 0; k < ks.length; k++) {
+var mk = ks[k];
+var origK = mk;
+if (mk.charAt(0) === "$") {
+if (mk.charAt(1) === "$") {
+origK = mk.slice(1);
+} else if (mk.length === 2) {
+var idx = LZ62_CHARS.indexOf(mk.charAt(1));
+if (idx >= 0 && idx < keyTable.length) origK = keyTable[idx];
+}
+}
+out[origK] = restoreTreeKeys(node[mk], keyTable);
+}
+return out;
+}
+return node;
+}
+function packDqfBundleV2(valueObj) {
+var rawJson = JSON.stringify(valueObj);
+var rawU8 = new TextEncoder().encode(rawJson);
+var tag16 = computeBundleChiral16Bytes(rawU8);
+var keyCounts = Object.create(null);
+collectObjectKeys(valueObj, keyCounts);
+var keyCands = [];
+var kNames = Object.keys(keyCounts);
+for (var ki = 0; ki < kNames.length; ki++) {
+var kn = kNames[ki], kf = keyCounts[kn];
+var kg = (kn.length - 2) * kf - (kn.length + 4);
+if (kf >= 2 && kg > 2) keyCands.push({ key: kn, gain: kg });
+}
+keyCands.sort(function (a, b) { return b.gain !== a.gain ? (b.gain - a.gain) : (a.key < b.key ? -1 : 1); });
+var keyTable = [];
+var keyMap = Object.create(null);
+for (var kj = 0; kj < keyCands.length && keyTable.length < 62; kj++) {
+keyMap[keyCands[kj].key] = keyTable.length;
+keyTable.push(keyCands[kj].key);
+}
+var leaves = [];
+collectTreeStrings(valueObj, leaves);
+var lz = packDqfLz62V2(leaves.join("\n"));
+var dictOut = [];
+if (lz.compressed) {
+var sep = lz.body.indexOf("\x1E");
+dictOut = (sep >= 0 && lz.body.slice(0, sep)) ? lz.body.slice(0, sep).split("\x1F") : [];
+}
+var treeStrMapped = dictOut.length > 0
+? mapTreeStrings(valueObj, function (s) {
+var cur = s.replace(/~/g, "~~");
+for (var di = 0; di < dictOut.length; di++) {
+cur = cur.split(dictOut[di]).join("~" + LZ62_CHARS.charAt(di));
+}
+return cur;
+})
+: valueObj;
+var packedTree = keyTable.length > 0 ? internTreeKeys(treeStrMapped, keyMap) : treeStrMapped;
+var bundle = { v: 2, tag16: tag16, rawB: rawU8.length, k: keyTable, d: dictOut, t: packedTree };
+var packB = new TextEncoder().encode(JSON.stringify(bundle)).length;
+if (packB >= rawU8.length && (dictOut.length > 0 || keyTable.length > 0)) {
+return packDqfBundle(valueObj);
+}
+bundle.packB = packB;
+bundle.savedBps = rawU8.length > packB
+? Math.trunc(((rawU8.length - packB) * 10000 + Math.trunc(rawU8.length / 2)) / rawU8.length)
+: 0;
+return bundle;
+}
 function unpackDqfBundle(bundle) {
 if (!bundle || typeof bundle !== "object" || bundle.t === undefined) {
 throw new Error("Invalid DQF-LZ62 bundle descriptor.");
 }
+var keyTable = (bundle.v >= 2 && Array.isArray(bundle.k)) ? bundle.k : [];
+var unkeyedTree = keyTable.length > 0 ? restoreTreeKeys(bundle.t, keyTable) : bundle.t;
 var dict = Array.isArray(bundle.d) ? bundle.d : [];
 var restored = dict.length > 0
-? mapTreeStrings(bundle.t, function (s) { return expandLz62WithDict(s, dict); })
-: bundle.t;
+? mapTreeStrings(unkeyedTree, function (s) { return expandLz62WithDict(s, dict); })
+: unkeyedTree;
 var rawJson = JSON.stringify(restored);
 var rawU8 = new TextEncoder().encode(rawJson);
 var expTag = computeBundleChiral16Bytes(rawU8);
@@ -8586,8 +9081,9 @@ guards: ["Escape literal '~' as '~~' before 62-slot token substitution so unpack
 datum: function () { return [0, 0]; },
 create: function () {
 return {
-ops: { pack: packDqfLz62, unpack: unpackDqfLz62, expandWithDict: expandLz62WithDict },
+ops: { pack: packDqfLz62, packV2: packDqfLz62V2, unpack: unpackDqfLz62, expandWithDict: expandLz62WithDict },
 pack: packDqfLz62,
+packV2: packDqfLz62V2,
 unpack: unpackDqfLz62,
 expandWithDict: expandLz62WithDict,
 encode: function (text) {
@@ -8619,9 +9115,10 @@ guards: ["Repack tag16 via build_standalone.py or bundle.pack whenever static ap
 datum: function () { return [0, 0]; },
 create: function () {
 return {
-ops: { computeTag16: computeBundleChiral16, pack: packDqfBundle, unpack: unpackDqfBundle },
+ops: { computeTag16: computeBundleChiral16, pack: packDqfBundle, packV2: packDqfBundleV2, unpack: unpackDqfBundle },
 computeTag16: computeBundleChiral16,
 pack: packDqfBundle,
+packV2: packDqfBundleV2,
 unpack: unpackDqfBundle,
 encode: packDqfBundle,
 decode: function (b) { return unpackDqfBundle(b).value; },
@@ -8632,7 +9129,23 @@ t2: { title: "NafRho Sparse Shell", eq: "Chiral16 == CRC16 ^ Fermat65537", note:
 };
 var packed = packDqfBundle(sampleObj);
 var unpacked = unpackDqfBundle(packed);
-return unpacked.tagOk && JSON.stringify(unpacked.value) === JSON.stringify(sampleObj);
+var v2Items = [
+{ title: "Syracuse L02 Gate", equation: "Chiral16 == CRC16 ^ Fermat65537", summary: "Syracuse L02 Gate bijective contraction walk" },
+{ title: "NafRho Sparse Shell", equation: "Chiral16 == CRC16 ^ Fermat65537", summary: "Syracuse L02 Gate non-adjacent shell verify" },
+{ title: "S20 Squeeze Damper", equation: "Chiral16 == CRC16 ^ Fermat65537", summary: "Syracuse L02 Gate 24-bit sliding FIR damper" }
+];
+var packedV2 = packDqfBundleV2(v2Items);
+var unpackedV2 = unpackDqfBundle(packedV2);
+return (
+unpacked.tagOk &&
+JSON.stringify(unpacked.value) === JSON.stringify(sampleObj) &&
+unpackedV2.tagOk &&
+packedV2.v === 2 &&
+Array.isArray(packedV2.k) &&
+packedV2.k.length >= 2 &&
+packedV2.packB < packedV2.rawB &&
+JSON.stringify(unpackedV2.value) === JSON.stringify(v2Items)
+);
 }
 };
 }
@@ -8650,7 +9163,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_lz62_bundle: install_lz62_bundle };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/kinematic_lexicon.js (53873 B) */
+/* @dqf-brick src/kinematic_lexicon.js (58121 B) */
 (function initDqfKinematicLexiconModule(root) {
 "use strict";
 function install_kinematic_lexicon(DQF) {
@@ -8723,6 +9236,133 @@ var loadingCore = false;
 var phrasals = Object.create(null);
 var irregulars = Object.create(null);
 var customOverlayCount = 0;
+var flatMask = 0;
+var flatCount = 0;
+var flatOffsets32 = new Int32Array(0);
+var flatLens8 = new Uint8Array(0);
+var flatCodes32 = new Int32Array(0);
+var flatDualSub8 = new Uint8Array(0);
+var flatArenaU8 = new Uint8Array(0);
+function fnv1aStemAscii(str) {
+var h = 2166136261;
+for (var i = 0; i < str.length; i++) {
+h ^= (str.charCodeAt(i) & 255);
+h = Math.imul(h, 16777619) >>> 0;
+}
+return h >>> 0;
+}
+function rebuildFlatStemTable() {
+var keys = Object.keys(stems);
+var n = keys.length;
+flatCount = n;
+if (n === 0) {
+flatMask = 0;
+flatOffsets32 = new Int32Array(0);
+flatLens8 = new Uint8Array(0);
+flatCodes32 = new Int32Array(0);
+flatDualSub8 = new Uint8Array(0);
+flatArenaU8 = new Uint8Array(0);
+return;
+}
+var cap = 64;
+while (cap < n * 2) cap <<= 1;
+var mask = cap - 1;
+var totalBytes = 0;
+for (var i = 0; i < n; i++) totalBytes += Math.min(255, keys[i].length);
+var offsets = new Int32Array(cap);
+var lens = new Uint8Array(cap);
+var codes = new Int32Array(cap);
+var duals = new Uint8Array(cap);
+var arena = new Uint8Array(totalBytes);
+for (var s = 0; s < cap; s++) codes[s] = -1;
+var writePos = 0;
+for (var k = 0; k < n; k++) {
+var w = keys[k];
+var wLen = Math.min(255, w.length);
+if (wLen === 0) continue;
+var off = writePos;
+for (var c = 0; c < wLen; c++) arena[writePos++] = w.charCodeAt(c) & 255;
+var slot = fnv1aStemAscii(w) & mask;
+while (codes[slot] !== -1) {
+slot = (slot + 1) & mask;
+}
+offsets[slot] = off;
+lens[slot] = wLen;
+codes[slot] = stems[w] | 0;
+duals[slot] = dualVerbSub[w] !== undefined ? (dualVerbSub[w] & 7) : 255;
+}
+flatMask = mask;
+flatOffsets32 = offsets;
+flatLens8 = lens;
+flatCodes32 = codes;
+flatDualSub8 = duals;
+flatArenaU8 = arena;
+}
+function lookupFlatStem(w) {
+var len = w ? w.length : 0;
+if (len === 0 || len > 255 || flatCount === 0) return -1;
+var mask = flatMask;
+var slot = fnv1aStemAscii(w) & mask;
+while (true) {
+var code = flatCodes32[slot];
+if (code === -1) return -1;
+if (flatLens8[slot] === len) {
+var off = flatOffsets32[slot];
+var eq = true;
+for (var i = 0; i < len; i++) {
+if (flatArenaU8[off + i] !== (w.charCodeAt(i) & 255)) {
+eq = false;
+break;
+}
+}
+if (eq) return code;
+}
+slot = (slot + 1) & mask;
+}
+}
+function packFlatTrie() {
+if (flatCount !== Object.keys(stems).length) rebuildFlatStemTable();
+return {
+format: "dqf.lexicon.flat_v1",
+stemCount: flatCount,
+capacity: flatMask > 0 ? (flatMask + 1) : 0,
+arenaBytes: flatArenaU8.length,
+offsets: new Int32Array(flatOffsets32),
+lens: new Uint8Array(flatLens8),
+codes: new Int32Array(flatCodes32),
+dualSub: new Uint8Array(flatDualSub8),
+arena: new Uint8Array(flatArenaU8)
+};
+}
+function loadFlatTrie(flatObj) {
+if (!flatObj || flatObj.format !== "dqf.lexicon.flat_v1" || !flatObj.codes || !flatObj.arena) {
+throw new Error("Invalid dqf.lexicon.flat_v1 binary stem table.");
+}
+var cap = flatObj.codes.length;
+if (cap < 2 || (cap & (cap - 1)) !== 0) {
+throw new Error("dqf.lexicon.flat_v1 capacity must be a power of 2.");
+}
+flatMask = cap - 1;
+flatCount = Math.trunc(flatObj.stemCount || 0);
+flatOffsets32 = new Int32Array(flatObj.offsets);
+flatLens8 = new Uint8Array(flatObj.lens);
+flatCodes32 = new Int32Array(flatObj.codes);
+flatDualSub8 = new Uint8Array(flatObj.dualSub);
+flatArenaU8 = new Uint8Array(flatObj.arena);
+stems = Object.create(null);
+dualVerbSub = Object.create(null);
+for (var s = 0; s < cap; s++) {
+var code = flatCodes32[s];
+if (code === -1) continue;
+var off = flatOffsets32[s];
+var len = flatLens8[s];
+var chars = "";
+for (var i = 0; i < len; i++) chars += String.fromCharCode(flatArenaU8[off + i]);
+stems[chars] = code;
+if (flatDualSub8[s] !== 255) dualVerbSub[chars] = flatDualSub8[s];
+}
+return stats();
+}
 function mergeStemEntry(w, spec, fromOverlay) {
 if (!w) return;
 if (fromOverlay && coreLocked[w]) return;
@@ -9322,6 +9962,7 @@ addGroup(TAP_PHATIC, 0, 0, 0, 0, TOPO_DRAIN, 0,
 "alright yes yeah yep sure cheers sorry pardon excuse bye goodbye farewell"
 );
 loadingCore = false;
+rebuildFlatStemTable();
 }
 loadBuiltInCore();
 var DETERMINER_SET = {
@@ -9361,41 +10002,53 @@ var lw = foldAscii(String(rawLw || "").toLowerCase());
 if (!lw) return { stem: "", code: -1, inflectedVerb: false, pluralNoun: false };
 if (irregulars[lw]) {
 var ir = irregulars[lw];
-if (stems[ir] !== undefined) return { stem: ir, code: stems[ir], inflectedVerb: ir !== lw, pluralNoun: false };
+var irCode = lookupFlatStem(ir);
+if (irCode !== -1) return { stem: ir, code: irCode, inflectedVerb: ir !== lw, pluralNoun: false };
 return { stem: ir, code: -1, inflectedVerb: ir !== lw, pluralNoun: false };
 }
-if (stems[lw] !== undefined) return { stem: lw, code: stems[lw], inflectedVerb: false, pluralNoun: false };
+var directCode = lookupFlatStem(lw);
+if (directCode !== -1) return { stem: lw, code: directCode, inflectedVerb: false, pluralNoun: false };
 if (lw.length > 4 && lw.slice(-3) === "ing") {
 var b1 = lw.slice(0, -3);
-if (stems[b1] !== undefined) return { stem: b1, code: stems[b1], inflectedVerb: true, pluralNoun: false };
-if (stems[b1 + "e"] !== undefined) return { stem: b1 + "e", code: stems[b1 + "e"], inflectedVerb: true, pluralNoun: false };
-if (b1.length > 2 && b1.charAt(b1.length - 1) === b1.charAt(b1.length - 2) && stems[b1.slice(0, -1)] !== undefined) {
-return { stem: b1.slice(0, -1), code: stems[b1.slice(0, -1)], inflectedVerb: true, pluralNoun: false };
+var cB1 = lookupFlatStem(b1);
+if (cB1 !== -1) return { stem: b1, code: cB1, inflectedVerb: true, pluralNoun: false };
+var cB1e = lookupFlatStem(b1 + "e");
+if (cB1e !== -1) return { stem: b1 + "e", code: cB1e, inflectedVerb: true, pluralNoun: false };
+if (b1.length > 2 && b1.charAt(b1.length - 1) === b1.charAt(b1.length - 2)) {
+var cB1d = lookupFlatStem(b1.slice(0, -1));
+if (cB1d !== -1) return { stem: b1.slice(0, -1), code: cB1d, inflectedVerb: true, pluralNoun: false };
 }
 }
 if (lw.length > 3 && lw.slice(-2) === "ed") {
 var b2 = lw.slice(0, -2);
-if (stems[b2] !== undefined) return { stem: b2, code: stems[b2], inflectedVerb: true, pluralNoun: false };
-if (stems[lw.slice(0, -1)] !== undefined) return { stem: lw.slice(0, -1), code: stems[lw.slice(0, -1)], inflectedVerb: true, pluralNoun: false };
-if (b2.slice(-1) === "i" && stems[b2.slice(0, -1) + "y"] !== undefined) {
-return { stem: b2.slice(0, -1) + "y", code: stems[b2.slice(0, -1) + "y"], inflectedVerb: true, pluralNoun: false };
+var cB2 = lookupFlatStem(b2);
+if (cB2 !== -1) return { stem: b2, code: cB2, inflectedVerb: true, pluralNoun: false };
+var cEd1 = lookupFlatStem(lw.slice(0, -1));
+if (cEd1 !== -1) return { stem: lw.slice(0, -1), code: cEd1, inflectedVerb: true, pluralNoun: false };
+if (b2.slice(-1) === "i") {
+var cB2y = lookupFlatStem(b2.slice(0, -1) + "y");
+if (cB2y !== -1) return { stem: b2.slice(0, -1) + "y", code: cB2y, inflectedVerb: true, pluralNoun: false };
 }
-if (b2.length > 2 && b2.charAt(b2.length - 1) === b2.charAt(b2.length - 2) && stems[b2.slice(0, -1)] !== undefined) {
-return { stem: b2.slice(0, -1), code: stems[b2.slice(0, -1)], inflectedVerb: true, pluralNoun: false };
+if (b2.length > 2 && b2.charAt(b2.length - 1) === b2.charAt(b2.length - 2)) {
+var cB2d = lookupFlatStem(b2.slice(0, -1));
+if (cB2d !== -1) return { stem: b2.slice(0, -1), code: cB2d, inflectedVerb: true, pluralNoun: false };
 }
 }
 if (lw.length > 4 && lw.slice(-3) === "ies") {
 var yStem = lw.slice(0, -3) + "y";
-if (stems[yStem] !== undefined) return { stem: yStem, code: stems[yStem], inflectedVerb: false, pluralNoun: true };
+var cYs = lookupFlatStem(yStem);
+if (cYs !== -1) return { stem: yStem, code: cYs, inflectedVerb: false, pluralNoun: true };
 }
 var sibilantEs = lw.length > 4 && /(?:shes|ches|xes|zes|sses)$/.test(lw);
 if (!sibilantEs && lw.length > 3 && lw.slice(-1) === "s" && lw.slice(-2) !== "ss") {
 var sStem0 = lw.slice(0, -1);
-if (stems[sStem0] !== undefined) return { stem: sStem0, code: stems[sStem0], inflectedVerb: false, pluralNoun: true };
+var cS0 = lookupFlatStem(sStem0);
+if (cS0 !== -1) return { stem: sStem0, code: cS0, inflectedVerb: false, pluralNoun: true };
 }
 if (lw.length > 4 && lw.slice(-2) === "es") {
 var esStem = lw.slice(0, -2);
-if (stems[esStem] !== undefined) return { stem: esStem, code: stems[esStem], inflectedVerb: false, pluralNoun: true };
+var cEs = lookupFlatStem(esStem);
+if (cEs !== -1) return { stem: esStem, code: cEs, inflectedVerb: false, pluralNoun: true };
 }
 if (sibilantEs && lw.length > 3 && lw.slice(-1) === "s") {
 var sStem1 = lw.slice(0, -1);
@@ -9612,6 +10265,7 @@ var ik = foldAscii(iKeys[r].toLowerCase().trim());
 if (ik) irregulars[ik] = foldAscii(String(tableObj.irregulars[iKeys[r]]).toLowerCase().trim());
 }
 }
+rebuildFlatStemTable();
 }
 function getAtlasPacks() {
 if (!activeAtlas || !activeAtlas.packs) return [];
@@ -9695,7 +10349,7 @@ return payload;
 function loadExternalBundle(bundleOrObj, mergeMode, optEnabledPacks) {
 var data = bundleOrObj;
 var bPort = optPortResolver ? optPortResolver("wire.lz62_bundle") : null;
-if (data && typeof data === "object" && data.v === 1 && data.t !== undefined && bPort && bPort.ops && typeof bPort.ops.unpack === "function") {
+if (data && typeof data === "object" && (data.v === 1 || data.v === 2) && data.t !== undefined && bPort && bPort.ops && typeof bPort.ops.unpack === "function") {
 data = bPort.ops.unpack(data).value;
 }
 if (data && typeof data === "object" && data.packs && typeof data.packs === "object") {
@@ -9772,6 +10426,9 @@ setAtlasPacks: setAtlasPacks,
 exportBundle: exportExternalBundle,
 loadBundle: loadExternalBundle,
 resetBuiltIn: resetToBuiltIn,
+lookupFlatStem: lookupFlatStem,
+packFlatTrie: packFlatTrie,
+loadFlatTrie: loadFlatTrie,
 ops: {
 resolveStem: resolveStem,
 resolveCompositional: resolveCompositional,
@@ -9783,7 +10440,10 @@ atlasPacks: getAtlasPacks,
 setAtlasPacks: setAtlasPacks,
 exportBundle: exportExternalBundle,
 loadBundle: loadExternalBundle,
-resetBuiltIn: resetToBuiltIn
+resetBuiltIn: resetToBuiltIn,
+lookupFlatStem: lookupFlatStem,
+packFlatTrie: packFlatTrie,
+loadFlatTrie: loadFlatTrie
 },
 verify: function () {
 var sample = {
@@ -9798,6 +10458,10 @@ return false;
 }
 var st = stats();
 if (st.stemCount < 1100 || st.phrasalCount < 80 || st.irregularCount < 100) return false;
+var flatSnap = packFlatTrie();
+if (flatSnap.stemCount !== st.stemCount || lookupFlatStem("valve") !== stems.valve || lookupFlatStem("__nonexistent_dqf_stem__") !== -1) {
+return false;
+}
 var ph = classifyInContext("to", "bleed", "off", {});
 var td = classifyInContext("to", "touch", "down", {});
 if (!ph.matched || !ph.consumedNext || ph.op !== 15 || ph.motionId !== 13) return false;
@@ -9888,7 +10552,10 @@ atlasPacks: getAtlasPacks,
 setAtlasPacks: setAtlasPacks,
 exportBundle: exportExternalBundle,
 loadBundle: loadExternalBundle,
-resetBuiltIn: resetToBuiltIn
+resetBuiltIn: resetToBuiltIn,
+lookupFlatStem: lookupFlatStem,
+packFlatTrie: packFlatTrie,
+loadFlatTrie: loadFlatTrie
 };
 lexiconBrick.ops = lexiconOps;
 DQF.defineBrick({
@@ -19720,7 +20387,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_agent_link: install_agent_link };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_core.js (11677 B) */
+/* @dqf-brick src/music_core.js (14454 B) */
 (function initDqfMusicCoreModule(root) {
 "use strict";
 function install_music_core(DQF) {
@@ -19833,6 +20500,67 @@ if (step === 0 && diff18 !== 0) step = diff18 > 0 ? 1 : -1;
 var nextAcc = acc + step;
 var dcEst = nextAcc >= 0 ? Math.trunc((nextAcc + 128) / 256) : -Math.trunc(((-nextAcc) + 128) / 256);
 return [cleanZero(sig - dcEst), cleanZero(nextAcc)];
+}
+function stepEnvQ20(env20In, tauSamplesIn) {
+var e = Math.max(0, Math.trunc(env20In || 0));
+if (e === 0) return 0;
+var tau = Math.max(1, Math.trunc(tauSamplesIn || 1024));
+var d = Math.max(1, Math.trunc(e / tau));
+return e > d ? cleanZero(e - d) : 0;
+}
+function stepBridgeFir3SymQ10(rMinus1, r0, rPlus1, beta10In) {
+var b = clampInt(beta10In, 0, 384);
+var cW = 1024 - (b << 1);
+return cleanZero(Math.trunc((b * (Math.trunc(rMinus1 || 0) + Math.trunc(rPlus1 || 0)) + cW * Math.trunc(r0 || 0)) / 1024));
+}
+function thiranCoeffQ10(deltaQ10In) {
+var d = clampInt(deltaQ10In, 128, 1920);
+return cleanZero(Math.trunc(((1024 - d) * 1024) / (1024 + d)));
+}
+function stepThiranAllpassQ10(brIn, prevBrIn, prevApIn, thCoeff10In) {
+var br = Math.trunc(brIn || 0);
+var pBr = Math.trunc(prevBrIn || 0);
+var pAp = Math.trunc(prevApIn || 0);
+var th = Math.trunc(thCoeff10In || 0);
+return cleanZero(pBr + Math.trunc((th * (br - pAp)) / 1024));
+}
+function rosenbergGlottalQ10(phase256In, openQuotient256In) {
+var p = phase256In & 255;
+var oq = clampInt(openQuotient256In === undefined ? 154 : openQuotient256In, 64, 224);
+var rq = Math.max(16, Math.min(255 - oq, Math.trunc(oq / 3)));
+if (p < oq) {
+var u10 = Math.trunc((p * 1024) / oq);
+var u2 = Math.trunc((u10 * u10) / 1024);
+var u3 = Math.trunc((u2 * u10) / 1024);
+return clampInt(3 * u2 - 2 * u3, -1024, 1024);
+}
+if (p < oq + rq) {
+var r10 = Math.trunc(((p - oq) * 1024) / rq);
+var rem = 1024 - r10;
+return cleanZero(-Math.trunc((rem * rem) / 1024));
+}
+return 0;
+}
+function buildRosenbergTable256(openQuotient256In) {
+var raw = new Int32Array(256);
+var out = new Int32Array(256);
+var sum = 0;
+for (var i = 0; i < 256; i++) {
+var v = rosenbergGlottalQ10(i, openQuotient256In);
+raw[i] = v;
+sum += v;
+}
+var mean = Math.trunc(sum / 256);
+var sum2 = 0;
+for (var k = 0; k < 256; k++) {
+out[k] = clampInt(raw[k] - mean, -1024, 1024);
+sum2 += out[k];
+}
+var mean2 = Math.trunc(sum2 / 256);
+if (mean2 !== 0) {
+for (var j = 0; j < 256; j++) out[j] = clampInt(out[j] - mean2, -1024, 1024);
+}
+return out;
 }
 function buildAmmann239() {
 var seq = [1];
@@ -20031,6 +20759,12 @@ centsTenthsFromRatio: centsTenthsFromRatio,
 circCentsDist: circCentsDist,
 hasHarshSemitoneRub: hasHarshSemitoneRub,
 stepDcBlockQ18: stepDcBlockQ18,
+stepEnvQ20: stepEnvQ20,
+stepBridgeFir3SymQ10: stepBridgeFir3SymQ10,
+thiranCoeffQ10: thiranCoeffQ10,
+stepThiranAllpassQ10: stepThiranAllpassQ10,
+rosenbergGlottalQ10: rosenbergGlottalQ10,
+buildRosenbergTable256: buildRosenbergTable256,
 stepWeyl2378: stepWeyl2378,
 stepWeyl239: stepWeyl239,
 quad4PanFromPhase: quad4PanFromPhase,
@@ -20066,6 +20800,16 @@ return false;
 var pL = new Int32Array([0, 12000, -12000, 4000]);
 var pR = new Int32Array([0, -11000, 11000, -3500]);
 var pr = probePcmSeamInt24(pL, pR, "self_test");
+if (stepEnvQ20(1048576, 48000) !== 1048555 || stepEnvQ20(1, 48000) !== 0) return false;
+if (stepBridgeFir3SymQ10(1000, 1000, 1000, 82) !== 1000) return false;
+if (thiranCoeffQ10(1024) !== 0 || stepThiranAllpassQ10(500, 420, 420, 0) !== 420) return false;
+var rosTbl = buildRosenbergTable256(154);
+var rosSum = 0, rosPeak = 0;
+for (var ri = 0; ri < 256; ri++) {
+rosSum += rosTbl[ri];
+if (Math.abs(rosTbl[ri]) > rosPeak) rosPeak = Math.abs(rosTbl[ri]);
+}
+if (Math.abs(rosSum) > 256 || rosPeak < 400) return false;
 return Boolean(pr.ok && pr.zeroStartOk && pr.peak === 12000);
 }
 };
@@ -20077,6 +20821,433 @@ root.DQF.use(install_music_core);
 }
 if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_core: install_music_core };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/wasm_dsp_int24.js (16117 B) */
+(function initDqfWasmDspInt24Module(root) {
+"use strict";
+function install_wasm_dsp_int24(DQF) {
+var INT24_MAX = 8388607;
+function cleanZero(x) { return x === 0 ? 0 : x; }
+function clampInt(v, lo, hi) {
+var n = Math.trunc(v || 0);
+return n < lo ? lo : (n > hi ? hi : n);
+}
+function ulebWasm(v) {
+var o = [];
+var x = v >>> 0;
+do {
+var b = x & 0x7f;
+x >>>= 7;
+if (x !== 0) b |= 0x80;
+o.push(b);
+} while (x !== 0);
+return o;
+}
+function slebWasm(vIn) {
+var v = vIn | 0;
+var o = [];
+var more = true;
+while (more) {
+var b = v & 0x7f;
+v >>= 7;
+if ((v === 0 && (b & 0x40) === 0) || (v === -1 && (b & 0x40) !== 0)) {
+more = false;
+} else {
+b |= 0x80;
+}
+o.push(b);
+}
+return o;
+}
+function secWasm(id, body) { return [id].concat(ulebWasm(body.length), body); }
+function strBytesWasm(s) {
+var a = [s.length];
+for (var i = 0; i < s.length; i++) a.push(s.charCodeAt(i));
+return a;
+}
+function buildWasmDspKernel() {
+if (typeof WebAssembly === "undefined") return null;
+var I32 = 0x7f, I64 = 0x7e;
+var OP = {
+block: 0x02, loop: 0x03, if_: 0x04, else_: 0x05, end: 0x0b,
+br: 0x0c, br_if: 0x0d, ret: 0x0f,
+get: 0x20, set: 0x21, tee: 0x22,
+i32_load: 0x28, i64_load32_s: 0x34, i32_store: 0x36,
+i32_const: 0x41, i64_const: 0x42,
+i32_lt_s: 0x48, i32_gt_s: 0x4a, i32_ge_s: 0x4e, i64_lt_s: 0x53,
+i32_add: 0x6a, i32_sub: 0x6b, i32_mul: 0x6c, i32_div_s: 0x6d, i32_and: 0x71, i32_shl: 0x74,
+i64_add: 0x7c, i64_sub: 0x7d, i64_mul: 0x7e, i64_div_s: 0x7f,
+i32_wrap_i64: 0xa7, i64_extend_i32_s: 0xac
+};
+var types = secWasm(1, [
+3,
+0x60, 5, I32, I32, I32, I32, I32, 1, I32,
+0x60, 6, I32, I32, I32, I32, I32, I32, 1, I32,
+0x60, 6, I32, I32, I32, I32, I32, I32, 0
+]);
+var funcs = secWasm(3, [3, 0, 1, 2]);
+var mems = secWasm(5, [1, 0, 16]); // 16 pages = 1 MB linear PCM scratch RAM
+var exps = secWasm(7, [4].concat(
+strBytesWasm("mem"), [2, 0],
+strBytesWasm("fir128I64"), [0, 0],
+strBytesWasm("amdfI64"), [0, 1],
+strBytesWasm("hadamard4"), [0, 2]
+));
+function encFn(localDecls, codeArr) {
+var b = [localDecls.length];
+for (var i = 0; i < localDecls.length; i++) {
+b.push.apply(b, ulebWasm(localDecls[i][0]).concat([localDecls[i][1]]));
+}
+b.push.apply(b, codeArr);
+b.push(OP.end);
+return ulebWasm(b.length).concat(b);
+}
+var f0 = [
+OP.i32_const, 0, OP.set, 5,
+OP.i32_const, 0, OP.set, 7,
+OP.get, 4, OP.i64_extend_i32_s, OP.set, 12,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 5, OP.get, 3, OP.i32_ge_s, OP.br_if, 1,
+OP.i64_const, 0, OP.set, 11,
+OP.i32_const, 0, OP.set, 6,
+OP.get, 5, OP.i32_const].concat(slebWasm(127), [OP.i32_add, OP.set, 10,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 6, OP.i32_const].concat(slebWasm(128), [OP.i32_ge_s, OP.br_if, 1,
+OP.get, 11,
+OP.get, 0, OP.get, 10, OP.get, 6, OP.i32_sub, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_s, 2, 0,
+OP.get, 1, OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i64_load32_s, 2, 0,
+OP.i64_mul,
+OP.i64_add, OP.set, 11,
+OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6,
+OP.br, 0,
+OP.end, OP.end,
+OP.get, 11, OP.get, 12, OP.i64_div_s, OP.i32_wrap_i64, OP.set, 8,
+OP.get, 8, OP.i32_const].concat(slebWasm(INT24_MAX), [OP.i32_gt_s, OP.if_, 0x40,
+OP.i32_const].concat(slebWasm(INT24_MAX), [OP.set, 8,
+OP.else_,
+OP.get, 8, OP.i32_const].concat(slebWasm(-INT24_MAX), [OP.i32_lt_s, OP.if_, 0x40,
+OP.i32_const].concat(slebWasm(-INT24_MAX), [OP.set, 8,
+OP.end,
+OP.end,
+OP.get, 2, OP.get, 5, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.get, 8, OP.i32_store, 2, 0,
+OP.get, 8, OP.i32_const, 0, OP.i32_lt_s, OP.if_, I32,
+OP.i32_const, 0, OP.get, 8, OP.i32_sub,
+OP.else_,
+OP.get, 8,
+OP.end,
+OP.tee, 9, OP.get, 7, OP.i32_gt_s, OP.if_, 0x40,
+OP.get, 9, OP.set, 7,
+OP.end,
+OP.get, 5, OP.i32_const, 1, OP.i32_add, OP.set, 5,
+OP.br, 0,
+OP.end, OP.end,
+OP.get, 7
+]))))));
+var f1 = [
+OP.get, 2, OP.set, 6,
+OP.get, 2, OP.set, 8,
+OP.i64_const].concat(slebWasm(1073741823), [OP.i64_const, 30, OP.i64_mul, OP.set, 11,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 6, OP.get, 3, OP.i32_gt_s, OP.br_if, 1,
+OP.i64_const, 0, OP.set, 10,
+OP.i32_const, 0, OP.set, 7,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 7, OP.get, 1, OP.i32_ge_s, OP.br_if, 1,
+OP.get, 0, OP.get, 7, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
+OP.get, 0, OP.get, 7, OP.get, 6, OP.i32_add, OP.i32_const, 2, OP.i32_shl, OP.i32_add, OP.i32_load, 2, 0,
+OP.i32_sub, OP.tee, 9,
+OP.i32_const, 0, OP.i32_lt_s, OP.if_, I32,
+OP.i32_const, 0, OP.get, 9, OP.i32_sub,
+OP.else_,
+OP.get, 9,
+OP.end,
+OP.i64_extend_i32_s, OP.get, 10, OP.i64_add, OP.set, 10,
+OP.get, 7, OP.get, 4, OP.i32_add, OP.set, 7,
+OP.br, 0,
+OP.end, OP.end,
+OP.get, 10, OP.get, 11, OP.i64_lt_s, OP.if_, 0x40,
+OP.get, 10, OP.set, 11,
+OP.get, 6, OP.set, 8,
+OP.end,
+OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6,
+OP.br, 0,
+OP.end, OP.end,
+OP.get, 5, OP.get, 8, OP.i32_store, 2, 0,
+OP.get, 5, OP.i32_const, 4, OP.i32_add, OP.get, 11, OP.i32_wrap_i64, OP.i32_store, 2, 0,
+OP.get, 8
+]);
+var f2 = [
+OP.i32_const, 0, OP.set, 6,
+OP.get, 5, OP.i64_extend_i32_s, OP.set, 16,
+OP.i64_const].concat(slebWasm(2048), [OP.set, 17,
+OP.block, 0x40, OP.loop, 0x40,
+OP.get, 6, OP.get, 4, OP.i32_ge_s, OP.br_if, 1,
+OP.get, 6, OP.i32_const, 2, OP.i32_shl, OP.set, 15,
+OP.get, 0, OP.get, 15, OP.i32_add, OP.i32_load, 2, 0, OP.set, 7,
+OP.get, 1, OP.get, 15, OP.i32_add, OP.i32_load, 2, 0, OP.set, 8,
+OP.get, 2, OP.get, 15, OP.i32_add, OP.i32_load, 2, 0, OP.set, 9,
+OP.get, 3, OP.get, 15, OP.i32_add, OP.i32_load, 2, 0, OP.set, 10,
+OP.get, 7, OP.get, 8, OP.i32_add, OP.set, 11,
+OP.get, 7, OP.get, 8, OP.i32_sub, OP.set, 12,
+OP.get, 9, OP.get, 10, OP.i32_add, OP.set, 13,
+OP.get, 9, OP.get, 10, OP.i32_sub, OP.set, 14,
+OP.get, 0, OP.get, 15, OP.i32_add,
+OP.get, 11, OP.get, 13, OP.i32_add, OP.i64_extend_i32_s, OP.get, 16, OP.i64_mul, OP.get, 17, OP.i64_div_s, OP.i32_wrap_i64,
+OP.i32_store, 2, 0,
+OP.get, 1, OP.get, 15, OP.i32_add,
+OP.get, 12, OP.get, 14, OP.i32_add, OP.i64_extend_i32_s, OP.get, 16, OP.i64_mul, OP.get, 17, OP.i64_div_s, OP.i32_wrap_i64,
+OP.i32_store, 2, 0,
+OP.get, 2, OP.get, 15, OP.i32_add,
+OP.get, 11, OP.get, 13, OP.i32_sub, OP.i64_extend_i32_s, OP.get, 16, OP.i64_mul, OP.get, 17, OP.i64_div_s, OP.i32_wrap_i64,
+OP.i32_store, 2, 0,
+OP.get, 3, OP.get, 15, OP.i32_add,
+OP.get, 12, OP.get, 14, OP.i32_sub, OP.i64_extend_i32_s, OP.get, 16, OP.i64_mul, OP.get, 17, OP.i64_div_s, OP.i32_wrap_i64,
+OP.i32_store, 2, 0,
+OP.get, 6, OP.i32_const, 1, OP.i32_add, OP.set, 6,
+OP.br, 0,
+OP.end, OP.end
+]);
+var codeSec = secWasm(10, [3].concat(
+encFn([[6, I32], [2, I64]], f0),
+encFn([[4, I32], [2, I64]], f1),
+encFn([[10, I32], [2, I64]], f2)
+));
+var bin = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00].concat(types, funcs, mems, exps, codeSec));
+try {
+var mod = new WebAssembly.Module(bin);
+var inst = new WebAssembly.Instance(mod);
+return {
+exports: inst.exports,
+i32: new Int32Array(inst.exports.mem.buffer)
+};
+} catch (_) {
+return null;
+}
+}
+var wasmState = buildWasmDspKernel();
+function convolveFir128Js(inSamples, taps128, outSamples, optNormDiv, optHist127) {
+var n = Math.min(inSamples ? inSamples.length : 0, outSamples ? outSamples.length : 0);
+if (n <= 0 || !taps128 || taps128.length < 128) return 0;
+var normDiv = Math.max(1, Math.trunc(optNormDiv || 10752));
+var hist = optHist127 && optHist127.length >= 127 ? optHist127 : null;
+var peak = 0;
+for (var i = 0; i < n; i++) {
+var acc = 0;
+for (var k = 0; k < 128; k++) {
+var idx = i - k;
+var sVal = idx >= 0 ? inSamples[idx] : (hist ? hist[127 + idx] : 0);
+acc += sVal * taps128[k];
+}
+var y = clampInt(Math.trunc(acc / normDiv), -INT24_MAX, INT24_MAX);
+outSamples[i] = y;
+var ay = Math.abs(y);
+if (ay > peak) peak = ay;
+}
+return cleanZero(peak);
+}
+function convolveFir128I64(inSamples, taps128, outSamples, optNormDiv, optHist127, optForceJs) {
+var n = Math.min(inSamples ? inSamples.length : 0, outSamples ? outSamples.length : 0);
+if (n <= 0 || !taps128 || taps128.length < 128) return 0;
+if (optForceJs || !wasmState) {
+return convolveFir128Js(inSamples, taps128, outSamples, optNormDiv, optHist127);
+}
+var normDiv = Math.max(1, Math.trunc(optNormDiv || 10752));
+var mem32 = wasmState.i32;
+for (var t = 0; t < 128; t++) mem32[t] = Math.trunc(taps128[t] || 0);
+var hist = optHist127 && optHist127.length >= 127 ? optHist127 : null;
+for (var h = 0; h < 127; h++) mem32[256 + h] = hist ? Math.trunc(hist[h] || 0) : 0;
+var CHUNK = 32768;
+var offset = 0;
+var peak = 0;
+while (offset < n) {
+var blk = Math.min(CHUNK, n - offset);
+for (var i = 0; i < blk; i++) {
+mem32[256 + 127 + i] = Math.trunc(inSamples[offset + i] || 0);
+}
+var blkPeak = wasmState.exports.fir128I64(256 << 2, 0, 33280 << 2, blk, normDiv) | 0;
+if (blkPeak > peak) peak = blkPeak;
+for (var j = 0; j < blk; j++) {
+outSamples[offset + j] = mem32[33280 + j];
+}
+if (offset + blk < n) {
+for (var c = 0; c < 127; c++) {
+var srcIdx = offset + blk - 127 + c;
+mem32[256 + c] = srcIdx >= 0 ? Math.trunc(inSamples[srcIdx] || 0) : (hist ? Math.trunc(hist[127 + srcIdx] || 0) : 0);
+}
+}
+offset += blk;
+}
+return cleanZero(peak);
+}
+function amdfPitchPeriodJs(samples, winLenIn, minLagIn, maxLagIn, optStride) {
+var len = samples ? samples.length : 0;
+var minLag = Math.max(8, Math.trunc(minLagIn || 48));
+var maxLag = Math.max(minLag, Math.trunc(maxLagIn || 800));
+var winLen = Math.max(16, Math.min(Math.trunc(winLenIn || 2048), len - maxLag - 1));
+var stride = Math.max(1, Math.trunc(optStride || 4));
+if (winLen < 16) return { bestLag: minLag, minDiff: 0 };
+var bestLag = minLag;
+var bestDiff = 9007199254740991;
+for (var lag = minLag; lag <= maxLag; lag++) {
+var diff = 0;
+for (var i = 0; i < winLen; i += stride) {
+diff += Math.abs((samples[i] | 0) - (samples[i + lag] | 0));
+}
+if (diff < bestDiff) {
+bestDiff = diff;
+bestLag = lag;
+}
+}
+return { bestLag: bestLag, minDiff: cleanZero(bestDiff) };
+}
+function amdfPitchPeriodI64(samples, winLenIn, minLagIn, maxLagIn, optStride, optForceJs) {
+var len = samples ? samples.length : 0;
+var minLag = Math.max(8, Math.trunc(minLagIn || 48));
+var maxLag = Math.max(minLag, Math.trunc(maxLagIn || 800));
+var winLen = Math.max(16, Math.min(Math.trunc(winLenIn || 2048), len - maxLag - 1));
+var stride = Math.max(1, Math.trunc(optStride || 4));
+if (winLen < 16) return { bestLag: minLag, minDiff: 0 };
+var copyLen = winLen + maxLag + 1;
+if (optForceJs || !wasmState || copyLen > 64000) {
+return amdfPitchPeriodJs(samples, winLen, minLag, maxLag, stride);
+}
+var mem32 = wasmState.i32;
+for (var i = 0; i < copyLen; i++) mem32[256 + i] = samples[i] | 0;
+var bestLag = wasmState.exports.amdfI64(256 << 2, winLen, minLag, maxLag, stride, 0) | 0;
+return { bestLag: bestLag, minDiff: cleanZero(mem32[1]) };
+}
+function hadamardFdn4BlockJs(c0, c1, c2, c3, countIn, gainQ10In) {
+var n = Math.min(countIn || 0, c0.length, c1.length, c2.length, c3.length);
+var g = Math.trunc(gainQ10In === undefined ? 1024 : gainQ10In);
+for (var i = 0; i < n; i++) {
+var x0 = c0[i] | 0, x1 = c1[i] | 0, x2 = c2[i] | 0, x3 = c3[i] | 0;
+var s01 = x0 + x1, d01 = x0 - x1, s23 = x2 + x3, d23 = x2 - x3;
+c0[i] = cleanZero(Math.trunc(((s01 + s23) * g) / 2048));
+c1[i] = cleanZero(Math.trunc(((d01 + d23) * g) / 2048));
+c2[i] = cleanZero(Math.trunc(((s01 - s23) * g) / 2048));
+c3[i] = cleanZero(Math.trunc(((d01 - d23) * g) / 2048));
+}
+}
+function hadamardFdn4BlockI64(c0, c1, c2, c3, countIn, gainQ10In, optForceJs) {
+var n = Math.min(countIn || 0, c0.length, c1.length, c2.length, c3.length);
+if (n <= 0) return;
+var g = Math.trunc(gainQ10In === undefined ? 1024 : gainQ10In);
+if (optForceJs || !wasmState || n > 16384) {
+hadamardFdn4BlockJs(c0, c1, c2, c3, n, g);
+return;
+}
+var mem32 = wasmState.i32;
+var p0 = 256, p1 = 256 + 16384, p2 = 256 + 32768, p3 = 256 + 49152;
+for (var i = 0; i < n; i++) {
+mem32[p0 + i] = c0[i] | 0;
+mem32[p1 + i] = c1[i] | 0;
+mem32[p2 + i] = c2[i] | 0;
+mem32[p3 + i] = c3[i] | 0;
+}
+wasmState.exports.hadamard4(p0 << 2, p1 << 2, p2 << 2, p3 << 2, n, g);
+for (var j = 0; j < n; j++) {
+c0[j] = cleanZero(mem32[p0 + j]);
+c1[j] = cleanZero(mem32[p1 + j]);
+c2[j] = cleanZero(mem32[p2 + j]);
+c3[j] = cleanZero(mem32[p3 + j]);
+}
+}
+DQF.defineBrick({
+id: "dqf.wasm_dsp_int24",
+kind: "codec",
+requires: [],
+pins: { in: "fir128_spec", out: "pcm_int24_48k" },
+doc: {
+summary: "Zero-dependency byte-assembled inline i64 WebAssembly 48 kHz int24 DSP accelerator (128-tap Q14 FIR, integer AMDF pitch period, 4x4 Hadamard FDN) with bit-exact pure-JS fallback.",
+in: "{ samples: Int32Array, taps128: Int16Array|Int32Array, normDiv } or AMDF / Hadamard block",
+out: "Int32Array signed int24 [-8388607..+8388607] convolved PCM buffer (0-LSB identical between Wasm i64 and pure JS)",
+rosettaRef: ["KERNEL", "L01", "S20"],
+guards: [
+"Keep all JS<->Wasm exports strictly i32 pointer/count typed so V8 never materializes native JS BigInt (BigInt == 0).",
+"Enforce 0-LSB bit-for-bit parity between Wasm i64 MAC accumulators and pure-JS fallback across full-scale +-8,388,607 int24 inputs (CLASS-01)."
+]
+},
+datum: function () {
+var t = new Int32Array(128);
+t[0] = 10752;
+return { samples: [0, 1000000, -1000000, 0], taps128: Array.prototype.slice.call(t), normDiv: 10752 };
+},
+create: function () {
+return {
+encode: function (specIn) {
+var s = specIn || {};
+var src = s.samples instanceof Int32Array ? s.samples : new Int32Array(Array.isArray(s.samples) ? s.samples : [0]);
+var taps = s.taps128 && s.taps128.length >= 128 ? s.taps128 : new Int32Array(128);
+if (!s.taps128) taps[0] = 10752;
+var out = new Int32Array(src.length);
+var pk = convolveFir128I64(src, taps, out, s.normDiv || 10752);
+return { pcm: out, peak: pk, wasmReady: wasmState ? 1 : 0 };
+},
+decode: function (resIn) {
+var r = resIn || {};
+var arr = r.pcm ? Array.prototype.slice.call(r.pcm) : [];
+return { samples: arr, peak: Math.trunc(r.peak || 0) };
+},
+ops: {
+hasWasm: function () { return Boolean(wasmState); },
+convolveFir128I64: convolveFir128I64,
+convolveFir128Js: convolveFir128Js,
+amdfPitchPeriodI64: amdfPitchPeriodI64,
+amdfPitchPeriodJs: amdfPitchPeriodJs,
+hadamardFdn4BlockI64: hadamardFdn4BlockI64,
+hadamardFdn4BlockJs: hadamardFdn4BlockJs
+},
+verify: function () {
+if (typeof WebAssembly !== "undefined" && !wasmState) return false;
+var N = 512;
+var inp = new Int32Array(N);
+var taps = new Int16Array(128);
+var seed = 2654435769;
+for (var k = 0; k < 128; k++) {
+seed = (seed + 2654435769) >>> 0;
+taps[k] = ((seed >>> 19) & 1023) - 512;
+}
+taps[0] = 8192;
+for (var i = 0; i < N; i++) {
+seed = (seed + 2654435769) >>> 0;
+inp[i] = i === 17 ? INT24_MAX : (i === 18 ? -INT24_MAX : (((seed >>> 9) & 8388607) - 4194303));
+}
+var outWasm = new Int32Array(N);
+var outJs = new Int32Array(N);
+var pkW = convolveFir128I64(inp, taps, outWasm, 10752, null, false);
+var pkJ = convolveFir128Js(inp, taps, outJs, 10752, null);
+if (pkW !== pkJ || pkW <= 0 || pkW > INT24_MAX) return false;
+for (var m = 0; m < N; m++) {
+if (outWasm[m] !== outJs[m]) return false;
+}
+var pWave = new Int32Array(1800);
+for (var p = 0; p < 1800; p++) {
+var ph = p % 326;
+pWave[p] = ph < 163 ? (ph * 120 - 9780) : ((326 - ph) * 120 - 9780);
+}
+var amW = amdfPitchPeriodI64(pWave, 900, 60, 500, 3, false);
+var amJ = amdfPitchPeriodJs(pWave, 900, 60, 500, 3);
+if (amW.bestLag !== 326 || amW.bestLag !== amJ.bestLag || amW.minDiff !== amJ.minDiff) return false;
+var h0W = new Int32Array([4000, -1200]), h1W = new Int32Array([2000, 3600]), h2W = new Int32Array([-800, 400]), h3W = new Int32Array([1200, -2000]);
+var h0J = new Int32Array(h0W), h1J = new Int32Array(h1W), h2J = new Int32Array(h2W), h3J = new Int32Array(h3W);
+hadamardFdn4BlockI64(h0W, h1W, h2W, h3W, 2, 1024, false);
+hadamardFdn4BlockJs(h0J, h1J, h2J, h3J, 2, 1024);
+if (h0W[0] !== h0J[0] || h1W[1] !== h1J[1] || h2W[0] !== h2J[0] || h3W[1] !== h3J[1]) return false;
+hadamardFdn4BlockI64(h0W, h1W, h2W, h3W, 2, 1024, false);
+return h0W[0] === 4000 && h1W[0] === 2000 && h2W[0] === -800 && h3W[0] === 1200;
+}
+};
+}
+}, install_wasm_dsp_int24);
+return DQF;
+}
+if (root && root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_wasm_dsp_int24);
+}
+if (root && root.DQF) root.DQF.install_wasm_dsp_int24 = install_wasm_dsp_int24;
+if (typeof module !== "undefined" && module.exports) {
+module.exports = { install_wasm_dsp_int24: install_wasm_dsp_int24 };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
 /* @dqf-brick src/music_arrangement.js (48453 B) */
@@ -25255,7 +26426,7 @@ if (typeof module === "object" && module && module.exports) {
 module.exports = { install_music_vocal_harmonics: install_music_vocal_harmonics };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_acoustic_unplugged.js (37577 B) */
+/* @dqf-brick src/music_acoustic_unplugged.js (37871 B) */
 (function initDqfMusicAcousticUnpluggedModule(root) {
 "use strict";
 function install_music_acoustic_unplugged(DQF) {
@@ -25316,12 +26487,15 @@ stObj.bp = cleanZero(bp1);
 stObj.lp = cleanZero(lp1);
 return stObj;
 }
-function stepDcBlockQ18(sigIn, accIn) {
+function stepDcBlockQ18(sigIn, accQ18In) {
 var sig = Math.trunc(sigIn || 0);
-var acc = Math.trunc(accIn || 0);
-var qDc = Math.trunc(acc / 256);
-var nextAcc = acc + (sig - qDc);
-return [cleanZero(sig - qDc), cleanZero(nextAcc)];
+var acc = Math.trunc(accQ18In || 0);
+var diff18 = (sig * 256) - acc;
+var step = diff18 >= 0 ? Math.trunc((diff18 + 1024) / 2048) : -Math.trunc(((-diff18) + 1024) / 2048);
+if (step === 0 && diff18 !== 0) step = diff18 > 0 ? 1 : -1;
+var nextAcc = acc + step;
+var dcEst = nextAcc >= 0 ? Math.trunc((nextAcc + 128) / 256) : -Math.trunc(((-nextAcc) + 128) / 256);
+return [cleanZero(sig - dcEst), cleanZero(nextAcc)];
 }
 function crc16Yx1(word16) {
 var crc = 65535;
@@ -25379,6 +26553,7 @@ DQF.defineBrick({
 id: "dqf.acoustic_unplugged",
 legacyAlias: "acousticUnplugged",
 requires: ["z2.p0_quadrature", "dqf.prng_weyl"],
+optional: ["dqf.music_core"],
 doc: {
 title: "12-Bit Acoustic Unplugged Dreadnought, Felt-Noir Piano, Jangle & Mosh-Pit Contrast Cartridge (YX1)",
 summary: "Bijective 12-bit YX1 Acoustic Unplugged & Dynamic Contrast Brick (53248..57343): synthesizes dual-chamber 104 Hz Helmholtz + 218 Hz Sitka spruce acoustic dreadnought strums, chuggy open-5ths rock acoustic, fingerpicked steel, nylon bell harmonics, 12-string 2:1 octave jangle, felt noir soft piano, and wide 3781 bps mosh-pit chug contrast.",
@@ -26198,7 +27373,7 @@ if (typeof module === "object" && module && module.exports) {
 module.exports = { install_music_acoustic_unplugged: install_music_acoustic_unplugged };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_chamber_palette.js (37722 B) */
+/* @dqf-brick src/music_chamber_palette.js (38016 B) */
 (function initDqfMusicChamberPaletteModule(root) {
 "use strict";
 function install_music_chamber_palette(DQF) {
@@ -26259,12 +27434,15 @@ stObj.bp = cleanZero(bp1);
 stObj.lp = cleanZero(lp1);
 return stObj;
 }
-function stepDcBlockQ18(sigIn, accIn) {
+function stepDcBlockQ18(sigIn, accQ18In) {
 var sig = Math.trunc(sigIn || 0);
-var acc = Math.trunc(accIn || 0);
-var qDc = Math.trunc(acc / 256);
-var nextAcc = acc + (sig - qDc);
-return [cleanZero(sig - qDc), cleanZero(nextAcc)];
+var acc = Math.trunc(accQ18In || 0);
+var diff18 = (sig * 256) - acc;
+var step = diff18 >= 0 ? Math.trunc((diff18 + 1024) / 2048) : -Math.trunc(((-diff18) + 1024) / 2048);
+if (step === 0 && diff18 !== 0) step = diff18 > 0 ? 1 : -1;
+var nextAcc = acc + step;
+var dcEst = nextAcc >= 0 ? Math.trunc((nextAcc + 128) / 256) : -Math.trunc(((-nextAcc) + 128) / 256);
+return [cleanZero(sig - dcEst), cleanZero(nextAcc)];
 }
 function crc16Zx1(word16) {
 var crc = 65535;
@@ -26349,6 +27527,7 @@ DQF.defineBrick({
 id: "dqf.chamber_rock_palette",
 legacyAlias: "chamberRockPalette",
 requires: ["z2.p0_quadrature", "dqf.prng_weyl"],
+optional: ["dqf.music_core"],
 doc: {
 title: "12-Bit Chamber Cello, Hammond B3 Rotary Organ, Picked Rock Bass & Syncopated Pluck Cartridge (ZX1)",
 summary: "Bijective 12-bit ZX1 Chamber-Rock Palette Brick (57344..61439): synthesizes 2-part rosin cello harmony & 4-voice bowed/pizzicato chamber quartet, Hammond B3 tonewheel drawbars with stereo Doppler Leslie horn, midrange-articulated picked & palm-muted 8th rock bass (zero < 135 Hz sub excursion boost), and syncopated clean palm-mute / banjo membrane plucks.",
@@ -28071,7 +29250,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_harmony_solo: install_music_harmony_solo };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_lead_vocal.js (35811 B) */
+/* @dqf-brick src/music_lead_vocal.js (35978 B) */
 (function initDqfMusicLeadVocalModule(root) {
 "use strict";
 function install_music_lead_vocal(DQF) {
@@ -28276,7 +29455,9 @@ mixPresence: 1
 create: function (ports) {
 var prngPort = ports["dqf.prng_weyl"];
 var prngOps = prngPort.ops;
+var coreOps = ports["dqf.music_core"].ops;
 var hxOps = ports["dqf.harmony_solo"].ops;
+var ROSENBERG_CORE_256 = typeof coreOps.buildRosenbergTable256 === "function" ? coreOps.buildRosenbergTable256(154) : null;
 var CARRIER_CACHE_4 = [
 createCarrierTable256(0),
 createCarrierTable256(1),
@@ -28961,7 +30142,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_lead_vocal: install_music_lead_vocal };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_guitar_waveguide.js (35643 B) */
+/* @dqf-brick src/music_guitar_waveguide.js (36245 B) */
 (function initDqfMusicGuitarWaveguideModule(root) {
 "use strict";
 function install_music_guitar_waveguide(DQF) {
@@ -29032,6 +30213,7 @@ DQF.defineBrick({
 id: "dqf.guitar_waveguide",
 kind: "codec",
 requires: ["z2.p0_quadrature", "dqf.prng_weyl"],
+optional: ["dqf.music_core"],
 doc: {
 summary: "Pitch-locked 12-bit (77824..81919) dispersive modal steel-string electric guitar waveguide (3-tap symmetric linear-phase wooden bridge + 1st-order Thiran fractional delay, <= 2.5-cent pitch accuracy across 82..880 Hz, GW1 Chiral16 1-bit self-healing).",
 in: "12-bit GW1 guitar physics spec { stringGauge, pickMaterial, bridgeWoodDamp, pickupCoilVoicing, doubleTrackMode, sympatheticCoupling } or GW1 hex + [freqTenths] note array",
@@ -29079,6 +30261,11 @@ sympatheticCoupling: 1
 create: function (ports) {
 var prngPort = ports["dqf.prng_weyl"];
 var prngOps = prngPort.ops;
+var optWgPorts = ports.optional;
+function getCoreOps() {
+var cp = optWgPorts ? optWgPorts("dqf.music_core") : null;
+return cp ? cp.ops : null;
+}
 function buildSteelModalTable256(isTakeR) {
 var tbl = new Int32Array(256);
 var PH_12 = isTakeR
@@ -29444,6 +30631,10 @@ var pickSnap14 = (isLegato || gwCfg.pickMaterial === 0) ? 3200 : 16384;
 var woodSnap14 = isLegato ? 5400 : 14800;
 var woodPh = 0, pickPrev = 0, pickBp = 0;
 var peakQ10 = 0;
+var wgCore = getCoreOps();
+var bridgeStepFn = wgCore && wgCore.stepBridgeFir3SymQ10 ? wgCore.stepBridgeFir3SymQ10 : null;
+var thCoeffFn = wgCore && wgCore.thiranCoeffQ10 ? wgCore.thiranCoeffQ10 : null;
+var thStepFn = wgCore && wgCore.stepThiranAllpassQ10 ? wgCore.stepThiranAllpassQ10 : null;
 for (var i = 0; i < nSamples; i++) {
 var sumL = 0, sumR = 0, maxStrTail10 = 0;
 var slidePermil = 1000;
@@ -29489,14 +30680,17 @@ curPerQ10 -= Math.trunc((curPerQ10 * vibPpm) / 122880);
 curPerQ10 = clampInt(curPerQ10, 8192, 2000 * 1024);
 var dIntV = Math.max(2, (curPerQ10 - 512) >> 10);
 var deltaVQ10 = curPerQ10 - (dIntV << 10);
-var thCoeffV10 = Math.trunc(((1024 - deltaVQ10) * 1024) / (1024 + deltaVQ10));
+var thCoeffV10 = thCoeffFn ? thCoeffFn(deltaVQ10) : Math.trunc(((1024 - deltaVQ10) * 1024) / (1024 + deltaVQ10));
 var beta10 = ksBridgeBeta10[k];
-var centerW10 = 1024 - (beta10 << 1);
 var rVm1 = ringVk[(wPtrV - dIntV + 1) & rMaskK];
 var rV0  = ringVk[(wPtrV - dIntV) & rMaskK];
 var rVp1 = ringVk[(wPtrV - dIntV - 1) & rMaskK];
-var brV = Math.trunc((beta10 * (rVm1 + rVp1) + centerW10 * rV0) / 1024);
-var delV = ksPrevBrV[k] + Math.trunc((thCoeffV10 * (brV - ksFracApV[k])) / 1024);
+var brV = bridgeStepFn
+? bridgeStepFn(rVm1, rV0, rVp1, beta10)
+: Math.trunc((beta10 * (rVm1 + rVp1) + (1024 - (beta10 << 1)) * rV0) / 1024);
+var delV = thStepFn
+? thStepFn(brV, ksPrevBrV[k], ksFracApV[k], thCoeffV10)
+: (ksPrevBrV[k] + Math.trunc((thCoeffV10 * (brV - ksFracApV[k])) / 1024));
 ksPrevBrV[k] = brV;
 ksFracApV[k] = delV;
 var pluckInject = 0;
@@ -30391,7 +31585,7 @@ out: "13-bit integer cartridge code (4096..8191) & 48 kHz Q10 stereo nonlinear w
 patch: {
 prefix: "DX1",
 base: 4096,
-span: 3072,
+span: 4096,
 fields: [
 ["topology", 3],
 ["driveIdx", 3],
@@ -46053,7 +47247,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_vocal_coach: install_music_vocal_coach };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_tone_forge.js (28402 B) */
+/* @dqf-brick src/music_tone_forge.js (29584 B) */
 (function initDqfMusicToneForgeModule(root) {
 "use strict";
 function install_music_tone_forge(DQF) {
@@ -46120,7 +47314,7 @@ requires: [
 "dqf.distortion_cartridge",
 "dqf.fx_rack"
 ],
-optional: ["dqf.vocal_coach"],
+optional: ["dqf.vocal_coach", "dqf.wasm_dsp_int24"],
 doc: {
 summary: "Zero-float 12-bit (86016..90111) Tone Forge & Live Electric Guitar Jack / RIFF-WAV Profiler (TF1): analyzes live host.mic_int16 or .wav guitar plucks under ESSENCE-01 zero-echo into { GW1, DX1, FX1 } + algebraic 128-tap Q14 Tone-Match FIR.",
 in: "12-bit TF1 spec { subThump, bodyWood, midBite, fizzCut, matchBlend }, TF1 hex, or Int16Array / RIFF .wav guitar capture",
@@ -46170,11 +47364,22 @@ var coreOps = ports["dqf.music_core"].ops;
 var gwOps = ports["dqf.guitar_waveguide"].ops;
 var distOps = ports["dqf.distortion_cartridge"].ops;
 var fxOps = ports["dqf.fx_rack"].ops;
+var optTfPorts = ports.optional;
+function getWasmDspOps() {
+var wp = optTfPorts ? optTfPorts("dqf.wasm_dsp_int24") : null;
+return wp ? wp.ops : null;
+}
 function fallbackDetectPitchInt16(slice16, sr) {
 var n = slice16.length;
 var minLag = Math.max(24, Math.trunc(sr / 1100));
 var maxLag = Math.min(Math.trunc(n / 2), Math.trunc(sr / 65));
 var bestLag = Math.trunc((sr * 10) / 1468);
+var win = Math.min(2048, n - maxLag - 1);
+var wDsp = getWasmDspOps();
+if (wDsp && typeof wDsp.amdfPitchPeriodI64 === "function" && win >= 32) {
+var am = wDsp.amdfPitchPeriodI64(slice16, win, minLag, maxLag, 4);
+return { voiced: true, freqTenths: Math.max(650, Math.trunc((sr * 10 + (am.bestLag >> 1)) / am.bestLag)) };
+}
 var bestDiff = 2147483647;
 var win = Math.min(1024, n - maxLag - 1);
 if (win < 128) return { voiced: false, freqTenths: 1468 };
@@ -46405,11 +47610,28 @@ return { applied: false, peak: pk0 };
 var wetQ10 = cfg.matchBlend === 1 ? 512 : (cfg.matchBlend === 2 ? 768 : 1024);
 var dryQ10 = 1024 - wetQ10;
 var taps = buildToneMatchFir128Q14(cfg.code);
+var n = Math.min(pcmL.length, pcmR.length);
+var wDsp = getWasmDspOps();
+if (wDsp && typeof wDsp.convolveFir128I64 === "function" && n >= 256) {
+var wetBufL = new Int32Array(n);
+var wetBufR = new Int32Array(n);
+wDsp.convolveFir128I64(pcmL, taps, wetBufL, 10752);
+wDsp.convolveFir128I64(pcmR, taps, wetBufR, 10752);
+var peakW = 0;
+for (var wi = 0; wi < n; wi++) {
+var oL = clampInt(Math.trunc((pcmL[wi] * dryQ10 + wetBufL[wi] * wetQ10) / 1024), -INT24_MAX, INT24_MAX);
+var oR = clampInt(Math.trunc((pcmR[wi] * dryQ10 + wetBufR[wi] * wetQ10) / 1024), -INT24_MAX, INT24_MAX);
+pcmL[wi] = oL;
+pcmR[wi] = oR;
+var mW = Math.max(Math.abs(oL), Math.abs(oR));
+if (mW > peakW) peakW = mW;
+}
+return { applied: true, peak: cleanZero(peakW) };
+}
 var ringL = new Int32Array(256);
 var ringR = new Int32Array(256);
 var ptr = 0;
 var peak = 0;
-var n = Math.min(pcmL.length, pcmR.length);
 for (var i = 0; i < n; i++) {
 var inL = pcmL[i];
 var inR = pcmR[i];
@@ -47629,7 +48851,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_writers_room: install_music_writers_room };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_style_harvester.js (76004 B) */
+/* @dqf-brick src/music_style_harvester.js (76051 B) */
 (function (root) {
 "use strict";
 function install_music_style_harvester(DQF) {
@@ -49238,7 +50460,7 @@ return peelChordOrTabText(s);
 }
 if (typeof rigOrHex === "number") {
 var dec16 = decodeSx16(rigOrHex);
-return buildCompleteStyleRig({
+var numRig = buildCompleteStyleRig({
 genreId: dec16.genreId,
 macroForm: dec16.macroForm,
 timeSig: dec16.timeSig,
@@ -49246,6 +50468,8 @@ isMinor: dec16.minorFlag,
 verseArpMode: dec16.arpIdx,
 distPreset: dec16.highGainFlag ? "chebyshev_sing" : "silver_tube"
 });
+numRig.code = dec16.code;
+return numRig;
 }
 return buildCompleteStyleRig(rigOrHex || {});
 }

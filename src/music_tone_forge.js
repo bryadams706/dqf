@@ -77,7 +77,7 @@
         "dqf.distortion_cartridge",
         "dqf.fx_rack"
       ],
-      optional: ["dqf.vocal_coach"],
+      optional: ["dqf.vocal_coach", "dqf.wasm_dsp_int24"],
       doc: {
         summary: "Zero-float 12-bit (86016..90111) Tone Forge & Live Electric Guitar Jack / RIFF-WAV Profiler (TF1): analyzes live host.mic_int16 or .wav guitar plucks under ESSENCE-01 zero-echo into { GW1, DX1, FX1 } + algebraic 128-tap Q14 Tone-Match FIR.",
         in: "12-bit TF1 spec { subThump, bodyWood, midBite, fizzCut, matchBlend }, TF1 hex, or Int16Array / RIFF .wav guitar capture",
@@ -127,12 +127,23 @@
         var gwOps = ports["dqf.guitar_waveguide"].ops;
         var distOps = ports["dqf.distortion_cartridge"].ops;
         var fxOps = ports["dqf.fx_rack"].ops;
+        var optTfPorts = ports.optional;
+        function getWasmDspOps() {
+          var wp = optTfPorts ? optTfPorts("dqf.wasm_dsp_int24") : null;
+          return wp ? wp.ops : null;
+        }
 
         function fallbackDetectPitchInt16(slice16, sr) {
           var n = slice16.length;
           var minLag = Math.max(24, Math.trunc(sr / 1100));
           var maxLag = Math.min(Math.trunc(n / 2), Math.trunc(sr / 65));
           var bestLag = Math.trunc((sr * 10) / 1468);
+          var win = Math.min(2048, n - maxLag - 1);
+          var wDsp = getWasmDspOps();
+          if (wDsp && typeof wDsp.amdfPitchPeriodI64 === "function" && win >= 32) {
+            var am = wDsp.amdfPitchPeriodI64(slice16, win, minLag, maxLag, 4);
+            return { voiced: true, freqTenths: Math.max(650, Math.trunc((sr * 10 + (am.bestLag >> 1)) / am.bestLag)) };
+          }
           var bestDiff = 2147483647;
           var win = Math.min(1024, n - maxLag - 1);
           if (win < 128) return { voiced: false, freqTenths: 1468 };
@@ -384,11 +395,28 @@
           var wetQ10 = cfg.matchBlend === 1 ? 512 : (cfg.matchBlend === 2 ? 768 : 1024);
           var dryQ10 = 1024 - wetQ10;
           var taps = buildToneMatchFir128Q14(cfg.code);
+          var n = Math.min(pcmL.length, pcmR.length);
+          var wDsp = getWasmDspOps();
+          if (wDsp && typeof wDsp.convolveFir128I64 === "function" && n >= 256) {
+            var wetBufL = new Int32Array(n);
+            var wetBufR = new Int32Array(n);
+            wDsp.convolveFir128I64(pcmL, taps, wetBufL, 10752);
+            wDsp.convolveFir128I64(pcmR, taps, wetBufR, 10752);
+            var peakW = 0;
+            for (var wi = 0; wi < n; wi++) {
+              var oL = clampInt(Math.trunc((pcmL[wi] * dryQ10 + wetBufL[wi] * wetQ10) / 1024), -INT24_MAX, INT24_MAX);
+              var oR = clampInt(Math.trunc((pcmR[wi] * dryQ10 + wetBufR[wi] * wetQ10) / 1024), -INT24_MAX, INT24_MAX);
+              pcmL[wi] = oL;
+              pcmR[wi] = oR;
+              var mW = Math.max(Math.abs(oL), Math.abs(oR));
+              if (mW > peakW) peakW = mW;
+            }
+            return { applied: true, peak: cleanZero(peakW) };
+          }
           var ringL = new Int32Array(256);
           var ringR = new Int32Array(256);
           var ptr = 0;
           var peak = 0;
-          var n = Math.min(pcmL.length, pcmR.length);
           for (var i = 0; i < n; i++) {
             var inL = pcmL[i];
             var inR = pcmR[i];

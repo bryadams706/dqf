@@ -855,6 +855,7 @@ function runGate2StaticHygiene(jsFiles) {
     const lookTargets = [
       mlPath,
       path.join(REPO_ROOT, "src", "music_core.js"),
+      path.join(REPO_ROOT, "src", "wasm_dsp_int24.js"),
       path.join(REPO_ROOT, "src", "music_arrangement.js"),
       path.join(REPO_ROOT, "src", "music_generators.js"),
       path.join(REPO_ROOT, "src", "music_interest.js"),
@@ -897,7 +898,7 @@ const CORE_ORDER_NO_ZINT = [
   "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js",
   "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js", "domain_skin.js",
   "csv_cartridge.js", "problem_solver.js", "agent_link.js",
-  "music_core.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
+  "music_core.js", "wasm_dsp_int24.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
 const CORE_ORDER_FULL = [
@@ -906,7 +907,7 @@ const CORE_ORDER_FULL = [
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
   "lz62_bundle.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js",
   "domain_skin.js", "fermat_ecc48.js", "wire_ecc.js", "csv_cartridge.js",
-  "problem_solver.js", "agent_link.js", "music_core.js", "music_arrangement.js",
+  "problem_solver.js", "agent_link.js", "music_core.js", "wasm_dsp_int24.js", "music_arrangement.js",
   "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js",
   "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
 ];
@@ -1487,6 +1488,35 @@ function runGate3And4HeadlessFuzz() {
         failGate(3, "DQF.pipe(radix5_48 -> lz62) round-trip fault at [" + qPair[0] + ", " + qPair[1] + "]");
       }
     }
+  }
+
+  // Gate 3D: DQF.duplexLoop(S20 + L12_EXT_4BAND) & DQF.createXx1Codec(CLASS-17/34/35) combinator invariants
+  if (typeof DFull.duplexLoop !== "function" || typeof DFull.createXx1Codec !== "function") {
+    failGate(3, "siso_bus missing DQF.duplexLoop or DQF.createXx1Codec combinators");
+  }
+  const gateDuplex = DFull.duplexLoop("loop.weyl_s20_gate", {
+    plantPortId: "dqf.prng_weyl",
+    damperPortId: "dqf.s20_damper",
+    maxAmp: 20,
+    ampFromState: function (pSt) {
+      return ((Number(pSt) >>> 0) % 21) - 10;
+    }
+  });
+  if (!gateDuplex.verify()) {
+    failGate(3, "DQF.duplexLoop.verify() failed in Gate 3D");
+  }
+  const dpStep = gateDuplex.stepFwd(gateDuplex.datum());
+  if (!dpStep || !dpStep.receipt || dpStep.receipt.dc !== undefined || dpStep.receipt.plantState !== undefined) {
+    failGate(3, "DQF.duplexLoop receipt leaked full state snapshot instead of minimal delta (CLASS-21)");
+  }
+  const gateXx1 = DFull.createXx1Codec({
+    prefix: "GX1",
+    base: 524288,
+    span: 4096,
+    fields: [["mode", 4, 2], ["tone", 4, 5], ["mix", 4, 9]]
+  });
+  if (!gateXx1.verifyKeyspace()) {
+    failGate(3, "DQF.createXx1Codec.verifyKeyspace() failed in Gate 3D");
   }
 
   const g3Ms = Date.now() - tG30;

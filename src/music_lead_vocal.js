@@ -245,7 +245,9 @@
       create: function (ports) {
         var prngPort = ports["dqf.prng_weyl"];
         var prngOps = prngPort.ops;
+        var coreOps = ports["dqf.music_core"].ops;
         var hxOps = ports["dqf.harmony_solo"].ops;
+        var ROSENBERG_CORE_256 = typeof coreOps.buildRosenbergTable256 === "function" ? coreOps.buildRosenbergTable256(154) : null;
 
         var CARRIER_CACHE_4 = [
           createCarrierTable256(0),

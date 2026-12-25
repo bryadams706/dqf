@@ -34,6 +34,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import dqf_static_audit  # noqa: E402
 
 IMPORT_RE = re.compile(r"^[ \t]*/\*\s*@dqf-import\s+(?P<rel>[^\s*]+)\s*\*/[ \t]*$", re.MULTILINE)
+SLICE_DAG_RE = re.compile(r"^[ \t]*/\*\s*@dqf-slice-dag\s+(?P<roots>[^*]+?)\s*\*/[ \t]*$", re.MULTILINE)
 CSS_IMPORT_RE = re.compile(r"^[ \t]*/\*\s*@dqf-css\s+(?P<rel>[^\s*]+)\s*\*/[ \t]*$", re.MULTILINE)
 HTML_IMPORT_RE = re.compile(
     r"^[ \t]*(?:/\*\s*@dqf-html\s+(?P<rel_c>[^\s*]+)\s*\*/|<!--\s*@dqf-html\s+(?P<rel_h>[^\s-]+(?:-[^\s-]+)*)\s*-->)[ \t]*$",
@@ -49,7 +50,7 @@ BUNDLE_RE = re.compile(
 )
 JSON_FILE_RE = re.compile(r"/\*\s*@dqf-json-file\s+(?P<rel>[^\s*]+)\s*\*/")
 JSON_SLICE_RE = re.compile(r"/\*\s*@dqf-json-slice\s+(?P<spec>[^\s*]+)\s*\*/")
-SINGLE_WORD_RE = re.compile(r"[A-Za-z0-9_-]{3,20}")
+SINGLE_WORD_RE = re.compile(r"[A-Za-z0-9_/-]{3,24}")
 SHARED_CSS_ARRAY_RE = re.compile(r"var\s+SHARED_CSS\s*=\s*(\[[\s\S]*?\])\s*\.join\(")
 STYLE_TAG_RE = re.compile(r"<style[^>]*>([\s\S]*?)</style>", re.IGNORECASE)
 MAIN_TAG_RE = re.compile(r"<main[^>]*>([\s\S]*?)</main>", re.IGNORECASE)
@@ -119,17 +120,25 @@ def pack_dqf_lz62_dict_body(raw_str: str) -> Tuple[List[str], str]:
 
     for idx in range(len(tokens) - 1):
         w_a, _sa, ea = tokens[idx]
-        w_b, sb, _eb = tokens[idx + 1]
-        if sb == ea + 1 and esc[ea] == " ":
-            bg = w_a + " " + w_b
-            if 8 <= len(bg) <= 28:
+        w_b, sb, eb = tokens[idx + 1]
+        sep1 = esc[ea:sb]
+        if 1 <= len(sep1) <= 3 and "\n" not in sep1 and "\r" not in sep1 and "~" not in sep1:
+            bg = w_a + sep1 + w_b
+            if 7 <= len(bg) <= 32:
                 counts[bg] = counts.get(bg, 0) + 1
+            if idx + 2 < len(tokens):
+                w_c, sc, _ec = tokens[idx + 2]
+                sep2 = esc[eb:sc]
+                if 1 <= len(sep2) <= 3 and "\n" not in sep2 and "\r" not in sep2 and "~" not in sep2:
+                    tg = bg + sep2 + w_c
+                    if 11 <= len(tg) <= 36:
+                        counts[tg] = counts.get(tg, 0) + 1
 
     cands: List[Tuple[int, str]] = []
     for kw, fq in counts.items():
         if fq < 2:
             continue
-        gain = (len(kw) - 2) * fq - (len(kw) + 4)
+        gain = (len(kw) - 2) * fq - (len(kw) + 3)
         if gain > 2:
             cands.append((gain, kw))
     if not cands:
@@ -138,20 +147,57 @@ def pack_dqf_lz62_dict_body(raw_str: str) -> Tuple[List[str], str]:
 
     dict_out: List[str] = []
     body = esc
-    for _gain, target in cands:
-        if len(dict_out) >= 62:
+    pool = list(cands[:240])
+    while len(dict_out) < 62 and pool:
+        best_idx = -1
+        best_gain = 1
+        for p_idx in range(min(len(pool), 48)):
+            cand_w = pool[p_idx][1]
+            if "~" in cand_w and "~~" not in cand_w:
+                continue
+            hits = len(body.split(cand_w)) - 1
+            rg = (len(cand_w) - 2) * hits - (len(cand_w) + 2)
+            if rg > best_gain:
+                best_gain = rg
+                best_idx = p_idx
+        if best_idx < 0:
             break
-        parts = body.split(target)
-        hits = len(parts) - 1
-        real_gain = (len(target) - 2) * hits - (len(target) + 3)
-        if real_gain > 1:
-            slot_ch = LZ62_CHARS[len(dict_out)]
-            dict_out.append(target)
-            body = ("~" + slot_ch).join(parts)
+        chosen = pool.pop(best_idx)[1]
+        slot_ch = LZ62_CHARS[len(dict_out)]
+        dict_out.append(chosen)
+        body = ("~" + slot_ch).join(body.split(chosen))
 
     if not dict_out:
         return [], raw_str
     return dict_out, body
+
+
+def _collect_object_keys(node: Any, counts: Dict[str, int]) -> None:
+    if isinstance(node, list):
+        for item in node:
+            _collect_object_keys(item, counts)
+    elif isinstance(node, dict):
+        for k, v in node.items():
+            if isinstance(k, str) and len(k) >= 3:
+                counts[k] = counts.get(k, 0) + 1
+            _collect_object_keys(v, counts)
+
+
+def _intern_tree_keys(node: Any, key_map: Dict[str, int]) -> Any:
+    if isinstance(node, list):
+        return [_intern_tree_keys(item, key_map) for item in node]
+    if isinstance(node, dict):
+        out: Dict[str, Any] = {}
+        for k, v in node.items():
+            if k in key_map:
+                mk = "$" + LZ62_CHARS[key_map[k]]
+            elif k.startswith("$"):
+                mk = "$" + k
+            else:
+                mk = k
+            out[mk] = _intern_tree_keys(v, key_map)
+        return out
+    return node
 
 
 def _collect_tree_strings(node: Any, out: List[str]) -> None:
@@ -186,20 +232,39 @@ def pack_dqf_bundle_json(raw_json_expr: str) -> Tuple[str, int, int, int, int]:
     baseline_len = max(len(raw_u8), len(source_u8))
     tag16 = compute_bundle_chiral16_bytes(raw_u8)
 
+    key_counts: Dict[str, int] = {}
+    _collect_object_keys(obj, key_counts)
+    key_cands: List[Tuple[int, str]] = []
+    for kn, kf in key_counts.items():
+        kg = (len(kn) - 2) * kf - (len(kn) + 4)
+        if kf >= 2 and kg > 2:
+            key_cands.append((kg, kn))
+    key_cands.sort(key=lambda item: (-item[0], item[1]))
+    key_table: List[str] = []
+    key_map: Dict[str, int] = {}
+    for _kg, kn in key_cands[:62]:
+        key_map[kn] = len(key_table)
+        key_table.append(kn)
+
     leaves: List[str] = []
     _collect_tree_strings(obj, leaves)
     dict_list, _joined_body = pack_dqf_lz62_dict_body("\n".join(leaves))
-    packed_tree = _map_tree_strings(obj, dict_list) if dict_list else obj
+    str_tree = _map_tree_strings(obj, dict_list) if dict_list else obj
+    packed_tree = _intern_tree_keys(str_tree, key_map) if key_table else str_tree
 
     bundle: Dict[str, Any] = {
-        "v": 1,
+        "v": 2 if key_table else 1,
         "tag16": tag16,
         "rawB": baseline_len,
         "d": dict_list,
         "t": packed_tree,
     }
+    if key_table:
+        bundle["k"] = key_table
     provisional_u8 = json.dumps(bundle, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    if len(provisional_u8) >= len(raw_u8) and dict_list:
+    if len(provisional_u8) >= len(raw_u8) and (dict_list or key_table):
+        bundle.pop("k", None)
+        bundle["v"] = 1
         bundle["d"] = []
         bundle["t"] = obj
         provisional_u8 = json.dumps(bundle, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -258,6 +323,57 @@ def _compact_js_brick_safe(src: str) -> str:
         if s:
             out_lines.append(s)
     return "\n".join(out_lines)
+
+
+def _resolve_dag_brick_files(roots_csv: str) -> List[str]:
+    """Resolves the exact topological src/*.js file closure for comma-separated root brick IDs
+    using the live requires graph in tools/probe_brick.js + src/siso_bus.js (CMP-01 Track 4)."""
+    roots = [r.strip() for r in roots_csv.split(",") if r.strip()]
+    if not roots:
+        return ["src/siso_bus.js"]
+    node_expr = (
+        "const fs=require('fs'),path=require('path');"
+        "const pb=fs.readFileSync('tools/probe_brick.js','utf8');"
+        "const mAll=pb.match(/const ALL_CORE_FILES\\s*=\\s*(\\[[\\s\\S]*?\\]);/);"
+        "const allFiles=JSON.parse(mAll[1]);"
+        "global.DQF={};"
+        "for(const f of allFiles){require(path.resolve('src',f));}"
+        "const brickToFile=Object.create(null);"
+        "for(const f of allFiles){"
+        "  const txt=fs.readFileSync(path.resolve('src',f),'utf8');"
+        "  const re=/id:\\s*\"([a-z0-9_.-]+)\"/g; let m;"
+        "  while((m=re.exec(txt))!==null){if(DQF.bricks[m[1]]&&!brickToFile[m[1]])brickToFile[m[1]]=f;}"
+        "}"
+        "const needFiles=new Set(['siso_bus.js']);"
+        "const seenBricks=new Set();"
+        "function visitBrick(bid){"
+        "  if(seenBricks.has(bid))return; seenBricks.add(bid);"
+        "  const f=brickToFile[bid]; if(!f)throw new Error('Unknown @dqf-slice-dag brick: '+bid);"
+        "  needFiles.add(f);"
+        "  for(const [sib,sf] of Object.entries(brickToFile)){"
+        "    if(sf===f){"
+        "      seenBricks.add(sib);"
+        "      const br=DQF.bricks[sib];"
+        "      for(const req of (br&&br.requires||[]))visitBrick(req);"
+        "    }"
+        "  }"
+        "}"
+        "const roots=" + json.dumps(roots) + ";"
+        "for(const r of roots)visitBrick(r);"
+        "const ordered=allFiles.filter(f=>needFiles.has(f)).map(f=>'src/'+f);"
+        "process.stdout.write(JSON.stringify(ordered));"
+    )
+    proc = subprocess.run(
+        ["node", "-e", node_expr],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"@dqf-slice-dag resolution failed: {proc.stderr.strip() or proc.stdout.strip()}")
+    rels: List[str] = json.loads(proc.stdout)
+    return rels
 
 
 def compile_template(
@@ -349,8 +465,22 @@ def compile_template(
             return packed_json.replace("</", "<\\/")
         return raw_json.replace("</", "<\\/")
 
+    def _replace_slice_dag(match: re.Match[str]) -> str:
+        roots_csv = match.group("roots").strip()
+        rels = _resolve_dag_brick_files(roots_csv)
+        chunks: List[str] = []
+        for rel in rels:
+            brick_path = (REPO_ROOT / rel).resolve()
+            if not brick_path.is_file():
+                raise FileNotFoundError(f"Missing @dqf-slice-dag brick: {rel} ({brick_path})")
+            imported.append(brick_path)
+            brick_src = _compact_js_brick_safe(brick_path.read_text(encoding="utf-8"))
+            chunks.append(f"/* @dqf-brick {rel} ({len(brick_src)} B) */\n{brick_src}")
+        return "\n".join(chunks)
+
     compiled = HTML_IMPORT_RE.sub(_replace_html_import, raw_src)
     compiled = CSS_IMPORT_RE.sub(_replace_css_import, compiled)
+    compiled = SLICE_DAG_RE.sub(_replace_slice_dag, compiled)
     compiled = IMPORT_RE.sub(_replace_import, compiled)
     compiled = SHARED_CSS_RE.sub(_replace_shared_css, compiled)
     compiled = PAGE_PART_RE.sub(_replace_page_part, compiled)
