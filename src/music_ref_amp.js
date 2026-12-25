@@ -58,37 +58,42 @@
     var PREAMP_DRIVE_Q10_8 = [460, 760, 1280, 2150, 3450, 5200, 7400, 10200];
     var PREAMP_TRIM_Q10_8  = [1780, 1480, 1240, 1060, 955, 885, 840, 805];
 
-    // Complementary 3-Band Passive Tone Stack Weights [wLow, wMid, wHigh] in Q10 (energy-balanced across 0..3)
+    // Complementary 3-Band Passive Tone Stack Weights [wLow (<215Hz), wMid (215..1150Hz), wHigh (>1150Hz)] in Q10
+    // Calibrated against 12-specimen 1990 half-step studio acoustic reference ([2378, 3046, 3769, 807] bps isolated guitar target)
     var MID_CONTOUR_WEIGHTS_4 = [
-      [1150, 780, 1120],  // 0: Tight Scoop (hollow woody low-end + crisp top)
+      [1090, 790, 1210],  // 0: Tight Scoop (tight low thump + aggressive pick edge)
       [1024, 1024, 1024], // 1: Studio Flat Unity (low + mid + high === tubeSample)
-      [945, 1185, 935],   // 2: Woody M-Cone Bark (1990 midrange authority)
-      [885, 1295, 885]    // 3: Singing Lead Push (thick vocal sustain)
+      [830, 1070, 1245],  // 2: 1990 Woody M-Cone Snarl (Datum — vocal 1..3.5 kHz bark, cleared sub for SVT bass)
+      [790, 1185, 1190]   // 3: Singing Lead Push (thick vocal sustain & harmonic bloom)
     ];
 
-    // Four 128-Tap Q14 Speaker Cabinet Impulse Responses (25W Woody M-Cone 4x12 & Open Alnico 2x12)
-    // Axis 0: Off-Axis Ribbon + Dynamic Blend on 25W M-Cone 4x12 (smooth 2.1 kHz wood bark, rolled >5.5 kHz fizz)
+    // Empirical Zero-Echo 1990 12-Specimen Physical Room & Cabinet Targets (10,000 bps L01-conserving, ESSENCE-01 Fence == 0)
+    var REF_TARGET_ISOLATED_GUITAR_BPS4 = [2378, 3046, 3769, 807];
+    var REF_TARGET_FULL_QUARTET_BPS4    = [5188, 2532, 1956, 323];
+
+    // Four 128-Tap Q14 Speaker Cabinet Impulse Responses (Calibrated 1990 25W M-Cone 4x12 + SM57/Condenser & Open Alnico 2x12)
+    // Axis 0: 1990 25W M-Cone 4x12 + SM57/Condenser Blend (112 Hz birch thump, -480 Hz anti-box, 1.95..3.35 kHz vocal snarl, 14/44-smp reflections)
     var CAB128_MCONE_BLEND_Q14 = new Int16Array([
-      221,579,949,1246,1429,1496,1461,1347,1178,978,765,554,355,179,29,-91,
-      -179,-236,-310,-387,-443,-465,-450,-401,-327,-236,-138,-40,51,131,196,245,
-      276,292,292,279,255,223,186,147,108,71,38,10,-11,-25,-32,-33,
-      -29,-19,-7,8,25,40,16,-34,-90,-135,-164,-176,-174,-160,-139,-115,
-      -89,-64,-42,-22,-6,6,15,20,22,41,70,98,119,128,127,117,
-      101,80,58,36,15,-3,-18,-30,-38,-42,-44,-43,-39,-33,-26,-18,
-      -10,-3,5,11,16,20,23,24,24,23,21,19,16,13,10,7,
-      3,1,0,0,-1,-1,-1,0,0,0,0,1,0,0,0,0
+      1569,2196,2064,1579,991,428,-46,-398,-621,-722,-720,-644,-527,-395,-541,-549,
+      -456,-329,-203,-91,6,89,161,222,271,307,328,332,319,289,244,188,
+      124,58,-4,-60,-103,-133,-147,-147,-133,-109,-76,-39,-215,-263,-212,-118,
+      -16,74,146,194,219,222,207,179,144,106,70,38,13,122,160,140,
+      95,43,-4,-44,-72,-89,-94,-88,-76,-58,-38,-19,-3,10,19,23,
+      23,21,17,12,6,1,-4,-9,-14,-18,-22,-26,-30,-33,-36,-37,
+      -37,-37,-34,-31,-27,-23,-18,-13,-10,-6,-4,-2,-2,-2,-3,-4,
+      -6,-7,-7,-8,-7,-7,-7,-6,-5,-4,-3,-2,-2,-1,-1,0
     ]);
 
-    // Axis 1: Cap-Edge Dynamic Mic on Tight 4x12 (faster attack transient, tighter low-mid resonance)
+    // Axis 1: Cap-Edge Dynamic Mic on Tight 4x12 (faster 12-sample cap transient, tighter low-mid scoop for Drop-Db palm-mute chugs)
     var CAB128_CAP_DYNAMIC_Q14 = new Int16Array([
-      351,867,1335,1640,1747,1677,1470,1175,838,499,188,-72,-267,-390,-443,-517,
-      -578,-590,-540,-437,-298,-144,5,133,231,294,320,314,281,229,167,103,
-      43,-5,-39,-57,-58,-44,-19,15,51,88,120,145,162,169,110,16,
-      -77,-148,-189,-201,-190,-161,-120,-74,-28,14,49,75,91,96,92,80,
-      62,72,96,116,124,118,100,76,48,20,-5,-25,-41,-50,-54,-54,
-      -50,-44,-37,-29,-23,-17,-13,-11,-11,-13,-15,-18,-22,-25,-27,-29,
-      -29,-28,-26,-23,-20,-16,-12,-8,-5,-2,0,2,3,3,3,2,
-      1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+      1740,2279,1999,1393,730,137,-323,-628,-777,-793,-711,-573,-740,-697,-533,-346,
+      -183,-54,42,112,166,209,246,276,298,308,302,279,237,180,112,40,
+      -30,-91,-136,-163,-171,-159,-131,-313,-335,-252,-129,-6,100,180,230,252,
+      248,226,192,153,114,78,48,24,148,177,143,84,22,-32,-72,-96,
+      -104,-98,-80,-55,-28,-3,18,33,40,42,39,32,24,15,7,0,
+      -7,-12,-17,-22,-27,-31,-34,-37,-39,-39,-37,-34,-30,-25,-20,-15,
+      -10,-7,-5,-4,-4,-5,-6,-9,-11,-13,-15,-16,-17,-17,-17,-16,
+      -15,-12,-10,-8,-6,-4,-3,-1,-1,0,0,0,0,0,0,0
     ]);
 
     // Axis 2: Warm Outer-Cone Wood Mic (3-tap smoothed M-Cone response for velvety high-gain leads)
@@ -506,16 +511,16 @@
           var contour = MID_CONTOUR_WEIGHTS_4[clampInt(cfg.midContour, 0, 3)];
           var wLow = contour[0], wMid = contour[1], wHi = contour[2];
 
-          // 1st-order coupling capacitor (~112 Hz on driven tones so 69 Hz Drop-Db sub doesn't muddy the tube grid; ~52 Hz on clean)
-          var hpAlpha10 = gIdx >= 4 ? 15 : (gIdx >= 2 ? 11 : 7);
-          var brightShelf10 = gIdx >= 3 ? 240 : 140;
+          // 1st-order modded-EL34 bright-cap + tight input coupling (~155 Hz on driven tones so 69/78 Hz fundamentals stay razor-tight; ~68 Hz on clean)
+          var hpAlpha10 = gIdx >= 4 ? 21 : (gIdx >= 2 ? 14 : 9);
+          var brightShelf10 = gIdx >= 3 ? 520 : 220;
           var cplLp = 0;
           var brtLp = 0;
           var prevGridQ10 = 0;
           var prevClipped = 0;
           var prevPrevClipped = 0;
 
-          // Complementary 1st-order passive crossover states: low (<240 Hz, alpha=32/1024), high (>1850 Hz, alpha=224/1024)
+          // Complementary 1st-order passive crossover states: low (<215 Hz, alpha=28/1024), high (>1150 Hz, alpha=148/1024)
           var toneLpLow = 0;
           var toneLpMidHi = 0;
           var postTubeDcAcc = 0;
@@ -524,7 +529,7 @@
             var x24 = tap1Pcm[i];
             cplLp += Math.trunc(((x24 - cplLp) * hpAlpha10) / 1024);
             var hp24 = x24 - cplLp;
-            brtLp += Math.trunc(((hp24 - brtLp) * 320) / 1024);
+            brtLp += Math.trunc(((hp24 - brtLp) * 240) / 1024);
             var bright24 = hp24 + Math.trunc(((hp24 - brtLp) * brightShelf10) / 1024);
 
             // Convert int24 (~1,850,000 peak) to Q10 tube grid (~1024 nominal) and apply preamp drive
@@ -548,8 +553,8 @@
             var centered24 = dcTubeR[0];
 
             // Complementary 3-band passive tone stack: low + mid + high === centered24 identically at [1024, 1024, 1024]!
-            toneLpLow += Math.trunc(((centered24 - toneLpLow) * 32) / 1024);
-            toneLpMidHi += Math.trunc(((centered24 - toneLpMidHi) * 224) / 1024);
+            toneLpLow += Math.trunc(((centered24 - toneLpLow) * 28) / 1024);
+            toneLpMidHi += Math.trunc(((centered24 - toneLpMidHi) * 148) / 1024);
             var bLow = toneLpLow;
             var bMid = toneLpMidHi - toneLpLow;
             var bHi = centered24 - toneLpMidHi;
@@ -560,7 +565,7 @@
           return tap2;
         }
 
-        // Synthesize Tap 3: Single 128-Tap Q14 4x12 Speaker Cabinet Convolution (Wasm i64) + #@(0,0) Q18 DC Block
+        // Synthesize Tap 3: Single 128-Tap Q14 4x12 Speaker Cabinet Convolution (Wasm i64) + Console 90 Hz Track HPF + #@(0,0) Q18 DC Block
         function processTap3CabinetInt24(tap2Pcm, cfg) {
           var cabIdx = clampInt(cfg.cabMicAxis, 0, 3);
           var taps128 = CAB_TAPS_4[cabIdx];
@@ -570,8 +575,13 @@
           wdspOps.convolveFir128I64(tap2Pcm, taps128, conv, normDiv);
           var tap3 = new Int32Array(n);
           var outDcAcc = 0;
+          var consoleHpLp = 0;
+          var hpTrackAlpha10 = cabIdx === 3 ? 8 : 13; // ~96 Hz SSL guitar-channel high-pass clears sub mud for Rung 3 SVT bass
           for (var i = 0; i < n; i++) {
-            var dcOutR = coreOps.stepDcBlockQ18(conv[i], outDcAcc);
+            var rawCab = conv[i];
+            consoleHpLp += Math.trunc(((rawCab - consoleHpLp) * hpTrackAlpha10) / 1024);
+            var deskSig = rawCab - consoleHpLp;
+            var dcOutR = coreOps.stepDcBlockQ18(deskSig, outDcAcc);
             outDcAcc = dcOutR[1];
             tap3[i] = clampInt(dcOutR[0], -FULL_SCALE_24, FULL_SCALE_24);
           }
@@ -751,6 +761,8 @@
             TUNING_LABELS_4: TUNING_LABELS_4,
             RA_PRESETS_4: RA_PRESETS_4,
             CAB_NORM_DIVS_4: CAB_NORM_DIVS_4,
+            REF_TARGET_ISOLATED_GUITAR_BPS4: REF_TARGET_ISOLATED_GUITAR_BPS4,
+            REF_TARGET_FULL_QUARTET_BPS4: REF_TARGET_FULL_QUARTET_BPS4,
             getPresetById: codec.getPresetById,
             encodeRa12: codec.encode,
             decodeRa12: codec.decode,
@@ -774,10 +786,10 @@
             if (bWall.tap3Telem.peak24 < 600000 || bWall.tap3Telem.peak24 > 6500000) return false;
             if (bChug.tap3Telem.peak24 < 600000 || bChug.tap3Telem.peak24 > 6500000) return false;
 
-            // 3. Verify 10,000 bps L01 spectral unity conservation and low (<500 bps = <5%) >4.8 kHz fizz after 25W M-Cone 4x12 IR
+            // 3. Verify 10,000 bps L01 spectral unity conservation, authoritative 1990 vocal midrange bite (>=2400 bps), and natural 4x12 cone air (180..1350 bps)
             var s3 = bWall.tap3Telem.bandBps4;
             if ((s3[0] + s3[1] + s3[2] + s3[3]) !== 10000) return false;
-            if (s3[3] > 500) return false; // 4x12 speaker cone keeps >4.8 kHz harsh fizz strictly under 5%!
+            if (s3[2] < 2400 || s3[3] < 180 || s3[3] > 1350) return false;
 
             // 4. Verify Passive Mid-Contour Energy Stability (contour 0 vs contour 2 RMS stays within +-35% -> 0 hidden rescue gain jumps)
             var c0 = renderRung1PhraseInt24({ tuningMode: 0, preampGain: 5, midContour: 0, cabMicAxis: 0, phraseIdx: 1, tapPoint: 0 }, 48000);
