@@ -66,6 +66,7 @@ const KERNEL_LOAD_ORDER = [
   "music_guitar_tab.js",
   "music_vocal_coach.js",
   "music_tone_forge.js",
+  "music_ref_amp.js",
   "music_writers_room.js",
   "music_style_harvester.js",
   "prime_kernel.js",

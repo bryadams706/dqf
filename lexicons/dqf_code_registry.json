@@ -27,6 +27,9 @@
       { "prefix": "CX1", "brickId": "dqf.chord_progression", "socketKind": "music_shaper", "base": 196608, "span": 65536, "bits": 16 },
       { "prefix": "MX1", "brickId": "dqf.style_harvester", "socketKind": "music_shaper", "base": 262144, "span": 65536, "bits": 16 }
     ],
+    "studio_v4": [
+      { "prefix": "RA1", "brickId": "dqf.ref_amp", "socketKind": "pcm_insert_int24", "base": 90112, "span": 4096, "bits": 12 }
+    ],
     "layout": [
       { "prefix": "PG1", "brickId": "dqf.page_cartridge", "socketKind": "layout_shaper", "base": 28672, "span": 4096, "bits": 12 },
       { "prefix": "FBK1", "brickId": "dqf.feedback_seal", "socketKind": "telemetry_seal", "base": 327680, "span": 16384, "bits": 14 }

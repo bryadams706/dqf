@@ -39,6 +39,7 @@ def discover_default_html_targets(include_all_sandboxes: bool = False) -> List[p
         REPO_ROOT.parent / "dqf-research" / "web" / "dqf_music_lab.html",
         REPO_ROOT / "research_private" / "web" / "dqf_ui_playground.html",
         REPO_ROOT.parent / "dqf-research" / "web" / "dqf_ui_playground.html",
+        REPO_ROOT.parent / "dqf-research" / "web" / "dqf_studio_v4.html",
         REPO_ROOT / "research_private" / "web" / "dqf_deck.html",
         REPO_ROOT.parent / "dqf-research" / "web" / "dqf_deck.html",
         REPO_ROOT / "research_private" / "web" / "dqf_chess.html",
