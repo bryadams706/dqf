@@ -19,7 +19,16 @@ import re
 import sys
 from typing import Any, Dict, List
 
-ALLOWED_DOMAINS = {"MUSIC_GENRE_ERA", "MUSIC_MACRO_FORM", "MUSIC_STYLE_RIG", "KINEMATICS_SYSTEM", "RESEARCH_LINK"}
+ALLOWED_DOMAINS = {
+    "MUSIC_GENRE_ERA",
+    "MUSIC_MACRO_FORM",
+    "MUSIC_STYLE_RIG",
+    "KINEMATICS_SYSTEM",
+    "RESEARCH_LINK",
+    "KT1_RIDDLE_CORPUS",
+    "W_REF_PRIOR_BANK",
+    "LEXEME_HOMOGRAPH_AUDIT",
+}
 FENCED_JSON_RE = re.compile(r"```(?:json)?\s*(\{[\s\S]*?\})\s*```")
 
 
@@ -131,6 +140,48 @@ def validate_packet_obj(pkt: Dict[str, Any]) -> List[str]:
                 for req_k in ("topicId", "claimSummary", "dqfBrickTargets", "sourceRef"):
                     if req_k not in ent:
                         errs.append(f"RESEARCH_LINK entries[{idx}] missing '{req_k}'")
+            elif dom == "KT1_RIDDLE_CORPUS":
+                for req_k in ("qid", "year", "vessel", "topoMask", "motions", "factsLicense", "wikipediaAttribution"):
+                    if req_k not in ent:
+                        errs.append(f"KT1_RIDDLE_CORPUS entries[{idx}] missing '{req_k}'")
+                if ent.get("factsLicense") != "CC0-1.0":
+                    errs.append(f"KT1_RIDDLE_CORPUS entries[{idx}].factsLicense must be 'CC0-1.0'")
+                if ent.get("vessel") not in ("A", "B", "C", "D"):
+                    errs.append(f"KT1_RIDDLE_CORPUS entries[{idx}].vessel must be in A..D")
+                wa = ent.get("wikipediaAttribution")
+                if not isinstance(wa, dict) or wa.get("license") != "CC-BY-SA-4.0" or not wa.get("url"):
+                    errs.append(f"KT1_RIDDLE_CORPUS entries[{idx}].wikipediaAttribution requires url and CC-BY-SA-4.0 tag")
+            elif dom == "W_REF_PRIOR_BANK":
+                for req_k in ("bankId", "corpusEpoch", "tag16", "roleScope", "licensePolicy", "laplaceFloor", "slots", "rows"):
+                    if req_k not in ent:
+                        errs.append(f"W_REF_PRIOR_BANK entries[{idx}] missing '{req_k}'")
+                lic = str(ent.get("licensePolicy") or "")
+                if "BY-SA" in lic.upper() or lic not in ("CC0-1.0", "PUBLIC_DOMAIN", "CC-BY-4.0"):
+                    errs.append(f"W_REF_PRIOR_BANK entries[{idx}].licensePolicy '{lic}' rejected (CC BY-SA ShareAlike forbidden in W_ref)")
+                for leak_k in ("notes", "lyrics", "composer", "trackTitle", "melody"):
+                    if leak_k in ent:
+                        errs.append(f"W_REF_PRIOR_BANK entries[{idx}] violates ESSENCE-01 Exclusion Fence ('{leak_k}')")
+                slots = ent.get("slots")
+                rows = ent.get("rows")
+                if not isinstance(slots, list) or len(slots) < 2:
+                    errs.append(f"W_REF_PRIOR_BANK entries[{idx}].slots must list >= 2 slot IDs")
+                elif not isinstance(rows, list) or len(rows) == 0:
+                    errs.append(f"W_REF_PRIOR_BANK entries[{idx}].rows must be non-empty")
+                else:
+                    for r_idx, row in enumerate(rows):
+                        wb = row.get("weightsBps") if isinstance(row, dict) else None
+                        if not isinstance(wb, list) or len(wb) != len(slots):
+                            errs.append(f"W_REF_PRIOR_BANK entries[{idx}].rows[{r_idx}].weightsBps length mismatch")
+                        elif any((not isinstance(x, int) or isinstance(x, bool) or x <= 0) for x in wb):
+                            errs.append(f"W_REF_PRIOR_BANK entries[{idx}].rows[{r_idx}] contains <= 0 bps lockout slot")
+                        elif sum(wb) != 10000:
+                            errs.append(f"W_REF_PRIOR_BANK entries[{idx}].rows[{r_idx}] sum={sum(wb)} != 10000 bps")
+            elif dom == "LEXEME_HOMOGRAPH_AUDIT":
+                for req_k in ("lexemeId", "lemma", "categories", "inflections", "factsLicense", "suggestedTap"):
+                    if req_k not in ent:
+                        errs.append(f"LEXEME_HOMOGRAPH_AUDIT entries[{idx}] missing '{req_k}'")
+                if ent.get("factsLicense") != "CC0-1.0":
+                    errs.append(f"LEXEME_HOMOGRAPH_AUDIT entries[{idx}].factsLicense must be 'CC0-1.0'")
     return errs
 
 
