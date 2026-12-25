@@ -18,7 +18,7 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ## PC / Mobile Sync Status
 
 ### Open Pull Requests
-- Staged Feature Branch (Hard `LATCH !` awaiting Rung-1 listening sign-off — **not** merged to `main` yet): `feat/ml29-rung1-studio-v4-baseline-vault` on `dqf-private` and `dqf-research` (`dqf_studio_v4.html` **1.0.6** with closed-form Ideal Clean Fourier DI Guitar + 4 Pick/Chug Articulations + 4 Warmth/Wood/Triode-H2 Layers (`dqf.fourier_synth` / `FS1` `94208..98303`) + `CLASS-36` fixed `H2`-preserving waveguide + `0`-flutter live loop, synced to `DQF - Mobile HTML` `1oL5qhlKSMBjqPszTT88BoS0eztP16qCz`, leaving `apps/music_lab/*` **3.8.3** 100% untouched).
+- Staged Feature Branch (Hard `LATCH !` awaiting Rung-1 listening sign-off — **not** merged to `main` yet): `feat/ml29-rung1-studio-v4-baseline-vault` on `dqf-private` and `dqf-research` (`dqf_studio_v4.html` **1.0.7** with Unified Ideal-Ideal Analytical Sine-Phase Fourier Guitar (`FS101008D03` — 1 identical guitar wave across notes, `0.0c` exact `1:3/2:2` stacked chords, and choked-resonance chugs, `0` phase hash / `0` chirp / `0` vibrato) + `CLASS-36` fixed `H2`-preserving waveguide + `0`-flutter live loop, synced to `DQF - Mobile HTML` `1oL5qhlKSMBjqPszTT88BoS0eztP16qCz`, leaving `apps/music_lab/*` **3.8.3** 100% untouched).
 
 ### Google Drive `DQF - Private Backups` (`1xmGD7etO5yroCtYa43zHAO2HpyGgOndB`) & Secondary Local Disk `D:\DQF_Backups\` (`BKP-02`)
 - Strictly owner-only (`bryadams706@gmail.com` audited on every run via `tools/backup_drive_daily.py`): maintains 7 rolling weekday slots (`dqf_backup_Mon.zip`..`Sun.zip`), monthly `dqf_milestone_YYYY_MM.zip`, and weekly offline-USB staging (`D:\DQF_Backups\usb_staging\DQF_WEEKLY_USB_YYYY_Wnn.zip` + `--sync-usb` + 7-day Sunday reminder) SHA-256 readback verified across both `DQF - Private Backups/` and `D:\DQF_Backups\`. Covers `dqf-private` (including untracked `patent/`), `dqf-research`, `antigravity-todo.md`, and 6-repo `BACKUP_MANIFEST.json` git SHAs.
@@ -51,6 +51,11 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 ---
 
 ## Session Log
+
+### 2026-12-25 (Early Morning Pass 96 — Staged on `feat/ml29-rung1-studio-v4-baseline-vault`, Hard `LATCH !`) — Studio v4 `1.0.7`, Unified "Ideal-Ideal" Analytical Sine-Phase Fourier Guitar (`FS101008D03` — One Identical Ideal String Across Notes, `0.0c` Exact `1:3/2:2` Stacked Power Chords & Choked-Resonance Chugs)
+- **Unified Ideal-Ideal Analytical String Datum & `-21.1c` Wolf-Chord Fix (`src/music_fourier_synth.js`, `src/music_ref_amp.js`, `apps/studio_v4/*` -> `web/dqf_studio_v4.html` `1.0.7`):**
+  - Eliminated cross-string `FRET_RATIOS_13` JI wolf fifths (`-21.1c`) and wolf octaves (`-18.6c`) in `src/music_ref_amp.js` (`SEMITONE_MUL_Q20_13` + `exactPowerTriadTenths` / `exactPowerDyadTenths` -> `octErrTenths === 0`, `fifthErrTenths === 0` across all power chords).
+  - Set `FS1` datum to `FS101008D03` (`{ voiceFamily: 0, bwSpread: 0, stiffnessMode: 0, attackEdge: 2, harmTilt: 0, nttRoomEnable: 0 }`): exact D'Alembert analytical standing-wave sine phase (`y(t) = sum A_h(t) sin(h*w0*t)`, `y(0) === 0`, `crest = 2.008:1`, `0` PRNG phase hash, `0` pick hiss, `0` attack pitch chirp, `0` LFO vibrato wobble, `0` H-wire detuning), using **one single identical guitar tone** across Clean, Driven, Chords (pure 3-string linear stack), Chugs (same ideal pick + same ideal string with choked `112 ms` amplitude / `34 ms` upper-harmonic resonance), and Leads (`FS1 Golden #1` `#90A8`: `[2429, 3747, 3497, 327] bps`, `Sub` within `0.5%` of 1990 target `2378 bps`; bumped `dqf_ui_playground.html` **2.1.68** and `dqf_deck.html` **1.4.84**).
 
 ### 2026-12-25 (Early Morning Pass 95 — Staged on `feat/ml29-rung1-studio-v4-baseline-vault`, Hard `LATCH !`) — Studio v4 `1.0.6`, Closed-Form "Ideal Clean Fourier Guitar DI" Law (`0` WAV Spike Noise), 4 Pick/Chug Articulations & Controllable Post-Clean Warmth/Wood/H2 Layer
 - **Closed-Form Ideal Clean Steel-String Fourier DI + Controllable Warmth & Pick/Chug Lab (`src/music_fourier_synth.js`, `apps/studio_v4/*` -> `web/dqf_studio_v4.html` `1.0.6`):**

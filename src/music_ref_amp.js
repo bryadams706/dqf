@@ -53,10 +53,11 @@
       "Drop D (73 Hz Low-6th)"
     ];
 
-    // 12-equal-step JI-anchored fret ratios [num, den] for frets 0..12
-    var FRET_RATIOS_13 = [
-      [1, 1], [16, 15], [9, 8], [6, 5], [5, 4], [4, 3], [45, 32],
-      [3, 2], [8, 5], [5, 3], [16, 9], [15, 8], [2, 1]
+    // Precision Q20 (1,048,576 == 1) 12-Step Fret Multipliers for frets 0..12:
+    // Eliminates cross-string JI wolf fifths (-21.1c) and wolf octaves (-18.6c) across multi-string chords!
+    var SEMITONE_MUL_Q20_13 = [
+      1048576, 1110927, 1176986, 1246974, 1321122, 1399680, 1482910,
+      1571088, 1664510, 1763487, 1868349, 1979447, 2097152
     ];
 
     // 8 Preamp Gain Gears (Q10 input drive into cold-clipper) + Inverse Energy Trim (Q10)
@@ -388,9 +389,21 @@
           var f = Math.max(0, Math.trunc(fretNum || 0));
           var octs = Math.trunc(f / 12);
           var semi = f % 12;
-          var rat = FRET_RATIOS_13[semi];
+          var mulQ20 = SEMITONE_MUL_Q20_13[semi];
           var mulOct = 1 << Math.min(4, octs);
-          return Math.trunc((openT * mulOct * rat[0] + (rat[1] >> 1)) / rat[1]);
+          return Math.trunc((openT * mulOct * mulQ20 + 524288) / 1048576);
+        }
+
+        // Exact harmonic 3-string power chord [root, 3:2 fifth, 2:1 octave] & 2-string dyad [root, 3:2 fifth]
+        // (0.000c octave & fifth lock — zero cross-string beating!)
+        function exactPowerTriadTenths(rootT) {
+          var r = Math.max(280, Math.trunc(rootT || 778));
+          return [r, Math.trunc((r * 3 + 1) / 2), r * 2];
+        }
+
+        function exactPowerDyadTenths(rootT) {
+          var r = Math.max(280, Math.trunc(rootT || 778));
+          return [r, Math.trunc((r * 3 + 1) / 2)];
         }
 
         // Build 4 isolated diagnostic musical guitar phrases (in samples at 48 kHz)
@@ -461,14 +474,15 @@
 
           if (pIdx === 1) {
             // Phrase 1: Sustained Half-Step / Drop-Db 3-String Power Wall (i5 -> bII5/bVI5 -> IV5 -> i5, ~3.8 s)
-            var p1Fret6 = isDrop ? 0 : 0;
-            var p1Fret5 = isDrop ? 0 : 2;
-            var p1Fret4 = isDrop ? 0 : 2;
+            // Exact 1 : 3/2 : 2 stacked power triads on the single Ideal Guitar tone!
+            var r0 = f(6, 0);
+            var r1 = isDrop ? f(6, 1) : f(5, 3);
+            var r2 = isDrop ? f(6, 5) : f(6, 3);
             var chords = [
-              { t: 0,      d: 44000, freqs: [f(6, p1Fret6), f(5, p1Fret5), f(4, p1Fret4)], vel: 940 },
-              { t: 43200,  d: 44000, freqs: isDrop ? [f(6, 1), f(5, 1), f(4, 1)] : [f(5, 3), f(4, 5), f(3, 5)], vel: 920 },
-              { t: 86400,  d: 44000, freqs: isDrop ? [f(6, 5), f(5, 5), f(4, 5)] : [f(6, 3), f(5, 5), f(4, 5)], vel: 930 },
-              { t: 129600, d: 52000, freqs: [f(6, p1Fret6), f(5, p1Fret5), f(4, p1Fret4)], vel: 960 }
+              { t: 0,      d: 44000, freqs: exactPowerTriadTenths(r0), vel: 940 },
+              { t: 43200,  d: 44000, freqs: exactPowerTriadTenths(r1), vel: 920 },
+              { t: 86400,  d: 44000, freqs: exactPowerTriadTenths(r2), vel: 930 },
+              { t: 129600, d: 52000, freqs: exactPowerTriadTenths(r0), vel: 960 }
             ];
             for (var c = 0; c < chords.length; c++) {
               evs.push({
@@ -478,29 +492,30 @@
                 stringGroup: 0,
                 palmMute: false,
                 velQ10: chords[c].vel,
-                rollSamples: 480 // 10 ms natural downstroke pick roll across 3 wound strings
+                rollSamples: 48 // 1 ms clean precision downstroke across 3 strings
               });
             }
             return clampPhrase({ totalSamples: 184000, events: evs, label: "Sustained 3-String Power Wall" });
           }
 
           if (pIdx === 2) {
-            // Phrase 2: Syncopated Palm-Mute Low-String Chugs -> Wide-Open Power Slam (~3.5 s, tests CLASS-27 & 0 pumping!)
+            // Phrase 2: Syncopated Palm-Mute Low-String Chugs -> Wide-Open Power Slam (~3.5 s, same Ideal Guitar w/ choked sustain!)
             var eighth = 11200; // ~107 BPM heavy pocket
-            var rootChord = isDrop ? [f(6, 0), f(5, 0)] : [f(6, 0), f(5, 2)];
-            var flat2Chord = isDrop ? [f(6, 1), f(5, 1)] : [f(6, 1), f(5, 3)];
-            var fourthChord = isDrop ? [f(6, 3), f(5, 3), f(4, 3)] : [f(6, 3), f(5, 5), f(4, 5)];
+            var rootChord = exactPowerDyadTenths(f(6, 0));
+            var flat2Chord = exactPowerDyadTenths(f(6, 1));
+            var fourthChord = exactPowerTriadTenths(f(6, 3));
+            var finalSlam = exactPowerTriadTenths(f(6, 0));
             var pattern = [
               { p: 0,  dur: 9600,  pm: true,  fr: rootChord,   vel: 900 },
-              { p: 1,  dur: 9600,  pm: true,  fr: rootChord,   vel: 840 },
+              { p: 1,  dur: 9600,  pm: true,  fr: rootChord,   vel: 860 },
               { p: 2,  dur: 21600, pm: false, fr: flat2Chord,  vel: 960 },
               { p: 4,  dur: 9600,  pm: true,  fr: rootChord,   vel: 910 },
-              { p: 5,  dur: 9600,  pm: true,  fr: rootChord,   vel: 850 },
+              { p: 5,  dur: 9600,  pm: true,  fr: rootChord,   vel: 860 },
               { p: 6,  dur: 9600,  pm: true,  fr: rootChord,   vel: 920 },
               { p: 7,  dur: 24000, pm: false, fr: fourthChord, vel: 980 },
               { p: 9,  dur: 9600,  pm: true,  fr: rootChord,   vel: 900 },
-              { p: 10, dur: 9600,  pm: true,  fr: rootChord,   vel: 860 },
-              { p: 11, dur: 44000, pm: false, fr: [rootChord[0], rootChord[1], isDrop ? f(4, 0) : f(4, 2)], vel: 990 }
+              { p: 10, dur: 9600,  pm: true,  fr: rootChord,   vel: 870 },
+              { p: 11, dur: 44000, pm: false, fr: finalSlam,   vel: 990 }
             ];
             for (var k = 0; k < pattern.length; k++) {
               var pt = pattern[k];
@@ -511,7 +526,7 @@
                 stringGroup: 0,
                 palmMute: pt.pm,
                 velQ10: pt.vel,
-                rollSamples: pt.pm ? 140 : 380
+                rollSamples: pt.pm ? 24 : 48
               });
             }
             return clampPhrase({ totalSamples: 11 * eighth + 46000, events: evs, label: "Palm-Mute Chug -> Open Power Slam" });

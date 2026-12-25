@@ -48054,7 +48054,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_tone_forge: install_music_tone_forge };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_fourier_synth.js (42655 B) */
+/* @dqf-brick src/music_fourier_synth.js (42706 B) */
 (function initDqfMusicFourierSynthModule(root) {
 "use strict";
 function install_music_fourier_synth(DQF) {
@@ -48141,13 +48141,13 @@ return h;
 var FS_PRESETS_4 = [
 {
 id: "fs_1990_paf_woody_guitar",
-title: "Fourier 3-Stage IFFT 1990 PAF Wound Guitar (Datum)",
-spec: { voiceFamily: 0, bwSpread: 1, stiffnessMode: 1, attackEdge: 2, harmTilt: 1, nttRoomEnable: 0 }
+title: "Ideal Perfect Unified Guitar (0 Drift / 0 Phase Hash Datum)",
+spec: { voiceFamily: 0, bwSpread: 0, stiffnessMode: 0, attackEdge: 2, harmTilt: 0, nttRoomEnable: 0 }
 },
 {
 id: "fs_1990_clean_bell_neck",
-title: "Fourier 3-Stage IFFT Clean Alnico Neck Bell",
-spec: { voiceFamily: 1, bwSpread: 1, stiffnessMode: 1, attackEdge: 1, harmTilt: 2, nttRoomEnable: 0 }
+title: "Ideal Neck+Mid Glassy Chime Guitar",
+spec: { voiceFamily: 1, bwSpread: 0, stiffnessMode: 0, attackEdge: 1, harmTilt: 0, nttRoomEnable: 0 }
 },
 {
 id: "fs_1990_sitka_acoustic",
@@ -48157,7 +48157,7 @@ spec: { voiceFamily: 3, bwSpread: 2, stiffnessMode: 1, attackEdge: 2, harmTilt: 
 {
 id: "fs_1990_picked_svt_bass",
 title: "Fourier 3-Stage IFFT Picked Drop-Tuned SVT Bass",
-spec: { voiceFamily: 4, bwSpread: 0, stiffnessMode: 1, attackEdge: 3, harmTilt: 1, nttRoomEnable: 0 }
+spec: { voiceFamily: 4, bwSpread: 0, stiffnessMode: 0, attackEdge: 3, harmTilt: 1, nttRoomEnable: 0 }
 }
 ];
 DQF.defineBrick({
@@ -48258,7 +48258,7 @@ options: ["0: Dry Direct", "1: Exact NTT Early Wood"]
 ]
 },
 datum: function () {
-return { voiceFamily: 0, bwSpread: 1, stiffnessMode: 1, attackEdge: 2, harmTilt: 1, nttRoomEnable: 0 };
+return { voiceFamily: 0, bwSpread: 0, stiffnessMode: 0, attackEdge: 2, harmTilt: 0, nttRoomEnable: 0 };
 },
 create: function (ports) {
 var z2Ops = ports["z2.p0_quadrature"].ops;
@@ -48278,7 +48278,7 @@ fields: [
 ["harmTilt", 2],
 ["nttRoomEnable", 1]
 ],
-defaults: { voiceFamily: 0, bwSpread: 1, stiffnessMode: 1, attackEdge: 2, harmTilt: 1, nttRoomEnable: 0 },
+defaults: { voiceFamily: 0, bwSpread: 0, stiffnessMode: 0, attackEdge: 2, harmTilt: 0, nttRoomEnable: 0 },
 presets: FS_PRESETS_4
 });
 function roundIsqrt53(xIn) {
@@ -48833,17 +48833,21 @@ tailKeep10 = h === 1 ? 900 : (h === 2 ? 440 : 0);
 bodyKeep10 = 1000;
 tailKeep10 = 980;
 }
+var reV = 0;
+var imV = -hAmp14;
+if (stiff > 0) {
 var stiffPhaseSalt = stiff * h * h * 719;
 var ph = decorrelatedPhaseCosSinQ14(h * 257 + stiffPhaseSalt, fam * 613 + atk * 89);
-var reV = Math.trunc((hAmp14 * ph[0]) / 16384);
-var imV = Math.trunc((hAmp14 * ph[1]) / 16384);
+reV = Math.trunc((hAmp14 * ph[0]) / 16384);
+imV = Math.trunc((hAmp14 * ph[1]) / 16384);
+}
 atRe[h] = reV;
 atIm[h] = imV;
 bdRe[h] = Math.trunc((reV * bodyKeep10) / 1024);
 bdIm[h] = Math.trunc((imV * bodyKeep10) / 1024);
 tlRe[h] = Math.trunc((reV * tailKeep10) / 1024);
 tlIm[h] = Math.trunc((imV * tailKeep10) / 1024);
-var phOrtho = h <= 2 ? [-ph[1], ph[0]] : decorrelatedPhaseCosSinQ14(h * 521 + 911, fam * 337 + 47);
+var phOrtho = stiff === 0 ? [-16384, 0] : (h <= 2 ? [0, 16384] : decorrelatedPhaseCosSinQ14(h * 521 + 911, fam * 337 + 47));
 var orthoAmp14 = Math.trunc((hAmp14 * bodyKeep10) / 1024);
 orRe[h] = Math.trunc((orthoAmp14 * phOrtho[0]) / 16384);
 orIm[h] = Math.trunc((orthoAmp14 * phOrtho[1]) / 16384);
@@ -48877,14 +48881,19 @@ var distP = Math.abs(tk - pickCenterBin);
 var pickLobe = distP < pickWidthBins ? Math.trunc((pickPeakMag * (pickWidthBins - distP)) / pickWidthBins) : 0;
 var tMag = Math.max(0, woodLobe) + Math.max(0, fam === 2 ? Math.trunc((pickLobe * 640) / 1024) : pickLobe);
 if (tMag <= 0) continue;
+if (stiff === 0) {
+trRe[tk] = 0;
+trIm[tk] = -tMag;
+} else {
 var tPh = decorrelatedPhaseCosSinQ14(tk * 173 + atk * 389, fam * 733 + pitchZone * 53);
 trRe[tk] = Math.trunc((tMag * tPh[0]) / 16384);
 trIm[tk] = Math.trunc((tMag * tPh[1]) / 16384);
 }
+}
 var rawTrans1024 = synthesizeRealWaveFromBinsIfft(1024, trRe, trIm, 1520000);
 var transient1024 = new Int32Array(1024);
 var trEnv20 = 1048576;
-var trTau = fam === 2 ? (atk === 3 ? 135 : 175) : [105, 165, 215, 170][atk];
+var trTau = stiff === 0 ? [95, 130, 155, 115][atk] : (fam === 2 ? (atk === 3 ? 135 : 175) : [105, 165, 215, 170][atk]);
 for (var ti = 0; ti < 1024; ti++) {
 var trRamp10 = ti < 14 ? Math.trunc((ti * 1024) / 14) : 1024;
 transient1024[ti] = Math.trunc((Math.trunc((rawTrans1024[ti] * trEnv20) / 1048576) * trRamp10) / 1024);
@@ -48929,25 +48938,16 @@ var slideSamples = slideFromT > 0 ? Math.min(Math.trunc(nSamples / 3), 2400) : 0
 var fsSpec = cfg.fsSpec
 ? codec.decode(codec.encode(cfg.fsSpec))
 : {
-voiceFamily: isPalm ? 2 : (isClean ? 1 : 0),
-bwSpread: isPalm ? 0 : 1,
-stiffnessMode: 1,
-attackEdge: isLegato ? 0 : (isClean ? 1 : 2),
-harmTilt: isClean ? 0 : 1,
+voiceFamily: 0,
+bwSpread: 0,
+stiffnessMode: 0,
+attackEdge: isLegato ? 0 : 2,
+harmTilt: 0,
 nttRoomEnable: 0
 };
-if (isPalm && cfg.autoPalmFamily !== false && fsSpec.voiceFamily <= 1) {
-fsSpec = {
-voiceFamily: 2,
-bwSpread: 0,
-stiffnessMode: fsSpec.stiffnessMode,
-attackEdge: fsSpec.attackEdge,
-harmTilt: fsSpec.harmTilt,
-nttRoomEnable: fsSpec.nttRoomEnable
-};
-}
+var isPureIdeal = (fsSpec.stiffnessMode === 0 && fsSpec.bwSpread === 0);
 var polyDiv = cfg.isArp6 ? 2 : 1;
-var voiceAmp24 = Math.trunc((isClean ? 2050000 : (nV >= 3 ? 1620000 : (nV === 2 ? 1920000 : 2460000))) / polyDiv);
+var voiceAmp24 = Math.trunc((isClean ? 2050000 : (nV >= 3 ? 1560000 : (nV === 2 ? 1880000 : 2460000))) / polyDiv);
 var ampScale10 = Math.trunc((voiceAmp24 * (384 + Math.trunc((velQ10 * 640) / 1024))) / 2097152);
 var warmthIdx = clampInt(fsSpec.harmTilt, 0, 3);
 var h2WarmthPermil = [0, 75, 165, 260][warmthIdx];
@@ -48975,7 +48975,7 @@ var tbl = getDualPadTables(fT, fsSpec);
 tables.push(tbl);
 var tSize = tbl.tableSize;
 var wrapMod20 = tSize * 1048576;
-phaseV_Q20.push((((v * 677) + (fT * 13)) & (tSize - 1)) * 1048576);
+phaseV_Q20.push(isPureIdeal ? 0 : ((((v * 677) + (fT * 13)) & (tSize - 1)) * 1048576));
 phaseH_Q20.push((((v * 1103) + (fT * 29) + 512) & (tSize - 1)) * 1048576);
 var denomHz10 = SAMPLE_RATE * 10 * tbl.cyclesC0;
 var st20 = Math.max(1024, Math.trunc((fT * wrapMod20 + Math.trunc(denomHz10 / 2)) / denomHz10));
@@ -48986,20 +48986,20 @@ var sT = v === 0 ? slideFromT : Math.max(250, Math.trunc((fT * slideFromT) / Mat
 startStepQ20.push(Math.max(1024, Math.trunc((sT * wrapMod20 + Math.trunc(denomHz10 / 2)) / denomHz10)));
 }
 ampEnv20Arr[v] = 1048576;
-pickEnv20Arr[v] = isLegato ? 380000 : 1048576;
+pickEnv20Arr[v] = isLegato ? 240000 : 1048576;
 bodyEnv20Arr[v] = 1048576;
 var isDrum = fsSpec.voiceFamily === 5 || fsSpec.voiceFamily === 6;
-var palmSustain = fsSpec.attackEdge === 3 ? 5200 : (fsSpec.attackEdge === 1 ? 8800 : 7400);
+var palmSustain = fsSpec.attackEdge === 3 ? 4600 : (fsSpec.attackEdge === 1 ? 7600 : 5600);
 ampTauArr[v] = isDrum
 ? (fsSpec.voiceFamily === 5 ? 9600 : 28000)
-: (isPalm ? palmSustain : (fsSpec.voiceFamily === 7 ? 320000 : (isClean ? 156000 : 114000)));
-pickTauArr[v] = isPalm ? (fsSpec.attackEdge === 3 ? 1050 : 1450) : 2200;
-bodyTauArr[v] = isPalm ? 4800 : (isClean ? 68000 : 50000);
-chirp14Arr[v] = (isLegato || isClean || fsSpec.voiceFamily === 7) ? 0 : (fsSpec.voiceFamily === 5 ? 32768 : 14000);
+: (isPalm ? palmSustain : (fsSpec.voiceFamily === 7 ? 320000 : 136000));
+pickTauArr[v] = isPalm ? (fsSpec.attackEdge === 3 ? 720 : 960) : 2200;
+bodyTauArr[v] = isPalm ? (fsSpec.attackEdge === 3 ? 1200 : 1650) : 58000;
+chirp14Arr[v] = (isPureIdeal || isLegato || isClean || fsSpec.voiceFamily === 7) ? 0 : (fsSpec.voiceFamily === 5 ? 32768 : 14000);
 }
-var transScale10 = [210, 520, 860, 1180][clampInt(fsSpec.attackEdge, 0, 3)];
-if (isLegato) transScale10 = Math.trunc(transScale10 / 3);
-var atkRampSmp = isLegato ? 84 : [64, 28, 18, 10][clampInt(fsSpec.attackEdge, 0, 3)];
+var transScale10 = isLegato ? 0 : [210, 520, 860, 1180][clampInt(fsSpec.attackEdge, 0, 3)];
+if (isPalm) transScale10 = Math.trunc((transScale10 * 1160) / 1024); // crisp pick-on-muted-string attack
+var atkRampSmp = isLegato ? 84 : (isPureIdeal ? 12 : [64, 28, 18, 10][clampInt(fsSpec.attackEdge, 0, 3)]);
 var relRampSmp = Math.min(240, Math.max(32, Math.trunc(nSamples / 16)));
 var remMix = new Int32Array(1);
 for (var i = 0; i < nSamples; i++) {
@@ -49010,7 +49010,7 @@ var remPct = Math.trunc((remSl * 100) / slideSamples);
 slidePermil = 1000 - Math.trunc((remPct * remPct * remPct) / 1000);
 }
 var vibPpm = 0;
-if (nV === 1 && !isPalm && nSamples >= 22000 && i > 13440 && fsSpec.voiceFamily <= 3) {
+if (!isPureIdeal && nV === 1 && !isPalm && nSamples >= 22000 && i > 13440 && fsSpec.voiceFamily <= 3) {
 var vAge = i - 13440;
 var vScale10 = vAge < 9600 ? Math.trunc((vAge * 1024) / 9600) : 1024;
 var vPos = vAge % 9230;
@@ -49217,7 +49217,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_fourier_synth: install_music_fourier_synth };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/music_ref_amp.js (46174 B) */
+/* @dqf-brick src/music_ref_amp.js (46255 B) */
 (function initDqfMusicRefAmpModule(root) {
 "use strict";
 function install_music_ref_amp(DQF) {
@@ -49242,9 +49242,9 @@ var TUNING_LABELS_4 = [
 "E Standard (82 Hz Concert)",
 "Drop D (73 Hz Low-6th)"
 ];
-var FRET_RATIOS_13 = [
-[1, 1], [16, 15], [9, 8], [6, 5], [5, 4], [4, 3], [45, 32],
-[3, 2], [8, 5], [5, 3], [16, 9], [15, 8], [2, 1]
+var SEMITONE_MUL_Q20_13 = [
+1048576, 1110927, 1176986, 1246974, 1321122, 1399680, 1482910,
+1571088, 1664510, 1763487, 1868349, 1979447, 2097152
 ];
 var PREAMP_DRIVE_Q10_8 = [460, 760, 1280, 2150, 3450, 5200, 7400, 10200];
 var PREAMP_TRIM_Q10_8  = [1780, 1480, 1240, 1060, 955, 885, 840, 805];
@@ -49521,9 +49521,17 @@ var openT = strs[clampInt(stringZeroToFive, 0, 5)];
 var f = Math.max(0, Math.trunc(fretNum || 0));
 var octs = Math.trunc(f / 12);
 var semi = f % 12;
-var rat = FRET_RATIOS_13[semi];
+var mulQ20 = SEMITONE_MUL_Q20_13[semi];
 var mulOct = 1 << Math.min(4, octs);
-return Math.trunc((openT * mulOct * rat[0] + (rat[1] >> 1)) / rat[1]);
+return Math.trunc((openT * mulOct * mulQ20 + 524288) / 1048576);
+}
+function exactPowerTriadTenths(rootT) {
+var r = Math.max(280, Math.trunc(rootT || 778));
+return [r, Math.trunc((r * 3 + 1) / 2), r * 2];
+}
+function exactPowerDyadTenths(rootT) {
+var r = Math.max(280, Math.trunc(rootT || 778));
+return [r, Math.trunc((r * 3 + 1) / 2)];
 }
 function buildDiagnosticPhraseEvents(phraseIdxIn, tuningIdxIn, optMaxSamples) {
 var pIdx = clampInt(phraseIdxIn, 0, 3);
@@ -49585,14 +49593,14 @@ rollSamples: 0
 return clampPhrase({ totalSamples: 11 * stepSmp + 36000, events: evs, label: "Open Let-Ring Add9 Arpeggio" });
 }
 if (pIdx === 1) {
-var p1Fret6 = isDrop ? 0 : 0;
-var p1Fret5 = isDrop ? 0 : 2;
-var p1Fret4 = isDrop ? 0 : 2;
+var r0 = f(6, 0);
+var r1 = isDrop ? f(6, 1) : f(5, 3);
+var r2 = isDrop ? f(6, 5) : f(6, 3);
 var chords = [
-{ t: 0,      d: 44000, freqs: [f(6, p1Fret6), f(5, p1Fret5), f(4, p1Fret4)], vel: 940 },
-{ t: 43200,  d: 44000, freqs: isDrop ? [f(6, 1), f(5, 1), f(4, 1)] : [f(5, 3), f(4, 5), f(3, 5)], vel: 920 },
-{ t: 86400,  d: 44000, freqs: isDrop ? [f(6, 5), f(5, 5), f(4, 5)] : [f(6, 3), f(5, 5), f(4, 5)], vel: 930 },
-{ t: 129600, d: 52000, freqs: [f(6, p1Fret6), f(5, p1Fret5), f(4, p1Fret4)], vel: 960 }
+{ t: 0,      d: 44000, freqs: exactPowerTriadTenths(r0), vel: 940 },
+{ t: 43200,  d: 44000, freqs: exactPowerTriadTenths(r1), vel: 920 },
+{ t: 86400,  d: 44000, freqs: exactPowerTriadTenths(r2), vel: 930 },
+{ t: 129600, d: 52000, freqs: exactPowerTriadTenths(r0), vel: 960 }
 ];
 for (var c = 0; c < chords.length; c++) {
 evs.push({
@@ -49602,27 +49610,28 @@ freqs: chords[c].freqs,
 stringGroup: 0,
 palmMute: false,
 velQ10: chords[c].vel,
-rollSamples: 480 // 10 ms natural downstroke pick roll across 3 wound strings
+rollSamples: 48 // 1 ms clean precision downstroke across 3 strings
 });
 }
 return clampPhrase({ totalSamples: 184000, events: evs, label: "Sustained 3-String Power Wall" });
 }
 if (pIdx === 2) {
 var eighth = 11200; // ~107 BPM heavy pocket
-var rootChord = isDrop ? [f(6, 0), f(5, 0)] : [f(6, 0), f(5, 2)];
-var flat2Chord = isDrop ? [f(6, 1), f(5, 1)] : [f(6, 1), f(5, 3)];
-var fourthChord = isDrop ? [f(6, 3), f(5, 3), f(4, 3)] : [f(6, 3), f(5, 5), f(4, 5)];
+var rootChord = exactPowerDyadTenths(f(6, 0));
+var flat2Chord = exactPowerDyadTenths(f(6, 1));
+var fourthChord = exactPowerTriadTenths(f(6, 3));
+var finalSlam = exactPowerTriadTenths(f(6, 0));
 var pattern = [
 { p: 0,  dur: 9600,  pm: true,  fr: rootChord,   vel: 900 },
-{ p: 1,  dur: 9600,  pm: true,  fr: rootChord,   vel: 840 },
+{ p: 1,  dur: 9600,  pm: true,  fr: rootChord,   vel: 860 },
 { p: 2,  dur: 21600, pm: false, fr: flat2Chord,  vel: 960 },
 { p: 4,  dur: 9600,  pm: true,  fr: rootChord,   vel: 910 },
-{ p: 5,  dur: 9600,  pm: true,  fr: rootChord,   vel: 850 },
+{ p: 5,  dur: 9600,  pm: true,  fr: rootChord,   vel: 860 },
 { p: 6,  dur: 9600,  pm: true,  fr: rootChord,   vel: 920 },
 { p: 7,  dur: 24000, pm: false, fr: fourthChord, vel: 980 },
 { p: 9,  dur: 9600,  pm: true,  fr: rootChord,   vel: 900 },
-{ p: 10, dur: 9600,  pm: true,  fr: rootChord,   vel: 860 },
-{ p: 11, dur: 44000, pm: false, fr: [rootChord[0], rootChord[1], isDrop ? f(4, 0) : f(4, 2)], vel: 990 }
+{ p: 10, dur: 9600,  pm: true,  fr: rootChord,   vel: 870 },
+{ p: 11, dur: 44000, pm: false, fr: finalSlam,   vel: 990 }
 ];
 for (var k = 0; k < pattern.length; k++) {
 var pt = pattern[k];
@@ -49633,7 +49642,7 @@ freqs: pt.fr,
 stringGroup: 0,
 palmMute: pt.pm,
 velQ10: pt.vel,
-rollSamples: pt.pm ? 140 : 380
+rollSamples: pt.pm ? 24 : 48
 });
 }
 return clampPhrase({ totalSamples: 11 * eighth + 46000, events: evs, label: "Palm-Mute Chug -> Open Power Slam" });

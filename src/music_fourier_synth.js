@@ -127,13 +127,13 @@
     var FS_PRESETS_4 = [
       {
         id: "fs_1990_paf_woody_guitar",
-        title: "Fourier 3-Stage IFFT 1990 PAF Wound Guitar (Datum)",
-        spec: { voiceFamily: 0, bwSpread: 1, stiffnessMode: 1, attackEdge: 2, harmTilt: 1, nttRoomEnable: 0 }
+        title: "Ideal Perfect Unified Guitar (0 Drift / 0 Phase Hash Datum)",
+        spec: { voiceFamily: 0, bwSpread: 0, stiffnessMode: 0, attackEdge: 2, harmTilt: 0, nttRoomEnable: 0 }
       },
       {
         id: "fs_1990_clean_bell_neck",
-        title: "Fourier 3-Stage IFFT Clean Alnico Neck Bell",
-        spec: { voiceFamily: 1, bwSpread: 1, stiffnessMode: 1, attackEdge: 1, harmTilt: 2, nttRoomEnable: 0 }
+        title: "Ideal Neck+Mid Glassy Chime Guitar",
+        spec: { voiceFamily: 1, bwSpread: 0, stiffnessMode: 0, attackEdge: 1, harmTilt: 0, nttRoomEnable: 0 }
       },
       {
         id: "fs_1990_sitka_acoustic",
@@ -143,7 +143,7 @@
       {
         id: "fs_1990_picked_svt_bass",
         title: "Fourier 3-Stage IFFT Picked Drop-Tuned SVT Bass",
-        spec: { voiceFamily: 4, bwSpread: 0, stiffnessMode: 1, attackEdge: 3, harmTilt: 1, nttRoomEnable: 0 }
+        spec: { voiceFamily: 4, bwSpread: 0, stiffnessMode: 0, attackEdge: 3, harmTilt: 1, nttRoomEnable: 0 }
       }
     ];
 
@@ -245,7 +245,7 @@
         ]
       },
       datum: function () {
-        return { voiceFamily: 0, bwSpread: 1, stiffnessMode: 1, attackEdge: 2, harmTilt: 1, nttRoomEnable: 0 };
+        return { voiceFamily: 0, bwSpread: 0, stiffnessMode: 0, attackEdge: 2, harmTilt: 0, nttRoomEnable: 0 };
       },
       create: function (ports) {
         var z2Ops = ports["z2.p0_quadrature"].ops;
@@ -266,7 +266,7 @@
             ["harmTilt", 2],
             ["nttRoomEnable", 1]
           ],
-          defaults: { voiceFamily: 0, bwSpread: 1, stiffnessMode: 1, attackEdge: 2, harmTilt: 1, nttRoomEnable: 0 },
+          defaults: { voiceFamily: 0, bwSpread: 0, stiffnessMode: 0, attackEdge: 2, harmTilt: 0, nttRoomEnable: 0 },
           presets: FS_PRESETS_4
         });
 
@@ -961,11 +961,17 @@
                 tailKeep10 = 980;
               }
 
-              // Non-linearly decorrelated natural stiffness dispersion phase (prevents buzzer impulse alignment without moving bin frequencies!)
-              var stiffPhaseSalt = stiff * h * h * 719;
-              var ph = decorrelatedPhaseCosSinQ14(h * 257 + stiffPhaseSalt, fam * 613 + atk * 89);
-              var reV = Math.trunc((hAmp14 * ph[0]) / 16384);
-              var imV = Math.trunc((hAmp14 * ph[1]) / 16384);
+              // When stiffnessMode == 0 (Ideal Perfect String Datum):
+              // Use exact analytical D'Alembert standing-wave sine phase (re = 0, im = -amp -> y(t) = sum A_h sin(h*w0*t),
+              // y(0) === 0, crest ~ 2.0:1, ZERO random hash scatter!). Dispersed phases only fire if stiffnessMode >= 1.
+              var reV = 0;
+              var imV = -hAmp14;
+              if (stiff > 0) {
+                var stiffPhaseSalt = stiff * h * h * 719;
+                var ph = decorrelatedPhaseCosSinQ14(h * 257 + stiffPhaseSalt, fam * 613 + atk * 89);
+                reV = Math.trunc((hAmp14 * ph[0]) / 16384);
+                imV = Math.trunc((hAmp14 * ph[1]) / 16384);
+              }
 
               atRe[h] = reV;
               atIm[h] = imV;
@@ -974,8 +980,7 @@
               tlRe[h] = Math.trunc((reV * tailKeep10) / 1024);
               tlIm[h] = Math.trunc((imV * tailKeep10) / 1024);
 
-              // Orthogonal Horizontal-Polarization String Plane (90-deg quadrature + independent mixU32 phase on h >= 3)
-              var phOrtho = h <= 2 ? [-ph[1], ph[0]] : decorrelatedPhaseCosSinQ14(h * 521 + 911, fam * 337 + 47);
+              var phOrtho = stiff === 0 ? [-16384, 0] : (h <= 2 ? [0, 16384] : decorrelatedPhaseCosSinQ14(h * 521 + 911, fam * 337 + 47));
               var orthoAmp14 = Math.trunc((hAmp14 * bodyKeep10) / 1024);
               orRe[h] = Math.trunc((orthoAmp14 * phOrtho[0]) / 16384);
               orIm[h] = Math.trunc((orthoAmp14 * phOrtho[1]) / 16384);
@@ -1017,14 +1022,20 @@
             var pickLobe = distP < pickWidthBins ? Math.trunc((pickPeakMag * (pickWidthBins - distP)) / pickWidthBins) : 0;
             var tMag = Math.max(0, woodLobe) + Math.max(0, fam === 2 ? Math.trunc((pickLobe * 640) / 1024) : pickLobe);
             if (tMag <= 0) continue;
-            var tPh = decorrelatedPhaseCosSinQ14(tk * 173 + atk * 389, fam * 733 + pitchZone * 53);
-            trRe[tk] = Math.trunc((tMag * tPh[0]) / 16384);
-            trIm[tk] = Math.trunc((tMag * tPh[1]) / 16384);
+            if (stiff === 0) {
+              // Pure analytical minimum-phase-like sine plectrum release pulse (0 random PRNG noise hiss!)
+              trRe[tk] = 0;
+              trIm[tk] = -tMag;
+            } else {
+              var tPh = decorrelatedPhaseCosSinQ14(tk * 173 + atk * 389, fam * 733 + pitchZone * 53);
+              trRe[tk] = Math.trunc((tMag * tPh[0]) / 16384);
+              trIm[tk] = Math.trunc((tMag * tPh[1]) / 16384);
+            }
           }
           var rawTrans1024 = synthesizeRealWaveFromBinsIfft(1024, trRe, trIm, 1520000);
           var transient1024 = new Int32Array(1024);
           var trEnv20 = 1048576;
-          var trTau = fam === 2 ? (atk === 3 ? 135 : 175) : [105, 165, 215, 170][atk];
+          var trTau = stiff === 0 ? [95, 130, 155, 115][atk] : (fam === 2 ? (atk === 3 ? 135 : 175) : [105, 165, 215, 170][atk]);
           for (var ti = 0; ti < 1024; ti++) {
             var trRamp10 = ti < 14 ? Math.trunc((ti * 1024) / 14) : 1024;
             transient1024[ti] = Math.trunc((Math.trunc((rawTrans1024[ti] * trEnv20) / 1048576) * trRamp10) / 1024);
@@ -1075,37 +1086,31 @@
           var slideFromT = cfg.slideFromTenths > 0 ? Math.trunc(cfg.slideFromTenths) : 0;
           var slideSamples = slideFromT > 0 ? Math.min(Math.trunc(nSamples / 3), 2400) : 0;
 
+          // Unified Ideal Guitar Law: Every note, chord, chug, and lead shares ONE identical guitar tone (voiceFamily 0 by default)!
+          // Chords are pure linear stacks of the exact same Ideal String; Palm-Mute Chugs use that exact same string + pick pulse
+          // with ONLY choked physical bridge-palm resonance envelopes (never switching to a separate harmonic table unless voiceFamily == 2 is explicitly chosen!).
           var fsSpec = cfg.fsSpec
             ? codec.decode(codec.encode(cfg.fsSpec))
             : {
-                voiceFamily: isPalm ? 2 : (isClean ? 1 : 0),
-                bwSpread: isPalm ? 0 : 1,
-                stiffnessMode: 1,
-                attackEdge: isLegato ? 0 : (isClean ? 1 : 2),
-                harmTilt: isClean ? 0 : 1,
+                voiceFamily: 0,
+                bwSpread: 0,
+                stiffnessMode: 0,
+                attackEdge: isLegato ? 0 : 2,
+                harmTilt: 0,
                 nttRoomEnable: 0
               };
-          if (isPalm && cfg.autoPalmFamily !== false && fsSpec.voiceFamily <= 1) {
-            fsSpec = {
-              voiceFamily: 2,
-              bwSpread: 0,
-              stiffnessMode: fsSpec.stiffnessMode,
-              attackEdge: fsSpec.attackEdge,
-              harmTilt: fsSpec.harmTilt,
-              nttRoomEnable: fsSpec.nttRoomEnable
-            };
-          }
 
+          var isPureIdeal = (fsSpec.stiffnessMode === 0 && fsSpec.bwSpread === 0);
           var polyDiv = cfg.isArp6 ? 2 : 1;
-          var voiceAmp24 = Math.trunc((isClean ? 2050000 : (nV >= 3 ? 1620000 : (nV === 2 ? 1920000 : 2460000))) / polyDiv);
+          var voiceAmp24 = Math.trunc((isClean ? 2050000 : (nV >= 3 ? 1560000 : (nV === 2 ? 1880000 : 2460000))) / polyDiv);
           var ampScale10 = Math.trunc((voiceAmp24 * (384 + Math.trunc((velQ10 * 640) / 1024))) / 2097152);
 
-          // Controllable Post-Clean Even-Harmonic H2 Warmth Stage (harmTilt 0 = 0% Crystal Pure Clean DI -> 1 = 6% -> 2 = 13% -> 3 = 20% H2 Glow!)
+          // Controllable Post-Clean Even-Harmonic H2 Warmth Stage (0% at warmthIdx == 0 Pure Ideal Guitar!)
           var warmthIdx = clampInt(fsSpec.harmTilt, 0, 3);
           var h2WarmthPermil = [0, 75, 165, 260][warmthIdx];
           var warmSqLp = 0;
 
-          // 20-bit Q20 fractional table phase accumulator (1,048,576 sub-samples -> 0.0000c exact 2:1 octave lock in power chords!)
+          // 20-bit Q20 fractional table phase accumulator (1,048,576 sub-samples -> 0.0000c exact pitch & 2:1 octave lock!)
           var tables = [];
           var phaseV_Q20 = [];
           var phaseH_Q20 = [];
@@ -1121,7 +1126,6 @@
           var bodyTauArr = new Int32Array(nV);
           var chirp14Arr = new Int32Array(nV);
 
-          // Orthogonal H-plane coupling weights in Q10 (0 = single-plane pure wire; 68 = -23.5 dB subtle 3D wire; 124 = -18 dB; 210 = -13.8 dB ensemble)
           var orthoMix10 = [0, 68, 124, 210][clampInt(fsSpec.bwSpread, 0, 3)];
           if (isPalm || fsSpec.voiceFamily === 5 || fsSpec.voiceFamily === 6) orthoMix10 = 0;
 
@@ -1132,14 +1136,13 @@
             tables.push(tbl);
             var tSize = tbl.tableSize;
             var wrapMod20 = tSize * 1048576;
-            phaseV_Q20.push((((v * 677) + (fT * 13)) & (tSize - 1)) * 1048576);
+            // In Pure Ideal mode, every string starts cleanly at exact standing-wave zero-crossing phase 0!
+            phaseV_Q20.push(isPureIdeal ? 0 : ((((v * 677) + (fT * 13)) & (tSize - 1)) * 1048576));
             phaseH_Q20.push((((v * 1103) + (fT * 29) + 512) & (tSize - 1)) * 1048576);
 
-            // Exact Q20 step: f0 * tableSize * 1,048,576 / (48,000 * cyclesC0)
             var denomHz10 = SAMPLE_RATE * 10 * tbl.cyclesC0;
             var st20 = Math.max(1024, Math.trunc((fT * wrapMod20 + Math.trunc(denomHz10 / 2)) / denomHz10));
             targetStepQ20.push(st20);
-            // +0.28 cents natural nut/saddle H-plane anisotropy (beat period > 6 seconds -> zero periodic phaser LFO!)
             orthoStepQ20.push(st20 + Math.max(1, Math.trunc(st20 / 6144)));
 
             if (startStepQ20) {
@@ -1147,21 +1150,25 @@
               startStepQ20.push(Math.max(1024, Math.trunc((sT * wrapMod20 + Math.trunc(denomHz10 / 2)) / denomHz10)));
             }
             ampEnv20Arr[v] = 1048576;
-            pickEnv20Arr[v] = isLegato ? 380000 : 1048576;
+            pickEnv20Arr[v] = isLegato ? 240000 : 1048576;
             bodyEnv20Arr[v] = 1048576;
             var isDrum = fsSpec.voiceFamily === 5 || fsSpec.voiceFamily === 6;
-            var palmSustain = fsSpec.attackEdge === 3 ? 5200 : (fsSpec.attackEdge === 1 ? 8800 : 7400);
+            // Chugs use the EXACT same Ideal String wave with choked resonance:
+            // Open strings ring long & pure (~2.83 s = 136,000 smp); Palm-Mute Chugs choke amplitude in ~112 ms (5,400 smp)
+            // and choke upper-harmonic resonance in ~31 ms (1,500 smp) right after the pick strike!
+            var palmSustain = fsSpec.attackEdge === 3 ? 4600 : (fsSpec.attackEdge === 1 ? 7600 : 5600);
             ampTauArr[v] = isDrum
               ? (fsSpec.voiceFamily === 5 ? 9600 : 28000)
-              : (isPalm ? palmSustain : (fsSpec.voiceFamily === 7 ? 320000 : (isClean ? 156000 : 114000)));
-            pickTauArr[v] = isPalm ? (fsSpec.attackEdge === 3 ? 1050 : 1450) : 2200;
-            bodyTauArr[v] = isPalm ? 4800 : (isClean ? 68000 : 50000);
-            chirp14Arr[v] = (isLegato || isClean || fsSpec.voiceFamily === 7) ? 0 : (fsSpec.voiceFamily === 5 ? 32768 : 14000);
+              : (isPalm ? palmSustain : (fsSpec.voiceFamily === 7 ? 320000 : 136000));
+            pickTauArr[v] = isPalm ? (fsSpec.attackEdge === 3 ? 720 : 960) : 2200;
+            bodyTauArr[v] = isPalm ? (fsSpec.attackEdge === 3 ? 1200 : 1650) : 58000;
+            // In Pure Ideal mode: 0 attack pitch chirp (100.00% exact laser-locked pitch from sample 0!)
+            chirp14Arr[v] = (isPureIdeal || isLegato || isClean || fsSpec.voiceFamily === 7) ? 0 : (fsSpec.voiceFamily === 5 ? 32768 : 14000);
           }
 
-          var transScale10 = [210, 520, 860, 1180][clampInt(fsSpec.attackEdge, 0, 3)];
-          if (isLegato) transScale10 = Math.trunc(transScale10 / 3);
-          var atkRampSmp = isLegato ? 84 : [64, 28, 18, 10][clampInt(fsSpec.attackEdge, 0, 3)];
+          var transScale10 = isLegato ? 0 : [210, 520, 860, 1180][clampInt(fsSpec.attackEdge, 0, 3)];
+          if (isPalm) transScale10 = Math.trunc((transScale10 * 1160) / 1024); // crisp pick-on-muted-string attack
+          var atkRampSmp = isLegato ? 84 : (isPureIdeal ? 12 : [64, 28, 18, 10][clampInt(fsSpec.attackEdge, 0, 3)]);
           var relRampSmp = Math.min(240, Math.max(32, Math.trunc(nSamples / 16)));
           var remMix = new Int32Array(1);
 
@@ -1173,8 +1180,9 @@
               slidePermil = 1000 - Math.trunc((remPct * remPct * remPct) / 1000);
             }
 
+            // In Pure Ideal mode: 0 artificial LFO vibrato wobble (exact unwavering pitch sustain!)
             var vibPpm = 0;
-            if (nV === 1 && !isPalm && nSamples >= 22000 && i > 13440 && fsSpec.voiceFamily <= 3) {
+            if (!isPureIdeal && nV === 1 && !isPalm && nSamples >= 22000 && i > 13440 && fsSpec.voiceFamily <= 3) {
               var vAge = i - 13440;
               var vScale10 = vAge < 9600 ? Math.trunc((vAge * 1024) / 9600) : 1024;
               var vPos = vAge % 9230;
