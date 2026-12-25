@@ -48052,7 +48052,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_tone_forge: install_music_tone_forge };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_ref_amp.js (39543 B) */
+/* @dqf-brick src/music_ref_amp.js (43636 B) */
 (function initDqfMusicRefAmpModule(root) {
 "use strict";
 function install_music_ref_amp(DQF) {
@@ -48091,6 +48091,78 @@ var MID_CONTOUR_WEIGHTS_4 = [
 ];
 var REF_TARGET_ISOLATED_GUITAR_BPS4 = [2378, 3046, 3769, 807];
 var REF_TARGET_FULL_QUARTET_BPS4    = [5188, 2532, 1956, 323];
+var HELIX_SIN_QUAD65 = new Int16Array([
+0,   25,   50,   75,  100,  125,  150,  175,
+200,  224,  249,  273,  297,  321,  345,  369,
+392,  415,  438,  460,  483,  505,  526,  548,
+569,  590,  610,  630,  650,  669,  688,  706,
+724,  742,  759,  775,  792,  807,  822,  837,
+851,  865,  878,  891,  903,  915,  926,  936,
+946,  955,  964,  972,  980,  987,  993,  999,
+1004, 1009, 1013, 1016, 1019, 1021, 1023, 1024, 1024
+]);
+function sin16384Q14(ph14In) {
+var p = ph14In & 16383;
+var quad = p >>> 12;
+var rem = p & 4095;
+var idx = (quad === 1 || quad === 3) ? (4096 - rem) : rem;
+var i0 = idx >>> 6;
+var frac = idx & 63;
+var v0 = HELIX_SIN_QUAD65[i0] << 4;
+var v1 = HELIX_SIN_QUAD65[i0 + 1] << 4;
+var mag = v0 + Math.trunc(((v1 - v0) * frac) / 64);
+return quad >= 2 ? -mag : mag;
+}
+var SPLICE_DRY_GTR_HARM32_Q14 = new Int16Array([
+16384, 13439,  9454,  8894,  6696,  4433,  2134,  3395,
+1391,  1911,   773,  3637,   849,  1030,  1232,  3653,
+475,  1023,   901,  3026,  1174,   599,  1626,   508,
+417,   407,  1220,   308,   879,   258,   467,   352
+]);
+var SPLICE_BASE_VOICES_6 = {
+electric_guitar_dry:        { specimens: 11, crestPermil: 6744, holdBps: 8153, bands4Bps: [3850, 3932, 2046, 172] },
+electric_guitar_palm_chug:  { specimens:  5, crestPermil: 4439, holdBps: 7465, bands4Bps: [4355, 2828, 2460, 357] },
+acoustic_steel_guitar:      { specimens: 19, crestPermil: 7316, holdBps: 7790, bands4Bps: [5770, 3077, 1072,  81] },
+electric_bass_picked_drop:  { specimens:  9, crestPermil: 3766, holdBps: 7359, bands4Bps: [7321, 1977,  626,  76] },
+drums_shell_kick_snare_tom: { specimens: 31, crestPermil: 12185,holdBps:  722, bands4Bps: [6992, 2131,  777, 100] },
+drums_b20_cymbals_hats:     { specimens: 31, crestPermil: 17448,holdBps: 3785, bands4Bps: [ 977, 1305, 4232, 3486] }
+};
+function buildSpliceModalTable1024(maxHarm, isOrthoH, brightTiltQ10) {
+var N = 1024;
+var tbl = new Int32Array(N);
+var sum = 0;
+var peak = 1;
+for (var i = 0; i < N; i++) {
+var basePh14 = i << 4; // 0..16368 across 1024 slots
+var acc = 0;
+for (var h = 1; h <= maxHarm; h++) {
+var hAmp14 = SPLICE_DRY_GTR_HARM32_Q14[h - 1];
+if (brightTiltQ10 !== 1024 && h >= 4) {
+hAmp14 = Math.trunc((hAmp14 * brightTiltQ10) / 1024);
+}
+var dispPh14 = ((h * h * 719) + (h * 2653) + (isOrthoH ? 4096 : 0)) & 16383;
+var ang14 = ((basePh14 * h) + dispPh14) & 16383;
+acc += Math.trunc((sin16384Q14(ang14) * hAmp14) / 256);
+}
+tbl[i] = acc;
+sum += acc;
+}
+var mean = Math.trunc(sum / N);
+for (var j = 0; j < N; j++) {
+var c = tbl[j] - mean;
+tbl[j] = c;
+var ac = c < 0 ? -c : c;
+if (ac > peak) peak = ac;
+}
+for (var k = 0; k < N; k++) {
+tbl[k] = cleanZero(Math.trunc((tbl[k] * 2097152) / peak));
+}
+return tbl;
+}
+var MODAL1024_WOUND_V = buildSpliceModalTable1024(32, false, 1024); // <= 175 Hz wound strings (h=1..32)
+var MODAL1024_MID_V   = buildSpliceModalTable1024(22, false, 1120); // 175..340 Hz strings (h=1..22, 0 aliasing)
+var MODAL1024_PLAIN_V = buildSpliceModalTable1024(14, false, 1280); // > 340 Hz plain .010 steel (h=1..14, crisp bell)
+var MODAL1024_ORTHO_H = buildSpliceModalTable1024(20, true,  1024); // orthogonal H-polarization ring
 var CAB128_MCONE_BLEND_Q14 = new Int16Array([
 1569,2196,2064,1579,991,428,-46,-398,-621,-722,-720,-644,-527,-395,-541,-549,
 -456,-329,-203,-91,6,89,161,222,271,307,328,332,319,289,244,188,
@@ -48438,7 +48510,7 @@ var rollStep = Math.max(0, Math.trunc(cfg.rollSamples || 0));
 var slideFromT = cfg.slideFromTenths > 0 ? Math.trunc(cfg.slideFromTenths) : 0;
 var slideSamples = slideFromT > 0 ? Math.min(Math.trunc(nSamples / 3), 2400) : 0;
 var polyDiv = cfg.isArp6 ? 2 : 1;
-var voiceAmp24 = Math.trunc((isClean ? 2450000 : (nV >= 3 ? 1860000 : (nV === 2 ? 2220000 : 2920000))) / polyDiv);
+var voiceAmp24 = Math.trunc((isClean ? 2050000 : (nV >= 3 ? 1620000 : (nV === 2 ? 1920000 : 2480000))) / polyDiv);
 var ampVel24 = Math.trunc((voiceAmp24 * (384 + Math.trunc((velQ10 * 640) / 1024))) / 1024);
 var ringV = [], ringH = [];
 var maskArr = new Int32Array(nV);
@@ -48480,26 +48552,36 @@ chirp14Arr[v] = (isLegato || isClean) ? 0 : 16384;
 scrapeEnv14Arr[v] = isLegato ? 2600 : 16384;
 var rv = new Int32Array(ringPow2);
 var rh = new Int32Array(ringPow2);
-var pickRatio10 = isPalm ? 132 : (isClean ? 212 : 146); // ~12.9%..20.7% from bridge saddle
+var modalTblV = fT <= 1750 ? MODAL1024_WOUND_V : (fT <= 3400 ? MODAL1024_MID_V : MODAL1024_PLAIN_V);
+var phOff1024 = ((fT * 7 + v * 173) & 1023);
+var pickRatio10 = isPalm ? 132 : (isClean ? 212 : 146);
 var snapLen = clampInt(Math.trunc((dLen * pickRatio10) / 1024), 4, Math.max(5, Math.trunc(dLen / 2)));
 var pullLen = Math.max(4, dLen - snapLen);
 var vSnap24 = ampVel24;
 var vPull24 = Math.trunc((vSnap24 * snapLen) / pullLen);
 var rngSeed = (2166136261 ^ Math.imul(fT + v * 977, 16777619)) >>> 0;
 var wLp = 0;
-var wrapTexAmp = fT < 2600 ? Math.trunc(ampVel24 / (isPalm ? 10 : 12)) : Math.trunc(ampVel24 / 22);
+var wrapTexAmp = fT < 2600 ? Math.trunc(ampVel24 / (isPalm ? 13 : 16)) : Math.trunc(ampVel24 / 28);
+var modalScale10 = Math.trunc((ampVel24 * 1024) / 2097152);
 for (var s = 0; s < dLen; s++) {
-var vel24 = s < pullLen ? -vPull24 : vSnap24;
+var qPos20 = Math.trunc((s * 1048576) / dLen);
+var idx0 = ((qPos20 >>> 10) + phOff1024) & 1023;
+var frac10 = qPos20 & 1023;
+var m0 = modalTblV[idx0], m1 = modalTblV[(idx0 + 1) & 1023];
+var modV24 = Math.trunc(((m0 + Math.trunc(((m1 - m0) * frac10) / 1024)) * modalScale10) / 1024);
+var h0 = MODAL1024_ORTHO_H[idx0], h1 = MODAL1024_ORTHO_H[(idx0 + 1) & 1023];
+var modH24 = Math.trunc(((h0 + Math.trunc(((h1 - h0) * frac10) / 1024)) * modalScale10) / 1024);
+var stepVel24 = s < pullLen ? -vPull24 : vSnap24;
 rngSeed = prngPort.stepFwd(rngSeed);
 var nRaw = ((prngOps.mixU32(rngSeed) & 2047) - 1024);
 wLp += Math.trunc(((nRaw - wLp) * 340) / 1024);
-var nearEdge = s >= pullLen ? 1024 : 160;
+var nearEdge = s >= pullLen ? 1024 : 150;
 var tex24 = Math.trunc(((wLp * wrapTexAmp) / 1024) * nearEdge / 1024);
-rv[s] = vel24 + tex24;
-rh[s] = Math.trunc((vel24 * 320) / 1024);
+rv[s] = Math.trunc((modV24 * (isPalm ? 580 : 756) + stepVel24 * (isPalm ? 444 : 268)) / 1024) + tex24;
+rh[s] = Math.trunc((modH24 * 260 + stepVel24 * 90) / 1024);
 }
-var bevelPasses = isPalm ? 3 : (isLegato ? 2 : 2);
-var bevelHalf = isPalm ? 6 : (isLegato ? 4 : (isClean ? 2 : 1));
+var bevelPasses = isPalm ? 3 : (isLegato ? 2 : 1);
+var bevelHalf = isPalm ? 5 : (isLegato ? 4 : (isClean ? 2 : 1));
 var tmpS = new Int32Array(dLen);
 for (var bp = 0; bp < bevelPasses; bp++) {
 var winW = 2 * bevelHalf + 1;
@@ -48530,10 +48612,10 @@ prevBrH[v] = p0H; prevApH[v] = p0H;
 ptrV[v] = initW; ptrH[v] = initW;
 ringV.push(rv); ringH.push(rh);
 }
-var lcFreq10 = isPalm ? 305 : (isClean ? 462 : 384);
-var lcDamp10 = isPalm ? 720 : (isClean ? 510 : 565);
-var lcFloor10 = isPalm ? 640 : (isClean ? 420 : 475);
-var lcFaraday10 = isPalm ? 860 : (isClean ? 1560 : 1360);
+var lcFreq10 = isPalm ? 290 : (isClean ? 456 : 378);
+var lcDamp10 = isPalm ? 740 : (isClean ? 540 : 590);
+var lcFloor10 = isPalm ? 980 : (isClean ? 920 : 940);
+var lcFaraday10 = isPalm ? 220 : (isClean ? 460 : 380);
 var lcBp24 = 0, lcLp24 = 0, cablePole24 = 0;
 var remOut = new Int32Array(5); // [lcDamp, lcBp, lcLp, lcMix, cablePole]
 var rngScrape = 2271560481;
@@ -48646,7 +48728,9 @@ var coil2 = Math.trunc((fwd2 - ref2) / 2);
 coilFlux24 = Math.trunc((coil1 + coil2) / 2);
 }
 var hTap = rhK[(wH - tap1Smp) & rMaskK] - rhK[(wH - (dIntH - tap1Smp)) & rMaskK];
-var strOut24 = coilFlux24 + Math.trunc((hTap * 140) / 1024);
+var strLinear24 = coilFlux24 + Math.trunc((hTap * 150) / 1024);
+var absLin = strLinear24 < 0 ? -strLinear24 : strLinear24;
+var strOut24 = strLinear24 + Math.trunc((strLinear24 * absLin) / Math.max(262144, ampVel24 * 5));
 var atk10 = locI < atkRampSmp ? Math.trunc((locI * 1024) / atkRampSmp) : 1024;
 sumFlux24 += Math.trunc((strOut24 * atk10) / 1024);
 }
@@ -48972,6 +49056,8 @@ RA_PRESETS_4: RA_PRESETS_4,
 CAB_NORM_DIVS_4: CAB_NORM_DIVS_4,
 REF_TARGET_ISOLATED_GUITAR_BPS4: REF_TARGET_ISOLATED_GUITAR_BPS4,
 REF_TARGET_FULL_QUARTET_BPS4: REF_TARGET_FULL_QUARTET_BPS4,
+SPLICE_DRY_GTR_HARM32_Q14: SPLICE_DRY_GTR_HARM32_Q14,
+SPLICE_BASE_VOICES_6: SPLICE_BASE_VOICES_6,
 getPresetById: codec.getPresetById,
 encodeRa12: codec.encode,
 decodeRa12: codec.decode,

@@ -1,0 +1,284 @@
+{
+  "schema": "DQF-HARVEST-V1",
+  "packetId": "HRV-WREF-SPLICE-24BIT-BASE-VOICES-20261225",
+  "generatedAt": "2026-12-25T00:30:00-05:00",
+  "timezone": "America/Detroit",
+  "domain": "W_REF_PRIOR_BANK",
+  "rule9Policy": "CANDIDATE_SUGGESTION_VET_BEFORE_MERGE",
+  "sources": [
+    {
+      "id": "S1",
+      "title": "Zero-Echo 24-Bit Ensemble Harmonic & 4-Band Acoustic Extraction Across 6 Core Studio Instrument Families",
+      "url": "https://github.com/bryadams706/dqf",
+      "accessedAt": "2026-12-25"
+    }
+  ],
+  "entries": [
+    {
+      "bankId": "wref_splice_24bit_6family_4band_v1",
+      "corpusEpoch": "SPLICE_24BIT_ENSEMBLE_2026_12",
+      "tag16": "#24B6",
+      "roleScope": "studio_v4_6family_24bit_base_voice_targets",
+      "licensePolicy": "CC0-1.0",
+      "laplaceFloor": 1,
+      "voiceStats": {
+        "electric_guitar_dry": {
+          "specimenCount": 11,
+          "meanCrestPermil": 6744,
+          "meanAsymBps": 4957,
+          "meanSustainHoldBps": 8153,
+          "bands4Bps": [
+            3850,
+            3932,
+            2046,
+            172
+          ]
+        },
+        "electric_guitar_palm_chug": {
+          "specimenCount": 5,
+          "meanCrestPermil": 4439,
+          "meanAsymBps": 5276,
+          "meanSustainHoldBps": 7465,
+          "bands4Bps": [
+            4355,
+            2828,
+            2460,
+            357
+          ]
+        },
+        "acoustic_steel_guitar": {
+          "specimenCount": 19,
+          "meanCrestPermil": 7316,
+          "meanAsymBps": 4953,
+          "meanSustainHoldBps": 7790,
+          "bands4Bps": [
+            5770,
+            3077,
+            1072,
+            81
+          ]
+        },
+        "electric_bass_picked_drop": {
+          "specimenCount": 9,
+          "meanCrestPermil": 3766,
+          "meanAsymBps": 4950,
+          "meanSustainHoldBps": 7359,
+          "bands4Bps": [
+            7321,
+            1977,
+            626,
+            76
+          ]
+        },
+        "drums_shell_kick_snare_tom": {
+          "specimenCount": 31,
+          "meanCrestPermil": 12185,
+          "meanAsymBps": 4619,
+          "meanSustainHoldBps": 722,
+          "bands4Bps": [
+            6992,
+            2131,
+            777,
+            100
+          ]
+        },
+        "drums_b20_cymbals_hats": {
+          "specimenCount": 31,
+          "meanCrestPermil": 17448,
+          "meanAsymBps": 4921,
+          "meanSustainHoldBps": 3785,
+          "bands4Bps": [
+            977,
+            1305,
+            4232,
+            3486
+          ]
+        }
+      },
+      "slots": [
+        "sub_lt_220hz",
+        "body_220_950hz",
+        "bite_950_4800hz",
+        "air_gt_4800hz"
+      ],
+      "rows": [
+        {
+          "context": "electric_guitar_dry",
+          "specimenCount": 11,
+          "weightsBps": [
+            3850,
+            3932,
+            2046,
+            172
+          ]
+        },
+        {
+          "context": "electric_guitar_palm_chug",
+          "specimenCount": 5,
+          "weightsBps": [
+            4355,
+            2828,
+            2460,
+            357
+          ]
+        },
+        {
+          "context": "acoustic_steel_guitar",
+          "specimenCount": 19,
+          "weightsBps": [
+            5770,
+            3077,
+            1072,
+            81
+          ]
+        },
+        {
+          "context": "electric_bass_picked_drop",
+          "specimenCount": 9,
+          "weightsBps": [
+            7321,
+            1977,
+            626,
+            76
+          ]
+        },
+        {
+          "context": "drums_shell_kick_snare_tom",
+          "specimenCount": 31,
+          "weightsBps": [
+            6992,
+            2131,
+            777,
+            100
+          ]
+        },
+        {
+          "context": "drums_b20_cymbals_hats",
+          "specimenCount": 31,
+          "weightsBps": [
+            977,
+            1305,
+            4232,
+            3486
+          ]
+        }
+      ]
+    },
+    {
+      "bankId": "wref_splice_24bit_dry_guitar_32harm_v1",
+      "corpusEpoch": "SPLICE_24BIT_ENSEMBLE_2026_12",
+      "tag16": "#24H3",
+      "roleScope": "ra1_tap1_24bit_32harmonic_modal_comb_and_coil_formant",
+      "licensePolicy": "CC0-1.0",
+      "laplaceFloor": 1,
+      "specimenCount": 10,
+      "harmonicsQ14_1to32": [
+        16384,
+        13439,
+        9454,
+        8894,
+        6696,
+        4433,
+        2134,
+        3395,
+        1391,
+        1911,
+        773,
+        3637,
+        849,
+        1030,
+        1232,
+        3653,
+        475,
+        1023,
+        901,
+        3026,
+        1174,
+        599,
+        1626,
+        508,
+        417,
+        407,
+        1220,
+        308,
+        879,
+        258,
+        467,
+        352
+      ],
+      "slots": [
+        "h01",
+        "h02",
+        "h03",
+        "h04",
+        "h05",
+        "h06",
+        "h07",
+        "h08",
+        "h09",
+        "h10",
+        "h11",
+        "h12",
+        "h13",
+        "h14",
+        "h15",
+        "h16",
+        "h17",
+        "h18",
+        "h19",
+        "h20",
+        "h21",
+        "h22",
+        "h23",
+        "h24",
+        "h25",
+        "h26",
+        "h27",
+        "h28",
+        "h29",
+        "h30",
+        "h31",
+        "h32"
+      ],
+      "rows": [
+        {
+          "context": "dry_electric_guitar_oneshot_ensemble_32harm",
+          "weightsBps": [
+            1779,
+            1445,
+            1017,
+            956,
+            720,
+            476,
+            229,
+            365,
+            149,
+            205,
+            83,
+            391,
+            91,
+            110,
+            132,
+            393,
+            51,
+            110,
+            96,
+            325,
+            126,
+            64,
+            174,
+            54,
+            44,
+            43,
+            131,
+            33,
+            94,
+            27,
+            50,
+            37
+          ]
+        }
+      ]
+    }
+  ]
+}
