@@ -17,6 +17,25 @@
     var WEYL_STEP = 985;               // Pell denominator P_6 == 985 (gcd(985, 2378) == 1)
     var WEYL_OFFSET = 408;             // Pell denominator P_5 == 408
     var COPRIME_STRIDES = [17, 7, 11, 13, 19, 23, 29, 31, 1];
+    var M31_MOD = 2147483647;          // Mersenne M31 == 2^31 - 1 == N(65535, 32767) (Rosetta.txt L05)
+    var M31_TWO31 = 2147483648;        // 2^31 fold radix for 53-bit-safe *7 mod M31
+    var F4_MOD = 65537;                // Fermat F4 == 2^16 + 1 (Rosetta.txt L04 / S35)
+    var F4_GEN = 3;                    // Primitive root mod 65537 (ord == 65536)
+    var F4_INV = 21846;                // Exact inverse: 3 * 21846 == 65538 === 1 (mod 65537)
+    var WHEEL_15015 = 15015;           // Odd primorial wheel 3 * 5 * 7 * 11 * 13 (Rosetta.txt S15 / S27)
+    // 8 Split-Prime Z[sqrt(2)] Keystones: [a, b, norm p = a^2 - 2*b^2, root r] (Stage 1 q=41 -> 65 parity)
+    var KEYSTONES_8 = [
+      [3, 1, 7, 3],
+      [5, 2, 17, 11],
+      [5, 1, 23, 5],
+      [7, 3, 31, 23],
+      [7, 2, 41, 65],
+      [7, 1, 47, 7],
+      [11, 5, 71, 59],
+      [9, 2, 73, 41]
+    ];
+    var VERNIER_STRIDES_8 = [17, 31, 41, 73, 23, 47, 71, 7];
+    var optEntropyResolver = null;
 
     function invOdd32(mOdd) {
       var m = (mOdd | 1) >>> 0;
@@ -169,12 +188,129 @@
       return arr[pickDisjoint(seed16, stepIdx, arr.length)];
     }
 
-    // Opt-in hardware entropy for interactive UI fuzz/riddle buttons ONLY (never Math.random, never in codecs)
+    // Stateless 8-Keystone Seed-Tree Initializer (order-independent, Worker-safe, 0 global counters)
+    function deriveKeystoneSeed(rootSeedU32, keystoneIdxIn, optSlotIdx) {
+      var base = (rootSeedU32 === undefined || rootSeedU32 === null)
+        ? DEFAULT_SEED_U32
+        : (Math.trunc(Number(rootSeedU32) || 0) >>> 0);
+      var kIdx = ((Math.trunc(keystoneIdxIn || 0) % 8) + 8) % 8;
+      var slot = (Math.trunc(optSlotIdx || 0) >>> 0);
+      var ks = KEYSTONES_8[kIdx];
+      var ksMix = (
+        Math.imul(ks[0] * 257 + ks[3], MIX_M1) ^
+        Math.imul(ks[1] * 65537 + ks[2], MIX_M2) ^
+        Math.imul((slot + 1) >>> 0, DEFAULT_SEED_U32)
+      ) >>> 0;
+      var out = mixU32((base + ksMix) >>> 0);
+      return out === 0 ? DEFAULT_SEED_U32 : out;
+    }
+
+    function hashRoleTag32(roleTag) {
+      if (typeof roleTag === "number") {
+        return mixU32((Math.trunc(roleTag) >>> 0) ^ 2166136261);
+      }
+      var s = String(roleTag || "default");
+      var h = 2166136261;
+      for (var i = 0; i < s.length; i++) {
+        h ^= (s.charCodeAt(i) & 65535);
+        h = Math.imul(h, 16777619) >>> 0;
+      }
+      return h >>> 0;
+    }
+
+    function deriveSeed32(rootSeedU32, roleTag, optSlotIdx) {
+      var roleH = hashRoleTag32(roleTag);
+      var kSeed = deriveKeystoneSeed(rootSeedU32, roleH & 7, optSlotIdx || 0);
+      var out = mixU32((kSeed ^ roleH) >>> 0);
+      return out === 0 ? DEFAULT_SEED_U32 : out;
+    }
+
+    // 53-Bit-Safe Full-Period Reversible Mersenne-M31 (2^31 - 1) Lehmer Rotor: *7 <-> /7 (mod 2147483647)
+    function normalizeM31(vIn) {
+      var n = Math.trunc(Number(vIn) || 0);
+      if (n >= 1 && n < M31_MOD) return n;
+      var u = (n >>> 0) % (M31_MOD - 1);
+      return u + 1;
+    }
+
+    function stepM31Fwd(xIn) {
+      var x = normalizeM31(xIn);
+      var prod = 7 * x; // <= 15,032,385,522 << 2^53 - 1
+      var hi = Math.trunc(prod / M31_TWO31);
+      var lo = prod - hi * M31_TWO31;
+      var sum = lo + hi;
+      if (sum >= M31_MOD) sum -= M31_MOD;
+      return cleanZero(sum);
+    }
+
+    function stepM31Rev(yIn) {
+      var y = normalizeM31(yIn);
+      // Since M31 == 306783378 * 7 + 1 === 1 (mod 7), y + k * M31 === 0 (mod 7) for k = (7 - (y % 7)) % 7 <= 6
+      var rem7 = y % 7;
+      var k = rem7 === 0 ? 0 : (7 - rem7);
+      return cleanZero(Math.trunc((y + k * M31_MOD) / 7)); // numerator <= 15,032,385,528 << 2^53 - 1
+    }
+
+    // Full-Period Reversible Fermat-F4 (65537) Rotor: *3 <-> *21846 (mod 65537)
+    function normalizeF4(vIn) {
+      var n = Math.trunc(Number(vIn) || 0);
+      if (n >= 1 && n < F4_MOD) return n;
+      var u = (n >>> 0) % (F4_MOD - 1);
+      return u + 1;
+    }
+
+    function stepF4Fwd(xIn) {
+      var x = normalizeF4(xIn);
+      return cleanZero((x * F4_GEN) % F4_MOD);
+    }
+
+    function stepF4Rev(yIn) {
+      var y = normalizeF4(yIn);
+      return cleanZero((y * F4_INV) % F4_MOD);
+    }
+
+    // Multi-Prime Vernier Lattice Initializer over F4 = 65537 (0 floats, distinct Keystone prime strides)
+    function latticePointF4(rootSeedU32, elemIdxIn, dimsIn) {
+      var dims = Math.max(1, Math.min(8, Math.trunc(dimsIn || 2)));
+      var idx = Math.max(0, Math.trunc(elemIdxIn || 0));
+      var pt = new Array(dims);
+      for (var d = 0; d < dims; d++) {
+        var off = (deriveKeystoneSeed(rootSeedU32, d, 0) % (F4_MOD - 1)) + 1;
+        var stride = VERNIER_STRIDES_8[d];
+        var stepMod = idx % F4_MOD;
+        pt[d] = cleanZero((off + stepMod * stride) % F4_MOD);
+      }
+      return pt;
+    }
+
+    // Rosetta.txt [S15/S27] 15,015-Wheel (3*5*7*11*13) 64-Slot Structured Placement Mask (0 zint_wasm / prime_kernel bloat)
+    function wheelMask64(rootSeedU32, optPhaseOffset) {
+      var h = mixU32(((Math.trunc(Number(rootSeedU32) || 0) >>> 0) + Math.imul(Math.trunc(optPhaseOffset || 0), MIX_M1)) >>> 0);
+      var startOdd = 2 * (h % WHEEL_15015) + 1;
+      var lo32 = 0;
+      var hi32 = 0;
+      var count = 0;
+      for (var s = 0; s < 64; s++) {
+        var n = startOdd + 2 * s;
+        if ((n % 3) !== 0 && (n % 5) !== 0 && (n % 7) !== 0 && (n % 11) !== 0 && (n % 13) !== 0) {
+          if (s < 32) lo32 = (lo32 | (1 << s)) >>> 0;
+          else hi32 = (hi32 | (1 << (s - 32))) >>> 0;
+          count++;
+        }
+      }
+      return {
+        lo32: lo32 >>> 0,
+        hi32: hi32 >>> 0,
+        count: count,
+        startOdd: startOdd
+      };
+    }
+
+    // Pure 0-deg delegation to optional host.entropy edge port (CLASS-19: zero direct browser/OS crypto globals in 0-deg math)
     function cryptoU32() {
-      if (typeof crypto !== "undefined" && crypto && typeof crypto.getRandomValues === "function") {
-        var buf = new Uint32Array(1);
-        crypto.getRandomValues(buf);
-        return (buf[0] >>> 0) || DEFAULT_SEED_U32;
+      var entPort = optEntropyResolver ? optEntropyResolver("host.entropy") : null;
+      if (entPort && entPort.ops && typeof entPort.ops.drawU32 === "function") {
+        return entPort.ops.drawU32(false);
       }
       return DEFAULT_SEED_U32;
     }
@@ -274,6 +410,41 @@
         chiSqNum += diffB * diffB;
       }
       if (chiSqNum > 36 * 256) return false;
+
+      // 7. PRNG-01: Reversible M31 & F4 boundary vectors, stateless 8-Keystone seed tree, Vernier F4 & 15015-wheel
+      var m31Vectors = [1, 2, 7, 306783378, 306783379, 1840700269, 2147483646];
+      for (var mi = 0; mi < m31Vectors.length; mi++) {
+        var mx = m31Vectors[mi];
+        var mf = stepM31Fwd(mx);
+        if (mf < 1 || mf >= M31_MOD || mf === mx) return false;
+        if (stepM31Rev(mf) !== mx || stepM31Fwd(stepM31Rev(mx)) !== mx) return false;
+      }
+      var f4Vectors = [1, 2, 3, 257, 21845, 21846, 32768, 65536];
+      for (var fi = 0; fi < f4Vectors.length; fi++) {
+        var fx = f4Vectors[fi];
+        var ff = stepF4Fwd(fx);
+        if (ff < 1 || ff >= F4_MOD || ff === fx) return false;
+        if (stepF4Rev(ff) !== fx || stepF4Fwd(stepF4Rev(fx)) !== fx) return false;
+      }
+      var roles = ["dice", "compose", "song_dice", "generators", "writers_room", "key_wheel"];
+      var seenSeeds = Object.create(null);
+      for (var ri = 0; ri < roles.length; ri++) {
+        var ds = deriveSeed32(DEFAULT_SEED_U32, roles[ri], ri);
+        if (ds === 0 || ds === DEFAULT_SEED_U32 || seenSeeds[ds]) return false;
+        seenSeeds[ds] = 1;
+        if (deriveSeed32(DEFAULT_SEED_U32, roles[ri], ri) !== ds) return false;
+      }
+      var vp0 = latticePointF4(DEFAULT_SEED_U32, 0, 4);
+      var vp1 = latticePointF4(DEFAULT_SEED_U32, 1, 4);
+      if (vp0.length !== 4 || vp0[0] === vp1[0] || vp0[1] === vp1[1]) return false;
+      var wm = wheelMask64(DEFAULT_SEED_U32, 0);
+      if (wm.count < 18 || wm.count > 30) return false;
+      for (var ws = 0; ws < 64; ws++) {
+        var bitOn = ws < 32 ? (((wm.lo32 >>> ws) & 1) === 1) : (((wm.hi32 >>> (ws - 32)) & 1) === 1);
+        var oddN = wm.startOdd + 2 * ws;
+        var coprime15015 = ((oddN % 3) !== 0 && (oddN % 5) !== 0 && (oddN % 7) !== 0 && (oddN % 11) !== 0 && (oddN % 13) !== 0);
+        if (bitOn !== coprime15015) return false;
+      }
       return true;
     }
 
@@ -281,10 +452,22 @@
       DEFAULT_SEED_U32: DEFAULT_SEED_U32,
       AMMANN_LEN: 239,
       WEYL_MOD: WEYL_MOD,
+      M31_MOD: M31_MOD,
+      F4_MOD: F4_MOD,
+      WHEEL_15015: WHEEL_15015,
+      KEYSTONES_8: KEYSTONES_8,
       AMMANN_239: AMMANN_239,
       buildAmmannWord: buildAmmannWord,
       mixU32: mixU32,
       unmixU32: unmixU32,
+      deriveKeystoneSeed: deriveKeystoneSeed,
+      deriveSeed32: deriveSeed32,
+      stepM31Fwd: stepM31Fwd,
+      stepM31Rev: stepM31Rev,
+      stepF4Fwd: stepF4Fwd,
+      stepF4Rev: stepF4Rev,
+      latticePointF4: latticePointF4,
+      wheelMask64: wheelMask64,
       stepWeylFwd: stepWeylFwd,
       stepWeylRev: stepWeylRev,
       seekWeyl: seekWeyl,
@@ -299,21 +482,29 @@
     var prngBrick = DQF.defineBrick({
       id: "dqf.prng_weyl",
       requires: [],
+      optional: ["host.entropy"],
       legacyAlias: "prng",
       doc: {
-        summary: "Bijective GF(2) 32-bit xorshift stepper, Fermat-17 Weyl rotor & 239-step AMMANN_239 quasicrystal.",
+        summary: "Bijective GF(2) 32-bit xorshift stepper, 8-Keystone stateless seed tree, reversible M31/F4 Lehmer rotors, 15,015-wheel masks & 239-step AMMANN_239 quasicrystal.",
         in: "uint32 seed state (1..4294967295)",
         out: "next uint32 xorshift32 state (decode / stepRev -> exact predecessor uint32)",
+        rosettaRef: ["KERNEL", "L04", "L05", "S15", "S17", "S27"],
         guards: [
-          "Never pass seed 0 into xorshift32 (clamp to DEFAULT_SEED_U32); preserve exact GF(2) matrix inverse in stepRev/decode."
+          "Never pass seed 0 into xorshift32 (clamp to DEFAULT_SEED_U32); preserve exact GF(2) matrix inverse in stepRev/decode and exact 53-bit-safe M31 (*7 <-> /7) & F4 (*3 <-> *21846) reversibility.",
+          "Keep 0-deg math 100% free of direct crypto.getRandomValues calls; route optional hardware entropy strictly through host.entropy (CLASS-19)."
         ]
       },
       datum: function () { return [0, 0]; },
-      create: function () {
+      create: function (ports) {
+        optEntropyResolver = ports && typeof ports.optional === "function" ? ports.optional : null;
         return {
           DEFAULT_SEED_U32: DEFAULT_SEED_U32,
           AMMANN_LEN: 239,
           WEYL_MOD: WEYL_MOD,
+          M31_MOD: M31_MOD,
+          F4_MOD: F4_MOD,
+          WHEEL_15015: WHEEL_15015,
+          KEYSTONES_8: KEYSTONES_8,
           AMMANN_239: AMMANN_239,
           buildAmmannWord: buildAmmannWord,
           stepFwd: stepFwd,
@@ -322,6 +513,14 @@
           decode: stepRev,
           mixU32: mixU32,
           unmixU32: unmixU32,
+          deriveKeystoneSeed: deriveKeystoneSeed,
+          deriveSeed32: deriveSeed32,
+          stepM31Fwd: stepM31Fwd,
+          stepM31Rev: stepM31Rev,
+          stepF4Fwd: stepF4Fwd,
+          stepF4Rev: stepF4Rev,
+          latticePointF4: latticePointF4,
+          wheelMask64: wheelMask64,
           stepWeylFwd: stepWeylFwd,
           stepWeylRev: stepWeylRev,
           seekWeyl: seekWeyl,

@@ -9187,7 +9187,7 @@
         function compileOrbitalSongPlan(specIn) {
           var spec = specIn || {};
           var ids = (Array.isArray(spec.songIds) && spec.songIds.length > 0) ? spec.songIds : ["pell_aksak"];
-          var durSec = Math.max(10, Math.min(360, Math.trunc(spec.durationSec || 30)));
+          var durSec = Math.max(4, Math.min(360, Math.trunc(spec.durationSec || 30)));
           var bridgeMode = spec.bridgeMode || "l01_unity";
           var useLrad = spec.useLrad !== false;
           var customProgSeed = (Array.isArray(spec.progSeed) && spec.progSeed.length === 2) ? spec.progSeed : null;
@@ -14224,7 +14224,7 @@
               var hxVerifyCode = hxVerifyOps ? hxVerifyOps.encodeHx12(hxVerifyOps.HX_PRESETS_6[0].spec) : 0;
               var lvVerifyOps = getLeadVocalOps();
               var lvVerifyCode = lvVerifyOps ? lvVerifyOps.encodeLv12(lvVerifyOps.LV_PRESETS_6[1].spec) : 0;
-              var bus8Plan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreId: "grunge_seattle", genreCode29: gCode, hxCode12: hxVerifyCode, lvCode12: lvVerifyCode, durationSec: 2, bpmOverride: 800 });
+              var bus8Plan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreId: "grunge_seattle", genreCode29: gCode, wxCode12: 36864, hxCode12: hxVerifyCode, lvCode12: lvVerifyCode, durationSec: 4, bpmOverride: 800 });
               var bus8Opts = { kxCode12: 52219, lxCode12: 35395, yxCode12: 54545, zxCode12: 59573, hxCode12: hxVerifyCode, lvCode12: lvVerifyCode, tonicHz: 147, gainBps: 7800, gtr2MixPct: 115, harmMixPct: 95, leadVoxMixPct: 100, backupVoxMixPct: 110 };
               var bus8Direct = renderSongPlanInt24(bus8Plan, bus8Opts);
               var bus8Cache = createStemCache();
@@ -14260,7 +14260,7 @@
     // ---- 4. Brick Registration: dqf.midi_ji (Zero-Float 14-Bit Pitch-Bend Microtonal SMF Codec) ----
     var midiJiBrick = DQF.defineBrick({
       id: "dqf.midi_ji",
-      requires: ["dqf.music_lattice", "dqf.chord_progression", "dqf.genre_cartridge", "dqf.guitar_arranger"],
+      requires: ["dqf.music_lattice", "dqf.chord_progression", "dqf.genre_cartridge", "dqf.guitar_arranger", "dqf.orbital_band_field"],
       legacyAlias: "midiJi",
       doc: {
         summary: "Zero-float 14-bit Pitch-Bend Microtonal Just Intonation Format-0 / Format-1 Multi-Track Standard MIDI File (.mid) SISO codec.",
@@ -14274,6 +14274,7 @@
         var pOps = ports["dqf.chord_progression"].ops;
         var gOps = ports["dqf.genre_cartridge"].ops;
         var arrOps = ports["dqf.guitar_arranger"].ops;
+        var bandOps = ports["dqf.orbital_band_field"].ops;
         var JI_CHANNELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15];
 
         function freqTenthsToMidiBend(freqTenthsIn) {
@@ -15148,6 +15149,33 @@
                 usedMelCh[mn.channel] = 1;
               }
             }
+            // Verify midiSpecFromSongPlan across all 5 outroStage drum branches (CLASS-19 port-binding guard for bandOps)
+            var outroStages5 = ["riff_breakdown_choke", "syncopated_chug_tag", "unison_ritard_stabs", "quiet_clean_deconstruct", "double_time_drum_flurry"];
+            var outroPhrases = [];
+            for (var osI = 0; osI < outroStages5.length; osI++) {
+              outroPhrases.push({
+                idx: osI + 1,
+                secKind: "outro",
+                loud: true,
+                pulses: 8,
+                startPulse: osI * 8,
+                isSectionEndBar: true,
+                outroStage: outroStages5[osI],
+                stemMask8: 255,
+                chordStage: { rootNum: 1, rootDen: 1, minor: true, intervals: [[1, 1], [6, 5], [3, 2]] }
+              });
+            }
+            var outroSpec = midiSpecFromSongPlan({
+              bpm: 120,
+              pulseMs: 125,
+              totalPulses: 40,
+              timeSig: "4_4",
+              useCyclicRiff: true,
+              title: "Outro Drum Branch Guard",
+              phrases: outroPhrases,
+              events: []
+            }, { tonicHz: 147, drum: true });
+            if (!outroSpec || !Array.isArray(outroSpec.notes) || outroSpec.notes.length < 10) return false;
             return true;
           }
         };

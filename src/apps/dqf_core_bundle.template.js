@@ -22,6 +22,7 @@
 /* @dqf-import src/bare_prose.js */
 /* @dqf-import src/kinematic_twin.js */
 /* @dqf-import src/domain_skin.js */
+/* @dqf-import src/fermat_ecc48.js */
 /* @dqf-import src/wire_ecc.js */
 /* @dqf-import src/csv_cartridge.js */
 /* @dqf-import src/problem_solver.js */

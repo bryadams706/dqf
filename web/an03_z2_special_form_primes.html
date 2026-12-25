@@ -378,6 +378,7 @@
         <a href="an02_z2_rollback_physics.html">AN-02: Rollback &amp; Physics</a>
         <span class="doc-pill doc-pill-navy">APPLICATION NOTE AN-03</span>
         <span class="doc-pill">REV 1.0</span>
+        <span class="doc-pill">Generated: 2026-12-24</span>
       </div>
       <div class="doc-id-cluster">
         <span id="boot-audit-pill" class="doc-pill doc-pill-pass">SELF-CHECK: VERIFYING...</span>
@@ -731,14 +732,14 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
     </section>
 
     <footer class="doc-footer mono">
-      <div>Z2RegisterALU Architecture &bull; Application Note AN-03 &bull; Special-Form Multi-Limb Arithmetic &amp; Deterministic Primality</div>
-      <div><a href="../index.html">Index</a> &bull; <a href="an01_z2_dsp_datapath.html">AN-01</a> &bull; <a href="an02_z2_rollback_physics.html">AN-02</a> &bull; <a href="https://github.com/bryadams706/dqf">GitHub</a></div>
+      <div>AN-03 Rev 1.0 &bull; Z2RegisterALU Special-Form Multi-Limb Arithmetic &amp; Deterministic Primality Specification</div>
+      <div><a href="../index.html">Index</a> &bull; <a href="./an01_z2_dsp_datapath.html">AN-01 (DSP/RTL)</a> &bull; <a href="./an02_z2_rollback_physics.html">AN-02 (Rollback)</a> &bull; Concept DOI: <a href="https://doi.org/10.5281/zenodo.21313555" target="_blank" rel="noopener">10.5281/zenodo.21313555</a></div>
     </footer>
   </div>
 
   <!-- MODULAR SISO BRICK IMPORTS (Compiled by tools/build_standalone.py) -->
   <script>
-/* @dqf-brick src/siso_bus.js (64969 B) */
+/* @dqf-brick src/siso_bus.js (65312 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -792,6 +793,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       "host.file_io": ["KERNEL"],
       "host.pcm_int24": ["KERNEL", "S20"],
       "host.mic_int16": ["KERNEL", "S20"],
+      "host.entropy": ["KERNEL", "S17"],
       "dqf.sfx_cartridge": ["KERNEL", "L01", "S20"],
       "dqf.ambient_loop": ["KERNEL", "L02", "S17"],
       "ui.lens": ["KERNEL", "L02", "S38"],
@@ -812,6 +814,8 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       "dqf.kinematic_twin": ["KERNEL", "L01", "L02", "S20", "S23", "S38"],
       "dqf.domain_skin": ["KERNEL", "L01"],
       "wire.radix5_48": ["L10", "L12", "S23"],
+      "wire.fermat_ecc48": ["KERNEL", "L04", "S23", "S35"],
+      "dqf.q64_canvas": ["KERNEL", "L01", "S25"],
       "dqf.wire_ecc": ["KERNEL", "L12", "S23", "S33"],
       "dqf.csv_cartridge": ["KERNEL", "L01", "S23"],
       "dqf.problem_solver": ["KERNEL", "L01", "L10", "L12", "S20"],
@@ -895,6 +899,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       "host.file_io": { in: "file_blob_spec", out: "file_blob_spec" },
       "host.pcm_int24": { in: "pcm_int24_48k", out: "pcm_int24_48k" },
       "host.mic_int16": { in: "pcm_int16_48k", out: "pcm_int16_48k" },
+      "host.entropy": { in: "u32_seed", out: "u32_seed" },
       "dqf.sfx_cartridge": { in: "xx1_spec", out: "xx1_code" },
       "dqf.ambient_loop": { in: "ambient_tick", out: "ambient_tick" },
       "ui.lens": { in: "lens_frame", out: "lens_frame" },
@@ -915,6 +920,8 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       "dqf.kinematic_twin": { in: "xx1_spec", out: "xx1_code" },
       "dqf.domain_skin": { in: "skin_term_key", out: "utf8_text" },
       "wire.radix5_48": { in: "z2_pair", out: "utf8_wire" },
+      "wire.fermat_ecc48": { in: "ecc48_frame_spec", out: "u8_wire6" },
+      "dqf.q64_canvas": { in: "angle_u8", out: "angle_u8" },
       "dqf.wire_ecc": { in: "utf8_text", out: "u8_wire" },
       "dqf.csv_cartridge": { in: "csv_table", out: "utf8_text" },
       "dqf.problem_solver": { in: "solver_pins4", out: "z2_pair" },
@@ -2749,7 +2756,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_z2_alu: install_z2_alu };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/prng_weyl.js (8801 B) */
+/* @dqf-brick src/prng_weyl.js (15337 B) */
 (function initDqfPrngWeylModule(root) {
 "use strict";
 function install_prng_weyl(DQF) {
@@ -2760,6 +2767,24 @@ var WEYL_MOD = 2378;               // Pell denominator P_7 * 2 == 2378
 var WEYL_STEP = 985;               // Pell denominator P_6 == 985 (gcd(985, 2378) == 1)
 var WEYL_OFFSET = 408;             // Pell denominator P_5 == 408
 var COPRIME_STRIDES = [17, 7, 11, 13, 19, 23, 29, 31, 1];
+var M31_MOD = 2147483647;          // Mersenne M31 == 2^31 - 1 == N(65535, 32767) (Rosetta.txt L05)
+var M31_TWO31 = 2147483648;        // 2^31 fold radix for 53-bit-safe *7 mod M31
+var F4_MOD = 65537;                // Fermat F4 == 2^16 + 1 (Rosetta.txt L04 / S35)
+var F4_GEN = 3;                    // Primitive root mod 65537 (ord == 65536)
+var F4_INV = 21846;                // Exact inverse: 3 * 21846 == 65538 === 1 (mod 65537)
+var WHEEL_15015 = 15015;           // Odd primorial wheel 3 * 5 * 7 * 11 * 13 (Rosetta.txt S15 / S27)
+var KEYSTONES_8 = [
+[3, 1, 7, 3],
+[5, 2, 17, 11],
+[5, 1, 23, 5],
+[7, 3, 31, 23],
+[7, 2, 41, 65],
+[7, 1, 47, 7],
+[11, 5, 71, 59],
+[9, 2, 73, 41]
+];
+var VERNIER_STRIDES_8 = [17, 31, 41, 73, 23, 47, 71, 7];
+var optEntropyResolver = null;
 function invOdd32(mOdd) {
 var m = (mOdd | 1) >>> 0;
 var inv = m;
@@ -2877,11 +2902,111 @@ function pickItem(arr, seed16, stepIdx) {
 if (!Array.isArray(arr) || arr.length === 0) return undefined;
 return arr[pickDisjoint(seed16, stepIdx, arr.length)];
 }
+function deriveKeystoneSeed(rootSeedU32, keystoneIdxIn, optSlotIdx) {
+var base = (rootSeedU32 === undefined || rootSeedU32 === null)
+? DEFAULT_SEED_U32
+: (Math.trunc(Number(rootSeedU32) || 0) >>> 0);
+var kIdx = ((Math.trunc(keystoneIdxIn || 0) % 8) + 8) % 8;
+var slot = (Math.trunc(optSlotIdx || 0) >>> 0);
+var ks = KEYSTONES_8[kIdx];
+var ksMix = (
+Math.imul(ks[0] * 257 + ks[3], MIX_M1) ^
+Math.imul(ks[1] * 65537 + ks[2], MIX_M2) ^
+Math.imul((slot + 1) >>> 0, DEFAULT_SEED_U32)
+) >>> 0;
+var out = mixU32((base + ksMix) >>> 0);
+return out === 0 ? DEFAULT_SEED_U32 : out;
+}
+function hashRoleTag32(roleTag) {
+if (typeof roleTag === "number") {
+return mixU32((Math.trunc(roleTag) >>> 0) ^ 2166136261);
+}
+var s = String(roleTag || "default");
+var h = 2166136261;
+for (var i = 0; i < s.length; i++) {
+h ^= (s.charCodeAt(i) & 65535);
+h = Math.imul(h, 16777619) >>> 0;
+}
+return h >>> 0;
+}
+function deriveSeed32(rootSeedU32, roleTag, optSlotIdx) {
+var roleH = hashRoleTag32(roleTag);
+var kSeed = deriveKeystoneSeed(rootSeedU32, roleH & 7, optSlotIdx || 0);
+var out = mixU32((kSeed ^ roleH) >>> 0);
+return out === 0 ? DEFAULT_SEED_U32 : out;
+}
+function normalizeM31(vIn) {
+var n = Math.trunc(Number(vIn) || 0);
+if (n >= 1 && n < M31_MOD) return n;
+var u = (n >>> 0) % (M31_MOD - 1);
+return u + 1;
+}
+function stepM31Fwd(xIn) {
+var x = normalizeM31(xIn);
+var prod = 7 * x; // <= 15,032,385,522 << 2^53 - 1
+var hi = Math.trunc(prod / M31_TWO31);
+var lo = prod - hi * M31_TWO31;
+var sum = lo + hi;
+if (sum >= M31_MOD) sum -= M31_MOD;
+return cleanZero(sum);
+}
+function stepM31Rev(yIn) {
+var y = normalizeM31(yIn);
+var rem7 = y % 7;
+var k = rem7 === 0 ? 0 : (7 - rem7);
+return cleanZero(Math.trunc((y + k * M31_MOD) / 7)); // numerator <= 15,032,385,528 << 2^53 - 1
+}
+function normalizeF4(vIn) {
+var n = Math.trunc(Number(vIn) || 0);
+if (n >= 1 && n < F4_MOD) return n;
+var u = (n >>> 0) % (F4_MOD - 1);
+return u + 1;
+}
+function stepF4Fwd(xIn) {
+var x = normalizeF4(xIn);
+return cleanZero((x * F4_GEN) % F4_MOD);
+}
+function stepF4Rev(yIn) {
+var y = normalizeF4(yIn);
+return cleanZero((y * F4_INV) % F4_MOD);
+}
+function latticePointF4(rootSeedU32, elemIdxIn, dimsIn) {
+var dims = Math.max(1, Math.min(8, Math.trunc(dimsIn || 2)));
+var idx = Math.max(0, Math.trunc(elemIdxIn || 0));
+var pt = new Array(dims);
+for (var d = 0; d < dims; d++) {
+var off = (deriveKeystoneSeed(rootSeedU32, d, 0) % (F4_MOD - 1)) + 1;
+var stride = VERNIER_STRIDES_8[d];
+var stepMod = idx % F4_MOD;
+pt[d] = cleanZero((off + stepMod * stride) % F4_MOD);
+}
+return pt;
+}
+function wheelMask64(rootSeedU32, optPhaseOffset) {
+var h = mixU32(((Math.trunc(Number(rootSeedU32) || 0) >>> 0) + Math.imul(Math.trunc(optPhaseOffset || 0), MIX_M1)) >>> 0);
+var startOdd = 2 * (h % WHEEL_15015) + 1;
+var lo32 = 0;
+var hi32 = 0;
+var count = 0;
+for (var s = 0; s < 64; s++) {
+var n = startOdd + 2 * s;
+if ((n % 3) !== 0 && (n % 5) !== 0 && (n % 7) !== 0 && (n % 11) !== 0 && (n % 13) !== 0) {
+if (s < 32) lo32 = (lo32 | (1 << s)) >>> 0;
+else hi32 = (hi32 | (1 << (s - 32))) >>> 0;
+count++;
+}
+}
+return {
+lo32: lo32 >>> 0,
+hi32: hi32 >>> 0,
+count: count,
+startOdd: startOdd
+};
+}
 function cryptoU32() {
-if (typeof crypto !== "undefined" && crypto && typeof crypto.getRandomValues === "function") {
-var buf = new Uint32Array(1);
-crypto.getRandomValues(buf);
-return (buf[0] >>> 0) || DEFAULT_SEED_U32;
+var entPort = optEntropyResolver ? optEntropyResolver("host.entropy") : null;
+if (entPort && entPort.ops && typeof entPort.ops.drawU32 === "function") {
+return entPort.ops.drawU32(false);
 }
 return DEFAULT_SEED_U32;
 }
@@ -2966,16 +3091,61 @@ var diffB = buck16[bk] - 256;
 chiSqNum += diffB * diffB;
 }
 if (chiSqNum > 36 * 256) return false;
+var m31Vectors = [1, 2, 7, 306783378, 306783379, 1840700269, 2147483646];
+for (var mi = 0; mi < m31Vectors.length; mi++) {
+var mx = m31Vectors[mi];
+var mf = stepM31Fwd(mx);
+if (mf < 1 || mf >= M31_MOD || mf === mx) return false;
+if (stepM31Rev(mf) !== mx || stepM31Fwd(stepM31Rev(mx)) !== mx) return false;
+}
+var f4Vectors = [1, 2, 3, 257, 21845, 21846, 32768, 65536];
+for (var fi = 0; fi < f4Vectors.length; fi++) {
+var fx = f4Vectors[fi];
+var ff = stepF4Fwd(fx);
+if (ff < 1 || ff >= F4_MOD || ff === fx) return false;
+if (stepF4Rev(ff) !== fx || stepF4Fwd(stepF4Rev(fx)) !== fx) return false;
+}
+var roles = ["dice", "compose", "song_dice", "generators", "writers_room", "key_wheel"];
+var seenSeeds = Object.create(null);
+for (var ri = 0; ri < roles.length; ri++) {
+var ds = deriveSeed32(DEFAULT_SEED_U32, roles[ri], ri);
+if (ds === 0 || ds === DEFAULT_SEED_U32 || seenSeeds[ds]) return false;
+seenSeeds[ds] = 1;
+if (deriveSeed32(DEFAULT_SEED_U32, roles[ri], ri) !== ds) return false;
+}
+var vp0 = latticePointF4(DEFAULT_SEED_U32, 0, 4);
+var vp1 = latticePointF4(DEFAULT_SEED_U32, 1, 4);
+if (vp0.length !== 4 || vp0[0] === vp1[0] || vp0[1] === vp1[1]) return false;
+var wm = wheelMask64(DEFAULT_SEED_U32, 0);
+if (wm.count < 18 || wm.count > 30) return false;
+for (var ws = 0; ws < 64; ws++) {
+var bitOn = ws < 32 ? (((wm.lo32 >>> ws) & 1) === 1) : (((wm.hi32 >>> (ws - 32)) & 1) === 1);
+var oddN = wm.startOdd + 2 * ws;
+var coprime15015 = ((oddN % 3) !== 0 && (oddN % 5) !== 0 && (oddN % 7) !== 0 && (oddN % 11) !== 0 && (oddN % 13) !== 0);
+if (bitOn !== coprime15015) return false;
+}
 return true;
 }
 var prngOps = {
 DEFAULT_SEED_U32: DEFAULT_SEED_U32,
 AMMANN_LEN: 239,
 WEYL_MOD: WEYL_MOD,
+M31_MOD: M31_MOD,
+F4_MOD: F4_MOD,
+WHEEL_15015: WHEEL_15015,
+KEYSTONES_8: KEYSTONES_8,
 AMMANN_239: AMMANN_239,
 buildAmmannWord: buildAmmannWord,
 mixU32: mixU32,
 unmixU32: unmixU32,
+deriveKeystoneSeed: deriveKeystoneSeed,
+deriveSeed32: deriveSeed32,
+stepM31Fwd: stepM31Fwd,
+stepM31Rev: stepM31Rev,
+stepF4Fwd: stepF4Fwd,
+stepF4Rev: stepF4Rev,
+latticePointF4: latticePointF4,
+wheelMask64: wheelMask64,
 stepWeylFwd: stepWeylFwd,
 stepWeylRev: stepWeylRev,
 seekWeyl: seekWeyl,
@@ -2989,21 +3159,29 @@ cryptoU32: cryptoU32
 var prngBrick = DQF.defineBrick({
 id: "dqf.prng_weyl",
 requires: [],
+optional: ["host.entropy"],
 legacyAlias: "prng",
 doc: {
-summary: "Bijective GF(2) 32-bit xorshift stepper, Fermat-17 Weyl rotor & 239-step AMMANN_239 quasicrystal.",
+summary: "Bijective GF(2) 32-bit xorshift stepper, 8-Keystone stateless seed tree, reversible M31/F4 Lehmer rotors, 15,015-wheel masks & 239-step AMMANN_239 quasicrystal.",
 in: "uint32 seed state (1..4294967295)",
 out: "next uint32 xorshift32 state (decode / stepRev -> exact predecessor uint32)",
+rosettaRef: ["KERNEL", "L04", "L05", "S15", "S17", "S27"],
 guards: [
-"Never pass seed 0 into xorshift32 (clamp to DEFAULT_SEED_U32); preserve exact GF(2) matrix inverse in stepRev/decode."
+"Never pass seed 0 into xorshift32 (clamp to DEFAULT_SEED_U32); preserve exact GF(2) matrix inverse in stepRev/decode and exact 53-bit-safe M31 (*7 <-> /7) & F4 (*3 <-> *21846) reversibility.",
+"Keep 0-deg math 100% free of direct crypto.getRandomValues calls; route optional hardware entropy strictly through host.entropy (CLASS-19)."
 ]
 },
 datum: function () { return [0, 0]; },
-create: function () {
+create: function (ports) {
+optEntropyResolver = ports && typeof ports.optional === "function" ? ports.optional : null;
 return {
 DEFAULT_SEED_U32: DEFAULT_SEED_U32,
 AMMANN_LEN: 239,
 WEYL_MOD: WEYL_MOD,
+M31_MOD: M31_MOD,
+F4_MOD: F4_MOD,
+WHEEL_15015: WHEEL_15015,
+KEYSTONES_8: KEYSTONES_8,
 AMMANN_239: AMMANN_239,
 buildAmmannWord: buildAmmannWord,
 stepFwd: stepFwd,
@@ -3012,6 +3190,14 @@ encode: stepFwd,
 decode: stepRev,
 mixU32: mixU32,
 unmixU32: unmixU32,
+deriveKeystoneSeed: deriveKeystoneSeed,
+deriveSeed32: deriveSeed32,
+stepM31Fwd: stepM31Fwd,
+stepM31Rev: stepM31Rev,
+stepF4Fwd: stepF4Fwd,
+stepF4Rev: stepF4Rev,
+latticePointF4: latticePointF4,
+wheelMask64: wheelMask64,
 stepWeylFwd: stepWeylFwd,
 stepWeylRev: stepWeylRev,
 seekWeyl: seekWeyl,
@@ -5589,7 +5775,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_pll_stencil: install_pll_stencil };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/prime_kernel.js (70624 B) */
+/* @dqf-brick src/prime_kernel.js (72442 B) */
 /* ============================================================================
  * @dqf/prime-kernel (src/prime_kernel.js) — Brick 6
  * Modular Prime Foundry, WasmALU Montgomery/SL2(Z)-Lucas/BPSW Certifier,
@@ -6615,16 +6801,57 @@ module.exports = { install_pll_stencil: install_pll_stencil };
       return { kVal: d.kVal, nExp: d.coords[1].ctz(), prime: d.prime, tag16: d.tag16 };
     }
 
+    function packSpecialFormWire(hdrIn, expIn, stepIn) {
+      var hdr = Math.trunc(hdrIn) & 255;
+      var exp = Math.max(1, Math.trunc(expIn));
+      var step = Math.max(1, Math.trunc(stepIn));
+      if (hdr === 0x40) {
+        var kVal = 513 + 2 * step;
+        var tagP = computeChiral16Tag(kVal, exp);
+        if (tagP === 54529) tagP = 54531;
+        return new Uint8Array([(tagP >> 8) & 255, tagP & 255, 0x40].concat(encodeUleb128(exp), encodeUleb128(step)));
+      }
+      if (hdr >= 0x44 && hdr <= 0x4D) {
+        var rIdx = hdr - 0x44;
+        var qOdd = (step & 1) === 1 ? step : (step + 1);
+        var aR = [-1, 1, -3, 3, -7, 7, -17, 17, -41, 41][rIdx];
+        var bR = [1, 1, 2, 2, 5, 5, 12, 12, 29, 29][rIdx];
+        var aL = zFromNum(3 * qOdd).shl(exp).add(aR);
+        var bL = zFromNum(bR);
+        var tagL = computeChiral16Tag(aL, bL);
+        return new Uint8Array([(tagL >> 8) & 255, tagL & 255, hdr].concat(encodeUleb128(exp), encodeUleb128(qOdd)));
+      }
+      if (hdr === 0x31) {
+        var kSol = 513 + 2 * step;
+        var Y = zFromNum(kSol).shl(exp);
+        var y2 = Y.sqr(), y3 = y2.mul(Y), y4 = y2.sqr();
+        var aSol = y4.add(y2).add(Z1), bSol = y3.add(Y);
+        var tagS = computeChiral16Tag(aSol, bSol);
+        return new Uint8Array([(tagS >> 8) & 255, tagS & 255, 0x31].concat(encodeUleb128(exp), encodeUleb128(step)));
+      }
+      throw new RangeError("packSpecialFormWire: unsupported header 0x" + hdr.toString(16));
+    }
+
     var primeKernelOps = {
       certifyPrime: certifyPrime,
       healSisoWireBlob: healSisoWireBlob,
       packDescriptor: packDescriptor,
+      packSpecialFormWire: packSpecialFormWire,
       decodeDescriptor: decodeDescriptor,
       packMersenneMode3: packMersenneMode3,
       decodeMersenneMode3: decodeMersenneMode3,
       solinasTrinomialPow: solinasTrinomialPow,
       fractalProdRemFilter: fractalProdRemFilter,
-      createMontCtx: createMontCtx
+      createMontCtx: createMontCtx,
+      jacobiSym: jacobiSym,
+      factorSmallOddInt: factorSmallOddInt,
+      encodeUleb128: encodeUleb128,
+      decodeUleb128: decodeUleb128,
+      bytesToHex: bytesToHex,
+      hexToBytes: hexToBytes,
+      computeChiral16Tag: computeChiral16Tag,
+      normZ2: normZ2,
+      gcdBig: gcdBig
     };
 
     // Bijective SISO Prime Descriptor Brick (0x40 Proth Frame & 1-Bit Chiral16 Self-Healer)
@@ -6995,8 +7222,13 @@ module.exports = { install_pll_stencil: install_pll_stencil };
     "use strict";
 
     var D = root.DQF;
-    var ZMod = D.zint;
-    var Naf = D.nafrho;
+    var zintPort = D.bindPort("app.an03_datasheet", "zint.uleb128");
+    var nafPort = D.bindPort("app.an03_datasheet", "dqf.nafrho");
+    var prngPort = D.bindPort("app.an03_datasheet", "dqf.prng_weyl");
+    var primePort = D.bindPort("app.an03_datasheet", "dqf.prime_wire");
+    var ZMod = zintPort.ops;
+    var Naf = nafPort.ops;
+    var Prime = primePort.ops;
     var WASM = ZMod.wasmAlu;
     var ZInt = ZMod.ZInt;
     var Z0 = ZMod.Z0, Z1 = ZMod.Z1, Z2 = ZMod.Z2;
@@ -7094,33 +7326,30 @@ module.exports = { install_pll_stencil: install_pll_stencil };
       };
     }
 
-    // Construct candidate prime, Z[sqrt(2)] coordinates, factored divisor F, and stateless Chiral16 wire
+    // Construct candidate prime, Z[sqrt(2)] coordinates, factored divisor F, and stateless Chiral16 wire via dqf.prime_wire
     function buildSpecialFormCandidate(family, expIn, stepIn) {
       var exp = Math.max(8, Math.trunc(expIn));
       var step = Math.max(1, Math.trunc(stepIn));
 
       if (family === "proth") {
         var kVal = 513 + 2 * step;
-        var pProth = zFromNum(kVal).shl(exp).add(Z1);
-        var tagP = D.computeChiral16Tag(kVal, exp);
-        if (tagP === 54529) tagP = 54531; // avoid 0xD501 raw-k sentinel
-        var wireP = new Uint8Array([(tagP >> 8) & 255, tagP & 255, 0x40].concat(D.encodeUleb128(exp), D.encodeUleb128(step)));
-        var fProth = zShl1(exp);
+        var wireP = Prime.packSpecialFormWire(0x40, exp, step);
+        var decP = Prime.decodeDescriptor(wireP, 0);
         return {
           family: "proth",
           theorem: "Proth Theorem (1878) — N - 1 Half-Order QNR Witness",
           headerHex: "0x40",
           formulaStr: kVal + " * 2^" + exp + " + 1",
-          p: pProth,
-          coords: [zFromNum(kVal), zShl1(exp)],
+          p: decP.prime,
+          coords: decP.coords,
           hasZ2Norm: false,
           signMode: "N-1",
-          F: fProth,
+          F: zShl1(exp),
           fDesc: "2^" + exp,
           primeFactorsF: [2],
           wireBytes: wireP,
-          wireHex: "0x" + D.bytesToHex(wireP),
-          tag16: tagP,
+          wireHex: "0x" + Prime.bytesToHex(wireP),
+          tag16: decP.tag16,
           exp: exp,
           step: step
         };
@@ -7128,28 +7357,24 @@ module.exports = { install_pll_stencil: install_pll_stencil };
 
       if (family === "pell_pock") {
         var qOdd = (step & 1) === 1 ? step : (step + 1);
-        var X1 = zFromNum(3 * qOdd).shl(exp);
-        var a1 = X1.add(3), b1 = Z2;
-        var p1 = D.normZ2([a1, b1]);
-        var tag1 = D.computeChiral16Tag(a1, b1);
-        var wire1 = new Uint8Array([(tag1 >> 8) & 255, tag1 & 255, 0x47].concat(D.encodeUleb128(exp), D.encodeUleb128(qOdd)));
-        var f1 = zFromNum(3 * qOdd).shl(exp + 1);
-        var pf1 = uniqueSortedSmallPrimes([2, 3].concat(D.factorSmallOddInt(qOdd)));
+        var wire1 = Prime.packSpecialFormWire(0x47, exp, qOdd);
+        var dec1 = Prime.decodeDescriptor(wire1, 0);
+        var pf1 = uniqueSortedSmallPrimes([2, 3].concat(Prime.factorSmallOddInt(qOdd)));
         return {
           family: "pell_pock",
           theorem: "Pocklington-Lehmer Theorem (1914) on Pell Unit (3, 2)+ [a_r^2 - 2*b_r^2 = +1]",
           headerHex: "0x47",
           formulaStr: "(" + (3 * qOdd) + " * 2^" + exp + " + 3)^2 - 2*(2)^2",
-          p: p1,
-          coords: [a1, b1],
+          p: dec1.prime,
+          coords: dec1.coords,
           hasZ2Norm: true,
           signMode: "N-1",
-          F: f1,
+          F: zFromNum(3 * qOdd).shl(exp + 1),
           fDesc: (3 * qOdd) + " * 2^" + (exp + 1),
           primeFactorsF: pf1,
           wireBytes: wire1,
-          wireHex: "0x" + D.bytesToHex(wire1),
-          tag16: tag1,
+          wireHex: "0x" + Prime.bytesToHex(wire1),
+          tag16: dec1.tag16,
           exp: exp,
           step: qOdd
         };
@@ -7157,57 +7382,49 @@ module.exports = { install_pll_stencil: install_pll_stencil };
 
       if (family === "pell_lucas") {
         var qOddL = (step & 1) === 1 ? step : (step + 1);
-        var X2 = zFromNum(3 * qOddL).shl(exp);
-        var a2 = X2.sub(7), b2 = zFromNum(5);
-        var p2 = D.normZ2([a2, b2]);
-        var tag2 = D.computeChiral16Tag(a2, b2);
-        var wire2 = new Uint8Array([(tag2 >> 8) & 255, tag2 & 255, 0x48].concat(D.encodeUleb128(exp), D.encodeUleb128(qOddL)));
-        var f2 = zFromNum(3 * qOddL).shl(exp + 1);
-        var pf2 = uniqueSortedSmallPrimes([2, 3].concat(D.factorSmallOddInt(qOddL)));
+        var wire2 = Prime.packSpecialFormWire(0x48, exp, qOddL);
+        var dec2 = Prime.decodeDescriptor(wire2, 0);
+        var pf2 = uniqueSortedSmallPrimes([2, 3].concat(Prime.factorSmallOddInt(qOddL)));
         return {
           family: "pell_lucas",
           theorem: "Morrison N + 1 Lucas Theorem (BLS75 Thm. 16) on Pell Unit (7, 5)- [a_r^2 - 2*b_r^2 = -1]",
           headerHex: "0x48",
           formulaStr: "(" + (3 * qOddL) + " * 2^" + exp + " - 7)^2 - 2*(5)^2",
-          p: p2,
-          coords: [a2, b2],
+          p: dec2.prime,
+          coords: dec2.coords,
           hasZ2Norm: true,
           signMode: "N+1",
-          F: f2,
+          F: zFromNum(3 * qOddL).shl(exp + 1),
           fDesc: (3 * qOddL) + " * 2^" + (exp + 1),
           primeFactorsF: pf2,
           wireBytes: wire2,
-          wireHex: "0x" + D.bytesToHex(wire2),
-          tag16: tag2,
+          wireHex: "0x" + Prime.bytesToHex(wire2),
+          tag16: dec2.tag16,
           exp: exp,
           step: qOddL
         };
       }
 
-      // Default: Solinas Cyclotomic Phi_24(Y) = Y^8 - Y^4 + 1 = (Y^4 + Y^2 + 1)^2 - 2*(Y^3 + Y)^2 (Frame 0x31)
       var kSol = 513 + 2 * step;
-      var Y = zFromNum(kSol).shl(exp);
-      var y2 = Y.sqr(), y3 = y2.mul(Y), y4 = y2.sqr();
-      var pSol = y4.sqr().sub(y4).add(Z1);
-      var aSol = y4.add(y2).add(Z1), bSol = y3.add(Y);
-      var tagS = D.computeChiral16Tag(aSol, bSol);
-      var wireS = new Uint8Array([(tagS >> 8) & 255, tagS & 255, 0x31].concat(D.encodeUleb128(exp), D.encodeUleb128(step)));
-      var pfS = uniqueSortedSmallPrimes([2].concat(D.factorSmallOddInt(kSol)));
+      var wireS = Prime.packSpecialFormWire(0x31, exp, step);
+      var decS = Prime.decodeDescriptor(wireS, 0);
+      var y4 = zFromNum(kSol).shl(exp).sqr().sqr();
+      var pfS = uniqueSortedSmallPrimes([2].concat(Prime.factorSmallOddInt(kSol)));
       return {
         family: "solinas",
         theorem: "Pocklington / BLS75 Theorem on Solinas Cyclotomic Phi_24(Y) = Y^8 - Y^4 + 1",
         headerHex: "0x31",
         formulaStr: "Phi_24(" + kSol + " * 2^" + exp + ")",
-        p: pSol,
-        coords: [aSol, bSol],
+        p: decS.prime,
+        coords: decS.coords,
         hasZ2Norm: true,
         signMode: "N-1",
         F: y4,
         fDesc: "(" + kSol + ")^4 * 2^" + (4 * exp),
         primeFactorsF: pfS,
         wireBytes: wireS,
-        wireHex: "0x" + D.bytesToHex(wireS),
-        tag16: tagS,
+        wireHex: "0x" + Prime.bytesToHex(wireS),
+        tag16: decS.tag16,
         exp: exp,
         step: step
       };
@@ -7241,7 +7458,7 @@ module.exports = { install_pll_stencil: install_pll_stencil };
             elapsedMs: Date.now() - t0,
             witnessStr: "Composite (/" + sp + ")",
             f2GtP: false,
-            normExact: cand.hasZ2Norm ? D.normZ2(cand.coords).eq(p) : true,
+            normExact: cand.hasZ2Norm ? Prime.normZ2(cand.coords).eq(p) : true,
             transcript: lines.concat(["[REJECT] Small factor " + sp + " divides p."]).join("\n")
           };
         }
@@ -7252,7 +7469,7 @@ module.exports = { install_pll_stencil: install_pll_stencil };
       var remOrder = targetOrder.mod(cand.F);
       var fDivides = remOrder.isZero();
       var f2GtP = cand.F.sqr().gt(p);
-      var normExact = cand.hasZ2Norm ? D.normZ2(cand.coords).eq(p) : true;
+      var normExact = cand.hasZ2Norm ? Prime.normZ2(cand.coords).eq(p) : true;
 
       lines.push("Divisor F    : " + cand.fDesc + " | (" + (cand.signMode === "N+1" ? "p + 1" : "p - 1") + ") -> " + (fDivides ? "EXACT (rem == 0)" : "FAIL"));
       lines.push("Completeness : F^2 > p -> " + (f2GtP ? "VERIFIED (" + cand.F.sqr().bitLength() + "b > " + bits + "b)" : "INSUFFICIENT"));
@@ -7273,7 +7490,7 @@ module.exports = { install_pll_stencil: install_pll_stencil };
         };
       }
 
-      var ctx = D.createMontCtx(p);
+      var ctx = Prime.createMontCtx(p);
 
       // 3A. Proth / Generalized Pocklington-Lehmer (N - 1, BLS75 Theorem 4) Unconditional Proof:
       // For each prime divisor r | F, locate minimal witness base a_r in {2, 3, ...} such that:
@@ -7339,7 +7556,7 @@ module.exports = { install_pll_stencil: install_pll_stencil };
               }
               var arStd = ctx.fromMont(arMont);
               var diff = arStd.gt(Z0) ? arStd.sub(Z1) : p.sub(Z1);
-              var g = D.gcdBig(diff, p);
+              var g = Prime.gcdBig(diff, p);
               if (g.eq(Z1)) {
                 foundAr = aTry;
                 lines.push("  [r = " + rPrime + "] a_" + rPrime + " = " + aTry + ": a^(p-1) == +1, gcd(a^((p-1)/" + rPrime + ") - 1, p) == 1 (PASS)");
@@ -7403,8 +7620,8 @@ module.exports = { install_pll_stencil: install_pll_stencil };
       // => Delta = P^2 - 4 has Jacobi(Delta, p) == -1 AND forces V_((p+1)/2) == -2 (mod p)!
       var chosenP = 0;
       for (var pTry = 3; pTry < 120; pTry++) {
-        var jMinus = D.jacobiSym(pTry - 2, p);
-        var jPlus = D.jacobiSym(pTry + 2, p);
+        var jMinus = Prime.jacobiSym(pTry - 2, p);
+        var jPlus = Prime.jacobiSym(pTry + 2, p);
         if (jMinus === 1 && jPlus === -1) {
           chosenP = pTry;
           break;
@@ -7427,7 +7644,7 @@ module.exports = { install_pll_stencil: install_pll_stencil };
       }
 
       var deltaVal = chosenP * chosenP - 4;
-      var gDelta = D.gcdBig(zFromNum(deltaVal), p);
+      var gDelta = Prime.gcdBig(zFromNum(deltaVal), p);
       if (!gDelta.eq(Z1)) {
         return {
           proven: false,
@@ -7480,8 +7697,8 @@ module.exports = { install_pll_stencil: install_pll_stencil };
 
         for (var pCandR = chosenP; pCandR < 160; pCandR++) {
           var dCand = pCandR * pCandR - 4;
-          if (pCandR !== chosenP && D.jacobiSym(dCand, p) !== -1) continue;
-          if (pCandR !== chosenP && !D.gcdBig(zFromNum(dCand), p).eq(Z1)) continue;
+          if (pCandR !== chosenP && Prime.jacobiSym(dCand, p) !== -1) continue;
+          if (pCandR !== chosenP && !Prime.gcdBig(zFromNum(dCand), p).eq(Z1)) continue;
           var pMontR = pCandR === chosenP ? pMont : ctx.toMont(pCandR);
           if (pCandR !== chosenP) {
             var fullLucPair = ctx.lucasChainPairFromM(pMontR, pp1);
@@ -7494,7 +7711,7 @@ module.exports = { install_pll_stencil: install_pll_stencil };
           var vrStd = ctx.fromMont(lPair[0]);
           if (vrStd.eq(Z2)) continue; // r-th power in norm-1 torus; try next Jacobi(-1) Lucas parameter P
           var diffL = vrStd.ge(Z2) ? vrStd.sub(Z2) : vrStd.add(p).sub(Z2);
-          var gL = D.gcdBig(diffL, p);
+          var gL = Prime.gcdBig(diffL, p);
           if (gL.eq(Z1)) {
             foundPr = pCandR;
             lines.push("  [r = " + rLuc + "] P_" + rLuc + " = " + pCandR + ": V_(p+1) == +2, gcd(V_((p+1)/" + rLuc + ") - 2, p) == 1 (PASS)");
@@ -7536,7 +7753,7 @@ module.exports = { install_pll_stencil: install_pll_stencil };
       var limbs = new Uint32Array(L);
       var st = 1513922103;
       for (var i = 0; i < L; i++) {
-        st = D.prng.stepFwd(st);
+        st = prngPort.stepFwd(st);
         limbs[i] = st >>> 0;
       }
       limbs[0] = (limbs[0] | 1) >>> 0;
@@ -7740,7 +7957,7 @@ module.exports = { install_pll_stencil: install_pll_stencil };
       }
 
       var tagNaf = Naf.chiral16(enc);
-      var tagPair = D.computeChiral16Tag(a, b);
+      var tagPair = Prime.computeChiral16Tag(a, b);
       var primeBytes = Math.trunc((cand.p.bitLength() + 7) / 8);
       var wireLen = cand.wireBytes.length;
 
@@ -7759,7 +7976,7 @@ module.exports = { install_pll_stencil: install_pll_stencil };
     // Exhaustive single-bit fault sweep across a stateless prime wire descriptor (0x31 / 0x47 / 0x48 / 0x40)
     function sweepWireBitFaults(wireBytesIn) {
       var clean = new Uint8Array(wireBytesIn);
-      var cleanHex = D.bytesToHex(clean);
+      var cleanHex = Prime.bytesToHex(clean);
       var totalBits = clean.length * 8;
       var healedCount = 0;
       for (var b = 0; b < clean.length; b++) {
@@ -7767,8 +7984,8 @@ module.exports = { install_pll_stencil: install_pll_stencil };
           var corrupted = new Uint8Array(clean);
           corrupted[b] ^= (1 << bit);
           try {
-            var h = D.healSisoWireBlob(corrupted);
-            if (D.bytesToHex(h.healedBytes) === cleanHex) healedCount++;
+            var h = Prime.healSisoWireBlob(corrupted);
+            if (Prime.bytesToHex(h.healedBytes) === cleanHex) healedCount++;
           } catch (_) {}
         }
       }
@@ -7914,7 +8131,7 @@ module.exports = { install_pll_stencil: install_pll_stencil };
           grid.appendChild(btn);
         }
       }
-      el("wire-hex-live").textContent = "0x" + D.bytesToHex(activeCorruptWire) + " (" + activeCorruptWire.length + " B / " + totalBits + " bits)";
+      el("wire-hex-live").textContent = "0x" + Prime.bytesToHex(activeCorruptWire) + " (" + activeCorruptWire.length + " B / " + totalBits + " bits)";
       if (diffCount === 0) {
         el("nkpi-ecc").textContent = "CLEAN (Chiral16 OK)";
         el("nkpi-ecc").style.color = "var(--pass)";
@@ -7987,7 +8204,7 @@ module.exports = { install_pll_stencil: install_pll_stencil };
       var found = null;
       for (var tries = 0; tries < 4000; tries++) {
         var cand = buildSpecialFormCandidate(fam, exp, cur);
-        if (D.certifyPrime(cand.p, true)) {
+        if (Prime.certifyPrime(cand.p, true)) {
           var pr = proveSpecialForm(fam, exp, cur);
           if (pr.proven) {
             found = pr;
@@ -8017,7 +8234,7 @@ module.exports = { install_pll_stencil: install_pll_stencil };
     el("btn-heal-wire").addEventListener("click", function () {
       try {
         var t0 = Date.now();
-        var h = D.healSisoWireBlob(activeCorruptWire);
+        var h = Prime.healSisoWireBlob(activeCorruptWire);
         activeCorruptWire = new Uint8Array(h.healedBytes);
         renderWireGrid();
         el("wire-audit-log").textContent =

@@ -905,7 +905,7 @@ const CORE_ORDER_FULL = [
   "z2_alu.js", "prng_weyl.js", "zint_wasm.js", "nafrho.js",
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
   "lz62_bundle.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js",
-  "domain_skin.js", "wire_ecc.js", "csv_cartridge.js",
+  "domain_skin.js", "fermat_ecc48.js", "wire_ecc.js", "csv_cartridge.js",
   "problem_solver.js", "agent_link.js", "music_core.js", "music_arrangement.js",
   "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js",
   "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
@@ -1373,6 +1373,7 @@ function runGate3And4HeadlessFuzz() {
   checkStepperRoundTrip("dqf.prng_weyl", 3141592653, function (rev, inp) { return rev === inp; });
   checkStepperRoundTrip("dqf.part_generators", 2654435769, function (rev, inp) { return rev === inp; });
   checkStepperRoundTrip("dqf.ui_q64_trig", 193, function (rev, inp) { return rev === inp; });
+  checkStepperRoundTrip("dqf.q64_canvas", 193, function (rev, inp) { return rev === inp; });
   checkStepperRoundTrip(
     "dqf.variation_gravity",
     { seedU32: 2654435769, step: 0 },

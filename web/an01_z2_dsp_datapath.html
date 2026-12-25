@@ -449,7 +449,8 @@
     <div class="doc-topbar mono">
       <div class="doc-id-cluster">
         <span class="doc-pill doc-pill-navy">APPLICATION NOTE AN-01</span>
-        <span class="doc-pill">REV 1</span>
+        <span class="doc-pill">REV 1.0</span>
+        <span class="doc-pill">Generated: 2026-12-24</span>
         <span>DOMAIN: DIGITAL SIGNAL PROCESSING / FPGA &amp; ASIC DATAPATHS</span>
       </div>
       <div class="doc-id-cluster">
@@ -877,13 +878,13 @@
     </section>
 
     <footer class="doc-footer mono">
-      <div>AN-01 Rev 1 &bull; Z2RegisterALU Hardware/DSP Application Note &bull; CORE+UI STRICT Verified (0 Floats, 0 BigInt, 0 External Deps)</div>
-      <div><a href="../index.html">Application Notes Index</a> &bull; <a href="../rtl/z2_datapath_ip.v">Verilog-2005 Source</a></div>
+      <div>AN-01 Rev 1.0 &bull; Z2RegisterALU Hardware/DSP Application Note &bull; CORE+UI STRICT Verified (0 Floats, 0 BigInt, 0 External Deps)</div>
+      <div><a href="../index.html">Index</a> &bull; <a href="./an02_z2_rollback_physics.html">AN-02 (Rollback)</a> &bull; <a href="./an03_z2_special_form_primes.html">AN-03 (Multi-Limb Primes)</a> &bull; <a class="an01-rtl-dl" href="../rtl/z2_datapath_ip.v">Verilog-2005 Source</a> &bull; Concept DOI: <a href="https://doi.org/10.5281/zenodo.21313555" target="_blank" rel="noopener">10.5281/zenodo.21313555</a></div>
     </footer>
   </main>
 
   <script>
-/* @dqf-brick src/siso_bus.js (64969 B) */
+/* @dqf-brick src/siso_bus.js (65312 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -937,6 +938,7 @@
       "host.file_io": ["KERNEL"],
       "host.pcm_int24": ["KERNEL", "S20"],
       "host.mic_int16": ["KERNEL", "S20"],
+      "host.entropy": ["KERNEL", "S17"],
       "dqf.sfx_cartridge": ["KERNEL", "L01", "S20"],
       "dqf.ambient_loop": ["KERNEL", "L02", "S17"],
       "ui.lens": ["KERNEL", "L02", "S38"],
@@ -957,6 +959,8 @@
       "dqf.kinematic_twin": ["KERNEL", "L01", "L02", "S20", "S23", "S38"],
       "dqf.domain_skin": ["KERNEL", "L01"],
       "wire.radix5_48": ["L10", "L12", "S23"],
+      "wire.fermat_ecc48": ["KERNEL", "L04", "S23", "S35"],
+      "dqf.q64_canvas": ["KERNEL", "L01", "S25"],
       "dqf.wire_ecc": ["KERNEL", "L12", "S23", "S33"],
       "dqf.csv_cartridge": ["KERNEL", "L01", "S23"],
       "dqf.problem_solver": ["KERNEL", "L01", "L10", "L12", "S20"],
@@ -1040,6 +1044,7 @@
       "host.file_io": { in: "file_blob_spec", out: "file_blob_spec" },
       "host.pcm_int24": { in: "pcm_int24_48k", out: "pcm_int24_48k" },
       "host.mic_int16": { in: "pcm_int16_48k", out: "pcm_int16_48k" },
+      "host.entropy": { in: "u32_seed", out: "u32_seed" },
       "dqf.sfx_cartridge": { in: "xx1_spec", out: "xx1_code" },
       "dqf.ambient_loop": { in: "ambient_tick", out: "ambient_tick" },
       "ui.lens": { in: "lens_frame", out: "lens_frame" },
@@ -1060,6 +1065,8 @@
       "dqf.kinematic_twin": { in: "xx1_spec", out: "xx1_code" },
       "dqf.domain_skin": { in: "skin_term_key", out: "utf8_text" },
       "wire.radix5_48": { in: "z2_pair", out: "utf8_wire" },
+      "wire.fermat_ecc48": { in: "ecc48_frame_spec", out: "u8_wire6" },
+      "dqf.q64_canvas": { in: "angle_u8", out: "angle_u8" },
       "dqf.wire_ecc": { in: "utf8_text", out: "u8_wire" },
       "dqf.csv_cartridge": { in: "csv_table", out: "utf8_text" },
       "dqf.problem_solver": { in: "solver_pins4", out: "z2_pair" },
@@ -2469,6 +2476,1179 @@
     module.exports = { install_siso_bus: install_siso_bus, createDQF: createDQF };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/host_bridge.js (38893 B) */
+(function initDqfHostBridgeModule(root) {
+"use strict";
+function install_host_bridge(DQF) {
+var INT24_MAX = 8388607;
+var DEFAULT_SR = 48000;
+var memKv = Object.create(null);
+var lastClipText = "";
+var sharedAudioCtx = null;
+function utf8Bytes(str) {
+var s = String(str || "");
+if (typeof TextEncoder !== "undefined") {
+return new TextEncoder().encode(s);
+}
+var arr = [];
+for (var i = 0; i < s.length; i++) {
+var c = s.charCodeAt(i);
+if (c < 128) arr.push(c);
+else if (c < 2048) {
+arr.push(192 | (c >>> 6), 128 | (c & 63));
+} else {
+arr.push(224 | (c >>> 12), 128 | ((c >>> 6) & 63), 128 | (c & 63));
+}
+}
+return new Uint8Array(arr);
+}
+function computeHostChiral16(str) {
+var bytes = utf8Bytes(str);
+var crc = 32897; // 0x8081
+var r65537 = 0;
+var r257 = 0;
+for (var i = 0; i < bytes.length; i++) {
+var bv = bytes[i] & 255;
+crc ^= (bv << 8);
+for (var b = 0; b < 8; b++) {
+crc = (crc & 32768) !== 0 ? (((crc << 1) ^ 4129) & 65535) : ((crc << 1) & 65535);
+}
+r65537 = (r65537 * 131 + bv) % 65537;
+r257 = (r257 * 131 + bv) % 257;
+}
+var fk = ((r65537 & 65535) ^ ((r257 & 255) << 8)) & 65535;
+return ((crc ^ fk) & 65535) >>> 0;
+}
+function getBrowserLocalStorage() {
+try {
+if (typeof window !== "undefined" && window.localStorage) {
+return window.localStorage;
+}
+} catch (_) {}
+return null;
+}
+function rawStorageWrite(key, rawStr) {
+var k = String(key || "");
+memKv[k] = rawStr;
+var ls = getBrowserLocalStorage();
+if (ls) {
+try { ls.setItem(k, rawStr); } catch (_) {}
+}
+}
+function rawStorageRead(key) {
+var k = String(key || "");
+var ls = getBrowserLocalStorage();
+if (ls) {
+try {
+var v = ls.getItem(k);
+if (v !== null && v !== undefined) return v;
+} catch (_) {}
+}
+return memKv[k] !== undefined ? memKv[k] : null;
+}
+function rawStorageRemove(key) {
+var k = String(key || "");
+delete memKv[k];
+var ls = getBrowserLocalStorage();
+if (ls) {
+try { ls.removeItem(k); } catch (_) {}
+}
+}
+var storageBrick = DQF.defineBrick({
+id: "host.storage",
+requires: [],
+optional: ["wire.lz62_bundle", "wire.lz62"],
+doc: {
+summary: "Chiral16-sealed key-value persistence edge (localStorage with file:// & Node Map fallback).",
+in: "{ key, value } JSON-serializable record",
+out: "Chiral16 envelope '#XXXX|<payload>' (decode(key) -> { ok, found, value })",
+guards: [
+"Route all localStorage persistence through host.storage (never raw localStorage in feature bricks); fall back cleanly on file:// or headless Node."
+]
+},
+datum: function () { return [0, 0]; },
+create: function (ports) {
+function encodeKv(spec) {
+if (!spec || typeof spec.key !== "string" || !spec.key) {
+throw new Error("host.storage.encode requires non-empty string 'key'.");
+}
+var val = spec.value === undefined ? null : spec.value;
+var jsonVal = JSON.stringify(val);
+var tag16 = computeHostChiral16(jsonVal);
+var bundlePort = ports.optional("wire.lz62_bundle");
+var packedPayload = (bundlePort && typeof bundlePort.encode === "function")
+? bundlePort.encode(val)
+: null;
+var envelopeObj = {
+v: 1,
+key: spec.key,
+tag16: tag16,
+lz62: packedPayload !== null,
+payload: packedPayload !== null ? packedPayload : val
+};
+var rawEnvelope = JSON.stringify(envelopeObj);
+rawStorageWrite(spec.key, rawEnvelope);
+return { key: spec.key, tag16: tag16, raw: rawEnvelope };
+}
+function decodeKv(keyOrPacket) {
+var key = "";
+var raw = null;
+if (typeof keyOrPacket === "string") {
+key = keyOrPacket;
+raw = rawStorageRead(key);
+} else if (keyOrPacket && typeof keyOrPacket === "object") {
+key = String(keyOrPacket.key || "");
+raw = typeof keyOrPacket.raw === "string" ? keyOrPacket.raw : rawStorageRead(key);
+}
+if (raw === null || raw === undefined) {
+return { key: key, value: null, tag16: 0, found: false };
+}
+var env = null;
+try {
+env = JSON.parse(raw);
+} catch (_) {
+return { key: key, value: raw, tag16: computeHostChiral16(JSON.stringify(raw)), legacy: true };
+}
+if (!env || typeof env !== "object" || env.v !== 1 || env.tag16 === undefined) {
+return { key: key, value: env, tag16: computeHostChiral16(JSON.stringify(env)), legacy: true };
+}
+var bundlePort = ports.optional("wire.lz62_bundle");
+var recovered = (env.lz62 && bundlePort && typeof bundlePort.decode === "function")
+? bundlePort.decode(env.payload)
+: env.payload;
+var expTag = computeHostChiral16(JSON.stringify(recovered));
+if ((env.tag16 >>> 0) !== expTag) {
+throw new Error("host.storage: Chiral16 integrity mismatch on key '" + key + "'.");
+}
+return { key: env.key || key, value: recovered };
+}
+var memUrlHash = "";
+var lastHashWriteMs = 0;
+function writeUrlHash(rigVal, optParamName, optDryRun) {
+var pName = String(optParamName || "dqf").replace(/[^A-Za-z0-9_-]/g, "") || "dqf";
+var jsonStr = JSON.stringify(rigVal === undefined ? null : rigVal);
+var tag16 = computeHostChiral16(jsonStr);
+var tagHex = tag16.toString(16).toUpperCase();
+while (tagHex.length < 4) tagHex = "0" + tagHex;
+var lzPort = ports.optional("wire.lz62");
+var isLz = Boolean(lzPort && typeof lzPort.encode === "function");
+var bodyStr = isLz ? ("L:" + lzPort.encode(jsonStr)) : ("J:" + jsonStr);
+var token = tagHex + "|" + bodyStr;
+var nextHash = "#" + pName + "=" + encodeURIComponent(token);
+if (!optDryRun) {
+memUrlHash = nextHash;
+var nowMs = Date.now();
+if (typeof window !== "undefined" && window.history && typeof window.history.replaceState === "function") {
+if (nowMs - lastHashWriteMs >= 80 || lastHashWriteMs === 0) {
+lastHashWriteMs = nowMs;
+try { window.history.replaceState(null, "", nextHash); } catch (_) {}
+}
+}
+}
+return { hash: nextHash, tag16: tag16, lz62: isLz };
+}
+function readUrlHash(optParamName, optRawHash) {
+var pName = String(optParamName || "dqf").replace(/[^A-Za-z0-9_-]/g, "") || "dqf";
+var rawH = typeof optRawHash === "string"
+? optRawHash
+: ((typeof window !== "undefined" && window.location && typeof window.location.hash === "string" && window.location.hash.length > 1)
+? window.location.hash
+: memUrlHash);
+if (!rawH || rawH.length < 3) return { found: false, value: null, tag16: 0 };
+var body = rawH.charAt(0) === "#" ? rawH.slice(1) : rawH;
+var parts = body.split("&");
+var prefix = pName + "=";
+var encodedTok = "";
+for (var i = 0; i < parts.length; i++) {
+if (parts[i].indexOf(prefix) === 0) {
+encodedTok = parts[i].slice(prefix.length);
+break;
+}
+}
+if (!encodedTok) return { found: false, value: null, tag16: 0 };
+var tok = decodeURIComponent(encodedTok);
+var barIdx = tok.indexOf("|");
+if (barIdx !== 4) throw new Error("host.storage.readUrlHash: malformed Chiral16 hash envelope.");
+var gotTag = parseInt(tok.slice(0, 4), 16) >>> 0;
+var paySpec = tok.slice(5);
+var jsonOut = "";
+if (paySpec.indexOf("L:") === 0) {
+var lzPortR = ports.optional("wire.lz62");
+if (!lzPortR || typeof lzPortR.decode !== "function") {
+throw new Error("host.storage.readUrlHash: wire.lz62 required to unpack L: hash.");
+}
+jsonOut = lzPortR.decode(paySpec.slice(2));
+} else if (paySpec.indexOf("J:") === 0) {
+jsonOut = paySpec.slice(2);
+} else {
+throw new Error("host.storage.readUrlHash: unknown hash payload mode.");
+}
+if (computeHostChiral16(jsonOut) !== gotTag) {
+throw new Error("host.storage.readUrlHash: Chiral16 integrity mismatch on URL hash.");
+}
+return { found: true, value: JSON.parse(jsonOut), tag16: gotTag };
+}
+return {
+encode: encodeKv,
+decode: decodeKv,
+ops: {
+computeTag16: computeHostChiral16,
+set: function (key, value) { return encodeKv({ key: key, value: value }); },
+get: function (key, fallbackVal) {
+try {
+var res = decodeKv(key);
+if (res && res.found === false) return fallbackVal !== undefined ? fallbackVal : null;
+return res.value;
+} catch (_) {
+return fallbackVal !== undefined ? fallbackVal : null;
+}
+},
+remove: rawStorageRemove,
+writeUrlHash: writeUrlHash,
+readUrlHash: readUrlHash,
+drawEntropyU32: drawHardwareEntropyU32
+},
+verify: function () {
+var k = "__dqf_host_storage_selfcheck__";
+var sample = { skin: "ece", taps: [5858, 2426, 1005, 711], pair: [24, 17] };
+var pkt = encodeKv({ key: k, value: sample });
+var dec = decodeKv(pkt);
+var tamperCaught = false;
+try {
+var badObj = JSON.parse(pkt.raw);
+badObj.tag16 = (badObj.tag16 ^ 1) >>> 0;
+decodeKv({ key: k, raw: JSON.stringify(badObj) });
+} catch (_) {
+tamperCaught = true;
+}
+rawStorageRemove(k);
+var miss = decodeKv(k);
+var hPkt = writeUrlHash({ skin: "music", slots: ["AX1528028C0", "PG170489A4B"] }, "dqf", true);
+var hDec = readUrlHash("dqf", hPkt.hash);
+var hashTamperCaught = false;
+try {
+var flipCh = hPkt.hash.indexOf("#dqf=0") === 0 ? "#dqf=1" + hPkt.hash.slice(6) : "#dqf=0" + hPkt.hash.slice(6);
+readUrlHash("dqf", flipCh);
+} catch (_) {
+hashTamperCaught = true;
+}
+memUrlHash = "";
+return Boolean(
+tamperCaught &&
+hashTamperCaught &&
+hDec.found === true &&
+hDec.value &&
+hDec.value.skin === "music" &&
+miss.found === false &&
+dec.key === k &&
+JSON.stringify(dec.value) === JSON.stringify(sample)
+);
+}
+};
+}
+}, install_host_bridge);
+var clipboardBrick = DQF.defineBrick({
+id: "host.clipboard",
+requires: [],
+doc: {
+summary: "Platform clipboard edge adapter with headless dryRun support.",
+in: "string text (or { text, dryRun })",
+out: "{ ok, length, tag16 } receipt (decode() -> last copied string)",
+guards: [
+"Verify Chiral16 tag16 on decode and pass { dryRun: true } inside headless verify() tests."
+]
+},
+datum: function () { return [0, 0]; },
+create: function () {
+function encodeClip(textIn, opts) {
+var txt = String(textIn === undefined || textIn === null ? "" : textIn);
+var dryRun = Boolean(opts && opts.dryRun);
+lastClipText = txt;
+if (!dryRun) {
+if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+try {
+var pr = navigator.clipboard.writeText(txt);
+if (pr && typeof pr.catch === "function") pr.catch(function () {});
+} catch (_) {}
+} else if (typeof document !== "undefined" && document.body) {
+try {
+var ta = document.createElement("textarea");
+ta.value = txt;
+ta.style.position = "fixed";
+ta.style.opacity = "0";
+document.body.appendChild(ta);
+ta.select();
+document.execCommand("copy");
+document.body.removeChild(ta);
+} catch (_) {}
+}
+}
+return { text: txt, tag16: computeHostChiral16(txt), byteLen: utf8Bytes(txt).length };
+}
+function decodeClip(packet) {
+if (!packet || typeof packet.text !== "string") {
+throw new Error("host.clipboard.decode requires sealed clipboard packet.");
+}
+if ((packet.tag16 >>> 0) !== computeHostChiral16(packet.text)) {
+throw new Error("host.clipboard: Chiral16 mismatch.");
+}
+return packet.text;
+}
+return {
+encode: encodeClip,
+decode: decodeClip,
+ops: {
+copy: encodeClip,
+last: function () { return lastClipText; }
+},
+verify: function () {
+var prev = lastClipText;
+var p = encodeClip("[ @ (1,0) -> # @ (0,0) . ]", { dryRun: true });
+var back = decodeClip(p);
+lastClipText = prev;
+return back === "[ @ (1,0) -> # @ (0,0) . ]";
+}
+};
+}
+}, install_host_bridge);
+var fileIoBrick = DQF.defineBrick({
+id: "host.file_io",
+requires: [],
+doc: {
+summary: "Offline Blob download & byte-envelope file edge adapter.",
+in: "{ filename, content, mimeType, dryRun }",
+out: "{ ok, filename, byteLength, tag16 } file receipt",
+guards: [
+"Encapsulate Blob/URL.createObjectURL strictly inside host.file_io with headless dryRun verification."
+]
+},
+datum: function () { return [0, 0]; },
+create: function () {
+function encodeFile(spec) {
+if (!spec || typeof spec.filename !== "string" || !spec.filename) {
+throw new Error("host.file_io.encode requires 'filename'.");
+}
+var mime = String(spec.mime || "text/plain;charset=utf-8");
+var content = String(spec.content === undefined ? "" : spec.content);
+return {
+filename: spec.filename,
+mime: mime,
+content: content,
+tag16: computeHostChiral16(spec.filename + "\n" + content),
+byteLen: utf8Bytes(content).length
+};
+}
+function decodeFile(pkt) {
+if (!pkt || typeof pkt.filename !== "string" || typeof pkt.content !== "string") {
+throw new Error("host.file_io.decode requires file envelope.");
+}
+var exp = computeHostChiral16(pkt.filename + "\n" + pkt.content);
+if ((pkt.tag16 >>> 0) !== exp) {
+throw new Error("host.file_io: Chiral16 file integrity mismatch.");
+}
+return { filename: pkt.filename, mime: pkt.mime, content: pkt.content };
+}
+function triggerDownload(filename, mime, contentOrBytes) {
+if (typeof document === "undefined" || typeof Blob === "undefined" || typeof URL === "undefined" || !URL.createObjectURL) {
+return false;
+}
+var blob = new Blob([contentOrBytes], { type: mime || "application/octet-stream" });
+var url = URL.createObjectURL(blob);
+var a = document.createElement("a");
+a.href = url;
+a.download = filename;
+document.body.appendChild(a);
+a.click();
+document.body.removeChild(a);
+setTimeout(function () { URL.revokeObjectURL(url); }, 250);
+return true;
+}
+function readInputFile(fileObj, cb) {
+if (!fileObj || typeof FileReader === "undefined") return false;
+var rdr = new FileReader();
+rdr.onload = function () {
+if (typeof cb === "function") cb(String(rdr.result || ""), fileObj.name || "file");
+};
+rdr.readAsText(fileObj);
+return true;
+}
+function readInputBytes(fileObj, cb) {
+if (!fileObj || typeof FileReader === "undefined") return false;
+var rdr = new FileReader();
+rdr.onload = function () {
+var u8 = rdr.result ? new Uint8Array(rdr.result) : new Uint8Array(0);
+if (typeof cb === "function") cb(u8, fileObj.name || "file.mid");
+};
+rdr.readAsArrayBuffer(fileObj);
+return true;
+}
+function createWorkerUrl(jsSource) {
+if (typeof Blob === "undefined" || typeof URL === "undefined" || !URL.createObjectURL) {
+return "";
+}
+var blob = new Blob([String(jsSource || "")], { type: "application/javascript" });
+return URL.createObjectURL(blob);
+}
+function revokeWorkerUrl(url) {
+if (!url || typeof URL === "undefined" || typeof URL.revokeObjectURL !== "function") return false;
+try { URL.revokeObjectURL(url); return true; } catch (_) { return false; }
+}
+function openMailto(specIn) {
+var sp = specIn || {};
+var toAddr = String(sp.to || "").replace(/[\r\n<>]/g, "").trim();
+var subj = String(sp.subject || "[DQF-IX1-FEEDBACK] Studio Ratings").replace(/[\r\n]+/g, " ").trim();
+var rawBody = String(sp.body === undefined ? "" : sp.body);
+var maxChars = Math.max(240, Math.trunc(sp.maxBodyChars || 1750));
+var clipped = rawBody.length > maxChars
+? (rawBody.slice(0, maxChars) + "\n...[full packet copied to clipboard]")
+: rawBody;
+var uri = "mailto:" + encodeURIComponent(toAddr) +
+"?subject=" + encodeURIComponent(subj) +
+"&body=" + encodeURIComponent(clipped);
+var dry = Boolean(sp.dryRun);
+if (!dry && typeof window !== "undefined" && window.location) {
+try {
+window.location.href = uri;
+} catch (_) {}
+}
+return {
+ok: true,
+uriLength: uri.length,
+truncated: rawBody.length > maxChars,
+tag16: computeHostChiral16(subj + "\n" + rawBody)
+};
+}
+function shareOrDownloadText(specIn) {
+var sp = specIn || {};
+var fname = String(sp.filename || "dqf_feedback.txt");
+var title = String(sp.title || fname);
+var text = String(sp.text === undefined ? "" : sp.text);
+var mime = String(sp.mime || "text/plain;charset=utf-8");
+var dry = Boolean(sp.dryRun);
+var tag = computeHostChiral16(fname + "\n" + text);
+if (dry) {
+return { ok: true, mode: "dry_run", filename: fname, byteLen: utf8Bytes(text).length, tag16: tag };
+}
+if (typeof navigator !== "undefined" && navigator && typeof navigator.share === "function") {
+try {
+var pr = navigator.share({ title: title, text: text });
+if (pr && typeof pr.catch === "function") {
+pr.catch(function () {
+triggerDownload(fname, mime, text);
+});
+}
+return { ok: true, mode: "web_share", filename: fname, byteLen: utf8Bytes(text).length, tag16: tag };
+} catch (_) {}
+}
+var dlOk = triggerDownload(fname, mime, text);
+return { ok: dlOk, mode: "download", filename: fname, byteLen: utf8Bytes(text).length, tag16: tag };
+}
+return {
+encode: encodeFile,
+decode: decodeFile,
+ops: {
+download: triggerDownload,
+openMailto: openMailto,
+shareOrDownloadText: shareOrDownloadText,
+readInputFile: readInputFile,
+readInputBytes: readInputBytes,
+createWorkerUrl: createWorkerUrl,
+revokeWorkerUrl: revokeWorkerUrl
+},
+verify: function () {
+var env = encodeFile({ filename: "test.csv", mime: "text/csv", content: "A,B\n17,12" });
+var dec = decodeFile(env);
+var mRes = openMailto({ to: "bryadams706@gmail.com", subject: "[DQF-IX1-FEEDBACK] Test", body: "IX1FAAA0000", dryRun: true });
+var sRes = shareOrDownloadText({ filename: "ix1.txt", title: "IX1", text: "IX1FAAA0000", dryRun: true });
+return Boolean(dec.filename === "test.csv" && dec.content === "A,B\n17,12" && mRes.ok && mRes.uriLength > 24 && sRes.ok);
+}
+};
+}
+}, install_host_bridge);
+function clampInt24(v) {
+var n = Math.trunc(v);
+if (n > INT24_MAX) return INT24_MAX;
+if (n < -INT24_MAX) return -INT24_MAX;
+return n === 0 ? 0 : n;
+}
+function encodeWav24StereoBytes(leftSamples, rightSamples, sampleRateIn) {
+var sr = Math.max(8000, Math.trunc(sampleRateIn || DEFAULT_SR));
+var nFrames = leftSamples ? leftSamples.length : 0;
+var rArr = rightSamples && rightSamples.length === nFrames ? rightSamples : leftSamples;
+var numCh = 2;
+var bytesPerSample = 3;
+var blockAlign = numCh * bytesPerSample;
+var byteRate = sr * blockAlign;
+var dataSize = nFrames * blockAlign;
+var buf = new ArrayBuffer(44 + dataSize);
+var view = new DataView(buf);
+var u8 = new Uint8Array(buf);
+var riff = "RIFF____WAVEfmt ";
+for (var c = 0; c < 16; c++) u8[c] = riff.charCodeAt(c);
+view.setUint32(4, 36 + dataSize, true);
+view.setUint32(16, 16, true);
+view.setUint16(20, 1, true);
+view.setUint16(22, numCh, true);
+view.setUint32(24, sr, true);
+view.setUint32(28, byteRate, true);
+view.setUint16(32, blockAlign, true);
+view.setUint16(34, 24, true);
+u8[36] = 100; u8[37] = 97; u8[38] = 116; u8[39] = 97;
+view.setUint32(40, dataSize, true);
+var wp = 44;
+var peak = 0;
+for (var i = 0; i < nFrames; i++) {
+var sL = clampInt24(leftSamples[i]);
+var sR = clampInt24(rArr[i]);
+var mag = Math.max(Math.abs(sL), Math.abs(sR));
+if (mag > peak) peak = mag;
+if (sL < 0) sL += 16777216;
+if (sR < 0) sR += 16777216;
+u8[wp] = sL & 255; u8[wp + 1] = (sL >>> 8) & 255; u8[wp + 2] = (sL >>> 16) & 255;
+u8[wp + 3] = sR & 255; u8[wp + 4] = (sR >>> 8) & 255; u8[wp + 5] = (sR >>> 16) & 255;
+wp += 6;
+}
+return { wavBytes: u8, buffer: buf, peakInt24: peak, frames: nFrames, sampleRate: sr };
+}
+function decodeWav24StereoBytes(u8In) {
+var u8 = u8In instanceof Uint8Array ? u8In : new Uint8Array(u8In);
+if (u8.length < 44) throw new Error("host.pcm_int24: WAV shorter than 44-byte header.");
+var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+var sr = dv.getUint32(24, true);
+var dataSize = dv.getUint32(40, true);
+var nFrames = Math.trunc(dataSize / 6);
+var left = new Int32Array(nFrames);
+var right = new Int32Array(nFrames);
+var rp = 44;
+for (var i = 0; i < nFrames; i++) {
+var uL = (u8[rp] | (u8[rp + 1] << 8) | (u8[rp + 2] << 16)) >>> 0;
+var uR = (u8[rp + 3] | (u8[rp + 4] << 8) | (u8[rp + 5] << 16)) >>> 0;
+left[i] = uL >= 8388608 ? (uL - 16777216) : uL;
+right[i] = uR >= 8388608 ? (uR - 16777216) : uR;
+rp += 6;
+}
+return { left: left, right: right, sampleRate: sr, frames: nFrames };
+}
+var activePcmSources = [];
+var activePcmStreams = [];
+var pcmGeneration = 0;
+var pcmAudioBufCache = Object.create(null);
+var pcmAudioBufKeys = [];
+function fingerprintPcmInt24(lArr, rArr, srIn) {
+var sr = Math.max(8000, Math.trunc(srIn || DEFAULT_SR));
+var n = lArr ? lArr.length : 0;
+var r = (rArr && rArr.length === n) ? rArr : lArr;
+var r65 = (sr + n) % 65537;
+var r257 = (sr ^ n) % 257;
+var rawS = Math.max(1, Math.trunc(n / 131));
+var stride = (rawS & 1) === 0 ? (rawS + 1) : rawS;
+for (var i = 0; i < n; i += stride) {
+var vL = (clampInt24(lArr[i]) + 8388608) >>> 0;
+var vR = (clampInt24(r[i]) + 8388608) >>> 0;
+r65 = (r65 * 131 + (vL & 65535) + ((vR & 255) << 8)) % 65537;
+r257 = (r257 * 131 + (vL >>> 16) + (vR & 255)) % 257;
+}
+if (n > 1) {
+var fL = (clampInt24(lArr[n - 1]) + 8388608) >>> 0;
+var fR = (clampInt24(r[n - 1]) + 8388608) >>> 0;
+r65 = (r65 * 131 + (fL & 65535) + ((fR & 255) << 8)) % 65537;
+r257 = (r257 * 131 + (fL >>> 16) + (fR & 255)) % 257;
+}
+return sr + ":" + n + ":" + r65 + ":" + r257;
+}
+function stopAllInt24() {
+pcmGeneration = (pcmGeneration + 1) >>> 0;
+while (activePcmStreams.length > 0) {
+var strm = activePcmStreams.pop();
+try { strm.stop(); } catch (_) {}
+}
+while (activePcmSources.length > 0) {
+var node = activePcmSources.pop();
+try { node.stop(); } catch (_) {}
+}
+return true;
+}
+function createInt24HardwareStream(sampleRateIn) {
+var sr = Math.max(8000, Math.trunc(sampleRateIn || DEFAULT_SR));
+var AC = (typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext)) || null;
+if (AC && !sharedAudioCtx) {
+try { sharedAudioCtx = new AC(); } catch (_) {}
+}
+var ctx = sharedAudioCtx || null;
+if (ctx && ctx.state === "suspended") {
+try { ctx.resume(); } catch (_) {}
+}
+var myGen = pcmGeneration;
+var baseTimeSec = 0;
+var baseAnchored = false;
+var scheduledFrames = 0;
+var completedFrames = 0;
+var streamSources = [];
+var closed = false;
+var streamApi = {
+isHeadless: !ctx,
+scheduledFrames: function () { return scheduledFrames; },
+completedFrames: function () { return completedFrames; },
+pushSlabInt24: function (leftSamples, rightSamples, optOnEndedFn) {
+if (closed || myGen !== pcmGeneration || !leftSamples || !leftSamples.length) return false;
+var nFrames = leftSamples.length;
+var rArr = (rightSamples && rightSamples.length === nFrames) ? rightSamples : leftSamples;
+var packed = encodeWav24StereoBytes(leftSamples, rArr, sr);
+var myStartFrame = scheduledFrames;
+scheduledFrames += nFrames;
+if (!ctx) {
+completedFrames = scheduledFrames;
+if (typeof optOnEndedFn === "function") optOnEndedFn(completedFrames);
+return true;
+}
+ctx.decodeAudioData(packed.buffer, function (audioBuf) {
+if (closed || myGen !== pcmGeneration) return;
+var nowSec = ctx.currentTime;
+if (!baseAnchored || (baseTimeSec + (myStartFrame / sr)) < nowSec) {
+baseTimeSec = nowSec + (3600 / sr) - (myStartFrame / sr);
+baseAnchored = true;
+}
+var src = ctx.createBufferSource();
+src.buffer = audioBuf;
+src.connect(ctx.destination);
+streamSources.push(src);
+activePcmSources.push(src);
+src.onended = function () {
+var si = streamSources.indexOf(src);
+if (si >= 0) streamSources.splice(si, 1);
+var gi = activePcmSources.indexOf(src);
+if (gi >= 0) activePcmSources.splice(gi, 1);
+if (myStartFrame + nFrames > completedFrames) {
+completedFrames = myStartFrame + nFrames;
+}
+if (!closed && myGen === pcmGeneration && typeof optOnEndedFn === "function") {
+optOnEndedFn(completedFrames);
+}
+};
+src.start(baseTimeSec + (myStartFrame / sr));
+});
+return true;
+},
+queuedAheadMs: function () {
+if (closed || scheduledFrames === 0) return 0;
+if (!ctx || !baseAnchored) return Math.trunc(((scheduledFrames - completedFrames) * 1000) / sr);
+var endSec = baseTimeSec + (scheduledFrames / sr);
+var remMs = Math.trunc((endSec - ctx.currentTime) * 1000);
+return remMs > 0 ? remMs : 0;
+},
+playedFrames: function () {
+if (closed) return completedFrames;
+if (!ctx || !baseAnchored) return completedFrames;
+var elapSec = ctx.currentTime - baseTimeSec;
+if (elapSec <= 0) return 0;
+var est = Math.trunc(elapSec * sr);
+return est > scheduledFrames ? scheduledFrames : est;
+},
+stop: function () {
+if (closed) return false;
+closed = true;
+var idxMe = activePcmStreams.indexOf(streamApi);
+if (idxMe >= 0) activePcmStreams.splice(idxMe, 1);
+while (streamSources.length > 0) {
+var s = streamSources.pop();
+var gi = activePcmSources.indexOf(s);
+if (gi >= 0) activePcmSources.splice(gi, 1);
+try { s.stop(); } catch (_) {}
+}
+return true;
+}
+};
+activePcmStreams.push(streamApi);
+return streamApi;
+}
+function playInt24HardwareEdge(leftSamples, rightSamples, sampleRateIn, optOnStartFn) {
+var AC = (typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext)) || null;
+if (!AC || !leftSamples || !leftSamples.length) return false;
+if (!sharedAudioCtx) {
+try { sharedAudioCtx = new AC(); } catch (_) { return false; }
+}
+if (sharedAudioCtx.state === "suspended") sharedAudioCtx.resume();
+var sr = Math.max(8000, Math.trunc(sampleRateIn || DEFAULT_SR));
+var rArr = (rightSamples && rightSamples.length === leftSamples.length) ? rightSamples : leftSamples;
+var canCache = leftSamples.length <= 96000;
+var cacheKey = canCache ? fingerprintPcmInt24(leftSamples, rArr, sr) : "";
+var handle = {
+ok: true,
+stopped: false,
+src: null,
+stop: function () {
+handle.stopped = true;
+if (handle.src) {
+var sNode = handle.src;
+handle.src = null;
+var sIdx = activePcmSources.indexOf(sNode);
+if (sIdx >= 0) activePcmSources.splice(sIdx, 1);
+try { sNode.stop(); } catch (_) {}
+}
+}
+};
+function startDecodedBuffer(audioBuf) {
+if (handle.stopped) return;
+var src = sharedAudioCtx.createBufferSource();
+src.buffer = audioBuf;
+src.connect(sharedAudioCtx.destination);
+handle.src = src;
+activePcmSources.push(src);
+src.onended = function () {
+if (handle.src === src) handle.src = null;
+var idx = activePcmSources.indexOf(src);
+if (idx >= 0) activePcmSources.splice(idx, 1);
+};
+src.start();
+if (typeof optOnStartFn === "function") optOnStartFn(Date.now());
+}
+if (canCache && pcmAudioBufCache[cacheKey]) {
+startDecodedBuffer(pcmAudioBufCache[cacheKey]);
+return handle;
+}
+var myGen = pcmGeneration;
+var packed = encodeWav24StereoBytes(leftSamples, rArr, sr);
+sharedAudioCtx.decodeAudioData(packed.buffer, function (decoded) {
+if (canCache && !pcmAudioBufCache[cacheKey]) {
+if (pcmAudioBufKeys.length >= 48) {
+var evicted = pcmAudioBufKeys.shift();
+delete pcmAudioBufCache[evicted];
+}
+pcmAudioBufKeys.push(cacheKey);
+pcmAudioBufCache[cacheKey] = decoded;
+}
+if (myGen !== pcmGeneration || handle.stopped) return;
+startDecodedBuffer(decoded);
+});
+return handle;
+}
+var pcmBrick = DQF.defineBrick({
+id: "host.pcm_int24",
+requires: [],
+doc: {
+summary: "Zero-float 48 kHz signed 24-bit stereo RIFF/WAVE audio hardware edge stepper.",
+in: "{ cursor, sampleRate, pcmL: Int32Array, pcmR: Int32Array, play }",
+out: "{ state, receipt: { wavBytes: Uint8Array, tag16 } } (stepRev stops playback & restores int24 PCM)",
+guards: [
+"Feed WebAudio via decodeAudioData on 48 kHz 24-bit RIFF/WAVE bytes (0 JS Float32Array buffers) and use odd coprime stride in fingerprintPcmInt24."
+]
+},
+datum: function () { return [0, 0]; },
+create: function () {
+return {
+stepFwd: function (input) {
+var cur = Math.trunc((input && input.cursor) || 0);
+var sr = Math.trunc((input && input.sampleRate) || DEFAULT_SR);
+var lIn = (input && input.left) || new Int32Array(0);
+var rIn = (input && input.right) || lIn;
+var packed = encodeWav24StereoBytes(lIn, rIn, sr);
+return {
+state: {
+cursor: cur + packed.frames,
+sampleRate: packed.sampleRate,
+peakInt24: packed.peakInt24,
+wavBytes: packed.wavBytes
+},
+receipt: {
+prevCursor: cur,
+sampleRate: packed.sampleRate,
+wavBytes: packed.wavBytes
+}
+};
+},
+stepRev: function (bundle) {
+var rc = bundle.receipt;
+var unpacked = decodeWav24StereoBytes(rc.wavBytes);
+return {
+cursor: rc.prevCursor,
+sampleRate: rc.sampleRate,
+left: unpacked.left,
+right: unpacked.right
+};
+},
+ops: {
+INT24_MAX: INT24_MAX,
+SAMPLE_RATE: DEFAULT_SR,
+clampInt24: clampInt24,
+encodeWav24Bytes: encodeWav24StereoBytes,
+decodeWav24Bytes: decodeWav24StereoBytes,
+fingerprintPcm: fingerprintPcmInt24,
+playInt24: playInt24HardwareEdge,
+createInt24Stream: createInt24HardwareStream,
+stopAll: stopAllInt24
+},
+verify: function () {
+var blkL = new Int32Array([0, 414200, -8388607, 8388607]);
+var blkR = new Int32Array([-171600, 0, 8388607, -8388607]);
+var fp1 = fingerprintPcmInt24(blkL, blkR, 48000);
+var fp2 = fingerprintPcmInt24(blkR, blkL, 48000);
+if (!fp1 || fp1 === fp2) return false;
+var fwd = pcmBrick.stepFwd({ cursor: 128, sampleRate: 48000, left: blkL, right: blkR });
+if (fwd.state.cursor !== 132 || fwd.state.peakInt24 !== 8388607) return false;
+var rev = pcmBrick.stepRev(fwd);
+if (rev.cursor !== 128 || rev.left.length !== 4) return false;
+for (var i = 0; i < 4; i++) {
+if (rev.left[i] !== blkL[i] || rev.right[i] !== blkR[i]) return false;
+}
+var strm = createInt24HardwareStream(48000);
+var slabA = new Int32Array(2400);
+var slabB = new Int32Array(2400);
+slabA[0] = 320000; slabB[2399] = -320000;
+if (!strm.pushSlabInt24(slabA, slabB) || !strm.pushSlabInt24(slabB, slabA)) return false;
+if (strm.scheduledFrames() !== 4800) return false;
+strm.stop();
+return true;
+}
+};
+}
+}, install_host_bridge);
+var INT16_MAX = 32767;
+var INT16_MIN = -32768;
+var activeMicSessions = [];
+function clampInt16(v) {
+var n = Math.trunc(v || 0);
+if (n > INT16_MAX) return INT16_MAX;
+if (n < INT16_MIN) return INT16_MIN;
+return n === 0 ? 0 : n;
+}
+function packInt16MonoBytes(samplesIn, sampleRateIn) {
+var sr = Math.max(8000, Math.trunc(sampleRateIn || DEFAULT_SR));
+var n = samplesIn ? samplesIn.length : 0;
+var u8 = new Uint8Array(8 + n * 2);
+var dv = new DataView(u8.buffer);
+dv.setUint32(0, sr >>> 0, true);
+dv.setUint32(4, n >>> 0, true);
+var peak = 0;
+var wp = 8;
+for (var i = 0; i < n; i++) {
+var s = clampInt16(samplesIn[i]);
+var av = s < 0 ? -s : s;
+if (av > peak) peak = av;
+var u = s < 0 ? (s + 65536) : s;
+u8[wp] = u & 255;
+u8[wp + 1] = (u >>> 8) & 255;
+wp += 2;
+}
+return { pcmBytes: u8, frames: n, sampleRate: sr, peakInt16: peak };
+}
+function unpackInt16MonoBytes(bytesIn) {
+var u8 = bytesIn instanceof Uint8Array ? bytesIn : new Uint8Array(bytesIn || 0);
+if (u8.length < 8) return { samples: new Int16Array(0), sampleRate: DEFAULT_SR, frames: 0 };
+var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+var sr = dv.getUint32(0, true);
+var n = Math.min(dv.getUint32(4, true), Math.trunc((u8.length - 8) / 2));
+var out = new Int16Array(n);
+var rp = 8;
+for (var i = 0; i < n; i++) {
+var u = (u8[rp] | (u8[rp + 1] << 8)) & 65535;
+out[i] = u >= 32768 ? (u - 65536) : u;
+rp += 2;
+}
+return { samples: out, sampleRate: sr, frames: n };
+}
+function fingerprintMicInt16(samplesIn, srIn) {
+var sr = Math.max(8000, Math.trunc(srIn || DEFAULT_SR));
+var n = samplesIn ? samplesIn.length : 0;
+var r65 = (sr + n) % 65537;
+var r257 = (sr ^ n) % 257;
+var rawS = Math.max(1, Math.trunc(n / 131));
+var stride = (rawS & 1) === 0 ? (rawS + 1) : rawS;
+for (var i = 0; i < n; i += stride) {
+var v = (clampInt16(samplesIn[i]) + 32768) >>> 0;
+r65 = (r65 * 131 + v) % 65537;
+r257 = (r257 * 131 + (v & 255) + (v >>> 8)) % 257;
+}
+if (n > 1) {
+var fn = (clampInt16(samplesIn[n - 1]) + 32768) >>> 0;
+r65 = (r65 * 131 + fn) % 65537;
+r257 = (r257 * 131 + (fn & 255)) % 257;
+}
+return sr + ":" + n + ":" + r65 + ":" + r257;
+}
+function stopAllMicStreams() {
+while (activeMicSessions.length > 0) {
+var sess = activeMicSessions.pop();
+try { sess.stop(); } catch (_) {}
+}
+return true;
+}
+function openMicStreamHardwareEdge(optsIn) {
+var o = optsIn || {};
+var slabFrames = (o.slabFrames === 1024 || o.slabFrames === 2048 || o.slabFrames === 4096) ? o.slabFrames : 2048;
+var onSlab = typeof o.onSlab === "function" ? o.onSlab : null;
+var onState = typeof o.onState === "function" ? o.onState : null;
+if (o.dryRun) {
+var drySlab = new Int16Array(slabFrames);
+drySlab[0] = 0; drySlab[1] = 8192; drySlab[2] = -8192;
+if (onSlab) onSlab({ slab16: drySlab, sampleRate: DEFAULT_SR, frameCursor: slabFrames, peak16: 8192, meanAbs16: 8 });
+return { ok: true, dryRun: true, slabFrames: slabFrames, stop: function () { return true; } };
+}
+var nav = (typeof globalThis !== "undefined" && globalThis.navigator) ? globalThis.navigator : null;
+var AC = (typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext)) || null;
+if (!nav || !nav.mediaDevices || typeof nav.mediaDevices.getUserMedia !== "function" || !AC) {
+if (onState) onState({ ok: false, status: "unsupported", reason: "Microphone capture unavailable in this host; use Demo Voice Take." });
+return { ok: false, status: "unsupported", stop: function () { return false; } };
+}
+var closed = false;
+var mediaStream = null;
+var srcNode = null;
+var procNode = null;
+var muteGain = null;
+var frameCursor = 0;
+var sessionHandle = {
+ok: true,
+isActive: function () { return !closed; },
+stop: function () {
+if (closed) return false;
+closed = true;
+var idx = activeMicSessions.indexOf(sessionHandle);
+if (idx >= 0) activeMicSessions.splice(idx, 1);
+if (procNode) {
+try { procNode.onaudioprocess = null; procNode.disconnect(); } catch (_) {}
+procNode = null;
+}
+if (srcNode) {
+try { srcNode.disconnect(); } catch (_) {}
+srcNode = null;
+}
+if (muteGain) {
+try { muteGain.disconnect(); } catch (_) {}
+muteGain = null;
+}
+if (mediaStream && typeof mediaStream.getTracks === "function") {
+var trks = mediaStream.getTracks();
+for (var t = 0; t < trks.length; t++) {
+try { trks[t].stop(); } catch (_) {}
+}
+}
+mediaStream = null;
+if (onState) onState({ ok: true, status: "stopped" });
+return true;
+}
+};
+activeMicSessions.push(sessionHandle);
+nav.mediaDevices.getUserMedia({
+audio: {
+echoCancellation: false,
+noiseSuppression: false,
+autoGainControl: false
+}
+}).then(function (stream) {
+if (closed) {
+var tEarly = stream.getTracks();
+for (var e = 0; e < tEarly.length; e++) { try { tEarly[e].stop(); } catch (_) {} }
+return;
+}
+mediaStream = stream;
+if (!sharedAudioCtx) {
+try { sharedAudioCtx = new AC(); } catch (_) {}
+}
+var ctx = sharedAudioCtx;
+if (!ctx) {
+sessionHandle.stop();
+return;
+}
+if (ctx.state === "suspended") {
+try { ctx.resume(); } catch (_) {}
+}
+var srActual = Math.max(8000, Math.trunc(ctx.sampleRate || DEFAULT_SR));
+srcNode = ctx.createMediaStreamSource(stream);
+procNode = ctx.createScriptProcessor(slabFrames, 1, 1);
+muteGain = ctx.createGain();
+muteGain.gain.value = 0;
+procNode.onaudioprocess = function (ev) {
+if (closed || !onSlab) return;
+var ch0 = ev.inputBuffer.getChannelData(0);
+var len = ch0.length;
+var slab16 = new Int16Array(len);
+var pk = 0;
+var sumA = 0;
+for (var k = 0; k < len; k++) {
+var q = clampInt16(Math.trunc(ch0[k] * INT16_MAX));
+slab16[k] = q;
+var aq = q < 0 ? -q : q;
+if (aq > pk) pk = aq;
+sumA += aq;
+}
+frameCursor += len;
+onSlab({
+slab16: slab16,
+sampleRate: srActual,
+frameCursor: frameCursor,
+peak16: pk,
+meanAbs16: len > 0 ? Math.trunc(sumA / len) : 0
+});
+};
+srcNode.connect(procNode);
+procNode.connect(muteGain);
+muteGain.connect(ctx.destination);
+if (onState) onState({ ok: true, status: "listening", sampleRate: srActual, slabFrames: slabFrames });
+}).catch(function (err) {
+closed = true;
+var idxE = activeMicSessions.indexOf(sessionHandle);
+if (idxE >= 0) activeMicSessions.splice(idxE, 1);
+if (onState) onState({ ok: false, status: "denied", reason: String((err && err.message) || "Mic permission declined") });
+});
+return sessionHandle;
+}
+var micBrick = DQF.defineBrick({
+id: "host.mic_int16",
+requires: [],
+doc: {
+summary: "Zero-float 48 kHz signed 16-bit mono microphone hardware capture edge stepper.",
+in: "{ cursor, sampleRate, samples: Int16Array }",
+out: "{ state, receipt: { pcmBytes: Uint8Array } } (stepRev restores exact Int16Array mic slab)",
+rosettaRef: ["KERNEL", "S20"],
+guards: [
+"Quantize WebAudio microphone input once at the host.mic_int16 boundary via Math.trunc(sample * 32767) into Int16Array so downstream SISO bricks see 0 floats."
+]
+},
+datum: function () { return [0, 0]; },
+create: function () {
+return {
+stepFwd: function (input) {
+var cur = Math.trunc((input && input.cursor) || 0);
+var sr = Math.trunc((input && input.sampleRate) || DEFAULT_SR);
+var rawS = (input && input.samples) || new Int16Array(0);
+var sArr = rawS instanceof Int16Array ? rawS : Int16Array.from(rawS);
+var packed = packInt16MonoBytes(sArr, sr);
+return {
+state: {
+cursor: cur + packed.frames,
+sampleRate: packed.sampleRate,
+peakInt16: packed.peakInt16,
+pcmBytes: packed.pcmBytes
+},
+receipt: {
+prevCursor: cur,
+sampleRate: packed.sampleRate,
+pcmBytes: packed.pcmBytes
+}
+};
+},
+stepRev: function (bundle) {
+var rc = bundle.receipt;
+var unpacked = unpackInt16MonoBytes(rc.pcmBytes);
+return {
+cursor: rc.prevCursor,
+sampleRate: rc.sampleRate,
+samples: unpacked.samples
+};
+},
+ops: {
+INT16_MAX: INT16_MAX,
+SAMPLE_RATE: DEFAULT_SR,
+clampInt16: clampInt16,
+packInt16Bytes: packInt16MonoBytes,
+unpackInt16Bytes: unpackInt16MonoBytes,
+fingerprintMicInt16: fingerprintMicInt16,
+openMicStream: openMicStreamHardwareEdge,
+stopAllMic: stopAllMicStreams
+},
+verify: function () {
+var blk = new Int16Array([0, 14142, -32768, 32767]);
+var fp1 = fingerprintMicInt16(blk, 48000);
+var fp2 = fingerprintMicInt16(new Int16Array([32767, -32768, 14142, 0]), 48000);
+if (!fp1 || fp1 === fp2) return false;
+var fwd = micBrick.stepFwd({ cursor: 2048, sampleRate: 48000, samples: blk });
+if (fwd.state.cursor !== 2052 || fwd.state.peakInt16 !== 32768) return false;
+var rev = micBrick.stepRev(fwd);
+if (rev.cursor !== 2048 || rev.samples.length !== 4) return false;
+for (var i = 0; i < 4; i++) {
+if (rev.samples[i] !== blk[i]) return false;
+}
+var dryGot = 0;
+var dryHandle = openMicStreamHardwareEdge({
+slabFrames: 2048,
+dryRun: true,
+onSlab: function (sObj) { if (sObj && sObj.slab16 && sObj.slab16.length === 2048) dryGot = 1; }
+});
+return Boolean(dryHandle && dryHandle.ok && dryGot === 1);
+}
+};
+}
+}, install_host_bridge);
+var fallbackEntropyCursor = 2654435769;
+function drawHardwareEntropyU32(optDryRun) {
+if (!optDryRun && typeof crypto !== "undefined" && crypto && typeof crypto.getRandomValues === "function") {
+try {
+var buf = new Uint32Array(1);
+crypto.getRandomValues(buf);
+var v = buf[0] >>> 0;
+if (v !== 0) return v;
+} catch (_) {}
+}
+var x = fallbackEntropyCursor >>> 0;
+if (x === 0) x = 2654435769;
+x = (x ^ (x << 13)) >>> 0;
+x = (x ^ (x >>> 17)) >>> 0;
+x = (x ^ (x << 5)) >>> 0;
+fallbackEntropyCursor = x >>> 0;
+return fallbackEntropyCursor || 2654435769;
+}
+var entropyBrick = DQF.defineBrick({
+id: "host.entropy",
+requires: [],
+doc: {
+summary: "Hardware WebCrypto Uint32 entropy edge adapter with deterministic dryRun/headless fallback (CLASS-19).",
+in: "optional fallback uint32 seed (or { dryRun })",
+out: "non-zero uint32 seed in [1..4294967295]",
+rosettaRef: ["KERNEL", "S17"],
+guards: [
+"Isolate all crypto.getRandomValues hardware calls inside host.entropy so 0-deg math bricks remain pure deterministic functions of #@(0,0) / 2654435769 (CLASS-19 / PRNG-01)."
+]
+},
+datum: function () { return 2654435769; },
+create: function () {
+function encodeEntropy(optIn) {
+var dry = Boolean(optIn && typeof optIn === "object" && optIn.dryRun);
+return drawHardwareEntropyU32(dry);
+}
+function decodeEntropy(u32In) {
+var v = (Math.trunc(Number(u32In) || 0) >>> 0);
+return v === 0 ? 2654435769 : v;
+}
+return {
+encode: encodeEntropy,
+decode: decodeEntropy,
+ops: {
+DEFAULT_SEED_U32: 2654435769,
+drawU32: drawHardwareEntropyU32
+},
+verify: function () {
+var a = drawHardwareEntropyU32(true);
+var b = drawHardwareEntropyU32(true);
+return (
+typeof a === "number" &&
+typeof b === "number" &&
+a > 0 && a <= 4294967295 &&
+b > 0 && b <= 4294967295 &&
+a !== b &&
+decodeEntropy(0) === 2654435769 &&
+decodeEntropy(a) === a
+);
+}
+};
+}
+}, install_host_bridge);
+DQF.setLegacyAlias("host", {
+storage: storageBrick,
+clipboard: clipboardBrick,
+fileIo: fileIoBrick,
+pcmInt24: pcmBrick,
+micInt16: micBrick,
+entropy: entropyBrick
+});
+return DQF;
+}
+if (root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_host_bridge);
+}
+if (root.DQF) root.DQF.install_host_bridge = install_host_bridge;
+if (typeof module !== "undefined" && module.exports) {
+module.exports = { install_host_bridge: install_host_bridge };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
 /* @dqf-brick src/z2_alu.js (13837 B) */
 (function initDqfZ2AluModule(root) {
 "use strict";
@@ -3860,11 +5040,313 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_pll_stencil: install_pll_stencil };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/fermat_ecc48.js (8635 B) */
+(function initDqfFermatEcc48Module(root) {
+"use strict";
+function install_fermat_ecc48(DQF) {
+function cleanZero(x) { return x === 0 ? 0 : x; }
+var HELIX_SIN_QUAD65 = new Int32Array([
+0,   25,   50,   75,  100,  125,  150,  175,
+200,  224,  249,  273,  297,  321,  345,  369,
+392,  415,  438,  460,  483,  505,  526,  548,
+569,  590,  610,  630,  650,  669,  688,  706,
+724,  742,  759,  775,  792,  807,  822,  837,
+851,  865,  878,  891,  903,  915,  926,  936,
+946,  955,  964,  972,  980,  987,  993,  999,
+1004, 1009, 1013, 1016, 1019, 1021, 1023, 1024, 1024
+]);
+function sin256(stepIn) {
+var s = ((Math.trunc(stepIn || 0) % 256) + 256) % 256;
+var q = s >>> 6;
+var r = s & 63;
+if (q === 0) return HELIX_SIN_QUAD65[r];
+if (q === 1) return HELIX_SIN_QUAD65[64 - r];
+if (q === 2) return cleanZero(-HELIX_SIN_QUAD65[r]);
+return cleanZero(-HELIX_SIN_QUAD65[64 - r]);
+}
+function cos256(stepIn) {
+return sin256((Math.trunc(stepIn || 0) + 64) & 255);
+}
+function polyRing256(ctx, cx, cy, rad, segments) {
+var segs = Math.max(8, Math.trunc(segments || 16));
+var step = Math.max(1, Math.trunc(256 / segs));
+ctx.beginPath();
+for (var i = 0; i <= segs; i++) {
+var ang = i * step;
+var px = cx + Math.trunc((rad * cos256(ang)) / 1024);
+var py = cy + Math.trunc((rad * sin256(ang)) / 1024);
+if (i === 0) ctx.moveTo(px, py);
+else ctx.lineTo(px, py);
+}
+ctx.stroke();
+}
+function polyDot(ctx, cx, cy, rad, fillStyle) {
+ctx.fillStyle = fillStyle;
+ctx.beginPath();
+for (var i = 0; i < 12; i++) {
+var ang = Math.trunc((i * 256) / 12);
+var px = cx + Math.trunc((rad * cos256(ang)) / 1024);
+var py = cy + Math.trunc((rad * sin256(ang)) / 1024);
+if (i === 0) ctx.moveTo(px, py);
+else ctx.lineTo(px, py);
+}
+ctx.closePath();
+ctx.fill();
+}
+var ECC_COLS = new Uint16Array(32);
+var SYN_TO_BIT = Object.create(null);
+(function buildFermatTables48() {
+var g = 1;
+for (var i = 0; i < 32; i++) {
+g = (g * 3) % 65537;
+var col = (g ^ ((g * 257) >>> 8) ^ (40235 >>> (i & 7))) & 65535;
+var pc = 0;
+for (var k = 0; k < 16; k++) pc += (col >>> k) & 1;
+if (pc < 5) col ^= 29155;
+ECC_COLS[i] = col;
+}
+for (var tb = 0; tb < 16; tb++) SYN_TO_BIT[1 << (15 - tb)] = tb;
+for (var pb = 0; pb < 32; pb++) SYN_TO_BIT[ECC_COLS[31 - pb]] = 16 + pb;
+})();
+function computeFermatTag16(b2, b3, b4, b5) {
+var w = (((b2 & 255) << 24) | ((b3 & 255) << 16) | ((b4 & 255) << 8) | (b5 & 255)) >>> 0;
+var s = 0;
+for (var i = 0; i < 32; i++) {
+if ((w >>> i) & 1) s ^= ECC_COLS[i];
+}
+return s & 65535;
+}
+function packEcc48(hdrIn, aIn, bIn) {
+var hdr = Math.trunc(hdrIn === undefined ? 68 : hdrIn) & 255;
+var a = Math.max(-2048, Math.min(2047, Math.trunc(aIn || 0)));
+var b = Math.max(-2048, Math.min(2047, Math.trunc(bIn || 0)));
+var ua = a & 4095;
+var ub = b & 4095;
+var b2 = hdr;
+var b3 = (ua >>> 4) & 255;
+var b4 = ((ua & 15) << 4) | ((ub >>> 8) & 15);
+var b5 = ub & 255;
+var tag = computeFermatTag16(b2, b3, b4, b5);
+return new Uint8Array([(tag >>> 8) & 255, tag & 255, b2, b3, b4, b5]);
+}
+function unpackPayload48(f6) {
+if (!f6 || f6.length < 6) {
+throw new RangeError("wire.fermat_ecc48: expected 6-byte frame.");
+}
+var ua = ((f6[3] & 255) << 4) | ((f6[4] & 255) >>> 4);
+var ub = ((f6[4] & 15) << 8) | (f6[5] & 255);
+return {
+hdr: f6[2] & 255,
+a: cleanZero((ua & 2048) ? (ua - 4096) : ua),
+b: cleanZero((ub & 2048) ? (ub - 4096) : ub)
+};
+}
+function healEcc48(raw6) {
+if (!raw6 || raw6.length < 6) {
+return {
+ok: false,
+clean: false,
+healed: false,
+bitIndex: -1,
+healedBit: -1,
+syndrome: 0,
+repaired: new Uint8Array(6),
+frame: new Uint8Array(6),
+decoded: null
+};
+}
+var rxTag = ((raw6[0] & 255) << 8) | (raw6[1] & 255);
+var calcTag = computeFermatTag16(raw6[2], raw6[3], raw6[4], raw6[5]);
+var syn = (rxTag ^ calcTag) & 65535;
+if (syn === 0) {
+var cleanCopy = new Uint8Array(raw6);
+var decClean = unpackPayload48(cleanCopy);
+return {
+ok: true,
+clean: true,
+healed: false,
+bitIndex: -1,
+healedBit: -1,
+syndrome: 0,
+repaired: cleanCopy,
+frame: cleanCopy,
+decoded: decClean,
+hdr: decClean.hdr,
+a: decClean.a,
+b: decClean.b
+};
+}
+var bitIdx = SYN_TO_BIT[syn] !== undefined ? SYN_TO_BIT[syn] : -1;
+if (bitIdx < 0) {
+var badCopy = new Uint8Array(raw6);
+var decRaw = unpackPayload48(badCopy);
+return {
+ok: false,
+clean: false,
+healed: false,
+bitIndex: -1,
+healedBit: -1,
+syndrome: syn,
+repaired: badCopy,
+frame: badCopy,
+decoded: null,
+hdr: decRaw.hdr,
+a: decRaw.a,
+b: decRaw.b
+};
+}
+var out = new Uint8Array(raw6);
+out[bitIdx >>> 3] ^= (1 << (7 - (bitIdx & 7)));
+var decHealed = unpackPayload48(out);
+return {
+ok: true,
+clean: false,
+healed: true,
+bitIndex: bitIdx,
+healedBit: bitIdx,
+syndrome: syn,
+repaired: out,
+frame: out,
+decoded: decHealed,
+hdr: decHealed.hdr,
+a: decHealed.a,
+b: decHealed.b
+};
+}
+function sweepAll48Bits(aIn, bIn, optHdr) {
+var hdr = optHdr === undefined ? 68 : (Math.trunc(optHdr) & 255);
+var clean = packEcc48(hdr, aIn, bIn);
+var exp = unpackPayload48(clean);
+var healed = 0;
+for (var bit = 0; bit < 48; bit++) {
+var bad = new Uint8Array(clean);
+bad[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+var res = healEcc48(bad);
+if (res.ok && !res.clean && res.bitIndex === bit && res.decoded.hdr === exp.hdr && res.decoded.a === exp.a && res.decoded.b === exp.b) {
+healed++;
+}
+}
+return { total: 48, healed: healed, pass: healed === 48 };
+}
+function encodeEcc48Spec(specIn) {
+var s = specIn || {};
+var hdr = s.hdr === undefined ? 68 : s.hdr;
+return packEcc48(hdr, s.a || 0, s.b || 0);
+}
+function decodeEcc48Bytes(raw6) {
+var h = healEcc48(raw6);
+if (!h.ok || !h.decoded) {
+throw new Error("wire.fermat_ecc48.decode: unrecoverable >1-bit fault.");
+}
+return h.decoded;
+}
+DQF.defineBrick({
+id: "wire.fermat_ecc48",
+requires: [],
+doc: {
+summary: "Single-cycle 48-bit {tag16, hdr8, a12, b12} Fermat-65537 syndrome hardware wire codec (48/48 1-bit repair parity with rtl/z2_datapath_ip.v).",
+in: "{ hdr, a, b } signed 12-bit register spec (-2048..2047)",
+out: "6-byte (48-bit) Uint8Array hardware frame with 48/48 single-bit XOR syndrome recovery",
+rosettaRef: ["KERNEL", "L04", "S23", "S35"],
+guards: [
+"Maintain bit-exact column generator parity (g = (g * 3) % 65537, popcount < 5 ^ 29155) with rtl/z2_datapath_ip.v and z2_reversible_physics.py (CLASS-34)."
+]
+},
+datum: function () { return { hdr: 68, a: 0, b: 0 }; },
+create: function () {
+return {
+encode: encodeEcc48Spec,
+decode: decodeEcc48Bytes,
+ops: {
+ECC_COLS: ECC_COLS,
+computeFermatTag16: computeFermatTag16,
+packEcc48: packEcc48,
+packFrame48: packEcc48,
+unpackPayload48: unpackPayload48,
+healEcc48: healEcc48,
+healFrame48: healEcc48,
+sweepAll48Bits: sweepAll48Bits
+},
+verify: function () {
+var pairs = [[15, 8], [512, -256], [-2048, 2047], [0, 0]];
+for (var i = 0; i < pairs.length; i++) {
+var sw = sweepAll48Bits(pairs[i][0], pairs[i][1], 68);
+if (!sw.pass || sw.healed !== 48) return false;
+}
+return true;
+}
+};
+}
+}, install_fermat_ecc48);
+DQF.defineBrick({
+id: "dqf.q64_canvas",
+requires: [],
+doc: {
+summary: "Zero-DOM 256-step HELIX_SIN_Q64 quarter-wave rotor & 2D canvas polygon ring/dot primitive brick.",
+in: "discrete angle tick 0..255",
+out: "+90 deg stepped discrete angle ((ang + 64) & 255) & scale-1024 integer canvas geometry",
+rosettaRef: ["KERNEL", "L01", "S25"],
+guards: [
+"Keep HELIX_SIN_QUAD65 0-LSB identical across all bricks and free of DOM/window dependencies so AN-02 compiles without 241 KB ui_studio.js."
+]
+},
+datum: function () { return 0; },
+create: function () {
+return {
+stepFwd: function (ang) { return ((Math.trunc(ang || 0) + 64) & 255); },
+stepRev: function (ang) { return ((Math.trunc(ang || 0) - 64) & 255); },
+ops: {
+HELIX_SIN_Q64: HELIX_SIN_QUAD65,
+sin256: sin256,
+cos256: cos256,
+polyRing256: polyRing256,
+polyDot: polyDot
+},
+verify: function () {
+if (sin256(0) !== 0 || sin256(64) !== 1024 || sin256(128) !== 0 || sin256(192) !== -1024) return false;
+if (cos256(0) !== 1024 || cos256(64) !== 0 || cos256(128) !== -1024) return false;
+var moves = 0, lines = 0, stroked = 0, filled = 0;
+var mockCtx = {
+fillStyle: "",
+beginPath: function () {},
+moveTo: function () { moves++; },
+lineTo: function () { lines++; },
+closePath: function () {},
+stroke: function () { stroked++; },
+fill: function () { filled++; }
+};
+polyRing256(mockCtx, 100, 100, 12, 16);
+polyDot(mockCtx, 100, 100, 8, "#22d3ee");
+return moves === 2 && lines === (16 + 11) && stroked === 1 && filled === 1;
+}
+};
+}
+}, install_fermat_ecc48);
+return DQF;
+}
+if (root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_fermat_ecc48);
+}
+if (root.DQF) root.DQF.install_fermat_ecc48 = install_fermat_ecc48;
+if (typeof module !== "undefined" && module.exports) {
+module.exports = { install_fermat_ecc48: install_fermat_ecc48 };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
 
   (function initAn01ApplicationNote(root) {
     "use strict";
 
     var DQF = root.DQF;
+    var z2Port = DQF.bindPort("app.an01_datasheet", "z2.p0_quadrature");
+    var l02Port = DQF.bindPort("app.an01_datasheet", "dqf.l02_tape");
+    var s20Port = DQF.bindPort("app.an01_datasheet", "dqf.s20_damper");
+    var ecc48Port = DQF.bindPort("app.an01_datasheet", "wire.fermat_ecc48");
+    var clipPort = DQF.bindPort("app.an01_datasheet", "host.clipboard");
+    var filePort = DQF.bindPort("app.an01_datasheet", "host.file_io", true);
+    var z2Ops = z2Port.ops;
+    var l02Ops = l02Port.ops;
+    var s20Ops = s20Port.ops;
+    var ecc48Ops = ecc48Port.ops;
 
     // ------------------------------------------------------------------------
     // 1. Inline WebAssembly i64 Multiplier-Free Rotor Kernel
@@ -3985,15 +5467,104 @@ module.exports = { install_pll_stencil: install_pll_stencil };
       return xHi * yHi + Math.trunc((xHi * yLo + xLo * yHi + Math.trunc((xLo * yLo) / 4096)) / 4096);
     }
 
+    var TWO32 = 4294967296;
+    var RAD16 = 65536;
+
+    function writeI64From53(i32Arr, wordIdx, valIn) {
+      var v = Math.trunc(valIn);
+      var lo = ((v % TWO32) + TWO32) % TWO32;
+      var hi = Math.trunc((v - lo) / TWO32);
+      i32Arr[wordIdx] = lo | 0;
+      i32Arr[wordIdx + 1] = hi | 0;
+    }
+
+    function readI64To53(i32Arr, wordIdx) {
+      return (i32Arr[wordIdx + 1] * TWO32) + (i32Arr[wordIdx] >>> 0);
+    }
+
+    // Exact 6-limb base-65536 square helper so a^2 - 2*b^2 cancels intermediate >53-bit squares without BigInt
+    function sqrLimbs16(valIn, scaleMul) {
+      var v = Math.abs(Math.trunc(valIn));
+      var d0 = v % RAD16;
+      var r1 = Math.trunc((v - d0) / RAD16);
+      var d1 = r1 % RAD16;
+      var d2 = Math.trunc((r1 - d1) / RAD16);
+      var limbs = [0, 0, 0, 0, 0, 0];
+      var digs = [d0, d1, d2];
+      for (var i = 0; i < 3; i++) {
+        for (var j = 0; j < 3; j++) {
+          limbs[i + j] += digs[i] * digs[j] * scaleMul;
+        }
+      }
+      for (var k = 0; k < 5; k++) {
+        var c = Math.trunc(limbs[k] / RAD16);
+        limbs[k] -= c * RAD16;
+        limbs[k + 1] += c;
+      }
+      return limbs;
+    }
+
+    function normZ2Exact53(aIn, bIn) {
+      var a = Math.trunc(aIn), b = Math.trunc(bIn);
+      if (Math.abs(a) <= 94906265 && Math.abs(b) <= 67108863) {
+        return z2Ops.norm53(a, b);
+      }
+      var la = sqrLimbs16(a, 1);
+      var lb = sqrLimbs16(b, 2);
+      var diff = [0, 0, 0, 0, 0, 0];
+      var borrow = 0;
+      for (var i = 0; i < 6; i++) {
+        var cur = la[i] - lb[i] - borrow;
+        if (cur < 0) {
+          var kB = Math.trunc(((-cur) + RAD16 - 1) / RAD16);
+          cur += kB * RAD16;
+          borrow = kB;
+        } else {
+          borrow = 0;
+        }
+        diff[i] = cur;
+      }
+      var sign = 1;
+      if (borrow > 0) {
+        sign = -1;
+        var br2 = 0;
+        for (var j = 0; j < 6; j++) {
+          var c2 = lb[j] - la[j] - br2;
+          if (c2 < 0) {
+            var kB2 = Math.trunc(((-c2) + RAD16 - 1) / RAD16);
+            c2 += kB2 * RAD16;
+            br2 = kB2;
+          } else {
+            br2 = 0;
+          }
+          diff[j] = c2;
+        }
+      }
+      var acc = 0;
+      for (var m = 5; m >= 0; m--) {
+        acc = acc * RAD16 + diff[m];
+      }
+      return acc === 0 ? 0 : sign * acc;
+    }
+
     function normDiffQ24(vxQ24, vyQ24) {
       var xq6 = Math.trunc(vxQ24 / 262144);
       var yq6 = Math.trunc(vyQ24 / 262144);
-      return Math.trunc((xq6 * xq6 - yq6 * yq6) / 4096);
+      if (Math.abs(xq6) <= 67108863 && Math.abs(yq6) <= 67108863) {
+        return Math.trunc((xq6 * xq6 - yq6 * yq6) / 4096);
+      }
+      var lx = sqrLimbs16(xq6, 1);
+      var ly = sqrLimbs16(yq6, 1);
+      var acc = 0;
+      for (var m = 5; m >= 0; m--) {
+        acc = acc * RAD16 + (lx[m] - ly[m]);
+      }
+      return Math.trunc(acc / 4096);
     }
 
     function runRotorShootout(a0, b0, halfSteps, salt) {
       var kSteps = Math.max(100, Math.min(2500000, Math.trunc(halfSteps)));
-      var n0 = DQF.z2.norm53(a0, b0);
+      var n0 = normZ2Exact53(a0, b0);
       var dirsBuf, dirsOff = 64;
       var tZ0 = Date.now();
       var midA, midB, endA, endB;
@@ -4002,11 +5573,13 @@ module.exports = { install_pll_stencil: install_pll_stencil };
         var i32 = new Int32Array(wasmRotor.mem.buffer);
         dirsBuf = new Int8Array(wasmRotor.mem.buffer);
         fillBoundedWalk(dirsBuf, dirsOff, kSteps, salt || 1);
-        i32[0] = a0; i32[1] = a0 < 0 ? -1 : 0;
-        i32[2] = b0; i32[3] = b0 < 0 ? -1 : 0;
+        writeI64From53(i32, 0, a0);
+        writeI64From53(i32, 2, b0);
         wasmRotor.runRotorI64(kSteps, dirsOff);
-        midA = i32[4]; midB = i32[6];
-        endA = i32[8]; endB = i32[10];
+        midA = readI64To53(i32, 4);
+        midB = readI64To53(i32, 6);
+        endA = readI64To53(i32, 8);
+        endB = readI64To53(i32, 10);
       } else {
         dirsBuf = new Int8Array(kSteps);
         dirsOff = 0;
@@ -4029,7 +5602,7 @@ module.exports = { install_pll_stencil: install_pll_stencil };
       }
       var zMs = Math.max(1, Date.now() - tZ0);
       var zTotalSteps = kSteps * 2;
-      var zMidNorm = DQF.z2.norm53(midA, midB);
+      var zMidNorm = normZ2Exact53(midA, midB);
       var zNormDrift = Math.abs(zMidNorm - n0);
       var zErrQ24 = Math.abs(endA - a0) * SCALE_Q24 + Math.abs(endB - b0) * SCALE_Q24;
       var zMops = Math.trunc(zTotalSteps / (zMs * 1000));
@@ -4136,7 +5709,7 @@ module.exports = { install_pll_stencil: install_pll_stencil };
         var v = samplesOldestToNewest[i] !== undefined ? Math.trunc(samplesOldestToNewest[i]) : 0;
         taps.push(Math.max(-20, Math.min(20, v)));
       }
-      var dc = DQF.pll.dqf8TickDcZ2(taps);
+      var dc = s20Ops.dqf8TickDcZ2(taps);
       var rows = [];
       var ca = 0, cb = 0, peakAbs = 0;
       for (var k = 0; k < 8; k++) {
@@ -4159,81 +5732,13 @@ module.exports = { install_pll_stencil: install_pll_stencil };
     }
 
     // ------------------------------------------------------------------------
-    // 3. 48-Bit FermatECC16 Codec (Bit-Exact Parity with rtl/z2_datapath_ip.v)
+    // 3. 48-Bit FermatECC16 Codec (Delegated via wire.fermat_ecc48 SISO Port)
     // ------------------------------------------------------------------------
-    var eccCols = [], synToBit = Object.create(null);
-    (function initFermatEcc16() {
-      var g = 1;
-      for (var i = 0; i < 32; i++) {
-        g = (g * 3) % 65537;
-        var col = (g ^ ((g * 257) >>> 8) ^ (40235 >>> (i & 7))) & 65535;
-        var pc = 0;
-        for (var k = 0; k < 16; k++) pc += (col >>> k) & 1;
-        if (pc < 5) col ^= 29155;
-        eccCols.push(col);
-      }
-      for (var tb = 0; tb < 16; tb++) synToBit[1 << (15 - tb)] = tb;
-      for (var pb = 0; pb < 32; pb++) synToBit[eccCols[31 - pb]] = 16 + pb;
-    })();
-
-    function computeFermatTag16(b2, b3, b4, b5) {
-      var w = (((b2 & 255) << 24) | ((b3 & 255) << 16) | ((b4 & 255) << 8) | (b5 & 255)) >>> 0;
-      var s = 0;
-      for (var i = 0; i < 32; i++) if ((w >>> i) & 1) s ^= eccCols[i];
-      return s & 65535;
-    }
-
-    function packEcc48(hdr, aIn, bIn) {
-      var a = Math.max(-2048, Math.min(2047, Math.trunc(aIn)));
-      var b = Math.max(-2048, Math.min(2047, Math.trunc(bIn)));
-      var ua = a & 4095, ub = b & 4095;
-      var b2 = hdr & 255;
-      var b3 = (ua >>> 4) & 255;
-      var b4 = ((ua & 15) << 4) | ((ub >>> 8) & 15);
-      var b5 = ub & 255;
-      var tag = computeFermatTag16(b2, b3, b4, b5);
-      return new Uint8Array([(tag >>> 8) & 255, tag & 255, b2, b3, b4, b5]);
-    }
-
-    function unpackPayload48(f6) {
-      var ua = (f6[3] << 4) | (f6[4] >>> 4);
-      var ub = ((f6[4] & 15) << 8) | f6[5];
-      return {
-        hdr: f6[2],
-        a: (ua & 2048) ? (ua - 4096) : ua,
-        b: (ub & 2048) ? (ub - 4096) : ub
-      };
-    }
-
-    function healEcc48(raw6) {
-      var rxTag = (raw6[0] << 8) | raw6[1];
-      var calcTag = computeFermatTag16(raw6[2], raw6[3], raw6[4], raw6[5]);
-      var syn = (rxTag ^ calcTag) & 65535;
-      if (syn === 0) {
-        return { ok: true, clean: true, bitIndex: -1, syndrome: 0, repaired: new Uint8Array(raw6), decoded: unpackPayload48(raw6) };
-      }
-      var bitIdx = synToBit[syn] !== undefined ? synToBit[syn] : -1;
-      if (bitIdx < 0) {
-        return { ok: false, clean: false, bitIndex: -1, syndrome: syn, repaired: new Uint8Array(raw6), decoded: null };
-      }
-      var out = new Uint8Array(raw6);
-      out[bitIdx >>> 3] ^= (1 << (7 - (bitIdx & 7)));
-      return { ok: true, clean: false, bitIndex: bitIdx, syndrome: syn, repaired: out, decoded: unpackPayload48(out) };
-    }
-
+    var packEcc48 = ecc48Ops.packEcc48;
+    var unpackPayload48 = ecc48Ops.unpackPayload48;
+    var healEcc48 = ecc48Ops.healEcc48;
     function sweepAll48Bits(aIn, bIn) {
-      var clean = packEcc48(68, aIn, bIn);
-      var exp = unpackPayload48(clean);
-      var healed = 0;
-      for (var bit = 0; bit < 48; bit++) {
-        var bad = new Uint8Array(clean);
-        bad[bit >>> 3] ^= (1 << (7 - (bit & 7)));
-        var res = healEcc48(bad);
-        if (res.ok && !res.clean && res.bitIndex === bit && res.decoded.a === exp.a && res.decoded.b === exp.b) {
-          healed++;
-        }
-      }
-      return { total: 48, healed: healed, pass: healed === 48 };
+      return ecc48Ops.sweepAll48Bits(aIn, bIn, 68);
     }
 
     // ------------------------------------------------------------------------
@@ -4243,14 +5748,19 @@ module.exports = { install_pll_stencil: install_pll_stencil };
       var t0 = Date.now();
       var siso = DQF.verifyAll();
       var rot = runRotorShootout(15, 8, 5000, 1);
+      var rotHi = runRotorShootout(10000000, 10000000, 5000, 1);
       var fir = evalFir8Testbench([-20, 20, -20, 20, -20, 20, -20, 20]);
       var ecc = sweepAll48Bits(15, 8);
-      var wd2 = DQF.pll.phaseWatchdog135(2, 0, 0, 10000);
-      var wd3 = DQF.pll.phaseWatchdog135(3, 0, 0, 10000);
+      var wd2 = s20Ops.phaseWatchdog135(2, 0, 0, 10000);
+      var wd3 = s20Ops.phaseWatchdog135(3, 0, 0, 10000);
       var pass = Boolean(
         siso.allOk &&
         rot.z2.errQ24 === 0 &&
         rot.z2.normDrift === 0 &&
+        rotHi.z2.errQ24 === 0 &&
+        rotHi.z2.normDrift === 0 &&
+        rotHi.z2.end[0] === 10000000 &&
+        rotHi.z2.end[1] === 10000000 &&
         rot.cordicQ24.errQ24 > 0 &&
         fir.int24Pass &&
         fir.dc[0] === 4497540 &&
@@ -4329,15 +5839,15 @@ module.exports = { install_pll_stencil: install_pll_stencil };
       a0 = Math.max(-90000000, Math.min(90000000, a0));
       b0 = Math.max(-90000000, Math.min(90000000, b0));
 
-      var enc = DQF.l02.encodeFull(a0, b0, true);
-      var dec = DQF.l02.decodeFull(enc.ops);
+      var enc = l02Ops.encodeFull(a0, b0, true);
+      var dec = l02Ops.decodeFull(enc.ops);
       var ok = (dec.a === a0 && dec.b === b0);
 
       var rows = [];
       var ca = a0, cb = b0;
       for (var i = 0; i < enc.ops.length; i++) {
         var op = enc.ops[i];
-        var st = DQF.l02.stepFwd([ca, cb]);
+        var st = l02Port.stepFwd([ca, cb]);
         rows.push({ idx: i, op: op, a0: ca, b0: cb, a1: st.next[0], b1: st.next[1] });
         ca = st.next[0]; cb = st.next[1];
       }
@@ -4380,7 +5890,7 @@ module.exports = { install_pll_stencil: install_pll_stencil };
       tr.innerHTML =
         "<td>" + (cur.idx + 1) + " / " + opState.steps.length + "</td>" +
         "<td>(" + fmtInt(cur.a0) + ", " + fmtInt(cur.b0) + ")</td>" +
-        "<td>" + fmtInt(DQF.z2.norm53(cur.a0, cur.b0)) + "</td>" +
+        "<td>" + fmtInt(z2Ops.norm53(cur.a0, cur.b0)) + "</td>" +
         "<td>" + OP_DESC[cur.op] + "</td>" +
         "<td class=\"txt-navy\">(" + fmtInt(cur.a1) + ", " + fmtInt(cur.b1) + ")</td>";
       tbody.appendChild(tr);
@@ -4503,7 +6013,7 @@ module.exports = { install_pll_stencil: install_pll_stencil };
     }
 
     function renderWatchdogUI() {
-      var wd = DQF.pll.phaseWatchdog135(wdHops, 0, 0, 10000);
+      var wd = s20Ops.phaseWatchdog135(wdHops, 0, 0, 10000);
       var pill = $("wd-pill");
       pill.className = "doc-pill " + (wd.tripped ? "doc-pill-fault" : "doc-pill-pass");
       pill.textContent = wd.tripped ? "CLAMPED AT 135 DEG" : "NOMINAL";
@@ -4705,12 +6215,25 @@ module.exports = { install_pll_stencil: install_pll_stencil };
 
     $("btn-copy-code").addEventListener("click", function () {
       var txt = activeCodeTab === "verilog" ? VERILOG_SNIPPET : X86_SNIPPET;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(txt);
-        $("btn-copy-code").textContent = "Copied";
-        setTimeout(function () { $("btn-copy-code").textContent = "Copy Source"; }, 1400);
-      }
+      clipPort.encode(txt);
+      $("btn-copy-code").textContent = "Copied";
+      setTimeout(function () { $("btn-copy-code").textContent = "Copy Source"; }, 1400);
     });
+
+    // Flat Google Drive / file:// fallback for relative ../rtl/z2_datapath_ip.v download links
+    var rtlLinks = document.querySelectorAll("a[href*='z2_datapath_ip']");
+    for (var rli = 0; rli < rtlLinks.length; rli++) {
+      (function (lnk) {
+        lnk.addEventListener("click", function (ev) {
+          var isFlatOffline = (typeof window !== "undefined" && window.location && (window.location.protocol === "file:" || window.location.pathname.indexOf("/web/") < 0));
+          if (!isFlatOffline || !filePort || !filePort.ops || typeof filePort.ops.downloadText !== "function") return;
+          ev.preventDefault();
+          var hrefStr = String(lnk.getAttribute("href") || "z2_datapath_ip.v");
+          var baseName = hrefStr.indexOf("_tb.v") >= 0 ? "z2_datapath_ip_tb.v" : "z2_datapath_ip.v";
+          filePort.ops.downloadText(baseName, VERILOG_SNIPPET, "text/plain");
+        });
+      })(rtlLinks[rli]);
+    }
 
     $("btn-ecc-pack").addEventListener("click", packCleanFromInputs);
     $("btn-ecc-sweep").addEventListener("click", function () {

@@ -251,7 +251,8 @@
             },
             remove: rawStorageRemove,
             writeUrlHash: writeUrlHash,
-            readUrlHash: readUrlHash
+            readUrlHash: readUrlHash,
+            drawEntropyU32: drawHardwareEntropyU32
           },
           verify: function () {
             var k = "__dqf_host_storage_selfcheck__";
@@ -1161,12 +1162,78 @@
       }
     }, install_host_bridge);
 
+    var fallbackEntropyCursor = 2654435769;
+    function drawHardwareEntropyU32(optDryRun) {
+      if (!optDryRun && typeof crypto !== "undefined" && crypto && typeof crypto.getRandomValues === "function") {
+        try {
+          var buf = new Uint32Array(1);
+          crypto.getRandomValues(buf);
+          var v = buf[0] >>> 0;
+          if (v !== 0) return v;
+        } catch (_) {}
+      }
+      var x = fallbackEntropyCursor >>> 0;
+      if (x === 0) x = 2654435769;
+      x = (x ^ (x << 13)) >>> 0;
+      x = (x ^ (x >>> 17)) >>> 0;
+      x = (x ^ (x << 5)) >>> 0;
+      fallbackEntropyCursor = x >>> 0;
+      return fallbackEntropyCursor || 2654435769;
+    }
+
+    var entropyBrick = DQF.defineBrick({
+      id: "host.entropy",
+      requires: [],
+      doc: {
+        summary: "Hardware WebCrypto Uint32 entropy edge adapter with deterministic dryRun/headless fallback (CLASS-19).",
+        in: "optional fallback uint32 seed (or { dryRun })",
+        out: "non-zero uint32 seed in [1..4294967295]",
+        rosettaRef: ["KERNEL", "S17"],
+        guards: [
+          "Isolate all crypto.getRandomValues hardware calls inside host.entropy so 0-deg math bricks remain pure deterministic functions of #@(0,0) / 2654435769 (CLASS-19 / PRNG-01)."
+        ]
+      },
+      datum: function () { return 2654435769; },
+      create: function () {
+        function encodeEntropy(optIn) {
+          var dry = Boolean(optIn && typeof optIn === "object" && optIn.dryRun);
+          return drawHardwareEntropyU32(dry);
+        }
+        function decodeEntropy(u32In) {
+          var v = (Math.trunc(Number(u32In) || 0) >>> 0);
+          return v === 0 ? 2654435769 : v;
+        }
+        return {
+          encode: encodeEntropy,
+          decode: decodeEntropy,
+          ops: {
+            DEFAULT_SEED_U32: 2654435769,
+            drawU32: drawHardwareEntropyU32
+          },
+          verify: function () {
+            var a = drawHardwareEntropyU32(true);
+            var b = drawHardwareEntropyU32(true);
+            return (
+              typeof a === "number" &&
+              typeof b === "number" &&
+              a > 0 && a <= 4294967295 &&
+              b > 0 && b <= 4294967295 &&
+              a !== b &&
+              decodeEntropy(0) === 2654435769 &&
+              decodeEntropy(a) === a
+            );
+          }
+        };
+      }
+    }, install_host_bridge);
+
     DQF.setLegacyAlias("host", {
       storage: storageBrick,
       clipboard: clipboardBrick,
       fileIo: fileIoBrick,
       pcmInt24: pcmBrick,
-      micInt16: micBrick
+      micInt16: micBrick,
+      entropy: entropyBrick
     });
     return DQF;
   }

@@ -449,7 +449,8 @@
     <div class="doc-topbar mono">
       <div class="doc-id-cluster">
         <span class="doc-pill doc-pill-navy">APPLICATION NOTE AN-01</span>
-        <span class="doc-pill">REV 1</span>
+        <span class="doc-pill">REV 1.0</span>
+        <span class="doc-pill">Generated: 2026-12-24</span>
         <span>DOMAIN: DIGITAL SIGNAL PROCESSING / FPGA &amp; ASIC DATAPATHS</span>
       </div>
       <div class="doc-id-cluster">
@@ -877,21 +878,33 @@
     </section>
 
     <footer class="doc-footer mono">
-      <div>AN-01 Rev 1 &bull; Z2RegisterALU Hardware/DSP Application Note &bull; CORE+UI STRICT Verified (0 Floats, 0 BigInt, 0 External Deps)</div>
-      <div><a href="../index.html">Application Notes Index</a> &bull; <a href="../rtl/z2_datapath_ip.v">Verilog-2005 Source</a></div>
+      <div>AN-01 Rev 1.0 &bull; Z2RegisterALU Hardware/DSP Application Note &bull; CORE+UI STRICT Verified (0 Floats, 0 BigInt, 0 External Deps)</div>
+      <div><a href="../index.html">Index</a> &bull; <a href="./an02_z2_rollback_physics.html">AN-02 (Rollback)</a> &bull; <a href="./an03_z2_special_form_primes.html">AN-03 (Multi-Limb Primes)</a> &bull; <a class="an01-rtl-dl" href="../rtl/z2_datapath_ip.v">Verilog-2005 Source</a> &bull; Concept DOI: <a href="https://doi.org/10.5281/zenodo.21313555" target="_blank" rel="noopener">10.5281/zenodo.21313555</a></div>
     </footer>
   </main>
 
   <script>
 /* @dqf-import src/siso_bus.js */
+/* @dqf-import src/host_bridge.js */
 /* @dqf-import src/z2_alu.js */
 /* @dqf-import src/l02_tape.js */
 /* @dqf-import src/pll_stencil.js */
+/* @dqf-import src/fermat_ecc48.js */
 
   (function initAn01ApplicationNote(root) {
     "use strict";
 
     var DQF = root.DQF;
+    var z2Port = DQF.bindPort("app.an01_datasheet", "z2.p0_quadrature");
+    var l02Port = DQF.bindPort("app.an01_datasheet", "dqf.l02_tape");
+    var s20Port = DQF.bindPort("app.an01_datasheet", "dqf.s20_damper");
+    var ecc48Port = DQF.bindPort("app.an01_datasheet", "wire.fermat_ecc48");
+    var clipPort = DQF.bindPort("app.an01_datasheet", "host.clipboard");
+    var filePort = DQF.bindPort("app.an01_datasheet", "host.file_io", true);
+    var z2Ops = z2Port.ops;
+    var l02Ops = l02Port.ops;
+    var s20Ops = s20Port.ops;
+    var ecc48Ops = ecc48Port.ops;
 
     // ------------------------------------------------------------------------
     // 1. Inline WebAssembly i64 Multiplier-Free Rotor Kernel
@@ -1012,15 +1025,104 @@
       return xHi * yHi + Math.trunc((xHi * yLo + xLo * yHi + Math.trunc((xLo * yLo) / 4096)) / 4096);
     }
 
+    var TWO32 = 4294967296;
+    var RAD16 = 65536;
+
+    function writeI64From53(i32Arr, wordIdx, valIn) {
+      var v = Math.trunc(valIn);
+      var lo = ((v % TWO32) + TWO32) % TWO32;
+      var hi = Math.trunc((v - lo) / TWO32);
+      i32Arr[wordIdx] = lo | 0;
+      i32Arr[wordIdx + 1] = hi | 0;
+    }
+
+    function readI64To53(i32Arr, wordIdx) {
+      return (i32Arr[wordIdx + 1] * TWO32) + (i32Arr[wordIdx] >>> 0);
+    }
+
+    // Exact 6-limb base-65536 square helper so a^2 - 2*b^2 cancels intermediate >53-bit squares without BigInt
+    function sqrLimbs16(valIn, scaleMul) {
+      var v = Math.abs(Math.trunc(valIn));
+      var d0 = v % RAD16;
+      var r1 = Math.trunc((v - d0) / RAD16);
+      var d1 = r1 % RAD16;
+      var d2 = Math.trunc((r1 - d1) / RAD16);
+      var limbs = [0, 0, 0, 0, 0, 0];
+      var digs = [d0, d1, d2];
+      for (var i = 0; i < 3; i++) {
+        for (var j = 0; j < 3; j++) {
+          limbs[i + j] += digs[i] * digs[j] * scaleMul;
+        }
+      }
+      for (var k = 0; k < 5; k++) {
+        var c = Math.trunc(limbs[k] / RAD16);
+        limbs[k] -= c * RAD16;
+        limbs[k + 1] += c;
+      }
+      return limbs;
+    }
+
+    function normZ2Exact53(aIn, bIn) {
+      var a = Math.trunc(aIn), b = Math.trunc(bIn);
+      if (Math.abs(a) <= 94906265 && Math.abs(b) <= 67108863) {
+        return z2Ops.norm53(a, b);
+      }
+      var la = sqrLimbs16(a, 1);
+      var lb = sqrLimbs16(b, 2);
+      var diff = [0, 0, 0, 0, 0, 0];
+      var borrow = 0;
+      for (var i = 0; i < 6; i++) {
+        var cur = la[i] - lb[i] - borrow;
+        if (cur < 0) {
+          var kB = Math.trunc(((-cur) + RAD16 - 1) / RAD16);
+          cur += kB * RAD16;
+          borrow = kB;
+        } else {
+          borrow = 0;
+        }
+        diff[i] = cur;
+      }
+      var sign = 1;
+      if (borrow > 0) {
+        sign = -1;
+        var br2 = 0;
+        for (var j = 0; j < 6; j++) {
+          var c2 = lb[j] - la[j] - br2;
+          if (c2 < 0) {
+            var kB2 = Math.trunc(((-c2) + RAD16 - 1) / RAD16);
+            c2 += kB2 * RAD16;
+            br2 = kB2;
+          } else {
+            br2 = 0;
+          }
+          diff[j] = c2;
+        }
+      }
+      var acc = 0;
+      for (var m = 5; m >= 0; m--) {
+        acc = acc * RAD16 + diff[m];
+      }
+      return acc === 0 ? 0 : sign * acc;
+    }
+
     function normDiffQ24(vxQ24, vyQ24) {
       var xq6 = Math.trunc(vxQ24 / 262144);
       var yq6 = Math.trunc(vyQ24 / 262144);
-      return Math.trunc((xq6 * xq6 - yq6 * yq6) / 4096);
+      if (Math.abs(xq6) <= 67108863 && Math.abs(yq6) <= 67108863) {
+        return Math.trunc((xq6 * xq6 - yq6 * yq6) / 4096);
+      }
+      var lx = sqrLimbs16(xq6, 1);
+      var ly = sqrLimbs16(yq6, 1);
+      var acc = 0;
+      for (var m = 5; m >= 0; m--) {
+        acc = acc * RAD16 + (lx[m] - ly[m]);
+      }
+      return Math.trunc(acc / 4096);
     }
 
     function runRotorShootout(a0, b0, halfSteps, salt) {
       var kSteps = Math.max(100, Math.min(2500000, Math.trunc(halfSteps)));
-      var n0 = DQF.z2.norm53(a0, b0);
+      var n0 = normZ2Exact53(a0, b0);
       var dirsBuf, dirsOff = 64;
       var tZ0 = Date.now();
       var midA, midB, endA, endB;
@@ -1029,11 +1131,13 @@
         var i32 = new Int32Array(wasmRotor.mem.buffer);
         dirsBuf = new Int8Array(wasmRotor.mem.buffer);
         fillBoundedWalk(dirsBuf, dirsOff, kSteps, salt || 1);
-        i32[0] = a0; i32[1] = a0 < 0 ? -1 : 0;
-        i32[2] = b0; i32[3] = b0 < 0 ? -1 : 0;
+        writeI64From53(i32, 0, a0);
+        writeI64From53(i32, 2, b0);
         wasmRotor.runRotorI64(kSteps, dirsOff);
-        midA = i32[4]; midB = i32[6];
-        endA = i32[8]; endB = i32[10];
+        midA = readI64To53(i32, 4);
+        midB = readI64To53(i32, 6);
+        endA = readI64To53(i32, 8);
+        endB = readI64To53(i32, 10);
       } else {
         dirsBuf = new Int8Array(kSteps);
         dirsOff = 0;
@@ -1056,7 +1160,7 @@
       }
       var zMs = Math.max(1, Date.now() - tZ0);
       var zTotalSteps = kSteps * 2;
-      var zMidNorm = DQF.z2.norm53(midA, midB);
+      var zMidNorm = normZ2Exact53(midA, midB);
       var zNormDrift = Math.abs(zMidNorm - n0);
       var zErrQ24 = Math.abs(endA - a0) * SCALE_Q24 + Math.abs(endB - b0) * SCALE_Q24;
       var zMops = Math.trunc(zTotalSteps / (zMs * 1000));
@@ -1163,7 +1267,7 @@
         var v = samplesOldestToNewest[i] !== undefined ? Math.trunc(samplesOldestToNewest[i]) : 0;
         taps.push(Math.max(-20, Math.min(20, v)));
       }
-      var dc = DQF.pll.dqf8TickDcZ2(taps);
+      var dc = s20Ops.dqf8TickDcZ2(taps);
       var rows = [];
       var ca = 0, cb = 0, peakAbs = 0;
       for (var k = 0; k < 8; k++) {
@@ -1186,81 +1290,13 @@
     }
 
     // ------------------------------------------------------------------------
-    // 3. 48-Bit FermatECC16 Codec (Bit-Exact Parity with rtl/z2_datapath_ip.v)
+    // 3. 48-Bit FermatECC16 Codec (Delegated via wire.fermat_ecc48 SISO Port)
     // ------------------------------------------------------------------------
-    var eccCols = [], synToBit = Object.create(null);
-    (function initFermatEcc16() {
-      var g = 1;
-      for (var i = 0; i < 32; i++) {
-        g = (g * 3) % 65537;
-        var col = (g ^ ((g * 257) >>> 8) ^ (40235 >>> (i & 7))) & 65535;
-        var pc = 0;
-        for (var k = 0; k < 16; k++) pc += (col >>> k) & 1;
-        if (pc < 5) col ^= 29155;
-        eccCols.push(col);
-      }
-      for (var tb = 0; tb < 16; tb++) synToBit[1 << (15 - tb)] = tb;
-      for (var pb = 0; pb < 32; pb++) synToBit[eccCols[31 - pb]] = 16 + pb;
-    })();
-
-    function computeFermatTag16(b2, b3, b4, b5) {
-      var w = (((b2 & 255) << 24) | ((b3 & 255) << 16) | ((b4 & 255) << 8) | (b5 & 255)) >>> 0;
-      var s = 0;
-      for (var i = 0; i < 32; i++) if ((w >>> i) & 1) s ^= eccCols[i];
-      return s & 65535;
-    }
-
-    function packEcc48(hdr, aIn, bIn) {
-      var a = Math.max(-2048, Math.min(2047, Math.trunc(aIn)));
-      var b = Math.max(-2048, Math.min(2047, Math.trunc(bIn)));
-      var ua = a & 4095, ub = b & 4095;
-      var b2 = hdr & 255;
-      var b3 = (ua >>> 4) & 255;
-      var b4 = ((ua & 15) << 4) | ((ub >>> 8) & 15);
-      var b5 = ub & 255;
-      var tag = computeFermatTag16(b2, b3, b4, b5);
-      return new Uint8Array([(tag >>> 8) & 255, tag & 255, b2, b3, b4, b5]);
-    }
-
-    function unpackPayload48(f6) {
-      var ua = (f6[3] << 4) | (f6[4] >>> 4);
-      var ub = ((f6[4] & 15) << 8) | f6[5];
-      return {
-        hdr: f6[2],
-        a: (ua & 2048) ? (ua - 4096) : ua,
-        b: (ub & 2048) ? (ub - 4096) : ub
-      };
-    }
-
-    function healEcc48(raw6) {
-      var rxTag = (raw6[0] << 8) | raw6[1];
-      var calcTag = computeFermatTag16(raw6[2], raw6[3], raw6[4], raw6[5]);
-      var syn = (rxTag ^ calcTag) & 65535;
-      if (syn === 0) {
-        return { ok: true, clean: true, bitIndex: -1, syndrome: 0, repaired: new Uint8Array(raw6), decoded: unpackPayload48(raw6) };
-      }
-      var bitIdx = synToBit[syn] !== undefined ? synToBit[syn] : -1;
-      if (bitIdx < 0) {
-        return { ok: false, clean: false, bitIndex: -1, syndrome: syn, repaired: new Uint8Array(raw6), decoded: null };
-      }
-      var out = new Uint8Array(raw6);
-      out[bitIdx >>> 3] ^= (1 << (7 - (bitIdx & 7)));
-      return { ok: true, clean: false, bitIndex: bitIdx, syndrome: syn, repaired: out, decoded: unpackPayload48(out) };
-    }
-
+    var packEcc48 = ecc48Ops.packEcc48;
+    var unpackPayload48 = ecc48Ops.unpackPayload48;
+    var healEcc48 = ecc48Ops.healEcc48;
     function sweepAll48Bits(aIn, bIn) {
-      var clean = packEcc48(68, aIn, bIn);
-      var exp = unpackPayload48(clean);
-      var healed = 0;
-      for (var bit = 0; bit < 48; bit++) {
-        var bad = new Uint8Array(clean);
-        bad[bit >>> 3] ^= (1 << (7 - (bit & 7)));
-        var res = healEcc48(bad);
-        if (res.ok && !res.clean && res.bitIndex === bit && res.decoded.a === exp.a && res.decoded.b === exp.b) {
-          healed++;
-        }
-      }
-      return { total: 48, healed: healed, pass: healed === 48 };
+      return ecc48Ops.sweepAll48Bits(aIn, bIn, 68);
     }
 
     // ------------------------------------------------------------------------
@@ -1270,14 +1306,19 @@
       var t0 = Date.now();
       var siso = DQF.verifyAll();
       var rot = runRotorShootout(15, 8, 5000, 1);
+      var rotHi = runRotorShootout(10000000, 10000000, 5000, 1);
       var fir = evalFir8Testbench([-20, 20, -20, 20, -20, 20, -20, 20]);
       var ecc = sweepAll48Bits(15, 8);
-      var wd2 = DQF.pll.phaseWatchdog135(2, 0, 0, 10000);
-      var wd3 = DQF.pll.phaseWatchdog135(3, 0, 0, 10000);
+      var wd2 = s20Ops.phaseWatchdog135(2, 0, 0, 10000);
+      var wd3 = s20Ops.phaseWatchdog135(3, 0, 0, 10000);
       var pass = Boolean(
         siso.allOk &&
         rot.z2.errQ24 === 0 &&
         rot.z2.normDrift === 0 &&
+        rotHi.z2.errQ24 === 0 &&
+        rotHi.z2.normDrift === 0 &&
+        rotHi.z2.end[0] === 10000000 &&
+        rotHi.z2.end[1] === 10000000 &&
         rot.cordicQ24.errQ24 > 0 &&
         fir.int24Pass &&
         fir.dc[0] === 4497540 &&
@@ -1356,15 +1397,15 @@
       a0 = Math.max(-90000000, Math.min(90000000, a0));
       b0 = Math.max(-90000000, Math.min(90000000, b0));
 
-      var enc = DQF.l02.encodeFull(a0, b0, true);
-      var dec = DQF.l02.decodeFull(enc.ops);
+      var enc = l02Ops.encodeFull(a0, b0, true);
+      var dec = l02Ops.decodeFull(enc.ops);
       var ok = (dec.a === a0 && dec.b === b0);
 
       var rows = [];
       var ca = a0, cb = b0;
       for (var i = 0; i < enc.ops.length; i++) {
         var op = enc.ops[i];
-        var st = DQF.l02.stepFwd([ca, cb]);
+        var st = l02Port.stepFwd([ca, cb]);
         rows.push({ idx: i, op: op, a0: ca, b0: cb, a1: st.next[0], b1: st.next[1] });
         ca = st.next[0]; cb = st.next[1];
       }
@@ -1407,7 +1448,7 @@
       tr.innerHTML =
         "<td>" + (cur.idx + 1) + " / " + opState.steps.length + "</td>" +
         "<td>(" + fmtInt(cur.a0) + ", " + fmtInt(cur.b0) + ")</td>" +
-        "<td>" + fmtInt(DQF.z2.norm53(cur.a0, cur.b0)) + "</td>" +
+        "<td>" + fmtInt(z2Ops.norm53(cur.a0, cur.b0)) + "</td>" +
         "<td>" + OP_DESC[cur.op] + "</td>" +
         "<td class=\"txt-navy\">(" + fmtInt(cur.a1) + ", " + fmtInt(cur.b1) + ")</td>";
       tbody.appendChild(tr);
@@ -1530,7 +1571,7 @@
     }
 
     function renderWatchdogUI() {
-      var wd = DQF.pll.phaseWatchdog135(wdHops, 0, 0, 10000);
+      var wd = s20Ops.phaseWatchdog135(wdHops, 0, 0, 10000);
       var pill = $("wd-pill");
       pill.className = "doc-pill " + (wd.tripped ? "doc-pill-fault" : "doc-pill-pass");
       pill.textContent = wd.tripped ? "CLAMPED AT 135 DEG" : "NOMINAL";
@@ -1732,12 +1773,25 @@
 
     $("btn-copy-code").addEventListener("click", function () {
       var txt = activeCodeTab === "verilog" ? VERILOG_SNIPPET : X86_SNIPPET;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(txt);
-        $("btn-copy-code").textContent = "Copied";
-        setTimeout(function () { $("btn-copy-code").textContent = "Copy Source"; }, 1400);
-      }
+      clipPort.encode(txt);
+      $("btn-copy-code").textContent = "Copied";
+      setTimeout(function () { $("btn-copy-code").textContent = "Copy Source"; }, 1400);
     });
+
+    // Flat Google Drive / file:// fallback for relative ../rtl/z2_datapath_ip.v download links
+    var rtlLinks = document.querySelectorAll("a[href*='z2_datapath_ip']");
+    for (var rli = 0; rli < rtlLinks.length; rli++) {
+      (function (lnk) {
+        lnk.addEventListener("click", function (ev) {
+          var isFlatOffline = (typeof window !== "undefined" && window.location && (window.location.protocol === "file:" || window.location.pathname.indexOf("/web/") < 0));
+          if (!isFlatOffline || !filePort || !filePort.ops || typeof filePort.ops.downloadText !== "function") return;
+          ev.preventDefault();
+          var hrefStr = String(lnk.getAttribute("href") || "z2_datapath_ip.v");
+          var baseName = hrefStr.indexOf("_tb.v") >= 0 ? "z2_datapath_ip_tb.v" : "z2_datapath_ip.v";
+          filePort.ops.downloadText(baseName, VERILOG_SNIPPET, "text/plain");
+        });
+      })(rtlLinks[rli]);
+    }
 
     $("btn-ecc-pack").addEventListener("click", packCleanFromInputs);
     $("btn-ecc-sweep").addEventListener("click", function () {
