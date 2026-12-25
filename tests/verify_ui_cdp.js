@@ -983,10 +983,17 @@ async function verifySinglePage(cdp, htmlPath) {
         "if (fsInp && origFsHex.length === 11) { const flFs = (parseInt(origFsHex.slice(3, 5), 16) ^ 2).toString(16).toUpperCase().padStart(2, '0'); fsInp.value = 'FS1' + flFs + origFsHex.slice(5); document.getElementById('btnV4LoadFsPatch').click(); }" +
         "const fsHealOk = Boolean(fsInp && fsInp.value === origFsHex && ((document.getElementById('txtV4HealReceipt').textContent || '').indexOf('Healed 1-bit FS1 fault') === 0));" +
         "const abEngBtn = document.getElementById('btnV4AbEngine'); if (abEngBtn) abEngBtn.click();" +
+        "const cleanDiBtn = document.getElementById('btnV4IdealCleanDi'); if (cleanDiBtn) cleanDiBtn.click();" +
+        "const cleanDiOk = Boolean(cleanDiBtn && app.state.selectedTap === 1 && app.state.preampGain === 0 && app.state.fsWarmthOverride === 0);" +
+        "const wrmSel = document.getElementById('selV4FsWarmth'); if (wrmSel) { wrmSel.value = '2'; wrmSel.dispatchEvent(new Event('change')); }" +
+        "const atkSel = document.getElementById('selV4FsAttack'); if (atkSel) { atkSel.value = '3'; atkSel.dispatchEvent(new Event('change')); }" +
+        "const cleanShaperOk = Boolean(cleanDiOk && app.state.fsWarmthOverride === 2 && app.state.fsAttackOverride === 3);" +
+        "document.getElementById('btnTap3Audition').click();" +
+        "if (chugPill) chugPill.click();" +
         "const raInp = document.getElementById('inpV4PatchHex');" +
         "const origHex = raInp ? raInp.value : '';" +
         "if (raInp && origHex.length === 11) { const fl = (parseInt(origHex.slice(3, 5), 16) ^ 4).toString(16).toUpperCase().padStart(2, '0'); raInp.value = 'RA1' + fl + origHex.slice(5); document.getElementById('btnV4LoadPatch').click(); }" +
-        "const healOk = Boolean(fsHealOk && abEngBtn && raInp && raInp.value === origHex && ((document.getElementById('txtV4HealReceipt').textContent || '').indexOf('Healed 1-bit fault') === 0));" +
+        "const healOk = Boolean(fsHealOk && cleanShaperOk && abEngBtn && raInp && raInp.value === origHex && ((document.getElementById('txtV4HealReceipt').textContent || '').indexOf('Healed 1-bit fault') === 0));" +
         "const gainSel = document.getElementById('selV4Gain'); if (gainSel) { gainSel.value = '7'; gainSel.dispatchEvent(new Event('change')); }" +
         "const driftedOk = ((document.getElementById('txtV4BaselineDiffLine').textContent || '').indexOf('dHeadroom') >= 0);" +
         "document.getElementById('btnV4RecallBaseline').click();" +

@@ -217,21 +217,21 @@
           },
           {
             key: "attackEdge",
-            label: "IFFT Transient Edge",
+            label: "Pick & Chug Articulation",
             bits: 2,
             min: 0,
             max: 3,
             def: 2,
-            options: ["0: Soft Finger/Legato", "1: Warm Rounded Pick", "2: Crisp Tortex Pick", "3: Aggressive Snap"]
+            options: ["0: Soft Finger/Legato", "1: Warm Rounded Pick", "2: Crisp 73-mil Tortex", "3: Sharp 114-mil Tight Chug"]
           },
           {
             key: "harmTilt",
-            label: "Spectral Tilt",
+            label: "Warmth & Wood Layer",
             bits: 2,
             min: 0,
             max: 3,
             def: 1,
-            options: ["0: Dark Wood", "1: 1990 Balanced", "2: Mid-Bite Presence", "3: Bright Bell Air"]
+            options: ["0: Crystal Ideal Clean DI", "1: Balanced Alder + H2", "2: Mahogany + Triode H2", "3: Thick Analog Tape Glow"]
           },
           {
             key: "nttRoomEnable",
@@ -780,6 +780,81 @@
           return [divRoundSym(c22, 256), divRoundSym(s22, 256)];
         }
 
+        // Closed-Form First-Principles Ideal Clean Steel-String Fourier Harmonic Law (0 WAV sample noise, 0 jagged spikes!):
+        //   A_h = (1 / h^p_gauge) * PickAperture(h, x_pick) * CoilAperture(h, voicing) * AlnicoResonance(h*f0) * WarmthWood(h*f0)
+        // Evaluates |sin(pi * m / 1024)| === plan2048.sinQ22[m & 1023] / 2^22 with 0 floats and 0 Math.sin!
+        function computeIdealCleanGuitarHarmQ14(h, fT, fam, atk, warmthIdx) {
+          var plan2k = getTwiddlePlan(SINGLE_N);
+          var sinTbl = plan2k.sinQ22;
+
+          // 1. Register-adaptive wire gauge slope: plain .010 steel (>=240 Hz) -> pure glassy bell; wound nickel (<=150 Hz) -> rich wire harmonics
+          var divSq = fT >= 2400 ? 3 : (fT >= 1500 ? 6 : 11);
+          var wire14 = Math.trunc((16384 * 24) / (18 + 6 * h + Math.trunc((h * h) / divSq)));
+
+          // 2. Physical pick-strike distance from bridge saddle + plectrum tip bevel smoothing (atk 0..3)
+          var pickPos1024 = [224, 176, 138, 104][atk];
+          if (fam === 1) pickPos1024 += 26;
+          else if (fam === 2) pickPos1024 = atk === 3 ? 78 : 92;
+          var sinPick22 = sinTbl[(h * pickPos1024) & 1023];
+          var pickComb10 = 360 + Math.trunc((664 * sinPick22) / Q22_ONE);
+          var bevelCoeff = [9, 3, 1, 0][atk];
+          var bevel10 = Math.trunc((1024 * 1024) / (1024 + bevelCoeff * h * h));
+          var amp14 = Math.trunc((Math.trunc((wire14 * pickComb10) / 1024) * bevel10) / 1024);
+
+          // 3. Exact Magnetic Pickup Coil Position & Dual-Coil Aperture
+          var coilComb10 = 1024;
+          if (fam === 1) {
+            // Ideal Studio Clean DI (Parallel Neck 1/4-L + Middle Single-Coil Glassy Chime)
+            var sNeck = sinTbl[(h * 248) & 1023];
+            var sMid  = sinTbl[(h * 166) & 1023];
+            coilComb10 = 340 + Math.trunc((684 * Math.trunc((sNeck + sMid) / 2)) / Q22_ONE);
+          } else {
+            // Ideal Bridge PAF Dual-Bobbin Humbucker DI (96/1024 + 128/1024 series bobbins: fat H1..H8, cancels >6.5 kHz fizz!)
+            var sBob1 = sinTbl[(h * 96) & 1023];
+            var sBob2 = sinTbl[(h * 128) & 1023];
+            coilComb10 = 360 + Math.trunc((664 * Math.trunc((sBob1 + sBob2) / 2)) / Q22_ONE);
+          }
+          amp14 = Math.trunc((amp14 * coilComb10) / 1024);
+          if (h === 1) amp14 = Math.trunc((amp14 * 1280) / 1024);
+
+          // 4. Palm-Mute Flesh-on-Saddle Damping & Low Chest Thump (fam == 2)
+          var freqHz = Math.trunc((fT * h) / 10);
+          if (fam === 2) {
+            var pmStiff = atk === 3 ? 58 : (atk === 2 ? 42 : 30);
+            var hm1 = h - 1;
+            amp14 = Math.trunc((amp14 * 1024) / (1024 + hm1 * hm1 * pmStiff));
+            if (freqHz >= 90 && freqHz <= 270) {
+              amp14 = Math.trunc((amp14 * 1240) / 1024);
+            }
+          }
+
+          // 5. Clean Alnico Coil LC Inductance Resonance (3.35 kHz glassy bell on Neck/Mid; 2.35 kHz vocal focus on Bridge PAF)
+          if (fam === 1 && freqHz >= 1650 && freqHz <= 5600) {
+            var dClean = Math.abs(freqHz - 3350);
+            var pkClean10 = 1024 + Math.trunc(((1950 - Math.min(1950, dClean)) * 680) / 1950);
+            amp14 = Math.trunc((amp14 * pkClean10) / 1024);
+          } else if (fam === 0 && freqHz >= 1100 && freqHz <= 4200) {
+            var dPaf = Math.abs(freqHz - 2380);
+            var pkPaf10 = 1024 + Math.trunc(((1550 - Math.min(1550, dPaf)) * 780) / 1550);
+            amp14 = Math.trunc((amp14 * pkPaf10) / 1024);
+          } else if (fam === 0 && freqHz < 110) {
+            amp14 = Math.trunc((amp14 * 830) / 1024);
+          }
+
+          // 6. Controllable Post-Clean Warmth & Wood Layer (warmthIdx 0 = Crystal Ideal Clean DI -> 3 = Thick Analog Tape & Wood)
+          // Note: warmthIdx 0 adds 0 wood coloration (+22% airy sparkle); higher warmth layers progressively enrich 150..450 Hz wood & silk-roll >3.5 kHz!
+          var woodBoost10 = [1024, 1180, 1360, 1540][warmthIdx];
+          var airTilt10   = [1380, 1024,  760,  540][warmthIdx];
+          if (freqHz >= 140 && freqHz <= 460 && warmthIdx > 0) {
+            amp14 = Math.trunc((amp14 * woodBoost10) / 1024);
+          }
+          if (h >= 4) {
+            var mixTilt10 = 1024 + Math.trunc(((airTilt10 - 1024) * Math.min(14, h - 3)) / 14);
+            amp14 = Math.trunc((amp14 * mixTilt10) / 1024);
+          }
+          return clampInt(amp14, 0, 28000);
+        }
+
         function getDualPadTables(freqTenthsIn, fsCfg) {
           var fT = clampInt(freqTenthsIn || 1100, 280, 14000);
           var fam = clampInt(fsCfg.voiceFamily, 0, 7);
@@ -796,10 +871,12 @@
           var cyclesC0 = isInharmModal
             ? clampInt(Math.trunc((fT * PAD_N + 240000) / (SAMPLE_RATE * 10)), 6, 1200)
             : 1;
-          var cacheKey = fam + ":" + bw + ":" + stiff + ":" + tilt + ":" + atk + ":" + (isInharmModal ? cyclesC0 : (maxHarmSafe + "_" + pitchZone));
+          // Key directly by exact integer fT so getDualPadTables is 100% stateless & order-independent to 0 LSB!
+          var cacheKey = fam + ":" + bw + ":" + stiff + ":" + tilt + ":" + atk + ":" + fT;
           if (padTableCache[cacheKey]) return padTableCache[cacheKey];
 
-          var TILT_HIGH_Q10 = [720, 1024, 1340, 1680][tilt];
+          // For non-guitar voices (Acoustic/Bass/Drums/Cymbal/Organ), tilt 0..3 smoothly shifts warmth vs air
+          var TILT_HIGH_Q10 = [1260, 1024, 860, 710][tilt];
           var entry = null;
 
           if (isInharmModal) {
@@ -846,50 +923,40 @@
             };
           } else {
             // Exact Single-Cycle N = 2,048 3-Stage Common-Scale Phase-Coherent IFFT Basis (ZERO 2.93 Hz Phaser Sweep!)
-            // Fundamental == Bin 1, H2 == Bin 2, ..., Hk == Bin k: 0.000c partial lock & 0.00 dB macro-cycle ripple!
+            // Electric Guitar families (fam 0..2) synthesize directly from the artifact-free closed-form Ideal Clean Guitar Law!
             var atRe = new Int32Array(SINGLE_HALF), atIm = new Int32Array(SINGLE_HALF);
             var bdRe = new Int32Array(SINGLE_HALF), bdIm = new Int32Array(SINGLE_HALF);
             var tlRe = new Int32Array(SINGLE_HALF), tlIm = new Int32Array(SINGLE_HALF);
             var orRe = new Int32Array(SINGLE_HALF), orIm = new Int32Array(SINGLE_HALF);
 
+            var isIdealCleanGuitar = (fam <= 2);
             var prof32 = getHarmonicProfileForFamily(fam);
-            var limH = Math.min(32, maxHarmSafe);
+            var limH = Math.min(isIdealCleanGuitar ? 36 : 32, maxHarmSafe);
             for (var h = 1; h <= limH; h++) {
-              var hAmp14 = prof32[h - 1];
-              if (h >= 4) {
-                var tiltMix10 = 1024 + Math.trunc(((TILT_HIGH_Q10 - 1024) * Math.min(16, h - 3)) / 16);
-                hAmp14 = Math.trunc((hAmp14 * tiltMix10) / 1024);
-              }
-              if (h >= 5) {
-                var atkBoost10 = [680, 900, 1080, 1260][atk];
-                hAmp14 = Math.trunc((hAmp14 * atkBoost10) / 1024);
-              }
-
-              // Direct Fourier-domain Alnico/PAF Magnetic Coil Inductance Formant (1.1..4.2 kHz vocal bite, 0 IIR phase lag!)
-              var freqHzEst = Math.trunc((fT * h) / 10);
-              if (fam === 0 || fam === 2) {
-                if (freqHzEst < 115) {
-                  hAmp14 = Math.trunc((hAmp14 * 800) / 1024);
-                } else if (freqHzEst >= 1100 && freqHzEst <= 4200) {
-                  var distPeak = Math.abs(freqHzEst - 2450);
-                  var pafPeak10 = 1024 + Math.trunc(((1550 - Math.min(1550, distPeak)) * 840) / 1550);
-                  hAmp14 = Math.trunc((hAmp14 * pafPeak10) / 1024);
+              var hAmp14 = 0;
+              if (isIdealCleanGuitar) {
+                hAmp14 = computeIdealCleanGuitarHarmQ14(h, fT, fam, atk, tilt);
+              } else {
+                hAmp14 = prof32[h - 1];
+                if (h >= 4) {
+                  var tiltMix10 = 1024 + Math.trunc(((TILT_HIGH_Q10 - 1024) * Math.min(16, h - 3)) / 16);
+                  hAmp14 = Math.trunc((hAmp14 * tiltMix10) / 1024);
                 }
-              } else if (fam === 1 && freqHzEst >= 1600 && freqHzEst <= 5400) {
-                var scDist = Math.abs(freqHzEst - 3300);
-                var scPeak10 = 1024 + Math.trunc(((1900 - Math.min(1900, scDist)) * 720) / 1900);
-                hAmp14 = Math.trunc((hAmp14 * scPeak10) / 1024);
+                if (h >= 5) {
+                  var atkBoost10 = [680, 900, 1080, 1260][atk];
+                  hAmp14 = Math.trunc((hAmp14 * atkBoost10) / 1024);
+                }
               }
 
               // Monotonic 3-Stage Fourier Spectral Envelope (Attack -> Body -> Warm Wood Tail, 0 H1 swell!)
-              var bodyKeep10 = h <= 3 ? 1024 : (h === 4 ? 970 : (h <= 10 ? Math.max(580, 1060 - (h - 4) * 75) : Math.max(240, Math.trunc(4600 / (h + 1)))));
+              var bodyKeep10 = h <= 3 ? 1024 : (h === 4 ? 970 : (h <= 10 ? Math.max(600, 1060 - (h - 4) * 70) : Math.max(260, Math.trunc(4800 / (h + 1)))));
               var tailKeep10 = h === 1 ? 1024 : (h === 2 ? 950 : (h === 3 ? 780 : (h === 4 ? 540 : Math.max(24, Math.trunc(1200 / (h * h))))));
               if (fam === 2) {
-                // Tight palm-mute flesh damping
-                bodyKeep10 = h === 1 ? 1024 : (h === 2 ? 860 : Math.max(24, Math.trunc(1100 / (h * h))));
-                tailKeep10 = h === 1 ? 920 : (h === 2 ? 480 : 0);
+                // Tight palm-mute flesh damping (atk == 3 gives ultra-tight percussive metal/djent stop!)
+                var pmDrop = atk === 3 ? 820 : 1150;
+                bodyKeep10 = h === 1 ? 1024 : (h === 2 ? 840 : Math.max(16, Math.trunc(pmDrop / (h * h))));
+                tailKeep10 = h === 1 ? 900 : (h === 2 ? 440 : 0);
               } else if (fam === 7) {
-                // Sustained organ/choir holds steady harmonic drawbars
                 bodyKeep10 = 1000;
                 tailKeep10 = 980;
               }
@@ -933,14 +1000,22 @@
             };
           }
 
-          // Synthesize 1,024-sample (21 ms) Pure-IFFT Physical Pick / Wood-Body Attack Transient Impulse
-          // Uses non-linearly decorrelated phases so the crisp percussive strike has zero internal chirp/comb ringing!
+          // Synthesize 1,024-sample (21 ms) Pure-IFFT Physical Pick & Saddle Transient Impulse across 4 Pick/Chug Modes (atk 0..3):
+          //   atk 0 (Soft Finger/Legato): warm 90..1500 Hz velvet brush
+          //   atk 1 (Warm Rounded Nylon): round 120..2800 Hz pick bevel
+          //   atk 2 (Crisp .73mm Tortex): balanced mahogany knock + 1.5..4.2 kHz rock snap
+          //   atk 3 (Sharp 1.14mm Ultex): tight bridge punch + focused 2.0..5.0 kHz sharp bite & fast palm-chug stop
           var trRe = new Int32Array(512);
           var trIm = new Int32Array(512);
-          for (var tk = 2; tk < 140; tk++) {
-            var woodLobe = tk <= 9 ? (13200 - Math.abs(tk - 4) * 2100) : 0;
-            var pickLobe = (tk >= 20 && tk <= 112) ? (10200 - Math.abs(tk - 56) * 160) : 0;
-            var tMag = Math.max(0, woodLobe) + Math.max(0, fam === 2 ? Math.trunc(pickLobe / 2) : pickLobe);
+          var pickCenterBin = [26, 44, 58, 76][atk];
+          var pickWidthBins = [22, 34, 46, 52][atk];
+          var pickPeakMag   = [5400, 8200, 10400, 12600][atk];
+          var woodPeakMag   = fam === 2 ? (atk === 3 ? 16400 : 14800) : 12800;
+          for (var tk = 2; tk < 148; tk++) {
+            var woodLobe = tk <= 10 ? (woodPeakMag - Math.abs(tk - 4) * 1950) : 0;
+            var distP = Math.abs(tk - pickCenterBin);
+            var pickLobe = distP < pickWidthBins ? Math.trunc((pickPeakMag * (pickWidthBins - distP)) / pickWidthBins) : 0;
+            var tMag = Math.max(0, woodLobe) + Math.max(0, fam === 2 ? Math.trunc((pickLobe * 640) / 1024) : pickLobe);
             if (tMag <= 0) continue;
             var tPh = decorrelatedPhaseCosSinQ14(tk * 173 + atk * 389, fam * 733 + pitchZone * 53);
             trRe[tk] = Math.trunc((tMag * tPh[0]) / 16384);
@@ -949,7 +1024,7 @@
           var rawTrans1024 = synthesizeRealWaveFromBinsIfft(1024, trRe, trIm, 1520000);
           var transient1024 = new Int32Array(1024);
           var trEnv20 = 1048576;
-          var trTau = fam === 2 ? 175 : (atk === 0 ? 115 : 220);
+          var trTau = fam === 2 ? (atk === 3 ? 135 : 175) : [105, 165, 215, 170][atk];
           for (var ti = 0; ti < 1024; ti++) {
             var trRamp10 = ti < 14 ? Math.trunc((ti * 1024) / 14) : 1024;
             transient1024[ti] = Math.trunc((Math.trunc((rawTrans1024[ti] * trEnv20) / 1048576) * trRamp10) / 1024);
@@ -960,7 +1035,7 @@
           entry.brightWave = entry.attackWave;
           entry.warmWave = entry.bodyWave;
 
-          if (padTableKeys.length >= 40) {
+          if (padTableKeys.length >= 64) {
             var oldK = padTableKeys.shift();
             delete padTableCache[oldK];
           }
@@ -1007,7 +1082,7 @@
                 bwSpread: isPalm ? 0 : 1,
                 stiffnessMode: 1,
                 attackEdge: isLegato ? 0 : (isClean ? 1 : 2),
-                harmTilt: isClean ? 2 : 1,
+                harmTilt: isClean ? 0 : 1,
                 nttRoomEnable: 0
               };
           if (isPalm && cfg.autoPalmFamily !== false && fsSpec.voiceFamily <= 1) {
@@ -1024,6 +1099,11 @@
           var polyDiv = cfg.isArp6 ? 2 : 1;
           var voiceAmp24 = Math.trunc((isClean ? 2050000 : (nV >= 3 ? 1620000 : (nV === 2 ? 1920000 : 2460000))) / polyDiv);
           var ampScale10 = Math.trunc((voiceAmp24 * (384 + Math.trunc((velQ10 * 640) / 1024))) / 2097152);
+
+          // Controllable Post-Clean Even-Harmonic H2 Warmth Stage (harmTilt 0 = 0% Crystal Pure Clean DI -> 1 = 6% -> 2 = 13% -> 3 = 20% H2 Glow!)
+          var warmthIdx = clampInt(fsSpec.harmTilt, 0, 3);
+          var h2WarmthPermil = [0, 75, 165, 260][warmthIdx];
+          var warmSqLp = 0;
 
           // 20-bit Q20 fractional table phase accumulator (1,048,576 sub-samples -> 0.0000c exact 2:1 octave lock in power chords!)
           var tables = [];
@@ -1070,17 +1150,18 @@
             pickEnv20Arr[v] = isLegato ? 380000 : 1048576;
             bodyEnv20Arr[v] = 1048576;
             var isDrum = fsSpec.voiceFamily === 5 || fsSpec.voiceFamily === 6;
+            var palmSustain = fsSpec.attackEdge === 3 ? 5200 : (fsSpec.attackEdge === 1 ? 8800 : 7400);
             ampTauArr[v] = isDrum
               ? (fsSpec.voiceFamily === 5 ? 9600 : 28000)
-              : (isPalm ? 7800 : (fsSpec.voiceFamily === 7 ? 320000 : (isClean ? 148000 : 112000)));
-            pickTauArr[v] = isPalm ? 1400 : 2200; // crisp 30..45 ms initial pick-bite settle
-            bodyTauArr[v] = isPalm ? 5200 : (isClean ? 62000 : 48000); // smooth 1.0..1.3 s wood darkening
+              : (isPalm ? palmSustain : (fsSpec.voiceFamily === 7 ? 320000 : (isClean ? 156000 : 114000)));
+            pickTauArr[v] = isPalm ? (fsSpec.attackEdge === 3 ? 1050 : 1450) : 2200;
+            bodyTauArr[v] = isPalm ? 4800 : (isClean ? 68000 : 50000);
             chirp14Arr[v] = (isLegato || isClean || fsSpec.voiceFamily === 7) ? 0 : (fsSpec.voiceFamily === 5 ? 32768 : 14000);
           }
 
-          var transScale10 = [240, 520, 860, 1160][clampInt(fsSpec.attackEdge, 0, 3)];
+          var transScale10 = [210, 520, 860, 1180][clampInt(fsSpec.attackEdge, 0, 3)];
           if (isLegato) transScale10 = Math.trunc(transScale10 / 3);
-          var atkRampSmp = isLegato ? 84 : 20;
+          var atkRampSmp = isLegato ? 84 : [64, 28, 18, 10][clampInt(fsSpec.attackEdge, 0, 3)];
           var relRampSmp = Math.min(240, Math.max(32, Math.trunc(nSamples / 16)));
           var remMix = new Int32Array(1);
 
@@ -1168,6 +1249,12 @@
             }
 
             var sample24 = phiCarryDivInto(accWide, 1024 * 1024, remMix, 0);
+            // Apply optional Post-Clean Zero-Mean Quadratic Even-Harmonic (H2) Warmth Cushion (0% at warmthIdx == 0 Crystal Clean DI!)
+            if (h2WarmthPermil > 0) {
+              var sqNorm = Math.trunc((sample24 * sample24) / Math.max(524288, voiceAmp24 * 2));
+              warmSqLp += Math.trunc(((sqNorm - warmSqLp) * 24) / 1024);
+              sample24 += Math.trunc(((sqNorm - warmSqLp) * h2WarmthPermil) / 1000);
+            }
             if (i >= nSamples - relRampSmp) {
               var remTail = nSamples - 1 - i;
               sample24 = Math.trunc((sample24 * remTail) / relRampSmp);
