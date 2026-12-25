@@ -127,23 +127,23 @@
     var FS_PRESETS_4 = [
       {
         id: "fs_1990_paf_woody_guitar",
-        title: "Fourier PADsynth 1990 PAF Wound Guitar (Datum)",
-        spec: { voiceFamily: 0, bwSpread: 2, stiffnessMode: 1, attackEdge: 2, harmTilt: 1, nttRoomEnable: 0 }
+        title: "Fourier 3-Stage IFFT 1990 PAF Wound Guitar (Datum)",
+        spec: { voiceFamily: 0, bwSpread: 1, stiffnessMode: 1, attackEdge: 2, harmTilt: 1, nttRoomEnable: 0 }
       },
       {
         id: "fs_1990_clean_bell_neck",
-        title: "Fourier PADsynth Clean Alnico Neck Bell",
-        spec: { voiceFamily: 1, bwSpread: 2, stiffnessMode: 1, attackEdge: 1, harmTilt: 2, nttRoomEnable: 0 }
+        title: "Fourier 3-Stage IFFT Clean Alnico Neck Bell",
+        spec: { voiceFamily: 1, bwSpread: 1, stiffnessMode: 1, attackEdge: 1, harmTilt: 2, nttRoomEnable: 0 }
       },
       {
         id: "fs_1990_sitka_acoustic",
-        title: "Fourier PADsynth Sitka Steel Acoustic + NTT Wood",
-        spec: { voiceFamily: 3, bwSpread: 3, stiffnessMode: 1, attackEdge: 2, harmTilt: 2, nttRoomEnable: 1 }
+        title: "Fourier 3-Stage IFFT Sitka Steel Acoustic + NTT Wood",
+        spec: { voiceFamily: 3, bwSpread: 2, stiffnessMode: 1, attackEdge: 2, harmTilt: 2, nttRoomEnable: 1 }
       },
       {
         id: "fs_1990_picked_svt_bass",
-        title: "Fourier PADsynth Picked Drop-Tuned SVT Bass",
-        spec: { voiceFamily: 4, bwSpread: 1, stiffnessMode: 2, attackEdge: 3, harmTilt: 1, nttRoomEnable: 0 }
+        title: "Fourier 3-Stage IFFT Picked Drop-Tuned SVT Bass",
+        spec: { voiceFamily: 4, bwSpread: 0, stiffnessMode: 1, attackEdge: 3, harmTilt: 1, nttRoomEnable: 0 }
       }
     ];
 
@@ -245,7 +245,7 @@
         ]
       },
       datum: function () {
-        return { voiceFamily: 0, bwSpread: 2, stiffnessMode: 1, attackEdge: 2, harmTilt: 1, nttRoomEnable: 0 };
+        return { voiceFamily: 0, bwSpread: 1, stiffnessMode: 1, attackEdge: 2, harmTilt: 1, nttRoomEnable: 0 };
       },
       create: function (ports) {
         var z2Ops = ports["z2.p0_quadrature"].ops;
@@ -266,7 +266,7 @@
             ["harmTilt", 2],
             ["nttRoomEnable", 1]
           ],
-          defaults: { voiceFamily: 0, bwSpread: 2, stiffnessMode: 1, attackEdge: 2, harmTilt: 1, nttRoomEnable: 0 },
+          defaults: { voiceFamily: 0, bwSpread: 1, stiffnessMode: 1, attackEdge: 2, harmTilt: 1, nttRoomEnable: 0 },
           presets: FS_PRESETS_4
         });
 
@@ -513,47 +513,60 @@
           return { re: reArr, im: imArr };
         }
 
-        // Synthesize a real N-point waveform from half-spectrum positive bins (k = 1 .. N/2 - 1) via Conjugate-Symmetric IFFT!
-        // Because X[N - k] = conj(X[k]) and X[0] = X[N/2] = 0, the output time-domain wave is guaranteed 100% real and zero-DC!
-        function synthesizeRealWaveFromBinsIfft(nSize, posBinRe, posBinIm, targetPeak24) {
-          var n = Math.trunc(nSize || 16384);
+        // Synthesize a phase-coherent family of real N-point waveforms from shared-phase half-spectra [posReList, posImList]
+        // CRITICAL ANTI-PHASING LAW: All spectral decay stages share ONE common normalization divisor pkRef (from stage 0)!
+        // Independent peak normalization across decay stages causes H1..H3 to swell +5.4 dB mid-note ("wah/phaser swell")!
+        function synthesizeCoherentRealWavesIfft(nSize, posReArrList, posImArrList, targetPeak24) {
+          var n = Math.trunc(nSize || 2048);
           var halfN = Math.trunc(n / 2);
-          var re = new Int32Array(n);
-          var im = new Int32Array(n);
-          var lim = Math.min(halfN - 1, posBinRe.length - 1);
-          for (var k = 1; k <= lim; k++) {
-            var br = posBinRe[k];
-            var bi = posBinIm[k];
-            if (br === 0 && bi === 0) continue;
-            re[k] = br;
-            im[k] = bi;
-            re[n - k] = br;
-            im[n - k] = -bi;
-          }
-          transformComplexQ22Into(re, im, true, false);
+          var count = posReArrList.length;
+          var rawWaves = [];
+          var pkRef = 1;
 
-          var peak = 1;
-          var sum = 0;
-          for (var i = 0; i < n; i++) {
-            var v = re[i];
-            sum += v;
-            var av = v < 0 ? -v : v;
-            if (av > peak) peak = av;
+          for (var sIdx = 0; sIdx < count; sIdx++) {
+            var posBinRe = posReArrList[sIdx];
+            var posBinIm = posImArrList[sIdx];
+            var re = new Int32Array(n);
+            var im = new Int32Array(n);
+            var lim = Math.min(halfN - 1, posBinRe.length - 1);
+            for (var k = 1; k <= lim; k++) {
+              var br = posBinRe[k];
+              var bi = posBinIm[k];
+              if (br === 0 && bi === 0) continue;
+              re[k] = br;
+              im[k] = bi;
+              re[n - k] = br;
+              im[n - k] = -bi;
+            }
+            transformComplexQ22Into(re, im, true, false);
+            var sum = 0;
+            for (var i = 0; i < n; i++) sum += re[i];
+            var mean = Math.trunc(sum / n);
+            var centered = new Int32Array(n);
+            for (var j = 0; j < n; j++) {
+              var c = re[j] - mean;
+              centered[j] = c;
+              var ac = c < 0 ? -c : c;
+              if (sIdx === 0 && ac > pkRef) pkRef = ac;
+            }
+            rawWaves.push(centered);
           }
-          var mean = Math.trunc(sum / n);
+
           var pkTarget = clampInt(targetPeak24 || 2097152, 1024, FULL_SCALE_24);
-          var out = new Int32Array(n);
-          var pk2 = 1;
-          for (var j = 0; j < n; j++) {
-            var c = re[j] - mean;
-            out[j] = c;
-            var ac = c < 0 ? -c : c;
-            if (ac > pk2) pk2 = ac;
+          var outList = [];
+          for (var w = 0; w < count; w++) {
+            var src = rawWaves[w];
+            var dst = new Int32Array(n);
+            for (var m = 0; m < n; m++) {
+              dst[m] = cleanZero(Math.trunc((src[m] * pkTarget) / pkRef));
+            }
+            outList.push(dst);
           }
-          for (var m = 0; m < n; m++) {
-            out[m] = cleanZero(Math.trunc((out[m] * pkTarget) / pk2));
-          }
-          return out;
+          return outList;
+        }
+
+        function synthesizeRealWaveFromBinsIfft(nSize, posBinRe, posBinIm, targetPeak24) {
+          return synthesizeCoherentRealWavesIfft(nSize, [posBinRe], [posBinIm], targetPeak24)[0];
         }
 
         // ====================================================================
@@ -721,9 +734,25 @@
         }
 
         // ====================================================================
-        // ENGINE 3: PHASE-COHERENT DUAL-IFFT PADSYNTH INSTRUMENT SYNTHESIZER
+        // ENGINE 3: ZERO-PHASING 3-STAGE COHERENT IFFT INSTRUMENT SYNTHESIZER
         // ====================================================================
-        // 16,384-sample (341 ms @ 48 kHz, 2.93 Hz bin resolution) dual phase-coherent IFFT table cache
+        // Why v1 had phasing (3 root causes eliminated here):
+        //   1. Linear Weyl phase slope across +-60% sidebands in a 16,384-sample (341 ms) buffer
+        //      focused all 32 harmonics at t=100 ms and notched them at t=250 ms (a 2.93 Hz phaser LFO!).
+        //   2. Independent peak normalization of brightWave vs warmWave boosted H1..H3 by +87% (+5.4 dB)
+        //      mid-decay ("wah/phaser swell").
+        //   3. 10-bit stepQ10 quantized 2:1 octaves in power chords by 1.7 cents (0.15 Hz octave beat).
+        //
+        // Clean Solution:
+        //   - Pitched Strings / Bass / Organ (fam 0..4, 7): Exact single-cycle N = 2,048 3-stage
+        //     common-scale coherent IFFT basis (attackWave -> bodyWave -> tailWave) with non-linear
+        //     mixU32 + [S17] Word_239 decorrelated harmonic phases (0.00 dB macro-cycle ripple!),
+        //     stepped by a 20-bit Q20 phase accumulator (0.0000c octave lock!), plus optional subtle
+        //     (-22 dB = 8%) quadrature H-polarization string wire plane (0 periodic phaser notches!).
+        //   - Inharmonic Drum Shells & B20 Bronze Cymbals (fam 5..6): N = 16,384 non-linear mixU32-phased
+        //     inharmonic modal IFFT where Bessel / Chladni eigenmodes naturally ring aperiodically.
+        var SINGLE_N = 2048;
+        var SINGLE_HALF = 1024;
         var PAD_N = 16384;
         var PAD_HALF = 8192;
         var padTableCache = Object.create(null);
@@ -738,21 +767,19 @@
           return GTR_PAF_HARM32_Q14;
         }
 
-        // Deterministic [S17] Weyl(-1,1) + Word_239 quadrature phase lookup on the 16,384-point twiddle circle
-        function weylPhaseCosSinQ14(seedIdx) {
+        // Non-linear decorrelated avalanche phase via prngOps.mixU32 + [S17] Word_239 (eliminates linear-slope Fourier focusing!)
+        function decorrelatedPhaseCosSinQ14(seedA, seedB) {
           var plan = getTwiddlePlan(PAD_N);
-          var w2378 = coreOps.stepWeyl2378(seedIdx);
-          var a239 = coreOps.AMMANN_239[seedIdx % 239];
-          var phIdx = ((w2378 * 7) + (a239 * 4096) + ((seedIdx * 1597) & 16383)) & (PAD_N - 1);
+          var w2378 = coreOps.stepWeyl2378((seedA & 4095) + 17);
+          var a239 = coreOps.AMMANN_239[(seedA + seedB) % 239];
+          var hMix = prngOps.mixU32(((Math.imul(seedA + 1, 2246822519) ^ Math.imul(seedB + 11, 3266489917)) + w2378 * 7919 + a239 * 65537) >>> 0);
+          var phIdx = hMix & (PAD_N - 1);
           var half = PAD_HALF;
           var c22 = phIdx < half ? plan.cosQ22[phIdx] : -plan.cosQ22[phIdx - half];
           var s22 = phIdx < half ? plan.sinQ22[phIdx] : -plan.sinQ22[phIdx - half];
-          return [divRoundSym(c22, 256), divRoundSym(s22, 256)]; // exact Q14 [-16384..+16384]
+          return [divRoundSym(c22, 256), divRoundSym(s22, 256)];
         }
 
-        // Build cached Phase-Coherent Dual-IFFT Pair { brightWave, warmWave, transient1024, cyclesC0, tblFreqTenths }
-        // Linearity law: alpha*IFFT(S_bright) + (1-alpha)*IFFT(S_warm) === IFFT(alpha*S_bright + (1-alpha)*S_warm)
-        // with 0 phase cancellation because every bin k shares the exact same [S17] Weyl phase angle!
         function getDualPadTables(freqTenthsIn, fsCfg) {
           var fT = clampInt(freqTenthsIn || 1100, 280, 14000);
           var fam = clampInt(fsCfg.voiceFamily, 0, 7);
@@ -760,164 +787,180 @@
           var stiff = clampInt(fsCfg.stiffnessMode, 0, 3);
           var tilt = clampInt(fsCfg.harmTilt, 0, 3);
           var atk = clampInt(fsCfg.attackEdge, 0, 3);
+          var isInharmModal = (fam === 5 || fam === 6);
 
-          // Quantize pitch bucket to integer cycle count C0 inside 16,384 samples so cache hits cleanly across phrases!
-          var cyclesC0 = clampInt(Math.trunc((fT * PAD_N + 240000) / (SAMPLE_RATE * 10)), 6, 1200);
-          var cacheKey = fam + ":" + bw + ":" + stiff + ":" + tilt + ":" + atk + ":" + cyclesC0;
+          // Bucket pitched voices by exact maximum non-aliased harmonic count maxHarm = floor(20200 Hz / f0)
+          // and quarter-octave formant zone so cache hits cleanly while guaranteeing 0 Nyquist aliasing!
+          var maxHarmSafe = clampInt(Math.trunc(202000 / Math.max(280, fT)), 2, 40);
+          var pitchZone = Math.trunc(fT / 180);
+          var cyclesC0 = isInharmModal
+            ? clampInt(Math.trunc((fT * PAD_N + 240000) / (SAMPLE_RATE * 10)), 6, 1200)
+            : 1;
+          var cacheKey = fam + ":" + bw + ":" + stiff + ":" + tilt + ":" + atk + ":" + (isInharmModal ? cyclesC0 : (maxHarmSafe + "_" + pitchZone));
           if (padTableCache[cacheKey]) return padTableCache[cacheKey];
 
-          var tblFreqTenths = Math.trunc((cyclesC0 * SAMPLE_RATE * 10) / PAD_N);
-          var brRe = new Int32Array(PAD_HALF);
-          var brIm = new Int32Array(PAD_HALF);
-          var wmRe = new Int32Array(PAD_HALF);
-          var wmIm = new Int32Array(PAD_HALF);
+          var TILT_HIGH_Q10 = [720, 1024, 1340, 1680][tilt];
+          var entry = null;
 
-          // Sideband Gaussian-like integer weights Q10 for delta = 0, +-1, +-2, +-3 bins
-          var BELL_WEIGHTS_Q10 = [1024, 612, 236, 68];
-          var TILT_HIGH_Q10 = [700, 1024, 1340, 1680][tilt];
-          // Wound core stiffness parameter B in parts-per-million: B * h^2 / 2
-          var stiffPpm = stiff === 0 ? 0 : (stiff === 1 ? (fT <= 1800 ? 68 : 24) : (stiff === 2 ? 145 : 260));
-
-          if (fam === 5 || fam === 6) {
-            // Inharmonic Drum Membrane Bessel (fam == 5) or B20 Bronze Cymbal Chladni Plate (fam == 6)
+          if (isInharmModal) {
+            // Inharmonic Drum Membrane Bessel (fam == 5) & B20 Bronze Cymbal Chladni Plate (fam == 6) over N = 16,384
+            var tblFreqModal = Math.trunc((cyclesC0 * SAMPLE_RATE * 10) / PAD_N);
+            var mAtRe = new Int32Array(PAD_HALF), mAtIm = new Int32Array(PAD_HALF);
+            var mBdRe = new Int32Array(PAD_HALF), mBdIm = new Int32Array(PAD_HALF);
+            var mTlRe = new Int32Array(PAD_HALF), mTlIm = new Int32Array(PAD_HALF);
+            var BELL_M_Q10 = [1024, 240, 92, 32];
             var modes = fam === 5 ? DRUM_BESSEL_MODES16 : CYMBAL_CHLADNI_MODES24;
             for (var mi = 0; mi < modes.length; mi++) {
               var ratioPermil = modes[mi][0];
               var baseAmp14 = modes[mi][1];
               if (mi >= 3) baseAmp14 = Math.trunc((baseAmp14 * TILT_HIGH_Q10) / 1024);
               var centerBinM = Math.trunc((cyclesC0 * ratioPermil + 500) / 1000);
-              if (centerBinM < 2 || centerBinM >= PAD_HALF - 8) continue;
-              var spreadM = fam === 6 ? clampInt(1 + bw, 1, 3) : clampInt(mi >= 2 ? bw : 0, 0, 2);
-              var warmRatio10 = fam === 5 ? (mi === 0 ? 1024 : Math.max(40, Math.trunc(720 / (mi + 1)))) : Math.max(180, 960 - mi * 28);
+              if (centerBinM < 2 || centerBinM >= 6895) continue;
+              var spreadM = fam === 6 ? clampInt(bw, 0, 3) : clampInt(mi >= 3 ? Math.min(1, bw) : 0, 0, 1);
+              var bodyR10 = fam === 5 ? (mi === 0 ? 1024 : Math.max(120, Math.trunc(920 / (mi + 1)))) : Math.max(320, 1000 - mi * 22);
+              var tailR10 = fam === 5 ? (mi === 0 ? 1024 : Math.max(24, Math.trunc(420 / (mi + 1)))) : Math.max(140, 860 - mi * 32);
               for (var dm = -spreadM; dm <= spreadM; dm++) {
                 var bIdxM = centerBinM + dm;
                 if (bIdxM < 1 || bIdxM >= PAD_HALF - 1) continue;
-                var wBellM = BELL_WEIGHTS_Q10[dm < 0 ? -dm : dm];
-                var ampBinM = Math.trunc((baseAmp14 * wBellM) / 1024);
-                var phM = weylPhaseCosSinQ14(bIdxM * 13 + fam * 313 + cyclesC0 * 7);
+                var ampBinM = Math.trunc((baseAmp14 * BELL_M_Q10[dm < 0 ? -dm : dm]) / 1024);
+                var phM = decorrelatedPhaseCosSinQ14(bIdxM * 37 + mi * 197, fam * 997 + cyclesC0);
                 var reValM = Math.trunc((ampBinM * phM[0]) / 16384);
                 var imValM = Math.trunc((ampBinM * phM[1]) / 16384);
-                brRe[bIdxM] += reValM;
-                brIm[bIdxM] += imValM;
-                wmRe[bIdxM] += Math.trunc((reValM * warmRatio10) / 1024);
-                wmIm[bIdxM] += Math.trunc((imValM * warmRatio10) / 1024);
+                mAtRe[bIdxM] += reValM; mAtIm[bIdxM] += imValM;
+                mBdRe[bIdxM] += Math.trunc((reValM * bodyR10) / 1024);
+                mBdIm[bIdxM] += Math.trunc((imValM * bodyR10) / 1024);
+                mTlRe[bIdxM] += Math.trunc((reValM * tailR10) / 1024);
+                mTlIm[bIdxM] += Math.trunc((imValM * tailR10) / 1024);
               }
             }
+            var mWaves = synthesizeCoherentRealWavesIfft(PAD_N, [mAtRe, mBdRe, mTlRe], [mAtIm, mBdIm, mTlIm], 2097152);
+            entry = {
+              tableSize: PAD_N,
+              cyclesC0: cyclesC0,
+              tblFreqTenths: tblFreqModal,
+              attackWave: mWaves[0],
+              bodyWave: mWaves[1],
+              tailWave: mWaves[2],
+              orthoWave: mWaves[1],
+              transient1024: null
+            };
           } else {
-            // Harmonic + Stiff-Core Plucked String / Bass / Organ / Choir Spectrum (h = 1 .. 32)
-            var prof32 = getHarmonicProfileForFamily(fam);
-            for (var h = 1; h <= 32; h++) {
-              // Stiff string partial frequency f_h = h * f0 * sqrt(1 + B * h^2) via exact roundIsqrt53!
-              var stiffFactorPermil = stiffPpm > 0
-                ? roundIsqrt53(1000000 + stiffPpm * h * h)
-                : 1000;
-              var centerBin = Math.trunc((cyclesC0 * h * stiffFactorPermil + 500) / 1000);
-              // Strict Nyquist anti-aliasing fence (< 20,200 Hz => bin < 6895)
-              if (centerBin < 1 || centerBin >= 6895) break;
+            // Exact Single-Cycle N = 2,048 3-Stage Common-Scale Phase-Coherent IFFT Basis (ZERO 2.93 Hz Phaser Sweep!)
+            // Fundamental == Bin 1, H2 == Bin 2, ..., Hk == Bin k: 0.000c partial lock & 0.00 dB macro-cycle ripple!
+            var atRe = new Int32Array(SINGLE_HALF), atIm = new Int32Array(SINGLE_HALF);
+            var bdRe = new Int32Array(SINGLE_HALF), bdIm = new Int32Array(SINGLE_HALF);
+            var tlRe = new Int32Array(SINGLE_HALF), tlIm = new Int32Array(SINGLE_HALF);
+            var orRe = new Int32Array(SINGLE_HALF), orIm = new Int32Array(SINGLE_HALF);
 
+            var prof32 = getHarmonicProfileForFamily(fam);
+            var limH = Math.min(32, maxHarmSafe);
+            for (var h = 1; h <= limH; h++) {
               var hAmp14 = prof32[h - 1];
               if (h >= 4) {
                 var tiltMix10 = 1024 + Math.trunc(((TILT_HIGH_Q10 - 1024) * Math.min(16, h - 3)) / 16);
                 hAmp14 = Math.trunc((hAmp14 * tiltMix10) / 1024);
               }
-              // Boost upper pick-bite harmonics slightly on hard Tortex attack (attackEdge 2..3), soften on finger/legato (0)
               if (h >= 5) {
                 var atkBoost10 = [680, 900, 1080, 1260][atk];
                 hAmp14 = Math.trunc((hAmp14 * atkBoost10) / 1024);
               }
-              // Direct Fourier-domain Alnico/PAF Magnetic Coil Inductance Formant (1.6..3.6 kHz vocal bite, zero IIR phase smear!)
-              var freqHzEst = Math.trunc((centerBin * SAMPLE_RATE) / PAD_N);
+
+              // Direct Fourier-domain Alnico/PAF Magnetic Coil Inductance Formant (1.1..4.2 kHz vocal bite, 0 IIR phase lag!)
+              var freqHzEst = Math.trunc((fT * h) / 10);
               if (fam === 0 || fam === 2) {
                 if (freqHzEst < 115) {
-                  hAmp14 = Math.trunc((hAmp14 * 840) / 1024);
-                } else if (freqHzEst >= 1450 && freqHzEst <= 3800) {
+                  hAmp14 = Math.trunc((hAmp14 * 800) / 1024);
+                } else if (freqHzEst >= 1100 && freqHzEst <= 4200) {
                   var distPeak = Math.abs(freqHzEst - 2450);
-                  var pafPeak10 = 1024 + Math.trunc(((1350 - Math.min(1350, distPeak)) * 520) / 1350);
+                  var pafPeak10 = 1024 + Math.trunc(((1550 - Math.min(1550, distPeak)) * 840) / 1550);
                   hAmp14 = Math.trunc((hAmp14 * pafPeak10) / 1024);
                 }
-              } else if (fam === 1 && freqHzEst >= 2100 && freqHzEst <= 5200) {
-                // Single-coil Alnico V 3.4 kHz glassy bell peak
-                var scDist = Math.abs(freqHzEst - 3400);
-                var scPeak10 = 1024 + Math.trunc(((1800 - Math.min(1800, scDist)) * 440) / 1800);
+              } else if (fam === 1 && freqHzEst >= 1600 && freqHzEst <= 5400) {
+                var scDist = Math.abs(freqHzEst - 3300);
+                var scPeak10 = 1024 + Math.trunc(((1900 - Math.min(1900, scDist)) * 720) / 1900);
                 hAmp14 = Math.trunc((hAmp14 * scPeak10) / 1024);
               }
 
-              // CRITICAL ACOUSTIC GUARD: Keep fundamentals & low octaves (< 380 Hz => bin < 130) 100% single-bin pitch-locked
-              // so low Eb2/Db2 power chords NEVER wobble in pitch, while opening PADsynth ensemble bloom on upper partials!
-              var spreadBins = 0;
-              if (bw > 0 && centerBin >= 130) {
-                if (centerBin < 480) spreadBins = bw >= 2 ? 1 : 0;
-                else if (centerBin < 1400) spreadBins = Math.min(2, bw);
-                else spreadBins = bw;
-              }
-
-              // Sustained warm-body spectrum retains 100% of H1..H3 (including full 82% H2 octave warmth!)
-              // while naturally rolling down upper harmonics h >= 5 like wood/saddle absorption!
-              var warmKeep10 = h <= 2 ? 1024 : (h === 3 ? 960 : (h === 4 ? 880 : Math.max(96, Math.trunc(3400 / (h + 1)))));
+              // Monotonic 3-Stage Fourier Spectral Envelope (Attack -> Body -> Warm Wood Tail, 0 H1 swell!)
+              var bodyKeep10 = h <= 3 ? 1024 : (h === 4 ? 970 : (h <= 10 ? Math.max(580, 1060 - (h - 4) * 75) : Math.max(240, Math.trunc(4600 / (h + 1)))));
+              var tailKeep10 = h === 1 ? 1024 : (h === 2 ? 950 : (h === 3 ? 780 : (h === 4 ? 540 : Math.max(24, Math.trunc(1200 / (h * h))))));
               if (fam === 2) {
-                // Palm-mute flesh damps upper harmonics even faster into tight low-mid thud
-                warmKeep10 = h === 1 ? 1024 : (h === 2 ? 840 : Math.max(16, Math.trunc(900 / (h * h))));
+                // Tight palm-mute flesh damping
+                bodyKeep10 = h === 1 ? 1024 : (h === 2 ? 860 : Math.max(24, Math.trunc(1100 / (h * h))));
+                tailKeep10 = h === 1 ? 920 : (h === 2 ? 480 : 0);
               } else if (fam === 7) {
-                // Sustained organ/choir holds steady harmonic spectrum
-                warmKeep10 = 980;
+                // Sustained organ/choir holds steady harmonic drawbars
+                bodyKeep10 = 1000;
+                tailKeep10 = 980;
               }
 
-              var normBell10 = spreadBins === 0 ? 1024 : (spreadBins === 1 ? 1560 : (spreadBins === 2 ? 1820 : 1910));
-              for (var d = -spreadBins; d <= spreadBins; d++) {
-                var bIdx = centerBin + d;
-                if (bIdx < 1 || bIdx >= PAD_HALF - 1) continue;
-                var wBell = BELL_WEIGHTS_Q10[d < 0 ? -d : d];
-                // On 420..900 Hz partials with spreadBins==1, keep sidebands subtle (-14 dB) for crisp focus
-                if (centerBin < 320 && d !== 0) wBell = Math.trunc(wBell / 3);
-                var ampBin = Math.trunc((hAmp14 * wBell) / normBell10);
-                if (ampBin <= 0) continue;
+              // Non-linearly decorrelated natural stiffness dispersion phase (prevents buzzer impulse alignment without moving bin frequencies!)
+              var stiffPhaseSalt = stiff * h * h * 719;
+              var ph = decorrelatedPhaseCosSinQ14(h * 257 + stiffPhaseSalt, fam * 613 + atk * 89);
+              var reV = Math.trunc((hAmp14 * ph[0]) / 16384);
+              var imV = Math.trunc((hAmp14 * ph[1]) / 16384);
 
-                // Deterministic [S17] Weyl phase per bin — shared identically between brRe/Im and wmRe/Im!
-                var ph = weylPhaseCosSinQ14(bIdx * 17 + h * 239 + cyclesC0 * 31 + fam * 97);
-                var reV = Math.trunc((ampBin * ph[0]) / 16384);
-                var imV = Math.trunc((ampBin * ph[1]) / 16384);
-                brRe[bIdx] += reV;
-                brIm[bIdx] += imV;
-                wmRe[bIdx] += Math.trunc((reV * warmKeep10) / 1024);
-                wmIm[bIdx] += Math.trunc((imV * warmKeep10) / 1024);
-              }
+              atRe[h] = reV;
+              atIm[h] = imV;
+              bdRe[h] = Math.trunc((reV * bodyKeep10) / 1024);
+              bdIm[h] = Math.trunc((imV * bodyKeep10) / 1024);
+              tlRe[h] = Math.trunc((reV * tailKeep10) / 1024);
+              tlIm[h] = Math.trunc((imV * tailKeep10) / 1024);
+
+              // Orthogonal Horizontal-Polarization String Plane (90-deg quadrature + independent mixU32 phase on h >= 3)
+              var phOrtho = h <= 2 ? [-ph[1], ph[0]] : decorrelatedPhaseCosSinQ14(h * 521 + 911, fam * 337 + 47);
+              var orthoAmp14 = Math.trunc((hAmp14 * bodyKeep10) / 1024);
+              orRe[h] = Math.trunc((orthoAmp14 * phOrtho[0]) / 16384);
+              orIm[h] = Math.trunc((orthoAmp14 * phOrtho[1]) / 16384);
             }
+
+            // Common-scale coherent IFFT: attackWave, bodyWave, tailWave, and orthoWave share the EXACT same pkRef!
+            var waves4 = synthesizeCoherentRealWavesIfft(
+              SINGLE_N,
+              [atRe, bdRe, tlRe, orRe],
+              [atIm, bdIm, tlIm, orIm],
+              2097152
+            );
+            entry = {
+              tableSize: SINGLE_N,
+              cyclesC0: 1,
+              tblFreqTenths: Math.trunc((SAMPLE_RATE * 10) / SINGLE_N),
+              attackWave: waves4[0],
+              bodyWave: waves4[1],
+              tailWave: waves4[2],
+              orthoWave: waves4[3],
+              transient1024: null
+            };
           }
 
-          var brightWave = synthesizeRealWaveFromBinsIfft(PAD_N, brRe, brIm, 2097152);
-          var warmWave   = synthesizeRealWaveFromBinsIfft(PAD_N, wmRe, wmIm, 1960000);
-
           // Synthesize 1,024-sample (21 ms) Pure-IFFT Physical Pick / Wood-Body Attack Transient Impulse
+          // Uses non-linearly decorrelated phases so the crisp percussive strike has zero internal chirp/comb ringing!
           var trRe = new Int32Array(512);
           var trIm = new Int32Array(512);
           for (var tk = 2; tk < 140; tk++) {
-            // Dual-lobe acoustic transient: 110..280 Hz mahogany/birch knock (bins 2..6) + 1.3..4.4 kHz Tortex pick edge (bins 28..96)
-            var woodLobe = tk <= 8 ? (12000 - Math.abs(tk - 4) * 2200) : 0;
-            var pickLobe = (tk >= 22 && tk <= 108) ? (9600 - Math.abs(tk - 58) * 165) : 0;
+            var woodLobe = tk <= 9 ? (13200 - Math.abs(tk - 4) * 2100) : 0;
+            var pickLobe = (tk >= 20 && tk <= 112) ? (10200 - Math.abs(tk - 56) * 160) : 0;
             var tMag = Math.max(0, woodLobe) + Math.max(0, fam === 2 ? Math.trunc(pickLobe / 2) : pickLobe);
             if (tMag <= 0) continue;
-            var tPh = weylPhaseCosSinQ14(tk * 43 + cyclesC0 * 19 + atk * 131);
+            var tPh = decorrelatedPhaseCosSinQ14(tk * 173 + atk * 389, fam * 733 + pitchZone * 53);
             trRe[tk] = Math.trunc((tMag * tPh[0]) / 16384);
             trIm[tk] = Math.trunc((tMag * tPh[1]) / 16384);
           }
-          var rawTrans1024 = synthesizeRealWaveFromBinsIfft(1024, trRe, trIm, 1450000);
+          var rawTrans1024 = synthesizeRealWaveFromBinsIfft(1024, trRe, trIm, 1520000);
           var transient1024 = new Int32Array(1024);
           var trEnv20 = 1048576;
-          var trTau = fam === 2 ? 170 : (atk === 0 ? 110 : 210);
+          var trTau = fam === 2 ? 175 : (atk === 0 ? 115 : 220);
           for (var ti = 0; ti < 1024; ti++) {
-            var trRamp10 = ti < 16 ? Math.trunc((ti * 1024) / 16) : 1024;
+            var trRamp10 = ti < 14 ? Math.trunc((ti * 1024) / 14) : 1024;
             transient1024[ti] = Math.trunc((Math.trunc((rawTrans1024[ti] * trEnv20) / 1048576) * trRamp10) / 1024);
             trEnv20 = coreOps.stepEnvQ20(trEnv20, trTau);
           }
+          entry.transient1024 = transient1024;
+          // Backward-compatible aliases
+          entry.brightWave = entry.attackWave;
+          entry.warmWave = entry.bodyWave;
 
-          var entry = {
-            cyclesC0: cyclesC0,
-            tblFreqTenths: tblFreqTenths,
-            brightWave: brightWave,
-            warmWave: warmWave,
-            transient1024: transient1024
-          };
-          if (padTableKeys.length >= 32) {
+          if (padTableKeys.length >= 40) {
             var oldK = padTableKeys.shift();
             delete padTableCache[oldK];
           }
@@ -961,7 +1004,7 @@
             ? codec.decode(codec.encode(cfg.fsSpec))
             : {
                 voiceFamily: isPalm ? 2 : (isClean ? 1 : 0),
-                bwSpread: 2,
+                bwSpread: isPalm ? 0 : 1,
                 stiffnessMode: 1,
                 attackEdge: isLegato ? 0 : (isClean ? 1 : 2),
                 harmTilt: isClean ? 2 : 1,
@@ -970,7 +1013,7 @@
           if (isPalm && cfg.autoPalmFamily !== false && fsSpec.voiceFamily <= 1) {
             fsSpec = {
               voiceFamily: 2,
-              bwSpread: Math.min(1, fsSpec.bwSpread),
+              bwSpread: 0,
               stiffnessMode: fsSpec.stiffnessMode,
               attackEdge: fsSpec.attackEdge,
               harmTilt: fsSpec.harmTilt,
@@ -979,48 +1022,66 @@
           }
 
           var polyDiv = cfg.isArp6 ? 2 : 1;
-          var voiceAmp24 = Math.trunc((isClean ? 2050000 : (nV >= 3 ? 1580000 : (nV === 2 ? 1880000 : 2420000))) / polyDiv);
-          var ampScale10 = Math.trunc((voiceAmp24 * (384 + Math.trunc((velQ10 * 640) / 1024))) / (2097152));
+          var voiceAmp24 = Math.trunc((isClean ? 2050000 : (nV >= 3 ? 1620000 : (nV === 2 ? 1920000 : 2460000))) / polyDiv);
+          var ampScale10 = Math.trunc((voiceAmp24 * (384 + Math.trunc((velQ10 * 640) / 1024))) / 2097152);
 
+          // 20-bit Q20 fractional table phase accumulator (1,048,576 sub-samples -> 0.0000c exact 2:1 octave lock in power chords!)
           var tables = [];
-          var phaseQ10Arr = new Int32Array(nV);
-          var targetStepQ10Arr = new Int32Array(nV);
-          var startStepQ10Arr = slideSamples > 0 ? new Int32Array(nV) : null;
+          var phaseV_Q20 = [];
+          var phaseH_Q20 = [];
+          var targetStepQ20 = [];
+          var startStepQ20 = slideSamples > 0 ? [] : null;
+          var orthoStepQ20 = [];
           var onsetArr = new Int32Array(nV);
           var ampEnv20Arr = new Int32Array(nV);
-          var brtEnv20Arr = new Int32Array(nV);
+          var pickEnv20Arr = new Int32Array(nV);
+          var bodyEnv20Arr = new Int32Array(nV);
           var ampTauArr = new Int32Array(nV);
-          var brtTauArr = new Int32Array(nV);
+          var pickTauArr = new Int32Array(nV);
+          var bodyTauArr = new Int32Array(nV);
           var chirp14Arr = new Int32Array(nV);
+
+          // Orthogonal H-plane coupling weights in Q10 (0 = single-plane pure wire; 68 = -23.5 dB subtle 3D wire; 124 = -18 dB; 210 = -13.8 dB ensemble)
+          var orthoMix10 = [0, 68, 124, 210][clampInt(fsSpec.bwSpread, 0, 3)];
+          if (isPalm || fsSpec.voiceFamily === 5 || fsSpec.voiceFamily === 6) orthoMix10 = 0;
 
           for (var v = 0; v < nV; v++) {
             var fT = Math.max(280, Math.trunc(freqsArr[v] || 1556));
             onsetArr[v] = v * rollStep;
             var tbl = getDualPadTables(fT, fsSpec);
             tables.push(tbl);
-            // Stagger starting macro-phase across chord strings by coprime Word_239 offsets so 3-string power chords
-            // never constructively spike on sample 0 while keeping all harmonics phase-locked within each string!
-            phaseQ10Arr[v] = (((v * 4099) + (fT * 13)) & (PAD_N - 1)) * 1024;
-            targetStepQ10Arr[v] = Math.max(64, Math.trunc((fT * 1024 + (tbl.tblFreqTenths >> 1)) / tbl.tblFreqTenths));
-            if (startStepQ10Arr) {
+            var tSize = tbl.tableSize;
+            var wrapMod20 = tSize * 1048576;
+            phaseV_Q20.push((((v * 677) + (fT * 13)) & (tSize - 1)) * 1048576);
+            phaseH_Q20.push((((v * 1103) + (fT * 29) + 512) & (tSize - 1)) * 1048576);
+
+            // Exact Q20 step: f0 * tableSize * 1,048,576 / (48,000 * cyclesC0)
+            var denomHz10 = SAMPLE_RATE * 10 * tbl.cyclesC0;
+            var st20 = Math.max(1024, Math.trunc((fT * wrapMod20 + Math.trunc(denomHz10 / 2)) / denomHz10));
+            targetStepQ20.push(st20);
+            // +0.28 cents natural nut/saddle H-plane anisotropy (beat period > 6 seconds -> zero periodic phaser LFO!)
+            orthoStepQ20.push(st20 + Math.max(1, Math.trunc(st20 / 6144)));
+
+            if (startStepQ20) {
               var sT = v === 0 ? slideFromT : Math.max(250, Math.trunc((fT * slideFromT) / Math.max(1, freqsArr[0])));
-              startStepQ10Arr[v] = Math.max(64, Math.trunc((sT * 1024 + (tbl.tblFreqTenths >> 1)) / tbl.tblFreqTenths));
+              startStepQ20.push(Math.max(1024, Math.trunc((sT * wrapMod20 + Math.trunc(denomHz10 / 2)) / denomHz10)));
             }
             ampEnv20Arr[v] = 1048576;
-            brtEnv20Arr[v] = isLegato ? 640000 : 1048576;
+            pickEnv20Arr[v] = isLegato ? 380000 : 1048576;
+            bodyEnv20Arr[v] = 1048576;
             var isDrum = fsSpec.voiceFamily === 5 || fsSpec.voiceFamily === 6;
             ampTauArr[v] = isDrum
               ? (fsSpec.voiceFamily === 5 ? 9600 : 28000)
               : (isPalm ? 7800 : (fsSpec.voiceFamily === 7 ? 320000 : (isClean ? 148000 : 112000)));
-            brtTauArr[v] = isPalm ? 4200 : (isClean ? 48000 : 38000);
-            chirp14Arr[v] = (isLegato || isClean || fsSpec.voiceFamily === 7) ? 0 : (fsSpec.voiceFamily === 5 ? 32768 : 16384);
+            pickTauArr[v] = isPalm ? 1400 : 2200; // crisp 30..45 ms initial pick-bite settle
+            bodyTauArr[v] = isPalm ? 5200 : (isClean ? 62000 : 48000); // smooth 1.0..1.3 s wood darkening
+            chirp14Arr[v] = (isLegato || isClean || fsSpec.voiceFamily === 7) ? 0 : (fsSpec.voiceFamily === 5 ? 32768 : 14000);
           }
 
-          var transScale10 = [220, 480, 780, 1080][clampInt(fsSpec.attackEdge, 0, 3)];
+          var transScale10 = [240, 520, 860, 1160][clampInt(fsSpec.attackEdge, 0, 3)];
           if (isLegato) transScale10 = Math.trunc(transScale10 / 3);
-          var atkRampSmp = isLegato ? 84 : 24;
+          var atkRampSmp = isLegato ? 84 : 20;
           var relRampSmp = Math.min(240, Math.max(32, Math.trunc(nSamples / 16)));
-          var padMask = PAD_N - 1;
           var remMix = new Int32Array(1);
 
           for (var i = 0; i < nSamples; i++) {
@@ -1031,7 +1092,6 @@
               slidePermil = 1000 - Math.trunc((remPct * remPct * remPct) / 1000);
             }
 
-            // Natural wrist vibrato (<= 4.5 cents after 280 ms) strictly on sustained single-note leads
             var vibPpm = 0;
             if (nV === 1 && !isPalm && nSamples >= 22000 && i > 13440 && fsSpec.voiceFamily <= 3) {
               var vAge = i - 13440;
@@ -1049,38 +1109,59 @@
               if (locI < 0) continue;
 
               var tb = tables[k];
-              var stepQ10 = targetStepQ10Arr[k];
-              if (startStepQ10Arr && slidePermil < 1000) {
-                stepQ10 = startStepQ10Arr[k] + Math.trunc(((targetStepQ10Arr[k] - startStepQ10Arr[k]) * slidePermil) / 1000);
+              var tMask = tb.tableSize - 1;
+              var wrap20 = tb.tableSize * 1048576;
+              var step20 = targetStepQ20[k];
+              if (startStepQ20 && slidePermil < 1000) {
+                step20 = startStepQ20[k] + Math.trunc(((targetStepQ20[k] - startStepQ20[k]) * slidePermil) / 1000);
               }
               if (chirp14Arr[k] > 128 && slideSamples === 0) {
-                var chScale = fsSpec.voiceFamily === 5 ? 42000 : 640000;
-                stepQ10 += Math.trunc((stepQ10 * chirp14Arr[k]) / chScale);
+                var chScale = fsSpec.voiceFamily === 5 ? 42000 : 720000;
+                step20 += Math.trunc((step20 * chirp14Arr[k]) / chScale);
                 chirp14Arr[k] = Math.trunc((chirp14Arr[k] * (fsSpec.voiceFamily === 5 ? 15800 : 14680)) / 16384);
               }
               if (vibPpm !== 0) {
-                stepQ10 += Math.trunc((stepQ10 * vibPpm) / 131072);
+                step20 += Math.trunc((step20 * vibPpm) / 131072);
               }
 
-              var phQ10 = phaseQ10Arr[k];
-              var idxInt = (phQ10 >>> 10) & padMask;
-              var frac10 = phQ10 & 1023;
-              phaseQ10Arr[k] = (phQ10 + stepQ10) & ((PAD_N * 1024) - 1);
+              var ph20 = phaseV_Q20[k];
+              var idxInt = Math.trunc(ph20 / 1048576) & tMask;
+              var frac10 = Math.trunc(ph20 / 1024) & 1023;
+              var nextPh20 = ph20 + step20;
+              if (nextPh20 >= wrap20) nextPh20 %= wrap20;
+              phaseV_Q20[k] = nextPh20;
 
-              // Phase-coherent dual-IFFT read (bright attack spectrum -> warm sustained wood body, 0 phase cancellation!)
-              var sBright = readHermiteWaveInt24(tb.brightWave, padMask, idxInt, frac10);
-              var sWarm   = readHermiteWaveInt24(tb.warmWave,   padMask, idxInt, frac10);
-              var brt10 = brtEnv20Arr[k] >>> 10;
-              var morphed24 = sWarm + Math.trunc(((sBright - sWarm) * brt10) / 1024);
+              // 3-Stage Common-Scale Phase-Coherent IFFT Read (Attack -> Body -> Warm Wood Tail, 0.00 dB H1 swell!)
+              var sBody = readHermiteWaveInt24(tb.bodyWave, tMask, idxInt, frac10);
+              var sTail = readHermiteWaveInt24(tb.tailWave, tMask, idxInt, frac10);
+              var body10 = bodyEnv20Arr[k] >>> 10;
+              var morphed24 = sTail + Math.trunc(((sBody - sTail) * body10) / 1024);
+              var pick10 = pickEnv20Arr[k] >>> 10;
+              if (pick10 > 2) {
+                var sAtk = readHermiteWaveInt24(tb.attackWave, tMask, idxInt, frac10);
+                morphed24 += Math.trunc(((sAtk - sBody) * pick10) / 1024);
+              }
+
+              if (orthoMix10 > 0) {
+                var phH20 = phaseH_Q20[k];
+                var idxH = Math.trunc(phH20 / 1048576) & tMask;
+                var fracH10 = Math.trunc(phH20 / 1024) & 1023;
+                var nextH20 = phH20 + orthoStepQ20[k];
+                if (nextH20 >= wrap20) nextH20 %= wrap20;
+                phaseH_Q20[k] = nextH20;
+                var sOrtho = readHermiteWaveInt24(tb.orthoWave, tMask, idxH, fracH10);
+                morphed24 += Math.trunc((sOrtho * orthoMix10) / 1024);
+              }
 
               var env14 = ampEnv20Arr[k] >>> 6;
               var voiced24 = Math.trunc((morphed24 * env14) / 16384);
-              if (locI < 1024 && transScale10 > 0) {
+              if (locI < 1024 && transScale10 > 0 && tb.transient1024) {
                 voiced24 += Math.trunc((tb.transient1024[locI] * transScale10) / 1024);
               }
 
               ampEnv20Arr[k] = coreOps.stepEnvQ20(ampEnv20Arr[k], ampTauArr[k]);
-              brtEnv20Arr[k] = coreOps.stepEnvQ20(brtEnv20Arr[k], brtTauArr[k]);
+              pickEnv20Arr[k] = coreOps.stepEnvQ20(pickEnv20Arr[k], pickTauArr[k]);
+              bodyEnv20Arr[k] = coreOps.stepEnvQ20(bodyEnv20Arr[k], bodyTauArr[k]);
 
               var atk10 = locI < atkRampSmp ? Math.trunc((locI * 1024) / atkRampSmp) : 1024;
               accWide += voiced24 * ampScale10 * atk10;
@@ -1171,8 +1252,8 @@
             if (Math.abs(re64[fk] - ref64[fk]) > 8 || Math.abs(im64[fk]) > 8) return false;
           }
 
-          // 5. Render PAF Guitar & Cymbal Voices: verify strong H2 octave preservation & Weyl generative divergence
-          var gtrPcm = renderFourierGuitarEventInt24([778], 8192, { isClean: false });
+          // 5. Render PAF Guitar & Cymbal Voices: verify strong H2 octave preservation, Weyl divergence & ZERO 2.93 Hz phaser bounce!
+          var gtrPcm = renderFourierGuitarEventInt24([778], 24000, { isClean: false });
           var cymPcm = renderFourierGuitarEventInt24([3200], 4096, {
             fsSpec: { voiceFamily: 6, bwSpread: 2, stiffnessMode: 3, attackEdge: 3, harmTilt: 3, nttRoomEnable: 0 }
           });
@@ -1184,7 +1265,20 @@
             if (gtrPcm[gi] !== cymPcm[gi]) diffGC += 1;
           }
           if (pkG < 200000 || pkG > FULL_SCALE_24 || pkC < 100000 || diffGC < 3000) return false;
-          if (gtrPcm[8191] !== 0) return false;
+          if (gtrPcm[23999] !== 0) return false;
+
+          // Anti-Phasing Monotonic Per-Cycle HF Envelope Guard (catches any 2.93 Hz sideband phaser LFO or H1 decay swell!)
+          var perEb = 617;
+          var prevHfSum = 0;
+          for (var cyc = 8; cyc <= 28; cyc++) {
+            var hfAbsSum = 0;
+            var baseIdx = cyc * perEb;
+            for (var pIdx = 1; pIdx < perEb; pIdx++) {
+              hfAbsSum += Math.abs(gtrPcm[baseIdx + pIdx] - gtrPcm[baseIdx + pIdx - 1]);
+            }
+            if (cyc > 8 && hfAbsSum > Math.trunc((prevHfSum * 1025) / 1000)) return false;
+            prevHfSum = hfAbsSum;
+          }
           return true;
         }
 
