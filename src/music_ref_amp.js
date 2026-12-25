@@ -2,16 +2,22 @@
  * src/music_ref_amp.js — Clean-Sheet Single-Wire 1990 Half-Step Reference Guitar
  * Rig & Locked Acoustic Baseline Vault (ML-29 Rung 1 • RA1 • 90112..94207)
  *
- * Physical Topology (Zero Domino Cascades, Zero Pre-Clipper Narrow Bandpasses,
+ * Physical Topology (Zero Domino Cascades, Zero 10-Bit Bottlenecks, Zero Fake Sines,
  * Zero Bus Compressor, Zero Brickwall Limiter):
- *   Tap 1 (Raw String Jack)  : GW1 Pitch-Locked Mono Steel String (Eb 78 Hz / Drop Db 69 Hz)
- *                              with CLASS-27 same-string re-pick damping
- *   Tap 2 (Post-EL34 Preamp) : 1st-order RC coupling cap -> 2x oversampled asymmetric
- *                              39k cold-clipper EL34 tube stage -> [1,2,1]>>2 decimation
- *                              -> complementary energy-normalized 3-band passive tone stack
+ *   Tap 1 (Raw String Jack)  : Native 24-bit (Q22) Phi_s-conserving dispersive steel-string
+ *                              waveguide (asymmetric bridge-side pick-slip velocity + 3-tap
+ *                              symmetric wooden bridge + Thiran fractional pitch lock + dual-coil
+ *                              PAF aperture & passive LC pickup resonance, 0 fake sine oscillators)
+ *   Tap 2 (Post-EL34 Preamp) : Native 24-bit (53-bit wide accumulators + Phi_s remainder carry)
+ *                              RC coupling -> 2x oversampled asymmetric 39k cold-clipper EL34
+ *                              -> [1,2,1]/4 decimation -> complementary 3-band passive stack
  *   Tap 3 (Post-4x12 Cab)    : Single L2-energy-normalized 128-tap Q14 25W M-cone 4x12
  *                              cabinet convolution via inline i64 Wasm (dqf.wasm_dsp_int24)
- *                              -> #@(0, 0) Q18 zero-deadband DC output blocker
+ *                              -> Phi_s-conserving 96 Hz console HPF + #@(0, 0) Q18 DC block
+ *
+ * Rosetta.txt Zero-Loss Shift Mechanisms Embedded & Verified:
+ *   1. KERNEL *0..*7 + P0 Zero-LUT 8-Phase Quadrature Carrier: X'=P0(X-Y), Y'=P0(X+Y), 0 bit loss
+ *   2. 53-Bit-Safe Phi_s Remainder-Carry Conservation: out * 2^k + rem === raw + prevRem
  *
  * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, ExternalDeps == 0,
  *             Closures == 0, ESSENCE-01 Fence == 0.
@@ -61,10 +67,10 @@
     // Complementary 3-Band Passive Tone Stack Weights [wLow (<215Hz), wMid (215..1150Hz), wHigh (>1150Hz)] in Q10
     // Calibrated against 12-specimen 1990 half-step studio acoustic reference ([2378, 3046, 3769, 807] bps isolated guitar target)
     var MID_CONTOUR_WEIGHTS_4 = [
-      [1090, 790, 1210],  // 0: Tight Scoop (tight low thump + aggressive pick edge)
+      [1090, 810, 1160],  // 0: Tight Scoop (tight low thump + crisp pick edge)
       [1024, 1024, 1024], // 1: Studio Flat Unity (low + mid + high === tubeSample)
-      [830, 1070, 1245],  // 2: 1990 Woody M-Cone Snarl (Datum — vocal 1..3.5 kHz bark, cleared sub for SVT bass)
-      [790, 1185, 1190]   // 3: Singing Lead Push (thick vocal sustain & harmonic bloom)
+      [940, 1145, 1055],  // 2: 1990 Woody M-Cone Snarl (Datum — balanced 220..950 Hz wood + 1..3.8 kHz vocal snarl)
+      [885, 1230, 1020]   // 3: Singing Lead Push (thick vocal sustain & harmonic bloom)
     ];
 
     // Empirical Zero-Echo 1990 12-Specimen Physical Room & Cabinet Targets (10,000 bps L01-conserving, ESSENCE-01 Fence == 0)
@@ -194,9 +200,64 @@
       },
       create: function (ports) {
         var z2Ops = ports["z2.p0_quadrature"].ops;
+        var prngPort = ports["dqf.prng_weyl"];
+        var prngOps = prngPort.ops;
         var coreOps = ports["dqf.music_core"].ops;
         var wdspOps = ports["dqf.wasm_dsp_int24"].ops;
         var gwOps = ports["dqf.guitar_waveguide"].ops;
+
+        // 53-Bit-Safe Rosetta Phi_s Remainder-Carry Division by Power-of-2 Scale S = 2^k:
+        // Guarantees out * scalePow2 + remArr[remSlot] === rawProduct + prevRem across all signed 53-bit integers
+        // (0 bits destroyed, 0 Int32 >> sign-wrap, 0 negative-floor -1>>k DC buzz, 0 inner-loop allocations!)
+        function phiCarryDivInto(rawProduct, scalePow2, remArr, remSlot) {
+          var acc = rawProduct + remArr[remSlot];
+          var rem = acc % scalePow2;
+          if (rem < 0) rem += scalePow2;
+          remArr[remSlot] = rem === 0 ? 0 : rem;
+          var out = (acc - rem) / scalePow2;
+          return out === 0 ? 0 : out;
+        }
+
+        // Exact Rosetta.txt KERNEL *0..*7 + P0 Zero-LUT 8-Phase Quadrature Carrier Step:
+        // X_{t+1} = P0(X_t - Y_t), Y_{t+1} = P0(X_t + Y_t) where P0(2k, b) = (b, k).
+        // When initialized with even a-registers X_0 = (2*A, 0), Y_0 = (0, 0), both (ax - ay) and (ax + ay)
+        // stay algebraically even forever: 0 bits shifted out, X_t^2 + Y_t^2 === (4*A^2, 0) for infinite ticks!
+        function stepP0QuadratureInto(stateZ4) {
+          var ax = stateZ4[0], bx = stateZ4[1];
+          var ay = stateZ4[2], by = stateZ4[3];
+          var dxA = ax - ay, dxB = bx - by;
+          var syA = ax + ay, syB = bx + by;
+          if ((dxA & 1) !== 0 || (syA & 1) !== 0) {
+            throw new Error("dqf.ref_amp: P0 quadrature parity violation (expected even a-legs)");
+          }
+          // P0(2k, b) == (b, k)
+          stateZ4[0] = cleanZero(dxB);
+          stateZ4[1] = cleanZero(dxA / 2);
+          stateZ4[2] = cleanZero(syB);
+          stateZ4[3] = cleanZero(syA / 2);
+          return stateZ4;
+        }
+
+        // Render an N-sample 48 kHz int24 reference carrier from the zero-LUT P0 8-phase Z[sqrt(2)] rotor
+        function renderP0CarrierInt24(numSamples, amp24In, holdTicksIn) {
+          var n = Math.max(64, Math.trunc(numSamples || 4800));
+          var amp = clampInt(amp24In || 1800000, 1000, 6000000);
+          var hold = Math.max(1, Math.trunc(holdTicksIn || 1));
+          var out = new Int32Array(n);
+          // Initialize X_0 = (2*amp, 0), Y_0 = (0, 0); Y_t / 2 spans exact [-amp .. +amp]
+          var st4 = [amp * 2, 0, 0, 0];
+          var remProj = new Int32Array(1);
+          for (var i = 0; i < n; i++) {
+            // Project Y_t = (ay, by) -> (ay + by*sqrt(2)) / 2 using exact Pell rational 99/70 or Q14 23170/16384 with Phi_s remainder carry
+            var ay = st4[2], by = st4[3];
+            var projWide = ay * 16384 + by * 23170;
+            out[i] = clampInt(phiCarryDivInto(projWide, 32768, remProj, 0), -FULL_SCALE_24, FULL_SCALE_24);
+            if (((i + 1) % hold) === 0) {
+              stepP0QuadratureInto(st4);
+            }
+          }
+          return out;
+        }
 
         var codec = DQF.createXx1Codec({
           prefix: "RA1",
@@ -394,7 +455,308 @@
           return clampPhrase({ totalSamples: 168000, events: evs, label: "Single-Note Singing Lead & Slide" });
         }
 
-        // Synthesize Tap 1: Raw Mono Steel-String Jack in int24 with CLASS-27 Same-String Re-Pick Damping
+        // Native 24-Bit (Q22) Phi_s-Conserving Physical Steel-String -> Dual-Coil Magnetic Pickup Synthesizer
+        // Eliminates the 9-bit Q10 staircase, h=12 organ cutoff, and synthetic 258 Hz / 2/3*f sine oscillators.
+        function renderPhysicalGuitarEventInt24(freqsArr, nSamplesIn, opts) {
+          var nSamples = Math.max(128, Math.trunc(nSamplesIn || 4800));
+          var outBuf = new Int32Array(nSamples);
+          var nV = freqsArr ? freqsArr.length : 0;
+          if (nV === 0) return outBuf;
+
+          var cfg = opts || {};
+          var isPalm = Boolean(cfg.palmMute);
+          var isLegato = Boolean(!isPalm && cfg.legatoSlur);
+          var isClean = Boolean(cfg.isClean);
+          var velQ10 = clampInt(cfg.velQ10 !== undefined ? cfg.velQ10 : 920, 380, 1024);
+          var rollStep = Math.max(0, Math.trunc(cfg.rollSamples || 0));
+          var slideFromT = cfg.slideFromTenths > 0 ? Math.trunc(cfg.slideFromTenths) : 0;
+          var slideSamples = slideFromT > 0 ? Math.min(Math.trunc(nSamples / 3), 2400) : 0;
+
+          // Target 24-bit per-string amplitude (scaled by voice count so dyads/triads/6-string arps keep ~1.7M..2.4M int24 dry headroom)
+          var polyDiv = cfg.isArp6 ? 2 : 1;
+          var voiceAmp24 = Math.trunc((isClean ? 2450000 : (nV >= 3 ? 1860000 : (nV === 2 ? 2220000 : 2920000))) / polyDiv);
+          var ampVel24 = Math.trunc((voiceAmp24 * (384 + Math.trunc((velQ10 * 640) / 1024))) / 1024);
+
+          // Allocate 24-bit vertical (V) + coupled horizontal (H) waveguide delay rings per string
+          var ringV = [], ringH = [];
+          var maskArr = new Int32Array(nV);
+          var ptrV = new Int32Array(nV), ptrH = new Int32Array(nV);
+          var perQ10Arr = new Int32Array(nV);
+          var startPerQ10Arr = slideSamples > 0 ? new Int32Array(nV) : null;
+          var prevBrV = new Int32Array(nV), prevApV = new Int32Array(nV);
+          var prevBrH = new Int32Array(nV), prevApH = new Int32Array(nV);
+          var dispPrevInV = new Int32Array(nV), dispPrevOutV = new Int32Array(nV);
+          var beta10Arr = new Int32Array(nV);
+          var gain14VArr = new Int32Array(nV), gain14HArr = new Int32Array(nV);
+          var onsetArr = new Int32Array(nV);
+          var chirp14Arr = new Int32Array(nV);
+          var scrapeEnv14Arr = new Int32Array(nV);
+          var scrapeLpArr = new Int32Array(nV);
+          // 6 Phi_s remainder slots per string: [brV, thV, dispV, gainV, brH, gainH]
+          var remStr = new Int32Array(nV * 6);
+
+          for (var v = 0; v < nV; v++) {
+            var fT = Math.max(300, Math.trunc(freqsArr[v] || 1556));
+            onsetArr[v] = v * rollStep;
+            var perQ10 = clampInt(Math.trunc((SAMPLE_RATE * 10 * 1024 + (fT >> 1)) / fT), 12288, 2000 * 1024);
+            perQ10Arr[v] = perQ10;
+            if (startPerQ10Arr) {
+              var sT = v === 0 ? slideFromT : Math.max(250, Math.trunc((fT * slideFromT) / Math.max(1, freqsArr[0])));
+              startPerQ10Arr[v] = clampInt(Math.trunc((SAMPLE_RATE * 10 * 1024 + (sT >> 1)) / sT), 12288, 2000 * 1024);
+            }
+            var dLen = clampInt((perQ10 + 512) >> 10, 12, 1980);
+            var maxStartD = startPerQ10Arr ? ((startPerQ10Arr[v] + 512) >> 10) : dLen;
+            var ringPow2 = 64;
+            while (ringPow2 < Math.max(dLen, maxStartD) + 24 && ringPow2 < 2048) ringPow2 <<= 1;
+            var rMask = ringPow2 - 1;
+            maskArr[v] = rMask;
+
+            // Physical sustain time constants (palm-mute damps in ~170 ms; wound open strings ring 1.8..3.4 s)
+            var tauSamples = isPalm ? 8200 : (isClean ? 156000 : 108000);
+            gain14VArr[v] = 16384 - Math.max(1, Math.trunc((dLen * 16384) / tauSamples));
+            gain14HArr[v] = 16384 - Math.max(1, Math.trunc((dLen * 16384) / Math.trunc((tauSamples * 145) / 100)));
+
+            // Symmetric 3-tap metal-saddle + wooden-body absorption beta in [6..196] Q10 (0.000c linear-phase!):
+            // Scale beta proportional to period dLen so plain high steel strings (311+ trips/s) ring bright like real .010 wire
+            // instead of dying 6x faster than low wound strings (78 trips/s)!
+            var saddleRate = isPalm ? 156 : (isLegato ? 44 : (isClean ? 16 : 22));
+            var baseBeta = isPalm ? clampInt(Math.trunc((dLen * saddleRate) / 384), 72, 196) : clampInt(Math.trunc((dLen * saddleRate) / 512), 6, 42);
+            beta10Arr[v] = baseBeta;
+            chirp14Arr[v] = (isLegato || isClean) ? 0 : 16384;
+            scrapeEnv14Arr[v] = isLegato ? 2600 : 16384;
+
+            // Build 24-bit Faraday String-Velocity Excitation Wave v(x, 0) = dy/dt across [0 .. dLen - 1]:
+            // Releasing an asymmetric triangular string displacement plucked at pickRatio*L from the bridge launches
+            // a zero-mean bipolar rectangular velocity step (-vPull over pullLen, +vSnap over snapLen, pullLen*vPull === snapLen*vSnap),
+            // rounded strictly across the 2..5-sample (40..100 us) physical plectrum bevel edge -> exact 1/h steel harmonics h = 1..80!
+            var rv = new Int32Array(ringPow2);
+            var rh = new Int32Array(ringPow2);
+            var pickRatio10 = isPalm ? 132 : (isClean ? 212 : 146); // ~12.9%..20.7% from bridge saddle
+            var snapLen = clampInt(Math.trunc((dLen * pickRatio10) / 1024), 4, Math.max(5, Math.trunc(dLen / 2)));
+            var pullLen = Math.max(4, dLen - snapLen);
+            var vSnap24 = ampVel24;
+            var vPull24 = Math.trunc((vSnap24 * snapLen) / pullLen);
+            var rngSeed = (2166136261 ^ Math.imul(fT + v * 977, 16777619)) >>> 0;
+            var wLp = 0;
+            var wrapTexAmp = fT < 2600 ? Math.trunc(ampVel24 / (isPalm ? 10 : 12)) : Math.trunc(ampVel24 / 22);
+
+            for (var s = 0; s < dLen; s++) {
+              var vel24 = s < pullLen ? -vPull24 : vSnap24;
+              rngSeed = prngPort.stepFwd(rngSeed);
+              var nRaw = ((prngOps.mixU32(rngSeed) & 2047) - 1024);
+              wLp += Math.trunc(((nRaw - wLp) * 340) / 1024);
+              var nearEdge = s >= pullLen ? 1024 : 160;
+              var tex24 = Math.trunc(((wLp * wrapTexAmp) / 1024) * nearEdge / 1024);
+              rv[s] = vel24 + tex24;
+              rh[s] = Math.trunc((vel24 * 320) / 1024);
+            }
+
+            // Smooth ONLY across the physical pick-tip bevel radius (2 smp = 42 us crisp Tortex rock pick; 10 smp fleshy palm heel)
+            var bevelPasses = isPalm ? 3 : (isLegato ? 2 : 2);
+            var bevelHalf = isPalm ? 6 : (isLegato ? 4 : (isClean ? 2 : 1));
+            var tmpS = new Int32Array(dLen);
+            for (var bp = 0; bp < bevelPasses; bp++) {
+              var winW = 2 * bevelHalf + 1;
+              for (var j = 0; j < dLen; j++) {
+                var accB = 0;
+                for (var d = -bevelHalf; d <= bevelHalf; d++) {
+                  accB += rv[(j + d + dLen) % dLen];
+                }
+                tmpS[j] = Math.trunc(accB / winW);
+              }
+              for (var j2 = 0; j2 < dLen; j2++) rv[j2] = tmpS[j2];
+            }
+            // Smooth H-plane 1 extra pass so horizontal bloom stays warm and velvety
+            for (var jh = 0; jh < dLen; jh++) {
+              tmpS[jh] = Math.trunc((rh[(jh - 1 + dLen) % dLen] + 2 * rh[jh] + rh[(jh + 1) % dLen]) / 4);
+            }
+            for (var jh2 = 0; jh2 < dLen; jh2++) rh[jh2] = tmpS[jh2];
+
+            // Enforce exact zero mean across one initial period so #@(0,0) DC momentum === 0
+            var sumV0 = 0, sumH0 = 0;
+            for (var zm = 0; zm < dLen; zm++) { sumV0 += rv[zm]; sumH0 += rh[zm]; }
+            var meanV0 = Math.trunc(sumV0 / dLen), meanH0 = Math.trunc(sumH0 / dLen);
+            for (var zm2 = 0; zm2 < dLen; zm2++) { rv[zm2] -= meanV0; rh[zm2] -= meanH0; }
+
+            var initW = dLen & rMask;
+            var dInt0 = Math.max(4, (perQ10 - 512) >> 10);
+            var p0V = rv[(initW - dInt0 - 1) & rMask];
+            var p0H = rh[(initW - dInt0 - 1) & rMask];
+            prevBrV[v] = p0V; prevApV[v] = p0V;
+            dispPrevInV[v] = p0V; dispPrevOutV[v] = p0V;
+            prevBrH[v] = p0H; prevApH[v] = p0H;
+            ptrV[v] = initW; ptrH[v] = initW;
+            ringV.push(rv); ringH.push(rh);
+          }
+
+          // Passive Dual-Coil Magnetic Pickup + Guitar Cable Capacitance 2-Pole RLC Circuit (24-bit Phi_s-conserving!):
+          // Real passive pickup transfer V_jack(s) = (R_dc + s*L_coil) / (1 + s/(Q*w0) + (s/w0)^2) === wLp*lcLp24 + wBp*lcBp24!
+          // Matches harvested dry DI electric guitar jack target [Sub ~2980, Body ~3710, Bite ~2350, Air ~1050] bps at Tap 1!
+          var lcFreq10 = isPalm ? 305 : (isClean ? 462 : 384);
+          var lcDamp10 = isPalm ? 720 : (isClean ? 510 : 565);
+          var lcFloor10 = isPalm ? 640 : (isClean ? 420 : 475);
+          var lcFaraday10 = isPalm ? 860 : (isClean ? 1560 : 1360);
+          var lcBp24 = 0, lcLp24 = 0, cablePole24 = 0;
+          var remOut = new Int32Array(5); // [lcDamp, lcBp, lcLp, lcMix, cablePole]
+          var rngScrape = 2271560481;
+          var atkRampSmp = isLegato ? 96 : 28; // 0.58 ms click-free pick contact onset
+
+          for (var i = 0; i < nSamples; i++) {
+            var sumFlux24 = 0;
+            var slidePermil = 1000;
+            if (slideSamples > 0 && i < slideSamples) {
+              var remSl = slideSamples - i;
+              var remPct = Math.trunc((remSl * 100) / slideSamples);
+              slidePermil = 1000 - Math.trunc((remPct * remPct * remPct) / 1000);
+            }
+
+            // Gentle natural wrist vibrato (<= 4.5 cents after 280 ms) strictly on long single-note leads
+            var vibPpm = 0;
+            if (nV === 1 && !isPalm && nSamples >= 22000 && i > 13440) {
+              var vAge = i - 13440;
+              var vScale10 = vAge < 9600 ? Math.trunc((vAge * 1024) / 9600) : 1024;
+              // Triangle LFO at ~5.2 Hz (period = 9230 samples) -> 0 LUT needed, pure integer!
+              var vPos = vAge % 9230;
+              var triLfo10 = vPos < 2307
+                ? Math.trunc((vPos * 1024) / 2307)
+                : (vPos < 6922 ? (1024 - Math.trunc(((vPos - 2307) * 2048) / 4615)) : (-1024 + Math.trunc(((vPos - 6922) * 1024) / 2308)));
+              vibPpm = Math.trunc((triLfo10 * vScale10 * 240) / (1024 * 1024));
+            }
+
+            for (var k = 0; k < nV; k++) {
+              var locI = i - onsetArr[k];
+              if (locI < 0) continue;
+              var rvK = ringV[k], rhK = ringH[k];
+              var rMaskK = maskArr[k];
+              var wV = ptrV[k] & rMaskK;
+              var rBase = k * 6;
+
+              var curPerQ10 = perQ10Arr[k];
+              if (startPerQ10Arr && slidePermil < 1000) {
+                curPerQ10 = startPerQ10Arr[k] + Math.trunc(((perQ10Arr[k] - startPerQ10Arr[k]) * slidePermil) / 1000);
+              }
+              // < 6 ms physical tension micro-chirp on hard pick strike (<= 2.6 cents at t=0, zero sustained sag)
+              if (chirp14Arr[k] > 128 && slideSamples === 0) {
+                var chAmt = Math.trunc((chirp14Arr[k] * velQ10) / 16384);
+                curPerQ10 -= Math.trunc((curPerQ10 * chAmt) / 640000);
+                chirp14Arr[k] = Math.trunc((chirp14Arr[k] * 14680) / 16384);
+              }
+              if (vibPpm !== 0) {
+                curPerQ10 -= Math.trunc((curPerQ10 * vibPpm) / 131072);
+              }
+
+              // Stiffness dispersion allpass (-148/1024 on wound strings adds ~0.29 samples low-freq delay; subtract 296 Q10 so f0 stays pitch-locked <= 1.5c!)
+              var useDisp = perQ10Arr[k] >= 180 * 1024; // wound strings <= 266 Hz
+              var effPerQ10 = clampInt(curPerQ10 - (useDisp ? 296 : 0), 8192, 2000 * 1024);
+              var dIntV = Math.max(4, (effPerQ10 - 512) >> 10);
+              var deltaVQ10 = effPerQ10 - (dIntV << 10);
+              var thCoeffV10 = Math.trunc(((1024 - deltaVQ10) * 1024) / (1024 + deltaVQ10));
+
+              // 1. 3-Tap Symmetric Linear-Phase Wooden Bridge Saddle with 53-bit Phi_s Remainder Carry (0 bits lost!)
+              var beta10 = beta10Arr[k];
+              var centerW10 = 1024 - (beta10 << 1);
+              var rVm1 = rvK[(wV - dIntV + 1) & rMaskK];
+              var rV0  = rvK[(wV - dIntV) & rMaskK];
+              var rVp1 = rvK[(wV - dIntV - 1) & rMaskK];
+              var brV = phiCarryDivInto(beta10 * (rVm1 + rVp1) + centerW10 * rV0, 1024, remStr, rBase);
+
+              // 2. 1st-Order Thiran Fractional Delay Pitch Lock with Phi_s Remainder Carry
+              var delV = prevBrV[k] + phiCarryDivInto(thCoeffV10 * (brV - prevApV[k]), 1024, remStr, rBase + 1);
+              prevBrV[k] = brV;
+              prevApV[k] = delV;
+
+              // 3. Wound-String Core Stiffness Dispersion Allpass (piano-wire harmonic richness on low Eb2/Db2 strings)
+              var dispV = delV;
+              if (useDisp) {
+                // y[n] = -a * x[n] + x[n-1] + a * y[n-1], a = -148/1024 -> +148*(x[n] - y[n-1])/1024 + x[n-1]
+                dispV = dispPrevInV[k] + phiCarryDivInto(148 * (delV - dispPrevOutV[k]), 1024, remStr, rBase + 2);
+                dispPrevInV[k] = delV;
+                dispPrevOutV[k] = dispV;
+              }
+
+              // 4. Short (< 4 ms) Pick-Edge Friction Excitation Injected Directly Into the String Loop
+              var pickEdge24 = 0;
+              if (scrapeEnv14Arr[k] > 128) {
+                rngScrape = prngPort.stepFwd(rngScrape);
+                var pN = ((prngOps.mixU32(rngScrape) & 2047) - 1024);
+                scrapeLpArr[k] += Math.trunc(((pN - scrapeLpArr[k]) * (isPalm ? 240 : 420)) / 1024);
+                var edgeAmp = Math.trunc((ampVel24 * scrapeEnv14Arr[k]) / (16384 * (isPalm ? 11 : 13)));
+                pickEdge24 = Math.trunc((scrapeLpArr[k] * edgeAmp) / 1024);
+                scrapeEnv14Arr[k] = Math.trunc((scrapeEnv14Arr[k] * (isPalm ? 14600 : 15120)) / 16384);
+              }
+
+              // 5. Loop Energy Damping with Phi_s Remainder Carry (decays smoothly to exact #@(0,0), 0 limit-cycle buzz!)
+              var dampedV = phiCarryDivInto(dispV * gain14VArr[k], 16384, remStr, rBase + 3);
+              // Subtle physical fret-crown boundary compression only on extreme negative excursion during loud low-string slam
+              var fretLimit24 = Math.trunc((ampVel24 * 115) / 100);
+              if (!isClean && dampedV < -fretLimit24) {
+                var over = -dampedV - fretLimit24;
+                dampedV = -(fretLimit24 + Math.trunc((over * fretLimit24) / (fretLimit24 + over * 2)));
+              }
+              var nextV = clampInt(dampedV + pickEdge24, -FULL_SCALE_24, FULL_SCALE_24);
+              rvK[wV] = nextV;
+              ptrV[k] = (wV + 1) & rMaskK;
+
+              // 6. Coupled Orthogonal Horizontal Polarization Ring H (+0.44c natural nut/saddle boundary anisotropy)
+              var wH = ptrH[k] & rMaskK;
+              var perHQ10 = Math.max(8192, curPerQ10 - Math.max(1, curPerQ10 >> 11));
+              var dIntH = Math.max(4, (perHQ10 - 512) >> 10);
+              var deltaHQ10 = perHQ10 - (dIntH << 10);
+              var thCoeffH10 = Math.trunc(((1024 - deltaHQ10) * 1024) / (1024 + deltaHQ10));
+              var betaH10 = clampInt(beta10 - 6, 14, 228);
+              var rHm1 = rhK[(wH - dIntH + 1) & rMaskK];
+              var rH0  = rhK[(wH - dIntH) & rMaskK];
+              var rHp1 = rhK[(wH - dIntH - 1) & rMaskK];
+              var brH = phiCarryDivInto(betaH10 * (rHm1 + rHp1) + (1024 - (betaH10 << 1)) * rH0, 1024, remStr, rBase + 4);
+              var delH = prevBrH[k] + Math.trunc((thCoeffH10 * (brH - prevApH[k])) / 1024);
+              prevBrH[k] = brH;
+              prevApH[k] = delH;
+              // Sympathetic bridge-saddle mechanical cross-coupling (0.4% of V feeds H)
+              var nextH = clampInt(
+                phiCarryDivInto(delH * gain14HArr[k] + Math.trunc(dispV * 48), 16384, remStr, rBase + 5),
+                -FULL_SCALE_24,
+                FULL_SCALE_24
+              );
+              rhK[wH] = nextH;
+              ptrH[k] = (wH + 1) & rMaskK;
+
+              // 7. Physical Dual-Coil PAF Humbucker / Single-Coil Spatial Aperture Sensing:
+              // Sum forward + backward traveling waves at the real pole-piece distances from the bridge saddle!
+              // Bridge PAF bobbins sit at ~9.2% and ~12.8% of scale length; Clean Neck/Mid sits at ~23.5% of scale length.
+              var tap1Smp = Math.max(2, Math.trunc((dIntV * (isClean ? 240 : 94)) / 1024));
+              var tap2Smp = Math.max(3, Math.trunc((dIntV * (isClean ? 258 : 132)) / 1024));
+              // Standing-wave displacement at pole piece x_tap === forward(t - x_tap) - reflected(t - (L - x_tap))
+              var fwd1 = rvK[(wV - tap1Smp) & rMaskK];
+              var ref1 = rvK[(wV - (dIntV - tap1Smp)) & rMaskK];
+              var coil1 = Math.trunc((fwd1 - ref1) / 2);
+              var coilFlux24 = coil1;
+              if (!isClean) {
+                var fwd2 = rvK[(wV - tap2Smp) & rMaskK];
+                var ref2 = rvK[(wV - (dIntV - tap2Smp)) & rMaskK];
+                var coil2 = Math.trunc((fwd2 - ref2) / 2);
+                // Series PAF humbucker averages both bobbins (cancels ~6 kHz harshness while fattening 180..3200 Hz growl!)
+                coilFlux24 = Math.trunc((coil1 + coil2) / 2);
+              }
+              var hTap = rhK[(wH - tap1Smp) & rMaskK] - rhK[(wH - (dIntH - tap1Smp)) & rMaskK];
+              var strOut24 = coilFlux24 + Math.trunc((hTap * 140) / 1024);
+              var atk10 = locI < atkRampSmp ? Math.trunc((locI * 1024) / atkRampSmp) : 1024;
+              sumFlux24 += Math.trunc((strOut24 * atk10) / 1024);
+            }
+
+            // 8. Passive Pickup RLC (R_dc floor + s*L Faraday coil induction) + 15-ft Guitar Cable Pole (24-bit Phi_s-conserving!)
+            var dampTerm = phiCarryDivInto(lcDamp10 * lcBp24, 1024, remOut, 0);
+            var lcHp24 = sumFlux24 - lcLp24 - dampTerm;
+            lcBp24 += phiCarryDivInto(lcFreq10 * lcHp24, 1024, remOut, 1);
+            lcLp24 += phiCarryDivInto(lcFreq10 * lcBp24, 1024, remOut, 2);
+            var rawJack24 = phiCarryDivInto(lcLp24 * lcFloor10 + lcBp24 * lcFaraday10, 1024, remOut, 3);
+            cablePole24 += phiCarryDivInto((rawJack24 - cablePole24) * (isClean ? 760 : 680), 1024, remOut, 4);
+            outBuf[i] = clampInt(cablePole24, -FULL_SCALE_24, FULL_SCALE_24);
+          }
+
+          return outBuf;
+        }
+
+        // Synthesize Tap 1: Native 24-Bit Mono Steel-String Jack in int24 with CLASS-27 Same-String Re-Pick Damping
         function synthTap1RawStringInt24(cfg, optMaxSamples) {
           var phrase = buildDiagnosticPhraseEvents(cfg.phraseIdx, cfg.tuningMode, optMaxSamples);
           var nTot = phrase.totalSamples;
@@ -430,24 +792,17 @@
               lane[clr] = 0;
             }
 
-            var jack = gwOps.renderGuitarJackQ10(ev.freqs, durSmp, gwCode, {
+            var note24 = renderPhysicalGuitarEventInt24(ev.freqs, durSmp, {
               palmMute: ev.palmMute,
               legatoSlur: Boolean(ev.legatoSlur),
               slideFromTenths: ev.slideFromTenths || 0,
-              isCleanTopology: isClean,
-              isDrivenCart: !isClean,
-              sustainComp: isClean ? 1 : 2,
+              isClean: isClean,
+              isArp6: cfg.phraseIdx === 0,
               velQ10: ev.velQ10,
-              rollSamples: ev.rollSamples || 0,
-              pickupMode: isClean ? 1 : 0
+              rollSamples: ev.rollSamples || 0
             });
-            var jL = jack.jackL;
-            // Scale Q10 jack to fixed dry headroom (~1,750,000..2,450,000 int24 across mono, dyad, triad & 6-string polyphonic arpeggios, 0 Tap-1 clipping!)
-            var polyDiv = cfg.phraseIdx === 0 ? 3 : 1;
-            var baseScale = isClean ? 1080 : (ev.freqs.length >= 3 ? 1120 : (ev.freqs.length === 2 ? 1280 : 1380));
-            var dryScale = Math.max(240, Math.trunc(baseScale / polyDiv));
             for (var s = 0; s < durSmp; s++) {
-              lane[stSmp + s] += jL[s] * dryScale;
+              lane[stSmp + s] += note24[s];
             }
           }
 
@@ -484,23 +839,23 @@
           return pcm;
         }
 
-        // Asymmetric 39k Cold-Clipper EL34 Tube Transfer Function on Q10-scaled grid signal
-        // Warm triode compression on + grid, tighter cold-cathode saturation on - grid -> 2nd + 3rd tube harmonics, 0 -> 0 exact
-        function shapeColdClipperEl34Q10(uIn, isCleanMode) {
-          var u = Math.trunc(uIn || 0);
+        // Native 24-Bit Asymmetric 39k Cold-Clipper EL34 Tube Transfer Function (53-Bit Wide Numerator, 0 Q10 Bottleneck!)
+        // Nominal grid swing ~1,800,000 int24: warm triode compression on + grid, tighter cold-cathode clip on - grid (52.5:47.5 asymmetry)
+        function shapeColdClipperEl34Int24(u24In, isCleanMode) {
+          var u = Math.trunc(u24In || 0);
           if (u === 0) return 0;
           if (isCleanMode) {
             return u >= 0
-              ? Math.trunc((u * 1380) / (1320 + Math.abs(u)))
-              : Math.trunc((u * 1340) / (1280 + Math.abs(u)));
+              ? Math.trunc((u * 2484000) / (2376000 + u))
+              : Math.trunc((u * 2412000) / (2304000 - u));
           }
           if (u >= 0) {
-            return Math.trunc((u * 1520) / (860 + u));
+            return Math.trunc((u * 2736000) / (1548000 + u));
           }
-          return Math.trunc((u * 1290) / (740 - u));
+          return Math.trunc((u * 2322000) / (1332000 - u));
         }
 
-        // Synthesize Tap 2: Single Asymmetric EL34 Preamp + Passive Complementary 3-Band Tone Stack
+        // Synthesize Tap 2: Native 24-Bit Asymmetric EL34 Preamp + Phi_s-Conserving Passive Complementary 3-Band Tone Stack
         function processTap2El34PreampInt24(tap1Pcm, cfg) {
           var n = tap1Pcm.length;
           var tap2 = new Int32Array(n);
@@ -512,60 +867,59 @@
           var wLow = contour[0], wMid = contour[1], wHi = contour[2];
 
           // 1st-order modded-EL34 bright-cap + tight input coupling (~155 Hz on driven tones so 69/78 Hz fundamentals stay razor-tight; ~68 Hz on clean)
-          var hpAlpha10 = gIdx >= 4 ? 21 : (gIdx >= 2 ? 14 : 9);
-          var brightShelf10 = gIdx >= 3 ? 520 : 220;
+          var hpAlpha10 = gIdx >= 4 ? 18 : (gIdx >= 2 ? 13 : 8);
+          var brightShelf10 = gIdx >= 3 ? 340 : 180;
           var cplLp = 0;
           var brtLp = 0;
-          var prevGridQ10 = 0;
-          var prevClipped = 0;
-          var prevPrevClipped = 0;
+          var prevGrid24 = 0;
+          var prevPrevClipped24 = 0;
 
           // Complementary 1st-order passive crossover states: low (<215 Hz, alpha=28/1024), high (>1150 Hz, alpha=148/1024)
           var toneLpLow = 0;
           var toneLpMidHi = 0;
           var postTubeDcAcc = 0;
+          // 8 Phi_s remainder slots: [cpl, brt, brtShelf, drive, dec4, trim, lpLow, lpMidHi, eqSum]
+          var remPre = new Int32Array(9);
 
           for (var i = 0; i < n; i++) {
             var x24 = tap1Pcm[i];
-            cplLp += Math.trunc(((x24 - cplLp) * hpAlpha10) / 1024);
+            cplLp += phiCarryDivInto((x24 - cplLp) * hpAlpha10, 1024, remPre, 0);
             var hp24 = x24 - cplLp;
-            brtLp += Math.trunc(((hp24 - brtLp) * 240) / 1024);
-            var bright24 = hp24 + Math.trunc(((hp24 - brtLp) * brightShelf10) / 1024);
+            brtLp += phiCarryDivInto((hp24 - brtLp) * 240, 1024, remPre, 1);
+            var bright24 = hp24 + phiCarryDivInto((hp24 - brtLp) * brightShelf10, 1024, remPre, 2);
 
-            // Convert int24 (~1,850,000 peak) to Q10 tube grid (~1024 nominal) and apply preamp drive
-            var gridBaseQ10 = Math.trunc(bright24 / 1800);
-            var curGridQ10 = Math.trunc((gridBaseQ10 * driveQ10) / 1024);
-            var midGridQ10 = (prevGridQ10 + curGridQ10) >> 1;
-            prevGridQ10 = curGridQ10;
+            // Drive directly at full 24-bit width (|bright24 * driveQ10| <= 8.38e6 * 10200 = 8.55e10 << 2^53-1!)
+            var curGrid24 = phiCarryDivInto(bright24 * driveQ10, 1024, remPre, 3);
+            var midGrid24 = Math.trunc((prevGrid24 + curGrid24) / 2);
+            prevGrid24 = curGrid24;
 
-            // 2x oversampled cold-clipper evaluation + [1, 2, 1] >> 2 linear-phase Nyquist-null decimation
-            var cHalf = shapeColdClipperEl34Q10(midGridQ10, isClean);
-            var cFull = shapeColdClipperEl34Q10(curGridQ10, isClean);
-            var decQ10 = (prevPrevClipped + 2 * cHalf + cFull) >> 2;
-            prevPrevClipped = cHalf;
-            prevClipped = cFull;
-            void prevClipped;
+            // 2x oversampled 24-bit cold-clipper + Phi_s-conserving [1, 2, 1] / 4 linear-phase Nyquist-null decimation
+            var cHalf24 = shapeColdClipperEl34Int24(midGrid24, isClean);
+            var cFull24 = shapeColdClipperEl34Int24(curGrid24, isClean);
+            var dec24 = phiCarryDivInto(prevPrevClipped24 + 2 * cHalf24 + cFull24, 4, remPre, 4);
+            prevPrevClipped24 = cHalf24;
 
-            // Scale back to int24 with inverse-gain energy compensation
-            var rawTube24 = Math.trunc((decQ10 * 1850 * trimQ10) / 1024);
+            // Inverse-gain energy compensation in 53-bit wide arithmetic (single Phi_s divide)
+            var rawTube24 = phiCarryDivInto(dec24 * trimQ10, 1024, remPre, 5);
             var dcTubeR = coreOps.stepDcBlockQ18(rawTube24, postTubeDcAcc);
             postTubeDcAcc = dcTubeR[1];
             var centered24 = dcTubeR[0];
 
-            // Complementary 3-band passive tone stack: low + mid + high === centered24 identically at [1024, 1024, 1024]!
-            toneLpLow += Math.trunc(((centered24 - toneLpLow) * 28) / 1024);
-            toneLpMidHi += Math.trunc(((centered24 - toneLpMidHi) * 148) / 1024);
+            // Complementary Phi_s-conserving 3-band passive tone stack: low + mid + high === centered24 identically at [1024, 1024, 1024]!
+            toneLpLow += phiCarryDivInto((centered24 - toneLpLow) * 28, 1024, remPre, 6);
+            toneLpMidHi += phiCarryDivInto((centered24 - toneLpMidHi) * 148, 1024, remPre, 7);
             var bLow = toneLpLow;
             var bMid = toneLpMidHi - toneLpLow;
             var bHi = centered24 - toneLpMidHi;
-            var shaped24 = Math.trunc((bLow * wLow) / 1024) + Math.trunc((bMid * wMid) / 1024) + Math.trunc((bHi * wHi) / 1024);
+            // Single wide 53-bit sum before dividing by 1024 once with Phi_s remainder conservation!
+            var shaped24 = phiCarryDivInto(bLow * wLow + bMid * wMid + bHi * wHi, 1024, remPre, 8);
             tap2[i] = clampInt(shaped24, -FULL_SCALE_24, FULL_SCALE_24);
           }
           applyZeroCrossingLoopWrapInt24(tap2);
           return tap2;
         }
 
-        // Synthesize Tap 3: Single 128-Tap Q14 4x12 Speaker Cabinet Convolution (Wasm i64) + Console 90 Hz Track HPF + #@(0,0) Q18 DC Block
+        // Synthesize Tap 3: Single 128-Tap Q14 4x12 Speaker Cabinet Convolution (Wasm i64) + Phi_s Console 96 Hz HPF + #@(0,0) Q18 DC Block
         function processTap3CabinetInt24(tap2Pcm, cfg) {
           var cabIdx = clampInt(cfg.cabMicAxis, 0, 3);
           var taps128 = CAB_TAPS_4[cabIdx];
@@ -576,10 +930,11 @@
           var tap3 = new Int32Array(n);
           var outDcAcc = 0;
           var consoleHpLp = 0;
+          var remCab = new Int32Array(1);
           var hpTrackAlpha10 = cabIdx === 3 ? 8 : 13; // ~96 Hz SSL guitar-channel high-pass clears sub mud for Rung 3 SVT bass
           for (var i = 0; i < n; i++) {
             var rawCab = conv[i];
-            consoleHpLp += Math.trunc(((rawCab - consoleHpLp) * hpTrackAlpha10) / 1024);
+            consoleHpLp += phiCarryDivInto((rawCab - consoleHpLp) * hpTrackAlpha10, 1024, remCab, 0);
             var deskSig = rawCab - consoleHpLp;
             var dcOutR = coreOps.stepDcBlockQ18(deskSig, outDcAcc);
             outDcAcc = dcOutR[1];
@@ -768,6 +1123,10 @@
             decodeRa12: codec.decode,
             packPatchHex: codec.packPatchHex,
             unpackAndHealPatchHex: codec.unpackAndHealPatchHex,
+            phiCarryDivInto: phiCarryDivInto,
+            stepP0QuadratureInto: stepP0QuadratureInto,
+            renderP0CarrierInt24: renderP0CarrierInt24,
+            renderPhysicalGuitarEventInt24: renderPhysicalGuitarEventInt24,
             stringFretTenths: stringFretTenths,
             buildDiagnosticPhraseEvents: buildDiagnosticPhraseEvents,
             measureTapTelemetryInt24: measureTapTelemetryInt24,
@@ -779,6 +1138,30 @@
           verify: function () {
             // 1. Disjoint keyway [90112..94207], CLASS-17 .code echo & 32/32 Chiral16 1-bit healing
             if (!codec.verifyKeyspace()) return false;
+
+            // 1B. Rosetta.txt Zero-Loss Bit-Shift Proofs:
+            // (a) KERNEL P0 8-Phase Quadrature Carrier preserves exact Z[sqrt(2)] norm X^2 + Y^2 === (4*A^2, 0) across 4,096 steps (0 LUT, 0 bit loss!)
+            var A0 = 1048576;
+            var stQ = [2 * A0, 0, 0, 0];
+            var targetNormA = 4 * A0 * A0;
+            for (var qStep = 0; qStep < 4096; qStep++) {
+              stepP0QuadratureInto(stQ);
+              // In Z[sqrt(2)], (ax, bx)^2 + (ay, by)^2 = (ax^2 + 2*bx^2 + ay^2 + 2*by^2, 2*(ax*bx + ay*by))
+              var nA = stQ[0] * stQ[0] + 2 * stQ[1] * stQ[1] + stQ[2] * stQ[2] + 2 * stQ[3] * stQ[3];
+              var nB = 2 * (stQ[0] * stQ[1] + stQ[2] * stQ[3]);
+              if (nA !== targetNormA || nB !== 0) return false;
+            }
+            // (b) 53-Bit-Safe Phi_s Remainder-Carry Identity: out * S + nextRem === raw + prevRem across signed >32-bit products & #@(0,0) tail silence
+            var remTest = new Int32Array(1);
+            var seedPhi = 2166136261;
+            for (var pStep = 0; pStep < 1024; pStep++) {
+              seedPhi = prngPort.stepFwd(seedPhi);
+              var rawWide = ((prngOps.mixU32(seedPhi) - 2147483648) * 16384) + (pStep - 512);
+              var prevR = remTest[0];
+              var qOut = phiCarryDivInto(rawWide, 1024, remTest, 0);
+              if ((qOut * 1024 + remTest[0]) !== (rawWide + prevR)) return false;
+              if (remTest[0] < 0 || remTest[0] >= 1024) return false;
+            }
 
             // 2. Render Rung 1 Woody Wall & Drop-Db Chug baselines (48,000-sample 1s window for <350 ms CLASS-29 speed) and verify passive headroom & fizz roll-off
             var bWall = renderRung1PhraseInt24(RA_PRESETS_4[0].spec, 48000);

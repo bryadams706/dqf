@@ -995,9 +995,11 @@ async function verifySinglePage(cdp, htmlPath) {
         "const liveLoopSwapOk = Boolean(loopOnOk && app.state.loopActive === 1 && app.state.selectedTap === 2 && app.state.preampGain === 4 && app.state.loopSlabsPushed >= 2);" +
         "const zWrapCheck = window.DQF.bricks['dqf.ref_amp'].ops.renderRung1PhraseInt24(app.state.raCode12, 24000);" +
         "const zeroWrapOk = Boolean(zWrapCheck.tap1StringPcm[0] === 0 && zWrapCheck.tap1StringPcm[zWrapCheck.tap1StringPcm.length - 1] === 0 && zWrapCheck.tap3CabPcm[0] === 0 && zWrapCheck.tap3CabPcm[zWrapCheck.tap3CabPcm.length - 1] === 0);" +
+        "const p0Btn = document.getElementById('btnV4P0Carrier'); if (p0Btn) p0Btn.click();" +
+        "const p0CarrierOk = Boolean(p0Btn && ((document.getElementById('txtV4BandsLine').textContent || '').indexOf('Rosetta P0 Carrier') === 0));" +
         "document.getElementById('btnV4ResetDatum').click();" +
         "document.getElementById('btnV4Stop').click();" +
-        "const datumOk = app.state.loopActive === 0 && app.state.patchHex === 'RA102541237' && window.DQF.ui.auditMount(document).ok;" +
+        "const datumOk = p0CarrierOk && app.state.loopActive === 0 && app.state.patchHex === 'RA102541237' && window.DQF.ui.auditMount(document).ok;" +
         "return {" +
           "present: true," +
           "ok: Boolean(zeroMusicLattice && bootMatchOk && tap1Ok && tap2Ok && chugMatchOk && healOk && driftedOk && recalledOk && vaultCntOk && liveLoopSwapOk && zeroWrapOk && datumOk)," +
