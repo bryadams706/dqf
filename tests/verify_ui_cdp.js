@@ -1007,8 +1007,19 @@ async function verifySinglePage(cdp, htmlPath) {
         "const liveLoopSwapOk = Boolean(loopOnOk && app.state.loopActive === 1 && app.state.selectedTap === 2 && app.state.preampGain === 4 && app.state.loopSlabsPushed >= 2);" +
         "const zWrapCheck = window.DQF.bricks['dqf.ref_amp'].ops.renderRung1PhraseInt24(app.state.raCode12, 24000);" +
         "const zeroWrapOk = Boolean(zWrapCheck.tap1StringPcm[0] === 0 && zWrapCheck.tap1StringPcm[zWrapCheck.tap1StringPcm.length - 1] === 0 && zWrapCheck.tap3CabPcm[0] === 0 && zWrapCheck.tap3CabPcm[zWrapCheck.tap3CabPcm.length - 1] === 0);" +
+        "const vfInp = document.getElementById('inpV4VfPatchHex');" +
+        "const origVfHex = vfInp ? vfInp.value : '';" +
+        "if (vfInp && origVfHex.length === 11) { const flVf = (parseInt(origVfHex.slice(3, 5), 16) ^ 8).toString(16).toUpperCase().padStart(2, '0'); vfInp.value = 'VF1' + flVf + origVfHex.slice(5); document.getElementById('btnV4LoadVfPatch').click(); }" +
+        "const vfHealOk = Boolean(vfInp && vfInp.value === origVfHex && ((document.getElementById('txtV4HealReceipt').textContent || '').indexOf('Healed 1-bit VF1 fault') === 0));" +
+        "const cycStatsOk = ((document.getElementById('txtV4CycleStats') && document.getElementById('txtV4CycleStats').textContent) || '').indexOf('H2/H1') >= 0;" +
+        "const snapBtn = document.getElementById('btnV4SnapCorridor'); if (snapBtn) snapBtn.click();" +
+        "const snapOk = Boolean(snapBtn && ((document.getElementById('txtV4CorridorReceipt').textContent || '').indexOf('Acoustic Snap') === 0));" +
+        "const evoBtn = document.getElementById('btnV4EvolveTakes'); if (evoBtn) evoBtn.click();" +
+        "const evoOk = Boolean(evoBtn && document.querySelectorAll('#v4EvolvedTakesRow button[data-v4take]').length === 4);" +
+        "const sendBtn = document.getElementById('btnV4SendToMusicLab'); if (sendBtn) sendBtn.click();" +
+        "const sendOk = Boolean(sendBtn && ((document.getElementById('txtV4CorridorReceipt').textContent || '').indexOf('Sent [') === 0));" +
         "const p0Btn = document.getElementById('btnV4P0Carrier'); if (p0Btn) p0Btn.click();" +
-        "const p0CarrierOk = Boolean(p0Btn && ((document.getElementById('txtV4BandsLine').textContent || '').indexOf('Rosetta P0 Carrier') === 0));" +
+        "const p0CarrierOk = Boolean(p0Btn && vfHealOk && cycStatsOk && snapOk && evoOk && sendOk && ((document.getElementById('txtV4BandsLine').textContent || '').indexOf('Rosetta P0 Carrier') === 0));" +
         "document.getElementById('btnV4ResetDatum').click();" +
         "document.getElementById('btnV4Stop').click();" +
         "const datumOk = p0CarrierOk && app.state.loopActive === 0 && app.state.patchHex === 'RA102541237' && window.DQF.ui.auditMount(document).ok;" +

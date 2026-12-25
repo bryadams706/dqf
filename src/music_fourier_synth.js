@@ -30,6 +30,66 @@
     var FULL_SCALE_24 = 8388607;
     var FS1_BASE = 94208;
     var FS1_SPAN = 4096;
+    var VF1_BASE = 98304;
+    var VF1_SPAN = 4096;
+
+    var VF_PRESETS_6 = [
+      {
+        id: "vf_neutral_datum",
+        title: "Neutral 0-LSB Studio Datum (Bypass)",
+        spec: { evenOddMode: 1, combFocus: 1, harmonicDecay: 1, scoopCenter: 1, scoopDepth: 1, eqTilt: 1 }
+      },
+      {
+        id: "vf_warm_triode_wood",
+        title: "Warm H2 Triode Octave & Ribbon Silk",
+        spec: { evenOddMode: 2, combFocus: 1, harmonicDecay: 2, scoopCenter: 1, scoopDepth: 1, eqTilt: 2 }
+      },
+      {
+        id: "vf_tight_rock_scoop",
+        title: "Tight 520 Hz 4x12 Rock Wall Scoop",
+        spec: { evenOddMode: 2, combFocus: 3, harmonicDecay: 1, scoopCenter: 1, scoopDepth: 2, eqTilt: 0 }
+      },
+      {
+        id: "vf_deep_metal_contour",
+        title: "Deep 780 Hz Heavy Chug V-Scoop",
+        spec: { evenOddMode: 1, combFocus: 3, harmonicDecay: 0, scoopCenter: 2, scoopDepth: 3, eqTilt: 3 }
+      },
+      {
+        id: "vf_singing_vocal_lead",
+        title: "Singing Octave-Bloom Lead Mid Bark",
+        spec: { evenOddMode: 3, combFocus: 2, harmonicDecay: 2, scoopCenter: 0, scoopDepth: 0, eqTilt: 2 }
+      },
+      {
+        id: "vf_vocal_pocket_carve",
+        title: "1150 Hz Vocal-Pocket Rhythm Carve",
+        spec: { evenOddMode: 1, combFocus: 0, harmonicDecay: 1, scoopCenter: 3, scoopDepth: 2, eqTilt: 1 }
+      }
+    ];
+
+    function normalizeVfSpec(raw) {
+      var s = raw || {};
+      return {
+        evenOddMode: clampInt(s.evenOddMode === undefined ? 1 : s.evenOddMode, 0, 3),
+        combFocus: clampInt(s.combFocus === undefined ? 1 : s.combFocus, 0, 3),
+        harmonicDecay: clampInt(s.harmonicDecay === undefined ? 1 : s.harmonicDecay, 0, 3),
+        scoopCenter: clampInt(s.scoopCenter === undefined ? 1 : s.scoopCenter, 0, 3),
+        scoopDepth: clampInt(s.scoopDepth === undefined ? 1 : s.scoopDepth, 0, 3),
+        eqTilt: clampInt(s.eqTilt === undefined ? 1 : s.eqTilt, 0, 3)
+      };
+    }
+
+    function isNeutralVfSpec(raw) {
+      if (!raw) return true;
+      var s = normalizeVfSpec(raw);
+      return (
+        s.evenOddMode === 1 &&
+        s.combFocus === 1 &&
+        s.harmonicDecay === 1 &&
+        s.scoopCenter === 1 &&
+        s.scoopDepth === 1 &&
+        s.eqTilt === 1
+      );
+    }
 
     // Q22 Unity (4,194,304 == 2^22) for 53-bit-safe complex butterflies (2 * 2^24 * 2^22 == 2^47 << 2^53 - 1)
     var Q22_ONE = 4194304;
@@ -855,13 +915,15 @@
           return clampInt(amp14, 0, 28000);
         }
 
-        function getDualPadTables(freqTenthsIn, fsCfg) {
+        function getDualPadTables(freqTenthsIn, fsCfg, optVfCfg) {
           var fT = clampInt(freqTenthsIn || 1100, 280, 14000);
           var fam = clampInt(fsCfg.voiceFamily, 0, 7);
           var bw = clampInt(fsCfg.bwSpread, 0, 3);
           var stiff = clampInt(fsCfg.stiffnessMode, 0, 3);
           var tilt = clampInt(fsCfg.harmTilt, 0, 3);
           var atk = clampInt(fsCfg.attackEdge, 0, 3);
+          var vf = normalizeVfSpec(optVfCfg);
+          var hasVfHarm = (vf.evenOddMode !== 1 || vf.combFocus !== 1 || vf.harmonicDecay !== 1);
           var isInharmModal = (fam === 5 || fam === 6);
 
           // Bucket pitched voices by exact maximum non-aliased harmonic count maxHarm = floor(20200 Hz / f0)
@@ -872,7 +934,8 @@
             ? clampInt(Math.trunc((fT * PAD_N + 240000) / (SAMPLE_RATE * 10)), 6, 1200)
             : 1;
           // Key directly by exact integer fT so getDualPadTables is 100% stateless & order-independent to 0 LSB!
-          var cacheKey = fam + ":" + bw + ":" + stiff + ":" + tilt + ":" + atk + ":" + fT;
+          var cacheKey = fam + ":" + bw + ":" + stiff + ":" + tilt + ":" + atk + ":" + fT +
+            (hasVfHarm ? (":vf" + vf.evenOddMode + "_" + vf.combFocus + "_" + vf.harmonicDecay) : "");
           if (padTableCache[cacheKey]) return padTableCache[cacheKey];
 
           // For non-guitar voices (Acoustic/Bass/Drums/Cymbal/Organ), tilt 0..3 smoothly shifts warmth vs air
@@ -891,11 +954,24 @@
               var ratioPermil = modes[mi][0];
               var baseAmp14 = modes[mi][1];
               if (mi >= 3) baseAmp14 = Math.trunc((baseAmp14 * TILT_HIGH_Q10) / 1024);
+              if (hasVfHarm) {
+                if (vf.evenOddMode === 0 && (mi & 1) === 1) baseAmp14 = Math.trunc((baseAmp14 * 620) / 1024);
+                else if (vf.evenOddMode === 2 && mi <= 4) baseAmp14 = Math.trunc((baseAmp14 * 1280) / 1024);
+                else if (vf.evenOddMode === 3 && mi <= 2) baseAmp14 = Math.trunc((baseAmp14 * 1480) / 1024);
+                if (vf.combFocus === 0 && mi >= 4 && mi <= 9) baseAmp14 = Math.trunc((baseAmp14 * 680) / 1024);
+                else if (vf.combFocus === 2 && mi >= 2 && mi <= 6) baseAmp14 = Math.trunc((baseAmp14 * 1360) / 1024);
+                else if (vf.combFocus === 3 && mi >= 6) baseAmp14 = Math.trunc((baseAmp14 * 1320) / 1024);
+              }
               var centerBinM = Math.trunc((cyclesC0 * ratioPermil + 500) / 1000);
               if (centerBinM < 2 || centerBinM >= 6895) continue;
               var spreadM = fam === 6 ? clampInt(bw, 0, 3) : clampInt(mi >= 3 ? Math.min(1, bw) : 0, 0, 1);
               var bodyR10 = fam === 5 ? (mi === 0 ? 1024 : Math.max(120, Math.trunc(920 / (mi + 1)))) : Math.max(320, 1000 - mi * 22);
               var tailR10 = fam === 5 ? (mi === 0 ? 1024 : Math.max(24, Math.trunc(420 / (mi + 1)))) : Math.max(140, 860 - mi * 32);
+              if (hasVfHarm && vf.harmonicDecay !== 1 && mi > 0) {
+                var mDecMul = [580, 1024, 1340, 1680][vf.harmonicDecay];
+                bodyR10 = clampInt(Math.trunc((bodyR10 * mDecMul) / 1024), 48, 1024);
+                tailR10 = clampInt(Math.trunc((tailR10 * mDecMul) / 1024), 16, 1024);
+              }
               for (var dm = -spreadM; dm <= spreadM; dm++) {
                 var bIdxM = centerBinM + dm;
                 if (bIdxM < 1 || bIdxM >= PAD_HALF - 1) continue;
@@ -948,6 +1024,45 @@
                 }
               }
 
+              // Optional VF1 Fourier Harmonic Balance & Pickup/Formant Comb Shaping (0-LSB bypass when vf == [1,1,1]!)
+              if (hasVfHarm) {
+                if (vf.evenOddMode === 0) {
+                  // Hollow Odd-Dominant (Clarinet / Single-Coil Quack)
+                  if ((h & 1) === 0) hAmp14 = Math.trunc((hAmp14 * 560) / 1024);
+                  else if (h >= 3) hAmp14 = Math.trunc((hAmp14 * 1280) / 1024);
+                } else if (vf.evenOddMode === 2) {
+                  // Warm Even Triode H2/H4/H6 Reinforcement
+                  if ((h & 1) === 0 && h <= 10) hAmp14 = Math.trunc((hAmp14 * 1360) / 1024);
+                  else if ((h & 1) === 1 && h >= 7) hAmp14 = Math.trunc((hAmp14 * 860) / 1024);
+                } else if (vf.evenOddMode === 3) {
+                  // Rich Octave-Bloom H2/H4 Cushion
+                  if (h === 2) hAmp14 = Math.trunc((hAmp14 * 1580) / 1024);
+                  else if ((h & 1) === 0 && h <= 8) hAmp14 = Math.trunc((hAmp14 * 1380) / 1024);
+                  else if ((h & 1) === 1 && h >= 5) hAmp14 = Math.trunc((hAmp14 * 740) / 1024);
+                }
+
+                if (vf.combFocus !== 1) {
+                  var plan2kVf = getTwiddlePlan(SINGLE_N);
+                  var sinVf = plan2kVf.sinQ22;
+                  var fHzVf = Math.trunc((fT * h) / 10);
+                  if (vf.combFocus === 0) {
+                    // Wide Neck 1/4-String Hollow Node Comb
+                    var neckNode10 = 420 + Math.trunc((640 * sinVf[(h * 256) & 1023]) / Q22_ONE);
+                    hAmp14 = Math.trunc((hAmp14 * neckNode10) / 1024);
+                  } else if (vf.combFocus === 2) {
+                    // Vocal-Mid Resonant Formant Focus (1.1..2.7 kHz singing throat peak)
+                    var dForm = Math.abs(fHzVf - 1780);
+                    var formMul10 = dForm < 1300 ? (1024 + Math.trunc(((1300 - dForm) * 520) / 1300)) : 860;
+                    hAmp14 = Math.trunc((hAmp14 * formMul10) / 1024);
+                  } else if (vf.combFocus === 3) {
+                    // Tight Bridge-Saddle Bite Comb (enhances H4..H14 harmonic cut)
+                    var brNode10 = 480 + Math.trunc((680 * sinVf[(h * 72) & 1023]) / Q22_ONE);
+                    hAmp14 = Math.trunc((hAmp14 * brNode10) / 1024);
+                  }
+                }
+                hAmp14 = clampInt(hAmp14, 0, 30000);
+              }
+
               // Monotonic 3-Stage Fourier Spectral Envelope (Attack -> Body -> Warm Wood Tail, 0 H1 swell!)
               var bodyKeep10 = h <= 3 ? 1024 : (h === 4 ? 970 : (h <= 10 ? Math.max(600, 1060 - (h - 4) * 70) : Math.max(260, Math.trunc(4800 / (h + 1)))));
               var tailKeep10 = h === 1 ? 1024 : (h === 2 ? 950 : (h === 3 ? 780 : (h === 4 ? 540 : Math.max(24, Math.trunc(1200 / (h * h))))));
@@ -959,6 +1074,11 @@
               } else if (fam === 7) {
                 bodyKeep10 = 1000;
                 tailKeep10 = 980;
+              }
+              if (hasVfHarm && vf.harmonicDecay !== 1 && h >= 2) {
+                var decMul10 = [560, 1024, 1340, 1760][vf.harmonicDecay];
+                bodyKeep10 = clampInt(Math.trunc((bodyKeep10 * decMul10) / 1024), 16, 1024);
+                tailKeep10 = clampInt(Math.trunc((tailKeep10 * decMul10) / 1024), 8, 1024);
               }
 
               // When stiffnessMode == 0 (Ideal Perfect String Datum):
@@ -1099,6 +1219,8 @@
                 harmTilt: 0,
                 nttRoomEnable: 0
               };
+          var vfSpec = cfg.vfSpec ? normalizeVfSpec(cfg.vfSpec) : null;
+          var hasVf = Boolean(vfSpec && !isNeutralVfSpec(vfSpec));
 
           var isPureIdeal = (fsSpec.stiffnessMode === 0 && fsSpec.bwSpread === 0);
           var polyDiv = cfg.isArp6 ? 2 : 1;
@@ -1132,7 +1254,7 @@
           for (var v = 0; v < nV; v++) {
             var fT = Math.max(280, Math.trunc(freqsArr[v] || 1556));
             onsetArr[v] = v * rollStep;
-            var tbl = getDualPadTables(fT, fsSpec);
+            var tbl = getDualPadTables(fT, fsSpec, hasVf ? vfSpec : null);
             tables.push(tbl);
             var tSize = tbl.tableSize;
             var wrapMod20 = tSize * 1048576;
@@ -1159,11 +1281,18 @@
             var palmSustain = fsSpec.attackEdge === 3 ? 4600 : (fsSpec.attackEdge === 1 ? 7600 : 5600);
             var defOpenTau = cfg.ampTauOverride > 0 ? Math.trunc(cfg.ampTauOverride) : 136000;
             var defBodyTau = cfg.bodyTauOverride > 0 ? Math.trunc(cfg.bodyTauOverride) : 58000;
-            ampTauArr[v] = isDrum
+            var baseAmpTau = isDrum
               ? (fsSpec.voiceFamily === 5 ? 9600 : 28000)
               : (isPalm ? palmSustain : (fsSpec.voiceFamily === 7 ? 320000 : defOpenTau));
+            var baseBodyTau = isPalm ? (fsSpec.attackEdge === 3 ? 1200 : 1650) : defBodyTau;
+            if (hasVf && vfSpec.harmonicDecay !== 1) {
+              var tauScale10 = [560, 1024, 1480, 2400][vfSpec.harmonicDecay];
+              baseAmpTau = Math.max(1200, Math.trunc((baseAmpTau * tauScale10) / 1024));
+              baseBodyTau = Math.max(480, Math.trunc((baseBodyTau * tauScale10) / 1024));
+            }
+            ampTauArr[v] = baseAmpTau;
             pickTauArr[v] = isPalm ? (fsSpec.attackEdge === 3 ? 720 : 960) : 2200;
-            bodyTauArr[v] = isPalm ? (fsSpec.attackEdge === 3 ? 1200 : 1650) : defBodyTau;
+            bodyTauArr[v] = baseBodyTau;
             // In Pure Ideal mode: 0 attack pitch chirp (100.00% exact laser-locked pitch from sample 0!)
             chirp14Arr[v] = (isPureIdeal || isLegato || isClean || fsSpec.voiceFamily === 7) ? 0 : (fsSpec.voiceFamily === 5 ? 32768 : 14000);
           }
@@ -1272,10 +1401,252 @@
             outBuf[i] = clampInt(sample24, -FULL_SCALE_24, FULL_SCALE_24);
           }
 
-          if (fsSpec.nttRoomEnable === 1) {
-            return convolveNttExactInt24(outBuf, STUDIO_WOOD_ROOM64_Q14, 16384);
+          var rendered = fsSpec.nttRoomEnable === 1
+            ? convolveNttExactInt24(outBuf, STUDIO_WOOD_ROOM64_Q14, 16384)
+            : outBuf;
+          if (hasVf && !cfg.skipVfEq && (vfSpec.scoopDepth !== 1 || vfSpec.eqTilt !== 1)) {
+            return processVoiceFoundryEqInt24(rendered, vfSpec);
           }
-          return outBuf;
+          return rendered;
+        }
+
+        // ====================================================================
+        // ENGINE 4: 24-BIT PHI_S-CONSERVING PARAMETRIC MID-SCOOP + 4-BAND EQ
+        //           & SINGLE-CYCLE ZERO-CROSSING H1..H32 WAVEFORM MICROSCOPE
+        // ====================================================================
+        // Exact 0-LSB bypass when vfSpec is at neutral datum (scoopDepth == 1 && eqTilt == 1)!
+        function processVoiceFoundryEqInt24(pcmIn, vfSpecIn) {
+          var n = pcmIn ? pcmIn.length : 0;
+          if (n === 0 || !vfSpecIn) return pcmIn;
+          var vf = normalizeVfSpec(vfSpecIn);
+          if (vf.scoopDepth === 1 && vf.eqTilt === 1) return pcmIn;
+
+          // Precomputed Chamberlin SVF center frequencies f10 = round(2 * sin(pi * fc / 48000) * 1024):
+          //   0: 380 Hz (51) | 1: 520 Hz (70) | 2: 780 Hz (104) | 3: 1150 Hz (153)
+          var SCOOP_F10_4 = [51, 70, 104, 153];
+          var SCOOP_Q10_4 = [560, 540, 520, 520];
+          // Scoop / Bark gain on normalized bandpass (Q10): +620 (+4 dB push), 0 (flat), -430 (-4.5 dB scoop), -690 (-9 dB deep V-scoop)
+          var SCOOP_GAIN10_4 = [620, 0, -430, -690];
+          // 4-Band Complementary Tilt + >4.8 kHz Fizz Pole [wSub10 (<180Hz), wMid10 (180..3200Hz), wAir10 (>3200Hz), fizzPole10]
+          var TILT_TABLE_4 = [
+            [740,  1024, 1320, 620],  // 0: Sub-Tight & Crisp Presence Bite
+            [1024, 1024, 1024, 1024], // 1: 0 dB Flat Unity
+            [1380, 1060, 680,  390],  // 2: Warm Chest Weight & Ribbon Silk Top
+            [1360, 960,  1280, 520]   // 3: Studio Loudness Smile + <4.8 kHz Fizz Guard
+          ];
+
+          var f10 = SCOOP_F10_4[vf.scoopCenter];
+          var q10 = SCOOP_Q10_4[vf.scoopCenter];
+          var bpGain10 = SCOOP_GAIN10_4[vf.scoopDepth];
+          var tRow = TILT_TABLE_4[vf.eqTilt];
+          var wSub = tRow[0], wMid = tRow[1], wAir = tRow[2], fizzAlpha = tRow[3];
+
+          var out = new Int32Array(n);
+          var svfLp = 0, svfBp = 0;
+          var tiltLpSub = 0, tiltLpHi = 0, fizzLp = 0;
+          var dcAcc = 0;
+          var remEq = new Int32Array(8);
+          var inSqSh8 = 1;
+          var outSqSh8 = 1;
+          var rawPeak = 1;
+
+          for (var i = 0; i < n; i++) {
+            var x = pcmIn[i];
+            var xs8 = Math.trunc(x / 256);
+            inSqSh8 += xs8 * xs8;
+
+            var y = x;
+            if (bpGain10 !== 0) {
+              var qTerm = phiCarryDivInto(q10 * svfBp, 1024, remEq, 0);
+              var svfHp = x - svfLp - qTerm;
+              svfBp = clampInt(svfBp + phiCarryDivInto(f10 * svfHp, 1024, remEq, 1), -FULL_SCALE_24, FULL_SCALE_24);
+              svfLp = clampInt(svfLp + phiCarryDivInto(f10 * svfBp, 1024, remEq, 2), -FULL_SCALE_24, FULL_SCALE_24);
+              // Normalized Chamberlin peaking filter: at resonance, Bp == x / (q10/1024), so scale by q10/1024 first!
+              var normBp = phiCarryDivInto(svfBp * q10, 1024, remEq, 3);
+              y = x + phiCarryDivInto(normBp * bpGain10, 1024, remEq, 4);
+            }
+
+            if (vf.eqTilt !== 1) {
+              tiltLpSub += phiCarryDivInto((y - tiltLpSub) * 24, 1024, remEq, 5);   // ~180 Hz
+              tiltLpHi  += phiCarryDivInto((y - tiltLpHi) * 360, 1024, remEq, 6);   // ~3200 Hz
+              var bSub = tiltLpSub;
+              var bMid = tiltLpHi - tiltLpSub;
+              var bAir = y - tiltLpHi;
+              y = phiCarryDivInto(bSub * wSub + bMid * wMid + bAir * wAir, 1024, remEq, 7);
+              if (fizzAlpha < 1024) {
+                fizzLp += Math.trunc(((y - fizzLp) * fizzAlpha) / 1024);
+                y = fizzLp;
+              }
+            }
+
+            var dcR = coreOps.stepDcBlockQ18(y, dcAcc);
+            dcAcc = dcR[1];
+            var yc = clampInt(dcR[0], -FULL_SCALE_24, FULL_SCALE_24);
+            out[i] = yc;
+            var ys8 = Math.trunc(yc / 256);
+            outSqSh8 += ys8 * ys8;
+            var ay = yc < 0 ? -yc : yc;
+            if (ay > rawPeak) rawPeak = ay;
+          }
+
+          // Automatic L2 Energy Compensation via isqrt53 so scooping mids never drops perceived loudness!
+          var inRms = Math.max(1, roundIsqrt53(Math.trunc(inSqSh8 / n)));
+          var outRms = Math.max(1, roundIsqrt53(Math.trunc(outSqSh8 / n)));
+          var makeup10 = clampInt(Math.trunc((inRms * 1024) / outRms), 720, 1480);
+          // Respect passive [L12] headroom ceiling (~6,200,000 int24) so boost + makeup never hard-clips!
+          var maxSafe10 = Math.max(512, Math.trunc((6200000 * 1024) / rawPeak));
+          if (makeup10 > maxSafe10) makeup10 = maxSafe10;
+
+          if (makeup10 !== 1024) {
+            var remMk = new Int32Array(1);
+            for (var k = 0; k < n; k++) {
+              out[k] = clampInt(phiCarryDivInto(out[k] * makeup10, 1024, remMk, 0), -FULL_SCALE_24, FULL_SCALE_24);
+            }
+          }
+          // Preserve click-free seamless loop boundary (out[0] === 0, out[n - 1] === 0)
+          if (n >= 64) {
+            var headL = Math.min(24, Math.trunc(n / 8));
+            for (var h = 0; h < headL; h++) out[h] = cleanZero(Math.trunc((out[h] * h) / headL));
+            var tailL = Math.min(320, Math.trunc(n / 4));
+            for (var t = 0; t < tailL; t++) {
+              var idx = n - tailL + t;
+              out[idx] = cleanZero(Math.trunc((out[idx] * (tailL - 1 - t)) / tailL));
+            }
+            out[0] = 0;
+            out[n - 1] = 0;
+          }
+          return out;
+        }
+
+        // Zoomed Single-Cycle Zero-Crossing Extractor & Exact Integer 32-Harmonic DFT Microscope:
+        // Locks onto a clean rising zero-crossing in the sustained note body, extracts 2 fundamental periods
+        // for visual waveform inspection, and computes H1..H32 harmonic magnitudes + Even/Odd energy balance!
+        function analyzeSingleCycleAndHarmonics32(pcm, optHintFreqTenths) {
+          var n = pcm ? pcm.length : 0;
+          var emptyHarm = new Int32Array(32);
+          if (n < 256) {
+            return {
+              periodSamples: 256,
+              estFreqHzTenths: 1875,
+              zeroCrossIdx: 0,
+              twoCycleWave: new Int32Array(512),
+              harm32Permil: emptyHarm,
+              h2ToH1Permil: 0,
+              evenBps: 5000,
+              oddBps: 5000
+            };
+          }
+
+          // Search inside steady-state body window (skipping first 40 ms pick transient)
+          var winStart = Math.min(Math.trunc(n / 4), 4800);
+          var winEnd = Math.min(n - 2048, winStart + 28000);
+          if (winEnd <= winStart + 512) {
+            winStart = Math.trunc(n / 8);
+            winEnd = Math.max(winStart + 128, n - 128);
+          }
+
+          // Estimate period via integer AMDF around hint frequency (or broad 55..750 Hz studio scan)
+          var hintT = optHintFreqTenths > 0 ? clampInt(optHintFreqTenths, 320, 12000) : 0;
+          var minLag = hintT > 0 ? clampInt(Math.trunc((SAMPLE_RATE * 10 * 82) / (hintT * 100)), 24, 1500) : 64;
+          var maxLag = hintT > 0 ? clampInt(Math.trunc((SAMPLE_RATE * 10 * 122) / (hintT * 100)), minLag + 8, 1600) : 920;
+          maxLag = Math.min(maxLag, Math.max(minLag + 4, Math.trunc((n - winStart) / 3)));
+
+          var bestLag = hintT > 0 ? clampInt(Math.trunc((SAMPLE_RATE * 10 + Math.trunc(hintT / 2)) / hintT), 32, 1400) : 308;
+          var bestDiff = 9007199254740991;
+          var probeCount = 96;
+          var probeSpan = Math.max(128, Math.min(4096, winEnd - winStart - maxLag));
+          var probeStep = Math.max(1, Math.trunc(probeSpan / probeCount));
+          for (var lag = minLag; lag <= maxLag; lag++) {
+            var diffAcc = 0;
+            for (var p = 0; p < probeCount; p++) {
+              var sIdx = winStart + p * probeStep;
+              if (sIdx + lag >= n) break;
+              var dv = pcm[sIdx] - pcm[sIdx + lag];
+              diffAcc += dv < 0 ? -dv : dv;
+            }
+            // Slight preference for fundamental over 2*lag subharmonic (+6% penalty per octave)
+            var weighted = diffAcc + Math.trunc((diffAcc * lag) / 8192);
+            if (weighted < bestDiff) {
+              bestDiff = weighted;
+              bestLag = lag;
+            }
+          }
+
+          // Find strongest rising zero-crossing near peak body energy for stable oscilloscope trigger lock!
+          var zcIdx = winStart;
+          var bestSlope = -1;
+          var searchLim = Math.min(n - bestLag * 2 - 4, winStart + bestLag * 4);
+          for (var i = Math.max(1, winStart); i < searchLim; i++) {
+            if (pcm[i - 1] <= 0 && pcm[i] > 0) {
+              var slope = pcm[i] - pcm[i - 1];
+              if (slope > bestSlope) {
+                bestSlope = slope;
+                zcIdx = i;
+              }
+            }
+          }
+
+          var twoLen = Math.min(n - zcIdx, bestLag * 2);
+          var twoCycle = new Int32Array(Math.max(16, twoLen));
+          for (var c = 0; c < twoLen; c++) {
+            twoCycle[c] = pcm[zcIdx + c];
+          }
+
+          // Compute H1..H32 Harmonic Spectrum across 2 exact periods using bootstrapped Q22 twiddles (0 Math.sin/cos!)
+          var plan2k = getTwiddlePlan(SINGLE_N);
+          var cos22 = plan2k.cosQ22;
+          var sin22 = plan2k.sinQ22;
+          var dftLen = Math.max(16, twoLen);
+          var mags = new Int32Array(32);
+          var evenE = 1;
+          var oddE = 1;
+          for (var h = 1; h <= 32; h++) {
+            // Over 2 fundamental periods, harmonic h completes (2 * h) cycles across dftLen samples!
+            if (h * 2 >= Math.trunc(dftLen / 2)) break;
+            var sumR = 0;
+            var sumI = 0;
+            for (var s = 0; s < dftLen; s++) {
+              var ang2048 = Math.trunc((s * 2 * h * SINGLE_N) / dftLen) & (SINGLE_N - 1);
+              var c22 = ang2048 < SINGLE_HALF ? cos22[ang2048] : -cos22[ang2048 - SINGLE_HALF];
+              var s22 = ang2048 < SINGLE_HALF ? sin22[ang2048] : -sin22[ang2048 - SINGLE_HALF];
+              var vSh8 = Math.trunc(twoCycle[s] / 256);
+              sumR += vSh8 * divRoundSym(c22, 256);
+              sumI += vSh8 * divRoundSym(s22, 256);
+            }
+            var rNorm = Math.trunc(sumR / (dftLen * 64));
+            var iNorm = Math.trunc(sumI / (dftLen * 64));
+            var magSq = rNorm * rNorm + iNorm * iNorm;
+            var mag = roundIsqrt53(magSq);
+            mags[h - 1] = mag;
+            var eSh = Math.trunc(magSq / 16);
+            if ((h & 1) === 0) evenE += eSh;
+            else oddE += eSh;
+          }
+
+          var h1Mag = Math.max(1, mags[0]);
+          var maxMag = h1Mag;
+          for (var m = 1; m < 32; m++) {
+            if (mags[m] > maxMag) maxMag = mags[m];
+          }
+          var harm32Permil = new Int32Array(32);
+          for (var q = 0; q < 32; q++) {
+            harm32Permil[q] = cleanZero(Math.trunc((mags[q] * 1000) / maxMag));
+          }
+          var h2ToH1Permil = cleanZero(Math.trunc((mags[1] * 1000) / h1Mag));
+          var totEO = evenE + oddE;
+          var evenBps = clampInt(Math.trunc((evenE * 10000) / totEO), 1, 9999);
+          var oddBps = 10000 - evenBps;
+
+          return {
+            periodSamples: bestLag,
+            estFreqHzTenths: Math.max(100, Math.trunc((SAMPLE_RATE * 10 + Math.trunc(bestLag / 2)) / bestLag)),
+            zeroCrossIdx: zcIdx,
+            twoCycleWave: twoCycle,
+            harm32Permil: harm32Permil,
+            h2ToH1Permil: h2ToH1Permil,
+            evenBps: cleanZero(evenBps),
+            oddBps: cleanZero(oddBps)
+          };
         }
 
         // Pre-cached 24-Bit N = 2,048 Analytical Sine-Phase Rosenberg Glottal & Talkbox Harmonic Basis Waves (0 Q10 quantization!)
@@ -1475,7 +1846,126 @@
             getVocalGlottalWave2048: getVocalGlottalWave2048,
             getDrumModalWaves16384: getDrumModalWaves16384,
             getDualPadTables: getDualPadTables,
-            renderFourierGuitarEventInt24: renderFourierGuitarEventInt24
+            renderFourierGuitarEventInt24: renderFourierGuitarEventInt24,
+            VF1_BASE: VF1_BASE,
+            VF1_SPAN: VF1_SPAN,
+            VF_PRESETS_6: VF_PRESETS_6,
+            normalizeVfSpec: normalizeVfSpec,
+            isNeutralVfSpec: isNeutralVfSpec,
+            processVoiceFoundryEqInt24: processVoiceFoundryEqInt24,
+            analyzeSingleCycleAndHarmonics32: analyzeSingleCycleAndHarmonics32
+          }
+        };
+      }
+    }, install_music_fourier_synth);
+
+    // Companion SISO Cartridge: VF1 Fourier Voice Foundry & Parametric Mid-Scoop Shaper (98304..102399)
+    DQF.defineBrick({
+      id: "dqf.voice_foundry",
+      kind: "codec",
+      pins: { in: "xx1_spec", out: "xx1_code" },
+      requires: ["dqf.fourier_synth"],
+      doc: {
+        summary: "12-bit Fourier Voice Foundry & Phi_s-conserving Parametric Mid-Scoop Shaper (VF1 98304..102399) controlling Even/Odd harmonic balance, pickup/formant comb node, harmonic decay speed, scoop center (380..1150 Hz), L2-compensated scoop depth, and 4-band spectral tilt.",
+        in: "12-bit VF1 spec { evenOddMode: 0..3, combFocus: 0..3, harmonicDecay: 0..3, scoopCenter: 0..3, scoopDepth: 0..3, eqTilt: 0..3 } or VF1 hex",
+        out: "VF1 Chiral16 1-bit self-healing patch code + 0-LSB neutral datum bypass + L2-compensated 24-bit Scoop/EQ shaping",
+        rosettaRef: ["KERNEL", "L01", "L12", "S17", "S20", "S36"],
+        patch: {
+          prefix: "VF1",
+          base: VF1_BASE,
+          span: VF1_SPAN,
+          fields: [
+            ["evenOddMode", 2],
+            ["combFocus", 2],
+            ["harmonicDecay", 2],
+            ["scoopCenter", 2],
+            ["scoopDepth", 2],
+            ["eqTilt", 2]
+          ]
+        },
+        guards: [
+          "Enforce exact 0-LSB identity bypass at neutral datum {1, 1, 1, 1, 1, 1} so Factory Golden Baselines #1..#3 (#90A8) remain untouched.",
+          "Conserve remainder bits via 53-bit Phi_s carry and apply isqrt53 L2 energy compensation on mid-scoops below [L12] 7,071 bps passive headroom."
+        ]
+      },
+      uiSpec: {
+        socketKind: "pcm_insert_int24",
+        controls: [
+          { key: "evenOddMode", label: "Even / Odd Harmonic Balance", bits: 2, min: 0, max: 3, def: 1, options: ["0: Hollow Odd Quack", "1: Natural Balanced (Datum)", "2: Warm Even Triode H2", "3: Rich Octave Bloom H2/H4"] },
+          { key: "combFocus", label: "Pickup / Formant Comb Node", bits: 2, min: 0, max: 3, def: 1, options: ["0: Wide Neck Hollow", "1: Natural Comb (Datum)", "2: Vocal-Mid Formant Peak", "3: Tight Bridge Bite"] },
+          { key: "harmonicDecay", label: "Upper-Harmonic Decay Speed", bits: 2, min: 0, max: 3, def: 1, options: ["0: Fast Percussive Pluck", "1: Natural Decay (Datum)", "2: Singing Sustain Bloom", "3: Infinite Organ/EBow Hold"] },
+          { key: "scoopCenter", label: "Mid-Scoop Center Hz", bits: 2, min: 0, max: 3, def: 1, options: ["0: 380 Hz (Boxiness/Mud)", "1: 520 Hz (4x12 Rock Wood)", "2: 780 Hz (Heavy Metal V)", "3: 1150 Hz (Vocal Pocket)"] },
+          { key: "scoopDepth", label: "Scoop / Mid-Bark Depth", bits: 2, min: 0, max: 3, def: 1, options: ["0: +4 dB Mid Bark Push", "1: 0 dB Flat (Datum)", "2: -4 dB Studio Scoop", "3: -9 dB Deep Metal Scoop"] },
+          { key: "eqTilt", label: "4-Band Spectral Tilt & Fizz", bits: 2, min: 0, max: 3, def: 1, options: ["0: Sub-Tight & Crisp Bite", "1: 0 dB Flat (Datum)", "2: Warm Chest & Ribbon Silk", "3: Smile + <4800 Hz Fizz Cut"] }
+        ]
+      },
+      datum: function () {
+        return { evenOddMode: 1, combFocus: 1, harmonicDecay: 1, scoopCenter: 1, scoopDepth: 1, eqTilt: 1 };
+      },
+      create: function (ports) {
+        var fsOps = ports["dqf.fourier_synth"].ops;
+        var vfCodec = DQF.createXx1Codec({
+          prefix: "VF1",
+          base: VF1_BASE,
+          span: VF1_SPAN,
+          xorMask16: 51923,
+          fields: [
+            ["evenOddMode", 2],
+            ["combFocus", 2],
+            ["harmonicDecay", 2],
+            ["scoopCenter", 2],
+            ["scoopDepth", 2],
+            ["eqTilt", 2]
+          ],
+          defaults: { evenOddMode: 1, combFocus: 1, harmonicDecay: 1, scoopCenter: 1, scoopDepth: 1, eqTilt: 1 },
+          presets: VF_PRESETS_6
+        });
+
+        function verifyVf() {
+          if (!vfCodec.verifyKeyspace()) return false;
+          var datumCode = vfCodec.encode(vfCodec.defaults);
+          if (!isNeutralVfSpec(vfCodec.decode(datumCode))) return false;
+          // 1. Exact 0-LSB bypass proof at neutral datum
+          var probeIn = new Int32Array(2048);
+          for (var i = 0; i < 2048; i++) probeIn[i] = ((i * 7919) % 2400000) - 1200000;
+          probeIn[0] = 0; probeIn[2047] = 0;
+          var bypassed = fsOps.processVoiceFoundryEqInt24(probeIn, vfCodec.decode(datumCode));
+          if (bypassed !== probeIn) return false;
+          // 2. Active Scoop + Tilt L2 compensation & zero-crossing wrap proof
+          var gtrRaw = fsOps.renderFourierGuitarEventInt24([1100], 9600, { isClean: true });
+          var scooped = fsOps.processVoiceFoundryEqInt24(gtrRaw, VF_PRESETS_6[3].spec);
+          if (scooped[0] !== 0 || scooped[scooped.length - 1] !== 0) return false;
+          var diffCount = 0;
+          for (var k = 64; k < 4096; k++) {
+            if (scooped[k] !== gtrRaw[k]) diffCount += 1;
+          }
+          if (diffCount < 2000) return false;
+          // 3. Single-Cycle Zero-Crossing & H1..H32 Analyzer accuracy on 110 Hz (period ~ 436 samples)
+          var cyc = fsOps.analyzeSingleCycleAndHarmonics32(gtrRaw, 1100);
+          if (cyc.periodSamples < 420 || cyc.periodSamples > 452) return false;
+          if (cyc.harm32Permil[0] < 600 || cyc.h2ToH1Permil < 350) return false;
+          if ((cyc.evenBps + cyc.oddBps) !== 10000) return false;
+          return true;
+        }
+
+        return {
+          encode: vfCodec.encode,
+          decode: vfCodec.decode,
+          verify: verifyVf,
+          ops: {
+            VF1_BASE: VF1_BASE,
+            VF1_SPAN: VF1_SPAN,
+            VF_PRESETS_6: VF_PRESETS_6,
+            DATUM_CODE: vfCodec.encode(vfCodec.defaults),
+            encodeVf12: vfCodec.encode,
+            decodeVf12: vfCodec.decode,
+            packPatchHex: vfCodec.packPatchHex,
+            unpackAndHealPatchHex: vfCodec.unpackAndHealPatchHex,
+            getPresetById: vfCodec.getPresetById,
+            normalizeVfSpec: normalizeVfSpec,
+            isNeutralVfSpec: isNeutralVfSpec,
+            processVoiceFoundryEqInt24: fsOps.processVoiceFoundryEqInt24,
+            analyzeSingleCycleAndHarmonics32: fsOps.analyzeSingleCycleAndHarmonics32
           }
         };
       }
