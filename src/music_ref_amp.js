@@ -1178,6 +1178,186 @@
           };
         }
 
+        // Unified 24-Bit Ideal-Ideal Analytical Fourier Guitar + Dedicated 4x12 Mic Staging for All Music Lab Guitar Buses:
+        // Every guitar part (Ch 1 Lead, Ch 2 Clean/Rhythm L, Ch 5 Rhythm R, Ch 6 Twin-Lead/Solo) starts from the EXACT SAME
+        // Pure Ideal Guitar string wave (FS101008D03: 0 random phase hash, 0 pick hiss, 0 wolf fifths, choked palm-mute sustain)
+        // and differs strictly by EL34 amp gain, passive tone contour, and 128-tap i64 Wasm speaker-cabinet microphone placement!
+        function renderIdealGuitarMikedInt24(freqsArr, durationMsIn, rigOpts) {
+          var durMs = Math.max(24, Math.trunc(durationMsIn || 240));
+          var nSamples = Math.max(256, Math.trunc((SAMPLE_RATE * durMs) / 1000));
+          var pcmL = new Int32Array(nSamples);
+          var pcmR = new Int32Array(nSamples);
+          var nV = freqsArr ? freqsArr.length : 0;
+          if (nV === 0) return { pcmL: pcmL, pcmR: pcmR, peak: 0 };
+
+          var o = rigOpts || {};
+          var isPalm = Boolean(o.palmMute);
+          var isLegato = Boolean(!isPalm && o.legatoSlur);
+          var isClean = Boolean(!isPalm && o.isClean);
+          var isLeadMic = Boolean(!isPalm && !isClean && o.isLeadMic);
+          var panBias = Math.trunc(o.panBias || 0);
+          var gainBps = clampInt(o.gainBps === undefined ? 8200 : o.gainBps, 400, 9800);
+          var velQ10 = clampInt(o.velQ10 === undefined ? 900 : o.velQ10, 380, 1024);
+          var fretMute = Boolean(o.fretMute);
+          var slideFromT = o.slideFromTenths > 0 ? Math.trunc(o.slideFromTenths) : 0;
+          var defRake = (nV > 1 && slideFromT === 0)
+            ? Math.min(Math.max(0, Math.trunc(Math.trunc(nSamples / 5) / (nV - 1))), isClean ? 220 : 180)
+            : 0;
+          var rollSmp = o.rollSamples !== undefined ? Math.max(0, Math.trunc(o.rollSamples)) : defRake;
+
+          // Identical Ideal-Ideal Guitar String across all tracks (single notes, stacked chords, and choked palm chugs!)
+          var rawDry = fsOps.renderFourierGuitarEventInt24(freqsArr, nSamples, {
+            palmMute: isPalm,
+            legatoSlur: isLegato,
+            isClean: isClean,
+            velQ10: velQ10,
+            rollSamples: rollSmp,
+            slideFromTenths: slideFromT,
+            ampTauOverride: isClean ? 112000 : 50000,
+            bodyTauOverride: isClean ? 52000 : 18000,
+            fsSpec: {
+              voiceFamily: 0,
+              bwSpread: 0,
+              stiffnessMode: 0,
+              attackEdge: isLegato ? 0 : (isPalm ? 3 : 2),
+              harmTilt: 0,
+              nttRoomEnable: 0
+            }
+          });
+
+          // Differentiate clean beds, Left/Right rhythm walls, palm chugs, and Lead/Solo purely via amp gain + mic placement:
+          var driveIn = o.driveIdx === undefined ? (isClean ? 1 : 5) : clampInt(o.driveIdx, 0, 7);
+          var preampGain = isClean ? Math.min(1, driveIn) : (isPalm ? clampInt(driveIn, 4, 6) : clampInt(driveIn, 3, 6));
+          var midContour = isClean ? 1 : (isLeadMic ? 3 : (isPalm ? 0 : (panBias > 0 ? 1 : 2)));
+          var tap2 = processTap2El34PreampInt24(rawDry, {
+            preampGain: preampGain,
+            midContour: midContour
+          });
+
+          // Microphone Axis Assignment:
+          //   Clean Bed    -> Primary Cab 3 (Open Alnico 2x12) + Secondary Cab 2 (Warm Outer-Cone Wood)
+          //   Lead / Solo  -> Primary Cab 2 (Warm Outer-Cone Wood Ribbon, silky >4 kHz) + Secondary Cab 0 (25W M-Cone Blend)
+          //   Rhythm Left  -> Cab 0 (25W M-Cone Blend)
+          //   Rhythm Right -> Cab 1 (Cap-Edge Dynamic)
+          var cabPri = isClean ? 3 : (isLeadMic ? 2 : (panBias > 0 ? 1 : 0));
+          var cabSec = isClean ? 2 : (isLeadMic ? 0 : (panBias < 0 ? 2 : (panBias > 0 ? 0 : 1)));
+          var cabMain = processTap3CabinetInt24(tap2, { cabMicAxis: cabPri });
+          var needDualMic = (panBias === 0 || isLeadMic || isClean);
+          var cabAlt = needDualMic ? processTap3CabinetInt24(tap2, { cabMicAxis: cabSec }) : cabMain;
+          var airDelay = isClean ? 7 : 9; // 145..187 us natural dual-microphone capsule spacing (0 LFO chorus, 0 pitch detune!)
+
+          var tailFade = fretMute
+            ? Math.max(240, Math.trunc((SAMPLE_RATE * 24) / 1000))
+            : Math.max(160, Math.trunc((SAMPLE_RATE * 18) / 1000));
+          // Calibrate 24-bit output gain: lush full-bodied clean chords (2420/1024 -> CLASS-27 Verse 2 let-ring >= 220,000)
+          // and natural post-tube acoustic string-energy decay on driven notes (0 rectangular organ sustain brick -> CLASS-24/32!)
+          var outTrim10 = isClean ? 2420 : (isLeadMic ? 1720 : (isPalm ? 1580 : 1520));
+          var panL10 = panBias < 0 ? 1024 : (panBias > 0 ? 660 : 960);
+          var panR10 = panBias > 0 ? 1024 : (panBias < 0 ? 660 : 960);
+          var postAmpEnv20 = 1048576;
+          var postAmpTau = isClean ? 240000 : (isPalm ? 6200 : 25500);
+          var remOut = new Int32Array(2);
+          var peak = 0;
+
+          for (var i = 0; i < nSamples; i++) {
+            var remT = nSamples - i;
+            var linE = remT < tailFade ? Math.trunc((remT * 1024) / tailFade) : 1024;
+            var endE = (fretMute && linE < 1024) ? Math.trunc((linE * (linE + 1024)) / 2048) : linE;
+            var natDecay10 = isClean ? 1024 : (64 + Math.trunc(((postAmpEnv20 >>> 10) * 960) / 1024));
+            postAmpEnv20 = coreOps.stepEnvQ20(postAmpEnv20, postAmpTau);
+            var totEnv10 = Math.trunc((endE * natDecay10) / 1024);
+            var altIdx = i >= airDelay ? (i - airDelay) : 0;
+            var dryL = panBias > 0 ? cabAlt[altIdx] : cabMain[i];
+            var dryR = panBias > 0 ? cabMain[i] : cabAlt[altIdx];
+            var scaleNumL = Math.trunc((dryL * outTrim10) / 1024) * totEnv10;
+            var scaleNumR = Math.trunc((dryR * outTrim10) / 1024) * totEnv10;
+            var gL = phiCarryDivInto(Math.trunc((scaleNumL * gainBps) / 10000) * panL10, 1024 * 1024, remOut, 0);
+            var gR = phiCarryDivInto(Math.trunc((scaleNumR * gainBps) / 10000) * panR10, 1024 * 1024, remOut, 1);
+            var sL = clampInt(gL, -FULL_SCALE_24, FULL_SCALE_24);
+            var sR = clampInt(gR, -FULL_SCALE_24, FULL_SCALE_24);
+            pcmL[i] = sL;
+            pcmR[i] = sR;
+            var mag = Math.max(sL < 0 ? -sL : sL, sR < 0 ? -sR : sR);
+            if (mag > peak) peak = mag;
+          }
+          pcmL[0] = 0; pcmR[0] = 0;
+          pcmL[nSamples - 1] = 0; pcmR[nSamples - 1] = 0;
+          return { pcmL: pcmL, pcmR: pcmR, peak: cleanZero(peak) };
+        }
+
+        // Native 24-Bit Ideal Analytical Fourier Plucked SVT Bass (Split Clean Sub <185 Hz + Warm 2x-Oversampled SVT Mid Clank)
+        function renderIdealBassSvtInt24(freqsArr, durationMsIn, bassOpts) {
+          var durMs = Math.max(28, Math.trunc(durationMsIn || 240));
+          var nSamples = Math.max(256, Math.trunc((SAMPLE_RATE * durMs) / 1000));
+          var pcmL = new Int32Array(nSamples);
+          var pcmR = new Int32Array(nSamples);
+          var nV = freqsArr ? freqsArr.length : 0;
+          if (nV === 0) return { pcmL: pcmL, pcmR: pcmR, peak: 0 };
+
+          var o = bassOpts || {};
+          var gainBps = clampInt(o.gainBps === undefined ? 8200 : o.gainBps, 400, 9800);
+          var velQ10 = clampInt(o.velQ10 === undefined ? 940 : o.velQ10, 380, 1024);
+          var articMode = clampInt(o.articMode || 0, 0, 3); // 0=Standard Picked SVT, 1=Finger Warm, 2=Aggressive Pick, 3=Palm Mute
+          var isMutedBass = (articMode === 3);
+
+          var rawBass = fsOps.renderFourierGuitarEventInt24(freqsArr, nSamples, {
+            palmMute: isMutedBass,
+            legatoSlur: articMode === 1,
+            isClean: false,
+            velQ10: velQ10,
+            ampTauOverride: isMutedBass ? 14000 : 68000,
+            bodyTauOverride: isMutedBass ? 4200 : 24000,
+            fsSpec: {
+              voiceFamily: 4,
+              bwSpread: 0,
+              stiffnessMode: 0,
+              attackEdge: articMode === 1 ? 0 : (articMode === 2 ? 3 : 2),
+              harmTilt: articMode === 1 ? 2 : 1,
+              nttRoomEnable: 0
+            }
+          });
+
+          var subLp = 0;
+          var cabLp = 0;
+          var prevHi = 0;
+          var prevClip = 0;
+          var dcAcc = 0;
+          var remB = new Int32Array(5);
+          var tailFade = Math.max(128, Math.trunc((SAMPLE_RATE * 14) / 1000));
+          var gritDrive10 = articMode === 2 ? 2100 : (articMode === 1 ? 1150 : 1620);
+          var peak = 0;
+
+          for (var i = 0; i < nSamples; i++) {
+            var x = rawBass[i];
+            // 185 Hz 1st-order Phi_s crossover: rock-solid unclipped mono sub-fundamental + warm tube-driven upper harmonic clank
+            subLp += phiCarryDivInto((x - subLp) * 25, 1024, remB, 0);
+            var hiRaw = x - subLp;
+            var gritIn = phiCarryDivInto(hiRaw * gritDrive10, 1024, remB, 1);
+            var midIn = Math.trunc((prevHi + gritIn) / 2);
+            prevHi = gritIn;
+            var cHalf = shapeColdClipperEl34Int24(midIn, false);
+            var cFull = shapeColdClipperEl34Int24(gritIn, false);
+            var hiTube = phiCarryDivInto(prevClip + 2 * cHalf + cFull, 4, remB, 2);
+            prevClip = cHalf;
+            // Ampeg 8x10 sealed paper-cone cabinet roll-off (~2750 Hz, alpha=310/1024)
+            cabLp += phiCarryDivInto((hiTube - cabLp) * 310, 1024, remB, 3);
+            var combined = Math.trunc((subLp * 1360 + cabLp * 920) / 1024);
+            var dcR = coreOps.stepDcBlockQ18(combined, dcAcc);
+            dcAcc = dcR[1];
+            var remT = nSamples - i;
+            var envEnd = remT < tailFade ? Math.trunc((remT * 1024) / tailFade) : 1024;
+            var outVal = phiCarryDivInto(Math.trunc((dcR[0] * gainBps) / 10000) * envEnd, 1024, remB, 4);
+            var s = clampInt(outVal, -FULL_SCALE_24, FULL_SCALE_24);
+            pcmL[i] = s;
+            pcmR[i] = s;
+            var av = s < 0 ? -s : s;
+            if (av > peak) peak = av;
+          }
+          pcmL[0] = 0; pcmR[0] = 0;
+          pcmL[nSamples - 1] = 0; pcmR[nSamples - 1] = 0;
+          return { pcmL: pcmL, pcmR: pcmR, peak: cleanZero(peak) };
+        }
+
         function renderRung1PhraseInt24(specOrCode, optMaxSamples, optSynthOpts) {
           var code = typeof specOrCode === "number" ? codec.encode(specOrCode) : codec.encode(specOrCode || {});
           var cfg = codec.decode(code);
@@ -1282,6 +1462,10 @@
             stepP0QuadratureInto: stepP0QuadratureInto,
             renderP0CarrierInt24: renderP0CarrierInt24,
             renderPhysicalGuitarEventInt24: renderPhysicalGuitarEventInt24,
+            processTap2El34PreampInt24: processTap2El34PreampInt24,
+            processTap3CabinetInt24: processTap3CabinetInt24,
+            renderIdealGuitarMikedInt24: renderIdealGuitarMikedInt24,
+            renderIdealBassSvtInt24: renderIdealBassSvtInt24,
             stringFretTenths: stringFretTenths,
             buildDiagnosticPhraseEvents: buildDiagnosticPhraseEvents,
             measureTapTelemetryInt24: measureTapTelemetryInt24,

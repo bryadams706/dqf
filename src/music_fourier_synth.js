@@ -1157,11 +1157,13 @@
             // Open strings ring long & pure (~2.83 s = 136,000 smp); Palm-Mute Chugs choke amplitude in ~112 ms (5,400 smp)
             // and choke upper-harmonic resonance in ~31 ms (1,500 smp) right after the pick strike!
             var palmSustain = fsSpec.attackEdge === 3 ? 4600 : (fsSpec.attackEdge === 1 ? 7600 : 5600);
+            var defOpenTau = cfg.ampTauOverride > 0 ? Math.trunc(cfg.ampTauOverride) : 136000;
+            var defBodyTau = cfg.bodyTauOverride > 0 ? Math.trunc(cfg.bodyTauOverride) : 58000;
             ampTauArr[v] = isDrum
               ? (fsSpec.voiceFamily === 5 ? 9600 : 28000)
-              : (isPalm ? palmSustain : (fsSpec.voiceFamily === 7 ? 320000 : 136000));
+              : (isPalm ? palmSustain : (fsSpec.voiceFamily === 7 ? 320000 : defOpenTau));
             pickTauArr[v] = isPalm ? (fsSpec.attackEdge === 3 ? 720 : 960) : 2200;
-            bodyTauArr[v] = isPalm ? (fsSpec.attackEdge === 3 ? 1200 : 1650) : 58000;
+            bodyTauArr[v] = isPalm ? (fsSpec.attackEdge === 3 ? 1200 : 1650) : defBodyTau;
             // In Pure Ideal mode: 0 attack pitch chirp (100.00% exact laser-locked pitch from sample 0!)
             chirp14Arr[v] = (isPureIdeal || isLegato || isClean || fsSpec.voiceFamily === 7) ? 0 : (fsSpec.voiceFamily === 5 ? 32768 : 14000);
           }
@@ -1274,6 +1276,75 @@
             return convolveNttExactInt24(outBuf, STUDIO_WOOD_ROOM64_Q14, 16384);
           }
           return outBuf;
+        }
+
+        // Pre-cached 24-Bit N = 2,048 Analytical Sine-Phase Rosenberg Glottal & Talkbox Harmonic Basis Waves (0 Q10 quantization!)
+        var vocalGlottalCache4 = [null, null, null, null];
+        function getVocalGlottalWave2048(charModeIn) {
+          var cm = clampInt(charModeIn, 0, 3);
+          if (vocalGlottalCache4[cm]) return vocalGlottalCache4[cm];
+          var atRe = new Int32Array(SINGLE_HALF), atIm = new Int32Array(SINGLE_HALF);
+          var bdRe = new Int32Array(SINGLE_HALF), bdIm = new Int32Array(SINGLE_HALF);
+          // cm=0: Warm Chest Tenor/Gospel; cm=1: Arena Belt/Gang; cm=2: Rock Talkbox Tube; cm=3: Ethereal Breath
+          var maxH = cm === 3 ? 16 : 32;
+          for (var h = 1; h <= maxH; h++) {
+            var amp14 = 0;
+            if (cm === 3) {
+              amp14 = Math.trunc((16384 * 6) / (4 + 2 * h + h * h));
+            } else if (cm === 2) {
+              amp14 = Math.trunc((16384 * 12) / (9 + 3 * h));
+            } else if (cm === 1) {
+              amp14 = Math.trunc((16384 * 14) / (10 + 4 * h + Math.trunc((h * h) / 10)));
+              if (h >= 7 && h <= 14) amp14 = Math.trunc((amp14 * 1260) / 1024);
+            } else {
+              amp14 = Math.trunc((16384 * 12) / (8 + 4 * h + Math.trunc((h * h) / 5)));
+            }
+            var bodyKeep10 = h <= 4 ? 1024 : Math.max(420, 1120 - h * 24);
+            atRe[h] = 0;
+            atIm[h] = -amp14;
+            bdRe[h] = 0;
+            bdIm[h] = -Math.trunc((amp14 * bodyKeep10) / 1024);
+          }
+          var wPair = synthesizeCoherentRealWavesIfft(SINGLE_N, [atRe, bdRe], [atIm, bdIm], 2097152);
+          var res = { attackWave: wPair[0], bodyWave: wPair[1], tableSize: SINGLE_N };
+          vocalGlottalCache4[cm] = res;
+          return res;
+        }
+
+        // Pre-cached 24-Bit N = 16,384 Splice-Calibrated Inharmonic Bessel Shell & Chladni B20 Bronze Modal Waves (ESSENCE-01 Fence == 0)
+        // modalKind: 0 = 2-Head Bessel Snare/Tom Shell, 1 = Crisp 14-in Hi-Hat B20 Pair (L/R), 2 = 18..20-in B20 Crash/Ride Plate (L/R)
+        var drumModalCache3 = [null, null, null];
+        function getDrumModalWaves16384(modalKindIn) {
+          var mk = clampInt(modalKindIn, 0, 2);
+          if (drumModalCache3[mk]) return drumModalCache3[mk];
+          var reL = new Int32Array(PAD_HALF), imL = new Int32Array(PAD_HALF);
+          var reR = new Int32Array(PAD_HALF), imR = new Int32Array(PAD_HALF);
+          var baseCyc = mk === 0 ? 64 : (mk === 1 ? 266 : 126);
+          var modes = mk === 0 ? DRUM_BESSEL_MODES16 : CYMBAL_CHLADNI_MODES24;
+          var spread = mk === 0 ? 1 : 2;
+          var BELL_D = [1024, 340, 128];
+          for (var mi = 0; mi < modes.length; mi++) {
+            var ratioP = modes[mi][0];
+            var ampM = modes[mi][1];
+            if (mk === 1 && mi < 6) ampM = Math.trunc((ampM * 420) / 1024);
+            var cBin = Math.trunc((baseCyc * ratioP + 500) / 1000);
+            if (cBin < 3 || cBin >= 7400) continue;
+            for (var d = -spread; d <= spread; d++) {
+              var bIdx = cBin + d;
+              if (bIdx < 2 || bIdx >= PAD_HALF - 2) continue;
+              var mag = Math.trunc((ampM * BELL_D[d < 0 ? -d : d]) / 1024);
+              var phL = decorrelatedPhaseCosSinQ14(bIdx * 43 + mi * 211, mk * 977 + 19);
+              var phR = decorrelatedPhaseCosSinQ14(bIdx * 59 + mi * 307 + 71, mk * 1237 + 83);
+              reL[bIdx] += Math.trunc((mag * phL[0]) / 16384);
+              imL[bIdx] += Math.trunc((mag * phL[1]) / 16384);
+              reR[bIdx] += Math.trunc((mag * phR[0]) / 16384);
+              imR[bIdx] += Math.trunc((mag * phR[1]) / 16384);
+            }
+          }
+          var stereoWaves = synthesizeCoherentRealWavesIfft(PAD_N, [reL, reR], [imL, imR], 2240000);
+          var outEntry = { waveL: stereoWaves[0], waveR: stereoWaves[1], tableSize: PAD_N };
+          drumModalCache3[mk] = outEntry;
+          return outEntry;
         }
 
         function verify() {
@@ -1399,6 +1470,10 @@
             modPowP: modPowP,
             nttTransformInto: nttTransformInto,
             convolveNttExactInt24: convolveNttExactInt24,
+            phiCarryDivInto: phiCarryDivInto,
+            readHermiteWaveInt24: readHermiteWaveInt24,
+            getVocalGlottalWave2048: getVocalGlottalWave2048,
+            getDrumModalWaves16384: getDrumModalWaves16384,
             getDualPadTables: getDualPadTables,
             renderFourierGuitarEventInt24: renderFourierGuitarEventInt24
           }
