@@ -392,7 +392,8 @@
     <div class="doc-topbar mono">
       <div class="doc-id-cluster">
         <span class="doc-pill doc-pill-navy">APPLICATION NOTE AN-02</span>
-        <span class="doc-pill">REV 1</span>
+        <span class="doc-pill">REV 1.0</span>
+        <span class="doc-pill">Generated: 2026-12-24</span>
         <a href="../index.html">&larr; Architecture Index</a>
         <span>|</span>
         <a href="./an01_z2_dsp_datapath.html">AN-01: DSP &amp; RTL Datapath</a>
@@ -770,8 +771,8 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
     </section>
 
     <footer class="doc-footer mono">
-      <div>AN-02 &bull; Z2RegisterALU Deterministic Simulation &amp; Rollback Netcode Specification &bull; Zero External Dependencies</div>
-      <div><a href="../index.html">Index</a> &bull; <a href="./an01_z2_dsp_datapath.html">AN-01 (DSP/RTL)</a> &bull; Concept DOI: <a href="https://doi.org/10.5281/zenodo.21313555" target="_blank" rel="noopener">10.5281/zenodo.21313555</a></div>
+      <div>AN-02 Rev 1.0 &bull; Z2RegisterALU Deterministic Simulation &amp; Rollback Netcode Specification &bull; Zero External Dependencies</div>
+      <div><a href="../index.html">Index</a> &bull; <a href="./an01_z2_dsp_datapath.html">AN-01 (DSP/RTL)</a> &bull; <a href="./an03_z2_special_form_primes.html">AN-03 (Multi-Limb Primes)</a> &bull; Concept DOI: <a href="https://doi.org/10.5281/zenodo.21313555" target="_blank" rel="noopener">10.5281/zenodo.21313555</a></div>
     </footer>
   </main>
 
@@ -780,10 +781,16 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
   /* @dqf-import src/siso_bus.js */
   /* @dqf-import src/z2_alu.js */
   /* @dqf-import src/l02_tape.js */
-  /* @dqf-import src/ui_studio.js */
+  /* @dqf-import src/fermat_ecc48.js */
 
   (function initAn02RollbackDatasheet(root) {
     "use strict";
+
+    var D = root.DQF;
+    var ecc48Port = D.bindPort("app.an02_datasheet", "wire.fermat_ecc48");
+    var q64Port = D.bindPort("app.an02_datasheet", "dqf.q64_canvas");
+    var ecc48Ops = ecc48Port.ops;
+    var q64Ops = q64Port.ops;
 
     function cleanZero(x) { return x === 0 ? 0 : x; }
 
@@ -817,79 +824,22 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
       return [shrSym(fConj, 1), cleanZero(-shrSym(fConj * 1448, 12))];
     }
 
-    // ---- 1. 48-Bit FermatECC16 UDP Input Packet Codec (Exact parity with z2_reversible_physics.py & rtl/z2_datapath_ip.v) ----
-    var ECC_COLS = new Uint16Array(32);
-    var SYN_TO_BIT = Object.create(null);
-    (function buildFermatTables() {
-      var g = 1;
-      for (var i = 0; i < 32; i++) {
-        g = (g * 3) % 65537;
-        var col = (g ^ ((g * 257) >>> 8) ^ (40235 >>> (i & 7))) & 65535;
-        var pc = 0;
-        for (var k = 0; k < 16; k++) pc += (col >>> k) & 1;
-        if (pc < 5) col ^= 29155;
-        ECC_COLS[i] = col;
-      }
-      for (var tb = 0; tb < 16; tb++) SYN_TO_BIT[1 << (15 - tb)] = tb;
-      for (var pb = 0; pb < 32; pb++) SYN_TO_BIT[ECC_COLS[31 - pb]] = 16 + pb;
-    })();
-
-    function computeFermatTag16(b2, b3, b4, b5) {
-      var w = (((b2 & 255) << 24) | ((b3 & 255) << 16) | ((b4 & 255) << 8) | (b5 & 255)) >>> 0;
-      var s = 0;
-      for (var i = 0; i < 32; i++) {
-        if ((w >>> i) & 1) s ^= ECC_COLS[i];
-      }
-      return s & 65535;
-    }
-
-    function packFrame48(hdr, a, b) {
-      var ua = a & 4095;
-      var ub = b & 4095;
-      var b2 = hdr & 255;
-      var b3 = (ua >>> 4) & 255;
-      var b4 = ((ua & 15) << 4) | ((ub >>> 8) & 15);
-      var b5 = ub & 255;
-      var tag = computeFermatTag16(b2, b3, b4, b5);
-      return new Uint8Array([(tag >>> 8) & 255, tag & 255, b2, b3, b4, b5]);
-    }
-
-    function unpackPayload48(f6) {
-      var ua = (f6[3] << 4) | (f6[4] >>> 4);
-      var ub = ((f6[4] & 15) << 8) | f6[5];
-      var a = (ua & 2048) ? (ua - 4096) : ua;
-      var b = (ub & 2048) ? (ub - 4096) : ub;
-      return { hdr: f6[2], a: cleanZero(a), b: cleanZero(b) };
-    }
-
+    // ---- 1. 48-Bit FermatECC16 UDP Input Packet Codec (Delegated via wire.fermat_ecc48 SISO Port) ----
+    var packFrame48 = ecc48Ops.packEcc48;
+    var unpackPayload48 = ecc48Ops.unpackPayload48;
     function healFrame48(raw6) {
-      var rxTag = (raw6[0] << 8) | raw6[1];
-      var calcTag = computeFermatTag16(raw6[2], raw6[3], raw6[4], raw6[5]);
-      var syn = (rxTag ^ calcTag) & 65535;
-      if (syn === 0) {
-        return { ok: true, healed: Uint8Array.from(raw6), bitIdx: -1, syndrome: 0, payload: unpackPayload48(raw6) };
-      }
-      var bitIdx = SYN_TO_BIT[syn] !== undefined ? SYN_TO_BIT[syn] : -1;
-      if (bitIdx < 0) {
-        return { ok: false, healed: Uint8Array.from(raw6), bitIdx: -1, syndrome: syn, payload: null };
-      }
-      var out = Uint8Array.from(raw6);
-      out[bitIdx >>> 3] ^= (1 << (7 - (bitIdx & 7)));
-      return { ok: true, healed: out, bitIdx: bitIdx, syndrome: syn, payload: unpackPayload48(out) };
+      var h = ecc48Ops.healEcc48(raw6);
+      return {
+        ok: h.ok,
+        healed: h.repaired,
+        bitIdx: h.bitIndex,
+        syndrome: h.syndrome,
+        payload: h.decoded
+      };
     }
-
     function sweepAll48Bits(hdr, impA, impB) {
-      var clean = packFrame48(hdr, impA, impB);
-      var healedCnt = 0;
-      for (var bit = 0; bit < 48; bit++) {
-        var bad = Uint8Array.from(clean);
-        bad[bit >>> 3] ^= (1 << (7 - (bit & 7)));
-        var res = healFrame48(bad);
-        if (res.ok && res.bitIdx === bit && res.payload.hdr === (hdr & 255) && res.payload.a === impA && res.payload.b === impB) {
-          healedCnt++;
-        }
-      }
-      return { pass: healedCnt === 48, healed: healedCnt };
+      var sw = ecc48Ops.sweepAll48Bits(impA, impB, hdr);
+      return { pass: sw.pass, healed: sw.healed };
     }
 
     function bytes6ToHex(b6) {
@@ -1410,7 +1360,7 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
     // ---- 5. Interactive Browser Testbench Wiring (Skipped cleanly in headless Node VM) ----
     if (typeof document === "undefined" || !document.getElementById) return;
 
-    var UI = root.DQF && root.DQF.ui ? root.DQF.ui : null;
+    var UI = q64Ops;
     function $(id) { return document.getElementById(id); }
     function setText(id, txt) { var el = $(id); if (el) el.textContent = String(txt); }
 

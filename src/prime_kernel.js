@@ -1023,16 +1023,57 @@
       return { kVal: d.kVal, nExp: d.coords[1].ctz(), prime: d.prime, tag16: d.tag16 };
     }
 
+    function packSpecialFormWire(hdrIn, expIn, stepIn) {
+      var hdr = Math.trunc(hdrIn) & 255;
+      var exp = Math.max(1, Math.trunc(expIn));
+      var step = Math.max(1, Math.trunc(stepIn));
+      if (hdr === 0x40) {
+        var kVal = 513 + 2 * step;
+        var tagP = computeChiral16Tag(kVal, exp);
+        if (tagP === 54529) tagP = 54531;
+        return new Uint8Array([(tagP >> 8) & 255, tagP & 255, 0x40].concat(encodeUleb128(exp), encodeUleb128(step)));
+      }
+      if (hdr >= 0x44 && hdr <= 0x4D) {
+        var rIdx = hdr - 0x44;
+        var qOdd = (step & 1) === 1 ? step : (step + 1);
+        var aR = [-1, 1, -3, 3, -7, 7, -17, 17, -41, 41][rIdx];
+        var bR = [1, 1, 2, 2, 5, 5, 12, 12, 29, 29][rIdx];
+        var aL = zFromNum(3 * qOdd).shl(exp).add(aR);
+        var bL = zFromNum(bR);
+        var tagL = computeChiral16Tag(aL, bL);
+        return new Uint8Array([(tagL >> 8) & 255, tagL & 255, hdr].concat(encodeUleb128(exp), encodeUleb128(qOdd)));
+      }
+      if (hdr === 0x31) {
+        var kSol = 513 + 2 * step;
+        var Y = zFromNum(kSol).shl(exp);
+        var y2 = Y.sqr(), y3 = y2.mul(Y), y4 = y2.sqr();
+        var aSol = y4.add(y2).add(Z1), bSol = y3.add(Y);
+        var tagS = computeChiral16Tag(aSol, bSol);
+        return new Uint8Array([(tagS >> 8) & 255, tagS & 255, 0x31].concat(encodeUleb128(exp), encodeUleb128(step)));
+      }
+      throw new RangeError("packSpecialFormWire: unsupported header 0x" + hdr.toString(16));
+    }
+
     var primeKernelOps = {
       certifyPrime: certifyPrime,
       healSisoWireBlob: healSisoWireBlob,
       packDescriptor: packDescriptor,
+      packSpecialFormWire: packSpecialFormWire,
       decodeDescriptor: decodeDescriptor,
       packMersenneMode3: packMersenneMode3,
       decodeMersenneMode3: decodeMersenneMode3,
       solinasTrinomialPow: solinasTrinomialPow,
       fractalProdRemFilter: fractalProdRemFilter,
-      createMontCtx: createMontCtx
+      createMontCtx: createMontCtx,
+      jacobiSym: jacobiSym,
+      factorSmallOddInt: factorSmallOddInt,
+      encodeUleb128: encodeUleb128,
+      decodeUleb128: decodeUleb128,
+      bytesToHex: bytesToHex,
+      hexToBytes: hexToBytes,
+      computeChiral16Tag: computeChiral16Tag,
+      normZ2: normZ2,
+      gcdBig: gcdBig
     };
 
     // Bijective SISO Prime Descriptor Brick (0x40 Proth Frame & 1-Bit Chiral16 Self-Healer)

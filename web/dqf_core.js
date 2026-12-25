@@ -4,7 +4,7 @@
  * DO NOT EDIT DIRECTLY — edit the individual SISO cartridges in `src/*.js`.
  * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0.
  * ============================================================================ */
-/* @dqf-brick src/siso_bus.js (64969 B) */
+/* @dqf-brick src/siso_bus.js (65312 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -58,6 +58,7 @@
       "host.file_io": ["KERNEL"],
       "host.pcm_int24": ["KERNEL", "S20"],
       "host.mic_int16": ["KERNEL", "S20"],
+      "host.entropy": ["KERNEL", "S17"],
       "dqf.sfx_cartridge": ["KERNEL", "L01", "S20"],
       "dqf.ambient_loop": ["KERNEL", "L02", "S17"],
       "ui.lens": ["KERNEL", "L02", "S38"],
@@ -78,6 +79,8 @@
       "dqf.kinematic_twin": ["KERNEL", "L01", "L02", "S20", "S23", "S38"],
       "dqf.domain_skin": ["KERNEL", "L01"],
       "wire.radix5_48": ["L10", "L12", "S23"],
+      "wire.fermat_ecc48": ["KERNEL", "L04", "S23", "S35"],
+      "dqf.q64_canvas": ["KERNEL", "L01", "S25"],
       "dqf.wire_ecc": ["KERNEL", "L12", "S23", "S33"],
       "dqf.csv_cartridge": ["KERNEL", "L01", "S23"],
       "dqf.problem_solver": ["KERNEL", "L01", "L10", "L12", "S20"],
@@ -161,6 +164,7 @@
       "host.file_io": { in: "file_blob_spec", out: "file_blob_spec" },
       "host.pcm_int24": { in: "pcm_int24_48k", out: "pcm_int24_48k" },
       "host.mic_int16": { in: "pcm_int16_48k", out: "pcm_int16_48k" },
+      "host.entropy": { in: "u32_seed", out: "u32_seed" },
       "dqf.sfx_cartridge": { in: "xx1_spec", out: "xx1_code" },
       "dqf.ambient_loop": { in: "ambient_tick", out: "ambient_tick" },
       "ui.lens": { in: "lens_frame", out: "lens_frame" },
@@ -181,6 +185,8 @@
       "dqf.kinematic_twin": { in: "xx1_spec", out: "xx1_code" },
       "dqf.domain_skin": { in: "skin_term_key", out: "utf8_text" },
       "wire.radix5_48": { in: "z2_pair", out: "utf8_wire" },
+      "wire.fermat_ecc48": { in: "ecc48_frame_spec", out: "u8_wire6" },
+      "dqf.q64_canvas": { in: "angle_u8", out: "angle_u8" },
       "dqf.wire_ecc": { in: "utf8_text", out: "u8_wire" },
       "dqf.csv_cartridge": { in: "csv_table", out: "utf8_text" },
       "dqf.problem_solver": { in: "solver_pins4", out: "z2_pair" },
@@ -1590,7 +1596,7 @@
     module.exports = { install_siso_bus: install_siso_bus, createDQF: createDQF };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/host_bridge.js (37003 B) */
+/* @dqf-brick src/host_bridge.js (38893 B) */
 (function initDqfHostBridgeModule(root) {
 "use strict";
 function install_host_bridge(DQF) {
@@ -1819,7 +1825,8 @@ return fallbackVal !== undefined ? fallbackVal : null;
 },
 remove: rawStorageRemove,
 writeUrlHash: writeUrlHash,
-readUrlHash: readUrlHash
+readUrlHash: readUrlHash,
+drawEntropyU32: drawHardwareEntropyU32
 },
 verify: function () {
 var k = "__dqf_host_storage_selfcheck__";
@@ -2681,12 +2688,76 @@ return Boolean(dryHandle && dryHandle.ok && dryGot === 1);
 };
 }
 }, install_host_bridge);
+var fallbackEntropyCursor = 2654435769;
+function drawHardwareEntropyU32(optDryRun) {
+if (!optDryRun && typeof crypto !== "undefined" && crypto && typeof crypto.getRandomValues === "function") {
+try {
+var buf = new Uint32Array(1);
+crypto.getRandomValues(buf);
+var v = buf[0] >>> 0;
+if (v !== 0) return v;
+} catch (_) {}
+}
+var x = fallbackEntropyCursor >>> 0;
+if (x === 0) x = 2654435769;
+x = (x ^ (x << 13)) >>> 0;
+x = (x ^ (x >>> 17)) >>> 0;
+x = (x ^ (x << 5)) >>> 0;
+fallbackEntropyCursor = x >>> 0;
+return fallbackEntropyCursor || 2654435769;
+}
+var entropyBrick = DQF.defineBrick({
+id: "host.entropy",
+requires: [],
+doc: {
+summary: "Hardware WebCrypto Uint32 entropy edge adapter with deterministic dryRun/headless fallback (CLASS-19).",
+in: "optional fallback uint32 seed (or { dryRun })",
+out: "non-zero uint32 seed in [1..4294967295]",
+rosettaRef: ["KERNEL", "S17"],
+guards: [
+"Isolate all crypto.getRandomValues hardware calls inside host.entropy so 0-deg math bricks remain pure deterministic functions of #@(0,0) / 2654435769 (CLASS-19 / PRNG-01)."
+]
+},
+datum: function () { return 2654435769; },
+create: function () {
+function encodeEntropy(optIn) {
+var dry = Boolean(optIn && typeof optIn === "object" && optIn.dryRun);
+return drawHardwareEntropyU32(dry);
+}
+function decodeEntropy(u32In) {
+var v = (Math.trunc(Number(u32In) || 0) >>> 0);
+return v === 0 ? 2654435769 : v;
+}
+return {
+encode: encodeEntropy,
+decode: decodeEntropy,
+ops: {
+DEFAULT_SEED_U32: 2654435769,
+drawU32: drawHardwareEntropyU32
+},
+verify: function () {
+var a = drawHardwareEntropyU32(true);
+var b = drawHardwareEntropyU32(true);
+return (
+typeof a === "number" &&
+typeof b === "number" &&
+a > 0 && a <= 4294967295 &&
+b > 0 && b <= 4294967295 &&
+a !== b &&
+decodeEntropy(0) === 2654435769 &&
+decodeEntropy(a) === a
+);
+}
+};
+}
+}, install_host_bridge);
 DQF.setLegacyAlias("host", {
 storage: storageBrick,
 clipboard: clipboardBrick,
 fileIo: fileIoBrick,
 pcmInt24: pcmBrick,
-micInt16: micBrick
+micInt16: micBrick,
+entropy: entropyBrick
 });
 return DQF;
 }
@@ -4315,7 +4386,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_z2_alu: install_z2_alu };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/prng_weyl.js (8801 B) */
+/* @dqf-brick src/prng_weyl.js (15337 B) */
 (function initDqfPrngWeylModule(root) {
 "use strict";
 function install_prng_weyl(DQF) {
@@ -4326,6 +4397,24 @@ var WEYL_MOD = 2378;               // Pell denominator P_7 * 2 == 2378
 var WEYL_STEP = 985;               // Pell denominator P_6 == 985 (gcd(985, 2378) == 1)
 var WEYL_OFFSET = 408;             // Pell denominator P_5 == 408
 var COPRIME_STRIDES = [17, 7, 11, 13, 19, 23, 29, 31, 1];
+var M31_MOD = 2147483647;          // Mersenne M31 == 2^31 - 1 == N(65535, 32767) (Rosetta.txt L05)
+var M31_TWO31 = 2147483648;        // 2^31 fold radix for 53-bit-safe *7 mod M31
+var F4_MOD = 65537;                // Fermat F4 == 2^16 + 1 (Rosetta.txt L04 / S35)
+var F4_GEN = 3;                    // Primitive root mod 65537 (ord == 65536)
+var F4_INV = 21846;                // Exact inverse: 3 * 21846 == 65538 === 1 (mod 65537)
+var WHEEL_15015 = 15015;           // Odd primorial wheel 3 * 5 * 7 * 11 * 13 (Rosetta.txt S15 / S27)
+var KEYSTONES_8 = [
+[3, 1, 7, 3],
+[5, 2, 17, 11],
+[5, 1, 23, 5],
+[7, 3, 31, 23],
+[7, 2, 41, 65],
+[7, 1, 47, 7],
+[11, 5, 71, 59],
+[9, 2, 73, 41]
+];
+var VERNIER_STRIDES_8 = [17, 31, 41, 73, 23, 47, 71, 7];
+var optEntropyResolver = null;
 function invOdd32(mOdd) {
 var m = (mOdd | 1) >>> 0;
 var inv = m;
@@ -4443,11 +4532,111 @@ function pickItem(arr, seed16, stepIdx) {
 if (!Array.isArray(arr) || arr.length === 0) return undefined;
 return arr[pickDisjoint(seed16, stepIdx, arr.length)];
 }
+function deriveKeystoneSeed(rootSeedU32, keystoneIdxIn, optSlotIdx) {
+var base = (rootSeedU32 === undefined || rootSeedU32 === null)
+? DEFAULT_SEED_U32
+: (Math.trunc(Number(rootSeedU32) || 0) >>> 0);
+var kIdx = ((Math.trunc(keystoneIdxIn || 0) % 8) + 8) % 8;
+var slot = (Math.trunc(optSlotIdx || 0) >>> 0);
+var ks = KEYSTONES_8[kIdx];
+var ksMix = (
+Math.imul(ks[0] * 257 + ks[3], MIX_M1) ^
+Math.imul(ks[1] * 65537 + ks[2], MIX_M2) ^
+Math.imul((slot + 1) >>> 0, DEFAULT_SEED_U32)
+) >>> 0;
+var out = mixU32((base + ksMix) >>> 0);
+return out === 0 ? DEFAULT_SEED_U32 : out;
+}
+function hashRoleTag32(roleTag) {
+if (typeof roleTag === "number") {
+return mixU32((Math.trunc(roleTag) >>> 0) ^ 2166136261);
+}
+var s = String(roleTag || "default");
+var h = 2166136261;
+for (var i = 0; i < s.length; i++) {
+h ^= (s.charCodeAt(i) & 65535);
+h = Math.imul(h, 16777619) >>> 0;
+}
+return h >>> 0;
+}
+function deriveSeed32(rootSeedU32, roleTag, optSlotIdx) {
+var roleH = hashRoleTag32(roleTag);
+var kSeed = deriveKeystoneSeed(rootSeedU32, roleH & 7, optSlotIdx || 0);
+var out = mixU32((kSeed ^ roleH) >>> 0);
+return out === 0 ? DEFAULT_SEED_U32 : out;
+}
+function normalizeM31(vIn) {
+var n = Math.trunc(Number(vIn) || 0);
+if (n >= 1 && n < M31_MOD) return n;
+var u = (n >>> 0) % (M31_MOD - 1);
+return u + 1;
+}
+function stepM31Fwd(xIn) {
+var x = normalizeM31(xIn);
+var prod = 7 * x; // <= 15,032,385,522 << 2^53 - 1
+var hi = Math.trunc(prod / M31_TWO31);
+var lo = prod - hi * M31_TWO31;
+var sum = lo + hi;
+if (sum >= M31_MOD) sum -= M31_MOD;
+return cleanZero(sum);
+}
+function stepM31Rev(yIn) {
+var y = normalizeM31(yIn);
+var rem7 = y % 7;
+var k = rem7 === 0 ? 0 : (7 - rem7);
+return cleanZero(Math.trunc((y + k * M31_MOD) / 7)); // numerator <= 15,032,385,528 << 2^53 - 1
+}
+function normalizeF4(vIn) {
+var n = Math.trunc(Number(vIn) || 0);
+if (n >= 1 && n < F4_MOD) return n;
+var u = (n >>> 0) % (F4_MOD - 1);
+return u + 1;
+}
+function stepF4Fwd(xIn) {
+var x = normalizeF4(xIn);
+return cleanZero((x * F4_GEN) % F4_MOD);
+}
+function stepF4Rev(yIn) {
+var y = normalizeF4(yIn);
+return cleanZero((y * F4_INV) % F4_MOD);
+}
+function latticePointF4(rootSeedU32, elemIdxIn, dimsIn) {
+var dims = Math.max(1, Math.min(8, Math.trunc(dimsIn || 2)));
+var idx = Math.max(0, Math.trunc(elemIdxIn || 0));
+var pt = new Array(dims);
+for (var d = 0; d < dims; d++) {
+var off = (deriveKeystoneSeed(rootSeedU32, d, 0) % (F4_MOD - 1)) + 1;
+var stride = VERNIER_STRIDES_8[d];
+var stepMod = idx % F4_MOD;
+pt[d] = cleanZero((off + stepMod * stride) % F4_MOD);
+}
+return pt;
+}
+function wheelMask64(rootSeedU32, optPhaseOffset) {
+var h = mixU32(((Math.trunc(Number(rootSeedU32) || 0) >>> 0) + Math.imul(Math.trunc(optPhaseOffset || 0), MIX_M1)) >>> 0);
+var startOdd = 2 * (h % WHEEL_15015) + 1;
+var lo32 = 0;
+var hi32 = 0;
+var count = 0;
+for (var s = 0; s < 64; s++) {
+var n = startOdd + 2 * s;
+if ((n % 3) !== 0 && (n % 5) !== 0 && (n % 7) !== 0 && (n % 11) !== 0 && (n % 13) !== 0) {
+if (s < 32) lo32 = (lo32 | (1 << s)) >>> 0;
+else hi32 = (hi32 | (1 << (s - 32))) >>> 0;
+count++;
+}
+}
+return {
+lo32: lo32 >>> 0,
+hi32: hi32 >>> 0,
+count: count,
+startOdd: startOdd
+};
+}
 function cryptoU32() {
-if (typeof crypto !== "undefined" && crypto && typeof crypto.getRandomValues === "function") {
-var buf = new Uint32Array(1);
-crypto.getRandomValues(buf);
-return (buf[0] >>> 0) || DEFAULT_SEED_U32;
+var entPort = optEntropyResolver ? optEntropyResolver("host.entropy") : null;
+if (entPort && entPort.ops && typeof entPort.ops.drawU32 === "function") {
+return entPort.ops.drawU32(false);
 }
 return DEFAULT_SEED_U32;
 }
@@ -4532,16 +4721,61 @@ var diffB = buck16[bk] - 256;
 chiSqNum += diffB * diffB;
 }
 if (chiSqNum > 36 * 256) return false;
+var m31Vectors = [1, 2, 7, 306783378, 306783379, 1840700269, 2147483646];
+for (var mi = 0; mi < m31Vectors.length; mi++) {
+var mx = m31Vectors[mi];
+var mf = stepM31Fwd(mx);
+if (mf < 1 || mf >= M31_MOD || mf === mx) return false;
+if (stepM31Rev(mf) !== mx || stepM31Fwd(stepM31Rev(mx)) !== mx) return false;
+}
+var f4Vectors = [1, 2, 3, 257, 21845, 21846, 32768, 65536];
+for (var fi = 0; fi < f4Vectors.length; fi++) {
+var fx = f4Vectors[fi];
+var ff = stepF4Fwd(fx);
+if (ff < 1 || ff >= F4_MOD || ff === fx) return false;
+if (stepF4Rev(ff) !== fx || stepF4Fwd(stepF4Rev(fx)) !== fx) return false;
+}
+var roles = ["dice", "compose", "song_dice", "generators", "writers_room", "key_wheel"];
+var seenSeeds = Object.create(null);
+for (var ri = 0; ri < roles.length; ri++) {
+var ds = deriveSeed32(DEFAULT_SEED_U32, roles[ri], ri);
+if (ds === 0 || ds === DEFAULT_SEED_U32 || seenSeeds[ds]) return false;
+seenSeeds[ds] = 1;
+if (deriveSeed32(DEFAULT_SEED_U32, roles[ri], ri) !== ds) return false;
+}
+var vp0 = latticePointF4(DEFAULT_SEED_U32, 0, 4);
+var vp1 = latticePointF4(DEFAULT_SEED_U32, 1, 4);
+if (vp0.length !== 4 || vp0[0] === vp1[0] || vp0[1] === vp1[1]) return false;
+var wm = wheelMask64(DEFAULT_SEED_U32, 0);
+if (wm.count < 18 || wm.count > 30) return false;
+for (var ws = 0; ws < 64; ws++) {
+var bitOn = ws < 32 ? (((wm.lo32 >>> ws) & 1) === 1) : (((wm.hi32 >>> (ws - 32)) & 1) === 1);
+var oddN = wm.startOdd + 2 * ws;
+var coprime15015 = ((oddN % 3) !== 0 && (oddN % 5) !== 0 && (oddN % 7) !== 0 && (oddN % 11) !== 0 && (oddN % 13) !== 0);
+if (bitOn !== coprime15015) return false;
+}
 return true;
 }
 var prngOps = {
 DEFAULT_SEED_U32: DEFAULT_SEED_U32,
 AMMANN_LEN: 239,
 WEYL_MOD: WEYL_MOD,
+M31_MOD: M31_MOD,
+F4_MOD: F4_MOD,
+WHEEL_15015: WHEEL_15015,
+KEYSTONES_8: KEYSTONES_8,
 AMMANN_239: AMMANN_239,
 buildAmmannWord: buildAmmannWord,
 mixU32: mixU32,
 unmixU32: unmixU32,
+deriveKeystoneSeed: deriveKeystoneSeed,
+deriveSeed32: deriveSeed32,
+stepM31Fwd: stepM31Fwd,
+stepM31Rev: stepM31Rev,
+stepF4Fwd: stepF4Fwd,
+stepF4Rev: stepF4Rev,
+latticePointF4: latticePointF4,
+wheelMask64: wheelMask64,
 stepWeylFwd: stepWeylFwd,
 stepWeylRev: stepWeylRev,
 seekWeyl: seekWeyl,
@@ -4555,21 +4789,29 @@ cryptoU32: cryptoU32
 var prngBrick = DQF.defineBrick({
 id: "dqf.prng_weyl",
 requires: [],
+optional: ["host.entropy"],
 legacyAlias: "prng",
 doc: {
-summary: "Bijective GF(2) 32-bit xorshift stepper, Fermat-17 Weyl rotor & 239-step AMMANN_239 quasicrystal.",
+summary: "Bijective GF(2) 32-bit xorshift stepper, 8-Keystone stateless seed tree, reversible M31/F4 Lehmer rotors, 15,015-wheel masks & 239-step AMMANN_239 quasicrystal.",
 in: "uint32 seed state (1..4294967295)",
 out: "next uint32 xorshift32 state (decode / stepRev -> exact predecessor uint32)",
+rosettaRef: ["KERNEL", "L04", "L05", "S15", "S17", "S27"],
 guards: [
-"Never pass seed 0 into xorshift32 (clamp to DEFAULT_SEED_U32); preserve exact GF(2) matrix inverse in stepRev/decode."
+"Never pass seed 0 into xorshift32 (clamp to DEFAULT_SEED_U32); preserve exact GF(2) matrix inverse in stepRev/decode and exact 53-bit-safe M31 (*7 <-> /7) & F4 (*3 <-> *21846) reversibility.",
+"Keep 0-deg math 100% free of direct crypto.getRandomValues calls; route optional hardware entropy strictly through host.entropy (CLASS-19)."
 ]
 },
 datum: function () { return [0, 0]; },
-create: function () {
+create: function (ports) {
+optEntropyResolver = ports && typeof ports.optional === "function" ? ports.optional : null;
 return {
 DEFAULT_SEED_U32: DEFAULT_SEED_U32,
 AMMANN_LEN: 239,
 WEYL_MOD: WEYL_MOD,
+M31_MOD: M31_MOD,
+F4_MOD: F4_MOD,
+WHEEL_15015: WHEEL_15015,
+KEYSTONES_8: KEYSTONES_8,
 AMMANN_239: AMMANN_239,
 buildAmmannWord: buildAmmannWord,
 stepFwd: stepFwd,
@@ -4578,6 +4820,14 @@ encode: stepFwd,
 decode: stepRev,
 mixU32: mixU32,
 unmixU32: unmixU32,
+deriveKeystoneSeed: deriveKeystoneSeed,
+deriveSeed32: deriveSeed32,
+stepM31Fwd: stepM31Fwd,
+stepM31Rev: stepM31Rev,
+stepF4Fwd: stepF4Fwd,
+stepF4Rev: stepF4Rev,
+latticePointF4: latticePointF4,
+wheelMask64: wheelMask64,
 stepWeylFwd: stepWeylFwd,
 stepWeylRev: stepWeylRev,
 seekWeyl: seekWeyl,
@@ -10251,7 +10501,7 @@ if (typeof module === "object" && module && module.exports) {
 module.exports = { install_variation_gravity: install_variation_gravity };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/bare_prose.js (208397 B) */
+/* @dqf-brick src/bare_prose.js (219198 B) */
 (function initDqfBareProseModule(root) {
 "use strict";
 function install_bare_prose(DQF) {
@@ -12273,7 +12523,7 @@ pair: topoPair
 };
 }
 function buildVxProseBanks() {
-function vSlot(id, sgText, plText, topo, cast, reg, motif, clue, vRoot) {
+function vSlot(id, sgText, plText, topo, cast, reg, motif, clue, vRoot, optPursuit) {
 var wc = sgText.trim().split(/\s+/).length;
 return {
 id: id,
@@ -12286,7 +12536,8 @@ castMask: cast,
 registerTag: reg,
 motifFamily: motif,
 wordCount: wc,
-clueBps: clue
+clueBps: clue,
+requiresPursuit: optPursuit ? 1 : 0
 };
 }
 var OPENERS = {
@@ -12346,7 +12597,7 @@ vSlot("v01_bn",  "locks register state onto the base datum",          "lock regi
 ],
 2: [ // brace
 vSlot("v02_tr",  "leans into the headwind as the grade steepens",     "lean into the headwind as the grade steepens",     6,   5,  "physical", "road", 1700, "lean_headwind"),
-vSlot("v02_tr2", "steels every nerve against the closing dragnet",    "steel their nerves against the closing search",    22,  7,  "physical", "road", 1750, "steel_nerve"),
+vSlot("v02_tr2", "steels every nerve against the closing dragnet",    "steel their nerves against the closing search",    22,  7,  "physical", "road", 1750, "steel_nerve", 1),
 vSlot("v02_st",  "crouches low against the approaching sweep",        "crouch low against the approaching sweep",         5,   5,  "physical", "room", 1800, "crouch_low"),
 vSlot("v02_st2", "keeps a calm watch behind shuttered doors",         "keep a calm watch behind shuttered doors",         9,   7,  "physical", "room", 1750, "keep_watch"),
 vSlot("v02_rv",  "digs in hard against incoming blows",               "dig in hard against incoming blows",               12,  8,  "physical", "line", 1800, "dig_in"),
@@ -12368,7 +12619,7 @@ vSlot("v03_bn",  "applies sustained forward force along the axis",    "apply sus
 vSlot("v04_tr",  "meets a sudden barricade across the route",         "meet a sudden barricade across the route",         10,  5,  "physical", "road", 1700, "meet_barricade"),
 vSlot("v04_tr2", "draws up short before a cordoned crossing",         "draw up short before a cordoned crossing",         26,  7,  "physical", "road", 1750, "draw_short"),
 vSlot("v04_st",  "bars the inner door before alarms sound",           "bar the inner door before alarms sound",           9,   5,  "physical", "room", 1900, "bar_door"),
-vSlot("v04_st2", "jams the entry latch to stall pursuit",             "jam the entry latch to stall pursuit",             25,  7,  "physical", "room", 1850, "jam_latch"),
+vSlot("v04_st2", "jams the entry latch to stall pursuit",             "jam the entry latch to stall pursuit",             25,  7,  "physical", "room", 1850, "jam_latch", 1),
 vSlot("v04_rv",  "cuts off the rival advance at the doorway",         "cut off the rival advance at the doorway",         12,  8,  "physical", "line", 1800, "cut_advance"),
 vSlot("v04_bd",  "stands squarely between danger and a friend",       "stand squarely between danger and their own",      12,  6,  "physical", "bond", 2000, "stand_between"),
 vSlot("v04_bd2", "refuses to hand a trusted companion over",          "refuse to hand a trusted companion over",          28,  6,  "physical", "bond", 1950, "refuse_handover"),
@@ -12386,7 +12637,7 @@ vSlot("v05_bn",  "engages the saturating clamp below lockup",         "engage th
 ],
 6: [ // slip
 vSlot("v06_tr",  "threads a narrow gap before it closes",             "thread a narrow gap before it closes",             18,  5,  "physical", "road", 1800, "thread_gap"),
-vSlot("v06_tr2", "slips clean past a dragnet with a clever decoy",    "fool closing chasers with a clever decoy switch",  19,  7,  "physical", "road", 2050, "fool_decoy"),
+vSlot("v06_tr2", "slips clean past a dragnet with a clever decoy",    "fool closing chasers with a clever decoy switch",  19,  7,  "physical", "road", 2050, "fool_decoy", 1),
 vSlot("v06_st",  "glides past outer lookouts unseen",                 "glide past outer lookouts unseen",                 1,   5,  "physical", "room", 2000, "glide_unseen"),
 vSlot("v06_st2", "sneaks out under cover of confusion",               "sneak out under cover of confusion",               17,  7,  "physical", "room", 1950, "sneak_out"),
 vSlot("v06_rv",  "feints past an aggressive lunge",                   "feint past an aggressive lunge",                   21,  8,  "physical", "line", 1900, "feint_lunge"),
@@ -12396,7 +12647,7 @@ vSlot("v06_bn",  "routes a sub-ceiling pilot pulse past the barrier", "route a s
 ],
 7: [ // bypass
 vSlot("v07_tr",  "cuts sideways onto an unmapped detour",             "cut sideways onto an unmapped detour",             2,   5,  "physical", "road", 1800, "cut_detour"),
-vSlot("v07_tr2", "throws pursuers off the scent down a side road",    "throw pursuers off the trail with a sharp feint",  19,  7,  "physical", "road", 2000, "throw_scent"),
+vSlot("v07_tr2", "throws pursuers off the scent down a side road",    "throw pursuers off the trail with a sharp feint",  19,  7,  "physical", "road", 2000, "throw_scent", 1),
 vSlot("v07_st",  "skirts the watched front gate by a side passage",   "skirt the watched front gate by a side passage",   3,   5,  "physical", "room", 2000, "skirt_gate"),
 vSlot("v07_st2", "ducks around the checkpoint through a back lane",   "duck around the checkpoint through a back lane",   17,  7,  "physical", "room", 1900, "duck_checkpoint"),
 vSlot("v07_rv",  "sidesteps a head-on trap to flank the line",        "sidestep a head-on trap to flank the line",        20,  8,  "physical", "line", 1900, "sidestep_trap"),
@@ -12416,7 +12667,7 @@ vSlot("v08_bn",  "injects a small pilot trim below threshold",        "inject a 
 ],
 9: [ // pivot
 vSlot("v09_tr",  "wheels onto a fresh heading mid-stride",            "wheel onto a fresh heading mid-stride",            18,  5,  "physical", "road", 1700, "wheel_heading"),
-vSlot("v09_tr2", "doubles back cleanly to outflank the chase",        "double back cleanly to outflank the chase",        19,  7,  "physical", "road", 1900, "double_back"),
+vSlot("v09_tr2", "doubles back cleanly to outflank the chase",        "double back cleanly to outflank the chase",        19,  7,  "physical", "road", 1900, "double_back", 1),
 vSlot("v09_st",  "abandons the first plan for an improvised turn",    "abandon the first plan for an improvised turn",    3,   5,  "physical", "room", 1900, "improvised_turn"),
 vSlot("v09_st2", "flips the script inside the room at the last beat", "flip the script inside the room at the last beat", 13,  7,  "physical", "room", 1900, "flip_script"),
 vSlot("v09_rv",  "shifts stance to turn momentum back on a rival",    "shift stance to turn momentum back on a rival",    20,  8,  "physical", "line", 2000, "shift_stance"),
@@ -12456,7 +12707,7 @@ vSlot("v12_bn",  "sheds coupled load onto the passive return rail",   "shed coup
 ],
 13: [ // vent
 vSlot("v13_tr",  "shakes off dead weight along the climb",            "shake off dead weight along the climb",            66,  5,  "physical", "road", 1600, "shake_weight"),
-vSlot("v13_tr2", "leaves the noise of the chase far behind",          "leave the heat of the chase far behind",           82,  7,  "physical", "road", 1800, "leave_chase"),
+vSlot("v13_tr2", "leaves the noise of the chase far behind",          "leave the heat of the chase far behind",           82,  7,  "physical", "road", 1800, "leave_chase", 1),
 vSlot("v13_st",  "bleeds off trapped pressure through a side hatch",  "bleed off trapped pressure through a side hatch",  65,  5,  "physical", "room", 1900, "bleed_hatch"),
 vSlot("v13_st2", "clears a safe breathing space inside the shelter",  "clear a safe breathing space inside the shelter",  65,  7,  "physical", "room", 1800, "clear_space"),
 vSlot("v13_rv",  "defuses a boiling confrontation before it snaps",   "defuse a boiling confrontation before it snaps",   68,  8,  "physical", "line", 1800, "defuse_clash"),
@@ -12496,12 +12747,12 @@ vSlot("v16_bn",  "subtracts parasitic coupling from the active rail", "subtract 
 ],
 17: [ // shield
 vSlot("v17_tr",  "shelters a fragile charge across rough miles",      "shelter a fragile charge across rough miles",      6,   5,  "physical", "road", 1900, "shelter_charge"),
-vSlot("v17_tr2", "keeps a hunted newcomer hidden from patrols",       "keep a hunted companion hidden from patrols",      23,  7,  "physical", "road", 2000, "hide_newcomer"),
+vSlot("v17_tr2", "keeps a hunted newcomer hidden from patrols",       "keep a hunted companion hidden from patrols",      23,  7,  "physical", "road", 2000, "hide_newcomer", 1),
 vSlot("v17_st",  "screens a vulnerable spot from surrounding danger", "screen a vulnerable spot from surrounding danger", 9,   7,  "physical", "room", 1800, "screen_spot"),
-vSlot("v17_st2", "takes a stray fugitive in under protective cover",  "take a vulnerable outsider under their wing",      25,  7,  "physical", "room", 1950, "take_in"),
+vSlot("v17_st2", "takes a stray fugitive in under protective cover",  "take a vulnerable outsider under their wing",      25,  7,  "physical", "room", 1950, "take_in", 1),
 vSlot("v17_rv",  "steps in to defend someone cornered under threat",  "close ranks to protect their own under threat",    12,  14, "physical", "line", 2100, "close_ranks"),
 vSlot("v17_bd",  "guards a fragile bond against outside strain",      "guard a fragile bond against outside strain",      36,  6,  "physical", "bond", 1800, "guard_bond"),
-vSlot("v17_bd2", "refuses to let armed pursuers harm a newfound friend","protect each other fiercely from closing hunters", 52,  6,  "physical", "bond", 2050, "protect_friend"),
+vSlot("v17_bd2", "refuses to let armed pursuers harm a newfound friend","protect each other fiercely from closing hunters", 52,  6,  "physical", "bond", 2050, "protect_friend", 1),
 vSlot("v17_bn",  "isolates the vulnerable payload behind a buffer",   "isolate the vulnerable payload behind a buffer",   8,   15, "bench",    "line", 1200, "isolate_buffer")
 ],
 18: [ // retain
@@ -12538,7 +12789,7 @@ var ACT2_HINGES = [
 var TERMINAL_TAILS = {
 T0: [
 { id: "t0_road",   sig: "t0_road",   verbRoot: "set_burden",   clause: "At journey's end, quiet acceptance sets the burden down and restores an easy peace along the road.",         topoMask: 66,  castMask: 7,  registerTag: "physical", motifFamily: "road", wordCount: 17, clueBps: 1600 },
-{ id: "t0_open",   sig: "t0_open",   verbRoot: "begin_chapter",clause: "Clear of the chase at last, open skies welcome a peaceful new chapter far from reach.",                      topoMask: 82,  castMask: 7,  registerTag: "physical", motifFamily: "road", wordCount: 16, clueBps: 1750 },
+{ id: "t0_open",   sig: "t0_open",   verbRoot: "begin_chapter",clause: "Clear of the chase at last, open skies welcome a peaceful new chapter far from reach.",                      topoMask: 82,  castMask: 7,  registerTag: "physical", motifFamily: "road", wordCount: 16, clueBps: 1750, requiresPursuit: 1 },
 { id: "t0_home",   sig: "t0_home",   verbRoot: "breathe_easy", clause: "Safely across the final mile, weary travelers breathe easy on quiet homeward ground.",                       topoMask: 98,  castMask: 6,  registerTag: "physical", motifFamily: "road", wordCount: 14, clueBps: 1750 },
 { id: "t0_room",   sig: "t0_room",   verbRoot: "settle_calm",  clause: "Once the storm passes, the room settles back into an unhurried, unburdened calm.",                           topoMask: 65,  castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 14, clueBps: 1500 },
 { id: "t0_still",  sig: "t0_still",  verbRoot: "return_hush",  clause: "With the threat finally spent, quiet order returns to the sheltered interior.",                              topoMask: 73,  castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 13, clueBps: 1600 },
@@ -12547,7 +12798,7 @@ T0: [
 ],
 T1: [
 { id: "t1_road",   sig: "t1_road",   verbRoot: "mend_paths",   clause: "At the final turn, enduring devotion mends parted paths into lasting peace along the road home.",            topoMask: 34,  castMask: 3,  registerTag: "physical", motifFamily: "road", wordCount: 16, clueBps: 1800 },
-{ id: "t1_free",   sig: "t1_free",   verbRoot: "head_horizon", clause: "Free of pursuit at last, newfound companions head off together toward a bright open horizon.",               topoMask: 50,  castMask: 6,  registerTag: "physical", motifFamily: "road", wordCount: 15, clueBps: 1900 },
+{ id: "t1_free",   sig: "t1_free",   verbRoot: "head_horizon", clause: "Free of pursuit at last, newfound companions head off together toward a bright open horizon.",               topoMask: 50,  castMask: 6,  registerTag: "physical", motifFamily: "road", wordCount: 15, clueBps: 1900, requiresPursuit: 1 },
 { id: "t1_room",   sig: "t1_room",   verbRoot: "seal_triumph", clause: "By the final beat, bold coordination unlocks the room and seals a hard-won triumph.",                        topoMask: 33,  castMask: 5,  registerTag: "physical", motifFamily: "room", wordCount: 15, clueBps: 1700 },
 { id: "t1_bond",   sig: "t1_bond",   verbRoot: "bridge_divide",clause: "When the dust settles, mutual trust bridges the divide and locks in a lasting bond.",                        topoMask: 32,  castMask: 6,  registerTag: "physical", motifFamily: "bond", wordCount: 15, clueBps: 1700 },
 { id: "t1_haven",  sig: "t1_haven",  verbRoot: "start_anew",   clause: "Having outwitted every threat together, loyal friends start anew in peaceful, hard-earned freedom.",         topoMask: 49,  castMask: 6,  registerTag: "physical", motifFamily: "bond", wordCount: 14, clueBps: 1900 },
@@ -12557,7 +12808,8 @@ T1: [
 ],
 T2: [
 { id: "t2_line",   sig: "t2_line",   verbRoot: "stand_locked", clause: "Refusing to yield an inch, both sides stand locked across the fault line in a charged, unresolved standoff.",topoMask: 12,  castMask: 8,  registerTag: "physical", motifFamily: "line", wordCount: 18, clueBps: 1800 },
-{ id: "t2_room",   sig: "t2_room",   verbRoot: "hold_ground",  clause: "Cornered inside the last intact foothold, the defenders hold their ground across a tense, unfinished vigil.",topoMask: 13,  castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 16, clueBps: 1700 },
+{ id: "t2_room",   sig: "t2_room",   verbRoot: "hold_ground",  clause: "Cornered inside the last intact foothold, the defenders hold their ground across a tense, unfinished vigil.",topoMask: 13,  castMask: 6,  registerTag: "physical", motifFamily: "room", wordCount: 16, clueBps: 1700 },
+{ id: "t2_room_s", sig: "t2_room_s", verbRoot: "hold_ground",  clause: "Cornered inside the last intact foothold, the lone defender holds firm across a tense, unfinished vigil.",   topoMask: 13,  castMask: 1,  registerTag: "physical", motifFamily: "room", wordCount: 16, clueBps: 1700 },
 { id: "t2_watch",  sig: "t2_watch",  verbRoot: "keep_vigil",   clause: "Behind guarded doors, unresolved stakes leave every player poised on high alert.",                           topoMask: 9,   castMask: 15, registerTag: "physical", motifFamily: "room", wordCount: 13, clueBps: 1650 },
 { id: "t2_road",   sig: "t2_road",   verbRoot: "push_deeper",  clause: "Rather than turning back, the lone lead pushes deeper into uncertain ground under a gathering storm.",       topoMask: 22,  castMask: 1,  registerTag: "physical", motifFamily: "road", wordCount: 16, clueBps: 1700 },
 { id: "t2_run",    sig: "t2_run",    verbRoot: "stay_ahead",   clause: "Still one step ahead of pursuit, the fugitives keep moving beneath an unsettled sky.",                       topoMask: 18,  castMask: 6,  registerTag: "physical", motifFamily: "road", wordCount: 15, clueBps: 1750, requiresPursuit: 1 },
@@ -12567,7 +12819,8 @@ T2: [
 T3: [
 { id: "t3_road",   sig: "t3_road",   verbRoot: "leave_road",   clause: "At the breaking point, a clean break leaves the old road behind for an uncharted horizon.",                 topoMask: 130, castMask: 7,  registerTag: "physical", motifFamily: "road", wordCount: 16, clueBps: 1800 },
 { id: "t3_vanish", sig: "t3_vanish", verbRoot: "sever_past",   clause: "Burning the last bridge behind them, the travellers vanish beyond reach for good.",                          topoMask: 146, castMask: 6,  registerTag: "physical", motifFamily: "road", wordCount: 14, clueBps: 1800 },
-{ id: "t3_room",   sig: "t3_room",   verbRoot: "abandon_shlt", clause: "Pushing past the point of return, the survivors abandon the compromised shelter for open air.",             topoMask: 133, castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 15, clueBps: 1800 },
+{ id: "t3_room",   sig: "t3_room",   verbRoot: "abandon_shlt", clause: "Pushing past the point of return, the survivors abandon the compromised shelter for open air.",             topoMask: 133, castMask: 6,  registerTag: "physical", motifFamily: "room", wordCount: 15, clueBps: 1800 },
+{ id: "t3_room_s", sig: "t3_room_s", verbRoot: "abandon_shlt", clause: "Pushing past the point of return, the lone survivor abandons the compromised shelter for open air.",        topoMask: 133, castMask: 1,  registerTag: "physical", motifFamily: "room", wordCount: 16, clueBps: 1800 },
 { id: "t3_cost",   sig: "t3_cost",   verbRoot: "pay_price",    clause: "Inside the final margin, an irreversible sacrifice ends the struggle at a permanent cost.",                  topoMask: 137, castMask: 7,  registerTag: "physical", motifFamily: "room", wordCount: 15, clueBps: 1800 },
 { id: "t3_line",   sig: "t3_line",   verbRoot: "carve_path",   clause: "When the old order gives way, a decisive cutover carves out an independent path forward.",                   topoMask: 140, castMask: 9,  registerTag: "physical", motifFamily: "line", wordCount: 15, clueBps: 1700 },
 { id: "t3_bond",   sig: "t3_bond",   verbRoot: "step_apart",   clause: "Parting from the last shared tie, each side steps onto a separate life as memory lingers.",                  topoMask: 128, castMask: 10, registerTag: "physical", motifFamily: "bond", wordCount: 16, clueBps: 1800 },
@@ -12582,12 +12835,13 @@ TERMINAL_TAILS: TERMINAL_TAILS
 };
 }
 var VX_PROSE_BANKS = buildVxProseBanks();
-function filterIndoorAndPursuitPool(pool, isIndoor, pursuitHits) {
+function filterIndoorAndPursuitPool(pool, isIndoor, pursuitHits, optVessel) {
 var out = [];
 for (var i = 0; i < pool.length; i++) {
 var c = pool[i];
 if (c.requiresPursuit && !(pursuitHits > 0)) continue;
 if (isIndoor && c.motifFamily === "road") continue;
+if (optVessel === "D" && c.motifFamily === "room") continue;
 out.push(c);
 }
 return out.length > 0 ? out : pool;
@@ -12599,12 +12853,12 @@ var terminal = Object.prototype.hasOwnProperty.call(banks.TERMINAL_TAILS, s.term
 var isIndoor = Boolean(s.isIndoor);
 var pursuitHits = Math.trunc(s.pursuitHits || 0);
 var codes = Array.isArray(s.motionCodes) && s.motionCodes.length > 0 ? s.motionCodes : [3, 15, 18];
-var v1 = filterIndoorAndPursuitPool(banks.VERB_BANKS[codes[0]] || banks.VERB_BANKS[3], isIndoor, pursuitHits);
-var v2 = filterIndoorAndPursuitPool(banks.VERB_BANKS[codes.length > 1 ? codes[1] : codes[0]] || banks.VERB_BANKS[15], isIndoor, pursuitHits);
-var v3 = codes.length > 2 ? filterIndoorAndPursuitPool(banks.VERB_BANKS[codes[2]] || banks.VERB_BANKS[18], isIndoor, pursuitHits) : null;
-var openerPool = filterIndoorAndPursuitPool(banks.OPENERS[vessel], isIndoor, pursuitHits);
-var hingePool = filterIndoorAndPursuitPool(banks.ACT2_HINGES, isIndoor, pursuitHits);
-var tailPool = filterIndoorAndPursuitPool(banks.TERMINAL_TAILS[terminal], isIndoor, pursuitHits);
+var v1 = filterIndoorAndPursuitPool(banks.VERB_BANKS[codes[0]] || banks.VERB_BANKS[3], isIndoor, pursuitHits, vessel);
+var v2 = filterIndoorAndPursuitPool(banks.VERB_BANKS[codes.length > 1 ? codes[1] : codes[0]] || banks.VERB_BANKS[15], isIndoor, pursuitHits, vessel);
+var v3 = codes.length > 2 ? filterIndoorAndPursuitPool(banks.VERB_BANKS[codes[2]] || banks.VERB_BANKS[18], isIndoor, pursuitHits, vessel) : null;
+var openerPool = filterIndoorAndPursuitPool(banks.OPENERS[vessel], isIndoor, pursuitHits, vessel);
+var hingePool = filterIndoorAndPursuitPool(banks.ACT2_HINGES, isIndoor, pursuitHits, vessel);
+var tailPool = filterIndoorAndPursuitPool(banks.TERMINAL_TAILS[terminal], isIndoor, pursuitHits, vessel);
 var topoMask = Math.trunc(s.topoMask || 2);
 var castFlag = Math.trunc(s.castFlag || 0);
 var midCastShift = (!Boolean(s.isQuestion) && Math.trunc(s.tier || 2) >= 2 && castFlag === 0)
@@ -12758,7 +13012,9 @@ chem: { id: "chem", short: "Chemistry", title: "Chemical & Membrane Kinetics Pro
 nt: { id: "nt", short: "Number Theory", title: "Algebraic Lattice & Modular Sieve Prose" },
 sci_fi: { id: "sci_fi", short: "Sci-Fi", title: "Orbital & Cybernetic Narrative Prose" },
 fantasy: { id: "fantasy", short: "Fantasy", title: "Mythic Citadel & Arcane Narrative Prose" },
-modern_adventure: { id: "modern_adventure", short: "Adventure", title: "Modern Field Thriller Narrative Prose" }
+modern_adventure: { id: "modern_adventure", short: "Adventure", title: "Modern Field Thriller Narrative Prose" },
+music: { id: "music", short: "Music", title: "Harmonic & Studio Arrangement Prose" },
+layout: { id: "layout", short: "UI Layout", title: "Responsive Cockpit & Drawer Layout Prose" }
 };
 var PROSE_PROFILES = {
 simple: {
@@ -13192,6 +13448,102 @@ T2: ["leaving rival crews locked in a tense cross-street tactical standoff.", "h
 T3_HARD: ["blowing the gangway in a permanent break before pursuers breach the pier.", "making an irreversible solo stand so the partner escapes clean."],
 T3_DRIFT: ["slipping onto separate outbound flights as shared cover fades into memory.", "parting quietly at the border station while one operative keeps the token."]
 }
+},
+music: {
+vessels: {
+A: ["Inside an acoustically treated live room", "the close-miked tracking booth", "within the damped studio room"],
+B: ["Across a master console insert bus", "the metered send-and-return lane", "downstream of the bus compressor"],
+C: ["Inside a dense chorus midrange pocket", "the tightly stacked 8-stem mix", "at the brickwall headroom ceiling"],
+D: ["Across an open stadium soundstage", "the wide stereo anthem arrangement", "at the final sustaining cadence"]
+},
+cast: {
+solitary: ["a lone lead guitar voice", "a featured solo melody line"],
+transit_operator: ["a walking bass pulse driving the groove", "a steady drum pocket anchoring tempo"],
+dyad: ["a twin-lead harmony pair", "a locked kick-and-bass foundation"],
+rivals: ["a syncopated counter-rhythm figure", "an answering call-and-response riff"],
+crew: ["an eight-bus studio ensemble", "a full multi-stem rhythm section"]
+},
+terms: {
+flow: "incoming transient energy", guard: "a consonance pocket filter", checker: "a lookahead crest monitor",
+load: "midrange harmonic density", peak: "the chorus wall approaches limiter saturation",
+bypass: "a clean parallel send", carrier: "the primary stem bus",
+idle: "A clean tuning reference rings across an open room with zero phase rub and decays naturally to silence."
+},
+verbs: {
+anchor: ["lock the root pedal firmly onto the downbeat", "seat the bass fundamental squarely in the pocket"],
+retain: ["let the open chord voicing ring across the barline", "preserve warm tube sustain beneath the melody"],
+brace: ["tighten palm-muted chugs against rising drum energy", "hold rhythmic poise through the pre-chorus climb"],
+press: ["drive sixteenth-note momentum toward the chorus lift", "push forward dynamics across the turnaround fill"],
+block: ["mute conflicting low-mid mud before the drop", "gate sympathetic rumble ahead of the downbeat"],
+clamp: ["compress transient peaks inside the bus pocket", "tame harsh upper fizz below the saturation ceiling"],
+slip: ["thread a ghost-note grace lick between backbeats", "weave a subtle counter-melody beneath the vocal"],
+bypass: ["route clean shimmer around the driven amp stage", "carve an EQ pocket around the lead formant"],
+nudge: ["lean a micro-timed pickup note ahead of the beat", "tip harmonic brightness with a bridge-pickup accent"],
+pivot: ["modulate smoothly onto the relative minor bridge", "shift groove feel into a half-time breakdown"],
+place: ["drop a bell-harmonic accent right on the turnaround", "land the cadence chord cleanly on beat one"],
+uncover: ["open the filter to reveal warm acoustic overtones", "strip back the wall to expose a bare fingerpicked motif"],
+yield: ["pull rhythm guitars back so the verse vocal breathes", "ease drive gain down into edge-of-breakup warmth"],
+vent: ["release built-up tension through an open crash swell", "bleed excess sub-bass rumble below the kick fundamental"],
+settle: ["let the outro chord decay into warm room air", "bring the arrangement down to a quiet acoustic hush"],
+align: ["lock twin guitars into pure just-intonation thirds", "unify drums, bass, and hook in tight phase consonance"],
+decouple: ["cut the backing stems for an unaccompanied solo break", "end on a sharp unison choke with zero tail bleed"],
+shield: ["cushion the lead melody inside a warm choir pad", "keep sub-bass headroom clear of midrange guitar wash"]
+},
+tails: {
+T0: ["letting the final chord ring out and fade cleanly to studio silence.", "returning the arrangement gently to tonic rest."],
+T1: ["locking all eight stems into a resonant, phase-aligned chorus hook.", "uniting rhythm and harmony in a soaring, consonant resolution."],
+T2: ["holding a suspended dominant pedal poised on the edge of resolution.", "leaving counter-melodies suspended in taut musical anticipation."],
+T3_HARD: ["cutting every stem on a razor-sharp unison stop before overload.", "executing a decisive hard mute at the peak of the crescendo."],
+T3_DRIFT: ["fading layered overdubs away one by one while the root drone lingers.", "drifting into a sparse outro figure as distant room sustain endures."]
+}
+},
+layout: {
+vessels: {
+A: ["Inside a focused primary cockpit card", "the top-fold Zone 1 viewport", "within the pinned control surface"],
+B: ["Across a progressive disclosure tab bar", "the keyed socket routing seam", "past the validated input header"],
+C: ["Inside a narrow 390px mobile column", "the high-density toolbar cluster", "at the single-row flex wrap boundary"],
+D: ["Across a wide multi-pane desktop canvas", "the responsive three-zone studio grid", "at the bottom telemetry footer"]
+},
+cast: {
+solitary: ["a primary action control", "a single focused transport trigger"],
+transit_operator: ["a reversible undo-state lens", "a keyboard shortcut router"],
+dyad: ["a paired dial-and-readout slot", "a coupled input-and-preview pane"],
+rivals: ["a competing modal popover layer", "an overflowing secondary badge strip"],
+crew: ["a coordinated multi-slot cartridge rack", "a three-zone PG1 studio layout"]
+},
+terms: {
+flow: "incoming user interaction events", guard: "a responsive viewport budget", checker: "a DOM pin-map auditor",
+load: "above-the-fold control density", peak: "the mobile header approaches single-row wrap capacity",
+bypass: "a collapsible Zone 3 drawer", carrier: "the active studio view",
+idle: "A clean focus layout mounts within a 390px viewport with zero horizontal overflow and rests at default state."
+},
+verbs: {
+anchor: ["pin core everyday transport controls in Zone 1", "lock primary status badges onto a single top row"],
+retain: ["preserve user dial state across tab switches", "keep active Chiral16 rig hashes synchronized in place"],
+brace: ["constrain container widths against 390px mobile wrap", "hold tap targets above accessible touch dimensions"],
+press: ["promote high-value workflow actions above the fold", "stream live visual feedback straight to the scope"],
+block: ["prevent unbound buttons or duplicate DOM IDs", "guard against native tooltip collisions on doc grips"],
+clamp: ["cap Zone 1 cockpit density below visual clutter", "fold long hex patch strings inside recessed drawers"],
+slip: ["tuck secondary labels behind responsive hide-xs spans", "route power-user shortcuts through a compact chord overlay"],
+bypass: ["offload advanced patch wires into collapsible Zone 3 drawers", "defer deep diagnostics to an on-demand inspector modal"],
+nudge: ["shift subtle focus rings onto the active editable input", "highlight selected controls with a crisp amber pin badge"],
+pivot: ["reflow multi-column cards cleanly into a vertical mobile stack", "switch seamlessly between Obsidian and Paper contrast themes"],
+place: ["mount declarative uiSpec controls into their keyed socket", "seat semantic go and reset actions in clear visual hierarchy"],
+uncover: ["expand the spring pull-tab to reveal live brick equations", "open the signal-wiring map to inspect upstream state owners"],
+yield: ["collapse inactive drawers so the main canvas breathes", "mute low-priority chrome during focused editing"],
+vent: ["clear transient toast alerts without shifting page layout", "move verbose telemetry logs into an exportable footer"],
+settle: ["restore scroll and focus smoothly to clean baseline posture", "settle all animated spring panels back to zero rest"],
+align: ["synchronize DOM patches deterministically with store state", "align every pin badge, shortcut, and ARIA label in lockstep"],
+decouple: ["unmount global listeners cleanly during deck cartridge swaps", "isolate pure view markup from controller event wiring"],
+shield: ["keep primary user inputs safe from accidental reset clicks", "preserve WCAG-AA contrast across every interactive surface"]
+},
+tails: {
+T0: ["returning the interface cleanly to an uncluttered baseline cockpit.", "settling every panel and drawer back into calm visual balance."],
+T1: ["uniting mobile responsiveness and power-user depth in one coherent layout.", "locking controls, state lens, and live preview into seamless harmony."],
+T2: ["holding split comparison panes poised side by side for inspection.", "keeping modal focus latched cleanly until the user confirms."],
+T3_HARD: ["tearing down the outgoing cartridge cleanly to mount a fresh studio view.", "closing overflowing panels immediately to protect viewport clarity."],
+T3_DRIFT: ["gradually tucking advanced drawers away while the core transport stays pinned.", "fading transient notifications out while persistent rig state remains intact."]
+}
 }
 };
 function normalizeProseProfileId(profileId) {
@@ -13455,7 +13807,7 @@ verbs: [
 });
 if (openArc.vessel !== "D" || hasCrossSentenceFourgramEcho(openArc.prose)) return false;
 if (/\b(?:sealed enclosure|self-contained vault|self-contained chamber|containment tightens|surrounding walls|slam shut)\b/i.test(openArc.prose)) return false;
-var profIds = ["simple", "mech", "ece", "cs", "chem", "nt", "sci_fi", "fantasy", "modern_adventure"];
+var profIds = ["simple", "mech", "ece", "cs", "chem", "nt", "sci_fi", "fantasy", "modern_adventure", "music", "layout"];
 var seenProse = Object.create(null);
 seenProse[coop.prose] = 1;
 for (var pi = 0; pi < profIds.length; pi++) {
@@ -13541,6 +13893,20 @@ regB: -25,
 tag16: 24002
 });
 if (!vxRival.prose || !vxOdyssey.prose || vxRival.prose === vxOdyssey.prose) return false;
+if (/\b(?:dragnet|pursuit|pursuers|chase|chasers|fugitive|fugitives|hunted)\b/i.test(vxOdyssey.prose)) return false;
+var vxSoloOpenT2 = composeVxBareProse(VX_PROSE_BANKS, getVxOps(), {
+vessel: "D",
+terminal: "T2",
+motionCodes: [2, 4, 17],
+topoMask: 13,
+castFlag: 0,
+isIndoor: false,
+pursuitHits: 0,
+regA: 17,
+regB: 4,
+tag16: 31003
+});
+if (/\b(?:defenders hold|survivors abandon|compromised shelter|guarded doors|dragnet|pursuit|pursuers|chase|fugitive)\b/i.test(vxSoloOpenT2.prose)) return false;
 if (/\b(?:interacting vectors|lockup ceiling|sets out to|while working to|wanted|feared|wedge|manifold|relief|click|hiss)\b/i.test(vxRival.prose + " " + vxOdyssey.prose)) return false;
 if (hasCrossSentenceFourgramEcho(vxRival.prose) || hasCrossSentenceFourgramEcho(vxOdyssey.prose)) return false;
 var qRes = synthesizeFromRosetta({
@@ -13564,12 +13930,22 @@ if (!seenSciTakes[tkS]) { seenSciTakes[tkS] = 1; uniqSci++; }
 }
 if (uniqVx < 2 || uniqSci < 2) return false;
 var vxBannedRx = /\b(?:wanted|feared|wedge|wedged|manifold|relief|click|clicked|hiss|hissed|wait|interacting vectors|lockup ceiling|sets out to|while working to)\b/i;
+var vxPursuitWordRx = /\b(?:dragnet|pursuit|pursuers|chase|chasers|fugitive|fugitives|hunted|runaway)\b/i;
+var opVessels = Object.keys(VX_PROSE_BANKS.OPENERS);
+for (var ovi = 0; ovi < opVessels.length; ovi++) {
+var opArr = VX_PROSE_BANKS.OPENERS[opVessels[ovi]];
+for (var oai = 0; oai < opArr.length; oai++) {
+if (vxBannedRx.test(opArr[oai].lead)) return false;
+if (vxPursuitWordRx.test(opArr[oai].lead) && !opArr[oai].requiresPursuit) return false;
+}
+}
 var vKeys = Object.keys(VX_PROSE_BANKS.VERB_BANKS);
 for (var vki = 0; vki < vKeys.length; vki++) {
 var vArr = VX_PROSE_BANKS.VERB_BANKS[vKeys[vki]];
 for (var vai = 0; vai < vArr.length; vai++) {
 if (!vArr[vai].verbRoot || vxBannedRx.test(vArr[vai].text) || vxBannedRx.test(vArr[vai].plText)) return false;
 if (/\bDragnet\b/.test(vArr[vai].text)) return false;
+if ((vxPursuitWordRx.test(vArr[vai].text) || vxPursuitWordRx.test(vArr[vai].plText)) && !vArr[vai].requiresPursuit) return false;
 }
 }
 var tKeys = Object.keys(VX_PROSE_BANKS.TERMINAL_TAILS);
@@ -13577,10 +13953,12 @@ for (var tki = 0; tki < tKeys.length; tki++) {
 var tArr = VX_PROSE_BANKS.TERMINAL_TAILS[tKeys[tki]];
 for (var tai = 0; tai < tArr.length; tai++) {
 if (!tArr[tai].verbRoot || vxBannedRx.test(tArr[tai].clause)) return false;
+if (vxPursuitWordRx.test(tArr[tai].clause) && !tArr[tai].requiresPursuit) return false;
 }
 }
 for (var hi = 0; hi < VX_PROSE_BANKS.ACT2_HINGES.length; hi++) {
 if (vxBannedRx.test(VX_PROSE_BANKS.ACT2_HINGES[hi].lead)) return false;
+if (vxPursuitWordRx.test(VX_PROSE_BANKS.ACT2_HINGES[hi].lead) && !VX_PROSE_BANKS.ACT2_HINGES[hi].requiresPursuit) return false;
 }
 var runawayAllyPlot = synthesizeFromRosetta(
 "After a lightning bolt sparks unexpected life inside Lab 5, prototype robot Number 5 rolls away across open countryside while Nova Robotics patrols give chase. " +
@@ -14896,6 +15274,298 @@ module.exports = { install_kinematic_twin: install_kinematic_twin };
   if (typeof module !== "undefined" && module.exports) {
     module.exports = { install_domain_skin: install_domain_skin };
   }
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/fermat_ecc48.js (8635 B) */
+(function initDqfFermatEcc48Module(root) {
+"use strict";
+function install_fermat_ecc48(DQF) {
+function cleanZero(x) { return x === 0 ? 0 : x; }
+var HELIX_SIN_QUAD65 = new Int32Array([
+0,   25,   50,   75,  100,  125,  150,  175,
+200,  224,  249,  273,  297,  321,  345,  369,
+392,  415,  438,  460,  483,  505,  526,  548,
+569,  590,  610,  630,  650,  669,  688,  706,
+724,  742,  759,  775,  792,  807,  822,  837,
+851,  865,  878,  891,  903,  915,  926,  936,
+946,  955,  964,  972,  980,  987,  993,  999,
+1004, 1009, 1013, 1016, 1019, 1021, 1023, 1024, 1024
+]);
+function sin256(stepIn) {
+var s = ((Math.trunc(stepIn || 0) % 256) + 256) % 256;
+var q = s >>> 6;
+var r = s & 63;
+if (q === 0) return HELIX_SIN_QUAD65[r];
+if (q === 1) return HELIX_SIN_QUAD65[64 - r];
+if (q === 2) return cleanZero(-HELIX_SIN_QUAD65[r]);
+return cleanZero(-HELIX_SIN_QUAD65[64 - r]);
+}
+function cos256(stepIn) {
+return sin256((Math.trunc(stepIn || 0) + 64) & 255);
+}
+function polyRing256(ctx, cx, cy, rad, segments) {
+var segs = Math.max(8, Math.trunc(segments || 16));
+var step = Math.max(1, Math.trunc(256 / segs));
+ctx.beginPath();
+for (var i = 0; i <= segs; i++) {
+var ang = i * step;
+var px = cx + Math.trunc((rad * cos256(ang)) / 1024);
+var py = cy + Math.trunc((rad * sin256(ang)) / 1024);
+if (i === 0) ctx.moveTo(px, py);
+else ctx.lineTo(px, py);
+}
+ctx.stroke();
+}
+function polyDot(ctx, cx, cy, rad, fillStyle) {
+ctx.fillStyle = fillStyle;
+ctx.beginPath();
+for (var i = 0; i < 12; i++) {
+var ang = Math.trunc((i * 256) / 12);
+var px = cx + Math.trunc((rad * cos256(ang)) / 1024);
+var py = cy + Math.trunc((rad * sin256(ang)) / 1024);
+if (i === 0) ctx.moveTo(px, py);
+else ctx.lineTo(px, py);
+}
+ctx.closePath();
+ctx.fill();
+}
+var ECC_COLS = new Uint16Array(32);
+var SYN_TO_BIT = Object.create(null);
+(function buildFermatTables48() {
+var g = 1;
+for (var i = 0; i < 32; i++) {
+g = (g * 3) % 65537;
+var col = (g ^ ((g * 257) >>> 8) ^ (40235 >>> (i & 7))) & 65535;
+var pc = 0;
+for (var k = 0; k < 16; k++) pc += (col >>> k) & 1;
+if (pc < 5) col ^= 29155;
+ECC_COLS[i] = col;
+}
+for (var tb = 0; tb < 16; tb++) SYN_TO_BIT[1 << (15 - tb)] = tb;
+for (var pb = 0; pb < 32; pb++) SYN_TO_BIT[ECC_COLS[31 - pb]] = 16 + pb;
+})();
+function computeFermatTag16(b2, b3, b4, b5) {
+var w = (((b2 & 255) << 24) | ((b3 & 255) << 16) | ((b4 & 255) << 8) | (b5 & 255)) >>> 0;
+var s = 0;
+for (var i = 0; i < 32; i++) {
+if ((w >>> i) & 1) s ^= ECC_COLS[i];
+}
+return s & 65535;
+}
+function packEcc48(hdrIn, aIn, bIn) {
+var hdr = Math.trunc(hdrIn === undefined ? 68 : hdrIn) & 255;
+var a = Math.max(-2048, Math.min(2047, Math.trunc(aIn || 0)));
+var b = Math.max(-2048, Math.min(2047, Math.trunc(bIn || 0)));
+var ua = a & 4095;
+var ub = b & 4095;
+var b2 = hdr;
+var b3 = (ua >>> 4) & 255;
+var b4 = ((ua & 15) << 4) | ((ub >>> 8) & 15);
+var b5 = ub & 255;
+var tag = computeFermatTag16(b2, b3, b4, b5);
+return new Uint8Array([(tag >>> 8) & 255, tag & 255, b2, b3, b4, b5]);
+}
+function unpackPayload48(f6) {
+if (!f6 || f6.length < 6) {
+throw new RangeError("wire.fermat_ecc48: expected 6-byte frame.");
+}
+var ua = ((f6[3] & 255) << 4) | ((f6[4] & 255) >>> 4);
+var ub = ((f6[4] & 15) << 8) | (f6[5] & 255);
+return {
+hdr: f6[2] & 255,
+a: cleanZero((ua & 2048) ? (ua - 4096) : ua),
+b: cleanZero((ub & 2048) ? (ub - 4096) : ub)
+};
+}
+function healEcc48(raw6) {
+if (!raw6 || raw6.length < 6) {
+return {
+ok: false,
+clean: false,
+healed: false,
+bitIndex: -1,
+healedBit: -1,
+syndrome: 0,
+repaired: new Uint8Array(6),
+frame: new Uint8Array(6),
+decoded: null
+};
+}
+var rxTag = ((raw6[0] & 255) << 8) | (raw6[1] & 255);
+var calcTag = computeFermatTag16(raw6[2], raw6[3], raw6[4], raw6[5]);
+var syn = (rxTag ^ calcTag) & 65535;
+if (syn === 0) {
+var cleanCopy = new Uint8Array(raw6);
+var decClean = unpackPayload48(cleanCopy);
+return {
+ok: true,
+clean: true,
+healed: false,
+bitIndex: -1,
+healedBit: -1,
+syndrome: 0,
+repaired: cleanCopy,
+frame: cleanCopy,
+decoded: decClean,
+hdr: decClean.hdr,
+a: decClean.a,
+b: decClean.b
+};
+}
+var bitIdx = SYN_TO_BIT[syn] !== undefined ? SYN_TO_BIT[syn] : -1;
+if (bitIdx < 0) {
+var badCopy = new Uint8Array(raw6);
+var decRaw = unpackPayload48(badCopy);
+return {
+ok: false,
+clean: false,
+healed: false,
+bitIndex: -1,
+healedBit: -1,
+syndrome: syn,
+repaired: badCopy,
+frame: badCopy,
+decoded: null,
+hdr: decRaw.hdr,
+a: decRaw.a,
+b: decRaw.b
+};
+}
+var out = new Uint8Array(raw6);
+out[bitIdx >>> 3] ^= (1 << (7 - (bitIdx & 7)));
+var decHealed = unpackPayload48(out);
+return {
+ok: true,
+clean: false,
+healed: true,
+bitIndex: bitIdx,
+healedBit: bitIdx,
+syndrome: syn,
+repaired: out,
+frame: out,
+decoded: decHealed,
+hdr: decHealed.hdr,
+a: decHealed.a,
+b: decHealed.b
+};
+}
+function sweepAll48Bits(aIn, bIn, optHdr) {
+var hdr = optHdr === undefined ? 68 : (Math.trunc(optHdr) & 255);
+var clean = packEcc48(hdr, aIn, bIn);
+var exp = unpackPayload48(clean);
+var healed = 0;
+for (var bit = 0; bit < 48; bit++) {
+var bad = new Uint8Array(clean);
+bad[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+var res = healEcc48(bad);
+if (res.ok && !res.clean && res.bitIndex === bit && res.decoded.hdr === exp.hdr && res.decoded.a === exp.a && res.decoded.b === exp.b) {
+healed++;
+}
+}
+return { total: 48, healed: healed, pass: healed === 48 };
+}
+function encodeEcc48Spec(specIn) {
+var s = specIn || {};
+var hdr = s.hdr === undefined ? 68 : s.hdr;
+return packEcc48(hdr, s.a || 0, s.b || 0);
+}
+function decodeEcc48Bytes(raw6) {
+var h = healEcc48(raw6);
+if (!h.ok || !h.decoded) {
+throw new Error("wire.fermat_ecc48.decode: unrecoverable >1-bit fault.");
+}
+return h.decoded;
+}
+DQF.defineBrick({
+id: "wire.fermat_ecc48",
+requires: [],
+doc: {
+summary: "Single-cycle 48-bit {tag16, hdr8, a12, b12} Fermat-65537 syndrome hardware wire codec (48/48 1-bit repair parity with rtl/z2_datapath_ip.v).",
+in: "{ hdr, a, b } signed 12-bit register spec (-2048..2047)",
+out: "6-byte (48-bit) Uint8Array hardware frame with 48/48 single-bit XOR syndrome recovery",
+rosettaRef: ["KERNEL", "L04", "S23", "S35"],
+guards: [
+"Maintain bit-exact column generator parity (g = (g * 3) % 65537, popcount < 5 ^ 29155) with rtl/z2_datapath_ip.v and z2_reversible_physics.py (CLASS-34)."
+]
+},
+datum: function () { return { hdr: 68, a: 0, b: 0 }; },
+create: function () {
+return {
+encode: encodeEcc48Spec,
+decode: decodeEcc48Bytes,
+ops: {
+ECC_COLS: ECC_COLS,
+computeFermatTag16: computeFermatTag16,
+packEcc48: packEcc48,
+packFrame48: packEcc48,
+unpackPayload48: unpackPayload48,
+healEcc48: healEcc48,
+healFrame48: healEcc48,
+sweepAll48Bits: sweepAll48Bits
+},
+verify: function () {
+var pairs = [[15, 8], [512, -256], [-2048, 2047], [0, 0]];
+for (var i = 0; i < pairs.length; i++) {
+var sw = sweepAll48Bits(pairs[i][0], pairs[i][1], 68);
+if (!sw.pass || sw.healed !== 48) return false;
+}
+return true;
+}
+};
+}
+}, install_fermat_ecc48);
+DQF.defineBrick({
+id: "dqf.q64_canvas",
+requires: [],
+doc: {
+summary: "Zero-DOM 256-step HELIX_SIN_Q64 quarter-wave rotor & 2D canvas polygon ring/dot primitive brick.",
+in: "discrete angle tick 0..255",
+out: "+90 deg stepped discrete angle ((ang + 64) & 255) & scale-1024 integer canvas geometry",
+rosettaRef: ["KERNEL", "L01", "S25"],
+guards: [
+"Keep HELIX_SIN_QUAD65 0-LSB identical across all bricks and free of DOM/window dependencies so AN-02 compiles without 241 KB ui_studio.js."
+]
+},
+datum: function () { return 0; },
+create: function () {
+return {
+stepFwd: function (ang) { return ((Math.trunc(ang || 0) + 64) & 255); },
+stepRev: function (ang) { return ((Math.trunc(ang || 0) - 64) & 255); },
+ops: {
+HELIX_SIN_Q64: HELIX_SIN_QUAD65,
+sin256: sin256,
+cos256: cos256,
+polyRing256: polyRing256,
+polyDot: polyDot
+},
+verify: function () {
+if (sin256(0) !== 0 || sin256(64) !== 1024 || sin256(128) !== 0 || sin256(192) !== -1024) return false;
+if (cos256(0) !== 1024 || cos256(64) !== 0 || cos256(128) !== -1024) return false;
+var moves = 0, lines = 0, stroked = 0, filled = 0;
+var mockCtx = {
+fillStyle: "",
+beginPath: function () {},
+moveTo: function () { moves++; },
+lineTo: function () { lines++; },
+closePath: function () {},
+stroke: function () { stroked++; },
+fill: function () { filled++; }
+};
+polyRing256(mockCtx, 100, 100, 12, 16);
+polyDot(mockCtx, 100, 100, 8, "#22d3ee");
+return moves === 2 && lines === (16 + 11) && stroked === 1 && filled === 1;
+}
+};
+}
+}, install_fermat_ecc48);
+return DQF;
+}
+if (root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_fermat_ecc48);
+}
+if (root.DQF) root.DQF.install_fermat_ecc48 = install_fermat_ecc48;
+if (typeof module !== "undefined" && module.exports) {
+module.exports = { install_fermat_ecc48: install_fermat_ecc48 };
+}
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
 /* @dqf-brick src/wire_ecc.js (100628 B) */
 (function initDqfWireEccModule(root) {
@@ -29128,7 +29798,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_guitar_waveguide: install_music_guitar_waveguide };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_lattice.js (647683 B) */
+/* @dqf-brick src/music_lattice.js (648574 B) */
 (function initDqfMusicLatticeModule(root) {
 "use strict";
 function install_music_lattice(DQF) {
@@ -37637,7 +38307,7 @@ return [
 function compileOrbitalSongPlan(specIn) {
 var spec = specIn || {};
 var ids = (Array.isArray(spec.songIds) && spec.songIds.length > 0) ? spec.songIds : ["pell_aksak"];
-var durSec = Math.max(10, Math.min(360, Math.trunc(spec.durationSec || 30)));
+var durSec = Math.max(4, Math.min(360, Math.trunc(spec.durationSec || 30)));
 var bridgeMode = spec.bridgeMode || "l01_unity";
 var useLrad = spec.useLrad !== false;
 var customProgSeed = (Array.isArray(spec.progSeed) && spec.progSeed.length === 2) ? spec.progSeed : null;
@@ -42372,7 +43042,7 @@ var hxVerifyOps = getHarmonySoloOps();
 var hxVerifyCode = hxVerifyOps ? hxVerifyOps.encodeHx12(hxVerifyOps.HX_PRESETS_6[0].spec) : 0;
 var lvVerifyOps = getLeadVocalOps();
 var lvVerifyCode = lvVerifyOps ? lvVerifyOps.encodeLv12(lvVerifyOps.LV_PRESETS_6[1].spec) : 0;
-var bus8Plan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreId: "grunge_seattle", genreCode29: gCode, hxCode12: hxVerifyCode, lvCode12: lvVerifyCode, durationSec: 2, bpmOverride: 800 });
+var bus8Plan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreId: "grunge_seattle", genreCode29: gCode, wxCode12: 36864, hxCode12: hxVerifyCode, lvCode12: lvVerifyCode, durationSec: 4, bpmOverride: 800 });
 var bus8Opts = { kxCode12: 52219, lxCode12: 35395, yxCode12: 54545, zxCode12: 59573, hxCode12: hxVerifyCode, lvCode12: lvVerifyCode, tonicHz: 147, gainBps: 7800, gtr2MixPct: 115, harmMixPct: 95, leadVoxMixPct: 100, backupVoxMixPct: 110 };
 var bus8Direct = renderSongPlanInt24(bus8Plan, bus8Opts);
 var bus8Cache = createStemCache();
@@ -42404,7 +43074,7 @@ return true;
 }, install_music_lattice);
 var midiJiBrick = DQF.defineBrick({
 id: "dqf.midi_ji",
-requires: ["dqf.music_lattice", "dqf.chord_progression", "dqf.genre_cartridge", "dqf.guitar_arranger"],
+requires: ["dqf.music_lattice", "dqf.chord_progression", "dqf.genre_cartridge", "dqf.guitar_arranger", "dqf.orbital_band_field"],
 legacyAlias: "midiJi",
 doc: {
 summary: "Zero-float 14-bit Pitch-Bend Microtonal Just Intonation Format-0 / Format-1 Multi-Track Standard MIDI File (.mid) SISO codec.",
@@ -42418,6 +43088,7 @@ var mOps = ports["dqf.music_lattice"].ops;
 var pOps = ports["dqf.chord_progression"].ops;
 var gOps = ports["dqf.genre_cartridge"].ops;
 var arrOps = ports["dqf.guitar_arranger"].ops;
+var bandOps = ports["dqf.orbital_band_field"].ops;
 var JI_CHANNELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15];
 function freqTenthsToMidiBend(freqTenthsIn) {
 var f = Math.max(80, Math.trunc(freqTenthsIn || 2640));
@@ -43261,6 +43932,32 @@ if (usedMelCh[mn.channel]) return false; // Zero simultaneous pitch-bend collisi
 usedMelCh[mn.channel] = 1;
 }
 }
+var outroStages5 = ["riff_breakdown_choke", "syncopated_chug_tag", "unison_ritard_stabs", "quiet_clean_deconstruct", "double_time_drum_flurry"];
+var outroPhrases = [];
+for (var osI = 0; osI < outroStages5.length; osI++) {
+outroPhrases.push({
+idx: osI + 1,
+secKind: "outro",
+loud: true,
+pulses: 8,
+startPulse: osI * 8,
+isSectionEndBar: true,
+outroStage: outroStages5[osI],
+stemMask8: 255,
+chordStage: { rootNum: 1, rootDen: 1, minor: true, intervals: [[1, 1], [6, 5], [3, 2]] }
+});
+}
+var outroSpec = midiSpecFromSongPlan({
+bpm: 120,
+pulseMs: 125,
+totalPulses: 40,
+timeSig: "4_4",
+useCyclicRiff: true,
+title: "Outro Drum Branch Guard",
+phrases: outroPhrases,
+events: []
+}, { tonicHz: 147, drum: true });
+if (!outroSpec || !Array.isArray(outroSpec.notes) || outroSpec.notes.length < 10) return false;
 return true;
 }
 };
@@ -48672,7 +49369,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_style_harvester: install_music_style_harvester };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
-/* @dqf-brick src/prime_kernel.js (70624 B) */
+/* @dqf-brick src/prime_kernel.js (72442 B) */
 /* ============================================================================
  * @dqf/prime-kernel (src/prime_kernel.js) — Brick 6
  * Modular Prime Foundry, WasmALU Montgomery/SL2(Z)-Lucas/BPSW Certifier,
@@ -49698,16 +50395,57 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
       return { kVal: d.kVal, nExp: d.coords[1].ctz(), prime: d.prime, tag16: d.tag16 };
     }
 
+    function packSpecialFormWire(hdrIn, expIn, stepIn) {
+      var hdr = Math.trunc(hdrIn) & 255;
+      var exp = Math.max(1, Math.trunc(expIn));
+      var step = Math.max(1, Math.trunc(stepIn));
+      if (hdr === 0x40) {
+        var kVal = 513 + 2 * step;
+        var tagP = computeChiral16Tag(kVal, exp);
+        if (tagP === 54529) tagP = 54531;
+        return new Uint8Array([(tagP >> 8) & 255, tagP & 255, 0x40].concat(encodeUleb128(exp), encodeUleb128(step)));
+      }
+      if (hdr >= 0x44 && hdr <= 0x4D) {
+        var rIdx = hdr - 0x44;
+        var qOdd = (step & 1) === 1 ? step : (step + 1);
+        var aR = [-1, 1, -3, 3, -7, 7, -17, 17, -41, 41][rIdx];
+        var bR = [1, 1, 2, 2, 5, 5, 12, 12, 29, 29][rIdx];
+        var aL = zFromNum(3 * qOdd).shl(exp).add(aR);
+        var bL = zFromNum(bR);
+        var tagL = computeChiral16Tag(aL, bL);
+        return new Uint8Array([(tagL >> 8) & 255, tagL & 255, hdr].concat(encodeUleb128(exp), encodeUleb128(qOdd)));
+      }
+      if (hdr === 0x31) {
+        var kSol = 513 + 2 * step;
+        var Y = zFromNum(kSol).shl(exp);
+        var y2 = Y.sqr(), y3 = y2.mul(Y), y4 = y2.sqr();
+        var aSol = y4.add(y2).add(Z1), bSol = y3.add(Y);
+        var tagS = computeChiral16Tag(aSol, bSol);
+        return new Uint8Array([(tagS >> 8) & 255, tagS & 255, 0x31].concat(encodeUleb128(exp), encodeUleb128(step)));
+      }
+      throw new RangeError("packSpecialFormWire: unsupported header 0x" + hdr.toString(16));
+    }
+
     var primeKernelOps = {
       certifyPrime: certifyPrime,
       healSisoWireBlob: healSisoWireBlob,
       packDescriptor: packDescriptor,
+      packSpecialFormWire: packSpecialFormWire,
       decodeDescriptor: decodeDescriptor,
       packMersenneMode3: packMersenneMode3,
       decodeMersenneMode3: decodeMersenneMode3,
       solinasTrinomialPow: solinasTrinomialPow,
       fractalProdRemFilter: fractalProdRemFilter,
-      createMontCtx: createMontCtx
+      createMontCtx: createMontCtx,
+      jacobiSym: jacobiSym,
+      factorSmallOddInt: factorSmallOddInt,
+      encodeUleb128: encodeUleb128,
+      decodeUleb128: decodeUleb128,
+      bytesToHex: bytesToHex,
+      hexToBytes: hexToBytes,
+      computeChiral16Tag: computeChiral16Tag,
+      normZ2: normZ2,
+      gcdBig: gcdBig
     };
 
     // Bijective SISO Prime Descriptor Brick (0x40 Proth Frame & 1-Bit Chiral16 Self-Healer)

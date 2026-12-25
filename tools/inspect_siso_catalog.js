@@ -75,6 +75,7 @@ const CORE_BRICK_FILES = [
   "bare_prose.js",
   "kinematic_twin.js",
   "domain_skin.js",
+  "fermat_ecc48.js",
   "wire_ecc.js",
   "csv_cartridge.js",
   "problem_solver.js",

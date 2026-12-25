@@ -48,6 +48,7 @@ SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
     "bare_prose.js": ("bare_prose", "kinematic_twin", "wire_ecc", "agent_0xdb"),
     "kinematic_twin.js": ("kinematic_twin",),
     "domain_skin.js": ("domain_skin", "wire_ecc", "agent_0xdb"),
+    "fermat_ecc48.js": ("fermat_ecc48", "q64_canvas"),
     "wire_ecc.js": ("wire_ecc", "problem_solver", "agent_0xdb"),
     "csv_cartridge.js": ("csv_cartridge", "wire_ecc"),
     "problem_solver.js": ("problem_solver", "domain_skin", "wire_ecc"),

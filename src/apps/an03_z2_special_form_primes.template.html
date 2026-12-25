@@ -378,6 +378,7 @@
         <a href="an02_z2_rollback_physics.html">AN-02: Rollback &amp; Physics</a>
         <span class="doc-pill doc-pill-navy">APPLICATION NOTE AN-03</span>
         <span class="doc-pill">REV 1.0</span>
+        <span class="doc-pill">Generated: 2026-12-24</span>
       </div>
       <div class="doc-id-cluster">
         <span id="boot-audit-pill" class="doc-pill doc-pill-pass">SELF-CHECK: VERIFYING...</span>
@@ -731,8 +732,8 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
     </section>
 
     <footer class="doc-footer mono">
-      <div>Z2RegisterALU Architecture &bull; Application Note AN-03 &bull; Special-Form Multi-Limb Arithmetic &amp; Deterministic Primality</div>
-      <div><a href="../index.html">Index</a> &bull; <a href="an01_z2_dsp_datapath.html">AN-01</a> &bull; <a href="an02_z2_rollback_physics.html">AN-02</a> &bull; <a href="https://github.com/bryadams706/dqf">GitHub</a></div>
+      <div>AN-03 Rev 1.0 &bull; Z2RegisterALU Special-Form Multi-Limb Arithmetic &amp; Deterministic Primality Specification</div>
+      <div><a href="../index.html">Index</a> &bull; <a href="./an01_z2_dsp_datapath.html">AN-01 (DSP/RTL)</a> &bull; <a href="./an02_z2_rollback_physics.html">AN-02 (Rollback)</a> &bull; Concept DOI: <a href="https://doi.org/10.5281/zenodo.21313555" target="_blank" rel="noopener">10.5281/zenodo.21313555</a></div>
     </footer>
   </div>
 
@@ -751,8 +752,13 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
     "use strict";
 
     var D = root.DQF;
-    var ZMod = D.zint;
-    var Naf = D.nafrho;
+    var zintPort = D.bindPort("app.an03_datasheet", "zint.uleb128");
+    var nafPort = D.bindPort("app.an03_datasheet", "dqf.nafrho");
+    var prngPort = D.bindPort("app.an03_datasheet", "dqf.prng_weyl");
+    var primePort = D.bindPort("app.an03_datasheet", "dqf.prime_wire");
+    var ZMod = zintPort.ops;
+    var Naf = nafPort.ops;
+    var Prime = primePort.ops;
     var WASM = ZMod.wasmAlu;
     var ZInt = ZMod.ZInt;
     var Z0 = ZMod.Z0, Z1 = ZMod.Z1, Z2 = ZMod.Z2;
@@ -850,33 +856,30 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       };
     }
 
-    // Construct candidate prime, Z[sqrt(2)] coordinates, factored divisor F, and stateless Chiral16 wire
+    // Construct candidate prime, Z[sqrt(2)] coordinates, factored divisor F, and stateless Chiral16 wire via dqf.prime_wire
     function buildSpecialFormCandidate(family, expIn, stepIn) {
       var exp = Math.max(8, Math.trunc(expIn));
       var step = Math.max(1, Math.trunc(stepIn));
 
       if (family === "proth") {
         var kVal = 513 + 2 * step;
-        var pProth = zFromNum(kVal).shl(exp).add(Z1);
-        var tagP = D.computeChiral16Tag(kVal, exp);
-        if (tagP === 54529) tagP = 54531; // avoid 0xD501 raw-k sentinel
-        var wireP = new Uint8Array([(tagP >> 8) & 255, tagP & 255, 0x40].concat(D.encodeUleb128(exp), D.encodeUleb128(step)));
-        var fProth = zShl1(exp);
+        var wireP = Prime.packSpecialFormWire(0x40, exp, step);
+        var decP = Prime.decodeDescriptor(wireP, 0);
         return {
           family: "proth",
           theorem: "Proth Theorem (1878) — N - 1 Half-Order QNR Witness",
           headerHex: "0x40",
           formulaStr: kVal + " * 2^" + exp + " + 1",
-          p: pProth,
-          coords: [zFromNum(kVal), zShl1(exp)],
+          p: decP.prime,
+          coords: decP.coords,
           hasZ2Norm: false,
           signMode: "N-1",
-          F: fProth,
+          F: zShl1(exp),
           fDesc: "2^" + exp,
           primeFactorsF: [2],
           wireBytes: wireP,
-          wireHex: "0x" + D.bytesToHex(wireP),
-          tag16: tagP,
+          wireHex: "0x" + Prime.bytesToHex(wireP),
+          tag16: decP.tag16,
           exp: exp,
           step: step
         };
@@ -884,28 +887,24 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
 
       if (family === "pell_pock") {
         var qOdd = (step & 1) === 1 ? step : (step + 1);
-        var X1 = zFromNum(3 * qOdd).shl(exp);
-        var a1 = X1.add(3), b1 = Z2;
-        var p1 = D.normZ2([a1, b1]);
-        var tag1 = D.computeChiral16Tag(a1, b1);
-        var wire1 = new Uint8Array([(tag1 >> 8) & 255, tag1 & 255, 0x47].concat(D.encodeUleb128(exp), D.encodeUleb128(qOdd)));
-        var f1 = zFromNum(3 * qOdd).shl(exp + 1);
-        var pf1 = uniqueSortedSmallPrimes([2, 3].concat(D.factorSmallOddInt(qOdd)));
+        var wire1 = Prime.packSpecialFormWire(0x47, exp, qOdd);
+        var dec1 = Prime.decodeDescriptor(wire1, 0);
+        var pf1 = uniqueSortedSmallPrimes([2, 3].concat(Prime.factorSmallOddInt(qOdd)));
         return {
           family: "pell_pock",
           theorem: "Pocklington-Lehmer Theorem (1914) on Pell Unit (3, 2)+ [a_r^2 - 2*b_r^2 = +1]",
           headerHex: "0x47",
           formulaStr: "(" + (3 * qOdd) + " * 2^" + exp + " + 3)^2 - 2*(2)^2",
-          p: p1,
-          coords: [a1, b1],
+          p: dec1.prime,
+          coords: dec1.coords,
           hasZ2Norm: true,
           signMode: "N-1",
-          F: f1,
+          F: zFromNum(3 * qOdd).shl(exp + 1),
           fDesc: (3 * qOdd) + " * 2^" + (exp + 1),
           primeFactorsF: pf1,
           wireBytes: wire1,
-          wireHex: "0x" + D.bytesToHex(wire1),
-          tag16: tag1,
+          wireHex: "0x" + Prime.bytesToHex(wire1),
+          tag16: dec1.tag16,
           exp: exp,
           step: qOdd
         };
@@ -913,57 +912,49 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
 
       if (family === "pell_lucas") {
         var qOddL = (step & 1) === 1 ? step : (step + 1);
-        var X2 = zFromNum(3 * qOddL).shl(exp);
-        var a2 = X2.sub(7), b2 = zFromNum(5);
-        var p2 = D.normZ2([a2, b2]);
-        var tag2 = D.computeChiral16Tag(a2, b2);
-        var wire2 = new Uint8Array([(tag2 >> 8) & 255, tag2 & 255, 0x48].concat(D.encodeUleb128(exp), D.encodeUleb128(qOddL)));
-        var f2 = zFromNum(3 * qOddL).shl(exp + 1);
-        var pf2 = uniqueSortedSmallPrimes([2, 3].concat(D.factorSmallOddInt(qOddL)));
+        var wire2 = Prime.packSpecialFormWire(0x48, exp, qOddL);
+        var dec2 = Prime.decodeDescriptor(wire2, 0);
+        var pf2 = uniqueSortedSmallPrimes([2, 3].concat(Prime.factorSmallOddInt(qOddL)));
         return {
           family: "pell_lucas",
           theorem: "Morrison N + 1 Lucas Theorem (BLS75 Thm. 16) on Pell Unit (7, 5)- [a_r^2 - 2*b_r^2 = -1]",
           headerHex: "0x48",
           formulaStr: "(" + (3 * qOddL) + " * 2^" + exp + " - 7)^2 - 2*(5)^2",
-          p: p2,
-          coords: [a2, b2],
+          p: dec2.prime,
+          coords: dec2.coords,
           hasZ2Norm: true,
           signMode: "N+1",
-          F: f2,
+          F: zFromNum(3 * qOddL).shl(exp + 1),
           fDesc: (3 * qOddL) + " * 2^" + (exp + 1),
           primeFactorsF: pf2,
           wireBytes: wire2,
-          wireHex: "0x" + D.bytesToHex(wire2),
-          tag16: tag2,
+          wireHex: "0x" + Prime.bytesToHex(wire2),
+          tag16: dec2.tag16,
           exp: exp,
           step: qOddL
         };
       }
 
-      // Default: Solinas Cyclotomic Phi_24(Y) = Y^8 - Y^4 + 1 = (Y^4 + Y^2 + 1)^2 - 2*(Y^3 + Y)^2 (Frame 0x31)
       var kSol = 513 + 2 * step;
-      var Y = zFromNum(kSol).shl(exp);
-      var y2 = Y.sqr(), y3 = y2.mul(Y), y4 = y2.sqr();
-      var pSol = y4.sqr().sub(y4).add(Z1);
-      var aSol = y4.add(y2).add(Z1), bSol = y3.add(Y);
-      var tagS = D.computeChiral16Tag(aSol, bSol);
-      var wireS = new Uint8Array([(tagS >> 8) & 255, tagS & 255, 0x31].concat(D.encodeUleb128(exp), D.encodeUleb128(step)));
-      var pfS = uniqueSortedSmallPrimes([2].concat(D.factorSmallOddInt(kSol)));
+      var wireS = Prime.packSpecialFormWire(0x31, exp, step);
+      var decS = Prime.decodeDescriptor(wireS, 0);
+      var y4 = zFromNum(kSol).shl(exp).sqr().sqr();
+      var pfS = uniqueSortedSmallPrimes([2].concat(Prime.factorSmallOddInt(kSol)));
       return {
         family: "solinas",
         theorem: "Pocklington / BLS75 Theorem on Solinas Cyclotomic Phi_24(Y) = Y^8 - Y^4 + 1",
         headerHex: "0x31",
         formulaStr: "Phi_24(" + kSol + " * 2^" + exp + ")",
-        p: pSol,
-        coords: [aSol, bSol],
+        p: decS.prime,
+        coords: decS.coords,
         hasZ2Norm: true,
         signMode: "N-1",
         F: y4,
         fDesc: "(" + kSol + ")^4 * 2^" + (4 * exp),
         primeFactorsF: pfS,
         wireBytes: wireS,
-        wireHex: "0x" + D.bytesToHex(wireS),
-        tag16: tagS,
+        wireHex: "0x" + Prime.bytesToHex(wireS),
+        tag16: decS.tag16,
         exp: exp,
         step: step
       };
@@ -997,7 +988,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
             elapsedMs: Date.now() - t0,
             witnessStr: "Composite (/" + sp + ")",
             f2GtP: false,
-            normExact: cand.hasZ2Norm ? D.normZ2(cand.coords).eq(p) : true,
+            normExact: cand.hasZ2Norm ? Prime.normZ2(cand.coords).eq(p) : true,
             transcript: lines.concat(["[REJECT] Small factor " + sp + " divides p."]).join("\n")
           };
         }
@@ -1008,7 +999,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       var remOrder = targetOrder.mod(cand.F);
       var fDivides = remOrder.isZero();
       var f2GtP = cand.F.sqr().gt(p);
-      var normExact = cand.hasZ2Norm ? D.normZ2(cand.coords).eq(p) : true;
+      var normExact = cand.hasZ2Norm ? Prime.normZ2(cand.coords).eq(p) : true;
 
       lines.push("Divisor F    : " + cand.fDesc + " | (" + (cand.signMode === "N+1" ? "p + 1" : "p - 1") + ") -> " + (fDivides ? "EXACT (rem == 0)" : "FAIL"));
       lines.push("Completeness : F^2 > p -> " + (f2GtP ? "VERIFIED (" + cand.F.sqr().bitLength() + "b > " + bits + "b)" : "INSUFFICIENT"));
@@ -1029,7 +1020,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
         };
       }
 
-      var ctx = D.createMontCtx(p);
+      var ctx = Prime.createMontCtx(p);
 
       // 3A. Proth / Generalized Pocklington-Lehmer (N - 1, BLS75 Theorem 4) Unconditional Proof:
       // For each prime divisor r | F, locate minimal witness base a_r in {2, 3, ...} such that:
@@ -1095,7 +1086,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
               }
               var arStd = ctx.fromMont(arMont);
               var diff = arStd.gt(Z0) ? arStd.sub(Z1) : p.sub(Z1);
-              var g = D.gcdBig(diff, p);
+              var g = Prime.gcdBig(diff, p);
               if (g.eq(Z1)) {
                 foundAr = aTry;
                 lines.push("  [r = " + rPrime + "] a_" + rPrime + " = " + aTry + ": a^(p-1) == +1, gcd(a^((p-1)/" + rPrime + ") - 1, p) == 1 (PASS)");
@@ -1159,8 +1150,8 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       // => Delta = P^2 - 4 has Jacobi(Delta, p) == -1 AND forces V_((p+1)/2) == -2 (mod p)!
       var chosenP = 0;
       for (var pTry = 3; pTry < 120; pTry++) {
-        var jMinus = D.jacobiSym(pTry - 2, p);
-        var jPlus = D.jacobiSym(pTry + 2, p);
+        var jMinus = Prime.jacobiSym(pTry - 2, p);
+        var jPlus = Prime.jacobiSym(pTry + 2, p);
         if (jMinus === 1 && jPlus === -1) {
           chosenP = pTry;
           break;
@@ -1183,7 +1174,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       }
 
       var deltaVal = chosenP * chosenP - 4;
-      var gDelta = D.gcdBig(zFromNum(deltaVal), p);
+      var gDelta = Prime.gcdBig(zFromNum(deltaVal), p);
       if (!gDelta.eq(Z1)) {
         return {
           proven: false,
@@ -1236,8 +1227,8 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
 
         for (var pCandR = chosenP; pCandR < 160; pCandR++) {
           var dCand = pCandR * pCandR - 4;
-          if (pCandR !== chosenP && D.jacobiSym(dCand, p) !== -1) continue;
-          if (pCandR !== chosenP && !D.gcdBig(zFromNum(dCand), p).eq(Z1)) continue;
+          if (pCandR !== chosenP && Prime.jacobiSym(dCand, p) !== -1) continue;
+          if (pCandR !== chosenP && !Prime.gcdBig(zFromNum(dCand), p).eq(Z1)) continue;
           var pMontR = pCandR === chosenP ? pMont : ctx.toMont(pCandR);
           if (pCandR !== chosenP) {
             var fullLucPair = ctx.lucasChainPairFromM(pMontR, pp1);
@@ -1250,7 +1241,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
           var vrStd = ctx.fromMont(lPair[0]);
           if (vrStd.eq(Z2)) continue; // r-th power in norm-1 torus; try next Jacobi(-1) Lucas parameter P
           var diffL = vrStd.ge(Z2) ? vrStd.sub(Z2) : vrStd.add(p).sub(Z2);
-          var gL = D.gcdBig(diffL, p);
+          var gL = Prime.gcdBig(diffL, p);
           if (gL.eq(Z1)) {
             foundPr = pCandR;
             lines.push("  [r = " + rLuc + "] P_" + rLuc + " = " + pCandR + ": V_(p+1) == +2, gcd(V_((p+1)/" + rLuc + ") - 2, p) == 1 (PASS)");
@@ -1292,7 +1283,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       var limbs = new Uint32Array(L);
       var st = 1513922103;
       for (var i = 0; i < L; i++) {
-        st = D.prng.stepFwd(st);
+        st = prngPort.stepFwd(st);
         limbs[i] = st >>> 0;
       }
       limbs[0] = (limbs[0] | 1) >>> 0;
@@ -1496,7 +1487,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       }
 
       var tagNaf = Naf.chiral16(enc);
-      var tagPair = D.computeChiral16Tag(a, b);
+      var tagPair = Prime.computeChiral16Tag(a, b);
       var primeBytes = Math.trunc((cand.p.bitLength() + 7) / 8);
       var wireLen = cand.wireBytes.length;
 
@@ -1515,7 +1506,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
     // Exhaustive single-bit fault sweep across a stateless prime wire descriptor (0x31 / 0x47 / 0x48 / 0x40)
     function sweepWireBitFaults(wireBytesIn) {
       var clean = new Uint8Array(wireBytesIn);
-      var cleanHex = D.bytesToHex(clean);
+      var cleanHex = Prime.bytesToHex(clean);
       var totalBits = clean.length * 8;
       var healedCount = 0;
       for (var b = 0; b < clean.length; b++) {
@@ -1523,8 +1514,8 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
           var corrupted = new Uint8Array(clean);
           corrupted[b] ^= (1 << bit);
           try {
-            var h = D.healSisoWireBlob(corrupted);
-            if (D.bytesToHex(h.healedBytes) === cleanHex) healedCount++;
+            var h = Prime.healSisoWireBlob(corrupted);
+            if (Prime.bytesToHex(h.healedBytes) === cleanHex) healedCount++;
           } catch (_) {}
         }
       }
@@ -1670,7 +1661,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
           grid.appendChild(btn);
         }
       }
-      el("wire-hex-live").textContent = "0x" + D.bytesToHex(activeCorruptWire) + " (" + activeCorruptWire.length + " B / " + totalBits + " bits)";
+      el("wire-hex-live").textContent = "0x" + Prime.bytesToHex(activeCorruptWire) + " (" + activeCorruptWire.length + " B / " + totalBits + " bits)";
       if (diffCount === 0) {
         el("nkpi-ecc").textContent = "CLEAN (Chiral16 OK)";
         el("nkpi-ecc").style.color = "var(--pass)";
@@ -1743,7 +1734,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       var found = null;
       for (var tries = 0; tries < 4000; tries++) {
         var cand = buildSpecialFormCandidate(fam, exp, cur);
-        if (D.certifyPrime(cand.p, true)) {
+        if (Prime.certifyPrime(cand.p, true)) {
           var pr = proveSpecialForm(fam, exp, cur);
           if (pr.proven) {
             found = pr;
@@ -1773,7 +1764,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
     el("btn-heal-wire").addEventListener("click", function () {
       try {
         var t0 = Date.now();
-        var h = D.healSisoWireBlob(activeCorruptWire);
+        var h = Prime.healSisoWireBlob(activeCorruptWire);
         activeCorruptWire = new Uint8Array(h.healedBytes);
         renderWireGrid();
         el("wire-audit-log").textContent =
