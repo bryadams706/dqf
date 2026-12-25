@@ -153,7 +153,7 @@
     DQF.defineBrick({
       id: "dqf.vocal_harmonics",
       legacyAlias: "vocalHarmonics",
-      requires: ["z2.p0_quadrature", "dqf.prng_weyl"],
+      requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.music_core", "dqf.fourier_synth"],
       doc: {
         title: "12-Bit Climax Choir, Gang-Vocal & Kinetic Formant Cartridge (LX1)",
         summary: "Bijective 12-bit LX1 Vocal, Gang-Choir & Kinetic Formant Brick (32768..36863): synthesizes chest-rich Gospel/Soul Ooh chorus cushions, 5-voice micro-staggered Stadium Gang Ahh shouts, aspirated breath/scoop + 2950 Hz Singer's-Formant hooks, wide Haas formant chops, and kinetic 16th-note pulse beds.",
@@ -206,6 +206,23 @@
       create: function (ports) {
         var prngPort = ports["dqf.prng_weyl"];
         var prngOps = prngPort.ops;
+        var fsOps = ports["dqf.fourier_synth"].ops;
+
+        function stepSvfInt24Choir(sigIn, stObj, fQ10In, qQ10In, remArr, remBase) {
+          var sig = Math.trunc(sigIn || 0);
+          var fQ10 = clampInt(fQ10In || 128, 8, 420);
+          var qQ10 = clampInt(qQ10In || 320, 220, 900);
+          var bp0 = Math.trunc(stObj.bp || 0);
+          var lp0 = Math.trunc(stObj.lp || 0);
+          var qDamp = fsOps.phiCarryDivInto(qQ10 * bp0, 1024, remArr, remBase);
+          var hp = sig - lp0 - qDamp;
+          var bp1 = clampInt(bp0 + fsOps.phiCarryDivInto(fQ10 * hp, 1024, remArr, remBase + 1), -6800000, 6800000);
+          var lp1 = clampInt(lp0 + fsOps.phiCarryDivInto(fQ10 * bp1, 1024, remArr, remBase + 2), -6800000, 6800000);
+          stObj.hp = cleanZero(hp);
+          stObj.bp = cleanZero(bp1);
+          stObj.lp = cleanZero(lp1);
+          return stObj;
+        }
 
         var GLOTTAL_CACHE_4 = [
           createGlottalTable256(0),
@@ -526,26 +543,30 @@
           var sp = (cue && cue.syllabicPulse !== undefined) ? clampInt(cue.syllabicPulse, 0, 3) : cfg.syllabicPulse;
           var isGang = Boolean((cue && cue.gangShout) || vt === 1);
           var gainBps = clampInt(gainBpsIn || 7600, 800, 9800);
-          var glotTbl = GLOTTAL_CACHE_4[vt];
+          var glotMode = vt === 0 ? 0 : (vt === 2 ? 2 : 1);
+          var glotEntry = fsOps.getVocalGlottalWave2048(glotMode);
+          var tSize = glotEntry.tableSize;
+          var tMask = tSize - 1;
+          var wrapMod20 = tSize * 1048576;
 
           // Fold triad/hook pitches into natural human vocal tessitura (175 Hz .. 720 Hz -> 1750..7200 tenths) via exact 2:1 octaves (CLASS-23!)
-          var baseIncs = [];
+          var baseSteps20 = [];
           for (var vi = 0; vi < nIn; vi++) {
             var fT = Math.max(320, Math.trunc(freqTenthsArr[vi] || 2200));
             while (fT < 1750) fT *= 2;
             while (fT > 7200) fT = Math.trunc(fT / 2);
-            baseIncs.push(Math.max(16, Math.trunc((fT * 16777216) / (SAMPLE_RATE * 10))));
+            baseSteps20.push(Math.max(1024, Math.trunc((fT * wrapMod20 + 240000) / (SAMPLE_RATE * 10))));
           }
           // Gang crowd adds an exact 2:1 upper-octave unison belt when input has <= 2 notes
-          if (isGang && baseIncs.length < 3) {
-            var octInc = baseIncs[0] * 2;
-            if (octInc < 380000) baseIncs.push(octInc);
+          if (isGang && baseSteps20.length < 3) {
+            var octStep = baseSteps20[0] * 2;
+            if (octStep < 680000000) baseSteps20.push(octStep);
           }
 
-          var nV = baseIncs.length;
-          var phC = new Int32Array(nV);
-          var phL = new Int32Array(nV);
-          var phR = new Int32Array(nV);
+          var nV = baseSteps20.length;
+          var phC20 = [];
+          var phL20 = [];
+          var phR20 = [];
           var onsetDelay = new Int32Array(nV);
           var rng = (((seedU32In || 2654435769) >>> 0) ^ ((cfg.code * 40503) >>> 0)) >>> 0;
           if (rng === 0) rng = 2654435769;
@@ -553,10 +574,9 @@
           for (var k = 0; k < nV; k++) {
             rng = prngPort.stepFwd(rng);
             var mixK = prngOps.mixU32(rng);
-            phC[k] = (mixK & 16777215);
-            phL[k] = ((mixK >>> 3) * 193) & 16777215;
-            phR[k] = ((mixK >>> 5) * 317) & 16777215;
-            // Gang crowd staggers voice entries across 0..22 ms (0..1056 samples) for authentic human group attack!
+            phC20.push((mixK & tMask) * 1048576);
+            phL20.push((((mixK >>> 3) * 193) & tMask) * 1048576);
+            phR20.push((((mixK >>> 5) * 317) & tMask) * 1048576);
             onsetDelay[k] = isGang ? (k * 320 + ((mixK >>> 9) & 127)) : 0;
           }
 
@@ -590,6 +610,7 @@
           var svf1L = { bp: 0, lp: 0, hp: 0 }, svf2L = { bp: 0, lp: 0, hp: 0 }, svf3L = { bp: 0, lp: 0, hp: 0 };
           var svf1R = { bp: 0, lp: 0, hp: 0 }, svf2R = { bp: 0, lp: 0, hp: 0 }, svf3R = { bp: 0, lp: 0, hp: 0 };
           var airSvf = { bp: 0, lp: 0, hp: 0 };
+          var remChoir = new Int32Array(24);
           var dcAccL = 0, dcAccR = 0;
 
           var haasLen = 32;
@@ -647,61 +668,56 @@
               pitchDeltaQ15 += (sin256Q10(vibIdx) * vDepth) >> 10;
             }
 
-            var sumL = 0, sumR = 0;
+            var sumL24 = 0, sumR24 = 0;
             for (var v = 0; v < nV; v++) {
               if (i < onsetDelay[v]) continue;
               var vAgeHere = i - onsetDelay[v];
               var vAtk = vAgeHere < 384 ? Math.trunc((vAgeHere * 1024) / 384) : 1024;
-              var cInc = baseIncs[v];
+              var cStep20 = baseSteps20[v];
               if (pitchDeltaQ15 !== 0) {
-                cInc += Math.trunc((cInc * pitchDeltaQ15) / 32768);
+                cStep20 += Math.trunc((cStep20 * pitchDeltaQ15) / 32768);
               }
               var detShift = isGang ? 8 : (ew >= 2 ? 9 : 10);
-              var lInc = cInc - Math.max(1, cInc >>> detShift);
-              var rInc = cInc + Math.max(1, cInc >>> detShift);
+              var lStep20 = cStep20 - Math.max(1, Math.trunc(cStep20 / (1 << detShift)));
+              var rStep20 = cStep20 + Math.max(1, Math.trunc(cStep20 / (1 << detShift)));
 
-              var pC = (phC[v] >>> 10) & 16383;
-              var pL = (phL[v] >>> 10) & 16383;
-              var pR = (phR[v] >>> 10) & 16383;
-              var iC = pC >>> 6, fC = pC & 63;
-              var sC = glotTbl[iC] + Math.trunc(((glotTbl[(iC + 1) & 255] - glotTbl[iC]) * fC) / 64);
-              var iL = pL >>> 6, fL = pL & 63;
-              var sL = glotTbl[iL] + Math.trunc(((glotTbl[(iL + 1) & 255] - glotTbl[iL]) * fL) / 64);
-              var iR = pR >>> 6, fR = pR & 63;
-              var sR = glotTbl[iR] + Math.trunc(((glotTbl[(iR + 1) & 255] - glotTbl[iR]) * fR) / 64);
+              var pC20 = phC20[v], pL20 = phL20[v], pR20 = phR20[v];
+              var sC24 = fsOps.readHermiteWaveInt24(glotEntry.bodyWave, tMask, Math.trunc(pC20 / 1048576) & tMask, Math.trunc(pC20 / 1024) & 1023);
+              var sL24 = fsOps.readHermiteWaveInt24(glotEntry.bodyWave, tMask, Math.trunc(pL20 / 1048576) & tMask, Math.trunc(pL20 / 1024) & 1023);
+              var sR24 = fsOps.readHermiteWaveInt24(glotEntry.bodyWave, tMask, Math.trunc(pR20 / 1048576) & tMask, Math.trunc(pR20 / 1024) & 1023);
 
               var wC = ew === 0 ? 720 : (ew === 3 ? 220 : 380);
               var wSide = ew === 0 ? 152 : (ew === 3 ? 640 : 460);
               var wCross = 1024 - wC - wSide;
-              var vL = (((sC * wC + sL * wSide + sR * wCross) >> 10) * vAtk) >> 10;
-              var vR = (((sC * wC + sR * wSide + sL * wCross) >> 10) * vAtk) >> 10;
+              var vL24 = Math.trunc((Math.trunc((sC24 * wC + sL24 * wSide + sR24 * wCross) / 1024) * vAtk) / 1024);
+              var vR24 = Math.trunc((Math.trunc((sC24 * wC + sR24 * wSide + sL24 * wCross) / 1024) * vAtk) / 1024);
               if (ew === 2 && nV >= 2) {
-                if (v === 1) vR = (vR * 640) >> 10;
-                else if (v === 2) vL = (vL * 640) >> 10;
+                if (v === 1) vR24 = Math.trunc((vR24 * 640) / 1024);
+                else if (v === 2) vL24 = Math.trunc((vL24 * 640) / 1024);
               }
-              sumL += vL;
-              sumR += vR;
+              sumL24 += vL24;
+              sumR24 += vR24;
 
-              phC[v] = (phC[v] + cInc) & 16777215;
-              phL[v] = (phL[v] + lInc) & 16777215;
-              phR[v] = (phR[v] + rInc) & 16777215;
+              pC20 += cStep20; if (pC20 >= wrapMod20) pC20 %= wrapMod20; phC20[v] = pC20;
+              pL20 += lStep20; if (pL20 >= wrapMod20) pL20 %= wrapMod20; phL20[v] = pL20;
+              pR20 += rStep20; if (pR20 >= wrapMod20) pR20 %= wrapMod20; phR20[v] = pR20;
             }
 
             var normDiv = 1024 + (nV - 1) * 620;
-            var glotOutL = Math.trunc((sumL * 1024) / normDiv);
-            var glotOutR = Math.trunc((sumR * 1024) / normDiv);
+            var glotOutL24 = Math.trunc((sumL24 * 1024) / normDiv);
+            var glotOutR24 = Math.trunc((sumR24 * 1024) / normDiv);
 
-            // Aspirated consonant/glottal air burst (band-passed ~3 kHz breath)
-            var airL = 0, airR = 0;
+            // Aspirated 24-bit Phi_s consonant/glottal air burst (band-passed ~3000 Hz breath)
+            var airL24 = 0, airR24 = 0;
             if (breathEnv20 > 2048) {
               rng = prngPort.stepFwd(rng);
               var bMix = prngOps.mixU32(rng);
-              var noiseQ10 = (bMix & 1023) - 512;
-              stepSvfQ10(noiseQ10, airSvf, 360, 420);
-              var airAmp10 = breathEnv20 >> 10;
+              var noise24 = ((bMix & 4095) - 2048) * 512;
+              stepSvfInt24Choir(noise24, airSvf, 360, 420, remChoir, 18);
+              var airAmp10 = breathEnv20 >>> 10;
               var airGain10 = vt === 3 ? 250 : (bs === 2 ? 220 : 140);
-              airL = (((airSvf.bp * airAmp10) >> 10) * airGain10) >> 10;
-              airR = ew >= 2 ? cleanZero(-airL) : airL;
+              airL24 = Math.trunc((Math.trunc((airSvf.bp * airAmp10) / 1024) * airGain10) / 1024);
+              airR24 = ew >= 2 ? cleanZero(-airL24) : airL24;
               breathEnv20 = Math.max(0, breathEnv20 - Math.max(1, Math.trunc(breathEnv20 / tauBreath)));
             }
 
@@ -713,61 +729,56 @@
             var q2 = vt === 3 ? 280 : 320;
             var q3 = vt === 3 ? 270 : 350;
 
-            var inL = glotOutL + airL;
-            var inR = glotOutR + airR;
+            var inL24 = glotOutL24 + airL24;
+            var inR24 = glotOutR24 + airR24;
             var rOff = ew >= 2 ? 6 : 2;
-            stepSvfQ10(inL, svf1L, f1Cut, q1);
-            stepSvfQ10(inL, svf2L, f2Cut, q2);
-            stepSvfQ10(inL, svf3L, f3Cut, q3);
-            stepSvfQ10(inR, svf1R, f1Cut + rOff, q1);
-            stepSvfQ10(inR, svf2R, Math.max(24, f2Cut - rOff), q2);
-            stepSvfQ10(inR, svf3R, Math.min(410, f3Cut + rOff), q3);
+            stepSvfInt24Choir(inL24, svf1L, f1Cut, q1, remChoir, 0);
+            stepSvfInt24Choir(inL24, svf2L, f2Cut, q2, remChoir, 3);
+            stepSvfInt24Choir(inL24, svf3L, f3Cut, q3, remChoir, 6);
+            stepSvfInt24Choir(inR24, svf1R, f1Cut + rOff, q1, remChoir, 9);
+            stepSvfInt24Choir(inR24, svf2R, Math.max(24, f2Cut - rOff), q2, remChoir, 12);
+            stepSvfInt24Choir(inR24, svf3R, Math.min(410, f3Cut + rOff), q3, remChoir, 15);
 
-            // Formant spectral balance matched to harvested families:
-            // vt=0 ("Ooh" pad): Chest lp + F1 bp dominant (zero harshness over guitars)
-            // vt=1 (Gang "Ahh"): Open F1 + strong F2 + clear F3 crowd projection
-            // vt=2 (Diphthong): Balanced Chest + F1->F2 glide + breath
-            // vt=3 (Belted Ring): Elevated 2950 Hz F3 Singer's Formant ring
             var gChest = vt === 0 ? 540 : (vt === 1 ? 260 : 310);
             var gF1 = vt === 0 ? 560 : (vt === 1 ? 640 : 580);
             var gF2 = vt === 0 ? 150 : (vt === 1 ? 470 : 440);
             var gF3 = vt === 0 ? 64 : (vt === 3 ? 430 : 280);
 
-            var vowL = ((svf1L.lp * gChest + svf1L.bp * gF1 + svf2L.bp * gF2 + svf3L.bp * gF3) >> 10) + airL;
-            var vowR = ((svf1R.lp * gChest + svf1R.bp * gF1 + svf2R.bp * gF2 + svf3R.bp * gF3) >> 10) + airR;
+            var vowL24 = Math.trunc((svf1L.lp * gChest + svf1L.bp * gF1 + svf2L.bp * gF2 + svf3L.bp * gF3) / 1024) + airL24;
+            var vowR24 = Math.trunc((svf1R.lp * gChest + svf1R.bp * gF1 + svf2R.bp * gF2 + svf3R.bp * gF3) / 1024) + airR24;
 
             if (haasTap > 0) {
-              haasRing[haasPtr] = vowR;
+              haasRing[haasPtr] = vowR24;
               var tapIdx = (haasPtr - haasTap + haasLen) & (haasLen - 1);
               var delayedR = haasRing[tapIdx];
               haasPtr = (haasPtr + 1) & (haasLen - 1);
-              vowR = ew === 3 ? delayedR : ((vowR * 420 + delayedR * 604) >> 10);
+              vowR24 = ew === 3 ? delayedR : Math.trunc((vowR24 * 420 + delayedR * 604) / 1024);
             }
 
-            var dcL = stepDcBlockQ18(vowL, dcAccL);
-            var dcR = stepDcBlockQ18(vowR, dcAccR);
+            var dcL = stepDcBlockQ18(vowL24, dcAccL);
+            var dcR = stepDcBlockQ18(vowR24, dcAccR);
             dcAccL = dcL[1];
             dcAccR = dcR[1];
 
-            var satL = Math.trunc((dcL[0] * 1340) / (920 + Math.abs(dcL[0])));
-            var satR = Math.trunc((dcR[0] * 1340) / (920 + Math.abs(dcR[0])));
-            var shapedL = (satL * envQ10) >> 10;
-            var shapedR = (satR * envQ10) >> 10;
+            var satL24 = Math.trunc((dcL[0] * 4700000) / (2550000 + Math.abs(dcL[0])));
+            var satR24 = Math.trunc((dcR[0] * 4700000) / (2550000 + Math.abs(dcR[0])));
+            var shapedL24 = Math.trunc((satL24 * envQ10) / 1024);
+            var shapedR24 = Math.trunc((satR24 * envQ10) / 1024);
 
             var endEnv10 = (nSamples - i < tailFade) ? Math.trunc(((nSamples - i) * 1024) / tailFade) : 1024;
             var cuePanSign = (cue && cue.panSign !== undefined) ? Math.trunc(cue.panSign) : 0;
             var panLQ10 = cuePanSign > 0 ? 640 : 1024;
             var panRQ10 = cuePanSign < 0 ? 640 : 1024;
-            var rawL24 = Math.trunc(((((shapedL * endEnv10) >> 10) * 7400) * gainBps) / 10000);
-            var rawR24 = Math.trunc(((((shapedR * endEnv10) >> 10) * 7400) * gainBps) / 10000);
-            var outL = clampInt((rawL24 * panLQ10) >> 10, -INT24_MAX, INT24_MAX);
-            var outR = clampInt((rawR24 * panRQ10) >> 10, -INT24_MAX, INT24_MAX);
+            var rawL24 = fsOps.phiCarryDivInto(Math.trunc((shapedL24 * endEnv10) / 1024) * gainBps, 10000, remChoir, 21);
+            var rawR24 = fsOps.phiCarryDivInto(Math.trunc((shapedR24 * endEnv10) / 1024) * gainBps, 10000, remChoir, 22);
+            var outL = clampInt(Math.trunc((rawL24 * panLQ10) / 1024), -INT24_MAX, INT24_MAX);
+            var outR = clampInt(Math.trunc((rawR24 * panRQ10) / 1024), -INT24_MAX, INT24_MAX);
             pcmL[i] = outL;
             pcmR[i] = outR;
             var mag = Math.max(Math.abs(outL), Math.abs(outR));
             if (mag > peak) peak = mag;
           }
-
+          pcmL[0] = 0; pcmR[0] = 0;
           return { pcmL: pcmL, pcmR: pcmR, peak: peak };
         }
 

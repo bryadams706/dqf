@@ -42,21 +42,21 @@
     },
     "pcm_alnico_tube_chord": {
       "frames": 13440,
-      "peak": 5390062,
-      "hostFp": "48000:13440:6185:64",
-      "exactLsbFnv32": "0x69B4C71F"
+      "peak": 3824489,
+      "hostFp": "48000:13440:53142:256",
+      "exactLsbFnv32": "0x09B782CA"
     },
     "pcm_snare_profile0": {
       "frames": 18240,
-      "peak": 6054003,
-      "hostFp": "48000:18240:47202:27",
-      "exactLsbFnv32": "0xBE5C2369"
+      "peak": 2533820,
+      "hostFp": "48000:18240:20822:75",
+      "exactLsbFnv32": "0x7AF26CC4"
     },
     "pcm_b20_cymbal_16": {
       "frames": 66240,
       "peak": 4800000,
-      "hostFp": "48000:66240:40230:87",
-      "exactLsbFnv32": "0xACACFF09"
+      "hostFp": "48000:66240:48750:5",
+      "exactLsbFnv32": "0xC33EB8E0"
     },
     "pcm_sfx_wire_heal": {
       "frames": 11040,
@@ -69,16 +69,16 @@
       "z12Fnv32": "0xA10589D0",
       "audio": {
         "frames": 645600,
-        "peak": 6543097,
-        "hostFp": "48000:645600:4091:210",
-        "exactLsbFnv32": "0x3788B462"
+        "peak": 6543077,
+        "hostFp": "48000:645600:54790:51",
+        "exactLsbFnv32": "0xD06A053E"
       }
     },
     "pcm_kx1_snare_flam": {
       "frames": 23760,
-      "peak": 8223813,
-      "hostFp": "48000:23760:13579:158",
-      "exactLsbFnv32": "0x0842A246"
+      "peak": 3621995,
+      "hostFp": "48000:23760:60871:140",
+      "exactLsbFnv32": "0xD563BCB7"
     }
   }
 }

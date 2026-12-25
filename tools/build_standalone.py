@@ -73,6 +73,7 @@ OPTIONAL_LOCAL_TARGETS: List[Tuple[str, str]] = [
     ("../dqf-research/web_vault/templates/rosetta_solver.template.html", "../dqf-research/web/rosetta_solver.html"),
     ("../dqf-research/web_vault/templates/music_lab.template.html", "../dqf-research/web/dqf_music_lab.html"),
     ("../dqf-research/web_vault/templates/ui_playground.template.html", "../dqf-research/web/dqf_ui_playground.html"),
+    ("../dqf-research/web_vault/templates/studio_v4.template.html", "../dqf-research/web/dqf_studio_v4.html"),
     ("../dqf-research/web_vault/templates/dqf_deck.template.html", "../dqf-research/web/dqf_deck.html"),
 ]
 

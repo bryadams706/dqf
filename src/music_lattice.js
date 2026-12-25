@@ -2428,7 +2428,7 @@
     // ---- 0C. Brick Registration: dqf.cymbal_cartridge (12-Bit B20 Bronze Physical-Modal Crash & CY1 Self-Healing Patch) ----
     var cymbalCartridgeBrick = DQF.defineBrick({
       id: "dqf.cymbal_cartridge",
-      requires: ["dqf.prng_weyl", "dqf.dsp_filter"],
+      requires: ["dqf.prng_weyl", "dqf.dsp_filter", "dqf.fourier_synth"],
       legacyAlias: "cymbalCartridge",
       doc: {
         summary: "Zero-float 4-branch Hadamard waveguide plate (FDN-4) + Chladni B20 bronze crash cymbal cartridge with time-darkening air absorption & 1-bit self-healing CY1 patch hex.",
@@ -2469,6 +2469,7 @@
         var prngPort = ports["dqf.prng_weyl"];
         var prngOps = prngPort.ops;
         var dspOps = ports["dqf.dsp_filter"].ops;
+        var fsOps = ports["dqf.fourier_synth"].ops;
 
         var ALLOY_SPECS_8 = [
           { id: 0, label: "14in Fast Studio Thin Crash",         pitchScale: 1180, durMs: 980 },
@@ -2756,19 +2757,17 @@
               plateMod = ((plateMod * 620) >> 10) + ((t2 * 220 + t3 * 340) >> 10);
             }
 
-            // 3. Cascaded Cross-PM Edge Modes ([3671..8713] Hz): strong +-90 deg Bessel carrier-null PM + fast handoff into smooth bronze wash!
-            var hiFm24 = (plateMod * turbDepth * 88) + (bpNoise << 11);
-            ph24[8]  = (ph24[8]  + inc24[8]  + hiFm24) & 16777215;
-            var s8  = sin16384(((ph24[8]  >>> 10) + ((bpNoise * 5) >> 1)) & 16383);
-            ph24[9]  = (ph24[9]  + inc24[9]  - hiFm24) & 16777215;
-            var s9  = sin16384(((ph24[9]  >>> 10) + (s8 * 3)) & 16383);
-            ph24[10] = (ph24[10] + inc24[10] + (hiFm24 >> 1)) & 16777215;
-            var s10 = sin16384(((ph24[10] >>> 10) - (s9 * 3)) & 16383);
-            ph24[11] = (ph24[11] + inc24[11] - (hiFm24 >> 1)) & 16777215;
-            var s11 = sin16384(((ph24[11] >>> 10) + (s10 * 3) - ((bpNoise * 3) >> 1)) & 16383);
-            var hiModalL = (((s8 * 300 + s9 * 240 + s10 * 260 + s11 * 224) >> 10) * hiModalEnv10) >> 10;
-            var hiModalR = (((s8 * 224 - s9 * 300 + s10 * 240 - s11 * 260) >> 10) * hiModalEnv10) >> 10;
-            var ringBurst = ((((s8 * s9) >> 10) + ((s10 * s11) >> 10)) * ((hiModalEnv10 * 640 + 384) >> 10)) >> 10;
+            // 3. 24-Bit N = 16,384 24-Mode Chladni B20 Bronze IFFT Plate Modes (replaces harsh 4-oscillator Q10 FM ring-modulator!)
+            var cymModal = fsOps.getDrumModalWaves16384(2);
+            var cymMask = cymModal.tableSize - 1;
+            var cymPosQ10 = Math.trunc((i * pitchScale) + ((plateMod * turbDepth) >> 3));
+            var cymIdxL = (cymPosQ10 >>> 10) & cymMask;
+            var cymFrac = cymPosQ10 & 1023;
+            var chL24 = fsOps.readHermiteWaveInt24(cymModal.waveL, cymMask, cymIdxL, cymFrac);
+            var chR24 = fsOps.readHermiteWaveInt24(cymModal.waveR, cymMask, (cymIdxL + 137) & cymMask, cymFrac);
+            var hiModalL = Math.trunc((Math.trunc(chL24 / 2048) * hiModalEnv10) / 1024);
+            var hiModalR = Math.trunc((Math.trunc(chR24 / 2048) * hiModalEnv10) / 1024);
+            var ringBurst = Math.trunc((Math.trunc(((hiModalL - hiModalR) * ((hiModalEnv10 * 540 + 320) >> 10)) / 1024) * 520) / 1024);
 
             var plateAbs = Math.abs(plateMod);
             var crestGate10 = 310 + ((plateAbs * (520 + cfg.turbulence * 150)) >> 10) + (((plateAbs * plateAbs) >> 11) * (1 + cfg.turbulence));
@@ -3192,7 +3191,7 @@
     // ---- 1. Brick Registration: dqf.music_lattice ----
     var musicLatticeBrick = DQF.defineBrick({
       id: "dqf.music_lattice",
-      requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.cymbal_cartridge", "dqf.guitar_waveguide"],
+      requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.cymbal_cartridge", "dqf.guitar_waveguide", "dqf.fourier_synth", "dqf.ref_amp"],
       optional: ["dqf.kinematic_lexicon", "wire.radix5_48", "dqf.tone_forge"],
       legacyAlias: "music",
       doc: {
@@ -3215,6 +3214,8 @@
         var distOps = ports["dqf.distortion_cartridge"].ops;
         var cymOps = ports["dqf.cymbal_cartridge"].ops;
         var gwOps = ports["dqf.guitar_waveguide"].ops;
+        var fsOps = ports["dqf.fourier_synth"].ops;
+        var raOps = ports["dqf.ref_amp"].ops;
 
         function encodeOrbit53(aIn, bIn) {
           var a = Math.trunc(aIn), b = Math.trunc(bIn);
@@ -3470,97 +3471,33 @@
           var nV = freqTenthsArr ? freqTenthsArr.length : 0;
           if (nV === 0) return { pcmL: pcmL, pcmR: pcmR, peak: 0 };
           var artic = optArtic || {};
-          if (mode === "dqf_dist") {
-            // CLASS-32 + CLASS-33 Extracted Pitch-Locked Dispersive Steel-String Waveguide (dqf.guitar_waveguide / GW1 -> dqf.distortion_cartridge / DX1):
-            var isPalmGtr = Boolean(artic.palmMute);
+          if (mode === "dqf_dist" || mode === "tube" || mode === "fuzz" || mode === "wall_fuzz" || mode === "palm" || mode === "chorus" || mode === "wah") {
+            // Unified 24-Bit Ideal-Ideal Analytical Fourier Guitar + Dedicated 4x12 Mic Staging (FS101008D03 -> RA1 24-bit EL34 + 128-tap Wasm Cab):
+            // Every guitar track uses the EXACT SAME Pure Ideal Guitar wave and differs strictly by amp gain & microphone placement!
+            var isPalmGtr = Boolean(mode === "palm" || artic.palmMute);
             var isLegatoGtr = Boolean(!isPalmGtr && artic.legatoSlur);
-            var isPinchGtr = Boolean(!isPalmGtr && artic.pinchHarmonic);
-            var distCfgGtr = distOps.decodeDist13(artic.distCode || distOps.encodeDist13(distOps.DISTORTION_PRESETS_6[0]));
-            var distRigGtr = distOps.createRigState();
-            var isCleanTopoGtr = Boolean(distCfgGtr.topology === 1 && distCfgGtr.driveIdx <= 2);
-            var isDrivenGtr = Boolean(distCfgGtr.driveIdx >= 3);
-            var isCleanChordGtr = Boolean(isCleanTopoGtr && nV >= 3);
-            var cartPickupGtr = (artic.pickupMode !== undefined && artic.pickupMode >= 0)
-              ? Math.trunc(artic.pickupMode)
-              : resolveAutoPickupMode(distCfgGtr, mode);
-            var slideFromTGtr = (artic.slideFromTenths > 0) ? Math.trunc(artic.slideFromTenths) : 0;
-            var maxRakeStep = nV > 1 ? Math.max(0, Math.trunc(Math.trunc(nSamples / 4) / (nV - 1))) : 0;
-            var defRake = (nV > 1 && slideFromTGtr === 0)
-              ? Math.min(maxRakeStep, isCleanChordGtr ? 240 : (distCfgGtr.driveIdx >= 4 ? 340 : 560))
-              : 0;
-            var rollSmpGtr = artic.rollSamples !== undefined ? Math.trunc(artic.rollSamples) : defRake;
-            var gwCodeUse = (typeof artic.gwCode12 === "number" && artic.gwCode12 >= gwOps.GW1_BASE && artic.gwCode12 < gwOps.GW1_BASE + gwOps.GW1_SPAN)
-              ? Math.trunc(artic.gwCode12)
-              : gwOps.encodeGw12(isCleanTopoGtr ? gwOps.GW_PRESETS_6[1].spec : gwOps.GW_PRESETS_6[0].spec);
-            var jackRes = gwOps.renderGuitarJackQ10(freqTenthsArr, nSamples, gwCodeUse, {
+            var hasExplicitDist = (artic.distCode !== undefined && artic.distCode > 0);
+            var distCfgGtr = (mode === "dqf_dist" || hasExplicitDist)
+              ? distOps.decodeDist13(artic.distCode || distOps.encodeDist13(distOps.DISTORTION_PRESETS_6[0]))
+              : null;
+            var isCleanGtr = Boolean(!isPalmGtr && (mode === "chorus" || (distCfgGtr && distCfgGtr.topology === 1 && distCfgGtr.driveIdx <= 2)));
+            var effDriveIdx = distCfgGtr
+              ? distCfgGtr.driveIdx
+              : (isCleanGtr ? 1 : (mode === "tube" ? 3 : (mode === "wall_fuzz" ? 6 : 5)));
+            var isLeadMicGtr = Boolean(artic.isLeadMic || (!isCleanGtr && !isPalmGtr && nV === 1));
+            return raOps.renderIdealGuitarMikedInt24(freqTenthsArr, durationMs, {
               palmMute: isPalmGtr,
               legatoSlur: isLegatoGtr,
-              pinchHarmonic: isPinchGtr,
-              isCleanTopology: isCleanTopoGtr,
-              isDrivenCart: isDrivenGtr,
-              sustainComp: distCfgGtr.sustainComp,
+              isClean: isCleanGtr,
+              isLeadMic: isLeadMicGtr,
+              driveIdx: effDriveIdx,
+              panBias: panBias,
+              gainBps: gainBps,
               velQ10: Math.max(380, Math.min(1024, Math.trunc(artic.velQ10 || 900))),
-              pickupMode: cartPickupGtr,
-              slideFromTenths: slideFromTGtr,
-              obliqueBend: Boolean(artic.obliqueBend),
-              rollSamples: rollSmpGtr,
-              pickAngle: Math.trunc(artic.pickAngle || 0),
-              pickCombShift: Math.trunc(artic.pickCombShift || 0),
-              residualCarry: Boolean(artic.residualCarry),
-              allowVibrato: Boolean(artic.allowVibrato),
+              slideFromTenths: artic.slideFromTenths > 0 ? Math.trunc(artic.slideFromTenths) : 0,
+              rollSamples: artic.rollSamples,
               fretMute: Boolean(artic.fretMute)
             });
-            var jL = jackRes.jackL, jR = jackRes.jackR, tEnv10 = jackRes.tailEnv10, pPick = jackRes.postPickQ10;
-            var useDualGtr = Boolean(jackRes.useDualTake);
-            var isMuffGtr = (distCfgGtr.topology === 4);
-            var fretMuteGtr = Boolean(artic.fretMute);
-            var tailFadeGtr = fretMuteGtr
-              ? Math.max(240, Math.trunc((SAMPLE_RATE * 24) / 1000))
-              : Math.max(128, Math.trunc((SAMPLE_RATE * 20) / 1000));
-            var panLGtr = panBias < 0 ? 1024 : (panBias > 0 ? 780 : 960);
-            var panRGtr = panBias > 0 ? 1024 : (panBias < 0 ? 780 : 960);
-            var cabHaasGtr = new Int32Array(16), cabPtrGtr = 0, ribLpGtr = 0;
-            var postPunch14 = 16384;
-            var peakGtr = 0;
-            for (var gi = 0; gi < nSamples; gi++) {
-              var sh = distOps.stepStereoQ10(distRigGtr, jL[gi], jR[gi], distCfgGtr);
-              var gOutL = 0, gOutR = 0;
-              if (useDualGtr || isMuffGtr || distCfgGtr.topology === 0) {
-                gOutL = sh[0] + pPick[gi];
-                gOutR = sh[1] + pPick[gi];
-              } else {
-                var dCabR = cabHaasGtr[(cabPtrGtr + 16 - 13) & 15];
-                cabHaasGtr[cabPtrGtr] = sh[1];
-                cabPtrGtr = (cabPtrGtr + 1) & 15;
-                if (distCfgGtr.cabBody >= 1) {
-                  gOutL = sh[0];
-                  gOutR = dCabR;
-                } else {
-                  ribLpGtr += ((dCabR - ribLpGtr) * 620) >> 10;
-                  gOutL = sh[0];
-                  gOutR = ribLpGtr;
-                }
-              }
-              var pBoost10 = ((postPunch14 >> 4) * (isCleanChordGtr ? 125 : (isPalmGtr ? 275 : 310))) >> 10;
-              if (postPunch14 > 32) postPunch14 = (postPunch14 * 16210) >> 14;
-              var pCont10 = isDrivenGtr
-                ? Math.min(1260, (isPalmGtr ? 140 : 195) + ((tEnv10[gi] * 829) >> 10) + pBoost10)
-                : Math.min(1140, 1024 + pBoost10);
-              gOutL = (gOutL * pCont10) >> 10;
-              gOutR = (gOutR * pCont10) >> 10;
-              var remTG = nSamples - gi;
-              var linEG = (remTG < tailFadeGtr) ? Math.trunc((remTG * 1024) / tailFadeGtr) : 1024;
-              var endEG = (fretMuteGtr && linEG < 1024) ? Math.trunc((linEG * (linEG + 1024)) / 2048) : linEG;
-              var rawGL = Math.trunc((Math.trunc((gOutL * endEG * 7600) / 1024) * gainBps) / 10000);
-              var rawGR = Math.trunc((Math.trunc((gOutR * endEG * 7600) / 1024) * gainBps) / 10000);
-              var sGL = Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((rawGL * panLGtr) / 1024)));
-              var sGR = Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((rawGR * panRGtr) / 1024)));
-              pcmL[gi] = sGL;
-              pcmR[gi] = sGR;
-              var mG = Math.max(Math.abs(sGL), Math.abs(sGR));
-              if (mG > peakGtr) peakGtr = mG;
-            }
-            return { pcmL: pcmL, pcmR: pcmR, peak: peakGtr };
           }
           var isPiano = (mode === "piano_grand");
           var isRhodes = (mode === "ep_rhodes");
@@ -4245,7 +4182,19 @@
         // O(1) Sliding-Window S20 Guitar/Synth Engine + 2-Stage Pre-EQ/Muff/Tube Amp + Stereo 4x12 Cab + Picked SVT Bass + Wah:
         // (-2, 2)^8 * (3, -2) == (860928, -608768) in Z[sqrt(2)] (0 heap allocs/sample, 0 drift)
         function renderVoicesInt24(freqTenthsArr, durationMs, waveMode, gainBps, panBias, optArtic) {
-          if (waveMode === "piano_grand" || waveMode === "ep_rhodes" || waveMode === "vocal_choir" || waveMode === "dqf_dist") {
+          if (waveMode === "bass_svt") {
+            return raOps.renderIdealBassSvtInt24(freqTenthsArr, durationMs, {
+              gainBps: gainBps,
+              velQ10: optArtic && optArtic.velQ10,
+              articMode: optArtic && optArtic.bassArticMode
+            });
+          }
+          if (
+            waveMode === "piano_grand" || waveMode === "ep_rhodes" || waveMode === "vocal_choir" ||
+            waveMode === "dqf_dist" || waveMode === "tube" || waveMode === "fuzz" ||
+            waveMode === "wall_fuzz" || waveMode === "palm" || waveMode === "chorus" ||
+            waveMode === "wah"
+          ) {
             return renderStudioInstrumentInt24(freqTenthsArr, durationMs, waveMode, gainBps, panBias, optArtic);
           }
           var nSamples = Math.max(256, Math.trunc((SAMPLE_RATE * durationMs) / 1000));
@@ -5000,326 +4949,327 @@
             : (kind === "kick_r" ? 1008
             : ((kind === "tom_lo" || kind === "tom_room_lo") ? 1024 : (kind === "tom_room_hi" ? 690 : (kind === "tom_hi" ? 660 : 980)))))));
 
+          // Native 24-Bit Splice-Calibrated IFFT Modal + Phi_s-Conserving Drum & B20 Cymbal Synthesizer (0 Q10 10-bit quantization grit!):
+          var besselShellModal = (kind === "snare" || kind === "snare_off" || kind === "ghost" || kind === "tom_hi" || kind === "tom_mid" || kind === "tom_lo" || isBigRoomTom)
+            ? fsOps.getDrumModalWaves16384(0)
+            : null;
+          var bronzePlateModal = (isAnyHat || isAnyRide || isMonoElecCym)
+            ? fsOps.getDrumModalWaves16384(isAnyHat ? 1 : 2)
+            : null;
+          var remDrum = new Int32Array(12);
+          var prevWhite24 = 0, prevHp24 = 0, bp24 = 0, lp24 = 0, beaterLp24 = 0;
+          var cymLp1L24 = 0, cymLp2L24 = 0, cymLp1R24 = 0, cymLp2R24 = 0;
+          var cymLowL24 = 0, cymLowR24 = 0, cymLow2L24 = 0, cymLow2R24 = 0;
+          var pcmHold24 = 0;
+
+          function sin24FromPh24(p24) {
+            var idx14 = (p24 >>> 10) & 16383;
+            var sub10 = p24 & 1023;
+            var y0 = sin16384(idx14);
+            var y1 = sin16384((idx14 + 1) & 16383);
+            return y0 * 2048 + Math.trunc(((y1 - y0) * 2048 * sub10) / 1024);
+          }
+
           for (var i = 0; i < nSamples; i++) {
             rng = prngPort.stepFwd(rng);
             var mixedNoise = prngOps.mixU32(rng);
-            var whiteQ10 = (mixedNoise & 2047) - 1024;
-            var hpQ10 = Math.max(-1024, Math.min(1024, whiteQ10 - prevNoise));
-            prevNoise = whiteQ10;
-            // Nyquist-clamped 2nd-order high-shelf air shimmer (6-14 kHz B20 bronze sheen)
-            var airQ10 = Math.max(-1024, Math.min(1024, hpQ10 - prevHp));
-            prevHp = hpQ10;
+            var white24 = ((mixedNoise & 8191) - 4096) * 512; // +-2,097,152 smooth 24-bit excitation
+            var hp24 = Math.max(-2097152, Math.min(2097152, white24 - prevWhite24));
+            prevWhite24 = white24;
+            var air24 = Math.max(-2097152, Math.min(2097152, hp24 - prevHp24));
+            prevHp24 = hp24;
 
-            // 2-pole integer SVF bandpass (~2150..2850 Hz) for focused snare-wire snap + warm ~700 Hz felt-beater low-pass
-            var highSvf = whiteQ10 - lpState - ((380 * bpState) >> 10);
-            bpState = Math.max(-1536, Math.min(1536, bpState + ((svfCut * highSvf) >> 10)));
-            lpState = Math.max(-1536, Math.min(1536, lpState + ((svfCut * bpState) >> 10)));
-            beaterLp = beaterLp + ((110 * (lpState - beaterLp)) >> 10);
+            // 24-bit Phi_s-conserving 2-pole SVF bandpass (~2150..2850 Hz snare-wire snap) + ~700 Hz felt-beater low-pass
+            var highSvf24 = white24 - lp24 - fsOps.phiCarryDivInto(380 * bp24, 1024, remDrum, 0);
+            bp24 = Math.max(-3145728, Math.min(3145728, bp24 + fsOps.phiCarryDivInto(svfCut * highSvf24, 1024, remDrum, 1)));
+            lp24 = Math.max(-3145728, Math.min(3145728, lp24 + fsOps.phiCarryDivInto(svfCut * bp24, 1024, remDrum, 2)));
+            beaterLp24 += fsOps.phiCarryDivInto(110 * (lp24 - beaterLp24), 1024, remDrum, 3);
 
-            var eSnap10 = envSnap >> 4;
-            var eShell10 = envShell >> 4;
-            var eTail10 = envTail >> 4;
-            var eWire10 = envWire20 >> 10;
-            var endFade = Math.min(1024, Math.trunc(((nSamples - i) * 1024) / 192));
-            var sigL10 = 0, sigR10 = 0;
+            var eSnap14 = envSnap;
+            var eShell14 = envShell;
+            var eTail14 = envTail;
+            var eWire14 = envWire20 >>> 6;
+            var endFade10 = Math.min(1024, Math.trunc(((nSamples - i) * 1024) / 192));
+            var sigL24 = 0, sigR24 = 0;
 
             if (kind === "kick" || kind === "kick_r" || kind === "kick_metal") {
-              // 1. Kick 505, Twin-Pedal Kick_R & Sub-Click Heavy/Metal Kick (562 Hz beater click -> 50 Hz 7769 bps chest thump):
-              var kAtk10 = i < 32 ? Math.trunc((i * 1024) / 32) : 1024;
+              // 1. 24-Bit Splice-Calibrated Studio Kick (468 Hz wooden beater knock -> 50..56 Hz sub chest fundamental, maxStep <= 450,000):
+              var kAtk10 = i < 44 ? Math.trunc((i * 1024) / 44) : 1024;
               var baseKHz = kind === "kick_metal" ? 50 : (kind === "kick_r" ? 56 : 54);
-              var snapKHz = kind === "kick_metal" ? 158 : (kind === "kick_r" ? 142 : 132);
-              var fHz = baseKHz + ((snapKHz * eSnap10) >> 10) + ((28 * eShell10) >> 10);
+              var snapKHz = kind === "kick_metal" ? 156 : (kind === "kick_r" ? 140 : 130);
+              var fHz = baseKHz + Math.trunc((snapKHz * eSnap14) / 16384) + Math.trunc((28 * eShell14) / 16384);
               var kInc24 = Math.trunc((fHz * 16777216) / SAMPLE_RATE);
               ph24 = (ph24 + kInc24) & 16777215;
-              var clickMul = kind === "kick_metal" ? 562 : 0;
-              ph2_24 = kind === "kick_metal"
-                ? ((ph2_24 + Math.trunc((clickMul * 16777216) / SAMPLE_RATE)) & 16777215)
-                : ((ph2_24 + Math.trunc((kInc24 * 12) / 5)) & 16777215);
-              var rawSin = sin16384((ph24 >>> 10) & 16383);
-              var punchBody = Math.trunc((rawSin * (1024 + ((140 * eSnap10) >> 10))) / (1024 + ((((Math.abs(rawSin) * 140) >> 10) * eSnap10) >> 10)));
-              var woodKnock = (sin16384((ph2_24 >>> 10) & 16383) * eSnap10) >> 10;
-              var clickSnap = kind === "kick_metal" ? (((bpState * 440) >> 10) * eSnap10) >> 10 : 0;
-              var knockW = kind === "kick_metal" ? 260 : 155;
-              var rawKick = Math.trunc(((((((punchBody * eShell10) >> 10) * (kind === "kick_metal" ? 810 : 740)) >> 10) + ((woodKnock * knockW) >> 10) + ((clickSnap * 210) >> 10)) * kAtk10) / 1024);
-              sigL10 = Math.trunc((rawKick * 1024) / (1024 + Math.max(0, Math.abs(rawKick) - 800)));
-              sigR10 = sigL10;
+              var clickHz = kind === "kick_metal" ? 520 : 468;
+              ph2_24 = (ph2_24 + Math.trunc((clickHz * 16777216) / SAMPLE_RATE)) & 16777215;
+              var rawSin24 = sin24FromPh24(ph24);
+              var punchDrive = 2097152 + Math.trunc((320000 * eSnap14) / 16384);
+              var punchBody24 = Math.trunc((rawSin24 * punchDrive) / (2097152 + Math.trunc((Math.abs(rawSin24) * eSnap14) / 98304)));
+              var woodKnock24 = Math.trunc((sin24FromPh24(ph2_24) * eSnap14) / 16384);
+              var leatherClick24 = kind === "kick_metal"
+                ? Math.trunc((Math.trunc((bp24 * 340) / 1024) * eSnap14) / 16384)
+                : Math.trunc((Math.trunc((beaterLp24 * 260) / 1024) * eSnap14) / 16384);
+              var knockW = kind === "kick_metal" ? 235 : 165;
+              var body24 = Math.trunc((Math.trunc((punchBody24 * eShell14) / 16384) * (kind === "kick_metal" ? 820 : 770)) / 1024);
+              var rawKick24 = Math.trunc(((body24 + Math.trunc((woodKnock24 * knockW) / 1024) + Math.trunc((leatherClick24 * 170) / 1024)) * kAtk10) / 1024);
+              sigL24 = Math.trunc((rawKick24 * 4600000) / (1650000 + Math.abs(rawKick24)));
+              sigR24 = sigL24;
             } else if (kind === "snare" || kind === "snare_off" || kind === "ghost") {
-              // 2. 5-Profile Genre Snare Engine (0: Seattle Wood, 1: Crisp Maple, 2: TR-707 PCM, 3: Piccolo Funk, 4: Sizzle-Thick Room + Snares-Off)
+              // 2. 24-Bit 5-Profile Bessel IFFT Shell + Phi_s Dual-Wire Snare Engine (Splice 1301 Hz early shell+rim crack!)
               var atkSmp = sIdx === 3 ? 8 : (sIdx === 2 ? 6 : 12);
               var sAtk10 = i < atkSmp ? Math.trunc((i * 1024) / atkSmp) : 1024;
-              var sHz = snProf.baseHz + ((snProf.snapHz * eSnap10) >> 10) + (sIdx === 0 ? ((14 * eShell10) >> 10) : (sIdx === 4 ? ((16 * eShell10) >> 10) : 0));
+              var sHz = snProf.baseHz + Math.trunc((snProf.snapHz * eSnap14) / 16384) + (sIdx === 0 ? Math.trunc((14 * eShell14) / 16384) : (sIdx === 4 ? Math.trunc((16 * eShell14) / 16384) : 0));
               ph24 = (ph24 + Math.trunc((sHz * 16777216) / SAMPLE_RATE)) & 16777215;
               ph2_24 = (ph2_24 + Math.trunc((snProf.besselHz * 16777216) / SAMPLE_RATE)) & 16777215;
               ph3_24 = (ph3_24 + Math.trunc((snProf.rimHzA * 16777216) / SAMPLE_RATE)) & 16777215;
               ph4_24 = (ph4_24 + Math.trunc((snProf.rimHzB * 16777216) / SAMPLE_RATE)) & 16777215;
-              var wFund = sIdx === 4 ? 790 : (sIdx === 2 ? 620 : 730);
-              var wBess = sIdx === 4 ? 250 : (sIdx === 2 ? 410 : 270);
-              var shell = (sin16384((ph24 >>> 10) & 16383) * wFund + sin16384((ph2_24 >>> 10) & 16383) * wBess) >> 10;
-              var rimEnv10 = (eSnap10 * (sIdx === 1 ? 690 : 580) + eShell10 * (sIdx === 2 ? 80 : 190)) >> 10;
-              var rimWave = sIdx === 2
-                ? sin16384((ph3_24 >>> 10) & 16383)
-                : ((sin16384((ph3_24 >>> 10) & 16383) * 580 + sin16384((ph4_24 >>> 10) & 16383) * 444) >> 10);
-              var rimHoop = (rimWave * rimEnv10) >> 10;
+              var shMask = besselShellModal.tableSize - 1;
+              var shPosQ10 = Math.trunc((i * sHz * 1024) / 188);
+              var iSh = (shPosQ10 >>> 10) & shMask;
+              var fSh = shPosQ10 & 1023;
+              var modalShell24 = fsOps.readHermiteWaveInt24(besselShellModal.waveL, shMask, iSh, fSh);
+              var wFund = sIdx === 4 ? 710 : (sIdx === 2 ? 580 : 660);
+              var wBess = sIdx === 4 ? 210 : (sIdx === 2 ? 360 : 230);
+              var shell24 = Math.trunc((sin24FromPh24(ph24) * wFund + sin24FromPh24(ph2_24) * wBess + modalShell24 * 180) / 1024);
+              var rimEnv14 = Math.trunc((eSnap14 * (sIdx === 1 ? 690 : 580) + eShell14 * (sIdx === 2 ? 80 : 190)) / 1024);
+              var rimWave24 = sIdx === 2
+                ? sin24FromPh24(ph3_24)
+                : Math.trunc((sin24FromPh24(ph3_24) * 580 + sin24FromPh24(ph4_24) * 444) / 1024);
+              var rimHoop24 = Math.trunc((rimWave24 * rimEnv14) / 16384);
               var effRimGain = kind === "ghost" ? Math.trunc(snProf.rimGain / 3) : snProf.rimGain;
-              var shellHit = ((shell * eShell10) >> 10) + ((rimHoop * effRimGain) >> 10);
-              var wireBodyL = 0;
+              var shellHit24 = Math.trunc((shell24 * eShell14) / 16384) + Math.trunc((rimHoop24 * effRimGain) / 1024);
+              var wireBodyL24 = 0;
               if (kind === "snare_off") {
-                wireBodyL = (beaterLp * 220) >> 10;
+                wireBodyL24 = Math.trunc((beaterLp24 * 220) / 1024);
               } else if (snProf.monoPcm) {
-                // Vintage 24 kHz 12-bit PCM DAC stepped noise burst (TR-707 241412)
                 if ((i & 1) === 0) {
-                  pcmHoldNoise = ((bpState * 390 + hpQ10 * 370 + airQ10 * 264) >> 10) & -16;
+                  pcmHold24 = Math.trunc((bp24 * 390 + hp24 * 340 + air24 * 220) / 1024);
                 }
-                wireBodyL = pcmHoldNoise;
+                wireBodyL24 = pcmHold24;
               } else if (kind === "ghost") {
-                // Warm drumhead + midrange wire whisper (0% airQ10/hpQ10 hi-hat sheen so ghost snares never masquerade as hats!)
-                wireBodyL = (beaterLp * 340 + bpState * 684) >> 10;
+                wireBodyL24 = Math.trunc((beaterLp24 * 360 + bp24 * 664) / 1024);
               } else if (sIdx === 4) {
-                wireBodyL = (beaterLp * 310 + bpState * 560 + hpQ10 * 190 + airQ10 * 96) >> 10;
+                wireBodyL24 = Math.trunc((beaterLp24 * 330 + bp24 * 540 + hp24 * 170 + air24 * 80) / 1024);
               } else if (sIdx === 0) {
-                wireBodyL = (bpState * 560 + hpQ10 * 280 + airQ10 * 144) >> 10;
+                wireBodyL24 = Math.trunc((bp24 * 540 + hp24 * 250 + air24 * 120) / 1024);
               } else {
-                wireBodyL = (bpState * 520 + hpQ10 * 260 + airQ10 * 196) >> 10;
+                wireBodyL24 = Math.trunc((bp24 * 510 + hp24 * 240 + air24 * 165) / 1024);
               }
-              var wireMod10 = snProf.monoPcm ? 920 : (600 + ((Math.abs(shell) * 424) >> 10));
-              var wiresL = kind === "snare_off" ? wireBodyL : ((((wireBodyL * wireMod10) >> 10) * eWire10) >> 10);
-              snareHaasRing[i & 31] = wiresL;
-              var wiresR = wiresL;
+              var wireMod10 = snProf.monoPcm ? 920 : (600 + Math.trunc((Math.abs(shell24) * 424) / 2097152));
+              var wiresL24 = kind === "snare_off"
+                ? wireBodyL24
+                : Math.trunc((Math.trunc((wireBodyL24 * wireMod10) / 1024) * eWire14) / 16384);
+              snareHaasRing[i & 31] = wiresL24;
+              var wiresR24 = wiresL24;
               if (!snProf.monoPcm && kind !== "ghost" && kind !== "snare_off") {
+                var airDiff24 = Math.trunc((Math.trunc((air24 * eWire14) / 16384) * 240) / 1024);
                 if (sIdx === 4) {
-                  var rTap4A = snareHaasRing[(i - 17) & 31];
-                  var rTap4B = snareHaasRing[(i - 31) & 31];
-                  wiresR = ((rTap4A * 640 + rTap4B * 320) >> 10) - ((airQ10 * eWire10) >> 12);
+                  wiresR24 = Math.trunc((snareHaasRing[(i - 17) & 31] * 640 + snareHaasRing[(i - 31) & 31] * 320) / 1024) - airDiff24;
                 } else if (sIdx === 0) {
-                  // Live Wood Room Stereo Early Reflections (13-sample & 29-sample prime offsets from 455287)
-                  var rTapA = snareHaasRing[(i - 13) & 31];
-                  var rTapB = snareHaasRing[(i - 29) & 31];
-                  wiresR = ((rTapA * 680 + rTapB * 240) >> 10) - ((airQ10 * eWire10) >> 12);
+                  wiresR24 = Math.trunc((snareHaasRing[(i - 13) & 31] * 680 + snareHaasRing[(i - 29) & 31] * 240) / 1024) - airDiff24;
                 } else {
-                  wiresR = ((snareHaasRing[(i - 11) & 31] * 860) >> 10) - ((airQ10 * eWire10) >> 12);
+                  wiresR24 = Math.trunc((snareHaasRing[(i - 11) & 31] * 860) / 1024) - airDiff24;
                 }
               }
-              var stickCrack = kind === "ghost"
-                ? ((((beaterLp * 440 + bpState * 584) >> 10) * eSnap10) >> 10)
-                : ((((bpState * 660 + airQ10 * 324) >> 10) * eSnap10) >> 10);
-              var wGain = kind === "snare_off" ? 110 : (kind === "ghost" ? 260 : snProf.wireGain);
-              var shWeight = kind === "snare_off" ? 910 : (kind === "ghost" ? 810 : (sIdx === 4 ? 820 : (sIdx === 2 ? 780 : 735)));
-              var ckWeight = kind === "ghost" ? 290 : (sIdx === 1 ? 430 : 395);
-              var mixSL = (((shellHit * shWeight + wiresL * wGain + stickCrack * ckWeight) >> 10) * sAtk10) >> 10;
-              var mixSR = snProf.monoPcm
-                ? mixSL
-                : ((((shellHit * shWeight + wiresR * wGain + stickCrack * (ckWeight - 10)) >> 10) * sAtk10) >> 10);
+              var stickCrack24 = kind === "ghost"
+                ? Math.trunc((Math.trunc((beaterLp24 * 460 + bp24 * 564) / 1024) * eSnap14) / 16384)
+                : Math.trunc((Math.trunc((bp24 * 660 + air24 * 290) / 1024) * eSnap14) / 16384);
+              var wGain = kind === "snare_off" ? 110 : (kind === "ghost" ? 250 : snProf.wireGain);
+              var shWeight = kind === "snare_off" ? 920 : (kind === "ghost" ? 830 : (sIdx === 4 ? 850 : (sIdx === 2 ? 810 : 775)));
+              var ckWeight = kind === "ghost" ? 280 : (sIdx === 1 ? 420 : 385);
+              var mixSL24 = Math.trunc((Math.trunc((shellHit24 * shWeight + wiresL24 * wGain + stickCrack24 * ckWeight) / 1024) * sAtk10) / 1024);
+              var mixSR24 = snProf.monoPcm
+                ? mixSL24
+                : Math.trunc((Math.trunc((shellHit24 * shWeight + wiresR24 * wGain + stickCrack24 * (ckWeight - 10)) / 1024) * sAtk10) / 1024);
               if (kind === "ghost") {
-                mixSL = (mixSL * 490) >> 10;
-                mixSR = (mixSR * 490) >> 10;
+                mixSL24 = Math.trunc((mixSL24 * 490) / 1024);
+                mixSR24 = Math.trunc((mixSR24 * 490) / 1024);
               }
-              var snDrive = sIdx === 2 ? 1440 : 1380;
-              sigL10 = Math.trunc((mixSL * snDrive) / (1024 + (Math.abs(mixSL) >> 1)));
-              sigR10 = Math.trunc((mixSR * snDrive) / (1024 + (Math.abs(mixSR) >> 1)));
+              sigL24 = Math.trunc((mixSL24 * 5600000) / (1900000 + Math.abs(mixSL24)));
+              sigR24 = Math.trunc((mixSR24 * 5600000) / (1900000 + Math.abs(mixSR24)));
             } else if (kind === "ride_elec" || kind === "crash_elec") {
-              // Harvested Vintage TR-707/TR-909 & Electronic Ride (241376, 241378, electronic-ride: dead-mono 504 Hz rim + 24 kHz 12-bit PCM + 6-osc matrix)
+              // 3. 24-Bit Mono Electronic Cymbal (dead-mono preserved, Chladni IFFT bronze core + PCM hold)
               var eAtk10 = i < 10 ? Math.trunc((i * 1024) / 10) : 1024;
-              var eCym10 = envCym20 >> 10;
+              var eCym14 = envCym20 >>> 6;
               ph24 = (ph24 + Math.trunc((504 * 16777216) / SAMPLE_RATE)) & 16777215;
-              var rim504 = (sin16384((ph24 >>> 10) & 16383) * eShell10) >> 10;
-              for (var em = 0; em < 6; em++) {
-                mPh[em] = (mPh[em] + METAL_INC_6[em]) & 16383;
-              }
-              var sqSum = 0;
-              for (var eq = 0; eq < 6; eq++) {
-                var sOsc = sin16384(mPh[eq]);
-                sqSum += sOsc >= 0 ? 180 : -180;
-              }
+              var rim504_24 = Math.trunc((sin24FromPh24(ph24) * eShell14) / 16384);
+              var eMask = bronzePlateModal.tableSize - 1;
+              var chElec24 = bronzePlateModal.waveL[i & eMask];
               if ((i & 1) === 0) {
-                var rawDac = kind === "crash_elec"
-                  ? ((hpQ10 * 440 + airQ10 * 310 + (sqSum >> 1) * 410 + bpState * 180) >> 10)
-                  : ((hpQ10 * 320 + airQ10 * 390 + (sqSum >> 1) * 520) >> 10);
-                pcmHoldNoise = rawDac & -16;
+                pcmHold24 = kind === "crash_elec"
+                  ? Math.trunc((hp24 * 380 + air24 * 280 + chElec24 * 480 + bp24 * 160) / 1024)
+                  : Math.trunc((hp24 * 290 + air24 * 340 + chElec24 * 560) / 1024);
               }
               ph2_24 = (ph2_24 + Math.trunc((4368 * 16777216) / SAMPLE_RATE)) & 16777215;
-              var pingElec = kind === "ride_elec"
-                ? (((sin16384((ph2_24 >>> 10) & 16383) * eSnap10) >> 10) * 340) >> 10
-                : (((hpQ10 * eSnap10) >> 10) * 280) >> 10;
-              var bodyElec = (((pcmHoldNoise * eCym10) >> 10) * (kind === "crash_elec" ? 840 : 760)) >> 10;
-              var rawElec = bodyElec + pingElec + ((rim504 * (kind === "crash_elec" ? 210 : 120)) >> 10);
-              cymLowL += ((rawElec - cymLowL) * (kind === "crash_elec" ? 130 : 240)) >> 10;
-              var hpElec = ((rawElec - cymLowL) * eAtk10) >> 10;
-              sigL10 = Math.trunc((hpElec * 1360) / (1024 + (Math.abs(hpElec) >> 1)));
-              sigR10 = sigL10;
+              var pingElec24 = kind === "ride_elec"
+                ? Math.trunc((Math.trunc((sin24FromPh24(ph2_24) * eSnap14) / 16384) * 320) / 1024)
+                : Math.trunc((Math.trunc((hp24 * eSnap14) / 16384) * 260) / 1024);
+              var bodyElec24 = Math.trunc((Math.trunc((pcmHold24 * eCym14) / 16384) * (kind === "crash_elec" ? 840 : 760)) / 1024);
+              var rawElec24 = bodyElec24 + pingElec24 + Math.trunc((rim504_24 * (kind === "crash_elec" ? 180 : 105)) / 1024);
+              cymLowL24 += fsOps.phiCarryDivInto((rawElec24 - cymLowL24) * (kind === "crash_elec" ? 130 : 240), 1024, remDrum, 4);
+              var hpElec24 = Math.trunc(((rawElec24 - cymLowL24) * eAtk10) / 1024);
+              sigL24 = Math.trunc((hpElec24 * 5200000) / (1750000 + Math.abs(hpElec24)));
+              sigR24 = sigL24;
             } else if (isAnyHat || isAnyRide) {
-              // Harvested 5-Articulation Hi-Hats (Shoulder/Tip/Open/Sizzle/Bark/Pedal-Chick/Open-Close-Choke/15in-Warm) + 3-Zone Ride (Tip/Bell/Wild-Shoulder):
+              // 4. 24-Bit Splice-Calibrated Chladni B20 Cast-Bronze Hi-Hats (avgZcHz ~ 9559 Hz) & 3-Zone Rides (0 6-oscillator FM clang!):
               var isHat = isAnyHat;
               var isTipHat = (kind === "hat_c_tip");
               var isWarm15 = (kind === "hat_15_warm");
               var cAtk10 = i < 12 ? Math.trunc((i * 1024) / 12) : 1024;
-              var incTbl = HAT_INC_6;
-              var incScale = isWarm15 ? 884 : (isAnyRide ? (kind === "ride_shoulder" ? 856 : 896) : 1024);
-              var turb14 = ((airQ10 * 5) + (hpQ10 * 3)) >> 1;
-              var pmShift = 3;
-              mPh[0] = (mPh[0] + ((incTbl[0] * incScale) >> 10)) & 16383;
-              var m0 = (sin16384((mPh[0] + turb14) & 16383) * 320) >> 10;
-              mPh[1] = (mPh[1] + ((incTbl[1] * incScale) >> 10)) & 16383;
-              var m1 = (sin16384((mPh[1] + (m0 << pmShift)) & 16383) * 320) >> 10;
-              mPh[2] = (mPh[2] + ((incTbl[2] * incScale) >> 10)) & 16383;
-              var m2 = (sin16384((mPh[2] - (m1 << pmShift) + turb14) & 16383) * 320) >> 10;
-              mPh[3] = (mPh[3] + ((incTbl[3] * incScale) >> 10)) & 16383;
-              var m3 = (sin16384((mPh[3] + (m2 << pmShift)) & 16383) * 320) >> 10;
-              mPh[4] = (mPh[4] + ((incTbl[4] * incScale) >> 10)) & 16383;
-              var m4 = (sin16384((mPh[4] - (m3 << pmShift)) & 16383) * 320) >> 10;
-              mPh[5] = (mPh[5] + ((incTbl[5] * incScale) >> 10)) & 16383;
-              var m5 = (sin16384((mPh[5] + (m4 * (isHat ? 9 : 6)) - turb14) & 16383) * 320) >> 10;
-              var ringProdL = ((m0 * m1) + (m2 * m3) + (m4 * m5)) >> 8;
-              var ringProdR = ((m0 * m1) - (m2 * m3) + (m4 * m5)) >> 8;
-              var ringSideL = Math.trunc((ringProdL * 480) / (320 + Math.abs(ringProdL)));
-              var ringSideR = Math.trunc((ringProdR * 480) / (320 + Math.abs(ringProdR)));
-              var metalHiL = Math.max(-1024, Math.min(1024, ((m0 + m1 + m2 + m3 + m4 + m5) >> 1) + ((ringSideL * 640) >> 10)));
-              var metalHiR = Math.max(-1024, Math.min(1024, ((m0 - m1 + m2 - m3 + m4 + m5) >> 1) + ((ringSideR * 640) >> 10)));
-              var bronzeWashL = (kind === "hat_sizzle" || kind === "hat_bark")
-                ? ((bpState * (kind === "hat_bark" ? 310 : 150) + hpQ10 * 390 + airQ10 * (kind === "hat_bark" ? 280 : 300) + metalHiL * 510) >> 10)
+              var brMask = bronzePlateModal.tableSize - 1;
+              var pitchRate10 = isWarm15 ? 890 : (isAnyRide ? (kind === "ride_shoulder" ? 910 : 960) : (isTipHat ? 1140 : 1036));
+              var posQ10 = i * pitchRate10 + Math.trunc(air24 / 8192);
+              var idxB = (posQ10 >>> 10) & brMask;
+              var fracB = posQ10 & 1023;
+              var metalHiL24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveL, brMask, idxB, fracB);
+              var metalHiR24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveR, brMask, (idxB + 97) & brMask, fracB);
+
+              var bronzeWashL24 = (kind === "hat_sizzle" || kind === "hat_bark")
+                ? Math.trunc((bp24 * (kind === "hat_bark" ? 260 : 130) + hp24 * 370 + air24 * 290 + metalHiL24 * 580) / 1024)
                 : (isHat
-                  ? ((hpQ10 * 420 + airQ10 * 340 + metalHiL * 480) >> 10)
-                  : ((bpState * (kind === "ride_shoulder" ? 360 : 210) + hpQ10 * 330 + airQ10 * 160 + metalHiL * 540) >> 10));
-              var bronzeWashR = (kind === "hat_sizzle" || kind === "hat_bark")
-                ? ((bpState * (kind === "hat_bark" ? 290 : 140) + hpQ10 * 370 + airQ10 * (kind === "hat_bark" ? 260 : 280) + metalHiR * 520) >> 10)
+                  ? Math.trunc((hp24 * 400 + air24 * 350 + metalHiL24 * 560) / 1024)
+                  : Math.trunc((bp24 * (kind === "ride_shoulder" ? 310 : 185) + hp24 * 310 + air24 * 170 + metalHiL24 * 610) / 1024));
+              var bronzeWashR24 = (kind === "hat_sizzle" || kind === "hat_bark")
+                ? Math.trunc((bp24 * (kind === "hat_bark" ? 245 : 120) + hp24 * 355 + air24 * 275 + metalHiR24 * 595) / 1024)
                 : (isHat
-                  ? ((hpQ10 * 400 + airQ10 * 310 + metalHiR * 500) >> 10)
-                  : ((bpState * (kind === "ride_shoulder" ? 340 : 190) + hpQ10 * 310 - airQ10 * 150 + metalHiR * 540) >> 10));
-              cymHaasRing[i & 31] = bronzeWashR;
+                  ? Math.trunc((hp24 * 385 + air24 * 335 + metalHiR24 * 575) / 1024)
+                  : Math.trunc((bp24 * (kind === "ride_shoulder" ? 295 : 170) + hp24 * 295 - air24 * 150 + metalHiR24 * 615) / 1024));
+              cymHaasRing[i & 31] = bronzeWashR24;
               var haasTap = (kind === "hat_open_close" || kind === "ride_shoulder") ? 29 : (kind === "hat_o" ? 17 : (kind === "hat_sizzle" ? 13 : 19));
-              var haasWashR = cymHaasRing[(i - haasTap) & 31];
-              var eLongCym10 = Math.max(0, (envCym20 - envCymRise20) >> 10);
-              var rawCymL = 0, rawCymR = 0;
+              var haasWashR24 = cymHaasRing[(i - haasTap) & 31];
+              var eLongCym14 = Math.max(0, (envCym20 - envCymRise20) >>> 6);
+              var rawCymL24 = 0, rawCymR24 = 0;
 
               if (isAnyRide) {
-                // Crisp Broadband Harvested Bronze Cymbal (0 unmodulated 504/864 Hz eerie bowHum sine drone!):
-                var pingMod24 = (turb14 << 9) + (m0 << 8);
                 var bellF1 = kind === "ride_bell" ? 1520 : 1460;
-                ph24 = (ph24 + Math.trunc((bellF1 * 16777216) / SAMPLE_RATE) + pingMod24) & 16777215;
-                var eRidePing10 = ridePingEnv >> 4;
+                ph24 = (ph24 + Math.trunc((bellF1 * 16777216) / SAMPLE_RATE) + Math.trunc(metalHiL24 / 1024)) & 16777215;
+                var eRidePing14 = ridePingEnv;
                 ridePingEnv = (ridePingEnv * (kind === "ride_bell" ? 16290 : 16230)) >> 14;
-                var cupTick = (sin16384((ph24 >>> 10) & 16383) * eRidePing10) >> 10;
-                var washL = (bronzeWashL * eLongCym10) >> 10;
-                var washR = (haasWashR * eLongCym10) >> 10;
-                var tipClick = (((hpQ10 * 580 + airQ10 * 444) >> 10) * eSnap10) >> 10;
+                var cupTick24 = Math.trunc((sin24FromPh24(ph24) * eRidePing14) / 16384);
+                var washL24 = Math.trunc((bronzeWashL24 * eLongCym14) / 16384);
+                var washR24 = Math.trunc((haasWashR24 * eLongCym14) / 16384);
+                var tipClick24 = Math.trunc((Math.trunc((hp24 * 580 + air24 * 444) / 1024) * eSnap14) / 16384);
                 if (kind === "ride_shoulder") {
-                  rawCymL = (cupTick * 110 + washL * 890 + tipClick * 240) >> 10;
-                  rawCymR = (cupTick * 95 + washR * 910 + tipClick * 220) >> 10;
+                  rawCymL24 = Math.trunc((cupTick24 * 105 + washL24 * 895 + tipClick24 * 235) / 1024);
+                  rawCymR24 = Math.trunc((cupTick24 * 90 + washR24 * 915 + tipClick24 * 215) / 1024);
                 } else if (kind === "ride_bell") {
-                  rawCymL = (cupTick * 310 + washL * 620 + tipClick * 360) >> 10;
-                  rawCymR = (cupTick * 285 + washR * 650 + tipClick * 340) >> 10;
+                  rawCymL24 = Math.trunc((cupTick24 * 295 + washL24 * 635 + tipClick24 * 355) / 1024);
+                  rawCymR24 = Math.trunc((cupTick24 * 270 + washR24 * 665 + tipClick24 * 335) / 1024);
                 } else {
-                  rawCymL = (cupTick * 150 + washL * 780 + tipClick * 310) >> 10;
-                  rawCymR = (cupTick * 135 + washR * 820 + tipClick * 290) >> 10;
+                  rawCymL24 = Math.trunc((cupTick24 * 145 + washL24 * 790 + tipClick24 * 305) / 1024);
+                  rawCymR24 = Math.trunc((cupTick24 * 130 + washR24 * 825 + tipClick24 * 285) / 1024);
                 }
               } else if (kind === "hat_open_close") {
-                // 14in Open-Close Foot-Choke Gesture: wide 4394 bps open wash 0..250 ms -> clutch chick at 250 ms -> 4x clamp over 55 ms!
                 var clutchIdx = 12000;
                 var choke10 = 1024;
-                var chick10 = 0;
+                var chick14 = 0;
                 if (i >= clutchIdx) {
                   var dt = i - clutchIdx;
                   choke10 = Math.max(96, 1024 - Math.trunc((dt * 860) / 2640));
-                  if (dt < 520) chick10 = Math.trunc(((520 - dt) * 680) / 520);
+                  if (dt < 520) chick14 = Math.trunc(((520 - dt) * 10880) / 520);
                 }
                 ph2_24 = (ph2_24 + Math.trunc((97 * 16777216) / SAMPLE_RATE)) & 16777215;
-                var ocMod = 870 + ((sin16384((ph2_24 >>> 10) & 16383) * 154) >> 10);
-                var ocTip = (((hpQ10 * 540 + airQ10 * 484) >> 10) * Math.max(eSnap10, chick10)) >> 10;
-                var ocEnv10 = (eLongCym10 * choke10) >> 10;
-                rawCymL = ((((bronzeWashL * ocMod) >> 10) * ocEnv10) >> 10) + ((ocTip * 410) >> 10);
-                rawCymR = ((((-haasWashR * (1740 - ocMod)) >> 10) * ocEnv10) >> 10) + ((ocTip * 430) >> 10);
+                var ocMod10 = 870 + Math.trunc((sin16384((ph2_24 >>> 10) & 16383) * 154) / 1024);
+                var ocTip24 = Math.trunc((Math.trunc((hp24 * 540 + air24 * 484) / 1024) * Math.max(eSnap14, chick14)) / 16384);
+                var ocEnv14 = Math.trunc((eLongCym14 * choke10) / 1024);
+                rawCymL24 = Math.trunc((Math.trunc((bronzeWashL24 * ocMod10) / 1024) * ocEnv14) / 16384) + Math.trunc((ocTip24 * 410) / 1024);
+                rawCymR24 = Math.trunc((Math.trunc((-haasWashR24 * (1740 - ocMod10)) / 1024) * ocEnv14) / 16384) + Math.trunc((ocTip24 * 430) / 1024);
               } else if (kind === "hat_pedal") {
-                // Left-Foot Pedal Chick: 20 ms tight bronze cup clamp + 146 Hz foot-cup thump (350 bps low foot body)
                 ph2_24 = (ph2_24 + Math.trunc((146 * 16777216) / SAMPLE_RATE)) & 16777215;
-                var cupThump = (sin16384((ph2_24 >>> 10) & 16383) * eSnap10) >> 10;
-                var chickAir = (((bpState * 360 + hpQ10 * 480 + airQ10 * 320) >> 10) * eTail10) >> 10;
-                rawCymL = (((bronzeWashL * eTail10) >> 10) * 620 + chickAir * 460 + cupThump * 240) >> 10;
-                rawCymR = (((bronzeWashR * eTail10) >> 10) * 650 + chickAir * 480 + cupThump * 220) >> 10;
+                var cupThump24 = Math.trunc((sin24FromPh24(ph2_24) * eSnap14) / 16384);
+                var chickAir24 = Math.trunc((Math.trunc((bp24 * 360 + hp24 * 480 + air24 * 320) / 1024) * eTail14) / 16384);
+                rawCymL24 = Math.trunc((Math.trunc((bronzeWashL24 * eTail14) / 16384) * 620 + chickAir24 * 460 + cupThump24 * 220) / 1024);
+                rawCymR24 = Math.trunc((Math.trunc((bronzeWashR24 * eTail14) / 16384) * 650 + chickAir24 * 480 + cupThump24 * 200) / 1024);
               } else if (kind === "hat_bark" || kind === "hat_15_warm") {
-                // Heavy Rock Half-Open Bark (110 ms, 2128 bps mid-bronze meat) & 15in Warm Loose Indie/Grunge Hat (2769 bps spread)
                 ph2_24 = (ph2_24 + Math.trunc(((isWarm15 ? 79 : 113) * 16777216) / SAMPLE_RATE)) & 16777215;
-                var bkMod = 860 + ((sin16384((ph2_24 >>> 10) & 16383) * 164) >> 10);
-                var bkTip = (((bpState * 280 + hpQ10 * 480 + airQ10 * 380) >> 10) * eSnap10) >> 10;
-                rawCymL = ((((bronzeWashL * bkMod) >> 10) * (envCym20 >> 10)) >> 10) + ((bkTip * 420) >> 10);
-                rawCymR = ((((haasWashR * (1720 - bkMod)) >> 10) * (envCym20 >> 10)) >> 10) + ((bkTip * 440) >> 10);
+                var bkMod10 = 860 + Math.trunc((sin16384((ph2_24 >>> 10) & 16383) * 164) / 1024);
+                var bkTip24 = Math.trunc((Math.trunc((bp24 * 260 + hp24 * 480 + air24 * 390) / 1024) * eSnap14) / 16384);
+                var eBark14 = envCym20 >>> 6;
+                rawCymL24 = Math.trunc((Math.trunc((bronzeWashL24 * bkMod10) / 1024) * eBark14) / 16384) + Math.trunc((bkTip24 * 420) / 1024);
+                rawCymR24 = Math.trunc((Math.trunc((haasWashR24 * (1720 - bkMod10)) / 1024) * eBark14) / 16384) + Math.trunc((bkTip24 * 440) / 1024);
               } else if (kind === "hat_sizzle") {
-                // Half-Open Snake Sizzle Hat (open-hat-snake-100639: 46 ms dual-plate swell, 83/131 Hz edge flutter, 740 ms warm sizzle)
                 ph2_24 = (ph2_24 + Math.trunc((83 * 16777216) / SAMPLE_RATE)) & 16777215;
                 ph3_24 = (ph3_24 + Math.trunc((131 * 16777216) / SAMPLE_RATE)) & 16777215;
-                var snakeModL = 820 + ((sin16384((ph2_24 >>> 10) & 16383) * 140 + sin16384((ph3_24 >>> 10) & 16383) * 96) >> 10);
-                var snakeModR = 820 - ((sin16384((ph2_24 >>> 10) & 16383) * 110 - sin16384((ph3_24 >>> 10) & 16383) * 116) >> 10);
-                var tipSiz = (((hpQ10 * 500 + airQ10 * 524) >> 10) * eSnap10) >> 10;
-                rawCymL = ((((bronzeWashL * snakeModL) >> 10) * eLongCym10) >> 10) + ((tipSiz * 310) >> 10);
-                rawCymR = ((((haasWashR * snakeModR) >> 10) * eLongCym10) >> 10) + ((tipSiz * 330) >> 10);
+                var snakeModL10 = 820 + Math.trunc((sin16384((ph2_24 >>> 10) & 16383) * 140 + sin16384((ph3_24 >>> 10) & 16383) * 96) / 1024);
+                var snakeModR10 = 820 - Math.trunc((sin16384((ph2_24 >>> 10) & 16383) * 110 - sin16384((ph3_24 >>> 10) & 16383) * 116) / 1024);
+                var tipSiz24 = Math.trunc((Math.trunc((hp24 * 500 + air24 * 524) / 1024) * eSnap14) / 16384);
+                rawCymL24 = Math.trunc((Math.trunc((bronzeWashL24 * snakeModL10) / 1024) * eLongCym14) / 16384) + Math.trunc((tipSiz24 * 310) / 1024);
+                rawCymR24 = Math.trunc((Math.trunc((haasWashR24 * snakeModR10) / 1024) * eLongCym14) / 16384) + Math.trunc((tipSiz24 * 330) / 1024);
               } else if (kind === "hat_o") {
-                // Overhead Stereo Open Hi-Hat Bark (455284 + mrstokes302: 28 ms bloom, wide 17-sample overhead Haas, 390 ms Q20 shimmer)
                 ph2_24 = (ph2_24 + Math.trunc((97 * 16777216) / SAMPLE_RATE)) & 16777215;
-                var plateMod = 870 + ((sin16384((ph2_24 >>> 10) & 16383) * 154) >> 10);
-                var tipAirO = (((hpQ10 * 540 + airQ10 * 484) >> 10) * eSnap10) >> 10;
-                rawCymL = ((((bronzeWashL * plateMod) >> 10) * eLongCym10) >> 10) + ((tipAirO * 380) >> 10);
-                rawCymR = ((((haasWashR * (1740 - plateMod)) >> 10) * eLongCym10) >> 10) + ((tipAirO * 400) >> 10);
+                var plateMod10 = 870 + Math.trunc((sin16384((ph2_24 >>> 10) & 16383) * 154) / 1024);
+                var tipAirO24 = Math.trunc((Math.trunc((hp24 * 540 + air24 * 484) / 1024) * eSnap14) / 16384);
+                rawCymL24 = Math.trunc((Math.trunc((bronzeWashL24 * plateMod10) / 1024) * eLongCym14) / 16384) + Math.trunc((tipAirO24 * 380) / 1024);
+                rawCymR24 = Math.trunc((Math.trunc((haasWashR24 * (1740 - plateMod10)) / 1024) * eLongCym14) / 16384) + Math.trunc((tipAirO24 * 400) / 1024);
               } else {
-                // Closed Hi-Hat Dynamic Pair (134-hi-hats-more & hi-hat-groove-8-bars: Stick-Shoulder hat_c vs crisp Stick-Tip hat_c_tip)
-                var tipAirC = (((hpQ10 * (isTipHat ? 440 : 520) + airQ10 * (isTipHat ? 584 : 504)) >> 10) * eSnap10) >> 10;
+                var tipAirC24 = Math.trunc((Math.trunc((hp24 * (isTipHat ? 430 : 510) + air24 * (isTipHat ? 594 : 514)) / 1024) * eSnap14) / 16384);
                 var bodyW = isTipHat ? 720 : 880;
                 var tipW = isTipHat ? 520 : 440;
-                rawCymL = ((((bronzeWashL * eTail10) >> 10) * bodyW) >> 10) + ((tipAirC * tipW) >> 10);
-                rawCymR = ((((bronzeWashR * eTail10) >> 10) * (bodyW + 30)) >> 10) + ((tipAirC * (tipW + 20)) >> 10);
+                rawCymL24 = Math.trunc((Math.trunc((bronzeWashL24 * eTail14) / 16384) * bodyW) / 1024) + Math.trunc((tipAirC24 * tipW) / 1024);
+                rawCymR24 = Math.trunc((Math.trunc((bronzeWashR24 * eTail14) / 16384) * (bodyW + 30)) / 1024) + Math.trunc((tipAirC24 * (tipW + 20)) / 1024);
               }
-              var lpCutCym = isTipHat ? 830 : (isWarm15 ? 710 : (isHat ? 770 : (kind === "ride_shoulder" ? 630 : 680)));
-              cymLp1L += ((rawCymL - cymLp1L) * lpCutCym) >> 10;
-              cymLp2L += ((cymLp1L - cymLp2L) * lpCutCym) >> 10;
-              cymLp1R += ((rawCymR - cymLp1R) * lpCutCym) >> 10;
-              cymLp2R += ((cymLp1R - cymLp2R) * lpCutCym) >> 10;
-              var hpAlpha = isTipHat ? 436 : (kind === "hat_pedal" ? 210 : ((kind === "hat_bark" || isWarm15) ? 260 : (kind === "hat_sizzle" ? 310 : (isHat ? 392 : (kind === "ride_shoulder" ? 225 : 250)))));
-              cymLowL += ((cymLp2L - cymLowL) * hpAlpha) >> 10;
-              cymLowR += ((cymLp2R - cymLowR) * hpAlpha) >> 10;
-              var hiStage1L = cymLp2L - cymLowL;
-              var hiStage1R = cymLp2R - cymLowR;
+              var lpCutCym = isTipHat ? 850 : (isWarm15 ? 730 : (isHat ? 790 : (kind === "ride_shoulder" ? 650 : 700)));
+              cymLp1L24 += fsOps.phiCarryDivInto((rawCymL24 - cymLp1L24) * lpCutCym, 1024, remDrum, 4);
+              cymLp2L24 += fsOps.phiCarryDivInto((cymLp1L24 - cymLp2L24) * lpCutCym, 1024, remDrum, 5);
+              cymLp1R24 += fsOps.phiCarryDivInto((rawCymR24 - cymLp1R24) * lpCutCym, 1024, remDrum, 6);
+              cymLp2R24 += fsOps.phiCarryDivInto((cymLp1R24 - cymLp2R24) * lpCutCym, 1024, remDrum, 7);
+              var hpAlpha = isTipHat ? 446 : (kind === "hat_pedal" ? 210 : ((kind === "hat_bark" || isWarm15) ? 260 : (kind === "hat_sizzle" ? 310 : (isHat ? 402 : (kind === "ride_shoulder" ? 225 : 250)))));
+              cymLowL24 += fsOps.phiCarryDivInto((cymLp2L24 - cymLowL24) * hpAlpha, 1024, remDrum, 8);
+              cymLowR24 += fsOps.phiCarryDivInto((cymLp2R24 - cymLowR24) * hpAlpha, 1024, remDrum, 9);
+              var hiStage1L24 = cymLp2L24 - cymLowL24;
+              var hiStage1R24 = cymLp2R24 - cymLowR24;
               if (isHat || isAnyRide) {
                 var hpAlpha2 = kind === "hat_sizzle" ? 290 : (isAnyRide ? 210 : hpAlpha);
-                cymLow2L += ((hiStage1L - cymLow2L) * hpAlpha2) >> 10;
-                cymLow2R += ((hiStage1R - cymLow2R) * hpAlpha2) >> 10;
-                hiStage1L = hiStage1L - cymLow2L;
-                hiStage1R = hiStage1R - cymLow2R;
+                cymLow2L24 += Math.trunc(((hiStage1L24 - cymLow2L24) * hpAlpha2) / 1024);
+                cymLow2R24 += Math.trunc(((hiStage1R24 - cymLow2R24) * hpAlpha2) / 1024);
+                hiStage1L24 -= cymLow2L24;
+                hiStage1R24 -= cymLow2R24;
               }
-              var smCymL = (hiStage1L * cAtk10) >> 10;
-              var smCymR = (hiStage1R * cAtk10) >> 10;
-              var hatDrive = isHat ? 1420 : (kind === "ride_shoulder" ? 1460 : 1400);
-              sigL10 = Math.trunc((smCymL * hatDrive) / (1024 + (Math.abs(smCymL) >> 1)));
-              sigR10 = Math.trunc((smCymR * hatDrive) / (1024 + (Math.abs(smCymR) >> 1)));
+              var smCymL24 = Math.trunc((hiStage1L24 * cAtk10) / 1024);
+              var smCymR24 = Math.trunc((hiStage1R24 * cAtk10) / 1024);
+              sigL24 = Math.trunc((smCymL24 * 5400000) / (1650000 + Math.abs(smCymL24)));
+              sigR24 = Math.trunc((smCymR24 * 5400000) / (1650000 + Math.abs(smCymR24)));
             } else {
-              // 3 Just-Tuned 2-Head Coupled Bessel (1,1) Stereo Toms + Q20 Deep Pitch-Drop Big-Room Toms (416->166 Hz / 375->94 Hz, 1300 bps room width):
-              var tAtk10 = i < 14 ? Math.trunc((i * 1024) / 14) : 1024;
+              // 5. 24-Bit Bessel IFFT 2-Head Toms + Q20 Deep Pitch-Drop Big-Room Toms (Splice 361 Hz early stick+head!)
+              var tAtk10 = i < 16 ? Math.trunc((i * 1024) / 16) : 1024;
               var tBase = (kind === "tom_hi" || kind === "tom_room_hi") ? 156 : ((kind === "tom_mid" || kind === "tom_room_mid") ? 117 : (isBigRoomTom ? 86 : 88));
               var bendSnap = isBigRoomTom ? 96 : 68;
               var bendShell = isBigRoomTom ? 38 : 22;
-              var tHz = tBase + ((bendSnap * eSnap10) >> 10) + ((bendShell * eShell10) >> 10);
+              var tHz = tBase + Math.trunc((bendSnap * eSnap14) / 16384) + Math.trunc((bendShell * eShell14) / 16384);
               var tBesselHz = Math.trunc((tHz * 19) / 12);
               ph24 = (ph24 + Math.trunc((tHz * 16777216) / SAMPLE_RATE)) & 16777215;
               ph2_24 = (ph2_24 + Math.trunc((tBesselHz * 16777216) / SAMPLE_RATE)) & 16777215;
               ph3_24 = (ph3_24 + Math.trunc((tHz * 2 * 16777216) / SAMPLE_RATE)) & 16777215;
-              var eTomBody10 = isBigRoomTom ? (envTom20 >> 10) : eTail10;
-              var tomFund = (sin16384((ph24 >>> 10) & 16383) * eTomBody10) >> 10;
-              var tomBessel = (sin16384((ph2_24 >>> 10) & 16383) * (isBigRoomTom ? ((eShell10 * 580 + eTomBody10 * 444) >> 10) : eShell10)) >> 10;
-              var tomReso = (sin16384((ph3_24 >>> 10) & 16383) * ((eSnap10 * 520 + eShell10 * 240) >> 10)) >> 10;
-              var stickT = (((bpState * 560 + beaterLp * 464) >> 10) * eSnap10) >> 10;
-              var rawTomL = (((tomFund * (isBigRoomTom ? 810 : 730) + tomBessel * (isBigRoomTom ? 230 : 220) + tomReso * (isBigRoomTom ? 160 : 150) + stickT * 390) >> 10) * tAtk10) >> 10;
+              var eTomBody14 = isBigRoomTom ? (envTom20 >>> 6) : eTail14;
+              var tmMask = besselShellModal.tableSize - 1;
+              var tmPosQ10 = Math.trunc((i * tHz * 1024) / 188);
+              var modalTom24 = fsOps.readHermiteWaveInt24(besselShellModal.waveL, tmMask, (tmPosQ10 >>> 10) & tmMask, tmPosQ10 & 1023);
+              var tomFund24 = Math.trunc((sin24FromPh24(ph24) * eTomBody14) / 16384);
+              var tomBessEnv14 = isBigRoomTom ? Math.trunc((eShell14 * 580 + eTomBody14 * 444) / 1024) : eShell14;
+              var tomBessel24 = Math.trunc((Math.trunc((sin24FromPh24(ph2_24) * 720 + modalTom24 * 304) / 1024) * tomBessEnv14) / 16384);
+              var tomReso24 = Math.trunc((sin24FromPh24(ph3_24) * Math.trunc((eSnap14 * 520 + eShell14 * 240) / 1024)) / 16384);
+              var stickT24 = Math.trunc((Math.trunc((bp24 * 540 + beaterLp24 * 484) / 1024) * eSnap14) / 16384);
+              var rawTomL24 = Math.trunc((Math.trunc((tomFund24 * (isBigRoomTom ? 810 : 730) + tomBessel24 * (isBigRoomTom ? 230 : 220) + tomReso24 * (isBigRoomTom ? 160 : 150) + stickT24 * 370) / 1024) * tAtk10) / 1024);
               if (isBigRoomTom) {
-                snareHaasRing[i & 31] = rawTomL;
+                snareHaasRing[i & 31] = rawTomL24;
               } else {
-                snareHaasRing[i & 15] = rawTomL;
+                snareHaasRing[i & 15] = rawTomL24;
               }
-              var rawTomR = isBigRoomTom
-                ? (((rawTomL * 710) >> 10) + ((snareHaasRing[(i - 19) & 31] * 210 + snareHaasRing[(i - 29) & 31] * 140) >> 10))
-                : (((rawTomL * 820) >> 10) + ((snareHaasRing[(i - 13) & 15] * 204) >> 10));
-              sigL10 = Math.trunc((rawTomL * 1420) / (1024 + (Math.abs(rawTomL) >> 1)));
-              sigR10 = Math.trunc((rawTomR * 1420) / (1024 + (Math.abs(rawTomR) >> 1)));
+              var rawTomR24 = isBigRoomTom
+                ? (Math.trunc((rawTomL24 * 710) / 1024) + Math.trunc((snareHaasRing[(i - 19) & 31] * 210 + snareHaasRing[(i - 29) & 31] * 140) / 1024))
+                : (Math.trunc((rawTomL24 * 820) / 1024) + Math.trunc((snareHaasRing[(i - 13) & 15] * 204) / 1024));
+              sigL24 = Math.trunc((rawTomL24 * 5400000) / (1850000 + Math.abs(rawTomL24)));
+              sigR24 = Math.trunc((rawTomR24 * 5400000) / (1850000 + Math.abs(rawTomR24)));
             }
 
-            sigL10 = (sigL10 * endFade) >> 10;
-            sigR10 = (sigR10 * endFade) >> 10;
-            var rawL24 = Math.trunc((sigL10 * 7400 * gBps) / 10000);
-            var rawR24 = Math.trunc((sigR10 * 7400 * gBps) / 10000);
+            if (i === 0) {
+              sigL24 = 0;
+              sigR24 = 0;
+            }
+            var fadedL24 = Math.trunc((sigL24 * endFade10) / 1024);
+            var fadedR24 = Math.trunc((sigR24 * endFade10) / 1024);
+            var rawL24 = fsOps.phiCarryDivInto(fadedL24 * gBps, 10000, remDrum, 10);
+            var rawR24 = fsOps.phiCarryDivInto(fadedR24 * gBps, 10000, remDrum, 11);
             var sL = Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((rawL24 * panL) / 1024)));
             var sR = Math.max(-INT24_MAX, Math.min(INT24_MAX, Math.trunc((rawR24 * panR) / 1024)));
             pcmL[i] = sL;
@@ -8951,7 +8901,7 @@
 
     var orbitalSongBrick = DQF.defineBrick({
       id: "dqf.orbital_song",
-      requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.fx_rack", "dqf.cymbal_cartridge", "dqf.guitar_waveguide", "dqf.guitar_arranger", "dqf.gravity_baseline", "dqf.part_generators", "dqf.channel_interest", "dqf.interest_scanner", "dqf.orbital_band_field", "dqf.macro_song_form", "dqf.music_lattice", "dqf.gravity_cartridge", "dqf.chord_progression", "dqf.genre_cartridge", "dqf.song_producer"],
+      requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.s20_damper", "dqf.dsp_filter", "dqf.distortion_cartridge", "dqf.fx_rack", "dqf.cymbal_cartridge", "dqf.guitar_waveguide", "dqf.fourier_synth", "dqf.ref_amp", "dqf.guitar_arranger", "dqf.gravity_baseline", "dqf.part_generators", "dqf.channel_interest", "dqf.interest_scanner", "dqf.orbital_band_field", "dqf.macro_song_form", "dqf.music_lattice", "dqf.gravity_cartridge", "dqf.chord_progression", "dqf.genre_cartridge", "dqf.song_producer"],
       optional: ["dqf.writers_room", "dqf.full_band_kit", "dqf.vocal_harmonics", "dqf.acoustic_unplugged", "dqf.chamber_rock_palette", "dqf.harmony_solo", "dqf.lead_vocal", "dqf.guitar_tab", "dqf.tone_forge"],
       legacyAlias: "orbitalSong",
       doc: {
@@ -9045,6 +8995,7 @@
         var distOps = ports["dqf.distortion_cartridge"].ops;
         var cymOps = ports["dqf.cymbal_cartridge"].ops;
         var gwOps = ports["dqf.guitar_waveguide"].ops;
+        var raOps = ports["dqf.ref_amp"].ops;
         var arrOps = ports["dqf.guitar_arranger"].ops;
         var bxOps = ports["dqf.gravity_baseline"].ops;
         var genOps = ports["dqf.part_generators"].ops;
@@ -10611,7 +10562,8 @@
                 sustainComp: 1
               })
             : distCode;
-          var isNativeSynthGenre = Boolean(!rigLocked && rigMode === "genre_native" && useGenreDsp && (genreCfg.ampProfile === 4 || genreCfg.ampProfile === 5));
+          // Unified Guitar Rig Policy: never fall back to legacy Q10 pulse25/detune_saw synth modes on random genre rolls!
+          var isNativeSynthGenre = false;
 
           function scaleLeadGain(basePct, isSoloSec) {
             var lifted = (soloLiftOn && isSoloSec) ? Math.trunc((basePct * 115) / 100) : basePct;
@@ -10737,8 +10689,8 @@
             if (ap === 1) return isLoud ? "fuzz" : "chorus";
             if (ap === 2) return "fuzz";
             if (ap === 3) return isLoud ? "tube" : "chorus";
-            if (ap === 4) return "pulse25";
-            if (ap === 5) return "detune_saw";
+            if (ap === 4) return isLoud ? "fuzz" : "chorus";
+            if (ap === 5) return isLoud ? "wall_fuzz" : "chorus";
             if (ap === 6) return isLoud ? "wall_fuzz" : "chorus";
             if (ap === 7) return "chorus"; // APC strandL stays atmospheric chorus + 3:2 ping-pong delay!
             return wMode;
@@ -11174,9 +11126,7 @@
                 chordChangesNextBar: Boolean(ev.chordChangesNextBar),
                 generatorSeedU32: plan.generatorSeedU32 || 0
               });
-              var baseCleanWave = genreCfg.ampProfile === 4
-                ? "pulse25"
-                : (hasActiveDistCart && rigMode === "genre_native" ? "dqf_dist" : (usePedalDrone ? "s20" : "chorus"));
+              var baseCleanWave = (hasActiveDistCart && rigMode === "genre_native") ? "dqf_dist" : "chorus";
               var barMaskNow = (soloActive || ev.stemMask4 === undefined) ? 15 : (ev.stemMask4 & 15);
               var hasActiveLeadInBar = Boolean(playLead && ((barMaskNow & 1) !== 0));
               // Verse 2 Evolution: reinforce Beat 1 & mid-bar downbeat with a warm DC-centered Class-A root-5th anchor UNDER the ringing clean_bed chords!
@@ -11459,14 +11409,15 @@
                   }
                   if (yxCue.useMoshpitChug && yxCue.moshGainPct > 0) {
                     if (secChordsOn) {
-                      var mpDur = Math.max(120, (ev.durPulses || 8) * plan.pulseMs);
-                      var mpKey = "MP|" + vlPad.bassTenths + "|" + mpDur + "|" + (ev.durPulses || 8) + "|" + yxCode12;
-                      var mpSeg = yxSegCache[mpKey];
-                      if (!mpSeg) {
-                        mpSeg = yxOps.renderMoshpitChugBarInt24(vlPad.bassTenths, mpDur, ev.durPulses || 8, yxCode12, gBps, yxSeedHere);
-                        yxSegCache[mpKey] = mpSeg;
+                      var mpRoot = vlPad.bassTenths < 1050 ? vlPad.bassTenths * 2 : vlPad.bassTenths;
+                      var mpDyad = [mpRoot, Math.trunc((mpRoot * 3) / 2)];
+                      var mpStepDur = Math.max(48, Math.min(148, Math.trunc((plan.pulseMs * 78) / 100)));
+                      var mpPulses = Math.max(2, Math.trunc(ev.durPulses || 8));
+                      for (var mpi = 0; mpi < mpPulses; mpi++) {
+                        var mpOff = Math.min(totalSamples - 1, startS + mpi * pulseSamples + 5);
+                        if (mpOff >= totalSamples) break;
+                        mixGuitarDirectSegment(getCachedVoice(mpDyad, mpStepDur, "dqf_dist", (mpi & 1) === 0 ? -1 : 1, 0, 940, false, distCode, 0, false, false, false, 0, false, true, false), mpOff, Math.trunc((yxCue.moshGainPct * 74) / 100));
                       }
-                      mixGuitarDirectSegment(mpSeg, Math.min(totalSamples - 1, startS + 5), yxCue.moshGainPct);
                     }
                     if (ch2ActiveInMix) layeredPowerGtr = true;
                   }
@@ -11530,15 +11481,15 @@
                       pushGtr2Slab(b3Seg, Math.min(totalSamples - 1, startS + 15), b3Gain);
                     }
                     if (zxCue.usePluck && zxCue.pluckGainPct > 0 && !useKeyboardRhythm) {
-                      var plkDur = Math.max(120, (ev.durPulses || 8) * plan.pulseMs);
-                      var plkKey = "PK|" + vlPad.voiceTenths.join(",") + "|" + plkDur + "|" + (ev.durPulses || 8) + "|" + zxCode12 + "|" + zxCue.pluckMask;
-                      var plkSeg = zxSegCache[plkKey];
-                      if (!plkSeg) {
-                        plkSeg = zxOps.renderSyncopatedPluckBarInt24(vlPad.voiceTenths, plkDur, ev.durPulses || 8, zxCode12, zxCue.pluckMask, gBps, zxSeedHere);
-                        zxSegCache[plkKey] = plkSeg;
-                      }
+                      var plkPulses = Math.max(2, Math.trunc(ev.durPulses || 8));
+                      var plkNoteDur = Math.max(64, Math.trunc((plan.pulseMs * 88) / 100));
                       var plkGain = layeredPowerGtr ? Math.max(8, Math.trunc((zxCue.pluckGainPct * 52) / 100)) : zxCue.pluckGainPct;
-                      pushGtr2Slab(plkSeg, Math.min(totalSamples - 1, startS + 11), plkGain);
+                      for (var pki = 0; pki < plkPulses; pki++) {
+                        if (((zxCue.pluckMask >>> pki) & 1) === 0) continue;
+                        var pkOff = Math.min(totalSamples - 1, startS + pki * pulseSamples + 11);
+                        if (pkOff >= totalSamples) break;
+                        pushGtr2Slab(getCachedVoice(vlPad.voiceTenths, plkNoteDur, "dqf_dist", 1, 0, 860, false, verseDistCode), pkOff, plkGain);
+                      }
                     }
                   }
                 }
@@ -11764,10 +11715,10 @@
                         : 0;
                       var bSegG;
                       if (zxBassArtic > 0) {
-                        var zbKey = "ZB|" + bassVoices[0] + "|" + effBassDur + "|" + zxBassArtic;
+                        var zbKey = "ZB24|" + bassVoices[0] + "|" + effBassDur + "|" + zxBassArtic;
                         bSegG = zxSegCache[zbKey];
                         if (!bSegG) {
-                          bSegG = zxOps.renderPickedRockBassNoteInt24(bassVoices[0], effBassDur, zxBassArtic, gBps, 2654435769);
+                          bSegG = raOps.renderIdealBassSvtInt24([bassVoices[0]], effBassDur, { gainBps: 8500, articMode: zxBassArtic });
                           zxSegCache[zbKey] = bSegG;
                         }
                       } else {

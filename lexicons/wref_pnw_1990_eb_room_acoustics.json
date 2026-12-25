@@ -1,0 +1,63 @@
+{
+  "schema": "DQF-HARVEST-V1",
+  "packetId": "HRV-WREF-PNW1990-EB-ROOM-20261224",
+  "generatedAt": "2026-12-24T22:55:00-05:00",
+  "timezone": "America/Detroit",
+  "domain": "W_REF_PRIOR_BANK",
+  "rule9Policy": "CANDIDATE_SUGGESTION_VET_BEFORE_MERGE",
+  "sources": [
+    {
+      "id": "S1",
+      "title": "1990 PNW Half-Step 12-Specimen Analog 2-Inch Tape & 4x12 M-Cone Acoustic Reference Sweep (Zero-Echo Statistical Telemetry)",
+      "url": "https://github.com/bryadams706/dqf",
+      "accessedAt": "2026-12-24"
+    }
+  ],
+  "entries": [
+    {
+      "bankId": "wref_pnw_1990_eb_room_4band_v1",
+      "corpusEpoch": "PNW_1990_EB_STUDIO_12SPEC_2026_12",
+      "tag16": "#90EB",
+      "roleScope": "studio_v4_ra1_4band_spectral_targets",
+      "licensePolicy": "CC0-1.0",
+      "laplaceFloor": 1,
+      "specimenCount": 12,
+      "crestPermilRange": [4538, 5849],
+      "coldClipperAsymBps": 5255,
+      "guitarStereoWidthBps": 3876,
+      "fullMixStereoWidthBps": 1606,
+      "verseToChorusRmsPermil": [1142, 1822],
+      "observedLowFundamentalsTenthsHz": [693, 710, 766, 777, 1037, 1543, 1564],
+      "slots": ["sub_lt_220hz", "body_220_950hz", "bite_950_4800hz", "air_gt_4800hz"],
+      "rows": [
+        { "context": "rung1_isolated_driven_guitar_mean", "weightsBps": [2378, 3046, 3769, 807] },
+        { "context": "rung1_isolated_heavy_riff_drop_db", "weightsBps": [2825, 2782, 3663, 730] },
+        { "context": "rung1_isolated_electric_snarl_eb", "weightsBps": [1866, 2633, 4691, 810] },
+        { "context": "rung1_isolated_brooding_arpeggio_eb", "weightsBps": [2060, 3894, 3454, 592] },
+        { "context": "rung1_isolated_rolled_clean_chime_eb", "weightsBps": [2762, 2874, 3269, 1095] },
+        { "context": "rung3_full_quartet_mix_mean_12spec", "weightsBps": [5189, 2532, 1956, 323] }
+      ]
+    },
+    {
+      "bankId": "wref_pnw_1990_eb_room_7band_v1",
+      "corpusEpoch": "PNW_1990_EB_STUDIO_12SPEC_2026_12",
+      "tag16": "#97BD",
+      "roleScope": "studio_v4_7band_room_and_cabinet_targets",
+      "licensePolicy": "CC0-1.0",
+      "laplaceFloor": 1,
+      "slots": [
+        "sub_lt_90hz",
+        "thump_90_220hz",
+        "wood_220_520hz",
+        "core_520_950hz",
+        "vocal_bark_950_2400hz",
+        "pick_crack_2400_4800hz",
+        "tape_air_gt_4800hz"
+      ],
+      "rows": [
+        { "context": "rung1_isolated_guitar_mean", "weightsBps": [823, 897, 1552, 1025, 2696, 1416, 1591] },
+        { "context": "rung3_full_quartet_mix_mean", "weightsBps": [3970, 1725, 1452, 682, 1244, 468, 459] }
+      ]
+    }
+  ]
+}

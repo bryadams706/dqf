@@ -616,6 +616,17 @@ function runGate1CVersionParity(onlyTokOpt) {
         { fp: path.join(RESEARCH_ROOT, "index.html"), re: /Unified\s+SISO\s+Cartridge\s+Deck\s+(\d+\.\d+\.\d+)/, role: "dqf-research/index.html", fullOnly: true },
         { fp: path.join(LABS_ROOT, "index.html"), re: /Unified\s+SISO\s+Cartridge\s+Deck\s+(\d+\.\d+\.\d+)/, role: "dqf-labs/index.html", opt: true, fullOnly: true }
       ]
+    },
+    {
+      key: "studio_v4",
+      probes: [
+        { fp: path.join(RESEARCH_ROOT, "apps", "studio_v4", "view.html"), re: /_dqf\s*<\/span>\s*Studio\s+v4<\/span>\s*<span[^>]*>(\d+\.\d+\.\d+)<\/span>/, role: "view.cmd-brand" },
+        { fp: path.join(RESEARCH_ROOT, "apps", "studio_v4", "controller.js"), re: /title:\s*\x22DQF\s+Reference\s+Rock\s+Studio\s+(\d+\.\d+\.\d+)/, role: "controller.registerApp" },
+        { fp: path.join(RESEARCH_ROOT, "apps", "studio_v4", "data.js"), re: /\x22DQF\s+Reference\s+Rock\s+Studio\s+(\d+\.\d+\.\d+)/, role: "data.static_bundle" },
+        { fp: path.join(RESEARCH_ROOT, "web_vault", "templates", "studio_v4.template.html"), re: /<title>DQF\s+Reference\s+Rock\s+Studio\s+(\d+\.\d+\.\d+)/, role: "template.<title>" },
+        { fp: path.join(RESEARCH_ROOT, "web", "dqf_studio_v4.html"), re: /<title>DQF\s+Reference\s+Rock\s+Studio\s+(\d+\.\d+\.\d+)/, role: "web.<title>", opt: true },
+        { fp: path.join(RESEARCH_ROOT, "web", "dqf_studio_v4.html"), re: /_dqf\s*<\/span>\s*Studio\s+v4<\/span>\s*<span[^>]*>(\d+\.\d+\.\d+)<\/span>/, role: "web.cmd-brand", opt: true }
+      ]
     }
   ];
 
@@ -870,6 +881,8 @@ function runGate2StaticHygiene(jsFiles) {
       path.join(REPO_ROOT, "src", "music_guitar_tab.js"),
       path.join(REPO_ROOT, "src", "music_vocal_coach.js"),
       path.join(REPO_ROOT, "src", "music_tone_forge.js"),
+      path.join(REPO_ROOT, "src", "music_fourier_synth.js"),
+      path.join(REPO_ROOT, "src", "music_ref_amp.js"),
       path.join(REPO_ROOT, "src", "music_writers_room.js"),
       path.join(REPO_ROOT, "src", "music_style_harvester.js"),
       path.join(RESEARCH_ROOT, "apps", "music_lab", "controller.js"),
@@ -898,7 +911,7 @@ const CORE_ORDER_NO_ZINT = [
   "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js",
   "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js", "domain_skin.js",
   "csv_cartridge.js", "problem_solver.js", "agent_link.js",
-  "music_core.js", "wasm_dsp_int24.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
+  "music_core.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
 const CORE_ORDER_FULL = [
@@ -907,8 +920,8 @@ const CORE_ORDER_FULL = [
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
   "lz62_bundle.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js",
   "domain_skin.js", "fermat_ecc48.js", "wire_ecc.js", "csv_cartridge.js",
-  "problem_solver.js", "agent_link.js", "music_core.js", "wasm_dsp_int24.js", "music_arrangement.js",
-  "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js",
+  "problem_solver.js", "agent_link.js", "music_core.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js",
+  "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js",
   "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
@@ -1177,7 +1190,7 @@ function runGate3And4HeadlessFuzz() {
     const deckRoot = { DQF: DDeck };
     deckRoot.globalThis = deckRoot;
     deckRoot.self = deckRoot;
-    const studioSlugs = ["rosetta_solver", "music_lab", "ui_playground"];
+    const studioSlugs = ["rosetta_solver", "music_lab", "ui_playground", "studio_v4"];
     for (let si = 0; si < studioSlugs.length; si++) {
       const ctrlFp = path.join(RESEARCH_ROOT, "apps", studioSlugs[si], "controller.js");
       if (fs.existsSync(ctrlFp)) {
@@ -2693,6 +2706,7 @@ function runGate5CompiledHtmlBootAudit(onlyTokOpt, verifiedBrickDigests) {
     path.join(RESEARCH_ROOT, "web", "dqf_music_lab.html"),
     path.join(RESEARCH_ROOT, "web", "rosetta_solver.html"),
     path.join(RESEARCH_ROOT, "web", "dqf_ui_playground.html"),
+    path.join(RESEARCH_ROOT, "web", "dqf_studio_v4.html"),
     path.join(RESEARCH_ROOT, "web", "dqf_deck.html"),
     path.join(RESEARCH_ROOT, "web", "dqf_chess.html"),
     path.join(RESEARCH_ROOT, "web", "dqf_nourish_move.html"),
@@ -2883,15 +2897,18 @@ function computeBuildInputsSha256(jsFiles) {
     path.join(RESEARCH_ROOT, "apps", "music_lab", "view.html"),
     path.join(RESEARCH_ROOT, "apps", "ui_playground", "view.html"),
     path.join(RESEARCH_ROOT, "apps", "rosetta_solver", "view.html"),
+    path.join(RESEARCH_ROOT, "apps", "studio_v4", "view.html"),
     path.join(RESEARCH_ROOT, "web_vault", "templates", "music_lab.template.html"),
     path.join(RESEARCH_ROOT, "web_vault", "templates", "ui_playground.template.html"),
     path.join(RESEARCH_ROOT, "web_vault", "templates", "rosetta_solver.template.html"),
+    path.join(RESEARCH_ROOT, "web_vault", "templates", "studio_v4.template.html"),
     path.join(RESEARCH_ROOT, "web_vault", "templates", "dqf_deck.template.html"),
     path.join(RESEARCH_ROOT, "index.html"),
     path.join(LABS_ROOT, "index.html"),
     path.join(RESEARCH_ROOT, "web", "dqf_music_lab.html"),
     path.join(RESEARCH_ROOT, "web", "rosetta_solver.html"),
     path.join(RESEARCH_ROOT, "web", "dqf_ui_playground.html"),
+    path.join(RESEARCH_ROOT, "web", "dqf_studio_v4.html"),
     path.join(RESEARCH_ROOT, "web", "dqf_deck.html"),
     path.join(RESEARCH_ROOT, "web", "dqf_chess.html"),
     path.join(RESEARCH_ROOT, "web", "dqf_nourish_move.html"),

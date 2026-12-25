@@ -604,7 +604,7 @@ async function verifySinglePage(cdp, htmlPath) {
         "const slotAPatchBack = (document.querySelector('#hotSwapSlotA [data-slot-role=\"patch\"]') && document.querySelector('#hotSwapSlotA [data-slot-role=\"patch\"]').textContent) || '';" +
         "const regBadgeTxt = (document.getElementById('codeRegistrySliceBadge') && document.getElementById('codeRegistrySliceBadge').textContent) || '';" +
         "const slotAuditOk = window.DQF.ui.auditMount(document.getElementById('hotSwapSlotA')).ok && window.DQF.ui.auditMount(document.getElementById('hotSwapSlotB')).ok;" +
-        "const hotSlotOk = slotAPatch0.indexOf('AX1') === 0 && slotAPatch1.indexOf('BX1') === 0 && slotAPatchBack === slotAPatch0 && regBadgeTxt.indexOf('sfx+music+layout') >= 0 && slotAuditOk;" +
+        "const hotSlotOk = slotAPatch0.indexOf('AX1') === 0 && slotAPatch1.indexOf('BX1') === 0 && slotAPatchBack === slotAPatch0 && regBadgeTxt.indexOf('sfx+music') >= 0 && regBadgeTxt.indexOf('layout') >= 0 && slotAuditOk;" +
         "const socketOk = hotSlotOk && sockCount >= 30 && bitSweepTxt.indexOf('Healed 32/32') >= 0 && revL02Txt.indexOf('ROUND-TRIP DECODE') >= 0 && revL02Txt.indexOf('17') >= 0 && revS20Txt.indexOf('ROUND-TRIP STEPREV') >= 0 && probeTxt.indexOf('maxConsecutiveRun = 0 (CLEAN') >= 0;" +
         "const dbgBtn = document.getElementById('btnAutoDebugInspector');" +
         "if (dbgBtn) dbgBtn.click();" +
@@ -959,6 +959,71 @@ async function verifySinglePage(cdp, htmlPath) {
         throw new Error("DQF Music Lab 3.8 check failed (" + (musicLabV38Check ? musicLabV38Check.reason : "null") + ")");
       }
       notes.push("Music3.8=TF1+Clave239+P6P5Inv+Gate3S+8BarRing");
+    }
+
+    // Studio v4 (ML-29 Rung 1 Single-Wire Guitar + 3-Tap Seam Probe + Locked Acoustic Baseline Vault)
+    const studioV4Check = await evalJson(
+      cdp,
+      sid,
+      "(() => {" +
+        "const app = window.DQF && window.DQF.activeApp;" +
+        "if (!app || app.id !== 'app.studio_v4') return { present: false };" +
+        "const zeroMusicLattice = !window.DQF.bricks['dqf.music_lattice'] && Boolean(window.DQF.bricks['dqf.ref_amp']) && Boolean(window.DQF.bricks['dqf.fourier_synth']) && Boolean(window.DQF.bricks['dqf.wasm_dsp_int24']);" +
+        "const bootMatchOk = app.state.engineMode === 1 && ((document.getElementById('txtV4BaselineDiffLine') && document.getElementById('txtV4BaselineDiffLine').textContent) || '').indexOf('EXACT 0-LSB PCM MATCH') >= 0;" +
+        "document.getElementById('btnTap1Audition').click();" +
+        "const tap1Ok = app.state.selectedTap === 1 && ((document.getElementById('txtV4BandsLine').textContent || '').indexOf('Tap 1 Spectrum') === 0);" +
+        "document.getElementById('btnTap2Audition').click();" +
+        "const tap2Ok = app.state.selectedTap === 2;" +
+        "document.getElementById('btnTap3Audition').click();" +
+        "const chugPill = document.querySelector('button[data-v4preset=\"pnw_1990_drop_db_chug\"]');" +
+        "if (chugPill) chugPill.click();" +
+        "const chugMatchOk = app.state.patchHex === 'RA104D53938' && ((document.getElementById('txtV4BaselineDiffLine').textContent || '').indexOf('EXACT 0-LSB PCM MATCH') >= 0);" +
+        "const fsInp = document.getElementById('inpV4FsPatchHex');" +
+        "const origFsHex = fsInp ? fsInp.value : '';" +
+        "if (fsInp && origFsHex.length === 11) { const flFs = (parseInt(origFsHex.slice(3, 5), 16) ^ 2).toString(16).toUpperCase().padStart(2, '0'); fsInp.value = 'FS1' + flFs + origFsHex.slice(5); document.getElementById('btnV4LoadFsPatch').click(); }" +
+        "const fsHealOk = Boolean(fsInp && fsInp.value === origFsHex && ((document.getElementById('txtV4HealReceipt').textContent || '').indexOf('Healed 1-bit FS1 fault') === 0));" +
+        "const abEngBtn = document.getElementById('btnV4AbEngine'); if (abEngBtn) abEngBtn.click();" +
+        "const cleanDiBtn = document.getElementById('btnV4IdealCleanDi'); if (cleanDiBtn) cleanDiBtn.click();" +
+        "const cleanDiOk = Boolean(cleanDiBtn && app.state.selectedTap === 1 && app.state.preampGain === 0 && app.state.fsWarmthOverride === 0);" +
+        "const wrmSel = document.getElementById('selV4FsWarmth'); if (wrmSel) { wrmSel.value = '2'; wrmSel.dispatchEvent(new Event('change')); }" +
+        "const atkSel = document.getElementById('selV4FsAttack'); if (atkSel) { atkSel.value = '3'; atkSel.dispatchEvent(new Event('change')); }" +
+        "const cleanShaperOk = Boolean(cleanDiOk && app.state.fsWarmthOverride === 2 && app.state.fsAttackOverride === 3);" +
+        "document.getElementById('btnTap3Audition').click();" +
+        "if (chugPill) chugPill.click();" +
+        "const raInp = document.getElementById('inpV4PatchHex');" +
+        "const origHex = raInp ? raInp.value : '';" +
+        "if (raInp && origHex.length === 11) { const fl = (parseInt(origHex.slice(3, 5), 16) ^ 4).toString(16).toUpperCase().padStart(2, '0'); raInp.value = 'RA1' + fl + origHex.slice(5); document.getElementById('btnV4LoadPatch').click(); }" +
+        "const healOk = Boolean(fsHealOk && cleanShaperOk && abEngBtn && raInp && raInp.value === origHex && ((document.getElementById('txtV4HealReceipt').textContent || '').indexOf('Healed 1-bit fault') === 0));" +
+        "const gainSel = document.getElementById('selV4Gain'); if (gainSel) { gainSel.value = '7'; gainSel.dispatchEvent(new Event('change')); }" +
+        "const driftedOk = ((document.getElementById('txtV4BaselineDiffLine').textContent || '').indexOf('dHeadroom') >= 0);" +
+        "document.getElementById('btnV4RecallBaseline').click();" +
+        "const recalledOk = app.state.patchHex === 'RA104D53938' && ((document.getElementById('txtV4BaselineDiffLine').textContent || '').indexOf('EXACT 0-LSB PCM MATCH') >= 0);" +
+        "document.getElementById('btnV4LockVault').click();" +
+        "const vaultCntOk = document.querySelectorAll('#v4VaultCardsBox button[data-vaultrecall]').length >= 4;" +
+        "const loopBtn = document.getElementById('btnV4Loop'); if (loopBtn) loopBtn.click();" +
+        "const loopOnOk = app.state.loopActive === 1 && app.state.loopSlabsPushed >= 1;" +
+        "if (gainSel) { gainSel.value = '4'; gainSel.dispatchEvent(new Event('change')); }" +
+        "document.getElementById('btnTap2Audition').click();" +
+        "const liveLoopSwapOk = Boolean(loopOnOk && app.state.loopActive === 1 && app.state.selectedTap === 2 && app.state.preampGain === 4 && app.state.loopSlabsPushed >= 2);" +
+        "const zWrapCheck = window.DQF.bricks['dqf.ref_amp'].ops.renderRung1PhraseInt24(app.state.raCode12, 24000);" +
+        "const zeroWrapOk = Boolean(zWrapCheck.tap1StringPcm[0] === 0 && zWrapCheck.tap1StringPcm[zWrapCheck.tap1StringPcm.length - 1] === 0 && zWrapCheck.tap3CabPcm[0] === 0 && zWrapCheck.tap3CabPcm[zWrapCheck.tap3CabPcm.length - 1] === 0);" +
+        "const p0Btn = document.getElementById('btnV4P0Carrier'); if (p0Btn) p0Btn.click();" +
+        "const p0CarrierOk = Boolean(p0Btn && ((document.getElementById('txtV4BandsLine').textContent || '').indexOf('Rosetta P0 Carrier') === 0));" +
+        "document.getElementById('btnV4ResetDatum').click();" +
+        "document.getElementById('btnV4Stop').click();" +
+        "const datumOk = p0CarrierOk && app.state.loopActive === 0 && app.state.patchHex === 'RA102541237' && window.DQF.ui.auditMount(document).ok;" +
+        "return {" +
+          "present: true," +
+          "ok: Boolean(zeroMusicLattice && bootMatchOk && tap1Ok && tap2Ok && chugMatchOk && healOk && driftedOk && recalledOk && vaultCntOk && liveLoopSwapOk && zeroWrapOk && datumOk)," +
+          "reason: 'noMonolith=' + zeroMusicLattice + ',boot=' + bootMatchOk + ',taps=' + tap1Ok + '/' + tap2Ok + ',chug=' + chugMatchOk + ',heal=' + healOk + ',drift=' + driftedOk + ',recall=' + recalledOk + ',vault=' + vaultCntOk + ',loopSwap=' + liveLoopSwapOk + ',zeroWrap=' + zeroWrapOk + ',datum=' + datumOk" +
+        "};" +
+      "})()"
+    );
+    if (studioV4Check && studioV4Check.present) {
+      if (!studioV4Check.ok) {
+        throw new Error("DQF Studio v4 Rung 1 check failed (" + (studioV4Check.reason || "DOM mismatch") + ")");
+      }
+      notes.push("StudioV4=Rung1SingleWire+3TapSeam+BaselineVault0LSB");
     }
 
     // Unified SISO Cartridge Deck (3-cartridge <template> hot-swap + beginMountScope zero-leak check; split per cartridge for CLASS-29 CDP isolation)

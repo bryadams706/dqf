@@ -106,15 +106,16 @@
       return cleanZero(y0 + Math.trunc(((y1 - y0) * frac) / 64));
     }
 
-    function stepSvfQ10(sigIn, stObj, fQ10In, qQ10In) {
+    function stepSvfInt24Phi(sigIn, stObj, fQ10In, qQ10In, phiCarryFn, remArr, remBase) {
       var sig = Math.trunc(sigIn || 0);
       var fQ10 = clampInt(fQ10In || 128, 8, 420);
       var qQ10 = clampInt(qQ10In || 320, 220, 900);
       var bp0 = Math.trunc(stObj.bp || 0);
       var lp0 = Math.trunc(stObj.lp || 0);
-      var hp = sig - lp0 - ((qQ10 * bp0) >> 10);
-      var bp1 = clampInt(bp0 + ((fQ10 * hp) >> 10), -6144, 6144);
-      var lp1 = clampInt(lp0 + ((fQ10 * bp1) >> 10), -6144, 6144);
+      var qDamp = phiCarryFn(qQ10 * bp0, 1024, remArr, remBase);
+      var hp = sig - lp0 - qDamp;
+      var bp1 = clampInt(bp0 + phiCarryFn(fQ10 * hp, 1024, remArr, remBase + 1), -6800000, 6800000);
+      var lp1 = clampInt(lp0 + phiCarryFn(fQ10 * bp1, 1024, remArr, remBase + 2), -6800000, 6800000);
       stObj.hp = cleanZero(hp);
       stObj.bp = cleanZero(bp1);
       stObj.lp = cleanZero(lp1);
@@ -195,7 +196,7 @@
     DQF.defineBrick({
       id: "dqf.lead_vocal",
       legacyAlias: "leadVocal",
-      requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.l02_tape", "dqf.s20_damper", "dqf.music_core", "dqf.harmony_solo"],
+      requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.l02_tape", "dqf.s20_damper", "dqf.music_core", "dqf.fourier_synth", "dqf.harmony_solo"],
       doc: {
         title: "12-Bit Rosetta Prosody Lead Vocal, Talkbox & 2-Bar Breathing Cartridge (LV1)",
         summary: "Bijective 12-bit LV1 Lead Vocal Synth Brick (69632..73727): drives Channel 7 syllable phrasing from Tab 3 Rosetta 15-opcode Noun/Verb streams or WX1 hooks with 18..34 ms Weyl consonant bursts, Rosenberg glottal / Talkbox mouth-tube 5-vowel SVF formants + 2950 Hz singer's cut, mandatory 2-bar breathing rests (coupling LX1 Chorus echoes), and -2 dB (812/1024) 1.1..2.9 kHz guitar pocket carving.",
@@ -246,6 +247,7 @@
         var prngPort = ports["dqf.prng_weyl"];
         var prngOps = prngPort.ops;
         var coreOps = ports["dqf.music_core"].ops;
+        var fsOps = ports["dqf.fourier_synth"].ops;
         var hxOps = ports["dqf.harmony_solo"].ops;
         var ROSENBERG_CORE_256 = typeof coreOps.buildRosenbergTable256 === "function" ? coreOps.buildRosenbergTable256(154) : null;
 
@@ -706,9 +708,13 @@
           while (freqT < loTess) freqT *= 2;
           while (freqT > hiTess) freqT = Math.trunc(freqT / 2);
 
-          var baseInc = Math.max(16, Math.trunc((freqT * 16777216) / (SAMPLE_RATE * 10)));
+          // 20-bit Q20 fractional phase step over N = 2,048 24-bit Analytical IFFT Rosenberg Glottal Wave (0 Q10 quantization buzz!)
+          var glotEntry = fsOps.getVocalGlottalWave2048(lvCfg.vocalCharacter);
+          var tSize = glotEntry.tableSize;
+          var tMask = tSize - 1;
+          var wrapMod20 = tSize * 1048576;
+          var baseStep20 = Math.max(1024, Math.trunc((freqT * wrapMod20 + 240000) / (SAMPLE_RATE * 10)));
           var nasalInc = Math.max(16, Math.trunc((2800 * 16777216) / (SAMPLE_RATE * 10))); // 280 Hz voiced m/n nasal murmur
-          var carrierTbl = CARRIER_CACHE_4[lvCfg.vocalCharacter];
           var gainBps = clampInt(gainBpsIn || 7800, 800, 9800);
 
           var intakeSamples = syl.intakeBreath ? Math.trunc((SAMPLE_RATE * 24) / 1000) : 0;
@@ -730,53 +736,52 @@
           var svf1R = { bp: 0, lp: 0, hp: 0 }, svf2R = { bp: 0, lp: 0, hp: 0 }, svf3R = { bp: 0, lp: 0, hp: 0 };
           var singSvfL = { bp: 0, lp: 0, hp: 0 }, singSvfR = { bp: 0, lp: 0, hp: 0 };
           var consSvf = { bp: 0, lp: 0, hp: 0 };
+          var remSvf = new Int32Array(30);
           var dcAccL = 0, dcAccR = 0;
 
           var rng = (((seedU32In || 2654435769) >>> 0) ^ ((lvCfg.code * 40503) >>> 0) ^ (freqT * 193)) >>> 0;
           if (rng === 0) rng = 2654435769;
-          var phMain = (prngOps.mixU32(rng) & 16777215);
-          var phDouble = ((phMain + 4194304) & 16777215);
+          var phMain20 = (prngOps.mixU32(rng) & tMask) * 1048576;
+          var phDouble20 = (phMain20 + (512 * 1048576)) % wrapMod20;
           var phNasal = 0;
           var env20 = 1048576;
+          var glotBodyEnv20 = 1048576;
           var tauSustain = Math.max(4800, nSamples * 2);
           var peak = 0;
 
           for (var i = 0; i < nSamples; i++) {
             rng = prngPort.stepFwd(rng);
             var nMix = prngOps.mixU32(rng);
-            var whiteQ10 = (nMix & 1023) - 512;
+            var white24 = ((nMix & 4095) - 2048) * 512;
 
-            // 1. Optional 24 ms aspirated human breath intake before phrase downbeat
-            var intakeSig = 0;
+            // 1. Optional 24 ms aspirated human breath intake before phrase downbeat (24-bit Phi_s SVF!)
+            var intakeSig24 = 0;
             if (i < intakeSamples) {
-              stepSvfQ10(whiteQ10, consSvf, 260, 440);
+              stepSvfInt24Phi(white24, consSvf, 260, 440, fsOps.phiCarryDivInto, remSvf, 24);
               var inWin = i < (intakeSamples >> 1)
                 ? Math.trunc((i * 1024) / Math.max(1, intakeSamples >> 1))
                 : Math.trunc(((intakeSamples - i) * 1024) / Math.max(1, intakeSamples >> 1));
-              intakeSig = ((consSvf.bp * inWin) >> 10);
-              intakeSig = (intakeSig * 165) >> 10;
+              intakeSig24 = Math.trunc((Math.trunc((consSvf.bp * inWin) / 1024) * 165) / 1024);
             }
 
-            // 2. Consonant onset (unvoiced s/t/k 3.4 kHz SVF burst or voiced 280 Hz m/n nasal murmur)
-            var consSig = 0;
+            // 2. Consonant onset (unvoiced s/t/k 3400 Hz SVF burst or voiced 280 Hz m/n nasal murmur at 24-bit resolution)
+            var consSig24 = 0;
             var cAge = i - intakeSamples;
             if (consKind > 0 && cAge >= 0 && cAge < consSamples) {
               var cEnv = Math.trunc(((consSamples - cAge) * 1024) / Math.max(1, consSamples));
               if (consKind === 1) {
-                stepSvfQ10(whiteQ10, consSvf, 392, 340);
-                consSig = (((consSvf.bp + (consSvf.hp >> 1)) * cEnv) >> 10);
-                consSig = (consSig * 240) >> 10;
+                stepSvfInt24Phi(white24, consSvf, 392, 340, fsOps.phiCarryDivInto, remSvf, 24);
+                consSig24 = Math.trunc((Math.trunc(((consSvf.bp + Math.trunc(consSvf.hp / 2)) * cEnv) / 1024) * 240) / 1024);
               } else {
                 var pNas = (phNasal >>> 10) & 16383;
                 phNasal = (phNasal + nasalInc) & 16777215;
-                consSig = ((sin16384Q10(pNas) * cEnv) >> 10);
-                consSig = (consSig * 310) >> 10;
+                consSig24 = Math.trunc((Math.trunc((sin16384Q10(pNas) * 2048 * cEnv) / 1024) * 310) / 1024);
               }
             }
 
-            // 3. Glottal / Talkbox carrier + proportional -35c pitch scoop + 5.2 Hz vibrato
+            // 3. 24-Bit Analytical Fourier Glottal / Talkbox Carrier + Proportional -35c Scoop + 5 Hz Vibrato
             var vAge = i - vowelStart;
-            var vowL = 0, vowR = 0;
+            var vowL24 = 0, vowR24 = 0;
             if (vAge >= 0) {
               var pitchDeltaQ15 = 0;
               if (scoopSamples > 0 && vAge < scoopSamples) {
@@ -784,32 +789,37 @@
               }
               if (vAge > vibDelay && lvCfg.articulation !== 3) {
                 var vbAge = vAge - vibDelay;
-                var vbDepth = vbAge < vibRamp ? Math.trunc((vbAge * 205) / vibRamp) : 205;
+                var vbDepth = vbAge < vibRamp ? Math.trunc((vbAge * 185) / vibRamp) : 185;
                 var vbIdx = Math.trunc((vbAge * 1331) / SAMPLE_RATE) & 255;
                 pitchDeltaQ15 += (sin256Q10(vbIdx) * vbDepth) >> 10;
               }
-              // Subtle natural micro-jitter so sustained notes stay warm and human (0 robotic organ freeze)
-              pitchDeltaQ15 += ((whiteQ10 * 9) >> 10);
 
-              var curInc = baseInc + Math.trunc((baseInc * pitchDeltaQ15) / 32768);
-              var dblInc = curInc + Math.max(1, curInc >>> 10);
-              var pM = (phMain >>> 10) & 16383;
-              var iM = pM >>> 6, fM = pM & 63;
-              var sM = carrierTbl[iM] + Math.trunc(((carrierTbl[(iM + 1) & 255] - carrierTbl[iM]) * fM) / 64);
-              var pD = (phDouble >>> 10) & 16383;
-              var iD = pD >>> 6, fD = pD & 63;
-              var sD = carrierTbl[iD] + Math.trunc(((carrierTbl[(iD + 1) & 255] - carrierTbl[iD]) * fD) / 64);
-              phMain = (phMain + curInc) & 16777215;
-              phDouble = (phDouble + dblInc) & 16777215;
+              var curStep20 = baseStep20 + Math.trunc((baseStep20 * pitchDeltaQ15) / 32768);
+              var dblStep20 = curStep20 + Math.max(1, Math.trunc(curStep20 / 1024));
+              var idxM = Math.trunc(phMain20 / 1048576) & tMask;
+              var fracM = Math.trunc(phMain20 / 1024) & 1023;
+              var idxD = Math.trunc(phDouble20 / 1048576) & tMask;
+              var fracD = Math.trunc(phDouble20 / 1024) & 1023;
 
-              var breathAir = lvCfg.vocalCharacter === 3 ? ((whiteQ10 * 135) >> 10) : ((whiteQ10 * 32) >> 10);
-              var srcL = ((sM * 780 + sD * 244) >> 10) + breathAir;
-              var srcR = ((sM * 740 + sD * 284) >> 10) - (breathAir >> 1);
+              var gAtkM = fsOps.readHermiteWaveInt24(glotEntry.attackWave, tMask, idxM, fracM);
+              var gBodM = fsOps.readHermiteWaveInt24(glotEntry.bodyWave, tMask, idxM, fracM);
+              var gMix10 = glotBodyEnv20 >>> 10;
+              var sM24 = gBodM + Math.trunc(((gAtkM - gBodM) * gMix10) / 1024);
+              var sD24 = fsOps.readHermiteWaveInt24(glotEntry.bodyWave, tMask, idxD, fracD);
+              if (glotBodyEnv20 > 1024) glotBodyEnv20 -= Math.max(1, Math.trunc(glotBodyEnv20 / 8400));
+
+              phMain20 += curStep20;
+              if (phMain20 >= wrapMod20) phMain20 %= wrapMod20;
+              phDouble20 += dblStep20;
+              if (phDouble20 >= wrapMod20) phDouble20 %= wrapMod20;
+
+              var breathAir24 = lvCfg.vocalCharacter === 3 ? Math.trunc((white24 * 125) / 1024) : Math.trunc((white24 * 24) / 1024);
+              var srcL24 = Math.trunc((sM24 * 790 + sD24 * 234) / 1024) + breathAir24;
+              var srcR24 = Math.trunc((sM24 * 750 + sD24 * 274) / 1024) - Math.trunc(breathAir24 / 2);
 
               if (lvCfg.vocalCharacter === 1 || lvCfg.vocalCharacter === 2) {
-                // Warm chest/tube harmonic saturation before mouth-cavity formants!
-                srcL = Math.trunc((srcL * 1420) / (960 + Math.abs(srcL)));
-                srcR = Math.trunc((srcR * 1420) / (960 + Math.abs(srcR)));
+                srcL24 = Math.trunc((srcL24 * 2900000) / (2100000 + Math.abs(srcL24)));
+                srcR24 = Math.trunc((srcR24 * 2900000) / (2100000 + Math.abs(srcR24)));
               }
 
               var morphQ10 = Math.min(1024, Math.trunc((vAge * 1024) / Math.max(1, nSamples - vowelStart)));
@@ -817,50 +827,50 @@
               var f2 = vA[1] + (((vB[1] - vA[1]) * morphQ10) >> 10);
               var f3 = vA[2] + (((vB[2] - vA[2]) * morphQ10) >> 10);
               var gChest = vA[3] + (((vB[3] - vA[3]) * morphQ10) >> 10);
-              var qForm = lvCfg.vocalCharacter === 2 ? 235 : 305; // Talkbox uses resonant mouth-tube Q!
+              var qForm = lvCfg.vocalCharacter === 2 ? 245 : 315;
 
-              stepSvfQ10(srcL, svf1L, f1, qForm);
-              stepSvfQ10(srcL, svf2L, f2, qForm);
-              stepSvfQ10(srcL, svf3L, f3, 330);
-              stepSvfQ10(srcL, singSvfL, 378, 290); // 2950 Hz Singer's Formant presence ring
+              stepSvfInt24Phi(srcL24, svf1L, f1, qForm, fsOps.phiCarryDivInto, remSvf, 0);
+              stepSvfInt24Phi(srcL24, svf2L, f2, qForm, fsOps.phiCarryDivInto, remSvf, 3);
+              stepSvfInt24Phi(srcL24, svf3L, f3, 335, fsOps.phiCarryDivInto, remSvf, 6);
+              stepSvfInt24Phi(srcL24, singSvfL, 378, 295, fsOps.phiCarryDivInto, remSvf, 9);
 
-              stepSvfQ10(srcR, svf1R, Math.min(410, f1 + 2), qForm);
-              stepSvfQ10(srcR, svf2R, Math.max(20, f2 - 3), qForm);
-              stepSvfQ10(srcR, svf3R, Math.min(410, f3 + 2), 330);
-              stepSvfQ10(srcR, singSvfR, 378, 290);
+              stepSvfInt24Phi(srcR24, svf1R, Math.min(410, f1 + 2), qForm, fsOps.phiCarryDivInto, remSvf, 12);
+              stepSvfInt24Phi(srcR24, svf2R, Math.max(20, f2 - 3), qForm, fsOps.phiCarryDivInto, remSvf, 15);
+              stepSvfInt24Phi(srcR24, svf3R, Math.min(410, f3 + 2), 335, fsOps.phiCarryDivInto, remSvf, 18);
+              stepSvfInt24Phi(srcR24, singSvfR, 378, 295, fsOps.phiCarryDivInto, remSvf, 21);
 
-              var gSing = lvCfg.vocalCharacter === 1 ? 390 : (lvCfg.vocalCharacter === 2 ? 340 : 250);
-              var rawVL = ((svf1L.lp * gChest + svf1L.bp * 610 + svf2L.bp * 490 + svf3L.bp * 270 + singSvfL.bp * gSing) >> 10);
-              var rawVR = ((svf1R.lp * gChest + svf1R.bp * 610 + svf2R.bp * 490 + svf3R.bp * 270 + singSvfR.bp * gSing) >> 10);
+              var gSing = lvCfg.vocalCharacter === 1 ? 370 : (lvCfg.vocalCharacter === 2 ? 330 : 240);
+              var rawVL24 = Math.trunc((svf1L.lp * gChest + svf1L.bp * 610 + svf2L.bp * 490 + svf3L.bp * 270 + singSvfL.bp * gSing) / 1024);
+              var rawVR24 = Math.trunc((svf1R.lp * gChest + svf1R.bp * 610 + svf2R.bp * 490 + svf3R.bp * 270 + singSvfR.bp * gSing) / 1024);
 
               env20 = Math.max(327680, env20 - Math.max(1, Math.trunc(env20 / tauSustain)));
               var atk10 = vAge < atkSamples ? Math.trunc((vAge * 1024) / atkSamples) : 1024;
-              var sus10 = (atk10 * (env20 >> 10)) >> 10;
-              vowL = (rawVL * sus10) >> 10;
-              vowR = (rawVR * sus10) >> 10;
+              var sus10 = (atk10 * (env20 >>> 10)) >> 10;
+              vowL24 = Math.trunc((rawVL24 * sus10) / 1024);
+              vowR24 = Math.trunc((rawVR24 * sus10) / 1024);
             }
 
-            var sumL = vowL + consSig + intakeSig;
-            var sumR = vowR + consSig + intakeSig;
-            var dcL = stepDcBlockQ18(sumL, dcAccL);
-            var dcR = stepDcBlockQ18(sumR, dcAccR);
+            var sumL24 = vowL24 + consSig24 + intakeSig24;
+            var sumR24 = vowR24 + consSig24 + intakeSig24;
+            var dcL = stepDcBlockQ18(sumL24, dcAccL);
+            var dcR = stepDcBlockQ18(sumR24, dcAccR);
             dcAccL = dcL[1];
             dcAccR = dcR[1];
 
             var rel10 = (nSamples - i < relSamples) ? Math.trunc(((nSamples - i) * 1024) / relSamples) : 1024;
-            var softL = Math.trunc((dcL[0] * 1360) / (940 + Math.abs(dcL[0])));
-            var softR = Math.trunc((dcR[0] * 1360) / (940 + Math.abs(dcR[0])));
-            var endL = (softL * rel10) >> 10;
-            var endR = (softR * rel10) >> 10;
+            var softL24 = Math.trunc((dcL[0] * 4800000) / (2600000 + Math.abs(dcL[0])));
+            var softR24 = Math.trunc((dcR[0] * 4800000) / (2600000 + Math.abs(dcR[0])));
+            var endL24 = Math.trunc((softL24 * rel10) / 1024);
+            var endR24 = Math.trunc((softR24 * rel10) / 1024);
 
-            var outL = clampInt(Math.trunc((endL * 7200 * gainBps) / 10000), -INT24_MAX, INT24_MAX);
-            var outR = clampInt(Math.trunc((endR * 7200 * gainBps) / 10000), -INT24_MAX, INT24_MAX);
+            var outL = clampInt(fsOps.phiCarryDivInto(endL24 * gainBps, 10000, remSvf, 27), -INT24_MAX, INT24_MAX);
+            var outR = clampInt(fsOps.phiCarryDivInto(endR24 * gainBps, 10000, remSvf, 28), -INT24_MAX, INT24_MAX);
             pcmL[i] = outL;
             pcmR[i] = outR;
             var mag = Math.max(Math.abs(outL), Math.abs(outR));
             if (mag > peak) peak = mag;
           }
-
+          pcmL[0] = 0; pcmR[0] = 0;
           return { pcmL: pcmL, pcmR: pcmR, peak: peak };
         }
 
