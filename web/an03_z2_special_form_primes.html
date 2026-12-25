@@ -739,7 +739,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
 
   <!-- MODULAR SISO BRICK IMPORTS (Compiled by tools/build_standalone.py) -->
   <script>
-/* @dqf-brick src/siso_bus.js (65312 B) */
+/* @dqf-brick src/siso_bus.js (79831 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -777,7 +777,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
 
     function unpackDocIfSealed(rawDoc) {
       if (!rawDoc || typeof rawDoc !== "object") return Object.create(null);
-      if (rawDoc._dqfBundle === "LZ62v1" || (rawDoc.v === 1 && typeof rawDoc.t === "string")) {
+      if (rawDoc._dqfBundle === "LZ62v1" || ((rawDoc.v === 1 || rawDoc.v === 2) && rawDoc.t !== undefined)) {
         var bPort = bricks["wire.lz62_bundle"];
         if (bPort && bPort.ops && typeof bPort.ops.unpack === "function") {
           return bPort.ops.unpack(rawDoc).value || Object.create(null);
@@ -853,6 +853,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       "dqf.guitar_tab": ["KERNEL", "L01", "L02", "S23"],
       "dqf.vocal_coach": ["KERNEL", "L01", "L02", "L12", "S20", "S23"],
       "dqf.tone_forge": ["KERNEL", "L01", "L02", "S20", "S23"],
+      "dqf.wasm_dsp_int24": ["KERNEL", "L01", "S20"],
       "dqf.prime_wire": ["L03", "L04", "L05", "L06", "L11", "L12", "L04_EXT_PROTH_Z2", "S09", "S10", "S11", "S16", "S23", "S26", "S34", "S35", "S37", "S39"],
       "dqf.feedback_seal": ["KERNEL", "S23"],
       "dqf.ui_q64_trig": ["KERNEL", "L01", "S25"],
@@ -957,6 +958,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       "dqf.guitar_tab": { in: "xx1_spec", out: "xx1_code" },
       "dqf.vocal_coach": { in: "xx1_spec", out: "xx1_code" },
       "dqf.tone_forge": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.wasm_dsp_int24": { in: "fir128_spec", out: "pcm_int24_48k" },
       "dqf.writers_room": { in: "xx1_spec", out: "xx1_code" },
       "dqf.style_harvester": { in: "style_source", out: "style_rig_v1" },
       "dqf.prime_wire": { in: "prime_wire_spec", out: "u8_wire" },
@@ -966,7 +968,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       "pipe.pair_l02_radix5": { in: "z2_pair", out: "utf8_wire" }
     };
 
-    var KEYED_CALLER_RE = /^(?:dqf|z2|zint|wire|host|ui|app|pipe|chain|worker|tool|test|pack)\.[A-Za-z0-9_.-]+$/;
+    var KEYED_CALLER_RE = /^(?:dqf|z2|zint|wire|host|ui|app|pipe|chain|loop|worker|tool|test|pack)\.[A-Za-z0-9_.-]+$/;
 
     function normalizePins(rawPins, optEntityId) {
       var defP = optEntityId && BRICK_CANONICAL_PINS[optEntityId] ? BRICK_CANONICAL_PINS[optEntityId] : null;
@@ -1516,6 +1518,320 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
         }
       };
       return assertSisoBrick(stepperChain);
+    }
+
+    // Rosetta [S20] + [L12_EXT_4BAND] + [S38] Closed-Loop Duplex Plant-Damper Combinator (CLASS-21 state-coupled delta receipts)
+    function duplexLoop(loopId, specIn) {
+      var cfg = specIn || {};
+      var id = String(loopId || "").trim();
+      if (!id) throw new Error("DQF.duplexLoop requires a non-empty loopId.");
+      var plantId = String(cfg.plantPortId || cfg.plant || "").trim();
+      var damperId = String(cfg.damperPortId || cfg.damper || "dqf.s20_damper").trim();
+      if (!plantId) throw new Error("DQF.duplexLoop('" + id + "') requires plantPortId.");
+      var plantPort = bindPort(id, plantId, false);
+      var damperPort = bindPort(id, damperId, false);
+      if (!plantPort.stepFwd || !plantPort.stepRev) {
+        throw new Error("DQF.duplexLoop('" + id + "') plant '" + plantId + "' must expose stepFwd() & stepRev().");
+      }
+      if (!damperPort.stepFwd || !damperPort.stepRev) {
+        throw new Error("DQF.duplexLoop('" + id + "') damper '" + damperId + "' must expose stepFwd() & stepRev().");
+      }
+      var maxAmp = Math.max(1, Math.min(20, Math.trunc(cfg.maxAmp || 20)));
+      // S20 peak steady-state |DC_a| at maxAmp == 20 is 4,497,540 (int24 bounded); scale linearly for sub-20 caps
+      var satCapA = Math.max(1, Math.trunc((4497540 * maxAmp) / 20));
+      var customAmpFn = typeof cfg.ampFromState === "function" ? cfg.ampFromState : null;
+
+      function defaultAmpProject(plantSt) {
+        var raw = 0;
+        if (typeof plantSt === "number") raw = plantSt;
+        else if (Array.isArray(plantSt) && plantSt.length > 0) raw = Number(plantSt[0]) || 0;
+        else if (plantSt && typeof plantSt === "object") {
+          raw = Number(plantSt.amp !== undefined ? plantSt.amp : (plantSt.load !== undefined ? plantSt.load : 0)) || 0;
+        }
+        var t = Math.trunc(raw);
+        if (t > maxAmp) return maxAmp;
+        if (t < -maxAmp) return -maxAmp;
+        return cleanZero(t);
+      }
+
+      var plantDatumFn = typeof plantPort.datum === "function" ? plantPort.datum : function () { return 0; };
+      var loopBrick = {
+        id: id,
+        requires: [plantId, damperId],
+        pins: freezeShallow({ in: "duplex_loop_frame", out: "duplex_loop_frame" }),
+        doc: {
+          summary: "Closed-loop S20/L12 reversible plant-damper duplex (" + plantId + " <-> " + damperId + ").",
+          in: "{ plantState, dc: [a, b], amp }",
+          out: "{ state: { plantState, dc, band, loadBps, autoFresh }, receipt: { plantMode, plantReceipt, amp } }",
+          rosettaRef: ["L12_EXT_4BAND", "S20", "S38"],
+          guards: [
+            "Enforce CLASS-21 state-coupled Bennett stepRev(stepFwd(x)) === x without storing full plantState or dc snapshots in receipt.",
+            "Classify S20 preload across Rosetta [L12_EXT_4BAND] thresholds (<2500 | <3431 | <4142 | >=4142 autoFresh)."
+          ]
+        },
+        datum: function () {
+          return { plantState: plantDatumFn(), dc: [0, 0], amp: 0 };
+        },
+        stepFwd: function (frameIn) {
+          var f = (frameIn && typeof frameIn === "object" && frameIn.plantState !== undefined)
+            ? frameIn
+            : { plantState: frameIn !== undefined ? frameIn : plantDatumFn(), dc: [0, 0] };
+          var dc0 = Array.isArray(f.dc) && f.dc.length >= 2
+            ? [cleanZero(Math.trunc(f.dc[0] || 0)), cleanZero(Math.trunc(f.dc[1] || 0))]
+            : [0, 0];
+          var pOut = plantPort.stepFwd(f.plantState);
+          var plantMode = 0;
+          var nextPlant = pOut;
+          var plantReceipt = null;
+          if (pOut && typeof pOut === "object" && pOut.state !== undefined && pOut.receipt !== undefined) {
+            plantMode = 1;
+            nextPlant = pOut.state;
+            plantReceipt = pOut.receipt;
+          }
+          var ampVal = f.amp !== undefined
+            ? Math.max(-maxAmp, Math.min(maxAmp, Math.trunc(f.amp || 0)))
+            : (customAmpFn ? Math.max(-maxAmp, Math.min(maxAmp, Math.trunc(customAmpFn(nextPlant, f.plantState) || 0))) : defaultAmpProject(nextPlant));
+          var dOut = damperPort.stepFwd({ dc: dc0, amp: ampVal });
+          var nextDc = (dOut && Array.isArray(dOut.dc)) ? [cleanZero(Math.trunc(dOut.dc[0])), cleanZero(Math.trunc(dOut.dc[1]))] : [0, 0];
+          var loadBps = Math.min(10000, Math.trunc((Math.abs(nextDc[0]) * 4142) / satCapA));
+          var band = loadBps < 2500 ? 0 : (loadBps < 3431 ? 1 : (loadBps < 4142 ? 2 : 3));
+          return {
+            state: {
+              plantState: nextPlant,
+              dc: nextDc,
+              band: band,
+              loadBps: cleanZero(loadBps),
+              autoFresh: band >= 3 ? 1 : 0
+            },
+            receipt: {
+              plantMode: plantMode,
+              plantReceipt: plantReceipt,
+              amp: cleanZero(ampVal)
+            }
+          };
+        },
+        stepRev: function (bundleIn) {
+          var b = bundleIn || {};
+          var st = b.state || b;
+          var rc = b.receipt || { plantMode: 0, plantReceipt: null, amp: 0 };
+          var dc1 = Array.isArray(st.dc) ? [Math.trunc(st.dc[0] || 0), Math.trunc(st.dc[1] || 0)] : [0, 0];
+          var prevD = damperPort.stepRev({ dc: dc1, amp: Math.trunc(rc.amp || 0) });
+          var prevDc = (prevD && Array.isArray(prevD.dc)) ? [cleanZero(Math.trunc(prevD.dc[0])), cleanZero(Math.trunc(prevD.dc[1]))] : [0, 0];
+          var prevPlant = rc.plantMode === 1
+            ? plantPort.stepRev({ state: st.plantState, receipt: rc.plantReceipt })
+            : plantPort.stepRev(st.plantState);
+          return {
+            plantState: prevPlant,
+            dc: prevDc,
+            amp: cleanZero(Math.trunc(rc.amp || 0))
+          };
+        },
+        verify: function () {
+          if (!plantPort.verify() || !damperPort.verify()) return false;
+          var d0 = loopBrick.datum();
+          var fw0 = plantPort.stepFwd(d0.plantState);
+          var pCanon = (fw0 && typeof fw0 === "object" && fw0.state !== undefined && fw0.receipt !== undefined)
+            ? plantPort.stepRev(fw0)
+            : plantPort.stepRev(fw0);
+          var sample = { plantState: pCanon, dc: [17, -12], amp: 9 };
+          var fwd = loopBrick.stepFwd(sample);
+          if (!fwd || !fwd.receipt || fwd.receipt.dc !== undefined) return false;
+          var rev = loopBrick.stepRev(fwd);
+          return deepEq(rev, sample);
+        }
+      };
+      if (cfg.register) {
+        return registerBrick(loopBrick);
+      }
+      return assertSisoBrick(loopBrick);
+    }
+
+    // Universal Table-Driven XX1 Cartridge Codec Factory (CMP-01 Track 1: CLASS-17 .code + CLASS-34 32/32 Heal + CLASS-35 Disjoint Keyway)
+    function createXx1Codec(specIn) {
+      var s = specIn || {};
+      var prefix = String(s.prefix || "XX1").trim().toUpperCase();
+      var base = Math.trunc(s.base || 0);
+      var span = Math.max(1, Math.trunc(s.span || 4096));
+      var xorMask16 = (s.xorMask16 !== undefined ? Math.trunc(s.xorMask16) : 27961) & 65535;
+      var rawFields = Array.isArray(s.fields) ? s.fields : [];
+      var fields = [];
+      var bitOffset = 0;
+      for (var fi = 0; fi < rawFields.length; fi++) {
+        var rf = rawFields[fi];
+        var fname = String(rf[0] || ("f" + fi));
+        var fbits = Math.max(1, Math.min(24, Math.trunc(rf[1] || 1)));
+        var fmax = (1 << fbits) - 1;
+        fields.push({ name: fname, bits: fbits, shift: bitOffset, mask: fmax });
+        bitOffset += fbits;
+      }
+      var defaults = (s.defaults && typeof s.defaults === "object") ? s.defaults : Object.create(null);
+      var presets = Array.isArray(s.presets) ? s.presets.slice() : [];
+      var highBase = (base + span) > 65536;
+
+      function crc16Xx1(word16In) {
+        var w = word16In & 65535;
+        var crc = 65535;
+        var b0 = (w >>> 8) & 255;
+        var b1 = w & 255;
+        for (var bi = 0; bi < 2; bi++) {
+          crc ^= ((bi === 0 ? b0 : b1) << 8);
+          for (var bit = 0; bit < 8; bit++) {
+            crc = (crc & 32768) ? (((crc << 1) ^ 4129) & 65535) : ((crc << 1) & 65535);
+          }
+        }
+        return ((crc ^ xorMask16) & 65535) >>> 0;
+      }
+
+      function hexByte2(v) {
+        var h = (v & 255).toString(16).toUpperCase();
+        return h.length < 2 ? ("0" + h) : h;
+      }
+
+      function encode(input) {
+        if (typeof input === "number") {
+          var n = Math.trunc(input);
+          if (n < base || n >= base + span) {
+            throw new RangeError(prefix + ".encode: integer code " + input + " outside keyway [" + base + ".." + (base + span - 1) + "] (CLASS-35).");
+          }
+          return cleanZero(n);
+        }
+        var obj = (input && typeof input === "object") ? input : defaults;
+        if (typeof obj.code === "number" && Object.keys(obj).length === 1) {
+          var cn = Math.trunc(obj.code);
+          if (cn >= base && cn < base + span) return cleanZero(cn);
+        }
+        var rel = 0;
+        for (var i = 0; i < fields.length; i++) {
+          var fd = fields[i];
+          var rawV = obj[fd.name] !== undefined ? obj[fd.name] : (defaults[fd.name] !== undefined ? defaults[fd.name] : 0);
+          var cl = Math.trunc(rawV || 0);
+          if (cl < 0) cl = 0;
+          else if (cl > fd.mask) cl = fd.mask;
+          rel |= (cl << fd.shift);
+        }
+        rel = rel >>> 0;
+        if (rel >= span) rel = rel % span;
+        return cleanZero(base + rel);
+      }
+
+      function decodeInt(codeIn) {
+        var c = Math.trunc(codeIn);
+        if (!Number.isFinite(codeIn) || c < base || c >= base + span) {
+          throw new RangeError(prefix + ".decode: integer code " + codeIn + " outside keyway [" + base + ".." + (base + span - 1) + "] (CLASS-35).");
+        }
+        var rel = (c - base) >>> 0;
+        var out = { code: cleanZero(c) };
+        for (var i = 0; i < fields.length; i++) {
+          var fd = fields[i];
+          out[fd.name] = cleanZero((rel >>> fd.shift) & fd.mask);
+        }
+        return out;
+      }
+
+      function packPatchHex(specOrCode) {
+        var c = encode(specOrCode);
+        var w16 = highBase ? ((c - base) & 65535) : (c & 65535);
+        var tag = crc16Xx1(w16);
+        return (
+          prefix +
+          hexByte2((w16 >>> 8) & 255) +
+          hexByte2(w16 & 255) +
+          hexByte2((tag >>> 8) & 255) +
+          hexByte2(tag & 255)
+        );
+      }
+
+      function word16ToCode(w16) {
+        var cand = highBase ? (base + (w16 & 65535)) : (w16 & 65535);
+        return (cand >= base && cand < base + span) ? cand : -1;
+      }
+
+      function unpackAndHealPatchHex(hexIn) {
+        var raw = String(hexIn || "").trim().toUpperCase().replace(/[^0-9A-Z]/g, "");
+        if (raw.slice(0, prefix.length) === prefix) raw = raw.slice(prefix.length);
+        if (raw.length !== 8 || /[^0-9A-F]/.test(raw)) {
+          throw new Error("Invalid " + prefix + " patch hex (expected " + prefix + " + 8 hex digits).");
+        }
+        var bytes = new Uint8Array(4);
+        for (var i = 0; i < 4; i++) bytes[i] = parseInt(raw.slice(i * 2, i * 2 + 2), 16);
+        var w0 = ((bytes[0] << 8) | bytes[1]) & 65535;
+        var t0 = ((bytes[2] << 8) | bytes[3]) & 65535;
+        var c0 = word16ToCode(w0);
+        if (c0 >= 0 && crc16Xx1(w0) === t0) {
+          var dec0 = decodeInt(c0);
+          return { ok: true, valid: 1, healed: false, healedBit: -1, flippedBit: -1, code: c0, spec: dec0, decoded: dec0, hex: packPatchHex(c0) };
+        }
+        for (var bit = 0; bit < 32; bit++) {
+          var mut = new Uint8Array(bytes);
+          mut[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+          var wm = ((mut[0] << 8) | mut[1]) & 65535;
+          var tm = ((mut[2] << 8) | mut[3]) & 65535;
+          var cm = word16ToCode(wm);
+          if (cm >= 0 && crc16Xx1(wm) === tm) {
+            var decM = decodeInt(cm);
+            return { ok: true, valid: 1, healed: true, healedBit: bit, flippedBit: bit, code: cm, spec: decM, decoded: decM, hex: packPatchHex(cm) };
+          }
+        }
+        throw new Error("Unrecoverable multi-bit corruption in " + prefix + " patch.");
+      }
+
+      function decode(codeOrHex) {
+        if (typeof codeOrHex === "string") {
+          return unpackAndHealPatchHex(codeOrHex).spec;
+        }
+        return decodeInt(codeOrHex);
+      }
+
+      function getPresetById(id) {
+        for (var i = 0; i < presets.length; i++) {
+          if (presets[i] && presets[i].id === id) return presets[i];
+        }
+        return presets.length > 0 ? presets[0] : null;
+      }
+
+      function verifyKeyspace() {
+        var step = span <= 8192 ? 1 : Math.max(1, Math.trunc(span / 4096));
+        for (var c = base; c < base + span; c += step) {
+          var dec = decodeInt(c);
+          if (dec.code !== c || encode(dec) !== c) return false;
+        }
+        var lastC = base + span - 1;
+        if (encode(decodeInt(lastC)) !== lastC) return false;
+        var rejectedLow = false;
+        try { decodeInt(base - 1); } catch (_) { rejectedLow = true; }
+        if (!rejectedLow) return false;
+        var rejectedHigh = false;
+        try { decodeInt(base + span); } catch (_) { rejectedHigh = true; }
+        if (!rejectedHigh) return false;
+        var sampleCode = presets.length > 0 && presets[0].spec ? encode(presets[0].spec) : base;
+        var cleanHex = packPatchHex(sampleCode);
+        var pLen = prefix.length;
+        var rawB = new Uint8Array(4);
+        for (var bi = 0; bi < 4; bi++) rawB[bi] = parseInt(cleanHex.slice(pLen + bi * 2, pLen + 2 + bi * 2), 16);
+        for (var bit = 0; bit < 32; bit++) {
+          var mut = new Uint8Array(rawB);
+          mut[bit >>> 3] ^= (1 << (7 - (bit & 7)));
+          var bad = prefix + hexByte2(mut[0]) + hexByte2(mut[1]) + hexByte2(mut[2]) + hexByte2(mut[3]);
+          var h = unpackAndHealPatchHex(bad);
+          if (!h.ok || !h.healed || h.healedBit !== bit || h.code !== sampleCode || h.hex !== cleanHex) return false;
+        }
+        return true;
+      }
+
+      return {
+        prefix: prefix,
+        base: base,
+        span: span,
+        xorMask16: xorMask16,
+        fields: fields,
+        presets: presets,
+        encode: encode,
+        decode: decode,
+        packPatchHex: packPatchHex,
+        unpackAndHealPatchHex: unpackAndHealPatchHex,
+        getPresetById: getPresetById,
+        verifyKeyspace: verifyKeyspace
+      };
     }
 
     function hasBrick(id) {
@@ -2288,6 +2604,8 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
     DQF.defineBrick = defineBrick;
     DQF.setLegacyAlias = setLegacyAlias;
     DQF.chainPorts = chainPorts;
+    DQF.duplexLoop = duplexLoop;
+    DQF.createXx1Codec = createXx1Codec;
     DQF.wiringGraph = wiringGraph;
     DQF.describe = describe;
     DQF.getBrickDoc = function (id) { return bricks[id] ? makeFrozenPortFacade(bricks[id]).doc : null; };

@@ -138,6 +138,79 @@
       return [cleanZero(sig - dcEst), cleanZero(nextAcc)];
     }
 
+    // Exciter 1 (CLASS-02): Long-Tail Q20 (1,048,576 == 1) Exponential Decay Stepper (0 <341 ms Q14 floor truncation!)
+    function stepEnvQ20(env20In, tauSamplesIn) {
+      var e = Math.max(0, Math.trunc(env20In || 0));
+      if (e === 0) return 0;
+      var tau = Math.max(1, Math.trunc(tauSamplesIn || 1024));
+      var d = Math.max(1, Math.trunc(e / tau));
+      return e > d ? cleanZero(e - d) : 0;
+    }
+
+    // Exciter 2 (CLASS-33): Exact Zero-Phase-Drift Symmetric 3-Tap Linear-Phase Wooden Bridge FIR ((b, 1024-2b, b) / 1024)
+    function stepBridgeFir3SymQ10(rMinus1, r0, rPlus1, beta10In) {
+      var b = clampInt(beta10In, 0, 384);
+      var cW = 1024 - (b << 1);
+      return cleanZero(Math.trunc((b * (Math.trunc(rMinus1 || 0) + Math.trunc(rPlus1 || 0)) + cW * Math.trunc(r0 || 0)) / 1024));
+    }
+
+    // Exciter 3 (CLASS-33): 1st-Order Thiran Fractional-Delay Allpass Coefficient & Step (deltaQ10 in [512..1535])
+    function thiranCoeffQ10(deltaQ10In) {
+      var d = clampInt(deltaQ10In, 128, 1920);
+      return cleanZero(Math.trunc(((1024 - d) * 1024) / (1024 + d)));
+    }
+
+    function stepThiranAllpassQ10(brIn, prevBrIn, prevApIn, thCoeff10In) {
+      var br = Math.trunc(brIn || 0);
+      var pBr = Math.trunc(prevBrIn || 0);
+      var pAp = Math.trunc(prevApIn || 0);
+      var th = Math.trunc(thCoeff10In || 0);
+      return cleanZero(pBr + Math.trunc((th * (br - pAp)) / 1024));
+    }
+
+    // Exciter 4: Zero-Float Piecewise-Cubic Rosenberg Glottal Flow Pulse & 256-Slot Zero-DC Carrier Builder
+    function rosenbergGlottalQ10(phase256In, openQuotient256In) {
+      var p = phase256In & 255;
+      var oq = clampInt(openQuotient256In === undefined ? 154 : openQuotient256In, 64, 224);
+      var rq = Math.max(16, Math.min(255 - oq, Math.trunc(oq / 3)));
+      if (p < oq) {
+        // Opening polynomial 3*u^2 - 2*u^3 scaled to Q10 (0..1024)
+        var u10 = Math.trunc((p * 1024) / oq);
+        var u2 = Math.trunc((u10 * u10) / 1024);
+        var u3 = Math.trunc((u2 * u10) / 1024);
+        return clampInt(3 * u2 - 2 * u3, -1024, 1024);
+      }
+      if (p < oq + rq) {
+        // Sharp glottal return closure derivative (-1024..0)
+        var r10 = Math.trunc(((p - oq) * 1024) / rq);
+        var rem = 1024 - r10;
+        return cleanZero(-Math.trunc((rem * rem) / 1024));
+      }
+      return 0;
+    }
+
+    function buildRosenbergTable256(openQuotient256In) {
+      var raw = new Int32Array(256);
+      var out = new Int32Array(256);
+      var sum = 0;
+      for (var i = 0; i < 256; i++) {
+        var v = rosenbergGlottalQ10(i, openQuotient256In);
+        raw[i] = v;
+        sum += v;
+      }
+      var mean = Math.trunc(sum / 256);
+      var sum2 = 0;
+      for (var k = 0; k < 256; k++) {
+        out[k] = clampInt(raw[k] - mean, -1024, 1024);
+        sum2 += out[k];
+      }
+      var mean2 = Math.trunc(sum2 / 256);
+      if (mean2 !== 0) {
+        for (var j = 0; j < 256; j++) out[j] = clampInt(out[j] - mean2, -1024, 1024);
+      }
+      return out;
+    }
+
     // Rosetta.txt [S17] Word_239: (L -> LSL, S -> L)^6 => len == 239 (169 L-hits + 70 S-rests == (1,1)^7)
     function buildAmmann239() {
       var seq = [1];
@@ -352,6 +425,12 @@
             circCentsDist: circCentsDist,
             hasHarshSemitoneRub: hasHarshSemitoneRub,
             stepDcBlockQ18: stepDcBlockQ18,
+            stepEnvQ20: stepEnvQ20,
+            stepBridgeFir3SymQ10: stepBridgeFir3SymQ10,
+            thiranCoeffQ10: thiranCoeffQ10,
+            stepThiranAllpassQ10: stepThiranAllpassQ10,
+            rosenbergGlottalQ10: rosenbergGlottalQ10,
+            buildRosenbergTable256: buildRosenbergTable256,
             stepWeyl2378: stepWeyl2378,
             stepWeyl239: stepWeyl239,
             quad4PanFromPhase: quad4PanFromPhase,
@@ -387,6 +466,16 @@
             var pL = new Int32Array([0, 12000, -12000, 4000]);
             var pR = new Int32Array([0, -11000, 11000, -3500]);
             var pr = probePcmSeamInt24(pL, pR, "self_test");
+            if (stepEnvQ20(1048576, 48000) !== 1048555 || stepEnvQ20(1, 48000) !== 0) return false;
+            if (stepBridgeFir3SymQ10(1000, 1000, 1000, 82) !== 1000) return false;
+            if (thiranCoeffQ10(1024) !== 0 || stepThiranAllpassQ10(500, 420, 420, 0) !== 420) return false;
+            var rosTbl = buildRosenbergTable256(154);
+            var rosSum = 0, rosPeak = 0;
+            for (var ri = 0; ri < 256; ri++) {
+              rosSum += rosTbl[ri];
+              if (Math.abs(rosTbl[ri]) > rosPeak) rosPeak = Math.abs(rosTbl[ri]);
+            }
+            if (Math.abs(rosSum) > 256 || rosPeak < 400) return false;
             return Boolean(pr.ok && pr.zeroStartOk && pr.peak === 12000);
           }
         };

@@ -675,7 +675,7 @@
         patch: {
           prefix: "DX1",
           base: 4096,
-          span: 3072,
+          span: 4096,
           fields: [
             ["topology", 3],
             ["driveIdx", 3],

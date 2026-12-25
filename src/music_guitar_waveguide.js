@@ -84,6 +84,7 @@
       id: "dqf.guitar_waveguide",
       kind: "codec",
       requires: ["z2.p0_quadrature", "dqf.prng_weyl"],
+      optional: ["dqf.music_core"],
       doc: {
         summary: "Pitch-locked 12-bit (77824..81919) dispersive modal steel-string electric guitar waveguide (3-tap symmetric linear-phase wooden bridge + 1st-order Thiran fractional delay, <= 2.5-cent pitch accuracy across 82..880 Hz, GW1 Chiral16 1-bit self-healing).",
         in: "12-bit GW1 guitar physics spec { stringGauge, pickMaterial, bridgeWoodDamp, pickupCoilVoicing, doubleTrackMode, sympatheticCoupling } or GW1 hex + [freqTenths] note array",
@@ -131,6 +132,11 @@
       create: function (ports) {
         var prngPort = ports["dqf.prng_weyl"];
         var prngOps = prngPort.ops;
+        var optWgPorts = ports.optional;
+        function getCoreOps() {
+          var cp = optWgPorts ? optWgPorts("dqf.music_core") : null;
+          return cp ? cp.ops : null;
+        }
 
         function buildSteelModalTable256(isTakeR) {
           var tbl = new Int32Array(256);
@@ -531,6 +537,10 @@
           var woodPh = 0, pickPrev = 0, pickBp = 0;
           var peakQ10 = 0;
 
+          var wgCore = getCoreOps();
+          var bridgeStepFn = wgCore && wgCore.stepBridgeFir3SymQ10 ? wgCore.stepBridgeFir3SymQ10 : null;
+          var thCoeffFn = wgCore && wgCore.thiranCoeffQ10 ? wgCore.thiranCoeffQ10 : null;
+          var thStepFn = wgCore && wgCore.stepThiranAllpassQ10 ? wgCore.stepThiranAllpassQ10 : null;
           for (var i = 0; i < nSamples; i++) {
             var sumL = 0, sumR = 0, maxStrTail10 = 0;
             var slidePermil = 1000;
@@ -583,14 +593,17 @@
               // Followed by Thiran allpass (delta in [512..1535] Q10) -> EXACT dInt + delta/1024 == curPerQ10/1024 total loop period!
               var dIntV = Math.max(2, (curPerQ10 - 512) >> 10);
               var deltaVQ10 = curPerQ10 - (dIntV << 10);
-              var thCoeffV10 = Math.trunc(((1024 - deltaVQ10) * 1024) / (1024 + deltaVQ10));
+              var thCoeffV10 = thCoeffFn ? thCoeffFn(deltaVQ10) : Math.trunc(((1024 - deltaVQ10) * 1024) / (1024 + deltaVQ10));
               var beta10 = ksBridgeBeta10[k];
-              var centerW10 = 1024 - (beta10 << 1);
               var rVm1 = ringVk[(wPtrV - dIntV + 1) & rMaskK];
               var rV0  = ringVk[(wPtrV - dIntV) & rMaskK];
               var rVp1 = ringVk[(wPtrV - dIntV - 1) & rMaskK];
-              var brV = Math.trunc((beta10 * (rVm1 + rVp1) + centerW10 * rV0) / 1024);
-              var delV = ksPrevBrV[k] + Math.trunc((thCoeffV10 * (brV - ksFracApV[k])) / 1024);
+              var brV = bridgeStepFn
+                ? bridgeStepFn(rVm1, rV0, rVp1, beta10)
+                : Math.trunc((beta10 * (rVm1 + rVp1) + (1024 - (beta10 << 1)) * rV0) / 1024);
+              var delV = thStepFn
+                ? thStepFn(brV, ksPrevBrV[k], ksFracApV[k], thCoeffV10)
+                : (ksPrevBrV[k] + Math.trunc((thCoeffV10 * (brV - ksFracApV[k])) / 1024));
               ksPrevBrV[k] = brV;
               ksFracApV[k] = delV;
 

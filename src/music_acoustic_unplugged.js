@@ -84,12 +84,15 @@
       return stObj;
     }
 
-    function stepDcBlockQ18(sigIn, accIn) {
+    function stepDcBlockQ18(sigIn, accQ18In) {
       var sig = Math.trunc(sigIn || 0);
-      var acc = Math.trunc(accIn || 0);
-      var qDc = Math.trunc(acc / 256);
-      var nextAcc = acc + (sig - qDc);
-      return [cleanZero(sig - qDc), cleanZero(nextAcc)];
+      var acc = Math.trunc(accQ18In || 0);
+      var diff18 = (sig * 256) - acc;
+      var step = diff18 >= 0 ? Math.trunc((diff18 + 1024) / 2048) : -Math.trunc(((-diff18) + 1024) / 2048);
+      if (step === 0 && diff18 !== 0) step = diff18 > 0 ? 1 : -1;
+      var nextAcc = acc + step;
+      var dcEst = nextAcc >= 0 ? Math.trunc((nextAcc + 128) / 256) : -Math.trunc(((-nextAcc) + 128) / 256);
+      return [cleanZero(sig - dcEst), cleanZero(nextAcc)];
     }
 
     // 16-bit reflected CRC (^ 57941 domain separator for YX1, 32/32 distinct 1-bit syndromes)
@@ -154,6 +157,7 @@
       id: "dqf.acoustic_unplugged",
       legacyAlias: "acousticUnplugged",
       requires: ["z2.p0_quadrature", "dqf.prng_weyl"],
+      optional: ["dqf.music_core"],
       doc: {
         title: "12-Bit Acoustic Unplugged Dreadnought, Felt-Noir Piano, Jangle & Mosh-Pit Contrast Cartridge (YX1)",
         summary: "Bijective 12-bit YX1 Acoustic Unplugged & Dynamic Contrast Brick (53248..57343): synthesizes dual-chamber 104 Hz Helmholtz + 218 Hz Sitka spruce acoustic dreadnought strums, chuggy open-5ths rock acoustic, fingerpicked steel, nylon bell harmonics, 12-string 2:1 octave jangle, felt noir soft piano, and wide 3781 bps mosh-pit chug contrast.",

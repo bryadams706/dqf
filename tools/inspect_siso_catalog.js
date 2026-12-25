@@ -81,6 +81,7 @@ const CORE_BRICK_FILES = [
   "problem_solver.js",
   "agent_link.js",
   "music_core.js",
+  "wasm_dsp_int24.js",
   "music_arrangement.js",
   "music_generators.js",
   "music_interest.js",
