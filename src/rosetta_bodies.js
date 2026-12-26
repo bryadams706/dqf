@@ -137,15 +137,42 @@
       // 5: 4-Voice Bowed Chamber Cello/Viola Section (unison + octave + fifth + tenth)
       [[1, 1], [3, 2], [2, 1], [5, 2]]
     ];
-    var KEYS_POLY_CMD = [
-      "rootFreqTenths", "chordId", "voiceFreqsTenths", "nSamples", "sampleRate",
-      "rakeSamples", "strumDir", "voicingMode", "pluckNode", "dampingSlope",
-      "attackSamples", "pickAirGainQ10", "gainQ10", "saltU32"
-    ];
-    var KEYS_POLY_BUS = [
-      "railA", "railB", "voiceCount", "rootFreqTenths", "sampleRate",
-      "rakeSamples", "l2ScaleQ14", "peakInt24", "nonlinearCount"
-    ];
+    var SCHEMA_POLY_CMD = {
+      rootFreqTenths: { kind: "int", min: 200, max: 24000 },
+      chordId: { kind: "int", min: 0, max: CHORD_PRESETS.length - 1 },
+      voiceFreqsTenths: { kind: "intVec", minLen: 1, maxLen: 12, elemMin: 200, elemMax: 806400 },
+      nSamples: { kind: "int", min: 0, max: 960000 },
+      sampleRate: { kind: "int", min: 8000, max: 192000 },
+      rakeSamples: { kind: "int", min: 0, max: 24000 },
+      strumDir: { kind: "int", values: [-1, 1] },
+      voicingMode: { kind: "int", min: 0, max: 1 },
+      pluckNode: { kind: "int", min: 2, max: 9 },
+      dampingSlope: { kind: "int", min: 0, max: 3 },
+      attackSamples: { kind: "int", min: 1, max: 48000 },
+      pickAirGainQ10: { kind: "int", min: 0, max: 1536 },
+      gainQ10: { kind: "int", min: 0, max: 2048 },
+      saltU32: { kind: "int", min: 0, max: 4294967295 }
+    };
+    var SCHEMA_POLY_BUS = {
+      railA: { kind: "intVec", required: true, maxLen: 960000 },
+      railB: { kind: "intVec", maxLen: 960000 },
+      voiceCount: { kind: "int", min: 0, max: 12 },
+      rootFreqTenths: { kind: "int", min: 200, max: 24000 },
+      chordId: { kind: "int", min: 0, max: CHORD_PRESETS.length - 1 },
+      sampleRate: { kind: "int", min: 8000, max: 192000 },
+      rakeSamples: { kind: "int", min: 0, max: 24000 },
+      strumDir: { kind: "int", values: [-1, 1] },
+      voicingMode: { kind: "int", min: 0, max: 1 },
+      pluckNode: { kind: "int", min: 2, max: 9 },
+      dampingSlope: { kind: "int", min: 0, max: 3 },
+      attackSamples: { kind: "int", min: 1, max: 48000 },
+      pickAirGainQ10: { kind: "int", min: 0, max: 1536 },
+      gainQ10: { kind: "int", min: 0, max: 2048 },
+      saltU32: { kind: "int", min: 0, max: 4294967295 },
+      l2ScaleQ14: { kind: "int", min: 1, max: ONE_Q14 },
+      peakInt24: { kind: "int", min: 0, max: FULL_SCALE_24 },
+      nonlinearCount: { kind: "int", min: 0, max: 0 }
+    };
     DQF.defineBrick({
       id: "dqf.poly_string_deck",
       kind: "codec",
@@ -201,22 +228,22 @@
           return out;
         }
         function renderPolyStringDeck(cmdIn) {
-          DQF.assertFrameContract("dqf.poly_string_deck", cmdIn, "POLY_STRING_CMD", KEYS_POLY_CMD);
-          var sr = clampInt(cmdIn.sampleRate === undefined ? 48000 : cmdIn.sampleRate, 8000, 192000);
-          var rootFT = clampInt(cmdIn.rootFreqTenths === undefined ? 824 : cmdIn.rootFreqTenths, 200, 24000);
-          var chordId = clampInt(cmdIn.chordId === undefined ? 1 : cmdIn.chordId, 0, CHORD_PRESETS.length - 1);
-          var n = clampInt(cmdIn.nSamples === undefined ? 4096 : cmdIn.nSamples, 0, 960000);
-          var rakeSamples = clampInt(cmdIn.rakeSamples === undefined ? 384 : cmdIn.rakeSamples, 0, 24000);
-          var strumDir = cmdIn.strumDir === -1 ? -1 : 1;
-          var voicingMode = clampInt(cmdIn.voicingMode === undefined ? 0 : cmdIn.voicingMode, 0, 1);
-          var pluckNode = clampInt(cmdIn.pluckNode === undefined ? 5 : cmdIn.pluckNode, 2, 9);
+          DQF.assertOrbitalPort("dqf.poly_string_deck", cmdIn, "POLY_STRING_CMD", SCHEMA_POLY_CMD);
+          var sr = cmdIn.sampleRate === undefined ? 48000 : cmdIn.sampleRate;
+          var rootFT = cmdIn.rootFreqTenths === undefined ? 824 : cmdIn.rootFreqTenths;
+          var chordId = cmdIn.chordId === undefined ? 1 : cmdIn.chordId;
+          var n = cmdIn.nSamples === undefined ? 4096 : cmdIn.nSamples;
+          var rakeSamples = cmdIn.rakeSamples === undefined ? 384 : cmdIn.rakeSamples;
+          var strumDir = cmdIn.strumDir === undefined ? 1 : cmdIn.strumDir;
+          var voicingMode = cmdIn.voicingMode === undefined ? 0 : cmdIn.voicingMode;
+          var pluckNode = cmdIn.pluckNode === undefined ? 5 : cmdIn.pluckNode;
           var defSlope = chordId === 4 ? 2 : (chordId === 5 ? 3 : 1);
-          var dampingSlope = clampInt(cmdIn.dampingSlope === undefined ? defSlope : cmdIn.dampingSlope, 0, 3);
+          var dampingSlope = cmdIn.dampingSlope === undefined ? defSlope : cmdIn.dampingSlope;
           var defAtkSmp = chordId === 5 ? 2880 : 24;
-          var attackSamples = clampInt(cmdIn.attackSamples === undefined ? defAtkSmp : cmdIn.attackSamples, 1, 48000);
-          var pickAir = clampInt(cmdIn.pickAirGainQ10 === undefined ? 280 : cmdIn.pickAirGainQ10, 0, 1536);
-          var gainQ10 = clampInt(cmdIn.gainQ10 === undefined ? ONE_Q10 : cmdIn.gainQ10, 0, 2048);
-          var saltU32 = (Math.trunc(cmdIn.saltU32 === undefined ? 2654435769 : cmdIn.saltU32) >>> 0) || 2654435769;
+          var attackSamples = cmdIn.attackSamples === undefined ? defAtkSmp : cmdIn.attackSamples;
+          var pickAir = cmdIn.pickAirGainQ10 === undefined ? 280 : cmdIn.pickAirGainQ10;
+          var gainQ10 = cmdIn.gainQ10 === undefined ? ONE_Q10 : cmdIn.gainQ10;
+          var saltU32 = cmdIn.saltU32 === undefined ? 2654435769 : ((cmdIn.saltU32 >>> 0) || 2654435769);
           var freqs = resolveVoiceFreqsTenths(rootFT, chordId, cmdIn.voiceFreqsTenths, sr);
           var kVoices = freqs.length;
           var railA = new Int32Array(n);
@@ -228,8 +255,17 @@
               railB: railB,
               voiceCount: kVoices,
               rootFreqTenths: rootFT,
+              chordId: chordId,
               sampleRate: sr,
               rakeSamples: rakeSamples,
+              strumDir: strumDir,
+              voicingMode: voicingMode,
+              pluckNode: pluckNode,
+              dampingSlope: dampingSlope,
+              attackSamples: attackSamples,
+              pickAirGainQ10: pickAir,
+              gainQ10: gainQ10,
+              saltU32: saltU32,
               l2ScaleQ14: ONE_Q14,
               peakInt24: 0,
               nonlinearCount: 0
@@ -287,31 +323,40 @@
             railB: railB,
             voiceCount: kVoices,
             rootFreqTenths: rootFT,
+            chordId: chordId,
             sampleRate: sr,
             rakeSamples: rakeSamples,
+            strumDir: strumDir,
+            voicingMode: voicingMode,
+            pluckNode: pluckNode,
+            dampingSlope: dampingSlope,
+            attackSamples: attackSamples,
+            pickAirGainQ10: pickAir,
+            gainQ10: gainQ10,
+            saltU32: saltU32,
             l2ScaleQ14: l2ScaleQ14,
             peakInt24: peak,
             nonlinearCount: 0
           };
         }
         function decodePolyStringDeck(busIn) {
-          DQF.assertFrameContract("dqf.poly_string_deck", busIn, "POLY_STRING_BUS", KEYS_POLY_BUS);
-          var n = busIn.railA && typeof busIn.railA.length === "number" ? busIn.railA.length : 0;
+          DQF.assertOrbitalPort("dqf.poly_string_deck", busIn, "POLY_STRING_BUS", SCHEMA_POLY_BUS);
+          var n = busIn.railA.length;
           return {
             frameTag: "POLY_STRING_CMD",
-            rootFreqTenths: clampInt(busIn.rootFreqTenths, 200, 24000),
-            chordId: 1,
+            rootFreqTenths: busIn.rootFreqTenths === undefined ? 824 : busIn.rootFreqTenths,
+            chordId: busIn.chordId === undefined ? 1 : busIn.chordId,
             nSamples: n,
-            sampleRate: clampInt(busIn.sampleRate === undefined ? 48000 : busIn.sampleRate, 8000, 192000),
-            rakeSamples: clampInt(busIn.rakeSamples === undefined ? 384 : busIn.rakeSamples, 0, 24000),
-            strumDir: 1,
-            voicingMode: 0,
-            pluckNode: 5,
-            dampingSlope: 1,
-            attackSamples: 24,
-            pickAirGainQ10: 280,
-            gainQ10: 1024,
-            saltU32: 2654435769
+            sampleRate: busIn.sampleRate === undefined ? 48000 : busIn.sampleRate,
+            rakeSamples: busIn.rakeSamples === undefined ? 384 : busIn.rakeSamples,
+            strumDir: busIn.strumDir === undefined ? 1 : busIn.strumDir,
+            voicingMode: busIn.voicingMode === undefined ? 0 : busIn.voicingMode,
+            pluckNode: busIn.pluckNode === undefined ? 5 : busIn.pluckNode,
+            dampingSlope: busIn.dampingSlope === undefined ? 1 : busIn.dampingSlope,
+            attackSamples: busIn.attackSamples === undefined ? 24 : busIn.attackSamples,
+            pickAirGainQ10: busIn.pickAirGainQ10 === undefined ? 280 : busIn.pickAirGainQ10,
+            gainQ10: busIn.gainQ10 === undefined ? 1024 : busIn.gainQ10,
+            saltU32: busIn.saltU32 === undefined ? 2654435769 : busIn.saltU32
           };
         }
         function verifyPolyStringDeck() {
@@ -335,14 +380,22 @@
           var hfPreRake = measureWindowHfSlopeBps(chord.railA, 160, 320);
           var hfPostRake = measureWindowHfSlopeBps(chord.railA, 1700, 2100);
           if (hfPostRake <= hfPreRake) return false;
-          if (decodePolyStringDeck(chord).rootFreqTenths !== 824) return false;
+          var decChord = decodePolyStringDeck(chord);
+          if (decChord.rootFreqTenths !== 824 || decChord.rakeSamples !== 336 || decChord.chordId !== 1) return false;
           var blocked = false;
           try {
             renderPolyStringDeck({ frameTag: "POLY_STRING_CMD", rootFreqTenths: 824, l12DriveBand: 2 });
           } catch (_) {
             blocked = true;
           }
-          return blocked;
+          if (!blocked) return false;
+          var blockedRange = false;
+          try {
+            renderPolyStringDeck({ frameTag: "POLY_STRING_CMD", rootFreqTenths: 824, chordId: 99 });
+          } catch (ePoly) {
+            blockedRange = (ePoly instanceof RangeError);
+          }
+          return blockedRange;
         }
         return {
           encode: renderPolyStringDeck,
@@ -374,16 +427,40 @@
       // 5: AE (/ae/ "cat")
       [660, 1720, 2410, 3420, 125, 115, 145]
     ];
-    var KEYS_TRACT_CMD = [
-      "glottalBus", "freqTenths", "nSamples", "sampleRate",
-      "vowelStart", "vowelEnd", "morphStartBps", "morphEndBps",
-      "singerRingQ10", "scoopCents", "tremorDepthCents", "breathGainQ10", "gainQ10"
-    ];
-    var KEYS_TRACT_BUS = [
-      "railA", "railB", "freqTenths", "sampleRate",
-      "vowelStart", "vowelEnd", "earlyHfBps", "lateHfBps",
-      "peakInt24", "nonlinearCount"
-    ];
+    var SCHEMA_TRACT_CMD = {
+      glottalBus: { kind: "frame" },
+      freqTenths: { kind: "int", min: 400, max: 14000 },
+      nSamples: { kind: "int", min: 0, max: 960000 },
+      sampleRate: { kind: "int", min: 8000, max: 192000 },
+      vowelStart: { kind: "int", min: 0, max: VOWEL_FORMANTS_6.length - 1 },
+      vowelEnd: { kind: "int", min: 0, max: VOWEL_FORMANTS_6.length - 1 },
+      morphStartBps: { kind: "int", min: 0, max: 9500 },
+      morphEndBps: { kind: "int", min: 100, max: 10000 },
+      singerRingQ10: { kind: "int", min: 0, max: 1536 },
+      scoopCents: { kind: "int", min: -400, max: 400 },
+      tremorDepthCents: { kind: "int", min: 0, max: 80 },
+      breathGainQ10: { kind: "int", min: 0, max: 1024 },
+      gainQ10: { kind: "int", min: 0, max: 2048 }
+    };
+    var SCHEMA_TRACT_BUS = {
+      railA: { kind: "intVec", required: true, maxLen: 960000 },
+      railB: { kind: "intVec", maxLen: 960000 },
+      freqTenths: { kind: "int", min: 400, max: 14000 },
+      sampleRate: { kind: "int", min: 8000, max: 192000 },
+      vowelStart: { kind: "int", min: 0, max: VOWEL_FORMANTS_6.length - 1 },
+      vowelEnd: { kind: "int", min: 0, max: VOWEL_FORMANTS_6.length - 1 },
+      morphStartBps: { kind: "int", min: 0, max: 9500 },
+      morphEndBps: { kind: "int", min: 100, max: 10000 },
+      singerRingQ10: { kind: "int", min: 0, max: 1536 },
+      scoopCents: { kind: "int", min: -400, max: 400 },
+      tremorDepthCents: { kind: "int", min: 0, max: 80 },
+      breathGainQ10: { kind: "int", min: 0, max: 1024 },
+      gainQ10: { kind: "int", min: 0, max: 2048 },
+      earlyHfBps: { kind: "int", min: 0, max: 40000 },
+      lateHfBps: { kind: "int", min: 0, max: 40000 },
+      peakInt24: { kind: "int", min: 0, max: FULL_SCALE_24 },
+      nonlinearCount: { kind: "int", min: 0, max: 0 }
+    };
     DQF.defineBrick({
       id: "dqf.vocal_tract_l2",
       kind: "codec",
@@ -421,14 +498,20 @@
         var glottisOps = ports["dqf.base_glottis"].ops;
         var oscOps = ports["dqf.osc_rotor"].ops;
         function renderVocalTractL2(cmdIn) {
-          DQF.assertFrameContract("dqf.vocal_tract_l2", cmdIn, "VOCAL_TRACT_CMD", KEYS_TRACT_CMD);
-          var sr = clampInt(cmdIn.sampleRate === undefined ? 48000 : cmdIn.sampleRate, 8000, 192000);
-          var vStart = clampInt(cmdIn.vowelStart === undefined ? 0 : cmdIn.vowelStart, 0, VOWEL_FORMANTS_6.length - 1);
-          var vEnd = clampInt(cmdIn.vowelEnd === undefined ? vStart : cmdIn.vowelEnd, 0, VOWEL_FORMANTS_6.length - 1);
-          var mStartBps = clampInt(cmdIn.morphStartBps === undefined ? 2000 : cmdIn.morphStartBps, 0, 9500);
-          var mEndBps = clampInt(cmdIn.morphEndBps === undefined ? 8000 : cmdIn.morphEndBps, mStartBps + 100, 10000);
-          var singerRingQ10 = clampInt(cmdIn.singerRingQ10 === undefined ? 540 : cmdIn.singerRingQ10, 0, 1536);
-          var gainQ10 = clampInt(cmdIn.gainQ10 === undefined ? ONE_Q10 : cmdIn.gainQ10, 0, 2048);
+          DQF.assertOrbitalPort("dqf.vocal_tract_l2", cmdIn, "VOCAL_TRACT_CMD", SCHEMA_TRACT_CMD);
+          var sr = cmdIn.sampleRate === undefined ? 48000 : cmdIn.sampleRate;
+          var vStart = cmdIn.vowelStart === undefined ? 0 : cmdIn.vowelStart;
+          var vEnd = cmdIn.vowelEnd === undefined ? vStart : cmdIn.vowelEnd;
+          var mStartBps = cmdIn.morphStartBps === undefined ? 2000 : cmdIn.morphStartBps;
+          var mEndBps = cmdIn.morphEndBps === undefined ? 8000 : cmdIn.morphEndBps;
+          if (mEndBps < mStartBps + 100) {
+            throw new RangeError("SISO Orbital Port Gate at 'dqf.vocal_tract_l2': morphEndBps=" + mEndBps + " must be >= morphStartBps + 100 (CLASS-39).");
+          }
+          var singerRingQ10 = cmdIn.singerRingQ10 === undefined ? 540 : cmdIn.singerRingQ10;
+          var scoopCents = cmdIn.scoopCents === undefined ? -85 : cleanZero(cmdIn.scoopCents);
+          var tremorDepthCents = cmdIn.tremorDepthCents === undefined ? 10 : cmdIn.tremorDepthCents;
+          var breathGainQ10 = cmdIn.breathGainQ10 === undefined ? 180 : cmdIn.breathGainQ10;
+          var gainQ10 = cmdIn.gainQ10 === undefined ? ONE_Q10 : cmdIn.gainQ10;
           var gBus = cmdIn.glottalBus;
           if (!gBus) {
             gBus = glottisOps.renderBaseGlottis({
@@ -436,23 +519,25 @@
               freqTenths: cmdIn.freqTenths === undefined ? 2200 : cmdIn.freqTenths,
               nSamples: cmdIn.nSamples === undefined ? 4096 : cmdIn.nSamples,
               sampleRate: sr,
-              scoopCents: cmdIn.scoopCents === undefined ? -85 : cmdIn.scoopCents,
-              tremorDepthCents: cmdIn.tremorDepthCents === undefined ? 10 : cmdIn.tremorDepthCents,
+              scoopCents: scoopCents,
+              tremorDepthCents: tremorDepthCents,
               pressedQ10: 680,
-              breathGainQ10: cmdIn.breathGainQ10 === undefined ? 180 : cmdIn.breathGainQ10,
+              breathGainQ10: breathGainQ10,
               attackSamples: 640,
               gainQ10: ONE_Q10
             });
           } else {
             DQF.assertFrameContract("dqf.vocal_tract_l2", gBus, "GLOTTAL_SOURCE_BUS", [
               "railA", "railB", "openGateQ10", "freqTenths", "sampleRate",
+              "scoopCents", "tremorDepthCents", "pressedQ10", "breathGainQ10",
+              "attackSamples", "gainQ10", "saltU32",
               "openRatioBps", "closedRatioBps", "onsetJumpAbs", "peakInt24", "nonlinearCount"
             ]);
           }
           var srcA = gBus.railA;
           var srcB = gBus.railB;
           var n = srcA ? srcA.length : 0;
-          var fT = clampInt(gBus.freqTenths || 2200, 550, 14000);
+          var fT = clampInt(gBus.freqTenths || 2200, 400, 14000);
           var railA = new Int32Array(n);
           var railB = new Int32Array(n);
           if (n === 0) {
@@ -464,6 +549,13 @@
               sampleRate: sr,
               vowelStart: vStart,
               vowelEnd: vEnd,
+              morphStartBps: mStartBps,
+              morphEndBps: mEndBps,
+              singerRingQ10: singerRingQ10,
+              scoopCents: scoopCents,
+              tremorDepthCents: tremorDepthCents,
+              breathGainQ10: breathGainQ10,
+              gainQ10: gainQ10,
               earlyHfBps: 0,
               lateHfBps: 0,
               peakInt24: 0,
@@ -541,6 +633,13 @@
             sampleRate: sr,
             vowelStart: vStart,
             vowelEnd: vEnd,
+            morphStartBps: mStartBps,
+            morphEndBps: mEndBps,
+            singerRingQ10: singerRingQ10,
+            scoopCents: scoopCents,
+            tremorDepthCents: tremorDepthCents,
+            breathGainQ10: breathGainQ10,
+            gainQ10: gainQ10,
             earlyHfBps: earlyHf,
             lateHfBps: lateHf,
             peakInt24: peak,
@@ -548,22 +647,22 @@
           };
         }
         function decodeVocalTractL2(busIn) {
-          DQF.assertFrameContract("dqf.vocal_tract_l2", busIn, "VOCAL_VOICE_BUS", KEYS_TRACT_BUS);
-          var n = busIn.railA && typeof busIn.railA.length === "number" ? busIn.railA.length : 0;
+          DQF.assertOrbitalPort("dqf.vocal_tract_l2", busIn, "VOCAL_VOICE_BUS", SCHEMA_TRACT_BUS);
+          var n = busIn.railA.length;
           return {
             frameTag: "VOCAL_TRACT_CMD",
-            freqTenths: clampInt(busIn.freqTenths, 550, 14000),
+            freqTenths: busIn.freqTenths === undefined ? 2200 : busIn.freqTenths,
             nSamples: n,
-            sampleRate: clampInt(busIn.sampleRate === undefined ? 48000 : busIn.sampleRate, 8000, 192000),
-            vowelStart: clampInt(busIn.vowelStart, 0, 5),
-            vowelEnd: clampInt(busIn.vowelEnd, 0, 5),
-            morphStartBps: 2000,
-            morphEndBps: 8000,
-            singerRingQ10: 540,
-            scoopCents: -85,
-            tremorDepthCents: 10,
-            breathGainQ10: 180,
-            gainQ10: 1024
+            sampleRate: busIn.sampleRate === undefined ? 48000 : busIn.sampleRate,
+            vowelStart: busIn.vowelStart === undefined ? 0 : busIn.vowelStart,
+            vowelEnd: busIn.vowelEnd === undefined ? 2 : busIn.vowelEnd,
+            morphStartBps: busIn.morphStartBps === undefined ? 2000 : busIn.morphStartBps,
+            morphEndBps: busIn.morphEndBps === undefined ? 8000 : busIn.morphEndBps,
+            singerRingQ10: busIn.singerRingQ10 === undefined ? 540 : busIn.singerRingQ10,
+            scoopCents: busIn.scoopCents === undefined ? -85 : busIn.scoopCents,
+            tremorDepthCents: busIn.tremorDepthCents === undefined ? 10 : busIn.tremorDepthCents,
+            breathGainQ10: busIn.breathGainQ10 === undefined ? 180 : busIn.breathGainQ10,
+            gainQ10: busIn.gainQ10 === undefined ? 1024 : busIn.gainQ10
           };
         }
         function verifyVocalTractL2() {
@@ -586,14 +685,22 @@
           if (diph.railA[0] !== 0) return false;
           // Bright EE end must exhibit measurably higher spectral slope than dark OO start!
           if (diph.lateHfBps <= diph.earlyHfBps) return false;
-          if (decodeVocalTractL2(diph).vowelEnd !== 2) return false;
+          var decDiph = decodeVocalTractL2(diph);
+          if (decDiph.vowelEnd !== 2 || decDiph.morphStartBps !== 1800 || decDiph.morphEndBps !== 7500) return false;
           var blocked = false;
           try {
             renderVocalTractL2({ frameTag: "VOCAL_TRACT_CMD", freqTenths: 2200, l12DriveBand: 2 });
           } catch (_) {
             blocked = true;
           }
-          return blocked;
+          if (!blocked) return false;
+          var blockedRange = false;
+          try {
+            renderVocalTractL2({ frameTag: "VOCAL_TRACT_CMD", freqTenths: 2200, vowelStart: 9 });
+          } catch (eTr) {
+            blockedRange = (eTr instanceof RangeError);
+          }
+          return blockedRange;
         }
         return {
           encode: renderVocalTractL2,
@@ -610,14 +717,33 @@
     // ========================================================================
     // LAYER 2C: dqf.drum_shell_snare_l2 — Drum Shell & Sympathetic Snare Wires
     // ========================================================================
-    var KEYS_DRUM_CMD = [
-      "drumKind", "freqTenths", "nSamples", "sampleRate",
-      "wireMixQ10", "rimshotQ10", "shellDepthQ10", "gainQ10", "saltU32"
-    ];
-    var KEYS_DRUM_BUS = [
-      "railA", "railB", "drumKind", "freqTenths", "sampleRate",
-      "shellFreqHz", "wireHfBps", "peakInt24", "nonlinearCount"
-    ];
+    var SCHEMA_DRUM_CMD = {
+      drumKind: { kind: "int", min: 0, max: 2 },
+      freqTenths: { kind: "int", min: 280, max: 6000 },
+      nSamples: { kind: "int", min: 0, max: 960000 },
+      sampleRate: { kind: "int", min: 8000, max: 192000 },
+      wireMixQ10: { kind: "int", min: 0, max: 1536 },
+      rimshotQ10: { kind: "int", min: 0, max: 1536 },
+      shellDepthQ10: { kind: "int", min: 0, max: 1536 },
+      gainQ10: { kind: "int", min: 0, max: 2048 },
+      saltU32: { kind: "int", min: 0, max: 4294967295 }
+    };
+    var SCHEMA_DRUM_BUS = {
+      railA: { kind: "intVec", required: true, maxLen: 960000 },
+      railB: { kind: "intVec", maxLen: 960000 },
+      drumKind: { kind: "int", min: 0, max: 2 },
+      freqTenths: { kind: "int", min: 280, max: 6000 },
+      sampleRate: { kind: "int", min: 8000, max: 192000 },
+      wireMixQ10: { kind: "int", min: 0, max: 1536 },
+      rimshotQ10: { kind: "int", min: 0, max: 1536 },
+      shellDepthQ10: { kind: "int", min: 0, max: 1536 },
+      gainQ10: { kind: "int", min: 0, max: 2048 },
+      saltU32: { kind: "int", min: 0, max: 4294967295 },
+      shellFreqHz: { kind: "int", min: 80, max: 4200 },
+      wireHfBps: { kind: "int", min: 0, max: 40000 },
+      peakInt24: { kind: "int", min: 0, max: FULL_SCALE_24 },
+      nonlinearCount: { kind: "int", min: 0, max: 0 }
+    };
     DQF.defineBrick({
       id: "dqf.drum_shell_snare_l2",
       kind: "codec",
@@ -654,19 +780,19 @@
         var oscOps = ports["dqf.osc_rotor"].ops;
         var coreOps = ports["dqf.music_core"].ops;
         function renderDrumShellSnareL2(cmdIn) {
-          DQF.assertFrameContract("dqf.drum_shell_snare_l2", cmdIn, "DRUM_SHELL_CMD", KEYS_DRUM_CMD);
-          var sr = clampInt(cmdIn.sampleRate === undefined ? 48000 : cmdIn.sampleRate, 8000, 192000);
-          var drumKind = clampInt(cmdIn.drumKind === undefined ? 1 : cmdIn.drumKind, 0, 2);
+          DQF.assertOrbitalPort("dqf.drum_shell_snare_l2", cmdIn, "DRUM_SHELL_CMD", SCHEMA_DRUM_CMD);
+          var sr = cmdIn.sampleRate === undefined ? 48000 : cmdIn.sampleRate;
+          var drumKind = cmdIn.drumKind === undefined ? 1 : cmdIn.drumKind;
           var defFT = drumKind === 0 ? 580 : (drumKind === 1 ? 1850 : 1120);
-          var fT = clampInt(cmdIn.freqTenths === undefined ? defFT : cmdIn.freqTenths, 280, 6000);
-          var n = clampInt(cmdIn.nSamples === undefined ? 4096 : cmdIn.nSamples, 0, 960000);
+          var fT = cmdIn.freqTenths === undefined ? defFT : cmdIn.freqTenths;
+          var n = cmdIn.nSamples === undefined ? 4096 : cmdIn.nSamples;
           var defWire = drumKind === 1 ? 680 : 0;
-          var wireMixQ10 = clampInt(cmdIn.wireMixQ10 === undefined ? defWire : cmdIn.wireMixQ10, 0, 1536);
+          var wireMixQ10 = cmdIn.wireMixQ10 === undefined ? defWire : cmdIn.wireMixQ10;
           var defRim = drumKind === 1 ? 520 : 160;
-          var rimshotQ10 = clampInt(cmdIn.rimshotQ10 === undefined ? defRim : cmdIn.rimshotQ10, 0, 1536);
-          var shellDepthQ10 = clampInt(cmdIn.shellDepthQ10 === undefined ? 640 : cmdIn.shellDepthQ10, 0, 1536);
-          var gainQ10 = clampInt(cmdIn.gainQ10 === undefined ? ONE_Q10 : cmdIn.gainQ10, 0, 2048);
-          var saltU32 = (Math.trunc(cmdIn.saltU32 === undefined ? 2654435769 : cmdIn.saltU32) >>> 0) || 2654435769;
+          var rimshotQ10 = cmdIn.rimshotQ10 === undefined ? defRim : cmdIn.rimshotQ10;
+          var shellDepthQ10 = cmdIn.shellDepthQ10 === undefined ? 640 : cmdIn.shellDepthQ10;
+          var gainQ10 = cmdIn.gainQ10 === undefined ? ONE_Q10 : cmdIn.gainQ10;
+          var saltU32 = cmdIn.saltU32 === undefined ? 2654435769 : ((cmdIn.saltU32 >>> 0) || 2654435769);
           var railA = new Int32Array(n);
           var railB = new Int32Array(n);
           // [S34] 1775:702 birch cylinder shell mode (~2.528x fundamental)
@@ -679,6 +805,11 @@
               drumKind: drumKind,
               freqTenths: fT,
               sampleRate: sr,
+              wireMixQ10: wireMixQ10,
+              rimshotQ10: rimshotQ10,
+              shellDepthQ10: shellDepthQ10,
+              gainQ10: gainQ10,
+              saltU32: saltU32,
               shellFreqHz: shellFreqHz,
               wireHfBps: 0,
               peakInt24: 0,
@@ -761,6 +892,11 @@
             drumKind: drumKind,
             freqTenths: fT,
             sampleRate: sr,
+            wireMixQ10: wireMixQ10,
+            rimshotQ10: rimshotQ10,
+            shellDepthQ10: shellDepthQ10,
+            gainQ10: gainQ10,
+            saltU32: saltU32,
             shellFreqHz: shellFreqHz,
             wireHfBps: wireHf,
             peakInt24: peak,
@@ -768,19 +904,20 @@
           };
         }
         function decodeDrumShellSnareL2(busIn) {
-          DQF.assertFrameContract("dqf.drum_shell_snare_l2", busIn, "DRUM_KIT_VOICE_BUS", KEYS_DRUM_BUS);
-          var n = busIn.railA && typeof busIn.railA.length === "number" ? busIn.railA.length : 0;
+          DQF.assertOrbitalPort("dqf.drum_shell_snare_l2", busIn, "DRUM_KIT_VOICE_BUS", SCHEMA_DRUM_BUS);
+          var n = busIn.railA.length;
+          var dk = busIn.drumKind === undefined ? 1 : busIn.drumKind;
           return {
             frameTag: "DRUM_SHELL_CMD",
-            drumKind: clampInt(busIn.drumKind, 0, 2),
-            freqTenths: clampInt(busIn.freqTenths, 280, 6000),
+            drumKind: dk,
+            freqTenths: busIn.freqTenths === undefined ? 1850 : busIn.freqTenths,
             nSamples: n,
-            sampleRate: clampInt(busIn.sampleRate === undefined ? 48000 : busIn.sampleRate, 8000, 192000),
-            wireMixQ10: busIn.drumKind === 1 ? 680 : 0,
-            rimshotQ10: busIn.drumKind === 1 ? 520 : 160,
-            shellDepthQ10: 640,
-            gainQ10: 1024,
-            saltU32: 2654435769
+            sampleRate: busIn.sampleRate === undefined ? 48000 : busIn.sampleRate,
+            wireMixQ10: busIn.wireMixQ10 === undefined ? (dk === 1 ? 680 : 0) : busIn.wireMixQ10,
+            rimshotQ10: busIn.rimshotQ10 === undefined ? (dk === 1 ? 520 : 160) : busIn.rimshotQ10,
+            shellDepthQ10: busIn.shellDepthQ10 === undefined ? 640 : busIn.shellDepthQ10,
+            gainQ10: busIn.gainQ10 === undefined ? 1024 : busIn.gainQ10,
+            saltU32: busIn.saltU32 === undefined ? 2654435769 : busIn.saltU32
           };
         }
         function verifyDrumShellSnareL2() {
@@ -805,14 +942,22 @@
           }
           // Engaging sympathetic dual-band snare wires must boost HF snare-bed crispness dramatically!
           if (crispSnare.wireHfBps * 2 <= dryTom.wireHfBps * 3) return false;
-          if (decodeDrumShellSnareL2(crispSnare).drumKind !== 1) return false;
+          var decSnare = decodeDrumShellSnareL2(crispSnare);
+          if (decSnare.drumKind !== 1 || decSnare.wireMixQ10 !== 820) return false;
           var blocked = false;
           try {
             renderDrumShellSnareL2({ frameTag: "DRUM_SHELL_CMD", drumKind: 1, vowelStart: 0 });
           } catch (_) {
             blocked = true;
           }
-          return blocked;
+          if (!blocked) return false;
+          var blockedRange = false;
+          try {
+            renderDrumShellSnareL2({ frameTag: "DRUM_SHELL_CMD", drumKind: 7 });
+          } catch (eDr) {
+            blockedRange = (eDr instanceof RangeError);
+          }
+          return blockedRange;
         }
         return {
           encode: renderDrumShellSnareL2,
@@ -828,14 +973,33 @@
     // ========================================================================
     // LAYER 2D: dqf.bronze_cymbal_l2 — Hi-Hat Pair, Ride Bell & Crash Assembly
     // ========================================================================
-    var KEYS_CYMBAL_CMD = [
-      "articKind", "freqTenths", "nSamples", "sampleRate",
-      "chokeTau", "sizzleQ10", "bellPingQ10", "gainQ10", "saltU32"
-    ];
-    var KEYS_CYMBAL_BUS = [
-      "railA", "railB", "articKind", "freqTenths", "sampleRate",
-      "maxLagCorrPermil", "tailMaxAbs", "peakInt24", "nonlinearCount"
-    ];
+    var SCHEMA_CYMBAL_CMD = {
+      articKind: { kind: "int", min: 0, max: 3 },
+      freqTenths: { kind: "int", min: 1600, max: 16000 },
+      nSamples: { kind: "int", min: 0, max: 960000 },
+      sampleRate: { kind: "int", min: 8000, max: 192000 },
+      chokeTau: { kind: "int", min: 240, max: 240000 },
+      sizzleQ10: { kind: "int", min: 0, max: 1536 },
+      bellPingQ10: { kind: "int", min: 0, max: 1536 },
+      gainQ10: { kind: "int", min: 0, max: 2048 },
+      saltU32: { kind: "int", min: 0, max: 4294967295 }
+    };
+    var SCHEMA_CYMBAL_BUS = {
+      railA: { kind: "intVec", required: true, maxLen: 960000 },
+      railB: { kind: "intVec", maxLen: 960000 },
+      articKind: { kind: "int", min: 0, max: 3 },
+      freqTenths: { kind: "int", min: 1600, max: 16000 },
+      sampleRate: { kind: "int", min: 8000, max: 192000 },
+      chokeTau: { kind: "int", min: 240, max: 240000 },
+      sizzleQ10: { kind: "int", min: 0, max: 1536 },
+      bellPingQ10: { kind: "int", min: 0, max: 1536 },
+      gainQ10: { kind: "int", min: 0, max: 2048 },
+      saltU32: { kind: "int", min: 0, max: 4294967295 },
+      maxLagCorrPermil: { kind: "int", min: 0, max: 1000 },
+      tailMaxAbs: { kind: "int", min: 0, max: FULL_SCALE_24 },
+      peakInt24: { kind: "int", min: 0, max: FULL_SCALE_24 },
+      nonlinearCount: { kind: "int", min: 0, max: 0 }
+    };
     DQF.defineBrick({
       id: "dqf.bronze_cymbal_l2",
       kind: "codec",
@@ -870,20 +1034,20 @@
         var plateOps = ports["dqf.base_plate"].ops;
         var coreOps = ports["dqf.music_core"].ops;
         function renderBronzeCymbalL2(cmdIn) {
-          DQF.assertFrameContract("dqf.bronze_cymbal_l2", cmdIn, "BRONZE_CYMBAL_CMD", KEYS_CYMBAL_CMD);
-          var sr = clampInt(cmdIn.sampleRate === undefined ? 48000 : cmdIn.sampleRate, 8000, 192000);
+          DQF.assertOrbitalPort("dqf.bronze_cymbal_l2", cmdIn, "BRONZE_CYMBAL_CMD", SCHEMA_CYMBAL_CMD);
+          var sr = cmdIn.sampleRate === undefined ? 48000 : cmdIn.sampleRate;
           // articKind: 0 = Closed Hi-Hat Chick, 1 = Half-Open Slosh Hat, 2 = 21" Ride Ping+Wash, 3 = 18" Crash Whip
-          var articKind = clampInt(cmdIn.articKind === undefined ? 2 : cmdIn.articKind, 0, 3);
+          var articKind = cmdIn.articKind === undefined ? 2 : cmdIn.articKind;
           var defFT = articKind <= 1 ? 6400 : (articKind === 2 ? 4860 : 4120);
-          var fT = clampInt(cmdIn.freqTenths === undefined ? defFT : cmdIn.freqTenths, 1600, 16000);
-          var n = clampInt(cmdIn.nSamples === undefined ? 4096 : cmdIn.nSamples, 0, 960000);
+          var fT = cmdIn.freqTenths === undefined ? defFT : cmdIn.freqTenths;
+          var n = cmdIn.nSamples === undefined ? 4096 : cmdIn.nSamples;
           var defChokeTau = articKind === 0 ? 1500 : (articKind === 1 ? 11000 : 42000);
-          var chokeTau = clampInt(cmdIn.chokeTau === undefined ? defChokeTau : cmdIn.chokeTau, 240, 240000);
-          var sizzleQ10 = clampInt(cmdIn.sizzleQ10 === undefined ? 512 : cmdIn.sizzleQ10, 0, 1536);
+          var chokeTau = cmdIn.chokeTau === undefined ? defChokeTau : cmdIn.chokeTau;
+          var sizzleQ10 = cmdIn.sizzleQ10 === undefined ? 512 : cmdIn.sizzleQ10;
           var defBell = articKind === 2 ? 560 : (articKind === 3 ? 340 : 280);
-          var bellPingQ10 = clampInt(cmdIn.bellPingQ10 === undefined ? defBell : cmdIn.bellPingQ10, 0, 1536);
-          var gainQ10 = clampInt(cmdIn.gainQ10 === undefined ? ONE_Q10 : cmdIn.gainQ10, 0, 2048);
-          var saltU32 = (Math.trunc(cmdIn.saltU32 === undefined ? 2654435769 : cmdIn.saltU32) >>> 0) || 2654435769;
+          var bellPingQ10 = cmdIn.bellPingQ10 === undefined ? defBell : cmdIn.bellPingQ10;
+          var gainQ10 = cmdIn.gainQ10 === undefined ? ONE_Q10 : cmdIn.gainQ10;
+          var saltU32 = cmdIn.saltU32 === undefined ? 2654435769 : ((cmdIn.saltU32 >>> 0) || 2654435769);
           var railA = new Int32Array(n);
           var railB = new Int32Array(n);
           if (n === 0) {
@@ -894,6 +1058,11 @@
               articKind: articKind,
               freqTenths: fT,
               sampleRate: sr,
+              chokeTau: chokeTau,
+              sizzleQ10: sizzleQ10,
+              bellPingQ10: bellPingQ10,
+              gainQ10: gainQ10,
+              saltU32: saltU32,
               maxLagCorrPermil: 0,
               tailMaxAbs: 0,
               peakInt24: 0,
@@ -971,6 +1140,11 @@
             articKind: articKind,
             freqTenths: fT,
             sampleRate: sr,
+            chokeTau: chokeTau,
+            sizzleQ10: sizzleQ10,
+            bellPingQ10: bellPingQ10,
+            gainQ10: gainQ10,
+            saltU32: saltU32,
             maxLagCorrPermil: topPlate.maxLagCorrPermil,
             tailMaxAbs: tailMax,
             peakInt24: peak,
@@ -978,19 +1152,19 @@
           };
         }
         function decodeBronzeCymbalL2(busIn) {
-          DQF.assertFrameContract("dqf.bronze_cymbal_l2", busIn, "CYMBAL_VOICE_BUS", KEYS_CYMBAL_BUS);
-          var n = busIn.railA && typeof busIn.railA.length === "number" ? busIn.railA.length : 0;
+          DQF.assertOrbitalPort("dqf.bronze_cymbal_l2", busIn, "CYMBAL_VOICE_BUS", SCHEMA_CYMBAL_BUS);
+          var n = busIn.railA.length;
           return {
             frameTag: "BRONZE_CYMBAL_CMD",
-            articKind: clampInt(busIn.articKind, 0, 3),
-            freqTenths: clampInt(busIn.freqTenths, 1600, 16000),
+            articKind: busIn.articKind === undefined ? 2 : busIn.articKind,
+            freqTenths: busIn.freqTenths === undefined ? 4860 : busIn.freqTenths,
             nSamples: n,
-            sampleRate: clampInt(busIn.sampleRate === undefined ? 48000 : busIn.sampleRate, 8000, 192000),
-            chokeTau: 2200,
-            sizzleQ10: 512,
-            bellPingQ10: 680,
-            gainQ10: 1024,
-            saltU32: 2654435769
+            sampleRate: busIn.sampleRate === undefined ? 48000 : busIn.sampleRate,
+            chokeTau: busIn.chokeTau === undefined ? 2200 : busIn.chokeTau,
+            sizzleQ10: busIn.sizzleQ10 === undefined ? 512 : busIn.sizzleQ10,
+            bellPingQ10: busIn.bellPingQ10 === undefined ? 680 : busIn.bellPingQ10,
+            gainQ10: busIn.gainQ10 === undefined ? 1024 : busIn.gainQ10,
+            saltU32: busIn.saltU32 === undefined ? 2654435769 : busIn.saltU32
           };
         }
         function verifyBronzeCymbalL2() {
@@ -1011,14 +1185,21 @@
           if (closedHat.tailMaxAbs * 20 >= ride.tailMaxAbs || closedHat.maxLagCorrPermil > 450 || ride.maxLagCorrPermil > 450) {
             return false;
           }
-          if (decodeBronzeCymbalL2(ride).articKind !== 2) return false;
+          if (decodeBronzeCymbalL2(closedHat).chokeTau !== 1100 || decodeBronzeCymbalL2(ride).articKind !== 2) return false;
           var blocked = false;
           try {
             renderBronzeCymbalL2({ frameTag: "BRONZE_CYMBAL_CMD", articKind: 2, l12DriveBand: 1 });
           } catch (_) {
             blocked = true;
           }
-          return blocked;
+          if (!blocked) return false;
+          var blockedRange = false;
+          try {
+            renderBronzeCymbalL2({ frameTag: "BRONZE_CYMBAL_CMD", articKind: 8 });
+          } catch (eCym) {
+            blockedRange = (eCym instanceof RangeError);
+          }
+          return blockedRange;
         }
         return {
           encode: renderBronzeCymbalL2,

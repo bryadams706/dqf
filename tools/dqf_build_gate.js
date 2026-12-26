@@ -1504,12 +1504,126 @@ function runGate3And4HeadlessFuzz() {
       return rev.weylK === inp.weylK && rev.wordIdx === inp.wordIdx && rev.rngU32 === inp.rngU32;
     }
   );
+  // Layer-1 Unified Bidirectional Orbital <-> Wave Transducer (dqf.orbital_wave_transducer, CLASS-21/39)
+  const orbDatum0 = DFull.bricks["dqf.orbital_wave_transducer"].ops.createOrbitFromSpec({
+    frameTag: "ORBITAL_WAVE_SPEC",
+    seedTopology: 2,
+    freqTenths: 4320,
+    sampleRate: 48000,
+    unitySplitBps4: [5858, 2426, 1005, 711]
+  });
+  orbDatum0.tickIdx = 63;
+  orbDatum0.relaxI = 360;
+  checkStepperRoundTrip(
+    "dqf.orbital_wave_transducer",
+    orbDatum0,
+    function (rev, inp, fwd) {
+      if (
+        fwd.receipt.rotors !== undefined ||
+        fwd.receipt.dcA !== undefined ||
+        fwd.receipt.attackQ20 !== undefined ||
+        fwd.receipt.dRelax === undefined
+      ) {
+        return false;
+      }
+      const pert = DFull.bricks["dqf.orbital_wave_transducer"].stepRev({
+        state: Object.assign({}, fwd.state, { relaxI: fwd.state.relaxI + 7 }),
+        receipt: fwd.receipt
+      });
+      return DFull.deepEq(rev, inp) && pert.relaxI === inp.relaxI + 7;
+    }
+  );
 
   const allCatBricks = DFull.catalog().bricks || [];
   for (let cb = 0; cb < allCatBricks.length; cb++) {
     const item = allCatBricks[cb];
     if ((item.kind === "stepper" || item.kind === "duplex") && !stepperChecked[item.id]) {
       failGate(3, "Unverified stepper/duplex brick '" + item.id + "' — add stepRev(stepFwd(x)) vector to Gate 3C");
+    }
+  }
+
+  // Universal Codec Round-Trip & Parameter-Fidelity Sweep across ALL registered kind === "codec" SISO bricks (CLASS-39)
+  const CODEC_CANONICAL_INPUTS = {
+    "host.storage": { key: "dqf_gate3c_probe", value: { pair: [17, 12] } },
+    "host.file_io": { filename: "gate3c.bin", bytes: new Uint8Array([1, 2, 3, 4]) },
+    "zint.uleb128": DFull.bricks["zint.uleb128"].ops.fromNum(94906266),
+    "dqf.lattice_cover": {
+      targetMask: 15,
+      candidates: [
+        { id: "R_A", a: 5, b: 4, mask: 3 },
+        { id: "R_B", a: 21, b: 14, mask: 12 }
+      ]
+    },
+    "dqf.vec_expr": "3*(R_A - 2*R_B) - R_0",
+    "dqf.macro_song_form": {
+      formId: "tease_slam",
+      genreId: "pumpkins_dream",
+      totalBars: 16,
+      barLen: 8,
+      baseProgSeed: [-56, -50],
+      seedU32: 2654435769
+    },
+    "dqf.prime_wire": { kVal: 547, nExp: 64 }
+  };
+  const ROSETTA_TYPED_AUDIO_CODECS = [
+    "dqf.sub_transient_air",
+    "dqf.sub_periodic_attack",
+    "dqf.sub_periodic_sustain",
+    "dqf.sub_dual_decay",
+    "dqf.base_string",
+    "dqf.base_glottis",
+    "dqf.base_membrane",
+    "dqf.base_plate",
+    "dqf.poly_string_deck",
+    "dqf.vocal_tract_l2",
+    "dqf.drum_shell_snare_l2",
+    "dqf.bronze_cymbal_l2",
+    "dqf.l12_amp_cabinet",
+    "dqf.s26_timber_room",
+    "dqf.s31_band_turnaround"
+  ];
+  for (let cc = 0; cc < allCatBricks.length; cc++) {
+    const cItem = allCatBricks[cc];
+    if (cItem.kind !== "codec") continue;
+    const cBr = DFull.bricks[cItem.id];
+    const cInp = Object.prototype.hasOwnProperty.call(CODEC_CANONICAL_INPUTS, cItem.id)
+      ? CODEC_CANONICAL_INPUTS[cItem.id]
+      : cBr.datum();
+    const cEnc = cBr.encode(cInp);
+    assertPureIntegerTree(cEnc, "codec.encode(" + cItem.id + ")");
+    const cDec = cBr.decode(cEnc);
+    assertPureIntegerTree(cDec, "codec.decode(" + cItem.id + ")");
+    if (cDec === undefined || cDec === null) {
+      failGate(3, "Codec brick '" + cItem.id + "' returned null/undefined on decode(encode(datum))");
+    }
+    if (ROSETTA_TYPED_AUDIO_CODECS.indexOf(cItem.id) >= 0) {
+      // Verify decode(encode(datum)) preserves non-default command metadata rather than resetting hardcoded stubs (CLASS-39)
+      if (cDec.frameTag !== cInp.frameTag) {
+        failGate(3, "Rosetta audio codec '" + cItem.id + "' lost frameTag on decode(encode(datum))");
+      }
+      if (cInp.freqTenths !== undefined && cDec.freqTenths !== cInp.freqTenths) {
+        failGate(3, "Rosetta audio codec '" + cItem.id + "' lost freqTenths on decode(encode(datum))");
+      }
+      if (cInp.pluckNode !== undefined && cDec.pluckNode !== cInp.pluckNode) {
+        failGate(3, "Rosetta audio codec '" + cItem.id + "' lost pluckNode on decode(encode(datum))");
+      }
+    }
+  }
+  // Verify exact 0-LSB railA + railB round-trip on dqf.galois_dac at unity stereo width (widthQ10 === 1024)
+  const gDac = DFull.bricks["dqf.galois_dac"];
+  const gUnityIn = {
+    frameTag: "Z2_RAIL_BUS",
+    railA: new Int32Array([-2400000, -1, 0, 1, 3719, 2400000]),
+    railB: new Int32Array([1500000, -1, 0, 1, -2999, -1500000]),
+    widthQ10: 1024,
+    fadeInSamples: 0,
+    fadeOutSamples: 0,
+    quadOrbit: 0
+  };
+  const gUnityDec = gDac.decode(gDac.encode(gUnityIn));
+  for (let gi = 0; gi < gUnityIn.railA.length; gi++) {
+    if (gUnityDec.railA[gi] !== gUnityIn.railA[gi] || gUnityDec.railB[gi] !== gUnityIn.railB[gi]) {
+      failGate(3, "dqf.galois_dac unity-width 0-LSB railA/railB round-trip mismatch at idx " + gi);
     }
   }
 
@@ -1563,6 +1677,19 @@ function runGate3And4HeadlessFuzz() {
   });
   if (!gateDuplex.verify()) {
     failGate(3, "DQF.duplexLoop.verify() failed in Gate 3D");
+  }
+  const gateOrbitalDuplex = DFull.duplexLoop("loop.orbital_wave_s20_gate", {
+    plantPortId: "dqf.orbital_wave_transducer",
+    damperPortId: "dqf.s20_damper",
+    maxAmp: 20,
+    ampFromState: function (pSt) {
+      return pSt && typeof pSt.waveA === "number"
+        ? Math.max(-20, Math.min(20, Math.trunc(pSt.waveA / 400000)))
+        : 0;
+    }
+  });
+  if (!gateOrbitalDuplex.verify()) {
+    failGate(3, "DQF.duplexLoop(dqf.orbital_wave_transducer + dqf.s20_damper).verify() failed in Gate 3D");
   }
   const dpStep = gateDuplex.stepFwd(gateDuplex.datum());
   if (!dpStep || !dpStep.receipt || dpStep.receipt.dc !== undefined || dpStep.receipt.plantState !== undefined) {

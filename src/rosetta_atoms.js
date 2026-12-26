@@ -51,11 +51,36 @@
       return floorDivPow2(n, 2);
     }
 
+    // Exact two's-complement floor division by arbitrary positive integer divisorPos (53-bit safe)
+    function floorDivPos(num, divisorPos) {
+      var rem = num % divisorPos;
+      if (rem < 0) rem += divisorPos;
+      var q = (num - rem) / divisorPos;
+      return q === 0 ? 0 : q;
+    }
+
+    // Exact 0-LSB closed-form inverse of y = floor((92682 * x) / 65536) across ALL x in Z:
+    // Because 92682 * x == 65536 * y + r with r in [0..65535], 65536 * y + 92681 == 92682 * x + (92681 - r)
+    // where 27146 <= 92681 - r <= 92681 < 92682, proving floor((65536 * y + 92681) / 92682) === x identically!
+    function invertBSqrt2Exact(bSqrt2In) {
+      return floorDivPos(bSqrt2In * ONE_Q16 + (SQRT2_Q16 - 1), SQRT2_Q16);
+    }
+
     // ========================================================================
     // LAYER 0A: dqf.osc_rotor — [S27] + [S36] + [S38] Q24 0-LUT Symplectic Rotor
     // ========================================================================
-    var KEYS_ROTOR_CMD = ["freqTenths", "sampleRate"];
-    var KEYS_ROTOR_STATE = ["wQ24", "x0Q24", "x", "y", "sinQ24", "cosQ24"];
+    var SCHEMA_ROTOR_CMD = {
+      freqTenths: { kind: "int", min: 10, max: 959800 },
+      sampleRate: { kind: "int", min: 8000, max: 192000 }
+    };
+    var SCHEMA_ROTOR_STATE = {
+      wQ24: { kind: "int", required: true, min: 4, max: 33554176 },
+      x0Q24: { kind: "int", required: true, min: 1048576, max: ONE_Q24 },
+      x: { kind: "int", required: true, min: -Q26_BOOT, max: Q26_BOOT },
+      y: { kind: "int", required: true, min: -Q26_BOOT, max: Q26_BOOT },
+      sinQ24: { kind: "int", min: -Q26_BOOT, max: Q26_BOOT },
+      cosQ24: { kind: "int", min: -ONE_Q24, max: ONE_Q24 }
+    };
 
     DQF.defineBrick({
       id: "dqf.osc_rotor",
@@ -124,19 +149,25 @@
         }
 
         function tuneRotor(cmdOrFreqTenths, optSampleRate) {
-          var freqTenthsIn = 4400;
-          var sampleRateIn = 48000;
+          var cmdFrame = null;
           if (cmdOrFreqTenths && typeof cmdOrFreqTenths === "object") {
-            DQF.assertFrameContract("dqf.osc_rotor", cmdOrFreqTenths, "ROTOR_CMD", KEYS_ROTOR_CMD);
-            freqTenthsIn = cmdOrFreqTenths.freqTenths === undefined ? 4400 : cmdOrFreqTenths.freqTenths;
-            sampleRateIn = cmdOrFreqTenths.sampleRate === undefined ? 48000 : cmdOrFreqTenths.sampleRate;
+            cmdFrame = cmdOrFreqTenths;
           } else {
-            freqTenthsIn = cmdOrFreqTenths === undefined ? 4400 : cmdOrFreqTenths;
-            sampleRateIn = optSampleRate === undefined ? 48000 : optSampleRate;
+            cmdFrame = {
+              frameTag: "ROTOR_CMD",
+              freqTenths: cmdOrFreqTenths === undefined ? 4400 : cmdOrFreqTenths,
+              sampleRate: optSampleRate === undefined ? 48000 : optSampleRate
+            };
           }
-          var sr = clampInt(sampleRateIn, 8000, 192000);
+          DQF.assertOrbitalPort("dqf.osc_rotor", cmdFrame, "ROTOR_CMD", SCHEMA_ROTOR_CMD);
+          var sr = cmdFrame.sampleRate === undefined ? 48000 : cmdFrame.sampleRate;
           var nyqGuardTenths = sr * 5 - 200;
-          var fT = clampInt(freqTenthsIn, 10, nyqGuardTenths);
+          var fT = cmdFrame.freqTenths === undefined ? 4400 : cmdFrame.freqTenths;
+          if (fT > nyqGuardTenths) {
+            throw new RangeError(
+              "SISO Orbital Port Gate at 'dqf.osc_rotor': freqTenths=" + fT + " exceeds Nyquist guard " + nyqGuardTenths + " (CLASS-39)."
+            );
+          }
           var denom = sr * 10;
           // Map alpha = pi * f / sr in (0, pi/2) onto 22-bit dyadic units (4096 * 1024 == 4,194,304 -> coarse 4096 * (pi/8192) == pi/2)
           var units22 = clampInt(Math.trunc((fT * 8388608 + Math.trunc(denom / 2)) / denom), 2, 4192256);
@@ -252,12 +283,13 @@
         }
 
         function normalizeRotorState(s) {
-          DQF.assertFrameContract("dqf.osc_rotor", s, "ROTOR_STATE", KEYS_ROTOR_STATE);
-          var w = clampInt(s.wQ24, 4, ONE_Q24 * 2 - 256);
-          var x0 = clampInt(s.x0Q24, 1048576, ONE_Q24);
-          var x = cleanZero(Math.trunc(s.x || 0));
-          var y = cleanZero(Math.trunc(s.y || 0));
-          return { wQ24: w, x0Q24: x0, x: x, y: y };
+          DQF.assertOrbitalPort("dqf.osc_rotor", s, "ROTOR_STATE", SCHEMA_ROTOR_STATE);
+          return {
+            wQ24: s.wQ24,
+            x0Q24: s.x0Q24,
+            x: cleanZero(s.x),
+            y: cleanZero(s.y)
+          };
         }
 
         function stepFwd(stateIn) {
@@ -331,7 +363,13 @@
           } catch (_) {
             blockedTag = true;
           }
-          return blockedTag;
+          if (!blockedTag) return false;
+          // 4. Domain RangeError gate rejects out-of-range pitch, NaN, and -0 (0 silent clampInt coercion, CLASS-39)
+          var blockedRange = 0;
+          try { tuneRotor({ frameTag: "ROTOR_CMD", freqTenths: -500, sampleRate: 48000 }); } catch (e1) { if (e1 instanceof RangeError) blockedRange += 1; }
+          try { tuneRotor({ frameTag: "ROTOR_CMD", freqTenths: NaN, sampleRate: 48000 }); } catch (e2) { if (e2 instanceof RangeError) blockedRange += 1; }
+          try { stepFwd({ frameTag: "ROTOR_STATE", wQ24: 967123, x0Q24: 16770244, x: 16770244, y: -0 }); } catch (e3) { if (e3 instanceof RangeError) blockedRange += 1; }
+          return blockedRange === 3;
         }
 
         return {
@@ -356,8 +394,26 @@
     // ========================================================================
     // LAYER 0B: dqf.env_s20 — [S20] + [S38] Damper, [S19] 7/12 Relax & Q20 Decay
     // ========================================================================
-    var KEYS_ENV_FRAME = ["dcA", "dcB", "amp", "relaxI", "errIn", "attackQ20", "sustainQ20", "attackTau", "sustainTau"];
-    var KEYS_ENV_BUNDLE = ["state", "receipt"];
+    var SCHEMA_ENV_FRAME = {
+      dcA: { kind: "int", min: -LINEAR_CEIL48, max: LINEAR_CEIL48 },
+      dcB: { kind: "int", min: -LINEAR_CEIL48, max: LINEAR_CEIL48 },
+      amp: { kind: "int", min: -LINEAR_CEIL48, max: LINEAR_CEIL48 },
+      relaxI: { kind: "int", min: -1073741824, max: 1073741824 },
+      errIn: { kind: "int", min: -1073741824, max: 1073741824 },
+      attackQ20: { kind: "int", min: 0, max: ONE_Q20 * 2 },
+      sustainQ20: { kind: "int", min: 0, max: ONE_Q20 * 2 },
+      attackTau: { kind: "int", min: 1, max: 960000 },
+      sustainTau: { kind: "int", min: 1, max: 960000 }
+    };
+    var SCHEMA_ENV_RECEIPT = {
+      dRelax: { kind: "int", min: -1073741824, max: 1073741824 },
+      dAttack: { kind: "int", min: -ONE_Q20 * 2, max: ONE_Q20 * 2 },
+      dSustain: { kind: "int", min: -ONE_Q20 * 2, max: ONE_Q20 * 2 }
+    };
+    var SCHEMA_ENV_BUNDLE = {
+      state: { kind: "frame", required: true },
+      receipt: { kind: "frame", required: true }
+    };
 
     DQF.defineBrick({
       id: "dqf.env_s20",
@@ -435,17 +491,17 @@
         }
 
         function normalizeEnvFrame(raw) {
-          DQF.assertFrameContract("dqf.env_s20", raw, "ENV_S20_FRAME", KEYS_ENV_FRAME);
+          DQF.assertOrbitalPort("dqf.env_s20", raw, "ENV_S20_FRAME", SCHEMA_ENV_FRAME);
           return {
-            dcA: cleanZero(Math.trunc(raw.dcA || 0)),
-            dcB: cleanZero(Math.trunc(raw.dcB || 0)),
-            amp: cleanZero(Math.trunc(raw.amp || 0)),
-            relaxI: cleanZero(Math.trunc(raw.relaxI || 0)),
-            errIn: cleanZero(Math.trunc(raw.errIn || 0)),
-            attackQ20: clampInt(raw.attackQ20 === undefined ? ONE_Q20 : raw.attackQ20, 0, ONE_Q20 * 2),
-            sustainQ20: clampInt(raw.sustainQ20 === undefined ? ONE_Q20 : raw.sustainQ20, 0, ONE_Q20 * 2),
-            attackTau: clampInt(raw.attackTau === undefined ? 1440 : raw.attackTau, 1, 960000),
-            sustainTau: clampInt(raw.sustainTau === undefined ? 48000 : raw.sustainTau, 1, 960000)
+            dcA: raw.dcA === undefined ? 0 : cleanZero(raw.dcA),
+            dcB: raw.dcB === undefined ? 0 : cleanZero(raw.dcB),
+            amp: raw.amp === undefined ? 0 : cleanZero(raw.amp),
+            relaxI: raw.relaxI === undefined ? 0 : cleanZero(raw.relaxI),
+            errIn: raw.errIn === undefined ? 0 : cleanZero(raw.errIn),
+            attackQ20: raw.attackQ20 === undefined ? ONE_Q20 : raw.attackQ20,
+            sustainQ20: raw.sustainQ20 === undefined ? ONE_Q20 : raw.sustainQ20,
+            attackTau: raw.attackTau === undefined ? 1440 : raw.attackTau,
+            sustainTau: raw.sustainTau === undefined ? 48000 : raw.sustainTau
           };
         }
 
@@ -478,9 +534,10 @@
         }
 
         function stepRev(bundleIn) {
-          DQF.assertFrameContract("dqf.env_s20", bundleIn, "ENV_S20_BUNDLE", KEYS_ENV_BUNDLE);
+          DQF.assertOrbitalPort("dqf.env_s20", bundleIn, "ENV_S20_BUNDLE", SCHEMA_ENV_BUNDLE);
           var s = normalizeEnvFrame(bundleIn.state);
-          var rec = bundleIn.receipt || {};
+          var rec = bundleIn.receipt;
+          DQF.assertOrbitalPort("dqf.env_s20", rec, "ENV_S20_RECEIPT", SCHEMA_ENV_RECEIPT);
           var dc2 = [s.dcA, s.dcB];
           stepS20RevInto(dc2, s.amp);
           return {
@@ -488,10 +545,10 @@
             dcA: dc2[0],
             dcB: dc2[1],
             amp: s.amp,
-            relaxI: cleanZero(s.relaxI - Math.trunc(rec.dRelax || 0)),
+            relaxI: cleanZero(s.relaxI - (rec.dRelax || 0)),
             errIn: s.errIn,
-            attackQ20: cleanZero(s.attackQ20 - Math.trunc(rec.dAttack || 0)),
-            sustainQ20: cleanZero(s.sustainQ20 - Math.trunc(rec.dSustain || 0)),
+            attackQ20: cleanZero(s.attackQ20 - (rec.dAttack || 0)),
+            sustainQ20: cleanZero(s.sustainQ20 - (rec.dSustain || 0)),
             attackTau: s.attackTau,
             sustainTau: s.sustainTau
           };
@@ -531,14 +588,21 @@
           // Attack rail must decay faster than sustain rail (solves frozen-organ harmonic ratio trap)
           if (fwd.state.attackQ20 >= fwd.state.sustainQ20) return false;
 
-          // 3. Ingress firewall rejects foreign keys
+          // 3. Ingress firewall rejects foreign keys & out-of-range taus
           var blocked = false;
           try {
             stepFwd({ frameTag: "ENV_S20_FRAME", dcA: 0, dcB: 0, amp: 1, freqTenths: 4400 });
           } catch (_) {
             blocked = true;
           }
-          return blocked;
+          if (!blocked) return false;
+          var blockedTau = false;
+          try {
+            stepFwd({ frameTag: "ENV_S20_FRAME", dcA: 0, dcB: 0, amp: 1, attackTau: 0 });
+          } catch (eTau) {
+            blockedTau = (eTau instanceof RangeError);
+          }
+          return blockedTau;
         }
 
         return {
@@ -559,7 +623,13 @@
     // ========================================================================
     // LAYER 0C: dqf.air_s17 — [S17] Involutive Weyl(-1,1) + Word_239 Air Atom
     // ========================================================================
-    var KEYS_AIR_FRAME = ["weylK", "wordIdx", "rngU32", "airQ10", "wordBit"];
+    var SCHEMA_AIR_FRAME = {
+      weylK: { kind: "int", min: 0, max: 2377 },
+      wordIdx: { kind: "int", min: 0, max: 238 },
+      rngU32: { kind: "int", min: 1, max: 4294967295 },
+      airQ10: { kind: "int", min: -1024, max: 1023 },
+      wordBit: { kind: "int", min: 0, max: 1 }
+    };
 
     DQF.defineBrick({
       id: "dqf.air_s17",
@@ -599,10 +669,10 @@
         }
 
         function normalizeAirFrame(raw) {
-          DQF.assertFrameContract("dqf.air_s17", raw, "AIR_S17_FRAME", KEYS_AIR_FRAME);
-          var wk = ((Math.trunc(raw.weylK === undefined ? 17 : raw.weylK) % 2378) + 2378) % 2378;
-          var wi = ((Math.trunc(raw.wordIdx === undefined ? 0 : raw.wordIdx) % 239) + 239) % 239;
-          var ru = (Math.trunc(raw.rngU32 === undefined ? 2654435769 : raw.rngU32) >>> 0) || 2654435769;
+          DQF.assertOrbitalPort("dqf.air_s17", raw, "AIR_S17_FRAME", SCHEMA_AIR_FRAME);
+          var wk = raw.weylK === undefined ? 17 : raw.weylK;
+          var wi = raw.wordIdx === undefined ? 0 : raw.wordIdx;
+          var ru = raw.rngU32 === undefined ? 2654435769 : (raw.rngU32 >>> 0);
           return { weylK: wk, wordIdx: wi, rngU32: ru };
         }
 
@@ -702,7 +772,14 @@
           } catch (_) {
             blocked = true;
           }
-          return blocked;
+          if (!blocked) return false;
+          var blockedBounds = false;
+          try {
+            stepFwd({ frameTag: "AIR_S17_FRAME", weylK: 9999 });
+          } catch (eAir) {
+            blockedBounds = (eAir instanceof RangeError);
+          }
+          return blockedBounds;
         }
 
         return {
@@ -723,22 +800,40 @@
     // ========================================================================
     // LAYER 0 DAC EDGE: dqf.galois_dac — Line 12 Pre-Regulated Galois Stereo DAC
     // ========================================================================
-    var KEYS_GALOIS_IN = ["railA", "railB", "widthQ10", "fadeInSamples", "fadeOutSamples", "quadOrbit"];
-    var KEYS_GALOIS_OUT = ["pcmL", "pcmR", "regRailA", "regBSqrt2", "peakInt24", "headroomScaleQ14", "widthQ10", "galoisExact"];
+    var SCHEMA_GALOIS_IN = {
+      railA: { kind: "intVec", required: true, maxLen: 9600000 },
+      railB: { kind: "intVec", maxLen: 9600000 },
+      widthQ10: { kind: "int", min: 0, max: 1024 },
+      fadeInSamples: { kind: "int", min: 0, max: 960000 },
+      fadeOutSamples: { kind: "int", min: 0, max: 960000 },
+      quadOrbit: { kind: "int", min: 0, max: 1 },
+      cmdMeta: { kind: "frame" }
+    };
+    var SCHEMA_GALOIS_OUT = {
+      pcmL: { kind: "intVec", required: true, maxLen: 9600000 },
+      pcmR: { kind: "intVec", maxLen: 9600000 },
+      regRailA: { kind: "intVec", maxLen: 9600000 },
+      regRailB: { kind: "intVec", maxLen: 9600000 },
+      regBSqrt2: { kind: "intVec", maxLen: 9600000 },
+      peakInt24: { kind: "int", min: 0, max: FULL_SCALE_24 },
+      headroomScaleQ14: { kind: "int", min: 1, max: 16384 },
+      widthQ10: { kind: "int", min: 0, max: 1024 },
+      galoisExact: { kind: "int", min: 0, max: 1 }
+    };
 
     DQF.defineBrick({
       id: "dqf.galois_dac",
       kind: "codec",
       pins: { in: "z2_rail_bus", out: "pcm_int24_48k" },
       doc: {
-        summary: "Line 12 Galois conjugate stereo DAC edge ((a, b) -> [a + b*sqrt(2), a - b*sqrt(2)]): regulates joint |a| + |b*sqrt(2)| headroom and applies de-click fades BEFORE projection so pcmL + pcmR === 2 * regRailA holds to 0 LSB across 100% of samples.",
+        summary: "Line 12 Galois conjugate stereo DAC edge ((a, b) -> [a + b*sqrt(2), a - b*sqrt(2)]): regulates joint |a| + |b*sqrt(2)| headroom before projection and recovers BOTH regRailA and regRailB (and unity-width railB) to 0 LSB via floor((65536*bSqrt2 + 92681)/92682).",
         in: "Z2_RAIL_BUS { frameTag: 'Z2_RAIL_BUS', railA: Int32Array, railB: Int32Array, widthQ10, fadeInSamples, fadeOutSamples, quadOrbit }",
-        out: "PCM24_STEREO { frameTag: 'PCM24_STEREO', pcmL, pcmR, regRailA, regBSqrt2, peakInt24, headroomScaleQ14, widthQ10, galoisExact: 1 }",
+        out: "PCM24_STEREO { frameTag: 'PCM24_STEREO', pcmL, pcmR, regRailA, regRailB, regBSqrt2, peakInt24, headroomScaleQ14, widthQ10, galoisExact: 1 }",
         rosettaRef: ["KERNEL", "L01", "L10_EXT_QUAD4", "L12"],
         guards: [
-          "Apply onset/release fades and joint headroom regulation (|a| + |bSqrt2| <= 8,388,607) BEFORE Galois projection so pcmL[i] + pcmR[i] === 2 * regRailA[i] holds with 0-LSB error forever.",
-          "Recover exact (regRailA, regBSqrt2) on decode via ((pcmL + pcmR) / 2, (pcmL - pcmR) / 2) where both sums are algebraically even (0-bit shift loss).",
-          "Reject any instrument-specific parameters at the DAC boundary via DQF.assertFrameContract (CLASS-35)."
+          "Apply onset/release fades and joint headroom regulation BEFORE floor((bReg * 92682) / 65536) so pcmL + pcmR === 2 * regRailA AND floor((65536 * ((pcmL - pcmR)/2) + 92681) / 92682) === regRailB hold with 0-LSB error across 100% of samples.",
+          "Enforce strict RangeError bounds on widthQ10 (0..1024), fades, and quadOrbit via DQF.assertOrbitalPort (0 silent clampInt coercion, CLASS-39).",
+          "Reject any instrument-specific parameters at the DAC boundary via DQF.assertOrbitalPort (CLASS-35)."
         ]
       },
       datum: function () {
@@ -754,17 +849,18 @@
       },
       create: function () {
         function projectGaloisStereo(busIn) {
-          DQF.assertFrameContract("dqf.galois_dac", busIn, "Z2_RAIL_BUS", KEYS_GALOIS_IN);
+          DQF.assertOrbitalPort("dqf.galois_dac", busIn, "Z2_RAIL_BUS", SCHEMA_GALOIS_IN);
           var railA = busIn.railA;
           var railB = busIn.railB;
-          var n = railA && typeof railA.length === "number" ? railA.length : 0;
-          var widthQ10 = clampInt(busIn.widthQ10 === undefined ? 512 : busIn.widthQ10, 0, 1024);
-          var fadeIn = clampInt(busIn.fadeInSamples === undefined ? 0 : busIn.fadeInSamples, 0, n);
-          var fadeOut = clampInt(busIn.fadeOutSamples === undefined ? 0 : busIn.fadeOutSamples, 0, n);
-          var quadOrbit = busIn.quadOrbit ? 1 : 0;
+          var n = railA.length;
+          var widthQ10 = busIn.widthQ10 === undefined ? 512 : busIn.widthQ10;
+          var fadeIn = busIn.fadeInSamples === undefined ? 0 : Math.min(n, busIn.fadeInSamples);
+          var fadeOut = busIn.fadeOutSamples === undefined ? 0 : Math.min(n, busIn.fadeOutSamples);
+          var quadOrbit = busIn.quadOrbit === undefined ? 0 : busIn.quadOrbit;
 
           var regA = new Int32Array(n);
-          var regB = new Int32Array(n);
+          var regRailB = new Int32Array(n);
+          var regBSqrt2 = new Int32Array(n);
           var pcmL = new Int32Array(n);
           var pcmR = new Int32Array(n);
           if (n === 0) {
@@ -773,7 +869,8 @@
               pcmL: pcmL,
               pcmR: pcmR,
               regRailA: regA,
-              regBSqrt2: regB,
+              regRailB: regRailB,
+              regBSqrt2: regBSqrt2,
               peakInt24: 0,
               headroomScaleQ14: 16384,
               widthQ10: widthQ10,
@@ -781,7 +878,7 @@
             };
           }
 
-          // Pass 1: Apply pre-projection fades & [L10_EXT_QUAD4] slow breathe on (a, b), and measure exact joint L/R peak
+          // Pass 1: Apply pre-projection fades & [L10_EXT_QUAD4] slow breathe on (a, bScaled), and measure exact joint L/R upper bound
           var maxJoint = 0;
           var quadPhase = 0;
           for (var i = 0; i < n; i++) {
@@ -796,34 +893,35 @@
               a = Math.trunc((a * rem) / (fadeOut - 1));
               b = Math.trunc((b * rem) / (fadeOut - 1));
             }
-            var bScaled = Math.trunc((b * widthQ10) / ONE_Q10);
+            var bScaled = widthQ10 === ONE_Q10 ? b : Math.trunc((b * widthQ10) / ONE_Q10);
             if (quadOrbit === 1) {
               quadPhase = (quadPhase + 1) % 26666;
               var qTri = quadPhase < 13333 ? (quadPhase - 6666) : (20000 - quadPhase);
               bScaled = Math.trunc((bScaled * qTri) / 6666);
             }
-            var bSqrt2 = floorDivPow2(bScaled * SQRT2_Q16, ONE_Q16);
             regA[i] = cleanZero(a);
-            regB[i] = cleanZero(bSqrt2);
-            var joint = Math.abs(a) + Math.abs(bSqrt2);
+            regRailB[i] = cleanZero(bScaled);
+            var absBSqrt2Bound = Math.trunc((Math.abs(bScaled) * SQRT2_Q16 + (ONE_Q16 - 1)) / ONE_Q16);
+            var joint = Math.abs(a) + absBSqrt2Bound;
             if (joint > maxJoint) maxJoint = joint;
           }
 
-          // Pass 2: Proportional joint headroom regulation (only if maxJoint > FULL_SCALE_24) BEFORE Galois projection!
+          // Pass 2: Regulate (a, bScaled) BEFORE floor((bReg * 92682) / 65536) so invertBSqrt2Exact recovers regRailB to 0 LSB!
           var scaleQ14 = 16384;
           if (maxJoint > FULL_SCALE_24) {
-            scaleQ14 = Math.max(1, Math.trunc((FULL_SCALE_24 * 16384) / maxJoint));
+            scaleQ14 = Math.max(1, Math.trunc(((FULL_SCALE_24 - 2) * 16384) / maxJoint));
           }
 
           var peakInt24 = 0;
           for (var k = 0; k < n; k++) {
             var aUse = scaleQ14 < 16384 ? cleanZero(Math.trunc((regA[k] * scaleQ14) / 16384)) : regA[k];
-            var bUse = scaleQ14 < 16384 ? cleanZero(Math.trunc((regB[k] * scaleQ14) / 16384)) : regB[k];
+            var bReg = scaleQ14 < 16384 ? cleanZero(Math.trunc((regRailB[k] * scaleQ14) / 16384)) : regRailB[k];
+            var bSqrt2 = cleanZero(floorDivPow2(bReg * SQRT2_Q16, ONE_Q16));
             regA[k] = aUse;
-            regB[k] = bUse;
-            // Guaranteed |aUse +- bUse| <= FULL_SCALE_24 with 0 asymmetric clamping -> pcmL + pcmR === 2 * aUse identically!
-            var vL = cleanZero(aUse + bUse);
-            var vR = cleanZero(aUse - bUse);
+            regRailB[k] = bReg;
+            regBSqrt2[k] = bSqrt2;
+            var vL = cleanZero(aUse + bSqrt2);
+            var vR = cleanZero(aUse - bSqrt2);
             pcmL[k] = vL;
             pcmR[k] = vR;
             var mL = Math.abs(vL);
@@ -837,7 +935,8 @@
             pcmL: pcmL,
             pcmR: pcmR,
             regRailA: regA,
-            regBSqrt2: regB,
+            regRailB: regRailB,
+            regBSqrt2: regBSqrt2,
             peakInt24: peakInt24,
             headroomScaleQ14: scaleQ14,
             widthQ10: widthQ10,
@@ -846,23 +945,26 @@
         }
 
         function decodeGaloisStereo(stereoIn) {
-          DQF.assertFrameContract("dqf.galois_dac", stereoIn, "PCM24_STEREO", KEYS_GALOIS_OUT);
+          DQF.assertOrbitalPort("dqf.galois_dac", stereoIn, "PCM24_STEREO", SCHEMA_GALOIS_OUT);
           var pcmL = stereoIn.pcmL;
           var pcmR = stereoIn.pcmR;
-          var n = pcmL && typeof pcmL.length === "number" ? pcmL.length : 0;
-          var widthQ10 = clampInt(stereoIn.widthQ10 === undefined ? 512 : stereoIn.widthQ10, 0, 1024);
+          var n = pcmL.length;
+          var widthQ10 = stereoIn.widthQ10 === undefined ? 512 : stereoIn.widthQ10;
           var outA = new Int32Array(n);
           var outB = new Int32Array(n);
           for (var i = 0; i < n; i++) {
             var vL = Math.trunc(pcmL[i] || 0);
             var vR = (pcmR && i < pcmR.length) ? Math.trunc(pcmR[i] || 0) : vL;
-            // Exact 0-bit-loss recovery of regRailA and regBSqrt2 (both vL + vR and vL - vR have identical parity!)
             var aRec = floorShr1(vL + vR);
             var bSqrt2Rec = floorShr1(vL - vR);
+            var bRegRec = invertBSqrt2Exact(bSqrt2Rec);
             outA[i] = cleanZero(aRec);
-            if (widthQ10 > 0) {
-              var bScaledRec = Math.trunc((bSqrt2Rec * ONE_Q16 + (bSqrt2Rec >= 0 ? 46341 : -46341)) / SQRT2_Q16);
-              outB[i] = cleanZero(Math.trunc((bScaledRec * ONE_Q10 + (bScaledRec >= 0 ? Math.trunc(widthQ10 / 2) : -Math.trunc(widthQ10 / 2))) / widthQ10));
+            if (widthQ10 === ONE_Q10) {
+              outB[i] = cleanZero(bRegRec);
+            } else if (widthQ10 > 0) {
+              outB[i] = cleanZero(
+                Math.trunc((bRegRec * ONE_Q10 + (bRegRec >= 0 ? Math.trunc(widthQ10 / 2) : -Math.trunc(widthQ10 / 2))) / widthQ10)
+              );
             } else {
               outB[i] = 0;
             }
@@ -879,7 +981,7 @@
         }
 
         function verifyGaloisDac() {
-          // 1. Hot signal exceeding int24 full-scale + onset/release fades MUST still preserve pcmL + pcmR === 2 * regRailA to 0 LSB!
+          // 1. Hot signal exceeding int24 full-scale + onset/release fades MUST preserve BOTH regRailA AND regRailB to 0 LSB!
           var n = 512;
           var hotA = new Int32Array(n);
           var hotB = new Int32Array(n);
@@ -901,20 +1003,43 @@
           for (var k = 0; k < n; k++) {
             if ((proj.pcmL[k] + proj.pcmR[k]) !== 2 * proj.regRailA[k]) return false;
             if ((proj.pcmL[k] - proj.pcmR[k]) !== 2 * proj.regBSqrt2[k]) return false;
+            if (invertBSqrt2Exact(floorShr1(proj.pcmL[k] - proj.pcmR[k])) !== proj.regRailB[k]) return false;
           }
-          // 2. Decode recovers regRailA with 0-LSB error across all 512 samples
           var dec = decodeGaloisStereo(proj);
           for (var m = 0; m < n; m++) {
             if (dec.railA[m] !== proj.regRailA[m]) return false;
           }
-          // 3. Ingress firewall blocks instrument parameters on DAC edge
+          // 2. Unity-width (widthQ10 === 1024) round-trip restores BOTH railA[u] AND railB[u] (including odd +/-1, -3719, 0) to 0 LSB!
+          var uA = new Int32Array([-3200000, -1, 0, 1, 17, -3719, 3719, 2500000]);
+          var uB = new Int32Array([2100000, -1, 0, 1, -12, -2999, 2999, -1800000]);
+          var uProj = projectGaloisStereo({
+            frameTag: "Z2_RAIL_BUS",
+            railA: uA,
+            railB: uB,
+            widthQ10: 1024,
+            fadeInSamples: 0,
+            fadeOutSamples: 0,
+            quadOrbit: 0
+          });
+          var uDec = decodeGaloisStereo(uProj);
+          for (var u = 0; u < uA.length; u++) {
+            if (uDec.railA[u] !== uA[u] || uDec.railB[u] !== uB[u]) return false;
+          }
+          // 3. Ingress firewall blocks instrument parameters AND out-of-range widthQ10 (RangeError, CLASS-39)
           var blocked = false;
           try {
             projectGaloisStereo({ frameTag: "Z2_RAIL_BUS", railA: hotA, railB: hotB, vowelId: 2 });
           } catch (_) {
             blocked = true;
           }
-          return blocked;
+          if (!blocked) return false;
+          var blockedRange = false;
+          try {
+            projectGaloisStereo({ frameTag: "Z2_RAIL_BUS", railA: uA, railB: uB, widthQ10: 5000 });
+          } catch (eW) {
+            blockedRange = (eW instanceof RangeError);
+          }
+          return blockedRange;
         }
 
         return {
@@ -924,6 +1049,7 @@
           ops: {
             FULL_SCALE_24: FULL_SCALE_24,
             SQRT2_Q16: SQRT2_Q16,
+            invertBSqrt2Exact: invertBSqrt2Exact,
             projectGaloisStereo: projectGaloisStereo,
             decodeGaloisStereo: decodeGaloisStereo
           }

@@ -118,6 +118,7 @@
       "dqf.env_s20": ["KERNEL", "L01", "S19", "S20", "S38"],
       "dqf.air_s17": ["KERNEL", "S17"],
       "dqf.galois_dac": ["KERNEL", "L01", "L10_EXT_QUAD4", "L12"],
+      "dqf.orbital_wave_transducer": ["KERNEL", "L01", "S17", "S19", "S20", "S21", "S26", "S33", "S34", "S36", "S38"],
       "dqf.sub_transient_air": ["KERNEL", "L01", "S17"],
       "dqf.sub_periodic_attack": ["KERNEL", "L01", "S21", "S27", "S33", "S34", "S36", "S38"],
       "dqf.sub_periodic_sustain": ["KERNEL", "L01", "S21", "S27", "S33", "S34", "S36", "S38"],
@@ -246,6 +247,7 @@
       "dqf.env_s20": { in: "env_s20_frame", out: "env_s20_frame" },
       "dqf.air_s17": { in: "air_s17_frame", out: "air_s17_frame" },
       "dqf.galois_dac": { in: "z2_rail_bus", out: "pcm_int24_48k" },
+      "dqf.orbital_wave_transducer": { in: "orbital_wave_state", out: "orbital_wave_state" },
       "dqf.sub_transient_air": { in: "transient_air_cmd", out: "pcm_rail_int24" },
       "dqf.sub_periodic_attack": { in: "periodic_attack_cmd", out: "z2_rail_bus" },
       "dqf.sub_periodic_sustain": { in: "periodic_sustain_cmd", out: "z2_rail_bus" },
@@ -320,6 +322,142 @@
           if (allowedKeys.indexOf(k) < 0) {
             throw new TypeError(
               "SISO Ingress Firewall at '" + bId + "': rejected foreign key '" + k + "' outside [" + expTag + "] schema (CLASS-35)."
+            );
+          }
+        }
+      }
+      return frameObj;
+    }
+
+    function isSafeNonNegZeroInt(v) {
+      return typeof v === "number" && Number.isSafeInteger(v) && !Object.is(v, -0);
+    }
+
+    function isTypedIntegerView(v) {
+      if (!v || typeof ArrayBuffer === "undefined" || !ArrayBuffer.isView(v)) return false;
+      if (typeof Float32Array !== "undefined" && v instanceof Float32Array) return false;
+      if (typeof Float64Array !== "undefined" && v instanceof Float64Array) return false;
+      return typeof v.length === "number";
+    }
+
+    // Strict Orbital SISO Ingress Schema & Integer Domain Gate (CLASS-35 / CLASS-39: 0 silent clampInt coercion)
+    function assertOrbitalPort(brickId, frameObj, expectedTag, fieldSpecs) {
+      var bId = String(brickId || "dqf.brick");
+      var allowedKeys = (fieldSpecs && typeof fieldSpecs === "object") ? Object.keys(fieldSpecs) : null;
+      assertFrameContract(bId, frameObj, expectedTag, allowedKeys);
+      if (!fieldSpecs || typeof fieldSpecs !== "object") return frameObj;
+      for (var i = 0; i < allowedKeys.length; i++) {
+        var key = allowedKeys[i];
+        var spec = fieldSpecs[key];
+        if (!spec || typeof spec !== "object") continue;
+        var val = frameObj[key];
+        if (val === undefined) {
+          if (spec.required) {
+            throw new RangeError(
+              "SISO Orbital Port Gate at '" + bId + "': missing required field '" + key + "' (CLASS-39)."
+            );
+          }
+          continue;
+        }
+        var kind = spec.kind || "int";
+        if (kind === "int") {
+          if (!isSafeNonNegZeroInt(val)) {
+            throw new RangeError(
+              "SISO Orbital Port Gate at '" + bId + "': field '" + key + "' must be a safe non-(-0) integer, got " +
+              (Object.is(val, -0) ? "-0" : String(val)) + " (CLASS-39)."
+            );
+          }
+          if (spec.min !== undefined && val < spec.min) {
+            throw new RangeError(
+              "SISO Orbital Port Gate at '" + bId + "': field '" + key + "'=" + val +
+              " below domain [" + spec.min + ".." + (spec.max === undefined ? "inf" : spec.max) + "] (CLASS-39)."
+            );
+          }
+          if (spec.max !== undefined && val > spec.max) {
+            throw new RangeError(
+              "SISO Orbital Port Gate at '" + bId + "': field '" + key + "'=" + val +
+              " above domain [" + (spec.min === undefined ? "-inf" : spec.min) + ".." + spec.max + "] (CLASS-39)."
+            );
+          }
+          if (Array.isArray(spec.values) && spec.values.indexOf(val) < 0) {
+            throw new RangeError(
+              "SISO Orbital Port Gate at '" + bId + "': field '" + key + "'=" + val +
+              " outside allowed set [" + spec.values.join(",") + "] (CLASS-39)."
+            );
+          }
+        } else if (kind === "unity4") {
+          var isVec4 = (Array.isArray(val) || isTypedIntegerView(val)) && val.length === 4;
+          if (!isVec4) {
+            throw new RangeError(
+              "SISO Orbital Port Gate at '" + bId + "': field '" + key + "' must be a 4-tap L01 unity tuple (CLASS-39)."
+            );
+          }
+          var sum4 = 0;
+          for (var u = 0; u < 4; u++) {
+            var tap = val[u];
+            if (!isSafeNonNegZeroInt(tap) || tap < 0 || tap > 10000) {
+              throw new RangeError(
+                "SISO Orbital Port Gate at '" + bId + "': unity tap " + u + " in '" + key + "' invalid (" + String(tap) + ") (CLASS-39)."
+              );
+            }
+            sum4 += tap;
+          }
+          if (sum4 !== 10000) {
+            throw new RangeError(
+              "SISO Orbital Port Gate at '" + bId + "': '" + key + "' sum=" + sum4 + " !== 10000 bps [KERNEL] unity (CLASS-39)."
+            );
+          }
+        } else if (kind === "intVec") {
+          if (isTypedIntegerView(val)) {
+            if (spec.minLen !== undefined && val.length < spec.minLen) {
+              throw new RangeError("SISO Orbital Port Gate at '" + bId + "': '" + key + "' length < " + spec.minLen + " (CLASS-39).");
+            }
+            if (spec.maxLen !== undefined && val.length > spec.maxLen) {
+              throw new RangeError("SISO Orbital Port Gate at '" + bId + "': '" + key + "' length > " + spec.maxLen + " (CLASS-39).");
+            }
+            if (spec.strideMod && (val.length % spec.strideMod) !== 0) {
+              throw new RangeError("SISO Orbital Port Gate at '" + bId + "': '" + key + "' length must be multiple of " + spec.strideMod + " (CLASS-39).");
+            }
+            if (spec.elemMin !== undefined || spec.elemMax !== undefined) {
+              for (var ti = 0; ti < val.length; ti++) {
+                var tv = val[ti];
+                if ((spec.elemMin !== undefined && tv < spec.elemMin) || (spec.elemMax !== undefined && tv > spec.elemMax)) {
+                  throw new RangeError("SISO Orbital Port Gate at '" + bId + "': '" + key + "[" + ti + "]'=" + tv + " out of domain (CLASS-39).");
+                }
+              }
+            }
+          } else if (Array.isArray(val)) {
+            if (spec.minLen !== undefined && val.length < spec.minLen) {
+              throw new RangeError("SISO Orbital Port Gate at '" + bId + "': '" + key + "' length < " + spec.minLen + " (CLASS-39).");
+            }
+            if (spec.maxLen !== undefined && val.length > spec.maxLen) {
+              throw new RangeError("SISO Orbital Port Gate at '" + bId + "': '" + key + "' length > " + spec.maxLen + " (CLASS-39).");
+            }
+            if (spec.strideMod && (val.length % spec.strideMod) !== 0) {
+              throw new RangeError("SISO Orbital Port Gate at '" + bId + "': '" + key + "' length must be multiple of " + spec.strideMod + " (CLASS-39).");
+            }
+            for (var ai = 0; ai < val.length; ai++) {
+              var av = val[ai];
+              if (!isSafeNonNegZeroInt(av)) {
+                throw new RangeError(
+                  "SISO Orbital Port Gate at '" + bId + "': '" + key + "[" + ai + "]' must be a safe non-(-0) integer (CLASS-39)."
+                );
+              }
+              if ((spec.elemMin !== undefined && av < spec.elemMin) || (spec.elemMax !== undefined && av > spec.elemMax)) {
+                throw new RangeError(
+                  "SISO Orbital Port Gate at '" + bId + "': '" + key + "[" + ai + "]'=" + av + " out of domain (CLASS-39)."
+                );
+              }
+            }
+          } else {
+            throw new RangeError(
+              "SISO Orbital Port Gate at '" + bId + "': field '" + key + "' must be an integer vector (Int32Array/Array) (CLASS-39)."
+            );
+          }
+        } else if (kind === "frame") {
+          if (!val || typeof val !== "object" || Array.isArray(val)) {
+            throw new RangeError(
+              "SISO Orbital Port Gate at '" + bId + "': field '" + key + "' must be a frame object (CLASS-39)."
             );
           }
         }
@@ -1939,6 +2077,7 @@
     DQF.assertSisoBrick = assertSisoBrick;
     DQF.assertKeyedSeam = assertKeyedSeam;
     DQF.assertFrameContract = assertFrameContract;
+    DQF.assertOrbitalPort = assertOrbitalPort;
     DQF.assertValidCallerId = assertValidCallerId;
     DQF.isVerifyPass = isVerifyPass;
     DQF.registerBrick = registerBrick;

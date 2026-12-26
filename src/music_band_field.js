@@ -1392,12 +1392,48 @@
         }
 
         return {
-          encode: function (formIdx) {
-            var idx = Math.max(0, Math.min(MACRO_FORMS_14.length - 1, Math.trunc(formIdx || 0)));
-            return MACRO_FORMS_14[idx].id;
+          encode: function (formIdxOrSpec) {
+            if (formIdxOrSpec && typeof formIdxOrSpec === "object" && !Array.isArray(formIdxOrSpec)) {
+              var fId = String(formIdxOrSpec.formId || "tease_slam");
+              var gId = String(formIdxOrSpec.genreId || "grunge_seattle");
+              var tBars = formIdxOrSpec.totalBars === undefined ? 16 : formIdxOrSpec.totalBars;
+              var bLen = formIdxOrSpec.barLen === undefined ? 8 : formIdxOrSpec.barLen;
+              var sU32 = formIdxOrSpec.seedU32 === undefined ? 2654435769 : (formIdxOrSpec.seedU32 >>> 0);
+              if (!Number.isSafeInteger(tBars) || tBars < 4 || tBars > 2048 || !Number.isSafeInteger(bLen) || bLen < 4 || bLen > 64) {
+                throw new RangeError("dqf.macro_song_form: totalBars/barLen out of domain (CLASS-39).");
+              }
+              var baseSeed = Array.isArray(formIdxOrSpec.baseProgSeed) && formIdxOrSpec.baseProgSeed.length >= 2
+                ? [Math.trunc(formIdxOrSpec.baseProgSeed[0] || 0), Math.trunc(formIdxOrSpec.baseProgSeed[1] || 0)]
+                : [-56, -50];
+              return {
+                formId: getMacroFormById(fId).id,
+                genreId: gId,
+                totalBars: tBars,
+                barLen: bLen,
+                baseProgSeed: baseSeed,
+                seedU32: sU32,
+                sections: buildMacroFormSectionsInBars(fId, tBars, bLen, sU32)
+              };
+            }
+            if (typeof formIdxOrSpec !== "number" || !Number.isSafeInteger(formIdxOrSpec) || Object.is(formIdxOrSpec, -0) || formIdxOrSpec < 0 || formIdxOrSpec >= MACRO_FORMS_14.length) {
+              throw new RangeError("dqf.macro_song_form: formIdx must be an integer in [0.." + (MACRO_FORMS_14.length - 1) + "] (CLASS-39).");
+            }
+            return MACRO_FORMS_14[formIdxOrSpec].id;
           },
-          decode: function (formId) {
-            var f = getMacroFormById(formId);
+          decode: function (formIdOrPlan) {
+            if (formIdOrPlan && typeof formIdOrPlan === "object" && !Array.isArray(formIdOrPlan)) {
+              return {
+                formId: String(formIdOrPlan.formId || "tease_slam"),
+                genreId: String(formIdOrPlan.genreId || "grunge_seattle"),
+                totalBars: Math.max(4, Math.trunc(formIdOrPlan.totalBars || 16)),
+                barLen: Math.max(4, Math.trunc(formIdOrPlan.barLen || 8)),
+                baseProgSeed: Array.isArray(formIdOrPlan.baseProgSeed) && formIdOrPlan.baseProgSeed.length >= 2
+                  ? [Math.trunc(formIdOrPlan.baseProgSeed[0] || 0), Math.trunc(formIdOrPlan.baseProgSeed[1] || 0)]
+                  : [-56, -50],
+                seedU32: (Math.trunc(formIdOrPlan.seedU32 === undefined ? 2654435769 : formIdOrPlan.seedU32) >>> 0)
+              };
+            }
+            var f = getMacroFormById(formIdOrPlan);
             for (var i = 0; i < MACRO_FORMS_14.length; i++) {
               if (MACRO_FORMS_14[i].id === f.id) return i;
             }

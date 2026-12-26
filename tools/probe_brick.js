@@ -68,6 +68,7 @@ const BRICK_TO_FILE = {
   "dqf.env_s20": "rosetta_atoms.js",
   "dqf.air_s17": "rosetta_atoms.js",
   "dqf.galois_dac": "rosetta_atoms.js",
+  "dqf.orbital_wave_transducer": "rosetta_seeds.js",
   "dqf.sub_transient_air": "rosetta_seeds.js",
   "dqf.sub_periodic_attack": "rosetta_seeds.js",
   "dqf.sub_periodic_sustain": "rosetta_seeds.js",

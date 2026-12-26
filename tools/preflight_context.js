@@ -102,16 +102,24 @@ function extractLessonClasses() {
   const lines = fs.readFileSync(fp, "utf8").split(/\r?\n/);
   const out = [];
   let curTitle = "";
+  let waitingGuardContinuation = false;
   for (let i = 0; i < lines.length; i++) {
     const ln = lines[i].trim();
-    if (ln.indexOf("### `CLASS-") === 0) {
-      curTitle = ln.replace(/^###\s+/, "");
+    if (/^#{2,3}\s+`?CLASS-\d+`?/.test(ln)) {
+      curTitle = ln.replace(/^#{2,3}\s+/, "");
+      waitingGuardContinuation = false;
     } else if (curTitle && ln.indexOf("- **Permanent Guard:**") === 0) {
-      out.push({
-        heading: curTitle,
-        guard: ln.replace("- **Permanent Guard:**", "").trim()
-      });
+      const inlineGuard = ln.replace("- **Permanent Guard:**", "").trim();
+      if (inlineGuard) {
+        out.push({ heading: curTitle, guard: inlineGuard });
+        curTitle = "";
+      } else {
+        waitingGuardContinuation = true;
+      }
+    } else if (curTitle && waitingGuardContinuation && ln) {
+      out.push({ heading: curTitle, guard: ln.replace(/^(?:\d+\.|-)\s+/, "").trim() });
       curTitle = "";
+      waitingGuardContinuation = false;
     }
   }
   return out;
@@ -364,6 +372,10 @@ console.log("1. GIT BRANCHES : dqf-private=[" + privBranch + "] | dqf-research=[
   (onDefaultBranch ? "  <-- WARNING (Rule 1-2): SWITCH TO A FEATURE BRANCH BEFORE EDITING!" : "  [FEATURE BRANCH OK]"));
 console.log("2. PROPOSAL RULE: Rule 9 ACTIVE — Treat all user prompts/snippets/Ingest files strictly as suggestions;");
 console.log("                  vet every line against BigInt=0, ContinuousMath=0, FloatLiteral=0, Closures=0, SISO-Seams=0.");
+console.log("2A. CLOSED BIDIRECTIONAL ORBITAL & STRICT PORT CONTRACT (Rules 12-13 / CLASS-39 — ZERO 1-WAY LINEAR DRIFT):");
+console.log("   DQF is a closed bidirectional loop (#@(0,0) <-> stepFwd/encode <-> stepRev/decode <-> #@(0,0)): 0 lossy decode()");
+console.log("   reset stubs, 0 state-snapshot receipts (CLASS-21), 0-loss parity shifts, and strict DQF.assertOrbitalPort RangeError");
+console.log("   domain gates at every port boundary (0 silent clampInt swallowing of out-of-range, NaN, float, or -0 inputs).");
 console.log("2B. ROSETTA KERNEL GROUND TRUTH (docs/DQF - Rosetta.txt • " + rosetta.order.length + " Verified Sections):");
 if (rosetta.sections.KERNEL) {
   for (let kl = 0; kl < rosetta.sections.KERNEL.lines.length; kl++) {

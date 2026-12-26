@@ -85,11 +85,27 @@
     // ========================================================================
     // LAYER 3A: dqf.l12_amp_cabinet — [L12_EXT_4BAND] Tube Amp, [S20] Sag & Cab
     // ========================================================================
-    var KEYS_AMP_CMD = [
-      "railA", "railB", "sampleRate", "l12DriveBand", "driveGainQ10",
-      "svtSagQ10", "cabMode", "midScoopQ10", "widthQ10", "quadOrbit"
-    ];
-    var KEYS_Z2_BUS = ["railA", "railB", "widthQ10", "fadeInSamples", "fadeOutSamples", "quadOrbit"];
+    var SCHEMA_AMP_CMD = {
+      railA: { kind: "intVec", required: true, maxLen: 9600000 },
+      railB: { kind: "intVec", maxLen: 9600000 },
+      sampleRate: { kind: "int", min: 8000, max: 192000 },
+      l12DriveBand: { kind: "int", min: 0, max: 3 },
+      driveGainQ10: { kind: "int", min: 256, max: 4096 },
+      svtSagQ10: { kind: "int", min: 0, max: 1024 },
+      cabMode: { kind: "int", min: 0, max: 3 },
+      midScoopQ10: { kind: "int", min: 0, max: 1024 },
+      widthQ10: { kind: "int", min: 0, max: ONE_Q10 },
+      quadOrbit: { kind: "int", min: 0, max: 1 }
+    };
+    var SCHEMA_Z2_BUS = {
+      railA: { kind: "intVec", required: true, maxLen: 9600000 },
+      railB: { kind: "intVec", maxLen: 9600000 },
+      widthQ10: { kind: "int", min: 0, max: ONE_Q10 },
+      fadeInSamples: { kind: "int", min: 0, max: 960000 },
+      fadeOutSamples: { kind: "int", min: 0, max: 960000 },
+      quadOrbit: { kind: "int", min: 0, max: 1 },
+      cmdMeta: { kind: "frame" }
+    };
     DQF.defineBrick({
       id: "dqf.l12_amp_cabinet",
       kind: "codec",
@@ -126,19 +142,27 @@
         var oscOps = ports["dqf.osc_rotor"].ops;
         var coreOps = ports["dqf.music_core"].ops;
         function processAmpWithStats(cmdIn) {
-          DQF.assertFrameContract("dqf.l12_amp_cabinet", cmdIn, "L12_AMP_CMD", KEYS_AMP_CMD);
+          DQF.assertOrbitalPort("dqf.l12_amp_cabinet", cmdIn, "L12_AMP_CMD", SCHEMA_AMP_CMD);
           var srcA = cmdIn.railA;
           var srcB = cmdIn.railB;
-          var n = srcA && typeof srcA.length === "number" ? srcA.length : 0;
-          var sr = clampInt(cmdIn.sampleRate === undefined ? 48000 : cmdIn.sampleRate, 8000, 192000);
-          var band = clampInt(cmdIn.l12DriveBand === undefined ? 2 : cmdIn.l12DriveBand, 0, 3);
+          var n = srcA.length;
+          var sr = cmdIn.sampleRate === undefined ? 48000 : cmdIn.sampleRate;
+          var band = cmdIn.l12DriveBand === undefined ? 2 : cmdIn.l12DriveBand;
           var defGain = band === 0 ? 1024 : (band === 1 ? 1320 : (band === 2 ? 1920 : 2680));
-          var driveGainQ10 = clampInt(cmdIn.driveGainQ10 === undefined ? defGain : cmdIn.driveGainQ10, 256, 4096);
-          var sagQ10 = clampInt(cmdIn.svtSagQ10 === undefined ? 512 : cmdIn.svtSagQ10, 0, 1024);
-          var cabMode = clampInt(cmdIn.cabMode === undefined ? 1 : cmdIn.cabMode, 0, 3);
-          var scoopQ10 = clampInt(cmdIn.midScoopQ10 === undefined ? 512 : cmdIn.midScoopQ10, 0, 1024);
-          var widthQ10 = clampInt(cmdIn.widthQ10 === undefined ? 560 : cmdIn.widthQ10, 0, ONE_Q10);
-          var quadOrbit = cmdIn.quadOrbit ? 1 : 0;
+          var driveGainQ10 = cmdIn.driveGainQ10 === undefined ? defGain : cmdIn.driveGainQ10;
+          var sagQ10 = cmdIn.svtSagQ10 === undefined ? 512 : cmdIn.svtSagQ10;
+          var cabMode = cmdIn.cabMode === undefined ? 1 : cmdIn.cabMode;
+          var scoopQ10 = cmdIn.midScoopQ10 === undefined ? 512 : cmdIn.midScoopQ10;
+          var widthQ10 = cmdIn.widthQ10 === undefined ? 560 : cmdIn.widthQ10;
+          var quadOrbit = cmdIn.quadOrbit === undefined ? 0 : cmdIn.quadOrbit;
+          var cmdMeta = {
+            sampleRate: sr,
+            l12DriveBand: band,
+            driveGainQ10: driveGainQ10,
+            svtSagQ10: sagQ10,
+            cabMode: cabMode,
+            midScoopQ10: scoopQ10
+          };
           var outA = new Int32Array(n);
           var outB = new Int32Array(n);
           if (n === 0) {
@@ -150,7 +174,8 @@
                 widthQ10: widthQ10,
                 fadeInSamples: 0,
                 fadeOutSamples: 0,
-                quadOrbit: quadOrbit
+                quadOrbit: quadOrbit,
+                cmdMeta: cmdMeta
               },
               nonlinearCount: 0,
               maxLoadBps: 0,
@@ -261,7 +286,8 @@
               widthQ10: widthQ10,
               fadeInSamples: 0,
               fadeOutSamples: 0,
-              quadOrbit: quadOrbit
+              quadOrbit: quadOrbit,
+              cmdMeta: cmdMeta
             },
             nonlinearCount: nlRef[0],
             maxLoadBps: maxLoadBps,
@@ -272,19 +298,20 @@
           return processAmpWithStats(cmdIn).bus;
         }
         function decodeAmp(busIn) {
-          DQF.assertFrameContract("dqf.l12_amp_cabinet", busIn, "Z2_RAIL_BUS", KEYS_Z2_BUS);
+          DQF.assertOrbitalPort("dqf.l12_amp_cabinet", busIn, "Z2_RAIL_BUS", SCHEMA_Z2_BUS);
+          var m = busIn.cmdMeta || {};
           return {
             frameTag: "L12_AMP_CMD",
-            railA: busIn.railA || new Int32Array(0),
-            railB: busIn.railB || new Int32Array(0),
-            sampleRate: 48000,
-            l12DriveBand: 0,
-            driveGainQ10: 1024,
-            svtSagQ10: 0,
-            cabMode: 0,
-            midScoopQ10: 0,
-            widthQ10: clampInt(busIn.widthQ10 === undefined ? 560 : busIn.widthQ10, 0, ONE_Q10),
-            quadOrbit: busIn.quadOrbit ? 1 : 0
+            railA: busIn.railA,
+            railB: busIn.railB || new Int32Array(busIn.railA.length),
+            sampleRate: m.sampleRate === undefined ? 48000 : m.sampleRate,
+            l12DriveBand: m.l12DriveBand === undefined ? 0 : m.l12DriveBand,
+            driveGainQ10: m.driveGainQ10 === undefined ? 1024 : m.driveGainQ10,
+            svtSagQ10: m.svtSagQ10 === undefined ? 0 : m.svtSagQ10,
+            cabMode: m.cabMode === undefined ? 0 : m.cabMode,
+            midScoopQ10: m.midScoopQ10 === undefined ? 0 : m.midScoopQ10,
+            widthQ10: busIn.widthQ10 === undefined ? 560 : busIn.widthQ10,
+            quadOrbit: busIn.quadOrbit === undefined ? 0 : busIn.quadOrbit
           };
         }
         function verifyAmp() {
@@ -319,14 +346,22 @@
           });
           if (driven.nonlinearCount <= 0 || driven.sagDipPermil <= 0) return false;
           if (measurePeakAbs(driven.bus.railA) <= 500000) return false;
-          if (decodeAmp(driven.bus).railA.length !== n) return false;
+          var decDriven = decodeAmp(driven.bus);
+          if (decDriven.railA.length !== n || decDriven.l12DriveBand !== 2 || decDriven.driveGainQ10 !== 2048) return false;
           var blocked = false;
           try {
             encodeAmp({ frameTag: "L12_AMP_CMD", railA: sigA, vowelStart: 0 });
           } catch (_) {
             blocked = true;
           }
-          return blocked;
+          if (!blocked) return false;
+          var blockedRange = false;
+          try {
+            encodeAmp({ frameTag: "L12_AMP_CMD", railA: sigA, l12DriveBand: 9 });
+          } catch (eAmp) {
+            blockedRange = (eAmp instanceof RangeError);
+          }
+          return blockedRange;
         }
         return {
           encode: encodeAmp,
@@ -341,10 +376,17 @@
     // ========================================================================
     // LAYER 3B: dqf.s26_timber_room — [S26] {226, 416, 626, 761} Timber Room
     // ========================================================================
-    var KEYS_ROOM_CMD = [
-      "railA", "railB", "roomSizeQ10", "decayQ14", "wetMixQ10",
-      "woodDampQ10", "preDelaySamples", "widthQ10", "quadOrbit"
-    ];
+    var SCHEMA_ROOM_CMD = {
+      railA: { kind: "intVec", required: true, maxLen: 9600000 },
+      railB: { kind: "intVec", maxLen: 9600000 },
+      roomSizeQ10: { kind: "int", min: 512, max: 6144 },
+      decayQ14: { kind: "int", min: 2048, max: 15800 },
+      wetMixQ10: { kind: "int", min: 0, max: ONE_Q10 },
+      woodDampQ10: { kind: "int", min: 128, max: 960 },
+      preDelaySamples: { kind: "int", min: 0, max: 9600 },
+      widthQ10: { kind: "int", min: 0, max: ONE_Q10 },
+      quadOrbit: { kind: "int", min: 0, max: 1 }
+    };
     DQF.defineBrick({
       id: "dqf.s26_timber_room",
       kind: "codec",
@@ -377,17 +419,24 @@
       create: function () {
         var S26_BASE_4 = [226, 416, 626, 761];
         function applyTimberRoom(cmdIn) {
-          DQF.assertFrameContract("dqf.s26_timber_room", cmdIn, "S26_ROOM_CMD", KEYS_ROOM_CMD);
+          DQF.assertOrbitalPort("dqf.s26_timber_room", cmdIn, "S26_ROOM_CMD", SCHEMA_ROOM_CMD);
           var srcA = cmdIn.railA;
           var srcB = cmdIn.railB;
-          var n = srcA && typeof srcA.length === "number" ? srcA.length : 0;
-          var roomSizeQ10 = clampInt(cmdIn.roomSizeQ10 === undefined ? 2048 : cmdIn.roomSizeQ10, 512, 6144);
-          var decayQ14 = clampInt(cmdIn.decayQ14 === undefined ? 11800 : cmdIn.decayQ14, 2048, 15800);
-          var wetMixQ10 = clampInt(cmdIn.wetMixQ10 === undefined ? 240 : cmdIn.wetMixQ10, 0, ONE_Q10);
-          var woodDampQ10 = clampInt(cmdIn.woodDampQ10 === undefined ? 620 : cmdIn.woodDampQ10, 128, 960);
-          var preDelay = clampInt(cmdIn.preDelaySamples === undefined ? 384 : cmdIn.preDelaySamples, 0, 9600);
-          var widthQ10 = clampInt(cmdIn.widthQ10 === undefined ? 600 : cmdIn.widthQ10, 0, ONE_Q10);
-          var quadOrbit = cmdIn.quadOrbit ? 1 : 0;
+          var n = srcA.length;
+          var roomSizeQ10 = cmdIn.roomSizeQ10 === undefined ? 2048 : cmdIn.roomSizeQ10;
+          var decayQ14 = cmdIn.decayQ14 === undefined ? 11800 : cmdIn.decayQ14;
+          var wetMixQ10 = cmdIn.wetMixQ10 === undefined ? 240 : cmdIn.wetMixQ10;
+          var woodDampQ10 = cmdIn.woodDampQ10 === undefined ? 620 : cmdIn.woodDampQ10;
+          var preDelay = cmdIn.preDelaySamples === undefined ? 384 : cmdIn.preDelaySamples;
+          var widthQ10 = cmdIn.widthQ10 === undefined ? 600 : cmdIn.widthQ10;
+          var quadOrbit = cmdIn.quadOrbit === undefined ? 0 : cmdIn.quadOrbit;
+          var cmdMeta = {
+            roomSizeQ10: roomSizeQ10,
+            decayQ14: decayQ14,
+            wetMixQ10: wetMixQ10,
+            woodDampQ10: woodDampQ10,
+            preDelaySamples: preDelay
+          };
           var outA = new Int32Array(n);
           var outB = new Int32Array(n);
           if (n === 0) {
@@ -398,7 +447,8 @@
               widthQ10: widthQ10,
               fadeInSamples: 0,
               fadeOutSamples: 0,
-              quadOrbit: quadOrbit
+              quadOrbit: quadOrbit,
+              cmdMeta: cmdMeta
             };
           }
           if (wetMixQ10 === 0) {
@@ -413,7 +463,8 @@
               widthQ10: widthQ10,
               fadeInSamples: 0,
               fadeOutSamples: 0,
-              quadOrbit: quadOrbit
+              quadOrbit: quadOrbit,
+              cmdMeta: cmdMeta
             };
           }
           var dLens = [
@@ -484,22 +535,24 @@
             widthQ10: widthQ10,
             fadeInSamples: 0,
             fadeOutSamples: 0,
-            quadOrbit: quadOrbit
+            quadOrbit: quadOrbit,
+            cmdMeta: cmdMeta
           };
         }
         function decodeTimberRoom(busIn) {
-          DQF.assertFrameContract("dqf.s26_timber_room", busIn, "Z2_RAIL_BUS", KEYS_Z2_BUS);
+          DQF.assertOrbitalPort("dqf.s26_timber_room", busIn, "Z2_RAIL_BUS", SCHEMA_Z2_BUS);
+          var m = busIn.cmdMeta || {};
           return {
             frameTag: "S26_ROOM_CMD",
-            railA: busIn.railA || new Int32Array(0),
-            railB: busIn.railB || new Int32Array(0),
-            roomSizeQ10: 2048,
-            decayQ14: 11800,
-            wetMixQ10: 0,
-            woodDampQ10: 620,
-            preDelaySamples: 0,
-            widthQ10: clampInt(busIn.widthQ10 === undefined ? 600 : busIn.widthQ10, 0, ONE_Q10),
-            quadOrbit: busIn.quadOrbit ? 1 : 0
+            railA: busIn.railA,
+            railB: busIn.railB || new Int32Array(busIn.railA.length),
+            roomSizeQ10: m.roomSizeQ10 === undefined ? 2048 : m.roomSizeQ10,
+            decayQ14: m.decayQ14 === undefined ? 11800 : m.decayQ14,
+            wetMixQ10: m.wetMixQ10 === undefined ? 0 : m.wetMixQ10,
+            woodDampQ10: m.woodDampQ10 === undefined ? 620 : m.woodDampQ10,
+            preDelaySamples: m.preDelaySamples === undefined ? 0 : m.preDelaySamples,
+            widthQ10: busIn.widthQ10 === undefined ? 600 : busIn.widthQ10,
+            quadOrbit: busIn.quadOrbit === undefined ? 0 : busIn.quadOrbit
           };
         }
         function verifyTimberRoom() {
@@ -529,14 +582,22 @@
           var earlyRefl = measurePeakAbs(room.railA.subarray(200, 1800));
           var settledTail = measurePeakAbs(room.railA.subarray(11500, 12000));
           if (earlyRefl <= 0 || settledTail !== 0) return false;
-          if (decodeTimberRoom(room).railA.length !== n) return false;
+          var decRoom = decodeTimberRoom(room);
+          if (decRoom.railA.length !== n || decRoom.roomSizeQ10 !== 1024 || decRoom.wetMixQ10 !== 512) return false;
           var blocked = false;
           try {
             applyTimberRoom({ frameTag: "S26_ROOM_CMD", railA: impA, pluckNode: 5 });
           } catch (_) {
             blocked = true;
           }
-          return blocked;
+          if (!blocked) return false;
+          var blockedRange = false;
+          try {
+            applyTimberRoom({ frameTag: "S26_ROOM_CMD", railA: impA, decayQ14: 99999 });
+          } catch (eRm) {
+            blockedRange = (eRm instanceof RangeError);
+          }
+          return blockedRange;
         }
         return {
           encode: applyTimberRoom,
@@ -559,10 +620,15 @@
       // 1: Minor Intruder Funnel (6:5 -> 4:3 -> 7:6 -> 5:4 -> 1:1)
       [[6, 5], [4, 3], [7, 6], [5, 4], [1, 1]]
     ];
-    var KEYS_TURN_CMD = [
-      "rootFreqTenths", "funnelId", "pulseSamples", "sampleRate",
-      "l12DriveBand", "roomMixQ10", "widthQ10"
-    ];
+    var SCHEMA_TURN_CMD = {
+      rootFreqTenths: { kind: "int", min: 360, max: 4400 },
+      funnelId: { kind: "int", min: 0, max: 1 },
+      pulseSamples: { kind: "int", min: 1200, max: 48000 },
+      sampleRate: { kind: "int", min: 8000, max: 192000 },
+      l12DriveBand: { kind: "int", min: 0, max: 3 },
+      roomMixQ10: { kind: "int", min: 0, max: 768 },
+      widthQ10: { kind: "int", min: 0, max: ONE_Q10 }
+    };
     DQF.defineBrick({
       id: "dqf.s31_band_turnaround",
       kind: "codec",
@@ -606,14 +672,14 @@
         var ampL3 = ports["dqf.l12_amp_cabinet"].ops;
         var roomL3 = ports["dqf.s26_timber_room"].ops;
         function renderBandTurnaround(cmdIn) {
-          DQF.assertFrameContract("dqf.s31_band_turnaround", cmdIn, "S31_TURNAROUND_CMD", KEYS_TURN_CMD);
-          var sr = clampInt(cmdIn.sampleRate === undefined ? 48000 : cmdIn.sampleRate, 8000, 192000);
-          var rootFT = clampInt(cmdIn.rootFreqTenths === undefined ? 824 : cmdIn.rootFreqTenths, 360, 4400);
-          var funnelId = clampInt(cmdIn.funnelId === undefined ? 0 : cmdIn.funnelId, 0, 1);
-          var pulseSmp = clampInt(cmdIn.pulseSamples === undefined ? 7200 : cmdIn.pulseSamples, 1200, 48000);
-          var driveBand = clampInt(cmdIn.l12DriveBand === undefined ? 2 : cmdIn.l12DriveBand, 0, 3);
-          var roomMix = clampInt(cmdIn.roomMixQ10 === undefined ? 220 : cmdIn.roomMixQ10, 0, 768);
-          var widthQ10 = clampInt(cmdIn.widthQ10 === undefined ? 620 : cmdIn.widthQ10, 0, ONE_Q10);
+          DQF.assertOrbitalPort("dqf.s31_band_turnaround", cmdIn, "S31_TURNAROUND_CMD", SCHEMA_TURN_CMD);
+          var sr = cmdIn.sampleRate === undefined ? 48000 : cmdIn.sampleRate;
+          var rootFT = cmdIn.rootFreqTenths === undefined ? 824 : cmdIn.rootFreqTenths;
+          var funnelId = cmdIn.funnelId === undefined ? 0 : cmdIn.funnelId;
+          var pulseSmp = cmdIn.pulseSamples === undefined ? 7200 : cmdIn.pulseSamples;
+          var driveBand = cmdIn.l12DriveBand === undefined ? 2 : cmdIn.l12DriveBand;
+          var roomMix = cmdIn.roomMixQ10 === undefined ? 220 : cmdIn.roomMixQ10;
+          var widthQ10 = cmdIn.widthQ10 === undefined ? 620 : cmdIn.widthQ10;
           // 4 tight cadential pulses + final double-length tonic resolution ring-out
           var totalLen = pulseSmp * 6;
           var gtrDryA = new Int32Array(totalLen);
@@ -711,7 +777,7 @@
             mixB[m] = cleanZero(Math.trunc((sB * l2MixQ14) / ONE_Q14));
           }
           // Glue ensemble inside Layer-3B [S26] {226, 416, 626, 761} studio timber room
-          return roomL3.applyTimberRoom({
+          var roomOut = roomL3.applyTimberRoom({
             frameTag: "S26_ROOM_CMD",
             railA: mixA,
             railB: mixB,
@@ -723,19 +789,37 @@
             widthQ10: widthQ10,
             quadOrbit: 0
           });
+          return {
+            frameTag: "Z2_RAIL_BUS",
+            railA: roomOut.railA,
+            railB: roomOut.railB,
+            widthQ10: widthQ10,
+            fadeInSamples: 0,
+            fadeOutSamples: 0,
+            quadOrbit: 0,
+            cmdMeta: {
+              rootFreqTenths: rootFT,
+              funnelId: funnelId,
+              pulseSamples: pulseSmp,
+              sampleRate: sr,
+              l12DriveBand: driveBand,
+              roomMixQ10: roomMix
+            }
+          };
         }
         function decodeBandTurnaround(busIn) {
-          DQF.assertFrameContract("dqf.s31_band_turnaround", busIn, "Z2_RAIL_BUS", KEYS_Z2_BUS);
-          var n = busIn.railA && typeof busIn.railA.length === "number" ? busIn.railA.length : 0;
+          DQF.assertOrbitalPort("dqf.s31_band_turnaround", busIn, "Z2_RAIL_BUS", SCHEMA_Z2_BUS);
+          var n = busIn.railA.length;
+          var m = busIn.cmdMeta || {};
           return {
             frameTag: "S31_TURNAROUND_CMD",
-            rootFreqTenths: 824,
-            funnelId: 0,
-            pulseSamples: Math.max(1200, Math.trunc(n / 6)),
-            sampleRate: 48000,
-            l12DriveBand: 2,
-            roomMixQ10: 220,
-            widthQ10: clampInt(busIn.widthQ10 === undefined ? 620 : busIn.widthQ10, 0, ONE_Q10)
+            rootFreqTenths: m.rootFreqTenths === undefined ? 824 : m.rootFreqTenths,
+            funnelId: m.funnelId === undefined ? 0 : m.funnelId,
+            pulseSamples: m.pulseSamples === undefined ? Math.max(1200, Math.trunc(n / 6)) : m.pulseSamples,
+            sampleRate: m.sampleRate === undefined ? 48000 : m.sampleRate,
+            l12DriveBand: m.l12DriveBand === undefined ? 2 : m.l12DriveBand,
+            roomMixQ10: m.roomMixQ10 === undefined ? 220 : m.roomMixQ10,
+            widthQ10: busIn.widthQ10 === undefined ? 620 : busIn.widthQ10
           };
         }
         function verifyBandTurnaround() {
@@ -755,14 +839,22 @@
             var segPeak = measurePeakAbs(bus.railA.subarray(p * pSmp, (p + 1) * pSmp));
             if (segPeak < 400000) return false;
           }
-          if (decodeBandTurnaround(bus).pulseSamples !== pSmp) return false;
+          var decTurn = decodeBandTurnaround(bus);
+          if (decTurn.pulseSamples !== pSmp || decTurn.rootFreqTenths !== 824 || decTurn.roomMixQ10 !== 220) return false;
           var blocked = false;
           try {
             renderBandTurnaround({ frameTag: "S31_TURNAROUND_CMD", rootFreqTenths: 824, vowelStart: 1 });
           } catch (_) {
             blocked = true;
           }
-          return blocked;
+          if (!blocked) return false;
+          var blockedRange = false;
+          try {
+            renderBandTurnaround({ frameTag: "S31_TURNAROUND_CMD", rootFreqTenths: 824, funnelId: 5 });
+          } catch (eTurn) {
+            blockedRange = (eTurn instanceof RangeError);
+          }
+          return blockedRange;
         }
         return {
           encode: renderBandTurnaround,
