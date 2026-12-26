@@ -100,12 +100,12 @@
       };
     }
     // Exact Chamberlin SVF frequency coefficient fQ10 = round(2 * sin(pi * fHz / sr) * 1024)
-    // derived strictly from dqf.osc_rotor.ops.tuneRotor (wQ24 == 2 * sin(pi * f / sr) * 2^24; 0 Math.sin!)
+    // derived strictly from dqf.osc_rotor.ops.tuneRotor dimensionless tick ratio hz : sr (0 Math.sin!)
     function svfFreqQ10FromHz(oscOps, freqHzIn, sampleRateIn) {
       var sr = clampInt(sampleRateIn, 8000, 192000);
       var maxHz = Math.trunc((sr * 38) / 100);
       var hz = clampInt(freqHzIn, 40, maxHz);
-      var tuned = oscOps.tuneRotor(hz * 10, sr);
+      var tuned = oscOps.tuneRotor(hz, sr);
       return clampInt(Math.trunc((tuned.wQ24 + 8192) / ONE_Q14), 6, 790);
     }
     // Wide-range 53-bit-safe linear 2-pole State-Variable Resonator step (0 nonlinear saturation inside normal int24 headroom)

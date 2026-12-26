@@ -50,7 +50,7 @@
       var sr = clampInt(sampleRateIn, 8000, 192000);
       var maxHz = Math.trunc((sr * 38) / 100);
       var hz = clampInt(freqHzIn, 40, maxHz);
-      var tuned = oscOps.tuneRotor(hz * 10, sr);
+      var tuned = oscOps.tuneRotor(hz, sr);
       return clampInt(Math.trunc((tuned.wQ24 + 8192) / ONE_Q14), 6, 790);
     }
     function stepLinearResonatorQ10Into(sigIn, st2, fQ10, dampQ10) {

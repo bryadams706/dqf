@@ -739,7 +739,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
 
   <!-- MODULAR SISO BRICK IMPORTS (Compiled by tools/build_standalone.py) -->
   <script>
-/* @dqf-brick src/siso_bus.js (92311 B) */
+/* @dqf-brick src/siso_bus.js (92512 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -857,8 +857,9 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       "dqf.voice_foundry": ["KERNEL", "L01", "L12", "S17", "S20", "S36"],
       "dqf.rosetta_synth": ["KERNEL", "L01", "L02", "L10_EXT_QUAD4", "L12", "L12_EXT_4BAND", "S17", "S20", "S27", "S36", "S38"],
       "dqf.osc_rotor": ["KERNEL", "S27", "S36", "S38"],
-      "dqf.env_s20": ["KERNEL", "L01", "S19", "S20", "S38"],
+      "dqf.env_s20": ["KERNEL", "L01", "L12_EXT_4BAND", "S19", "S20", "S38"],
       "dqf.air_s17": ["KERNEL", "S17"],
+      "dqf.orbit_couple": ["KERNEL", "L01", "S17", "S21", "S26", "S27", "S33", "S34", "S36", "S38"],
       "dqf.galois_dac": ["KERNEL", "L01", "L10_EXT_QUAD4", "L12"],
       "dqf.orbital_wave_transducer": ["KERNEL", "L01", "S17", "S19", "S20", "S21", "S26", "S33", "S34", "S36", "S38"],
       "dqf.sub_transient_air": ["KERNEL", "L01", "S17"],
@@ -988,6 +989,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       "dqf.osc_rotor": { in: "rotor_state_frame", out: "rotor_state_frame" },
       "dqf.env_s20": { in: "env_s20_frame", out: "env_s20_frame" },
       "dqf.air_s17": { in: "air_s17_frame", out: "air_s17_frame" },
+      "dqf.orbit_couple": { in: "orbit_couple_state", out: "orbit_couple_state" },
       "dqf.galois_dac": { in: "z2_rail_bus", out: "pcm_int24_48k" },
       "dqf.orbital_wave_transducer": { in: "orbital_wave_state", out: "orbital_wave_state" },
       "dqf.sub_transient_air": { in: "transient_air_cmd", out: "pcm_rail_int24" },

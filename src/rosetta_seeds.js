@@ -141,15 +141,23 @@
         quadOrbit: 0
       };
     }
+    // Layer-1 Music-Skin Periodicity Adapter -> Layer-0 Dimensionless Tick Ratio (CLASS-40)
+    function hzTenthsToRatioCmd(freqTenthsIn, sampleRateIn) {
+      return {
+        frameTag: "ROTOR_RATIO_CMD",
+        ratioNum: freqTenthsIn,
+        ratioDen: sampleRateIn * 10
+      };
+    }
+
     // Build exact [S21] spatial pluck-node standing-wave weights sin(pi * h / N) in Q10 (-1024..1024)
-    // strictly from dqf.osc_rotor (0 floats, 0 Math.sin, exact 0 at node multiples h % N === 0)
+    // strictly from dimensionless dqf.osc_rotor tick ratio folded : (2 * nNode) (0 floats, 0 Math.sin, 0 fake sampleRate!)
     function buildPluckCombTableQ10(oscOps, maxNodeIn, maxHarmIn) {
       var maxNode = clampInt(maxNodeIn, 2, 12);
       var maxHarm = clampInt(maxHarmIn, 1, 32);
       var stride = maxHarm + 1;
       var table = new Int16Array((maxNode + 1) * stride);
       for (var nNode = 2; nNode <= maxNode; nNode++) {
-        var srVirtual = 8000 * nNode;
         for (var h = 1; h <= maxHarm; h++) {
           var mod2N = h % (2 * nNode);
           var valQ10 = 0;
@@ -160,7 +168,7 @@
             if (2 * folded === nNode) {
               valQ10 = ONE_Q10;
             } else {
-              var reg = oscOps.createRotorReg(40000 * folded, srVirtual);
+              var reg = oscOps.createRotorReg(folded, 2 * nNode);
               oscOps.stepRotorFwdInto(reg);
               valQ10 = clampInt(Math.trunc((reg[4] + 8192) / ONE_Q14), 0, ONE_Q10);
             }
@@ -177,6 +185,8 @@
     // ========================================================================
     var SCHEMA_ORBIT_SPEC = {
       seedTopology: { kind: "int", min: 0, max: 3 },
+      ratioNum: { kind: "int", min: 1, max: 67108863 },
+      ratioDen: { kind: "int", min: 3, max: 134217726 },
       freqTenths: { kind: "int", min: 100, max: 192000 },
       sampleRate: { kind: "int", min: 8000, max: 192000 },
       pluckNode: { kind: "int", min: 2, max: 9 },
@@ -465,12 +475,23 @@
           var sp = specIn === undefined ? {} : specIn;
           DQF.assertOrbitalPort("dqf.orbital_wave_transducer", sp, "ORBITAL_WAVE_SPEC", SCHEMA_ORBIT_SPEC);
           var topo = sp.seedTopology === undefined ? 0 : sp.seedTopology;
+          var hasRatio = (sp.ratioNum !== undefined || sp.ratioDen !== undefined);
+          var baseNum = 1;
+          var baseDen = 96;
           var sr = sp.sampleRate === undefined ? 48000 : sp.sampleRate;
           var defFT = topo === 0 ? 824 : (topo === 1 ? 650 : (topo === 2 ? 4320 : 2200));
           var fT = sp.freqTenths === undefined ? defFT : sp.freqTenths;
           var nyqMax = Math.trunc((sr * 45) / 10);
-          if (fT > nyqMax) {
-            throw new RangeError("SISO Orbital Port Gate at 'dqf.orbital_wave_transducer': freqTenths=" + fT + " exceeds Nyquist " + nyqMax + " (CLASS-39).");
+          if (hasRatio) {
+            if (sp.ratioNum === undefined || sp.ratioDen === undefined || 2 * sp.ratioNum >= sp.ratioDen) {
+              throw new RangeError("SISO Orbital Port Gate at 'dqf.orbital_wave_transducer': invalid dimensionless ratioNum:ratioDen (CLASS-39/40).");
+            }
+            baseNum = sp.ratioNum;
+            baseDen = sp.ratioDen;
+          } else {
+            if (fT > nyqMax) {
+              throw new RangeError("SISO Orbital Port Gate at 'dqf.orbital_wave_transducer': freqTenths=" + fT + " exceeds Nyquist " + nyqMax + " (CLASS-39).");
+            }
           }
           var pNode = sp.pluckNode === undefined ? 5 : sp.pluckNode;
           var cDir = sp.cissDir === undefined ? 1 : sp.cissDir;
@@ -484,8 +505,20 @@
           var relaxI = sp.relaxI === undefined ? defRelax : cleanZero(sp.relaxI);
           var salt = sp.saltU32 === undefined ? 2654435769 : (sp.saltU32 >>> 0);
 
+          function tuneScaledRatio(multNum, multDen, fallbackHzTenths) {
+            if (hasRatio) {
+              var sNum = baseNum * multNum;
+              var sDen = baseDen * multDen;
+              if (2 * sNum >= sDen) {
+                sNum = Math.max(1, Math.trunc((sDen * 45) / 100));
+              }
+              return oscOps.tuneRotor(sNum, sDen);
+            }
+            return oscOps.tuneRotor(coreOps.hzTenthsToTickRatio(fallbackHzTenths, sr));
+          }
+
           var rotors = [];
-          var r0 = oscOps.tuneRotor(fT, sr);
+          var r0 = tuneScaledRatio(1, 1, fT);
           if (topo === 3) {
             // Closed-glottis (-x0, 0) 0-click initialization inside the 2426 bps closed window!
             rotors.push(r0.wQ24, r0.x0Q24, -r0.x0Q24, 0);
@@ -495,14 +528,14 @@
           if (topo === 1) {
             var f11 = Math.min(nyqMax, Math.max(100, Math.trunc((fT * 239) / 169)));
             var f21 = Math.min(nyqMax, Math.max(100, Math.trunc((fT * 21) / 16)));
-            var r11 = oscOps.tuneRotor(f11, sr);
-            var r21 = oscOps.tuneRotor(f21, sr);
+            var r11 = tuneScaledRatio(239, 169, f11);
+            var r21 = tuneScaledRatio(21, 16, f21);
             rotors.push(r11.wQ24, r11.x0Q24, r11.x, r11.y, r21.wQ24, r21.x0Q24, r21.x, r21.y);
           } else if (topo === 2) {
             var fD2 = Math.min(nyqMax, Math.max(100, Math.trunc((fT * 1202) / 1201)));
             var fBow = Math.min(nyqMax, Math.max(100, Math.trunc((fT * 239) / 169)));
-            var rD2 = oscOps.tuneRotor(fD2, sr);
-            var rBow = oscOps.tuneRotor(fBow, sr);
+            var rD2 = tuneScaledRatio(1202, 1201, fD2);
+            var rBow = tuneScaledRatio(239, 169, fBow);
             rotors.push(rD2.wQ24, rD2.x0Q24, rD2.x, rD2.y, rBow.wQ24, rBow.x0Q24, rBow.x, rBow.y);
           }
           var wk = salt % 2378;
@@ -1142,7 +1175,7 @@
                 else wVal = Math.trunc((comb * 12) / (h * h));
                 weights[h - 1] = cleanZero(wVal);
               }
-              var regS = oscOps.createRotorReg(fT, sr);
+              var regS = oscOps.createRotorReg(hzTenthsToRatioCmd(fT, sr));
               var wBaseS = regS[0];
               for (var i = 0; i < n; i++) {
                 var m14 = (pitchMult && i < pitchMult.length) ? pitchMult[i] : ONE_Q14;
@@ -1154,7 +1187,7 @@
             }
           } else if (familyId === 1) {
             // Glottal [KERNEL] L01 1716 bps (3,-2)% closing-cliff snap harmonics, initialized at closed glottis (-x0, 0)
-            var regG = oscOps.createRotorReg(fT, sr);
+            var regG = oscOps.createRotorReg(hzTenthsToRatioCmd(fT, sr));
             var wBaseG = regG[0];
             regG[2] = -regG[1];
             regG[3] = 0;
@@ -1191,8 +1224,8 @@
             // Membrane [S34] Elliptic Lemniscate inharmonic slap modes: 239:169 (1,1) & 15:8 (2,1)
             var f11 = clampInt(Math.trunc((fT * 239) / 169), 100, Math.trunc(nyqGuardTenths));
             var f21 = clampInt(Math.trunc((fT * 15) / 8), 100, Math.trunc(nyqGuardTenths));
-            var reg11 = oscOps.createRotorReg(f11, sr);
-            var reg21 = oscOps.createRotorReg(f21, sr);
+            var reg11 = oscOps.createRotorReg(hzTenthsToRatioCmd(f11, sr));
+            var reg21 = oscOps.createRotorReg(hzTenthsToRatioCmd(f21, sr));
             var w11 = reg11[0];
             var w21 = reg21[0];
             for (var im = 0; im < n; im++) {
@@ -1214,10 +1247,10 @@
             var fD2 = clampInt(Math.trunc((fT * 1202) / 1201), 100, Math.trunc(nyqGuardTenths));
             var fBell = clampInt(Math.trunc((fT * 1775) / 1404), 100, Math.trunc(nyqGuardTenths));
             var fClang = clampInt(Math.trunc((fT * 478) / 169), 100, Math.trunc(nyqGuardTenths));
-            var rD1 = oscOps.createRotorReg(fD1, sr);
-            var rD2 = oscOps.createRotorReg(fD2, sr);
-            var rBell = oscOps.createRotorReg(fBell, sr);
-            var rClang = oscOps.createRotorReg(fClang, sr);
+            var rD1 = oscOps.createRotorReg(hzTenthsToRatioCmd(fD1, sr));
+            var rD2 = oscOps.createRotorReg(hzTenthsToRatioCmd(fD2, sr));
+            var rBell = oscOps.createRotorReg(hzTenthsToRatioCmd(fBell, sr));
+            var rClang = oscOps.createRotorReg(hzTenthsToRatioCmd(fClang, sr));
             for (var ip = 0; ip < n; ip++) {
               oscOps.stepRotorFwdInto(rD1);
               oscOps.stepRotorFwdInto(rD2);
@@ -1430,7 +1463,7 @@
             weights[0] = PLUCK_SIN_3[pluckNode * PLUCK_STRIDE_3 + 1];
             if (maxH >= 2) weights[1] = Math.trunc((PLUCK_SIN_3[pluckNode * PLUCK_STRIDE_3 + 2] * h2Scale) / ONE_Q10);
             if (maxH >= 3) weights[2] = Math.trunc((PLUCK_SIN_3[pluckNode * PLUCK_STRIDE_3 + 3] * h3Scale) / ONE_Q10);
-            var regS = oscOps.createRotorReg(fT, sr);
+            var regS = oscOps.createRotorReg(hzTenthsToRatioCmd(fT, sr));
             var wBaseS = regS[0];
             for (var i = 0; i < n; i++) {
               var m14 = (pitchMult && i < pitchMult.length) ? pitchMult[i] : ONE_Q14;
@@ -1442,7 +1475,7 @@
           } else if (familyId === 1) {
             // Glottal [KERNEL] L01 [5858 open / 1716 return / 2426 closed] chest airflow + lip derivative
             // Initialized at closed glottis (-x0, 0) => flow[0] === 0, deriv[0] === 0, 0 onset click!
-            var regG = oscOps.createRotorReg(fT, sr);
+            var regG = oscOps.createRotorReg(hzTenthsToRatioCmd(fT, sr));
             var wBaseG = regG[0];
             regG[2] = -regG[1];
             regG[3] = 0;
@@ -1486,8 +1519,8 @@
           } else if (familyId === 2) {
             // Membrane fundamental (0,1) 1:1 + [S34] 21:16 air-coupled kettle mode
             var fKettle = clampInt(Math.trunc((fT * 21) / 16), 100, Math.trunc(nyqGuardTenths));
-            var rFund = oscOps.createRotorReg(fT, sr);
-            var rKettle = oscOps.createRotorReg(fKettle, sr);
+            var rFund = oscOps.createRotorReg(hzTenthsToRatioCmd(fT, sr));
+            var rKettle = oscOps.createRotorReg(hzTenthsToRatioCmd(fKettle, sr));
             var wFund = rFund[0];
             var wKettle = rKettle[0];
             for (var im = 0; im < n; im++) {
@@ -1504,8 +1537,8 @@
           } else {
             // Plate fundamental 1:1 + [S34] 239:169 B20 bronze bow carrier
             var fBow = clampInt(Math.trunc((fT * 239) / 169), 100, Math.trunc(nyqGuardTenths));
-            var rP1 = oscOps.createRotorReg(fT, sr);
-            var rP2 = oscOps.createRotorReg(fBow, sr);
+            var rP1 = oscOps.createRotorReg(hzTenthsToRatioCmd(fT, sr));
+            var rP2 = oscOps.createRotorReg(hzTenthsToRatioCmd(fBow, sr));
             for (var ip = 0; ip < n; ip++) {
               oscOps.stepRotorFwdInto(rP1);
               oscOps.stepRotorFwdInto(rP2);
@@ -2165,7 +2198,7 @@
         function buildGlottalPitchMultQ14(n, sr, scoopCents, tremorCents, saltU32) {
           var out = new Int32Array(n);
           // 52 tenths of Hz == 5 Hz organic vibrato carrier modulated by [S17] Word_239 quasicrystal jitter
-          var tremReg = oscOps.createRotorReg(52, sr);
+          var tremReg = oscOps.createRotorReg(hzTenthsToRatioCmd(52, sr));
           var blockSpan = Math.max(32, Math.trunc(sr / 150));
           var scoopCur = scoopCents * 16;
           var scoopNext = envOps.stepS19Relax(scoopCur, 0);

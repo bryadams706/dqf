@@ -1504,6 +1504,45 @@ function runGate3And4HeadlessFuzz() {
       return rev.weylK === inp.weylK && rev.wordIdx === inp.wordIdx && rev.rngU32 === inp.rngU32;
     }
   );
+  checkStepperRoundTrip(
+    "dqf.orbit_couple",
+    DFull.bricks["dqf.orbit_couple"].datum(),
+    function (rev, inp) {
+      return DFull.deepEq(rev, inp);
+    }
+  );
+
+  // CLASS-40: Layer-0 Domain-Blind Bare-Seed Pressure Fence (0 domain nouns, 0 dqf.music_* dependencies in rosetta_atoms.js)
+  const L0_PRESSURE_BRICKS = ["dqf.osc_rotor", "dqf.env_s20", "dqf.air_s17", "dqf.orbit_couple", "dqf.galois_dac"];
+  const L0_FORBIDDEN_NOUN_RE = /\b(?:dqf\.music_|install_music_|freqTenths|sampleRate|pluckNode|drumKind|vowelId|pickupPos|wireMix|bpm|l12DriveBand)\b/;
+  const l0AtomsSrc = fs.readFileSync(path.join(REPO_ROOT, "src/rosetta_atoms.js"), "utf8");
+  const l0LeakMatch = l0AtomsSrc.match(L0_FORBIDDEN_NOUN_RE);
+  if (l0LeakMatch) {
+    failGate(3, "CLASS-40 Domain-Noun leak inside Layer-0 src/rosetta_atoms.js: '" + l0LeakMatch[0] + "'");
+  }
+  const l0WorkerSrc = DFull.buildMinimalWorkerSource(L0_PRESSURE_BRICKS);
+  if (/\binstall_music_|install_rosetta_seeds|install_rosetta_bodies|install_rosetta_modifiers\b/.test(l0WorkerSrc)) {
+    failGate(3, "CLASS-40 Layer-0 isolated worker closure pulled in a domain/higher-layer module");
+  }
+  const l0NounProbes = [
+    function () { DFull.bricks["dqf.osc_rotor"].ops.tuneRotor({ frameTag: "ROTOR_RATIO_CMD", ratioNum: 11, ratioDen: 1200, freqTenths: 4400 }); },
+    function () { DFull.bricks["dqf.osc_rotor"].ops.tuneRotor({ frameTag: "ROTOR_RATIO_CMD", ratioNum: 11, ratioDen: 1200, sampleRate: 48000 }); },
+    function () { DFull.bricks["dqf.env_s20"].stepFwd({ frameTag: "ENV_S20_FRAME", dcA: 0, dcB: 0, amp: 1, bpm: 120 }); },
+    function () { DFull.bricks["dqf.air_s17"].stepFwd({ frameTag: "AIR_S17_FRAME", weylK: 1, drumKind: 1 }); },
+    function () { DFull.bricks["dqf.orbit_couple"].ops.createCoupledOrbit({ frameTag: "ORBIT_COUPLE_CMD", baseRatioNum: 1, baseRatioDen: 96, pluckNode: 5 }); },
+    function () { DFull.bricks["dqf.galois_dac"].encode({ frameTag: "Z2_RAIL_BUS", railA: new Int32Array(4), railB: new Int32Array(4), vowelId: 2 }); }
+  ];
+  for (let lp = 0; lp < l0NounProbes.length; lp++) {
+    let rejectedDomainNoun = false;
+    try {
+      l0NounProbes[lp]();
+    } catch (errNoun) {
+      rejectedDomainNoun = (errNoun instanceof TypeError);
+    }
+    if (!rejectedDomainNoun) {
+      failGate(3, "CLASS-40 Layer-0 domain-noun probe #" + lp + " failed to throw TypeError");
+    }
+  }
   // Layer-1 Unified Bidirectional Orbital <-> Wave Transducer (dqf.orbital_wave_transducer, CLASS-21/39)
   const orbDatum0 = DFull.bricks["dqf.orbital_wave_transducer"].ops.createOrbitFromSpec({
     frameTag: "ORBITAL_WAVE_SPEC",
@@ -1609,21 +1648,24 @@ function runGate3And4HeadlessFuzz() {
       }
     }
   }
-  // Verify exact 0-LSB railA + railB round-trip on dqf.galois_dac at unity stereo width (widthQ10 === 1024)
+  // Verify exact 0-LSB railA + railB round-trip on dqf.galois_dac at unity width for BOTH shearMode 0 (Galois) & shearMode 1 (Pell)
   const gDac = DFull.bricks["dqf.galois_dac"];
-  const gUnityIn = {
-    frameTag: "Z2_RAIL_BUS",
-    railA: new Int32Array([-2400000, -1, 0, 1, 3719, 2400000]),
-    railB: new Int32Array([1500000, -1, 0, 1, -2999, -1500000]),
-    widthQ10: 1024,
-    fadeInSamples: 0,
-    fadeOutSamples: 0,
-    quadOrbit: 0
-  };
-  const gUnityDec = gDac.decode(gDac.encode(gUnityIn));
-  for (let gi = 0; gi < gUnityIn.railA.length; gi++) {
-    if (gUnityDec.railA[gi] !== gUnityIn.railA[gi] || gUnityDec.railB[gi] !== gUnityIn.railB[gi]) {
-      failGate(3, "dqf.galois_dac unity-width 0-LSB railA/railB round-trip mismatch at idx " + gi);
+  for (let gsm = 0; gsm <= 1; gsm++) {
+    const gUnityIn = {
+      frameTag: "Z2_RAIL_BUS",
+      railA: new Int32Array([-2100000, -1, 0, 1, 3719, 2100000]),
+      railB: new Int32Array([1500000, -1, 0, 1, -2999, -1500000]),
+      widthQ10: 1024,
+      fadeInSamples: 0,
+      fadeOutSamples: 0,
+      quadOrbit: 0,
+      shearMode: gsm
+    };
+    const gUnityDec = gDac.decode(gDac.encode(gUnityIn));
+    for (let gi = 0; gi < gUnityIn.railA.length; gi++) {
+      if (gUnityDec.railA[gi] !== gUnityIn.railA[gi] || gUnityDec.railB[gi] !== gUnityIn.railB[gi]) {
+        failGate(3, "dqf.galois_dac unity-width 0-LSB railA/railB round-trip mismatch (shearMode=" + gsm + ") at idx " + gi);
+      }
     }
   }
 
