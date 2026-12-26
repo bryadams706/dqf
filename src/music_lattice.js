@@ -3496,7 +3496,9 @@
               velQ10: Math.max(380, Math.min(1024, Math.trunc(artic.velQ10 || 900))),
               slideFromTenths: artic.slideFromTenths > 0 ? Math.trunc(artic.slideFromTenths) : 0,
               rollSamples: artic.rollSamples,
-              fretMute: Boolean(artic.fretMute)
+              fretMute: Boolean(artic.fretMute),
+              fsCode12: artic.fsCode12,
+              vfCode12: artic.vfCode12
             });
           }
           var isPiano = (mode === "piano_grand");
@@ -4186,7 +4188,8 @@
             return raOps.renderIdealBassSvtInt24(freqTenthsArr, durationMs, {
               gainBps: gainBps,
               velQ10: optArtic && optArtic.velQ10,
-              articMode: optArtic && optArtic.bassArticMode
+              articMode: optArtic && optArtic.bassArticMode,
+              vfCode12: optArtic && optArtic.bassVfCode12
             });
           }
           if (
@@ -10483,6 +10486,15 @@
           var tfCode12 = (typeof o.tfCode12 === "number" && o.tfCode12 >= 86016 && o.tfCode12 < 90112)
             ? Math.trunc(o.tfCode12)
             : ((typeof plan.tfCode12 === "number" && plan.tfCode12 >= 86016 && plan.tfCode12 < 90112) ? Math.trunc(plan.tfCode12) : 0);
+          var fsCode12 = (typeof o.fsCode12 === "number" && o.fsCode12 >= 94208 && o.fsCode12 < 98304)
+            ? Math.trunc(o.fsCode12)
+            : 0;
+          var vfCode12 = (typeof o.vfCode12 === "number" && o.vfCode12 >= 98304 && o.vfCode12 < 102400)
+            ? Math.trunc(o.vfCode12)
+            : 0;
+          var bassVfCode12 = (typeof o.bassVfCode12 === "number" && o.bassVfCode12 >= 98304 && o.bassVfCode12 < 102400)
+            ? Math.trunc(o.bassVfCode12)
+            : 0;
           var distCode = Math.trunc(o.distCode || 7082);
           var fxCode = Math.trunc(o.fxCode || 9013);
           var cymbalCode = (typeof o.cymbalCode === "number" && o.cymbalCode >= 12288 && o.cymbalCode < 16384)
@@ -10613,7 +10625,8 @@
             var palmBit = optPalmMute ? 1 : 0;
             var slurBit = optLegatoSlur ? 1 : 0;
             var effDist = Math.trunc(optDistCode || distCode);
-            var dTag = (mode === "dqf_dist") ? (effDist + "|" + gwCode12 + "|" + tfCode12) : "0";
+            var vfTag = (fsCode12 || vfCode12 || bassVfCode12) ? ("|" + fsCode12 + "|" + vfCode12 + "|" + bassVfCode12) : "";
+            var dTag = (mode === "dqf_dist") ? (effDist + "|" + gwCode12 + "|" + tfCode12 + vfTag) : ("0" + vfTag);
             var key = freqs.join(",") + "|" + durMs + "|" + mode + "|" + pan + "|" + slideT + "|" + velQ + "|" + dTag + "|" + pickupModeOpt + "|" + vibBit + "|" + pAng + "|" + fMuteBit + "|" + obqBit + "|" + pnhBit + "|" + pComb + "|" + resBit + "|" + palmBit + "|" + slurBit;
             if (!cache[key]) {
               cache[key] = mOps.renderVoicesInt24(freqs, durMs, mode, 8500, pan, {
@@ -10622,6 +10635,9 @@
                 distCode: effDist,
                 gwCode12: gwCode12 > 0 ? gwCode12 : undefined,
                 tfCode12: tfCode12 > 0 ? tfCode12 : undefined,
+                fsCode12: fsCode12 > 0 ? fsCode12 : undefined,
+                vfCode12: vfCode12 > 0 ? vfCode12 : undefined,
+                bassVfCode12: bassVfCode12 > 0 ? bassVfCode12 : undefined,
                 pickupMode: pickupModeOpt,
                 allowVibrato: Boolean(optAllowVib),
                 pickAngle: pAng,
@@ -11715,10 +11731,14 @@
                         : 0;
                       var bSegG;
                       if (zxBassArtic > 0) {
-                        var zbKey = "ZB24|" + bassVoices[0] + "|" + effBassDur + "|" + zxBassArtic;
+                        var zbKey = "ZB24|" + bassVoices[0] + "|" + effBassDur + "|" + zxBassArtic + (bassVfCode12 ? ("|" + bassVfCode12) : "");
                         bSegG = zxSegCache[zbKey];
                         if (!bSegG) {
-                          bSegG = raOps.renderIdealBassSvtInt24([bassVoices[0]], effBassDur, { gainBps: 8500, articMode: zxBassArtic });
+                          bSegG = raOps.renderIdealBassSvtInt24([bassVoices[0]], effBassDur, {
+                            gainBps: 8500,
+                            articMode: zxBassArtic,
+                            vfCode12: bassVfCode12 > 0 ? bassVfCode12 : undefined
+                          });
                           zxSegCache[zbKey] = bSegG;
                         }
                       } else {
@@ -13293,6 +13313,15 @@
           var tfCode12 = (typeof o.tfCode12 === "number" && o.tfCode12 >= 86016 && o.tfCode12 < 90112)
             ? Math.trunc(o.tfCode12)
             : ((typeof plan.tfCode12 === "number" && plan.tfCode12 >= 86016 && plan.tfCode12 < 90112) ? Math.trunc(plan.tfCode12) : 0);
+          var fsCode12 = (typeof o.fsCode12 === "number" && o.fsCode12 >= 94208 && o.fsCode12 < 98304)
+            ? Math.trunc(o.fsCode12)
+            : 0;
+          var vfCode12 = (typeof o.vfCode12 === "number" && o.vfCode12 >= 98304 && o.vfCode12 < 102400)
+            ? Math.trunc(o.vfCode12)
+            : 0;
+          var bassVfCode12 = (typeof o.bassVfCode12 === "number" && o.bassVfCode12 >= 98304 && o.bassVfCode12 < 102400)
+            ? Math.trunc(o.bassVfCode12)
+            : 0;
           var distCode = Math.trunc(o.distCode || 7082);
           var cymbalCode = (typeof o.cymbalCode === "number" && o.cymbalCode >= 12288 && o.cymbalCode < 16384) ? Math.trunc(o.cymbalCode) : 12969;
           var activeSnareStyle = (typeof o.snareStyle === "number" && o.snareStyle >= 0 && o.snareStyle <= 4)
@@ -13344,22 +13373,25 @@
 
           var gwCodeCache = Math.trunc(o.gwCode12 || plan.gwCode12 || 0);
           var tfCodeCache = Math.trunc(o.tfCode12 || plan.tfCode12 || 0);
+          var fsCodeCache = Math.trunc(o.fsCode12 || 0);
+          var vfCodeCache = Math.trunc(o.vfCode12 || 0);
+          var bassVfCache = Math.trunc(o.bassVfCode12 || 0);
           var chordsKey = playChords
-            ? [keysMixPct, rigMode, rigLocked ? 1 : 0, pianoComp, wMode, distCode, gwCodeCache, tfCodeCache, pickupModeOpt, powerWallMode, usePedalDrone ? 1 : 0, o.verseArpMode === undefined ? "p" : Math.trunc(o.verseArpMode), pocketMask8Opt, alwaysDistLead ? 1 : 0, fxCfg.chorusMode, fxCfg.delaySubdiv, fxCfg.delayMix, fxCfg.routing, phaserMode, kxCodeCache, lxCodeCache, yxCodeCache, zxCodeCache, lvCarveActiveCache ? lvCodeCache : 0].join("|")
+            ? [keysMixPct, rigMode, rigLocked ? 1 : 0, pianoComp, wMode, distCode, gwCodeCache, tfCodeCache, fsCodeCache, vfCodeCache, pickupModeOpt, powerWallMode, usePedalDrone ? 1 : 0, o.verseArpMode === undefined ? "p" : Math.trunc(o.verseArpMode), pocketMask8Opt, alwaysDistLead ? 1 : 0, fxCfg.chorusMode, fxCfg.delaySubdiv, fxCfg.delayMix, fxCfg.routing, phaserMode, kxCodeCache, lxCodeCache, yxCodeCache, zxCodeCache, lvCarveActiveCache ? lvCodeCache : 0].join("|")
             : "OFF";
           var leadKey = playLead
-            ? [leadMixPct, soloLiftOn ? 1 : 0, rigMode, rigLocked ? 1 : 0, wMode, distCode, gwCodeCache, tfCodeCache, pickupModeOpt, leadArtic, alwaysDistLead ? 1 : 0, fxCfg.chorusMode, fxCfg.delaySubdiv, fxCfg.delayMix, fxCfg.limiterMode, fxCfg.routing, phaserMode, kxCodeCache].join("|")
+            ? [leadMixPct, soloLiftOn ? 1 : 0, rigMode, rigLocked ? 1 : 0, wMode, distCode, gwCodeCache, tfCodeCache, fsCodeCache, vfCodeCache, pickupModeOpt, leadArtic, alwaysDistLead ? 1 : 0, fxCfg.chorusMode, fxCfg.delaySubdiv, fxCfg.delayMix, fxCfg.limiterMode, fxCfg.routing, phaserMode, kxCodeCache].join("|")
             : "OFF";
           var drumsKey = playDrum
             ? [drumMixPct, cymbalCode, activeSnareStyle, cymbalTrimPct, customGridSig, kxCodeCache].join("|")
             : "OFF";
           var bassKey = playBass
-            ? [bassMixPct, wMode, pocketMask8Opt, o.kickDuck !== false ? 1 : 0, zxCodeCache].join("|")
+            ? [bassMixPct, wMode, pocketMask8Opt, o.kickDuck !== false ? 1 : 0, zxCodeCache, bassVfCache].join("|")
             : "OFF";
           var gBpsCache = Math.trunc(o.gainBps || 7800);
           var wantAnyOverdub = Boolean(playGtr2 || playHarm || playLeadVox || playBackupVox);
           var overdubsKey = wantAnyOverdub
-            ? [rigMode, rigLocked ? 1 : 0, wMode, distCode, gwCodeCache, tfCodeCache, pickupModeOpt, leadArtic, soloLiftOn ? 1 : 0, powerWallMode, usePedalDrone ? 1 : 0, pocketMask8Opt, alwaysDistLead ? 1 : 0, kxCodeCache, lxCodeCache, yxCodeCache, zxCodeCache, hxCodeCache, lvCodeCache, gBpsCache, playBass ? 1 : 0, soloActive ? 1 : 0].join("|")
+            ? [rigMode, rigLocked ? 1 : 0, wMode, distCode, gwCodeCache, tfCodeCache, fsCodeCache, vfCodeCache, pickupModeOpt, leadArtic, soloLiftOn ? 1 : 0, powerWallMode, usePedalDrone ? 1 : 0, pocketMask8Opt, alwaysDistLead ? 1 : 0, kxCodeCache, lxCodeCache, yxCodeCache, zxCodeCache, hxCodeCache, lvCodeCache, gBpsCache, playBass ? 1 : 0, soloActive ? 1 : 0].join("|")
             : "OFF";
 
           function cloneOptsWith(extra) {

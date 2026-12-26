@@ -911,7 +911,7 @@ const CORE_ORDER_NO_ZINT = [
   "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js",
   "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js", "domain_skin.js",
   "csv_cartridge.js", "problem_solver.js", "agent_link.js",
-  "music_core.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
+  "music_core.js", "rosetta_atoms.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
 const CORE_ORDER_FULL = [
@@ -920,7 +920,7 @@ const CORE_ORDER_FULL = [
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
   "lz62_bundle.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js",
   "domain_skin.js", "fermat_ecc48.js", "wire_ecc.js", "csv_cartridge.js",
-  "problem_solver.js", "agent_link.js", "music_core.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js",
+  "problem_solver.js", "agent_link.js", "music_core.js", "rosetta_atoms.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js",
   "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js",
   "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
 ];
@@ -1145,6 +1145,18 @@ function runGate3And4HeadlessFuzz() {
   }, true);
   if (negDupCab.ok || !negDupCab.faults.some(function (f) { return f.code === "DUPLICATE_EXCLUSIVE_STAGE"; })) {
     failGate(3, "Gate 3W negative test failed to reject duplicate cabinet_ir stage");
+  }
+  const negOwnsTurnaround = DFull.auditWiringSpec("neg.owns_s31_amp", {
+    chains: [{
+      id: "bad_s31_double_amp",
+      stages: [
+        { id: "s31_composite", role: "composite_turnaround", ownsRoles: ["tube_preamp", "cabinet_ir", "room_reverb"], port: "dqf.s31_band_turnaround" },
+        { id: "extra_outer_amp", role: "tube_preamp", port: "dqf.l12_amp_cabinet" }
+      ]
+    }]
+  }, true);
+  if (negOwnsTurnaround.ok || !negOwnsTurnaround.faults.some(function (f) { return f.code === "DUPLICATE_EXCLUSIVE_STAGE"; })) {
+    failGate(3, "Gate 3W negative test failed to reject outer tube_preamp chained after composite ownsRoles stage");
   }
   const negResStack = DFull.auditWiringSpec("neg.res_stack", {
     chains: [{
@@ -1459,11 +1471,213 @@ function runGate3And4HeadlessFuzz() {
   checkStepperRoundTrip("dqf.orbital_band_field", [24, -17], function (rev) { return rev[0] === 24 && rev[1] === -17; });
   checkStepperRoundTrip("dqf.orbital_band_field", [5120, -3200], function (rev) { return rev[0] === 5120 && rev[1] === -3200; });
 
+  // Layer-0 Reversible Rosetta Math Atoms (dqf.osc_rotor, dqf.env_s20, dqf.air_s17)
+  checkStepperRoundTrip(
+    "dqf.osc_rotor",
+    DFull.bricks["dqf.osc_rotor"].datum(),
+    function (rev, inp) {
+      return rev.x === inp.x && rev.y === inp.y && rev.sinQ24 === inp.sinQ24 && rev.cosQ24 === inp.cosQ24;
+    }
+  );
+  checkStepperRoundTrip(
+    "dqf.env_s20",
+    { frameTag: "ENV_S20_FRAME", dcA: 17, dcB: -12, amp: 25, relaxI: 480, errIn: -12, attackQ20: 524288, sustainQ20: 1048576, attackTau: 960, sustainTau: 36000 },
+    function (rev, inp, fwd) {
+      if (fwd.receipt.dcA !== undefined || fwd.receipt.attackQ20 !== undefined || fwd.receipt.dAttack === undefined) return false;
+      const pert = DFull.bricks["dqf.env_s20"].stepRev({
+        state: {
+          frameTag: "ENV_S20_FRAME",
+          dcA: fwd.state.dcA,
+          dcB: fwd.state.dcB,
+          amp: fwd.state.amp,
+          relaxI: fwd.state.relaxI + 9,
+          errIn: fwd.state.errIn,
+          attackQ20: fwd.state.attackQ20,
+          sustainQ20: fwd.state.sustainQ20,
+          attackTau: fwd.state.attackTau,
+          sustainTau: fwd.state.sustainTau
+        },
+        receipt: fwd.receipt
+      });
+      return (
+        rev.dcA === inp.dcA &&
+        rev.dcB === inp.dcB &&
+        rev.relaxI === inp.relaxI &&
+        rev.attackQ20 === inp.attackQ20 &&
+        rev.sustainQ20 === inp.sustainQ20 &&
+        pert.relaxI === inp.relaxI + 9
+      );
+    }
+  );
+  checkStepperRoundTrip(
+    "dqf.air_s17",
+    DFull.bricks["dqf.air_s17"].datum(),
+    function (rev, inp) {
+      return rev.weylK === inp.weylK && rev.wordIdx === inp.wordIdx && rev.rngU32 === inp.rngU32;
+    }
+  );
+  checkStepperRoundTrip(
+    "dqf.orbit_couple",
+    DFull.bricks["dqf.orbit_couple"].datum(),
+    function (rev, inp) {
+      return DFull.deepEq(rev, inp);
+    }
+  );
+
+  // CLASS-40: Layer-0 Domain-Blind Bare-Seed Pressure Fence (0 domain nouns, 0 dqf.music_* dependencies in rosetta_atoms.js)
+  const L0_PRESSURE_BRICKS = ["dqf.osc_rotor", "dqf.env_s20", "dqf.air_s17", "dqf.orbit_couple", "dqf.galois_dac"];
+  const L0_FORBIDDEN_NOUN_RE = /\b(?:dqf\.music_|install_music_|freqTenths|sampleRate|pluckNode|drumKind|vowelId|pickupPos|wireMix|bpm|l12DriveBand)\b/;
+  const l0AtomsSrc = fs.readFileSync(path.join(REPO_ROOT, "src/rosetta_atoms.js"), "utf8");
+  const l0LeakMatch = l0AtomsSrc.match(L0_FORBIDDEN_NOUN_RE);
+  if (l0LeakMatch) {
+    failGate(3, "CLASS-40 Domain-Noun leak inside Layer-0 src/rosetta_atoms.js: '" + l0LeakMatch[0] + "'");
+  }
+  const l0WorkerSrc = DFull.buildMinimalWorkerSource(L0_PRESSURE_BRICKS);
+  if (/\binstall_music_|install_rosetta_seeds|install_rosetta_bodies|install_rosetta_modifiers\b/.test(l0WorkerSrc)) {
+    failGate(3, "CLASS-40 Layer-0 isolated worker closure pulled in a domain/higher-layer module");
+  }
+  const l0NounProbes = [
+    function () { DFull.bricks["dqf.osc_rotor"].ops.tuneRotor({ frameTag: "ROTOR_RATIO_CMD", ratioNum: 11, ratioDen: 1200, freqTenths: 4400 }); },
+    function () { DFull.bricks["dqf.osc_rotor"].ops.tuneRotor({ frameTag: "ROTOR_RATIO_CMD", ratioNum: 11, ratioDen: 1200, sampleRate: 48000 }); },
+    function () { DFull.bricks["dqf.env_s20"].stepFwd({ frameTag: "ENV_S20_FRAME", dcA: 0, dcB: 0, amp: 1, bpm: 120 }); },
+    function () { DFull.bricks["dqf.air_s17"].stepFwd({ frameTag: "AIR_S17_FRAME", weylK: 1, drumKind: 1 }); },
+    function () { DFull.bricks["dqf.orbit_couple"].ops.createCoupledOrbit({ frameTag: "ORBIT_COUPLE_CMD", baseRatioNum: 1, baseRatioDen: 96, pluckNode: 5 }); },
+    function () { DFull.bricks["dqf.galois_dac"].encode({ frameTag: "Z2_RAIL_BUS", railA: new Int32Array(4), railB: new Int32Array(4), vowelId: 2 }); }
+  ];
+  for (let lp = 0; lp < l0NounProbes.length; lp++) {
+    let rejectedDomainNoun = false;
+    try {
+      l0NounProbes[lp]();
+    } catch (errNoun) {
+      rejectedDomainNoun = (errNoun instanceof TypeError);
+    }
+    if (!rejectedDomainNoun) {
+      failGate(3, "CLASS-40 Layer-0 domain-noun probe #" + lp + " failed to throw TypeError");
+    }
+  }
+  // Layer-1 Unified Bidirectional Orbital <-> Wave Transducer (dqf.orbital_wave_transducer, CLASS-21/39)
+  const orbDatum0 = DFull.bricks["dqf.orbital_wave_transducer"].ops.createOrbitFromSpec({
+    frameTag: "ORBITAL_WAVE_SPEC",
+    seedTopology: 2,
+    freqTenths: 4320,
+    sampleRate: 48000,
+    unitySplitBps4: [5858, 2426, 1005, 711]
+  });
+  orbDatum0.tickIdx = 63;
+  orbDatum0.relaxI = 360;
+  checkStepperRoundTrip(
+    "dqf.orbital_wave_transducer",
+    orbDatum0,
+    function (rev, inp, fwd) {
+      if (
+        fwd.receipt.rotors !== undefined ||
+        fwd.receipt.dcA !== undefined ||
+        fwd.receipt.attackQ20 !== undefined ||
+        fwd.receipt.dRelax === undefined
+      ) {
+        return false;
+      }
+      const pert = DFull.bricks["dqf.orbital_wave_transducer"].stepRev({
+        state: Object.assign({}, fwd.state, { relaxI: fwd.state.relaxI + 7 }),
+        receipt: fwd.receipt
+      });
+      return DFull.deepEq(rev, inp) && pert.relaxI === inp.relaxI + 7;
+    }
+  );
+
   const allCatBricks = DFull.catalog().bricks || [];
   for (let cb = 0; cb < allCatBricks.length; cb++) {
     const item = allCatBricks[cb];
     if ((item.kind === "stepper" || item.kind === "duplex") && !stepperChecked[item.id]) {
       failGate(3, "Unverified stepper/duplex brick '" + item.id + "' — add stepRev(stepFwd(x)) vector to Gate 3C");
+    }
+  }
+
+  // Universal Codec Round-Trip & Parameter-Fidelity Sweep across ALL registered kind === "codec" SISO bricks (CLASS-39)
+  const CODEC_CANONICAL_INPUTS = {
+    "host.storage": { key: "dqf_gate3c_probe", value: { pair: [17, 12] } },
+    "host.file_io": { filename: "gate3c.bin", bytes: new Uint8Array([1, 2, 3, 4]) },
+    "zint.uleb128": DFull.bricks["zint.uleb128"].ops.fromNum(94906266),
+    "dqf.lattice_cover": {
+      targetMask: 15,
+      candidates: [
+        { id: "R_A", a: 5, b: 4, mask: 3 },
+        { id: "R_B", a: 21, b: 14, mask: 12 }
+      ]
+    },
+    "dqf.vec_expr": "3*(R_A - 2*R_B) - R_0",
+    "dqf.macro_song_form": {
+      formId: "tease_slam",
+      genreId: "pumpkins_dream",
+      totalBars: 16,
+      barLen: 8,
+      baseProgSeed: [-56, -50],
+      seedU32: 2654435769
+    },
+    "dqf.prime_wire": { kVal: 547, nExp: 64 }
+  };
+  const ROSETTA_TYPED_AUDIO_CODECS = [
+    "dqf.sub_transient_air",
+    "dqf.sub_periodic_attack",
+    "dqf.sub_periodic_sustain",
+    "dqf.sub_dual_decay",
+    "dqf.base_string",
+    "dqf.base_glottis",
+    "dqf.base_membrane",
+    "dqf.base_plate",
+    "dqf.poly_string_deck",
+    "dqf.vocal_tract_l2",
+    "dqf.drum_shell_snare_l2",
+    "dqf.bronze_cymbal_l2",
+    "dqf.l12_amp_cabinet",
+    "dqf.s26_timber_room",
+    "dqf.s31_band_turnaround"
+  ];
+  for (let cc = 0; cc < allCatBricks.length; cc++) {
+    const cItem = allCatBricks[cc];
+    if (cItem.kind !== "codec") continue;
+    const cBr = DFull.bricks[cItem.id];
+    const cInp = Object.prototype.hasOwnProperty.call(CODEC_CANONICAL_INPUTS, cItem.id)
+      ? CODEC_CANONICAL_INPUTS[cItem.id]
+      : cBr.datum();
+    const cEnc = cBr.encode(cInp);
+    assertPureIntegerTree(cEnc, "codec.encode(" + cItem.id + ")");
+    const cDec = cBr.decode(cEnc);
+    assertPureIntegerTree(cDec, "codec.decode(" + cItem.id + ")");
+    if (cDec === undefined || cDec === null) {
+      failGate(3, "Codec brick '" + cItem.id + "' returned null/undefined on decode(encode(datum))");
+    }
+    if (ROSETTA_TYPED_AUDIO_CODECS.indexOf(cItem.id) >= 0) {
+      // Verify decode(encode(datum)) preserves non-default command metadata rather than resetting hardcoded stubs (CLASS-39)
+      if (cDec.frameTag !== cInp.frameTag) {
+        failGate(3, "Rosetta audio codec '" + cItem.id + "' lost frameTag on decode(encode(datum))");
+      }
+      if (cInp.freqTenths !== undefined && cDec.freqTenths !== cInp.freqTenths) {
+        failGate(3, "Rosetta audio codec '" + cItem.id + "' lost freqTenths on decode(encode(datum))");
+      }
+      if (cInp.pluckNode !== undefined && cDec.pluckNode !== cInp.pluckNode) {
+        failGate(3, "Rosetta audio codec '" + cItem.id + "' lost pluckNode on decode(encode(datum))");
+      }
+    }
+  }
+  // Verify exact 0-LSB railA + railB round-trip on dqf.galois_dac at unity width for BOTH shearMode 0 (Galois) & shearMode 1 (Pell)
+  const gDac = DFull.bricks["dqf.galois_dac"];
+  for (let gsm = 0; gsm <= 1; gsm++) {
+    const gUnityIn = {
+      frameTag: "Z2_RAIL_BUS",
+      railA: new Int32Array([-2100000, -1, 0, 1, 3719, 2100000]),
+      railB: new Int32Array([1500000, -1, 0, 1, -2999, -1500000]),
+      widthQ10: 1024,
+      fadeInSamples: 0,
+      fadeOutSamples: 0,
+      quadOrbit: 0,
+      shearMode: gsm
+    };
+    const gUnityDec = gDac.decode(gDac.encode(gUnityIn));
+    for (let gi = 0; gi < gUnityIn.railA.length; gi++) {
+      if (gUnityDec.railA[gi] !== gUnityIn.railA[gi] || gUnityDec.railB[gi] !== gUnityIn.railB[gi]) {
+        failGate(3, "dqf.galois_dac unity-width 0-LSB railA/railB round-trip mismatch (shearMode=" + gsm + ") at idx " + gi);
+      }
     }
   }
 
@@ -1517,6 +1731,19 @@ function runGate3And4HeadlessFuzz() {
   });
   if (!gateDuplex.verify()) {
     failGate(3, "DQF.duplexLoop.verify() failed in Gate 3D");
+  }
+  const gateOrbitalDuplex = DFull.duplexLoop("loop.orbital_wave_s20_gate", {
+    plantPortId: "dqf.orbital_wave_transducer",
+    damperPortId: "dqf.s20_damper",
+    maxAmp: 20,
+    ampFromState: function (pSt) {
+      return pSt && typeof pSt.waveA === "number"
+        ? Math.max(-20, Math.min(20, Math.trunc(pSt.waveA / 400000)))
+        : 0;
+    }
+  });
+  if (!gateOrbitalDuplex.verify()) {
+    failGate(3, "DQF.duplexLoop(dqf.orbital_wave_transducer + dqf.s20_damper).verify() failed in Gate 3D");
   }
   const dpStep = gateDuplex.stepFwd(gateDuplex.datum());
   if (!dpStep || !dpStep.receipt || dpStep.receipt.dc !== undefined || dpStep.receipt.plantState !== undefined) {
@@ -2373,30 +2600,35 @@ function runGate3And4HeadlessFuzz() {
     failGate(4, "compileOrbitalSongPlan failed to apply distinct verseProgCode16 vs customProgCode16 across Verse/Chorus");
   }
 
-  // Gate 4L: CLASS-19 Per-Brick Isolated Minimal-Worker Closure & Seam Audit (51/51 Bricks)
+  // Gate 4L: CLASS-19 Per-Brick Isolated Minimal-Worker Closure & Seam Audit (Deduplicated by Minimal-Worker DAG Signature)
+  const mwSandboxCache = Object.create(null);
   for (let mwi = 0; mwi < brickIds.length; mwi++) {
     const mwBid = brickIds[mwi];
     const mwSrc = DFull.buildMinimalWorkerSource([mwBid]);
-    const isoRoot = Object.create(null);
-    isoRoot.globalThis = isoRoot;
-    isoRoot.self = isoRoot;
-    isoRoot.console = console;
-    isoRoot.Uint8Array = Uint8Array;
-    isoRoot.Uint16Array = Uint16Array;
-    isoRoot.Uint32Array = Uint32Array;
-    isoRoot.Int8Array = Int8Array;
-    isoRoot.Int16Array = Int16Array;
-    isoRoot.Int32Array = Int32Array;
-    isoRoot.ArrayBuffer = ArrayBuffer;
-    isoRoot.DataView = DataView;
-    isoRoot.WebAssembly = typeof WebAssembly !== "undefined" ? WebAssembly : undefined;
-    isoRoot.TextEncoder = typeof TextEncoder !== "undefined" ? TextEncoder : undefined;
-    isoRoot.TextDecoder = typeof TextDecoder !== "undefined" ? TextDecoder : undefined;
     let mwOk = false;
     let mwErr = "";
     try {
-      const mwFn = new Function("globalThis", "self", "window", "document", "module", "exports", mwSrc);
-      mwFn(isoRoot, isoRoot, undefined, undefined, undefined, undefined);
+      let isoRoot = mwSandboxCache[mwSrc];
+      if (!isoRoot) {
+        isoRoot = Object.create(null);
+        isoRoot.globalThis = isoRoot;
+        isoRoot.self = isoRoot;
+        isoRoot.console = console;
+        isoRoot.Uint8Array = Uint8Array;
+        isoRoot.Uint16Array = Uint16Array;
+        isoRoot.Uint32Array = Uint32Array;
+        isoRoot.Int8Array = Int8Array;
+        isoRoot.Int16Array = Int16Array;
+        isoRoot.Int32Array = Int32Array;
+        isoRoot.ArrayBuffer = ArrayBuffer;
+        isoRoot.DataView = DataView;
+        isoRoot.WebAssembly = typeof WebAssembly !== "undefined" ? WebAssembly : undefined;
+        isoRoot.TextEncoder = typeof TextEncoder !== "undefined" ? TextEncoder : undefined;
+        isoRoot.TextDecoder = typeof TextDecoder !== "undefined" ? TextDecoder : undefined;
+        const mwFn = new Function("globalThis", "self", "window", "document", "module", "exports", mwSrc);
+        mwFn(isoRoot, isoRoot, undefined, undefined, undefined, undefined);
+        mwSandboxCache[mwSrc] = isoRoot;
+      }
       mwOk = Boolean(isoRoot.DQF && isoRoot.DQF.verifyBrick(mwBid) === true);
     } catch (err) {
       mwErr = String(err && err.message ? err.message : err);

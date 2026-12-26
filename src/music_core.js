@@ -93,6 +93,41 @@
       return [Math.trunc(n / g), Math.trunc(d / g)];
     }
 
+    // Layer-1..3 Music-Skin Periodicity Adapter -> Layer-0 Dimensionless Tick Ratio (CLASS-40: keeps Hz/sampleRate out of Layer 0)
+    function hzTenthsToTickRatio(freqTenthsIn, sampleRateIn) {
+      var sr = sampleRateIn === undefined ? 48000 : sampleRateIn;
+      var fT = freqTenthsIn === undefined ? 4400 : freqTenthsIn;
+      if (
+        typeof fT !== "number" || !Number.isFinite(fT) || Math.trunc(fT) !== fT || Object.is(fT, -0) ||
+        typeof sr !== "number" || !Number.isFinite(sr) || Math.trunc(sr) !== sr || Object.is(sr, -0)
+      ) {
+        throw new RangeError("dqf.music_core.hzTenthsToTickRatio: freqTenths and sampleRate must be exact safe non-(-0) integers (CLASS-39).");
+      }
+      if (sr < 8000 || sr > 192000) {
+        throw new RangeError("dqf.music_core.hzTenthsToTickRatio: sampleRate=" + sr + " out of [8000..192000] (CLASS-39).");
+      }
+      var nyqGuardTenths = sr * 5 - 200;
+      if (fT < 10 || fT > nyqGuardTenths) {
+        throw new RangeError("dqf.music_core.hzTenthsToTickRatio: freqTenths=" + fT + " out of [10.." + nyqGuardTenths + "] (CLASS-39).");
+      }
+      var den = sr * 10;
+      var g = gcdInt(fT, den);
+      return {
+        frameTag: "ROTOR_RATIO_CMD",
+        ratioNum: Math.trunc(fT / g),
+        ratioDen: Math.trunc(den / g)
+      };
+    }
+
+    function hzToTickRatio(freqHzIn, sampleRateIn) {
+      var sr = sampleRateIn === undefined ? 48000 : sampleRateIn;
+      var hz = freqHzIn === undefined ? 440 : freqHzIn;
+      if (typeof hz !== "number" || !Number.isFinite(hz) || Math.trunc(hz) !== hz || Object.is(hz, -0)) {
+        throw new RangeError("dqf.music_core.hzToTickRatio: freqHz must be an exact safe non-(-0) integer (CLASS-39).");
+      }
+      return hzTenthsToTickRatio(hz * 10, sr);
+    }
+
     // 14-Step Binary Shift-and-Square Integer Log2 -> Tenths of a Cent (0..12000, 0 Math.log!)
     function centsTenthsFromRatio(numIn, denIn) {
       var n = Math.max(1, Math.abs(Math.trunc(numIn || 1)));
@@ -232,10 +267,15 @@
 
     var AMMANN_239 = buildAmmann239();
 
-    // Rosetta.txt [S17] Weyl(-1,1) == (985*k + 408) % 2378 & 239-Step Index Projection
+    // Rosetta.txt [S17] Weyl(-1,1) == (985*k + 408) % 2378, O(1) Pell Involution Reverse (985*kNext + 2) % 2378 & 239-Step Projection
     function stepWeyl2378(stepK) {
       var k = Math.max(0, Math.trunc(stepK || 0));
       return cleanZero(((985 * (k % 2378)) + 408) % 2378);
+    }
+
+    function stepWeyl2378Rev(stepKNext) {
+      var kn = ((Math.trunc(stepKNext || 0) % 2378) + 2378) % 2378;
+      return cleanZero(((985 * kn) + 2) % 2378);
     }
 
     function stepWeyl239(stepK) {
@@ -421,6 +461,8 @@
             sin16384Q10: sin16384Q10,
             stepSvfQ10: stepSvfQ10,
             foldOctaveRatio: foldOctaveRatio,
+            hzTenthsToTickRatio: hzTenthsToTickRatio,
+            hzToTickRatio: hzToTickRatio,
             centsTenthsFromRatio: centsTenthsFromRatio,
             circCentsDist: circCentsDist,
             hasHarshSemitoneRub: hasHarshSemitoneRub,
@@ -432,6 +474,7 @@
             rosenbergGlottalQ10: rosenbergGlottalQ10,
             buildRosenbergTable256: buildRosenbergTable256,
             stepWeyl2378: stepWeyl2378,
+            stepWeyl2378Rev: stepWeyl2378Rev,
             stepWeyl239: stepWeyl239,
             quad4PanFromPhase: quad4PanFromPhase,
             evalL12PreloadBand: evalL12PreloadBand,
@@ -445,7 +488,14 @@
             var hiDc = stepDcBlockQ18(12000000, -700000000);
             if (hiDc[1] <= -700000000) return false;
             if (centsTenthsFromRatio(3, 2) !== 7020 || centsTenthsFromRatio(2, 1) !== 12000) return false;
+            var r440 = hzTenthsToTickRatio(4400, 48000);
+            if (r440.frameTag !== "ROTOR_RATIO_CMD" || r440.ratioNum !== 11 || r440.ratioDen !== 1200) return false;
+            var r1000 = hzToTickRatio(1000, 48000);
+            if (r1000.ratioNum !== 1 || r1000.ratioDen !== 48) return false;
             if (AMMANN_239.length !== 239) return false;
+            for (var wk = 0; wk < 2378; wk += 37) {
+              if (stepWeyl2378Rev(stepWeyl2378(wk)) !== wk) return false;
+            }
             var ones = 0;
             for (var i = 0; i < 239; i++) ones += AMMANN_239[i];
             if (ones !== 169) return false;

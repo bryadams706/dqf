@@ -778,7 +778,7 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
 
   <!-- MODULAR SISO BRICKS + AN-02 SIMULATION & ROLLBACK KERNEL -->
   <script>
-/* @dqf-brick src/siso_bus.js (80115 B) */
+/* @dqf-brick src/siso_bus.js (94438 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -893,6 +893,29 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
       "dqf.vocal_coach": ["KERNEL", "L01", "L02", "L12", "S20", "S23"],
       "dqf.tone_forge": ["KERNEL", "L01", "L02", "S20", "S23"],
       "dqf.fourier_synth": ["KERNEL", "L01", "L04_EXT_PROTH_Z2", "S17", "S23", "S27", "S35", "S36"],
+      "dqf.voice_foundry": ["KERNEL", "L01", "L12", "S17", "S20", "S36"],
+      "dqf.rosetta_synth": ["KERNEL", "L01", "L02", "L10_EXT_QUAD4", "L12", "L12_EXT_4BAND", "S17", "S20", "S27", "S36", "S38"],
+      "dqf.osc_rotor": ["KERNEL", "S27", "S36", "S38"],
+      "dqf.env_s20": ["KERNEL", "L01", "L12_EXT_4BAND", "S19", "S20", "S38"],
+      "dqf.air_s17": ["KERNEL", "S17"],
+      "dqf.orbit_couple": ["KERNEL", "L01", "S17", "S21", "S26", "S27", "S33", "S34", "S36", "S38"],
+      "dqf.galois_dac": ["KERNEL", "L01", "L10_EXT_QUAD4", "L12"],
+      "dqf.orbital_wave_transducer": ["KERNEL", "L01", "S17", "S19", "S20", "S21", "S26", "S33", "S34", "S36", "S38"],
+      "dqf.sub_transient_air": ["KERNEL", "L01", "S17"],
+      "dqf.sub_periodic_attack": ["KERNEL", "L01", "S21", "S27", "S33", "S34", "S36", "S38"],
+      "dqf.sub_periodic_sustain": ["KERNEL", "L01", "S21", "S27", "S33", "S34", "S36", "S38"],
+      "dqf.sub_dual_decay": ["KERNEL", "L01", "S20", "S38"],
+      "dqf.base_string": ["KERNEL", "L01", "S20", "S21", "S33", "S36", "S38"],
+      "dqf.base_glottis": ["KERNEL", "L01", "S17", "S19", "S20", "S36", "S38"],
+      "dqf.base_membrane": ["KERNEL", "L01", "S19", "S20", "S34", "S36", "S38"],
+      "dqf.base_plate": ["KERNEL", "L01", "S17", "S20", "S26", "S34", "S36", "S38"],
+      "dqf.poly_string_deck": ["KERNEL", "L01", "L12", "S20", "S21", "S31", "S33", "S36", "S38"],
+      "dqf.vocal_tract_l2": ["KERNEL", "L01", "L12", "S17", "S19", "S20", "S36", "S38"],
+      "dqf.drum_shell_snare_l2": ["KERNEL", "L01", "S17", "S19", "S20", "S34", "S36", "S38"],
+      "dqf.bronze_cymbal_l2": ["KERNEL", "L01", "S17", "S20", "S26", "S34", "S36", "S38"],
+      "dqf.l12_amp_cabinet": ["KERNEL", "L01", "L12", "L12_EXT_4BAND", "S20", "S36", "S38"],
+      "dqf.s26_timber_room": ["KERNEL", "L01", "L10_EXT_QUAD4", "L12", "S20", "S26"],
+      "dqf.s31_band_turnaround": ["KERNEL", "L01", "L12", "L12_EXT_4BAND", "S20", "S26", "S31", "S38"],
       "dqf.ref_amp": ["KERNEL", "L01", "L12", "S20", "S23"],
       "dqf.wasm_dsp_int24": ["KERNEL", "L01", "S20"],
       "dqf.prime_wire": ["L03", "L04", "L05", "L06", "L11", "L12", "L04_EXT_PROTH_Z2", "S09", "S10", "S11", "S16", "S23", "S26", "S34", "S35", "S37", "S39"],
@@ -1000,6 +1023,29 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
       "dqf.vocal_coach": { in: "xx1_spec", out: "xx1_code" },
       "dqf.tone_forge": { in: "xx1_spec", out: "xx1_code" },
       "dqf.fourier_synth": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.voice_foundry": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.rosetta_synth": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.osc_rotor": { in: "rotor_state_frame", out: "rotor_state_frame" },
+      "dqf.env_s20": { in: "env_s20_frame", out: "env_s20_frame" },
+      "dqf.air_s17": { in: "air_s17_frame", out: "air_s17_frame" },
+      "dqf.orbit_couple": { in: "orbit_couple_state", out: "orbit_couple_state" },
+      "dqf.galois_dac": { in: "z2_rail_bus", out: "pcm_int24_48k" },
+      "dqf.orbital_wave_transducer": { in: "orbital_wave_state", out: "orbital_wave_state" },
+      "dqf.sub_transient_air": { in: "transient_air_cmd", out: "pcm_rail_int24" },
+      "dqf.sub_periodic_attack": { in: "periodic_attack_cmd", out: "z2_rail_bus" },
+      "dqf.sub_periodic_sustain": { in: "periodic_sustain_cmd", out: "z2_rail_bus" },
+      "dqf.sub_dual_decay": { in: "dual_decay_cmd", out: "z2_rail_bus" },
+      "dqf.base_string": { in: "base_string_cmd", out: "clean_string_bus" },
+      "dqf.base_glottis": { in: "base_glottis_cmd", out: "glottal_source_bus" },
+      "dqf.base_membrane": { in: "base_membrane_cmd", out: "membrane_source_bus" },
+      "dqf.base_plate": { in: "base_plate_cmd", out: "plate_source_bus" },
+      "dqf.poly_string_deck": { in: "poly_string_cmd", out: "poly_string_bus" },
+      "dqf.vocal_tract_l2": { in: "vocal_tract_cmd", out: "vocal_voice_bus" },
+      "dqf.drum_shell_snare_l2": { in: "drum_shell_cmd", out: "drum_kit_voice_bus" },
+      "dqf.bronze_cymbal_l2": { in: "bronze_cymbal_cmd", out: "cymbal_voice_bus" },
+      "dqf.l12_amp_cabinet": { in: "l12_amp_cmd", out: "z2_rail_bus" },
+      "dqf.s26_timber_room": { in: "s26_room_cmd", out: "z2_rail_bus" },
+      "dqf.s31_band_turnaround": { in: "s31_turnaround_cmd", out: "z2_rail_bus" },
       "dqf.ref_amp": { in: "xx1_spec", out: "xx1_code" },
       "dqf.wasm_dsp_int24": { in: "fir128_spec", out: "pcm_int24_48k" },
       "dqf.writers_room": { in: "xx1_spec", out: "xx1_code" },
@@ -1037,6 +1083,169 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
         );
       }
       return true;
+    }
+
+    // Typed SISO Frame & Key-Whitelist Ingress Firewall (CLASS-35 / CLASS-37: rejects foreign instrument/bus keys at ingress)
+    function assertFrameContract(brickId, frameObj, expectedTag, allowedKeys) {
+      var bId = String(brickId || "dqf.brick");
+      var expTag = String(expectedTag || "SISO_FRAME");
+      if (!frameObj || typeof frameObj !== "object" || Array.isArray(frameObj)) {
+        throw new TypeError("SISO Frame Ingress Fault at '" + bId + "': expected [" + expTag + "] object frame (CLASS-35).");
+      }
+      if (frameObj.frameTag !== undefined && frameObj.frameTag !== expTag) {
+        throw new TypeError(
+          "SISO Frame Tag Mismatch at '" + bId + "': expected [" + expTag + "], got [" + String(frameObj.frameTag) + "] (CLASS-35)."
+        );
+      }
+      if (Array.isArray(allowedKeys)) {
+        var fKeys = Object.keys(frameObj);
+        for (var i = 0; i < fKeys.length; i++) {
+          var k = fKeys[i];
+          if (k === "frameTag") continue;
+          if (allowedKeys.indexOf(k) < 0) {
+            throw new TypeError(
+              "SISO Ingress Firewall at '" + bId + "': rejected foreign key '" + k + "' outside [" + expTag + "] schema (CLASS-35)."
+            );
+          }
+        }
+      }
+      return frameObj;
+    }
+
+    function isSafeNonNegZeroInt(v) {
+      return typeof v === "number" && Number.isSafeInteger(v) && !Object.is(v, -0);
+    }
+
+    function isTypedIntegerView(v) {
+      if (!v || typeof ArrayBuffer === "undefined" || !ArrayBuffer.isView(v)) return false;
+      if (typeof Float32Array !== "undefined" && v instanceof Float32Array) return false;
+      if (typeof Float64Array !== "undefined" && v instanceof Float64Array) return false;
+      return typeof v.length === "number";
+    }
+
+    // Strict Orbital SISO Ingress Schema & Integer Domain Gate (CLASS-35 / CLASS-39: 0 silent clampInt coercion)
+    function assertOrbitalPort(brickId, frameObj, expectedTag, fieldSpecs) {
+      var bId = String(brickId || "dqf.brick");
+      var allowedKeys = (fieldSpecs && typeof fieldSpecs === "object") ? Object.keys(fieldSpecs) : null;
+      assertFrameContract(bId, frameObj, expectedTag, allowedKeys);
+      if (!fieldSpecs || typeof fieldSpecs !== "object") return frameObj;
+      for (var i = 0; i < allowedKeys.length; i++) {
+        var key = allowedKeys[i];
+        var spec = fieldSpecs[key];
+        if (!spec || typeof spec !== "object") continue;
+        var val = frameObj[key];
+        if (val === undefined) {
+          if (spec.required) {
+            throw new RangeError(
+              "SISO Orbital Port Gate at '" + bId + "': missing required field '" + key + "' (CLASS-39)."
+            );
+          }
+          continue;
+        }
+        var kind = spec.kind || "int";
+        if (kind === "int") {
+          if (!isSafeNonNegZeroInt(val)) {
+            throw new RangeError(
+              "SISO Orbital Port Gate at '" + bId + "': field '" + key + "' must be a safe non-(-0) integer, got " +
+              (Object.is(val, -0) ? "-0" : String(val)) + " (CLASS-39)."
+            );
+          }
+          if (spec.min !== undefined && val < spec.min) {
+            throw new RangeError(
+              "SISO Orbital Port Gate at '" + bId + "': field '" + key + "'=" + val +
+              " below domain [" + spec.min + ".." + (spec.max === undefined ? "inf" : spec.max) + "] (CLASS-39)."
+            );
+          }
+          if (spec.max !== undefined && val > spec.max) {
+            throw new RangeError(
+              "SISO Orbital Port Gate at '" + bId + "': field '" + key + "'=" + val +
+              " above domain [" + (spec.min === undefined ? "-inf" : spec.min) + ".." + spec.max + "] (CLASS-39)."
+            );
+          }
+          if (Array.isArray(spec.values) && spec.values.indexOf(val) < 0) {
+            throw new RangeError(
+              "SISO Orbital Port Gate at '" + bId + "': field '" + key + "'=" + val +
+              " outside allowed set [" + spec.values.join(",") + "] (CLASS-39)."
+            );
+          }
+        } else if (kind === "unity4") {
+          var isVec4 = (Array.isArray(val) || isTypedIntegerView(val)) && val.length === 4;
+          if (!isVec4) {
+            throw new RangeError(
+              "SISO Orbital Port Gate at '" + bId + "': field '" + key + "' must be a 4-tap L01 unity tuple (CLASS-39)."
+            );
+          }
+          var sum4 = 0;
+          for (var u = 0; u < 4; u++) {
+            var tap = val[u];
+            if (!isSafeNonNegZeroInt(tap) || tap < 0 || tap > 10000) {
+              throw new RangeError(
+                "SISO Orbital Port Gate at '" + bId + "': unity tap " + u + " in '" + key + "' invalid (" + String(tap) + ") (CLASS-39)."
+              );
+            }
+            sum4 += tap;
+          }
+          if (sum4 !== 10000) {
+            throw new RangeError(
+              "SISO Orbital Port Gate at '" + bId + "': '" + key + "' sum=" + sum4 + " !== 10000 bps [KERNEL] unity (CLASS-39)."
+            );
+          }
+        } else if (kind === "intVec") {
+          if (isTypedIntegerView(val)) {
+            if (spec.minLen !== undefined && val.length < spec.minLen) {
+              throw new RangeError("SISO Orbital Port Gate at '" + bId + "': '" + key + "' length < " + spec.minLen + " (CLASS-39).");
+            }
+            if (spec.maxLen !== undefined && val.length > spec.maxLen) {
+              throw new RangeError("SISO Orbital Port Gate at '" + bId + "': '" + key + "' length > " + spec.maxLen + " (CLASS-39).");
+            }
+            if (spec.strideMod && (val.length % spec.strideMod) !== 0) {
+              throw new RangeError("SISO Orbital Port Gate at '" + bId + "': '" + key + "' length must be multiple of " + spec.strideMod + " (CLASS-39).");
+            }
+            if (spec.elemMin !== undefined || spec.elemMax !== undefined) {
+              for (var ti = 0; ti < val.length; ti++) {
+                var tv = val[ti];
+                if ((spec.elemMin !== undefined && tv < spec.elemMin) || (spec.elemMax !== undefined && tv > spec.elemMax)) {
+                  throw new RangeError("SISO Orbital Port Gate at '" + bId + "': '" + key + "[" + ti + "]'=" + tv + " out of domain (CLASS-39).");
+                }
+              }
+            }
+          } else if (Array.isArray(val)) {
+            if (spec.minLen !== undefined && val.length < spec.minLen) {
+              throw new RangeError("SISO Orbital Port Gate at '" + bId + "': '" + key + "' length < " + spec.minLen + " (CLASS-39).");
+            }
+            if (spec.maxLen !== undefined && val.length > spec.maxLen) {
+              throw new RangeError("SISO Orbital Port Gate at '" + bId + "': '" + key + "' length > " + spec.maxLen + " (CLASS-39).");
+            }
+            if (spec.strideMod && (val.length % spec.strideMod) !== 0) {
+              throw new RangeError("SISO Orbital Port Gate at '" + bId + "': '" + key + "' length must be multiple of " + spec.strideMod + " (CLASS-39).");
+            }
+            for (var ai = 0; ai < val.length; ai++) {
+              var av = val[ai];
+              if (!isSafeNonNegZeroInt(av)) {
+                throw new RangeError(
+                  "SISO Orbital Port Gate at '" + bId + "': '" + key + "[" + ai + "]' must be a safe non-(-0) integer (CLASS-39)."
+                );
+              }
+              if ((spec.elemMin !== undefined && av < spec.elemMin) || (spec.elemMax !== undefined && av > spec.elemMax)) {
+                throw new RangeError(
+                  "SISO Orbital Port Gate at '" + bId + "': '" + key + "[" + ai + "]'=" + av + " out of domain (CLASS-39)."
+                );
+              }
+            }
+          } else {
+            throw new RangeError(
+              "SISO Orbital Port Gate at '" + bId + "': field '" + key + "' must be an integer vector (Int32Array/Array) (CLASS-39)."
+            );
+          }
+        } else if (kind === "frame") {
+          if (!val || typeof val !== "object" || Array.isArray(val)) {
+            throw new RangeError(
+              "SISO Orbital Port Gate at '" + bId + "': field '" + key + "' must be a frame object (CLASS-39)."
+            );
+          }
+        }
+      }
+      return frameObj;
     }
 
     function assertValidCallerId(callerId) {
@@ -1102,9 +1311,16 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
               var rs = rc.stages[s];
               if (!rs || typeof rs !== "object") continue;
               var sRole = String(rs.role || "transform");
+              var oRoles = [];
+              if (Array.isArray(rs.ownsRoles)) {
+                for (var orIdx = 0; orIdx < rs.ownsRoles.length; orIdx++) {
+                  if (rs.ownsRoles[orIdx]) oRoles.push(String(rs.ownsRoles[orIdx]));
+                }
+              }
               stages.push(freezeShallow({
                 id: String(rs.id || ("s" + (s + 1))),
                 role: sRole,
+                ownsRoles: freezeShallow(oRoles),
                 port: String(rs.port || ""),
                 optionalPort: rs.optionalPort ? 1 : 0,
                 exclusive: (rs.exclusive || EXCLUSIVE_WIRING_ROLES[sRole]) ? 1 : 0,
@@ -1881,10 +2097,16 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
       return Boolean(id && bricks[id]);
     }
 
+    function isVerifyPass(res) {
+      if (res === true) return true;
+      if (res && typeof res === "object") return res.ok === true;
+      return false;
+    }
+
     function verifyBrick(id) {
       var b = id ? bricks[id] : null;
       if (!b || typeof b.verify !== "function") return false;
-      return Boolean(b.verify());
+      return isVerifyPass(b.verify());
     }
 
     function verifyAll() {
@@ -1898,7 +2120,11 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
         var errMsg = "";
         var bt0 = Date.now();
         try {
-          ok = Boolean(b.verify());
+          var vRes = b.verify();
+          ok = isVerifyPass(vRes);
+          if (!ok && vRes && typeof vRes === "object" && vRes.reason) {
+            errMsg = String(vRes.reason);
+          }
         } catch (err) {
           ok = false;
           errMsg = err && err.message ? err.message : String(err);
@@ -2389,6 +2615,7 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
           forbidSet[ch.forbidRoles[fr]] = 1;
         }
         var exclSeen = Object.create(null);
+        var roleSeen = Object.create(null);
         var preClipUnattenBp = 0;
         var clipSeen = 0;
         if (ch.stages.length === 0) {
@@ -2411,18 +2638,49 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
               detail: "Chain '" + ch.id + "' forbids role '" + st.role + "' at stage '" + st.id + "' (CLASS-31)"
             });
           }
-          if (st.exclusive === 1) {
-            if (exclSeen[st.role]) {
+          if (exclSeen[st.role] && exclSeen[st.role] !== st.id) {
+            faults.push({
+              entityId: eid,
+              chainId: ch.id,
+              code: "DUPLICATE_EXCLUSIVE_STAGE",
+              detail: "Exclusive/owned stage role '" + st.role + "' duplicated in chain '" + ch.id + "' ('" + exclSeen[st.role] + "' vs '" + st.id + "', CLASS-31)"
+            });
+          } else if (st.exclusive === 1) {
+            if (roleSeen[st.role] && roleSeen[st.role] !== st.id) {
               faults.push({
                 entityId: eid,
                 chainId: ch.id,
                 code: "DUPLICATE_EXCLUSIVE_STAGE",
-                detail: "Exclusive stage role '" + st.role + "' duplicated in chain '" + ch.id + "' ('" + exclSeen[st.role] + "' vs '" + st.id + "', CLASS-31)"
+                detail: "Exclusive stage role '" + st.role + "' duplicated in chain '" + ch.id + "' ('" + roleSeen[st.role] + "' vs '" + st.id + "', CLASS-31)"
               });
-            } else {
-              exclSeen[st.role] = st.id;
+            }
+            exclSeen[st.role] = st.id;
+          }
+          if (Array.isArray(st.ownsRoles)) {
+            for (var owIdx = 0; owIdx < st.ownsRoles.length; owIdx++) {
+              var ownedR = st.ownsRoles[owIdx];
+              if (forbidSet[ownedR]) {
+                faults.push({
+                  entityId: eid,
+                  chainId: ch.id,
+                  code: "FORBIDDEN_STAGE_ROLE",
+                  detail: "Chain '" + ch.id + "' forbids owned role '" + ownedR + "' inside composite stage '" + st.id + "' (CLASS-31)"
+                });
+              }
+              var priorOwner = exclSeen[ownedR] || roleSeen[ownedR];
+              if (priorOwner && priorOwner !== st.id) {
+                faults.push({
+                  entityId: eid,
+                  chainId: ch.id,
+                  code: "DUPLICATE_EXCLUSIVE_STAGE",
+                  detail: "Composite stage '" + st.id + "' already owns role '" + ownedR + "' internally; collides with '" + priorOwner + "' in chain '" + ch.id + "' (CLASS-31)"
+                });
+              } else {
+                exclSeen[ownedR] = st.id;
+              }
             }
           }
+          if (!roleSeen[st.role]) roleSeen[st.role] = st.id;
           if (s > 0 && ch.stages[s - 1].outPin && st.inPin && ch.stages[s - 1].outPin !== st.inPin) {
             faults.push({
               entityId: eid,
@@ -2640,7 +2898,10 @@ static inline z2_reg_t verlet_step_z2(z2_reg_t x_cur, z2_reg_t x_other, z2_reg_t
     DQF.deepEq = deepEq;
     DQF.assertSisoBrick = assertSisoBrick;
     DQF.assertKeyedSeam = assertKeyedSeam;
+    DQF.assertFrameContract = assertFrameContract;
+    DQF.assertOrbitalPort = assertOrbitalPort;
     DQF.assertValidCallerId = assertValidCallerId;
+    DQF.isVerifyPass = isVerifyPass;
     DQF.registerBrick = registerBrick;
     DQF.bindPort = bindPort;
     DQF.port = function (targetId) { return bindPort("dqf.bus", targetId, false); };
