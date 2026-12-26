@@ -29,6 +29,7 @@
 /* @dqf-import src/agent_link.js */
 /* @dqf-import src/music_core.js */
 /* @dqf-import src/rosetta_atoms.js */
+/* @dqf-import src/rosetta_seeds.js */
 /* @dqf-import src/wasm_dsp_int24.js */
 /* @dqf-import src/music_fourier_synth.js */
 /* @dqf-import src/music_arrangement.js */
