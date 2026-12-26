@@ -117,6 +117,14 @@ function computeGoldenManifest(D) {
   const fbkBrick = D.bricks["dqf.feedback_seal"];
   const mOps = D.bricks["dqf.music_lattice"].ops;
   const songOps = D.bricks["dqf.orbital_song"].ops;
+  const coupleBrick = D.bricks["dqf.orbit_couple"];
+  const orbWaveBrick = D.bricks["dqf.orbital_wave_transducer"];
+  const galoisBrick = D.bricks["dqf.galois_dac"];
+  const basePlateBrick = D.bricks["dqf.base_plate"];
+  const bronzeCymBrick = D.bricks["dqf.bronze_cymbal_l2"];
+  const polyStrBrick = D.bricks["dqf.poly_string_deck"];
+  const vocalTractBrick = D.bricks["dqf.vocal_tract_l2"];
+  const s31TurnBrick = D.bricks["dqf.s31_band_turnaround"];
 
   const d7Valve = wireOps.encodeTextToRosetta(
     "When chamber pressure climbs toward the ceiling gate, open the bypass valve to bleed excess heat back to baseline equilibrium.",
@@ -198,6 +206,99 @@ function computeGoldenManifest(D) {
     { distCode: 7082, fxCode: 9013, tonicHz: 147, gainBps: 7800 }
   );
 
+  // Layer 0..3 Rosetta.txt Wave-Stack Golden Locks (0-LSB Rewind + Phi_s Householder Zero-Floor + Galois Stereo)
+  const coupleProjA = new Int32Array(1024);
+  const coupleProjB = new Int32Array(1024);
+  let coupleRewindDelta = 0;
+  for (let ct = 0; ct < 4; ct++) {
+    const cInit = coupleBrick.ops.createCoupledOrbit({
+      frameTag: "ORBIT_COUPLE_CMD",
+      coupleTopology: ct,
+      baseRatioNum: ct === 1 ? 1 : 11,
+      baseRatioDen: ct === 1 ? 96 : 1200,
+      chiralSign: (ct & 1) === 0 ? 1 : -1,
+      weylSeed: 1009 + ct * 37
+    });
+    let cCur = cInit;
+    for (let ci = 0; ci < 256; ci++) {
+      cCur = coupleBrick.stepFwd(cCur);
+      coupleProjA[ct * 256 + ci] = cCur.pressureA;
+      coupleProjB[ct * 256 + ci] = cCur.pressureB;
+    }
+    for (let cr = 0; cr < 256; cr++) {
+      cCur = coupleBrick.stepRev(cCur);
+    }
+    if (!D.deepEq(cCur, cInit)) coupleRewindDelta += 1;
+  }
+
+  const orbWaveA = new Int32Array(1024);
+  const orbWaveB = new Int32Array(1024);
+  let orbWaveRewindDelta = 0;
+  for (let ot = 0; ot < 4; ot++) {
+    const oInit = orbWaveBrick.ops.createOrbitFromSpec({
+      frameTag: "ORBITAL_WAVE_SPEC",
+      seedTopology: ot,
+      ratioNum: ot === 2 ? 9 : 11,
+      ratioDen: ot === 2 ? 100 : 1200,
+      unitySplitBps4: [5858, 2426, 1005, 711]
+    });
+    const receipts = [];
+    let oCur = oInit;
+    for (let oi = 0; oi < 256; oi++) {
+      const fwd = orbWaveBrick.stepFwd(oCur);
+      oCur = fwd.state;
+      receipts.push(fwd.receipt);
+      orbWaveA[ot * 256 + oi] = oCur.waveA;
+      orbWaveB[ot * 256 + oi] = oCur.waveB;
+    }
+    for (let orIdx = 255; orIdx >= 0; orIdx--) {
+      oCur = orbWaveBrick.stepRev({ state: oCur, receipt: receipts[orIdx] });
+    }
+    if (!D.deepEq(oCur, oInit)) orbWaveRewindDelta += 1;
+  }
+
+  const chokedPlate = basePlateBrick.encode({
+    frameTag: "BASE_PLATE_CMD",
+    freqTenths: 5200,
+    nSamples: 20000,
+    sampleRate: 48000,
+    decayQ14: 8192,
+    stiffnessQ10: 540,
+    bellGainQ10: 256,
+    stickGainQ10: 760
+  });
+  const chokedHatL2 = bronzeCymBrick.encode({
+    frameTag: "BRONZE_CYMBAL_CMD",
+    articKind: 0,
+    freqTenths: 4860,
+    nSamples: 24000,
+    sampleRate: 48000,
+    chokeTau: 420
+  });
+  const polyChordL2 = galoisBrick.encode({
+    frameTag: "Z2_RAIL_BUS",
+    railA: polyStrBrick.encode(polyStrBrick.datum()).railA,
+    railB: polyStrBrick.encode(polyStrBrick.datum()).railB,
+    widthQ10: 640
+  });
+  const vocalDiphthongL2 = galoisBrick.encode({
+    frameTag: "Z2_RAIL_BUS",
+    railA: vocalTractBrick.encode(vocalTractBrick.datum()).railA,
+    railB: vocalTractBrick.encode(vocalTractBrick.datum()).railB,
+    widthQ10: 480
+  });
+  const s31Bus = s31TurnBrick.encode({
+    frameTag: "S31_TURNAROUND_CMD",
+    rootFreqTenths: 824,
+    funnelId: 0,
+    pulseSamples: 2400,
+    sampleRate: 48000,
+    l12DriveBand: 2,
+    roomMixQ10: 220,
+    widthQ10: 620
+  });
+  const s31StereoL3 = galoisBrick.encode(s31Bus);
+
   const pcm = {
     pcm_s20_fifth: sealPcm(mOps.renderVoicesInt24([2640, 3960], 320, "s20", 7800, 0)),
     pcm_alnico_tube_chord: sealPcm(mOps.renderVoicesInt24([1470, 2205, 2940], 280, "dqf_dist", 8500, 0, { distCode: 7082, velQ10: 940 })),
@@ -209,7 +310,30 @@ function computeGoldenManifest(D) {
       z12Fnv32: fnv1aHex32(preview4.plan.z12Packet),
       audio: sealPcm(preview4)
     },
-    pcm_kx1_snare_flam: sealPcm(mOps.synthDrumVoiceInt24("snare_flam", 8600, 12969, 4))
+    pcm_kx1_snare_flam: sealPcm(mOps.synthDrumVoiceInt24("snare_flam", 8600, 12969, 4)),
+    pcm_l0_orbit_couple_4topo: {
+      rewindDelta: coupleRewindDelta,
+      exactLsbFnv32: exactSampleFnvHex32(coupleProjA, coupleProjB)
+    },
+    pcm_l1_orbital_wave_transducer_4topo: {
+      rewindDelta: orbWaveRewindDelta,
+      exactLsbFnv32: exactSampleFnvHex32(orbWaveA, orbWaveB)
+    },
+    pcm_l1_base_plate_zero_floor: {
+      tailMaxAbs: chokedPlate.tailMaxAbs,
+      nonlinearCount: chokedPlate.nonlinearCount,
+      exactLsbFnv32: exactSampleFnvHex32(chokedPlate.railA, chokedPlate.railB)
+    },
+    pcm_l2_bronze_cymbal_choked_hat: {
+      tailMaxAbs: chokedHatL2.tailMaxAbs,
+      nonlinearCount: chokedHatL2.nonlinearCount,
+      exactLsbFnv32: exactSampleFnvHex32(chokedHatL2.railA, chokedHatL2.railB)
+    },
+    pcm_l2_poly_string_and_vocal_tract: {
+      polyString: sealPcm(polyChordL2),
+      vocalTract: sealPcm(vocalDiphthongL2)
+    },
+    pcm_l3_s31_band_turnaround: sealPcm(s31StereoL3)
   };
 
   return {
@@ -250,9 +374,14 @@ function main() {
   const live = computeGoldenManifest(D);
   const dt = Date.now() - t0;
 
+  const totalVectors =
+    Object.keys(live.wires).length +
+    Object.keys(live.patches).length +
+    Object.keys(live.pcm).length;
+
   if (writeMode) {
     fs.writeFileSync(GOLDEN_PATH, JSON.stringify(live, null, 2) + "\n", "utf8");
-    console.log("[DQF GOLDEN LOCK WRITTEN] " + GOLDEN_PATH + " (21 deterministic vectors sealed in " + dt + " ms)");
+    console.log("[DQF GOLDEN LOCK WRITTEN] " + GOLDEN_PATH + " (" + totalVectors + " deterministic vectors sealed in " + dt + " ms)");
     return 0;
   }
 
@@ -273,7 +402,7 @@ function main() {
     return 1;
   }
 
-  console.log("[DQF GOLDEN LOCK PASS] 21/21 wire, Chiral16 patch & exact-LSB int24 PCM hashes verified (" + dt + " ms)");
+  console.log("[DQF GOLDEN LOCK PASS] " + totalVectors + "/" + totalVectors + " wire, Chiral16 patch & exact-LSB int24 PCM hashes verified (" + dt + " ms)");
   return 0;
 }
 

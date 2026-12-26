@@ -79,6 +79,44 @@
       "peak": 3621995,
       "hostFp": "48000:23760:60871:140",
       "exactLsbFnv32": "0xD563BCB7"
+    },
+    "pcm_l0_orbit_couple_4topo": {
+      "rewindDelta": 0,
+      "exactLsbFnv32": "0x5532F967"
+    },
+    "pcm_l1_orbital_wave_transducer_4topo": {
+      "rewindDelta": 0,
+      "exactLsbFnv32": "0xD391D575"
+    },
+    "pcm_l1_base_plate_zero_floor": {
+      "tailMaxAbs": 0,
+      "nonlinearCount": 0,
+      "exactLsbFnv32": "0xA1EFDE03"
+    },
+    "pcm_l2_bronze_cymbal_choked_hat": {
+      "tailMaxAbs": 0,
+      "nonlinearCount": 0,
+      "exactLsbFnv32": "0xE21605F4"
+    },
+    "pcm_l2_poly_string_and_vocal_tract": {
+      "polyString": {
+        "frames": 4096,
+        "peak": 6077565,
+        "hostFp": "48000:4096:45090:35",
+        "exactLsbFnv32": "0x183773CE"
+      },
+      "vocalTract": {
+        "frames": 4096,
+        "peak": 7224864,
+        "hostFp": "48000:4096:24858:81",
+        "exactLsbFnv32": "0xE64A2C68"
+      }
+    },
+    "pcm_l3_s31_band_turnaround": {
+      "frames": 14400,
+      "peak": 6868786,
+      "hostFp": "48000:14400:54822:11",
+      "exactLsbFnv32": "0x8C546D63"
     }
   }
 }

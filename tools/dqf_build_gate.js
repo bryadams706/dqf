@@ -1146,6 +1146,18 @@ function runGate3And4HeadlessFuzz() {
   if (negDupCab.ok || !negDupCab.faults.some(function (f) { return f.code === "DUPLICATE_EXCLUSIVE_STAGE"; })) {
     failGate(3, "Gate 3W negative test failed to reject duplicate cabinet_ir stage");
   }
+  const negOwnsTurnaround = DFull.auditWiringSpec("neg.owns_s31_amp", {
+    chains: [{
+      id: "bad_s31_double_amp",
+      stages: [
+        { id: "s31_composite", role: "composite_turnaround", ownsRoles: ["tube_preamp", "cabinet_ir", "room_reverb"], port: "dqf.s31_band_turnaround" },
+        { id: "extra_outer_amp", role: "tube_preamp", port: "dqf.l12_amp_cabinet" }
+      ]
+    }]
+  }, true);
+  if (negOwnsTurnaround.ok || !negOwnsTurnaround.faults.some(function (f) { return f.code === "DUPLICATE_EXCLUSIVE_STAGE"; })) {
+    failGate(3, "Gate 3W negative test failed to reject outer tube_preamp chained after composite ownsRoles stage");
+  }
   const negResStack = DFull.auditWiringSpec("neg.res_stack", {
     chains: [{
       id: "bad_bp_stack",

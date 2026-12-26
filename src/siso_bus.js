@@ -530,9 +530,16 @@
               var rs = rc.stages[s];
               if (!rs || typeof rs !== "object") continue;
               var sRole = String(rs.role || "transform");
+              var oRoles = [];
+              if (Array.isArray(rs.ownsRoles)) {
+                for (var orIdx = 0; orIdx < rs.ownsRoles.length; orIdx++) {
+                  if (rs.ownsRoles[orIdx]) oRoles.push(String(rs.ownsRoles[orIdx]));
+                }
+              }
               stages.push(freezeShallow({
                 id: String(rs.id || ("s" + (s + 1))),
                 role: sRole,
+                ownsRoles: freezeShallow(oRoles),
                 port: String(rs.port || ""),
                 optionalPort: rs.optionalPort ? 1 : 0,
                 exclusive: (rs.exclusive || EXCLUSIVE_WIRING_ROLES[sRole]) ? 1 : 0,
@@ -1827,6 +1834,7 @@
           forbidSet[ch.forbidRoles[fr]] = 1;
         }
         var exclSeen = Object.create(null);
+        var roleSeen = Object.create(null);
         var preClipUnattenBp = 0;
         var clipSeen = 0;
         if (ch.stages.length === 0) {
@@ -1849,18 +1857,49 @@
               detail: "Chain '" + ch.id + "' forbids role '" + st.role + "' at stage '" + st.id + "' (CLASS-31)"
             });
           }
-          if (st.exclusive === 1) {
-            if (exclSeen[st.role]) {
+          if (exclSeen[st.role] && exclSeen[st.role] !== st.id) {
+            faults.push({
+              entityId: eid,
+              chainId: ch.id,
+              code: "DUPLICATE_EXCLUSIVE_STAGE",
+              detail: "Exclusive/owned stage role '" + st.role + "' duplicated in chain '" + ch.id + "' ('" + exclSeen[st.role] + "' vs '" + st.id + "', CLASS-31)"
+            });
+          } else if (st.exclusive === 1) {
+            if (roleSeen[st.role] && roleSeen[st.role] !== st.id) {
               faults.push({
                 entityId: eid,
                 chainId: ch.id,
                 code: "DUPLICATE_EXCLUSIVE_STAGE",
-                detail: "Exclusive stage role '" + st.role + "' duplicated in chain '" + ch.id + "' ('" + exclSeen[st.role] + "' vs '" + st.id + "', CLASS-31)"
+                detail: "Exclusive stage role '" + st.role + "' duplicated in chain '" + ch.id + "' ('" + roleSeen[st.role] + "' vs '" + st.id + "', CLASS-31)"
               });
-            } else {
-              exclSeen[st.role] = st.id;
+            }
+            exclSeen[st.role] = st.id;
+          }
+          if (Array.isArray(st.ownsRoles)) {
+            for (var owIdx = 0; owIdx < st.ownsRoles.length; owIdx++) {
+              var ownedR = st.ownsRoles[owIdx];
+              if (forbidSet[ownedR]) {
+                faults.push({
+                  entityId: eid,
+                  chainId: ch.id,
+                  code: "FORBIDDEN_STAGE_ROLE",
+                  detail: "Chain '" + ch.id + "' forbids owned role '" + ownedR + "' inside composite stage '" + st.id + "' (CLASS-31)"
+                });
+              }
+              var priorOwner = exclSeen[ownedR] || roleSeen[ownedR];
+              if (priorOwner && priorOwner !== st.id) {
+                faults.push({
+                  entityId: eid,
+                  chainId: ch.id,
+                  code: "DUPLICATE_EXCLUSIVE_STAGE",
+                  detail: "Composite stage '" + st.id + "' already owns role '" + ownedR + "' internally; collides with '" + priorOwner + "' in chain '" + ch.id + "' (CLASS-31)"
+                });
+              } else {
+                exclSeen[ownedR] = st.id;
+              }
             }
           }
+          if (!roleSeen[st.role]) roleSeen[st.role] = st.id;
           if (s > 0 && ch.stages[s - 1].outPin && st.inPin && ch.stages[s - 1].outPin !== st.inPin) {
             faults.push({
               entityId: eid,
