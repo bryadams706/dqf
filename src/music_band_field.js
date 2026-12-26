@@ -169,10 +169,11 @@
         function stepTensionContract(pairIn) {
           var p = clampFieldPair(pairIn);
           if (p[0] === 0 && p[1] === 0) return [0, 0];
-          var tr = l02Ops.encodeFull(p[0], p[1], true);
-          if (tr && Array.isArray(tr.states) && tr.states.length >= 2) {
-            var nxt = tr.states[1].pair;
-            return [cleanZero(nxt[0]), cleanZero(nxt[1])];
+          var st = l02Port.stepFwd(p);
+          if (st && Array.isArray(st.next) && st.next.length >= 2) {
+            var nxA = typeof st.next[0] === "number" ? st.next[0] : st.next[0].toNumber();
+            var nxB = typeof st.next[1] === "number" ? st.next[1] : st.next[1].toNumber();
+            return [cleanZero(Math.trunc(nxA)), cleanZero(Math.trunc(nxB))];
           }
           return [0, 0];
         }

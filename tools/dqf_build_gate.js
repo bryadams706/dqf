@@ -911,7 +911,7 @@ const CORE_ORDER_NO_ZINT = [
   "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js",
   "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js", "domain_skin.js",
   "csv_cartridge.js", "problem_solver.js", "agent_link.js",
-  "music_core.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
+  "music_core.js", "rosetta_atoms.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
 const CORE_ORDER_FULL = [
@@ -920,7 +920,7 @@ const CORE_ORDER_FULL = [
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
   "lz62_bundle.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js",
   "domain_skin.js", "fermat_ecc48.js", "wire_ecc.js", "csv_cartridge.js",
-  "problem_solver.js", "agent_link.js", "music_core.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js",
+  "problem_solver.js", "agent_link.js", "music_core.js", "rosetta_atoms.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js",
   "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js",
   "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
 ];
@@ -1458,6 +1458,52 @@ function runGate3And4HeadlessFuzz() {
   // Clamped & interior vectors on dqf.orbital_band_field
   checkStepperRoundTrip("dqf.orbital_band_field", [24, -17], function (rev) { return rev[0] === 24 && rev[1] === -17; });
   checkStepperRoundTrip("dqf.orbital_band_field", [5120, -3200], function (rev) { return rev[0] === 5120 && rev[1] === -3200; });
+
+  // Layer-0 Reversible Rosetta Math Atoms (dqf.osc_rotor, dqf.env_s20, dqf.air_s17)
+  checkStepperRoundTrip(
+    "dqf.osc_rotor",
+    DFull.bricks["dqf.osc_rotor"].datum(),
+    function (rev, inp) {
+      return rev.x === inp.x && rev.y === inp.y && rev.sinQ24 === inp.sinQ24 && rev.cosQ24 === inp.cosQ24;
+    }
+  );
+  checkStepperRoundTrip(
+    "dqf.env_s20",
+    { frameTag: "ENV_S20_FRAME", dcA: 17, dcB: -12, amp: 25, relaxI: 480, errIn: -12, attackQ20: 524288, sustainQ20: 1048576, attackTau: 960, sustainTau: 36000 },
+    function (rev, inp, fwd) {
+      if (fwd.receipt.dcA !== undefined || fwd.receipt.attackQ20 !== undefined || fwd.receipt.dAttack === undefined) return false;
+      const pert = DFull.bricks["dqf.env_s20"].stepRev({
+        state: {
+          frameTag: "ENV_S20_FRAME",
+          dcA: fwd.state.dcA,
+          dcB: fwd.state.dcB,
+          amp: fwd.state.amp,
+          relaxI: fwd.state.relaxI + 9,
+          errIn: fwd.state.errIn,
+          attackQ20: fwd.state.attackQ20,
+          sustainQ20: fwd.state.sustainQ20,
+          attackTau: fwd.state.attackTau,
+          sustainTau: fwd.state.sustainTau
+        },
+        receipt: fwd.receipt
+      });
+      return (
+        rev.dcA === inp.dcA &&
+        rev.dcB === inp.dcB &&
+        rev.relaxI === inp.relaxI &&
+        rev.attackQ20 === inp.attackQ20 &&
+        rev.sustainQ20 === inp.sustainQ20 &&
+        pert.relaxI === inp.relaxI + 9
+      );
+    }
+  );
+  checkStepperRoundTrip(
+    "dqf.air_s17",
+    DFull.bricks["dqf.air_s17"].datum(),
+    function (rev, inp) {
+      return rev.weylK === inp.weylK && rev.wordIdx === inp.wordIdx && rev.rngU32 === inp.rngU32;
+    }
+  );
 
   const allCatBricks = DFull.catalog().bricks || [];
   for (let cb = 0; cb < allCatBricks.length; cb++) {
@@ -2373,30 +2419,35 @@ function runGate3And4HeadlessFuzz() {
     failGate(4, "compileOrbitalSongPlan failed to apply distinct verseProgCode16 vs customProgCode16 across Verse/Chorus");
   }
 
-  // Gate 4L: CLASS-19 Per-Brick Isolated Minimal-Worker Closure & Seam Audit (51/51 Bricks)
+  // Gate 4L: CLASS-19 Per-Brick Isolated Minimal-Worker Closure & Seam Audit (Deduplicated by Minimal-Worker DAG Signature)
+  const mwSandboxCache = Object.create(null);
   for (let mwi = 0; mwi < brickIds.length; mwi++) {
     const mwBid = brickIds[mwi];
     const mwSrc = DFull.buildMinimalWorkerSource([mwBid]);
-    const isoRoot = Object.create(null);
-    isoRoot.globalThis = isoRoot;
-    isoRoot.self = isoRoot;
-    isoRoot.console = console;
-    isoRoot.Uint8Array = Uint8Array;
-    isoRoot.Uint16Array = Uint16Array;
-    isoRoot.Uint32Array = Uint32Array;
-    isoRoot.Int8Array = Int8Array;
-    isoRoot.Int16Array = Int16Array;
-    isoRoot.Int32Array = Int32Array;
-    isoRoot.ArrayBuffer = ArrayBuffer;
-    isoRoot.DataView = DataView;
-    isoRoot.WebAssembly = typeof WebAssembly !== "undefined" ? WebAssembly : undefined;
-    isoRoot.TextEncoder = typeof TextEncoder !== "undefined" ? TextEncoder : undefined;
-    isoRoot.TextDecoder = typeof TextDecoder !== "undefined" ? TextDecoder : undefined;
     let mwOk = false;
     let mwErr = "";
     try {
-      const mwFn = new Function("globalThis", "self", "window", "document", "module", "exports", mwSrc);
-      mwFn(isoRoot, isoRoot, undefined, undefined, undefined, undefined);
+      let isoRoot = mwSandboxCache[mwSrc];
+      if (!isoRoot) {
+        isoRoot = Object.create(null);
+        isoRoot.globalThis = isoRoot;
+        isoRoot.self = isoRoot;
+        isoRoot.console = console;
+        isoRoot.Uint8Array = Uint8Array;
+        isoRoot.Uint16Array = Uint16Array;
+        isoRoot.Uint32Array = Uint32Array;
+        isoRoot.Int8Array = Int8Array;
+        isoRoot.Int16Array = Int16Array;
+        isoRoot.Int32Array = Int32Array;
+        isoRoot.ArrayBuffer = ArrayBuffer;
+        isoRoot.DataView = DataView;
+        isoRoot.WebAssembly = typeof WebAssembly !== "undefined" ? WebAssembly : undefined;
+        isoRoot.TextEncoder = typeof TextEncoder !== "undefined" ? TextEncoder : undefined;
+        isoRoot.TextDecoder = typeof TextDecoder !== "undefined" ? TextDecoder : undefined;
+        const mwFn = new Function("globalThis", "self", "window", "document", "module", "exports", mwSrc);
+        mwFn(isoRoot, isoRoot, undefined, undefined, undefined, undefined);
+        mwSandboxCache[mwSrc] = isoRoot;
+      }
       mwOk = Boolean(isoRoot.DQF && isoRoot.DQF.verifyBrick(mwBid) === true);
     } catch (err) {
       mwErr = String(err && err.message ? err.message : err);

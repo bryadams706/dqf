@@ -232,10 +232,15 @@
 
     var AMMANN_239 = buildAmmann239();
 
-    // Rosetta.txt [S17] Weyl(-1,1) == (985*k + 408) % 2378 & 239-Step Index Projection
+    // Rosetta.txt [S17] Weyl(-1,1) == (985*k + 408) % 2378, O(1) Pell Involution Reverse (985*kNext + 2) % 2378 & 239-Step Projection
     function stepWeyl2378(stepK) {
       var k = Math.max(0, Math.trunc(stepK || 0));
       return cleanZero(((985 * (k % 2378)) + 408) % 2378);
+    }
+
+    function stepWeyl2378Rev(stepKNext) {
+      var kn = ((Math.trunc(stepKNext || 0) % 2378) + 2378) % 2378;
+      return cleanZero(((985 * kn) + 2) % 2378);
     }
 
     function stepWeyl239(stepK) {
@@ -432,6 +437,7 @@
             rosenbergGlottalQ10: rosenbergGlottalQ10,
             buildRosenbergTable256: buildRosenbergTable256,
             stepWeyl2378: stepWeyl2378,
+            stepWeyl2378Rev: stepWeyl2378Rev,
             stepWeyl239: stepWeyl239,
             quad4PanFromPhase: quad4PanFromPhase,
             evalL12PreloadBand: evalL12PreloadBand,
@@ -446,6 +452,9 @@
             if (hiDc[1] <= -700000000) return false;
             if (centsTenthsFromRatio(3, 2) !== 7020 || centsTenthsFromRatio(2, 1) !== 12000) return false;
             if (AMMANN_239.length !== 239) return false;
+            for (var wk = 0; wk < 2378; wk += 37) {
+              if (stepWeyl2378Rev(stepWeyl2378(wk)) !== wk) return false;
+            }
             var ones = 0;
             for (var i = 0; i < 239; i++) ones += AMMANN_239[i];
             if (ones !== 169) return false;

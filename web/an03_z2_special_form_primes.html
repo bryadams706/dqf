@@ -739,7 +739,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
 
   <!-- MODULAR SISO BRICK IMPORTS (Compiled by tools/build_standalone.py) -->
   <script>
-/* @dqf-brick src/siso_bus.js (80115 B) */
+/* @dqf-brick src/siso_bus.js (82639 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -854,6 +854,12 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       "dqf.vocal_coach": ["KERNEL", "L01", "L02", "L12", "S20", "S23"],
       "dqf.tone_forge": ["KERNEL", "L01", "L02", "S20", "S23"],
       "dqf.fourier_synth": ["KERNEL", "L01", "L04_EXT_PROTH_Z2", "S17", "S23", "S27", "S35", "S36"],
+      "dqf.voice_foundry": ["KERNEL", "L01", "L12", "S17", "S20", "S36"],
+      "dqf.rosetta_synth": ["KERNEL", "L01", "L02", "L10_EXT_QUAD4", "L12", "L12_EXT_4BAND", "S17", "S20", "S27", "S36", "S38"],
+      "dqf.osc_rotor": ["KERNEL", "S27", "S36", "S38"],
+      "dqf.env_s20": ["KERNEL", "L01", "S19", "S20", "S38"],
+      "dqf.air_s17": ["KERNEL", "S17"],
+      "dqf.galois_dac": ["KERNEL", "L01", "L10_EXT_QUAD4", "L12"],
       "dqf.ref_amp": ["KERNEL", "L01", "L12", "S20", "S23"],
       "dqf.wasm_dsp_int24": ["KERNEL", "L01", "S20"],
       "dqf.prime_wire": ["L03", "L04", "L05", "L06", "L11", "L12", "L04_EXT_PROTH_Z2", "S09", "S10", "S11", "S16", "S23", "S26", "S34", "S35", "S37", "S39"],
@@ -961,6 +967,12 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       "dqf.vocal_coach": { in: "xx1_spec", out: "xx1_code" },
       "dqf.tone_forge": { in: "xx1_spec", out: "xx1_code" },
       "dqf.fourier_synth": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.voice_foundry": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.rosetta_synth": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.osc_rotor": { in: "rotor_state_frame", out: "rotor_state_frame" },
+      "dqf.env_s20": { in: "env_s20_frame", out: "env_s20_frame" },
+      "dqf.air_s17": { in: "air_s17_frame", out: "air_s17_frame" },
+      "dqf.galois_dac": { in: "z2_rail_bus", out: "pcm_int24_48k" },
       "dqf.ref_amp": { in: "xx1_spec", out: "xx1_code" },
       "dqf.wasm_dsp_int24": { in: "fir128_spec", out: "pcm_int24_48k" },
       "dqf.writers_room": { in: "xx1_spec", out: "xx1_code" },
@@ -998,6 +1010,33 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
         );
       }
       return true;
+    }
+
+    // Typed SISO Frame & Key-Whitelist Ingress Firewall (CLASS-35 / CLASS-37: rejects foreign instrument/bus keys at ingress)
+    function assertFrameContract(brickId, frameObj, expectedTag, allowedKeys) {
+      var bId = String(brickId || "dqf.brick");
+      var expTag = String(expectedTag || "SISO_FRAME");
+      if (!frameObj || typeof frameObj !== "object" || Array.isArray(frameObj)) {
+        throw new TypeError("SISO Frame Ingress Fault at '" + bId + "': expected [" + expTag + "] object frame (CLASS-35).");
+      }
+      if (frameObj.frameTag !== undefined && frameObj.frameTag !== expTag) {
+        throw new TypeError(
+          "SISO Frame Tag Mismatch at '" + bId + "': expected [" + expTag + "], got [" + String(frameObj.frameTag) + "] (CLASS-35)."
+        );
+      }
+      if (Array.isArray(allowedKeys)) {
+        var fKeys = Object.keys(frameObj);
+        for (var i = 0; i < fKeys.length; i++) {
+          var k = fKeys[i];
+          if (k === "frameTag") continue;
+          if (allowedKeys.indexOf(k) < 0) {
+            throw new TypeError(
+              "SISO Ingress Firewall at '" + bId + "': rejected foreign key '" + k + "' outside [" + expTag + "] schema (CLASS-35)."
+            );
+          }
+        }
+      }
+      return frameObj;
     }
 
     function assertValidCallerId(callerId) {
@@ -1842,10 +1881,16 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       return Boolean(id && bricks[id]);
     }
 
+    function isVerifyPass(res) {
+      if (res === true) return true;
+      if (res && typeof res === "object") return res.ok === true;
+      return false;
+    }
+
     function verifyBrick(id) {
       var b = id ? bricks[id] : null;
       if (!b || typeof b.verify !== "function") return false;
-      return Boolean(b.verify());
+      return isVerifyPass(b.verify());
     }
 
     function verifyAll() {
@@ -1859,7 +1904,11 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
         var errMsg = "";
         var bt0 = Date.now();
         try {
-          ok = Boolean(b.verify());
+          var vRes = b.verify();
+          ok = isVerifyPass(vRes);
+          if (!ok && vRes && typeof vRes === "object" && vRes.reason) {
+            errMsg = String(vRes.reason);
+          }
         } catch (err) {
           ok = false;
           errMsg = err && err.message ? err.message : String(err);
@@ -2601,7 +2650,9 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
     DQF.deepEq = deepEq;
     DQF.assertSisoBrick = assertSisoBrick;
     DQF.assertKeyedSeam = assertKeyedSeam;
+    DQF.assertFrameContract = assertFrameContract;
     DQF.assertValidCallerId = assertValidCallerId;
+    DQF.isVerifyPass = isVerifyPass;
     DQF.registerBrick = registerBrick;
     DQF.bindPort = bindPort;
     DQF.port = function (targetId) { return bindPort("dqf.bus", targetId, false); };

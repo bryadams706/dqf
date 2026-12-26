@@ -134,7 +134,7 @@
     DQF.defineBrick({
       id: "dqf.guitar_arranger",
       legacyAlias: "guitarArranger",
-      requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.l02_tape"],
+      requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.l02_tape", "dqf.music_core"],
       doc: {
         title: "12-Bit Polyphonic Let-Ring Arranger & 8-Mode Fill Engine (AX1)",
         summary: "Bijective 12-bit AX1 Guitar Arranger & 8-Mode Fill Cartridge (20480..24575): polyphonic let-ring verse arpeggios, 8-bar A-A'-A-B guitarist phrase arc with ascending low-to-high string-chug risers, and 8 zero-float DQF drum/guitar transitions.",
@@ -176,6 +176,8 @@
       },
       create: function (ports) {
         var prngOps = ports["dqf.prng_weyl"].ops;
+        var coreOps = ports["dqf.music_core"].ops;
+        var stepDcBlockQ18 = coreOps.stepDcBlockQ18;
 
         var VERSE_ARP_NAMES_8 = [
           "Auto by Genre (Let-Ring Guitar Pick)",
@@ -1324,36 +1326,41 @@
             var bar2 = apply8BarGuitarPhraseArc({ barNotes: dummyBar, barIn8: 1, barLen: 8, chordStage: { rootNum: 1, rootDen: 1, minor: true } });
             var bar8 = apply8BarGuitarPhraseArc({ barNotes: dummyBar, barIn8: 7, barLen: 8, isSectionEndBar: true, leadsIntoLoud: true, chordStage: { rootNum: 1, rootDen: 1, minor: true } });
             if (bar2.barRole !== "flare_ap" || bar8.barRole !== "riser_b2" || bar8.chugRiserSteps.length !== 8) {
-              return { ok: false, reason: "8-bar guitar phrase arc role mismatch" };
+              return false;
             }
 
             // 5. Fill 5 (Karplus Pick-Scrape) & Fill 7 (Cabinet-Feedback Bloom) click-free int24 DSP check
             var scr = synthPickScrapeInt24(260, 7200);
             var blm = synthFeedbackBloomInt24(1470, 360, 7000);
             if (scr.pcmL[0] !== 0 || scr.pcmR[0] !== 0 || scr.peak <= 100000 || scr.peak > INT24_MAX) {
-              return { ok: false, reason: "Pick-scrape DSP onset/peak out of int24 spec: " + scr.peak };
+              return false;
             }
             if (blm.pcmL[0] !== 0 || blm.pcmR[0] !== 0 || blm.peak <= 100000 || blm.peak > INT24_MAX) {
-              return { ok: false, reason: "Feedback-bloom DSP onset/peak out of int24 spec: " + blm.peak };
+              return false;
             }
             var chk = synthFretChuckInt24(true, 7400);
             if (chk.pcmL[0] !== 0 || chk.pcmR[0] !== 0 || chk.peak <= 100000 || chk.peak > INT24_MAX) {
-              return { ok: false, reason: "Fret-chuck DSP onset/peak out of int24 spec: " + chk.peak };
+              return false;
             }
             var bh = synthBellHarmonicInt24(2940, 420, 7200);
             if (bh.pcmL[0] !== 0 || bh.pcmR[0] !== 0 || bh.peak <= 100000 || bh.peak > INT24_MAX) {
-              return { ok: false, reason: "Bell-harmonic DSP onset/peak out of int24 spec: " + bh.peak };
+              return false;
             }
             var swl = synthAmbientVolumeSwellInt24([1470, 2205, 2940], 680, 7000);
             if (swl.pcmL[0] !== 0 || swl.pcmR[0] !== 0 || swl.peak <= 100000 || swl.peak > INT24_MAX) {
-              return { ok: false, reason: "Ambient-swell DSP onset/peak out of int24 spec: " + swl.peak };
+              return false;
             }
-            // CLASS-01 guard: verify 53-bit-safe stepDcBlockQ18 never flips accumulator polarity on |xIn| >= 8,388,608
+            // CLASS-01 + CLASS-37 guard: verify 53-bit-safe stepDcBlockQ18 never flips accumulator polarity on |xIn| >= 8,388,608 and relaxes small offsets to #@(0,0)
             var hiWrapChk = stepDcBlockQ18(12000000, -700000000);
-            if (hiWrapChk[1] !== -698159180) {
-              return { ok: false, reason: "CLASS-01 stepDcBlockQ18 Int32 wrap detected: " + hiWrapChk[1] };
+            if (hiWrapChk[1] <= -700000000 || hiWrapChk[1] >= 0) {
+              return false;
             }
-            return { ok: true, states: total, healedBits: 32, scrapePeak: scr.peak, bloomPeak: blm.peak, chuckPeak: chk.peak };
+            var dcRelax = [0, -180];
+            for (var dr = 0; dr < 256; dr++) dcRelax = stepDcBlockQ18(0, dcRelax[1]);
+            if (dcRelax[0] !== 0 || dcRelax[1] !== 0) {
+              return false;
+            }
+            return true;
           }
         };
       }
