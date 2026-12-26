@@ -76,6 +76,10 @@ const BRICK_TO_FILE = {
   "dqf.base_glottis": "rosetta_seeds.js",
   "dqf.base_membrane": "rosetta_seeds.js",
   "dqf.base_plate": "rosetta_seeds.js",
+  "dqf.poly_string_deck": "rosetta_bodies.js",
+  "dqf.vocal_tract_l2": "rosetta_bodies.js",
+  "dqf.drum_shell_snare_l2": "rosetta_bodies.js",
+  "dqf.bronze_cymbal_l2": "rosetta_bodies.js",
   "dqf.wasm_dsp_int24": "wasm_dsp_int24.js",
   "dqf.guitar_arranger": "music_arrangement.js",
   "dqf.gravity_baseline": "music_generators.js",
@@ -147,6 +151,7 @@ const FILE_DEPS = {
   "music_core.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js"],
   "rosetta_atoms.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "music_core.js"],
   "rosetta_seeds.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "music_core.js", "rosetta_atoms.js"],
+  "rosetta_bodies.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "music_core.js", "rosetta_atoms.js", "rosetta_seeds.js"],
   "wasm_dsp_int24.js": ["siso_bus.js"],
   "music_arrangement.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "music_core.js"],
   "music_generators.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js"],
@@ -178,7 +183,7 @@ const ALL_CORE_FILES = [
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
   "lz62_bundle.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js", "domain_skin.js",
   "fermat_ecc48.js", "wire_ecc.js", "csv_cartridge.js", "problem_solver.js", "agent_link.js",
-  "music_core.js", "rosetta_atoms.js", "rosetta_seeds.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
+  "music_core.js", "rosetta_atoms.js", "rosetta_seeds.js", "rosetta_bodies.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
 ];
 
 function assertPureIntegerTree(val, label, seenOpt, depthOpt) {
