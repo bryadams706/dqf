@@ -37,6 +37,7 @@ const { install_music_core } = require(path.join(ROOT, "src/music_core.js"));
 const { install_rosetta_atoms } = require(path.join(ROOT, "src/rosetta_atoms.js"));
 const { install_rosetta_seeds } = require(path.join(ROOT, "src/rosetta_seeds.js"));
 const { install_rosetta_bodies } = require(path.join(ROOT, "src/rosetta_bodies.js"));
+const { install_rosetta_modifiers } = require(path.join(ROOT, "src/rosetta_modifiers.js"));
 const { install_wasm_dsp_int24 } = require(path.join(ROOT, "src/wasm_dsp_int24.js"));
 const { install_music_fourier_synth } = require(path.join(ROOT, "src/music_fourier_synth.js"));
 const { install_music_arrangement } = require(path.join(ROOT, "src/music_arrangement.js"));
@@ -79,7 +80,7 @@ for (let ai = 0; ai < CLI_ARGS.length; ai++) {
 const BENCH_T0 = Date.now();
 
 // ---- 1. Lightweight 53-Bit-Only Assembly (NO zint_wasm attached!) ----
-const D53 = createDQF([install_host_bridge, install_audio_sfx, install_ui_lens, install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_kinematic_lexicon, install_variation_gravity, install_bare_prose, install_kinematic_twin, install_domain_skin, install_fermat_ecc48, install_csv_cartridge, install_problem_solver, install_agent_link, install_music_core, install_rosetta_atoms, install_rosetta_seeds, install_rosetta_bodies, install_wasm_dsp_int24, install_music_fourier_synth, install_music_arrangement, install_music_generators, install_music_interest, install_music_band_field, install_music_full_band, install_music_vocal_harmonics, install_music_acoustic_unplugged, install_music_chamber_palette, install_music_harmony_solo, install_music_lead_vocal, install_music_guitar_waveguide, install_music_ref_amp, install_music_lattice, install_music_guitar_tab, install_music_vocal_coach, install_music_tone_forge, install_music_writers_room, install_music_style_harvester, install_ui_studio, install_ui_page_layout]);
+const D53 = createDQF([install_host_bridge, install_audio_sfx, install_ui_lens, install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_kinematic_lexicon, install_variation_gravity, install_bare_prose, install_kinematic_twin, install_domain_skin, install_fermat_ecc48, install_csv_cartridge, install_problem_solver, install_agent_link, install_music_core, install_rosetta_atoms, install_rosetta_seeds, install_rosetta_bodies, install_rosetta_modifiers, install_wasm_dsp_int24, install_music_fourier_synth, install_music_arrangement, install_music_generators, install_music_interest, install_music_band_field, install_music_full_band, install_music_vocal_harmonics, install_music_acoustic_unplugged, install_music_chamber_palette, install_music_harmony_solo, install_music_lead_vocal, install_music_guitar_waveguide, install_music_ref_amp, install_music_lattice, install_music_guitar_tab, install_music_vocal_coach, install_music_tone_forge, install_music_writers_room, install_music_style_harvester, install_ui_studio, install_ui_page_layout]);
 const v53 = D53.verifyAll();
 assert(v53.allOk, "53-bit lightweight brick suite failed: " + JSON.stringify(v53));
 
@@ -129,6 +130,7 @@ const DFull = createDQF([
   install_rosetta_atoms,
   install_rosetta_seeds,
   install_rosetta_bodies,
+  install_rosetta_modifiers,
   install_wasm_dsp_int24,
   install_music_fourier_synth,
   install_music_arrangement,

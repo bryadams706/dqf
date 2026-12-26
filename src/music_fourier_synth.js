@@ -2236,11 +2236,12 @@
 
               var sumL = 0, sumQ = 0;
               for (var m2 = 0; m2 < 6; m2++) {
-                var xnP = pX[m2] - floorDivPow2(pW[m2] * pY[m2], ONE_Q20);
+                var prevPx = pX[m2];
+                var xnP = prevPx - floorDivPow2(pW[m2] * pY[m2], ONE_Q20);
                 var ynP = pY[m2] + floorDivPow2(pW[m2] * xnP, ONE_Q20);
                 pX[m2] = xnP; pY[m2] = ynP;
-                // Self-modulating Chebyshev H2/H3 bronze shimmer from each rotor
-                var cP = clampInt(Math.trunc(((xnP + pX[m2]) * ONE_Q20) / (2 * pX0[m2])), -ONE_Q20, ONE_Q20);
+                // Self-modulating Chebyshev H2/H3 bronze shimmer from centered midpoint cosine (prevPx + xnP) / (2 * x0)
+                var cP = clampInt(Math.trunc(((prevPx + xnP) * ONE_Q20) / (2 * pX0[m2])), -ONE_Q20, ONE_Q20);
                 var h2P = Math.trunc((2 * ynP * cP) / ONE_Q20);
                 var wt = m2 >= 2 ? (pAir20 >>> 10) : 1024;
                 sumL += Math.trunc(((ynP + h2P) * wt) / 1024);
@@ -2608,9 +2609,9 @@
             var finalA = clampInt(dcR[0], -FULL_SCALE_24, FULL_SCALE_24);
             tap3[i] = finalA;
 
-            // Line 12 Galois Conjugate Stereo Projection at the DAC Edge:
-            //   bSqrt2 = floor((bScaled * 92682) / 65536) (92682 / 65536 == 1.41421508 ~ sqrt(2), 0 general divider!)
-            //   pcmL = a + bSqrt2, pcmR = a - bSqrt2  =>  pcmL + pcmR === 2 * a (exact mono center!)
+            // Line 12 Galois Conjugate Stereo Pre-Projection Stage:
+            //   Regulate joint |finalA| + |bSqrt2| <= FULL_SCALE_24 BEFORE projecting pcmL = a + bSqrt2, pcmR = a - bSqrt2
+            //   so pcmL[i] + pcmR[i] === 2 * tap3[i] holds identically across 100% of samples (0 asymmetric clamp drift!).
             var bTerm = Math.trunc((bDry * bWidth10) / 1024);
             if (stereoMode === 3) {
               // [L10_EXT_QUAD4] gentle 4-quadrant slow breathe (~1.8 Hz, 0 pitch shift!)
@@ -2619,8 +2620,23 @@
               bTerm = Math.trunc((bTerm * qTri) / 6666);
             }
             var bSqrt2 = floorDivPow2(bTerm * 92682, 65536);
-            pcmL[i] = clampInt(finalA + bSqrt2, -FULL_SCALE_24, FULL_SCALE_24);
-            pcmR[i] = clampInt(finalA - bSqrt2, -FULL_SCALE_24, FULL_SCALE_24);
+            pcmL[i] = bSqrt2;
+          }
+
+          var maxJointRs = 0;
+          for (var ji = 0; ji < n; ji++) {
+            var jAbs = Math.abs(tap3[ji]) + Math.abs(pcmL[ji]);
+            if (jAbs > maxJointRs) maxJointRs = jAbs;
+          }
+          var jointScale14 = maxJointRs > FULL_SCALE_24
+            ? Math.max(1, Math.trunc((FULL_SCALE_24 * 16384) / maxJointRs))
+            : 16384;
+          for (var pi2 = 0; pi2 < n; pi2++) {
+            var aReg = jointScale14 < 16384 ? cleanZero(Math.trunc((tap3[pi2] * jointScale14) / 16384)) : tap3[pi2];
+            var bReg = jointScale14 < 16384 ? cleanZero(Math.trunc((pcmL[pi2] * jointScale14) / 16384)) : pcmL[pi2];
+            tap3[pi2] = aReg;
+            pcmL[pi2] = cleanZero(aReg + bReg);
+            pcmR[pi2] = cleanZero(aReg - bReg);
           }
 
           if (n >= 64) {
@@ -2658,10 +2674,21 @@
             pkStr = Math.max(pkStr, Math.abs(chStr.tap3Pcm[i]));
             pkSkn = Math.max(pkSkn, Math.abs(sknEv.railA[i]));
             pkPlt = Math.max(pkPlt, Math.abs(pltEv.railA[i]));
-            // Verify Galois trace L + R == 2 * tap3 within clamping bounds!
-            if (Math.abs(chStr.pcmL[i]) < FULL_SCALE_24 && Math.abs(chStr.pcmR[i]) < FULL_SCALE_24) {
-              if ((chStr.pcmL[i] + chStr.pcmR[i]) !== (2 * chStr.tap3Pcm[i])) return false;
-            }
+            // Unconditional 0-LSB Galois trace L + R === 2 * tap3 across 100% of samples (including hot wide stereo)!
+            if ((chStr.pcmL[i] + chStr.pcmR[i]) !== (2 * chStr.tap3Pcm[i])) return false;
+          }
+          // 4. Hot over-scale wide-stereo stress proof: |a| + |b*sqrt(2)| > 8,388,607 still preserves L + R === 2 * tap3!
+          var hotA = new Int32Array(256);
+          var hotB = new Int32Array(256);
+          for (var hi = 1; hi < 255; hi++) {
+            hotA[hi] = ((hi & 1) === 0 ? 7400000 : -7400000);
+            hotB[hi] = ((hi & 2) === 0 ? 6200000 : -6200000);
+          }
+          var chHot = processRosettaChain3TapInt24(hotA, hotB, {
+            seedKind: 0, hyperVoicing: 0, snapBloom: 2, l12DriveBand: 3, resonatorBody: 0, galoisStereo: 2
+          });
+          for (var hj = 0; hj < 256; hj++) {
+            if ((chHot.pcmL[hj] + chHot.pcmR[hj]) !== (2 * chHot.tap3Pcm[hj])) return false;
           }
           if (pkStr < 250000 || pkStr > 6500000 || pkSkn < 150000 || pkPlt < 80000) return false;
           return true;

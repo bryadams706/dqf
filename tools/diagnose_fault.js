@@ -53,6 +53,7 @@ const KERNEL_LOAD_ORDER = [
   "rosetta_atoms.js",
   "rosetta_seeds.js",
   "rosetta_bodies.js",
+  "rosetta_modifiers.js",
   "wasm_dsp_int24.js",
   "music_fourier_synth.js",
   "music_arrangement.js",
