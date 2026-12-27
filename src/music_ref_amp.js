@@ -99,9 +99,9 @@
       var i0 = idx >>> 6;
       var frac = idx & 63;
       var v0 = HELIX_SIN_QUAD65[i0] << 4;
-      var v1 = HELIX_SIN_QUAD65[i0 + 1] << 4;
+      var v1 = HELIX_SIN_QUAD65[i0 < 64 ? i0 + 1 : 64] << 4;
       var mag = v0 + Math.trunc(((v1 - v0) * frac) / 64);
-      return quad >= 2 ? -mag : mag;
+      return mag === 0 ? 0 : (quad >= 2 ? -mag : mag);
     }
 
     // 24-Bit Ensemble-Harvested 32-Harmonic Dry Electric Guitar Modal Profile (Q14, from 10 Splice dry one-shot WAVs, #24H3):
@@ -274,6 +274,8 @@
       },
       uiSpec: {
         socketKind: "pcm_insert_int24",
+        title: "RA1 1990 EL34 + 4x12 Reference Amp",
+        patchPrefix: "RA1",
         controls: [
           { key: "tuningMode", label: "Guitar Tuning", bits: 2, min: 0, max: 3, def: 0, options: ["0: Eb Standard (78 Hz)", "1: Drop Db (69 Hz)", "2: E Standard (82 Hz)", "3: Drop D (73 Hz)"] },
           { key: "preampGain", label: "EL34 Preamp Gain", bits: 3, min: 0, max: 7, def: 5 },

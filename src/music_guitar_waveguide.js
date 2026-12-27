@@ -42,9 +42,9 @@
       var i0 = idx >>> 6;
       var frac = idx & 63;
       var v0 = HELIX_SIN_QUAD65[i0];
-      var v1 = HELIX_SIN_QUAD65[i0 + 1];
+      var v1 = HELIX_SIN_QUAD65[i0 < 64 ? i0 + 1 : 64];
       var mag = v0 + (((v1 - v0) * frac) >> 6);
-      return quad >= 2 ? -mag : mag;
+      return mag === 0 ? 0 : (quad >= 2 ? -mag : mag);
     }
 
     var GW_PRESETS_6 = [
@@ -109,14 +109,16 @@
         ]
       },
       uiSpec: {
-        socketKind: "pcm_insert_int24",
+        socketKind: "pcm_source_int24",
+        title: "GW1 Dispersive Steel-String Waveguide",
+        patchPrefix: "GW1",
         controls: [
-          { key: "stringGauge", label: "String Gauge", min: 0, max: 3, def: 1 },
-          { key: "pickMaterial", label: "Pick Material", min: 0, max: 3, def: 2 },
-          { key: "bridgeWoodDamp", label: "Bridge Wood Damp", min: 0, max: 3, def: 1 },
-          { key: "pickupCoilVoicing", label: "Pickup Voicing", min: 0, max: 3, def: 0 },
-          { key: "doubleTrackMode", label: "Double-Track Lock", min: 0, max: 3, def: 1 },
-          { key: "sympatheticCoupling", label: "Bridge Resonance", min: 0, max: 3, def: 1 }
+          { key: "stringGauge", label: "String Gauge", bits: 2, min: 0, max: 3, def: 1, options: ["0: Light 9-42 Slinky", "1: Studio 10-46 Nickel", "2: Medium 11-49 Wound", "3: Heavy 12-54 Drop"] },
+          { key: "pickMaterial", label: "Pick Material", bits: 2, min: 0, max: 3, def: 2, options: ["0: Thumb & Felt", "1: Warm 60-mil Nylon", "2: Crisp 73-mil Tortex", "3: Heavy 114-mil Attack"] },
+          { key: "bridgeWoodDamp", label: "Bridge Wood Damp", bits: 2, min: 0, max: 3, def: 1, options: ["0: Bright Brass Saddle", "1: Balanced Alder Bridge", "2: Warm Mahogany Sustain", "3: Muted Hollowbody"] },
+          { key: "pickupCoilVoicing", label: "Pickup Voicing", bits: 2, min: 0, max: 3, def: 0, options: ["0: Bridge PAF Humbucker", "1: Neck Alnico Single", "2: Pos-4 Dual-Coil Quack", "3: Hot Ceramic Rock Wall"] },
+          { key: "doubleTrackMode", label: "Double-Track Lock", bits: 2, min: 0, max: 3, def: 1, options: ["0: Mono Direct Jack", "1: Tight Studio Double", "2: Wide Stereo Comb", "3: Quad Track Wall"] },
+          { key: "sympatheticCoupling", label: "Bridge Resonance", bits: 2, min: 0, max: 3, def: 1, options: ["0: Isolated Dry String", "1: Subtle Wood Coupling", "2: Open Sympathetic Halo", "3: Full Tailpiece Ring"] }
         ]
       },
       datum: function () {

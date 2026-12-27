@@ -276,7 +276,9 @@
         ]
       },
       uiSpec: {
-        socketKind: "pcm_insert_int24",
+        socketKind: "pcm_source_int24",
+        title: "FS1 Cyclotomic Fourier PADsynth",
+        patchPrefix: "FS1",
         controls: [
           {
             key: "voiceFamily",
@@ -302,7 +304,7 @@
             bits: 2,
             min: 0,
             max: 3,
-            def: 2,
+            def: 0,
             options: ["0: Locked Crystal", "1: Tight Wire (+-2c)", "2: Natural String (+-5c)", "3: Sympathetic Ensemble"]
           },
           {
@@ -311,7 +313,7 @@
             bits: 2,
             min: 0,
             max: 3,
-            def: 1,
+            def: 0,
             options: ["0: Pure Harmonic", "1: Nickel-Wound Core", "2: Heavy Baritone Wire", "3: Plate/Shell Eigenmodes"]
           },
           {
@@ -329,7 +331,7 @@
             bits: 2,
             min: 0,
             max: 3,
-            def: 1,
+            def: 0,
             options: ["0: Crystal Ideal Clean DI", "1: Balanced Alder + H2", "2: Mahogany + Triode H2", "3: Thick Analog Tape Glow"]
           },
           {
@@ -1929,6 +1931,8 @@
       },
       uiSpec: {
         socketKind: "pcm_insert_int24",
+        title: "VF1 Fourier Voice Foundry & Mid-Scoop",
+        patchPrefix: "VF1",
         controls: [
           { key: "evenOddMode", label: "Even / Odd Harmonic Balance", bits: 2, min: 0, max: 3, def: 1, options: ["0: Hollow Odd Quack", "1: Natural Balanced (Datum)", "2: Warm Even Triode H2", "3: Rich Octave Bloom H2/H4"] },
           { key: "combFocus", label: "Pickup / Formant Comb Node", bits: 2, min: 0, max: 3, def: 1, options: ["0: Wide Neck Hollow", "1: Natural Comb (Datum)", "2: Vocal-Mid Formant Peak", "3: Tight Bridge Bite"] },
@@ -2051,7 +2055,9 @@
         ]
       },
       uiSpec: {
-        socketKind: "pcm_insert_int24",
+        socketKind: "pcm_source_int24",
+        title: "RS1 Native Rosetta 3-Seed Rotor",
+        patchPrefix: "RS1",
         controls: [
           { key: "seedKind", label: "Rosetta Physical Seed", bits: 2, min: 0, max: 3, def: 0, options: ["0: Metal String (S27 chi_4)", "1: Hyper-String + 1:2 Sub-Rotor", "2: Vibrating Skin (chi_-8 + P5)", "3: Bronze Plate (S17 Word_239)"] },
           { key: "hyperVoicing", label: "Harmonic Voicing", bits: 2, min: 0, max: 3, def: 0, options: ["0: 90s Hyper-Wall", "1: Liquid Singing Lead", "2: Industrial Razor Chug", "3: Glassy Shimmer Bell"] },
