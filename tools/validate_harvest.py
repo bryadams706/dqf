@@ -29,7 +29,34 @@ ALLOWED_DOMAINS = {
     "W_REF_PRIOR_BANK",
     "LEXEME_HOMOGRAPH_AUDIT",
 }
+FORBIDDEN_ECHO_KEYS = {
+    "notes",
+    "lyrics",
+    "melody",
+    "composer",
+    "artist",
+    "track",
+    "trackTitle",
+    "songTitle",
+    "album",
+    "representativeTracks",
+    "rawPcm",
+    "midiEvents",
+}
 FENCED_JSON_RE = re.compile(r"```(?:json)?\s*(\{[\s\S]*?\})\s*```")
+
+
+def assert_zero_echo_fence(node: Any, path_lbl: str, dom: str, errors: List[str]) -> None:
+    """Enforces ESSENCE-01 (2,-1)\\ surface-skin Exclusion Fence recursively across all domains."""
+    if isinstance(node, list):
+        for idx, item in enumerate(node):
+            assert_zero_echo_fence(item, f"{path_lbl}[{idx}]", dom, errors)
+    elif isinstance(node, dict):
+        for k, v in node.items():
+            if k in FORBIDDEN_ECHO_KEYS:
+                errors.append(f"{dom} {path_lbl} violates ESSENCE-01 Exclusion Fence ('{k}' forbidden)")
+            else:
+                assert_zero_echo_fence(v, f"{path_lbl}.{k}", dom, errors)
 
 
 def assert_pure_int_tree(node: Any, path_lbl: str, errors: List[str]) -> None:
@@ -92,6 +119,7 @@ def validate_packet_obj(pkt: Dict[str, Any]) -> List[str]:
             if not isinstance(ent, dict):
                 errs.append(f"entries[{idx}] must be an object")
                 continue
+            assert_zero_echo_fence(ent, f"entries[{idx}]", dom, errs)
             if dom in ("MUSIC_GENRE_ERA", "MUSIC_MACRO_FORM"):
                 for req_k in ("genreId", "displayName", "tempoBpm", "harmonicProfile", "instrumentationAndTone"):
                     if req_k not in ent:
@@ -227,9 +255,7 @@ def build_pilot_packets() -> List[Dict[str, Any]]:
                         "fxBus": {"roomWetBps": 1800, "delaySubdiv": "dotted_8th", "limiterMode": 2},
                     },
                     "songFormTrait": {"preferredArchetype": "anthem_quiet_loud_7", "introStemMask4": 5, "chorusStemMask4": 15},
-                    "representativeTracks": [
-                        {"artist": "Joy Division", "track": "Transmission", "year": 1979, "bpm": 135, "key": "D minor", "sourceRef": "S1"}
-                    ],
+                    "specimenTelemetry": {"specimenCount": 4, "eraDecade": 1970, "sourceRef": "S1"},
                 }
             ],
         },
@@ -280,7 +306,16 @@ def run_self_test() -> int:
     if not rejected:
         print("[HARVEST SELF-TEST FAIL] Float value was not rejected!", file=sys.stderr)
         return 1
-    print("[HARVEST SELF-TEST PASS] MUSIC_GENRE_ERA + KINEMATICS_SYSTEM packets verified (0 floats).")
+    # Confirm ESSENCE-01 Exclusion Fence blocks lyrics, notes, and artist/track echo on MUSIC_GENRE_ERA
+    leaked_pkt = json.loads(json.dumps(build_pilot_packets()[0]))
+    leaked_pkt["entries"][0]["lyrics"] = "Echoed chorus line"
+    leaked_pkt["entries"][0]["notes"] = [60, 63, 67]
+    leaked_pkt["entries"][0]["representativeTracks"] = [{"artist": "Echo", "track": "Leak"}]
+    fence_errs = validate_packet_obj(leaked_pkt)
+    if len(fence_errs) < 3:
+        print(f"[HARVEST SELF-TEST FAIL] Exclusion Fence missed MUSIC_GENRE_ERA leaks: {fence_errs}", file=sys.stderr)
+        return 1
+    print("[HARVEST SELF-TEST PASS] MUSIC_GENRE_ERA + KINEMATICS_SYSTEM + Universal ESSENCE-01 Fence verified (0 floats).")
     return 0
 
 

@@ -51,7 +51,8 @@
         out: "Zero-melody StyleRig integer envelope { mx1Hex, sx1Hex, genreId, tonicHz, bpm, timeSig, macroForm, progSeed, verseCx1, chorusCx1, genre29, dist13, fx12, cym12, grav16, prod12, arr12, base12, pocketMask8 }",
         l1: "Peels {{skin_tap}} melodies, titles, and lyrics at the Exclusion Fence while extracting pure-integer harmonic, rhythmic, and guitar-voicing descriptors.",
         eq: "code16 = genreIdx | (formIdx << 4) | (meterIdx << 8) | (arpIdx << 11) | (minorFlag << 14) | (highGainFlag << 15)",
-        l3: "Runs bounded Inverse-L02 preimage search (CRC_v2 + D_snap <= 7) and packs 6 toggleable era/technique Style Atlas packs sealed via {{ecc_chiral16}}.",
+        l3: "Runs bidirectional Phi_s/Psi_d + [S31] (4,4) + 4-bar cyclic-rotation Inverse-L02 preimage search and packs 6 toggleable era/technique Style Atlas packs + MX1R lossless rig wires sealed via {{ecc_chiral16}}.",
+        rosettaRef: ["KERNEL", "L01", "L02", "S08", "S31", "S37", "S38"],
         patch: {
           prefix: "MX1",
           base: 262144,
@@ -283,51 +284,99 @@
           };
         }
 
-        // ---- 2. Bounded Inverse-L02 Progression Miner (crc + dsnap <= 7, dsnap <= 4) ----
+        // ---- 2. Bidirectional Phi_s / Psi_d + [S31] (4, 4) + Cyclic-Phase Inverse-L02 Progression Miner ----
         var _invProgCache = null;
 
         function getInverseL02ProgIndex() {
           if (_invProgCache) return _invProgCache;
           var byKey = Object.create(null);
+          var byDuplexKey = Object.create(null);
+          var byDyadKey = Object.create(null);
           var list = [];
-          // Seed canonical hand-verified progressions first so well-known coordinates win ties
+          // 1. Seed canonical hand-verified progressions first so well-known coordinates win ties
           var lib8 = progOps.PROGRESSION_LIBRARY_8 || [];
           for (var p = 0; p < lib8.length; p++) {
             var ps = lib8[p].seed;
-            registerCandidateSeed(ps[0], ps[1], byKey, list);
+            registerCandidateSeed(ps[0], ps[1], byKey, byDuplexKey, byDyadKey, list);
           }
-          // Enumerate 4-quadrant preimage tree up to crc in 0..3, dsnap in 1..4 (crc + dsnap <= 6) -> < 1500 states in ~6 ms
+          // 2. Seed all 8 canonical Rosetta [S31] (CRC_v2, D_snap) == (4, 4) Universal Intruder-Shell Funnels
+          var S31_SEEDS_8 = [[4, 3], [5, 4], [6, 5], [7, 5], [9, 4], [7, 6], [11, 5], [9, 7]];
+          for (var s31 = 0; s31 < S31_SEEDS_8.length; s31++) {
+            var sc = S31_SEEDS_8[s31][0], sd = S31_SEEDS_8[s31][1];
+            var zIso = 4 * sc + 8 * sd - 2;
+            registerCandidateSeed(8 * sc + 8 * sd - 4, zIso, byKey, byDuplexKey, byDyadKey, list);
+            registerCandidateSeed(8 * sc + 8 * sd - 3, zIso, byKey, byDuplexKey, byDyadKey, list);
+            registerCandidateSeed(8 * sc + 8 * sd - 2, zIso, byKey, byDuplexKey, byDyadKey, list);
+          }
+          // 3. Enumerate 4-quadrant preimage tree up to crc in 0..4, dsnap in 1..4 (crc + dsnap <= 6)
           for (var d = 1; d <= 4; d++) {
-            for (var c = 0; c <= 3; c++) {
+            for (var c = 0; c <= 4; c++) {
               if (c + d > 6) continue;
-              var census = l02Ops.expandPreimages(c, d); var coords = (census && Array.isArray(census.all)) ? census.all : (Array.isArray(census) ? census : []);
+              var census = l02Ops.expandPreimages(c, d);
+              var coords = (census && Array.isArray(census.all)) ? census.all : (Array.isArray(census) ? census : []);
               for (var k = 0; k < coords.length; k++) {
                 var pair = coords[k];
                 if (Math.abs(pair[0]) > 4096 || Math.abs(pair[1]) > 4096) continue;
-                registerCandidateSeed(pair[0], pair[1], byKey, list);
+                registerCandidateSeed(pair[0], pair[1], byKey, byDuplexKey, byDyadKey, list);
               }
             }
           }
-          _invProgCache = { byKey: byKey, entries: list };
+          _invProgCache = { byKey: byKey, byDuplexKey: byDuplexKey, byDyadKey: byDyadKey, entries: list };
           return _invProgCache;
         }
 
-        function registerCandidateSeed(a, b, byKey, list) {
+        function registerCandidateSeed(a, b, byKey, byDuplexKey, byDyadKey, list) {
           if (a === 0 && b === 0) return;
           var comp = progOps.compileChordProgression([a, b], 0);
           var chs = comp.chords || [];
-          if (chs.length < 3 || chs.length > 6) return;
+          if (chs.length < 2 || chs.length > 6) return;
           var idxs = [];
           for (var i = 0; i < chs.length; i++) {
             idxs.push(progOps.findNearestRomanPaletteIdx(chs[i]));
           }
-          var key = idxs.join(",");
           var absNorm = Math.abs(z2Ops.norm53(a, b));
+          var seedPair = [cleanZero(a), cleanZero(b)];
+          if (chs.length === 2) {
+            var dKeyFwd = idxs[0] + "," + idxs[1];
+            if (!byDyadKey[dKeyFwd] || absNorm < byDyadKey[dKeyFwd].absNorm) {
+              byDyadKey[dKeyFwd] = { seed: seedPair, orbitDir: "Phi_s", absNorm: absNorm };
+            }
+            var dKeyRev = idxs[1] + "," + idxs[0];
+            if (!byDyadKey[dKeyRev] || absNorm < byDyadKey[dKeyRev].absNorm) {
+              byDyadKey[dKeyRev] = { seed: seedPair, orbitDir: "Psi_d", absNorm: absNorm };
+            }
+            return;
+          }
+          var key = idxs.join(",");
           var existing = byKey[key];
           if (!existing || absNorm < existing.absNorm) {
-            var rec = { seed: [cleanZero(a), cleanZero(b)], indices: idxs, absNorm: absNorm, summary: comp.summary };
+            var rec = { seed: seedPair, indices: idxs, absNorm: absNorm, summary: comp.summary };
             byKey[key] = rec;
             list.push(rec);
+          }
+          // Index bidirectional (Phi_s contraction + Psi_d tension expansion) & cyclic bar phase rotations (*k)
+          var nLen = idxs.length;
+          for (var dir = 0; dir <= 1; dir++) {
+            var dirArr = dir === 0 ? idxs : idxs.slice().reverse();
+            var dirLbl = dir === 0 ? "Phi_s" : "Psi_d";
+            for (var rot = 0; rot < nLen; rot++) {
+              var rotIdxs = [];
+              for (var r = 0; r < nLen; r++) rotIdxs.push(dirArr[(rot + r) % nLen]);
+              var rKey = rotIdxs.join(",");
+              var pen = dir * 2 + (rot === 0 ? 0 : 1);
+              var curDup = byDuplexKey[rKey];
+              if (!curDup || pen < curDup.penalty || (pen === curDup.penalty && absNorm < curDup.absNorm)) {
+                byDuplexKey[rKey] = {
+                  seed: seedPair,
+                  orbitDir: dirLbl,
+                  phaseRot: rot,
+                  indices: rotIdxs,
+                  absNorm: absNorm,
+                  penalty: pen,
+                  baseSummary: comp.summary
+                };
+              }
+            }
           }
         }
 
@@ -344,10 +393,13 @@
           var cx1Code = progOps.encodeCustomProg16(pad4);
           var cx1Hex = progOps.packProgPatchHex(cx1Code);
           var idxDb = getInverseL02ProgIndex();
-          var exactRec = idxDb.byKey[idxs.join(",")];
+          var joinedKey = idxs.join(",");
+          var exactRec = idxDb.byKey[joinedKey];
           if (exactRec) {
             return {
               exactL02: 1,
+              orbitDir: "Phi_s",
+              phaseRot: 0,
               progSeed: [exactRec.seed[0], exactRec.seed[1]],
               cx1Code16: cx1Code,
               cx1Hex: cx1Hex,
@@ -355,7 +407,22 @@
               summary: exactRec.summary
             };
           }
-          // Find nearest directional L02 orbit by circular palette distance
+          // Check Psi_d reverse tension climb & cyclic bar phase-shifted exact L02 orbits
+          var dupRec = idxDb.byDuplexKey[joinedKey];
+          if (dupRec) {
+            var dupComp = progOps.compileCustomRomanProgression(pad4, 0);
+            return {
+              exactL02: 1,
+              orbitDir: dupRec.orbitDir,
+              phaseRot: dupRec.phaseRot,
+              progSeed: [dupRec.seed[0], dupRec.seed[1]],
+              cx1Code16: cx1Code,
+              cx1Hex: cx1Hex,
+              indices: idxs,
+              summary: dupComp.summary
+            };
+          }
+          // Find nearest directional L02 orbit by circular palette distance, plus 2-arc duplex dyad decomposition
           var bestSeed = [-27, -17];
           var bestDist = 999999;
           var entries = idxDb.entries;
@@ -374,10 +441,19 @@
               bestSeed = [cand.seed[0], cand.seed[1]];
             }
           }
+          var dyadOpen = idxDb.byDyadKey[pad4[0] + "," + pad4[1]] || null;
+          var dyadClose = idxDb.byDyadKey[pad4[2] + "," + pad4[3]] || null;
           var cxComp = progOps.compileCustomRomanProgression(pad4, 0);
           return {
             exactL02: 0,
-            progSeed: bestSeed,
+            orbitDir: "Duplex2Arc",
+            phaseRot: 0,
+            duplexExact: (dyadOpen && dyadClose) ? 1 : 0,
+            duplexSeeds: [
+              dyadOpen ? [dyadOpen.seed[0], dyadOpen.seed[1]] : bestSeed,
+              dyadClose ? [dyadClose.seed[0], dyadClose.seed[1]] : bestSeed
+            ],
+            progSeed: dyadClose ? [dyadClose.seed[0], dyadClose.seed[1]] : bestSeed,
             cx1Code16: cx1Code,
             cx1Hex: cx1Hex,
             indices: pad4,
@@ -1657,12 +1733,10 @@
           var majorVotes = acc.pcHist12[(dominantPc + 4) % 12] + acc.pcHist12[(dominantPc + 9) % 12] + acc.pcHist12[(dominantPc + 11) % 12];
           var isMinor = minorVotes >= majorVotes ? 1 : 0;
 
-          var SEMI_TO_ROMAN_MIN = [0, 2, 4, 5, 6, 8, 10, 11, 13, 14, 15, 12];
-          var SEMI_TO_ROMAN_MAJ = [1, 2, 3, 5, 6, 7, 10, 11, 13, 14, 15, 12];
           var romanSeq = [];
           for (var br = 0; br < acc.barRootMidis.length && romanSeq.length < 4; br++) {
             var semiRel = (((acc.barRootMidis[br] - dominantPc) % 12) + 12) % 12;
-            romanSeq.push(isMinor ? SEMI_TO_ROMAN_MIN[semiRel] : SEMI_TO_ROMAN_MAJ[semiRel]);
+            romanSeq.push(isMinor ? SEMI_TO_ROMAN_MINOR_12[semiRel] : SEMI_TO_ROMAN_MAJOR_12[semiRel]);
           }
           if (romanSeq.length === 0) romanSeq = isMinor ? [0, 13, 5, 15] : [1, 11, 14, 7];
           var minedProg = mineInverseL02Progression(romanSeq);
@@ -1704,12 +1778,85 @@
           return rig;
         }
 
+        // Lossless Chiral16-sealed full StyleRig wire codec (MX1R:<lz62JsonDescriptor>) eliminating CLASS-39 parameter loss on round-trip
+        function packFullRigWire(rigIn) {
+          var rig = buildCompleteStyleRig(rigIn || {});
+          var compact = {
+            i: rig.id,
+            g: rig.genreId,
+            t: rig.tonicHz,
+            m: rig.isMinor,
+            b: rig.bpm,
+            s: rig.timeSig,
+            f: rig.macroForm,
+            p: rig.progSeed,
+            v: rig.verseCx1,
+            c: rig.chorusCx1,
+            r: rig.riffSeed,
+            k: rig.pocketMask8,
+            g29: rig.genre29,
+            d13: rig.dist13,
+            f12: rig.fx12,
+            y12: rig.cym12,
+            v16: rig.grav16,
+            p12: rig.prod12,
+            a12: rig.arr12,
+            b12: rig.base12
+          };
+          var bPort = ports.optional("wire.lz62_bundle");
+          if (bPort && typeof bPort.encode === "function") {
+            var sealed = bPort.encode(compact);
+            return "MX1R:" + JSON.stringify(sealed);
+          }
+          return "MX1J:" + JSON.stringify(compact);
+        }
+
+        function unpackFullRigWire(wireStr) {
+          var s = String(wireStr || "").trim();
+          var compact = null;
+          if (s.indexOf("MX1R:") === 0) {
+            var bPort = ports.optional("wire.lz62_bundle");
+            if (!bPort || typeof bPort.decode !== "function") {
+              throw new Error("dqf.style_harvester: wire.lz62_bundle required to decode MX1R wire.");
+            }
+            var desc = JSON.parse(s.slice(5));
+            compact = bPort.decode(desc);
+          } else if (s.indexOf("MX1J:") === 0) {
+            compact = JSON.parse(s.slice(5));
+          } else {
+            throw new Error("dqf.style_harvester: expected MX1R: or MX1J: full-rig wire prefix.");
+          }
+          return buildCompleteStyleRig({
+            id: compact.i,
+            genreId: compact.g,
+            tonicHz: compact.t,
+            isMinor: compact.m,
+            bpm: compact.b,
+            timeSig: compact.s,
+            macroForm: compact.f,
+            progSeed: compact.p,
+            verseCx1: compact.v,
+            chorusCx1: compact.c,
+            riffSeed: compact.r,
+            pocketMask8: compact.k,
+            genre29: compact.g29,
+            dist13: compact.d13,
+            fx12: compact.f12,
+            cym12: compact.y12,
+            grav16: compact.v16,
+            prod12: compact.p12,
+            arr12: compact.a12,
+            base12: compact.b12
+          });
+        }
+
         function encodeStyleSource(input) {
           if (typeof input === "number") return encodeSx16(decodeSx16(input));
           if (input instanceof Uint8Array) return peelMidiBytes(input);
           if (Array.isArray(input)) return peelMidiBytes(new Uint8Array(input));
           if (typeof input === "string") {
             var trimmed = input.trim();
+            if (trimmed.indexOf("MX1R:") === 0 || trimmed.indexOf("MX1J:") === 0) return unpackFullRigWire(trimmed);
             if (/^(?:MX1|SX1)[0-9A-Fa-f]{8}$/i.test(trimmed)) return decodeStyleTarget(trimmed);
             if (trimmed.indexOf("new_measure") >= 0 || trimmed.indexOf("wait:") >= 0 || /(?:distorted|clean|leads)\d*:note:s[1-6]:f\d+/.test(trimmed)) return peelDadaGpTokens(trimmed);
             return peelChordOrTabText(trimmed);
@@ -1729,6 +1876,9 @@
         function decodeStyleTarget(rigOrHex) {
           if (typeof rigOrHex === "string") {
             var s = rigOrHex.trim();
+            if (s.indexOf("MX1R:") === 0 || s.indexOf("MX1J:") === 0) {
+              return unpackFullRigWire(s);
+            }
             if (/^(?:MX1|SX1)[0-9A-Fa-f]{8}$/i.test(s)) {
               var healed = unpackAndHealStyleHex(s);
               var d = healed.decoded;
@@ -1781,6 +1931,8 @@
             unpackAndHealPatchHex: unpackAndHealStyleHex,
             packStyleHex: packStyleHex,
             unpackAndHealStyleHex: unpackAndHealStyleHex,
+            packFullRigWire: packFullRigWire,
+            unpackFullRigWire: unpackFullRigWire,
             mineInverseL02Progression: mineInverseL02Progression,
             buildCompleteStyleRig: buildCompleteStyleRig,
             peelChordOrTabText: peelChordOrTabText,
@@ -1817,8 +1969,16 @@
             if (peeledGp.bpm !== 120 || !peeledGp.peelTelemetry || peeledGp.peelTelemetry.ascPickSteps < 2 || peeledGp.peelTelemetry.octaveBps <= 0 || JSON.stringify(peeledGp).indexOf("Secret_GP") >= 0) return false;
             var minedG = mineInverseL02Progression([13, 5, 8, 1]);
             var minedP = mineInverseL02Progression([4, 15, 13, 0]);
+            // Verify Psi_d reverse tension climb + [S31] (4,4) funnel coverage + DadaGP Major IV=9 fix + MX1R lossless full-rig round-trip
+            var minedAnthem = mineInverseL02Progression([1, 12, 14, 9]);
+            var minedS31 = mineInverseL02Progression([9, 12, 7, 1]);
             if (minedG.exactL02 !== 1 || !Array.isArray(minedG.progSeed)) return false;
             if (minedP.exactL02 !== 1 || !Array.isArray(minedP.progSeed)) return false;
+            if (minedAnthem.exactL02 !== 1 || minedS31.exactL02 !== 1) return false;
+            var dadaMajIv = "tempo:124 new_measure clean0:note:s5:f3 clean0:note:s3:f5 clean0:note:s2:f5 wait:1920 new_measure clean0:note:s6:f1 wait:1920 new_measure clean0:note:s6:f3 wait:1920 new_measure clean0:note:s5:f3 wait:1920";
+            var peeledMajIv = peelDadaGpTokens(dadaMajIv);
+            var majDec4 = progOps.decodeCustomProg16(peeledMajIv.chorusCx1);
+            if (!Array.isArray(majDec4) || majDec4[1] !== 9) return false;
 
             // 3. Exclusion-Fence Chord + ASCII Guitar Tab peel retains 0 lyric words and extracts distinct Verse/Chorus CX1 + Drop-D 147 Hz
             var sampleSheet = [
@@ -1837,6 +1997,30 @@
             if (peeledTxt.tonicHz !== 147 || peeledTxt.bpm !== 118 || peeledTxt.timeSig !== "7_8") return false;
             if (peeledTxt.verseCx1 < 0 || peeledTxt.chorusCx1 < 0 || peeledTxt.verseCx1 === peeledTxt.chorusCx1) return false;
             if (JSON.stringify(peeledTxt).indexOf("Secret Band") >= 0) return false;
+            var fullWire = packFullRigWire(peeledTxt);
+            var fullRound = decodeStyleTarget(fullWire);
+            if (
+              fullRound.tonicHz !== peeledTxt.tonicHz ||
+              fullRound.bpm !== peeledTxt.bpm ||
+              fullRound.timeSig !== peeledTxt.timeSig ||
+              fullRound.verseCx1 !== peeledTxt.verseCx1 ||
+              fullRound.chorusCx1 !== peeledTxt.chorusCx1 ||
+              fullRound.progSeed[0] !== peeledTxt.progSeed[0] ||
+              fullRound.progSeed[1] !== peeledTxt.progSeed[1]
+            ) {
+              return false;
+            }
+            if (fullWire.indexOf("MX1R:") === 0) {
+              var badDesc = JSON.parse(fullWire.slice(5));
+              badDesc.tag16 = badDesc.tag16 === "#0000" ? "#FFFF" : "#0000";
+              var tamperedThrew = false;
+              try {
+                decodeStyleTarget("MX1R:" + JSON.stringify(badDesc));
+              } catch (_eTamper) {
+                tamperedThrew = true;
+              }
+              if (!tamperedThrew) return false;
+            }
 
             // 4. Multi-track MIDI peel produces valid zero-melody StyleRig with 0 notes array leaked
             var midiBytes = midiOps.encodeMidiJi({

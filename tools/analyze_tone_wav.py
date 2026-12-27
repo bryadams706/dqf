@@ -45,6 +45,18 @@ HELIX_SIN_Q64 = (
 )
 
 
+def int_isqrt(n_in: int) -> int:
+    n = int(n_in)
+    if n <= 0:
+        return 0
+    x = 1 << ((n.bit_length() + 1) >> 1)
+    while True:
+        y = (x + n // x) >> 1
+        if y >= x:
+            return x
+        x = y
+
+
 def sin256_q10(idx256: int) -> int:
     k = idx256 & 255
     q = k >> 6
@@ -102,7 +114,20 @@ def pack_fx1_hex(code12: int) -> str:
     return f"FX1{b0:02X}{b1:02X}{(tag >> 8) & 255:02X}{tag & 255:02X}"
 
 
-def decode_pcm_stereo_q15(raw_bytes: bytes, sampwidth: int, nchannels: int, max_frames: int) -> Tuple[List[int], List[int]]:
+def ieee32_bits_to_int24(u32: int) -> int:
+    sign = -1 if ((u32 >> 31) & 1) != 0 else 1
+    exp = (u32 >> 23) & 255
+    if exp == 0 or exp == 255 or exp < 103:
+        return 0
+    mant24 = (u32 & 8388607) | 8388608
+    shift = 127 - exp
+    mag = 8388607 if shift <= 0 else min(8388607, mant24 >> shift)
+    return sign * mag
+
+
+def decode_pcm_stereo_int24(
+    raw_bytes: bytes, sampwidth: int, nchannels: int, max_frames: int, fmt_tag: int = 1
+) -> Tuple[List[int], List[int]]:
     frame_bytes = sampwidth * nchannels
     if frame_bytes <= 0:
         raise ValueError("Invalid PCM frame width")
@@ -112,10 +137,10 @@ def decode_pcm_stereo_q15(raw_bytes: bytes, sampwidth: int, nchannels: int, max_
     if sampwidth == 2:
         for i in range(total_frames):
             base = i * frame_bytes
-            s_l = struct.unpack_from("<h", raw_bytes, base)[0]
-            s_r = struct.unpack_from("<h", raw_bytes, base + 2)[0] if nchannels >= 2 else s_l
-            left.append(int(s_l))
-            right.append(int(s_r))
+            s_l = int(struct.unpack_from("<h", raw_bytes, base)[0]) << 8
+            s_r = (int(struct.unpack_from("<h", raw_bytes, base + 2)[0]) << 8) if nchannels >= 2 else s_l
+            left.append(s_l)
+            right.append(s_r)
     elif sampwidth == 3:
         for i in range(total_frames):
             base = i * frame_bytes
@@ -130,35 +155,71 @@ def decode_pcm_stereo_q15(raw_bytes: bytes, sampwidth: int, nchannels: int, max_
                     v_r -= 16777216
             else:
                 v_r = v_l
-            left.append(v_l >> 8)
-            right.append(v_r >> 8)
+            left.append(v_l)
+            right.append(v_r)
+    elif sampwidth == 4:
+        for i in range(total_frames):
+            base = i * frame_bytes
+            if fmt_tag == 3:
+                v_l = ieee32_bits_to_int24(struct.unpack_from("<I", raw_bytes, base)[0])
+                v_r = ieee32_bits_to_int24(struct.unpack_from("<I", raw_bytes, base + 4)[0]) if nchannels >= 2 else v_l
+            else:
+                v_l = int(struct.unpack_from("<i", raw_bytes, base)[0]) >> 8
+                v_r = (int(struct.unpack_from("<i", raw_bytes, base + 4)[0]) >> 8) if nchannels >= 2 else v_l
+            left.append(v_l)
+            right.append(v_r)
     else:
-        raise ValueError(f"Unsupported WAV sample width {sampwidth} bytes (expected 2 or 3 for 16/24-bit PCM)")
+        raise ValueError(f"Unsupported WAV sample width {sampwidth} bytes (expected 2, 3, or 4)")
     return left, right
 
 
-def analyze_pcm_q15(left: List[int], right: List[int], sample_rate: int) -> Dict[str, Any]:
+def decode_pcm_stereo_q15(raw_bytes: bytes, sampwidth: int, nchannels: int, max_frames: int) -> Tuple[List[int], List[int]]:
+    l24, r24 = decode_pcm_stereo_int24(raw_bytes, sampwidth, nchannels, max_frames, 1)
+    return [x >> 8 for x in l24], [x >> 8 for x in r24]
+
+
+def _normalize_l01_4band_bps(e_sub: int, e_body: int, e_bite: int, e_fizz: int) -> Tuple[int, int, int, int]:
+    """Enforces Rosetta [L01] (1, 0) == 10,000 bps exact conservation with dominant-slot remainder absorption."""
+    raw = [max(1, e_sub), max(1, e_body), max(1, e_bite), max(1, e_fizz)]
+    tot = sum(raw)
+    out = [max(1, (v * 10000) // tot) for v in raw]
+    dom = max(range(4), key=lambda idx: out[idx])
+    out[dom] += 10000 - sum(out)
+    return out[0], out[1], out[2], out[3]
+
+
+def analyze_pcm_int24(left: List[int], right: List[int], sample_rate: int) -> Dict[str, Any]:
     n = len(left)
     if n < 64:
         raise ValueError("WAV clip requires at least 64 samples for tone harvesting")
+    sr = max(8000, int(sample_rate))
 
     pos_peak = 1
     neg_peak = 1
     sum_abs_mid = 0
     sum_abs_side = 0
+    sq_mid_sh8 = 0
     zero_crossings = 0
+
+    # Sample-rate-scaled 1-pole alphas (~180 Hz, ~750 Hz, ~2800 Hz) with Rosetta Line-2 Phi_s remainder carry (0 DC ratchet!)
+    a_sub = max(4, min(256, (24 * 48000 + (sr >> 1)) // sr))
+    a_body = max(16, min(512, (96 * 48000 + (sr >> 1)) // sr))
+    a_mid = max(64, min(920, (320 * 48000 + (sr >> 1)) // sr))
 
     lp_sub = 0
     lp_body = 0
     lp_mid = 0
+    rem_sub = 0
+    rem_body = 0
+    rem_mid = 0
     e_sub = 1
     e_body = 1
     e_bite = 1
     e_fizz = 1
 
-    atk_end = min(n, max(32, (sample_rate * 50) // 1000))
-    tail_start = min(n - 16, max(atk_end, (sample_rate * 200) // 1000))
-    tail_end = min(n, max(tail_start + 16, (sample_rate * 450) // 1000))
+    atk_end = min(n, max(32, (sr * 50) // 1000))
+    tail_start = min(n - 16, max(atk_end, (sr * 200) // 1000))
+    tail_end = min(n, max(tail_start + 16, (sr * 450) // 1000))
     atk_sum = 0
     tail_sum = 0
 
@@ -174,6 +235,8 @@ def analyze_pcm_q15(left: List[int], right: List[int], sample_rate: int) -> Dict
         abs_s = s if s >= 0 else -s
         sum_abs_mid += abs_m
         sum_abs_side += abs_s
+        m_sh8 = m >> 8
+        sq_mid_sh8 += m_sh8 * m_sh8
         if i > 0 and ((prev_m < 0 and m >= 0) or (prev_m >= 0 and m < 0)):
             zero_crossings += 1
         prev_m = m
@@ -183,24 +246,37 @@ def analyze_pcm_q15(left: List[int], right: List[int], sample_rate: int) -> Dict
         if tail_start <= i < tail_end:
             tail_sum += abs_m
 
-        # Integer 1-pole dyadic cascade (alpha = 24/1024 ~180 Hz, 96/1024 ~750 Hz, 320/1024 ~2800 Hz @ 48 kHz)
-        lp_sub += ((m - lp_sub) * 24) >> 10
-        lp_body += ((m - lp_body) * 96) >> 10
-        lp_mid += ((m - lp_mid) * 320) >> 10
+        # Rosetta Line-2 Phi_s remainder-conserving step: (step << 10) + rem_next === acc (0 negative-floor DC stall)
+        acc_sub = (m - lp_sub) * a_sub + rem_sub
+        step_sub = acc_sub >> 10
+        rem_sub = acc_sub & 1023
+        lp_sub += step_sub
 
-        band_sub = lp_sub
-        band_body = lp_body - lp_sub
-        band_bite = lp_mid - lp_body
-        band_fizz = m - lp_mid
+        acc_body = (m - lp_body) * a_body + rem_body
+        step_body = acc_body >> 10
+        rem_body = acc_body & 1023
+        lp_body += step_body
 
-        e_sub += abs(band_sub)
-        e_body += abs(band_body)
-        e_bite += abs(band_bite)
-        e_fizz += abs(band_fizz)
+        acc_mid = (m - lp_mid) * a_mid + rem_mid
+        step_mid = acc_mid >> 10
+        rem_mid = acc_mid & 1023
+        lp_mid += step_mid
 
-    peak_q15 = max(pos_peak, neg_peak, 1)
-    mean_abs_q15 = max(1, sum_abs_mid // n)
-    crest_bps = (mean_abs_q15 * 10000) // peak_q15
+        b_sub = lp_sub >> 7
+        b_body = (lp_body - lp_sub) >> 7
+        b_bite = (lp_mid - lp_body) >> 7
+        b_fizz = (m - lp_mid) >> 7
+
+        e_sub += b_sub * b_sub
+        e_body += b_body * b_body
+        e_bite += b_bite * b_bite
+        e_fizz += b_fizz * b_fizz
+
+    peak_24 = max(pos_peak, neg_peak, 1)
+    mean_abs_24 = max(1, sum_abs_mid // n)
+    rms_24 = max(1, int_isqrt(sq_mid_sh8 // n) << 8)
+    crest_permil = (peak_24 * 1000) // rms_24
+    crest_bps = (mean_abs_24 * 10000) // peak_24
     asym_bps = (pos_peak * 10000) // max(1, pos_peak + neg_peak)
     stereo_width_bps = (sum_abs_side * 10000) // max(1, sum_abs_mid + sum_abs_side)
 
@@ -208,16 +284,10 @@ def analyze_pcm_q15(left: List[int], right: List[int], sample_rate: int) -> Dict
     tail_mean = tail_sum // max(1, tail_end - tail_start)
     sustain_hold_bps = min(10000, (tail_mean * 10000) // max(1, atk_mean))
 
-    total_band_e = max(1, e_sub + e_body + e_bite + e_fizz)
-    sub_bps = (e_sub * 10000) // total_band_e
-    body_bps = (e_body * 10000) // total_band_e
-    bite_bps = (e_bite * 10000) // total_band_e
-    fizz_bps = (e_fizz * 10000) // total_band_e
+    sub_bps, body_bps, bite_bps, fizz_bps = _normalize_l01_4band_bps(e_sub, e_body, e_bite, e_fizz)
+    est_freq_hz = max(40, (zero_crossings * sr) // max(1, 2 * n))
 
-    est_freq_hz = max(40, (zero_crossings * sample_rate) // max(1, 2 * n))
-
-    # Map crest & harmonic density to DX1 13-bit fields
-    # crest_bps high (>= 5200) -> heavy clipped square/wall; low (< 3400) -> clean/edge-of-breakup
+    # Map crest & L2 harmonic density to DX1 13-bit fields
     if crest_bps >= 5800:
         drive_idx = 7
         topology = 3 if (sub_bps + body_bps) >= 4800 else 4
@@ -258,7 +328,6 @@ def analyze_pcm_q15(left: List[int], right: List[int], sample_rate: int) -> Dict
     else:
         sustain_comp = 0
 
-    # Pickup inference: high body + low fizz -> Neck Strat (1); mid notch + bright fizz -> Pos-4 Quack (2); bite dominant -> Bridge HB (0)
     if body_bps >= 3600 and fizz_bps < 2200:
         pickup_mode = 1
     elif fizz_bps >= 2800 and bite_bps < 2600:
@@ -274,9 +343,10 @@ def analyze_pcm_q15(left: List[int], right: List[int], sample_rate: int) -> Dict
     fx_code = encode_fx12(chorus_mode, 5, delay_mix, limiter_mode, 1)
 
     return {
-        "sampleRate": int(sample_rate),
+        "sampleRate": int(sr),
         "frameCount": int(n),
         "estimatedHz": int(est_freq_hz),
+        "crestPermil": int(crest_permil),
         "crestDensityBps": int(crest_bps),
         "positiveAsymmetryBps": int(asym_bps),
         "sustainHoldBps": int(sustain_hold_bps),
@@ -309,15 +379,44 @@ def analyze_pcm_q15(left: List[int], right: List[int], sample_rate: int) -> Dict
     }
 
 
+def analyze_pcm_q15(left: List[int], right: List[int], sample_rate: int) -> Dict[str, Any]:
+    """Backward-compatible Q15 entry point; promotes Q15 inputs to full 24-bit before Phi_s filtering."""
+    peak_in = max(max((abs(x) for x in left), default=0), max((abs(y) for y in right), default=0))
+    if peak_in <= 32768:
+        return analyze_pcm_int24([x << 8 for x in left], [y << 8 for y in right], sample_rate)
+    return analyze_pcm_int24(left, right, sample_rate)
+
+
 def analyze_wav_bytes(wav_bytes: bytes, max_frames: int = 240000) -> Dict[str, Any]:
+    if len(wav_bytes) >= 44 and wav_bytes[:4] == b"RIFF" and wav_bytes[8:12] == b"WAVE":
+        pos = 12
+        fmt_tag = 1
+        nch = 1
+        sr = 48000
+        bits = 16
+        data_body = b""
+        while pos + 8 <= len(wav_bytes):
+            cid = wav_bytes[pos : pos + 4]
+            csz = struct.unpack_from("<I", wav_bytes, pos + 4)[0]
+            body = wav_bytes[pos + 8 : pos + 8 + csz]
+            if cid == b"fmt " and len(body) >= 16:
+                fmt_tag, nch, sr, _, _, bits = struct.unpack_from("<HHIIHH", body, 0)
+            elif cid == b"data":
+                data_body = body
+                break
+            pos += 8 + csz + (csz & 1)
+        if data_body:
+            sw = max(2, bits // 8)
+            l24, r24 = decode_pcm_stereo_int24(data_body, sw, max(1, nch), max_frames, fmt_tag)
+            return analyze_pcm_int24(l24, r24, sr)
     with wave.open(io.BytesIO(wav_bytes), "rb") as wf:
         nch = wf.getnchannels()
         sw = wf.getsampwidth()
         sr = wf.getframerate()
         nframes = min(max_frames, wf.getnframes())
         raw = wf.readframes(nframes)
-    left, right = decode_pcm_stereo_q15(raw, sw, nch, nframes)
-    return analyze_pcm_q15(left, right, sr)
+    left, right = decode_pcm_stereo_int24(raw, sw, nch, nframes, 1)
+    return analyze_pcm_int24(left, right, sr)
 
 
 def build_harvest_packet(
@@ -426,6 +525,19 @@ def run_self_test() -> int:
         return 1
     if fp_clean["fx1"]["chorusMode"] <= fp_fuzz["fx1"]["chorusMode"]:
         print("SELF-TEST FAIL: stereo-wide clip did not map to wider FX1 chorusMode.", file=sys.stderr)
+        return 1
+    for tag_lbl, fp_chk in (("clean", fp_clean), ("fuzz", fp_fuzz)):
+        bp = fp_chk["bandProfileBps"]
+        if bp["subBps"] + bp["bodyBps"] + bp["biteBps"] + bp["fizzBps"] != 10000:
+            print(f"SELF-TEST FAIL: {tag_lbl} bandProfileBps violated L01 10000-bps conservation: {bp}", file=sys.stderr)
+            return 1
+
+    # Verify Rosetta Line-2 Phi_s remainder carry prevents quiet-tail negative-floor sub-bass hallucination on a +-15 LSB 1200 Hz wave
+    quiet_1200hz = [-15 if (i % 40) < 20 else 15 for i in range(4800)]
+    fp_quiet = analyze_pcm_q15(quiet_1200hz, quiet_1200hz, 48000)
+    qbp = fp_quiet["bandProfileBps"]
+    if qbp["subBps"] + qbp["bodyBps"] + qbp["biteBps"] + qbp["fizzBps"] != 10000 or qbp["subBps"] > 450 or qbp["biteBps"] < 4200 or (qbp["biteBps"] + qbp["fizzBps"]) < 7000:
+        print(f"SELF-TEST FAIL: Phi_s remainder carry failed quiet 1200 Hz anti-DC-ratchet check: {qbp}", file=sys.stderr)
         return 1
 
     pkt = build_harvest_packet(fp_fuzz, "self_test_fuzz_250ms.wav", "seattle_fuzz_harvest_test")

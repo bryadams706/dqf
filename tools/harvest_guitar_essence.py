@@ -13,35 +13,61 @@ import json
 import sys
 
 
-def step_svf_q10(x_in, state, f_q10, q_q10):
-    hp = x_in - state[1] - ((q_q10 * state[0]) >> 10)
-    bp = state[0] + ((f_q10 * hp) >> 10)
-    lp = state[1] + ((f_q10 * bp) >> 10)
+def int_isqrt(n_in):
+    n = int(n_in)
+    if n <= 0:
+        return 0
+    x = 1 << ((n.bit_length() + 1) >> 1)
+    while True:
+        y = (x + n // x) >> 1
+        if y >= x:
+            return x
+        x = y
+
+
+def phi_shift10(raw_prod, rem_box, idx):
+    """Rosetta Line-2 Phi_s remainder-conserving >> 10: (out << 10) + rem_next === raw_prod + rem_prev."""
+    acc = raw_prod + rem_box[idx]
+    out = acc >> 10
+    rem_box[idx] = acc & 1023
+    return out
+
+
+def step_svf_q10(x_in, state, f_q10, q_q10, rem_box):
+    hp = x_in - state[1] - phi_shift10(q_q10 * state[0], rem_box, 0)
+    bp = state[0] + phi_shift10(f_q10 * hp, rem_box, 1)
+    lp = state[1] + phi_shift10(f_q10 * bp, rem_box, 2)
     state[0] = bp
     state[1] = lp
     state[2] = hp
     return state
 
 
-def normalize_q14_unity(raw_taps, target_dc=16384):
-    """Scales 128 integer taps so sum(abs) or DC gain is bounded without clipping Q10..Q24."""
-    l1_sum = sum(abs(v) for v in raw_taps)
+def normalize_q14_unity(raw_taps, target_dc=16384, mode="l1_bounded"):
+    """Normalizes 128 integer taps either to bounded L1 window (default) or exact isqrt L2 == target_dc (--l2-unity)."""
+    n = len(raw_taps)
+    tapered = list(raw_taps)
+    # Enforce smooth zero-edge tail tapering across final 16 taps BEFORE normalization so energy norm is exact
+    for i in range(max(0, n - 16), n):
+        rem = n - 1 - i
+        tapered[i] = (tapered[i] * rem) // 16
+    if mode == "l2_unity":
+        l2 = int_isqrt(sum(v * v for v in tapered))
+        if l2 <= 0:
+            out = [0] * n
+            out[0] = target_dc
+            return out
+        return [(v * target_dc + (l2 >> 1)) // l2 for v in tapered]
+    l1_sum = sum(abs(v) for v in tapered)
     if l1_sum <= 0:
-        out = [0] * len(raw_taps)
+        out = [0] * n
         out[0] = target_dc
         return out
-    # Normalize L1 norm to target_dc * 135 // 100 (~ +2.6 dB worst-case square-wave bound, ~0 dB broadband)
     budget = (target_dc * 138) // 100
-    scaled = [(v * budget) // l1_sum for v in raw_taps]
-    # Enforce exact zero-mean tail tapering across final 16 taps so 128-tap truncation never clicks
-    n = len(scaled)
-    for i in range(n - 16, n):
-        rem = n - 1 - i
-        scaled[i] = (scaled[i] * rem) // 16
-    return scaled
+    return [(v * budget) // l1_sum for v in tapered]
 
 
-def build_cab_fir128(profile_id):
+def build_cab_fir128(profile_id, norm_mode="l1_bounded"):
     """
     Excites a physical 4x12 closed-back birch speaker cabinet difference model
     with a Dirac impulse at sample 0 (Q20 = 1048576):
@@ -108,6 +134,10 @@ def build_cab_fir128(profile_id):
     th_st = [0, 0, 0]
     sc_st = [0, 0, 0]
     pr_st = [0, 0, 0]
+    th_rem = [0, 0, 0]
+    sc_rem = [0, 0, 0]
+    pr_rem = [0, 0, 0]
+    cone_rem = [0, 0, 0, 0]
     c1 = 0
     c2 = 0
     c3 = 0
@@ -116,35 +146,36 @@ def build_cab_fir128(profile_id):
 
     for i in range(n):
         x = refl[i]
-        step_svf_q10(x, th_st, thump_f, thump_q)
-        step_svf_q10(x, sc_st, scoop_f, scoop_q)
-        step_svf_q10(x, pr_st, pres_f, pres_q)
+        step_svf_q10(x, th_st, thump_f, thump_q, th_rem)
+        step_svf_q10(x, sc_st, scoop_f, scoop_q, sc_rem)
+        step_svf_q10(x, pr_st, pres_f, pres_q, pr_rem)
         shaped = (
             x
             + ((th_st[0] * thump_g) >> 10)
             + ((sc_st[0] * scoop_g) >> 10)
             + ((pr_st[0] * pres_g) >> 10)
         )
-        c1 += ((shaped - c1) * cone_cut) >> 10
-        c2 += ((c1 - c2) * cone_cut) >> 10
-        c3 += ((c2 - c3) * cone_cut) >> 10
-        c4 += ((c3 - c4) * cone_cut) >> 10
+        c1 += phi_shift10((shaped - c1) * cone_cut, cone_rem, 0)
+        c2 += phi_shift10((c1 - c2) * cone_cut, cone_rem, 1)
+        c3 += phi_shift10((c2 - c3) * cone_cut, cone_rem, 2)
+        c4 += phi_shift10((c3 - c4) * cone_cut, cone_rem, 3)
         raw[i] = c4 if poles == 4 else c3
 
-    return normalize_q14_unity(raw, 16384)
+    return normalize_q14_unity(raw, 16384, mode=norm_mode)
 
 
-def build_acoustic_body_fir128():
+def build_acoustic_body_fir128(norm_mode="l1_bounded"):
     """
     Sitka Spruce & East Indian Rosewood Dreadnought Top-Plate 128-tap Q14 IR:
-      - Direct bridge-saddle wood transfer + X-brace reflection lattice (11, 27, 49, 79 samples)
+      - Direct bridge-saddle wood transfer + Rosetta Line-9 Pell (1, 1)^k X-brace lattice (7, 17, 41, 70, 99 samples)
       - 4 coupled wood/cavity modes: 104 Hz Helmholtz, 218 Hz main spruce dipole,
         465 Hz cross-grain X-brace, 1180 Hz rosewood bridge-plate knock.
     """
     n = 128
     imp = [0] * n
     imp[0] = 1048576
-    reflections = [(9, -290), (23, 340), (41, -240), (67, 175), (94, -110)]
+    # Rosetta Line-9 Pell convergents (1,1)^{3..6}: (7,5), (17,12), (41,29), (99,70) -> maximally non-resonant X-brace delays!
+    reflections = [(7, -290), (17, 340), (41, -240), (70, 175), (99, -110)]
     excite = [0] * n
     for i in range(n):
         v = imp[i]
@@ -157,15 +188,20 @@ def build_acoustic_body_fir128():
     m_top = [0, 0, 0]
     m_xbr = [0, 0, 0]
     m_brg = [0, 0, 0]
+    r_helm = [0, 0, 0]
+    r_top = [0, 0, 0]
+    r_xbr = [0, 0, 0]
+    r_brg = [0, 0, 0]
+    r_wood = [0]
     wood_lp = 0
     raw = [0] * n
     for i in range(n):
         x = excite[i]
-        step_svf_q10(x, m_helm, 14, 240)
-        step_svf_q10(x, m_top, 29, 260)
-        step_svf_q10(x, m_xbr, 61, 300)
-        step_svf_q10(x, m_brg, 154, 340)
-        wood_lp += ((x - wood_lp) * 580) >> 10
+        step_svf_q10(x, m_helm, 14, 240, r_helm)
+        step_svf_q10(x, m_top, 29, 260, r_top)
+        step_svf_q10(x, m_xbr, 61, 300, r_xbr)
+        step_svf_q10(x, m_brg, 154, 340, r_brg)
+        wood_lp += phi_shift10((x - wood_lp) * 580, r_wood, 0)
         raw[i] = (
             ((wood_lp * 420) >> 10)
             + ((m_helm[0] * 560) >> 10)
@@ -173,38 +209,50 @@ def build_acoustic_body_fir128():
             + ((m_xbr[0] * 460) >> 10)
             + ((m_brg[0] * 380) >> 10)
         )
-    return normalize_q14_unity(raw, 16384)
+    return normalize_q14_unity(raw, 16384, mode=norm_mode)
 
 
-def verify_kernel(name, taps):
+def verify_kernel(name, taps, norm_mode="l1_bounded"):
     if len(taps) != 128:
         raise AssertionError(f"{name}: expected 128 taps, got {len(taps)}")
     l1 = sum(abs(v) for v in taps)
+    l2 = int_isqrt(sum(v * v for v in taps))
     dc = sum(taps)
     # Nyquist alternating-sign response (+1, -1, +1, -1...) measures 24 kHz fizz rejection!
     nyq = abs(sum(v if (idx & 1) == 0 else -v for idx, v in enumerate(taps)))
-    if l1 < 12000 or l1 > 26000:
+    if norm_mode == "l2_unity":
+        if abs(l2 - 16384) > 96:
+            raise AssertionError(f"{name}: L2 norm {l2} drifted from Q14 16384 unity")
+    elif l1 < 12000 or l1 > 26000:
         raise AssertionError(f"{name}: L1 norm {l1} outside safe Q14 window")
     if nyq * 6 > l1:
         raise AssertionError(f"{name}: insufficient Nyquist fizz attenuation (nyq={nyq}, l1={l1})")
-    return {"name": name, "len": 128, "dcSum": dc, "l1Sum": l1, "nyquistGain": nyq}
+    return {"name": name, "len": 128, "dcSum": dc, "l1Sum": l1, "l2NormQ14": l2, "nyquistGain": nyq}
 
 
 def main():
+    norm_mode = "l2_unity" if "--l2-unity" in sys.argv else "l1_bounded"
     kernels = {
-        "CAB_FIR128_TIGHT_MODERN_Q14": build_cab_fir128("tight_modern"),
-        "CAB_FIR128_V30_SM57_Q14": build_cab_fir128("v30_sm57"),
-        "CAB_FIR128_GREENBACK_R121_Q14": build_cab_fir128("greenback_r121"),
-        "CAB_FIR128_CLEAN_ALNICO_Q14": build_cab_fir128("clean_alnico"),
-        "BODY_FIR128_SITKA_DREAD_Q14": build_acoustic_body_fir128(),
+        "CAB_FIR128_TIGHT_MODERN_Q14": build_cab_fir128("tight_modern", norm_mode=norm_mode),
+        "CAB_FIR128_V30_SM57_Q14": build_cab_fir128("v30_sm57", norm_mode=norm_mode),
+        "CAB_FIR128_GREENBACK_R121_Q14": build_cab_fir128("greenback_r121", norm_mode=norm_mode),
+        "CAB_FIR128_CLEAN_ALNICO_Q14": build_cab_fir128("clean_alnico", norm_mode=norm_mode),
+        "BODY_FIR128_SITKA_DREAD_Q14": build_acoustic_body_fir128(norm_mode=norm_mode),
     }
-    stats = [verify_kernel(k, v) for k, v in kernels.items()]
+    stats = [verify_kernel(k, v, norm_mode=norm_mode) for k, v in kernels.items()]
+    if "--self-test" in sys.argv:
+        # Verify both L1-bounded and exact L2 == 16384 Q14 energy modes pass cleanly
+        for k in ("tight_modern", "v30_sm57", "greenback_r121", "clean_alnico"):
+            verify_kernel(k, build_cab_fir128(k, norm_mode="l2_unity"), norm_mode="l2_unity")
+        verify_kernel("sitka_dread", build_acoustic_body_fir128(norm_mode="l2_unity"), norm_mode="l2_unity")
+        print(f"[FIR128 SELF-TEST PASS] 5/5 Pell/Phi_s FIR128 kernels verified across L1 and L2=16384 modes.")
+        return 0
     if "--json" in sys.argv:
-        print(json.dumps({"stats": stats, "kernels": kernels}, indent=2))
+        print(json.dumps({"normMode": norm_mode, "stats": stats, "kernels": kernels}, indent=2))
     else:
         for st in stats:
             print(
-                f"[FIR128 OK] {st['name']}: dcSum={st['dcSum']} l1Sum={st['l1Sum']} nyquist={st['nyquistGain']}"
+                f"[FIR128 OK] {st['name']}: dcSum={st['dcSum']} l1Sum={st['l1Sum']} l2Q14={st['l2NormQ14']} nyquist={st['nyquistGain']}"
             )
         for k, arr in kernels.items():
             csv = ",".join(str(x) for x in arr)
