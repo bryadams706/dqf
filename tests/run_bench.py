@@ -81,6 +81,7 @@ SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
     "prime_kernel.js": ("prime",),
     "ui_studio.js": ("feedback_seal", "ui_q64_trig", "domain_skin"),
     "ui_page_layout.js": ("page_cartridge",),
+    "sieve_kitter.js": ("sieve_kitter",),
 }
 
 

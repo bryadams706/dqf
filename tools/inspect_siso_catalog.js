@@ -107,7 +107,8 @@ const CORE_BRICK_FILES = [
   "music_style_harvester.js",
   "prime_kernel.js",
   "ui_studio.js",
-  "ui_page_layout.js"
+  "ui_page_layout.js",
+  "sieve_kitter.js"
 ];
 
 for (let i = 0; i < CORE_BRICK_FILES.length; i++) {

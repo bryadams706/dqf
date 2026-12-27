@@ -181,6 +181,7 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "require('./src/music_writers_room.js');"
         "require('./src/music_style_harvester.js');"
         "require('./src/ui_page_layout.js');"
+        "require('./src/sieve_kitter.js');"
         "const B = globalThis.DQF.bricks;"
         "const Arr = B['dqf.guitar_arranger'].ops;"
         "const Bx = B['dqf.gravity_baseline'].ops;"
@@ -413,6 +414,7 @@ def build_one_page_guardrail_card_md(ui_whitelists: List[Tuple[str, List[str]]])
         "- **`CLASS-36..38` (Zero-Loss Wave Stack, `[S36]` Half-Angle Division, `Phi_s` Householder Carry & Pre-Regulated Galois Stereo):** Bootstrap `[S36]` `Q24` half-angles via `sin(theta) / (2 * cos(theta/2))` (`0 KB` LUTs), project state-local midpoint cosine `(xCur + xNext) / (2 * x0)`, carry 1-bit `Phi_s` parity remainders in `[S26]` `{226, 416, 626, 761}` cavities (`tailMaxAbs === 0`), keep Layer 1 & Layer 2 strictly linear (`nonlinearCount === 0`), and regulate joint `|a| + |b*sqrt(2)| <= 8388607` headroom before Galois projection.",
         "- **`CLASS-39` (Closed Bidirectional Orbital Transducer, Strict `assertOrbitalPort` `RangeError` Gates & `0-LSB` Galois `railB` Inverse):** Model dynamic seeds via bidirectional `dqf.orbital_wave_transducer` (`stepRev(stepFwd(s)) === s` across String/Membrane/Plate/Glottis), forbid silent `clampInt` coercion on external port inputs (`DQF.assertOrbitalPort` throws `RangeError` on out-of-domain integers, non-`10000` unity tuples, `NaN`, or `-0`), preserve command metadata on codec `decode(encode(cmd))` (`Gate 3C`), and invert Galois `bSqrt2` to `0 LSB` via `floor((65536 * y + 92681) / 92682)`.",
         "- **`CLASS-40` (Domain-Blind Layer-0 Bare-Seed Pressure Fence):** Keep Layer-0 pressure atoms (`rosetta_atoms.js`: `dqf.osc_rotor`, `dqf.env_s20`, `dqf.air_s17`, `dqf.orbit_couple`, `dqf.galois_dac`) 100% free of domain nouns (`freqTenths`, `sampleRate`, `bpm`, `pluckNode`, `drumKind`, `vowelId`) and `dqf.music_*` dependencies — tune strictly by dimensionless integer tick ratios `ratioNum : ratioDen` (`0 < 2 * ratioNum < ratioDen`) and translate domain units at outer skin adapters (`dqf.music_core.ops.hzTenthsToTickRatio`).",
+        "- **`CLASS-41` (Closed-Feedback `DQF.duplexOrbit`, Canonical `[L02]` Standalone Parity & Zero-Bitmask `[S20]` Sieve/Kitter):** Use `DQF.duplexOrbit` whenever `CLK_beta` `(3,-2)%` (`1716 bps`) `S20` pilot feedback steers live `plantState` (`0-LSB` reversible via `state.dc` with `0` receipt snapshots); keep standalone `reduceL02` implementations 100% canonical `[L02]` `Phi_s <-> Psi_d` (`L02(172,120) -> crc=5, leadP0=4, dsnap=4`, never greedy `+-1` search); and reconstruct `SB1` (`106496..110591`, `dqf.sieve_kitter`) parity-split arrival sequences from `dcA % 2` + `[S38]` rewind with `0` bitmask arrays.",
         "",
         "## 3. `UI-02` 5-Role WCAG-AA Semantic Control Tokens (`workbench.css`)",
         "- **GO / CONFIRM:** `--act-go` / `.btn-go` • **STOP / RESET:** `--act-stop` / `.btn-stop` • **EDITABLE INPUT:** `--act-edit` focus ring • **LATCH / ACTIVE:** `--act-latch` / `.btn-latch` • **SECONDARY:** `--act-neutral` / `.btn-neutral`.",
