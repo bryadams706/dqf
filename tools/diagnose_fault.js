@@ -76,7 +76,8 @@ const KERNEL_LOAD_ORDER = [
   "music_style_harvester.js",
   "prime_kernel.js",
   "ui_studio.js",
-  "ui_page_layout.js"
+  "ui_page_layout.js",
+  "sieve_kitter.js"
 ];
 
 function walkFilesByExt(dirPath, ext, outList) {

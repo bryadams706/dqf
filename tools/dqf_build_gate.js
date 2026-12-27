@@ -911,7 +911,7 @@ const CORE_ORDER_NO_ZINT = [
   "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js",
   "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js", "domain_skin.js",
   "csv_cartridge.js", "problem_solver.js", "agent_link.js",
-  "music_core.js", "rosetta_atoms.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js"
+  "music_core.js", "rosetta_atoms.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js", "sieve_kitter.js"
 ];
 
 const CORE_ORDER_FULL = [
@@ -922,7 +922,7 @@ const CORE_ORDER_FULL = [
   "domain_skin.js", "fermat_ecc48.js", "wire_ecc.js", "csv_cartridge.js",
   "problem_solver.js", "agent_link.js", "music_core.js", "rosetta_atoms.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js",
   "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js",
-  "prime_kernel.js", "ui_studio.js", "ui_page_layout.js"
+  "prime_kernel.js", "ui_studio.js", "ui_page_layout.js", "sieve_kitter.js"
 ];
 
 function createHeadlessVmDqf(fileList) {
@@ -1757,6 +1757,64 @@ function runGate3And4HeadlessFuzz() {
   });
   if (!gateXx1.verifyKeyspace()) {
     failGate(3, "DQF.createXx1Codec.verifyKeyspace() failed in Gate 3D");
+  }
+  // CLASS-41: Closed-feedback DQF.duplexOrbit (CLK_beta (3,-2)% pilot feedback steering plantState + 0-LSB rewind + RangeError gate)
+  if (typeof DFull.duplexOrbit !== "function") {
+    failGate(3, "siso_bus missing DQF.duplexOrbit closed-feedback combinator (CLASS-41)");
+  }
+  const gateClosedOrbit = DFull.duplexOrbit("loop.pell_s20_closed_orbit", {
+    plant: "z2.p6_pell_unit",
+    damper: "dqf.s20_damper",
+    maxAmp: 20,
+    feedbackDiv: 4
+  });
+  if (!gateClosedOrbit.verify()) {
+    failGate(3, "DQF.duplexOrbit.verify() failed in Gate 3D (CLASS-41)");
+  }
+  const gateRotorClosedOrbit = DFull.duplexOrbit("loop.rotor_s20_closed_orbit", {
+    plant: "dqf.osc_rotor",
+    damper: "dqf.s20_damper",
+    maxAmp: 20,
+    feedbackDiv: 2,
+    ampFromState: function (pSt) {
+      return pSt && typeof pSt.sinQ24 === "number"
+        ? Math.max(-20, Math.min(20, Math.trunc(pSt.sinQ24 / 1000000)))
+        : 0;
+    }
+  });
+  if (!gateRotorClosedOrbit.verify()) {
+    failGate(3, "DQF.duplexOrbit(dqf.osc_rotor + dqf.s20_damper).verify() failed in Gate 3D (CLASS-41)");
+  }
+  const coSample = { plantState: [17, 12], dc: [480, -320], amp: 15 };
+  const coFwd = gateClosedOrbit.stepFwd(coSample);
+  if (!coFwd || !coFwd.state || coFwd.state.pilotKick === 0 || coFwd.receipt.dc !== undefined || coFwd.receipt.plantState !== undefined) {
+    failGate(3, "DQF.duplexOrbit failed closed-feedback pilotKick or snapshot-free receipt contract (CLASS-41)");
+  }
+  const coRev = gateClosedOrbit.stepRev(coFwd);
+  if (!DFull.deepEq(coRev, coSample)) {
+    failGate(3, "DQF.duplexOrbit stepRev(stepFwd(x)) !== x mismatch (CLASS-41)");
+  }
+  let caughtOrbitRange = false;
+  try {
+    gateClosedOrbit.stepFwd({ plantState: [17, 12], dc: [0, 0], amp: 99 });
+  } catch (err) {
+    caughtOrbitRange = err instanceof RangeError;
+  }
+  if (!caughtOrbitRange) {
+    failGate(3, "DQF.duplexOrbit did not throw RangeError on out-of-domain amp=99 (CLASS-39/41)");
+  }
+  // CLASS-41: Forbid greedy +-1 non-canonical L02 heuristics in standalone sandboxes
+  const standaloneL02Files = [
+    path.join(RESEARCH_ROOT, "web", "dqf_kinematic_trainer.html"),
+    path.join(RESEARCH_ROOT, "web", "dqf_spin_bond_scope.html")
+  ];
+  for (let slf = 0; slf < standaloneL02Files.length; slf++) {
+    if (fs.existsSync(standaloneL02Files[slf])) {
+      const slTxt = fs.readFileSync(standaloneL02Files[slf], "utf8");
+      if (slTxt.indexOf("ia - 1, b: ib") >= 0 || slTxt.indexOf("cand1A = sa - 1") >= 0) {
+        failGate(3, "CLASS-41 non-canonical +-1 L02 heuristic detected in " + path.basename(standaloneL02Files[slf]));
+      }
+    }
   }
 
   const g3Ms = Date.now() - tG30;

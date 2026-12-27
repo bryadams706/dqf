@@ -4,7 +4,7 @@
  * DO NOT EDIT DIRECTLY — edit the individual SISO cartridges in `src/*.js`.
  * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0.
  * ============================================================================ */
-/* @dqf-brick src/siso_bus.js (94438 B) */
+/* @dqf-brick src/siso_bus.js (105602 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -148,6 +148,7 @@
       "dqf.feedback_seal": ["KERNEL", "S23"],
       "dqf.ui_q64_trig": ["KERNEL", "L01", "S25"],
       "dqf.page_cartridge": ["KERNEL", "L01", "S23"],
+      "dqf.sieve_kitter": ["KERNEL", "L01", "L02", "L04", "L12_EXT_4BAND", "S08", "S20", "S23", "S28", "S38"],
       "app.rosetta_solver": ["KERNEL", "L01", "L02", "L12", "S08", "S20", "S38"],
       "app.music_lab": ["KERNEL", "L01", "L02", "L12", "S17", "S20", "S38"],
       "app.ui_playground": ["KERNEL", "L01", "S20", "S23"]
@@ -280,6 +281,7 @@
       "dqf.feedback_seal": { in: "xx1_spec", out: "xx1_code" },
       "dqf.ui_q64_trig": { in: "angle_u8", out: "angle_u8" },
       "dqf.page_cartridge": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.sieve_kitter": { in: "xx1_spec", out: "xx1_code" },
       "pipe.pair_l02_radix5": { in: "z2_pair", out: "utf8_wire" }
     };
 
@@ -1129,6 +1131,203 @@
         return registerBrick(loopBrick);
       }
       return assertSisoBrick(loopBrick);
+    }
+
+    // Closed-Feedback Orbital Duplex Combinator (CLK_alpha forward plant <-> CLK_beta (3,-2)% 1716 bps S20 pilot return into plant state; 0-LSB reversible)
+    function duplexOrbit(orbitId, specIn) {
+      var id = String(orbitId || "loop.duplex_orbit");
+      var cfg = specIn || {};
+      var rawPlant = cfg.plant !== undefined ? cfg.plant : cfg.plantPortId;
+      var rawDamper = cfg.damper !== undefined ? cfg.damper : cfg.damperPortId;
+      var plantId = typeof rawPlant === "string" ? rawPlant : (rawPlant && rawPlant.id);
+      var damperId = typeof rawDamper === "string" ? rawDamper : ((rawDamper && rawDamper.id) || "dqf.s20_damper");
+      var plantPort = typeof rawPlant === "string" ? bindPort(id, rawPlant) : makeFrozenPortFacade(assertSisoBrick(rawPlant));
+      var damperPort = typeof rawDamper === "string" ? bindPort(id, rawDamper) : (rawDamper ? makeFrozenPortFacade(assertSisoBrick(rawDamper)) : bindPort(id, damperId));
+      var plantFwdFn = typeof plantPort.stepFwd === "function" ? plantPort.stepFwd : (typeof plantPort.encode === "function" ? plantPort.encode : null);
+      var plantRevFn = typeof plantPort.stepRev === "function" ? plantPort.stepRev : (typeof plantPort.decode === "function" ? plantPort.decode : null);
+      if (!plantFwdFn || !plantRevFn) {
+        throw new Error("DQF.duplexOrbit('" + id + "'): plant '" + String(plantId || "inline") + "' must expose stepFwd/stepRev or encode/decode.");
+      }
+      if (typeof damperPort.stepFwd !== "function" || typeof damperPort.stepRev !== "function") {
+        throw new Error("DQF.duplexOrbit('" + id + "'): damper '" + String(damperId || "inline") + "' must expose stepFwd and stepRev.");
+      }
+      var maxAmp = Math.max(1, Math.min(20, Math.trunc(cfg.maxAmp || 20)));
+      var satCapA = Math.max(1, Math.trunc(cfg.satCapA || 4497540));
+      var feedbackDiv = Math.max(1, Math.trunc(cfg.feedbackDiv || 64));
+      var feedbackCap = Math.max(1, Math.trunc(cfg.feedbackCap || 4142));
+      var customAmpFn = typeof cfg.ampFromState === "function" ? cfg.ampFromState : null;
+      var customFbFwd = typeof cfg.feedbackFwd === "function" ? cfg.feedbackFwd : null;
+      var customFbRev = typeof cfg.feedbackRev === "function" ? cfg.feedbackRev : null;
+      if ((customFbFwd && !customFbRev) || (!customFbFwd && customFbRev)) {
+        throw new Error("DQF.duplexOrbit('" + id + "'): feedbackFwd and feedbackRev must both be supplied as an invertible pair.");
+      }
+
+      var ORBIT_IN_SCHEMA = {
+        plantState: { kind: "any", required: true },
+        dc: { kind: "intVec", minLen: 2, maxLen: 2, required: true },
+        amp: { kind: "int", min: -maxAmp, max: maxAmp }
+      };
+
+      function computePilotKick(dcPair) {
+        var da = Math.trunc(dcPair[0] || 0);
+        var db = Math.trunc(dcPair[1] || 0);
+        // [KERNEL] (3, -2) * (da, db) in Z[sqrt(2)] -> a-leg = 3*da - 4*db, scaled by 1716/10000 pilot share and clamped at Tick-3 4142 ceiling
+        var pilotLegA = 3 * da - 4 * db;
+        var kick = Math.trunc((pilotLegA * 1716) / (10000 * feedbackDiv));
+        if (kick > feedbackCap) kick = feedbackCap;
+        else if (kick < -feedbackCap) kick = -feedbackCap;
+        return cleanZero(kick);
+      }
+
+      function defaultFeedbackFwd(midSt, kick, dcPair) {
+        if (customFbFwd) return customFbFwd(midSt, kick, dcPair);
+        if (typeof midSt === "number") return cleanZero(Math.trunc(midSt) - kick);
+        if (Array.isArray(midSt) && midSt.length >= 2 && typeof midSt[0] === "number" && typeof midSt[1] === "number") {
+          var copyArr = midSt.slice();
+          copyArr[0] = cleanZero(Math.trunc(copyArr[0]) - kick);
+          return copyArr;
+        }
+        if (midSt && typeof midSt === "object") {
+          var outObj = Object.assign({}, midSt);
+          if (typeof outObj.x === "number") outObj.x = cleanZero(Math.trunc(outObj.x) - kick);
+          else if (typeof outObj.pos === "number") outObj.pos = cleanZero(Math.trunc(outObj.pos) - kick);
+          else if (typeof outObj.load === "number") outObj.load = cleanZero(Math.trunc(outObj.load) - kick);
+          return outObj;
+        }
+        return midSt;
+      }
+
+      function defaultFeedbackRev(nextSt, kick, dcPair) {
+        if (customFbRev) return customFbRev(nextSt, kick, dcPair);
+        if (typeof nextSt === "number") return cleanZero(Math.trunc(nextSt) + kick);
+        if (Array.isArray(nextSt) && nextSt.length >= 2 && typeof nextSt[0] === "number" && typeof nextSt[1] === "number") {
+          var copyArr = nextSt.slice();
+          copyArr[0] = cleanZero(Math.trunc(copyArr[0]) + kick);
+          return copyArr;
+        }
+        if (nextSt && typeof nextSt === "object") {
+          var outObj = Object.assign({}, nextSt);
+          if (typeof outObj.x === "number") outObj.x = cleanZero(Math.trunc(outObj.x) + kick);
+          else if (typeof outObj.pos === "number") outObj.pos = cleanZero(Math.trunc(outObj.pos) + kick);
+          else if (typeof outObj.load === "number") outObj.load = cleanZero(Math.trunc(outObj.load) + kick);
+          return outObj;
+        }
+        return nextSt;
+      }
+
+      function defaultAmpProjectOrbit(plantSt) {
+        var raw = 0;
+        if (typeof plantSt === "number") raw = plantSt;
+        else if (Array.isArray(plantSt) && plantSt.length > 0) raw = Number(plantSt[0]) || 0;
+        else if (plantSt && typeof plantSt === "object") {
+          raw = Number(plantSt.amp !== undefined ? plantSt.amp : (plantSt.load !== undefined ? plantSt.load : (plantSt.x !== undefined ? plantSt.x : 0))) || 0;
+        }
+        var t = Math.trunc(raw);
+        if (t > maxAmp) return maxAmp;
+        if (t < -maxAmp) return -maxAmp;
+        return cleanZero(t);
+      }
+
+      var plantDatumFn = typeof plantPort.datum === "function" ? plantPort.datum : function () { return [0, 0]; };
+      var reqList = [];
+      if (plantId) reqList.push(plantId);
+      if (damperId && reqList.indexOf(damperId) < 0) reqList.push(damperId);
+
+      var orbitBrick = {
+        id: id,
+        requires: reqList,
+        pins: freezeShallow({ in: "duplex_orbit_frame", out: "duplex_orbit_frame" }),
+        doc: {
+          summary: "Closed-feedback CLK_alpha/CLK_beta reversible S20/L12 orbital loop (" + String(plantId || "plant") + " <-> " + String(damperId || "damper") + ").",
+          in: "{ plantState, dc: [a, b], amp? }",
+          out: "{ state: { plantState, dc, pilotKick, band, loadBps, autoFresh }, receipt: { plantMode, plantReceipt, amp } }",
+          rosettaRef: ["KERNEL", "L01", "L12_EXT_4BAND", "S20", "S38"],
+          guards: [
+            "Feed [KERNEL] (3,-2)% (1716 bps) S20 pilot return directly back into plantState on CLK_beta while preserving 0-LSB stepRev(stepFwd(x)) === x with 0 state snapshots (CLASS-21 / CLASS-41).",
+            "Reject out-of-domain amp, floats, NaN, or -0 at ingress via DQF.assertOrbitalPort (CLASS-39)."
+          ]
+        },
+        datum: function () {
+          return { plantState: plantDatumFn(), dc: [0, 0], amp: 0 };
+        },
+        stepFwd: function (frameIn) {
+          assertOrbitalPort(id, frameIn, "DUPLEX_ORBIT_IN", ORBIT_IN_SCHEMA);
+          var dc0 = [cleanZero(frameIn.dc[0]), cleanZero(frameIn.dc[1])];
+          var pOut = plantFwdFn(frameIn.plantState);
+          var plantMode = 0;
+          var midPlant = pOut;
+          var plantReceipt = null;
+          if (pOut && typeof pOut === "object" && pOut.state !== undefined && pOut.receipt !== undefined) {
+            plantMode = 1;
+            midPlant = pOut.state;
+            plantReceipt = pOut.receipt;
+          }
+          var ampVal = frameIn.amp !== undefined
+            ? cleanZero(frameIn.amp)
+            : (customAmpFn ? Math.max(-maxAmp, Math.min(maxAmp, Math.trunc(customAmpFn(midPlant, frameIn.plantState) || 0))) : defaultAmpProjectOrbit(midPlant));
+          var dOut = damperPort.stepFwd({ dc: dc0, amp: ampVal });
+          var nextDc = (dOut && Array.isArray(dOut.dc)) ? [cleanZero(Math.trunc(dOut.dc[0])), cleanZero(Math.trunc(dOut.dc[1]))] : [0, 0];
+          var pilotKick = computePilotKick(nextDc);
+          var nextPlant = defaultFeedbackFwd(midPlant, pilotKick, nextDc);
+          var loadBps = Math.min(10000, Math.trunc((Math.abs(nextDc[0]) * 4142) / satCapA));
+          var band = loadBps < 2426 ? 0 : (loadBps < 3431 ? 1 : (loadBps < 4142 ? 2 : 3));
+          return {
+            state: {
+              plantState: nextPlant,
+              dc: nextDc,
+              pilotKick: pilotKick,
+              band: band,
+              loadBps: cleanZero(loadBps),
+              autoFresh: band >= 3 ? 1 : 0
+            },
+            receipt: {
+              plantMode: plantMode,
+              plantReceipt: plantReceipt,
+              amp: cleanZero(ampVal)
+            }
+          };
+        },
+        stepRev: function (bundleIn) {
+          if (!bundleIn || typeof bundleIn !== "object") {
+            throw new TypeError("DQF.duplexOrbit('" + id + "').stepRev expects { state, receipt } bundle.");
+          }
+          var st = bundleIn.state || bundleIn;
+          var rc = bundleIn.receipt || { plantMode: 0, plantReceipt: null, amp: 0 };
+          if (!Array.isArray(st.dc) || st.dc.length !== 2 || !isSafeNonNegZeroInt(rc.amp) || rc.amp < -maxAmp || rc.amp > maxAmp) {
+            throw new RangeError("DQF.duplexOrbit('" + id + "').stepRev invalid dc or amp domain (CLASS-39).");
+          }
+          var dc1 = [cleanZero(Math.trunc(st.dc[0])), cleanZero(Math.trunc(st.dc[1]))];
+          var pilotKick = computePilotKick(dc1);
+          var midPlant = defaultFeedbackRev(st.plantState, pilotKick, dc1);
+          var prevD = damperPort.stepRev({ dc: dc1, amp: rc.amp });
+          var prevDc = (prevD && Array.isArray(prevD.dc)) ? [cleanZero(Math.trunc(prevD.dc[0])), cleanZero(Math.trunc(prevD.dc[1]))] : [0, 0];
+          var prevPlant = rc.plantMode === 1
+            ? plantRevFn({ state: midPlant, receipt: rc.plantReceipt })
+            : plantRevFn(midPlant);
+          return {
+            plantState: prevPlant,
+            dc: prevDc,
+            amp: cleanZero(rc.amp)
+          };
+        },
+        verify: function () {
+          if (!plantPort.verify() || !damperPort.verify()) return false;
+          var d0 = orbitBrick.datum();
+          var fw0 = plantFwdFn(d0.plantState);
+          var pCanon = (fw0 && typeof fw0 === "object" && fw0.state !== undefined && fw0.receipt !== undefined)
+            ? plantRevFn(fw0)
+            : plantRevFn(fw0);
+          var sample = { plantState: pCanon, dc: [320, -180], amp: 11 };
+          var fwd = orbitBrick.stepFwd(sample);
+          if (!fwd || !fwd.receipt || fwd.receipt.dc !== undefined || fwd.receipt.plantState !== undefined) return false;
+          var rev = orbitBrick.stepRev(fwd);
+          return deepEq(rev, sample);
+        }
+      };
+      if (cfg.register) {
+        return registerBrick(orbitBrick);
+      }
+      return assertSisoBrick(orbitBrick);
     }
 
     // Universal Table-Driven XX1 Cartridge Codec Factory (CMP-01 Track 1: CLASS-17 .code + CLASS-34 32/32 Heal + CLASS-35 Disjoint Keyway)
@@ -2135,6 +2334,7 @@
     DQF.setLegacyAlias = setLegacyAlias;
     DQF.chainPorts = chainPorts;
     DQF.duplexLoop = duplexLoop;
+    DQF.duplexOrbit = duplexOrbit;
     DQF.createXx1Codec = createXx1Codec;
     DQF.wiringGraph = wiringGraph;
     DQF.describe = describe;
@@ -68566,3 +68766,624 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_ui_page_layout: install_ui_page_layout };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : this));
+/* @dqf-brick src/sieve_kitter.js (22984 B) */
+(function initDqfSieveKitterModule(root) {
+"use strict";
+function install_sieve_kitter(DQF) {
+var cleanZero = DQF.cleanZero;
+var assertOrbitalPort = DQF.assertOrbitalPort;
+var l02Port = DQF.bindPort("dqf.sieve_kitter", "dqf.l02_tape");
+var s20Port = DQF.bindPort("dqf.sieve_kitter", "dqf.s20_damper");
+var SB1_PRESETS = [
+{
+id: "metric_sae_bench_kitter",
+label: "Metric + SAE 2-Port Bench Kitter",
+spec: { sieveMode: 0, unitSystem: 0, preloadBand: 1, kitProfile: 0, tumbleGuard: 1, driveAnchor: 1, recircAuto: 1 }
+},
+{
+id: "free_roll_socket_sorter",
+label: "Free-Roll 180-Deg Chiral Socket Sorter",
+spec: { sieveMode: 1, unitSystem: 0, preloadBand: 1, kitProfile: 2, tumbleGuard: 1, driveAnchor: 0, recircAuto: 1 }
+},
+{
+id: "bom_project_dispense",
+label: "Reverse Becklin ($) BOM Tray Dispenser",
+spec: { sieveMode: 2, unitSystem: 2, preloadBand: 0, kitProfile: 4, tumbleGuard: 1, driveAnchor: 1, recircAuto: 1 }
+},
+{
+id: "high_throughput_bowl",
+label: "L12 4-Band Recirculating Bowl Sieve",
+spec: { sieveMode: 3, unitSystem: 1, preloadBand: 2, kitProfile: 6, tumbleGuard: 1, driveAnchor: 0, recircAuto: 1 }
+}
+];
+var sb1Codec = DQF.createXx1Codec({
+prefix: "SB1",
+base: 106496,
+span: 4096,
+xorMask16: 54917,
+fields: [
+["sieveMode", 2],
+["unitSystem", 2],
+["preloadBand", 2],
+["kitProfile", 3],
+["tumbleGuard", 1],
+["driveAnchor", 1],
+["recircAuto", 1]
+],
+defaults: SB1_PRESETS[0].spec,
+presets: SB1_PRESETS
+});
+var SB1_UI_SPEC = {
+socketKind: "sieve_kitter",
+controls: [
+{ key: "sieveMode", label: "Sieve Mode", kind: "select", min: 0, max: 3, def: 0, options: ["0: 2-Port Parity Split", "1: F_11 Chiral Band Scan", "2: Reverse BOM Kitter", "3: L02 Scale+Shape Sieve"] },
+{ key: "unitSystem", label: "Unit Mode (b3)", kind: "select", min: 0, max: 3, def: 0, options: ["0: Metric Whole mm", "1: Metric Tenth mm", "2: SAE 1/16 in", "3: SAE 1/32 in"] },
+{ key: "preloadBand", label: "Target L12 Band", kind: "select", min: 0, max: 3, def: 1, options: ["0: Laminar (<2426 bps)", "1: Squeeze Float (<3431 bps)", "2: Polarized (<4142 bps)", "3: Tick-3 Breaker (>=4142)"] },
+{ key: "kitProfile", label: "BOM Kit Tray", kind: "range", min: 0, max: 7, def: 0 },
+{ key: "tumbleGuard", label: "Zone-II' V-Track", kind: "select", min: 0, max: 1, def: 1, options: ["0: Bypass", "1: Guard 1D <= L < 2D"] },
+{ key: "driveAnchor", label: "2x Drive Anchor", kind: "select", min: 0, max: 1, def: 1, options: ["0: Free-Roll 180-Deg Flip", "1: Upright 2x Band Locked"] },
+{ key: "recircAuto", label: "4142 Recirculate", kind: "select", min: 0, max: 1, def: 1, options: ["0: Hold Gate", "1: Auto-Bypass Return"] }
+]
+};
+var SIEVE_SPLIT_IN_SCHEMA = {
+dcA: { kind: "int", min: -8388607, max: 8388607, required: true },
+dcB: { kind: "int", min: -8388607, max: 8388607, required: true },
+itemVal: { kind: "int", min: 1, max: 65535, required: true },
+evenBin: { kind: "intVec", minLen: 0, maxLen: 4096, required: true },
+oddBin: { kind: "intVec", minLen: 0, maxLen: 4096, required: true }
+};
+var SIEVE_SPLIT_OUT_SCHEMA = {
+dcA: { kind: "int", min: -8388607, max: 8388607, required: true },
+dcB: { kind: "int", min: -8388607, max: 8388607, required: true },
+preloadBps: { kind: "int", min: 0, max: 10000 },
+band: { kind: "int", min: 0, max: 3 },
+routedPort: { kind: "int", min: 0, max: 1 },
+evenBin: { kind: "intVec", minLen: 0, maxLen: 4096, required: true },
+oddBin: { kind: "intVec", minLen: 0, maxLen: 4096, required: true }
+};
+var STREAM_SPLIT_SCHEMA = {
+items: { kind: "intVec", minLen: 0, maxLen: 4096, required: true }
+};
+var STREAM_REJOIN_SCHEMA = {
+evenBin: { kind: "intVec", minLen: 0, maxLen: 4096, required: true },
+oddBin: { kind: "intVec", minLen: 0, maxLen: 4096, required: true },
+dcFramesFlat: { kind: "intVec", minLen: 0, maxLen: 1024, strideMod: 2, required: true },
+totalCount: { kind: "int", min: 0, max: 4096, required: true }
+};
+var BOM_DISPENSE_SCHEMA = {
+evenBin: { kind: "intVec", minLen: 0, maxLen: 4096, required: true },
+oddBin: { kind: "intVec", minLen: 0, maxLen: 4096, required: true },
+requiredItems: { kind: "intVec", minLen: 0, maxLen: 1024, required: true }
+};
+var BOM_RESTOCK_SCHEMA = {
+kitTray: { kind: "intVec", minLen: 0, maxLen: 1024, required: true },
+missingItems: { kind: "intVec", minLen: 0, maxLen: 1024 },
+evenBinRem: { kind: "intVec", minLen: 0, maxLen: 4096, required: true },
+oddBinRem: { kind: "intVec", minLen: 0, maxLen: 4096, required: true },
+kitComplete: { kind: "int", min: 0, max: 1 },
+conservedTotal: { kind: "int", min: 0, max: 8192 }
+};
+var TOOL_BAND_SPEC_SCHEMA = {
+b1: { kind: "int", min: 0, max: 10, required: true },
+b2: { kind: "int", min: 0, max: 10, required: true },
+b3: { kind: "int", min: 0, max: 3, required: true }
+};
+var TOOL_BAND_OBS_SCHEMA = {
+bands4: { kind: "intVec", minLen: 4, maxLen: 4, required: true },
+driveAnchor: { kind: "int", min: 0, max: 1 }
+};
+var GEOM_PAIR_SCHEMA = {
+a: { kind: "int", min: -94906265, max: 94906265, required: true },
+b: { kind: "int", min: -94906265, max: 94906265, required: true }
+};
+var TUMBLE_SCHEMA = {
+lengthMm10: { kind: "int", min: 1, max: 100000, required: true },
+diamMm10: { kind: "int", min: 1, max: 100000, required: true }
+};
+var FEED_BAND_SCHEMA = {
+loadBps: { kind: "int", min: 0, max: 10000, required: true }
+};
+function itemToParityAmp20(itemVal) {
+return cleanZero(((itemVal - 1) % 20) + 1);
+}
+function computeLine4PreloadBps(dcA, dcB) {
+var numScaled = Math.abs(665857 * dcA + 941664 * dcB);
+var magEq = Math.trunc(numScaled / 665857);
+var bps = Math.trunc((magEq * 4142) / 6360480);
+return bps > 10000 ? 10000 : cleanZero(bps);
+}
+function classifyPreloadBand4(loadBps) {
+if (loadBps < 2426) return 0;
+if (loadBps < 3431) return 1;
+if (loadBps < 4142) return 2;
+return 3;
+}
+function copyIntArray(vec) {
+var out = [];
+for (var i = 0; i < vec.length; i++) {
+var v = vec[i];
+if (typeof v !== "number" || !Number.isSafeInteger(v) || Object.is(v, -0)) {
+throw new RangeError("dqf.sieve_kitter: non-integer element inside vector port (CLASS-39).");
+}
+out.push(cleanZero(v));
+}
+return out;
+}
+function stepSieveSplitFwd(frameIn) {
+assertOrbitalPort("dqf.sieve_kitter", frameIn, "SIEVE_SPLIT_IN", SIEVE_SPLIT_IN_SCHEMA);
+var evenOut = copyIntArray(frameIn.evenBin);
+var oddOut = copyIntArray(frameIn.oddBin);
+var itemVal = frameIn.itemVal;
+var isOdd = (itemVal & 1) !== 0 ? 1 : 0;
+if (isOdd === 1) oddOut.push(itemVal);
+else evenOut.push(itemVal);
+var amp = itemToParityAmp20(itemVal);
+var dNext = s20Port.stepFwd({ dc: [frameIn.dcA, frameIn.dcB], amp: amp });
+var nextA = cleanZero(Math.trunc(dNext.dc[0]));
+var nextB = cleanZero(Math.trunc(dNext.dc[1]));
+if (Math.abs(nextA) > 8388607 || Math.abs(nextB) > 8388607) {
+throw new RangeError("dqf.sieve_kitter: S20 8-tick int24 register ceiling exceeded; segment at 8-item windows.");
+}
+var preloadBps = computeLine4PreloadBps(nextA, nextB);
+return {
+frameTag: "SIEVE_SPLIT_OUT",
+dcA: nextA,
+dcB: nextB,
+preloadBps: preloadBps,
+band: classifyPreloadBand4(preloadBps),
+routedPort: isOdd,
+evenBin: evenOut,
+oddBin: oddOut
+};
+}
+function stepSieveSplitRev(frameOut) {
+assertOrbitalPort("dqf.sieve_kitter", frameOut, "SIEVE_SPLIT_OUT", SIEVE_SPLIT_OUT_SCHEMA);
+var evenPrev = copyIntArray(frameOut.evenBin);
+var oddPrev = copyIntArray(frameOut.oddBin);
+var pullOdd = (frameOut.dcA & 1) !== 0 ? 1 : 0;
+var itemVal = 0;
+if (pullOdd === 1) {
+if (oddPrev.length === 0) {
+throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: oddBin empty on odd dcA parity.");
+}
+itemVal = oddPrev.pop();
+if ((itemVal & 1) === 0) {
+throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: corrupted even item inside oddBin.");
+}
+} else {
+if (evenPrev.length === 0) {
+throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: evenBin empty on even dcA parity.");
+}
+itemVal = evenPrev.pop();
+if ((itemVal & 1) !== 0) {
+throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: corrupted odd item inside evenBin.");
+}
+}
+var amp = itemToParityAmp20(itemVal);
+var dPrev = s20Port.stepRev({ dc: [frameOut.dcA, frameOut.dcB], amp: amp });
+return {
+frameTag: "SIEVE_SPLIT_IN",
+dcA: cleanZero(Math.trunc(dPrev.dc[0])),
+dcB: cleanZero(Math.trunc(dPrev.dc[1])),
+itemVal: cleanZero(itemVal),
+evenBin: evenPrev,
+oddBin: oddPrev
+};
+}
+function splitStreamZeroMask(cmdIn) {
+assertOrbitalPort("dqf.sieve_kitter", cmdIn, "SIEVE_STREAM_IN", STREAM_SPLIT_SCHEMA);
+var items = copyIntArray(cmdIn.items);
+var evenBin = [];
+var oddBin = [];
+var dcFramesFlat = [];
+var n = items.length;
+var idx = 0;
+var peakPreloadBps = 0;
+while (idx < n) {
+var winEnd = Math.min(n, idx + 8);
+var dcA = 0;
+var dcB = 0;
+for (var k = idx; k < winEnd; k++) {
+var v = items[k];
+if (v < 1 || v > 65535) {
+throw new RangeError("dqf.sieve_kitter.splitStreamZeroMask: item " + v + " outside [1..65535] (CLASS-39).");
+}
+if ((v & 1) !== 0) oddBin.push(v);
+else evenBin.push(v);
+var dOut = s20Port.stepFwd({ dc: [dcA, dcB], amp: itemToParityAmp20(v) });
+dcA = cleanZero(Math.trunc(dOut.dc[0]));
+dcB = cleanZero(Math.trunc(dOut.dc[1]));
+var pBps = computeLine4PreloadBps(dcA, dcB);
+if (pBps > peakPreloadBps) peakPreloadBps = pBps;
+}
+dcFramesFlat.push(dcA, dcB);
+idx = winEnd;
+}
+return {
+frameTag: "SIEVE_STREAM_SPLIT",
+evenBin: evenBin,
+oddBin: oddBin,
+dcFramesFlat: dcFramesFlat,
+totalCount: cleanZero(n),
+peakPreloadBps: cleanZero(peakPreloadBps),
+peakBand: classifyPreloadBand4(peakPreloadBps)
+};
+}
+function rejoinStreamZeroMask(splitIn) {
+var probe = {
+evenBin: splitIn && splitIn.evenBin,
+oddBin: splitIn && splitIn.oddBin,
+dcFramesFlat: splitIn && splitIn.dcFramesFlat,
+totalCount: splitIn && splitIn.totalCount
+};
+if (splitIn && splitIn.frameTag !== undefined) probe.frameTag = splitIn.frameTag;
+assertOrbitalPort("dqf.sieve_kitter", probe, "SIEVE_STREAM_SPLIT", STREAM_REJOIN_SCHEMA);
+var evenStack = copyIntArray(probe.evenBin);
+var oddStack = copyIntArray(probe.oddBin);
+var dcFlat = copyIntArray(probe.dcFramesFlat);
+var total = probe.totalCount;
+if (evenStack.length + oddStack.length !== total) {
+throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: bin count sum !== totalCount.");
+}
+var expectedWins = total === 0 ? 0 : Math.trunc((total + 7) / 8);
+if (dcFlat.length !== expectedWins * 2) {
+throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: dcFramesFlat length mismatch.");
+}
+var out = new Array(total);
+for (var w = expectedWins - 1; w >= 0; w--) {
+var winStart = w * 8;
+var winEnd = Math.min(total, winStart + 8);
+var dcA = dcFlat[w * 2];
+var dcB = dcFlat[w * 2 + 1];
+for (var pos = winEnd - 1; pos >= winStart; pos--) {
+var isOdd = (dcA & 1) !== 0;
+var val = 0;
+if (isOdd) {
+if (oddStack.length === 0) throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: oddBin underflow.");
+val = oddStack.pop();
+} else {
+if (evenStack.length === 0) throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: evenBin underflow.");
+val = evenStack.pop();
+}
+out[pos] = cleanZero(val);
+var prevD = s20Port.stepRev({ dc: [dcA, dcB], amp: itemToParityAmp20(val) });
+dcA = cleanZero(Math.trunc(prevD.dc[0]));
+dcB = cleanZero(Math.trunc(prevD.dc[1]));
+}
+if (dcA !== 0 || dcB !== 0) {
+throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: S38 window did not ground to #@(0,0).");
+}
+}
+return { frameTag: "SIEVE_STREAM_IN", items: out };
+}
+function dispenseBomKit(cmdIn) {
+assertOrbitalPort("dqf.sieve_kitter", cmdIn, "BOM_KIT_CMD", BOM_DISPENSE_SCHEMA);
+var evenPool = copyIntArray(cmdIn.evenBin);
+var oddPool = copyIntArray(cmdIn.oddBin);
+var reqs = copyIntArray(cmdIn.requiredItems);
+var totalBefore = evenPool.length + oddPool.length;
+var kitTray = [];
+var missingItems = [];
+for (var i = 0; i < reqs.length; i++) {
+var reqId = reqs[i];
+if (reqId < 1 || reqId > 65535) {
+throw new RangeError("dqf.sieve_kitter.dispenseBomKit: required item " + reqId + " outside [1..65535] (CLASS-39).");
+}
+var targetBin = (reqId & 1) !== 0 ? oddPool : evenPool;
+var hitIdx = targetBin.indexOf(reqId);
+if (hitIdx >= 0) {
+kitTray.push(targetBin[hitIdx]);
+targetBin.splice(hitIdx, 1);
+} else {
+missingItems.push(reqId);
+}
+}
+return {
+frameTag: "BOM_KIT_TRAY",
+kitTray: kitTray,
+missingItems: missingItems,
+evenBinRem: evenPool,
+oddBinRem: oddPool,
+kitComplete: missingItems.length === 0 ? 1 : 0,
+conservedTotal: cleanZero(totalBefore)
+};
+}
+function restockBomKit(trayIn) {
+assertOrbitalPort("dqf.sieve_kitter", trayIn, "BOM_KIT_TRAY", BOM_RESTOCK_SCHEMA);
+var evenOut = copyIntArray(trayIn.evenBinRem);
+var oddOut = copyIntArray(trayIn.oddBinRem);
+var kit = copyIntArray(trayIn.kitTray);
+for (var i = 0; i < kit.length; i++) {
+var tid = kit[i];
+if (tid < 1 || tid > 65535) {
+throw new RangeError("dqf.sieve_kitter.restockBomKit: tray item " + tid + " outside [1..65535] (CLASS-39).");
+}
+if ((tid & 1) !== 0) oddOut.push(tid);
+else evenOut.push(tid);
+}
+return {
+frameTag: "BOM_RESTOCK_OUT",
+evenBin: evenOut,
+oddBin: oddOut,
+restockedCount: cleanZero(kit.length),
+totalItems: cleanZero(evenOut.length + oddOut.length)
+};
+}
+var F11_PALETTE_NAMES = [
+"Black", "Brown", "Red", "Orange", "Yellow", "Green", "Blue", "Violet", "Slate", "White", "Cyan"
+];
+var UNIT_MODE_LABELS = ["Metric_mm", "Metric_tenth_mm", "SAE_16th_in", "SAE_32nd_in"];
+function computeF11CheckBand(b1, b2, b3) {
+return cleanZero((b1 + 5 * b2 + 6 * b3 + 1) % 11);
+}
+function encodeToolBands4(specIn) {
+assertOrbitalPort("dqf.sieve_kitter", specIn, "TOOL_BAND_SPEC", TOOL_BAND_SPEC_SCHEMA);
+var b1 = specIn.b1;
+var b2 = specIn.b2;
+var b3 = specIn.b3;
+var c = computeF11CheckBand(b1, b2, b3);
+var sizeVal = b1 * 11 + b2;
+return {
+frameTag: "TOOL_BAND_CODE",
+bands4: [b1, b2, b3, c],
+colors4: [F11_PALETTE_NAMES[b1], F11_PALETTE_NAMES[b2], F11_PALETTE_NAMES[b3], F11_PALETTE_NAMES[c]],
+sizeIndex: cleanZero(sizeVal),
+unitSystem: cleanZero(b3),
+unitLabel: UNIT_MODE_LABELS[b3]
+};
+}
+function decodeOrHealToolBands4(obsIn) {
+assertOrbitalPort("dqf.sieve_kitter", obsIn, "TOOL_BAND_OBS", TOOL_BAND_OBS_SCHEMA);
+var raw4 = copyIntArray(obsIn.bands4);
+var driveAnchor = obsIn.driveAnchor !== undefined ? obsIn.driveAnchor : 0;
+var erasureCount = 0;
+var erasurePos = -1;
+for (var i = 0; i < 4; i++) {
+if (raw4[i] < -1 || raw4[i] > 10) {
+throw new RangeError("dqf.sieve_kitter.decodeOrHealToolBands4: band[" + i + "]=" + raw4[i] + " outside [-1..10] (CLASS-39).");
+}
+if (raw4[i] === -1) {
+erasureCount++;
+erasurePos = i;
+}
+}
+if (erasureCount > 1) {
+return { ok: 0, status: "MULTI_ERASURE_REJECT", bands4: raw4, orientation: 0, healedBand: -1, syndrome: -1 };
+}
+if (erasureCount === 1) {
+var h4 = raw4.slice();
+if (erasurePos === 3) {
+h4[3] = computeF11CheckBand(h4[0], h4[1], h4[2]);
+} else if (erasurePos === 0) {
+h4[0] = ((h4[3] - 5 * h4[1] - 6 * h4[2] - 1) % 11 + 11) % 11;
+} else if (erasurePos === 1) {
+var rhs1 = ((h4[3] - h4[0] - 6 * h4[2] - 1) % 11 + 11) % 11;
+h4[1] = (rhs1 * 9) % 11;
+} else {
+var rhs2 = ((h4[3] - h4[0] - 5 * h4[1] - 1) % 11 + 11) % 11;
+h4[2] = (rhs2 * 2) % 11;
+}
+if (h4[2] < 0 || h4[2] > 3) {
+return { ok: 0, status: "UNIT_DOMAIN_FAULT", bands4: h4, orientation: 0, healedBand: erasurePos, syndrome: -1 };
+}
+return {
+ok: 1,
+status: "HEALED_1BAND_ERASURE",
+bands4: h4,
+b1: h4[0],
+b2: h4[1],
+b3: h4[2],
+checkBand: h4[3],
+sizeIndex: cleanZero(h4[0] * 11 + h4[1]),
+orientation: 1,
+flipped180: 0,
+healedBand: erasurePos,
+syndrome: 0
+};
+}
+var expC = computeF11CheckBand(raw4[0], raw4[1], raw4[2]);
+var synd = ((expC - raw4[3]) % 11 + 11) % 11;
+if (synd === 0 && raw4[2] <= 3) {
+return {
+ok: 1,
+status: "UPRIGHT_VALID",
+bands4: raw4,
+b1: raw4[0],
+b2: raw4[1],
+b3: raw4[2],
+checkBand: raw4[3],
+sizeIndex: cleanZero(raw4[0] * 11 + raw4[1]),
+orientation: 1,
+flipped180: 0,
+healedBand: -1,
+syndrome: 0
+};
+}
+if (driveAnchor === 0 && synd === 2) {
+var inv4 = [raw4[3], raw4[2], raw4[1], raw4[0]];
+if (inv4[2] <= 3 && computeF11CheckBand(inv4[0], inv4[1], inv4[2]) === inv4[3]) {
+return {
+ok: 1,
+status: "INVERTED_180_CORRECTED",
+bands4: inv4,
+b1: inv4[0],
+b2: inv4[1],
+b3: inv4[2],
+checkBand: inv4[3],
+sizeIndex: cleanZero(inv4[0] * 11 + inv4[1]),
+orientation: -1,
+flipped180: 1,
+healedBand: -1,
+syndrome: 2
+};
+}
+}
+return { ok: 0, status: "COLOR_SUBSTITUTION_FAULT", bands4: raw4, orientation: 0, healedBand: -1, syndrome: synd };
+}
+function classifyL02Geometry(pairIn) {
+assertOrbitalPort("dqf.sieve_kitter", pairIn, "GEOM_PAIR_IN", GEOM_PAIR_SCHEMA);
+var enc = l02Port.ops.encodeFull(pairIn.a, pairIn.b, false);
+var leadP0 = 0;
+for (var i = 0; i < enc.ops.length; i++) {
+if (enc.ops[i] === 0) leadP0++;
+else break;
+}
+var coreA = Array.isArray(enc.oddCore) ? Number(enc.oddCore[0]) : 0;
+var coreB = Array.isArray(enc.oddCore) ? Number(enc.oddCore[1]) : 0;
+var shapeClass = enc.dSnap === 0 ? "GROUND_DATUM" : (enc.dSnap <= 2 ? "SUPERHIGHWAY_FASTENER" : (enc.dSnap <= 4 ? "COMPACT_SOCKET_HEX" : "ELONGATED_WRENCH_SHAFT"));
+return {
+frameTag: "GEOM_CLASS_OUT",
+a: cleanZero(pairIn.a),
+b: cleanZero(pairIn.b),
+leadP0: cleanZero(leadP0),
+crcV2: cleanZero(enc.crcV2),
+dSnap: cleanZero(enc.dSnap),
+oddCore: [cleanZero(coreA), cleanZero(coreB)],
+shapeClass: shapeClass
+};
+}
+function detectZone2Tumble(dimIn) {
+assertOrbitalPort("dqf.sieve_kitter", dimIn, "TUMBLE_DIM_IN", TUMBLE_SCHEMA);
+var L = dimIn.lengthMm10;
+var D = dimIn.diamMm10;
+var inZone2 = (L >= D && L < 2 * D) ? 1 : 0;
+var regime = L < D ? "PANCAKE_WASHER_FLAT" : (inZone2 === 1 ? "ZONE_II_STUBBY_TUMBLE" : "AXIAL_STABLE_DEEP");
+return {
+frameTag: "TUMBLE_AUDIT_OUT",
+lengthMm10: L,
+diamMm10: D,
+tumbleRisk: inZone2,
+requireVGrooveTrack: inZone2,
+regime: regime
+};
+}
+function routeL12FeedBand(feedIn) {
+assertOrbitalPort("dqf.sieve_kitter", feedIn, "FEED_LOAD_IN", FEED_BAND_SCHEMA);
+var bps = feedIn.loadBps;
+var band = classifyPreloadBand4(bps);
+var action = band === 0 ? "FULL_FEED_ADVANCE" : (band === 1 ? "SQUEEZE_FLOAT_NOMINAL" : (band === 2 ? "POLARIZED_THROTTLE_50" : "TICK3_BYPASS_RECIRCULATE"));
+return {
+frameTag: "FEED_ROUTE_OUT",
+loadBps: bps,
+band: band,
+recirculate: band >= 3 ? 1 : 0,
+action: action
+};
+}
+function verifySieveKitter() {
+if (!sb1Codec.verifyKeyspace()) return false;
+var stream19 = [10, 13, 8, 17, 12, 19, 14, 11, 21, 6, 15, 4, 9, 22, 7, 18, 5, 16, 3];
+var sp = splitStreamZeroMask({ items: stream19 });
+if (sp.evenBin.length + sp.oddBin.length !== 19 || sp.dcFramesFlat.length !== 6) return false;
+var rj = rejoinStreamZeroMask(sp);
+if (!DQF.deepEq(rj.items, stream19)) return false;
+var st0 = { dcA: 12, dcB: -8, itemVal: 17, evenBin: [10, 12], oddBin: [13] };
+var st1 = stepSieveSplitFwd(st0);
+var stBack = stepSieveSplitRev(st1);
+if (stBack.dcA !== 12 || stBack.dcB !== -8 || stBack.itemVal !== 17) return false;
+var kit = dispenseBomKit({
+evenBin: sp.evenBin,
+oddBin: sp.oddBin,
+requiredItems: [10, 13, 19, 99]
+});
+if (kit.kitTray.length !== 3 || kit.missingItems.length !== 1 || kit.missingItems[0] !== 99 || kit.kitComplete !== 0) return false;
+var restocked = restockBomKit(kit);
+if (restocked.totalItems !== 19) return false;
+for (var b1 = 0; b1 < 11; b1++) {
+for (var b2 = 0; b2 < 11; b2++) {
+for (var b3 = 0; b3 < 4; b3++) {
+var enc = encodeToolBands4({ b1: b1, b2: b2, b3: b3 });
+var cleanDec = decodeOrHealToolBands4({ bands4: enc.bands4, driveAnchor: 0 });
+if (cleanDec.ok !== 1 || cleanDec.orientation !== 1 || cleanDec.b1 !== b1 || cleanDec.b2 !== b2 || cleanDec.b3 !== b3) return false;
+for (var ep = 0; ep < 4; ep++) {
+var erased = enc.bands4.slice();
+erased[ep] = -1;
+var healed = decodeOrHealToolBands4({ bands4: erased, driveAnchor: 1 });
+if (healed.ok !== 1 || healed.healedBand !== ep || healed.b1 !== b1 || healed.b2 !== b2 || healed.b3 !== b3) return false;
+}
+var flipped = [enc.bands4[3], enc.bands4[2], enc.bands4[1], enc.bands4[0]];
+var flipDec = decodeOrHealToolBands4({ bands4: flipped, driveAnchor: 0 });
+if (flipDec.ok !== 1 || flipDec.orientation !== -1 || flipDec.flipped180 !== 1 || flipDec.b1 !== b1 || flipDec.b2 !== b2 || flipDec.b3 !== b3) return false;
+var anchoredReject = decodeOrHealToolBands4({ bands4: [b1, b2, b3, (enc.bands4[3] + 9) % 11], driveAnchor: 1 });
+if (anchoredReject.ok !== 0) return false;
+}
+}
+}
+var g1 = classifyL02Geometry({ a: 43, b: 30 });
+var g4 = classifyL02Geometry({ a: 172, b: 120 });
+if (g1.dSnap !== 4 || g4.dSnap !== 4 || g4.leadP0 !== 4 || g4.oddCore[0] !== 43 || g4.oddCore[1] !== 30) return false;
+if (detectZone2Tumble({ lengthMm10: 140, diamMm10: 100 }).tumbleRisk !== 1) return false;
+if (detectZone2Tumble({ lengthMm10: 240, diamMm10: 100 }).tumbleRisk !== 0) return false;
+if (routeL12FeedBand({ loadBps: 4200 }).recirculate !== 1) return false;
+var caughtRange = false;
+try {
+encodeToolBands4({ b1: 12, b2: 0, b3: 0 });
+} catch (e) {
+caughtRange = e instanceof RangeError;
+}
+return caughtRange;
+}
+DQF.defineBrick({
+id: "dqf.sieve_kitter",
+kind: "codec",
+requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.s20_damper"],
+pins: { in: "xx1_spec", out: "xx1_code" },
+doc: {
+summary: "SB1 (106496..110591) zero-bitmask [S20]+[S38] reversible 2-port parity sieve, reverse Becklin ($) BOM project kitter, F_11 chiral 4-band tool codec, and [S08]/[S38] geometry classifier.",
+in: "12-bit SB1 spec/code, [1..65535] mixed item stream, BOM tool list, 4-band F_11 observation, or (a, b) tool geometry",
+out: "Chiral16-healed SB1 code, sorted even/odd Becklin ($) bins, dispensed BOM tray + missing deficits, orientation/erasure-healed tool ID, or Zone-II' tumble audit",
+rosettaRef: ["KERNEL", "L01", "L02", "L04", "L12_EXT_4BAND", "S08", "S20", "S23", "S28", "S38"],
+patch: {
+prefix: "SB1",
+base: 106496,
+span: 4096,
+fields: [
+["sieveMode", 2],
+["unitSystem", 2],
+["preloadBand", 2],
+["kitProfile", 3],
+["tumbleGuard", 1],
+["driveAnchor", 1],
+["recircAuto", 1]
+]
+},
+guards: [
+"Reconstruct N-item parity arrival order solely from [S20] dcA % 2 + [S38] Bennett rewind with 0 route-bitmask arrays.",
+"Restrict F_11 unit band b3 to {0..3} and honor 2x driveAnchor so 180-deg syndrome===2 flips disambiguate cleanly from color smudges.",
+"Enforce strict DQF.assertOrbitalPort RangeError/TypeError boundaries across all SB1 operational ports (CLASS-39)."
+]
+},
+uiSpec: SB1_UI_SPEC,
+datum: function () { return sb1Codec.encode(SB1_PRESETS[0].spec); },
+encode: sb1Codec.encode,
+decode: sb1Codec.decode,
+verify: verifySieveKitter,
+ops: {
+PRESETS: SB1_PRESETS,
+F11_PALETTE_NAMES: F11_PALETTE_NAMES,
+UNIT_MODE_LABELS: UNIT_MODE_LABELS,
+packPatchHex: sb1Codec.packPatchHex,
+unpackAndHealPatchHex: sb1Codec.unpackAndHealPatchHex,
+getPresetById: sb1Codec.getPresetById,
+computeLine4PreloadBps: computeLine4PreloadBps,
+stepSieveSplitFwd: stepSieveSplitFwd,
+stepSieveSplitRev: stepSieveSplitRev,
+splitStreamZeroMask: splitStreamZeroMask,
+rejoinStreamZeroMask: rejoinStreamZeroMask,
+dispenseBomKit: dispenseBomKit,
+restockBomKit: restockBomKit,
+encodeToolBands4: encodeToolBands4,
+decodeOrHealToolBands4: decodeOrHealToolBands4,
+classifyL02Geometry: classifyL02Geometry,
+detectZone2Tumble: detectZone2Tumble,
+routeL12FeedBand: routeL12FeedBand
+}
+}, install_sieve_kitter);
+}
+if (root && root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_sieve_kitter);
+}
+if (typeof module !== "undefined" && module.exports) {
+module.exports = { install_sieve_kitter: install_sieve_kitter };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));

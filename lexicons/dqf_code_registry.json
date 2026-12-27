@@ -35,6 +35,7 @@
     ],
     "layout": [
       { "prefix": "PG1", "brickId": "dqf.page_cartridge", "socketKind": "layout_shaper", "base": 28672, "span": 4096, "bits": 12 },
+      { "prefix": "SB1", "brickId": "dqf.sieve_kitter", "socketKind": "sieve_kitter", "base": 106496, "span": 4096, "bits": 12 },
       { "prefix": "FBK1", "brickId": "dqf.feedback_seal", "socketKind": "telemetry_seal", "base": 327680, "span": 16384, "bits": 14 }
     ],
     "prose": [

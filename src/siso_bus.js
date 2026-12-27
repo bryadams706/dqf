@@ -141,6 +141,7 @@
       "dqf.feedback_seal": ["KERNEL", "S23"],
       "dqf.ui_q64_trig": ["KERNEL", "L01", "S25"],
       "dqf.page_cartridge": ["KERNEL", "L01", "S23"],
+      "dqf.sieve_kitter": ["KERNEL", "L01", "L02", "L04", "L12_EXT_4BAND", "S08", "S20", "S23", "S28", "S38"],
       "app.rosetta_solver": ["KERNEL", "L01", "L02", "L12", "S08", "S20", "S38"],
       "app.music_lab": ["KERNEL", "L01", "L02", "L12", "S17", "S20", "S38"],
       "app.ui_playground": ["KERNEL", "L01", "S20", "S23"]
@@ -273,6 +274,7 @@
       "dqf.feedback_seal": { in: "xx1_spec", out: "xx1_code" },
       "dqf.ui_q64_trig": { in: "angle_u8", out: "angle_u8" },
       "dqf.page_cartridge": { in: "xx1_spec", out: "xx1_code" },
+      "dqf.sieve_kitter": { in: "xx1_spec", out: "xx1_code" },
       "pipe.pair_l02_radix5": { in: "z2_pair", out: "utf8_wire" }
     };
 
@@ -1122,6 +1124,203 @@
         return registerBrick(loopBrick);
       }
       return assertSisoBrick(loopBrick);
+    }
+
+    // Closed-Feedback Orbital Duplex Combinator (CLK_alpha forward plant <-> CLK_beta (3,-2)% 1716 bps S20 pilot return into plant state; 0-LSB reversible)
+    function duplexOrbit(orbitId, specIn) {
+      var id = String(orbitId || "loop.duplex_orbit");
+      var cfg = specIn || {};
+      var rawPlant = cfg.plant !== undefined ? cfg.plant : cfg.plantPortId;
+      var rawDamper = cfg.damper !== undefined ? cfg.damper : cfg.damperPortId;
+      var plantId = typeof rawPlant === "string" ? rawPlant : (rawPlant && rawPlant.id);
+      var damperId = typeof rawDamper === "string" ? rawDamper : ((rawDamper && rawDamper.id) || "dqf.s20_damper");
+      var plantPort = typeof rawPlant === "string" ? bindPort(id, rawPlant) : makeFrozenPortFacade(assertSisoBrick(rawPlant));
+      var damperPort = typeof rawDamper === "string" ? bindPort(id, rawDamper) : (rawDamper ? makeFrozenPortFacade(assertSisoBrick(rawDamper)) : bindPort(id, damperId));
+      var plantFwdFn = typeof plantPort.stepFwd === "function" ? plantPort.stepFwd : (typeof plantPort.encode === "function" ? plantPort.encode : null);
+      var plantRevFn = typeof plantPort.stepRev === "function" ? plantPort.stepRev : (typeof plantPort.decode === "function" ? plantPort.decode : null);
+      if (!plantFwdFn || !plantRevFn) {
+        throw new Error("DQF.duplexOrbit('" + id + "'): plant '" + String(plantId || "inline") + "' must expose stepFwd/stepRev or encode/decode.");
+      }
+      if (typeof damperPort.stepFwd !== "function" || typeof damperPort.stepRev !== "function") {
+        throw new Error("DQF.duplexOrbit('" + id + "'): damper '" + String(damperId || "inline") + "' must expose stepFwd and stepRev.");
+      }
+      var maxAmp = Math.max(1, Math.min(20, Math.trunc(cfg.maxAmp || 20)));
+      var satCapA = Math.max(1, Math.trunc(cfg.satCapA || 4497540));
+      var feedbackDiv = Math.max(1, Math.trunc(cfg.feedbackDiv || 64));
+      var feedbackCap = Math.max(1, Math.trunc(cfg.feedbackCap || 4142));
+      var customAmpFn = typeof cfg.ampFromState === "function" ? cfg.ampFromState : null;
+      var customFbFwd = typeof cfg.feedbackFwd === "function" ? cfg.feedbackFwd : null;
+      var customFbRev = typeof cfg.feedbackRev === "function" ? cfg.feedbackRev : null;
+      if ((customFbFwd && !customFbRev) || (!customFbFwd && customFbRev)) {
+        throw new Error("DQF.duplexOrbit('" + id + "'): feedbackFwd and feedbackRev must both be supplied as an invertible pair.");
+      }
+
+      var ORBIT_IN_SCHEMA = {
+        plantState: { kind: "any", required: true },
+        dc: { kind: "intVec", minLen: 2, maxLen: 2, required: true },
+        amp: { kind: "int", min: -maxAmp, max: maxAmp }
+      };
+
+      function computePilotKick(dcPair) {
+        var da = Math.trunc(dcPair[0] || 0);
+        var db = Math.trunc(dcPair[1] || 0);
+        // [KERNEL] (3, -2) * (da, db) in Z[sqrt(2)] -> a-leg = 3*da - 4*db, scaled by 1716/10000 pilot share and clamped at Tick-3 4142 ceiling
+        var pilotLegA = 3 * da - 4 * db;
+        var kick = Math.trunc((pilotLegA * 1716) / (10000 * feedbackDiv));
+        if (kick > feedbackCap) kick = feedbackCap;
+        else if (kick < -feedbackCap) kick = -feedbackCap;
+        return cleanZero(kick);
+      }
+
+      function defaultFeedbackFwd(midSt, kick, dcPair) {
+        if (customFbFwd) return customFbFwd(midSt, kick, dcPair);
+        if (typeof midSt === "number") return cleanZero(Math.trunc(midSt) - kick);
+        if (Array.isArray(midSt) && midSt.length >= 2 && typeof midSt[0] === "number" && typeof midSt[1] === "number") {
+          var copyArr = midSt.slice();
+          copyArr[0] = cleanZero(Math.trunc(copyArr[0]) - kick);
+          return copyArr;
+        }
+        if (midSt && typeof midSt === "object") {
+          var outObj = Object.assign({}, midSt);
+          if (typeof outObj.x === "number") outObj.x = cleanZero(Math.trunc(outObj.x) - kick);
+          else if (typeof outObj.pos === "number") outObj.pos = cleanZero(Math.trunc(outObj.pos) - kick);
+          else if (typeof outObj.load === "number") outObj.load = cleanZero(Math.trunc(outObj.load) - kick);
+          return outObj;
+        }
+        return midSt;
+      }
+
+      function defaultFeedbackRev(nextSt, kick, dcPair) {
+        if (customFbRev) return customFbRev(nextSt, kick, dcPair);
+        if (typeof nextSt === "number") return cleanZero(Math.trunc(nextSt) + kick);
+        if (Array.isArray(nextSt) && nextSt.length >= 2 && typeof nextSt[0] === "number" && typeof nextSt[1] === "number") {
+          var copyArr = nextSt.slice();
+          copyArr[0] = cleanZero(Math.trunc(copyArr[0]) + kick);
+          return copyArr;
+        }
+        if (nextSt && typeof nextSt === "object") {
+          var outObj = Object.assign({}, nextSt);
+          if (typeof outObj.x === "number") outObj.x = cleanZero(Math.trunc(outObj.x) + kick);
+          else if (typeof outObj.pos === "number") outObj.pos = cleanZero(Math.trunc(outObj.pos) + kick);
+          else if (typeof outObj.load === "number") outObj.load = cleanZero(Math.trunc(outObj.load) + kick);
+          return outObj;
+        }
+        return nextSt;
+      }
+
+      function defaultAmpProjectOrbit(plantSt) {
+        var raw = 0;
+        if (typeof plantSt === "number") raw = plantSt;
+        else if (Array.isArray(plantSt) && plantSt.length > 0) raw = Number(plantSt[0]) || 0;
+        else if (plantSt && typeof plantSt === "object") {
+          raw = Number(plantSt.amp !== undefined ? plantSt.amp : (plantSt.load !== undefined ? plantSt.load : (plantSt.x !== undefined ? plantSt.x : 0))) || 0;
+        }
+        var t = Math.trunc(raw);
+        if (t > maxAmp) return maxAmp;
+        if (t < -maxAmp) return -maxAmp;
+        return cleanZero(t);
+      }
+
+      var plantDatumFn = typeof plantPort.datum === "function" ? plantPort.datum : function () { return [0, 0]; };
+      var reqList = [];
+      if (plantId) reqList.push(plantId);
+      if (damperId && reqList.indexOf(damperId) < 0) reqList.push(damperId);
+
+      var orbitBrick = {
+        id: id,
+        requires: reqList,
+        pins: freezeShallow({ in: "duplex_orbit_frame", out: "duplex_orbit_frame" }),
+        doc: {
+          summary: "Closed-feedback CLK_alpha/CLK_beta reversible S20/L12 orbital loop (" + String(plantId || "plant") + " <-> " + String(damperId || "damper") + ").",
+          in: "{ plantState, dc: [a, b], amp? }",
+          out: "{ state: { plantState, dc, pilotKick, band, loadBps, autoFresh }, receipt: { plantMode, plantReceipt, amp } }",
+          rosettaRef: ["KERNEL", "L01", "L12_EXT_4BAND", "S20", "S38"],
+          guards: [
+            "Feed [KERNEL] (3,-2)% (1716 bps) S20 pilot return directly back into plantState on CLK_beta while preserving 0-LSB stepRev(stepFwd(x)) === x with 0 state snapshots (CLASS-21 / CLASS-41).",
+            "Reject out-of-domain amp, floats, NaN, or -0 at ingress via DQF.assertOrbitalPort (CLASS-39)."
+          ]
+        },
+        datum: function () {
+          return { plantState: plantDatumFn(), dc: [0, 0], amp: 0 };
+        },
+        stepFwd: function (frameIn) {
+          assertOrbitalPort(id, frameIn, "DUPLEX_ORBIT_IN", ORBIT_IN_SCHEMA);
+          var dc0 = [cleanZero(frameIn.dc[0]), cleanZero(frameIn.dc[1])];
+          var pOut = plantFwdFn(frameIn.plantState);
+          var plantMode = 0;
+          var midPlant = pOut;
+          var plantReceipt = null;
+          if (pOut && typeof pOut === "object" && pOut.state !== undefined && pOut.receipt !== undefined) {
+            plantMode = 1;
+            midPlant = pOut.state;
+            plantReceipt = pOut.receipt;
+          }
+          var ampVal = frameIn.amp !== undefined
+            ? cleanZero(frameIn.amp)
+            : (customAmpFn ? Math.max(-maxAmp, Math.min(maxAmp, Math.trunc(customAmpFn(midPlant, frameIn.plantState) || 0))) : defaultAmpProjectOrbit(midPlant));
+          var dOut = damperPort.stepFwd({ dc: dc0, amp: ampVal });
+          var nextDc = (dOut && Array.isArray(dOut.dc)) ? [cleanZero(Math.trunc(dOut.dc[0])), cleanZero(Math.trunc(dOut.dc[1]))] : [0, 0];
+          var pilotKick = computePilotKick(nextDc);
+          var nextPlant = defaultFeedbackFwd(midPlant, pilotKick, nextDc);
+          var loadBps = Math.min(10000, Math.trunc((Math.abs(nextDc[0]) * 4142) / satCapA));
+          var band = loadBps < 2426 ? 0 : (loadBps < 3431 ? 1 : (loadBps < 4142 ? 2 : 3));
+          return {
+            state: {
+              plantState: nextPlant,
+              dc: nextDc,
+              pilotKick: pilotKick,
+              band: band,
+              loadBps: cleanZero(loadBps),
+              autoFresh: band >= 3 ? 1 : 0
+            },
+            receipt: {
+              plantMode: plantMode,
+              plantReceipt: plantReceipt,
+              amp: cleanZero(ampVal)
+            }
+          };
+        },
+        stepRev: function (bundleIn) {
+          if (!bundleIn || typeof bundleIn !== "object") {
+            throw new TypeError("DQF.duplexOrbit('" + id + "').stepRev expects { state, receipt } bundle.");
+          }
+          var st = bundleIn.state || bundleIn;
+          var rc = bundleIn.receipt || { plantMode: 0, plantReceipt: null, amp: 0 };
+          if (!Array.isArray(st.dc) || st.dc.length !== 2 || !isSafeNonNegZeroInt(rc.amp) || rc.amp < -maxAmp || rc.amp > maxAmp) {
+            throw new RangeError("DQF.duplexOrbit('" + id + "').stepRev invalid dc or amp domain (CLASS-39).");
+          }
+          var dc1 = [cleanZero(Math.trunc(st.dc[0])), cleanZero(Math.trunc(st.dc[1]))];
+          var pilotKick = computePilotKick(dc1);
+          var midPlant = defaultFeedbackRev(st.plantState, pilotKick, dc1);
+          var prevD = damperPort.stepRev({ dc: dc1, amp: rc.amp });
+          var prevDc = (prevD && Array.isArray(prevD.dc)) ? [cleanZero(Math.trunc(prevD.dc[0])), cleanZero(Math.trunc(prevD.dc[1]))] : [0, 0];
+          var prevPlant = rc.plantMode === 1
+            ? plantRevFn({ state: midPlant, receipt: rc.plantReceipt })
+            : plantRevFn(midPlant);
+          return {
+            plantState: prevPlant,
+            dc: prevDc,
+            amp: cleanZero(rc.amp)
+          };
+        },
+        verify: function () {
+          if (!plantPort.verify() || !damperPort.verify()) return false;
+          var d0 = orbitBrick.datum();
+          var fw0 = plantFwdFn(d0.plantState);
+          var pCanon = (fw0 && typeof fw0 === "object" && fw0.state !== undefined && fw0.receipt !== undefined)
+            ? plantRevFn(fw0)
+            : plantRevFn(fw0);
+          var sample = { plantState: pCanon, dc: [320, -180], amp: 11 };
+          var fwd = orbitBrick.stepFwd(sample);
+          if (!fwd || !fwd.receipt || fwd.receipt.dc !== undefined || fwd.receipt.plantState !== undefined) return false;
+          var rev = orbitBrick.stepRev(fwd);
+          return deepEq(rev, sample);
+        }
+      };
+      if (cfg.register) {
+        return registerBrick(orbitBrick);
+      }
+      return assertSisoBrick(orbitBrick);
     }
 
     // Universal Table-Driven XX1 Cartridge Codec Factory (CMP-01 Track 1: CLASS-17 .code + CLASS-34 32/32 Heal + CLASS-35 Disjoint Keyway)
@@ -2128,6 +2327,7 @@
     DQF.setLegacyAlias = setLegacyAlias;
     DQF.chainPorts = chainPorts;
     DQF.duplexLoop = duplexLoop;
+    DQF.duplexOrbit = duplexOrbit;
     DQF.createXx1Codec = createXx1Codec;
     DQF.wiringGraph = wiringGraph;
     DQF.describe = describe;

@@ -107,7 +107,8 @@ const CORE_BRICK_FILES = [
   "music_style_harvester.js",
   "prime_kernel.js",
   "ui_studio.js",
-  "ui_page_layout.js"
+  "ui_page_layout.js",
+  "sieve_kitter.js"
 ];
 
 for (let i = 0; i < CORE_BRICK_FILES.length; i++) {
@@ -125,7 +126,7 @@ if (withApps) {
   for (let r = 0; r < appRoots.length; r++) {
     const ar = appRoots[r];
     if (!fs.existsSync(ar)) continue;
-    const appDirs = ["rosetta_solver", "music_lab", "ui_playground"];
+    const appDirs = ["rosetta_solver", "music_lab", "ui_playground", "studio_v4"];
     for (let a = 0; a < appDirs.length; a++) {
       const ctrlFp = path.join(ar, appDirs[a], "controller.js");
       if (fs.existsSync(ctrlFp)) {

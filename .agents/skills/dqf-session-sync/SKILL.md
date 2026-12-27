@@ -11,7 +11,7 @@ Use `python` on Windows Desktop PC (`C:\dev\...`) and `python3` on `/opt/antigra
 ## Immutable Google Drive Folder & Document IDs
 
 - **`DQF - Mobile HTML`:** `1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP` (auto-synced by `tools/build_standalone.py` & `tools/sync_drive_html.py`)
-- **`DQF - Gemini Mobile SDK`:** `1H7FZ5LsBiohIBxybZJh8JOyVnZUuKSVF` (9-file live SDK pack auto-synced by `tools/build_mobile_sdk.py`)
+- **`DQF - Gemini Mobile SDK`:** `1H7FZ5LsBiohIBxybZJh8JOyVnZUuKSVF` (10-file live SDK pack auto-synced by `tools/build_mobile_sdk.py`)
 - **`DQF - Private Backups`:** `1xmGD7etO5yroCtYa43zHAO2HpyGgOndB` (strictly owner-only `bryadams706@gmail.com`)
 - **`antigravity-todo.md`:** `1OIMwSJONV6F2LoWAf25h6unkwQ4bem1y3A0j8u8RcPg`
 - **`Handoff.Review`:** `11ykr1Nb2A1zSutD-EjCH5YtmIuEtzn_M`
