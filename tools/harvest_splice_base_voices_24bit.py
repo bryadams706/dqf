@@ -71,6 +71,55 @@ def cos256_q10(idx256: int) -> int:
     return sin256_q10((idx256 + 64) & 255)
 
 
+Q24_ONE = 16777216
+
+
+def _build_dyadic_half_angles_q24() -> Tuple[List[int], List[int]]:
+    """Bootstraps 18 dyadic half-angle (cos, sin) pairs in Q24 strictly from Rosetta [KERNEL] P0 (pi/4)
+    and [S36] Tsirelson_L02 cancellation-free half-angle integer isqrt (0 floats, 0 Math.sin/cos)."""
+    # k = 2 -> pi/4: cos(pi/4) = sin(pi/4) = floor(sqrt(2^47)) = 11863283 in Q24
+    cos_q24 = [Q24_ONE, 0, int_isqrt(1 << 47)]
+    sin_q24 = [0, Q24_ONE, int_isqrt(1 << 47)]
+    for k in range(3, 20):
+        prev_c = cos_q24[k - 1]
+        prev_s = sin_q24[k - 1]
+        half_c = int_isqrt((Q24_ONE * (Q24_ONE + prev_c) + 1) >> 1)
+        half_s = (prev_s * Q24_ONE + half_c) // max(1, 2 * half_c)
+        cos_q24.append(half_c)
+        sin_q24.append(half_s)
+    return cos_q24, sin_q24
+
+
+DYADIC_COS_Q24, DYADIC_SIN_Q24 = _build_dyadic_half_angles_q24()
+
+
+def rotor_w_q24_from_ratio(ratio_num: int, ratio_den: int) -> int:
+    """Converts dimensionless tick ratio (ratio_num : ratio_den cycles/sample, 2 * ratio_num < ratio_den)
+    into [S38] symplectic shear coefficient w_q24 = 2 * sin(pi * ratio_num / ratio_den) in Q24."""
+    if ratio_num <= 0 or ratio_den <= 0:
+        return 0
+    # Exact fixed-denominator binary expansion: target_q20 = (ratio_num << 20) // ratio_den represents theta / pi in Q20
+    theta_over_pi_q20 = min((1 << 19) - 1, max(1, (ratio_num << 20) // ratio_den))
+    c_acc = Q24_ONE
+    s_acc = 0
+    for k in range(2, 20):
+        bit_weight = 1 << (20 - k)
+        if theta_over_pi_q20 >= bit_weight:
+            theta_over_pi_q20 -= bit_weight
+            ck = DYADIC_COS_Q24[k]
+            sk = DYADIC_SIN_Q24[k]
+            nc = (c_acc * ck - s_acc * sk + (1 << 23)) >> 24
+            ns = (s_acc * ck + c_acc * sk + (1 << 23)) >> 24
+            c_acc, s_acc = nc, ns
+    # Residual < pi / 2^19: small-angle sin(d) ~ pi * res_q20 / 2^20 using Ramanujan/rational pi ~ 355/113
+    if theta_over_pi_q20 > 0:
+        d_sin_q24 = (theta_over_pi_q20 * 355 * 16) // 113
+        nc = c_acc - ((s_acc * d_sin_q24) >> 24)
+        ns = s_acc + ((c_acc * d_sin_q24) >> 24)
+        c_acc, s_acc = nc, ns
+    return min(Q24_ONE * 2 - 1, max(1, 2 * s_acc))
+
+
 def ieee32_bits_to_int24(u32: int) -> int:
     sign = -1 if ((u32 >> 31) & 1) != 0 else 1
     exp = (u32 >> 23) & 255
@@ -163,6 +212,9 @@ def measure_4band_int24(samples: List[int], sr: int) -> Dict[str, Any]:
     lp1 = 0
     lp2 = 0
     lp3 = 0
+    rem1 = 0
+    rem2 = 0
+    rem3 = 0
     e0 = 1
     e1 = 1
     e2 = 1
@@ -195,9 +247,18 @@ def measure_4band_int24(samples: List[int], sr: int) -> Dict[str, Any]:
         vs8 = v >> 8
         sq_sh8 += vs8 * vs8
 
-        lp1 += ((v - lp1) * a220) // 1024
-        lp2 += ((v - lp2) * a950) // 1024
-        lp3 += ((v - lp3) * a4800) // 1024
+        # Rosetta Line-2 Phi_s remainder-conserving filter poles (0 negative-floor DC stall on quiet tails)
+        acc1 = (v - lp1) * a220 + rem1
+        lp1 += acc1 >> 10
+        rem1 = acc1 & 1023
+
+        acc2 = (v - lp2) * a950 + rem2
+        lp2 += acc2 >> 10
+        rem2 = acc2 & 1023
+
+        acc3 = (v - lp3) * a4800 + rem3
+        lp3 += acc3 >> 10
+        rem3 = acc3 & 1023
         b0 = lp1 >> 10
         b1 = (lp2 - lp1) >> 10
         b2 = (lp3 - lp2) >> 10
@@ -230,51 +291,177 @@ def measure_4band_int24(samples: List[int], sr: int) -> Dict[str, Any]:
     }
 
 
-def extract_32harmonics_q14(samples: List[int], sr: int) -> List[int]:
-    """Pure-integer 32-harmonic AMDF + HELIX_SIN_Q64 DFT extractor (0 floats!)."""
-    i0 = min(max(0, len(samples) - 2048), (sr * 30) // 1000)
-    wlen = min(len(samples) - i0, (sr * 100) // 1000)
-    if wlen < 1024:
-        return [16384 // max(1, h) for h in range(1, 33)]
-    seg = samples[i0:i0 + wlen]
-    min_lag = max(24, sr // 340)
-    max_lag = min(wlen // 2, sr // 70)
+def _demodulate_32harmonics_q24(seg: List[int], sr: int, period_q8: int, n_cyc: int) -> List[int]:
+    """Demodulates H1..H32 using exact [S27]+[S36]+[S38] Q24 det=1 symplectic rotors locked to
+    fractional integer period ratio (256 : period_q8), eliminating 8-bit LUT phase quantization and
+    multi-cycle fractional-period sinc nulls."""
+    total_n = min(len(seg), max(32, (n_cyc * period_q8 + 128) >> 8))
+    mags: List[int] = []
+    for h in range(1, 33):
+        # Nyquist guard: 100 * h * 256 >= 44 * period_q8 (44% of sampleRate)
+        if h * 25600 >= 44 * period_q8:
+            mags.append(32)
+            continue
+        w_q24 = rotor_w_q24_from_ratio(h * 256, period_q8)
+        if w_q24 <= 0:
+            mags.append(32)
+            continue
+        x_q24 = Q24_ONE
+        y_q24 = 0
+        re_acc = 0
+        im_acc = 0
+        for n in range(total_n):
+            s_sh = seg[n] >> 8
+            # Cosine ~ x_q24 >> 14 (Q10), Sine ~ y_q24 >> 14 (Q10)
+            re_acc += s_sh * (x_q24 >> 14)
+            im_acc -= s_sh * (y_q24 >> 14)
+            xn = x_q24 - ((w_q24 * y_q24) >> 24)
+            yn = y_q24 + ((w_q24 * xn) >> 24)
+            x_q24, y_q24 = xn, yn
+        re_n = re_acc // total_n
+        im_n = im_acc // total_n
+        mag = int_isqrt(re_n * re_n + im_n * im_n)
+        mags.append(max(32, mag))
+    return mags
+
+
+def _estimate_fundamental_period_q8(seg: List[int], sr: int) -> Tuple[int, Dict[int, int], int]:
+    wlen = len(seg)
+    min_lag = max(24, sr // 520)
+    max_lag = min(wlen // 2, sr // 55)
+    limit = min(1536, max(64, wlen - max_lag))
+    mean_abs = max(1, sum(x if x >= 0 else -x for x in seg[:limit]) // limit)
+
+    err_by_lag: Dict[int, int] = {}
     best_lag = min_lag
     best_err = 1 << 60
     for lag in range(min_lag, max_lag + 1):
         err = 0
-        limit = min(1536, wlen - lag)
-        for k in range(0, limit, 3):
+        cnt = 0
+        for k in range(0, limit, 2):
             d = seg[k] - seg[k + lag]
             err += d if d >= 0 else -d
-        if err < best_err:
-            best_err = err
+            cnt += 1
+        norm_e = err // max(1, cnt)
+        err_by_lag[lag] = norm_e
+        if norm_e < best_err:
+            best_err = norm_e
             best_lag = lag
 
-    n_cyc = max(2, min(8, wlen // best_lag))
-    total_n = n_cyc * best_lag
-    mags: List[int] = []
-    for h in range(1, 33):
-        if h * sr // best_lag >= (sr * 44) // 100:
-            mags.append(32)
+    # Stage 1 — Rosetta [S09]/[S28] Dyadic/Triplet Subharmonic Sieve with [KERNEL] (3,-2)% = 1716 bps pilot tolerance:
+    # Fractional periods (e.g. T0 = 589/4 -> 4*T0 = 589) yield err(4*T0) == 0 while err(147) > 0.
+    # Normalize tolerance against mean_abs signal energy rather than best_err alone!
+    pilot_tol = best_err + (mean_abs * 1716) // 10000
+    for div in (5, 4, 3, 2):
+        cand_base = best_lag // div
+        if cand_base < min_lag:
             continue
-        re_acc = 0
-        im_acc = 0
-        for n in range(total_n):
-            idx256 = ((n * h * n_cyc * 256) // total_n) & 255
-            s_sh = seg[n] >> 8
-            re_acc += s_sh * cos256_q10(idx256)
-            im_acc -= s_sh * sin256_q10(idx256)
-        re_n = re_acc // max(1, total_n)
-        im_n = im_acc // max(1, total_n)
-        mag = int_isqrt(re_n * re_n + im_n * im_n)
-        mags.append(max(32, mag))
+        best_c = -1
+        best_ce = 1 << 60
+        for c in (cand_base - 1, cand_base, cand_base + 1):
+            if c >= min_lag and c in err_by_lag and err_by_lag[c] < best_ce:
+                best_ce = err_by_lag[c]
+                best_c = c
+        if best_c > 0 and best_ce <= pilot_tol:
+            best_lag = best_c
+            best_err = best_ce
+            break
+
+    # Refine integer best_lag to Q8 sub-sample period via integer parabolic AMDF vertex
+    e_m = err_by_lag.get(best_lag - 1, best_err)
+    e_0 = best_err
+    e_p = err_by_lag.get(best_lag + 1, best_err)
+    denom = 2 * (e_m + e_p - 2 * e_0)
+    delta_q8 = 0
+    if denom > 0:
+        delta_q8 = max(-128, min(128, ((e_m - e_p) * 256) // denom))
+    period_q8 = max(min_lag * 256, best_lag * 256 + delta_q8)
+    return period_q8, err_by_lag, mean_abs
+
+
+def extract_32harmonics_q14(samples: List[int], sr: int) -> List[int]:
+    """Pure-integer 32-harmonic [S09]/[S36] Subharmonic-Sieved AMDF + [S27]+[S38] Q24 Rotor DFT (0 floats!)."""
+    i0 = min(max(0, len(samples) - 2048), (sr * 30) // 1000)
+    wlen = min(len(samples) - i0, (sr * 100) // 1000)
+    if wlen < 1024:
+        return [16384 // max(1, h) for h in range(1, 33)]
+    seg = samples[i0 : i0 + wlen]
+    min_lag = max(24, sr // 520)
+
+    period_q8, err_by_lag, _ = _estimate_fundamental_period_q8(seg, sr)
+    approx_lag = max(min_lag, period_q8 >> 8)
+    n_cyc = max(2, min(8, wlen // approx_lag))
+    mags = _demodulate_32harmonics_q24(seg, sr, period_q8, n_cyc)
+
+    # Stage 2 — Self-Verifying Rosetta [S36] Tsirelson_L02 (cos^2(pi/8) == 8536 bps) Spectral Comb Audit:
+    # If >= 8536 bps of harmonic energy sits exclusively on multiples of d in (4, 3, 2), factor out d!
+    for div in (4, 3, 2):
+        if (period_q8 // div) < (min_lag * 256):
+            continue
+        tot_e = sum((m - 32) * (m - 32) for m in mags)
+        if tot_e <= 0:
+            break
+        mult_e = sum((m - 32) * (m - 32) for idx, m in enumerate(mags, start=1) if (idx % div) == 0)
+        if (mult_e * 10000) // tot_e >= 8536:
+            period_q8 = period_q8 // div
+            approx_lag = max(min_lag, period_q8 >> 8)
+            n_cyc = max(2, min(8, wlen // approx_lag))
+            mags = _demodulate_32harmonics_q24(seg, sr, period_q8, n_cyc)
+            break
 
     peak_m = max(max(mags), 1)
     return [max(32, (m * 16384) // peak_m) for m in mags]
 
 
-def classify_specimen(rel_lower: str) -> str:
+def classify_waveform_s27(samples: List[int], sr: int) -> str:
+    """Rosetta [S27] Klein-4 Q(zeta_8) Subfield Cone Waveform Classifier (chi_8 * chi_4 * chi_{-8} == +1).
+    Classifies unnamed 24-bit WAV waveforms into physical studio instrument families from modal physics alone."""
+    trimmed = trim_onset_int24(samples)
+    if len(trimmed) < 512:
+        return ""
+    stat = measure_4band_int24(trimmed, sr)
+    b_sub, b_body, b_bite, b_air = stat["bands4"]
+    hold_bps = stat["sustainHoldBps"]
+    crest = stat["crestPermil"]
+    asym = stat["asymBps"]
+
+    # Measure integer-comb periodicity lock & [S19] early-to-late pitch-period relaxation drop
+    early_end = min(len(trimmed), max(512, (sr * 55) // 1000))
+    early_seg = trimmed[:early_end]
+    late_start = min(max(0, len(trimmed) - 1024), (sr * 70) // 1000)
+    late_seg = trimmed[late_start : min(len(trimmed), late_start + max(1024, (sr * 90) // 1000))]
+
+    early_p_q8, early_errs, early_mean = _estimate_fundamental_period_q8(early_seg, sr) if len(early_seg) >= 512 else (96000, {}, 1)
+    late_p_q8, late_errs, late_mean = _estimate_fundamental_period_q8(late_seg, sr) if len(late_seg) >= 512 else (early_p_q8, early_errs, early_mean)
+    late_lag = max(24, late_p_q8 >> 8)
+    min_e = late_errs.get(late_lag, late_mean)
+    # Periodicity lock in bps using [KERNEL] P0 (1/sqrt(2) ~ 7071/10000):
+    # Pure periodic string (min_e == 0) -> 10000 bps; uncorrelated aperiodic plate (min_e ~ sqrt(2)*mean) -> ~0..3000 bps
+    harm_lock_bps = max(0, min(10000, 10000 - ((min_e * 7071) // max(1, late_mean))))
+    period_drop_bps = (late_p_q8 * 10000) // max(1, early_p_q8)
+
+    # 1. chi_4 + [S17] Word_239 Quasicrystal Metallic Plate Cone (B20 Cymbals / Hi-Hats):
+    if (b_bite + b_air) >= 6200 and harm_lock_bps < 5858:
+        return "drums_b20_cymbals_hats"
+
+    # 2. chi_{-8} Elliptic Membrane / Drum Shell Cone ([S34] + [S19] strike pitch-drop & rapid shell damping):
+    if hold_bps < 2600 or (period_drop_bps >= 11200 and hold_bps < 5200 and harm_lock_bps < 7600):
+        return "drums_shell_kick_snare_tom"
+
+    # 3. chi_8 Hyperbolic 1D String Cone (Z[sqrt(2)]):
+    est_hz = (sr * 256) // max(256, late_p_q8)
+    if (b_sub >= 6600 and est_hz <= 135) or est_hz <= 66:
+        return "electric_bass_picked_drop"
+    if (abs(asym - 5000) >= 180 and crest <= 5100 and b_bite >= 1800) or (crest <= 3600 and b_bite >= 2000):
+        return "electric_guitar_palm_chug"
+    if (b_sub + b_body) >= 8400 and b_air <= 160 and crest >= 6600:
+        return "acoustic_steel_guitar"
+    return "electric_guitar_dry"
+
+
+def classify_specimen(
+    rel_lower: str, opt_samples: List[int] | None = None, opt_sr: int = 48000
+) -> str:
     if any(k in rel_lower for k in ("vocal", "vox", "choir", "adlib", "piano", "hammond", "cello", "banjo", "synth")):
         return ""
     if "bass" in rel_lower:
@@ -290,6 +477,8 @@ def classify_specimen(rel_lower: str) -> str:
             return "electric_guitar_palm_chug"
         if any(k in rel_lower for k in ("one_shot", "oneshot", "dry", "clean", "open_d", "jangly", "badge")):
             return "electric_guitar_dry"
+    if opt_samples is not None and len(opt_samples) >= 512:
+        return classify_waveform_s27(opt_samples, opt_sr)
     return ""
 
 
@@ -320,16 +509,16 @@ def harvest_directory(samples_root: pathlib.Path) -> Dict[str, Any]:
 
     for fp in sorted(samples_root.rglob("*.wav")):
         rel_low = str(fp.relative_to(samples_root)).replace("\\", "/").lower()
-        cat = classify_specimen(rel_low)
-        if not cat:
-            continue
         sr, mono = read_wav_int24_mono(fp, max_seconds=3)
         trimmed = trim_onset_int24(mono)
         if len(trimmed) < 512:
             continue
+        cat = classify_specimen(rel_low, trimmed, sr)
+        if not cat:
+            continue
         stat = measure_4band_int24(trimmed, sr)
         buckets[cat].append(stat)
-        if cat == "electric_guitar_dry" and ("one_shot" in rel_low or "oneshot" in rel_low or "dry" in rel_low):
+        if cat == "electric_guitar_dry":
             h32 = extract_32harmonics_q14(trimmed, sr)
             for h_idx in range(32):
                 dry_gtr_harm_acc[h_idx] += h32[h_idx]
@@ -414,14 +603,80 @@ def harvest_directory(samples_root: pathlib.Path) -> Dict[str, Any]:
 
 
 def run_self_test() -> int:
-    # Deterministic synthetic 24-bit integer self-test (runs offline on any machine without local Splice dir)
+    # 1. Deterministic synthetic 24-bit integer self-test (runs offline on any machine without local Splice dir)
     synth = [sin256_q10((i * 4) & 255) * 4096 + sin256_q10((i * 12) & 255) * 2048 for i in range(4800)]
     st = measure_4band_int24(synth, 48000)
     h32 = extract_32harmonics_q14(synth, 48000)
     if sum(st["bands4"]) != 10000 or len(h32) != 32 or h32[0] <= 0:
-        print("[SPLICE 24-BIT HARVESTER SELF-TEST FAIL]", file=sys.stderr)
+        print("[SPLICE 24-BIT HARVESTER SELF-TEST FAIL] Basic conservation check failed", file=sys.stderr)
         return 1
-    print("[SPLICE 24-BIT HARVESTER SELF-TEST PASS] 10000-bps conservation & 32-harmonic integer DFT verified.")
+
+    # 2. Rosetta [S09]/[S36] Fractional-Period 4*T0 Subharmonic Anti-Aliasing Proof:
+    # T_true = 589 / 4 samples @ 44100 Hz (~299 Hz D#4) previously locked onto 4*T0 = 589 (err=0)
+    # and dumped H1..H5 into h4, h8, h12, h16, h20! Assert true 1/h series is recovered at h1, h2, h3, h4!
+    sr_frac = 44100
+    frac_str: List[int] = []
+    for n in range(12000):
+        acc = 0
+        for h in range(1, 9):
+            ph = ((n * 4 * h * 256) // 589) & 255
+            acc += (sin256_q10(ph) * (2000000 // h)) >> 10
+        frac_str.append(acc)
+    h32_frac = extract_32harmonics_q14(frac_str, sr_frac)
+    if h32_frac[0] != 16384 or not (7000 <= h32_frac[1] <= 9400) or not (4500 <= h32_frac[2] <= 6400) or h32_frac[0] <= h32_frac[3] * 2:
+        print(f"[SPLICE 24-BIT HARVESTER SELF-TEST FAIL] 4*T0 subharmonic sieve failed: {h32_frac[:12]}", file=sys.stderr)
+        return 1
+
+    # 3. Rosetta [S27] Filename-Blind 3-Cone Waveform Classifier Proof (unnamed WAV files!):
+    sr_cls = 48000
+    # (a) Unnamed dry electric guitar (196 Hz G3 sustained 1/h harmonics)
+    gtr_wave = [
+        ((sin256_q10((i * 196 * 256) // sr_cls) * 2400000) >> 10)
+        + ((sin256_q10((i * 392 * 256) // sr_cls) * 1400000) >> 10)
+        + ((sin256_q10((i * 588 * 256) // sr_cls) * 900000) >> 10)
+        for i in range(16000)
+    ]
+    # (b) Unnamed deep bass string (55 Hz A1 sub-dominant)
+    bass_wave = [((sin256_q10((i * 55 * 256) // sr_cls) * 3200000) >> 10) for i in range(16000)]
+    # (c) Unnamed drum shell (fast exponential transient decay, sustainHoldBps < 2000)
+    drum_wave = [
+        ((sin256_q10((i * 140 * 256) // sr_cls) * max(0, 3200000 - i * 420)) >> 10)
+        for i in range(16000)
+    ]
+    # (d) Unnamed B20 bronze cymbal plate ([S17] Pell Weyl + GF(2) xorshift32 high-frequency aperiodic shimmer)
+    cym_wave: List[int] = []
+    wk = 1
+    xr = 2463534242
+    prev_c = 0
+    for i in range(16000):
+        wk = (985 * wk + 408) % 2378
+        xr ^= (xr << 13) & 4294967295
+        xr ^= xr >> 17
+        xr ^= (xr << 5) & 4294967295
+        q = (((xr & 4095) - 2048) * 1400) + ((wk - 1189) * 350)
+        hp = q - prev_c
+        prev_c = q
+        cym_wave.append(hp)
+
+    c_gtr = classify_specimen("bryan_unnamed_take_01.wav", gtr_wave, sr_cls)
+    c_bas = classify_specimen("bryan_unnamed_take_02.wav", bass_wave, sr_cls)
+    c_drm = classify_specimen("bryan_unnamed_take_03.wav", drum_wave, sr_cls)
+    c_cym = classify_specimen("bryan_unnamed_take_04.wav", cym_wave, sr_cls)
+    if (c_gtr, c_bas, c_drm, c_cym) != (
+        "electric_guitar_dry",
+        "electric_bass_picked_drop",
+        "drums_shell_kick_snare_tom",
+        "drums_b20_cymbals_hats",
+    ):
+        print(
+            f"[SPLICE 24-BIT HARVESTER SELF-TEST FAIL] [S27] classifier mismatch: {(c_gtr, c_bas, c_drm, c_cym)}",
+            file=sys.stderr,
+        )
+        return 1
+
+    print(
+        "[SPLICE 24-BIT HARVESTER SELF-TEST PASS] L01 10000-bps, [S09]/[S36] 4*T0 sieve, Q24 rotor DFT & [S27] 3-cone classifier verified."
+    )
     return 0
 
 

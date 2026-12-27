@@ -28,9 +28,104 @@ import tempfile
 from typing import Any, Dict, List
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+if str(REPO_ROOT / "tools") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "tools"))
+import harvest_wikidata  # noqa: E402
+
 SEEN_FILE = REPO_ROOT / ".cache" / "ix1_feedback_seen.json"
 INBOX_JSONL = REPO_ROOT / ".cache" / "ix1_feedback_inbox.jsonl"
 DEFAULT_INGEST_FOLDER_ID = "1yfzKtzowFqctaY0o3R9XQz_2tY763Gra"
+
+# Baseline 4-axis IX1 reference prior (10,000 bps unity across [rhythm, melody, arrangement, tone])
+IX1_AXIS_SLOTS_4 = ["rhythm", "melody", "arrangement", "tone"]
+IX1_WREF_4 = [2500, 2500, 2500, 2500]
+
+
+def step_s20_vote_fwd(dc_a: int, dc_b: int, amp_bps: int) -> tuple[int, int]:
+    """Rosetta [S20] forward damper step: DC_t = (-2, 2)*DC_{t-1} + (3, -2)*A_t in Z[sqrt(2)]."""
+    na = -2 * dc_a + 4 * dc_b + 3 * amp_bps
+    nb = 2 * dc_a - 2 * dc_b - 2 * amp_bps
+    return na, nb
+
+
+def step_s20_vote_rev(na: int, nb: int, amp_bps: int) -> tuple[int, int]:
+    """Rosetta [S38] exact 0-LSB Bennett reverse step: ((na + 2*nb + A_t) >> 1, (na + nb - A_t) >> 1)."""
+    prev_a = (na + 2 * nb + amp_bps) >> 1
+    prev_b = (na + nb - amp_bps) >> 1
+    return prev_a, prev_b
+
+
+def dqf8_window_dc_bps(vote_amps_bps: List[int]) -> int:
+    """Evaluates bounded 8-tick sliding [S20] squeeze-film scalar projection (Caveat 1 / CLASS-38 safe)."""
+    tail8 = vote_amps_bps[-8:]
+    da, db = 0, 0
+    for amp in tail8:
+        da, db = step_s20_vote_fwd(da, db, amp)
+    # Scalar projection a + b*sqrt(2) using Pell convergent 99/70 (14142 / 10000)
+    proj = da + (db * 14142) // 10000
+    return max(-10000, min(10000, proj))
+
+
+def compile_closed_loop_ix1_adjustments(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Compiles listener +1/-1 votes through Rosetta [S20] 8-tick damper + [S19] 7/12 damped integral
+    + [L12_EXT_4BAND] (2426 / 3431 / 4142 bps) saturation cushion + L01 (5858*W_ref + 4142*W_mod) blend."""
+    by_part_axis: Dict[str, List[int]] = {}
+    axis_streams: Dict[str, List[int]] = {ax: [] for ax in IX1_AXIS_SLOTS_4}
+    for r in rows:
+        vote_bps = 10000 if int(r.get("vote", 0)) > 0 else -10000
+        part = str(r.get("part") or "band").lower()
+        axis = str(r.get("axis") or "tone").lower()
+        key = f"{part}:{axis}"
+        by_part_axis.setdefault(key, []).append(vote_bps)
+        mapped_ax = axis if axis in axis_streams else "tone"
+        axis_streams[mapped_ax].append(vote_bps)
+
+    part_recommendations: Dict[str, Dict[str, Any]] = {}
+    for key, stream in sorted(by_part_axis.items()):
+        dc_bps = dqf8_window_dc_bps(stream)
+        i_damped = 0
+        for v in stream:
+            # Rosetta [S19] 7/12 DQF-damped integral accumulator (trunc toward 0)
+            prod = 7 * i_damped
+            i_damped = (prod // 12 if prod >= 0 else -((-prod) // 12)) + (v // 4)
+        abs_dc = abs(dc_bps)
+        # Rosetta [L12_EXT_4BAND] 4-band chiral cushion router
+        if abs_dc < 2426:
+            band_id = 0
+            dial_delta = 0
+        elif abs_dc < 3431:
+            band_id = 1
+            dial_delta = 1 if dc_bps > 0 else -1
+        elif abs_dc < 4142:
+            band_id = 2
+            dial_delta = 1 if dc_bps > 0 else -1
+        else:
+            band_id = 3
+            dial_delta = 2 if dc_bps > 0 else -2
+        part_recommendations[key] = {
+            "voteCount": len(stream),
+            "s20DcBps": dc_bps,
+            "s19IntegralBps": max(-10000, min(10000, i_damped)),
+            "l12Band": band_id,
+            "recommendedDialDelta": dial_delta,
+        }
+
+    # Project 4-axis active prior W_mod and blend non-recursively with immutable IX1_WREF_4 via L01 [5858, 4142]
+    raw_mod = []
+    for ax in IX1_AXIS_SLOTS_4:
+        st = axis_streams[ax]
+        dc_ax = dqf8_window_dc_bps(st) if st else 0
+        # Negative votes ("needs improvement on this axis") raise active attention weight within [500..4500]
+        raw_mod.append(max(500, min(4500, 2500 - (dc_ax // 5))))
+    w_mod = harvest_wikidata.normalize_row_10000_bps(raw_mod, anchor_idx=0, laplace_add=1) if any(axis_streams.values()) else list(IX1_WREF_4)
+    w_blended = harvest_wikidata.blend_l01_wref(IX1_WREF_4, w_mod, anchor_idx=0)
+    return {
+        "axisSlots": IX1_AXIS_SLOTS_4,
+        "wRefBps4": IX1_WREF_4,
+        "wModBps4": w_mod,
+        "l01BlendedPriorBps4": w_blended,
+        "partAxisCushions": part_recommendations,
+    }
 
 PACKET_RE = re.compile(
     r"\[DQF-(IX1|ROSETTA)-FEEDBACK v1 TAG16=0x([0-9A-Fa-f]{4})\]\r?\n([\s\S]*?)\r?\n\[/DQF-\1-FEEDBACK\]"
@@ -206,10 +301,12 @@ def harvest_from_gmail(max_msgs: int = 10, upload_ingest: bool = True, ingest_fo
         "",
         f"- **Verified New Packets:** `{len(fresh)}`",
     ]
+    all_fresh_rows: List[Dict[str, Any]] = []
     with INBOX_JSONL.open("a", encoding="utf-8") as fh:
         for idx, pkt in enumerate(fresh, start=1):
             fh.write(json.dumps(pkt, sort_keys=True) + "\n")
             rows = pkt.get("rows", [])
+            all_fresh_rows.extend(rows)
             total_votes += len(rows)
             for r in rows:
                 sign_lbl = "+" if r["vote"] > 0 else "-"
@@ -226,10 +323,12 @@ def harvest_from_gmail(max_msgs: int = 10, upload_ingest: bool = True, ingest_fo
                 ]
             )
 
+    closed_loop = compile_closed_loop_ix1_adjustments(all_fresh_rows)
     md_lines.insert(3, f"- **Total New Listener Votes:** `{total_votes}`")
+    md_lines.insert(4, f"- **L01 `[5858 W_ref + 4142 W_mod]` Axis Attention (`rhythm, melody, arrangement, tone`):** `{closed_loop['l01BlendedPriorBps4']}` bps")
     if summary_tallies:
         top_Summary = ", ".join(f"`{k}` x{v}" for k, v in sorted(summary_tallies.items()))
-        md_lines.insert(4, f"- **Part x Axis Breakdown:** {top_Summary}")
+        md_lines.insert(5, f"- **Part x Axis Breakdown:** {top_Summary}")
 
     uploaded_id = ""
     if upload_ingest and ingest_folder_id:
@@ -257,6 +356,7 @@ def harvest_from_gmail(max_msgs: int = 10, upload_ingest: bool = True, ingest_fo
         "newPackets": len(fresh),
         "newVotes": total_votes,
         "tallies": summary_tallies,
+        "closedLoop": closed_loop,
         "uploadedFileId": uploaded_id,
     }
 
@@ -287,9 +387,35 @@ def main() -> int:
             and parsed[1]["rows"][0]["part"] == "rosetta"
         )
         bad = parse_verified_packets(raw.replace("grunge_seattle", "tampered").replace("T1_0xR5", "tampered"))
-        if not ok or len(bad) != 0:
+        # Verify Rosetta [S38] 0-LSB Bennett un-harvest rewind across an 8-vote batch & [L12_EXT_4BAND] saturation clamp
+        vote_stream = [10000, -10000, -10000, 10000, -10000, -10000, 10000, -10000]
+        da, db = 0, 0
+        for amp in vote_stream:
+            da, db = step_s20_vote_fwd(da, db, amp)
+        for amp in reversed(vote_stream):
+            da, db = step_s20_vote_rev(da, db, amp)
+        rewind_ok = (da == 0 and db == 0)
+        datum_cl = compile_closed_loop_ix1_adjustments([])
+        spam_rows = [{"vote": -1, "part": "lead1", "axis": "tone"} for _ in range(40)]
+        spam_cl = compile_closed_loop_ix1_adjustments(spam_rows)
+        clamp_ok = (
+            datum_cl["l01BlendedPriorBps4"] == IX1_WREF_4
+            and sum(spam_cl["l01BlendedPriorBps4"]) == 10000
+            and abs(spam_cl["partAxisCushions"]["lead1:tone"]["recommendedDialDelta"]) <= 2
+        )
+        if not ok or len(bad) != 0 or not rewind_ok or not clamp_ok:
             raise SystemExit("harvest_ix1_feedback --self-test FAILED")
-        print(json.dumps({"selfTest": "PASS", "tag16": f"0x{tag:04X}", "rosettaTag16": f"0x{ros_tag:04X}"}))
+        print(
+            json.dumps(
+                {
+                    "selfTest": "PASS",
+                    "tag16": f"0x{tag:04X}",
+                    "rosettaTag16": f"0x{ros_tag:04X}",
+                    "s38Rewind0Lsb": rewind_ok,
+                    "l01BlendedPriorBps4": spam_cl["l01BlendedPriorBps4"],
+                }
+            )
+        )
         return 0
 
     res = harvest_from_gmail(max_msgs=args.max, upload_ingest=not args.no_upload, ingest_folder_id=args.ingest_folder_id)

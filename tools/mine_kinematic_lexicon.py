@@ -203,12 +203,14 @@ def load_semcor_counts() -> Dict[str, int]:
     return counts
 
 
-def parse_wordnet_synsets(filename: str) -> Tuple[Dict[str, Tuple[int, str]], Dict[str, List[Tuple[int, str]]]]:
-    """Returns (synset_offset -> (lex_filenum, gloss), lemma -> [(lex_filenum, gloss), ...])."""
-    by_offset: Dict[str, Tuple[int, str]] = {}
+def parse_wordnet_synsets(
+    filename: str, opt_lines: List[str] | None = None
+) -> Tuple[Dict[str, Tuple[int, str, List[str]]], Dict[str, List[Tuple[int, str]]]]:
+    """Returns (synset_offset -> (lex_filenum, gloss, hypernym_offsets), lemma -> [(lex_filenum, gloss), ...])."""
+    by_offset: Dict[str, Tuple[int, str, List[str]]] = {}
     lemma_map: Dict[str, List[Tuple[int, str]]] = {}
-    fpath = WORDNET_DIR / filename
-    for ln in fpath.read_text(encoding="utf-8", errors="ignore").splitlines():
+    lines = opt_lines if opt_lines is not None else (WORDNET_DIR / filename).read_text(encoding="utf-8", errors="ignore").splitlines()
+    for ln in lines:
         if not ln or ln.startswith("  "):
             continue
         bar_idx = ln.find("|")
@@ -219,7 +221,22 @@ def parse_wordnet_synsets(filename: str) -> Tuple[Dict[str, Tuple[int, str]], Di
         offset = head[0]
         lex_fnum = int(head[1])
         w_cnt = int(head[3], 16)
-        by_offset[offset] = (lex_fnum, gloss)
+        # Extract WordNet '@' / '@i' hypernym target synset offsets after the word-sense pairs
+        ptr_base = 4 + 2 * w_cnt
+        hyper_offs: List[str] = []
+        if ptr_base < len(head):
+            try:
+                p_cnt = int(head[ptr_base])
+                cur = ptr_base + 1
+                for _ in range(p_cnt):
+                    if cur + 3 < len(head):
+                        psym, poff = head[cur], head[cur + 1]
+                        if psym in ("@", "@i"):
+                            hyper_offs.append(poff)
+                    cur += 4
+            except ValueError:
+                pass
+        by_offset[offset] = (lex_fnum, gloss, hyper_offs)
         for i in range(w_cnt):
             raw_lemma = head[4 + 2 * i]
             # Strictly reject capitalized proper nouns / taxonomic Latin genera
@@ -230,6 +247,33 @@ def parse_wordnet_synsets(filename: str) -> Tuple[Dict[str, Tuple[int, str]], Di
                 lemma_map[lemma] = []
             lemma_map[lemma].append((lex_fnum, gloss))
     return by_offset, lemma_map
+
+
+def enrich_synset_hypernym_glosses(
+    by_offset: Dict[str, Tuple[int, str, List[str]]], max_hops: int = 3
+) -> Dict[str, Tuple[int, str]]:
+    """Appends up to max_hops of WordNet '@' hypernym ancestor glosses so specific hyponyms
+    (e.g. 'portcullis' -> 'gate' -> 'movable barrier') inherit physical Rosetta kinematics instead of hitting fallback Op 3."""
+    enriched: Dict[str, Tuple[int, str]] = {}
+    for off, (lf, base_gloss, hypers) in by_offset.items():
+        parts = [base_gloss]
+        frontier = list(hypers[:2])
+        seen = {off}
+        hops = 0
+        while frontier and hops < max_hops:
+            nxt: List[str] = []
+            for h_off in frontier:
+                if h_off in seen or h_off not in by_offset:
+                    continue
+                seen.add(h_off)
+                _hlf, h_gloss, h_hypers = by_offset[h_off]
+                parts.append(h_gloss)
+                if h_hypers:
+                    nxt.append(h_hypers[0])
+            frontier = nxt
+            hops += 1
+        enriched[off] = (lf, " ; ".join(parts))
+    return enriched
 
 
 def parse_wordnet_index_ordered(
@@ -433,7 +477,52 @@ def classify_noun_kinematics(lemma: str, lf: int, gloss: str) -> Tuple[int, int,
         if any(k in g for k in ("reaction", "catalysis", "synthesis", "distillation", "titration", "fermentation", "oxidation", "polymerization")):
             return (2, 1, 0, 0)
         return (7, 3, 0, 0)
+    # Lexicographer-file-aware kinematic routing (prevents dumping un-matched synsets into Op 3 fallback > 3431 bps):
+    if any(k in g for k in ("slope", "gradient", "incline", "steep", "ramp", "ratio", "margin", "threshold")):
+        return (5, 0, 0, 0)
+    if any(k in g for k in ("sieve", "filter", "membrane", "screen", "barrier", "aperture", "iris", "mesh")):
+        return (9, 1, 0, 0)
+    if any(k in g for k in ("switch", "breaker", "trigger", "fault", "fracture", "interlock", "seal", "limit")):
+        return (8, 0, 0, 0)
+    if any(k in g for k in ("sink", "drain", "reservoir", "archive", "ground", "basin", "cavity", "absorption")):
+        return (10, 2, TOPO_DRAIN, 0)
+    if lf in (7, 9):    # noun.attribute / noun.cognition -> Reference / Invariant Datum (Op 2)
+        return (2, 0, 0, 0)
+    if lf == 8:         # noun.body -> Vessel / Sub-compartment (Op 1)
+        return (1, 1, 0, 0)
+    if lf == 21:        # noun.possession -> Stored Reserve / Base (Op 1)
+        return (1, 0, 0, 0)
+    if lf == 24:        # noun.relation -> Coupled Link / Bus (Op 7)
+        return (7, 2, 0, 0)
     return (3, 0, 0, 0)
+
+
+def audit_operator_quota_l12(codes: List[int], max_single_op_bps: int = 3431) -> Dict[str, Any]:
+    """Audits mined 29-bit descriptors against Rosetta [L12_EXT_4BAND] (6,-4) ~ 3431 bps single-bucket saturation ceiling."""
+    noun_counts = [0] * 11
+    verb_counts = [0] * 16
+    n_tot = 0
+    v_tot = 0
+    for c in codes:
+        nop = (c >> 3) & 15
+        vop = (c >> 7) & 15
+        if 1 <= nop <= 10:
+            noun_counts[nop] += 1
+            n_tot += 1
+        if 11 <= vop <= 15:
+            verb_counts[vop] += 1
+            v_tot += 1
+    max_n_bps = max(((cnt * 10000) // max(1, n_tot)) for cnt in noun_counts[1:11]) if n_tot > 0 else 0
+    max_v_bps = max(((cnt * 10000) // max(1, v_tot)) for cnt in verb_counts[11:16]) if v_tot > 0 else 0
+    return {
+        "ok": max_n_bps <= max_single_op_bps and max_v_bps <= 4500,
+        "nounTotal": n_tot,
+        "verbTotal": v_tot,
+        "maxNounOpBps": max_n_bps,
+        "maxVerbOpBps": max_v_bps,
+        "nounCounts1to10": noun_counts[1:11],
+        "verbCounts11to15": verb_counts[11:16],
+    }
 
 
 PACK_SPECS: List[Tuple[str, str, str, re.Pattern[str]]] = [
@@ -656,8 +745,10 @@ def build_master_atlas(max_per_domain: int = 1600, max_general: int = 3200) -> D
     semcor = load_semcor_counts()
     dqf_vocab = collect_dqf_repo_vocab(REPO_ROOT.parent)
 
-    v_by_off, _ = parse_wordnet_synsets("data.verb")
-    n_by_off, _ = parse_wordnet_synsets("data.noun")
+    v_raw_off, _ = parse_wordnet_synsets("data.verb")
+    n_raw_off, _ = parse_wordnet_synsets("data.noun")
+    v_by_off = enrich_synset_hypernym_glosses(v_raw_off, max_hops=3)
+    n_by_off = enrich_synset_hypernym_glosses(n_raw_off, max_hops=3)
     v_index = parse_wordnet_index_ordered("index.verb", v_by_off)
     n_index = parse_wordnet_index_ordered("index.noun", n_by_off)
 
@@ -827,6 +918,48 @@ def build_master_atlas(max_per_domain: int = 1600, max_general: int = 3200) -> D
     }
 
 
+def run_self_test() -> int:
+    """Offline Windows/Linux self-test verifying multi-hop WordNet '@' hypernym inheritance & [L12] <= 3431 bps quota balance."""
+    syn_lines = [
+        "00001000 06 n 01 barrier 0 000 | a structure or object that impedes free movement",
+        "00002000 06 n 01 gate 0 001 @ 00001000 n 0000 | a movable opening in a wall or fence",
+        "00003000 06 n 01 portcullis 0 001 @ 00002000 n 0000 | a heavy iron grating hung over a gateway",
+        "00004000 17 n 01 escarpment 0 000 | a long steep slope at the edge of a plateau",
+        "00005000 06 n 01 circuit_breaker 0 000 | a switch that interrupts an electric overload",
+        "00006000 06 n 01 cistern 0 000 | an underground reservoir or basin for rainwater",
+        "00007000 09 n 01 postulate 0 000 | a fundamental proposition or axiom",
+        "00008000 24 n 01 linkage 0 000 | a mechanical connection between moving parts",
+        "00009000 06 n 01 flywheel 0 000 | a heavy rotor regulator on a shaft",
+        "00010000 19 n 01 waveform 0 000 | a propagating oscillation or pulse",
+        "00011000 06 n 01 chamber 0 000 | an enclosed room or vault",
+        "00012000 06 n 01 transducer 0 000 | an electrical sensor device",
+    ]
+    raw_by_off, _ = parse_wordnet_synsets("data.noun", opt_lines=syn_lines)
+    enriched = enrich_synset_hypernym_glosses(raw_by_off, max_hops=3)
+    # 'portcullis' gloss alone lacks 'wall'/'gate'/'barrier', but 2-hop '@' walk inherits 'gate' & 'barrier' -> Op 9 (Sieve/Gate)!
+    p_lf, p_gl = enriched["00003000"]
+    p_op, _, _, _ = classify_noun_kinematics("portcullis", p_lf, p_gl)
+    if p_op != 9:
+        print(f"[LEXICON MINER SELF-TEST FAIL] Expected portcullis -> Op 9 via 2-hop hypernym walk, got Op {p_op}", file=sys.stderr)
+        return 1
+    codes = []
+    for off, (lf, gl) in enriched.items():
+        nop, sub, topo, cast = classify_noun_kinematics("item", lf, gl)
+        codes.append(pack_desc(TAP_NOUN, nop, 0, 0, sub, topo, cast))
+    quota = audit_operator_quota_l12(codes, max_single_op_bps=3431)
+    if not quota["ok"]:
+        print(f"[LEXICON MINER SELF-TEST FAIL] Single-op quota exceeded [L12] 3431 bps ceiling: {quota}", file=sys.stderr)
+        return 1
+    violations = dqf_static_audit.audit_file(pathlib.Path(__file__).resolve(), strict_float_literals=True)
+    if violations:
+        print(f"[LEXICON MINER SELF-TEST FAIL] Static audit violations: {violations}", file=sys.stderr)
+        return 1
+    print(
+        f"[LEXICON MINER SELF-TEST PASS] 2-hop '@' hypernym kinematics & [L12] <= 3431 bps quota verified (maxNounOp={quota['maxNounOpBps']} bps)."
+    )
+    return 0
+
+
 def main(argv: List[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Mine Chiral16-sealed DQF Master Kinematic Lexicon Atlas.")
     parser.add_argument(
@@ -837,7 +970,11 @@ def main(argv: List[str] | None = None) -> int:
     )
     parser.add_argument("--max-general", type=int, default=3200, help="Max stems in general_narrative pack.")
     parser.add_argument("--max-domain", type=int, default=1400, help="Max stems per specialized domain/genre pack.")
+    parser.add_argument("--self-test", action="store_true", help="Run offline hypernym & [L12] operator-quota self-test.")
     args = parser.parse_args(argv)
+
+    if args.self_test:
+        return run_self_test()
 
     if not WORDNET_DIR.exists():
         print(f"ERROR: WordNet directory not found at {WORDNET_DIR}", file=sys.stderr)

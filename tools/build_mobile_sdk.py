@@ -12,7 +12,7 @@ zero kernel/lexicon context bloat:
   00_README_FOR_MOBILE_GEMINI.md
   01_DQF_Gemini_Mobile_Primer.md
   02_DQF_Live_SISO_Catalog_and_UI_API.md  (auto-generated from DQF.catalog(), ui_studio.js, workbench.css)
-  02B_Mobile_1Page_Guardrail_Card.md      (1-page CLASS-01..41 & orbital-duplex cheat card)
+  02B_Mobile_1Page_Guardrail_Card.md      (1-page CLASS-01..43 & orbital-duplex cheat card)
   03_DQF_4Channel_Cartridge_Template.md   (canonical 4-channel defineBrick + bindPort + registerApp skeleton)
   04_Source_Rosetta_Studio.txt            (kernel-free canonical 4-channel source)
   05A_Digest_Music_Lab_State_and_DOM_IDs.md (fast 1-read state/DOM/pin & 31-cartridge hex digest)
@@ -122,7 +122,7 @@ def build_readme_md(brick_count: int, app_count: int) -> str:
             "| :--- | :--- |",
             "| `01_DQF_Gemini_Mobile_Primer.md` | Mathematical & architectural primer: `Z[sqrt(2)]` integer pairs `(a, b)`, `L02` `P0..P7` codec, `S20` 24-bit 8-tap damper, `Chiral16` 1-bit wire healing, and Rung 7A 15-Op Bilingual Term Bridge. |",
             f"| `02_DQF_Live_SISO_Catalog_and_UI_API.md` | **Live machine-extracted API contract**: all `{brick_count}` `DQF.defineBrick` SISO ports (`requires`, `optional`, `.ops`, `in`/`out`), all `{app_count}` `DQF.registerApp` cartridges, exact `DQF.ui.*` `assertKnownKeys` option whitelists, and `workbench.css` CSS tokens & responsive view-tier classes. |",
-            "| `02B_Mobile_1Page_Guardrail_Card.md` | **Fast 1-page mobile guardrail card (~4 KB)**: `CLASS-01..41` traps, closed bidirectional orbital law (`DQF.duplexOrbit` + `DQF.assertOrbitalPort`), domain-blind Layer-0 atoms, 3-tier 53-bit `Z[sqrt(2)]` sub-ceilings, `UI-02` semantic tokens, and `DQF.ui.*` `assertKnownKeys` cheat card. |",
+            "| `02B_Mobile_1Page_Guardrail_Card.md` | **Fast 1-page mobile guardrail card (~4 KB)**: `CLASS-01..43` traps, closed bidirectional orbital law (`DQF.duplexOrbit` + `DQF.assertOrbitalPort`), domain-blind Layer-0 atoms, 3-tier 53-bit `Z[sqrt(2)]` sub-ceilings, `UI-02` semantic tokens, and `DQF.ui.*` `assertKnownKeys` cheat card. |",
             "| `03_DQF_4Channel_Cartridge_Template.md` | Copy-pasteable 4-channel (`template.html`, `data.js`, `view.html`, `controller.js`) starter blueprint for creating or extending a DQF Studio cartridge that compiles to both standalone `file://` `.html` and the unified `dqf_deck.html` shell. |",
             "| `04_Source_Rosetta_Studio.txt` | Kernel-free 4-channel canonical source of **DQF Rosetta Studio** (`rosetta_solver`). |",
             "| `05A_Digest_Music_Lab_State_and_DOM_IDs.md` | **Fast 1-read Music Lab 3.8 summary (~28 KB)**: all DOM `id`s, `data-pin`s, `data-doc` topics, `createMusicDatum()` keys, and `DX1..SB1` `Chiral16` preset hex tables (read this first to save tool steps before opening the full `05_Source` bundle!). |",
@@ -405,7 +405,7 @@ def build_one_page_guardrail_card_md(ui_whitelists: List[Tuple[str, List[str]]])
         "  - Uniform `Z[sqrt(2)]` product `a*c + 2*b*d`: `max(|a|,|b|,|c|,|d|) <= 54,794,158` (`CEIL_MUL53`) — promote above via `zint.uleb128`!",
         "- **`ExternalDeps == 0` & `Closures == 0`:** 100% offline `file://` execution; zero outer closures inside `DQF.defineBrick` factories.",
         "",
-        "## 2. Structural Trap Guards (`CLASS-01..40`)",
+        "## 2. Structural Trap Guards (`CLASS-01..43`)",
         "- **`CLASS-01` (`Int32` Shift Wrap):** Never write `(a * b * c) >> 20` — stage into two `>> 10` shifts: `(((a * b) >> 10) * c) >> 10`.",
         "- **`CLASS-02` (Long Decay Truncation):** Use `Q20` (`1,048,576 == 1`) with `env20 -= Math.max(1, Math.trunc(env20 / tau))` for tails `> 250 ms`.",
         "- **`CLASS-03` (Regex Quote Hygiene):** Never put raw `\"` or `'` inside `/regex/` literals — always write `\\x22` and `\\x27`.",
@@ -427,6 +427,8 @@ def build_one_page_guardrail_card_md(ui_whitelists: List[Tuple[str, List[str]]])
         "- **`CLASS-39` (Closed Bidirectional Orbital Transducer, Strict `assertOrbitalPort` `RangeError` Gates & `0-LSB` Galois `railB` Inverse):** Model dynamic seeds via bidirectional `dqf.orbital_wave_transducer` (`stepRev(stepFwd(s)) === s` across String/Membrane/Plate/Glottis), forbid silent `clampInt` coercion on external port inputs (`DQF.assertOrbitalPort` throws `RangeError` on out-of-domain integers, non-`10000` unity tuples, `NaN`, or `-0`), preserve command metadata on codec `decode(encode(cmd))` (`Gate 3C`), and invert Galois `bSqrt2` to `0 LSB` via `floor((65536 * y + 92681) / 92682)`.",
         "- **`CLASS-40` (Domain-Blind Layer-0 Bare-Seed Pressure Fence):** Keep Layer-0 pressure atoms (`rosetta_atoms.js`: `dqf.osc_rotor`, `dqf.env_s20`, `dqf.air_s17`, `dqf.orbit_couple`, `dqf.galois_dac`) 100% free of domain nouns (`freqTenths`, `sampleRate`, `bpm`, `pluckNode`, `drumKind`, `vowelId`) and `dqf.music_*` dependencies — tune strictly by dimensionless integer tick ratios `ratioNum : ratioDen` (`0 < 2 * ratioNum < ratioDen`) and translate domain units at outer skin adapters (`dqf.music_core.ops.hzTenthsToTickRatio`).",
         "- **`CLASS-41` (Closed-Feedback `DQF.duplexOrbit`, Canonical `[L02]` Standalone Parity & Zero-Bitmask `[S20]` Sieve/Kitter):** Use `DQF.duplexOrbit` whenever `CLK_beta` `(3,-2)%` (`1716 bps`) `S20` pilot feedback steers live `plantState` (`0-LSB` reversible via `state.dc` with `0` receipt snapshots); keep standalone `reduceL02` implementations 100% canonical `[L02]` `Phi_s <-> Psi_d` (`L02(172,120) -> crc=5, leadP0=4, dsnap=4`, never greedy `+-1` search); and reconstruct `SB1` (`106496..110591`, `dqf.sieve_kitter`) parity-split arrival sequences from `dcA % 2` + `[S38]` rewind with `0` bitmask arrays.",
+        "- **`CLASS-42` (Quarter-Wave `HELIX_SIN_Q64[65]` Out-of-Bounds `NaN` & Keyed `pcm_source_int24` vs `pcm_insert_int24` Sockets):** Clamp upper interpolation index `i0 < 64 ? i0 + 1 : 64` at $90^\\circ$/$270^\\circ$ quadrant peaks (`idx === 4096`), separate Tap-1 wave sources (`pcm_source_int24`: `FS1`, `RS1`, `GW1`) from post-source modifiers (`pcm_insert_int24`: `VF1`, `RA1`, `DX1`, `TF1`), and gate `mountTransportStrip` on `DQF.isVerifyPass()` headless dry-runs.",
+        "- **`CLASS-43` (Harvester `[S09]/[S36]` `4*T0` Subharmonic Comb Sieve, 24-Bit `Phi_s` Filter Carry, Duplex `Phi_s`/`Psi_d` `L02` Miner & Universal `ESSENCE-01` Fence):** Factor out `d in {5,4,3,2}` AMDF subharmonics via `[KERNEL]` `1716 bps` + `[S36]` `8536 bps` comb gates + `Q24` rotor DFT (`[S27]` 3-cone waveform fallback on unnamed WAVs), carry `Phi_s` remainders on all integer crossover poles (`10000 bps` `L01` sum), index `L02` progressions across both `Phi_s` & `Psi_d` + `[S31]` `(4,4)` + `MX1R` lossless wires, and enforce `ESSENCE-01` recursively across all 8 `DQF-HARVEST-V1` domains.",
         "",
         "## 3. `UI-02` 5-Role WCAG-AA Semantic Control Tokens (`workbench.css`)",
         "- **GO / CONFIRM:** `--act-go` / `.btn-go` • **STOP / RESET:** `--act-stop` / `.btn-stop` • **EDITABLE INPUT:** `--act-edit` focus ring • **LATCH / ACTIVE:** `--act-latch` / `.btn-latch` • **SECONDARY:** `--act-neutral` / `.btn-neutral`.",
