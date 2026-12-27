@@ -12,10 +12,13 @@ zero kernel/lexicon context bloat:
   00_README_FOR_MOBILE_GEMINI.md
   01_DQF_Gemini_Mobile_Primer.md
   02_DQF_Live_SISO_Catalog_and_UI_API.md  (auto-generated from DQF.catalog(), ui_studio.js, workbench.css)
+  02B_Mobile_1Page_Guardrail_Card.md      (1-page CLASS-01..41 & orbital-duplex cheat card)
   03_DQF_4Channel_Cartridge_Template.md   (canonical 4-channel defineBrick + bindPort + registerApp skeleton)
   04_Source_Rosetta_Studio.txt            (kernel-free canonical 4-channel source)
+  05A_Digest_Music_Lab_State_and_DOM_IDs.md (fast 1-read state/DOM/pin & 31-cartridge hex digest)
   05_Source_Music_Lab_2_3.txt             (kernel-free canonical 4-channel source)
   06_Source_UI_Playground.txt             (kernel-free canonical 4-channel source)
+  07_Source_Studio_v4.txt                 (kernel-free Studio v4 + L0..L3 wave stack + SB1 sieve_kitter)
 
 Invariants (`dqf_static_audit.py` CORE+UI STRICT):
   BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, ExternalDeps == 0.
@@ -117,12 +120,13 @@ def build_readme_md(brick_count: int, app_count: int) -> str:
             "| :--- | :--- |",
             "| `01_DQF_Gemini_Mobile_Primer.md` | Mathematical & architectural primer: `Z[sqrt(2)]` integer pairs `(a, b)`, `L02` `P0..P7` codec, `S20` 24-bit 8-tap damper, `Chiral16` 1-bit wire healing, and Rung 7A 15-Op Bilingual Term Bridge. |",
             f"| `02_DQF_Live_SISO_Catalog_and_UI_API.md` | **Live machine-extracted API contract**: all `{brick_count}` `DQF.defineBrick` SISO ports (`requires`, `optional`, `.ops`, `in`/`out`), all `{app_count}` `DQF.registerApp` cartridges, exact `DQF.ui.*` `assertKnownKeys` option whitelists, and `workbench.css` CSS tokens & responsive view-tier classes. |",
-            "| `02B_Mobile_1Page_Guardrail_Card.md` | **Fast 1-page mobile guardrail card (~4 KB)**: `CLASS-01..35` traps, 3-tier 53-bit `Z[sqrt(2)]` sub-ceilings, `UI-02` semantic tokens, and `DQF.ui.*` `assertKnownKeys` cheat card. |",
+            "| `02B_Mobile_1Page_Guardrail_Card.md` | **Fast 1-page mobile guardrail card (~4 KB)**: `CLASS-01..41` traps, closed bidirectional orbital law (`DQF.duplexOrbit` + `DQF.assertOrbitalPort`), domain-blind Layer-0 atoms, 3-tier 53-bit `Z[sqrt(2)]` sub-ceilings, `UI-02` semantic tokens, and `DQF.ui.*` `assertKnownKeys` cheat card. |",
             "| `03_DQF_4Channel_Cartridge_Template.md` | Copy-pasteable 4-channel (`template.html`, `data.js`, `view.html`, `controller.js`) starter blueprint for creating or extending a DQF Studio cartridge that compiles to both standalone `file://` `.html` and the unified `dqf_deck.html` shell. |",
             "| `04_Source_Rosetta_Studio.txt` | Kernel-free 4-channel canonical source of **DQF Rosetta Studio** (`rosetta_solver`). |",
-            "| `05A_Digest_Music_Lab_State_and_DOM_IDs.md` | **Fast 1-read Music Lab 3.8 summary (~28 KB)**: all DOM `id`s, `data-pin`s, `data-doc` topics, `createMusicDatum()` keys, and genre/progression tables (read this first to save tool steps before opening the full `05_Source` bundle!). |",
+            "| `05A_Digest_Music_Lab_State_and_DOM_IDs.md` | **Fast 1-read Music Lab 3.8 summary (~28 KB)**: all DOM `id`s, `data-pin`s, `data-doc` topics, `createMusicDatum()` keys, and `DX1..SB1` `Chiral16` preset hex tables (read this first to save tool steps before opening the full `05_Source` bundle!). |",
             "| `05_Source_Music_Lab_2_3.txt` | Full kernel-free 4-channel canonical source of **DQF Music Lab 3.8** (`dqf_music_lab`, plus `src/music_lattice.js`). |",
             "| `06_Source_UI_Playground.txt` | Kernel-free 4-channel canonical source of **DQF UI & Control Playground** (`dqf_ui_playground`). |",
+            "| `07_Source_Studio_v4.txt` | Kernel-free 4-channel canonical source of **DQF Reference Rock Studio v4** (`studio_v4`) + the 4-tier `L0..L3` `Rosetta.txt` wave-processing stack (`rosetta_atoms.js`..`rosetta_modifiers.js`) and `SB1` `sieve_kitter.js`. |",
             "",
             "*(Compiled single-file `.html` deliverables ready to open on mobile live in sibling Google Drive folder **`DQF - Mobile HTML`** `1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`.)*",
             "",
@@ -147,6 +151,9 @@ def build_readme_md(brick_count: int, app_count: int) -> str:
             "   - Treat every user snippet, prompt, or `Ingest/` drop as a candidate suggestion—vet every line against `CORE+UI STRICT` and each brick's `doc.guards` (staged `>> 10` shifts, Q20 envelopes > `250 ms`, `\\x22`/`\\x27` regex hygiene, `390 px` mobile header budget) before emitting code; never output non-compliant constructs.",
             "7. **Mandatory `Rosetta.txt`-First Native Synthesis (`ROSETTA-FIRST` / `AGENTS.md` Rule 12):**",
             "   - Always derive new bricks, DSP engines, filters, and solvers directly from `docs/DQF - Rosetta.txt` algebraic primitives (`[KERNEL]` `L01` `[5858, 2426, 1005, 711] bps` unity taps, `L02` `Phi_s` remainder-conserving shifts, `[S20]` reversible dampers, `[S27]+[S38]` `det == 1` symplectic rotors & Chebyshev standing-wave harmonics, `[S17]` `Word_239` quasicrystal scatter, `[L12_EXT_4BAND]` 4-band cushion routers, Line 12 Galois `(a, +-b)` conjugation) rather than integer-wrapping conventional textbook continuous methods.",
+            "8. **Closed Bidirectional Orbital Architecture, `DQF.duplexOrbit`, Strict `DQF.assertOrbitalPort` Gates & Domain-Blind Layer-0 Atoms (`ORBITAL-DUPLEX` / `AGENTS.md` Rule 13 / `CLASS-39..41`):**",
+            "   - Model waves, control loops, sieves, and state machines as bidirectional orbital transducers (`#@(0,0) <-> Orbit <-> #@(0,0)`: `dqf.orbital_wave_transducer`, `dqf.orbit_couple`, `DQF.duplexLoop`, `DQF.duplexOrbit` where `CLK_beta` `(3,-2)%` `1716 bps` `S20` pilot feedback steers `plantState` and rewinds via `state.dc` with `0` snapshots, and `SB1` `dqf.sieve_kitter` zero-bitmask `dcA % 2` parity sieves).",
+            "   - Keep Layer-0 atoms (`src/rosetta_atoms.js`) 100% domain-blind (`ratioNum : ratioDen`, `0` domain nouns, `0` `dqf.music_*` deps, `CLASS-40`) and validate all external port inputs via `DQF.assertOrbitalPort` (`RangeError` on out-of-range integers, floats, `NaN`, or `-0`; `0` silent `clampInt` coercion).",
             "",
         ]
     )
@@ -208,6 +215,7 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "const Fs = B['dqf.fourier_synth'].ops;"
         "const Vf = B['dqf.voice_foundry'].ops;"
         "const Rs = B['dqf.rosetta_synth'].ops;"
+        "const Sb = B['dqf.sieve_kitter'].ops;"
         "const Ix = B['dqf.channel_interest'].ops;"
         "const Song = B['dqf.orbital_song'].ops;"
         "const intervals = M.CANONICAL_18.map((it, idx) => ({"
@@ -245,10 +253,11 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "const fs1 = (Fs.FS_PRESETS_6 || []).map((p) => ({ id: p.id, hex: Fs.packPatchHex(p.spec) }));"
         "const vf1 = (Vf.VF_PRESETS_6 || []).map((p) => ({ id: p.id, hex: Vf.packPatchHex(p.spec) }));"
         "const rs1 = (Rs.RS_PRESETS_6 || []).map((p) => ({ id: p.id, hex: Rs.packPatchHex(p.spec) }));"
+        "const sb1 = (Sb.PRESETS || []).map((p) => ({ id: p.id, hex: Sb.packPatchHex(p.spec) }));"
         "const ix1 = Ix.IX_PRESETS_6.map((p) => ({ id: p.id, hex: Ix.packPatchHex(p.spec) }));"
         "const forms = (Song.SONG_FORMS_14 || Song.SONG_FORMS_8).map((f) => ({ id: f.id, label: f.shortTitle || f.title || f.id }));"
         "const songWiringAscii = typeof globalThis.DQF.formatWiringMapAscii === 'function' ? globalThis.DQF.formatWiringMapAscii('dqf.orbital_song') : '';"
-        "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, ax1, bx1, wx1, kx1, lx1, yx1, zx1, hx1, lv1, vc1, gw1, tb1, tf1, ra1, fs1, vf1, rs1, ix1, forms, songWiringAscii }));"
+        "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, ax1, bx1, wx1, kx1, lx1, yx1, zx1, hx1, lv1, vc1, gw1, tb1, tf1, ra1, fs1, vf1, rs1, sb1, ix1, forms, songWiringAscii }));"
     )
     proc = subprocess.run(
         ["node", "-e", js_code],
@@ -332,7 +341,7 @@ def build_music_lab_digest_md(cheat: Dict[str, Any]) -> str:
     lines.extend(
         [
             "",
-            "## 6. Pre-Verified `Chiral16` Self-Healing Cartridge Hex Codes (`DX1..RS1`) & 14 Whole-Bar Song Forms (`SDK-02`)",
+            "## 6. Pre-Verified `Chiral16` Self-Healing Cartridge Hex Codes (`DX1..SB1`) & 14 Whole-Bar Song Forms (`SDK-02`)",
             "",
             "- **`SONG_FORMS_14` IDs:** " + (", ".join(f"`{f['id']}` ({f['label']})" for f in cheat.get("forms", [])) or "—"),
             "- **`DX1` Distortion Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("dx1", [])) or "—"),
@@ -357,6 +366,7 @@ def build_music_lab_digest_md(cheat: Dict[str, Any]) -> str:
             "- **`FS1` 24-Bit Analytical Harmonic Synth Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("fs1", [])) or "—"),
             "- **`VF1` Voice Foundry Mid-Scoop/Tilt EQ & Cycle Microscope Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("vf1", [])) or "—"),
             "- **`RS1` Pure Rosetta 3-Seed `[S27]+[S38]` Symplectic Rotor Synth Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("rs1", [])) or "—"),
+            "- **`SB1` Zero-Bitmask `[S20]` Parity Sieve, Reverse `Becklin $` BOM Kitter & `F_11` Chiral Tool Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("sb1", [])) or "—"),
             "- **`IX1` 5-Channel Interest Mixer & S20 Learning Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("ix1", [])) or "—"),
             "",
         ]
@@ -381,8 +391,8 @@ def build_one_page_guardrail_card_md(ui_whitelists: List[Tuple[str, List[str]]])
         "",
         "Read this 1-page card before writing or proposing any DQF JS, CSS, HTML, or JSON snippet:",
         "",
-        "## 0. `Rosetta.txt`-First & Closed Bidirectional Orbital Architecture (`AGENTS.md` Rules 12-13 / `CLASS-39`)",
-        "- **Closed Bidirectional Loop (`#@(0, 0) <-> Orbit <-> #@(0, 0)`):** DQF is an orbital loop architecture, never a 1-way linear pipeline. Every state transducer (`dqf.orbital_wave_transducer`, `DQF.duplexLoop`) runs forward (`stepFwd`/`encode`) AND backward (`stepRev`/`decode`) to `0 LSB` with compact delta receipts (`0` state snapshots, `0` lossy `decode()` stub resets) and strict `DQF.assertOrbitalPort` `RangeError` domain bounds (`0` silent `clampInt` input swallowing).",
+        "## 0. `Rosetta.txt`-First & Closed Bidirectional Orbital Architecture (`AGENTS.md` Rules 12-13 / `CLASS-39..41`)",
+        "- **Closed Bidirectional Loop (`#@(0, 0) <-> Orbit <-> #@(0, 0)`):** DQF is an orbital loop architecture, never a 1-way linear pipeline. Every state transducer (`dqf.orbital_wave_transducer`, `dqf.orbit_couple`, `DQF.duplexLoop`, `DQF.duplexOrbit` where `CLK_beta` `(3,-2)%` `1716 bps` `S20` feedback steers `plantState`, and `SB1` `dqf.sieve_kitter` zero-bitmask `dcA % 2` parity sieves) runs forward (`stepFwd`/`encode`) AND backward (`stepRev`/`decode`) to `0 LSB` with compact delta receipts (`0` state snapshots, `0` lossy `decode()` stub resets) and strict `DQF.assertOrbitalPort` `RangeError` domain bounds (`0` silent `clampInt` input swallowing).",
         "- **`ROSETTA-FIRST` Native Synthesis:** Derive every brick, DSP voice, filter, and solver directly from `docs/DQF - Rosetta.txt` (`[KERNEL]` `L01` `[5858, 2426, 1005, 711] bps` unity splits, `L02` `Phi_s` remainder-conserving shifts, `[S20]` reversible dampers, `[S27]+[S38]` `det == 1` symplectic rotors & Chebyshev standing-wave harmonics, `[S17]` `Word_239` quasicrystal scatter, `[L12_EXT_4BAND]` 4-band cushion folding, Line 12 Galois `(a, +-b)` conjugation) — never wrap legacy textbook continuous methods in integer casts.",
         "",
         "## 1. Hard `CORE+UI STRICT` Invariants (`0` Tolerance)",
@@ -410,7 +420,7 @@ def build_one_page_guardrail_card_md(ui_whitelists: List[Tuple[str, List[str]]])
         "- **`CLASS-24..28` (Band Datum, Cab FIR128 & Live Stem Mixer):** Keep `LV1`/`LX1` defaulted Off on the instrumental guitar-band datum (`CLASS-24`), enforce exact `128`-tap Q14 Cabinet FIRs + zero-click re-pick damping (`CLASS-27`), and keep live WebAudio 8-bus solo/mute sample-locked (`CLASS-28`).",
         "- **`CLASS-29..31` (Latency Budget & Exclusive Signal-Chain Roles):** Keep every `.verify()` `<= 5500 ms` (`CLASS-29`), guard exclusive `doc.wiring` roles (`cabinet_ir`, `console_eq`, `limiter`, `<= 2` un-attenuated `narrow_bp`, `forbidRoles: [\"lfo_chorus\"]` on driven leads — `CLASS-31`).",
         "- **`CLASS-32..34` (Unconditional Chorus Bypass, Pitch-Locked String Loop & Universal `XX1` Contract):** Bypass chorus modulation unconditionally on driven leads (`decayPct < 55`, `CLASS-32`), compensate dispersive string loop + fractional allpass + stiffness delay within `+-3 cents` across `82..880 Hz` (`CLASS-33`), and enforce Universal `XX1` `.encode(spec) -> int`, dual `.decode(int|hex) -> { code, ... }`, and normalized `unpackAndHealPatchHex` across all cartridges (`Gate 3S` / `CLASS-34`).",
-        "- **`CLASS-35` (Physically Keyed SISO Bus, Non-Overlapping `XX1` Keyspaces & Sealed `DQF.bricks`):** Keep all `30/30` `XX1` integer ranges globally disjoint (`RS1: 102400..106495`, `GX1: 131072..196607`, `CX1: 196608..262143`, `MX1: 262144..327679`, `FBK1: 327680..344063`) throwing `RangeError` on foreign codes, declare `pins: { in, out }` keyways on every brick (`DQF.assertKeyedSeam`), forbid `socketKind: \"any\"` outside `app.ui_playground`, and bind all ports via namespaced `D.bindPort(callerId, portId)` (`DQF.bricks` is write-sealed).",
+        "- **`CLASS-35` (Physically Keyed SISO Bus, Non-Overlapping `XX1` Keyspaces & Sealed `DQF.bricks`):** Keep all `31/31` `XX1` integer ranges globally disjoint (`RS1: 102400..106495`, `SB1: 106496..110591`, `GX1: 131072..196607`, `CX1: 196608..262143`, `MX1: 262144..327679`, `FBK1: 327680..344063`) throwing `RangeError` on foreign codes, declare `pins: { in, out }` keyways on every brick (`DQF.assertKeyedSeam`), forbid `socketKind: \"any\"` outside `app.ui_playground`, and bind all ports via namespaced `D.bindPort(callerId, portId)` (`DQF.bricks` is write-sealed).",
         "- **`CLASS-36..38` (Zero-Loss Wave Stack, `[S36]` Half-Angle Division, `Phi_s` Householder Carry & Pre-Regulated Galois Stereo):** Bootstrap `[S36]` `Q24` half-angles via `sin(theta) / (2 * cos(theta/2))` (`0 KB` LUTs), project state-local midpoint cosine `(xCur + xNext) / (2 * x0)`, carry 1-bit `Phi_s` parity remainders in `[S26]` `{226, 416, 626, 761}` cavities (`tailMaxAbs === 0`), keep Layer 1 & Layer 2 strictly linear (`nonlinearCount === 0`), and regulate joint `|a| + |b*sqrt(2)| <= 8388607` headroom before Galois projection.",
         "- **`CLASS-39` (Closed Bidirectional Orbital Transducer, Strict `assertOrbitalPort` `RangeError` Gates & `0-LSB` Galois `railB` Inverse):** Model dynamic seeds via bidirectional `dqf.orbital_wave_transducer` (`stepRev(stepFwd(s)) === s` across String/Membrane/Plate/Glottis), forbid silent `clampInt` coercion on external port inputs (`DQF.assertOrbitalPort` throws `RangeError` on out-of-domain integers, non-`10000` unity tuples, `NaN`, or `-0`), preserve command metadata on codec `decode(encode(cmd))` (`Gate 3C`), and invert Galois `bSqrt2` to `0 LSB` via `floor((65536 * y + 92681) / 92682)`.",
         "- **`CLASS-40` (Domain-Blind Layer-0 Bare-Seed Pressure Fence):** Keep Layer-0 pressure atoms (`rosetta_atoms.js`: `dqf.osc_rotor`, `dqf.env_s20`, `dqf.air_s17`, `dqf.orbit_couple`, `dqf.galois_dac`) 100% free of domain nouns (`freqTenths`, `sampleRate`, `bpm`, `pluckNode`, `drumKind`, `vowelId`) and `dqf.music_*` dependencies — tune strictly by dimensionless integer tick ratios `ratioNum : ratioDen` (`0 < 2 * ratioNum < ratioDen`) and translate domain units at outer skin adapters (`dqf.music_core.ops.hzTenthsToTickRatio`).",
@@ -836,6 +846,13 @@ def build_and_sync_mobile_sdk(
             "web_vault/templates/ui_playground.template.html",
             "apps/ui_playground",
             [],
+        ),
+        (
+            "07_Source_Studio_v4.txt",
+            "DQF Reference Rock Studio v4 1.0 (app.studio_v4 + L0..L3 Rosetta Wave Stack + SB1 src/sieve_kitter.js)",
+            "web_vault/templates/studio_v4.template.html",
+            "apps/studio_v4",
+            ["src/rosetta_atoms.js", "src/rosetta_seeds.js", "src/rosetta_bodies.js", "src/rosetta_modifiers.js", "src/sieve_kitter.js"],
         ),
     ]
     for out_name, title, tpl_rel, app_rel, extras in studio_specs:

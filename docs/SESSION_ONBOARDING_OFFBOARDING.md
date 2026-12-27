@@ -21,7 +21,7 @@ Canonical Process Reference: [DQF_CARTRIDGE_STANDARD_AND_PROCESS_INDEX.md](DQF_C
    - Preserve untagged personal files in `Ingest - Needs Full Review` in place and ask before routing them.
 4. **ONB-4 — Feature Branch, Preflight Context, `PG1` UI Readiness & Cartridge Extraction Scan (`ARC-02` / `PROC-02` / `UI-03`):**
    - Create a scoped feature branch (`git switch -c feat/<short-name>`) across each repository touched by the task, saving a snapshot to `archive/snapshots/` ahead of multi-file structural updates.
-   - Run `node tools/preflight_context.js <targetBrickOrAppId>` (`< 185 ms`, adding `--rosetta <Lxx|Sxx|keyword>` for new design) to load live `DQF.describe()` pinouts, `Rosetta.txt` equations, in-brick `doc.guards`, per-app `[PG1 UI]` conversion readiness (`node tools/diagnose_fault.js --ui-format <app>` for full per-tab detail), and `docs/LESSONS_LEARNED.md` (`CLASS-01..22`) + `.agents/rules/{siso-bricks,studio-ui}.md` layer guards.
+   - Run `node tools/preflight_context.js <targetBrickOrAppId>` (`< 185 ms`, adding `--rosetta <Lxx|Sxx|keyword>` for new design) to load live `DQF.describe()` pinouts, `Rosetta.txt` equations, in-brick `doc.guards`, per-app `[PG1 UI]` conversion readiness (`node tools/diagnose_fault.js --ui-format <app>` for full per-tab detail), and `docs/LESSONS_LEARNED.md` (`CLASS-01..41`) + `.agents/rules/{siso-bricks,studio-ui}.md` layer guards.
    - Check whether the requested feature qualifies for a standalone SISO cartridge (`ARC-02`: reusable across `>= 2` apps or `>= 400` lines of cohesive domain DSP/logic) and vet every candidate snippet or `Ingest - Needs Full Review` drop into 100% pure-integer DQF primitives (`PROC-03`).
 
 ---
@@ -32,7 +32,7 @@ Canonical Process Reference: [DQF_CARTRIDGE_STANDARD_AND_PROCESS_INDEX.md](DQF_C
    - Probe new or modified SISO bricks in isolation via `node tools/probe_brick.js <brickId>` (`< 20 ms`), then run `python tests/run_bench.py --changed` to confirm `CORE+UI STRICT` (`BigInt=0`, `ContinuousMath=0`, `FloatLiteral=0`, `ExternalDeps=0`, `SISO-Seams=0`) and downstream `DQF.pipe` seams.
 2. **DEV-2 — Compile Local HTML Studios & Run Dual-Viewport UI Gate:**
    - Increment the visible `X.Y.Z` hundredths patch digit (`X.Y.Z -> X.Y.(Z+1)`) inside HTML markup and quoted app-title strings whenever rebuilding an interactive `.html` application (`AGENTS.md` Rule 7).
-   - Run `python tools/build_standalone.py --no-drive-sync` followed by `python tests/run_bench.py --fast --with-ui` so the 5-Gate Node verifier (`tools/dqf_build_gate.js`), `21/21` golden wire/patch/PCM hash lock (`tools/dqf_golden_lock.js`), and headless Chrome (`390x844` mobile & `1280x800` desktop) confirm clean mounts prior to Drive upload.
+   - Run `python tools/build_standalone.py --no-drive-sync` followed by `python tests/run_bench.py --fast --with-ui` so the 5-Gate Node verifier (`tools/dqf_build_gate.js`), `43/43` golden wire/patch/PCM hash lock (`tools/dqf_golden_lock.js`), `31/31` disjoint `XX1` AOT keyway check (`tools/compile_xx1_codecs.py --check`), and headless Chrome (`10/10` apps at `390x844` mobile & `1280x800` desktop) confirm clean mounts prior to Drive upload.
 3. **DEV-3 — Empirical `L02` Verification & Root-Cause Triage:**
    - Verify new `L02` `(a, b)` seeds empirically in `node`, and run `node tools/diagnose_fault.js` whenever investigating any fault so root-cause leaf bricks and class-wide guards stay locked.
 
@@ -41,10 +41,10 @@ Canonical Process Reference: [DQF_CARTRIDGE_STANDARD_AND_PROCESS_INDEX.md](DQF_C
 ## 3. Session Offboarding & 3-Tier Release Handoff (`~30 s` Fast / `~75 s` Full, `PROC-06` / `PROC-07`)
 
 1. **OFF-1 — Full Bit-Heal Sweep When Core Wire/ALU Bricks Change:**
-   - Run `python tests/run_bench.py --full --with-ui` (`6,016/6,016` 1-bit wire heals + `2048`-bit proofs + Chrome UI) whenever modifying `wire_ecc.js`, `nafrho.js`, `l02_tape.js`, `zint_wasm.js`, or `prime_kernel.js`, or when closing an end-of-day milestone handoff.
+   - Run `python tests/run_bench.py --full --with-ui` (`6,024/6,024` 1-bit wire heals + `2048`-bit proofs + Chrome UI) whenever modifying `wire_ecc.js`, `nafrho.js`, `l02_tape.js`, `zint_wasm.js`, or `prime_kernel.js`, or when closing an end-of-day milestone handoff.
 2. **OFF-2 — Sync `DQF - Mobile HTML` & `DQF - Gemini Mobile SDK`:**
-   - Run `python tools/build_standalone.py` to delta-sync changed `.html` studios in-place to `DQF - Mobile HTML` (`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`) and refresh the live developer reference pack in `DQF - Gemini Mobile SDK` (`1H7FZ5LsBiohIBxybZJh8JOyVnZUuKSVF`).
-   - Sync direct standalone `.html` edits (`dqf_chess.html`, `dqf_nourish_move.html`) via `python tools/sync_drive_html.py <path/to/file.html>`.
+   - Run `python tools/build_standalone.py` to delta-sync changed `.html` studios in-place to `DQF - Mobile HTML` (`1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`) and refresh the live 10-file developer reference pack in `DQF - Gemini Mobile SDK` (`1H7FZ5LsBiohIBxybZJh8JOyVnZUuKSVF`).
+   - Sync direct standalone `.html` edits (`dqf_chess.html`, `dqf_nourish_move.html`, `dqf_orbital_planner.html`, `dqf_kinematic_trainer.html`, `dqf_spin_bond_scope.html`) via `python tools/sync_drive_html.py <path/to/file.html>`.
 3. **OFF-3 — Cartridge Extraction & Batched Affirmative Ops Log Check (`ARC-02` / `LOG-03`):**
    - Confirm new cartridges expose `SOCKET_SAMPLES` in `UI Playground`, flush buffered kinematic operations via `python tools/flush_ops_log.py --flush`, and update `docs/ACTION_NEEDED.md` + `HANDOFF.md`.
 4. **OFF-4 — Boundary-Safe Sibling Mirroring & Atomic PR Merge:**

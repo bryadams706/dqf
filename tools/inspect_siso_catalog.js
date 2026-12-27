@@ -126,7 +126,7 @@ if (withApps) {
   for (let r = 0; r < appRoots.length; r++) {
     const ar = appRoots[r];
     if (!fs.existsSync(ar)) continue;
-    const appDirs = ["rosetta_solver", "music_lab", "ui_playground"];
+    const appDirs = ["rosetta_solver", "music_lab", "ui_playground", "studio_v4"];
     for (let a = 0; a < appDirs.length; a++) {
       const ctrlFp = path.join(ar, appDirs[a], "controller.js");
       if (fs.existsSync(ctrlFp)) {
