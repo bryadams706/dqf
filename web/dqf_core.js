@@ -62811,7 +62811,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
     module.exports = { install_prime_kernel: install_prime_kernel };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/ui_studio.js (281433 B) */
+/* @dqf-brick src/ui_studio.js (281521 B) */
 /* ============================================================================
  * @dqf/ui-studio (src/ui_studio.js) — Brick 5B
  * 90° Read-Only Telemetry & Ergonomics Kit (Zero Kernel Coupling):
@@ -68806,7 +68806,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
         loopCurrentR = bufR;
         var n = bufL.length;
         var guardPumps = 0;
-        while ((loopStream.isHeadless ? (guardPumps < 2) : (loopStream.queuedAheadMs() < 220)) && guardPumps < 4) {
+        while ((loopStream.isHeadless ? (guardPumps < 2) : (loopStream.queuedAheadMs() < (loopNeedsHotSplice === 1 ? 340 : 220))) && guardPumps < 4) {
           guardPumps += 1;
           var slabL = new Int32Array(slabSamples);
           var slabR = new Int32Array(slabSamples);
@@ -68836,6 +68836,7 @@ module.exports = { install_music_style_harvester: install_music_style_harvester 
           slabsPushed += 1;
           if (loopStream.isHeadless) break;
         }
+        if (guardPumps > 0) emitState("pump", null);
         return slabsPushed;
       }
 

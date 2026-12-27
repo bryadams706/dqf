@@ -5992,7 +5992,7 @@
         loopCurrentR = bufR;
         var n = bufL.length;
         var guardPumps = 0;
-        while ((loopStream.isHeadless ? (guardPumps < 2) : (loopStream.queuedAheadMs() < 220)) && guardPumps < 4) {
+        while ((loopStream.isHeadless ? (guardPumps < 2) : (loopStream.queuedAheadMs() < (loopNeedsHotSplice === 1 ? 340 : 220))) && guardPumps < 4) {
           guardPumps += 1;
           var slabL = new Int32Array(slabSamples);
           var slabR = new Int32Array(slabSamples);
@@ -6022,6 +6022,7 @@
           slabsPushed += 1;
           if (loopStream.isHeadless) break;
         }
+        if (guardPumps > 0) emitState("pump", null);
         return slabsPushed;
       }
 

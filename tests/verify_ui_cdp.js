@@ -984,11 +984,13 @@ async function verifySinglePage(cdp, htmlPath) {
         "const fsHealOk = Boolean(fsInp && fsInp.value === origFsHex && ((document.getElementById('txtV4HealReceipt').textContent || '').indexOf('Healed 1-bit FS1 fault') === 0));" +
         "const abEngBtn = document.getElementById('btnV4AbEngine'); if (abEngBtn) abEngBtn.click();" +
         "const cleanDiBtn = document.getElementById('btnV4IdealCleanDi'); if (cleanDiBtn) cleanDiBtn.click();" +
-        "const cleanDiOk = Boolean(cleanDiBtn && app.state.selectedTap === 1 && app.state.preampGain === 0 && app.state.fsWarmthOverride === 0);" +
-        "const wrmSel = document.getElementById('selV4FsWarmth'); if (wrmSel) { wrmSel.value = '2'; wrmSel.dispatchEvent(new Event('change')); }" +
-        "const atkSel = document.getElementById('selV4FsAttack'); if (atkSel) { atkSel.value = '3'; atkSel.dispatchEvent(new Event('change')); }" +
-        "const cleanShaperOk = Boolean(cleanDiOk && app.state.fsWarmthOverride === 2 && app.state.fsAttackOverride === 3);" +
+        "const cleanDiOk = Boolean(cleanDiBtn && app.state.selectedTap === 1 && app.state.preampGain === 0 && app.state.fsWarmthOverride === 0 && !document.getElementById('dqfSlot_tap1_source_seedKind'));" +
+        "const wrmSel = document.getElementById('dqfSlot_tap1_source_harmTilt'); if (wrmSel) { wrmSel.value = '2'; wrmSel.dispatchEvent(new Event('change', { bubbles: true })); }" +
+        "const atkSel = document.getElementById('dqfSlot_tap1_source_attackEdge'); if (atkSel) { atkSel.value = '3'; atkSel.dispatchEvent(new Event('change', { bubbles: true })); }" +
         "document.getElementById('btnTap3Audition').click();" +
+        "const famSel = document.getElementById('dqfSlot_tap1_source_voiceFamily'); if (famSel) { famSel.value = '4'; famSel.dispatchEvent(new Event('change', { bubbles: true })); }" +
+        "const noTapHijackOk = Boolean(famSel && app.state.fsFamilyOverride === 4 && app.state.selectedTap === 3);" +
+        "const cleanShaperOk = Boolean(cleanDiOk && noTapHijackOk && app.state.fsWarmthOverride === 2 && app.state.fsAttackOverride === 3);" +
         "if (chugPill) chugPill.click();" +
         "const raInp = document.getElementById('inpV4PatchHex');" +
         "const origHex = raInp ? raInp.value : '';" +
@@ -1027,7 +1029,13 @@ async function verifySinglePage(cdp, htmlPath) {
         "const rosBtn = document.getElementById('btnV4RosettaNative'); if (rosBtn) rosBtn.click();" +
         "const t1TitleEl = document.getElementById('lblTap1Title');" +
         "const bandsEl = document.getElementById('txtV4BandsLine');" +
-        "const rosModeOk = Boolean(rosBtn && rsHealOk && app.state.engineMode === 3 && t1TitleEl && (t1TitleEl.textContent || '').indexOf('RS1') >= 0 && bandsEl && (bandsEl.textContent || '').indexOf('Pure Rosetta RS1') >= 0);" +
+        "const rsSlotMounted = Boolean(document.getElementById('dqfSlot_tap1_source_seedKind') && !document.getElementById('dqfSlot_tap1_source_harmTilt'));" +
+        "const undoBtnV4 = document.getElementById('btnV4Undo'); const redoBtnV4 = document.getElementById('btnV4Redo');" +
+        "const prevEngBeforeRos = 3;" +
+        "if (undoBtnV4) undoBtnV4.click();" +
+        "const afterUndoOk = app.state.engineMode !== 3 || Boolean(redoBtnV4 && !redoBtnV4.disabled);" +
+        "if (redoBtnV4) redoBtnV4.click();" +
+        "const rosModeOk = Boolean(rosBtn && rsHealOk && rsSlotMounted && afterUndoOk && app.state.engineMode === prevEngBeforeRos && t1TitleEl && (t1TitleEl.textContent || '').indexOf('RS1') >= 0 && bandsEl && (bandsEl.textContent || '').indexOf('Pure Rosetta RS1') >= 0);" +
         "document.getElementById('btnV4ResetDatum').click();" +
         "document.getElementById('btnV4Stop').click();" +
         "const datumOk = p0CarrierOk && rosModeOk && app.state.engineMode === 1 && app.state.loopActive === 0 && app.state.patchHex === 'RA102541237' && window.DQF.ui.auditMount(document).ok;" +

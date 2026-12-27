@@ -438,6 +438,7 @@ function inspectUiFormatReadiness(filterTok, optSb) {
     { label: "app.music_lab (apps/music_lab/view.html)", fp: path.join(RESEARCH_ROOT, "apps", "music_lab", "view.html"), maxUndrawered: 14 },
     { label: "app.rosetta_solver (apps/rosetta_solver/view.html)", fp: path.join(RESEARCH_ROOT, "apps", "rosetta_solver", "view.html"), maxUndrawered: 14 },
     { label: "app.ui_playground (apps/ui_playground/view.html)", fp: path.join(RESEARCH_ROOT, "apps", "ui_playground", "view.html"), maxUndrawered: 14 },
+    { label: "app.studio_v4 (apps/studio_v4/view.html)", fp: path.join(RESEARCH_ROOT, "apps", "studio_v4", "view.html"), maxUndrawered: 14 },
     { label: "dqf_chess.html (Archetype 2: Board & Coach)", fp: path.join(RESEARCH_ROOT, "web", "dqf_chess.html"), maxUndrawered: 24 },
     { label: "dqf_nourish_move.html (Archetype 3: Daily Planner)", fp: path.join(RESEARCH_ROOT, "web", "dqf_nourish_move.html"), maxUndrawered: 24 },
     { label: "dqf_orbital_planner.html (Archetype 3: Daily Planner)", fp: path.join(RESEARCH_ROOT, "web", "dqf_orbital_planner.html"), maxUndrawered: 24 },
