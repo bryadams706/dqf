@@ -984,11 +984,13 @@ async function verifySinglePage(cdp, htmlPath) {
         "const fsHealOk = Boolean(fsInp && fsInp.value === origFsHex && ((document.getElementById('txtV4HealReceipt').textContent || '').indexOf('Healed 1-bit FS1 fault') === 0));" +
         "const abEngBtn = document.getElementById('btnV4AbEngine'); if (abEngBtn) abEngBtn.click();" +
         "const cleanDiBtn = document.getElementById('btnV4IdealCleanDi'); if (cleanDiBtn) cleanDiBtn.click();" +
-        "const cleanDiOk = Boolean(cleanDiBtn && app.state.selectedTap === 1 && app.state.preampGain === 0 && app.state.fsWarmthOverride === 0);" +
-        "const wrmSel = document.getElementById('selV4FsWarmth'); if (wrmSel) { wrmSel.value = '2'; wrmSel.dispatchEvent(new Event('change')); }" +
-        "const atkSel = document.getElementById('selV4FsAttack'); if (atkSel) { atkSel.value = '3'; atkSel.dispatchEvent(new Event('change')); }" +
-        "const cleanShaperOk = Boolean(cleanDiOk && app.state.fsWarmthOverride === 2 && app.state.fsAttackOverride === 3);" +
+        "const cleanDiOk = Boolean(cleanDiBtn && app.state.selectedTap === 1 && app.state.preampGain === 0 && app.state.fsWarmthOverride === 0 && !document.getElementById('dqfSlot_tap1_source_seedKind'));" +
+        "const wrmSel = document.getElementById('dqfSlot_tap1_source_harmTilt'); if (wrmSel) { wrmSel.value = '2'; wrmSel.dispatchEvent(new Event('change', { bubbles: true })); }" +
+        "const atkSel = document.getElementById('dqfSlot_tap1_source_attackEdge'); if (atkSel) { atkSel.value = '3'; atkSel.dispatchEvent(new Event('change', { bubbles: true })); }" +
         "document.getElementById('btnTap3Audition').click();" +
+        "const famSel = document.getElementById('dqfSlot_tap1_source_voiceFamily'); if (famSel) { famSel.value = '4'; famSel.dispatchEvent(new Event('change', { bubbles: true })); }" +
+        "const noTapHijackOk = Boolean(famSel && app.state.fsFamilyOverride === 4 && app.state.selectedTap === 3);" +
+        "const cleanShaperOk = Boolean(cleanDiOk && noTapHijackOk && app.state.fsWarmthOverride === 2 && app.state.fsAttackOverride === 3);" +
         "if (chugPill) chugPill.click();" +
         "const raInp = document.getElementById('inpV4PatchHex');" +
         "const origHex = raInp ? raInp.value : '';" +
@@ -1027,14 +1029,42 @@ async function verifySinglePage(cdp, htmlPath) {
         "const rosBtn = document.getElementById('btnV4RosettaNative'); if (rosBtn) rosBtn.click();" +
         "const t1TitleEl = document.getElementById('lblTap1Title');" +
         "const bandsEl = document.getElementById('txtV4BandsLine');" +
-        "const rosModeOk = Boolean(rosBtn && rsHealOk && app.state.engineMode === 3 && t1TitleEl && (t1TitleEl.textContent || '').indexOf('RS1') >= 0 && bandsEl && (bandsEl.textContent || '').indexOf('Pure Rosetta RS1') >= 0);" +
+        "const rsSlotMounted = Boolean(document.getElementById('dqfSlot_tap1_source_seedKind') && !document.getElementById('dqfSlot_tap1_source_harmTilt'));" +
+        "const undoBtnV4 = document.getElementById('btnV4Undo'); const redoBtnV4 = document.getElementById('btnV4Redo');" +
+        "const prevEngBeforeRos = 3;" +
+        "if (undoBtnV4) undoBtnV4.click();" +
+        "const afterUndoOk = app.state.engineMode !== 3 || Boolean(redoBtnV4 && !redoBtnV4.disabled);" +
+        "if (redoBtnV4) redoBtnV4.click();" +
+        "const rosModeOk = Boolean(rosBtn && rsHealOk && rsSlotMounted && afterUndoOk && app.state.engineMode === prevEngBeforeRos && t1TitleEl && (t1TitleEl.textContent || '').indexOf('RS1') >= 0 && bandsEl && (bandsEl.textContent || '').indexOf('Pure Rosetta RS1') >= 0);" +
+        "const tabL0 = document.querySelector('button.tab-btn[data-tab=\"layer0\"]'); if (tabL0) tabL0.click();" +
+        "const l0Stats = (document.querySelector('#mountL0Scope [data-scope-role=\"stats\"]') && document.querySelector('#mountL0Scope [data-scope-role=\"stats\"]').textContent) || '';" +
+        "const btnL0Fw = document.getElementById('btnL0Firewall'); if (btnL0Fw) btnL0Fw.click();" +
+        "const l0Ok = Boolean(tabL0 && document.querySelector('#mountL0Scope [data-scope-role=\"canvas\"]') && l0Stats.indexOf('H2/H1') >= 0 && document.getElementById('btnL0Loop') && document.getElementById('btnL0ExportWav') && ((document.getElementById('txtL0FirewallLine') && document.getElementById('txtL0FirewallLine').textContent) || '').indexOf('5/5') >= 0);" +
+        "const tabL1 = document.querySelector('button.tab-btn[data-tab=\"layer1\"]'); if (tabL1) tabL1.click();" +
+        "const l1Stats = (document.querySelector('#mountL1Scope [data-scope-role=\"stats\"]') && document.querySelector('#mountL1Scope [data-scope-role=\"stats\"]').textContent) || '';" +
+        "const btnL1Loop = document.getElementById('btnL1Loop'); if (btnL1Loop) btnL1Loop.click();" +
+        "const l1LoopLive = Boolean(btnL1Loop && (btnL1Loop.textContent || '').indexOf('Loop: Live') >= 0);" +
+        "const selL1Seed = document.getElementById('selL1Seed'); if (selL1Seed) { selL1Seed.value = '2'; selL1Seed.dispatchEvent(new Event('change')); }" +
+        "const l1HotSwapOk = Boolean(l1LoopLive && ((document.getElementById('txtL1Receipt') && document.getElementById('txtL1Receipt').textContent) || '').indexOf('1C dqf.base_membrane') >= 0);" +
+        "const btnL1Orb = document.getElementById('btnL1OrbitalLoop'); if (btnL1Orb) btnL1Orb.click();" +
+        "const l1OrbOk = Boolean(btnL1Orb && ((document.getElementById('v4L1Badge') && document.getElementById('v4L1Badge').textContent) || '').indexOf('0-LSB Orbit Rewind=0') === 0);" +
+        "if (selL1Seed) { selL1Seed.value = '0'; selL1Seed.dispatchEvent(new Event('change')); }" +
+        "const btnL1Stop = document.getElementById('btnL1Stop'); if (btnL1Stop) btnL1Stop.click();" +
+        "const l1Ok = Boolean(l1Stats.indexOf('H2/H1') >= 0 && l1HotSwapOk && l1OrbOk && btnL1Loop && (btnL1Loop.textContent || '').indexOf('Loop: Off') >= 0 && document.getElementById('btnL1ExportWav'));" +
+        "const tabL2 = document.querySelector('button.tab-btn[data-tab=\"layer2\"]'); if (tabL2) tabL2.click();" +
+        "const l2Stats = (document.querySelector('#mountL2Scope [data-scope-role=\"stats\"]') && document.querySelector('#mountL2Scope [data-scope-role=\"stats\"]').textContent) || '';" +
+        "const tabL3 = document.querySelector('button.tab-btn[data-tab=\"layer3\"]'); if (tabL3) tabL3.click();" +
+        "const l3Stats = (document.querySelector('#mountL3Scope [data-scope-role=\"stats\"]') && document.querySelector('#mountL3Scope [data-scope-role=\"stats\"]').textContent) || '';" +
+        "const l23Ok = Boolean(l2Stats.indexOf('H2/H1') >= 0 && l3Stats.indexOf('H2/H1') >= 0 && document.getElementById('btnL2Loop') && document.getElementById('btnL3Loop') && document.getElementById('btnL2ExportWav') && document.getElementById('btnL3ExportWav'));" +
+        "const tabRung1 = document.querySelector('button.tab-btn[data-tab=\"rung1\"]'); if (tabRung1) tabRung1.click();" +
         "document.getElementById('btnV4ResetDatum').click();" +
         "document.getElementById('btnV4Stop').click();" +
-        "const datumOk = p0CarrierOk && rosModeOk && app.state.engineMode === 1 && app.state.loopActive === 0 && app.state.patchHex === 'RA102541237' && window.DQF.ui.auditMount(document).ok;" +
+        "const layersUnifiedOk = Boolean(l0Ok && l1Ok && l23Ok && app.verify(app));" +
+        "const datumOk = p0CarrierOk && rosModeOk && layersUnifiedOk && app.state.activeTab === 'rung1' && app.state.engineMode === 1 && app.state.loopActive === 0 && app.state.patchHex === 'RA102541237' && window.DQF.ui.auditMount(document).ok;" +
         "return {" +
           "present: true," +
           "ok: Boolean(zeroMusicLattice && bootMatchOk && tap1Ok && tap2Ok && chugMatchOk && healOk && driftedOk && recalledOk && vaultCntOk && liveLoopSwapOk && zeroWrapOk && datumOk)," +
-          "reason: 'noMonolith=' + zeroMusicLattice + ',boot=' + bootMatchOk + ',taps=' + tap1Ok + '/' + tap2Ok + ',chug=' + chugMatchOk + ',heal=' + healOk + ',drift=' + driftedOk + ',recall=' + recalledOk + ',vault=' + vaultCntOk + ',loopSwap=' + liveLoopSwapOk + ',zeroWrap=' + zeroWrapOk + ',datum=' + datumOk + '(p0=' + p0CarrierOk + ',rsH=' + rsHealOk + ',rosM=' + rosModeOk + ',eng=' + app.state.engineMode + ',aud=' + window.DQF.ui.auditMount(document).ok + ':' + JSON.stringify(window.DQF.ui.auditMount(document).issues || []) + ')'" +
+          "reason: 'noMonolith=' + zeroMusicLattice + ',boot=' + bootMatchOk + ',taps=' + tap1Ok + '/' + tap2Ok + ',chug=' + chugMatchOk + ',heal=' + healOk + ',drift=' + driftedOk + ',recall=' + recalledOk + ',vault=' + vaultCntOk + ',loopSwap=' + liveLoopSwapOk + ',zeroWrap=' + zeroWrapOk + ',datum=' + datumOk + '(p0=' + p0CarrierOk + ',rsH=' + rsHealOk + ',rosM=' + rosModeOk + ',L03=' + l0Ok + '/' + l1Ok + '/' + l23Ok + ',eng=' + app.state.engineMode + ',aud=' + window.DQF.ui.auditMount(document).ok + ':' + JSON.stringify(window.DQF.ui.auditMount(document).faults || []) + ')'" +
         "};" +
       "})()"
     );

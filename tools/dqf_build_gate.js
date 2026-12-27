@@ -2760,6 +2760,48 @@ function runGate3And4HeadlessFuzz() {
   if (!hUnpacked.found || !hUnpacked.value || hUnpacked.value.slots[0] !== modSlotHex) {
     failGate(4, "host.storage writeUrlHash/readUrlHash round-trip failed");
   }
+  const srcGateSlot = DFull.ui.mountCartridgeSlot({
+    slotId: "gate_pcm_source",
+    socketKind: "pcm_source_int24",
+    defaultBrickId: "dqf.fourier_synth",
+    basePin: 140
+  });
+  if (srcGateSlot.getPatchHex() !== "FS101008D03") {
+    failGate(4, "pcm_source_int24 FS1 slot did not boot at Ideal-Ideal FS101008D03 datum: " + srcGateSlot.getPatchHex());
+  }
+  if (srcGateSlot.setBrick("dqf.ref_amp") !== "dqf.fourier_synth") {
+    failGate(4, "pcm_source_int24 failed to block pcm_insert_int24 modifier brick dqf.ref_amp");
+  }
+  srcGateSlot.setBrick("dqf.rosetta_synth");
+  const rsGateHex = srcGateSlot.getPatchHex();
+  if (rsGateHex.indexOf("RS1") !== 0 || srcGateSlot.undo() !== "FS101008D03" || srcGateSlot.redo() !== rsGateHex) {
+    failGate(4, "pcm_source_int24 RS1 hot-swap undo/redo mismatch");
+  }
+  srcGateSlot.unmount();
+
+  const gateTestWave = new Int32Array(4096);
+  for (let gwi = 0; gwi < 4096; gwi++) {
+    gateTestWave[gwi] = DFull.ui.sin256(gwi & 255) * 1200 + DFull.ui.sin256((gwi * 2) & 255) * 600;
+  }
+  const gateScope = DFull.ui.mountWaveMicroscope({ defaultZoom: 2, enableKeys: false, sampleRate: 48000 });
+  const gateCyc = gateScope.render(gateTestWave, null, { hintFreqTenths: 1875 });
+  if (!gateCyc || gateCyc.periodSamples < 250 || gateCyc.periodSamples > 262 || gateCyc.h2ToH1Permil < 420) {
+    failGate(4, "DQF.ui.mountWaveMicroscope 32-harmonic single-cycle analysis failed");
+  }
+  gateScope.unbind();
+
+  const gateTransport = DFull.ui.mountTransportStrip({
+    sampleRate: 48000,
+    getBuffer: function () { return { pcmL: gateTestWave, pcmR: gateTestWave, fileSlug: "gate" }; }
+  });
+  gateTransport.toggleLoop();
+  gateTransport.notifyHotSplice();
+  gateTransport.pumpLoopSlabs();
+  if (gateTransport.getState().loopActive !== 1 || gateTransport.getState().slabsPushed < 2) {
+    failGate(4, "DQF.ui.mountTransportStrip CLASS-36 hot-splice loop pump failed");
+  }
+  gateTransport.stop();
+  gateTransport.unbind();
   const prev4Out = S.render4BarPreviewInt24(
     { genreCode29: peeledGateRig.genre29, riffSeed: [7, 5], bpmOverride: 480 },
     { tonicHz: 147, gainBps: 7800 }

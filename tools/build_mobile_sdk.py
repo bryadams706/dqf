@@ -89,6 +89,8 @@ def extract_ui_studio_contract() -> Tuple[List[str], List[Tuple[str, List[str]]]
         "KEYS_CARTRIDGE_SLOT": "DQF.ui.mountCartridgeSlot(opts)",
         "KEYS_PAGE_MODULES": "DQF.ui.mountPageModules(opts)",
         "KEYS_WORKSPACE_UNDO": "DQF.ui.initWorkspaceUndo(opts)",
+        "KEYS_WAVE_MICROSCOPE": "DQF.ui.mountWaveMicroscope(opts)",
+        "KEYS_TRANSPORT_STRIP": "DQF.ui.mountTransportStrip(opts)",
     }
     whitelists: List[Tuple[str, List[str]]] = []
     for km in UI_KEYS_RE.finditer(ui_text):

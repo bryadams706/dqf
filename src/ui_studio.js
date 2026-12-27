@@ -4439,6 +4439,79 @@
         try { mountPageModules({ unknownDriftKey: true }); } catch (_) { caughtBadPmKey = true; }
         if (!caughtBadPmKey) return false;
         pmHeadless.unmount();
+
+        // Verify normalized string-option uiSpec slot (FBK1 always in-module; FS1/RS1/GW1 when music synth loaded)
+        var fbkSlot = mountCartridgeSlot({
+          slotId: "headless_fbk",
+          socketKind: "telemetry_seal",
+          defaultBrickId: "dqf.feedback_seal",
+          basePin: 120
+        });
+        var fbkHex0 = fbkSlot.getPatchHex();
+        if (fbkHex0.indexOf("FBK1") !== 0) return false;
+        var fbkHex1 = fbkSlot.setField("v0", 2);
+        if (fbkHex1 === fbkHex0 || fbkHex1.indexOf("FBK1") !== 0) return false;
+        if (fbkSlot.undo() !== fbkHex0 || fbkSlot.redo() !== fbkHex1) return false;
+        if (fbkSlot.resetDatum() !== fbkHex0) return false;
+        if (!fbkSlot.loadPatchHex(fbkHex1) || fbkSlot.getPatchHex() !== fbkHex1) return false;
+        fbkSlot.unmount();
+
+        var fsDescCheck = (typeof DQF.describe === "function") ? DQF.describe("dqf.fourier_synth") : null;
+        if (fsDescCheck && fsDescCheck.uiSpec) {
+          var srcSlot = mountCartridgeSlot({
+            slotId: "headless_tap1_src",
+            socketKind: "pcm_source_int24",
+            defaultBrickId: "dqf.fourier_synth",
+            basePin: 130
+          });
+          if (srcSlot.getPatchHex() !== "FS101008D03") return false;
+          // Ensure post-source inserts (RA1, VF1) are rejected from pcm_source_int24 socket
+          if (srcSlot.setBrick("dqf.ref_amp") !== "dqf.fourier_synth") return false;
+          if (DQF.describe("dqf.rosetta_synth") && srcSlot.setBrick("dqf.rosetta_synth") !== "dqf.rosetta_synth") return false;
+          srcSlot.unmount();
+        }
+
+        // Verify headless mountWaveMicroscope & 32-harmonic zero-trig single-cycle analyzer (incl. 90/270-deg quarter-wave LUT peaks)
+        if (sin16384UiQ10(0) !== 0 || sin16384UiQ10(4096) !== 1024 || sin16384UiQ10(8192) !== 0 || sin16384UiQ10(12288) !== -1024) return false;
+        var synthTestWave = new Int32Array(8192);
+        for (var wi = 0; wi < 8192; wi++) {
+          // Period = 256 samples (1875 tenths Hz @ 48 kHz): H1 = 1,000,000 + H2 = 500,000
+          var ph1 = wi & 255;
+          var ph2 = (wi * 2) & 255;
+          synthTestWave[wi] = sin256(ph1) * 1000 + sin256(ph2) * 500;
+        }
+        var mScope = mountWaveMicroscope({ defaultZoom: 2, enableKeys: false, sampleRate: 48000 });
+        var cycOut = mScope.render(synthTestWave, null, { hintFreqTenths: 1875 });
+        if (!cycOut || cycOut.periodSamples < 250 || cycOut.periodSamples > 262) return false;
+        if (cycOut.h2ToH1Permil < 420 || cycOut.h2ToH1Permil > 580) return false;
+        if (mScope.cycleZoom() !== 1 || mScope.cycleZoom() !== 0 || mScope.cycleZoom() !== 2) return false;
+        var caughtBadScopeKey = false;
+        try { mountWaveMicroscope({ badDriftOption: 1 }); } catch (_) { caughtBadScopeKey = true; }
+        if (!caughtBadScopeKey) return false;
+        mScope.unbind();
+
+        // Verify headless mountTransportStrip & CLASS-36 hot-splice slab pump
+        var altTestWave = new Int32Array(8192);
+        for (var ai = 0; ai < 8192; ai++) altTestWave[ai] = sin256((ai * 3) & 255) * 900;
+        var useAltBuf = false;
+        var tStrip = mountTransportStrip({
+          dryRun: true,
+          sampleRate: 48000,
+          getBuffer: function () { return { pcmL: useAltBuf ? altTestWave : synthTestWave, pcmR: synthTestWave, fileSlug: "test" }; }
+        });
+        tStrip.toggleLoop();
+        if (tStrip.getState().loopActive !== 1 || tStrip.getState().slabsPushed < 1) return false;
+        var pushedBefore = tStrip.getState().slabsPushed;
+        useAltBuf = true;
+        tStrip.notifyHotSplice();
+        tStrip.pumpLoopSlabs();
+        if (tStrip.getState().slabsPushed <= pushedBefore) return false;
+        tStrip.stop();
+        if (tStrip.getState().loopActive !== 0) return false;
+        var caughtBadTransKey = false;
+        try { mountTransportStrip({ badTransportKey: true }); } catch (_) { caughtBadTransKey = true; }
+        if (!caughtBadTransKey) return false;
+        tStrip.unbind();
         return true;
       }
     };
@@ -4514,9 +4587,48 @@
     }
 
     var KEYS_CARTRIDGE_SLOT = [
-      "basePin", "containerEl", "defaultBrickId", "onChange",
-      "onShareHash", "pinCtrl", "slotId", "socketKind", "springDocs"
+      "allowBricks", "basePin", "containerEl", "defaultBrickId", "hideSlotHeader",
+      "hideSwitcher", "onChange", "onShareHash", "pinCtrl", "slotId", "socketKind", "springDocs"
     ];
+
+    function resolveBrickSlotMeta(desc) {
+      var ui = (desc && desc.uiSpec) ? desc.uiSpec : {};
+      var doc = (desc && desc.doc) ? desc.doc : {};
+      var pfx = String(ui.patchPrefix || (doc.patch && doc.patch.prefix) || "SISO");
+      var ttl = String(ui.title || doc.title || (desc && desc.id) || "SISO Slot");
+      var rawCtrls = Array.isArray(ui.controls) ? ui.controls : [];
+      var normCtrls = [];
+      for (var i = 0; i < rawCtrls.length; i++) {
+        var ct = rawCtrls[i] || {};
+        var normOpts = [];
+        if (Array.isArray(ct.options)) {
+          for (var o = 0; o < ct.options.length; o++) {
+            var item = ct.options[o];
+            if (Array.isArray(item)) {
+              normOpts.push([Math.trunc(Number(item[0]) || 0), String(item[1] === undefined ? item[0] : item[1])]);
+            } else {
+              var sOpt = String(item === undefined ? o : item);
+              var colonIdx = sOpt.indexOf(":");
+              var parsedIdx = colonIdx > 0 ? parseInt(sOpt.slice(0, colonIdx).trim(), 10) : NaN;
+              var optVal = !Number.isNaN(parsedIdx) ? parsedIdx : (Math.trunc(ct.min !== undefined ? ct.min : 0) + o);
+              normOpts.push([optVal, sOpt]);
+            }
+          }
+        }
+        var kind = ct.kind ? String(ct.kind) : (normOpts.length > 0 ? "select" : "range");
+        normCtrls.push({
+          key: String(ct.key || ("field_" + i)),
+          label: String(ct.label || ct.key || ("Field " + (i + 1))),
+          kind: kind,
+          offset: ct.offset !== undefined ? Math.trunc(ct.offset) : i,
+          min: Math.trunc(ct.min !== undefined ? ct.min : 0),
+          max: Math.trunc(ct.max !== undefined ? ct.max : (normOpts.length > 0 ? normOpts.length - 1 : 7)),
+          def: Math.trunc(ct.def !== undefined ? ct.def : 0),
+          options: normOpts
+        });
+      }
+      return { patchPrefix: pfx, title: ttl, controls: normCtrls };
+    }
 
     function mountCartridgeSlot(opts) {
       assertKnownKeys("mountCartridgeSlot", opts, KEYS_CARTRIDGE_SLOT);
@@ -4524,6 +4636,9 @@
       var slotId = String(cfg.slotId || "slot_a").replace(/[^A-Za-z0-9_-]/g, "_");
       var basePin = Math.max(10, Math.trunc(cfg.basePin === undefined ? 70 : cfg.basePin));
       var wantKind = String(cfg.socketKind || "").trim();
+      var allowList = Array.isArray(cfg.allowBricks) && cfg.allowBricks.length > 0 ? cfg.allowBricks : null;
+      var hideSlotHeader = Boolean(cfg.hideSlotHeader);
+      var hideSwitcher = Boolean(cfg.hideSwitcher);
       var box = cfg.containerEl || null;
 
       function listCompatibleBricks() {
@@ -4533,6 +4648,7 @@
           var b = cat[i];
           if (!b || !b.uiSpec || !Array.isArray(b.uiSpec.controls)) continue;
           if (wantKind && wantKind !== "any" && String(b.uiSpec.socketKind || "") !== wantKind) continue;
+          if (allowList && allowList.indexOf(b.id) < 0) continue;
           out.push(b);
         }
         return out;
@@ -4550,7 +4666,8 @@
         var fields = Object.create(null);
         fields.__brickId = bid;
         var desc = (typeof DQF.describe === "function") ? DQF.describe(bid) : null;
-        var ctrls = (desc && desc.uiSpec && Array.isArray(desc.uiSpec.controls)) ? desc.uiSpec.controls : [];
+        var meta = resolveBrickSlotMeta(desc);
+        var ctrls = meta.controls;
         for (var k = 0; k < ctrls.length; k++) {
           var c = ctrls[k];
           fields[c.key] = Math.trunc(c.def === undefined ? 0 : c.def);
@@ -4569,6 +4686,7 @@
 
       var fallbackFields = defaultFieldsForBrick(initialBrick);
       var fallbackHistory = [];
+      var fallbackFuture = [];
 
       function getFields() {
         return store ? store.getState().fields : fallbackFields;
@@ -4603,7 +4721,7 @@
         var f = getFields();
         var activeBid = String(f.__brickId || initialBrick);
         var desc = (typeof DQF.describe === "function") ? DQF.describe(activeBid) : null;
-        var uiSpec = (desc && desc.uiSpec) ? desc.uiSpec : { title: activeBid, controls: [] };
+        var meta = resolveBrickSlotMeta(desc);
         var patchHex = computePatchHex(f);
         var histDepth = store ? store.historyDepth() : fallbackHistory.length;
         var hasSpring = Boolean(cfg.springDocs && typeof cfg.springDocs.refreshGrips === "function");
@@ -4611,18 +4729,19 @@
         var optHtml = [];
         for (var i = 0; i < candidates.length; i++) {
           var cb = candidates[i];
+          var cMeta = resolveBrickSlotMeta(cb);
           var selAttr = cb.id === activeBid ? " selected" : "";
-          optHtml.push('<option value="' + cb.id + '"' + selAttr + ">" + (cb.uiSpec.patchPrefix || "SISO") + " - " + (cb.uiSpec.title || cb.id) + "</option>");
+          optHtml.push('<option value="' + cb.id + '"' + selAttr + ">" + cMeta.patchPrefix + " - " + cMeta.title + "</option>");
         }
 
         var ctrlHtml = [];
-        var ctrls = Array.isArray(uiSpec.controls) ? uiSpec.controls : [];
+        var ctrls = meta.controls;
         for (var c = 0; c < ctrls.length; c++) {
           var ct = ctrls[c];
-          var pinNum = basePin + 1 + Math.max(0, Math.min(6, Math.trunc(ct.offset || c)));
+          var pinNum = basePin + 1 + Math.max(0, Math.min(6, Math.trunc(ct.offset !== undefined ? ct.offset : c)));
           var curVal = Math.trunc(Number(f[ct.key] !== undefined ? f[ct.key] : ct.def) || 0);
           var cId = "dqfSlot_" + slotId + "_" + ct.key;
-          if (ct.kind === "select" && Array.isArray(ct.options)) {
+          if (ct.kind === "select" && Array.isArray(ct.options) && ct.options.length > 0) {
             var sOpts = [];
             for (var o = 0; o < ct.options.length; o++) {
               var ov = Math.trunc(ct.options[o][0]);
@@ -4632,7 +4751,7 @@
             ctrlHtml.push(
               '<div>' +
                 '<label class="lbl" for="' + cId + '">' + ct.label + "</label>" +
-                '<select id="' + cId + '" class="mono" data-slot-key="' + ct.key + '" data-pin="' + pinNum + '" data-cmd="' + (uiSpec.patchPrefix || slotId) + ": " + ct.label + '">' + sOpts.join("") + "</select>" +
+                '<select id="' + cId + '" class="mono" data-slot-key="' + ct.key + '" data-pin="' + pinNum + '" data-cmd="' + meta.patchPrefix + ": " + ct.label + '">' + sOpts.join("") + "</select>" +
               "</div>"
             );
           } else {
@@ -4641,7 +4760,7 @@
             ctrlHtml.push(
               '<div>' +
                 '<label class="lbl" for="' + cId + '">' + ct.label + ': <span class="mono" style="color:var(--cyan,#22d3ee);">' + curVal + "</span></label>" +
-                '<input type="range" id="' + cId + '" data-slot-key="' + ct.key + '" data-pin="' + pinNum + '" data-cmd="' + (uiSpec.patchPrefix || slotId) + ": " + ct.label + '" min="' + minV + '" max="' + maxV + '" step="1" value="' + curVal + '" />' +
+                '<input type="range" id="' + cId + '" data-slot-key="' + ct.key + '" data-pin="' + pinNum + '" data-cmd="' + meta.patchPrefix + ": " + ct.label + '" min="' + minV + '" max="' + maxV + '" step="1" value="' + curVal + '" />' +
               "</div>"
             );
           }
@@ -4649,23 +4768,27 @@
 
         var swId = "dqfSlotSwitch_" + slotId;
         var docAttr = hasSpring ? (' data-doc="' + activeBid + '"') : "";
-        box.innerHTML =
-          '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">' +
-            '<span class="mono" style="font-size:10px;font-weight:700;color:var(--emerald,#34d399);"' + docAttr + ">" + (uiSpec.title || activeBid) + "</span>" +
-            '<span class="badge mono b-amb" data-slot-role="patch">' + (patchHex || "READY") + "</span>" +
-          "</div>" +
-          '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">' +
-            '<select id="' + swId + '" class="mono" style="flex:1;min-width:170px;" data-slot-role="switcher" data-pin="' + basePin + '" data-cmd="Swap Cartridge in ' + slotId + '" aria-label="Swap Cartridge in ' + slotId + '">' + optHtml.join("") + "</select>" +
-            '<button type="button" class="btn-sec mono" data-slot-act="undo" data-dqf-bound="1" data-pin="' + (basePin + 8) + '" data-cmd="Undo Slot Change via ui.lens stepRev" style="padding:5px 8px;font-size:11px;">Undo (' + histDepth + ")</button>" +
-            '<button type="button" class="btn-sec mono" data-slot-act="share" data-dqf-bound="1" data-pin="' + (basePin + 9) + '" data-cmd="Seal &amp; Share Slot Rig to #dqf= URL Hash" style="padding:5px 8px;font-size:11px;color:var(--cyan,#22d3ee);">Share #dqf</button>' +
-          "</div>" +
-          '<div class="row-2">' + ctrlHtml.join("") + "</div>";
+        var hdrBlock = hideSlotHeader
+          ? ""
+          : ('<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">' +
+              '<span class="mono" style="font-size:10px;font-weight:700;color:var(--emerald,#34d399);"' + docAttr + ">" + meta.title + "</span>" +
+              '<span class="badge mono b-amb" data-slot-role="patch">' + (patchHex || "READY") + "</span>" +
+            "</div>");
+        var swBlock = hideSwitcher
+          ? ""
+          : ('<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">' +
+              '<select id="' + swId + '" class="mono" style="flex:1;min-width:170px;" data-slot-role="switcher" data-pin="' + basePin + '" data-cmd="Swap Cartridge in ' + slotId + '" aria-label="Swap Cartridge in ' + slotId + '">' + optHtml.join("") + "</select>" +
+              '<button type="button" class="btn-sec mono" data-slot-act="undo" data-dqf-bound="1" data-pin="' + (basePin + 8) + '" data-cmd="Undo Slot Change via ui.lens stepRev" style="padding:5px 8px;font-size:11px;">Undo (' + histDepth + ")</button>" +
+              '<button type="button" class="btn-sec mono" data-slot-act="share" data-dqf-bound="1" data-pin="' + (basePin + 9) + '" data-cmd="Seal &amp; Share Slot Rig to #dqf= URL Hash" style="padding:5px 8px;font-size:11px;color:var(--cyan,#22d3ee);">Share #dqf</button>' +
+            "</div>");
+        var gridCls = ctrls.length >= 6 ? "row-3" : "row-2";
+        box.innerHTML = hdrBlock + swBlock + '<div class="' + gridCls + '">' + ctrlHtml.join("") + "</div>";
 
         if (hasSpring) cfg.springDocs.refreshGrips(box);
         if (cfg.pinCtrl && typeof cfg.pinCtrl.refresh === "function") cfg.pinCtrl.refresh();
       }
 
-      function dispatchBatch(nextFields) {
+      function dispatchBatch(nextFields, silent) {
         if (store) {
           store.dispatch({ type: "BATCH", fields: nextFields });
         } else {
@@ -4673,41 +4796,58 @@
           var pk = Object.keys(fallbackFields);
           for (var i = 0; i < pk.length; i++) prevCopy[pk[i]] = fallbackFields[pk[i]];
           fallbackHistory.push(prevCopy);
+          fallbackFuture.length = 0;
           var nk = Object.keys(nextFields);
           for (var j = 0; j < nk.length; j++) fallbackFields[nk[j]] = nextFields[nk[j]];
         }
         renderSlotDom();
-        if (typeof cfg.onChange === "function") {
+        if (!silent && typeof cfg.onChange === "function") {
           var fNow = getFields();
           cfg.onChange({ slotId: slotId, brickId: fNow.__brickId, patchHex: computePatchHex(fNow), fields: fNow });
         }
       }
 
-      function setBrick(nextBid) {
+      function setBrick(nextBid, optInitialFields, silent) {
         var nextStr = String(nextBid || "");
         var ok = false;
         for (var i = 0; i < candidates.length; i++) {
           if (candidates[i].id === nextStr) { ok = true; break; }
         }
         if (!ok) return getFields().__brickId;
-        dispatchBatch(defaultFieldsForBrick(nextStr));
+        var baseF = defaultFieldsForBrick(nextStr);
+        if (optInitialFields && typeof optInitialFields === "object") {
+          var ik = Object.keys(optInitialFields);
+          for (var k = 0; k < ik.length; k++) {
+            if (ik[k] !== "__brickId" && baseF[ik[k]] !== undefined) {
+              baseF[ik[k]] = Math.trunc(Number(optInitialFields[ik[k]]) || 0);
+            }
+          }
+        }
+        dispatchBatch(baseF, Boolean(silent));
         return nextStr;
       }
 
-      function setField(key, val) {
+      function setField(key, val, silent) {
         var patch = Object.create(null);
         patch[String(key)] = Math.trunc(Number(val) || 0);
-        dispatchBatch(patch);
+        dispatchBatch(patch, Boolean(silent));
         return computePatchHex(getFields());
       }
 
-      function loadPatchHex(hexStr) {
+      function resetDatum(silent) {
+        var curBid = String(getFields().__brickId || initialBrick);
+        dispatchBatch(defaultFieldsForBrick(curBid), Boolean(silent));
+        return computePatchHex(getFields());
+      }
+
+      function loadPatchHex(hexStr, silent) {
         var raw = String(hexStr || "").trim().toUpperCase();
         if (raw.length < 4) return false;
-        var pfx = raw.slice(0, 3);
         var matchedBid = "";
         for (var i = 0; i < candidates.length; i++) {
-          if (candidates[i].uiSpec && candidates[i].uiSpec.patchPrefix === pfx) {
+          var cMeta = resolveBrickSlotMeta(candidates[i]);
+          var pfx = cMeta.patchPrefix.toUpperCase();
+          if (pfx && raw.indexOf(pfx) === 0) {
             matchedBid = candidates[i].id;
             break;
           }
@@ -4716,27 +4856,51 @@
         var bPort = DQF.bindPort("dqf.ui_slot." + slotId, matchedBid, true);
         if (!bPort || !bPort.ops || typeof bPort.ops.unpackAndHealPatchHex !== "function") return false;
         var healed = bPort.ops.unpackAndHealPatchHex(raw);
-        var dec = healed && healed.decoded ? healed.decoded : null;
+        var dec = healed ? (healed.decoded || healed.spec || null) : null;
         if (!dec) return false;
         var nextF = defaultFieldsForBrick(matchedBid);
         var dk = Object.keys(dec);
         for (var k = 0; k < dk.length; k++) {
           if (nextF[dk[k]] !== undefined) nextF[dk[k]] = Math.trunc(Number(dec[dk[k]]) || 0);
         }
-        dispatchBatch(nextF);
+        dispatchBatch(nextF, Boolean(silent));
         return true;
       }
 
       function undoSlot() {
         if (store) {
+          if (!store.canUndo()) return computePatchHex(getFields());
           store.undo();
         } else if (fallbackHistory.length > 0) {
+          var curCopy = Object.create(null);
+          var ck = Object.keys(fallbackFields);
+          for (var i = 0; i < ck.length; i++) curCopy[ck[i]] = fallbackFields[ck[i]];
+          fallbackFuture.push(curCopy);
           fallbackFields = fallbackHistory.pop();
         }
         renderSlotDom();
         if (typeof cfg.onChange === "function") {
           var fNow = getFields();
           cfg.onChange({ slotId: slotId, brickId: fNow.__brickId, patchHex: computePatchHex(fNow), fields: fNow, undone: true });
+        }
+        return computePatchHex(getFields());
+      }
+
+      function redoSlot() {
+        if (store) {
+          if (!store.canRedo()) return computePatchHex(getFields());
+          store.redo();
+        } else if (fallbackFuture.length > 0) {
+          var prevCopy = Object.create(null);
+          var pk = Object.keys(fallbackFields);
+          for (var i = 0; i < pk.length; i++) prevCopy[pk[i]] = fallbackFields[pk[i]];
+          fallbackHistory.push(prevCopy);
+          fallbackFields = fallbackFuture.pop();
+        }
+        renderSlotDom();
+        if (typeof cfg.onChange === "function") {
+          var fNow = getFields();
+          cfg.onChange({ slotId: slotId, brickId: fNow.__brickId, patchHex: computePatchHex(fNow), fields: fNow, redone: true });
         }
         return computePatchHex(getFields());
       }
@@ -4760,6 +4924,8 @@
           var act = btn.getAttribute("data-slot-act");
           if (act === "undo") {
             undoSlot();
+          } else if (act === "redo") {
+            redoSlot();
           } else if (act === "share") {
             if (typeof cfg.onShareHash === "function") {
               cfg.onShareHash({ slotId: slotId, brickId: getFields().__brickId, patchHex: computePatchHex(getFields()) });
@@ -4771,7 +4937,7 @@
         box.addEventListener("click", onBoxClick);
       }
 
-      function setFields(fieldsMap) {
+      function setFields(fieldsMap, silent) {
         if (!fieldsMap || typeof fieldsMap !== "object") return computePatchHex(getFields());
         var curF = getFields();
         var patch = Object.create(null);
@@ -4782,7 +4948,7 @@
             patch[k] = Math.trunc(Number(fieldsMap[k]) || 0);
           }
         }
-        dispatchBatch(patch);
+        dispatchBatch(patch, Boolean(silent));
         return computePatchHex(getFields());
       }
 
@@ -4795,11 +4961,16 @@
         getState: function () { return getFields(); },
         getFields: function () { return getFields(); },
         historyDepth: function () { return store ? store.historyDepth() : fallbackHistory.length; },
+        redoDepth: function () { return store ? store.redoDepth() : fallbackFuture.length; },
+        canUndo: function () { return store ? store.canUndo() : fallbackHistory.length > 0; },
+        canRedo: function () { return store ? store.canRedo() : fallbackFuture.length > 0; },
         setBrick: setBrick,
         setField: setField,
         setFields: setFields,
+        resetDatum: resetDatum,
         loadPatchHex: loadPatchHex,
         undo: undoSlot,
+        redo: redoSlot,
         refresh: renderSlotDom,
         unmount: function () {
           if (box && box.removeEventListener) {
@@ -4908,6 +5079,9 @@
           containerEl: sp.containerEl,
           socketKind: sp.socketKind,
           defaultBrickId: sp.defaultBrickId,
+          allowBricks: sp.allowBricks,
+          hideSlotHeader: sp.hideSlotHeader,
+          hideSwitcher: sp.hideSwitcher,
           basePin: sp.basePin,
           pinCtrl: cfg.pinCtrl,
           springDocs: cfg.springDocs,
@@ -5234,6 +5408,736 @@
       };
     }
 
+    // ---- 15. Shared 90-deg Wave Microscope (64x Zero-Crossing + H1..H32 Even/Odd Bars, 16x Attack, 1x Envelope) ----
+    var KEYS_WAVE_MICROSCOPE = [
+      "analyzeFn", "canvasEl", "containerEl", "defaultZoom", "enableKeys",
+      "getGhostCycle", "isActive", "onZoomChange", "sampleRate", "shortcutKey",
+      "statsEl", "zoomButtons"
+    ];
+
+    function sin16384UiQ10(ph14In) {
+      var p = ph14In & 16383;
+      var quad = p >>> 12;
+      var rem = p & 4095;
+      var idx = (quad === 1 || quad === 3) ? (4096 - rem) : rem;
+      var i0 = idx >>> 6;
+      var frac = idx & 63;
+      var v0 = HELIX_SIN_Q64[i0];
+      var v1 = HELIX_SIN_Q64[i0 < 64 ? i0 + 1 : 64];
+      var mag = v0 + Math.trunc(((v1 - v0) * frac) / 64);
+      return mag === 0 ? 0 : (quad >= 2 ? -mag : mag);
+    }
+
+    function isqrt53Ui(nIn) {
+      var n = Math.trunc(Number(nIn) || 0);
+      if (n <= 0) return 0;
+      if (n < 4) return 1;
+      var x = 1;
+      var tmp = n;
+      while (tmp >= 4) {
+        tmp = Math.trunc(tmp / 4);
+        x = x * 2;
+      }
+      for (var iter = 0; iter < 12; iter++) {
+        var nx = Math.trunc((x + Math.trunc(n / x)) / 2);
+        if (nx >= x) {
+          if (x * x > n) x -= 1;
+          else if ((x + 1) * (x + 1) <= n) x += 1;
+          return x;
+        }
+        x = nx;
+      }
+      return x;
+    }
+
+    function analyzeWaveHarmonics32(pcm, optHintFreqTenths, optSampleRate) {
+      var sr = Math.max(8000, Math.trunc(optSampleRate || 48000));
+      var fsOpt = uiOptResolver ? uiOptResolver("dqf.fourier_synth") : null;
+      if (sr === 48000 && fsOpt && fsOpt.ops && typeof fsOpt.ops.analyzeSingleCycleAndHarmonics32 === "function") {
+        return fsOpt.ops.analyzeSingleCycleAndHarmonics32(pcm, optHintFreqTenths);
+      }
+      var n = pcm ? pcm.length : 0;
+      var emptyHarm = new Int32Array(32);
+      if (n < 256) {
+        return {
+          periodSamples: 256,
+          estFreqHzTenths: Math.trunc((sr * 10) / 256),
+          zeroCrossIdx: 0,
+          twoCycleWave: new Int32Array(512),
+          harm32Permil: emptyHarm,
+          h2ToH1Permil: 0,
+          evenBps: 5000,
+          oddBps: 5000
+        };
+      }
+      var winStart = Math.min(Math.trunc(n / 4), 4800);
+      var winEnd = Math.min(n - 512, winStart + 28000);
+      if (winEnd <= winStart + 256) {
+        winStart = Math.trunc(n / 8);
+        winEnd = Math.max(winStart + 128, n - 64);
+      }
+      var hintT = optHintFreqTenths > 0 ? Math.max(320, Math.min(12000, Math.trunc(optHintFreqTenths))) : 0;
+      var minLag = hintT > 0 ? Math.max(24, Math.min(1500, Math.trunc((sr * 10 * 82) / (hintT * 100)))) : 64;
+      var maxLag = hintT > 0 ? Math.max(minLag + 8, Math.min(1600, Math.trunc((sr * 10 * 122) / (hintT * 100)))) : 920;
+      maxLag = Math.min(maxLag, Math.max(minLag + 4, Math.trunc((n - winStart) / 3)));
+
+      var bestLag = hintT > 0 ? Math.max(32, Math.min(1400, Math.trunc((sr * 10 + Math.trunc(hintT / 2)) / hintT))) : 256;
+      var bestDiff = 9007199254740991;
+      var probeCount = 80;
+      var probeSpan = Math.max(128, Math.min(4096, winEnd - winStart - maxLag));
+      var probeStep = Math.max(1, Math.trunc(probeSpan / probeCount));
+      for (var lag = minLag; lag <= maxLag; lag++) {
+        var diffAcc = 0;
+        for (var p = 0; p < probeCount; p++) {
+          var sIdx = winStart + p * probeStep;
+          if (sIdx + lag >= n) break;
+          var dv = pcm[sIdx] - pcm[sIdx + lag];
+          diffAcc += dv < 0 ? -dv : dv;
+        }
+        var weighted = diffAcc + Math.trunc((diffAcc * lag) / 8192);
+        if (weighted < bestDiff) {
+          bestDiff = weighted;
+          bestLag = lag;
+        }
+      }
+
+      var zcIdx = winStart;
+      var bestSlope = -1;
+      var searchLim = Math.min(n - bestLag * 2 - 4, winStart + bestLag * 4);
+      for (var i = Math.max(1, winStart); i < searchLim; i++) {
+        if (pcm[i - 1] <= 0 && pcm[i] > 0) {
+          var slope = pcm[i] - pcm[i - 1];
+          if (slope > bestSlope) {
+            bestSlope = slope;
+            zcIdx = i;
+          }
+        }
+      }
+
+      var twoLen = Math.min(n - zcIdx, bestLag * 2);
+      var twoCycle = new Int32Array(Math.max(16, twoLen));
+      for (var c = 0; c < twoLen; c++) twoCycle[c] = pcm[zcIdx + c];
+
+      var dftLen = Math.max(16, twoLen);
+      var mags = new Int32Array(32);
+      var h1Mag = 1;
+      var evenEnergy = 0;
+      var oddEnergy = 0;
+      for (var h = 1; h <= 32; h++) {
+        var kBin = h * 2;
+        var re = 0;
+        var im = 0;
+        for (var s = 0; s < dftLen; s++) {
+          var ang14 = Math.trunc((s * kBin * 16384) / dftLen) & 16383;
+          var sv = Math.trunc(twoCycle[s] / 256);
+          re += sv * sin16384UiQ10((ang14 + 4096) & 16383);
+          im += sv * sin16384UiQ10(ang14);
+        }
+        var reS = Math.trunc(re / dftLen);
+        var imS = Math.trunc(im / dftLen);
+        var magSq = reS * reS + imS * imS;
+        var mag = isqrt53Ui(magSq);
+        mags[h - 1] = mag;
+        if (h === 1) h1Mag = Math.max(1, mag);
+        var eTerm = Math.trunc(magSq / 64);
+        if ((h & 1) === 0) evenEnergy += eTerm;
+        else oddEnergy += eTerm;
+      }
+      var harmPermil = new Int32Array(32);
+      var maxMag = 1;
+      for (var m = 0; m < 32; m++) {
+        if (mags[m] > maxMag) maxMag = mags[m];
+      }
+      for (var q = 0; q < 32; q++) {
+        harmPermil[q] = Math.min(1000, Math.trunc((mags[q] * 1000 + Math.trunc(maxMag / 2)) / maxMag));
+      }
+      var totEO = Math.max(1, evenEnergy + oddEnergy);
+      var evenBps = Math.min(10000, Math.trunc((evenEnergy * 10000 + Math.trunc(totEO / 2)) / totEO));
+      return {
+        periodSamples: bestLag,
+        estFreqHzTenths: Math.trunc((sr * 10 + Math.trunc(bestLag / 2)) / bestLag),
+        zeroCrossIdx: zcIdx,
+        twoCycleWave: twoCycle,
+        harm32Permil: harmPermil,
+        h2ToH1Permil: Math.trunc((mags[1] * 1000 + Math.trunc(h1Mag / 2)) / h1Mag),
+        evenBps: evenBps,
+        oddBps: 10000 - evenBps
+      };
+    }
+
+    function mountWaveMicroscope(opts) {
+      assertKnownKeys("mountWaveMicroscope", opts, KEYS_WAVE_MICROSCOPE);
+      var cfg = opts || {};
+      var sr = Math.max(8000, Math.trunc(cfg.sampleRate || 48000));
+      var zoomMode = (cfg.defaultZoom === 0 || cfg.defaultZoom === 1 || cfg.defaultZoom === 2) ? cfg.defaultZoom : 2;
+      var shortcutKey = cfg.shortcutKey !== undefined ? String(cfg.shortcutKey || "").toLowerCase() : "z";
+      var box = cfg.containerEl || null;
+      var cv = cfg.canvasEl || null;
+      var statsEl = cfg.statsEl || null;
+      var zoomBtns = Array.isArray(cfg.zoomButtons)
+        ? cfg.zoomButtons
+        : (cfg.zoomButtons && typeof cfg.zoomButtons.length === "number" ? Array.prototype.slice.call(cfg.zoomButtons) : []);
+
+      if (box && !cv && typeof document !== "undefined") {
+        box.setAttribute("data-dqf-bound", "1");
+        box.innerHTML =
+          '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">' +
+            '<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">' +
+              '<button type="button" class="p-btn mono" data-dqf-bound="1" data-scopezoom="2" style="padding:3px 8px;font-size:11px;">64x Cycle + H32</button>' +
+              '<button type="button" class="p-btn mono" data-dqf-bound="1" data-scopezoom="1" style="padding:3px 8px;font-size:11px;">16x Attack</button>' +
+              '<button type="button" class="p-btn mono" data-dqf-bound="1" data-scopezoom="0" style="padding:3px 8px;font-size:11px;">1x Envelope</button>' +
+            "</div>" +
+            '<span class="mono" data-scope-role="stats" style="font-size:11px;color:var(--amber,#fbbf24);">f0 -- Hz | H2/H1 --%</span>' +
+          "</div>" +
+          '<canvas data-scope-role="canvas" width="640" height="164" style="display:block;width:100%;height:auto;border-radius:8px;background:var(--scope-bg,#030710);border:1px solid var(--border,#1e293b);"></canvas>';
+        cv = box.querySelector('[data-scope-role="canvas"]');
+        statsEl = statsEl || box.querySelector('[data-scope-role="stats"]');
+        zoomBtns = Array.prototype.slice.call(box.querySelectorAll("button[data-scopezoom]"));
+      }
+
+      var lastPcmL = null;
+      var lastPcmR = null;
+      var lastMeta = null;
+      var lastAnalysis = null;
+
+      function syncZoomButtons() {
+        for (var i = 0; i < zoomBtns.length; i++) {
+          var b = zoomBtns[i];
+          if (!b || !b.getAttribute) continue;
+          var bz = parseInt(b.getAttribute("data-scopezoom"), 10);
+          if (b.classList) b.classList.toggle("active", bz === zoomMode);
+        }
+      }
+
+      function render(pcmL, optPcmR, optMeta) {
+        lastPcmL = pcmL || null;
+        lastPcmR = optPcmR || null;
+        lastMeta = optMeta || null;
+        if (!pcmL || !pcmL.length) return null;
+        var hintT = lastMeta && lastMeta.hintFreqTenths ? Math.trunc(lastMeta.hintFreqTenths) : 0;
+        var cyc = typeof cfg.analyzeFn === "function"
+          ? cfg.analyzeFn(pcmL, hintT)
+          : analyzeWaveHarmonics32(pcmL, hintT, sr);
+        lastAnalysis = cyc;
+        var f0Int = Math.trunc((cyc.estFreqHzTenths + 5) / 10);
+        var h2Pct = Math.trunc((cyc.h2ToH1Permil + 5) / 10);
+        if (statsEl) {
+          statsEl.textContent = "f0 " + f0Int + " Hz (" + cyc.periodSamples + " smp) | H2/H1 " + h2Pct + "% | Even " + cyc.evenBps + " / Odd " + cyc.oddBps + " bps";
+        }
+        if (!cv || typeof cv.getContext !== "function") return cyc;
+        var ctx = cv.getContext("2d");
+        if (!ctx) return cyc;
+        var W = cv.width || 640;
+        var H = cv.height || 164;
+        var isPaper = (typeof document !== "undefined" && document.body && document.body.classList && document.body.classList.contains("theme-paper"));
+        ctx.fillStyle = isPaper ? "#0f172a" : "#030710";
+        ctx.fillRect(0, 0, W, H);
+
+        var traceColor = (lastMeta && lastMeta.traceColor) ? String(lastMeta.traceColor) : "#34d399";
+        if (zoomMode === 2) {
+          var waveH = Math.max(64, H - 58);
+          var midW = Math.trunc(waveH / 2);
+          ctx.strokeStyle = "#1e293b";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, midW); ctx.lineTo(W, midW);
+          ctx.moveTo(Math.trunc(W / 2), 4); ctx.lineTo(Math.trunc(W / 2), waveH - 4);
+          ctx.moveTo(0, waveH + 2); ctx.lineTo(W, waveH + 2);
+          ctx.stroke();
+
+          var ghost = (lastMeta && lastMeta.ghostTwoCycle)
+            ? { twoCycleWave: lastMeta.ghostTwoCycle }
+            : (typeof cfg.getGhostCycle === "function" ? cfg.getGhostCycle() : null);
+          if (ghost && ghost.twoCycleWave && ghost.twoCycleWave.length > 16) {
+            var gWave = ghost.twoCycleWave;
+            var gLen = gWave.length;
+            var gPk = 1;
+            for (var gi = 0; gi < gLen; gi++) {
+              var gav = gWave[gi] < 0 ? -gWave[gi] : gWave[gi];
+              if (gav > gPk) gPk = gav;
+            }
+            ctx.strokeStyle = "#fbbf2459";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (var gx = 0; gx < W; gx++) {
+              var gIdx = Math.min(gLen - 1, Math.trunc((gx * gLen) / W));
+              var gy = midW - Math.trunc((gWave[gIdx] * (midW - 10)) / gPk);
+              if (gx === 0) ctx.moveTo(gx, gy); else ctx.lineTo(gx, gy);
+            }
+            ctx.stroke();
+          }
+
+          var twoW = cyc.twoCycleWave;
+          var tLen = twoW.length;
+          var lPk = 1;
+          for (var li = 0; li < tLen; li++) {
+            var lav = twoW[li] < 0 ? -twoW[li] : twoW[li];
+            if (lav > lPk) lPk = lav;
+          }
+          if (optPcmR && optPcmR !== pcmL && optPcmR.length >= cyc.zeroCrossIdx + tLen) {
+            ctx.strokeStyle = "#fbbf2488";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (var rx = 0; rx < W; rx++) {
+              var rIdx = cyc.zeroCrossIdx + Math.min(tLen - 1, Math.trunc((rx * tLen) / W));
+              var ry = midW - Math.trunc((optPcmR[rIdx] * (midW - 10)) / lPk);
+              if (rx === 0) ctx.moveTo(rx, ry); else ctx.lineTo(rx, ry);
+            }
+            ctx.stroke();
+          }
+          ctx.strokeStyle = traceColor;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (var tx = 0; tx < W; tx++) {
+            var tIdx = Math.min(tLen - 1, Math.trunc((tx * tLen) / W));
+            var ty = midW - Math.trunc((twoW[tIdx] * (midW - 10)) / lPk);
+            if (tx === 0) ctx.moveTo(tx, ty); else ctx.lineTo(tx, ty);
+          }
+          ctx.stroke();
+
+          var barBaseY = H - 6;
+          var maxBarH = Math.max(16, H - waveH - 14);
+          var slotW = Math.max(4, Math.trunc((W - 16) / 32));
+          var barW = Math.max(3, slotW - 4);
+          for (var hIdx = 0; hIdx < 32; hIdx++) {
+            var perm = cyc.harm32Permil[hIdx];
+            var bh = Math.max(2, Math.trunc((perm * maxBarH) / 1000));
+            var bx = 8 + hIdx * slotW;
+            var isEvenH = ((hIdx + 1) & 1) === 0;
+            ctx.fillStyle = isEvenH ? "#fbbf24" : "#38bdf8";
+            ctx.fillRect(bx, barBaseY - bh, barW, bh);
+          }
+          return cyc;
+        }
+
+        var midY = Math.trunc(H / 2);
+        var ceil7071 = 5931641;
+        var railOff = Math.trunc((ceil7071 * (midY - 8)) / 8388607);
+        ctx.strokeStyle = "#1e293b";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, midY); ctx.lineTo(W, midY);
+        ctx.stroke();
+
+        ctx.strokeStyle = "#fbbf2466";
+        ctx.beginPath();
+        ctx.moveTo(0, midY - railOff); ctx.lineTo(W, midY - railOff);
+        ctx.moveTo(0, midY + railOff); ctx.lineTo(W, midY + railOff);
+        ctx.stroke();
+
+        if (zoomMode === 1) {
+          var onsetIdx = 0;
+          while (onsetIdx < pcmL.length - 1200 && Math.abs(pcmL[onsetIdx]) < 2048) onsetIdx += 1;
+          var spanAtk = Math.min(1200, pcmL.length - onsetIdx);
+          var pkAtk = 1;
+          for (var ai = 0; ai < spanAtk; ai++) {
+            var aAbs = Math.abs(pcmL[onsetIdx + ai]);
+            if (aAbs > pkAtk) pkAtk = aAbs;
+          }
+          var normAtk = Math.max(2000000, pkAtk);
+          if (optPcmR && optPcmR !== pcmL && optPcmR.length >= onsetIdx + spanAtk) {
+            ctx.strokeStyle = "#fbbf2488";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (var arx = 0; arx < W; arx++) {
+              var arPos = onsetIdx + Math.min(spanAtk - 1, Math.trunc((arx * spanAtk) / W));
+              var ary = midY - Math.trunc((optPcmR[arPos] * (midY - 10)) / normAtk);
+              if (arx === 0) ctx.moveTo(arx, ary); else ctx.lineTo(arx, ary);
+            }
+            ctx.stroke();
+          }
+          ctx.strokeStyle = traceColor;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (var ax = 0; ax < W; ax++) {
+            var aPos = onsetIdx + Math.min(spanAtk - 1, Math.trunc((ax * spanAtk) / W));
+            var ay = midY - Math.trunc((pcmL[aPos] * (midY - 10)) / normAtk);
+            if (ax === 0) ctx.moveTo(ax, ay); else ctx.lineTo(ax, ay);
+          }
+          ctx.stroke();
+          return cyc;
+        }
+
+        var n = pcmL.length;
+        var pkEnv = 1;
+        for (var pi = 0; pi < n; pi++) {
+          var pav = pcmL[pi] < 0 ? -pcmL[pi] : pcmL[pi];
+          if (pav > pkEnv) pkEnv = pav;
+        }
+        var envScale = Math.max(2000000, Math.min(8388607, pkEnv < 5931641 ? 8388607 : pkEnv));
+        if (optPcmR && optPcmR !== pcmL && optPcmR.length === n) {
+          ctx.strokeStyle = "#fbbf2488";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (var erx = 0; erx < W; erx++) {
+            var rs0 = Math.trunc((erx * n) / W);
+            var ry0 = midY - Math.trunc((optPcmR[rs0] * (midY - 8)) / envScale);
+            if (erx === 0) ctx.moveTo(erx, ry0); else ctx.lineTo(erx, ry0);
+          }
+          ctx.stroke();
+        }
+        ctx.strokeStyle = traceColor;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (var x = 0; x < W; x++) {
+          var s0 = Math.trunc((x * n) / W);
+          var s1 = Math.min(n, Math.max(s0 + 1, Math.trunc(((x + 1) * n) / W)));
+          var maxAbs = 0;
+          var signedPick = 0;
+          var step = Math.max(1, Math.trunc((s1 - s0) / 16));
+          for (var k = s0; k < s1; k += step) {
+            var v = pcmL[k];
+            var av = v < 0 ? -v : v;
+            if (av >= maxAbs) { maxAbs = av; signedPick = v; }
+          }
+          var y = midY - Math.trunc((signedPick * (midY - 8)) / envScale);
+          if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        return cyc;
+      }
+
+      function setZoom(nextMode, silent) {
+        zoomMode = (nextMode === 0 || nextMode === 1 || nextMode === 2) ? nextMode : 2;
+        syncZoomButtons();
+        if (lastPcmL) render(lastPcmL, lastPcmR, lastMeta);
+        if (!silent && typeof cfg.onZoomChange === "function") cfg.onZoomChange(zoomMode);
+        return zoomMode;
+      }
+
+      function cycleZoom() {
+        return setZoom((zoomMode + 2) % 3, false);
+      }
+
+      var onZoomClick = function () {
+        var z = this && this.getAttribute ? parseInt(this.getAttribute("data-scopezoom"), 10) : 2;
+        setZoom(z, false);
+      };
+      for (var zi = 0; zi < zoomBtns.length; zi++) {
+        if (zoomBtns[zi] && typeof zoomBtns[zi].addEventListener === "function") {
+          zoomBtns[zi].addEventListener("click", onZoomClick);
+        }
+      }
+      syncZoomButtons();
+
+      var onScopeKey = null;
+      if (cfg.enableKeys !== false && shortcutKey && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+        onScopeKey = function (e) {
+          if (e.altKey || e.ctrlKey || e.metaKey || isEditableTarget(e.target)) return;
+          if (typeof cfg.isActive === "function" && !cfg.isActive()) return;
+          if (String(e.key || "").toLowerCase() === shortcutKey) {
+            e.preventDefault();
+            cycleZoom();
+          }
+        };
+        window.addEventListener("keydown", onScopeKey);
+      }
+
+      return {
+        render: render,
+        setZoom: setZoom,
+        cycleZoom: cycleZoom,
+        getZoom: function () { return zoomMode; },
+        getLastAnalysis: function () { return lastAnalysis; },
+        getCanvas: function () { return cv; },
+        unbind: function () {
+          for (var j = 0; j < zoomBtns.length; j++) {
+            if (zoomBtns[j] && zoomBtns[j].removeEventListener) zoomBtns[j].removeEventListener("click", onZoomClick);
+          }
+          if (onScopeKey && typeof window !== "undefined") window.removeEventListener("keydown", onScopeKey);
+        }
+      };
+    }
+
+    // ---- 16. Shared 90-deg Transport Strip (Play, Stop, CLASS-36 Click-Free Hot-Splice Loop & 24-Bit WAV Export) ----
+    var KEYS_TRANSPORT_STRIP = [
+      "abBtn", "containerEl", "dryRun", "exportBtn", "filePrefix", "getBuffer",
+      "loopBtn", "onAb", "onStateChange", "playBtn", "sampleRate", "slabSamples",
+      "spliceSamples", "stopBtn"
+    ];
+
+    function mountTransportStrip(opts) {
+      assertKnownKeys("mountTransportStrip", opts, KEYS_TRANSPORT_STRIP);
+      var cfg = opts || {};
+      var forceDryRun = Boolean(cfg.dryRun);
+      var sr = Math.max(8000, Math.trunc(cfg.sampleRate || 48000));
+      var slabSamples = Math.max(512, Math.trunc(cfg.slabSamples || 4800));
+      var spliceSamples = Math.max(16, Math.trunc(cfg.spliceSamples || 96));
+      var filePrefix = String(cfg.filePrefix || "dqf_wave");
+      var box = cfg.containerEl || null;
+
+      var playBtn = cfg.playBtn || null;
+      var loopBtn = cfg.loopBtn || null;
+      var stopBtn = cfg.stopBtn || null;
+      var abBtn = cfg.abBtn || null;
+      var exportBtn = cfg.exportBtn || null;
+
+      if (box && !playBtn && typeof document !== "undefined") {
+        box.setAttribute("data-dqf-bound", "1");
+        var abHtml = typeof cfg.onAb === "function"
+          ? '<button type="button" class="btn-latch mono" data-dqf-bound="1" data-trans-act="ab">A/B Compare</button>'
+          : "";
+        box.innerHTML =
+          '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">' +
+            '<button type="button" class="btn-pri mono" data-dqf-bound="1" data-trans-act="play">Play</button>' +
+            '<button type="button" class="btn-sec mono" data-dqf-bound="1" data-trans-act="loop">Loop: Off</button>' +
+            '<button type="button" class="btn-stop mono" data-dqf-bound="1" data-trans-act="stop">Stop</button>' +
+            abHtml +
+            '<button type="button" class="btn-sec mono" data-dqf-bound="1" data-trans-act="export">Export 24b .wav</button>' +
+          "</div>";
+        playBtn = box.querySelector('[data-trans-act="play"]');
+        loopBtn = box.querySelector('[data-trans-act="loop"]');
+        stopBtn = box.querySelector('[data-trans-act="stop"]');
+        abBtn = box.querySelector('[data-trans-act="ab"]');
+        exportBtn = box.querySelector('[data-trans-act="export"]');
+      }
+
+      var loopActive = 0;
+      var slabsPushed = 0;
+      var loopStream = null;
+      var loopTimerId = 0;
+      var loopCursor = 0;
+      var loopCurrentL = null;
+      var loopCurrentR = null;
+      var loopSpliceOldL = null;
+      var loopSpliceOldR = null;
+      var loopSpliceOldCursor = 0;
+      var loopNeedsHotSplice = 0;
+      var lastExportBytes = 0;
+
+      function resolveStereoFrame() {
+        var raw = typeof cfg.getBuffer === "function" ? cfg.getBuffer() : null;
+        if (!raw) return null;
+        if (raw instanceof Int32Array) {
+          return { pcmL: raw, pcmR: raw, fileSlug: "tap", sampleRate: sr };
+        }
+        var pL = raw.pcmL || raw.pcm || null;
+        var pR = raw.pcmR || pL;
+        if (!pL || !pL.length) return null;
+        return {
+          pcmL: pL,
+          pcmR: (pR && pR.length === pL.length) ? pR : pL,
+          fileSlug: String(raw.fileSlug || "tap"),
+          sampleRate: Math.max(8000, Math.trunc(raw.sampleRate || sr))
+        };
+      }
+
+      function syncLoopBtnDom() {
+        if (!loopBtn) return;
+        var isOn = loopActive === 1;
+        var curTxt = String(loopBtn.textContent || "");
+        var hasGlyph = curTxt.indexOf("\u27F3") >= 0;
+        loopBtn.textContent = isOn ? (hasGlyph ? "\u27F3 Loop: Live" : "Loop: Live") : (hasGlyph ? "\u27F3 Loop: Off" : "Loop: Off");
+        if (loopBtn.classList) loopBtn.classList.toggle("active-lens", isOn);
+      }
+
+      function emitState(actionName, extra) {
+        if (typeof cfg.onStateChange === "function") {
+          cfg.onStateChange({
+            action: actionName,
+            loopActive: loopActive,
+            slabsPushed: slabsPushed,
+            loopCursor: loopCursor,
+            extra: extra || null
+          });
+        }
+      }
+
+      function notifyHotSplice() {
+        if (loopActive === 1 && loopCurrentL && loopCurrentL.length > 0) {
+          loopSpliceOldL = loopCurrentL;
+          loopSpliceOldR = loopCurrentR || loopCurrentL;
+          loopSpliceOldCursor = loopCursor;
+          loopNeedsHotSplice = 1;
+        }
+      }
+
+      function stopLoopOnly() {
+        loopActive = 0;
+        if (loopTimerId) {
+          clearInterval(loopTimerId);
+          loopTimerId = 0;
+        }
+        if (loopStream) {
+          try { loopStream.stop(); } catch (_) {}
+          loopStream = null;
+        }
+        loopCursor = 0;
+        loopCurrentL = null;
+        loopCurrentR = null;
+        loopSpliceOldL = null;
+        loopSpliceOldR = null;
+        loopSpliceOldCursor = 0;
+        loopNeedsHotSplice = 0;
+        syncLoopBtnDom();
+      }
+
+      function stop() {
+        stopLoopOnly();
+        var isVerifyNow = forceDryRun || (typeof DQF.isVerifyPass === "function" && DQF.isVerifyPass());
+        var pcmPort = (!isVerifyNow && uiOptResolver) ? uiOptResolver("host.pcm_int24") : null;
+        if (pcmPort && pcmPort.ops && typeof pcmPort.ops.stopAll === "function") {
+          pcmPort.ops.stopAll();
+        }
+        emitState("stop", null);
+      }
+
+      function pumpLoopSlabs() {
+        if (loopActive !== 1 || !loopStream) return 0;
+        var fr = resolveStereoFrame();
+        if (!fr) return 0;
+        var bufL = fr.pcmL;
+        var bufR = fr.pcmR;
+        loopCurrentL = bufL;
+        loopCurrentR = bufR;
+        var n = bufL.length;
+        var guardPumps = 0;
+        while ((loopStream.isHeadless ? (guardPumps < 2) : (loopStream.queuedAheadMs() < (loopNeedsHotSplice === 1 ? 340 : 220))) && guardPumps < 4) {
+          guardPumps += 1;
+          var slabL = new Int32Array(slabSamples);
+          var slabR = new Int32Array(slabSamples);
+          var doSplice = (loopNeedsHotSplice === 1 && loopSpliceOldL && loopSpliceOldL.length > 0);
+          var oldLen = doSplice ? loopSpliceOldL.length : 1;
+          for (var i = 0; i < slabSamples; i++) {
+            if (loopCursor >= n) loopCursor = 0;
+            var sL = bufL[loopCursor];
+            var sR = bufR[loopCursor];
+            if (doSplice && i < spliceSamples) {
+              var oIdx = (loopSpliceOldCursor + i) % oldLen;
+              var oldL = loopSpliceOldL[oIdx];
+              var oldR = loopSpliceOldR ? loopSpliceOldR[oIdx] : oldL;
+              sL = Math.trunc(((oldL * (spliceSamples - i)) + (sL * i)) / spliceSamples);
+              sR = Math.trunc(((oldR * (spliceSamples - i)) + (sR * i)) / spliceSamples);
+            }
+            slabL[i] = sL;
+            slabR[i] = sR;
+            loopCursor += 1;
+          }
+          if (doSplice) {
+            loopNeedsHotSplice = 0;
+            loopSpliceOldL = null;
+            loopSpliceOldR = null;
+          }
+          loopStream.pushSlabInt24(slabL, slabR);
+          slabsPushed += 1;
+          if (loopStream.isHeadless) break;
+        }
+        if (guardPumps > 0) emitState("pump", null);
+        return slabsPushed;
+      }
+
+      function createHeadlessStreamStub() {
+        return {
+          isHeadless: true,
+          queuedAheadMs: function () { return 0; },
+          pushSlabInt24: function () {},
+          stop: function () {}
+        };
+      }
+
+      function toggleLoop() {
+        if (loopActive === 1) {
+          stopLoopOnly();
+          emitState("loop_off", null);
+          return 0;
+        }
+        stop();
+        var fr = resolveStereoFrame();
+        if (!fr) return 0;
+        loopCurrentL = fr.pcmL;
+        loopCurrentR = fr.pcmR;
+        loopActive = 1;
+        loopCursor = 0;
+        loopNeedsHotSplice = 0;
+        var isVerifyLoop = forceDryRun || (typeof DQF.isVerifyPass === "function" && DQF.isVerifyPass());
+        var pcmPort = (!isVerifyLoop && uiOptResolver) ? uiOptResolver("host.pcm_int24") : null;
+        loopStream = (pcmPort && pcmPort.ops && typeof pcmPort.ops.createInt24Stream === "function")
+          ? pcmPort.ops.createInt24Stream(fr.sampleRate)
+          : createHeadlessStreamStub();
+        syncLoopBtnDom();
+        pumpLoopSlabs();
+        if (!loopStream.isHeadless && typeof setInterval === "function") {
+          loopTimerId = setInterval(pumpLoopSlabs, 45);
+        }
+        emitState("loop_on", null);
+        return 1;
+      }
+
+      function play() {
+        if (loopActive === 1) {
+          notifyHotSplice();
+          pumpLoopSlabs();
+          emitState("loop_hot_splice", null);
+          return true;
+        }
+        stop();
+        var fr = resolveStereoFrame();
+        if (!fr) return false;
+        var isVerifyPlay = forceDryRun || (typeof DQF.isVerifyPass === "function" && DQF.isVerifyPass());
+        var pcmPort = (!isVerifyPlay && uiOptResolver) ? uiOptResolver("host.pcm_int24") : null;
+        if (pcmPort && pcmPort.ops && typeof pcmPort.ops.playInt24 === "function") {
+          pcmPort.ops.playInt24(fr.pcmL, fr.pcmR, fr.sampleRate);
+        }
+        emitState("play", null);
+        return true;
+      }
+
+      function exportWav(optCustomFilename) {
+        var fr = resolveStereoFrame();
+        if (!fr) return "";
+        var pcmPort = uiOptResolver ? uiOptResolver("host.pcm_int24") : null;
+        var filePort = uiOptResolver ? uiOptResolver("host.file_io") : null;
+        if (!pcmPort || !pcmPort.ops || typeof pcmPort.ops.encodeWav24Bytes !== "function") return "";
+        var packed = pcmPort.ops.encodeWav24Bytes(fr.pcmL, fr.pcmR, fr.sampleRate);
+        lastExportBytes = packed && packed.wavBytes ? packed.wavBytes.length : 0;
+        var fn = optCustomFilename
+          ? String(optCustomFilename)
+          : (filePrefix + "_" + fr.fileSlug.replace(/[^A-Za-z0-9_-]/g, "_") + ".wav");
+        if (filePort && filePort.ops && typeof filePort.ops.download === "function" && packed && packed.wavBytes) {
+          filePort.ops.download(fn, "audio/wav", packed.wavBytes);
+        }
+        emitState("export_wav", fn);
+        return fn;
+      }
+
+      var onPlayClick = function () { play(); };
+      var onLoopClick = function () { toggleLoop(); };
+      var onStopClick = function () { stop(); };
+      var onAbClick = function () { if (typeof cfg.onAb === "function") cfg.onAb(); };
+      var onExportClick = function () { exportWav(""); };
+
+      if (playBtn && playBtn.addEventListener) playBtn.addEventListener("click", onPlayClick);
+      if (loopBtn && loopBtn.addEventListener) loopBtn.addEventListener("click", onLoopClick);
+      if (stopBtn && stopBtn.addEventListener) stopBtn.addEventListener("click", onStopClick);
+      if (abBtn && abBtn.addEventListener) abBtn.addEventListener("click", onAbClick);
+      if (exportBtn && exportBtn.addEventListener) exportBtn.addEventListener("click", onExportClick);
+
+      return {
+        play: play,
+        stop: stop,
+        toggleLoop: toggleLoop,
+        notifyHotSplice: notifyHotSplice,
+        pumpLoopSlabs: pumpLoopSlabs,
+        exportWav: exportWav,
+        getState: function () {
+          return {
+            loopActive: loopActive,
+            slabsPushed: slabsPushed,
+            loopCursor: loopCursor,
+            lastExportBytes: lastExportBytes
+          };
+        },
+        unbind: function () {
+          stopLoopOnly();
+          if (playBtn && playBtn.removeEventListener) playBtn.removeEventListener("click", onPlayClick);
+          if (loopBtn && loopBtn.removeEventListener) loopBtn.removeEventListener("click", onLoopClick);
+          if (stopBtn && stopBtn.removeEventListener) stopBtn.removeEventListener("click", onStopClick);
+          if (abBtn && abBtn.removeEventListener) abBtn.removeEventListener("click", onAbClick);
+          if (exportBtn && exportBtn.removeEventListener) exportBtn.removeEventListener("click", onExportClick);
+        }
+      };
+    }
+
     var uiApi = {
       HELIX_SIN_Q64: HELIX_SIN_Q64,
       sin256: sin256,
@@ -5267,6 +6171,9 @@
       mountCartridgeSlot: mountCartridgeSlot,
       mountPageModules: mountPageModules,
       initWorkspaceUndo: initWorkspaceUndo,
+      analyzeWaveHarmonics32: analyzeWaveHarmonics32,
+      mountWaveMicroscope: mountWaveMicroscope,
+      mountTransportStrip: mountTransportStrip,
       inspectWiringTopology: inspectWiringTopology,
       probeAllSeams: probeAllSeams,
       initDebugInspector: initDebugInspector,
@@ -5279,7 +6186,7 @@
     DQF.defineBrick({
       id: "dqf.ui_q64_trig",
       requires: [],
-      optional: ["wire.radix5_48", "dqf.wire_ecc", "dqf.s20_damper", "dqf.domain_skin", "dqf.page_cartridge", "ui.lens", "host.storage", "host.clipboard", "host.file_io", "dqf.music_core", "dqf.music_lattice", "dqf.distortion_cartridge", "dqf.fx_rack", "dqf.tone_forge", "dqf.guitar_waveguide"],
+      optional: ["wire.radix5_48", "dqf.wire_ecc", "dqf.s20_damper", "dqf.domain_skin", "dqf.page_cartridge", "ui.lens", "host.storage", "host.clipboard", "host.file_io", "host.pcm_int24", "dqf.fourier_synth", "dqf.music_core", "dqf.music_lattice", "dqf.distortion_cartridge", "dqf.fx_rack", "dqf.tone_forge", "dqf.guitar_waveguide"],
       legacyAlias: "ui",
       legacyTarget: uiApi,
       doc: uiMathBrick.doc,
