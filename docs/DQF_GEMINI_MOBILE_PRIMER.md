@@ -1,6 +1,6 @@
 # DQF Session Initializer — Progressive Primer, Runnable Micro-Kernel & Rosetta Bridge
 
-> **How to use on Desktop Web, Gemini Gems, NotebookLM, or Pixel Mobile:** Attach **`DQF_GEMINI_MOBILE_PRIMER.md`** (or **`DQF_Gemini_Mobile_Primer.txt`** from the **`DQF - Mobile HTML`** Google Drive folder) — or paste into a **Gem** / **NotebookLM** notebook — and send: *"Initialize DQF from this primer."*
+> **How to use on Desktop Web, Gemini Gems, NotebookLM, or Pixel Mobile:** Attach **`DQF_GEMINI_MOBILE_PRIMER.md`** (or **`DQF_Gemini_Mobile_Primer.txt`** from **`DQF - Mobile HTML`**) alongside **`01A_DQF_Rosetta_Ground_Truth.txt`** from **`DQF - Gemini Mobile SDK`** — or paste both into a **Gem** / **NotebookLM** notebook — and send: *"Initialize DQF from this primer."*
 > *(In local IDE / repo sessions where `src/*.js` is mounted, treat Rung 7A as your fast bilingual lookup table and always import the production `src/*.js` SISO bricks rather than copying the standalone Rung 6–7 reference helpers.)*
 
 ---
@@ -67,6 +67,22 @@ Any signed integer pair `(a, b)` contracts deterministically to ground datum **`
 
 **Hand-verifiable trace:** `(17, 4)` (`N = 257`) contracts via **`[P2, P0, P4, P2, P3, P7]`**:
 `(17, 4) -P2-> (-4, 7) -P0-> (7, -2) -P4-> (-1, -2) -P2-> (-1, 1) -P3-> (0, 0) [P7]`, separating dyadic scale (`CRC_v2 = Count(P0) = 1`) from structural parity bends (`D_snap = Count(P1..P4) = 4`, radical length `L_rad = CRC_v2 + 2*D_snap = 9`).
+
+---
+
+## Rung 3B: Closed Bidirectional Orbital Loops, Symplectic Rotors & `DQF.duplexOrbit` (`#@(0, 0) <-> Orbit <-> #@(0, 0)`)
+
+Conventional DSP, control, and UI pipelines are **1-way linear graphs**: inputs enter on the left, intermediate bit-shifts (`>> k`) and `clampInt` calls destroy information, and running backward requires saving expensive full-state snapshots.
+
+In DQF (and verbatim in `01A_DQF_Rosetta_Ground_Truth.txt`), **every dynamic engine, wave transducer, filter, sieve, and UI state router is a closed bidirectional integer orbit** returning cleanly to `#@(0, 0)` (`stepRev(stepFwd(state)) === state` to `0 LSB`) via five algebraic mechanisms:
+
+| Mechanism | `Rosetta.txt` Rung | Forward (`Phi_s` / `stepFwd`) & Exact Reverse (`Psi_d` / `stepRev`) | Receipt / Snapshot Cost |
+| :--- | :--- | :--- | :--- |
+| **1. `det == 1` Symplectic Rotor** | `[S27]` + `[S36]` + `[S38]` | `x' = x - floorDivPow2(w*y, 16777216)`, `y' = y + floorDivPow2(w*x', 16777216)` $\leftrightarrow$ `y = y' - floorDivPow2(w*x', 16777216)`, `x = x' + floorDivPow2(w*y, 16777216)` | **`0` bits** (self-inverting shear; `0 KB` trig LUTs) |
+| **2. Closed-Feedback `DQF.duplexOrbit`** | `[KERNEL]` + `[S20]` + `[S38]` | `CLK_alpha` steps `plantState` $\to$ `S20` updates `dc` $\to$ `CLK_beta` injects `(3,-2)%` (`1716 bps`) pilot kick into `plantState`; `stepRev` subtracts pilot kick from `dc` and rewinds `[S38]` + plant | **Compact scalar `amp` receipt only (`0` state snapshots, `CLASS-21`/`41`)** |
+| **3. Involutive Air & Parity Sieve** | `[S17]` + `[S20]` + `[S38]` | `Weyl(-1,1)`: `k' = (985*k + 408) % 2378` $\leftrightarrow$ `k = (985*k' + 2) % 2378` ($985^2 \equiv 1 \pmod{2378}$); `SB1` splits/re-interleaves 2 streams via `dcA % 2` | **`0` bits** for `Weyl(-1,1)` / **`0` route-bitmask arrays** for `SB1` |
+| **4. Parity-Conserving Bit Shifts** | `L01..L02` + `[S26]` | Either force even parity via `(1, d_0)` before `floorShr1`, or carry remainder `acc = sample + rem; out = floorDivPow2(acc, 1 << k); rem = acc - (out << k)` | **`0` energy lost** (`(out << k) + rem === acc`; `0` `-1` DC buzz) |
+| **5. Reversible UI Lens & Strict Port Gates** | `CLASS-21` + `CLASS-39..42` | Dispatch typed intents through `ui.lens` (`receipt: { fieldPrev }` for `Ctrl+Z`/`Ctrl+Y` `stepRev`) and validate every external frame via `DQF.assertOrbitalPort` | **`0` DOM/state snapshots**; **`RangeError`/`TypeError` on invalid input (`0` `clampInt` coercion)** |
 
 ---
 
@@ -346,6 +362,86 @@ function install_primer_micro_kernel(DQF) {
           var t = l02Encode([17, 4]);
           var p = l02Decode(t);
           return p[0] === 17 && p[1] === 4 && t.crcV2 === 1 && t.dSnap === 4 && t.lRad === 9;
+        }
+      };
+    }
+  }, install_primer_micro_kernel);
+
+  // Closed Bidirectional Symplectic Rotor + [S20] Feedback Orbit Cassette (0-LSB stepFwd <-> stepRev + RangeError Gate)
+  DQF.defineBrick({
+    id: "dqf.micro_orbit",
+    requires: ["z2.micro_alu", "dqf.micro_s20"],
+    doc: {
+      summary: "Closed bidirectional [S27]+[S38] Q24 symplectic rotor coupled with [S20] pilot feedback and strict RangeError port gating.",
+      in: "{ x: int, y: int, wQ24: int[4..33554176], dc: [a, b], amp: int[-20..20] }",
+      out: "{ state, receipt: { amp } }",
+      guards: ["Reject out-of-range wQ24/amp, floats, NaN, or -0 with RangeError (0 silent clampInt); keep raw S20 windows <= 16 ticks (Galois conjugate |-2 - 2*sqrt(2)|^t < 2^53) and reverse to 0 LSB with 0 state snapshots."]
+    },
+    datum: function () { return { x: 16777216, y: 0, wQ24: 1048576, dc: [0, 0], amp: 0 }; },
+    create: function (ports) {
+      var Z = ports["z2.micro_alu"].ops;
+      var S20 = ports["dqf.micro_s20"].ops;
+      var Q24 = 16777216;
+      function floorDivQ24(n) {
+        var r = ((n % Q24) + Q24) % Q24;
+        return Z.cleanZero((n - r) / Q24);
+      }
+      function assertOrbitState(s) {
+        if (!s || typeof s !== "object" || !Array.isArray(s.dc) || s.dc.length !== 2) {
+          throw new TypeError("dqf.micro_orbit requires { x, y, wQ24, dc: [a, b], amp }.");
+        }
+        var vals = [s.x, s.y, s.wQ24, s.dc[0], s.dc[1], s.amp];
+        for (var i = 0; i < vals.length; i++) {
+          if (!Number.isSafeInteger(vals[i]) || Object.is(vals[i], -0)) {
+            throw new RangeError("dqf.micro_orbit port rejected non-integer or -0 field.");
+          }
+        }
+        if (s.wQ24 < 4 || s.wQ24 > 33554176 || s.amp < -20 || s.amp > 20) {
+          throw new RangeError("dqf.micro_orbit port rejected out-of-domain wQ24 or amp (CLASS-39).");
+        }
+      }
+      function pilotKickFromDc(dc) {
+        return Z.cleanZero(Math.trunc((dc[0] * 1716) / 640000));
+      }
+      function stepFwd(s) {
+        assertOrbitState(s);
+        var x1 = Z.cleanZero(s.x - floorDivQ24(s.wQ24 * s.y));
+        var y1 = Z.cleanZero(s.y + floorDivQ24(s.wQ24 * x1));
+        var dc1 = S20.stepDcFwd(s.dc, s.amp);
+        var kick = pilotKickFromDc(dc1);
+        return {
+          state: { x: Z.cleanZero(x1 + kick), y: y1, wQ24: s.wQ24, dc: dc1, amp: s.amp },
+          receipt: { amp: s.amp }
+        };
+      }
+      function stepRev(bundle) {
+        var st = bundle && bundle.state ? bundle.state : bundle;
+        var amp = (bundle && bundle.receipt && bundle.receipt.amp !== undefined) ? bundle.receipt.amp : st.amp;
+        assertOrbitState({ x: st.x, y: st.y, wQ24: st.wQ24, dc: st.dc, amp: amp });
+        var kick = pilotKickFromDc(st.dc);
+        var x1 = Z.cleanZero(st.x - kick);
+        var y0 = Z.cleanZero(st.y - floorDivQ24(st.wQ24 * x1));
+        var x0 = Z.cleanZero(x1 + floorDivQ24(st.wQ24 * y0));
+        var dc0 = S20.stepDcRev(st.dc, amp);
+        return { x: x0, y: y0, wQ24: st.wQ24, dc: dc0, amp: amp };
+      }
+      return {
+        stepFwd: stepFwd,
+        stepRev: stepRev,
+        verify: function () {
+          var s0 = { x: 16777216, y: 0, wQ24: 1048576, dc: [0, 0], amp: 7 };
+          var cur = s0, receipts = [];
+          for (var t = 0; t < 16; t++) {
+            var step = stepFwd({ x: cur.x, y: cur.y, wQ24: cur.wQ24, dc: cur.dc, amp: (t % 5) - 2 });
+            receipts.push(step.receipt);
+            cur = step.state;
+          }
+          for (var r = 15; r >= 0; r--) {
+            cur = stepRev({ state: cur, receipt: receipts[r] });
+          }
+          var threw = false;
+          try { stepFwd({ x: 1, y: 0, wQ24: 99999999, dc: [0, 0], amp: 0 }); } catch (_e) { threw = true; }
+          return threw && cur.x === s0.x && cur.y === s0.y && cur.dc[0] === 0 && cur.dc[1] === 0;
         }
       };
     }
