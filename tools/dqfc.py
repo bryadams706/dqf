@@ -132,16 +132,30 @@ VALID_ROSETTA_CLAUSES: Dict[str, str] = {
     "L01.Unity4": "L01",
     "L02.Tape": "L02",
     "L04.Sqrt_Pell_665857": "L04",
+    "L10.CISS_Stencil": "L10",
+    "L10_EXT_QUAD4.Orbit": "L10_EXT_QUAD4",
+    "L12.Galois_Conj": "L12",
     "L12_EXT_4BAND.T_k": "L12_EXT_4BAND",
     "S08.ScaleShape": "S08",
+    "S09.Mersenne_Tower": "S09",
+    "S10.Fermat_Walk": "S10",
+    "S15.Mirror_Stencil16": "S15",
     "S17.Word_239": "S17",
     "S17.Pell9_Cycle2378": "S17",
+    "S18.Watchdog_135": "S18",
+    "S19.Damped_7_12": "S19",
     "S20.DC_step": "S20",
     "S20.Window8_Cancel": "S20",
+    "S21.String_Nodes": "S21",
+    "S23.Chiral16_Wire": "S23",
     "S26.Combs": "S26",
+    "S27.Klein4_Cones": "S27",
     "S28.Superhighways": "S28",
     "S32.C_stem": "S32",
+    "S33.Bessel_Modes": "S33",
     "S34.Ratios": "S34",
+    "S36.HalfAngle_Tsirelson": "S36",
+    "S37.Syracuse_Preimage": "S37",
     "S38.Bennett_S20": "S38",
     "S38.Zone2_Tumble": "S38",
 }
@@ -159,8 +173,11 @@ class DqfCompileError(Exception):
 
 BASE62_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 BASE62_INDEX = {ch: idx for idx, ch in enumerate(BASE62_ALPHABET)}
+DEFAULT_SEAL_BLOCK_BYTES = 256
+ALLOWED_SEAL_BLOCK_BYTES = frozenset({4, 64, 128, 256})
 SEAL_LINE_RE = re.compile(
-    r"^(?P<indent>[ \t]*)SEAL[ \t]+LEN:(?P<len>\d+)[ \t]*\|[ \t]*CRC16:0x(?P<crc>[0-9A-Fa-f]{4})[ \t]*\|"
+    r"^(?P<indent>[ \t]*)SEAL[ \t]+LEN:(?P<len>\d+)(?:[ \t]*\|[ \t]*BLK:(?P<blk>\d+))?[ \t]*\|"
+    r"[ \t]*CRC16:0x(?P<crc>[0-9A-Fa-f]{4})[ \t]*\|"
     r"[ \t]*F257:(?P<f257>\d+)[ \t]*\|[ \t]*F65537:(?P<f65537>\d+)[ \t]*\|[ \t]*ECC62:(?P<ecc>[0-9A-Za-z]+)[ \t]*$"
 )
 
@@ -177,23 +194,29 @@ def crc16_ccitt_8081(data: bytes) -> int:
     return crc
 
 
-def _build_chiral48_syndrome_map() -> Dict[int, int]:
-    zero_crc = crc16_ccitt_8081(b"\x00\x00\x00\x00")
+_CHIRAL_SYND_CACHE: Dict[int, Dict[int, int]] = {}
+
+
+def get_chiral_syndrome_map(block_bytes: int) -> Dict[int, int]:
+    """O(N) GF(2) CRC16-CCITT (0x1021, period 32,767 bits) single-bit syndrome table for B-byte + 16-bit codewords."""
+    if block_bytes in _CHIRAL_SYND_CACHE:
+        return _CHIRAL_SYND_CACHE[block_bytes]
+    if block_bytes not in ALLOWED_SEAL_BLOCK_BYTES:
+        raise DqfCompileError(f"Unsupported SEAL BLK:{block_bytes} (allowed: {sorted(ALLOWED_SEAL_BLOCK_BYTES)})")
     smap: Dict[int, int] = {}
-    for bit in range(48):
-        buf = bytearray(6)
-        buf[bit >> 3] ^= 1 << (7 - (bit & 7))
-        c = crc16_ccitt_8081(bytes(buf[:4]))
-        tg = (buf[4] << 8) | buf[5]
-        syn = (c ^ tg ^ zero_crc) & 65535
-        if syn != 0:
-            smap[syn] = bit
-    if len(smap) != 48:
-        raise AssertionError(f"Chiral16 48-bit syndrome table collision: {len(smap)} != 48")
+    data_bits = block_bytes * 8
+    for j in range(16):
+        smap[1 << (15 - j)] = data_bits + j
+    syn = 1 << 8
+    for _ in range(8):
+        syn = (((syn << 1) ^ 4129) & 65535) if (syn & 32768) else ((syn << 1) & 65535)
+    for bit in range(data_bits - 1, -1, -1):
+        smap[syn] = bit
+        syn = (((syn << 1) ^ 4129) & 65535) if (syn & 32768) else ((syn << 1) & 65535)
+    if len(smap) != data_bits + 16:
+        raise AssertionError(f"Chiral16 {data_bits + 16}-bit syndrome collision: {len(smap)} != {data_bits + 16}")
+    _CHIRAL_SYND_CACHE[block_bytes] = smap
     return smap
-
-
-CHIRAL48_SYND_TO_BIT = _build_chiral48_syndrome_map()
 
 
 def encode_u16_base62_3(val16: int) -> str:
@@ -243,26 +266,29 @@ def split_dqf_seal_payload(raw_text: str) -> Tuple[List[str], int, Optional[re.M
     return (lines, seal_idx, seal_match, canonical_str)
 
 
-def compute_seal_line(canonical_payload: bytes, indent: str = "  ") -> str:
+def compute_seal_line(canonical_payload: bytes, indent: str = "  ", block_bytes: int = DEFAULT_SEAL_BLOCK_BYTES) -> str:
+    if block_bytes not in ALLOWED_SEAL_BLOCK_BYTES:
+        raise DqfCompileError(f"Unsupported SEAL block_bytes={block_bytes}")
     crc16, f257, f65537 = fermat_file_residues(canonical_payload)
     n_bytes = len(canonical_payload)
-    n_blocks = (n_bytes + 3) // 4
-    padded = canonical_payload + (b"\x00" * (n_blocks * 4 - n_bytes))
+    n_blocks = max(1, (n_bytes + block_bytes - 1) // block_bytes)
+    padded = canonical_payload + (b"\x00" * (n_blocks * block_bytes - n_bytes))
     ecc_parts: List[str] = []
     for blk in range(n_blocks):
-        word4 = padded[blk * 4 : (blk + 1) * 4]
-        ecc_parts.append(encode_u16_base62_3(crc16_ccitt_8081(word4)))
+        chunk = padded[blk * block_bytes : (blk + 1) * block_bytes]
+        ecc_parts.append(encode_u16_base62_3(crc16_ccitt_8081(chunk)))
     ecc_str = "".join(ecc_parts)
-    return f"{indent}SEAL LEN:{n_bytes} | CRC16:0x{crc16:04X} | F257:{f257} | F65537:{f65537} | ECC62:{ecc_str}"
+    blk_tag = f" | BLK:{block_bytes}" if block_bytes != 4 else ""
+    return f"{indent}SEAL LEN:{n_bytes}{blk_tag} | CRC16:0x{crc16:04X} | F257:{f257} | F65537:{f65537} | ECC62:{ecc_str}"
 
 
-def stamp_dqf_text_seal(raw_text: str) -> str:
+def stamp_dqf_text_seal(raw_text: str, block_bytes: int = DEFAULT_SEAL_BLOCK_BYTES) -> str:
     lines, seal_idx, _m, canonical_str = split_dqf_seal_payload(raw_text)
     payload_bytes = canonical_str.encode("utf-8")
     if seal_idx >= 0:
         indent_m = re.match(r"^([ \t]*)", lines[seal_idx])
         indent = indent_m.group(1) if indent_m else "  "
-        lines[seal_idx] = compute_seal_line(payload_bytes, indent=indent)
+        lines[seal_idx] = compute_seal_line(payload_bytes, indent=indent, block_bytes=block_bytes)
     else:
         # Insert right before closing `END` or `}`
         insert_at = len(lines)
@@ -271,7 +297,7 @@ def stamp_dqf_text_seal(raw_text: str) -> str:
             if st in ("END", "}"):
                 insert_at = idx
                 break
-        lines.insert(insert_at, compute_seal_line(payload_bytes, indent="  "))
+        lines.insert(insert_at, compute_seal_line(payload_bytes, indent="  ", block_bytes=block_bytes))
     return "\n".join(lines) + "\n"
 
 
@@ -292,6 +318,10 @@ def verify_or_heal_dqf_text(
         raise DqfCompileError(f"{filepath}:{seal_idx + 1}: malformed SEAL syntax (`{lines[seal_idx].strip()}`)")
 
     exp_len = int(seal_match.group("len"))
+    blk_bytes = int(seal_match.group("blk")) if seal_match.group("blk") else 4
+    synd_map = get_chiral_syndrome_map(blk_bytes)
+    data_bits_per_blk = blk_bytes * 8
+    codeword_bits = data_bits_per_blk + 16
     exp_crc = int(seal_match.group("crc"), 16)
     exp_f257 = int(seal_match.group("f257"))
     exp_f65537 = int(seal_match.group("f65537"))
@@ -303,25 +333,25 @@ def verify_or_heal_dqf_text(
         raise DqfCompileError(
             f"{filepath}:[! SEAL BREAKER] payload byte length {len(payload)} != SEAL LEN:{exp_len} (multi-bit edit)"
         )
-    n_blocks = (exp_len + 3) // 4
+    n_blocks = max(1, (exp_len + blk_bytes - 1) // blk_bytes) if blk_bytes != 4 else ((exp_len + 3) // 4)
     if len(ecc_str) != n_blocks * 3:
         raise DqfCompileError(
             f"{filepath}:[! SEAL BREAKER] ECC62 length {len(ecc_str)} != {n_blocks * 3} expected triplets"
         )
 
     tags = [decode_u16_base62_3(ecc_str[k * 3 : (k + 1) * 3]) for k in range(n_blocks)]
-    padded = bytearray(payload) + bytearray(n_blocks * 4 - exp_len)
+    padded = bytearray(payload) + bytearray(n_blocks * blk_bytes - exp_len)
 
     dirty_blocks: List[Tuple[int, int]] = []
     for blk in range(n_blocks):
-        w4 = bytes(padded[blk * 4 : (blk + 1) * 4])
-        syn = (crc16_ccitt_8081(w4) ^ tags[blk]) & 65535
+        chunk = bytes(padded[blk * blk_bytes : (blk + 1) * blk_bytes])
+        syn = (crc16_ccitt_8081(chunk) ^ tags[blk]) & 65535
         if syn != 0:
             dirty_blocks.append((blk, syn))
 
     if len(dirty_blocks) > 1:
         raise DqfCompileError(
-            f"{filepath}:[! SEAL BREAKER] unrecoverable multi-block corruption across {len(dirty_blocks)} 32-bit blocks"
+            f"{filepath}:[! SEAL BREAKER] unrecoverable multi-block corruption across {len(dirty_blocks)} blocks"
         )
 
     if len(dirty_blocks) == 0:
@@ -333,19 +363,19 @@ def verify_or_heal_dqf_text(
             )
         return {"status": "VALID", "healed": False, "healedBit": -1, "text": "\n".join(lines) + "\n"}
 
-    # Exactly 1 dirty 32-bit block -> locate exact single-bit syndrome in 48-bit Chiral16 codeword
+    # Exactly 1 dirty block -> locate exact single-bit syndrome in (8*B + 16)-bit Chiral16 codeword
     blk_idx, syn = dirty_blocks[0]
-    bit_in_48 = CHIRAL48_SYND_TO_BIT.get(syn)
-    if bit_in_48 is None:
+    bit_in_cw = synd_map.get(syn)
+    if bit_in_cw is None:
         raise DqfCompileError(
             f"{filepath}:[! SEAL BREAKER] multi-bit corruption in block {blk_idx} (syndrome 0x{syn:04X} not in single-bit table)"
         )
 
-    if bit_in_48 < 32:
-        byte_pos = blk_idx * 4 + (bit_in_48 >> 3)
+    if bit_in_cw < data_bits_per_blk:
+        byte_pos = blk_idx * blk_bytes + (bit_in_cw >> 3)
         if byte_pos >= exp_len:
             raise DqfCompileError(f"{filepath}:[! SEAL BREAKER] out-of-payload padding syndrome at block {blk_idx}")
-        bit_mask = 1 << (7 - (bit_in_48 & 7))
+        bit_mask = 1 << (7 - (bit_in_cw & 7))
         healed_payload = bytearray(payload)
         healed_payload[byte_pos] ^= bit_mask
         got_crc, got_f257, got_f65537 = fermat_file_residues(bytes(healed_payload))
@@ -358,25 +388,25 @@ def verify_or_heal_dqf_text(
         except UnicodeDecodeError as exc:
             raise DqfCompileError(f"{filepath}:[! SEAL BREAKER] healed byte was non-UTF8: {exc}") from exc
         healed_body_lines = healed_body_str[:-1].split("\n") if healed_body_str.endswith("\n") else healed_body_str.split("\n")
-        rebuilt_lines = list(healed_body_lines[:seal_idx]) + [compute_seal_line(bytes(healed_payload), indent=indent)] + list(healed_body_lines[seal_idx:])
+        rebuilt_lines = list(healed_body_lines[:seal_idx]) + [compute_seal_line(bytes(healed_payload), indent=indent, block_bytes=blk_bytes)] + list(healed_body_lines[seal_idx:])
         return {
             "status": "HEALED_1BIT_PAYLOAD",
             "healed": True,
-            "healedBit": byte_pos * 8 + (bit_in_48 & 7),
+            "healedBit": byte_pos * 8 + (bit_in_cw & 7),
             "healedByte": byte_pos,
             "text": "\n".join(rebuilt_lines) + "\n",
         }
 
-    # 32 <= bit_in_48 < 48: 1-bit flip inside ECC62 tag of block `blk_idx` while payload is intact!
+    # data_bits_per_blk <= bit_in_cw < codeword_bits: 1-bit flip inside ECC62 tag of block `blk_idx` while payload is intact!
     got_crc, got_f257, got_f65537 = fermat_file_residues(bytes(payload))
     if (got_crc, got_f257, got_f65537) != (exp_crc, exp_f257, exp_f65537):
         raise DqfCompileError(f"{filepath}:[! SEAL BREAKER] simultaneous ECC62 and payload corruption")
     rebuilt_lines2 = list(lines)
-    rebuilt_lines2[seal_idx] = compute_seal_line(bytes(payload), indent=indent)
+    rebuilt_lines2[seal_idx] = compute_seal_line(bytes(payload), indent=indent, block_bytes=blk_bytes)
     return {
         "status": "HEALED_1BIT_ECC_TAG",
         "healed": True,
-        "healedBit": blk_idx * 48 + bit_in_48,
+        "healedBit": blk_idx * codeword_bits + bit_in_cw,
         "healedByte": -1,
         "text": "\n".join(rebuilt_lines2) + "\n",
     }
@@ -1213,9 +1243,12 @@ class DqfParser:
         self.eat("PUNCT", "{")
         out: Dict[str, Any] = {}
         while self.cur().val != "}":
-            k_tok = self.eat("IDENT")
+            if self.cur().kind in ("IDENT", "STR", "INT"):
+                k_tok = self.eat(self.cur().kind)
+            else:
+                raise self.err("expected key (ident, str, or int) in map")
             self.eat("PUNCT", ":")
-            out[k_tok.val] = self.parse_value()
+            out[str(k_tok.val)] = self.parse_value()
             self.match_val(",")
         self.eat("PUNCT", "}")
         return out
@@ -1256,7 +1289,17 @@ class DqfParser:
                 if "strideMod" in extra:
                     spec["strideMod"] = int(extra["strideMod"])
             return spec
-        if base_tok.val in ("strList", "intList"):
+        if base_tok.val == "intEnum":
+            self.eat("PUNCT", "[")
+            vals: List[int] = []
+            while self.cur().val != "]":
+                vals.append(int(self.eat("INT").val))
+                self.match_val(",")
+            self.eat("PUNCT", "]")
+            if not vals:
+                raise self.err("intEnum[...] requires at least 1 integer value", base_tok)
+            return {"kind": "int", "min": min(vals), "max": max(vals), "values": vals}
+        if base_tok.val in ("strList", "intList", "frame", "table"):
             return {"kind": base_tok.val}
         raise self.err(f"unsupported .dqf type '{base_tok.val}'", base_tok)
 
@@ -1333,7 +1376,6 @@ class DqfParser:
             raise self.err("expected cartridge declaration (doc, MOUNT_BASE, UI_LAYOUT, # lattice, / wedge, ^ incline, @ anchor, ~ spectrum, > gradient, or ! breaker)")
 
         self.eat("PUNCT", "}")
-        self.eat("EOF")
         return {
             "schema": "DQF-CART-AST-V2",
             "tier": "cartridge",
@@ -1350,6 +1392,25 @@ class DqfParser:
             "spectra": spectra,
             "gradients": gradients,
             "breakers": breakers,
+        }
+
+    def parse_cartridge_or_package(self) -> Dict[str, Any]:
+        carts: List[Dict[str, Any]] = [self.parse_cartridge()]
+        while self.cur().kind != "EOF":
+            if self.cur().val in ("CARTRIDGE", "_"):
+                carts.append(self.parse_cartridge())
+            else:
+                raise self.err("expected CARTRIDGE block or EOF")
+        self.eat("EOF")
+        if len(carts) == 1:
+            return carts[0]
+        first_attrs = carts[0]["attrs"]
+        return {
+            "schema": "DQF-PACKAGE-AST-V2",
+            "tier": "package",
+            "sourceFile": self.filepath,
+            "attrs": first_attrs,
+            "cartridges": carts,
         }
 
     def parse_lattice(self) -> Dict[str, Any]:
@@ -1467,7 +1528,7 @@ class DqfParser:
         self.eat("PUNCT", ")")
         if z0 != 0 or z1 != 0:
             raise self.err("@ anchor must ground at #@(0, 0)")
-        fields = self.parse_kv_map()
+        fields = self.parse_value()
         return {"line": ln, "name": name, "fields": fields}
 
     def parse_spectrum(self) -> Dict[str, Any]:
@@ -1652,7 +1713,7 @@ def parse_dqf_text(raw_text: str, filepath: str = "<memory>", require_seal: bool
     elif t0.val == "PAGE":
         ast = parser.parse_page()
     else:
-        ast = parser.parse_cartridge()
+        ast = parser.parse_cartridge_or_package()
     ast["sealStatus"] = seal_res["status"]
     ast["sealHealed"] = seal_res["healed"]
     return ast
@@ -1918,10 +1979,12 @@ def resolve_chamber_tree(
     r_val = r_cfg["R"]
     fuse_val = r_cfg["fuse"]
     datum_in = [r_val] * len(ast["bulkheadIn"]["pins"])
+    first_valid_vec: Optional[List[int]] = None
     d_out = run_chamber_fwd_py(datum_in)
     if all(v != fuse_val for v in d_out):
         if run_chamber_rev_py(d_out) != datum_in:
             raise DqfCompileError(f"{ast['sourceFile']}: chamber '{unit_id}' failed Python datum round-trip proof")
+        first_valid_vec = list(datum_in)
 
     test_deltas = [0, 6, -4, 18, -7, 14, -12, 20, -13]
     verified_vecs = 0
@@ -1935,9 +1998,11 @@ def resolve_chamber_tree(
             raise DqfCompileError(
                 f"{ast['sourceFile']}: chamber '{unit_id}' failed Forward == -Reverse round-trip on {vin} -> {vout} -> {vback}"
             )
+        if first_valid_vec is None:
+            first_valid_vec = list(vin)
         verified_vecs += 1
 
-    if verified_vecs == 0:
+    if verified_vecs == 0 or first_valid_vec is None:
         raise DqfCompileError(f"{ast['sourceFile']}: chamber '{unit_id}' had 0 non-tripping test vectors")
 
     return {
@@ -1947,6 +2012,7 @@ def resolve_chamber_tree(
         "runFwdPy": run_chamber_fwd_py,
         "runRevPy": run_chamber_rev_py,
         "verifiedVectors": verified_vecs,
+        "firstValidVec": first_valid_vec,
     }
 
 
@@ -2754,6 +2820,19 @@ def emit_rosetta_clause_js(clause: str, symbols: Dict[str, Any]) -> List[str]:
             f"    var ROSETTA_S20_CANCEL8_A = {c8_a};",
             f"    var ROSETTA_S20_CANCEL8_B = {c8_b};",
         ]
+    if clause == "S17.Word_239":
+        seq239 = [1]
+        for _ in range(6):
+            nxt: List[int] = []
+            for bit in seq239:
+                if bit == 1:
+                    nxt.extend((1, 0, 1))
+                else:
+                    nxt.append(1)
+            seq239 = nxt
+        return [
+            f"    var ROSETTA_WORD_239 = new Uint8Array([{','.join(str(b) for b in seq239)}]);",
+        ]
     if clause == "S17.Pell9_Cycle2378":
         return [
             "    var ROSETTA_S17_MOD = 2378;",
@@ -2781,7 +2860,12 @@ def emit_rosetta_clause_js(clause: str, symbols: Dict[str, Any]) -> List[str]:
     return [f"    /* Rosetta clause bound: {clause} */"]
 
 
-def emit_js_from_cartridge(ast: Dict[str, Any], verified: Dict[str, Any]) -> str:
+def emit_single_cartridge_body(
+    ast: Dict[str, Any],
+    verified: Dict[str, Any],
+    install_fn: str,
+    scope_idx: int = 0,
+) -> List[str]:
     brick_id = ast["brickId"]
     attrs = ast["attrs"]
     doc = ast["doc"]
@@ -2789,98 +2873,19 @@ def emit_js_from_cartridge(ast: Dict[str, Any], verified: Dict[str, Any]) -> str
     symbols = verified["symbols"]
     resolved_chambers: List[Tuple[str, Dict[str, Any]]] = verified["resolvedChambers"]
 
-    slug = re.sub(r"[^a-zA-Z0-9_]", "_", str(attrs.get("installer", brick_id.split(".")[-1])))
-    install_fn = slug if slug.startswith("install_") else f"install_{slug}"
-    rel_src = pathlib.Path(ast["sourceFile"]).as_posix()
-    if str(REPO_ROOT.as_posix()) in rel_src:
-        rel_src = pathlib.Path(ast["sourceFile"]).resolve().relative_to(REPO_ROOT).as_posix()
-
-    lines: List[str] = [
-        "/* ============================================================================",
-        f" * Auto-compiled by tools/dqfc.py (v2 4-Tier Unsigned-Rail) from {rel_src}",
-        f" * Brick: {brick_id} (Layer {attrs.get('layer', 1)} • Rosetta: {', '.join(attrs.get('rosetta', []))})",
-        " * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0.",
-        " * ============================================================================ */",
-        "(function initCompiledDqfModule(root) {",
-        '  "use strict";',
-        "",
-        f"  function {install_fn}(DQF) {{",
-        "    var cleanZero = DQF.cleanZero;",
-        "    var assertOrbitalPort = DQF.assertOrbitalPort;",
-        "",
-        "    function floorShr1(x) {",
-        "      var r = x % 2;",
-        "      return cleanZero(r === 0 ? (x / 2) : ((x - 1) / 2));",
-        "    }",
-        "",
-        "    function assertSafeNonNegZeroInt(val, label) {",
-        '      if (typeof val !== "number" || !Number.isSafeInteger(val) || Object.is(val, -0)) {',
-        '        throw new RangeError(label + ": expected safe non-(-0) integer, got " + String(val) + " (CLASS-39).");',
-        "      }",
-        "      return cleanZero(val);",
-        "    }",
-        "",
-        "    function copyIntArray(vec) {",
-        "      var out = [];",
-        "      for (var i = 0; i < vec.length; i++) {",
-        '        out.push(assertSafeNonNegZeroInt(vec[i], "' + brick_id + ' vector[" + i + "]"));',
-        "      }",
-        "      return out;",
-        "    }",
-    ]
-
-    exported_ops: List[Tuple[str, str]] = []
-
-    # 0. Emit Mounted `*.base.dqf` Unsigned-Rail Chambers (`Uint16Array` / `Uint32Array`)
-    if resolved_chambers:
-        lines.append("")
-        for alias, res_ch in resolved_chambers:
-            lines.extend(emit_chamber_js_functions(alias, res_ch, brick_id))
-            fn_slug = re.sub(r"[^a-zA-Z0-9_]", "_", alias)
-            if len(resolved_chambers) == 1:
-                exported_ops.extend(
-                    [
-                        ("stepBusFwd", f"chamber_{fn_slug}.stepBusFwd"),
-                        ("stepBusRev", f"chamber_{fn_slug}.stepBusRev"),
-                        ("inspectBus", f"chamber_{fn_slug}.inspectBus"),
-                    ]
-                )
-            else:
-                exported_ops.append((f"chamber_{fn_slug}", f"chamber_{fn_slug}"))
-
-    if ast.get("uiLayout"):
-        lines.append("")
-        lines.append(f"    var UI_LAYOUT_L01 = {json.dumps(ast['uiLayout'])};")
-        exported_ops.append(("UI_LAYOUT_L01", "UI_LAYOUT_L01"))
-
-    # 1. Emit `/ wedge` SISO port bindings & Rosetta.txt symbolic bindings
     requires_list: List[str] = list(attrs.get("requires", []))
-    optional_list: List[str] = []
-    lines.append("")
-    lines.append("    // --- / wedge SISO Port & Rosetta.txt Ground-Truth Bindings ---")
+    optional_list: List[str] = list(attrs.get("optional", []))
     for w in ast["wedges"]:
         if w["bindKind"] == "port":
-            opt_js = ", true" if w.get("optional") else ""
-            lines.append(f'    var {w["alias"]} = DQF.bindPort("{brick_id}", "{w["target"]}"{opt_js});')
             if w.get("optional"):
                 if w["target"] not in optional_list:
                     optional_list.append(w["target"])
             elif w["target"] not in requires_list:
                 requires_list.append(w["target"])
-        else:
-            lines.extend(emit_rosetta_clause_js(w["clause"], symbols))
 
-    # 2. Emit `^ incline` constants and lookup tables
-    if ast["inclines"]:
-        lines.append("")
-        lines.append("    // --- ^ incline Bounded Integer Constants & Tables ---")
-        for inc in ast["inclines"]:
-            val_js = json.dumps(inc["value"])
-            lines.append(f"    var {inc['name']} = {val_js};")
-            if inc.get("export"):
-                exported_ops.append((inc["name"], inc["name"]))
+    lines: List[str] = [f"    (function registerCartridgeScope_{scope_idx}() {{"]
 
-    # 3. Emit `# lattice` strict CLASS-35/39 XX1 Codec & Tuple-Normalized uiSpec
+    # Pre-create metadata: # lattice uiSpec & patch doc (evaluated once for defineBrick spec)
     patch_doc_js = ""
     ui_spec_var = "null"
     if lat:
@@ -2936,70 +2941,178 @@ def emit_js_from_cartridge(ast: Dict[str, Any], verified: Dict[str, Any]) -> str
                 "fields": [[f["name"], f["bits"]] for f in lat["fields"]],
             }
         )
-
         lines.extend(
             [
-                "",
-                f"    // --- # lattice {pfx} [{lat['base']}..{lat['end']}] Strict CLASS-35/39 XX1 Codec ---",
-                f"    var {pfx}_PRESETS = {presets_js};",
-                f"    var {pfx}_SPEC_SCHEMA = {json.dumps(spec_schema_obj)};",
-                f"    var {ui_spec_var} = {json.dumps(ui_spec_obj, indent=6)};",
-                f"    var raw{pfx}Codec = DQF.createXx1Codec({{",
-                f'      prefix: "{pfx}",',
-                f"      base: {lat['base']},",
-                f"      span: {lat['span']},",
-                f"      xorMask16: {lat['xorMask16']},",
-                f"      fields: {fields_pairs_js},",
-                f"      defaults: {json.dumps(defaults_map)},",
-                f"      presets: {pfx}_PRESETS",
-                "    });",
-                "",
-                f"    function encode{pfx}Strict(input) {{",
-                '      if (typeof input === "number") {',
-                f'        var n = assertSafeNonNegZeroInt(input, "{pfx}.encode");',
-                f"        if (n < {lat['base']} || n > {lat['end']}) {{",
-                f'          throw new RangeError("{pfx}.encode: code " + n + " outside [{lat["base"]}..{lat["end"]}] (CLASS-35).");',
-                "        }",
-                "        return n;",
-                "      }",
-                "      if (input === undefined || input === null) {",
-                f"        return raw{pfx}Codec.encode({pfx}_PRESETS[0].spec);",
-                "      }",
-                '      if (typeof input !== "object" || Array.isArray(input)) {',
-                f'        throw new TypeError("{pfx}.encode: expected spec object or integer code (CLASS-39).");',
-                "      }",
-                f'      assertOrbitalPort("{brick_id}", input, "{pfx}_SPEC", {pfx}_SPEC_SCHEMA);',
-                '      if (typeof input.code === "number" && Object.keys(input).length === 1) {',
-                "        return cleanZero(input.code);",
-                "      }",
-                f"      return raw{pfx}Codec.encode(input);",
-                "    }",
-                "",
-                f"    function unpackAndHeal{pfx}Strict(hexIn) {{",
-                '      if (typeof hexIn !== "string") {',
-                f'        throw new TypeError("{pfx}.unpackAndHealPatchHex: expected string wire (CLASS-39).");',
-                "      }",
-                '      var trimmed = hexIn.trim().toUpperCase().replace(/[^0-9A-Z]/g, "");',
-                f'      if (trimmed.slice(0, {len(pfx)}) !== "{pfx}" || trimmed.length !== {len(pfx) + 8}) {{',
-                f'        throw new RangeError("{pfx}.unpackAndHealPatchHex: invalid {pfx} prefix or frame length (CLASS-35/39).");',
-                "      }",
-                f"      return raw{pfx}Codec.unpackAndHealPatchHex(trimmed);",
-                "    }",
-                "",
-                f"    function decode{pfx}Strict(codeOrHex) {{",
-                '      if (typeof codeOrHex === "string") {',
-                f"        return unpackAndHeal{pfx}Strict(codeOrHex).spec;",
-                "      }",
-                f'      var c = assertSafeNonNegZeroInt(codeOrHex, "{pfx}.decode");',
-                f"      if (c < {lat['base']} || c > {lat['end']}) {{",
-                f'        throw new RangeError("{pfx}.decode: code " + c + " outside [{lat["base"]}..{lat["end"]}] (CLASS-35).");',
-                "      }",
-                f"      return raw{pfx}Codec.decode(c);",
-                "    }",
-                "",
-                f"    function pack{pfx}HexStrict(specOrCode) {{",
-                f"      return raw{pfx}Codec.packPatchHex(encode{pfx}Strict(specOrCode));",
-                "    }",
+                f"      var {pfx}_PRESETS = {presets_js};",
+                f"      var {pfx}_SPEC_SCHEMA = {json.dumps(spec_schema_obj)};",
+                f"      var {ui_spec_var} = {json.dumps(ui_spec_obj, indent=6)};",
+            ]
+        )
+
+    brick_pins = attrs.get("pins")
+    for sp in ast["spectra"]:
+        if not brick_pins and "inPin" in sp["attrs"] and "outPin" in sp["attrs"]:
+            brick_pins = [sp["attrs"]["inPin"], sp["attrs"]["outPin"]]
+    if not brick_pins:
+        in_p = str(attrs.get("inPin", "xx1_spec" if lat else "orbital_in"))
+        out_p = str(attrs.get("outPin", "xx1_code" if lat else "orbital_out"))
+        brick_pins = [in_p, out_p]
+
+    kind_str = str(attrs.get("kind", "codec"))
+    doc_fields = [
+        f'          summary: {json.dumps(doc.get("summary", brick_id))},',
+        f'          in: {json.dumps(doc.get("in", "input"))},',
+        f'          out: {json.dumps(doc.get("out", "output"))},',
+        f'          rosettaRef: {json.dumps(attrs.get("rosetta", []))},',
+    ]
+    for opt_doc_key in ("title", "short", "eq", "specRef"):
+        if opt_doc_key in doc:
+            doc_fields.append(f"          {opt_doc_key}: {json.dumps(doc[opt_doc_key])},")
+    if "wiring" in doc:
+        doc_fields.append(f"          wiring: {json.dumps(doc['wiring'])},")
+    if patch_doc_js:
+        doc_fields.append(f"          patch: {patch_doc_js},")
+    doc_fields.append(f'          guards: {json.dumps(doc.get("guards", []))}')
+
+    lines.append("      var _compiledOpsRef = null;")
+    lines.append("      var _registeredBrick = DQF.defineBrick({")
+    lines.append(f'        id: "{brick_id}",')
+    lines.append(f'        kind: "{kind_str}",')
+    lines.append(f"        requires: {json.dumps(requires_list)},")
+    if optional_list:
+        lines.append(f"        optional: {json.dumps(optional_list)},")
+    if attrs.get("legacyAlias"):
+        lines.append(f'        legacyAlias: {json.dumps(str(attrs["legacyAlias"]))},')
+    lines.append(f'        pins: {{ in: "{brick_pins[0]}", out: "{brick_pins[1]}" }},')
+    lines.append("        doc: {")
+    lines.append("\n".join(doc_fields))
+    lines.append("        },")
+    if lat:
+        lines.append(f"        uiSpec: {ui_spec_var},")
+    if ast["anchors"]:
+        anc0 = ast["anchors"][0]
+        lines.append(f"        datum: function () {{ return {json.dumps(anc0['fields'])}; }},")
+    elif resolved_chambers and not lat:
+        r_v0 = UNSIGNED_RAILS[resolved_chambers[0][1]["ast"]["rail"]]["R"]
+        cnt0 = len(resolved_chambers[0][1]["ast"]["bulkheadIn"]["pins"])
+        lines.append(f"        datum: function () {{ return {json.dumps([r_v0] * cnt0)}; }},")
+
+    lines.append("        create: function (ports) {")
+    exported_ops: List[Tuple[str, str]] = []
+
+    # 0. Mounted `*.base.dqf` Unsigned-Rail Chambers
+    if resolved_chambers:
+        for alias, res_ch in resolved_chambers:
+            for ch_ln in emit_chamber_js_functions(alias, res_ch, brick_id):
+                lines.append("      " + ch_ln)
+            fn_slug = re.sub(r"[^a-zA-Z0-9_]", "_", alias)
+            if len(resolved_chambers) == 1:
+                exported_ops.extend(
+                    [
+                        ("stepBusFwd", f"chamber_{fn_slug}.stepBusFwd"),
+                        ("stepBusRev", f"chamber_{fn_slug}.stepBusRev"),
+                        ("inspectBus", f"chamber_{fn_slug}.inspectBus"),
+                    ]
+                )
+            else:
+                exported_ops.append((f"chamber_{fn_slug}", f"chamber_{fn_slug}"))
+
+    if ast.get("uiLayout"):
+        lines.append(f"          var UI_LAYOUT_L01 = {json.dumps(ast['uiLayout'])};")
+        exported_ops.append(("UI_LAYOUT_L01", "UI_LAYOUT_L01"))
+
+    # 1. Lazy `ports` & `ports.optional(...)` SISO Wedges + Rosetta.txt Clause Bindings
+    for w in ast["wedges"]:
+        if w["bindKind"] == "port":
+            tgt = w["target"]
+            al = w["alias"]
+            if w.get("optional"):
+                lines.extend(
+                    [
+                        f"          var {al} = {{",
+                        f'            get: function () {{ return ports.optional("{tgt}"); }},',
+                        f'            get ops() {{ var p = ports.optional("{tgt}"); return p ? p.ops : null; }},',
+                        f'            get encode() {{ var p = ports.optional("{tgt}"); return p ? p.encode : null; }},',
+                        f'            get decode() {{ var p = ports.optional("{tgt}"); return p ? p.decode : null; }},',
+                        f'            get stepFwd() {{ var p = ports.optional("{tgt}"); return p ? p.stepFwd : null; }},',
+                        f'            get stepRev() {{ var p = ports.optional("{tgt}"); return p ? p.stepRev : null; }}',
+                        "          };",
+                    ]
+                )
+            else:
+                lines.append(f'          var {al} = ports["{tgt}"];')
+        else:
+            for cl_ln in emit_rosetta_clause_js(w["clause"], symbols):
+                lines.append("      " + cl_ln)
+
+    # 2. `^ incline` Bounded Integer Constants & Tables
+    for inc in ast["inclines"]:
+        val_js = json.dumps(inc["value"])
+        lines.append(f"          var {inc['name']} = {val_js};")
+        if inc.get("export"):
+            exported_ops.append((inc["name"], inc["name"]))
+
+    # 3. `# lattice` Strict CLASS-35/39 XX1 Codec
+    if lat:
+        pfx = lat["prefix"]
+        fields_pairs_js = json.dumps([[f["name"], f["bits"]] for f in lat["fields"]])
+        defaults_map = {f["name"]: f["default"] for f in lat["fields"]}
+        if lat["presets"]:
+            defaults_map = dict(lat["presets"][0]["spec"])
+        lines.extend(
+            [
+                f"          var raw{pfx}Codec = DQF.createXx1Codec({{",
+                f'            prefix: "{pfx}",',
+                f"            base: {lat['base']},",
+                f"            span: {lat['span']},",
+                f"            xorMask16: {lat['xorMask16']},",
+                f"            fields: {fields_pairs_js},",
+                f"            defaults: {json.dumps(defaults_map)},",
+                f"            presets: {pfx}_PRESETS",
+                "          });",
+                f"          function encode{pfx}Strict(input) {{",
+                '            if (typeof input === "number") {',
+                f'              var n = assertSafeNonNegZeroInt(input, "{pfx}.encode");',
+                f"              if (n < {lat['base']} || n > {lat['end']}) {{",
+                f'                throw new RangeError("{pfx}.encode: code " + n + " outside [{lat["base"]}..{lat["end"]}] (CLASS-35).");',
+                "              }",
+                "              return n;",
+                "            }",
+                "            if (input === undefined || input === null) {",
+                f"              return raw{pfx}Codec.encode({pfx}_PRESETS[0].spec);",
+                "            }",
+                '            if (typeof input !== "object" || Array.isArray(input)) {',
+                f'              throw new TypeError("{pfx}.encode: expected spec object or integer code (CLASS-39).");',
+                "            }",
+                f'            assertOrbitalPort("{brick_id}", input, "{pfx}_SPEC", {pfx}_SPEC_SCHEMA);',
+                '            if (typeof input.code === "number" && Object.keys(input).length === 1) {',
+                "              return cleanZero(input.code);",
+                "            }",
+                f"            return raw{pfx}Codec.encode(input);",
+                "          }",
+                f"          function unpackAndHeal{pfx}Strict(hexIn) {{",
+                '            if (typeof hexIn !== "string") {',
+                f'              throw new TypeError("{pfx}.unpackAndHealPatchHex: expected string wire (CLASS-39).");',
+                "            }",
+                '            var trimmed = hexIn.trim().toUpperCase().replace(/[^0-9A-Z]/g, "");',
+                f'            if (trimmed.slice(0, {len(pfx)}) !== "{pfx}" || trimmed.length !== {len(pfx) + 8}) {{',
+                f'              throw new RangeError("{pfx}.unpackAndHealPatchHex: invalid {pfx} prefix or frame length (CLASS-35/39).");',
+                "            }",
+                f"            return raw{pfx}Codec.unpackAndHealPatchHex(trimmed);",
+                "          }",
+                f"          function decode{pfx}Strict(codeOrHex) {{",
+                '            if (typeof codeOrHex === "string") {',
+                f"              return unpackAndHeal{pfx}Strict(codeOrHex).spec;",
+                "            }",
+                f'            var c = assertSafeNonNegZeroInt(codeOrHex, "{pfx}.decode");',
+                f"            if (c < {lat['base']} || c > {lat['end']}) {{",
+                f'              throw new RangeError("{pfx}.decode: code " + c + " outside [{lat["base"]}..{lat["end"]}] (CLASS-35).");',
+                "            }",
+                f"            return raw{pfx}Codec.decode(c);",
+                "          }",
+                f"          function pack{pfx}HexStrict(specOrCode) {{",
+                f"            return raw{pfx}Codec.packPatchHex(encode{pfx}Strict(specOrCode));",
+                "          }",
             ]
         )
         exported_ops.extend(
@@ -3016,85 +3129,75 @@ def emit_js_from_cartridge(ast: Dict[str, Any], verified: Dict[str, Any]) -> str
         if attrs.get("presetAlias"):
             exported_ops.append((str(attrs["presetAlias"]), f"{pfx}_PRESETS"))
 
-    # 4. Emit `~ spectrum` DQF.assertOrbitalPort frame schemas
-    brick_pins = attrs.get("pins")
-    if ast["spectra"]:
-        lines.append("")
-        lines.append("    // --- ~ spectrum Typed SISO Orbital Port Schemas ---")
-        for sp in ast["spectra"]:
-            if not brick_pins and "inPin" in sp["attrs"] and "outPin" in sp["attrs"]:
-                brick_pins = [sp["attrs"]["inPin"], sp["attrs"]["inPin"] if "outPin" not in sp["attrs"] else sp["attrs"]["outPin"]]
-            schema_dict: Dict[str, Any] = {}
-            for sf in sp["fields"]:
-                f_entry = dict(sf["type"])
-                if sf["required"]:
-                    f_entry["required"] = True
-                schema_dict[sf["name"]] = f_entry
-            lines.append(f"    var {sp['name']} = {json.dumps(schema_dict)};")
+    # 4. `~ spectrum` Typed SISO Orbital Port Schemas
+    for sp in ast["spectra"]:
+        schema_dict: Dict[str, Any] = {}
+        for sf in sp["fields"]:
+            f_entry = dict(sf["type"])
+            if sf["required"]:
+                f_entry["required"] = True
+            schema_dict[sf["name"]] = f_entry
+        lines.append(f"          var {sp['name']} = {json.dumps(schema_dict)};")
 
-    if not brick_pins:
-        in_p = str(attrs.get("inPin", "xx1_spec" if lat else "orbital_in"))
-        out_p = str(attrs.get("outPin", "xx1_code" if lat else "orbital_out"))
-        brick_pins = [in_p, out_p]
-
-    # 5. Emit `> gradient` operations
+    # 5. `> gradient` Kinematic SISO Operations
     primary_step_fwd = ""
     primary_step_rev = ""
     primary_encode = f"encode{lat['prefix']}Strict" if lat else ""
     primary_decode = f"decode{lat['prefix']}Strict" if lat else ""
 
-    if ast["gradients"]:
-        lines.append("")
-        lines.append("    // --- > gradient Kinematic SISO Operations ---")
-        for grad in ast["gradients"]:
-            gname = grad["name"]
-            gattrs = grad["attrs"]
-            raw_params = gattrs.get("params")
-            if isinstance(raw_params, list) and raw_params:
-                sig_str = ", ".join(str(p) for p in raw_params)
-                param_name = str(raw_params[0])
-            else:
-                param_name = str(gattrs.get("inParam", "frameIn"))
-                sig_str = param_name
-            in_schema = str(gattrs.get("schema", ""))
-            in_tag = str(gattrs.get("tag", ""))
-            lines.append(f"    function {gname}({sig_str}) {{")
-            if in_schema and in_tag:
-                lines.append(f'      assertOrbitalPort("{brick_id}", {param_name}, "{in_tag}", {in_schema});')
-            for step in grad["steps"]:
-                lines.append(f"      /* @dqf:L{step['line']} [{step['opSym']} {step['opKw']}] */")
-                for raw_ln in step["code"].strip("\n").splitlines():
-                    lines.append("      " + raw_ln.strip())
-            lines.append("    }")
-            lines.append("")
-            if gattrs.get("export", True):
-                exported_ops.append((gname, gname))
-            if gattrs.get("primary") == "stepFwd":
-                primary_step_fwd = gname
-            elif gattrs.get("primary") == "stepRev":
-                primary_step_rev = gname
-            elif gattrs.get("primary") == "encode":
-                primary_encode = gname
-            elif gattrs.get("primary") == "decode":
-                primary_decode = gname
+    for grad in ast["gradients"]:
+        gname = grad["name"]
+        gattrs = grad["attrs"]
+        raw_params = gattrs.get("params")
+        if isinstance(raw_params, list) and raw_params:
+            sig_str = ", ".join(str(p) for p in raw_params)
+            param_name = str(raw_params[0])
+        else:
+            param_name = str(gattrs.get("inParam", "frameIn"))
+            sig_str = param_name
+        in_schema = str(gattrs.get("schema", ""))
+        in_tag = str(gattrs.get("tag", ""))
+        lines.append(f"          function {gname}({sig_str}) {{")
+        if in_schema and in_tag:
+            lines.append(f'            assertOrbitalPort("{brick_id}", {param_name}, "{in_tag}", {in_schema});')
+        for step in grad["steps"]:
+            lines.append(f"            /* @dqf:L{step['line']} [{step['opSym']} {step['opKw']}] */")
+            for raw_ln in step["code"].strip("\n").splitlines():
+                lines.append("            " + raw_ln.strip())
+        lines.append("          }")
+        if gattrs.get("export", True):
+            export_alias = str(gattrs.get("exportAs", gname))
+            exported_ops.append((export_alias, gname))
+        if gattrs.get("primary") == "stepFwd":
+            primary_step_fwd = gname
+        elif gattrs.get("primary") == "stepRev":
+            primary_step_rev = gname
+        elif gattrs.get("primary") == "encode":
+            primary_encode = gname
+        elif gattrs.get("primary") == "decode":
+            primary_decode = gname
 
-    # 6. Emit `! breaker` runtime `.verify()` suite
-    lines.append("    // --- ! breaker Compile-Verified Runtime Self-Check Suite ---")
-    lines.append("    function verifyCompiledBrick() {")
+    # 6. `! breaker` Runtime `.verify()` Suite
+    if isinstance(attrs.get("extraOps"), dict):
+        for ek, ev in attrs["extraOps"].items():
+            exported_ops.append((str(ek), str(ev)))
+
+    lines.append("          function verifyCompiledBrick() {")
     if resolved_chambers:
         for alias, res_ch in resolved_chambers:
             fn_slug = re.sub(r"[^a-zA-Z0-9_]", "_", alias)
             r_v = UNSIGNED_RAILS[res_ch["ast"]["rail"]]["R"]
             in_cnt = len(res_ch["ast"]["bulkheadIn"]["pins"])
-            datum_arr_js = "[" + ", ".join([str(r_v)] * in_cnt) + "]"
+            valid_vec = res_ch.get("firstValidVec") or ([r_v] * in_cnt)
+            datum_arr_js = "[" + ", ".join(str(v) for v in valid_vec) + "]"
             lines.extend(
                 [
-                    f"      var dChamber_{fn_slug} = chamber_{fn_slug}.stepBusFwd({datum_arr_js});",
-                    f"      var bChamber_{fn_slug} = chamber_{fn_slug}.stepBusRev(dChamber_{fn_slug});",
-                    f"      if (!DQF.deepEq(bChamber_{fn_slug}, {datum_arr_js})) return false;",
-                    f"      var threwFuse_{fn_slug} = false;",
-                    f"      try {{ chamber_{fn_slug}.stepBusFwd([{UNSIGNED_RAILS[res_ch['ast']['rail']]['fuse']}{', ' + ', '.join([str(r_v)] * (in_cnt - 1)) if in_cnt > 1 else ''}]); }} catch (ef) {{ threwFuse_{fn_slug} = ef instanceof RangeError; }}",
-                    f"      if (!threwFuse_{fn_slug} || chamber_{fn_slug}.inspectBus().tripped !== 1) return false;",
+                    f"            var dChamber_{fn_slug} = chamber_{fn_slug}.stepBusFwd({datum_arr_js});",
+                    f"            var bChamber_{fn_slug} = chamber_{fn_slug}.stepBusRev(dChamber_{fn_slug});",
+                    f"            if (!DQF.deepEq(bChamber_{fn_slug}, {datum_arr_js})) return false;",
+                    f"            var threwFuse_{fn_slug} = false;",
+                    f"            try {{ chamber_{fn_slug}.stepBusFwd([{UNSIGNED_RAILS[res_ch['ast']['rail']]['fuse']}{', ' + ', '.join([str(r_v)] * (in_cnt - 1)) if in_cnt > 1 else ''}]); }} catch (ef) {{ threwFuse_{fn_slug} = ef instanceof RangeError; }}",
+                    f"            if (!threwFuse_{fn_slug} || chamber_{fn_slug}.inspectBus().tripped !== 1) return false;",
                 ]
             )
     if lat:
@@ -3102,82 +3205,137 @@ def emit_js_from_cartridge(ast: Dict[str, Any], verified: Dict[str, Any]) -> str
         half_expr = f"({lat['base']} * 2 + 1) / 2"
         lines.extend(
             [
-                f"      if (!raw{pfx}Codec.verifyKeyspace()) return false;",
-                "      var firewallChecks = [",
-                f"        function () {{ encode{pfx}Strict({lat['end'] + 1}); }},",
-                f"        function () {{ decode{pfx}Strict({half_expr}); }},",
-                f"        function () {{ decode{pfx}Strict(-1 * 0); }},",
-                f'        function () {{ unpackAndHeal{pfx}Strict("ZZ900000000"); }},',
-                f"        function () {{ encode{pfx}Strict({{ foreignKey: 1 }}); }}",
-                "      ];",
-                "      for (var fi = 0; fi < firewallChecks.length; fi++) {",
-                "        var threw = false;",
-                "        try { firewallChecks[fi](); } catch (e) { threw = (e instanceof RangeError) || (e instanceof TypeError); }",
-                "        if (!threw) return false;",
-                "      }",
+                f"            if (!raw{pfx}Codec.verifyKeyspace()) return false;",
+                "            var firewallChecks = [",
+                f"              function () {{ encode{pfx}Strict({lat['end'] + 1}); }},",
+                f"              function () {{ decode{pfx}Strict({half_expr}); }},",
+                f"              function () {{ decode{pfx}Strict(-1 * 0); }},",
+                f'              function () {{ unpackAndHeal{pfx}Strict("ZZ900000000"); }},',
+                f"              function () {{ encode{pfx}Strict({{ foreignKey: 1 }}); }}",
+                "            ];",
+                "            for (var fi = 0; fi < firewallChecks.length; fi++) {",
+                "              var threw = false;",
+                "              try { firewallChecks[fi](); } catch (e) { threw = (e instanceof RangeError) || (e instanceof TypeError); }",
+                "              if (!threw) return false;",
+                "            }",
             ]
         )
     for brk in ast["breakers"]:
         for rblock in brk["runtimeBlocks"]:
             for raw_ln in rblock.strip("\n").splitlines():
-                lines.append("      " + raw_ln.strip())
-    lines.append("      return true;")
-    lines.append("    }")
-    lines.append("")
+                lines.append("            " + raw_ln.strip())
+    lines.append("            return true;")
+    lines.append("          }")
 
-    # 7. Emit `DQF.defineBrick` registration & Worker installer export
-    kind_str = str(attrs.get("kind", "codec"))
-    doc_fields = [
-        f'        summary: {json.dumps(doc.get("summary", brick_id))},',
-        f'        in: {json.dumps(doc.get("in", "input"))},',
-        f'        out: {json.dumps(doc.get("out", "output"))},',
-        f'        rosettaRef: {json.dumps(attrs.get("rosetta", []))},',
-    ]
-    if patch_doc_js:
-        doc_fields.append(f"        patch: {patch_doc_js},")
-    doc_fields.append(f'        guards: {json.dumps(doc.get("guards", []))}')
-
-    ops_entries = [f"        {k}: {v}" for k, v in exported_ops]
-
-    lines.append("    DQF.defineBrick({")
-    lines.append(f'      id: "{brick_id}",')
-    lines.append(f'      kind: "{kind_str}",')
-    lines.append(f"      requires: {json.dumps(requires_list)},")
-    if optional_list:
-        lines.append(f"      optional: {json.dumps(optional_list)},")
-    lines.append(f'      pins: {{ in: "{brick_pins[0]}", out: "{brick_pins[1]}" }},')
-    lines.append("      doc: {")
-    lines.append("\n".join(doc_fields))
-    lines.append("      },")
-    if lat:
-        lines.append(f"      uiSpec: {ui_spec_var},")
-    if ast["anchors"]:
-        anc0 = ast["anchors"][0]
-        lines.append(f"      datum: function () {{ return {json.dumps(anc0['fields'])}; }},")
-    elif lat:
-        lines.append(f"      datum: function () {{ return encode{lat['prefix']}Strict({lat['prefix']}_PRESETS[0].spec); }},")
-    elif resolved_chambers:
-        r_v0 = UNSIGNED_RAILS[resolved_chambers[0][1]["ast"]["rail"]]["R"]
-        cnt0 = len(resolved_chambers[0][1]["ast"]["bulkheadIn"]["pins"])
-        lines.append(f"      datum: function () {{ return {json.dumps([r_v0] * cnt0)}; }},")
-    if primary_encode:
-        lines.append(f"      encode: {primary_encode},")
-    if primary_decode:
-        lines.append(f"      decode: {primary_decode},")
-    if primary_step_fwd:
-        lines.append(f"      stepFwd: {primary_step_fwd},")
-    if primary_step_rev:
-        lines.append(f"      stepRev: {primary_step_rev},")
-    lines.append("      verify: verifyCompiledBrick,")
-    lines.append("      ops: {")
+    ops_entries = [f"            {k}: {v}" for k, v in exported_ops]
+    lines.append("          var _opsObj = {")
     lines.append(",\n".join(ops_entries))
-    lines.append("      }")
-    lines.append(f"    }}, {install_fn});")
+    lines.append("          };")
+    lines.append("          _compiledOpsRef = _opsObj;")
+    lines.append("          var _built = {")
+    if lat and not ast["anchors"]:
+        lines.append(f"            datum: function () {{ return encode{lat['prefix']}Strict({lat['prefix']}_PRESETS[0].spec); }},")
+    if primary_encode:
+        lines.append(f"            encode: {primary_encode},")
+    if primary_decode:
+        lines.append(f"            decode: {primary_decode},")
+    if primary_step_fwd:
+        lines.append(f"            stepFwd: {primary_step_fwd},")
+    if primary_step_rev:
+        lines.append(f"            stepRev: {primary_step_rev},")
+    if attrs.get("mirrorOpsOnBrick"):
+        for k, v in exported_ops:
+            if k not in ("encode", "decode", "stepFwd", "stepRev", "verify", "datum"):
+                lines.append(f"            {k}: {v},")
+    if isinstance(attrs.get("brickExtraOps"), dict):
+        for bk, bv in attrs["brickExtraOps"].items():
+            lines.append(f"            {bk}: {bv},")
+    lines.append("            verify: verifyCompiledBrick,")
+    lines.append("            ops: _opsObj")
+    lines.append("          };")
+    lines.append("          return _built;")
+    lines.append("        }")
+    lines.append(f"      }}, {install_fn});")
+
+    if attrs.get("legacyOpsAlias"):
+        alias_name = str(attrs["legacyOpsAlias"])
+        if attrs.get("legacySelfProp"):
+            lines.append(f'      if (_compiledOpsRef) _compiledOpsRef[{json.dumps(str(attrs["legacySelfProp"]))}] = _registeredBrick;')
+        lines.append(f'      if (typeof DQF.setLegacyAlias === "function") DQF.setLegacyAlias({json.dumps(alias_name)}, _compiledOpsRef);')
+    if isinstance(attrs.get("attachToAlias"), list) and len(attrs["attachToAlias"]) == 2:
+        t_alias, t_prop = str(attrs["attachToAlias"][0]), str(attrs["attachToAlias"][1])
+        lines.append(f"      if (DQF[{json.dumps(t_alias)}]) DQF[{json.dumps(t_alias)}][{json.dumps(t_prop)}] = _registeredBrick;")
+
+    lines.append("    })();")
+    return lines
+
+
+def emit_js_from_cartridge(ast: Dict[str, Any], verified: Dict[str, Any]) -> str:
+    return emit_js_from_cartridges([ast], [verified], ast["sourceFile"])
+
+
+def emit_js_from_cartridges(
+    carts: List[Dict[str, Any]],
+    verified_list: List[Dict[str, Any]],
+    source_file: str,
+) -> str:
+    first_attrs = carts[0]["attrs"]
+    first_id = carts[0]["brickId"]
+    slug = re.sub(r"[^a-zA-Z0-9_]", "_", str(first_attrs.get("installer", first_id.split(".")[-1])))
+    install_fn = slug if slug.startswith("install_") else f"install_{slug}"
+    rel_src = pathlib.Path(source_file).as_posix()
+    if str(REPO_ROOT.as_posix()) in rel_src:
+        rel_src = pathlib.Path(source_file).resolve().relative_to(REPO_ROOT).as_posix()
+
+    brick_summary = ", ".join(c["brickId"] for c in carts)
+    lines: List[str] = [
+        "/* ============================================================================",
+        f" * Auto-compiled by tools/dqfc.py (v2 4-Tier Unsigned-Rail) from {rel_src}",
+        f" * Bricks ({len(carts)}): {brick_summary}",
+        " * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0.",
+        " * ============================================================================ */",
+        "(function initCompiledDqfModule(root) {",
+        '  "use strict";',
+        "",
+        f"  function {install_fn}(DQF) {{",
+        "    var cleanZero = DQF.cleanZero;",
+        "    var assertOrbitalPort = DQF.assertOrbitalPort;",
+        "",
+        "    function floorShr1(x) {",
+        "      var r = x % 2;",
+        "      return cleanZero(r === 0 ? (x / 2) : ((x - 1) / 2));",
+        "    }",
+        "",
+        "    function assertSafeNonNegZeroInt(val, label) {",
+        '      if (typeof val !== "number" || !Number.isSafeInteger(val) || Object.is(val, -0)) {',
+        '        throw new RangeError(label + ": expected safe non-(-0) integer, got " + String(val) + " (CLASS-39).");',
+        "      }",
+        "      return cleanZero(val);",
+        "    }",
+        "",
+        "    function copyIntArray(vec) {",
+        "      var out = [];",
+        "      for (var i = 0; i < vec.length; i++) {",
+        '        out.push(assertSafeNonNegZeroInt(vec[i], "dqf vector[" + i + "]"));',
+        "      }",
+        "      return out;",
+        "    }",
+        "",
+    ]
+
+    for idx, (c_ast, c_ver) in enumerate(zip(carts, verified_list)):
+        lines.extend(emit_single_cartridge_body(c_ast, c_ver, install_fn, scope_idx=idx))
+        lines.append("")
+
+    lines.append("    return DQF;")
     lines.append("  }")
     lines.append("")
     lines.append(f'  {install_fn}._dqfInstallId = "{install_fn}";')
     lines.append('  if (root && root.DQF && typeof root.DQF.use === "function") {')
     lines.append(f"    root.DQF.use({install_fn});")
+    lines.append("  }")
+    lines.append("  if (root && root.DQF) {")
+    lines.append(f"    root.DQF.{install_fn} = {install_fn};")
     lines.append("  }")
     lines.append('  if (typeof module !== "undefined" && module.exports) {')
     lines.append(f"    module.exports = {{ {install_fn}: {install_fn} }};")
@@ -3277,9 +3435,10 @@ def compile_one_file(
             "elapsedMs": elapsed_ms,
         }
 
-    verified = verify_cartridge_against_rosetta(ast, resolved_path.parent)
-    js_code = emit_js_from_cartridge(ast, verified)
-    out_path = resolve_output_path(resolved_path, ast, out_override)
+    carts_list = ast["cartridges"] if ast["tier"] == "package" else [ast]
+    verified_list = [verify_cartridge_against_rosetta(c_ast, resolved_path.parent) for c_ast in carts_list]
+    js_code = emit_js_from_cartridges(carts_list, verified_list, str(resolved_path))
+    out_path = resolve_output_path(resolved_path, carts_list[0], out_override)
 
     violations = dqf_static_audit.audit_js_source(
         js_code,
@@ -3299,43 +3458,60 @@ def compile_one_file(
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(js_code, encoding="utf-8")
         if sync_reg:
-            reg_changed = sync_code_registry(ast)
+            for c_ast in carts_list:
+                if sync_code_registry(c_ast):
+                    reg_changed = True
 
     probe_ok = None
     oracle_findings = None
     if verify_rosetta and write_output:
+        bids = [c_ast["brickId"] for c_ast in carts_list]
         p_proc = subprocess.run(
-            ["node", str(TOOLS_DIR / "probe_brick.js"), ast["brickId"]],
+            ["node", str(TOOLS_DIR / "probe_brick.js"), *bids],
             cwd=str(REPO_ROOT),
             capture_output=True,
             text=True,
             check=False,
         )
         if p_proc.returncode != 0:
-            raise DqfCompileError(f"Live probe_brick.js failed on {ast['brickId']}:\n{p_proc.stderr or p_proc.stdout}")
-        probe_ok = True
-        rep = rosetta_oracle.run_full_oracle_audit(brick_filter=ast["brickId"])
-        own_findings = [
-            f for f in rep["findings"]
-            if f["target"].startswith(ast["brickId"]) or f["target"].endswith(f"({ast['brickId']})")
-        ]
-        oracle_findings = len(own_findings)
-        if own_findings:
             raise DqfCompileError(
-                f"Post-compile Rosetta Oracle found {len(own_findings)} issue(s) on {ast['brickId']}: {own_findings[0]}"
+                f"Live probe_brick.js failed on {'+'.join(bids)}:\n{p_proc.stderr or p_proc.stdout}"
             )
+        rep = rosetta_oracle.run_full_oracle_audit(
+            brick_filter=bids[0] if len(bids) == 1 else "",
+        )
+        total_own = 0
+        for bid in bids:
+            own_findings = [
+                f for f in rep["findings"]
+                if f["target"].startswith(bid) or f["target"].endswith(f"({bid})")
+            ]
+            total_own += len(own_findings)
+            if own_findings:
+                raise DqfCompileError(
+                    f"Post-compile Rosetta Oracle found {len(own_findings)} issue(s) on {bid}: {own_findings[0]}"
+                )
+        probe_ok = True
+        oracle_findings = total_own
 
     elapsed_ms = (time.perf_counter_ns() - t0) // 1000000
+    all_clauses = [cl for v in verified_list for cl in v["boundClauses"]]
+    all_presets = [pr for v in verified_list for pr in v["sealedPresets"]]
+    merged_proofs = verified_list[0]["proofReceipts"] if len(verified_list) == 1 else {
+        c["brickId"]: v["proofReceipts"] for c, v in zip(carts_list, verified_list)
+    }
+    brick_label = carts_list[0]["brickId"] if len(carts_list) == 1 else "+".join(c["brickId"] for c in carts_list)
     return {
         "ok": True,
         "tier": "cartridge",
-        "brickId": ast["brickId"],
+        "brickId": brick_label,
+        "brickIds": [c["brickId"] for c in carts_list],
         "source": str(resolved_path),
         "output": str(out_path),
         "bytesEmitted": len(js_code.encode("utf-8")),
-        "boundClauses": verified["boundClauses"],
-        "sealedPresets": verified["sealedPresets"],
-        "proofReceipts": verified["proofReceipts"],
+        "boundClauses": all_clauses,
+        "sealedPresets": all_presets,
+        "proofReceipts": merged_proofs,
         "registryUpdated": reg_changed,
         "probeVerified": probe_ok,
         "oracleBrickFindings": oracle_findings,
@@ -3575,8 +3751,53 @@ def run_compiler_self_test() -> Dict[str, Any]:
     if not caught_page:
         raise AssertionError("Page verifier failed to reject non-10000 bps UI_LAYOUT")
 
+    # 12. BLK:256 compact Chiral16 seal (-98% ECC62 size) + backward-compatible BLK:4 1-bit heal
+    big_body = "-- header\n" + ("-- pad line for 256-byte block test\n" * 30) + sealed_src.splitlines()[0] + "\n"
+    big_orbit = sample_orbit_src.replace("ORBIT dqf.orbit.test_p0\n", big_body)
+    sealed_256 = stamp_dqf_text_seal(big_orbit, block_bytes=256)
+    sealed_4 = stamp_dqf_text_seal(big_orbit, block_bytes=4)
+    if len(sealed_256) >= len(sealed_4) or "BLK:256" not in sealed_256:
+        raise AssertionError("BLK:256 seal did not compress ECC62 relative to BLK:4")
+    mut_256 = bytearray(sealed_256.encode("utf-8"))
+    mut_256[500] ^= 8
+    healed_256 = verify_or_heal_dqf_text(mut_256.decode("utf-8"), "<test_blk256>", require_seal=True)
+    if not healed_256["healed"] or healed_256["text"] != sealed_256:
+        raise AssertionError("BLK:256 failed 1-bit payload self-heal")
+    ok_4 = verify_or_heal_dqf_text(sealed_4, "<test_blk4_compat>", require_seal=True)
+    if ok_4["status"] != "VALID":
+        raise AssertionError("BLK:4 backward compatibility broken")
+
+    # 13. Lazy ports.optional inside create(ports) + multi-CARTRIDGE package emission + legacyAlias/doc.wiring
+    multi_cart_src = stamp_dqf_text_seal(
+        'CARTRIDGE z2.test_a (layer: 0, kind: "codec", installer: "install_test_ab", legacyAlias: "testA", rosetta: ["KERNEL"]) {\n'
+        '  doc { summary: "a", in: "p", out: "p", wiring: { buses: [], chains: [] }, guards: ["g"] }\n'
+        '  / wedge zOpt = bind("zint.uleb128", optional: true)\n'
+        "  @ anchor a0 #@(0, 0) [0, 0]\n"
+        '  > gradient encA (inParam: "p", role: "bijective_codec", primary: "encode") { = MESH {{{ return zOpt.ops ? p : [p[1], p[0]]; }}} }\n'
+        '  > gradient decA (inParam: "p", role: "bijective_codec", primary: "decode") { = MESH {{{ return zOpt.ops ? p : [p[1], p[0]]; }}} }\n'
+        "}\n"
+        'CARTRIDGE z2.test_b (layer: 0, kind: "codec", rosetta: ["KERNEL"]) {\n'
+        '  doc { summary: "b", in: "p", out: "p", guards: ["g"] }\n'
+        '  / wedge aPort = bind("z2.test_a")\n'
+        "  @ anchor b0 #@(0, 0) [0, 0]\n"
+        '  > gradient encB (inParam: "p", role: "bijective_codec", primary: "encode") { = MESH {{{ return aPort.encode(p); }}} }\n'
+        '  > gradient decB (inParam: "p", role: "bijective_codec", primary: "decode") { = MESH {{{ return aPort.decode(p); }}} }\n'
+        "}\n"
+    )
+    multi_ast = parse_dqf_text(multi_cart_src, "<test_multi>", require_seal=True)
+    if multi_ast["tier"] != "package" or len(multi_ast["cartridges"]) != 2:
+        raise AssertionError("Multi-CARTRIDGE parser failed to produce package AST")
+    ver_list = [verify_cartridge_against_rosetta(c, REPO_ROOT) for c in multi_ast["cartridges"]]
+    emitted_multi_js = emit_js_from_cartridges(multi_ast["cartridges"], ver_list, "<test_multi>")
+    if "DQF.bindPort(" in emitted_multi_js or 'ports.optional("zint.uleb128")' not in emitted_multi_js:
+        raise AssertionError("Lazy ports.optional emission regressed to eager DQF.bindPort")
+    if '"legacyAlias": "testA"' not in emitted_multi_js and 'legacyAlias: "testA"' not in emitted_multi_js:
+        raise AssertionError("legacyAlias missing from emitted defineBrick")
+    if "wiring:" not in emitted_multi_js:
+        raise AssertionError("doc.wiring missing from emitted defineBrick")
+
     elapsed_ms = (time.perf_counter_ns() - t0) // 1000000
-    return {"ok": True, "checks": 11, "elapsedMs": elapsed_ms}
+    return {"ok": True, "checks": 13, "elapsedMs": elapsed_ms}
 
 
 def main(argv: Sequence[str] | None = None) -> int:

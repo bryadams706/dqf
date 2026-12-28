@@ -4517,1396 +4517,2457 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_host_bridge: install_host_bridge };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/z2_alu.js (13837 B) */
-(function initDqfZ2AluModule(root) {
-"use strict";
-function install_z2_alu(DQF) {
-var CEIL_SQ53 = 94906265;           // floor(sqrt(2^53 - 1)) — exact bound for a^2 <= 2^53 - 1
-var CEIL_B_NORM53 = 67108863;       // floor(sqrt((2^53 - 1) / 2)) = 2^26 - 1 — exact bound for 2*b^2 <= 2^53 - 1
-var CEIL_MUL53 = 54794158;          // floor(sqrt((2^53 - 1) / 3)) — uniform bound for |a*c| + 2*|b*d| <= 2^53 - 1
-var HALF_SAFE_INT53 = 4503599627370495; // floor((2^53 - 1) / 2) = 2^52 - 1 — exact bound for 2*(b*d) <= 2^53 - 1
-var MAX_SAFE_INT = 9007199254740991; // 2^53 - 1
-var CHUNK15 = 32768;                // 2^15 for 3-limb overflow-proof 53-bit squaring
-function cleanZero(x) { return x === 0 ? 0 : x; }
-function fitsSq53(a, b) {
-return (
-typeof a === "number" && typeof b === "number" &&
-Number.isInteger(a) && Number.isInteger(b) &&
-a >= -CEIL_SQ53 && a <= CEIL_SQ53 &&
-b >= -CEIL_SQ53 && b <= CEIL_SQ53
-);
-}
-function guardSq53(a, b) {
-if (!fitsSq53(a, b)) {
-throw new RangeError("53-bit square ceiling 94,906,265 exceeded (" + a + ", " + b + ") — attach zint_wasm brick.");
-}
-}
-function fitsNorm53(a, b) {
-return (
-typeof a === "number" && typeof b === "number" &&
-Number.isInteger(a) && Number.isInteger(b) &&
-a >= -CEIL_SQ53 && a <= CEIL_SQ53 &&
-b >= -CEIL_B_NORM53 && b <= CEIL_B_NORM53
-);
-}
-function guardNorm53(a, b) {
-if (!fitsNorm53(a, b)) {
-throw new RangeError(
-"53-bit norm ceiling exceeded (" + a + ", " + b + "): require |a| <= 94,906,265 and |b| <= 67,108,863 so 2*b^2 <= 2^53 - 1 — attach zint_wasm brick."
-);
-}
-}
-function fitsMul53(a, b, c, d) {
-if (!fitsSq53(a, b) || !fitsSq53(c, d)) return false;
-var bd = b * d;
-if (Math.abs(bd) > HALF_SAFE_INT53) return false;
-var ac = a * c;
-var twoBd = 2 * bd;
-if ((ac > 0 && twoBd > 0) || (ac < 0 && twoBd < 0)) {
-if (Math.abs(ac) > MAX_SAFE_INT - Math.abs(twoBd)) return false;
-}
-var ad = a * d;
-var bc = b * c;
-if ((ad > 0 && bc > 0) || (ad < 0 && bc < 0)) {
-if (Math.abs(ad) > MAX_SAFE_INT - Math.abs(bc)) return false;
-}
-return true;
-}
-function guardMul53(a, b, c, d) {
-if (!fitsMul53(a, b, c, d)) {
-throw new RangeError(
-"53-bit Z[sqrt(2)] product ceiling exceeded ((" + a + ", " + b + ") * (" + c + ", " + d + ")) — attach zint_wasm brick."
-);
-}
-}
-function mulA(a, b, c, d) {
-guardMul53(a, b, c, d);
-return cleanZero(a * c + 2 * b * d);
-}
-function mulB(a, b, c, d) {
-guardMul53(a, b, c, d);
-return cleanZero(a * d + b * c);
-}
-function norm53(a, b) {
-guardNorm53(a, b);
-return cleanZero(a * a - 2 * (b * b));
-}
-function addInto(buf, off, a, b, c, d) {
-buf[off] = (a + c) | 0;
-buf[off + 1] = (b + d) | 0;
-}
-function subInto(buf, off, a, b, c, d) {
-buf[off] = (a - c) | 0;
-buf[off + 1] = (b - d) | 0;
-}
-function mulInto(buf, off, a, b, c, d) {
-buf[off] = (Math.imul(a, c) + (Math.imul(b, d) << 1)) | 0;
-buf[off + 1] = (Math.imul(a, d) + Math.imul(b, c)) | 0;
-}
-function p0Into(buf, off, aEven, b) {
-buf[off] = b | 0;
-buf[off + 1] = aEven >> 1;
-}
-function p0InvInto(buf, off, a, b) {
-buf[off] = (b << 1) | 0;
-buf[off + 1] = a | 0;
-}
-var zintPortResolver = null;
-function getZInt() {
-var zp = zintPortResolver ? zintPortResolver("zint.uleb128") : null;
-return zp ? zp.ops : null;
-}
-function isZIntObj(x) {
-return Boolean(x && typeof x === "object" && x.d instanceof Uint32Array);
-}
-function add(p, q) {
-var a = p[0], b = p[1], c = q[0], d = q[1];
-if (!isZIntObj(a) && !isZIntObj(b) && !isZIntObj(c) && !isZIntObj(d)) {
-var sa = a + c, sb = b + d;
-if (Math.abs(sa) <= MAX_SAFE_INT && Math.abs(sb) <= MAX_SAFE_INT) return [sa, sb];
-}
-var Z = getZInt();
-if (Z) return [Z.from(a).add(Z.from(c)), Z.from(b).add(Z.from(d))];
-throw new RangeError("53-bit addition overflow — attach zint_wasm brick.");
-}
-function sub(p, q) {
-var a = p[0], b = p[1], c = q[0], d = q[1];
-if (!isZIntObj(a) && !isZIntObj(b) && !isZIntObj(c) && !isZIntObj(d)) {
-var da = a - c, db = b - d;
-if (Math.abs(da) <= MAX_SAFE_INT && Math.abs(db) <= MAX_SAFE_INT) return [da, db];
-}
-var Z = getZInt();
-if (Z) return [Z.from(a).sub(Z.from(c)), Z.from(b).sub(Z.from(d))];
-throw new RangeError("53-bit subtraction overflow — attach zint_wasm brick.");
-}
-function conj(p) {
-var a = p[0], b = p[1];
-if (isZIntObj(b)) return [a, b.neg()];
-return [a, b === 0 ? 0 : -b];
-}
-function mul(p, q) {
-var a = p[0], b = p[1], c = q[0], d = q[1];
-if (fitsMul53(a, b, c, d)) {
-return [cleanZero(a * c + 2 * b * d), cleanZero(a * d + b * c)];
-}
-var Z = getZInt();
-if (Z) return Z.mulZ2(p, q);
-guardMul53(a, b, c, d);
-return [0, 0];
-}
-function norm(p) {
-var a = p[0], b = p[1];
-if (fitsNorm53(a, b)) return cleanZero(a * a - 2 * (b * b));
-var Z = getZInt();
-if (Z) return Z.normZ2(p);
-guardNorm53(a, b);
-return 0;
-}
-function p0Step(p) {
-var a = p[0], b = p[1];
-if (isZIntObj(a) || isZIntObj(b)) {
-var Z = getZInt();
-var az = Z.from(a), bz = Z.from(b);
-if (az.isOdd()) throw new Error("p0Step requires even a.");
-return [bz, az.shr(1)];
-}
-if ((a & 1) !== 0) throw new Error("p0Step requires even a.");
-return [b, Math.trunc((a - (a < 0 ? (a & 1) : 0)) / 2)];
-}
-function p0InvStep(p) {
-var a = p[0], b = p[1];
-if (isZIntObj(a) || isZIntObj(b)) {
-var Z = getZInt();
-return [Z.from(b).shl(1), Z.from(a)];
-}
-var twoB = 2 * b;
-if (Math.abs(twoB) > MAX_SAFE_INT) {
-var Z2 = getZInt();
-if (Z2) return [Z2.from(b).shl(1), Z2.from(a)];
-throw new RangeError("53-bit p0InvStep overflow — attach zint_wasm brick.");
-}
-return [twoB, a];
-}
-var _sqA = new Int32Array(8), _sqB = new Int32Array(8);
-function sqr53To15Limbs(magIn, shlOne, out) {
-var m = magIn;
-var x0 = m % CHUNK15; m = Math.trunc(m / CHUNK15);
-var x1 = m % CHUNK15; m = Math.trunc(m / CHUNK15);
-var x2 = m % CHUNK15;
-var x3 = Math.trunc(m / CHUNK15); // up to 8 bits for 53-bit integers
-var mulK = shlOne ? 2 : 1;
-var c0 = mulK * x0 * x0;
-var c1 = mulK * (2 * x0 * x1);
-var c2 = mulK * (2 * x0 * x2 + x1 * x1);
-var c3 = mulK * (2 * x0 * x3 + 2 * x1 * x2);
-var c4 = mulK * (2 * x1 * x3 + x2 * x2);
-var c5 = mulK * (2 * x2 * x3);
-var c6 = mulK * (x3 * x3);
-var raw = [c0, c1, c2, c3, c4, c5, c6, 0];
-var carry = 0;
-for (var i = 0; i < 8; i++) {
-var v = raw[i] + carry;
-out[i] = v % CHUNK15;
-carry = Math.trunc(v / CHUNK15);
-}
-}
-function cmpZ2(a, b, c, d) {
-if (isZIntObj(a) || isZIntObj(b) || isZIntObj(c) || isZIntObj(d)) {
-var Z = getZInt();
-var daZ = Z.from(a).sub(Z.from(c)), dbZ = Z.from(b).sub(Z.from(d));
-if (daZ.isZero() && dbZ.isZero()) return 0;
-if (!daZ.isNeg() && !dbZ.isNeg()) return 1;
-if (!daZ.isPos() && !dbZ.isPos()) return -1;
-var nZ = daZ.sqr().sub(dbZ.sqr().shl(1));
-if (nZ.isZero()) return 0;
-return daZ.isPos() ? (nZ.isPos() ? 1 : -1) : (nZ.isNeg() ? 1 : -1);
-}
-var da = a - c, db = b - d;
-if (da === 0 && db === 0) return 0;
-if (da >= 0 && db >= 0) return 1;
-if (da <= 0 && db <= 0) return -1;
-if (Math.abs(da) <= 67108863 && Math.abs(db) <= 67108863) {
-var nFast = da * da - 2 * db * db;
-if (nFast === 0) return 0;
-return da > 0 ? (nFast > 0 ? 1 : -1) : (nFast < 0 ? 1 : -1);
-}
-if (Math.abs(da) <= MAX_SAFE_INT && Math.abs(db) <= MAX_SAFE_INT) {
-sqr53To15Limbs(Math.abs(da), false, _sqA);
-sqr53To15Limbs(Math.abs(db), true, _sqB);
-var sgnNorm = 0;
-for (var k = 7; k >= 0; k--) {
-if (_sqA[k] !== _sqB[k]) { sgnNorm = _sqA[k] > _sqB[k] ? 1 : -1; break; }
-}
-if (sgnNorm === 0) return 0;
-return da > 0 ? sgnNorm : -sgnNorm;
-}
-var ZHi = getZInt();
-if (ZHi) return cmpZ2(ZHi.from(a), ZHi.from(b), ZHi.from(c), ZHi.from(d));
-throw new RangeError("cmpZ2 difference exceeds 53-bit integer range — attach zint_wasm brick.");
-}
-function isqrt53(n) {
-if (n <= 0) return 0;
-var rem = Math.trunc(n), res = 0, bit = 4503599627370496; // 2^52
-while (bit > rem) bit = Math.trunc(bit / 4);
-while (bit !== 0) {
-if (rem >= res + bit) {
-rem -= res + bit;
-res = Math.trunc(res / 2) + bit;
-} else {
-res = Math.trunc(res / 2);
-}
-bit = Math.trunc(bit / 4);
-}
-return res;
-}
-function silverStepExact(span) {
-var sp = Math.max(0, Math.trunc(span));
-if (sp === 0) return 0;
-if (sp > 33554431) throw new RangeError("silverStepExact span > 33,554,431 exceeds 53-bit 8*span^2 bound.");
-var x = isqrt53(8 * sp * sp);
-return ((x + 1) >> 1) - sp;
-}
-function ratioBps(num, den) {
-var dRaw = Math.trunc(den);
-if (dRaw === 0) return 0;
-var nRaw = Math.trunc(num);
-if (nRaw === 0) return 0;
-var sgn = (nRaw < 0) !== (dRaw < 0) ? -1 : 1;
-var aN = Math.abs(nRaw), aD = Math.abs(dRaw);
-if (aN <= 900719925474 && aD <= MAX_SAFE_INT) {
-var halfD = Math.trunc(aD / 2);
-var prod = aN * 10000;
-if (prod <= MAX_SAFE_INT - halfD) {
-return cleanZero(sgn * Math.trunc((prod + halfD) / aD));
-}
-}
-var Z = getZInt();
-if (Z) {
-var zQ = Z.from(aN).mulSmall(10000).add(Z.from(aD).shr(1)).div(Z.from(aD));
-return cleanZero(sgn * zQ.toNumber());
-}
-throw new RangeError("ratioBps exceeded 53-bit integer product ceiling — attach zint_wasm brick.");
-}
-var UNITY_4TAPS = [
-{ id: "tap0", label: "Primary (2,-1)", z2: [2, -1], bps: 5858 },
-{ id: "tap1", label: "Buffer (-4,3)", z2: [-4, 3], bps: 2426 },
-{ id: "tap2", label: "Modulator (10,-7)", z2: [10, -7], bps: 1005 },
-{ id: "tap3", label: "Kernel (-7,5)", z2: [-7, 5], bps: 711 }
-];
-function splitUnity4Tap(totalUnits) {
-var tot = Math.trunc(totalUnits);
-var t0 = Math.trunc((tot * 5858) / 10000);
-var t1 = Math.trunc((tot * 2426) / 10000);
-var t2 = Math.trunc((tot * 1005) / 10000);
-var t3 = tot - (t0 + t1 + t2);
-return [t0, t1, t2, t3];
-}
-function allocateUnity4Tap(totalUnits, optRoles) {
-var tot = Math.trunc(totalUnits);
-var half = tot >= 0 ? 5000 : -5000;
-var roles = Array.isArray(optRoles) ? optRoles : null;
-var used = 0;
-var taps = [];
-for (var i = 0; i < 4; i++) {
-var meta = UNITY_4TAPS[i];
-var units = (i < 3) ? Math.trunc((tot * meta.bps + half) / 10000) : (tot - used);
-if (i < 3) used += units;
-taps.push({
-id: meta.id,
-label: meta.label,
-role: (roles && roles[i] !== undefined) ? String(roles[i]) : meta.label,
-z2: [meta.z2[0], meta.z2[1]],
-bps: meta.bps,
-units: units
-});
-}
-return {
-totalUnits: tot,
-residue: tot - (taps[0].units + taps[1].units + taps[2].units + taps[3].units),
-taps: taps
-};
-}
-var z2Ops = {
-CEIL_SQ53: CEIL_SQ53,
-CEIL_B_NORM53: CEIL_B_NORM53,
-CEIL_MUL53: CEIL_MUL53,
-MAX_SAFE_INT: MAX_SAFE_INT,
-fitsSq53: fitsSq53,
-guardSq53: guardSq53,
-fitsNorm53: fitsNorm53,
-guardNorm53: guardNorm53,
-fitsMul53: fitsMul53,
-guardMul53: guardMul53,
-mulA: mulA,
-mulB: mulB,
-norm53: norm53,
-addInto: addInto,
-subInto: subInto,
-mulInto: mulInto,
-p0Into: p0Into,
-p0InvInto: p0InvInto,
-add: add,
-sub: sub,
-mul: mul,
-conj: conj,
-norm: norm,
-p0Step: p0Step,
-p0InvStep: p0InvStep,
-cmpZ2: cmpZ2,
-isqrt53: isqrt53,
-silverStepExact: silverStepExact,
-ratioBps: ratioBps,
-UNITY_4TAPS: UNITY_4TAPS,
-splitUnity4Tap: splitUnity4Tap,
-allocateUnity4Tap: allocateUnity4Tap
-};
-var p0Brick = DQF.defineBrick({
-id: "z2.p0_quadrature",
-requires: [],
-optional: ["zint.uleb128"],
-doc: {
-summary: "Exact Z[sqrt(2)] quadratic-integer ALU, P0 wire-swap codec, cmpZ2 & L01 4-tap unity splitter.",
-in: "[2*k, b] even-a integer pair in Z[sqrt(2)]",
-out: "[b, k] P0 /(0,1) reduced pair (decode -> *(0,1) [2*b, a])",
-guards: [
-"Enforce all three 53-bit sub-ceilings: |a| <= 94,906,265 (a^2), |b| <= 67,108,863 (2*b^2 in norm53), and |b*d| <= 2^52-1 (2*b*d in mul, uniform <= 54,794,158) before auto-promoting via zint.uleb128 (CLASS-10).",
-"Sanitize -0 via cleanZero and use floorDiv253 (never 32-bit >> 1 on >31-bit coordinates).",
-"Preserve L01 4-tap unity conservation: [5858, 2426, 1005, 711] sums to 10,000 bps with 0 residue."
-]
-},
-datum: function () { return [0, 0]; },
-create: function (ports) {
-zintPortResolver = ports.optional;
-return {
-encode: p0Step,
-decode: p0InvStep,
-ops: z2Ops,
-verify: function () {
-var r = p0InvStep(p0Step([38, -25]));
-if (r[0] !== 38 || r[1] !== -25) return false;
-var s = add(add([2, -1], [-4, 3]), add([10, -7], [-7, 5]));
-if (s[0] !== 1 || s[1] !== 0) return false;
-var bps = splitUnity4Tap(10000);
-if (bps[0] + bps[1] + bps[2] + bps[3] !== 10000) return false;
-var alloc = allocateUnity4Tap(1000);
-if (alloc.residue !== 0 || alloc.taps[0].units !== 586 || alloc.taps[1].units !== 243 || alloc.taps[2].units !== 101 || alloc.taps[3].units !== 70) return false;
-if (cmpZ2(94906265, 0, 0, 67108864) !== -1) return false;
-if (cmpZ2(94906265, 0, 0, 67108863) !== 1) return false;
-if (!fitsNorm53(94906265, 67108863) || fitsNorm53(1, 67108864)) return false;
-if (!fitsMul53(54794158, 54794158, 54794158, 54794158)) return false;
-if (fitsMul53(80000000, 80000000, 80000000, -60000000)) return false;
-var threwNormB = false;
-try { norm53(1, 67108865); } catch (e) { threwNormB = (e && e.name === "RangeError"); }
-if (!threwNormB) return false;
-if (silverStepExact(10000) !== 4142) return false;
-if (ratioBps(1500000000, 3000000000) !== 5000 || ratioBps(-1, 3) !== -3333) return false;
-return true;
-}
-};
-}
-}, install_z2_alu);
-var pellBrick = DQF.defineBrick({
-id: "z2.p6_pell_unit",
-requires: ["z2.p0_quadrature"],
-doc: {
-summary: "Bijective fundamental Pell / silver-unit Z[sqrt(2)] multiplier (*(-1,1) <-> *(1,1)).",
-in: "[a, b] integer pair in Z[sqrt(2)]",
-out: "[2*b - a, a - b] inverse unit product (decode -> [a + 2*b, a + b])",
-guards: [
-"Exact norm-inverting Pell unit N(-1,1) === -1: decode(encode([a,b])) === [a,b] with 0 drift."
-]
-},
-datum: function () { return [0, 0]; },
-create: function () {
-return {
-encode: function (p) { return mul(p, [-1, 1]); },
-decode: function (p) { return mul(p, [1, 1]); },
-verify: function () {
-var fwd = mul([17, 12], [-1, 1]);
-var rev = mul(fwd, [1, 1]);
-return fwd[0] === 7 && fwd[1] === 5 && rev[0] === 17 && rev[1] === 12;
-}
-};
-}
-}, install_z2_alu);
-z2Ops.p0Brick = p0Brick;
-z2Ops.pellBrick = pellBrick;
-DQF.setLegacyAlias("z2", z2Ops);
-return DQF;
-}
-if (root.DQF && typeof root.DQF.use === "function") {
-root.DQF.use(install_z2_alu);
-}
-if (root.DQF) root.DQF.install_z2_alu = install_z2_alu;
-if (typeof module !== "undefined" && module.exports) {
-module.exports = { install_z2_alu: install_z2_alu };
-}
+/* @dqf-brick src/z2_alu.js (30955 B) */
+/* ============================================================================
+ * Auto-compiled by tools/dqfc.py (v2 4-Tier Unsigned-Rail) from src/dqf/z2_alu.cart.dqf
+ * Bricks (2): z2.p0_quadrature, z2.p6_pell_unit
+ * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0.
+ * ============================================================================ */
+(function initCompiledDqfModule(root) {
+  "use strict";
+
+  function install_z2_alu(DQF) {
+    var cleanZero = DQF.cleanZero;
+    var assertOrbitalPort = DQF.assertOrbitalPort;
+
+    function floorShr1(x) {
+      var r = x % 2;
+      return cleanZero(r === 0 ? (x / 2) : ((x - 1) / 2));
+    }
+
+    function assertSafeNonNegZeroInt(val, label) {
+      if (typeof val !== "number" || !Number.isSafeInteger(val) || Object.is(val, -0)) {
+        throw new RangeError(label + ": expected safe non-(-0) integer, got " + String(val) + " (CLASS-39).");
+      }
+      return cleanZero(val);
+    }
+
+    function copyIntArray(vec) {
+      var out = [];
+      for (var i = 0; i < vec.length; i++) {
+        out.push(assertSafeNonNegZeroInt(vec[i], "dqf vector[" + i + "]"));
+      }
+      return out;
+    }
+
+    (function registerCartridgeScope_0() {
+      var _compiledOpsRef = null;
+      var _registeredBrick = DQF.defineBrick({
+        id: "z2.p0_quadrature",
+        kind: "codec",
+        requires: [],
+        optional: ["zint.uleb128"],
+        pins: { in: "z2_pair", out: "z2_pair" },
+        doc: {
+          summary: "Exact Z[sqrt(2)] quadratic-integer ALU, P0 wire-swap codec, cmpZ2 & L01 4-tap unity splitter.",
+          in: "[2*k, b] even-a integer pair in Z[sqrt(2)]",
+          out: "[b, k] P0 /(0,1) reduced pair (decode -> *(0,1) [2*b, a])",
+          rosettaRef: ["KERNEL", "L01", "L02", "S27"],
+          guards: ["Enforce all three 53-bit sub-ceilings: |a| <= 94,906,265 (a^2), |b| <= 67,108,863 (2*b^2 in norm53), and |b*d| <= 2^52-1 (2*b*d in mul, uniform <= 54,794,158) before auto-promoting via zint.uleb128 (CLASS-10).", "Sanitize -0 via cleanZero and use floorDiv253 (never 32-bit >> 1 on >31-bit coordinates).", "Preserve L01 4-tap unity conservation: [5858, 2426, 1005, 711] sums to 10,000 bps with 0 residue."]
+        },
+        datum: function () { return [0, 0]; },
+        create: function (ports) {
+          // --- Enclosed `BASE` Chamber `dqf.base.z2_p0_chamber` (alias: `p0_bus`, rail: `u27_mul_rail`, R=54794158) ---
+          var CHAMBER_P0_BUS_R = 54794158;
+          var CHAMBER_P0_BUS_MAX = 109588316;
+          var CHAMBER_P0_BUS_FUSE = 4294967295;
+          function orbFwd_p0_bus_0_p0(bus, inOff, outOff) {
+            var R = 54794158, RAIL_MAX = 109588316, FUSE = 4294967295;
+            var Wa = bus[inOff + 0];
+            var Wb = bus[inOff + 1];
+            if (Wa === 4294967295 || Wa > 109588316 || Wb === 4294967295 || Wb > 109588316) {
+              bus[outOff + 0] = FUSE;
+              bus[outOff + 1] = FUSE;
+              return false;
+            }
+            if (!((((Wa & 1) ^ (R & 1)) === 0))) {
+              bus[outOff + 0] = FUSE;
+              bus[outOff + 1] = FUSE;
+              return false;
+            }
+            var _o0 = Wb;
+            var _o1 = floorShr1(Wa + R);
+            if (_o0 < 0 || _o0 > RAIL_MAX || _o1 < 0 || _o1 > RAIL_MAX) {
+              bus[outOff + 0] = FUSE;
+              bus[outOff + 1] = FUSE;
+              return false;
+            }
+            bus[outOff + 0] = _o0;
+            bus[outOff + 1] = _o1;
+            return true;
+          }
+          function orbRev_p0_bus_0_p0(bus, outOff, inOff) {
+            var R = 54794158, RAIL_MAX = 109588316, FUSE = 4294967295;
+            var Wc = bus[outOff + 0];
+            var Wd = bus[outOff + 1];
+            if (Wc === 4294967295 || Wc > 109588316 || Wd === 4294967295 || Wd > 109588316) {
+              bus[inOff + 0] = FUSE;
+              bus[inOff + 1] = FUSE;
+              return false;
+            }
+            if (!(((Wd >= 27397079) && (Wd <= 82191237)))) {
+              bus[inOff + 0] = FUSE;
+              bus[inOff + 1] = FUSE;
+              return false;
+            }
+            var _i0 = ((Wd * 2) - R);
+            var _i1 = Wc;
+            if (_i0 < 0 || _i0 > RAIL_MAX || _i1 < 0 || _i1 > RAIL_MAX) {
+              bus[inOff + 0] = FUSE;
+              bus[inOff + 1] = FUSE;
+              return false;
+            }
+            bus[inOff + 0] = _i0;
+            bus[inOff + 1] = _i1;
+            return true;
+          }
+          function createChamber_p0_bus() {
+            var bus = new Uint32Array(4);
+            for (var bi = 0; bi < 4; bi++) bus[bi] = 54794158;
+            var lastTripped = 0;
+      
+            function latchTailFuseFwd(fromStage) {
+              lastTripped = 1;
+              if (fromStage <= 1) { for (var k = 0; k < 2; k++) bus[2 + k] = 4294967295; }
+            }
+      
+            function latchHeadFuseRev(fromStage) {
+              lastTripped = 1;
+              if (fromStage >= 0) { for (var k = 0; k < 2; k++) bus[0 + k] = 4294967295; }
+            }
+      
+            function stepBusFwd(unsignedIn) {
+              if (!Array.isArray(unsignedIn) || unsignedIn.length !== 2) {
+                throw new RangeError("z2.p0_quadrature.p0_bus.stepBusFwd: expected 2-wire array on u27_mul_rail.");
+              }
+              for (var i = 0; i < 2; i++) {
+                var v = assertSafeNonNegZeroInt(unsignedIn[i], "z2.p0_quadrature.p0_bus.in[" + i + "]");
+                if (v < 0 || v > 109588316) {
+                  latchTailFuseFwd(1);
+                  throw new RangeError("z2.p0_quadrature.p0_bus: BULKHEAD_IN clamp rejected wire " + v + " outside [0..109588316].");
+                }
+                bus[i] = v;
+              }
+              lastTripped = 0;
+              if (!orbFwd_p0_bus_0_p0(bus, 0, 2)) {
+                latchTailFuseFwd(1);
+                throw new RangeError("z2.p0_quadrature.p0_bus: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage p0 (OP_FWD).");
+              }
+              return [bus[2], bus[3]];
+            }
+      
+            function stepBusRev(unsignedOut) {
+              if (!Array.isArray(unsignedOut) || unsignedOut.length !== 2) {
+                throw new RangeError("z2.p0_quadrature.p0_bus.stepBusRev: expected 2-wire array on u27_mul_rail.");
+              }
+              for (var i = 0; i < 2; i++) {
+                var v = assertSafeNonNegZeroInt(unsignedOut[i], "z2.p0_quadrature.p0_bus.out[" + i + "]");
+                if (v < 0 || v > 109588316) {
+                  latchHeadFuseRev(0);
+                  throw new RangeError("z2.p0_quadrature.p0_bus: BULKHEAD_OUT clamp rejected wire " + v + " outside [0..109588316].");
+                }
+                bus[2 + i] = v;
+              }
+              lastTripped = 0;
+              if (!orbRev_p0_bus_0_p0(bus, 2, 0)) {
+                latchHeadFuseRev(0);
+                throw new RangeError("z2.p0_quadrature.p0_bus: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage p0 (OP_REV).");
+              }
+              return [bus[0], bus[1]];
+            }
+      
+            function stepSignedFwd(signedIn) {
+              if (!Array.isArray(signedIn) || signedIn.length !== 2) {
+                throw new RangeError("z2.p0_quadrature.p0_bus.stepSignedFwd: expected 2-element signed vector.");
+              }
+              var uIn = [];
+              for (var i = 0; i < 2; i++) {
+                var s = assertSafeNonNegZeroInt(signedIn[i], "z2.p0_quadrature.p0_bus.signedIn[" + i + "]");
+                if (s < -54794158 || s > 54794158) {
+                  latchTailFuseFwd(1);
+                  throw new RangeError("z2.p0_quadrature.p0_bus: signed input " + s + " exceeds u27_mul_rail +-R (54794158).");
+                }
+                uIn.push(s + 54794158);
+              }
+              var uOut = stepBusFwd(uIn);
+              var sOut = [];
+              for (var j = 0; j < 2; j++) sOut.push(cleanZero(uOut[j] - 54794158));
+              return sOut;
+            }
+      
+            function stepSignedRev(signedOut) {
+              if (!Array.isArray(signedOut) || signedOut.length !== 2) {
+                throw new RangeError("z2.p0_quadrature.p0_bus.stepSignedRev: expected 2-element signed vector.");
+              }
+              var uOut = [];
+              for (var i = 0; i < 2; i++) {
+                var s = assertSafeNonNegZeroInt(signedOut[i], "z2.p0_quadrature.p0_bus.signedOut[" + i + "]");
+                if (s < -54794158 || s > 54794158) {
+                  latchHeadFuseRev(0);
+                  throw new RangeError("z2.p0_quadrature.p0_bus: signed output " + s + " exceeds u27_mul_rail +-R (54794158).");
+                }
+                uOut.push(s + 54794158);
+              }
+              var uIn = stepBusRev(uOut);
+              var sIn = [];
+              for (var j = 0; j < 2; j++) sIn.push(cleanZero(uIn[j] - 54794158));
+              return sIn;
+            }
+      
+            function inspectBus() {
+              return {
+                chamberId: "dqf.base.z2_p0_chamber",
+                rail: "u27_mul_rail",
+                railR: 54794158,
+                railMax: 109588316,
+                railFuse: 4294967295,
+                tripped: lastTripped,
+                stages: [
+                  { stage: "IN", raw: [bus[0], bus[1]], delta: [(bus[0] === 4294967295 ? "BREAKER" : cleanZero(bus[0] - 54794158)), (bus[1] === 4294967295 ? "BREAKER" : cleanZero(bus[1] - 54794158))] },
+            { stage: "p0", raw: [bus[2], bus[3]], delta: [(bus[2] === 4294967295 ? "BREAKER" : cleanZero(bus[2] - 54794158)), (bus[3] === 4294967295 ? "BREAKER" : cleanZero(bus[3] - 54794158))] }
+                ]
+              };
+            }
+      
+            return {
+              stepBusFwd: stepBusFwd,
+              stepBusRev: stepBusRev,
+              stepSignedFwd: stepSignedFwd,
+              stepSignedRev: stepSignedRev,
+              inspectBus: inspectBus
+            };
+          }
+          var chamber_p0_bus = createChamber_p0_bus();
+          var zintPort = {
+            get: function () { return ports.optional("zint.uleb128"); },
+            get ops() { var p = ports.optional("zint.uleb128"); return p ? p.ops : null; },
+            get encode() { var p = ports.optional("zint.uleb128"); return p ? p.encode : null; },
+            get decode() { var p = ports.optional("zint.uleb128"); return p ? p.decode : null; },
+            get stepFwd() { var p = ports.optional("zint.uleb128"); return p ? p.stepFwd : null; },
+            get stepRev() { var p = ports.optional("zint.uleb128"); return p ? p.stepRev : null; }
+          };
+          var ROSETTA_CEIL_SQ53 = 94906265;
+          var ROSETTA_CEIL_B_NORM53 = 67108863;
+          var ROSETTA_CEIL_MUL53 = 54794158;
+          var ROSETTA_L01_UNITY_BPS4 = [5858, 2426, 1005, 711];
+          var CEIL_SQ53 = 94906265;
+          var CEIL_B_NORM53 = 67108863;
+          var CEIL_MUL53 = 54794158;
+          var HALF_SAFE_INT53 = 4503599627370495;
+          var MAX_SAFE_INT = 9007199254740991;
+          var CHUNK15 = 32768;
+          var UNITY_4TAPS = [{"id": "tap0", "label": "Primary (2,-1)", "z2": [2, -1], "bps": 5858}, {"id": "tap1", "label": "Buffer (-4,3)", "z2": [-4, 3], "bps": 2426}, {"id": "tap2", "label": "Modulator (10,-7)", "z2": [10, -7], "bps": 1005}, {"id": "tap3", "label": "Kernel (-7,5)", "z2": [-7, 5], "bps": 711}];
+          function isZIntObj(x) {
+            /* @dqf:L50 [= MESH] */
+            return Boolean(x && typeof x === "object" && x.d instanceof Uint32Array);
+            
+          }
+          function fitsSq53(a, b) {
+            /* @dqf:L56 [= MESH] */
+            return (
+            typeof a === "number" && typeof b === "number" &&
+            Number.isInteger(a) && Number.isInteger(b) &&
+            a >= -CEIL_SQ53 && a <= CEIL_SQ53 &&
+            b >= -CEIL_SQ53 && b <= CEIL_SQ53
+            );
+            
+          }
+          function guardSq53(a, b) {
+            /* @dqf:L67 [| interface] */
+            if (!fitsSq53(a, b)) {
+            throw new RangeError("53-bit square ceiling 94,906,265 exceeded (" + a + ", " + b + ") — attach zint_wasm brick.");
+            }
+            
+          }
+          function fitsNorm53(a, b) {
+            /* @dqf:L75 [= MESH] */
+            return (
+            typeof a === "number" && typeof b === "number" &&
+            Number.isInteger(a) && Number.isInteger(b) &&
+            a >= -CEIL_SQ53 && a <= CEIL_SQ53 &&
+            b >= -CEIL_B_NORM53 && b <= CEIL_B_NORM53
+            );
+            
+          }
+          function guardNorm53(a, b) {
+            /* @dqf:L86 [| interface] */
+            if (!fitsNorm53(a, b)) {
+            throw new RangeError(
+            "53-bit norm ceiling exceeded (" + a + ", " + b + "): require |a| <= 94,906,265 and |b| <= 67,108,863 so 2*b^2 <= 2^53 - 1 — attach zint_wasm brick."
+            );
+            }
+            
+          }
+          function fitsMul53(a, b, c, d) {
+            /* @dqf:L96 [= MESH] */
+            if (!fitsSq53(a, b) || !fitsSq53(c, d)) return false;
+            var bd = b * d;
+            if (Math.abs(bd) > HALF_SAFE_INT53) return false;
+            var ac = a * c;
+            var twoBd = 2 * bd;
+            if ((ac > 0 && twoBd > 0) || (ac < 0 && twoBd < 0)) {
+            if (Math.abs(ac) > MAX_SAFE_INT - Math.abs(twoBd)) return false;
+            }
+            var ad = a * d;
+            var bc = b * c;
+            if ((ad > 0 && bc > 0) || (ad < 0 && bc < 0)) {
+            if (Math.abs(ad) > MAX_SAFE_INT - Math.abs(bc)) return false;
+            }
+            return true;
+            
+          }
+          function guardMul53(a, b, c, d) {
+            /* @dqf:L115 [| interface] */
+            if (!fitsMul53(a, b, c, d)) {
+            throw new RangeError(
+            "53-bit Z[sqrt(2)] product ceiling exceeded ((" + a + ", " + b + ") * (" + c + ", " + d + ")) — attach zint_wasm brick."
+            );
+            }
+            
+          }
+          function mulA(a, b, c, d) {
+            /* @dqf:L125 [+ TORQUE] */
+            guardMul53(a, b, c, d);
+            return cleanZero(a * c + 2 * b * d);
+            
+          }
+          function mulB(a, b, c, d) {
+            /* @dqf:L132 [+ TORQUE] */
+            guardMul53(a, b, c, d);
+            return cleanZero(a * d + b * c);
+            
+          }
+          function norm53(a, b) {
+            /* @dqf:L139 [= MESH] */
+            guardNorm53(a, b);
+            return cleanZero(a * a - 2 * (b * b));
+            
+          }
+          function addInto(buf, off, a, b, c, d) {
+            /* @dqf:L146 [+ TORQUE] */
+            buf[off] = (a + c) | 0;
+            buf[off + 1] = (b + d) | 0;
+            
+          }
+          function subInto(buf, off, a, b, c, d) {
+            /* @dqf:L153 [+ TORQUE] */
+            buf[off] = (a - c) | 0;
+            buf[off + 1] = (b - d) | 0;
+            
+          }
+          function mulInto(buf, off, a, b, c, d) {
+            /* @dqf:L160 [+ TORQUE] */
+            buf[off] = (Math.imul(a, c) + (Math.imul(b, d) << 1)) | 0;
+            buf[off + 1] = (Math.imul(a, d) + Math.imul(b, c)) | 0;
+            
+          }
+          function p0Into(buf, off, aEven, b) {
+            /* @dqf:L167 [% LEVER] */
+            buf[off] = b | 0;
+            buf[off + 1] = aEven >> 1;
+            
+          }
+          function p0InvInto(buf, off, a, b) {
+            /* @dqf:L174 [% LEVER] */
+            buf[off] = (b << 1) | 0;
+            buf[off + 1] = a | 0;
+            
+          }
+          function add(p, q) {
+            /* @dqf:L181 [+ TORQUE] */
+            var a = p[0], b = p[1], c = q[0], d = q[1];
+            if (!isZIntObj(a) && !isZIntObj(b) && !isZIntObj(c) && !isZIntObj(d)) {
+            var sa = a + c, sb = b + d;
+            if (Math.abs(sa) <= MAX_SAFE_INT && Math.abs(sb) <= MAX_SAFE_INT) return [sa, sb];
+            }
+            var Z = zintPort.ops;
+            if (Z) return [Z.from(a).add(Z.from(c)), Z.from(b).add(Z.from(d))];
+            throw new RangeError("53-bit addition overflow — attach zint_wasm brick.");
+            
+          }
+          function sub(p, q) {
+            /* @dqf:L194 [+ TORQUE] */
+            var a = p[0], b = p[1], c = q[0], d = q[1];
+            if (!isZIntObj(a) && !isZIntObj(b) && !isZIntObj(c) && !isZIntObj(d)) {
+            var da = a - c, db = b - d;
+            if (Math.abs(da) <= MAX_SAFE_INT && Math.abs(db) <= MAX_SAFE_INT) return [da, db];
+            }
+            var Z = zintPort.ops;
+            if (Z) return [Z.from(a).sub(Z.from(c)), Z.from(b).sub(Z.from(d))];
+            throw new RangeError("53-bit subtraction overflow — attach zint_wasm brick.");
+            
+          }
+          function conj(p) {
+            /* @dqf:L207 [= MESH] */
+            var a = p[0], b = p[1];
+            if (isZIntObj(b)) return [a, b.neg()];
+            return [a, b === 0 ? 0 : -b];
+            
+          }
+          function mul(p, q) {
+            /* @dqf:L215 [+ TORQUE] */
+            var a = p[0], b = p[1], c = q[0], d = q[1];
+            if (fitsMul53(a, b, c, d)) {
+            return [cleanZero(a * c + 2 * b * d), cleanZero(a * d + b * c)];
+            }
+            var Z = zintPort.ops;
+            if (Z) return Z.mulZ2(p, q);
+            guardMul53(a, b, c, d);
+            return [0, 0];
+            
+          }
+          function norm(p) {
+            /* @dqf:L228 [= MESH] */
+            var a = p[0], b = p[1];
+            if (fitsNorm53(a, b)) return cleanZero(a * a - 2 * (b * b));
+            var Z = zintPort.ops;
+            if (Z) return Z.normZ2(p);
+            guardNorm53(a, b);
+            return 0;
+            
+          }
+          function p0Step(p) {
+            /* @dqf:L239 [% LEVER] */
+            var a = p[0], b = p[1];
+            if (isZIntObj(a) || isZIntObj(b)) {
+            var Z = zintPort.ops;
+            var az = Z.from(a), bz = Z.from(b);
+            if (az.isOdd()) throw new Error("p0Step requires even a.");
+            return [bz, az.shr(1)];
+            }
+            if ((a & 1) !== 0) throw new Error("p0Step requires even a.");
+            return [b, floorShr1(a)];
+            
+          }
+          function p0InvStep(p) {
+            /* @dqf:L253 [% LEVER] */
+            var a = p[0], b = p[1];
+            if (isZIntObj(a) || isZIntObj(b)) {
+            var Z = zintPort.ops;
+            return [Z.from(b).shl(1), Z.from(a)];
+            }
+            var twoB = 2 * b;
+            if (Math.abs(twoB) > MAX_SAFE_INT) {
+            var Z2 = zintPort.ops;
+            if (Z2) return [Z2.from(b).shl(1), Z2.from(a)];
+            throw new RangeError("53-bit p0InvStep overflow — attach zint_wasm brick.");
+            }
+            return [cleanZero(twoB), cleanZero(a)];
+            
+          }
+          function sqr53To15Limbs(magIn, shlOne, out) {
+            /* @dqf:L270 [= MESH] */
+            var m = magIn;
+            var x0 = m % CHUNK15; m = Math.trunc(m / CHUNK15);
+            var x1 = m % CHUNK15; m = Math.trunc(m / CHUNK15);
+            var x2 = m % CHUNK15;
+            var x3 = Math.trunc(m / CHUNK15);
+            var mulK = shlOne ? 2 : 1;
+            var c0 = mulK * x0 * x0;
+            var c1 = mulK * (2 * x0 * x1);
+            var c2 = mulK * (2 * x0 * x2 + x1 * x1);
+            var c3 = mulK * (2 * x0 * x3 + 2 * x1 * x2);
+            var c4 = mulK * (2 * x1 * x3 + x2 * x2);
+            var c5 = mulK * (2 * x2 * x3);
+            var c6 = mulK * (x3 * x3);
+            var raw = [c0, c1, c2, c3, c4, c5, c6, 0];
+            var carry = 0;
+            for (var i = 0; i < 8; i++) {
+            var v = raw[i] + carry;
+            out[i] = v % CHUNK15;
+            carry = Math.trunc(v / CHUNK15);
+            }
+            
+          }
+          function cmpZ2(a, b, c, d) {
+            /* @dqf:L295 [= MESH] */
+            if (isZIntObj(a) || isZIntObj(b) || isZIntObj(c) || isZIntObj(d)) {
+            var Z = zintPort.ops;
+            var daZ = Z.from(a).sub(Z.from(c)), dbZ = Z.from(b).sub(Z.from(d));
+            if (daZ.isZero() && dbZ.isZero()) return 0;
+            if (!daZ.isNeg() && !dbZ.isNeg()) return 1;
+            if (!daZ.isPos() && !dbZ.isPos()) return -1;
+            var nZ = daZ.sqr().sub(dbZ.sqr().shl(1));
+            if (nZ.isZero()) return 0;
+            return daZ.isPos() ? (nZ.isPos() ? 1 : -1) : (nZ.isNeg() ? 1 : -1);
+            }
+            var da = a - c, db = b - d;
+            if (da === 0 && db === 0) return 0;
+            if (da >= 0 && db >= 0) return 1;
+            if (da <= 0 && db <= 0) return -1;
+            if (Math.abs(da) <= 67108863 && Math.abs(db) <= 67108863) {
+            var nFast = da * da - 2 * db * db;
+            if (nFast === 0) return 0;
+            return da > 0 ? (nFast > 0 ? 1 : -1) : (nFast < 0 ? 1 : -1);
+            }
+            if (Math.abs(da) <= MAX_SAFE_INT && Math.abs(db) <= MAX_SAFE_INT) {
+            var sqA = new Int32Array(8), sqB = new Int32Array(8);
+            sqr53To15Limbs(Math.abs(da), false, sqA);
+            sqr53To15Limbs(Math.abs(db), true, sqB);
+            var sgnNorm = 0;
+            for (var k = 7; k >= 0; k--) {
+            if (sqA[k] !== sqB[k]) { sgnNorm = sqA[k] > sqB[k] ? 1 : -1; break; }
+            }
+            if (sgnNorm === 0) return 0;
+            return da > 0 ? sgnNorm : -sgnNorm;
+            }
+            var ZHi = zintPort.ops;
+            if (ZHi) return cmpZ2(ZHi.from(a), ZHi.from(b), ZHi.from(c), ZHi.from(d));
+            throw new RangeError("cmpZ2 difference exceeds 53-bit integer range — attach zint_wasm brick.");
+            
+          }
+          function isqrt53(n) {
+            /* @dqf:L333 [= MESH] */
+            if (n <= 0) return 0;
+            var rem = Math.trunc(n), res = 0, bit = 4503599627370496;
+            while (bit > rem) bit = Math.trunc(bit / 4);
+            while (bit !== 0) {
+            if (rem >= res + bit) {
+            rem -= res + bit;
+            res = Math.trunc(res / 2) + bit;
+            } else {
+            res = Math.trunc(res / 2);
+            }
+            bit = Math.trunc(bit / 4);
+            }
+            return res;
+            
+          }
+          function silverStepExact(span) {
+            /* @dqf:L351 [= MESH] */
+            var sp = Math.max(0, Math.trunc(span));
+            if (sp === 0) return 0;
+            if (sp > 33554431) throw new RangeError("silverStepExact span > 33,554,431 exceeds 53-bit 8*span^2 bound.");
+            var x = isqrt53(8 * sp * sp);
+            return ((x + 1) >> 1) - sp;
+            
+          }
+          function ratioBps(num, den) {
+            /* @dqf:L361 [= MESH] */
+            var dRaw = Math.trunc(den);
+            if (dRaw === 0) return 0;
+            var nRaw = Math.trunc(num);
+            if (nRaw === 0) return 0;
+            var sgn = (nRaw < 0) !== (dRaw < 0) ? -1 : 1;
+            var aN = Math.abs(nRaw), aD = Math.abs(dRaw);
+            if (aN <= 900719925474 && aD <= MAX_SAFE_INT) {
+            var halfD = Math.trunc(aD / 2);
+            var prod = aN * 10000;
+            if (prod <= MAX_SAFE_INT - halfD) {
+            return cleanZero(sgn * Math.trunc((prod + halfD) / aD));
+            }
+            }
+            var Z = zintPort.ops;
+            if (Z) {
+            var zQ = Z.from(aN).mulSmall(10000).add(Z.from(aD).shr(1)).div(Z.from(aD));
+            return cleanZero(sgn * zQ.toNumber());
+            }
+            throw new RangeError("ratioBps exceeded 53-bit integer product ceiling — attach zint_wasm brick.");
+            
+          }
+          function splitUnity4Tap(totalUnits) {
+            /* @dqf:L385 [= MESH] */
+            var tot = Math.trunc(totalUnits);
+            var t0 = Math.trunc((tot * 5858) / 10000);
+            var t1 = Math.trunc((tot * 2426) / 10000);
+            var t2 = Math.trunc((tot * 1005) / 10000);
+            var t3 = tot - (t0 + t1 + t2);
+            return [t0, t1, t2, t3];
+            
+          }
+          function allocateUnity4Tap(totalUnits, optRoles) {
+            /* @dqf:L396 [= MESH] */
+            var tot = Math.trunc(totalUnits);
+            var half = tot >= 0 ? 5000 : -5000;
+            var roles = Array.isArray(optRoles) ? optRoles : null;
+            var used = 0;
+            var taps = [];
+            for (var i = 0; i < 4; i++) {
+            var meta = UNITY_4TAPS[i];
+            var units = (i < 3) ? Math.trunc((tot * meta.bps + half) / 10000) : (tot - used);
+            if (i < 3) used += units;
+            taps.push({
+            id: meta.id,
+            label: meta.label,
+            role: (roles && roles[i] !== undefined) ? String(roles[i]) : meta.label,
+            z2: [meta.z2[0], meta.z2[1]],
+            bps: meta.bps,
+            units: units
+            });
+            }
+            return {
+            totalUnits: tot,
+            residue: tot - (taps[0].units + taps[1].units + taps[2].units + taps[3].units),
+            taps: taps
+            };
+            
+          }
+          function verifyCompiledBrick() {
+            var dChamber_p0_bus = chamber_p0_bus.stepBusFwd([54794158, 54794158]);
+            var bChamber_p0_bus = chamber_p0_bus.stepBusRev(dChamber_p0_bus);
+            if (!DQF.deepEq(bChamber_p0_bus, [54794158, 54794158])) return false;
+            var threwFuse_p0_bus = false;
+            try { chamber_p0_bus.stepBusFwd([4294967295, 54794158]); } catch (ef) { threwFuse_p0_bus = ef instanceof RangeError; }
+            if (!threwFuse_p0_bus || chamber_p0_bus.inspectBus().tripped !== 1) return false;
+            var r = p0InvStep(p0Step([38, -25]));
+            if (r[0] !== 38 || r[1] !== -25) return false;
+            var cFwd = chamber_p0_bus.stepSignedFwd([38, -25]);
+            var cRev = chamber_p0_bus.stepSignedRev(cFwd);
+            if (cFwd[0] !== -25 || cFwd[1] !== 19 || cRev[0] !== 38 || cRev[1] !== -25) return false;
+            var s = add(add([2, -1], [-4, 3]), add([10, -7], [-7, 5]));
+            if (s[0] !== 1 || s[1] !== 0) return false;
+            var bps = splitUnity4Tap(10000);
+            if (bps[0] + bps[1] + bps[2] + bps[3] !== 10000) return false;
+            var alloc = allocateUnity4Tap(1000);
+            if (alloc.residue !== 0 || alloc.taps[0].units !== 586 || alloc.taps[1].units !== 243 || alloc.taps[2].units !== 101 || alloc.taps[3].units !== 70) return false;
+            if (cmpZ2(94906265, 0, 0, 67108864) !== -1) return false;
+            if (cmpZ2(94906265, 0, 0, 67108863) !== 1) return false;
+            if (!fitsNorm53(94906265, 67108863) || fitsNorm53(1, 67108864)) return false;
+            if (!fitsMul53(54794158, 54794158, 54794158, 54794158)) return false;
+            if (fitsMul53(80000000, 80000000, 80000000, -60000000)) return false;
+            var threwNormB = false;
+            try { norm53(1, 67108865); } catch (e) { threwNormB = (e && e.name === "RangeError"); }
+            if (!threwNormB) return false;
+            if (silverStepExact(10000) !== 4142) return false;
+            if (ratioBps(1500000000, 3000000000) !== 5000 || ratioBps(-1, 3) !== -3333) return false;
+            
+            return true;
+          }
+          var _opsObj = {
+            stepBusFwd: chamber_p0_bus.stepBusFwd,
+            stepBusRev: chamber_p0_bus.stepBusRev,
+            inspectBus: chamber_p0_bus.inspectBus,
+            CEIL_SQ53: CEIL_SQ53,
+            CEIL_B_NORM53: CEIL_B_NORM53,
+            CEIL_MUL53: CEIL_MUL53,
+            MAX_SAFE_INT: MAX_SAFE_INT,
+            UNITY_4TAPS: UNITY_4TAPS,
+            fitsSq53: fitsSq53,
+            guardSq53: guardSq53,
+            fitsNorm53: fitsNorm53,
+            guardNorm53: guardNorm53,
+            fitsMul53: fitsMul53,
+            guardMul53: guardMul53,
+            mulA: mulA,
+            mulB: mulB,
+            norm53: norm53,
+            addInto: addInto,
+            subInto: subInto,
+            mulInto: mulInto,
+            p0Into: p0Into,
+            p0InvInto: p0InvInto,
+            add: add,
+            sub: sub,
+            conj: conj,
+            mul: mul,
+            norm: norm,
+            p0Step: p0Step,
+            p0InvStep: p0InvStep,
+            cmpZ2: cmpZ2,
+            isqrt53: isqrt53,
+            silverStepExact: silverStepExact,
+            ratioBps: ratioBps,
+            splitUnity4Tap: splitUnity4Tap,
+            allocateUnity4Tap: allocateUnity4Tap
+          };
+          _compiledOpsRef = _opsObj;
+          var _built = {
+            encode: p0Step,
+            decode: p0InvStep,
+            verify: verifyCompiledBrick,
+            ops: _opsObj
+          };
+          return _built;
+        }
+      }, install_z2_alu);
+      if (_compiledOpsRef) _compiledOpsRef["p0Brick"] = _registeredBrick;
+      if (typeof DQF.setLegacyAlias === "function") DQF.setLegacyAlias("z2", _compiledOpsRef);
+    })();
+
+    (function registerCartridgeScope_1() {
+      var _compiledOpsRef = null;
+      var _registeredBrick = DQF.defineBrick({
+        id: "z2.p6_pell_unit",
+        kind: "codec",
+        requires: ["z2.p0_quadrature"],
+        pins: { in: "z2_pair", out: "z2_pair" },
+        doc: {
+          summary: "Bijective fundamental Pell / silver-unit Z[sqrt(2)] multiplier (*(-1,1) <-> *(1,1)).",
+          in: "[a, b] integer pair in Z[sqrt(2)]",
+          out: "[2*b - a, a - b] inverse unit product (decode -> [a + 2*b, a + b])",
+          rosettaRef: ["KERNEL", "L02", "S27"],
+          guards: ["Exact norm-inverting Pell unit N(-1,1) === -1: decode(encode([a,b])) === [a,b] with 0 drift."]
+        },
+        datum: function () { return [0, 0]; },
+        create: function (ports) {
+          var p0Port = ports["z2.p0_quadrature"];
+          function encodePellUnit(p) {
+            /* @dqf:L472 [+ TORQUE] */
+            return p0Port.ops.mul(p, [-1, 1]);
+            
+          }
+          function decodePellUnit(p) {
+            /* @dqf:L478 [+ TORQUE] */
+            return p0Port.ops.mul(p, [1, 1]);
+            
+          }
+          function verifyCompiledBrick() {
+            var fwd = encodePellUnit([17, 12]);
+            var rev = decodePellUnit(fwd);
+            if (fwd[0] !== 7 || fwd[1] !== 5 || rev[0] !== 17 || rev[1] !== 12) return false;
+            
+            return true;
+          }
+          var _opsObj = {
+
+          };
+          _compiledOpsRef = _opsObj;
+          var _built = {
+            encode: encodePellUnit,
+            decode: decodePellUnit,
+            verify: verifyCompiledBrick,
+            ops: _opsObj
+          };
+          return _built;
+        }
+      }, install_z2_alu);
+      if (DQF["z2"]) DQF["z2"]["pellBrick"] = _registeredBrick;
+    })();
+
+    return DQF;
+  }
+
+  install_z2_alu._dqfInstallId = "install_z2_alu";
+  if (root && root.DQF && typeof root.DQF.use === "function") {
+    root.DQF.use(install_z2_alu);
+  }
+  if (root && root.DQF) {
+    root.DQF.install_z2_alu = install_z2_alu;
+  }
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { install_z2_alu: install_z2_alu };
+  }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/l02_tape.js (21148 B) */
-(function initDqfL02TapeModule(root) {
-"use strict";
-function install_l02_tape(DQF) {
-var CEIL_SQ53 = 94906265;
-var zintPortResolver = null;
-function getZInt() {
-var zp = zintPortResolver ? zintPortResolver("zint.uleb128") : null;
-return zp ? zp.ops : null;
-}
-function floorShr1Num(n) {
-var v = Math.trunc(n);
-if ((v & 1) === 0) return Math.trunc(v / 2);
-return Math.trunc((v - 1) / 2);
-}
-function stepFwd53Raw(aIn, bIn) {
-if (Math.abs(aIn) > CEIL_SQ53 || Math.abs(bIn) > CEIL_SQ53) {
-throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepFwd53Raw.");
-}
-if (aIn === 0 && bIn === 0) return [7, 0, 0];
-if ((aIn & 1) === 0) return [0, bIn, floorShr1Num(aIn)];
-var aNeg = aIn < 0 ? 1 : 0;
-var bLe0 = bIn <= 0 ? 1 : 0;
-var s = 1 - 2 * (aNeg ^ bLe0);
-var d0 = 1 ^ (bIn & 1);
-var op = 1 + (1 - s) + d0;
-var c = s * bIn - floorShr1Num(aIn);
-var d = floorShr1Num(s * aIn - bIn + 1);
-return [op, c, d];
-}
-function stepRev53Raw(op, c53, d53) {
-if (Math.abs(c53) > CEIL_SQ53 || Math.abs(d53) > CEIL_SQ53) {
-throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepRev53Raw.");
-}
-if (op === 0) return [2 * d53, c53];
-if (op >= 1 && op <= 4) {
-var idx = op - 1, s = idx < 2 ? 1 : -1, d0 = idx & 1;
-var u = 2 * c53 - 1, v = 2 * d53 - d0;
-return [u + 2 * v * s, u * s + v];
-}
-if (op === 5) return [3 * c53 + 4 * d53, 2 * c53 + 3 * d53];
-if (op === 6) return [c53 + 2 * d53, c53 + d53];
-if (op === 7) return [0, 0];
-throw new Error("Illegal L02 opcode P" + op);
-}
-function s38ForcedSign53(c, d, d0) {
-var u = 2 * c - 1;
-var v = 2 * d - d0;
-if (v === 0) return 0;
-var uPos = u > 0, vPos = v > 0;
-var au = Math.abs(u), av = Math.abs(v), av2 = 2 * av;
-if (uPos === vPos) {
-if (uPos && au >= av && au < av2) return 1;
-if (!uPos && au > av && au < av2) return 1;
-} else {
-if (!uPos && au >= av && au < av2) return -1;
-if (uPos && au > av && au < av2) return -1;
-}
-return 0;
-}
-function s38ForcedSignZ(cIn, dIn, d0) {
-var Z = getZInt();
-var c = Z.from(cIn), d = Z.from(dIn);
-var u = c.shl(1).sub(Z.Z1);
-var v = d.shl(1).sub(d0 === 1 ? Z.Z1 : Z.Z0);
-if (v.isZero()) return 0;
-var uPos = u.isPos(), vPos = v.isPos();
-var au = u.abs(), av = v.abs(), av2 = av.shl(1);
-if (uPos === vPos) {
-if (uPos && au.ge(av) && au.lt(av2)) return 1;
-if (!uPos && au.gt(av) && au.lt(av2)) return 1;
-} else {
-if (!uPos && au.ge(av) && au.lt(av2)) return -1;
-if (uPos && au.gt(av) && au.lt(av2)) return -1;
-}
-return 0;
-}
-function stepFwd(pair) {
-var aIn = pair[0], bIn = pair[1];
-var Z = getZInt();
-if (!Z && typeof aIn === "number" && typeof bIn === "number") {
-if (Math.abs(aIn) > CEIL_SQ53 || Math.abs(bIn) > CEIL_SQ53) {
-throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepFwd — attach zint_wasm brick.");
-}
-if (aIn === 0 && bIn === 0) return { op: 7, next: [0, 0], note: "P7: #@(0,0) Datum Ground" };
-if ((aIn & 1) === 0) {
-return { op: 0, next: [bIn, floorShr1Num(aIn)], note: "P0: /(0,1) -> (b, a>>1)" };
-}
-var aNeg53 = aIn < 0 ? 1 : 0;
-var bLe0_53 = bIn <= 0 ? 1 : 0;
-var s53 = 1 - 2 * (aNeg53 ^ bLe0_53);
-var d0_53 = 1 ^ (bIn & 1);
-var op53 = 1 + (1 - s53) + d0_53;
-var c53 = s53 * bIn - floorShr1Num(aIn);
-var d53 = floorShr1Num(s53 * aIn - bIn + 1);
-return { op: op53, next: [c53, d53], note: "P" + op53 + ": Φ_{" + (s53 > 0 ? "+1" : "-1") + "} (d0=" + d0_53 + ")" };
-}
-if (!Z) throw new RangeError("Non-number input in L02 stepFwd requires zint_wasm brick.");
-var a = Z.from(aIn), b = Z.from(bIn);
-if (a.isZero() && b.isZero()) return { op: 7, next: [Z.Z0, Z.Z0], note: "P7: #@(0,0) Datum Ground" };
-if (!a.isOdd()) {
-return { op: 0, next: [b, a.shr(1)], note: "P0: /(0,1) -> (b, a>>1)" };
-}
-var aNeg = a.isNeg() ? 1 : 0;
-var bLe0 = (b.isNeg() || b.isZero()) ? 1 : 0;
-var sNum = 1 - 2 * (aNeg ^ bLe0);
-var d0 = 1 ^ (b.isOdd() ? 1 : 0);
-var opCode = 1 + (1 - sNum) + d0;
-var sb = sNum < 0 ? b.neg() : b;
-var sa = sNum < 0 ? a.neg() : a;
-var c = sb.sub(a.shr(1));
-var d = sa.sub(b).add(Z.Z1).shr(1);
-return { op: opCode, next: [c, d], note: "P" + opCode + ": Φ_{" + (sNum > 0 ? "+1" : "-1") + "} (d0=" + d0 + ")" };
-}
-function stepRev(op, pair) {
-if (op && typeof op === "object" && pair === undefined) {
-pair = op.next || op.pair;
-op = op.op;
-}
-var Z = getZInt();
-if (!Z && typeof pair[0] === "number" && typeof pair[1] === "number") {
-var c53 = pair[0], d53 = pair[1];
-if (Math.abs(c53) > CEIL_SQ53 || Math.abs(d53) > CEIL_SQ53) {
-throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepRev — attach zint_wasm brick.");
-}
-if (op === 0) return { prev: [2 * d53, c53], s38Ok: true };
-if (op >= 1 && op <= 4) {
-var idx53 = op - 1, s53 = idx53 < 2 ? 1 : -1, d0_53 = idx53 & 1;
-var f53 = s38ForcedSign53(c53, d53, d0_53);
-var u53 = 2 * c53 - 1, v53 = 2 * d53 - d0_53;
-return { prev: [u53 + 2 * v53 * s53, u53 * s53 + v53], s38Ok: (f53 === 0 || f53 === s53) };
-}
-if (op === 5) return { prev: [3 * c53 + 4 * d53, 2 * c53 + 3 * d53], s38Ok: true };
-if (op === 6) return { prev: [c53 + 2 * d53, c53 + d53], s38Ok: true };
-if (op === 7) return { prev: [0, 0], s38Ok: true };
-throw new Error("Illegal L02 opcode P" + op);
-}
-if (!Z) throw new RangeError("Non-number input in L02 stepRev requires zint_wasm brick.");
-var c = Z.from(pair[0]), d = Z.from(pair[1]);
-if (op === 0) return { prev: [d.shl(1), c], s38Ok: true };
-if (op >= 1 && op <= 4) {
-var idx = op - 1, sNum = idx < 2 ? 1 : -1, d0 = idx & 1;
-var forced = s38ForcedSignZ(c, d, d0);
-var u = c.shl(1).sub(Z.Z1);
-var v = d.shl(1).sub(d0 === 1 ? Z.Z1 : Z.Z0);
-var prod = Z.mulZ2([u, v], [Z.Z1, Z.fromNum(sNum)]);
-return { prev: prod, s38Ok: (forced === 0 || forced === sNum) };
-}
-if (op === 5) return { prev: Z.mulZ2([c, d], [Z.fromNum(3), Z.Z2]), s38Ok: true };
-if (op === 6) return { prev: Z.mulZ2([c, d], [Z.Z1, Z.Z1]), s38Ok: true };
-if (op === 7) return { prev: [Z.Z0, Z.Z0], s38Ok: true };
-throw new Error("Illegal L02 opcode P" + op);
-}
-function encodeFull(aIn, bIn, recordTrace) {
-var Z = getZInt();
-var use53 = !Z && typeof aIn === "number" && typeof bIn === "number";
-var cur = use53 ? [Math.trunc(aIn), Math.trunc(bIn)] : [Z.from(aIn), Z.from(bIn)];
-if (use53 && (Math.abs(cur[0]) > CEIL_SQ53 || Math.abs(cur[1]) > CEIL_SQ53)) {
-throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 encode — attach zint_wasm brick.");
-}
-var ops = [];
-var trace = recordTrace ? [] : null;
-var crcV2 = 0, dSnap = 0, lspin = 0;
-var zeroTouches = [];
-var oddCore = null;
-var guard = 0;
-function isZeroPair(p) {
-return use53 ? (p[0] === 0 && p[1] === 0) : (p[0].isZero() && p[1].isZero());
-}
-function isOddFirst(p) {
-return use53 ? ((p[0] & 1) !== 0) : p[0].isOdd();
-}
-function isOneAxisZero(p) {
-if (use53) return (p[0] === 0 || p[1] === 0) && !(p[0] === 0 && p[1] === 0);
-return (p[0].isZero() || p[1].isZero()) && !(p[0].isZero() && p[1].isZero());
-}
-while (!isZeroPair(cur) && guard < 16384) {
-if (!oddCore && isOddFirst(cur)) oddCore = [cur[0], cur[1]];
-guard++;
-var before = cur;
-var st = stepFwd(cur);
-cur = st.next;
-ops.push(st.op);
-if (st.op === 0) crcV2++;
-else if (st.op >= 1 && st.op <= 4) {
-dSnap++;
-if (st.op >= 3) lspin++;
-}
-if (trace && trace.length < 256) {
-trace.push({ step: guard, op: "P" + st.op, before: before, after: cur, note: st.note });
-}
-if (isOneAxisZero(cur) && zeroTouches.length < 4) {
-zeroTouches.push("@(" + cur[0].toString(10) + "," + cur[1].toString(10) + ")");
-}
-}
-ops.push(7);
-if (trace) {
-var zZero = use53 ? [0, 0] : [Z.Z0, Z.Z0];
-trace.push({ step: guard + 1, op: "P7", before: zZero, after: zZero, note: "P7: #@(0,0) Datum Ground" });
-}
-if (!oddCore) oddCore = use53 ? [0, 0] : [Z.Z0, Z.Z0];
-return {
-ops: ops,
-crcV2: crcV2,
-dSnap: dSnap,
-lRad: crcV2 + 2 * dSnap,
-lspin: lspin,
-oddCore: oddCore,
-zeroTouches: zeroTouches,
-reachedZero: isZeroPair(cur),
-trace: trace
-};
-}
-function decodeFull(opsIn) {
-var list = Array.isArray(opsIn) ? opsIn.slice() : opsIn.ops.slice();
-if (list.length > 0 && list[list.length - 1] === 7) list.pop();
-var Z = getZInt();
-var use53 = !Z;
-var cur = use53 ? [0, 0] : [Z.Z0, Z.Z0];
-var s38Violations = 0;
-var unitOps = 0;
-for (var i = list.length - 1; i >= 0; i--) {
-var opCode = list[i];
-if (opCode >= 5) unitOps++;
-var r = stepRev(opCode, cur);
-if (!r.s38Ok) s38Violations++;
-cur = r.prev;
-}
-return {
-a: cur[0],
-b: cur[1],
-pair: cur,
-s38ZoneOk: s38Violations === 0,
-s38Canonical: (s38Violations === 0 && unitOps === 0),
-s38Violations: s38Violations,
-unitOps: unitOps
-};
-}
-function formatCompact(ops) {
-if (!ops || !ops.length) return "[P7]";
-var parts = [], i = 0;
-while (i < ops.length) {
-var op = ops[i], run = 1;
-while (i + run < ops.length && ops[i + run] === op) run++;
-if (run >= 4) {
-parts.push("P" + op + "^" + run);
-} else {
-for (var k = 0; k < run; k++) parts.push("P" + op);
-}
-i += run;
-}
-return "[" + parts.join(", ") + "]";
-}
-function parseText(raw) {
-var s = String(raw || "").trim();
-if (!s) throw new Error("Empty L02 tape input.");
-var tokens = s.replace(/^\[|\]$/g, "").split(/[\s,;]+/).filter(Boolean);
-var ops = [];
-for (var i = 0; i < tokens.length; i++) {
-var t = tokens[i].replace(/#.*$/, "");
-if (!t) continue;
-var m = /^P?([0-7])(?:\^(\d+))?$/i.exec(t);
-if (!m) throw new Error("Unrecognized L02 opcode token: " + tokens[i]);
-var code = parseInt(m[1], 10);
-var count = m[2] ? parseInt(m[2], 10) : 1;
-if (count < 1 || count > 16384) throw new Error("Opcode repeat count out of bounds: " + count);
-for (var c = 0; c < count; c++) ops.push(code);
-}
-if (!ops.length) throw new Error("No P0..P7 opcodes found.");
-if (ops[ops.length - 1] !== 7) ops.push(7);
-return ops;
-}
-var _preimageCache = Object.create(null);
-function expandPreimages(targetCrcIn, targetDsnapIn) {
-var targetCrc = Math.trunc(targetCrcIn);
-var targetDsnap = Math.trunc(targetDsnapIn);
-if (targetCrc < 0 || targetDsnap < 0 || targetCrc + targetDsnap > 14) {
-throw new RangeError("L02 preimage tree depth must satisfy 0 <= CRC_v2 + D_snap <= 14.");
-}
-var cacheKey = targetCrc + ":" + targetDsnap;
-if (_preimageCache[cacheKey]) return _preimageCache[cacheKey];
-var states = [[0, 0, 0, 0]];
-var totalSteps = targetCrc + targetDsnap;
-for (var depth = 0; depth < totalSteps; depth++) {
-var nextMap = Object.create(null);
-var nextList = [];
-for (var i = 0; i < states.length; i++) {
-var s = states[i];
-var ca = s[0], cb = s[1], g = s[2], d = s[3];
-if (g < targetCrc) {
-var p0 = stepRev53Raw(0, ca, cb);
-if (p0[0] !== 0 || p0[1] !== 0) {
-var fw0 = stepFwd53Raw(p0[0], p0[1]);
-if (fw0[0] === 0 && fw0[1] === ca && fw0[2] === cb) {
-var k0 = p0[0] + "," + p0[1] + "," + (g + 1) + "," + d;
-if (!nextMap[k0]) { nextMap[k0] = 1; nextList.push([p0[0], p0[1], g + 1, d]); }
-}
-}
-}
-if (d < targetDsnap) {
-for (var op = 1; op <= 4; op++) {
-var px = stepRev53Raw(op, ca, cb);
-var fwx = stepFwd53Raw(px[0], px[1]);
-if (fwx[0] === op && fwx[1] === ca && fwx[2] === cb) {
-var kx = px[0] + "," + px[1] + "," + g + "," + (d + 1);
-if (!nextMap[kx]) { nextMap[kx] = 1; nextList.push([px[0], px[1], g, d + 1]); }
-}
-}
-}
-}
-states = nextList;
-}
-var unique = Object.create(null);
-var all = [];
-for (var j = 0; j < states.length; j++) {
-if (states[j][2] === targetCrc && states[j][3] === targetDsnap) {
-var uk = states[j][0] + "," + states[j][1];
-if (!unique[uk]) { unique[uk] = 1; all.push([states[j][0], states[j][1]]); }
-}
-}
-var orderedCone = [];
-for (var m = 0; m < all.length; m++) {
-if (all[m][0] >= all[m][1] && all[m][1] >= 1) orderedCone.push([all[m][0], all[m][1]]);
-}
-orderedCone.sort(function (x, y) { return x[0] !== y[0] ? (x[0] - y[0]) : (x[1] - y[1]); });
-var evenEven = [];
-var basalWindow = [];
-var basalSet = Object.create(null);
-for (var c = 0; c < orderedCone.length; c++) {
-var pa = orderedCone[c][0], pb = orderedCone[c][1];
-if ((pa & 1) === 0 && (pb & 1) === 0) evenEven.push([pa, pb]);
-if (pa >= 5 && pa <= 39 && pb >= 1 && pb <= 7) {
-basalWindow.push([pa, pb]);
-basalSet[pa + "," + pb] = 1;
-}
-}
-var census = {
-targetCrc: targetCrc,
-targetDsnap: targetDsnap,
-lRad: targetCrc + 2 * targetDsnap,
-all: all,
-orderedCone: orderedCone,
-evenEven: evenEven,
-basalWindow: basalWindow,
-basalSet: basalSet
-};
-_preimageCache[cacheKey] = census;
-return census;
-}
-function rankNearestSubset(a0, b0, pairs, limit) {
-var cap = Math.max(1, Math.trunc(limit || 5));
-var scored = [];
-for (var i = 0; i < pairs.length; i++) {
-var pa = pairs[i][0], pb = pairs[i][1];
-var da = pa - a0, db = pb - b0;
-if (Math.abs(da) > CEIL_SQ53 || Math.abs(db) > CEIL_SQ53 || Math.abs(pa) > CEIL_SQ53 || Math.abs(pb) > CEIL_SQ53) {
-throw new RangeError("53-bit ceiling 94,906,265 exceeded in solveNearestGate.");
-}
-var dist2 = da * da + db * db;
-var norm = pa * pa - 2 * pb * pb;
-scored.push({ a: pa, b: pb, da: da, db: db, dist2: dist2, norm: norm });
-}
-scored.sort(function (x, y) {
-if (x.dist2 !== y.dist2) return x.dist2 - y.dist2;
-var ax = Math.abs(x.norm), ay = Math.abs(y.norm);
-if (ax !== ay) return ax - ay;
-return x.a !== y.a ? (x.a - y.a) : (x.b - y.b);
-});
-return scored.slice(0, cap);
-}
-function solveNearestGate(aIn, bIn, opts) {
-var cfg = opts || {};
-var a0 = Math.trunc(typeof aIn === "number" ? aIn : Number(aIn));
-var b0 = Math.trunc(typeof bIn === "number" ? bIn : Number(bIn));
-if (Math.abs(a0) > CEIL_SQ53 || Math.abs(b0) > CEIL_SQ53) {
-throw new RangeError("53-bit ceiling 94,906,265 exceeded in solveNearestGate.");
-}
-var tCrc = cfg.targetCrc !== undefined ? cfg.targetCrc : 4;
-var tDsnap = cfg.targetDsnap !== undefined ? cfg.targetDsnap : 4;
-var lim = cfg.limit || 5;
-var census = expandPreimages(tCrc, tDsnap);
-return {
-origin: [a0, b0],
-targetGate: [census.targetCrc, census.targetDsnap],
-censusCounts: {
-all: census.all.length,
-orderedCone: census.orderedCone.length,
-evenEven: census.evenEven.length,
-basalWindow: census.basalWindow.length
-},
-nearestAll: rankNearestSubset(a0, b0, census.all, lim),
-nearestOrdered: rankNearestSubset(a0, b0, census.orderedCone, lim),
-nearestEvenEven: rankNearestSubset(a0, b0, census.evenEven, lim),
-nearestBasal: rankNearestSubset(a0, b0, census.basalWindow, lim)
-};
-}
-function toSafe53OrNull(val) {
-if (typeof val === "number") {
-if (!Number.isInteger(val) || Math.abs(val) > CEIL_SQ53) return null;
-return val;
-}
-if (val && typeof val.toString === "function") {
-var s = val.toString(10);
-if (s.length <= 8) {
-var parsed = parseInt(s, 10);
-if (Math.abs(parsed) <= CEIL_SQ53) return parsed;
-}
-}
-return null;
-}
-function pairKeyStr(p) {
-return p[0].toString(10) + "," + p[1].toString(10);
-}
-function computeNormKey(aIn, bIn, a53, b53) {
-if (a53 !== null && b53 !== null) {
-var n53 = a53 * a53 - 2 * b53 * b53;
-return { val: n53, str: String(n53), negStr: n53 === 0 ? "0" : String(-n53), isZero: n53 === 0 };
-}
-var Z = getZInt();
-if (Z) {
-var nz = Z.normZ2([aIn, bIn]);
-return { val: nz, str: nz.toString(10), negStr: nz.neg().toString(10), isZero: nz.isZero() };
-}
-throw new RangeError("53-bit ceiling 94,906,265 exceeded in scanCollisions — attach zint_wasm brick.");
-}
-function formatRhoScaleTag(diffCrc) {
-if (diffCrc === 2) return "(2,0)x Binary Octave";
-if (diffCrc === -2) return "1/2x Binary Half-Octave";
-if (diffCrc === 1) return "(0,1)x Rho Partner";
-if (diffCrc === -1) return "1/(0,1) Rho Partner";
-return "Rho^" + diffCrc + " Core Partner";
-}
-function scanCollisions(pairIn, refBank, opts) {
-var cfg = opts || {};
-var aIn = pairIn[0], bIn = pairIn[1];
-var a53 = toSafe53OrNull(aIn), b53 = toSafe53OrNull(bIn);
-var enc = encodeFull(aIn, bIn, false);
-var originKey = (a53 !== null ? String(a53) : aIn.toString(10)) + "," + (b53 !== null ? String(b53) : bIn.toString(10));
-var coreKey = pairKeyStr(enc.oddCore);
-var coreNonZero = coreKey !== "0,0";
-var normInfo = computeNormKey(aIn, bIn, a53, b53);
-var basalSet = cfg.checkBasal44 === false ? null : expandPreimages(4, 4).basalSet;
-var inBasal = Boolean(basalSet && a53 !== null && b53 !== null && basalSet[a53 + "," + b53]);
-var excludeId = cfg.excludeId !== undefined && cfg.excludeId !== null ? String(cfg.excludeId) : null;
-var list = Array.isArray(refBank) ? refBank : [];
-var hits = [];
-var counts = { iso_twin: 0, rho_octave: 0, norm_conjugate: 0, shared_basal44: 0 };
-for (var i = 0; i < list.length; i++) {
-var ref = list[i];
-if (!ref) continue;
-var refId = String(ref.id !== undefined ? ref.id : ("R" + i));
-if (excludeId !== null && refId === excludeId) continue;
-var ra = ref.a !== undefined ? ref.a : (ref.pair ? ref.pair[0] : 0);
-var rb = ref.b !== undefined ? ref.b : (ref.pair ? ref.pair[1] : 0);
-var ra53 = toSafe53OrNull(ra), rb53 = toSafe53OrNull(rb);
-var refKey = (ra53 !== null ? String(ra53) : ra.toString(10)) + "," + (rb53 !== null ? String(rb53) : rb.toString(10));
-var rEnc = encodeFull(ra, rb, false);
-var rNorm = computeNormKey(ra, rb, ra53, rb53);
-var isExact = (originKey === refKey);
-if (isExact) {
-counts.iso_twin++;
-hits.push({
-kind: "iso_twin",
-id: refId,
-label: ref.label || refId,
-pair: [ra, rb],
-crcV2: rEnc.crcV2,
-dSnap: rEnc.dSnap,
-diffCrc: 0,
-norm: rNorm.val,
-tag: "Exact Register Twin"
-});
-continue;
-}
-if (coreNonZero && pairKeyStr(rEnc.oddCore) === coreKey) {
-var diff = enc.crcV2 - rEnc.crcV2;
-counts.rho_octave++;
-hits.push({
-kind: "rho_octave",
-id: refId,
-label: ref.label || refId,
-pair: [ra, rb],
-crcV2: rEnc.crcV2,
-dSnap: rEnc.dSnap,
-diffCrc: diff,
-norm: rNorm.val,
-tag: formatRhoScaleTag(diff)
-});
-}
-if (!normInfo.isZero && rNorm.str === normInfo.negStr) {
-counts.norm_conjugate++;
-hits.push({
-kind: "norm_conjugate",
-id: refId,
-label: ref.label || refId,
-pair: [ra, rb],
-crcV2: rEnc.crcV2,
-dSnap: rEnc.dSnap,
-diffCrc: enc.crcV2 - rEnc.crcV2,
-norm: rNorm.val,
-tag: "Opposite-Sign Norm Conjugate"
-});
-}
-if (inBasal && ra53 !== null && rb53 !== null && basalSet[ra53 + "," + rb53]) {
-counts.shared_basal44++;
-hits.push({
-kind: "shared_basal44",
-id: refId,
-label: ref.label || refId,
-pair: [ra, rb],
-crcV2: rEnc.crcV2,
-dSnap: rEnc.dSnap,
-diffCrc: enc.crcV2 - rEnc.crcV2,
-norm: rNorm.val,
-tag: "Shared Basal (4,4) Stencil"
-});
-}
-}
-return {
-origin: [aIn, bIn],
-crcV2: enc.crcV2,
-dSnap: enc.dSnap,
-oddCore: enc.oddCore,
-norm: normInfo.val,
-isBasal44: inBasal,
-counts: counts,
-hits: hits
-};
-}
-function isBasal44Fn(a, b) {
-return Boolean(expandPreimages(4, 4).basalSet[Math.trunc(a) + "," + Math.trunc(b)]);
-}
-function s38ForcedSignFn(c, d, d0) {
-return getZInt() ? s38ForcedSignZ(c, d, d0) : s38ForcedSign53(c, d, d0);
-}
-DQF.defineBrick({
-id: "dqf.l02_tape",
-requires: [],
-optional: ["zint.uleb128"],
-legacyAlias: "l02",
-doc: {
-summary: "Bidirectional L02 (P0..P7) Syracuse contraction codec & S38 division-free preimage stepper.",
-in: "[a, b] coordinate in Z[sqrt(2)]",
-out: "number[] P0..P7 opcode tape to #@(0,0) (decode replays exact [a, b] from origin)",
-guards: [
-"Use floor-by-2 arithmetic across all 4 quadrants (never Math.trunc(x/2) on negative odd values) and preserve S38 Zone-II' bijection."
-]
-},
-datum: function () { return [0, 0]; },
-create: function (ports) {
-zintPortResolver = ports.optional;
-return {
-stepFwd: stepFwd,
-stepRev: stepRev,
-encodeFull: encodeFull,
-decodeFull: decodeFull,
-encode: function (pair) { return encodeFull(pair[0], pair[1], false).ops; },
-decode: function (ops) { return decodeFull(ops).pair; },
-format: formatCompact,
-parse: parseText,
-expandPreimages: expandPreimages,
-solveNearestGate: solveNearestGate,
-scanCollisions: scanCollisions,
-isBasal44: isBasal44Fn,
-s38ForcedSign: s38ForcedSignFn,
-ops: {
-encodeFull: encodeFull,
-decodeFull: decodeFull,
-format: formatCompact,
-parse: parseText,
-expandPreimages: expandPreimages,
-solveNearestGate: solveNearestGate,
-scanCollisions: scanCollisions,
-isBasal44: isBasal44Fn,
-s38ForcedSign: s38ForcedSignFn
-},
-verify: function () {
-var s08 = encodeFull(17, 4, false);
-if (s08.ops.join(",") !== "2,0,4,2,3,7" || s08.crcV2 !== 1 || s08.dSnap !== 4) return false;
-var s09 = encodeFull(255, 127, false);
-if (s09.crcV2 !== 13 || s09.dSnap !== 2) return false;
-var s10 = encodeFull(4161, 520, false);
-if (s10.crcV2 !== 8 || s10.dSnap !== 9) return false;
-var c44 = expandPreimages(4, 4);
-if (c44.all.length !== 2762 || c44.orderedCone.length !== 351 || c44.evenEven.length !== 94 || c44.basalWindow.length !== 31) return false;
-var b0 = c44.basalWindow[0], b1 = c44.basalWindow[1];
-var radar = scanCollisions([14, 10], [
-{ id: "R_ISO", a: 14, b: 10 },
-{ id: "R_CORE", a: 7, b: 5 },
-{ id: "R_RHO", a: 10, b: 7 },
-{ id: "R_CONJ", a: 2, b: 0 }
-]);
-if (radar.counts.iso_twin !== 1 || radar.counts.rho_octave !== 2 || radar.counts.norm_conjugate !== 1) return false;
-var bRadar = scanCollisions(b0, [{ id: "R_BASAL", a: b1[0], b: b1[1] }]);
-if (bRadar.counts.shared_basal44 !== 1) return false;
-var quads = [[-14, 12], [38, -25], [-38, 25], [-17, -4], [0, -9], [-15, 0], [-99, 70], [-1, 1], [-7, 5]];
-var Z = getZInt();
-for (var i = 0; i < quads.length; i++) {
-var qa = quads[i][0], qb = quads[i][1];
-var enc = encodeFull(qa, qb, false);
-var dec = decodeFull(enc.ops);
-var okEq = Z ? (dec.a.eq(qa) && dec.b.eq(qb)) : (dec.a === qa && dec.b === qb);
-if (!enc.reachedZero || !okEq || !dec.s38Canonical) return false;
-}
-return true;
-}
-};
-}
-}, install_l02_tape);
-return DQF;
-}
-if (root.DQF && typeof root.DQF.use === "function") {
-root.DQF.use(install_l02_tape);
-}
-if (root.DQF) root.DQF.install_l02_tape = install_l02_tape;
-if (typeof module !== "undefined" && module.exports) {
-module.exports = { install_l02_tape: install_l02_tape };
-}
+/* @dqf-brick src/l02_tape.js (49622 B) */
+/* ============================================================================
+ * Auto-compiled by tools/dqfc.py (v2 4-Tier Unsigned-Rail) from src/dqf/l02_tape.cart.dqf
+ * Bricks (1): dqf.l02_tape
+ * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0.
+ * ============================================================================ */
+(function initCompiledDqfModule(root) {
+  "use strict";
+
+  function install_l02_tape(DQF) {
+    var cleanZero = DQF.cleanZero;
+    var assertOrbitalPort = DQF.assertOrbitalPort;
+
+    function floorShr1(x) {
+      var r = x % 2;
+      return cleanZero(r === 0 ? (x / 2) : ((x - 1) / 2));
+    }
+
+    function assertSafeNonNegZeroInt(val, label) {
+      if (typeof val !== "number" || !Number.isSafeInteger(val) || Object.is(val, -0)) {
+        throw new RangeError(label + ": expected safe non-(-0) integer, got " + String(val) + " (CLASS-39).");
+      }
+      return cleanZero(val);
+    }
+
+    function copyIntArray(vec) {
+      var out = [];
+      for (var i = 0; i < vec.length; i++) {
+        out.push(assertSafeNonNegZeroInt(vec[i], "dqf vector[" + i + "]"));
+      }
+      return out;
+    }
+
+    (function registerCartridgeScope_0() {
+      var _compiledOpsRef = null;
+      var _registeredBrick = DQF.defineBrick({
+        id: "dqf.l02_tape",
+        kind: "duplex",
+        requires: [],
+        optional: ["zint.uleb128"],
+        legacyAlias: "l02",
+        pins: { in: "z2_pair", out: "l02_ops" },
+        doc: {
+          summary: "Bidirectional L02 (P0..P7) Syracuse contraction codec & S38 division-free preimage stepper.",
+          in: "[a, b] coordinate in Z[sqrt(2)]",
+          out: "number[] P0..P7 opcode tape to #@(0,0) (decode replays exact [a, b] from origin)",
+          rosettaRef: ["KERNEL", "L02", "S08", "S09", "S10", "S28", "S37", "S38"],
+          guards: ["Use floor-by-2 arithmetic across all 4 quadrants (never Math.trunc(x/2) on negative odd values) and preserve S38 Zone-II' bijection."]
+        },
+        datum: function () { return [0, 0]; },
+        create: function (ports) {
+          // --- Enclosed `BASE` Chamber `dqf.base.l02_p0_chamber` (alias: `p0_bus`, rail: `u27_mul_rail`, R=54794158) ---
+          var CHAMBER_P0_BUS_R = 54794158;
+          var CHAMBER_P0_BUS_MAX = 109588316;
+          var CHAMBER_P0_BUS_FUSE = 4294967295;
+          function orbFwd_p0_bus_0_p0(bus, inOff, outOff) {
+            var R = 54794158, RAIL_MAX = 109588316, FUSE = 4294967295;
+            var Wa = bus[inOff + 0];
+            var Wb = bus[inOff + 1];
+            if (Wa === 4294967295 || Wa > 109588316 || Wb === 4294967295 || Wb > 109588316) {
+              bus[outOff + 0] = FUSE;
+              bus[outOff + 1] = FUSE;
+              return false;
+            }
+            if (!((((Wa & 1) ^ (R & 1)) === 0))) {
+              bus[outOff + 0] = FUSE;
+              bus[outOff + 1] = FUSE;
+              return false;
+            }
+            var _o0 = Wb;
+            var _o1 = floorShr1(Wa + R);
+            if (_o0 < 0 || _o0 > RAIL_MAX || _o1 < 0 || _o1 > RAIL_MAX) {
+              bus[outOff + 0] = FUSE;
+              bus[outOff + 1] = FUSE;
+              return false;
+            }
+            bus[outOff + 0] = _o0;
+            bus[outOff + 1] = _o1;
+            return true;
+          }
+          function orbRev_p0_bus_0_p0(bus, outOff, inOff) {
+            var R = 54794158, RAIL_MAX = 109588316, FUSE = 4294967295;
+            var Wc = bus[outOff + 0];
+            var Wd = bus[outOff + 1];
+            if (Wc === 4294967295 || Wc > 109588316 || Wd === 4294967295 || Wd > 109588316) {
+              bus[inOff + 0] = FUSE;
+              bus[inOff + 1] = FUSE;
+              return false;
+            }
+            if (!(((Wd >= 27397079) && (Wd <= 82191237)))) {
+              bus[inOff + 0] = FUSE;
+              bus[inOff + 1] = FUSE;
+              return false;
+            }
+            var _i0 = ((Wd * 2) - R);
+            var _i1 = Wc;
+            if (_i0 < 0 || _i0 > RAIL_MAX || _i1 < 0 || _i1 > RAIL_MAX) {
+              bus[inOff + 0] = FUSE;
+              bus[inOff + 1] = FUSE;
+              return false;
+            }
+            bus[inOff + 0] = _i0;
+            bus[inOff + 1] = _i1;
+            return true;
+          }
+          function createChamber_p0_bus() {
+            var bus = new Uint32Array(4);
+            for (var bi = 0; bi < 4; bi++) bus[bi] = 54794158;
+            var lastTripped = 0;
+      
+            function latchTailFuseFwd(fromStage) {
+              lastTripped = 1;
+              if (fromStage <= 1) { for (var k = 0; k < 2; k++) bus[2 + k] = 4294967295; }
+            }
+      
+            function latchHeadFuseRev(fromStage) {
+              lastTripped = 1;
+              if (fromStage >= 0) { for (var k = 0; k < 2; k++) bus[0 + k] = 4294967295; }
+            }
+      
+            function stepBusFwd(unsignedIn) {
+              if (!Array.isArray(unsignedIn) || unsignedIn.length !== 2) {
+                throw new RangeError("dqf.l02_tape.p0_bus.stepBusFwd: expected 2-wire array on u27_mul_rail.");
+              }
+              for (var i = 0; i < 2; i++) {
+                var v = assertSafeNonNegZeroInt(unsignedIn[i], "dqf.l02_tape.p0_bus.in[" + i + "]");
+                if (v < 0 || v > 109588316) {
+                  latchTailFuseFwd(1);
+                  throw new RangeError("dqf.l02_tape.p0_bus: BULKHEAD_IN clamp rejected wire " + v + " outside [0..109588316].");
+                }
+                bus[i] = v;
+              }
+              lastTripped = 0;
+              if (!orbFwd_p0_bus_0_p0(bus, 0, 2)) {
+                latchTailFuseFwd(1);
+                throw new RangeError("dqf.l02_tape.p0_bus: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage p0 (OP_FWD).");
+              }
+              return [bus[2], bus[3]];
+            }
+      
+            function stepBusRev(unsignedOut) {
+              if (!Array.isArray(unsignedOut) || unsignedOut.length !== 2) {
+                throw new RangeError("dqf.l02_tape.p0_bus.stepBusRev: expected 2-wire array on u27_mul_rail.");
+              }
+              for (var i = 0; i < 2; i++) {
+                var v = assertSafeNonNegZeroInt(unsignedOut[i], "dqf.l02_tape.p0_bus.out[" + i + "]");
+                if (v < 0 || v > 109588316) {
+                  latchHeadFuseRev(0);
+                  throw new RangeError("dqf.l02_tape.p0_bus: BULKHEAD_OUT clamp rejected wire " + v + " outside [0..109588316].");
+                }
+                bus[2 + i] = v;
+              }
+              lastTripped = 0;
+              if (!orbRev_p0_bus_0_p0(bus, 2, 0)) {
+                latchHeadFuseRev(0);
+                throw new RangeError("dqf.l02_tape.p0_bus: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage p0 (OP_REV).");
+              }
+              return [bus[0], bus[1]];
+            }
+      
+            function stepSignedFwd(signedIn) {
+              if (!Array.isArray(signedIn) || signedIn.length !== 2) {
+                throw new RangeError("dqf.l02_tape.p0_bus.stepSignedFwd: expected 2-element signed vector.");
+              }
+              var uIn = [];
+              for (var i = 0; i < 2; i++) {
+                var s = assertSafeNonNegZeroInt(signedIn[i], "dqf.l02_tape.p0_bus.signedIn[" + i + "]");
+                if (s < -54794158 || s > 54794158) {
+                  latchTailFuseFwd(1);
+                  throw new RangeError("dqf.l02_tape.p0_bus: signed input " + s + " exceeds u27_mul_rail +-R (54794158).");
+                }
+                uIn.push(s + 54794158);
+              }
+              var uOut = stepBusFwd(uIn);
+              var sOut = [];
+              for (var j = 0; j < 2; j++) sOut.push(cleanZero(uOut[j] - 54794158));
+              return sOut;
+            }
+      
+            function stepSignedRev(signedOut) {
+              if (!Array.isArray(signedOut) || signedOut.length !== 2) {
+                throw new RangeError("dqf.l02_tape.p0_bus.stepSignedRev: expected 2-element signed vector.");
+              }
+              var uOut = [];
+              for (var i = 0; i < 2; i++) {
+                var s = assertSafeNonNegZeroInt(signedOut[i], "dqf.l02_tape.p0_bus.signedOut[" + i + "]");
+                if (s < -54794158 || s > 54794158) {
+                  latchHeadFuseRev(0);
+                  throw new RangeError("dqf.l02_tape.p0_bus: signed output " + s + " exceeds u27_mul_rail +-R (54794158).");
+                }
+                uOut.push(s + 54794158);
+              }
+              var uIn = stepBusRev(uOut);
+              var sIn = [];
+              for (var j = 0; j < 2; j++) sIn.push(cleanZero(uIn[j] - 54794158));
+              return sIn;
+            }
+      
+            function inspectBus() {
+              return {
+                chamberId: "dqf.base.l02_p0_chamber",
+                rail: "u27_mul_rail",
+                railR: 54794158,
+                railMax: 109588316,
+                railFuse: 4294967295,
+                tripped: lastTripped,
+                stages: [
+                  { stage: "IN", raw: [bus[0], bus[1]], delta: [(bus[0] === 4294967295 ? "BREAKER" : cleanZero(bus[0] - 54794158)), (bus[1] === 4294967295 ? "BREAKER" : cleanZero(bus[1] - 54794158))] },
+            { stage: "p0", raw: [bus[2], bus[3]], delta: [(bus[2] === 4294967295 ? "BREAKER" : cleanZero(bus[2] - 54794158)), (bus[3] === 4294967295 ? "BREAKER" : cleanZero(bus[3] - 54794158))] }
+                ]
+              };
+            }
+      
+            return {
+              stepBusFwd: stepBusFwd,
+              stepBusRev: stepBusRev,
+              stepSignedFwd: stepSignedFwd,
+              stepSignedRev: stepSignedRev,
+              inspectBus: inspectBus
+            };
+          }
+          var chamber_p0_bus = createChamber_p0_bus();
+          // --- Enclosed `BASE` Chamber `dqf.base.l02_odd_chamber` (alias: `odd_bus`, rail: `u27_mul_rail`, R=54794158) ---
+          var CHAMBER_ODD_BUS_R = 54794158;
+          var CHAMBER_ODD_BUS_MAX = 109588316;
+          var CHAMBER_ODD_BUS_FUSE = 4294967295;
+          function orbFwd_odd_bus_0_snap(bus, inOff, outOff) {
+            var R = 54794158, RAIL_MAX = 109588316, FUSE = 4294967295;
+            var Wa = bus[inOff + 0];
+            var Wb = bus[inOff + 1];
+            if (Wa === 4294967295 || Wa > 109588316 || Wb === 4294967295 || Wb > 109588316) {
+              bus[outOff + 0] = FUSE;
+              bus[outOff + 1] = FUSE;
+              bus[outOff + 2] = FUSE;
+              return false;
+            }
+            if (!((((Wa & 1) ^ (R & 1)) !== 0))) {
+              bus[outOff + 0] = FUSE;
+              bus[outOff + 1] = FUSE;
+              bus[outOff + 2] = FUSE;
+              return false;
+            }
+            var s = (((((Wa < R) ? 1 : 0) ^ ((Wb <= R) ? 1 : 0)) !== 0) ? -1 : 1);
+            var d0 = (1 - ((Wb & 1) ^ (R & 1)));
+            var _o0 = (((R + 1) + (1 - s)) + d0);
+            var _o1 = (((R * 2) + ((s === 1) ? (Wb - R) : -((Wb - R)))) - floorShr1(((Wa + R) - 1)));
+            var _o2 = floorShr1((((((R * 2) + R) + ((s === 1) ? (Wa - R) : -((Wa - R)))) + d0) - Wb));
+            if (_o0 < 0 || _o0 > RAIL_MAX || _o1 < 0 || _o1 > RAIL_MAX || _o2 < 0 || _o2 > RAIL_MAX) {
+              bus[outOff + 0] = FUSE;
+              bus[outOff + 1] = FUSE;
+              bus[outOff + 2] = FUSE;
+              return false;
+            }
+            bus[outOff + 0] = _o0;
+            bus[outOff + 1] = _o1;
+            bus[outOff + 2] = _o2;
+            return true;
+          }
+          function orbRev_odd_bus_0_snap(bus, outOff, inOff) {
+            var R = 54794158, RAIL_MAX = 109588316, FUSE = 4294967295;
+            var Wop = bus[outOff + 0];
+            var Wc = bus[outOff + 1];
+            var Wd = bus[outOff + 2];
+            if (Wop === 4294967295 || Wop > 109588316 || Wc === 4294967295 || Wc > 109588316 || Wd === 4294967295 || Wd > 109588316) {
+              bus[inOff + 0] = FUSE;
+              bus[inOff + 1] = FUSE;
+              return false;
+            }
+            if (!(((Wop >= (R + 1)) && (Wop <= (R + 4))))) {
+              bus[inOff + 0] = FUSE;
+              bus[inOff + 1] = FUSE;
+              return false;
+            }
+            var s = (((Wop - R) <= 2) ? 1 : -1);
+            var d0 = (((Wop - R) - 1) & 1);
+            var u = (((Wc - R) * 2) - 1);
+            var v = (((Wd - R) * 2) - d0);
+            var _i0 = ((R + u) + ((s === 1) ? (v * 2) : -((v * 2))));
+            var _i1 = ((R + ((s === 1) ? u : -(u))) + v);
+            if (_i0 < 0 || _i0 > RAIL_MAX || _i1 < 0 || _i1 > RAIL_MAX) {
+              bus[inOff + 0] = FUSE;
+              bus[inOff + 1] = FUSE;
+              return false;
+            }
+            bus[inOff + 0] = _i0;
+            bus[inOff + 1] = _i1;
+            return true;
+          }
+          function createChamber_odd_bus() {
+            var bus = new Uint32Array(5);
+            for (var bi = 0; bi < 5; bi++) bus[bi] = 54794158;
+            var lastTripped = 0;
+      
+            function latchTailFuseFwd(fromStage) {
+              lastTripped = 1;
+              if (fromStage <= 1) { for (var k = 0; k < 3; k++) bus[2 + k] = 4294967295; }
+            }
+      
+            function latchHeadFuseRev(fromStage) {
+              lastTripped = 1;
+              if (fromStage >= 0) { for (var k = 0; k < 2; k++) bus[0 + k] = 4294967295; }
+            }
+      
+            function stepBusFwd(unsignedIn) {
+              if (!Array.isArray(unsignedIn) || unsignedIn.length !== 2) {
+                throw new RangeError("dqf.l02_tape.odd_bus.stepBusFwd: expected 2-wire array on u27_mul_rail.");
+              }
+              for (var i = 0; i < 2; i++) {
+                var v = assertSafeNonNegZeroInt(unsignedIn[i], "dqf.l02_tape.odd_bus.in[" + i + "]");
+                if (v < 0 || v > 109588316) {
+                  latchTailFuseFwd(1);
+                  throw new RangeError("dqf.l02_tape.odd_bus: BULKHEAD_IN clamp rejected wire " + v + " outside [0..109588316].");
+                }
+                bus[i] = v;
+              }
+              lastTripped = 0;
+              if (!orbFwd_odd_bus_0_snap(bus, 0, 2)) {
+                latchTailFuseFwd(1);
+                throw new RangeError("dqf.l02_tape.odd_bus: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage snap (OP_FWD).");
+              }
+              return [bus[2], bus[3], bus[4]];
+            }
+      
+            function stepBusRev(unsignedOut) {
+              if (!Array.isArray(unsignedOut) || unsignedOut.length !== 3) {
+                throw new RangeError("dqf.l02_tape.odd_bus.stepBusRev: expected 3-wire array on u27_mul_rail.");
+              }
+              for (var i = 0; i < 3; i++) {
+                var v = assertSafeNonNegZeroInt(unsignedOut[i], "dqf.l02_tape.odd_bus.out[" + i + "]");
+                if (v < 0 || v > 109588316) {
+                  latchHeadFuseRev(0);
+                  throw new RangeError("dqf.l02_tape.odd_bus: BULKHEAD_OUT clamp rejected wire " + v + " outside [0..109588316].");
+                }
+                bus[2 + i] = v;
+              }
+              lastTripped = 0;
+              if (!orbRev_odd_bus_0_snap(bus, 2, 0)) {
+                latchHeadFuseRev(0);
+                throw new RangeError("dqf.l02_tape.odd_bus: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage snap (OP_REV).");
+              }
+              return [bus[0], bus[1]];
+            }
+      
+            function stepSignedFwd(signedIn) {
+              if (!Array.isArray(signedIn) || signedIn.length !== 2) {
+                throw new RangeError("dqf.l02_tape.odd_bus.stepSignedFwd: expected 2-element signed vector.");
+              }
+              var uIn = [];
+              for (var i = 0; i < 2; i++) {
+                var s = assertSafeNonNegZeroInt(signedIn[i], "dqf.l02_tape.odd_bus.signedIn[" + i + "]");
+                if (s < -54794158 || s > 54794158) {
+                  latchTailFuseFwd(1);
+                  throw new RangeError("dqf.l02_tape.odd_bus: signed input " + s + " exceeds u27_mul_rail +-R (54794158).");
+                }
+                uIn.push(s + 54794158);
+              }
+              var uOut = stepBusFwd(uIn);
+              var sOut = [];
+              for (var j = 0; j < 3; j++) sOut.push(cleanZero(uOut[j] - 54794158));
+              return sOut;
+            }
+      
+            function stepSignedRev(signedOut) {
+              if (!Array.isArray(signedOut) || signedOut.length !== 3) {
+                throw new RangeError("dqf.l02_tape.odd_bus.stepSignedRev: expected 3-element signed vector.");
+              }
+              var uOut = [];
+              for (var i = 0; i < 3; i++) {
+                var s = assertSafeNonNegZeroInt(signedOut[i], "dqf.l02_tape.odd_bus.signedOut[" + i + "]");
+                if (s < -54794158 || s > 54794158) {
+                  latchHeadFuseRev(0);
+                  throw new RangeError("dqf.l02_tape.odd_bus: signed output " + s + " exceeds u27_mul_rail +-R (54794158).");
+                }
+                uOut.push(s + 54794158);
+              }
+              var uIn = stepBusRev(uOut);
+              var sIn = [];
+              for (var j = 0; j < 2; j++) sIn.push(cleanZero(uIn[j] - 54794158));
+              return sIn;
+            }
+      
+            function inspectBus() {
+              return {
+                chamberId: "dqf.base.l02_odd_chamber",
+                rail: "u27_mul_rail",
+                railR: 54794158,
+                railMax: 109588316,
+                railFuse: 4294967295,
+                tripped: lastTripped,
+                stages: [
+                  { stage: "IN", raw: [bus[0], bus[1]], delta: [(bus[0] === 4294967295 ? "BREAKER" : cleanZero(bus[0] - 54794158)), (bus[1] === 4294967295 ? "BREAKER" : cleanZero(bus[1] - 54794158))] },
+            { stage: "snap", raw: [bus[2], bus[3], bus[4]], delta: [(bus[2] === 4294967295 ? "BREAKER" : cleanZero(bus[2] - 54794158)), (bus[3] === 4294967295 ? "BREAKER" : cleanZero(bus[3] - 54794158)), (bus[4] === 4294967295 ? "BREAKER" : cleanZero(bus[4] - 54794158))] }
+                ]
+              };
+            }
+      
+            return {
+              stepBusFwd: stepBusFwd,
+              stepBusRev: stepBusRev,
+              stepSignedFwd: stepSignedFwd,
+              stepSignedRev: stepSignedRev,
+              inspectBus: inspectBus
+            };
+          }
+          var chamber_odd_bus = createChamber_odd_bus();
+          var zintPort = {
+            get: function () { return ports.optional("zint.uleb128"); },
+            get ops() { var p = ports.optional("zint.uleb128"); return p ? p.ops : null; },
+            get encode() { var p = ports.optional("zint.uleb128"); return p ? p.encode : null; },
+            get decode() { var p = ports.optional("zint.uleb128"); return p ? p.decode : null; },
+            get stepFwd() { var p = ports.optional("zint.uleb128"); return p ? p.stepFwd : null; },
+            get stepRev() { var p = ports.optional("zint.uleb128"); return p ? p.stepRev : null; }
+          };
+          var ROSETTA_CEIL_SQ53 = 94906265;
+          var ROSETTA_CEIL_B_NORM53 = 67108863;
+          var ROSETTA_CEIL_MUL53 = 54794158;
+          var CEIL_SQ53 = 94906265;
+          var PREIMAGE_CACHE = {};
+          function stepFwd53Raw(aIn, bIn) {
+            /* @dqf:L38 [% LEVER] */
+            if (Math.abs(aIn) > CEIL_SQ53 || Math.abs(bIn) > CEIL_SQ53) {
+            throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepFwd53Raw.");
+            }
+            if (aIn === 0 && bIn === 0) return [7, 0, 0];
+            if ((aIn & 1) === 0) return [0, cleanZero(bIn), floorShr1(aIn)];
+            var aNeg = aIn < 0 ? 1 : 0;
+            var bLe0 = bIn <= 0 ? 1 : 0;
+            var s = 1 - 2 * (aNeg ^ bLe0);
+            var d0 = 1 ^ (bIn & 1);
+            var op = 1 + (1 - s) + d0;
+            var c = cleanZero(s * bIn - floorShr1(aIn));
+            var d = floorShr1(s * aIn - bIn + 1);
+            return [op, c, d];
+            
+          }
+          function stepRev53Raw(op, c53, d53) {
+            /* @dqf:L56 [% LEVER] */
+            if (Math.abs(c53) > CEIL_SQ53 || Math.abs(d53) > CEIL_SQ53) {
+            throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepRev53Raw.");
+            }
+            if (op === 0) return [cleanZero(2 * d53), cleanZero(c53)];
+            if (op >= 1 && op <= 4) {
+            var idx = op - 1, s = idx < 2 ? 1 : -1, d0 = idx & 1;
+            var u = 2 * c53 - 1, v = 2 * d53 - d0;
+            return [cleanZero(u + 2 * v * s), cleanZero(u * s + v)];
+            }
+            if (op === 5) return [cleanZero(3 * c53 + 4 * d53), cleanZero(2 * c53 + 3 * d53)];
+            if (op === 6) return [cleanZero(c53 + 2 * d53), cleanZero(c53 + d53)];
+            if (op === 7) return [0, 0];
+            throw new Error("Illegal L02 opcode P" + op);
+            
+          }
+          function s38ForcedSign53(c, d, d0) {
+            /* @dqf:L74 [= MESH] */
+            var u = 2 * c - 1;
+            var v = 2 * d - d0;
+            if (v === 0) return 0;
+            var uPos = u > 0, vPos = v > 0;
+            var au = Math.abs(u), av = Math.abs(v), av2 = 2 * av;
+            if (uPos === vPos) {
+            if (uPos && au >= av && au < av2) return 1;
+            if (!uPos && au > av && au < av2) return 1;
+            } else {
+            if (!uPos && au >= av && au < av2) return -1;
+            if (uPos && au > av && au < av2) return -1;
+            }
+            return 0;
+            
+          }
+          function s38ForcedSignZ(cIn, dIn, d0) {
+            /* @dqf:L92 [= MESH] */
+            var Z = zintPort.ops;
+            var c = Z.from(cIn), d = Z.from(dIn);
+            var u = c.shl(1).sub(Z.Z1);
+            var v = d.shl(1).sub(d0 === 1 ? Z.Z1 : Z.Z0);
+            if (v.isZero()) return 0;
+            var uPos = u.isPos(), vPos = v.isPos();
+            var au = u.abs(), av = v.abs(), av2 = av.shl(1);
+            if (uPos === vPos) {
+            if (uPos && au.ge(av) && au.lt(av2)) return 1;
+            if (!uPos && au.gt(av) && au.lt(av2)) return 1;
+            } else {
+            if (!uPos && au.ge(av) && au.lt(av2)) return -1;
+            if (uPos && au.gt(av) && au.lt(av2)) return -1;
+            }
+            return 0;
+            
+          }
+          function stepFwd(pair) {
+            /* @dqf:L112 [% LEVER] */
+            var aIn = pair[0], bIn = pair[1];
+            var Z = zintPort.ops;
+            if (!Z && typeof aIn === "number" && typeof bIn === "number") {
+            if (Math.abs(aIn) > CEIL_SQ53 || Math.abs(bIn) > CEIL_SQ53) {
+            throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepFwd — attach zint_wasm brick.");
+            }
+            if (aIn === 0 && bIn === 0) return { op: 7, next: [0, 0], note: "P7: #@(0,0) Datum Ground" };
+            if ((aIn & 1) === 0) {
+            return { op: 0, next: [cleanZero(bIn), floorShr1(aIn)], note: "P0: /(0,1) -> (b, a>>1)" };
+            }
+            var aNeg53 = aIn < 0 ? 1 : 0;
+            var bLe0_53 = bIn <= 0 ? 1 : 0;
+            var s53 = 1 - 2 * (aNeg53 ^ bLe0_53);
+            var d0_53 = 1 ^ (bIn & 1);
+            var op53 = 1 + (1 - s53) + d0_53;
+            var c53 = cleanZero(s53 * bIn - floorShr1(aIn));
+            var d53 = floorShr1(s53 * aIn - bIn + 1);
+            return { op: op53, next: [c53, d53], note: "P" + op53 + ": Φ_{" + (s53 > 0 ? "+1" : "-1") + "} (d0=" + d0_53 + ")" };
+            }
+            if (!Z) throw new RangeError("Non-number input in L02 stepFwd requires zint_wasm brick.");
+            var a = Z.from(aIn), b = Z.from(bIn);
+            if (a.isZero() && b.isZero()) return { op: 7, next: [Z.Z0, Z.Z0], note: "P7: #@(0,0) Datum Ground" };
+            if (!a.isOdd()) {
+            return { op: 0, next: [b, a.shr(1)], note: "P0: /(0,1) -> (b, a>>1)" };
+            }
+            var aNeg = a.isNeg() ? 1 : 0;
+            var bLe0 = (b.isNeg() || b.isZero()) ? 1 : 0;
+            var sNum = 1 - 2 * (aNeg ^ bLe0);
+            var d0 = 1 ^ (b.isOdd() ? 1 : 0);
+            var opCode = 1 + (1 - sNum) + d0;
+            var sb = sNum < 0 ? b.neg() : b;
+            var sa = sNum < 0 ? a.neg() : a;
+            var c = sb.sub(a.shr(1));
+            var d = sa.sub(b).add(Z.Z1).shr(1);
+            return { op: opCode, next: [c, d], note: "P" + opCode + ": Φ_{" + (sNum > 0 ? "+1" : "-1") + "} (d0=" + d0 + ")" };
+            
+          }
+          function stepRev(op, pair) {
+            /* @dqf:L152 [% LEVER] */
+            if (op && typeof op === "object" && pair === undefined) {
+            pair = op.next || op.pair;
+            op = op.op;
+            }
+            var Z = zintPort.ops;
+            if (!Z && typeof pair[0] === "number" && typeof pair[1] === "number") {
+            var c53 = pair[0], d53 = pair[1];
+            if (Math.abs(c53) > CEIL_SQ53 || Math.abs(d53) > CEIL_SQ53) {
+            throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepRev — attach zint_wasm brick.");
+            }
+            if (op === 0) return { prev: [cleanZero(2 * d53), cleanZero(c53)], s38Ok: true };
+            if (op >= 1 && op <= 4) {
+            var idx53 = op - 1, s53 = idx53 < 2 ? 1 : -1, d0_53 = idx53 & 1;
+            var f53 = s38ForcedSign53(c53, d53, d0_53);
+            var u53 = 2 * c53 - 1, v53 = 2 * d53 - d0_53;
+            return { prev: [cleanZero(u53 + 2 * v53 * s53), cleanZero(u53 * s53 + v53)], s38Ok: (f53 === 0 || f53 === s53) };
+            }
+            if (op === 5) return { prev: [cleanZero(3 * c53 + 4 * d53), cleanZero(2 * c53 + 3 * d53)], s38Ok: true };
+            if (op === 6) return { prev: [cleanZero(c53 + 2 * d53), cleanZero(c53 + d53)], s38Ok: true };
+            if (op === 7) return { prev: [0, 0], s38Ok: true };
+            throw new Error("Illegal L02 opcode P" + op);
+            }
+            if (!Z) throw new RangeError("Non-number input in L02 stepRev requires zint_wasm brick.");
+            var c = Z.from(pair[0]), d = Z.from(pair[1]);
+            if (op === 0) return { prev: [d.shl(1), c], s38Ok: true };
+            if (op >= 1 && op <= 4) {
+            var idx = op - 1, sNum = idx < 2 ? 1 : -1, d0 = idx & 1;
+            var forced = s38ForcedSignZ(c, d, d0);
+            var u = c.shl(1).sub(Z.Z1);
+            var v = d.shl(1).sub(d0 === 1 ? Z.Z1 : Z.Z0);
+            var prod = Z.mulZ2([u, v], [Z.Z1, Z.fromNum(sNum)]);
+            return { prev: prod, s38Ok: (forced === 0 || forced === sNum) };
+            }
+            if (op === 5) return { prev: Z.mulZ2([c, d], [Z.fromNum(3), Z.Z2]), s38Ok: true };
+            if (op === 6) return { prev: Z.mulZ2([c, d], [Z.Z1, Z.Z1]), s38Ok: true };
+            if (op === 7) return { prev: [Z.Z0, Z.Z0], s38Ok: true };
+            throw new Error("Illegal L02 opcode P" + op);
+            
+          }
+          function encodeFull(aIn, bIn, recordTrace) {
+            /* @dqf:L194 [$ becklin] */
+            var Z = zintPort.ops;
+            var use53 = !Z && typeof aIn === "number" && typeof bIn === "number";
+            var cur = use53 ? [cleanZero(Math.trunc(aIn)), cleanZero(Math.trunc(bIn))] : [Z.from(aIn), Z.from(bIn)];
+            if (use53 && (Math.abs(cur[0]) > CEIL_SQ53 || Math.abs(cur[1]) > CEIL_SQ53)) {
+            throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 encode — attach zint_wasm brick.");
+            }
+            var ops = [];
+            var trace = recordTrace ? [] : null;
+            var crcV2 = 0, dSnap = 0, lspin = 0;
+            var zeroTouches = [];
+            var oddCore = null;
+            var guard = 0;
+            
+            while (!(use53 ? (cur[0] === 0 && cur[1] === 0) : (cur[0].isZero() && cur[1].isZero())) && guard < 16384) {
+            if (!oddCore && (use53 ? ((cur[0] & 1) !== 0) : cur[0].isOdd())) oddCore = [cur[0], cur[1]];
+            guard++;
+            var before = cur;
+            var st = stepFwd(cur);
+            cur = st.next;
+            ops.push(st.op);
+            if (st.op === 0) crcV2++;
+            else if (st.op >= 1 && st.op <= 4) {
+            dSnap++;
+            if (st.op >= 3) lspin++;
+            }
+            if (trace && trace.length < 256) {
+            trace.push({ step: guard, op: "P" + st.op, before: before, after: cur, note: st.note });
+            }
+            var oneZero = use53
+            ? ((cur[0] === 0 || cur[1] === 0) && !(cur[0] === 0 && cur[1] === 0))
+            : ((cur[0].isZero() || cur[1].isZero()) && !(cur[0].isZero() && cur[1].isZero()));
+            if (oneZero && zeroTouches.length < 4) {
+            zeroTouches.push("@(" + cur[0].toString(10) + "," + cur[1].toString(10) + ")");
+            }
+            }
+            ops.push(7);
+            var reached = use53 ? (cur[0] === 0 && cur[1] === 0) : (cur[0].isZero() && cur[1].isZero());
+            if (trace) {
+            var zZero = use53 ? [0, 0] : [Z.Z0, Z.Z0];
+            trace.push({ step: guard + 1, op: "P7", before: zZero, after: zZero, note: "P7: #@(0,0) Datum Ground" });
+            }
+            if (!oddCore) oddCore = use53 ? [0, 0] : [Z.Z0, Z.Z0];
+            return {
+            ops: ops,
+            crcV2: crcV2,
+            dSnap: dSnap,
+            lRad: crcV2 + 2 * dSnap,
+            lspin: lspin,
+            oddCore: oddCore,
+            zeroTouches: zeroTouches,
+            reachedZero: reached,
+            trace: trace
+            };
+            
+          }
+          function decodeFull(opsIn) {
+            /* @dqf:L252 [$ becklin] */
+            var list = Array.isArray(opsIn) ? opsIn.slice() : opsIn.ops.slice();
+            if (list.length > 0 && list[list.length - 1] === 7) list.pop();
+            var Z = zintPort.ops;
+            var use53 = !Z;
+            var cur = use53 ? [0, 0] : [Z.Z0, Z.Z0];
+            var s38Violations = 0;
+            var unitOps = 0;
+            for (var i = list.length - 1; i >= 0; i--) {
+            var opCode = list[i];
+            if (opCode >= 5) unitOps++;
+            var r = stepRev(opCode, cur);
+            if (!r.s38Ok) s38Violations++;
+            cur = r.prev;
+            }
+            return {
+            a: cur[0],
+            b: cur[1],
+            pair: cur,
+            s38ZoneOk: s38Violations === 0,
+            s38Canonical: (s38Violations === 0 && unitOps === 0),
+            s38Violations: s38Violations,
+            unitOps: unitOps
+            };
+            
+          }
+          function encodePairToOps(pair) {
+            /* @dqf:L280 [= MESH] */
+            return encodeFull(pair[0], pair[1], false).ops;
+            
+          }
+          function decodeOpsToPair(ops) {
+            /* @dqf:L286 [= MESH] */
+            return decodeFull(ops).pair;
+            
+          }
+          function formatCompact(ops) {
+            /* @dqf:L292 [= MESH] */
+            if (!ops || !ops.length) return "[P7]";
+            var parts = [], i = 0;
+            while (i < ops.length) {
+            var op = ops[i], run = 1;
+            while (i + run < ops.length && ops[i + run] === op) run++;
+            if (run >= 4) {
+            parts.push("P" + op + "^" + run);
+            } else {
+            for (var k = 0; k < run; k++) parts.push("P" + op);
+            }
+            i += run;
+            }
+            return "[" + parts.join(", ") + "]";
+            
+          }
+          function parseText(raw) {
+            /* @dqf:L310 [= MESH] */
+            var s = String(raw || "").trim();
+            if (!s) throw new Error("Empty L02 tape input.");
+            var tokens = s.replace(/^\[|\]$/g, "").split(/[\s,;]+/).filter(Boolean);
+            var ops = [];
+            for (var i = 0; i < tokens.length; i++) {
+            var t = tokens[i].replace(/#.*$/, "");
+            if (!t) continue;
+            var m = /^P?([0-7])(?:\^(\d+))?$/i.exec(t);
+            if (!m) throw new Error("Unrecognized L02 opcode token: " + tokens[i]);
+            var code = parseInt(m[1], 10);
+            var count = m[2] ? parseInt(m[2], 10) : 1;
+            if (count < 1 || count > 16384) throw new Error("Opcode repeat count out of bounds: " + count);
+            for (var c = 0; c < count; c++) ops.push(code);
+            }
+            if (!ops.length) throw new Error("No P0..P7 opcodes found.");
+            if (ops[ops.length - 1] !== 7) ops.push(7);
+            return ops;
+            
+          }
+          function expandPreimages(targetCrcIn, targetDsnapIn) {
+            /* @dqf:L332 [= MESH] */
+            var targetCrc = Math.trunc(targetCrcIn);
+            var targetDsnap = Math.trunc(targetDsnapIn);
+            if (targetCrc < 0 || targetDsnap < 0 || targetCrc + targetDsnap > 14) {
+            throw new RangeError("L02 preimage tree depth must satisfy 0 <= CRC_v2 + D_snap <= 14.");
+            }
+            var cacheKey = targetCrc + ":" + targetDsnap;
+            if (Object.prototype.hasOwnProperty.call(PREIMAGE_CACHE, cacheKey)) return PREIMAGE_CACHE[cacheKey];
+            
+            var states = [[0, 0, 0, 0]];
+            var totalSteps = targetCrc + targetDsnap;
+            for (var depth = 0; depth < totalSteps; depth++) {
+            var nextMap = Object.create(null);
+            var nextList = [];
+            for (var i = 0; i < states.length; i++) {
+            var s = states[i];
+            var ca = s[0], cb = s[1], g = s[2], d = s[3];
+            if (g < targetCrc) {
+            var p0 = stepRev53Raw(0, ca, cb);
+            if (p0[0] !== 0 || p0[1] !== 0) {
+            var fw0 = stepFwd53Raw(p0[0], p0[1]);
+            if (fw0[0] === 0 && fw0[1] === ca && fw0[2] === cb) {
+            var k0 = p0[0] + "," + p0[1] + "," + (g + 1) + "," + d;
+            if (!nextMap[k0]) { nextMap[k0] = 1; nextList.push([p0[0], p0[1], g + 1, d]); }
+            }
+            }
+            }
+            if (d < targetDsnap) {
+            for (var op = 1; op <= 4; op++) {
+            var px = stepRev53Raw(op, ca, cb);
+            var fwx = stepFwd53Raw(px[0], px[1]);
+            if (fwx[0] === op && fwx[1] === ca && fwx[2] === cb) {
+            var kx = px[0] + "," + px[1] + "," + g + "," + (d + 1);
+            if (!nextMap[kx]) { nextMap[kx] = 1; nextList.push([px[0], px[1], g, d + 1]); }
+            }
+            }
+            }
+            }
+            states = nextList;
+            }
+            
+            var unique = Object.create(null);
+            var all = [];
+            for (var j = 0; j < states.length; j++) {
+            if (states[j][2] === targetCrc && states[j][3] === targetDsnap) {
+            var uk = states[j][0] + "," + states[j][1];
+            if (!unique[uk]) { unique[uk] = 1; all.push([states[j][0], states[j][1]]); }
+            }
+            }
+            
+            var orderedCone = [];
+            for (var m = 0; m < all.length; m++) {
+            if (all[m][0] >= all[m][1] && all[m][1] >= 1) orderedCone.push([all[m][0], all[m][1]]);
+            }
+            orderedCone.sort(function (x, y) { return x[0] !== y[0] ? (x[0] - y[0]) : (x[1] - y[1]); });
+            
+            var evenEven = [];
+            var basalWindow = [];
+            var basalSet = Object.create(null);
+            for (var c = 0; c < orderedCone.length; c++) {
+            var pa = orderedCone[c][0], pb = orderedCone[c][1];
+            if ((pa & 1) === 0 && (pb & 1) === 0) evenEven.push([pa, pb]);
+            if (pa >= 5 && pa <= 39 && pb >= 1 && pb <= 7) {
+            basalWindow.push([pa, pb]);
+            basalSet[pa + "," + pb] = 1;
+            }
+            }
+            
+            var census = {
+            targetCrc: targetCrc,
+            targetDsnap: targetDsnap,
+            lRad: targetCrc + 2 * targetDsnap,
+            all: all,
+            orderedCone: orderedCone,
+            evenEven: evenEven,
+            basalWindow: basalWindow,
+            basalSet: basalSet
+            };
+            PREIMAGE_CACHE[cacheKey] = census;
+            return census;
+            
+          }
+          function rankNearestSubset(a0, b0, pairs, limit) {
+            /* @dqf:L416 [= MESH] */
+            var cap = Math.max(1, Math.trunc(limit || 5));
+            var scored = [];
+            for (var i = 0; i < pairs.length; i++) {
+            var pa = pairs[i][0], pb = pairs[i][1];
+            var da = pa - a0, db = pb - b0;
+            if (Math.abs(da) > CEIL_SQ53 || Math.abs(db) > CEIL_SQ53 || Math.abs(pa) > CEIL_SQ53 || Math.abs(pb) > CEIL_SQ53) {
+            throw new RangeError("53-bit ceiling 94,906,265 exceeded in solveNearestGate.");
+            }
+            var dist2 = da * da + db * db;
+            var norm = pa * pa - 2 * pb * pb;
+            scored.push({ a: pa, b: pb, da: da, db: db, dist2: dist2, norm: norm });
+            }
+            scored.sort(function (x, y) {
+            if (x.dist2 !== y.dist2) return x.dist2 - y.dist2;
+            var ax = Math.abs(x.norm), ay = Math.abs(y.norm);
+            if (ax !== ay) return ax - ay;
+            return x.a !== y.a ? (x.a - y.a) : (x.b - y.b);
+            });
+            return scored.slice(0, cap);
+            
+          }
+          function solveNearestGate(aIn, bIn, opts) {
+            /* @dqf:L440 [= MESH] */
+            var cfg = opts || {};
+            var a0 = Math.trunc(typeof aIn === "number" ? aIn : Number(aIn));
+            var b0 = Math.trunc(typeof bIn === "number" ? bIn : Number(bIn));
+            if (Math.abs(a0) > CEIL_SQ53 || Math.abs(b0) > CEIL_SQ53) {
+            throw new RangeError("53-bit ceiling 94,906,265 exceeded in solveNearestGate.");
+            }
+            var tCrc = cfg.targetCrc !== undefined ? cfg.targetCrc : 4;
+            var tDsnap = cfg.targetDsnap !== undefined ? cfg.targetDsnap : 4;
+            var lim = cfg.limit || 5;
+            var census = expandPreimages(tCrc, tDsnap);
+            return {
+            origin: [a0, b0],
+            targetGate: [census.targetCrc, census.targetDsnap],
+            censusCounts: {
+            all: census.all.length,
+            orderedCone: census.orderedCone.length,
+            evenEven: census.evenEven.length,
+            basalWindow: census.basalWindow.length
+            },
+            nearestAll: rankNearestSubset(a0, b0, census.all, lim),
+            nearestOrdered: rankNearestSubset(a0, b0, census.orderedCone, lim),
+            nearestEvenEven: rankNearestSubset(a0, b0, census.evenEven, lim),
+            nearestBasal: rankNearestSubset(a0, b0, census.basalWindow, lim)
+            };
+            
+          }
+          function toSafe53OrNull(val) {
+            /* @dqf:L469 [= MESH] */
+            if (typeof val === "number") {
+            if (!Number.isInteger(val) || Math.abs(val) > CEIL_SQ53) return null;
+            return val;
+            }
+            if (val && typeof val.toString === "function") {
+            var s = val.toString(10);
+            if (s.length <= 8) {
+            var parsed = parseInt(s, 10);
+            if (Math.abs(parsed) <= CEIL_SQ53) return parsed;
+            }
+            }
+            return null;
+            
+          }
+          function pairKeyStr(p) {
+            /* @dqf:L486 [= MESH] */
+            return p[0].toString(10) + "," + p[1].toString(10);
+            
+          }
+          function computeNormKey(aIn, bIn, a53, b53) {
+            /* @dqf:L492 [= MESH] */
+            if (a53 !== null && b53 !== null) {
+            var n53 = a53 * a53 - 2 * b53 * b53;
+            return { val: n53, str: String(n53), negStr: n53 === 0 ? "0" : String(-n53), isZero: n53 === 0 };
+            }
+            var Z = zintPort.ops;
+            if (Z) {
+            var nz = Z.normZ2([aIn, bIn]);
+            return { val: nz, str: nz.toString(10), negStr: nz.neg().toString(10), isZero: nz.isZero() };
+            }
+            throw new RangeError("53-bit ceiling 94,906,265 exceeded in scanCollisions — attach zint_wasm brick.");
+            
+          }
+          function formatRhoScaleTag(diffCrc) {
+            /* @dqf:L507 [= MESH] */
+            if (diffCrc === 2) return "(2,0)x Binary Octave";
+            if (diffCrc === -2) return "1/2x Binary Half-Octave";
+            if (diffCrc === 1) return "(0,1)x Rho Partner";
+            if (diffCrc === -1) return "1/(0,1) Rho Partner";
+            return "Rho^" + diffCrc + " Core Partner";
+            
+          }
+          function scanCollisions(pairIn, refBank, opts) {
+            /* @dqf:L517 [= MESH] */
+            var cfg = opts || {};
+            var aIn = pairIn[0], bIn = pairIn[1];
+            var a53 = toSafe53OrNull(aIn), b53 = toSafe53OrNull(bIn);
+            var enc = encodeFull(aIn, bIn, false);
+            var originKey = (a53 !== null ? String(a53) : aIn.toString(10)) + "," + (b53 !== null ? String(b53) : bIn.toString(10));
+            var coreKey = pairKeyStr(enc.oddCore);
+            var coreNonZero = coreKey !== "0,0";
+            var normInfo = computeNormKey(aIn, bIn, a53, b53);
+            var basalSet = cfg.checkBasal44 === false ? null : expandPreimages(4, 4).basalSet;
+            var inBasal = Boolean(basalSet && a53 !== null && b53 !== null && basalSet[a53 + "," + b53]);
+            var excludeId = cfg.excludeId !== undefined && cfg.excludeId !== null ? String(cfg.excludeId) : null;
+            
+            var list = Array.isArray(refBank) ? refBank : [];
+            var hits = [];
+            var counts = { iso_twin: 0, rho_octave: 0, norm_conjugate: 0, shared_basal44: 0 };
+            
+            for (var i = 0; i < list.length; i++) {
+            var ref = list[i];
+            if (!ref) continue;
+            var refId = String(ref.id !== undefined ? ref.id : ("R" + i));
+            if (excludeId !== null && refId === excludeId) continue;
+            var ra = ref.a !== undefined ? ref.a : (ref.pair ? ref.pair[0] : 0);
+            var rb = ref.b !== undefined ? ref.b : (ref.pair ? ref.pair[1] : 0);
+            var ra53 = toSafe53OrNull(ra), rb53 = toSafe53OrNull(rb);
+            var refKey = (ra53 !== null ? String(ra53) : ra.toString(10)) + "," + (rb53 !== null ? String(rb53) : rb.toString(10));
+            var rEnc = encodeFull(ra, rb, false);
+            var rNorm = computeNormKey(ra, rb, ra53, rb53);
+            var isExact = (originKey === refKey);
+            
+            if (isExact) {
+            counts.iso_twin++;
+            hits.push({
+            kind: "iso_twin",
+            id: refId,
+            label: ref.label || refId,
+            pair: [ra, rb],
+            crcV2: rEnc.crcV2,
+            dSnap: rEnc.dSnap,
+            diffCrc: 0,
+            norm: rNorm.val,
+            tag: "Exact Register Twin"
+            });
+            continue;
+            }
+            
+            if (coreNonZero && pairKeyStr(rEnc.oddCore) === coreKey) {
+            var diff = enc.crcV2 - rEnc.crcV2;
+            counts.rho_octave++;
+            hits.push({
+            kind: "rho_octave",
+            id: refId,
+            label: ref.label || refId,
+            pair: [ra, rb],
+            crcV2: rEnc.crcV2,
+            dSnap: rEnc.dSnap,
+            diffCrc: diff,
+            norm: rNorm.val,
+            tag: formatRhoScaleTag(diff)
+            });
+            }
+            
+            if (!normInfo.isZero && rNorm.str === normInfo.negStr) {
+            counts.norm_conjugate++;
+            hits.push({
+            kind: "norm_conjugate",
+            id: refId,
+            label: ref.label || refId,
+            pair: [ra, rb],
+            crcV2: rEnc.crcV2,
+            dSnap: rEnc.dSnap,
+            diffCrc: enc.crcV2 - rEnc.crcV2,
+            norm: rNorm.val,
+            tag: "Opposite-Sign Norm Conjugate"
+            });
+            }
+            
+            if (inBasal && ra53 !== null && rb53 !== null && basalSet[ra53 + "," + rb53]) {
+            counts.shared_basal44++;
+            hits.push({
+            kind: "shared_basal44",
+            id: refId,
+            label: ref.label || refId,
+            pair: [ra, rb],
+            crcV2: rEnc.crcV2,
+            dSnap: rEnc.dSnap,
+            diffCrc: enc.crcV2 - rEnc.crcV2,
+            norm: rNorm.val,
+            tag: "Shared Basal (4,4) Stencil"
+            });
+            }
+            }
+            
+            return {
+            origin: [aIn, bIn],
+            crcV2: enc.crcV2,
+            dSnap: enc.dSnap,
+            oddCore: enc.oddCore,
+            norm: normInfo.val,
+            isBasal44: inBasal,
+            counts: counts,
+            hits: hits
+            };
+            
+          }
+          function isBasal44(a, b) {
+            /* @dqf:L624 [= MESH] */
+            return Boolean(expandPreimages(4, 4).basalSet[Math.trunc(a) + "," + Math.trunc(b)]);
+            
+          }
+          function s38ForcedSign(c, d, d0) {
+            /* @dqf:L630 [= MESH] */
+            return zintPort.ops ? s38ForcedSignZ(c, d, d0) : s38ForcedSign53(c, d, d0);
+            
+          }
+          function verifyCompiledBrick() {
+            var dChamber_p0_bus = chamber_p0_bus.stepBusFwd([54794158, 54794158]);
+            var bChamber_p0_bus = chamber_p0_bus.stepBusRev(dChamber_p0_bus);
+            if (!DQF.deepEq(bChamber_p0_bus, [54794158, 54794158])) return false;
+            var threwFuse_p0_bus = false;
+            try { chamber_p0_bus.stepBusFwd([4294967295, 54794158]); } catch (ef) { threwFuse_p0_bus = ef instanceof RangeError; }
+            if (!threwFuse_p0_bus || chamber_p0_bus.inspectBus().tripped !== 1) return false;
+            var dChamber_odd_bus = chamber_odd_bus.stepBusFwd([54794151, 54794146]);
+            var bChamber_odd_bus = chamber_odd_bus.stepBusRev(dChamber_odd_bus);
+            if (!DQF.deepEq(bChamber_odd_bus, [54794151, 54794146])) return false;
+            var threwFuse_odd_bus = false;
+            try { chamber_odd_bus.stepBusFwd([4294967295, 54794158]); } catch (ef) { threwFuse_odd_bus = ef instanceof RangeError; }
+            if (!threwFuse_odd_bus || chamber_odd_bus.inspectBus().tripped !== 1) return false;
+            var s08 = encodeFull(17, 4, false);
+            if (s08.ops.join(",") !== "2,0,4,2,3,7" || s08.crcV2 !== 1 || s08.dSnap !== 4) return false;
+            var oddBus = chamber_odd_bus.stepSignedFwd([17, 4]);
+            var oddRev = chamber_odd_bus.stepSignedRev(oddBus);
+            if (oddBus[0] !== 2 || oddBus[1] !== -4 || oddBus[2] !== 7 || oddRev[0] !== 17 || oddRev[1] !== 4) return false;
+            var p0Bus = chamber_p0_bus.stepSignedFwd([-4, 7]);
+            var p0Rev = chamber_p0_bus.stepSignedRev(p0Bus);
+            if (p0Bus[0] !== 7 || p0Bus[1] !== -2 || p0Rev[0] !== -4 || p0Rev[1] !== 7) return false;
+            var s09 = encodeFull(255, 127, false);
+            if (s09.crcV2 !== 13 || s09.dSnap !== 2) return false;
+            var s10 = encodeFull(4161, 520, false);
+            if (s10.crcV2 !== 8 || s10.dSnap !== 9) return false;
+            var c44 = expandPreimages(4, 4);
+            if (c44.all.length !== 2762 || c44.orderedCone.length !== 351 || c44.evenEven.length !== 94 || c44.basalWindow.length !== 31) return false;
+            var b0 = c44.basalWindow[0], b1 = c44.basalWindow[1];
+            var radar = scanCollisions([14, 10], [
+            { id: "R_ISO", a: 14, b: 10 },
+            { id: "R_CORE", a: 7, b: 5 },
+            { id: "R_RHO", a: 10, b: 7 },
+            { id: "R_CONJ", a: 2, b: 0 }
+            ]);
+            if (radar.counts.iso_twin !== 1 || radar.counts.rho_octave !== 2 || radar.counts.norm_conjugate !== 1) return false;
+            var bRadar = scanCollisions(b0, [{ id: "R_BASAL", a: b1[0], b: b1[1] }]);
+            if (bRadar.counts.shared_basal44 !== 1) return false;
+            var quads = [[-14, 12], [38, -25], [-38, 25], [-17, -4], [0, -9], [-15, 0], [-99, 70], [-1, 1], [-7, 5]];
+            var Z = zintPort.ops;
+            for (var i = 0; i < quads.length; i++) {
+            var qa = quads[i][0], qb = quads[i][1];
+            var enc = encodeFull(qa, qb, false);
+            var dec = decodeFull(enc.ops);
+            var okEq = Z ? (dec.a.eq(qa) && dec.b.eq(qb)) : (dec.a === qa && dec.b === qb);
+            if (!enc.reachedZero || !okEq || !dec.s38Canonical) return false;
+            }
+            
+            return true;
+          }
+          var _opsObj = {
+            chamber_p0_bus: chamber_p0_bus,
+            chamber_odd_bus: chamber_odd_bus,
+            encodeFull: encodeFull,
+            decodeFull: decodeFull,
+            format: formatCompact,
+            parse: parseText,
+            expandPreimages: expandPreimages,
+            solveNearestGate: solveNearestGate,
+            scanCollisions: scanCollisions,
+            isBasal44: isBasal44,
+            s38ForcedSign: s38ForcedSign
+          };
+          _compiledOpsRef = _opsObj;
+          var _built = {
+            encode: encodePairToOps,
+            decode: decodeOpsToPair,
+            stepFwd: stepFwd,
+            stepRev: stepRev,
+            chamber_p0_bus: chamber_p0_bus,
+            chamber_odd_bus: chamber_odd_bus,
+            encodeFull: encodeFull,
+            decodeFull: decodeFull,
+            format: formatCompact,
+            parse: parseText,
+            expandPreimages: expandPreimages,
+            solveNearestGate: solveNearestGate,
+            scanCollisions: scanCollisions,
+            isBasal44: isBasal44,
+            s38ForcedSign: s38ForcedSign,
+            verify: verifyCompiledBrick,
+            ops: _opsObj
+          };
+          return _built;
+        }
+      }, install_l02_tape);
+    })();
+
+    return DQF;
+  }
+
+  install_l02_tape._dqfInstallId = "install_l02_tape";
+  if (root && root.DQF && typeof root.DQF.use === "function") {
+    root.DQF.use(install_l02_tape);
+  }
+  if (root && root.DQF) {
+    root.DQF.install_l02_tape = install_l02_tape;
+  }
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { install_l02_tape: install_l02_tape };
+  }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/pll_stencil.js (14037 B) */
-(function initDqfPllStencilModule(root) {
-"use strict";
-function install_pll_stencil(DQF) {
-var z2Ops = null;
-var zintPortResolver = null;
-function getZInt() {
-var zp = zintPortResolver ? zintPortResolver("zint.uleb128") : null;
-return zp ? zp.ops : null;
-}
-function isZIntObj(x) {
-return Boolean(x && typeof x === "object" && x.d instanceof Uint32Array);
-}
-function floorShr1Num(n) {
-var v = Math.trunc(n);
-return (v & 1) === 0 ? Math.trunc(v / 2) : Math.trunc((v - 1) / 2);
-}
-var LINEAR_CEIL50 = 1125899906842623; // 2^50 - 1 (6x headroom <= 2^53 - 1 for linear 4*b - 2*a)
-function stepDcFwd(stateAndAmp) {
-var dcPair = stateAndAmp.dc, amp20 = Math.trunc(stateAndAmp.amp);
-var a = dcPair[0], b = dcPair[1];
-if (!isZIntObj(a) && !isZIntObj(b) && typeof a === "number" && typeof b === "number") {
-if (Math.abs(a) <= LINEAR_CEIL50 && Math.abs(b) <= LINEAR_CEIL50) {
-var na53 = 4 * b - 2 * a + 3 * amp20;
-var nb53 = 2 * a - 2 * b - 2 * amp20;
-return { dc: [na53, nb53], amp: amp20 };
-}
-}
-var Z = getZInt();
-if (!Z) throw new RangeError("S20 damper register exceeded 50-bit linear ceiling — attach zint_wasm brick.");
-var az = Z.from(a), bz = Z.from(b), ampZ = Z.fromNum(amp20);
-var na = bz.shl(2).sub(az.shl(1)).add(ampZ.mulSmall(3));
-var nb = az.shl(1).sub(bz.shl(1)).sub(ampZ.shl(1));
-return { dc: [na, nb], amp: amp20 };
-}
-function dqf8TickDcZ2(ampsWindow) {
-var start = Math.max(0, ampsWindow.length - 8);
-var dc = [0, 0];
-for (var i = start; i < ampsWindow.length; i++) {
-var a = dc[0], b = dc[1], amp = Math.trunc(ampsWindow[i]);
-dc = [4 * b - 2 * a + 3 * amp, 2 * a - 2 * b - 2 * amp];
-}
-return dc;
-}
-function stepDcRev(stateAndAmp) {
-var dcPair = stateAndAmp.dc, amp20 = Math.trunc(stateAndAmp.amp);
-var na = dcPair[0], nb = dcPair[1];
-if (!isZIntObj(na) && !isZIntObj(nb) && typeof na === "number" && typeof nb === "number") {
-if (Math.abs(na) <= LINEAR_CEIL50 && Math.abs(nb) <= LINEAR_CEIL50) {
-var prevA53 = floorShr1Num(na + 2 * nb + amp20);
-var prevB53 = floorShr1Num(na + nb - amp20);
-return { dc: [prevA53, prevB53], amp: amp20 };
-}
-}
-var Z = getZInt();
-if (!Z) throw new RangeError("S20 damper reverse register exceeded 50-bit linear ceiling — attach zint_wasm brick.");
-var naz = Z.from(na), nbz = Z.from(nb), ampZ = Z.fromNum(amp20);
-var prevA = naz.add(nbz.shl(1)).add(ampZ).shr(1);
-var prevB = naz.add(nbz).sub(ampZ).shr(1);
-return { dc: [prevA, prevB], amp: amp20 };
-}
-var CENTI_CEIL53 = 900719925474099; // floor((2^53 - 1) / 10)
-function dcZ2ToCenti(dcA, dcB) {
-if (dcA === 0 && dcB === 0) return 0;
-var cmp = z2Ops ? z2Ops.cmpZ2 : null;
-if (!cmp) throw new Error("dcZ2ToCenti requires @dqf/z2-alu.");
-var sA, sB;
-if (isZIntObj(dcA) || isZIntObj(dcB)) {
-var Z0 = getZInt();
-sA = Z0.from(dcA).mulSmall(10);
-sB = Z0.from(dcB).mulSmall(10);
-} else if (Math.abs(dcA) <= CENTI_CEIL53 && Math.abs(dcB) <= CENTI_CEIL53) {
-sA = 10 * dcA;
-sB = 10 * dcB;
-} else {
-var ZHi = getZInt();
-if (!ZHi) throw new RangeError("dcZ2ToCenti coordinate exceeded 53-bit *10 ceiling — attach zint_wasm brick.");
-sA = ZHi.from(dcA).mulSmall(10);
-sB = ZHi.from(dcB).mulSmall(10);
-}
-var lo = -100, hi = 100;
-while (lo < hi) {
-var mid = (lo + hi + 1) >> 1;
-if (cmp(sA, sB, 2 * mid - 1, 0) >= 0) lo = mid;
-else hi = mid - 1;
-}
-return lo;
-}
-function satAtLeastPreload(used, cap) {
-var u = Math.trunc(used), c = Math.trunc(cap);
-if (c <= 0) return u >= 0;
-if (u <= 0) return false;
-if (z2Ops && typeof z2Ops.cmpZ2 === "function" && u <= 4503599627370495 && c <= 4503599627370495) {
-return z2Ops.cmpZ2(u, 0, -c, c) >= 0;
-}
-var Z = getZInt();
-if (Z) {
-var sZ = Z.fromNum(u).add(Z.fromNum(c));
-var cZ = Z.fromNum(c);
-return sZ.sqr().ge(cZ.sqr().shl(1));
-}
-if ((u + c) > 94906265 || c > 67108863) {
-throw new RangeError("53-bit satAtLeastPreload ceiling exceeded — attach zint.uleb128 brick.");
-}
-var s = u + c;
-return (s * s) >= (2 * c * c);
-}
-function satAtLeastGearUp(used, cap) {
-var u = Math.trunc(used), c = Math.trunc(cap);
-if (c <= 0 || u >= c) return true;
-if (u <= 0) return false;
-if (z2Ops && typeof z2Ops.cmpZ2 === "function" && u <= 1125899906842623 && c <= 1125899906842623) {
-return z2Ops.cmpZ2(u, 0, 6 * c, -4 * c) >= 0;
-}
-var Z = getZInt();
-if (Z) {
-var dZ = Z.fromNum(c).mulSmall(6).sub(Z.fromNum(u));
-var cZ2 = Z.fromNum(c);
-return cZ2.sqr().shl(5).ge(dZ.sqr());
-}
-var d = 6 * c - u;
-if (d > 94906265 || c > 16777215) {
-throw new RangeError("53-bit satAtLeastGearUp ceiling exceeded — attach zint.uleb128 brick.");
-}
-return (32 * c * c) >= (d * d);
-}
-function satAtLeastHalfNull(used, cap) {
-var u = Math.trunc(used), c = Math.trunc(cap);
-if (c <= 0) return u >= 0;
-if (u <= 0) return false;
-if (z2Ops && typeof z2Ops.cmpZ2 === "function" && u <= 4503599627370495 && c <= 9007199254740991) {
-return z2Ops.cmpZ2(2 * u, 0, 0, c) >= 0;
-}
-var Z = getZInt();
-if (Z) {
-var uZ = Z.fromNum(u), cZ = Z.fromNum(c);
-return uZ.sqr().shl(1).ge(cZ.sqr());
-}
-if (u > 47453132 || c > 94906265) {
-throw new RangeError("53-bit satAtLeastHalfNull ceiling exceeded — attach zint.uleb128 brick.");
-}
-return (2 * u * u) >= (c * c);
-}
-function evaluateL12Preload(used, cap) {
-var u = Math.trunc(used), c = Math.trunc(cap);
-if (u <= 0) {
-return { band: 0, sym: "\\-$->#0", label: "#@(0,0) [0 bps] ⇒ \\-$->#0 (Datum Equilibrium)" };
-}
-if (c > 0 && u <= 2251799813685247 && (4 * u) < c) {
-return { band: 0, sym: "\\-$->#0", label: "< (1,0)/4 [2500 bps] ⇒ \\-$->#0 (Nominal Zero-Diff Drain)" };
-}
-if (c > 0 && u > 2251799813685247) {
-var Z = getZInt();
-if (Z && Z.fromNum(u).shl(2).lt(Z.fromNum(c))) {
-return { band: 0, sym: "\\-$->#0", label: "< (1,0)/4 [2500 bps] ⇒ \\-$->#0 (Nominal Zero-Diff Drain)" };
-}
-}
-if (!satAtLeastGearUp(u, c)) {
-return { band: 1, sym: "+*2(6,4)=>@(16,9).", label: "< (6,-4) [3431 bps] ⇒ +*2(6,4)=>@(16,9). (Octave Latch)" };
-}
-if (!satAtLeastPreload(u, c)) {
-return { band: 2, sym: "@,(4,3)!>$.(0,0)", label: "< (-1,1) [4142 bps] ⇒ @,(4,3)!>$.(0,0) (Cushion Clamp)" };
-}
-return { band: 3, sym: "!>/(*1)=>!*4(12,8)->$0", label: "≥ (-1,1) [4142 bps] ⇒ !>/(*1)=>!*4(12,8)->$0 (Fresh Band / Breaker)" };
-}
-function phaseWatchdog135(consecHops, dcA, dcB, cap) {
-if (consecHops >= 3) return { tripped: true, reason: "Tick-3 (135°) 3-hop clamp" };
-if (z2Ops && cap > 0) {
-var sgn = z2Ops.cmpZ2(dcA, dcB, 0, 0);
-var absA = sgn >= 0 ? dcA : (isZIntObj(dcA) ? dcA.neg() : (dcA === 0 ? 0 : -dcA));
-var absB = sgn >= 0 ? dcB : (isZIntObj(dcB) ? dcB.neg() : (dcB === 0 ? 0 : -dcB));
-if (z2Ops.cmpZ2(absA, absB, -cap, cap) >= 0) {
-return { tripped: true, reason: "Preload >= (-1,1) ceiling" };
-}
-}
-return { tripped: false, reason: "Nominal" };
-}
-function evaluateL12Band(aIn, bIn) {
-var band = 3;
-var Z = getZInt();
-if (Z) {
-var aAbs = Z.from(aIn).abs(), bAbs = Z.from(bIn).abs();
-if (aAbs.isZero() && bAbs.isZero()) {
-return { band: 0, sym: "\\-$->#0", label: "#@(0,0) [0 bps] ⇒ \\-$->#0 (Datum Equilibrium)" };
-}
-if (!aAbs.isZero()) {
-var D = aAbs, a2 = aAbs.sqr();
-var b2_32 = bAbs.sqr().shl(5);
-if (b2_32.gt(D.mulSmall(3).sqr()) && b2_32.lt(D.mulSmall(5).sqr())) {
-band = 0;
-} else {
-var fourA = D.shl(2);
-var lowOk1 = bAbs.ge(fourA) || a2.mulSmall(25).gt(fourA.sub(bAbs).sqr().shl(1));
-var highOk1 = bAbs.add(fourA).sqr().shl(1).lt(a2.mulSmall(49));
-if (lowOk1 && highOk1) band = 1;
-else if (bAbs.add(D).sqr().gt(a2.shl(1)) && bAbs.lt(D)) band = 2;
-}
-}
-} else {
-var a53 = Math.abs(Math.trunc(aIn)), b53 = Math.abs(Math.trunc(bIn));
-if (a53 === 0 && b53 === 0) {
-return { band: 0, sym: "\\-$->#0", label: "#@(0,0) [0 bps] ⇒ \\-$->#0 (Datum Equilibrium)" };
-}
-if (a53 > 1286742750677284 || b53 > 2251799813685247 || (b53 + 4 * a53) > 9007199254740991) {
-throw new RangeError("53-bit evaluateL12Band ceiling exceeded — attach zint.uleb128 brick.");
-}
-if (a53 > 0 && z2Ops && typeof z2Ops.cmpZ2 === "function") {
-if (z2Ops.cmpZ2(0, 4 * b53, 3 * a53, 0) > 0 && z2Ops.cmpZ2(0, 4 * b53, 5 * a53, 0) < 0) {
-band = 0;
-} else {
-var lowOk53 = (b53 >= 4 * a53) || (z2Ops.cmpZ2(5 * a53, 0, 0, 4 * a53 - b53) > 0);
-if (lowOk53 && z2Ops.cmpZ2(0, b53 + 4 * a53, 7 * a53, 0) < 0) {
-band = 1;
-} else if (b53 < a53 && z2Ops.cmpZ2(b53 + a53, 0, 0, a53) > 0) {
-band = 2;
-}
-}
-} else if (a53 > 0 && a53 <= 13421772) {
-var b2_32n = 32 * b53 * b53;
-if (b2_32n > 9 * a53 * a53 && b2_32n < 25 * a53 * a53) band = 0;
-else if ((b53 >= 4 * a53 || 25 * a53 * a53 > 2 * (4 * a53 - b53) * (4 * a53 - b53)) && 2 * (b53 + 4 * a53) * (b53 + 4 * a53) < 49 * a53 * a53) band = 1;
-else if ((b53 + a53) * (b53 + a53) > 2 * a53 * a53 && b53 < a53) band = 2;
-}
-}
-if (band === 0) return { band: 0, sym: "\\-$->#0", label: "< (1,0)/4 [2500 bps] ⇒ \\-$->#0 (Nominal Zero-Diff Drain)" };
-if (band === 1) return { band: 1, sym: "+*2(6,4)=>@(16,9).", label: "< (6,-4) [3431 bps] ⇒ +*2(6,4)=>@(16,9). (Octave Latch)" };
-if (band === 2) return { band: 2, sym: "@,(4,3)!>$.(0,0)", label: "< (-1,1) [4142 bps] ⇒ @,(4,3)!>$.(0,0) (Cushion Clamp)" };
-return { band: 3, sym: "!>/(*1)=>!*4(12,8)->$0", label: "≥ (-1,1) [4142 bps] ⇒ !>/(*1)=>!*4(12,8)->$0 (Fresh Band / Breaker)" };
-}
-var WC_COMP = {
-11: 41, 12: 13, 13: 12, 14: 44,
-21: 31, 22: 32, 23: 33, 24: 34,
-31: 21, 32: 22, 33: 23, 34: 24,
-41: 11, 42: 43, 43: 42, 44: 14
-};
-var GATE_SUBTYPE_NAMES = {
-11: "1A:[○█●█○] Pinpoint", 12: "1B:[██●█○] Pinpoint", 13: "1C:[○█●██] Pinpoint", 14: "1D:[██●██] Pinpoint",
-21: "2A:[██●○█] Entry",    22: "2B:[○█●○█] Entry",    23: "2C:[○█●○○] Entry",    24: "2D:[██●○○] Entry",
-31: "3A:[█○●██] Exit",     32: "3B:[█○●█○] Exit",     33: "3C:[○○●█○] Exit",     34: "3D:[○○●██] Exit",
-41: "4A:[█○●○█] Interior", 42: "4B:[○○●○█] Interior", 43: "4C:[█○●○○] Interior", 44: "4D:[○○●○○] Interior"
-};
-function classifyStencil16(l2, l1, r1, r2) {
-var bL2 = l2 ? 1 : 0, bL1 = l1 ? 1 : 0, bR1 = r1 ? 1 : 0, bR2 = r2 ? 1 : 0;
-var gate, sub;
-if (bL1 && bR1) {
-gate = 1;
-sub = (!bL2 && !bR2) ? 11 : (bL2 && !bR2 ? 12 : (!bL2 && bR2 ? 13 : 14));
-} else if (bL1 && !bR1) {
-gate = 2;
-sub = (bL2 && bR2) ? 21 : (!bL2 && bR2 ? 22 : (!bL2 && !bR2 ? 23 : 24));
-} else if (!bL1 && bR1) {
-gate = 3;
-sub = (bL2 && bR2) ? 31 : (bL2 && !bR2 ? 32 : (!bL2 && !bR2 ? 33 : 34));
-} else {
-gate = 4;
-sub = (bL2 && bR2) ? 41 : (!bL2 && bR2 ? 42 : (bL2 && !bR2 ? 43 : 44));
-}
-return { gate: gate, subtype: sub, wcComp: WC_COMP[sub], label: GATE_SUBTYPE_NAMES[sub] };
-}
-function cissLock(jumpDir, edgeSpin) {
-return (Math.trunc(jumpDir) * Math.trunc(edgeSpin)) === 1;
-}
-var pllOps = {
-dqf8TickDcZ2: dqf8TickDcZ2,
-stepDcFwd: stepDcFwd,
-stepDcRev: stepDcRev,
-dcZ2ToCenti: dcZ2ToCenti,
-satAtLeastPreload: satAtLeastPreload,
-satAtLeastGearUp: satAtLeastGearUp,
-satAtLeastHalfNull: satAtLeastHalfNull,
-phaseWatchdog135: phaseWatchdog135,
-evaluateL12Band: evaluateL12Band,
-evaluateL12Preload: evaluateL12Preload,
-WC_COMP: WC_COMP,
-GATE_SUBTYPE_NAMES: GATE_SUBTYPE_NAMES,
-classifyStencil16: classifyStencil16,
-cissLock: cissLock
-};
-var s20DamperBrick = DQF.defineBrick({
-id: "dqf.s20_damper",
-requires: ["z2.p0_quadrature"],
-optional: ["zint.uleb128"],
-doc: {
-summary: "Bennett-reversible S20 24-bit bounded 8-tap Z[sqrt(2)] FIR damper, 135 deg watchdog & 16-state stencil.",
-in: "{ dc: [a, b], ring: int[8], cursor: 0..7, nextBit: -1|0|1 }",
-out: "updated S20 sliding-window damper state (<= 8,388,607 int24 peak, 0-bit stepRev drift)",
-guards: [
-"Preserve S38 Bennett identity ((-2,2)*(1,1) == (2,0)) for 0-bit stepRev rewind and expect scalar integer window in dqf8TickDcZ2."
-]
-},
-datum: function () { return [0, 0]; },
-create: function (ports) {
-z2Ops = ports["z2.p0_quadrature"].ops;
-zintPortResolver = ports.optional;
-return {
-stepFwd: stepDcFwd,
-stepRev: stepDcRev,
-toCenti: dcZ2ToCenti,
-ops: pllOps,
-verify: function () {
-var amps = [20, -15, 7, 0, 19, -20, 12, -8, 5, 14, -11, 3, -18, 9, 0, -4];
-var cur = [0, 0];
-for (var i = 0; i < amps.length; i++) {
-cur = stepDcFwd({ dc: cur, amp: amps[i] }).dc;
-}
-for (var j = amps.length - 1; j >= 0; j--) {
-cur = stepDcRev({ dc: cur, amp: amps[j] }).dc;
-}
-var zeroOk = isZIntObj(cur[0]) ? (cur[0].isZero() && cur[1].isZero()) : (cur[0] === 0 && cur[1] === 0);
-if (!zeroOk) return false;
-for (var mask = 0; mask < 16; mask++) {
-var st = classifyStencil16((mask >>> 3) & 1, (mask >>> 2) & 1, (mask >>> 1) & 1, mask & 1);
-if (WC_COMP[st.wcComp] !== st.subtype) return false;
-}
-var fir8 = dqf8TickDcZ2([20, 20, 20, 20, 20, 20, 20, 20]);
-if (Math.abs(fir8[0]) >= 8388607 || Math.abs(fir8[1]) >= 8388607) return false;
-var hiB0 = evaluateL12Band(20000000, 14000000);
-var hiB1 = evaluateL12Band(20000000, 10000000);
-var hiB2 = evaluateL12Band(20000000, 8800000);
-if (!hiB0 || hiB0.band !== 0 || !hiB1 || hiB1.band !== 1 || !hiB2 || hiB2.band !== 2) return false;
-if (phaseWatchdog135(0, 3, -2, 10).tripped || phaseWatchdog135(0, -3, 2, 10).tripped) return false;
-if (phaseWatchdog135(0, 4497540, -3180240, 20).tripped) return false;
-if (!phaseWatchdog135(0, 5, 0, 10).tripped || !phaseWatchdog135(0, -5, 0, 10).tripped) return false;
-if (!satAtLeastPreload(41421357, 100000000) || satAtLeastPreload(41421356, 100000000)) return false;
-if (!satAtLeastGearUp(34314576, 100000000) || satAtLeastGearUp(34314575, 100000000)) return false;
-if (!satAtLeastHalfNull(70710679, 100000000) || satAtLeastHalfNull(70710678, 100000000)) return false;
-if (evaluateL12Band(0, 0).band !== 0) return false;
-if (evaluateL12Preload(0, 100).band !== 0 || evaluateL12Preload(20, 100).band !== 0) return false;
-if (evaluateL12Preload(30, 100).band !== 1 || evaluateL12Preload(38, 100).band !== 2 || evaluateL12Preload(45, 100).band !== 3) return false;
-if (satAtLeastPreload(-300, 100) || satAtLeastGearUp(-300, 100) || satAtLeastHalfNull(-300, 100)) return false;
-return satAtLeastPreload(415, 1000) && !satAtLeastPreload(414, 1000);
-}
-};
-}
-}, install_pll_stencil);
-pllOps.damper = s20DamperBrick;
-DQF.setLegacyAlias("pll", pllOps);
-return DQF;
-}
-if (root.DQF && typeof root.DQF.use === "function") {
-root.DQF.use(install_pll_stencil);
-}
-if (root.DQF) root.DQF.install_pll_stencil = install_pll_stencil;
-if (typeof module !== "undefined" && module.exports) {
-module.exports = { install_pll_stencil: install_pll_stencil };
-}
+/* @dqf-brick src/pll_stencil.js (31695 B) */
+/* ============================================================================
+ * Auto-compiled by tools/dqfc.py (v2 4-Tier Unsigned-Rail) from src/dqf/pll_stencil.cart.dqf
+ * Bricks (1): dqf.s20_damper
+ * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0.
+ * ============================================================================ */
+(function initCompiledDqfModule(root) {
+  "use strict";
+
+  function install_pll_stencil(DQF) {
+    var cleanZero = DQF.cleanZero;
+    var assertOrbitalPort = DQF.assertOrbitalPort;
+
+    function floorShr1(x) {
+      var r = x % 2;
+      return cleanZero(r === 0 ? (x / 2) : ((x - 1) / 2));
+    }
+
+    function assertSafeNonNegZeroInt(val, label) {
+      if (typeof val !== "number" || !Number.isSafeInteger(val) || Object.is(val, -0)) {
+        throw new RangeError(label + ": expected safe non-(-0) integer, got " + String(val) + " (CLASS-39).");
+      }
+      return cleanZero(val);
+    }
+
+    function copyIntArray(vec) {
+      var out = [];
+      for (var i = 0; i < vec.length; i++) {
+        out.push(assertSafeNonNegZeroInt(vec[i], "dqf vector[" + i + "]"));
+      }
+      return out;
+    }
+
+    (function registerCartridgeScope_0() {
+      var _compiledOpsRef = null;
+      var _registeredBrick = DQF.defineBrick({
+        id: "dqf.s20_damper",
+        kind: "stepper",
+        requires: ["z2.p0_quadrature"],
+        optional: ["zint.uleb128"],
+        pins: { in: "s20_frame", out: "s20_frame" },
+        doc: {
+          summary: "Bennett-reversible S20 24-bit bounded 8-tap Z[sqrt(2)] FIR damper, 135 deg watchdog & 16-state stencil.",
+          in: "{ dc: [a, b], ring: int[8], cursor: 0..7, nextBit: -1|0|1 }",
+          out: "updated S20 sliding-window damper state (<= 8,388,607 int24 peak, 0-bit stepRev drift)",
+          rosettaRef: ["KERNEL", "L10", "L12_EXT_4BAND", "S15", "S18", "S20", "S38"],
+          guards: ["Preserve S38 Bennett identity ((-2,2)*(1,1) == (2,0)) for 0-bit stepRev rewind and expect scalar integer window in dqf8TickDcZ2."]
+        },
+        datum: function () { return [0, 0]; },
+        create: function (ports) {
+          // --- Enclosed `BASE` Chamber `dqf.base.pll_s20_chamber` (alias: `s20_bus`, rail: `u27_mul_rail`, R=54794158) ---
+          var CHAMBER_S20_BUS_R = 54794158;
+          var CHAMBER_S20_BUS_MAX = 109588316;
+          var CHAMBER_S20_BUS_FUSE = 4294967295;
+          function orbFwd_s20_bus_0_damper(bus, inOff, outOff) {
+            var R = 54794158, RAIL_MAX = 109588316, FUSE = 4294967295;
+            var WdcA = bus[inOff + 0];
+            var WdcB = bus[inOff + 1];
+            var Wamp = bus[inOff + 2];
+            if (WdcA === 4294967295 || WdcA > 109588316 || WdcB === 4294967295 || WdcB > 109588316 || Wamp === 4294967295 || Wamp > 109588316) {
+              bus[outOff + 0] = FUSE;
+              bus[outOff + 1] = FUSE;
+              bus[outOff + 2] = FUSE;
+              return false;
+            }
+            var _o0 = ((((WdcB * 4) + (Wamp * 2)) + Wamp) - ((WdcA * 2) + (R * 4)));
+            var _o1 = ((((WdcA * 2) + (R * 2)) + R) - ((WdcB * 2) + (Wamp * 2)));
+            var _o2 = Wamp;
+            if (_o0 < 0 || _o0 > RAIL_MAX || _o1 < 0 || _o1 > RAIL_MAX || _o2 < 0 || _o2 > RAIL_MAX) {
+              bus[outOff + 0] = FUSE;
+              bus[outOff + 1] = FUSE;
+              bus[outOff + 2] = FUSE;
+              return false;
+            }
+            bus[outOff + 0] = _o0;
+            bus[outOff + 1] = _o1;
+            bus[outOff + 2] = _o2;
+            return true;
+          }
+          function orbRev_s20_bus_0_damper(bus, outOff, inOff) {
+            var R = 54794158, RAIL_MAX = 109588316, FUSE = 4294967295;
+            var WnextA = bus[outOff + 0];
+            var WnextB = bus[outOff + 1];
+            var WampOut = bus[outOff + 2];
+            if (WnextA === 4294967295 || WnextA > 109588316 || WnextB === 4294967295 || WnextB > 109588316 || WampOut === 4294967295 || WampOut > 109588316) {
+              bus[inOff + 0] = FUSE;
+              bus[inOff + 1] = FUSE;
+              bus[inOff + 2] = FUSE;
+              return false;
+            }
+            if (!(((((((WnextA & 1) ^ (R & 1)) === ((WampOut & 1) ^ (R & 1))) && (((WnextB & 1) ^ (R & 1)) === 0)) && (((WnextA + (WnextB * 2)) + WampOut) >= (R * 2))) && (((WnextA + WnextB) + R) >= WampOut)))) {
+              bus[inOff + 0] = FUSE;
+              bus[inOff + 1] = FUSE;
+              bus[inOff + 2] = FUSE;
+              return false;
+            }
+            var _i0 = floorShr1((((WnextA + (WnextB * 2)) + WampOut) - (R * 2)));
+            var _i1 = floorShr1((((WnextA + WnextB) + R) - WampOut));
+            var _i2 = WampOut;
+            if (_i0 < 0 || _i0 > RAIL_MAX || _i1 < 0 || _i1 > RAIL_MAX || _i2 < 0 || _i2 > RAIL_MAX) {
+              bus[inOff + 0] = FUSE;
+              bus[inOff + 1] = FUSE;
+              bus[inOff + 2] = FUSE;
+              return false;
+            }
+            bus[inOff + 0] = _i0;
+            bus[inOff + 1] = _i1;
+            bus[inOff + 2] = _i2;
+            return true;
+          }
+          function createChamber_s20_bus() {
+            var bus = new Uint32Array(6);
+            for (var bi = 0; bi < 6; bi++) bus[bi] = 54794158;
+            var lastTripped = 0;
+      
+            function latchTailFuseFwd(fromStage) {
+              lastTripped = 1;
+              if (fromStage <= 1) { for (var k = 0; k < 3; k++) bus[3 + k] = 4294967295; }
+            }
+      
+            function latchHeadFuseRev(fromStage) {
+              lastTripped = 1;
+              if (fromStage >= 0) { for (var k = 0; k < 3; k++) bus[0 + k] = 4294967295; }
+            }
+      
+            function stepBusFwd(unsignedIn) {
+              if (!Array.isArray(unsignedIn) || unsignedIn.length !== 3) {
+                throw new RangeError("dqf.s20_damper.s20_bus.stepBusFwd: expected 3-wire array on u27_mul_rail.");
+              }
+              for (var i = 0; i < 3; i++) {
+                var v = assertSafeNonNegZeroInt(unsignedIn[i], "dqf.s20_damper.s20_bus.in[" + i + "]");
+                if (v < 0 || v > 109588316) {
+                  latchTailFuseFwd(1);
+                  throw new RangeError("dqf.s20_damper.s20_bus: BULKHEAD_IN clamp rejected wire " + v + " outside [0..109588316].");
+                }
+                bus[i] = v;
+              }
+              lastTripped = 0;
+              if (!orbFwd_s20_bus_0_damper(bus, 0, 3)) {
+                latchTailFuseFwd(1);
+                throw new RangeError("dqf.s20_damper.s20_bus: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage damper (OP_FWD).");
+              }
+              return [bus[3], bus[4], bus[5]];
+            }
+      
+            function stepBusRev(unsignedOut) {
+              if (!Array.isArray(unsignedOut) || unsignedOut.length !== 3) {
+                throw new RangeError("dqf.s20_damper.s20_bus.stepBusRev: expected 3-wire array on u27_mul_rail.");
+              }
+              for (var i = 0; i < 3; i++) {
+                var v = assertSafeNonNegZeroInt(unsignedOut[i], "dqf.s20_damper.s20_bus.out[" + i + "]");
+                if (v < 0 || v > 109588316) {
+                  latchHeadFuseRev(0);
+                  throw new RangeError("dqf.s20_damper.s20_bus: BULKHEAD_OUT clamp rejected wire " + v + " outside [0..109588316].");
+                }
+                bus[3 + i] = v;
+              }
+              lastTripped = 0;
+              if (!orbRev_s20_bus_0_damper(bus, 3, 0)) {
+                latchHeadFuseRev(0);
+                throw new RangeError("dqf.s20_damper.s20_bus: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage damper (OP_REV).");
+              }
+              return [bus[0], bus[1], bus[2]];
+            }
+      
+            function stepSignedFwd(signedIn) {
+              if (!Array.isArray(signedIn) || signedIn.length !== 3) {
+                throw new RangeError("dqf.s20_damper.s20_bus.stepSignedFwd: expected 3-element signed vector.");
+              }
+              var uIn = [];
+              for (var i = 0; i < 3; i++) {
+                var s = assertSafeNonNegZeroInt(signedIn[i], "dqf.s20_damper.s20_bus.signedIn[" + i + "]");
+                if (s < -54794158 || s > 54794158) {
+                  latchTailFuseFwd(1);
+                  throw new RangeError("dqf.s20_damper.s20_bus: signed input " + s + " exceeds u27_mul_rail +-R (54794158).");
+                }
+                uIn.push(s + 54794158);
+              }
+              var uOut = stepBusFwd(uIn);
+              var sOut = [];
+              for (var j = 0; j < 3; j++) sOut.push(cleanZero(uOut[j] - 54794158));
+              return sOut;
+            }
+      
+            function stepSignedRev(signedOut) {
+              if (!Array.isArray(signedOut) || signedOut.length !== 3) {
+                throw new RangeError("dqf.s20_damper.s20_bus.stepSignedRev: expected 3-element signed vector.");
+              }
+              var uOut = [];
+              for (var i = 0; i < 3; i++) {
+                var s = assertSafeNonNegZeroInt(signedOut[i], "dqf.s20_damper.s20_bus.signedOut[" + i + "]");
+                if (s < -54794158 || s > 54794158) {
+                  latchHeadFuseRev(0);
+                  throw new RangeError("dqf.s20_damper.s20_bus: signed output " + s + " exceeds u27_mul_rail +-R (54794158).");
+                }
+                uOut.push(s + 54794158);
+              }
+              var uIn = stepBusRev(uOut);
+              var sIn = [];
+              for (var j = 0; j < 3; j++) sIn.push(cleanZero(uIn[j] - 54794158));
+              return sIn;
+            }
+      
+            function inspectBus() {
+              return {
+                chamberId: "dqf.base.pll_s20_chamber",
+                rail: "u27_mul_rail",
+                railR: 54794158,
+                railMax: 109588316,
+                railFuse: 4294967295,
+                tripped: lastTripped,
+                stages: [
+                  { stage: "IN", raw: [bus[0], bus[1], bus[2]], delta: [(bus[0] === 4294967295 ? "BREAKER" : cleanZero(bus[0] - 54794158)), (bus[1] === 4294967295 ? "BREAKER" : cleanZero(bus[1] - 54794158)), (bus[2] === 4294967295 ? "BREAKER" : cleanZero(bus[2] - 54794158))] },
+            { stage: "damper", raw: [bus[3], bus[4], bus[5]], delta: [(bus[3] === 4294967295 ? "BREAKER" : cleanZero(bus[3] - 54794158)), (bus[4] === 4294967295 ? "BREAKER" : cleanZero(bus[4] - 54794158)), (bus[5] === 4294967295 ? "BREAKER" : cleanZero(bus[5] - 54794158))] }
+                ]
+              };
+            }
+      
+            return {
+              stepBusFwd: stepBusFwd,
+              stepBusRev: stepBusRev,
+              stepSignedFwd: stepSignedFwd,
+              stepSignedRev: stepSignedRev,
+              inspectBus: inspectBus
+            };
+          }
+          var chamber_s20_bus = createChamber_s20_bus();
+          var z2Port = ports["z2.p0_quadrature"];
+          var zintPort = {
+            get: function () { return ports.optional("zint.uleb128"); },
+            get ops() { var p = ports.optional("zint.uleb128"); return p ? p.ops : null; },
+            get encode() { var p = ports.optional("zint.uleb128"); return p ? p.encode : null; },
+            get decode() { var p = ports.optional("zint.uleb128"); return p ? p.decode : null; },
+            get stepFwd() { var p = ports.optional("zint.uleb128"); return p ? p.stepFwd : null; },
+            get stepRev() { var p = ports.optional("zint.uleb128"); return p ? p.stepRev : null; }
+          };
+          var ROSETTA_L12_BAND0_BPS = 2426;
+          var ROSETTA_L12_BAND1_BPS = 3431;
+          var ROSETTA_L12_BAND2_BPS = 4142;
+          function classifyPreloadBand4(loadBps) {
+            if (loadBps < 2426) return 0;
+            if (loadBps < 3431) return 1;
+            if (loadBps < 4142) return 2;
+            return 3;
+          }
+          var ROSETTA_S20_CANCEL8_A = 860928;
+          var ROSETTA_S20_CANCEL8_B = -608768;
+          var LINEAR_CEIL50 = 1125899906842623;
+          var CENTI_CEIL53 = 900719925474099;
+          var WC_COMP = {"11": 41, "12": 13, "13": 12, "14": 44, "21": 31, "22": 32, "23": 33, "24": 34, "31": 21, "32": 22, "33": 23, "34": 24, "41": 11, "42": 43, "43": 42, "44": 14};
+          var GATE_SUBTYPE_NAMES = {"11": "1A:[\u25cb\u2588\u25cf\u2588\u25cb] Pinpoint", "12": "1B:[\u2588\u2588\u25cf\u2588\u25cb] Pinpoint", "13": "1C:[\u25cb\u2588\u25cf\u2588\u2588] Pinpoint", "14": "1D:[\u2588\u2588\u25cf\u2588\u2588] Pinpoint", "21": "2A:[\u2588\u2588\u25cf\u25cb\u2588] Entry", "22": "2B:[\u25cb\u2588\u25cf\u25cb\u2588] Entry", "23": "2C:[\u25cb\u2588\u25cf\u25cb\u25cb] Entry", "24": "2D:[\u2588\u2588\u25cf\u25cb\u25cb] Entry", "31": "3A:[\u2588\u25cb\u25cf\u2588\u2588] Exit", "32": "3B:[\u2588\u25cb\u25cf\u2588\u25cb] Exit", "33": "3C:[\u25cb\u25cb\u25cf\u2588\u25cb] Exit", "34": "3D:[\u25cb\u25cb\u25cf\u2588\u2588] Exit", "41": "4A:[\u2588\u25cb\u25cf\u25cb\u2588] Interior", "42": "4B:[\u25cb\u25cb\u25cf\u25cb\u2588] Interior", "43": "4C:[\u2588\u25cb\u25cf\u25cb\u25cb] Interior", "44": "4D:[\u25cb\u25cb\u25cf\u25cb\u25cb] Interior"};
+          function isZIntObj(x) {
+            /* @dqf:L52 [= MESH] */
+            return Boolean(x && typeof x === "object" && x.d instanceof Uint32Array);
+            
+          }
+          function stepDcFwd(stateAndAmp) {
+            /* @dqf:L58 [? DAMPER] */
+            var dcPair = stateAndAmp.dc, amp20 = Math.trunc(stateAndAmp.amp);
+            var a = dcPair[0], b = dcPair[1];
+            if (!isZIntObj(a) && !isZIntObj(b) && typeof a === "number" && typeof b === "number") {
+            if (Math.abs(a) <= LINEAR_CEIL50 && Math.abs(b) <= LINEAR_CEIL50) {
+            var na53 = cleanZero(4 * b - 2 * a + 3 * amp20);
+            var nb53 = cleanZero(2 * a - 2 * b - 2 * amp20);
+            return { dc: [na53, nb53], amp: cleanZero(amp20) };
+            }
+            }
+            var Z = zintPort.ops;
+            if (!Z) throw new RangeError("S20 damper register exceeded 50-bit linear ceiling — attach zint_wasm brick.");
+            var az = Z.from(a), bz = Z.from(b), ampZ = Z.fromNum(amp20);
+            var na = bz.shl(2).sub(az.shl(1)).add(ampZ.mulSmall(3));
+            var nb = az.shl(1).sub(bz.shl(1)).sub(ampZ.shl(1));
+            return { dc: [na, nb], amp: cleanZero(amp20) };
+            
+          }
+          function stepDcRev(stateAndAmp) {
+            /* @dqf:L78 [? DAMPER] */
+            var dcPair = stateAndAmp.dc, amp20 = Math.trunc(stateAndAmp.amp);
+            var na = dcPair[0], nb = dcPair[1];
+            if (!isZIntObj(na) && !isZIntObj(nb) && typeof na === "number" && typeof nb === "number") {
+            if (Math.abs(na) <= LINEAR_CEIL50 && Math.abs(nb) <= LINEAR_CEIL50) {
+            var prevA53 = floorShr1(na + 2 * nb + amp20);
+            var prevB53 = floorShr1(na + nb - amp20);
+            return { dc: [prevA53, prevB53], amp: cleanZero(amp20) };
+            }
+            }
+            var Z = zintPort.ops;
+            if (!Z) throw new RangeError("S20 damper reverse register exceeded 50-bit linear ceiling — attach zint_wasm brick.");
+            var naz = Z.from(na), nbz = Z.from(nb), ampZ = Z.fromNum(amp20);
+            var prevA = naz.add(nbz.shl(1)).add(ampZ).shr(1);
+            var prevB = naz.add(nbz).sub(ampZ).shr(1);
+            return { dc: [prevA, prevB], amp: cleanZero(amp20) };
+            
+          }
+          function dqf8TickDcZ2(ampsWindow) {
+            /* @dqf:L98 [? DAMPER] */
+            var start = Math.max(0, ampsWindow.length - 8);
+            var dc = [0, 0];
+            for (var i = start; i < ampsWindow.length; i++) {
+            var a = dc[0], b = dc[1], amp = Math.trunc(ampsWindow[i]);
+            dc = [cleanZero(4 * b - 2 * a + 3 * amp), cleanZero(2 * a - 2 * b - 2 * amp)];
+            }
+            return dc;
+            
+          }
+          function dcZ2ToCenti(dcA, dcB) {
+            /* @dqf:L110 [= MESH] */
+            if (dcA === 0 && dcB === 0) return 0;
+            var z2Ops = z2Port.ops;
+            var cmp = z2Ops ? z2Ops.cmpZ2 : null;
+            if (!cmp) throw new Error("dcZ2ToCenti requires @dqf/z2-alu.");
+            var sA, sB;
+            if (isZIntObj(dcA) || isZIntObj(dcB)) {
+            var Z0 = zintPort.ops;
+            sA = Z0.from(dcA).mulSmall(10);
+            sB = Z0.from(dcB).mulSmall(10);
+            } else if (Math.abs(dcA) <= CENTI_CEIL53 && Math.abs(dcB) <= CENTI_CEIL53) {
+            sA = 10 * dcA;
+            sB = 10 * dcB;
+            } else {
+            var ZHi = zintPort.ops;
+            if (!ZHi) throw new RangeError("dcZ2ToCenti coordinate exceeded 53-bit *10 ceiling — attach zint_wasm brick.");
+            sA = ZHi.from(dcA).mulSmall(10);
+            sB = ZHi.from(dcB).mulSmall(10);
+            }
+            var lo = -100, hi = 100;
+            while (lo < hi) {
+            var mid = (lo + hi + 1) >> 1;
+            if (cmp(sA, sB, 2 * mid - 1, 0) >= 0) lo = mid;
+            else hi = mid - 1;
+            }
+            return lo;
+            
+          }
+          function satAtLeastPreload(used, cap) {
+            /* @dqf:L140 [= MESH] */
+            var u = Math.trunc(used), c = Math.trunc(cap);
+            if (c <= 0) return u >= 0;
+            if (u <= 0) return false;
+            var z2Ops = z2Port.ops;
+            if (z2Ops && typeof z2Ops.cmpZ2 === "function" && u <= 4503599627370495 && c <= 4503599627370495) {
+            return z2Ops.cmpZ2(u, 0, -c, c) >= 0;
+            }
+            var Z = zintPort.ops;
+            if (Z) {
+            var sZ = Z.fromNum(u).add(Z.fromNum(c));
+            var cZ = Z.fromNum(c);
+            return sZ.sqr().ge(cZ.sqr().shl(1));
+            }
+            if ((u + c) > 94906265 || c > 67108863) {
+            throw new RangeError("53-bit satAtLeastPreload ceiling exceeded — attach zint.uleb128 brick.");
+            }
+            var s = u + c;
+            return (s * s) >= (2 * c * c);
+            
+          }
+          function satAtLeastGearUp(used, cap) {
+            /* @dqf:L163 [= MESH] */
+            var u = Math.trunc(used), c = Math.trunc(cap);
+            if (c <= 0 || u >= c) return true;
+            if (u <= 0) return false;
+            var z2Ops = z2Port.ops;
+            if (z2Ops && typeof z2Ops.cmpZ2 === "function" && u <= 1125899906842623 && c <= 1125899906842623) {
+            return z2Ops.cmpZ2(u, 0, 6 * c, -4 * c) >= 0;
+            }
+            var Z = zintPort.ops;
+            if (Z) {
+            var dZ = Z.fromNum(c).mulSmall(6).sub(Z.fromNum(u));
+            var cZ2 = Z.fromNum(c);
+            return cZ2.sqr().shl(5).ge(dZ.sqr());
+            }
+            var d = 6 * c - u;
+            if (d > 94906265 || c > 16777215) {
+            throw new RangeError("53-bit satAtLeastGearUp ceiling exceeded — attach zint.uleb128 brick.");
+            }
+            return (32 * c * c) >= (d * d);
+            
+          }
+          function satAtLeastHalfNull(used, cap) {
+            /* @dqf:L186 [= MESH] */
+            var u = Math.trunc(used), c = Math.trunc(cap);
+            if (c <= 0) return u >= 0;
+            if (u <= 0) return false;
+            var z2Ops = z2Port.ops;
+            if (z2Ops && typeof z2Ops.cmpZ2 === "function" && u <= 4503599627370495 && c <= 9007199254740991) {
+            return z2Ops.cmpZ2(2 * u, 0, 0, c) >= 0;
+            }
+            var Z = zintPort.ops;
+            if (Z) {
+            var uZ = Z.fromNum(u), cZ = Z.fromNum(c);
+            return uZ.sqr().shl(1).ge(cZ.sqr());
+            }
+            if (u > 47453132 || c > 94906265) {
+            throw new RangeError("53-bit satAtLeastHalfNull ceiling exceeded — attach zint.uleb128 brick.");
+            }
+            return (2 * u * u) >= (c * c);
+            
+          }
+          function evaluateL12Preload(used, cap) {
+            /* @dqf:L207 [= MESH] */
+            var u = Math.trunc(used), c = Math.trunc(cap);
+            if (u <= 0) {
+            return { band: 0, sym: "\\-$->#0", label: "#@(0,0) [0 bps] ⇒ \\-$->#0 (Datum Equilibrium)" };
+            }
+            if (c > 0 && u <= 2251799813685247 && (4 * u) < c) {
+            return { band: 0, sym: "\\-$->#0", label: "< (1,0)/4 [2500 bps] ⇒ \\-$->#0 (Nominal Zero-Diff Drain)" };
+            }
+            if (c > 0 && u > 2251799813685247) {
+            var Z = zintPort.ops;
+            if (Z && Z.fromNum(u).shl(2).lt(Z.fromNum(c))) {
+            return { band: 0, sym: "\\-$->#0", label: "< (1,0)/4 [2500 bps] ⇒ \\-$->#0 (Nominal Zero-Diff Drain)" };
+            }
+            }
+            if (!satAtLeastGearUp(u, c)) {
+            return { band: 1, sym: "+*2(6,4)=>@(16,9).", label: "< (6,-4) [3431 bps] ⇒ +*2(6,4)=>@(16,9). (Octave Latch)" };
+            }
+            if (!satAtLeastPreload(u, c)) {
+            return { band: 2, sym: "@,(4,3)!>$.(0,0)", label: "< (-1,1) [4142 bps] ⇒ @,(4,3)!>$.(0,0) (Cushion Clamp)" };
+            }
+            return { band: 3, sym: "!>/(*1)=>!*4(12,8)->$0", label: "≥ (-1,1) [4142 bps] ⇒ !>/(*1)=>!*4(12,8)->$0 (Fresh Band / Breaker)" };
+            
+          }
+          function phaseWatchdog135(consecHops, dcA, dcB, cap) {
+            /* @dqf:L232 [| interface] */
+            if (consecHops >= 3) return { tripped: true, reason: "Tick-3 (135°) 3-hop clamp" };
+            var z2Ops = z2Port.ops;
+            if (z2Ops && cap > 0) {
+            var sgn = z2Ops.cmpZ2(dcA, dcB, 0, 0);
+            var absA = sgn >= 0 ? dcA : (isZIntObj(dcA) ? dcA.neg() : (dcA === 0 ? 0 : -dcA));
+            var absB = sgn >= 0 ? dcB : (isZIntObj(dcB) ? dcB.neg() : (dcB === 0 ? 0 : -dcB));
+            if (z2Ops.cmpZ2(absA, absB, -cap, cap) >= 0) {
+            return { tripped: true, reason: "Preload >= (-1,1) ceiling" };
+            }
+            }
+            return { tripped: false, reason: "Nominal" };
+            
+          }
+          function evaluateL12Band(aIn, bIn) {
+            /* @dqf:L248 [= MESH] */
+            var band = 3;
+            var z2Ops = z2Port.ops;
+            var Z = zintPort.ops;
+            if (Z) {
+            var aAbs = Z.from(aIn).abs(), bAbs = Z.from(bIn).abs();
+            if (aAbs.isZero() && bAbs.isZero()) {
+            return { band: 0, sym: "\\-$->#0", label: "#@(0,0) [0 bps] ⇒ \\-$->#0 (Datum Equilibrium)" };
+            }
+            if (!aAbs.isZero()) {
+            var D = aAbs, a2 = aAbs.sqr();
+            var b2_32 = bAbs.sqr().shl(5);
+            if (b2_32.gt(D.mulSmall(3).sqr()) && b2_32.lt(D.mulSmall(5).sqr())) {
+            band = 0;
+            } else {
+            var fourA = D.shl(2);
+            var lowOk1 = bAbs.ge(fourA) || a2.mulSmall(25).gt(fourA.sub(bAbs).sqr().shl(1));
+            var highOk1 = bAbs.add(fourA).sqr().shl(1).lt(a2.mulSmall(49));
+            if (lowOk1 && highOk1) band = 1;
+            else if (bAbs.add(D).sqr().gt(a2.shl(1)) && bAbs.lt(D)) band = 2;
+            }
+            }
+            } else {
+            var a53 = Math.abs(Math.trunc(aIn)), b53 = Math.abs(Math.trunc(bIn));
+            if (a53 === 0 && b53 === 0) {
+            return { band: 0, sym: "\\-$->#0", label: "#@(0,0) [0 bps] ⇒ \\-$->#0 (Datum Equilibrium)" };
+            }
+            if (a53 > 1286742750677284 || b53 > 2251799813685247 || (b53 + 4 * a53) > 9007199254740991) {
+            throw new RangeError("53-bit evaluateL12Band ceiling exceeded — attach zint.uleb128 brick.");
+            }
+            if (a53 > 0 && z2Ops && typeof z2Ops.cmpZ2 === "function") {
+            if (z2Ops.cmpZ2(0, 4 * b53, 3 * a53, 0) > 0 && z2Ops.cmpZ2(0, 4 * b53, 5 * a53, 0) < 0) {
+            band = 0;
+            } else {
+            var lowOk53 = (b53 >= 4 * a53) || (z2Ops.cmpZ2(5 * a53, 0, 0, 4 * a53 - b53) > 0);
+            if (lowOk53 && z2Ops.cmpZ2(0, b53 + 4 * a53, 7 * a53, 0) < 0) {
+            band = 1;
+            } else if (b53 < a53 && z2Ops.cmpZ2(b53 + a53, 0, 0, a53) > 0) {
+            band = 2;
+            }
+            }
+            } else if (a53 > 0 && a53 <= 13421772) {
+            var b2_32n = 32 * b53 * b53;
+            if (b2_32n > 9 * a53 * a53 && b2_32n < 25 * a53 * a53) band = 0;
+            else if ((b53 >= 4 * a53 || 25 * a53 * a53 > 2 * (4 * a53 - b53) * (4 * a53 - b53)) && 2 * (b53 + 4 * a53) * (b53 + 4 * a53) < 49 * a53 * a53) band = 1;
+            else if ((b53 + a53) * (b53 + a53) > 2 * a53 * a53 && b53 < a53) band = 2;
+            }
+            }
+            if (band === 0) return { band: 0, sym: "\\-$->#0", label: "< (1,0)/4 [2500 bps] ⇒ \\-$->#0 (Nominal Zero-Diff Drain)" };
+            if (band === 1) return { band: 1, sym: "+*2(6,4)=>@(16,9).", label: "< (6,-4) [3431 bps] ⇒ +*2(6,4)=>@(16,9). (Octave Latch)" };
+            if (band === 2) return { band: 2, sym: "@,(4,3)!>$.(0,0)", label: "< (-1,1) [4142 bps] ⇒ @,(4,3)!>$.(0,0) (Cushion Clamp)" };
+            return { band: 3, sym: "!>/(*1)=>!*4(12,8)->$0", label: "≥ (-1,1) [4142 bps] ⇒ !>/(*1)=>!*4(12,8)->$0 (Fresh Band / Breaker)" };
+            
+          }
+          function classifyStencil16(l2, l1, r1, r2) {
+            /* @dqf:L304 [= MESH] */
+            var bL2 = l2 ? 1 : 0, bL1 = l1 ? 1 : 0, bR1 = r1 ? 1 : 0, bR2 = r2 ? 1 : 0;
+            var gate, sub;
+            if (bL1 && bR1) {
+            gate = 1;
+            sub = (!bL2 && !bR2) ? 11 : (bL2 && !bR2 ? 12 : (!bL2 && bR2 ? 13 : 14));
+            } else if (bL1 && !bR1) {
+            gate = 2;
+            sub = (bL2 && bR2) ? 21 : (!bL2 && bR2 ? 22 : (!bL2 && !bR2 ? 23 : 24));
+            } else if (!bL1 && bR1) {
+            gate = 3;
+            sub = (bL2 && bR2) ? 31 : (bL2 && !bR2 ? 32 : (!bL2 && bR2 ? 33 : 34));
+            } else {
+            gate = 4;
+            sub = (bL2 && bR2) ? 41 : (!bL2 && bR2 ? 42 : (bL2 && !bR2 ? 43 : 44));
+            }
+            return { gate: gate, subtype: sub, wcComp: WC_COMP[sub], label: GATE_SUBTYPE_NAMES[sub] };
+            
+          }
+          function cissLock(jumpDir, edgeSpin) {
+            /* @dqf:L325 [= MESH] */
+            return (Math.trunc(jumpDir) * Math.trunc(edgeSpin)) === 1;
+            
+          }
+          function verifyCompiledBrick() {
+            var dChamber_s20_bus = chamber_s20_bus.stepBusFwd([54794158, 54794158, 54794158]);
+            var bChamber_s20_bus = chamber_s20_bus.stepBusRev(dChamber_s20_bus);
+            if (!DQF.deepEq(bChamber_s20_bus, [54794158, 54794158, 54794158])) return false;
+            var threwFuse_s20_bus = false;
+            try { chamber_s20_bus.stepBusFwd([4294967295, 54794158, 54794158]); } catch (ef) { threwFuse_s20_bus = ef instanceof RangeError; }
+            if (!threwFuse_s20_bus || chamber_s20_bus.inspectBus().tripped !== 1) return false;
+            var amps = [20, -15, 7, 0, 19, -20, 12, -8, 5, 14, -11, 3, -18, 9, 0, -4];
+            var cur = [0, 0];
+            var busCur = [0, 0];
+            var ring8 = [0, 0, 0, 0, 0, 0, 0, 0];
+            var evictedHist = [];
+            for (var i = 0; i < amps.length; i++) {
+            cur = stepDcFwd({ dc: cur, amp: amps[i] }).dc;
+            var oldAmp = ring8[i & 7];
+            ring8[i & 7] = amps[i];
+            evictedHist.push(oldAmp);
+            var bOut = chamber_s20_bus.stepSignedFwd([busCur[0], busCur[1], amps[i]]);
+            busCur = [
+            cleanZero(bOut[0] - ROSETTA_S20_CANCEL8_A * oldAmp),
+            cleanZero(bOut[1] - ROSETTA_S20_CANCEL8_B * oldAmp)
+            ];
+            if (Math.abs(busCur[0]) > 8388607 || Math.abs(busCur[1]) > 8388607) return false;
+            }
+            for (var j = amps.length - 1; j >= 0; j--) {
+            cur = stepDcRev({ dc: cur, amp: amps[j] }).dc;
+            var revOld = evictedHist[j];
+            var uncancelled = [
+            cleanZero(busCur[0] + ROSETTA_S20_CANCEL8_A * revOld),
+            cleanZero(busCur[1] + ROSETTA_S20_CANCEL8_B * revOld),
+            amps[j]
+            ];
+            var bPrev = chamber_s20_bus.stepSignedRev(uncancelled);
+            busCur = [bPrev[0], bPrev[1]];
+            }
+            var zeroOk = isZIntObj(cur[0]) ? (cur[0].isZero() && cur[1].isZero()) : (cur[0] === 0 && cur[1] === 0);
+            if (!zeroOk || busCur[0] !== 0 || busCur[1] !== 0) return false;
+            for (var mask = 0; mask < 16; mask++) {
+            var st = classifyStencil16((mask >>> 3) & 1, (mask >>> 2) & 1, (mask >>> 1) & 1, mask & 1);
+            if (WC_COMP[st.wcComp] !== st.subtype) return false;
+            }
+            var fir8 = dqf8TickDcZ2([20, 20, 20, 20, 20, 20, 20, 20]);
+            if (Math.abs(fir8[0]) >= 8388607 || Math.abs(fir8[1]) >= 8388607) return false;
+            var hiB0 = evaluateL12Band(20000000, 14000000);
+            var hiB1 = evaluateL12Band(20000000, 10000000);
+            var hiB2 = evaluateL12Band(20000000, 8800000);
+            if (!hiB0 || hiB0.band !== 0 || !hiB1 || hiB1.band !== 1 || !hiB2 || hiB2.band !== 2) return false;
+            if (phaseWatchdog135(0, 3, -2, 10).tripped || phaseWatchdog135(0, -3, 2, 10).tripped) return false;
+            if (phaseWatchdog135(0, 4497540, -3180240, 20).tripped) return false;
+            if (!phaseWatchdog135(0, 5, 0, 10).tripped || !phaseWatchdog135(0, -5, 0, 10).tripped) return false;
+            if (!satAtLeastPreload(41421357, 100000000) || satAtLeastPreload(41421356, 100000000)) return false;
+            if (!satAtLeastGearUp(34314576, 100000000) || satAtLeastGearUp(34314575, 100000000)) return false;
+            if (!satAtLeastHalfNull(70710679, 100000000) || satAtLeastHalfNull(70710678, 100000000)) return false;
+            if (evaluateL12Band(0, 0).band !== 0) return false;
+            if (evaluateL12Preload(0, 100).band !== 0 || evaluateL12Preload(20, 100).band !== 0) return false;
+            if (evaluateL12Preload(30, 100).band !== 1 || evaluateL12Preload(38, 100).band !== 2 || evaluateL12Preload(45, 100).band !== 3) return false;
+            if (satAtLeastPreload(-300, 100) || satAtLeastGearUp(-300, 100) || satAtLeastHalfNull(-300, 100)) return false;
+            if (!satAtLeastPreload(415, 1000) || satAtLeastPreload(414, 1000)) return false;
+            
+            return true;
+          }
+          var _opsObj = {
+            stepBusFwd: chamber_s20_bus.stepBusFwd,
+            stepBusRev: chamber_s20_bus.stepBusRev,
+            inspectBus: chamber_s20_bus.inspectBus,
+            WC_COMP: WC_COMP,
+            GATE_SUBTYPE_NAMES: GATE_SUBTYPE_NAMES,
+            stepDcFwd: stepDcFwd,
+            stepDcRev: stepDcRev,
+            dqf8TickDcZ2: dqf8TickDcZ2,
+            dcZ2ToCenti: dcZ2ToCenti,
+            satAtLeastPreload: satAtLeastPreload,
+            satAtLeastGearUp: satAtLeastGearUp,
+            satAtLeastHalfNull: satAtLeastHalfNull,
+            evaluateL12Preload: evaluateL12Preload,
+            phaseWatchdog135: phaseWatchdog135,
+            evaluateL12Band: evaluateL12Band,
+            classifyStencil16: classifyStencil16,
+            cissLock: cissLock
+          };
+          _compiledOpsRef = _opsObj;
+          var _built = {
+            stepFwd: stepDcFwd,
+            stepRev: stepDcRev,
+            toCenti: dcZ2ToCenti,
+            verify: verifyCompiledBrick,
+            ops: _opsObj
+          };
+          return _built;
+        }
+      }, install_pll_stencil);
+      if (_compiledOpsRef) _compiledOpsRef["damper"] = _registeredBrick;
+      if (typeof DQF.setLegacyAlias === "function") DQF.setLegacyAlias("pll", _compiledOpsRef);
+    })();
+
+    return DQF;
+  }
+
+  install_pll_stencil._dqfInstallId = "install_pll_stencil";
+  if (root && root.DQF && typeof root.DQF.use === "function") {
+    root.DQF.use(install_pll_stencil);
+  }
+  if (root && root.DQF) {
+    root.DQF.install_pll_stencil = install_pll_stencil;
+  }
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { install_pll_stencil: install_pll_stencil };
+  }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
 /* @dqf-brick src/fermat_ecc48.js (8635 B) */
 (function initDqfFermatEcc48Module(root) {
