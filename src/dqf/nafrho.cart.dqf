@@ -1,0 +1,477 @@
+-- ============================================================================
+-- src/dqf/nafrho.cart.dqf — Bijective SISO Sparse rho-Shell Codec & Chiral16 (v3)
+-- Brick: dqf.nafrho -> src/nafrho.js (RAW_BLOCK == 0, Closures == 0)
+-- ============================================================================
+
+CARTRIDGE dqf.nafrho (
+  layer: 0,
+  kind: "codec",
+  out: "src/nafrho.js",
+  installer: "install_nafrho",
+  inPin: "z2_pair",
+  outPin: "nafrho_packet",
+  legacyAlias: "nafrho",
+  mirrorOpsOnBrick: true,
+  rosetta: ["KERNEL", "L01", "L02", "L10"]
+) {
+  doc {
+    summary: "Bidirectional sparse non-adjacent radix-sqrt(2) NafRho shell codec & canonical Chiral16 tagger.",
+    in: "[a, b] integer or ZInt pair in Z[sqrt(2)]",
+    out: "{ shells: Int32Array, signs: Int8Array } non-adjacent rho=(0,1) expansion",
+    guards: [
+      "Enforce non-adjacency (no two consecutive non-zero rho=(0,1) shells) and support both 53-bit Number and optional ZInt pairs."
+    ]
+  }
+
+  / wedge zintPort = bind("zint.uleb128", optional: true);
+
+  @ anchor datum #@(0, 0) [0, 0]
+
+  ^ incline TWO32 : int[4294967296..4294967296] = 4294967296;
+  ^ incline MAX_SAFE_INT : int[9007199254740991..9007199254740991] = 9007199254740991;
+  ^ incline RHO_BUF : table = { cap: 0 };
+
+  > gradient ensureRhoScratch (params: ["minCap"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (RHO_BUF.cap < minCap) {
+        LET cap = MAX_INT(4096, minCap * 2 + 64);
+        SET RHO_BUF.shA = NEW_I32(cap);
+        SET RHO_BUF.sgA = NEW_I32(cap);
+        SET RHO_BUF.shB = NEW_I32(cap);
+        SET RHO_BUF.sgB = NEW_I32(cap);
+        SET RHO_BUF.cap = cap;
+      }
+      RETURN RHO_BUF;
+    }
+  }
+
+  > gradient norm1DStrand (params: ["buf", "lenA", "parity", "outSh", "outSg", "outPosIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET shA = buf.shA;
+      LET sgA = buf.sgA;
+      LET shB = buf.shB;
+      LET sgB = buf.sgB;
+      LET mLen = 0;
+      FOR p IN 0 ..< lenA {
+        IF ((shA[p] & 1) == parity) {
+          SET shB[mLen] = SAR_I32(shA[p], 1);
+          SET sgB[mLen] = sgA[p];
+          SET mLen = mLen + 1;
+        }
+      }
+      LET outPos = outPosIn;
+      IF (mLen == 0) {
+        RETURN outPos;
+      }
+      LET idxM = 0;
+      LET curM = shB[0];
+      LET carry = 0;
+      WHILE_BOUNDED(idxM < mLen || carry != 0, 131072) {
+        IF (carry == 0) {
+          SET curM = shB[idxM];
+        }
+        LET v = carry;
+        IF (idxM < mLen && shB[idxM] == curM) {
+          SET v = v + sgB[idxM];
+          SET idxM = idxM + 1;
+        }
+        IF ((v & 1) == 0) {
+          SET carry = FLOOR_SHR1(v);
+          SET curM = curM + 1;
+        } ELSE {
+          LET nextAdd = (idxM < mLen && shB[idxM] == curM + 1) ? sgB[idxM] : 0;
+          LET nextV = FLOOR_SHR1(v) + nextAdd;
+          LET rem4 = ((v & 1) + SHL_I32(nextV & 1, 1)) & 3;
+          LET digit = rem4 == 3 ? -1 : 1;
+          SET outSh[outPos] = SHL_I32(curM, 1) | parity;
+          SET outSg[outPos] = digit;
+          SET outPos = outPos + 1;
+          SET carry = FLOOR_SHR1(v - digit);
+          SET curM = curM + 1;
+        }
+      }
+      RETURN outPos;
+    }
+  }
+
+  > gradient canonicalizePairs (params: ["rawSh", "rawSg", "rawLen"], role: "diverge_view") {
+    = MESH {
+      IF (rawLen == 0) {
+        RETURN { shells: NEW_I32(0), signs: NEW_I8(0) };
+      }
+      LET gap = 1;
+      WHILE_BOUNDED(gap * 3 + 1 < rawLen, 32) {
+        SET gap = gap * 3 + 1;
+      }
+      WHILE_BOUNDED(gap >= 1, 32) {
+        FOR i IN gap ..< rawLen {
+          LET ks = rawSh[i];
+          LET kv = rawSg[i];
+          LET j = i - gap;
+          WHILE_BOUNDED(j >= 0 && rawSh[j] > ks, 131072) {
+            SET rawSh[j + gap] = rawSh[j];
+            SET rawSg[j + gap] = rawSg[j];
+            SET j = j - gap;
+          }
+          SET rawSh[j + gap] = ks;
+          SET rawSg[j + gap] = kv;
+        }
+        SET gap = TRUNC_DIV(gap, 3);
+      }
+
+      LET buf = ensureRhoScratch(rawLen + 16);
+      LET shA = buf.shA;
+      LET sgA = buf.sgA;
+      LET lenA = 0;
+      FOR k IN 0 ..< rawLen {
+        LET d = rawSh[k];
+        LET c = rawSg[k];
+        IF (c == 0) {
+          CONTINUE;
+        }
+        IF (lenA > 0 && shA[lenA - 1] == d) {
+          SET sgA[lenA - 1] = sgA[lenA - 1] + c;
+          IF (sgA[lenA - 1] == 0) {
+            SET lenA = lenA - 1;
+          }
+        } ELSE {
+          SET shA[lenA] = d;
+          SET sgA[lenA] = c;
+          SET lenA = lenA + 1;
+        }
+      }
+      LET tmpSh = NEW_I32(rawLen * 4 + 32);
+      LET tmpSg = NEW_I8(rawLen * 4 + 32);
+      LET pEven = norm1DStrand(buf, lenA, 0, tmpSh, tmpSg, 0);
+      LET pTot = norm1DStrand(buf, lenA, 1, tmpSh, tmpSg, pEven);
+      LET resSh = NEW_I32(pTot);
+      LET resSg = NEW_I8(pTot);
+      LET ia = 0;
+      LET ib = pEven;
+      LET wp = 0;
+      WHILE_BOUNDED(ia < pEven && ib < pTot, 262144) {
+        IF (tmpSh[ia] < tmpSh[ib]) {
+          SET resSh[wp] = tmpSh[ia];
+          SET resSg[wp] = tmpSg[ia];
+          SET ia = ia + 1;
+        } ELSE {
+          SET resSh[wp] = tmpSh[ib];
+          SET resSg[wp] = tmpSg[ib];
+          SET ib = ib + 1;
+        }
+        SET wp = wp + 1;
+      }
+      WHILE_BOUNDED(ia < pEven, 262144) {
+        SET resSh[wp] = tmpSh[ia];
+        SET resSg[wp] = tmpSg[ia];
+        SET ia = ia + 1;
+        SET wp = wp + 1;
+      }
+      WHILE_BOUNDED(ib < pTot, 262144) {
+        SET resSh[wp] = tmpSh[ib];
+        SET resSg[wp] = tmpSg[ib];
+        SET ib = ib + 1;
+        SET wp = wp + 1;
+      }
+      RETURN { shells: resSh, signs: resSg };
+    }
+  }
+
+  > gradient push53Bits (params: ["valNum", "parity", "rSh", "rSg", "nIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = nIn;
+      LET v = TRUNC_INT(valNum);
+      IF (v == 0) {
+        RETURN n;
+      }
+      IF (ABS_INT(v) > MAX_SAFE_INT) {
+        RAISE_RANGE("53-bit integer range exceeded in NafRho — attach zint_wasm brick.");
+      }
+      LET sg = v < 0 ? -1 : 1;
+      LET mag = v < 0 ? -v : v;
+      LET lo = TO_U32(mag);
+      LET hi = TO_U32(TRUNC_DIV(mag, TWO32));
+      WHILE_BOUNDED(lo != 0, 64) {
+        LET tz0 = 31 - CLZ32(lo & (-lo));
+        SET rSh[n] = SHL_I32(tz0, 1) | parity;
+        SET rSg[n] = sg;
+        SET n = n + 1;
+        SET lo = TO_U32(lo & (lo - 1));
+      }
+      WHILE_BOUNDED(hi != 0, 64) {
+        LET tz1 = 31 - CLZ32(hi & (-hi));
+        SET rSh[n] = SHL_I32(32 + tz1, 1) | parity;
+        SET rSg[n] = sg;
+        SET n = n + 1;
+        SET hi = TO_U32(hi & (hi - 1));
+      }
+      RETURN n;
+    }
+  }
+
+  > gradient pushZIntBits (params: ["z", "parity", "rSh", "rSg", "nIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = nIn;
+      IF (z.isZero()) {
+        RETURN n;
+      }
+      LET sg = z.s;
+      LET d = z.d;
+      FOR i IN 0 ..< d.length {
+        LET w = TO_U32(d[i]);
+        LET baseM = i * 32;
+        WHILE_BOUNDED(w != 0, 64) {
+          LET tz = 31 - CLZ32(w & (-w));
+          SET rSh[n] = SHL_I32(baseM + tz, 1) | parity;
+          SET rSg[n] = sg;
+          SET n = n + 1;
+          SET w = TO_U32(w & (w - 1));
+        }
+      }
+      RETURN n;
+    }
+  }
+
+  > gradient encode (params: ["pair"], role: "bijective_codec", primary: "encode") {
+    % LEVER {
+      LET aIn = pair[0];
+      LET bIn = pair[1];
+      LET Z = zintPort.ops;
+      IF (Z) {
+        LET a = Z.from(aIn);
+        LET b = Z.from(bIn);
+        LET cap = a.bitLength() + b.bitLength() + 16;
+        LET rSh = NEW_I32(cap);
+        LET rSg = NEW_I32(cap);
+        LET n = 0;
+        SET n = pushZIntBits(a, 0, rSh, rSg, n);
+        SET n = pushZIntBits(b, 1, rSh, rSg, n);
+        RETURN canonicalizePairs(rSh, rSg, n);
+      }
+      IF (TYPEOF(aIn) != "number" || TYPEOF(bIn) != "number") {
+        RAISE_RANGE("String/ZInt input in NafRho requires zint_wasm brick.");
+      }
+      LET rSh53 = NEW_I32(128);
+      LET rSg53 = NEW_I32(128);
+      LET n53 = 0;
+      SET n53 = push53Bits(aIn, 0, rSh53, rSg53, n53);
+      SET n53 = push53Bits(bIn, 1, rSh53, rSg53, n53);
+      RETURN canonicalizePairs(rSh53, rSg53, n53);
+    }
+  }
+
+  > gradient decode (params: ["naf"], role: "bijective_codec", primary: "decode") {
+    % LEVER {
+      LET Z = zintPort.ops;
+      IF (Z) {
+        LET aZ = Z.Z0;
+        LET bZ = Z.Z0;
+        FOR i IN 0 ..< naf.shells.length {
+          LET d = naf.shells[i];
+          LET sg = naf.signs[i];
+          LET term = Z.shl1(SHR_U32(d, 1));
+          IF (sg < 0) {
+            SET term = term.neg();
+          }
+          IF ((d & 1) == 0) {
+            SET aZ = aZ.add(term);
+          } ELSE {
+            SET bZ = bZ.add(term);
+          }
+        }
+        RETURN [aZ, bZ];
+      }
+      LET a = 0;
+      LET b = 0;
+      FOR j IN 0 ..< naf.shells.length {
+        LET dj = naf.shells[j];
+        LET sgj = naf.signs[j];
+        LET mj = SHR_U32(dj, 1);
+        IF (mj > 52) {
+          RAISE_RANGE("NafRho shell exponent > 52 requires zint_wasm brick.");
+        }
+        LET p2 = mj < 31 ? SHL_I32(1, mj) : (SHL_I32(1, mj - 30) * 1073741824);
+        LET t = sgj < 0 ? (-p2) : p2;
+        IF ((dj & 1) == 0) {
+          SET a = a + t;
+        } ELSE {
+          SET b = b + t;
+        }
+      }
+      RETURN [CLEAN_ZERO(a), CLEAN_ZERO(b)];
+    }
+  }
+
+  > gradient chiral16 (params: ["z0"], role: "diverge_view") {
+    = MESH {
+      LET nafA = 0;
+      LET nafB = 0;
+      LET a65 = 0;
+      LET b65 = 0;
+      LET a257 = 0;
+      LET b257 = 0;
+      FOR i IN 0 ..< z0.shells.length {
+        LET d = z0.shells[i];
+        LET c = z0.signs[i];
+        LET m = SHR_U32(d, 1);
+        LET r32 = m & 31;
+        LET f65 = r32 < 16 ? SHL_I32(1, r32) : (-SHL_I32(1, r32 - 16));
+        LET r16 = m & 15;
+        LET f257 = r16 < 8 ? SHL_I32(1, r16) : (-SHL_I32(1, r16 - 8));
+        IF ((d & 1) == 0) {
+          SET nafA = TO_I32(nafA + IMUL32(IMUL32(m + 1, m + 3), c));
+          SET a65 = (a65 + c * f65) % 65537;
+          SET a257 = (a257 + c * f257) % 257;
+        } ELSE {
+          SET nafB = TO_I32(nafB + IMUL32(IMUL32(m + 1, m + 2), c));
+          SET b65 = (b65 + c * f65) % 65537;
+          SET b257 = (b257 + c * f257) % 257;
+        }
+      }
+      SET a65 = EUCLID_MOD(a65, 65537);
+      SET b65 = EUCLID_MOD(b65, 65537);
+      SET a257 = EUCLID_MOD(a257, 257);
+      SET b257 = EUCLID_MOD(b257, 257);
+
+      LET curSh = FROM_I32(z0.shells);
+      LET curSg = FROM_I8(z0.signs);
+      LET p0 = 0;
+      LET odd = 0;
+      LET lspin = 0;
+      LET cur = 0;
+      LET gate = 23100;
+      LET scrSh = NEW_I32(4096);
+      LET scrSg = NEW_I32(4096);
+      WHILE_BOUNDED(curSh.length > 0, 131072) {
+        LET dMin = curSh[0];
+        IF (dMin > 0) {
+          FOR j IN 0 ..< curSh.length {
+            SET curSh[j] = curSh[j] - dMin;
+          }
+          SET p0 = p0 + dMin;
+          SET cur = cur + dMin;
+        } ELSE {
+          LET sgnA = 0;
+          LET sgnB = 0;
+          LET bOdd = 0;
+          FOR k DOWN (curSh.length - 1) ..= 0 {
+            LET dk = curSh[k];
+            IF ((dk & 1) == 0 && sgnA == 0) {
+              SET sgnA = curSg[k];
+            }
+            IF ((dk & 1) == 1 && sgnB == 0) {
+              SET sgnB = curSg[k];
+            }
+            IF (dk == 1) {
+              SET bOdd = 1;
+            }
+          }
+          LET neg = (sgnA < 0) != (sgnB <= 0);
+          LET s = neg ? -1 : 1;
+          LET d0 = 1 ^ bOdd;
+          LET op = (neg ? 3 : 1) + d0;
+          LET need = curSh.length * 2 + 4;
+          IF (scrSh.length < need) {
+            SET scrSh = NEW_I32(need * 2);
+            SET scrSg = NEW_I32(need * 2);
+          }
+          LET wp = 0;
+          SET scrSh[wp] = 0;
+          SET scrSg[wp] = 1;
+          SET wp = wp + 1;
+          IF (d0 != 0) {
+            SET scrSh[wp] = 1;
+            SET scrSg[wp] = 1;
+            SET wp = wp + 1;
+          }
+          FOR q IN 0 ..< curSh.length {
+            LET dq = curSh[q];
+            LET cq = curSg[q];
+            SET scrSh[wp] = dq;
+            SET scrSg[wp] = -cq;
+            SET wp = wp + 1;
+            SET scrSh[wp] = dq + 1;
+            SET scrSg[wp] = s * cq;
+            SET wp = wp + 1;
+          }
+          LET can = canonicalizePairs(scrSh, scrSg, wp);
+          FOR r IN 0 ..< can.shells.length {
+            SET can.shells[r] = can.shells[r] - 2;
+          }
+          SET curSh = can.shells;
+          SET curSg = can.signs;
+          SET odd = odd + 1;
+          IF (op >= 3) {
+            SET lspin = lspin + 1;
+          }
+          SET gate = TO_U32(IMUL32(gate, 131) ^ IMUL32(cur + 1, op + 3));
+          SET cur = cur + 1;
+        }
+      }
+      LET lRad = TO_I32(p0 + 2 * odd);
+      LET h = TO_U32(
+        IMUL32(p0, 2654435761) ^ IMUL32(lRad, 2246822519) ^
+        IMUL32(nafA, 3266489917) ^ IMUL32(nafB, 668265263) ^
+        IMUL32(a65, 374761393) ^ IMUL32(b65, 3550635116) ^
+        (SHL_I32(a257, 8) | b257) ^ gate
+      );
+      SET h = TO_U32(h ^ SHR_U32(h, 16));
+      SET h = TO_U32(IMUL32(h, 2146121005));
+      SET h = TO_U32(h ^ SHR_U32(h, 15));
+      SET h = TO_U32(IMUL32(h, 2221713035));
+      SET h = TO_U32(h ^ SHR_U32(h, 16));
+      RETURN TO_U32(SHL_I32(h & 16383, 2) | SHL_I32(lspin & 1, 1) | (p0 & 1));
+    }
+  }
+
+  > gradient tag16 (params: ["aIn", "bIn"], role: "diverge_view") {
+    = MESH {
+      RETURN chiral16(encode([aIn, bIn]));
+    }
+  }
+
+  > gradient format (params: ["naf"], role: "diverge_view") {
+    = MESH {
+      IF (!naf || naf.shells.length == 0) {
+        RETURN "0";
+      }
+      LET parts = [];
+      LET lim = MIN_INT(naf.shells.length, 36);
+      LET rhoCh = CHAR_FROM_CODE(961);
+      LET ellCh = CHAR_FROM_CODE(8230);
+      FOR i IN 0 ..< lim {
+        LET d = naf.shells[i];
+        LET sg = naf.signs[i];
+        LET signStr = i == 0 ? (sg < 0 ? "-" : "") : (sg < 0 ? " - " : " + ");
+        CALL parts.push(signStr + (d == 0 ? "1" : (rhoCh + "^" + d)));
+      }
+      IF (naf.shells.length > lim) {
+        CALL parts.push(" + " + ellCh + " (" + naf.shells.length + " shells)");
+      }
+      RETURN parts.join("");
+    }
+  }
+
+  ! breaker nafrho_proofs {
+    runtime_checks {
+      LET naf = encode([141147, -99806]);
+      LET seen = EMPTY_MAP();
+      FOR i IN 0 ..< naf.shells.length {
+        SET seen[naf.shells[i]] = 1;
+      }
+      FOR j IN 0 ..< naf.shells.length {
+        ASSERT !seen[naf.shells[j] + 2];
+      }
+      LET rec = decode(naf);
+      LET Z = zintPort.ops;
+      IF (Z) {
+        ASSERT rec[0].eq(141147) && rec[1].eq(-99806);
+      } ELSE {
+        ASSERT rec[0] == 141147 && rec[1] == -99806;
+      }
+      LET t16 = tag16(17, 4);
+      ASSERT t16 >= 0 && t16 <= 65535;
+    }
+  }
+  SEAL LEN:14591 | BLK:256 | CRC16:0x755E | F257:9 | F65537:42176 | ECC62:5iiEHnAFR6mH11B2alG6N8Hs9Dq16p63g5Tm0K7BVi20B7EdEZ019rE0u0Qe1Ha71X7zZ75Y0OlAaqFksAnn0bHCpI6Yb1nP6AgAwB0gFFXz6FO6PB4XTBtUENW5UqEtuCfMBcP2qF65J3mx2mU8Fq1Nl03205H9Yf8ofBi9CKA
+}

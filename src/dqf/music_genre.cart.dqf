@@ -1,0 +1,1260 @@
+-- ============================================================================
+-- src/dqf/music_genre.cart.dqf — 29-Bit Genre & Scale Sieve + Self-Healing RFC-4180 Riff-Bank Album Codec
+-- Bricks (2): dqf.genre_cartridge, dqf.riff_album -> src/music_genre.js (RAW_BLOCK == 0)
+-- ============================================================================
+
+CARTRIDGE dqf.genre_cartridge (
+  layer: 2,
+  kind: "codec",
+  out: "src/music_genre.js",
+  installer: "install_music_genre",
+  inPin: "genre_spec",
+  outPin: "genre_code29",
+  legacyAlias: "genreCartridge",
+  rosetta: ["KERNEL", "L01", "L02", "S17", "S20"]
+) {
+  doc {
+    summary: "Bijective 29-bit Int32 genre, 18-bit scale sieve, amp/voicing profile, 3+1 stencil & L02 L_rad / Iso-L_rad riff groove compiler.",
+    in: "{ scaleMask18, voicingMode, ampProfile, drumGroove, flairLevel }",
+    out: "29-bit signed Int32 cartridge descriptor (1..536870911)",
+    guards: [
+      "Always force tonic bit 0 (mask18 | 1) in 18-bit scale masks and keep 29-bit descriptor strictly positive <= 536870911."
+    ]
+  }
+
+  / wedge z2Port   = bind("z2.p0_quadrature");
+  / wedge l02Port  = bind("dqf.l02_tape");
+  / wedge s20Port  = bind("dqf.s20_damper");
+  / wedge mPort    = bind("dqf.music_lattice");
+  / wedge gravPort = bind("dqf.gravity_cartridge");
+
+  @ anchor datum #@(0, 0) {
+    scaleMask18: 36001,
+    voicingMode: 2,
+    ampProfile: 1,
+    drumGroove: 0,
+    flairLevel: 2
+  }
+
+  ^ incline SCALE_LIBRARY_9 : table (export: true) = [
+    { id: "grunge_blues6",      mask18: 36001,  title: "90s Grunge / Blues-6 (1, b3, 4, b5, 5, b7)" },
+    { id: "minor_pent5",        mask18: 34977,  title: "Minor Pentatonic (1, b3, 4, 5, b7 \u2022 Utonal Dual)" },
+    { id: "aic_phrygian",       mask18: 40099,  title: "Dark Phrygian Sludge (1, b2, b3, 4, b5, 5, b6, b7)" },
+    { id: "major_pent5",        mask18: 10313,  title: "Major Pentatonic (1, 2, 3, 5, 6 \u2022 Otonal Bright)" },
+    { id: "aeolian7",           mask18: 39081,  title: "Natural Minor / Aeolian (7-Note)" },
+    { id: "dorian7",            mask18: 43177,  title: "Dorian Groove (1, 2, b3, 4, 5, 6, b7)" },
+    { id: "delta_blues7",       mask18: 19697,  title: "7-Limit Delta Blues (7:6, 5:4 Curl, 7:4)" },
+    { id: "ionian_maj7",        mask18: 75977,  title: "Just Major / Ionian (7-Note)" },
+    { id: "raw_lattice18",      mask18: 262143, title: "Unfiltered 18-Interval Z[sqrt(2)] Lattice" },
+    { id: "keystone_overtone7", mask18: 18777,  title: "8-Keystone Overtone Drum (1, 9:8, 7:6, 5:4, 11:8, 3:2, 7:4)" },
+    { id: "pell_silver_axis",   mask18: 20105,  title: "Pell \u221a2 Dual-Axis Mirror (1, 9:8, 4:3, 24:17, 17:12, 3:2, 7:4)" }
+  ];
+
+  ^ incline GENRE_LIBRARY_9 : table (export: true) = [
+    {
+      id: "grunge_seattle", title: "90s Grunge: Seattle Quiet/Loud (Drop-D)",
+      tonicHz: 147, defaultBpm: 118, progId: "grunge_teen_spirit", scaleId: "grunge_blues6", scaleMask18: 36001,
+      voicingMode: 2, ampProfile: 1, drumGroove: 0, flairLevel: 2, defaultPocket8: 181
+    },
+    {
+      id: "grunge_sludge", title: "90s Grunge: Dark Phrygian Sludge (Drop-D)",
+      tonicHz: 147, defaultBpm: 98, progId: "grunge_sludge_aic", scaleId: "aic_phrygian", scaleMask18: 40099,
+      voicingMode: 1, ampProfile: 2, drumGroove: 1, flairLevel: 2, defaultPocket8: 153
+    },
+    {
+      id: "grunge_odd7", title: "90s Grunge: 7/8 Aksak Riff (Drop-D)",
+      tonicHz: 147, defaultBpm: 132, progId: "grunge_black_hole", scaleId: "minor_pent5", scaleMask18: 34977,
+      voicingMode: 1, ampProfile: 2, drumGroove: 3, flairLevel: 2, defaultPocket8: 109
+    },
+    {
+      id: "alt_indie90s", title: "90s Alt-Rock / Indie Octave Hook (E3)",
+      tonicHz: 165, defaultBpm: 126, progId: "grunge_heart_box", scaleId: "major_pent5", scaleMask18: 10313,
+      voicingMode: 2, ampProfile: 1, drumGroove: 0, flairLevel: 2, defaultPocket8: 182
+    },
+    {
+      id: "chicago_blues", title: "7-Limit Electric Blues Shuffle (E3)",
+      tonicHz: 165, defaultBpm: 112, progId: "septimal_blues", scaleId: "delta_blues7", scaleMask18: 19697,
+      voicingMode: 3, ampProfile: 3, drumGroove: 2, flairLevel: 2, defaultPocket8: 213
+    },
+    {
+      id: "modal_funk_jazz", title: "Modal Dorian & Quartal Groove (A3)",
+      tonicHz: 220, defaultBpm: 116, progId: "soul_turnaround", scaleId: "dorian7", scaleMask18: 43177,
+      voicingMode: 4, ampProfile: 3, drumGroove: 4, flairLevel: 2, defaultPocket8: 173
+    },
+    {
+      id: "chip_arcade", title: "8-Bit NES / Chiptune Hero (C4)",
+      tonicHz: 264, defaultBpm: 150, progId: "aeolian_anthem", scaleId: "minor_pent5", scaleMask18: 34977,
+      voicingMode: 0, ampProfile: 4, drumGroove: 0, flairLevel: 3, defaultPocket8: 219
+    },
+    {
+      id: "synth_outrun", title: "80s Dark Synthwave / Outrun (A3)",
+      tonicHz: 220, defaultBpm: 122, progId: "synth_outrun_prog", scaleId: "aeolian7", scaleMask18: 39081,
+      voicingMode: 0, ampProfile: 5, drumGroove: 5, flairLevel: 2, defaultPocket8: 235
+    },
+    {
+      id: "dqf_orbital_ji", title: "Classic DQF Microtonal Orbital JI (C4)",
+      tonicHz: 264, defaultBpm: 138, progId: "aeolian_anthem", scaleId: "raw_lattice18", scaleMask18: 262143,
+      voicingMode: 0, ampProfile: 0, drumGroove: 3, flairLevel: 1, defaultPocket8: 181
+    },
+    {
+      id: "pumpkins_dream", title: "Smashing Pumpkins: Siamese Dream Wall (Eb3)",
+      tonicHz: 156, defaultBpm: 128, progId: "pumpkins_cherub", scaleId: "dorian7", scaleMask18: 43177,
+      voicingMode: 5, ampProfile: 6, drumGroove: 0, flairLevel: 2, defaultPocket8: 182
+    },
+    {
+      id: "apc_duplex12", title: "A Perfect Circle: 12/8 Ping-Pong Duplex (C#3)",
+      tonicHz: 139, defaultBpm: 136, progId: "apc_judith", scaleId: "aeolian7", scaleMask18: 39081,
+      voicingMode: 5, ampProfile: 7, drumGroove: 6, flairLevel: 2, defaultPocket8: 153
+    },
+    {
+      id: "staind_baritone", title: "Staind / 90s Unplugged: Pedal-Drone Baritone (A2)",
+      tonicHz: 110, defaultBpm: 104, progId: "staind_awhile", scaleId: "aic_phrygian", scaleMask18: 40099,
+      voicingMode: 6, ampProfile: 1, drumGroove: 7, flairLevel: 2, defaultPocket8: 169
+    },
+    {
+      id: "dqf_silver_pell", title: "DQF Original: Silver-Pell Quadrature Odyssey (D3)",
+      tonicHz: 147, defaultBpm: 122, progId: "apc_judith", scaleId: "dorian7", scaleMask18: 43209,
+      voicingMode: 5, ampProfile: 1, drumGroove: 4, flairLevel: 3, defaultPocket8: 173
+    }
+  ];
+
+  ^ incline GENRE_LIBRARY_7 : table (export: true) = [];
+
+  ^ incline POCKETS_12 : table = [
+    [1, 0, 1, 1, 0, 1, 1, 0],
+    [1, 1, 0, 1, 0, 1, 1, 0],
+    [1, 0, 0, 1, 1, 0, 1, 0],
+    [1, 0, 1, 0, 1, 1, 0, 1],
+    [1, 0, 0, 1, 0, 0, 1, 0],
+    [1, 0, 0, 1, 0, 1, 0, 0],
+    [1, 0, 1, 0, 0, 1, 1, 0],
+    [1, 0, 0, 1, 1, 0, 0, 1],
+    [1, 1, 0, 0, 1, 0, 1, 0],
+    [1, 0, 1, 1, 0, 0, 1, 0],
+    [1, 0, 1, 0, 1, 0, 0, 1],
+    [1, 0, 0, 1, 0, 0, 1, 1]
+  ];
+
+  ^ incline TURN_TAILS_4 : table = [
+    [1, 0, 1, 1],
+    [1, 1, 0, 1],
+    [0, 1, 1, 1],
+    [1, 1, 1, 0]
+  ];
+
+  ^ incline GENRE_ALLOWED_KEYS : table = {
+    code: 1,
+    id: 1,
+    title: 1,
+    tonicHz: 1,
+    defaultBpm: 1,
+    progId: 1,
+    scaleId: 1,
+    scaleMask18: 1,
+    voicingMode: 1,
+    ampProfile: 1,
+    drumGroove: 1,
+    flairLevel: 1,
+    defaultPocket8: 1
+  };
+
+  init {
+    SET GENRE_LIBRARY_7 = GENRE_LIBRARY_9;
+  }
+
+  > gradient checkGenreFieldInt (params: ["s", "key", "defVal", "minVal", "maxVal"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (!HAS_KEY(s, key) || s[key] == undefined) {
+        RETURN defVal;
+      }
+      LET n = ASSERT_SAFE_INT(s[key], "genre." + key);
+      IF (n < minVal || n > maxVal) {
+        RAISE_RANGE("dqf.genre_cartridge.encode: " + key + "=" + n + " outside [" + minVal + ".." + maxVal + "]");
+      }
+      RETURN n;
+    }
+  }
+
+  > gradient encodeCartridge29 (params: ["spec"], primary: "encode", role: "mesh") {
+    = MESH {
+      IF (TYPEOF(spec) == "number") {
+        LET cNum = ASSERT_SAFE_INT(spec, "genre.encode");
+        IF (cNum < 1 || cNum > 536870911) {
+          RAISE_RANGE("dqf.genre_cartridge.encode: expected 1..536870911, got " + cNum);
+        }
+        RETURN CLEAN_ZERO(cNum | 1);
+      }
+      IF (spec == undefined || spec == null) {
+        RETURN CLEAN_ZERO(36001 | SHL_I32(2, 27));
+      }
+      IF (TYPEOF(spec) != "object" || IS_ARRAY(spec)) {
+        RAISE_TYPE("dqf.genre_cartridge.encode: expected genre spec object or 29-bit integer");
+      }
+      LET ks = MAP_KEYS(spec);
+      FOR ki IN 0 ..< ks.length {
+        IF (!HAS_KEY(GENRE_ALLOWED_KEYS, ks[ki])) {
+          RAISE_TYPE("dqf.genre_cartridge.encode: unknown genre field '" + ks[ki] + "'");
+        }
+      }
+      LET mask18 = (checkGenreFieldInt(spec, "scaleMask18", 36001, 1, 262143) & 262143) | 1;
+      LET vMode = checkGenreFieldInt(spec, "voicingMode", 0, 0, 7);
+      LET aProf = checkGenreFieldInt(spec, "ampProfile", 0, 0, 7);
+      LET dGrv = checkGenreFieldInt(spec, "drumGroove", 0, 0, 7);
+      LET flair = checkGenreFieldInt(spec, "flairLevel", 2, 0, 3);
+      RETURN CLEAN_ZERO(mask18 | SHL_I32(vMode, 18) | SHL_I32(aProf, 21) | SHL_I32(dGrv, 24) | SHL_I32(flair, 27));
+    }
+  }
+
+  > gradient decodeCartridge29 (params: ["codeIn"], primary: "decode", role: "diverge_view") {
+    = MESH {
+      LET w = codeIn == undefined ? 36001 : ASSERT_SAFE_INT(codeIn, "genre.decode");
+      IF (w < 1 || w > 536870911) {
+        RAISE_RANGE("dqf.genre_cartridge.decode: expected 1..536870911, got " + w);
+      }
+      RETURN {
+        code: w,
+        scaleMask18: (w & 262143) | 1,
+        voicingMode: SHR_U32(w, 18) & 7,
+        ampProfile: SHR_U32(w, 21) & 7,
+        drumGroove: SHR_U32(w, 24) & 7,
+        flairLevel: SHR_U32(w, 27) & 3
+      };
+    }
+  }
+
+  > gradient extractScaleDegrees (params: ["mask18In"], role: "diverge_view") {
+    = MESH {
+      LET mOps = mPort.ops;
+      LET mask = (TRUNC_INT(mask18In || 36001) & 262143) | 1;
+      LET degs = [];
+      FOR i IN 0 ..< 17 {
+        IF ((SHR_U32(mask, i) & 1) != 0) {
+          LET c = mOps.CANONICAL_18[i];
+          CALL degs.push({
+            latIdx: i,
+            name: c.name,
+            pair: [c.pair[0], c.pair[1]],
+            ratio: [c.ratio[0], c.ratio[1]],
+            centsTenths: mOps.centsTenthsFromRatio(c.ratio[0], c.ratio[1])
+          });
+        }
+      }
+      RETURN degs;
+    }
+  }
+
+  > gradient quantizePairToScale (params: ["pair", "mask18In"], role: "diverge_view") {
+    = MESH {
+      LET mOps = mPort.ops;
+      LET mask = (TRUNC_INT(mask18In || 36001) & 262143) | 1;
+      LET raw = mOps.pairToRatioInfo(pair[0], pair[1]);
+      IF (raw.isRest || mask == 262143) {
+        RETURN { num: raw.num, den: raw.den, centsTenths: raw.centsTenths, degIdx: 0 };
+      }
+      LET degs = extractScaleDegrees(mask);
+      LET best = degs[0];
+      LET bestIdx = 0;
+      LET bestDiff = 99999;
+      FOR i IN 0 ..< degs.length {
+        LET df = ABS_INT(degs[i].centsTenths - raw.centsTenths);
+        IF (df < bestDiff) {
+          SET bestDiff = df;
+          SET best = degs[i];
+          SET bestIdx = i;
+        }
+      }
+      RETURN { num: best.ratio[0], den: best.ratio[1], centsTenths: best.centsTenths, degIdx: bestIdx };
+    }
+  }
+
+  > gradient findIsoLradTwinSeed (params: ["seedPair"], role: "diverge_view") {
+    = MESH {
+      LET mOps = mPort.ops;
+      LET l02Ops = l02Port.ops;
+      LET a0 = TRUNC_INT((seedPair && seedPair[0]) || 24);
+      LET b0 = TRUNC_INT((seedPair && seedPair[1]) || 17);
+      IF (a0 == 0 && b0 == 0) {
+        SET a0 = 24;
+        SET b0 = 17;
+      }
+      LET orb = mOps.encodeOrbit53(a0, b0);
+      LET cT = CLAMP_INT(orb.crcV2 || 2, 1, 5);
+      LET dT = CLAMP_INT(orb.dSnap || 2, 1, 4);
+      LET census = l02Ops.expandPreimages(cT, dT);
+      LET pool = (census.basalWindow && census.basalWindow.length >= 2)
+        ? census.basalWindow
+        : (census.orderedCone || [[12, 2], [23, 5]]);
+      IF (pool.length == 0) {
+        RETURN [b0 || 5, a0 || 7];
+      }
+      LET leadFirstIsSwap = BOOL_VAL(orb.ops && orb.ops.length > 0 && orb.ops[0] == 0);
+      LET absA = ABS_INT(a0);
+      LET absB = ABS_INT(b0);
+      LET fallback = null;
+      LET startIdx = (absA * 7 + absB * 3) % pool.length;
+      FOR i IN 0 ..< pool.length {
+        LET cand = pool[(startIdx + i) % pool.length];
+        IF (!(cand[0] == absA && cand[1] == absB)) {
+          IF (!fallback) { SET fallback = cand; }
+          LET cOrb = mOps.encodeOrbit53(cand[0], cand[1]);
+          LET candFirstSwap = BOOL_VAL(cOrb.ops && cOrb.ops.length > 0 && cOrb.ops[0] == 0);
+          IF (candFirstSwap != leadFirstIsSwap) {
+            RETURN [a0 < 0 ? -cand[0] : cand[0], b0 < 0 ? -cand[1] : cand[1]];
+          }
+        }
+      }
+      LET pick = fallback || pool[0];
+      RETURN [a0 < 0 ? -pick[0] : pick[0], b0 < 0 ? -pick[1] : pick[1]];
+    }
+  }
+
+  > gradient buildOrbitGateMaskForBar (params: ["seedPair", "activePulsesIn", "fullBarLenIn", "reverseExpansion"], role: "diverge_view") {
+    = MESH {
+      LET mOps = mPort.ops;
+      LET activePulses = CLAMP_INT(TRUNC_INT(activePulsesIn || 8), 2, 16);
+      LET fullBarLen = CLAMP_INT(TRUNC_INT(fullBarLenIn || activePulses), activePulses, 16);
+      LET sa = TRUNC_INT((seedPair && seedPair[0]) || 24);
+      LET sb = TRUNC_INT((seedPair && seedPair[1]) || 17);
+      IF (sa == 0 && sb == 0) {
+        SET sa = 24;
+        SET sb = 17;
+      }
+      LET orb = mOps.encodeOrbit53(sa, sb);
+      LET rawSt = (orb && IS_ARRAY(orb.states) && orb.states.length > 0)
+        ? orb.states
+        : [{ pair: [3, 2], op: 1 }, { pair: [0, 0], op: 7 }];
+      LET nonZero = [];
+      FOR i IN 0 ..< rawSt.length {
+        LET st = rawSt[i];
+        IF (!(st.pair[0] == 0 && st.pair[1] == 0)) {
+          CALL nonZero.push({
+            pair: [st.pair[0], st.pair[1]],
+            op: st.op,
+            pw: mOps.gatePulseWeight(st.op, true),
+            isDatumZero: false
+          });
+        }
+      }
+      IF (nonZero.length == 0) {
+        CALL nonZero.push({ pair: [3, 2], op: 1, pw: 2, isDatumZero: false });
+      }
+      LET cycle = [];
+      LET accBack = 2;
+      FOR stepBack IN 0 ..< nonZero.length {
+        LET r = nonZero.length - 1 - stepBack;
+        IF (accBack < activePulses + 2) {
+          CALL cycle.unshift(nonZero[r]);
+          SET accBack = accBack + nonZero[r].pw;
+        }
+      }
+      CALL cycle.push({ pair: [0, 0], op: 7, pw: 2, isDatumZero: true });
+      IF (reverseExpansion) {
+        LET revC = [];
+        FOR stepRevI IN 0 ..< cycle.length {
+          CALL revC.push(cycle[cycle.length - 1 - stepRevI]);
+        }
+        SET cycle = revC;
+      }
+
+      LET hitMask = [];
+      FOR z IN 0 ..< fullBarLen { CALL hitMask.push(0); }
+      LET accentMask16 = 0;
+      LET p0ChugMask16 = 0;
+      LET steps = [];
+      LET tCur = 0;
+      LET idxC = 0;
+      WHILE_BOUNDED (tCur < activePulses && idxC < 32, 48) {
+        LET item = cycle[idxC % cycle.length];
+        SET idxC = idxC + 1;
+        LET rem = activePulses - tCur;
+        LET dur = MAX_INT(1, MIN_INT((item.isDatumZero && rem == 3) ? 3 : item.pw, rem));
+        SET hitMask[tCur] = 1;
+        IF (item.op == 0 && dur == 1) {
+          SET p0ChugMask16 = p0ChugMask16 | SHL_I32(1, tCur);
+        } ELSE {
+          SET accentMask16 = accentMask16 | SHL_I32(1, tCur);
+        }
+        CALL steps.push({
+          relPulse: tCur,
+          durPulses: dur,
+          op: item.op,
+          pair: [item.pair[0], item.pair[1]],
+          isDatumZero: item.isDatumZero
+        });
+        SET tCur = tCur + dur;
+      }
+      RETURN {
+        hitMask: hitMask,
+        accentMask16: CLEAN_ZERO(accentMask16),
+        p0ChugMask16: CLEAN_ZERO(p0ChugMask16),
+        steps: steps,
+        lRad: orb.lRad
+      };
+    }
+  }
+
+  > gradient applyDottedQ12MicroTimingGenre (params: ["noteList", "bLen", "bCycle", "fillFlag", "gCfg", "baseA", "baseB"], role: "diverge_view", export: false) {
+    = MESH {
+      FOR i IN 0 ..< noteList.length {
+        LET n = noteList[i];
+        LET initOff12 = n.off12 != undefined ? TRUNC_INT(n.off12) : (n.subHalf ? 6 : 0);
+        LET initDur12 = n.dur12 != undefined ? TRUNC_INT(n.dur12) : MAX_INT(3, n.durPulses * 12 - initOff12);
+        SET n.off12 = initOff12;
+        SET n.dur12 = initDur12;
+      }
+      IF (fillFlag || gCfg.flairLevel < 1 || bLen < 6) {
+        RETURN 0;
+      }
+      LET dottedMask = 0;
+      LET k = 0;
+      WHILE_BOUNDED (k + 1 < noteList.length, 64) {
+        LET a = noteList[k];
+        LET b = noteList[k + 1];
+        IF (a.off12 == 0 && a.durPulses == 1 && b.relPulse == a.relPulse + 1 && b.durPulses == 1 && !b.palm && !b.anticipateNext) {
+          LET wantDot8 = BOOL_VAL(
+            b.off12 == 6 ||
+            (a.relPulse == 0 && ((bCycle + ABS_INT(baseA)) & 1) == 0) ||
+            (a.relPulse == 4 && ((bCycle + ABS_INT(baseB)) & 1) == 1) ||
+            (a.relPulse == 2 && bCycle == 2)
+          );
+          IF (wantDot8) {
+            LET useSnap32 = BOOL_VAL(gCfg.flairLevel >= 2 && bCycle == 2 && a.relPulse == 2 && !a.palm);
+            IF (useSnap32) {
+              SET a.dur12 = 18;
+              SET b.off12 = 9;
+              SET b.dur12 = 3;
+              SET b.subHalf = 1;
+              SET b.dottedRole = "snap_32nd";
+            } ELSE {
+              SET a.dur12 = 18;
+              SET b.off12 = 6;
+              SET b.dur12 = 6;
+              SET b.subHalf = 1;
+              SET a.dottedRole = "dotted_8th";
+              SET b.dottedRole = "pickup_16th";
+            }
+            SET dottedMask = dottedMask | SHL_I32(1, a.relPulse);
+            SET k = k + 2;
+          } ELSE {
+            SET k = k + 1;
+          }
+        } ELSE {
+          SET k = k + 1;
+        }
+      }
+      RETURN CLEAN_ZERO(dottedMask);
+    }
+  }
+
+  > gradient buildRiffBarNotes (params: ["seedPair", "code29", "barInCycle", "sectionKind", "optPocketMask8", "optNextRootRatio", "optBarLen", "optGravityCode16", "optChStage", "optGrooveMode"], role: "diverge_view") {
+    = MESH {
+      LET mOps = mPort.ops;
+      LET s20Ops = s20Port.ops;
+      LET gravOps = gravPort.ops;
+      LET cfg = decodeCartridge29(code29 == undefined ? 36001 : code29);
+      LET degs = extractScaleDegrees(cfg.scaleMask18);
+      LET nDeg = MAX_INT(1, degs.length);
+      LET barLen = (optBarLen && optBarLen >= 5 && optBarLen <= 16)
+        ? TRUNC_INT(optBarLen)
+        : (cfg.drumGroove == 6 ? 12 : (cfg.drumGroove == 3 ? 7 : 8));
+      LET baseA = TRUNC_INT((seedPair && seedPair[0]) || 7);
+      LET baseB = TRUNC_INT((seedPair && seedPair[1]) || 5);
+      LET gravCode16 = (TYPEOF(optGravityCode16) == "number" && optGravityCode16 > 131072 && optGravityCode16 < 196608)
+        ? TRUNC_INT(optGravityCode16)
+        : 0;
+      LET grooveMode = STR_VAL(optGrooveMode || "stencil_pocket");
+      LET useL02Groove = (grooveMode == "l02_hybrid" || grooveMode == "iso_lrad_counter" || grooveMode == "l02_raw_walk");
+      LET effSeed = barInCycle == 2
+        ? [baseA + 2 * baseB, baseA + baseB]
+        : (barInCycle == 1 ? [baseA, -baseB] : [baseA, baseB]);
+      LET syr = mOps.encodeOrbit53(effSeed[0] || 7, effSeed[1] || 5);
+
+      LET hitArr = [];
+      LET pMask = TRUNC_INT(optPocketMask8 || 0) & 255;
+      IF (barLen == 12) {
+        SET hitArr = [1, 0, 1, 1, 0, 1, 1, 0, 0, 1, 0, 1];
+        IF (pMask > 0) {
+          FOR b12 IN 0 ..< 8 { SET hitArr[b12] = SHR_U32(pMask, b12) & 1; }
+        }
+      } ELSE {
+        IF (barLen == 10) {
+          SET hitArr = [1, 0, 1, 1, 0, 1, 1, 0, 1, 0];
+          IF (pMask > 0) {
+            FOR b10 IN 0 ..< 10 {
+              IF (b10 == 0 || b10 == 3 || b10 == 6) {
+                SET hitArr[b10] = 1;
+              } ELSE {
+                SET hitArr[b10] = SHR_U32(pMask, b10 & 7) & 1;
+              }
+            }
+          }
+        } ELSE {
+          IF (barLen == 6) {
+            SET hitArr = [1, 0, 1, 1, 0, 1];
+            IF (pMask > 0) {
+              FOR b6 IN 0 ..< 6 {
+                SET hitArr[b6] = (b6 == 0 || b6 == 3) ? 1 : (SHR_U32(pMask, b6) & 1);
+              }
+            }
+          } ELSE {
+            IF (pMask > 0) {
+              SET hitArr = [];
+              FOR b IN 0 ..< barLen { CALL hitArr.push(SHR_U32(pMask, b & 7) & 1); }
+            } ELSE {
+              IF (barLen == 7) {
+                SET hitArr = [1, 0, 1, 1, 0, 1, 1];
+              } ELSE {
+                LET pIdx12 = (baseA == 7 && baseB == 5)
+                  ? ((ABS_INT(baseA) + ABS_INT(baseB)) & 3)
+                  : ((ABS_INT(baseA) * 3 + ABS_INT(baseB) * 5 + barInCycle) % POCKETS_12.length);
+                SET hitArr = POCKETS_12[pIdx12].slice(0);
+              }
+            }
+          }
+        }
+      }
+
+      LET watchdog = s20Ops.phaseWatchdog135(barInCycle, 0, 0, 0);
+      LET isFillBar = BOOL_VAL(watchdog.tripped);
+      LET isChorusSec = (sectionKind == "chorus1" || sectionKind == "chorus2" || sectionKind == "chorus3" || sectionKind == "climax");
+      LET isVerseSec = (sectionKind == "verse1" || sectionKind == "verse2");
+      LET gravField = gravCode16 > 0 ? gravOps.resolveActiveField(gravCode16, sectionKind, isChorusSec) : null;
+      LET activeTransMode = gravField ? gravField.transitionMode : 0;
+
+      IF (isFillBar && activeTransMode == 2) {
+        SET hitArr = gravOps.getAmmannHemiolaMask(barLen);
+      } ELSE {
+        IF (isFillBar && cfg.flairLevel >= 1) {
+          LET tailPat = TURN_TAILS_4[(ABS_INT(baseA) + ABS_INT(baseB)) & 3];
+          LET fStart = MAX_INT(0, barLen - MIN_INT(4, barLen - 2));
+          SET hitArr[0] = 1;
+          IF (barLen >= 6 && hitArr[2] == 0 && hitArr[3] == 0) { SET hitArr[2] = 1; }
+          FOR f IN fStart ..< barLen {
+            SET hitArr[f] = tailPat[(f - fStart) & 3];
+          }
+          LET cntFillHits = 0;
+          FOR cfh IN 0 ..< barLen {
+            IF (hitArr[cfh] != 0) { SET cntFillHits = cntFillHits + 1; }
+          }
+          FOR stepPad IN 0 ..< barLen {
+            LET padF = barLen - 1 - stepPad;
+            IF (cntFillHits < 4 && hitArr[padF] == 0) {
+              SET hitArr[padF] = 1;
+              SET cntFillHits = cntFillHits + 1;
+            }
+          }
+        } ELSE {
+          IF (barInCycle == 1 && barLen >= 6) {
+            SET hitArr[barLen - 1] = 0;
+            IF (barLen >= 7) { SET hitArr[barLen - 2] = 0; }
+            IF (hitArr[0] == 0) { SET hitArr[0] = 1; }
+          } ELSE {
+            IF (isVerseSec && barInCycle == 0 && barLen >= 7) {
+              SET hitArr[barLen - 1] = 0;
+            } ELSE {
+              IF (isChorusSec && !isFillBar && barLen >= 6) {
+                SET hitArr[0] = 1;
+                IF (barLen >= 8) {
+                  SET hitArr[1] = 0;
+                  IF (hitArr[4] == 1 && hitArr[5] == 1 && hitArr[6] == 1) { SET hitArr[5] = 0; }
+                }
+                IF ((barInCycle == 0 || barInCycle == 2) && barLen >= 7) {
+                  SET hitArr[barLen - 2] = 0;
+                  SET hitArr[barLen - 1] = 1;
+                }
+              }
+            }
+          }
+        }
+      }
+      IF (gravField && (!isFillBar || activeTransMode == 2)) {
+        SET hitArr = gravOps.biasRhythmPocket(hitArr, gravField, barInCycle, barLen, isFillBar, baseA, baseB);
+      }
+
+      LET lastHitT = 0;
+      FOR lh IN 0 ..< barLen {
+        IF (hitArr[lh] != 0) { SET lastHitT = lh; }
+      }
+      LET openTensionDeg = nDeg > 1 ? 1 : 0;
+      LET bestFifthDiff = 99999;
+      FOR d5 IN 0 ..< nDeg {
+        LET df5 = ABS_INT(degs[d5].centsTenths - 7020);
+        IF (df5 < bestFifthDiff) {
+          SET bestFifthDiff = df5;
+          SET openTensionDeg = d5;
+        }
+      }
+      LET chorusHookStartDeg = nDeg >= 3 ? MIN_INT(nDeg - 1, 2) : openTensionDeg;
+      LET turnaroundDeg = nDeg > 1 ? (nDeg - 1) : 0;
+      IF (IS_ARRAY(optNextRootRatio) && optNextRootRatio.length == 2 && optNextRootRatio[1] > 0) {
+        LET nxtFold = mOps.foldOctaveRatio(optNextRootRatio[0], optNextRootRatio[1]);
+        LET nxtCents = mOps.centsTenthsFromRatio(nxtFold[0], nxtFold[1]);
+        LET bestTurnDiff = 99999;
+        FOR dt IN 0 ..< nDeg {
+          LET rawDist = ABS_INT(degs[dt].centsTenths - nxtCents);
+          LET circDist = MIN_INT(rawDist, 12000 - rawDist);
+          LET score = ABS_INT(circDist - 1800);
+          IF (circDist > 400 && score < bestTurnDiff) {
+            SET bestTurnDiff = score;
+            SET turnaroundDeg = dt;
+          }
+        }
+      }
+
+      LET notes = [];
+      IF (useL02Groove && !(isFillBar && activeTransMode == 2)) {
+        LET isRevPsi = barInCycle == 1;
+        LET activeP = (isRevPsi && barLen >= 7 && !isFillBar) ? (barLen - 1) : barLen;
+        LET leadGate = buildOrbitGateMaskForBar(effSeed, activeP, barLen, isRevPsi);
+        LET twinSeed = grooveMode == "iso_lrad_counter" ? findIsoLradTwinSeed(effSeed) : [effSeed[0], effSeed[1]];
+        LET rhyGate = grooveMode == "iso_lrad_counter"
+          ? buildOrbitGateMaskForBar(twinSeed, barLen, barLen, !isRevPsi)
+          : leadGate;
+        LET hasSusWellL02 = BOOL_VAL(
+          gravField && (
+            (gravField.pullA10 > 0 && (gravField.wellA == 1 || gravField.wellA == 3 || gravField.wellA == 7)) ||
+            (gravField.pullB10 > 0 && (gravField.wellB == 1 || gravField.wellB == 3 || gravField.wellB == 7))
+          )
+        );
+        LET hasPushWellL02 = BOOL_VAL(
+          gravField && (
+            (gravField.pullA10 >= 512 && gravField.wellA == 6) ||
+            (gravField.pullB10 >= 512 && gravField.wellB == 6 && gravField.mode == "parallel")
+          )
+        );
+        LET prevL02Deg = isChorusSec ? chorusHookStartDeg : 0;
+        FOR gsI IN 0 ..< leadGate.steps.length {
+          LET gs = leadGate.steps[gsI];
+          LET isLastGs = gsI == leadGate.steps.length - 1;
+          LET propL02Deg = 0;
+          IF (isFillBar && isLastGs) {
+            SET propL02Deg = (activeTransMode == 1 && nDeg > 2) ? (nDeg - 1) : turnaroundDeg;
+          } ELSE {
+            IF (gs.isDatumZero) {
+              SET propL02Deg = (barInCycle == 0 && grooveMode != "l02_raw_walk" && nDeg > 2)
+                ? openTensionDeg
+                : (isChorusSec && gs.relPulse == 0 ? chorusHookStartDeg : 0);
+            } ELSE {
+              SET propL02Deg = quantizePairToScale(gs.pair, cfg.scaleMask18).degIdx;
+              IF (grooveMode != "l02_raw_walk" && gsI > 0 && propL02Deg == prevL02Deg && nDeg > 2) {
+                LET nudge = (gs.op == 0 || gs.op == 1 || gs.op == 3) ? 1 : -1;
+                SET propL02Deg = ((propL02Deg + nudge) % nDeg + nDeg) % nDeg;
+              }
+            }
+          }
+          IF (gravField && gravField.mode != "neutral" && !(isFillBar && isLastGs && activeTransMode == 1) && !(grooveMode == "l02_raw_walk" && gs.isDatumZero)) {
+            SET propL02Deg = gravOps.pullScaleDegreeStep(degs, propL02Deg, prevL02Deg, gs.relPulse, barLen, barInCycle, optChStage, gravField);
+          }
+          SET prevL02Deg = propL02Deg;
+          LET chosenL02 = degs[propL02Deg];
+          LET isRockChugL02 = (cfg.ampProfile == 1 || cfg.ampProfile == 2 || cfg.ampProfile == 6);
+          LET isPalmL02 = BOOL_VAL(
+            !isFillBar &&
+            grooveMode != "l02_raw_walk" &&
+            !isChorusSec &&
+            !hasSusWellL02 &&
+            isRockChugL02 &&
+            gs.op == 0 &&
+            gs.durPulses == 1 &&
+            gs.relPulse > 0 &&
+            (gs.relPulse & 1) == 1
+          );
+          IF (isPalmL02) { SET chosenL02 = degs[0]; }
+          LET isAccelLaunchL02 = BOOL_VAL(isFillBar && activeTransMode == 3 && isLastGs);
+          LET octL02 = 1;
+          IF (!isPalmL02) {
+            IF (isAccelLaunchL02 && sectionKind != "intro") {
+              SET octL02 = 2;
+            } ELSE {
+              IF (barInCycle == 2 && gs.op >= 1 && gs.op <= 4 && gsI == 1 && sectionKind != "intro") {
+                SET octL02 = 2;
+              } ELSE {
+                IF (cfg.ampProfile == 4 && gs.op >= 1 && gs.op <= 4 && (barInCycle == 2 || isChorusSec)) {
+                  SET octL02 = 2;
+                }
+              }
+            }
+          }
+          LET harmL02 = null;
+          IF (!isPalmL02 && cfg.flairLevel >= 2 && (sectionKind == "chorus2" || (cfg.voicingMode == 1 && sectionKind == "chorus1" && gs.durPulses >= 2))) {
+            LET hDegL02 = degs[(propL02Deg + 2) % nDeg] || chosenL02;
+            LET hfL02 = mOps.foldOctaveRatio(hDegL02.ratio[0] * chosenL02.ratio[1], hDegL02.ratio[1] * chosenL02.ratio[0]);
+            SET harmL02 = (hfL02[0] == 1 && hfL02[1] == 1) ? [2, 1] : hfL02;
+          }
+          LET roleL02 = isAccelLaunchL02
+            ? "l01_accel_slide"
+            : (isFillBar && gs.relPulse >= barLen - 4
+                ? "tick3_fill"
+                : (isPalmL02 ? "gate1_chug" : (octL02 > 1 ? "pell_arch_peak" : (gs.isDatumZero ? "p7_datum_lock" : (gs.op == 0 ? "p0_swap_1p" : "p_snap_2p")))));
+          CALL notes.push({
+            relPulse: gs.relPulse,
+            durPulses: gs.durPulses,
+            ratio: [chosenL02.ratio[0], chosenL02.ratio[1]],
+            octaveMul: octL02,
+            role: roleL02,
+            gate: gs.op == 0 ? 1 : (gs.isDatumZero ? 0 : 2),
+            l02Op: gs.op,
+            palm: isPalmL02,
+            transitionSlide: isAccelLaunchL02,
+            anticipateNext: BOOL_VAL(!isFillBar && (hasPushWellL02 || (isChorusSec && (barInCycle == 0 || barInCycle == 2))) && (gs.relPulse + gs.durPulses >= barLen) && gs.durPulses == 1),
+            graceFromRatio: isAccelLaunchL02
+              ? [degs[MAX_INT(0, propL02Deg - 1)].ratio[0], degs[MAX_INT(0, propL02Deg - 1)].ratio[1]]
+              : ((!isFillBar && cfg.flairLevel >= 1 && gs.op >= 1 && gs.op <= 4 && gs.durPulses >= 2 && propL02Deg > 0 && gsI == 0)
+                  ? [degs[propL02Deg - 1].ratio[0], degs[propL02Deg - 1].ratio[1]]
+                  : null),
+            harmonyRatio: harmL02
+          });
+        }
+        LET dotMaskL02 = applyDottedQ12MicroTimingGenre(notes, barLen, barInCycle, isFillBar, cfg, baseA, baseB);
+        RETURN {
+          barLen: barLen,
+          isFillBar: isFillBar,
+          transitionMode: activeTransMode,
+          grooveMode: grooveMode,
+          twinSeed: twinSeed,
+          l02AccentMask: rhyGate.accentMask16,
+          l02ChugMask: rhyGate.p0ChugMask16,
+          dottedBounceMask: dotMaskL02,
+          hitMask: leadGate.hitMask,
+          notes: notes
+        };
+      }
+
+      LET startDegByBar = isChorusSec
+        ? [
+            chorusHookStartDeg,
+            MIN_INT(nDeg - 1, MAX_INT(1, openTensionDeg)),
+            MIN_INT(nDeg - 1, MAX_INT(chorusHookStartDeg, nDeg - 2)),
+            MIN_INT(nDeg - 1, MAX_INT(1, chorusHookStartDeg - 1))
+          ]
+        : [
+            0,
+            MIN_INT(nDeg - 1, MAX_INT(1, TRUNC_DIV(nDeg, 2))),
+            MIN_INT(nDeg - 1, MAX_INT(1, MIN_INT(nDeg - 2, openTensionDeg + 1))),
+            MIN_INT(nDeg - 1, MAX_INT(0, openTensionDeg))
+          ];
+      LET curDeg = startDegByBar[barInCycle & 3] || 0;
+      LET prevChosenDeg = curDeg;
+      LET hitOrdinal = 0;
+
+      FOR t IN 0 ..< barLen {
+        LET l2 = hitArr[(t - 2 + barLen) % barLen];
+        LET l1 = hitArr[(t - 1 + barLen) % barLen];
+        LET r1 = hitArr[(t + 1) % barLen];
+        LET r2 = hitArr[(t + 2) % barLen];
+        LET st16 = s20Ops.classifyStencil16(l2, l1, r1, r2);
+
+        IF (hitArr[t] == 0) {
+          IF (sectionKind == "verse2" && cfg.flairLevel >= 2 && (t == 1 || t == 4)) {
+            LET wcSub = s20Ops.WC_COMP[st16.subtype] || 44;
+            LET wcDeg = degs[(t + (wcSub & 3)) % nDeg];
+            CALL notes.push({
+              relPulse: t, durPulses: 1, ratio: [wcDeg.ratio[0], wcDeg.ratio[1]],
+              octaveMul: 2, role: "wc_octave", gate: st16.gate, palm: false,
+              graceFromRatio: null, harmonyRatio: null
+            });
+          }
+        } ELSE {
+          LET opLen = MAX_INT(1, syr.ops.length - 1);
+          LET op = syr.ops[(t + barInCycle) % opLen];
+          LET stMod = MAX_INT(1, (syr.states ? syr.states.length : 1) - 1);
+          LET stPair = (syr.states && syr.states[(hitOrdinal + barInCycle) % stMod])
+            ? syr.states[(hitOrdinal + barInCycle) % stMod].pair
+            : effSeed;
+          LET qStateDeg = quantizePairToScale(stPair, cfg.scaleMask18).degIdx;
+
+          IF (hitOrdinal == 0) {
+            SET curDeg = startDegByBar[barInCycle & 3] || 0;
+          } ELSE {
+            IF (isFillBar && cfg.flairLevel >= 1 && t >= barLen - 4) {
+              IF (t == lastHitT) {
+                SET curDeg = (activeTransMode == 1 && nDeg > 2) ? (nDeg - 1) : turnaroundDeg;
+              } ELSE {
+                LET remSteps = lastHitT - t;
+                SET curDeg = ((turnaroundDeg + (baseB >= 0 ? remSteps : -remSteps)) % nDeg + nDeg) % nDeg;
+              }
+            } ELSE {
+              IF (barInCycle == 0 && t == lastHitT && nDeg > 2) {
+                SET curDeg = openTensionDeg;
+              } ELSE {
+                LET stepDelta = op == 0 ? 1 : (op == 1 ? 2 : (op == 2 ? -2 : (op == 3 ? 1 : -1)));
+                IF ((hitOrdinal & 1) == 1 && qStateDeg != curDeg) {
+                  SET curDeg = qStateDeg;
+                } ELSE {
+                  SET curDeg = ((curDeg + stepDelta) % nDeg + nDeg) % nDeg;
+                }
+              }
+            }
+          }
+          IF (gravField && gravField.mode != "neutral" && !(isFillBar && t == lastHitT && activeTransMode == 1)) {
+            SET curDeg = gravOps.pullScaleDegreeStep(degs, curDeg, prevChosenDeg, t, barLen, barInCycle, optChStage, gravField);
+          }
+          SET prevChosenDeg = curDeg;
+          SET hitOrdinal = hitOrdinal + 1;
+
+          LET chosen = degs[curDeg];
+          LET nextGap = 1;
+          WHILE_BOUNDED (nextGap < 3 && (t + nextGap) < barLen && hitArr[t + nextGap] == 0, 8) {
+            SET nextGap = nextGap + 1;
+          }
+          LET hasSustainWell = BOOL_VAL(
+            gravField && (
+              (gravField.pullA10 > 0 && (gravField.wellA == 1 || gravField.wellA == 3 || gravField.wellA == 7)) ||
+              (gravField.pullB10 > 0 && (gravField.wellB == 1 || gravField.wellB == 3 || gravField.wellB == 7))
+            )
+          );
+          LET hasPushWell = BOOL_VAL(
+            gravField && (
+              (gravField.pullA10 >= 512 && gravField.wellA == 6) ||
+              (gravField.pullB10 >= 512 && gravField.wellB == 6 && gravField.mode == "parallel")
+            )
+          );
+          LET durP = (isFillBar && activeTransMode == 2)
+            ? MIN_INT(2, nextGap)
+            : ((!isFillBar && nextGap > 1) ? nextGap : 1);
+          LET octMul = 1;
+          LET isPalm = false;
+          LET isAccelSlideLaunch = BOOL_VAL(isFillBar && activeTransMode == 3 && t == lastHitT);
+          LET roleTag = (isFillBar && activeTransMode == 2)
+            ? "ammann_shear"
+            : (isAccelSlideLaunch ? "l01_accel_slide" : ((isFillBar && t >= barLen - 4) ? "tick3_fill" : (barInCycle == 2 ? "pell_arch" : (isChorusSec ? "chorus_hook" : "riff_anchor"))));
+
+          IF (!isFillBar && cfg.flairLevel >= 1) {
+            LET isRockChugGenre = (cfg.ampProfile == 1 || cfg.ampProfile == 2 || cfg.ampProfile == 6);
+            IF (!isChorusSec && !hasSustainWell && (st16.gate == 1 || ((t & 1) == 1 && r1 == 1 && durP == 1)) && t > 0 && barInCycle != 2 && isRockChugGenre) {
+              SET isPalm = true;
+              SET chosen = degs[0];
+              SET durP = 1;
+              SET roleTag = "gate1_chug";
+            } ELSE {
+              IF (barInCycle == 2 && hitOrdinal == 2 && sectionKind != "intro") {
+                SET octMul = 2;
+                SET roleTag = "pell_arch_peak";
+              } ELSE {
+                IF (st16.gate == 2 && (barInCycle == 2 || sectionKind == "chorus2" || sectionKind == "bridge" || cfg.ampProfile == 4)) {
+                  SET octMul = 2;
+                  SET roleTag = "gate2_octave";
+                } ELSE {
+                  IF (st16.gate == 4 && cfg.flairLevel >= 3) {
+                    SET octMul = 2;
+                    SET roleTag = "gate4_pinch";
+                  }
+                }
+              }
+            }
+          } ELSE {
+            IF (isAccelSlideLaunch && sectionKind != "intro") {
+              SET octMul = 2;
+            }
+          }
+
+          LET harmRat = null;
+          IF (!isPalm && cfg.flairLevel >= 2 && (sectionKind == "chorus2" || (cfg.voicingMode == 1 && sectionKind == "chorus1" && durP >= 2))) {
+            LET hDeg = degs[(curDeg + 2) % nDeg] || chosen;
+            LET hfRel = mOps.foldOctaveRatio(hDeg.ratio[0] * chosen.ratio[1], hDeg.ratio[1] * chosen.ratio[0]);
+            SET harmRat = (hfRel[0] == 1 && hfRel[1] == 1) ? [2, 1] : hfRel;
+          }
+
+          LET useSubHalf16 = BOOL_VAL(
+            !isFillBar &&
+            !isPalm &&
+            cfg.flairLevel >= 1 &&
+            durP == 1 &&
+            t > 0 &&
+            t < barLen - 1 &&
+            r1 == 1 &&
+            l1 == 0 &&
+            ((t + barInCycle + ABS_INT(baseA)) & 3) == 1
+          );
+
+          CALL notes.push({
+            relPulse: t,
+            durPulses: durP,
+            subHalf: useSubHalf16 ? 1 : 0,
+            ratio: [chosen.ratio[0], chosen.ratio[1]],
+            octaveMul: octMul,
+            role: roleTag,
+            gate: st16.gate,
+            palm: isPalm,
+            transitionSlide: isAccelSlideLaunch,
+            anticipateNext: BOOL_VAL(!isFillBar && (hasPushWell || (isChorusSec && (barInCycle == 0 || barInCycle == 2)) || barInCycle == 1) && t == barLen - 1),
+            graceFromRatio: isAccelSlideLaunch
+              ? [degs[MAX_INT(0, curDeg - 1)].ratio[0], degs[MAX_INT(0, curDeg - 1)].ratio[1]]
+              : ((!isFillBar && cfg.flairLevel >= 1 && st16.gate == 3 && curDeg > 0)
+                  ? [degs[curDeg - 1].ratio[0], degs[curDeg - 1].ratio[1]]
+                  : null),
+            harmonyRatio: harmRat
+          });
+        }
+      }
+      LET dotMask = applyDottedQ12MicroTimingGenre(notes, barLen, barInCycle, isFillBar, cfg, baseA, baseB);
+      RETURN {
+        barLen: barLen,
+        isFillBar: isFillBar,
+        transitionMode: activeTransMode,
+        dottedBounceMask: dotMask,
+        hitMask: hitArr,
+        notes: notes
+      };
+    }
+  }
+
+  > gradient getGenreById (params: ["id"], role: "diverge_view") {
+    = MESH {
+      FOR i IN 0 ..< GENRE_LIBRARY_9.length {
+        IF (GENRE_LIBRARY_9[i].id == id) {
+          RETURN GENRE_LIBRARY_9[i];
+        }
+      }
+      RETURN GENRE_LIBRARY_9[0];
+    }
+  }
+
+  > gradient getScaleById (params: ["id"], role: "diverge_view") {
+    = MESH {
+      FOR i IN 0 ..< SCALE_LIBRARY_9.length {
+        IF (SCALE_LIBRARY_9[i].id == id) {
+          RETURN SCALE_LIBRARY_9[i];
+        }
+      }
+      RETURN SCALE_LIBRARY_9[0];
+    }
+  }
+
+  ! breaker genre29_and_riff_groove_proofs {
+    runtime_checks {
+      FOR i IN 0 ..< GENRE_LIBRARY_9.length {
+        LET g = GENRE_LIBRARY_9[i];
+        LET code = encodeCartridge29(g);
+        LET dec = decodeCartridge29(code);
+        ASSERT(code > 0 && dec.scaleMask18 == g.scaleMask18 && dec.voicingMode == g.voicingMode && dec.ampProfile == g.ampProfile && dec.drumGroove == g.drumGroove && dec.flairLevel == g.flairLevel);
+      }
+      LET q = quantizePairToScale([24, 17], 36001);
+      ASSERT(q.num == 17 && q.den == 12);
+      LET gCode0 = encodeCartridge29(GENRE_LIBRARY_9[0]);
+      LET uniqRats = {};
+      LET uniqCnt = 0;
+      FOR bc IN 0 ..< 4 {
+        LET bTest = buildRiffBarNotes([7, 5], gCode0, bc, "verse1", 181, [4, 3]);
+        IF (bc == 1) {
+          ASSERT(bTest.hitMask[bTest.barLen - 1] == 0 && bTest.hitMask[bTest.barLen - 2] == 0);
+        }
+        FOR ni IN 0 ..< bTest.notes.length {
+          LET rk = bTest.notes[ni].ratio[0] + ":" + bTest.notes[ni].ratio[1];
+          IF (!HAS_KEY(uniqRats, rk)) {
+            SET uniqRats[rk] = 1;
+            SET uniqCnt = uniqCnt + 1;
+          }
+        }
+      }
+      ASSERT(uniqCnt >= 4);
+      LET bar4 = buildRiffBarNotes([7, 5], gCode0, 3, "chorus2", 181, [1, 1]);
+      LET twin24 = findIsoLradTwinSeed([24, 17]);
+      LET fwdGateChk = buildOrbitGateMaskForBar(twin24, 8, 8, false);
+      LET revGateChk = buildOrbitGateMaskForBar(twin24, 8, 8, true);
+      LET l02Bar = buildRiffBarNotes([24, 17], gCode0, 0, "verse1", 181, [4, 3], 8, 0, null, "iso_lrad_counter");
+      ASSERT(l02Bar.l02AccentMask == revGateChk.accentMask16 && revGateChk.steps[0].isDatumZero && !fwdGateChk.steps[0].isDatumZero);
+      LET l02Rev = buildRiffBarNotes([24, 17], gCode0, 1, "verse1", 181, [4, 3], 8, 0, null, "l02_hybrid");
+      ASSERT(l02Bar.notes.length > 0 && l02Rev.notes.length > 0 && l02Bar.l02AccentMask > 0 && IS_ARRAY(twin24));
+      FOR li IN 0 ..< l02Bar.notes.length {
+        ASSERT(l02Bar.notes[li].relPulse + l02Bar.notes[li].durPulses <= 8);
+      }
+      ASSERT(bar4.isFillBar == true && bar4.notes.length >= 4);
+
+      LET badNegZ = false;
+      TRY { CALL decodeCartridge29(NEG_ZERO_PROBE()); } CATCH (e1) { SET badNegZ = e1 INSTANCEOF RangeError; }
+      ASSERT(badNegZ);
+    }
+  }
+}
+
+CARTRIDGE dqf.riff_album (
+  layer: 2,
+  kind: "codec",
+  out: "src/music_genre.js",
+  installer: "install_music_genre",
+  inPin: "album_tracks",
+  outPin: "album_csv",
+  legacyAlias: "riffAlbum",
+  rosetta: ["KERNEL", "S23"]
+) {
+  doc {
+    summary: "Self-healing RFC-4180 Riff-Bank & Album Playlist CSV SISO codec sealing every song row with a 1-bit self-healing Chiral16 / 0xR5 tag.",
+    in: "Array of { title, genreCode29, riffSeed: [a,b], progSeed: [a,b], pocketMask8, bpm } ditty tracks",
+    out: "RFC-4180 CSV string with per-row 64-bit Chiral16 self-healing seal (heals any 1-bit row corruption on decode)",
+    guards: [
+      "Zero regex quote literals in CSV escaping (CLASS-03) so browser stripJsCommentsAndStrings quote parity never inverts."
+    ]
+  }
+
+  / wedge genrePort = bind("dqf.genre_cartridge");
+  / wedge r5Port    = bind("wire.radix5_48", optional: true);
+
+  @ anchor datum #@(0, 0) []
+
+  > gradient crc16ChiralRow10 (params: ["bytes"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = 65535;
+      FOR i IN 0 ..< 10 {
+        SET crc = crc ^ SHL_I32(bytes[i] & 255, 8);
+        FOR b IN 0 ..< 8 {
+          IF ((crc & 32768) != 0) {
+            SET crc = (SHL_I32(crc, 1) ^ 4129) & 65535;
+          } ELSE {
+            SET crc = SHL_I32(crc, 1) & 65535;
+          }
+        }
+      }
+      RETURN (crc ^ 32897) & 65535;
+    }
+  }
+
+  > gradient byteToHex2Alb (params: ["v"], role: "diverge_view", export: false) {
+    = MESH {
+      LET h = (v & 255).toString(16).toUpperCase();
+      RETURN h.length < 2 ? ("0" + h) : h;
+    }
+  }
+
+  > gradient stripHexOnlyAlb (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      LET out = "";
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF ((cc >= 48 && cc <= 57) || (cc >= 65 && cc <= 70)) {
+          SET out = out + s.charAt(i);
+        }
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient signS8Alb (params: ["u8"], role: "diverge_view", export: false) {
+    = MESH {
+      LET v = u8 & 255;
+      RETURN v >= 128 ? (v - 256) : v;
+    }
+  }
+
+  > gradient packRowSeal (params: ["trk"], role: "diverge_view") {
+    = MESH {
+      LET code29 = TO_U32(TRUNC_INT(trk.genreCode29 || 0) & 536870911);
+      LET rA = CLAMP_INT(TRUNC_INT(trk.riffSeed ? trk.riffSeed[0] : 7), -127, 127) & 255;
+      LET rB = CLAMP_INT(TRUNC_INT(trk.riffSeed ? trk.riffSeed[1] : 5), -127, 127) & 255;
+      LET pA = CLAMP_INT(TRUNC_INT(trk.progSeed ? trk.progSeed[0] : -27), -127, 127) & 255;
+      LET pB = CLAMP_INT(TRUNC_INT(trk.progSeed ? trk.progSeed[1] : -17), -127, 127) & 255;
+      LET pMask = TRUNC_INT(trk.pocketMask8 == undefined ? 181 : trk.pocketMask8) & 255;
+      LET bpmOff = CLAMP_INT(TRUNC_INT((trk.bpm || 118) - 40), 0, 2047);
+      LET out = NEW_U8(12);
+      SET out[0] = (SHR_U32(code29, 24) & 31) | SHL_I32(SHR_U32(bpmOff, 8) & 7, 5);
+      SET out[1] = SHR_U32(code29, 16) & 255;
+      SET out[2] = SHR_U32(code29, 8) & 255;
+      SET out[3] = code29 & 255;
+      SET out[4] = rA;
+      SET out[5] = rB;
+      SET out[6] = pA;
+      SET out[7] = pB;
+      SET out[8] = pMask;
+      SET out[9] = bpmOff & 255;
+      LET tag = crc16ChiralRow10(out);
+      SET out[10] = SHR_U32(tag, 8) & 255;
+      SET out[11] = tag & 255;
+      LET hex = "RA1";
+      FOR i IN 0 ..< 12 {
+        SET hex = hex + byteToHex2Alb(out[i]);
+      }
+      RETURN hex;
+    }
+  }
+
+  > gradient unpackAndHealRowSeal (params: ["hexIn"], role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(hexIn) != "string") {
+        RAISE_TYPE("dqf.riff_album: expected string row seal");
+      }
+      LET up = hexIn.trim().toUpperCase();
+      IF (up.slice(0, 3) == "RA1") { SET up = up.slice(3); }
+      LET clean = stripHexOnlyAlb(up);
+      IF (clean.length != 24) {
+        RAISE_RANGE("dqf.riff_album: expected 24 hex digits after RA1.");
+      }
+      LET buf = NEW_U8(12);
+      FOR i IN 0 ..< 12 {
+        SET buf[i] = PARSE_INT16(clean.slice(i * 2, i * 2 + 2)) & 255;
+      }
+      LET healedBit = -1;
+      IF (crc16ChiralRow10(buf) != ((SHL_I32(buf[10], 8) | buf[11]) & 65535)) {
+        FOR bit IN 0 ..< 96 {
+          IF (healedBit < 0) {
+            LET bIdx = SHR_U32(bit, 3);
+            LET m = SHL_I32(1, 7 - (bit & 7));
+            SET buf[bIdx] = buf[bIdx] ^ m;
+            IF (crc16ChiralRow10(buf) == ((SHL_I32(buf[10], 8) | buf[11]) & 65535)) {
+              SET healedBit = bit;
+            } ELSE {
+              SET buf[bIdx] = buf[bIdx] ^ m;
+            }
+          }
+        }
+        IF (healedBit < 0) {
+          RAISE_RANGE("dqf.riff_album: unrecoverable >1-bit row fault.");
+        }
+      }
+      LET code29 = TO_U32(SHL_I32(buf[0], 24) | SHL_I32(buf[1], 16) | SHL_I32(buf[2], 8) | buf[3]) & 536870911;
+      LET bpmHi = SHR_U32(buf[0], 5) & 7;
+      RETURN {
+        genreCode29: code29,
+        riffSeed: [CLEAN_ZERO(signS8Alb(buf[4])), CLEAN_ZERO(signS8Alb(buf[5]))],
+        progSeed: [CLEAN_ZERO(signS8Alb(buf[6])), CLEAN_ZERO(signS8Alb(buf[7]))],
+        pocketMask8: buf[8] & 255,
+        bpm: 40 + (SHL_I32(bpmHi, 8) | (buf[9] & 255)),
+        healedBit: healedBit
+      };
+    }
+  }
+
+  > gradient csvEscapeFieldAlb (params: ["val"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL(val == undefined || val == null ? "" : val);
+      LET needQ = false;
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF (cc == 34 || cc == 44 || cc == 13 || cc == 10) {
+          SET needQ = true;
+        }
+      }
+      IF (needQ) {
+        RETURN "\"" + s.split("\"").join("\"\"") + "\"";
+      }
+      RETURN s;
+    }
+  }
+
+  > gradient parseCsvLineAlb (params: ["line"], role: "diverge_view", export: false) {
+    = MESH {
+      LET cols = [];
+      LET cur = "";
+      LET inQuotes = false;
+      LET i = 0;
+      WHILE_BOUNDED (i < line.length, 4096) {
+        LET ch = line.charAt(i);
+        IF (inQuotes) {
+          IF (ch == "\"") {
+            IF (i + 1 < line.length && line.charAt(i + 1) == "\"") {
+              SET cur = cur + "\"";
+              SET i = i + 2;
+            } ELSE {
+              SET inQuotes = false;
+              SET i = i + 1;
+            }
+          } ELSE {
+            SET cur = cur + ch;
+            SET i = i + 1;
+          }
+        } ELSE {
+          IF (ch == "\"") {
+            SET inQuotes = true;
+          } ELSE {
+            IF (ch == ",") {
+              CALL cols.push(cur);
+              SET cur = "";
+            } ELSE {
+              SET cur = cur + ch;
+            }
+          }
+          SET i = i + 1;
+        }
+      }
+      CALL cols.push(cur);
+      RETURN cols;
+    }
+  }
+
+  > gradient encodeAlbumCsv (params: ["tracksIn"], primary: "encode", role: "mesh") {
+    = MESH {
+      IF (!IS_ARRAY(tracksIn)) {
+        RAISE_TYPE("dqf.riff_album.encode: expected tracks array");
+      }
+      LET lines = ["track_num,title,bpm,riff_a,riff_b,prog_a,prog_b,pocket_mask8,genre_hex,r5_riff_wire,seal_ra1"];
+      FOR i IN 0 ..< tracksIn.length {
+        LET t = tracksIn[i] || {};
+        LET rA = CLAMP_INT(TRUNC_INT(t.riffSeed ? t.riffSeed[0] : 7), -127, 127);
+        LET rB = CLAMP_INT(TRUNC_INT(t.riffSeed ? t.riffSeed[1] : 5), -127, 127);
+        LET pA = CLAMP_INT(TRUNC_INT(t.progSeed ? t.progSeed[0] : -27), -127, 127);
+        LET pB = CLAMP_INT(TRUNC_INT(t.progSeed ? t.progSeed[1] : -17), -127, 127);
+        LET code29 = TO_U32(TRUNC_INT(t.genreCode29 || 0) & 536870911);
+        LET pMask = TRUNC_INT(t.pocketMask8 == undefined ? 181 : t.pocketMask8) & 255;
+        LET bpm = CLAMP_INT(TRUNC_INT(t.bpm || 118), 40, 800);
+        LET r5Hex = (r5Port && TYPEOF(r5Port.encode) == "function") ? r5Port.encode([rA, rB]) : "";
+        LET seal = packRowSeal({ genreCode29: code29, riffSeed: [rA, rB], progSeed: [pA, pB], pocketMask8: pMask, bpm: bpm });
+        LET rowParts = [
+          STR_VAL(i + 1),
+          csvEscapeFieldAlb(t.title || ("Track " + (i + 1))),
+          STR_VAL(bpm), STR_VAL(rA), STR_VAL(rB), STR_VAL(pA), STR_VAL(pB), STR_VAL(pMask),
+          "0x" + code29.toString(16).toUpperCase(),
+          r5Hex,
+          seal
+        ];
+        CALL lines.push(rowParts.join(","));
+      }
+      RETURN lines.join("\n");
+    }
+  }
+
+  > gradient decodeAlbumCsv (params: ["csvText"], primary: "decode", role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(csvText) != "string") {
+        RAISE_TYPE("dqf.riff_album.decode: expected CSV string");
+      }
+      LET rawLines = csvText.split(String.fromCharCode(13)).join("").split("\n");
+      LET out = [];
+      FOR i IN 0 ..< rawLines.length {
+        LET ln = rawLines[i].trim();
+        IF (ln != "" && !(i == 0 && ln.indexOf("seal_ra1") >= 0)) {
+          LET cols = parseCsvLineAlb(ln);
+          IF (cols.length >= 11) {
+            LET healed = unpackAndHealRowSeal(cols[10]);
+            CALL out.push({
+              title: cols[1] || ("Track " + (out.length + 1)),
+              bpm: healed.bpm,
+              riffSeed: healed.riffSeed,
+              progSeed: healed.progSeed,
+              pocketMask8: healed.pocketMask8,
+              genreCode29: healed.genreCode29,
+              healedBit: healed.healedBit
+            });
+          }
+        }
+      }
+      RETURN out;
+    }
+  }
+
+  ! breaker riff_album_csv_and_96bit_heal_proofs {
+    runtime_checks {
+      LET genreOps = genrePort.ops;
+      LET g0 = genreOps.encodeCartridge29(genreOps.GENRE_LIBRARY_9[0]);
+      LET g1 = genreOps.encodeCartridge29(genreOps.GENRE_LIBRARY_9[4]);
+      LET album = [
+        { title: "Seattle Rain, Pt 1", bpm: 118, genreCode29: g0, riffSeed: [7, 5], progSeed: [-27, -17], pocketMask8: 181 },
+        { title: "Siamese Octave \"Wall\"", bpm: 800, genreCode29: g1, riffSeed: [9, 8], progSeed: [-56, -50], pocketMask8: 182 }
+      ];
+      LET csv = encodeAlbumCsv(album);
+      LET lines = csv.split("\n");
+      LET cols2 = parseCsvLineAlb(lines[2]);
+      LET seal2 = cols2[10];
+      LET flippedByte = byteToHex2Alb(PARSE_INT16(seal2.slice(5, 7)) ^ 4);
+      SET cols2[10] = seal2.slice(0, 5) + flippedByte + seal2.slice(7);
+      LET escCols = [];
+      FOR ci IN 0 ..< cols2.length {
+        CALL escCols.push(csvEscapeFieldAlb(cols2[ci]));
+      }
+      SET lines[2] = escCols.join(",");
+      LET dec = decodeAlbumCsv(lines.join("\n"));
+      ASSERT(dec.length == 2 && dec[0].healedBit == -1 && dec[1].healedBit >= 0);
+      ASSERT(dec[1].title == "Siamese Octave \"Wall\"" && dec[1].bpm == 800 && dec[1].progSeed[0] == -56);
+      ASSERT(dec[0].genreCode29 == g0 && dec[1].genreCode29 == g1);
+    }
+  }
+  SEAL LEN:51545 | BLK:256 | CRC16:0xC7F3 | F257:60 | F65537:56279 | ECC62:3zL70a7Vt6BF1sx0bT0IPAxIGm5FfRFfY9Sr871GR610P5hr5Rp7z395GCEu2jT0e95QrFMXBWw73a8HI0QK7Vt9WqDjk2150Df8Gr3Xx4Ed5Qj3yr2QK28C5FP0qz72h0xb3Mr9GYGN4Fk16os128H2UDZk6sqFU2GNX9OI3ocFLFDdw95f9KJ04P2zB5Re6CmEFs0L21ax7Ag3OTBWQ2JM9H82agGvRDoCFhz3vn9PvCJo6IFB1q0NlDAe0RqGNJ46o5iQ7bMBJAFIN6Ew14wCoV3fSBT0BqtF7jAZA6If05iCGuEeq73X3We3c92gXFUIBka5fbGF254xCSHBvnC8E2grBsQApWFtc6or6LJ61nFKn4ae0Tq34tEObGEf0wX0FV0RvFaWGLFAag2Kj3TBCyyB8lB3KEc33aJG916KU1lHF2P1nH9hxFMJ23R15V0Ov3Y4C4Z8Px8CZ30MFEu1Ds7xf74U29A1D77yx4LgF2n4CEAJr7Wu50hEmhCHIFBV7nf4GP6soAU6FmbCdy9mgDvPGF0GzvAiM1wvDQL206FlwCJc1kn8ff12F8AICAGEYF75A0Eb4uqGEqC5I8MyGPh77S
+}

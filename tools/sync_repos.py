@@ -4,7 +4,7 @@ sync_repos.py — Cross-Repo Onboarding Status & Boundary-Safe Public/Private Mi
 
 Maintains deterministic synchronization and strict privacy boundaries across all
 local DQF sibling checkouts:
-  1. `dqf-private` -> `dqf-public` (`bryadams706/dqf`): mirrors `src/`, `rtl/`,
+  1. `dqf-private` -> `dqf-public` (`bryadams706/dqf`): mirrors `src/`, `packs/`, `rtl/`,
      `tools/`, `tests/`, `docs/`, `lexicons/`, `web/an01..an03*.html`,
      `web/dqf_core.js`, `index.html`, `README.md`, `AGENTS.md`, `GEMINI.md`,
      `HANDOFF.md`, `TODO.md`, and `.github/workflows/` — while HARD-BLOCKING
@@ -40,7 +40,7 @@ PRIVATE_ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEV_ROOT = PRIVATE_ROOT.parent
 
 PUBLIC_BLOCKED_TOP = {"patent", "archive", "research_private", ".cache", ".git", "node_modules"}
-PUBLIC_MIRROR_DIRS = ("src", "rtl", "tools", "tests", "docs", "lexicons", "python", ".agents")
+PUBLIC_MIRROR_DIRS = ("src", "packs", "rtl", "tools", "tests", "docs", "lexicons", "python", ".agents")
 PUBLIC_MIRROR_FILES = (
     "index.html",
     "README.md",

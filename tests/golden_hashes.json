@@ -62,9 +62,9 @@
     },
     "pcm_sfx_wire_heal": {
       "frames": 11040,
-      "peak": 2726578,
-      "hostFp": "48000:11040:1380:156",
-      "exactLsbFnv32": "0x2F7637DE"
+      "peak": 4530272,
+      "hostFp": "48000:11040:1380:64",
+      "exactLsbFnv32": "0xAA2CC3DE"
     },
     "pcm_orbital_song_4bar": {
       "totalPulses": 84,

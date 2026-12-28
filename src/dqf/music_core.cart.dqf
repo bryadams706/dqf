@@ -1,0 +1,584 @@
+-- ============================================================================
+-- src/dqf/music_core.cart.dqf — Shared Zero-Closure Integer DSP & Rosetta Laws
+-- Brick (1): dqf.music_core
+-- Authoritative dqfc v3 Zero-Raw-JS Source (RAW_BLOCK == 0).
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.music_core (
+  layer: 1,
+  kind: "codec",
+  out: "src/music_core.js",
+  installer: "install_music_core",
+  inPin: "pitch_ratio_pair",
+  outPin: "cents_tenths_int",
+  rosetta: ["KERNEL", "L01", "L02", "L10_EXT_QUAD4", "L12_EXT_4BAND", "S17", "S20"]
+) {
+  doc {
+    summary: "Shared zero-closure integer DSP tables, 14-step binary-log2 cents, zero-deadband Q18 DC blocker, Rosetta [S17] 239-step Ammann/Weyl stepper, [L10_EXT_QUAD4] 4-beat panner, [L12_EXT_4BAND] saturation router & Universal XX1 heal/probe helpers.",
+    in: "[num, den] integer pitch ratio or 24-bit PCM seam buffers",
+    out: "Integer tenths-of-a-cent (0..12000) or normalized XX1 / PCM seam receipt",
+    guards: [
+      "Exact 239-step Ammann-Beenker Word_239 ((1,1)^7 == (239, 169): 169 L-hits + 70 S-rests) and Weyl(-1,1) == (985*k + 408) % 2378.",
+      "Zero-deadband stepDcBlockQ18 settles arbitrary constant integer offsets to 0 at #@(0,0) with zero <=255 truncation freeze.",
+      "Zero emojis (CLASS-09) and zero float literals across all shared probe and receipt formatters."
+    ]
+  }
+
+  / wedge z2Port = bind("z2.p0_quadrature");
+  / wedge weylPort = bind("dqf.prng_weyl");
+
+  @ anchor datum #@(0, 0) [1, 1]
+
+  ^ incline INT24_MAX : int[1..8388607] (export: true) = 8388607;
+  ^ incline HELIX_SIN_QUAD65 : i16Table (export: true) = [
+       0,   25,   50,   75,  100,  125,  150,  175,
+     200,  224,  249,  273,  297,  321,  345,  369,
+     392,  415,  438,  460,  483,  505,  526,  548,
+     569,  590,  610,  630,  650,  669,  688,  706,
+     724,  742,  759,  775,  792,  807,  822,  837,
+     851,  865,  878,  891,  903,  915,  926,  936,
+     946,  955,  964,  972,  980,  987,  993,  999,
+    1004, 1009, 1013, 1016, 1019, 1021, 1023, 1024, 1024
+  ];
+  ^ incline HELIX_SIN_Q64 : i16Table (export: true) = [0];
+  ^ incline AMMANN_239 : u8Table (export: true) = [1];
+  ^ incline QUAD4_TARGETS : intList = [-1, 0, 1, 0];
+  ^ incline HEX16_DIGITS : str = "0123456789ABCDEF";
+
+  > gradient buildHelixSin256 (params: ["dummy"], role: "diverge_view", export: false) {
+    = MESH {
+      LET out = NEW_I16(256);
+      FOR qi IN 0..<256 {
+        LET qIdx = SHR_U32(qi, 6);
+        LET qRem = qi & 63;
+        LET lk = (qIdx == 1 || qIdx == 3) ? (64 - qRem) : qRem;
+        LET mag = HELIX_SIN_QUAD65[lk];
+        SET out[qi] = qIdx >= 2 ? (-mag) : mag;
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient buildAmmann239Table (params: ["dummy"], role: "diverge_view", export: false) {
+    = MESH {
+      LET seq = [1];
+      FOR iter IN 0..<6 {
+        LET nxt = [];
+        FOR i IN 0..<seq.length {
+          IF (seq[i] == 1) {
+            CALL nxt.push(1, 0, 1);
+          } ELSE {
+            CALL nxt.push(1);
+          }
+        }
+        SET seq = nxt;
+      }
+      RETURN FROM_U8(seq);
+    }
+  }
+
+  > gradient sin256Q10 (params: ["stepIn"], role: "diverge_view") {
+    = MESH {
+      RETURN HELIX_SIN_Q64[stepIn & 255];
+    }
+  }
+
+  > gradient cos256Q10 (params: ["stepIn"], role: "diverge_view") {
+    = MESH {
+      RETURN HELIX_SIN_Q64[(stepIn + 64) & 255];
+    }
+  }
+
+  > gradient sin16384Q10 (params: ["ph14In"], role: "diverge_view") {
+    = MESH {
+      LET p = ph14In & 16383;
+      LET idx = SHR_U32(p, 6);
+      LET frac = p & 63;
+      LET s0 = sin256Q10(idx);
+      LET s1 = sin256Q10((idx + 1) & 255);
+      RETURN CLEAN_ZERO(s0 + TRUNC_DIV((s1 - s0) * frac, 64));
+    }
+  }
+
+  > gradient stepSvfQ10 (params: ["sigIn", "stObj", "fQ10In", "qQ10In", "optClampAbs"], role: "diverge_view") {
+    ? DAMPER {
+      LET lim = optClampAbs > 0 ? TRUNC_INT(optClampAbs) : 4096;
+      LET sig = TRUNC_INT(sigIn || 0);
+      LET fQ10 = CLAMP_INT(fQ10In || 128, 8, 420);
+      LET qQ10 = CLAMP_INT(qQ10In || 340, 220, 900);
+      LET bp0 = TRUNC_INT(stObj.bp || 0);
+      LET lp0 = TRUNC_INT(stObj.lp || 0);
+      LET hp = sig - lp0 - TRUNC_DIV(qQ10 * bp0, 1024);
+      LET bp1 = CLAMP_INT(bp0 + TRUNC_DIV(fQ10 * hp, 1024), -lim, lim);
+      LET lp1 = CLAMP_INT(lp0 + TRUNC_DIV(fQ10 * bp1, 1024), -lim, lim);
+      SET stObj.hp = CLEAN_ZERO(hp);
+      SET stObj.bp = CLEAN_ZERO(bp1);
+      SET stObj.lp = CLEAN_ZERO(lp1);
+      RETURN stObj;
+    }
+  }
+
+  > gradient gcdInt (params: ["aIn", "bIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET a = ABS_INT(TRUNC_INT(aIn || 0));
+      LET b = ABS_INT(TRUNC_INT(bIn || 0));
+      WHILE_BOUNDED (b != 0, 128) {
+        LET t = a % b;
+        SET a = b;
+        SET b = t;
+      }
+      RETURN a > 0 ? a : 1;
+    }
+  }
+
+  > gradient foldOctaveRatio (params: ["numIn", "denIn"], role: "diverge_view") {
+    % LEVER {
+      LET n = MAX_INT(1, ABS_INT(TRUNC_INT(numIn || 1)));
+      LET d = MAX_INT(1, ABS_INT(TRUNC_INT(denIn || 1)));
+      WHILE_BOUNDED (n < d, 64) {
+        SET n = n * 2;
+      }
+      WHILE_BOUNDED (n >= d * 2, 64) {
+        SET d = d * 2;
+      }
+      LET g = gcdInt(n, d);
+      RETURN [TRUNC_DIV(n, g), TRUNC_DIV(d, g)];
+    }
+  }
+
+  > gradient hzTenthsToTickRatio (params: ["freqTenthsIn", "sampleRateIn"], role: "diverge_view") {
+    | interface {
+      LET sr = sampleRateIn == undefined ? 48000 : sampleRateIn;
+      LET fT = freqTenthsIn == undefined ? 4400 : freqTenthsIn;
+      IF (!IS_SAFE_INT(fT) || !IS_SAFE_INT(sr)) {
+        RAISE_RANGE("dqf.music_core.hzTenthsToTickRatio: freqTenths and sampleRate must be exact safe non-(-0) integers (CLASS-39).");
+      }
+      IF (sr < 8000 || sr > 192000) {
+        RAISE_RANGE("dqf.music_core.hzTenthsToTickRatio: sampleRate=" + sr + " out of [8000..192000] (CLASS-39).");
+      }
+      LET nyqGuardTenths = sr * 5 - 200;
+      IF (fT < 10 || fT > nyqGuardTenths) {
+        RAISE_RANGE("dqf.music_core.hzTenthsToTickRatio: freqTenths=" + fT + " out of [10.." + nyqGuardTenths + "] (CLASS-39).");
+      }
+      LET den = sr * 10;
+      LET g = gcdInt(fT, den);
+      RETURN {
+        frameTag: "ROTOR_RATIO_CMD",
+        ratioNum: TRUNC_DIV(fT, g),
+        ratioDen: TRUNC_DIV(den, g)
+      };
+    }
+  }
+
+  > gradient hzToTickRatio (params: ["freqHzIn", "sampleRateIn"], role: "diverge_view") {
+    | interface {
+      LET sr = sampleRateIn == undefined ? 48000 : sampleRateIn;
+      LET hz = freqHzIn == undefined ? 440 : freqHzIn;
+      IF (!IS_SAFE_INT(hz)) {
+        RAISE_RANGE("dqf.music_core.hzToTickRatio: freqHz must be an exact safe non-(-0) integer (CLASS-39).");
+      }
+      RETURN hzTenthsToTickRatio(hz * 10, sr);
+    }
+  }
+
+  > gradient centsTenthsFromRatio (params: ["numIn", "denIn"], role: "diverge_view") {
+    % LEVER {
+      LET n = MAX_INT(1, ABS_INT(TRUNC_INT(numIn || 1)));
+      LET d = MAX_INT(1, ABS_INT(TRUNC_INT(denIn || 1)));
+      LET octs = 0;
+      WHILE_BOUNDED (n < d, 64) {
+        SET n = n * 2;
+        SET octs -= 1;
+      }
+      WHILE_BOUNDED (n >= d * 2, 64) {
+        SET d = d * 2;
+        SET octs += 1;
+      }
+      LET x = TRUNC_DIV(n * 65536, d);
+      LET frac = 0;
+      FOR step IN 0..<14 {
+        SET x = TRUNC_DIV(x * x, 65536);
+        SET frac = frac * 2;
+        IF (x >= 131072) {
+          SET x = TRUNC_DIV(x, 2);
+          SET frac = frac | 1;
+        }
+      }
+      LET inOct = TRUNC_DIV(frac * 12000 + 8192, 16384);
+      RETURN CLEAN_ZERO(octs * 12000 + inOct);
+    }
+  }
+
+  > gradient circCentsDist (params: ["cA", "cB"], role: "diverge_view") {
+    = MESH {
+      LET mA = EUCLID_MOD(TRUNC_INT(cA || 0), 12000);
+      LET mB = EUCLID_MOD(TRUNC_INT(cB || 0), 12000);
+      LET diff = ABS_INT(mA - mB);
+      RETURN diff > 6000 ? (12000 - diff) : diff;
+    }
+  }
+
+  > gradient hasHarshSemitoneRub (params: ["cA", "cB"], role: "diverge_view") {
+    = MESH {
+      LET d = circCentsDist(cA, cB);
+      RETURN d >= 160 && d <= 1380;
+    }
+  }
+
+  > gradient stepDcBlockQ18 (params: ["sigIn", "accQ18In"], role: "diverge_view") {
+    ? DAMPER {
+      LET sig = TRUNC_INT(sigIn || 0);
+      LET acc = TRUNC_INT(accQ18In || 0);
+      LET diff18 = (sig * 256) - acc;
+      LET step = diff18 >= 0 ? TRUNC_DIV(diff18 + 1024, 2048) : (-TRUNC_DIV((-diff18) + 1024, 2048));
+      IF (step == 0 && diff18 != 0) {
+        SET step = diff18 > 0 ? 1 : -1;
+      }
+      LET nextAcc = acc + step;
+      LET dcEst = nextAcc >= 0 ? TRUNC_DIV(nextAcc + 128, 256) : (-TRUNC_DIV((-nextAcc) + 128, 256));
+      RETURN [CLEAN_ZERO(sig - dcEst), CLEAN_ZERO(nextAcc)];
+    }
+  }
+
+  > gradient stepEnvQ20 (params: ["env20In", "tauSamplesIn"], role: "diverge_view") {
+    ? DAMPER {
+      LET e = MAX_INT(0, TRUNC_INT(env20In || 0));
+      IF (e == 0) {
+        RETURN 0;
+      }
+      LET tau = MAX_INT(1, TRUNC_INT(tauSamplesIn || 1024));
+      LET d = MAX_INT(1, TRUNC_DIV(e, tau));
+      RETURN e > d ? CLEAN_ZERO(e - d) : 0;
+    }
+  }
+
+  > gradient stepBridgeFir3SymQ10 (params: ["rMinus1", "r0", "rPlus1", "beta10In"], role: "diverge_view") {
+    ? DAMPER {
+      LET b = CLAMP_INT(beta10In, 0, 384);
+      LET cW = 1024 - (b * 2);
+      RETURN CLEAN_ZERO(TRUNC_DIV(b * (TRUNC_INT(rMinus1 || 0) + TRUNC_INT(rPlus1 || 0)) + cW * TRUNC_INT(r0 || 0), 1024));
+    }
+  }
+
+  > gradient thiranCoeffQ10 (params: ["deltaQ10In"], role: "diverge_view") {
+    = MESH {
+      LET d = CLAMP_INT(deltaQ10In, 128, 1920);
+      RETURN CLEAN_ZERO(TRUNC_DIV((1024 - d) * 1024, 1024 + d));
+    }
+  }
+
+  > gradient stepThiranAllpassQ10 (params: ["brIn", "prevBrIn", "prevApIn", "thCoeff10In"], role: "diverge_view") {
+    = MESH {
+      LET br = TRUNC_INT(brIn || 0);
+      LET pBr = TRUNC_INT(prevBrIn || 0);
+      LET pAp = TRUNC_INT(prevApIn || 0);
+      LET th = TRUNC_INT(thCoeff10In || 0);
+      RETURN CLEAN_ZERO(pBr + TRUNC_DIV(th * (br - pAp), 1024));
+    }
+  }
+
+  > gradient rosenbergGlottalQ10 (params: ["phase256In", "openQuotient256In"], role: "diverge_view") {
+    = MESH {
+      LET p = phase256In & 255;
+      LET oq = CLAMP_INT(openQuotient256In == undefined ? 154 : openQuotient256In, 64, 224);
+      LET rq = MAX_INT(16, MIN_INT(255 - oq, TRUNC_DIV(oq, 3)));
+      IF (p < oq) {
+        LET u10 = TRUNC_DIV(p * 1024, oq);
+        LET u2 = TRUNC_DIV(u10 * u10, 1024);
+        LET u3 = TRUNC_DIV(u2 * u10, 1024);
+        RETURN CLAMP_INT(3 * u2 - 2 * u3, -1024, 1024);
+      }
+      IF (p < oq + rq) {
+        LET r10 = TRUNC_DIV((p - oq) * 1024, rq);
+        LET rem = 1024 - r10;
+        RETURN CLEAN_ZERO(-TRUNC_DIV(rem * rem, 1024));
+      }
+      RETURN 0;
+    }
+  }
+
+  > gradient buildRosenbergTable256 (params: ["openQuotient256In"], role: "diverge_view") {
+    = MESH {
+      LET raw = NEW_I32(256);
+      LET out = NEW_I32(256);
+      LET sum = 0;
+      FOR i IN 0..<256 {
+        LET v = rosenbergGlottalQ10(i, openQuotient256In);
+        SET raw[i] = v;
+        SET sum += v;
+      }
+      LET mean = TRUNC_DIV(sum, 256);
+      LET sum2 = 0;
+      FOR k IN 0..<256 {
+        SET out[k] = CLAMP_INT(raw[k] - mean, -1024, 1024);
+        SET sum2 += out[k];
+      }
+      LET mean2 = TRUNC_DIV(sum2, 256);
+      IF (mean2 != 0) {
+        FOR j IN 0..<256 {
+          SET out[j] = CLAMP_INT(out[j] - mean2, -1024, 1024);
+        }
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient stepWeyl2378 (params: ["stepK"], role: "reversible_fwd") {
+    + TORQUE {
+      LET k = MAX_INT(0, TRUNC_INT(stepK || 0));
+      RETURN CLEAN_ZERO((985 * (k % 2378) + 408) % 2378);
+    }
+  }
+
+  > gradient stepWeyl2378Rev (params: ["stepKNext"], role: "reversible_rev") {
+    + TORQUE {
+      LET kn = EUCLID_MOD(TRUNC_INT(stepKNext || 0), 2378);
+      RETURN CLEAN_ZERO((985 * kn + 2) % 2378);
+    }
+  }
+
+  > gradient stepWeyl239 (params: ["stepK"], role: "diverge_view") {
+    = MESH {
+      RETURN CLEAN_ZERO(TRUNC_DIV(stepWeyl2378(stepK) * 239, 2378));
+    }
+  }
+
+  > gradient quad4PanFromPhase (params: ["phraseIdxIn", "barLoadBpsIn"], role: "diverge_view") {
+    = MESH {
+      LET load = TRUNC_INT(barLoadBpsIn == undefined ? 2600 : barLoadBpsIn);
+      IF (load >= 4142) {
+        RETURN 0;
+      }
+      LET p = EUCLID_MOD(TRUNC_INT(phraseIdxIn || 0), 4);
+      RETURN QUAD4_TARGETS[p];
+    }
+  }
+
+  > gradient evalL12PreloadBand (params: ["loadBpsIn"], role: "diverge_view") {
+    = MESH {
+      LET bps = MAX_INT(0, TRUNC_INT(loadBpsIn || 0));
+      IF (bps < 2426) {
+        RETURN 0;
+      }
+      IF (bps < 3431) {
+        RETURN 1;
+      }
+      IF (bps < 4142) {
+        RETURN 2;
+      }
+      RETURN 3;
+    }
+  }
+
+  > gradient crc16CcittXor (params: ["word16In", "xorMask16In"], role: "diverge_view") {
+    = MESH {
+      LET w = word16In & 65535;
+      LET crc = 65535;
+      LET bytes = [SHR_U32(w, 8) & 255, w & 255];
+      FOR i IN 0..<2 {
+        SET crc = crc ^ SHL_I32(bytes[i], 8);
+        FOR b IN 0..<8 {
+          IF ((crc & 32768) != 0) {
+            SET crc = (SHL_I32(crc, 1) ^ 4129) & 65535;
+          } ELSE {
+            SET crc = SHL_I32(crc, 1) & 65535;
+          }
+        }
+      }
+      RETURN (crc ^ (xorMask16In & 65535)) & 65535;
+    }
+  }
+
+  > gradient byteToHex2 (params: ["v"], role: "diverge_view", export: false) {
+    = MESH {
+      LET b = v & 255;
+      RETURN HEX16_DIGITS.charAt(SHR_U32(b, 4)) + HEX16_DIGITS.charAt(b & 15);
+    }
+  }
+
+  > gradient packXx1Hex (params: ["prefix3", "word16In", "xorMask16In"], role: "diverge_view") {
+    = MESH {
+      LET w = word16In & 65535;
+      LET tag = crc16CcittXor(w, xorMask16In);
+      RETURN STR_VAL(prefix3 || "XX1").toUpperCase() +
+        byteToHex2(SHR_U32(w, 8) & 255) +
+        byteToHex2(w & 255) +
+        byteToHex2(SHR_U32(tag, 8) & 255) +
+        byteToHex2(tag & 255);
+    }
+  }
+
+  > gradient normalizeHealReceipt (params: ["rawReceipt", "fallbackCode", "decodeFn", "packFn"], role: "diverge_view") {
+    | interface {
+      LET r = rawReceipt || EMPTY_MAP();
+      LET isOk = r.ok != undefined ? BOOL_VAL(r.ok) : (r.valid != undefined ? BOOL_VAL(r.valid) : TYPEOF(r.code) == "number");
+      LET code = TYPEOF(r.code) == "number" ? TRUNC_INT(r.code) : TRUNC_INT(fallbackCode || 0);
+      LET hb = TYPEOF(r.healedBit) == "number"
+        ? TRUNC_INT(r.healedBit)
+        : (TYPEOF(r.flippedBit) == "number" ? TRUNC_INT(r.flippedBit) : -1);
+      LET specObj = r.spec || r.decoded || (isOk && TYPEOF(decodeFn) == "function" ? decodeFn(code) : { code: code });
+      IF (specObj && TYPEOF(specObj) == "object" && specObj.code == undefined) {
+        SET specObj.code = code;
+      }
+      LET hexStr = TYPEOF(r.hex) == "string" && r.hex.length >= 11
+        ? r.hex
+        : (TYPEOF(packFn) == "function" ? packFn(code) : "");
+      RETURN {
+        ok: isOk,
+        valid: isOk ? 1 : 0,
+        healed: BOOL_VAL(isOk && (r.healed || hb >= 0)),
+        healedBit: isOk ? hb : -1,
+        flippedBit: isOk ? hb : -1,
+        code: code,
+        spec: specObj,
+        decoded: specObj,
+        hex: hexStr
+      };
+    }
+  }
+
+  > gradient probePcmSeamInt24 (params: ["pcmL", "pcmR", "optStageId"], role: "diverge_view") {
+    | interface {
+      LET stageId = STR_VAL(optStageId || "pcm_stage");
+      IF (!pcmL || !pcmR || pcmL.length == 0 || pcmL.length != pcmR.length) {
+        RETURN {
+          stageId: stageId,
+          ok: false,
+          frames: 0,
+          peak: 0,
+          zeroStartOk: false,
+          safeIntOk: false,
+          clippedSamples: 0,
+          dcMeanAbs: 0,
+          status: "FAULT: EMPTY_OR_MISMATCHED_BUFFER"
+        };
+      }
+      LET n = pcmL.length;
+      LET peak = 0;
+      LET safeIntOk = true;
+      LET clipped = 0;
+      LET sumL = 0;
+      LET sumR = 0;
+      LET tailStart = n >= 1024 ? TRUNC_DIV(n, 2) : 0;
+      LET tailLen = MAX_INT(1, n - tailStart);
+      FOR i IN 0..<n {
+        LET vL = pcmL[i];
+        LET vR = pcmR[i];
+        IF (!IS_SAFE_INT(vL) || !IS_SAFE_INT(vR)) {
+          SET safeIntOk = false;
+          BREAK;
+        }
+        LET aL = ABS_INT(vL);
+        LET aR = ABS_INT(vR);
+        IF (aL > peak) {
+          SET peak = aL;
+        }
+        IF (aR > peak) {
+          SET peak = aR;
+        }
+        IF (aL > INT24_MAX || aR > INT24_MAX) {
+          SET clipped += 1;
+        }
+        IF (i >= tailStart) {
+          SET sumL += vL;
+          SET sumR += vR;
+        }
+      }
+      LET zeroStartOk = pcmL[0] == 0 && pcmR[0] == 0;
+      LET dcMeanAbs = MAX_INT(ABS_INT(TRUNC_DIV(sumL, tailLen)), ABS_INT(TRUNC_DIV(sumR, tailLen)));
+      LET dcMax = 420000;
+      LET ok = BOOL_VAL(safeIntOk && clipped == 0 && peak > 0 && peak <= INT24_MAX && dcMeanAbs < dcMax);
+      LET status = !safeIntOk
+        ? "FAULT: NON_INTEGER_SAMPLE"
+        : (clipped > 0
+            ? ("FAULT: INT24_OVERFLOW (" + clipped + ")")
+            : (peak == 0
+                ? "WARN: SILENT_ZERO_DROP"
+                : (dcMeanAbs >= dcMax
+                    ? ("FAULT: EXCESS_DC_OFFSET (" + dcMeanAbs + ")")
+                    : ("PASS: peak=" + peak + " dc=" + dcMeanAbs))));
+      RETURN {
+        stageId: stageId,
+        ok: ok,
+        frames: n,
+        peak: CLEAN_ZERO(peak),
+        zeroStartOk: zeroStartOk,
+        safeIntOk: safeIntOk,
+        clippedSamples: clipped,
+        dcMeanAbs: CLEAN_ZERO(dcMeanAbs),
+        status: status
+      };
+    }
+  }
+
+  > gradient encodeRatioPair (params: ["ratioPair"], role: "diverge_view", primary: "encode", export: false) {
+    = MESH {
+      LET r = IS_ARRAY(ratioPair) ? ratioPair : [1, 1];
+      RETURN centsTenthsFromRatio(r[0], r[1]);
+    }
+  }
+
+  > gradient decodeCentsTenths (params: ["centsIn"], role: "diverge_view", primary: "decode", export: false) {
+    = MESH {
+      LET c = CLAMP_INT(centsIn, 0, 12000);
+      RETURN { code: c, centsTenths: c };
+    }
+  }
+
+  init {
+    SET HELIX_SIN_Q64 = buildHelixSin256(0);
+    SET AMMANN_239 = buildAmmann239Table(0);
+  }
+
+  ! breaker music_core_gate {
+    runtime_checks {
+      ASSERT (HELIX_SIN_Q64[0] == 0 && HELIX_SIN_Q64[15] == 369 && HELIX_SIN_Q64[56] == 1004 && HELIX_SIN_Q64[64] == 1024 && HELIX_SIN_Q64[192] == -1024);
+      LET hiDc = stepDcBlockQ18(12000000, -700000000);
+      ASSERT (hiDc[1] > -700000000);
+      ASSERT (centsTenthsFromRatio(3, 2) == 7020 && centsTenthsFromRatio(2, 1) == 12000);
+      LET r440 = hzTenthsToTickRatio(4400, 48000);
+      ASSERT (r440.frameTag == "ROTOR_RATIO_CMD" && r440.ratioNum == 11 && r440.ratioDen == 1200);
+      LET r1000 = hzToTickRatio(1000, 48000);
+      ASSERT (r1000.ratioNum == 1 && r1000.ratioDen == 48);
+      ASSERT (AMMANN_239.length == 239);
+      FOR wk IN 0..<2378 STEP 37 {
+        ASSERT (stepWeyl2378Rev(stepWeyl2378(wk)) == wk);
+      }
+      LET ones = 0;
+      FOR i IN 0..<239 {
+        SET ones += AMMANN_239[i];
+      }
+      ASSERT (ones == 169);
+      ASSERT (stepWeyl2378(0) == 408 && stepWeyl2378(1) == 1393);
+      LET acc = 0;
+      LET out = 120;
+      FOR n IN 0..<16384 {
+        LET st = stepDcBlockQ18(120, acc);
+        SET out = st[0];
+        SET acc = st[1];
+      }
+      ASSERT (out == 0);
+      ASSERT (quad4PanFromPhase(0, 2400) == -1 && quad4PanFromPhase(1, 2400) == 0 && quad4PanFromPhase(2, 2400) == 1 && quad4PanFromPhase(2, 4142) == 0);
+      ASSERT (evalL12PreloadBand(0) == 0 && evalL12PreloadBand(2600) == 1 && evalL12PreloadBand(3500) == 2 && evalL12PreloadBand(4142) == 3);
+      LET pL = FROM_I32([0, 12000, -12000, 4000]);
+      LET pR = FROM_I32([0, -11000, 11000, -3500]);
+      LET pr = probePcmSeamInt24(pL, pR, "self_test");
+      ASSERT (stepEnvQ20(1048576, 48000) == 1048555 && stepEnvQ20(1, 48000) == 0);
+      ASSERT (stepBridgeFir3SymQ10(1000, 1000, 1000, 82) == 1000);
+      ASSERT (thiranCoeffQ10(1024) == 0 && stepThiranAllpassQ10(500, 420, 420, 0) == 420);
+      LET rosTbl = buildRosenbergTable256(154);
+      LET rosSum = 0;
+      LET rosPeak = 0;
+      FOR ri IN 0..<256 {
+        SET rosSum += rosTbl[ri];
+        IF (ABS_INT(rosTbl[ri]) > rosPeak) {
+          SET rosPeak = ABS_INT(rosTbl[ri]);
+        }
+      }
+      ASSERT (ABS_INT(rosSum) <= 256 && rosPeak >= 400);
+      ASSERT (pr.ok && pr.zeroStartOk && pr.peak == 12000);
+    }
+  }
+  SEAL LEN:20135 | BLK:256 | CRC16:0xE2FD | F257:116 | F65537:11112 | ECC62:1sA0IdBQy4IH5xs0cK54N3LtB498yI2K4E0kDfe1zgBYM6Jt7ie111935Dxl8yu8Uh996B5n6oM4mN97a1F396h4QI2iG7DlCQq3KDGSgBAr28y0DZ42T5jgD9IGZy9M12h670uEceFop7ufEu96TlE5m5u57OJ71n1ghB1D6ArACOE6Q4cbBa66n60Py7vSDb6EXjGFk3QuDS40XZ3BU0G6AZrCiDCKU21u0Nv1ABByy
+}

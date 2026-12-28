@@ -1,0 +1,1430 @@
+PACK dqf.pack.domain_skin (out: "packs/domain_skin_data.pack.js", brickId: "wire.pack_domain_skin", dataId: "data.domain_skin", rosetta: ["KERNEL","L01","S23","S33"]) {
+  doc {
+    summary: "180-deg Chiral16-sealed Domain Skin dictionary pack (9 discipline skins, 15-Op x 68 sub-role Bilingual Term Bridge, and 24 system telemetry keys).",
+    in: "u16_probe integer [0..65535]",
+    out: "u16_probe XOR bundleTag16 integer [0..65535]",
+    guards: [
+      "180-deg Chiral16-sealed wire.lz62_bundle Native Data Pack (CLASS-20)",
+      "Zero floats, zero closures, strict RangeError u16 probe codec"
+    ]
+  }
+  PAYLOAD {
+  "SKIN_ORDER": [
+    "simple",
+    "mech",
+    "ece",
+    "cs",
+    "chem",
+    "nt",
+    "rosetta",
+    "music",
+    "layout"
+  ],
+  "SKIN_META": {
+    "simple": {
+      "idx": 0,
+      "id": "simple",
+      "short": "Simple",
+      "title": "Plain Physical (Everyday)"
+    },
+    "mech": {
+      "idx": 1,
+      "id": "mech",
+      "short": "Mechanical",
+      "title": "Mechanical & Hydrostatic"
+    },
+    "ece": {
+      "idx": 2,
+      "id": "ece",
+      "short": "Electrical",
+      "title": "Electrical / DSP / FPGA"
+    },
+    "cs": {
+      "idx": 3,
+      "id": "cs",
+      "short": "Computer",
+      "title": "Computer Systems & Netcode"
+    },
+    "chem": {
+      "idx": 4,
+      "id": "chem",
+      "short": "Chemistry",
+      "title": "Chemistry & Valence Orbit"
+    },
+    "nt": {
+      "idx": 5,
+      "id": "nt",
+      "short": "Number Theory",
+      "title": "Algebraic Number Theory"
+    },
+    "rosetta": {
+      "idx": 6,
+      "id": "rosetta",
+      "short": "Rosetta",
+      "title": "Canonical DQF Rosetta"
+    },
+    "music": {
+      "idx": 7,
+      "id": "music",
+      "short": "Music",
+      "title": "Music & Acoustic Studio"
+    },
+    "layout": {
+      "idx": 8,
+      "id": "layout",
+      "short": "UI Layout",
+      "title": "UI & Page Architecture"
+    }
+  },
+  "OP_SYMBOLS": [
+    "",
+    "_",
+    "#",
+    "@",
+    "/",
+    "^",
+    "~",
+    ">",
+    "!",
+    "|",
+    "$",
+    "=",
+    "+",
+    "%",
+    "?",
+    "-"
+  ],
+  "OP_GENS": [
+    [
+      1,
+      0
+    ],
+    [
+      2,
+      -1
+    ],
+    [
+      3,
+      2
+    ],
+    [
+      17,
+      12
+    ],
+    [
+      4,
+      3
+    ],
+    [
+      6,
+      4
+    ],
+    [
+      9,
+      8
+    ],
+    [
+      15,
+      8
+    ],
+    [
+      8,
+      6
+    ],
+    [
+      12,
+      8
+    ],
+    [
+      -4,
+      3
+    ],
+    [
+      3,
+      2
+    ],
+    [
+      6,
+      4
+    ],
+    [
+      3,
+      -2
+    ],
+    [
+      -4,
+      3
+    ],
+    [
+      -7,
+      5
+    ]
+  ],
+  "OP_NAMES": {
+    "1": [
+      "ground",
+      "housing",
+      "ground-bus",
+      "runtime",
+      "medium",
+      "datum-ring",
+      "base",
+      "pedal-floor",
+      "page-stage"
+    ],
+    "2": [
+      "pattern",
+      "timing-cam",
+      "clock-grid",
+      "schema",
+      "crystal",
+      "unit-grid",
+      "lattice",
+      "meter-grid",
+      "layout-grid"
+    ],
+    "3": [
+      "thing",
+      "rotor",
+      "register",
+      "node",
+      "center",
+      "anchor-elt",
+      "anchor",
+      "tonic-root",
+      "cockpit-card"
+    ],
+    "4": [
+      "helper",
+      "valve",
+      "coupler",
+      "adapter",
+      "catalyst",
+      "witness",
+      "wedge",
+      "pick-attack",
+      "slot-adapter"
+    ],
+    "5": [
+      "buildup",
+      "pressure",
+      "slew-ramp",
+      "load",
+      "strain",
+      "norm-climb",
+      "incline",
+      "chug-riser",
+      "focus-ramp"
+    ],
+    "6": [
+      "flow",
+      "vibration",
+      "waveform",
+      "stream",
+      "orbital",
+      "residue",
+      "spectrum",
+      "overtone-wash",
+      "signal-feed"
+    ],
+    "7": [
+      "path",
+      "drive-line",
+      "trace",
+      "pipeline",
+      "pathway",
+      "vector",
+      "gradient",
+      "voice-leading",
+      "user-flow"
+    ],
+    "8": [
+      "snap",
+      "latch",
+      "strobe",
+      "commit",
+      "cleavage",
+      "split-snap",
+      "breaker",
+      "stop-choke",
+      "modal-latch"
+    ],
+    "9": [
+      "gate",
+      "bulkhead",
+      "comparator",
+      "gateway",
+      "barrier",
+      "bound-gate",
+      "interface",
+      "pocket-gate",
+      "zone-seam"
+    ],
+    "10": [
+      "drain",
+      "exhaust",
+      "shunt-sink",
+      "drop-sink",
+      "leaving-grp",
+      "zero-sink",
+      "becklin",
+      "room-tail",
+      "drawer-fold"
+    ],
+    "11": [
+      "MATCH",
+      "COUPLE",
+      "PHASE-LOCK",
+      "SYNC",
+      "BOND",
+      "CONGRUENT",
+      "MESH",
+      "HARMONIZE",
+      "BIND-SLOT"
+    ],
+    "12": [
+      "TURN",
+      "TORQUE",
+      "SLEW",
+      "COMMIT",
+      "PROMOTE",
+      "SCALE-UP",
+      "TORQUE",
+      "MODULATE",
+      "PROMOTE-PIN"
+    ],
+    "13": [
+      "MOVE",
+      "ACTUATE",
+      "ROUTE",
+      "EXECUTE",
+      "DISPLACE",
+      "STEP-FWD",
+      "LEVER",
+      "STRUM-DRIVE",
+      "DISPATCH"
+    ],
+    "14": [
+      "HOLD",
+      "CUSHION",
+      "FILTER",
+      "VALIDATE",
+      "STABILIZE",
+      "BOUND-CHK",
+      "DAMPER",
+      "LET-RING",
+      "GUARD-AUDIT"
+    ],
+    "15": [
+      "CLEAR",
+      "BLEED",
+      "CLAMP",
+      "SHED",
+      "ELIMINATE",
+      "REDUCE",
+      "DIVERGE",
+      "DUCK-MUTE",
+      "COLLAPSE"
+    ]
+  },
+  "SUB_GLOSS": {
+    "1": [
+      [
+        "home-floor",
+        "bedplate",
+        "ground-plane",
+        "base-state",
+        "solvent-base",
+        "zero-datum",
+        "datum_base",
+        "tonic-pedal",
+        "stage-canvas"
+      ],
+      [
+        "closed-room",
+        "sealed-chamber",
+        "shielded-bay",
+        "sandbox-room",
+        "reaction-cell",
+        "bounded-coset",
+        "enclosure_room",
+        "live-booth",
+        "modal-sheet"
+      ],
+      [
+        "shared-lane",
+        "manifold-duct",
+        "shared-bus",
+        "shared-channel",
+        "transfer-bath",
+        "quotient-rail",
+        "bus_medium",
+        "stereo-stem-bus",
+        "shared-deck"
+      ],
+      [
+        "open-ground",
+        "open-span",
+        "free-field",
+        "wide-network",
+        "bulk-phase",
+        "open-cone",
+        "terrain_span",
+        "wide-soundstage",
+        "viewport-span"
+      ]
+    ],
+    "2": [
+      [
+        "steady-order",
+        "gear-train",
+        "grid-array",
+        "order-lattice",
+        "crystal-frame",
+        "ring-lattice",
+        "order_lattice",
+        "scale-lattice",
+        "column-grid"
+      ],
+      [
+        "steady-beat",
+        "cam-cycle",
+        "pll-clock",
+        "cycle-clock",
+        "period-shell",
+        "unit-orbit",
+        "cycle_clock",
+        "pulse-tempo",
+        "frame-tick"
+      ],
+      [
+        "house-rule",
+        "governor-spec",
+        "design-rule",
+        "policy-schema",
+        "selection-rule",
+        "parity-law",
+        "policy_rule",
+        "voice-rule",
+        "zone-policy"
+      ],
+      [
+        "tracking-list",
+        "index-plate",
+        "lookup-table",
+        "ledger-grid",
+        "stoich-table",
+        "residue-table",
+        "ledger_grid",
+        "bar-score-grid",
+        "pin-index-map"
+      ]
+    ],
+    "3": [
+      [
+        "core-piece",
+        "bearing-block",
+        "state-flipflop",
+        "state-node",
+        "atom-core",
+        "lattice-point",
+        "state_anchor",
+        "chord-root",
+        "primary-card"
+      ],
+      [
+        "mover",
+        "prime-mover",
+        "driver-stage",
+        "active-agent",
+        "reactant-agent",
+        "operator-node",
+        "agent_anchor",
+        "lead-player",
+        "active-control"
+      ],
+      [
+        "spinner",
+        "flywheel-rotor",
+        "phase-phasor",
+        "worker-loop",
+        "spin-rotor",
+        "pell-rotor",
+        "rotor_anchor",
+        "vibrato-lfo",
+        "orbit-dial"
+      ],
+      [
+        "solid-post",
+        "fixed-mount",
+        "pin-header",
+        "fixture-handle",
+        "ligand-post",
+        "fixed-anchor",
+        "fixture_prop",
+        "drone-string",
+        "sticky-header"
+      ],
+      [
+        "goal-point",
+        "target-stop",
+        "capture-latch",
+        "marked-target",
+        "electrophile",
+        "target-vertex",
+        "target_anchor",
+        "cadence-target",
+        "drop-slot"
+      ],
+      [
+        "whole-group",
+        "coupled-pack",
+        "bus-bundle",
+        "peer-cluster",
+        "complex-cluster",
+        "coset-group",
+        "group_anchor",
+        "full-band-stack",
+        "control-cluster"
+      ]
+    ],
+    "4": [
+      [
+        "pry-tool",
+        "lever-wedge",
+        "test-probe",
+        "cli-tool",
+        "reagent-probe",
+        "euclid-step",
+        "tool_wedge",
+        "plectrum-pick",
+        "pull-tab-grip"
+      ],
+      [
+        "spoken-cue",
+        "pilot-signal",
+        "control-strobe",
+        "command-prompt",
+        "donor-cue",
+        "symbol-cue",
+        "speech_wedge",
+        "count-in-cue",
+        "shortcut-chord"
+      ],
+      [
+        "flow-helper",
+        "bypass-valve",
+        "bus-transceiver",
+        "valve-adapter",
+        "phase-catalyst",
+        "bridge-map",
+        "adapter_wedge",
+        "fx-send-insert",
+        "slot-bridge"
+      ],
+      [
+        "side-entry",
+        "oblique-shim",
+        "shunt-tap",
+        "sidecar-hook",
+        "backside-attack",
+        "oblique-factor",
+        "oblique_wedge",
+        "grace-note-slide",
+        "popover-hook"
+      ]
+    ],
+    "5": [
+      [
+        "rising-push",
+        "cam-ramp",
+        "gain-ramp",
+        "backoff-ramp",
+        "energy-hill",
+        "exponent-ramp",
+        "phase_incline",
+        "crescendo-swell",
+        "scroll-climb"
+      ],
+      [
+        "growing-risk",
+        "head-pressure",
+        "voltage-stress",
+        "threat-surge",
+        "steric-clash",
+        "norm-pressure",
+        "pressure_incline",
+        "prechorus-tension",
+        "density-load"
+      ],
+      [
+        "heavy-load",
+        "axial-load",
+        "current-surge",
+        "load-surge",
+        "concentration",
+        "magnitude-load",
+        "load_incline",
+        "wall-of-fuzz",
+        "cockpit-load"
+      ],
+      [
+        "rising-heat",
+        "thermal-climb",
+        "junction-heat",
+        "thermal-load",
+        "enthalpy-climb",
+        "shell-climb",
+        "thermal_incline",
+        "tube-drive-heat",
+        "visual-emphasis"
+      ]
+    ],
+    "6": [
+      [
+        "moving-wave",
+        "pressure-wave",
+        "carrier-wave",
+        "signal-stream",
+        "electron-cloud",
+        "harmonic-mode",
+        "wave_spectrum",
+        "string-standing",
+        "scope-trace"
+      ],
+      [
+        "cross-noise",
+        "viscous-shear",
+        "crosstalk-noise",
+        "jitter-shear",
+        "orbital-clash",
+        "parity-ripple",
+        "shear_spectrum",
+        "cymbal-shimmer",
+        "layout-jitter"
+      ],
+      [
+        "carried-pack",
+        "fluid-charge",
+        "frame-burst",
+        "data-payload",
+        "solute-packet",
+        "limb-word",
+        "payload_spectrum",
+        "riff-phrase-cell",
+        "state-bundle"
+      ],
+      [
+        "word-stream",
+        "pulse-train",
+        "symbol-stream",
+        "token-stream",
+        "chain-sequence",
+        "digit-tape",
+        "lexical_spectrum",
+        "lyric-motif-line",
+        "command-stream"
+      ]
+    ],
+    "7": [
+      [
+        "forward-way",
+        "drive-vector",
+        "signal-path",
+        "forward-path",
+        "reaction-coord",
+        "forward-ray",
+        "drive_gradient",
+        "downbeat-drive",
+        "primary-cta-path"
+      ],
+      [
+        "travel-route",
+        "guideway-track",
+        "routing-lane",
+        "transit-route",
+        "migration-path",
+        "walk-trajectory",
+        "transit_gradient",
+        "bass-walkup",
+        "tab-navigation"
+      ],
+      [
+        "link-line",
+        "hydraulic-line",
+        "copper-trace",
+        "carrier-wire",
+        "sigma-bridge",
+        "edge-link",
+        "carrier_gradient",
+        "patch-cable",
+        "port-binding"
+      ],
+      [
+        "aim-line",
+        "thrust-axis",
+        "target-phasor",
+        "target-vector",
+        "dipole-axis",
+        "norm-cone-ray",
+        "intent_gradient",
+        "gravity-pull",
+        "use-case-rank"
+      ]
+    ],
+    "8": [
+      [
+        "safety-catch",
+        "detent-pawl",
+        "trip-latch",
+        "safety-latch",
+        "quench-trap",
+        "ceiling-guard",
+        "snap_breaker",
+        "brickwall-limit",
+        "ceiling-clamp"
+      ],
+      [
+        "firm-lock",
+        "positive-lock",
+        "clocked-latch",
+        "atomic-commit",
+        "covalent-lock",
+        "exact-witness",
+        "commit_breaker",
+        "downbeat-slam",
+        "preset-latch"
+      ],
+      [
+        "sudden-break",
+        "shear-pin-snap",
+        "crowbar-trip",
+        "hard-abort",
+        "bond-cleavage",
+        "branch-cut",
+        "rupture_breaker",
+        "stop-time-drop",
+        "unmount-reset"
+      ],
+      [
+        "time-cutoff",
+        "stroke-limit",
+        "setup-deadline",
+        "hard-deadline",
+        "half-life-cap",
+        "step-horizon",
+        "deadline_breaker",
+        "barline-cutoff",
+        "timeout-guard"
+      ]
+    ],
+    "9": [
+      [
+        "solid-wall",
+        "pressure-wall",
+        "isolation-wall",
+        "firewall-guard",
+        "steric-wall",
+        "domain-wall",
+        "barrier_interface",
+        "exclusion-fence",
+        "privacy-fence"
+      ],
+      [
+        "check-gate",
+        "check-port",
+        "enable-gate",
+        "threshold-gate",
+        "selectivity-pore",
+        "sieve-gate",
+        "gate_interface",
+        "noise-gate",
+        "socket-filter"
+      ],
+      [
+        "top-limit",
+        "relief-setpoint",
+        "rail-ceiling",
+        "ceiling-limit",
+        "saturation-cap",
+        "safe-ceiling",
+        "limit_interface",
+        "headroom-ceiling",
+        "cockpit-cap"
+      ],
+      [
+        "if-check",
+        "trip-condition",
+        "mux-condition",
+        "branch-guard",
+        "equilibrium-if",
+        "case-branch",
+        "if_interface",
+        "consonance-gate",
+        "tier-visibility"
+      ]
+    ],
+    "10": [
+      [
+        "drain-out",
+        "sump-drain",
+        "ground-return",
+        "drain-sink",
+        "effluent-trap",
+        "remainder-sink",
+        "exhaust_becklin",
+        "reverb-decay",
+        "drawer-archive"
+      ],
+      [
+        "waste-heat",
+        "heat-exhaust",
+        "thermal-via",
+        "excess-load",
+        "exotherm-vent",
+        "entropy-bleed",
+        "thermal_becklin",
+        "cab-high-rolloff",
+        "overflow-scroll"
+      ],
+      [
+        "quiet-rest",
+        "dead-volume",
+        "quiet-ground",
+        "null-sink",
+        "inert-pool",
+        "origin-zero",
+        "void_becklin",
+        "breath-rest",
+        "whitespace-gutter"
+      ],
+      [
+        "relief-vent",
+        "blowoff-port",
+        "clamp-diode",
+        "backpressure-vent",
+        "quench-vent",
+        "overflow-vent",
+        "relief_becklin",
+        "kick-duck-pocket",
+        "toast-dismiss"
+      ]
+    ],
+    "11": [
+      [
+        "LINE-UP",
+        "ALIGN",
+        "PHASE-ALIGN",
+        "ALIGN",
+        "ORIENT",
+        "ALIGN-BASIS",
+        "MESH_ALIGN",
+        "VOICE-LOCK",
+        "SNAP-GRID"
+      ],
+      [
+        "JOIN",
+        "COUPLE",
+        "INDUCT-COUPLE",
+        "COUPLE",
+        "COORDINATE",
+        "PAIR-COUPLE",
+        "MESH_COUPLE",
+        "DOUBLE-TRACK",
+        "MOUNT-SLOT"
+      ],
+      [
+        "CONVERT",
+        "TRANSDUCE",
+        "MIX-CONVERT",
+        "TRANSDUCE",
+        "ISOMERIZE",
+        "MAP-RING",
+        "MESH_TRANSDUCE",
+        "TRANSPOSE-JI",
+        "RE-SKIN"
+      ],
+      [
+        "LOCK-STEP",
+        "SYNCHRONIZE",
+        "PLL-LOCK",
+        "SYNC",
+        "CONCERT",
+        "CONGRUENCE-LOCK",
+        "MESH_SYNC",
+        "POCKET-LOCK",
+        "SYNC-STATE"
+      ]
+    ],
+    "12": [
+      [
+        "TURN-SIDEWAYS",
+        "PIVOT",
+        "QUADRATURE-SHIFT",
+        "PIVOT",
+        "INVERT-CENTER",
+        "MULTIPLY-RHO",
+        "TORQUE_PIVOT",
+        "MODAL-PIVOT",
+        "SWAP-TAB"
+      ],
+      [
+        "BUILD",
+        "FABRICATE",
+        "SYNTHESIZE",
+        "CONSTRUCT",
+        "ASSEMBLE",
+        "COMPOSE",
+        "TORQUE_BUILD",
+        "ARRANGE-SONG",
+        "RENDER-CARD"
+      ],
+      [
+        "SAVE-IN",
+        "SEAT-FIRM",
+        "LATCH-WRITE",
+        "COMMIT",
+        "FIX-BOND",
+        "SEAL-STATE",
+        "TORQUE_COMMIT",
+        "PRINT-STEM",
+        "SEAL-PATCH"
+      ],
+      [
+        "RAMP-UP",
+        "PRESSURIZE",
+        "SLEW-UP",
+        "ESCALATE",
+        "EXCITE",
+        "STEP-UP",
+        "TORQUE_CLIMB",
+        "OCTAVE-CLIMB",
+        "PROMOTE-ZONE"
+      ]
+    ],
+    "13": [
+      [
+        "TRIGGER",
+        "ACTUATE",
+        "STROBE",
+        "ACTUATE",
+        "INITIATE",
+        "APPLY-OP",
+        "LEVER_ACTUATE",
+        "PLUCK-TRIGGER",
+        "CLICK-FIRE"
+      ],
+      [
+        "PUSH-ON",
+        "DRIVE",
+        "DRIVE-LINE",
+        "DRIVE",
+        "PROPAGATE",
+        "ITERATE",
+        "LEVER_DRIVE",
+        "CHUG-PUSH",
+        "STEP-NEXT"
+      ],
+      [
+        "SEND-ALONG",
+        "CHANNEL",
+        "MUX-ROUTE",
+        "ROUTE",
+        "TRANSFER",
+        "DISPATCH",
+        "LEVER_ROUTE",
+        "BUS-SEND",
+        "ROUTE-PORT"
+      ],
+      [
+        "OPEN-UP",
+        "CRACK-OPEN",
+        "UNLATCH-GATE",
+        "UNLOCK",
+        "UNMASK",
+        "EXPAND-STEP",
+        "LEVER_OPEN",
+        "OPEN-HIHAT",
+        "EXPAND-DRAWER"
+      ],
+      [
+        "SLIP-PAST",
+        "BYPASS",
+        "SHUNT-AROUND",
+        "BYPASS",
+        "TUNNEL-PAST",
+        "GLIDE-EVEN",
+        "LEVER_SLIP",
+        "LEGATO-SLIDE",
+        "SKIP-DEFAULT"
+      ],
+      [
+        "FIX-UP",
+        "RESEAT",
+        "SELF-HEAL",
+        "REPAIR",
+        "REANNEAL",
+        "CORRECT-BIT",
+        "LEVER_REPAIR",
+        "HEAL-PATCH",
+        "RESTORE-DATUM"
+      ]
+    ],
+    "14": [
+      [
+        "CHECK",
+        "GAUGE-CHECK",
+        "CRC-VERIFY",
+        "VERIFY",
+        "ASSAY",
+        "PROVE",
+        "DAMPER_VERIFY",
+        "CHECK-HEADROOM",
+        "AUDIT-MOUNT"
+      ],
+      [
+        "CUSHION",
+        "ACCUMULATE",
+        "FIFO-BUFFER",
+        "BUFFER",
+        "BUFFER-PH",
+        "HOLD-CARRY",
+        "DAMPER_BUFFER",
+        "LOOKAHEAD-BUF",
+        "STAGE-BUFFER"
+      ],
+      [
+        "KEEP",
+        "RETAIN",
+        "HOLD-STATE",
+        "RETAIN",
+        "CHELATE",
+        "PRESERVE-INV",
+        "DAMPER_HOLD",
+        "SUSTAIN-RING",
+        "PIN-FREEZE"
+      ],
+      [
+        "PROTECT",
+        "GUARD",
+        "ISOLATE",
+        "SHIELD",
+        "PROTECT-GROUP",
+        "BOUND-GUARD",
+        "DAMPER_SHIELD",
+        "CONSONANCE-GUARD",
+        "SANDBOX-SLOT"
+      ],
+      [
+        "CALM-DOWN",
+        "DAMP-OUT",
+        "SETTLE-DC",
+        "SETTLE",
+        "EQUILIBRATE",
+        "CONVERGE",
+        "DAMPER_SETTLE",
+        "DAMP-FEEDBACK",
+        "SPRING-SETTLE"
+      ],
+      [
+        "ASK",
+        "PROBE",
+        "POLL-BUS",
+        "QUERY",
+        "TITRATE-PROBE",
+        "TEST-WITNESS",
+        "DAMPER_QUERY",
+        "AUDITION-PROBE",
+        "INSPECT-WIRING"
+      ]
+    ],
+    "15": [
+      [
+        "PIN-SHUT",
+        "CLAMP-HARD",
+        "RAIL-CLAMP",
+        "THROTTLE",
+        "STERIC-LOCK",
+        "CLAMP-BOUND",
+        "DIVERGE_CLAMP",
+        "PALM-MUTE",
+        "CLAMP-RANGE"
+      ],
+      [
+        "STOP",
+        "SHUT-OFF",
+        "GATE-BLOCK",
+        "BLOCK",
+        "INHIBIT",
+        "REJECT",
+        "DIVERGE_BLOCK",
+        "CHOKE-CYMBAL",
+        "BLOCK-INVALID"
+      ],
+      [
+        "DRAIN-OFF",
+        "BLEED-OFF",
+        "SHUNT-DRAIN",
+        "SHED",
+        "VENT-GAS",
+        "DIVIDE-OUT",
+        "DIVERGE_DRAIN",
+        "FADE-OUTRO",
+        "PRUNE-UNUSED"
+      ],
+      [
+        "SPLIT-APART",
+        "UNCOUPLE",
+        "DECOUPLE",
+        "DECOUPLE",
+        "DISSOCIATE",
+        "FACTOR-SPLIT",
+        "DIVERGE_PART",
+        "HAAS-SPREAD",
+        "SPLIT-PANEL"
+      ],
+      [
+        "PEEL-AWAY",
+        "STRIP-DOWN",
+        "STRIP-HEADER",
+        "STRIP",
+        "DEPROTECT",
+        "PEEL-SHELL",
+        "DIVERGE_STRIP",
+        "PEEL-MELODY",
+        "STRIP-CHROME"
+      ],
+      [
+        "GIVE-WAY",
+        "YIELD-LOAD",
+        "DROP-LOAD",
+        "YIELD",
+        "RELAX-STATE",
+        "CONTRACT-STEP",
+        "DIVERGE_YIELD",
+        "DUCK-SUBBASS",
+        "FOLD-COMPACT"
+      ]
+    ]
+  },
+  "TERM_ORDER": [
+    "skin_tap",
+    "conn_tap",
+    "mod_tap",
+    "kern_tap",
+    "l02_codec",
+    "p0_glide",
+    "p1_p4_snap",
+    "p5_p6_unit",
+    "p7_datum",
+    "crc_v2",
+    "d_snap",
+    "l_rad",
+    "norm_z2",
+    "s20_fir",
+    "preload_4142",
+    "watchdog_135",
+    "rewind_s38",
+    "ecc_chiral16",
+    "wire_d6",
+    "wire_d7",
+    "wire_d8",
+    "wire_d8k",
+    "wire_d8b",
+    "zlq12_bus"
+  ],
+  "TERM_TABLE": {
+    "skin_tap": [
+      "Surface Naming (58.58%)",
+      "Outer Housing Bulk (58.58%)",
+      "I/O Pad Wrapper (58.58%)",
+      "Domain Surface Skin (58.58%)",
+      "Solvent Shell (58.58%)",
+      "Bulk Tap (2,-1) 5858 bps",
+      "(2,-1)\\ Skin Tap (5858 bps)",
+      "Surface Melody Skin (58.58%)",
+      "Zone-1 Cockpit Budget (58.58%)"
+    ],
+    "conn_tap": [
+      "Linking Words (24.26%)",
+      "Fluid Couplings (24.26%)",
+      "Interconnect Routing (24.26%)",
+      "Protocol Connectors (24.26%)",
+      "Bridging Ligands (24.26%)",
+      "Buffer Tap (-4,3) 2426 bps",
+      "(-4,3)? Cushion Tap (2426 bps)",
+      "Section Form Topology (24.26%)",
+      "Zone-2 Shapers Budget (24.26%)"
+    ],
+    "mod_tap": [
+      "Detail Words (10.05%)",
+      "Trim Bias Shims (10.05%)",
+      "Gain / Bias Trim (10.05%)",
+      "Type Modifiers (10.05%)",
+      "Substituent Bias (10.05%)",
+      "Polar Tap (10,-7) 1005 bps",
+      "(10,-7)? Polar Tap (1005 bps)",
+      "Gravity Feel Bias (10.05%)",
+      "Zone-3 Drawers Budget (10.05%)"
+    ],
+    "kern_tap": [
+      "Core Actions (7.11%)",
+      "Kinematic Core (7.11%)",
+      "Datapath Micro-Ops (7.11%)",
+      "Irreducible Kernel (7.11%)",
+      "Reaction Core (7.11%)",
+      "Seed Tap (-7,5) 711 bps",
+      "(-7,5)% Bare Seed (711 bps)",
+      "Riff & Chord Seed (7.11%)",
+      "Zone-4 Feedback Budget (7.11%)"
+    ],
+    "l02_codec": [
+      "Two-Way Step Reducer",
+      "Reversible Gear Reducer",
+      "Bidirectional Shift-Add ALU",
+      "Zero-Snapshot State Codec",
+      "Reversible Pathway Map",
+      "Z[sqrt(2)] Euclidean Walk",
+      "L02 Syracuse P0..P7 Codec",
+      "L02 Cadence Resolver",
+      "Reversible Lens Reducer"
+    ],
+    "p0_glide": [
+      "Even Half-Step (P0)",
+      "Frictionless Glide (P0)",
+      "Wire-Swap + 1b Shift (P0)",
+      "Zero-Branch Halving (P0)",
+      "Concerted Glide (P0)",
+      "/(0,1) Dyadic Step (P0)",
+      "P0 Even /(0,1) Glide",
+      "1-Pulse Passing Glide (P0)",
+      "Zero-Cost Tab Swap (P0)"
+    ],
+    "p1_p4_snap": [
+      "Corner Turn (P1..P4)",
+      "4-Quadrant Detent (P1..P4)",
+      "Quadrant Parity Add (P1..P4)",
+      "4-Way Branch Snap (P1..P4)",
+      "Chiral Inversion (P1..P4)",
+      "Odd Coset Contraction",
+      "P1..P4 Odd Parity Snaps",
+      "2-Pulse Chord Snap (P1..P4)",
+      "Slot Remount Step (P1..P4)"
+    ],
+    "p5_p6_unit": [
+      "Gear Shift (P5/P6)",
+      "Pell Ratio Gear (P5/P6)",
+      "Unit Gain Multiply (P5/P6)",
+      "Scale Preserving Step (P5/P6)",
+      "Resonance Shift (P5/P6)",
+      "Z[sqrt(2)] Unit Power",
+      "P5/P6 Unit Gears (3,-2)/(-1,1)",
+      "Pell Register Lift (P5/P6)",
+      "View-Tier Shift (P5/P6)"
+    ],
+    "p7_datum": [
+      "Zero Rest Point (0,0)",
+      "Dead-Center Datum (0,0)",
+      "Reset Ground (0,0)",
+      "Origin Sentinel (0,0)",
+      "Ground State (0,0)",
+      "Additive Identity (0,0)",
+      "P7 #@(0,0) Datum Halt",
+      "Home Tonic Cadence (0,0)",
+      "Reset Datum State (0,0)"
+    ],
+    "crc_v2": [
+      "Smooth Half-Steps",
+      "Glide Count (CRC_v2)",
+      "Shift-Stage Count (v2)",
+      "Dyadic Halving Depth",
+      "Shell Symmetry Count",
+      "2-Adic Valuation (CRC_v2)",
+      "CRC_v2 (Count P0)",
+      "Passing-Note Count (CRC_v2)",
+      "Quick-Toggle Depth (CRC_v2)"
+    ],
+    "d_snap": [
+      "Hard Turns",
+      "Detent Bends (D_snap)",
+      "Adder-Stage Count (D_snap)",
+      "Parity Branch Depth",
+      "Steric Bend Count",
+      "Odd Snap Depth (D_snap)",
+      "D_snap (Count P1..P4)",
+      "Harmonic Turn Count (D_snap)",
+      "Drawer Hop Depth (D_snap)"
+    ],
+    "l_rad": [
+      "Total Step Weight",
+      "Total Path Length (L_rad)",
+      "Critical Path Weight",
+      "Total Bit Complexity",
+      "Pathway Coordinate Length",
+      "Radical Length (CRC+2*D)",
+      "L_rad (CRC_v2 + 2*D_snap)",
+      "Groove Phrase Weight (L_rad)",
+      "Interaction Cost (L_rad)"
+    ],
+    "norm_z2": [
+      "Exact Balance Score",
+      "Signed Preload Invariant",
+      "Quadratic Power Invariant",
+      "State Norm Invariant",
+      "Shell Cone Invariant",
+      "Algebraic Norm a^2 - 2b^2",
+      "N(a,b) = a^2 - 2*b^2",
+      "Otonal/Utonal Polarity Norm",
+      "Zone Balance Invariant"
+    ],
+    "s20_fir": [
+      "8-Step Motion Smoother",
+      "8-Piston Viscous Damper",
+      "24-Bit 8-Tap Reversible FIR",
+      "Zero-Drift Rollback Filter",
+      "8-Step Relaxation Buffer",
+      "Galois-Conjugate 8-Tap Sum",
+      "S20 dqf8TickDcZ2 Damper",
+      "S20 Body Resonator FIR",
+      "Spring Pull-Tab Damper"
+    ],
+    "preload_4142": [
+      "Safe Load Limit (41.42%)",
+      "Bearing Preload Cap (41.42%)",
+      "Saturation Threshold (4142)",
+      "Congestion Ceiling (4142 bps)",
+      "Steric Crowding Limit",
+      "Silver Ratio u = (-1,1)",
+      "(-1,1) 4142 bps Preload Cap",
+      "Pre-Chorus Headroom (4142 bps)",
+      "Above-Fold Cap (4142 bps)"
+    ],
+    "watchdog_135": [
+      "3-Step Safety Cutoff",
+      "3-Stroke Jam Breaker (135°)",
+      "3-Cycle Phase Watchdog (135°)",
+      "3-Hop Loop Breaker",
+      "3-Step Quench Guard",
+      "u^3 Octant Sign Flip (135°)",
+      "Tick-3 (135°) PhaseWatchdog",
+      "Bar-4 Turnaround Fill (135°)",
+      "3-Hop Chain Watchdog (135°)"
+    ],
+    "rewind_s38": [
+      "Exact Instant Rewind",
+      "Zero-Backlash Reverse",
+      "Division-Free Reverse ALU",
+      "0-Byte Snapshot Rollback",
+      "Microscopic Reversibility",
+      "Exact Preimage Replay",
+      "S38 Division-Free Rewind",
+      "Reversible Seed Step-Back",
+      "0-Snapshot UI Undo (stepRev)"
+    ],
+    "ecc_chiral16": [
+      "1-Bit Self-Healing Seal",
+      "Self-Sealing Joint Tag",
+      "Single-Cycle 1-Bit ECC16",
+      "0-RTT Packet Self-Heal Tag",
+      "Chiral Parity Witness",
+      "Fermat (257, 65537) Tag16",
+      "Chiral16 / FermatECC16 Seal",
+      "Self-Healing Patch Hex",
+      "Chiral16 Bundle & FBK1 Seal"
+    ],
+    "wire_d6": [
+      "Compact Step Tape (0xD6)",
+      "3-Bit Cam Tape (0xD6)",
+      "3-Bit Gate Bitstream (0xD6)",
+      "0xD6 Gate-Walk Frame",
+      "Pathway Step Code (0xD6)",
+      "3-Bit L02 Walk (0xD6)",
+      "0xD6 L02 3-Bit Gate Wire",
+      "0xD6 Cadence Walk Wire",
+      "0xD6 Compact Walk Wire"
+    ],
+    "wire_d7": [
+      "Action-Only Code (0xD7)",
+      "Kinematic Opcode Tape (0xD7)",
+      "Dual-Nibble Opcode Bus (0xD7)",
+      "0xD7 Compact Opcode Frame",
+      "Reaction Skeleton (0xD7)",
+      "8k+2 Nibble Lattice (0xD7)",
+      "0xD7 8k+2 Dual-Nibble Wire",
+      "0xD7 Motif Prosody Wire",
+      "0xD7 Action Stream Wire"
+    ],
+    "wire_d8": [
+      "Exact Text Packet (0xD8)",
+      "Full Spec Packet (0xD8)",
+      "Lossless Payload Frame (0xD8)",
+      "0xD8 Lossless LZ62 Frame",
+      "Full Formula Record (0xD8)",
+      "Bilingual Carrier (0xD8)",
+      "0xD8 Bilingual LZ62 Wire",
+      "0xD8 Lyric & Motif Frame",
+      "0xD8 Full Copy Bundle"
+    ],
+    "wire_d8k": [
+      "Scrubbed Role Text (0xD8-K)",
+      "Pure Linkage Spec (0xD8-K)",
+      "RTL Behavioral Spec (0xD8-K)",
+      "0xD8-K Anonymized Role Wire",
+      "Generic Mechanism (0xD8-K)",
+      "15-Generator Word (0xD8-K)",
+      "0xD8-K Kinematic Text Wire",
+      "0xD8-K Arrangement Skeleton",
+      "0xD8-K Wireframe Spec"
+    ],
+    "wire_d8b": [
+      "Blind Story Riddle (0xD8-B)",
+      "Zero-Label Collision Prose",
+      "Black-Box Trajectory Text",
+      "0xD8-B Zero-Spoiler Wire",
+      "Blind Pathway Prose",
+      "Topology Equivalence Text",
+      "0xD8-B Bare (-7,5)% Wire",
+      "0xD8-B Zero-Melody Style Rig",
+      "0xD8-B Blind Archetype Wire"
+    ],
+    "zlq12_bus": [
+      "Symbol-Only Formula",
+      "Zero-Word Schematic",
+      "Symbolic Register Netlist",
+      "Zero-Letter State Packet",
+      "Symbolic Reaction Bracket",
+      "Pure Ring Bracket [ ... ]",
+      "ZLQ-12 Zero-Letter Packet",
+      "ZLQ-12 Symbolic Score",
+      "ZLQ-12 Layout Topology"
+    ]
+  },
+  "TERM_INDEX": {
+    "skin_tap": 0,
+    "conn_tap": 1,
+    "mod_tap": 2,
+    "kern_tap": 3,
+    "l02_codec": 4,
+    "p0_glide": 5,
+    "p1_p4_snap": 6,
+    "p5_p6_unit": 7,
+    "p7_datum": 8,
+    "crc_v2": 9,
+    "d_snap": 10,
+    "l_rad": 11,
+    "norm_z2": 12,
+    "s20_fir": 13,
+    "preload_4142": 14,
+    "watchdog_135": 15,
+    "rewind_s38": 16,
+    "ecc_chiral16": 17,
+    "wire_d6": 18,
+    "wire_d7": 19,
+    "wire_d8": 20,
+    "wire_d8k": 21,
+    "wire_d8b": 22,
+    "zlq12_bus": 23
+  }
+}
+  SEAL LEN:29637 | BLK:256 | CRC16:0x2C80 | F257:110 | F65537:2724 | ECC62:ERC9YwDqq5owDp37xtEwh3r9BQ75gY8144ABD0q8vV8hx7BmFYT1o2E8mAyS1GX9FADfAFkO7Pc3rD8ZoC6DBuYCl4AkN11OGF1G3n7ZX4DpCfw6ih0mq94X4b6C3hCXGBO27BhDsUGqD74hCaMBnBFLC1riG7c8WS7pY3Ge8VxGve5fo0veEBvEW1CURDTzBZx5Hs5Cd0XQCjz8pGA4oF5FEbtDcfC0h2A8AUPGJy0X5668D6hDur21N2b24b05caCMcCTaGA8DSpGvC3dn1lBCC1GMI9ZSCNh0syDZ48fbEzuDp6B038ErDLx5YS49f9R48hsDso7c2BOFCEK7yr42m9zT
+}

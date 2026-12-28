@@ -1,0 +1,1237 @@
+PACK dqf.pack.style_harvester (out: "packs/style_harvester_data.pack.js", brickId: "wire.pack_style_harvester", dataId: "data.style_harvester", rosetta: ["KERNEL","L01","S23","S31","S33"]) {
+  doc {
+    summary: "180-deg Chiral16-sealed Music Style Harvester 6-Pack Atlas (37 zero-melody style rig descriptors), Roman/pitch-class tables, and [S31] funnel seeds.",
+    in: "u16_probe integer [0..65535]",
+    out: "u16_probe XOR bundleTag16 integer [0..65535]",
+    guards: [
+      "180-deg Chiral16-sealed wire.lz62_bundle Native Data Pack (CLASS-20)",
+      "Zero floats, zero closures, strict RangeError u16 probe codec"
+    ]
+  }
+  PAYLOAD {
+  "STUDIO_KEYS_17": [
+    110,
+    117,
+    124,
+    132,
+    139,
+    147,
+    156,
+    165,
+    176,
+    185,
+    198,
+    208,
+    220,
+    234,
+    264,
+    297,
+    440
+  ],
+  "PC_TO_TONIC_HZ_12": [
+    132,
+    139,
+    147,
+    156,
+    165,
+    176,
+    185,
+    198,
+    208,
+    110,
+    117,
+    124
+  ],
+  "MINOR_PROFILE_12": [
+    6,
+    1,
+    3,
+    5,
+    1,
+    4,
+    1,
+    5,
+    4,
+    2,
+    4,
+    2
+  ],
+  "MAJOR_PROFILE_12": [
+    6,
+    1,
+    3,
+    1,
+    5,
+    4,
+    1,
+    5,
+    1,
+    4,
+    2,
+    3
+  ],
+  "SEMI_TO_ROMAN_MINOR_12": [
+    0,
+    2,
+    3,
+    5,
+    6,
+    8,
+    10,
+    11,
+    13,
+    14,
+    15,
+    6
+  ],
+  "SEMI_TO_ROMAN_MAJOR_12": [
+    1,
+    2,
+    4,
+    5,
+    7,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    7
+  ],
+  "METER_LIST_6": [
+    "4_4",
+    "6_8",
+    "7_8",
+    "3_4",
+    "5_4",
+    "12_8"
+  ],
+  "GENRE_IDS_12": [
+    "grunge_seattle",
+    "pumpkins_dream",
+    "apc_duplex12",
+    "staind_baritone",
+    "grunge_sludge",
+    "grunge_odd7",
+    "alt_indie90s",
+    "chicago_blues",
+    "modal_funk_jazz",
+    "dqf_orbital_ji",
+    "synth_outrun",
+    "chip_arcade",
+    "dqf_silver_pell"
+  ],
+  "FORM_IDS_14": [
+    "quiet_loud",
+    "tease_slam",
+    "postgrunge_hook",
+    "nu_hybrid_drop",
+    "baritone_trio",
+    "sludge_doom_harmony",
+    "funk_alt_dynamic",
+    "pop_modern",
+    "chorus_first",
+    "post_arch",
+    "blues_12bar",
+    "aaba_32",
+    "build_drop",
+    "arcade_loop"
+  ],
+  "NOTE_NAME_TO_PC": {
+    "C": 0,
+    "C#": 1,
+    "DB": 1,
+    "D": 2,
+    "D#": 3,
+    "EB": 3,
+    "E": 4,
+    "F": 5,
+    "F#": 6,
+    "GB": 6,
+    "G": 7,
+    "G#": 8,
+    "AB": 8,
+    "A": 9,
+    "A#": 10,
+    "BB": 10,
+    "B": 11
+  },
+  "ROMAN_TOKEN_MAP": {
+    "i": 0,
+    "I": 1,
+    "bII": 2,
+    "N6": 2,
+    "ii": 3,
+    "ii°": 3,
+    "II": 4,
+    "bIII": 5,
+    "iii": 6,
+    "III": 7,
+    "iv": 8,
+    "IV": 9,
+    "#IV": 10,
+    "#IV°": 10,
+    "bV": 10,
+    "v": 11,
+    "V": 12,
+    "V7": 12,
+    "bVI": 13,
+    "vi": 14,
+    "VI": 14,
+    "bVII": 15,
+    "VII": 15
+  },
+  "S31_SEEDS_8": [
+    [
+      4,
+      3
+    ],
+    [
+      5,
+      4
+    ],
+    [
+      6,
+      5
+    ],
+    [
+      7,
+      5
+    ],
+    [
+      9,
+      4
+    ],
+    [
+      7,
+      6
+    ],
+    [
+      11,
+      5
+    ],
+    [
+      9,
+      7
+    ]
+  ],
+  "RAW_STYLE_PACKS_6": [
+    {
+      "id": "pack_pnw_grunge",
+      "title": "90s Pacific NW Grunge & Quiet/Loud",
+      "era": "1991-1996 • Drop-D / Eb3 • Let-Ring Verses -> 4x12 Fuzz Chorus",
+      "styles": [
+        {
+          "id": "pnw_seattle_quiet_loud",
+          "title": "Seattle Quiet/Loud Drop-D",
+          "packId": "pack_pnw_grunge",
+          "genreId": "grunge_seattle",
+          "tonicHz": 147,
+          "bpm": 118,
+          "timeSig": "4_4",
+          "macroForm": "quiet_loud",
+          "progSeed": [
+            -27,
+            -17
+          ],
+          "verseCx1": 2056,
+          "chorusCx1": 2381,
+          "riffSeed": [
+            7,
+            5
+          ],
+          "pocketMask8": 181,
+          "verseArpMode": 1,
+          "phraseArc8Mode": 1,
+          "chugBuildLevel": 2,
+          "distPreset": "tight_modern",
+          "fxPreset": "tight_slap_arena"
+        },
+        {
+          "id": "pnw_phrygian_sludge",
+          "title": "SVT Drone & Phrygian 4th Harmony",
+          "packId": "pack_pnw_grunge",
+          "genreId": "grunge_sludge",
+          "tonicHz": 147,
+          "bpm": 98,
+          "timeSig": "4_4",
+          "macroForm": "sludge_doom_harmony",
+          "progSeed": [
+            -56,
+            -50
+          ],
+          "verseCx1": 3074,
+          "chorusCx1": 3842,
+          "riffSeed": [
+            9,
+            7
+          ],
+          "pocketMask8": 149,
+          "verseArpMode": 3,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 3,
+          "wellA": 4,
+          "wellB": 3,
+          "distPreset": "tight_modern",
+          "cymPreset": "dark_hammer_20"
+        },
+        {
+          "id": "pnw_halfstep_anthem",
+          "title": "Eb3 Half-Step Arena Chorus-First",
+          "packId": "pack_pnw_grunge",
+          "genreId": "grunge_seattle",
+          "tonicHz": 156,
+          "bpm": 132,
+          "timeSig": "4_4",
+          "macroForm": "chorus_first",
+          "progSeed": [
+            -24,
+            -11
+          ],
+          "verseCx1": -1,
+          "chorusCx1": 3733,
+          "riffSeed": [
+            11,
+            8
+          ],
+          "pocketMask8": 213,
+          "verseArpMode": 2,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 2,
+          "distPreset": "chebyshev_sing"
+        },
+        {
+          "id": "pnw_acoustic_unplugged",
+          "title": "Eb3 Acoustic-to-Tube Unplugged Ballad",
+          "packId": "pack_pnw_grunge",
+          "genreId": "alt_indie90s",
+          "tonicHz": 156,
+          "bpm": 94,
+          "timeSig": "4_4",
+          "macroForm": "baritone_trio",
+          "progSeed": [
+            -27,
+            -17
+          ],
+          "verseCx1": 2056,
+          "chorusCx1": 3733,
+          "riffSeed": [
+            8,
+            5
+          ],
+          "pocketMask8": 149,
+          "verseArpMode": 4,
+          "phraseArc8Mode": 1,
+          "chugBuildLevel": 1,
+          "distPreset": "silver_tube",
+          "fxPreset": "tight_slap_arena"
+        },
+        {
+          "id": "pnw_dropd_syncopated_hook",
+          "title": "Drop-D Syncopated Stop-Time Hook",
+          "packId": "pack_pnw_grunge",
+          "genreId": "grunge_seattle",
+          "tonicHz": 147,
+          "bpm": 126,
+          "timeSig": "4_4",
+          "macroForm": "postgrunge_hook",
+          "progSeed": [
+            -21,
+            -8
+          ],
+          "verseCx1": 2056,
+          "chorusCx1": 3925,
+          "riffSeed": [
+            13,
+            8
+          ],
+          "pocketMask8": 185,
+          "verseArpMode": 2,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 3,
+          "distPreset": "tight_modern"
+        },
+        {
+          "id": "pnw_bronze_midtempo_swirl",
+          "title": "D3 Rotary Chorus -> Heavy Bridge Climb",
+          "packId": "pack_pnw_grunge",
+          "genreId": "grunge_seattle",
+          "tonicHz": 147,
+          "bpm": 112,
+          "timeSig": "4_4",
+          "macroForm": "tease_slam",
+          "progSeed": [
+            -19,
+            -11
+          ],
+          "verseCx1": 3600,
+          "chorusCx1": 2381,
+          "riffSeed": [
+            12,
+            7
+          ],
+          "pocketMask8": 173,
+          "verseArpMode": 3,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 2,
+          "distPreset": "chebyshev_sing",
+          "fxPreset": "tight_slap_arena",
+          "cymPreset": "arena_rock_18"
+        }
+      ]
+    },
+    {
+      "id": "pack_alt_baritone",
+      "title": "Alt-Metal, Baritone & Post-Grunge",
+      "era": "1998-2007 • A2..C#3 • 2-Bar Pedal Tension & Breakdown Drops",
+      "styles": [
+        {
+          "id": "alt_baritone_cliff",
+          "title": "A2 Baritone Pedal -> Cliff Wall",
+          "packId": "pack_alt_baritone",
+          "genreId": "staind_baritone",
+          "tonicHz": 110,
+          "bpm": 106,
+          "timeSig": "4_4",
+          "macroForm": "baritone_trio",
+          "progSeed": [
+            -45,
+            -25
+          ],
+          "verseCx1": 3840,
+          "chorusCx1": 2381,
+          "riffSeed": [
+            10,
+            7
+          ],
+          "pocketMask8": 165,
+          "verseArpMode": 3,
+          "phraseArc8Mode": 1,
+          "chugBuildLevel": 3,
+          "doubleKickMode": 2,
+          "distPreset": "chebyshev_sing"
+        },
+        {
+          "id": "alt_duplex_12_8",
+          "title": "C#3 12/8 Duplex Polyrhythm",
+          "packId": "pack_alt_baritone",
+          "genreId": "apc_duplex12",
+          "tonicHz": 139,
+          "bpm": 136,
+          "timeSig": "12_8",
+          "macroForm": "post_arch",
+          "progSeed": [
+            -27,
+            -17
+          ],
+          "verseCx1": -1,
+          "chorusCx1": -1,
+          "riffSeed": [
+            17,
+            12
+          ],
+          "pocketMask8": 153,
+          "verseArpMode": 1,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 2,
+          "wellA": 2,
+          "wellB": 1,
+          "fxPreset": "lush_cathedral"
+        },
+        {
+          "id": "alt_nu_hybrid_drop",
+          "title": "Drop-C Clean Motif -> Chug Breakdown",
+          "packId": "pack_alt_baritone",
+          "genreId": "grunge_seattle",
+          "tonicHz": 132,
+          "bpm": 112,
+          "timeSig": "4_4",
+          "macroForm": "nu_hybrid_drop",
+          "progSeed": [
+            -21,
+            -8
+          ],
+          "verseCx1": 3600,
+          "chorusCx1": 3925,
+          "riffSeed": [
+            7,
+            4
+          ],
+          "pocketMask8": 185,
+          "verseArpMode": 5,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 3,
+          "doubleKickMode": 3,
+          "distPreset": "tight_modern"
+        },
+        {
+          "id": "alt_postgrunge_anthem",
+          "title": "C#3 Radio Anthem Hook & Octave Tag",
+          "packId": "pack_alt_baritone",
+          "genreId": "grunge_seattle",
+          "tonicHz": 139,
+          "bpm": 134,
+          "timeSig": "4_4",
+          "macroForm": "postgrunge_hook",
+          "progSeed": [
+            -24,
+            -11
+          ],
+          "verseCx1": 2056,
+          "chorusCx1": 2453,
+          "riffSeed": [
+            11,
+            7
+          ],
+          "pocketMask8": 213,
+          "verseArpMode": 1,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 2,
+          "doubleKickMode": 1,
+          "distPreset": "chebyshev_sing"
+        },
+        {
+          "id": "alt_dropb_triplet_gallop",
+          "title": "Bb2 Baritone Triplet Double-Kick Gallop",
+          "packId": "pack_alt_baritone",
+          "genreId": "staind_baritone",
+          "tonicHz": 117,
+          "bpm": 124,
+          "timeSig": "4_4",
+          "macroForm": "nu_hybrid_drop",
+          "progSeed": [
+            -56,
+            -50
+          ],
+          "verseCx1": 3840,
+          "chorusCx1": 3925,
+          "riffSeed": [
+            15,
+            11
+          ],
+          "pocketMask8": 189,
+          "verseArpMode": 5,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 3,
+          "doubleKickMode": 3,
+          "distPreset": "tight_modern"
+        },
+        {
+          "id": "alt_melodic_6_8_ballad",
+          "title": "C3 6/8 Clean Arpeggio -> Heavy Chorus",
+          "packId": "pack_alt_baritone",
+          "genreId": "staind_baritone",
+          "tonicHz": 132,
+          "bpm": 102,
+          "timeSig": "6_8",
+          "macroForm": "quiet_loud",
+          "progSeed": [
+            -27,
+            -17
+          ],
+          "verseCx1": 2056,
+          "chorusCx1": 2381,
+          "riffSeed": [
+            9,
+            6
+          ],
+          "pocketMask8": 153,
+          "verseArpMode": 3,
+          "phraseArc8Mode": 1,
+          "chugBuildLevel": 2,
+          "distPreset": "chebyshev_sing",
+          "fxPreset": "lush_cathedral"
+        }
+      ]
+    },
+    {
+      "id": "pack_shoegaze_wall",
+      "title": "Siamese Wall, Post-Rock & DQF Silver-Pell",
+      "era": "Op-Amp Big-Muff Sustain • 17:12 Silver-Pell Odyssey • Add9 Cathedral",
+      "styles": [
+        {
+          "id": "dqf_silver_pell_odyssey",
+          "title": "DQF Silver-Pell Quadrature Odyssey",
+          "packId": "pack_shoegaze_wall",
+          "genreId": "dqf_silver_pell",
+          "tonicHz": 147,
+          "bpm": 122,
+          "timeSig": "4_4",
+          "macroForm": "post_arch",
+          "progSeed": [
+            -27,
+            -17
+          ],
+          "verseCx1": 2056,
+          "chorusCx1": 2453,
+          "riffSeed": [
+            17,
+            12
+          ],
+          "pocketMask8": 173,
+          "verseArpMode": 3,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 2,
+          "wellA": 2,
+          "wellB": 1,
+          "chorusCymbalEnergy": 3,
+          "distPreset": "chebyshev_sing",
+          "fxPreset": "silver_solo",
+          "cymPreset": "siamese_swell_19"
+        },
+        {
+          "id": "wall_siamese_tease",
+          "title": "Eb3 Tease -> Op-Amp Fuzz Slam",
+          "packId": "pack_shoegaze_wall",
+          "genreId": "pumpkins_dream",
+          "tonicHz": 156,
+          "bpm": 128,
+          "timeSig": "4_4",
+          "macroForm": "tease_slam",
+          "progSeed": [
+            -19,
+            -11
+          ],
+          "verseCx1": -1,
+          "chorusCx1": 2453,
+          "riffSeed": [
+            14,
+            9
+          ],
+          "pocketMask8": 213,
+          "verseArpMode": 3,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 2,
+          "wellA": 2,
+          "wellB": 1,
+          "distPreset": "siamese_lead",
+          "fxPreset": "lush_cathedral",
+          "cymPreset": "siamese_swell_19"
+        },
+        {
+          "id": "wall_post_crescendo",
+          "title": "Linear Post-Rock Crescendo Arch",
+          "packId": "pack_shoegaze_wall",
+          "genreId": "pumpkins_dream",
+          "tonicHz": 165,
+          "bpm": 116,
+          "timeSig": "6_8",
+          "macroForm": "post_arch",
+          "progSeed": [
+            -27,
+            -17
+          ],
+          "verseCx1": -1,
+          "chorusCx1": -1,
+          "riffSeed": [
+            12,
+            7
+          ],
+          "pocketMask8": 169,
+          "verseArpMode": 1,
+          "phraseArc8Mode": 1,
+          "chugBuildLevel": 1,
+          "chorusCymbalEnergy": 3,
+          "distPreset": "siamese_lead",
+          "fxPreset": "lush_cathedral",
+          "cymPreset": "siamese_swell_19"
+        },
+        {
+          "id": "wall_octavia_lead",
+          "title": "Siamese Op-Amp Sustain & Post-Grunge Tag",
+          "packId": "pack_shoegaze_wall",
+          "genreId": "pumpkins_dream",
+          "tonicHz": 147,
+          "bpm": 138,
+          "timeSig": "4_4",
+          "macroForm": "postgrunge_hook",
+          "progSeed": [
+            -24,
+            -11
+          ],
+          "verseCx1": -1,
+          "chorusCx1": 2381,
+          "riffSeed": [
+            17,
+            10
+          ],
+          "pocketMask8": 217,
+          "verseArpMode": 2,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 2,
+          "distPreset": "siamese_lead"
+        },
+        {
+          "id": "wall_dream_add9_glide",
+          "title": "E3 Lush Add9 Glide & Phaser Cathedral",
+          "packId": "pack_shoegaze_wall",
+          "genreId": "pumpkins_dream",
+          "tonicHz": 165,
+          "bpm": 108,
+          "timeSig": "4_4",
+          "macroForm": "quiet_loud",
+          "progSeed": [
+            -19,
+            -11
+          ],
+          "verseCx1": 2056,
+          "chorusCx1": 2453,
+          "riffSeed": [
+            11,
+            8
+          ],
+          "pocketMask8": 177,
+          "verseArpMode": 3,
+          "phraseArc8Mode": 1,
+          "chugBuildLevel": 1,
+          "wellA": 2,
+          "wellB": 1,
+          "distPreset": "siamese_lead",
+          "fxPreset": "lush_cathedral"
+        },
+        {
+          "id": "wall_desert_fuzz_groove",
+          "title": "C3 Desert Heavy Stack & SVT Lock",
+          "packId": "pack_shoegaze_wall",
+          "genreId": "grunge_sludge",
+          "tonicHz": 132,
+          "bpm": 100,
+          "timeSig": "4_4",
+          "macroForm": "sludge_doom_harmony",
+          "progSeed": [
+            -45,
+            -25
+          ],
+          "verseCx1": 3074,
+          "chorusCx1": 3842,
+          "riffSeed": [
+            13,
+            9
+          ],
+          "pocketMask8": 157,
+          "verseArpMode": 5,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 3,
+          "distPreset": "tight_modern",
+          "cymPreset": "dark_hammer_20"
+        },
+        {
+          "id": "wall_tremolo_horizon",
+          "title": "G3 12/8 Tremolo Horizon Crescendo",
+          "packId": "pack_shoegaze_wall",
+          "genreId": "pumpkins_dream",
+          "tonicHz": 198,
+          "bpm": 122,
+          "timeSig": "12_8",
+          "macroForm": "post_arch",
+          "progSeed": [
+            -27,
+            -17
+          ],
+          "verseCx1": -1,
+          "chorusCx1": 2453,
+          "riffSeed": [
+            16,
+            11
+          ],
+          "pocketMask8": 169,
+          "verseArpMode": 1,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 2,
+          "chorusCymbalEnergy": 3,
+          "distPreset": "siamese_lead",
+          "fxPreset": "lush_cathedral",
+          "cymPreset": "siamese_swell_19"
+        }
+      ]
+    },
+    {
+      "id": "pack_odd_aksak",
+      "title": "Odd-Meter Aksak & Progressive Rock",
+      "era": "7/8 Aksak • 5/4 Quintuple • 3/4 Heavy Bronze Waltz",
+      "styles": [
+        {
+          "id": "odd_7_8_aksak",
+          "title": "7/8 Drop-D Aksak Riff (2+2+3)",
+          "packId": "pack_odd_aksak",
+          "genreId": "grunge_odd7",
+          "tonicHz": 147,
+          "bpm": 122,
+          "timeSig": "7_8",
+          "macroForm": "tease_slam",
+          "progSeed": [
+            -21,
+            -8
+          ],
+          "verseCx1": -1,
+          "chorusCx1": -1,
+          "riffSeed": [
+            13,
+            9
+          ],
+          "pocketMask8": 85,
+          "verseArpMode": 5,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 3,
+          "distPreset": "chebyshev_sing"
+        },
+        {
+          "id": "odd_5_4_prog",
+          "title": "5/4 Quintuple Polyrhythmic Climb",
+          "packId": "pack_odd_aksak",
+          "genreId": "apc_duplex12",
+          "tonicHz": 139,
+          "bpm": 126,
+          "timeSig": "5_4",
+          "macroForm": "post_arch",
+          "progSeed": [
+            -45,
+            -25
+          ],
+          "verseCx1": -1,
+          "chorusCx1": -1,
+          "riffSeed": [
+            15,
+            11
+          ],
+          "pocketMask8": 173,
+          "verseArpMode": 1,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 2,
+          "fxPreset": "lush_cathedral"
+        },
+        {
+          "id": "odd_3_4_bronze_waltz",
+          "title": "3/4 Heavy Bronze Waltz",
+          "packId": "pack_odd_aksak",
+          "genreId": "staind_baritone",
+          "tonicHz": 124,
+          "bpm": 134,
+          "timeSig": "3_4",
+          "macroForm": "quiet_loud",
+          "progSeed": [
+            -27,
+            -17
+          ],
+          "verseCx1": -1,
+          "chorusCx1": -1,
+          "riffSeed": [
+            9,
+            6
+          ],
+          "pocketMask8": 149,
+          "verseArpMode": 4,
+          "phraseArc8Mode": 1,
+          "chugBuildLevel": 2,
+          "cymPreset": "dark_hammer_20"
+        },
+        {
+          "id": "odd_7_8_clean_tap_math",
+          "title": "E3 7/8 Clean Math-Arp -> Tube Drive",
+          "packId": "pack_odd_aksak",
+          "genreId": "grunge_odd7",
+          "tonicHz": 165,
+          "bpm": 136,
+          "timeSig": "7_8",
+          "macroForm": "funk_alt_dynamic",
+          "progSeed": [
+            -19,
+            -11
+          ],
+          "verseCx1": 2056,
+          "chorusCx1": 2453,
+          "riffSeed": [
+            17,
+            12
+          ],
+          "pocketMask8": 91,
+          "verseArpMode": 4,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 1,
+          "distPreset": "silver_tube"
+        },
+        {
+          "id": "odd_5_4_desert_march",
+          "title": "D3 5/4 Phrygian SVT March",
+          "packId": "pack_odd_aksak",
+          "genreId": "grunge_sludge",
+          "tonicHz": 147,
+          "bpm": 114,
+          "timeSig": "5_4",
+          "macroForm": "sludge_doom_harmony",
+          "progSeed": [
+            -56,
+            -50
+          ],
+          "verseCx1": 3074,
+          "chorusCx1": 3842,
+          "riffSeed": [
+            11,
+            8
+          ],
+          "pocketMask8": 149,
+          "verseArpMode": 3,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 3,
+          "wellA": 4,
+          "distPreset": "tight_modern"
+        },
+        {
+          "id": "odd_6_8_hemiola_slam",
+          "title": "C#3 6/8 Ammann Hemiola -> Arena Slam",
+          "packId": "pack_odd_aksak",
+          "genreId": "apc_duplex12",
+          "tonicHz": 139,
+          "bpm": 138,
+          "timeSig": "6_8",
+          "macroForm": "tease_slam",
+          "progSeed": [
+            -24,
+            -11
+          ],
+          "verseCx1": 3600,
+          "chorusCx1": 3925,
+          "riffSeed": [
+            14,
+            9
+          ],
+          "pocketMask8": 169,
+          "verseArpMode": 2,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 2,
+          "distPreset": "chebyshev_sing"
+        }
+      ]
+    },
+    {
+      "id": "pack_blues_septimal",
+      "title": "7-Limit Electric & Delta Blues",
+      "era": "7:4 Harmonic Seventh • 12-Bar I-IV-V7 • Class-A Tube Sag",
+      "styles": [
+        {
+          "id": "blues_chicago_12bar",
+          "title": "Chicago 7-Limit 12-Bar Shuffle",
+          "packId": "pack_blues_septimal",
+          "genreId": "chicago_blues",
+          "tonicHz": 165,
+          "isMinor": 0,
+          "bpm": 112,
+          "timeSig": "12_8",
+          "macroForm": "blues_12bar",
+          "progSeed": [
+            4,
+            7
+          ],
+          "verseCx1": -1,
+          "chorusCx1": 5009,
+          "riffSeed": [
+            7,
+            4
+          ],
+          "pocketMask8": 171,
+          "verseArpMode": 2,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 1,
+          "flareStyle": 1,
+          "distPreset": "silver_tube"
+        },
+        {
+          "id": "blues_texas_boogie",
+          "title": "Texas Double-Stop Tube Boogie",
+          "packId": "pack_blues_septimal",
+          "genreId": "chicago_blues",
+          "tonicHz": 198,
+          "isMinor": 0,
+          "bpm": 134,
+          "timeSig": "4_4",
+          "macroForm": "blues_12bar",
+          "progSeed": [
+            4,
+            7
+          ],
+          "verseCx1": -1,
+          "chorusCx1": 5009,
+          "riffSeed": [
+            10,
+            7
+          ],
+          "pocketMask8": 213,
+          "verseArpMode": 4,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 2,
+          "flareStyle": 1,
+          "distPreset": "silver_tube"
+        },
+        {
+          "id": "blues_minor_slowburn",
+          "title": "Minor Septimal Slow-Burn Blues",
+          "packId": "pack_blues_septimal",
+          "genreId": "chicago_blues",
+          "tonicHz": 147,
+          "isMinor": 1,
+          "bpm": 86,
+          "timeSig": "6_8",
+          "macroForm": "blues_12bar",
+          "progSeed": [
+            -27,
+            -17
+          ],
+          "verseCx1": 2048,
+          "chorusCx1": 4736,
+          "riffSeed": [
+            8,
+            5
+          ],
+          "pocketMask8": 145,
+          "verseArpMode": 1,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 1,
+          "flareStyle": 1,
+          "distPreset": "silver_tube"
+        },
+        {
+          "id": "blues_swamp_slide_dropd",
+          "title": "D3 Swamp Slide Drone & Septimal 7:4",
+          "packId": "pack_blues_septimal",
+          "genreId": "chicago_blues",
+          "tonicHz": 147,
+          "isMinor": 0,
+          "bpm": 96,
+          "timeSig": "4_4",
+          "macroForm": "blues_12bar",
+          "progSeed": [
+            4,
+            7
+          ],
+          "verseCx1": -1,
+          "chorusCx1": 5009,
+          "riffSeed": [
+            11,
+            7
+          ],
+          "pocketMask8": 149,
+          "verseArpMode": 3,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 2,
+          "flareStyle": 1,
+          "distPreset": "silver_tube"
+        },
+        {
+          "id": "blues_soul_6_8_pocket",
+          "title": "F3 6/8 Soul-Blues Pocket & Warm Tube",
+          "packId": "pack_blues_septimal",
+          "genreId": "chicago_blues",
+          "tonicHz": 176,
+          "isMinor": 0,
+          "bpm": 92,
+          "timeSig": "6_8",
+          "macroForm": "aaba_32",
+          "progSeed": [
+            -17,
+            -10
+          ],
+          "verseCx1": -1,
+          "chorusCx1": 3985,
+          "riffSeed": [
+            9,
+            5
+          ],
+          "pocketMask8": 153,
+          "verseArpMode": 4,
+          "phraseArc8Mode": 1,
+          "chugBuildLevel": 1,
+          "flareStyle": 1,
+          "distPreset": "silver_tube"
+        },
+        {
+          "id": "blues_heavy_fuzz_rock",
+          "title": "E3 Heavy Septimal Overdrive Riff",
+          "packId": "pack_blues_septimal",
+          "genreId": "chicago_blues",
+          "tonicHz": 165,
+          "isMinor": 1,
+          "bpm": 126,
+          "timeSig": "4_4",
+          "macroForm": "chorus_first",
+          "progSeed": [
+            -21,
+            -8
+          ],
+          "verseCx1": 2048,
+          "chorusCx1": 4736,
+          "riffSeed": [
+            12,
+            7
+          ],
+          "pocketMask8": 213,
+          "verseArpMode": 2,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 2,
+          "flareStyle": 1,
+          "distPreset": "chebyshev_sing"
+        }
+      ]
+    },
+    {
+      "id": "pack_funk_indie",
+      "title": "Funk Pocket, Indie & Modal Groove",
+      "era": "Ghost-Note Syncopation • Pos-4 Quack • Octave Hook Chime",
+      "styles": [
+        {
+          "id": "funk_alt_ghost_pocket",
+          "title": "Ghost-Pocket -> Wide Alt Chorus",
+          "packId": "pack_funk_indie",
+          "genreId": "modal_funk_jazz",
+          "tonicHz": 165,
+          "bpm": 108,
+          "timeSig": "4_4",
+          "macroForm": "funk_alt_dynamic",
+          "progSeed": [
+            -19,
+            -11
+          ],
+          "verseCx1": 2176,
+          "chorusCx1": 2381,
+          "riffSeed": [
+            11,
+            7
+          ],
+          "pocketMask8": 218,
+          "verseArpMode": 4,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 2,
+          "distPreset": "chebyshev_sing"
+        },
+        {
+          "id": "indie_octave_chime",
+          "title": "90s Indie Octave Chime & Travis Pick",
+          "packId": "pack_funk_indie",
+          "genreId": "alt_indie90s",
+          "tonicHz": 165,
+          "isMinor": 0,
+          "bpm": 136,
+          "timeSig": "4_4",
+          "macroForm": "pop_modern",
+          "progSeed": [
+            -24,
+            -11
+          ],
+          "verseCx1": 3985,
+          "chorusCx1": 3985,
+          "riffSeed": [
+            9,
+            5
+          ],
+          "pocketMask8": 181,
+          "verseArpMode": 4,
+          "phraseArc8Mode": 1,
+          "chugBuildLevel": 1,
+          "distPreset": "silver_tube"
+        },
+        {
+          "id": "modal_dorian_32bar",
+          "title": "Dorian 32-Bar AABA Pocket Groove",
+          "packId": "pack_funk_indie",
+          "genreId": "modal_funk_jazz",
+          "tonicHz": 220,
+          "bpm": 116,
+          "timeSig": "4_4",
+          "macroForm": "aaba_32",
+          "progSeed": [
+            -17,
+            -10
+          ],
+          "verseCx1": -1,
+          "chorusCx1": -1,
+          "riffSeed": [
+            13,
+            8
+          ],
+          "pocketMask8": 179,
+          "verseArpMode": 2,
+          "phraseArc8Mode": 1,
+          "chugBuildLevel": 1,
+          "distPreset": "silver_tube"
+        },
+        {
+          "id": "indie_melodic_punk_drive",
+          "title": "E3 Up-Tempo Octave Drive & Downstroke",
+          "packId": "pack_funk_indie",
+          "genreId": "alt_indie90s",
+          "tonicHz": 165,
+          "isMinor": 0,
+          "bpm": 158,
+          "timeSig": "4_4",
+          "macroForm": "chorus_first",
+          "progSeed": [
+            -24,
+            -11
+          ],
+          "verseCx1": 3985,
+          "chorusCx1": 2453,
+          "riffSeed": [
+            14,
+            9
+          ],
+          "pocketMask8": 213,
+          "verseArpMode": 2,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 2,
+          "distPreset": "chebyshev_sing"
+        },
+        {
+          "id": "funk_syncopated_slap_16",
+          "title": "G3 Tight 16th Ghost-Snare & Clean Stabs",
+          "packId": "pack_funk_indie",
+          "genreId": "modal_funk_jazz",
+          "tonicHz": 198,
+          "bpm": 114,
+          "timeSig": "4_4",
+          "macroForm": "funk_alt_dynamic",
+          "progSeed": [
+            -17,
+            -10
+          ],
+          "verseCx1": 2176,
+          "chorusCx1": 3985,
+          "riffSeed": [
+            15,
+            11
+          ],
+          "pocketMask8": 218,
+          "verseArpMode": 4,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 1,
+          "distPreset": "silver_tube"
+        },
+        {
+          "id": "synth_prog_outrun_pulse",
+          "title": "A3 Dual-Lead Pulse Drive & Pell Arp",
+          "packId": "pack_funk_indie",
+          "genreId": "synth_outrun",
+          "tonicHz": 220,
+          "bpm": 128,
+          "timeSig": "4_4",
+          "macroForm": "build_drop",
+          "progSeed": [
+            -27,
+            -17
+          ],
+          "verseCx1": 2056,
+          "chorusCx1": 2381,
+          "riffSeed": [
+            17,
+            12
+          ],
+          "pocketMask8": 181,
+          "verseArpMode": 1,
+          "phraseArc8Mode": 2,
+          "chugBuildLevel": 2,
+          "distPreset": "tight_modern"
+        }
+      ]
+    }
+  ]
+}
+  SEAL LEN:30262 | BLK:256 | CRC16:0x2061 | F257:132 | F65537:1735 | ECC62:DESAcR70P2u456wBE0EkRBulGmr7VI3I16Ef7Eh089EuA4N663o9CCGLc7si86kEj9D4T9UuGCO4BX2eM4qV1Hz1Pb0mfG5966AEoQ47r5604Uo7dyH0N6Fg7nvAYM3Xf25qD4w8wQCsF5E6DX96pu6b1G7D1d1CB7F6n27A480Bd3EyA3QJGLo5N22tpEM0CKS4qy2iN7dH0EeBvQ5jXAZK3JCCB03tz47i43cEnnDZIDgxBog2IvCHqELvG1P1P90Lk5BxC7oEbQ2MC4ey3PGDbYEc5CvM4kn20n4eS0T43oW3mR19Q2gY07t206E6K2yk7Rm4oA0p15HKFJe7Nf0N3GoAEJd4C0Ar5
+}

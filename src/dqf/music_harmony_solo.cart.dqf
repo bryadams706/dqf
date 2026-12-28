@@ -1,0 +1,850 @@
+CARTRIDGE dqf.harmony_solo (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: "xx1_code", legacyAlias: "harmonySolo", rosetta: ["KERNEL", "L01", "L02", "L12", "S17", "S20", "S38"]) {
+  doc {
+    title: "12-Bit Twin-Lead, Counter-Hook, Swell/Chime & L02 Bridge Solo Cartridge (HX1)",
+    summary: "Bijective 12-bit HX1 Overdub Layer Brick (65536..69631) + Shared S20 BarOccupancyGrid Arbiter: governs Channel 6 twin-lead harmonies (6:5/5:4 3rds, 4:3 4ths, 6ths, 2:1 shimmer), <2800 bps rest-gap call-and-response licks, Verse-2 12th-fret bell harmonics/volume swells, and L02 Psi_d Bridge solos.",
+    in: "12-bit HX1 spec {harmonyRole, harmonyInterval, soloStyle, earCandyMode, stereoPlacement, blendLevel} or {plan, hxCode12, ixProfile}",
+    out: "11-char HX1 Chiral16 patch hex (32/32 1-bit heal), read-only S20 BarOccupancyGrid, and Channel 6 overdub events",
+    patch: {
+      prefix: "HX1",
+      base: 65536,
+      span: 4096,
+      fields: [["harmonyRole", 2], ["harmonyInterval", 2], ["soloStyle", 2], ["earCandyMode", 2], ["stereoPlacement", 2], ["blendLevel", 2]]
+    },
+    guards: [
+      "Include code: w in decodeHx12 output (CLASS-17) and heal 32/32 MSB-first 1-bit flips across HX1 wire words.",
+      "Gate call-and-response answer licks strictly to resting pulses when S20 barLoadBps < 2800 and mute overdubs above 4142 bps or inside stopTimeDrop vacuums.",
+      "Reject any HX1 note or nodal bell harmonic sitting 160..1380 cent-tenths (16..138c) from active chord tones or simultaneous Ch 1 notes (CLASS-12 / CLASS-23)."
+    ]
+  }
+  uiSpec {
+    socketKind: "music_shaper",
+    controls: [
+      {
+        key: "harmonyRole",
+        label: "HX1 Layer Role",
+        bits: 2,
+        min: 0,
+        max: 3,
+        def: 2,
+        options: ["0: Off (Single Lead)", "1: Twin + Bridge Solo", "2: Call/Resp + Twin + Solo", "3: Full Dual Showcase"]
+      },
+      {
+        key: "harmonyInterval",
+        label: "Twin Interval",
+        bits: 2,
+        min: 0,
+        max: 3,
+        def: 0,
+        options: ["0: Diatonic 3rds (6:5/5:4)", "1: Parallel 4ths (4:3)", "2: Diatonic 6ths (8:5/5:3)", "3: 2:1 Octave Shimmer"]
+      },
+      {
+        key: "soloStyle",
+        label: "Bridge Solo Engine",
+        bits: 2,
+        min: 0,
+        max: 3,
+        def: 1,
+        options: ["0: Singing Melodic Arch", "1: L02 Psi_d + Double-Stops", "2: Blues Bends + Pinch", "3: Ammann-239 Shred"]
+      },
+      {
+        key: "earCandyMode",
+        label: "Turnaround Candy",
+        bits: 2,
+        min: 0,
+        max: 3,
+        def: 3,
+        options: ["0: Off (Pure Pick)", "1: 12th-Fret Bell Chimes", "2: Volume-Pedal Swells", "3: Hybrid Bells + Swells"]
+      },
+      {
+        key: "stereoPlacement",
+        label: "Ch 6 Pan Stage",
+        bits: 2,
+        min: 0,
+        max: 3,
+        def: 0,
+        options: ["0: Opposite Ch 1 Lead", "1: Center-Mid Pocket", "2: Alternating L<->R", "3: Wide Haas Solo"]
+      },
+      {
+        key: "blendLevel",
+        label: "Ch 6 Blend Trim",
+        bits: 2,
+        min: 0,
+        max: 3,
+        def: 1,
+        options: ["0: Tucked Glue (72%)", "1: Balanced Twin (92%)", "2: Forward Dual (110%)", "3: Spotlight Solo (128%)"]
+      }
+    ]
+  }
+
+  / wedge z2Port = bind("z2.p0_quadrature");
+  / wedge prngPort = bind("dqf.prng_weyl");
+  / wedge l02Port = bind("dqf.l02_tape");
+  / wedge s20Port = bind("dqf.s20_damper");
+  / wedge corePort = bind("dqf.music_core");
+
+  ^ incline HX1_BASE : int[65536..65536] (export: true) = 65536;
+  ^ incline HX1_SPAN : int[4096..4096] (export: true) = 4096;
+  ^ incline HX1_LIMIT : int[69632..69632] = 69632;
+  ^ incline HX1_WIRE_TAG : int[4096..4096] = 4096;
+  ^ incline BLEND_PCT_4 : intList = [72, 92, 110, 128];
+  ^ incline CANON_SCALE_RATIOS_7 : table = [[1, 1], [9, 8], [6, 5], [5, 4], [4, 3], [3, 2], [8, 5], [5, 3], [16, 9], [9, 5]];
+  ^ incline HX_PRESETS_6 : table (export: true) = [
+    {
+      id: "studio_twin_and_solo",
+      title: "Studio Twin-Lead, Verse-2 Answers & L02 Bridge Solo (Default)",
+      spec: { harmonyRole: 2, harmonyInterval: 0, soloStyle: 1, earCandyMode: 3, stereoPlacement: 0, blendLevel: 1 }
+    },
+    {
+      id: "seattle_fourth_sludge",
+      title: "90s Grunge / Sludge 4:3 Parallel 4ths, Bell Chimes & Bend Solo",
+      spec: { harmonyRole: 2, harmonyInterval: 1, soloStyle: 2, earCandyMode: 1, stereoPlacement: 0, blendLevel: 2 }
+    },
+    {
+      id: "maiden_arena_thirds",
+      title: "Arena Dual-Guitar 6:5 / 5:4 Twin 3rds & Ammann Metric Solo",
+      spec: { harmonyRole: 3, harmonyInterval: 0, soloStyle: 3, earCandyMode: 0, stereoPlacement: 0, blendLevel: 2 }
+    },
+    {
+      id: "postrock_swell_chimes",
+      title: "Atmospheric Volume-Pedal Swells, 12th-Fret Harmonics & Octave Shimmer",
+      spec: { harmonyRole: 2, harmonyInterval: 3, soloStyle: 0, earCandyMode: 3, stereoPlacement: 2, blendLevel: 1 }
+    },
+    {
+      id: "blues_double_stop_spotlight",
+      title: "6ths Chorus Harmony + Spotlight Oblique Double-Stop Bridge Solo",
+      spec: { harmonyRole: 1, harmonyInterval: 2, soloStyle: 2, earCandyMode: 0, stereoPlacement: 1, blendLevel: 3 }
+    },
+    {
+      id: "bypass_hx1_off",
+      title: "Off \u2014 Single Lead Guitar Only (Bypass HX1 Channel 6 Layer)",
+      spec: { harmonyRole: 0, harmonyInterval: 0, soloStyle: 0, earCandyMode: 0, stereoPlacement: 0, blendLevel: 1 }
+    }
+  ];
+
+  @ anchor datum #@(0, 0) { harmonyRole: 2, harmonyInterval: 0, soloStyle: 1, earCandyMode: 3, stereoPlacement: 0, blendLevel: 1 }
+
+  > gradient clampInt (params: ["v", "lo", "hi"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = TRUNC_INT((v || 0));
+      RETURN ((n < lo) ? lo : ((n > hi) ? hi : CLEAN_ZERO(n)));
+    }
+  }
+  > gradient gcdInt (params: ["aIn", "bIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET a = ABS_INT(TRUNC_INT((aIn || 1)));
+      LET b = ABS_INT(TRUNC_INT((bIn || 1)));
+      IF ((a == 0)) {
+        RETURN (b || 1);
+      }
+      IF ((b == 0)) {
+        RETURN (a || 1);
+      }
+      WHILE_BOUNDED ((b != 0), 1048576) {
+        LET t = (a % b);
+        SET a = b;
+        SET b = t;
+      }
+      RETURN (a || 1);
+    }
+  }
+  > gradient foldOctaveRatioLocal (params: ["numIn", "denIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = MAX_INT(1, ABS_INT(TRUNC_INT((numIn || 1))));
+      LET d = MAX_INT(1, ABS_INT(TRUNC_INT((denIn || 1))));
+      WHILE_BOUNDED (((n < d) && (n < 268435456)), 1048576) {
+        SET n = (n) * (2);
+      }
+      WHILE_BOUNDED (((n >= (2 * d)) && (d < 268435456)), 1048576) {
+        SET d = (d) * (2);
+      }
+      LET g = gcdInt(n, d);
+      RETURN [MAX_INT(1, TRUNC_DIV(n, g)), MAX_INT(1, TRUNC_DIV(d, g))];
+    }
+  }
+  > gradient approxCentsTenthsRatio (params: ["numIn", "denIn"], role: "diverge_view") {
+    = MESH {
+      LET folded = foldOctaveRatioLocal(numIn, denIn);
+      LET n = folded[0];
+      LET d = folded[1];
+      IF ((n == d)) {
+        RETURN 0;
+      }
+      LET bits12 = 0;
+      LET curN = n;
+      LET curD = d;
+      FOR b DOWN 11 ..= 0 {
+        WHILE_BOUNDED (((curN > 46340) || (curD > 46340)), 1048576) {
+          SET curN = MAX_INT(1, SHR_U32(curN, 1));
+          SET curD = MAX_INT(1, SHR_U32(curD, 1));
+        }
+        LET sqN = (curN * curN);
+        LET sqD = (curD * curD);
+        IF ((sqN >= (2 * sqD))) {
+          SET bits12 = (bits12) | (SHL_I32(1, b));
+          SET curN = sqN;
+          SET curD = (2 * sqD);
+        } ELSE {
+          SET curN = sqN;
+          SET curD = sqD;
+        }
+        LET g = gcdInt(curN, curD);
+        IF ((g > 1)) {
+          SET curN = TRUNC_DIV(curN, g);
+          SET curD = TRUNC_DIV(curD, g);
+        }
+      }
+      RETURN clampInt(TRUNC_DIV(((bits12 * 12000) + 2048), 4096), 0, 11999);
+    }
+  }
+  > gradient circDistTenths (params: ["cA", "cB"], role: "diverge_view", export: false) {
+    = MESH {
+      LET diff = (ABS_INT((TRUNC_INT((cA || 0)) - TRUNC_INT((cB || 0)))) % 12000);
+      RETURN ((diff > 6000) ? (12000 - diff) : diff);
+    }
+  }
+  > gradient crc16Hx1 (params: ["word16"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = 65535;
+      LET w = (word16 & 65535);
+      FOR b IN 0 ..< 16 {
+        LET bit = ((SHR_U32(w, b) ^ crc) & 1);
+        SET crc = SHR_U32(crc, 1);
+        IF (bit) {
+          SET crc = (crc) ^ (40961);
+        }
+      }
+      RETURN ((crc ^ 46741) & 65535);
+    }
+  }
+  > gradient byteToHex2 (params: ["bv"], role: "diverge_view", export: false) {
+    = MESH {
+      LET h = (bv & 255).toString(16).toUpperCase();
+      RETURN ((h.length < 2) ? ("0" + h) : h);
+    }
+  }
+  > gradient isHex8UpperHx (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!s) || (s.length != 8))) {
+        RETURN false;
+      }
+      FOR i IN 0 ..< 8 {
+        LET cc = s.charCodeAt(i);
+        IF ((!(((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 70))))) {
+          RETURN false;
+        }
+      }
+      RETURN true;
+    }
+  }
+  > gradient hasBannedTokenHx (params: ["txt", "list"], role: "diverge_view", export: false) {
+    = MESH {
+      LET low = STR_VAL((txt || "")).toLowerCase();
+      FOR i IN 0 ..< list.length {
+        IF ((low.indexOf(list[i]) >= 0)) {
+          RETURN true;
+        }
+      }
+      RETURN false;
+    }
+  }
+  > gradient unpackAndHealPatchHex (params: ["rawStr"], role: "diverge_view") {
+    = MESH {
+      LET r = unpackPatchHex(rawStr);
+      LET isOk = BOOL_VAL((r && r.valid));
+      RETURN { ok: isOk, valid: (isOk ? 1 : 0), healed: BOOL_VAL((isOk && r.healed)), code: r.code, spec: r.spec, decoded: r.spec, healedBit: ((isOk && r.healed) ? r.flippedBit : -1), flippedBit: ((isOk && r.healed) ? r.flippedBit : -1), hex: packPatchHex(r.code) };
+    }
+  }
+  > gradient decodeHx12OrHex (params: ["codeOrHex"], primary: "decode", role: "diverge_view", export: false) {
+    = MESH {
+      IF ((TYPEOF(codeOrHex) == "string")) {
+        RETURN unpackPatchHex(codeOrHex).spec;
+      }
+      RETURN decodeHx12(codeOrHex);
+    }
+  }
+  > gradient normalizeSpec (params: ["specIn"], role: "diverge_view") {
+    = MESH {
+      LET s = (specIn || {});
+      RETURN { harmonyRole: clampInt(((s.harmonyRole == undefined) ? 2 : s.harmonyRole), 0, 3), harmonyInterval: clampInt(((s.harmonyInterval == undefined) ? 0 : s.harmonyInterval), 0, 3), soloStyle: clampInt(((s.soloStyle == undefined) ? 1 : s.soloStyle), 0, 3), earCandyMode: clampInt(((s.earCandyMode == undefined) ? 3 : s.earCandyMode), 0, 3), stereoPlacement: clampInt(((s.stereoPlacement == undefined) ? 0 : s.stereoPlacement), 0, 3), blendLevel: clampInt(((s.blendLevel == undefined) ? 1 : s.blendLevel), 0, 3) };
+    }
+  }
+  > gradient encodeHx12 (params: ["specIn"], primary: "encode", role: "mesh") {
+    = MESH {
+      IF ((TYPEOF(specIn) == "number")) {
+        LET cNum = TRUNC_INT(specIn);
+        IF (((cNum < HX1_BASE) || (cNum >= HX1_LIMIT))) {
+          RAISE_RANGE((("dqf.harmony_solo: out-of-keyway HX1 code " + specIn) + " (expected 65536..69631)"));
+        }
+        RETURN cNum;
+      }
+      LET s = normalizeSpec(specIn);
+      LET idx12 = (((((((s.harmonyRole & 3) | SHL_I32((s.harmonyInterval & 3), 2)) | SHL_I32((s.soloStyle & 3), 4)) | SHL_I32((s.earCandyMode & 3), 6)) | SHL_I32((s.stereoPlacement & 3), 8)) | SHL_I32((s.blendLevel & 3), 10)) & 4095);
+      RETURN (HX1_BASE + idx12);
+    }
+  }
+  > gradient decodeHx12 (params: ["codeIn"], role: "diverge_view") {
+    = MESH {
+      LET raw = TRUNC_INT(((codeIn == undefined) ? (HX1_BASE + 1234) : codeIn));
+      IF (((codeIn != undefined) && ((((TYPEOF(codeIn) != "number") || (!IS_SAFE_INT(codeIn))) || (raw < HX1_BASE)) || (raw >= HX1_LIMIT)))) {
+        RAISE_RANGE((("dqf.harmony_solo: out-of-keyway HX1 code " + codeIn) + " (expected 65536..69631)"));
+      }
+      LET idx12 = (raw - HX1_BASE);
+      LET w = (HX1_BASE + idx12);
+      LET harmonyRole = (idx12 & 3);
+      LET harmonyInterval = (SHR_U32(idx12, 2) & 3);
+      LET soloStyle = (SHR_U32(idx12, 4) & 3);
+      LET earCandyMode = (SHR_U32(idx12, 6) & 3);
+      LET stereoPlacement = (SHR_U32(idx12, 8) & 3);
+      LET blendLevel = (SHR_U32(idx12, 10) & 3);
+      RETURN { code: w, harmonyRole: harmonyRole, harmonyInterval: harmonyInterval, soloStyle: soloStyle, earCandyMode: earCandyMode, stereoPlacement: stereoPlacement, blendLevel: blendLevel, blendPct: BLEND_PCT_4[blendLevel], panSign: ((stereoPlacement == 1) ? 0 : -1) };
+    }
+  }
+  > gradient packPatchHex (params: ["specOrCode"], role: "diverge_view") {
+    = MESH {
+      LET code = ((TYPEOF(specOrCode) == "number") ? encodeHx12(specOrCode) : encodeHx12((specOrCode || {})));
+      LET idx12 = ((code - HX1_BASE) & 4095);
+      LET word16 = (HX1_WIRE_TAG | idx12);
+      LET tag16 = crc16Hx1(word16);
+      RETURN (((("HX1" + byteToHex2((SHR_U32(word16, 8) & 255))) + byteToHex2((word16 & 255))) + byteToHex2((SHR_U32(tag16, 8) & 255))) + byteToHex2((tag16 & 255)));
+    }
+  }
+  > gradient unpackPatchHex (params: ["patchStr"], role: "diverge_view") {
+    = MESH {
+      LET s = STR_VAL((patchStr || "")).trim().toUpperCase();
+      IF ((((s.length != 11) || (s.slice(0, 3) != "HX1")) || (!isHex8UpperHx(s.slice(3))))) {
+        RETURN { valid: 0, healed: 0, flippedBit: -1, distance: -1, code: encodeHx12({}), spec: normalizeSpec({}) };
+      }
+      LET buf = NEW_U8(4);
+      FOR bi IN 0 ..< 4 {
+        SET buf[bi] = (PARSE_INT16(s.slice((3 + (bi * 2)), (5 + (bi * 2)))) & 255);
+      }
+      LET w0 = ((SHL_I32(buf[0], 8) | buf[1]) & 65535);
+      LET c0 = ((SHL_I32(buf[2], 8) | buf[3]) & 65535);
+      IF ((((w0 & 61440) == HX1_WIRE_TAG) && (crc16Hx1(w0) == c0))) {
+        LET exactCode = (HX1_BASE + (w0 & 4095));
+        RETURN { valid: 1, healed: 0, flippedBit: -1, distance: 0, code: exactCode, spec: decodeHx12(exactCode) };
+      }
+      FOR bit IN 0 ..< 32 {
+        LET byteIdx = SHR_U32(bit, 3);
+        LET mask = SHL_I32(1, (7 - (bit & 7)));
+        SET buf[byteIdx] = (buf[byteIdx]) ^ (mask);
+        LET candW = ((SHL_I32(buf[0], 8) | buf[1]) & 65535);
+        LET candC = ((SHL_I32(buf[2], 8) | buf[3]) & 65535);
+        SET buf[byteIdx] = (buf[byteIdx]) ^ (mask);
+        IF ((((candW & 61440) == HX1_WIRE_TAG) && (crc16Hx1(candW) == candC))) {
+          LET healedCode = (HX1_BASE + (candW & 4095));
+          RETURN { valid: 1, healed: 1, flippedBit: bit, distance: 1, code: healedCode, spec: decodeHx12(healedCode) };
+        }
+      }
+      RETURN { valid: 0, healed: 0, flippedBit: -1, distance: -1, code: encodeHx12({}), spec: normalizeSpec({}) };
+    }
+  }
+  > gradient getPresetById (params: ["presetId"], role: "diverge_view") {
+    = MESH {
+      LET want = STR_VAL((presetId || "")).trim().toLowerCase();
+      FOR i IN 0 ..< HX_PRESETS_6.length {
+        IF ((HX_PRESETS_6[i].id == want)) {
+          RETURN HX_PRESETS_6[i];
+        }
+      }
+      RETURN HX_PRESETS_6[0];
+    }
+  }
+  > gradient buildChordCentsList (params: ["chordStage"], role: "diverge_view", export: false) {
+    = MESH {
+      LET ch = (chordStage || { rootNum: 1, rootDen: 1, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] });
+      LET rN = MAX_INT(1, TRUNC_INT((ch.rootNum || 1)));
+      LET rD = MAX_INT(1, TRUNC_INT((ch.rootDen || 1)));
+      LET ivs = ((IS_ARRAY(ch.intervals) && (ch.intervals.length > 0)) ? ch.intervals : [[1, 1], (ch.minor ? [6, 5] : [5, 4]), [3, 2]]);
+      LET out = [];
+      FOR i IN 0 ..< ivs.length {
+        LET iv = ivs[i];
+        LET c = approxCentsTenthsRatio((rN * MAX_INT(1, TRUNC_INT((iv[0] || 1)))), (rD * MAX_INT(1, TRUNC_INT((iv[1] || 1)))));
+        CALL out.push(c);
+      }
+      RETURN out;
+    }
+  }
+  > gradient ratioClashesWithChordOrLead (params: ["candRatio", "chordCents", "leadCentsOpt", "requireNonUnisonLead"], role: "diverge_view", export: false) {
+    = MESH {
+      LET candC = approxCentsTenthsRatio(candRatio[0], candRatio[1]);
+      FOR i IN 0 ..< chordCents.length {
+        LET d = circDistTenths(candC, chordCents[i]);
+        IF (((d >= 160) && (d <= 1400))) {
+          RETURN true;
+        }
+      }
+      IF (((leadCentsOpt != undefined) && (leadCentsOpt >= 0))) {
+        LET dLead = circDistTenths(candC, leadCentsOpt);
+        IF (((dLead >= 150) && (dLead <= 1400))) {
+          RETURN true;
+        }
+        IF ((requireNonUnisonLead && (dLead < 150))) {
+          RETURN true;
+        }
+      }
+      RETURN false;
+    }
+  }
+  > gradient compileBarOccupancyGrid (params: ["planIn"], role: "diverge_view") {
+    = MESH {
+      LET plan = (planIn || {});
+      LET phrases = (IS_ARRAY(plan.phrases) ? plan.phrases : []);
+      LET events = (IS_ARRAY(plan.events) ? plan.events : []);
+      LET defaultBarLen = MAX_INT(4, MIN_INT(16, TRUNC_INT((plan.barLen || 8))));
+      LET bars = [];
+      FOR p IN 0 ..< phrases.length {
+        LET ph = (phrases[p] || {});
+        LET bLen = MAX_INT(4, MIN_INT(16, TRUNC_INT((ph.pulses || defaultBarLen))));
+        LET stopDrop = MAX_INT(0, MIN_INT(bLen, TRUNC_INT((ph.stopTimeDrop || 0))));
+        LET vacMask = ((stopDrop > 0) ? SHL_I32((SHL_I32(1, stopDrop) - 1), (bLen - stopDrop)) : 0);
+        LET fillSpan = (ph.isSectionEndBar ? MIN_INT(4, MAX_INT(2, TRUNC_DIV(bLen, 2))) : (ph.isFillBar ? 1 : 0));
+        LET drumFillMask = ((fillSpan > 0) ? SHL_I32((SHL_I32(1, fillSpan) - 1), (bLen - fillSpan)) : 0);
+        LET mask8 = ((ph.stemMask8 != undefined) ? (ph.stemMask8 & 255) : ((((ph.stemMask4 == undefined) ? 15 : ph.stemMask4) & 15) | 240));
+        CALL bars.push({ barIdx: p, secKind: STR_VAL((ph.secKind || "verse1")), loud: (ph.loud ? 1 : 0), stemMask8: mask8, startPulse: MAX_INT(0, TRUNC_INT((ph.startPulse || (p * bLen)))), pulses: bLen, stopTimeDrop: stopDrop, isFillBar: (ph.isFillBar ? 1 : 0), isSectionEndBar: (ph.isSectionEndBar ? 1 : 0), chordStage: (ph.chordStage || { rootNum: 1, rootDen: 1, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] }), chordChangesNextBar: 0, leadOnsetMask: 0, leadBusyMask: 0, leadNoteCount: 0, leadPalmCount: 0, drumFillMask: (drumFillMask | vacMask), restMask: 0, restCount: 0, chordCents: buildChordCentsList(ph.chordStage), leadCentsByPulse: NEW_I32(bLen), rawLoadBps: 0, s20Dc: [0, 0], barLoadBps: 0, allowAnswerLick: 0, allowTwinHarmony: 0, sustainedPadOnly: 0, overdubMuted: 0 });
+        FOR li IN 0 ..< bLen {
+          SET bars[p].leadCentsByPulse[li] = -1;
+        }
+      }
+      LET bp = 0;
+      WHILE_BOUNDED (((bp + 1) < bars.length), 1048576) {
+        LET cA = bars[bp].chordStage;
+        LET cB = bars[(bp + 1)].chordStage;
+        IF ((((cA.rootNum != cB.rootNum) || (cA.rootDen != cB.rootDen)) || (BOOL_VAL(cA.minor) != BOOL_VAL(cB.minor)))) {
+          SET bars[bp].chordChangesNextBar = 1;
+        }
+        SET bp += 1;
+      }
+      FOR ei IN 0 ..< events.length {
+        LET ev = events[ei];
+        IF (((!ev) || (ev.kind != "riff_note"))) {
+          CONTINUE;
+        }
+        IF ((ev.overdubChannel && (ev.overdubChannel != 1))) {
+          CONTINUE;
+        }
+        IF ((ev.role == "verse_g2_dyad_answer")) {
+          CONTINUE;
+        }
+        LET pIdx = ((ev.phraseIdx != undefined) ? TRUNC_INT(ev.phraseIdx) : -1);
+        IF (((pIdx < 0) || (pIdx >= bars.length))) {
+          CONTINUE;
+        }
+        LET bObj = bars[pIdx];
+        LET relP = clampInt(((ev.relPulse != undefined) ? ev.relPulse : (ev.pulse - bObj.startPulse)), 0, (bObj.pulses - 1));
+        LET durP = clampInt((ev.durPulses || 1), 1, (bObj.pulses - relP));
+        SET bObj.leadOnsetMask = (bObj.leadOnsetMask) | (SHL_I32(1, relP));
+        SET bObj.leadNoteCount += 1;
+        IF (ev.palm) {
+          SET bObj.leadPalmCount += 1;
+        }
+        LET rPair = (IS_ARRAY(ev.ratio) ? ev.ratio : [1, 1]);
+        LET cTenths = approxCentsTenthsRatio(rPair[0], rPair[1]);
+        FOR dp IN 0 ..< durP {
+          LET slot = (relP + dp);
+          IF ((slot < bObj.pulses)) {
+            SET bObj.leadBusyMask = (bObj.leadBusyMask) | (SHL_I32(1, slot));
+            SET bObj.leadCentsByPulse[slot] = cTenths;
+          }
+        }
+      }
+      LET ampRing8 = [];
+      LET totalLoad = 0;
+      LET maxLoad = 0;
+      LET s20Ops = s20Port.ops;
+      FOR k IN 0 ..< bars.length {
+        LET bar = bars[k];
+        LET fullMask = (SHL_I32(1, bar.pulses) - 1);
+        LET blocked = ((bar.leadBusyMask | bar.drumFillMask) & fullMask);
+        SET bar.restMask = (((blocked) ^ -1) & fullMask);
+        LET rCnt = 0;
+        LET busyCnt = 0;
+        FOR q IN 0 ..< bar.pulses {
+          IF (((SHR_U32(bar.restMask, q) & 1) == 1)) {
+            SET rCnt += 1;
+          }
+          IF (((SHR_U32(bar.leadBusyMask, q) & 1) == 1)) {
+            SET busyCnt += 1;
+          }
+        }
+        SET bar.restCount = rCnt;
+        LET baseSecBps = (bar.loud ? 1560 : ((((bar.secKind == "intro") || (bar.secKind == "breakdown")) || (bar.secKind == "outro")) ? 680 : 940));
+        LET noteBps = (TRUNC_DIV((busyCnt * 1720), MAX_INT(1, bar.pulses)) + (bar.leadNoteCount * 95));
+        LET fillBps = (bar.isSectionEndBar ? 440 : (bar.isFillBar ? 180 : 0));
+        SET bar.rawLoadBps = clampInt(((baseSecBps + noteBps) + fillBps), 0, 5200);
+        LET amp10 = clampInt(TRUNC_DIV((bar.rawLoadBps * 10), 4142), 0, 13);
+        CALL ampRing8.push(amp10);
+        IF ((ampRing8.length > 8)) {
+          CALL ampRing8.shift();
+        }
+        LET s20Dc = s20Ops.dqf8TickDcZ2(ampRing8);
+        SET bar.s20Dc = [s20Dc[0], s20Dc[1]];
+        LET s20Centi = ((z2Port.ops.cmpZ2(s20Dc[0], s20Dc[1], 0, 0) > 0) ? MAX_INT(0, s20Ops.dcZ2ToCenti(s20Dc[0], s20Dc[1])) : 0);
+        LET s20Scaled = clampInt(TRUNC_DIV((s20Centi * 4142), 100), 0, 5200);
+        SET bar.barLoadBps = clampInt(TRUNC_DIV(((bar.rawLoadBps * 65) + (s20Scaled * 35)), 100), 0, 5200);
+        SET bar.l12Band = corePort.ops.evalL12PreloadBand(bar.barLoadBps);
+        SET totalLoad += bar.barLoadBps;
+        IF ((bar.barLoadBps > maxLoad)) {
+          SET maxLoad = bar.barLoadBps;
+        }
+        LET hasStopVacuum = (bar.stopTimeDrop > 0);
+        SET bar.overdubMuted = ((hasStopVacuum || (bar.barLoadBps > 4142)) ? 1 : 0);
+        SET bar.sustainedPadOnly = (((!bar.overdubMuted) && (bar.barLoadBps >= 3600)) ? 1 : 0);
+        SET bar.allowTwinHarmony = (((!bar.overdubMuted) && (bar.barLoadBps <= 4142)) ? 1 : 0);
+        SET bar.allowAnswerLick = (((((!bar.overdubMuted) && (!bar.isSectionEndBar)) && (bar.barLoadBps < 2800)) && (bar.restCount >= 2)) ? 1 : 0);
+      }
+      RETURN { barCount: bars.length, avgLoadBps: ((bars.length > 0) ? TRUNC_DIV(totalLoad, bars.length) : 0), maxLoadBps: maxLoad, ceilingBps: 4142, answerCeilingBps: 2800, bars: bars };
+    }
+  }
+  > gradient selectHarmonyRatioForBar (params: ["hxCfg", "chordStage", "pulseIdx"], role: "diverge_view") {
+    = MESH {
+      LET isMinor = BOOL_VAL((chordStage && chordStage.minor));
+      LET mode = hxCfg.harmonyInterval;
+      IF ((mode == 1)) {
+        RETURN [4, 3];
+      }
+      IF ((mode == 2)) {
+        RETURN (isMinor ? [8, 5] : [5, 3]);
+      }
+      IF ((mode == 3)) {
+        RETURN (((pulseIdx & 2) == 0) ? [2, 1] : [3, 2]);
+      }
+      RETURN (isMinor ? [6, 5] : [5, 4]);
+    }
+  }
+  > gradient pickConsonantChordToneRatio (params: ["chordStage", "chordCents", "leadCentsOpt", "choiceIdx", "requireNonUnison"], role: "diverge_view", export: false) {
+    = MESH {
+      LET ch = (chordStage || { rootNum: 1, rootDen: 1, minor: false });
+      LET rN = MAX_INT(1, TRUNC_INT((ch.rootNum || 1)));
+      LET rD = MAX_INT(1, TRUNC_INT((ch.rootDen || 1)));
+      LET relPool = (ch.minor ? [[1, 1], [3, 2], [6, 5], [9, 8], [4, 3], [8, 5]] : [[1, 1], [3, 2], [5, 4], [9, 8], [4, 3], [5, 3]]);
+      LET n = relPool.length;
+      LET start = (ABS_INT(TRUNC_INT((choiceIdx || 0))) % n);
+      FOR i IN 0 ..< n {
+        LET rel = relPool[((start + i) % n)];
+        LET homeR = foldOctaveRatioLocal((rN * rel[0]), (rD * rel[1]));
+        IF ((!ratioClashesWithChordOrLead(homeR, chordCents, leadCentsOpt, requireNonUnison))) {
+          RETURN homeR;
+        }
+      }
+      RETURN foldOctaveRatioLocal(rN, rD);
+    }
+  }
+  > gradient buildBridgeSoloEventsForBar (params: ["bar", "ph", "hxCfg", "barInBridge", "bridgeBarCount", "seedU32"], role: "diverge_view", export: false) {
+    = MESH {
+      LET out = [];
+      LET bLen = bar.pulses;
+      LET chSt = bar.chordStage;
+      LET rN = MAX_INT(1, TRUNC_INT((chSt.rootNum || 1)));
+      LET rD = MAX_INT(1, TRUNC_INT((chSt.rootDen || 1)));
+      LET seedPair = (IS_ARRAY(ph.seed) ? [TRUNC_INT((ph.seed[0] || 7)), TRUNC_INT((ph.seed[1] || 5))] : [17, 12]);
+      IF (((seedPair[0] == 0) && (seedPair[1] == 0))) {
+        SET seedPair = [17, 12];
+      }
+      LET tape = l02Port.encode(seedPair);
+      LET full = ((l02Port.ops && (TYPEOF(l02Port.ops.decodeFull) == "function")) ? l02Port.ops.decodeFull(tape) : null);
+      LET traj = (((full && IS_ARRAY(full.trajectory)) && (full.trajectory.length > 0)) ? full.trajectory : [seedPair]);
+      LET panMode = hxCfg.stereoPlacement;
+      LET soloPan = ((panMode == 1) ? 0 : ((panMode == 0) ? -1 : (((barInBridge & 1) == 0) ? -1 : 1)));
+      LET soloGain = clampInt(TRUNC_DIV((32 * hxCfg.blendPct), 100), 18, 42);
+      LET isFinalBridgeBar = ((barInBridge + 1) >= bridgeBarCount);
+      LET orderedLadder = (chSt.minor ? [[1, 1], [6, 5], [4, 3], [3, 2], [8, 5]] : [[1, 1], [9, 8], [5, 4], [3, 2], [5, 3]]);
+      LET ladderLen = orderedLadder.length;
+      LET degPos = ((barInBridge + (seedU32 & 3)) % ladderLen);
+      LET activeLimit = (((!isFinalBridgeBar) && ((barInBridge & 1) == 1)) ? MAX_INT(4, (bLen - 1)) : ((bar.stopTimeDrop > 0) ? (bLen - bar.stopTimeDrop) : bLen));
+      LET cursor = 0;
+      LET stepIdx = 0;
+      LET prevHomeRatio = foldOctaveRatioLocal((rN * 9), (rD * 8));
+      WHILE_BOUNDED ((cursor < activeLimit), 1048576) {
+        LET rem = (activeLimit - cursor);
+        LET durP = 2;
+        IF ((hxCfg.soloStyle == 3)) {
+          LET amBit = prngPort.ops.AMMANN_239[((((bar.barIdx * 13) + cursor) + (seedU32 & 63)) % 239)];
+          SET durP = ((((amBit == 1) && (rem >= 2)) && ((cursor & 1) == 0)) ? MIN_INT(rem, 3) : 1);
+        } ELIF (((cursor == 0) && (rem >= 4))) {
+          SET durP = (((barInBridge & 1) == 0) ? 2 : 3);
+        } ELIF (((rem >= 3) && ((stepIdx == 1) || isFinalBridgeBar))) {
+          SET durP = MIN_INT(rem, ((isFinalBridgeBar && (rem <= 4)) ? rem : 3));
+        } ELSE {
+          SET durP = MIN_INT(2, rem);
+        }
+        LET tStep = traj[(stepIdx % traj.length)];
+        LET dirSign = (((((TRUNC_INT((tStep[0] || 1)) + stepIdx) + barInBridge) & 2) == 0) ? 1 : -1);
+        IF (isFinalBridgeBar) {
+          SET dirSign = 1;
+        }
+        SET degPos = (((degPos + dirSign) + ladderLen) % ladderLen);
+        LET candRel = orderedLadder[degPos];
+        LET targetRatio = foldOctaveRatioLocal((rN * candRel[0]), (rD * candRel[1]));
+        IF (ratioClashesWithChordOrLead(targetRatio, bar.chordCents, -1, false)) {
+          SET targetRatio = pickConsonantChordToneRatio(chSt, bar.chordCents, -1, degPos, false);
+        }
+        LET prevRatio = prevHomeRatio;
+        IF ((ratioClashesWithChordOrLead(prevRatio, bar.chordCents, -1, false) || ((prevRatio[0] == targetRatio[0]) && (prevRatio[1] == targetRatio[1])))) {
+          LET prevDeg = (((degPos - 1) + ladderLen) % ladderLen);
+          SET prevRatio = foldOctaveRatioLocal((rN * orderedLadder[prevDeg][0]), (rD * orderedLadder[prevDeg][1]));
+          IF (ratioClashesWithChordOrLead(prevRatio, bar.chordCents, -1, false)) {
+            SET prevRatio = targetRatio;
+          }
+        }
+        SET prevHomeRatio = targetRatio;
+        LET useDoubleStop = BOOL_VAL(((((hxCfg.soloStyle == 2) && (durP >= 3)) && isFinalBridgeBar) && ((cursor + durP) >= activeLimit)));
+        LET usePinch = BOOL_VAL((((((hxCfg.soloStyle == 2) && (durP >= 2)) && isFinalBridgeBar) && (cursor == 0)) && (!useDoubleStop)));
+        LET useSlide = BOOL_VAL(((durP >= 2) && ((useDoubleStop || (stepIdx == 0)) || ((stepIdx & 1) == 1))));
+        LET soloOctMul = ((isFinalBridgeBar && ((cursor + durP) >= activeLimit)) ? 2 : 1);
+        CALL out.push({ kind: "riff_note", overdubChannel: 6, role: "hx_bridge_solo", mvt: ph.mvt, secKind: bar.secKind, loud: true, stemMask4: ph.stemMask4, stemMask8: (bar.stemMask8 | 32), phraseIdx: bar.barIdx, pulse: (bar.startPulse + cursor), relPulse: cursor, durPulses: durP, ratio: targetRatio, graceFromRatio: (useSlide ? prevRatio : null), transitionSlide: useSlide, obliquePedalBend: useDoubleStop, pinchHarmonic: usePinch, hxVibrato: (durP >= 2), hxPanSign: ((panMode == 2) ? (((stepIdx & 1) == 0) ? -1 : 1) : soloPan), hxGainPct: soloGain, hxHaasWide: (panMode == 3), octaveMul: soloOctMul, gate: 2, palm: false, pair: seedPair, chordStage: chSt, nextChordStage: (ph.nextChordStage || chSt), chordChangesNextBar: BOOL_VAL(bar.chordChangesNextBar) });
+        SET cursor += durP;
+        SET stepIdx += 1;
+      }
+      RETURN out;
+    }
+  }
+  > gradient planHarmonySoloLayer (params: ["planIn", "hxCode12In", "optIxProfile"], role: "diverge_view") {
+    = MESH {
+      LET plan = (planIn || {});
+      LET hxCfg = decodeHx12(hxCode12In);
+      LET grid = compileBarOccupancyGrid(plan);
+      IF ((((hxCfg.harmonyRole == 0) || (!IS_ARRAY(plan.phrases))) || (!IS_ARRAY(plan.events)))) {
+        RETURN { active: 0, hxCode12: hxCfg.code, patchHex: packPatchHex(hxCfg.code), grid: grid, addedEvents: [], twinTaggedCount: 0, soloBarCount: 0, answerBarCount: 0, earCandyCount: 0 };
+      }
+      LET ixProf = (optIxProfile || {});
+      LET hookLvl = ((ixProf.melodyHookLevel != undefined) ? clampInt(ixProf.melodyHookLevel, 0, 3) : 2);
+      LET harmBias = ((ixProf.harmBias != undefined) ? clampInt(ixProf.harmBias, -24, 24) : 0);
+      LET seedU32 = TO_U32(TRUNC_INT((plan.generatorSeedU32 || 2654435769)));
+      LET secRunIdx = NEW_I32(grid.bars.length);
+      LET bridgeTotalBars = 0;
+      LET curSec = "";
+      LET runCounter = 0;
+      FOR bi IN 0 ..< grid.bars.length {
+        LET sk = grid.bars[bi].secKind;
+        IF ((sk != curSec)) {
+          SET curSec = sk;
+          SET runCounter = 0;
+        } ELSE {
+          SET runCounter += 1;
+        }
+        SET secRunIdx[bi] = runCounter;
+        IF (((sk == "bridge") || (sk == "climax"))) {
+          SET bridgeTotalBars += 1;
+        }
+      }
+      LET soloBridgeBarMap = NEW_U8(grid.bars.length);
+      LET addedEvents = [];
+      LET soloBarCount = 0;
+      LET answerBarCount = 0;
+      LET earCandyCount = 0;
+      LET bridgeSeen = 0;
+      FOR b IN 0 ..< grid.bars.length {
+        LET bar = grid.bars[b];
+        LET ph = (plan.phrases[b] || {});
+        LET skHere = bar.secKind;
+        LET barInSec = secRunIdx[b];
+        LET ch6Allowed = ((((bar.stemMask8 & 32) != 0) || (skHere == "bridge")) || (skHere == "climax"));
+        IF (bar.overdubMuted) {
+          CONTINUE;
+        }
+        IF ((((skHere == "bridge") || (skHere == "climax")) && ch6Allowed)) {
+          LET soloEvs = buildBridgeSoloEventsForBar(bar, ph, hxCfg, bridgeSeen, MAX_INT(1, bridgeTotalBars), seedU32);
+          IF ((soloEvs.length > 0)) {
+            SET soloBridgeBarMap[b] = 1;
+            SET soloBarCount += 1;
+            FOR sei IN 0 ..< soloEvs.length {
+              CALL addedEvents.push(soloEvs[sei]);
+            }
+          }
+          SET bridgeSeen += 1;
+          CONTINUE;
+        }
+        IF (((skHere == "intro") || (skHere == "verse1"))) {
+          CONTINUE;
+        }
+        IF (((!ch6Allowed) && (hxCfg.harmonyRole < 3))) {
+          CONTINUE;
+        }
+        LET isQuietDynamicSec = (((skHere == "verse2") || (skHere == "prechorus")) || (skHere == "breakdown"));
+        LET isTurnaroundSlot = (((barInSec & 3) == 3) || ((skHere == "breakdown") && ((barInSec & 1) == 0)));
+        IF ((((((hxCfg.earCandyMode > 0) && isQuietDynamicSec) && isTurnaroundSlot) && (!bar.isSectionEndBar)) && (bar.barLoadBps <= 3800))) {
+          LET useBellHere = ((hxCfg.earCandyMode == 1) ? true : ((hxCfg.earCandyMode == 2) ? false : ((bar.barIdx & 1) == 0)));
+          LET candyPulse = (useBellHere ? MAX_INT(0, (bar.pulses - 2)) : 0);
+          LET candyDurP = (useBellHere ? MIN_INT(2, (bar.pulses - candyPulse)) : MIN_INT(4, bar.pulses));
+          LET rN0 = MAX_INT(1, TRUNC_INT((bar.chordStage.rootNum || 1)));
+          LET rD0 = MAX_INT(1, TRUNC_INT((bar.chordStage.rootDen || 1)));
+          LET fifthCand = foldOctaveRatioLocal((rN0 * 3), (rD0 * 2));
+          LET allowFifthNode = (!ratioClashesWithChordOrLead(fifthCand, bar.chordCents, -1, false));
+          CALL addedEvents.push({ kind: "hx_ear_candy", candyKind: (useBellHere ? "bell_harm" : "amb_swell"), overdubChannel: 6, mvt: ph.mvt, secKind: skHere, loud: false, stemMask8: (bar.stemMask8 | 32), phraseIdx: b, pulse: (bar.startPulse + candyPulse), relPulse: candyPulse, durPulses: candyDurP, allowFifthNode: (allowFifthNode ? 1 : 0), chordStage: bar.chordStage, chordChangesNextBar: BOOL_VAL(bar.chordChangesNextBar), hxPanSign: ((hxCfg.stereoPlacement == 1) ? 0 : corePort.ops.quad4PanFromPhase(b, bar.barLoadBps)), hxGainPct: clampInt(TRUNC_DIV(((useBellHere ? 25 : 22) * hxCfg.blendPct), 100), 12, 34) });
+          SET earCandyCount += 1;
+        }
+        LET effAnswerCeil = clampInt(((2800 + (harmBias * 15)) + ((hookLvl - 2) * 140)), 2200, 3200);
+        LET canAnswerHere = ((((((hxCfg.harmonyRole >= 2) && (!bar.isSectionEndBar)) && (bar.barLoadBps < effAnswerCeil)) && (bar.restCount >= 2)) && (((skHere == "verse2") || (skHere == "prechorus")) || ((hxCfg.harmonyRole == 3) && (bar.loud == 1)))) && (hookLvl >= 1));
+        IF ((canAnswerHere && (((barInSec & 1) == 1) || (hxCfg.harmonyRole == 3)))) {
+          LET halfBar = TRUNC_DIV(bar.pulses, 2);
+          LET ansPulses = [];
+          FOR rp IN halfBar ..< bar.pulses {
+            IF (((SHR_U32(bar.restMask, rp) & 1) == 1)) {
+              CALL ansPulses.push(rp);
+              IF ((ansPulses.length >= 2)) {
+                BREAK;
+              }
+            }
+          }
+          IF ((ansPulses.length == 0)) {
+            FOR rp0 IN 1 ..< halfBar {
+              IF (((SHR_U32(bar.restMask, rp0) & 1) == 1)) {
+                CALL ansPulses.push(rp0);
+                IF ((ansPulses.length >= 2)) {
+                  BREAK;
+                }
+              }
+            }
+          }
+          IF ((ansPulses.length > 0)) {
+            FOR ai IN 0 ..< ansPulses.length {
+              LET aPulse = ansPulses[ai];
+              LET nextIsContig = (((ai + 1) < ansPulses.length) && (ansPulses[(ai + 1)] == (aPulse + 1)));
+              LET aDur = ((((ai == (ansPulses.length - 1)) && ((aPulse + 2) <= bar.pulses)) && ((SHR_U32(bar.restMask, (aPulse + 1)) & 1) == 1)) ? 2 : 1);
+              LET aRatio = pickConsonantChordToneRatio(bar.chordStage, bar.chordCents, bar.leadCentsByPulse[aPulse], ((b + ai) + 1), true);
+              CALL addedEvents.push({ kind: "riff_note", overdubChannel: 6, role: "hx_answer_lick", mvt: ph.mvt, secKind: skHere, loud: BOOL_VAL(bar.loud), stemMask4: ph.stemMask4, stemMask8: (bar.stemMask8 | 32), phraseIdx: b, pulse: (bar.startPulse + aPulse), relPulse: aPulse, durPulses: aDur, ratio: aRatio, hxVibrato: (aDur >= 2), hxPanSign: ((hxCfg.stereoPlacement == 1) ? 0 : corePort.ops.quad4PanFromPhase((b + ai), bar.barLoadBps)), hxGainPct: clampInt(TRUNC_DIV((24 * hxCfg.blendPct), 100), 14, 32), hxHaasWide: (hxCfg.stereoPlacement == 3), octaveMul: 1, gate: 1, palm: false, pair: (ph.seed || [7, 5]), chordStage: bar.chordStage, nextChordStage: (ph.nextChordStage || bar.chordStage), chordChangesNextBar: BOOL_VAL(bar.chordChangesNextBar) });
+              IF (((aDur >= 2) && nextIsContig)) {
+                BREAK;
+              }
+            }
+            SET answerBarCount += 1;
+          }
+        }
+      }
+      LET hasLaterChorusInSong = false;
+      FOR hci IN 0 ..< grid.bars.length {
+        LET hSk = grid.bars[hci].secKind;
+        IF ((((hSk == "chorus2") || (hSk == "chorus3")) || (hSk == "climax"))) {
+          SET hasLaterChorusInSong = true;
+          BREAK;
+        }
+      }
+      LET twinTaggedCount = 0;
+      LET nextEvents = [];
+      FOR ei2 IN 0 ..< plan.events.length {
+        LET ev2 = plan.events[ei2];
+        IF (((!ev2) || (ev2.kind != "riff_note"))) {
+          CALL nextEvents.push(ev2);
+          CONTINUE;
+        }
+        LET pIdx2 = ((ev2.phraseIdx != undefined) ? TRUNC_INT(ev2.phraseIdx) : -1);
+        LET bar2 = (((pIdx2 >= 0) && (pIdx2 < grid.bars.length)) ? grid.bars[pIdx2] : null);
+        LET isCh1Note = (((!ev2.overdubChannel) || (ev2.overdubChannel == 1)) && (ev2.role != "verse_g2_dyad_answer"));
+        IF (((isCh1Note && bar2) && (soloBridgeBarMap[pIdx2] == 1))) {
+          LET relHere = TRUNC_INT((ev2.relPulse || 0));
+          LET midBeat = TRUNC_DIV(bar2.pulses, 2);
+          IF (((relHere == 0) || (relHere == midBeat))) {
+            LET chR2 = bar2.chordStage;
+            SET ev2.palm = true;
+            SET ev2.durPulses = 1;
+            SET ev2.dur12 = 12;
+            SET ev2.off12 = 0;
+            SET ev2.ch1TuckGainPct = 17;
+            SET ev2.ratio = foldOctaveRatioLocal((chR2.rootNum || 1), (chR2.rootDen || 1));
+            SET ev2.harmonyRatio = null;
+            CALL nextEvents.push(ev2);
+          }
+          CONTINUE;
+        }
+        LET isChorusSec = ((((ev2.secKind == "chorus1") || (ev2.secKind == "chorus2")) || (ev2.secKind == "chorus3")) || (ev2.secKind == "climax"));
+        LET isShowcaseTwinSec = ((hxCfg.harmonyRole == 3) && ((ev2.secKind == "outro") || ((ev2.secKind == "prechorus") && ev2.isSectionEndBar)));
+        IF ((((((isCh1Note && (!ev2.palm)) && bar2) && (bar2.allowTwinHarmony == 1)) && ((bar2.stemMask8 & 32) != 0)) && (isChorusSec || isShowcaseTwinSec))) {
+          LET relP2 = TRUNC_INT((ev2.relPulse || 0));
+          LET barRun2 = (secRunIdx[pIdx2] || 0);
+          LET isLaterChorus = (((ev2.secKind == "chorus2") || (ev2.secKind == "chorus3")) || (ev2.secKind == "climax"));
+          LET allowThisChorus = ((isLaterChorus || isShowcaseTwinSec) || ((!hasLaterChorusInSong) && (barRun2 >= 1)));
+          IF (((hxCfg.harmonyRole < 3) && (!allowThisChorus))) {
+            SET ev2.harmonyRatio = null;
+          } ELSE {
+            LET qualifyTwin = ((hxCfg.harmonyRole == 3) ? (((ev2.durPulses || 1) >= 2) || (relP2 == 0)) : (((ev2.durPulses || 1) >= 2) || ((relP2 == 0) && ((barRun2 >= 1) || (!hasLaterChorusInSong)))));
+            IF (qualifyTwin) {
+              SET ev2.harmonyRatio = selectHarmonyRatioForBar(hxCfg, bar2.chordStage, relP2);
+              SET ev2.hxPanSign = ((hxCfg.stereoPlacement == 1) ? 0 : ((hxCfg.stereoPlacement == 2) ? (((relP2 & 2) == 0) ? -1 : 1) : -1));
+              SET ev2.hxGainPct = clampInt(TRUNC_DIV((16 * hxCfg.blendPct), 100), 10, 24);
+              SET ev2.hxHaasWide = (hxCfg.stereoPlacement == 3);
+              SET twinTaggedCount += 1;
+            } ELIF ((hxCfg.harmonyRole < 3)) {
+              SET ev2.harmonyRatio = null;
+            }
+          }
+        }
+        CALL nextEvents.push(ev2);
+      }
+      FOR ae IN 0 ..< addedEvents.length {
+        CALL nextEvents.push(addedEvents[ae]);
+      }
+      FOR nsi IN 1 ..< nextEvents.length {
+        LET curEv = nextEvents[nsi];
+        LET rCur = ((curEv.kind == "chord_pad") ? 0 : ((curEv.kind == "hx_ear_candy") ? 1 : 2));
+        LET nsj = (nsi - 1);
+        WHILE_BOUNDED ((nsj >= 0), 1048576) {
+          LET prevEv = nextEvents[nsj];
+          LET rPrev = ((prevEv.kind == "chord_pad") ? 0 : ((prevEv.kind == "hx_ear_candy") ? 1 : 2));
+          IF (((prevEv.pulse > curEv.pulse) || ((prevEv.pulse == curEv.pulse) && (rPrev > rCur)))) {
+            SET nextEvents[(nsj + 1)] = prevEv;
+            SET nsj -= 1;
+          } ELSE {
+            BREAK;
+          }
+        }
+        SET nextEvents[(nsj + 1)] = curEv;
+      }
+      SET plan.events = nextEvents;
+      SET plan.hxCode12 = hxCfg.code;
+      LET barsSummary = [];
+      FOR bsi IN 0 ..< grid.bars.length {
+        LET gb = grid.bars[bsi];
+        CALL barsSummary.push({ barIdx: gb.barIdx, loadBps: gb.barLoadBps, s20Dc: gb.s20Dc, l12Band: gb.l12Band });
+      }
+      SET plan.occupancyGrid = { barCount: grid.barCount, avgLoadBps: grid.avgLoadBps, maxLoadBps: grid.maxLoadBps, ceilingBps: 4142, twinTaggedCount: twinTaggedCount, soloBarCount: soloBarCount, answerBarCount: answerBarCount, earCandyCount: earCandyCount, bars: barsSummary };
+      RETURN { active: 1, hxCode12: hxCfg.code, patchHex: packPatchHex(hxCfg.code), grid: grid, addedEvents: addedEvents, twinTaggedCount: twinTaggedCount, soloBarCount: soloBarCount, answerBarCount: answerBarCount, earCandyCount: earCandyCount };
+    }
+  }
+
+  ! breaker verify_harmony_solo {
+    runtime_checks {
+      FOR s IN 0 ..< HX1_SPAN STEP 19 {
+        LET code = (HX1_BASE + s);
+        LET dec = decodeHx12(code);
+        ASSERT(!(((dec.code != code) || (encodeHx12(dec) != code))));
+      }
+      ASSERT(!((decodeHx12((HX1_LIMIT - 1)).code != (HX1_LIMIT - 1))));
+      LET probes = [HX1_BASE, (HX1_BASE + 1386), (HX1_LIMIT - 1)];
+      FOR pi IN 0 ..< probes.length {
+        LET pCode = probes[pi];
+        LET hx = packPatchHex(pCode);
+        ASSERT(!(((hx.length != 11) || (hx.slice(0, 3) != "HX1"))));
+        LET clean = unpackPatchHex(hx);
+        ASSERT(!((((!clean.valid) || (clean.healed != 0)) || (clean.code != pCode))));
+        LET raw4 = NEW_U8(4);
+        FOR b IN 0 ..< 4 {
+          SET raw4[b] = PARSE_INT16(hx.slice((3 + (b * 2)), (5 + (b * 2))));
+        }
+        FOR bit IN 0 ..< 32 {
+          LET bi = SHR_U32(bit, 3);
+          LET m = SHL_I32(1, (7 - (bit & 7)));
+          SET raw4[bi] = (raw4[bi]) ^ (m);
+          LET badHex = (((("HX1" + byteToHex2(raw4[0])) + byteToHex2(raw4[1])) + byteToHex2(raw4[2])) + byteToHex2(raw4[3]));
+          SET raw4[bi] = (raw4[bi]) ^ (m);
+          LET healed = unpackPatchHex(badHex);
+          ASSERT(!(((((!healed.valid) || (healed.healed != 1)) || (healed.flippedBit != bit)) || (healed.code != pCode))));
+        }
+      }
+      LET bannedTokens = ["metallica", "nirvana", "alice in chains", "smashing pumpkins", "linkin park", "iron maiden", "soundgarden", "tool", "nickelback"];
+      FOR pr IN 0 ..< HX_PRESETS_6.length {
+        LET pObj = HX_PRESETS_6[pr];
+        ASSERT(!((hasBannedTokenHx(pObj.id, bannedTokens) || hasBannedTokenHx(pObj.title, bannedTokens))));
+      }
+      LET mockPlan = { barLen: 8, generatorSeedU32: 2654435769, phrases: [{ idx: 1, mvt: 0, secKind: "verse1", loud: false, stemMask8: 15, startPulse: 0, pulses: 8, seed: [7, 5], chordStage: { rootNum: 1, rootDen: 1, minor: true, intervals: [[1, 1], [6, 5], [3, 2]] } }, { idx: 2, mvt: 0, secKind: "verse2", loud: false, stemMask8: 47, startPulse: 8, pulses: 8, seed: [7, 5], chordStage: { rootNum: 8, rootDen: 5, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] } }, { idx: 3, mvt: 0, secKind: "verse2", loud: false, stemMask8: 47, startPulse: 16, pulses: 8, seed: [17, 12], chordStage: { rootNum: 4, rootDen: 3, minor: true, intervals: [[1, 1], [6, 5], [3, 2]] } }, { idx: 4, mvt: 0, secKind: "prechorus", loud: false, stemMask8: 63, startPulse: 24, pulses: 8, stopTimeDrop: 2, seed: [3, 2], chordStage: { rootNum: 3, rootDen: 2, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] } }, { idx: 5, mvt: 1, secKind: "chorus1", loud: true, stemMask8: 191, startPulse: 32, pulses: 8, seed: [17, 12], chordStage: { rootNum: 1, rootDen: 1, minor: true, intervals: [[1, 1], [6, 5], [3, 2]] } }, { idx: 6, mvt: 2, secKind: "bridge", loud: true, stemMask8: 63, startPulse: 40, pulses: 8, seed: [24, 17], chordStage: { rootNum: 6, rootDen: 5, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] } }, { idx: 7, mvt: 1, secKind: "chorus2", loud: true, stemMask8: 191, startPulse: 48, pulses: 8, seed: [17, 12], chordStage: { rootNum: 1, rootDen: 1, minor: true, intervals: [[1, 1], [6, 5], [3, 2]] } }], events: [{ kind: "riff_note", phraseIdx: 0, secKind: "verse1", pulse: 0, relPulse: 0, durPulses: 2, ratio: [1, 1], palm: false }, { kind: "riff_note", phraseIdx: 1, secKind: "verse2", pulse: 8, relPulse: 0, durPulses: 2, ratio: [8, 5], palm: false }, { kind: "riff_note", phraseIdx: 2, secKind: "verse2", pulse: 16, relPulse: 0, durPulses: 2, ratio: [4, 3], palm: false }, { kind: "riff_note", phraseIdx: 3, secKind: "prechorus", pulse: 24, relPulse: 0, durPulses: 2, ratio: [3, 2], palm: true }, { kind: "riff_note", phraseIdx: 4, secKind: "chorus1", pulse: 32, relPulse: 0, durPulses: 2, ratio: [3, 2], palm: false }, { kind: "riff_note", phraseIdx: 5, secKind: "bridge", pulse: 40, relPulse: 0, durPulses: 1, ratio: [6, 5], palm: false }, { kind: "riff_note", phraseIdx: 5, secKind: "bridge", pulse: 42, relPulse: 2, durPulses: 1, ratio: [3, 2], palm: false }, { kind: "riff_note", phraseIdx: 6, secKind: "chorus2", pulse: 48, relPulse: 0, durPulses: 2, ratio: [3, 2], palm: false }] };
+      LET defaultHxCode = encodeHx12(HX_PRESETS_6[0].spec);
+      LET res = planHarmonySoloLayer(mockPlan, defaultHxCode, { melodyHookLevel: 2, harmBias: 0 });
+      ASSERT(!(((((!res.active) || (res.twinTaggedCount < 1)) || (res.soloBarCount != 1)) || (res.answerBarCount < 1))));
+      FOR me IN 0 ..< mockPlan.events.length {
+        LET evM = mockPlan.events[me];
+        ASSERT(!(((evM.overdubChannel == 6) && ((evM.phraseIdx == 0) || (evM.phraseIdx == 3)))));
+      }
+    }
+  }
+  SEAL LEN:45209 | BLK:256 | CRC16:0x999B | F257:123 | F65537:13994 | ECC62:GD85ezFjqE7i1Y78Vp59UC9HFlSC7uFai4laCzbFkz8CTCjr1z81wDGgnC0TESg9y6DJQ4AcF7rEYs2y02Bk5KWBrW9adCDlFjACk38PF6E98RgBtICps2f37nQ3ecC049srA64BJDEif66L4AYB5CCR452kClWB4aAcy9aT21IEuu06eFWIApLCbR7NL5Y33VqE2gCPGDuC3eBEon0tR0NTE0j3Hl0uk934BEO36l9zv12e1vsDZa7Ds0wn0YCAv81U8DpkGBU5yD6UQ4N15QYA1l7xZAC8C6kB4iBcE2fl5edAnN4s0Foe6kGGAR4oEEqx5yZEWWDVMB2wBEi06JAYr0RYDLy7kX1ERASA3Sf5qx2MJ2d15bb8oeDIB1FDCd86mk2ds4i87nUG1Y4YG4Rt03T11xEYpEd3D8VGnm8m51kK4tuAkh52W9bH4zz9NYEVc9esGjZDgt2U476s90P2ck42sAhn0Y58EFFdNCrn05b9vYF1x7o7GlF8gm9xK7gaFSiEW3F0B1wqGzQ
+}

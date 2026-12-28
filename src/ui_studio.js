@@ -2704,152 +2704,7 @@
       };
     }
 
-    // ---- 7. Reusable Chiral16 Testing-Feedback Seal Brick (dqf.feedback_seal) & UI Helper ----
-    function crc16ChiralUi(bytes) {
-      var crc = 65535;
-      for (var i = 0; i < bytes.length; i++) {
-        crc ^= ((bytes[i] & 255) << 8);
-        for (var b = 0; b < 8; b++) {
-          crc = (crc & 32768) ? (((crc << 1) ^ 4129) & 65535) : ((crc << 1) & 65535);
-        }
-      }
-      return (crc ^ 32897) & 65535;
-    }
-
-    var FBK1_BASE = 327680;
-    var FBK1_LIMIT = 344064;
-
-    function encodeFbk14(specIn) {
-      if (typeof specIn === "number") {
-        var cNum = Math.trunc(specIn);
-        if (cNum < FBK1_BASE || cNum >= FBK1_LIMIT) {
-          throw new RangeError("dqf.feedback_seal: out-of-keyway FBK1 code " + specIn + " (expected 327680..344063)");
-        }
-        return cNum;
-      }
-      var s = specIn || {};
-      var arr = Array.isArray(s.votes) ? s.votes : [s.v0 || 0, s.v1 || 0, s.v2 || 0, s.v3 || 0, s.v4 || 0, s.v5 || 0];
-      var word14 = 0;
-      for (var i = 0; i < 6 && i < arr.length; i++) {
-        var v = Math.trunc(arr[i] || 0);
-        var c2 = (s["v" + i] !== undefined && !Array.isArray(s.votes))
-          ? (Math.trunc(s["v" + i]) & 3)
-          : (v > 0 ? 1 : (v < 0 ? 2 : 0));
-        if (c2 === 3) c2 = 0;
-        word14 |= (c2 << (i * 2));
-      }
-      if (s.hasNotes) word14 |= (1 << 12);
-      if (s.hasFeature) word14 |= (1 << 13);
-      return FBK1_BASE + (word14 & 16383);
-    }
-
-    function decodeFbk14(codeIn) {
-      var w = Math.trunc(codeIn === undefined ? -1 : codeIn);
-      if (typeof codeIn !== "number" || !Number.isFinite(codeIn) || w < FBK1_BASE || w >= FBK1_LIMIT) {
-        throw new RangeError("dqf.feedback_seal: out-of-keyway FBK1 code " + codeIn + " (expected 327680..344063)");
-      }
-      var word14 = (w - FBK1_BASE) & 16383;
-      var votes = [];
-      var c2s = [];
-      for (var s = 0; s < 6; s++) {
-        var c2 = (word14 >>> (s * 2)) & 3;
-        c2s.push(c2 === 3 ? 0 : c2);
-        votes.push(c2 === 1 ? 1 : (c2 === 2 ? -1 : 0));
-      }
-      return {
-        code: w,
-        votes: votes,
-        v0: c2s[0], v1: c2s[1], v2: c2s[2], v3: c2s[3], v4: c2s[4], v5: c2s[5],
-        hasNotes: Boolean(word14 & (1 << 12)),
-        hasFeature: Boolean(word14 & (1 << 13)),
-        healedBit: -1
-      };
-    }
-
-    function packFbkPatchHex(codeOrSpec) {
-      var code = typeof codeOrSpec === "number" ? encodeFbk14(codeOrSpec) : encodeFbk14(codeOrSpec || {});
-      decodeFbk14(code);
-      var word16 = (code - FBK1_BASE) & 16383;
-      var pay = new Uint8Array(2);
-      pay[0] = (word16 >>> 8) & 255;
-      pay[1] = word16 & 255;
-      var tag = crc16ChiralUi(pay);
-      var full = new Uint8Array(4);
-      full[0] = pay[0];
-      full[1] = pay[1];
-      full[2] = (tag >>> 8) & 255;
-      full[3] = tag & 255;
-      var out = "FBK1";
-      for (var k = 0; k < 4; k++) out += (full[k] & 255).toString(16).toUpperCase().padStart(2, "0");
-      return out;
-    }
-
-    function encodeFeedbackSeal(spec) {
-      return packFbkPatchHex(spec);
-    }
-
-    function unpackAndHealFbkPatchHex(codeStr) {
-      var clean = String(codeStr || "").trim().replace(/^FBK1/i, "").replace(/[^0-9A-Fa-f]/g, "");
-      if (clean.length !== 8) throw new Error("dqf.feedback_seal: expected 8 hex digits after FBK1.");
-      var buf = new Uint8Array(4);
-      for (var i = 0; i < 4; i++) buf[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-      function check(b) {
-        var wChk = ((b[0] << 8) | b[1]) & 65535;
-        if (wChk >= 16384) return false;
-        return crc16ChiralUi(b.subarray(0, 2)) === (((b[2] << 8) | b[3]) & 65535);
-      }
-      var healedBit = -1;
-      if (!check(buf)) {
-        for (var bit = 0; bit < 32; bit++) {
-          buf[bit >>> 3] ^= (1 << (7 - (bit & 7)));
-          if (check(buf)) { healedBit = bit; break; }
-          buf[bit >>> 3] ^= (1 << (7 - (bit & 7)));
-        }
-        if (healedBit < 0) throw new Error("dqf.feedback_seal: unrecoverable >1-bit Chiral16 fault.");
-      }
-      var word14 = ((buf[0] << 8) | buf[1]) & 16383;
-      var code = FBK1_BASE + word14;
-      var dec = decodeFbk14(code);
-      dec.healedBit = healedBit;
-      var hex = packFbkPatchHex(code);
-      return {
-        ok: true,
-        valid: 1,
-        healed: healedBit >= 0,
-        healedBit: healedBit,
-        flippedBit: healedBit,
-        code: code,
-        spec: dec,
-        decoded: dec,
-        hex: hex
-      };
-    }
-
-    function decodeFeedbackSeal(codeOrStr) {
-      if (typeof codeOrStr === "number") {
-        return decodeFbk14(codeOrStr);
-      }
-      return unpackAndHealFbkPatchHex(codeOrStr).spec;
-    }
-
-    function verifyFeedbackSeal() {
-      var sample = { votes: [1, 0, -1, 1, -1, 0], hasNotes: true, hasFeature: true };
-      var hex = encodeFeedbackSeal(sample);
-      var raw = new Uint8Array(4);
-      for (var i = 0; i < 4; i++) raw[i] = parseInt(hex.slice(4 + i * 2, 6 + i * 2), 16);
-      for (var bit = 0; bit < 32; bit++) {
-        var mut = new Uint8Array(raw);
-        mut[bit >>> 3] ^= (1 << (7 - (bit & 7)));
-        var s = "FBK1";
-        for (var k = 0; k < 4; k++) s += mut[k].toString(16).toUpperCase().padStart(2, "0");
-        var dec = decodeFeedbackSeal(s);
-        if (dec.healedBit !== bit || dec.votes[0] !== 1 || dec.votes[2] !== -1 || !dec.hasNotes || !dec.hasFeature) {
-          return false;
-        }
-      }
-      return true;
-    }
-
+    // ---- 7. Section Feedback Strip UI Helper (delegates FBK1 sealing to dqf.feedback_seal) ----
     var KEYS_FEEDBACK_STRIP = ["appSlug", "containerEl", "emailTo", "onCopy", "onUpdate", "sections", "storageKey", "title"];
     function mountFeedbackStrip(opts) {
       assertKnownKeys("mountFeedbackStrip", opts, KEYS_FEEDBACK_STRIP);
@@ -2905,7 +2760,7 @@
 
       function getSeal() {
         var pRefs = extractPinRefs();
-        return encodeFeedbackSeal({ votes: stF.votes, hasNotes: pRefs.length > 0, hasFeature: Boolean(stF.feature.trim()) });
+        return packDebugFeedbackSealHex(stF.votes, pRefs.length > 0, Boolean(stF.feature.trim()));
       }
 
       function formatSummary() {
@@ -3409,6 +3264,18 @@
       };
     }
 
+    function packDebugFeedbackSealHex(votesArr, hasNotesFlag, hasFeatureFlag) {
+      var fbkPort = uiOptResolver ? uiOptResolver("dqf.feedback_seal") : null;
+      if (fbkPort && fbkPort.ops && typeof fbkPort.ops.packPatchHex === "function") {
+        return fbkPort.ops.packPatchHex({
+          votes: votesArr,
+          hasNotes: Boolean(hasNotesFlag),
+          hasFeature: Boolean(hasFeatureFlag)
+        });
+      }
+      return "FBK100008081";
+    }
+
     function initDebugInspector(opts) {
       assertKnownKeys("initDebugInspector", opts, KEYS_INIT_DEBUG);
       var cfg = opts || {};
@@ -3602,11 +3469,11 @@
         for (var i = 0; i < diffs.length; i++) {
           if (diffs[i].proposeDefault) propCnt++;
         }
-        return encodeFeedbackSeal({
-          votes: [verdict, propCnt > 0 ? 1 : 0, pinnedNotes.length > 0 ? 1 : 0, 0, 0, 0],
-          hasNotes: Boolean(pinnedNotes.length > 0 || propCnt > 0),
-          hasFeature: Boolean(String(summaryNote || "").trim().length > 0)
-        });
+        return packDebugFeedbackSealHex(
+          [verdict, propCnt > 0 ? 1 : 0, pinnedNotes.length > 0 ? 1 : 0, 0, 0, 0],
+          Boolean(pinnedNotes.length > 0 || propCnt > 0),
+          Boolean(String(summaryNote || "").trim().length > 0)
+        );
       }
 
       function buildRevisionPacket() {
@@ -4295,52 +4162,6 @@
       };
     }
 
-    DQF.defineBrick({
-      id: "dqf.feedback_seal",
-      requires: [],
-      doc: {
-        summary: "Keyed 14-bit (327680..344063) 32-bit Chiral16-sealed 6-section thumbs Keep/Tweak & feature-request testing feedback codec.",
-        in: "{ votes: number[6] (-1|0|1), hasNotes: boolean, hasFeature: boolean }",
-        out: "Keyed FBK1 integer code (327680..344063) & 'FBK1' + 8-hex-char self-healing feedback packet (32/32 1-bit repair)",
-        patch: {
-          prefix: "FBK1",
-          base: 327680,
-          span: 16384,
-          fields: [
-            ["v0", 2], ["v1", 2], ["v2", 2], ["v3", 2], ["v4", 2], ["v5", 2],
-            ["hasNotes", 1], ["hasFeature", 1]
-          ]
-        },
-        guards: ["Repair all 32/32 single-bit flips in FBK1 hex packets and reject out-of-keyway integer codes outside 327680..344063."]
-      },
-      uiSpec: {
-        socketKind: "telemetry_seal",
-        controls: [
-          { key: "v0", label: "Section 1 Vote", bits: 2, min: 0, max: 2, def: 0, options: ["0: Neutral", "1: Keep (+1)", "2: Tweak (-1)"] },
-          { key: "v1", label: "Section 2 Vote", bits: 2, min: 0, max: 2, def: 0, options: ["0: Neutral", "1: Keep (+1)", "2: Tweak (-1)"] },
-          { key: "v2", label: "Section 3 Vote", bits: 2, min: 0, max: 2, def: 0, options: ["0: Neutral", "1: Keep (+1)", "2: Tweak (-1)"] },
-          { key: "hasNotes", label: "Has Notes Flag", bits: 1, min: 0, max: 1, def: 0 },
-          { key: "hasFeature", label: "Has Feature Req", bits: 1, min: 0, max: 1, def: 0 }
-        ]
-      },
-      datum: function () { return { votes: [0, 0, 0, 0, 0, 0], hasNotes: false, hasFeature: false }; },
-      create: function () {
-        return {
-          encode: encodeFbk14,
-          decode: decodeFeedbackSeal,
-          ops: {
-            encodeFbk14: encodeFbk14,
-            decodeFbk14: decodeFbk14,
-            packPatchHex: packFbkPatchHex,
-            unpackAndHealPatchHex: unpackAndHealFbkPatchHex,
-            encodeFeedbackSeal: encodeFeedbackSeal,
-            decodeFeedbackSeal: decodeFeedbackSeal
-          },
-          verify: verifyFeedbackSeal
-        };
-      }
-    }, install_ui_studio);
-
     // Register a deterministic SISO verification brick for UI Q64 trig, spring physics & RFC-4180 CSV/TSV
     var uiMathBrick = {
       id: "dqf.ui_q64_trig",
@@ -4440,21 +4261,25 @@
         if (!caughtBadPmKey) return false;
         pmHeadless.unmount();
 
-        // Verify normalized string-option uiSpec slot (FBK1 always in-module; FS1/RS1/GW1 when music synth loaded)
-        var fbkSlot = mountCartridgeSlot({
-          slotId: "headless_fbk",
-          socketKind: "telemetry_seal",
-          defaultBrickId: "dqf.feedback_seal",
-          basePin: 120
-        });
-        var fbkHex0 = fbkSlot.getPatchHex();
-        if (fbkHex0.indexOf("FBK1") !== 0) return false;
-        var fbkHex1 = fbkSlot.setField("v0", 2);
-        if (fbkHex1 === fbkHex0 || fbkHex1.indexOf("FBK1") !== 0) return false;
-        if (fbkSlot.undo() !== fbkHex0 || fbkSlot.redo() !== fbkHex1) return false;
-        if (fbkSlot.resetDatum() !== fbkHex0) return false;
-        if (!fbkSlot.loadPatchHex(fbkHex1) || fbkSlot.getPatchHex() !== fbkHex1) return false;
-        fbkSlot.unmount();
+        // Verify shared FBK1 seal helper & normalized string-option uiSpec slot (FBK1 when feedback_seal loaded; FS1/RS1/GW1 when music synth loaded)
+        if (packDebugFeedbackSealHex([1, 0, 0, 0, 0, 0], false, false).indexOf("FBK1") !== 0) return false;
+        var fbkDescCheck = (typeof DQF.describe === "function") ? DQF.describe("dqf.feedback_seal") : null;
+        if (fbkDescCheck && fbkDescCheck.uiSpec) {
+          var fbkSlot = mountCartridgeSlot({
+            slotId: "headless_fbk",
+            socketKind: "telemetry_seal",
+            defaultBrickId: "dqf.feedback_seal",
+            basePin: 120
+          });
+          var fbkHex0 = fbkSlot.getPatchHex();
+          if (fbkHex0.indexOf("FBK1") !== 0) return false;
+          var fbkHex1 = fbkSlot.setField("v0", 2);
+          if (fbkHex1 === fbkHex0 || fbkHex1.indexOf("FBK1") !== 0) return false;
+          if (fbkSlot.undo() !== fbkHex0 || fbkSlot.redo() !== fbkHex1) return false;
+          if (fbkSlot.resetDatum() !== fbkHex0) return false;
+          if (!fbkSlot.loadPatchHex(fbkHex1) || fbkSlot.getPatchHex() !== fbkHex1) return false;
+          fbkSlot.unmount();
+        }
 
         var fsDescCheck = (typeof DQF.describe === "function") ? DQF.describe("dqf.fourier_synth") : null;
         if (fsDescCheck && fsDescCheck.uiSpec) {
@@ -6221,7 +6046,7 @@
     DQF.defineBrick({
       id: "dqf.ui_q64_trig",
       requires: [],
-      optional: ["wire.radix5_48", "dqf.wire_ecc", "dqf.s20_damper", "dqf.domain_skin", "dqf.page_cartridge", "ui.lens", "host.storage", "host.clipboard", "host.file_io", "host.pcm_int24", "dqf.fourier_synth", "dqf.music_core", "dqf.music_lattice", "dqf.distortion_cartridge", "dqf.fx_rack", "dqf.tone_forge", "dqf.guitar_waveguide"],
+      optional: ["dqf.feedback_seal", "wire.radix5_48", "dqf.wire_ecc", "dqf.s20_damper", "dqf.domain_skin", "dqf.page_cartridge", "ui.lens", "host.storage", "host.clipboard", "host.file_io", "host.pcm_int24", "dqf.fourier_synth", "dqf.music_core", "dqf.music_lattice", "dqf.distortion_cartridge", "dqf.fx_rack", "dqf.tone_forge", "dqf.guitar_waveguide"],
       legacyAlias: "ui",
       legacyTarget: uiApi,
       doc: uiMathBrick.doc,

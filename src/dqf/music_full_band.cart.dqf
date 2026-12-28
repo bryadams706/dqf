@@ -1,0 +1,428 @@
+CARTRIDGE dqf.full_band_kit (layer: 2, kind: "codec", inPin: "xx1_spec", outPin: "xx1_code", legacyAlias: "fullBandKit", rosetta: ["KERNEL", "L01", "L02", "S17", "S20", "S23"]) {
+  doc {
+    title: "12-Bit Full-Band Stereo Wall, Drum Articulation & Room-Depth Cartridge (KX1)",
+    summary: "Bijective 12-bit KX1 Full-Band Articulation & Stereo Wall Brick (49152..53247): coordinates 3-layer stereo double-tracked guitar walls, chord-rake rolls, swells/harmonics/chucks, 15 ms snare flams, thick room snares, 5-articulation hi-hats, 3-zone ride roar/bell, and Q20 big-room toms.",
+    in: "12-bit KX1 spec {guitarWallMode, snareFlamRoom, hatArticMode, rideWashMode, tomKickWeight, roomGlueLevel} or bar articulation query",
+    out: "Bijective KX1 integer [49152..53247], 32-bit 1-bit self-healing KX1 hex, zero-echo scrubbed rig metadata & deterministic per-bar articulation cues",
+    specRef: "ESSENCE-01",
+    patch: {
+      prefix: "KX1",
+      base: 49152,
+      span: 4096,
+      fields: [["guitarWallMode", 2], ["snareFlamRoom", 2], ["hatArticMode", 2], ["rideWashMode", 2], ["tomKickWeight", 2], ["roomGlueLevel", 2]]
+    },
+    guards: [
+      "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, Extended_Pictographic == 0.",
+      "Echo code: c on decodeKx12 (CLASS-17), maintain 4096-state bijection across [49152..53247], and repair all 32/32 MSB-first 1-bit KX1 flips.",
+      "Scrub all external pack/artist names at the Exclusion Fence (ESSENCE-01) and preserve L01 3-layer spectral separation across Strum, Center-Harmony & Octave-Lead."
+    ]
+  }
+  uiSpec {
+    socketKind: "music_shaper",
+    title: "KX1 Full-Band Wall & Articulation",
+    patchPrefix: "KX1",
+    controls: [
+      {
+        key: "guitarWallMode",
+        label: "Guitar Stereo Wall",
+        kind: "select",
+        min: 0,
+        max: 3,
+        def: 3,
+        options: ["0: Single Track", "1: True L/R Double Wall", "2: 3-Layer + Rake Roll", "3: Full Wall + Swell/Harm/Chuck"]
+      },
+      {
+        key: "snareFlamRoom",
+        label: "Snare Flam & Room",
+        kind: "select",
+        min: 0,
+        max: 3,
+        def: 2,
+        options: ["0: Dry Single", "1: Entry/Fill Flams", "2: Thick Room + Flams", "3: Arena Flam + Snares-Off"]
+      },
+      {
+        key: "hatArticMode",
+        label: "Hi-Hat Vocabulary",
+        kind: "select",
+        min: 0,
+        max: 3,
+        def: 3,
+        options: ["0: Closed/Open", "1: +Foot Pedal Chick", "2: +Heavy Bark & Pedal", "3: Full 5-Artic + Open-Close"]
+      },
+      {
+        key: "rideWashMode",
+        label: "Ride Cymbal Zones",
+        kind: "select",
+        min: 0,
+        max: 3,
+        def: 3,
+        options: ["0: 20in Tip", "1: 22in Wide Crash-Ride", "2: Wild Shoulder + Bell", "3: Full 3-Zone Dynamic"]
+      },
+      {
+        key: "tomKickWeight",
+        label: "Kick & Tom Weight",
+        kind: "select",
+        min: 0,
+        max: 3,
+        def: 3,
+        options: ["0: Classic Tight", "1: Sub-Click Rock Kick", "2: Q20 Big-Room Toms", "3: Full Sub-Kick + Big Toms"]
+      },
+      {
+        key: "roomGlueLevel",
+        label: "Studio Room Glue",
+        kind: "select",
+        min: 0,
+        max: 3,
+        def: 2,
+        options: ["0: Booth (950 bps)", "1: Wood Room (1450 bps)", "2: Wide Overhead (1950 bps)", "3: Arena (-4,3)? (2426 bps)"]
+      }
+    ]
+  }
+
+  / wedge z2Port = bind("z2.p0_quadrature");
+  / wedge prngPort = bind("dqf.prng_weyl");
+
+  ^ incline CEIL_SQ53 : int[94906265..94906265] = 94906265;
+  ^ incline KX1_BASE : int[49152..49152] (export: true) = 49152;
+  ^ incline KX1_SPAN : int[4096..4096] (export: true) = 4096;
+  ^ incline KX1_LIMIT : int[53248..53248] = 53248;
+  ^ incline ROOM_WET_BPS_4 : intList (export: true) = [950, 1450, 1950, 2426];
+  ^ incline KX_PRESETS_6 : table (export: true) = [
+    {
+      id: "full_studio_wall",
+      label: "Full Studio Band Wall (3-Layer L/R+Center Guitars, Flams, 5-Artic Hats, Shoulder Ride & Big-Room Toms)",
+      spec: { guitarWallMode: 3, snareFlamRoom: 2, hatArticMode: 3, rideWashMode: 3, tomKickWeight: 3, roomGlueLevel: 2 }
+    },
+    {
+      id: "heavy_grunge_arena",
+      label: "Heavy Grunge / Arena Wall (Wide L/R Fuzz Wall, Arena Room Snare Flams, Bark Hats & (-4,3)? 2426 bps Room)",
+      spec: { guitarWallMode: 3, snareFlamRoom: 3, hatArticMode: 2, rideWashMode: 3, tomKickWeight: 3, roomGlueLevel: 3 }
+    },
+    {
+      id: "tight_metal_precision",
+      label: "Tight Heavy Metal Precision (Double-Track Chug Wall, Click-to-50Hz Kick, Crisp Flams & Bell Ride)",
+      spec: { guitarWallMode: 2, snareFlamRoom: 1, hatArticMode: 2, rideWashMode: 2, tomKickWeight: 3, roomGlueLevel: 1 }
+    },
+    {
+      id: "warm_vintage_pocket",
+      label: "Warm Vintage Funk / Indie Pocket (15in Warm Hats, Open-Close Choke, Pedal Chick & 42ms Funk Chucks)",
+      spec: { guitarWallMode: 3, snareFlamRoom: 1, hatArticMode: 3, rideWashMode: 1, tomKickWeight: 2, roomGlueLevel: 1 }
+    },
+    {
+      id: "ambient_swell_postrock",
+      label: "Atmospheric Swell & Bell Harmonics (680ms Stereo Volume Swells, 12th-Fret Harmonics & 22in Crash-Ride)",
+      spec: { guitarWallMode: 3, snareFlamRoom: 3, hatArticMode: 1, rideWashMode: 3, tomKickWeight: 2, roomGlueLevel: 3 }
+    },
+    {
+      id: "classic_dry_bypass",
+      label: "Classic Dry Single-Track Kit (Legacy Pre-KX1 Voicing)",
+      spec: { guitarWallMode: 0, snareFlamRoom: 0, hatArticMode: 0, rideWashMode: 0, tomKickWeight: 0, roomGlueLevel: 0 }
+    }
+  ];
+
+  @ anchor datum #@(0, 0) { guitarWallMode: 3, snareFlamRoom: 2, hatArticMode: 3, rideWashMode: 3, tomKickWeight: 3, roomGlueLevel: 2 }
+
+  > gradient extractCleanPatchHex8 (params: ["patchStr", "pfxUpper"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((patchStr || "")).trim();
+      IF ((s.slice(0, 3).toUpperCase() == pfxUpper)) {
+        SET s = s.slice(3);
+      }
+      LET out = "";
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF (((((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 70))) || ((cc >= 97) && (cc <= 102)))) {
+          SET out += s.charAt(i);
+        }
+      }
+      RETURN out;
+    }
+  }
+  > gradient isWordCharCodeV3 (params: ["cc"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN (((((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 90))) || ((cc >= 97) && (cc <= 122))) || (cc == 95));
+    }
+  }
+  > gradient hasAnyWordCiV3 (params: ["text", "words"], role: "diverge_view", export: false) {
+    = MESH {
+      LET low = STR_VAL((text || "")).toLowerCase();
+      LET n = low.length;
+      FOR w IN 0 ..< words.length {
+        LET pat = words[w];
+        LET m = pat.length;
+        LET pos = 0;
+        WHILE_BOUNDED ((pos <= (n - m)), 1048576) {
+          LET idx = low.indexOf(pat, pos);
+          IF ((idx < 0)) {
+            BREAK;
+          }
+          LET beforeOk = ((idx == 0) || (!isWordCharCodeV3(low.charCodeAt((idx - 1)))));
+          LET afterOk = (((idx + m) >= n) || (!isWordCharCodeV3(low.charCodeAt((idx + m)))));
+          IF ((beforeOk && afterOk)) {
+            RETURN true;
+          }
+          SET pos = (idx + 1);
+        }
+      }
+      RETURN false;
+    }
+  }
+  > gradient hasAnySubCiV3 (params: ["text", "subs"], role: "diverge_view", export: false) {
+    = MESH {
+      LET low = STR_VAL((text || "")).toLowerCase();
+      FOR i IN 0 ..< subs.length {
+        IF ((low.indexOf(subs[i]) >= 0)) {
+          RETURN true;
+        }
+      }
+      RETURN false;
+    }
+  }
+  > gradient clampInt (params: ["v", "lo", "hi"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = TRUNC_INT((v || 0));
+      RETURN ((n < lo) ? lo : ((n > hi) ? hi : CLEAN_ZERO(n)));
+    }
+  }
+  > gradient crc16Kx1 (params: ["word16"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = 65535;
+      LET w = (word16 & 65535);
+      FOR b IN 0 ..< 16 {
+        LET bit = ((SHR_U32(w, b) ^ crc) & 1);
+        SET crc = SHR_U32(crc, 1);
+        IF (bit) {
+          SET crc = (crc) ^ (40961);
+        }
+      }
+      RETURN ((crc ^ 61909) & 65535);
+    }
+  }
+  > gradient byteToHex2 (params: ["bv"], role: "diverge_view", export: false) {
+    = MESH {
+      LET h = (bv & 255).toString(16).toUpperCase();
+      RETURN ((h.length < 2) ? ("0" + h) : h);
+    }
+  }
+  > gradient encodeKx12 (params: ["specIn"], primary: "encode", role: "mesh") {
+    = MESH {
+      IF ((((TYPEOF(specIn) == "number") && (specIn >= KX1_BASE)) && (specIn < KX1_LIMIT))) {
+        RETURN TRUNC_INT(specIn);
+      }
+      LET s = (specIn || {});
+      LET gw = clampInt(((s.guitarWallMode == undefined) ? 3 : s.guitarWallMode), 0, 3);
+      LET sf = clampInt(((s.snareFlamRoom == undefined) ? 2 : s.snareFlamRoom), 0, 3);
+      LET ha = clampInt(((s.hatArticMode == undefined) ? 3 : s.hatArticMode), 0, 3);
+      LET rw = clampInt(((s.rideWashMode == undefined) ? 3 : s.rideWashMode), 0, 3);
+      LET tk = clampInt(((s.tomKickWeight == undefined) ? 3 : s.tomKickWeight), 0, 3);
+      LET rg = clampInt(((s.roomGlueLevel == undefined) ? 2 : s.roomGlueLevel), 0, 3);
+      LET off12 = ((((((gw & 3) | SHL_I32((sf & 3), 2)) | SHL_I32((ha & 3), 4)) | SHL_I32((rw & 3), 6)) | SHL_I32((tk & 3), 8)) | SHL_I32((rg & 3), 10));
+      RETURN (KX1_BASE + off12);
+    }
+  }
+  > gradient decodeKx12 (params: ["codeIn"], role: "diverge_view") {
+    = MESH {
+      IF (((TYPEOF(codeIn) != "number") || (!IS_SAFE_INT(codeIn)))) {
+        RAISE_RANGE(("KX1 descriptor out of [49152..53247] range: " + STR_VAL(codeIn)));
+      }
+      LET c = TRUNC_INT(codeIn);
+      IF ((((c < KX1_BASE) || (c >= KX1_LIMIT)) || (c > CEIL_SQ53))) {
+        RAISE_RANGE(("KX1 descriptor out of [49152..53247] range: " + c));
+      }
+      LET off = (c - KX1_BASE);
+      LET rg = (SHR_U32(off, 10) & 3);
+      RETURN { code: c, guitarWallMode: (off & 3), snareFlamRoom: (SHR_U32(off, 2) & 3), hatArticMode: (SHR_U32(off, 4) & 3), rideWashMode: (SHR_U32(off, 6) & 3), tomKickWeight: (SHR_U32(off, 8) & 3), roomGlueLevel: rg, roomWetBps: ROOM_WET_BPS_4[rg] };
+    }
+  }
+  > gradient packPatchHex (params: ["codeOrSpec"], role: "diverge_view") {
+    = MESH {
+      LET c = (((TYPEOF(codeOrSpec) == "object") && (codeOrSpec != null)) ? encodeKx12(codeOrSpec) : TRUNC_INT(codeOrSpec));
+      IF (((c < KX1_BASE) || (c >= KX1_LIMIT))) {
+        RAISE_RANGE("packPatchHex expects KX1 code in [49152..53247].");
+      }
+      LET tag = crc16Kx1(c);
+      RETURN (((("KX1" + byteToHex2((SHR_U32(c, 8) & 255))) + byteToHex2((c & 255))) + byteToHex2((SHR_U32(tag, 8) & 255))) + byteToHex2((tag & 255)));
+    }
+  }
+  > gradient unpackAndHealPatchHex__checkBuf (params: ["_ctx_unpackAndHealPatchHex", "b"], role: "diverge_view", export: false) {
+    = MESH {
+      LET w = ((SHL_I32(b[0], 8) | b[1]) & 65535);
+      LET t = ((SHL_I32(b[2], 8) | b[3]) & 65535);
+      RETURN (((w >= KX1_BASE) && (w < KX1_LIMIT)) && (crc16Kx1(w) == t));
+    }
+  }
+  > gradient unpackAndHealPatchHex (params: ["patchStr"], role: "diverge_view") {
+    = MESH {
+      LET _ctx_unpackAndHealPatchHex = {};
+      LET clean = extractCleanPatchHex8(patchStr, "KX1");
+      IF ((clean.length != 8)) {
+        LET d0 = encodeKx12(KX_PRESETS_6[0].spec);
+        LET dec0 = decodeKx12(d0);
+        RETURN { ok: false, valid: 0, healed: false, code: d0, spec: dec0, decoded: dec0, healedBit: -1, flippedBit: -1, hex: "" };
+      }
+      LET buf = NEW_U8(4);
+      FOR i IN 0 ..< 4 {
+        SET buf[i] = (PARSE_INT16(clean.slice((i * 2), ((i * 2) + 2))) & 255);
+      }
+      LET healedBit = -1;
+      IF ((!unpackAndHealPatchHex__checkBuf(_ctx_unpackAndHealPatchHex, buf))) {
+        FOR bit IN 0 ..< 32 {
+          LET byteIdx = SHR_U32(bit, 3);
+          LET mask = SHL_I32(1, (7 - (bit & 7)));
+          SET buf[byteIdx] = (buf[byteIdx]) ^ (mask);
+          IF (unpackAndHealPatchHex__checkBuf(_ctx_unpackAndHealPatchHex, buf)) {
+            SET healedBit = bit;
+            BREAK;
+          }
+          SET buf[byteIdx] = (buf[byteIdx]) ^ (mask);
+        }
+      }
+      IF ((!unpackAndHealPatchHex__checkBuf(_ctx_unpackAndHealPatchHex, buf))) {
+        LET df = encodeKx12(KX_PRESETS_6[0].spec);
+        LET decF = decodeKx12(df);
+        RETURN { ok: false, valid: 0, healed: false, code: df, spec: decF, decoded: decF, healedBit: -1, flippedBit: -1, hex: "" };
+      }
+      LET word = ((SHL_I32(buf[0], 8) | buf[1]) & 65535);
+      LET decW = decodeKx12(word);
+      RETURN { ok: true, valid: 1, healed: (healedBit >= 0), code: word, spec: decW, decoded: decW, healedBit: healedBit, flippedBit: healedBit, hex: packPatchHex(word) };
+    }
+  }
+  > gradient getPresetById (params: ["idIn"], role: "diverge_view") {
+    = MESH {
+      LET key = STR_VAL((idIn || ""));
+      FOR i IN 0 ..< KX_PRESETS_6.length {
+        IF ((KX_PRESETS_6[i].id == key)) {
+          RETURN KX_PRESETS_6[i];
+        }
+      }
+      RETURN KX_PRESETS_6[0];
+    }
+  }
+  > gradient resolveAutoKx12ForGenre (params: ["genreIdIn", "ampProfileIn"], role: "diverge_view") {
+    = MESH {
+      LET gid = STR_VAL((genreIdIn || ""));
+      LET ap = TRUNC_INT(((ampProfileIn == undefined) ? 1 : ampProfileIn));
+      IF (((((gid == "synth_outrun") || (gid == "chip_arcade")) || (ap == 4)) || (ap == 5))) {
+        RETURN encodeKx12({ guitarWallMode: 1, snareFlamRoom: 1, hatArticMode: 1, rideWashMode: 1, tomKickWeight: 1, roomGlueLevel: 1 });
+      }
+      IF (((gid == "modal_funk_jazz") || (gid == "chicago_blues"))) {
+        RETURN encodeKx12(KX_PRESETS_6[3].spec);
+      }
+      IF (((gid == "apc_duplex12") || (gid == "dqf_orbital_ji"))) {
+        RETURN encodeKx12(KX_PRESETS_6[4].spec);
+      }
+      IF ((gid == "pumpkins_dream")) {
+        RETURN encodeKx12(KX_PRESETS_6[1].spec);
+      }
+      RETURN encodeKx12(KX_PRESETS_6[0].spec);
+    }
+  }
+  > gradient peelSpecimenEssence (params: ["rawDescIn"], role: "diverge_view") {
+    = MESH {
+      LET s = STR_VAL((rawDescIn || "")).toLowerCase();
+      LET gw = (hasAnyWordCiV3(s, ["harmony", "strum", "double", "wall", "swell", "harmonic", "chuck"]) ? 3 : (hasAnyWordCiV3(s, ["chord", "roll"]) ? 2 : 1));
+      LET sf = (hasAnyWordCiV3(s, ["flam", "sizzle", "thick", "big"]) ? (hasAnyWordCiV3(s, ["off"]) ? 3 : 2) : 1);
+      LET ha = (hasAnyWordCiV3(s, ["open_close", "open-close", "warm", "bark", "pedal"]) ? 3 : 2);
+      LET rw = (hasAnyWordCiV3(s, ["shoulder", "crash_ride", "zing", "bell"]) ? 3 : 1);
+      LET tk = (hasAnyWordCiV3(s, ["floor", "rack", "metal", "heavy"]) ? 3 : 2);
+      LET rg = (hasAnyWordCiV3(s, ["arena", "big", "room", "wet"]) ? 2 : 1);
+      LET code = encodeKx12({ guitarWallMode: gw, snareFlamRoom: sf, hatArticMode: ha, rideWashMode: rw, tomKickWeight: tk, roomGlueLevel: rg });
+      RETURN { kxCode12: code, kxHex: packPatchHex(code), unityPartitionBps: [5858, 2426, 1005, 711], decoded: decodeKx12(code) };
+    }
+  }
+  > gradient planBarArticulation (params: ["kxCodeIn", "barCtxIn", "seedU32In"], role: "diverge_view") {
+    = MESH {
+      LET cfg = ((((TYPEOF(kxCodeIn) == "number") && (kxCodeIn >= KX1_BASE)) && (kxCodeIn < KX1_LIMIT)) ? decodeKx12(kxCodeIn) : decodeKx12(encodeKx12((kxCodeIn || KX_PRESETS_6[0].spec))));
+      LET ctx = (barCtxIn || {});
+      LET barIdx = MAX_INT(0, TRUNC_INT((ctx.barIdx || 0)));
+      LET secKind = STR_VAL((ctx.secKind || "verse1"));
+      LET isLoud = BOOL_VAL(ctx.loud);
+      LET isEntry = BOOL_VAL(ctx.isSectionEntry);
+      LET isEnd = BOOL_VAL(ctx.isSectionEnd);
+      LET pulses = MAX_INT(4, TRUNC_INT((ctx.pulses || 8)));
+      LET mix = prngPort.ops.mixU32(TO_U32((TO_U32(seedU32In) ^ ((barIdx + 1) * 2246822519))));
+      LET useFlamOnBackbeat = false;
+      LET flamPulse = -1;
+      IF ((cfg.snareFlamRoom >= 1)) {
+        IF ((isEnd && (pulses >= 6))) {
+          SET useFlamOnBackbeat = true;
+          SET flamPulse = (pulses - 2);
+        } ELIF (((isLoud && isEntry) && (pulses >= 8))) {
+          SET useFlamOnBackbeat = true;
+          SET flamPulse = 6;
+        } ELIF (((((cfg.snareFlamRoom >= 2) && isLoud) && (((barIdx + (mix & 1)) & 3) == 3)) && (pulses >= 8))) {
+          SET useFlamOnBackbeat = true;
+          SET flamPulse = 6;
+        }
+      }
+      LET hatAccentPulse = -1;
+      LET hatAccentKind = "hat_o";
+      IF ((cfg.hatArticMode >= 2)) {
+        LET candSlot = (((SHR_U32(mix, 3) & 1) == 0) ? (pulses - 1) : MAX_INT(1, (TRUNC_DIV(pulses, 2) - 1)));
+        SET hatAccentPulse = candSlot;
+        SET hatAccentKind = (((cfg.hatArticMode == 3) && (((barIdx + SHR_U32(mix, 5)) & 1) == 0)) ? "hat_open_close" : "hat_bark");
+      }
+      LET pedalChickMask = 0;
+      IF ((cfg.hatArticMode >= 1)) {
+        FOR p IN 0 ..< MIN_INT(16, pulses) {
+          IF ((isLoud ? ((p & 1) == 1) : ((p & 1) == 0))) {
+            SET pedalChickMask = (pedalChickMask) | (SHL_I32(1, p));
+          }
+        }
+      }
+      LET useAmbientSwell = BOOL_VAL(((((cfg.guitarWallMode == 3) && (!isLoud)) && (((secKind == "intro") || (secKind == "bridge")) || (secKind == "breakdown"))) && ((barIdx & 1) == 0)));
+      LET useBellHarmonic = BOOL_VAL((((cfg.guitarWallMode == 3) && (!isLoud)) && (((barIdx + (SHR_U32(mix, 7) & 1)) & 1) == 1)));
+      LET useChordRake = BOOL_VAL(((cfg.guitarWallMode >= 2) && (isEntry || ((barIdx & 1) == 0))));
+      RETURN { kxCode12: cfg.code, doubleTrackWall: (cfg.guitarWallMode >= 1), centerMidHarmony: (cfg.guitarWallMode >= 2), octaveLiftLead: ((cfg.guitarWallMode >= 2) && isLoud), useChordRake: useChordRake, rakeStepSamples: (672 + (SHR_U32(mix, 9) & 127)), useAmbientSwell: useAmbientSwell, useBellHarmonic: useBellHarmonic, useFunkChuck: (cfg.guitarWallMode == 3), snareProfileOverride: (((cfg.snareFlamRoom >= 2) && isLoud) ? 4 : -1), useSnaresOffQuiet: BOOL_VAL((((cfg.snareFlamRoom == 3) && (!isLoud)) && (secKind == "breakdown"))), useFlam: useFlamOnBackbeat, flamPulse: flamPulse, hatAccentPulse: hatAccentPulse, hatAccentKind: hatAccentKind, useWarm15Hat: BOOL_VAL(((cfg.hatArticMode == 3) && (!isLoud))), pedalChickMask: pedalChickMask, chorusRideVoice: ((cfg.rideWashMode >= 2) ? "ride_shoulder" : "ride"), rideBellMask: ((cfg.rideWashMode >= 2) ? (1 | SHL_I32(1, MAX_INT(2, (TRUNC_DIV(pulses, 2) - 1)))) : 0), kickVoice: ((((cfg.tomKickWeight == 1) || (cfg.tomKickWeight == 3)) && isLoud) ? "kick_metal" : "kick"), useBigRoomToms: (cfg.tomKickWeight >= 2), roomWetBps: cfg.roomWetBps };
+    }
+  }
+  > gradient decodeKx12OrHex (params: ["codeOrHex"], primary: "decode", role: "diverge_view", export: false) {
+    = MESH {
+      IF ((TYPEOF(codeOrHex) == "string")) {
+        RETURN unpackAndHealPatchHex(codeOrHex).spec;
+      }
+      RETURN decodeKx12(codeOrHex);
+    }
+  }
+
+  ! breaker verify_full_band_kit {
+    runtime_checks {
+      FOR c IN KX1_BASE ..< KX1_LIMIT {
+        LET dec = decodeKx12(c);
+        ASSERT(!(((dec.code != c) || (encodeKx12(dec) != c))));
+      }
+      LET refCode = encodeKx12(KX_PRESETS_6[0].spec);
+      LET refHex = packPatchHex(refCode);
+      LET raw4 = NEW_U8(4);
+      FOR bi IN 0 ..< 4 {
+        SET raw4[bi] = PARSE_INT16(refHex.slice((3 + (bi * 2)), (5 + (bi * 2))));
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mut = NEW_U8(raw4);
+        SET mut[SHR_U32(bit, 3)] = (mut[SHR_U32(bit, 3)]) ^ (SHL_I32(1, (7 - (bit & 7))));
+        LET badHex = (((("KX1" + byteToHex2(mut[0])) + byteToHex2(mut[1])) + byteToHex2(mut[2])) + byteToHex2(mut[3]));
+        LET healed = unpackAndHealPatchHex(badHex);
+        ASSERT(!((((((!healed.ok) || (!healed.healed)) || (healed.code != refCode)) || (healed.healedBit != bit)) || (healed.hex != refHex))));
+      }
+      LET peeled = peelSpecimenEssence("SentinelArtist PackBrand snare_flam_hard sizzle_thick_big hat_open_close harmony strum");
+      LET ser = JSON_ENCODE(peeled);
+      ASSERT(!(hasAnySubCiV3(ser, ["sentinelartist", "packbrand"])));
+      ASSERT(!(((((peeled.unityPartitionBps[0] + peeled.unityPartitionBps[1]) + peeled.unityPartitionBps[2]) + peeled.unityPartitionBps[3]) != 10000)));
+      LET s0 = 2654435769;
+      LET s1 = prngPort.stepFwd(s0);
+      ASSERT(!((prngPort.stepRev(s1) != s0)));
+      LET planA = planBarArticulation(refCode, { barIdx: 3, secKind: "chorus1", loud: true, pulses: 8 }, s0);
+      LET diverged = false;
+      LET cur = s0;
+      FOR w IN 0 ..< 8 {
+        SET cur = prngPort.stepFwd(cur);
+        LET planB = planBarArticulation(refCode, { barIdx: 3, secKind: "chorus1", loud: true, pulses: 8 }, cur);
+        IF ((((planB.hatAccentPulse != planA.hatAccentPulse) || (planB.rakeStepSamples != planA.rakeStepSamples)) || (planB.useFlam != planA.useFlam))) {
+          SET diverged = true;
+        }
+      }
+      ASSERT((diverged && (CEIL_SQ53 == 94906265)));
+    }
+  }
+  SEAL LEN:20610 | BLK:256 | CRC16:0x8D1D | F257:198 | F65537:33554 | ECC62:Ao439hGYzGQA4g182D4iUGtFCvaEUi0n9C2U8yh7kM5Gp487CaP1pWFVO57fARj53wDk0BoTG83DSeFEbEUs2IS5m20xj7CK4Mb6YxA8UDBQ8fx1JmFCt1Wz9qyE9I8Wn45g3ENAYW9nd2q95HVAIl7ne8DI9TQAWDCkM3gG7uk6VHGGM5MYBam5rU3S4Fr15Du08dEa11RDAlwCma7cq59w1vMDIT21xDbgBFp8WbDTpCjU83c
+}

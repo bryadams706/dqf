@@ -1,0 +1,693 @@
+-- ============================================================================
+-- src/dqf/lz62_bundle.cart.dqf — Pure-Integer DQF-LZ62 62-Slot Dictionary
+-- Compressor & Chiral16-Sealed Tree Bundler (v3)
+-- Bricks: wire.lz62, wire.lz62_bundle -> src/lz62_bundle.js (RAW_BLOCK == 0, Regex == 0)
+-- ============================================================================
+
+CARTRIDGE wire.lz62 (
+  layer: 0,
+  kind: "codec",
+  out: "src/lz62_bundle.js",
+  installer: "install_lz62_bundle",
+  inPin: "utf8_wire",
+  outPin: "utf8_wire",
+  legacyAlias: "lz62",
+  mirrorOpsOnBrick: true,
+  attachToAlias: ["wire", "lz62"],
+  rosetta: ["KERNEL", "L02"]
+) {
+  doc {
+    summary: "Deterministic 62-slot dictionary string compressor (DQF-LZ62).",
+    in: "UTF-8 string payload",
+    out: "1-char compression flag + LZ62 dictionary-packed body string",
+    guards: [
+      "Escape literal '~' as '~~' before 62-slot token substitution so unpack is 100% lossless on arbitrary UTF-8."
+    ]
+  }
+
+  @ anchor datum #@(0, 0) [0, 0]
+
+  ^ incline LZ62_CHARS : str = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+  > gradient isLzWordCode (params: ["code", "allowSlash"], role: "diverge_view", export: false) {
+    = MESH {
+      IF ((code >= 65 && code <= 90) || (code >= 97 && code <= 122) || (code >= 48 && code <= 57)) {
+        RETURN true;
+      }
+      IF (code == 95 || code == 45) {
+        RETURN true;
+      }
+      IF (allowSlash && code == 47) {
+        RETURN true;
+      }
+      RETURN false;
+    }
+  }
+
+  > gradient sortLzCands (params: ["cands", "tieLex"], role: "diverge_view", export: false) {
+    = MESH {
+      FOR i IN 1 ..< cands.length {
+        LET cur = cands[i];
+        LET j = i - 1;
+        WHILE_BOUNDED(
+          j >= 0 && (cands[j].gain < cur.gain || (tieLex && cands[j].gain == cur.gain && cands[j].word > cur.word)),
+          65536
+        ) {
+          SET cands[j + 1] = cands[j];
+          SET j = j - 1;
+        }
+        SET cands[j + 1] = cur;
+      }
+      RETURN cands;
+    }
+  }
+
+  > gradient pack (params: ["rawStr"], role: "diverge_view") {
+    = MESH {
+      LET src = STR_VAL(rawStr || "");
+      IF (src.length < 24) {
+        RETURN { compressed: false, dict: [], body: src, savedBytes: 0 };
+      }
+      LET esc = src.split("~").join("~~");
+      LET counts = EMPTY_MAP();
+      LET wordTokens = [];
+      LET pos = 0;
+      WHILE_BOUNDED(pos < esc.length, 2097152) {
+        IF (!isLzWordCode(esc.charCodeAt(pos), false)) {
+          SET pos = pos + 1;
+          CONTINUE;
+        }
+        LET runEnd = pos + 1;
+        WHILE_BOUNDED(runEnd < esc.length && (runEnd - pos) < 20 && isLzWordCode(esc.charCodeAt(runEnd), false), 32) {
+          SET runEnd = runEnd + 1;
+        }
+        IF ((runEnd - pos) >= 3) {
+          LET w = esc.slice(pos, runEnd);
+          IF (w.length >= 4) {
+            SET counts[w] = (counts[w] || 0) + 1;
+          }
+          CALL wordTokens.push({ w: w, start: pos, end: runEnd });
+        }
+        SET pos = runEnd;
+      }
+      FOR bi IN 0 ..< (wordTokens.length - 1) {
+        LET tA = wordTokens[bi];
+        LET tB = wordTokens[bi + 1];
+        IF (tB.start == tA.end + 1 && esc.charAt(tA.end) == " ") {
+          LET bg = tA.w + " " + tB.w;
+          IF (bg.length >= 8 && bg.length <= 28) {
+            SET counts[bg] = (counts[bg] || 0) + 1;
+          }
+        }
+      }
+      LET cands = [];
+      LET keys = MAP_KEYS(counts);
+      FOR i IN 0 ..< keys.length {
+        LET kw = keys[i];
+        LET fq = counts[kw];
+        IF (fq < 2) {
+          CONTINUE;
+        }
+        LET gain = (kw.length - 2) * fq - (kw.length + 2);
+        IF (gain > 2) {
+          CALL cands.push({ word: kw, gain: gain });
+        }
+      }
+      IF (!cands.length) {
+        RETURN { compressed: false, dict: [], body: src, savedBytes: 0 };
+      }
+      CALL sortLzCands(cands, false);
+
+      LET dict = [];
+      LET body = esc;
+      FOR c IN 0 ..< cands.length {
+        IF (dict.length >= 62) {
+          BREAK;
+        }
+        LET target = cands[c].word;
+        LET parts = body.split(target);
+        LET hits = parts.length - 1;
+        LET realGain = (target.length - 2) * hits - (target.length + 1);
+        IF (realGain > 1) {
+          LET slotChar = LZ62_CHARS.charAt(dict.length);
+          CALL dict.push(target);
+          SET body = parts.join("~" + slotChar);
+        }
+      }
+      IF (!dict.length) {
+        RETURN { compressed: false, dict: [], body: src, savedBytes: 0 };
+      }
+      LET packed = dict.join(CHAR_FROM_CODE(31)) + CHAR_FROM_CODE(30) + body;
+      LET rawBytes = UTF8_ENCODE(src).length;
+      LET packedBytes = UTF8_ENCODE(packed).length;
+      IF (packedBytes >= rawBytes) {
+        RETURN { compressed: false, dict: [], body: src, savedBytes: 0 };
+      }
+      RETURN { compressed: true, dict: dict, body: packed, savedBytes: rawBytes - packedBytes };
+    }
+  }
+
+  > gradient packV2 (params: ["rawStr"], role: "diverge_view") {
+    = MESH {
+      LET src = STR_VAL(rawStr || "");
+      IF (src.length < 24) {
+        RETURN { compressed: false, dict: [], body: src, savedBytes: 0 };
+      }
+      LET esc = src.split("~").join("~~");
+      LET counts = EMPTY_MAP();
+      LET wordTokens = [];
+      LET pos = 0;
+      WHILE_BOUNDED(pos < esc.length, 2097152) {
+        IF (!isLzWordCode(esc.charCodeAt(pos), true)) {
+          SET pos = pos + 1;
+          CONTINUE;
+        }
+        LET runEnd = pos + 1;
+        WHILE_BOUNDED(runEnd < esc.length && (runEnd - pos) < 24 && isLzWordCode(esc.charCodeAt(runEnd), true), 32) {
+          SET runEnd = runEnd + 1;
+        }
+        IF ((runEnd - pos) >= 3) {
+          LET w = esc.slice(pos, runEnd);
+          IF (w.length >= 4) {
+            SET counts[w] = (counts[w] || 0) + 1;
+          }
+          CALL wordTokens.push({ w: w, start: pos, end: runEnd });
+        }
+        SET pos = runEnd;
+      }
+      FOR bi IN 0 ..< (wordTokens.length - 1) {
+        LET tA = wordTokens[bi];
+        LET tB = wordTokens[bi + 1];
+        LET sep1 = esc.slice(tA.end, tB.start);
+        IF (sep1.length >= 1 && sep1.length <= 3 && sep1.indexOf("\r") < 0 && sep1.indexOf("\n") < 0 && sep1.indexOf("~") < 0) {
+          LET bg = tA.w + sep1 + tB.w;
+          IF (bg.length >= 7 && bg.length <= 32) {
+            SET counts[bg] = (counts[bg] || 0) + 1;
+          }
+          IF (bi + 2 < wordTokens.length) {
+            LET tC = wordTokens[bi + 2];
+            LET sep2 = esc.slice(tB.end, tC.start);
+            IF (sep2.length >= 1 && sep2.length <= 3 && sep2.indexOf("\r") < 0 && sep2.indexOf("\n") < 0 && sep2.indexOf("~") < 0) {
+              LET tg = bg + sep2 + tC.w;
+              IF (tg.length >= 11 && tg.length <= 36) {
+                SET counts[tg] = (counts[tg] || 0) + 1;
+              }
+            }
+          }
+        }
+      }
+      LET cands = [];
+      LET keys = MAP_KEYS(counts);
+      FOR i IN 0 ..< keys.length {
+        LET kw = keys[i];
+        LET fq = counts[kw];
+        IF (fq < 2) {
+          CONTINUE;
+        }
+        LET gain = (kw.length - 2) * fq - (kw.length + 3);
+        IF (gain > 2) {
+          CALL cands.push({ word: kw, gain: gain });
+        }
+      }
+      IF (!cands.length) {
+        RETURN { compressed: false, dict: [], body: src, savedBytes: 0 };
+      }
+      CALL sortLzCands(cands, true);
+
+      LET dict = [];
+      LET body = esc;
+      LET pool = cands.slice(0, 240);
+      WHILE_BOUNDED(dict.length < 62 && pool.length > 0, 128) {
+        LET bestIdx = -1;
+        LET bestGain = 1;
+        LET scanLim = MIN_INT(pool.length, 48);
+        FOR p IN 0 ..< scanLim {
+          LET candW = pool[p].word;
+          IF (candW.indexOf("~") >= 0 && candW.indexOf("~~") < 0) {
+            CONTINUE;
+          }
+          LET hits = body.split(candW).length - 1;
+          LET rg = (candW.length - 2) * hits - (candW.length + 2);
+          IF (rg > bestGain) {
+            SET bestGain = rg;
+            SET bestIdx = p;
+          }
+        }
+        IF (bestIdx < 0) {
+          BREAK;
+        }
+        LET chosen = pool.splice(bestIdx, 1)[0].word;
+        LET slotChar = LZ62_CHARS.charAt(dict.length);
+        CALL dict.push(chosen);
+        SET body = body.split(chosen).join("~" + slotChar);
+      }
+      IF (!dict.length) {
+        RETURN { compressed: false, dict: [], body: src, savedBytes: 0 };
+      }
+      LET packed = dict.join(CHAR_FROM_CODE(31)) + CHAR_FROM_CODE(30) + body;
+      LET rawBytes = UTF8_ENCODE(src).length;
+      LET packedBytes = UTF8_ENCODE(packed).length;
+      IF (packedBytes >= rawBytes) {
+        RETURN { compressed: false, dict: [], body: src, savedBytes: 0 };
+      }
+      RETURN { compressed: true, dict: dict, body: packed, savedBytes: rawBytes - packedBytes };
+    }
+  }
+
+  > gradient expandWithDict (params: ["body", "dict"], role: "diverge_view") {
+    = MESH {
+      LET out = "";
+      LET i = 0;
+      WHILE_BOUNDED(i < body.length, 2097152) {
+        LET ch = body.charAt(i);
+        IF (ch == "~" && i + 1 < body.length) {
+          LET nxt = body.charAt(i + 1);
+          IF (nxt == "~") {
+            SET out = out + "~";
+            SET i = i + 2;
+            CONTINUE;
+          }
+          LET slot = LZ62_CHARS.indexOf(nxt);
+          IF (slot >= 0 && slot < dict.length) {
+            SET out = out + dict[slot];
+            SET i = i + 2;
+            CONTINUE;
+          }
+        }
+        SET out = out + ch;
+        SET i = i + 1;
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient unpack (params: ["packedStr", "isCompressed"], role: "diverge_view") {
+    = MESH {
+      IF (!isCompressed) {
+        RETURN packedStr;
+      }
+      LET sepCh = CHAR_FROM_CODE(30);
+      LET sepIdx = packedStr.indexOf(sepCh);
+      IF (sepIdx < 0) {
+        RAISE_ERR("Malformed DQF-LZ62 header.");
+      }
+      LET dictPart = packedStr.slice(0, sepIdx);
+      LET body = packedStr.slice(sepIdx + 1);
+      LET dict = dictPart ? dictPart.split(CHAR_FROM_CODE(31)) : [];
+      RETURN expandWithDict(body, dict);
+    }
+  }
+
+  > gradient encode (params: ["text"], role: "bijective_codec", primary: "encode") {
+    % LEVER {
+      LET r = pack(text);
+      RETURN (r.compressed ? "1" : "0") + r.body;
+    }
+  }
+
+  > gradient decode (params: ["wireStr"], role: "bijective_codec", primary: "decode") {
+    % LEVER {
+      LET s = STR_VAL(wireStr || "");
+      RETURN unpack(s.slice(1), s.charAt(0) == "1");
+    }
+  }
+
+  ! breaker lz62_proofs {
+    runtime_checks {
+      LET msg = "Validate incoming payloads at the gateway; if incoming payloads exceed the gateway limit, shed incoming payloads ~100%.";
+      LET p = pack(msg);
+      ASSERT p.compressed && unpack(p.body, true) == msg;
+      ASSERT decode(encode(msg)) == msg;
+    }
+  }
+}
+
+CARTRIDGE wire.lz62_bundle (
+  layer: 1,
+  kind: "codec",
+  inPin: "json_tree",
+  outPin: "lz62_bundle",
+  legacyAlias: "bundle",
+  mirrorOpsOnBrick: true,
+  attachToAlias: ["wire", "bundle"],
+  rosetta: ["KERNEL", "S23", "S33"]
+) {
+  doc {
+    summary: "Chiral16-sealed JSON dictionary bundle codec (CRC16 ^ Fermat-65537 integrity tag).",
+    in: "JSON-serializable object tree",
+    out: "{ _dqfBundle: 'LZ62v1', tag16, dict, data } sealed bundle",
+    guards: [
+      "Repack tag16 via build_standalone.py or bundle.pack whenever static app data changes so boot Chiral16 check passes."
+    ]
+  }
+
+  / wedge lz62Port = bind("wire.lz62");
+
+  @ anchor datum #@(0, 0) [0, 0]
+
+  ^ incline LZ62_CHARS : str = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+  > gradient crc16CcittBytes (params: ["bytes", "startIdx"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = 32897;
+      LET sIdx = startIdx || 0;
+      FOR i IN sIdx ..< bytes.length {
+        SET crc = crc ^ SHL_I32(bytes[i] & 255, 8);
+        FOR b IN 0 ..< 8 {
+          IF ((crc & 32768) != 0) {
+            SET crc = (SHL_I32(crc, 1) ^ 4129) & 65535;
+          } ELSE {
+            SET crc = SHL_I32(crc, 1) & 65535;
+          }
+        }
+      }
+      RETURN TO_U32(crc);
+    }
+  }
+
+  > gradient computeBundleChiral16Bytes (params: ["u8"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = crc16CcittBytes(u8, 0);
+      LET r65537 = 0;
+      LET r257 = 0;
+      FOR i IN 0 ..< u8.length {
+        LET b = u8[i] & 255;
+        SET r65537 = (r65537 * 131 + b) % 65537;
+        SET r257 = (r257 * 131 + b) % 257;
+      }
+      LET fk = ((r65537 & 65535) ^ SHL_I32(r257 & 255, 8)) & 65535;
+      RETURN TO_U32((crc ^ fk) & 65535);
+    }
+  }
+
+  > gradient computeTag16 (params: ["rawText"], role: "diverge_view") {
+    = MESH {
+      RETURN computeBundleChiral16Bytes(UTF8_ENCODE(STR_VAL(rawText || "")));
+    }
+  }
+
+  > gradient collectTreeStrings (params: ["node", "outArr"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (TYPEOF(node) == "string") {
+        CALL outArr.push(node);
+        RETURN;
+      }
+      IF (IS_ARRAY(node)) {
+        FOR i IN 0 ..< node.length {
+          CALL collectTreeStrings(node[i], outArr);
+        }
+        RETURN;
+      }
+      IF (node && TYPEOF(node) == "object") {
+        LET ks = MAP_KEYS(node);
+        FOR k IN 0 ..< ks.length {
+          CALL collectTreeStrings(node[ks[k]], outArr);
+        }
+      }
+    }
+  }
+
+  > gradient compressTreeStrings (params: ["node", "dictOut"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (TYPEOF(node) == "string") {
+        LET cur = node.split("~").join("~~");
+        FOR di IN 0 ..< dictOut.length {
+          SET cur = cur.split(dictOut[di]).join("~" + LZ62_CHARS.charAt(di));
+        }
+        RETURN cur;
+      }
+      IF (IS_ARRAY(node)) {
+        LET arr = NEW_ARRAY(node.length);
+        FOR i IN 0 ..< node.length {
+          SET arr[i] = compressTreeStrings(node[i], dictOut);
+        }
+        RETURN arr;
+      }
+      IF (node && TYPEOF(node) == "object") {
+        LET obj = {};
+        LET ks = MAP_KEYS(node);
+        FOR k IN 0 ..< ks.length {
+          SET obj[ks[k]] = compressTreeStrings(node[ks[k]], dictOut);
+        }
+        RETURN obj;
+      }
+      RETURN node;
+    }
+  }
+
+  > gradient expandTreeStrings (params: ["node", "dict", "lzOps"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (TYPEOF(node) == "string") {
+        RETURN lzOps.expandWithDict(node, dict);
+      }
+      IF (IS_ARRAY(node)) {
+        LET arr = NEW_ARRAY(node.length);
+        FOR i IN 0 ..< node.length {
+          SET arr[i] = expandTreeStrings(node[i], dict, lzOps);
+        }
+        RETURN arr;
+      }
+      IF (node && TYPEOF(node) == "object") {
+        LET obj = {};
+        LET ks = MAP_KEYS(node);
+        FOR k IN 0 ..< ks.length {
+          SET obj[ks[k]] = expandTreeStrings(node[ks[k]], dict, lzOps);
+        }
+        RETURN obj;
+      }
+      RETURN node;
+    }
+  }
+
+  > gradient pack (params: ["valueObj"], role: "bijective_codec", primary: "encode") {
+    % LEVER {
+      LET lzOps = lz62Port.ops;
+      LET rawJson = JSON_ENCODE(valueObj);
+      LET rawU8 = UTF8_ENCODE(rawJson);
+      LET tag16 = computeBundleChiral16Bytes(rawU8);
+      LET leaves = [];
+      CALL collectTreeStrings(valueObj, leaves);
+      LET lz = lzOps.pack(leaves.join("\n"));
+      LET dictOut = [];
+      IF (lz.compressed) {
+        LET sep = lz.body.indexOf(CHAR_FROM_CODE(30));
+        SET dictOut = (sep >= 0 && lz.body.slice(0, sep)) ? lz.body.slice(0, sep).split(CHAR_FROM_CODE(31)) : [];
+      }
+      LET packedTree = dictOut.length > 0 ? compressTreeStrings(valueObj, dictOut) : valueObj;
+      LET bundle = { v: 1, tag16: tag16, rawB: rawU8.length, d: dictOut, t: packedTree };
+      LET packB = UTF8_ENCODE(JSON_ENCODE(bundle)).length;
+      IF (packB >= rawU8.length && dictOut.length > 0) {
+        SET bundle.d = [];
+        SET bundle.t = valueObj;
+        SET packB = UTF8_ENCODE(JSON_ENCODE(bundle)).length;
+      }
+      SET bundle.packB = packB;
+      SET bundle.savedBps = rawU8.length > packB
+        ? TRUNC_DIV((rawU8.length - packB) * 10000 + TRUNC_DIV(rawU8.length, 2), rawU8.length)
+        : 0;
+      RETURN bundle;
+    }
+  }
+
+  > gradient collectObjectKeys (params: ["node", "counts"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (IS_ARRAY(node)) {
+        FOR i IN 0 ..< node.length {
+          CALL collectObjectKeys(node[i], counts);
+        }
+        RETURN;
+      }
+      IF (node && TYPEOF(node) == "object") {
+        LET ks = MAP_KEYS(node);
+        FOR k IN 0 ..< ks.length {
+          LET key = ks[k];
+          IF (key.length >= 3) {
+            SET counts[key] = (counts[key] || 0) + 1;
+          }
+          CALL collectObjectKeys(node[key], counts);
+        }
+      }
+    }
+  }
+
+  > gradient internTreeKeys (params: ["node", "keyMap"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (IS_ARRAY(node)) {
+        LET arr = NEW_ARRAY(node.length);
+        FOR i IN 0 ..< node.length {
+          SET arr[i] = internTreeKeys(node[i], keyMap);
+        }
+        RETURN arr;
+      }
+      IF (node && TYPEOF(node) == "object") {
+        LET out = {};
+        LET ks = MAP_KEYS(node);
+        FOR k IN 0 ..< ks.length {
+          LET origK = ks[k];
+          LET mappedK = keyMap[origK] != undefined
+            ? ("$" + LZ62_CHARS.charAt(keyMap[origK]))
+            : (origK.charAt(0) == "$" ? ("$" + origK) : origK);
+          SET out[mappedK] = internTreeKeys(node[origK], keyMap);
+        }
+        RETURN out;
+      }
+      RETURN node;
+    }
+  }
+
+  > gradient restoreTreeKeys (params: ["node", "keyTable"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (IS_ARRAY(node)) {
+        LET arr = NEW_ARRAY(node.length);
+        FOR i IN 0 ..< node.length {
+          SET arr[i] = restoreTreeKeys(node[i], keyTable);
+        }
+        RETURN arr;
+      }
+      IF (node && TYPEOF(node) == "object") {
+        LET out = {};
+        LET ks = MAP_KEYS(node);
+        FOR k IN 0 ..< ks.length {
+          LET mk = ks[k];
+          LET origK = mk;
+          IF (mk.charAt(0) == "$") {
+            IF (mk.charAt(1) == "$") {
+              SET origK = mk.slice(1);
+            } ELIF (mk.length == 2) {
+              LET idx = LZ62_CHARS.indexOf(mk.charAt(1));
+              IF (idx >= 0 && idx < keyTable.length) {
+                SET origK = keyTable[idx];
+              }
+            }
+          }
+          SET out[origK] = restoreTreeKeys(node[mk], keyTable);
+        }
+        RETURN out;
+      }
+      RETURN node;
+    }
+  }
+
+  > gradient packV2 (params: ["valueObj"], role: "diverge_view") {
+    = MESH {
+      LET lzOps = lz62Port.ops;
+      LET rawJson = JSON_ENCODE(valueObj);
+      LET rawU8 = UTF8_ENCODE(rawJson);
+      LET tag16 = computeBundleChiral16Bytes(rawU8);
+      LET keyCounts = EMPTY_MAP();
+      CALL collectObjectKeys(valueObj, keyCounts);
+      LET keyCands = [];
+      LET kNames = MAP_KEYS(keyCounts);
+      FOR ki IN 0 ..< kNames.length {
+        LET kn = kNames[ki];
+        LET kf = keyCounts[kn];
+        LET kg = (kn.length - 2) * kf - (kn.length + 4);
+        IF (kf >= 2 && kg > 2) {
+          CALL keyCands.push({ key: kn, gain: kg });
+        }
+      }
+      FOR si IN 1 ..< keyCands.length {
+        LET curKc = keyCands[si];
+        LET sj = si - 1;
+        WHILE_BOUNDED(
+          sj >= 0 && (keyCands[sj].gain < curKc.gain || (keyCands[sj].gain == curKc.gain && keyCands[sj].key > curKc.key)),
+          65536
+        ) {
+          SET keyCands[sj + 1] = keyCands[sj];
+          SET sj = sj - 1;
+        }
+        SET keyCands[sj + 1] = curKc;
+      }
+      LET keyTable = [];
+      LET keyMap = EMPTY_MAP();
+      FOR kj IN 0 ..< keyCands.length {
+        IF (keyTable.length >= 62) {
+          BREAK;
+        }
+        SET keyMap[keyCands[kj].key] = keyTable.length;
+        CALL keyTable.push(keyCands[kj].key);
+      }
+
+      LET leaves = [];
+      CALL collectTreeStrings(valueObj, leaves);
+      LET lz = lzOps.packV2(leaves.join("\n"));
+      LET dictOut = [];
+      IF (lz.compressed) {
+        LET sep = lz.body.indexOf(CHAR_FROM_CODE(30));
+        SET dictOut = (sep >= 0 && lz.body.slice(0, sep)) ? lz.body.slice(0, sep).split(CHAR_FROM_CODE(31)) : [];
+      }
+      LET treeStrMapped = dictOut.length > 0 ? compressTreeStrings(valueObj, dictOut) : valueObj;
+      LET packedTree = keyTable.length > 0 ? internTreeKeys(treeStrMapped, keyMap) : treeStrMapped;
+      LET bundle = { v: 2, tag16: tag16, rawB: rawU8.length, k: keyTable, d: dictOut, t: packedTree };
+      LET packB = UTF8_ENCODE(JSON_ENCODE(bundle)).length;
+      IF (packB >= rawU8.length && (dictOut.length > 0 || keyTable.length > 0)) {
+        RETURN pack(valueObj);
+      }
+      SET bundle.packB = packB;
+      SET bundle.savedBps = rawU8.length > packB
+        ? TRUNC_DIV((rawU8.length - packB) * 10000 + TRUNC_DIV(rawU8.length, 2), rawU8.length)
+        : 0;
+      RETURN bundle;
+    }
+  }
+
+  > gradient unpack (params: ["bundle"], role: "diverge_view") {
+    = MESH {
+      IF (!bundle || TYPEOF(bundle) != "object" || bundle.t == undefined) {
+        RAISE_ERR("Invalid DQF-LZ62 bundle descriptor.");
+      }
+      LET lzOps = lz62Port.ops;
+      LET keyTable = (bundle.v >= 2 && IS_ARRAY(bundle.k)) ? bundle.k : [];
+      LET unkeyedTree = keyTable.length > 0 ? restoreTreeKeys(bundle.t, keyTable) : bundle.t;
+      LET dict = IS_ARRAY(bundle.d) ? bundle.d : [];
+      LET restored = dict.length > 0 ? expandTreeStrings(unkeyedTree, dict, lzOps) : unkeyedTree;
+      LET rawJson = JSON_ENCODE(restored);
+      LET rawU8 = UTF8_ENCODE(rawJson);
+      LET expTag = computeBundleChiral16Bytes(rawU8);
+      LET gotTag = TO_U32(bundle.tag16);
+      IF (expTag != gotTag) {
+        RAISE_ERR(
+          "DQF-LZ62 bundle Chiral16 boot seal mismatch (#" +
+          gotTag.toString(16).toUpperCase().padStart(4, "0") +
+          " != #" + expTag.toString(16).toUpperCase().padStart(4, "0") + ")."
+        );
+      }
+      RETURN {
+        value: restored,
+        tagOk: true,
+        tag16: expTag,
+        rawBytes: rawU8.length,
+        packedBytes: bundle.packB || rawU8.length,
+        savedBps: bundle.savedBps || 0
+      };
+    }
+  }
+
+  > gradient decodeBundleValue (params: ["b"], role: "bijective_codec", primary: "decode", export: false) {
+    % LEVER {
+      RETURN unpack(b).value;
+    }
+  }
+
+  ! breaker lz62_bundle_proofs {
+    runtime_checks {
+      LET sampleObj = {
+        t1: { title: "Syracuse L02 Gate", eq: "Chiral16 == CRC16 ^ Fermat65537", note: "Syracuse L02 Gate bijective contraction walk" },
+        t2: { title: "NafRho Sparse Shell", eq: "Chiral16 == CRC16 ^ Fermat65537", note: "Syracuse L02 Gate non-adjacent shell verify" }
+      };
+      LET packed = pack(sampleObj);
+      LET unpacked = unpack(packed);
+      LET v2Items = [
+        { title: "Syracuse L02 Gate", equation: "Chiral16 == CRC16 ^ Fermat65537", summary: "Syracuse L02 Gate bijective contraction walk" },
+        { title: "NafRho Sparse Shell", equation: "Chiral16 == CRC16 ^ Fermat65537", summary: "Syracuse L02 Gate non-adjacent shell verify" },
+        { title: "S20 Squeeze Damper", equation: "Chiral16 == CRC16 ^ Fermat65537", summary: "Syracuse L02 Gate 24-bit sliding FIR damper" }
+      ];
+      LET packedV2 = packV2(v2Items);
+      LET unpackedV2 = unpack(packedV2);
+      ASSERT unpacked.tagOk && JSON_ENCODE(unpacked.value) == JSON_ENCODE(sampleObj);
+      ASSERT unpackedV2.tagOk && packedV2.v == 2 && IS_ARRAY(packedV2.k) && packedV2.k.length >= 2;
+      ASSERT packedV2.packB < packedV2.rawB && JSON_ENCODE(unpackedV2.value) == JSON_ENCODE(v2Items);
+    }
+  }
+  SEAL LEN:23410 | BLK:256 | CRC16:0xB0BA | F257:45 | F65537:15529 | ECC62:7DQD8o4QWCat7Hr4kJ31L56tGbRB4X6lvECu2sC4jGEtm99B94d2kX2Od3da2UF4zaGK135K1DoBMbDFu2ymArX7rz8NW2B92xE2OdDHHAbT61m9J5GnU1C40cnF153B147j7H9997EzWBmP720FiH4je9diH0I8il9Bn8hDDr9BAM7rxGZaGLOCfA4N5Ftj7kD5NP3243Z52Nq3qN0eD0KT7oG9ptFjnAfDEOh7pxFtrFWT0SC4CQ1bD9pX1nJ9Dv3xtCIpBW78lbBIx3qC
+}

@@ -1,0 +1,3390 @@
+-- ============================================================================
+-- src/dqf/rosetta_seeds.cart.dqf — Bidirectional Orbital Wave & Layer-1 Seeds
+-- Bricks (9): dqf.orbital_wave_transducer, dqf.sub_transient_air,
+--             dqf.sub_periodic_attack, dqf.sub_periodic_sustain, dqf.sub_dual_decay,
+--             dqf.base_string, dqf.base_glottis, dqf.base_membrane, dqf.base_plate
+-- Authoritative dqfc v3 Zero-Raw-JS Source (RAW_BLOCK == 0, Layer1NonlinearCount == 0).
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.orbital_wave_transducer (
+  layer: 1,
+  kind: "stepper",
+  out: "src/rosetta_seeds.js",
+  installer: "install_rosetta_seeds",
+  inPin: "orbital_wave_state",
+  outPin: "orbital_wave_state",
+  rosetta: ["KERNEL", "L01", "S17", "S19", "S20", "S21", "S26", "S33", "S34", "S36", "S38"]
+) {
+  doc {
+    summary: "Unified O(1) bidirectional Orbital <-> Wave SISO base transducer: steps closed multi-rotor state Omega_t ([S27]+[S38] det==1 rotors, [S20]+[S38] 8-tick damper, [S17] Pell Weyl/Word_239 air) forward and backward to 0 LSB across String (0), Membrane (1), Plate (2), and Glottis (3).",
+    in: "ORBITAL_WAVE_STATE { frameTag: 'ORBITAL_WAVE_STATE', seedTopology: 0..3, unitySplitBps4, rotors, pluckNode, cissDir, dcA, dcB, s20Tick, relaxI, errIn, attackQ20, sustainQ20, attackTau, sustainTau, weylK, wordIdx, rngU32, tickIdx, waveA, waveB }",
+    out: "{ state: ORBITAL_WAVE_STATE, receipt: { dRelax, dAttack, dSustain, dDcFoldA, dDcFoldB } } with stepRev(stepFwd(Omega_t)) === Omega_t to 0 LSB",
+    guards: [
+      "Reject all out-of-domain integers, non-10000 unitySplitBps4 tuples, NaN, -0, and foreign keys at ingress via DQF.assertOrbitalPort (0 silent clampInt coercion, CLASS-39).",
+      "Order variable-w [S19] relaxation before symplectic rotor shear and [S17] Word_239 90-deg plate swaps (x,y)->(-y,x) before rotor shear so stepRev reverses every topology (including B20 shimmer & pitch drops) with 0 stored wave buffers.",
+      "Emit strictly compact transition delta receipts { dRelax, dAttack, dSustain, dDcFoldA, dDcFoldB } (0 state snapshots, CLASS-21 state-coupled)."
+    ]
+  }
+
+  / wedge oscPort = bind("dqf.osc_rotor");
+  / wedge envPort = bind("dqf.env_s20");
+  / wedge airPort = bind("dqf.air_s17");
+  / wedge prngPort = bind("dqf.prng_weyl");
+  / wedge corePort = bind("dqf.music_core");
+
+  @ anchor datum #@(0, 0) {
+    frameTag: "ORBITAL_WAVE_STATE",
+    seedTopology: 0,
+    unitySplitBps4: [5858, 2426, 1005, 711],
+    rotors: [180200, 16776974, 16776974, 0],
+    pluckNode: 5,
+    cissDir: 1,
+    dcA: 17,
+    dcB: -12,
+    s20Tick: 3,
+    relaxI: 360,
+    errIn: 0,
+    attackQ20: 524288,
+    sustainQ20: 1048576,
+    attackTau: 1680,
+    sustainTau: 44000,
+    weylK: 17,
+    wordIdx: 0,
+    rngU32: 2654435769,
+    tickIdx: 63,
+    waveA: -14626,
+    waveB: 4588021
+  }
+
+  ^ incline ONE_Q24 : int[1..16777216] = 16777216;
+  ^ incline ONE_Q20 : int[1..1048576] = 1048576;
+  ^ incline ONE_Q14 : int[1..16384] = 16384;
+  ^ incline ONE_Q10 : int[1..1024] = 1024;
+  ^ incline FULL_SCALE_24 : int[1..8388607] = 8388607;
+  ^ incline GLOTTAL_CLOSED_COS_Q10 : int[-1024..0] = -741;
+  ^ incline GLOTTAL_OPEN_SPAN_Q10 : int[1..2048] = 1765;
+  ^ incline DEFAULT_UNITY_BPS4 : intList = [5858, 2426, 1005, 711];
+  ^ incline PLUCK_STRIDE_8 : int[1..32] = 9;
+  ^ incline PLUCK_SIN_8 : i16Table = [0];
+
+  ~ spectrum SCHEMA_ORBIT_SPEC (tag: "ORBITAL_WAVE_SPEC") {
+    seedTopology   : int[0..3] (optional),
+    ratioNum       : int[1..67108863] (optional),
+    ratioDen       : int[3..134217726] (optional),
+    freqTenths     : int[100..192000] (optional),
+    sampleRate     : int[8000..192000] (optional),
+    pluckNode      : int[2..9] (optional),
+    cissDir        : intEnum[-1, 1] (optional),
+    unitySplitBps4 : unity4 (optional),
+    attackTau      : int[1..960000] (optional),
+    sustainTau     : int[1..960000] (optional),
+    relaxI         : int[-4800..4800] (optional),
+    saltU32        : int[1..4294967295] (optional)
+  }
+
+  ~ spectrum SCHEMA_ORBIT_STATE (tag: "ORBITAL_WAVE_STATE") {
+    seedTopology   : int[0..3] (required),
+    unitySplitBps4 : unity4 (required),
+    rotors         : intVec[4..16] (strideMod: 4, elemMin: -67108864, elemMax: 67108864) (required),
+    pluckNode      : int[2..9] (optional),
+    cissDir        : intEnum[-1, 1] (optional),
+    dcA            : int[-281474976710655..281474976710655] (required),
+    dcB            : int[-281474976710655..281474976710655] (required),
+    s20Tick        : int[0..7] (required),
+    relaxI         : int[-4800..4800] (required),
+    errIn          : int[-1200..1200] (optional),
+    attackQ20      : int[0..2097152] (required),
+    sustainQ20     : int[0..2097152] (required),
+    attackTau      : int[1..960000] (required),
+    sustainTau     : int[1..960000] (required),
+    weylK          : int[0..2377] (required),
+    wordIdx        : int[0..238] (required),
+    rngU32         : int[1..4294967295] (required),
+    tickIdx        : int[0..2147483647] (required),
+    waveA          : int[-8388607..8388607] (optional),
+    waveB          : int[-8388607..8388607] (optional)
+  }
+
+  ~ spectrum SCHEMA_ORBIT_RECEIPT (tag: "ORBITAL_WAVE_RECEIPT") {
+    dRelax   : int[-4800..4800] (required),
+    dAttack  : int[-2097152..2097152] (required),
+    dSustain : int[-2097152..2097152] (required),
+    dDcFoldA : int[-281474976710655..281474976710655] (required),
+    dDcFoldB : int[-281474976710655..281474976710655] (required)
+  }
+
+  ~ spectrum SCHEMA_ORBIT_BUNDLE (tag: "ORBITAL_WAVE_BUNDLE") {
+    state   : frame (required),
+    receipt : frame (required)
+  }
+
+  > gradient buildPluckCombTableQ10 (params: ["oscOps", "maxNodeIn", "maxHarmIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET maxNode = CLAMP_INT(maxNodeIn, 2, 12);
+      LET maxHarm = CLAMP_INT(maxHarmIn, 1, 32);
+      LET stride = maxHarm + 1;
+      LET table = NEW_I16((maxNode + 1) * stride);
+      FOR nNode IN 2..=maxNode {
+        FOR h IN 1..=maxHarm {
+          LET mod2N = h % (2 * nNode);
+          LET valQ10 = 0;
+          IF (mod2N != 0 && mod2N != nNode) {
+            LET sign = mod2N > nNode ? -1 : 1;
+            LET remN = mod2N > nNode ? (mod2N - nNode) : mod2N;
+            LET folded = remN > (nNode - remN) ? (nNode - remN) : remN;
+            IF (2 * folded == nNode) {
+              SET valQ10 = ONE_Q10;
+            } ELSE {
+              LET reg = oscOps.createRotorReg(folded, 2 * nNode);
+              CALL oscOps.stepRotorFwdInto(reg);
+              SET valQ10 = CLAMP_INT(TRUNC_DIV(reg[4] + 8192, ONE_Q14), 0, ONE_Q10);
+            }
+            SET valQ10 = sign * valQ10;
+          }
+          SET table[nNode * stride + h] = CLEAN_ZERO(valQ10);
+        }
+      }
+      RETURN table;
+    }
+  }
+
+  > gradient calcModulatedRotorW (params: ["seedTopology", "wBase", "relaxI"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (relaxI == 0) {
+        RETURN wBase;
+      }
+      IF (seedTopology == 1) {
+        LET multMem10 = ONE_Q10 + MAX_INT(0, relaxI);
+        RETURN CLAMP_INT(TRUNC_DIV(wBase * multMem10, ONE_Q10), 4, 33554176);
+      }
+      IF (seedTopology == 3) {
+        LET c = CLAMP_INT(TRUNC_DIV(relaxI, 4), -400, 400);
+        LET lin = TRUNC_DIV(c * 9689, ONE_Q10);
+        LET multGlo14 = CLAMP_INT(ONE_Q14 + lin, 8192, 32768);
+        RETURN CLAMP_INT(TRUNC_DIV(wBase * multGlo14, ONE_Q14), 4, 33554176);
+      }
+      RETURN wBase;
+    }
+  }
+
+  > gradient validateRotorsTuple (params: ["rotors"], role: "diverge_view", export: false) {
+    | interface {
+      LET len = rotors.length;
+      LET out = NEW_ARRAY(len);
+      FOR r IN 0..<len STEP 4 {
+        LET w = rotors[r];
+        LET x0 = rotors[r + 1];
+        LET x = rotors[r + 2];
+        LET y = rotors[r + 3];
+        IF (w < 4 || w > 33554176) {
+          RAISE_RANGE("SISO Orbital Port Gate at 'dqf.orbital_wave_transducer': rotor wQ24=" + w + " out of [4..33554176] (CLASS-39).");
+        }
+        IF (x0 < 1048576 || x0 > ONE_Q24) {
+          RAISE_RANGE("SISO Orbital Port Gate at 'dqf.orbital_wave_transducer': rotor x0Q24=" + x0 + " out of [1048576..16777216] (CLASS-39).");
+        }
+        SET out[r] = w;
+        SET out[r + 1] = x0;
+        SET out[r + 2] = CLEAN_ZERO(x);
+        SET out[r + 3] = CLEAN_ZERO(y);
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient projectOrbitWave (params: ["topo", "unity4", "rotors", "pluckNode", "cissDir", "atkQ20", "susQ20", "weylK", "wordIdx", "rngU32", "outPair2"], role: "diverge_view") {
+    = MESH {
+      LET oscOps = oscPort.ops;
+      LET airOps = airPort.ops;
+      LET ammann239 = airOps.AMMANN_239;
+      LET u0 = unity4[0];
+      LET u1 = unity4[1];
+      LET u2 = unity4[2];
+      LET u3 = unity4[3];
+      LET airQ10 = airOps.projectAirQ10(weylK, wordIdx, TO_U32(rngU32));
+      LET atkQ10 = FLOOR_DIV_POW2(atkQ20, 1024);
+      LET susQ10 = FLOOR_DIV_POW2(susQ20, 1024);
+      LET w0 = rotors[0];
+      LET x0_0 = rotors[1];
+      LET x_0 = rotors[2];
+      LET y_0 = rotors[3];
+      LET cos0Q24 = oscOps.projectCosQ24(w0, x0_0, x_0, y_0);
+      LET sin0Q20 = FLOOR_DIV_POW2(y_0, 16);
+      LET cos0Q20 = FLOOR_DIV_POW2(cos0Q24, 16);
+      LET rawA = 0;
+      LET rawB = 0;
+      IF (topo == 0) {
+        LET pNode = pluckNode;
+        LET c1 = PLUCK_SIN_8[pNode * PLUCK_STRIDE_8 + 1];
+        LET susSumA = TRUNC_DIV(sin0Q20 * c1, ONE_Q10);
+        LET susSumB = TRUNC_DIV(cos0Q20 * c1, ONE_Q10);
+        LET atkSumA = 0;
+        LET atkSumB = 0;
+        LET uPrev = ONE_Q20;
+        LET uCur = 2 * cos0Q20;
+        FOR h IN 2..=8 {
+          LET sinH = TRUNC_DIV(sin0Q20 * uCur, ONE_Q20);
+          LET comb = PLUCK_SIN_8[pNode * PLUCK_STRIDE_8 + h];
+          IF (comb != 0) {
+            IF (h <= 3) {
+              LET wSus = TRUNC_DIV(comb * (h == 2 ? 640 : 420), ONE_Q10);
+              LET tSus = TRUNC_DIV(sinH * wSus, ONE_Q10);
+              SET susSumA += tSus;
+              IF ((h & 1) == 0) {
+                SET susSumB += tSus;
+              } ELSE {
+                SET susSumB -= tSus;
+              }
+            } ELSE {
+              LET tAtk = TRUNC_DIV(sinH * comb, h * ONE_Q10);
+              SET atkSumA += tAtk;
+              IF ((h & 1) == 0) {
+                SET atkSumB += tAtk;
+              } ELSE {
+                SET atkSumB -= tAtk;
+              }
+            }
+          }
+          IF (h < 8) {
+            LET uNext = TRUNC_DIV(2 * cos0Q20 * uCur, ONE_Q20) - uPrev;
+            SET uPrev = uCur;
+            SET uCur = uNext;
+          }
+        }
+        LET bodyA = TRUNC_DIV(TRUNC_DIV(susSumA * susQ10, ONE_Q10) * (u0 + u1), 4096);
+        LET bodyB = TRUNC_DIV(TRUNC_DIV(susSumB * susQ10, ONE_Q10) * (u0 + u1), 4096);
+        LET biteA = TRUNC_DIV(TRUNC_DIV(atkSumA * atkQ10, ONE_Q10) * u2, 512);
+        LET biteB = TRUNC_DIV(TRUNC_DIV(atkSumB * atkQ10, ONE_Q10) * u2, 512);
+        LET pickA = TRUNC_DIV(airQ10 * atkQ10 * u3, 1024);
+        SET rawA = bodyA + biteA + pickA;
+        SET rawB = cissDir * (bodyB + biteB) + TRUNC_DIV(pickA, 2);
+      } ELIF (topo == 1) {
+        LET s1Q20 = rotors.length >= 8 ? FLOOR_DIV_POW2(rotors[7], 16) : sin0Q20;
+        LET c1Q20 = rotors.length >= 8 ? FLOOR_DIV_POW2(oscOps.projectCosQ24(rotors[4], rotors[5], rotors[6], rotors[7]), 16) : cos0Q20;
+        LET s2Q20 = rotors.length >= 12 ? FLOOR_DIV_POW2(rotors[11], 16) : sin0Q20;
+        LET c2Q20 = rotors.length >= 12 ? FLOOR_DIV_POW2(oscOps.projectCosQ24(rotors[8], rotors[9], rotors[10], rotors[11]), 16) : cos0Q20;
+        LET fundA = TRUNC_DIV(TRUNC_DIV(sin0Q20 * susQ10, ONE_Q10) * u0, 2048);
+        LET fundB = TRUNC_DIV(TRUNC_DIV(cos0Q20 * susQ10, ONE_Q10) * u0, 2048);
+        LET ketA = TRUNC_DIV(TRUNC_DIV(s2Q20 * susQ10, ONE_Q10) * u1, 2048);
+        LET ketB = TRUNC_DIV(TRUNC_DIV(c2Q20 * susQ10, ONE_Q10) * u1, 2048);
+        LET slapA = TRUNC_DIV(TRUNC_DIV(s1Q20 * atkQ10, ONE_Q10) * u2, 1024);
+        LET slapB = TRUNC_DIV(TRUNC_DIV(c1Q20 * atkQ10, ONE_Q10) * u2, 1024);
+        LET stickA = TRUNC_DIV(airQ10 * atkQ10 * u3, 512);
+        SET rawA = fundA + ketA + slapA + stickA;
+        SET rawB = cissDir * (fundB - ketB + slapB);
+      } ELIF (topo == 2) {
+        LET p1Sin = rotors.length >= 8 ? FLOOR_DIV_POW2(rotors[7], 16) : sin0Q20;
+        LET p1Cos = rotors.length >= 8 ? FLOOR_DIV_POW2(oscOps.projectCosQ24(rotors[4], rotors[5], rotors[6], rotors[7]), 16) : cos0Q20;
+        LET p2Sin = rotors.length >= 12 ? FLOOR_DIV_POW2(rotors[11], 16) : sin0Q20;
+        LET p2Cos = rotors.length >= 12 ? FLOOR_DIV_POW2(oscOps.projectCosQ24(rotors[8], rotors[9], rotors[10], rotors[11]), 16) : cos0Q20;
+        LET doubA = TRUNC_DIV(TRUNC_DIV((sin0Q20 + p1Sin) * susQ10, 2 * ONE_Q10) * u0, 2048);
+        LET doubB = TRUNC_DIV(TRUNC_DIV((cos0Q20 - p1Cos) * susQ10, 2 * ONE_Q10) * u0, 2048);
+        LET bowA = TRUNC_DIV(TRUNC_DIV(p2Sin * susQ10, ONE_Q10) * u1, 2048);
+        LET bowB = TRUNC_DIV(TRUNC_DIV(p2Cos * susQ10, ONE_Q10) * u1, 2048);
+        LET bellH2 = TRUNC_DIV(2 * p2Sin * p2Cos, ONE_Q20);
+        LET bellA = TRUNC_DIV(TRUNC_DIV(bellH2 * atkQ10, ONE_Q10) * u2, 1024);
+        LET sizzA = TRUNC_DIV(airQ10 * (ammann239[wordIdx] == 1 ? susQ10 : atkQ10) * u3, 1024);
+        SET rawA = doubA + bowA + bellA + sizzA;
+        SET rawB = cissDir * (doubB + bowB - TRUNC_DIV(sizzA, 2));
+      } ELSE {
+        LET sinQ10 = FLOOR_DIV_POW2(y_0, ONE_Q14);
+        LET cosQ10 = FLOOR_DIV_POW2(cos0Q24, ONE_Q14);
+        IF (cosQ10 > GLOTTAL_CLOSED_COS_Q10) {
+          LET uOpen10 = CLAMP_INT(TRUNC_DIV((cosQ10 - GLOTTAL_CLOSED_COS_Q10) * ONE_Q10, GLOTTAL_OPEN_SPAN_Q10), 0, ONE_Q10);
+          LET dome20 = TRUNC_DIV(uOpen10 * uOpen10 * (3072 - 2 * uOpen10), ONE_Q10);
+          LET skew20 = TRUNC_DIV(uOpen10 * sinQ10 * 4142, 10000);
+          LET flow20 = CLAMP_INT(dome20 - skew20, 0, ONE_Q20 + 262144);
+          LET cliff20 = TRUNC_DIV((-sinQ10) * uOpen10 * ONE_Q10, 512);
+          LET chestA = TRUNC_DIV(TRUNC_DIV((flow20 - 360000) * susQ10, ONE_Q10) * u0, 2048);
+          LET snapA = TRUNC_DIV(TRUNC_DIV(cliff20 * susQ10, ONE_Q10) * (u1 + u2), 2048);
+          LET breathA = TRUNC_DIV(airQ10 * uOpen10 * u3, 1024);
+          SET rawA = chestA + snapA + breathA;
+          SET rawB = cissDir * (chestA - TRUNC_DIV(snapA, 2));
+        } ELSE {
+          SET rawA = 0;
+          SET rawB = 0;
+        }
+      }
+      SET outPair2[0] = CLAMP_INT(CLEAN_ZERO(rawA), -FULL_SCALE_24, FULL_SCALE_24);
+      SET outPair2[1] = CLAMP_INT(CLEAN_ZERO(rawB), -FULL_SCALE_24, FULL_SCALE_24);
+      RETURN outPair2;
+    }
+  }
+
+  > gradient normalizeOrbitState (params: ["raw"], role: "diverge_view", export: false) {
+    | interface {
+      CALL ASSERT_PORT(raw, "ORBITAL_WAVE_STATE", SCHEMA_ORBIT_STATE);
+      LET rotors = validateRotorsTuple(raw.rotors);
+      LET unity4 = [raw.unitySplitBps4[0], raw.unitySplitBps4[1], raw.unitySplitBps4[2], raw.unitySplitBps4[3]];
+      LET pNode = raw.pluckNode == undefined ? 5 : raw.pluckNode;
+      LET cDir = raw.cissDir == undefined ? 1 : raw.cissDir;
+      LET errIn = raw.errIn == undefined ? 0 : CLEAN_ZERO(raw.errIn);
+      LET proj2 = [0, 0];
+      CALL projectOrbitWave(
+        raw.seedTopology, unity4, rotors, pNode, cDir,
+        raw.attackQ20, raw.sustainQ20, raw.weylK, raw.wordIdx, raw.rngU32, proj2
+      );
+      RETURN {
+        seedTopology: raw.seedTopology,
+        unitySplitBps4: unity4,
+        rotors: rotors,
+        pluckNode: pNode,
+        cissDir: cDir,
+        dcA: CLEAN_ZERO(raw.dcA),
+        dcB: CLEAN_ZERO(raw.dcB),
+        s20Tick: raw.s20Tick,
+        relaxI: CLEAN_ZERO(raw.relaxI),
+        errIn: errIn,
+        attackQ20: raw.attackQ20,
+        sustainQ20: raw.sustainQ20,
+        attackTau: raw.attackTau,
+        sustainTau: raw.sustainTau,
+        weylK: raw.weylK,
+        wordIdx: raw.wordIdx,
+        rngU32: TO_U32(raw.rngU32),
+        tickIdx: raw.tickIdx,
+        waveA: raw.waveA == undefined ? proj2[0] : CLEAN_ZERO(raw.waveA),
+        waveB: raw.waveB == undefined ? proj2[1] : CLEAN_ZERO(raw.waveB)
+      };
+    }
+  }
+
+  > gradient tuneScaledRatio (params: ["oscOps", "coreOps", "hasRatio", "baseNum", "baseDen", "multNum", "multDen", "fallbackHzTenths", "sr"], role: "diverge_view", export: false) {
+    | interface {
+      IF (hasRatio) {
+        LET sNum = baseNum * multNum;
+        LET sDen = baseDen * multDen;
+        IF (2 * sNum >= sDen) {
+          RAISE_RANGE("SISO Orbital Port Gate at 'dqf.orbital_wave_transducer': overtone ratio " + sNum + ":" + sDen + " exceeds Nyquist (CLASS-39/40).");
+        }
+        RETURN oscOps.tuneRotor(sNum, sDen);
+      }
+      RETURN oscOps.tuneRotor(coreOps.hzTenthsToTickRatio(fallbackHzTenths, sr));
+    }
+  }
+
+  > gradient createOrbitFromSpec (params: ["specIn"], role: "diverge_view") {
+    | interface {
+      LET oscOps = oscPort.ops;
+      LET coreOps = corePort.ops;
+      LET sp = specIn == undefined ? EMPTY_MAP() : specIn;
+      CALL ASSERT_PORT(sp, "ORBITAL_WAVE_SPEC", SCHEMA_ORBIT_SPEC);
+      LET topo = sp.seedTopology == undefined ? 0 : sp.seedTopology;
+      LET hasRatio = sp.ratioNum != undefined || sp.ratioDen != undefined;
+      LET baseNum = 1;
+      LET baseDen = 96;
+      LET sr = sp.sampleRate == undefined ? 48000 : sp.sampleRate;
+      LET defFT = topo == 0 ? 824 : (topo == 1 ? 650 : (topo == 2 ? 4320 : 2200));
+      LET fT = sp.freqTenths == undefined ? defFT : sp.freqTenths;
+      LET nyqMax = TRUNC_DIV(sr * 45, 10);
+      IF (hasRatio) {
+        IF (sp.ratioNum == undefined || sp.ratioDen == undefined || 2 * sp.ratioNum >= sp.ratioDen) {
+          RAISE_RANGE("SISO Orbital Port Gate at 'dqf.orbital_wave_transducer': invalid dimensionless ratioNum:ratioDen (CLASS-39/40).");
+        }
+        SET baseNum = sp.ratioNum;
+        SET baseDen = sp.ratioDen;
+      } ELSE {
+        IF (fT > nyqMax) {
+          RAISE_RANGE("SISO Orbital Port Gate at 'dqf.orbital_wave_transducer': freqTenths=" + fT + " exceeds Nyquist " + nyqMax + " (CLASS-39).");
+        }
+      }
+      LET pNode = sp.pluckNode == undefined ? 5 : sp.pluckNode;
+      LET cDir = sp.cissDir == undefined ? 1 : sp.cissDir;
+      LET uSrc = sp.unitySplitBps4 || DEFAULT_UNITY_BPS4;
+      LET unity4 = [uSrc[0], uSrc[1], uSrc[2], uSrc[3]];
+      LET defAtkTau = topo == 0 ? 1680 : (topo == 1 ? 1100 : (topo == 2 ? 1800 : 8400));
+      LET defSusTau = topo == 0 ? 44000 : (topo == 1 ? 7200 : (topo == 2 ? 28000 : 96000));
+      LET atkTau = sp.attackTau == undefined ? defAtkTau : sp.attackTau;
+      LET susTau = sp.sustainTau == undefined ? defSusTau : sp.sustainTau;
+      LET defRelax = topo == 1 ? 1400 : (topo == 3 ? -340 : 0);
+      LET relaxI = sp.relaxI == undefined ? defRelax : CLEAN_ZERO(sp.relaxI);
+      LET salt = sp.saltU32 == undefined ? 2654435769 : TO_U32(sp.saltU32);
+      LET rotors = [];
+      LET r0 = tuneScaledRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 1, 1, fT, sr);
+      IF (topo == 3) {
+        CALL rotors.push(r0.wQ24, r0.x0Q24, -r0.x0Q24, 0);
+      } ELSE {
+        CALL rotors.push(r0.wQ24, r0.x0Q24, r0.x, r0.y);
+      }
+      IF (topo == 1) {
+        LET f11 = MIN_INT(nyqMax, MAX_INT(100, TRUNC_DIV(fT * 239, 169)));
+        LET f21 = MIN_INT(nyqMax, MAX_INT(100, TRUNC_DIV(fT * 21, 16)));
+        LET r11 = tuneScaledRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 239, 169, f11, sr);
+        LET r21 = tuneScaledRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 21, 16, f21, sr);
+        CALL rotors.push(r11.wQ24, r11.x0Q24, r11.x, r11.y, r21.wQ24, r21.x0Q24, r21.x, r21.y);
+      } ELIF (topo == 2) {
+        LET fD2 = MIN_INT(nyqMax, MAX_INT(100, TRUNC_DIV(fT * 1202, 1201)));
+        LET fBow = MIN_INT(nyqMax, MAX_INT(100, TRUNC_DIV(fT * 239, 169)));
+        LET rD2 = tuneScaledRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 1202, 1201, fD2, sr);
+        LET rBow = tuneScaledRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 239, 169, fBow, sr);
+        CALL rotors.push(rD2.wQ24, rD2.x0Q24, rD2.x, rD2.y, rBow.wQ24, rBow.x0Q24, rBow.x, rBow.y);
+      }
+      LET wk = salt % 2378;
+      LET wi = salt % 239;
+      LET proj2 = [0, 0];
+      CALL projectOrbitWave(topo, unity4, rotors, pNode, cDir, ONE_Q20, ONE_Q20, wk, wi, salt, proj2);
+      RETURN {
+        frameTag: "ORBITAL_WAVE_STATE",
+        seedTopology: topo,
+        unitySplitBps4: unity4,
+        rotors: rotors,
+        pluckNode: pNode,
+        cissDir: cDir,
+        dcA: 0,
+        dcB: 0,
+        s20Tick: 0,
+        relaxI: relaxI,
+        errIn: 0,
+        attackQ20: ONE_Q20,
+        sustainQ20: ONE_Q20,
+        attackTau: atkTau,
+        sustainTau: susTau,
+        weylK: wk,
+        wordIdx: wi,
+        rngU32: salt,
+        tickIdx: 0,
+        waveA: proj2[0],
+        waveB: proj2[1]
+      };
+    }
+  }
+
+  > gradient stepFwd (params: ["stateIn"], role: "reversible_fwd", primary: "stepFwd", export: false) {
+    + TORQUE {
+      LET envOps = envPort.ops;
+      LET airOps = airPort.ops;
+      LET coreOps = corePort.ops;
+      LET ammann239 = airOps.AMMANN_239;
+      LET s = normalizeOrbitState(stateIn);
+      LET nextTick = s.tickIdx + 1;
+      LET nextRelax = ((nextTick & 63) == 0) ? envOps.stepS19Relax(s.relaxI, s.errIn) : s.relaxI;
+      LET dRelax = CLEAN_ZERO(nextRelax - s.relaxI);
+      LET nextAtk = coreOps.stepEnvQ20(s.attackQ20, s.attackTau);
+      LET nextSus = coreOps.stepEnvQ20(s.sustainQ20, s.sustainTau);
+      LET dAttack = CLEAN_ZERO(nextAtk - s.attackQ20);
+      LET dSustain = CLEAN_ZERO(nextSus - s.sustainQ20);
+      LET nextK = coreOps.stepWeyl2378(s.weylK);
+      LET nextW = (s.wordIdx + 1) % 239;
+      LET nextR = TO_U32(prngPort.stepFwd(s.rngU32));
+      LET nextRotors = s.rotors.slice();
+      LET mCount = TRUNC_DIV(nextRotors.length, 4);
+      IF (s.seedTopology == 2 && mCount >= 2 && (nextW % 17) == 0 && ammann239[nextW] == 1) {
+        LET mIdx = 1 + (nextK % (mCount - 1));
+        LET baseOff = mIdx * 4;
+        LET oldX = nextRotors[baseOff + 2];
+        LET oldY = nextRotors[baseOff + 3];
+        SET nextRotors[baseOff + 2] = CLEAN_ZERO(-oldY);
+        SET nextRotors[baseOff + 3] = CLEAN_ZERO(oldX);
+      }
+      FOR r IN 0..<nextRotors.length STEP 4 {
+        LET wEff = calcModulatedRotorW(s.seedTopology, nextRotors[r], nextRelax);
+        LET xp = nextRotors[r + 2];
+        LET yc = nextRotors[r + 3];
+        LET xn = CLEAN_ZERO(xp - FLOOR_DIV_POW2(wEff * yc, ONE_Q24));
+        LET yn = CLEAN_ZERO(yc + FLOOR_DIV_POW2(wEff * xn, ONE_Q24));
+        SET nextRotors[r + 2] = xn;
+        SET nextRotors[r + 3] = yn;
+      }
+      LET wave2 = [0, 0];
+      CALL projectOrbitWave(
+        s.seedTopology, s.unitySplitBps4, nextRotors, s.pluckNode, s.cissDir,
+        nextAtk, nextSus, nextK, nextW, nextR, wave2
+      );
+      LET uNext = CLAMP_INT(TRUNC_DIV(wave2[0], 400000), -20, 20);
+      LET dc2 = [s.dcA, s.dcB];
+      CALL envOps.stepS20FwdInto(dc2, uNext);
+      LET nextS20Tick = (s.s20Tick + 1) & 7;
+      LET nextDcA = dc2[0];
+      LET nextDcB = dc2[1];
+      LET dDcFoldA = 0;
+      LET dDcFoldB = 0;
+      IF (nextS20Tick == 0) {
+        SET nextDcA = 0;
+        SET nextDcB = 0;
+        SET dDcFoldA = CLEAN_ZERO(0 - dc2[0]);
+        SET dDcFoldB = CLEAN_ZERO(0 - dc2[1]);
+      }
+      RETURN {
+        state: {
+          frameTag: "ORBITAL_WAVE_STATE",
+          seedTopology: s.seedTopology,
+          unitySplitBps4: s.unitySplitBps4,
+          rotors: nextRotors,
+          pluckNode: s.pluckNode,
+          cissDir: s.cissDir,
+          dcA: nextDcA,
+          dcB: nextDcB,
+          s20Tick: nextS20Tick,
+          relaxI: nextRelax,
+          errIn: s.errIn,
+          attackQ20: nextAtk,
+          sustainQ20: nextSus,
+          attackTau: s.attackTau,
+          sustainTau: s.sustainTau,
+          weylK: nextK,
+          wordIdx: nextW,
+          rngU32: nextR,
+          tickIdx: nextTick,
+          waveA: wave2[0],
+          waveB: wave2[1]
+        },
+        receipt: {
+          dRelax: dRelax,
+          dAttack: dAttack,
+          dSustain: dSustain,
+          dDcFoldA: dDcFoldA,
+          dDcFoldB: dDcFoldB
+        }
+      };
+    }
+  }
+
+  > gradient stepRev (params: ["bundleIn"], role: "reversible_rev", primary: "stepRev", export: false) {
+    + TORQUE {
+      LET envOps = envPort.ops;
+      LET airOps = airPort.ops;
+      LET coreOps = corePort.ops;
+      LET ammann239 = airOps.AMMANN_239;
+      CALL ASSERT_PORT(bundleIn, "ORBITAL_WAVE_BUNDLE", SCHEMA_ORBIT_BUNDLE);
+      LET s = normalizeOrbitState(bundleIn.state);
+      LET rec = bundleIn.receipt;
+      CALL ASSERT_PORT(rec, "ORBITAL_WAVE_RECEIPT", SCHEMA_ORBIT_RECEIPT);
+      IF (s.tickIdx <= 0) {
+        RAISE_RANGE("SISO Orbital Port Gate at 'dqf.orbital_wave_transducer': cannot stepRev below tickIdx=0 (CLASS-39).");
+      }
+      LET curWave2 = [0, 0];
+      CALL projectOrbitWave(
+        s.seedTopology, s.unitySplitBps4, s.rotors, s.pluckNode, s.cissDir,
+        s.attackQ20, s.sustainQ20, s.weylK, s.wordIdx, s.rngU32, curWave2
+      );
+      LET uCurr = CLAMP_INT(TRUNC_DIV(curWave2[0], 400000), -20, 20);
+      LET rawNa = CLEAN_ZERO(s.dcA - rec.dDcFoldA);
+      LET rawNb = CLEAN_ZERO(s.dcB - rec.dDcFoldB);
+      LET dc2 = [rawNa, rawNb];
+      CALL envOps.stepS20RevInto(dc2, uCurr);
+      LET prevS20Tick = (s.s20Tick + 7) & 7;
+      LET prevRotors = s.rotors.slice();
+      FOR r IN 0..<prevRotors.length STEP 4 {
+        LET wEff = calcModulatedRotorW(s.seedTopology, prevRotors[r], s.relaxI);
+        LET xc = prevRotors[r + 2];
+        LET yc = prevRotors[r + 3];
+        LET yp = CLEAN_ZERO(yc - FLOOR_DIV_POW2(wEff * xc, ONE_Q24));
+        LET xp = CLEAN_ZERO(xc + FLOOR_DIV_POW2(wEff * yp, ONE_Q24));
+        SET prevRotors[r + 2] = xp;
+        SET prevRotors[r + 3] = yp;
+      }
+      LET mCount = TRUNC_DIV(prevRotors.length, 4);
+      IF (s.seedTopology == 2 && mCount >= 2 && (s.wordIdx % 17) == 0 && ammann239[s.wordIdx] == 1) {
+        LET mIdx = 1 + (s.weylK % (mCount - 1));
+        LET baseOff = mIdx * 4;
+        LET curX = prevRotors[baseOff + 2];
+        LET curY = prevRotors[baseOff + 3];
+        SET prevRotors[baseOff + 2] = CLEAN_ZERO(curY);
+        SET prevRotors[baseOff + 3] = CLEAN_ZERO(-curX);
+      }
+      LET prevK = coreOps.stepWeyl2378Rev(s.weylK);
+      LET prevW = (s.wordIdx + 238) % 239;
+      LET prevR = TO_U32(prngPort.stepRev(s.rngU32));
+      LET prevAtk = CLEAN_ZERO(s.attackQ20 - rec.dAttack);
+      LET prevSus = CLEAN_ZERO(s.sustainQ20 - rec.dSustain);
+      LET prevRelax = CLEAN_ZERO(s.relaxI - rec.dRelax);
+      LET prevTick = s.tickIdx - 1;
+      LET prevWave2 = [0, 0];
+      CALL projectOrbitWave(
+        s.seedTopology, s.unitySplitBps4, prevRotors, s.pluckNode, s.cissDir,
+        prevAtk, prevSus, prevK, prevW, prevR, prevWave2
+      );
+      RETURN {
+        frameTag: "ORBITAL_WAVE_STATE",
+        seedTopology: s.seedTopology,
+        unitySplitBps4: s.unitySplitBps4,
+        rotors: prevRotors,
+        pluckNode: s.pluckNode,
+        cissDir: s.cissDir,
+        dcA: dc2[0],
+        dcB: dc2[1],
+        s20Tick: prevS20Tick,
+        relaxI: prevRelax,
+        errIn: s.errIn,
+        attackQ20: prevAtk,
+        sustainQ20: prevSus,
+        attackTau: s.attackTau,
+        sustainTau: s.sustainTau,
+        weylK: prevK,
+        wordIdx: prevW,
+        rngU32: prevR,
+        tickIdx: prevTick,
+        waveA: prevWave2[0],
+        waveB: prevWave2[1]
+      };
+    }
+  }
+
+  > gradient transduceOrbitLoop (params: ["specIn", "nStepsIn", "optVerifyRewind"], role: "diverge_view") {
+    | interface {
+      IF (!IS_SAFE_INT(nStepsIn) || nStepsIn < 0 || nStepsIn > 240000) {
+        RAISE_RANGE("SISO Orbital Port Gate at 'dqf.orbital_wave_transducer': nSteps must be in [0..240000] (CLASS-39).");
+      }
+      LET omega0 = createOrbitFromSpec(specIn);
+      LET railA = NEW_I32(nStepsIn);
+      LET railB = NEW_I32(nStepsIn);
+      LET doRewind = BOOL_VAL(optVerifyRewind);
+      LET receipts = doRewind ? NEW_ARRAY(nStepsIn) : null;
+      LET cur = omega0;
+      LET peak = 0;
+      FOR i IN 0..<nStepsIn {
+        LET step = stepFwd(cur);
+        SET cur = step.state;
+        SET railA[i] = cur.waveA;
+        SET railB[i] = cur.waveB;
+        LET aa = ABS_INT(cur.waveA);
+        LET ab = ABS_INT(cur.waveB);
+        IF (aa > peak) {
+          SET peak = aa;
+        }
+        IF (ab > peak) {
+          SET peak = ab;
+        }
+        IF (doRewind) {
+          SET receipts[i] = step.receipt;
+        }
+      }
+      LET rewindDeltaLsb = 0;
+      IF (doRewind) {
+        LET rew = cur;
+        FOR k DOWN (nStepsIn - 1)..=0 {
+          SET rew = stepRev({ state: rew, receipt: receipts[k] });
+        }
+        FOR r IN 0..<omega0.rotors.length {
+          SET rewindDeltaLsb += ABS_INT(rew.rotors[r] - omega0.rotors[r]);
+        }
+        SET rewindDeltaLsb += ABS_INT(rew.dcA - omega0.dcA) + ABS_INT(rew.dcB - omega0.dcB) +
+          ABS_INT(rew.s20Tick - omega0.s20Tick) + ABS_INT(rew.relaxI - omega0.relaxI) +
+          ABS_INT(rew.attackQ20 - omega0.attackQ20) + ABS_INT(rew.sustainQ20 - omega0.sustainQ20) +
+          ABS_INT(rew.weylK - omega0.weylK) + ABS_INT(rew.wordIdx - omega0.wordIdx) +
+          ABS_INT(rew.rngU32 - omega0.rngU32) + ABS_INT(rew.tickIdx - omega0.tickIdx) +
+          ABS_INT(rew.waveA - omega0.waveA) + ABS_INT(rew.waveB - omega0.waveB);
+      }
+      RETURN {
+        frameTag: "Z2_RAIL_BUS",
+        railA: railA,
+        railB: railB,
+        widthQ10: 512,
+        fadeInSamples: 0,
+        fadeOutSamples: 0,
+        quadOrbit: 0,
+        cmdMeta: {
+          seedTopology: omega0.seedTopology,
+          nSteps: nStepsIn,
+          peakInt24: peak,
+          rewindVerified: doRewind ? 1 : 0,
+          rewindDeltaLsb: rewindDeltaLsb
+        }
+      };
+    }
+  }
+
+  init {
+    SET PLUCK_SIN_8 = buildPluckCombTableQ10(oscPort.ops, 9, 8);
+  }
+
+  ! breaker orbital_wave_transducer_gate {
+    runtime_checks {
+      LET walkLen = IS_VERIFY_PASS() ? 640 : 2400;
+      LET freqs4 = [824, 650, 4320, 2200];
+      FOR topo IN 0..<4 {
+        LET res = transduceOrbitLoop({
+          frameTag: "ORBITAL_WAVE_SPEC",
+          seedTopology: topo,
+          freqTenths: freqs4[topo],
+          sampleRate: 48000,
+          pluckNode: 5,
+          cissDir: topo == 1 ? -1 : 1,
+          unitySplitBps4: [5858, 2426, 1005, 711]
+        }, walkLen, true);
+        ASSERT (res.cmdMeta.peakInt24 > 50000 && res.cmdMeta.rewindDeltaLsb == 0);
+      }
+      LET d0 = createOrbitFromSpec({ seedTopology: 2, freqTenths: 4320 });
+      LET fwd0 = stepFwd(d0);
+      ASSERT (fwd0.receipt.rotors == undefined && fwd0.receipt.dcA == undefined && fwd0.receipt.attackQ20 == undefined);
+      LET rev0 = stepRev(fwd0);
+      ASSERT (DEEP_EQ(rev0, d0));
+      LET caught = 0;
+      TRY {
+        CALL createOrbitFromSpec({ seedTopology: 9 });
+      } CATCH (e1) {
+        IF (e1 INSTANCEOF RangeError) {
+          SET caught += 1;
+        }
+      }
+      TRY {
+        CALL createOrbitFromSpec({ seedTopology: 0, pluckNode: 99 });
+      } CATCH (e2) {
+        IF (e2 INSTANCEOF RangeError) {
+          SET caught += 1;
+        }
+      }
+      TRY {
+        CALL createOrbitFromSpec({ seedTopology: 0, unitySplitBps4: [5000, 2000, 1000, 1000] });
+      } CATCH (e3) {
+        IF (e3 INSTANCEOF RangeError) {
+          SET caught += 1;
+        }
+      }
+      TRY {
+        CALL createOrbitFromSpec({ seedTopology: 0, freqTenths: NaN });
+      } CATCH (e4) {
+        IF (e4 INSTANCEOF RangeError) {
+          SET caught += 1;
+        }
+      }
+      TRY {
+        CALL createOrbitFromSpec({ seedTopology: 0, relaxI: NEG_ZERO_PROBE() });
+      } CATCH (e5) {
+        IF (e5 INSTANCEOF RangeError) {
+          SET caught += 1;
+        }
+      }
+      TRY {
+        CALL createOrbitFromSpec({ seedTopology: 0, vowelId: 2 });
+      } CATCH (e6) {
+        IF (e6 INSTANCEOF TypeError) {
+          SET caught += 1;
+        }
+      }
+      ASSERT (caught == 6);
+    }
+  }
+}
+
+CARTRIDGE dqf.sub_transient_air (
+  layer: 1,
+  kind: "codec",
+  out: "src/rosetta_seeds.js",
+  installer: "install_rosetta_seeds",
+  inPin: "transient_air_cmd",
+  outPin: "pcm_rail_int24",
+  rosetta: ["KERNEL", "L01", "S17"]
+) {
+  doc {
+    summary: "Layer-1 single-port non-periodic transient & breath air sub-brick (plectrum bevel pick, stick/beater click, or continuous breath turbulence) bound exclusively to dqf.air_s17.",
+    in: "TRANSIENT_AIR_CMD { frameTag: 'TRANSIENT_AIR_CMD', nSamples, modeId: 0..2, burstSamples, gainQ10, tiltQ10, saltU32, strokeDir }",
+    out: "PCM_RAIL_INT24 { frameTag: 'PCM_RAIL_INT24', rail: Int32Array, modeId, burstSamples, gainQ10, peakInt24, nonlinearCount: 0 }",
+    guards: [
+      "Bind strictly to dqf.air_s17 with zero oscillator, envelope, or nonlinear distortion dependencies.",
+      "Enforce zero-pitch transient extinction outside burstSamples for pick (modeId 0) and stick (modeId 1) modes.",
+      "Reject foreign pitch, vowel, amp, or snare-wire keys at ingress via DQF.assertFrameContract (CLASS-35)."
+    ]
+  }
+
+  / wedge airPort = bind("dqf.air_s17");
+
+  @ anchor datum #@(0, 0) {
+    frameTag: "TRANSIENT_AIR_CMD",
+    nSamples: 1024,
+    modeId: 0,
+    burstSamples: 144,
+    gainQ10: 512,
+    tiltQ10: 640,
+    saltU32: 2654435769,
+    strokeDir: 1
+  }
+
+  ^ incline ONE_Q10 : int[1..1024] = 1024;
+
+  ~ spectrum SCHEMA_SUB_AIR_CMD (tag: "TRANSIENT_AIR_CMD") {
+    nSamples     : int[0..960000] (optional),
+    modeId       : int[0..2] (optional),
+    burstSamples : int[1..960000] (optional),
+    gainQ10      : int[0..2048] (optional),
+    tiltQ10      : int[64..992] (optional),
+    saltU32      : int[0..4294967295] (optional),
+    strokeDir    : intEnum[-1, 1] (optional)
+  }
+
+  ~ spectrum SCHEMA_SUB_AIR_OUT (tag: "PCM_RAIL_INT24") {
+    rail           : intVec[0..960000] (required),
+    modeId         : int[0..2] (optional),
+    burstSamples   : int[1..960000] (optional),
+    gainQ10        : int[0..2048] (optional),
+    tiltQ10        : int[64..992] (optional),
+    saltU32        : int[0..4294967295] (optional),
+    strokeDir      : intEnum[-1, 1] (optional),
+    peakInt24      : int[0..8388607] (optional),
+    nonlinearCount : int[0..0] (optional)
+  }
+
+  > gradient renderTransientAir (inParam: "cmdIn", schema: "SCHEMA_SUB_AIR_CMD", tag: "TRANSIENT_AIR_CMD", role: "diverge_view", primary: "encode") {
+    | interface {
+      LET airOps = airPort.ops;
+      LET ammann239 = airOps.AMMANN_239;
+      LET n = cmdIn.nSamples == undefined ? 1024 : cmdIn.nSamples;
+      LET modeId = cmdIn.modeId == undefined ? 0 : cmdIn.modeId;
+      LET defBurst = modeId == 0 ? 144 : (modeId == 1 ? 168 : MAX_INT(1, n));
+      LET burst = cmdIn.burstSamples == undefined ? defBurst : cmdIn.burstSamples;
+      LET gainQ10 = cmdIn.gainQ10 == undefined ? 512 : cmdIn.gainQ10;
+      LET tiltQ10 = cmdIn.tiltQ10 == undefined ? 640 : cmdIn.tiltQ10;
+      LET saltU32 = cmdIn.saltU32 == undefined ? 2654435769 : (TO_U32(cmdIn.saltU32) || 2654435769);
+      LET strokeDir = cmdIn.strokeDir == undefined ? 1 : cmdIn.strokeDir;
+      LET rail = NEW_I32(n);
+      IF (n == 0 || gainQ10 == 0) {
+        RETURN {
+          frameTag: "PCM_RAIL_INT24",
+          rail: rail,
+          modeId: modeId,
+          burstSamples: burst,
+          gainQ10: gainQ10,
+          tiltQ10: tiltQ10,
+          saltU32: saltU32,
+          strokeDir: strokeDir,
+          peakInt24: 0,
+          nonlinearCount: 0
+        };
+      }
+      LET airReg = airOps.createAirReg(saltU32);
+      LET lpFast = 0;
+      LET lpSlow = 0;
+      LET prevAir = 0;
+      LET peak = 0;
+      LET activeLim = modeId == 2 ? n : MIN_INT(n, burst);
+      LET apex = MAX_INT(1, TRUNC_DIV(burst, 4));
+      LET tailSpan = MAX_INT(1, burst - apex);
+      FOR i IN 0..<activeLim {
+        LET rawQ10 = airOps.stepAirFwdInto(airReg);
+        LET wBit = ammann239[airReg[1]];
+        SET lpFast = CLEAN_ZERO(lpFast + TRUNC_DIV((rawQ10 - lpFast) * tiltQ10, ONE_Q10));
+        SET lpSlow = CLEAN_ZERO(lpSlow + TRUNC_DIV((lpFast - lpSlow) * 96, ONE_Q10));
+        LET shapedQ10 = 0;
+        LET envQ10 = ONE_Q10;
+        IF (modeId == 0) {
+          SET shapedQ10 = lpFast - TRUNC_DIV(lpSlow * 512, ONE_Q10);
+          SET envQ10 = i < apex
+            ? TRUNC_DIV((i + 1) * ONE_Q10, apex)
+            : TRUNC_DIV((burst - i) * ONE_Q10, tailSpan);
+        } ELIF (modeId == 1) {
+          LET diffQ10 = rawQ10 - prevAir;
+          LET snapMix = wBit == 1 ? diffQ10 : TRUNC_DIV(diffQ10 * 5858, 10000);
+          SET shapedQ10 = TRUNC_DIV(lpFast * 640 + snapMix * 384, ONE_Q10);
+          LET rem = burst - i;
+          SET envQ10 = TRUNC_DIV(rem * rem * ONE_Q10, burst * burst);
+        } ELSE {
+          SET shapedQ10 = lpFast - lpSlow;
+          SET envQ10 = wBit == 1 ? ONE_Q10 : 860;
+        }
+        SET prevAir = rawQ10;
+        LET sample24 = CLEAN_ZERO(strokeDir * TRUNC_DIV(shapedQ10 * envQ10 * gainQ10 * 2, ONE_Q10));
+        SET rail[i] = sample24;
+        LET av = ABS_INT(sample24);
+        IF (av > peak) {
+          SET peak = av;
+        }
+      }
+      RETURN {
+        frameTag: "PCM_RAIL_INT24",
+        rail: rail,
+        modeId: modeId,
+        burstSamples: burst,
+        gainQ10: gainQ10,
+        tiltQ10: tiltQ10,
+        saltU32: saltU32,
+        strokeDir: strokeDir,
+        peakInt24: peak,
+        nonlinearCount: 0
+      };
+    }
+  }
+
+  > gradient decodeTransientAir (inParam: "outIn", schema: "SCHEMA_SUB_AIR_OUT", tag: "PCM_RAIL_INT24", role: "diverge_view", primary: "decode", export: false) {
+    | interface {
+      LET n = outIn.rail.length;
+      RETURN {
+        frameTag: "TRANSIENT_AIR_CMD",
+        nSamples: n,
+        modeId: outIn.modeId == undefined ? 0 : outIn.modeId,
+        burstSamples: outIn.burstSamples == undefined ? MAX_INT(1, n) : outIn.burstSamples,
+        gainQ10: outIn.gainQ10 == undefined ? 512 : outIn.gainQ10,
+        tiltQ10: outIn.tiltQ10 == undefined ? 640 : outIn.tiltQ10,
+        saltU32: outIn.saltU32 == undefined ? 2654435769 : outIn.saltU32,
+        strokeDir: outIn.strokeDir == undefined ? 1 : outIn.strokeDir
+      };
+    }
+  }
+
+  ! breaker sub_transient_air_gate {
+    runtime_checks {
+      LET pick = renderTransientAir({
+        frameTag: "TRANSIENT_AIR_CMD",
+        nSamples: 512,
+        modeId: 0,
+        burstSamples: 96,
+        gainQ10: 768,
+        tiltQ10: 700,
+        saltU32: 1234567,
+        strokeDir: 1
+      });
+      ASSERT (pick.peakInt24 > 0 && pick.nonlinearCount == 0);
+      FOR i IN 96..<512 {
+        ASSERT (pick.rail[i] == 0);
+      }
+      LET breath = renderTransientAir({
+        frameTag: "TRANSIENT_AIR_CMD",
+        nSamples: 512,
+        modeId: 2,
+        gainQ10: 512
+      });
+      ASSERT (breath.peakInt24 > 0 && !(breath.rail[400] == 0 && breath.rail[401] == 0 && breath.rail[402] == 0));
+      LET dec = decodeTransientAir(pick);
+      ASSERT (dec.nSamples == 512 && dec.burstSamples == 96 && dec.tiltQ10 == 700 && dec.saltU32 == 1234567);
+      LET blocked = false;
+      TRY {
+        CALL renderTransientAir({ frameTag: "TRANSIENT_AIR_CMD", nSamples: 128, freqTenths: 4400 });
+      } CATCH (eF) {
+        SET blocked = true;
+      }
+      ASSERT (blocked);
+      LET blockedRange = false;
+      TRY {
+        CALL renderTransientAir({ frameTag: "TRANSIENT_AIR_CMD", nSamples: 128, modeId: 99 });
+      } CATCH (eR) {
+        SET blockedRange = eR INSTANCEOF RangeError;
+      }
+      ASSERT (blockedRange);
+    }
+  }
+}
+
+CARTRIDGE dqf.sub_periodic_attack (
+  layer: 1,
+  kind: "codec",
+  out: "src/rosetta_seeds.js",
+  installer: "install_rosetta_seeds",
+  inPin: "periodic_attack_cmd",
+  outPin: "z2_rail_bus",
+  rosetta: ["KERNEL", "L01", "S21", "S27", "S33", "S34", "S36", "S38"]
+) {
+  doc {
+    summary: "Layer-1 single-port upper-harmonic periodic attack sub-brick (H4..H16 [S21] plucked partials, [KERNEL] 1716 bps glottal return cliff, [S34] 239:169 drumhead slap, and [S34] 1201:1202 bell doublets) bound exclusively to dqf.osc_rotor.",
+    in: "PERIODIC_ATTACK_CMD { frameTag: 'PERIODIC_ATTACK_CMD', familyId: 0..3, freqTenths, nSamples, sampleRate, pluckNode, dampingSlope, cissStrokeDir, pressedQ10, strikePosQ10, bellGainQ10, gainQ10, pitchMultQ14 }",
+    out: "Z2_RAIL_BUS { frameTag: 'Z2_RAIL_BUS', railA: Int32Array, railB: Int32Array, widthQ10, fadeInSamples, fadeOutSamples, quadOrbit }",
+    guards: [
+      "Bind strictly to dqf.osc_rotor with zero envelope decay, noise, or nonlinear saturation.",
+      "Zero H1..H3 weights in string family (familyId === 0) so attack and sustain rails stay spectrally orthogonal.",
+      "Cap Chebyshev partials below 45% of sampleRate to prevent Nyquist aliasing across all frequencies."
+    ]
+  }
+
+  / wedge oscPort = bind("dqf.osc_rotor");
+
+  @ anchor datum #@(0, 0) {
+    frameTag: "PERIODIC_ATTACK_CMD",
+    familyId: 0,
+    freqTenths: 1100,
+    nSamples: 1024,
+    sampleRate: 48000,
+    pluckNode: 5,
+    dampingSlope: 1,
+    cissStrokeDir: 1,
+    gainQ10: 768
+  }
+
+  ^ incline ONE_Q24 : int[1..16777216] = 16777216;
+  ^ incline ONE_Q14 : int[1..16384] = 16384;
+  ^ incline ONE_Q10 : int[1..1024] = 1024;
+  ^ incline GLOTTAL_CLOSED_COS_Q10 : int[-1024..0] = -741;
+  ^ incline GLOTTAL_OPEN_SPAN_Q10 : int[1..2048] = 1765;
+  ^ incline PLUCK_STRIDE_16 : int[1..32] = 17;
+  ^ incline PLUCK_SIN_16 : i16Table (export: true) = [0];
+
+  ~ spectrum SCHEMA_SUB_ATK_CMD (tag: "PERIODIC_ATTACK_CMD") {
+    familyId      : int[0..3] (optional),
+    freqTenths    : int[100..864000] (optional),
+    nSamples      : int[0..960000] (optional),
+    sampleRate    : int[8000..192000] (optional),
+    pluckNode     : int[2..9] (optional),
+    dampingSlope  : int[0..3] (optional),
+    cissStrokeDir : intEnum[-1, 1] (optional),
+    pressedQ10    : int[64..1536] (optional),
+    strikePosQ10  : int[64..1024] (optional),
+    bellGainQ10   : int[0..1536] (optional),
+    gainQ10       : int[0..2048] (optional),
+    pitchMultQ14  : intVec[0..960000] (elemMin: 1024, elemMax: 131072) (optional)
+  }
+
+  ~ spectrum SCHEMA_Z2_BUS (tag: "Z2_RAIL_BUS") {
+    railA          : intVec[0..9600000] (required),
+    railB          : intVec[0..9600000] (optional),
+    widthQ10       : int[0..1024] (optional),
+    fadeInSamples  : int[0..960000] (optional),
+    fadeOutSamples : int[0..960000] (optional),
+    quadOrbit      : int[0..1] (optional),
+    cmdMeta        : frame (optional)
+  }
+
+  > gradient measurePeakAbs (params: ["buf"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = buf && TYPEOF(buf.length) == "number" ? buf.length : 0;
+      LET peak = 0;
+      FOR i IN 0..<n {
+        LET av = ABS_INT(TRUNC_INT(buf[i] || 0));
+        IF (av > peak) {
+          SET peak = av;
+        }
+      }
+      RETURN peak;
+    }
+  }
+
+  > gradient hzTenthsToRatioCmd (params: ["freqTenthsIn", "sampleRateIn"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN {
+        frameTag: "ROTOR_RATIO_CMD",
+        ratioNum: freqTenthsIn,
+        ratioDen: sampleRateIn * 10
+      };
+    }
+  }
+
+  > gradient buildPluckCombTableQ10 (params: ["oscOps", "maxNodeIn", "maxHarmIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET maxNode = CLAMP_INT(maxNodeIn, 2, 12);
+      LET maxHarm = CLAMP_INT(maxHarmIn, 1, 32);
+      LET stride = maxHarm + 1;
+      LET table = NEW_I16((maxNode + 1) * stride);
+      FOR nNode IN 2..=maxNode {
+        FOR h IN 1..=maxHarm {
+          LET mod2N = h % (2 * nNode);
+          LET valQ10 = 0;
+          IF (mod2N != 0 && mod2N != nNode) {
+            LET sign = mod2N > nNode ? -1 : 1;
+            LET remN = mod2N > nNode ? (mod2N - nNode) : mod2N;
+            LET folded = remN > (nNode - remN) ? (nNode - remN) : remN;
+            IF (2 * folded == nNode) {
+              SET valQ10 = ONE_Q10;
+            } ELSE {
+              LET reg = oscOps.createRotorReg(folded, 2 * nNode);
+              CALL oscOps.stepRotorFwdInto(reg);
+              SET valQ10 = CLAMP_INT(TRUNC_DIV(reg[4] + 8192, ONE_Q14), 0, ONE_Q10);
+            }
+            SET valQ10 = sign * valQ10;
+          }
+          SET table[nNode * stride + h] = CLEAN_ZERO(valQ10);
+        }
+      }
+      RETURN table;
+    }
+  }
+
+  > gradient stepRotorWithMult (params: ["oscOps", "reg6", "wBaseQ24", "multQ14"], role: "diverge_view", export: false) {
+    + TORQUE {
+      IF (multQ14 != ONE_Q14) {
+        SET reg6[0] = CLAMP_INT(TRUNC_DIV(wBaseQ24 * multQ14, ONE_Q14), 4, ONE_Q24 * 2 - 256);
+      } ELSE {
+        SET reg6[0] = wBaseQ24;
+      }
+      CALL oscOps.stepRotorFwdInto(reg6);
+      RETURN reg6;
+    }
+  }
+
+  > gradient renderPeriodicAttack (inParam: "cmdIn", schema: "SCHEMA_SUB_ATK_CMD", tag: "PERIODIC_ATTACK_CMD", role: "diverge_view", primary: "encode") {
+    | interface {
+      LET oscOps = oscPort.ops;
+      LET familyId = cmdIn.familyId == undefined ? 0 : cmdIn.familyId;
+      LET sr = cmdIn.sampleRate == undefined ? 48000 : cmdIn.sampleRate;
+      LET nyqGuardTenths = TRUNC_DIV(sr * 45, 10);
+      LET fT = cmdIn.freqTenths == undefined ? 1100 : cmdIn.freqTenths;
+      IF (fT > nyqGuardTenths) {
+        RAISE_RANGE("SISO Orbital Port Gate at 'dqf.sub_periodic_attack': freqTenths=" + fT + " exceeds Nyquist " + nyqGuardTenths + " (CLASS-39).");
+      }
+      LET n = cmdIn.nSamples == undefined ? 1024 : cmdIn.nSamples;
+      LET gainQ10 = cmdIn.gainQ10 == undefined ? 768 : cmdIn.gainQ10;
+      LET cissDir = cmdIn.cissStrokeDir == undefined ? 1 : cmdIn.cissStrokeDir;
+      LET pluckNode = cmdIn.pluckNode == undefined ? 5 : cmdIn.pluckNode;
+      LET slope = cmdIn.dampingSlope == undefined ? 1 : cmdIn.dampingSlope;
+      LET pressedQ10 = cmdIn.pressedQ10 == undefined ? 640 : cmdIn.pressedQ10;
+      LET strikePos = cmdIn.strikePosQ10 == undefined ? 512 : cmdIn.strikePosQ10;
+      LET bellGain = cmdIn.bellGainQ10 == undefined ? 640 : cmdIn.bellGainQ10;
+      LET pitchMult = cmdIn.pitchMultQ14 || null;
+      LET cmdMeta = {
+        familyId: familyId,
+        freqTenths: fT,
+        sampleRate: sr,
+        pluckNode: pluckNode,
+        dampingSlope: slope,
+        cissStrokeDir: cissDir,
+        pressedQ10: pressedQ10,
+        strikePosQ10: strikePos,
+        bellGainQ10: bellGain,
+        gainQ10: gainQ10
+      };
+      IF (pitchMult) {
+        LET pmCopy = NEW_ARRAY(pitchMult.length);
+        FOR pi IN 0..<pitchMult.length {
+          SET pmCopy[pi] = CLEAN_ZERO(TRUNC_INT(pitchMult[pi]));
+        }
+        SET cmdMeta.pitchMultQ14 = pmCopy;
+      }
+      LET railA = NEW_I32(n);
+      LET railB = NEW_I32(n);
+      IF (n == 0 || gainQ10 == 0) {
+        RETURN {
+          frameTag: "Z2_RAIL_BUS",
+          railA: railA,
+          railB: railB,
+          widthQ10: 512,
+          fadeInSamples: 0,
+          fadeOutSamples: 0,
+          quadOrbit: 0,
+          cmdMeta: cmdMeta
+        };
+      }
+      LET pair2 = NEW_I32(2);
+      IF (familyId == 0) {
+        LET maxH = MIN_INT(16, MAX_INT(1, TRUNC_DIV(nyqGuardTenths, MAX_INT(10, fT))));
+        IF (maxH >= 4) {
+          LET weights = NEW_I32(16);
+          FOR h IN 4..=maxH {
+            LET comb = PLUCK_SIN_16[pluckNode * PLUCK_STRIDE_16 + h];
+            LET wVal = 0;
+            IF (slope == 0) {
+              SET wVal = TRUNC_DIV(comb * 9, h);
+            } ELIF (slope == 1) {
+              SET wVal = TRUNC_DIV(comb * 7, h);
+            } ELIF (slope == 2) {
+              SET wVal = TRUNC_DIV(comb * 20, h * h);
+            } ELSE {
+              SET wVal = TRUNC_DIV(comb * 12, h * h);
+            }
+            SET weights[h - 1] = CLEAN_ZERO(wVal);
+          }
+          LET regS = oscOps.createRotorReg(hzTenthsToRatioCmd(fT, sr));
+          LET wBaseS = regS[0];
+          FOR i IN 0..<n {
+            LET m14 = (pitchMult && i < pitchMult.length) ? pitchMult[i] : ONE_Q14;
+            CALL stepRotorWithMult(oscOps, regS, wBaseS, m14);
+            CALL oscOps.evalChebyshevHarmonicsQ20Into(regS, weights, maxH, pair2);
+            SET railA[i] = CLEAN_ZERO(TRUNC_DIV(pair2[0] * gainQ10 * 3, ONE_Q10));
+            SET railB[i] = CLEAN_ZERO(cissDir * TRUNC_DIV(pair2[1] * gainQ10 * 3, ONE_Q10));
+          }
+        }
+      } ELIF (familyId == 1) {
+        LET regG = oscOps.createRotorReg(hzTenthsToRatioCmd(fT, sr));
+        LET wBaseG = regG[0];
+        SET regG[2] = -regG[1];
+        SET regG[3] = 0;
+        SET regG[4] = 0;
+        SET regG[5] = -ONE_Q24;
+        LET maxHG = MIN_INT(10, MAX_INT(1, TRUNC_DIV(nyqGuardTenths, MAX_INT(10, fT))));
+        LET wGlot = NEW_I32(10);
+        IF (maxHG >= 4) {
+          FOR hg IN 4..=maxHG {
+            LET signG = (hg & 1) == 0 ? -1 : 1;
+            SET wGlot[hg - 1] = CLEAN_ZERO(signG * TRUNC_DIV(1716 * pressedQ10, hg * ONE_Q10));
+          }
+        }
+        FOR ig IN 0..<n {
+          LET mg14 = (pitchMult && ig < pitchMult.length) ? pitchMult[ig] : ONE_Q14;
+          CALL stepRotorWithMult(oscOps, regG, wBaseG, mg14);
+          LET sinQ10 = FLOOR_DIV_POW2(regG[4], ONE_Q14);
+          LET cosQ10 = FLOOR_DIV_POW2(regG[5], ONE_Q14);
+          LET cliff24 = 0;
+          IF (cosQ10 > GLOTTAL_CLOSED_COS_Q10 && sinQ10 > 0) {
+            LET u10 = TRUNC_DIV((cosQ10 - GLOTTAL_CLOSED_COS_Q10) * ONE_Q10, GLOTTAL_OPEN_SPAN_Q10);
+            LET snapQ10 = -TRUNC_DIV(u10 * sinQ10 * pressedQ10, ONE_Q10 * 512);
+            SET cliff24 = TRUNC_DIV(snapQ10 * 2400 * gainQ10, ONE_Q10);
+          }
+          LET chebA = 0;
+          LET chebB = 0;
+          IF (maxHG >= 4 && cosQ10 > GLOTTAL_CLOSED_COS_Q10) {
+            CALL oscOps.evalChebyshevHarmonicsQ20Into(regG, wGlot, maxHG, pair2);
+            SET chebA = TRUNC_DIV(pair2[0] * gainQ10 * 2, ONE_Q10);
+            SET chebB = TRUNC_DIV(pair2[1] * gainQ10 * 2, ONE_Q10);
+          }
+          SET railA[ig] = CLEAN_ZERO(cliff24 + chebA);
+          SET railB[ig] = CLEAN_ZERO(chebB - TRUNC_DIV(cliff24, 2));
+        }
+      } ELIF (familyId == 2) {
+        LET f11 = CLAMP_INT(TRUNC_DIV(fT * 239, 169), 100, nyqGuardTenths);
+        LET f21 = CLAMP_INT(TRUNC_DIV(fT * 15, 8), 100, nyqGuardTenths);
+        LET reg11 = oscOps.createRotorReg(hzTenthsToRatioCmd(f11, sr));
+        LET reg21 = oscOps.createRotorReg(hzTenthsToRatioCmd(f21, sr));
+        LET w11 = reg11[0];
+        LET w21 = reg21[0];
+        FOR im IN 0..<n {
+          LET mm14 = (pitchMult && im < pitchMult.length) ? pitchMult[im] : ONE_Q14;
+          CALL stepRotorWithMult(oscOps, reg11, w11, mm14);
+          CALL stepRotorWithMult(oscOps, reg21, w21, mm14);
+          LET s11 = FLOOR_DIV_POW2(reg11[4], 16);
+          LET c11 = FLOOR_DIV_POW2(reg11[5], 16);
+          LET s21 = FLOOR_DIV_POW2(reg21[4], 16);
+          LET c21 = FLOOR_DIV_POW2(reg21[5], 16);
+          LET mixA = TRUNC_DIV(s11 * 680 + s21 * 344, ONE_Q10);
+          LET mixB = TRUNC_DIV(c11 * 520 - c21 * 380, ONE_Q10);
+          SET railA[im] = CLEAN_ZERO(TRUNC_DIV(mixA * strikePos * gainQ10 * 3, ONE_Q10 * ONE_Q10));
+          SET railB[im] = CLEAN_ZERO(TRUNC_DIV(mixB * strikePos * gainQ10 * 3, ONE_Q10 * ONE_Q10));
+        }
+      } ELSE {
+        LET fD1 = fT;
+        LET fD2 = CLAMP_INT(TRUNC_DIV(fT * 1202, 1201), 100, nyqGuardTenths);
+        LET fBell = CLAMP_INT(TRUNC_DIV(fT * 1775, 1404), 100, nyqGuardTenths);
+        LET fClang = CLAMP_INT(TRUNC_DIV(fT * 478, 169), 100, nyqGuardTenths);
+        LET rD1 = oscOps.createRotorReg(hzTenthsToRatioCmd(fD1, sr));
+        LET rD2 = oscOps.createRotorReg(hzTenthsToRatioCmd(fD2, sr));
+        LET rBell = oscOps.createRotorReg(hzTenthsToRatioCmd(fBell, sr));
+        LET rClang = oscOps.createRotorReg(hzTenthsToRatioCmd(fClang, sr));
+        FOR ip IN 0..<n {
+          CALL oscOps.stepRotorFwdInto(rD1);
+          CALL oscOps.stepRotorFwdInto(rD2);
+          CALL oscOps.stepRotorFwdInto(rBell);
+          CALL oscOps.stepRotorFwdInto(rClang);
+          LET doubletA = FLOOR_DIV_POW2(rD1[4] + rD2[4], 32);
+          LET doubletB = FLOOR_DIV_POW2(rD1[5] - rD2[5], 32);
+          LET bellA = FLOOR_DIV_POW2(rBell[4], 16);
+          LET clangA = FLOOR_DIV_POW2(rClang[4], 16);
+          LET bellB = FLOOR_DIV_POW2(rBell[5] - rClang[5], 32);
+          LET sumPA = TRUNC_DIV(doubletA * 420 + bellA * 360 + clangA * 244, ONE_Q10);
+          LET sumPB = TRUNC_DIV(doubletB * 520 + bellB * 504, ONE_Q10);
+          SET railA[ip] = CLEAN_ZERO(TRUNC_DIV(sumPA * bellGain * gainQ10 * 3, ONE_Q10 * ONE_Q10));
+          SET railB[ip] = CLEAN_ZERO(TRUNC_DIV(sumPB * bellGain * gainQ10 * 3, ONE_Q10 * ONE_Q10));
+        }
+      }
+      RETURN {
+        frameTag: "Z2_RAIL_BUS",
+        railA: railA,
+        railB: railB,
+        widthQ10: 512,
+        fadeInSamples: 0,
+        fadeOutSamples: 0,
+        quadOrbit: 0,
+        cmdMeta: cmdMeta
+      };
+    }
+  }
+
+  > gradient decodePeriodicAttack (inParam: "busIn", schema: "SCHEMA_Z2_BUS", tag: "Z2_RAIL_BUS", role: "diverge_view", primary: "decode", export: false) {
+    | interface {
+      LET n = busIn.railA.length;
+      LET m = busIn.cmdMeta || EMPTY_MAP();
+      LET out = {
+        frameTag: "PERIODIC_ATTACK_CMD",
+        familyId: m.familyId == undefined ? 0 : m.familyId,
+        freqTenths: m.freqTenths == undefined ? 1100 : m.freqTenths,
+        nSamples: n,
+        sampleRate: m.sampleRate == undefined ? 48000 : m.sampleRate,
+        pluckNode: m.pluckNode == undefined ? 5 : m.pluckNode,
+        dampingSlope: m.dampingSlope == undefined ? 1 : m.dampingSlope,
+        cissStrokeDir: m.cissStrokeDir == undefined ? 1 : m.cissStrokeDir,
+        gainQ10: m.gainQ10 == undefined ? 768 : m.gainQ10
+      };
+      IF (m.pressedQ10 != undefined && out.familyId == 1) {
+        SET out.pressedQ10 = m.pressedQ10;
+      }
+      IF (m.strikePosQ10 != undefined && out.familyId == 2) {
+        SET out.strikePosQ10 = m.strikePosQ10;
+      }
+      IF (m.bellGainQ10 != undefined && out.familyId == 3) {
+        SET out.bellGainQ10 = m.bellGainQ10;
+      }
+      IF (IS_ARRAY(m.pitchMultQ14)) {
+        SET out.pitchMultQ14 = m.pitchMultQ14.slice();
+      }
+      RETURN out;
+    }
+  }
+
+  init {
+    SET PLUCK_SIN_16 = buildPluckCombTableQ10(oscPort.ops, 9, 16);
+  }
+
+  ! breaker sub_periodic_attack_gate {
+    runtime_checks {
+      LET out = renderPeriodicAttack({
+        frameTag: "PERIODIC_ATTACK_CMD",
+        familyId: 0,
+        freqTenths: 824,
+        nSamples: 1200,
+        sampleRate: 48000,
+        pluckNode: 4,
+        dampingSlope: 1,
+        cissStrokeDir: 1,
+        gainQ10: 768
+      });
+      ASSERT (measurePeakAbs(out.railA) > 0);
+      ASSERT (
+        PLUCK_SIN_16[4 * PLUCK_STRIDE_16 + 4] == 0 &&
+        PLUCK_SIN_16[4 * PLUCK_STRIDE_16 + 8] == 0 &&
+        PLUCK_SIN_16[4 * PLUCK_STRIDE_16 + 12] == 0
+      );
+      LET glot = renderPeriodicAttack({
+        frameTag: "PERIODIC_ATTACK_CMD",
+        familyId: 1,
+        freqTenths: 2200,
+        nSamples: 600,
+        sampleRate: 48000,
+        pressedQ10: 768,
+        gainQ10: 768
+      });
+      ASSERT (glot.railA[0] == 0 && measurePeakAbs(glot.railA) > 0);
+      LET dec = decodePeriodicAttack(out);
+      ASSERT (dec.nSamples == 1200 && dec.freqTenths == 824 && dec.pluckNode == 4);
+      LET blocked = false;
+      TRY {
+        CALL renderPeriodicAttack({ frameTag: "PERIODIC_ATTACK_CMD", familyId: 0, attackTau: 1200 });
+      } CATCH (eF) {
+        SET blocked = true;
+      }
+      ASSERT (blocked);
+      LET blockedRange = false;
+      TRY {
+        CALL renderPeriodicAttack({ frameTag: "PERIODIC_ATTACK_CMD", familyId: 0, pluckNode: 99 });
+      } CATCH (eNode) {
+        SET blockedRange = eNode INSTANCEOF RangeError;
+      }
+      ASSERT (blockedRange);
+    }
+  }
+}
+
+CARTRIDGE dqf.sub_periodic_sustain (
+  layer: 1,
+  kind: "codec",
+  out: "src/rosetta_seeds.js",
+  installer: "install_rosetta_seeds",
+  inPin: "periodic_sustain_cmd",
+  outPin: "z2_rail_bus",
+  rosetta: ["KERNEL", "L01", "S21", "S27", "S33", "S34", "S36", "S38"]
+) {
+  doc {
+    summary: "Layer-1 single-port fundamental sustain core sub-brick (H1..H3 [S21] standing wave, [KERNEL] L01 [5858 / 1716 / 2426 bps] closed-init glottal chest flow, [S34] 21:16 drumhead core, and [S34] 239:169 bronze carrier) bound exclusively to dqf.osc_rotor.",
+    in: "PERIODIC_SUSTAIN_CMD { frameTag: 'PERIODIC_SUSTAIN_CMD', familyId: 0..3, freqTenths, nSamples, sampleRate, pluckNode, dampingSlope, cissStrokeDir, gainQ10, pitchMultQ14 }",
+    out: "Z2_RAIL_BUS { frameTag: 'Z2_RAIL_BUS', railA: Int32Array, railB: Int32Array, widthQ10, fadeInSamples, fadeOutSamples, quadOrbit }",
+    guards: [
+      "Bind strictly to dqf.osc_rotor with zero envelope decay, noise, or nonlinear saturation.",
+      "Initialize glottal sustain (familyId === 1) at closed glottis (-x0, 0) so sample[0] === 0 with 0 onset click and exact 2426 bps closed window.",
+      "Maintain exact rotor phase lock with dqf.sub_periodic_attack across constant and pitch-modulated trajectories."
+    ]
+  }
+
+  / wedge oscPort = bind("dqf.osc_rotor");
+
+  @ anchor datum #@(0, 0) {
+    frameTag: "PERIODIC_SUSTAIN_CMD",
+    familyId: 0,
+    freqTenths: 1100,
+    nSamples: 1024,
+    sampleRate: 48000,
+    pluckNode: 5,
+    dampingSlope: 1,
+    cissStrokeDir: 1,
+    gainQ10: 768
+  }
+
+  ^ incline ONE_Q24 : int[1..16777216] = 16777216;
+  ^ incline ONE_Q20 : int[1..1048576] = 1048576;
+  ^ incline ONE_Q14 : int[1..16384] = 16384;
+  ^ incline ONE_Q10 : int[1..1024] = 1024;
+  ^ incline GLOTTAL_CLOSED_COS_Q10 : int[-1024..0] = -741;
+  ^ incline GLOTTAL_OPEN_SPAN_Q10 : int[1..2048] = 1765;
+  ^ incline PLUCK_STRIDE_3 : int[1..16] = 4;
+  ^ incline PLUCK_SIN_3 : i16Table (export: true) = [0];
+
+  ~ spectrum SCHEMA_SUB_SUS_CMD (tag: "PERIODIC_SUSTAIN_CMD") {
+    familyId      : int[0..3] (optional),
+    freqTenths    : int[100..864000] (optional),
+    nSamples      : int[0..960000] (optional),
+    sampleRate    : int[8000..192000] (optional),
+    pluckNode     : int[2..9] (optional),
+    dampingSlope  : int[0..3] (optional),
+    cissStrokeDir : intEnum[-1, 1] (optional),
+    gainQ10       : int[0..2048] (optional),
+    pitchMultQ14  : intVec[0..960000] (elemMin: 1024, elemMax: 131072) (optional)
+  }
+
+  ~ spectrum SCHEMA_Z2_BUS (tag: "Z2_RAIL_BUS") {
+    railA          : intVec[0..9600000] (required),
+    railB          : intVec[0..9600000] (optional),
+    widthQ10       : int[0..1024] (optional),
+    fadeInSamples  : int[0..960000] (optional),
+    fadeOutSamples : int[0..960000] (optional),
+    quadOrbit      : int[0..1] (optional),
+    cmdMeta        : frame (optional)
+  }
+
+  > gradient measurePeakAbs (params: ["buf"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = buf && TYPEOF(buf.length) == "number" ? buf.length : 0;
+      LET peak = 0;
+      FOR i IN 0..<n {
+        LET av = ABS_INT(TRUNC_INT(buf[i] || 0));
+        IF (av > peak) {
+          SET peak = av;
+        }
+      }
+      RETURN peak;
+    }
+  }
+
+  > gradient hzTenthsToRatioCmd (params: ["freqTenthsIn", "sampleRateIn"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN {
+        frameTag: "ROTOR_RATIO_CMD",
+        ratioNum: freqTenthsIn,
+        ratioDen: sampleRateIn * 10
+      };
+    }
+  }
+
+  > gradient buildPluckCombTableQ10 (params: ["oscOps", "maxNodeIn", "maxHarmIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET maxNode = CLAMP_INT(maxNodeIn, 2, 12);
+      LET maxHarm = CLAMP_INT(maxHarmIn, 1, 32);
+      LET stride = maxHarm + 1;
+      LET table = NEW_I16((maxNode + 1) * stride);
+      FOR nNode IN 2..=maxNode {
+        FOR h IN 1..=maxHarm {
+          LET mod2N = h % (2 * nNode);
+          LET valQ10 = 0;
+          IF (mod2N != 0 && mod2N != nNode) {
+            LET sign = mod2N > nNode ? -1 : 1;
+            LET remN = mod2N > nNode ? (mod2N - nNode) : mod2N;
+            LET folded = remN > (nNode - remN) ? (nNode - remN) : remN;
+            IF (2 * folded == nNode) {
+              SET valQ10 = ONE_Q10;
+            } ELSE {
+              LET reg = oscOps.createRotorReg(folded, 2 * nNode);
+              CALL oscOps.stepRotorFwdInto(reg);
+              SET valQ10 = CLAMP_INT(TRUNC_DIV(reg[4] + 8192, ONE_Q14), 0, ONE_Q10);
+            }
+            SET valQ10 = sign * valQ10;
+          }
+          SET table[nNode * stride + h] = CLEAN_ZERO(valQ10);
+        }
+      }
+      RETURN table;
+    }
+  }
+
+  > gradient stepRotorWithMult (params: ["oscOps", "reg6", "wBaseQ24", "multQ14"], role: "diverge_view", export: false) {
+    + TORQUE {
+      IF (multQ14 != ONE_Q14) {
+        SET reg6[0] = CLAMP_INT(TRUNC_DIV(wBaseQ24 * multQ14, ONE_Q14), 4, ONE_Q24 * 2 - 256);
+      } ELSE {
+        SET reg6[0] = wBaseQ24;
+      }
+      CALL oscOps.stepRotorFwdInto(reg6);
+      RETURN reg6;
+    }
+  }
+
+  > gradient renderSustainInternal (params: ["cmdIn", "optOpenGateOut"], role: "diverge_view", exportAs: "renderSustainWithGate") {
+    | interface {
+      CALL ASSERT_PORT(cmdIn, "PERIODIC_SUSTAIN_CMD", SCHEMA_SUB_SUS_CMD);
+      LET oscOps = oscPort.ops;
+      LET familyId = cmdIn.familyId == undefined ? 0 : cmdIn.familyId;
+      LET sr = cmdIn.sampleRate == undefined ? 48000 : cmdIn.sampleRate;
+      LET nyqGuardTenths = TRUNC_DIV(sr * 45, 10);
+      LET fT = cmdIn.freqTenths == undefined ? 1100 : cmdIn.freqTenths;
+      IF (fT > nyqGuardTenths) {
+        RAISE_RANGE("SISO Orbital Port Gate at 'dqf.sub_periodic_sustain': freqTenths=" + fT + " exceeds Nyquist " + nyqGuardTenths + " (CLASS-39).");
+      }
+      LET n = cmdIn.nSamples == undefined ? 1024 : cmdIn.nSamples;
+      LET gainQ10 = cmdIn.gainQ10 == undefined ? 768 : cmdIn.gainQ10;
+      LET cissDir = cmdIn.cissStrokeDir == undefined ? 1 : cmdIn.cissStrokeDir;
+      LET pluckNode = cmdIn.pluckNode == undefined ? 5 : cmdIn.pluckNode;
+      LET slope = cmdIn.dampingSlope == undefined ? 1 : cmdIn.dampingSlope;
+      LET pitchMult = cmdIn.pitchMultQ14 || null;
+      LET cmdMeta = {
+        familyId: familyId,
+        freqTenths: fT,
+        sampleRate: sr,
+        pluckNode: pluckNode,
+        dampingSlope: slope,
+        cissStrokeDir: cissDir,
+        gainQ10: gainQ10
+      };
+      LET railA = NEW_I32(n);
+      LET railB = NEW_I32(n);
+      IF (n == 0 || gainQ10 == 0) {
+        RETURN {
+          frameTag: "Z2_RAIL_BUS",
+          railA: railA,
+          railB: railB,
+          widthQ10: 512,
+          fadeInSamples: 0,
+          fadeOutSamples: 0,
+          quadOrbit: 0,
+          cmdMeta: cmdMeta
+        };
+      }
+      LET pair2 = NEW_I32(2);
+      IF (familyId == 0) {
+        LET maxH = MIN_INT(3, MAX_INT(1, TRUNC_DIV(nyqGuardTenths, MAX_INT(10, fT))));
+        LET weights = NEW_I32(3);
+        LET h2Scale = slope == 0 ? 720 : (slope == 1 ? 640 : (slope == 2 ? 560 : 440));
+        LET h3Scale = slope == 0 ? 520 : (slope == 1 ? 420 : (slope == 2 ? 340 : 220));
+        SET weights[0] = PLUCK_SIN_3[pluckNode * PLUCK_STRIDE_3 + 1];
+        IF (maxH >= 2) {
+          SET weights[1] = TRUNC_DIV(PLUCK_SIN_3[pluckNode * PLUCK_STRIDE_3 + 2] * h2Scale, ONE_Q10);
+        }
+        IF (maxH >= 3) {
+          SET weights[2] = TRUNC_DIV(PLUCK_SIN_3[pluckNode * PLUCK_STRIDE_3 + 3] * h3Scale, ONE_Q10);
+        }
+        LET regS = oscOps.createRotorReg(hzTenthsToRatioCmd(fT, sr));
+        LET wBaseS = regS[0];
+        FOR i IN 0..<n {
+          LET m14 = (pitchMult && i < pitchMult.length) ? pitchMult[i] : ONE_Q14;
+          CALL stepRotorWithMult(oscOps, regS, wBaseS, m14);
+          CALL oscOps.evalChebyshevHarmonicsQ20Into(regS, weights, maxH, pair2);
+          SET railA[i] = CLEAN_ZERO(TRUNC_DIV(pair2[0] * gainQ10 * 4, ONE_Q10));
+          SET railB[i] = CLEAN_ZERO(cissDir * TRUNC_DIV(pair2[1] * gainQ10 * 4, ONE_Q10));
+        }
+      } ELIF (familyId == 1) {
+        LET regG = oscOps.createRotorReg(hzTenthsToRatioCmd(fT, sr));
+        LET wBaseG = regG[0];
+        SET regG[2] = -regG[1];
+        SET regG[3] = 0;
+        SET regG[4] = 0;
+        SET regG[5] = -ONE_Q24;
+        LET prevFlow20 = 0;
+        LET dcAcc20 = 0;
+        FOR ig IN 0..<n {
+          LET mg14 = (pitchMult && ig < pitchMult.length) ? pitchMult[ig] : ONE_Q14;
+          CALL stepRotorWithMult(oscOps, regG, wBaseG, mg14);
+          LET sinQ10 = FLOOR_DIV_POW2(regG[4], ONE_Q14);
+          LET cosQ10 = FLOOR_DIV_POW2(regG[5], ONE_Q14);
+          LET flow20 = 0;
+          LET gateQ10 = 0;
+          IF (cosQ10 > GLOTTAL_CLOSED_COS_Q10) {
+            LET u10 = CLAMP_INT(TRUNC_DIV((cosQ10 - GLOTTAL_CLOSED_COS_Q10) * ONE_Q10, GLOTTAL_OPEN_SPAN_Q10), 0, ONE_Q10);
+            LET dome20 = TRUNC_DIV(u10 * u10 * (3072 - 2 * u10), ONE_Q10);
+            LET skew20 = TRUNC_DIV(u10 * sinQ10 * 4142, 10000);
+            SET flow20 = CLAMP_INT(dome20 - skew20, 0, ONE_Q20 + 262144);
+            SET gateQ10 = sinQ10 <= 256 ? u10 : TRUNC_DIV(u10 * (ONE_Q10 - sinQ10), ONE_Q10);
+            SET gateQ10 = CLAMP_INT(gateQ10, 0, ONE_Q10);
+          }
+          IF (optOpenGateOut && ig < optOpenGateOut.length) {
+            SET optOpenGateOut[ig] = gateQ10;
+          }
+          LET deriv20 = flow20 - prevFlow20;
+          SET prevFlow20 = flow20;
+          SET dcAcc20 = dcAcc20 + TRUNC_DIV(flow20 - dcAcc20, 256);
+          LET chestZeroDc20 = flow20 - dcAcc20;
+          LET derivBoost = CLAMP_INT(TRUNC_DIV(sr * 10, MAX_INT(400, fT)), 6, 36);
+          LET voice24 = TRUNC_DIV(((chestZeroDc20 * 2) + (deriv20 * derivBoost)) * gainQ10, ONE_Q10);
+          LET quad24 = TRUNC_DIV(((chestZeroDc20 * 2) - (deriv20 * derivBoost)) * gainQ10, ONE_Q10 * 2);
+          SET railA[ig] = CLEAN_ZERO(voice24);
+          SET railB[ig] = CLEAN_ZERO(quad24);
+        }
+      } ELIF (familyId == 2) {
+        LET fKettle = CLAMP_INT(TRUNC_DIV(fT * 21, 16), 100, nyqGuardTenths);
+        LET rFund = oscOps.createRotorReg(hzTenthsToRatioCmd(fT, sr));
+        LET rKettle = oscOps.createRotorReg(hzTenthsToRatioCmd(fKettle, sr));
+        LET wFund = rFund[0];
+        LET wKettle = rKettle[0];
+        FOR im IN 0..<n {
+          LET mm14 = (pitchMult && im < pitchMult.length) ? pitchMult[im] : ONE_Q14;
+          CALL stepRotorWithMult(oscOps, rFund, wFund, mm14);
+          CALL stepRotorWithMult(oscOps, rKettle, wKettle, mm14);
+          LET s0 = FLOOR_DIV_POW2(rFund[4], 16);
+          LET c0 = FLOOR_DIV_POW2(rFund[5], 16);
+          LET sK = FLOOR_DIV_POW2(rKettle[4], 16);
+          LET cK = FLOOR_DIV_POW2(rKettle[5], 16);
+          SET railA[im] = CLEAN_ZERO(TRUNC_DIV((s0 * 820 + sK * 204) * gainQ10 * 4, ONE_Q10 * ONE_Q10));
+          SET railB[im] = CLEAN_ZERO(TRUNC_DIV((c0 * 700 - cK * 324) * gainQ10 * 4, ONE_Q10 * ONE_Q10));
+        }
+      } ELSE {
+        LET fBow = CLAMP_INT(TRUNC_DIV(fT * 239, 169), 100, nyqGuardTenths);
+        LET rP1 = oscOps.createRotorReg(hzTenthsToRatioCmd(fT, sr));
+        LET rP2 = oscOps.createRotorReg(hzTenthsToRatioCmd(fBow, sr));
+        FOR ip IN 0..<n {
+          CALL oscOps.stepRotorFwdInto(rP1);
+          CALL oscOps.stepRotorFwdInto(rP2);
+          LET sp1 = FLOOR_DIV_POW2(rP1[4], 16);
+          LET cp1 = FLOOR_DIV_POW2(rP1[5], 16);
+          LET sp2 = FLOOR_DIV_POW2(rP2[4], 16);
+          LET cp2 = FLOOR_DIV_POW2(rP2[5], 16);
+          SET railA[ip] = CLEAN_ZERO(TRUNC_DIV((sp1 * 560 + sp2 * 464) * gainQ10 * 3, ONE_Q10 * ONE_Q10));
+          SET railB[ip] = CLEAN_ZERO(TRUNC_DIV((cp1 * 512 - cp2 * 512) * gainQ10 * 3, ONE_Q10 * ONE_Q10));
+        }
+      }
+      RETURN {
+        frameTag: "Z2_RAIL_BUS",
+        railA: railA,
+        railB: railB,
+        widthQ10: 512,
+        fadeInSamples: 0,
+        fadeOutSamples: 0,
+        quadOrbit: 0,
+        cmdMeta: cmdMeta
+      };
+    }
+  }
+
+  > gradient renderPeriodicSustain (params: ["cmdIn"], role: "diverge_view", primary: "encode") {
+    | interface {
+      RETURN renderSustainInternal(cmdIn, null);
+    }
+  }
+
+  > gradient decodePeriodicSustain (inParam: "busIn", schema: "SCHEMA_Z2_BUS", tag: "Z2_RAIL_BUS", role: "diverge_view", primary: "decode", export: false) {
+    | interface {
+      LET n = busIn.railA.length;
+      LET m = busIn.cmdMeta || EMPTY_MAP();
+      RETURN {
+        frameTag: "PERIODIC_SUSTAIN_CMD",
+        familyId: m.familyId == undefined ? 0 : m.familyId,
+        freqTenths: m.freqTenths == undefined ? 1100 : m.freqTenths,
+        nSamples: n,
+        sampleRate: m.sampleRate == undefined ? 48000 : m.sampleRate,
+        pluckNode: m.pluckNode == undefined ? 5 : m.pluckNode,
+        dampingSlope: m.dampingSlope == undefined ? 1 : m.dampingSlope,
+        cissStrokeDir: m.cissStrokeDir == undefined ? 1 : m.cissStrokeDir,
+        gainQ10: m.gainQ10 == undefined ? 768 : m.gainQ10
+      };
+    }
+  }
+
+  init {
+    SET PLUCK_SIN_3 = buildPluckCombTableQ10(oscPort.ops, 9, 3);
+  }
+
+  ! breaker sub_periodic_sustain_gate {
+    runtime_checks {
+      ASSERT (PLUCK_SIN_3[2 * PLUCK_STRIDE_3 + 2] == 0 && PLUCK_SIN_3[2 * PLUCK_STRIDE_3 + 1] == ONE_Q10);
+      LET gate = NEW_I16(2400);
+      LET glot = renderSustainInternal({
+        frameTag: "PERIODIC_SUSTAIN_CMD",
+        familyId: 1,
+        freqTenths: 2000,
+        nSamples: 2400,
+        sampleRate: 48000,
+        gainQ10: 768
+      }, gate);
+      ASSERT (glot.railA[0] == 0 && measurePeakAbs(glot.railA) > 0);
+      LET closedCount = 0;
+      FOR i IN 0..<2400 {
+        IF (gate[i] == 0) {
+          SET closedCount += 1;
+        }
+      }
+      LET closedBps = TRUNC_DIV(closedCount * 10000, 2400);
+      ASSERT (closedBps >= 2100 && closedBps <= 2900);
+      LET dec = decodePeriodicSustain(glot);
+      ASSERT (dec.nSamples == 2400 && dec.familyId == 1 && dec.freqTenths == 2000);
+      LET blocked = false;
+      TRY {
+        CALL renderPeriodicSustain({ frameTag: "PERIODIC_SUSTAIN_CMD", familyId: 0, vowelId: 1 });
+      } CATCH (eF) {
+        SET blocked = true;
+      }
+      ASSERT (blocked);
+      LET blockedRange = false;
+      TRY {
+        CALL renderPeriodicSustain({ frameTag: "PERIODIC_SUSTAIN_CMD", familyId: 0, pluckNode: 1 });
+      } CATCH (eSus) {
+        SET blockedRange = eSus INSTANCEOF RangeError;
+      }
+      ASSERT (blockedRange);
+    }
+  }
+}
+
+CARTRIDGE dqf.sub_dual_decay (
+  layer: 1,
+  kind: "codec",
+  out: "src/rosetta_seeds.js",
+  installer: "install_rosetta_seeds",
+  inPin: "dual_decay_cmd",
+  outPin: "z2_rail_bus",
+  rosetta: ["KERNEL", "L01", "S20", "S38"]
+) {
+  doc {
+    summary: "Layer-1 single-port dual-rate [S20] damper sub-brick: applies fast Q20 damping to upper attack partials and long Q20 damping to fundamental sustain core (nonlinearCount == 0), solving frozen-ratio organ buzz linearly.",
+    in: "DUAL_DECAY_CMD { frameTag: 'DUAL_DECAY_CMD', attackA, attackB, sustainA, sustainB, attackTau, sustainTau, attackSamples, attackGainQ10, sustainGainQ10, widthQ10 }",
+    out: "Z2_RAIL_BUS { frameTag: 'Z2_RAIL_BUS', railA: Int32Array, railB: Int32Array, widthQ10, fadeInSamples, fadeOutSamples, quadOrbit }",
+    guards: [
+      "Bind strictly to dqf.env_s20 with zero oscillator, turbulence, or nonlinear waveshaping dependencies.",
+      "Damp attack rail independently of sustain rail via envOps.stepDualDecayQ20Into with zero waveshaping (nonlinearCount === 0).",
+      "Emit Z2_RAIL_BUS directly compatible with dqf.galois_dac and Layer-2 polyphonic voice summing."
+    ]
+  }
+
+  / wedge envPort = bind("dqf.env_s20");
+
+  @ anchor datum #@(0, 0) {
+    frameTag: "DUAL_DECAY_CMD",
+    attackA: [0, 1200000, -1200000, 800000],
+    attackB: [400000, 0, -400000, 0],
+    sustainA: [0, 1600000, -1600000, 1500000],
+    sustainB: [600000, 0, -600000, 0],
+    attackTau: 1440,
+    sustainTau: 36000,
+    attackSamples: 1,
+    attackGainQ10: 1024,
+    sustainGainQ10: 1024,
+    widthQ10: 512
+  }
+
+  ^ incline ONE_Q20 : int[1..1048576] = 1048576;
+  ^ incline ONE_Q14 : int[1..16384] = 16384;
+  ^ incline ONE_Q10 : int[1..1024] = 1024;
+
+  ~ spectrum SCHEMA_SUB_DECAY_CMD (tag: "DUAL_DECAY_CMD") {
+    attackA        : intVec[0..960000] (optional),
+    attackB        : intVec[0..960000] (optional),
+    sustainA       : intVec[0..960000] (optional),
+    sustainB       : intVec[0..960000] (optional),
+    attackTau      : int[1..960000] (optional),
+    sustainTau     : int[1..960000] (optional),
+    attackSamples  : int[1..960000] (optional),
+    attackGainQ10  : int[0..4096] (optional),
+    sustainGainQ10 : int[0..4096] (optional),
+    widthQ10       : int[0..1024] (optional)
+  }
+
+  ~ spectrum SCHEMA_Z2_BUS (tag: "Z2_RAIL_BUS") {
+    railA          : intVec[0..9600000] (required),
+    railB          : intVec[0..9600000] (optional),
+    widthQ10       : int[0..1024] (optional),
+    fadeInSamples  : int[0..960000] (optional),
+    fadeOutSamples : int[0..960000] (optional),
+    quadOrbit      : int[0..1] (optional),
+    cmdMeta        : frame (optional)
+  }
+
+  > gradient applyDualDecay (inParam: "cmdIn", schema: "SCHEMA_SUB_DECAY_CMD", tag: "DUAL_DECAY_CMD", role: "diverge_view", primary: "encode") {
+    | interface {
+      LET envOps = envPort.ops;
+      LET atkA = cmdIn.attackA;
+      LET atkB = cmdIn.attackB;
+      LET susA = cmdIn.sustainA;
+      LET susB = cmdIn.sustainB;
+      LET nSus = susA && TYPEOF(susA.length) == "number" ? susA.length : 0;
+      LET nAtk = atkA && TYPEOF(atkA.length) == "number" ? atkA.length : 0;
+      LET n = nSus > nAtk ? nSus : nAtk;
+      LET attackTau = cmdIn.attackTau == undefined ? 1440 : cmdIn.attackTau;
+      LET sustainTau = cmdIn.sustainTau == undefined ? 36000 : cmdIn.sustainTau;
+      LET attackSamples = cmdIn.attackSamples == undefined ? 1 : cmdIn.attackSamples;
+      LET atkGain = cmdIn.attackGainQ10 == undefined ? ONE_Q10 : cmdIn.attackGainQ10;
+      LET susGain = cmdIn.sustainGainQ10 == undefined ? ONE_Q10 : cmdIn.sustainGainQ10;
+      LET widthQ10 = cmdIn.widthQ10 == undefined ? 512 : cmdIn.widthQ10;
+      LET cmdMeta = {
+        attackTau: attackTau,
+        sustainTau: sustainTau,
+        attackSamples: attackSamples,
+        attackGainQ10: atkGain,
+        sustainGainQ10: susGain
+      };
+      LET railA = NEW_I32(n);
+      LET railB = NEW_I32(n);
+      IF (n == 0) {
+        RETURN {
+          frameTag: "Z2_RAIL_BUS",
+          railA: railA,
+          railB: railB,
+          widthQ10: widthQ10,
+          fadeInSamples: 0,
+          fadeOutSamples: 0,
+          quadOrbit: 0,
+          cmdMeta: cmdMeta
+        };
+      }
+      LET envPair2 = FROM_I32([ONE_Q20, ONE_Q20]);
+      LET dcPair2 = [0, 0];
+      LET s20TickCount = 0;
+      FOR i IN 0..<n {
+        LET rampQ14 = (attackSamples > 1 && i < attackSamples)
+          ? TRUNC_DIV((i + 1) * ONE_Q14, attackSamples)
+          : ONE_Q14;
+        LET eAtk20 = envPair2[0];
+        LET eSus20 = envPair2[1];
+        LET aAtk = (atkA && i < nAtk) ? TRUNC_INT(atkA[i] || 0) : 0;
+        LET bAtk = (atkB && i < atkB.length) ? TRUNC_INT(atkB[i] || 0) : 0;
+        LET aSus = (susA && i < nSus) ? TRUNC_INT(susA[i] || 0) : 0;
+        LET bSus = (susB && i < susB.length) ? TRUNC_INT(susB[i] || 0) : 0;
+        LET termAtkA = TRUNC_DIV(TRUNC_DIV(aAtk * eAtk20, ONE_Q20) * atkGain, ONE_Q10);
+        LET termAtkB = TRUNC_DIV(TRUNC_DIV(bAtk * eAtk20, ONE_Q20) * atkGain, ONE_Q10);
+        LET termSusA = TRUNC_DIV(TRUNC_DIV(aSus * eSus20, ONE_Q20) * susGain, ONE_Q10);
+        LET termSusB = TRUNC_DIV(TRUNC_DIV(bSus * eSus20, ONE_Q20) * susGain, ONE_Q10);
+        LET sumA = TRUNC_DIV((termAtkA + termSusA) * rampQ14, ONE_Q14);
+        LET sumB = TRUNC_DIV((termAtkB + termSusB) * rampQ14, ONE_Q14);
+        SET railA[i] = CLEAN_ZERO(sumA);
+        SET railB[i] = CLEAN_ZERO(sumB);
+        IF ((i & 63) == 0) {
+          IF (s20TickCount >= 8) {
+            SET dcPair2[0] = 0;
+            SET dcPair2[1] = 0;
+            SET s20TickCount = 0;
+          }
+          LET amp20 = CLAMP_INT(TRUNC_DIV(sumA, 400000), -20, 20);
+          CALL envOps.stepS20FwdInto(dcPair2, amp20);
+          SET s20TickCount += 1;
+        }
+        CALL envOps.stepDualDecayQ20Into(envPair2, attackTau, sustainTau);
+      }
+      RETURN {
+        frameTag: "Z2_RAIL_BUS",
+        railA: railA,
+        railB: railB,
+        widthQ10: widthQ10,
+        fadeInSamples: 0,
+        fadeOutSamples: 0,
+        quadOrbit: 0,
+        cmdMeta: cmdMeta
+      };
+    }
+  }
+
+  > gradient decodeDualDecay (inParam: "busIn", schema: "SCHEMA_Z2_BUS", tag: "Z2_RAIL_BUS", role: "diverge_view", primary: "decode", export: false) {
+    | interface {
+      LET srcA = busIn.railA;
+      LET srcB = busIn.railB || NEW_I32(srcA.length);
+      LET m = busIn.cmdMeta || EMPTY_MAP();
+      RETURN {
+        frameTag: "DUAL_DECAY_CMD",
+        attackA: NEW_I32(srcA.length),
+        attackB: NEW_I32(srcB.length),
+        sustainA: srcA,
+        sustainB: srcB,
+        attackTau: m.attackTau == undefined ? 1440 : m.attackTau,
+        sustainTau: m.sustainTau == undefined ? 36000 : m.sustainTau,
+        attackSamples: m.attackSamples == undefined ? 1 : m.attackSamples,
+        attackGainQ10: m.attackGainQ10 == undefined ? 1024 : m.attackGainQ10,
+        sustainGainQ10: m.sustainGainQ10 == undefined ? 1024 : m.sustainGainQ10,
+        widthQ10: busIn.widthQ10 == undefined ? 512 : busIn.widthQ10
+      };
+    }
+  }
+
+  ! breaker sub_dual_decay_gate {
+    runtime_checks {
+      LET n = 4800;
+      LET ones = NEW_I32(n);
+      FOR i IN 0..<n {
+        SET ones[i] = 1000000;
+      }
+      LET outAtkOnly = applyDualDecay({
+        frameTag: "DUAL_DECAY_CMD",
+        attackA: ones,
+        sustainA: NEW_I32(n),
+        attackTau: 600,
+        sustainTau: 24000,
+        attackSamples: 1
+      });
+      LET outSusOnly = applyDualDecay({
+        frameTag: "DUAL_DECAY_CMD",
+        attackA: NEW_I32(n),
+        sustainA: ones,
+        attackTau: 600,
+        sustainTau: 24000,
+        attackSamples: 1
+      });
+      ASSERT (outAtkOnly.railA[2400] * 10 < outSusOnly.railA[2400]);
+      LET dec = decodeDualDecay(outSusOnly);
+      ASSERT (dec.sustainA.length == n && dec.attackTau == 600 && dec.sustainTau == 24000);
+      LET blocked = false;
+      TRY {
+        CALL applyDualDecay({ frameTag: "DUAL_DECAY_CMD", sustainA: ones, l12DriveBand: 2 });
+      } CATCH (eF) {
+        SET blocked = true;
+      }
+      ASSERT (blocked);
+      LET blockedRange = false;
+      TRY {
+        CALL applyDualDecay({ frameTag: "DUAL_DECAY_CMD", sustainA: ones, attackTau: -10 });
+      } CATCH (eD) {
+        SET blockedRange = eD INSTANCEOF RangeError;
+      }
+      ASSERT (blockedRange);
+    }
+  }
+}
+
+CARTRIDGE dqf.base_string (
+  layer: 1,
+  kind: "codec",
+  out: "src/rosetta_seeds.js",
+  installer: "install_rosetta_seeds",
+  inPin: "base_string_cmd",
+  outPin: "clean_string_bus",
+  rosetta: ["KERNEL", "L01", "S20", "S21", "S33", "S36", "S38"]
+) {
+  doc {
+    summary: "Layer-1A 1D clean physical string seed composing isolated transient-air, [S21] H4..H16 attack-partials, H1..H3 sustain-core, and dual-rate [S20] decay sub-bricks (41 Hz E1 bass to plain steel & bow swells; nonlinearCount == 0).",
+    in: "BASE_STRING_CMD { frameTag: 'BASE_STRING_CMD', freqTenths, nSamples, sampleRate, pluckNode: 2..9, dampingSlope: 0..3, attackSamples, attackTau, sustainTau, pickAirGainQ10, cissStrokeDir: -1|1, gainQ10, saltU32 }",
+    out: "CLEAN_STRING_BUS { frameTag: 'CLEAN_STRING_BUS', railA, railB, freqTenths, sampleRate, pluckNode, dampingSlope, attackSamples, cissStrokeDir, peakInt24, earlyHfBps, lateHfBps, nonlinearCount: 0 }",
+    guards: [
+      "Compose strictly through dqf.sub_transient_air, dqf.sub_periodic_attack, dqf.sub_periodic_sustain, and dqf.sub_dual_decay with 0 nonlinear waveshaping (nonlinearCount === 0).",
+      "Guarantee earlyHfBps >= 2 * lateHfBps on plucked notes so bright H4..H16 pick snap melts organically into warm H1..H3 sustain without organ freeze.",
+      "Reject foreign amp-drive, cabinet, vowel, or snare-wire keys at ingress via DQF.assertFrameContract (CLASS-35)."
+    ]
+  }
+
+  / wedge subAirPort = bind("dqf.sub_transient_air");
+  / wedge subAtkPort = bind("dqf.sub_periodic_attack");
+  / wedge subSusPort = bind("dqf.sub_periodic_sustain");
+  / wedge subDecayPort = bind("dqf.sub_dual_decay");
+
+  @ anchor datum #@(0, 0) {
+    frameTag: "BASE_STRING_CMD",
+    freqTenths: 824,
+    nSamples: 4096,
+    sampleRate: 48000,
+    pluckNode: 5,
+    dampingSlope: 1,
+    attackSamples: 24,
+    attackTau: 1680,
+    sustainTau: 44000,
+    pickAirGainQ10: 320,
+    cissStrokeDir: 1,
+    gainQ10: 1024,
+    saltU32: 2654435769
+  }
+
+  ^ incline ONE_Q14 : int[1..16384] = 16384;
+  ^ incline ONE_Q10 : int[1..1024] = 1024;
+  ^ incline FULL_SCALE_24 : int[1..8388607] = 8388607;
+  ^ incline NOMINAL_PEAK_24 : int[1..8388607] = 5200000;
+
+  ~ spectrum SCHEMA_STRING_CMD (tag: "BASE_STRING_CMD") {
+    freqTenths     : int[200..864000] (optional),
+    nSamples       : int[0..960000] (optional),
+    sampleRate     : int[8000..192000] (optional),
+    pluckNode      : int[2..9] (optional),
+    dampingSlope   : int[0..3] (optional),
+    attackSamples  : int[1..96000] (optional),
+    attackTau      : int[120..480000] (optional),
+    sustainTau     : int[600..960000] (optional),
+    pickAirGainQ10 : int[0..1536] (optional),
+    cissStrokeDir  : intEnum[-1, 1] (optional),
+    gainQ10        : int[0..2048] (optional),
+    saltU32        : int[0..4294967295] (optional)
+  }
+
+  ~ spectrum SCHEMA_STRING_BUS (tag: "CLEAN_STRING_BUS") {
+    railA          : intVec[0..960000] (required),
+    railB          : intVec[0..960000] (optional),
+    freqTenths     : int[200..864000] (optional),
+    sampleRate     : int[8000..192000] (optional),
+    pluckNode      : int[2..9] (optional),
+    dampingSlope   : int[0..3] (optional),
+    attackSamples  : int[1..96000] (optional),
+    attackTau      : int[120..480000] (optional),
+    sustainTau     : int[600..960000] (optional),
+    pickAirGainQ10 : int[0..1536] (optional),
+    cissStrokeDir  : intEnum[-1, 1] (optional),
+    gainQ10        : int[0..2048] (optional),
+    saltU32        : int[0..4294967295] (optional),
+    peakInt24      : int[0..8388607] (optional),
+    earlyHfBps     : int[0..40000] (optional),
+    lateHfBps      : int[0..40000] (optional),
+    nonlinearCount : int[0..0] (optional)
+  }
+
+  > gradient measurePeakAbs (params: ["buf"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = buf && TYPEOF(buf.length) == "number" ? buf.length : 0;
+      LET peak = 0;
+      FOR i IN 0..<n {
+        LET av = ABS_INT(TRUNC_INT(buf[i] || 0));
+        IF (av > peak) {
+          SET peak = av;
+        }
+      }
+      RETURN peak;
+    }
+  }
+
+  > gradient normalizeLinearPairToTarget (params: ["railA", "railB", "targetPeakIn"], role: "diverge_view", export: false) {
+    % LEVER {
+      LET n = railA.length;
+      LET peakA = measurePeakAbs(railA);
+      LET peakB = measurePeakAbs(railB);
+      LET peakMax = peakA > peakB ? peakA : peakB;
+      LET target = CLAMP_INT(targetPeakIn, 0, FULL_SCALE_24);
+      IF (peakMax <= 0 || target <= 0) {
+        RETURN 0;
+      }
+      LET scaleQ14 = TRUNC_DIV(target * ONE_Q14, peakMax);
+      IF (scaleQ14 <= 0) {
+        SET scaleQ14 = 1;
+      }
+      LET outPeak = 0;
+      FOR i IN 0..<n {
+        LET va = CLEAN_ZERO(TRUNC_DIV(railA[i] * scaleQ14, ONE_Q14));
+        LET vb = CLEAN_ZERO(TRUNC_DIV(railB[i] * scaleQ14, ONE_Q14));
+        SET railA[i] = va;
+        SET railB[i] = vb;
+        LET aa = ABS_INT(va);
+        LET ab = ABS_INT(vb);
+        IF (aa > outPeak) {
+          SET outPeak = aa;
+        }
+        IF (ab > outPeak) {
+          SET outPeak = ab;
+        }
+      }
+      RETURN outPeak;
+    }
+  }
+
+  > gradient measureWindowHfSlopeBps (params: ["buf", "startIdxIn", "endIdxIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = buf && TYPEOF(buf.length) == "number" ? buf.length : 0;
+      LET sIdx = CLAMP_INT(startIdxIn, 1, MAX_INT(1, n - 1));
+      LET eIdx = CLAMP_INT(endIdxIn, sIdx, n);
+      LET sumDiff = 0;
+      LET sumAbs = 0;
+      FOR i IN sIdx..<eIdx {
+        LET cur = TRUNC_INT(buf[i] || 0);
+        LET prev = TRUNC_INT(buf[i - 1] || 0);
+        SET sumDiff += ABS_INT(cur - prev);
+        SET sumAbs += ABS_INT(cur);
+      }
+      IF (sumAbs <= 0) {
+        RETURN 0;
+      }
+      RETURN CLEAN_ZERO(TRUNC_DIV(sumDiff * 10000, sumAbs));
+    }
+  }
+
+  > gradient toZ2RailBus (params: ["seedBus", "optWidthQ10"], role: "diverge_view") {
+    = MESH {
+      LET w10 = CLAMP_INT(optWidthQ10 == undefined ? 512 : optWidthQ10, 0, ONE_Q10);
+      LET srcA = seedBus && seedBus.railA ? seedBus.railA : NEW_I32(0);
+      LET srcB = seedBus && seedBus.railB ? seedBus.railB : NEW_I32(0);
+      RETURN {
+        frameTag: "Z2_RAIL_BUS",
+        railA: srcA,
+        railB: srcB,
+        widthQ10: w10,
+        fadeInSamples: 0,
+        fadeOutSamples: 0,
+        quadOrbit: 0
+      };
+    }
+  }
+
+  > gradient renderBaseString (inParam: "cmdIn", schema: "SCHEMA_STRING_CMD", tag: "BASE_STRING_CMD", role: "diverge_view", primary: "encode") {
+    | interface {
+      LET subAir = subAirPort.ops;
+      LET subAtk = subAtkPort.ops;
+      LET subSus = subSusPort.ops;
+      LET subDecay = subDecayPort.ops;
+      LET sr = cmdIn.sampleRate == undefined ? 48000 : cmdIn.sampleRate;
+      LET nyqMax = TRUNC_DIV(sr * 45, 10);
+      LET fT = cmdIn.freqTenths == undefined ? 824 : cmdIn.freqTenths;
+      IF (fT > nyqMax) {
+        RAISE_RANGE("SISO Orbital Port Gate at 'dqf.base_string': freqTenths=" + fT + " exceeds Nyquist " + nyqMax + " (CLASS-39).");
+      }
+      LET n = cmdIn.nSamples == undefined ? 4096 : cmdIn.nSamples;
+      LET pluckNode = cmdIn.pluckNode == undefined ? 5 : cmdIn.pluckNode;
+      LET dampingSlope = cmdIn.dampingSlope == undefined ? 1 : cmdIn.dampingSlope;
+      LET attackSamples = cmdIn.attackSamples == undefined ? 24 : cmdIn.attackSamples;
+      LET defAtkTau = dampingSlope == 0 ? 2200 : (dampingSlope == 1 ? 1680 : (dampingSlope == 2 ? 1320 : 920));
+      LET defSusTau = dampingSlope == 3 ? 52000 : 44000;
+      LET attackTau = cmdIn.attackTau == undefined ? defAtkTau : cmdIn.attackTau;
+      LET effAtkTau = attackSamples > 480 ? MAX_INT(attackTau, attackSamples * 2) : attackTau;
+      LET sustainTau = cmdIn.sustainTau == undefined ? defSusTau : cmdIn.sustainTau;
+      LET rawPickAir = cmdIn.pickAirGainQ10 == undefined ? 320 : cmdIn.pickAirGainQ10;
+      LET effPickAir = attackSamples >= 1200 ? 0 : (attackSamples > 240 ? TRUNC_DIV(rawPickAir * 240, attackSamples) : rawPickAir);
+      LET cissDir = cmdIn.cissStrokeDir == undefined ? 1 : cmdIn.cissStrokeDir;
+      LET gainQ10 = cmdIn.gainQ10 == undefined ? ONE_Q10 : cmdIn.gainQ10;
+      LET saltU32 = cmdIn.saltU32 == undefined ? 2654435769 : (TO_U32(cmdIn.saltU32) || 2654435769);
+      LET airOut = subAir.renderTransientAir({
+        frameTag: "TRANSIENT_AIR_CMD",
+        nSamples: n,
+        modeId: 0,
+        burstSamples: CLAMP_INT(MAX_INT(72, attackSamples * 4), 72, 360),
+        gainQ10: effPickAir,
+        tiltQ10: dampingSlope >= 2 ? 420 : 720,
+        saltU32: saltU32,
+        strokeDir: cissDir
+      });
+      LET atkOut = subAtk.renderPeriodicAttack({
+        frameTag: "PERIODIC_ATTACK_CMD",
+        familyId: 0,
+        freqTenths: fT,
+        nSamples: n,
+        sampleRate: sr,
+        pluckNode: pluckNode,
+        dampingSlope: dampingSlope,
+        cissStrokeDir: cissDir,
+        gainQ10: 860
+      });
+      LET susOut = subSus.renderPeriodicSustain({
+        frameTag: "PERIODIC_SUSTAIN_CMD",
+        familyId: 0,
+        freqTenths: fT,
+        nSamples: n,
+        sampleRate: sr,
+        pluckNode: pluckNode,
+        dampingSlope: dampingSlope,
+        cissStrokeDir: cissDir,
+        gainQ10: 780
+      });
+      LET bodyBus = subDecay.applyDualDecay({
+        frameTag: "DUAL_DECAY_CMD",
+        attackA: atkOut.railA,
+        attackB: atkOut.railB,
+        sustainA: susOut.railA,
+        sustainB: susOut.railB,
+        attackTau: effAtkTau,
+        sustainTau: sustainTau,
+        attackSamples: attackSamples,
+        attackGainQ10: 1024,
+        sustainGainQ10: 1024,
+        widthQ10: 512
+      });
+      LET railA = bodyBus.railA;
+      LET railB = bodyBus.railB;
+      FOR i IN 0..<n {
+        LET pAir = airOut.rail[i];
+        SET railA[i] = CLEAN_ZERO(railA[i] + pAir);
+        SET railB[i] = CLEAN_ZERO(railB[i] + TRUNC_DIV(pAir, 2));
+      }
+      LET targetPeak = TRUNC_DIV(NOMINAL_PEAK_24 * gainQ10, ONE_Q10);
+      LET peak = normalizeLinearPairToTarget(railA, railB, targetPeak);
+      LET earlyEnd = MIN_INT(n, MAX_INT(128, TRUNC_DIV(sr, 40)));
+      LET lateStart = MIN_INT(MAX_INT(1, n - 1), TRUNC_DIV(n * 3, 5));
+      LET earlyHf = measureWindowHfSlopeBps(railA, 1, earlyEnd);
+      LET lateHf = measureWindowHfSlopeBps(railA, lateStart, n);
+      RETURN {
+        frameTag: "CLEAN_STRING_BUS",
+        railA: railA,
+        railB: railB,
+        freqTenths: fT,
+        sampleRate: sr,
+        pluckNode: pluckNode,
+        dampingSlope: dampingSlope,
+        attackSamples: attackSamples,
+        attackTau: attackTau,
+        sustainTau: sustainTau,
+        pickAirGainQ10: rawPickAir,
+        cissStrokeDir: cissDir,
+        gainQ10: gainQ10,
+        saltU32: saltU32,
+        peakInt24: peak,
+        earlyHfBps: earlyHf,
+        lateHfBps: lateHf,
+        nonlinearCount: 0
+      };
+    }
+  }
+
+  > gradient decodeBaseString (inParam: "busIn", schema: "SCHEMA_STRING_BUS", tag: "CLEAN_STRING_BUS", role: "diverge_view", primary: "decode", export: false) {
+    | interface {
+      LET n = busIn.railA.length;
+      RETURN {
+        frameTag: "BASE_STRING_CMD",
+        freqTenths: busIn.freqTenths == undefined ? 824 : busIn.freqTenths,
+        nSamples: n,
+        sampleRate: busIn.sampleRate == undefined ? 48000 : busIn.sampleRate,
+        pluckNode: busIn.pluckNode == undefined ? 5 : busIn.pluckNode,
+        dampingSlope: busIn.dampingSlope == undefined ? 1 : busIn.dampingSlope,
+        attackSamples: busIn.attackSamples == undefined ? 24 : busIn.attackSamples,
+        attackTau: busIn.attackTau == undefined ? 1680 : busIn.attackTau,
+        sustainTau: busIn.sustainTau == undefined ? 44000 : busIn.sustainTau,
+        pickAirGainQ10: busIn.pickAirGainQ10 == undefined ? 320 : busIn.pickAirGainQ10,
+        cissStrokeDir: busIn.cissStrokeDir == undefined ? 1 : busIn.cissStrokeDir,
+        gainQ10: busIn.gainQ10 == undefined ? 1024 : busIn.gainQ10,
+        saltU32: busIn.saltU32 == undefined ? 2654435769 : busIn.saltU32
+      };
+    }
+  }
+
+  ! breaker base_string_gate {
+    runtime_checks {
+      LET gtr = renderBaseString({
+        frameTag: "BASE_STRING_CMD",
+        freqTenths: 824,
+        nSamples: 9600,
+        sampleRate: 48000,
+        pluckNode: 5,
+        dampingSlope: 1,
+        attackSamples: 24,
+        attackTau: 1200,
+        sustainTau: 48000,
+        pickAirGainQ10: 320,
+        cissStrokeDir: 1
+      });
+      ASSERT (gtr.nonlinearCount == 0 && gtr.peakInt24 > 1000000 && gtr.peakInt24 <= FULL_SCALE_24);
+      ASSERT (gtr.earlyHfBps >= gtr.lateHfBps * 2);
+      LET downS = renderBaseString({
+        frameTag: "BASE_STRING_CMD",
+        freqTenths: 1100,
+        nSamples: 1024,
+        pickAirGainQ10: 0,
+        cissStrokeDir: 1
+      });
+      LET upS = renderBaseString({
+        frameTag: "BASE_STRING_CMD",
+        freqTenths: 1100,
+        nSamples: 1024,
+        pickAirGainQ10: 0,
+        cissStrokeDir: -1
+      });
+      FOR i IN 0..<1024 {
+        ASSERT (downS.railA[i] == upS.railA[i] && downS.railB[i] == (-upS.railB[i]));
+      }
+      LET bow = renderBaseString({
+        frameTag: "BASE_STRING_CMD",
+        freqTenths: 412,
+        nSamples: 4800,
+        dampingSlope: 3,
+        attackSamples: 3200,
+        pickAirGainQ10: 64
+      });
+      LET earlyBowPeak = measurePeakAbs(bow.railA.subarray(0, 400));
+      LET lateBowPeak = measurePeakAbs(bow.railA.subarray(2800, 4400));
+      ASSERT (earlyBowPeak * 2 < lateBowPeak);
+      LET decGtr = decodeBaseString(gtr);
+      ASSERT (decGtr.pluckNode == 5 && decGtr.attackTau == 1200 && decGtr.sustainTau == 48000);
+      LET blocked = false;
+      TRY {
+        CALL renderBaseString({ frameTag: "BASE_STRING_CMD", freqTenths: 824, l12DriveBand: 3 });
+      } CATCH (eF) {
+        SET blocked = true;
+      }
+      ASSERT (blocked);
+      LET blockedRange = false;
+      TRY {
+        CALL renderBaseString({ frameTag: "BASE_STRING_CMD", freqTenths: 824, pluckNode: 99 });
+      } CATCH (eStr) {
+        SET blockedRange = eStr INSTANCEOF RangeError;
+      }
+      ASSERT (blockedRange);
+    }
+  }
+}
+
+CARTRIDGE dqf.base_glottis (
+  layer: 1,
+  kind: "codec",
+  out: "src/rosetta_seeds.js",
+  installer: "install_rosetta_seeds",
+  inPin: "base_glottis_cmd",
+  outPin: "glottal_source_bus",
+  rosetta: ["KERNEL", "L01", "S17", "S19", "S20", "S36", "S38"]
+) {
+  doc {
+    summary: "Layer-1B [KERNEL] L01 [5858 bps open / 1716 bps (3,-2)% cliff / 2426 bps (-4,3)? closed] vocal-fold airflow seed with 0-click closed-phase onset, open-window-gated breath air, [S19] 7/12 pitch scoop, and [S17] Word_239 micro-tremor.",
+    in: "BASE_GLOTTIS_CMD { frameTag: 'BASE_GLOTTIS_CMD', freqTenths, nSamples, sampleRate, scoopCents, tremorDepthCents, pressedQ10, breathGainQ10, attackSamples, gainQ10, saltU32 }",
+    out: "GLOTTAL_SOURCE_BUS { frameTag: 'GLOTTAL_SOURCE_BUS', railA, railB, openGateQ10, freqTenths, sampleRate, openRatioBps, closedRatioBps, onsetJumpAbs, peakInt24, nonlinearCount: 0 }",
+    guards: [
+      "Initialize glottal folds inside the 2426 bps closed phase (-x0, 0) so railA[0] === 0 with 0 onset discontinuity.",
+      "Gate [S17] aspiration breath turbulence strictly by openGateQ10 so zero breath leaks through closed vocal folds.",
+      "Exclude vowel formants (vowelId) from Layer-1B; formant cavities belong strictly in Layer-2 vocal tract assembly."
+    ]
+  }
+
+  / wedge subAirPort = bind("dqf.sub_transient_air");
+  / wedge subAtkPort = bind("dqf.sub_periodic_attack");
+  / wedge subSusPort = bind("dqf.sub_periodic_sustain");
+  / wedge subDecayPort = bind("dqf.sub_dual_decay");
+  / wedge oscPort = bind("dqf.osc_rotor");
+  / wedge envPort = bind("dqf.env_s20");
+  / wedge airPort = bind("dqf.air_s17");
+
+  @ anchor datum #@(0, 0) {
+    frameTag: "BASE_GLOTTIS_CMD",
+    freqTenths: 2200,
+    nSamples: 4096,
+    sampleRate: 48000,
+    scoopCents: -85,
+    tremorDepthCents: 10,
+    pressedQ10: 640,
+    breathGainQ10: 180,
+    attackSamples: 720,
+    gainQ10: 1024,
+    saltU32: 2654435769
+  }
+
+  ^ incline ONE_Q14 : int[1..16384] = 16384;
+  ^ incline ONE_Q10 : int[1..1024] = 1024;
+  ^ incline FULL_SCALE_24 : int[1..8388607] = 8388607;
+  ^ incline NOMINAL_PEAK_24 : int[1..8388607] = 5200000;
+
+  ~ spectrum SCHEMA_GLOTTIS_CMD (tag: "BASE_GLOTTIS_CMD") {
+    freqTenths       : int[400..14000] (optional),
+    nSamples         : int[0..960000] (optional),
+    sampleRate       : int[8000..192000] (optional),
+    scoopCents       : int[-400..400] (optional),
+    tremorDepthCents : int[0..80] (optional),
+    pressedQ10       : int[64..1536] (optional),
+    breathGainQ10    : int[0..1024] (optional),
+    attackSamples    : int[1..48000] (optional),
+    gainQ10          : int[0..2048] (optional),
+    saltU32          : int[0..4294967295] (optional)
+  }
+
+  ~ spectrum SCHEMA_GLOTTIS_BUS (tag: "GLOTTAL_SOURCE_BUS") {
+    railA            : intVec[0..960000] (required),
+    railB            : intVec[0..960000] (optional),
+    openGateQ10      : intVec[0..960000] (optional),
+    freqTenths       : int[400..14000] (optional),
+    sampleRate       : int[8000..192000] (optional),
+    scoopCents       : int[-400..400] (optional),
+    tremorDepthCents : int[0..80] (optional),
+    pressedQ10       : int[64..1536] (optional),
+    breathGainQ10    : int[0..1024] (optional),
+    attackSamples    : int[1..48000] (optional),
+    gainQ10          : int[0..2048] (optional),
+    saltU32          : int[0..4294967295] (optional),
+    openRatioBps     : int[0..10000] (optional),
+    closedRatioBps   : int[0..10000] (optional),
+    onsetJumpAbs     : int[0..8388607] (optional),
+    peakInt24        : int[0..8388607] (optional),
+    nonlinearCount   : int[0..0] (optional)
+  }
+
+  > gradient measurePeakAbs (params: ["buf"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = buf && TYPEOF(buf.length) == "number" ? buf.length : 0;
+      LET peak = 0;
+      FOR i IN 0..<n {
+        LET av = ABS_INT(TRUNC_INT(buf[i] || 0));
+        IF (av > peak) {
+          SET peak = av;
+        }
+      }
+      RETURN peak;
+    }
+  }
+
+  > gradient normalizeLinearPairToTarget (params: ["railA", "railB", "targetPeakIn"], role: "diverge_view", export: false) {
+    % LEVER {
+      LET n = railA.length;
+      LET peakA = measurePeakAbs(railA);
+      LET peakB = measurePeakAbs(railB);
+      LET peakMax = peakA > peakB ? peakA : peakB;
+      LET target = CLAMP_INT(targetPeakIn, 0, FULL_SCALE_24);
+      IF (peakMax <= 0 || target <= 0) {
+        RETURN 0;
+      }
+      LET scaleQ14 = TRUNC_DIV(target * ONE_Q14, peakMax);
+      IF (scaleQ14 <= 0) {
+        SET scaleQ14 = 1;
+      }
+      LET outPeak = 0;
+      FOR i IN 0..<n {
+        LET va = CLEAN_ZERO(TRUNC_DIV(railA[i] * scaleQ14, ONE_Q14));
+        LET vb = CLEAN_ZERO(TRUNC_DIV(railB[i] * scaleQ14, ONE_Q14));
+        SET railA[i] = va;
+        SET railB[i] = vb;
+        LET aa = ABS_INT(va);
+        LET ab = ABS_INT(vb);
+        IF (aa > outPeak) {
+          SET outPeak = aa;
+        }
+        IF (ab > outPeak) {
+          SET outPeak = ab;
+        }
+      }
+      RETURN outPeak;
+    }
+  }
+
+  > gradient toZ2RailBus (params: ["seedBus", "optWidthQ10"], role: "diverge_view") {
+    = MESH {
+      LET w10 = CLAMP_INT(optWidthQ10 == undefined ? 512 : optWidthQ10, 0, ONE_Q10);
+      LET srcA = seedBus && seedBus.railA ? seedBus.railA : NEW_I32(0);
+      LET srcB = seedBus && seedBus.railB ? seedBus.railB : NEW_I32(0);
+      RETURN {
+        frameTag: "Z2_RAIL_BUS",
+        railA: srcA,
+        railB: srcB,
+        widthQ10: w10,
+        fadeInSamples: 0,
+        fadeOutSamples: 0,
+        quadOrbit: 0
+      };
+    }
+  }
+
+  > gradient hzTenthsToRatioCmd (params: ["freqTenthsIn", "sampleRateIn"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN {
+        frameTag: "ROTOR_RATIO_CMD",
+        ratioNum: freqTenthsIn,
+        ratioDen: sampleRateIn * 10
+      };
+    }
+  }
+
+  > gradient centsOffsetToMultQ14 (params: ["centsIn"], role: "diverge_view") {
+    = MESH {
+      LET c = CLAMP_INT(centsIn, -600, 600);
+      LET lin = TRUNC_DIV(c * 9689, ONE_Q10);
+      LET quad = TRUNC_DIV(lin * lin, 2 * ONE_Q14);
+      RETURN CLAMP_INT(ONE_Q14 + lin + quad, 8192, 32768);
+    }
+  }
+
+  > gradient buildGlottalPitchMultQ14 (params: ["n", "sr", "scoopCents", "tremorCents", "saltU32"], role: "diverge_view", export: false) {
+    = MESH {
+      LET oscOps = oscPort.ops;
+      LET envOps = envPort.ops;
+      LET ammann239 = airPort.ops.AMMANN_239;
+      LET out = NEW_I32(n);
+      LET tremReg = oscOps.createRotorReg(hzTenthsToRatioCmd(52, sr));
+      LET blockSpan = MAX_INT(32, TRUNC_DIV(sr, 150));
+      LET scoopCur = scoopCents * 16;
+      LET scoopNext = envOps.stepS19Relax(scoopCur, 0);
+      LET blockPos = 0;
+      LET wordCursor = TO_U32(saltU32) % 239;
+      LET jitterAcc = 0;
+      FOR i IN 0..<n {
+        CALL oscOps.stepRotorFwdInto(tremReg);
+        IF (blockPos >= blockSpan) {
+          SET blockPos = 0;
+          SET scoopCur = scoopNext;
+          SET scoopNext = envOps.stepS19Relax(scoopCur, 0);
+          SET wordCursor = (wordCursor + 1) % 239;
+          LET targetJit = ammann239[wordCursor] == 1 ? 3 : -3;
+          SET jitterAcc = TRUNC_DIV(jitterAcc * 3 + targetJit, 4);
+        }
+        LET interpScoop16 = scoopCur + TRUNC_DIV((scoopNext - scoopCur) * blockPos, blockSpan);
+        SET blockPos += 1;
+        LET scoopNow = TRUNC_DIV(interpScoop16, 16);
+        LET tremFadeQ10 = CLAMP_INT(TRUNC_DIV(i * ONE_Q10, MAX_INT(1, TRUNC_DIV(sr, 11))), 0, ONE_Q10);
+        LET tremSinQ10 = FLOOR_DIV_POW2(tremReg[4], ONE_Q14);
+        LET tremNow = TRUNC_DIV(tremSinQ10 * tremorCents * tremFadeQ10, ONE_Q10 * ONE_Q10);
+        SET out[i] = centsOffsetToMultQ14(scoopNow + tremNow + jitterAcc);
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient renderBaseGlottis (inParam: "cmdIn", schema: "SCHEMA_GLOTTIS_CMD", tag: "BASE_GLOTTIS_CMD", role: "diverge_view", primary: "encode") {
+    | interface {
+      LET subAir = subAirPort.ops;
+      LET subAtk = subAtkPort.ops;
+      LET subSus = subSusPort.ops;
+      LET subDecay = subDecayPort.ops;
+      LET sr = cmdIn.sampleRate == undefined ? 48000 : cmdIn.sampleRate;
+      LET fT = cmdIn.freqTenths == undefined ? 2200 : cmdIn.freqTenths;
+      LET n = cmdIn.nSamples == undefined ? 4096 : cmdIn.nSamples;
+      LET scoopCents = cmdIn.scoopCents == undefined ? -85 : CLEAN_ZERO(cmdIn.scoopCents);
+      LET tremorCents = cmdIn.tremorDepthCents == undefined ? 10 : cmdIn.tremorDepthCents;
+      LET pressedQ10 = cmdIn.pressedQ10 == undefined ? 640 : cmdIn.pressedQ10;
+      LET breathGainQ10 = cmdIn.breathGainQ10 == undefined ? 180 : cmdIn.breathGainQ10;
+      LET attackSamples = cmdIn.attackSamples == undefined ? 720 : cmdIn.attackSamples;
+      LET gainQ10 = cmdIn.gainQ10 == undefined ? ONE_Q10 : cmdIn.gainQ10;
+      LET saltU32 = cmdIn.saltU32 == undefined ? 2654435769 : (TO_U32(cmdIn.saltU32) || 2654435769);
+      LET openGateQ10 = NEW_I16(n);
+      IF (n == 0) {
+        RETURN {
+          frameTag: "GLOTTAL_SOURCE_BUS",
+          railA: NEW_I32(0),
+          railB: NEW_I32(0),
+          openGateQ10: openGateQ10,
+          freqTenths: fT,
+          sampleRate: sr,
+          scoopCents: scoopCents,
+          tremorDepthCents: tremorCents,
+          pressedQ10: pressedQ10,
+          breathGainQ10: breathGainQ10,
+          attackSamples: attackSamples,
+          gainQ10: gainQ10,
+          saltU32: saltU32,
+          openRatioBps: 0,
+          closedRatioBps: 0,
+          onsetJumpAbs: 0,
+          peakInt24: 0,
+          nonlinearCount: 0
+        };
+      }
+      LET pitchMultQ14 = buildGlottalPitchMultQ14(n, sr, scoopCents, tremorCents, saltU32);
+      LET susOut = subSus.renderSustainWithGate({
+        frameTag: "PERIODIC_SUSTAIN_CMD",
+        familyId: 1,
+        freqTenths: fT,
+        nSamples: n,
+        sampleRate: sr,
+        gainQ10: 840,
+        pitchMultQ14: pitchMultQ14
+      }, openGateQ10);
+      LET atkOut = subAtk.renderPeriodicAttack({
+        frameTag: "PERIODIC_ATTACK_CMD",
+        familyId: 1,
+        freqTenths: fT,
+        nSamples: n,
+        sampleRate: sr,
+        pressedQ10: pressedQ10,
+        gainQ10: 680,
+        pitchMultQ14: pitchMultQ14
+      });
+      LET breathOut = subAir.renderTransientAir({
+        frameTag: "TRANSIENT_AIR_CMD",
+        nSamples: n,
+        modeId: 2,
+        gainQ10: breathGainQ10,
+        saltU32: saltU32
+      });
+      LET voicedBus = subDecay.applyDualDecay({
+        frameTag: "DUAL_DECAY_CMD",
+        attackA: atkOut.railA,
+        attackB: atkOut.railB,
+        sustainA: susOut.railA,
+        sustainB: susOut.railB,
+        attackTau: MAX_INT(4800, TRUNC_DIV(sr * 3, 4)),
+        sustainTau: MAX_INT(48000, sr * 8),
+        attackSamples: attackSamples,
+        attackGainQ10: 1024,
+        sustainGainQ10: 1024,
+        widthQ10: 384
+      });
+      LET railA = voicedBus.railA;
+      LET railB = voicedBus.railB;
+      LET closedSamples = 0;
+      FOR i IN 0..<n {
+        LET g10 = openGateQ10[i];
+        IF (g10 == 0) {
+          SET closedSamples += 1;
+        } ELSE {
+          LET ramp14 = (attackSamples > 1 && i < attackSamples)
+            ? TRUNC_DIV((i + 1) * ONE_Q14, attackSamples)
+            : ONE_Q14;
+          LET gatedAir = TRUNC_DIV(TRUNC_DIV(breathOut.rail[i] * g10, ONE_Q10) * ramp14, ONE_Q14);
+          SET railA[i] = CLEAN_ZERO(railA[i] + gatedAir);
+          SET railB[i] = CLEAN_ZERO(railB[i] - TRUNC_DIV(gatedAir, 2));
+        }
+      }
+      LET targetPeak = TRUNC_DIV(NOMINAL_PEAK_24 * gainQ10, ONE_Q10);
+      LET peak = normalizeLinearPairToTarget(railA, railB, targetPeak);
+      LET closedBps = TRUNC_DIV(closedSamples * 10000, n);
+      LET openBps = 10000 - closedBps;
+      LET onsetJump = ABS_INT(railA[0]);
+      RETURN {
+        frameTag: "GLOTTAL_SOURCE_BUS",
+        railA: railA,
+        railB: railB,
+        openGateQ10: openGateQ10,
+        freqTenths: fT,
+        sampleRate: sr,
+        scoopCents: scoopCents,
+        tremorDepthCents: tremorCents,
+        pressedQ10: pressedQ10,
+        breathGainQ10: breathGainQ10,
+        attackSamples: attackSamples,
+        gainQ10: gainQ10,
+        saltU32: saltU32,
+        openRatioBps: openBps,
+        closedRatioBps: closedBps,
+        onsetJumpAbs: onsetJump,
+        peakInt24: peak,
+        nonlinearCount: 0
+      };
+    }
+  }
+
+  > gradient decodeBaseGlottis (inParam: "busIn", schema: "SCHEMA_GLOTTIS_BUS", tag: "GLOTTAL_SOURCE_BUS", role: "diverge_view", primary: "decode", export: false) {
+    | interface {
+      LET n = busIn.railA.length;
+      RETURN {
+        frameTag: "BASE_GLOTTIS_CMD",
+        freqTenths: busIn.freqTenths == undefined ? 2200 : busIn.freqTenths,
+        nSamples: n,
+        sampleRate: busIn.sampleRate == undefined ? 48000 : busIn.sampleRate,
+        scoopCents: busIn.scoopCents == undefined ? -85 : busIn.scoopCents,
+        tremorDepthCents: busIn.tremorDepthCents == undefined ? 10 : busIn.tremorDepthCents,
+        pressedQ10: busIn.pressedQ10 == undefined ? 640 : busIn.pressedQ10,
+        breathGainQ10: busIn.breathGainQ10 == undefined ? 180 : busIn.breathGainQ10,
+        attackSamples: busIn.attackSamples == undefined ? 720 : busIn.attackSamples,
+        gainQ10: busIn.gainQ10 == undefined ? 1024 : busIn.gainQ10,
+        saltU32: busIn.saltU32 == undefined ? 2654435769 : busIn.saltU32
+      };
+    }
+  }
+
+  ! breaker base_glottis_gate {
+    runtime_checks {
+      LET vox = renderBaseGlottis({
+        frameTag: "BASE_GLOTTIS_CMD",
+        freqTenths: 2200,
+        nSamples: 4800,
+        sampleRate: 48000,
+        scoopCents: -90,
+        tremorDepthCents: 12,
+        pressedQ10: 700,
+        breathGainQ10: 240,
+        attackSamples: 480
+      });
+      ASSERT (vox.nonlinearCount == 0 && vox.peakInt24 > 1000000 && vox.peakInt24 <= FULL_SCALE_24);
+      ASSERT (vox.railA[0] == 0 && vox.onsetJumpAbs == 0);
+      ASSERT (vox.closedRatioBps >= 2050 && vox.closedRatioBps <= 2900);
+      ASSERT (vox.openRatioBps + vox.closedRatioBps == 10000);
+      LET decVox = decodeBaseGlottis(vox);
+      ASSERT (decVox.freqTenths == 2200 && decVox.scoopCents == -90 && decVox.pressedQ10 == 700);
+      LET blocked = false;
+      TRY {
+        CALL renderBaseGlottis({ frameTag: "BASE_GLOTTIS_CMD", freqTenths: 2200, vowelId: 2 });
+      } CATCH (eF) {
+        SET blocked = true;
+      }
+      ASSERT (blocked);
+      LET blockedRange = false;
+      TRY {
+        CALL renderBaseGlottis({ frameTag: "BASE_GLOTTIS_CMD", freqTenths: 2200, scoopCents: -9999 });
+      } CATCH (eGlo) {
+        SET blockedRange = eGlo INSTANCEOF RangeError;
+      }
+      ASSERT (blockedRange);
+    }
+  }
+}
+
+CARTRIDGE dqf.base_membrane (
+  layer: 1,
+  kind: "codec",
+  out: "src/rosetta_seeds.js",
+  installer: "install_rosetta_seeds",
+  inPin: "base_membrane_cmd",
+  outPin: "membrane_source_bus",
+  rosetta: ["KERNEL", "L01", "S19", "S20", "S34", "S36", "S38"]
+) {
+  doc {
+    summary: "Layer-1C 2D circular drumhead seed at exact [S34] Elliptic Lemniscate division ratios (1 : 239/169 : 21/16 : 15/8) with strike tension pitch-drop and isolated stick/beater transient (nonlinearCount == 0).",
+    in: "BASE_MEMBRANE_CMD { frameTag: 'BASE_MEMBRANE_CMD', freqTenths, nSamples, sampleRate, pitchDropRatioQ10, pitchDropTau, attackTau, sustainTau, overtoneGainQ10, stickGainQ10, strikePosQ10, gainQ10, saltU32 }",
+    out: "MEMBRANE_SOURCE_BUS { frameTag: 'MEMBRANE_SOURCE_BUS', railA, railB, freqTenths, sampleRate, modeRatios, earlyPeriodTenths, latePeriodTenths, peakInt24, nonlinearCount: 0 }",
+    guards: [
+      "Tune circular drumhead radial/azimuthal modes strictly from [S34] Elliptic Lemniscate ratios (239:169, 21:16, 15:8).",
+      "Relax initial beater tension pitch-drop smoothly to fundamental so earlyPeriodTenths < latePeriodTenths.",
+      "Exclude snare-wire rattle (wireMix) and shell resonance from Layer-1C; shell/wires belong in Layer-2 acoustic bodies."
+    ]
+  }
+
+  / wedge subAirPort = bind("dqf.sub_transient_air");
+  / wedge subAtkPort = bind("dqf.sub_periodic_attack");
+  / wedge subSusPort = bind("dqf.sub_periodic_sustain");
+  / wedge subDecayPort = bind("dqf.sub_dual_decay");
+  / wedge corePort = bind("dqf.music_core");
+
+  @ anchor datum #@(0, 0) {
+    frameTag: "BASE_MEMBRANE_CMD",
+    freqTenths: 650,
+    nSamples: 4096,
+    sampleRate: 48000,
+    pitchDropRatioQ10: 1400,
+    pitchDropTau: 780,
+    attackTau: 1100,
+    sustainTau: 6800,
+    overtoneGainQ10: 420,
+    stickGainQ10: 480,
+    strikePosQ10: 480,
+    gainQ10: 1024,
+    saltU32: 2654435769
+  }
+
+  ^ incline ONE_Q20 : int[1..1048576] = 1048576;
+  ^ incline ONE_Q14 : int[1..16384] = 16384;
+  ^ incline ONE_Q10 : int[1..1024] = 1024;
+  ^ incline FULL_SCALE_24 : int[1..8388607] = 8388607;
+  ^ incline NOMINAL_PEAK_24 : int[1..8388607] = 5200000;
+
+  ~ spectrum SCHEMA_MEMBRANE_CMD (tag: "BASE_MEMBRANE_CMD") {
+    freqTenths        : int[250..8000] (optional),
+    nSamples          : int[0..960000] (optional),
+    sampleRate        : int[8000..192000] (optional),
+    pitchDropRatioQ10 : int[0..4096] (optional),
+    pitchDropTau      : int[32..48000] (optional),
+    attackTau         : int[64..120000] (optional),
+    sustainTau        : int[128..240000] (optional),
+    overtoneGainQ10   : int[0..2048] (optional),
+    stickGainQ10      : int[0..2048] (optional),
+    strikePosQ10      : int[64..1024] (optional),
+    gainQ10           : int[0..2048] (optional),
+    saltU32           : int[0..4294967295] (optional)
+  }
+
+  ~ spectrum SCHEMA_MEMBRANE_BUS (tag: "MEMBRANE_SOURCE_BUS") {
+    railA             : intVec[0..960000] (required),
+    railB             : intVec[0..960000] (optional),
+    freqTenths        : int[250..8000] (optional),
+    sampleRate        : int[8000..192000] (optional),
+    pitchDropRatioQ10 : int[0..4096] (optional),
+    pitchDropTau      : int[32..48000] (optional),
+    attackTau         : int[64..120000] (optional),
+    sustainTau        : int[128..240000] (optional),
+    overtoneGainQ10   : int[0..2048] (optional),
+    stickGainQ10      : int[0..2048] (optional),
+    strikePosQ10      : int[64..1024] (optional),
+    gainQ10           : int[0..2048] (optional),
+    saltU32           : int[0..4294967295] (optional),
+    modeRatios        : intVec[4..4] (optional),
+    earlyPeriodTenths : int[0..960000] (optional),
+    latePeriodTenths  : int[0..960000] (optional),
+    peakInt24         : int[0..8388607] (optional),
+    nonlinearCount    : int[0..0] (optional)
+  }
+
+  > gradient measurePeakAbs (params: ["buf"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = buf && TYPEOF(buf.length) == "number" ? buf.length : 0;
+      LET peak = 0;
+      FOR i IN 0..<n {
+        LET av = ABS_INT(TRUNC_INT(buf[i] || 0));
+        IF (av > peak) {
+          SET peak = av;
+        }
+      }
+      RETURN peak;
+    }
+  }
+
+  > gradient normalizeLinearPairToTarget (params: ["railA", "railB", "targetPeakIn"], role: "diverge_view", export: false) {
+    % LEVER {
+      LET n = railA.length;
+      LET peakA = measurePeakAbs(railA);
+      LET peakB = measurePeakAbs(railB);
+      LET peakMax = peakA > peakB ? peakA : peakB;
+      LET target = CLAMP_INT(targetPeakIn, 0, FULL_SCALE_24);
+      IF (peakMax <= 0 || target <= 0) {
+        RETURN 0;
+      }
+      LET scaleQ14 = TRUNC_DIV(target * ONE_Q14, peakMax);
+      IF (scaleQ14 <= 0) {
+        SET scaleQ14 = 1;
+      }
+      LET outPeak = 0;
+      FOR i IN 0..<n {
+        LET va = CLEAN_ZERO(TRUNC_DIV(railA[i] * scaleQ14, ONE_Q14));
+        LET vb = CLEAN_ZERO(TRUNC_DIV(railB[i] * scaleQ14, ONE_Q14));
+        SET railA[i] = va;
+        SET railB[i] = vb;
+        LET aa = ABS_INT(va);
+        LET ab = ABS_INT(vb);
+        IF (aa > outPeak) {
+          SET outPeak = aa;
+        }
+        IF (ab > outPeak) {
+          SET outPeak = ab;
+        }
+      }
+      RETURN outPeak;
+    }
+  }
+
+  > gradient measureMeanPeriodTenths (params: ["buf", "startIdxIn", "endIdxIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = buf && TYPEOF(buf.length) == "number" ? buf.length : 0;
+      LET sIdx = CLAMP_INT(startIdxIn, 1, MAX_INT(1, n - 1));
+      LET eIdx = CLAMP_INT(endIdxIn, sIdx, n);
+      LET firstCross = -1;
+      LET lastCross = -1;
+      LET count = 0;
+      FOR i IN sIdx..<eIdx {
+        IF (buf[i - 1] <= 0 && buf[i] > 0) {
+          IF (firstCross < 0) {
+            SET firstCross = i;
+          }
+          SET lastCross = i;
+          SET count += 1;
+        }
+      }
+      IF (count < 2 || lastCross <= firstCross) {
+        RETURN 0;
+      }
+      RETURN CLEAN_ZERO(TRUNC_DIV((lastCross - firstCross) * 10, count - 1));
+    }
+  }
+
+  > gradient toZ2RailBus (params: ["seedBus", "optWidthQ10"], role: "diverge_view") {
+    = MESH {
+      LET w10 = CLAMP_INT(optWidthQ10 == undefined ? 512 : optWidthQ10, 0, ONE_Q10);
+      LET srcA = seedBus && seedBus.railA ? seedBus.railA : NEW_I32(0);
+      LET srcB = seedBus && seedBus.railB ? seedBus.railB : NEW_I32(0);
+      RETURN {
+        frameTag: "Z2_RAIL_BUS",
+        railA: srcA,
+        railB: srcB,
+        widthQ10: w10,
+        fadeInSamples: 0,
+        fadeOutSamples: 0,
+        quadOrbit: 0
+      };
+    }
+  }
+
+  > gradient renderBaseMembrane (inParam: "cmdIn", schema: "SCHEMA_MEMBRANE_CMD", tag: "BASE_MEMBRANE_CMD", role: "diverge_view", primary: "encode") {
+    | interface {
+      LET subAir = subAirPort.ops;
+      LET subAtk = subAtkPort.ops;
+      LET subSus = subSusPort.ops;
+      LET subDecay = subDecayPort.ops;
+      LET coreOps = corePort.ops;
+      LET sr = cmdIn.sampleRate == undefined ? 48000 : cmdIn.sampleRate;
+      LET fT = cmdIn.freqTenths == undefined ? 650 : cmdIn.freqTenths;
+      LET n = cmdIn.nSamples == undefined ? 4096 : cmdIn.nSamples;
+      LET dropRatioQ10 = cmdIn.pitchDropRatioQ10 == undefined ? 1400 : cmdIn.pitchDropRatioQ10;
+      LET dropTau = cmdIn.pitchDropTau == undefined ? 780 : cmdIn.pitchDropTau;
+      LET attackTau = cmdIn.attackTau == undefined ? 1100 : cmdIn.attackTau;
+      LET sustainTau = cmdIn.sustainTau == undefined ? 6800 : cmdIn.sustainTau;
+      LET overtoneGain = cmdIn.overtoneGainQ10 == undefined ? 420 : cmdIn.overtoneGainQ10;
+      LET stickGain = cmdIn.stickGainQ10 == undefined ? 480 : cmdIn.stickGainQ10;
+      LET strikePos = cmdIn.strikePosQ10 == undefined ? 480 : cmdIn.strikePosQ10;
+      LET gainQ10 = cmdIn.gainQ10 == undefined ? ONE_Q10 : cmdIn.gainQ10;
+      LET saltU32 = cmdIn.saltU32 == undefined ? 2654435769 : (TO_U32(cmdIn.saltU32) || 2654435769);
+      LET pitchMultQ14 = NEW_I32(n);
+      LET dropEnv20 = ONE_Q20;
+      LET extraMult14 = TRUNC_DIV(dropRatioQ10 * ONE_Q14, ONE_Q10);
+      FOR p IN 0..<n {
+        SET pitchMultQ14[p] = ONE_Q14 + TRUNC_DIV(dropEnv20 * extraMult14, ONE_Q20);
+        SET dropEnv20 = coreOps.stepEnvQ20(dropEnv20, dropTau);
+      }
+      LET stickOut = subAir.renderTransientAir({
+        frameTag: "TRANSIENT_AIR_CMD",
+        nSamples: n,
+        modeId: 1,
+        burstSamples: MIN_INT(MAX_INT(1, n), 168),
+        gainQ10: stickGain,
+        tiltQ10: 760,
+        saltU32: saltU32
+      });
+      LET atkOut = subAtk.renderPeriodicAttack({
+        frameTag: "PERIODIC_ATTACK_CMD",
+        familyId: 2,
+        freqTenths: fT,
+        nSamples: n,
+        sampleRate: sr,
+        strikePosQ10: strikePos,
+        gainQ10: 820,
+        pitchMultQ14: pitchMultQ14
+      });
+      LET susOut = subSus.renderPeriodicSustain({
+        frameTag: "PERIODIC_SUSTAIN_CMD",
+        familyId: 2,
+        freqTenths: fT,
+        nSamples: n,
+        sampleRate: sr,
+        gainQ10: 920,
+        pitchMultQ14: pitchMultQ14
+      });
+      LET headBus = subDecay.applyDualDecay({
+        frameTag: "DUAL_DECAY_CMD",
+        attackA: atkOut.railA,
+        attackB: atkOut.railB,
+        sustainA: susOut.railA,
+        sustainB: susOut.railB,
+        attackTau: attackTau,
+        sustainTau: sustainTau,
+        attackSamples: 8,
+        attackGainQ10: overtoneGain,
+        sustainGainQ10: 1024,
+        widthQ10: 320
+      });
+      LET railA = headBus.railA;
+      LET railB = headBus.railB;
+      FOR i IN 0..<n {
+        LET st = stickOut.rail[i];
+        SET railA[i] = CLEAN_ZERO(railA[i] + st);
+        SET railB[i] = CLEAN_ZERO(railB[i] + TRUNC_DIV(st, 3));
+      }
+      LET targetPeak = TRUNC_DIV(NOMINAL_PEAK_24 * gainQ10, ONE_Q10);
+      LET peak = normalizeLinearPairToTarget(railA, railB, targetPeak);
+      LET earlyPer = measureMeanPeriodTenths(railA, MIN_INT(n, 96), MIN_INT(n, 1100));
+      LET latePer = measureMeanPeriodTenths(railA, MIN_INT(n, 1800), MIN_INT(n, 5600));
+      RETURN {
+        frameTag: "MEMBRANE_SOURCE_BUS",
+        railA: railA,
+        railB: railB,
+        freqTenths: fT,
+        sampleRate: sr,
+        pitchDropRatioQ10: dropRatioQ10,
+        pitchDropTau: dropTau,
+        attackTau: attackTau,
+        sustainTau: sustainTau,
+        overtoneGainQ10: overtoneGain,
+        stickGainQ10: stickGain,
+        strikePosQ10: strikePos,
+        gainQ10: gainQ10,
+        saltU32: saltU32,
+        modeRatios: [169, 239, 21, 16],
+        earlyPeriodTenths: earlyPer,
+        latePeriodTenths: latePer,
+        peakInt24: peak,
+        nonlinearCount: 0
+      };
+    }
+  }
+
+  > gradient decodeBaseMembrane (inParam: "busIn", schema: "SCHEMA_MEMBRANE_BUS", tag: "MEMBRANE_SOURCE_BUS", role: "diverge_view", primary: "decode", export: false) {
+    | interface {
+      LET n = busIn.railA.length;
+      RETURN {
+        frameTag: "BASE_MEMBRANE_CMD",
+        freqTenths: busIn.freqTenths == undefined ? 650 : busIn.freqTenths,
+        nSamples: n,
+        sampleRate: busIn.sampleRate == undefined ? 48000 : busIn.sampleRate,
+        pitchDropRatioQ10: busIn.pitchDropRatioQ10 == undefined ? 1400 : busIn.pitchDropRatioQ10,
+        pitchDropTau: busIn.pitchDropTau == undefined ? 780 : busIn.pitchDropTau,
+        attackTau: busIn.attackTau == undefined ? 1100 : busIn.attackTau,
+        sustainTau: busIn.sustainTau == undefined ? 6800 : busIn.sustainTau,
+        overtoneGainQ10: busIn.overtoneGainQ10 == undefined ? 420 : busIn.overtoneGainQ10,
+        stickGainQ10: busIn.stickGainQ10 == undefined ? 480 : busIn.stickGainQ10,
+        strikePosQ10: busIn.strikePosQ10 == undefined ? 480 : busIn.strikePosQ10,
+        gainQ10: busIn.gainQ10 == undefined ? 1024 : busIn.gainQ10,
+        saltU32: busIn.saltU32 == undefined ? 2654435769 : busIn.saltU32
+      };
+    }
+  }
+
+  ! breaker base_membrane_gate {
+    runtime_checks {
+      LET kick = renderBaseMembrane({
+        frameTag: "BASE_MEMBRANE_CMD",
+        freqTenths: 650,
+        nSamples: 6000,
+        sampleRate: 48000,
+        pitchDropRatioQ10: 1600,
+        pitchDropTau: 720,
+        attackTau: 960,
+        sustainTau: 7200,
+        overtoneGainQ10: 220,
+        stickGainQ10: 240
+      });
+      ASSERT (kick.nonlinearCount == 0 && kick.peakInt24 > 1000000 && kick.peakInt24 <= FULL_SCALE_24);
+      ASSERT (kick.earlyPeriodTenths > 0 && kick.latePeriodTenths > kick.earlyPeriodTenths);
+      LET decKick = decodeBaseMembrane(kick);
+      ASSERT (decKick.freqTenths == 650 && decKick.pitchDropRatioQ10 == 1600 && decKick.pitchDropTau == 720);
+      LET blocked = false;
+      TRY {
+        CALL renderBaseMembrane({ frameTag: "BASE_MEMBRANE_CMD", freqTenths: 1850, wireMix: 512 });
+      } CATCH (eF) {
+        SET blocked = true;
+      }
+      ASSERT (blocked);
+      LET blockedRange = false;
+      TRY {
+        CALL renderBaseMembrane({ frameTag: "BASE_MEMBRANE_CMD", freqTenths: 10 });
+      } CATCH (eMem) {
+        SET blockedRange = eMem INSTANCEOF RangeError;
+      }
+      ASSERT (blockedRange);
+    }
+  }
+}
+
+CARTRIDGE dqf.base_plate (
+  layer: 1,
+  kind: "codec",
+  out: "src/rosetta_seeds.js",
+  installer: "install_rosetta_seeds",
+  inPin: "base_plate_cmd",
+  outPin: "plate_source_bus",
+  rosetta: ["KERNEL", "L01", "S17", "S20", "S26", "S34", "S36", "S38"]
+) {
+  doc {
+    summary: "Layer-1D 2D stiff B20 bronze plate seed using Rosetta [S26] {226, 416, 626, 761} 4x4 skew-cyclic Householder dispersive cavity with 1-bit Phi_s parity remainder carry, passive bending-stiffness allpasses (|g| <= 612 < 1024), and [S34] bell doublets.",
+    in: "BASE_PLATE_CMD { frameTag: 'BASE_PLATE_CMD', freqTenths, nSamples, sampleRate, sizeQ10, decayQ14, stiffnessQ10, bellGainQ10, stickGainQ10, gainQ10, saltU32 }",
+    out: "PLATE_SOURCE_BUS { frameTag: 'PLATE_SOURCE_BUS', railA, railB, freqTenths, sampleRate, cavityDelays4, maxLagCorrPermil, tailMaxAbs, peakInt24, nonlinearCount: 0 }",
+    guards: [
+      "Construct 4-branch dispersive bronze cavity from [S26] {241, 401, 601, 761} + Twist_64 [-15, +15, +25, 0] == {226, 416, 626, 761}.",
+      "Conserve odd sums in the 4x4 Householder reflection via 1-bit Phi_s remainder carry (2 * sHalf + remH === sum4) with trunc-toward-zero loop damping so fast chokes settle to exact #@(0, 0) without -1 floor hum.",
+      "Bound passive bending-stiffness allpass gains to |g| <= 652 < 1024 to eliminate Mathieu blow-up and keep whistle autocorrelation <= 450 permil (CLASS-11)."
+    ]
+  }
+
+  / wedge subAirPort = bind("dqf.sub_transient_air");
+  / wedge subAtkPort = bind("dqf.sub_periodic_attack");
+  / wedge subSusPort = bind("dqf.sub_periodic_sustain");
+  / wedge subDecayPort = bind("dqf.sub_dual_decay");
+
+  @ anchor datum #@(0, 0) {
+    frameTag: "BASE_PLATE_CMD",
+    freqTenths: 4320,
+    nSamples: 4096,
+    sampleRate: 48000,
+    sizeQ10: 1024,
+    decayQ14: 16260,
+    stiffnessQ10: 596,
+    bellGainQ10: 460,
+    stickGainQ10: 760,
+    gainQ10: 1024,
+    saltU32: 2654435769
+  }
+
+  ^ incline ONE_Q14 : int[1..16384] = 16384;
+  ^ incline ONE_Q10 : int[1..1024] = 1024;
+  ^ incline FULL_SCALE_24 : int[1..8388607] = 8388607;
+  ^ incline NOMINAL_PEAK_24 : int[1..8388607] = 5200000;
+  ^ incline BASE_S26_DELAYS : intList (export: true) = [226, 416, 626, 761];
+  ^ incline AP_LEN_A : intList = [19, 31, 47, 67];
+  ^ incline AP_LEN_B : intList = [23, 37, 53, 83];
+
+  ~ spectrum SCHEMA_PLATE_CMD (tag: "BASE_PLATE_CMD") {
+    freqTenths   : int[1200..18000] (optional),
+    nSamples     : int[0..960000] (optional),
+    sampleRate   : int[8000..192000] (optional),
+    sizeQ10      : int[512..1536] (optional),
+    decayQ14     : int[8192..16376] (optional),
+    stiffnessQ10 : int[0..652] (optional),
+    bellGainQ10  : int[0..1536] (optional),
+    stickGainQ10 : int[0..2048] (optional),
+    gainQ10      : int[0..2048] (optional),
+    saltU32      : int[0..4294967295] (optional)
+  }
+
+  ~ spectrum SCHEMA_PLATE_BUS (tag: "PLATE_SOURCE_BUS") {
+    railA            : intVec[0..960000] (required),
+    railB            : intVec[0..960000] (optional),
+    freqTenths       : int[1200..18000] (optional),
+    sampleRate       : int[8000..192000] (optional),
+    sizeQ10          : int[512..1536] (optional),
+    decayQ14         : int[8192..16376] (optional),
+    stiffnessQ10     : int[0..652] (optional),
+    bellGainQ10      : int[0..1536] (optional),
+    stickGainQ10     : int[0..2048] (optional),
+    gainQ10          : int[0..2048] (optional),
+    saltU32          : int[0..4294967295] (optional),
+    cavityDelays4    : intVec[4..4] (optional),
+    maxLagCorrPermil : int[0..1000] (optional),
+    tailMaxAbs       : int[0..8388607] (optional),
+    peakInt24        : int[0..8388607] (optional),
+    nonlinearCount   : int[0..0] (optional)
+  }
+
+  > gradient measurePeakAbs (params: ["buf"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = buf && TYPEOF(buf.length) == "number" ? buf.length : 0;
+      LET peak = 0;
+      FOR i IN 0..<n {
+        LET av = ABS_INT(TRUNC_INT(buf[i] || 0));
+        IF (av > peak) {
+          SET peak = av;
+        }
+      }
+      RETURN peak;
+    }
+  }
+
+  > gradient normalizeLinearPairToTarget (params: ["railA", "railB", "targetPeakIn"], role: "diverge_view", export: false) {
+    % LEVER {
+      LET n = railA.length;
+      LET peakA = measurePeakAbs(railA);
+      LET peakB = measurePeakAbs(railB);
+      LET peakMax = peakA > peakB ? peakA : peakB;
+      LET target = CLAMP_INT(targetPeakIn, 0, FULL_SCALE_24);
+      IF (peakMax <= 0 || target <= 0) {
+        RETURN 0;
+      }
+      LET scaleQ14 = TRUNC_DIV(target * ONE_Q14, peakMax);
+      IF (scaleQ14 <= 0) {
+        SET scaleQ14 = 1;
+      }
+      LET outPeak = 0;
+      FOR i IN 0..<n {
+        LET va = CLEAN_ZERO(TRUNC_DIV(railA[i] * scaleQ14, ONE_Q14));
+        LET vb = CLEAN_ZERO(TRUNC_DIV(railB[i] * scaleQ14, ONE_Q14));
+        SET railA[i] = va;
+        SET railB[i] = vb;
+        LET aa = ABS_INT(va);
+        LET ab = ABS_INT(vb);
+        IF (aa > outPeak) {
+          SET outPeak = aa;
+        }
+        IF (ab > outPeak) {
+          SET outPeak = ab;
+        }
+      }
+      RETURN outPeak;
+    }
+  }
+
+  > gradient toZ2RailBus (params: ["seedBus", "optWidthQ10"], role: "diverge_view") {
+    = MESH {
+      LET w10 = CLAMP_INT(optWidthQ10 == undefined ? 512 : optWidthQ10, 0, ONE_Q10);
+      LET srcA = seedBus && seedBus.railA ? seedBus.railA : NEW_I32(0);
+      LET srcB = seedBus && seedBus.railB ? seedBus.railB : NEW_I32(0);
+      RETURN {
+        frameTag: "Z2_RAIL_BUS",
+        railA: srcA,
+        railB: srcB,
+        widthQ10: w10,
+        fadeInSamples: 0,
+        fadeOutSamples: 0,
+        quadOrbit: 0
+      };
+    }
+  }
+
+  > gradient measureMaxWhistleAutocorrPermil (params: ["buf", "startIdxIn", "endIdxIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = buf.length;
+      LET sIdx = CLAMP_INT(startIdxIn, 0, MAX_INT(0, n - 1));
+      LET eIdx = CLAMP_INT(endIdxIn, sIdx, n);
+      IF (eIdx - sIdx < 256) {
+        RETURN 0;
+      }
+      LET energy = 0;
+      FOR i IN sIdx..<eIdx {
+        LET s = TRUNC_DIV(buf[i], 4096);
+        SET energy += s * s;
+      }
+      IF (energy <= 0) {
+        RETURN 0;
+      }
+      LET maxPermil = 0;
+      FOR lag IN 18..=140 STEP 2 {
+        IF (sIdx + lag >= eIdx) {
+          BREAK;
+        }
+        LET dot = 0;
+        LET limK = eIdx - lag;
+        FOR k IN sIdx..<limK {
+          SET dot += TRUNC_DIV(buf[k], 4096) * TRUNC_DIV(buf[k + lag], 4096);
+        }
+        LET pm = TRUNC_DIV(ABS_INT(dot) * 1000, energy);
+        IF (pm > maxPermil) {
+          SET maxPermil = pm;
+        }
+      }
+      RETURN maxPermil;
+    }
+  }
+
+  > gradient renderBasePlate (inParam: "cmdIn", schema: "SCHEMA_PLATE_CMD", tag: "BASE_PLATE_CMD", role: "diverge_view", primary: "encode") {
+    | interface {
+      LET subAir = subAirPort.ops;
+      LET subAtk = subAtkPort.ops;
+      LET subSus = subSusPort.ops;
+      LET subDecay = subDecayPort.ops;
+      LET sr = cmdIn.sampleRate == undefined ? 48000 : cmdIn.sampleRate;
+      LET fT = cmdIn.freqTenths == undefined ? 4320 : cmdIn.freqTenths;
+      LET n = cmdIn.nSamples == undefined ? 4096 : cmdIn.nSamples;
+      LET sizeQ10 = cmdIn.sizeQ10 == undefined ? ONE_Q10 : cmdIn.sizeQ10;
+      LET decayQ14 = cmdIn.decayQ14 == undefined ? 16260 : cmdIn.decayQ14;
+      LET stiffQ10 = cmdIn.stiffnessQ10 == undefined ? 596 : cmdIn.stiffnessQ10;
+      LET bellGain = cmdIn.bellGainQ10 == undefined ? 460 : cmdIn.bellGainQ10;
+      LET stickGain = cmdIn.stickGainQ10 == undefined ? 760 : cmdIn.stickGainQ10;
+      LET gainQ10 = cmdIn.gainQ10 == undefined ? ONE_Q10 : cmdIn.gainQ10;
+      LET saltU32 = cmdIn.saltU32 == undefined ? 2654435769 : (TO_U32(cmdIn.saltU32) || 2654435769);
+      LET dLens = [
+        MAX_INT(32, TRUNC_DIV(BASE_S26_DELAYS[0] * sizeQ10, ONE_Q10)),
+        MAX_INT(48, TRUNC_DIV(BASE_S26_DELAYS[1] * sizeQ10, ONE_Q10)),
+        MAX_INT(64, TRUNC_DIV(BASE_S26_DELAYS[2] * sizeQ10, ONE_Q10)),
+        MAX_INT(80, TRUNC_DIV(BASE_S26_DELAYS[3] * sizeQ10, ONE_Q10))
+      ];
+      LET railA = NEW_I32(n);
+      LET railB = NEW_I32(n);
+      IF (n == 0) {
+        RETURN {
+          frameTag: "PLATE_SOURCE_BUS",
+          railA: railA,
+          railB: railB,
+          freqTenths: fT,
+          sampleRate: sr,
+          sizeQ10: sizeQ10,
+          decayQ14: decayQ14,
+          stiffnessQ10: stiffQ10,
+          bellGainQ10: bellGain,
+          stickGainQ10: stickGain,
+          gainQ10: gainQ10,
+          saltU32: saltU32,
+          cavityDelays4: dLens,
+          maxLagCorrPermil: 0,
+          tailMaxAbs: 0,
+          peakInt24: 0,
+          nonlinearCount: 0
+        };
+      }
+      LET stickOut = subAir.renderTransientAir({
+        frameTag: "TRANSIENT_AIR_CMD",
+        nSamples: n,
+        modeId: 1,
+        burstSamples: MIN_INT(MAX_INT(1, n), 288),
+        gainQ10: stickGain,
+        tiltQ10: 920,
+        saltU32: saltU32
+      });
+      LET atkOut = subAtk.renderPeriodicAttack({
+        frameTag: "PERIODIC_ATTACK_CMD",
+        familyId: 3,
+        freqTenths: fT,
+        nSamples: n,
+        sampleRate: sr,
+        bellGainQ10: bellGain,
+        gainQ10: 680
+      });
+      LET susOut = subSus.renderPeriodicSustain({
+        frameTag: "PERIODIC_SUSTAIN_CMD",
+        familyId: 3,
+        freqTenths: fT,
+        nSamples: n,
+        sampleRate: sr,
+        gainQ10: 420
+      });
+      LET isChoked = decayQ14 <= 14000;
+      LET bellBus = subDecay.applyDualDecay({
+        frameTag: "DUAL_DECAY_CMD",
+        attackA: atkOut.railA,
+        attackB: atkOut.railB,
+        sustainA: susOut.railA,
+        sustainB: susOut.railB,
+        attackTau: isChoked ? 120 : 520,
+        sustainTau: isChoked ? 360 : 1800,
+        attackSamples: 4,
+        attackGainQ10: bellGain,
+        sustainGainQ10: TRUNC_DIV(bellGain * 512, ONE_Q10),
+        widthQ10: 640
+      });
+      LET lines = [
+        NEW_I32(dLens[0]),
+        NEW_I32(dLens[1]),
+        NEW_I32(dLens[2]),
+        NEW_I32(dLens[3])
+      ];
+      LET ptrs = [0, 0, 0, 0];
+      LET apAx = [NEW_I32(AP_LEN_A[0]), NEW_I32(AP_LEN_A[1]), NEW_I32(AP_LEN_A[2]), NEW_I32(AP_LEN_A[3])];
+      LET apAy = [NEW_I32(AP_LEN_A[0]), NEW_I32(AP_LEN_A[1]), NEW_I32(AP_LEN_A[2]), NEW_I32(AP_LEN_A[3])];
+      LET apAp = [0, 0, 0, 0];
+      LET apBx = [NEW_I32(AP_LEN_B[0]), NEW_I32(AP_LEN_B[1]), NEW_I32(AP_LEN_B[2]), NEW_I32(AP_LEN_B[3])];
+      LET apBy = [NEW_I32(AP_LEN_B[0]), NEW_I32(AP_LEN_B[1]), NEW_I32(AP_LEN_B[2]), NEW_I32(AP_LEN_B[3])];
+      LET apBp = [0, 0, 0, 0];
+      LET lpState = [0, 0, 0, 0];
+      LET remH = 0;
+      LET dispOut = [0, 0, 0, 0];
+      LET gStageB = -TRUNC_DIV(stiffQ10 * 940, ONE_Q10);
+      FOR i IN 0..<n {
+        FOR b IN 0..<4 {
+          LET rawDel = lines[b][ptrs[b]];
+          LET pA = apAp[b];
+          LET xDelA = apAx[b][pA];
+          LET yDelA = apAy[b][pA];
+          LET yA = -TRUNC_DIV(stiffQ10 * rawDel, ONE_Q10) + xDelA + TRUNC_DIV(stiffQ10 * yDelA, ONE_Q10);
+          SET apAx[b][pA] = rawDel;
+          SET apAy[b][pA] = yA;
+          SET apAp[b] = (pA + 1) % AP_LEN_A[b];
+          LET pB = apBp[b];
+          LET xDelB = apBx[b][pB];
+          LET yDelB = apBy[b][pB];
+          LET yB = -TRUNC_DIV(gStageB * yA, ONE_Q10) + xDelB + TRUNC_DIV(gStageB * yDelB, ONE_Q10);
+          SET apBx[b][pB] = yA;
+          SET apBy[b][pB] = yB;
+          SET apBp[b] = (pB + 1) % AP_LEN_B[b];
+          SET lpState[b] = TRUNC_DIV(yB * 896 + lpState[b] * 128, ONE_Q10);
+          SET dispOut[b] = lpState[b];
+        }
+        LET sum4 = dispOut[0] + dispOut[1] + dispOut[2] + dispOut[3] + remH;
+        LET nextRemH = EUCLID_MOD(sum4, 2);
+        LET sHalf = TRUNC_DIV(sum4 - nextRemH, 2);
+        SET remH = nextRemH;
+        LET r0 = dispOut[0] - sHalf;
+        LET r1 = dispOut[1] - sHalf;
+        LET r2 = dispOut[2] - sHalf;
+        LET r3 = dispOut[3] - sHalf;
+        LET stAir = stickOut.rail[i];
+        LET bA = TRUNC_DIV(bellBus.railA[i], 4);
+        LET bB = TRUNC_DIV(bellBus.railB[i], 4);
+        SET lines[0][ptrs[0]] = TRUNC_DIV((r1 + stAir + bA) * decayQ14, ONE_Q14);
+        SET lines[1][ptrs[1]] = TRUNC_DIV((-r2 + TRUNC_DIV(stAir, 2) + bB) * decayQ14, ONE_Q14);
+        SET lines[2][ptrs[2]] = TRUNC_DIV((r3 - TRUNC_DIV(stAir, 2) + bA) * decayQ14, ONE_Q14);
+        SET lines[3][ptrs[3]] = TRUNC_DIV((-r0 + stAir - bB) * decayQ14, ONE_Q14);
+        FOR pIdx IN 0..<4 {
+          SET ptrs[pIdx] = (ptrs[pIdx] + 1) % dLens[pIdx];
+        }
+        LET plateMid = (dispOut[0] - dispOut[2]) + TRUNC_DIV(bellBus.railA[i] * 3, 8) + TRUNC_DIV(stAir, 2);
+        LET plateSide = (dispOut[1] - dispOut[3]) + TRUNC_DIV(bellBus.railB[i] * 3, 8);
+        SET railA[i] = CLEAN_ZERO(plateMid);
+        SET railB[i] = CLEAN_ZERO(plateSide);
+      }
+      LET targetPeak = TRUNC_DIV(NOMINAL_PEAK_24 * gainQ10, ONE_Q10);
+      LET peak = normalizeLinearPairToTarget(railA, railB, targetPeak);
+      LET corrStart = MIN_INT(n, 1000);
+      LET corrEnd = MIN_INT(n, 5200);
+      LET maxCorr = measureMaxWhistleAutocorrPermil(railA, corrStart, corrEnd);
+      LET tailStart = MAX_INT(0, n - 512);
+      LET tailMax = measurePeakAbs(railA.subarray(tailStart, n));
+      RETURN {
+        frameTag: "PLATE_SOURCE_BUS",
+        railA: railA,
+        railB: railB,
+        freqTenths: fT,
+        sampleRate: sr,
+        sizeQ10: sizeQ10,
+        decayQ14: decayQ14,
+        stiffnessQ10: stiffQ10,
+        bellGainQ10: bellGain,
+        stickGainQ10: stickGain,
+        gainQ10: gainQ10,
+        saltU32: saltU32,
+        cavityDelays4: dLens,
+        maxLagCorrPermil: maxCorr,
+        tailMaxAbs: tailMax,
+        peakInt24: peak,
+        nonlinearCount: 0
+      };
+    }
+  }
+
+  > gradient decodeBasePlate (inParam: "busIn", schema: "SCHEMA_PLATE_BUS", tag: "PLATE_SOURCE_BUS", role: "diverge_view", primary: "decode", export: false) {
+    | interface {
+      LET n = busIn.railA.length;
+      RETURN {
+        frameTag: "BASE_PLATE_CMD",
+        freqTenths: busIn.freqTenths == undefined ? 4320 : busIn.freqTenths,
+        nSamples: n,
+        sampleRate: busIn.sampleRate == undefined ? 48000 : busIn.sampleRate,
+        sizeQ10: busIn.sizeQ10 == undefined ? 1024 : busIn.sizeQ10,
+        decayQ14: busIn.decayQ14 == undefined ? 16260 : busIn.decayQ14,
+        stiffnessQ10: busIn.stiffnessQ10 == undefined ? 596 : busIn.stiffnessQ10,
+        bellGainQ10: busIn.bellGainQ10 == undefined ? 460 : busIn.bellGainQ10,
+        stickGainQ10: busIn.stickGainQ10 == undefined ? 760 : busIn.stickGainQ10,
+        gainQ10: busIn.gainQ10 == undefined ? 1024 : busIn.gainQ10,
+        saltU32: busIn.saltU32 == undefined ? 2654435769 : busIn.saltU32
+      };
+    }
+  }
+
+  ! breaker base_plate_gate {
+    runtime_checks {
+      LET crashLen = IS_VERIFY_PASS() ? 16000 : 48000;
+      LET crash = renderBasePlate({
+        frameTag: "BASE_PLATE_CMD",
+        freqTenths: 4320,
+        nSamples: crashLen,
+        sampleRate: 48000,
+        sizeQ10: 1024,
+        decayQ14: 16280,
+        stiffnessQ10: 596,
+        bellGainQ10: 360,
+        stickGainQ10: 840
+      });
+      ASSERT (crash.nonlinearCount == 0 && crash.peakInt24 > 1000000 && crash.peakInt24 <= FULL_SCALE_24);
+      ASSERT (
+        crash.cavityDelays4[0] == 226 && crash.cavityDelays4[1] == 416 &&
+        crash.cavityDelays4[2] == 626 && crash.cavityDelays4[3] == 761
+      );
+      ASSERT (crash.maxLagCorrPermil <= 450);
+      LET choked = renderBasePlate({
+        frameTag: "BASE_PLATE_CMD",
+        freqTenths: 5200,
+        nSamples: 20000,
+        sampleRate: 48000,
+        decayQ14: 8192,
+        stiffnessQ10: 540,
+        bellGainQ10: 256,
+        stickGainQ10: 760
+      });
+      ASSERT (choked.tailMaxAbs == 0);
+      LET decCrash = decodeBasePlate(crash);
+      ASSERT (decCrash.cavityDelays4 == undefined && decCrash.decayQ14 == 16280 && decCrash.bellGainQ10 == 360);
+      LET blocked = false;
+      TRY {
+        CALL renderBasePlate({ frameTag: "BASE_PLATE_CMD", freqTenths: 4320, pluckNode: 5 });
+      } CATCH (eF) {
+        SET blocked = true;
+      }
+      ASSERT (blocked);
+      LET blockedStiff = false;
+      TRY {
+        CALL renderBasePlate({ frameTag: "BASE_PLATE_CMD", freqTenths: 4320, stiffnessQ10: 1024 });
+      } CATCH (ePlt) {
+        SET blockedStiff = ePlt INSTANCEOF RangeError;
+      }
+      ASSERT (blockedStiff);
+    }
+  }
+  SEAL LEN:135444 | BLK:256 | CRC16:0x3534 | F257:221 | F65537:59265 | ECC62:2GeDuS89dG91FxX35gFLQ8fW5kZ46MD8u9kC7sR08X9FQ3gj3rT8hjDVYDHr9p2BNn73xDpPH0232OGPN4e708a5NpC79FBvBco2CABJiFlE3fwE2FC3Z8H86af9rDF0nBrhDAOBKfC9P1z14lM8vwE5X485Av2CVz2TXGkQCZrFi8CTm0Rh06v1sK5o69vO4qXCCb3j1DxLEiT0P4AZ1FSF5LKEZGEhK1n13k22Vw0es0bqBGQ7eq9b3EWL2MF6MqCBsAAeEsp5k34Yp4rD5Mu5RvFojEDl6jr9MrEY46WwE5l4vpAWj6ZB56f9qT7fa4DbB4n8RiDyEDMq2P5Cem2wF5kQ3Xe2gqEP832A2waDLwG453rt5wT7iwEQz3VGAmG8V69es7WhFBZFvhAB91SIAtRECz4gZ0RE6kb2Zh9x79NxGGNGbl98Q5lFESw32tGQL7QKF0HGci2iI7dnF8G3h87M1D7PCMA2oz4swEgW9N4G6q97SAzc3PI4z78vnFxBCAjAwCD3W86B1km0jJ5WB8ngEmLDCVD1M3XJ3Iu5yXCZF3yVAXfGTY9QXEROEYEDEP2Du9Qa3pvBJhGqy14DC0044YA1B8oS2aP3XQ1SkAfh8rG6r02Te6LvE7xCT03q0DD6GAY7ND60nF6L67A8so8RqFlBEfJ1f34AXDya3Or9dA37H3VIASC0Cx9vl7Nd1PRGSY6jU1DR7L2BsV9eq4F0CPU5v1EMLGyOAylGyt7wZAXS282BOY52J5f35HI1Dp6jN53lAgGGJEGqSBpYCyr18vB6rAvH3x085d5i57m0Aje9vR50K5IsBmIA0R7xw8RKBUlEvE2ck9Mi6PS6YWGsU4mFClh1Ma8GC9X49231gYFis9KiEwrFZA6Xz8gD4rLF8v9Vj1YF7xO35SDMT49zAuYGEuAXF0E080wFzOALJ27qC866dy2Bh01tAyf0Re0W9A6zEgj6ToCNPDm00Yq1xk9W9GOGDU8EVH0sF5zPFMa5XP32xC8sCJQ4YfDdu19y5Zd4Aw1iSGJp1Yc3RL1rv2dKG659b5Cmh7WT931Aeu1XTEhsGAv27SBeWC7z1EEDjP4sVEjC7OmCSWFMd7uaCBK6TF7f07OV7TTFSBDPJ1NR6RKF032ZM7SUD7T464GDIDLQ0ro0iRENNAF0E2NEkK4qtEO45y4Gz0Cfx5BLEHX2TzGpcA9J77i9DoDgHDlx0878kC4sDC9WGqF8004JV0ZgC4rGUe4QkDnqFF95aiE0l51q5w2EN5CtW0oVF9XDck2SP3a4CCD24uEj41FNBbm7TXCPtBIu9bV3PeBGc0U576aF7eDsm243CWu0fkDQwG1KA9F5ga24HClsE8j9aF2T123H8DyAix8zV9nHFZ26mm6bSAnpCJh16TBPzFZsEEX67sCKS52BGBCEKN2M5FWmEhH1cy5Ai0wvGCm8rO80GBOM3811T11SWFGKALX30Z2WaDpb5QW4s57Pi8vg1xVBXl1es8WREkr0R212P8nt8BeFJ20Q82e3Ewr0CD2tzEn1Gsy9oS5fJ0D46qQ5oIGPE6PB3Lr5Ds8vEBMX5GN6TR
+}

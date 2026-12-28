@@ -1,0 +1,18 @@
+-- ============================================================================
+-- src/dqf/edges/ui_studio.edge.dqf — Tier-0 Zero-Float DOM/Canvas Studio UI Lock
+-- ============================================================================
+
+EDGE ui_studio (
+  target: "src/ui_studio.js",
+  sha256: "bd1c65bce89f253b7d79cdd60b3e021e696af1bb04c7be017f1824b188e64626",
+  role: "dom_canvas_ui_bedrock",
+  wasmParity: false,
+  rosetta: ["KERNEL", "L01", "L12_EXT_4BAND", "S20", "S23", "S27", "S36", "S38"]
+) {
+  doc {
+    summary: "Zero-float 90/270-deg DOM/Canvas UI widget bedrock: HELIX_SIN_Q64, mountCartridgeSlot, mountWaveMicroscope, mountTransportStrip, mountPreloadGauge, and visual Alt+F SISO Patchbay inspector."
+  }
+  PROVIDES_BRICKS ["dqf.ui_q64_trig"]
+  CAPABILITIES ["DOM_Events", "Canvas2D_Integer_Viewport", "Workspace_Undo_Binding"]
+  SEAL LEN:851 | BLK:256 | CRC16:0xA3A0 | F257:20 | F65537:59772 | ECC62:9asBrw4ba020
+}

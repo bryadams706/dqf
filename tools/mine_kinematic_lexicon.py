@@ -23,6 +23,7 @@ import argparse
 import json
 import pathlib
 import re
+import subprocess
 import sys
 from typing import Any, Dict, List, Set, Tuple
 
@@ -116,6 +117,21 @@ def pack_desc(
 
 
 def extract_builtin_core_words(js_path: pathlib.Path) -> Tuple[Set[str], Set[str], Set[str]]:
+    pack_js = js_path.parent.parent / "packs" / "kinematic_lexicon_data.pack.js"
+    if pack_js.is_file():
+        probe = (
+            "require('./src/siso_bus.js');"
+            "require('./src/lz62_bundle.js');"
+            "require('./packs/kinematic_lexicon_data.pack.js');"
+            "const d = globalThis.DQF.getData('data.kinematic_lexicon');"
+            "process.stdout.write(JSON.stringify({"
+            "  stems: Object.keys(d.stems || {}),"
+            "  phrasals: Object.keys(d.phrasals || {}),"
+            "  irregulars: Object.keys(d.irregulars || {})"
+            "}));"
+        )
+        out = json.loads(subprocess.check_output(["node", "-e", probe], cwd=str(js_path.parent.parent), text=True))
+        return set(out["stems"]), set(out["phrasals"]), set(out["irregulars"])
     raw = js_path.read_text(encoding="utf-8")
     body = raw[raw.index("function loadBuiltInCore()") : raw.index("loadBuiltInCore();")]
     strings = re.findall(r'"([^"]+)"', body)
@@ -139,6 +155,22 @@ def extract_builtin_core_words(js_path: pathlib.Path) -> Tuple[Set[str], Set[str
 
 def extract_forbidden_existing_sets(repo_root: pathlib.Path) -> Set[str]:
     fence = set(STOPWORD_FENCE)
+    bp_pack = repo_root / "packs" / "bare_prose_data.pack.js"
+    if bp_pack.is_file():
+        probe = (
+            "require('./src/siso_bus.js');"
+            "require('./src/lz62_bundle.js');"
+            "require('./packs/bare_prose_data.pack.js');"
+            "const d = globalThis.DQF.getData('data.bare_prose');"
+            "const keys = [].concat("
+            "  Object.keys(d.BANNED_MAP || {}),"
+            "  Object.keys(d.COMMON_STARTERS || {}),"
+            "  Object.keys(d.PHATIC_SET || {})"
+            ");"
+            "process.stdout.write(JSON.stringify(keys));"
+        )
+        for k in json.loads(subprocess.check_output(["node", "-e", probe], cwd=str(repo_root), text=True)):
+            fence.add(str(k))
     for rel in ("src/wire_ecc.js", "src/bare_prose.js"):
         p = repo_root / rel
         if not p.exists():

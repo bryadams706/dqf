@@ -1,0 +1,593 @@
+-- ============================================================================
+-- src/dqf/vec_expr.cart.dqf — Stack-Based Symbolic Vector Parser & Z[sqrt(2)]
+-- Basis Projector (v3)
+-- Brick: dqf.vec_expr -> src/vec_expr.js (RAW_BLOCK == 0, Closures == 0)
+-- ============================================================================
+
+CARTRIDGE dqf.vec_expr (
+  layer: 1,
+  kind: "codec",
+  out: "src/vec_expr.js",
+  installer: "install_vec_expr",
+  inPin: "vec_expr_str",
+  outPin: "z2_pair",
+  legacyAlias: "vecExpr",
+  mirrorOpsOnBrick: true,
+  rosetta: ["KERNEL", "L01", "L10"]
+) {
+  doc {
+    summary: "Exact zero-float Z[sqrt(2)] algebraic vector expression parser & canonical serializer.",
+    in: "algebraic Z[sqrt(2)] expression string (e.g. '(3,2)*(1,1)^2 + (-1,1)')",
+    out: "canonical evaluated Z[sqrt(2)] expression & rail counts",
+    guards: [
+      "Auto-promote intermediate products exceeding CEIL_SQ53 (94,906,265) to zint.uleb128 when attached; forbid float literals."
+    ]
+  }
+
+  / wedge z2Port   = bind("z2.p0_quadrature");
+  / wedge zintPort = bind("zint.uleb128", optional: true);
+
+  @ anchor datum #@(0, 0) [0, 0]
+
+  ^ incline MAX_SAFE_INT : int[9007199254740991..9007199254740991] = 9007199254740991;
+
+  > gradient normalizeExpr (params: ["rawIn"], role: "diverge_view") {
+    = MESH {
+      LET src = STR_VAL(rawIn == undefined || rawIn == null ? "" : rawIn);
+      LET out = [];
+      FOR i IN 0 ..< src.length {
+        LET code = src.charCodeAt(i);
+        IF (code >= 8320 && code <= 8329) {
+          CALL out.push(CHAR_FROM_CODE(48 + (code - 8320)));
+        } ELIF (code == 8722 || code == 8211 || code == 8212) {
+          CALL out.push("-");
+        } ELIF (code == 215) {
+          CALL out.push("*");
+        } ELIF (code == 183 || code == 8226) {
+          CALL out.push("+");
+        } ELSE {
+          CALL out.push(src.charAt(i));
+        }
+      }
+      RETURN out.join("").trim();
+    }
+  }
+
+  > gradient splitRails (params: ["rawIn"], role: "diverge_view") {
+    = MESH {
+      LET norm = normalizeExpr(rawIn);
+      IF (!norm) {
+        RETURN [];
+      }
+      LET parts = norm.split(";");
+      LET rails = [];
+      FOR i IN 0 ..< parts.length {
+        LET t = parts[i].trim();
+        IF (t) {
+          CALL rails.push(t);
+        }
+      }
+      RETURN rails;
+    }
+  }
+
+  > gradient isDigitCode (params: ["c"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN c >= 48 && c <= 57;
+    }
+  }
+
+  > gradient isAlphaCode (params: ["c"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95;
+    }
+  }
+
+  > gradient isIdentBodyCode (params: ["c"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN isAlphaCode(c) || isDigitCode(c);
+    }
+  }
+
+  > gradient isSpaceCode (params: ["c"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN c == 32 || c == 9 || c == 10 || c == 13;
+    }
+  }
+
+  > gradient sortedBasisKeysDesc (params: ["basisMap"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (!basisMap || TYPEOF(basisMap) != "object") {
+        RETURN null;
+      }
+      LET keys = MAP_KEYS(basisMap);
+      FOR i IN 1 ..< keys.length {
+        LET cur = keys[i];
+        LET j = i - 1;
+        WHILE_BOUNDED(j >= 0 && (keys[j].length < cur.length || (keys[j].length == cur.length && keys[j] > cur)), 4096) {
+          SET keys[j + 1] = keys[j];
+          SET j = j - 1;
+        }
+        SET keys[j + 1] = cur;
+      }
+      RETURN keys;
+    }
+  }
+
+  > gradient sortKeysAsc (params: ["keys"], role: "diverge_view", export: false) {
+    = MESH {
+      FOR i IN 1 ..< keys.length {
+        LET cur = keys[i];
+        LET j = i - 1;
+        WHILE_BOUNDED(j >= 0 && keys[j] > cur, 4096) {
+          SET keys[j + 1] = keys[j];
+          SET j = j - 1;
+        }
+        SET keys[j + 1] = cur;
+      }
+      RETURN keys;
+    }
+  }
+
+  > gradient addCountSafe (params: ["map", "key", "delta"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (delta == 0) {
+        RETURN;
+      }
+      LET next = (map[key] || 0) + delta;
+      IF (ABS_INT(next) > MAX_SAFE_INT) {
+        RAISE_RANGE("53-bit integer overflow in symbolic vector count for '" + key + "'.");
+      }
+      IF (next == 0) {
+        CALL DEL_KEY(map, key);
+      } ELSE {
+        SET map[key] = CLEAN_ZERO(next);
+      }
+    }
+  }
+
+  > gradient skipWsCursor (params: ["st"], role: "diverge_view", export: false) {
+    = MESH {
+      WHILE_BOUNDED(st.pos < st.len && isSpaceCode(st.s.charCodeAt(st.pos)), 65536) {
+        SET st.pos = st.pos + 1;
+      }
+    }
+  }
+
+  > gradient readIntAtCursor (params: ["st"], role: "diverge_view", export: false) {
+    = MESH {
+      LET start = st.pos;
+      WHILE_BOUNDED(st.pos < st.len && isDigitCode(st.s.charCodeAt(st.pos)), 65536) {
+        SET st.pos = st.pos + 1;
+      }
+      IF (st.pos == start) {
+        RETURN null;
+      }
+      LET val = PARSE_INT10(st.s.slice(start, st.pos));
+      IF (!IS_INT(val) || val > MAX_SAFE_INT) {
+        RAISE_RANGE("Multiplier exceeds 53-bit safe integer ceiling.");
+      }
+      RETURN CLEAN_ZERO(val);
+    }
+  }
+
+  > gradient matchBasisKeyAtCursor (params: ["st"], role: "diverge_view", export: false) {
+    = MESH {
+      LET basisKeys = st.basisKeys;
+      IF (!basisKeys) {
+        RETURN null;
+      }
+      FOR i IN 0 ..< basisKeys.length {
+        LET k = basisKeys[i];
+        IF (st.s.slice(st.pos, st.pos + k.length) == k) {
+          LET nextPos = st.pos + k.length;
+          IF (nextPos < st.len) {
+            LET nc = st.s.charCodeAt(nextPos);
+            IF (isAlphaCode(nc)) {
+              LET tailMatches = false;
+              FOR j IN 0 ..< basisKeys.length {
+                LET kj = basisKeys[j];
+                IF (st.s.slice(nextPos, nextPos + kj.length) == kj) {
+                  SET tailMatches = true;
+                  BREAK;
+                }
+              }
+              IF (!tailMatches) {
+                CONTINUE;
+              }
+            }
+          }
+          SET st.pos = nextPos;
+          RETURN k;
+        }
+      }
+      RETURN null;
+    }
+  }
+
+  > gradient readSymbolAtCursor (params: ["st"], role: "diverge_view", export: false) {
+    = MESH {
+      LET bk = matchBasisKeyAtCursor(st);
+      IF (bk != null) {
+        RETURN bk;
+      }
+      IF (st.basisMap) {
+        LET badStart = st.pos;
+        WHILE_BOUNDED(st.pos < st.len && isIdentBodyCode(st.s.charCodeAt(st.pos)), 65536) {
+          SET st.pos = st.pos + 1;
+        }
+        RAISE_ERR("Unknown basis register '" + st.s.slice(badStart, st.pos) + "'.");
+      }
+      IF (st.pos >= st.len || !isAlphaCode(st.s.charCodeAt(st.pos))) {
+        RETURN null;
+      }
+      LET start = st.pos;
+      SET st.pos = st.pos + 1;
+      WHILE_BOUNDED(st.pos < st.len && isIdentBodyCode(st.s.charCodeAt(st.pos)), 65536) {
+        SET st.pos = st.pos + 1;
+      }
+      RETURN st.s.slice(start, st.pos);
+    }
+  }
+
+  > gradient parseCounts (params: ["rawExpr", "opts"], role: "diverge_view") {
+    = MESH {
+      LET cfg = opts || {};
+      LET allowNegative = BOOL_VAL(cfg.allowNegative);
+      LET basisMap = cfg.basisMap || null;
+      LET basisKeys = sortedBasisKeysDesc(basisMap);
+      LET s = normalizeExpr(rawExpr);
+      IF (!s) {
+        IF (cfg.allowEmpty) {
+          RETURN EMPTY_MAP();
+        }
+        RAISE_ERR("Empty symbolic vector expression.");
+      }
+      IF (s == "0") {
+        RETURN EMPTY_MAP();
+      }
+
+      LET st = {
+        s: s,
+        len: s.length,
+        pos: 0,
+        basisKeys: basisKeys,
+        basisMap: basisMap
+      };
+      LET stack = [{ map: EMPTY_MAP(), sign: 1, leadMult: 1, openChar: "" }];
+      LET curSign = 1;
+      LET pendingMult = null;
+      LET expectOperand = true;
+
+      WHILE_BOUNDED(st.pos < st.len, 65536) {
+        CALL skipWsCursor(st);
+        IF (st.pos >= st.len) {
+          BREAK;
+        }
+        LET ch = s.charAt(st.pos);
+        LET cc = s.charCodeAt(st.pos);
+
+        IF (ch == "+" || ch == "-") {
+          IF (pendingMult != null) {
+            RAISE_ERR("Unexpected sign '" + ch + "' after multiplier at index " + st.pos + ".");
+          }
+          IF (ch == "-") {
+            SET curSign = -curSign;
+          }
+          SET st.pos = st.pos + 1;
+          SET expectOperand = true;
+          CONTINUE;
+        }
+
+        IF (isDigitCode(cc)) {
+          LET num = readIntAtCursor(st);
+          CALL skipWsCursor(st);
+          IF (st.pos < st.len && s.charAt(st.pos) == "*") {
+            SET st.pos = st.pos + 1;
+            CALL skipWsCursor(st);
+          }
+          SET pendingMult = pendingMult == null ? num : (pendingMult * num);
+          IF (pendingMult > MAX_SAFE_INT) {
+            RAISE_RANGE("Multiplier product exceeds 53-bit ceiling.");
+          }
+          SET expectOperand = true;
+          CONTINUE;
+        }
+
+        IF (ch == "(" || ch == "[") {
+          LET gMult = pendingMult == null ? 1 : pendingMult;
+          CALL stack.push({
+            map: EMPTY_MAP(),
+            sign: curSign,
+            leadMult: gMult,
+            openChar: ch
+          });
+          SET curSign = 1;
+          SET pendingMult = null;
+          SET expectOperand = true;
+          SET st.pos = st.pos + 1;
+          CONTINUE;
+        }
+
+        IF (ch == ")" || ch == "]") {
+          IF (expectOperand || pendingMult != null) {
+            RAISE_ERR("Trailing operator before '" + ch + "' at index " + st.pos + ".");
+          }
+          IF (stack.length <= 1) {
+            RAISE_ERR("Unmatched closing '" + ch + "' at index " + st.pos + ".");
+          }
+          LET top = stack.pop();
+          LET expectedClose = top.openChar == "(" ? ")" : "]";
+          IF (ch != expectedClose) {
+            RAISE_ERR("Mismatched bracket: opened '" + top.openChar + "' but closed '" + ch + "'.");
+          }
+          SET st.pos = st.pos + 1;
+          CALL skipWsCursor(st);
+          LET postMult = 1;
+          IF (st.pos < st.len && s.charAt(st.pos) == "*") {
+            SET st.pos = st.pos + 1;
+            CALL skipWsCursor(st);
+            LET pmStar = readIntAtCursor(st);
+            IF (pmStar == null) {
+              RAISE_ERR("Expected integer multiplier after '*' at index " + st.pos + ".");
+            }
+            SET postMult = pmStar;
+          } ELIF (st.pos < st.len && isDigitCode(s.charCodeAt(st.pos))) {
+            SET postMult = readIntAtCursor(st);
+          }
+          LET totalGroupMult = top.sign * top.leadMult * postMult;
+          IF (ABS_INT(totalGroupMult) > MAX_SAFE_INT) {
+            RAISE_RANGE("Group multiplier exceeds 53-bit safe integer ceiling.");
+          }
+          LET parentMap = stack[stack.length - 1].map;
+          LET gKeys = MAP_KEYS(top.map);
+          FOR gi IN 0 ..< gKeys.length {
+            LET gk = gKeys[gi];
+            LET prod = top.map[gk] * totalGroupMult;
+            IF (ABS_INT(prod) > MAX_SAFE_INT) {
+              RAISE_RANGE("53-bit count overflow on '" + gk + "'.");
+            }
+            CALL addCountSafe(parentMap, gk, prod);
+          }
+          SET curSign = 1;
+          SET pendingMult = null;
+          SET expectOperand = false;
+          CONTINUE;
+        }
+
+        IF (isAlphaCode(cc)) {
+          LET sym = readSymbolAtCursor(st);
+          IF (!sym) {
+            RAISE_ERR("Expected basis register symbol at index " + st.pos + ".");
+          }
+          LET lead = pendingMult == null ? 1 : pendingMult;
+          LET trail = 1;
+          IF (basisMap && st.pos < st.len && isDigitCode(s.charCodeAt(st.pos))) {
+            SET trail = readIntAtCursor(st);
+          } ELSE {
+            CALL skipWsCursor(st);
+            IF (st.pos < st.len && s.charAt(st.pos) == "*") {
+              LET savePos = st.pos;
+              SET st.pos = st.pos + 1;
+              CALL skipWsCursor(st);
+              IF (st.pos < st.len && isDigitCode(s.charCodeAt(st.pos))) {
+                SET trail = readIntAtCursor(st);
+              } ELSE {
+                SET st.pos = savePos;
+              }
+            }
+          }
+          LET netCoeff = curSign * lead * trail;
+          IF (ABS_INT(netCoeff) > MAX_SAFE_INT) {
+            RAISE_RANGE("Term coefficient exceeds 53-bit safe integer ceiling.");
+          }
+          CALL addCountSafe(stack[stack.length - 1].map, sym, netCoeff);
+          SET curSign = 1;
+          SET pendingMult = null;
+          SET expectOperand = false;
+          CONTINUE;
+        }
+
+        RAISE_ERR("Unexpected character '" + ch + "' in vector expression at index " + st.pos + ".");
+      }
+
+      IF (stack.length != 1) {
+        RAISE_ERR("Unclosed '" + stack[stack.length - 1].openChar + "' in vector expression.");
+      }
+      IF (expectOperand || pendingMult != null) {
+        RAISE_ERR("Incomplete trailing operator or multiplier in vector expression.");
+      }
+
+      LET result = stack[0].map;
+      LET rKeys = sortKeysAsc(MAP_KEYS(result));
+      LET clean = {};
+      FOR ri IN 0 ..< rKeys.length {
+        LET rk = rKeys[ri];
+        LET cnt = result[rk];
+        IF (cnt < 0 && !allowNegative) {
+          RAISE_RANGE("Negative net count (" + cnt + ") for '" + rk + "' (pass allowNegative: true for signed vectors).");
+        }
+        IF (cnt != 0) {
+          SET clean[rk] = CLEAN_ZERO(cnt);
+        }
+      }
+      RETURN clean;
+    }
+  }
+
+  > gradient formatCanonical (params: ["countsMap"], role: "diverge_view") {
+    = MESH {
+      IF (!countsMap || TYPEOF(countsMap) != "object") {
+        RETURN "0";
+      }
+      LET rawKeys = MAP_KEYS(countsMap);
+      LET keys = [];
+      FOR ki IN 0 ..< rawKeys.length {
+        LET rk = rawKeys[ki];
+        IF (TRUNC_INT(countsMap[rk]) != 0) {
+          CALL keys.push(rk);
+        }
+      }
+      IF (!keys.length) {
+        RETURN "0";
+      }
+      CALL sortKeysAsc(keys);
+      LET parts = [];
+      FOR i IN 0 ..< keys.length {
+        LET k = keys[i];
+        LET v = TRUNC_INT(countsMap[k]);
+        LET absV = ABS_INT(v);
+        LET mag = absV == 1 ? k : (absV + "*" + k);
+        IF (i == 0) {
+          CALL parts.push(v < 0 ? ("-" + mag) : mag);
+        } ELSE {
+          CALL parts.push((v < 0 ? "- " : "+ ") + mag);
+        }
+      }
+      RETURN parts.join(" ");
+    }
+  }
+
+  > gradient scaleZ2Pair (params: ["pair", "coeff"], role: "diverge_view", export: false) {
+    = MESH {
+      LET a = pair[0];
+      LET b = pair[1];
+      LET Z = zintPort.ops;
+      IF (Z && (TYPEOF(a) != "number" || TYPEOF(b) != "number")) {
+        LET cz = Z.from(coeff);
+        RETURN [Z.from(a).mul(cz), Z.from(b).mul(cz)];
+      }
+      LET pa = a * coeff;
+      LET pb = b * coeff;
+      IF (ABS_INT(pa) <= MAX_SAFE_INT && ABS_INT(pb) <= MAX_SAFE_INT) {
+        RETURN [CLEAN_ZERO(pa), CLEAN_ZERO(pb)];
+      }
+      IF (Z) {
+        LET cz2 = Z.from(coeff);
+        RETURN [Z.from(a).mul(cz2), Z.from(b).mul(cz2)];
+      }
+      RAISE_RANGE("53-bit scaling overflow in vec_expr.evaluateZ2 — attach zint_wasm brick.");
+    }
+  }
+
+  > gradient addZ2Pairs (params: ["p", "q"], role: "diverge_view", export: false) {
+    = MESH {
+      LET z2Ops = z2Port.ops;
+      IF (z2Ops && TYPEOF(z2Ops.add) == "function") {
+        RETURN z2Ops.add(p, q);
+      }
+      LET sa = p[0] + q[0];
+      LET sb = p[1] + q[1];
+      IF (ABS_INT(sa) > MAX_SAFE_INT || ABS_INT(sb) > MAX_SAFE_INT) {
+        RAISE_RANGE("53-bit sum overflow in vec_expr.evaluateZ2 — attach z2_alu / zint_wasm brick.");
+      }
+      RETURN [CLEAN_ZERO(sa), CLEAN_ZERO(sb)];
+    }
+  }
+
+  > gradient evaluateSingleRailZ2 (params: ["railExpr", "basisMap", "opts"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (!basisMap || TYPEOF(basisMap) != "object") {
+        RAISE_ERR("evaluateZ2 requires a symbol-to-(a, b) basisMap.");
+      }
+      LET cfg = opts || {};
+      LET counts = parseCounts(railExpr, {
+        basisMap: basisMap,
+        allowNegative: cfg.allowNegative != undefined ? BOOL_VAL(cfg.allowNegative) : false,
+        allowEmpty: BOOL_VAL(cfg.allowEmpty)
+      });
+      LET keys = MAP_KEYS(counts);
+      LET acc = [0, 0];
+      LET totalAbsWeight = 0;
+      FOR i IN 0 ..< keys.length {
+        LET k = keys[i];
+        LET cnt = counts[k];
+        LET entry = basisMap[k];
+        LET pair = IS_ARRAY(entry) ? entry : [entry.a, entry.b];
+        SET acc = addZ2Pairs(acc, scaleZ2Pair(pair, cnt));
+        SET totalAbsWeight = totalAbsWeight + ABS_INT(cnt);
+      }
+      RETURN {
+        canonical: formatCanonical(counts),
+        counts: counts,
+        pair: acc,
+        totalAbsWeight: totalAbsWeight
+      };
+    }
+  }
+
+  > gradient evaluateZ2 (params: ["rawExpr", "basisMap", "opts"], role: "diverge_view") {
+    = MESH {
+      LET railsRaw = splitRails(rawExpr);
+      IF (!railsRaw.length) {
+        LET singleEmpty = evaluateSingleRailZ2("", basisMap, opts);
+        RETURN {
+          canonical: singleEmpty.canonical,
+          counts: singleEmpty.counts,
+          pair: singleEmpty.pair,
+          totalAbsWeight: 0,
+          rails: []
+        };
+      }
+      LET rails = [];
+      LET canonParts = [];
+      LET sumPair = [0, 0];
+      LET netCounts = {};
+      LET totalAbsWeight = 0;
+      FOR i IN 0 ..< railsRaw.length {
+        LET r = evaluateSingleRailZ2(railsRaw[i], basisMap, opts);
+        CALL rails.push(r);
+        CALL canonParts.push(r.canonical);
+        SET sumPair = addZ2Pairs(sumPair, r.pair);
+        SET totalAbsWeight = totalAbsWeight + r.totalAbsWeight;
+        LET rk = MAP_KEYS(r.counts);
+        FOR j IN 0 ..< rk.length {
+          CALL addCountSafe(netCounts, rk[j], r.counts[rk[j]]);
+        }
+      }
+      RETURN {
+        canonical: canonParts.join(" ; "),
+        counts: netCounts,
+        pair: sumPair,
+        totalAbsWeight: totalAbsWeight,
+        rails: rails
+      };
+    }
+  }
+
+  > gradient encodeVecExpr (params: ["expr"], role: "bijective_codec", primary: "encode", export: false) {
+    % LEVER {
+      RETURN parseCounts(expr, { allowNegative: true });
+    }
+  }
+
+  > gradient decodeVecCounts (params: ["countsMap"], role: "bijective_codec", primary: "decode", export: false) {
+    % LEVER {
+      RETURN formatCanonical(countsMap);
+    }
+  }
+
+  ! breaker vec_expr_proofs {
+    runtime_checks {
+      LET basis = { R_A: [5, 4], R_B: [21, 14], R_0: [1, 0] };
+      LET expr1 = "2*[R_A + (R_B)" + CHAR_FROM_CODE(8322) + "] " + CHAR_FROM_CODE(8722) + " R_A";
+      LET ev1 = evaluateZ2(expr1, basis);
+      ASSERT ev1.counts.R_A == 1 && ev1.counts.R_B == 4;
+      ASSERT ev1.pair[0] == 89 && ev1.pair[1] == 60;
+      LET signed = encodeVecExpr("3*(R_A - 2*R_B) - R_0");
+      LET canon = decodeVecCounts(signed);
+      LET rt = encodeVecExpr(canon);
+      ASSERT rt.R_0 == -1 && rt.R_A == 3 && rt.R_B == -6;
+      LET multi = evaluateZ2("R_A2R_0 ; R_B", basis);
+      ASSERT multi.rails.length == 2 && multi.pair[0] == 32 && multi.pair[1] == 22;
+      LET caughtNeg = false;
+      TRY {
+        CALL parseCounts("R_A - 2*R_A", { basisMap: basis });
+      } CATCH (err) {
+        SET caughtNeg = true;
+      }
+      ASSERT caughtNeg;
+    }
+  }
+  SEAL LEN:19031 | BLK:256 | CRC16:0xE1A0 | F257:138 | F65537:53144 | ECC62:1P16Fv02oGYJECq8Rc93n9TGC5rBmeFviFf2A27F7x2cO9EaEYXGOG4Xa0lQ13l2avFwr8MvERR5kz4O59Zm7aW3PsB9KBSSBYa9lI4jaAZ6C92Djh25MEp43frCSj1ZdFFq1hB8bF8fv8W3ClG8rQBRI2MfEXV34F7RpBLREyX01tA94Ag1BrlCSX4YdElEGZuCNUD5p0gcDdcA5B23PADQ4QE8P5E7G
+}

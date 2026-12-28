@@ -1,0 +1,17 @@
+# Atom 13: [L02] Lossless Q10 (1024) Euclidean Phi_s Quotient + Remainder Split (T == 1024*q + rem, rem in [0..1023])
+ORBIT dqf.orbit.phi_carry_div
+  RAIL        u27_mul_rail
+  POLARITY    +1
+  ROSETTA     L02
+  DATUM       (54794158)
+  DATUM_OUT   (54794158, 54794158)
+
+  CLAMP_IN    | Wtotal: u27 | GROUND R
+  CLAMP_OUT   | Wq: u27, Wrem: u27 | GROUND R
+
+  OP_FWD      Wq = PHI_Q_Q10(Wtotal, R) ; Wrem = PHI_REM_Q10(Wtotal, R)
+
+  GUARD_REV   IN_WINDOW(Wrem, R, R + 1023) && IN_RAIL(MUL_Q10_ADD_GROUND(Wq, Wrem, R)) ELSE BREAKER FUSE
+  OP_REV      Wtotal = MUL_Q10_ADD_GROUND(Wq, Wrem, R)
+  SEAL LEN:594 | BLK:256 | CRC16:0x6A38 | F257:179 | F65537:18917 | ECC62:BI406wAg1
+END

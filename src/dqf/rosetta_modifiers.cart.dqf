@@ -1,0 +1,906 @@
+-- ============================================================================
+-- src/dqf/rosetta_modifiers.cart.dqf — Layer-3 Nonlinear Amp, Room & [S31] Phrases
+-- Bricks (3): dqf.l12_amp_cabinet, dqf.s26_timber_room, dqf.s31_band_turnaround
+-- Authoritative dqfc v3 Zero-Raw-JS Source (RAW_BLOCK == 0).
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.l12_amp_cabinet (
+  layer: 3,
+  kind: "codec",
+  out: "src/rosetta_modifiers.js",
+  installer: "install_rosetta_modifiers",
+  inPin: "l12_amp_cmd",
+  outPin: "z2_rail_bus",
+  rosetta: ["KERNEL", "L01", "L12", "L12_EXT_4BAND", "S20", "S36", "S38"]
+) {
+  doc {
+    summary: "Layer-3A nonlinear [L12_EXT_4BAND] asymmetric 8:5 cold-clipper tube amplifier, [S20] 8-tick B+ power-supply sag, and speaker cabinet contour (25W M-Cone 4x12, 8x10 SVT Bass, Open-Back Alnico 2x12) with 2-inch head-gap Nyquist silk.",
+    in: "L12_AMP_CMD { frameTag: 'L12_AMP_CMD', railA, railB, sampleRate, l12DriveBand: 0..3, driveGainQ10, svtSagQ10, cabMode: 0..3, midScoopQ10, widthQ10, quadOrbit }",
+    out: "Z2_RAIL_BUS { frameTag: 'Z2_RAIL_BUS', railA, railB, widthQ10, fadeInSamples, fadeOutSamples, quadOrbit }",
+    guards: [
+      "Guarantee strictly linear 0-waveshaping passthrough (nonlinearCount === 0) in Band 0 (l12DriveBand === 0, < 2426 bps).",
+      "Enforce C^1-smooth 8:5 (1360:850) asymmetric knees in Bands 1..3 coupled to 8-tick [S20] B+ rail sag and z = -1 head-gap Nyquist smoothing ((y + prevY) / 2, CLASS-26).",
+      "Reject Layer-1/Layer-2 vowel, pluck-node, or snare-wire keys at ingress via DQF.assertFrameContract (CLASS-35)."
+    ]
+  }
+
+  / wedge envPort = bind("dqf.env_s20");
+  / wedge oscPort = bind("dqf.osc_rotor");
+  / wedge corePort = bind("dqf.music_core");
+
+  @ anchor datum #@(0, 0) {
+    frameTag: "L12_AMP_CMD",
+    railA: [0, 3200000, -3200000, 1600000],
+    railB: [0, 1100000, -1100000, 550000],
+    sampleRate: 48000,
+    l12DriveBand: 2,
+    driveGainQ10: 1536,
+    svtSagQ10: 512,
+    cabMode: 1,
+    midScoopQ10: 512,
+    widthQ10: 560,
+    quadOrbit: 0
+  }
+
+  ^ incline ONE_Q16 : int[1..65536] = 65536;
+  ^ incline ONE_Q14 : int[1..16384] = 16384;
+  ^ incline ONE_Q10 : int[1..1024] = 1024;
+  ^ incline FULL_SCALE_24 : int[1..8388607] = 8388607;
+  ^ incline NOMINAL_PEAK_24 : int[1..8388607] = 5600000;
+  ^ incline BPS_2426 : int[1..10000] = 2426;
+  ^ incline BPS_3431 : int[1..10000] = 3431;
+  ^ incline BPS_4142 : int[1..10000] = 4142;
+
+  ~ spectrum SCHEMA_AMP_CMD (tag: "L12_AMP_CMD") {
+    railA        : intVec[0..9600000] (required),
+    railB        : intVec[0..9600000] (optional),
+    sampleRate   : int[8000..192000] (optional),
+    l12DriveBand : int[0..3] (optional),
+    driveGainQ10 : int[256..4096] (optional),
+    svtSagQ10    : int[0..1024] (optional),
+    cabMode      : int[0..3] (optional),
+    midScoopQ10  : int[0..1024] (optional),
+    widthQ10     : int[0..1024] (optional),
+    quadOrbit    : int[0..1] (optional)
+  }
+
+  ~ spectrum SCHEMA_Z2_BUS (tag: "Z2_RAIL_BUS") {
+    railA          : intVec[0..9600000] (required),
+    railB          : intVec[0..9600000] (optional),
+    widthQ10       : int[0..1024] (optional),
+    fadeInSamples  : int[0..960000] (optional),
+    fadeOutSamples : int[0..960000] (optional),
+    quadOrbit      : int[0..1] (optional),
+    cmdMeta        : frame (optional)
+  }
+
+  > gradient measurePeakAbs (params: ["buf"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = buf && TYPEOF(buf.length) == "number" ? buf.length : 0;
+      LET peak = 0;
+      FOR i IN 0..<n {
+        LET av = ABS_INT(TRUNC_INT(buf[i] || 0));
+        IF (av > peak) {
+          SET peak = av;
+        }
+      }
+      RETURN peak;
+    }
+  }
+
+  > gradient svfFreqQ10FromHz (params: ["oscOps", "freqHzIn", "sampleRateIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET sr = CLAMP_INT(sampleRateIn, 8000, 192000);
+      LET maxHz = TRUNC_DIV(sr * 38, 100);
+      LET hz = CLAMP_INT(freqHzIn, 40, maxHz);
+      LET tuned = oscOps.tuneRotor(hz, sr);
+      RETURN CLAMP_INT(TRUNC_DIV(tuned.wQ24 + 8192, ONE_Q14), 6, 790);
+    }
+  }
+
+  > gradient stepLinearResonatorQ10Into (params: ["sigIn", "st2", "fQ10", "dampQ10"], role: "diverge_view", export: false) {
+    ? DAMPER {
+      LET bp0 = st2[0];
+      LET lp0 = st2[1];
+      LET hp = sigIn - lp0 - TRUNC_DIV(dampQ10 * bp0, ONE_Q10);
+      LET bp1 = bp0 + TRUNC_DIV(fQ10 * hp, ONE_Q10);
+      LET lp1 = lp0 + TRUNC_DIV(fQ10 * bp1, ONE_Q10);
+      SET st2[0] = CLEAN_ZERO(bp1);
+      SET st2[1] = CLEAN_ZERO(lp1);
+      RETURN bp1;
+    }
+  }
+
+  > gradient stepAsym85CushionSample (params: ["xIn", "posKnee", "negKnee", "countRef"], role: "diverge_view", export: false) {
+    - DIVERGE {
+      IF (xIn >= 0) {
+        IF (xIn <= posKnee) {
+          RETURN xIn;
+        }
+        SET countRef[0] += 1;
+        LET exPos = xIn - posKnee;
+        LET satSpanPos = MAX_INT(1024, NOMINAL_PEAK_24 - posKnee);
+        RETURN CLEAN_ZERO(posKnee + TRUNC_DIV(exPos * satSpanPos, satSpanPos + exPos));
+      }
+      LET mag = -xIn;
+      IF (mag <= negKnee) {
+        RETURN xIn;
+      }
+      SET countRef[0] += 1;
+      LET exNeg = mag - negKnee;
+      LET satSpanNeg = MAX_INT(1024, TRUNC_DIV(NOMINAL_PEAK_24 * 5, 8) - negKnee);
+      RETURN CLEAN_ZERO(-(negKnee + TRUNC_DIV(exNeg * satSpanNeg, satSpanNeg + exNeg)));
+    }
+  }
+
+  > gradient processAmpWithStats (inParam: "cmdIn", schema: "SCHEMA_AMP_CMD", tag: "L12_AMP_CMD", role: "diverge_view") {
+    | interface {
+      LET envOps = envPort.ops;
+      LET oscOps = oscPort.ops;
+      LET coreOps = corePort.ops;
+      LET srcA = cmdIn.railA;
+      LET srcB = cmdIn.railB;
+      LET n = srcA.length;
+      LET sr = cmdIn.sampleRate == undefined ? 48000 : cmdIn.sampleRate;
+      LET band = cmdIn.l12DriveBand == undefined ? 2 : cmdIn.l12DriveBand;
+      LET defGain = band == 0 ? 1024 : (band == 1 ? 1320 : (band == 2 ? 1920 : 2680));
+      LET driveGainQ10 = cmdIn.driveGainQ10 == undefined ? defGain : cmdIn.driveGainQ10;
+      LET sagQ10 = cmdIn.svtSagQ10 == undefined ? 512 : cmdIn.svtSagQ10;
+      LET cabMode = cmdIn.cabMode == undefined ? 1 : cmdIn.cabMode;
+      LET scoopQ10 = cmdIn.midScoopQ10 == undefined ? 512 : cmdIn.midScoopQ10;
+      LET widthQ10 = cmdIn.widthQ10 == undefined ? 560 : cmdIn.widthQ10;
+      LET quadOrbit = cmdIn.quadOrbit == undefined ? 0 : cmdIn.quadOrbit;
+      LET cmdMeta = {
+        sampleRate: sr,
+        l12DriveBand: band,
+        driveGainQ10: driveGainQ10,
+        svtSagQ10: sagQ10,
+        cabMode: cabMode,
+        midScoopQ10: scoopQ10
+      };
+      LET outA = NEW_I32(n);
+      LET outB = NEW_I32(n);
+      IF (n == 0) {
+        RETURN {
+          bus: {
+            frameTag: "Z2_RAIL_BUS",
+            railA: outA,
+            railB: outB,
+            widthQ10: widthQ10,
+            fadeInSamples: 0,
+            fadeOutSamples: 0,
+            quadOrbit: quadOrbit,
+            cmdMeta: cmdMeta
+          },
+          nonlinearCount: 0,
+          maxLoadBps: 0,
+          sagDipPermil: 0
+        };
+      }
+      LET posKnee = band == 1
+        ? TRUNC_DIV(FULL_SCALE_24 * BPS_4142, 10000)
+        : (band == 2 ? TRUNC_DIV(FULL_SCALE_24 * BPS_3431, 10000) : TRUNC_DIV(FULL_SCALE_24 * BPS_2426, 10000));
+      LET negKnee = TRUNC_DIV(posKnee * 5, 8);
+      LET chestHz = cabMode == 2 ? 88 : (cabMode == 3 ? 165 : 128);
+      LET scoopHz = cabMode == 2 ? 340 : 520;
+      LET coneHz = cabMode == 2 ? 1450 : (cabMode == 3 ? 2850 : 2420);
+      LET fChestQ10 = svfFreqQ10FromHz(oscOps, chestHz, sr);
+      LET fScoopQ10 = svfFreqQ10FromHz(oscOps, scoopHz, sr);
+      LET fConeQ10 = svfFreqQ10FromHz(oscOps, coneHz, sr);
+      LET chestA = [0, 0];
+      LET scoopA = [0, 0];
+      LET coneA = [0, 0];
+      LET chestB = [0, 0];
+      LET scoopB = [0, 0];
+      LET coneB = [0, 0];
+      LET preHpA = 0;
+      LET preHpB = 0;
+      LET silkLpA = 0;
+      LET silkLpB = 0;
+      LET prevHeadA = 0;
+      LET prevHeadB = 0;
+      LET dcAccA = 0;
+      LET dcAccB = 0;
+      LET bPlusQ16 = ONE_Q16;
+      LET minBPlusQ16 = ONE_Q16;
+      LET dcPair2 = [0, 0];
+      LET s20Ticks = 0;
+      LET nlRef = [0];
+      LET maxLoadBps = 0;
+      LET hpAlpha = cabMode == 2 ? 6 : 16;
+      LET silkAlpha = cabMode == 2 ? 420 : (cabMode == 3 ? 780 : 660);
+      FOR i IN 0..<n {
+        LET rawA = TRUNC_INT(srcA[i] || 0);
+        LET rawB = (srcB && i < srcB.length) ? TRUNC_INT(srcB[i] || 0) : 0;
+        LET loadNow = TRUNC_DIV(ABS_INT(rawA) * 10000, FULL_SCALE_24);
+        IF (loadNow > maxLoadBps) {
+          SET maxLoadBps = loadNow;
+        }
+        LET shapedA = rawA;
+        LET shapedB = rawB;
+        IF (band > 0) {
+          SET preHpA = preHpA + TRUNC_DIV((rawA - preHpA) * hpAlpha, ONE_Q10);
+          SET preHpB = preHpB + TRUNC_DIV((rawB - preHpB) * hpAlpha, ONE_Q10);
+          LET gridA = TRUNC_DIV((rawA - preHpA) * driveGainQ10, ONE_Q10);
+          LET gridB = TRUNC_DIV((rawB - preHpB) * driveGainQ10, ONE_Q10);
+          IF ((i & 63) == 0 && sagQ10 > 0) {
+            IF (s20Ticks >= 8) {
+              SET dcPair2[0] = 0;
+              SET dcPair2[1] = 0;
+              SET s20Ticks = 0;
+            }
+            LET amp20 = CLAMP_INT(TRUNC_DIV(ABS_INT(gridA), 450000), 0, 20);
+            CALL envOps.stepS20FwdInto(dcPair2, amp20);
+            SET s20Ticks += 1;
+            LET demandQ16 = MIN_INT(14000, TRUNC_DIV(ABS_INT(dcPair2[0]) * sagQ10, 320 * ONE_Q10));
+            LET targetBPlus = ONE_Q16 - demandQ16;
+            SET bPlusQ16 = bPlusQ16 > targetBPlus
+              ? (bPlusQ16 - TRUNC_DIV(bPlusQ16 - targetBPlus, 3))
+              : (bPlusQ16 + TRUNC_DIV(targetBPlus - bPlusQ16, 12));
+            IF (bPlusQ16 < minBPlusQ16) {
+              SET minBPlusQ16 = bPlusQ16;
+            }
+          }
+          LET saggedPosKnee = TRUNC_DIV(posKnee * bPlusQ16, ONE_Q16);
+          LET saggedNegKnee = TRUNC_DIV(negKnee * bPlusQ16, ONE_Q16);
+          SET shapedA = stepAsym85CushionSample(gridA, saggedPosKnee, saggedNegKnee, nlRef);
+          SET shapedB = stepAsym85CushionSample(gridB, saggedPosKnee, saggedNegKnee, nlRef);
+        } ELSE {
+          SET shapedA = TRUNC_DIV(rawA * driveGainQ10, ONE_Q10);
+          SET shapedB = TRUNC_DIV(rawB * driveGainQ10, ONE_Q10);
+        }
+        IF (cabMode > 0) {
+          LET cInA = TRUNC_DIV(shapedA, 4);
+          LET cInB = TRUNC_DIV(shapedB, 4);
+          LET chA = stepLinearResonatorQ10Into(cInA, chestA, fChestQ10, 320);
+          LET scA = stepLinearResonatorQ10Into(cInA, scoopA, fScoopQ10, 290);
+          LET cnA = stepLinearResonatorQ10Into(cInA, coneA, fConeQ10, 340);
+          LET chB = stepLinearResonatorQ10Into(cInB, chestB, fChestQ10, 320);
+          LET scB = stepLinearResonatorQ10Into(cInB, scoopB, fScoopQ10, 290);
+          LET cnB = stepLinearResonatorQ10Into(cInB, coneB, fConeQ10, 340);
+          LET chestGain = cabMode == 2 ? 920 : 520;
+          LET coneGain = cabMode == 3 ? 840 : 680;
+          LET eqA = shapedA + TRUNC_DIV(chA * chestGain, 256) - TRUNC_DIV(scA * scoopQ10, 256) + TRUNC_DIV(cnA * coneGain, 256);
+          LET eqB = shapedB + TRUNC_DIV(chB * chestGain, 256) - TRUNC_DIV(scB * scoopQ10, 256) + TRUNC_DIV(cnB * coneGain, 256);
+          SET silkLpA = silkLpA + TRUNC_DIV((eqA - silkLpA) * silkAlpha, ONE_Q10);
+          SET silkLpB = silkLpB + TRUNC_DIV((eqB - silkLpB) * silkAlpha, ONE_Q10);
+          LET hgA = TRUNC_DIV(silkLpA + prevHeadA, 2);
+          LET hgB = TRUNC_DIV(silkLpB + prevHeadB, 2);
+          SET prevHeadA = silkLpA;
+          SET prevHeadB = silkLpB;
+          LET dcRA = coreOps.stepDcBlockQ18(hgA, dcAccA);
+          LET dcRB = coreOps.stepDcBlockQ18(hgB, dcAccB);
+          SET dcAccA = dcRA[1];
+          SET dcAccB = dcRB[1];
+          SET shapedA = dcRA[0];
+          SET shapedB = dcRB[0];
+        }
+        SET outA[i] = CLEAN_ZERO(shapedA);
+        SET outB[i] = CLEAN_ZERO(shapedB);
+      }
+      LET sagDipPermil = CLEAN_ZERO(TRUNC_DIV((ONE_Q16 - minBPlusQ16) * 1000, ONE_Q16));
+      RETURN {
+        bus: {
+          frameTag: "Z2_RAIL_BUS",
+          railA: outA,
+          railB: outB,
+          widthQ10: widthQ10,
+          fadeInSamples: 0,
+          fadeOutSamples: 0,
+          quadOrbit: quadOrbit,
+          cmdMeta: cmdMeta
+        },
+        nonlinearCount: nlRef[0],
+        maxLoadBps: maxLoadBps,
+        sagDipPermil: sagDipPermil
+      };
+    }
+  }
+
+  > gradient encodeAmp (params: ["cmdIn"], role: "diverge_view", primary: "encode", export: false) {
+    | interface {
+      RETURN processAmpWithStats(cmdIn).bus;
+    }
+  }
+
+  > gradient decodeAmp (inParam: "busIn", schema: "SCHEMA_Z2_BUS", tag: "Z2_RAIL_BUS", role: "diverge_view", primary: "decode", export: false) {
+    | interface {
+      LET m = busIn.cmdMeta || EMPTY_MAP();
+      RETURN {
+        frameTag: "L12_AMP_CMD",
+        railA: busIn.railA,
+        railB: busIn.railB || NEW_I32(busIn.railA.length),
+        sampleRate: m.sampleRate == undefined ? 48000 : m.sampleRate,
+        l12DriveBand: m.l12DriveBand == undefined ? 0 : m.l12DriveBand,
+        driveGainQ10: m.driveGainQ10 == undefined ? 1024 : m.driveGainQ10,
+        svtSagQ10: m.svtSagQ10 == undefined ? 0 : m.svtSagQ10,
+        cabMode: m.cabMode == undefined ? 0 : m.cabMode,
+        midScoopQ10: m.midScoopQ10 == undefined ? 0 : m.midScoopQ10,
+        widthQ10: busIn.widthQ10 == undefined ? 560 : busIn.widthQ10,
+        quadOrbit: busIn.quadOrbit == undefined ? 0 : busIn.quadOrbit
+      };
+    }
+  }
+
+  ! breaker l12_amp_cabinet_gate {
+    runtime_checks {
+      LET n = 2048;
+      LET sigA = NEW_I32(n);
+      LET sigB = NEW_I32(n);
+      FOR i IN 0..<n {
+        LET ph = i % 96;
+        LET tri = ph < 48 ? (ph * 200000 - 4800000) : ((96 - ph) * 200000 - 4800000);
+        SET sigA[i] = tri;
+        SET sigB[i] = TRUNC_DIV(tri, 2);
+      }
+      LET clean = processAmpWithStats({
+        frameTag: "L12_AMP_CMD",
+        railA: sigA,
+        railB: sigB,
+        l12DriveBand: 0,
+        driveGainQ10: 1024,
+        cabMode: 0
+      });
+      ASSERT (clean.nonlinearCount == 0 && clean.bus.railA[12] == sigA[12]);
+      LET driven = processAmpWithStats({
+        frameTag: "L12_AMP_CMD",
+        railA: sigA,
+        railB: sigB,
+        l12DriveBand: 2,
+        driveGainQ10: 2048,
+        svtSagQ10: 640,
+        cabMode: 1
+      });
+      ASSERT (driven.nonlinearCount > 0 && driven.sagDipPermil > 0);
+      ASSERT (measurePeakAbs(driven.bus.railA) > 500000);
+      LET decDriven = decodeAmp(driven.bus);
+      ASSERT (decDriven.railA.length == n && decDriven.l12DriveBand == 2 && decDriven.driveGainQ10 == 2048);
+      LET blocked = false;
+      TRY {
+        CALL encodeAmp({ frameTag: "L12_AMP_CMD", railA: sigA, vowelStart: 0 });
+      } CATCH (eF) {
+        SET blocked = true;
+      }
+      ASSERT (blocked);
+      LET blockedRange = false;
+      TRY {
+        CALL encodeAmp({ frameTag: "L12_AMP_CMD", railA: sigA, l12DriveBand: 9 });
+      } CATCH (eAmp) {
+        SET blockedRange = eAmp INSTANCEOF RangeError;
+      }
+      ASSERT (blockedRange);
+    }
+  }
+}
+
+CARTRIDGE dqf.s26_timber_room (
+  layer: 3,
+  kind: "codec",
+  out: "src/rosetta_modifiers.js",
+  installer: "install_rosetta_modifiers",
+  inPin: "s26_room_cmd",
+  outPin: "z2_rail_bus",
+  rosetta: ["KERNEL", "L01", "L10_EXT_QUAD4", "L12", "S20", "S26"]
+) {
+  doc {
+    summary: "Layer-3B Rosetta [S26] {226, 416, 626, 761} 4x4 orthogonal Householder studio timber room & early-reflection space with 1-bit Phi_s parity remainder carry (0 negative-floor DC hum).",
+    in: "S26_ROOM_CMD { frameTag: 'S26_ROOM_CMD', railA, railB, roomSizeQ10, decayQ14, wetMixQ10, woodDampQ10, preDelaySamples, widthQ10, quadOrbit }",
+    out: "Z2_RAIL_BUS { frameTag: 'Z2_RAIL_BUS', railA, railB, widthQ10, fadeInSamples, fadeOutSamples, quadOrbit }",
+    guards: [
+      "Derive the 4 timber wall reflection delays from [S26] {241, 401, 601, 761} + Twist_64 [-15, +15, +25, 0] == {226, 416, 626, 761} scaled by roomSizeQ10.",
+      "Conserve odd reflection sums via 1-bit Phi_s remainder carry (2 * sHalf + remH === sum4) with trunc-toward-zero decay so room tails settle to exact #@(0, 0).",
+      "Guarantee 0-LSB dry passthrough when wetMixQ10 === 0 and reject foreign instrument keys at ingress (CLASS-35)."
+    ]
+  }
+
+  @ anchor datum #@(0, 0) {
+    frameTag: "S26_ROOM_CMD",
+    railA: [2000000, 0, 0, 0],
+    railB: [800000, 0, 0, 0],
+    roomSizeQ10: 2048,
+    decayQ14: 11800,
+    wetMixQ10: 240,
+    woodDampQ10: 620,
+    preDelaySamples: 384,
+    widthQ10: 600,
+    quadOrbit: 0
+  }
+
+  ^ incline ONE_Q14 : int[1..16384] = 16384;
+  ^ incline ONE_Q10 : int[1..1024] = 1024;
+  ^ incline S26_BASE_4 : intList (export: true) = [226, 416, 626, 761];
+
+  ~ spectrum SCHEMA_ROOM_CMD (tag: "S26_ROOM_CMD") {
+    railA           : intVec[0..9600000] (required),
+    railB           : intVec[0..9600000] (optional),
+    roomSizeQ10     : int[512..6144] (optional),
+    decayQ14        : int[2048..15800] (optional),
+    wetMixQ10       : int[0..1024] (optional),
+    woodDampQ10     : int[128..960] (optional),
+    preDelaySamples : int[0..9600] (optional),
+    widthQ10        : int[0..1024] (optional),
+    quadOrbit       : int[0..1] (optional)
+  }
+
+  ~ spectrum SCHEMA_Z2_BUS (tag: "Z2_RAIL_BUS") {
+    railA          : intVec[0..9600000] (required),
+    railB          : intVec[0..9600000] (optional),
+    widthQ10       : int[0..1024] (optional),
+    fadeInSamples  : int[0..960000] (optional),
+    fadeOutSamples : int[0..960000] (optional),
+    quadOrbit      : int[0..1] (optional),
+    cmdMeta        : frame (optional)
+  }
+
+  > gradient measurePeakAbs (params: ["buf"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = buf && TYPEOF(buf.length) == "number" ? buf.length : 0;
+      LET peak = 0;
+      FOR i IN 0..<n {
+        LET av = ABS_INT(TRUNC_INT(buf[i] || 0));
+        IF (av > peak) {
+          SET peak = av;
+        }
+      }
+      RETURN peak;
+    }
+  }
+
+  > gradient applyTimberRoom (inParam: "cmdIn", schema: "SCHEMA_ROOM_CMD", tag: "S26_ROOM_CMD", role: "diverge_view", primary: "encode") {
+    | interface {
+      LET srcA = cmdIn.railA;
+      LET srcB = cmdIn.railB;
+      LET n = srcA.length;
+      LET roomSizeQ10 = cmdIn.roomSizeQ10 == undefined ? 2048 : cmdIn.roomSizeQ10;
+      LET decayQ14 = cmdIn.decayQ14 == undefined ? 11800 : cmdIn.decayQ14;
+      LET wetMixQ10 = cmdIn.wetMixQ10 == undefined ? 240 : cmdIn.wetMixQ10;
+      LET woodDampQ10 = cmdIn.woodDampQ10 == undefined ? 620 : cmdIn.woodDampQ10;
+      LET preDelay = cmdIn.preDelaySamples == undefined ? 384 : cmdIn.preDelaySamples;
+      LET widthQ10 = cmdIn.widthQ10 == undefined ? 600 : cmdIn.widthQ10;
+      LET quadOrbit = cmdIn.quadOrbit == undefined ? 0 : cmdIn.quadOrbit;
+      LET cmdMeta = {
+        roomSizeQ10: roomSizeQ10,
+        decayQ14: decayQ14,
+        wetMixQ10: wetMixQ10,
+        woodDampQ10: woodDampQ10,
+        preDelaySamples: preDelay
+      };
+      LET outA = NEW_I32(n);
+      LET outB = NEW_I32(n);
+      IF (n == 0) {
+        RETURN {
+          frameTag: "Z2_RAIL_BUS",
+          railA: outA,
+          railB: outB,
+          widthQ10: widthQ10,
+          fadeInSamples: 0,
+          fadeOutSamples: 0,
+          quadOrbit: quadOrbit,
+          cmdMeta: cmdMeta
+        };
+      }
+      IF (wetMixQ10 == 0) {
+        FOR c IN 0..<n {
+          SET outA[c] = CLEAN_ZERO(TRUNC_INT(srcA[c] || 0));
+          SET outB[c] = (srcB && c < srcB.length) ? CLEAN_ZERO(TRUNC_INT(srcB[c] || 0)) : 0;
+        }
+        RETURN {
+          frameTag: "Z2_RAIL_BUS",
+          railA: outA,
+          railB: outB,
+          widthQ10: widthQ10,
+          fadeInSamples: 0,
+          fadeOutSamples: 0,
+          quadOrbit: quadOrbit,
+          cmdMeta: cmdMeta
+        };
+      }
+      LET dLens = [
+        MAX_INT(64, TRUNC_DIV(S26_BASE_4[0] * roomSizeQ10, ONE_Q10)),
+        MAX_INT(96, TRUNC_DIV(S26_BASE_4[1] * roomSizeQ10, ONE_Q10)),
+        MAX_INT(128, TRUNC_DIV(S26_BASE_4[2] * roomSizeQ10, ONE_Q10)),
+        MAX_INT(160, TRUNC_DIV(S26_BASE_4[3] * roomSizeQ10, ONE_Q10))
+      ];
+      LET lines = [
+        NEW_I32(dLens[0]),
+        NEW_I32(dLens[1]),
+        NEW_I32(dLens[2]),
+        NEW_I32(dLens[3])
+      ];
+      LET ptrs = [0, 0, 0, 0];
+      LET preLen = MAX_INT(1, preDelay);
+      LET preBufA = NEW_I32(preLen);
+      LET preBufB = NEW_I32(preLen);
+      LET prePtr = 0;
+      LET wallLp = [0, 0, 0, 0];
+      LET remH = 0;
+      LET keepWood = ONE_Q10 - woodDampQ10;
+      LET dryMixQ10 = ONE_Q10 - TRUNC_DIV(wetMixQ10, 4);
+      FOR i IN 0..<n {
+        LET dryA = TRUNC_INT(srcA[i] || 0);
+        LET dryB = (srcB && i < srcB.length) ? TRUNC_INT(srcB[i] || 0) : 0;
+        LET feedA = dryA;
+        LET feedB = dryB;
+        IF (preDelay > 0) {
+          SET feedA = preBufA[prePtr];
+          SET feedB = preBufB[prePtr];
+          SET preBufA[prePtr] = dryA;
+          SET preBufB[prePtr] = dryB;
+          SET prePtr = (prePtr + 1) % preLen;
+        }
+        FOR b IN 0..<4 {
+          LET rawW = lines[b][ptrs[b]];
+          SET wallLp[b] = TRUNC_DIV(rawW * woodDampQ10 + wallLp[b] * keepWood, ONE_Q10);
+        }
+        LET sum4 = wallLp[0] + wallLp[1] + wallLp[2] + wallLp[3] + remH;
+        LET nextRemH = EUCLID_MOD(sum4, 2);
+        LET sHalf = TRUNC_DIV(sum4 - nextRemH, 2);
+        SET remH = nextRemH;
+        LET r0 = wallLp[0] - sHalf;
+        LET r1 = wallLp[1] - sHalf;
+        LET r2 = wallLp[2] - sHalf;
+        LET r3 = wallLp[3] - sHalf;
+        LET inA = TRUNC_DIV(feedA, 2);
+        LET inB = TRUNC_DIV(feedB, 2);
+        SET lines[0][ptrs[0]] = TRUNC_DIV((r1 + inA) * decayQ14, ONE_Q14);
+        SET lines[1][ptrs[1]] = TRUNC_DIV((-r2 + inB) * decayQ14, ONE_Q14);
+        SET lines[2][ptrs[2]] = TRUNC_DIV((r3 - inA) * decayQ14, ONE_Q14);
+        SET lines[3][ptrs[3]] = TRUNC_DIV((-r0 - inB) * decayQ14, ONE_Q14);
+        FOR p IN 0..<4 {
+          SET ptrs[p] = (ptrs[p] + 1) % dLens[p];
+        }
+        LET wetA = wallLp[0] + wallLp[2];
+        LET wetB = wallLp[1] - wallLp[3];
+        SET outA[i] = CLEAN_ZERO(TRUNC_DIV(dryA * dryMixQ10 + wetA * wetMixQ10, ONE_Q10));
+        SET outB[i] = CLEAN_ZERO(TRUNC_DIV(dryB * dryMixQ10 + wetB * wetMixQ10, ONE_Q10));
+      }
+      RETURN {
+        frameTag: "Z2_RAIL_BUS",
+        railA: outA,
+        railB: outB,
+        widthQ10: widthQ10,
+        fadeInSamples: 0,
+        fadeOutSamples: 0,
+        quadOrbit: quadOrbit,
+        cmdMeta: cmdMeta
+      };
+    }
+  }
+
+  > gradient decodeTimberRoom (inParam: "busIn", schema: "SCHEMA_Z2_BUS", tag: "Z2_RAIL_BUS", role: "diverge_view", primary: "decode", export: false) {
+    | interface {
+      LET m = busIn.cmdMeta || EMPTY_MAP();
+      RETURN {
+        frameTag: "S26_ROOM_CMD",
+        railA: busIn.railA,
+        railB: busIn.railB || NEW_I32(busIn.railA.length),
+        roomSizeQ10: m.roomSizeQ10 == undefined ? 2048 : m.roomSizeQ10,
+        decayQ14: m.decayQ14 == undefined ? 11800 : m.decayQ14,
+        wetMixQ10: m.wetMixQ10 == undefined ? 0 : m.wetMixQ10,
+        woodDampQ10: m.woodDampQ10 == undefined ? 620 : m.woodDampQ10,
+        preDelaySamples: m.preDelaySamples == undefined ? 0 : m.preDelaySamples,
+        widthQ10: busIn.widthQ10 == undefined ? 600 : busIn.widthQ10,
+        quadOrbit: busIn.quadOrbit == undefined ? 0 : busIn.quadOrbit
+      };
+    }
+  }
+
+  ! breaker s26_timber_room_gate {
+    runtime_checks {
+      LET n = 12000;
+      LET impA = NEW_I32(n);
+      LET impB = NEW_I32(n);
+      SET impA[0] = 4000000;
+      SET impB[0] = -2000000;
+      LET dry = applyTimberRoom({
+        frameTag: "S26_ROOM_CMD",
+        railA: impA,
+        railB: impB,
+        wetMixQ10: 0
+      });
+      ASSERT (dry.railA[0] == 4000000 && dry.railA[400] == 0);
+      LET room = applyTimberRoom({
+        frameTag: "S26_ROOM_CMD",
+        railA: impA,
+        railB: impB,
+        roomSizeQ10: 1024,
+        decayQ14: 9600,
+        wetMixQ10: 512,
+        preDelaySamples: 64
+      });
+      LET earlyRefl = measurePeakAbs(room.railA.subarray(200, 1800));
+      LET settledTail = measurePeakAbs(room.railA.subarray(11500, 12000));
+      ASSERT (earlyRefl > 0 && settledTail == 0);
+      LET decRoom = decodeTimberRoom(room);
+      ASSERT (decRoom.railA.length == n && decRoom.roomSizeQ10 == 1024 && decRoom.wetMixQ10 == 512);
+      LET blocked = false;
+      TRY {
+        CALL applyTimberRoom({ frameTag: "S26_ROOM_CMD", railA: impA, pluckNode: 5 });
+      } CATCH (eF) {
+        SET blocked = true;
+      }
+      ASSERT (blocked);
+      LET blockedRange = false;
+      TRY {
+        CALL applyTimberRoom({ frameTag: "S26_ROOM_CMD", railA: impA, decayQ14: 99999 });
+      } CATCH (eRm) {
+        SET blockedRange = eRm INSTANCEOF RangeError;
+      }
+      ASSERT (blockedRange);
+    }
+  }
+}
+
+CARTRIDGE dqf.s31_band_turnaround (
+  layer: 3,
+  kind: "codec",
+  out: "src/rosetta_modifiers.js",
+  installer: "install_rosetta_modifiers",
+  inPin: "s31_turnaround_cmd",
+  outPin: "z2_rail_bus",
+  rosetta: ["KERNEL", "L01", "L12", "L12_EXT_4BAND", "S20", "S26", "S31", "S38"]
+) {
+  doc {
+    summary: "Layer-3C end-to-end L0->L1->L2->L3 full-band [S31] (4, 4) 5-pulse cadential turnaround composer combining driven polyphonic guitar stabs, kick + sympathetic-wire birch snare, B20 crash/hat, and [S26] timber room glue.",
+    in: "S31_TURNAROUND_CMD { frameTag: 'S31_TURNAROUND_CMD', rootFreqTenths, funnelId: 0..1, pulseSamples, sampleRate, l12DriveBand: 0..3, roomMixQ10, widthQ10 }",
+    out: "Z2_RAIL_BUS { frameTag: 'Z2_RAIL_BUS', railA, railB, widthQ10, fadeInSamples, fadeOutSamples, quadOrbit }",
+    guards: [
+      "Drive 5-pulse turnaround chord roots strictly along Rosetta [S31] (CRC_v2, D_snap) == (4, 4) commutation ratios resolving to 1:1 tonic on Pulse 5.",
+      "Keep guitar, drum shell, and bronze cymbal voices isolated in Layer 2 before routing guitar through dqf.l12_amp_cabinet and uniting stems in dqf.s26_timber_room.",
+      "Sum 3 ensemble stems with isqrt53 L2 energy scaling and reject foreign keys via DQF.assertFrameContract (CLASS-35)."
+    ]
+  }
+
+  / wedge z2Port = bind("z2.p0_quadrature");
+  / wedge polyStrPort = bind("dqf.poly_string_deck");
+  / wedge drumL2Port = bind("dqf.drum_shell_snare_l2");
+  / wedge cymL2Port = bind("dqf.bronze_cymbal_l2");
+  / wedge ampL3Port = bind("dqf.l12_amp_cabinet");
+  / wedge roomL3Port = bind("dqf.s26_timber_room");
+
+  @ anchor datum #@(0, 0) {
+    frameTag: "S31_TURNAROUND_CMD",
+    rootFreqTenths: 824,
+    funnelId: 0,
+    pulseSamples: 7200,
+    sampleRate: 48000,
+    l12DriveBand: 2,
+    roomMixQ10: 220,
+    widthQ10: 620
+  }
+
+  ^ incline ONE_Q14 : int[1..16384] = 16384;
+  ^ incline ONE_Q10 : int[1..1024] = 1024;
+  ^ incline S31_FUNNELS_2 : table (export: true) = [
+    [[9, 7], [7, 5], [4, 3], [3, 2], [1, 1]],
+    [[6, 5], [4, 3], [7, 6], [5, 4], [1, 1]]
+  ];
+
+  ~ spectrum SCHEMA_TURN_CMD (tag: "S31_TURNAROUND_CMD") {
+    rootFreqTenths : int[360..4400] (optional),
+    funnelId       : int[0..1] (optional),
+    pulseSamples   : int[1200..48000] (optional),
+    sampleRate     : int[8000..192000] (optional),
+    l12DriveBand   : int[0..3] (optional),
+    roomMixQ10     : int[0..768] (optional),
+    widthQ10       : int[0..1024] (optional)
+  }
+
+  ~ spectrum SCHEMA_Z2_BUS (tag: "Z2_RAIL_BUS") {
+    railA          : intVec[0..9600000] (required),
+    railB          : intVec[0..9600000] (optional),
+    widthQ10       : int[0..1024] (optional),
+    fadeInSamples  : int[0..960000] (optional),
+    fadeOutSamples : int[0..960000] (optional),
+    quadOrbit      : int[0..1] (optional),
+    cmdMeta        : frame (optional)
+  }
+
+  > gradient measurePeakAbs (params: ["buf"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = buf && TYPEOF(buf.length) == "number" ? buf.length : 0;
+      LET peak = 0;
+      FOR i IN 0..<n {
+        LET av = ABS_INT(TRUNC_INT(buf[i] || 0));
+        IF (av > peak) {
+          SET peak = av;
+        }
+      }
+      RETURN peak;
+    }
+  }
+
+  > gradient renderBandTurnaround (inParam: "cmdIn", schema: "SCHEMA_TURN_CMD", tag: "S31_TURNAROUND_CMD", role: "diverge_view", primary: "encode") {
+    | interface {
+      LET z2Ops = z2Port.ops;
+      LET polyStr = polyStrPort.ops;
+      LET drumL2 = drumL2Port.ops;
+      LET cymL2 = cymL2Port.ops;
+      LET ampL3 = ampL3Port.ops;
+      LET roomL3 = roomL3Port.ops;
+      LET sr = cmdIn.sampleRate == undefined ? 48000 : cmdIn.sampleRate;
+      LET rootFT = cmdIn.rootFreqTenths == undefined ? 824 : cmdIn.rootFreqTenths;
+      LET funnelId = cmdIn.funnelId == undefined ? 0 : cmdIn.funnelId;
+      LET pulseSmp = cmdIn.pulseSamples == undefined ? 7200 : cmdIn.pulseSamples;
+      LET driveBand = cmdIn.l12DriveBand == undefined ? 2 : cmdIn.l12DriveBand;
+      LET roomMix = cmdIn.roomMixQ10 == undefined ? 220 : cmdIn.roomMixQ10;
+      LET widthQ10 = cmdIn.widthQ10 == undefined ? 620 : cmdIn.widthQ10;
+      LET totalLen = pulseSmp * 6;
+      LET gtrDryA = NEW_I32(totalLen);
+      LET gtrDryB = NEW_I32(totalLen);
+      LET drmA = NEW_I32(totalLen);
+      LET drmB = NEW_I32(totalLen);
+      LET cymA = NEW_I32(totalLen);
+      LET cymB = NEW_I32(totalLen);
+      LET funnel = S31_FUNNELS_2[funnelId];
+      LET kickHit = drumL2.renderDrumShellSnareL2({
+        frameTag: "DRUM_SHELL_CMD",
+        drumKind: 0,
+        freqTenths: 580,
+        nSamples: MIN_INT(totalLen, pulseSmp * 2),
+        sampleRate: sr,
+        wireMixQ10: 0,
+        rimshotQ10: 160
+      });
+      LET snareHit = drumL2.renderDrumShellSnareL2({
+        frameTag: "DRUM_SHELL_CMD",
+        drumKind: 1,
+        freqTenths: 1850,
+        nSamples: MIN_INT(totalLen, pulseSmp * 2),
+        sampleRate: sr,
+        wireMixQ10: 760,
+        rimshotQ10: 620
+      });
+      LET hatChick = cymL2.renderBronzeCymbalL2({
+        frameTag: "BRONZE_CYMBAL_CMD",
+        articKind: 0,
+        nSamples: MIN_INT(totalLen, pulseSmp),
+        sampleRate: sr
+      });
+      LET crashHit = cymL2.renderBronzeCymbalL2({
+        frameTag: "BRONZE_CYMBAL_CMD",
+        articKind: 3,
+        nSamples: MIN_INT(totalLen, pulseSmp * 2),
+        sampleRate: sr
+      });
+      FOR p IN 0..<5 {
+        LET onset = p * pulseSmp;
+        LET dur = p == 4 ? (pulseSmp * 2) : pulseSmp;
+        LET ratio = funnel[p];
+        LET stepFT = TRUNC_DIV(rootFT * ratio[0], ratio[1]);
+        LET chordStab = polyStr.renderPolyStringDeck({
+          frameTag: "POLY_STRING_CMD",
+          rootFreqTenths: stepFT,
+          chordId: p == 4 ? 1 : 0,
+          nSamples: dur,
+          sampleRate: sr,
+          rakeSamples: p == 4 ? 280 : 120,
+          strumDir: (p & 1) == 0 ? 1 : -1,
+          voicingMode: 1
+        });
+        LET gLim = MIN_INT(dur, totalLen - onset);
+        FOR gi IN 0..<gLim {
+          SET gtrDryA[onset + gi] += chordStab.railA[gi];
+          SET gtrDryB[onset + gi] += chordStab.railB[gi];
+        }
+        LET dSrc = (p == 1 || p == 3) ? snareHit : kickHit;
+        LET dLim = MIN_INT(dSrc.railA.length, totalLen - onset);
+        FOR di IN 0..<dLim {
+          SET drmA[onset + di] += dSrc.railA[di];
+          SET drmB[onset + di] += dSrc.railB[di];
+        }
+        LET cSrc = (p == 0 || p == 4) ? crashHit : hatChick;
+        LET cGain = p == 4 ? 780 : 480;
+        LET cLim = MIN_INT(cSrc.railA.length, totalLen - onset);
+        FOR ci IN 0..<cLim {
+          SET cymA[onset + ci] += TRUNC_DIV(cSrc.railA[ci] * cGain, ONE_Q10);
+          SET cymB[onset + ci] += TRUNC_DIV(cSrc.railB[ci] * cGain, ONE_Q10);
+        }
+      }
+      LET gtrAmp = ampL3.processAmpWithStats({
+        frameTag: "L12_AMP_CMD",
+        railA: gtrDryA,
+        railB: gtrDryB,
+        sampleRate: sr,
+        l12DriveBand: driveBand,
+        svtSagQ10: 540,
+        cabMode: 1,
+        widthQ10: widthQ10
+      }).bus;
+      LET sqrt3Q10 = z2Ops.isqrt53(3 * 1048576);
+      LET l2MixQ14 = TRUNC_DIV(ONE_Q14 * ONE_Q10, MAX_INT(ONE_Q10, sqrt3Q10));
+      LET mixA = NEW_I32(totalLen);
+      LET mixB = NEW_I32(totalLen);
+      FOR m IN 0..<totalLen {
+        LET sA = gtrAmp.railA[m] + drmA[m] + TRUNC_DIV(cymA[m] * 720, ONE_Q10);
+        LET sB = gtrAmp.railB[m] + TRUNC_DIV(drmB[m], 2) + cymB[m];
+        SET mixA[m] = CLEAN_ZERO(TRUNC_DIV(sA * l2MixQ14, ONE_Q14));
+        SET mixB[m] = CLEAN_ZERO(TRUNC_DIV(sB * l2MixQ14, ONE_Q14));
+      }
+      LET roomOut = roomL3.applyTimberRoom({
+        frameTag: "S26_ROOM_CMD",
+        railA: mixA,
+        railB: mixB,
+        roomSizeQ10: 1920,
+        decayQ14: 11200,
+        wetMixQ10: roomMix,
+        woodDampQ10: 640,
+        preDelaySamples: MIN_INT(480, TRUNC_DIV(sr, 110)),
+        widthQ10: widthQ10,
+        quadOrbit: 0
+      });
+      RETURN {
+        frameTag: "Z2_RAIL_BUS",
+        railA: roomOut.railA,
+        railB: roomOut.railB,
+        widthQ10: widthQ10,
+        fadeInSamples: 0,
+        fadeOutSamples: 0,
+        quadOrbit: 0,
+        cmdMeta: {
+          rootFreqTenths: rootFT,
+          funnelId: funnelId,
+          pulseSamples: pulseSmp,
+          sampleRate: sr,
+          l12DriveBand: driveBand,
+          roomMixQ10: roomMix
+        }
+      };
+    }
+  }
+
+  > gradient decodeBandTurnaround (inParam: "busIn", schema: "SCHEMA_Z2_BUS", tag: "Z2_RAIL_BUS", role: "diverge_view", primary: "decode", export: false) {
+    | interface {
+      LET n = busIn.railA.length;
+      LET m = busIn.cmdMeta || EMPTY_MAP();
+      RETURN {
+        frameTag: "S31_TURNAROUND_CMD",
+        rootFreqTenths: m.rootFreqTenths == undefined ? 824 : m.rootFreqTenths,
+        funnelId: m.funnelId == undefined ? 0 : m.funnelId,
+        pulseSamples: m.pulseSamples == undefined ? MAX_INT(1200, TRUNC_DIV(n, 6)) : m.pulseSamples,
+        sampleRate: m.sampleRate == undefined ? 48000 : m.sampleRate,
+        l12DriveBand: m.l12DriveBand == undefined ? 2 : m.l12DriveBand,
+        roomMixQ10: m.roomMixQ10 == undefined ? 220 : m.roomMixQ10,
+        widthQ10: busIn.widthQ10 == undefined ? 620 : busIn.widthQ10
+      };
+    }
+  }
+
+  ! breaker s31_band_turnaround_gate {
+    runtime_checks {
+      LET pSmp = IS_VERIFY_PASS() ? 1400 : 4800;
+      LET bus = renderBandTurnaround({
+        frameTag: "S31_TURNAROUND_CMD",
+        rootFreqTenths: 824,
+        funnelId: 0,
+        pulseSamples: pSmp,
+        sampleRate: 48000,
+        l12DriveBand: 2,
+        roomMixQ10: 220
+      });
+      ASSERT (bus && bus.railA.length == pSmp * 6);
+      FOR p IN 0..<5 {
+        LET segPeak = measurePeakAbs(bus.railA.subarray(p * pSmp, (p + 1) * pSmp));
+        ASSERT (segPeak >= 400000);
+      }
+      LET decTurn = decodeBandTurnaround(bus);
+      ASSERT (decTurn.pulseSamples == pSmp && decTurn.rootFreqTenths == 824 && decTurn.roomMixQ10 == 220);
+      LET blocked = false;
+      TRY {
+        CALL renderBandTurnaround({ frameTag: "S31_TURNAROUND_CMD", rootFreqTenths: 824, vowelStart: 1 });
+      } CATCH (eF) {
+        SET blocked = true;
+      }
+      ASSERT (blocked);
+      LET blockedRange = false;
+      TRY {
+        CALL renderBandTurnaround({ frameTag: "S31_TURNAROUND_CMD", rootFreqTenths: 824, funnelId: 5 });
+      } CATCH (eTurn) {
+        SET blockedRange = eTurn INSTANCEOF RangeError;
+      }
+      ASSERT (blockedRange);
+    }
+  }
+  SEAL LEN:35101 | BLK:256 | CRC16:0xDA57 | F257:252 | F65537:4204 | ECC62:0d5DeLDLW7b143a84M4ZgEHKErb1Z8AV358zCoM2tt8Uw8MF6g4FRl2Cs3BNGtc8HF71LDqyEfzDf3BZLDWw4jTGkz4qB1dU8rc4z3GRO1rS8TJEm73mgG6G3cnEW8GVc1IrG214oe4G851y8lqD9bGCBCfdCmE6CX5J92aCGzv2X25YOBVkD3gFZw0KBGKP2gDDu0E8I7bw9gV1KOEOO1kg9AC0vMEfH6YeGSUCGL4cU1nS2an8ofGgf1Fr46y9AQ2Fc8Yv5HfDOW9hNCLHG5JFhUCNoCZtDKJGZi5hr0T87twA8gDpCABQ84Z0QL3445PdCxG68r2akEAaH1n1ZF1UABup5pd8FcCLcAUS4WI2TXDprE9h1jb7Ka4xT9bEBJwAasD0B5FF20JCszDfeEqQEB4ECr
+}

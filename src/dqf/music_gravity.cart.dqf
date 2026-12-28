@@ -1,0 +1,726 @@
+-- ============================================================================
+-- src/dqf/music_gravity.cart.dqf — 16-Bit GX1 Dual-Well Potential Field & DQF Transition Engine (GX1)
+-- Keyway: GX1 [131072..196607] (65,536 states, 32/32 1-bit Chiral16 heal)
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, RAW_BLOCK == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.gravity_cartridge (
+  layer: 2,
+  kind: "codec",
+  out: "src/music_gravity.js",
+  installer: "install_music_gravity",
+  inPin: "xx1_spec",
+  outPin: "xx1_code",
+  legacyAlias: "gravityCartridge",
+  rosetta: ["KERNEL", "L01", "S17", "S20", "S23"]
+) {
+  doc {
+    summary: "Bijective 16-bit Dual-Well Potential-Field Attractor (Single / Parallel / Series / Verse-Chorus Split) & 4-Mode DQF Transition Cartridge with 32-bit 1-bit self-healing GX1 hex codes.",
+    in: "{ wellA, pullA, wellB, pullB, topology, balance, transitionMode }",
+    out: "16-bit integer gravity descriptor (131072..196607) + GX1 Chiral16/CRC16 self-healing patch hex",
+    patch: {
+      prefix: "GX1",
+      base: 131072,
+      span: 65536,
+      fields: [
+        ["wellA", 3],
+        ["pullA", 2],
+        ["wellB", 3],
+        ["pullB", 2],
+        ["topology", 2],
+        ["balance", 2],
+        ["transitionMode", 2]
+      ]
+    },
+    guards: [
+      "Keep gravity strictly non-dictating (kineticScore >= 1400 at pull=0 so distinct L02 seeds retain distinct melodic trajectories).",
+      "Enforce CLASS-12 avoid-rub penalty (-4000 on +45..+138c upper-b9 and 16..89c micro-detune collisions) across all 65536 GX1 states."
+    ]
+  }
+
+  uiSpec {
+    socketKind: "music_shaper",
+    title: "GX1 Dual-Well Melodic & Pocket Gravity",
+    patchPrefix: "GX1",
+    controls: [
+      { key: "wellA", label: "Gravity Well A", kind: "range", bits: 3, min: 0, max: 7, def: 0 },
+      { key: "pullA", label: "Well A Pull", kind: "range", bits: 2, min: 0, max: 3, def: 1 },
+      { key: "wellB", label: "Gravity Well B", kind: "range", bits: 3, min: 0, max: 7, def: 2 },
+      { key: "pullB", label: "Well B Pull", kind: "range", bits: 2, min: 0, max: 3, def: 1 },
+      { key: "topology", label: "Well Topology", kind: "range", bits: 2, min: 0, max: 3, def: 0 },
+      { key: "balance", label: "A/B Split", kind: "range", bits: 2, min: 0, max: 3, def: 0 },
+      { key: "transitionMode", label: "Section Stitch", kind: "range", bits: 2, min: 0, max: 3, def: 0 }
+    ]
+  }
+
+  / wedge z2Port   = bind("z2.p0_quadrature");
+  / wedge prngPort = bind("dqf.prng_weyl");
+  / wedge mPort    = bind("dqf.music_lattice");
+  / wedge rS20Gx   = rosetta_bind(S20.Window8_Cancel);
+
+  @ anchor datum #@(0, 0) {
+    wellA: 0,
+    pullA: 0,
+    wellB: 0,
+    pullB: 0,
+    topology: 0,
+    balance: 0,
+    transitionMode: 0
+  }
+
+  ^ incline GX1_BASE : int[131072..131072] = 131072;
+  ^ incline GX1_LIMIT : int[196608..196608] = 196608;
+  ^ incline PULL_Q10_4 : intList = [256, 512, 768, 1024];
+
+  ^ incline BAL_WEIGHTS_4 : table = [
+    [5858, 4142],
+    [5000, 5000],
+    [7500, 2500],
+    [2500, 7500]
+  ];
+
+  ^ incline GRAVITY_WELLS_8 : table (export: true) = [
+    { id: 0, key: "neutral",       title: "0 - Neutral L02 (Raw Orbit)" },
+    { id: 1, key: "anthem_hook",   title: "1 - Anthem Hook (3rd/5th + Sustain)" },
+    { id: 2, key: "pedal_drone",   title: "2 - Pedal Drone (1:1 / 3:2 Anchor)" },
+    { id: 3, key: "dream_add9",    title: "3 - Dream Add9 / Sus (9:8 & 5:3)" },
+    { id: 4, key: "phrygian_dark", title: "4 - Phrygian Tension (16:15 & #11)" },
+    { id: 5, key: "pell_arch",     title: "5 - Climbing Pell Arch (*(1,1) Lift)" },
+    { id: 6, key: "sync_push",     title: "6 - Syncopated Push (1p Early Lean)" },
+    { id: 7, key: "sparse_breath", title: "7 - Sparse Breathing (Open Space)" }
+  ];
+
+  ^ incline GRAVITY_PRESETS_8 : table (export: true) = [
+    {
+      id: "seattle_quiet_loud",
+      title: "Seattle Quiet/Loud (Verse Drone | Chorus Hook + Stop-Time)",
+      spec: { wellA: 2, pullA: 2, wellB: 1, pullB: 3, topology: 3, balance: 0, transitionMode: 0 }
+    },
+    {
+      id: "siamese_dream_swell",
+      title: "Siamese Dream Swell (Add9 || Pell Arch + Psi_d Rev Cymbal)",
+      spec: { wellA: 3, pullA: 3, wellB: 5, pullB: 2, topology: 1, balance: 0, transitionMode: 1 }
+    },
+    {
+      id: "ammann_hemiola_shear",
+      title: "Polyrhythm Shear (Drone || Phrygian + AMMANN 3:2 Stabs)",
+      spec: { wellA: 2, pullA: 3, wellB: 4, pullB: 2, topology: 1, balance: 2, transitionMode: 2 }
+    },
+    {
+      id: "cascade_push_hook",
+      title: "Series Push -> Hook (Sync Push -> Anthem + L01 Accel Slide)",
+      spec: { wellA: 6, pullA: 2, wellB: 1, pullB: 3, topology: 2, balance: 0, transitionMode: 3 }
+    },
+    {
+      id: "sludge_phrygian_well",
+      title: "Dark Sludge Cascade (Phrygian -> Drone + AMMANN 3:2 Stabs)",
+      spec: { wellA: 4, pullA: 3, wellB: 2, pullB: 2, topology: 2, balance: 0, transitionMode: 2 }
+    },
+    {
+      id: "unplugged_ballad_air",
+      title: "Unplugged Air (Sparse Verse | Add9 Chorus + Psi_d Rev Swell)",
+      spec: { wellA: 7, pullA: 3, wellB: 3, pullB: 2, topology: 3, balance: 1, transitionMode: 1 }
+    },
+    {
+      id: "outrun_riser_arch",
+      title: "Horizon Riser (Sync Push || Pell Arch + L01 Geometric Roll)",
+      spec: { wellA: 6, pullA: 2, wellB: 5, pullB: 3, topology: 1, balance: 1, transitionMode: 3 }
+    },
+    {
+      id: "neutral_raw_l02",
+      title: "Bypass / Neutral Raw L02 (#@(0,0) Zero Extra Gravity)",
+      spec: { wellA: 0, pullA: 0, wellB: 0, pullB: 0, topology: 0, balance: 0, transitionMode: 0 }
+    }
+  ];
+
+  ^ incline GX1_ALLOWED_KEYS : table = {
+    code: 1,
+    wellA: 1,
+    pullA: 1,
+    wellB: 1,
+    pullB: 1,
+    topology: 1,
+    balance: 1,
+    transitionMode: 1
+  };
+
+  > gradient fromPayload16 (params: ["u16"], role: "diverge_view") {
+    = MESH {
+      RETURN CLEAN_ZERO(GX1_BASE + (TRUNC_INT(u16 || 0) & 65535));
+    }
+  }
+
+  > gradient checkGxFieldInt (params: ["s", "key", "defVal", "maxVal"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (!HAS_KEY(s, key) || s[key] == undefined) {
+        RETURN defVal;
+      }
+      LET n = ASSERT_SAFE_INT(s[key], "GX1." + key);
+      IF (n < 0 || n > maxVal) {
+        RAISE_RANGE("dqf.gravity_cartridge.encode: " + key + "=" + n + " outside [0.." + maxVal + "]");
+      }
+      RETURN n;
+    }
+  }
+
+  > gradient encodeGravity16 (params: ["specIn"], primary: "encode", role: "mesh") {
+    = MESH {
+      IF (TYPEOF(specIn) == "number") {
+        LET cNum = ASSERT_SAFE_INT(specIn, "GX1.encode");
+        IF (cNum < GX1_BASE || cNum >= GX1_LIMIT) {
+          RAISE_RANGE("dqf.gravity_cartridge.encode: out-of-keyway GX1 code " + specIn + " (expected 131072..196607)");
+        }
+        RETURN CLEAN_ZERO(cNum);
+      }
+      IF (specIn == undefined || specIn == null) {
+        RETURN GX1_BASE;
+      }
+      IF (TYPEOF(specIn) != "object" || IS_ARRAY(specIn)) {
+        RAISE_TYPE("dqf.gravity_cartridge.encode: expected GX1 spec object or integer code");
+      }
+      LET ks = MAP_KEYS(specIn);
+      FOR ki IN 0 ..< ks.length {
+        IF (!HAS_KEY(GX1_ALLOWED_KEYS, ks[ki])) {
+          RAISE_TYPE("dqf.gravity_cartridge.encode: unknown GX1 field '" + ks[ki] + "'");
+        }
+      }
+      IF (ks.length == 1 && HAS_KEY(specIn, "code")) {
+        LET cOnly = ASSERT_SAFE_INT(specIn.code, "GX1.encode.code");
+        IF (cOnly < GX1_BASE || cOnly >= GX1_LIMIT) {
+          RAISE_RANGE("dqf.gravity_cartridge.encode: out-of-keyway GX1 code " + cOnly);
+        }
+        RETURN CLEAN_ZERO(cOnly);
+      }
+      LET wA = checkGxFieldInt(specIn, "wellA", 0, 7);
+      LET pA = checkGxFieldInt(specIn, "pullA", 0, 3);
+      LET wB = checkGxFieldInt(specIn, "wellB", 0, 7);
+      LET pB = checkGxFieldInt(specIn, "pullB", 0, 3);
+      LET tp = checkGxFieldInt(specIn, "topology", 0, 3);
+      LET bl = checkGxFieldInt(specIn, "balance", 0, 3);
+      LET tr = checkGxFieldInt(specIn, "transitionMode", 0, 3);
+      RETURN CLEAN_ZERO(GX1_BASE + ((wA | SHL_I32(pA, 3) | SHL_I32(wB, 5) | SHL_I32(pB, 8) | SHL_I32(tp, 10) | SHL_I32(bl, 12) | SHL_I32(tr, 14)) & 65535));
+    }
+  }
+
+  > gradient decodeGravity16 (params: ["codeIn"], role: "diverge_view") {
+    = MESH {
+      LET w = ASSERT_SAFE_INT(codeIn, "GX1.decode");
+      IF (w < GX1_BASE || w >= GX1_LIMIT) {
+        RAISE_RANGE("dqf.gravity_cartridge.decode: expected 131072..196607, got " + codeIn);
+      }
+      LET p16 = (w - GX1_BASE) & 65535;
+      RETURN {
+        code: w,
+        wellA: p16 & 7,
+        pullA: SHR_U32(p16, 3) & 3,
+        wellB: SHR_U32(p16, 5) & 7,
+        pullB: SHR_U32(p16, 8) & 3,
+        topology: SHR_U32(p16, 10) & 3,
+        balance: SHR_U32(p16, 12) & 3,
+        transitionMode: SHR_U32(p16, 14) & 3
+      };
+    }
+  }
+
+  > gradient crc16Gx (params: ["code16"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = 65535;
+      LET arr = [SHR_U32(code16, 8) & 255, code16 & 255];
+      FOR i IN 0 ..< 2 {
+        SET crc = crc ^ SHL_I32(arr[i], 8);
+        FOR b IN 0 ..< 8 {
+          IF ((crc & 32768) != 0) {
+            SET crc = (SHL_I32(crc, 1) ^ 4129) & 65535;
+          } ELSE {
+            SET crc = SHL_I32(crc, 1) & 65535;
+          }
+        }
+      }
+      RETURN (crc ^ 19785) & 65535;
+    }
+  }
+
+  > gradient byteToHex2Gx (params: ["v"], role: "diverge_view", export: false) {
+    = MESH {
+      LET h = (v & 255).toString(16).toUpperCase();
+      RETURN h.length < 2 ? ("0" + h) : h;
+    }
+  }
+
+  > gradient isHex8Gx (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (s.length != 8) { RETURN false; }
+      FOR i IN 0 ..< 8 {
+        LET cc = s.charCodeAt(i);
+        LET ok = (cc >= 48 && cc <= 57) || (cc >= 65 && cc <= 70);
+        IF (!ok) { RETURN false; }
+      }
+      RETURN true;
+    }
+  }
+
+  > gradient stripAlnumGx (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      LET out = "";
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF ((cc >= 48 && cc <= 57) || (cc >= 65 && cc <= 90)) {
+          SET out = out + s.charAt(i);
+        }
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient packPatchHex (params: ["codeOrSpec"], role: "diverge_view") {
+    = MESH {
+      LET c = TYPEOF(codeOrSpec) == "number" ? encodeGravity16(codeOrSpec) : encodeGravity16(codeOrSpec || {});
+      LET p16 = (c - GX1_BASE) & 65535;
+      LET tag = crc16Gx(p16);
+      RETURN "GX1" +
+        byteToHex2Gx(SHR_U32(p16, 8) & 255) +
+        byteToHex2Gx(p16 & 255) +
+        byteToHex2Gx(SHR_U32(tag, 8) & 255) +
+        byteToHex2Gx(tag & 255);
+    }
+  }
+
+  > gradient unpackAndHealPatchHex (params: ["hexIn"], role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(hexIn) != "string") {
+        RAISE_TYPE("GX1.unpackAndHealPatchHex: expected string wire (CLASS-39)");
+      }
+      LET s = stripAlnumGx(hexIn.trim().toUpperCase());
+      IF (s.slice(0, 3) == "GX1") {
+        SET s = s.slice(3);
+      }
+      IF (!isHex8Gx(s)) {
+        RAISE_RANGE("Invalid GX1 gravity patch hex (expected GX1 + 8 hex digits).");
+      }
+      LET bytes = NEW_U8(4);
+      FOR i IN 0 ..< 4 {
+        SET bytes[i] = PARSE_INT16(s.slice(i * 2, i * 2 + 2)) & 255;
+      }
+      LET c0 = (SHL_I32(bytes[0], 8) | bytes[1]) & 65535;
+      LET t0 = (SHL_I32(bytes[2], 8) | bytes[3]) & 65535;
+      IF (crc16Gx(c0) == t0) {
+        LET k0 = GX1_BASE + c0;
+        LET decG0 = decodeGravity16(k0);
+        RETURN { ok: true, valid: 1, healed: false, code: k0, spec: decG0, decoded: decG0, healedBit: -1, flippedBit: -1, hex: packPatchHex(k0) };
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mut = FROM_U8(bytes);
+        LET bIdx = SHR_U32(bit, 3);
+        SET mut[bIdx] = mut[bIdx] ^ SHL_I32(1, 7 - (bit & 7));
+        LET cm = (SHL_I32(mut[0], 8) | mut[1]) & 65535;
+        LET tm = (SHL_I32(mut[2], 8) | mut[3]) & 65535;
+        IF (crc16Gx(cm) == tm) {
+          LET km = GX1_BASE + cm;
+          LET decGm = decodeGravity16(km);
+          RETURN { ok: true, valid: 1, healed: true, code: km, spec: decGm, decoded: decGm, healedBit: bit, flippedBit: bit, hex: packPatchHex(km) };
+        }
+      }
+      RAISE_RANGE("Unrecoverable multi-bit corruption in GX1 gravity patch.");
+    }
+  }
+
+  > gradient decodeGxPrimary (params: ["codeOrHex"], primary: "decode", export: false, role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(codeOrHex) == "string") {
+        RETURN unpackAndHealPatchHex(codeOrHex).spec;
+      }
+      RETURN decodeGravity16(codeOrHex);
+    }
+  }
+
+  > gradient getPresetById (params: ["id"], role: "diverge_view") {
+    = MESH {
+      FOR i IN 0 ..< GRAVITY_PRESETS_8.length {
+        IF (GRAVITY_PRESETS_8[i].id == id) {
+          RETURN GRAVITY_PRESETS_8[i];
+        }
+      }
+      RETURN GRAVITY_PRESETS_8[0];
+    }
+  }
+
+  > gradient getAmmannHemiolaMask (params: ["barLenIn"], role: "diverge_view") {
+    = MESH {
+      LET bl = CLAMP_INT(TRUNC_INT(barLenIn || 8), 4, 16);
+      IF (bl == 12) { RETURN [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0]; }
+      IF (bl == 10) { RETURN [1, 0, 0, 1, 0, 0, 1, 0, 1, 0]; }
+      IF (bl == 7)  { RETURN [1, 0, 0, 1, 0, 1, 0]; }
+      IF (bl == 6)  { RETURN [1, 0, 1, 0, 1, 0]; }
+      LET mask = [];
+      FOR i IN 0 ..< bl {
+        CALL mask.push((i == 0 || i == 3 || i == 6 || (bl > 8 && (i % 3) == 0)) ? 1 : 0);
+      }
+      RETURN mask;
+    }
+  }
+
+  > gradient resolveActiveField (params: ["codeOrSpec", "sectionKind", "isLoudSec"], role: "diverge_view") {
+    = MESH {
+      LET d = TYPEOF(codeOrSpec) == "number"
+        ? decodeGravity16((codeOrSpec >= GX1_BASE && codeOrSpec < GX1_LIMIT) ? TRUNC_INT(codeOrSpec) : GX1_BASE)
+        : decodeGravity16(encodeGravity16(codeOrSpec));
+      LET pA10 = d.wellA == 0 ? 0 : PULL_Q10_4[d.pullA];
+      LET pB10 = d.wellB == 0 ? 0 : PULL_Q10_4[d.pullB];
+      LET bw = BAL_WEIGHTS_4[d.balance] || BAL_WEIGHTS_4[0];
+      LET sk = STR_VAL(sectionKind || "");
+      LET loudNow = BOOL_VAL(isLoudSec || sk == "chorus1" || sk == "chorus2" || sk == "chorus3" || sk == "climax");
+      IF (d.topology == 0) {
+        RETURN {
+          mode: pA10 == 0 ? "neutral" : "single",
+          wellA: d.wellA, pullA10: pA10,
+          wellB: 0, pullB10: 0,
+          wA: 10000, wB: 0,
+          transitionMode: d.transitionMode
+        };
+      }
+      IF (d.topology == 3) {
+        LET useB = loudNow;
+        LET actW = useB ? d.wellB : d.wellA;
+        LET actP = useB ? pB10 : pA10;
+        RETURN {
+          mode: actP == 0 ? "neutral" : "split",
+          wellA: actW, pullA10: actP,
+          wellB: 0, pullB10: 0,
+          wA: 10000, wB: 0,
+          isSplitChorus: useB,
+          transitionMode: d.transitionMode
+        };
+      }
+      RETURN {
+        mode: d.topology == 2 ? "series" : "parallel",
+        wellA: d.wellA, pullA10: pA10,
+        wellB: d.wellB, pullB10: pB10,
+        wA: bw[0], wB: bw[1],
+        transitionMode: d.transitionMode
+      };
+    }
+  }
+
+  > gradient applySinglePocketBias (params: ["hitArr", "wellType", "pull10", "barInCycle", "barLen", "isFillBar", "seedA", "seedB"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (wellType == 0 || pull10 <= 0 || isFillBar) { RETURN 0; }
+      LET prngOps = prngPort.ops;
+      LET seedTag = (ABS_INT(seedA || 7) * 37 + ABS_INT(seedB || 5) * 17 + barInCycle * 41) & 1023;
+      IF (wellType == 1) {
+        SET hitArr[0] = 1;
+        IF (barLen >= 6 && pull10 >= 512) { SET hitArr[1] = 0; }
+        LET midB = FLOOR_SHR1(barLen);
+        IF (barLen >= 8 && pull10 >= 768 && hitArr[midB] == 1 && hitArr[midB + 1] == 1) {
+          SET hitArr[midB + 1] = 0;
+        }
+      } ELSE {
+        IF (wellType == 2) {
+          SET hitArr[0] = 1;
+          IF (barLen >= 6 && pull10 >= 512) { SET hitArr[FLOOR_SHR1(barLen)] = 1; }
+        } ELSE {
+          IF (wellType == 3) {
+            SET hitArr[0] = 1;
+            IF (barLen >= 7 && pull10 >= 512) {
+              SET hitArr[1] = 0;
+              IF (pull10 >= 768 && barLen >= 8) { SET hitArr[2] = 0; }
+            }
+          } ELSE {
+            IF (wellType == 6) {
+              LET midP = FLOOR_SHR1(barLen);
+              IF (barLen >= 6 && midP >= 2 && hitArr[midP] == 1 && pull10 >= 512) {
+                SET hitArr[midP - 1] = 1;
+                IF (pull10 >= 768) { SET hitArr[midP] = 0; }
+              }
+              IF (barLen >= 6) {
+                SET hitArr[barLen - 1] = 1;
+                IF (pull10 >= 512 && barLen >= 7) { SET hitArr[barLen - 2] = 0; }
+              }
+            } ELSE {
+              IF (wellType == 7) {
+                LET activeCnt = 0;
+                FOR c IN 0 ..< barLen {
+                  IF (hitArr[c] != 0) { SET activeCnt = activeCnt + 1; }
+                }
+                FOR stepBack IN 0 ..< (barLen - 1) {
+                  LET t = barLen - 1 - stepBack;
+                  IF (activeCnt > 2) {
+                    LET wGate = TRUNC_DIV(prngOps.weyl2378(313 + seedTag, t) * 1024, 2378);
+                    IF (hitArr[t] == 1 && t != FLOOR_SHR1(barLen) && wGate < pull10) {
+                      SET hitArr[t] = 0;
+                      SET activeCnt = activeCnt - 1;
+                    }
+                  }
+                }
+                SET hitArr[0] = 1;
+              }
+            }
+          }
+        }
+      }
+      RETURN 1;
+    }
+  }
+
+  > gradient biasRhythmPocket (params: ["hitArrIn", "fieldIn", "barInCycle", "barLen", "isFillBar", "seedA", "seedB"], role: "diverge_view") {
+    = MESH {
+      LET out = hitArrIn.slice(0);
+      LET f = fieldIn || { mode: "neutral", transitionMode: 0 };
+      IF (isFillBar && f.transitionMode == 2) {
+        RETURN getAmmannHemiolaMask(barLen);
+      }
+      IF (f.mode == "neutral") { RETURN out; }
+      IF (f.mode == "series") {
+        CALL applySinglePocketBias(out, f.wellA, f.pullA10, barInCycle, barLen, isFillBar, seedA, seedB);
+        RETURN out;
+      }
+      IF (f.mode == "parallel") {
+        LET effPA = TRUNC_DIV(f.pullA10 * f.wA, 10000);
+        LET effPB = TRUNC_DIV(f.pullB10 * f.wB, 10000);
+        IF (effPA >= effPB) {
+          CALL applySinglePocketBias(out, f.wellB, effPB, barInCycle, barLen, isFillBar, seedA, seedB);
+          CALL applySinglePocketBias(out, f.wellA, effPA, barInCycle, barLen, isFillBar, seedA, seedB);
+        } ELSE {
+          CALL applySinglePocketBias(out, f.wellA, effPA, barInCycle, barLen, isFillBar, seedA, seedB);
+          CALL applySinglePocketBias(out, f.wellB, effPB, barInCycle, barLen, isFillBar, seedA, seedB);
+        }
+        RETURN out;
+      }
+      CALL applySinglePocketBias(out, f.wellA, f.pullA10, barInCycle, barLen, isFillBar, seedA, seedB);
+      RETURN out;
+    }
+  }
+
+  > gradient circCentsDistGx (params: ["a", "b"], role: "diverge_view", export: false) {
+    = MESH {
+      LET d = ABS_INT(a - b);
+      RETURN d < (12000 - d) ? d : (12000 - d);
+    }
+  }
+
+  > gradient evalSingleWellPotential10 (params: ["wellType", "candDeg", "nDeg", "prevDeg", "relPulse", "barLen", "barInCycle", "degCents", "relToRootCents", "isChordTone"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (wellType == 0) { RETURN 0; }
+      LET isStrong = (relPulse == 0 || relPulse == FLOOR_SHR1(barLen));
+      IF (wellType == 1) {
+        LET d3 = MIN_INT(circCentsDistGx(relToRootCents, 3863), circCentsDistGx(relToRootCents, 3156));
+        LET d5 = circCentsDistGx(relToRootCents, 7020);
+        LET score1 = isChordTone ? 440 : -120;
+        IF (d3 < 240 || d5 < 240) { SET score1 = score1 + (isStrong ? 520 : 280); }
+        IF (barInCycle == 2 && candDeg >= TRUNC_DIV(nDeg, 2)) { SET score1 = score1 + 240; }
+        RETURN CLAMP_INT(score1, -600, 1024);
+      }
+      IF (wellType == 2) {
+        LET homeRootD = circCentsDistGx(degCents, 0);
+        LET homeFifthD = circCentsDistGx(degCents, 7020);
+        LET score2 = 0;
+        IF (homeRootD < 180) {
+          SET score2 = score2 + 760;
+        } ELSE {
+          IF (homeFifthD < 180) { SET score2 = score2 + 680; }
+        }
+        IF (candDeg == prevDeg) { SET score2 = score2 + 260; }
+        RETURN CLAMP_INT(score2, -600, 1024);
+      }
+      IF (wellType == 3) {
+        LET dAdd9 = MIN_INT(circCentsDistGx(relToRootCents, 2039), circCentsDistGx(degCents, 2039));
+        LET dSixth = MIN_INT(circCentsDistGx(relToRootCents, 8844), circCentsDistGx(degCents, 8844));
+        LET dMaj3 = circCentsDistGx(relToRootCents, 3863);
+        LET dMaj7 = circCentsDistGx(relToRootCents, 10883);
+        LET score3 = 0;
+        IF (circCentsDistGx(relToRootCents, 0) < 120) { SET score3 = score3 - 380; }
+        IF (dAdd9 < 260) {
+          SET score3 = score3 + 920;
+        } ELSE {
+          IF (dSixth < 260) {
+            SET score3 = score3 + 820;
+          } ELSE {
+            IF (dMaj3 < 240 || dMaj7 < 240) { SET score3 = score3 + 560; }
+          }
+        }
+        RETURN CLAMP_INT(score3, -600, 1024);
+      }
+      IF (wellType == 4) {
+        IF (barInCycle == 3 && relPulse >= barLen - 2) {
+          RETURN (circCentsDistGx(degCents, 0) < 180 || circCentsDistGx(degCents, 7020) < 180) ? 940 : -200;
+        }
+        LET db2 = circCentsDistGx(degCents, 1117);
+        LET dTri = circCentsDistGx(degCents, 5950);
+        LET db6 = circCentsDistGx(degCents, 8137);
+        IF (!isStrong && (db2 < 320 || dTri < 360 || db6 < 280)) { RETURN 920; }
+        IF (isStrong && isChordTone) { RETURN 480; }
+        RETURN 0;
+      }
+      IF (wellType == 5) {
+        LET totSlots = MAX_INT(1, 4 * barLen - 1);
+        LET curSlot = MIN_INT(totSlots, (barInCycle & 3) * barLen + relPulse);
+        LET targetDeg = TRUNC_DIV(curSlot * MAX_INT(0, nDeg - 1) + FLOOR_SHR1(totSlots), totSlots);
+        LET score5 = 900 - ABS_INT(candDeg - targetDeg) * 310;
+        IF (isStrong && isChordTone) { SET score5 = score5 + 120; }
+        RETURN CLAMP_INT(score5, -600, 1024);
+      }
+      IF (wellType == 6) {
+        LET leap = ABS_INT(candDeg - prevDeg);
+        LET score6 = 0;
+        IF ((relPulse & 1) == 1 && leap >= 2) { SET score6 = score6 + 660; }
+        IF (relPulse == barLen - 1 && isChordTone) { SET score6 = score6 + 520; }
+        RETURN CLAMP_INT(score6, -600, 1024);
+      }
+      IF (wellType == 7) {
+        LET score7 = 0;
+        IF (candDeg <= prevDeg) {
+          SET score7 = score7 + 480 - (prevDeg - candDeg) * 90;
+        } ELSE {
+          SET score7 = score7 - 180;
+        }
+        IF (isChordTone) { SET score7 = score7 + 340; }
+        RETURN CLAMP_INT(score7, -600, 1024);
+      }
+      RETURN 0;
+    }
+  }
+
+  > gradient scoreCandidateAroundGx (params: ["degs", "nDeg", "refDeg", "prevDeg", "relPulse", "barLen", "barInCycle", "rootCents", "chordCents", "f", "modeTag"], role: "diverge_view", export: false) {
+    = MESH {
+      LET bestD = refDeg;
+      LET bestScore = -999999;
+      FOR d IN 0 ..< nDeg {
+        LET rawStep = ABS_INT(d - refDeg);
+        LET circStep = rawStep < (nDeg - rawStep) ? rawStep : (nDeg - rawStep);
+        LET kin = 1400 - circStep * 420;
+        LET dc = degs[d].centsTenths;
+        LET relRoot = (dc - rootCents + 12000) % 12000;
+        LET isCt = false;
+        LET rubPenalty = 0;
+        FOR k IN 0 ..< chordCents.length {
+          LET cDist = circCentsDistGx(dc, chordCents[k]);
+          LET above = (dc - chordCents[k] + 12000) % 12000;
+          IF (cDist <= 150) { SET isCt = true; }
+          IF ((cDist >= 160 && cDist <= 890) || (above >= 450 && above <= 1380)) {
+            SET rubPenalty = 4000;
+          }
+        }
+        LET pot = 0;
+        IF (modeTag == "stageA") {
+          LET vA = evalSingleWellPotential10(f.wellA, d, nDeg, prevDeg, relPulse, barLen, barInCycle, dc, relRoot, isCt);
+          SET pot = FLOOR_DIV_POW2(f.pullA10 * vA, 1024);
+        } ELSE {
+          IF (modeTag == "stageB") {
+            LET vB = evalSingleWellPotential10(f.wellB, d, nDeg, prevDeg, relPulse, barLen, barInCycle, dc, relRoot, isCt);
+            SET pot = FLOOR_DIV_POW2(f.pullB10 * vB, 1024);
+          } ELSE {
+            IF (modeTag == "parallel") {
+              LET pVA = FLOOR_DIV_POW2(f.pullA10 * evalSingleWellPotential10(f.wellA, d, nDeg, prevDeg, relPulse, barLen, barInCycle, dc, relRoot, isCt), 1024);
+              LET pVB = FLOOR_DIV_POW2(f.pullB10 * evalSingleWellPotential10(f.wellB, d, nDeg, prevDeg, relPulse, barLen, barInCycle, dc, relRoot, isCt), 1024);
+              SET pot = TRUNC_DIV(f.wA * pVA + f.wB * pVB, 10000);
+            }
+          }
+        }
+        LET tot = kin + pot - rubPenalty;
+        IF (tot > bestScore) {
+          SET bestScore = tot;
+          SET bestD = d;
+        }
+      }
+      RETURN bestD;
+    }
+  }
+
+  > gradient pullScaleDegreeStep (params: ["degs", "proposedDegIn", "prevDegIn", "relPulse", "barLen", "barInCycle", "optChStage", "fieldIn"], role: "diverge_view") {
+    = MESH {
+      LET nDeg = IS_ARRAY(degs) ? degs.length : 0;
+      IF (nDeg <= 1) { RETURN 0; }
+      LET propDeg = CLAMP_INT(TRUNC_INT(proposedDegIn || 0), 0, nDeg - 1);
+      LET prevDeg = CLAMP_INT(prevDegIn == undefined ? propDeg : TRUNC_INT(prevDegIn), 0, nDeg - 1);
+      LET f = fieldIn || { mode: "neutral" };
+      IF (f.mode == "neutral") { RETURN propDeg; }
+
+      LET mOps = mPort.ops;
+      LET ch = optChStage || { rootNum: 1, rootDen: 1, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] };
+      LET rootFold = mOps.foldOctaveRatio(ch.rootNum || 1, ch.rootDen || 1);
+      LET rootCents = mOps.centsTenthsFromRatio(rootFold[0], rootFold[1]);
+      LET ivs = (IS_ARRAY(ch.intervals) && ch.intervals.length > 0)
+        ? ch.intervals
+        : [[1, 1], ch.minor ? [6, 5] : [5, 4], [3, 2]];
+      LET chordCents = [];
+      FOR ci IN 0 ..< ivs.length {
+        LET cf = mOps.foldOctaveRatio((ch.rootNum || 1) * ivs[ci][0], (ch.rootDen || 1) * ivs[ci][1]);
+        CALL chordCents.push(mOps.centsTenthsFromRatio(cf[0], cf[1]));
+      }
+
+      IF (f.mode == "series") {
+        LET midDeg = f.pullA10 > 0 ? scoreCandidateAroundGx(degs, nDeg, propDeg, prevDeg, relPulse, barLen, barInCycle, rootCents, chordCents, f, "stageA") : propDeg;
+        RETURN f.pullB10 > 0 ? scoreCandidateAroundGx(degs, nDeg, midDeg, prevDeg, relPulse, barLen, barInCycle, rootCents, chordCents, f, "stageB") : midDeg;
+      }
+      IF (f.mode == "parallel") {
+        RETURN scoreCandidateAroundGx(degs, nDeg, propDeg, prevDeg, relPulse, barLen, barInCycle, rootCents, chordCents, f, "parallel");
+      }
+      RETURN scoreCandidateAroundGx(degs, nDeg, propDeg, prevDeg, relPulse, barLen, barInCycle, rootCents, chordCents, f, "stageA");
+    }
+  }
+
+  ! breaker gx1_gravity_and_keyspace_proofs {
+    runtime_checks {
+      FOR code IN GX1_BASE ..< GX1_LIMIT {
+        LET dec = decodeGravity16(code);
+        ASSERT(dec.code == code && encodeGravity16(dec) == code);
+      }
+
+      LET sampleCode = encodeGravity16(GRAVITY_PRESETS_8[1].spec);
+      LET gxHex = packPatchHex(sampleCode);
+      LET rawB = NEW_U8(4);
+      FOR bi IN 0 ..< 4 {
+        SET rawB[bi] = PARSE_INT16(gxHex.slice(3 + bi * 2, 5 + bi * 2)) & 255;
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mut = FROM_U8(rawB);
+        LET bIdx = SHR_U32(bit, 3);
+        SET mut[bIdx] = mut[bIdx] ^ SHL_I32(1, 7 - (bit & 7));
+        LET bad = "GX1" + byteToHex2Gx(mut[0]) + byteToHex2Gx(mut[1]) + byteToHex2Gx(mut[2]) + byteToHex2Gx(mut[3]);
+        LET healed = unpackAndHealPatchHex(bad);
+        ASSERT(healed.healedBit == bit && healed.code == sampleCode && healed.hex == gxHex);
+      }
+
+      LET mockDegs = [
+        { ratio: [1, 1], centsTenths: 0 },
+        { ratio: [9, 8], centsTenths: 2039 },
+        { ratio: [5, 4], centsTenths: 3863 },
+        { ratio: [4, 3], centsTenths: 4980 },
+        { ratio: [3, 2], centsTenths: 7020 },
+        { ratio: [5, 3], centsTenths: 8844 },
+        { ratio: [15, 8], centsTenths: 10883 }
+      ];
+      LET chMaj = { rootNum: 1, rootDen: 1, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] };
+      LET fNeut = resolveActiveField(0, "verse1", false);
+      ASSERT(pullScaleDegreeStep(mockDegs, 1, 0, 1, 8, 0, chMaj, fNeut) == 1);
+      ASSERT(pullScaleDegreeStep(mockDegs, 5, 0, 1, 8, 0, chMaj, fNeut) == 5);
+      LET fDream = resolveActiveField({ wellA: 3, pullA: 3, wellB: 0, pullB: 0, topology: 0, balance: 0, transitionMode: 0 }, "chorus1", true);
+      LET pulledDream = pullScaleDegreeStep(mockDegs, 0, 0, 0, 8, 0, chMaj, fDream);
+      ASSERT(pulledDream != 0 && pulledDream != 3);
+      LET pAB = resolveActiveField({ wellA: 2, pullA: 3, wellB: 3, pullB: 3, topology: 1, balance: 1, transitionMode: 0 }, "verse1", false);
+      LET pBA = resolveActiveField({ wellA: 3, pullA: 3, wellB: 2, pullB: 3, topology: 1, balance: 1, transitionMode: 0 }, "verse1", false);
+      FOR pd IN 0 ..< mockDegs.length {
+        ASSERT(pullScaleDegreeStep(mockDegs, pd, 0, 1, 8, 0, chMaj, pAB) == pullScaleDegreeStep(mockDegs, pd, 0, 1, 8, 0, chMaj, pBA));
+      }
+      LET sPushFirst = resolveActiveField({ wellA: 6, pullA: 3, wellB: 1, pullB: 3, topology: 2, balance: 0, transitionMode: 0 }, "verse1", false);
+      LET sHookFirst = resolveActiveField({ wellA: 1, pullA: 3, wellB: 6, pullB: 3, topology: 2, balance: 0, transitionMode: 0 }, "verse1", false);
+      LET basePock = [1, 1, 0, 0, 1, 0, 1, 0];
+      LET pockA = biasRhythmPocket(basePock, sPushFirst, 0, 8, false, 7, 5);
+      LET pockB = biasRhythmPocket(basePock, sHookFirst, 0, 8, false, 7, 5);
+      ASSERT(pockA.join(",") != pockB.join(","));
+      ASSERT(getAmmannHemiolaMask(8).join(",") == "1,0,0,1,0,0,1,0");
+
+      LET badCode = false;
+      TRY { CALL encodeGravity16(196608); } CATCH (e1) { SET badCode = e1 INSTANCEOF RangeError; }
+      ASSERT(badCode);
+
+      LET badNegZ = false;
+      TRY { CALL decodeGxPrimary(NEG_ZERO_PROBE()); } CATCH (e2) { SET badNegZ = e2 INSTANCEOF RangeError; }
+      ASSERT(badNegZ);
+
+      LET badHex = false;
+      TRY { CALL unpackAndHealPatchHex("ZZ900000000"); } CATCH (e3) { SET badHex = e3 INSTANCEOF RangeError; }
+      ASSERT(badHex);
+    }
+  }
+  SEAL LEN:29905 | BLK:256 | CRC16:0xA2BD | F257:120 | F65537:15679 | ECC62:3fg45RGWbClGAVe8RZF9H7lI664Eac1rH7EdFcH4XL0l99jn9DY6Lb4yX1Hq1VB4I9Eaj36kGHd2tx5mGBMEEoT77m7YtC4U0FV1JA6D953D9crDNsDSwG2UAA9FkaAyu6McGRy5TxACG9qA1EkG7c6ntAEaFQT30e0O8EjU1NlGZTFAB45m3nZFGZ2E3FDzEbr2ubFq2AObAXsCowG1gCYe5ukGy0EqO4Eg9ZJ31YB6iCgf8N50d81X7AZ0GG153NBeoBMo0Wn3it4xxFtn1M66eWCRnGw46bV6zC1EUEeu8YVDsk9eU2j01oAEV46u6262BbV3si21q25f39M4MBDj45mf7cv
+}

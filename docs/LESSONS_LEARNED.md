@@ -252,6 +252,25 @@ Every time a runtime bug, DSP artifact, layout wrap, or verification fault occur
   1. Project `store.getState().fields` strictly onto the active brick's declared `doc.patch.fields` / `uiSpec.controls` keyset (`projectActiveBrickFields(bid, fieldsObj)` in `src/ui_studio.js`) before invoking `bPort.encode(spec)`, `onChange({ fields })`, or `slot.getFields()`, preserving full `ui.lens` `stepRev` undo/redo across cartridge swaps while guaranteeing zero foreign-key bleed across `CLASS-35` socket bulkheads; and
   2. Assert `srcSlot.setBrick("dqf.rosetta_synth")` -> `srcSlot.getPatchHex()` -> `srcSlot.undo() === "FS101008D03"` -> `srcSlot.redo()` inside both `dqf.ui_q64_trig.verify()` (`src/ui_studio.js`) and `Gate 4N` (`tools/dqf_build_gate.js`).
 
+## CLASS-45: Detached Method Reference Extraction on Zero-Closure `SELF_CTX()` Receiver Objects (`2026-12-28`)
+- **Symptom:** After migrating `dqf.bare_prose` to pure zero-closure `dqfc v3` (`Closures == 0`), Gate 5 (`rosetta_solver.html` boot check) threw `TypeError: Cannot read properties of undefined (reading '_synEnv')` inside `synMethodFormatInProfile` when `rosettaResFormatBareProse` (`src/wire_ecc.js`) called `fn(profileId, optVxSpec)`.
+- **Root Cause:** Under legacy closure-based JS, `bpInfo.formatInProfile` closed over `synEnv` lexically so detaching `var fn = bpInfo.formatInProfile` and calling `fn(...)` worked accidentally. Under zero-closure `dqfc v3`, method gradients read receiver state via `SELF_CTX()` (`this`), so storing a detached function pointer (`_bpFormatFn: bpInfo ? bpInfo.formatInProfile : null`) stripped the `bpInfo` receiver (`this === undefined` in strict mode).
+- **Permanent Guard:**
+  1. Retain the owner record (`_bpInfo: bpInfo || null`) and invoke receiver-bound `SELF_CTX()` methods directly on their owner (`bpObj.formatInProfile(profileId, optVxSpec)`), verified live by `encBare.formatBareProse("riddle_vx1", { seedU32: 7 })` in `wire_ecc_proofs`; and
+  2. Enforce the **`CLASS-45` Detached Receiver-Method Firewall** at compile time inside `tools/dqfc.py` (`SELF_CTX_RECEIVER_METHODS` in `validate_v3_expr_against_cartridge`, locked by Check `#21` in `dqfc.py --self-test`), rejecting any `.formatInProfile`, `.composeVxTake`, `.formatBareProse`, or `.formatInSkin` member access outside direct method-call (`obj.m(...)`) or `TYPEOF(obj.m)` positions.
+
+## CLASS-46: `CARTRIDGE` Brick-ID vs. Output-Module Stem Installer Export Drift & `180 deg` `packs/*.pack.js` CLI Loader Omission (`2026-12-28`)
+- **Symptom:** Two CLI integration seams surfaced during the Tier-3 `--full --with-ui` release pass after splitting `180 deg` dictionaries into `packs/*.pack.js` and compiling the final 12 ensemble/arrangement `.cart.dqf` units:
+  1. **Module-Stem vs. Brick-ID CommonJS Export Drift (`tools/dqfc.py`, `tests/verify_siso_bricks.js`):** When a `.cart.dqf` header omitted `installer:` on a cartridge whose brick ID differed from its output file stem (e.g. `CARTRIDGE dqf.guitar_arranger` with `out: "src/music_arrangement.js"` or `dqf.style_harvester` with `out: "src/music_style_harvester.js"`), `emit_js_from_cartridges` defaulted `module.exports` to `install_guitar_arranger` instead of `install_music_arrangement`, causing destructured `const { install_music_arrangement } = require("src/music_arrangement.js")` in `tests/verify_siso_bricks.js` to pass `undefined` into `createDQF([...])`; and
+  2. **Unloaded `180 deg` `packs/*.pack.js` Dependencies in Secondary Python-to-Node Harvesters (`tools/build_mobile_sdk.py`, `tools/harvest_music_atlas.py`, `tools/mine_kinematic_lexicon.py`):** Auxiliary CLI scripts that spawned inline Node loaders (`query_live_l02_music_cheatsheet`, `@dqf-import (src\/...)` regexes, and `loadBuiltInCore()` JS regex scrapers) omitted `src/lz62_bundle.js` + `packs/*.pack.js`, throwing `SISO Interface Fault: 'dqf.style_harvester' missing required port 'wire.pack_style_harvester'`.
+- **Permanent Guard:**
+  1. Derive default CommonJS installer names in `tools/dqfc.py` (`emit_js_from_cartridges`) directly from the output JS file stem (`out: "src/<stem>.js"` -> `install_<stem>`, verified by Check `#22` in `dqfc.py --self-test`);
+  2. Enforce `typeof require("src/<stem>.js")["install_" + stem] === "function"` across 100% of `src/*.js` modules plus `packs/*.pack.js` presence across all 8 CLI loaders in `Gate 1D` (`tools/dqf_build_gate.js`);
+  3. Load `src/lz62_bundle.js` + `packs/*.pack.js` (`DQF.getData("data.*")`) across `tools/build_mobile_sdk.py`, `tools/harvest_music_atlas.py` (`(?:src|packs)\/...`), and `tools/mine_kinematic_lexicon.py`; and
+  4. Route all `FBK1` debug-drawer and feedback-strip seals in `src/ui_studio.js` through `packDebugFeedbackSealHex` (`uiOptResolver("dqf.feedback_seal")`) and enforce an undeclared-free-call audit across all 6 `.edge.dqf` bedrock JS files inside `verify_edge_against_rosetta` (`tools/dqfc.py`).
+
+
+
 
 
 

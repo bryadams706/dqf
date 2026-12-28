@@ -1,0 +1,806 @@
+-- ============================================================================
+-- src/dqf/problem_solver.cart.dqf — Quadrature Problem-Solving & Dual-Thread Inversion
+-- Bijective 4-Pin Force Register encode(pins) <-> decode([a, b]) in Z[sqrt(2)]
+-- chaining into @dqf/wire-ecc 48-bit FermatECC16 (0xR5) frames & L12 T0..T3 gates.
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, RAW_BLOCK == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.problem_solver (
+  layer: 2,
+  kind: "codec",
+  out: "src/problem_solver.js",
+  installer: "install_problem_solver",
+  inPin: "force_pins",
+  outPin: "z2_pair",
+  legacyOpsAlias: "solver",
+  legacyCopyBrickProps: ["id", "verify"],
+  rosetta: ["KERNEL", "L01", "L10", "L12", "S20"]
+) {
+  doc {
+    summary: "Dual-Thread Inversion (3:2 -> 4:3) 4-pin kinematic force extractor, 4142 bps DropGate & L12 T0..T3 solver.",
+    in: "{ drive, barrier, coupling, returnGround, clash180 } 4-pin spec (or English problem text)",
+    out: "48-bit 0xR5 force frame & 7-skin L12 T0..T3 engineering prescription",
+    guards: [
+      "Enforce (-1,1) == 4142 bps saturation threshold and ensure T0..T3 prescription strictly lowers post-solve preload bps."
+    ]
+  }
+
+  / wedge z2Port   = bind("z2.p0_quadrature");
+  / wedge skinPort = bind("dqf.domain_skin", optional: true);
+  / wedge wirePort = bind("dqf.wire_ecc", optional: true);
+  / wedge r5Port   = bind("wire.radix5_48", optional: true);
+
+  @ anchor datum #@(0, 0) [0, 0]
+
+  ^ incline SILVER_CEILING_BPS : int[4142..4142] (export: true) = 4142;
+  ^ incline CUSHION_GEAR_BPS : int[3431..3431] (export: true) = 3431;
+  ^ incline PILOT_FULCRUM_BPS : int[1716..1716] (export: true) = 1716;
+  ^ incline LAMINAR_FLOOR_BPS : int[2500..2500] (export: true) = 2500;
+  ^ incline SATURATION_BPS : int[7071..7071] (export: true) = 7071;
+
+  ^ incline SYM_TO_OP : table = {
+    "_": 1, "#": 2, "@": 3, "/": 4, "^": 5,
+    "~": 6, ">": 7, "!": 8, "|": 9, "$": 10,
+    "=": 11, "+": 12, "%": 13, "?": 14, "-": 15
+  };
+
+  ^ incline CLAUSE_CONJ_WORDS : table = {
+    "while": 1, "whereas": 1, "but": 1, "unless": 1, "although": 1, "though": 1
+  };
+  ^ incline NEG_CUE_WORDS : table = {
+    "lack": 1, "lacks": 1, "lacking": 1, "without": 1, "no": 1, "neither": 1,
+    "nor": 1, "cannot": 1, "cant": 1, "missing": 1, "starved": 1, "single-pipe": 1,
+    "blocks": 1, "blocking": 1, "blocked": 1
+  };
+  ^ incline LOCK_CUE_WORDS : table = {
+    "lock": 1, "locks": 1, "locked": 1, "locking": 1, "lock-in": 1, "deadlock": 1,
+    "contention": 1, "jam": 1, "jammed": 1, "standoff": 1, "clamp": 1, "bottleneck": 1
+  };
+  ^ incline CONTRAST_CUE_WORDS : table = {
+    "while": 1, "whereas": 1, "but": 1, "versus": 1, "vs": 1, "against": 1,
+    "without": 1, "neither": 1, "nor": 1, "cannot": 1, "blocked": 1, "blocking": 1,
+    "deadlock": 1, "contention": 1, "jammed": 1, "standoff": 1, "lock-in": 1,
+    "sole-source": 1, "exclusive": 1, "all-or-nothing": 1
+  };
+  ^ incline URGENCY_CUE_WORDS : table = {
+    "ceiling": 1, "limit": 1, "limits": 1, "deadline": 1, "urgent": 1, "peak": 1,
+    "exceeds": 1, "saturates": 1, "overheating": 1, "starving": 1, "stalling": 1,
+    "redlining": 1, "rapidly": 1, "severe": 1
+  };
+  ^ incline LACKS_PREFIX_WORDS : table = {
+    "lack": 1, "lacks": 1, "lacking": 1, "without": 1, "no": 1, "missing": 1,
+    "starved": 1, "single-pipe": 1
+  };
+  ^ incline LACKS_TARGET_WORDS : table = {
+    "backup": 1, "fallback": 1, "secondary": 1, "relief": 1, "exhaust": 1,
+    "vent": 1, "bleed": 1, "bypass": 1, "drain": 1, "buffer": 1, "channel": 1,
+    "path": 1, "rail": 1
+  };
+  ^ incline PIN_ALLOWED_KEYS : table = {
+    drive: 1, barrier: 1, coupling: 1, ground: 1, returnGround: 1, clash180: 1
+  };
+
+  > gradient toPlainIntSolver (params: ["v"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (TYPEOF(v) == "number") {
+        RETURN TRUNC_INT(v);
+      }
+      IF (v && TYPEOF(v.toNumber) == "function") {
+        RETURN TRUNC_INT(v.toNumber());
+      }
+      LET p = PARSE_INT10(STR_VAL(v || "0"));
+      RETURN IS_NAN(p) ? 0 : TRUNC_INT(p);
+    }
+  }
+
+  > gradient ratioBpsExactSolver (params: ["num", "den"], role: "diverge_view", export: false) {
+    = MESH {
+      LET z2Ops = z2Port.ops;
+      IF (z2Ops && TYPEOF(z2Ops.ratioBps) == "function") {
+        RETURN CLAMP_INT(z2Ops.ratioBps(MAX_INT(0, num), MAX_INT(1, den)), 0, 10000);
+      }
+      LET d = MAX_INT(1, TRUNC_INT(den));
+      LET n = MAX_INT(0, TRUNC_INT(num));
+      RETURN CLAMP_INT(TRUNC_DIV(n * 10000 + TRUNC_DIV(d, 2), d), 0, 10000);
+    }
+  }
+
+  > gradient normalizePins (params: ["raw"], role: "mesh") {
+    = MESH {
+      IF (IS_ARRAY(raw) && raw.length == 2 && raw[0] == 0 && raw[1] == 0) {
+        RETURN { drive: 1, barrier: 1, coupling: 0, ground: 1, clash180: 0 };
+      }
+      LET p = raw || {};
+      LET gSrc = p.ground != undefined ? p.ground : p.returnGround;
+      RETURN {
+        drive: CLAMP_INT(p.drive != undefined ? toPlainIntSolver(p.drive) : 16, 1, 64),
+        barrier: CLAMP_INT(p.barrier != undefined ? toPlainIntSolver(p.barrier) : 16, 1, 64),
+        coupling: CLAMP_INT(p.coupling != undefined ? toPlainIntSolver(p.coupling) : 12, 0, 63),
+        ground: CLAMP_INT(gSrc != undefined ? toPlainIntSolver(gSrc) : 12, 1, 64),
+        clash180: p.clash180 ? 1 : 0
+      };
+    }
+  }
+
+  > gradient encodePinsPair (params: ["spec"], primary: "encode", exportAs: "encode", role: "mesh") {
+    = MESH {
+      IF (IS_ARRAY(spec)) {
+        IF (spec.length != 2) {
+          RAISE_RANGE("dqf.problem_solver.encode: pair datum requires length 2");
+        }
+        LET a0 = ASSERT_SAFE_INT(spec[0], "solver.encode[0]");
+        LET b0 = ASSERT_SAFE_INT(spec[1], "solver.encode[1]");
+        IF (a0 < 0 || a0 > 8191 || b0 < 0 || b0 > 4095) {
+          RAISE_RANGE("dqf.problem_solver.encode: out-of-range register [" + a0 + ", " + b0 + "]");
+        }
+        RETURN [a0, b0];
+      }
+      IF (spec != undefined && spec != null) {
+        IF (TYPEOF(spec) != "object") {
+          RAISE_TYPE("dqf.problem_solver.encode: expected 4-pin spec object");
+        }
+        LET ks = MAP_KEYS(spec);
+        FOR ki IN 0 ..< ks.length {
+          LET kn = ks[ki];
+          IF (!HAS_KEY(PIN_ALLOWED_KEYS, kn)) {
+            RAISE_TYPE("dqf.problem_solver.encode: unknown pin field '" + kn + "'");
+          }
+          LET kv = spec[kn];
+          IF (kv != undefined && TYPEOF(kv) != "boolean") {
+            LET iv = ASSERT_SAFE_INT(kv, "solver.encode." + kn);
+            IF ((kn == "drive" || kn == "barrier" || kn == "ground" || kn == "returnGround") && (iv < 1 || iv > 64)) {
+              RAISE_RANGE("dqf.problem_solver.encode: " + kn + "=" + iv + " outside [1..64]");
+            }
+            IF (kn == "coupling" && (iv < 0 || iv > 63)) {
+              RAISE_RANGE("dqf.problem_solver.encode: coupling=" + iv + " outside [0..63]");
+            }
+            IF (kn == "clash180" && (iv < 0 || iv > 1)) {
+              RAISE_RANGE("dqf.problem_solver.encode: clash180=" + iv + " outside [0..1]");
+            }
+          }
+        }
+      }
+      LET p = normalizePins(spec);
+      LET dBits = (p.drive - 1) & 63;
+      LET bBits = (p.barrier - 1) & 63;
+      LET cBits = p.coupling & 63;
+      LET gBits = (p.ground - 1) & 63;
+      LET a = SHL_I32(p.clash180 & 1, 12) | SHL_I32(dBits, 6) | bBits;
+      LET b = SHL_I32(cBits, 6) | gBits;
+      RETURN [a, b];
+    }
+  }
+
+  > gradient decodePinsPair (params: ["pair"], primary: "decode", exportAs: "decode", role: "diverge_view") {
+    = MESH {
+      IF (!IS_ARRAY(pair) || pair.length < 2) {
+        RAISE_TYPE("DQF.solver.decode expects an [a, b] coordinate pair.");
+      }
+      LET a = (pair[0] && TYPEOF(pair[0].toNumber) == "function")
+        ? TRUNC_INT(pair[0].toNumber())
+        : ASSERT_SAFE_INT(pair[0], "solver.decode[0]");
+      LET b = (pair[1] && TYPEOF(pair[1].toNumber) == "function")
+        ? TRUNC_INT(pair[1].toNumber())
+        : ASSERT_SAFE_INT(pair[1], "solver.decode[1]");
+      IF (a < 0 || a > 8191 || b < 0 || b > 4095) {
+        RAISE_RANGE("Out-of-range problem-solver register (" + a + ", " + b + ").");
+      }
+      RETURN {
+        drive: (SHR_U32(a, 6) & 63) + 1,
+        barrier: (a & 63) + 1,
+        coupling: SHR_U32(b, 6) & 63,
+        ground: (b & 63) + 1,
+        clash180: SHR_U32(a, 12) & 1
+      };
+    }
+  }
+
+  > gradient isWordCharSolver (params: ["cc"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN (cc >= 97 && cc <= 122) || (cc >= 48 && cc <= 57) || cc == 45;
+    }
+  }
+
+  > gradient tokenizeWordsWithSpans (params: ["txt"], role: "diverge_view", export: false) {
+    = MESH {
+      LET low = STR_VAL(txt || "").toLowerCase();
+      LET out = [];
+      LET n = low.length;
+      LET i = 0;
+      WHILE_BOUNDED (i < n, 65536) {
+        LET cc = low.charCodeAt(i);
+        IF (!isWordCharSolver(cc)) {
+          SET i = i + 1;
+        } ELSE {
+          LET start = i;
+          WHILE_BOUNDED (i < n && isWordCharSolver(low.charCodeAt(i)), 4096) {
+            SET i = i + 1;
+          }
+          CALL out.push({ w: low.slice(start, i), start: start, end: i });
+        }
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient splitSubClausesSolver (params: ["raw"], role: "diverge_view", export: false) {
+    = MESH {
+      LET low = STR_VAL(raw || "").toLowerCase();
+      LET clauses = [];
+      LET curWords = [];
+      LET n = low.length;
+      LET i = 0;
+      WHILE_BOUNDED (i < n, 65536) {
+        LET cc = low.charCodeAt(i);
+        IF (cc == 46 || cc == 59 || cc == 44 || cc == 33 || cc == 63) {
+          IF (curWords.length > 0) {
+            CALL clauses.push(curWords);
+            SET curWords = [];
+          }
+          SET i = i + 1;
+        } ELIF (!isWordCharSolver(cc)) {
+          SET i = i + 1;
+        } ELSE {
+          LET s0 = i;
+          WHILE_BOUNDED (i < n && isWordCharSolver(low.charCodeAt(i)), 4096) {
+            SET i = i + 1;
+          }
+          LET w = low.slice(s0, i);
+          IF (HAS_KEY(CLAUSE_CONJ_WORDS, w)) {
+            IF (curWords.length > 0) {
+              CALL clauses.push(curWords);
+              SET curWords = [];
+            }
+          } ELSE {
+            CALL curWords.push(w);
+          }
+        }
+      }
+      IF (curWords.length > 0) {
+        CALL clauses.push(curWords);
+      }
+      RETURN clauses;
+    }
+  }
+
+  > gradient checkLacksReturnCueSolver (params: ["raw"], role: "diverge_view", export: false) {
+    = MESH {
+      LET low = STR_VAL(raw || "").toLowerCase();
+      LET spans = tokenizeWordsWithSpans(low);
+      FOR i IN 0 ..< spans.length {
+        IF (HAS_KEY(LACKS_PREFIX_WORDS, spans[i].w)) {
+          LET pEnd = spans[i].end;
+          FOR j IN (i + 1) ..< spans.length {
+            LET dist = spans[j].start - pEnd;
+            IF (dist > 44) {
+              BREAK;
+            }
+            LET between = low.slice(pEnd, spans[j].start);
+            IF (between.indexOf(".") >= 0 || between.indexOf(";") >= 0 || between.indexOf(",") >= 0) {
+              BREAK;
+            }
+            IF (HAS_KEY(LACKS_TARGET_WORDS, spans[j].w)) {
+              RETURN true;
+            }
+          }
+        }
+      }
+      RETURN false;
+    }
+  }
+
+  > gradient pushUniqueWord6 (params: ["arr", "word"], role: "diverge_view", export: false) {
+    = MESH {
+      LET clean = STR_VAL(word || "").trim();
+      IF (clean && arr.indexOf(clean) < 0 && arr.length < 6) {
+        CALL arr.push(clean);
+      }
+      RETURN arr;
+    }
+  }
+
+  > gradient extractPinsFromText (params: ["problemText"], exportAs: "extractPins", role: "mesh") {
+    = MESH {
+      LET raw = STR_VAL(problemText || "").trim();
+      LET driveWords = [];
+      LET barrierWords = [];
+      LET couplingWords = [];
+      LET groundWords = [];
+      LET driveHits = 0;
+      LET barrierHits = 0;
+      LET couplingHits = 0;
+      LET groundHits = 0;
+      LET tx = null;
+
+      LET wireOps = wirePort.ops;
+      IF (raw && wireOps && TYPEOF(wireOps.encodeTextToRosetta) == "function") {
+        SET tx = wireOps.encodeTextToRosetta(raw, "kinematic_text");
+        LET nouns = IS_ARRAY(tx.nouns) ? tx.nouns : [];
+        LET verbs = IS_ARRAY(tx.verbs) ? tx.verbs : [];
+
+        LET negatedReliefTokens = EMPTY_MAP();
+        LET subClauses = splitSubClausesSolver(raw);
+        FOR sci IN 0 ..< subClauses.length {
+          LET scWords = subClauses[sci];
+          LET hasNegInClause = false;
+          FOR swi IN 0 ..< scWords.length {
+            IF (HAS_KEY(NEG_CUE_WORDS, scWords[swi])) {
+              SET hasNegInClause = true;
+              BREAK;
+            }
+          }
+          IF (hasNegInClause) {
+            FOR swk IN 0 ..< scWords.length {
+              SET negatedReliefTokens[scWords[swk]] = 1;
+            }
+          }
+        }
+
+        FOR ni IN 0 ..< nouns.length {
+          LET nn = nouns[ni];
+          LET nOp = HAS_KEY(SYM_TO_OP, nn.sym) ? SYM_TO_OP[nn.sym] : 3;
+          LET phraseSpans = tokenizeWordsWithSpans(nn.src);
+          LET hasLockWord = false;
+          FOR pwi IN 0 ..< phraseSpans.length {
+            IF (HAS_KEY(LOCK_CUE_WORDS, phraseSpans[pwi].w)) {
+              SET hasLockWord = true;
+              BREAK;
+            }
+          }
+          LET isNegRelief = false;
+          IF (phraseSpans.length > 0) {
+            LET lastW = phraseSpans[phraseSpans.length - 1].w;
+            SET isNegRelief = BOOL_VAL(negatedReliefTokens[lastW]);
+          }
+          IF (hasLockWord) {
+            SET couplingHits = couplingHits + 2;
+            CALL pushUniqueWord6(couplingWords, nn.src);
+          } ELIF (nOp == 7 || nOp == 5) {
+            SET driveHits = driveHits + 2;
+            CALL pushUniqueWord6(driveWords, nn.src);
+          } ELIF (nOp == 9 || nOp == 2) {
+            SET barrierHits = barrierHits + 2;
+            CALL pushUniqueWord6(barrierWords, nn.src);
+          } ELIF (nOp == 8 || nOp == 6) {
+            SET couplingHits = couplingHits + 2;
+            CALL pushUniqueWord6(couplingWords, nn.src);
+          } ELIF ((nOp == 1 || nOp == 10 || (nOp == 4 && nn.subRole != 1)) && !isNegRelief) {
+            SET groundHits = groundHits + 2;
+            CALL pushUniqueWord6(groundWords, nn.src);
+          }
+        }
+
+        FOR vi IN 0 ..< verbs.length {
+          LET vv = verbs[vi];
+          LET vOp = HAS_KEY(SYM_TO_OP, vv.sym) ? SYM_TO_OP[vv.sym] : 13;
+          LET vSpans = tokenizeWordsWithSpans(vv.src);
+          LET vNegRelief = false;
+          IF (vSpans.length > 0) {
+            SET vNegRelief = BOOL_VAL(negatedReliefTokens[vSpans[vSpans.length - 1].w]);
+          }
+          IF (vOp == 11 || vOp == 12) {
+            SET driveHits = driveHits + 2;
+            CALL pushUniqueWord6(driveWords, vv.src);
+          } ELIF (vOp == 13) {
+            IF (vv.subRole >= 3 && !vNegRelief) {
+              SET groundHits = groundHits + 2;
+              CALL pushUniqueWord6(groundWords, vv.src);
+            } ELSE {
+              SET driveHits = driveHits + 2;
+              CALL pushUniqueWord6(driveWords, vv.src);
+            }
+          } ELIF (vOp == 14) {
+            SET barrierHits = barrierHits + 2;
+            CALL pushUniqueWord6(barrierWords, vv.src);
+          } ELIF (vOp == 15) {
+            IF (vv.subRole == 2 && !vNegRelief) {
+              SET groundHits = groundHits + 2;
+              CALL pushUniqueWord6(groundWords, vv.src);
+            } ELSE {
+              SET couplingHits = couplingHits + 2;
+              CALL pushUniqueWord6(couplingWords, vv.src);
+            }
+          }
+        }
+      }
+
+      LET allSpans = tokenizeWordsWithSpans(raw);
+      LET contrastCues = 0;
+      LET urgencyCues = 0;
+      FOR asi IN 0 ..< allSpans.length {
+        LET aw = allSpans[asi].w;
+        IF (HAS_KEY(CONTRAST_CUE_WORDS, aw)) {
+          SET contrastCues = contrastCues + 1;
+        }
+        IF (HAS_KEY(URGENCY_CUE_WORDS, aw)) {
+          SET urgencyCues = urgencyCues + 1;
+        }
+      }
+      LET lacksReturnCue = checkLacksReturnCueSolver(raw);
+
+      LET dEff = driveHits <= 6 ? (driveHits * 2) : (12 + (driveHits - 6));
+      LET bEff = barrierHits <= 6 ? (barrierHits * 2) : (12 + (barrierHits - 6));
+      LET cEff = couplingHits <= 6 ? (couplingHits * 2) : (12 + (couplingHits - 6));
+      LET gEff = groundHits <= 6 ? (groundHits * 2) : (12 + (groundHits - 6));
+
+      LET driveVal = CLAMP_INT(8 + dEff * 2 + urgencyCues * 3, 4, 60);
+      LET barrierVal = CLAMP_INT(8 + bEff * 2 + urgencyCues * 4, 4, 60);
+      LET couplingVal = CLAMP_INT(4 + TRUNC_DIV(cEff * 5, 2) + contrastCues * 6, 0, 62);
+      LET rawGround = 8 + TRUNC_DIV(gEff * 3, 2) - (lacksReturnCue ? 8 : 0);
+      LET groundVal = CLAMP_INT(rawGround, 2, 56);
+      LET clash180 = ((contrastCues >= 1 && (couplingHits >= 1 || barrierHits >= 1 || lacksReturnCue)) || (driveVal >= 20 && couplingVal >= 22)) ? 1 : 0;
+
+      LET pinObservedMask =
+        ((driveHits > 0 || urgencyCues > 0) ? 1 : 0) |
+        ((barrierHits > 0 || urgencyCues > 0) ? 2 : 0) |
+        ((couplingHits > 0 || contrastCues > 0) ? 4 : 0) |
+        ((groundHits > 0 || lacksReturnCue) ? 8 : 0);
+
+      RETURN {
+        pins: {
+          drive: driveVal,
+          barrier: barrierVal,
+          coupling: couplingVal,
+          ground: groundVal,
+          clash180: clash180
+        },
+        pinObservedMask: pinObservedMask,
+        terms: {
+          drive: driveWords,
+          barrier: barrierWords,
+          coupling: couplingWords,
+          ground: groundWords
+        },
+        transduced: tx
+      };
+    }
+  }
+
+  > gradient pinsFromMeasuredRatios (params: ["specIn"], exportAs: "pinsFromRatios", role: "mesh") {
+    = MESH {
+      LET s = specIn || {};
+      LET demand = MAX_INT(1, toPlainIntSolver(s.demand != undefined ? s.demand : 100));
+      LET capacity = MAX_INT(1, toPlainIntSolver(s.capacity != undefined ? s.capacity : 100));
+      LET lockBps = CLAMP_INT(s.lockShareBps != undefined ? toPlainIntSolver(s.lockShareBps) : 0, 0, 10000);
+      LET exhaustCap = MAX_INT(0, toPlainIntSolver(s.exhaustCap != undefined ? s.exhaustCap : TRUNC_DIV(capacity, 2)));
+      LET maxRef = MAX_INT(MAX_INT(demand, capacity), MAX_INT(exhaustCap, 1));
+      LET drivePin = CLAMP_INT(TRUNC_DIV(demand * 52 + maxRef - 1, maxRef), 1, 64);
+      LET barrierPin = CLAMP_INT(TRUNC_DIV(capacity * 48 + maxRef - 1, maxRef), 1, 64);
+      LET couplingPin = CLAMP_INT(TRUNC_DIV(lockBps * 63 + 5000, 10000), 0, 63);
+      LET groundPin = CLAMP_INT(MAX_INT(1, TRUNC_DIV(exhaustCap * 52 + maxRef - 1, maxRef)), 1, 64);
+      LET clashBit = (s.bidirectional || (demand > capacity && couplingPin >= 24)) ? 1 : 0;
+      RETURN {
+        pins: {
+          drive: drivePin,
+          barrier: barrierPin,
+          coupling: couplingPin,
+          ground: groundPin,
+          clash180: clashBit
+        },
+        pinObservedMask: 15,
+        terms: {
+          drive: ["measured:" + demand],
+          barrier: ["rating:" + capacity],
+          coupling: ["lock:" + lockBps + "bps"],
+          ground: ["relief:" + exhaustCap]
+        }
+      };
+    }
+  }
+
+  > gradient skinNounSolver (params: ["opId", "subIdx", "skinId", "fallback"], role: "diverge_view", export: false) {
+    = MESH {
+      LET sk = skinPort.ops;
+      IF (sk && TYPEOF(sk.subGloss) == "function") {
+        RETURN sk.subGloss(opId, subIdx, skinId);
+      }
+      RETURN fallback;
+    }
+  }
+
+  > gradient skinTermSolver (params: ["termId", "skinId", "fallback"], role: "diverge_view", export: false) {
+    = MESH {
+      LET sk = skinPort.ops;
+      IF (sk && TYPEOF(sk.term) == "function") {
+        RETURN sk.term(termId, skinId);
+      }
+      RETURN fallback;
+    }
+  }
+
+  > gradient buildObservabilityProbe (params: ["maskIn", "pins", "skinId"], role: "diverge_view", export: false) {
+    = MESH {
+      LET mask = CLAMP_INT(maskIn == undefined ? 15 : toPlainIntSolver(maskIn), 0, 15);
+      LET pinLabels4 = ["Drive", "Barrier", "Coupling", "Return"];
+      LET observedPins = [];
+      LET unobservedPins = [];
+      FOR bit IN 0 ..< 4 {
+        IF ((mask & SHL_I32(1, bit)) != 0) {
+          CALL observedPins.push(pinLabels4[bit]);
+        } ELSE {
+          CALL unobservedPins.push(pinLabels4[bit]);
+        }
+      }
+      LET tWall = skinNounSolver(9, 0, skinId, "serial barrier");
+      LET tLock = skinNounSolver(8, 0, skinId, "shared lock");
+      LET tSink = skinNounSolver(10, 0, skinId, "exhaust sink");
+      LET tDrive = skinNounSolver(7, 0, skinId, "peak inflow");
+      LET question = "";
+      IF (mask == 15) {
+        SET question = "All 4 force pins were directly observed in the input topology.";
+      } ELIF (mask == 0) {
+        SET question = "No explicit force primitives detected — state the active demand (" + tDrive + "), limiting constraint (" + tWall + "), and relief path (" + tSink + ").";
+      } ELIF ((mask & 1) != 0 && (mask & 6) == 0) {
+        SET question = "Symptom load is stated while bottleneck/lock utilization is unobserved — what shared pool, " + tWall + ", or downstream " + tLock + " sits serially in the path?";
+      } ELIF ((mask & 3) == 3 && (mask & 4) == 0) {
+        SET question = "Inflow and threshold are stated without an explicit lock — what coupling (" + tLock + ") prevents shedding, batching, or queuing excess load?";
+      } ELIF ((mask & 6) != 0 && (mask & 8) == 0) {
+        SET question = "Contention is stated without an explicit return/relief path — where does rejected energy, heat, rollback state, or overflow traffic currently drain (" + tSink + ")?";
+      } ELIF ((mask & 1) == 0) {
+        SET question = "Constraint topology is stated without inflow rate — what peak burst, duty cycle, or demand (" + tDrive + ") drives the system toward saturation?";
+      } ELSE {
+        SET question = "Unobserved pin(s) [" + unobservedPins.join(", ") + "] defaulted to baseline floor — measure or specify them if hidden interactions remain.";
+      }
+      RETURN {
+        mask: mask,
+        fullyObserved: mask == 15,
+        observedCount: observedPins.length,
+        observedPins: observedPins,
+        unobservedPins: unobservedPins,
+        diagnosticQuestion: question
+      };
+    }
+  }
+
+  > gradient solveProblem (params: ["inputSpec", "opts"], exportAs: "solve", role: "damper") {
+    ? DAMPER {
+      LET cfg = opts || {};
+      LET skOps = skinPort.ops;
+      LET skinId = cfg.skin || (skOps && skOps.DEFAULT_SKIN) || "rosetta";
+      LET extracted = null;
+      LET pins = null;
+
+      IF (TYPEOF(inputSpec) == "string") {
+        SET extracted = extractPinsFromText(inputSpec);
+        SET pins = extracted.pins;
+      } ELIF (inputSpec && inputSpec.pins) {
+        SET extracted = inputSpec;
+        SET pins = normalizePins(inputSpec.pins);
+      } ELSE {
+        SET pins = normalizePins(inputSpec);
+      }
+
+      IF (cfg.overridePins) {
+        SET pins = normalizePins({
+          drive: cfg.overridePins.drive != undefined ? cfg.overridePins.drive : pins.drive,
+          barrier: cfg.overridePins.barrier != undefined ? cfg.overridePins.barrier : pins.barrier,
+          coupling: cfg.overridePins.coupling != undefined ? cfg.overridePins.coupling : pins.coupling,
+          ground: cfg.overridePins.ground != undefined ? cfg.overridePins.ground : pins.ground,
+          clash180: cfg.overridePins.clash180 != undefined ? cfg.overridePins.clash180 : pins.clash180
+        });
+      }
+
+      LET terms = (extracted && extracted.terms) || { drive: [], barrier: [], coupling: [], ground: [] };
+      LET pinObservedMask = (cfg.pinObservedMask != undefined)
+        ? CLAMP_INT(cfg.pinObservedMask, 0, 15)
+        : ((extracted && TYPEOF(extracted.pinObservedMask) == "number") ? CLAMP_INT(extracted.pinObservedMask, 0, 15) : 15);
+      LET observabilityProbe = buildObservabilityProbe(pinObservedMask, pins, skinId);
+      LET regPair = encodePinsPair(pins);
+      LET r5Enc = r5Port.encode;
+      LET wire48 = TYPEOF(r5Enc) == "function" ? r5Enc(regPair) : "";
+
+      LET z2Ops = z2Port.ops;
+      LET loadBefore = pins.drive * 2 + pins.coupling * 3 + (pins.clash180 ? (pins.barrier * 2) : 0);
+      LET capBefore = pins.barrier * 2 + pins.ground * 2 + pins.drive;
+      LET beforeBps = ratioBpsExactSolver(loadBefore, capBefore);
+
+      LET residualCoupling = TRUNC_DIV(pins.coupling, 6);
+      LET loadAfter = pins.drive * 2 + residualCoupling;
+      LET capAfter = pins.barrier * 2 + pins.ground * 3 + pins.drive * 2;
+      LET afterBps = ratioBpsExactSolver(loadAfter, capAfter);
+      LET reliefBps = MAX_INT(0, beforeBps - afterBps);
+
+      LET zBefore = [
+        pins.barrier + pins.coupling * 2 + (pins.clash180 ? pins.drive : 0),
+        pins.drive + pins.coupling
+      ];
+      LET baseDecoupled = [pins.drive + pins.ground, pins.drive];
+      LET zAfter = (z2Ops && TYPEOF(z2Ops.mul) == "function")
+        ? z2Ops.mul(baseDecoupled, [3, -2])
+        : [baseDecoupled[0] * 3 - 4 * baseDecoupled[1], -2 * baseDecoupled[0] + 3 * baseDecoupled[1]];
+
+      LET normBefore = zBefore[0] * zBefore[0] - 2 * zBefore[1] * zBefore[1];
+      LET normAfter = zAfter[0] * zAfter[0] - 2 * zAfter[1] * zAfter[1];
+
+      LET overCeilingBefore = (z2Ops && TYPEOF(z2Ops.cmpZ2) == "function")
+        ? (z2Ops.cmpZ2(loadBefore, 0, -capBefore, capBefore) >= 0)
+        : (beforeBps > SILVER_CEILING_BPS);
+      LET overCeilingAfter = (z2Ops && TYPEOF(z2Ops.cmpZ2) == "function")
+        ? (z2Ops.cmpZ2(loadAfter, 0, -capAfter, capAfter) >= 0)
+        : (afterBps > SILVER_CEILING_BPS);
+      LET overCushionBefore = (z2Ops && TYPEOF(z2Ops.cmpZ2) == "function")
+        ? (z2Ops.cmpZ2(loadBefore, 0, 6 * capBefore, -4 * capBefore) >= 0)
+        : (beforeBps >= CUSHION_GEAR_BPS);
+      LET overCushionAfter = (z2Ops && TYPEOF(z2Ops.cmpZ2) == "function")
+        ? (z2Ops.cmpZ2(loadAfter, 0, 6 * capAfter, -4 * capAfter) >= 0)
+        : (afterBps >= CUSHION_GEAR_BPS);
+      LET overHalfNullBefore = (z2Ops && TYPEOF(z2Ops.cmpZ2) == "function" && loadBefore <= 47453132 && capBefore <= 94906265)
+        ? (z2Ops.cmpZ2(2 * loadBefore, 0, 0, capBefore) >= 0)
+        : ((2 * loadBefore * loadBefore) >= (capBefore * capBefore));
+
+      -- S20 8-tap damper audit & Tick-3 (135 deg) breaker streak
+      LET streakBefore = (overCeilingBefore && pins.clash180) ? 3 : (overCeilingBefore ? 2 : (beforeBps > LAMINAR_FLOOR_BPS ? 1 : 0));
+      LET tripped135 = streakBefore >= 3;
+
+      LET tapsBefore = [
+        pins.drive,
+        pins.clash180 ? -pins.coupling : pins.coupling,
+        pins.barrier,
+        pins.clash180 ? -(pins.drive + pins.coupling) : pins.drive,
+        pins.coupling,
+        pins.barrier,
+        pins.clash180 ? -pins.barrier : pins.ground,
+        pins.coupling
+      ];
+      LET tapsAfter = [
+        pins.drive,
+        TRUNC_DIV(pins.drive, 2),
+        pins.ground,
+        TRUNC_DIV(pins.ground, 2),
+        residualCoupling,
+        0,
+        0,
+        0
+      ];
+
+      LET recommendedGate = "T1";
+      IF ((overHalfNullBefore && pins.ground <= 10) || overCeilingAfter) {
+        SET recommendedGate = "T3";
+      } ELIF (!pins.clash180 && ((pins.ground >= pins.barrier && pins.coupling >= pins.drive) || (!overCushionBefore && (4 * loadAfter) < capAfter))) {
+        SET recommendedGate = "T0";
+      } ELIF (!pins.clash180 && (pins.barrier > pins.drive + pins.ground || overCeilingBefore || overCushionAfter)) {
+        SET recommendedGate = "T2";
+      } ELIF (pins.clash180 || overCeilingBefore || (4 * loadBefore) >= capBefore) {
+        SET recommendedGate = "T1";
+      } ELSE {
+        SET recommendedGate = "T0";
+      }
+
+      LET tGround = skinNounSolver(1, 0, skinId, "return ground");
+      LET tSink = skinNounSolver(10, 0, skinId, "exhaust sink");
+      LET tWedge = skinNounSolver(4, 0, skinId, "pilot bypass");
+      LET tDrive = skinNounSolver(7, 0, skinId, "forward drive");
+      LET tWall = skinNounSolver(9, 0, skinId, "barrier wall");
+      LET tLock = skinNounSolver(8, 0, skinId, "rigid lock");
+      LET tLoop = skinNounSolver(3, 1, skinId, "cyclic buffer");
+      LET tCeiling = skinTermSolver("preload_4142", skinId, "4142 bps preload ceiling");
+      LET tWatchdog = skinTermSolver("watchdog_135", skinId, "Tick-3 135 deg breaker");
+
+      LET dFocus = terms.drive.length ? ("'" + terms.drive.slice(0, 3).join(", ") + "'") : tDrive;
+      LET bFocus = terms.barrier.length ? ("'" + terms.barrier.slice(0, 3).join(", ") + "'") : tWall;
+      LET cFocus = terms.coupling.length ? ("'" + terms.coupling.slice(0, 3).join(", ") + "'") : tLock;
+      LET gFocus = terms.ground.length ? ("'" + terms.ground.slice(0, 3).join(", ") + "'") : (tGround + " / " + tSink);
+
+      LET steps = [
+        {
+          step: 1,
+          code: "4:3_INVERT",
+          title: "Dual-Thread Inversion & Counterfactual DropGate Probe (" + tGround + ")",
+          body: "Stop pushing " + dFocus + " head-on into " + bFocus + ". Invert onto the passive 4:3 return substrate (" + gFocus + ") and evaluate the counterfactual DropGate constraint-removal probe on " + cFocus + " (removing rigid coupling sheds " + reliefBps + " bps of parasitic clamping load before adding parts, while norm-preserving *(3,-2) [N=+1] steps the decoupled load vector down cleanly)."
+        },
+        {
+          step: 2,
+          code: "PRELOAD_4142",
+          title: "Preload & Singularity Audit (" + beforeBps + " -> " + afterBps + " bps vs " + tCeiling + ")",
+          body: (overCeilingBefore
+            ? ("Coupled load (" + beforeBps + " bps) exceeds the 4142 bps ceiling" + (tripped135 ? (" and trips " + tWatchdog + " (180 deg head-on channel clash)") : "") + ".")
+            : ("Coupled load (" + beforeBps + " bps) sits inside the 4142 bps envelope" + (pins.clash180 ? " but suffers 180 deg bidirectional channel contention." : "."))) +
+            " Subtracting rigid coupling drops preload to " + afterBps + " bps (" +
+            (afterBps <= LAMINAR_FLOOR_BPS
+              ? "Laminar Drain <= 2500 bps"
+              : (afterBps < CUSHION_GEAR_BPS ? "Octave-Latch Band < 3431 bps (6,-4)" : "Squeeze-Film Cushion < 4142 bps (-1,1)")) + ")."
+        },
+        {
+          step: 3,
+          code: "ORTHO_1716",
+          title: "90 deg Orthogonal Axis Split (+) & 1716 bps Pilot (" + tWedge + ")",
+          body: "Decouple active " + dFocus + " (0 deg rail) from validation/evacuation/recovery (" + tSink + " on an independent 90 deg rail), and test an isolated ~17% (1716 bps) " + tWedge + " tranche before full cutover."
+        }
+      ];
+
+      LET terminals = {
+        T0: {
+          id: "T0",
+          title: "T0 — Return-Thread Subtraction (Drain to #@(0,0))",
+          summary: "Unbundle " + cFocus + " and let excess load vent directly into existing " + gFocus + " (" + tSink + ") with zero new components."
+        },
+        T1: {
+          id: "T1",
+          title: "T1 — 90 deg Orthogonal Split + 1716 bps Pilot",
+          summary: "Separate " + dFocus + " from conflicting traffic onto orthogonal channels (+) and prove throughput on a bounded ~17% (" + tWedge + ") pilot slice first."
+        },
+        T2: {
+          id: "T2",
+          title: "T2 — Buffered Bulkhead & Tick-3 Shear Guard",
+          summary: "Ring-fence " + bFocus + " behind a bounded " + tLoop + " cap and trip " + tWatchdog + " below 4142 bps while qualifying a parallel secondary rail."
+        },
+        T3: {
+          id: "T3",
+          title: "T3 — Clean Parallel Substrate Cutover",
+          summary: "Current carrier around " + bFocus + " is saturated (" + beforeBps + " bps); stand up an unencumbered parallel " + tGround + " rail and cut over atomically (" + tLock + ")."
+        }
+      };
+
+      RETURN {
+        pins: pins,
+        pinObservedMask: pinObservedMask,
+        observabilityProbe: observabilityProbe,
+        terms: terms,
+        skin: skinId,
+        regPair: regPair,
+        wire48: wire48,
+        beforeBps: beforeBps,
+        afterBps: afterBps,
+        reliefBps: reliefBps,
+        overCeilingBefore: overCeilingBefore,
+        overCeilingAfter: overCeilingAfter,
+        streakBefore: streakBefore,
+        tripped135: tripped135,
+        zBefore: zBefore,
+        zAfter: zAfter,
+        normBefore: normBefore,
+        normAfter: normAfter,
+        tapsBefore: tapsBefore,
+        tapsAfter: tapsAfter,
+        recommendedGate: recommendedGate,
+        steps: steps,
+        terminals: terminals
+      };
+    }
+  }
+
+  ! breaker problem_solver_proofs {
+    runtime_checks {
+      LET vectors = [
+        { drive: 1, barrier: 1, coupling: 0, ground: 1, clash180: 0 },
+        { drive: 28, barrier: 36, coupling: 42, ground: 14, clash180: 1 },
+        { drive: 64, barrier: 64, coupling: 63, ground: 64, clash180: 1 }
+      ];
+      FOR i IN 0 ..< vectors.length {
+        LET v = vectors[i];
+        LET enc = encodePinsPair(v);
+        LET dec = decodePinsPair(enc);
+        ASSERT(dec.drive == v.drive && dec.barrier == v.barrier && dec.coupling == v.coupling && dec.ground == v.ground && dec.clash180 == v.clash180);
+      }
+
+      LET audit = solveProblem({ drive: 30, barrier: 28, coupling: 44, ground: 18, clash180: 1 }, { skin: "simple" });
+      ASSERT(audit.overCeilingBefore && audit.tripped135);
+      ASSERT(audit.afterBps < audit.beforeBps && !audit.overCeilingAfter && audit.recommendedGate == "T1");
+
+      LET subAudit = solveProblem({ drive: 10, barrier: 12, coupling: 26, ground: 24, clash180: 0 }, { skin: "ece" });
+      ASSERT(subAudit.recommendedGate == "T0");
+
+      LET t2Audit = solveProblem({ drive: 12, barrier: 34, coupling: 20, ground: 14, clash180: 0 }, { skin: "mech" });
+      ASSERT(t2Audit.recommendedGate == "T2");
+
+      LET vendorAudit = solveProblem("Sole-source supplier demands an exclusive multi-year lock-in hike while urgent sprint delivery lacks a qualified backup channel.", { skin: "cs" });
+      ASSERT(vendorAudit.recommendedGate == "T3");
+
+      LET partialAudit = solveProblem("Checkout latency spikes hard during noon traffic bursts.", { skin: "cs" });
+      ASSERT(partialAudit.observabilityProbe && partialAudit.pinObservedMask != 15 && partialAudit.observabilityProbe.unobservedPins.length >= 1);
+
+      LET ratioSpec = pinsFromMeasuredRatios({ demand: 420, capacity: 250, lockShareBps: 6800, exhaustCap: 90, bidirectional: 1 });
+      LET ratioAudit = solveProblem(ratioSpec, { skin: "ece" });
+      ASSERT(ratioAudit.pinObservedMask == 15 && ratioAudit.observabilityProbe.fullyObserved && ratioAudit.overCeilingBefore);
+
+      LET badDec = false;
+      TRY { CALL decodePinsPair([8192, 0]); } CATCH (e1) { SET badDec = e1 INSTANCEOF RangeError; }
+      ASSERT(badDec);
+
+      LET badForeign = false;
+      TRY { CALL encodePinsPair({ foreignKey: 1 }); } CATCH (e2) { SET badForeign = e2 INSTANCEOF TypeError; }
+      ASSERT(badForeign);
+    }
+  }
+  SEAL LEN:34734 | BLK:256 | CRC16:0x6BBE | F257:199 | F65537:64141 | ECC62:DP9BGkG4mBeD9BH5Bc2viB9LEjYB5A4B3G8E3PM1gi6pMFA03a73B51Fd7x7FHv4TA50SBxjDFR0G0FjV6AhB9W6OsCm19oYADH9kl4bbEvI7Zt1DZ9dAAV93wa1IaF4F0H11009nL0X61rI9Pg8TgEhR6DwDWmFEAGGR00DGPbFFA89U6j9GF9DSgDjg61UGFU5uZE6BBjS4vMFNt2Hb2XBG3Y7XcDsa1d78JE0FfEaUFBz0i32re5uACy0EWu5DcABF8WD2JJAyyGD11cbGJPDz5Ec48SvEf66aMGxw1gE1RyB93BMjFjg2LFAfm9AF6rn8865kmEl2BRv9nXFUq1kT4TEBkb3WnCq36Y810487T7agCqm6DbEznAWVCxBFB22KBGOu4QN8ah50W1KkF6V
+}

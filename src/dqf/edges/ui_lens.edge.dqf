@@ -1,0 +1,18 @@
+-- ============================================================================
+-- src/dqf/edges/ui_lens.edge.dqf — Tier-0 Bidirectional Delta Undo Lens Lock
+-- ============================================================================
+
+EDGE ui_lens (
+  target: "src/ui_lens.js",
+  sha256: "6d7395446ff06dd53cbe21abee8b3862dd7ad5e0f76b654055ea8d024432bfce",
+  role: "reversible_ui_state_lens",
+  wasmParity: false,
+  rosetta: ["KERNEL", "L01", "L02", "S20", "S38"]
+) {
+  doc {
+    summary: "Snapshot-free (CLASS-21) bidirectional stepFwd/stepRev UI state lens & Ctrl+Z / Ctrl+Y minimal delta-receipt history."
+  }
+  PROVIDES_BRICKS ["ui.lens"]
+  CAPABILITIES ["Zero_Snapshot_Delta_Receipts"]
+  SEAL LEN:698 | BLK:256 | CRC16:0xC92C | F257:215 | F65537:56752 | ECC62:AI9DgwGOB
+}

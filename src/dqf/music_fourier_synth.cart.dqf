@@ -1,0 +1,1891 @@
+-- ============================================================================
+-- src/dqf/music_fourier_synth.cart.dqf — Native DQF Cyclotomic Q(zeta_8) FFT/IFFT,
+-- Line-5 Proth Number-Theoretic Transform (NTT), PADsynth (FS1) & Voice Foundry (VF1)
+-- Bricks: dqf.fourier_synth (FS1 94208..98303) + dqf.voice_foundry (VF1 98304..102399)
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, RAW_BLOCK == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.fourier_synth (
+  layer: 1,
+  kind: "codec",
+  socket: "pcm_source_int24",
+  pack: "studio_v4",
+  uiTitle: "FS1 Cyclotomic Fourier PADsynth",
+  presetAlias: "FS_PRESETS_4",
+  out: "src/music_fourier_synth.js",
+  installer: "install_music_fourier_synth",
+  inPin: "xx1_spec",
+  outPin: "xx1_code",
+  rosetta: ["KERNEL", "L01", "L04_EXT_PROTH_Z2", "S17", "S23", "S27", "S35", "S36"]
+) {
+  doc {
+    summary: "Pure-integer DQF Cyclotomic Q(zeta_8) Radix-2/Radix-8 FFT/IFFT, Rosetta Line-5 Proth Number-Theoretic Transform (NTT mod 15*2^27+1), and phase-coherent PADsynth spectral synthesizer across 8 studio instrument families (FS1 94208..98303).",
+    in: "12-bit FS1 spectral descriptor { voiceFamily: 0..7, bwSpread: 0..3, stiffnessMode: 0..3, attackEdge: 0..3, harmTilt: 0..3, nttRoomEnable: 0..1 } or FS1 hex",
+    out: "FS1 Chiral16 self-healing patch code + 48 kHz 24-bit zero-echo IFFT/NTT synthesized PCM buffers",
+    guards: [
+      "Bootstrap all dyadic FFT/IFFT twiddles strictly via Rosetta [KERNEL] P0 (zeta_8) and [S36] Tsirelson_L02 half-angle isqrt53 with 0 continuous trig and 0 floats.",
+      "Verify Rosetta Line-5 Proth NTT norm N(62493, 30758) == 15*2^27 + 1, [L04_EXT_PROTH_Z2] sqrt(2) mod P tap, and 0-LSB exact INTT(NTT(x)) == x identity.",
+      "Keep low fundamentals (< 380 Hz) single-bin pitch-locked while spreading upper partials via [S17] Weyl(-1,1) phase-coherent dual-IFFT envelopes."
+    ]
+  }
+
+  # lattice FS1 keyway(94208..98303, mask: 41789) {
+    / voiceFamily   : u3 = 0 "Spectral Voice Family" options: [[0, "0: Electric Guitar PAF"], [1, "1: Clean Neck Single-Coil"], [2, "2: Tight Palm-Mute Chug"], [3, "3: Sitka Acoustic Steel"], [4, "4: Picked SVT Electric Bass"], [5, "5: Drum Shell Bessel Modal"], [6, "6: B20 Bronze Cymbal Plate"], [7, "7: Drawbar Organ & Choir"]]
+    / bwSpread      : u2 = 0 "PADsynth Micro-Spread" options: [[0, "0: Locked Crystal"], [1, "1: Tight Wire (+-2c)"], [2, "2: Natural String (+-5c)"], [3, "3: Sympathetic Ensemble"]]
+    / stiffnessMode : u2 = 0 "Core Stiffness Dispersion" options: [[0, "0: Pure Harmonic"], [1, "1: Nickel-Wound Core"], [2, "2: Heavy Baritone Wire"], [3, "3: Plate/Shell Eigenmodes"]]
+    / attackEdge    : u2 = 2 "Pick & Chug Articulation" options: [[0, "0: Soft Finger/Legato"], [1, "1: Warm Rounded Pick"], [2, "2: Crisp 73-mil Tortex"], [3, "3: Sharp 114-mil Tight Chug"]]
+    / harmTilt      : u2 = 0 "Warmth & Wood Layer" options: [[0, "0: Crystal Ideal Clean DI"], [1, "1: Balanced Alder + H2"], [2, "2: Mahogany + Triode H2"], [3, "3: Thick Analog Tape Glow"]]
+    / nttRoomEnable : u1 = 0 "Line-5 Proth NTT Wood" options: [[0, "0: Dry Direct"], [1, "1: Exact NTT Early Wood"]]
+
+    @ preset fs_1990_paf_woody_guitar "Ideal Perfect Unified Guitar (0 Drift / 0 Phase Hash Datum)" {
+      voiceFamily: 0, bwSpread: 0, stiffnessMode: 0, attackEdge: 2, harmTilt: 0, nttRoomEnable: 0
+    }
+    @ preset fs_1990_clean_bell_neck "Ideal Neck+Mid Glassy Chime Guitar" {
+      voiceFamily: 1, bwSpread: 0, stiffnessMode: 0, attackEdge: 1, harmTilt: 0, nttRoomEnable: 0
+    }
+    @ preset fs_1990_sitka_acoustic "Fourier 3-Stage IFFT Sitka Steel Acoustic + NTT Wood" {
+      voiceFamily: 3, bwSpread: 2, stiffnessMode: 1, attackEdge: 2, harmTilt: 2, nttRoomEnable: 1
+    }
+    @ preset fs_1990_picked_svt_bass "Fourier 3-Stage IFFT Picked Drop-Tuned SVT Bass" {
+      voiceFamily: 4, bwSpread: 0, stiffnessMode: 0, attackEdge: 3, harmTilt: 1, nttRoomEnable: 0
+    }
+  }
+
+  / wedge z2Port   = bind("z2.p0_quadrature");
+  / wedge prngPort = bind("dqf.prng_weyl");
+  / wedge corePort = bind("dqf.music_core");
+
+  @ anchor datum #@(0, 0) {
+    voiceFamily: 0,
+    bwSpread: 0,
+    stiffnessMode: 0,
+    attackEdge: 2,
+    harmTilt: 0,
+    nttRoomEnable: 0
+  }
+
+  ^ incline SAMPLE_RATE : int[48000..48000] = 48000;
+  ^ incline FULL_SCALE_24 : int[8388607..8388607] = 8388607;
+  ^ incline VF1_BASE : int[98304..98304] (export: true) = 98304;
+  ^ incline VF1_SPAN : int[4096..4096] (export: true) = 4096;
+  ^ incline ONE_Q20 : int[1048576..1048576] = 1048576;
+  ^ incline Q22_ONE : int[4194304..4194304] = 4194304;
+  ^ incline Q24_BOOT : int[16777216..16777216] = 16777216;
+
+  ^ incline NTT_TRACK_A : int[62493..62493] = 62493;
+  ^ incline NTT_TRACK_B : int[30758..30758] = 30758;
+  ^ incline NTT_PRIME : int[2013265921..2013265921] (export: true) = 2013265921;
+  ^ incline NTT_K_ODD : int[15..15] = 15;
+  ^ incline NTT_TWO_EXP : int[27..27] = 27;
+
+  ^ incline SINGLE_N : int[2048..2048] = 2048;
+  ^ incline SINGLE_HALF : int[1024..1024] = 1024;
+  ^ incline PAD_N : int[16384..16384] = 16384;
+  ^ incline PAD_HALF : int[8192..8192] = 8192;
+
+  ^ incline VF_PRESETS_6 : table (export: true) = [
+    {
+      id: "vf_neutral_datum",
+      title: "Neutral 0-LSB Studio Datum (Bypass)",
+      spec: { evenOddMode: 1, combFocus: 1, harmonicDecay: 1, scoopCenter: 1, scoopDepth: 1, eqTilt: 1 }
+    },
+    {
+      id: "vf_warm_triode_wood",
+      title: "Warm H2 Triode Octave & Ribbon Silk",
+      spec: { evenOddMode: 2, combFocus: 1, harmonicDecay: 2, scoopCenter: 1, scoopDepth: 1, eqTilt: 2 }
+    },
+    {
+      id: "vf_tight_rock_scoop",
+      title: "Tight 520 Hz 4x12 Rock Wall Scoop",
+      spec: { evenOddMode: 2, combFocus: 3, harmonicDecay: 1, scoopCenter: 1, scoopDepth: 2, eqTilt: 0 }
+    },
+    {
+      id: "vf_deep_metal_contour",
+      title: "Deep 780 Hz Heavy Chug V-Scoop",
+      spec: { evenOddMode: 1, combFocus: 3, harmonicDecay: 0, scoopCenter: 2, scoopDepth: 3, eqTilt: 3 }
+    },
+    {
+      id: "vf_singing_vocal_lead",
+      title: "Singing Octave-Bloom Lead Mid Bark",
+      spec: { evenOddMode: 3, combFocus: 2, harmonicDecay: 2, scoopCenter: 0, scoopDepth: 0, eqTilt: 2 }
+    },
+    {
+      id: "vf_vocal_pocket_carve",
+      title: "1150 Hz Vocal-Pocket Rhythm Carve",
+      spec: { evenOddMode: 1, combFocus: 0, harmonicDecay: 1, scoopCenter: 3, scoopDepth: 2, eqTilt: 1 }
+    }
+  ];
+
+  ^ incline GTR_PAF_HARM32_Q14 : i16Table = [
+    16384, 13439,  9454,  8894,  6696,  4433,  2134,  3395,
+     1391,  1911,   773,  3637,   849,  1030,  1232,  3653,
+      475,  1023,   901,  3026,  1174,   599,  1626,   508,
+      417,   407,  1220,   308,   879,   258,   467,   352
+  ];
+
+  ^ incline GTR_CLEAN_HARM32_Q14 : i16Table = [
+    16384, 14120, 10680,  6120,  5840,  4920,  3180,  1420,
+     2890,  2410,  1980,  1120,  2140,  1680,  1390,   820,
+     1460,  1180,   940,   640,   980,   760,   610,   420,
+      540,   430,   360,   280,   310,   240,   190,   150
+  ];
+
+  ^ incline GTR_PALM_HARM32_Q14 : i16Table = [
+    16384, 14680, 10240,  7180,  4320,  2640,  1580,  1120,
+      740,   520,   360,   290,   210,   160,   120,    96,
+       72,    56,    44,    34,    26,    20,    16,    12,
+       10,     8,     6,     5,     4,     3,     2,     2
+  ];
+
+  ^ incline ACOUSTIC_SITKA_HARM32_Q14 : i16Table = [
+    16384, 14920, 11480,  9240,  7380,  5920,  4680,  3840,
+     3260,  2780,  2340,  1980,  1760,  1540,  1380,  1220,
+     1080,   960,   850,   760,   680,   610,   540,   480,
+      420,   370,   320,   280,   240,   210,   180,   150
+  ];
+
+  ^ incline BASS_PICKED_HARM32_Q14 : i16Table = [
+    16384, 13840,  8960,  6420,  4680,  3520,  2680,  2140,
+     1890,  2120,  2380,  2240,  1860,  1480,  1120,   860,
+      640,   480,   360,   270,   200,   150,   110,    84,
+       64,    48,    36,    26,    20,    14,    10,     8
+  ];
+
+  ^ incline ORGAN_CHOIR_HARM32_Q14 : i16Table = [
+    16384, 15200, 11800, 12900,  3200,  8600,  2100,  7400,
+     1800,  3400,  1200,  4200,   900,  1400,   760,  2800,
+      520,   680,   420,   920,   340,   410,   280,   740,
+      210,   180,   160,   220,   130,   110,    90,   140
+  ];
+
+  ^ incline DRUM_BESSEL_MODES16 : table = [
+    [1, 1, 16384],   [51, 32, 9840],  [137, 64, 7120], [147, 64, 6280],
+    [85, 32, 4640],  [187, 64, 3820], [101, 32, 3140], [7, 2, 2480],
+    [115, 32, 2120], [249, 64, 1740], [65, 16, 1420],  [133, 32, 1180],
+    [287, 64, 940],  [153, 32, 740],  [41, 8, 580],    [349, 64, 440]
+  ];
+
+  ^ incline CYMBAL_CHLADNI_MODES24 : table = [
+    [1000,  6200], [1347,  7800], [1729,  9400], [2183, 11600],
+    [2671, 13800], [3194, 15400], [3763, 16384], [4359, 15800],
+    [4987, 14900], [5641, 14100], [6329, 13200], [7043, 12400],
+    [7789, 11500], [8563, 10600], [9367,  9800], [10199, 8900],
+    [11057, 8100], [11943, 7300], [12859, 6500], [13801, 5700],
+    [14773, 4900], [15771, 4200], [16799, 3500], [17853, 2800]
+  ];
+
+  ^ incline DYADIC_COS_Q24 : i32Table = [0];
+  ^ incline DYADIC_SIN_Q24 : i32Table = [0];
+  ^ incline STUDIO_WOOD_ROOM64_Q14 : i32Table = [0];
+  ^ incline PROTH_TAP : table (export: true) = {
+    genA: 0, root27: 0, invRoot27: 0, zeta8Mod: 0, imagMod: 0, minusOneMod: 0, sqrt2Mod: 0
+  };
+  ^ incline FS_RUNTIME_STATE : table = {
+    p0InvSqrt2Q22: 0,
+    twiddleCache: null,
+    padTableCache: null,
+    padTableKeys: null,
+    vocalGlottalCache4: null,
+    drumModalCache3: null
+  };
+
+  init {
+    LET cosArr = NEW_I32(16);
+    LET sinArr = NEW_I32(16);
+    SET cosArr[1] = -Q24_BOOT;
+    SET sinArr[1] = 0;
+    SET cosArr[2] = 0;
+    SET sinArr[2] = Q24_BOOT;
+    FOR m IN 3 ..= 15 {
+      LET prevC = cosArr[m - 1];
+      SET cosArr[m] = roundIsqrt53Fs(TRUNC_DIV(Q24_BOOT * (Q24_BOOT + prevC) + 1, 2));
+      SET sinArr[m] = roundIsqrt53Fs(TRUNC_DIV(Q24_BOOT * (Q24_BOOT - prevC) + 1, 2));
+    }
+    SET DYADIC_COS_Q24 = cosArr;
+    SET DYADIC_SIN_Q24 = sinArr;
+    SET FS_RUNTIME_STATE.p0InvSqrt2Q22 = divRoundSymFs(DYADIC_COS_Q24[3], 4);
+    SET FS_RUNTIME_STATE.twiddleCache = EMPTY_MAP();
+    SET FS_RUNTIME_STATE.padTableCache = EMPTY_MAP();
+    SET FS_RUNTIME_STATE.padTableKeys = [];
+    SET FS_RUNTIME_STATE.vocalGlottalCache4 = [null, null, null, null];
+    SET FS_RUNTIME_STATE.drumModalCache3 = [null, null, null];
+
+    LET wood64 = NEW_I32(64);
+    SET wood64[0] = 14680;
+    SET wood64[7] = 1840;
+    SET wood64[11] = -1420;
+    SET wood64[17] = 1620;
+    SET wood64[23] = -1180;
+    SET wood64[29] = 980;
+    SET wood64[37] = -820;
+    SET wood64[43] = 690;
+    SET wood64[53] = -540;
+    SET wood64[61] = 410;
+    SET STUDIO_WOOD_ROOM64_Q14 = wood64;
+
+    SET PROTH_TAP = initProthQzeta8TapFs();
+  }
+
+  > gradient encodeFs12 (params: ["specOrCode"], role: "mesh") {
+    = MESH {
+      RETURN encodeFS1Strict(specOrCode);
+    }
+  }
+
+  > gradient decodeFs12 (params: ["codeOrHex"], role: "diverge_view") {
+    = MESH {
+      RETURN decodeFS1Strict(codeOrHex);
+    }
+  }
+
+  > gradient normalizeVfSpec (params: ["raw"], role: "mesh") {
+    = MESH {
+      LET s = raw || {};
+      RETURN {
+        evenOddMode: CLAMP_INT(s.evenOddMode == undefined ? 1 : TRUNC_INT(s.evenOddMode), 0, 3),
+        combFocus: CLAMP_INT(s.combFocus == undefined ? 1 : TRUNC_INT(s.combFocus), 0, 3),
+        harmonicDecay: CLAMP_INT(s.harmonicDecay == undefined ? 1 : TRUNC_INT(s.harmonicDecay), 0, 3),
+        scoopCenter: CLAMP_INT(s.scoopCenter == undefined ? 1 : TRUNC_INT(s.scoopCenter), 0, 3),
+        scoopDepth: CLAMP_INT(s.scoopDepth == undefined ? 1 : TRUNC_INT(s.scoopDepth), 0, 3),
+        eqTilt: CLAMP_INT(s.eqTilt == undefined ? 1 : TRUNC_INT(s.eqTilt), 0, 3)
+      };
+    }
+  }
+
+  > gradient isNeutralVfSpec (params: ["raw"], role: "diverge_view") {
+    = MESH {
+      IF (!raw) { RETURN true; }
+      LET s = normalizeVfSpec(raw);
+      RETURN s.evenOddMode == 1 &&
+        s.combFocus == 1 &&
+        s.harmonicDecay == 1 &&
+        s.scoopCenter == 1 &&
+        s.scoopDepth == 1 &&
+        s.eqTilt == 1;
+    }
+  }
+
+  > gradient roundIsqrt53Fs (params: ["xIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET x = xIn <= 0 ? 0 : TRUNC_INT(xIn);
+      IF (x == 0) { RETURN 0; }
+      LET r = z2Port.ops.isqrt53(x);
+      IF ((x - r * r) > r) {
+        SET r = r + 1;
+      }
+      RETURN r;
+    }
+  }
+
+  > gradient divRoundSymFs (params: ["val", "scale"], role: "diverge_view", export: false) {
+    = MESH {
+      LET half = TRUNC_DIV(scale, 2);
+      IF (val >= 0) {
+        RETURN CLEAN_ZERO(TRUNC_DIV(val + half, scale));
+      }
+      RETURN CLEAN_ZERO(-TRUNC_DIV((-val) + half, scale));
+    }
+  }
+
+  > gradient phiCarryDivInto (params: ["rawProduct", "scalePow2", "remArr", "remSlot"], role: "damper") {
+    ? DAMPER {
+      LET acc = rawProduct + remArr[remSlot];
+      LET rem = EUCLID_MOD(acc, scalePow2);
+      SET remArr[remSlot] = CLEAN_ZERO(rem);
+      LET out = TRUNC_DIV(acc - rem, scalePow2);
+      RETURN CLEAN_ZERO(out);
+    }
+  }
+
+  > gradient mulModP (params: ["aIn", "bIn"], role: "mesh") {
+    = MESH {
+      LET a = EUCLID_MOD(aIn, NTT_PRIME);
+      LET b = EUCLID_MOD(bIn, NTT_PRIME);
+      LET aHi = TRUNC_DIV(a, 32768);
+      LET aLo = a - aHi * 32768;
+      LET hiTerm = (aHi * b) % NTT_PRIME;
+      RETURN CLEAN_ZERO((hiTerm * 32768 + aLo * b) % NTT_PRIME);
+    }
+  }
+
+  > gradient modPowP (params: ["baseIn", "expIn"], role: "mesh") {
+    = MESH {
+      LET res = 1;
+      LET b = EUCLID_MOD(baseIn, NTT_PRIME);
+      LET e = MAX_INT(0, TRUNC_INT(expIn || 0));
+      WHILE_BOUNDED (e > 0, 64) {
+        IF ((e & 1) != 0) {
+          SET res = mulModP(res, b);
+        }
+        SET b = mulModP(b, b);
+        SET e = TRUNC_DIV(e, 2);
+      }
+      RETURN res;
+    }
+  }
+
+  > gradient initProthQzeta8TapFs (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET halfOrder = TRUNC_DIV(NTT_PRIME - 1, 2);
+      LET genA = 2;
+      WHILE_BOUNDED (genA < 97, 100) {
+        IF (modPowP(genA, halfOrder) == (NTT_PRIME - 1)) {
+          BREAK;
+        }
+        SET genA = genA + 1;
+      }
+      LET x0 = modPowP(genA, NTT_K_ODD);
+      LET x24 = modPowP(x0, 16777216);
+      LET x25 = modPowP(x0, 33554432);
+      LET x26 = modPowP(x0, 67108864);
+      LET sqrt2Mod = mulModP(x24, (1 + NTT_PRIME - x25) % NTT_PRIME);
+      RETURN {
+        genA: genA,
+        root27: x0,
+        invRoot27: modPowP(x0, NTT_PRIME - 2),
+        zeta8Mod: x24,
+        imagMod: x25,
+        minusOneMod: x26,
+        sqrt2Mod: sqrt2Mod
+      };
+    }
+  }
+
+  > gradient getTwiddlePlan (params: ["nIn"], role: "mesh") {
+    = MESH {
+      LET n = TRUNC_INT(nIn || 1024);
+      IF (n < 4 || (n & (n - 1)) != 0 || n > 32768) {
+        RAISE_RANGE("dqf.fourier_synth: FFT size must be power of 2 in [4..32768], got " + STR_VAL(n));
+      }
+      LET cache = FS_RUNTIME_STATE.twiddleCache;
+      LET nKey = STR_VAL(n);
+      IF (cache[nKey]) {
+        RETURN cache[nKey];
+      }
+
+      LET logN = 0;
+      LET tmp = n;
+      WHILE_BOUNDED (tmp > 1, 32) {
+        SET tmp = TRUNC_DIV(tmp, 2);
+        SET logN = logN + 1;
+      }
+
+      LET bitRev = NEW_I32(n);
+      FOR i IN 0 ..< n {
+        LET rev = 0;
+        LET x = i;
+        FOR b IN 0 ..< logN {
+          SET rev = SHL_I32(rev, 1) | (x & 1);
+          SET x = SHR_U32(x, 1);
+        }
+        SET bitRev[i] = rev;
+      }
+
+      LET halfN = TRUNC_DIV(n, 2);
+      LET cos24 = NEW_I32(halfN);
+      LET sin24 = NEW_I32(halfN);
+      SET cos24[0] = Q24_BOOT;
+      SET sin24[0] = 0;
+      IF (n >= 4) {
+        LET qIdx = TRUNC_DIV(n, 4);
+        SET cos24[qIdx] = 0;
+        SET sin24[qIdx] = Q24_BOOT;
+      }
+      IF (n >= 8) {
+        LET eIdx = TRUNC_DIV(n, 8);
+        SET cos24[eIdx] = DYADIC_COS_Q24[3];
+        SET sin24[eIdx] = DYADIC_SIN_Q24[3];
+        SET cos24[3 * eIdx] = -DYADIC_COS_Q24[3];
+        SET sin24[3 * eIdx] = DYADIC_SIN_Q24[3];
+      }
+      FOR level IN 4 ..= logN {
+        LET stride = TRUNC_DIV(n, SHL_I32(1, level - 1));
+        LET halfStride = TRUNC_DIV(stride, 2);
+        LET gC = DYADIC_COS_Q24[level];
+        LET gS = DYADIC_SIN_Q24[level];
+        FOR base IN 0 ..< halfN STEP stride {
+          LET c0 = cos24[base];
+          LET s0 = sin24[base];
+          SET cos24[base + halfStride] = divRoundSymFs(c0 * gC - s0 * gS, Q24_BOOT);
+          SET sin24[base + halfStride] = divRoundSymFs(c0 * gS + s0 * gC, Q24_BOOT);
+        }
+      }
+
+      LET cosQ22 = NEW_I32(halfN);
+      LET sinQ22 = NEW_I32(halfN);
+      FOR k IN 0 ..< halfN {
+        SET cosQ22[k] = divRoundSymFs(cos24[k], 4);
+        SET sinQ22[k] = divRoundSymFs(sin24[k], 4);
+      }
+
+      LET plan = { n: n, logN: logN, halfN: halfN, bitRev: bitRev, cosQ22: cosQ22, sinQ22: sinQ22 };
+      SET cache[nKey] = plan;
+      RETURN plan;
+    }
+  }
+
+  > gradient transformComplexQ22Into (params: ["reArr", "imArr", "inverseFlag", "scaleByN"], role: "mesh") {
+    = MESH {
+      LET n = reArr.length;
+      LET plan = getTwiddlePlan(n);
+      LET bitRev = plan.bitRev;
+      LET cosQ22 = plan.cosQ22;
+      LET sinQ22 = plan.sinQ22;
+      LET isInv = BOOL_VAL(inverseFlag);
+      LET p0InvSqrt2 = FS_RUNTIME_STATE.p0InvSqrt2Q22;
+
+      FOR i IN 0 ..< n {
+        LET j = bitRev[i];
+        IF (j > i) {
+          LET tr0 = reArr[i];
+          SET reArr[i] = reArr[j];
+          SET reArr[j] = tr0;
+          LET ti0 = imArr[i];
+          SET imArr[i] = imArr[j];
+          SET imArr[j] = ti0;
+        }
+      }
+
+      FOR b2 IN 0 ..< n STEP 2 {
+        LET uR2 = reArr[b2];
+        LET uI2 = imArr[b2];
+        LET vR2 = reArr[b2 + 1];
+        LET vI2 = imArr[b2 + 1];
+        SET reArr[b2] = uR2 + vR2;
+        SET imArr[b2] = uI2 + vI2;
+        SET reArr[b2 + 1] = uR2 - vR2;
+        SET imArr[b2 + 1] = uI2 - vI2;
+      }
+
+      IF (n >= 4) {
+        FOR b4 IN 0 ..< n STEP 4 {
+          LET u0R = reArr[b4];
+          LET u0I = imArr[b4];
+          LET v0R = reArr[b4 + 2];
+          LET v0I = imArr[b4 + 2];
+          SET reArr[b4] = u0R + v0R;
+          SET imArr[b4] = u0I + v0I;
+          SET reArr[b4 + 2] = u0R - v0R;
+          SET imArr[b4 + 2] = u0I - v0I;
+
+          LET u1R = reArr[b4 + 1];
+          LET u1I = imArr[b4 + 1];
+          LET v1R = reArr[b4 + 3];
+          LET v1I = imArr[b4 + 3];
+          LET t1R = isInv ? -v1I : v1I;
+          LET t1I = isInv ? v1R : -v1R;
+          SET reArr[b4 + 1] = u1R + t1R;
+          SET imArr[b4 + 1] = u1I + t1I;
+          SET reArr[b4 + 3] = u1R - t1R;
+          SET imArr[b4 + 3] = u1I - t1I;
+        }
+      }
+
+      IF (n >= 8) {
+        FOR b8 IN 0 ..< n STEP 8 {
+          LET a0R = reArr[b8];
+          LET a0I = imArr[b8];
+          LET c0R = reArr[b8 + 4];
+          LET c0I = imArr[b8 + 4];
+          SET reArr[b8] = a0R + c0R;
+          SET imArr[b8] = a0I + c0I;
+          SET reArr[b8 + 4] = a0R - c0R;
+          SET imArr[b8 + 4] = a0I - c0I;
+
+          LET a1R = reArr[b8 + 1];
+          LET a1I = imArr[b8 + 1];
+          LET c1R = reArr[b8 + 5];
+          LET c1I = imArr[b8 + 5];
+          LET p1R = isInv ? divRoundSymFs((c1R - c1I) * p0InvSqrt2, Q22_ONE) : divRoundSymFs((c1R + c1I) * p0InvSqrt2, Q22_ONE);
+          LET p1I = isInv ? divRoundSymFs((c1R + c1I) * p0InvSqrt2, Q22_ONE) : divRoundSymFs((c1I - c1R) * p0InvSqrt2, Q22_ONE);
+          SET reArr[b8 + 1] = a1R + p1R;
+          SET imArr[b8 + 1] = a1I + p1I;
+          SET reArr[b8 + 5] = a1R - p1R;
+          SET imArr[b8 + 5] = a1I - p1I;
+
+          LET a2R = reArr[b8 + 2];
+          LET a2I = imArr[b8 + 2];
+          LET c2R = reArr[b8 + 6];
+          LET c2I = imArr[b8 + 6];
+          LET p2R = isInv ? -c2I : c2I;
+          LET p2I = isInv ? c2R : -c2R;
+          SET reArr[b8 + 2] = a2R + p2R;
+          SET imArr[b8 + 2] = a2I + p2I;
+          SET reArr[b8 + 6] = a2R - p2R;
+          SET imArr[b8 + 6] = a2I - p2I;
+
+          LET a3R = reArr[b8 + 3];
+          LET a3I = imArr[b8 + 3];
+          LET c3R = reArr[b8 + 7];
+          LET c3I = imArr[b8 + 7];
+          LET p3R = isInv ? divRoundSymFs((-c3R - c3I) * p0InvSqrt2, Q22_ONE) : divRoundSymFs((c3I - c3R) * p0InvSqrt2, Q22_ONE);
+          LET p3I = isInv ? divRoundSymFs((c3R - c3I) * p0InvSqrt2, Q22_ONE) : divRoundSymFs((-c3R - c3I) * p0InvSqrt2, Q22_ONE);
+          SET reArr[b8 + 3] = a3R + p3R;
+          SET imArr[b8 + 3] = a3I + p3I;
+          SET reArr[b8 + 7] = a3R - p3R;
+          SET imArr[b8 + 7] = a3I - p3I;
+        }
+      }
+
+      LET len = 16;
+      WHILE_BOUNDED (len <= n, 24) {
+        LET halfLen = SHR_U32(len, 1);
+        LET twStep = TRUNC_DIV(n, len);
+        FOR base IN 0 ..< n STEP len {
+          LET u0r = reArr[base];
+          LET u0i = imArr[base];
+          LET v0r = reArr[base + halfLen];
+          LET v0i = imArr[base + halfLen];
+          SET reArr[base] = u0r + v0r;
+          SET imArr[base] = u0i + v0i;
+          SET reArr[base + halfLen] = u0r - v0r;
+          SET imArr[base + halfLen] = u0i - v0i;
+
+          FOR m IN 1 ..< halfLen {
+            LET twIdx = m * twStep;
+            LET wR = cosQ22[twIdx];
+            LET wI = isInv ? sinQ22[twIdx] : -sinQ22[twIdx];
+            LET idxU = base + m;
+            LET idxV = idxU + halfLen;
+            LET uR = reArr[idxU];
+            LET uI = imArr[idxU];
+            LET vR = reArr[idxV];
+            LET vI = imArr[idxV];
+            LET tR = divRoundSymFs(vR * wR - vI * wI, Q22_ONE);
+            LET tI = divRoundSymFs(vR * wI + vI * wR, Q22_ONE);
+            SET reArr[idxU] = uR + tR;
+            SET imArr[idxU] = uI + tI;
+            SET reArr[idxV] = uR - tR;
+            SET imArr[idxV] = uI - tI;
+          }
+        }
+        SET len = len * 2;
+      }
+
+      IF (scaleByN) {
+        FOR s IN 0 ..< n {
+          SET reArr[s] = divRoundSymFs(reArr[s], n);
+          SET imArr[s] = divRoundSymFs(imArr[s], n);
+        }
+      }
+      RETURN { re: reArr, im: imArr };
+    }
+  }
+
+  > gradient synthesizeCoherentRealWavesIfft (params: ["nSize", "posReArrList", "posImArrList", "targetPeak24"], role: "mesh", export: false) {
+    = MESH {
+      LET n = TRUNC_INT(nSize || 2048);
+      LET halfN = TRUNC_DIV(n, 2);
+      LET count = posReArrList.length;
+      LET rawWaves = [];
+      LET pkRef = 1;
+
+      FOR sIdx IN 0 ..< count {
+        LET posBinRe = posReArrList[sIdx];
+        LET posBinIm = posImArrList[sIdx];
+        LET re = NEW_I32(n);
+        LET im = NEW_I32(n);
+        LET lim = MIN_INT(halfN - 1, posBinRe.length - 1);
+        FOR k IN 1 ..= lim {
+          LET br = posBinRe[k];
+          LET bi = posBinIm[k];
+          IF (br != 0 || bi != 0) {
+            SET re[k] = br;
+            SET im[k] = bi;
+            SET re[n - k] = br;
+            SET im[n - k] = -bi;
+          }
+        }
+        CALL transformComplexQ22Into(re, im, true, false);
+        LET sum = 0;
+        FOR i IN 0 ..< n {
+          SET sum = sum + re[i];
+        }
+        LET mean = TRUNC_DIV(sum, n);
+        LET centered = NEW_I32(n);
+        FOR j IN 0 ..< n {
+          LET c = re[j] - mean;
+          SET centered[j] = c;
+          LET ac = c < 0 ? -c : c;
+          IF (sIdx == 0 && ac > pkRef) {
+            SET pkRef = ac;
+          }
+        }
+        CALL rawWaves.push(centered);
+      }
+
+      LET pkTarget = CLAMP_INT(targetPeak24 || 2097152, 1024, FULL_SCALE_24);
+      LET outList = [];
+      FOR w IN 0 ..< count {
+        LET src = rawWaves[w];
+        LET dst = NEW_I32(n);
+        FOR m IN 0 ..< n {
+          SET dst[m] = CLEAN_ZERO(TRUNC_DIV(src[m] * pkTarget, pkRef));
+        }
+        CALL outList.push(dst);
+      }
+      RETURN outList;
+    }
+  }
+
+  > gradient synthesizeRealWaveFromBinsIfft (params: ["nSize", "posBinRe", "posBinIm", "targetPeak24"], role: "mesh") {
+    = MESH {
+      RETURN synthesizeCoherentRealWavesIfft(nSize, [posBinRe], [posBinIm], targetPeak24)[0];
+    }
+  }
+
+  > gradient nttTransformInto (params: ["arr", "inverseFlag"], role: "mesh") {
+    = MESH {
+      LET n = arr.length;
+      LET plan = getTwiddlePlan(n);
+      LET bitRev = plan.bitRev;
+      FOR i IN 0 ..< n {
+        LET j = bitRev[i];
+        IF (j > i) {
+          LET t0 = arr[i];
+          SET arr[i] = arr[j];
+          SET arr[j] = t0;
+        }
+      }
+      LET baseRoot = inverseFlag ? PROTH_TAP.invRoot27 : PROTH_TAP.root27;
+      LET two27 = 134217728;
+      LET len = 2;
+      WHILE_BOUNDED (len <= n, 24) {
+        LET halfLen = SHR_U32(len, 1);
+        LET shiftExp = TRUNC_DIV(two27, len);
+        LET wLen = modPowP(baseRoot, shiftExp);
+        FOR base IN 0 ..< n STEP len {
+          LET w = 1;
+          FOR k IN 0 ..< halfLen {
+            LET u = arr[base + k];
+            LET v = mulModP(arr[base + k + halfLen], w);
+            LET sum = u + v;
+            IF (sum >= NTT_PRIME) { SET sum = sum - NTT_PRIME; }
+            LET diff = u - v;
+            IF (diff < 0) { SET diff = diff + NTT_PRIME; }
+            SET arr[base + k] = sum;
+            SET arr[base + k + halfLen] = diff;
+            SET w = mulModP(w, wLen);
+          }
+        }
+        SET len = len * 2;
+      }
+      IF (inverseFlag) {
+        LET invN = modPowP(n, NTT_PRIME - 2);
+        FOR m IN 0 ..< n {
+          SET arr[m] = mulModP(arr[m], invN);
+        }
+      }
+      RETURN arr;
+    }
+  }
+
+  > gradient convolveNttExactInt24 (params: ["sigArr", "irQ14Arr", "normDivIn"], role: "mesh") {
+    = MESH {
+      LET nSig = sigArr ? sigArr.length : 0;
+      LET nIr = irQ14Arr ? irQ14Arr.length : 0;
+      LET out = NEW_I32(nSig);
+      IF (nSig == 0 || nIr == 0) { RETURN out; }
+      LET normDiv = MAX_INT(1, TRUNC_INT(normDivIn || 16384));
+
+      LET blockN = 256;
+      WHILE_BOUNDED (blockN < nIr * 2 && blockN < 8192, 16) {
+        SET blockN = blockN * 2;
+      }
+      LET stepL = blockN - nIr + 1;
+
+      LET hMod = NEW_I32(blockN);
+      FOR h IN 0 ..< nIr {
+        LET hv = TRUNC_INT(irQ14Arr[h] || 0);
+        SET hMod[h] = hv < 0 ? (hv + NTT_PRIME) : hv;
+      }
+      CALL nttTransformInto(hMod, false);
+
+      LET fullLen = nSig + nIr;
+      LET accLo = NEW_I32(fullLen);
+      LET accHi = NEW_I32(fullLen);
+      LET bufLo = NEW_I32(blockN);
+      LET bufHi = NEW_I32(blockN);
+
+      FOR pos IN 0 ..< nSig STEP stepL {
+        LET chunkEnd = MIN_INT(nSig, pos + stepL);
+        FOR z IN 0 ..< blockN {
+          SET bufLo[z] = 0;
+          SET bufHi[z] = 0;
+        }
+        FOR s IN pos ..< chunkEnd {
+          LET v = TRUNC_INT(sigArr[s] || 0);
+          LET vLo = v % 4096;
+          LET vHi = TRUNC_DIV(v - vLo, 4096);
+          LET kIdx = s - pos;
+          SET bufLo[kIdx] = vLo < 0 ? (vLo + NTT_PRIME) : vLo;
+          SET bufHi[kIdx] = vHi < 0 ? (vHi + NTT_PRIME) : vHi;
+        }
+        CALL nttTransformInto(bufLo, false);
+        CALL nttTransformInto(bufHi, false);
+        FOR b IN 0 ..< blockN {
+          LET hm = hMod[b];
+          SET bufLo[b] = mulModP(bufLo[b], hm);
+          SET bufHi[b] = mulModP(bufHi[b], hm);
+        }
+        CALL nttTransformInto(bufLo, true);
+        CALL nttTransformInto(bufHi, true);
+
+        LET halfP = TRUNC_DIV(NTT_PRIME, 2);
+        LET copyLim = MIN_INT(blockN, fullLen - pos);
+        FOR c IN 0 ..< copyLim {
+          LET rLo = bufLo[c] > halfP ? (bufLo[c] - NTT_PRIME) : bufLo[c];
+          LET rHi = bufHi[c] > halfP ? (bufHi[c] - NTT_PRIME) : bufHi[c];
+          SET accLo[pos + c] = accLo[pos + c] + rLo;
+          SET accHi[pos + c] = accHi[pos + c] + rHi;
+        }
+      }
+
+      LET remNtt = NEW_I32(1);
+      FOR i IN 0 ..< nSig {
+        LET wide = accHi[i] * 4096 + accLo[i];
+        LET scaled = (normDiv & (normDiv - 1)) == 0
+          ? phiCarryDivInto(wide, normDiv, remNtt, 0)
+          : TRUNC_DIV(wide, normDiv);
+        SET out[i] = CLAMP_INT(scaled, -FULL_SCALE_24, FULL_SCALE_24);
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient getHarmonicProfileForFamily (params: ["familyIdx"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (familyIdx == 1) { RETURN GTR_CLEAN_HARM32_Q14; }
+      IF (familyIdx == 2) { RETURN GTR_PALM_HARM32_Q14; }
+      IF (familyIdx == 3) { RETURN ACOUSTIC_SITKA_HARM32_Q14; }
+      IF (familyIdx == 4) { RETURN BASS_PICKED_HARM32_Q14; }
+      IF (familyIdx == 7) { RETURN ORGAN_CHOIR_HARM32_Q14; }
+      RETURN GTR_PAF_HARM32_Q14;
+    }
+  }
+
+  > gradient decorrelatedPhaseCosSinQ14 (params: ["seedA", "seedB"], role: "diverge_view", export: false) {
+    = MESH {
+      LET plan = getTwiddlePlan(PAD_N);
+      LET coreOps = corePort.ops;
+      LET w2378 = coreOps.stepWeyl2378((seedA & 4095) + 17);
+      LET a239 = coreOps.AMMANN_239[(seedA + seedB) % 239];
+      LET hMix = prngPort.ops.mixU32(TO_U32((IMUL32(seedA + 1, 2246822519) ^ IMUL32(seedB + 11, 3266489917)) + w2378 * 7919 + a239 * 65537));
+      LET phIdx = hMix & (PAD_N - 1);
+      LET half = PAD_HALF;
+      LET c22 = phIdx < half ? plan.cosQ22[phIdx] : -plan.cosQ22[phIdx - half];
+      LET s22 = phIdx < half ? plan.sinQ22[phIdx] : -plan.sinQ22[phIdx - half];
+      RETURN [divRoundSymFs(c22, 256), divRoundSymFs(s22, 256)];
+    }
+  }
+
+  > gradient computeIdealCleanGuitarHarmQ14 (params: ["h", "fT", "fam", "atk", "warmthIdx"], role: "diverge_view", export: false) {
+    = MESH {
+      LET plan2k = getTwiddlePlan(SINGLE_N);
+      LET sinTbl = plan2k.sinQ22;
+      LET divSq = fT >= 2400 ? 3 : (fT >= 1500 ? 6 : 11);
+      LET wire14 = TRUNC_DIV(16384 * 24, 18 + 6 * h + TRUNC_DIV(h * h, divSq));
+
+      LET pickPos1024 = [224, 176, 138, 104][atk];
+      IF (fam == 1) {
+        SET pickPos1024 = pickPos1024 + 26;
+      } ELIF (fam == 2) {
+        SET pickPos1024 = atk == 3 ? 78 : 92;
+      }
+      LET sinPick22 = sinTbl[(h * pickPos1024) & 1023];
+      LET pickComb10 = 360 + TRUNC_DIV(664 * sinPick22, Q22_ONE);
+      LET bevelCoeff = [9, 3, 1, 0][atk];
+      LET bevel10 = TRUNC_DIV(1048576, 1024 + bevelCoeff * h * h);
+      LET amp14 = TRUNC_DIV(TRUNC_DIV(wire14 * pickComb10, 1024) * bevel10, 1024);
+
+      LET coilComb10 = 1024;
+      IF (fam == 1) {
+        LET sNeck = sinTbl[(h * 248) & 1023];
+        LET sMid = sinTbl[(h * 166) & 1023];
+        SET coilComb10 = 340 + TRUNC_DIV(684 * TRUNC_DIV(sNeck + sMid, 2), Q22_ONE);
+      } ELSE {
+        LET sBob1 = sinTbl[(h * 96) & 1023];
+        LET sBob2 = sinTbl[(h * 128) & 1023];
+        SET coilComb10 = 360 + TRUNC_DIV(664 * TRUNC_DIV(sBob1 + sBob2, 2), Q22_ONE);
+      }
+      SET amp14 = TRUNC_DIV(amp14 * coilComb10, 1024);
+      IF (h == 1) {
+        SET amp14 = TRUNC_DIV(amp14 * 1280, 1024);
+      }
+
+      LET freqHz = TRUNC_DIV(fT * h, 10);
+      IF (fam == 2) {
+        LET pmStiff = atk == 3 ? 58 : (atk == 2 ? 42 : 30);
+        LET hm1 = h - 1;
+        SET amp14 = TRUNC_DIV(amp14 * 1024, 1024 + hm1 * hm1 * pmStiff);
+        IF (freqHz >= 90 && freqHz <= 270) {
+          SET amp14 = TRUNC_DIV(amp14 * 1240, 1024);
+        }
+      }
+
+      IF (fam == 1 && freqHz >= 1650 && freqHz <= 5600) {
+        LET dClean = ABS_INT(freqHz - 3350);
+        LET pkClean10 = 1024 + TRUNC_DIV((1950 - MIN_INT(1950, dClean)) * 680, 1950);
+        SET amp14 = TRUNC_DIV(amp14 * pkClean10, 1024);
+      } ELIF (fam == 0 && freqHz >= 1100 && freqHz <= 4200) {
+        LET dPaf = ABS_INT(freqHz - 2380);
+        LET pkPaf10 = 1024 + TRUNC_DIV((1550 - MIN_INT(1550, dPaf)) * 780, 1550);
+        SET amp14 = TRUNC_DIV(amp14 * pkPaf10, 1024);
+      } ELIF (fam == 0 && freqHz < 110) {
+        SET amp14 = TRUNC_DIV(amp14 * 830, 1024);
+      }
+
+      LET woodBoost10 = [1024, 1180, 1360, 1540][warmthIdx];
+      LET airTilt10 = [1380, 1024, 760, 540][warmthIdx];
+      IF (freqHz >= 140 && freqHz <= 460 && warmthIdx > 0) {
+        SET amp14 = TRUNC_DIV(amp14 * woodBoost10, 1024);
+      }
+      IF (h >= 4) {
+        LET mixTilt10 = 1024 + TRUNC_DIV((airTilt10 - 1024) * MIN_INT(14, h - 3), 14);
+        SET amp14 = TRUNC_DIV(amp14 * mixTilt10, 1024);
+      }
+      RETURN CLAMP_INT(amp14, 0, 28000);
+    }
+  }
+
+  > gradient getDualPadTables (params: ["freqTenthsIn", "fsCfg", "optVfCfg"], role: "mesh") {
+    = MESH {
+      LET fT = CLAMP_INT(freqTenthsIn || 1100, 280, 14000);
+      LET fam = CLAMP_INT(fsCfg.voiceFamily, 0, 7);
+      LET bw = CLAMP_INT(fsCfg.bwSpread, 0, 3);
+      LET stiff = CLAMP_INT(fsCfg.stiffnessMode, 0, 3);
+      LET tilt = CLAMP_INT(fsCfg.harmTilt, 0, 3);
+      LET atk = CLAMP_INT(fsCfg.attackEdge, 0, 3);
+      LET vf = normalizeVfSpec(optVfCfg);
+      LET hasVfHarm = (vf.evenOddMode != 1 || vf.combFocus != 1 || vf.harmonicDecay != 1);
+      LET isInharmModal = (fam == 5 || fam == 6);
+
+      LET maxHarmSafe = CLAMP_INT(TRUNC_DIV(202000, MAX_INT(280, fT)), 2, 40);
+      LET pitchZone = TRUNC_DIV(fT, 180);
+      LET cyclesC0 = isInharmModal
+        ? CLAMP_INT(TRUNC_DIV(fT * PAD_N + 240000, SAMPLE_RATE * 10), 6, 1200)
+        : 1;
+      LET cacheKey = fam + ":" + bw + ":" + stiff + ":" + tilt + ":" + atk + ":" + fT +
+        (hasVfHarm ? (":vf" + vf.evenOddMode + "_" + vf.combFocus + "_" + vf.harmonicDecay) : "");
+      LET padCache = FS_RUNTIME_STATE.padTableCache;
+      LET padKeys = FS_RUNTIME_STATE.padTableKeys;
+      IF (padCache[cacheKey]) {
+        RETURN padCache[cacheKey];
+      }
+
+      LET tiltHighQ10 = [1260, 1024, 860, 710][tilt];
+      LET entry = null;
+
+      IF (isInharmModal) {
+        LET tblFreqModal = TRUNC_DIV(cyclesC0 * SAMPLE_RATE * 10, PAD_N);
+        LET mAtRe = NEW_I32(PAD_HALF);
+        LET mAtIm = NEW_I32(PAD_HALF);
+        LET mBdRe = NEW_I32(PAD_HALF);
+        LET mBdIm = NEW_I32(PAD_HALF);
+        LET mTlRe = NEW_I32(PAD_HALF);
+        LET mTlIm = NEW_I32(PAD_HALF);
+        LET bellMQ10 = [1024, 240, 92, 32];
+        LET modes = fam == 5 ? DRUM_BESSEL_MODES16 : CYMBAL_CHLADNI_MODES24;
+        FOR mi IN 0 ..< modes.length {
+          LET isRat3 = modes[mi].length == 3;
+          LET baseAmp14 = isRat3 ? modes[mi][2] : modes[mi][1];
+          IF (mi >= 3) {
+            SET baseAmp14 = TRUNC_DIV(baseAmp14 * tiltHighQ10, 1024);
+          }
+          IF (hasVfHarm) {
+            IF (vf.evenOddMode == 0 && (mi & 1) == 1) { SET baseAmp14 = TRUNC_DIV(baseAmp14 * 620, 1024); }
+            ELIF (vf.evenOddMode == 2 && mi <= 4) { SET baseAmp14 = TRUNC_DIV(baseAmp14 * 1280, 1024); }
+            ELIF (vf.evenOddMode == 3 && mi <= 2) { SET baseAmp14 = TRUNC_DIV(baseAmp14 * 1480, 1024); }
+            IF (vf.combFocus == 0 && mi >= 4 && mi <= 9) { SET baseAmp14 = TRUNC_DIV(baseAmp14 * 680, 1024); }
+            ELIF (vf.combFocus == 2 && mi >= 2 && mi <= 6) { SET baseAmp14 = TRUNC_DIV(baseAmp14 * 1360, 1024); }
+            ELIF (vf.combFocus == 3 && mi >= 6) { SET baseAmp14 = TRUNC_DIV(baseAmp14 * 1320, 1024); }
+          }
+          LET centerBinM = isRat3
+            ? TRUNC_DIV(cyclesC0 * modes[mi][0] + TRUNC_DIV(modes[mi][1], 2), modes[mi][1])
+            : TRUNC_DIV(cyclesC0 * modes[mi][0] + 500, 1000);
+          IF (centerBinM >= 2 && centerBinM < 6895) {
+            LET spreadM = fam == 6 ? CLAMP_INT(bw, 0, 3) : CLAMP_INT(mi >= 3 ? MIN_INT(1, bw) : 0, 0, 1);
+            LET bodyR10 = fam == 5 ? (mi == 0 ? 1024 : MAX_INT(120, TRUNC_DIV(920, mi + 1))) : MAX_INT(320, 1000 - mi * 22);
+            LET tailR10 = fam == 5 ? (mi == 0 ? 1024 : MAX_INT(24, TRUNC_DIV(420, mi + 1))) : MAX_INT(140, 860 - mi * 32);
+            IF (hasVfHarm && vf.harmonicDecay != 1 && mi > 0) {
+              LET mDecMul = [580, 1024, 1340, 1680][vf.harmonicDecay];
+              SET bodyR10 = CLAMP_INT(TRUNC_DIV(bodyR10 * mDecMul, 1024), 48, 1024);
+              SET tailR10 = CLAMP_INT(TRUNC_DIV(tailR10 * mDecMul, 1024), 16, 1024);
+            }
+            FOR dm IN -spreadM ..= spreadM {
+              LET bIdxM = centerBinM + dm;
+              IF (bIdxM >= 1 && bIdxM < PAD_HALF - 1) {
+                LET ampBinM = TRUNC_DIV(baseAmp14 * bellMQ10[dm < 0 ? -dm : dm], 1024);
+                LET phM = decorrelatedPhaseCosSinQ14(bIdxM * 37 + mi * 197, fam * 997 + cyclesC0);
+                LET reValM = TRUNC_DIV(ampBinM * phM[0], 16384);
+                LET imValM = TRUNC_DIV(ampBinM * phM[1], 16384);
+                SET mAtRe[bIdxM] = mAtRe[bIdxM] + reValM;
+                SET mAtIm[bIdxM] = mAtIm[bIdxM] + imValM;
+                SET mBdRe[bIdxM] = mBdRe[bIdxM] + TRUNC_DIV(reValM * bodyR10, 1024);
+                SET mBdIm[bIdxM] = mBdIm[bIdxM] + TRUNC_DIV(imValM * bodyR10, 1024);
+                SET mTlRe[bIdxM] = mTlRe[bIdxM] + TRUNC_DIV(reValM * tailR10, 1024);
+                SET mTlIm[bIdxM] = mTlIm[bIdxM] + TRUNC_DIV(imValM * tailR10, 1024);
+              }
+            }
+          }
+        }
+        LET mWaves = synthesizeCoherentRealWavesIfft(PAD_N, [mAtRe, mBdRe, mTlRe], [mAtIm, mBdIm, mTlIm], 2097152);
+        SET entry = {
+          tableSize: PAD_N,
+          cyclesC0: cyclesC0,
+          tblFreqTenths: tblFreqModal,
+          attackWave: mWaves[0],
+          bodyWave: mWaves[1],
+          tailWave: mWaves[2],
+          orthoWave: mWaves[1],
+          transient1024: null
+        };
+      } ELSE {
+        LET atRe = NEW_I32(SINGLE_HALF);
+        LET atIm = NEW_I32(SINGLE_HALF);
+        LET bdRe = NEW_I32(SINGLE_HALF);
+        LET bdIm = NEW_I32(SINGLE_HALF);
+        LET tlRe = NEW_I32(SINGLE_HALF);
+        LET tlIm = NEW_I32(SINGLE_HALF);
+        LET orRe = NEW_I32(SINGLE_HALF);
+        LET orIm = NEW_I32(SINGLE_HALF);
+
+        LET isIdealCleanGuitar = (fam <= 2);
+        LET prof32 = getHarmonicProfileForFamily(fam);
+        LET limH = MIN_INT(isIdealCleanGuitar ? 36 : 32, maxHarmSafe);
+        FOR h IN 1 ..= limH {
+          LET hAmp14 = 0;
+          IF (isIdealCleanGuitar) {
+            SET hAmp14 = computeIdealCleanGuitarHarmQ14(h, fT, fam, atk, tilt);
+          } ELSE {
+            SET hAmp14 = prof32[h - 1];
+            IF (h >= 4) {
+              LET tiltMix10 = 1024 + TRUNC_DIV((tiltHighQ10 - 1024) * MIN_INT(16, h - 3), 16);
+              SET hAmp14 = TRUNC_DIV(hAmp14 * tiltMix10, 1024);
+            }
+            IF (h >= 5) {
+              LET atkBoost10 = [680, 900, 1080, 1260][atk];
+              SET hAmp14 = TRUNC_DIV(hAmp14 * atkBoost10, 1024);
+            }
+          }
+
+          IF (hasVfHarm) {
+            IF (vf.evenOddMode == 0) {
+              IF ((h & 1) == 0) { SET hAmp14 = TRUNC_DIV(hAmp14 * 560, 1024); }
+              ELIF (h >= 3) { SET hAmp14 = TRUNC_DIV(hAmp14 * 1280, 1024); }
+            } ELIF (vf.evenOddMode == 2) {
+              IF ((h & 1) == 0 && h <= 10) { SET hAmp14 = TRUNC_DIV(hAmp14 * 1360, 1024); }
+              ELIF ((h & 1) == 1 && h >= 7) { SET hAmp14 = TRUNC_DIV(hAmp14 * 860, 1024); }
+            } ELIF (vf.evenOddMode == 3) {
+              IF (h == 2) { SET hAmp14 = TRUNC_DIV(hAmp14 * 1580, 1024); }
+              ELIF ((h & 1) == 0 && h <= 8) { SET hAmp14 = TRUNC_DIV(hAmp14 * 1380, 1024); }
+              ELIF ((h & 1) == 1 && h >= 5) { SET hAmp14 = TRUNC_DIV(hAmp14 * 740, 1024); }
+            }
+
+            IF (vf.combFocus != 1) {
+              LET plan2kVf = getTwiddlePlan(SINGLE_N);
+              LET sinVf = plan2kVf.sinQ22;
+              LET fHzVf = TRUNC_DIV(fT * h, 10);
+              IF (vf.combFocus == 0) {
+                LET neckNode10 = 420 + TRUNC_DIV(640 * sinVf[(h * 256) & 1023], Q22_ONE);
+                SET hAmp14 = TRUNC_DIV(hAmp14 * neckNode10, 1024);
+              } ELIF (vf.combFocus == 2) {
+                LET dForm = ABS_INT(fHzVf - 1780);
+                LET formMul10 = dForm < 1300 ? (1024 + TRUNC_DIV((1300 - dForm) * 520, 1300)) : 860;
+                SET hAmp14 = TRUNC_DIV(hAmp14 * formMul10, 1024);
+              } ELIF (vf.combFocus == 3) {
+                LET brNode10 = 480 + TRUNC_DIV(680 * sinVf[(h * 72) & 1023], Q22_ONE);
+                SET hAmp14 = TRUNC_DIV(hAmp14 * brNode10, 1024);
+              }
+            }
+            SET hAmp14 = CLAMP_INT(hAmp14, 0, 30000);
+          }
+
+          LET bodyKeep10 = h <= 3 ? 1024 : (h == 4 ? 970 : (h <= 10 ? MAX_INT(600, 1060 - (h - 4) * 70) : MAX_INT(260, TRUNC_DIV(4800, h + 1))));
+          LET tailKeep10 = h == 1 ? 1024 : (h == 2 ? 950 : (h == 3 ? 780 : (h == 4 ? 540 : MAX_INT(24, TRUNC_DIV(1200, h * h)))));
+          IF (fam == 2) {
+            LET pmDrop = atk == 3 ? 820 : 1150;
+            SET bodyKeep10 = h == 1 ? 1024 : (h == 2 ? 840 : MAX_INT(16, TRUNC_DIV(pmDrop, h * h)));
+            SET tailKeep10 = h == 1 ? 900 : (h == 2 ? 440 : 0);
+          } ELIF (fam == 7) {
+            SET bodyKeep10 = 1000;
+            SET tailKeep10 = 980;
+          }
+          IF (hasVfHarm && vf.harmonicDecay != 1 && h >= 2) {
+            LET decMul10 = [560, 1024, 1340, 1760][vf.harmonicDecay];
+            SET bodyKeep10 = CLAMP_INT(TRUNC_DIV(bodyKeep10 * decMul10, 1024), 16, 1024);
+            SET tailKeep10 = CLAMP_INT(TRUNC_DIV(tailKeep10 * decMul10, 1024), 8, 1024);
+          }
+
+          LET reV = 0;
+          LET imV = -hAmp14;
+          IF (stiff > 0) {
+            LET stiffPhaseSalt = stiff * h * h * 719;
+            LET ph = decorrelatedPhaseCosSinQ14(h * 257 + stiffPhaseSalt, fam * 613 + atk * 89);
+            SET reV = TRUNC_DIV(hAmp14 * ph[0], 16384);
+            SET imV = TRUNC_DIV(hAmp14 * ph[1], 16384);
+          }
+
+          SET atRe[h] = reV;
+          SET atIm[h] = imV;
+          SET bdRe[h] = TRUNC_DIV(reV * bodyKeep10, 1024);
+          SET bdIm[h] = TRUNC_DIV(imV * bodyKeep10, 1024);
+          SET tlRe[h] = TRUNC_DIV(reV * tailKeep10, 1024);
+          SET tlIm[h] = TRUNC_DIV(imV * tailKeep10, 1024);
+
+          LET phOrtho = stiff == 0 ? [-16384, 0] : (h <= 2 ? [0, 16384] : decorrelatedPhaseCosSinQ14(h * 521 + 911, fam * 337 + 47));
+          LET orthoAmp14 = TRUNC_DIV(hAmp14 * bodyKeep10, 1024);
+          SET orRe[h] = TRUNC_DIV(orthoAmp14 * phOrtho[0], 16384);
+          SET orIm[h] = TRUNC_DIV(orthoAmp14 * phOrtho[1], 16384);
+        }
+
+        LET waves4 = synthesizeCoherentRealWavesIfft(
+          SINGLE_N,
+          [atRe, bdRe, tlRe, orRe],
+          [atIm, bdIm, tlIm, orIm],
+          2097152
+        );
+        SET entry = {
+          tableSize: SINGLE_N,
+          cyclesC0: 1,
+          tblFreqTenths: TRUNC_DIV(SAMPLE_RATE * 10, SINGLE_N),
+          attackWave: waves4[0],
+          bodyWave: waves4[1],
+          tailWave: waves4[2],
+          orthoWave: waves4[3],
+          transient1024: null
+        };
+      }
+
+      LET trRe = NEW_I32(512);
+      LET trIm = NEW_I32(512);
+      LET pickCenterBin = [26, 44, 58, 76][atk];
+      LET pickWidthBins = [22, 34, 46, 52][atk];
+      LET pickPeakMag = [5400, 8200, 10400, 12600][atk];
+      LET woodPeakMag = fam == 2 ? (atk == 3 ? 16400 : 14800) : 12800;
+      FOR tk IN 2 ..< 148 {
+        LET woodLobe = tk <= 10 ? (woodPeakMag - ABS_INT(tk - 4) * 1950) : 0;
+        LET distP = ABS_INT(tk - pickCenterBin);
+        LET pickLobe = distP < pickWidthBins ? TRUNC_DIV(pickPeakMag * (pickWidthBins - distP), pickWidthBins) : 0;
+        LET tMag = MAX_INT(0, woodLobe) + MAX_INT(0, fam == 2 ? TRUNC_DIV(pickLobe * 640, 1024) : pickLobe);
+        IF (tMag > 0) {
+          IF (stiff == 0) {
+            SET trRe[tk] = 0;
+            SET trIm[tk] = -tMag;
+          } ELSE {
+            LET tPh = decorrelatedPhaseCosSinQ14(tk * 173 + atk * 389, fam * 733 + pitchZone * 53);
+            SET trRe[tk] = TRUNC_DIV(tMag * tPh[0], 16384);
+            SET trIm[tk] = TRUNC_DIV(tMag * tPh[1], 16384);
+          }
+        }
+      }
+      LET rawTrans1024 = synthesizeRealWaveFromBinsIfft(1024, trRe, trIm, 1520000);
+      LET transient1024 = NEW_I32(1024);
+      LET trEnv20 = 1048576;
+      LET trTau = stiff == 0 ? [95, 130, 155, 115][atk] : (fam == 2 ? (atk == 3 ? 135 : 175) : [105, 165, 215, 170][atk]);
+      LET coreOps = corePort.ops;
+      FOR ti IN 0 ..< 1024 {
+        LET trRamp10 = ti < 14 ? TRUNC_DIV(ti * 1024, 14) : 1024;
+        SET transient1024[ti] = TRUNC_DIV(TRUNC_DIV(rawTrans1024[ti] * trEnv20, 1048576) * trRamp10, 1024);
+        SET trEnv20 = coreOps.stepEnvQ20(trEnv20, trTau);
+      }
+      SET entry.transient1024 = transient1024;
+      SET entry.brightWave = entry.attackWave;
+      SET entry.warmWave = entry.bodyWave;
+
+      IF (padKeys.length >= 64) {
+        LET oldK = padKeys.shift();
+        CALL DEL_KEY(padCache, oldK);
+      }
+      CALL padKeys.push(cacheKey);
+      SET padCache[cacheKey] = entry;
+      RETURN entry;
+    }
+  }
+
+  > gradient readHermiteWaveInt24 (params: ["waveArr", "mask", "idxInt", "frac10"], role: "diverge_view") {
+    = MESH {
+      LET ym1 = waveArr[(idxInt - 1) & mask];
+      LET y0 = waveArr[idxInt & mask];
+      LET y1 = waveArr[(idxInt + 1) & mask];
+      LET y2 = waveArr[(idxInt + 2) & mask];
+      LET c1 = TRUNC_DIV(y1 - ym1, 2);
+      LET c2 = ym1 - TRUNC_DIV(5 * y0, 2) + 2 * y1 - TRUNC_DIV(y2, 2);
+      LET c3 = TRUNC_DIV(y2 - ym1, 2) + TRUNC_DIV(3 * (y0 - y1), 2);
+      LET t1 = TRUNC_DIV(c3 * frac10, 1024) + c2;
+      LET t2 = TRUNC_DIV(t1 * frac10, 1024) + c1;
+      RETURN y0 + TRUNC_DIV(t2 * frac10, 1024);
+    }
+  }
+
+  > gradient renderFourierGuitarEventInt24 (params: ["freqsArr", "nSamplesIn", "opts"], role: "damper") {
+    ? DAMPER {
+      LET nSamples = MAX_INT(128, TRUNC_INT(nSamplesIn || 4800));
+      LET outBuf = NEW_I32(nSamples);
+      LET nV = freqsArr ? freqsArr.length : 0;
+      IF (nV == 0) { RETURN outBuf; }
+
+      LET cfg = opts || {};
+      LET isPalm = BOOL_VAL(cfg.palmMute);
+      LET isLegato = BOOL_VAL(!isPalm && cfg.legatoSlur);
+      LET isClean = BOOL_VAL(cfg.isClean);
+      LET velQ10 = CLAMP_INT(cfg.velQ10 != undefined ? TRUNC_INT(cfg.velQ10) : 920, 380, 1024);
+      LET rollStep = MAX_INT(0, TRUNC_INT(cfg.rollSamples || 0));
+      LET slideFromT = cfg.slideFromTenths > 0 ? TRUNC_INT(cfg.slideFromTenths) : 0;
+      LET slideSamples = slideFromT > 0 ? MIN_INT(TRUNC_DIV(nSamples, 3), 2400) : 0;
+
+      LET fsSpec = null;
+      IF (cfg.fsSpec) {
+        LET rawFs = cfg.fsSpec;
+        LET cleanFs = {
+          voiceFamily: CLAMP_INT(rawFs.voiceFamily == undefined ? 0 : TRUNC_INT(rawFs.voiceFamily), 0, 7),
+          bwSpread: CLAMP_INT(rawFs.bwSpread == undefined ? 0 : TRUNC_INT(rawFs.bwSpread), 0, 3),
+          stiffnessMode: CLAMP_INT(rawFs.stiffnessMode == undefined ? 0 : TRUNC_INT(rawFs.stiffnessMode), 0, 3),
+          attackEdge: CLAMP_INT(rawFs.attackEdge == undefined ? 2 : TRUNC_INT(rawFs.attackEdge), 0, 3),
+          harmTilt: CLAMP_INT(rawFs.harmTilt == undefined ? 0 : TRUNC_INT(rawFs.harmTilt), 0, 3),
+          nttRoomEnable: CLAMP_INT(rawFs.nttRoomEnable == undefined ? 0 : TRUNC_INT(rawFs.nttRoomEnable), 0, 1)
+        };
+        SET fsSpec = decodeFS1Strict(encodeFS1Strict(cleanFs));
+      } ELSE {
+        SET fsSpec = {
+          voiceFamily: 0,
+          bwSpread: 0,
+          stiffnessMode: 0,
+          attackEdge: isLegato ? 0 : 2,
+          harmTilt: 0,
+          nttRoomEnable: 0
+        };
+      }
+      LET vfSpec = cfg.vfSpec ? normalizeVfSpec(cfg.vfSpec) : null;
+      LET hasVf = BOOL_VAL(vfSpec && !isNeutralVfSpec(vfSpec));
+
+      LET isPureIdeal = (fsSpec.stiffnessMode == 0 && fsSpec.bwSpread == 0);
+      LET polyDiv = cfg.isArp6 ? 2 : 1;
+      LET voiceAmp24 = TRUNC_DIV(isClean ? 2050000 : (nV >= 3 ? 1560000 : (nV == 2 ? 1880000 : 2460000)), polyDiv);
+      LET ampScale10 = TRUNC_DIV(voiceAmp24 * (384 + TRUNC_DIV(velQ10 * 640, 1024)), 2097152);
+
+      LET warmthIdx = CLAMP_INT(fsSpec.harmTilt, 0, 3);
+      LET h2WarmthPermil = [0, 75, 165, 260][warmthIdx];
+      LET warmSqLp = 0;
+
+      LET tables = [];
+      LET phaseV_Q20 = [];
+      LET phaseH_Q20 = [];
+      LET targetStepQ20 = [];
+      LET startStepQ20 = slideSamples > 0 ? [] : null;
+      LET orthoStepQ20 = [];
+      LET onsetArr = NEW_I32(nV);
+      LET ampEnv20Arr = NEW_I32(nV);
+      LET pickEnv20Arr = NEW_I32(nV);
+      LET bodyEnv20Arr = NEW_I32(nV);
+      LET ampTauArr = NEW_I32(nV);
+      LET pickTauArr = NEW_I32(nV);
+      LET bodyTauArr = NEW_I32(nV);
+      LET chirp14Arr = NEW_I32(nV);
+
+      LET orthoMix10 = [0, 68, 124, 210][CLAMP_INT(fsSpec.bwSpread, 0, 3)];
+      IF (isPalm || fsSpec.voiceFamily == 5 || fsSpec.voiceFamily == 6) {
+        SET orthoMix10 = 0;
+      }
+
+      FOR v IN 0 ..< nV {
+        LET fT = MAX_INT(280, TRUNC_INT(freqsArr[v] || 1556));
+        SET onsetArr[v] = v * rollStep;
+        LET tbl = getDualPadTables(fT, fsSpec, hasVf ? vfSpec : null);
+        CALL tables.push(tbl);
+        LET tSize = tbl.tableSize;
+        LET wrapMod20 = tSize * 1048576;
+        CALL phaseV_Q20.push(isPureIdeal ? 0 : (((v * 677 + fT * 13) & (tSize - 1)) * 1048576));
+        CALL phaseH_Q20.push(((v * 1103 + fT * 29 + 512) & (tSize - 1)) * 1048576);
+
+        LET denomHz10 = SAMPLE_RATE * 10 * tbl.cyclesC0;
+        LET st20 = MAX_INT(1024, TRUNC_DIV(fT * wrapMod20 + TRUNC_DIV(denomHz10, 2), denomHz10));
+        CALL targetStepQ20.push(st20);
+        CALL orthoStepQ20.push(st20 + MAX_INT(1, TRUNC_DIV(st20, 6144)));
+
+        IF (startStepQ20) {
+          LET sT = v == 0 ? slideFromT : MAX_INT(250, TRUNC_DIV(fT * slideFromT, MAX_INT(1, freqsArr[0])));
+          CALL startStepQ20.push(MAX_INT(1024, TRUNC_DIV(sT * wrapMod20 + TRUNC_DIV(denomHz10, 2), denomHz10)));
+        }
+        SET ampEnv20Arr[v] = 1048576;
+        SET pickEnv20Arr[v] = isLegato ? 240000 : 1048576;
+        SET bodyEnv20Arr[v] = 1048576;
+        LET isDrum = (fsSpec.voiceFamily == 5 || fsSpec.voiceFamily == 6);
+        LET palmSustain = fsSpec.attackEdge == 3 ? 4600 : (fsSpec.attackEdge == 1 ? 7600 : 5600);
+        LET defOpenTau = cfg.ampTauOverride > 0 ? TRUNC_INT(cfg.ampTauOverride) : 136000;
+        LET defBodyTau = cfg.bodyTauOverride > 0 ? TRUNC_INT(cfg.bodyTauOverride) : 58000;
+        LET baseAmpTau = isDrum
+          ? (fsSpec.voiceFamily == 5 ? 9600 : 28000)
+          : (isPalm ? palmSustain : (fsSpec.voiceFamily == 7 ? 320000 : defOpenTau));
+        LET baseBodyTau = isPalm ? (fsSpec.attackEdge == 3 ? 1200 : 1650) : defBodyTau;
+        IF (hasVf && vfSpec.harmonicDecay != 1) {
+          LET tauScale10 = [560, 1024, 1480, 2400][vfSpec.harmonicDecay];
+          SET baseAmpTau = MAX_INT(1200, TRUNC_DIV(baseAmpTau * tauScale10, 1024));
+          SET baseBodyTau = MAX_INT(480, TRUNC_DIV(baseBodyTau * tauScale10, 1024));
+        }
+        SET ampTauArr[v] = baseAmpTau;
+        SET pickTauArr[v] = isPalm ? (fsSpec.attackEdge == 3 ? 720 : 960) : 2200;
+        SET bodyTauArr[v] = baseBodyTau;
+        SET chirp14Arr[v] = (isPureIdeal || isLegato || isClean || fsSpec.voiceFamily == 7) ? 0 : (fsSpec.voiceFamily == 5 ? 32768 : 14000);
+      }
+
+      LET transScale10 = isLegato ? 0 : [210, 520, 860, 1180][CLAMP_INT(fsSpec.attackEdge, 0, 3)];
+      IF (isPalm) {
+        SET transScale10 = TRUNC_DIV(transScale10 * 1160, 1024);
+      }
+      LET atkRampSmp = isLegato ? 84 : (isPureIdeal ? 12 : [64, 28, 18, 10][CLAMP_INT(fsSpec.attackEdge, 0, 3)]);
+      LET relRampSmp = MIN_INT(240, MAX_INT(32, TRUNC_DIV(nSamples, 16)));
+      LET remMix = NEW_I32(1);
+      LET coreOps = corePort.ops;
+
+      FOR i IN 0 ..< nSamples {
+        LET slidePermil = 1000;
+        IF (slideSamples > 0 && i < slideSamples) {
+          LET remSl = slideSamples - i;
+          LET remPct = TRUNC_DIV(remSl * 100, slideSamples);
+          SET slidePermil = 1000 - TRUNC_DIV(remPct * remPct * remPct, 1000);
+        }
+
+        LET vibPpm = 0;
+        IF (!isPureIdeal && nV == 1 && !isPalm && nSamples >= 22000 && i > 13440 && fsSpec.voiceFamily <= 3) {
+          LET vAge = i - 13440;
+          LET vScale10 = vAge < 9600 ? TRUNC_DIV(vAge * 1024, 9600) : 1024;
+          LET vPos = vAge % 9230;
+          LET triLfo10 = vPos < 2307
+            ? TRUNC_DIV(vPos * 1024, 2307)
+            : (vPos < 6922 ? (1024 - TRUNC_DIV((vPos - 2307) * 2048, 4615)) : (-1024 + TRUNC_DIV((vPos - 6922) * 1024, 2308)));
+          SET vibPpm = TRUNC_DIV(triLfo10 * vScale10 * 240, 1048576);
+        }
+
+        LET accWide = 0;
+        FOR k IN 0 ..< nV {
+          LET locI = i - onsetArr[k];
+          IF (locI < 0) {
+            CONTINUE;
+          }
+
+          LET tb = tables[k];
+          LET tMask = tb.tableSize - 1;
+          LET wrap20 = tb.tableSize * 1048576;
+          LET step20 = targetStepQ20[k];
+          IF (startStepQ20 && slidePermil < 1000) {
+            SET step20 = startStepQ20[k] + TRUNC_DIV((targetStepQ20[k] - startStepQ20[k]) * slidePermil, 1000);
+          }
+          IF (chirp14Arr[k] > 128 && slideSamples == 0) {
+            LET chScale = fsSpec.voiceFamily == 5 ? 42000 : 720000;
+            SET step20 = step20 + TRUNC_DIV(step20 * chirp14Arr[k], chScale);
+            SET chirp14Arr[k] = TRUNC_DIV(chirp14Arr[k] * (fsSpec.voiceFamily == 5 ? 15800 : 14680), 16384);
+          }
+          IF (vibPpm != 0) {
+            SET step20 = step20 + TRUNC_DIV(step20 * vibPpm, 131072);
+          }
+
+          LET ph20 = phaseV_Q20[k];
+          LET idxInt = TRUNC_DIV(ph20, 1048576) & tMask;
+          LET frac10 = TRUNC_DIV(ph20, 1024) & 1023;
+          LET nextPh20 = ph20 + step20;
+          IF (nextPh20 >= wrap20) {
+            SET nextPh20 = nextPh20 % wrap20;
+          }
+          SET phaseV_Q20[k] = nextPh20;
+
+          LET sBody = readHermiteWaveInt24(tb.bodyWave, tMask, idxInt, frac10);
+          LET sTail = readHermiteWaveInt24(tb.tailWave, tMask, idxInt, frac10);
+          LET body10 = SHR_U32(bodyEnv20Arr[k], 10);
+          LET morphed24 = sTail + TRUNC_DIV((sBody - sTail) * body10, 1024);
+          LET pick10 = SHR_U32(pickEnv20Arr[k], 10);
+          IF (pick10 > 2) {
+            LET sAtk = readHermiteWaveInt24(tb.attackWave, tMask, idxInt, frac10);
+            SET morphed24 = morphed24 + TRUNC_DIV((sAtk - sBody) * pick10, 1024);
+          }
+
+          IF (orthoMix10 > 0) {
+            LET phH20 = phaseH_Q20[k];
+            LET idxH = TRUNC_DIV(phH20, 1048576) & tMask;
+            LET fracH10 = TRUNC_DIV(phH20, 1024) & 1023;
+            LET nextH20 = phH20 + orthoStepQ20[k];
+            IF (nextH20 >= wrap20) {
+              SET nextH20 = nextH20 % wrap20;
+            }
+            SET phaseH_Q20[k] = nextH20;
+            LET sOrtho = readHermiteWaveInt24(tb.orthoWave, tMask, idxH, fracH10);
+            SET morphed24 = morphed24 + TRUNC_DIV(sOrtho * orthoMix10, 1024);
+          }
+
+          LET env14 = SHR_U32(ampEnv20Arr[k], 6);
+          LET voiced24 = TRUNC_DIV(morphed24 * env14, 16384);
+          IF (locI < 1024 && transScale10 > 0 && tb.transient1024) {
+            SET voiced24 = voiced24 + TRUNC_DIV(tb.transient1024[locI] * transScale10, 1024);
+          }
+
+          SET ampEnv20Arr[k] = coreOps.stepEnvQ20(ampEnv20Arr[k], ampTauArr[k]);
+          SET pickEnv20Arr[k] = coreOps.stepEnvQ20(pickEnv20Arr[k], pickTauArr[k]);
+          SET bodyEnv20Arr[k] = coreOps.stepEnvQ20(bodyEnv20Arr[k], bodyTauArr[k]);
+
+          LET atk10 = locI < atkRampSmp ? TRUNC_DIV(locI * 1024, atkRampSmp) : 1024;
+          SET accWide = accWide + voiced24 * ampScale10 * atk10;
+        }
+
+        LET sample24 = phiCarryDivInto(accWide, 1048576, remMix, 0);
+        IF (h2WarmthPermil > 0) {
+          LET sqNorm = TRUNC_DIV(sample24 * sample24, MAX_INT(524288, voiceAmp24 * 2));
+          SET warmSqLp = warmSqLp + TRUNC_DIV((sqNorm - warmSqLp) * 24, 1024);
+          SET sample24 = sample24 + TRUNC_DIV((sqNorm - warmSqLp) * h2WarmthPermil, 1000);
+        }
+        IF (i >= nSamples - relRampSmp) {
+          LET remTail = nSamples - 1 - i;
+          SET sample24 = TRUNC_DIV(sample24 * remTail, relRampSmp);
+        }
+        SET outBuf[i] = CLAMP_INT(sample24, -FULL_SCALE_24, FULL_SCALE_24);
+      }
+
+      LET rendered = fsSpec.nttRoomEnable == 1
+        ? convolveNttExactInt24(outBuf, STUDIO_WOOD_ROOM64_Q14, 16384)
+        : outBuf;
+      IF (hasVf && !cfg.skipVfEq && (vfSpec.scoopDepth != 1 || vfSpec.eqTilt != 1)) {
+        RETURN processVoiceFoundryEqInt24(rendered, vfSpec);
+      }
+      RETURN rendered;
+    }
+  }
+
+  > gradient processVoiceFoundryEqInt24 (params: ["pcmIn", "vfSpecIn"], role: "damper") {
+    ? DAMPER {
+      LET n = pcmIn ? pcmIn.length : 0;
+      IF (n == 0 || !vfSpecIn) { RETURN pcmIn; }
+      LET vf = normalizeVfSpec(vfSpecIn);
+      IF (vf.scoopDepth == 1 && vf.eqTilt == 1) { RETURN pcmIn; }
+
+      LET scoopF10_4 = [51, 70, 104, 153];
+      LET scoopQ10_4 = [560, 540, 520, 520];
+      LET scoopGain10_4 = [620, 0, -430, -690];
+      LET tiltTable4 = [
+        [740,  1024, 1320, 620],
+        [1024, 1024, 1024, 1024],
+        [1380, 1060, 680,  390],
+        [1360, 960,  1280, 520]
+      ];
+
+      LET f10 = scoopF10_4[vf.scoopCenter];
+      LET q10 = scoopQ10_4[vf.scoopCenter];
+      LET bpGain10 = scoopGain10_4[vf.scoopDepth];
+      LET tRow = tiltTable4[vf.eqTilt];
+      LET wSub = tRow[0];
+      LET wMid = tRow[1];
+      LET wAir = tRow[2];
+      LET fizzAlpha = tRow[3];
+
+      LET out = NEW_I32(n);
+      LET svfLp = 0;
+      LET svfBp = 0;
+      LET tiltLpSub = 0;
+      LET tiltLpHi = 0;
+      LET fizzLp = 0;
+      LET dcAcc = 0;
+      LET remEq = NEW_I32(8);
+      LET inSqSh8 = 1;
+      LET outSqSh8 = 1;
+      LET rawPeak = 1;
+      LET coreOps = corePort.ops;
+
+      FOR i IN 0 ..< n {
+        LET x = pcmIn[i];
+        LET xs8 = TRUNC_DIV(x, 256);
+        SET inSqSh8 = inSqSh8 + xs8 * xs8;
+
+        LET y = x;
+        IF (bpGain10 != 0) {
+          LET qTerm = phiCarryDivInto(q10 * svfBp, 1024, remEq, 0);
+          LET svfHp = x - svfLp - qTerm;
+          SET svfBp = CLAMP_INT(svfBp + phiCarryDivInto(f10 * svfHp, 1024, remEq, 1), -FULL_SCALE_24, FULL_SCALE_24);
+          SET svfLp = CLAMP_INT(svfLp + phiCarryDivInto(f10 * svfBp, 1024, remEq, 2), -FULL_SCALE_24, FULL_SCALE_24);
+          LET normBp = phiCarryDivInto(svfBp * q10, 1024, remEq, 3);
+          SET y = x + phiCarryDivInto(normBp * bpGain10, 1024, remEq, 4);
+        }
+
+        IF (vf.eqTilt != 1) {
+          SET tiltLpSub = tiltLpSub + phiCarryDivInto((y - tiltLpSub) * 24, 1024, remEq, 5);
+          SET tiltLpHi = tiltLpHi + phiCarryDivInto((y - tiltLpHi) * 360, 1024, remEq, 6);
+          LET bSub = tiltLpSub;
+          LET bMid = tiltLpHi - tiltLpSub;
+          LET bAir = y - tiltLpHi;
+          SET y = phiCarryDivInto(bSub * wSub + bMid * wMid + bAir * wAir, 1024, remEq, 7);
+          IF (fizzAlpha < 1024) {
+            SET fizzLp = fizzLp + TRUNC_DIV((y - fizzLp) * fizzAlpha, 1024);
+            SET y = fizzLp;
+          }
+        }
+
+        LET dcR = coreOps.stepDcBlockQ18(y, dcAcc);
+        SET dcAcc = dcR[1];
+        LET yc = CLAMP_INT(dcR[0], -FULL_SCALE_24, FULL_SCALE_24);
+        SET out[i] = yc;
+        LET ys8 = TRUNC_DIV(yc, 256);
+        SET outSqSh8 = outSqSh8 + ys8 * ys8;
+        LET ay = yc < 0 ? -yc : yc;
+        IF (ay > rawPeak) {
+          SET rawPeak = ay;
+        }
+      }
+
+      LET inRms = MAX_INT(1, roundIsqrt53Fs(TRUNC_DIV(inSqSh8, n)));
+      LET outRms = MAX_INT(1, roundIsqrt53Fs(TRUNC_DIV(outSqSh8, n)));
+      LET makeup10 = CLAMP_INT(TRUNC_DIV(inRms * 1024, outRms), 720, 1480);
+      LET maxSafe10 = MAX_INT(512, TRUNC_DIV(6200000 * 1024, rawPeak));
+      IF (makeup10 > maxSafe10) {
+        SET makeup10 = maxSafe10;
+      }
+
+      IF (makeup10 != 1024) {
+        LET remMk = NEW_I32(1);
+        FOR k IN 0 ..< n {
+          SET out[k] = CLAMP_INT(phiCarryDivInto(out[k] * makeup10, 1024, remMk, 0), -FULL_SCALE_24, FULL_SCALE_24);
+        }
+      }
+      IF (n >= 64) {
+        LET headL = MIN_INT(24, TRUNC_DIV(n, 8));
+        FOR h IN 0 ..< headL {
+          SET out[h] = CLEAN_ZERO(TRUNC_DIV(out[h] * h, headL));
+        }
+        LET tailL = MIN_INT(320, TRUNC_DIV(n, 4));
+        FOR t IN 0 ..< tailL {
+          LET idx = n - tailL + t;
+          SET out[idx] = CLEAN_ZERO(TRUNC_DIV(out[idx] * (tailL - 1 - t), tailL));
+        }
+        SET out[0] = 0;
+        SET out[n - 1] = 0;
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient analyzeSingleCycleAndHarmonics32 (params: ["pcm", "optHintFreqTenths"], role: "diverge_view") {
+    = MESH {
+      LET n = pcm ? pcm.length : 0;
+      LET emptyHarm = NEW_I32(32);
+      IF (n < 256) {
+        RETURN {
+          periodSamples: 256,
+          estFreqHzTenths: 1875,
+          zeroCrossIdx: 0,
+          twoCycleWave: NEW_I32(512),
+          harm32Permil: emptyHarm,
+          h2ToH1Permil: 0,
+          evenBps: 5000,
+          oddBps: 5000
+        };
+      }
+
+      LET winStart = MIN_INT(TRUNC_DIV(n, 4), 4800);
+      LET winEnd = MIN_INT(n - 2048, winStart + 28000);
+      IF (winEnd <= winStart + 512) {
+        SET winStart = TRUNC_DIV(n, 8);
+        SET winEnd = MAX_INT(winStart + 128, n - 128);
+      }
+
+      LET hintT = optHintFreqTenths > 0 ? CLAMP_INT(optHintFreqTenths, 320, 12000) : 0;
+      LET minLag = hintT > 0 ? CLAMP_INT(TRUNC_DIV(SAMPLE_RATE * 10 * 82, hintT * 100), 24, 1500) : 64;
+      LET maxLag = hintT > 0 ? CLAMP_INT(TRUNC_DIV(SAMPLE_RATE * 10 * 122, hintT * 100), minLag + 8, 1600) : 920;
+      SET maxLag = MIN_INT(maxLag, MAX_INT(minLag + 4, TRUNC_DIV(n - winStart, 3)));
+
+      LET bestLag = hintT > 0 ? CLAMP_INT(TRUNC_DIV(SAMPLE_RATE * 10 + TRUNC_DIV(hintT, 2), hintT), 32, 1400) : 308;
+      LET bestDiff = 9007199254740991;
+      LET probeCount = 96;
+      LET probeSpan = MAX_INT(128, MIN_INT(4096, winEnd - winStart - maxLag));
+      LET probeStep = MAX_INT(1, TRUNC_DIV(probeSpan, probeCount));
+      FOR lag IN minLag ..= maxLag {
+        LET diffAcc = 0;
+        FOR p IN 0 ..< probeCount {
+          LET sIdx = winStart + p * probeStep;
+          IF (sIdx + lag >= n) { BREAK; }
+          LET dv = pcm[sIdx] - pcm[sIdx + lag];
+          SET diffAcc = diffAcc + (dv < 0 ? -dv : dv);
+        }
+        LET weighted = diffAcc + TRUNC_DIV(diffAcc * lag, 8192);
+        IF (weighted < bestDiff) {
+          SET bestDiff = weighted;
+          SET bestLag = lag;
+        }
+      }
+
+      LET zcIdx = winStart;
+      LET bestSlope = -1;
+      LET searchLim = MIN_INT(n - bestLag * 2 - 4, winStart + bestLag * 4);
+      FOR i IN MAX_INT(1, winStart) ..< searchLim {
+        IF (pcm[i - 1] <= 0 && pcm[i] > 0) {
+          LET slope = pcm[i] - pcm[i - 1];
+          IF (slope > bestSlope) {
+            SET bestSlope = slope;
+            SET zcIdx = i;
+          }
+        }
+      }
+
+      LET twoLen = MIN_INT(n - zcIdx, bestLag * 2);
+      LET twoCycle = NEW_I32(MAX_INT(16, twoLen));
+      FOR c IN 0 ..< twoLen {
+        SET twoCycle[c] = pcm[zcIdx + c];
+      }
+
+      LET plan2k = getTwiddlePlan(SINGLE_N);
+      LET cos22 = plan2k.cosQ22;
+      LET sin22 = plan2k.sinQ22;
+      LET dftLen = MAX_INT(16, twoLen);
+      LET mags = NEW_I32(32);
+      LET evenE = 1;
+      LET oddE = 1;
+      FOR h IN 1 ..= 32 {
+        IF (h * 2 >= TRUNC_DIV(dftLen, 2)) { BREAK; }
+        LET sumR = 0;
+        LET sumI = 0;
+        FOR s IN 0 ..< dftLen {
+          LET ang2048 = TRUNC_DIV(s * 2 * h * SINGLE_N, dftLen) & (SINGLE_N - 1);
+          LET c22 = ang2048 < SINGLE_HALF ? cos22[ang2048] : -cos22[ang2048 - SINGLE_HALF];
+          LET s22 = ang2048 < SINGLE_HALF ? sin22[ang2048] : -sin22[ang2048 - SINGLE_HALF];
+          LET vSh8 = TRUNC_DIV(twoCycle[s], 256);
+          SET sumR = sumR + vSh8 * divRoundSymFs(c22, 256);
+          SET sumI = sumI + vSh8 * divRoundSymFs(s22, 256);
+        }
+        LET rNorm = TRUNC_DIV(sumR, dftLen * 64);
+        LET iNorm = TRUNC_DIV(sumI, dftLen * 64);
+        LET magSq = rNorm * rNorm + iNorm * iNorm;
+        LET mag = roundIsqrt53Fs(magSq);
+        SET mags[h - 1] = mag;
+        LET eSh = TRUNC_DIV(magSq, 16);
+        IF ((h & 1) == 0) {
+          SET evenE = evenE + eSh;
+        } ELSE {
+          SET oddE = oddE + eSh;
+        }
+      }
+
+      LET h1Mag = MAX_INT(1, mags[0]);
+      LET maxMag = h1Mag;
+      FOR m IN 1 ..< 32 {
+        IF (mags[m] > maxMag) {
+          SET maxMag = mags[m];
+        }
+      }
+      LET harm32Permil = NEW_I32(32);
+      FOR q IN 0 ..< 32 {
+        SET harm32Permil[q] = CLEAN_ZERO(TRUNC_DIV(mags[q] * 1000, maxMag));
+      }
+      LET h2ToH1Permil = CLEAN_ZERO(TRUNC_DIV(mags[1] * 1000, h1Mag));
+      LET totEO = evenE + oddE;
+      LET evenBps = CLAMP_INT(TRUNC_DIV(evenE * 10000, totEO), 1, 9999);
+      LET oddBps = 10000 - evenBps;
+
+      RETURN {
+        periodSamples: bestLag,
+        estFreqHzTenths: MAX_INT(100, TRUNC_DIV(SAMPLE_RATE * 10 + TRUNC_DIV(bestLag, 2), bestLag)),
+        zeroCrossIdx: zcIdx,
+        twoCycleWave: twoCycle,
+        harm32Permil: harm32Permil,
+        h2ToH1Permil: h2ToH1Permil,
+        evenBps: CLEAN_ZERO(evenBps),
+        oddBps: CLEAN_ZERO(oddBps)
+      };
+    }
+  }
+
+  > gradient getVocalGlottalWave2048 (params: ["charModeIn"], role: "mesh") {
+    = MESH {
+      LET cm = CLAMP_INT(charModeIn, 0, 3);
+      LET cache4 = FS_RUNTIME_STATE.vocalGlottalCache4;
+      IF (cache4[cm]) { RETURN cache4[cm]; }
+      LET atRe = NEW_I32(SINGLE_HALF);
+      LET atIm = NEW_I32(SINGLE_HALF);
+      LET bdRe = NEW_I32(SINGLE_HALF);
+      LET bdIm = NEW_I32(SINGLE_HALF);
+      LET maxH = cm == 3 ? 16 : 32;
+      FOR h IN 1 ..= maxH {
+        LET amp14 = 0;
+        IF (cm == 3) {
+          SET amp14 = TRUNC_DIV(16384 * 6, 4 + 2 * h + h * h);
+        } ELIF (cm == 2) {
+          SET amp14 = TRUNC_DIV(16384 * 12, 9 + 3 * h);
+        } ELIF (cm == 1) {
+          SET amp14 = TRUNC_DIV(16384 * 14, 10 + 4 * h + TRUNC_DIV(h * h, 10));
+          IF (h >= 7 && h <= 14) {
+            SET amp14 = TRUNC_DIV(amp14 * 1260, 1024);
+          }
+        } ELSE {
+          SET amp14 = TRUNC_DIV(16384 * 12, 8 + 4 * h + TRUNC_DIV(h * h, 5));
+        }
+        LET bodyKeep10 = h <= 4 ? 1024 : MAX_INT(420, 1120 - h * 24);
+        SET atRe[h] = 0;
+        SET atIm[h] = -amp14;
+        SET bdRe[h] = 0;
+        SET bdIm[h] = -TRUNC_DIV(amp14 * bodyKeep10, 1024);
+      }
+      LET wPair = synthesizeCoherentRealWavesIfft(SINGLE_N, [atRe, bdRe], [atIm, bdIm], 2097152);
+      LET res = { attackWave: wPair[0], bodyWave: wPair[1], tableSize: SINGLE_N };
+      SET cache4[cm] = res;
+      RETURN res;
+    }
+  }
+
+  > gradient getDrumModalWaves16384 (params: ["modalKindIn"], role: "mesh") {
+    = MESH {
+      LET mk = CLAMP_INT(modalKindIn, 0, 2);
+      LET cache3 = FS_RUNTIME_STATE.drumModalCache3;
+      IF (cache3[mk]) { RETURN cache3[mk]; }
+      LET reL = NEW_I32(PAD_HALF);
+      LET imL = NEW_I32(PAD_HALF);
+      LET reR = NEW_I32(PAD_HALF);
+      LET imR = NEW_I32(PAD_HALF);
+      LET baseCyc = mk == 0 ? 64 : (mk == 1 ? 266 : 126);
+      LET modes = mk == 0 ? DRUM_BESSEL_MODES16 : CYMBAL_CHLADNI_MODES24;
+      LET spread = mk == 0 ? 1 : 2;
+      LET bellD = [1024, 340, 128];
+      FOR mi IN 0 ..< modes.length {
+        LET isRat3D = modes[mi].length == 3;
+        LET ampM = isRat3D ? modes[mi][2] : modes[mi][1];
+        IF (mk == 1 && mi < 6) {
+          SET ampM = TRUNC_DIV(ampM * 420, 1024);
+        }
+        LET cBin = isRat3D
+          ? TRUNC_DIV(baseCyc * modes[mi][0] + TRUNC_DIV(modes[mi][1], 2), modes[mi][1])
+          : TRUNC_DIV(baseCyc * modes[mi][0] + 500, 1000);
+        IF (cBin >= 3 && cBin < 7400) {
+          FOR d IN -spread ..= spread {
+            LET bIdx = cBin + d;
+            IF (bIdx >= 2 && bIdx < PAD_HALF - 2) {
+              LET mag = TRUNC_DIV(ampM * bellD[d < 0 ? -d : d], 1024);
+              LET phL = decorrelatedPhaseCosSinQ14(bIdx * 43 + mi * 211, mk * 977 + 19);
+              LET phR = decorrelatedPhaseCosSinQ14(bIdx * 59 + mi * 307 + 71, mk * 1237 + 83);
+              SET reL[bIdx] = reL[bIdx] + TRUNC_DIV(mag * phL[0], 16384);
+              SET imL[bIdx] = imL[bIdx] + TRUNC_DIV(mag * phL[1], 16384);
+              SET reR[bIdx] = reR[bIdx] + TRUNC_DIV(mag * phR[0], 16384);
+              SET imR[bIdx] = imR[bIdx] + TRUNC_DIV(mag * phR[1], 16384);
+            }
+          }
+        }
+      }
+      LET stereoWaves = synthesizeCoherentRealWavesIfft(PAD_N, [reL, reR], [imL, imR], 2240000);
+      LET outEntry = { waveL: stereoWaves[0], waveR: stereoWaves[1], tableSize: PAD_N };
+      SET cache3[mk] = outEntry;
+      RETURN outEntry;
+    }
+  }
+
+  ! breaker fs1_proth_ntt_and_ifft_proofs {
+    runtime_checks {
+      LET normLine5 = NTT_TRACK_A * NTT_TRACK_A - 2 * NTT_TRACK_B * NTT_TRACK_B;
+      ASSERT(normLine5 == NTT_PRIME && NTT_PRIME == (NTT_K_ODD * 134217728 + 1));
+      ASSERT(PROTH_TAP.minusOneMod == (NTT_PRIME - 1));
+      ASSERT(mulModP(PROTH_TAP.imagMod, PROTH_TAP.imagMod) == (NTT_PRIME - 1));
+      ASSERT(mulModP(PROTH_TAP.zeta8Mod, PROTH_TAP.zeta8Mod) == PROTH_TAP.imagMod);
+      ASSERT(mulModP(PROTH_TAP.sqrt2Mod, PROTH_TAP.sqrt2Mod) == 2);
+
+      LET testNtt = NEW_I32(64);
+      LET origNtt = NEW_I32(64);
+      FOR n IN 0 ..< 64 {
+        LET val = ((n * 19937) % 500000) - 250000;
+        SET origNtt[n] = val;
+        SET testNtt[n] = val < 0 ? (val + NTT_PRIME) : val;
+      }
+      CALL nttTransformInto(testNtt, false);
+      CALL nttTransformInto(testNtt, true);
+      LET halfP = TRUNC_DIV(NTT_PRIME, 2);
+      FOR c IN 0 ..< 64 {
+        LET rec = testNtt[c] > halfP ? (testNtt[c] - NTT_PRIME) : testNtt[c];
+        ASSERT(rec == origNtt[c]);
+      }
+
+      LET irTest = FROM_I32([8192, -3200, 1600, -800, 400]);
+      LET sigTest = NEW_I32(48);
+      FOR si IN 0 ..< 48 {
+        SET sigTest[si] = (si % 2 == 0 ? 1800000 : -1450000) + si * 1024;
+      }
+      LET convFast = convolveNttExactInt24(sigTest, irTest, 1);
+      FOR ci IN 0 ..< 48 {
+        LET direct = 0;
+        FOR hi IN 0 ..< irTest.length {
+          IF (ci - hi >= 0) {
+            SET direct = direct + sigTest[ci - hi] * irTest[hi];
+          }
+        }
+        ASSERT(convFast[ci] == CLAMP_INT(direct, -FULL_SCALE_24, FULL_SCALE_24));
+      }
+
+      LET re64 = NEW_I32(64);
+      LET im64 = NEW_I32(64);
+      LET ref64 = NEW_I32(64);
+      FOR fi IN 0 ..< 64 {
+        LET fv = ((fi * 7919) % 1200000) - 600000;
+        SET re64[fi] = fv;
+        SET ref64[fi] = fv;
+      }
+      CALL transformComplexQ22Into(re64, im64, false, false);
+      CALL transformComplexQ22Into(re64, im64, true, true);
+      FOR fk IN 0 ..< 64 {
+        ASSERT(ABS_INT(re64[fk] - ref64[fk]) <= 8 && ABS_INT(im64[fk]) <= 8);
+      }
+
+      LET gtrPcm = renderFourierGuitarEventInt24([778], 24000, { isClean: false });
+      LET cymPcm = renderFourierGuitarEventInt24([3200], 4096, {
+        fsSpec: { voiceFamily: 6, bwSpread: 2, stiffnessMode: 3, attackEdge: 3, harmTilt: 3, nttRoomEnable: 0 }
+      });
+      LET pkG = 0;
+      LET pkC = 0;
+      LET diffGC = 0;
+      FOR gi IN 0 ..< 4096 {
+        LET ag = ABS_INT(gtrPcm[gi]);
+        LET ac2 = ABS_INT(cymPcm[gi]);
+        IF (ag > pkG) { SET pkG = ag; }
+        IF (ac2 > pkC) { SET pkC = ac2; }
+        IF (gtrPcm[gi] != cymPcm[gi]) { SET diffGC = diffGC + 1; }
+      }
+      ASSERT(pkG >= 200000 && pkG <= FULL_SCALE_24 && pkC >= 100000 && diffGC >= 3000);
+      ASSERT(gtrPcm[23999] == 0);
+
+      LET perEb = 617;
+      LET prevHfSum = 0;
+      FOR cyc IN 8 ..= 28 {
+        LET hfAbsSum = 0;
+        LET baseIdx = cyc * perEb;
+        FOR pIdx IN 1 ..< perEb {
+          SET hfAbsSum = hfAbsSum + ABS_INT(gtrPcm[baseIdx + pIdx] - gtrPcm[baseIdx + pIdx - 1]);
+        }
+        IF (cyc > 8) {
+          ASSERT(hfAbsSum <= TRUNC_DIV(prevHfSum * 1025, 1000));
+        }
+        SET prevHfSum = hfAbsSum;
+      }
+    }
+  }
+}
+
+CARTRIDGE dqf.voice_foundry (
+  layer: 1,
+  kind: "codec",
+  socket: "pcm_insert_int24",
+  pack: "studio_v4",
+  uiTitle: "VF1 Fourier Voice Foundry & Mid-Scoop",
+  presetAlias: "VF_PRESETS_6",
+  out: "src/music_fourier_synth.js",
+  installer: "install_music_fourier_synth",
+  inPin: "xx1_spec",
+  outPin: "xx1_code",
+  rosetta: ["KERNEL", "L01", "L12", "S17", "S20", "S23", "S36"]
+) {
+  doc {
+    summary: "12-bit Fourier Voice Foundry & Phi_s-conserving Parametric Mid-Scoop Shaper (VF1 98304..102399) controlling Even/Odd harmonic balance, pickup/formant comb node, harmonic decay speed, scoop center (380..1150 Hz), L2-compensated scoop depth, and 4-band spectral tilt.",
+    in: "12-bit VF1 spec { evenOddMode: 0..3, combFocus: 0..3, harmonicDecay: 0..3, scoopCenter: 0..3, scoopDepth: 0..3, eqTilt: 0..3 } or VF1 hex",
+    out: "VF1 Chiral16 1-bit self-healing patch code + 0-LSB neutral datum bypass + L2-compensated 24-bit Scoop/EQ shaping",
+    guards: [
+      "Enforce exact 0-LSB identity bypass at neutral datum {1, 1, 1, 1, 1, 1} so Factory Golden Baselines #1..#3 (#90A8) remain untouched.",
+      "Conserve remainder bits via 53-bit Phi_s carry and apply isqrt53 L2 energy compensation on mid-scoops below [L12] 7,071 bps passive headroom."
+    ]
+  }
+
+  # lattice VF1 keyway(98304..102399, mask: 51923) {
+    / evenOddMode   : u2 = 1 "Even / Odd Harmonic Balance" options: [[0, "0: Hollow Odd Quack"], [1, "1: Natural Balanced (Datum)"], [2, "2: Warm Even Triode H2"], [3, "3: Rich Octave Bloom H2/H4"]]
+    / combFocus     : u2 = 1 "Pickup / Formant Comb Node" options: [[0, "0: Wide Neck Hollow"], [1, "1: Natural Comb (Datum)"], [2, "2: Vocal-Mid Formant Peak"], [3, "3: Tight Bridge Bite"]]
+    / harmonicDecay : u2 = 1 "Upper-Harmonic Decay Speed" options: [[0, "0: Fast Percussive Pluck"], [1, "1: Natural Decay (Datum)"], [2, "2: Singing Sustain Bloom"], [3, "3: Infinite Organ/EBow Hold"]]
+    / scoopCenter   : u2 = 1 "Mid-Scoop Center Hz" options: [[0, "0: 380 Hz (Boxiness/Mud)"], [1, "1: 520 Hz (4x12 Rock Wood)"], [2, "2: 780 Hz (Heavy Metal V)"], [3, "3: 1150 Hz (Vocal Pocket)"]]
+    / scoopDepth    : u2 = 1 "Scoop / Mid-Bark Depth" options: [[0, "0: +4 dB Mid Bark Push"], [1, "1: 0 dB Flat (Datum)"], [2, "2: -4 dB Studio Scoop"], [3, "3: -9 dB Deep Metal Scoop"]]
+    / eqTilt        : u2 = 1 "4-Band Spectral Tilt & Fizz" options: [[0, "0: Sub-Tight & Crisp Bite"], [1, "1: 0 dB Flat (Datum)"], [2, "2: Warm Chest & Ribbon Silk"], [3, "3: Smile + <4800 Hz Fizz Cut"]]
+
+    @ preset vf_neutral_datum "Neutral 0-LSB Studio Datum (Bypass)" {
+      evenOddMode: 1, combFocus: 1, harmonicDecay: 1, scoopCenter: 1, scoopDepth: 1, eqTilt: 1
+    }
+    @ preset vf_warm_triode_wood "Warm H2 Triode Octave & Ribbon Silk" {
+      evenOddMode: 2, combFocus: 1, harmonicDecay: 2, scoopCenter: 1, scoopDepth: 1, eqTilt: 2
+    }
+    @ preset vf_tight_rock_scoop "Tight 520 Hz 4x12 Rock Wall Scoop" {
+      evenOddMode: 2, combFocus: 3, harmonicDecay: 1, scoopCenter: 1, scoopDepth: 2, eqTilt: 0
+    }
+    @ preset vf_deep_metal_contour "Deep 780 Hz Heavy Chug V-Scoop" {
+      evenOddMode: 1, combFocus: 3, harmonicDecay: 0, scoopCenter: 2, scoopDepth: 3, eqTilt: 3
+    }
+    @ preset vf_singing_vocal_lead "Singing Octave-Bloom Lead Mid Bark" {
+      evenOddMode: 3, combFocus: 2, harmonicDecay: 2, scoopCenter: 0, scoopDepth: 0, eqTilt: 2
+    }
+    @ preset vf_vocal_pocket_carve "1150 Hz Vocal-Pocket Rhythm Carve" {
+      evenOddMode: 1, combFocus: 0, harmonicDecay: 1, scoopCenter: 3, scoopDepth: 2, eqTilt: 1
+    }
+  }
+
+  / wedge fsPort = bind("dqf.fourier_synth");
+  / wedge rS20Vf = rosetta_bind(S20.Window8_Cancel);
+
+  @ anchor datum #@(0, 0) {
+    evenOddMode: 1,
+    combFocus: 1,
+    harmonicDecay: 1,
+    scoopCenter: 1,
+    scoopDepth: 1,
+    eqTilt: 1
+  }
+
+  > gradient encodeVf12 (params: ["specOrCode"], role: "mesh") {
+    = MESH {
+      RETURN encodeVF1Strict(specOrCode);
+    }
+  }
+
+  > gradient decodeVf12 (params: ["codeOrHex"], role: "diverge_view") {
+    = MESH {
+      RETURN decodeVF1Strict(codeOrHex);
+    }
+  }
+
+  > gradient normalizeVfSpec (params: ["raw"], role: "mesh") {
+    = MESH {
+      RETURN fsPort.ops.normalizeVfSpec(raw);
+    }
+  }
+
+  > gradient isNeutralVfSpec (params: ["raw"], role: "diverge_view") {
+    = MESH {
+      RETURN fsPort.ops.isNeutralVfSpec(raw);
+    }
+  }
+
+  > gradient processVoiceFoundryEqInt24 (params: ["pcmIn", "vfSpecIn"], role: "damper") {
+    ? DAMPER {
+      RETURN fsPort.ops.processVoiceFoundryEqInt24(pcmIn, vfSpecIn);
+    }
+  }
+
+  > gradient analyzeSingleCycleAndHarmonics32 (params: ["pcm", "optHintFreqTenths"], role: "diverge_view") {
+    = MESH {
+      RETURN fsPort.ops.analyzeSingleCycleAndHarmonics32(pcm, optHintFreqTenths);
+    }
+  }
+
+  ! breaker vf1_bypass_and_microscope_proofs {
+    runtime_checks {
+      LET datumCode = encodeVF1Strict(VF1_PRESETS[0].spec);
+      ASSERT(isNeutralVfSpec(decodeVF1Strict(datumCode)));
+      LET probeIn = NEW_I32(2048);
+      FOR i IN 0 ..< 2048 {
+        SET probeIn[i] = ((i * 7919) % 2400000) - 1200000;
+      }
+      SET probeIn[0] = 0;
+      SET probeIn[2047] = 0;
+      LET bypassed = processVoiceFoundryEqInt24(probeIn, decodeVF1Strict(datumCode));
+      ASSERT(bypassed == probeIn);
+
+      LET fsOps = fsPort.ops;
+      LET gtrRaw = fsOps.renderFourierGuitarEventInt24([1100], 9600, { isClean: true });
+      LET scooped = processVoiceFoundryEqInt24(gtrRaw, VF1_PRESETS[3].spec);
+      ASSERT(scooped[0] == 0 && scooped[scooped.length - 1] == 0);
+      LET diffCount = 0;
+      FOR k IN 64 ..< 4096 {
+        IF (scooped[k] != gtrRaw[k]) {
+          SET diffCount = diffCount + 1;
+        }
+      }
+      ASSERT(diffCount >= 2000);
+
+      LET cyc = analyzeSingleCycleAndHarmonics32(gtrRaw, 1100);
+      ASSERT(cyc.periodSamples >= 420 && cyc.periodSamples <= 452);
+      ASSERT(cyc.harm32Permil[0] >= 600 && cyc.h2ToH1Permil >= 350);
+      ASSERT((cyc.evenBps + cyc.oddBps) == 10000);
+    }
+  }
+  SEAL LEN:76428 | BLK:256 | CRC16:0x2D2A | F257:155 | F65537:33188 | ECC62:9SXGFUDaqGp68FUBjN97n3mmAXEGza9MB9vbBC84iyEvr3Jl7P01ZZ3zR8xm2CYGk3EMj7uB637AkeAlPE7r7UcAHa7xf6L4CbD8zt99b5UA3dk50c1PF3221bF1f13NaGIWAkhBN39EJ6NK5EjEyL6KpEBJAsfEvi2vN0XjA8O6Gb1uRF5JGIKCKn3TABoC5oMDZX0eD4Nk87b6wDFvz23h14U6NsGJ0Gmn1g63o6FA0AsJ1n08ZcAFB9B32CJBhH8QO7qhAk4CtUFDVGG6DEB8BrFef4MsGRBDFHGR28yL1Hh6Dd8cs5B407A0Fg1Cv9UD78tGwtEd93Ff8r03Y8FEU2teH0i05hFsR98G7FGBePAWd7y17vMCxUDuH1uSD2t3OH9mD5KzBFIEaTEd1C1N1ZeA8W7wi1uN0wmFVU5Ss8rFBCO9Tb9FHB4c0tTGAwG3q6SC7TM1NN6KmDTQ4TgAPTBeE15R5MY01NDxTCFMENC4p46AFG1PBkaBQK0pX37QBbD6F223f3Fz7hO81q0XJGGH0dIE4LAodBzwDOAB136AZFgnCa00ck8qtDLuEdq3Pg5Ar5n2Cqw3KB1E09W0F5E1FFGTSBYX3sh2wIG9o2RxGJ32sxCIcAPf84kCny4qe7EJ2zJ5od1V3F1L5tF1Wx3XXGKkGa9DxMByf8icFjK6f331M9439341zIGt1AUWG6R1aoEb46as7dF2kOCklE8QD9u4QE7273RY5P3F7F6V4BeYH1k9RKGKa6mD32j5m72Rn7YGFQ44R5DA8EpYCaFBxg56M3wg0eO5860YUCOmCTw22jE6G72y5VSFHuDlB5Fb1dnFMDBIlGiP0WR42l42S8EcD3w8NQ73s1AfBAsAQl9KIDB7CpoF0gCWa
+}

@@ -1,0 +1,1014 @@
+-- ============================================================================
+-- src/dqf/music_tone_forge.cart.dqf — 12-Bit Tone Forge, Algebraic 128-Tap Q14 Tone-Match FIR & Live Guitar Profiler (TF1)
+-- Keyway: TF1 [86016..90111] (12-bit, 4,096 states, 0xD000 wire tag, 32/32 1-bit Chiral16 heal)
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, RAW_BLOCK == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.tone_forge (
+  layer: 2,
+  kind: "codec",
+  out: "src/music_tone_forge.js",
+  installer: "install_music_tone_forge",
+  inPin: "xx1_spec",
+  outPin: "xx1_code",
+  rosetta: ["KERNEL", "L01", "L02", "S23"]
+) {
+  doc {
+    summary: "Zero-float 12-bit (86016..90111) Tone Forge & Live Electric Guitar Jack / RIFF-WAV Profiler (TF1): analyzes live host.mic_int16 or wav guitar plucks under ESSENCE-01 zero-echo into { GW1, DX1, FX1 } + algebraic 128-tap Q14 Tone-Match FIR.",
+    in: "12-bit TF1 spec { subThump, bodyWood, midBite, fizzCut, matchBlend }, TF1 hex, or Int16Array / RIFF wav guitar capture",
+    out: "TF1 Chiral16 self-healing patch hex, deterministic 128-tap Q14 Tone-Match FIR, and solved { gwCode12, distCode13, fxCode12, tfCode12 } guitar rig",
+    patch: {
+      prefix: "TF1",
+      base: 86016,
+      span: 4096,
+      fields: [
+        ["subThump", 2],
+        ["bodyWood", 3],
+        ["midBite", 3],
+        ["fizzCut", 2],
+        ["matchBlend", 2]
+      ]
+    },
+    guards: [
+      "Bijective 4,096-state TF1 (86016..90111) codec returning integer code on encode and .code on decode(codeOrHex) (CLASS-17 / Gate 3S) with 32/32 1-bit Chiral16 self-healing.",
+      "Algebraic 128-tap Q14 Tone-Match FIR is synthesized purely from 5 integer fields at runtime with zero stored specimen PCM samples (ESSENCE-01 Fence == 0) and |nyquistAltSum| <= 256.",
+      "4-Band spectral profiler conserves exact [KERNEL] 10,000 bps unity (subBps + bodyBps + biteBps + airBps === 10000)."
+    ]
+  }
+
+  uiSpec {
+    socketKind: "pcm_insert_int24",
+    title: "TF1 Algebraic Tone Forge & Live Profiler",
+    patchPrefix: "TF1",
+    controls: [
+      { key: "subThump", label: "Sub Thump (90..145 Hz)", kind: "range", bits: 2, min: 0, max: 3, def: 1 },
+      { key: "bodyWood", label: "Body Wood (220..480 Hz)", kind: "range", bits: 3, min: 0, max: 7, def: 3 },
+      { key: "midBite", label: "Mid Bite (850..2400 Hz)", kind: "range", bits: 3, min: 0, max: 7, def: 2 },
+      { key: "fizzCut", label: "Fizz Roll-Off (4800..8500 Hz)", kind: "range", bits: 2, min: 0, max: 3, def: 1 },
+      { key: "matchBlend", label: "Tone-Match Blend", kind: "range", bits: 2, min: 0, max: 3, def: 0 }
+    ]
+  }
+
+  / wedge z2Port   = bind("z2.p0_quadrature");
+  / wedge prngPort = bind("dqf.prng_weyl");
+  / wedge corePort = bind("dqf.music_core");
+  / wedge gwPort   = bind("dqf.guitar_waveguide");
+  / wedge distPort = bind("dqf.distortion_cartridge");
+  / wedge fxPort   = bind("dqf.fx_rack");
+  / wedge vcPort   = bind("dqf.vocal_coach", optional: true);
+  / wedge wdspPort = bind("dqf.wasm_dsp_int24", optional: true);
+
+  @ anchor datum #@(0, 0) {
+    subThump: 1,
+    bodyWood: 3,
+    midBite: 2,
+    fizzCut: 1,
+    matchBlend: 0
+  }
+
+  ^ incline SAMPLE_RATE : int[48000..48000] = 48000;
+  ^ incline INT24_MAX : int[8388607..8388607] = 8388607;
+  ^ incline TF1_BASE : int[86016..86016] (export: true) = 86016;
+  ^ incline TF1_SPAN : int[4096..4096] (export: true) = 4096;
+  ^ incline TF1_WIRE_TAG : int[53248..53248] = 53248;
+  ^ incline TF1_CRC_XOR : int[27813..27813] = 27813;
+
+  ^ incline NOTE_NAMES_12 : strList = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B"];
+
+  ^ incline MIDI_HZ_TENTHS_61 : i32Table = [
+      654,   693,   734,   778,   824,   873,   925,   980,  1038,  1100,  1165,  1235,
+     1308,  1386,  1468,  1556,  1648,  1746,  1850,  1960,  2077,  2200,  2331,  2469,
+     2616,  2772,  2937,  3111,  3296,  3492,  3700,  3920,  4153,  4400,  4662,  4939,
+     5233,  5544,  5873,  6223,  6593,  6985,  7400,  7840,  8306,  8800,  9323,  9878,
+    10465, 11087, 11747, 12445, 13185, 13969, 14800, 15680, 16612, 17600, 18647, 19755,
+    20930
+  ];
+
+  ^ incline DIRECT_PULSE_8 : intList = [2800, 4150, 3100, 1450, 380, -320, -480, -290];
+
+  ^ incline TF_PRESETS_6 : table (export: true) = [
+    {
+      id: "studio_bypass_neutral",
+      title: "Neutral Bypass (0% Tone-Match FIR - Pure GW1 + DX1 Native)",
+      spec: { subThump: 1, bodyWood: 3, midBite: 2, fizzCut: 1, matchBlend: 0 }
+    },
+    {
+      id: "american_alnico_spank",
+      title: "Boutique Alnico Combo Spank (Open-Back Wood + Pick Chime)",
+      spec: { subThump: 1, bodyWood: 2, midBite: 4, fizzCut: 1, matchBlend: 3 }
+    },
+    {
+      id: "british_mahogany_stack",
+      title: "Mahogany 4x12 Stack Authority (Chest Thump + PAF Bark)",
+      spec: { subThump: 3, bodyWood: 5, midBite: 5, fizzCut: 2, matchBlend: 3 }
+    },
+    {
+      id: "seattle_drop_d_authority",
+      title: "Seattle Drop-D Tight Wall (Focused Low-Mid + Presence Cut)",
+      spec: { subThump: 3, bodyWood: 4, midBite: 6, fizzCut: 2, matchBlend: 3 }
+    },
+    {
+      id: "hollowbody_velvet_wood",
+      title: "Chambered Hollowbody Velvet (Sitka/Maple Resonance + Ribbon Top)",
+      spec: { subThump: 2, bodyWood: 7, midBite: 1, fizzCut: 3, matchBlend: 2 }
+    },
+    {
+      id: "ribbon_solo_spotlight",
+      title: "R-121 Solo Spotlight (1450 Hz Singing Mid Focus + Smooth Fizz Cut)",
+      spec: { subThump: 1, bodyWood: 5, midBite: 7, fizzCut: 2, matchBlend: 3 }
+    }
+  ];
+
+  ^ incline TF1_ALLOWED_KEYS : table = {
+    code: 1,
+    subThump: 1,
+    bodyWood: 1,
+    midBite: 1,
+    fizzCut: 1,
+    matchBlend: 1
+  };
+
+  ^ incline FIR_CACHE_4096 : table = [0];
+
+  init {
+    SET FIR_CACHE_4096 = NEW_ARRAY(4096);
+  }
+
+  > gradient normalizeSpec (params: ["specIn"], role: "diverge_view") {
+    = MESH {
+      LET s = (specIn && TYPEOF(specIn) == "object") ? specIn : {};
+      RETURN {
+        subThump: CLAMP_INT(s.subThump != undefined ? TRUNC_INT(s.subThump || 0) : 1, 0, 3),
+        bodyWood: CLAMP_INT(s.bodyWood != undefined ? TRUNC_INT(s.bodyWood || 0) : 3, 0, 7),
+        midBite: CLAMP_INT(s.midBite != undefined ? TRUNC_INT(s.midBite || 0) : 2, 0, 7),
+        fizzCut: CLAMP_INT(s.fizzCut != undefined ? TRUNC_INT(s.fizzCut || 0) : 1, 0, 3),
+        matchBlend: CLAMP_INT(s.matchBlend != undefined ? TRUNC_INT(s.matchBlend || 0) : 0, 0, 3)
+      };
+    }
+  }
+
+  > gradient checkTfFieldInt (params: ["s", "key", "defVal", "maxVal"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (!HAS_KEY(s, key) || s[key] == undefined) {
+        RETURN defVal;
+      }
+      LET n = ASSERT_SAFE_INT(s[key], "TF1." + key);
+      IF (n < 0 || n > maxVal) {
+        RAISE_RANGE("dqf.tone_forge.encode: " + key + "=" + n + " outside [0.." + maxVal + "]");
+      }
+      RETURN n;
+    }
+  }
+
+  > gradient encodeTf12 (params: ["specOrCode"], primary: "encode", role: "mesh") {
+    = MESH {
+      IF (TYPEOF(specOrCode) == "number") {
+        LET c = ASSERT_SAFE_INT(specOrCode, "TF1.encode");
+        IF (c < TF1_BASE || c >= TF1_BASE + TF1_SPAN) {
+          RAISE_RANGE("dqf.tone_forge.encode: expected 86016..90111, got " + c);
+        }
+        RETURN CLEAN_ZERO(c);
+      }
+      IF (specOrCode == undefined || specOrCode == null) {
+        RETURN CLEAN_ZERO(TF1_BASE + (1 | SHL_I32(3, 2) | SHL_I32(2, 5) | SHL_I32(1, 8)));
+      }
+      IF (TYPEOF(specOrCode) != "object" || IS_ARRAY(specOrCode)) {
+        RAISE_TYPE("dqf.tone_forge.encode: expected TF1 spec object or integer code");
+      }
+      LET ks = MAP_KEYS(specOrCode);
+      FOR ki IN 0 ..< ks.length {
+        IF (!HAS_KEY(TF1_ALLOWED_KEYS, ks[ki])) {
+          RAISE_TYPE("dqf.tone_forge.encode: unknown TF1 field '" + ks[ki] + "'");
+        }
+      }
+      IF (ks.length == 1 && HAS_KEY(specOrCode, "code")) {
+        LET cOnly = ASSERT_SAFE_INT(specOrCode.code, "TF1.encode.code");
+        IF (cOnly < TF1_BASE || cOnly >= TF1_BASE + TF1_SPAN) {
+          RAISE_RANGE("dqf.tone_forge.encode: expected 86016..90111, got " + cOnly);
+        }
+        RETURN CLEAN_ZERO(cOnly);
+      }
+      LET fSub = checkTfFieldInt(specOrCode, "subThump", 1, 3);
+      LET fWood = checkTfFieldInt(specOrCode, "bodyWood", 3, 7);
+      LET fBite = checkTfFieldInt(specOrCode, "midBite", 2, 7);
+      LET fFizz = checkTfFieldInt(specOrCode, "fizzCut", 1, 3);
+      LET fBlend = checkTfFieldInt(specOrCode, "matchBlend", 0, 3);
+      LET idx12 = fSub | SHL_I32(fWood, 2) | SHL_I32(fBite, 5) | SHL_I32(fFizz, 8) | SHL_I32(fBlend, 10);
+      RETURN CLEAN_ZERO(TF1_BASE + idx12);
+    }
+  }
+
+  > gradient decodeTfInt12 (params: ["codeIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET w = ASSERT_SAFE_INT(codeIn, "TF1.decode");
+      IF (w < TF1_BASE || w >= TF1_BASE + TF1_SPAN) {
+        RAISE_RANGE("dqf.tone_forge: expected 86016..90111, got " + w);
+      }
+      LET idx = (w - TF1_BASE) & 4095;
+      RETURN {
+        code: w,
+        subThump: idx & 3,
+        bodyWood: SHR_U32(idx, 2) & 7,
+        midBite: SHR_U32(idx, 5) & 7,
+        fizzCut: SHR_U32(idx, 8) & 3,
+        matchBlend: SHR_U32(idx, 10) & 3
+      };
+    }
+  }
+
+  > gradient stripHexOnlyTf (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      LET out = "";
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF ((cc >= 48 && cc <= 57) || (cc >= 65 && cc <= 70)) {
+          SET out = out + s.charAt(i);
+        }
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient packPatchHex (params: ["specOrCode"], role: "diverge_view") {
+    = MESH {
+      LET code = TYPEOF(specOrCode) == "number" ? encodeTf12(specOrCode) : encodeTf12(specOrCode || {});
+      LET idx12 = (code - TF1_BASE) & 4095;
+      LET word16 = TF1_WIRE_TAG | idx12;
+      RETURN corePort.ops.packXx1Hex("TF1", word16, TF1_CRC_XOR);
+    }
+  }
+
+  > gradient unpackPatchHexTfInternal (params: ["rawStr"], role: "diverge_view", export: false) {
+    = MESH {
+      LET clean = STR_VAL(rawStr || "").trim().toUpperCase();
+      IF (clean.slice(0, 2) == "0X") {
+        SET clean = clean.slice(2);
+      }
+      IF (clean.indexOf("TF1") == 0) {
+        SET clean = clean.slice(3);
+      }
+      SET clean = stripHexOnlyTf(clean);
+      LET defCode = encodeTf12({});
+      IF (clean.length != 8) {
+        LET spBad = decodeTfInt12(defCode);
+        RETURN {
+          ok: false,
+          valid: 0,
+          healed: false,
+          healedBit: -1,
+          flippedBit: -1,
+          code: defCode,
+          spec: spBad,
+          decoded: spBad,
+          hex: packPatchHex(defCode)
+        };
+      }
+      LET b0 = PARSE_INT16(clean.slice(0, 2)) & 255;
+      LET b1 = PARSE_INT16(clean.slice(2, 4)) & 255;
+      LET b2 = PARSE_INT16(clean.slice(4, 6)) & 255;
+      LET b3 = PARSE_INT16(clean.slice(6, 8)) & 255;
+      LET word16 = SHL_I32(b0, 8) | b1;
+      LET gotTag = SHL_I32(b2, 8) | b3;
+      LET coreOps = corePort.ops;
+      IF ((word16 & 61440) == TF1_WIRE_TAG && coreOps.crc16CcittXor(word16, TF1_CRC_XOR) == gotTag) {
+        LET cOk = TF1_BASE + (word16 & 4095);
+        LET spOk = decodeTfInt12(cOk);
+        RETURN {
+          ok: true,
+          valid: 1,
+          healed: false,
+          healedBit: -1,
+          flippedBit: -1,
+          code: cOk,
+          spec: spOk,
+          decoded: spOk,
+          hex: packPatchHex(cOk)
+        };
+      }
+      LET rawBytes = [b0, b1, b2, b3];
+      FOR bit IN 0 ..< 32 {
+        LET byteIdx = SHR_U32(bit, 3);
+        LET mask = SHL_I32(1, 7 - (bit & 7));
+        SET rawBytes[byteIdx] = rawBytes[byteIdx] ^ mask;
+        LET candW = SHL_I32(rawBytes[0], 8) | rawBytes[1];
+        LET candT = SHL_I32(rawBytes[2], 8) | rawBytes[3];
+        SET rawBytes[byteIdx] = rawBytes[byteIdx] ^ mask;
+        IF ((candW & 61440) == TF1_WIRE_TAG && coreOps.crc16CcittXor(candW, TF1_CRC_XOR) == candT) {
+          LET cH = TF1_BASE + (candW & 4095);
+          LET spH = decodeTfInt12(cH);
+          RETURN {
+            ok: true,
+            valid: 1,
+            healed: true,
+            healedBit: bit,
+            flippedBit: bit,
+            code: cH,
+            spec: spH,
+            decoded: spH,
+            hex: packPatchHex(cH)
+          };
+        }
+      }
+      LET spDef = decodeTfInt12(defCode);
+      RETURN {
+        ok: false,
+        valid: 0,
+        healed: false,
+        healedBit: -1,
+        flippedBit: -1,
+        code: defCode,
+        spec: spDef,
+        decoded: spDef,
+        hex: packPatchHex(defCode)
+      };
+    }
+  }
+
+  > gradient unpackAndHealPatchHex (params: ["rawStr"], role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(rawStr) != "string") {
+        RAISE_TYPE("TF1.unpackAndHealPatchHex: expected string wire (CLASS-39)");
+      }
+      LET res = unpackPatchHexTfInternal(rawStr);
+      IF (!res.ok) {
+        RAISE_RANGE("TF1.unpackAndHealPatchHex: invalid or unrecoverable TF1 wire");
+      }
+      RETURN res;
+    }
+  }
+
+  > gradient decodeTf12 (params: ["codeOrHex"], primary: "decode", role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(codeOrHex) == "string") {
+        LET unp = unpackAndHealPatchHex(codeOrHex);
+        RETURN unp.spec;
+      }
+      RETURN decodeTfInt12(codeOrHex);
+    }
+  }
+
+  > gradient getPresetById (params: ["presetId"], role: "diverge_view") {
+    = MESH {
+      LET want = STR_VAL(presetId || "").trim().toLowerCase();
+      FOR i IN 0 ..< TF_PRESETS_6.length {
+        IF (TF_PRESETS_6[i].id == want) {
+          RETURN TF_PRESETS_6[i];
+        }
+      }
+      RETURN TF_PRESETS_6[0];
+    }
+  }
+
+  > gradient fallbackDetectPitchInt16 (params: ["slice16", "sr"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = slice16.length;
+      LET minLag = MAX_INT(24, TRUNC_DIV(sr, 1100));
+      LET maxLag = MIN_INT(TRUNC_DIV(n, 2), TRUNC_DIV(sr, 65));
+      LET bestLag = TRUNC_DIV(sr * 10, 1468);
+      LET winWasm = MIN_INT(2048, n - maxLag - 1);
+      LET wDsp = wdspPort.ops;
+      IF (wDsp && TYPEOF(wDsp.amdfPitchPeriodI64) == "function" && winWasm >= 32) {
+        LET am = wDsp.amdfPitchPeriodI64(slice16, winWasm, minLag, maxLag, 4);
+        RETURN { voiced: true, freqTenths: MAX_INT(650, TRUNC_DIV(sr * 10 + FLOOR_SHR1(am.bestLag), am.bestLag)) };
+      }
+      LET bestDiff = 2147483647;
+      LET win = MIN_INT(1024, n - maxLag - 1);
+      IF (win < 128) {
+        RETURN { voiced: false, freqTenths: 1468 };
+      }
+      FOR lag IN minLag ..= maxLag STEP 2 {
+        LET diff = 0;
+        FOR i IN 0 ..< win STEP 4 {
+          SET diff = diff + ABS_INT(slice16[i] - slice16[i + lag]);
+        }
+        IF (diff < bestDiff) {
+          SET bestDiff = diff;
+          SET bestLag = lag;
+        }
+      }
+      RETURN { voiced: true, freqTenths: MAX_INT(650, TRUNC_DIV(sr * 10 + FLOOR_SHR1(bestLag), bestLag)) };
+    }
+  }
+
+  > gradient buildToneMatchFir128Q14 (params: ["tfCodeOrSpec"], role: "diverge_view") {
+    = MESH {
+      LET cfg = (TYPEOF(tfCodeOrSpec) == "number" && tfCodeOrSpec >= TF1_BASE && tfCodeOrSpec < TF1_BASE + TF1_SPAN)
+        ? decodeTfInt12(tfCodeOrSpec)
+        : decodeTfInt12(encodeTf12(tfCodeOrSpec));
+      LET cacheIdx = cfg.code - TF1_BASE;
+      IF (FIR_CACHE_4096[cacheIdx]) {
+        RETURN FIR_CACHE_4096[cacheIdx];
+      }
+
+      LET coreOps = corePort.ops;
+      LET raw = NEW_I32(128);
+      LET subHz = 105 + cfg.subThump * 14;
+      LET woodHz = 225 + cfg.bodyWood * 31;
+      LET biteHz = 880 + cfg.midBite * 210;
+      LET subGain = (cfg.subThump - 1) * 185;
+      LET woodGain = (cfg.bodyWood - 3) * 145;
+      LET biteGain = (cfg.midBite - 2) * 165;
+
+      LET envSub20 = 1048576;
+      LET envWood20 = 1048576;
+      LET envBite20 = 1048576;
+
+      FOR n IN 0 ..< 128 {
+        LET dir = n < 8 ? DIRECT_PULSE_8[n] : 0;
+        LET phSub = TRUNC_DIV(n * subHz * 16384, SAMPLE_RATE) & 16383;
+        LET phWood = TRUNC_DIV(n * woodHz * 16384, SAMPLE_RATE) & 16383;
+        LET phBite = TRUNC_DIV(n * biteHz * 16384, SAMPLE_RATE) & 16383;
+
+        LET sSub = FLOOR_DIV_POW2(coreOps.sin16384Q10((phSub + 2048) & 16383) * FLOOR_DIV_POW2(envSub20, 1024), 1024);
+        LET sWood = FLOOR_DIV_POW2(coreOps.sin16384Q10((phWood + 1024) & 16383) * FLOOR_DIV_POW2(envWood20, 1024), 1024);
+        LET sBite = FLOOR_DIV_POW2(coreOps.sin16384Q10(phBite) * FLOOR_DIV_POW2(envBite20, 1024), 1024);
+
+        SET raw[n] = dir + TRUNC_DIV(sSub * subGain + sWood * woodGain + sBite * biteGain, 1024);
+        SET envSub20 = MAX_INT(0, envSub20 - MAX_INT(1, TRUNC_DIV(envSub20, 42)));
+        SET envWood20 = MAX_INT(0, envWood20 - MAX_INT(1, TRUNC_DIV(envWood20, 28)));
+        SET envBite20 = MAX_INT(0, envBite20 - MAX_INT(1, TRUNC_DIV(envBite20, 16)));
+      }
+
+      LET passes = 1 + cfg.fizzCut;
+      FOR p IN 0 ..< passes {
+        LET prev = 0;
+        FOR k IN 0 ..< 128 {
+          LET cur = raw[k];
+          LET nxt = (k + 1 < 128) ? raw[k + 1] : 0;
+          SET raw[k] = TRUNC_DIV(prev + cur * 2 + nxt, 4);
+          SET prev = cur;
+        }
+      }
+
+      LET l1Abs = 0;
+      FOR t IN 0 ..< 128 {
+        IF (t >= 112) {
+          SET raw[t] = TRUNC_DIV(raw[t] * (127 - t), 16);
+        }
+        SET l1Abs = l1Abs + ABS_INT(raw[t]);
+      }
+      LET targetL1 = 15200;
+      LET taps = NEW_I16(128);
+      LET scaleDen = MAX_INT(1, l1Abs);
+      FOR m IN 0 ..< 128 {
+        SET taps[m] = CLAMP_INT(TRUNC_DIV(raw[m] * targetL1, scaleDen), -16384, 16384);
+      }
+      LET nyqSum = 0;
+      FOR nq IN 0 ..< 128 {
+        SET nyqSum = nyqSum + ((nq & 1) == 0 ? taps[nq] : -taps[nq]);
+      }
+      IF (ABS_INT(nyqSum) > 128) {
+        LET adj = TRUNC_DIV(nyqSum, 32);
+        FOR fx IN 0 ..< 32 {
+          SET taps[fx * 2] = CLAMP_INT(taps[fx * 2] - adj, -16384, 16384);
+        }
+      }
+      SET FIR_CACHE_4096[cacheIdx] = taps;
+      RETURN taps;
+    }
+  }
+
+  > gradient applyToneMatchStereoInt24 (params: ["pcmL", "pcmR", "tfCodeOrSpec"], role: "diverge_view") {
+    = MESH {
+      IF (!pcmL || !pcmR || pcmL.length == 0) {
+        RETURN { applied: false, peak: 0 };
+      }
+      LET cfg = (TYPEOF(tfCodeOrSpec) == "number" && tfCodeOrSpec >= TF1_BASE && tfCodeOrSpec < TF1_BASE + TF1_SPAN)
+        ? decodeTfInt12(tfCodeOrSpec)
+        : decodeTfInt12(encodeTf12(tfCodeOrSpec));
+      IF (cfg.matchBlend == 0) {
+        LET pk0 = 0;
+        FOR z IN 0 ..< pcmL.length {
+          LET mz = MAX_INT(ABS_INT(pcmL[z]), ABS_INT(pcmR[z]));
+          IF (mz > pk0) { SET pk0 = mz; }
+        }
+        RETURN { applied: false, peak: CLEAN_ZERO(pk0) };
+      }
+      LET wetQ10 = cfg.matchBlend == 1 ? 512 : (cfg.matchBlend == 2 ? 768 : 1024);
+      LET dryQ10 = 1024 - wetQ10;
+      LET taps = buildToneMatchFir128Q14(cfg.code);
+      LET n = MIN_INT(pcmL.length, pcmR.length);
+      LET wDsp = wdspPort.ops;
+      IF (wDsp && TYPEOF(wDsp.convolveFir128I64) == "function" && n >= 256) {
+        LET wetBufL = NEW_I32(n);
+        LET wetBufR = NEW_I32(n);
+        CALL wDsp.convolveFir128I64(pcmL, taps, wetBufL, 10752);
+        CALL wDsp.convolveFir128I64(pcmR, taps, wetBufR, 10752);
+        LET peakW = 0;
+        FOR wi IN 0 ..< n {
+          LET oL = CLAMP_INT(TRUNC_DIV(pcmL[wi] * dryQ10 + wetBufL[wi] * wetQ10, 1024), -INT24_MAX, INT24_MAX);
+          LET oR = CLAMP_INT(TRUNC_DIV(pcmR[wi] * dryQ10 + wetBufR[wi] * wetQ10, 1024), -INT24_MAX, INT24_MAX);
+          SET pcmL[wi] = oL;
+          SET pcmR[wi] = oR;
+          LET mW = MAX_INT(ABS_INT(oL), ABS_INT(oR));
+          IF (mW > peakW) { SET peakW = mW; }
+        }
+        RETURN { applied: true, peak: CLEAN_ZERO(peakW) };
+      }
+      LET ringL = NEW_I32(256);
+      LET ringR = NEW_I32(256);
+      LET ptr = 0;
+      LET peak = 0;
+      FOR i IN 0 ..< n {
+        LET inL = pcmL[i];
+        LET inR = pcmR[i];
+        LET sL = TRUNC_DIV(inL, 64);
+        LET sR = TRUNC_DIV(inR, 64);
+        LET p = (ptr - 1) & 127;
+        SET ptr = p;
+        SET ringL[p] = sL;
+        SET ringL[p + 128] = sL;
+        SET ringR[p] = sR;
+        SET ringR[p + 128] = sR;
+        LET accL = 0;
+        LET accR = 0;
+        FOR k IN 0 ..< 128 STEP 4 {
+          LET rk = p + k;
+          LET t0 = taps[k];
+          LET t1 = taps[k + 1];
+          LET t2 = taps[k + 2];
+          LET t3 = taps[k + 3];
+          SET accL = accL + ringL[rk] * t0 + ringL[rk + 1] * t1 + ringL[rk + 2] * t2 + ringL[rk + 3] * t3;
+          SET accR = accR + ringR[rk] * t0 + ringR[rk + 1] * t1 + ringR[rk + 2] * t2 + ringR[rk + 3] * t3;
+        }
+        LET wetL = TRUNC_DIV(accL, 168);
+        LET wetR = TRUNC_DIV(accR, 168);
+        LET outL = CLAMP_INT(TRUNC_DIV(inL * dryQ10 + wetL * wetQ10, 1024), -INT24_MAX, INT24_MAX);
+        LET outR = CLAMP_INT(TRUNC_DIV(inR * dryQ10 + wetR * wetQ10, 1024), -INT24_MAX, INT24_MAX);
+        SET pcmL[i] = outL;
+        SET pcmR[i] = outR;
+        LET mag = MAX_INT(ABS_INT(outL), ABS_INT(outR));
+        IF (mag > peak) { SET peak = mag; }
+      }
+      RETURN { applied: true, peak: CLEAN_ZERO(peak) };
+    }
+  }
+
+  > gradient decodeWavBytesToMonoInt16 (params: ["wavBytesIn"], role: "diverge_view") {
+    = MESH {
+      LET u8 = (wavBytesIn INSTANCEOF Uint8Array) ? wavBytesIn : NEW_U8(0);
+      IF (u8.length < 44) {
+        RAISE_RANGE("dqf.tone_forge: WAV file too short (< 44 bytes).");
+      }
+      IF (u8[0] != 82 || u8[1] != 73 || u8[2] != 70 || u8[3] != 70) {
+        RAISE_RANGE("dqf.tone_forge: Missing RIFF header on WAV file.");
+      }
+      LET audioFmt = 1;
+      LET numCh = 1;
+      LET sampleRate = SAMPLE_RATE;
+      LET bitsPerSample = 16;
+      LET dataOff = -1;
+      LET dataLen = 0;
+      LET pos = 12;
+      WHILE_BOUNDED (pos + 8 <= u8.length && dataOff < 0, 1024) {
+        LET c0 = u8[pos];
+        LET c1 = u8[pos + 1];
+        LET c2 = u8[pos + 2];
+        LET c3 = u8[pos + 3];
+        LET sz = TO_U32(u8[pos + 4] | SHL_I32(u8[pos + 5], 8) | SHL_I32(u8[pos + 6], 16) | SHL_I32(u8[pos + 7], 24));
+        LET body = pos + 8;
+        IF (c0 == 102 && c1 == 109 && c2 == 116 && c3 == 32 && sz >= 16 && body + 16 <= u8.length) {
+          SET audioFmt = u8[body] | SHL_I32(u8[body + 1], 8);
+          SET numCh = MAX_INT(1, u8[body + 2] | SHL_I32(u8[body + 3], 8));
+          SET sampleRate = TO_U32(u8[body + 4] | SHL_I32(u8[body + 5], 8) | SHL_I32(u8[body + 6], 16) | SHL_I32(u8[body + 7], 24));
+          SET bitsPerSample = u8[body + 14] | SHL_I32(u8[body + 15], 8);
+          SET pos = body + sz + (sz & 1);
+        } ELSE {
+          IF (c0 == 100 && c1 == 97 && c2 == 116 && c3 == 97) {
+            SET dataOff = body;
+            SET dataLen = MIN_INT(sz, u8.length - body);
+          } ELSE {
+            SET pos = body + sz + (sz & 1);
+          }
+        }
+      }
+      IF (dataOff < 0 || dataLen <= 0 || (audioFmt != 1 && audioFmt != 65534)) {
+        RAISE_RANGE("dqf.tone_forge: Unsupported WAV encoding (expected linear integer PCM 16/24/32-bit).");
+      }
+      LET bytesPerSmp = MAX_INT(2, TRUNC_DIV(bitsPerSample, 8));
+      LET frameStep = bytesPerSmp * numCh;
+      LET totalFrames = MIN_INT(SAMPLE_RATE * 6, TRUNC_DIV(dataLen, frameStep));
+      LET mono16 = NEW_I16(totalFrames);
+      FOR f IN 0 ..< totalFrames {
+        LET base = dataOff + f * frameStep;
+        LET sumCh = 0;
+        FOR ch IN 0 ..< numCh {
+          LET o = base + ch * bytesPerSmp;
+          LET v16 = 0;
+          IF (bytesPerSmp == 2) {
+            SET v16 = u8[o] | SHL_I32(u8[o + 1], 8);
+            IF (v16 >= 32768) { SET v16 = v16 - 65536; }
+          } ELSE {
+            IF (bytesPerSmp == 3) {
+              LET v24 = u8[o] | SHL_I32(u8[o + 1], 8) | SHL_I32(u8[o + 2], 16);
+              IF (v24 >= 8388608) { SET v24 = v24 - 16777216; }
+              SET v16 = FLOOR_DIV_POW2(v24, 256);
+            } ELSE {
+              LET v32 = u8[o + 2] | SHL_I32(u8[o + 3], 8);
+              IF (v32 >= 32768) { SET v32 = v32 - 65536; }
+              SET v16 = v32;
+            }
+          }
+          SET sumCh = sumCh + v16;
+        }
+        SET mono16[f] = CLAMP_INT(TRUNC_DIV(sumCh, numCh), -32767, 32767);
+      }
+      RETURN {
+        samples16: mono16,
+        sampleRate: CLAMP_INT(sampleRate, 8000, 192000),
+        channels: numCh,
+        bitsPerSample: bitsPerSample
+      };
+    }
+  }
+
+  > gradient nearestNoteMetaFromTenths (params: ["freqTenthsIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET f = CLAMP_INT(freqTenthsIn, 550, 20000);
+      LET bestIdx = 0;
+      LET bestDiff = 999999999;
+      FOR i IN 0 ..< MIDI_HZ_TENTHS_61.length {
+        LET d = ABS_INT(MIDI_HZ_TENTHS_61[i] - f);
+        IF (d < bestDiff) {
+          SET bestDiff = d;
+          SET bestIdx = i;
+        }
+      }
+      LET midi = 36 + bestIdx;
+      LET refTenths = MIDI_HZ_TENTHS_61[bestIdx];
+      LET noteName = NOTE_NAMES_12[midi % 12] + STR_VAL(TRUNC_DIV(midi, 12) - 1);
+      LET centsOff = corePort.ops.centsTenthsFromRatio(f, refTenths);
+      WHILE_BOUNDED (centsOff > 6000, 16) { SET centsOff = centsOff - 12000; }
+      WHILE_BOUNDED (centsOff < -6000, 16) { SET centsOff = centsOff + 12000; }
+      RETURN {
+        midi: midi,
+        noteName: noteName,
+        refTenths: refTenths,
+        centsOffsetTenths: CLEAN_ZERO(centsOff)
+      };
+    }
+  }
+
+  > gradient profileGuitarSampleInt16 (params: ["samplesIn", "sampleRateIn"], role: "diverge_view") {
+    = MESH {
+      LET sr = CLAMP_INT(sampleRateIn || SAMPLE_RATE, 8000, 192000);
+      LET buf = ((samplesIn INSTANCEOF Int16Array) || (samplesIn INSTANCEOF Int32Array)) ? samplesIn : NEW_I16(0);
+      IF (buf.length < 1024) {
+        RAISE_RANGE("dqf.tone_forge: Capture at least 1024 samples (~25 ms) of guitar audio to profile.");
+      }
+
+      LET peak16 = 0;
+      LET peakIdx = 0;
+      FOR i IN 0 ..< buf.length {
+        LET a = ABS_INT(buf[i]);
+        IF (a > peak16) {
+          SET peak16 = a;
+          SET peakIdx = i;
+        }
+      }
+      IF (peak16 < 180) {
+        RAISE_RANGE("dqf.tone_forge: Input guitar signal too quiet (peak < 180 / 32767) - pluck louder or raise interface gain.");
+      }
+      LET threshStart = MAX_INT(80, TRUNC_DIV(peak16, 14));
+      LET onsetIdx = 0;
+      LET foundOnset = false;
+      FOR s IN 0 ..< peakIdx {
+        IF (!foundOnset && ABS_INT(buf[s]) >= threshStart) {
+          SET onsetIdx = s;
+          SET foundOnset = true;
+        }
+      }
+      LET attackMs = CLAMP_INT(TRUNC_DIV((peakIdx - onsetIdx) * 1000, sr), 1, 280);
+
+      LET cSub = CLAMP_INT(TRUNC_DIV(24 * SAMPLE_RATE, sr), 8, 120);
+      LET cBody = CLAMP_INT(TRUNC_DIV(96 * SAMPLE_RATE, sr), 24, 280);
+      LET cBite = CLAMP_INT(TRUNC_DIV(368 * SAMPLE_RATE, sr), 96, 680);
+      LET lpSub = 0;
+      LET lpBody = 0;
+      LET lpBite = 0;
+      LET eSub = 1;
+      LET eBody = 1;
+      LET eBite = 1;
+      LET eAir = 1;
+      LET earlySum = 1;
+      LET earlyCnt = 0;
+      LET lateSum = 1;
+      LET lateCnt = 0;
+      LET clippedLikeCnt = 0;
+      LET activeCnt = 0;
+      LET winEnd = MIN_INT(buf.length, onsetIdx + sr * 3);
+      LET earlyEnd = MIN_INT(winEnd, onsetIdx + TRUNC_DIV(sr * 120, 1000));
+      LET lateStart = MIN_INT(winEnd - 1, onsetIdx + TRUNC_DIV(sr * 420, 1000));
+
+      FOR k IN onsetIdx ..< winEnd {
+        LET x = buf[k];
+        SET lpSub = lpSub + FLOOR_DIV_POW2((x - lpSub) * cSub, 1024);
+        SET lpBody = lpBody + FLOOR_DIV_POW2((x - lpBody) * cBody, 1024);
+        SET lpBite = lpBite + FLOOR_DIV_POW2((x - lpBite) * cBite, 1024);
+        LET bandSub = lpSub;
+        LET bandBody = lpBody - lpSub;
+        LET bandBite = lpBite - lpBody;
+        LET bandAir = x - lpBite;
+        SET eSub = eSub + ABS_INT(bandSub);
+        SET eBody = eBody + ABS_INT(bandBody);
+        SET eBite = eBite + ABS_INT(bandBite);
+        SET eAir = eAir + ABS_INT(bandAir);
+
+        LET ax = ABS_INT(x);
+        IF (k < earlyEnd) {
+          SET earlySum = earlySum + ax;
+          SET earlyCnt = earlyCnt + 1;
+        }
+        IF (k >= lateStart) {
+          SET lateSum = lateSum + ax;
+          SET lateCnt = lateCnt + 1;
+        }
+        IF (ax > threshStart) {
+          SET activeCnt = activeCnt + 1;
+          IF (ax * 100 >= peak16 * 72) {
+            SET clippedLikeCnt = clippedLikeCnt + 1;
+          }
+        }
+      }
+
+      LET eTot = MAX_INT(1, eSub + eBody + eBite + eAir);
+      LET subBps = TRUNC_DIV(eSub * 10000, eTot);
+      LET bodyBps = TRUNC_DIV(eBody * 10000, eTot);
+      LET biteBps = TRUNC_DIV(eBite * 10000, eTot);
+      LET airBps = 10000 - (subBps + bodyBps + biteBps);
+
+      LET earlyMean = MAX_INT(1, TRUNC_DIV(earlySum, MAX_INT(1, earlyCnt)));
+      LET lateMean = MAX_INT(1, TRUNC_DIV(lateSum, MAX_INT(1, lateCnt)));
+      LET crestPermil = CLAMP_INT(TRUNC_DIV(peak16 * 1000, earlyMean), 1000, 9500);
+      LET sustainRatioBps = CLAMP_INT(TRUNC_DIV(lateMean * 10000, earlyMean), 400, 9900);
+      LET clipDensityBps = CLAMP_INT(TRUNC_DIV(clippedLikeCnt * 10000, MAX_INT(1, activeCnt)), 0, 10000);
+
+      LET pitchStart = MIN_INT(buf.length - 1024, onsetIdx + MIN_INT(TRUNC_DIV(sr * 40, 1000), TRUNC_DIV(winEnd - onsetIdx, 4)));
+      LET pitchLen = MIN_INT(4096, buf.length - pitchStart);
+      LET pitchSlice = NEW_I16(pitchLen);
+      FOR ps IN 0 ..< pitchLen {
+        SET pitchSlice[ps] = buf[pitchStart + ps];
+      }
+      LET vcOps = vcPort.ops;
+      LET det = (vcOps && TYPEOF(vcOps.detectPitchAmdfInt16) == "function")
+        ? vcOps.detectPitchAmdfInt16(pitchSlice, sr, 48)
+        : fallbackDetectPitchInt16(pitchSlice, sr);
+      LET freqTenths = (det && det.voiced) ? det.freqTenths : 1468;
+      LET noteMeta = nearestNoteMetaFromTenths(freqTenths);
+
+      LET isDrivenInput = BOOL_VAL(clipDensityBps >= 1450 || crestPermil <= 1950 || sustainRatioBps >= 6800);
+      LET isEdgeInput = BOOL_VAL(!isDrivenInput && (clipDensityBps >= 680 || biteBps >= 2900));
+
+      LET solvedGauge = subBps >= 3300 ? 3 : (subBps >= 2600 ? 2 : (airBps >= 1500 ? 0 : 1));
+      LET solvedPick = (attackMs <= 6 && airBps >= 1100) ? 3 : (attackMs <= 12 ? 2 : (attackMs <= 22 ? 1 : 0));
+      LET solvedBridgeWood = airBps <= 650 ? 3 : (airBps <= 1050 ? 2 : (airBps <= 1650 ? 1 : 0));
+      LET solvedCoil = (biteBps >= 3100 && bodyBps < 3400)
+        ? 0
+        : (airBps >= 1450 && bodyBps < 3600 ? 2 : (subBps >= 3200 && isDrivenInput ? 3 : 1));
+      LET solvedDouble = isDrivenInput ? 2 : 1;
+      LET solvedSymp = (subBps >= 2800 && isDrivenInput) ? 2 : (subBps >= 2400 ? 1 : 0);
+
+      LET gwOps = gwPort.ops;
+      LET distOps = distPort.ops;
+      LET fxOps = fxPort.ops;
+
+      LET gwCode12 = gwOps.encodeGw12({
+        stringGauge: solvedGauge,
+        pickMaterial: solvedPick,
+        bridgeWoodDamp: solvedBridgeWood,
+        pickupCoilVoicing: solvedCoil,
+        doubleTrackMode: solvedDouble,
+        sympatheticCoupling: solvedSymp
+      });
+
+      LET solvedTopo = isDrivenInput ? (subBps >= 3400 ? 4 : (biteBps >= 3300 ? 5 : 2)) : 1;
+      LET solvedDrive = isDrivenInput
+        ? CLAMP_INT(4 + TRUNC_DIV(clipDensityBps, 1100), 4, 7)
+        : (isEdgeInput ? 3 : (clipDensityBps >= 320 ? 2 : 1));
+      LET solvedMid = biteBps >= 3200 ? 3 : (biteBps >= 2400 ? 2 : (bodyBps >= 4000 ? 1 : 0));
+      LET solvedCab = isDrivenInput ? (airBps >= 1200 ? 1 : 2) : 2;
+      LET solvedComp = sustainRatioBps >= 5800 ? 2 : (sustainRatioBps >= 3400 ? 1 : 0);
+      LET distCode13 = distOps.encodeDist13({
+        topology: solvedTopo,
+        driveIdx: solvedDrive,
+        midFocus: solvedMid,
+        cabBody: solvedCab,
+        sustainComp: solvedComp
+      });
+
+      LET fxCode12 = fxOps.encodeFx12({
+        chorusMode: isDrivenInput ? 0 : (airBps >= 1550 ? 1 : 0),
+        delaySubdiv: isDrivenInput ? 5 : 1,
+        delayMix: 1,
+        limiterMode: 2,
+        routing: 1
+      });
+
+      LET tfSub = CLAMP_INT(TRUNC_DIV(subBps, 1050), 0, 3);
+      LET tfWood = CLAMP_INT(TRUNC_DIV(bodyBps, 620), 0, 7);
+      LET tfBite = CLAMP_INT(TRUNC_DIV(biteBps, 480), 0, 7);
+      LET tfFizz = airBps <= 650 ? 3 : (airBps <= 1150 ? 2 : (airBps <= 1750 ? 1 : 0));
+      LET tfCode12 = encodeTf12({
+        subThump: tfSub,
+        bodyWood: tfWood,
+        midBite: tfBite,
+        fizzCut: tfFizz,
+        matchBlend: 3
+      });
+
+      LET feelLabel = isDrivenInput ? "Driven Tube/Stack" : (isEdgeInput ? "Class-A Edge-Breakup" : "Clean Alnico Electric");
+      LET gwHex = gwOps.packPatchHex(gwCode12);
+      LET dxHex = distOps.packPatchHex(distCode13);
+      LET fxHex = fxOps.packPatchHex(fxCode12);
+      LET tfHex = packPatchHex(tfCode12);
+      RETURN {
+        ok: true,
+        sampleRate: sr,
+        analyzedFrames: winEnd - onsetIdx,
+        detectedHzTenths: CLEAN_ZERO(freqTenths),
+        noteName: noteMeta.noteName,
+        centsOffsetTenths: noteMeta.centsOffsetTenths,
+        attackMs: attackMs,
+        crestPermil: crestPermil,
+        sustainRatioBps: sustainRatioBps,
+        bandsBps: {
+          subBps: subBps,
+          bodyBps: bodyBps,
+          biteBps: biteBps,
+          airBps: airBps
+        },
+        feelLabel: feelLabel,
+        gwCode12: gwCode12,
+        gwHex: gwHex,
+        distCode13: distCode13,
+        dxHex: dxHex,
+        fxCode12: fxCode12,
+        fxHex: fxHex,
+        tfCode12: tfCode12,
+        tfHex: tfHex,
+        summary:
+          feelLabel + " (" + noteMeta.noteName + " @ " + TRUNC_DIV(freqTenths, 10) + " Hz) | " +
+          "Bands [Sub " + TRUNC_DIV(subBps, 100) + "% / Body " + TRUNC_DIV(bodyBps, 100) + "% / Bite " + TRUNC_DIV(biteBps, 100) + "% / Air " + TRUNC_DIV(airBps, 100) + "%] | " +
+          "Atk " + attackMs + " ms -> " + gwHex + " + " + dxHex + " + " + tfHex
+      };
+    }
+  }
+
+  > gradient synthesizeDemoGuitarCaptureInt16 (params: ["kindIn", "optFreqTenths", "optDurMs"], role: "diverge_view") {
+    = MESH {
+      LET kind = STR_VAL(kindIn || "clean_alnico").toLowerCase();
+      LET fTenths = CLAMP_INT(optFreqTenths || 1468, 824, 6593);
+      LET durMs = CLAMP_INT(optDurMs || 750, 220, 2500);
+      LET nSmp = TRUNC_DIV(SAMPLE_RATE * durMs, 1000);
+      LET gwOps = gwPort.ops;
+      LET distOps = distPort.ops;
+      LET gwSpec = kind == "warm_neck"
+        ? gwOps.GW_PRESETS_6[2].spec
+        : (kind == "crunch_stack" ? gwOps.GW_PRESETS_6[4].spec : gwOps.GW_PRESETS_6[1].spec);
+      LET dxSpec = kind == "crunch_stack"
+        ? { topology: 2, driveIdx: 5, midFocus: 2, cabBody: 2, sustainComp: 2 }
+        : (kind == "warm_neck"
+            ? { topology: 1, driveIdx: 2, midFocus: 1, cabBody: 2, sustainComp: 1 }
+            : { topology: 1, driveIdx: 1, midFocus: 2, cabBody: 2, sustainComp: 1 });
+      LET jack = gwOps.renderGuitarJackQ10([fTenths], nSmp, gwOps.encodeGw12(gwSpec), {
+        isCleanTopology: kind != "crunch_stack",
+        isDrivenCart: kind == "crunch_stack",
+        sustainComp: dxSpec.sustainComp,
+        velQ10: 900
+      });
+      LET rig = distOps.createRigState();
+      LET dCfg = distOps.decodeDist13(distOps.encodeDist13(dxSpec));
+      LET out16 = NEW_I16(nSmp);
+      FOR i IN 0 ..< nSmp {
+        LET sh = distOps.stepStereoQ10(rig, jack.jackL[i], jack.jackR[i], dCfg);
+        SET out16[i] = CLAMP_INT(sh[0] * 24, -32000, 32000);
+      }
+      RETURN out16;
+    }
+  }
+
+  ! breaker tf1_tone_forge_and_keyspace_proofs {
+    runtime_checks {
+      LET probes = [TF1_BASE, TF1_BASE + 1365, TF1_BASE + 2730, TF1_BASE + TF1_SPAN - 1];
+      FOR p IN 0 ..< TF_PRESETS_6.length {
+        CALL probes.push(encodeTf12(TF_PRESETS_6[p].spec));
+      }
+      FOR i IN 0 ..< probes.length {
+        LET c = probes[i];
+        LET decInt = decodeTf12(c);
+        LET hx = packPatchHex(c);
+        LET decHex = decodeTf12(hx);
+        ASSERT(TYPEOF(encodeTf12(decInt)) == "number" && encodeTf12(decInt) == c);
+        ASSERT(decInt.code == c && decHex.code == c);
+      }
+
+      LET baseCode = encodeTf12(TF_PRESETS_6[1].spec);
+      LET cleanHex = packPatchHex(baseCode);
+      LET raw4 = NEW_U8(4);
+      FOR bi IN 0 ..< 4 {
+        SET raw4[bi] = PARSE_INT16(cleanHex.slice(3 + bi * 2, 5 + bi * 2)) & 255;
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mut = FROM_U8(raw4);
+        LET bIdx = SHR_U32(bit, 3);
+        SET mut[bIdx] = mut[bIdx] ^ SHL_I32(1, 7 - (bit & 7));
+        LET mutHex = "TF1";
+        FOR h IN 0 ..< 4 {
+          LET s2 = mut[h].toString(16).toUpperCase();
+          SET mutHex = mutHex + (s2.length < 2 ? ("0" + s2) : s2);
+        }
+        LET healed = unpackAndHealPatchHex(mutHex);
+        ASSERT(healed.ok && healed.valid == 1 && healed.healed && healed.healedBit == bit && healed.flippedBit == bit && healed.code == baseCode);
+      }
+
+      LET bannedWords = ["fender", "gibson", "marshall", "mesa", "soldano", "metallica", "nirvana", "lavier", "splice"];
+      FOR pr IN 0 ..< TF_PRESETS_6.length {
+        LET lowId = TF_PRESETS_6[pr].id.toLowerCase();
+        LET lowTitle = TF_PRESETS_6[pr].title.toLowerCase();
+        FOR bw IN 0 ..< bannedWords.length {
+          LET wBan = bannedWords[bw];
+          ASSERT(lowId.indexOf(wBan) < 0 && lowTitle.indexOf(wBan) < 0);
+        }
+      }
+
+      LET fir = buildToneMatchFir128Q14(baseCode);
+      ASSERT(fir.length == 128);
+      LET nyq = 0;
+      FOR nq IN 0 ..< 128 {
+        SET nyq = nyq + ((nq & 1) == 0 ? fir[nq] : -fir[nq]);
+      }
+      ASSERT(ABS_INT(nyq) <= 256);
+
+      LET s0 = 2654435769;
+      LET s1 = prngPort.stepFwd(s0);
+      ASSERT(TO_U32(prngPort.stepRev(s1)) == TO_U32(s0));
+
+      LET cleanDemo = synthesizeDemoGuitarCaptureInt16("clean_alnico", 1648, 360);
+      LET crunchDemo = synthesizeDemoGuitarCaptureInt16("crunch_stack", 1468, 360);
+      LET profClean = profileGuitarSampleInt16(cleanDemo, SAMPLE_RATE);
+      LET profCrunch = profileGuitarSampleInt16(crunchDemo, SAMPLE_RATE);
+      LET bSum = profClean.bandsBps.subBps + profClean.bandsBps.bodyBps + profClean.bandsBps.biteBps + profClean.bandsBps.airBps;
+      ASSERT(profClean.ok && bSum == 10000);
+      ASSERT(profClean.distCode13 != profCrunch.distCode13);
+
+      LET wavU8 = NEW_U8(44 + 2048);
+      LET hdrAscii = "RIFF";
+      FOR hi IN 0 ..< 4 {
+        SET wavU8[hi] = hdrAscii.charCodeAt(hi);
+      }
+      LET fileSz = 36 + 2048;
+      SET wavU8[4] = fileSz & 255;
+      SET wavU8[5] = SHR_U32(fileSz, 8) & 255;
+      SET wavU8[8] = 87;
+      SET wavU8[9] = 65;
+      SET wavU8[10] = 86;
+      SET wavU8[11] = 69;
+      SET wavU8[12] = 102;
+      SET wavU8[13] = 109;
+      SET wavU8[14] = 116;
+      SET wavU8[15] = 32;
+      SET wavU8[16] = 16;
+      SET wavU8[20] = 1;
+      SET wavU8[22] = 1;
+      SET wavU8[24] = SAMPLE_RATE & 255;
+      SET wavU8[25] = SHR_U32(SAMPLE_RATE, 8) & 255;
+      SET wavU8[32] = 2;
+      SET wavU8[34] = 16;
+      SET wavU8[36] = 100;
+      SET wavU8[37] = 97;
+      SET wavU8[38] = 116;
+      SET wavU8[39] = 97;
+      SET wavU8[40] = 2048 & 255;
+      SET wavU8[41] = SHR_U32(2048, 8) & 255;
+      FOR ws IN 0 ..< 1024 {
+        LET sv = cleanDemo[ws + 200] & 65535;
+        SET wavU8[44 + ws * 2] = sv & 255;
+        SET wavU8[45 + ws * 2] = SHR_U32(sv, 8) & 255;
+      }
+      LET decWav = decodeWavBytesToMonoInt16(wavU8);
+      ASSERT(decWav.samples16.length == 1024 && decWav.samples16[10] == cleanDemo[210]);
+
+      LET testL = NEW_I32(1024);
+      LET testR = NEW_I32(1024);
+      FOR ti IN 1 ..< 1024 {
+        SET testL[ti] = cleanDemo[ti] * 120;
+        SET testR[ti] = -cleanDemo[ti] * 115;
+      }
+      LET tmOut = applyToneMatchStereoInt24(testL, testR, baseCode);
+      ASSERT(tmOut.applied && tmOut.peak > 1000 && tmOut.peak <= INT24_MAX && prngPort.ops.mixU32(s1) != 0);
+
+      LET badCode = false;
+      TRY { CALL encodeTf12(90112); } CATCH (e1) { SET badCode = e1 INSTANCEOF RangeError; }
+      ASSERT(badCode);
+
+      LET badNegZ = false;
+      TRY { CALL decodeTf12(NEG_ZERO_PROBE()); } CATCH (e2) { SET badNegZ = e2 INSTANCEOF RangeError; }
+      ASSERT(badNegZ);
+
+      LET badHex = false;
+      TRY { CALL unpackAndHealPatchHex("ZZ900000000"); } CATCH (e3) { SET badHex = e3 INSTANCEOF RangeError; }
+      ASSERT(badHex);
+    }
+  }
+  SEAL LEN:39779 | BLK:256 | CRC16:0xE7FF | F257:227 | F65537:17111 | ECC62:Fmy7DM94691eGp91ygFaB9DpBdMF3u4rxFeeFw3CaPACQ3lH41GFwsFlTF112sx18MBJO4KQ5e6FZ34T49NaGOK6ZP47P2GD3uF128AHw05a4mp1kq9LJ3T78U0CAF5J71vF30Z2Cy7xY4iwEYa5PO1EgCAMCvl31B6Hy0iL4T6BYL4snDZJ5zo0i9COi9do2k9Gsb5dk0p6E1sGDt33uFBYGr90rOEx40NvEfqCIl8314PNDwCGs61zhFf0CdH0tE0N89TP6i0AiP2F7BKV44e3mh4BoGh01rOG8TENj5f4DRV5wg819DreFQb4qWDv6GXl8Mr96A94lE3W3EU24W4wsBmE5QyCGLApxGBc2ad46n9iY7KqAJCCRq06zE1LDtqBhHGD83Eg3fJDGm5TX3vQ5ZH36M6rf5YpFFd3YKD6YH24C3OClcC4AEIM7iI1HS1rY2Tc3E5BCm7IDDjZ
+}

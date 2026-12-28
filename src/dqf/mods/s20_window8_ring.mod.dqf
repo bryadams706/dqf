@@ -1,0 +1,18 @@
+# Tier-2 Reusable Module: [S20]+[S38] 8-Tick Bounded Sliding-Window Ring Cell (LATTICE 8:1)
+MODULE dqf.mod.s20_window8_ring
+  MOUNT_BASE    ROOT
+  RAIL          u27_mul_rail
+  POLARITY      +1
+  ROSETTA       S20 S38
+  DATUM         (54794158, 54794158, 54794158)
+  LATTICE       8 : 1
+  STATE         ring8 : u27[8] = DATUM
+
+  BULKHEAD_IN   ring_in  | WdcA: u27, WdcB: u27, Wamp: u27 | POLARITY +1
+  BULKHEAD_OUT  ring_out | WnextA: u27, WnextB: u27, WampOut: u27 | POLARITY +1
+
+  REF_ORBIT     damper = "../orbits/s20_damper.orbit.dqf"
+
+  CLAMP_CHAIN   SELF.ring_in -> damper -> SELF.ring_out
+  SEAL LEN:599 | BLK:256 | CRC16:0x93F1 | F257:45 | F65537:20289 | ECC62:8GJEva5vW
+END

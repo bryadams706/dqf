@@ -1,4 +1,4 @@
-# Atom 09: [L02] P1..P4 Odd Contraction Phi_s <-> Psi_d with explicit $ becklin Wop wire
+# Atom 09: [L02] P1..P4 Odd Contraction Phi_s <-> Psi_d with explicit $ becklin Wop wire & [S38] Sign Guard
 ORBIT dqf.orbit.l02_odd_snap
   RAIL        u27_mul_rail
   POLARITY    -1
@@ -12,7 +12,7 @@ ORBIT dqf.orbit.l02_odd_snap
   GUARD_FWD   ODD_DELTA(Wa, R) ELSE BREAKER FUSE
   OP_FWD      LET s = SIGN_L02(Wa, Wb, R) ; LET d0 = 1 - PARITY_DELTA(Wb, R) ; Wop = R + 1 + (1 - s) + d0 ; Wc = (SHL1(R) + MUL_SIGN(s, Wb - R)) - SHR1_EXACT((Wa + R) - 1) ; Wd = SHR1_EXACT(((SHL1(R) + R) + MUL_SIGN(s, Wa - R) + d0) - Wb)
 
-  GUARD_REV   IN_WINDOW(Wop, R + 1, R + 4) ELSE BREAKER FUSE
+  GUARD_REV   LET s = OP_S_L02(Wop, R) ; LET d0 = OP_D0_L02(Wop, R) ; LET u = SHL1(Wc - R) - 1 ; LET v = SHL1(Wd - R) - d0 ; LET candA = R + u + MUL_SIGN(s, SHL1(v)) ; LET candB = R + MUL_SIGN(s, u) + v ; IN_WINDOW(Wop, R + 1, R + 4) && IN_RAIL(candA) && IN_RAIL(candB) && (SIGN_L02(candA, candB, R) == s) ELSE BREAKER FUSE
   OP_REV      LET s = OP_S_L02(Wop, R) ; LET d0 = OP_D0_L02(Wop, R) ; LET u = SHL1(Wc - R) - 1 ; LET v = SHL1(Wd - R) - d0 ; Wa = R + u + MUL_SIGN(s, SHL1(v)) ; Wb = R + MUL_SIGN(s, u) + v
-  SEAL LEN:907 | BLK:256 | CRC16:0xD302 | F257:77 | F65537:7327 | ECC62:GyaAqa21GBRy
+  SEAL LEN:1189 | BLK:256 | CRC16:0xAC5A | F257:34 | F65537:6791 | ECC62:2UF3zHEFBFcR07c
 END

@@ -1,0 +1,18 @@
+-- ============================================================================
+-- src/dqf/edges/siso_bus.edge.dqf — Tier-0 Runtime Substrate Bedrock Lock
+-- ============================================================================
+
+EDGE siso_bus (
+  target: "src/siso_bus.js",
+  sha256: "fe82e8c26bb537f4bc589e4123f702bd77cd7159684eca266c2faa6bea8408d8",
+  role: "runtime_substrate",
+  wasmParity: false,
+  rosetta: ["KERNEL", "L01", "L02", "L12_EXT_4BAND", "S20", "S23", "S38"]
+) {
+  doc {
+    summary: "Zero-dependency SISO cartridge bus, port firewall (assertOrbitalPort), XX1 Chiral16 codec factory, duplexLoop/duplexOrbit combinators, and isolated Web Worker tree-shaker."
+  }
+  PROVIDES_BRICKS []
+  CAPABILITIES ["WebWorker_DAG_Serializer", "SISO_Port_Firewall", "XX1_Chiral16_Factory", "DuplexOrbit_Combinator"]
+  SEAL LEN:827 | BLK:256 | CRC16:0xD8B4 | F257:226 | F65537:29272 | ECC62:DgS06ZCTb3kh
+}

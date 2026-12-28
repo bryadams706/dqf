@@ -1,0 +1,2159 @@
+CARTRIDGE dqf.style_harvester (layer: 3, kind: "codec", inPin: "style_source", outPin: "style_rig_v1", legacyAlias: "styleHarvester", extraOps: { encodeMx16: "encodeSx16", decodeMx16: "decodeSx16", fromPayload16: "fromMxPayload16", packPatchHex: "packStyleHex", unpackAndHealPatchHex: "unpackAndHealStyleHex" }, rosetta: ["KERNEL", "L01", "L02", "S08", "S31", "S37", "S38"]) {
+  doc {
+    title: "16-Bit Exclusion-Fence Music Style Harvester & 6-Pack Atlas (MX1)",
+    summary: "Zero-float Exclusion-Fence (.mid / Roman-Chord / ASCII-Tab) style peeler, bounded Inverse-L02 progression miner, MX1 1-bit self-healing style descriptor & 36-Rig 6-Pack Style Atlas.",
+    in: "Uint8Array .mid bytes, decoded { bpm, ppq, notes }, chord/ASCII-tab text, or StyleRig / MX1 hex string",
+    out: "Zero-melody StyleRig integer envelope { mx1Hex, sx1Hex, genreId, tonicHz, bpm, timeSig, macroForm, progSeed, verseCx1, chorusCx1, genre29, dist13, fx12, cym12, grav16, prod12, arr12, base12, pocketMask8 }",
+    l1: "Peels {{skin_tap}} melodies, titles, and lyrics at the Exclusion Fence while extracting pure-integer harmonic, rhythmic, and guitar-voicing descriptors.",
+    eq: "code16 = genreIdx | (formIdx << 4) | (meterIdx << 8) | (arpIdx << 11) | (minorFlag << 14) | (highGainFlag << 15)",
+    l3: "Runs bidirectional Phi_s/Psi_d + [S31] (4,4) + 4-bar cyclic-rotation Inverse-L02 preimage search and packs 6 toggleable era/technique Style Atlas packs + MX1R lossless rig wires sealed via {{ecc_chiral16}}.",
+    patch: {
+      prefix: "MX1",
+      base: 262144,
+      span: 65536,
+      fields: [["genreIdx", 4], ["formIdx", 4], ["meterIdx", 3], ["arpIdx", 3], ["minorFlag", 1], ["highGainFlag", 1]]
+    },
+    specRef: "docs/DQF_DESIGN_PRINCIPLES.md",
+    guards: [
+      "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0 (Worker-safe)",
+      "Exclusion Fence ((-7,5)%): strip all proper nouns, lyrics, and raw MIDI note sequences; emit strictly key-normalized integer cartridge codes",
+      "Bound Inverse-L02 preimage search to CRC_v2 + D_snap <= 7 and D_snap <= 5 so lookup builds in < 15 ms and fits 48-bit 0xR5 wire",
+      "Consume 180-deg Chiral16-sealed data.style_harvester Native Pack with zero regexes; CLASS-09: zero Extended_Pictographic emojis; CLASS-17: decodeMx16/decodeSx16 must return code: w"
+    ]
+  }
+  uiSpec {
+    socketKind: "music_shaper",
+    controls: [
+      {
+        key: "genreIdx",
+        label: "Style Genre",
+        bits: 4,
+        min: 0,
+        max: 12,
+        def: 0,
+        options: ["0: Seattle Grunge", "1: Siamese Dream", "2: Duplex 12/8", "3: Baritone Drop", "4: Sludge Doom", "5: Odd 7/8", "6: Alt Indie 90s", "7: Chicago Blues", "8: Modal Funk", "9: Orbital JI", "10: Outrun", "11: Chip Arcade", "12: Silver-Pell"]
+      },
+      {
+        key: "formIdx",
+        label: "Macro Form",
+        bits: 4,
+        min: 0,
+        max: 13,
+        def: 0,
+        options: ["0: Quiet/Loud", "1: Tease Slam", "2: Post-Grunge Hook", "3: Nu Hybrid Drop", "4: Baritone Trio", "5: Sludge Harmony", "6: Funk Alt", "7: Pop Modern", "8: Chorus First", "9: Post Arch", "10: 12-Bar Blues", "11: AABA 32", "12: Build Drop", "13: Arcade Loop"]
+      },
+      {
+        key: "meterIdx",
+        label: "Meter",
+        bits: 3,
+        min: 0,
+        max: 5,
+        def: 0,
+        options: ["0: 4/4", "1: 6/8", "2: 7/8", "3: 3/4", "4: 5/4", "5: 12/8"]
+      },
+      { key: "arpIdx", label: "Verse Arp", bits: 3, min: 0, max: 7, def: 1 },
+      {
+        key: "minorFlag",
+        label: "Minor Mode",
+        bits: 1,
+        min: 0,
+        max: 1,
+        def: 1,
+        options: ["0: Major", "1: Minor"]
+      },
+      {
+        key: "highGainFlag",
+        label: "High Gain",
+        bits: 1,
+        min: 0,
+        max: 1,
+        def: 1,
+        options: ["0: Clean/Edge", "1: High-Gain Stack"]
+      }
+    ]
+  }
+  init {
+    CALL populateEmbeddedStylePacks6();
+  }
+
+  / wedge packStyle = bind("wire.pack_style_harvester");
+  / wedge z2Port = bind("z2.p0_quadrature");
+  / wedge prngPort = bind("dqf.prng_weyl");
+  / wedge l02Port = bind("dqf.l02_tape");
+  / wedge arrPort = bind("dqf.guitar_arranger");
+  / wedge basePort = bind("dqf.gravity_baseline");
+  / wedge macroPort = bind("dqf.macro_song_form");
+  / wedge mPort = bind("dqf.music_lattice");
+  / wedge genrePort = bind("dqf.genre_cartridge");
+  / wedge progPort = bind("dqf.chord_progression");
+  / wedge distPort = bind("dqf.distortion_cartridge");
+  / wedge fxPort = bind("dqf.fx_rack");
+  / wedge cymPort = bind("dqf.cymbal_cartridge");
+  / wedge gravPort = bind("dqf.gravity_cartridge");
+  / wedge prodPort = bind("dqf.song_producer");
+  / wedge midiPort = bind("dqf.midi_ji");
+  / wedge bundlePort = bind("wire.lz62_bundle", optional: true);
+  / wedge radix5Port = bind("wire.radix5_48", optional: true);
+
+  ^ incline MX1_BASE : int[262144..262144] = 262144;
+  ^ incline MX1_LIMIT : int[327680..327680] = 327680;
+  ^ incline STUDIO_KEYS_17 : intList = [
+    110,
+    117,
+    124,
+    132,
+    139,
+    147,
+    156,
+    165,
+    176,
+    185,
+    198,
+    208,
+    220,
+    234,
+    264,
+    297,
+    440
+  ];
+  ^ incline PC_TO_TONIC_HZ_12 : intList = [132, 139, 147, 156, 165, 176, 185, 198, 208, 110, 117, 124];
+  ^ incline MINOR_PROFILE_12 : intList = [6, 1, 3, 5, 1, 4, 1, 5, 4, 2, 4, 2];
+  ^ incline MAJOR_PROFILE_12 : intList = [6, 1, 3, 1, 5, 4, 1, 5, 1, 4, 2, 3];
+  ^ incline SEMI_TO_ROMAN_MINOR_12 : intList = [0, 2, 3, 5, 6, 8, 10, 11, 13, 14, 15, 6];
+  ^ incline SEMI_TO_ROMAN_MAJOR_12 : intList = [1, 2, 4, 5, 7, 9, 10, 12, 13, 14, 15, 7];
+  ^ incline METER_LIST_6 : strList (export: true) = ["4_4", "6_8", "7_8", "3_4", "5_4", "12_8"];
+  ^ incline GENRE_IDS_12 : strList (export: true) = ["grunge_seattle", "pumpkins_dream", "apc_duplex12", "staind_baritone", "grunge_sludge", "grunge_odd7", "alt_indie90s", "chicago_blues", "modal_funk_jazz", "dqf_orbital_ji", "synth_outrun", "chip_arcade", "dqf_silver_pell"];
+  ^ incline FORM_IDS_14 : strList (export: true) = ["quiet_loud", "tease_slam", "postgrunge_hook", "nu_hybrid_drop", "baritone_trio", "sludge_doom_harmony", "funk_alt_dynamic", "pop_modern", "chorus_first", "post_arch", "blues_12bar", "aaba_32", "build_drop", "arcade_loop"];
+  ^ incline NOTE_NAME_TO_PC : table = {
+    C: 0,
+    "C#": 1,
+    DB: 1,
+    D: 2,
+    "D#": 3,
+    EB: 3,
+    E: 4,
+    F: 5,
+    "F#": 6,
+    GB: 6,
+    G: 7,
+    "G#": 8,
+    AB: 8,
+    A: 9,
+    "A#": 10,
+    BB: 10,
+    B: 11
+  };
+  ^ incline ROMAN_TOKEN_MAP : table = {
+    i: 0,
+    I: 1,
+    bII: 2,
+    N6: 2,
+    ii: 3,
+    "ii\u00B0": 3,
+    II: 4,
+    bIII: 5,
+    iii: 6,
+    III: 7,
+    iv: 8,
+    IV: 9,
+    "#IV": 10,
+    "#IV\u00B0": 10,
+    bV: 10,
+    v: 11,
+    V: 12,
+    V7: 12,
+    bVI: 13,
+    vi: 14,
+    VI: 14,
+    bVII: 15,
+    VII: 15
+  };
+  ^ incline EMBEDDED_STYLE_PACKS_6 : table (export: true) = [];
+  ^ incline MX_CACHE : table = { invProg: null };
+
+  @ anchor datum #@(0, 0) {
+    schema: "DQF-STYLE-RIG-V1",
+    id: "pnw_seattle_quiet_loud",
+    title: "Seattle Quiet/Loud Drop-D",
+    packId: "pack_pnw_grunge",
+    mx1Code16: 311808,
+    mx1Hex: "MX1C2009C9F",
+    sx1Code16: 311808,
+    sx1Hex: "MX1C2009C9F",
+    tonicHz: 147,
+    isMinor: 1,
+    bpm: 118,
+    timeSig: "4_4",
+    macroForm: "quiet_loud",
+    genreId: "grunge_seattle",
+    progSeed: [-27, -17],
+    verseCx1: -1,
+    chorusCx1: 198989,
+    riffSeed: [7, 5],
+    pocketMask8: 181,
+    grooveMode: "iso_lrad_counter"
+  }
+
+  > gradient extractCleanPatchHex8 (params: ["patchStr", "pfxUpper"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((patchStr || "")).trim();
+      IF ((s.slice(0, 3).toUpperCase() == pfxUpper)) {
+        SET s = s.slice(3);
+      }
+      LET out = "";
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF (((((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 70))) || ((cc >= 97) && (cc <= 102)))) {
+          SET out += s.charAt(i);
+        }
+      }
+      RETURN out;
+    }
+  }
+  > gradient isWordCharCodeV3 (params: ["cc"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN (((((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 90))) || ((cc >= 97) && (cc <= 122))) || (cc == 95));
+    }
+  }
+  > gradient hasAnyWordCiV3 (params: ["text", "words"], role: "diverge_view", export: false) {
+    = MESH {
+      LET low = STR_VAL((text || "")).toLowerCase();
+      LET n = low.length;
+      FOR w IN 0 ..< words.length {
+        LET pat = words[w];
+        LET m = pat.length;
+        LET pos = 0;
+        WHILE_BOUNDED ((pos <= (n - m)), 1048576) {
+          LET idx = low.indexOf(pat, pos);
+          IF ((idx < 0)) {
+            BREAK;
+          }
+          LET beforeOk = ((idx == 0) || (!isWordCharCodeV3(low.charCodeAt((idx - 1)))));
+          LET afterOk = (((idx + m) >= n) || (!isWordCharCodeV3(low.charCodeAt((idx + m)))));
+          IF ((beforeOk && afterOk)) {
+            RETURN true;
+          }
+          SET pos = (idx + 1);
+        }
+      }
+      RETURN false;
+    }
+  }
+  > gradient hasAnySubCiV3 (params: ["text", "subs"], role: "diverge_view", export: false) {
+    = MESH {
+      LET low = STR_VAL((text || "")).toLowerCase();
+      FOR i IN 0 ..< subs.length {
+        IF ((low.indexOf(subs[i]) >= 0)) {
+          RETURN true;
+        }
+      }
+      RETURN false;
+    }
+  }
+  > gradient extractCleanMxHex8 (params: ["hexStr"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((hexStr || "")).trim();
+      LET p3 = s.slice(0, 3).toUpperCase();
+      IF (((p3 == "MX1") || (p3 == "SX1"))) {
+        SET s = s.slice(3);
+      }
+      LET out = "";
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF (((((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 70))) || ((cc >= 97) && (cc <= 102)))) {
+          SET out += s.charAt(i);
+        }
+      }
+      RETURN out;
+    }
+  }
+  > gradient isMxOrSxHex11 (params: ["raw"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((raw || ""));
+      IF ((s.length != 11)) {
+        RETURN false;
+      }
+      LET p3 = s.slice(0, 3).toUpperCase();
+      IF (((p3 != "MX1") && (p3 != "SX1"))) {
+        RETURN false;
+      }
+      FOR i IN 3 ..< 11 {
+        LET cc = s.charCodeAt(i);
+        IF ((!((((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 70))) || ((cc >= 97) && (cc <= 102))))) {
+          RETURN false;
+        }
+      }
+      RETURN true;
+    }
+  }
+  > gradient sanitizeStyleIdMx (params: ["raw"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((raw || "peeled_style"));
+      LET out = "";
+      LET i = 0;
+      WHILE_BOUNDED (((i < s.length) && (out.length < 48)), 1048576) {
+        LET cc = s.charCodeAt(i);
+        IF (((((((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 90))) || ((cc >= 97) && (cc <= 122))) || (cc == 95)) || (cc == 45))) {
+          SET out += s.charAt(i);
+        } ELSE {
+          SET out += "_";
+        }
+        SET i += 1;
+      }
+      RETURN (out || "peeled_style");
+    }
+  }
+  > gradient isAllowedChordSuffixMx (params: ["suf"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN ((((((((((suf == "") || (suf == "5")) || (suf == "7")) || (suf == "m7")) || (suf == "maj7")) || (suf == "sus2")) || (suf == "sus4")) || (suf == "add9")) || (suf == "dim")) || (suf == "\u00B0"));
+    }
+  }
+  > gradient parseChordToken (params: ["tok"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((tok || "")).trim();
+      WHILE_BOUNDED (((s.length > 0) && ((s.charAt(0) == "(") || (s.charAt(0) == "["))), 1048576) {
+        SET s = s.slice(1);
+      }
+      WHILE_BOUNDED ((s.length > 0), 1048576) {
+        LET lc = s.charAt((s.length - 1));
+        IF (((((lc == ")") || (lc == "]")) || (lc == ",")) || (lc == ";"))) {
+          SET s = s.slice(0, -1);
+        } ELSE {
+          BREAK;
+        }
+      }
+      IF ((!s)) {
+        RETURN null;
+      }
+      LET romBases = ["bIII", "bVII", "#IV\u00B0", "ii\u00B0", "#IV", "bII", "bVI", "iii", "III", "VII", "bV", "ii", "II", "iv", "IV", "vi", "VI", "V7", "i", "I", "v", "V"];
+      FOR rb IN 0 ..< romBases.length {
+        LET candB = romBases[rb];
+        IF ((s.indexOf(candB) == 0)) {
+          LET sufR = s.slice(candB.length);
+          IF (isAllowedChordSuffixMx(sufR)) {
+            LET idxR = ROMAN_TOKEN_MAP[candB];
+            IF ((idxR != undefined)) {
+              IF (((candB == "V") && (sufR == "7"))) {
+                SET idxR = 12;
+              }
+              RETURN { kind: "roman", romanIdx: idxR, suffix: sufR };
+            }
+          }
+        }
+      }
+      LET mainPart = s;
+      LET slashIdx = s.indexOf("/");
+      IF ((slashIdx > 0)) {
+        LET bassPart = s.slice((slashIdx + 1));
+        IF (((bassPart.length < 1) || (bassPart.length > 2))) {
+          RETURN null;
+        }
+        LET bc0 = bassPart.charCodeAt(0);
+        IF ((!((bc0 >= 65) && (bc0 <= 71)))) {
+          RETURN null;
+        }
+        IF ((((bassPart.length == 2) && (bassPart.charAt(1) != "#")) && (bassPart.charAt(1) != "b"))) {
+          RETURN null;
+        }
+        SET mainPart = s.slice(0, slashIdx);
+      }
+      LET c0 = mainPart.charCodeAt(0);
+      IF ((!((c0 >= 65) && (c0 <= 71)))) {
+        RETURN null;
+      }
+      LET pos = 1;
+      LET accCh = "";
+      IF (((pos < mainPart.length) && ((mainPart.charAt(pos) == "#") || (mainPart.charAt(pos) == "b")))) {
+        SET accCh = mainPart.charAt(pos);
+        SET pos += 1;
+      }
+      LET rootKey = (mainPart.charAt(0) + accCh).toUpperCase();
+      LET pc = NOTE_NAME_TO_PC[rootKey];
+      IF ((pc == undefined)) {
+        RETURN null;
+      }
+      LET rest = mainPart.slice(pos);
+      LET hasMinPrefix = false;
+      IF ((rest.slice(0, 3) == "min")) {
+        SET hasMinPrefix = true;
+        SET rest = rest.slice(3);
+      } ELIF ((rest.charAt(0) == "-")) {
+        SET hasMinPrefix = true;
+        SET rest = rest.slice(1);
+      } ELIF (((rest.charAt(0) == "m") && (rest.slice(0, 3) != "maj"))) {
+        SET hasMinPrefix = true;
+        SET rest = rest.slice(1);
+      }
+      IF ((!isAllowedChordSuffixMx(rest))) {
+        RETURN null;
+      }
+      LET isMin = BOOL_VAL((((hasMinPrefix || (rest == "m7")) || (rest == "dim")) || (rest == "\u00B0")));
+      LET isDom7 = ((rest == "7") && (!isMin));
+      RETURN { kind: "named", pc: pc, isMinor: isMin, isPower5: (rest == "5"), isDom7: isDom7, suffix: rest };
+    }
+  }
+  > gradient splitLinesCrLfMx (params: ["text"], role: "diverge_view", export: false) {
+    = MESH {
+      LET raw = STR_VAL((text || "")).split("\n");
+      FOR i IN 0 ..< raw.length {
+        LET ln = raw[i];
+        IF (((ln.length > 0) && (ln.charCodeAt((ln.length - 1)) == 13))) {
+          SET raw[i] = ln.slice(0, -1);
+        }
+      }
+      RETURN raw;
+    }
+  }
+  > gradient splitWsMx (params: ["text"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((text || ""));
+      LET out = [];
+      LET cur = "";
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF ((cc <= 32)) {
+          IF ((cur.length > 0)) {
+            CALL out.push(cur);
+            SET cur = "";
+          }
+        } ELSE {
+          SET cur += s.charAt(i);
+        }
+      }
+      IF ((cur.length > 0)) {
+        CALL out.push(cur);
+      }
+      RETURN out;
+    }
+  }
+  > gradient splitChordDelimsMx (params: ["bodyL"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((bodyL || ""));
+      LET out = [];
+      LET cur = "";
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        LET isDel = ((((((((cc <= 32) || (cc == 124)) || (cc == 45)) || (cc == 62)) || (cc == 8211)) || (cc == 8212)) || (cc == 44)) || (cc == 47));
+        IF (isDel) {
+          IF ((cur.length > 0)) {
+            CALL out.push(cur);
+            SET cur = "";
+          }
+        } ELSE {
+          SET cur += s.charAt(i);
+        }
+      }
+      IF ((cur.length > 0)) {
+        CALL out.push(cur);
+      }
+      RETURN out;
+    }
+  }
+  > gradient isDigits2Or3Mx (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      IF ((((!s) || (s.length < 2)) || (s.length > 3))) {
+        RETURN false;
+      }
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF (((cc < 48) || (cc > 57))) {
+          RETURN false;
+        }
+      }
+      RETURN true;
+    }
+  }
+  > gradient extractBpmFromTextMx (params: ["text"], role: "diverge_view", export: false) {
+    = MESH {
+      LET toks = splitChordDelimsMx(STR_VAL((text || "")).split(":").join(" ").split("=").join(" "));
+      FOR i IN 0 ..< toks.length {
+        LET t = toks[i];
+        LET up = t.toUpperCase();
+        IF ((((up == "BPM") && (i > 0)) && isDigits2Or3Mx(toks[(i - 1)]))) {
+          RETURN clampInt(PARSE_INT10(toks[(i - 1)]), 40, 800);
+        }
+        IF ((((up.length >= 5) && (up.slice(-3) == "BPM")) && isDigits2Or3Mx(up.slice(0, -3)))) {
+          RETURN clampInt(PARSE_INT10(up.slice(0, -3)), 40, 800);
+        }
+        IF ((((up == "TEMPO") && ((i + 1) < toks.length)) && isDigits2Or3Mx(toks[(i + 1)]))) {
+          RETURN clampInt(PARSE_INT10(toks[(i + 1)]), 40, 800);
+        }
+      }
+      RETURN 0;
+    }
+  }
+  > gradient extractTimeSigMx (params: ["text"], role: "diverge_view", export: false) {
+    = MESH {
+      LET cands = ["12/8", "7/8", "6/8", "5/4", "3/4", "4/4"];
+      LET s = STR_VAL((text || ""));
+      FOR c IN 0 ..< cands.length {
+        LET pat = cands[c];
+        LET idx = s.indexOf(pat);
+        IF ((idx >= 0)) {
+          LET bOk = ((idx == 0) || (!isWordCharCodeV3(s.charCodeAt((idx - 1)))));
+          LET aOk = (((idx + pat.length) >= s.length) || (!isWordCharCodeV3(s.charCodeAt((idx + pat.length)))));
+          IF ((bOk && aOk)) {
+            RETURN pat.split("/").join("_");
+          }
+        }
+      }
+      RETURN "";
+    }
+  }
+  > gradient matchDropKeyMx (params: ["lowText", "noteLower"], role: "diverge_view", export: false) {
+    = MESH {
+      LET pos = 0;
+      WHILE_BOUNDED ((pos < lowText.length), 1048576) {
+        LET idx = lowText.indexOf("drop", pos);
+        IF ((idx < 0)) {
+          RETURN false;
+        }
+        LET k = (idx + 4);
+        WHILE_BOUNDED (((k < lowText.length) && ((lowText.charCodeAt(k) <= 32) || (lowText.charAt(k) == "-"))), 1048576) {
+          SET k += 1;
+        }
+        IF ((lowText.slice(k, (k + noteLower.length)) == noteLower)) {
+          LET endIdx = (k + noteLower.length);
+          IF ((noteLower.slice(-1) == "#")) {
+            RETURN true;
+          }
+          LET nextCh = ((endIdx < lowText.length) ? lowText.charCodeAt(endIdx) : 0);
+          IF (((!isWordCharCodeV3(nextCh)) && (lowText.charAt(endIdx) != "#"))) {
+            RETURN true;
+          }
+        }
+        SET pos = (idx + 4);
+      }
+      RETURN false;
+    }
+  }
+  > gradient extractExplicitTuningHzMx (params: ["text"], role: "diverge_view", export: false) {
+    = MESH {
+      LET low = STR_VAL((text || "")).toLowerCase();
+      IF (matchDropKeyMx(low, "c#")) {
+        RETURN 139;
+      }
+      IF (matchDropKeyMx(low, "c")) {
+        RETURN 132;
+      }
+      IF (matchDropKeyMx(low, "b")) {
+        RETURN 124;
+      }
+      IF ((matchDropKeyMx(low, "a") || (low.indexOf("baritone") >= 0))) {
+        RETURN 110;
+      }
+      IF (matchDropKeyMx(low, "d")) {
+        RETURN 147;
+      }
+      IF ((((low.indexOf("eb standard") >= 0) || (low.indexOf("half-step") >= 0)) || (low.indexOf("half step") >= 0))) {
+        RETURN 156;
+      }
+      IF ((low.indexOf("e standard") >= 0)) {
+        RETURN 165;
+      }
+      RETURN 0;
+    }
+  }
+  > gradient isPmMarkerLineMx (params: ["ln"], role: "diverge_view", export: false) {
+    = MESH {
+      IF ((((!ln) || (ln.length < 3)) || (ln.slice(0, 2).toUpperCase() != "PM"))) {
+        RETURN false;
+      }
+      LET c2 = ln.charAt(2);
+      RETURN ((((c2 == "-") || (c2 == ".")) || (c2 == "|")) || (ln.charCodeAt(2) <= 32));
+    }
+  }
+  > gradient countPmDashCharsMx (params: ["ln"], role: "diverge_view", export: false) {
+    = MESH {
+      LET cnt = 0;
+      FOR i IN 0 ..< ln.length {
+        LET ch = ln.charAt(i);
+        IF ((((((ch == "-") || (ch == ".")) || (ch == "x")) || (ch == "X")) || (ch == "*"))) {
+          SET cnt += 1;
+        }
+      }
+      RETURN cnt;
+    }
+  }
+  > gradient parseTabStaffLineMx (params: ["ln"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!ln) || (ln.length < 10))) {
+        RETURN null;
+      }
+      LET c0 = ln.charAt(0);
+      IF (("eEBGDAaCcFf".indexOf(c0) < 0)) {
+        RETURN null;
+      }
+      LET pos = 1;
+      IF (((pos < ln.length) && ((ln.charAt(pos) == "#") || (ln.charAt(pos) == "b")))) {
+        SET pos += 1;
+      }
+      LET sName = ln.slice(0, pos);
+      WHILE_BOUNDED (((pos < ln.length) && (ln.charCodeAt(pos) <= 32)), 1048576) {
+        SET pos += 1;
+      }
+      IF (((pos >= ln.length) || (ln.charAt(pos) != "|"))) {
+        RETURN null;
+      }
+      SET pos += 1;
+      LET endPos = pos;
+      WHILE_BOUNDED ((endPos < ln.length), 1048576) {
+        LET ch = ln.charAt(endPos);
+        LET cc = ln.charCodeAt(endPos);
+        LET ok = (((cc <= 32) || ((cc >= 48) && (cc <= 57))) || ("-hHpPsSbB/\\~xX*|".indexOf(ch) >= 0));
+        IF ((!ok)) {
+          BREAK;
+        }
+        SET endPos += 1;
+      }
+      LET body = ln.slice(pos, endPos);
+      IF (((body.length > 0) && (body.charAt((body.length - 1)) == "|"))) {
+        SET body = body.slice(0, -1);
+      }
+      IF (((body.length < 8) || (body.indexOf("-") < 0))) {
+        RETURN null;
+      }
+      LET noteHits = 0;
+      LET flareHits = 0;
+      LET slideBendHits = 0;
+      LET muteHits = 0;
+      LET inDig = false;
+      FOR i IN 0 ..< body.length {
+        LET bc = body.charAt(i);
+        LET bcc = body.charCodeAt(i);
+        IF (((bcc >= 48) && (bcc <= 57))) {
+          IF ((!inDig)) {
+            SET noteHits += 1;
+            SET inDig = true;
+          }
+        } ELSE {
+          SET inDig = false;
+          IF (("hHpP".indexOf(bc) >= 0)) {
+            SET flareHits += 1;
+          } ELIF (("bB/\\~".indexOf(bc) >= 0)) {
+            SET slideBendHits += 1;
+          } ELIF (((bc == "x") || (bc == "X"))) {
+            SET muteHits += 1;
+          }
+        }
+      }
+      RETURN { str: sName, body: body, noteHits: noteHits, flareHits: flareHits, slideBendHits: slideBendHits, muteHits: muteHits };
+    }
+  }
+  > gradient isHeaderMetaLineMx (params: ["rawL"], role: "diverge_view", export: false) {
+    = MESH {
+      LET low = STR_VAL((rawL || "")).toLowerCase();
+      LET keys = ["artist", "title", "song", "tuning", "tempo", "key", "meter", "author", "album"];
+      FOR i IN 0 ..< keys.length {
+        LET k = keys[i];
+        IF ((low.indexOf(k) == 0)) {
+          LET p = k.length;
+          WHILE_BOUNDED (((p < low.length) && (low.charCodeAt(p) <= 32)), 1048576) {
+            SET p += 1;
+          }
+          IF (((p < low.length) && ((low.charAt(p) == ":") || (low.charAt(p) == "=")))) {
+            RETURN true;
+          }
+        }
+      }
+      RETURN false;
+    }
+  }
+  > gradient parseSectionHeaderLineMx (params: ["rawL"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((rawL || "")).trim();
+      IF ((!s)) {
+        RETURN null;
+      }
+      LET hadBracket = false;
+      IF ((s.charAt(0) == "[")) {
+        SET hadBracket = true;
+        SET s = s.slice(1).trim();
+      }
+      LET low = s.toLowerCase();
+      LET prefixes = ["pre-chorus", "pre chorus", "prechorus", "breakdown", "intro", "verse", "chorus", "hook", "bridge", "solo", "outro", "pre"];
+      FOR i IN 0 ..< prefixes.length {
+        LET pf = prefixes[i];
+        IF ((low.indexOf(pf) == 0)) {
+          LET pos = pf.length;
+          IF (((pf == "verse") || (pf == "chorus"))) {
+            WHILE_BOUNDED (((pos < s.length) && (s.charCodeAt(pos) <= 32)), 1048576) {
+              SET pos += 1;
+            }
+            WHILE_BOUNDED ((((pos < s.length) && (s.charCodeAt(pos) >= 48)) && (s.charCodeAt(pos) <= 57)), 1048576) {
+              SET pos += 1;
+            }
+          }
+          LET tag = s.slice(0, pos).trim().toLowerCase();
+          WHILE_BOUNDED (((pos < s.length) && (s.charCodeAt(pos) <= 32)), 1048576) {
+            SET pos += 1;
+          }
+          LET closedBracket = false;
+          IF (((pos < s.length) && (s.charAt(pos) == "]"))) {
+            SET closedBracket = true;
+            SET pos += 1;
+            WHILE_BOUNDED (((pos < s.length) && (s.charCodeAt(pos) <= 32)), 1048576) {
+              SET pos += 1;
+            }
+          }
+          LET hasSep = false;
+          IF (((pos < s.length) && (((s.charAt(pos) == ":") || (s.charAt(pos) == "=")) || (s.charAt(pos) == "-")))) {
+            SET hasSep = true;
+            SET pos += 1;
+          }
+          IF ((hadBracket && closedBracket)) {
+            RETURN { sec: tag, body: s.slice(pos).trim() };
+          }
+          IF (((!hadBracket) && (hasSep || (pos == s.length)))) {
+            RETURN { sec: tag, body: s.slice(pos).trim() };
+          }
+        }
+      }
+      RETURN null;
+    }
+  }
+  > gradient scrubDropTuningTagsMx (params: ["bodyL"], role: "diverge_view", export: false) {
+    = MESH {
+      LET toks = splitWsMx(bodyL);
+      LET out = [];
+      FOR i IN 0 ..< toks.length {
+        LET low = toks[i].toLowerCase();
+        IF (((low.indexOf("drop-") == 0) || (low == "drop"))) {
+          CONTINUE;
+        }
+        CALL out.push(toks[i]);
+      }
+      RETURN out.join(" ");
+    }
+  }
+  > gradient scanChordTextFlagsMx (params: ["text"], role: "diverge_view", export: false) {
+    = MESH {
+      LET toks = splitChordDelimsMx(text);
+      LET hasSusAdd9 = false;
+      LET hasPower5 = false;
+      LET hasDom7 = false;
+      FOR i IN 0 ..< toks.length {
+        LET p = parseChordToken(toks[i]);
+        IF ((!p)) {
+          CONTINUE;
+        }
+        IF ((((p.suffix == "sus2") || (p.suffix == "sus4")) || (p.suffix == "add9"))) {
+          SET hasSusAdd9 = true;
+        }
+        IF (((p.kind == "named") && p.isPower5)) {
+          SET hasPower5 = true;
+        }
+        IF ((((p.kind == "named") && p.isDom7) || (((p.kind == "roman") && (p.romanIdx == 12)) && (toks[i].indexOf("7") >= 0)))) {
+          SET hasDom7 = true;
+        }
+      }
+      RETURN { hasSusAdd9: hasSusAdd9, hasPower5: hasPower5, hasDom7: hasDom7 };
+    }
+  }
+  > gradient hasDadaNoteTokenMx (params: ["text"], role: "diverge_view", export: false) {
+    = MESH {
+      LET toks = splitWsMx(text);
+      FOR i IN 0 ..< toks.length {
+        LET t = toks[i];
+        IF ((((((t.indexOf("distorted") == 0) || (t.indexOf("clean") == 0)) || (t.indexOf("leads") == 0)) && (t.indexOf(":note:s") > 0)) && (t.indexOf(":f") > 0))) {
+          RETURN true;
+        }
+      }
+      RETURN false;
+    }
+  }
+  > gradient populateEmbeddedStylePacks6 (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET d = GET_DATA("data.style_harvester");
+      IF (((!d) || (!IS_ARRAY(d.RAW_STYLE_PACKS_6)))) {
+        RAISE_ERR("dqf.style_harvester: missing data.style_harvester Native Pack.");
+      }
+      SET EMBEDDED_STYLE_PACKS_6.length = 0;
+      LET rawPacks = d.RAW_STYLE_PACKS_6;
+      FOR p IN 0 ..< rawPacks.length {
+        LET rp = rawPacks[p];
+        LET builtStyles = [];
+        FOR s IN 0 ..< rp.styles.length {
+          CALL builtStyles.push(buildCompleteStyleRig(rp.styles[s]));
+        }
+        CALL EMBEDDED_STYLE_PACKS_6.push({ id: rp.id, title: rp.title, era: rp.era, styles: builtStyles });
+      }
+    }
+  }
+  > gradient cleanZero (params: ["x"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN ((x == 0) ? 0 : x);
+    }
+  }
+  > gradient clampInt (params: ["v", "lo", "hi"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = TRUNC_INT((v || 0));
+      RETURN ((n < lo) ? lo : ((n > hi) ? hi : n));
+    }
+  }
+  > gradient snapStudioTonicHz (params: ["hzIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET target = clampInt((hzIn || 147), 100, 460);
+      LET best = 147;
+      LET bestDiff = 99999;
+      FOR i IN 0 ..< STUDIO_KEYS_17.length {
+        LET d = ABS_INT((STUDIO_KEYS_17[i] - target));
+        IF ((d < bestDiff)) {
+          SET bestDiff = d;
+          SET best = STUDIO_KEYS_17[i];
+        }
+      }
+      RETURN best;
+    }
+  }
+  > gradient fromMxPayload16 (params: ["u16"], role: "diverge_view") {
+    = MESH {
+      RETURN CLEAN_ZERO((MX1_BASE + (TRUNC_INT((u16 || 0)) & 65535)));
+    }
+  }
+  > gradient encodeSx16 (params: ["specIn"], role: "diverge_view") {
+    = MESH {
+      IF ((TYPEOF(specIn) == "number")) {
+        LET cNum = TRUNC_INT(specIn);
+        IF (((cNum < MX1_BASE) || (cNum >= MX1_LIMIT))) {
+          RAISE_RANGE((("dqf.style_harvester: out-of-keyway MX1 code " + specIn) + " (expected 262144..327679)"));
+        }
+        RETURN CLEAN_ZERO(cNum);
+      }
+      LET s = (specIn || {});
+      LET gIdx = clampInt(((s.genreIdx != undefined) ? s.genreIdx : GENRE_IDS_12.indexOf(STR_VAL((s.genreId || "grunge_seattle")))), 0, 15);
+      LET fIdx = clampInt(((s.formIdx != undefined) ? s.formIdx : FORM_IDS_14.indexOf(STR_VAL((s.macroForm || "quiet_loud")))), 0, 15);
+      LET mIdx = clampInt(((s.meterIdx != undefined) ? s.meterIdx : METER_LIST_6.indexOf(STR_VAL((s.timeSig || "4_4")))), 0, 7);
+      LET aIdx = clampInt(((s.arpIdx != undefined) ? s.arpIdx : 1), 0, 7);
+      LET minF = ((s.minorFlag != undefined) ? (s.minorFlag ? 1 : 0) : ((s.isMinor == 0) ? 0 : 1));
+      LET hiGF = ((s.highGainFlag != undefined) ? (s.highGainFlag ? 1 : 0) : 1);
+      RETURN CLEAN_ZERO((MX1_BASE + ((((((gIdx & 15) | SHL_I32((fIdx & 15), 4)) | SHL_I32((mIdx & 7), 8)) | SHL_I32((aIdx & 7), 11)) | SHL_I32((minF & 1), 14)) | SHL_I32((hiGF & 1), 15))));
+    }
+  }
+  > gradient decodeSx16 (params: ["codeIn"], role: "diverge_view") {
+    = MESH {
+      LET w = TRUNC_INT(((codeIn == undefined) ? -1 : codeIn));
+      IF (((((TYPEOF(codeIn) != "number") || (!IS_SAFE_INT(codeIn))) || (w < MX1_BASE)) || (w >= MX1_LIMIT))) {
+        RAISE_RANGE((("dqf.style_harvester: out-of-keyway MX1 code " + codeIn) + " (expected 262144..327679)"));
+      }
+      LET p16 = ((w - MX1_BASE) & 65535);
+      LET gIdx = (p16 & 15);
+      LET fIdx = (SHR_U32(p16, 4) & 15);
+      LET mIdx = (SHR_U32(p16, 8) & 7);
+      LET aIdx = (SHR_U32(p16, 11) & 7);
+      LET minF = (SHR_U32(p16, 14) & 1);
+      LET hiGF = (SHR_U32(p16, 15) & 1);
+      RETURN { code: w, genreIdx: gIdx, formIdx: fIdx, meterIdx: mIdx, arpIdx: aIdx, minorFlag: minF, highGainFlag: hiGF, genreId: GENRE_IDS_12[(gIdx % GENRE_IDS_12.length)], macroForm: FORM_IDS_14[(fIdx % FORM_IDS_14.length)], timeSig: METER_LIST_6[(mIdx % METER_LIST_6.length)] };
+    }
+  }
+  > gradient crc16Sx1 (params: ["b0", "b1"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = 65535;
+      LET arr = [(b0 & 255), (b1 & 255)];
+      FOR i IN 0 ..< 2 {
+        SET crc = (crc) ^ (SHL_I32(arr[i], 8));
+        FOR b IN 0 ..< 8 {
+          SET crc = ((crc & 32768) ? ((SHL_I32(crc, 1) ^ 4129) & 65535) : (SHL_I32(crc, 1) & 65535));
+        }
+      }
+      RETURN ((crc ^ 29525) & 65535);
+    }
+  }
+  > gradient packStyleHex (params: ["codeOrSpec"], role: "diverge_view") {
+    = MESH {
+      LET w = ((TYPEOF(codeOrSpec) == "number") ? TRUNC_INT(codeOrSpec) : encodeSx16(codeOrSpec));
+      CALL decodeSx16(w);
+      LET p16 = ((w - MX1_BASE) & 65535);
+      LET b0 = (SHR_U32(p16, 8) & 255);
+      LET b1 = (p16 & 255);
+      LET tag = crc16Sx1(b0, b1);
+      LET bytes = [b0, b1, (SHR_U32(tag, 8) & 255), (tag & 255)];
+      LET out = "MX1";
+      FOR i IN 0 ..< 4 {
+        SET out += bytes[i].toString(16).toUpperCase().padStart(2, "0");
+      }
+      RETURN out;
+    }
+  }
+  > gradient unpackAndHealStyleHex__valid (params: ["_ctx_unpackAndHealStyleHex", "b"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN (crc16Sx1(b[0], b[1]) == (SHL_I32(b[2], 8) | b[3]));
+    }
+  }
+  > gradient unpackAndHealStyleHex (params: ["hexStr"], role: "diverge_view") {
+    = MESH {
+      LET _ctx_unpackAndHealStyleHex = {};
+      LET clean = extractCleanMxHex8(hexStr);
+      IF ((clean.length != 8)) {
+        RAISE_ERR("dqf.style_harvester: expected 8 hex digits after MX1 (or legacy SX1).");
+      }
+      LET buf = NEW_U8(4);
+      FOR i IN 0 ..< 4 {
+        SET buf[i] = PARSE_INT16(clean.slice((i * 2), ((i * 2) + 2)));
+      }
+      LET healedBit = -1;
+      IF ((!unpackAndHealStyleHex__valid(_ctx_unpackAndHealStyleHex, buf))) {
+        FOR bit IN 0 ..< 32 {
+          SET buf[SHR_U32(bit, 3)] = (buf[SHR_U32(bit, 3)]) ^ (SHL_I32(1, (7 - (bit & 7))));
+          IF (unpackAndHealStyleHex__valid(_ctx_unpackAndHealStyleHex, buf)) {
+            SET healedBit = bit;
+            BREAK;
+          }
+          SET buf[SHR_U32(bit, 3)] = (buf[SHR_U32(bit, 3)]) ^ (SHL_I32(1, (7 - (bit & 7))));
+        }
+        IF ((healedBit < 0)) {
+          RAISE_ERR("dqf.style_harvester: unrecoverable >1-bit MX1 fault.");
+        }
+      }
+      LET wOk = (MX1_BASE + ((SHL_I32(buf[0], 8) | buf[1]) & 65535));
+      LET decOk = decodeSx16(wOk);
+      RETURN { ok: true, valid: 1, healed: (healedBit >= 0), code: wOk, spec: decOk, decoded: decOk, healedBit: healedBit, flippedBit: healedBit, hex: packStyleHex(wOk) };
+    }
+  }
+  > gradient getInverseL02ProgIndex (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      IF (MX_CACHE.invProg) {
+        RETURN MX_CACHE.invProg;
+      }
+      LET byKey = EMPTY_MAP();
+      LET byDuplexKey = EMPTY_MAP();
+      LET byDyadKey = EMPTY_MAP();
+      LET list = [];
+      LET lib8 = (progPort.ops.PROGRESSION_LIBRARY_8 || []);
+      FOR p IN 0 ..< lib8.length {
+        LET ps = lib8[p].seed;
+        CALL registerCandidateSeed(ps[0], ps[1], byKey, byDuplexKey, byDyadKey, list);
+      }
+      LET S31_SEEDS_8 = [[4, 3], [5, 4], [6, 5], [7, 5], [9, 4], [7, 6], [11, 5], [9, 7]];
+      FOR s31 IN 0 ..< S31_SEEDS_8.length {
+        LET sc = S31_SEEDS_8[s31][0];
+        LET sd = S31_SEEDS_8[s31][1];
+        LET zIso = (((4 * sc) + (8 * sd)) - 2);
+        CALL registerCandidateSeed((((8 * sc) + (8 * sd)) - 4), zIso, byKey, byDuplexKey, byDyadKey, list);
+        CALL registerCandidateSeed((((8 * sc) + (8 * sd)) - 3), zIso, byKey, byDuplexKey, byDyadKey, list);
+        CALL registerCandidateSeed((((8 * sc) + (8 * sd)) - 2), zIso, byKey, byDuplexKey, byDyadKey, list);
+      }
+      FOR d IN 1 ..= 4 {
+        FOR c IN 0 ..= 4 {
+          IF (((c + d) > 6)) {
+            CONTINUE;
+          }
+          LET census = l02Port.ops.expandPreimages(c, d);
+          LET coords = ((census && IS_ARRAY(census.all)) ? census.all : (IS_ARRAY(census) ? census : []));
+          FOR k IN 0 ..< coords.length {
+            LET pair = coords[k];
+            IF (((ABS_INT(pair[0]) > 4096) || (ABS_INT(pair[1]) > 4096))) {
+              CONTINUE;
+            }
+            CALL registerCandidateSeed(pair[0], pair[1], byKey, byDuplexKey, byDyadKey, list);
+          }
+        }
+      }
+      SET MX_CACHE.invProg = { byKey: byKey, byDuplexKey: byDuplexKey, byDyadKey: byDyadKey, entries: list };
+      RETURN MX_CACHE.invProg;
+    }
+  }
+  > gradient registerCandidateSeed (params: ["a", "b", "byKey", "byDuplexKey", "byDyadKey", "list"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((a == 0) && (b == 0))) {
+        RETURN;
+      }
+      LET comp = progPort.ops.compileChordProgression([a, b], 0);
+      LET chs = (comp.chords || []);
+      IF (((chs.length < 2) || (chs.length > 6))) {
+        RETURN;
+      }
+      LET idxs = [];
+      FOR i IN 0 ..< chs.length {
+        CALL idxs.push(progPort.ops.findNearestRomanPaletteIdx(chs[i]));
+      }
+      LET absNorm = ABS_INT(z2Port.ops.norm53(a, b));
+      LET seedPair = [CLEAN_ZERO(a), CLEAN_ZERO(b)];
+      IF ((chs.length == 2)) {
+        LET dKeyFwd = ((idxs[0] + ",") + idxs[1]);
+        IF (((!byDyadKey[dKeyFwd]) || (absNorm < byDyadKey[dKeyFwd].absNorm))) {
+          SET byDyadKey[dKeyFwd] = { seed: seedPair, orbitDir: "Phi_s", absNorm: absNorm };
+        }
+        LET dKeyRev = ((idxs[1] + ",") + idxs[0]);
+        IF (((!byDyadKey[dKeyRev]) || (absNorm < byDyadKey[dKeyRev].absNorm))) {
+          SET byDyadKey[dKeyRev] = { seed: seedPair, orbitDir: "Psi_d", absNorm: absNorm };
+        }
+        RETURN;
+      }
+      LET key = idxs.join(",");
+      LET existing = byKey[key];
+      IF (((!existing) || (absNorm < existing.absNorm))) {
+        LET rec = { seed: seedPair, indices: idxs, absNorm: absNorm, summary: comp.summary };
+        SET byKey[key] = rec;
+        CALL list.push(rec);
+      }
+      LET nLen = idxs.length;
+      FOR dir IN 0 ..= 1 {
+        LET dirArr = ((dir == 0) ? idxs : idxs.slice().reverse());
+        LET dirLbl = ((dir == 0) ? "Phi_s" : "Psi_d");
+        FOR rot IN 0 ..< nLen {
+          LET rotIdxs = [];
+          FOR r IN 0 ..< nLen {
+            CALL rotIdxs.push(dirArr[((rot + r) % nLen)]);
+          }
+          LET rKey = rotIdxs.join(",");
+          LET pen = ((dir * 2) + ((rot == 0) ? 0 : 1));
+          LET curDup = byDuplexKey[rKey];
+          IF ((((!curDup) || (pen < curDup.penalty)) || ((pen == curDup.penalty) && (absNorm < curDup.absNorm)))) {
+            SET byDuplexKey[rKey] = { seed: seedPair, orbitDir: dirLbl, phaseRot: rot, indices: rotIdxs, absNorm: absNorm, penalty: pen, baseSummary: comp.summary };
+          }
+        }
+      }
+    }
+  }
+  > gradient mineInverseL02Progression (params: ["romanIndicesIn"], role: "diverge_view") {
+    = MESH {
+      LET raw = ((IS_ARRAY(romanIndicesIn) && (romanIndicesIn.length > 0)) ? romanIndicesIn : [13, 5, 9, 0]);
+      LET idxs = [];
+      FOR i IN 0 ..< raw.length {
+        CALL idxs.push(clampInt(raw[i], 0, 15));
+      }
+      LET pad4 = [idxs[0], idxs[(1 % idxs.length)], idxs[(2 % idxs.length)], idxs[(3 % idxs.length)]];
+      LET cx1Code = progPort.ops.encodeCustomProg16(pad4);
+      LET cx1Hex = progPort.ops.packProgPatchHex(cx1Code);
+      LET idxDb = getInverseL02ProgIndex();
+      LET joinedKey = idxs.join(",");
+      LET exactRec = idxDb.byKey[joinedKey];
+      IF (exactRec) {
+        RETURN { exactL02: 1, orbitDir: "Phi_s", phaseRot: 0, progSeed: [exactRec.seed[0], exactRec.seed[1]], cx1Code16: cx1Code, cx1Hex: cx1Hex, indices: idxs, summary: exactRec.summary };
+      }
+      LET dupRec = idxDb.byDuplexKey[joinedKey];
+      IF (dupRec) {
+        LET dupComp = progPort.ops.compileCustomRomanProgression(pad4, 0);
+        RETURN { exactL02: 1, orbitDir: dupRec.orbitDir, phaseRot: dupRec.phaseRot, progSeed: [dupRec.seed[0], dupRec.seed[1]], cx1Code16: cx1Code, cx1Hex: cx1Hex, indices: idxs, summary: dupComp.summary };
+      }
+      LET bestSeed = [-27, -17];
+      LET bestDist = 999999;
+      LET entries = idxDb.entries;
+      FOR e IN 0 ..< entries.length {
+        LET cand = entries[e];
+        LET lenDiff = (ABS_INT((cand.indices.length - idxs.length)) * 4);
+        LET cmpLen = MIN_INT(cand.indices.length, idxs.length);
+        LET dSum = lenDiff;
+        FOR j IN 0 ..< cmpLen {
+          IF ((cand.indices[j] != idxs[j])) {
+            SET dSum += (((j == 0) || (j == (cmpLen - 1))) ? 3 : 2);
+          }
+        }
+        IF (((dSum < bestDist) || ((dSum == bestDist) && (cand.absNorm < ABS_INT(z2Port.ops.norm53(bestSeed[0], bestSeed[1])))))) {
+          SET bestDist = dSum;
+          SET bestSeed = [cand.seed[0], cand.seed[1]];
+        }
+      }
+      LET dyadOpen = (idxDb.byDyadKey[((pad4[0] + ",") + pad4[1])] || null);
+      LET dyadClose = (idxDb.byDyadKey[((pad4[2] + ",") + pad4[3])] || null);
+      LET cxComp = progPort.ops.compileCustomRomanProgression(pad4, 0);
+      RETURN { exactL02: 0, orbitDir: "Duplex2Arc", phaseRot: 0, duplexExact: ((dyadOpen && dyadClose) ? 1 : 0), duplexSeeds: [(dyadOpen ? [dyadOpen.seed[0], dyadOpen.seed[1]] : bestSeed), (dyadClose ? [dyadClose.seed[0], dyadClose.seed[1]] : bestSeed)], progSeed: (dyadClose ? [dyadClose.seed[0], dyadClose.seed[1]] : bestSeed), cx1Code16: cx1Code, cx1Hex: cx1Hex, indices: pad4, summary: cxComp.summary };
+    }
+  }
+  > gradient findGenreObj (params: ["genreId"], role: "diverge_view", export: false) {
+    = MESH {
+      LET lib = (genrePort.ops.GENRE_LIBRARY_9 || []);
+      FOR i IN 0 ..< lib.length {
+        IF ((lib[i].id == genreId)) {
+          RETURN lib[i];
+        }
+      }
+      RETURN lib[0];
+    }
+  }
+  > gradient findPresetCode (params: ["list", "id", "encFn"], role: "diverge_view", export: false) {
+    = MESH {
+      FOR i IN 0 ..< list.length {
+        LET it = list[i];
+        IF ((it.id == id)) {
+          RETURN encFn((it.spec || it));
+        }
+      }
+      LET fb = list[0];
+      RETURN encFn((fb.spec || fb));
+    }
+  }
+  > gradient normalizeFxPresetId (params: ["rawId", "genreId"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((rawId || ""));
+      IF (((s == "cathedral_prog") || (s == "siamese_phaser_wall"))) {
+        RETURN "lush_cathedral";
+      }
+      IF ((s == "seattle_glue")) {
+        RETURN "tight_slap_arena";
+      }
+      IF (s) {
+        RETURN s;
+      }
+      IF (((genreId == "apc_duplex12") || (genreId == "pumpkins_dream"))) {
+        RETURN "lush_cathedral";
+      }
+      IF ((((genreId == "grunge_seattle") || (genreId == "grunge_sludge")) || (genreId == "staind_baritone"))) {
+        RETURN "tight_slap_arena";
+      }
+      RETURN "studio_pocket";
+    }
+  }
+  > gradient normalizeProdPresetId (params: ["rawId", "genreId"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((rawId || ""));
+      IF ((s == "band_3pass_release")) {
+        RETURN "full_band_producer";
+      }
+      IF (s) {
+        RETURN s;
+      }
+      IF ((genreId == "modal_funk_jazz")) {
+        RETURN "funk_push_pocket";
+      }
+      IF (((genreId == "apc_duplex12") || (genreId == "pumpkins_dream"))) {
+        RETURN "psi_reverse_cinematic";
+      }
+      RETURN "full_band_producer";
+    }
+  }
+  > gradient buildCompleteStyleRig (params: ["cfgIn"], role: "diverge_view") {
+    = MESH {
+      LET c = (cfgIn || {});
+      LET genreId = ((GENRE_IDS_12.indexOf(STR_VAL((c.genreId || ""))) >= 0) ? STR_VAL(c.genreId) : "grunge_seattle");
+      LET gBase = findGenreObj(genreId);
+      LET tonicHz = snapStudioTonicHz(((c.tonicHz || gBase.tonicHz) || 147));
+      LET bpm = clampInt(((c.bpm || gBase.defaultBpm) || 118), 40, 800);
+      LET timeSig = ((METER_LIST_6.indexOf(STR_VAL((c.timeSig || ""))) >= 0) ? STR_VAL(c.timeSig) : "4_4");
+      LET macroForm = ((FORM_IDS_14.indexOf(STR_VAL((c.macroForm || ""))) >= 0) ? STR_VAL(c.macroForm) : "quiet_loud");
+      LET isMinor = ((c.isMinor == 0) ? 0 : 1);
+      LET genre29 = (((TYPEOF(c.genre29) == "number") && (c.genre29 > 0)) ? TRUNC_INT(c.genre29) : genrePort.ops.encodeCartridge29({ scaleMask18: (c.scaleMask18 || gBase.scaleMask18), voicingMode: ((c.voicingMode != undefined) ? c.voicingMode : gBase.voicingMode), ampProfile: ((c.ampProfile != undefined) ? c.ampProfile : gBase.ampProfile), drumGroove: ((c.drumGroove != undefined) ? c.drumGroove : gBase.drumGroove), flairLevel: ((c.flairLevel != undefined) ? c.flairLevel : gBase.flairLevel) }));
+      LET distPresetId = STR_VAL((c.distPreset || ((genreId == "pumpkins_dream") ? "siamese_lead" : (((genreId == "chicago_blues") || (genreId == "modal_funk_jazz")) ? "silver_tube" : ((genreId == "grunge_sludge") ? "tight_modern" : "chebyshev_sing")))));
+      LET dist13 = ((((TYPEOF(c.dist13) == "number") && (c.dist13 >= 4096)) && (c.dist13 < 12288)) ? TRUNC_INT(c.dist13) : findPresetCode(distPort.ops.DISTORTION_PRESETS_6, distPresetId, distPort.encode));
+      LET fxPresetId = normalizeFxPresetId(c.fxPreset, genreId);
+      LET fx12 = ((((TYPEOF(c.fx12) == "number") && (c.fx12 >= 8192)) && (c.fx12 < 12288)) ? TRUNC_INT(c.fx12) : findPresetCode(fxPort.ops.FX_PRESETS_6, fxPresetId, fxPort.encode));
+      LET cymPresetId = STR_VAL((c.cymPreset || ((genreId == "grunge_sludge") ? "dark_hammer_20" : ((genreId == "pumpkins_dream") ? "siamese_swell_19" : "seattle_b20_16"))));
+      LET cym12 = ((((TYPEOF(c.cym12) == "number") && (c.cym12 >= 12288)) && (c.cym12 < 16384)) ? TRUNC_INT(c.cym12) : findPresetCode(cymPort.ops.CYMBAL_PRESETS_6, cymPresetId, cymPort.encode));
+      LET grav16 = ((((TYPEOF(c.grav16) == "number") && (c.grav16 >= 131072)) && (c.grav16 < 196608)) ? TRUNC_INT(c.grav16) : ((((TYPEOF(c.grav16) == "number") && (c.grav16 >= 0)) && (c.grav16 <= 65535)) ? gravPort.ops.fromPayload16(c.grav16) : gravPort.ops.encodeGravity16({ wellA: clampInt(((c.wellA != undefined) ? c.wellA : 3), 0, 7), pullA: clampInt(((c.pullA != undefined) ? c.pullA : 2), 0, 3), wellB: clampInt(((c.wellB != undefined) ? c.wellB : 1), 0, 7), pullB: clampInt(((c.pullB != undefined) ? c.pullB : 2), 0, 3), topology: clampInt(((c.topology != undefined) ? c.topology : 3), 0, 3), balance: 2, transitionMode: clampInt(((c.transitionMode != undefined) ? c.transitionMode : 0), 0, 3) })));
+      LET prodPresetId = normalizeProdPresetId(c.prodPreset, genreId);
+      LET prod12 = ((((TYPEOF(c.prod12) == "number") && (c.prod12 >= 16384)) && (c.prod12 < 20480)) ? TRUNC_INT(c.prod12) : findPresetCode(prodPort.ops.PRODUCER_PRESETS_6, prodPresetId, prodPort.ops.encodeProducer12));
+      LET arr12 = ((((TYPEOF(c.arr12) == "number") && (c.arr12 >= 20480)) && (c.arr12 < 24576)) ? TRUNC_INT(c.arr12) : arrPort.ops.encodeAx12({ verseArpMode: clampInt(((c.verseArpMode != undefined) ? c.verseArpMode : 0), 0, 7), phraseArc8Mode: clampInt(((c.phraseArc8Mode != undefined) ? c.phraseArc8Mode : 0), 0, 3), fillEngineMode: clampInt(((c.fillEngineMode != undefined) ? c.fillEngineMode : 4), 0, 7), chugBuildLevel: clampInt(((c.chugBuildLevel != undefined) ? c.chugBuildLevel : 2), 0, 3), flareStyle: clampInt(((c.flareStyle != undefined) ? c.flareStyle : 0), 0, 1) }));
+      LET arrDec = arrPort.ops.decodeAx12(arr12);
+      LET base12 = ((((TYPEOF(c.base12) == "number") && (c.base12 >= 24576)) && (c.base12 < 28672)) ? TRUNC_INT(c.base12) : basePort.ops.encodeBx12({ doubleKickMode: clampInt(((c.doubleKickMode != undefined) ? c.doubleKickMode : 1), 0, 3), chorusCymbalEnergy: clampInt(((c.chorusCymbalEnergy != undefined) ? c.chorusCymbalEnergy : 2), 0, 3), interestFloorMode: clampInt(((c.interestFloorMode != undefined) ? c.interestFloorMode : 2), 0, 3), generatorMask3: 7, partFreedomLevel: 2 }));
+      LET progSeed = ((IS_ARRAY(c.progSeed) && (c.progSeed.length == 2)) ? [CLEAN_ZERO(TRUNC_INT(c.progSeed[0])), CLEAN_ZERO(TRUNC_INT(c.progSeed[1]))] : [-27, -17]);
+      IF (((progSeed[0] == 0) && (progSeed[1] == 0))) {
+        SET progSeed = [-27, -17];
+      }
+      LET verseCx1 = ((((TYPEOF(c.verseCx1) == "number") && (c.verseCx1 >= 196608)) && (c.verseCx1 < 262144)) ? TRUNC_INT(c.verseCx1) : ((((TYPEOF(c.verseCx1) == "number") && (c.verseCx1 >= 0)) && (c.verseCx1 <= 65535)) ? progPort.ops.fromPayload16(c.verseCx1) : -1));
+      LET chorusCx1 = ((((TYPEOF(c.chorusCx1) == "number") && (c.chorusCx1 >= 196608)) && (c.chorusCx1 < 262144)) ? TRUNC_INT(c.chorusCx1) : ((((TYPEOF(c.chorusCx1) == "number") && (c.chorusCx1 >= 0)) && (c.chorusCx1 <= 65535)) ? progPort.ops.fromPayload16(c.chorusCx1) : -1));
+      LET riffSeed = ((IS_ARRAY(c.riffSeed) && (c.riffSeed.length == 2)) ? [(clampInt(c.riffSeed[0], -256, 256) || 7), (clampInt(c.riffSeed[1], -256, 256) || 5)] : [7, 5]);
+      LET pocketMask8 = clampInt(((c.pocketMask8 || gBase.defaultPocket8) || 181), 1, 255);
+      LET grooveMode = STR_VAL((c.grooveMode || "iso_lrad_counter"));
+      LET highGainFlag = ((distPort.decode(dist13).driveIdx >= 4) ? 1 : 0);
+      LET sx1Code16 = encodeSx16({ genreId: genreId, macroForm: macroForm, timeSig: timeSig, arpIdx: arrDec.verseArpMode, minorFlag: isMinor, highGainFlag: highGainFlag });
+      LET sx1Hex = packStyleHex(sx1Code16);
+      LET activeCxCode = ((chorusCx1 >= 0) ? chorusCx1 : ((verseCx1 >= 0) ? verseCx1 : progPort.ops.encodeCustomProg16([13, 5, 9, 0])));
+      RETURN { schema: "DQF-STYLE-RIG-V1", id: sanitizeStyleIdMx(c.id), title: STR_VAL((c.title || "Harvested Guitar Band Style")).slice(0, 72), packId: STR_VAL((c.packId || "custom_peeled")), code: sx1Code16, mx1Code16: sx1Code16, mx1Hex: sx1Hex, sx1Code16: sx1Code16, sx1Hex: sx1Hex, tonicHz: tonicHz, isMinor: isMinor, bpm: bpm, timeSig: timeSig, macroForm: macroForm, genreId: genreId, progSeed: progSeed, verseCx1: verseCx1, chorusCx1: chorusCx1, cx1Hex: progPort.ops.packProgPatchHex(activeCxCode), riffSeed: riffSeed, pocketMask8: pocketMask8, grooveMode: grooveMode, genre29: genre29, dist13: dist13, dx1Hex: distPort.ops.packPatchHex(dist13), fx12: fx12, fx1Hex: fxPort.ops.packPatchHex(fx12), cym12: cym12, cy1Hex: cymPort.ops.packPatchHex(cym12), grav16: grav16, gx1Hex: gravPort.ops.packPatchHex(grav16), prod12: prod12, px1Hex: prodPort.ops.packPatchHex(prod12), arr12: arr12, ax1Hex: arrPort.ops.packPatchHex(arr12), base12: base12, bx1Hex: basePort.ops.packPatchHex(base12), metrics: { barCount: clampInt((c.barCount || 8), 1, 512), letRingBps: clampInt((c.letRingBps || 0), 0, 10000), palmMuteBps: clampInt((c.palmMuteBps || 0), 0, 10000), quietDensityBps: clampInt((c.quietDensityBps || 2200), 0, 10000), loudDensityBps: clampInt((c.loudDensityBps || 5800), 0, 10000), tripletKickBps: clampInt((c.tripletKickBps || 0), 0, 10000), exactL02Match: (c.exactL02Match ? 1 : 0) } };
+    }
+  }
+  > gradient inferHomeKeyFromNamedChords (params: ["namedList"], role: "diverge_view", export: false) {
+    = MESH {
+      LET hist = NEW_I32(12);
+      LET minHint = NEW_I32(12);
+      FOR i IN 0 ..< namedList.length {
+        LET ch = namedList[i];
+        LET w = ((i == 0) ? 5 : ((i == (namedList.length - 1)) ? 4 : 2));
+        SET hist[ch.pc] += w;
+        IF (ch.isMinor) {
+          SET minHint[ch.pc] += w;
+        }
+      }
+      LET bestPc = namedList[0].pc;
+      LET bestMinor = (namedList[0].isMinor ? 1 : 0);
+      LET bestScore = -1;
+      FOR root IN 0 ..< 12 {
+        LET scMin = ((hist[root] * 4) + (minHint[root] * 5));
+        LET scMaj = ((hist[root] * 4) + ((hist[root] - minHint[root]) * 3));
+        FOR s IN 0 ..< 12 {
+          LET pcS = ((root + s) % 12);
+          SET scMin += (hist[pcS] * MINOR_PROFILE_12[s]);
+          SET scMaj += (hist[pcS] * MAJOR_PROFILE_12[s]);
+        }
+        IF (((scMin >= scMaj) && (scMin > bestScore))) {
+          SET bestScore = scMin;
+          SET bestPc = root;
+          SET bestMinor = 1;
+        } ELIF (((scMaj > scMin) && (scMaj > bestScore))) {
+          SET bestScore = scMaj;
+          SET bestPc = root;
+          SET bestMinor = 0;
+        }
+      }
+      RETURN { tonicPc: bestPc, isMinor: bestMinor, tonicHz: PC_TO_TONIC_HZ_12[bestPc] };
+    }
+  }
+  > gradient toRomanIndicesMx (params: ["listIn", "inferredKey", "isMinorBox"], role: "diverge_view", export: false) {
+    = MESH {
+      LET out = [];
+      FOR k IN 0 ..< listIn.length {
+        LET item = listIn[k];
+        IF ((item.kind == "roman")) {
+          CALL out.push(item.romanIdx);
+          IF (((k == 0) && (item.romanIdx == 1))) {
+            SET isMinorBox[0] = 0;
+          }
+        } ELSE {
+          LET semi = ((((item.pc - inferredKey.tonicPc) % 12) + 12) % 12);
+          IF ((item.isDom7 && (semi == 7))) {
+            CALL out.push(12);
+          } ELIF (item.isMinor) {
+            CALL out.push(SEMI_TO_ROMAN_MINOR_12[semi]);
+          } ELIF (item.isPower5) {
+            CALL out.push((inferredKey.isMinor ? ((semi == 0) ? 0 : SEMI_TO_ROMAN_MAJOR_12[semi]) : SEMI_TO_ROMAN_MAJOR_12[semi]));
+          } ELSE {
+            CALL out.push(SEMI_TO_ROMAN_MAJOR_12[semi]);
+          }
+        }
+      }
+      RETURN out;
+    }
+  }
+  > gradient peelChordOrTabText (params: ["rawTextIn"], role: "diverge_view") {
+    = MESH {
+      LET text = STR_VAL((rawTextIn || ""));
+      LET lines = splitLinesCrLfMx(text);
+      LET bpm = extractBpmFromTextMx(text);
+      LET timeSig = extractTimeSigMx(text);
+      LET explicitTonicHz = extractExplicitTuningHzMx(text);
+      LET tabLines = [];
+      LET pmChars = 0;
+      LET totalTabCols = 0;
+      LET flareHits = 0;
+      LET slideBendHits = 0;
+      LET noteHits = 0;
+      FOR li IN 0 ..< lines.length {
+        LET ln = lines[li].trim();
+        IF (isPmMarkerLineMx(ln)) {
+          SET pmChars += countPmDashCharsMx(ln);
+          CONTINUE;
+        }
+        LET mTab = parseTabStaffLineMx(ln);
+        IF (mTab) {
+          CALL tabLines.push({ str: mTab.str, body: mTab.body });
+          SET totalTabCols += mTab.body.length;
+          SET noteHits += mTab.noteHits;
+          SET flareHits += mTab.flareHits;
+          SET slideBendHits += mTab.slideBendHits;
+          SET pmChars += (mTab.muteHits * 2);
+        }
+      }
+      IF (((!explicitTonicHz) && (tabLines.length >= 6))) {
+        LET lowStr = tabLines[5].str.toUpperCase();
+        IF ((lowStr == "D")) {
+          SET explicitTonicHz = 147;
+        } ELIF ((lowStr == "C#")) {
+          SET explicitTonicHz = 139;
+        } ELIF ((lowStr == "C")) {
+          SET explicitTonicHz = 132;
+        } ELIF ((lowStr == "B")) {
+          SET explicitTonicHz = 124;
+        } ELIF ((lowStr == "A")) {
+          SET explicitTonicHz = 110;
+        } ELIF ((lowStr == "EB")) {
+          SET explicitTonicHz = 156;
+        } ELIF ((lowStr == "E")) {
+          SET explicitTonicHz = 165;
+        }
+      }
+      LET stackedCols = 0;
+      LET singleStrCols = 0;
+      LET activeCols = 0;
+      LET stringOrder = [];
+      IF ((tabLines.length >= 6)) {
+        LET minCols = tabLines[0].body.length;
+        FOR sIdx IN 1 ..< 6 {
+          IF ((tabLines[sIdx].body.length < minCols)) {
+            SET minCols = tabLines[sIdx].body.length;
+          }
+        }
+        FOR col IN 0 ..< minCols {
+          LET hitCount = 0;
+          LET hitStr = -1;
+          FOR st IN 0 ..< 6 {
+            LET chC = tabLines[st].body.charAt(col);
+            LET prevC = ((col > 0) ? tabLines[st].body.charAt((col - 1)) : "-");
+            IF ((((chC >= "0") && (chC <= "9")) && (!((prevC >= "0") && (prevC <= "9"))))) {
+              SET hitCount += 1;
+              SET hitStr = (5 - st);
+            }
+          }
+          IF ((hitCount > 0)) {
+            SET activeCols += 1;
+            IF ((hitCount >= 2)) {
+              SET stackedCols += 1;
+            } ELSE {
+              SET singleStrCols += 1;
+              IF ((stringOrder.length < 16)) {
+                CALL stringOrder.push(hitStr);
+              }
+            }
+          }
+        }
+      }
+      LET letRingBps = ((activeCols > 0) ? TRUNC_DIV((singleStrCols * 10000), activeCols) : 4500);
+      LET hasPalmCue = (hasAnySubCiV3(text, ["palm", "chug"]) || hasAnyWordCiV3(text, ["pm"]));
+      LET palmMuteBps = ((totalTabCols > 0) ? MIN_INT(10000, TRUNC_DIV((pmChars * 60000), MAX_INT(1, totalTabCols))) : (hasPalmCue ? 4200 : 1200));
+      LET secChords = { verse: [], chorus: [], bridge: [], all: [] };
+      LET seenSections = [];
+      LET curSec = "all";
+      LET flags = scanChordTextFlagsMx(text);
+      LET hasSusAdd9 = flags.hasSusAdd9;
+      LET hasPower5 = flags.hasPower5;
+      LET hasDom7 = flags.hasDom7;
+      FOR i IN 0 ..< lines.length {
+        LET rawL = lines[i].trim();
+        IF ((((!rawL) || isPmMarkerLineMx(rawL)) || (parseTabStaffLineMx(rawL) != null))) {
+          CONTINUE;
+        }
+        LET mSec = parseSectionHeaderLineMx(rawL);
+        LET bodyL = rawL;
+        IF (mSec) {
+          LET sk = mSec.sec;
+          CALL seenSections.push(sk);
+          IF (((sk.indexOf("verse") == 0) || (sk.indexOf("intro") == 0))) {
+            SET curSec = "verse";
+          } ELIF (((sk.indexOf("chorus") == 0) || (sk.indexOf("hook") == 0))) {
+            SET curSec = "chorus";
+          } ELIF ((((sk.indexOf("bridge") == 0) || (sk.indexOf("solo") == 0)) || (sk.indexOf("pre") == 0))) {
+            SET curSec = "bridge";
+          } ELSE {
+            SET curSec = "all";
+          }
+          SET bodyL = (mSec.body || "");
+        } ELIF (isHeaderMetaLineMx(rawL)) {
+          CONTINUE;
+        }
+        SET bodyL = scrubDropTuningTagsMx(bodyL);
+        LET rawToks = splitChordDelimsMx(bodyL);
+        FOR t IN 0 ..< rawToks.length {
+          LET parsed = parseChordToken(rawToks[t]);
+          IF (parsed) {
+            CALL secChords.all.push(parsed);
+            IF ((curSec != "all")) {
+              CALL secChords[curSec].push(parsed);
+            }
+          }
+        }
+      }
+      LET namedOnly = [];
+      FOR n IN 0 ..< secChords.all.length {
+        IF ((secChords.all[n].kind == "named")) {
+          CALL namedOnly.push(secChords.all[n]);
+        }
+      }
+      LET inferredKey = ((namedOnly.length > 0) ? inferHomeKeyFromNamedChords(namedOnly) : { tonicPc: 2, isMinor: 1, tonicHz: (explicitTonicHz || 147) });
+      LET tonicHz = ((explicitTonicHz || inferredKey.tonicHz) || 147);
+      LET isMinorBox = [inferredKey.isMinor];
+      LET allRom = toRomanIndicesMx(secChords.all, inferredKey, isMinorBox);
+      LET verseRom = toRomanIndicesMx(secChords.verse, inferredKey, isMinorBox);
+      LET chorusRom = toRomanIndicesMx(secChords.chorus, inferredKey, isMinorBox);
+      LET isMinor = isMinorBox[0];
+      IF ((allRom.length == 0)) {
+        SET allRom = [13, 5, 9, 0];
+      }
+      LET primaryRom = ((chorusRom.length >= 2) ? chorusRom : ((verseRom.length >= 2) ? verseRom : allRom));
+      LET mined = mineInverseL02Progression(primaryRom);
+      LET verseCx1 = ((verseRom.length >= 2) ? progPort.ops.encodeCustomProg16([verseRom[0], verseRom[(1 % verseRom.length)], verseRom[(2 % verseRom.length)], verseRom[(3 % verseRom.length)]]) : -1);
+      LET chorusCx1 = (((chorusRom.length >= 2) || (!mined.exactL02)) ? mined.cx1Code16 : -1);
+      IF ((!timeSig)) {
+        SET timeSig = "4_4";
+      }
+      LET genreId = "grunge_seattle";
+      IF (((timeSig == "7_8") || (timeSig == "5_4"))) {
+        SET genreId = "grunge_odd7";
+      } ELIF ((timeSig == "12_8")) {
+        SET genreId = "apc_duplex12";
+      } ELIF (((hasDom7 && (primaryRom.indexOf(9) >= 0)) && (primaryRom.indexOf(12) >= 0))) {
+        SET genreId = "chicago_blues";
+      } ELIF ((tonicHz <= 124)) {
+        SET genreId = "staind_baritone";
+      } ELIF ((((palmMuteBps >= 4800) || (primaryRom.indexOf(2) >= 0)) || (primaryRom.indexOf(10) >= 0))) {
+        SET genreId = "grunge_sludge";
+      } ELIF (((tonicHz == 156) || (hasSusAdd9 && (letRingBps < 4500)))) {
+        SET genreId = "pumpkins_dream";
+      } ELIF (((!isMinor) && (letRingBps >= 5500))) {
+        SET genreId = "alt_indie90s";
+      }
+      LET macroForm = "quiet_loud";
+      LET secJoin = seenSections.join(",");
+      IF ((genreId == "chicago_blues")) {
+        SET macroForm = "blues_12bar";
+      } ELIF ((secJoin.indexOf("breakdown") >= 0)) {
+        SET macroForm = "nu_hybrid_drop";
+      } ELIF (((seenSections.length > 0) && (seenSections[0].indexOf("chorus") == 0))) {
+        SET macroForm = "chorus_first";
+      } ELIF (((secJoin.indexOf("pre") >= 0) && ((secJoin.indexOf("hook") >= 0) || (secJoin.indexOf("post") >= 0)))) {
+        SET macroForm = "postgrunge_hook";
+      } ELIF (((tonicHz <= 132) && (palmMuteBps >= 3500))) {
+        SET macroForm = "baritone_trio";
+      } ELIF ((genreId == "pumpkins_dream")) {
+        SET macroForm = "tease_slam";
+      } ELIF ((genreId == "grunge_sludge")) {
+        SET macroForm = "sludge_doom_harmony";
+      }
+      LET verseArpMode = ((letRingBps >= 6000) ? (hasSusAdd9 ? 3 : 1) : ((palmMuteBps >= 5000) ? 5 : 2));
+      IF (((((stringOrder.length >= 4) && (stringOrder[0] == 0)) && (stringOrder[1] >= 2)) && (stringOrder[2] == 1))) {
+        SET verseArpMode = 4;
+      }
+      LET chugBuildLevel = ((palmMuteBps >= 5000) ? 3 : ((palmMuteBps >= 2500) ? 2 : 1));
+      LET phraseArc8Mode = (((flareHits + slideBendHits) >= 3) ? 2 : 1);
+      LET wellA = (hasSusAdd9 ? 2 : ((primaryRom.indexOf(2) >= 0) ? 4 : 3));
+      LET wellB = (hasPower5 ? 1 : 0);
+      RETURN buildCompleteStyleRig({ id: ((("peeled_" + genreId) + "_") + tonicHz), title: (((((("Peeled " + timeSig.split("_").join("/")) + " Style (") + tonicHz) + " Hz \u2022 ") + mined.summary) + ")"), packId: "custom_peeled", genreId: genreId, tonicHz: tonicHz, isMinor: isMinor, bpm: ((bpm || findGenreObj(genreId).defaultBpm) || 118), timeSig: timeSig, macroForm: macroForm, progSeed: mined.progSeed, verseCx1: verseCx1, chorusCx1: chorusCx1, verseArpMode: verseArpMode, phraseArc8Mode: phraseArc8Mode, chugBuildLevel: chugBuildLevel, flareStyle: ((slideBendHits > flareHits) ? 1 : 0), wellA: wellA, wellB: wellB, topology: 3, barCount: MAX_INT(4, allRom.length), letRingBps: letRingBps, palmMuteBps: palmMuteBps, quietDensityBps: ((letRingBps >= 5000) ? 2100 : 2800), loudDensityBps: ((hasPower5 || (palmMuteBps >= 3500)) ? 6400 : 4900), exactL02Match: mined.exactL02 });
+    }
+  }
+  > gradient peelMidiBytes (params: ["u8OrDecoded"], role: "diverge_view") {
+    = MESH {
+      LET dec = ((u8OrDecoded && IS_ARRAY(u8OrDecoded.notes)) ? u8OrDecoded : midiPort.ops.decodeMidiJi(u8OrDecoded));
+      LET notes = (dec.notes || []);
+      LET ppq = MAX_INT(1, TRUNC_INT((dec.ppq || 240)));
+      LET bpm = clampInt((dec.bpm || 120), 40, 800);
+      LET tsNum = TRUNC_INT((dec.timeSigNum || 4));
+      LET tsDen = TRUNC_INT((dec.timeSigDen || 4));
+      LET timeSig = "4_4";
+      LET pulsesPerBar = 8;
+      IF (((tsNum == 7) && (tsDen == 8))) {
+        SET timeSig = "7_8";
+        SET pulsesPerBar = 7;
+      } ELIF (((tsNum == 6) && (tsDen == 8))) {
+        SET timeSig = "6_8";
+        SET pulsesPerBar = 6;
+      } ELIF (((tsNum == 12) && (tsDen == 8))) {
+        SET timeSig = "12_8";
+        SET pulsesPerBar = 12;
+      } ELIF (((tsNum == 3) && (tsDen == 4))) {
+        SET timeSig = "3_4";
+        SET pulsesPerBar = 6;
+      } ELIF (((tsNum == 5) && (tsDen == 4))) {
+        SET timeSig = "5_4";
+        SET pulsesPerBar = 10;
+      }
+      LET pulseTicks = ((tsDen == 8) ? MAX_INT(1, TRUNC_DIV(ppq, 2)) : MAX_INT(1, TRUNC_DIV(ppq, 2)));
+      LET barTicks = MAX_INT(1, (pulsesPerBar * pulseTicks));
+      IF ((notes.length == 0)) {
+        RETURN buildCompleteStyleRig({ id: "peeled_empty_midi", bpm: bpm, timeSig: timeSig });
+      }
+      LET pcHist = NEW_I32(12);
+      LET bassHist = NEW_I32(12);
+      LET maxTick = 1;
+      FOR i IN 0 ..< notes.length {
+        LET endT = (notes[i].startTick + notes[i].durTicks);
+        IF ((endT > maxTick)) {
+          SET maxTick = endT;
+        }
+      }
+      LET totalBars = clampInt(TRUNC_DIV(((maxTick + barTicks) - 1), barTicks), 1, 512);
+      LET lowestMidiPitch = 127;
+      FOR ni IN 0 ..< notes.length {
+        LET nt = notes[ni];
+        IF (nt.isDrum) {
+          CONTINUE;
+        }
+        LET pc = (((nt.midiNote % 12) + 12) % 12);
+        LET durWeight = clampInt(TRUNC_DIV((nt.durTicks * 4), MAX_INT(1, pulseTicks)), 1, 16);
+        SET pcHist[pc] += durWeight;
+        IF ((nt.midiNote < lowestMidiPitch)) {
+          SET lowestMidiPitch = nt.midiNote;
+        }
+        LET isBassNote = ((nt.midiNote <= 52) || ((nt.program >= 32) && (nt.program <= 39)));
+        IF (isBassNote) {
+          LET relBarTick = (nt.startTick % barTicks);
+          LET onDownbeat = (relBarTick < MAX_INT(12, TRUNC_DIV(pulseTicks, 2)));
+          LET inFinalBars = (nt.startTick >= MAX_INT(0, ((totalBars - 2) * barTicks)));
+          SET bassHist[pc] += (durWeight * (inFinalBars ? 4 : (onDownbeat ? 3 : 1)));
+        }
+      }
+      LET bestPc = 2;
+      LET bestMinor = 1;
+      LET bestKeyScore = -1;
+      FOR root IN 0 ..< 12 {
+        LET baseAnchor = ((bassHist[root] * 5) + (pcHist[root] * 3));
+        LET scMin = (baseAnchor + (pcHist[((root + 3) % 12)] * 4));
+        LET scMaj = (baseAnchor + (pcHist[((root + 4) % 12)] * 4));
+        FOR s IN 0 ..< 12 {
+          LET idxPc = ((root + s) % 12);
+          SET scMin += (pcHist[idxPc] * MINOR_PROFILE_12[s]);
+          SET scMaj += (pcHist[idxPc] * MAJOR_PROFILE_12[s]);
+        }
+        IF (((scMin >= scMaj) && (scMin > bestKeyScore))) {
+          SET bestKeyScore = scMin;
+          SET bestPc = root;
+          SET bestMinor = 1;
+        } ELIF (((scMaj > scMin) && (scMaj > bestKeyScore))) {
+          SET bestKeyScore = scMaj;
+          SET bestPc = root;
+          SET bestMinor = 0;
+        }
+      }
+      LET tonicHz = PC_TO_ROMAN_TONIC(bestPc, lowestMidiPitch);
+      LET barRoman = NEW_I32(totalBars);
+      LET barDensity = NEW_I32(totalBars);
+      LET barStemMask = NEW_I32(totalBars);
+      LET kickSlotHits = NEW_I32(8);
+      LET snareHits = 0;
+      LET openHatRideHits = 0;
+      LET tripletKickHits = 0;
+      LET totalKickHits = 0;
+      LET prevKickTick = -99999;
+      LET overlapNotes = 0;
+      LET shortMuteNotes = 0;
+      LET pitchedCount = 0;
+      LET bendInflections = 0;
+      LET gmDistHints = 0;
+      LET gmCleanHints = 0;
+      LET quietStrongDegHist = NEW_I32(12);
+      LET loudStrongDegHist = NEW_I32(12);
+      LET barBuckets = [];
+      FOR b IN 0 ..< totalBars {
+        CALL barBuckets.push([]);
+      }
+      FOR k IN 0 ..< notes.length {
+        LET bIdx = clampInt(TRUNC_DIV(notes[k].startTick, barTicks), 0, (totalBars - 1));
+        CALL barBuckets[bIdx].push(notes[k]);
+      }
+      FOR bi IN 0 ..< totalBars {
+        LET bucket = barBuckets[bi];
+        LET barPcW = NEW_I32(12);
+        LET barBassPc = -1;
+        LET barBassMax = 0;
+        LET stemM = 0;
+        LET pitchEndPrev = -1;
+        FOR m IN 0 ..< bucket.length {
+          LET ev = bucket[m];
+          IF (ev.isDrum) {
+            SET stemM = (stemM) | (8);
+            LET dn = (ev.drumNote || ev.midiNote);
+            LET relSlot8 = clampInt(TRUNC_DIV(((ev.startTick % barTicks) * 8), barTicks), 0, 7);
+            IF (((dn == 35) || (dn == 36))) {
+              SET totalKickHits += 1;
+              SET kickSlotHits[relSlot8] += 1;
+              LET dtKick = (ev.startTick - prevKickTick);
+              IF (((dtKick > 10) && (dtKick <= TRUNC_DIV((pulseTicks * 3), 4)))) {
+                SET tripletKickHits += 1;
+              }
+              SET prevKickTick = ev.startTick;
+            } ELIF ((((dn == 37) || (dn == 38)) || (dn == 40))) {
+              SET snareHits += 1;
+            } ELIF (((((((dn == 46) || (dn == 49)) || (dn == 51)) || (dn == 52)) || (dn == 55)) || (dn == 57))) {
+              SET openHatRideHits += 1;
+            }
+            CONTINUE;
+          }
+          SET pitchedCount += 1;
+          IF (((ev.bend14 != undefined) && (ABS_INT((ev.bend14 - 8192)) > 220))) {
+            SET bendInflections += 1;
+          }
+          IF (((ev.program >= 29) && (ev.program <= 31))) {
+            SET gmDistHints += 1;
+          } ELIF (((ev.program >= 24) && (ev.program <= 27))) {
+            SET gmCleanHints += 1;
+          }
+          LET pClass = (((ev.midiNote % 12) + 12) % 12);
+          SET barPcW[pClass] += clampInt(TRUNC_DIV((ev.durTicks * 2), MAX_INT(1, pulseTicks)), 1, 12);
+          IF (((ev.midiNote <= 50) || ((ev.program >= 32) && (ev.program <= 39)))) {
+            SET stemM = (stemM) | (4);
+            LET bw = (((ev.startTick % barTicks) < pulseTicks) ? 4 : 2);
+            IF ((bw > barBassMax)) {
+              SET barBassMax = bw;
+              SET barBassPc = pClass;
+            }
+          } ELSE {
+            IF ((ev.midiNote >= 64)) {
+              SET stemM = (stemM) | (1);
+            } ELSE {
+              SET stemM = (stemM) | (2);
+            }
+            IF ((ev.startTick < (pitchEndPrev - TRUNC_DIV(pulseTicks, 4)))) {
+              SET overlapNotes += 1;
+            }
+            IF ((ev.durTicks <= TRUNC_DIV((pulseTicks * 3), 5))) {
+              SET shortMuteNotes += 1;
+            }
+            IF (((ev.startTick + ev.durTicks) > pitchEndPrev)) {
+              SET pitchEndPrev = (ev.startTick + ev.durTicks);
+            }
+          }
+        }
+        SET barStemMask[bi] = stemM;
+        SET barDensity[bi] = clampInt(TRUNC_DIV((bucket.length * 10000), MAX_INT(1, (pulsesPerBar * 4))), 0, 10000);
+        LET rootPc = ((barBassPc >= 0) ? barBassPc : bestPc);
+        IF ((barBassPc < 0)) {
+          LET topW = -1;
+          FOR p IN 0 ..< 12 {
+            IF ((barPcW[p] > topW)) {
+              SET topW = barPcW[p];
+              SET rootPc = p;
+            }
+          }
+        }
+        LET hasMin3 = barPcW[((rootPc + 3) % 12)];
+        LET hasMaj3 = barPcW[((rootPc + 4) % 12)];
+        LET hasFlat7 = barPcW[((rootPc + 10) % 12)];
+        LET semiRel = ((((rootPc - bestPc) % 12) + 12) % 12);
+        LET chIsMin = ((hasMin3 > hasMaj3) ? 1 : ((hasMaj3 > hasMin3) ? 0 : ((semiRel == 0) ? bestMinor : 0)));
+        IF ((((!chIsMin) && (semiRel == 7)) && (hasFlat7 > 0))) {
+          SET barRoman[bi] = 12;
+        } ELIF (chIsMin) {
+          SET barRoman[bi] = SEMI_TO_ROMAN_MINOR_12[semiRel];
+        } ELSE {
+          SET barRoman[bi] = SEMI_TO_ROMAN_MAJOR_12[semiRel];
+        }
+        LET isLoudBar = (barDensity[bi] >= 3800);
+        FOR q IN 0 ..< bucket.length {
+          LET mn = bucket[q];
+          IF ((mn.isDrum || (mn.midiNote <= 50))) {
+            CONTINUE;
+          }
+          LET relDeg12 = (((((mn.midiNote % 12) - rootPc) % 12) + 12) % 12);
+          IF (isLoudBar) {
+            SET loudStrongDegHist[relDeg12] += 1;
+          } ELSE {
+            SET quietStrongDegHist[relDeg12] += 1;
+          }
+        }
+      }
+      LET quietSeq = [];
+      LET loudSeq = [];
+      LET quietSum = 0;
+      LET quietCnt = 0;
+      LET loudSum = 0;
+      LET loudCnt = 0;
+      FOR sbi IN 0 ..< totalBars {
+        IF ((barDensity[sbi] < 3600)) {
+          SET quietSum += barDensity[sbi];
+          SET quietCnt += 1;
+          IF ((quietSeq.length < 8)) {
+            CALL quietSeq.push(barRoman[sbi]);
+          }
+        } ELSE {
+          SET loudSum += barDensity[sbi];
+          SET loudCnt += 1;
+          IF ((loudSeq.length < 8)) {
+            CALL loudSeq.push(barRoman[sbi]);
+          }
+        }
+      }
+      LET allBarRom = [];
+      FOR ari IN 0 ..< MIN_INT(8, totalBars) {
+        CALL allBarRom.push(barRoman[ari]);
+      }
+      LET primarySeq = compress4BarCycle(((loudSeq.length >= 2) ? loudSeq : allBarRom));
+      LET verseSeq = ((quietSeq.length >= 2) ? compress4BarCycle(quietSeq) : []);
+      LET minedMidi = mineInverseL02Progression(primarySeq);
+      LET pocket8 = 0;
+      LET kickThresh = MAX_INT(1, TRUNC_DIV(totalBars, 4));
+      FOR sl IN 0 ..< 8 {
+        IF ((kickSlotHits[sl] >= kickThresh)) {
+          SET pocket8 = (pocket8) | (SHL_I32(1, sl));
+        }
+      }
+      IF (((pocket8 & 1) == 0)) {
+        SET pocket8 = (pocket8) | (1);
+      }
+      LET letRingBpsM = ((pitchedCount > 0) ? TRUNC_DIV((overlapNotes * 10000), pitchedCount) : 3500);
+      LET palmMuteBpsM = ((pitchedCount > 0) ? TRUNC_DIV((shortMuteNotes * 10000), pitchedCount) : 1800);
+      LET tripletKickBps = ((totalKickHits > 0) ? TRUNC_DIV((tripletKickHits * 10000), totalKickHits) : 0);
+      LET quietAvg = ((quietCnt > 0) ? TRUNC_DIV(quietSum, quietCnt) : 2200);
+      LET loudAvg = ((loudCnt > 0) ? TRUNC_DIV(loudSum, loudCnt) : 5600);
+      LET genreM = "grunge_seattle";
+      IF (((timeSig == "7_8") || (timeSig == "5_4"))) {
+        SET genreM = "grunge_odd7";
+      } ELIF ((timeSig == "12_8")) {
+        SET genreM = "apc_duplex12";
+      } ELIF ((tonicHz <= 124)) {
+        SET genreM = "staind_baritone";
+      } ELIF (((gmCleanHints > (gmDistHints * 2)) && (!bestMinor))) {
+        SET genreM = "alt_indie90s";
+      } ELIF ((palmMuteBpsM >= 4500)) {
+        SET genreM = "grunge_sludge";
+      } ELIF (((loudAvg >= 6500) && (letRingBpsM >= 4000))) {
+        SET genreM = "pumpkins_dream";
+      }
+      LET macroM = "quiet_loud";
+      IF ((((loudCnt > 0) && (quietCnt > 0)) && ((loudAvg - quietAvg) >= 2600))) {
+        SET macroM = ((barDensity[0] >= 4200) ? "chorus_first" : "quiet_loud");
+      } ELIF (((palmMuteBpsM >= 4200) && (tripletKickBps >= 1200))) {
+        SET macroM = "nu_hybrid_drop";
+      } ELIF ((tonicHz <= 132)) {
+        SET macroM = "baritone_trio";
+      } ELIF ((quietCnt >= (loudCnt * 2))) {
+        SET macroM = "post_arch";
+      } ELSE {
+        SET macroM = "postgrunge_hook";
+      }
+      LET wellAM = pickGravityWellFromHist12(quietStrongDegHist, 3);
+      LET wellBM = pickGravityWellFromHist12(loudStrongDegHist, 1);
+      RETURN buildCompleteStyleRig({ id: ((("peeled_midi_" + genreM) + "_") + bpm), title: (((((("Peeled MIDI Style (" + bpm) + " BPM \u2022 ") + timeSig.split("_").join("/")) + " \u2022 ") + minedMidi.summary) + ")"), packId: "custom_peeled", genreId: genreM, tonicHz: tonicHz, isMinor: bestMinor, bpm: bpm, timeSig: timeSig, macroForm: macroM, progSeed: minedMidi.progSeed, verseCx1: ((verseSeq.length >= 2) ? progPort.ops.encodeCustomProg16([verseSeq[0], verseSeq[(1 % verseSeq.length)], verseSeq[(2 % verseSeq.length)], verseSeq[(3 % verseSeq.length)]]) : -1), chorusCx1: (minedMidi.exactL02 ? -1 : minedMidi.cx1Code16), pocketMask8: pocket8, verseArpMode: ((letRingBpsM >= 4500) ? 1 : ((palmMuteBpsM >= 4500) ? 5 : 2)), phraseArc8Mode: ((bendInflections >= 4) ? 2 : 1), chugBuildLevel: ((palmMuteBpsM >= 4200) ? 3 : ((palmMuteBpsM >= 2000) ? 2 : 1)), doubleKickMode: ((tripletKickBps >= 1800) ? 3 : ((tripletKickBps >= 600) ? 2 : 1)), chorusCymbalEnergy: ((openHatRideHits >= (totalBars * 2)) ? 3 : 2), wellA: wellAM, wellB: wellBM, topology: 3, barCount: totalBars, letRingBps: letRingBpsM, palmMuteBps: palmMuteBpsM, quietDensityBps: quietAvg, loudDensityBps: loudAvg, tripletKickBps: tripletKickBps, exactL02Match: minedMidi.exactL02 });
+    }
+  }
+  > gradient PC_TO_ROMAN_TONIC (params: ["pc", "lowestMidi"], role: "diverge_view", export: false) {
+    = MESH {
+      LET baseHz = PC_TO_TONIC_HZ_12[(pc % 12)];
+      IF (((lowestMidi <= 37) && (baseHz >= 147))) {
+        RETURN snapStudioTonicHz(((TRUNC_DIV(baseHz, 2) < 110) ? 110 : baseHz));
+      }
+      IF (((lowestMidi >= 55) && (baseHz <= 147))) {
+        RETURN snapStudioTonicHz((baseHz * 2));
+      }
+      RETURN baseHz;
+    }
+  }
+  > gradient compress4BarCycle (params: ["seq"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!seq) || (seq.length == 0))) {
+        RETURN [13, 5, 9, 0];
+      }
+      IF ((seq.length <= 4)) {
+        RETURN seq;
+      }
+      IF ((((seq.length >= 8) && (seq[0] == seq[1])) && (seq[2] == seq[3]))) {
+        RETURN [seq[0], seq[2], seq[4], seq[6]];
+      }
+      RETURN [seq[0], seq[1], seq[2], seq[3]];
+    }
+  }
+  > gradient pickGravityWellFromHist12 (params: ["hist12", "fallbackWell"], role: "diverge_view", export: false) {
+    = MESH {
+      IF ((!hist12)) {
+        RETURN fallbackWell;
+      }
+      LET deg2 = hist12[2];
+      LET deg1 = hist12[1];
+      LET deg34 = (hist12[3] + hist12[4]);
+      LET deg07 = (hist12[0] + hist12[7]);
+      IF (((deg1 > deg2) && ((deg1 * 3) > deg07))) {
+        RETURN 4;
+      }
+      IF ((((deg2 * 2) >= deg34) && (deg2 > 0))) {
+        RETURN 2;
+      }
+      IF ((deg34 >= deg07)) {
+        RETURN 1;
+      }
+      RETURN ((deg07 > 0) ? 3 : fallbackWell);
+    }
+  }
+  > gradient getActiveStylesFromMask (params: ["packMask6In", "customStylesIn"], role: "diverge_view") {
+    = MESH {
+      LET mask = (((packMask6In == undefined) || (packMask6In == null)) ? 63 : (TRUNC_INT(packMask6In) & 63));
+      LET out = [];
+      FOR p IN 0 ..< EMBEDDED_STYLE_PACKS_6.length {
+        IF (((mask & SHL_I32(1, p)) == 0)) {
+          CONTINUE;
+        }
+        LET stArr = EMBEDDED_STYLE_PACKS_6[p].styles;
+        FOR s IN 0 ..< stArr.length {
+          CALL out.push(stArr[s]);
+        }
+      }
+      IF (IS_ARRAY(customStylesIn)) {
+        FOR c IN 0 ..< customStylesIn.length {
+          IF ((customStylesIn[c] && (TYPEOF(customStylesIn[c]) == "object"))) {
+            CALL out.push(buildCompleteStyleRig(customStylesIn[c]));
+          }
+        }
+      }
+      RETURN out;
+    }
+  }
+  > gradient exportAtlasPackJson (params: ["packMask6In", "customStylesIn"], role: "diverge_view") {
+    = MESH {
+      LET active = getActiveStylesFromMask(packMask6In, customStylesIn);
+      LET payload = { schema: "DQF-STYLE-ATLAS-V1", packMask6: (((packMask6In == undefined) || (packMask6In == null)) ? 63 : (TRUNC_INT(packMask6In) & 63)), styleCount: active.length, styles: active };
+      LET bPort = bundlePort;
+      IF (((bPort && bPort.ops) && (TYPEOF(bPort.ops.pack) == "function"))) {
+        SET payload.sealedBundle = bPort.ops.pack({ styles: active });
+      }
+      RETURN payload;
+    }
+  }
+  > gradient importAtlasPackJson (params: ["rawObjOrStr"], role: "diverge_view") {
+    = MESH {
+      LET obj = ((TYPEOF(rawObjOrStr) == "string") ? JSON_DECODE(rawObjOrStr) : rawObjOrStr);
+      IF (((!obj) || (TYPEOF(obj) != "object"))) {
+        RAISE_ERR("dqf.style_harvester: invalid Style Atlas JSON payload.");
+      }
+      LET bPort = bundlePort;
+      LET list = [];
+      IF ((((obj.sealedBundle && (TYPEOF(obj.sealedBundle) == "object")) && bPort) && (TYPEOF(bPort.decode) == "function"))) {
+        LET unp = bPort.decode(obj.sealedBundle);
+        IF ((unp && IS_ARRAY(unp.styles))) {
+          SET list = unp.styles;
+        }
+      } ELIF (IS_ARRAY(obj.styles)) {
+        SET list = obj.styles;
+      } ELIF (IS_ARRAY(obj.entries)) {
+        SET list = obj.entries;
+      } ELIF (((((obj.schema == "DQF-STYLE-RIG-V1") || obj.genreId) || obj.mx1Hex) || obj.sx1Hex)) {
+        SET list = [obj];
+      }
+      LET out = [];
+      FOR i IN 0 ..< list.length {
+        CALL out.push(buildCompleteStyleRig(list[i]));
+      }
+      RETURN out;
+    }
+  }
+  > gradient flushDadaTickSlice (params: ["acc"], role: "diverge_view", export: false) {
+    = MESH {
+      LET pulse8 = MIN_INT(7, TRUNC_DIV(((acc.tickInBar * 8) + 240), 3840));
+      IF ((acc.chordSliceMidis.length > 0)) {
+        SET acc.pocketHits8[pulse8] += 1;
+        IF ((acc.chordSliceMidis.length >= 3)) {
+          SET acc.letRingMultiHits += 1;
+        }
+        IF (((acc.chordSliceMidis.length == 2) && (ABS_INT((acc.chordSliceMidis[0] - acc.chordSliceMidis[1])) == 12))) {
+          SET acc.octaveDyadHits += 1;
+        }
+        IF ((acc.chordSliceStrings.length == 1)) {
+          LET curStr = acc.chordSliceStrings[0];
+          IF ((acc.prevSingleStr >= 0)) {
+            IF ((curStr > acc.prevSingleStr)) {
+              SET acc.ascPickSteps += 1;
+            } ELIF ((curStr < acc.prevSingleStr)) {
+              SET acc.descPickSteps += 1;
+            }
+          }
+          SET acc.prevSingleStr = curStr;
+        }
+      }
+      IF ((acc.sliceHasKick && acc.sliceHasTom)) {
+        SET acc.floorTomWithKick += 1;
+      }
+      IF ((acc.sliceHasKick && ((acc.tickInBar % 480) != 0))) {
+        SET acc.kickSubdivHits += 1;
+        IF (((acc.tickInBar % 320) == 0)) {
+          SET acc.tripletKickHits += 1;
+        }
+      }
+      SET acc.chordSliceMidis.length = 0;
+      SET acc.chordSliceStrings.length = 0;
+      SET acc.sliceHasKick = false;
+      SET acc.sliceHasTom = false;
+    }
+  }
+  > gradient peelDadaGpTokens (params: ["tokenText"], role: "diverge_view") {
+    = MESH {
+      LET STD_TUNING_6 = [64, 59, 55, 50, 45, 40];
+      LET lines = splitWsMx(tokenText);
+      LET acc = { bpm: 120, downtuneSemis: 0, tickInBar: 0, barCount: 0, totalGuitarNotes: 0, palmHits: 0, distortedHits: 0, cleanHits: 0, octaveDyadHits: 0, letRingMultiHits: 0, ascPickSteps: 0, descPickSteps: 0, prevSingleStr: -1, floorTomWithKick: 0, kickSubdivHits: 0, tripletKickHits: 0, pocketHits8: NEW_I32(8), pcHist12: NEW_I32(12), barRootMidis: [], curBarLowestMidi: 999, chordSliceMidis: [], chordSliceStrings: [], sliceHasKick: false, sliceHasTom: false };
+      FOR i IN 0 ..< lines.length {
+        LET tok = lines[i];
+        IF ((!tok)) {
+          CONTINUE;
+        }
+        IF ((tok == "new_measure")) {
+          CALL flushDadaTickSlice(acc);
+          IF ((acc.curBarLowestMidi < 999)) {
+            CALL acc.barRootMidis.push(acc.curBarLowestMidi);
+          }
+          SET acc.curBarLowestMidi = 999;
+          SET acc.prevSingleStr = -1;
+          SET acc.tickInBar = 0;
+          SET acc.barCount += 1;
+        } ELIF (((tok.indexOf("tempo:") == 0) || (tok.indexOf("bfx:tempo_change:") == 0))) {
+          LET tParts = tok.split(":");
+          LET parsedBpm = PARSE_INT10(tParts[(tParts.length - 1)]);
+          IF ((((!IS_NAN(parsedBpm)) && (parsedBpm >= 40)) && (parsedBpm <= 800))) {
+            SET acc.bpm = parsedBpm;
+          }
+        } ELIF ((tok.indexOf("downtune:") == 0)) {
+          LET dtVal = PARSE_INT10(tok.split(":")[1]);
+          IF ((!IS_NAN(dtVal))) {
+            SET acc.downtuneSemis = MAX_INT(-12, MIN_INT(12, dtVal));
+          }
+        } ELIF ((tok.indexOf("wait:") == 0)) {
+          CALL flushDadaTickSlice(acc);
+          LET wTicks = (PARSE_INT10(tok.slice(5)) || 0);
+          SET acc.tickInBar += MAX_INT(0, wTicks);
+        } ELIF ((tok == "nfx:palm_mute")) {
+          SET acc.palmHits += 1;
+        } ELIF ((tok.indexOf("drums:note:") == 0)) {
+          LET gmNote = (PARSE_INT10(tok.slice(11)) || 0);
+          IF (((gmNote == 35) || (gmNote == 36))) {
+            SET acc.sliceHasKick = true;
+          }
+          IF (((((gmNote == 41) || (gmNote == 43)) || (gmNote == 45)) || (gmNote == 47))) {
+            SET acc.sliceHasTom = true;
+          }
+        } ELIF (((((tok.indexOf("distorted") == 0) || (tok.indexOf("clean") == 0)) || (tok.indexOf("leads") == 0)) || (tok.indexOf("bass:note:") == 0))) {
+          LET parts = tok.split(":");
+          IF (((parts.length >= 4) && (parts[1] == "note"))) {
+            LET isBassTok = (parts[0] == "bass");
+            LET maxStr = (isBassTok ? 4 : 6);
+            LET sNum = (PARSE_INT10(parts[2].slice(1)) || maxStr);
+            LET fret = (PARSE_INT10(parts[3].slice(1)) || 0);
+            IF (isBassTok) {
+              LET BASS_TUNING_4 = [43, 38, 33, 28];
+              LET bIdx = clampInt((sNum - 1), 0, 3);
+              LET bMidi = ((BASS_TUNING_4[bIdx] + fret) + acc.downtuneSemis);
+              IF ((bMidi < acc.curBarLowestMidi)) {
+                SET acc.curBarLowestMidi = bMidi;
+              }
+            } ELSE {
+              LET sIdx = (sNum - 1);
+              IF (((sIdx >= 0) && (sIdx < 6))) {
+                LET dqfStrIdx = (5 - sIdx);
+                LET midiPitch = ((STD_TUNING_6[sIdx] + fret) + acc.downtuneSemis);
+                CALL acc.chordSliceMidis.push(midiPitch);
+                CALL acc.chordSliceStrings.push(dqfStrIdx);
+                SET acc.pcHist12[(((midiPitch % 12) + 12) % 12)] += 1;
+                IF ((midiPitch < acc.curBarLowestMidi)) {
+                  SET acc.curBarLowestMidi = midiPitch;
+                }
+                SET acc.totalGuitarNotes += 1;
+                IF ((tok.indexOf("clean") == 0)) {
+                  SET acc.cleanHits += 1;
+                } ELSE {
+                  SET acc.distortedHits += 1;
+                }
+              }
+            }
+          }
+        }
+      }
+      CALL flushDadaTickSlice(acc);
+      IF ((acc.curBarLowestMidi < 999)) {
+        CALL acc.barRootMidis.push(acc.curBarLowestMidi);
+      }
+      LET effBars = MAX_INT(1, acc.barCount);
+      LET pocketMask8 = 1;
+      LET threshold = MAX_INT(1, TRUNC_DIV(effBars, 3));
+      FOR p IN 0 ..< 8 {
+        IF ((acc.pocketHits8[p] >= threshold)) {
+          SET pocketMask8 = (pocketMask8) | (SHL_I32(1, p));
+        }
+      }
+      LET palmBps = ((acc.totalGuitarNotes > 0) ? TRUNC_DIV((acc.palmHits * 10000), acc.totalGuitarNotes) : 0);
+      LET octBps = ((acc.totalGuitarNotes > 0) ? TRUNC_DIV((acc.octaveDyadHits * 20000), acc.totalGuitarNotes) : 0);
+      LET verseArpMode = ((palmBps >= 3500) ? 5 : ((acc.letRingMultiHits > effBars) ? 7 : ((acc.descPickSteps > acc.ascPickSteps) ? 3 : 1)));
+      LET chugLevel = ((palmBps >= 5000) ? 3 : ((palmBps >= 2000) ? 2 : 1));
+      LET doubleKickMode = ((acc.tripletKickHits >= 1) ? 3 : ((acc.kickSubdivHits >= 2) ? 2 : ((acc.floorTomWithKick >= 1) ? 1 : 0)));
+      LET dominantPc = 2;
+      LET bestPcHits = -1;
+      FOR pc IN 0 ..< 12 {
+        IF ((acc.pcHist12[pc] > bestPcHits)) {
+          SET bestPcHits = acc.pcHist12[pc];
+          SET dominantPc = pc;
+        }
+      }
+      LET PC_TO_STUDIO_HZ = [132, 139, 147, 156, 165, 176, 185, 198, 208, 110, 117, 124];
+      LET tonicHz = snapStudioTonicHz((PC_TO_STUDIO_HZ[dominantPc] || 147));
+      LET minorVotes = ((acc.pcHist12[((dominantPc + 3) % 12)] + acc.pcHist12[((dominantPc + 8) % 12)]) + acc.pcHist12[((dominantPc + 10) % 12)]);
+      LET majorVotes = ((acc.pcHist12[((dominantPc + 4) % 12)] + acc.pcHist12[((dominantPc + 9) % 12)]) + acc.pcHist12[((dominantPc + 11) % 12)]);
+      LET isMinor = ((minorVotes >= majorVotes) ? 1 : 0);
+      LET romanSeq = [];
+      LET br = 0;
+      WHILE_BOUNDED (((br < acc.barRootMidis.length) && (romanSeq.length < 4)), 1048576) {
+        LET semiRel = ((((acc.barRootMidis[br] - dominantPc) % 12) + 12) % 12);
+        CALL romanSeq.push((isMinor ? SEMI_TO_ROMAN_MINOR_12[semiRel] : SEMI_TO_ROMAN_MAJOR_12[semiRel]));
+        SET br += 1;
+      }
+      IF ((romanSeq.length == 0)) {
+        SET romanSeq = (isMinor ? [0, 13, 5, 15] : [1, 11, 14, 7]);
+      }
+      LET minedProg = mineInverseL02Progression(romanSeq);
+      LET genreId = ((acc.downtuneSemis <= -3) ? "staind_baritone" : (((octBps >= 3000) && (acc.distortedHits > acc.cleanHits)) ? "pumpkins_dream" : ((acc.cleanHits > acc.distortedHits) ? "alt_indie90s" : "grunge_seattle")));
+      LET histOut = [];
+      FOR hi IN 0 ..< 12 {
+        CALL histOut.push(acc.pcHist12[hi]);
+      }
+      LET rig = buildCompleteStyleRig({ id: ((("dadagp_peel_" + tonicHz) + "_") + acc.bpm), title: (((("Peeled GuitarPro Token Rig (" + tonicHz) + " Hz \u2022 ") + acc.bpm) + " BPM)"), genreId: genreId, tonicHz: tonicHz, bpm: acc.bpm, timeSig: "4_4", macroForm: ((palmBps >= 3500) ? "nu_hybrid_drop" : ((octBps >= 3000) ? "tease_slam" : "quiet_loud")), isMinor: isMinor, progSeed: minedProg.progSeed, chorusCx1: minedProg.cx1Code16, pocketMask8: (pocketMask8 & 255), verseArpMode: verseArpMode, phraseArc8Mode: ((effBars >= 8) ? 0 : 1), fillEngineMode: ((acc.floorTomWithKick > 0) ? 4 : 0), chugBuildLevel: chugLevel, flareStyle: ((octBps >= 2500) ? 1 : 0), doubleKickMode: doubleKickMode });
+      SET rig.peelTelemetry = { bars: effBars, palmBps: palmBps, octaveBps: octBps, ascPickSteps: acc.ascPickSteps, descPickSteps: acc.descPickSteps, pcHist12: histOut };
+      RETURN rig;
+    }
+  }
+  > gradient packFullRigWire (params: ["rigIn"], role: "diverge_view") {
+    = MESH {
+      LET rig = buildCompleteStyleRig((rigIn || {}));
+      LET compact = { i: rig.id, g: rig.genreId, t: rig.tonicHz, m: rig.isMinor, b: rig.bpm, s: rig.timeSig, f: rig.macroForm, p: rig.progSeed, v: rig.verseCx1, c: rig.chorusCx1, r: rig.riffSeed, k: rig.pocketMask8, g29: rig.genre29, d13: rig.dist13, f12: rig.fx12, y12: rig.cym12, v16: rig.grav16, p12: rig.prod12, a12: rig.arr12, b12: rig.base12 };
+      LET bPort = bundlePort;
+      IF ((bPort && (TYPEOF(bPort.encode) == "function"))) {
+        LET sealed = bPort.encode(compact);
+        RETURN ("MX1R:" + JSON_ENCODE(sealed));
+      }
+      RETURN ("MX1J:" + JSON_ENCODE(compact));
+    }
+  }
+  > gradient unpackFullRigWire (params: ["wireStr"], role: "diverge_view") {
+    = MESH {
+      LET s = STR_VAL((wireStr || "")).trim();
+      LET compact = null;
+      IF ((s.indexOf("MX1R:") == 0)) {
+        LET bPort = bundlePort;
+        IF (((!bPort) || (TYPEOF(bPort.decode) != "function"))) {
+          RAISE_ERR("dqf.style_harvester: wire.lz62_bundle required to decode MX1R wire.");
+        }
+        LET desc = JSON_DECODE(s.slice(5));
+        SET compact = bPort.decode(desc);
+      } ELIF ((s.indexOf("MX1J:") == 0)) {
+        SET compact = JSON_DECODE(s.slice(5));
+      } ELSE {
+        RAISE_ERR("dqf.style_harvester: expected MX1R: or MX1J: full-rig wire prefix.");
+      }
+      RETURN buildCompleteStyleRig({ id: compact.i, genreId: compact.g, tonicHz: compact.t, isMinor: compact.m, bpm: compact.b, timeSig: compact.s, macroForm: compact.f, progSeed: compact.p, verseCx1: compact.v, chorusCx1: compact.c, riffSeed: compact.r, pocketMask8: compact.k, genre29: compact.g29, dist13: compact.d13, fx12: compact.f12, cym12: compact.y12, grav16: compact.v16, prod12: compact.p12, arr12: compact.a12, base12: compact.b12 });
+    }
+  }
+  > gradient encodeStyleSource (params: ["input"], primary: "encode", role: "mesh", export: false) {
+    = MESH {
+      IF ((TYPEOF(input) == "number")) {
+        RETURN encodeSx16(decodeSx16(input));
+      }
+      IF ((input INSTANCEOF Uint8Array)) {
+        RETURN peelMidiBytes(input);
+      }
+      IF (IS_ARRAY(input)) {
+        RETURN peelMidiBytes(NEW_U8(input));
+      }
+      IF ((TYPEOF(input) == "string")) {
+        LET trimmed = input.trim();
+        IF (((trimmed.indexOf("MX1R:") == 0) || (trimmed.indexOf("MX1J:") == 0))) {
+          RETURN unpackFullRigWire(trimmed);
+        }
+        IF (isMxOrSxHex11(trimmed)) {
+          RETURN decodeStyleTarget(trimmed);
+        }
+        IF ((((trimmed.indexOf("new_measure") >= 0) || (trimmed.indexOf("wait:") >= 0)) || hasDadaNoteTokenMx(trimmed))) {
+          RETURN peelDadaGpTokens(trimmed);
+        }
+        RETURN peelChordOrTabText(trimmed);
+      }
+      IF ((input && (TYPEOF(input) == "object"))) {
+        IF ((input.midiBytes INSTANCEOF Uint8Array)) {
+          RETURN peelMidiBytes(input.midiBytes);
+        }
+        IF ((IS_ARRAY(input.notes) && (TYPEOF(input.ppq) == "number"))) {
+          RETURN peelMidiBytes(input);
+        }
+        IF ((TYPEOF(input.chordOrTabText) == "string")) {
+          RETURN peelChordOrTabText(input.chordOrTabText);
+        }
+        IF (((((input.genreIdx != undefined) && (input.formIdx != undefined)) && (input.meterIdx != undefined)) && (input.id == undefined))) {
+          RETURN encodeSx16(input);
+        }
+        RETURN buildCompleteStyleRig(input);
+      }
+      RETURN buildCompleteStyleRig({});
+    }
+  }
+  > gradient decodeStyleTarget (params: ["rigOrHex"], primary: "decode", role: "diverge_view", export: false) {
+    = MESH {
+      IF ((TYPEOF(rigOrHex) == "string")) {
+        LET s = rigOrHex.trim();
+        IF (((s.indexOf("MX1R:") == 0) || (s.indexOf("MX1J:") == 0))) {
+          RETURN unpackFullRigWire(s);
+        }
+        IF (isMxOrSxHex11(s)) {
+          LET healed = unpackAndHealStyleHex(s);
+          LET d = healed.decoded;
+          RETURN buildCompleteStyleRig({ id: ("mx1_" + healed.hex.toLowerCase()), title: (((("Healed MX1 Style (" + d.genreId) + " \u2022 ") + d.macroForm) + ")"), genreId: d.genreId, macroForm: d.macroForm, timeSig: d.timeSig, isMinor: d.minorFlag, verseArpMode: d.arpIdx, distPreset: (d.highGainFlag ? "chebyshev_sing" : "silver_tube") });
+        }
+        IF ((s.charAt(0) == "{")) {
+          RETURN buildCompleteStyleRig(JSON_DECODE(s));
+        }
+        RETURN peelChordOrTabText(s);
+      }
+      IF ((TYPEOF(rigOrHex) == "number")) {
+        LET dec16 = decodeSx16(rigOrHex);
+        LET numRig = buildCompleteStyleRig({ genreId: dec16.genreId, macroForm: dec16.macroForm, timeSig: dec16.timeSig, isMinor: dec16.minorFlag, verseArpMode: dec16.arpIdx, distPreset: (dec16.highGainFlag ? "chebyshev_sing" : "silver_tube") });
+        SET numRig.code = dec16.code;
+        RETURN numRig;
+      }
+      RETURN buildCompleteStyleRig((rigOrHex || {}));
+    }
+  }
+
+  ! breaker verify_style_harvester {
+    runtime_checks {
+      LET sxSample = encodeSx16({ genreId: "apc_duplex12", macroForm: "post_arch", timeSig: "12_8", arpIdx: 3, minorFlag: 1, highGainFlag: 1 });
+      LET sxDec = decodeSx16(sxSample);
+      ASSERT(!(((((sxDec.code != sxSample) || (sxDec.genreId != "apc_duplex12")) || (sxDec.timeSig != "12_8")) || (sxDec.arpIdx != 3))));
+      LET sxHex = packStyleHex(sxSample);
+      ASSERT(!((sxHex.slice(0, 3) != "MX1")));
+      ASSERT(!((unpackAndHealStyleHex(("SX1" + sxHex.slice(3))).code != sxSample)));
+      LET rawBytes = NEW_U8(4);
+      FOR bi IN 0 ..< 4 {
+        SET rawBytes[bi] = PARSE_INT16(sxHex.slice((3 + (bi * 2)), (5 + (bi * 2))));
+      }
+      FOR bit IN 0 ..< 32 {
+        SET rawBytes[SHR_U32(bit, 3)] = (rawBytes[SHR_U32(bit, 3)]) ^ (SHL_I32(1, (7 - (bit & 7))));
+        LET mutHex = "MX1";
+        FOR h IN 0 ..< 4 {
+          SET mutHex += rawBytes[h].toString(16).toUpperCase().padStart(2, "0");
+        }
+        LET healed = unpackAndHealStyleHex(mutHex);
+        SET rawBytes[SHR_U32(bit, 3)] = (rawBytes[SHR_U32(bit, 3)]) ^ (SHL_I32(1, (7 - (bit & 7))));
+        ASSERT(!(((healed.code != sxSample) || (healed.healedBit != bit))));
+      }
+      LET preIdxDb = getInverseL02ProgIndex();
+      ASSERT(!(((!preIdxDb) || (preIdxDb.entries.length <= 16))));
+      LET dadaSpec = "artist:Secret_GP_Artist tempo:120 new_measure distorted0:note:s5:f0 nfx:palm_mute wait:480 distorted0:note:s5:f3 distorted0:note:s3:f5 bass:note:s3:f3 drums:note:35 drums:note:43 wait:480 clean0:note:s6:f0 wait:480 clean0:note:s4:f2 wait:480 clean0:note:s2:f3 wait:480";
+      LET peeledGp = encodeStyleSource(dadaSpec);
+      ASSERT(!((((((peeledGp.bpm != 120) || (!peeledGp.peelTelemetry)) || (peeledGp.peelTelemetry.ascPickSteps < 2)) || (peeledGp.peelTelemetry.octaveBps <= 0)) || (JSON_ENCODE(peeledGp).indexOf("Secret_GP") >= 0))));
+      LET minedG = mineInverseL02Progression([13, 5, 8, 1]);
+      LET minedP = mineInverseL02Progression([4, 15, 13, 0]);
+      LET minedAnthem = mineInverseL02Progression([1, 12, 14, 9]);
+      LET minedS31 = mineInverseL02Progression([9, 12, 7, 1]);
+      ASSERT(!(((minedG.exactL02 != 1) || (!IS_ARRAY(minedG.progSeed)))));
+      ASSERT(!(((minedP.exactL02 != 1) || (!IS_ARRAY(minedP.progSeed)))));
+      ASSERT(!(((minedAnthem.exactL02 != 1) || (minedS31.exactL02 != 1))));
+      LET dadaMajIv = "tempo:124 new_measure clean0:note:s5:f3 clean0:note:s3:f5 clean0:note:s2:f5 wait:1920 new_measure clean0:note:s6:f1 wait:1920 new_measure clean0:note:s6:f3 wait:1920 new_measure clean0:note:s5:f3 wait:1920";
+      LET peeledMajIv = peelDadaGpTokens(dadaMajIv);
+      LET majDec4 = progPort.ops.decodeCustomProg16(peeledMajIv.chorusCx1);
+      ASSERT(!(((!IS_ARRAY(majDec4)) || (majDec4[1] != 9))));
+      LET sampleSheet = ["Artist: Secret Band Name - Never Echo This Title | Drop-D | 118 BPM | 7/8", "Verse: Dm - Bb - Gm - Dm", "Chorus: Bb - F - Gm - Dm", "PM------------", "e|-------0-----------|", "B|-----3---3---------|", "G|---2-------2-------|", "D|-0-----------0-2h3-|", "A|-0-----------------|", "D|-0-----------------|"].join("\n");
+      LET peeledTxt = peelChordOrTabText(sampleSheet);
+      ASSERT(!((((peeledTxt.tonicHz != 147) || (peeledTxt.bpm != 118)) || (peeledTxt.timeSig != "7_8"))));
+      ASSERT(!((((peeledTxt.verseCx1 < 0) || (peeledTxt.chorusCx1 < 0)) || (peeledTxt.verseCx1 == peeledTxt.chorusCx1))));
+      ASSERT(!((JSON_ENCODE(peeledTxt).indexOf("Secret Band") >= 0)));
+      LET fullWire = packFullRigWire(peeledTxt);
+      LET fullRound = decodeStyleTarget(fullWire);
+      ASSERT(!((((((((fullRound.tonicHz != peeledTxt.tonicHz) || (fullRound.bpm != peeledTxt.bpm)) || (fullRound.timeSig != peeledTxt.timeSig)) || (fullRound.verseCx1 != peeledTxt.verseCx1)) || (fullRound.chorusCx1 != peeledTxt.chorusCx1)) || (fullRound.progSeed[0] != peeledTxt.progSeed[0])) || (fullRound.progSeed[1] != peeledTxt.progSeed[1]))));
+      IF ((fullWire.indexOf("MX1R:") == 0)) {
+        LET badDesc = JSON_DECODE(fullWire.slice(5));
+        SET badDesc.tag16 = ((badDesc.tag16 == "#0000") ? "#FFFF" : "#0000");
+        LET tamperedThrew = false;
+        TRY {
+          CALL decodeStyleTarget(("MX1R:" + JSON_ENCODE(badDesc)));
+        } CATCH (_eTamper) {
+          SET tamperedThrew = true;
+        }
+        ASSERT(!((!tamperedThrew)));
+      }
+      LET midiBytes = midiPort.ops.encodeMidiJi({ bpm: 132, ppq: 240, notes: [{ startTick: 0, durTicks: 480, freqTenths: 1470, vel: 96 }, { startTick: 0, durTicks: 360, freqTenths: 2940, vel: 82 }, { startTick: 120, durTicks: 360, freqTenths: 3528, vel: 80 }, { startTick: 480, durTicks: 480, freqTenths: 2352, vel: 94 }, { startTick: 0, durTicks: 60, isDrum: true, drumNote: 36, vel: 100 }, { startTick: 240, durTicks: 60, isDrum: true, drumNote: 38, vel: 100 }] });
+      LET peeledMid = peelMidiBytes(midiBytes);
+      ASSERT(!(((peeledMid.bpm != 132) || (peeledMid.notes != undefined))));
+      LET all37 = getActiveStylesFromMask(63, []);
+      ASSERT(!((all37.length != 37)));
+      LET hasSilverPell = false;
+      FOR r IN 0 ..< all37.length {
+        LET rig = all37[r];
+        ASSERT(!((((rig.genre29 <= 0) || (rig.arr12 < 20480)) || (rig.base12 < 24576))));
+        IF (((rig.id == "dqf_silver_pell_odyssey") && (rig.genreId == "dqf_silver_pell"))) {
+          SET hasSilverPell = true;
+        }
+      }
+      ASSERT(!((!hasSilverPell)));
+      LET expAtlas = exportAtlasPackJson(3, []);
+      LET impAtlas = importAtlasPackJson({ sealedBundle: expAtlas.sealedBundle, styles: expAtlas.styles });
+      ASSERT(!(((impAtlas.length != 12) || (impAtlas[0].id != "pnw_seattle_quiet_loud"))));
+      LET s0 = 2654435769;
+      LET s1 = prngPort.stepFwd(s0);
+      LET s2 = prngPort.stepFwd(s1);
+      ASSERT(!(((prngPort.stepRev(s2) != s1) || (prngPort.stepRev(s1) != s0))));
+      LET form1 = macroPort.ops.resolveAutoMacroForm(peeledTxt.genreId, genrePort.ops.decodeCartridge29(peeledTxt.genre29), s1);
+      LET form2 = macroPort.ops.resolveAutoMacroForm(peeledTxt.genreId, genrePort.ops.decodeCartridge29(peeledTxt.genre29), prngPort.ops.mixU32((s2 ^ 1513922103)));
+      LET hPlan1 = macroPort.ops.resolveSectionHarmonyPlan(peeledTxt.progSeed, "chorus1", true, form1, 8, "l01_unity", s1);
+      LET hPlan2 = macroPort.ops.resolveSectionHarmonyPlan(peeledTxt.progSeed, "chorus1", true, form2, 8, "l01_unity", (s2 ^ 374761393));
+      LET diverged = (((form1 != form2) || ((hPlan1.progSeed[0] != hPlan2.progSeed[0]) || (hPlan1.progSeed[1] != hPlan2.progSeed[1]))) || (hPlan1.harmonicRhythmMode != hPlan2.harmonicRhythmMode));
+      ASSERT(!((!diverged)));
+    }
+  }
+  SEAL LEN:97724 | BLK:256 | CRC16:0xE08C | F257:209 | F65537:18059 | ECC62:6O1AAC0ZR7vhD4K1Xm6pQ7jh3hv6PCC294cNCjYESm1c3D1G0B60cv3nZEwsB5x2d73CZ6sn4Eh4flG0N6xACfG6JAFwu1oICpPBbzCRG7UH5HJEHHEtXDxZBqt7lg43s7irF6u3wQ9Q73MZ3X1Gv9DtbAyC6j93GsCRC64LEvPDjnAmkGRS56I3VmAK09cN71c6MvAAVGuaFCk2IfCrV0lICNH45AE3b8f0Esm50c2KI9BhGGuDpI3U36HyED02PeAEnCTU6fH2DBGYLFAJ9aaDHZ0Rx2fW1Lg98lCx971nB775g30Wi0MzFrc1aA8PKE1EDEh8Hy4ef8D94mC4Vv8n3AoE3AZGGo6j25BO0ZLFi95it5ZdBAt6PS94bCor2b4E2JE4Y7ViE2k5OIAga3oB4TCFUUD8R59x4oZC8m0ouFWC9hdBsw2Pr5nnCTM9xL2BqB3JGWY2e9BhG1Y9G685iw6P4BEA9pa9GE9Gj62mA7tCAw9NL2OO2ixF8w4VD94fEri3HC3Ct354B9l22BB0IBOq5pr6nz3791HLB6O2GJA0fBlCG2H7z45H18Mr21uCblGPOB0a4tZ6VuAnt1mc6iJ74p97C2K3C9ODgk0zcGUk8l0BJK8Mj6sm7G90OW4rfGZ42DWFcf9FTD6T9XR0wECl202mAJnG7u0zZDFB8jM5O09pd5JW8mVAkVC0B4ga3dC1L4ADNCxB0DjEfL7t19I58IP01a3GR5heEatGoDAWTB9P31n5NXC7n823EJBF1fCac09m0w44Cp3ZJAYz0kNFrVDSG10H2hxBA5CPHDig72B7EcAJeCkA0RP62D8kj18w1m05L46Ge9DkBnW7hE81l8kR2Hw3J23uD1z83nrAlIDliF7f4pm0MTCrZDg8GGdAXB8Na9sX7OlCDT6AJERn0YxE2AD7W2SYAXtGeZ8gE1PvEoRED3DsoBNY4It2161566Lm79t8IX6SoEhpGBa23fBtC0zTGBl71y5pa4FqEiX1wF54qCBJ1wGG3m63e4V0BuoF7G1Nv5Lo5yp5SB6J19LZ6AVFF65245EOBQI1PV0OA97A1Gn3Fm1Jw7AAA2dEIJ2EoEu52GHEguEfBBcyEzKAJS9LtBRx3oQAnU94o3ya74s4Vr
+}

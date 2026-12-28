@@ -656,14 +656,30 @@ function runGate1CVersionParity(onlyTokOpt) {
     }
   }
 
-  // Gate 1D: CLI Tooling Brick-Loader Parity Guard (every src/*.js file must be listed in all 5 CLI loaders)
+  // Gate 1D: CLI Tooling Brick-Loader, Native-Pack & CommonJS Installer Export Parity Guard (CLASS-46)
   const srcDir = path.join(REPO_ROOT, "src");
+  const packsDir = path.join(REPO_ROOT, "packs");
   if (fs.existsSync(srcDir)) {
     const srcEntries = fs.readdirSync(srcDir, { withFileTypes: true });
     const srcJsNames = [];
     for (let s = 0; s < srcEntries.length; s++) {
       if (srcEntries[s].isFile() && srcEntries[s].name.slice(-3) === ".js") {
         srcJsNames.push(srcEntries[s].name);
+        if (CORE_ORDER_FULL.indexOf(srcEntries[s].name) < 0) {
+          failGate(1, "CLI loader drift: dqf_build_gate.js CORE_ORDER_FULL is missing src/" + srcEntries[s].name);
+        }
+      }
+    }
+    const packJsNames = [];
+    if (fs.existsSync(packsDir)) {
+      const packEntries = fs.readdirSync(packsDir, { withFileTypes: true });
+      for (let pk = 0; pk < packEntries.length; pk++) {
+        if (packEntries[pk].isFile() && packEntries[pk].name.slice(-8) === ".pack.js") {
+          packJsNames.push(packEntries[pk].name);
+          if (CORE_ORDER_FULL.indexOf("../packs/" + packEntries[pk].name) < 0) {
+            failGate(1, "CLI pack-loader drift (CLASS-46): dqf_build_gate.js CORE_ORDER_FULL is missing packs/" + packEntries[pk].name);
+          }
+        }
       }
     }
     const loaderTargets = [
@@ -683,6 +699,11 @@ function runGate1CVersionParity(onlyTokOpt) {
       for (let sj = 0; sj < srcJsNames.length; sj++) {
         if (ltxt.indexOf(srcJsNames[sj]) < 0) {
           failGate(1, "CLI loader drift: " + path.basename(lfp) + " is missing src/" + srcJsNames[sj]);
+        }
+      }
+      for (let pj = 0; pj < packJsNames.length; pj++) {
+        if (ltxt.indexOf(packJsNames[pj]) < 0) {
+          failGate(1, "CLI pack-loader drift (CLASS-46): " + path.basename(lfp) + " is missing packs/" + packJsNames[pj]);
         }
       }
     }
@@ -857,14 +878,23 @@ function runGate2StaticHygiene(jsFiles) {
   }
 
   // Limiter LOOK lookahead doc/UI parity check
-  const mlPath = path.join(REPO_ROOT, "src", "music_lattice.js");
+  const mlPath = path.join(REPO_ROOT, "src", "music_fx_rack.js");
   const mlSrc = fs.readFileSync(mlPath, "utf8");
   const mLook = mlSrc.match(/\bvar\s+LOOK\s*=\s*(\d+)\s*;/);
-  if (!mLook) failGate(2, "Could not locate var LOOK = <int>; inside src/music_lattice.js");
+  if (!mLook) failGate(2, "Could not locate var LOOK = <int>; inside src/music_fx_rack.js");
   const lookSamples = parseInt(mLook[1], 10);
   if (lookSamples === 256) {
     const lookTargets = [
       mlPath,
+      path.join(REPO_ROOT, "src", "music_dsp_filter.js"),
+      path.join(REPO_ROOT, "src", "music_distortion.js"),
+      path.join(REPO_ROOT, "src", "music_cymbal.js"),
+      path.join(REPO_ROOT, "src", "music_lattice.js"),
+      path.join(REPO_ROOT, "src", "music_gravity.js"),
+      path.join(REPO_ROOT, "src", "music_chord_progression.js"),
+      path.join(REPO_ROOT, "src", "music_genre.js"),
+      path.join(REPO_ROOT, "src", "music_song_producer.js"),
+      path.join(REPO_ROOT, "src", "music_orbital_song.js"),
       path.join(REPO_ROOT, "src", "music_core.js"),
       path.join(REPO_ROOT, "src", "wasm_dsp_int24.js"),
       path.join(REPO_ROOT, "src", "music_arrangement.js"),
@@ -910,20 +940,21 @@ const CORE_ORDER_NO_ZINT = [
   "siso_bus.js", "host_bridge.js", "audio_sfx.js", "ui_lens.js",
   "z2_alu.js", "prng_weyl.js", "nafrho.js", "l02_tape.js",
   "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js",
+  "../packs/domain_skin_data.pack.js", "../packs/kinematic_lexicon_data.pack.js", "../packs/bare_prose_data.pack.js", "../packs/style_harvester_data.pack.js",
   "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js", "domain_skin.js",
   "csv_cartridge.js", "problem_solver.js", "agent_link.js",
-  "music_core.js", "rosetta_atoms.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "ui_studio.js", "ui_page_layout.js", "sieve_kitter.js"
+  "music_core.js", "rosetta_atoms.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_dsp_filter.js", "music_distortion.js", "music_fx_rack.js", "music_cymbal.js", "music_lattice.js", "music_gravity.js", "music_chord_progression.js", "music_genre.js", "music_song_producer.js", "music_orbital_song.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "feedback_seal.js", "ui_studio.js", "ui_page_layout.js", "sieve_kitter.js"
 ];
 
 const CORE_ORDER_FULL = [
   "siso_bus.js", "host_bridge.js", "audio_sfx.js", "ui_lens.js",
   "z2_alu.js", "prng_weyl.js", "zint_wasm.js", "nafrho.js",
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
-  "lz62_bundle.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js",
+  "lz62_bundle.js", "../packs/domain_skin_data.pack.js", "../packs/kinematic_lexicon_data.pack.js", "../packs/bare_prose_data.pack.js", "../packs/style_harvester_data.pack.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js",
   "domain_skin.js", "fermat_ecc48.js", "wire_ecc.js", "csv_cartridge.js",
   "problem_solver.js", "agent_link.js", "music_core.js", "rosetta_atoms.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js",
-  "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js",
-  "prime_kernel.js", "ui_studio.js", "ui_page_layout.js", "sieve_kitter.js"
+  "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_dsp_filter.js", "music_distortion.js", "music_fx_rack.js", "music_cymbal.js", "music_lattice.js", "music_gravity.js", "music_chord_progression.js", "music_genre.js", "music_song_producer.js", "music_orbital_song.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js",
+  "prime_kernel.js", "feedback_seal.js", "ui_studio.js", "ui_page_layout.js", "sieve_kitter.js"
 ];
 
 function createHeadlessVmDqf(fileList) {
@@ -947,8 +978,20 @@ function createHeadlessVmDqf(fileList) {
   for (let i = 0; i < fileList.length; i++) {
     const fp = path.join(REPO_ROOT, "src", fileList[i]);
     const code = fs.readFileSync(fp, "utf8");
+    const modObj = { exports: {} };
     const fn = new Function("globalThis", "self", "window", "document", "module", "exports", code + "\n//# sourceURL=" + fileList[i]);
-    fn(rootScope, rootScope, undefined, undefined, undefined, undefined);
+    fn(rootScope, rootScope, undefined, undefined, modObj, modObj.exports);
+    if (fileList[i].indexOf("../") !== 0 && fileList[i].slice(-3) === ".js") {
+      const stem = fileList[i].slice(0, -3);
+      const expFnName = "install_" + stem;
+      if (!modObj.exports || typeof modObj.exports[expFnName] !== "function") {
+        failGate(
+          1,
+          "Installer export drift (CLASS-46): src/" + fileList[i] +
+          " must export " + expFnName + " (got [" + Object.keys((modObj && modObj.exports) || {}).join(", ") + "])"
+        );
+      }
+    }
   }
   return rootScope.DQF;
 }
@@ -1056,6 +1099,9 @@ function runGate3And4HeadlessFuzz() {
   const vFull = DFull.verifyAll();
   if (!vFull || !vFull.allOk) failGate(3, "DFull.verifyAll() failed in headless VM");
   assertPureIntegerTree(vFull, "DFull.verifyAll");
+  const vpFull = DFull.verifyPacks();
+  if (!vpFull || !vpFull.allOk || vpFull.count < 4) failGate(3, "DFull.verifyPacks() Chiral16 seal verification failed in headless VM");
+  assertPureIntegerTree(vpFull, "DFull.verifyPacks");
 
   const codeRegPath = path.join(REPO_ROOT, "lexicons", "dqf_code_registry.json");
   const codeRegObj = JSON.parse(fs.readFileSync(codeRegPath, "utf8"));

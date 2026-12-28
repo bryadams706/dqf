@@ -234,6 +234,92 @@
           return { found: true, value: JSON.parse(jsonOut), tag16: gotTag };
         }
 
+        function mountSkinDomAdapter(specIn) {
+          var cfg = specIn || {};
+          var ctrl = cfg.ctrl || null;
+          function curSkin() {
+            if (ctrl && typeof ctrl.getSkin === "function") return ctrl.getSkin();
+            return typeof cfg.getSkin === "function" ? cfg.getSkin() : "rosetta";
+          }
+          function applyToDom(rootEl) {
+            var activeSkin = curSkin();
+            if (typeof document === "undefined" || !document) return activeSkin;
+            var scope = rootEl || document;
+            if (document.body && typeof document.body.setAttribute === "function") {
+              document.body.setAttribute("data-dqf-skin", activeSkin);
+            }
+            if (typeof scope.querySelectorAll === "function") {
+              var termNodes = scope.querySelectorAll("[data-dqf-term]");
+              for (var i = 0; i < termNodes.length; i++) {
+                var tk = termNodes[i].getAttribute("data-dqf-term");
+                if (tk && typeof cfg.resolveTerm === "function") {
+                  var tv = cfg.resolveTerm(tk, activeSkin);
+                  if (tv !== null && tv !== undefined) termNodes[i].textContent = tv;
+                }
+              }
+              var opNodes = scope.querySelectorAll("[data-dqf-op]");
+              for (var j = 0; j < opNodes.length; j++) {
+                var opAttr = Math.trunc(Number(opNodes[j].getAttribute("data-dqf-op") || "0") || 0);
+                var subAttr = opNodes[j].getAttribute("data-dqf-sub");
+                if (opAttr >= 1 && opAttr <= 15 && typeof cfg.resolveOp === "function") {
+                  opNodes[j].textContent = cfg.resolveOp(opAttr, subAttr, activeSkin);
+                }
+              }
+            }
+            if (cfg.selectEl && cfg.selectEl.value !== activeSkin) {
+              cfg.selectEl.value = activeSkin;
+            }
+            if (cfg.badgeEl && typeof cfg.getShort === "function") {
+              cfg.badgeEl.textContent = "Skin: " + cfg.getShort(activeSkin);
+            }
+            return activeSkin;
+          }
+          if (cfg.selectEl && typeof cfg.selectEl.addEventListener === "function") {
+            if (cfg.populateSelect !== false && typeof document !== "undefined" && document && Array.isArray(cfg.options)) {
+              while (cfg.selectEl.firstChild) cfg.selectEl.removeChild(cfg.selectEl.firstChild);
+              for (var si = 0; si < cfg.options.length; si++) {
+                var oRec = cfg.options[si];
+                var opt = document.createElement("option");
+                opt.value = oRec.id;
+                opt.textContent = oRec.label;
+                cfg.selectEl.appendChild(opt);
+              }
+              cfg.selectEl.value = curSkin();
+            }
+            cfg.selectEl.addEventListener("change", function () {
+              if (ctrl && typeof ctrl.setSkin === "function") ctrl.setSkin(cfg.selectEl.value, false);
+              else if (typeof cfg.onSelect === "function") cfg.onSelect(cfg.selectEl.value);
+            });
+          }
+          if (cfg.badgeEl && typeof cfg.badgeEl.addEventListener === "function") {
+            cfg.badgeEl.addEventListener("click", function () {
+              if (ctrl && typeof ctrl.cycle === "function") ctrl.cycle();
+              else if (typeof cfg.onCycle === "function") cfg.onCycle();
+            });
+          }
+          var keyHandler = null;
+          if (cfg.shortcutKey !== false && typeof window !== "undefined" && window && typeof window.addEventListener === "function") {
+            var targetKey = String(cfg.shortcutKey || "s").toLowerCase();
+            keyHandler = function (e) {
+              if (!e.altKey || e.ctrlKey || e.metaKey) return;
+              if (String(e.key || "").toLowerCase() === targetKey) {
+                e.preventDefault();
+                if (ctrl && typeof ctrl.cycle === "function") ctrl.cycle();
+                else if (typeof cfg.onCycle === "function") cfg.onCycle();
+              }
+            };
+            window.addEventListener("keydown", keyHandler);
+          }
+          return {
+            applyToDom: applyToDom,
+            unbind: function () {
+              if (keyHandler && typeof window !== "undefined" && window && typeof window.removeEventListener === "function") {
+                window.removeEventListener("keydown", keyHandler);
+              }
+            }
+          };
+        }
+
         return {
           encode: encodeKv,
           decode: decodeKv,
@@ -252,7 +338,8 @@
             remove: rawStorageRemove,
             writeUrlHash: writeUrlHash,
             readUrlHash: readUrlHash,
-            drawEntropyU32: drawHardwareEntropyU32
+            drawEntropyU32: drawHardwareEntropyU32,
+            mountSkinDomAdapter: mountSkinDomAdapter
           },
           verify: function () {
             var k = "__dqf_host_storage_selfcheck__";
@@ -505,6 +592,97 @@
           return { ok: dlOk, mode: "download", filename: fname, byteLen: utf8Bytes(text).length, tag16: tag };
         }
 
+        function fetchOfflineText(urlIn, onTextCb, onFailCb, optCtx) {
+          var isFileProto = typeof location === "undefined" || !location || !location.protocol || location.protocol === "file:";
+          if (isFileProto || !urlIn || typeof fetch !== "function") {
+            return false;
+          }
+          fetch(String(urlIn)).then(function (resp) {
+            if (!resp || !resp.ok) throw new Error("HTTP " + (resp ? resp.status : 0));
+            return resp.text();
+          }).then(function (txt) {
+            if (typeof onTextCb === "function") onTextCb(String(txt || ""), optCtx);
+          }).catch(function () {
+            if (typeof onFailCb === "function") onFailCb(optCtx);
+          });
+          return true;
+        }
+
+        function mountCsvIoDomAdapter(specIn) {
+          var cfg = specIn || {};
+          var ctrl = cfg.ctrl || null;
+          function isInputTarget(el) {
+            var tag = el && el.tagName ? String(el.tagName).toLowerCase() : "";
+            return tag === "input" || tag === "textarea" || tag === "select";
+          }
+          function triggerOpenFile() {
+            if (cfg.fileInputEl && typeof cfg.fileInputEl.click === "function") {
+              cfg.fileInputEl.click();
+            }
+          }
+          function runApply(txt, srcName) {
+            if (ctrl && typeof ctrl.loadText === "function") ctrl.loadText(txt, srcName);
+            else if (typeof cfg.onApplyText === "function") cfg.onApplyText(txt, srcName);
+          }
+          function runExport() {
+            if (ctrl && typeof ctrl.exportCsv === "function") ctrl.exportCsv();
+            else if (typeof cfg.onExportCsv === "function") cfg.onExportCsv();
+          }
+          function runCopyTsv() {
+            if (ctrl && typeof ctrl.copyTsv === "function") ctrl.copyTsv();
+            else if (typeof cfg.onCopyTsv === "function") cfg.onCopyTsv();
+          }
+          if (cfg.openButtonEl && cfg.openButtonEl.addEventListener) {
+            cfg.openButtonEl.addEventListener("click", triggerOpenFile);
+          }
+          if (cfg.fileInputEl && cfg.fileInputEl.addEventListener) {
+            cfg.fileInputEl.addEventListener("change", function (ev) {
+              var f = ev.target && ev.target.files ? ev.target.files[0] : null;
+              if (!f) return;
+              readInputFile(f, function (txt, name) {
+                ev.target.value = "";
+                runApply(txt, name);
+              });
+            });
+          }
+          if (cfg.pasteApplyBtnEl && cfg.pasteTextareaEl && cfg.pasteApplyBtnEl.addEventListener) {
+            cfg.pasteApplyBtnEl.addEventListener("click", function () {
+              runApply(cfg.pasteTextareaEl.value, "paste");
+            });
+          }
+          if (cfg.exportButtonEl && cfg.exportButtonEl.addEventListener) {
+            cfg.exportButtonEl.addEventListener("click", function () {
+              runExport();
+            });
+          }
+          if (cfg.tsvButtonEl && cfg.tsvButtonEl.addEventListener) {
+            cfg.tsvButtonEl.addEventListener("click", function () {
+              runCopyTsv();
+            });
+          }
+          var onKey = null;
+          if (cfg.enableShortcuts !== false && typeof window !== "undefined" && window && typeof window.addEventListener === "function") {
+            onKey = function (e) {
+              if (!e.altKey || e.ctrlKey || e.metaKey || isInputTarget(e.target)) return;
+              var k = String(e.key || "").toLowerCase();
+              if (k === "o") { e.preventDefault(); triggerOpenFile(); }
+              else if (k === "e") { e.preventDefault(); runExport(); }
+              else if (k === "c") { e.preventDefault(); runCopyTsv(); }
+            };
+            window.addEventListener("keydown", onKey);
+          }
+          return {
+            setBadgeText: function (txt) {
+              if (cfg.statusBadgeEl) cfg.statusBadgeEl.textContent = String(txt || "");
+            },
+            unbind: function () {
+              if (onKey && typeof window !== "undefined" && window && typeof window.removeEventListener === "function") {
+                window.removeEventListener("keydown", onKey);
+              }
+            }
+          };
+        }
+
         return {
           encode: encodeFile,
           decode: decodeFile,
@@ -515,7 +693,9 @@
             readInputFile: readInputFile,
             readInputBytes: readInputBytes,
             createWorkerUrl: createWorkerUrl,
-            revokeWorkerUrl: revokeWorkerUrl
+            revokeWorkerUrl: revokeWorkerUrl,
+            fetchOfflineText: fetchOfflineText,
+            mountCsvIoDomAdapter: mountCsvIoDomAdapter
           },
           verify: function () {
             var env = encodeFile({ filename: "test.csv", mime: "text/csv", content: "A,B\n17,12" });
@@ -736,7 +916,7 @@
       return streamApi;
     }
 
-    function playInt24HardwareEdge(leftSamples, rightSamples, sampleRateIn, optOnStartFn) {
+    function playInt24HardwareEdge(leftSamples, rightSamples, sampleRateIn, optOnStartFn, optLoop) {
       var AC = (typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext)) || null;
       if (!AC || !leftSamples || !leftSamples.length) return false;
       if (!sharedAudioCtx) {
@@ -768,6 +948,7 @@
         if (handle.stopped) return;
         var src = sharedAudioCtx.createBufferSource();
         src.buffer = audioBuf;
+        if (optLoop) src.loop = true;
         src.connect(sharedAudioCtx.destination);
         handle.src = src;
         activePcmSources.push(src);

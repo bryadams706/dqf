@@ -1,18 +1,53 @@
+/* @dqf-generated-from src/dqf/sieve_kitter.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/sieve_kitter.cart.dqf) */
 /* ============================================================================
- * Auto-compiled by tools/dqfc.py (v2 4-Tier Unsigned-Rail) from src/dqf/sieve_kitter.cart.dqf
+ * Auto-compiled by tools/dqfc.py (v3 Zero-Raw-JS Unsigned-Rail) from src/dqf/sieve_kitter.cart.dqf
  * Bricks (1): dqf.sieve_kitter
- * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0.
+ * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, RAW_BLOCK == 0.
  * ============================================================================ */
 (function initCompiledDqfModule(root) {
   "use strict";
 
   function install_sieve_kitter(DQF) {
-    var cleanZero = DQF.cleanZero;
+    function cleanZero(x) {
+      return x === 0 ? 0 : x;
+    }
     var assertOrbitalPort = DQF.assertOrbitalPort;
 
     function floorShr1(x) {
-      var r = x % 2;
-      return cleanZero(r === 0 ? (x / 2) : ((x - 1) / 2));
+      return ((x - (x & 1)) / 2) || 0;
+    }
+
+    function floorDivPow2V3(num, scalePow2) {
+      var rem = scalePow2 <= 1073741824 ? (num & (scalePow2 - 1)) : (((num % scalePow2) + scalePow2) % scalePow2);
+      return ((num - rem) / scalePow2) || 0;
+    }
+
+    function floorDivPosV3(num, divPos) {
+      if (divPos <= 0) throw new RangeError('dqfc.v3 FLOOR_DIV requires positive divisor, got ' + divPos);
+      var rem = num % divPos;
+      if (rem < 0) rem += divPos;
+      return ((num - rem) / divPos) || 0;
+    }
+
+    function truncDivV3(a, b) {
+      if (b === 0) throw new RangeError('dqfc.v3 TRUNC_DIV division by zero');
+      return cleanZero(Math.trunc(a / b));
+    }
+
+    function euclidModV3(a, m) {
+      if (m <= 0) throw new RangeError('dqfc.v3 EUCLID_MOD requires positive modulus');
+      if (m <= 1073741824 && (m & (m - 1)) === 0) return a & (m - 1);
+      var r = a % m;
+      return (r < 0 ? (r + m) : r) || 0;
+    }
+
+    function clampIntV3(v, lo, hi) {
+      var n = Math.trunc(v || 0);
+      return cleanZero(n < lo ? lo : (n > hi ? hi : n));
+    }
+
+    function isSafeIntV3(val) {
+      return typeof val === "number" && Number.isSafeInteger(val) && !Object.is(val, -0);
     }
 
     function assertSafeNonNegZeroInt(val, label) {
@@ -28,6 +63,14 @@
         out.push(assertSafeNonNegZeroInt(vec[i], "dqf vector[" + i + "]"));
       }
       return out;
+    }
+
+    function utf8EncodeV3(s) {
+      return new TextEncoder().encode(String(s === undefined || s === null ? "" : s));
+    }
+
+    function utf8DecodeV3(u8, strict) {
+      return strict ? new TextDecoder("utf-8", { fatal: true }).decode(u8) : new TextDecoder("utf-8").decode(u8);
     }
 
     (function registerCartridgeScope_0() {
@@ -267,6 +310,14 @@
               bus[outOff + 2] = FUSE;
               return false;
             }
+            var candNextA = ((((WdcB * 4) + (Wamp * 2)) + Wamp) - ((WdcA * 2) + (R * 4)));
+            var candNextB = ((((WdcA * 2) + (R * 2)) + R) - ((WdcB * 2) + (Wamp * 2)));
+            if (!((((candNextA >= 0) && (candNextA <= 109588316)) && ((candNextB >= 0) && (candNextB <= 109588316))))) {
+              bus[outOff + 0] = FUSE;
+              bus[outOff + 1] = FUSE;
+              bus[outOff + 2] = FUSE;
+              return false;
+            }
             var _o0 = ((((WdcB * 4) + (Wamp * 2)) + Wamp) - ((WdcA * 2) + (R * 4)));
             var _o1 = ((((WdcA * 2) + (R * 2)) + R) - ((WdcB * 2) + (Wamp * 2)));
             var _o2 = Wamp;
@@ -292,7 +343,9 @@
               bus[inOff + 2] = FUSE;
               return false;
             }
-            if (!(((((((WnextA & 1) ^ (R & 1)) === ((WampOut & 1) ^ (R & 1))) && (((WnextB & 1) ^ (R & 1)) === 0)) && (((WnextA + (WnextB * 2)) + WampOut) >= (R * 2))) && (((WnextA + WnextB) + R) >= WampOut)))) {
+            var numA = (((WnextA + (WnextB * 2)) + WampOut) - (R * 2));
+            var numB = (((WnextA + WnextB) + R) - WampOut);
+            if (!(((((((((WnextA & 1) ^ (R & 1)) === ((WampOut & 1) ^ (R & 1))) && (((WnextB & 1) ^ (R & 1)) === 0)) && (numA >= 0)) && (numB >= 0)) && ((floorShr1(numA) >= 0) && (floorShr1(numA) <= 109588316))) && ((floorShr1(numB) >= 0) && (floorShr1(numB) <= 109588316))))) {
               bus[inOff + 0] = FUSE;
               bus[inOff + 1] = FUSE;
               bus[inOff + 2] = FUSE;
@@ -521,133 +574,117 @@
           var FEED_BAND_SCHEMA = {"loadBps": {"kind": "int", "min": 0, "max": 10000, "required": true}};
           var S32_CARRY_SCHEMA = {"s1": {"kind": "int", "min": 0, "max": 1, "required": true}, "s2": {"kind": "int", "min": 0, "max": 1, "required": true}, "r2": {"kind": "int", "min": 0, "max": 1, "required": true}};
           function itemToParityAmp20(itemVal) {
-            /* @dqf:L157 [= MESH] */
-            return cleanZero(((itemVal - 1) % 20) + 1);
-            
+            /* @dqf:L155 [= MESH] */
+            return cleanZero((((itemVal - 1) % 20) + 1));
           }
           function computeLine4PreloadBps(dcA, dcB) {
-            /* @dqf:L163 [| interface] */
+            /* @dqf:L161 [| interface] */
             var a = assertSafeNonNegZeroInt(dcA, "dqf.sieve_kitter.computeLine4PreloadBps.dcA");
             var b = assertSafeNonNegZeroInt(dcB, "dqf.sieve_kitter.computeLine4PreloadBps.dcB");
-            var realScaled = Math.abs(ROSETTA_L04_PELL_A * a + ROSETTA_L04_TWO_PELL_B * b);
-            var bps = Math.trunc((realScaled * ROSETTA_L12_BAND2_BPS) / ROSETTA_L04_REF_REAL_8X20);
-            return bps > 10000 ? 10000 : cleanZero(bps);
-            
+            var realScaled = Math.abs(((ROSETTA_L04_PELL_A * a) + (ROSETTA_L04_TWO_PELL_B * b)));
+            var bps = truncDivV3((realScaled * ROSETTA_L12_BAND2_BPS), ROSETTA_L04_REF_REAL_8X20);
+            return ((bps > 10000) ? 10000 : cleanZero(bps));
           }
           function stepSieveSplitFwd(frameIn) {
             assertOrbitalPort("dqf.sieve_kitter", frameIn, "SIEVE_SPLIT_IN", SIEVE_SPLIT_IN_SCHEMA);
-            /* @dqf:L174 [= MESH] */
+            /* @dqf:L171 [= MESH] */
             var evenIn = copyIntArray(frameIn.evenBin);
             var oddIn = copyIntArray(frameIn.oddBin);
             var evenOut = evenIn.slice();
             var oddOut = oddIn.slice();
             var itemVal = frameIn.itemVal;
-            var isOdd = (itemVal & 1) !== 0 ? 1 : 0;
-            if (isOdd === 1) oddOut.push(itemVal);
-            else evenOut.push(itemVal);
+            var isOdd = (((itemVal & 1) !== 0) ? 1 : 0);
+            if ((isOdd === 1)) {
+              oddOut.push(itemVal);
+            } else {
+              evenOut.push(itemVal);
+            }
             var amp = itemToParityAmp20(itemVal);
-            
             /* @dqf:L185 [+ TORQUE] */
             var chNext = chamber_conveyor.stepSignedFwd([frameIn.dcA, frameIn.dcB, amp]);
             var nextA = chNext[0];
             var nextB = chNext[1];
-            
             /* @dqf:L190 [$ becklin] */
             var evictedAmp = 0;
-            
             /* @dqf:L193 [? DAMPER] */
-            if ((evenIn.length + oddIn.length) >= 8) {
-            var eTmp = evenIn.slice();
-            var oTmp = oddIn.slice();
-            var curA = frameIn.dcA;
-            var curB = frameIn.dcB;
-            var oldestU = 0;
-            var validWindow = true;
-            for (var s = 0; s < 8; s++) {
-            var pullOdd = (curA & 1) !== 0;
-            if (pullOdd) {
-            if (oTmp.length === 0) { validWindow = false; break; }
-            oldestU = itemToParityAmp20(oTmp.pop());
-            } else {
-            if (eTmp.length === 0) { validWindow = false; break; }
-            oldestU = itemToParityAmp20(eTmp.pop());
+            if (((evenIn.length + oddIn.length) >= 8)) {
+              var eTmp = evenIn.slice();
+              var oTmp = oddIn.slice();
+              var curA = frameIn.dcA;
+              var curB = frameIn.dcB;
+              var oldestU = 0;
+              var validWindow = true;
+              for (var s = 0; s < 8; s++) {
+                var pullOdd = ((curA & 1) !== 0);
+                if (pullOdd) {
+                  if ((oTmp.length === 0)) {
+                    validWindow = false;
+                    break;
+                  }
+                  oldestU = itemToParityAmp20(oTmp.pop());
+                } else {
+                  if ((eTmp.length === 0)) {
+                    validWindow = false;
+                    break;
+                  }
+                  oldestU = itemToParityAmp20(eTmp.pop());
+                }
+                var pStep = chamber_conveyor.stepSignedRev([curA, curB, oldestU]);
+                curA = pStep[0];
+                curB = pStep[1];
+              }
+              if ((((validWindow && (curA === 0)) && (curB === 0)) && (oldestU > 0))) {
+                evictedAmp = oldestU;
+                nextA = cleanZero((nextA - (ROSETTA_S20_CANCEL8_A * evictedAmp)));
+                nextB = cleanZero((nextB - (ROSETTA_S20_CANCEL8_B * evictedAmp)));
+              }
             }
-            var pStep = chamber_conveyor.stepSignedRev([curA, curB, oldestU]);
-            curA = pStep[0];
-            curB = pStep[1];
-            }
-            if (validWindow && curA === 0 && curB === 0 && oldestU > 0) {
-            evictedAmp = oldestU;
-            nextA = cleanZero(nextA - ROSETTA_S20_CANCEL8_A * evictedAmp);
-            nextB = cleanZero(nextB - ROSETTA_S20_CANCEL8_B * evictedAmp);
-            }
-            }
-            if (Math.abs(nextA) > INT24_MAX || Math.abs(nextB) > INT24_MAX) {
-            throw new RangeError("dqf.sieve_kitter: S20 int24 register ceiling exceeded on ungrounded arbitrary DC state.");
+            if (((Math.abs(nextA) > INT24_MAX) || (Math.abs(nextB) > INT24_MAX))) {
+              throw new RangeError("dqf.sieve_kitter: S20 int24 register ceiling exceeded on ungrounded arbitrary DC state.");
             }
             var preloadBps = computeLine4PreloadBps(nextA, nextB);
-            var outFrame = {
-            frameTag: "SIEVE_SPLIT_OUT",
-            dcA: nextA,
-            dcB: nextB,
-            preloadBps: preloadBps,
-            band: classifyPreloadBand4(preloadBps),
-            routedPort: isOdd,
-            evenBin: evenOut,
-            oddBin: oddOut
-            };
-            if (evictedAmp > 0) {
-            outFrame.evictedAmp = cleanZero(evictedAmp);
+            var outFrame = { "frameTag": "SIEVE_SPLIT_OUT", "dcA": nextA, "dcB": nextB, "preloadBps": preloadBps, "band": classifyPreloadBand4(preloadBps), "routedPort": isOdd, "evenBin": evenOut, "oddBin": oddOut };
+            if ((evictedAmp > 0)) {
+              outFrame.evictedAmp = cleanZero(evictedAmp);
             }
             return outFrame;
-            
           }
           function stepSieveSplitRev(frameOut) {
             assertOrbitalPort("dqf.sieve_kitter", frameOut, "SIEVE_SPLIT_OUT", SIEVE_SPLIT_OUT_SCHEMA);
-            /* @dqf:L242 [= MESH] */
+            /* @dqf:L248 [= MESH] */
             var evenPrev = copyIntArray(frameOut.evenBin);
             var oddPrev = copyIntArray(frameOut.oddBin);
-            var evAmp = frameOut.evictedAmp !== undefined ? frameOut.evictedAmp : 0;
-            var workA = cleanZero(frameOut.dcA + ROSETTA_S20_CANCEL8_A * evAmp);
-            var workB = cleanZero(frameOut.dcB + ROSETTA_S20_CANCEL8_B * evAmp);
-            var pullOdd = (workA & 1) !== 0 ? 1 : 0;
+            var evAmp = ((frameOut.evictedAmp !== undefined) ? frameOut.evictedAmp : 0);
+            var workA = cleanZero((frameOut.dcA + (ROSETTA_S20_CANCEL8_A * evAmp)));
+            var workB = cleanZero((frameOut.dcB + (ROSETTA_S20_CANCEL8_B * evAmp)));
+            var pullOdd = (((workA & 1) !== 0) ? 1 : 0);
             var itemVal = 0;
-            
-            /* @dqf:L251 [| interface] */
-            if (pullOdd === 1) {
-            if (oddPrev.length === 0) {
-            throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: oddBin empty on odd dcA parity.");
-            }
-            itemVal = oddPrev.pop();
-            if ((itemVal & 1) === 0) {
-            throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: corrupted even item inside oddBin.");
-            }
+            /* @dqf:L257 [| interface] */
+            if ((pullOdd === 1)) {
+              if ((oddPrev.length === 0)) {
+                throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: oddBin empty on odd dcA parity.");
+              }
+              itemVal = oddPrev.pop();
+              if (((itemVal & 1) === 0)) {
+                throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: corrupted even item inside oddBin.");
+              }
             } else {
-            if (evenPrev.length === 0) {
-            throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: evenBin empty on even dcA parity.");
+              if ((evenPrev.length === 0)) {
+                throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: evenBin empty on even dcA parity.");
+              }
+              itemVal = evenPrev.pop();
+              if (((itemVal & 1) !== 0)) {
+                throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: corrupted odd item inside evenBin.");
+              }
             }
-            itemVal = evenPrev.pop();
-            if ((itemVal & 1) !== 0) {
-            throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: corrupted odd item inside evenBin.");
-            }
-            }
-            
-            /* @dqf:L270 [+ TORQUE] */
+            /* @dqf:L276 [+ TORQUE] */
             var amp = itemToParityAmp20(itemVal);
             var chPrev = chamber_conveyor.stepSignedRev([workA, workB, amp]);
-            return {
-            frameTag: "SIEVE_SPLIT_IN",
-            dcA: chPrev[0],
-            dcB: chPrev[1],
-            itemVal: cleanZero(itemVal),
-            evenBin: evenPrev,
-            oddBin: oddPrev
-            };
-            
+            return { "frameTag": "SIEVE_SPLIT_IN", "dcA": chPrev[0], "dcB": chPrev[1], "itemVal": cleanZero(itemVal), "evenBin": evenPrev, "oddBin": oddPrev };
           }
           function splitStreamZeroMask(cmdIn) {
             assertOrbitalPort("dqf.sieve_kitter", cmdIn, "SIEVE_STREAM_IN", STREAM_SPLIT_SCHEMA);
-            /* @dqf:L285 [+ TORQUE] */
+            /* @dqf:L291 [+ TORQUE] */
             var items = copyIntArray(cmdIn.items);
             var evenBin = [];
             var oddBin = [];
@@ -655,410 +692,287 @@
             var n = items.length;
             var idx = 0;
             var peakPreloadBps = 0;
-            while (idx < n) {
-            var winEnd = Math.min(n, idx + 8);
-            var dcA = 0;
-            var dcB = 0;
-            for (var k = idx; k < winEnd; k++) {
-            var v = items[k];
-            if (v < 1 || v > 65535) {
-            throw new RangeError("dqf.sieve_kitter.splitStreamZeroMask: item " + v + " outside [1..65535] (CLASS-39).");
+            var _wbCap_1 = 4096, _wbCnt_1 = 0;
+            while ((idx < n)) {
+              if (++_wbCnt_1 > _wbCap_1) { throw new RangeError("dqf.sieve_kitter: WHILE_BOUNDED exceeded cap " + _wbCap_1); }
+              var winEnd = Math.min(n, (idx + 8));
+              var dcA = 0;
+              var dcB = 0;
+              for (var k = idx; k < winEnd; k++) {
+                var v = items[k];
+                if (((v < 1) || (v > 65535))) {
+                  throw new RangeError((("dqf.sieve_kitter.splitStreamZeroMask: item " + v) + " outside [1..65535] (CLASS-39)."));
+                }
+                if (((v & 1) !== 0)) {
+                  oddBin.push(v);
+                } else {
+                  evenBin.push(v);
+                }
+                var chOut = chamber_conveyor.stepSignedFwd([dcA, dcB, itemToParityAmp20(v)]);
+                dcA = chOut[0];
+                dcB = chOut[1];
+                var pBps = computeLine4PreloadBps(dcA, dcB);
+                if ((pBps > peakPreloadBps)) {
+                  peakPreloadBps = pBps;
+                }
+              }
+              dcFramesFlat.push(dcA, dcB);
+              idx = winEnd;
             }
-            if ((v & 1) !== 0) oddBin.push(v);
-            else evenBin.push(v);
-            var chOut = chamber_conveyor.stepSignedFwd([dcA, dcB, itemToParityAmp20(v)]);
-            dcA = chOut[0];
-            dcB = chOut[1];
-            var pBps = computeLine4PreloadBps(dcA, dcB);
-            if (pBps > peakPreloadBps) peakPreloadBps = pBps;
-            }
-            dcFramesFlat.push(dcA, dcB);
-            idx = winEnd;
-            }
-            return {
-            frameTag: "SIEVE_STREAM_SPLIT",
-            evenBin: evenBin,
-            oddBin: oddBin,
-            dcFramesFlat: dcFramesFlat,
-            totalCount: cleanZero(n),
-            peakPreloadBps: cleanZero(peakPreloadBps),
-            peakBand: classifyPreloadBand4(peakPreloadBps)
-            };
-            
+            return { "frameTag": "SIEVE_STREAM_SPLIT", "evenBin": evenBin, "oddBin": oddBin, "dcFramesFlat": dcFramesFlat, "totalCount": cleanZero(n), "peakPreloadBps": cleanZero(peakPreloadBps), "peakBand": classifyPreloadBand4(peakPreloadBps) };
           }
           function rejoinStreamZeroMask(splitIn) {
-            /* @dqf:L326 [| interface] */
-            var probe = {
-            evenBin: splitIn && splitIn.evenBin,
-            oddBin: splitIn && splitIn.oddBin,
-            dcFramesFlat: splitIn && splitIn.dcFramesFlat,
-            totalCount: splitIn && splitIn.totalCount
-            };
-            if (splitIn && splitIn.frameTag !== undefined) probe.frameTag = splitIn.frameTag;
+            /* @dqf:L337 [| interface] */
+            var probe = { "evenBin": (splitIn && splitIn.evenBin), "oddBin": (splitIn && splitIn.oddBin), "dcFramesFlat": (splitIn && splitIn.dcFramesFlat), "totalCount": (splitIn && splitIn.totalCount) };
+            if ((splitIn && (splitIn.frameTag !== undefined))) {
+              probe.frameTag = splitIn.frameTag;
+            }
             assertOrbitalPort("dqf.sieve_kitter", probe, "SIEVE_STREAM_SPLIT", STREAM_REJOIN_SCHEMA);
             var evenStack = copyIntArray(probe.evenBin);
             var oddStack = copyIntArray(probe.oddBin);
             var dcFlat = copyIntArray(probe.dcFramesFlat);
             var total = probe.totalCount;
-            if (evenStack.length + oddStack.length !== total) {
-            throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: bin count sum !== totalCount.");
+            if (((evenStack.length + oddStack.length) !== total)) {
+              throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: bin count sum !== totalCount.");
             }
-            var expectedWins = total === 0 ? 0 : Math.trunc((total + 7) / 8);
-            if (dcFlat.length !== expectedWins * 2) {
-            throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: dcFramesFlat length mismatch.");
+            var expectedWins = ((total === 0) ? 0 : cleanZero(Math.trunc(((total + 7)) / 8)));
+            if ((dcFlat.length !== (expectedWins * 2))) {
+              throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: dcFramesFlat length mismatch.");
             }
-            
-            /* @dqf:L347 [+ TORQUE] */
+            /* @dqf:L360 [+ TORQUE] */
             var out = new Array(total);
-            for (var w = expectedWins - 1; w >= 0; w--) {
-            var winStart = w * 8;
-            var winEnd = Math.min(total, winStart + 8);
-            var dcA = dcFlat[w * 2];
-            var dcB = dcFlat[w * 2 + 1];
-            for (var pos = winEnd - 1; pos >= winStart; pos--) {
-            var isOdd = (dcA & 1) !== 0;
-            var val = 0;
-            if (isOdd) {
-            if (oddStack.length === 0) throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: oddBin underflow.");
-            val = oddStack.pop();
-            } else {
-            if (evenStack.length === 0) throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: evenBin underflow.");
-            val = evenStack.pop();
+            for (var w = (expectedWins - 1); w >= 0; w--) {
+              var winStart = (w * 8);
+              var winEnd = Math.min(total, (winStart + 8));
+              var dcA = dcFlat[(w * 2)];
+              var dcB = dcFlat[((w * 2) + 1)];
+              for (var pos = (winEnd - 1); pos >= winStart; pos--) {
+                var isOdd = ((dcA & 1) !== 0);
+                var val = 0;
+                if (isOdd) {
+                  if ((oddStack.length === 0)) {
+                    throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: oddBin underflow.");
+                  }
+                  val = oddStack.pop();
+                } else {
+                  if ((evenStack.length === 0)) {
+                    throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: evenBin underflow.");
+                  }
+                  val = evenStack.pop();
+                }
+                out[pos] = cleanZero(val);
+                var prevCh = chamber_conveyor.stepSignedRev([dcA, dcB, itemToParityAmp20(val)]);
+                dcA = prevCh[0];
+                dcB = prevCh[1];
+              }
+              if (((dcA !== 0) || (dcB !== 0))) {
+                throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: S38 window did not ground to #@(0,0).");
+              }
             }
-            out[pos] = cleanZero(val);
-            var prevCh = chamber_conveyor.stepSignedRev([dcA, dcB, itemToParityAmp20(val)]);
-            dcA = prevCh[0];
-            dcB = prevCh[1];
-            }
-            if (dcA !== 0 || dcB !== 0) {
-            throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: S38 window did not ground to #@(0,0).");
-            }
-            }
-            return { frameTag: "SIEVE_STREAM_IN", items: out };
-            
+            return { "frameTag": "SIEVE_STREAM_IN", "items": out };
           }
           function dispenseBomKit(cmdIn) {
             assertOrbitalPort("dqf.sieve_kitter", cmdIn, "BOM_KIT_CMD", BOM_DISPENSE_SCHEMA);
-            /* @dqf:L378 [$ becklin] */
+            /* @dqf:L395 [$ becklin] */
             var evenPool = copyIntArray(cmdIn.evenBin);
             var oddPool = copyIntArray(cmdIn.oddBin);
             var reqs = copyIntArray(cmdIn.requiredItems);
-            var totalBefore = evenPool.length + oddPool.length;
+            var totalBefore = (evenPool.length + oddPool.length);
             var kitTray = [];
             var pulledSlots = [];
             var missingItems = [];
-            
-            /* @dqf:L387 [% LEVER] */
+            /* @dqf:L404 [% LEVER] */
             for (var i = 0; i < reqs.length; i++) {
-            var reqId = reqs[i];
-            if (reqId < 1 || reqId > 65535) {
-            throw new RangeError("dqf.sieve_kitter.dispenseBomKit: required item " + reqId + " outside [1..65535] (CLASS-39).");
+              var reqId = reqs[i];
+              if (((reqId < 1) || (reqId > 65535))) {
+                throw new RangeError((("dqf.sieve_kitter.dispenseBomKit: required item " + reqId) + " outside [1..65535] (CLASS-39)."));
+              }
+              var targetBin = (((reqId & 1) !== 0) ? oddPool : evenPool);
+              var hitIdx = targetBin.indexOf(reqId);
+              if ((hitIdx >= 0)) {
+                kitTray.push(targetBin[hitIdx]);
+                pulledSlots.push(hitIdx);
+                targetBin.splice(hitIdx, 1);
+              } else {
+                missingItems.push(reqId);
+              }
             }
-            var targetBin = (reqId & 1) !== 0 ? oddPool : evenPool;
-            var hitIdx = targetBin.indexOf(reqId);
-            if (hitIdx >= 0) {
-            kitTray.push(targetBin[hitIdx]);
-            pulledSlots.push(hitIdx);
-            targetBin.splice(hitIdx, 1);
-            } else {
-            missingItems.push(reqId);
-            }
-            }
-            return {
-            frameTag: "BOM_KIT_TRAY",
-            kitTray: kitTray,
-            pulledSlots: pulledSlots,
-            missingItems: missingItems,
-            evenBinRem: evenPool,
-            oddBinRem: oddPool,
-            kitComplete: missingItems.length === 0 ? 1 : 0,
-            conservedTotal: cleanZero(totalBefore)
-            };
-            
+            return { "frameTag": "BOM_KIT_TRAY", "kitTray": kitTray, "pulledSlots": pulledSlots, "missingItems": missingItems, "evenBinRem": evenPool, "oddBinRem": oddPool, "kitComplete": ((missingItems.length === 0) ? 1 : 0), "conservedTotal": cleanZero(totalBefore) };
           }
           function restockBomKit(trayIn) {
             assertOrbitalPort("dqf.sieve_kitter", trayIn, "BOM_KIT_TRAY", BOM_RESTOCK_SCHEMA);
-            /* @dqf:L417 [$ becklin] */
+            /* @dqf:L434 [$ becklin] */
             var evenOut = copyIntArray(trayIn.evenBinRem);
             var oddOut = copyIntArray(trayIn.oddBinRem);
             var kit = copyIntArray(trayIn.kitTray);
-            var slots = Array.isArray(trayIn.pulledSlots) ? copyIntArray(trayIn.pulledSlots) : null;
-            if (slots !== null && slots.length !== kit.length) {
-            throw new RangeError("dqf.sieve_kitter.restockBomKit: pulledSlots length mismatch (CLASS-39).");
+            var slots = (Array.isArray(trayIn.pulledSlots) ? copyIntArray(trayIn.pulledSlots) : null);
+            if (((slots !== null) && (slots.length !== kit.length))) {
+              throw new RangeError("dqf.sieve_kitter.restockBomKit: pulledSlots length mismatch (CLASS-39).");
             }
-            
-            /* @dqf:L426 [% LEVER] */
-            if (slots !== null) {
-            for (var r = kit.length - 1; r >= 0; r--) {
-            var tid = kit[r];
-            if (tid < 1 || tid > 65535) {
-            throw new RangeError("dqf.sieve_kitter.restockBomKit: tray item " + tid + " outside [1..65535] (CLASS-39).");
-            }
-            var dstBin = (tid & 1) !== 0 ? oddOut : evenOut;
-            var insIdx = slots[r];
-            if (insIdx < 0 || insIdx > dstBin.length) {
-            throw new RangeError("dqf.sieve_kitter.restockBomKit: pulledSlots index " + insIdx + " out of bounds.");
-            }
-            dstBin.splice(insIdx, 0, tid);
-            }
+            /* @dqf:L443 [% LEVER] */
+            if ((slots !== null)) {
+              for (var r = (kit.length - 1); r >= 0; r--) {
+                var tid = kit[r];
+                if (((tid < 1) || (tid > 65535))) {
+                  throw new RangeError((("dqf.sieve_kitter.restockBomKit: tray item " + tid) + " outside [1..65535] (CLASS-39)."));
+                }
+                var dstBin = (((tid & 1) !== 0) ? oddOut : evenOut);
+                var insIdx = slots[r];
+                if (((insIdx < 0) || (insIdx > dstBin.length))) {
+                  throw new RangeError((("dqf.sieve_kitter.restockBomKit: pulledSlots index " + insIdx) + " out of bounds."));
+                }
+                dstBin.splice(insIdx, 0, tid);
+              }
             } else {
-            for (var i = 0; i < kit.length; i++) {
-            var tid2 = kit[i];
-            if (tid2 < 1 || tid2 > 65535) {
-            throw new RangeError("dqf.sieve_kitter.restockBomKit: tray item " + tid2 + " outside [1..65535] (CLASS-39).");
+              for (var i = 0; i < kit.length; i++) {
+                var tid2 = kit[i];
+                if (((tid2 < 1) || (tid2 > 65535))) {
+                  throw new RangeError((("dqf.sieve_kitter.restockBomKit: tray item " + tid2) + " outside [1..65535] (CLASS-39)."));
+                }
+                if (((tid2 & 1) !== 0)) {
+                  oddOut.push(tid2);
+                } else {
+                  evenOut.push(tid2);
+                }
+              }
             }
-            if ((tid2 & 1) !== 0) oddOut.push(tid2);
-            else evenOut.push(tid2);
-            }
-            }
-            return {
-            frameTag: "BOM_RESTOCK_OUT",
-            evenBin: evenOut,
-            oddBin: oddOut,
-            restockedCount: cleanZero(kit.length),
-            totalItems: cleanZero(evenOut.length + oddOut.length)
-            };
-            
+            return { "frameTag": "BOM_RESTOCK_OUT", "evenBin": evenOut, "oddBin": oddOut, "restockedCount": cleanZero(kit.length), "totalItems": cleanZero((evenOut.length + oddOut.length)) };
           }
           function computeF11CheckBand(b1, b2, b3) {
-            /* @dqf:L461 [% LEVER] */
-            return cleanZero((b1 + 5 * b2 + 6 * b3 + 1) % 11);
-            
+            /* @dqf:L481 [% LEVER] */
+            return cleanZero(((((b1 + (5 * b2)) + (6 * b3)) + 1) % 11));
           }
           function encodeToolBands4(specIn) {
             assertOrbitalPort("dqf.sieve_kitter", specIn, "TOOL_BAND_SPEC", TOOL_BAND_SPEC_SCHEMA);
-            /* @dqf:L467 [% LEVER] */
+            /* @dqf:L487 [% LEVER] */
             var b1 = specIn.b1;
             var b2 = specIn.b2;
             var b3 = specIn.b3;
             var c = computeF11CheckBand(b1, b2, b3);
-            var sizeVal = b1 * 11 + b2;
-            return {
-            frameTag: "TOOL_BAND_CODE",
-            bands4: [b1, b2, b3, c],
-            colors4: [F11_PALETTE_NAMES[b1], F11_PALETTE_NAMES[b2], F11_PALETTE_NAMES[b3], F11_PALETTE_NAMES[c]],
-            sizeIndex: cleanZero(sizeVal),
-            unitSystem: cleanZero(b3),
-            unitLabel: UNIT_MODE_LABELS[b3],
-            freeRollSafe: b2 >= 4 ? 1 : 0
-            };
-            
+            var sizeVal = ((b1 * 11) + b2);
+            return { "frameTag": "TOOL_BAND_CODE", "bands4": [b1, b2, b3, c], "colors4": [F11_PALETTE_NAMES[b1], F11_PALETTE_NAMES[b2], F11_PALETTE_NAMES[b3], F11_PALETTE_NAMES[c]], "sizeIndex": cleanZero(sizeVal), "unitSystem": cleanZero(b3), "unitLabel": UNIT_MODE_LABELS[b3], "freeRollSafe": ((b2 >= 4) ? 1 : 0) };
           }
           function decodeOrHealToolBands4(obsIn) {
             assertOrbitalPort("dqf.sieve_kitter", obsIn, "TOOL_BAND_OBS", TOOL_BAND_OBS_SCHEMA);
-            /* @dqf:L486 [| interface] */
+            /* @dqf:L506 [| interface] */
             var raw4 = copyIntArray(obsIn.bands4);
-            var driveAnchor = obsIn.driveAnchor !== undefined ? obsIn.driveAnchor : 0;
+            var driveAnchor = ((obsIn.driveAnchor !== undefined) ? obsIn.driveAnchor : 0);
             var erasureCount = 0;
-            var erasurePos = -1;
+            var erasurePos = (-1);
             for (var i = 0; i < 4; i++) {
-            if (raw4[i] < -1 || raw4[i] > 10) {
-            throw new RangeError("dqf.sieve_kitter.decodeOrHealToolBands4: band[" + i + "]=" + raw4[i] + " outside [-1..10] (CLASS-39).");
+              if (((raw4[i] < (-1)) || (raw4[i] > 10))) {
+                throw new RangeError((((("dqf.sieve_kitter.decodeOrHealToolBands4: band[" + i) + "]=") + raw4[i]) + " outside [-1..10] (CLASS-39)."));
+              }
+              if ((raw4[i] === (-1))) {
+                erasureCount += 1;
+                erasurePos = i;
+              }
             }
-            if (raw4[i] === -1) {
-            erasureCount++;
-            erasurePos = i;
+            if ((erasureCount > 1)) {
+              return { "ok": 0, "status": "MULTI_ERASURE_REJECT", "bands4": raw4, "orientation": 0, "healedBand": (-1), "syndrome": (-1) };
             }
+            /* @dqf:L524 [? DAMPER] */
+            if ((erasureCount === 1)) {
+              var h4 = raw4.slice();
+              if ((erasurePos === 3)) {
+                h4[3] = computeF11CheckBand(h4[0], h4[1], h4[2]);
+              } else if ((erasurePos === 0)) {
+                h4[0] = ((((((h4[3] - (5 * h4[1])) - (6 * h4[2])) - 1) % 11) + 11) % 11);
+              } else if ((erasurePos === 1)) {
+                var rhs1 = ((((((h4[3] - h4[0]) - (6 * h4[2])) - 1) % 11) + 11) % 11);
+                h4[1] = ((rhs1 * 9) % 11);
+              } else {
+                var rhs2 = ((((((h4[3] - h4[0]) - (5 * h4[1])) - 1) % 11) + 11) % 11);
+                h4[2] = ((rhs2 * 2) % 11);
+              }
+              if (((h4[2] < 0) || (h4[2] > 3))) {
+                return { "ok": 0, "status": "UNIT_DOMAIN_FAULT", "bands4": h4, "orientation": 0, "healedBand": erasurePos, "syndrome": (-1) };
+              }
+              return { "ok": 1, "status": "HEALED_1BAND_ERASURE", "bands4": h4, "b1": h4[0], "b2": h4[1], "b3": h4[2], "checkBand": h4[3], "sizeIndex": cleanZero(((h4[0] * 11) + h4[1])), "orientation": 1, "flipped180": 0, "healedBand": erasurePos, "syndrome": 0 };
             }
-            if (erasureCount > 1) {
-            return { ok: 0, status: "MULTI_ERASURE_REJECT", bands4: raw4, orientation: 0, healedBand: -1, syndrome: -1 };
-            }
-            
-            /* @dqf:L504 [? DAMPER] */
-            if (erasureCount === 1) {
-            var h4 = raw4.slice();
-            if (erasurePos === 3) {
-            h4[3] = computeF11CheckBand(h4[0], h4[1], h4[2]);
-            } else if (erasurePos === 0) {
-            h4[0] = ((h4[3] - 5 * h4[1] - 6 * h4[2] - 1) % 11 + 11) % 11;
-            } else if (erasurePos === 1) {
-            var rhs1 = ((h4[3] - h4[0] - 6 * h4[2] - 1) % 11 + 11) % 11;
-            h4[1] = (rhs1 * 9) % 11;
-            } else {
-            var rhs2 = ((h4[3] - h4[0] - 5 * h4[1] - 1) % 11 + 11) % 11;
-            h4[2] = (rhs2 * 2) % 11;
-            }
-            if (h4[2] < 0 || h4[2] > 3) {
-            return { ok: 0, status: "UNIT_DOMAIN_FAULT", bands4: h4, orientation: 0, healedBand: erasurePos, syndrome: -1 };
-            }
-            return {
-            ok: 1,
-            status: "HEALED_1BAND_ERASURE",
-            bands4: h4,
-            b1: h4[0],
-            b2: h4[1],
-            b3: h4[2],
-            checkBand: h4[3],
-            sizeIndex: cleanZero(h4[0] * 11 + h4[1]),
-            orientation: 1,
-            flipped180: 0,
-            healedBand: erasurePos,
-            syndrome: 0
-            };
-            }
-            
             var expC = computeF11CheckBand(raw4[0], raw4[1], raw4[2]);
-            var synd = ((expC - raw4[3]) % 11 + 11) % 11;
-            if (synd === 0 && raw4[2] <= 3) {
-            return {
-            ok: 1,
-            status: "UPRIGHT_VALID",
-            bands4: raw4,
-            b1: raw4[0],
-            b2: raw4[1],
-            b3: raw4[2],
-            checkBand: raw4[3],
-            sizeIndex: cleanZero(raw4[0] * 11 + raw4[1]),
-            orientation: 1,
-            flipped180: 0,
-            healedBand: -1,
-            syndrome: 0
-            };
+            var synd = ((((expC - raw4[3]) % 11) + 11) % 11);
+            if (((synd === 0) && (raw4[2] <= 3))) {
+              return { "ok": 1, "status": "UPRIGHT_VALID", "bands4": raw4, "b1": raw4[0], "b2": raw4[1], "b3": raw4[2], "checkBand": raw4[3], "sizeIndex": cleanZero(((raw4[0] * 11) + raw4[1])), "orientation": 1, "flipped180": 0, "healedBand": (-1), "syndrome": 0 };
             }
-            
-            if (driveAnchor === 0 && synd === 2) {
-            var inv4 = [raw4[3], raw4[2], raw4[1], raw4[0]];
-            if (inv4[1] >= 4 && inv4[2] <= 3 && computeF11CheckBand(inv4[0], inv4[1], inv4[2]) === inv4[3]) {
-            return {
-            ok: 1,
-            status: "INVERTED_180_CORRECTED",
-            bands4: inv4,
-            b1: inv4[0],
-            b2: inv4[1],
-            b3: inv4[2],
-            checkBand: inv4[3],
-            sizeIndex: cleanZero(inv4[0] * 11 + inv4[1]),
-            orientation: -1,
-            flipped180: 1,
-            healedBand: -1,
-            syndrome: 2
-            };
+            if (((driveAnchor === 0) && (synd === 2))) {
+              var inv4 = [raw4[3], raw4[2], raw4[1], raw4[0]];
+              if ((((inv4[1] >= 4) && (inv4[2] <= 3)) && (computeF11CheckBand(inv4[0], inv4[1], inv4[2]) === inv4[3]))) {
+                return { "ok": 1, "status": "INVERTED_180_CORRECTED", "bands4": inv4, "b1": inv4[0], "b2": inv4[1], "b3": inv4[2], "checkBand": inv4[3], "sizeIndex": cleanZero(((inv4[0] * 11) + inv4[1])), "orientation": (-1), "flipped180": 1, "healedBand": (-1), "syndrome": 2 };
+              }
+              if (((inv4[1] <= 3) && (inv4[2] <= 3))) {
+                return { "ok": 0, "status": "COLOR_SUBSTITUTION_OR_AMBIGUOUS_ANCHOR_REQUIRED", "bands4": raw4, "orientation": 0, "healedBand": (-1), "syndrome": 2 };
+              }
             }
-            if (inv4[1] <= 3 && inv4[2] <= 3) {
-            return {
-            ok: 0,
-            status: "COLOR_SUBSTITUTION_OR_AMBIGUOUS_ANCHOR_REQUIRED",
-            bands4: raw4,
-            orientation: 0,
-            healedBand: -1,
-            syndrome: 2
-            };
-            }
-            }
-            
-            return { ok: 0, status: "COLOR_SUBSTITUTION_FAULT", bands4: raw4, orientation: 0, healedBand: -1, syndrome: synd };
-            
+            return { "ok": 0, "status": "COLOR_SUBSTITUTION_FAULT", "bands4": raw4, "orientation": 0, "healedBand": (-1), "syndrome": synd };
           }
           function routeS32CodonCarry(bitsIn) {
             assertOrbitalPort("dqf.sieve_kitter", bitsIn, "S32_CARRY_IN", S32_CARRY_SCHEMA);
-            /* @dqf:L591 [= MESH] */
+            /* @dqf:L611 [= MESH] */
             var cStem = rosettaCStemCarry(bitsIn.s1, bitsIn.s2, bitsIn.r2);
-            var rumerFlip = rosettaCStemCarry(1 - bitsIn.s1, 1 - bitsIn.s2, 1 - bitsIn.r2);
-            var unitBin4 = ((cStem << 1) | (bitsIn.s1 & 1)) & 3;
-            return {
-            frameTag: "S32_CARRY_OUT",
-            cStem: cStem,
-            rumerFlip: rumerFlip,
-            involutionOk: (rumerFlip === (1 - cStem)) ? 1 : 0,
-            unitBin4: cleanZero(unitBin4),
-            unitLabel: UNIT_MODE_LABELS[unitBin4]
-            };
-            
+            var rumerFlip = rosettaCStemCarry((1 - bitsIn.s1), (1 - bitsIn.s2), (1 - bitsIn.r2));
+            var unitBin4 = (((((cStem) | 0) << (1)) | (bitsIn.s1 & 1)) & 3);
+            return { "frameTag": "S32_CARRY_OUT", "cStem": cStem, "rumerFlip": rumerFlip, "involutionOk": ((rumerFlip === (1 - cStem)) ? 1 : 0), "unitBin4": cleanZero(unitBin4), "unitLabel": UNIT_MODE_LABELS[unitBin4] };
           }
           function classifyL02Geometry(pairIn) {
             assertOrbitalPort("dqf.sieve_kitter", pairIn, "GEOM_PAIR_IN", GEOM_PAIR_SCHEMA);
-            /* @dqf:L607 [- DIVERGE] */
+            /* @dqf:L627 [- DIVERGE] */
             var normA = pairIn.a;
             var normB = pairIn.b;
             var chiralSign = 1;
-            if (normA < 0 || (normA === 0 && normB < 0)) {
-            normA = -normA;
-            normB = -normB;
-            chiralSign = -1;
+            if (((normA < 0) || ((normA === 0) && (normB < 0)))) {
+              normA = (-normA);
+              normB = (-normB);
+              chiralSign = (-1);
             }
             var enc = l02Port.ops.encodeFull(normA, normB, false);
             var leadP0 = 0;
             for (var i = 0; i < enc.ops.length; i++) {
-            if (enc.ops[i] === 0) leadP0++;
-            else break;
+              if ((enc.ops[i] === 0)) {
+                leadP0 += 1;
+              } else {
+                break;
+              }
             }
-            var coreA = Array.isArray(enc.oddCore) ? Number(enc.oddCore[0]) : 0;
-            var coreB = Array.isArray(enc.oddCore) ? Number(enc.oddCore[1]) : 0;
-            var shapeClass = enc.dSnap === 0 ? "GROUND_DATUM" : (enc.dSnap <= 2 ? "SUPERHIGHWAY_FASTENER" : (enc.dSnap <= 4 ? "COMPACT_SOCKET_HEX" : "ELONGATED_WRENCH_SHAFT"));
-            return {
-            frameTag: "GEOM_CLASS_OUT",
-            a: cleanZero(pairIn.a),
-            b: cleanZero(pairIn.b),
-            chiralSign: chiralSign,
-            leadP0: cleanZero(leadP0),
-            crcV2: cleanZero(enc.crcV2),
-            dSnap: cleanZero(enc.dSnap),
-            lRad: cleanZero(enc.lRad),
-            oddCore: [cleanZero(coreA), cleanZero(coreB)],
-            shapeClass: shapeClass
-            };
-            
+            var coreA = (Array.isArray(enc.oddCore) ? Number(enc.oddCore[0]) : 0);
+            var coreB = (Array.isArray(enc.oddCore) ? Number(enc.oddCore[1]) : 0);
+            var shapeClass = ((enc.dSnap === 0) ? "GROUND_DATUM" : ((enc.dSnap <= 2) ? "SUPERHIGHWAY_FASTENER" : ((enc.dSnap <= 4) ? "COMPACT_SOCKET_HEX" : "ELONGATED_WRENCH_SHAFT")));
+            return { "frameTag": "GEOM_CLASS_OUT", "a": cleanZero(pairIn.a), "b": cleanZero(pairIn.b), "chiralSign": chiralSign, "leadP0": cleanZero(leadP0), "crcV2": cleanZero(enc.crcV2), "dSnap": cleanZero(enc.dSnap), "lRad": cleanZero(enc.lRad), "oddCore": [cleanZero(coreA), cleanZero(coreB)], "shapeClass": shapeClass };
           }
           function detectZone2Tumble(dimIn) {
             assertOrbitalPort("dqf.sieve_kitter", dimIn, "TUMBLE_DIM_IN", TUMBLE_SCHEMA);
-            /* @dqf:L641 [- DIVERGE] */
+            /* @dqf:L664 [- DIVERGE] */
             var L = dimIn.lengthMm10;
             var D = dimIn.diamMm10;
-            var inZone2 = (L >= D && L < 2 * D) ? 1 : 0;
-            var regime = L < D ? "PANCAKE_WASHER_FLAT" : (inZone2 === 1 ? "ZONE_II_STUBBY_TUMBLE" : "AXIAL_STABLE_DEEP");
-            return {
-            frameTag: "TUMBLE_AUDIT_OUT",
-            lengthMm10: L,
-            diamMm10: D,
-            tumbleRisk: inZone2,
-            requireVGrooveTrack: inZone2,
-            regime: regime
-            };
-            
+            var inZone2 = (((L >= D) && (L < (2 * D))) ? 1 : 0);
+            var regime = ((L < D) ? "PANCAKE_WASHER_FLAT" : ((inZone2 === 1) ? "ZONE_II_STUBBY_TUMBLE" : "AXIAL_STABLE_DEEP"));
+            return { "frameTag": "TUMBLE_AUDIT_OUT", "lengthMm10": L, "diamMm10": D, "tumbleRisk": inZone2, "requireVGrooveTrack": inZone2, "regime": regime };
           }
           function routeL12FeedBand(feedIn) {
             assertOrbitalPort("dqf.sieve_kitter", feedIn, "FEED_LOAD_IN", FEED_BAND_SCHEMA);
-            /* @dqf:L658 [- DIVERGE] */
+            /* @dqf:L681 [- DIVERGE] */
             var bps = feedIn.loadBps;
             var band = classifyPreloadBand4(bps);
-            var action = band === 0 ? "FULL_FEED_ADVANCE" : (band === 1 ? "SQUEEZE_FLOAT_NOMINAL" : (band === 2 ? "POLARIZED_THROTTLE_50" : "TICK3_BYPASS_RECIRCULATE"));
-            return {
-            frameTag: "FEED_ROUTE_OUT",
-            loadBps: bps,
-            band: band,
-            recirculate: band >= 3 ? 1 : 0,
-            action: action
-            };
-            
+            var action = ((band === 0) ? "FULL_FEED_ADVANCE" : ((band === 1) ? "SQUEEZE_FLOAT_NOMINAL" : ((band === 2) ? "POLARIZED_THROTTLE_50" : "TICK3_BYPASS_RECIRCULATE")));
+            return { "frameTag": "FEED_ROUTE_OUT", "loadBps": bps, "band": band, "recirculate": ((band >= 3) ? 1 : 0), "action": action };
           }
           function runConfiguredSieve(sb1SpecOrCode, payloadIn) {
-            /* @dqf:L673 [- DIVERGE] */
+            /* @dqf:L696 [- DIVERGE] */
             var cfg = decodeSB1Strict(encodeSB1Strict(sb1SpecOrCode));
-            if (cfg.sieveMode === 1) {
-            return decodeOrHealToolBands4({
-            bands4: payloadIn && payloadIn.bands4 ? payloadIn.bands4 : [1, 5, cfg.unitSystem, computeF11CheckBand(1, 5, cfg.unitSystem)],
-            driveAnchor: cfg.driveAnchor
-            });
+            if ((cfg.sieveMode === 1)) {
+              return decodeOrHealToolBands4({ "bands4": ((payloadIn && payloadIn.bands4) ? payloadIn.bands4 : [1, 5, cfg.unitSystem, computeF11CheckBand(1, 5, cfg.unitSystem)]), "driveAnchor": cfg.driveAnchor });
             }
-            if (cfg.sieveMode === 2) {
-            return dispenseBomKit(payloadIn);
+            if ((cfg.sieveMode === 2)) {
+              return dispenseBomKit(payloadIn);
             }
-            if (cfg.sieveMode === 3) {
-            var geom = classifyL02Geometry(payloadIn && payloadIn.a !== undefined ? payloadIn : { a: 172, b: 120 });
-            var tum = cfg.tumbleGuard === 1
-            ? detectZone2Tumble({ lengthMm10: Math.max(1, Math.abs(geom.a)), diamMm10: Math.max(1, Math.abs(geom.b)) })
-            : null;
-            return { geom: geom, tumble: tum, unitSystem: cfg.unitSystem };
+            if ((cfg.sieveMode === 3)) {
+              var geom = classifyL02Geometry(((payloadIn && (payloadIn.a !== undefined)) ? payloadIn : { "a": 172, "b": 120 }));
+              var tum = ((cfg.tumbleGuard === 1) ? detectZone2Tumble({ "lengthMm10": Math.max(1, Math.abs(geom.a)), "diamMm10": Math.max(1, Math.abs(geom.b)) }) : null);
+              return { "geom": geom, "tumble": tum, "unitSystem": cfg.unitSystem };
             }
-            var splitRes = splitStreamZeroMask(payloadIn && payloadIn.items ? payloadIn : { items: [10, 13, 14, 17] });
-            var feed = routeL12FeedBand({ loadBps: splitRes.peakPreloadBps });
-            return {
-            split: splitRes,
-            feed: feed,
-            targetBand: cfg.preloadBand,
-            autoRecirculated: (cfg.recircAuto === 1 && feed.recirculate === 1) ? 1 : 0
-            };
-            
+            var splitRes = splitStreamZeroMask(((payloadIn && payloadIn.items) ? payloadIn : { "items": [10, 13, 14, 17] }));
+            var feed = routeL12FeedBand({ "loadBps": splitRes.peakPreloadBps });
+            return { "split": splitRes, "feed": feed, "targetBand": cfg.preloadBand, "autoRecirculated": (((cfg.recircAuto === 1) && (feed.recirculate === 1)) ? 1 : 0) };
           }
           function verifyCompiledBrick() {
             var dChamber_conveyor = chamber_conveyor.stepBusFwd([54794158, 54794158, 54794158]);
@@ -1080,106 +994,71 @@
               try { firewallChecks[fi](); } catch (e) { threw = (e instanceof RangeError) || (e instanceof TypeError); }
               if (!threw) return false;
             }
-            // 0. Verify compiled Uint32Array u27_mul_rail chamber matches reference s20Port to 0 LSB & inspectBus() dual readout!
-            var refStep = s20Port.stepFwd({ dc: [19, -13], amp: 11 });
-            var chStep = chamber_conveyor.stepSignedFwd([19, -13, 11]);
-            if (chStep[0] !== refStep.dc[0] || chStep[1] !== refStep.dc[1]) return false;
+            var refStep = s20Port.stepFwd({ "dc": [19, (-13)], "amp": 11 });
+            var chStep = chamber_conveyor.stepSignedFwd([19, (-13), 11]);
+            if (!(((chStep[0] === refStep.dc[0]) && (chStep[1] === refStep.dc[1])))) return false;
             var busSnap = chamber_conveyor.inspectBus();
-            if (busSnap.railR !== 54794158 || busSnap.tripped !== 0 || busSnap.stages[0].delta[0] !== 19) return false;
-            
-            // 1. Zero-Bitmask 19-Item Stream Split <-> Rejoin & Primary-Rail Preload Band Reachability
+            if (!((((busSnap.railR === 54794158) && (busSnap.tripped === 0)) && (busSnap.stages[0].delta[0] === 19)))) return false;
             var stream19 = [10, 13, 8, 17, 12, 19, 14, 11, 21, 6, 15, 4, 9, 22, 7, 18, 5, 16, 3];
-            var sp = splitStreamZeroMask({ items: stream19 });
-            if (sp.evenBin.length + sp.oddBin.length !== 19 || sp.dcFramesFlat.length !== 6) return false;
-            if (sp.peakPreloadBps <= 0) return false;
+            var sp = splitStreamZeroMask({ "items": stream19 });
+            if (!((((sp.evenBin.length + sp.oddBin.length) === 19) && (sp.dcFramesFlat.length === 6)))) return false;
+            if (!((sp.peakPreloadBps > 0))) return false;
             var rj = rejoinStreamZeroMask(sp);
-            if (!DQF.deepEq(rj.items, stream19)) return false;
-            
-            var max8 = splitStreamZeroMask({ items: [20, 20, 20, 20, 20, 20, 20, 20] });
-            if (max8.peakPreloadBps !== 4142 || max8.peakBand !== 3) return false;
-            
-            // 2. Continuous 16-Tick Conveyor Rollover & Exact 0-LSB Reverse Rewind to #@(0, 0)
-            var conv = { frameTag: "SIEVE_SPLIT_IN", dcA: 0, dcB: 0, itemVal: 20, evenBin: [], oddBin: [] };
+            if (!(DQF.deepEq(rj.items, stream19))) return false;
+            var max8 = splitStreamZeroMask({ "items": [20, 20, 20, 20, 20, 20, 20, 20] });
+            if (!(((max8.peakPreloadBps === 4142) && (max8.peakBand === 3)))) return false;
+            var conv = { "frameTag": "SIEVE_SPLIT_IN", "dcA": 0, "dcB": 0, "itemVal": 20, "evenBin": [], "oddBin": [] };
             var outs = [];
             for (var t = 0; t < 16; t++) {
-            var stepItem = ((t * 7 + 5) % 20) + 1;
-            var fOut = stepSieveSplitFwd({
-            frameTag: "SIEVE_SPLIT_IN",
-            dcA: conv.dcA,
-            dcB: conv.dcB,
-            itemVal: stepItem,
-            evenBin: conv.evenBin,
-            oddBin: conv.oddBin
-            });
-            outs.push(fOut);
-            conv = fOut;
+              var stepItem = ((((t * 7) + 5) % 20) + 1);
+              var fOut = stepSieveSplitFwd({ "frameTag": "SIEVE_SPLIT_IN", "dcA": conv.dcA, "dcB": conv.dcB, "itemVal": stepItem, "evenBin": conv.evenBin, "oddBin": conv.oddBin });
+              outs.push(fOut);
+              conv = fOut;
             }
-            var revCur = outs[outs.length - 1];
-            for (var rt = outs.length - 1; rt >= 0; rt--) {
-            var stepIn = stepSieveSplitRev({
-            frameTag: "SIEVE_SPLIT_OUT",
-            dcA: revCur.dcA,
-            dcB: revCur.dcB,
-            evictedAmp: outs[rt].evictedAmp || 0,
-            evenBin: revCur.evenBin,
-            oddBin: revCur.oddBin
-            });
-            revCur = stepIn;
+            var revCur = outs[(outs.length - 1)];
+            for (var rt = (outs.length - 1); rt >= 0; rt--) {
+              var stepIn = stepSieveSplitRev({ "frameTag": "SIEVE_SPLIT_OUT", "dcA": revCur.dcA, "dcB": revCur.dcB, "evictedAmp": (outs[rt].evictedAmp || 0), "evenBin": revCur.evenBin, "oddBin": revCur.oddBin });
+              revCur = stepIn;
             }
-            if (revCur.dcA !== 0 || revCur.dcB !== 0 || revCur.evenBin.length !== 0 || revCur.oddBin.length !== 0) return false;
-            
-            // 3. Closed Multi-Op Loop: splitStreamZeroMask -> dispenseBomKit -> restockBomKit -> rejoinStreamZeroMask === items!
-            var sp4 = splitStreamZeroMask({ items: [10, 14, 13, 17] });
-            var kit4 = dispenseBomKit({ evenBin: sp4.evenBin, oddBin: sp4.oddBin, requiredItems: [10, 13, 99] });
-            if (kit4.kitTray.length !== 2 || kit4.missingItems.length !== 1 || kit4.kitComplete !== 0) return false;
+            if (!(((((revCur.dcA === 0) && (revCur.dcB === 0)) && (revCur.evenBin.length === 0)) && (revCur.oddBin.length === 0)))) return false;
+            var sp4 = splitStreamZeroMask({ "items": [10, 14, 13, 17] });
+            var kit4 = dispenseBomKit({ "evenBin": sp4.evenBin, "oddBin": sp4.oddBin, "requiredItems": [10, 13, 99] });
+            if (!((((kit4.kitTray.length === 2) && (kit4.missingItems.length === 1)) && (kit4.kitComplete === 0)))) return false;
             var rest4 = restockBomKit(kit4);
-            var rej4 = rejoinStreamZeroMask({
-            evenBin: rest4.evenBin,
-            oddBin: rest4.oddBin,
-            dcFramesFlat: sp4.dcFramesFlat,
-            totalCount: sp4.totalCount
-            });
-            if (!DQF.deepEq(rej4.items, [10, 14, 13, 17])) return false;
-            
-            // 4. Exhaustive 484-Tool F_11 Codec: Upright + 1,936 Single Erasures + 308 Free-Roll d_min=2 Flips + 0 Smudge Aliases
+            var rej4 = rejoinStreamZeroMask({ "evenBin": rest4.evenBin, "oddBin": rest4.oddBin, "dcFramesFlat": sp4.dcFramesFlat, "totalCount": sp4.totalCount });
+            if (!(DQF.deepEq(rej4.items, [10, 14, 13, 17]))) return false;
             for (var b1 = 0; b1 < 11; b1++) {
-            for (var b2 = 0; b2 < 11; b2++) {
-            for (var b3 = 0; b3 < 4; b3++) {
-            var enc = encodeToolBands4({ b1: b1, b2: b2, b3: b3 });
-            var cleanDec = decodeOrHealToolBands4({ bands4: enc.bands4, driveAnchor: 0 });
-            if (cleanDec.ok !== 1 || cleanDec.orientation !== 1 || cleanDec.b1 !== b1 || cleanDec.b2 !== b2 || cleanDec.b3 !== b3) return false;
-            
-            for (var ep = 0; ep < 4; ep++) {
-            var erased = enc.bands4.slice();
-            erased[ep] = -1;
-            var healed = decodeOrHealToolBands4({ bands4: erased, driveAnchor: 1 });
-            if (healed.ok !== 1 || healed.healedBand !== ep || healed.b1 !== b1 || healed.b2 !== b2 || healed.b3 !== b3) return false;
+              for (var b2 = 0; b2 < 11; b2++) {
+                for (var b3 = 0; b3 < 4; b3++) {
+                  var enc = encodeToolBands4({ "b1": b1, "b2": b2, "b3": b3 });
+                  var cleanDec = decodeOrHealToolBands4({ "bands4": enc.bands4, "driveAnchor": 0 });
+                  if (!((((((cleanDec.ok === 1) && (cleanDec.orientation === 1)) && (cleanDec.b1 === b1)) && (cleanDec.b2 === b2)) && (cleanDec.b3 === b3)))) return false;
+                  for (var ep = 0; ep < 4; ep++) {
+                    var erased = enc.bands4.slice();
+                    erased[ep] = (-1);
+                    var healed = decodeOrHealToolBands4({ "bands4": erased, "driveAnchor": 1 });
+                    if (!((((((healed.ok === 1) && (healed.healedBand === ep)) && (healed.b1 === b1)) && (healed.b2 === b2)) && (healed.b3 === b3)))) return false;
+                  }
+                  var smudged = [b1, b2, b3, ((enc.bands4[3] + 9) % 11)];
+                  if (!((decodeOrHealToolBands4({ "bands4": smudged, "driveAnchor": 0 }).ok === 0))) return false;
+                  if (!((decodeOrHealToolBands4({ "bands4": smudged, "driveAnchor": 1 }).ok === 0))) return false;
+                  var flipped = [enc.bands4[3], enc.bands4[2], enc.bands4[1], enc.bands4[0]];
+                  var flipDec = decodeOrHealToolBands4({ "bands4": flipped, "driveAnchor": 0 });
+                  if ((b2 >= 4)) {
+                    if (!(((((((flipDec.ok === 1) && (flipDec.orientation === (-1))) && (flipDec.flipped180 === 1)) && (flipDec.b1 === b1)) && (flipDec.b2 === b2)) && (flipDec.b3 === b3)))) return false;
+                  } else {
+                    if (!((flipDec.ok === 0))) return false;
+                  }
+                }
+              }
             }
-            
-            var smudged = [b1, b2, b3, (enc.bands4[3] + 9) % 11];
-            if (decodeOrHealToolBands4({ bands4: smudged, driveAnchor: 0 }).ok !== 0) return false;
-            if (decodeOrHealToolBands4({ bands4: smudged, driveAnchor: 1 }).ok !== 0) return false;
-            
-            var flipped = [enc.bands4[3], enc.bands4[2], enc.bands4[1], enc.bands4[0]];
-            var flipDec = decodeOrHealToolBands4({ bands4: flipped, driveAnchor: 0 });
-            if (b2 >= 4) {
-            if (flipDec.ok !== 1 || flipDec.orientation !== -1 || flipDec.flipped180 !== 1 || flipDec.b1 !== b1 || flipDec.b2 !== b2 || flipDec.b3 !== b3) return false;
-            } else {
-            if (flipDec.ok !== 0) return false;
-            }
-            }
-            }
-            }
-            
-            // 5. [S08] Sign-Symmetric Scale Invariance, [S32] Rumer Involution & [S38] Zone-II' Tumble
-            var gPos = classifyL02Geometry({ a: 172, b: 120 });
-            var gNeg = classifyL02Geometry({ a: -172, b: -120 });
-            if (gPos.dSnap !== 4 || gNeg.dSnap !== 4 || gPos.leadP0 !== 4 || gPos.lRad !== 13 || gPos.oddCore[0] !== 43 || gNeg.oddCore[0] !== 43) return false;
-            if (routeS32CodonCarry({ s1: 1, s2: 0, r2: 1 }).involutionOk !== 1) return false;
-            if (detectZone2Tumble({ lengthMm10: 140, diamMm10: 100 }).tumbleRisk !== 1) return false;
-            if (routeL12FeedBand({ loadBps: 2450 }).band !== 1 || routeL12FeedBand({ loadBps: 4200 }).recirculate !== 1) return false;
-            if (runConfiguredSieve(SB1_PRESETS[0].spec, { items: [20, 20, 20, 20, 20, 20, 20, 20] }).autoRecirculated !== 1) return false;
-            
+            var gPos = classifyL02Geometry({ "a": 172, "b": 120 });
+            var gNeg = classifyL02Geometry({ "a": (-172), "b": (-120) });
+            if (!(((((((gPos.dSnap === 4) && (gNeg.dSnap === 4)) && (gPos.leadP0 === 4)) && (gPos.lRad === 13)) && (gPos.oddCore[0] === 43)) && (gNeg.oddCore[0] === 43)))) return false;
+            if (!((routeS32CodonCarry({ "s1": 1, "s2": 0, "r2": 1 }).involutionOk === 1))) return false;
+            if (!((detectZone2Tumble({ "lengthMm10": 140, "diamMm10": 100 }).tumbleRisk === 1))) return false;
+            if (!(((routeL12FeedBand({ "loadBps": 2450 }).band === 1) && (routeL12FeedBand({ "loadBps": 4200 }).recirculate === 1)))) return false;
+            if (!((runConfiguredSieve(SB1_PRESETS[0].spec, { "items": [20, 20, 20, 20, 20, 20, 20, 20] }).autoRecirculated === 1))) return false;
             return true;
           }
           var _opsObj = {

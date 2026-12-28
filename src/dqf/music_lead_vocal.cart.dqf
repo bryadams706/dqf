@@ -1,0 +1,983 @@
+CARTRIDGE dqf.lead_vocal (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: "xx1_code", legacyAlias: "leadVocal", rosetta: ["KERNEL", "L01", "L02", "L12", "S17", "S20", "S38"]) {
+  doc {
+    title: "12-Bit Rosetta Prosody Lead Vocal, Talkbox & 2-Bar Breathing Cartridge (LV1)",
+    summary: "Bijective 12-bit LV1 Lead Vocal Synth Brick (69632..73727): drives Channel 7 syllable phrasing from Tab 3 Rosetta 15-opcode Noun/Verb streams or WX1 hooks with 18..34 ms Weyl consonant bursts, Rosenberg glottal / Talkbox mouth-tube 5-vowel SVF formants + 2950 Hz singer's cut, mandatory 2-bar breathing rests (coupling LX1 Chorus echoes), and -2 dB (812/1024) 1.1..2.9 kHz guitar pocket carving.",
+    in: "12-bit LV1 spec {leadRole, vocalCharacter, prosodySource, articulation, breathPhrasing, mixPresence} or {plan, lvCode12, occupancyGrid}",
+    out: "11-char LV1 Chiral16 patch hex (32/32 1-bit heal), Channel 7 syllable events + breathing bar masks, and 48 kHz signed int24 stereo vocal PCM",
+    patch: {
+      prefix: "LV1",
+      base: 69632,
+      span: 4096,
+      fields: [["leadRole", 2], ["vocalCharacter", 2], ["prosodySource", 2], ["articulation", 2], ["breathPhrasing", 2], ["mixPresence", 2]]
+    },
+    guards: [
+      "Default leadRole=0 (Off) on pure instrumental band datum (CLASS-24), echo code: w in decodeLv12 (CLASS-17), and heal 32/32 MSB-first 1-bit flips.",
+      "Drive prosody strictly from integer 15-opcode tokens and Z[sqrt(2)] ratios with zero raw lyric strings or artist names (ESSENCE-01).",
+      "Stage all Q10 products pairwise (CLASS-01), use Q20 envelopes (CLASS-02), fold vocal tessitura strictly by 2:1 octaves (CLASS-23), and enforce mandatory breathing rests + stopTimeDrop silence."
+    ]
+  }
+  uiSpec {
+    socketKind: "music_shaper",
+    controls: [
+      {
+        key: "leadRole",
+        label: "LV1 Lead Vocal Role",
+        bits: 2,
+        min: 0,
+        max: 3,
+        def: 0,
+        options: ["0: Off (Pure Band Default)", "1: Chorus Lead Hook", "2: Verse + Chorus Singer", "3: Full Prosody Showcase"]
+      },
+      {
+        key: "vocalCharacter",
+        label: "Voice / Tube Timbre",
+        bits: 2,
+        min: 0,
+        max: 3,
+        def: 0,
+        options: ["0: Warm Alt-Rock Chest", "1: Gritty Arena Belt", "2: Rock Talkbox Tube", "3: Ethereal Dream Breath"]
+      },
+      {
+        key: "prosodySource",
+        label: "Prosody Driver",
+        bits: 2,
+        min: 0,
+        max: 3,
+        def: 0,
+        options: ["0: Auto (Rosetta -> WX1)", "1: Rosetta 15-Op Noun/Verb", "2: WX1 Winning Hook", "3: Pentatonic Syncopation"]
+      },
+      {
+        key: "articulation",
+        label: "Consonants & Scoop",
+        bits: 2,
+        min: 0,
+        max: 3,
+        def: 1,
+        options: ["0: Smooth Legato Vowels", "1: Plosive/Nasal + 5Hz Vib", "2: -35c Scoop + Consonants", "3: Staccato Syllables"]
+      },
+      {
+        key: "breathPhrasing",
+        label: "Breathing Cadence",
+        bits: 2,
+        min: 0,
+        max: 3,
+        def: 0,
+        options: ["0: 2-Bar Phrase + 2p Breath", "1: 4-Bar Anthem Arch", "2: Half-Bar Call/Response", "3: Belted Climax Hold"]
+      },
+      {
+        key: "mixPresence",
+        label: "Ch 7 Presence & Carve",
+        bits: 2,
+        min: 0,
+        max: 3,
+        def: 1,
+        options: ["0: Tucked Blend (76%)", "1: Balanced Pocket (96%)", "2: Forward Lead (114%)", "3: Spotlight + Carve (130%)"]
+      }
+    ]
+  }
+  init {
+    SET LV_CACHE.rosenberg = (TYPEOF(corePort.ops.buildRosenbergTable256) == "function") ? corePort.ops.buildRosenbergTable256(154) : null;
+    SET LV_CACHE.carriers = [createCarrierTable256(0), createCarrierTable256(1), createCarrierTable256(2), createCarrierTable256(3)];
+  }
+
+  / wedge z2Port = bind("z2.p0_quadrature");
+  / wedge prngPort = bind("dqf.prng_weyl");
+  / wedge l02Port = bind("dqf.l02_tape");
+  / wedge s20Port = bind("dqf.s20_damper");
+  / wedge corePort = bind("dqf.music_core");
+  / wedge fsPort = bind("dqf.fourier_synth");
+  / wedge hxPort = bind("dqf.harmony_solo");
+
+  ^ incline SAMPLE_RATE : int[48000..48000] = 48000;
+  ^ incline INT24_MAX : int[8388607..8388607] = 8388607;
+  ^ incline LV1_BASE : int[69632..69632] (export: true) = 69632;
+  ^ incline LV1_SPAN : int[4096..4096] (export: true) = 4096;
+  ^ incline LV1_LIMIT : int[73728..73728] = 73728;
+  ^ incline LV1_WIRE_TAG : int[8192..8192] = 8192;
+  ^ incline PRESENCE_PCT_4 : intList = [76, 96, 114, 130];
+  ^ incline HELIX_SIN_Q64 : intList = [
+    0,
+    25,
+    50,
+    75,
+    100,
+    125,
+    150,
+    175,
+    200,
+    224,
+    249,
+    273,
+    297,
+    321,
+    345,
+    369,
+    392,
+    415,
+    438,
+    460,
+    483,
+    505,
+    526,
+    548,
+    569,
+    590,
+    610,
+    630,
+    650,
+    669,
+    688,
+    706,
+    724,
+    742,
+    759,
+    775,
+    792,
+    807,
+    822,
+    837,
+    851,
+    865,
+    878,
+    891,
+    903,
+    915,
+    926,
+    936,
+    946,
+    955,
+    964,
+    972,
+    980,
+    987,
+    993,
+    999,
+    1004,
+    1009,
+    1013,
+    1016,
+    1019,
+    1021,
+    1023,
+    1024,
+    1024
+  ];
+  ^ incline VOWEL_SVF_5 : table = [[100, 166, 350, 290], [65, 118, 322, 420], [76, 232, 346, 310], [49, 105, 304, 480], [42, 284, 374, 340]];
+  ^ incline LV_PRESETS_6 : table (export: true) = [
+    {
+      id: "pure_instrumental_off",
+      title: "Off \u2014 Pure Instrumental Guitar Band (Default)",
+      spec: { leadRole: 0, vocalCharacter: 0, prosodySource: 0, articulation: 1, breathPhrasing: 0, mixPresence: 1 }
+    },
+    {
+      id: "alt_rock_rosetta_singer",
+      title: "Warm Alt-Rock Lead Singer (Verse + Chorus Prosody, 2-Bar Breathing & Guitar Carve)",
+      spec: { leadRole: 2, vocalCharacter: 0, prosodySource: 0, articulation: 1, breathPhrasing: 0, mixPresence: 1 }
+    },
+    {
+      id: "arena_belted_chorus_lead",
+      title: "Belted Arena Rock Chorus Lead (+2950 Hz Singer's Cut, -35c Scoop & LX1 Echoes)",
+      spec: { leadRole: 1, vocalCharacter: 1, prosodySource: 2, articulation: 2, breathPhrasing: 0, mixPresence: 2 }
+    },
+    {
+      id: "rock_talkbox_tube_hook",
+      title: "Rock Talkbox Mouth-Tube Lead (Articulated Vowel Formant Tube Driver)",
+      spec: { leadRole: 2, vocalCharacter: 2, prosodySource: 0, articulation: 1, breathPhrasing: 2, mixPresence: 2 }
+    },
+    {
+      id: "dream_ethereal_duet",
+      title: "Ethereal Dream-Rock Breath Vocal (Aspirated Glottal Vowel Glides)",
+      spec: { leadRole: 2, vocalCharacter: 3, prosodySource: 0, articulation: 0, breathPhrasing: 1, mixPresence: 1 }
+    },
+    {
+      id: "staccato_prosody_showcase",
+      title: "Rosetta 15-Op Syllable Prosody & Call-and-Response Showcase",
+      spec: { leadRole: 3, vocalCharacter: 1, prosodySource: 1, articulation: 3, breathPhrasing: 2, mixPresence: 3 }
+    }
+  ];
+  ^ incline LV_CACHE : table = { rosenberg: null, carriers: null };
+
+  @ anchor datum #@(0, 0) { leadRole: 0, vocalCharacter: 0, prosodySource: 0, articulation: 1, breathPhrasing: 0, mixPresence: 1 }
+
+  > gradient clampInt (params: ["v", "lo", "hi"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = TRUNC_INT((v || 0));
+      RETURN ((n < lo) ? lo : ((n > hi) ? hi : CLEAN_ZERO(n)));
+    }
+  }
+  > gradient gcdInt (params: ["aIn", "bIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET a = ABS_INT(TRUNC_INT((aIn || 1)));
+      LET b = ABS_INT(TRUNC_INT((bIn || 1)));
+      IF ((a == 0)) {
+        RETURN (b || 1);
+      }
+      IF ((b == 0)) {
+        RETURN (a || 1);
+      }
+      WHILE_BOUNDED ((b != 0), 1048576) {
+        LET t = (a % b);
+        SET a = b;
+        SET b = t;
+      }
+      RETURN (a || 1);
+    }
+  }
+  > gradient foldOctaveRatioLocal (params: ["numIn", "denIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = MAX_INT(1, ABS_INT(TRUNC_INT((numIn || 1))));
+      LET d = MAX_INT(1, ABS_INT(TRUNC_INT((denIn || 1))));
+      WHILE_BOUNDED (((n < d) && (n < 268435456)), 1048576) {
+        SET n = (n) * (2);
+      }
+      WHILE_BOUNDED (((n >= (2 * d)) && (d < 268435456)), 1048576) {
+        SET d = (d) * (2);
+      }
+      LET g = gcdInt(n, d);
+      RETURN [MAX_INT(1, TRUNC_DIV(n, g)), MAX_INT(1, TRUNC_DIV(d, g))];
+    }
+  }
+  > gradient sin256Q10 (params: ["idx256"], role: "diverge_view", export: false) {
+    = MESH {
+      LET k = (idx256 & 255);
+      LET q = SHR_U32(k, 6);
+      LET off = (k & 63);
+      IF ((q == 0)) {
+        RETURN HELIX_SIN_Q64[off];
+      }
+      IF ((q == 1)) {
+        RETURN HELIX_SIN_Q64[(64 - off)];
+      }
+      IF ((q == 2)) {
+        RETURN CLEAN_ZERO((-HELIX_SIN_Q64[off]));
+      }
+      RETURN CLEAN_ZERO((-HELIX_SIN_Q64[(64 - off)]));
+    }
+  }
+  > gradient sin16384Q10 (params: ["ph14"], role: "diverge_view", export: false) {
+    = MESH {
+      LET p = (ph14 & 16383);
+      LET idx = SHR_U32(p, 6);
+      LET frac = (p & 63);
+      LET y0 = sin256Q10(idx);
+      LET y1 = sin256Q10(((idx + 1) & 255));
+      RETURN CLEAN_ZERO((y0 + TRUNC_DIV(((y1 - y0) * frac), 64)));
+    }
+  }
+  > gradient stepSvfInt24Phi (params: ["sigIn", "stObj", "fQ10In", "qQ10In", "phiCarryFn", "remArr", "remBase"], role: "diverge_view", export: false) {
+    = MESH {
+      LET sig = TRUNC_INT((sigIn || 0));
+      LET fQ10 = clampInt((fQ10In || 128), 8, 420);
+      LET qQ10 = clampInt((qQ10In || 320), 220, 900);
+      LET bp0 = TRUNC_INT((stObj.bp || 0));
+      LET lp0 = TRUNC_INT((stObj.lp || 0));
+      LET qDamp = phiCarryFn((qQ10 * bp0), 1024, remArr, remBase);
+      LET hp = ((sig - lp0) - qDamp);
+      LET bp1 = clampInt((bp0 + phiCarryFn((fQ10 * hp), 1024, remArr, (remBase + 1))), -6800000, 6800000);
+      LET lp1 = clampInt((lp0 + phiCarryFn((fQ10 * bp1), 1024, remArr, (remBase + 2))), -6800000, 6800000);
+      SET stObj.hp = CLEAN_ZERO(hp);
+      SET stObj.bp = CLEAN_ZERO(bp1);
+      SET stObj.lp = CLEAN_ZERO(lp1);
+      RETURN stObj;
+    }
+  }
+  > gradient stepDcBlockQ18 (params: ["sigIn", "accQ18In"], role: "diverge_view", export: false) {
+    = MESH {
+      LET sig = TRUNC_INT((sigIn || 0));
+      LET acc = TRUNC_INT((accQ18In || 0));
+      LET diff18 = ((sig * 256) - acc);
+      LET step = ((diff18 >= 0) ? TRUNC_DIV((diff18 + 1024), 2048) : (-TRUNC_DIV(((-diff18) + 1024), 2048)));
+      IF (((step == 0) && (diff18 != 0))) {
+        SET step = ((diff18 > 0) ? 1 : -1);
+      }
+      LET nextAcc = (acc + step);
+      LET dcEst = ((nextAcc >= 0) ? TRUNC_DIV((nextAcc + 128), 256) : (-TRUNC_DIV(((-nextAcc) + 128), 256)));
+      RETURN [CLEAN_ZERO((sig - dcEst)), CLEAN_ZERO(nextAcc)];
+    }
+  }
+  > gradient crc16Lv1 (params: ["word16"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = 65535;
+      LET w = (word16 & 65535);
+      FOR b IN 0 ..< 16 {
+        LET bit = ((SHR_U32(w, b) ^ crc) & 1);
+        SET crc = SHR_U32(crc, 1);
+        IF (bit) {
+          SET crc = (crc) ^ (40961);
+        }
+      }
+      RETURN ((crc ^ 52891) & 65535);
+    }
+  }
+  > gradient byteToHex2 (params: ["bv"], role: "diverge_view", export: false) {
+    = MESH {
+      LET h = (bv & 255).toString(16).toUpperCase();
+      RETURN ((h.length < 2) ? ("0" + h) : h);
+    }
+  }
+  > gradient createCarrierTable256 (params: ["vocalChar"], role: "diverge_view", export: false) {
+    = MESH {
+      LET vc = clampInt(vocalChar, 0, 3);
+      LET tbl = NEW_I32(256);
+      LET raw = NEW_I32(256);
+      LET sumDC = 0;
+      LET w1 = ((vc == 3) ? 680 : ((vc == 0) ? 540 : 420));
+      LET w2 = ((vc == 3) ? 340 : ((vc == 2) ? 410 : 390));
+      LET w3 = ((vc == 3) ? 160 : ((vc == 2) ? 360 : 310));
+      LET w4 = ((vc == 3) ? 72 : ((vc == 2) ? 300 : 240));
+      LET w5 = ((vc == 3) ? 28 : ((vc == 2) ? 250 : 185));
+      LET w6 = ((vc == 3) ? 12 : ((vc == 2) ? 205 : 135));
+      LET w7 = ((vc == 3) ? 4 : ((vc == 2) ? 165 : 96));
+      LET w8 = ((vc == 3) ? 0 : ((vc == 2) ? 130 : 68));
+      LET w9 = ((vc == 2) ? 98 : ((vc == 1) ? 46 : 16));
+      LET w10 = ((vc == 2) ? 72 : ((vc == 1) ? 30 : 8));
+      LET norm = ((vc == 3) ? 1160 : ((vc == 2) ? 1620 : 1440));
+      FOR m IN 0 ..< 256 {
+        LET p = (m * 64);
+        LET sig = TRUNC_DIV(((((((((((sin16384Q10(p) * w1) + (sin16384Q10(((p * 2) & 16383)) * w2)) + (sin16384Q10(((p * 3) & 16383)) * w3)) + (sin16384Q10(((p * 4) & 16383)) * w4)) + (sin16384Q10(((p * 5) & 16383)) * w5)) + (sin16384Q10(((p * 6) & 16383)) * w6)) + (sin16384Q10(((p * 7) & 16383)) * w7)) + (sin16384Q10(((p * 8) & 16383)) * w8)) + (sin16384Q10(((p * 9) & 16383)) * w9)) + (sin16384Q10(((p * 10) & 16383)) * w10)), norm);
+        SET raw[m] = sig;
+        SET sumDC += sig;
+      }
+      LET meanDC = TRUNC_DIV(sumDC, 256);
+      FOR k IN 0 ..< 256 {
+        SET tbl[k] = clampInt((raw[k] - meanDC), -1024, 1024);
+      }
+      RETURN tbl;
+    }
+  }
+  > gradient isHex8UpperLv (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!s) || (s.length != 8))) {
+        RETURN false;
+      }
+      FOR i IN 0 ..< 8 {
+        LET cc = s.charCodeAt(i);
+        IF ((!(((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 70))))) {
+          RETURN false;
+        }
+      }
+      RETURN true;
+    }
+  }
+  > gradient hasBannedTokenLv (params: ["txt", "list"], role: "diverge_view", export: false) {
+    = MESH {
+      LET low = STR_VAL((txt || "")).toLowerCase();
+      FOR i IN 0 ..< list.length {
+        IF ((low.indexOf(list[i]) >= 0)) {
+          RETURN true;
+        }
+      }
+      RETURN false;
+    }
+  }
+  > gradient decodeLv12OrHex (params: ["codeOrHex"], primary: "decode", role: "diverge_view", export: false) {
+    = MESH {
+      IF ((TYPEOF(codeOrHex) == "string")) {
+        RETURN unpackPatchHex(codeOrHex).spec;
+      }
+      RETURN decodeLv12(codeOrHex);
+    }
+  }
+  > gradient normalizeSpec (params: ["specIn"], role: "diverge_view") {
+    = MESH {
+      LET s = (specIn || {});
+      RETURN { leadRole: clampInt(((s.leadRole == undefined) ? 0 : s.leadRole), 0, 3), vocalCharacter: clampInt(((s.vocalCharacter == undefined) ? 0 : s.vocalCharacter), 0, 3), prosodySource: clampInt(((s.prosodySource == undefined) ? 0 : s.prosodySource), 0, 3), articulation: clampInt(((s.articulation == undefined) ? 1 : s.articulation), 0, 3), breathPhrasing: clampInt(((s.breathPhrasing == undefined) ? 0 : s.breathPhrasing), 0, 3), mixPresence: clampInt(((s.mixPresence == undefined) ? 1 : s.mixPresence), 0, 3) };
+    }
+  }
+  > gradient encodeLv12 (params: ["specIn"], primary: "encode", role: "mesh") {
+    = MESH {
+      IF ((TYPEOF(specIn) == "number")) {
+        LET cNum = TRUNC_INT(specIn);
+        IF (((cNum < LV1_BASE) || (cNum >= LV1_LIMIT))) {
+          RAISE_RANGE((("dqf.lead_vocal: out-of-keyway LV1 code " + specIn) + " (expected 69632..73727)"));
+        }
+        RETURN cNum;
+      }
+      LET s = normalizeSpec(specIn);
+      LET idx12 = (((((((s.leadRole & 3) | SHL_I32((s.vocalCharacter & 3), 2)) | SHL_I32((s.prosodySource & 3), 4)) | SHL_I32((s.articulation & 3), 6)) | SHL_I32((s.breathPhrasing & 3), 8)) | SHL_I32((s.mixPresence & 3), 10)) & 4095);
+      RETURN (LV1_BASE + idx12);
+    }
+  }
+  > gradient decodeLv12 (params: ["codeIn"], role: "diverge_view") {
+    = MESH {
+      LET raw = TRUNC_INT(((codeIn == undefined) ? (LV1_BASE + 1088) : codeIn));
+      IF (((codeIn != undefined) && ((((TYPEOF(codeIn) != "number") || (!IS_SAFE_INT(codeIn))) || (raw < LV1_BASE)) || (raw >= LV1_LIMIT)))) {
+        RAISE_RANGE((("dqf.lead_vocal: out-of-keyway LV1 code " + codeIn) + " (expected 69632..73727)"));
+      }
+      LET idx12 = (raw - LV1_BASE);
+      LET w = (LV1_BASE + idx12);
+      LET leadRole = (idx12 & 3);
+      LET vocalCharacter = (SHR_U32(idx12, 2) & 3);
+      LET prosodySource = (SHR_U32(idx12, 4) & 3);
+      LET articulation = (SHR_U32(idx12, 6) & 3);
+      LET breathPhrasing = (SHR_U32(idx12, 8) & 3);
+      LET mixPresence = (SHR_U32(idx12, 10) & 3);
+      RETURN { code: w, leadRole: leadRole, vocalCharacter: vocalCharacter, prosodySource: prosodySource, articulation: articulation, breathPhrasing: breathPhrasing, mixPresence: mixPresence, presencePct: PRESENCE_PCT_4[mixPresence], carveQ10: ((mixPresence == 3) ? 768 : 812) };
+    }
+  }
+  > gradient packPatchHex (params: ["specOrCode"], role: "diverge_view") {
+    = MESH {
+      LET code = ((TYPEOF(specOrCode) == "number") ? encodeLv12(specOrCode) : encodeLv12((specOrCode || {})));
+      LET idx12 = ((code - LV1_BASE) & 4095);
+      LET word16 = (LV1_WIRE_TAG | idx12);
+      LET tag16 = crc16Lv1(word16);
+      RETURN (((("LV1" + byteToHex2((SHR_U32(word16, 8) & 255))) + byteToHex2((word16 & 255))) + byteToHex2((SHR_U32(tag16, 8) & 255))) + byteToHex2((tag16 & 255)));
+    }
+  }
+  > gradient unpackPatchHex (params: ["patchStr"], role: "diverge_view") {
+    = MESH {
+      LET s = STR_VAL((patchStr || "")).trim().toUpperCase();
+      IF ((((s.length != 11) || (s.slice(0, 3) != "LV1")) || (!isHex8UpperLv(s.slice(3))))) {
+        RETURN { valid: 0, healed: 0, flippedBit: -1, distance: -1, code: encodeLv12({}), spec: normalizeSpec({}) };
+      }
+      LET buf = NEW_U8(4);
+      FOR bi IN 0 ..< 4 {
+        SET buf[bi] = (PARSE_INT16(s.slice((3 + (bi * 2)), (5 + (bi * 2)))) & 255);
+      }
+      LET w0 = ((SHL_I32(buf[0], 8) | buf[1]) & 65535);
+      LET c0 = ((SHL_I32(buf[2], 8) | buf[3]) & 65535);
+      IF ((((w0 & 61440) == LV1_WIRE_TAG) && (crc16Lv1(w0) == c0))) {
+        LET exactCode = (LV1_BASE + (w0 & 4095));
+        RETURN { valid: 1, healed: 0, flippedBit: -1, distance: 0, code: exactCode, spec: decodeLv12(exactCode) };
+      }
+      FOR bit IN 0 ..< 32 {
+        LET byteIdx = SHR_U32(bit, 3);
+        LET mask = SHL_I32(1, (7 - (bit & 7)));
+        SET buf[byteIdx] = (buf[byteIdx]) ^ (mask);
+        LET candW = ((SHL_I32(buf[0], 8) | buf[1]) & 65535);
+        LET candC = ((SHL_I32(buf[2], 8) | buf[3]) & 65535);
+        SET buf[byteIdx] = (buf[byteIdx]) ^ (mask);
+        IF ((((candW & 61440) == LV1_WIRE_TAG) && (crc16Lv1(candW) == candC))) {
+          LET healedCode = (LV1_BASE + (candW & 4095));
+          RETURN { valid: 1, healed: 1, flippedBit: bit, distance: 1, code: healedCode, spec: decodeLv12(healedCode) };
+        }
+      }
+      RETURN { valid: 0, healed: 0, flippedBit: -1, distance: -1, code: encodeLv12({}), spec: normalizeSpec({}) };
+    }
+  }
+  > gradient unpackAndHealPatchHex (params: ["rawStr"], role: "diverge_view") {
+    = MESH {
+      LET r = unpackPatchHex(rawStr);
+      LET isOk = BOOL_VAL((r && r.valid));
+      RETURN { ok: isOk, valid: (isOk ? 1 : 0), healed: BOOL_VAL((isOk && r.healed)), code: r.code, spec: r.spec, decoded: r.spec, healedBit: ((isOk && r.healed) ? r.flippedBit : -1), flippedBit: ((isOk && r.healed) ? r.flippedBit : -1), hex: packPatchHex(r.code) };
+    }
+  }
+  > gradient getPresetById (params: ["presetId"], role: "diverge_view") {
+    = MESH {
+      LET want = STR_VAL((presetId || "")).trim().toLowerCase();
+      FOR i IN 0 ..< LV_PRESETS_6.length {
+        IF ((LV_PRESETS_6[i].id == want)) {
+          RETURN LV_PRESETS_6[i];
+        }
+      }
+      RETURN LV_PRESETS_6[0];
+    }
+  }
+  > gradient circDistTenths (params: ["cA", "cB"], role: "diverge_view", export: false) {
+    = MESH {
+      LET diff = (ABS_INT((TRUNC_INT((cA || 0)) - TRUNC_INT((cB || 0)))) % 12000);
+      RETURN ((diff > 6000) ? (12000 - diff) : diff);
+    }
+  }
+  > gradient pickVocalChordSafeRatio (params: ["candRatio", "chordStage", "chordCents", "stepChoice"], role: "diverge_view", export: false) {
+    = MESH {
+      LET ch = (chordStage || { rootNum: 1, rootDen: 1, minor: false });
+      LET rN = MAX_INT(1, TRUNC_INT((ch.rootNum || 1)));
+      LET rD = MAX_INT(1, TRUNC_INT((ch.rootDen || 1)));
+      IF ((IS_ARRAY(candRatio) && (candRatio.length >= 2))) {
+        LET foldedC = foldOctaveRatioLocal(candRatio[0], candRatio[1]);
+        LET cTenths = hxPort.ops.approxCentsTenthsRatio(foldedC[0], foldedC[1]);
+        LET clash = false;
+        FOR ci IN 0 ..< chordCents.length {
+          LET d = circDistTenths(cTenths, chordCents[ci]);
+          IF (((d >= 160) && (d <= 1380))) {
+            SET clash = true;
+            BREAK;
+          }
+        }
+        IF ((!clash)) {
+          RETURN foldedC;
+        }
+      }
+      LET pool = (ch.minor ? [[1, 1], [6, 5], [3, 2], [9, 8], [4, 3]] : [[1, 1], [5, 4], [3, 2], [9, 8], [5, 3]]);
+      LET idx = (ABS_INT(TRUNC_INT((stepChoice || 0))) % pool.length);
+      FOR k IN 0 ..< pool.length {
+        LET rel = pool[((idx + k) % pool.length)];
+        LET home = foldOctaveRatioLocal((rN * rel[0]), (rD * rel[1]));
+        LET hC = hxPort.ops.approxCentsTenthsRatio(home[0], home[1]);
+        LET bad = false;
+        FOR j IN 0 ..< chordCents.length {
+          LET dj = circDistTenths(hC, chordCents[j]);
+          IF (((dj >= 160) && (dj <= 1380))) {
+            SET bad = true;
+            BREAK;
+          }
+        }
+        IF ((!bad)) {
+          RETURN home;
+        }
+      }
+      RETURN foldOctaveRatioLocal(rN, rD);
+    }
+  }
+  > gradient planLeadVocalLayer (params: ["planIn", "lvCode12In", "optIxProfile"], role: "diverge_view") {
+    = MESH {
+      LET plan = (planIn || {});
+      LET lvCfg = decodeLv12(lvCode12In);
+      LET grid = hxPort.ops.compileBarOccupancyGrid(plan);
+      LET barCount = grid.bars.length;
+      LET activeBarMask = NEW_U8(barCount);
+      LET breathingTailMask = NEW_U8(barCount);
+      IF ((((lvCfg.leadRole == 0) || (!IS_ARRAY(plan.phrases))) || (!IS_ARRAY(plan.events)))) {
+        RETURN { active: 0, lvCode12: lvCfg.code, patchHex: packPatchHex(lvCfg.code), syllableCount: 0, activeBars: 0, breathingBars: 0, carveQ10: 1024, activeBarMask: activeBarMask, breathingTailMask: breathingTailMask };
+      }
+      LET ixProf = (optIxProfile || {});
+      LET voxBias = ((ixProf.voxBias != undefined) ? clampInt(ixProf.voxBias, -24, 24) : 0);
+      LET lyricTokens = ((IS_ARRAY(plan.lyricTokens) && (plan.lyricTokens.length >= 2)) ? plan.lyricTokens : null);
+      LET useRosettaTokens = BOOL_VAL((lyricTokens && ((lvCfg.prosodySource == 0) || (lvCfg.prosodySource == 1))));
+      LET seedU32 = TO_U32(TRUNC_INT((plan.generatorSeedU32 || 2654435769)));
+      LET hasBridgeSolo = NEW_U8(barCount);
+      LET ch1HooksByBar = [];
+      FOR z IN 0 ..< barCount {
+        CALL ch1HooksByBar.push([]);
+      }
+      FOR e0 IN 0 ..< plan.events.length {
+        LET ev0 = plan.events[e0];
+        IF (((!ev0) || (ev0.kind != "riff_note"))) {
+          CONTINUE;
+        }
+        LET bp0 = ((ev0.phraseIdx != undefined) ? TRUNC_INT(ev0.phraseIdx) : -1);
+        IF (((bp0 < 0) || (bp0 >= barCount))) {
+          CONTINUE;
+        }
+        IF ((ev0.role == "hx_bridge_solo")) {
+          SET hasBridgeSolo[bp0] = 1;
+        } ELIF ((((!ev0.overdubChannel) || (ev0.overdubChannel == 1)) && (!ev0.palm))) {
+          CALL ch1HooksByBar[bp0].push(ev0);
+        }
+      }
+      LET tokCursor = 0;
+      LET curSec = "";
+      LET barInSec = 0;
+      LET addedSyllables = [];
+      LET activeBarsCnt = 0;
+      LET breathingBarsCnt = 0;
+      FOR b IN 0 ..< barCount {
+        LET bar = grid.bars[b];
+        LET ph = (plan.phrases[b] || {});
+        LET sk = bar.secKind;
+        IF ((sk != curSec)) {
+          SET curSec = sk;
+          SET barInSec = 0;
+        } ELSE {
+          SET barInSec += 1;
+        }
+        IF (((bar.stopTimeDrop > 0) || (hasBridgeSolo[b] == 1))) {
+          CONTINUE;
+        }
+        IF ((sk == "intro")) {
+          CONTINUE;
+        }
+        IF (((sk == "bridge") && (lvCfg.leadRole < 3))) {
+          CONTINUE;
+        }
+        IF (((sk == "outro") && (lvCfg.leadRole < 3))) {
+          CONTINUE;
+        }
+        LET isChorus = ((((sk == "chorus1") || (sk == "chorus2")) || (sk == "chorus3")) || (sk == "climax"));
+        LET isVerseOrPre = ((((sk == "verse1") || (sk == "verse2")) || (sk == "prechorus")) || (sk == "breakdown"));
+        LET roleAllows = ((lvCfg.leadRole == 1) ? isChorus : ((lvCfg.leadRole == 2) ? (isChorus || isVerseOrPre) : true));
+        IF ((!roleAllows)) {
+          CONTINUE;
+        }
+        IF (((((bar.stemMask8 & 64) == 0) && (!isChorus)) && (lvCfg.leadRole < 2))) {
+          CONTINUE;
+        }
+        LET bLen = bar.pulses;
+        LET takesBreathTail = false;
+        IF ((lvCfg.breathPhrasing == 0)) {
+          SET takesBreathTail = ((barInSec & 1) == 1);
+        } ELIF ((lvCfg.breathPhrasing == 1)) {
+          SET takesBreathTail = ((barInSec & 3) == 3);
+        } ELIF ((lvCfg.breathPhrasing == 2)) {
+          SET takesBreathTail = true;
+        } ELSE {
+          SET takesBreathTail = (((barInSec & 3) == 3) && (!isChorus));
+        }
+        LET breathRestPulses = (takesBreathTail ? ((lvCfg.breathPhrasing == 2) ? MAX_INT(2, (TRUNC_DIV(bLen, 2) - 1)) : 2) : (bar.isSectionEndBar ? 1 : 0));
+        LET singLimit = MAX_INT(2, (bLen - breathRestPulses));
+        IF (takesBreathTail) {
+          SET breathingTailMask[b] = 1;
+          SET breathingBarsCnt += 1;
+        }
+        LET hooksHere = ch1HooksByBar[b];
+        LET pCursor = ((((isVerseOrPre && ((barInSec & 1) == 0)) && (lvCfg.prosodySource == 3)) && (bLen >= 6)) ? 1 : 0);
+        LET sylInBar = 0;
+        LET barMix = prngPort.ops.mixU32(TO_U32((seedU32 ^ ((b + 1) * 2246822519))));
+        WHILE_BOUNDED ((pCursor < singLimit), 1048576) {
+          LET rem = (singLimit - pCursor);
+          LET tok = (useRosettaTokens ? lyricTokens[(tokCursor % lyricTokens.length)] : null);
+          IF (tok) {
+            SET tokCursor += 1;
+          }
+          LET isNoun = (tok ? ((tok.kind == "noun") || ((tok.op >= 1) && (tok.op <= 10))) : ((sylInBar & 1) == 0));
+          LET opNum = (tok ? clampInt((tok.op || 1), 1, 15) : ((SHR_U32(barMix, ((sylInBar * 3) & 15)) & 7) + 1));
+          LET durP = ((lvCfg.articulation == 3) ? 1 : (isNoun ? MIN_INT(rem, (((isChorus && (pCursor == 0)) && (rem >= 3)) ? 3 : MIN_INT(2, rem))) : MIN_INT(rem, (((rem >= 3) && ((opNum & 1) == 0)) ? 2 : 1))));
+          IF (((voxBias < -8) && (durP < rem))) {
+            SET durP = MIN_INT(rem, (durP + 1));
+          }
+          LET candRatio = null;
+          IF (((tok && IS_ARRAY(tok.ratio)) && (lvCfg.prosodySource != 2))) {
+            LET chR = bar.chordStage;
+            SET candRatio = foldOctaveRatioLocal(((chR.rootNum || 1) * tok.ratio[0]), ((chR.rootDen || 1) * tok.ratio[1]));
+          } ELIF (((hooksHere.length > 0) && (lvCfg.prosodySource != 3))) {
+            LET hk = hooksHere[(sylInBar % hooksHere.length)];
+            SET candRatio = hk.ratio;
+          }
+          LET safeRatio = pickVocalChordSafeRatio(candRatio, bar.chordStage, bar.chordCents, ((opNum + sylInBar) + b));
+          LET vowelIdx = (isChorus ? ((opNum + sylInBar) % 3) : (((opNum + b) + sylInBar) % 5));
+          LET nextVowelIdx = (((durP >= 2) && (((lvCfg.vocalCharacter == 2) || (lvCfg.vocalCharacter == 3)) || (!isNoun))) ? ((vowelIdx + 1) % 5) : vowelIdx);
+          LET consKind = 0;
+          IF ((lvCfg.articulation >= 1)) {
+            IF ((((pCursor == 0) || (!isNoun)) || (lvCfg.articulation == 3))) {
+              SET consKind = ((((opNum + sylInBar) & 1) == 0) ? 1 : 2);
+            }
+          }
+          LET hasIntakeBreath = BOOL_VAL(((sylInBar == 0) && ((barInSec == 0) || ((b > 0) && (breathingTailMask[(b - 1)] == 1)))));
+          LET useScoop = BOOL_VAL((((lvCfg.articulation == 2) || (((!isNoun) && (lvCfg.articulation >= 1)) && (durP >= 2))) && ((sylInBar == 0) || isChorus)));
+          CALL addedSyllables.push({ kind: "lv_vocal_note", overdubChannel: 7, mvt: ph.mvt, secKind: sk, loud: BOOL_VAL(isChorus), stemMask8: (bar.stemMask8 | 64), phraseIdx: b, pulse: (bar.startPulse + pCursor), relPulse: pCursor, durPulses: durP, ratio: safeRatio, vowelIdx: vowelIdx, nextVowelIdx: nextVowelIdx, consKind: consKind, scoopOn: (useScoop ? 1 : 0), intakeBreath: (hasIntakeBreath ? 1 : 0), chordStage: bar.chordStage, chordChangesNextBar: BOOL_VAL(bar.chordChangesNextBar), lvGainPct: clampInt(TRUNC_DIV(((isChorus ? 42 : 36) * lvCfg.presencePct), 100), 20, 62) });
+          SET sylInBar += 1;
+          SET pCursor += durP;
+          IF (((((!isChorus) && (lvCfg.articulation == 3)) && ((pCursor + 1) < singLimit)) && ((sylInBar & 1) == 1))) {
+            SET pCursor += 1;
+          }
+        }
+        IF ((sylInBar > 0)) {
+          SET activeBarMask[b] = 1;
+          SET activeBarsCnt += 1;
+        }
+      }
+      FOR sIdx IN 0 ..< addedSyllables.length {
+        CALL plan.events.push(addedSyllables[sIdx]);
+      }
+      FOR esi IN 1 ..< plan.events.length {
+        LET curEv = plan.events[esi];
+        LET rCur = ((curEv.kind == "chord_pad") ? 0 : ((curEv.kind == "hx_ear_candy") ? 1 : 2));
+        LET esj = (esi - 1);
+        WHILE_BOUNDED ((esj >= 0), 1048576) {
+          LET prevEv = plan.events[esj];
+          LET rPrev = ((prevEv.kind == "chord_pad") ? 0 : ((prevEv.kind == "hx_ear_candy") ? 1 : 2));
+          IF (((prevEv.pulse > curEv.pulse) || ((prevEv.pulse == curEv.pulse) && (rPrev > rCur)))) {
+            SET plan.events[(esj + 1)] = prevEv;
+            SET esj -= 1;
+          } ELSE {
+            BREAK;
+          }
+        }
+        SET plan.events[(esj + 1)] = curEv;
+      }
+      LET activeBarList = [];
+      LET breathBarList = [];
+      FOR bi2 IN 0 ..< barCount {
+        IF (activeBarMask[bi2]) {
+          CALL activeBarList.push(bi2);
+        }
+        IF (breathingTailMask[bi2]) {
+          CALL breathBarList.push(bi2);
+        }
+      }
+      SET plan.lvCode12 = lvCfg.code;
+      SET plan.leadVocalPlan = { active: ((activeBarsCnt > 0) ? 1 : 0), lvCode12: lvCfg.code, syllableCount: addedSyllables.length, activeBars: activeBarsCnt, breathingBars: breathingBarsCnt, carveQ10: lvCfg.carveQ10, activeBarIndices: activeBarList, breathingBarIndices: breathBarList };
+      RETURN { active: ((activeBarsCnt > 0) ? 1 : 0), lvCode12: lvCfg.code, patchHex: packPatchHex(lvCfg.code), syllableCount: addedSyllables.length, activeBars: activeBarsCnt, breathingBars: breathingBarsCnt, carveQ10: lvCfg.carveQ10, activeBarMask: activeBarMask, breathingTailMask: breathingTailMask };
+    }
+  }
+  > gradient renderLeadVocalSyllableInt24 (params: ["sylSpec", "pulseMsIn", "lvCode12In", "tonicHzIn", "gainBpsIn", "seedU32In"], role: "diverge_view") {
+    = MESH {
+      LET lvCfg = decodeLv12(lvCode12In);
+      LET syl = (sylSpec || {});
+      LET pulseMs = clampInt((pulseMsIn || 240), 35, 1500);
+      LET durP = clampInt((syl.durPulses || 1), 1, 16);
+      LET isStaccato = (lvCfg.articulation == 3);
+      LET noteMs = clampInt((TRUNC_DIV(((durP * pulseMs) * (isStaccato ? 76 : 96)), 100) + (syl.intakeBreath ? 24 : 0)), 55, 6000);
+      LET nSamples = MAX_INT(256, TRUNC_DIV((SAMPLE_RATE * noteMs), 1000));
+      LET pcmL = NEW_I32(nSamples);
+      LET pcmR = NEW_I32(nSamples);
+      IF ((lvCfg.leadRole == 0)) {
+        RETURN { pcmL: pcmL, pcmR: pcmR, peak: 0 };
+      }
+      LET tonicT = (clampInt((tonicHzIn || 147), 55, 880) * 10);
+      LET rat = (IS_ARRAY(syl.ratio) ? syl.ratio : [1, 1]);
+      LET freqT = MAX_INT(320, TRUNC_DIV((tonicT * MAX_INT(1, TRUNC_INT((rat[0] || 1)))), MAX_INT(1, TRUNC_INT((rat[1] || 1)))));
+      LET loTess = ((lvCfg.vocalCharacter == 1) ? 2200 : 1850);
+      LET hiTess = ((lvCfg.vocalCharacter == 1) ? 6600 : 5800);
+      WHILE_BOUNDED ((freqT < loTess), 1048576) {
+        SET freqT = (freqT) * (2);
+      }
+      WHILE_BOUNDED ((freqT > hiTess), 1048576) {
+        SET freqT = TRUNC_DIV(freqT, 2);
+      }
+      LET glotEntry = fsPort.ops.getVocalGlottalWave2048(lvCfg.vocalCharacter);
+      LET tSize = glotEntry.tableSize;
+      LET tMask = (tSize - 1);
+      LET wrapMod20 = (tSize * 1048576);
+      LET baseStep20 = MAX_INT(1024, TRUNC_DIV(((freqT * wrapMod20) + 240000), (SAMPLE_RATE * 10)));
+      LET nasalInc = MAX_INT(16, TRUNC_DIV((2800 * 16777216), (SAMPLE_RATE * 10)));
+      LET gainBps = clampInt((gainBpsIn || 7800), 800, 9800);
+      LET intakeSamples = (syl.intakeBreath ? TRUNC_DIV((SAMPLE_RATE * 24), 1000) : 0);
+      LET consKind = clampInt((syl.consKind || 0), 0, 2);
+      LET consSamples = ((consKind == 1) ? TRUNC_DIV((SAMPLE_RATE * 22), 1000) : ((consKind == 2) ? TRUNC_DIV((SAMPLE_RATE * 30), 1000) : 0));
+      LET vowelStart = MIN_INT(TRUNC_DIV(nSamples, 3), (intakeSamples + TRUNC_DIV(consSamples, 2)));
+      LET scoopSamples = (syl.scoopOn ? TRUNC_DIV((SAMPLE_RATE * 44), 1000) : 0);
+      LET vibDelay = TRUNC_DIV((SAMPLE_RATE * 175), 1000);
+      LET vibRamp = TRUNC_DIV((SAMPLE_RATE * 140), 1000);
+      LET atkSamples = MAX_INT(96, TRUNC_DIV((SAMPLE_RATE * ((lvCfg.vocalCharacter == 3) ? 38 : 18)), 1000));
+      LET relSamples = MAX_INT(192, TRUNC_DIV((SAMPLE_RATE * (isStaccato ? 28 : 42)), 1000));
+      LET vA = VOWEL_SVF_5[clampInt((syl.vowelIdx || 0), 0, 4)];
+      LET vB = VOWEL_SVF_5[clampInt(((syl.nextVowelIdx == undefined) ? (syl.vowelIdx || 0) : syl.nextVowelIdx), 0, 4)];
+      LET svf1L = { bp: 0, lp: 0, hp: 0 };
+      LET svf2L = { bp: 0, lp: 0, hp: 0 };
+      LET svf3L = { bp: 0, lp: 0, hp: 0 };
+      LET svf1R = { bp: 0, lp: 0, hp: 0 };
+      LET svf2R = { bp: 0, lp: 0, hp: 0 };
+      LET svf3R = { bp: 0, lp: 0, hp: 0 };
+      LET singSvfL = { bp: 0, lp: 0, hp: 0 };
+      LET singSvfR = { bp: 0, lp: 0, hp: 0 };
+      LET consSvf = { bp: 0, lp: 0, hp: 0 };
+      LET remSvf = NEW_I32(30);
+      LET dcAccL = 0;
+      LET dcAccR = 0;
+      LET rng = TO_U32(((TO_U32((seedU32In || 2654435769)) ^ TO_U32((lvCfg.code * 40503))) ^ (freqT * 193)));
+      IF ((rng == 0)) {
+        SET rng = 2654435769;
+      }
+      LET phMain20 = ((prngPort.ops.mixU32(rng) & tMask) * 1048576);
+      LET phDouble20 = ((phMain20 + (512 * 1048576)) % wrapMod20);
+      LET phNasal = 0;
+      LET env20 = 1048576;
+      LET glotBodyEnv20 = 1048576;
+      LET tauSustain = MAX_INT(4800, (nSamples * 2));
+      LET peak = 0;
+      FOR i IN 0 ..< nSamples {
+        SET rng = prngPort.stepFwd(rng);
+        LET nMix = prngPort.ops.mixU32(rng);
+        LET white24 = (((nMix & 4095) - 2048) * 512);
+        LET intakeSig24 = 0;
+        IF ((i < intakeSamples)) {
+          CALL stepSvfInt24Phi(white24, consSvf, 260, 440, fsPort.ops.phiCarryDivInto, remSvf, 24);
+          LET inWin = ((i < SAR_I32(intakeSamples, 1)) ? TRUNC_DIV((i * 1024), MAX_INT(1, SAR_I32(intakeSamples, 1))) : TRUNC_DIV(((intakeSamples - i) * 1024), MAX_INT(1, SAR_I32(intakeSamples, 1))));
+          SET intakeSig24 = TRUNC_DIV((TRUNC_DIV((consSvf.bp * inWin), 1024) * 165), 1024);
+        }
+        LET consSig24 = 0;
+        LET cAge = (i - intakeSamples);
+        IF ((((consKind > 0) && (cAge >= 0)) && (cAge < consSamples))) {
+          LET cEnv = TRUNC_DIV(((consSamples - cAge) * 1024), MAX_INT(1, consSamples));
+          IF ((consKind == 1)) {
+            CALL stepSvfInt24Phi(white24, consSvf, 392, 340, fsPort.ops.phiCarryDivInto, remSvf, 24);
+            SET consSig24 = TRUNC_DIV((TRUNC_DIV(((consSvf.bp + TRUNC_DIV(consSvf.hp, 2)) * cEnv), 1024) * 240), 1024);
+          } ELSE {
+            LET pNas = (SHR_U32(phNasal, 10) & 16383);
+            SET phNasal = ((phNasal + nasalInc) & 16777215);
+            SET consSig24 = TRUNC_DIV((TRUNC_DIV(((sin16384Q10(pNas) * 2048) * cEnv), 1024) * 310), 1024);
+          }
+        }
+        LET vAge = (i - vowelStart);
+        LET vowL24 = 0;
+        LET vowR24 = 0;
+        IF ((vAge >= 0)) {
+          LET pitchDeltaQ15 = 0;
+          IF (((scoopSamples > 0) && (vAge < scoopSamples))) {
+            SET pitchDeltaQ15 -= TRUNC_DIV((660 * (scoopSamples - vAge)), scoopSamples);
+          }
+          IF (((vAge > vibDelay) && (lvCfg.articulation != 3))) {
+            LET vbAge = (vAge - vibDelay);
+            LET vbDepth = ((vbAge < vibRamp) ? TRUNC_DIV((vbAge * 185), vibRamp) : 185);
+            LET vbIdx = (TRUNC_DIV((vbAge * 1331), SAMPLE_RATE) & 255);
+            SET pitchDeltaQ15 += SAR_I32((sin256Q10(vbIdx) * vbDepth), 10);
+          }
+          LET curStep20 = (baseStep20 + TRUNC_DIV((baseStep20 * pitchDeltaQ15), 32768));
+          LET dblStep20 = (curStep20 + MAX_INT(1, TRUNC_DIV(curStep20, 1024)));
+          LET idxM = (TRUNC_DIV(phMain20, 1048576) & tMask);
+          LET fracM = (TRUNC_DIV(phMain20, 1024) & 1023);
+          LET idxD = (TRUNC_DIV(phDouble20, 1048576) & tMask);
+          LET fracD = (TRUNC_DIV(phDouble20, 1024) & 1023);
+          LET gAtkM = fsPort.ops.readHermiteWaveInt24(glotEntry.attackWave, tMask, idxM, fracM);
+          LET gBodM = fsPort.ops.readHermiteWaveInt24(glotEntry.bodyWave, tMask, idxM, fracM);
+          LET gMix10 = SHR_U32(glotBodyEnv20, 10);
+          LET sM24 = (gBodM + TRUNC_DIV(((gAtkM - gBodM) * gMix10), 1024));
+          LET sD24 = fsPort.ops.readHermiteWaveInt24(glotEntry.bodyWave, tMask, idxD, fracD);
+          IF ((glotBodyEnv20 > 1024)) {
+            SET glotBodyEnv20 -= MAX_INT(1, TRUNC_DIV(glotBodyEnv20, 8400));
+          }
+          SET phMain20 += curStep20;
+          IF ((phMain20 >= wrapMod20)) {
+            SET phMain20 = (phMain20) % (wrapMod20);
+          }
+          SET phDouble20 += dblStep20;
+          IF ((phDouble20 >= wrapMod20)) {
+            SET phDouble20 = (phDouble20) % (wrapMod20);
+          }
+          LET breathAir24 = ((lvCfg.vocalCharacter == 3) ? TRUNC_DIV((white24 * 125), 1024) : TRUNC_DIV((white24 * 24), 1024));
+          LET srcL24 = (TRUNC_DIV(((sM24 * 790) + (sD24 * 234)), 1024) + breathAir24);
+          LET srcR24 = (TRUNC_DIV(((sM24 * 750) + (sD24 * 274)), 1024) - TRUNC_DIV(breathAir24, 2));
+          IF (((lvCfg.vocalCharacter == 1) || (lvCfg.vocalCharacter == 2))) {
+            SET srcL24 = TRUNC_DIV((srcL24 * 2900000), (2100000 + ABS_INT(srcL24)));
+            SET srcR24 = TRUNC_DIV((srcR24 * 2900000), (2100000 + ABS_INT(srcR24)));
+          }
+          LET morphQ10 = MIN_INT(1024, TRUNC_DIV((vAge * 1024), MAX_INT(1, (nSamples - vowelStart))));
+          LET f1 = (vA[0] + SAR_I32(((vB[0] - vA[0]) * morphQ10), 10));
+          LET f2 = (vA[1] + SAR_I32(((vB[1] - vA[1]) * morphQ10), 10));
+          LET f3 = (vA[2] + SAR_I32(((vB[2] - vA[2]) * morphQ10), 10));
+          LET gChest = (vA[3] + SAR_I32(((vB[3] - vA[3]) * morphQ10), 10));
+          LET qForm = ((lvCfg.vocalCharacter == 2) ? 245 : 315);
+          CALL stepSvfInt24Phi(srcL24, svf1L, f1, qForm, fsPort.ops.phiCarryDivInto, remSvf, 0);
+          CALL stepSvfInt24Phi(srcL24, svf2L, f2, qForm, fsPort.ops.phiCarryDivInto, remSvf, 3);
+          CALL stepSvfInt24Phi(srcL24, svf3L, f3, 335, fsPort.ops.phiCarryDivInto, remSvf, 6);
+          CALL stepSvfInt24Phi(srcL24, singSvfL, 378, 295, fsPort.ops.phiCarryDivInto, remSvf, 9);
+          CALL stepSvfInt24Phi(srcR24, svf1R, MIN_INT(410, (f1 + 2)), qForm, fsPort.ops.phiCarryDivInto, remSvf, 12);
+          CALL stepSvfInt24Phi(srcR24, svf2R, MAX_INT(20, (f2 - 3)), qForm, fsPort.ops.phiCarryDivInto, remSvf, 15);
+          CALL stepSvfInt24Phi(srcR24, svf3R, MIN_INT(410, (f3 + 2)), 335, fsPort.ops.phiCarryDivInto, remSvf, 18);
+          CALL stepSvfInt24Phi(srcR24, singSvfR, 378, 295, fsPort.ops.phiCarryDivInto, remSvf, 21);
+          LET gSing = ((lvCfg.vocalCharacter == 1) ? 370 : ((lvCfg.vocalCharacter == 2) ? 330 : 240));
+          LET rawVL24 = TRUNC_DIV((((((svf1L.lp * gChest) + (svf1L.bp * 610)) + (svf2L.bp * 490)) + (svf3L.bp * 270)) + (singSvfL.bp * gSing)), 1024);
+          LET rawVR24 = TRUNC_DIV((((((svf1R.lp * gChest) + (svf1R.bp * 610)) + (svf2R.bp * 490)) + (svf3R.bp * 270)) + (singSvfR.bp * gSing)), 1024);
+          SET env20 = MAX_INT(327680, (env20 - MAX_INT(1, TRUNC_DIV(env20, tauSustain))));
+          LET atk10 = ((vAge < atkSamples) ? TRUNC_DIV((vAge * 1024), atkSamples) : 1024);
+          LET sus10 = SAR_I32((atk10 * SHR_U32(env20, 10)), 10);
+          SET vowL24 = TRUNC_DIV((rawVL24 * sus10), 1024);
+          SET vowR24 = TRUNC_DIV((rawVR24 * sus10), 1024);
+        }
+        LET sumL24 = ((vowL24 + consSig24) + intakeSig24);
+        LET sumR24 = ((vowR24 + consSig24) + intakeSig24);
+        LET dcL = stepDcBlockQ18(sumL24, dcAccL);
+        LET dcR = stepDcBlockQ18(sumR24, dcAccR);
+        SET dcAccL = dcL[1];
+        SET dcAccR = dcR[1];
+        LET rel10 = (((nSamples - i) < relSamples) ? TRUNC_DIV(((nSamples - i) * 1024), relSamples) : 1024);
+        LET softL24 = TRUNC_DIV((dcL[0] * 4800000), (2600000 + ABS_INT(dcL[0])));
+        LET softR24 = TRUNC_DIV((dcR[0] * 4800000), (2600000 + ABS_INT(dcR[0])));
+        LET endL24 = TRUNC_DIV((softL24 * rel10), 1024);
+        LET endR24 = TRUNC_DIV((softR24 * rel10), 1024);
+        LET outL = clampInt(fsPort.ops.phiCarryDivInto((endL24 * gainBps), 10000, remSvf, 27), (-INT24_MAX), INT24_MAX);
+        LET outR = clampInt(fsPort.ops.phiCarryDivInto((endR24 * gainBps), 10000, remSvf, 28), (-INT24_MAX), INT24_MAX);
+        SET pcmL[i] = outL;
+        SET pcmR[i] = outR;
+        LET mag = MAX_INT(ABS_INT(outL), ABS_INT(outR));
+        IF ((mag > peak)) {
+          SET peak = mag;
+        }
+      }
+      SET pcmL[0] = 0;
+      SET pcmR[0] = 0;
+      RETURN { pcmL: pcmL, pcmR: pcmR, peak: peak };
+    }
+  }
+  > gradient applyVocalPocketCarveToRangeInt24 (params: ["bufL", "bufR", "startSample", "endSample", "carveQ10In"], role: "diverge_view") {
+    = MESH {
+      IF (((!bufL) || (!bufR))) {
+        RETURN;
+      }
+      LET carveQ10 = clampInt(((carveQ10In == undefined) ? 812 : carveQ10In), 640, 1024);
+      LET dipWeightQ10 = (1024 - carveQ10);
+      IF ((dipWeightQ10 <= 0)) {
+        RETURN;
+      }
+      LET s0 = MAX_INT(0, TRUNC_INT((startSample || 0)));
+      LET s1 = MIN_INT(bufL.length, MIN_INT(bufR.length, TRUNC_INT((endSample || 0))));
+      IF ((s1 <= s0)) {
+        RETURN;
+      }
+      LET bpL = 0;
+      LET lpL = 0;
+      LET bpR = 0;
+      LET lpR = 0;
+      LET fadeLen = MIN_INT(384, MAX_INT(1, SAR_I32((s1 - s0), 2)));
+      FOR i IN s0 ..< s1 {
+        LET xL = bufL[i];
+        LET xR = bufR[i];
+        LET bp0L = bpL;
+        LET bp0R = bpR;
+        LET hpL = ((xL - lpL) - bp0L);
+        SET bpL = (bp0L + SAR_I32((242 * hpL), 10));
+        SET lpL = (lpL + SAR_I32((242 * bpL), 10));
+        LET hpR = ((xR - lpR) - bp0R);
+        SET bpR = (bp0R + SAR_I32((242 * hpR), 10));
+        SET lpR = (lpR + SAR_I32((242 * bpR), 10));
+        LET win10 = 1024;
+        IF (((i - s0) < fadeLen)) {
+          SET win10 = TRUNC_DIV(((i - s0) * 1024), fadeLen);
+        } ELIF (((s1 - i) < fadeLen)) {
+          SET win10 = TRUNC_DIV(((s1 - i) * 1024), fadeLen);
+        }
+        LET effDip = SAR_I32((dipWeightQ10 * win10), 10);
+        SET bufL[i] = (xL - SAR_I32((bp0L * effDip), 10));
+        SET bufR[i] = (xR - SAR_I32((bp0R * effDip), 10));
+      }
+    }
+  }
+
+  ! breaker verify_lead_vocal {
+    runtime_checks {
+      ASSERT(!((LV_PRESETS_6[0].spec.leadRole != 0)));
+      FOR s IN 0 ..< LV1_SPAN STEP 19 {
+        LET code = (LV1_BASE + s);
+        LET dec = decodeLv12(code);
+        ASSERT(!(((dec.code != code) || (encodeLv12(dec) != code))));
+      }
+      ASSERT(!((decodeLv12((LV1_LIMIT - 1)).code != (LV1_LIMIT - 1))));
+      LET probes = [LV1_BASE, (LV1_BASE + 1674), (LV1_LIMIT - 1)];
+      FOR pi IN 0 ..< probes.length {
+        LET pCode = probes[pi];
+        LET hx = packPatchHex(pCode);
+        ASSERT(!(((hx.length != 11) || (hx.slice(0, 3) != "LV1"))));
+        LET clean = unpackPatchHex(hx);
+        ASSERT(!((((!clean.valid) || (clean.healed != 0)) || (clean.code != pCode))));
+        LET raw4 = NEW_U8(4);
+        FOR b IN 0 ..< 4 {
+          SET raw4[b] = PARSE_INT16(hx.slice((3 + (b * 2)), (5 + (b * 2))));
+        }
+        FOR bit IN 0 ..< 32 {
+          LET bi = SHR_U32(bit, 3);
+          LET m = SHL_I32(1, (7 - (bit & 7)));
+          SET raw4[bi] = (raw4[bi]) ^ (m);
+          LET badHex = (((("LV1" + byteToHex2(raw4[0])) + byteToHex2(raw4[1])) + byteToHex2(raw4[2])) + byteToHex2(raw4[3]));
+          SET raw4[bi] = (raw4[bi]) ^ (m);
+          LET healed = unpackPatchHex(badHex);
+          ASSERT(!(((((!healed.valid) || (healed.healed != 1)) || (healed.flippedBit != bit)) || (healed.code != pCode))));
+        }
+      }
+      LET bannedTokens = ["metallica", "nirvana", "alice in chains", "smashing pumpkins", "linkin park", "chris cornell", "soundgarden", "bon jovi", "frampton"];
+      FOR pr IN 0 ..< LV_PRESETS_6.length {
+        ASSERT(!((hasBannedTokenLv(LV_PRESETS_6[pr].id, bannedTokens) || hasBannedTokenLv(LV_PRESETS_6[pr].title, bannedTokens))));
+      }
+      LET mockPlan = { barLen: 8, generatorSeedU32: 2654435769, lyricTokens: [{ op: 3, kind: "noun", ratio: [1, 1] }, { op: 12, kind: "verb", ratio: [3, 2] }, { op: 6, kind: "noun", ratio: [6, 5] }, { op: 14, kind: "verb", ratio: [9, 8] }], phrases: [{ idx: 1, mvt: 0, secKind: "verse1", loud: false, stemMask8: 79, startPulse: 0, pulses: 8, chordStage: { rootNum: 1, rootDen: 1, minor: true, intervals: [[1, 1], [6, 5], [3, 2]] } }, { idx: 2, mvt: 0, secKind: "verse1", loud: false, stemMask8: 79, startPulse: 8, pulses: 8, chordStage: { rootNum: 8, rootDen: 5, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] } }, { idx: 3, mvt: 0, secKind: "prechorus", loud: false, stemMask8: 127, startPulse: 16, pulses: 8, stopTimeDrop: 2, chordStage: { rootNum: 3, rootDen: 2, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] } }, { idx: 4, mvt: 1, secKind: "chorus1", loud: true, stemMask8: 255, startPulse: 24, pulses: 8, chordStage: { rootNum: 1, rootDen: 1, minor: true, intervals: [[1, 1], [6, 5], [3, 2]] } }, { idx: 5, mvt: 1, secKind: "chorus1", loud: true, stemMask8: 255, startPulse: 32, pulses: 8, chordStage: { rootNum: 4, rootDen: 3, minor: true, intervals: [[1, 1], [6, 5], [3, 2]] } }], events: [] };
+      LET singerCode = encodeLv12(LV_PRESETS_6[1].spec);
+      LET planned = planLeadVocalLayer(mockPlan, singerCode, { voxBias: 0 });
+      ASSERT(!((((!planned.active) || (planned.syllableCount < 6)) || (planned.breathingBars < 2))));
+      FOR me IN 0 ..< mockPlan.events.length {
+        LET ev = mockPlan.events[me];
+        ASSERT(!((ev.phraseIdx == 2)));
+        ASSERT(!(((ev.phraseIdx == 1) && ((ev.relPulse + ev.durPulses) > 6))));
+      }
+      LET pcm = renderLeadVocalSyllableInt24(mockPlan.events[0], 200, singerCode, 147, 7800, 2654435769);
+      ASSERT(!((((!pcm) || (pcm.peak <= 50000)) || (pcm.peak > INT24_MAX))));
+      LET testL = NEW_I32(2400);
+      LET testR = NEW_I32(2400);
+      LET beforeE = 0;
+      LET afterE = 0;
+      FOR ti IN 0 ..< 2400 {
+        LET s1800 = (sin256Q10(((ti * 10) & 255)) * 4000);
+        SET testL[ti] = s1800;
+        SET testR[ti] = s1800;
+        IF (((ti >= 600) && (ti < 1800))) {
+          SET beforeE += ABS_INT(s1800);
+        }
+      }
+      CALL applyVocalPocketCarveToRangeInt24(testL, testR, 0, 2400, 812);
+      FOR tj IN 600 ..< 1800 {
+        SET afterE += ABS_INT(testL[tj]);
+      }
+      ASSERT(!((afterE >= beforeE)));
+    }
+  }
+  SEAL LEN:46500 | BLK:256 | CRC16:0xDE73 | F257:222 | F65537:20559 | ECC62:0rN1FW98UAlBGRJ8tq85H8tsCMSGOz5L2ClbDEs8ou3auDuAEOe6RLCmAGzS1FJ5B0Fh9Alb80n3Z640CEHXEwpF4N0ue9XdDx58b8DJG9iUD0SBbD6CS9Jn78q9oH43uF0a0EC7fHCdBBUL8D809q7eC6Og9EHFXL4yzBrG1dd01l1wb8s10UE7hTEEK6dABcLA453Oj5Qb90wBQt4Yh4lqDTnFJXAPfB8BE0b8NA5F5EdRBcxA8P52nFy4FrJEnbDRF6tt9gG1Ei1w83tN45xE8G3NuBfS6baAJSBqHFoU7N7EQ46Yq4VvAdS54M9p79UdFUpF3NCI94ac9Cx5EC2cI5JB5jYDzr9As89wAnhBUH8As8MXCyq9tF2UDBcb2Hh331B0N0AN7k6BmZEOd2GbByQFw0753BF40IN85W1qq6ST0Aj1e73tg2993hOB4x6CTBeSF5w2rZG7x8jg8YgCa3FkC9o9BqLBjRBdK5kIA504jtBiK4wM42c9526PSCuM7xM4iWAdY3I52exCjZ4ZK40nEl7E7T
+}

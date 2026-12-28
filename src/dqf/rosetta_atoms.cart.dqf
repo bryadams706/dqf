@@ -1,6 +1,7 @@
 -- ============================================================================
 -- src/dqf/rosetta_atoms.cart.dqf — Layer-0 Domain-Blind Rosetta Pressure Atoms
 -- Bricks (5): dqf.osc_rotor, dqf.env_s20, dqf.air_s17, dqf.orbit_couple, dqf.galois_dac
+-- Authoritative dqfc v3 Zero-Raw-JS Source (RAW_BLOCK == 0, Live Chamber Routing).
 -- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, DomainNouns == 0 (CLASS-40).
 -- ============================================================================
 
@@ -43,6 +44,7 @@ CARTRIDGE dqf.osc_rotor (
   ^ incline ONE_Q10 : int[1..1024] = 1024;
   ^ incline Q26_BOOT : int[1..67108864] = 67108864;
   ^ incline HALF_Q26 : int[1..33554432] = 33554432;
+  ^ incline ROTOR_CHAMBER_SAFE : int[1..18000000] = 18000000;
   ^ incline DYAD_STATE : table = { ready: 0, cos26: [], sin26: [] };
 
   ~ spectrum SCHEMA_ROTOR_RATIO_CMD (tag: "ROTOR_RATIO_CMD") {
@@ -59,128 +61,122 @@ CARTRIDGE dqf.osc_rotor (
     cosQ24 : int[-16777216..16777216] (optional)
   }
 
-  > gradient clampIntLocal (params: ["v", "lo", "hi"], role: "diverge_view", export: false) {
-    = MESH {{{
-      var n = Math.trunc(v || 0);
-      return n < lo ? lo : (n > hi ? hi : n);
-    }}}
-  }
-
   > gradient floorDivPow2 (params: ["num", "scalePow2"], role: "diverge_view") {
-    % LEVER {{{
-      var rem = num % scalePow2;
-      if (rem < 0) rem += scalePow2;
-      var q = (num - rem) / scalePow2;
-      return q === 0 ? 0 : q;
-    }}}
+    % LEVER {
+      RETURN FLOOR_DIV_POW2(num, scalePow2);
+    }
   }
 
   > gradient gcdPosInt (params: ["aIn", "bIn"], role: "diverge_view", export: false) {
-    = MESH {{{
-      var a = Math.abs(Math.trunc(aIn || 0));
-      var b = Math.abs(Math.trunc(bIn || 0));
-      while (b !== 0) {
-        var t = a % b;
-        a = b;
-        b = t;
+    = MESH {
+      LET a = ABS_INT(TRUNC_INT(aIn || 0));
+      LET b = ABS_INT(TRUNC_INT(bIn || 0));
+      WHILE_BOUNDED (b != 0, 128) {
+        LET t = a % b;
+        SET a = b;
+        SET b = t;
       }
-      return a > 0 ? a : 1;
-    }}}
+      RETURN a > 0 ? a : 1;
+    }
   }
 
   > gradient ensureS36HalfAngles (params: ["dummy"], role: "diverge_view", export: false) {
-    = MESH {{{
-      if (DYAD_STATE.ready === 1) return DYAD_STATE;
-      var z2Ops = z2Port.ops;
-      var cosArr = new Int32Array(15);
-      var sinArr = new Int32Array(15);
-      var c26 = 0;
-      var s26 = Q26_BOOT;
-      cosArr[2] = 0;
-      sinArr[2] = Q26_BOOT;
-      for (var m = 3; m <= 14; m++) {
-        var xIn = HALF_Q26 * (Q26_BOOT + c26);
-        var r = xIn <= 0 ? 0 : z2Ops.isqrt53(xIn);
-        if (xIn > 0 && (xIn - r * r) > r) r += 1;
-        var nc = r;
-        var ns = Math.trunc((s26 * Q26_BOOT + nc) / (2 * nc));
-        c26 = nc;
-        s26 = ns;
-        cosArr[m] = nc;
-        sinArr[m] = ns;
+    = MESH {
+      IF (DYAD_STATE.ready == 1) {
+        RETURN DYAD_STATE;
       }
-      DYAD_STATE.cos26 = cosArr;
-      DYAD_STATE.sin26 = sinArr;
-      DYAD_STATE.ready = 1;
-      return DYAD_STATE;
-    }}}
+      LET z2Ops = z2Port.ops;
+      LET cosArr = NEW_I32(15);
+      LET sinArr = NEW_I32(15);
+      LET c26 = 0;
+      LET s26 = Q26_BOOT;
+      SET cosArr[2] = 0;
+      SET sinArr[2] = Q26_BOOT;
+      FOR m IN 3..=14 {
+        LET xIn = HALF_Q26 * (Q26_BOOT + c26);
+        LET r = xIn <= 0 ? 0 : z2Ops.isqrt53(xIn);
+        IF (xIn > 0 && (xIn - r * r) > r) {
+          SET r += 1;
+        }
+        LET nc = r;
+        LET ns = TRUNC_DIV(s26 * Q26_BOOT + nc, 2 * nc);
+        SET c26 = nc;
+        SET s26 = ns;
+        SET cosArr[m] = nc;
+        SET sinArr[m] = ns;
+      }
+      SET DYAD_STATE.cos26 = cosArr;
+      SET DYAD_STATE.sin26 = sinArr;
+      SET DYAD_STATE.ready = 1;
+      RETURN DYAD_STATE;
+    }
   }
 
   > gradient projectCosQ24 (params: ["wQ24", "x0Q24", "xCur", "yCur"], role: "diverge_view") {
-    = MESH {{{
-      var xNext = xCur - floorDivPow2(wQ24 * yCur, ONE_Q24);
-      var denom = 2 * Math.max(1024, x0Q24);
-      return clampIntLocal(Math.trunc(((xCur + xNext) * ONE_Q24) / denom), -ONE_Q24, ONE_Q24);
-    }}}
+    = MESH {
+      LET xNext = xCur - FLOOR_DIV_POW2(wQ24 * yCur, ONE_Q24);
+      LET denom = 2 * MAX_INT(1024, x0Q24);
+      RETURN CLAMP_INT(TRUNC_DIV((xCur + xNext) * ONE_Q24, denom), -ONE_Q24, ONE_Q24);
+    }
   }
 
   > gradient tuneRotor (params: ["cmdOrRatioNum", "optRatioDen"], role: "diverge_view") {
-    | interface {{{
-      var dyad = ensureS36HalfAngles(0);
-      var cmdFrame = null;
-      if (cmdOrRatioNum && typeof cmdOrRatioNum === "object") {
-        cmdFrame = cmdOrRatioNum;
-      } else {
-        cmdFrame = {
+    | interface {
+      LET dyad = ensureS36HalfAngles(0);
+      LET cmdFrame = null;
+      IF (cmdOrRatioNum && TYPEOF(cmdOrRatioNum) == "object") {
+        SET cmdFrame = cmdOrRatioNum;
+      } ELSE {
+        SET cmdFrame = {
           frameTag: "ROTOR_RATIO_CMD",
           ratioNum: cmdOrRatioNum,
           ratioDen: optRatioDen
         };
       }
-      assertOrbitalPort("dqf.osc_rotor", cmdFrame, "ROTOR_RATIO_CMD", SCHEMA_ROTOR_RATIO_CMD);
-      var rNum = cmdFrame.ratioNum;
-      var rDen = cmdFrame.ratioDen;
-      if (2 * rNum >= rDen) {
-        throw new RangeError(
+      CALL ASSERT_PORT(cmdFrame, "ROTOR_RATIO_CMD", SCHEMA_ROTOR_RATIO_CMD);
+      LET rNum = cmdFrame.ratioNum;
+      LET rDen = cmdFrame.ratioDen;
+      IF (2 * rNum >= rDen) {
+        RAISE_RANGE(
           "SISO Orbital Port Gate at 'dqf.osc_rotor': 2*ratioNum (" + (2 * rNum) + ") >= ratioDen (" + rDen + ") violates half-turn periodicity bound (CLASS-39/40)."
         );
       }
-      var g = gcdPosInt(rNum, rDen);
-      var p = Math.trunc(rNum / g);
-      var q = Math.trunc(rDen / g);
-      var units22 = Math.trunc((p * 8388608 + Math.trunc(q / 2)) / q);
-      if (units22 < 2 || units22 > 4192256) {
-        throw new RangeError(
+      LET g = gcdPosInt(rNum, rDen);
+      LET p = TRUNC_DIV(rNum, g);
+      LET q = TRUNC_DIV(rDen, g);
+      LET units22 = TRUNC_DIV(p * 8388608 + TRUNC_DIV(q, 2), q);
+      IF (units22 < 2 || units22 > 4192256) {
+        RAISE_RANGE(
           "SISO Orbital Port Gate at 'dqf.osc_rotor': dyadic angle units22=" + units22 + " out of [2..4192256] for ratio " + p + ":" + q + " (CLASS-39/40)."
         );
       }
-      var coarse12 = units22 >>> 10;
-      var frac10 = units22 & 1023;
-      var c26 = Q26_BOOT;
-      var s26 = 0;
-      for (var b = 0; b < 12; b++) {
-        if (((coarse12 >>> b) & 1) !== 0) {
-          var idx = 14 - b;
-          var cm = dyad.cos26[idx];
-          var sm = dyad.sin26[idx];
-          var c24Tmp = Math.trunc((c26 + 2) / 4);
-          var s24Tmp = Math.trunc((s26 + 2) / 4);
-          var nc26 = Math.trunc((c24Tmp * cm - s24Tmp * sm + 8388608) / ONE_Q24);
-          var ns26 = Math.trunc((c24Tmp * sm + s24Tmp * cm + 8388608) / ONE_Q24);
-          c26 = nc26;
-          s26 = ns26;
+      LET coarse12 = SHR_U32(units22, 10);
+      LET frac10 = units22 & 1023;
+      LET c26 = Q26_BOOT;
+      LET s26 = 0;
+      FOR b IN 0..<12 {
+        IF ((SHR_U32(coarse12, b) & 1) != 0) {
+          LET idx = 14 - b;
+          LET cm = dyad.cos26[idx];
+          LET sm = dyad.sin26[idx];
+          LET c24Tmp = TRUNC_DIV(c26 + 2, 4);
+          LET s24Tmp = TRUNC_DIV(s26 + 2, 4);
+          LET nc26 = TRUNC_DIV(c24Tmp * cm - s24Tmp * sm + 8388608, ONE_Q24);
+          LET ns26 = TRUNC_DIV(c24Tmp * sm + s24Tmp * cm + 8388608, ONE_Q24);
+          SET c26 = nc26;
+          SET s26 = ns26;
         }
       }
-      if (frac10 > 0) {
-        var dSin26 = Math.trunc((dyad.sin26[14] * frac10 + 512) / 1024);
-        var c24F = Math.trunc((c26 + 2) / 4);
-        var s24F = Math.trunc((s26 + 2) / 4);
-        c26 = c26 - Math.trunc((s24F * dSin26) / ONE_Q24);
-        s26 = s26 + Math.trunc((c24F * dSin26) / ONE_Q24);
+      IF (frac10 > 0) {
+        LET dSin26 = TRUNC_DIV(dyad.sin26[14] * frac10 + 512, 1024);
+        LET c24F = TRUNC_DIV(c26 + 2, 4);
+        LET s24F = TRUNC_DIV(s26 + 2, 4);
+        SET c26 = c26 - TRUNC_DIV(s24F * dSin26, ONE_Q24);
+        SET s26 = s26 + TRUNC_DIV(c24F * dSin26, ONE_Q24);
       }
-      var x0Q24 = clampIntLocal(Math.trunc((c26 + 2) / 4), 1048576, ONE_Q24);
-      var wQ24 = clampIntLocal(Math.trunc((s26 + 1) / 2), 4, ONE_Q24 * 2 - 256);
-      return {
+      LET x0Q24 = CLAMP_INT(TRUNC_DIV(c26 + 2, 4), 1048576, ONE_Q24);
+      LET wQ24 = CLAMP_INT(TRUNC_DIV(s26 + 1, 2), 4, ONE_Q24 * 2 - 256);
+      RETURN {
         frameTag: "ROTOR_STATE",
         wQ24: wQ24,
         x0Q24: x0Q24,
@@ -189,95 +185,139 @@ CARTRIDGE dqf.osc_rotor (
         sinQ24: 0,
         cosQ24: ONE_Q24
       };
-    }}}
+    }
   }
 
   > gradient createRotorReg (params: ["cmdOrRatioNum", "optRatioDen"], role: "diverge_view") {
-    = MESH {{{
-      var st = tuneRotor(cmdOrRatioNum, optRatioDen);
-      var reg = new Int32Array(6);
-      reg[0] = st.wQ24;
-      reg[1] = st.x0Q24;
-      reg[2] = st.x;
-      reg[3] = st.y;
-      reg[4] = st.sinQ24;
-      reg[5] = st.cosQ24;
-      return reg;
-    }}}
+    = MESH {
+      LET st = tuneRotor(cmdOrRatioNum, optRatioDen);
+      LET reg = NEW_I32(6);
+      SET reg[0] = st.wQ24;
+      SET reg[1] = st.x0Q24;
+      SET reg[2] = st.x;
+      SET reg[3] = st.y;
+      SET reg[4] = st.sinQ24;
+      SET reg[5] = st.cosQ24;
+      RETURN reg;
+    }
+  }
+
+  > gradient stepRotorShearPairFwd (params: ["xp", "yc", "w"], role: "reversible_fwd", export: false) {
+    + TORQUE {
+      LET xn = 0;
+      LET yn = 0;
+      IF (w >= 4 && w <= 33554176 && ABS_INT(xp) <= ROTOR_CHAMBER_SAFE && ABS_INT(yc) <= ROTOR_CHAMBER_SAFE) {
+        LET s1 = STEP_CHAMBER_FWD(s27_bus, [xp, yc, w]);
+        SET xn = s1[0];
+        IF (ABS_INT(xn) <= ROTOR_CHAMBER_SAFE) {
+          LET s2 = STEP_CHAMBER_REV(s27_bus, [yc, xn, w]);
+          SET yn = s2[0];
+        } ELSE {
+          SET yn = CLEAN_ZERO(yc + FLOOR_DIV_POW2(w * xn, ONE_Q24));
+        }
+      } ELSE {
+        SET xn = CLEAN_ZERO(xp - FLOOR_DIV_POW2(w * yc, ONE_Q24));
+        SET yn = CLEAN_ZERO(yc + FLOOR_DIV_POW2(w * xn, ONE_Q24));
+      }
+      RETURN [xn, yn];
+    }
+  }
+
+  > gradient stepRotorShearPairRev (params: ["xc", "yc", "w"], role: "reversible_rev", export: false) {
+    + TORQUE {
+      LET yp = 0;
+      LET xp = 0;
+      IF (w >= 4 && w <= 33554176 && ABS_INT(xc) <= ROTOR_CHAMBER_SAFE && ABS_INT(yc) <= ROTOR_CHAMBER_SAFE) {
+        LET r1 = STEP_CHAMBER_FWD(s27_bus, [yc, xc, w]);
+        SET yp = r1[0];
+        IF (ABS_INT(yp) <= ROTOR_CHAMBER_SAFE) {
+          LET r2 = STEP_CHAMBER_REV(s27_bus, [xc, yp, w]);
+          SET xp = r2[0];
+        } ELSE {
+          SET xp = CLEAN_ZERO(xc + FLOOR_DIV_POW2(w * yp, ONE_Q24));
+        }
+      } ELSE {
+        SET yp = CLEAN_ZERO(yc - FLOOR_DIV_POW2(w * xc, ONE_Q24));
+        SET xp = CLEAN_ZERO(xc + FLOOR_DIV_POW2(w * yp, ONE_Q24));
+      }
+      RETURN [xp, yp];
+    }
   }
 
   > gradient stepRotorFwdInto (params: ["reg6"], role: "reversible_fwd") {
-    + TORQUE {{{
-      var w = reg6[0];
-      var x0 = reg6[1];
-      var xp = reg6[2];
-      var yc = reg6[3];
-      var xn = cleanZero(xp - floorDivPow2(w * yc, ONE_Q24));
-      var yn = cleanZero(yc + floorDivPow2(w * xn, ONE_Q24));
-      reg6[2] = xn;
-      reg6[3] = yn;
-      reg6[4] = yn;
-      reg6[5] = projectCosQ24(w, x0, xn, yn);
-      return reg6;
-    }}}
+    + TORQUE {
+      LET w = reg6[0];
+      LET x0 = reg6[1];
+      LET pair = stepRotorShearPairFwd(reg6[2], reg6[3], w);
+      LET xn = pair[0];
+      LET yn = pair[1];
+      SET reg6[2] = xn;
+      SET reg6[3] = yn;
+      SET reg6[4] = yn;
+      SET reg6[5] = projectCosQ24(w, x0, xn, yn);
+      RETURN reg6;
+    }
   }
 
   > gradient stepRotorRevInto (params: ["reg6"], role: "reversible_rev") {
-    + TORQUE {{{
-      var w = reg6[0];
-      var x0 = reg6[1];
-      var xc = reg6[2];
-      var yc = reg6[3];
-      var yp = cleanZero(yc - floorDivPow2(w * xc, ONE_Q24));
-      var xp = cleanZero(xc + floorDivPow2(w * yp, ONE_Q24));
-      reg6[2] = xp;
-      reg6[3] = yp;
-      reg6[4] = yp;
-      reg6[5] = projectCosQ24(w, x0, xp, yp);
-      return reg6;
-    }}}
+    + TORQUE {
+      LET w = reg6[0];
+      LET x0 = reg6[1];
+      LET pair = stepRotorShearPairRev(reg6[2], reg6[3], w);
+      LET xp = pair[0];
+      LET yp = pair[1];
+      SET reg6[2] = xp;
+      SET reg6[3] = yp;
+      SET reg6[4] = yp;
+      SET reg6[5] = projectCosQ24(w, x0, xp, yp);
+      RETURN reg6;
+    }
   }
 
   > gradient evalChebyshevHarmonicsQ20Into (params: ["reg6", "weightsQ10", "maxHarmIn", "outPair2"], role: "diverge_view") {
-    = MESH {{{
-      var sinQ20 = floorDivPow2(reg6[4], 16);
-      var cosQ20 = floorDivPow2(reg6[5], 16);
-      var limH = clampIntLocal(maxHarmIn, 1, weightsQ10 ? weightsQ10.length : 1);
-      var w0 = weightsQ10 && weightsQ10.length > 0 ? weightsQ10[0] : ONE_Q10;
-      var sumA = Math.trunc((sinQ20 * w0) / ONE_Q10);
-      var sumB = Math.trunc((cosQ20 * w0) / ONE_Q10);
-      if (limH >= 2) {
-        var uPrev = ONE_Q20;
-        var uCur = 2 * cosQ20;
-        for (var h = 2; h <= limH; h++) {
-          var sinH = Math.trunc((sinQ20 * uCur) / ONE_Q20);
-          var wh = weightsQ10[h - 1];
-          if (wh !== 0) {
-            var term = Math.trunc((sinH * wh) / ONE_Q10);
-            sumA += term;
-            if ((h & 1) === 0) sumB += term;
-            else sumB -= term;
+    = MESH {
+      LET sinQ20 = FLOOR_DIV_POW2(reg6[4], 16);
+      LET cosQ20 = FLOOR_DIV_POW2(reg6[5], 16);
+      LET limH = CLAMP_INT(maxHarmIn, 1, weightsQ10 ? weightsQ10.length : 1);
+      LET w0 = weightsQ10 && weightsQ10.length > 0 ? weightsQ10[0] : ONE_Q10;
+      LET sumA = TRUNC_DIV(sinQ20 * w0, ONE_Q10);
+      LET sumB = TRUNC_DIV(cosQ20 * w0, ONE_Q10);
+      IF (limH >= 2) {
+        LET uPrev = ONE_Q20;
+        LET uCur = 2 * cosQ20;
+        FOR h IN 2..=limH {
+          LET sinH = TRUNC_DIV(sinQ20 * uCur, ONE_Q20);
+          LET wh = weightsQ10[h - 1];
+          IF (wh != 0) {
+            LET term = TRUNC_DIV(sinH * wh, ONE_Q10);
+            SET sumA += term;
+            IF ((h & 1) == 0) {
+              SET sumB += term;
+            } ELSE {
+              SET sumB -= term;
+            }
           }
-          if (h < limH) {
-            var uNext = Math.trunc((2 * cosQ20 * uCur) / ONE_Q20) - uPrev;
-            uPrev = uCur;
-            uCur = uNext;
+          IF (h < limH) {
+            LET uNext = TRUNC_DIV(2 * cosQ20 * uCur, ONE_Q20) - uPrev;
+            SET uPrev = uCur;
+            SET uCur = uNext;
           }
         }
       }
-      outPair2[0] = cleanZero(sumA);
-      outPair2[1] = cleanZero(sumB);
-      return outPair2;
-    }}}
+      SET outPair2[0] = CLEAN_ZERO(sumA);
+      SET outPair2[1] = CLEAN_ZERO(sumB);
+      RETURN outPair2;
+    }
   }
 
   > gradient stepRotorFrameFwd (inParam: "stateIn", schema: "SCHEMA_ROTOR_STATE", tag: "ROTOR_STATE", role: "reversible_fwd", primary: "stepFwd", export: false) {
-    + TORQUE {{{
-      var sx = cleanZero(stateIn.x);
-      var sy = cleanZero(stateIn.y);
-      var xn = cleanZero(sx - floorDivPow2(stateIn.wQ24 * sy, ONE_Q24));
-      var yn = cleanZero(sy + floorDivPow2(stateIn.wQ24 * xn, ONE_Q24));
-      return {
+    + TORQUE {
+      LET sx = CLEAN_ZERO(stateIn.x);
+      LET sy = CLEAN_ZERO(stateIn.y);
+      LET pair = stepRotorShearPairFwd(sx, sy, stateIn.wQ24);
+      LET xn = pair[0];
+      LET yn = pair[1];
+      RETURN {
         frameTag: "ROTOR_STATE",
         wQ24: stateIn.wQ24,
         x0Q24: stateIn.x0Q24,
@@ -286,16 +326,17 @@ CARTRIDGE dqf.osc_rotor (
         sinQ24: yn,
         cosQ24: projectCosQ24(stateIn.wQ24, stateIn.x0Q24, xn, yn)
       };
-    }}}
+    }
   }
 
   > gradient stepRotorFrameRev (inParam: "stateIn", schema: "SCHEMA_ROTOR_STATE", tag: "ROTOR_STATE", role: "reversible_rev", primary: "stepRev", export: false) {
-    + TORQUE {{{
-      var sx = cleanZero(stateIn.x);
-      var sy = cleanZero(stateIn.y);
-      var yp = cleanZero(sy - floorDivPow2(stateIn.wQ24 * sx, ONE_Q24));
-      var xp = cleanZero(sx + floorDivPow2(stateIn.wQ24 * yp, ONE_Q24));
-      return {
+    + TORQUE {
+      LET sx = CLEAN_ZERO(stateIn.x);
+      LET sy = CLEAN_ZERO(stateIn.y);
+      LET pair = stepRotorShearPairRev(sx, sy, stateIn.wQ24);
+      LET xp = pair[0];
+      LET yp = pair[1];
+      RETURN {
         frameTag: "ROTOR_STATE",
         wQ24: stateIn.wQ24,
         x0Q24: stateIn.x0Q24,
@@ -304,60 +345,84 @@ CARTRIDGE dqf.osc_rotor (
         sinQ24: yp,
         cosQ24: projectCosQ24(stateIn.wQ24, stateIn.x0Q24, xp, yp)
       };
-    }}}
+    }
   }
 
   ! breaker osc_rotor_gate {
-    runtime_checks {{{
-      var shearFwd = chamber_s27_bus.stepSignedFwd([16770244, 200000, 967123]);
-      var shearRev = chamber_s27_bus.stepSignedRev(shearFwd);
-      if (shearRev[0] !== 16770244 || shearRev[1] !== 200000 || shearRev[2] !== 967123) return false;
-      var ratios = [[103, 120000, 12000], [11, 1200, 48000], [1, 96, 960], [1, 239, 2390]];
-      for (var rIdx = 0; rIdx < ratios.length; rIdx++) {
-        var spec = ratios[rIdx];
-        var reg = createRotorReg(spec[0], spec[1]);
-        var xStart = reg[2];
-        var peakSin = 0;
-        var steps = spec[2];
-        for (var i = 0; i < steps; i++) {
-          stepRotorFwdInto(reg);
-          var ay = Math.abs(reg[4]);
-          if (ay > peakSin) peakSin = ay;
+    runtime_checks {
+      LET shearFwd = STEP_CHAMBER_FWD(s27_bus, [16770244, 200000, 967123]);
+      LET shearRev = STEP_CHAMBER_REV(s27_bus, shearFwd);
+      ASSERT (shearRev[0] == 16770244 && shearRev[1] == 200000 && shearRev[2] == 967123);
+      LET ratios = [[103, 120000, 12000], [11, 1200, 48000], [1, 96, 960], [1, 239, 2390]];
+      FOR rIdx IN 0..<ratios.length {
+        LET spec = ratios[rIdx];
+        LET reg = createRotorReg(spec[0], spec[1]);
+        LET xStart = reg[2];
+        LET peakSin = 0;
+        LET steps = spec[2];
+        FOR i IN 0..<steps {
+          CALL stepRotorFwdInto(reg);
+          LET ay = ABS_INT(reg[4]);
+          IF (ay > peakSin) {
+            SET peakSin = ay;
+          }
         }
-        if (reg[2] === xStart && reg[3] === 0) return false;
-        for (var r = 0; r < steps; r++) {
-          stepRotorRevInto(reg);
+        ASSERT (!(reg[2] == xStart && reg[3] == 0));
+        FOR r IN 0..<steps {
+          CALL stepRotorRevInto(reg);
         }
-        if (reg[2] !== xStart || reg[3] !== 0 || reg[4] !== 0 || reg[5] !== ONE_Q24) return false;
-        if (peakSin < ONE_Q24 - 512 || peakSin > ONE_Q24 + 256) return false;
+        ASSERT (reg[2] == xStart && reg[3] == 0 && reg[4] == 0 && reg[5] == ONE_Q24);
+        ASSERT (peakSin >= ONE_Q24 - 512 && peakSin <= ONE_Q24 + 256);
       }
-      var s0 = tuneRotor({ frameTag: "ROTOR_RATIO_CMD", ratioNum: 11, ratioDen: 4800 });
-      var s1 = stepRotorFrameFwd(s0);
-      var sBack = stepRotorFrameRev(s1);
-      if (sBack.x !== s0.x || sBack.y !== s0.y || sBack.sinQ24 !== s0.sinQ24 || sBack.cosQ24 !== s0.cosQ24) {
-        return false;
+      LET s0 = tuneRotor({ frameTag: "ROTOR_RATIO_CMD", ratioNum: 11, ratioDen: 4800 });
+      LET s1 = stepRotorFrameFwd(s0);
+      LET sBack = stepRotorFrameRev(s1);
+      ASSERT (sBack.x == s0.x && sBack.y == s0.y && sBack.sinQ24 == s0.sinQ24 && sBack.cosQ24 == s0.cosQ24);
+      LET blockedForeign = false;
+      TRY {
+        CALL tuneRotor({ frameTag: "ROTOR_RATIO_CMD", ratioNum: 11, ratioDen: 1200, foreignSkinKey: 512 });
+      } CATCH (errF) {
+        SET blockedForeign = true;
       }
-      var blockedForeign = false;
-      try {
-        tuneRotor({ frameTag: "ROTOR_RATIO_CMD", ratioNum: 11, ratioDen: 1200, foreignSkinKey: 512 });
-      } catch (_) {
-        blockedForeign = true;
+      ASSERT (blockedForeign);
+      LET blockedTag = false;
+      TRY {
+        CALL stepRotorFrameFwd({ frameTag: "FOREIGN_BUS", wQ24: 967123, x0Q24: 16770244, x: 16770244, y: 0 });
+      } CATCH (errT) {
+        SET blockedTag = true;
       }
-      if (!blockedForeign) return false;
-      var blockedTag = false;
-      try {
-        stepRotorFrameFwd({ frameTag: "FOREIGN_BUS", wQ24: 967123, x0Q24: 16770244, x: 16770244, y: 0 });
-      } catch (_) {
-        blockedTag = true;
+      ASSERT (blockedTag);
+      LET blockedRange = 0;
+      TRY {
+        CALL tuneRotor({ frameTag: "ROTOR_RATIO_CMD", ratioNum: -5, ratioDen: 1200 });
+      } CATCH (e1) {
+        IF (e1 INSTANCEOF RangeError) {
+          SET blockedRange += 1;
+        }
       }
-      if (!blockedTag) return false;
-      var blockedRange = 0;
-      try { tuneRotor({ frameTag: "ROTOR_RATIO_CMD", ratioNum: -5, ratioDen: 1200 }); } catch (e1) { if (e1 instanceof RangeError) blockedRange += 1; }
-      try { tuneRotor({ frameTag: "ROTOR_RATIO_CMD", ratioNum: 600, ratioDen: 1200 }); } catch (e2) { if (e2 instanceof RangeError) blockedRange += 1; }
-      try { tuneRotor({ frameTag: "ROTOR_RATIO_CMD", ratioNum: NaN, ratioDen: 1200 }); } catch (e3) { if (e3 instanceof RangeError) blockedRange += 1; }
-      try { stepRotorFrameFwd({ frameTag: "ROTOR_STATE", wQ24: 967123, x0Q24: 16770244, x: 16770244, y: -1 * 0 }); } catch (e4) { if (e4 instanceof RangeError) blockedRange += 1; }
-      if (blockedRange !== 4) return false;
-    }}}
+      TRY {
+        CALL tuneRotor({ frameTag: "ROTOR_RATIO_CMD", ratioNum: 600, ratioDen: 1200 });
+      } CATCH (e2) {
+        IF (e2 INSTANCEOF RangeError) {
+          SET blockedRange += 1;
+        }
+      }
+      TRY {
+        CALL tuneRotor({ frameTag: "ROTOR_RATIO_CMD", ratioNum: NaN, ratioDen: 1200 });
+      } CATCH (e3) {
+        IF (e3 INSTANCEOF RangeError) {
+          SET blockedRange += 1;
+        }
+      }
+      TRY {
+        CALL stepRotorFrameFwd({ frameTag: "ROTOR_STATE", wQ24: 967123, x0Q24: 16770244, x: 16770244, y: NEG_ZERO_PROBE() });
+      } CATCH (e4) {
+        IF (e4 INSTANCEOF RangeError) {
+          SET blockedRange += 1;
+        }
+      }
+      ASSERT (blockedRange == 4);
+    }
   }
 }
 
@@ -399,6 +464,8 @@ CARTRIDGE dqf.env_s20 (
 
   ^ incline ONE_Q20 : int[1..1048576] (export: true) = 1048576;
   ^ incline LINEAR_CEIL48 : int[1..281474976710655] = 281474976710655;
+  ^ incline CHAMBER_FWD_SAFE : int[1..6000000] = 6000000;
+  ^ incline CHAMBER_REV_SAFE : int[1..13000000] = 13000000;
 
   ~ spectrum SCHEMA_ENV_FRAME (tag: "ENV_S20_FRAME") {
     dcA        : int[-281474976710655..281474976710655] (optional),
@@ -424,96 +491,110 @@ CARTRIDGE dqf.env_s20 (
   }
 
   > gradient stepDecayQ20 (params: ["valQ20In", "tauTicksIn"], role: "diverge_view") {
-    ? DAMPER {{{
-      var e = Math.max(0, Math.trunc(valQ20In || 0));
-      if (e === 0) return 0;
-      var tau = Math.max(1, Math.trunc(tauTicksIn || 1024));
-      var d = Math.max(1, Math.trunc(e / tau));
-      return e > d ? cleanZero(e - d) : 0;
-    }}}
+    ? DAMPER {
+      LET e = MAX_INT(0, TRUNC_INT(valQ20In || 0));
+      IF (e == 0) {
+        RETURN 0;
+      }
+      LET tau = MAX_INT(1, TRUNC_INT(tauTicksIn || 1024));
+      LET d = MAX_INT(1, TRUNC_DIV(e, tau));
+      RETURN e > d ? CLEAN_ZERO(e - d) : 0;
+    }
   }
 
   > gradient evalCushionBand (params: ["loadBpsIn"], role: "diverge_view") {
-    = MESH {{{
-      var bps = Math.max(0, Math.trunc(loadBpsIn || 0));
-      return classifyPreloadBand4(bps);
-    }}}
+    = MESH {
+      LET bps = MAX_INT(0, TRUNC_INT(loadBpsIn || 0));
+      RETURN classifyPreloadBand4(bps);
+    }
   }
 
   > gradient stepS20FwdInto (params: ["dcPair2", "ampIn"], role: "reversible_fwd") {
-    ? DAMPER {{{
-      var a = Math.trunc(dcPair2[0] || 0);
-      var b = Math.trunc(dcPair2[1] || 0);
-      var u = Math.trunc(ampIn || 0);
-      if (Math.abs(a) > LINEAR_CEIL48 || Math.abs(b) > LINEAR_CEIL48 || Math.abs(u) > LINEAR_CEIL48) {
-        throw new RangeError("dqf.env_s20: 48-bit linear sub-ceiling exceeded (Caveat 1 / CLASS-22).");
+    ? DAMPER {
+      LET a = TRUNC_INT(dcPair2[0] || 0);
+      LET b = TRUNC_INT(dcPair2[1] || 0);
+      LET u = TRUNC_INT(ampIn || 0);
+      IF (ABS_INT(a) <= CHAMBER_FWD_SAFE && ABS_INT(b) <= CHAMBER_FWD_SAFE && ABS_INT(u) <= CHAMBER_FWD_SAFE) {
+        LET chOut = STEP_CHAMBER_FWD(s20_bus, [a, b, u]);
+        SET dcPair2[0] = chOut[0];
+        SET dcPair2[1] = chOut[1];
+        RETURN dcPair2;
       }
-      var na = cleanZero(4 * b - 2 * a + 3 * u);
-      var nb = cleanZero(2 * a - 2 * b - 2 * u);
-      dcPair2[0] = na;
-      dcPair2[1] = nb;
-      return dcPair2;
-    }}}
+      IF (ABS_INT(a) > LINEAR_CEIL48 || ABS_INT(b) > LINEAR_CEIL48 || ABS_INT(u) > LINEAR_CEIL48) {
+        RAISE_RANGE("dqf.env_s20: 48-bit linear sub-ceiling exceeded (Caveat 1 / CLASS-22).");
+      }
+      LET na = CLEAN_ZERO(4 * b - 2 * a + 3 * u);
+      LET nb = CLEAN_ZERO(2 * a - 2 * b - 2 * u);
+      SET dcPair2[0] = na;
+      SET dcPair2[1] = nb;
+      RETURN dcPair2;
+    }
   }
 
   > gradient stepS20RevInto (params: ["dcPair2", "ampIn"], role: "reversible_rev") {
-    ? DAMPER {{{
-      var na = Math.trunc(dcPair2[0] || 0);
-      var nb = Math.trunc(dcPair2[1] || 0);
-      var u = Math.trunc(ampIn || 0);
-      if (Math.abs(na) > LINEAR_CEIL48 || Math.abs(nb) > LINEAR_CEIL48 || Math.abs(u) > LINEAR_CEIL48) {
-        throw new RangeError("dqf.env_s20: 48-bit linear sub-ceiling exceeded on reverse (CLASS-22).");
+    ? DAMPER {
+      LET na = TRUNC_INT(dcPair2[0] || 0);
+      LET nb = TRUNC_INT(dcPair2[1] || 0);
+      LET u = TRUNC_INT(ampIn || 0);
+      IF (ABS_INT(na) <= CHAMBER_REV_SAFE && ABS_INT(nb) <= CHAMBER_REV_SAFE && ABS_INT(u) <= CHAMBER_REV_SAFE && ((na & 1) == (u & 1)) && ((nb & 1) == 0)) {
+        LET chPrev = STEP_CHAMBER_REV(s20_bus, [na, nb, u]);
+        SET dcPair2[0] = chPrev[0];
+        SET dcPair2[1] = chPrev[1];
+        RETURN dcPair2;
       }
-      var prevA = cleanZero(floorShr1(na + 2 * nb + u));
-      var prevB = cleanZero(floorShr1(na + nb - u));
-      dcPair2[0] = prevA;
-      dcPair2[1] = prevB;
-      return dcPair2;
-    }}}
+      IF (ABS_INT(na) > LINEAR_CEIL48 || ABS_INT(nb) > LINEAR_CEIL48 || ABS_INT(u) > LINEAR_CEIL48) {
+        RAISE_RANGE("dqf.env_s20: 48-bit linear sub-ceiling exceeded on reverse (CLASS-22).");
+      }
+      LET prevA = CLEAN_ZERO(FLOOR_SHR1(na + 2 * nb + u));
+      LET prevB = CLEAN_ZERO(FLOOR_SHR1(na + nb - u));
+      SET dcPair2[0] = prevA;
+      SET dcPair2[1] = prevB;
+      RETURN dcPair2;
+    }
   }
 
   > gradient stepS19Relax (params: ["relaxIIn", "errIn"], role: "diverge_view") {
-    ? DAMPER {{{
-      var cur = Math.trunc(relaxIIn || 0);
-      var err = Math.trunc(errIn || 0);
-      return cleanZero(Math.trunc((7 * cur) / 12) + err);
-    }}}
+    ? DAMPER {
+      LET cur = TRUNC_INT(relaxIIn || 0);
+      LET err = TRUNC_INT(errIn || 0);
+      RETURN CLEAN_ZERO(TRUNC_DIV(7 * cur, 12) + err);
+    }
   }
 
   > gradient stepDualDecayQ20Into (params: ["envPair2", "attackTauIn", "sustainTauIn"], role: "diverge_view") {
-    ? DAMPER {{{
-      envPair2[0] = stepDecayQ20(envPair2[0], attackTauIn);
-      envPair2[1] = stepDecayQ20(envPair2[1], sustainTauIn);
-      return envPair2;
-    }}}
+    ? DAMPER {
+      SET envPair2[0] = stepDecayQ20(envPair2[0], attackTauIn);
+      SET envPair2[1] = stepDecayQ20(envPair2[1], sustainTauIn);
+      RETURN envPair2;
+    }
   }
 
   > gradient normalizeEnvFrame (params: ["raw"], role: "diverge_view", export: false) {
-    | interface {{{
-      assertOrbitalPort("dqf.env_s20", raw, "ENV_S20_FRAME", SCHEMA_ENV_FRAME);
-      return {
-        dcA: raw.dcA === undefined ? 0 : cleanZero(raw.dcA),
-        dcB: raw.dcB === undefined ? 0 : cleanZero(raw.dcB),
-        amp: raw.amp === undefined ? 0 : cleanZero(raw.amp),
-        relaxI: raw.relaxI === undefined ? 0 : cleanZero(raw.relaxI),
-        errIn: raw.errIn === undefined ? 0 : cleanZero(raw.errIn),
-        attackQ20: raw.attackQ20 === undefined ? ONE_Q20 : raw.attackQ20,
-        sustainQ20: raw.sustainQ20 === undefined ? ONE_Q20 : raw.sustainQ20,
-        attackTau: raw.attackTau === undefined ? 1440 : raw.attackTau,
-        sustainTau: raw.sustainTau === undefined ? 48000 : raw.sustainTau
+    | interface {
+      CALL ASSERT_PORT(raw, "ENV_S20_FRAME", SCHEMA_ENV_FRAME);
+      RETURN {
+        dcA: raw.dcA == undefined ? 0 : CLEAN_ZERO(raw.dcA),
+        dcB: raw.dcB == undefined ? 0 : CLEAN_ZERO(raw.dcB),
+        amp: raw.amp == undefined ? 0 : CLEAN_ZERO(raw.amp),
+        relaxI: raw.relaxI == undefined ? 0 : CLEAN_ZERO(raw.relaxI),
+        errIn: raw.errIn == undefined ? 0 : CLEAN_ZERO(raw.errIn),
+        attackQ20: raw.attackQ20 == undefined ? ONE_Q20 : raw.attackQ20,
+        sustainQ20: raw.sustainQ20 == undefined ? ONE_Q20 : raw.sustainQ20,
+        attackTau: raw.attackTau == undefined ? 1440 : raw.attackTau,
+        sustainTau: raw.sustainTau == undefined ? 48000 : raw.sustainTau
       };
-    }}}
+    }
   }
 
   > gradient stepEnvFwd (params: ["frameIn"], role: "reversible_fwd", primary: "stepFwd", export: false) {
-    $ becklin {{{
-      var s = normalizeEnvFrame(frameIn);
-      var dc2 = [s.dcA, s.dcB];
-      stepS20FwdInto(dc2, s.amp);
-      var nextRelax = stepS19Relax(s.relaxI, s.errIn);
-      var nextAtk = stepDecayQ20(s.attackQ20, s.attackTau);
-      var nextSus = stepDecayQ20(s.sustainQ20, s.sustainTau);
-      return {
+    $ becklin {
+      LET s = normalizeEnvFrame(frameIn);
+      LET dc2 = [s.dcA, s.dcB];
+      CALL stepS20FwdInto(dc2, s.amp);
+      LET nextRelax = stepS19Relax(s.relaxI, s.errIn);
+      LET nextAtk = stepDecayQ20(s.attackQ20, s.attackTau);
+      LET nextSus = stepDecayQ20(s.sustainQ20, s.sustainTau);
+      RETURN {
         state: {
           frameTag: "ENV_S20_FRAME",
           dcA: dc2[0],
@@ -527,50 +608,52 @@ CARTRIDGE dqf.env_s20 (
           sustainTau: s.sustainTau
         },
         receipt: {
-          dRelax: cleanZero(nextRelax - s.relaxI),
-          dAttack: cleanZero(nextAtk - s.attackQ20),
-          dSustain: cleanZero(nextSus - s.sustainQ20)
+          dRelax: CLEAN_ZERO(nextRelax - s.relaxI),
+          dAttack: CLEAN_ZERO(nextAtk - s.attackQ20),
+          dSustain: CLEAN_ZERO(nextSus - s.sustainQ20)
         }
       };
-    }}}
+    }
   }
 
   > gradient stepEnvRev (params: ["bundleIn"], role: "reversible_rev", primary: "stepRev", export: false) {
-    $ becklin {{{
-      assertOrbitalPort("dqf.env_s20", bundleIn, "ENV_S20_BUNDLE", SCHEMA_ENV_BUNDLE);
-      var s = normalizeEnvFrame(bundleIn.state);
-      var rec = bundleIn.receipt;
-      assertOrbitalPort("dqf.env_s20", rec, "ENV_S20_RECEIPT", SCHEMA_ENV_RECEIPT);
-      var dc2 = [s.dcA, s.dcB];
-      stepS20RevInto(dc2, s.amp);
-      return {
+    $ becklin {
+      CALL ASSERT_PORT(bundleIn, "ENV_S20_BUNDLE", SCHEMA_ENV_BUNDLE);
+      LET s = normalizeEnvFrame(bundleIn.state);
+      LET rec = bundleIn.receipt;
+      CALL ASSERT_PORT(rec, "ENV_S20_RECEIPT", SCHEMA_ENV_RECEIPT);
+      LET dc2 = [s.dcA, s.dcB];
+      CALL stepS20RevInto(dc2, s.amp);
+      RETURN {
         frameTag: "ENV_S20_FRAME",
         dcA: dc2[0],
         dcB: dc2[1],
         amp: s.amp,
-        relaxI: cleanZero(s.relaxI - (rec.dRelax || 0)),
+        relaxI: CLEAN_ZERO(s.relaxI - (rec.dRelax || 0)),
         errIn: s.errIn,
-        attackQ20: cleanZero(s.attackQ20 - (rec.dAttack || 0)),
-        sustainQ20: cleanZero(s.sustainQ20 - (rec.dSustain || 0)),
+        attackQ20: CLEAN_ZERO(s.attackQ20 - (rec.dAttack || 0)),
+        sustainQ20: CLEAN_ZERO(s.sustainQ20 - (rec.dSustain || 0)),
         attackTau: s.attackTau,
         sustainTau: s.sustainTau
       };
-    }}}
+    }
   }
 
   ! breaker env_s20_gate {
     prove_chamber_roundtrip_ticks: 1000,
-    runtime_checks {{{
-      var dc = [0, 0];
-      var amps = [14, -9, 22, -17, 31, -25, 8, -12, 19, -21, 5, -3, 11, -15, 7, -6, 4, -2];
-      for (var t = 0; t < amps.length; t++) stepS20FwdInto(dc, amps[t]);
-      if (dc[0] === 0 && dc[1] === 0) return false;
-      for (var r = amps.length - 1; r >= 0; r--) stepS20RevInto(dc, amps[r]);
-      if (dc[0] !== 0 || dc[1] !== 0) return false;
-      if (evalCushionBand(0) !== 0 || evalCushionBand(2600) !== 1 || evalCushionBand(3500) !== 2 || evalCushionBand(4142) !== 3) {
-        return false;
+    runtime_checks {
+      LET dc = [0, 0];
+      LET amps = [14, -9, 22, -17, 31, -25, 8, -12, 19, -21, 5, -3, 11, -15, 7, -6, 4, -2];
+      FOR t IN 0..<amps.length {
+        CALL stepS20FwdInto(dc, amps[t]);
       }
-      var inp = {
+      ASSERT (!(dc[0] == 0 && dc[1] == 0));
+      FOR r DOWN (amps.length - 1)..=0 {
+        CALL stepS20RevInto(dc, amps[r]);
+      }
+      ASSERT (dc[0] == 0 && dc[1] == 0);
+      ASSERT (evalCushionBand(0) == 0 && evalCushionBand(2600) == 1 && evalCushionBand(3500) == 2 && evalCushionBand(4142) == 3);
+      LET inp = {
         frameTag: "ENV_S20_FRAME",
         dcA: 17,
         dcB: -12,
@@ -582,31 +665,29 @@ CARTRIDGE dqf.env_s20 (
         attackTau: 960,
         sustainTau: 36000
       };
-      var fwd = stepEnvFwd(inp);
-      if (fwd.receipt.dcA !== undefined || fwd.receipt.attackQ20 !== undefined) return false;
-      var rev = stepEnvRev(fwd);
-      if (
-        rev.dcA !== inp.dcA || rev.dcB !== inp.dcB || rev.relaxI !== inp.relaxI ||
-        rev.attackQ20 !== inp.attackQ20 || rev.sustainQ20 !== inp.sustainQ20
-      ) {
-        return false;
+      LET fwd = stepEnvFwd(inp);
+      ASSERT (fwd.receipt.dcA == undefined && fwd.receipt.attackQ20 == undefined);
+      LET rev = stepEnvRev(fwd);
+      ASSERT (
+        rev.dcA == inp.dcA && rev.dcB == inp.dcB && rev.relaxI == inp.relaxI &&
+        rev.attackQ20 == inp.attackQ20 && rev.sustainQ20 == inp.sustainQ20
+      );
+      ASSERT (fwd.state.attackQ20 < fwd.state.sustainQ20);
+      LET blocked = false;
+      TRY {
+        CALL stepEnvFwd({ frameTag: "ENV_S20_FRAME", dcA: 0, dcB: 0, amp: 1, foreignDomainKey: 4400 });
+      } CATCH (errD) {
+        SET blocked = true;
       }
-      if (fwd.state.attackQ20 >= fwd.state.sustainQ20) return false;
-      var blocked = false;
-      try {
-        stepEnvFwd({ frameTag: "ENV_S20_FRAME", dcA: 0, dcB: 0, amp: 1, foreignDomainKey: 4400 });
-      } catch (_) {
-        blocked = true;
+      ASSERT (blocked);
+      LET blockedTau = false;
+      TRY {
+        CALL stepEnvFwd({ frameTag: "ENV_S20_FRAME", dcA: 0, dcB: 0, amp: 1, attackTau: 0 });
+      } CATCH (eTau) {
+        SET blockedTau = (eTau INSTANCEOF RangeError);
       }
-      if (!blocked) return false;
-      var blockedTau = false;
-      try {
-        stepEnvFwd({ frameTag: "ENV_S20_FRAME", dcA: 0, dcB: 0, amp: 1, attackTau: 0 });
-      } catch (eTau) {
-        blockedTau = (eTau instanceof RangeError);
-      }
-      if (!blockedTau) return false;
-    }}}
+      ASSERT (blockedTau);
+    }
   }
 }
 
@@ -651,43 +732,43 @@ CARTRIDGE dqf.air_s17 (
   }
 
   > gradient stepWeyl2378 (params: ["stepK"], role: "reversible_fwd") {
-    + TORQUE {{{
-      var k = Math.max(0, Math.trunc(stepK || 0));
-      return cleanZero(((ROSETTA_S17_STEP_FWD * (k % ROSETTA_S17_MOD)) + 408) % ROSETTA_S17_MOD);
-    }}}
+    + TORQUE {
+      LET k = MAX_INT(0, TRUNC_INT(stepK || 0));
+      RETURN CLEAN_ZERO(((ROSETTA_S17_STEP_FWD * (k % ROSETTA_S17_MOD)) + 408) % ROSETTA_S17_MOD);
+    }
   }
 
   > gradient stepWeyl2378Rev (params: ["stepKNext"], role: "reversible_rev") {
-    + TORQUE {{{
-      var kn = ((Math.trunc(stepKNext || 0) % ROSETTA_S17_MOD) + ROSETTA_S17_MOD) % ROSETTA_S17_MOD;
-      return cleanZero(((ROSETTA_S17_STEP_FWD * kn) + 2) % ROSETTA_S17_MOD);
-    }}}
+    + TORQUE {
+      LET kn = EUCLID_MOD(TRUNC_INT(stepKNext || 0), ROSETTA_S17_MOD);
+      RETURN CLEAN_ZERO(((ROSETTA_S17_STEP_FWD * kn) + 2) % ROSETTA_S17_MOD);
+    }
   }
 
   > gradient projectAirQ10 (params: ["weylK", "wordIdx", "rngU32"], role: "diverge_view") {
-    = MESH {{{
-      var mixed = prngPort.ops.mixU32(((rngU32 >>> 0) ^ (weylK * 4099) ^ (wordIdx * 131)) >>> 0);
-      return cleanZero(((mixed & 2047) - 1024));
-    }}}
+    = MESH {
+      LET mixed = prngPort.ops.mixU32(TO_U32(TO_U32(rngU32) ^ (weylK * 4099) ^ (wordIdx * 131)));
+      RETURN CLEAN_ZERO((mixed & 2047) - 1024);
+    }
   }
 
   > gradient normalizeAirFrame (params: ["raw"], role: "diverge_view", export: false) {
-    | interface {{{
-      assertOrbitalPort("dqf.air_s17", raw, "AIR_S17_FRAME", SCHEMA_AIR_FRAME);
-      var wk = raw.weylK === undefined ? 17 : raw.weylK;
-      var wi = raw.wordIdx === undefined ? 0 : raw.wordIdx;
-      var ru = raw.rngU32 === undefined ? 2654435769 : (raw.rngU32 >>> 0);
-      return { weylK: wk, wordIdx: wi, rngU32: ru };
-    }}}
+    | interface {
+      CALL ASSERT_PORT(raw, "AIR_S17_FRAME", SCHEMA_AIR_FRAME);
+      LET wk = raw.weylK == undefined ? 17 : raw.weylK;
+      LET wi = raw.wordIdx == undefined ? 0 : raw.wordIdx;
+      LET ru = raw.rngU32 == undefined ? 2654435769 : TO_U32(raw.rngU32);
+      RETURN { weylK: wk, wordIdx: wi, rngU32: ru };
+    }
   }
 
   > gradient stepAirFrameFwd (params: ["frameIn"], role: "reversible_fwd", primary: "stepFwd", export: false) {
-    + TORQUE {{{
-      var s = normalizeAirFrame(frameIn);
-      var nextK = stepWeyl2378(s.weylK);
-      var nextW = (s.wordIdx + 1) % ROSETTA_S17_WORD_LEN;
-      var nextR = prngPort.stepFwd(s.rngU32) >>> 0;
-      return {
+    + TORQUE {
+      LET s = normalizeAirFrame(frameIn);
+      LET nextK = stepWeyl2378(s.weylK);
+      LET nextW = (s.wordIdx + 1) % ROSETTA_S17_WORD_LEN;
+      LET nextR = TO_U32(prngPort.stepFwd(s.rngU32));
+      RETURN {
         frameTag: "AIR_S17_FRAME",
         weylK: nextK,
         wordIdx: nextW,
@@ -695,16 +776,16 @@ CARTRIDGE dqf.air_s17 (
         airQ10: projectAirQ10(nextK, nextW, nextR),
         wordBit: ROSETTA_WORD_239[nextW]
       };
-    }}}
+    }
   }
 
   > gradient stepAirFrameRev (params: ["frameIn"], role: "reversible_rev", primary: "stepRev", export: false) {
-    + TORQUE {{{
-      var s = normalizeAirFrame(frameIn);
-      var prevK = stepWeyl2378Rev(s.weylK);
-      var prevW = (s.wordIdx + 238) % ROSETTA_S17_WORD_LEN;
-      var prevR = prngPort.stepRev(s.rngU32) >>> 0;
-      return {
+    + TORQUE {
+      LET s = normalizeAirFrame(frameIn);
+      LET prevK = stepWeyl2378Rev(s.weylK);
+      LET prevW = (s.wordIdx + 238) % ROSETTA_S17_WORD_LEN;
+      LET prevR = TO_U32(prngPort.stepRev(s.rngU32));
+      RETURN {
         frameTag: "AIR_S17_FRAME",
         weylK: prevK,
         wordIdx: prevW,
@@ -712,62 +793,70 @@ CARTRIDGE dqf.air_s17 (
         airQ10: projectAirQ10(prevK, prevW, prevR),
         wordBit: ROSETTA_WORD_239[prevW]
       };
-    }}}
+    }
   }
 
   > gradient createAirReg (params: ["optSaltU32"], role: "diverge_view") {
-    = MESH {{{
-      var salt = (Math.trunc(optSaltU32 === undefined ? 2654435769 : optSaltU32) >>> 0) || 2654435769;
-      var reg = new Int32Array(3);
-      reg[0] = salt % ROSETTA_S17_MOD;
-      reg[1] = salt % ROSETTA_S17_WORD_LEN;
-      reg[2] = salt | 0;
-      return reg;
-    }}}
+    = MESH {
+      LET salt = TO_U32(TRUNC_INT(optSaltU32 == undefined ? 2654435769 : optSaltU32)) || 2654435769;
+      LET reg = NEW_I32(3);
+      SET reg[0] = salt % ROSETTA_S17_MOD;
+      SET reg[1] = salt % ROSETTA_S17_WORD_LEN;
+      SET reg[2] = TO_I32(salt);
+      RETURN reg;
+    }
   }
 
   > gradient stepAirFwdInto (params: ["reg3"], role: "reversible_fwd") {
-    + TORQUE {{{
-      var nk = stepWeyl2378(reg3[0]);
-      var nw = (reg3[1] + 1) % ROSETTA_S17_WORD_LEN;
-      var nr = prngPort.stepFwd(reg3[2] >>> 0) >>> 0;
-      reg3[0] = nk;
-      reg3[1] = nw;
-      reg3[2] = nr | 0;
-      return projectAirQ10(nk, nw, nr);
-    }}}
+    + TORQUE {
+      LET nk = stepWeyl2378(reg3[0]);
+      LET nw = (reg3[1] + 1) % ROSETTA_S17_WORD_LEN;
+      LET nr = TO_U32(prngPort.stepFwd(TO_U32(reg3[2])));
+      SET reg3[0] = nk;
+      SET reg3[1] = nw;
+      SET reg3[2] = TO_I32(nr);
+      RETURN projectAirQ10(nk, nw, nr);
+    }
   }
 
   > gradient stepAirRevInto (params: ["reg3"], role: "reversible_rev") {
-    + TORQUE {{{
-      var pk = stepWeyl2378Rev(reg3[0]);
-      var pw = (reg3[1] + 238) % ROSETTA_S17_WORD_LEN;
-      var pr = prngPort.stepRev(reg3[2] >>> 0) >>> 0;
-      reg3[0] = pk;
-      reg3[1] = pw;
-      reg3[2] = pr | 0;
-      return projectAirQ10(pk, pw, pr);
-    }}}
+    + TORQUE {
+      LET pk = stepWeyl2378Rev(reg3[0]);
+      LET pw = (reg3[1] + 238) % ROSETTA_S17_WORD_LEN;
+      LET pr = TO_U32(prngPort.stepRev(TO_U32(reg3[2])));
+      SET reg3[0] = pk;
+      SET reg3[1] = pw;
+      SET reg3[2] = TO_I32(pr);
+      RETURN projectAirQ10(pk, pw, pr);
+    }
   }
 
   ! breaker air_s17_gate {
-    runtime_checks {{{
-      if (ROSETTA_WORD_239.length !== 239) return false;
-      var ones = 0;
-      for (var wi = 0; wi < 239; wi++) ones += ROSETTA_WORD_239[wi];
-      if (ones !== 169) return false;
-      for (var k = 0; k < 2378; k++) {
-        if (stepWeyl2378Rev(stepWeyl2378(k)) !== k) return false;
+    runtime_checks {
+      ASSERT (ROSETTA_WORD_239.length == 239);
+      LET ones = 0;
+      FOR wi IN 0..<239 {
+        SET ones += ROSETTA_WORD_239[wi];
       }
-      var reg = createAirReg(314159265);
-      var k0 = reg[0], w0 = reg[1], r0 = reg[2];
-      var energy = 0;
-      for (var i = 0; i < 4800; i++) energy += Math.abs(stepAirFwdInto(reg));
-      if (energy < 1200000 || (reg[0] === k0 && reg[1] === w0)) return false;
-      for (var j = 0; j < 4800; j++) stepAirRevInto(reg);
-      if (reg[0] !== k0 || reg[1] !== w0 || reg[2] !== r0) return false;
+      ASSERT (ones == 169);
+      FOR k IN 0..<2378 {
+        ASSERT (stepWeyl2378Rev(stepWeyl2378(k)) == k);
+      }
+      LET reg = createAirReg(314159265);
+      LET k0 = reg[0];
+      LET w0 = reg[1];
+      LET r0 = reg[2];
+      LET energy = 0;
+      FOR i IN 0..<4800 {
+        SET energy += ABS_INT(stepAirFwdInto(reg));
+      }
+      ASSERT (energy >= 1200000 && !(reg[0] == k0 && reg[1] == w0));
+      FOR j IN 0..<4800 {
+        CALL stepAirRevInto(reg);
+      }
+      ASSERT (reg[0] == k0 && reg[1] == w0 && reg[2] == r0);
 
-      var d0 = {
+      LET d0 = {
         frameTag: "AIR_S17_FRAME",
         weylK: 17,
         wordIdx: 0,
@@ -775,28 +864,26 @@ CARTRIDGE dqf.air_s17 (
         airQ10: projectAirQ10(17, 0, 2654435769),
         wordBit: ROSETTA_WORD_239[0]
       };
-      var dBack = stepAirFrameRev(stepAirFrameFwd(d0));
-      if (
-        dBack.weylK !== d0.weylK || dBack.wordIdx !== d0.wordIdx ||
-        dBack.rngU32 !== d0.rngU32 || dBack.airQ10 !== d0.airQ10 || dBack.wordBit !== d0.wordBit
-      ) {
-        return false;
+      LET dBack = stepAirFrameRev(stepAirFrameFwd(d0));
+      ASSERT (
+        dBack.weylK == d0.weylK && dBack.wordIdx == d0.wordIdx &&
+        dBack.rngU32 == d0.rngU32 && dBack.airQ10 == d0.airQ10 && dBack.wordBit == d0.wordBit
+      );
+      LET blocked = false;
+      TRY {
+        CALL stepAirFrameFwd({ frameTag: "AIR_S17_FRAME", weylK: 1, foreignDriveBand: 3 });
+      } CATCH (errF) {
+        SET blocked = true;
       }
-      var blocked = false;
-      try {
-        stepAirFrameFwd({ frameTag: "AIR_S17_FRAME", weylK: 1, foreignDriveBand: 3 });
-      } catch (_) {
-        blocked = true;
+      ASSERT (blocked);
+      LET blockedBounds = false;
+      TRY {
+        CALL stepAirFrameFwd({ frameTag: "AIR_S17_FRAME", weylK: 9999 });
+      } CATCH (eAir) {
+        SET blockedBounds = (eAir INSTANCEOF RangeError);
       }
-      if (!blocked) return false;
-      var blockedBounds = false;
-      try {
-        stepAirFrameFwd({ frameTag: "AIR_S17_FRAME", weylK: 9999 });
-      } catch (eAir) {
-        blockedBounds = (eAir instanceof RangeError);
-      }
-      if (!blockedBounds) return false;
-    }}}
+      ASSERT (blockedBounds);
+    }
   }
 }
 
@@ -861,60 +948,44 @@ CARTRIDGE dqf.orbit_couple (
     pressureB      : int[-67108864..67108864] (required)
   }
 
-  > gradient clampIntCouple (params: ["v", "lo", "hi"], role: "diverge_view", export: false) {
-    = MESH {{{
-      var n = Math.trunc(v || 0);
-      return n < lo ? lo : (n > hi ? hi : n);
-    }}}
-  }
-
-  > gradient floorDivPow2Couple (params: ["num", "scalePow2"], role: "diverge_view", export: false) {
-    % LEVER {{{
-      var rem = num % scalePow2;
-      if (rem < 0) rem += scalePow2;
-      var q = (num - rem) / scalePow2;
-      return q === 0 ? 0 : q;
-    }}}
-  }
-
   > gradient gcdPosIntCouple (params: ["aIn", "bIn"], role: "diverge_view", export: false) {
-    = MESH {{{
-      var a = Math.abs(Math.trunc(aIn || 0));
-      var b = Math.abs(Math.trunc(bIn || 0));
-      while (b !== 0) {
-        var t = a % b;
-        a = b;
-        b = t;
+    = MESH {
+      LET a = ABS_INT(TRUNC_INT(aIn || 0));
+      LET b = ABS_INT(TRUNC_INT(bIn || 0));
+      WHILE_BOUNDED (b != 0, 128) {
+        LET t = a % b;
+        SET a = b;
+        SET b = t;
       }
-      return a > 0 ? a : 1;
-    }}}
+      RETURN a > 0 ? a : 1;
+    }
   }
 
   > gradient assertValidModesVec (params: ["modesVec"], role: "diverge_view", export: false) {
-    | interface {{{
-      if (!modesVec || (modesVec.length & 3) !== 0 || modesVec.length < 4) {
-        throw new RangeError(
+    | interface {
+      IF (!modesVec || (modesVec.length & 3) != 0 || modesVec.length < 4) {
+        RAISE_RANGE(
           "SISO Orbital Port Gate at 'dqf.orbit_couple': modes length must be a positive multiple of 4 (CLASS-39)."
         );
       }
-      for (var off = 0; off < modesVec.length; off += 4) {
-        var w = modesVec[off];
-        var x0 = modesVec[off + 1];
-        if (w < 4 || w > 33554176 || x0 < 1048576 || x0 > ONE_Q24) {
-          throw new RangeError(
+      FOR off IN 0..<modesVec.length STEP 4 {
+        LET w = modesVec[off];
+        LET x0 = modesVec[off + 1];
+        IF (w < 4 || w > 33554176 || x0 < 1048576 || x0 > ONE_Q24) {
+          RAISE_RANGE(
             "SISO Orbital Port Gate at 'dqf.orbit_couple': invalid rotor tuple (wQ24=" + w + ", x0Q24=" + x0 + ") at offset " + off + " (CLASS-39)."
           );
         }
       }
-    }}}
+    }
   }
 
   > gradient projectCoupledPressureInto (params: ["topo", "modesVec", "weightsVec", "chiralSign", "outPair2"], role: "diverge_view") {
-    = MESH {{{
-      var oscOps = oscPort.ops;
-      var cSign = chiralSign < 0 ? -1 : 1;
-      if (topo === 0) {
-        var reg6 = [
+    = MESH {
+      LET oscOps = oscPort.ops;
+      LET cSign = chiralSign < 0 ? -1 : 1;
+      IF (topo == 0) {
+        LET reg6 = [
           modesVec[0],
           modesVec[1],
           modesVec[2],
@@ -922,93 +993,95 @@ CARTRIDGE dqf.orbit_couple (
           modesVec[3],
           oscOps.projectCosQ24(modesVec[0], modesVec[1], modesVec[2], modesVec[3])
         ];
-        oscOps.evalChebyshevHarmonicsQ20Into(reg6, weightsVec, weightsVec.length, outPair2);
-        outPair2[1] = cleanZero(outPair2[1] * cSign);
-        return outPair2;
+        CALL oscOps.evalChebyshevHarmonicsQ20Into(reg6, weightsVec, weightsVec.length, outPair2);
+        SET outPair2[1] = CLEAN_ZERO(outPair2[1] * cSign);
+        RETURN outPair2;
       }
-      if (topo === 3) {
-        var sinQ20 = floorDivPow2Couple(modesVec[3], 16);
-        var cosQ24 = oscOps.projectCosQ24(modesVec[0], modesVec[1], modesVec[2], modesVec[3]);
-        var cosQ10 = clampIntCouple(Math.trunc(cosQ24 / 16384), -ONE_Q10, ONE_Q10);
-        if (cosQ10 <= -741) {
-          outPair2[0] = 0;
-          outPair2[1] = 0;
-          return outPair2;
+      IF (topo == 3) {
+        LET sinQ20 = FLOOR_DIV_POW2(modesVec[3], 16);
+        LET cosQ24 = oscOps.projectCosQ24(modesVec[0], modesVec[1], modesVec[2], modesVec[3]);
+        LET cosQ10 = CLAMP_INT(TRUNC_DIV(cosQ24, 16384), -ONE_Q10, ONE_Q10);
+        IF (cosQ10 <= -741) {
+          SET outPair2[0] = 0;
+          SET outPair2[1] = 0;
+          RETURN outPair2;
         }
-        var gateQ10 = clampIntCouple(Math.trunc(((cosQ10 + 741) * ONE_Q10) / 1765), 0, ONE_Q10);
-        var w0 = weightsVec[0];
-        var flowA = Math.trunc((Math.trunc((gateQ10 * (ONE_Q20 + Math.trunc(sinQ20 / 2))) / ONE_Q10) * w0) / ONE_Q10);
-        var flowB = Math.trunc((Math.trunc((sinQ20 * gateQ10) / ONE_Q10) * w0 * cSign) / ONE_Q10);
-        outPair2[0] = cleanZero(flowA);
-        outPair2[1] = cleanZero(flowB);
-        return outPair2;
+        LET gateQ10 = CLAMP_INT(TRUNC_DIV((cosQ10 + 741) * ONE_Q10, 1765), 0, ONE_Q10);
+        LET w0 = weightsVec[0];
+        LET flowA = TRUNC_DIV(TRUNC_DIV(gateQ10 * (ONE_Q20 + TRUNC_DIV(sinQ20, 2)), ONE_Q10) * w0, ONE_Q10);
+        LET flowB = TRUNC_DIV(TRUNC_DIV(sinQ20 * gateQ10, ONE_Q10) * w0 * cSign, ONE_Q10);
+        SET outPair2[0] = CLEAN_ZERO(flowA);
+        SET outPair2[1] = CLEAN_ZERO(flowB);
+        RETURN outPair2;
       }
-      var mCount = modesVec.length >>> 2;
-      var sumA = 0;
-      var sumB = 0;
-      for (var m = 0; m < mCount; m++) {
-        var off = m << 2;
-        var s20 = floorDivPow2Couple(modesVec[off + 3], 16);
-        var c20 = floorDivPow2Couple(
+      LET mCount = SHR_U32(modesVec.length, 2);
+      LET sumA = 0;
+      LET sumB = 0;
+      FOR m IN 0..<mCount {
+        LET off = SHL_I32(m, 2);
+        LET s20 = FLOOR_DIV_POW2(modesVec[off + 3], 16);
+        LET c20 = FLOOR_DIV_POW2(
           oscOps.projectCosQ24(modesVec[off], modesVec[off + 1], modesVec[off + 2], modesVec[off + 3]),
           16
         );
-        var wm = weightsVec[m < weightsVec.length ? m : (weightsVec.length - 1)];
-        var tA = Math.trunc((s20 * wm) / ONE_Q10);
-        var tB = Math.trunc((c20 * wm) / ONE_Q10);
-        sumA += tA;
-        sumB += ((m & 1) === 0 ? tB : -tB) * cSign;
+        LET wm = weightsVec[m < weightsVec.length ? m : (weightsVec.length - 1)];
+        LET tA = TRUNC_DIV(s20 * wm, ONE_Q10);
+        LET tB = TRUNC_DIV(c20 * wm, ONE_Q10);
+        SET sumA += tA;
+        SET sumB += ((m & 1) == 0 ? tB : -tB) * cSign;
       }
-      outPair2[0] = cleanZero(sumA);
-      outPair2[1] = cleanZero(sumB);
-      return outPair2;
-    }}}
+      SET outPair2[0] = CLEAN_ZERO(sumA);
+      SET outPair2[1] = CLEAN_ZERO(sumB);
+      RETURN outPair2;
+    }
   }
 
   > gradient createCoupledOrbit (params: ["cmdIn"], role: "diverge_view") {
-    | interface {{{
-      var oscOps = oscPort.ops;
-      assertOrbitalPort("dqf.orbit_couple", cmdIn, "ORBIT_COUPLE_CMD", SCHEMA_COUPLE_CMD);
-      var topo = cmdIn.coupleTopology === undefined ? 0 : cmdIn.coupleTopology;
-      var baseNum = cmdIn.baseRatioNum;
-      var baseDen = cmdIn.baseRatioDen;
-      var cSign = cmdIn.chiralSign === undefined ? 1 : cmdIn.chiralSign;
-      var seed = cmdIn.weylSeed === undefined ? 17 : (cmdIn.weylSeed >>> 0);
-      var defaultRatios = (topo === 0 || topo === 3)
+    | interface {
+      LET oscOps = oscPort.ops;
+      CALL ASSERT_PORT(cmdIn, "ORBIT_COUPLE_CMD", SCHEMA_COUPLE_CMD);
+      LET topo = cmdIn.coupleTopology == undefined ? 0 : cmdIn.coupleTopology;
+      LET baseNum = cmdIn.baseRatioNum;
+      LET baseDen = cmdIn.baseRatioDen;
+      LET cSign = cmdIn.chiralSign == undefined ? 1 : cmdIn.chiralSign;
+      LET seed = cmdIn.weylSeed == undefined ? 17 : TO_U32(cmdIn.weylSeed);
+      LET defaultRatios = (topo == 0 || topo == 3)
         ? [1, 1]
-        : (topo === 1 ? [1, 1, ROSETTA_S34_E3[0], ROSETTA_S34_E3[1], ROSETTA_S34_2P[0], ROSETTA_S34_2P[1]] : [1, 1, 1202, 1201, ROSETTA_S34_E3[0], ROSETTA_S34_E3[1]]);
-      var rawRatios = cmdIn.modeRatios || defaultRatios;
-      if ((rawRatios.length & 1) !== 0) {
-        throw new RangeError(
+        : (topo == 1 ? [1, 1, ROSETTA_S34_E3[0], ROSETTA_S34_E3[1], ROSETTA_S34_2P[0], ROSETTA_S34_2P[1]] : [1, 1, 1202, 1201, ROSETTA_S34_E3[0], ROSETTA_S34_E3[1]]);
+      LET rawRatios = cmdIn.modeRatios || defaultRatios;
+      IF ((rawRatios.length & 1) != 0) {
+        RAISE_RANGE(
           "SISO Orbital Port Gate at 'dqf.orbit_couple': modeRatios length must be even [num0, den0, ...] (CLASS-39)."
         );
       }
-      var defaultWeights = topo === 0
+      LET defaultWeights = topo == 0
         ? [600, 320, 180, 96]
-        : (topo === 3 ? [1024] : [600, 248, 176]);
-      var srcWeights = cmdIn.weightsQ10 || defaultWeights;
-      var weights = [];
-      for (var wi = 0; wi < srcWeights.length; wi++) weights.push(cleanZero(srcWeights[wi]));
+        : (topo == 3 ? [1024] : [600, 248, 176]);
+      LET srcWeights = cmdIn.weightsQ10 || defaultWeights;
+      LET weights = [];
+      FOR wi IN 0..<srcWeights.length {
+        CALL weights.push(CLEAN_ZERO(srcWeights[wi]));
+      }
 
-      var modes = [];
-      for (var ri = 0; ri < rawRatios.length; ri += 2) {
-        var mNum = baseNum * rawRatios[ri];
-        var mDen = baseDen * rawRatios[ri + 1];
-        var g = gcdPosIntCouple(mNum, mDen);
-        var rNum = Math.trunc(mNum / g);
-        var rDen = Math.trunc(mDen / g);
-        var st = oscOps.tuneRotor({ frameTag: "ROTOR_RATIO_CMD", ratioNum: rNum, ratioDen: rDen });
-        if (topo === 3 && ri === 0) {
-          modes.push(st.wQ24, st.x0Q24, -st.x0Q24, 0);
-        } else {
-          modes.push(st.wQ24, st.x0Q24, st.x, st.y);
+      LET modes = [];
+      FOR ri IN 0..<rawRatios.length STEP 2 {
+        LET mNum = baseNum * rawRatios[ri];
+        LET mDen = baseDen * rawRatios[ri + 1];
+        LET g = gcdPosIntCouple(mNum, mDen);
+        LET rNum = TRUNC_DIV(mNum, g);
+        LET rDen = TRUNC_DIV(mDen, g);
+        LET st = oscOps.tuneRotor({ frameTag: "ROTOR_RATIO_CMD", ratioNum: rNum, ratioDen: rDen });
+        IF (topo == 3 && ri == 0) {
+          CALL modes.push(st.wQ24, st.x0Q24, -st.x0Q24, 0);
+        } ELSE {
+          CALL modes.push(st.wQ24, st.x0Q24, st.x, st.y);
         }
       }
-      var wk = seed % ROSETTA_S17_MOD;
-      var wIdx = seed % ROSETTA_S17_WORD_LEN;
-      var proj2 = [0, 0];
-      projectCoupledPressureInto(topo, modes, weights, cSign, proj2);
-      return {
+      LET wk = seed % ROSETTA_S17_MOD;
+      LET wIdx = seed % ROSETTA_S17_WORD_LEN;
+      LET proj2 = [0, 0];
+      CALL projectCoupledPressureInto(topo, modes, weights, cSign, proj2);
+      RETURN {
         frameTag: "ORBIT_COUPLE_STATE",
         coupleTopology: topo,
         modes: modes,
@@ -1019,18 +1092,22 @@ CARTRIDGE dqf.orbit_couple (
         pressureA: proj2[0],
         pressureB: proj2[1]
       };
-    }}}
+    }
   }
 
   > gradient normalizeCoupleState (params: ["raw"], role: "diverge_view", export: false) {
-    | interface {{{
-      assertOrbitalPort("dqf.orbit_couple", raw, "ORBIT_COUPLE_STATE", SCHEMA_COUPLE_STATE);
-      assertValidModesVec(raw.modes);
-      var modes = [];
-      for (var i = 0; i < raw.modes.length; i++) modes.push(cleanZero(raw.modes[i]));
-      var weights = [];
-      for (var k = 0; k < raw.weightsQ10.length; k++) weights.push(cleanZero(raw.weightsQ10[k]));
-      return {
+    | interface {
+      CALL ASSERT_PORT(raw, "ORBIT_COUPLE_STATE", SCHEMA_COUPLE_STATE);
+      CALL assertValidModesVec(raw.modes);
+      LET modes = [];
+      FOR i IN 0..<raw.modes.length {
+        CALL modes.push(CLEAN_ZERO(raw.modes[i]));
+      }
+      LET weights = [];
+      FOR k IN 0..<raw.weightsQ10.length {
+        CALL weights.push(CLEAN_ZERO(raw.weightsQ10[k]));
+      }
+      RETURN {
         coupleTopology: raw.coupleTopology,
         modes: modes,
         weightsQ10: weights,
@@ -1038,34 +1115,34 @@ CARTRIDGE dqf.orbit_couple (
         weylK: raw.weylK,
         wordIdx: raw.wordIdx
       };
-    }}}
+    }
   }
 
   > gradient stepCoupleFwd (params: ["stateIn"], role: "reversible_fwd", primary: "stepFwd", export: false) {
-    = MESH {{{
-      var s = normalizeCoupleState(stateIn);
-      var nextModes = s.modes.slice();
-      for (var off = 0; off < nextModes.length; off += 4) {
-        var w = nextModes[off];
-        var xp = nextModes[off + 2];
-        var yc = nextModes[off + 3];
-        var xn = cleanZero(xp - floorDivPow2Couple(w * yc, ONE_Q24));
-        var yn = cleanZero(yc + floorDivPow2Couple(w * xn, ONE_Q24));
-        nextModes[off + 2] = xn;
-        nextModes[off + 3] = yn;
+    = MESH {
+      LET s = normalizeCoupleState(stateIn);
+      LET nextModes = s.modes.slice();
+      FOR off IN 0..<nextModes.length STEP 4 {
+        LET w = nextModes[off];
+        LET xp = nextModes[off + 2];
+        LET yc = nextModes[off + 3];
+        LET xn = CLEAN_ZERO(xp - FLOOR_DIV_POW2(w * yc, ONE_Q24));
+        LET yn = CLEAN_ZERO(yc + FLOOR_DIV_POW2(w * xn, ONE_Q24));
+        SET nextModes[off + 2] = xn;
+        SET nextModes[off + 3] = yn;
       }
-      var nextK = (s.weylK + ROSETTA_S17_STEP_FWD) % ROSETTA_S17_MOD;
-      var nextW = (s.wordIdx + 1) % ROSETTA_S17_WORD_LEN;
-      if (s.coupleTopology === 2 && (nextW % 17) === 0 && ROSETTA_WORD_239[nextW] === 1) {
-        for (var pOff = 4; pOff < nextModes.length; pOff += 4) {
-          var tx = nextModes[pOff + 2];
-          nextModes[pOff + 2] = cleanZero(-nextModes[pOff + 3]);
-          nextModes[pOff + 3] = cleanZero(tx);
+      LET nextK = (s.weylK + ROSETTA_S17_STEP_FWD) % ROSETTA_S17_MOD;
+      LET nextW = (s.wordIdx + 1) % ROSETTA_S17_WORD_LEN;
+      IF (s.coupleTopology == 2 && (nextW % 17) == 0 && ROSETTA_WORD_239[nextW] == 1) {
+        FOR pOff IN 4..<nextModes.length STEP 4 {
+          LET tx = nextModes[pOff + 2];
+          SET nextModes[pOff + 2] = CLEAN_ZERO(-nextModes[pOff + 3]);
+          SET nextModes[pOff + 3] = CLEAN_ZERO(tx);
         }
       }
-      var proj2 = [0, 0];
-      projectCoupledPressureInto(s.coupleTopology, nextModes, s.weightsQ10, s.chiralSign, proj2);
-      return {
+      LET proj2 = [0, 0];
+      CALL projectCoupledPressureInto(s.coupleTopology, nextModes, s.weightsQ10, s.chiralSign, proj2);
+      RETURN {
         frameTag: "ORBIT_COUPLE_STATE",
         coupleTopology: s.coupleTopology,
         modes: nextModes,
@@ -1076,35 +1153,35 @@ CARTRIDGE dqf.orbit_couple (
         pressureA: proj2[0],
         pressureB: proj2[1]
       };
-    }}}
+    }
   }
 
   > gradient stepCoupleRev (params: ["stateIn"], role: "reversible_rev", primary: "stepRev", export: false) {
-    = MESH {{{
-      var s = normalizeCoupleState(stateIn);
-      var prevModes = s.modes.slice();
-      if (s.coupleTopology === 2 && (s.wordIdx % 17) === 0 && ROSETTA_WORD_239[s.wordIdx] === 1) {
-        for (var pOff = 4; pOff < prevModes.length; pOff += 4) {
-          var curX = prevModes[pOff + 2];
-          var curY = prevModes[pOff + 3];
-          prevModes[pOff + 2] = cleanZero(curY);
-          prevModes[pOff + 3] = cleanZero(-curX);
+    = MESH {
+      LET s = normalizeCoupleState(stateIn);
+      LET prevModes = s.modes.slice();
+      IF (s.coupleTopology == 2 && (s.wordIdx % 17) == 0 && ROSETTA_WORD_239[s.wordIdx] == 1) {
+        FOR pOff IN 4..<prevModes.length STEP 4 {
+          LET curX = prevModes[pOff + 2];
+          LET curY = prevModes[pOff + 3];
+          SET prevModes[pOff + 2] = CLEAN_ZERO(curY);
+          SET prevModes[pOff + 3] = CLEAN_ZERO(-curX);
         }
       }
-      var prevK = (s.weylK + ROSETTA_S17_STEP_REV) % ROSETTA_S17_MOD;
-      var prevW = (s.wordIdx + 238) % ROSETTA_S17_WORD_LEN;
-      for (var off = 0; off < prevModes.length; off += 4) {
-        var w = prevModes[off];
-        var xc = prevModes[off + 2];
-        var yc = prevModes[off + 3];
-        var yp = cleanZero(yc - floorDivPow2Couple(w * xc, ONE_Q24));
-        var xp = cleanZero(xc + floorDivPow2Couple(w * yp, ONE_Q24));
-        prevModes[off + 2] = xp;
-        prevModes[off + 3] = yp;
+      LET prevK = (s.weylK + ROSETTA_S17_STEP_REV) % ROSETTA_S17_MOD;
+      LET prevW = (s.wordIdx + 238) % ROSETTA_S17_WORD_LEN;
+      FOR off IN 0..<prevModes.length STEP 4 {
+        LET w = prevModes[off];
+        LET xc = prevModes[off + 2];
+        LET yc = prevModes[off + 3];
+        LET yp = CLEAN_ZERO(yc - FLOOR_DIV_POW2(w * xc, ONE_Q24));
+        LET xp = CLEAN_ZERO(xc + FLOOR_DIV_POW2(w * yp, ONE_Q24));
+        SET prevModes[off + 2] = xp;
+        SET prevModes[off + 3] = yp;
       }
-      var proj2 = [0, 0];
-      projectCoupledPressureInto(s.coupleTopology, prevModes, s.weightsQ10, s.chiralSign, proj2);
-      return {
+      LET proj2 = [0, 0];
+      CALL projectCoupledPressureInto(s.coupleTopology, prevModes, s.weightsQ10, s.chiralSign, proj2);
+      RETURN {
         frameTag: "ORBIT_COUPLE_STATE",
         coupleTopology: s.coupleTopology,
         modes: prevModes,
@@ -1115,60 +1192,68 @@ CARTRIDGE dqf.orbit_couple (
         pressureA: proj2[0],
         pressureB: proj2[1]
       };
-    }}}
+    }
   }
 
   ! breaker orbit_couple_gate {
-    runtime_checks {{{
-      for (var topo = 0; topo < 4; topo++) {
-        var init = createCoupledOrbit({
+    runtime_checks {
+      FOR topo IN 0..<4 {
+        LET init = createCoupledOrbit({
           frameTag: "ORBIT_COUPLE_CMD",
           coupleTopology: topo,
-          baseRatioNum: topo === 1 ? 1 : 11,
-          baseRatioDen: topo === 1 ? 96 : 1200,
-          chiralSign: (topo & 1) === 0 ? 1 : -1,
+          baseRatioNum: topo == 1 ? 1 : 11,
+          baseRatioDen: topo == 1 ? 96 : 1200,
+          chiralSign: (topo & 1) == 0 ? 1 : -1,
           weylSeed: 1009 + topo * 37
         });
-        if (topo === 3 && (init.pressureA !== 0 || init.pressureB !== 0)) return false;
-        var cur = init;
-        var peakP = 0;
-        for (var i = 0; i < 1024; i++) {
-          cur = stepCoupleFwd(cur);
-          var ap = Math.abs(cur.pressureA);
-          if (ap > peakP) peakP = ap;
+        IF (topo == 3) {
+          ASSERT (init.pressureA == 0 && init.pressureB == 0);
         }
-        if (peakP <= 0) return false;
-        for (var r = 0; r < 1024; r++) {
-          cur = stepCoupleRev(cur);
+        LET cur = init;
+        LET peakP = 0;
+        FOR i IN 0..<1024 {
+          SET cur = stepCoupleFwd(cur);
+          LET ap = ABS_INT(cur.pressureA);
+          IF (ap > peakP) {
+            SET peakP = ap;
+          }
         }
-        if (
-          cur.weylK !== init.weylK || cur.wordIdx !== init.wordIdx ||
-          cur.pressureA !== init.pressureA || cur.pressureB !== init.pressureB
-        ) {
-          return false;
+        ASSERT (peakP > 0);
+        FOR r IN 0..<1024 {
+          SET cur = stepCoupleRev(cur);
         }
-        for (var m = 0; m < init.modes.length; m++) {
-          if (cur.modes[m] !== init.modes[m]) return false;
+        ASSERT (
+          cur.weylK == init.weylK && cur.wordIdx == init.wordIdx &&
+          cur.pressureA == init.pressureA && cur.pressureB == init.pressureB
+        );
+        FOR m IN 0..<init.modes.length {
+          ASSERT (cur.modes[m] == init.modes[m]);
         }
       }
-      var blocked = 0;
-      try {
-        createCoupledOrbit({ frameTag: "ORBIT_COUPLE_CMD", baseRatioNum: 1, baseRatioDen: 96, foreignSkinKey: 4 });
-      } catch (e1) {
-        if (e1 instanceof TypeError) blocked += 1;
+      LET blocked = 0;
+      TRY {
+        CALL createCoupledOrbit({ frameTag: "ORBIT_COUPLE_CMD", baseRatioNum: 1, baseRatioDen: 96, foreignSkinKey: 4 });
+      } CATCH (e1) {
+        IF (e1 INSTANCEOF TypeError) {
+          SET blocked += 1;
+        }
       }
-      try {
-        createCoupledOrbit({ frameTag: "ORBIT_COUPLE_CMD", coupleTopology: 9, baseRatioNum: 1, baseRatioDen: 96 });
-      } catch (e2) {
-        if (e2 instanceof RangeError) blocked += 1;
+      TRY {
+        CALL createCoupledOrbit({ frameTag: "ORBIT_COUPLE_CMD", coupleTopology: 9, baseRatioNum: 1, baseRatioDen: 96 });
+      } CATCH (e2) {
+        IF (e2 INSTANCEOF RangeError) {
+          SET blocked += 1;
+        }
       }
-      try {
-        createCoupledOrbit({ frameTag: "ORBIT_COUPLE_CMD", baseRatioNum: 60, baseRatioDen: 96 });
-      } catch (e3) {
-        if (e3 instanceof RangeError) blocked += 1;
+      TRY {
+        CALL createCoupledOrbit({ frameTag: "ORBIT_COUPLE_CMD", baseRatioNum: 60, baseRatioDen: 96 });
+      } CATCH (e3) {
+        IF (e3 INSTANCEOF RangeError) {
+          SET blocked += 1;
+        }
       }
-      if (blocked !== 3) return false;
-    }}}
+      ASSERT (blocked == 3);
+    }
   }
 }
 
@@ -1232,82 +1317,64 @@ CARTRIDGE dqf.galois_dac (
     galoisExact      : int[0..1] (optional)
   }
 
-  > gradient floorDivPow2Dac (params: ["num", "scalePow2"], role: "diverge_view", export: false) {
-    % LEVER {{{
-      var rem = num % scalePow2;
-      if (rem < 0) rem += scalePow2;
-      var q = (num - rem) / scalePow2;
-      return q === 0 ? 0 : q;
-    }}}
-  }
-
-  > gradient floorDivPosDac (params: ["num", "divisorPos"], role: "diverge_view", export: false) {
-    % LEVER {{{
-      var rem = num % divisorPos;
-      if (rem < 0) rem += divisorPos;
-      var q = (num - rem) / divisorPos;
-      return q === 0 ? 0 : q;
-    }}}
-  }
-
   > gradient invertBSqrt2Exact (params: ["bSqrt2In"], role: "reversible_rev") {
-    % LEVER {{{
-      return floorDivPosDac(bSqrt2In * ONE_Q16 + (SQRT2_Q16 - 1), SQRT2_Q16);
-    }}}
+    % LEVER {
+      RETURN FLOOR_DIV(bSqrt2In * ONE_Q16 + (SQRT2_Q16 - 1), SQRT2_Q16);
+    }
   }
 
   > gradient tapWavePairInto (params: ["aIn", "bIn", "shearModeIn", "outWave2"], role: "reversible_fwd") {
-    = MESH {{{
-      var a = cleanZero(Math.trunc(aIn || 0));
-      var b = cleanZero(Math.trunc(bIn || 0));
-      if (shearModeIn === 1) {
-        outWave2[0] = cleanZero(a + b);
-        outWave2[1] = cleanZero(a + 2 * b);
-      } else {
-        var bs = cleanZero(floorDivPow2Dac(b * SQRT2_Q16, ONE_Q16));
-        outWave2[0] = cleanZero(a + bs);
-        outWave2[1] = cleanZero(a - bs);
+    = MESH {
+      LET a = CLEAN_ZERO(TRUNC_INT(aIn || 0));
+      LET b = CLEAN_ZERO(TRUNC_INT(bIn || 0));
+      IF (shearModeIn == 1) {
+        SET outWave2[0] = CLEAN_ZERO(a + b);
+        SET outWave2[1] = CLEAN_ZERO(a + 2 * b);
+      } ELSE {
+        LET bs = CLEAN_ZERO(FLOOR_DIV_POW2(b * SQRT2_Q16, ONE_Q16));
+        SET outWave2[0] = CLEAN_ZERO(a + bs);
+        SET outWave2[1] = CLEAN_ZERO(a - bs);
       }
-      return outWave2;
-    }}}
+      RETURN outWave2;
+    }
   }
 
   > gradient untapWavePairInto (params: ["wPosIn", "wNegIn", "shearModeIn", "outOrbit2"], role: "reversible_rev") {
-    = MESH {{{
-      var wPos = cleanZero(Math.trunc(wPosIn || 0));
-      var wNeg = cleanZero(Math.trunc(wNegIn || 0));
-      if (shearModeIn === 1) {
-        var bPell = cleanZero(wNeg - wPos);
-        outOrbit2[0] = cleanZero(wPos - bPell);
-        outOrbit2[1] = bPell;
-      } else {
-        var aRec = cleanZero(floorShr1(wPos + wNeg));
-        var bsRec = floorShr1(wPos - wNeg);
-        outOrbit2[0] = aRec;
-        outOrbit2[1] = cleanZero(invertBSqrt2Exact(bsRec));
+    = MESH {
+      LET wPos = CLEAN_ZERO(TRUNC_INT(wPosIn || 0));
+      LET wNeg = CLEAN_ZERO(TRUNC_INT(wNegIn || 0));
+      IF (shearModeIn == 1) {
+        LET bPell = CLEAN_ZERO(wNeg - wPos);
+        SET outOrbit2[0] = CLEAN_ZERO(wPos - bPell);
+        SET outOrbit2[1] = bPell;
+      } ELSE {
+        LET aRec = CLEAN_ZERO(FLOOR_SHR1(wPos + wNeg));
+        LET bsRec = FLOOR_SHR1(wPos - wNeg);
+        SET outOrbit2[0] = aRec;
+        SET outOrbit2[1] = CLEAN_ZERO(invertBSqrt2Exact(bsRec));
       }
-      return outOrbit2;
-    }}}
+      RETURN outOrbit2;
+    }
   }
 
   > gradient projectGaloisStereo (inParam: "busIn", schema: "SCHEMA_GALOIS_IN", tag: "Z2_RAIL_BUS", role: "bijective_codec", primary: "encode") {
-    $ becklin {{{
-      var railA = busIn.railA;
-      var railB = busIn.railB;
-      var n = railA.length;
-      var widthQ10 = busIn.widthQ10 === undefined ? 512 : busIn.widthQ10;
-      var fadeIn = busIn.fadeInSamples === undefined ? 0 : Math.min(n, busIn.fadeInSamples);
-      var fadeOut = busIn.fadeOutSamples === undefined ? 0 : Math.min(n, busIn.fadeOutSamples);
-      var quadOrbit = busIn.quadOrbit === undefined ? 0 : busIn.quadOrbit;
-      var shearMode = busIn.shearMode === undefined ? 0 : busIn.shearMode;
+    $ becklin {
+      LET railA = busIn.railA;
+      LET railB = busIn.railB;
+      LET n = railA.length;
+      LET widthQ10 = busIn.widthQ10 == undefined ? 512 : busIn.widthQ10;
+      LET fadeIn = busIn.fadeInSamples == undefined ? 0 : MIN_INT(n, busIn.fadeInSamples);
+      LET fadeOut = busIn.fadeOutSamples == undefined ? 0 : MIN_INT(n, busIn.fadeOutSamples);
+      LET quadOrbit = busIn.quadOrbit == undefined ? 0 : busIn.quadOrbit;
+      LET shearMode = busIn.shearMode == undefined ? 0 : busIn.shearMode;
 
-      var regA = new Int32Array(n);
-      var regRailB = new Int32Array(n);
-      var regBSqrt2 = new Int32Array(n);
-      var pcmL = new Int32Array(n);
-      var pcmR = new Int32Array(n);
-      if (n === 0) {
-        var emptyOut = {
+      LET regA = NEW_I32(n);
+      LET regRailB = NEW_I32(n);
+      LET regBSqrt2 = NEW_I32(n);
+      LET pcmL = NEW_I32(n);
+      LET pcmR = NEW_I32(n);
+      IF (n == 0) {
+        LET emptyOut = {
           frameTag: "PCM24_STEREO",
           pcmL: pcmL,
           pcmR: pcmR,
@@ -1319,83 +1386,97 @@ CARTRIDGE dqf.galois_dac (
           widthQ10: widthQ10,
           galoisExact: 1
         };
-        if (shearMode !== 0) emptyOut.shearMode = shearMode;
-        return emptyOut;
+        IF (shearMode != 0) {
+          SET emptyOut.shearMode = shearMode;
+        }
+        RETURN emptyOut;
       }
 
-      var maxJoint = 0;
-      var quadPhase = 0;
-      var emitLosslessRem = (fadeIn === 0 && fadeOut === 0 && quadOrbit === 0);
-      var widthRemB = (emitLosslessRem && widthQ10 > 0 && widthQ10 < ONE_Q10) ? new Int16Array(n) : null;
-      for (var i = 0; i < n; i++) {
-        var a = Math.trunc(railA[i] || 0);
-        var b = (railB && i < railB.length) ? Math.trunc(railB[i] || 0) : 0;
-        if (fadeIn > 1 && i < fadeIn) {
-          a = Math.trunc((a * i) / (fadeIn - 1));
-          b = Math.trunc((b * i) / (fadeIn - 1));
+      LET maxJoint = 0;
+      LET quadPhase = 0;
+      LET emitLosslessRem = (fadeIn == 0 && fadeOut == 0 && quadOrbit == 0);
+      LET widthRemB = (emitLosslessRem && widthQ10 > 0 && widthQ10 < ONE_Q10) ? NEW_I16(n) : null;
+      FOR i IN 0..<n {
+        LET a = TRUNC_INT(railA[i] || 0);
+        LET b = (railB && i < railB.length) ? TRUNC_INT(railB[i] || 0) : 0;
+        IF (fadeIn > 1 && i < fadeIn) {
+          SET a = TRUNC_DIV(a * i, fadeIn - 1);
+          SET b = TRUNC_DIV(b * i, fadeIn - 1);
         }
-        if (fadeOut > 1 && i >= n - fadeOut) {
-          var rem = n - 1 - i;
-          a = Math.trunc((a * rem) / (fadeOut - 1));
-          b = Math.trunc((b * rem) / (fadeOut - 1));
+        IF (fadeOut > 1 && i >= n - fadeOut) {
+          LET rem = n - 1 - i;
+          SET a = TRUNC_DIV(a * rem, fadeOut - 1);
+          SET b = TRUNC_DIV(b * rem, fadeOut - 1);
         }
-        var bScaled = b;
-        if (widthQ10 !== ONE_Q10) {
-          var prodW = b * widthQ10;
-          bScaled = Math.trunc(prodW / ONE_Q10);
-          if (widthRemB) widthRemB[i] = cleanZero(prodW - bScaled * ONE_Q10);
+        LET bScaled = b;
+        IF (widthQ10 != ONE_Q10) {
+          LET prodW = b * widthQ10;
+          SET bScaled = TRUNC_DIV(prodW, ONE_Q10);
+          IF (widthRemB) {
+            SET widthRemB[i] = CLEAN_ZERO(prodW - bScaled * ONE_Q10);
+          }
         }
-        if (quadOrbit === 1) {
-          quadPhase = (quadPhase + 1) % 26666;
-          var qTri = quadPhase < 13333 ? (quadPhase - 6666) : (20000 - quadPhase);
-          bScaled = Math.trunc((bScaled * qTri) / 6666);
+        IF (quadOrbit == 1) {
+          SET quadPhase = (quadPhase + 1) % 26666;
+          LET qTri = quadPhase < 13333 ? (quadPhase - 6666) : (20000 - quadPhase);
+          SET bScaled = TRUNC_DIV(bScaled * qTri, 6666);
         }
-        regA[i] = cleanZero(a);
-        regRailB[i] = cleanZero(bScaled);
-        var absBProjBound = shearMode === 1
-          ? (2 * Math.abs(bScaled))
-          : Math.trunc((Math.abs(bScaled) * SQRT2_Q16 + (ONE_Q16 - 1)) / ONE_Q16);
-        var joint = Math.abs(a) + absBProjBound;
-        if (joint > maxJoint) maxJoint = joint;
+        SET regA[i] = CLEAN_ZERO(a);
+        SET regRailB[i] = CLEAN_ZERO(bScaled);
+        LET absBProjBound = shearMode == 1
+          ? (2 * ABS_INT(bScaled))
+          : TRUNC_DIV(ABS_INT(bScaled) * SQRT2_Q16 + (ONE_Q16 - 1), ONE_Q16);
+        LET joint = ABS_INT(a) + absBProjBound;
+        IF (joint > maxJoint) {
+          SET maxJoint = joint;
+        }
       }
 
-      var scaleQ14 = 16384;
-      if (maxJoint > FULL_SCALE_24) {
-        scaleQ14 = Math.max(1, Math.trunc(((FULL_SCALE_24 - 2) * 16384) / maxJoint));
+      LET scaleQ14 = 16384;
+      IF (maxJoint > FULL_SCALE_24) {
+        SET scaleQ14 = MAX_INT(1, TRUNC_DIV((FULL_SCALE_24 - 2) * 16384, maxJoint));
       }
-      var scaleRemA = (emitLosslessRem && scaleQ14 < 16384) ? new Int16Array(n) : null;
-      var scaleRemB = (emitLosslessRem && scaleQ14 < 16384) ? new Int16Array(n) : null;
+      LET scaleRemA = (emitLosslessRem && scaleQ14 < 16384) ? NEW_I16(n) : null;
+      LET scaleRemB = (emitLosslessRem && scaleQ14 < 16384) ? NEW_I16(n) : null;
 
-      var peakInt24 = 0;
-      var wave2 = [0, 0];
-      for (var k = 0; k < n; k++) {
-        var aPre = regA[k];
-        var bPre = regRailB[k];
-        var aUse = aPre;
-        var bReg = bPre;
-        if (scaleQ14 < 16384) {
-          var prodA = aPre * scaleQ14;
-          var prodB = bPre * scaleQ14;
-          aUse = cleanZero(Math.trunc(prodA / 16384));
-          bReg = cleanZero(Math.trunc(prodB / 16384));
-          if (scaleRemA) scaleRemA[k] = cleanZero(prodA - aUse * 16384);
-          if (scaleRemB) scaleRemB[k] = cleanZero(prodB - bReg * 16384);
+      LET peakInt24 = 0;
+      LET wave2 = [0, 0];
+      FOR k IN 0..<n {
+        LET aPre = regA[k];
+        LET bPre = regRailB[k];
+        LET aUse = aPre;
+        LET bReg = bPre;
+        IF (scaleQ14 < 16384) {
+          LET prodA = aPre * scaleQ14;
+          LET prodB = bPre * scaleQ14;
+          SET aUse = CLEAN_ZERO(TRUNC_DIV(prodA, 16384));
+          SET bReg = CLEAN_ZERO(TRUNC_DIV(prodB, 16384));
+          IF (scaleRemA) {
+            SET scaleRemA[k] = CLEAN_ZERO(prodA - aUse * 16384);
+          }
+          IF (scaleRemB) {
+            SET scaleRemB[k] = CLEAN_ZERO(prodB - bReg * 16384);
+          }
         }
-        tapWavePairInto(aUse, bReg, shearMode, wave2);
-        var vL = wave2[0];
-        var vR = wave2[1];
-        regA[k] = aUse;
-        regRailB[k] = bReg;
-        regBSqrt2[k] = shearMode === 1 ? bReg : cleanZero(floorDivPow2Dac(bReg * SQRT2_Q16, ONE_Q16));
-        pcmL[k] = vL;
-        pcmR[k] = vR;
-        var mL = Math.abs(vL);
-        var mR = Math.abs(vR);
-        if (mL > peakInt24) peakInt24 = mL;
-        if (mR > peakInt24) peakInt24 = mR;
+        CALL tapWavePairInto(aUse, bReg, shearMode, wave2);
+        LET vL = wave2[0];
+        LET vR = wave2[1];
+        SET regA[k] = aUse;
+        SET regRailB[k] = bReg;
+        SET regBSqrt2[k] = shearMode == 1 ? bReg : CLEAN_ZERO(FLOOR_DIV_POW2(bReg * SQRT2_Q16, ONE_Q16));
+        SET pcmL[k] = vL;
+        SET pcmR[k] = vR;
+        LET mL = ABS_INT(vL);
+        LET mR = ABS_INT(vR);
+        IF (mL > peakInt24) {
+          SET peakInt24 = mL;
+        }
+        IF (mR > peakInt24) {
+          SET peakInt24 = mR;
+        }
       }
 
-      var outFrame = {
+      LET outFrame = {
         frameTag: "PCM24_STEREO",
         pcmL: pcmL,
         pcmR: pcmR,
@@ -1407,54 +1488,63 @@ CARTRIDGE dqf.galois_dac (
         widthQ10: widthQ10,
         galoisExact: 1
       };
-      if (widthRemB) outFrame.widthRemB = widthRemB;
-      if (scaleRemA) outFrame.scaleRemA = scaleRemA;
-      if (scaleRemB) outFrame.scaleRemB = scaleRemB;
-      if (shearMode !== 0) outFrame.shearMode = shearMode;
-      return outFrame;
-    }}}
+      IF (widthRemB) {
+        SET outFrame.widthRemB = widthRemB;
+      }
+      IF (scaleRemA) {
+        SET outFrame.scaleRemA = scaleRemA;
+      }
+      IF (scaleRemB) {
+        SET outFrame.scaleRemB = scaleRemB;
+      }
+      IF (shearMode != 0) {
+        SET outFrame.shearMode = shearMode;
+      }
+      RETURN outFrame;
+    }
   }
 
   > gradient decodeGaloisStereo (inParam: "stereoIn", schema: "SCHEMA_GALOIS_OUT", tag: "PCM24_STEREO", role: "bijective_codec", primary: "decode") {
-    $ becklin {{{
-      var pcmL = stereoIn.pcmL;
-      var pcmR = stereoIn.pcmR;
-      var n = pcmL.length;
-      var widthQ10 = stereoIn.widthQ10 === undefined ? 512 : stereoIn.widthQ10;
-      var shearMode = stereoIn.shearMode === undefined ? 0 : stereoIn.shearMode;
-      var scaleQ14 = stereoIn.headroomScaleQ14 === undefined ? 16384 : stereoIn.headroomScaleQ14;
-      var sRemA = (scaleQ14 < 16384 && stereoIn.scaleRemA && stereoIn.scaleRemA.length >= n) ? stereoIn.scaleRemA : null;
-      var sRemB = (scaleQ14 < 16384 && stereoIn.scaleRemB && stereoIn.scaleRemB.length >= n) ? stereoIn.scaleRemB : null;
-      var wRemB = (widthQ10 > 0 && widthQ10 < ONE_Q10 && stereoIn.widthRemB && stereoIn.widthRemB.length >= n) ? stereoIn.widthRemB : null;
-      var outA = new Int32Array(n);
-      var outB = new Int32Array(n);
-      var orb2 = [0, 0];
-      for (var i = 0; i < n; i++) {
-        var vL = Math.trunc(pcmL[i] || 0);
-        var vR = (pcmR && i < pcmR.length) ? Math.trunc(pcmR[i] || 0) : vL;
-        untapWavePairInto(vL, vR, shearMode, orb2);
-        var aRec = orb2[0];
-        var bRegRec = orb2[1];
-        if (sRemA) {
-          aRec = Math.trunc((aRec * 16384 + Math.trunc(sRemA[i] || 0)) / scaleQ14);
+    $ becklin {
+      LET pcmL = stereoIn.pcmL;
+      LET pcmR = stereoIn.pcmR;
+      LET n = pcmL.length;
+      LET widthQ10 = stereoIn.widthQ10 == undefined ? 512 : stereoIn.widthQ10;
+      LET shearMode = stereoIn.shearMode == undefined ? 0 : stereoIn.shearMode;
+      LET scaleQ14 = stereoIn.headroomScaleQ14 == undefined ? 16384 : stereoIn.headroomScaleQ14;
+      LET sRemA = (scaleQ14 < 16384 && stereoIn.scaleRemA && stereoIn.scaleRemA.length >= n) ? stereoIn.scaleRemA : null;
+      LET sRemB = (scaleQ14 < 16384 && stereoIn.scaleRemB && stereoIn.scaleRemB.length >= n) ? stereoIn.scaleRemB : null;
+      LET wRemB = (widthQ10 > 0 && widthQ10 < ONE_Q10 && stereoIn.widthRemB && stereoIn.widthRemB.length >= n) ? stereoIn.widthRemB : null;
+      LET outA = NEW_I32(n);
+      LET outB = NEW_I32(n);
+      LET orb2 = [0, 0];
+      FOR i IN 0..<n {
+        LET vL = TRUNC_INT(pcmL[i] || 0);
+        LET vR = (pcmR && i < pcmR.length) ? TRUNC_INT(pcmR[i] || 0) : vL;
+        CALL untapWavePairInto(vL, vR, shearMode, orb2);
+        LET aRec = orb2[0];
+        LET bRegRec = orb2[1];
+        IF (sRemA) {
+          SET aRec = TRUNC_DIV(aRec * 16384 + TRUNC_INT(sRemA[i] || 0), scaleQ14);
         }
-        if (sRemB) {
-          bRegRec = Math.trunc((bRegRec * 16384 + Math.trunc(sRemB[i] || 0)) / scaleQ14);
+        IF (sRemB) {
+          SET bRegRec = TRUNC_DIV(bRegRec * 16384 + TRUNC_INT(sRemB[i] || 0), scaleQ14);
         }
-        outA[i] = cleanZero(aRec);
-        if (widthQ10 === ONE_Q10) {
-          outB[i] = cleanZero(bRegRec);
-        } else if (wRemB) {
-          outB[i] = cleanZero(Math.trunc((bRegRec * ONE_Q10 + Math.trunc(wRemB[i] || 0)) / widthQ10));
-        } else if (widthQ10 > 0) {
-          outB[i] = cleanZero(
-            Math.trunc((bRegRec * ONE_Q10 + (bRegRec >= 0 ? Math.trunc(widthQ10 / 2) : -Math.trunc(widthQ10 / 2))) / widthQ10)
+        SET outA[i] = CLEAN_ZERO(aRec);
+        IF (widthQ10 == ONE_Q10) {
+          SET outB[i] = CLEAN_ZERO(bRegRec);
+        } ELIF (wRemB) {
+          SET outB[i] = CLEAN_ZERO(TRUNC_DIV(bRegRec * ONE_Q10 + TRUNC_INT(wRemB[i] || 0), widthQ10));
+        } ELIF (widthQ10 > 0) {
+          LET halfW = TRUNC_DIV(widthQ10, 2);
+          SET outB[i] = CLEAN_ZERO(
+            TRUNC_DIV(bRegRec * ONE_Q10 + (bRegRec >= 0 ? halfW : -halfW), widthQ10)
           );
-        } else {
-          outB[i] = 0;
+        } ELSE {
+          SET outB[i] = 0;
         }
       }
-      var outBus = {
+      LET outBus = {
         frameTag: "Z2_RAIL_BUS",
         railA: outA,
         railB: outB,
@@ -1463,21 +1553,23 @@ CARTRIDGE dqf.galois_dac (
         fadeOutSamples: 0,
         quadOrbit: 0
       };
-      if (shearMode !== 0) outBus.shearMode = shearMode;
-      return outBus;
-    }}}
+      IF (shearMode != 0) {
+        SET outBus.shearMode = shearMode;
+      }
+      RETURN outBus;
+    }
   }
 
   ! breaker galois_dac_gate {
-    runtime_checks {{{
-      var n = 512;
-      var hotA = new Int32Array(n);
-      var hotB = new Int32Array(n);
-      for (var i = 0; i < n; i++) {
-        hotA[i] = ((i * 37199) % 14000000) - 7000000;
-        hotB[i] = ((i * 25117) % 8000000) - 4000000;
+    runtime_checks {
+      LET n = 512;
+      LET hotA = NEW_I32(n);
+      LET hotB = NEW_I32(n);
+      FOR i IN 0..<n {
+        SET hotA[i] = ((i * 37199) % 14000000) - 7000000;
+        SET hotB[i] = ((i * 25117) % 8000000) - 4000000;
       }
-      var proj = projectGaloisStereo({
+      LET proj = projectGaloisStereo({
         frameTag: "Z2_RAIL_BUS",
         railA: hotA,
         railB: hotB,
@@ -1486,21 +1578,21 @@ CARTRIDGE dqf.galois_dac (
         fadeOutSamples: 48,
         quadOrbit: 0
       });
-      if (proj.peakInt24 <= 0 || proj.peakInt24 > FULL_SCALE_24) return false;
-      if (proj.pcmL[0] !== 0 || proj.pcmR[0] !== 0 || proj.pcmL[n - 1] !== 0 || proj.pcmR[n - 1] !== 0) return false;
-      for (var k = 0; k < n; k++) {
-        if ((proj.pcmL[k] + proj.pcmR[k]) !== 2 * proj.regRailA[k]) return false;
-        if ((proj.pcmL[k] - proj.pcmR[k]) !== 2 * proj.regBSqrt2[k]) return false;
-        if (invertBSqrt2Exact(floorShr1(proj.pcmL[k] - proj.pcmR[k])) !== proj.regRailB[k]) return false;
+      ASSERT (proj.peakInt24 > 0 && proj.peakInt24 <= FULL_SCALE_24);
+      ASSERT (proj.pcmL[0] == 0 && proj.pcmR[0] == 0 && proj.pcmL[n - 1] == 0 && proj.pcmR[n - 1] == 0);
+      FOR k IN 0..<n {
+        ASSERT ((proj.pcmL[k] + proj.pcmR[k]) == 2 * proj.regRailA[k]);
+        ASSERT ((proj.pcmL[k] - proj.pcmR[k]) == 2 * proj.regBSqrt2[k]);
+        ASSERT (invertBSqrt2Exact(FLOOR_SHR1(proj.pcmL[k] - proj.pcmR[k])) == proj.regRailB[k]);
       }
-      var dec = decodeGaloisStereo(proj);
-      for (var m = 0; m < n; m++) {
-        if (dec.railA[m] !== proj.regRailA[m]) return false;
+      LET dec = decodeGaloisStereo(proj);
+      FOR m IN 0..<n {
+        ASSERT (dec.railA[m] == proj.regRailA[m]);
       }
-      var uA = new Int32Array([-2200000, -1, 0, 1, 17, -3719, 3719, 2100000]);
-      var uB = new Int32Array([1800000, -1, 0, 1, -12, -2999, 2999, -1500000]);
-      for (var sm = 0; sm <= 1; sm++) {
-        var uProj = projectGaloisStereo({
+      LET uA = NEW_I32([-2200000, -1, 0, 1, 17, -3719, 3719, 2100000]);
+      LET uB = NEW_I32([1800000, -1, 0, 1, -12, -2999, 2999, -1500000]);
+      FOR sm IN 0..=1 {
+        LET uProj = projectGaloisStereo({
           frameTag: "Z2_RAIL_BUS",
           railA: uA,
           railB: uB,
@@ -1510,26 +1602,26 @@ CARTRIDGE dqf.galois_dac (
           quadOrbit: 0,
           shearMode: sm
         });
-        var uDec = decodeGaloisStereo(uProj);
-        for (var u = 0; u < uA.length; u++) {
-          if (uDec.railA[u] !== uA[u] || uDec.railB[u] !== uB[u]) return false;
+        LET uDec = decodeGaloisStereo(uProj);
+        FOR u IN 0..<uA.length {
+          ASSERT (uDec.railA[u] == uA[u] && uDec.railB[u] == uB[u]);
         }
       }
-      var blocked = false;
-      try {
-        projectGaloisStereo({ frameTag: "Z2_RAIL_BUS", railA: hotA, railB: hotB, foreignDomainMode: 2 });
-      } catch (_) {
-        blocked = true;
+      LET blocked = false;
+      TRY {
+        CALL projectGaloisStereo({ frameTag: "Z2_RAIL_BUS", railA: hotA, railB: hotB, foreignDomainMode: 2 });
+      } CATCH (errF) {
+        SET blocked = true;
       }
-      if (!blocked) return false;
-      var blockedRange = false;
-      try {
-        projectGaloisStereo({ frameTag: "Z2_RAIL_BUS", railA: uA, railB: uB, widthQ10: 5000 });
-      } catch (eW) {
-        blockedRange = (eW instanceof RangeError);
+      ASSERT (blocked);
+      LET blockedRange = false;
+      TRY {
+        CALL projectGaloisStereo({ frameTag: "Z2_RAIL_BUS", railA: uA, railB: uB, widthQ10: 5000 });
+      } CATCH (eW) {
+        SET blockedRange = (eW INSTANCEOF RangeError);
       }
-      if (!blockedRange) return false;
-    }}}
+      ASSERT (blockedRange);
+    }
   }
-  SEAL LEN:58999 | BLK:256 | CRC16:0xD8E3 | F257:42 | F65537:2621 | ECC62:AEu8W1FNA7mlFZODgnDEv8yy5QWAit4IkG1H1Tw3P5EhtESs0xz3AQ6uk0po8Ju4jm6EYEEG6qQFT56VSF1V6G9CrB0dv9Hy3C8Gvj3uL5FK3D233zCafDR1BGmEnSFha3Wr8wfCnz3dr1m27zh1KXGWQCNg910Gsk3Dj1Wz4UE7X7BWs3XV9OU3bH71p5lh6VZ6RP4ElA6S98KCSW1NGFckAcUGTIBP8E6nC91DVwFuP9GTAIA8Uk8La6ru7DsFWhGNg725D4r5Df4S1Dhi09PF6lAiXDer6wC7SSH2kCPi4Tt63JGTZCmE0oq1e624pBJT2JnDNkEJj4sfCiLGTZAmfDyx2L42nC6wuBCFAaJ3laEtY0CR76J5W17dC65F5k64Jr4ej9wy2qdBnvBKI5HU18i4OU7H3GorBLoAf04kz0qa78u9Q0CDB8xnGuJAs63Y72S6DcUE1AAVk04g4SkApN2OjADr1DI3r1GaD29HCRp9XA3c454TFpa5yO5wFFWEDoP9AG9LZ3LQ3EG7MxDyXFNuAPPDJiBsv2DCB7qDjcBrXDwQ2H22jwEYM3k12BEFCZEDe6OODrhGDn75s147FTg4nV63M2du5vP6G9BYa9jJ9uu5w64KGAHa0EJD5J74EFxzAyWEcT2nyAvJ0kvDOfAyw7auEEcAsl0Ix2c87HnAKi7Fg
+  SEAL LEN:59802 | BLK:256 | CRC16:0x0025 | F257:221 | F65537:47474 | ECC62:Bvz4BHGcKDW40zTAl67Ak6Sf1ZW60Q4MyBDm1FM29fBlcFJj265Ek40J0E7jBqU3of7KQ9Po0ye8bRDI8C6c7PO8cGAEH0DL1RQ2Sx8GWDPUGfoFyd58f91n5iIBmk2Xm7hpBus5HXGULC7X1bV1V71669lrAaL7JvDRM2HzBJMBPt9ofE2i4FaDzeA2X2grBvW6s35jn7v577t1668H32QS6Yg1QCBsq5a7GP39rqDpB6LB016GqcEn9DrAB1yAyABRN2RK0IRAbG6LU3Ex7C2GqLGWZ73OFOyCun0GJ3GIASs1YTGNJB9IG3YFcF28TH13Gtm9qHBdX1BD5aw5ue6Bw6UgFpMGZG0f20ORBpq7GkD086Q9DVR1drFoYE6dBE8AcN7MF0Sb0JM0Hf5MqDdJ5teC9o39q6af83r3GnB1zFljC7fGN4EYa7ta1rLBbh3x0AoA8J45gz5BJ8HCDPS3ibEJWCAEFpA6rl4fA6r06IJDEqFLo1U1F79D8Q0OG0KG8AP2WbEmeFTMGZ189zGOnGIW5YkEoI0ex7153TJAILDSrF59BV3EKj7Uf2cg6Mu8DGEHL8Tp7DA3KC9EG6fS0mf8ET3uPDIJGxQ0JdEbu1QRGsQ5k09gmBPc5Tc3OD5bi8M743e6Em3j92KCDaPBgvG6X5u92d48PA7eb0cM6IdCaN6CP2g53049ws
 }

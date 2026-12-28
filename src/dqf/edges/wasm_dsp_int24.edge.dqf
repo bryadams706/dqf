@@ -1,0 +1,18 @@
+-- ============================================================================
+-- src/dqf/edges/wasm_dsp_int24.edge.dqf — Tier-0 Byte-Assembled Wasm i64 DSP Lock
+-- ============================================================================
+
+EDGE wasm_dsp_int24 (
+  target: "src/wasm_dsp_int24.js",
+  sha256: "141e16ad42b7c339d1d99872a53e711109f9db8e9543e370116acafb7c7e7195",
+  role: "inline_wasm_dsp_microcode",
+  wasmParity: true,
+  rosetta: ["KERNEL", "L01", "L12_EXT_4BAND", "S20", "S26", "S27", "S36", "S38"]
+) {
+  doc {
+    summary: "Byte-assembled inline WebAssembly i64 128-tap FIR convolver, 53-bit [lo32, hi21] AMDF pitch period detector, and JS fallback."
+  }
+  PROVIDES_BRICKS ["dqf.wasm_dsp_int24"]
+  CAPABILITIES ["WebAssembly_i64_FIR128_AMDF", "JS_Int32_Parity_Fallback"]
+  SEAL LEN:794 | BLK:256 | CRC16:0xAB81 | F257:170 | F65537:51047 | ECC62:CPkEvQ1ax4Km
+}

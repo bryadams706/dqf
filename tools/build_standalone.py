@@ -361,7 +361,7 @@ def _resolve_dag_brick_files(roots_csv: str) -> List[str]:
         "}"
         "const roots=" + json.dumps(roots) + ";"
         "for(const r of roots)visitBrick(r);"
-        "const ordered=allFiles.filter(f=>needFiles.has(f)).map(f=>'src/'+f);"
+        "const ordered=allFiles.filter(f=>needFiles.has(f)).map(f=>f.startsWith('../')?f.slice(3):('src/'+f));"
         "process.stdout.write(JSON.stringify(ordered));"
     )
     proc = subprocess.run(

@@ -1,0 +1,992 @@
+-- ============================================================================
+-- src/dqf/music_chord_progression.cart.dqf — Meso-Orbit Functional Chord Progression & CX1 Roman Codec
+-- Keyway: CX1 [196608..262143] (65,536 states, 32/32 1-bit Chiral16 heal) + L02 [A_c, B_c] Meso-Orbit
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, RAW_BLOCK == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.chord_progression (
+  layer: 2,
+  kind: "codec",
+  out: "src/music_chord_progression.js",
+  installer: "install_music_chord_progression",
+  inPin: "xx1_spec",
+  outPin: "xx1_code",
+  legacyAlias: "progression",
+  rosetta: ["L02", "L12", "S08", "S23"]
+) {
+  doc {
+    summary: "Meso-Orbit single-coordinate Z[sqrt(2)] L02 Major/Minor/Dom7 progression codec & parsimonious voice-leader.",
+    in: "[A_c, B_c] progression coordinate in Z[sqrt(2)] or 16-bit CX1 4-chord Roman descriptor",
+    out: "L02 functional chord tape (4:5:6 Major, 10:12:15 Minor, 4:5:6:7 V7, I vs i) & [tonic, 2*tonic) voice-led PCM",
+    patch: {
+      prefix: "CX1",
+      base: 196608,
+      span: 65536,
+      fields: [
+        ["c0", 4],
+        ["c1", 4],
+        ["c2", 4],
+        ["c3", 4]
+      ]
+    },
+    guards: [
+      "Verify exact L02 unwinding empirically in Node whenever adding new progression seed coordinates."
+    ]
+  }
+
+  uiSpec {
+    socketKind: "music_shaper",
+    title: "CX1 Functional Roman Progression",
+    patchPrefix: "CX1",
+    controls: [
+      { key: "c0", label: "Bar 1 Roman", kind: "range", bits: 4, min: 0, max: 15, def: 13 },
+      { key: "c1", label: "Bar 2 Roman", kind: "range", bits: 4, min: 0, max: 15, def: 5 },
+      { key: "c2", label: "Bar 3 Roman", kind: "range", bits: 4, min: 0, max: 15, def: 9 },
+      { key: "c3", label: "Bar 4 Roman", kind: "range", bits: 4, min: 0, max: 15, def: 0 }
+    ]
+  }
+
+  / wedge z2Port  = bind("z2.p0_quadrature");
+  / wedge l02Port = bind("dqf.l02_tape");
+  / wedge dspPort = bind("dqf.dsp_filter");
+  / wedge mPort   = bind("dqf.music_lattice");
+
+  @ anchor datum #@(0, 0) {
+    c0: 13,
+    c1: 5,
+    c2: 9,
+    c3: 0
+  }
+
+  ^ incline SAMPLE_RATE : int[48000..48000] = 48000;
+  ^ incline CX1_BASE : int[196608..196608] = 196608;
+  ^ incline CX1_LIMIT : int[262144..262144] = 262144;
+
+  ^ incline PROGRESSION_LIBRARY_8 : table (export: true) = [
+    { id: "aeolian_anthem",      seed: [-3, 10],   title: "Aeolian Anthem (vi \u2192 IV \u2192 V7 \u2192 i)",             style: "Anthem / Pop-Minor" },
+    { id: "pell_classical",      seed: [17, 12],   title: "Pell Classical (#IV\u00b0 \u2192 IV \u2192 V7 \u2192 I)",       style: "Classical / Pell" },
+    { id: "soul_turnaround",     seed: [-4, 9],    title: "Soul Turnaround (ii \u2192 bVII \u2192 IV \u2192 V7 \u2192 i)", style: "Soul / Jazz-Modal" },
+    { id: "modal_plagal",        seed: [-10, -3],  title: "Modal Plagal Borrow (VI \u2192 bIII \u2192 iv \u2192 I)",      style: "Cinematic Major" },
+    { id: "mixolydian_drive",    seed: [9, -2],    title: "Mixolydian Drive (bVII \u2192 IV \u2192 V7 \u2192 i)",         style: "Rock / Celtic" },
+    { id: "andalusian_epic",     seed: [-12, 30],  title: "Andalusian Sci-Fi (iii \u2192 bvi \u2192 IV \u2192 V7 \u2192 i)", style: "Sci-Fi / Flamenco" },
+    { id: "septimal_blues",      seed: [4, 7],     title: "Septimal Blues (II7 \u2192 bVII7 \u2192 v \u2192 I)",          style: "7-Limit Barbershop" },
+    { id: "counter_grand",       seed: [24, 17],   title: "Counter-Anchor (V/V \u2192 #IV\u00b0 \u2192 IV \u2192 V7 \u2192 I)", style: "Extended Cadence" },
+    { id: "grunge_teen_spirit",  seed: [-27, -17], title: "Seattle Chiral Planing (bVI \u2192 bIII \u2192 IV \u2192 i)",  style: "90s Grunge Planing" },
+    { id: "grunge_heart_box",    seed: [15, -6],   title: "Heart-Shaped Drag (bVI \u2192 i \u2192 IV \u2192 i)",          style: "90s Brooding Grunge" },
+    { id: "grunge_sludge_aic",   seed: [-47, -22], title: "Dirt Phrygian Half-Step (bII5 \u2192 V5 \u2192 IV5 \u2192 i5)", style: "Drop-D Sludge" },
+    { id: "grunge_black_hole",   seed: [5, -12],   title: "Tritone Sun Planing (bIII \u2192 III \u2192 bVI \u2192 #IV\u00b0 \u2192 i)", style: "90s Psych Grunge" },
+    { id: "synth_outrun_prog",   seed: [-50, -28], title: "Outrun Night Drive (bVII \u2192 ii \u2192 bVI \u2192 i)",      style: "80s Dark Synthwave" },
+    { id: "pumpkins_cherub",     seed: [-56, -50], title: "Siamese Dream Wall (II \u2192 bVII \u2192 bVI \u2192 i)",      style: "Pumpkins Sus2/#11" },
+    { id: "apc_judith",          seed: [-45, -25], title: "Mer de Noms 12/8 (bVII \u2192 bVI \u2192 III \u2192 i)",       style: "APC Compound Duplex" },
+    { id: "staind_awhile",       seed: [-71, -15], title: "Pedal-Drone Ballad (bIII \u2192 iv \u2192 II \u2192 bVII \u2192 i)", style: "Staind / Unplugged" },
+    { id: "alt_slash_walkdown",  seed: [-19, 14],  title: "Slash-Bass Walkdown (I \u2192 V/7 \u2192 vi7 \u2192 IVadd9)",  style: "90s Alt Slash Walk" },
+    { id: "incubus_dorian_m7",   seed: [-31, 21],  title: "Dorian Pocket 7ths (i7 \u2192 iv7 \u2192 bVIIsus2 \u2192 I)",  style: "Incubus / STP Groove" },
+    { id: "cornell_mediant",     seed: [29, -18],  title: "Chromatic Mediant Sigh (i \u2192 III \u2192 IV \u2192 iv \u2192 i)", style: "Cornell / Soundgarden" },
+    { id: "chamber_cello_elegy", seed: [-23, 17],  title: "Chamber Cello Elegy (vi7 \u2192 II7 \u2192 IVadd9 \u2192 I)",  style: "Chamber Rock / Quartet" }
+  ];
+
+  ^ incline ROMAN_DEGREE_MAP : table = {
+    "1:1M": "I",     "1:1m": "i",
+    "16:15M": "bII", "16:15m": "bii",
+    "10:9M": "II",   "10:9m": "ii",
+    "9:8M": "II",    "9:8m": "ii",
+    "8:7M": "II7",   "8:7m": "ii7",
+    "7:6M": "bIII7", "7:6m": "biii7",
+    "6:5M": "bIII",  "6:5m": "biii",
+    "5:4M": "III",   "5:4m": "iii",
+    "4:3M": "IV",    "4:3m": "iv",
+    "11:8M": "IV+",  "11:8m": "iv+",
+    "7:5M": "#IV\u00b0",  "7:5m": "#iv\u00b0",
+    "17:12M": "#IV\u00b0","17:12m": "#iv\u00b0",
+    "24:17M": "V/V", "24:17m": "v/V",
+    "10:7M": "bV",   "10:7m": "bv",
+    "3:2M": "V",     "3:2m": "v",
+    "8:5M": "bVI",   "8:5m": "bvi",
+    "5:3M": "VI",    "5:3m": "vi",
+    "12:7M": "VI7",  "12:7m": "vi7",
+    "7:4M": "bVII7", "7:4m": "bvii7",
+    "16:9M": "bVII", "16:9m": "bvii",
+    "9:5M": "bVII",  "9:5m": "bvii",
+    "15:8M": "vii\u00b0", "15:8m": "vii\u00b0"
+  };
+
+  ^ incline TONAL_5LIM_ROOTS_12 : table = [
+    [1, 1], [16, 15], [9, 8], [6, 5], [5, 4], [4, 3],
+    [17, 12], [3, 2], [8, 5], [5, 3], [16, 9], [15, 8]
+  ];
+
+  ^ incline ALLOWED_TONAL_ROOT_KEYS : table = {
+    "1:1": 1, "16:15": 1, "10:9": 1, "9:8": 1, "6:5": 1, "5:4": 1, "4:3": 1,
+    "7:5": 1, "17:12": 1, "24:17": 1, "3:2": 1, "8:5": 1, "5:3": 1, "16:9": 1, "9:5": 1, "15:8": 1
+  };
+
+  ^ incline ROMAN_PALETTE_16 : table (export: true) = [
+    { idx: 0,  roman: "i",         rootNum: 1,  rootDen: 1,  minor: true },
+    { idx: 1,  roman: "I",         rootNum: 1,  rootDen: 1,  minor: false },
+    { idx: 2,  roman: "bII",       rootNum: 16, rootDen: 15, minor: false },
+    { idx: 3,  roman: "ii",        rootNum: 9,  rootDen: 8,  minor: true },
+    { idx: 4,  roman: "II",        rootNum: 9,  rootDen: 8,  minor: false },
+    { idx: 5,  roman: "bIII",      rootNum: 6,  rootDen: 5,  minor: false },
+    { idx: 6,  roman: "iii",       rootNum: 5,  rootDen: 4,  minor: true },
+    { idx: 7,  roman: "III",       rootNum: 5,  rootDen: 4,  minor: false },
+    { idx: 8,  roman: "iv",        rootNum: 4,  rootDen: 3,  minor: true },
+    { idx: 9,  roman: "IV",        rootNum: 4,  rootDen: 3,  minor: false },
+    { idx: 10, roman: "#IV\u00b0", rootNum: 17, rootDen: 12, minor: true },
+    { idx: 11, roman: "v",         rootNum: 3,  rootDen: 2,  minor: true },
+    { idx: 12, roman: "V7",        rootNum: 3,  rootDen: 2,  minor: false, forceDom7: true },
+    { idx: 13, roman: "bVI",       rootNum: 8,  rootDen: 5,  minor: false },
+    { idx: 14, roman: "vi",        rootNum: 5,  rootDen: 3,  minor: true },
+    { idx: 15, roman: "bVII",      rootNum: 16, rootDen: 9,  minor: false }
+  ];
+
+  ^ incline CX1_ALLOWED_KEYS : table = {
+    code: 1,
+    c0: 1,
+    c1: 1,
+    c2: 1,
+    c3: 1,
+    indices: 1
+  };
+
+  > gradient toNum53Cx (params: ["v"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (TYPEOF(v) == "number") { RETURN CLEAN_ZERO(TRUNC_INT(v)); }
+      RETURN CLEAN_ZERO(PARSE_INT10(STR_VAL(v)) || 0);
+    }
+  }
+
+  > gradient getProgressionPresetById (params: ["id"], role: "diverge_view") {
+    = MESH {
+      FOR i IN 0 ..< PROGRESSION_LIBRARY_8.length {
+        IF (PROGRESSION_LIBRARY_8[i].id == id) {
+          RETURN PROGRESSION_LIBRARY_8[i];
+        }
+      }
+      RETURN PROGRESSION_LIBRARY_8[0];
+    }
+  }
+
+  > gradient fromPayload16 (params: ["u16"], role: "diverge_view") {
+    = MESH {
+      RETURN CLEAN_ZERO(CX1_BASE + (TRUNC_INT(u16 || 0) & 65535));
+    }
+  }
+
+  > gradient checkCxNibble (params: ["val", "defVal", "lbl"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (val == undefined) { RETURN defVal; }
+      LET n = ASSERT_SAFE_INT(val, lbl);
+      IF (n < 0 || n > 15) {
+        RAISE_RANGE("dqf.chord_progression.encode: " + lbl + "=" + n + " outside [0..15]");
+      }
+      RETURN n;
+    }
+  }
+
+  > gradient encodeCustomProg16 (params: ["indicesIn"], role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(indicesIn) == "number") {
+        LET cNum = ASSERT_SAFE_INT(indicesIn, "CX1.encode");
+        IF (cNum < CX1_BASE || cNum >= CX1_LIMIT) {
+          RAISE_RANGE("dqf.chord_progression: out-of-keyway CX1 code " + indicesIn + " (expected 196608..262143)");
+        }
+        RETURN CLEAN_ZERO(cNum);
+      }
+      IF (indicesIn == undefined || indicesIn == null) {
+        RETURN CLEAN_ZERO(CX1_BASE + (13 | SHL_I32(5, 4) | SHL_I32(9, 8)));
+      }
+      IF (IS_ARRAY(indicesIn)) {
+        LET a0 = checkCxNibble(indicesIn[0], 13, "CX1[0]");
+        LET a1 = checkCxNibble(indicesIn[1], 5, "CX1[1]");
+        LET a2 = checkCxNibble(indicesIn[2], 9, "CX1[2]");
+        LET a3 = checkCxNibble(indicesIn[3], 0, "CX1[3]");
+        RETURN CLEAN_ZERO(CX1_BASE + (a0 | SHL_I32(a1, 4) | SHL_I32(a2, 8) | SHL_I32(a3, 12)));
+      }
+      IF (TYPEOF(indicesIn) != "object") {
+        RAISE_TYPE("dqf.chord_progression.encode: expected CX1 spec object, array, or integer code");
+      }
+      LET ks = MAP_KEYS(indicesIn);
+      FOR ki IN 0 ..< ks.length {
+        IF (!HAS_KEY(CX1_ALLOWED_KEYS, ks[ki])) {
+          RAISE_TYPE("dqf.chord_progression.encode: unknown CX1 field '" + ks[ki] + "'");
+        }
+      }
+      IF (ks.length == 1 && HAS_KEY(indicesIn, "code")) {
+        LET cOnly = ASSERT_SAFE_INT(indicesIn.code, "CX1.encode.code");
+        IF (cOnly < CX1_BASE || cOnly >= CX1_LIMIT) {
+          RAISE_RANGE("dqf.chord_progression: out-of-keyway CX1 code " + cOnly);
+        }
+        RETURN CLEAN_ZERO(cOnly);
+      }
+      IF (IS_ARRAY(indicesIn.indices) && indicesIn.c0 == undefined) {
+        LET arr = indicesIn.indices;
+        LET b0 = checkCxNibble(arr[0], 13, "CX1.indices[0]");
+        LET b1 = checkCxNibble(arr[1], 5, "CX1.indices[1]");
+        LET b2 = checkCxNibble(arr[2], 9, "CX1.indices[2]");
+        LET b3 = checkCxNibble(arr[3], 0, "CX1.indices[3]");
+        RETURN CLEAN_ZERO(CX1_BASE + (b0 | SHL_I32(b1, 4) | SHL_I32(b2, 8) | SHL_I32(b3, 12)));
+      }
+      LET c0 = checkCxNibble(indicesIn.c0, 13, "CX1.c0");
+      LET c1 = checkCxNibble(indicesIn.c1, 5, "CX1.c1");
+      LET c2 = checkCxNibble(indicesIn.c2, 9, "CX1.c2");
+      LET c3 = checkCxNibble(indicesIn.c3, 0, "CX1.c3");
+      RETURN CLEAN_ZERO(CX1_BASE + (c0 | SHL_I32(c1, 4) | SHL_I32(c2, 8) | SHL_I32(c3, 12)));
+    }
+  }
+
+  > gradient decodeCustomProg16 (params: ["codeIn"], role: "diverge_view") {
+    = MESH {
+      LET w = ASSERT_SAFE_INT(codeIn, "CX1.decode");
+      IF (w < CX1_BASE || w >= CX1_LIMIT) {
+        RAISE_RANGE("dqf.chord_progression: out-of-keyway CX1 code " + codeIn + " (expected 196608..262143)");
+      }
+      LET p16 = (w - CX1_BASE) & 65535;
+      RETURN [p16 & 15, SHR_U32(p16, 4) & 15, SHR_U32(p16, 8) & 15, SHR_U32(p16, 12) & 15];
+    }
+  }
+
+  > gradient crc16Cx1 (params: ["b0", "b1"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = 65535;
+      LET arr = [b0 & 255, b1 & 255];
+      FOR i IN 0 ..< 2 {
+        SET crc = crc ^ SHL_I32(arr[i], 8);
+        FOR b IN 0 ..< 8 {
+          IF ((crc & 32768) != 0) {
+            SET crc = (SHL_I32(crc, 1) ^ 4129) & 65535;
+          } ELSE {
+            SET crc = SHL_I32(crc, 1) & 65535;
+          }
+        }
+      }
+      RETURN (crc ^ 21930) & 65535;
+    }
+  }
+
+  > gradient byteToHex2Cx (params: ["v"], role: "diverge_view", export: false) {
+    = MESH {
+      LET h = (v & 255).toString(16).toUpperCase();
+      RETURN h.length < 2 ? ("0" + h) : h;
+    }
+  }
+
+  > gradient stripHexOnlyCx (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      LET out = "";
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF ((cc >= 48 && cc <= 57) || (cc >= 65 && cc <= 70)) {
+          SET out = out + s.charAt(i);
+        }
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient packProgPatchHex (params: ["codeOrArr"], role: "diverge_view") {
+    = MESH {
+      LET w = TYPEOF(codeOrArr) == "number" ? encodeCustomProg16(codeOrArr) : encodeCustomProg16(codeOrArr);
+      CALL decodeCustomProg16(w);
+      LET p16 = (w - CX1_BASE) & 65535;
+      LET b0 = SHR_U32(p16, 8) & 255;
+      LET b1 = p16 & 255;
+      LET tag = crc16Cx1(b0, b1);
+      RETURN "CX1" +
+        byteToHex2Cx(b0) +
+        byteToHex2Cx(b1) +
+        byteToHex2Cx(SHR_U32(tag, 8) & 255) +
+        byteToHex2Cx(tag & 255);
+    }
+  }
+
+  > gradient packPatchHex (params: ["codeOrArr"], role: "diverge_view") {
+    = MESH {
+      RETURN packProgPatchHex(codeOrArr);
+    }
+  }
+
+  > gradient unpackAndHealProgPatchHex (params: ["hexStr"], role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(hexStr) != "string") {
+        RAISE_TYPE("CX1.unpackAndHealPatchHex: expected string wire (CLASS-39)");
+      }
+      LET up = hexStr.trim().toUpperCase();
+      IF (up.slice(0, 3) == "CX1") {
+        SET up = up.slice(3);
+      } ELSE {
+        IF (up.length >= 3 && up.charCodeAt(0) >= 65 && up.charCodeAt(0) <= 90 && up.charCodeAt(1) >= 65 && up.charCodeAt(1) <= 90) {
+          RAISE_RANGE("dqf.chord_progression: foreign prefix on CX1 wire.");
+        }
+      }
+      LET clean = stripHexOnlyCx(up);
+      IF (clean.length != 8) {
+        RAISE_RANGE("dqf.chord_progression: expected 8 hex digits after CX1.");
+      }
+      LET buf = NEW_U8(4);
+      FOR i IN 0 ..< 4 {
+        SET buf[i] = PARSE_INT16(clean.slice(i * 2, i * 2 + 2)) & 255;
+      }
+      LET healedBit = -1;
+      IF (crc16Cx1(buf[0], buf[1]) != (SHL_I32(buf[2], 8) | buf[3])) {
+        FOR bit IN 0 ..< 32 {
+          IF (healedBit < 0) {
+            LET bIdx = SHR_U32(bit, 3);
+            LET m = SHL_I32(1, 7 - (bit & 7));
+            SET buf[bIdx] = buf[bIdx] ^ m;
+            IF (crc16Cx1(buf[0], buf[1]) == (SHL_I32(buf[2], 8) | buf[3])) {
+              SET healedBit = bit;
+            } ELSE {
+              SET buf[bIdx] = buf[bIdx] ^ m;
+            }
+          }
+        }
+        IF (healedBit < 0) {
+          RAISE_RANGE("dqf.chord_progression: unrecoverable >1-bit CX1 fault.");
+        }
+      }
+      LET wOk = CX1_BASE + ((SHL_I32(buf[0], 8) | buf[1]) & 65535);
+      LET idx4 = decodeCustomProg16(wOk);
+      LET cxSpec = { code: wOk, c0: idx4[0], c1: idx4[1], c2: idx4[2], c3: idx4[3], indices: idx4 };
+      RETURN { ok: true, valid: 1, healed: healedBit >= 0, code: wOk, indices: idx4, spec: cxSpec, decoded: cxSpec, healedBit: healedBit, flippedBit: healedBit, hex: packProgPatchHex(wOk) };
+    }
+  }
+
+  > gradient unpackAndHealPatchHex (params: ["hexStr"], role: "diverge_view") {
+    = MESH {
+      RETURN unpackAndHealProgPatchHex(hexStr);
+    }
+  }
+
+  > gradient classifyChordIntervals (params: ["rootNum", "rootDen", "isMinor", "isPreResolutionV", "optVoicingMode"], role: "diverge_view", export: false) {
+    = MESH {
+      LET vMode = TRUNC_INT(optVoicingMode || 0);
+      IF (vMode == 1) {
+        RETURN { quality: "pow5", suffix: "5", intervals: [[1, 1], [3, 2], [2, 1]] };
+      }
+      IF (vMode == 2) {
+        LET isTri2 = (rootNum == 17 && rootDen == 12) || (rootNum == 7 && rootDen == 5);
+        IF (isTri2) { RETURN { quality: "pow5", suffix: "5", intervals: [[1, 1], [3, 2], [2, 1]] }; }
+        RETURN { quality: "planed", suffix: "", intervals: [[1, 1], [5, 4], [3, 2]] };
+      }
+      IF (vMode == 3) {
+        RETURN { quality: "dom7", suffix: "7", intervals: [[1, 1], [5, 4], [3, 2], [7, 4]] };
+      }
+      IF (vMode == 4) {
+        RETURN { quality: "quartal", suffix: "sus4", intervals: [[1, 1], [4, 3], [3, 2], [16, 9]] };
+      }
+      IF (vMode == 5) {
+        LET isWarmAdd9 = (rootNum == 8 && rootDen == 5) || (rootNum == 4 && rootDen == 3);
+        RETURN {
+          quality: "sus2",
+          suffix: isWarmAdd9 ? "add9" : "sus2",
+          intervals: isWarmAdd9 ? [[1, 1], [9, 8], [5, 4], [3, 2]] : [[1, 1], [9, 8], [3, 2], [2, 1]]
+        };
+      }
+      IF (vMode == 6) {
+        RETURN { quality: "pedal", suffix: "add9", intervals: [[1, 1], [3, 2], [9, 8]] };
+      }
+      LET isTritone = (rootNum == 17 && rootDen == 12) || (rootNum == 7 && rootDen == 5) || (rootNum == 24 && rootDen == 17) || (rootNum == 15 && rootDen == 8);
+      IF (isTritone) {
+        RETURN { quality: "dim", suffix: "\u00b0", intervals: [[1, 1], [6, 5], [7, 5]] };
+      }
+      LET isSeptimalDom = (!isMinor && ((rootNum == 3 && rootDen == 2 && isPreResolutionV) || (rootNum == 7 && rootDen == 4) || (rootNum == 8 && rootDen == 7)));
+      IF (isSeptimalDom) {
+        RETURN { quality: "dom7", suffix: "7", intervals: [[1, 1], [5, 4], [3, 2], [7, 4]] };
+      }
+      IF (isMinor) {
+        RETURN { quality: "min", suffix: "m", intervals: [[1, 1], [6, 5], [3, 2]] };
+      }
+      RETURN { quality: "maj", suffix: "", intervals: [[1, 1], [5, 4], [3, 2]] };
+    }
+  }
+
+  > gradient buildVoiceLedChordTenths (params: ["chordStage", "tonicHzIn", "optPrevVoices"], role: "diverge_view") {
+    = MESH {
+      LET tonicT = MAX_INT(400, TRUNC_INT(tonicHzIn || 264) * 10);
+      LET halfT = TRUNC_DIV(tonicT, 2);
+      LET twoT = tonicT * 2;
+      LET rNum = chordStage.rootNum || 1;
+      LET rDen = chordStage.rootDen || 1;
+      LET bNum = chordStage.bassRootNum || rNum;
+      LET bDen = chordStage.bassRootDen || rDen;
+
+      LET bassT = TRUNC_DIV(tonicT * bNum, 2 * bDen);
+      WHILE_BOUNDED (bassT < halfT, 32) { SET bassT = bassT * 2; }
+      WHILE_BOUNDED (bassT >= tonicT, 32) { SET bassT = TRUNC_DIV(bassT, 2); }
+
+      LET ivs = chordStage.intervals || [[1, 1], [5, 4], [3, 2]];
+      LET voices = [];
+      FOR i IN 0 ..< ivs.length {
+        LET f = TRUNC_DIV(tonicT * rNum * ivs[i][0], rDen * ivs[i][1]);
+        WHILE_BOUNDED (f < tonicT, 32) { SET f = f * 2; }
+        WHILE_BOUNDED (f >= twoT, 32) { SET f = TRUNC_DIV(f, 2); }
+        CALL voices.push(f);
+      }
+      CALL SORT_BY(voices, x, y, x - y);
+      IF (!IS_ARRAY(optPrevVoices) || optPrevVoices.length == 0) {
+        RETURN { bassTenths: bassT, voiceTenths: voices };
+      }
+
+      LET minF = TRUNC_DIV(tonicT * 5, 8);
+      LET maxF = TRUNC_DIV(tonicT * 11, 4);
+      LET minGap = TRUNC_DIV(tonicT, 11);
+      LET maxSpan = TRUNC_DIV(tonicT * 7, 4);
+      LET centerT = TRUNC_DIV(tonicT * 3, 2);
+      LET nV = voices.length;
+      LET totalCombos = 1;
+      FOR p IN 0 ..< nV { SET totalCombos = totalCombos * 3; }
+
+      LET bestVoices = voices;
+      LET bestCost = 2147483647;
+      FOR mask IN 0 ..< totalCombos {
+        LET tmp = mask;
+        LET cand = [];
+        LET inRange = true;
+        FOR vi IN 0 ..< nV {
+          LET dig = tmp % 3;
+          SET tmp = TRUNC_DIV(tmp, 3);
+          LET fv = dig == 0 ? TRUNC_DIV(voices[vi], 2) : (dig == 1 ? voices[vi] : voices[vi] * 2);
+          IF (fv < minF || fv > maxF) {
+            SET inRange = false;
+          } ELSE {
+            CALL cand.push(fv);
+          }
+        }
+        IF (inRange) {
+          CALL SORT_BY(cand, a, b, a - b);
+          IF (cand[nV - 1] - cand[0] <= maxSpan) {
+            LET spacingOk = true;
+            LET sumV = cand[0];
+            FOR g IN 1 ..< nV {
+              IF (cand[g] - cand[g - 1] < minGap) { SET spacingOk = false; }
+              SET sumV = sumV + cand[g];
+            }
+            IF (spacingOk) {
+              LET cost = 0;
+              FOR k IN 0 ..< nV {
+                LET refV = optPrevVoices[MIN_INT(k, optPrevVoices.length - 1)];
+                SET cost = cost + ABS_INT(cand[k] - refV);
+              }
+              LET meanV = TRUNC_DIV(sumV, nV);
+              SET cost = cost + TRUNC_DIV(ABS_INT(meanV - centerT), 4);
+              IF (cost < bestCost) {
+                SET bestCost = cost;
+                SET bestVoices = cand;
+              }
+            }
+          }
+        }
+      }
+      RETURN { bassTenths: bassT, voiceTenths: bestVoices };
+    }
+  }
+
+  > gradient voiceLeadSequence (params: ["chords", "tonicHzIn"], role: "diverge_view") {
+    = MESH {
+      LET list = IS_ARRAY(chords) ? chords : [];
+      LET out = [];
+      LET prev = null;
+      FOR i IN 0 ..< list.length {
+        LET vl = buildVoiceLedChordTenths(list[i], tonicHzIn, prev);
+        CALL out.push(vl);
+        SET prev = vl.voiceTenths;
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient findNearestRomanPaletteIdx (params: ["chordObj"], role: "diverge_view") {
+    = MESH {
+      IF (!chordObj) { RETURN 0; }
+      LET mOps = mPort.ops;
+      LET targetC = mOps.centsTenthsFromRatio(chordObj.rootNum || 1, chordObj.rootDen || 1);
+      LET wantMin = BOOL_VAL(chordObj.minor);
+      LET wantDom7 = chordObj.quality == "dom7";
+      LET bestIdx = 0;
+      LET bestScore = 999999;
+      FOR i IN 0 ..< ROMAN_PALETTE_16.length {
+        LET p = ROMAN_PALETTE_16[i];
+        LET pC = mOps.centsTenthsFromRatio(p.rootNum, p.rootDen);
+        LET rawD = ABS_INT(pC - targetC);
+        LET circD = MIN_INT(rawD, 12000 - rawD);
+        LET penalty = (BOOL_VAL(p.minor) != wantMin ? 140 : 0) + (BOOL_VAL(p.forceDom7) != wantDom7 ? 60 : 0);
+        IF (circD + penalty < bestScore) {
+          SET bestScore = circD + penalty;
+          SET bestIdx = i;
+        }
+      }
+      RETURN bestIdx;
+    }
+  }
+
+  > gradient stripTrailingCharCx (params: ["s", "ch"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (s.length > 0 && s.charAt(s.length - 1) == ch) {
+        RETURN s.slice(0, s.length - 1);
+      }
+      RETURN s;
+    }
+  }
+
+  > gradient compileCustomRomanProgression (params: ["codeOrIndices", "optVoicingMode"], role: "diverge_view") {
+    = MESH {
+      LET mOps = mPort.ops;
+      LET vMode = TRUNC_INT(optVoicingMode || 0);
+      LET idxs = TYPEOF(codeOrIndices) == "number" ? decodeCustomProg16(codeOrIndices) : decodeCustomProg16(encodeCustomProg16(codeOrIndices));
+      LET code16 = encodeCustomProg16(idxs);
+      LET chords = [];
+      LET romList = [];
+      FOR i IN 0 ..< 4 {
+        LET p = ROMAN_PALETTE_16[idxs[i]] || ROMAN_PALETTE_16[0];
+        LET cls = classifyChordIntervals(p.rootNum, p.rootDen, p.minor, BOOL_VAL(p.forceDom7), vMode);
+        IF (p.forceDom7 && vMode == 0) {
+          SET cls = { quality: "dom7", suffix: "7", intervals: [[1, 1], [5, 4], [3, 2], [7, 4]] };
+        }
+        LET roman = p.roman;
+        IF (vMode == 1) {
+          SET roman = p.roman.split("\u00b0").join("").split("7").join("") + "5";
+        } ELSE {
+          IF (vMode == 3) {
+            SET roman = stripTrailingCharCx(p.roman, "7") + "7";
+          } ELSE {
+            IF (vMode == 4) {
+              SET roman = stripTrailingCharCx(p.roman, "7") + "sus4";
+            }
+          }
+        }
+        LET qTag = cls.quality == "pow5" ? "5" : (cls.quality == "planed" ? "M*" : (cls.quality == "quartal" ? "Q4" : (cls.quality == "sus2" ? "sus2" : (cls.quality == "pedal" ? "drn" : (p.minor ? "m" : (cls.quality == "dom7" ? "7" : (cls.quality == "dim" ? "\u00b0" : "M")))))));
+        CALL romList.push(roman);
+        CALL chords.push({
+          idx: i + 1,
+          paletteIdx: p.idx,
+          pair: [p.rootNum, p.minor ? -p.rootDen : p.rootDen],
+          op: i == 3 ? 7 : (i & 3),
+          roman: roman,
+          quality: cls.quality,
+          rootNum: p.rootNum,
+          rootDen: p.rootDen,
+          minor: (vMode == 1 || vMode == 2) ? false : p.minor,
+          pulses: 4,
+          intervals: cls.intervals,
+          centsTenths: mOps.centsTenthsFromRatio(p.rootNum, p.rootDen),
+          label: roman + " [" + p.rootNum + ":" + p.rootDen + qTag + "]"
+        });
+      }
+      RETURN {
+        seed: [-27, -17],
+        customCode16: code16,
+        cx1Hex: packProgPatchHex(code16),
+        l02Ops: [0, 2, 1, 7],
+        crcV2: 1,
+        dSnap: 2,
+        lRad: 5,
+        chords: chords,
+        summary: romList.join(" \u2192 ")
+      };
+    }
+  }
+
+  > gradient compileChordProgression (params: ["pairIn", "optVoicingMode"], role: "diverge_view") {
+    = MESH {
+      LET mOps = mPort.ops;
+      LET vMode = TRUNC_INT(optVoicingMode || 0);
+      LET a = TRUNC_INT((pairIn && pairIn[0] != undefined) ? pairIn[0] : -3);
+      LET b = TRUNC_INT((pairIn && pairIn[1] != undefined) ? pairIn[1] : 10);
+      IF (a == 0 && b == 0) {
+        SET a = -3;
+        SET b = 10;
+      }
+      LET allowSeptimalRoots = (vMode == 3 || (a == 4 && b == 7));
+      LET syr = mOps.encodeOrbit53(a, b);
+      LET rawStages = [];
+      LET seenIdxByKey = {};
+
+      FOR i IN 0 ..< syr.states.length {
+        LET st = syr.states[i];
+        LET pa = st.pair[0];
+        LET pb = st.pair[1];
+        LET isUnitAxis = (pa == 0 && pb == 0) || (ABS_INT(pa) == 1 && pb == 0) || (pa == 0 && ABS_INT(pb) == 1);
+        IF (!isUnitAxis) {
+          LET r = mOps.pairToRatioInfo(pa, pb);
+          IF (!r.isRest) {
+            LET rNum = (r.num == 2 && r.den == 1) ? 1 : r.num;
+            LET rDen = (r.num == 2 && r.den == 1) ? 1 : r.den;
+            LET rootKeyChk = rNum + ":" + rDen;
+            LET isAllowedSept = allowSeptimalRoots && (rootKeyChk == "8:7" || rootKeyChk == "7:4" || rootKeyChk == "7:6");
+            IF (!HAS_KEY(ALLOWED_TONAL_ROOT_KEYS, rootKeyChk) && !isAllowedSept) {
+              LET snapC = r.centsTenths;
+              LET bestR = TONAL_5LIM_ROOTS_12[0];
+              LET bestDiff = 99999;
+              FOR ci IN 0 ..< TONAL_5LIM_ROOTS_12.length {
+                LET candR = TONAL_5LIM_ROOTS_12[ci];
+                LET cCt = mOps.centsTenthsFromRatio(candR[0], candR[1]);
+                LET rawDf = ABS_INT(cCt - snapC);
+                LET df = MIN_INT(rawDf, 12000 - rawDf);
+                IF (df < bestDiff) {
+                  SET bestDiff = df;
+                  SET bestR = candR;
+                }
+              }
+              SET rNum = bestR[0];
+              SET rDen = bestR[1];
+            }
+            LET pw = mOps.gatePulseWeight(st.op, true);
+            LET key = rNum + ":" + rDen + (r.utonal ? "m" : "M");
+            IF (HAS_KEY(seenIdxByKey, key)) {
+              LET sIdx = seenIdxByKey[key];
+              SET rawStages[sIdx].pulses = MIN_INT(8, rawStages[sIdx].pulses + 1);
+            } ELSE {
+              SET seenIdxByKey[key] = rawStages.length;
+              CALL rawStages.push({
+                pair: [pa, pb],
+                op: st.op,
+                rootNum: rNum,
+                rootDen: rDen,
+                minor: r.utonal,
+                key: key,
+                pulses: MAX_INT(4, pw * 2)
+              });
+            }
+          }
+        }
+      }
+
+      IF (rawStages.length == 0) {
+        LET isNegProd = a * b < 0;
+        CALL rawStages.push({ pair: [1, 1], op: 1, rootNum: 1, rootDen: 1, minor: isNegProd, key: isNegProd ? "1:1m" : "1:1M", pulses: 4 });
+      }
+      LET lastSt = rawStages[rawStages.length - 1];
+      IF (lastSt.rootNum != 1 || lastSt.rootDen != 1) {
+        LET homeMinor = rawStages[0].minor;
+        CALL rawStages.push({
+          pair: homeMinor ? [1, -1] : [1, 1],
+          op: 7,
+          rootNum: 1,
+          rootDen: 1,
+          minor: homeMinor,
+          key: homeMinor ? "1:1m" : "1:1M",
+          pulses: 4
+        });
+      }
+      IF (rawStages.length > 6) {
+        LET head = rawStages.slice(0, 3);
+        LET tail = rawStages.slice(rawStages.length - 3);
+        SET rawStages = head.concat(tail);
+      }
+
+      LET chords = [];
+      LET romSummary = [];
+      FOR c IN 0 ..< rawStages.length {
+        LET rs = rawStages[c];
+        LET nextIsTonic = (c + 1 < rawStages.length && rawStages[c + 1].rootNum == 1 && rawStages[c + 1].rootDen == 1);
+        LET cls = classifyChordIntervals(rs.rootNum, rs.rootDen, rs.minor, nextIsTonic, vMode);
+        LET lookupKey = vMode == 2 ? (rs.rootNum + ":" + rs.rootDen + "M") : rs.key;
+        LET baseRoman = ROMAN_DEGREE_MAP[lookupKey] || ROMAN_DEGREE_MAP[rs.key] || (rs.rootNum + ":" + rs.rootDen + (rs.minor ? "m" : ""));
+        LET roman = baseRoman;
+        IF (vMode == 1) {
+          SET roman = baseRoman.split("\u00b0").join("").split("7").join("") + "5";
+        } ELSE {
+          IF (vMode == 3) {
+            SET roman = stripTrailingCharCx(baseRoman, "7") + "7";
+          } ELSE {
+            IF (vMode == 4) {
+              SET roman = baseRoman + "sus4";
+            } ELSE {
+              IF (cls.quality == "dom7" && baseRoman == "V") {
+                SET roman = "V7";
+              }
+            }
+          }
+        }
+        LET qTag = cls.quality == "pow5" ? "5" : (cls.quality == "planed" ? "M*" : (cls.quality == "quartal" ? "Q4" : (cls.quality == "sus2" ? "sus2" : (cls.quality == "pedal" ? "drn" : (rs.minor ? "m" : (cls.quality == "dom7" ? "7" : (cls.quality == "dim" ? "\u00b0" : "M")))))));
+        CALL romSummary.push(roman);
+        CALL chords.push({
+          idx: c + 1,
+          pair: rs.pair,
+          op: rs.op,
+          roman: roman,
+          quality: cls.quality,
+          rootNum: rs.rootNum,
+          rootDen: rs.rootDen,
+          minor: (vMode == 1 || vMode == 2) ? false : rs.minor,
+          pulses: rs.pulses,
+          intervals: cls.intervals,
+          centsTenths: mOps.centsTenthsFromRatio(rs.rootNum, rs.rootDen),
+          label: roman + " [" + rs.rootNum + ":" + rs.rootDen + qTag + "]"
+        });
+      }
+
+      RETURN {
+        seed: [a, b],
+        l02Ops: syr.ops.slice(0),
+        crcV2: syr.crcV2,
+        dSnap: syr.dSnap,
+        lRad: syr.lRad,
+        chords: chords,
+        summary: romSummary.join(" \u2192 ")
+      };
+    }
+  }
+
+  > gradient decodeChordProgression (params: ["progObj"], role: "diverge_view") {
+    = MESH {
+      IF (!progObj || TYPEOF(progObj) != "object" || !IS_ARRAY(progObj.l02Ops)) {
+        RAISE_TYPE("dqf.chord_progression.decode requires compiled progression with l02Ops.");
+      }
+      LET dec = l02Port.decode(progObj.l02Ops);
+      RETURN [toNum53Cx(dec[0]), toNum53Cx(dec[1])];
+    }
+  }
+
+  > gradient mixSegProgInt24 (params: ["mixL", "mixR", "totalSamples", "seg", "startSample", "gainPct"], role: "diverge_view", export: false) {
+    = MESH {
+      LET maxK = MIN_INT(seg.pcmL.length, totalSamples - startSample);
+      FOR k IN 0 ..< maxK {
+        SET mixL[startSample + k] = mixL[startSample + k] + TRUNC_DIV(seg.pcmL[k] * gainPct, 100);
+        SET mixR[startSample + k] = mixR[startSample + k] + TRUNC_DIV(seg.pcmR[k] * gainPct, 100);
+      }
+      RETURN maxK;
+    }
+  }
+
+  > gradient renderChordProgressionInt24 (params: ["progObj", "opts"], role: "diverge_view") {
+    = MESH {
+      LET mOps = mPort.ops;
+      LET dspOps = dspPort.ops;
+      LET o = opts || {};
+      LET tonicHz = TRUNC_INT(o.tonicHz || 264);
+      LET bpm = MAX_INT(72, TRUNC_INT(o.bpm || 124));
+      LET gBps = TRUNC_INT(o.gainBps || 7800);
+      LET wMode = o.waveMode || "s20";
+      LET pulseMs = MAX_INT(95, TRUNC_DIV(30000, bpm));
+      LET pulseSamples = TRUNC_DIV(SAMPLE_RATE * pulseMs, 1000);
+
+      LET totalPulses = 0;
+      FOR i IN 0 ..< progObj.chords.length {
+        SET totalPulses = totalPulses + progObj.chords[i].pulses;
+      }
+      LET tailSamples = TRUNC_DIV(SAMPLE_RATE * 550, 1000);
+      LET totalSamples = totalPulses * pulseSamples + tailSamples;
+      LET mixL = NEW_I32(totalSamples);
+      LET mixR = NEW_I32(totalSamples);
+
+      LET curP = 0;
+      LET prevV = null;
+      FOR c IN 0 ..< progObj.chords.length {
+        LET ch = progObj.chords[c];
+        LET vl = buildVoiceLedChordTenths(ch, tonicHz, prevV);
+        SET prevV = vl.voiceTenths;
+        LET startS = curP * pulseSamples;
+        LET durMs = ch.pulses * pulseMs + 220;
+
+        LET bassSeg = mOps.renderVoicesInt24([vl.bassTenths, vl.bassTenths * 2], durMs, "sine", 8200, 0);
+        CALL mixSegProgInt24(mixL, mixR, totalSamples, bassSeg, startS, 46);
+
+        LET isKeyProg = (wMode == "piano_grand" || wMode == "ep_rhodes");
+        LET padSeg = mOps.renderVoicesInt24(vl.voiceTenths, durMs, isKeyProg ? wMode : "sine", 8000, isKeyProg ? -1 : 0);
+        CALL mixSegProgInt24(mixL, mixR, totalSamples, padSeg, startS, isKeyProg ? 52 : 42);
+
+        FOR v IN 0 ..< vl.voiceTenths.length {
+          LET arpOffset = startS + TRUNC_DIV(v * pulseSamples, 2);
+          IF (arpOffset < totalSamples) {
+            LET pan = (v & 1) == 0 ? -1 : 1;
+            LET arpSeg = mOps.renderVoicesInt24([vl.voiceTenths[v]], MAX_INT(320, durMs - v * 70), wMode, 8400, pan);
+            CALL mixSegProgInt24(mixL, mixR, totalSamples, arpSeg, arpOffset, 54);
+          }
+        }
+        SET curP = curP + ch.pulses;
+      }
+
+      LET peak = dspOps.finalizeMasterBusInt24(mixL, mixR, gBps);
+      RETURN { pcmL: mixL, pcmR: mixR, peak: peak, totalPulses: totalPulses, pulseMs: pulseMs };
+    }
+  }
+
+  > gradient enrichSectionChordStage (params: ["chIn", "nxtIn", "localBarIdx", "secBars", "secKind", "isLoud", "optVoicingMode", "optSeedU32"], role: "diverge_view") {
+    = MESH {
+      IF (!chIn) { RETURN chIn; }
+      LET vMode = TRUNC_INT(optVoicingMode || 0);
+      LET seed = optSeedU32 == undefined ? 0 : TO_U32(TRUNC_INT(optSeedU32));
+      IF (seed == 0) { RETURN chIn; }
+      LET sec = STR_VAL(secKind || "verse1");
+      LET rNum = chIn.rootNum || 1;
+      LET rDen = chIn.rootDen || 1;
+      LET isMin = BOOL_VAL(chIn.minor);
+      LET baseIvs = IS_ARRAY(chIn.intervals) ? chIn.intervals.slice(0) : [[1, 1], isMin ? [6, 5] : [5, 4], [3, 2]];
+      LET mix = TO_U32(seed ^ IMUL32(localBarIdx + 1, 2654435761));
+      LET newIvs = baseIvs;
+      LET changedIvs = false;
+      LET colorSuffix = "";
+      LET bassNum = rNum;
+      LET bassDen = rDen;
+      LET slashTag = "";
+
+      IF (nxtIn && (nxtIn.rootNum != rNum || nxtIn.rootDen != rDen) && sec != "outro") {
+        IF (!isMin && rNum == 3 && rDen == 2 && ((nxtIn.rootNum == 5 && nxtIn.rootDen == 3) || (nxtIn.rootNum == 1 && nxtIn.rootDen == 1)) && (mix & 1) == 0) {
+          SET bassNum = 15;
+          SET bassDen = 8;
+          SET slashTag = "/7";
+        } ELSE {
+          IF (!isMin && rNum == 1 && rDen == 1 && ((nxtIn.rootNum == 9 && nxtIn.rootDen == 8) || (nxtIn.rootNum == 4 && nxtIn.rootDen == 3)) && (SHR_U32(mix, 1) & 1) == 1) {
+            SET bassNum = 5;
+            SET bassDen = 4;
+            SET slashTag = "/3";
+          } ELSE {
+            IF (!isMin && rNum == 4 && rDen == 3 && nxtIn.rootNum == 3 && nxtIn.rootDen == 2 && (SHR_U32(mix, 2) & 1) == 1) {
+              SET bassNum = 5;
+              SET bassDen = 3;
+              SET slashTag = "/6";
+            }
+          }
+        }
+      }
+
+      IF (vMode != 3 && chIn.quality != "dim" && chIn.quality != "dom7") {
+        LET flavor = SHR_U32(mix, 4) & 3;
+        IF (!isLoud && (sec == "intro" || sec == "verse1" || sec == "verse2" || sec == "breakdown" || sec == "outro")) {
+          IF (isMin) {
+            IF (flavor == 0 || sec == "bridge") {
+              SET newIvs = [[1, 1], [6, 5], [3, 2], [9, 5]];
+              SET colorSuffix = "7";
+              SET changedIvs = true;
+            } ELSE {
+              IF (flavor == 1) {
+                SET newIvs = [[1, 1], [6, 5], [3, 2], [9, 4]];
+                SET colorSuffix = "(add9)";
+                SET changedIvs = true;
+              }
+            }
+          } ELSE {
+            IF ((rNum == 8 && rDen == 5) || (rNum == 4 && rDen == 3)) {
+              SET newIvs = flavor == 2 ? [[1, 1], [5, 4], [3, 2], [5, 3]] : [[1, 1], [5, 4], [3, 2], [9, 4]];
+              SET colorSuffix = flavor == 2 ? "6" : "add9";
+              SET changedIvs = true;
+            } ELSE {
+              IF (flavor == 0 && slashTag == "") {
+                SET newIvs = [[1, 1], [9, 8], [3, 2], [2, 1]];
+                SET colorSuffix = "sus2";
+                SET changedIvs = true;
+              } ELSE {
+                IF (flavor == 1 && localBarIdx == secBars - 1 && rNum == 3 && rDen == 2 && slashTag == "") {
+                  SET newIvs = [[1, 1], [4, 3], [3, 2], [16, 9]];
+                  SET colorSuffix = "7sus4";
+                  SET changedIvs = true;
+                }
+              }
+            }
+          }
+        } ELSE {
+          IF (sec == "prechorus" || sec == "bridge" || sec == "chorus2" || sec == "chorus3" || sec == "climax") {
+            IF (!isMin && ((rNum == 8 && rDen == 5) || (rNum == 4 && rDen == 3) || (rNum == 16 && rDen == 9))) {
+              SET newIvs = [[1, 1], [5, 4], [3, 2], [9, 4]];
+              SET colorSuffix = "add9";
+              SET changedIvs = true;
+            } ELSE {
+              IF (isMin && (sec == "bridge" || flavor == 0)) {
+                SET newIvs = [[1, 1], [6, 5], [3, 2], [9, 5]];
+                SET colorSuffix = "7";
+                SET changedIvs = true;
+              }
+            }
+          }
+        }
+      }
+
+      IF (!changedIvs && slashTag == "") { RETURN chIn; }
+      LET outCh = {};
+      LET cKeys = MAP_KEYS(chIn);
+      FOR k IN 0 ..< cKeys.length {
+        LET ck = cKeys[k];
+        SET outCh[ck] = chIn[ck];
+      }
+      SET outCh.intervals = newIvs;
+      SET outCh.bassRootNum = bassNum;
+      SET outCh.bassRootDen = bassDen;
+      LET baseRom = stripTrailingCharCx(STR_VAL(chIn.roman || "i"), "5");
+      SET outCh.roman = baseRom + colorSuffix + slashTag;
+      SET outCh.label = outCh.roman + " [" + rNum + ":" + rDen + "]";
+      RETURN outCh;
+    }
+  }
+
+  > gradient encodeCxPrimary (params: ["pairOrCxSpec"], primary: "encode", export: false, role: "mesh") {
+    = MESH {
+      IF (TYPEOF(pairOrCxSpec) == "number") {
+        RETURN encodeCustomProg16(pairOrCxSpec);
+      }
+      IF (IS_ARRAY(pairOrCxSpec)) {
+        IF (pairOrCxSpec.length == 4) { RETURN encodeCustomProg16(pairOrCxSpec); }
+        IF (pairOrCxSpec.length == 2) {
+          LET p0 = ASSERT_SAFE_INT(pairOrCxSpec[0], "chord_progression.pair[0]");
+          LET p1 = ASSERT_SAFE_INT(pairOrCxSpec[1], "chord_progression.pair[1]");
+          RETURN compileChordProgression([p0, p1]);
+        }
+        RAISE_RANGE("dqf.chord_progression.encode: expected 2-coord Z[sqrt(2)] pair or 4-chord CX1 array");
+      }
+      IF (pairOrCxSpec && TYPEOF(pairOrCxSpec) == "object") {
+        RETURN encodeCustomProg16(pairOrCxSpec);
+      }
+      RAISE_TYPE("dqf.chord_progression.encode: expected pair array, CX1 spec, or integer code");
+    }
+  }
+
+  > gradient decodeCxPrimary (params: ["progOrCx"], primary: "decode", export: false, role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(progOrCx) == "number") {
+        LET idxN = decodeCustomProg16(progOrCx);
+        RETURN { code: TRUNC_INT(progOrCx), c0: idxN[0], c1: idxN[1], c2: idxN[2], c3: idxN[3], indices: idxN };
+      }
+      IF (TYPEOF(progOrCx) == "string") {
+        RETURN unpackAndHealProgPatchHex(progOrCx).spec;
+      }
+      RETURN decodeChordProgression(progOrCx);
+    }
+  }
+
+  ! breaker cx1_progression_and_voice_leading_proofs {
+    runtime_checks {
+      LET p1 = compileChordProgression([-3, 10]);
+      LET back1 = decodeChordProgression(p1);
+      ASSERT(back1[0] == -3 && back1[1] == 10 && p1.chords.length >= 3);
+      ASSERT(p1.chords[0].roman == "vi" && p1.chords[1].roman == "IV" && p1.chords[2].roman == "V7");
+      LET p2 = compileChordProgression([17, 12]);
+      LET back2 = decodeChordProgression(p2);
+      ASSERT(back2[0] == 17 && back2[1] == 12 && p2.chords[p2.chords.length - 1].roman == "I");
+
+      LET cxCode = encodeCustomProg16([13, 5, 9, 0]);
+      LET cxDec = decodeCustomProg16(cxCode);
+      ASSERT(cxDec[0] == 13 && cxDec[1] == 5 && cxDec[2] == 9 && cxDec[3] == 0);
+      LET cxHex = packProgPatchHex(cxCode);
+      LET cxRaw = NEW_U8(4);
+      FOR cbi IN 0 ..< 4 {
+        SET cxRaw[cbi] = PARSE_INT16(cxHex.slice(3 + cbi * 2, 5 + cbi * 2)) & 255;
+      }
+      FOR cbit IN 0 ..< 32 {
+        LET cmut = FROM_U8(cxRaw);
+        LET bIdx = SHR_U32(cbit, 3);
+        SET cmut[bIdx] = cmut[bIdx] ^ SHL_I32(1, 7 - (cbit & 7));
+        LET ccor = "CX1" + byteToHex2Cx(cmut[0]) + byteToHex2Cx(cmut[1]) + byteToHex2Cx(cmut[2]) + byteToHex2Cx(cmut[3]);
+        LET cheal = unpackAndHealProgPatchHex(ccor);
+        ASSERT(cheal.healedBit == cbit && cheal.code == cxCode);
+      }
+      LET cxProg = compileCustomRomanProgression(cxCode, 0);
+      ASSERT(cxProg.chords.length == 4 && cxProg.chords[0].roman == "bVI" && cxProg.chords[3].roman == "i");
+      LET vl = buildVoiceLedChordTenths(p1.chords[0], 264);
+      LET seq = voiceLeadSequence(p1.chords, 264);
+      ASSERT(vl.voiceTenths.length >= 3 && vl.voiceTenths[0] >= 2640 && vl.voiceTenths[2] < 5280 && seq.length == p1.chords.length);
+
+      LET badCode = false;
+      TRY { CALL encodeCxPrimary(262144); } CATCH (e1) { SET badCode = e1 INSTANCEOF RangeError; }
+      ASSERT(badCode);
+
+      LET badNegZ = false;
+      TRY { CALL decodeCxPrimary(NEG_ZERO_PROBE()); } CATCH (e2) { SET badNegZ = e2 INSTANCEOF RangeError; }
+      ASSERT(badNegZ);
+
+      LET badHex = false;
+      TRY { CALL unpackAndHealPatchHex("ZZ900000000"); } CATCH (e3) { SET badHex = e3 INSTANCEOF RangeError; }
+      ASSERT(badHex);
+    }
+  }
+  SEAL LEN:41910 | BLK:256 | CRC16:0x21BB | F257:152 | F65537:17049 | ECC62:GKH4o7AVL9U1H0l3tH4sGEZ455Z8yD2VK1YKFOh2BI4gQ8tOCzF8YeBA423j3AG3nX9UM0xEFLE5Vi6e019JBzv1xJ9xS2BG6aADui40uBn59VIGTSAGA9Ec2RK85n38CEhT8Jr3YZESQ6pl8gMA9h8X4CFk6zn9z31Sk7Bf6Cp5mwCXt69Y04m9E440vERIEgD2dKBCSAtcB77AAm6g8GEk3XM5UB9r01BM2J8Ela0P42c3DR45ee6U34nB7AxBudC9qFNk25N0W2Gq38PK3Sy7791wV1u7GbdGuuFen0m75A22Zq8gADXmB1QCta5oX4pS52s71g523CzB4XH5Jc6TE5HbG5T6ncFS766ACQLGKI68G6FqDUr85q3Fc2Cr2XJ1hy5NG6pmBBB6yo4kODPfAeUEkuB1oFG1Cq5DxUGDs06D8NBCslCPH1Gl1vPC15E6m6LM4ks82X55W3XiCPN2ni0fvC12CIQCI88Zw8yG
+}

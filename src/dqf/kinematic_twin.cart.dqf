@@ -1,0 +1,734 @@
+CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPin: "xx1_code", legacyAlias: "kinematicTwin", extraOps: { packPatchHex: "packKt1Hex", unpackAndHealPatchHex: "healKt1Hex" }, rosetta: ["KERNEL", "L01", "L02", "S20", "S23", "S38"]) {
+  doc {
+    title: "12-Bit Progressive 3-Clue Riddle Stepper & Two-Axis Kinematic Story Twin Matcher (KT1)",
+    summary: "Bijective 12-bit KT1 Progressive 3-Clue Riddle Stepper & Two-Axis Kinematic Story/Movie Twin Matcher (45056..49151) with 32/32 1-bit Chiral16 self-healing, Rule-11 trademark-free Public-Domain Classics core index, and external optCatalog support.",
+    in: "12-bit KT1 spec {circuit, vessel, castFlag, terminal, genreIdx} or reversible riddle ladder state {rung, clampedTicks, targetIdx, axisCode}",
+    out: "Progressive Rung 1..4 clue cards, ranked Same-Vibe / Fresh-Skin twin matches & 32-bit KT1 patch hex",
+    specRef: "PROC-02",
+    patch: {
+      prefix: "KT1",
+      base: 45056,
+      span: 4096,
+      fields: [["circuit", 3], ["vessel", 2], ["castFlag", 2], ["terminal", 2], ["genreIdx", 3]]
+    },
+    guards: [
+      "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, Extended_Pictographic == 0.",
+      "Echo code: c on decodeKt12 (CLASS-17), maintain 4096-state bijection across [45056..49151], and repair all 32/32 MSB-first 1-bit KT1 flips.",
+      "Preserve exact stepRev(stepFwd(x)) === x bijection via clampedTicks residual (CLASS-21) and withhold title/proper names on Rungs 1..3 (ESSENCE-01)."
+    ]
+  }
+  uiSpec {
+    socketKind: "prose_shaper",
+    controls: [
+      {
+        key: "circuit",
+        label: "L02 Circuit",
+        kind: "select",
+        min: 0,
+        max: 7,
+        def: 2,
+        options: ["P0: Drain", "P1: +Snap0", "P2: +Snap1", "P3: -Snap0", "P4: -Snap1", "P5: (3,-2)% Pilot", "P6: (-1,1) Clamp", "P7: #@(0,0)"]
+      },
+      {
+        key: "vessel",
+        label: "Spatial Vessel",
+        kind: "select",
+        min: 0,
+        max: 3,
+        def: 3,
+        options: ["A: Chamber", "B: Corridor", "C: Chokepoint", "D: Open Frontier"]
+      },
+      {
+        key: "castFlag",
+        label: "Cast Topology",
+        kind: "select",
+        min: 0,
+        max: 3,
+        def: 1,
+        options: ["0: Lone Lead", "1: Bonded Pair", "2: Tight Crew", "3: Rival Sides"]
+      },
+      {
+        key: "terminal",
+        label: "L12 Terminal",
+        kind: "select",
+        min: 0,
+        max: 3,
+        def: 1,
+        options: ["T0: Return Peace", "T1: Resonant Lock", "T2: Charged Standoff", "T3: Clean Cutover"]
+      },
+      {
+        key: "genreIdx",
+        label: "Genre Skin",
+        kind: "select",
+        min: 0,
+        max: 7,
+        def: 1,
+        options: ["0: Comedy", "1: Comedy-Drama", "2: Action / Thriller", "3: Sci-Fi / Horror", "4: Adventure / Heist", "5: Drama", "6: Mystery / Crime", "7: Rivalry / Martial"]
+      }
+    ]
+  }
+
+  / wedge z2Port = bind("z2.p0_quadrature");
+  / wedge bareProsePort = bind("dqf.bare_prose", optional: true);
+  / wedge vxPort = bind("dqf.variation_gravity", optional: true);
+
+  ^ incline CEIL_SQ53 : int[94906265..94906265] = 94906265;
+  ^ incline KT1_BASE : int[45056..45056] (export: true) = 45056;
+  ^ incline KT1_SPAN : int[4096..4096] (export: true) = 4096;
+  ^ incline KT1_LIMIT : int[49152..49152] = 49152;
+  ^ incline CIRCUIT_CODES : strList = ["P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7"];
+  ^ incline VESSEL_CODES : strList = ["A", "B", "C", "D"];
+  ^ incline TERMINAL_CODES : strList = ["T0", "T1", "T2", "T3"];
+  ^ incline VESSEL_LABELS : strList (export: true) = ["Enclosed Structure / Room", "Corridor / Transit Channel", "Guarded Chokepoint / Line", "Open Frontier / Wide Country"];
+  ^ incline CAST_LABELS : strList (export: true) = ["Lone Lead", "Closely Bonded Pair", "Tight-Knit Crew", "Rival Factions"];
+  ^ incline GENRE_LABELS : strList (export: true) = ["Comedy", "Comedy-Drama", "Action / Thriller", "Sci-Fi / Horror", "Adventure / Heist", "Drama", "Mystery / Crime", "Martial-Arts / Rivalry"];
+  ^ incline WIKIPEDIA_BASE_URL : str (export: true) = "https://en.wikipedia.org/wiki/";
+  ^ incline CC_BY_SA_LICENSE_LABEL : str (export: true) = "CC BY-SA 4.0";
+  ^ incline CC_BY_SA_LICENSE_URL : str (export: true) = "https://creativecommons.org/licenses/by-sa/4.0/";
+  ^ incline SEED_CATALOG : table (export: true) = [
+    {
+      id: "three_men_boat_1889",
+      title: "Three Men in a Boat",
+      year: 1889,
+      ktCode12: 45350,
+      ktHex: "KT1B12641B0",
+      topoMask: 44,
+      motions: [18, 17, 9, 2],
+      dcBond: 44,
+      dcStrain: 66,
+      propHint: "canvas cabin tarpaulin & stubborn tin-opener",
+      wikiSlug: "Three_Men_in_a_Boat"
+    },
+    {
+      id: "war_worlds_1898",
+      title: "The War of the Worlds",
+      year: 1898,
+      ktCode12: 46886,
+      ktHex: "KT1B7264330",
+      topoMask: 44,
+      motions: [18, 17, 9, 2],
+      dcBond: 46,
+      dcStrain: 74,
+      propHint: "collapsed scullery wall & heat-ray cylinder",
+      wikiSlug: "The_War_of_the_Worlds"
+    },
+    {
+      id: "eighty_days_1872",
+      title: "Around the World in Eighty Days",
+      year: 1872,
+      ktCode12: 45754,
+      ktHex: "KT1B2BA4099",
+      topoMask: 34,
+      motions: [3, 15, 18],
+      dcBond: 60,
+      dcStrain: 38,
+      propHint: "carpetbag bankroll & club reform wall-clock",
+      wikiSlug: "Around_the_World_in_Eighty_Days"
+    },
+    {
+      id: "don_quixote_1605",
+      title: "Don Quixote",
+      year: 1605,
+      ktCode12: 45754,
+      ktHex: "KT1B2BA4099",
+      topoMask: 34,
+      motions: [3, 9, 15],
+      dcBond: 58,
+      dcStrain: 42,
+      propHint: "dented barber-basin helm & windmill sail",
+      wikiSlug: "Don_Quixote"
+    },
+    {
+      id: "robin_hood_1883",
+      title: "The Merry Adventures of Robin Hood",
+      year: 1883,
+      ktCode12: 49012,
+      ktHex: "KT1BF74E50C",
+      topoMask: 28,
+      motions: [17, 2, 3],
+      dcBond: 30,
+      dcStrain: 62,
+      propHint: "quarterstaff footbridge & split yew arrow",
+      wikiSlug: "The_Merry_Adventures_of_Robin_Hood"
+    },
+    {
+      id: "scarlet_pimpernel_1905",
+      title: "The Scarlet Pimpernel",
+      year: 1905,
+      ktCode12: 46209,
+      ktHex: "KT1B481720A",
+      topoMask: 13,
+      motions: [6, 7, 17],
+      dcBond: 36,
+      dcStrain: 72,
+      propHint: "wax signet blossom & disguised barricade cart",
+      wikiSlug: "The_Scarlet_Pimpernel"
+    },
+    {
+      id: "importance_earnest_1895",
+      title: "The Importance of Being Earnest",
+      year: 1895,
+      ktCode12: 45217,
+      ktHex: "KT1B0A17112",
+      topoMask: 33,
+      motions: [6, 11, 15],
+      dcBond: 52,
+      dcStrain: 36,
+      propHint: "station cloakroom handbag & cucumber-sandwich tray",
+      wikiSlug: "The_Importance_of_Being_Earnest"
+    },
+    {
+      id: "treasure_island_1883",
+      title: "Treasure Island",
+      year: 1883,
+      ktCode12: 47450,
+      ktHex: "KT1B95A4791",
+      topoMask: 22,
+      motions: [6, 3, 18],
+      dcBond: 26,
+      dcStrain: 68,
+      propHint: "oilskin sea-chest map & stockade blockhouse",
+      wikiSlug: "Treasure_Island"
+    },
+    {
+      id: "hound_baskervilles_1902",
+      title: "The Hound of the Baskervilles",
+      year: 1902,
+      ktCode12: 48299,
+      ktHex: "KT1BCABD414",
+      topoMask: 19,
+      motions: [6, 11, 7],
+      dcBond: 34,
+      dcStrain: 70,
+      propHint: "missing hotel boot & mire stepping-stones",
+      wikiSlug: "The_Hound_of_the_Baskervilles"
+    },
+    {
+      id: "monte_cristo_1844",
+      title: "The Count of Monte Cristo",
+      year: 1844,
+      ktCode12: 48037,
+      ktHex: "KT1BBA57651",
+      topoMask: 193,
+      motions: [14, 6, 16],
+      dcBond: 54,
+      dcStrain: 60,
+      propHint: "chiseled flagstone mortar & weighted canvas sack",
+      wikiSlug: "The_Count_of_Monte_Cristo"
+    },
+    {
+      id: "christmas_carol_1843",
+      title: "A Christmas Carol",
+      year: 1843,
+      ktCode12: 47749,
+      ktHex: "KT1BA857689",
+      topoMask: 96,
+      motions: [5, 12, 15],
+      dcBond: 50,
+      dcStrain: 40,
+      propHint: "forged ledger chain & brass bedpost bell",
+      wikiSlug: "A_Christmas_Carol"
+    },
+    {
+      id: "twenty_thousand_1870",
+      title: "Twenty Thousand Leagues Under the Sea",
+      year: 1870,
+      ktCode12: 46918,
+      ktHex: "KT1B7464318",
+      topoMask: 133,
+      motions: [4, 17, 16],
+      dcBond: 20,
+      dcStrain: 84,
+      propHint: "iron observation shutter & maelstrom skiff hatch",
+      wikiSlug: "Twenty_Thousand_Leagues_Under_the_Sea"
+    }
+  ];
+
+  @ anchor datum #@(0, 0) { circuit: 2, vessel: 3, castFlag: 1, terminal: 1, genreIdx: 1 }
+
+  > gradient clampInt (params: ["v", "lo", "hi"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = TRUNC_INT((v || 0));
+      RETURN ((n < lo) ? lo : ((n > hi) ? hi : CLEAN_ZERO(n)));
+    }
+  }
+  > gradient popcount8 (params: ["x"], role: "diverge_view", export: false) {
+    = MESH {
+      LET m = (x & 255);
+      LET c = 0;
+      WHILE_BOUNDED ((m != 0), 1048576) {
+        SET m = (m) & ((m - 1));
+        SET c += 1;
+      }
+      RETURN c;
+    }
+  }
+  > gradient crc16Kt1 (params: ["word16"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = 65535;
+      LET w = (word16 & 65535);
+      FOR b IN 0 ..< 16 {
+        LET bit = ((SHR_U32(w, b) ^ crc) & 1);
+        SET crc = SHR_U32(crc, 1);
+        IF (bit) {
+          SET crc = (crc) ^ (40961);
+        }
+      }
+      RETURN ((crc ^ 58731) & 65535);
+    }
+  }
+  > gradient byteToHex2 (params: ["bv"], role: "diverge_view", export: false) {
+    = MESH {
+      LET h = (bv & 255).toString(16).toUpperCase();
+      RETURN ((h.length < 2) ? ("0" + h) : h);
+    }
+  }
+  > gradient extractCleanPatchHex8Kt (params: ["patchStr", "pfxUpper"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((patchStr || "")).trim();
+      IF ((s.slice(0, 3).toUpperCase() == pfxUpper)) {
+        SET s = s.slice(3);
+      }
+      LET out = "";
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF (((((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 70))) || ((cc >= 97) && (cc <= 102)))) {
+          SET out += s.charAt(i);
+        }
+      }
+      RETURN out;
+    }
+  }
+  > gradient deriveWikiSlug (params: ["slugOrTitle"], role: "diverge_view") {
+    = MESH {
+      LET raw = STR_VAL((slugOrTitle || "")).trim();
+      IF ((!raw)) {
+        RETURN "";
+      }
+      LET low = raw.toLowerCase();
+      LET wIdx = low.indexOf(".wikipedia.org/wiki/");
+      IF ((((low.indexOf("http://") == 0) || (low.indexOf("https://") == 0)) && (wIdx > 0))) {
+        SET raw = raw.slice((wIdx + 20));
+      }
+      LET cutHash = raw.indexOf("#");
+      IF ((cutHash >= 0)) {
+        SET raw = raw.slice(0, cutHash);
+      }
+      LET cutQ = raw.indexOf("?");
+      IF ((cutQ >= 0)) {
+        SET raw = raw.slice(0, cutQ);
+      }
+      LET out = "";
+      LET inSpace = false;
+      FOR i IN 0 ..< raw.length {
+        LET cc = raw.charCodeAt(i);
+        IF ((cc <= 32)) {
+          IF ((!inSpace)) {
+            SET out += "_";
+            SET inSpace = true;
+          }
+        } ELSE {
+          SET out += raw.charAt(i);
+          SET inSpace = false;
+        }
+      }
+      RETURN out;
+    }
+  }
+  > gradient encodeKt12 (params: ["specIn"], primary: "encode", role: "mesh") {
+    = MESH {
+      IF ((((TYPEOF(specIn) == "number") && (specIn >= KT1_BASE)) && (specIn < KT1_LIMIT))) {
+        RETURN TRUNC_INT(specIn);
+      }
+      LET s = (specIn || {});
+      LET cir = clampInt(s.circuit, 0, 7);
+      LET ves = clampInt(s.vessel, 0, 3);
+      LET cst = clampInt(s.castFlag, 0, 3);
+      LET trm = clampInt(s.terminal, 0, 3);
+      LET gen = clampInt(s.genreIdx, 0, 7);
+      LET off12 = (((((cir & 7) | SHL_I32((ves & 3), 3)) | SHL_I32((cst & 3), 5)) | SHL_I32((trm & 3), 7)) | SHL_I32((gen & 7), 9));
+      RETURN (KT1_BASE + off12);
+    }
+  }
+  > gradient decodeKt12 (params: ["codeIn"], role: "diverge_view") {
+    = MESH {
+      IF (((TYPEOF(codeIn) != "number") || (!IS_SAFE_INT(codeIn)))) {
+        RAISE_RANGE(("KT1 descriptor must be an integer in [45056..49151]: " + STR_VAL(codeIn)));
+      }
+      LET c = TRUNC_INT(codeIn);
+      IF ((((c < KT1_BASE) || (c >= KT1_LIMIT)) || (c > CEIL_SQ53))) {
+        RAISE_RANGE(("KT1 descriptor out of [45056..49151] range: " + c));
+      }
+      LET off = (c - KT1_BASE);
+      LET cir = (off & 7);
+      LET ves = (SHR_U32(off, 3) & 3);
+      LET cst = (SHR_U32(off, 5) & 3);
+      LET trm = (SHR_U32(off, 7) & 3);
+      LET gen = (SHR_U32(off, 9) & 7);
+      RETURN { code: c, circuit: cir, vessel: ves, castFlag: cst, terminal: trm, genreIdx: gen, circuitCode: CIRCUIT_CODES[cir], vesselCode: VESSEL_CODES[ves], terminalCode: TERMINAL_CODES[trm], genreLabel: GENRE_LABELS[gen], castLabel: CAST_LABELS[cst], vesselLabel: VESSEL_LABELS[ves] };
+    }
+  }
+  > gradient packKt1Hex (params: ["codeOrSpec"], role: "diverge_view") {
+    = MESH {
+      LET c = (((TYPEOF(codeOrSpec) == "object") && (codeOrSpec != null)) ? encodeKt12(codeOrSpec) : TRUNC_INT(codeOrSpec));
+      IF (((c < KT1_BASE) || (c >= KT1_LIMIT))) {
+        RAISE_RANGE("packKt1Hex expects code in [45056..49151].");
+      }
+      LET tag = crc16Kt1(c);
+      RETURN (((("KT1" + byteToHex2((SHR_U32(c, 8) & 255))) + byteToHex2((c & 255))) + byteToHex2((SHR_U32(tag, 8) & 255))) + byteToHex2((tag & 255)));
+    }
+  }
+  > gradient healKt1Hex__checkBuf (params: ["_ctx_healKt1Hex", "b"], role: "diverge_view", export: false) {
+    = MESH {
+      LET w = ((SHL_I32(b[0], 8) | b[1]) & 65535);
+      LET t = ((SHL_I32(b[2], 8) | b[3]) & 65535);
+      RETURN (((w >= KT1_BASE) && (w < KT1_LIMIT)) && (crc16Kt1(w) == t));
+    }
+  }
+  > gradient healKt1Hex (params: ["patchStr"], role: "diverge_view") {
+    = MESH {
+      LET _ctx_healKt1Hex = {};
+      LET clean = extractCleanPatchHex8Kt(patchStr, "KT1");
+      IF ((clean.length != 8)) {
+        LET dKt0 = decodeKt12(KT1_BASE);
+        RETURN { ok: false, valid: 0, healed: false, code: KT1_BASE, spec: dKt0, decoded: dKt0, healedBit: -1, flippedBit: -1, hex: "" };
+      }
+      LET buf = NEW_U8(4);
+      FOR i IN 0 ..< 4 {
+        SET buf[i] = (PARSE_INT16(clean.slice((i * 2), ((i * 2) + 2))) & 255);
+      }
+      LET healedBit = -1;
+      IF ((!healKt1Hex__checkBuf(_ctx_healKt1Hex, buf))) {
+        FOR bit IN 0 ..< 32 {
+          LET byteIdx = SHR_U32(bit, 3);
+          LET mask = SHL_I32(1, (7 - (bit & 7)));
+          SET buf[byteIdx] = (buf[byteIdx]) ^ (mask);
+          IF (healKt1Hex__checkBuf(_ctx_healKt1Hex, buf)) {
+            SET healedBit = bit;
+            BREAK;
+          }
+          SET buf[byteIdx] = (buf[byteIdx]) ^ (mask);
+        }
+        IF ((healedBit < 0)) {
+          LET dKtF = decodeKt12(KT1_BASE);
+          RETURN { ok: false, valid: 0, healed: false, code: KT1_BASE, spec: dKtF, decoded: dKtF, healedBit: -1, flippedBit: -1, hex: "" };
+        }
+      }
+      LET validCode = ((SHL_I32(buf[0], 8) | buf[1]) & 65535);
+      LET dKtOk = decodeKt12(validCode);
+      RETURN { ok: true, valid: 1, healed: (healedBit >= 0), code: validCode, spec: dKtOk, decoded: dKtOk, healedBit: healedBit, flippedBit: healedBit, hex: packKt1Hex(validCode) };
+    }
+  }
+  > gradient makeSeedEntry (params: ["id", "title", "year", "spec", "topoMask", "motions", "dcBond", "dcStrain", "propHint", "wikiSlug"], role: "diverge_view", export: false) {
+    = MESH {
+      LET code12 = encodeKt12(spec);
+      LET slug = deriveWikiSlug((wikiSlug || title));
+      RETURN { id: id, title: title, year: year, ktCode12: code12, ktHex: packKt1Hex(code12), topoMask: topoMask, motions: motions, dcBond: dcBond, dcStrain: dcStrain, propHint: propHint, wikiSlug: slug };
+    }
+  }
+  > gradient parseCatalogRows (params: ["rows"], role: "diverge_view") {
+    = MESH {
+      LET out = [];
+      IF ((!IS_ARRAY(rows))) {
+        RETURN out;
+      }
+      FOR i IN 0 ..< rows.length {
+        LET r = rows[i];
+        IF ((((!r) || (!r.id)) || (!r.title))) {
+          CONTINUE;
+        }
+        LET healed = (r.ktHex ? healKt1Hex(r.ktHex) : { ok: false });
+        LET code12 = (healed.ok ? healed.code : ((((TYPEOF(r.ktCode12) == "number") && (r.ktCode12 >= KT1_BASE)) && (r.ktCode12 < KT1_LIMIT)) ? TRUNC_INT(r.ktCode12) : encodeKt12(r)));
+        CALL out.push({ id: STR_VAL(r.id), title: STR_VAL(r.title), year: TRUNC_INT((r.year || 1900)), ktCode12: code12, ktHex: packKt1Hex(code12), topoMask: TRUNC_INT((r.topoMask || 2)), motions: (IS_ARRAY(r.motions) ? r.motions.slice(0, 6) : [3, 15]), dcBond: TRUNC_INT(((r.dcBond == undefined) ? 40 : r.dcBond)), dcStrain: TRUNC_INT(((r.dcStrain == undefined) ? 50 : r.dcStrain)), propHint: STR_VAL((r.propHint || "shared anchor prop")), wikiSlug: deriveWikiSlug(((r.wikiSlug != undefined) ? r.wikiSlug : r.title)) });
+      }
+      RETURN out;
+    }
+  }
+  > gradient resolveCatalog (params: ["optCatalog"], role: "diverge_view", export: false) {
+    = MESH {
+      IF ((IS_ARRAY(optCatalog) && (optCatalog.length > 0))) {
+        RETURN parseCatalogRows(optCatalog);
+      }
+      RETURN SEED_CATALOG;
+    }
+  }
+  > gradient motionOverlapCount (params: ["aArr", "bArr"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!IS_ARRAY(aArr)) || (!IS_ARRAY(bArr)))) {
+        RETURN 0;
+      }
+      LET hits = 0;
+      FOR i IN 0 ..< aArr.length {
+        IF ((bArr.indexOf(aArr[i]) >= 0)) {
+          SET hits += 1;
+        }
+      }
+      RETURN hits;
+    }
+  }
+  > gradient scoreTwinPairBps (params: ["queryRec", "candRec", "axisMode"], role: "diverge_view") {
+    = MESH {
+      LET qCode = ((((TYPEOF(queryRec.ktCode12) == "number") && (queryRec.ktCode12 >= KT1_BASE)) && (queryRec.ktCode12 < KT1_LIMIT)) ? TRUNC_INT(queryRec.ktCode12) : encodeKt12(queryRec));
+      LET cCode = ((((TYPEOF(candRec.ktCode12) == "number") && (candRec.ktCode12 >= KT1_BASE)) && (candRec.ktCode12 < KT1_LIMIT)) ? TRUNC_INT(candRec.ktCode12) : encodeKt12(candRec));
+      LET qDec = decodeKt12(qCode);
+      LET cDec = decodeKt12(cCode);
+      LET kinBps = 0;
+      IF ((qDec.circuit == cDec.circuit)) {
+        SET kinBps += 1800;
+      } ELIF ((ABS_INT((qDec.circuit - cDec.circuit)) == 1)) {
+        SET kinBps += 700;
+      }
+      IF ((qDec.vessel == cDec.vessel)) {
+        SET kinBps += 1500;
+      }
+      IF ((qDec.castFlag == cDec.castFlag)) {
+        SET kinBps += 1400;
+      }
+      IF ((qDec.terminal == cDec.terminal)) {
+        SET kinBps += 1300;
+      }
+      LET topoOverlap = popcount8(((queryRec.topoMask || 0) & (candRec.topoMask || 0)));
+      SET kinBps += MIN_INT(900, (topoOverlap * 450));
+      LET verbHits = motionOverlapCount(queryRec.motions, candRec.motions);
+      SET kinBps += MIN_INT(900, (verbHits * 300));
+      LET dBond = ABS_INT((TRUNC_INT(((queryRec.dcBond == undefined) ? 40 : queryRec.dcBond)) - TRUNC_INT(((candRec.dcBond == undefined) ? 40 : candRec.dcBond))));
+      LET dStrain = ABS_INT((TRUNC_INT(((queryRec.dcStrain == undefined) ? 50 : queryRec.dcStrain)) - TRUNC_INT(((candRec.dcStrain == undefined) ? 50 : candRec.dcStrain))));
+      LET s20Penalty = MIN_INT(1400, ((dBond + dStrain) * 12));
+      SET kinBps = MAX_INT(200, (kinBps - s20Penalty));
+      LET sameGenre = (qDec.genreIdx == cDec.genreIdx);
+      LET yrGap = ABS_INT((TRUNC_INT((queryRec.year || 1900)) - TRUNC_INT((candRec.year || 1900))));
+      LET skinBps = 0;
+      IF ((axisMode == "fresh_skin")) {
+        SET skinBps = (sameGenre ? -1800 : 2200);
+      } ELSE {
+        SET skinBps = (sameGenre ? 1900 : 300);
+        IF ((yrGap <= 15)) {
+          SET skinBps += 500;
+        }
+      }
+      RETURN clampInt((kinBps + skinBps), 0, 10000);
+    }
+  }
+  > gradient rankTwins (params: ["queryOrId", "axisModeIn", "limitIn", "optCatalog"], role: "diverge_view") {
+    = MESH {
+      LET cat = resolveCatalog(optCatalog);
+      LET mode = ((axisModeIn == "fresh_skin") ? "fresh_skin" : "same_vibe");
+      LET lim = clampInt((limitIn || 3), 1, 24);
+      LET query = null;
+      IF ((TYPEOF(queryOrId) == "string")) {
+        FOR i IN 0 ..< cat.length {
+          IF ((cat[i].id == queryOrId)) {
+            SET query = cat[i];
+            BREAK;
+          }
+        }
+      } ELIF ((queryOrId && (TYPEOF(queryOrId) == "object"))) {
+        SET query = queryOrId;
+      }
+      IF ((!query)) {
+        SET query = cat[0];
+      }
+      LET out = [];
+      FOR c IN 0 ..< cat.length {
+        LET item = cat[c];
+        IF ((query.id && (item.id == query.id))) {
+          CONTINUE;
+        }
+        LET bps = scoreTwinPairBps(query, item, mode);
+        LET dec = decodeKt12(item.ktCode12);
+        CALL out.push({ id: item.id, title: item.title, year: item.year, genreLabel: dec.genreLabel, ktHex: item.ktHex, propHint: item.propHint, topologyTag: (((((("[" + dec.circuitCode) + " | Vessel ") + dec.vesselCode) + " | ") + dec.terminalCode) + "]"), matchBps: bps });
+      }
+      FOR si IN 1 ..< out.length {
+        LET curItem = out[si];
+        LET sj = (si - 1);
+        WHILE_BOUNDED (((sj >= 0) && ((out[sj].matchBps < curItem.matchBps) || ((out[sj].matchBps == curItem.matchBps) && (out[sj].id > curItem.id)))), 1048576) {
+          SET out[(sj + 1)] = out[sj];
+          SET sj -= 1;
+        }
+        SET out[(sj + 1)] = curItem;
+      }
+      RETURN out.slice(0, lim);
+    }
+  }
+  > gradient fingerprintFromPassage (params: ["txObj", "optMeta"], role: "diverge_view") {
+    = MESH {
+      LET tx = (txObj || {});
+      LET meta = (optMeta || {});
+      LET bp = (tx.bareProse || {});
+      LET cirIdx = MAX_INT(0, CIRCUIT_CODES.indexOf(STR_VAL(((bp.circuit || meta.circuitCode) || "P2"))));
+      LET vesIdx = MAX_INT(0, VESSEL_CODES.indexOf(STR_VAL(((bp.vessel || meta.vesselCode) || "D"))));
+      LET trmIdx = MAX_INT(0, TERMINAL_CODES.indexOf(STR_VAL(((bp.terminal || meta.terminalCode) || "T1"))));
+      LET cstIdx = clampInt(((bp.castFlag != undefined) ? bp.castFlag : (meta.castFlag || 0)), 0, 3);
+      LET genIdx = clampInt((meta.genreIdx || 0), 0, 7);
+      LET ktCode12 = encodeKt12({ circuit: cirIdx, vessel: vesIdx, castFlag: cstIdx, terminal: trmIdx, genreIdx: genIdx });
+      RETURN { id: STR_VAL((meta.id || "live_passage")), title: STR_VAL((meta.title || "Encoded Source Passage")), year: TRUNC_INT((meta.year || 1994)), ktCode12: ktCode12, ktHex: packKt1Hex(ktCode12), topoMask: TRUNC_INT(((bp.topoMask != undefined) ? bp.topoMask : (meta.topoMask || 2))), motions: ((IS_ARRAY(bp.motionCodes) && (bp.motionCodes.length > 0)) ? bp.motionCodes.slice(0, 5) : [3, 15, 18]), dcBond: TRUNC_INT(((bp.dcBondCenti != undefined) ? bp.dcBondCenti : 40)), dcStrain: TRUNC_INT(((bp.dcStrainCenti != undefined) ? bp.dcStrainCenti : 50)), propHint: STR_VAL(((bp.propHint || meta.propHint) || "peeled tactile anchor")), bareText: STR_VAL(((bp.text || tx.bareText) || "")), wikiSlug: deriveWikiSlug(((meta.wikiSlug || meta.wikiUrl) || "")) };
+    }
+  }
+  > gradient stepClueFwd (params: ["stateIn"], primary: "stepFwd", role: "mesh", export: false) {
+    = MESH {
+      LET st = (stateIn || { rung: 1, clampedTicks: 0, targetIdx: 0, axisCode: 0 });
+      LET cur = clampInt(((st.rung == undefined) ? 1 : st.rung), 1, 4);
+      LET clamped = TRUNC_INT((st.clampedTicks || 0));
+      LET nextRung = cur;
+      LET nextClamped = clamped;
+      IF ((clamped < 0)) {
+        SET nextClamped = CLEAN_ZERO((clamped + 1));
+      } ELIF ((cur < 4)) {
+        SET nextRung = (cur + 1);
+      } ELSE {
+        SET nextClamped = CLEAN_ZERO((clamped + 1));
+      }
+      LET out = { rung: nextRung, clampedTicks: nextClamped, targetIdx: CLEAN_ZERO(TRUNC_INT((st.targetIdx || 0))), axisCode: CLEAN_ZERO(TRUNC_INT((st.axisCode || 0))) };
+      IF ((st.targetId != undefined)) {
+        SET out.targetId = STR_VAL(st.targetId);
+      }
+      IF ((st.axisMode != undefined)) {
+        SET out.axisMode = STR_VAL(st.axisMode);
+      }
+      RETURN out;
+    }
+  }
+  > gradient stepClueRev (params: ["stateIn"], primary: "stepRev", role: "diverge_view", export: false) {
+    = MESH {
+      LET st = (stateIn || { rung: 1, clampedTicks: 0, targetIdx: 0, axisCode: 0 });
+      LET cur = clampInt(((st.rung == undefined) ? 1 : st.rung), 1, 4);
+      LET clamped = TRUNC_INT((st.clampedTicks || 0));
+      LET prevRung = cur;
+      LET prevClamped = clamped;
+      IF ((clamped > 0)) {
+        SET prevClamped = CLEAN_ZERO((clamped - 1));
+      } ELIF ((cur > 1)) {
+        SET prevRung = (cur - 1);
+      } ELSE {
+        SET prevClamped = CLEAN_ZERO((clamped - 1));
+      }
+      LET out = { rung: prevRung, clampedTicks: prevClamped, targetIdx: CLEAN_ZERO(TRUNC_INT((st.targetIdx || 0))), axisCode: CLEAN_ZERO(TRUNC_INT((st.axisCode || 0))) };
+      IF ((st.targetId != undefined)) {
+        SET out.targetId = STR_VAL(st.targetId);
+      }
+      IF ((st.axisMode != undefined)) {
+        SET out.axisMode = STR_VAL(st.axisMode);
+      }
+      RETURN out;
+    }
+  }
+  > gradient buildClueCard (params: ["entryIn", "rungIn", "optBareProse", "optCatalog"], role: "diverge_view") {
+    = MESH {
+      LET cat = resolveCatalog(optCatalog);
+      LET ent = (entryIn || cat[0]);
+      LET rung = clampInt((rungIn || 1), 1, 4);
+      LET code12 = ((((TYPEOF(ent.ktCode12) == "number") && (ent.ktCode12 >= KT1_BASE)) && (ent.ktCode12 < KT1_LIMIT)) ? TRUNC_INT(ent.ktCode12) : encodeKt12(ent));
+      LET dec = decodeKt12(code12);
+      LET yr = TRUNC_INT((ent.year || 1900));
+      LET decade = (TRUNC_DIV(yr, 10) * 10);
+      LET slug = deriveWikiSlug(((ent.wikiSlug != undefined) ? ent.wikiSlug : ((ent.id && (ent.id.indexOf("live_") == 0)) ? "" : ent.title)));
+      LET allowReveal = (rung >= 4);
+      LET attrib = (allowReveal ? { revealed: 1, articleTitle: (slug ? STR_VAL((ent.title || slug.split("_").join(" "))) : "Wikipedia Reference"), articleUrl: (slug ? (WIKIPEDIA_BASE_URL + slug) : "https://en.wikipedia.org/wiki/Main_Page"), hasExactSlug: (slug ? 1 : 0), creditText: "Source plot summary adapted from Wikipedia contributors", licenseLabel: CC_BY_SA_LICENSE_LABEL, licenseUrl: CC_BY_SA_LICENSE_URL } : { revealed: 0, articleTitle: "", articleUrl: "", hasExactSlug: 0, creditText: "Wikipedia attribution locked until Rung 4 reveal (spoiler-guarded)", licenseLabel: CC_BY_SA_LICENSE_LABEL, licenseUrl: CC_BY_SA_LICENSE_URL });
+      RETURN { rung: rung, ktHex: packKt1Hex(code12), topologyBadge: (((((("[" + dec.circuitCode) + " | Vessel ") + dec.vesselCode) + " | ") + dec.terminalCode) + "]"), clue1BareProse: STR_VAL(((optBareProse || ent.bareText) || ((dec.vesselLabel + " \u2022 ") + dec.castLabel))), clue2EraGenre: ((rung >= 2) ? (((((yr + " ") + dec.genreLabel) + " (") + decade) + "s)") : "Locked (Step to Rung 2)"), clue3CastAndProp: ((rung >= 3) ? ((dec.castLabel + " \u2022 @*7 Prop: ") + STR_VAL((ent.propHint || "shared anchor prop"))) : "Locked (Step to Rung 3)"), revealedTitle: (allowReveal ? (((ent.title + " (") + yr) + ")") : "Hidden Until Rung 4"), sourceAttribution: attrib, sameVibeTwins: (allowReveal ? rankTwins(ent, "same_vibe", 3, cat) : []), freshSkinTwins: (allowReveal ? rankTwins(ent, "fresh_skin", 3, cat) : []) };
+    }
+  }
+  > gradient formatRiddleShareText (params: ["cardIn", "modeIn"], role: "diverge_view") {
+    = MESH {
+      LET card = (cardIn || {});
+      LET rung = clampInt((card.rung || 1), 1, 4);
+      LET mode = STR_VAL((modeIn || "full"));
+      IF ((mode == "clue1")) {
+        RETURN (("Story Riddle \u2014 Clue 1 (Plot Mechanics):\n" + STR_VAL((card.clue1BareProse || ""))) + "\n\nCan you guess the movie or story?");
+      }
+      IF ((mode == "clue2")) {
+        IF ((rung < 2)) {
+          RETURN "";
+        }
+        RETURN ("Story Riddle \u2014 Clue 2 (Era & Genre):\n" + STR_VAL((card.clue2EraGenre || "")));
+      }
+      IF ((mode == "clue3")) {
+        IF ((rung < 3)) {
+          RETURN "";
+        }
+        RETURN ("Story Riddle \u2014 Clue 3 (Cast & Key Prop):\n" + STR_VAL((card.clue3CastAndProp || "")));
+      }
+      LET unlockedCnt = MIN_INT(3, rung);
+      LET blocks = [];
+      CALL blocks.push(((rung >= 4) ? (("Story Riddle + Answer (" + STR_VAL((card.ktHex || "KT1"))) + "):") : (("Guess the Movie / Story (" + unlockedCnt) + " of 3 Clues):")));
+      CALL blocks.push(("Clue 1 (Plot Mechanics): " + STR_VAL((card.clue1BareProse || ""))));
+      IF ((rung >= 2)) {
+        CALL blocks.push(("Clue 2 (Era & Genre): " + STR_VAL((card.clue2EraGenre || ""))));
+      }
+      IF ((rung >= 3)) {
+        CALL blocks.push(("Clue 3 (Cast & Key Prop): " + STR_VAL((card.clue3CastAndProp || ""))));
+      }
+      IF ((rung >= 4)) {
+        CALL blocks.push(("Answer: " + STR_VAL((card.revealedTitle || ""))));
+        LET att = card.sourceAttribution;
+        IF (((att && (att.revealed == 1)) && att.articleUrl)) {
+          CALL blocks.push((((("Source: " + att.articleUrl) + " (Wikipedia contributors, ") + att.licenseLabel) + ")"));
+        }
+      } ELSE {
+        CALL blocks.push(((rung < 3) ? (("Reply with your guess \u2014 or ask for Clue " + (rung + 1)) + "!") : "Final clue unlocked \u2014 reply with your guess!"));
+      }
+      RETURN blocks.join("\n\n");
+    }
+  }
+  > gradient decodeKt12OrHex (params: ["codeOrHex"], primary: "decode", role: "diverge_view", export: false) {
+    = MESH {
+      IF ((TYPEOF(codeOrHex) == "string")) {
+        LET h = healKt1Hex(codeOrHex);
+        IF ((!h.ok)) {
+          RAISE_RANGE(("Invalid KT1 patch hex: " + codeOrHex));
+        }
+        RETURN h.decoded;
+      }
+      RETURN decodeKt12(codeOrHex);
+    }
+  }
+
+  ! breaker verify_kinematic_twin {
+    runtime_checks {
+      FOR c IN KT1_BASE ..< KT1_LIMIT {
+        LET dec = decodeKt12(c);
+        ASSERT(!(((dec.code != c) || (encodeKt12(dec) != c))));
+      }
+      LET refCode = SEED_CATALOG[0].ktCode12;
+      LET refHex = packKt1Hex(refCode);
+      LET raw4 = NEW_U8(4);
+      FOR bi IN 0 ..< 4 {
+        SET raw4[bi] = PARSE_INT16(refHex.slice((3 + (bi * 2)), (5 + (bi * 2))));
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mut = NEW_U8(raw4);
+        SET mut[SHR_U32(bit, 3)] = (mut[SHR_U32(bit, 3)]) ^ (SHL_I32(1, (7 - (bit & 7))));
+        LET badHex = (((("KT1" + byteToHex2(mut[0])) + byteToHex2(mut[1])) + byteToHex2(mut[2])) + byteToHex2(mut[3]));
+        LET healed = healKt1Hex(badHex);
+        ASSERT(!(((((!healed.ok) || (healed.code != refCode)) || (healed.healedBit != bit)) || (healed.hex != refHex))));
+      }
+      LET s1 = { rung: 1, clampedTicks: 0, targetIdx: 0, axisCode: 1 };
+      LET cur = s1;
+      FOR f IN 0 ..< 6 {
+        SET cur = stepClueFwd(cur);
+      }
+      ASSERT(!(((cur.rung != 4) || (cur.clampedTicks != 3))));
+      FOR b IN 0 ..< 6 {
+        SET cur = stepClueRev(cur);
+      }
+      ASSERT(!((JSON_ENCODE(cur) != JSON_ENCODE(s1))));
+      LET card1 = buildClueCard(SEED_CATALOG[0], 1, "Bare prose sample.");
+      ASSERT(!(((formatRiddleShareText(card1, "clue2") != "") || (formatRiddleShareText(card1, "clue3") != ""))));
+      ASSERT(!((formatRiddleShareText(card1, "clue1").indexOf("Bare prose sample.") < 0)));
+      LET card3 = buildClueCard(SEED_CATALOG[0], 3, "Bare prose sample.");
+      ASSERT(!((card3.revealedTitle.indexOf("Three Men") >= 0)));
+      ASSERT(!((((!card3.sourceAttribution) || (card3.sourceAttribution.revealed != 0)) || (card3.sourceAttribution.articleUrl != ""))));
+      LET share3 = formatRiddleShareText(card3, "full");
+      ASSERT(!(((share3.indexOf("Three Men") >= 0) || (share3.indexOf("Clue 3") < 0))));
+      LET card4 = buildClueCard(SEED_CATALOG[0], 4, "Bare prose sample.");
+      ASSERT(!((card4.revealedTitle.indexOf("Three Men") < 0)));
+      ASSERT(!(((((!card4.sourceAttribution) || (card4.sourceAttribution.revealed != 1)) || (card4.sourceAttribution.articleUrl.indexOf("Three_Men_in_a_Boat") < 0)) || (card4.sourceAttribution.licenseUrl.indexOf("by-sa/4.0") < 0))));
+      LET share4 = formatRiddleShareText(card4, "full");
+      ASSERT(!(((share4.indexOf("Answer: Three Men in a Boat (1889)") < 0) || (share4.indexOf("Wikipedia contributors, CC BY-SA 4.0") < 0))));
+      LET freshTwins = rankTwins("three_men_boat_1889", "fresh_skin", 3);
+      ASSERT(!(((!freshTwins.length) || (freshTwins[0].id != "war_worlds_1898"))));
+      LET vibeTwins = rankTwins("eighty_days_1872", "same_vibe", 3);
+      ASSERT(BOOL_VAL((vibeTwins.length && (vibeTwins[0].id == "don_quixote_1605"))));
+    }
+  }
+  SEAL LEN:32260 | BLK:256 | CRC16:0xF5AA | F257:218 | F65537:29535 | ECC62:5lz3cg8OY1X2FRdDQw1Tk2lL5qbEu9Clv7o5EDr8NS5XlBpQ9AcFIq8boGBO89iFa4652AXHFtc3CtE7fATP9Yh7Ic4yn0x85au2gu4dR9KTGlkEIE4nj5uA2aq5kf71E4ICEk38tg5Cl2kICNp4gB4qZ2Ay8HM7BR5vw5JIFev1c29ii4Rn46h6RH7Bx6GhE6V1ZG36I8Cy3KrBOcEIFEBM2jfGo7CvyAAo86H3g8AedGaECNlCxFH1YB7s83U1B10gGFWSFpj2w11aTDecFFX0VHCGcDjJ3MX4xi8AsDOZ6sk4Uv9zu1cqAX56V7F22FCi3To9qjADWBwdDuIAe5EK4ES19oSEUcFCG2DBDBjDahDvlBnN8PY3bw95r
+}

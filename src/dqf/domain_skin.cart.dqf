@@ -1,0 +1,523 @@
+CARTRIDGE dqf.domain_skin (layer: 2, kind: "codec", inPin: "skin_term_key", outPin: "utf8_text", legacyAlias: "skin", mirrorOpsOnBrick: true, extraOps: { describe: "describeCoord", encode: "encodeCoord", decode: "decodeCoord" }, brickExtraOps: { describe: "describeCoord" }, rosetta: ["KERNEL", "L01", "L02", "S20", "S23", "S38"]) {
+  doc {
+    summary: "828-coordinate bijective 9-skin audience vocabulary translator (simple, mech, ece, cs, chem, nt, rosetta, music, layout) with {{term}} & {{op:k:s}} instruction interpolation.",
+    in: "{ skin, op, subRole } or canonical data-dqf-term identifier or tokenized {{term}}/{{op:k:s}} prose",
+    out: "target-discipline terminology label (with allowedSkins front-door lock)",
+    guards: [
+      "Keep all 9 skins bijectively collision-free across 15 opcodes + 68 sub-roles and lock outward AN-01..03 front doors to single-discipline allowedSkins.",
+      "Consume 180-deg data.domain_skin Native Pack and route DOM listeners strictly through host.storage.ops.mountSkinDomAdapter (DOM == 0, Closures == 0)."
+    ]
+  }
+
+  / wedge packSkin = bind("wire.pack_domain_skin");
+  / wedge storagePort = bind("host.storage", optional: true);
+
+  ^ incline DEFAULT_SKIN : str (export: true) = "rosetta";
+  ^ incline SKIN_IDS : strList (export: true) = ["simple", "mech", "ece", "cs", "chem", "nt", "rosetta", "music", "layout"];
+  ^ incline SKIN_ORDER : strList (export: true) = ["simple", "mech", "ece", "cs", "chem", "nt", "rosetta", "music", "layout"];
+  ^ incline SKIN_META : table (export: true) = {
+    simple: { idx: 0, id: "simple", short: "Simple", title: "Plain Physical (Everyday)" },
+    mech: { idx: 1, id: "mech", short: "Mechanical", title: "Mechanical & Hydrostatic" },
+    ece: { idx: 2, id: "ece", short: "Electrical", title: "Electrical / DSP / FPGA" },
+    cs: { idx: 3, id: "cs", short: "Computer", title: "Computer Systems & Netcode" },
+    chem: { idx: 4, id: "chem", short: "Chemistry", title: "Chemistry & Valence Orbit" },
+    nt: { idx: 5, id: "nt", short: "Number Theory", title: "Algebraic Number Theory" },
+    rosetta: { idx: 6, id: "rosetta", short: "Rosetta", title: "Canonical DQF Rosetta" },
+    music: { idx: 7, id: "music", short: "Music", title: "Music & Acoustic Studio" },
+    layout: { idx: 8, id: "layout", short: "UI Layout", title: "UI & Page Architecture" }
+  };
+  ^ incline OP_SYMBOLS : strList (export: true) = ["", "_", "#", "@", "/", "^", "~", ">", "!", "|", "$", "=", "+", "%", "?", "-"];
+  ^ incline OP_GENS : table (export: true) = [[1, 0], [2, -1], [3, 2], [17, 12], [4, 3], [6, 4], [9, 8], [15, 8], [8, 6], [12, 8], [-4, 3], [3, 2], [6, 4], [3, -2], [-4, 3], [-7, 5]];
+  ^ incline TERM_ORDER : strList (export: true) = [
+    "skin_tap",
+    "conn_tap",
+    "mod_tap",
+    "kern_tap",
+    "l02_codec",
+    "p0_glide",
+    "p1_p4_snap",
+    "p5_p6_unit",
+    "p7_datum",
+    "crc_v2",
+    "d_snap",
+    "l_rad",
+    "norm_z2",
+    "s20_fir",
+    "preload_4142",
+    "watchdog_135",
+    "rewind_s38",
+    "ecc_chiral16",
+    "wire_d6",
+    "wire_d7",
+    "wire_d8",
+    "wire_d8k",
+    "wire_d8b",
+    "zlq12_bus"
+  ];
+
+  @ anchor datum #@(0, 0) { cat: 0, id: 1, sub: 0, skin: "rosetta" }
+
+  > gradient getSkinPackTables (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET d = GET_DATA("data.domain_skin");
+      IF ((!d)) {
+        RAISE_ERR("dqf.domain_skin: missing data.domain_skin Native Pack.");
+      }
+      RETURN d;
+    }
+  }
+  > gradient resolveSkinIndex (params: ["skinIn"], role: "diverge_view") {
+    = MESH {
+      IF ((TYPEOF(skinIn) == "number")) {
+        IF ((!IS_SAFE_INT(skinIn))) {
+          RETURN 6;
+        }
+        LET n = TO_I32(skinIn);
+        RETURN (((n >= 0) && (n < SKIN_ORDER.length)) ? n : 6);
+      }
+      LET key = STR_VAL((skinIn || "rosetta")).toLowerCase().trim();
+      IF (SKIN_META[key]) {
+        RETURN SKIN_META[key].idx;
+      }
+      RETURN 6;
+    }
+  }
+  > gradient resolveSkinIndexStrict (params: ["skinIn"], role: "diverge_view", export: false) {
+    = MESH {
+      IF ((skinIn == undefined)) {
+        RETURN 6;
+      }
+      IF ((TYPEOF(skinIn) == "number")) {
+        IF ((((!IS_SAFE_INT(skinIn)) || (skinIn < 0)) || (skinIn >= SKIN_ORDER.length))) {
+          RAISE_RANGE((("dqf.domain_skin: skin index out of [0.." + (SKIN_ORDER.length - 1)) + "] (CLASS-39)."));
+        }
+        RETURN TO_I32(skinIn);
+      }
+      IF ((TYPEOF(skinIn) == "string")) {
+        LET key = skinIn.toLowerCase().trim();
+        IF ((!SKIN_META[key])) {
+          RAISE_RANGE((("dqf.domain_skin: unknown skin id '" + skinIn) + "' (CLASS-39)."));
+        }
+        RETURN SKIN_META[key].idx;
+      }
+      RAISE_TYPE("dqf.domain_skin: skin must be string id or integer index.");
+    }
+  }
+  > gradient skinIdFromIndex (params: ["idx"], role: "diverge_view") {
+    = MESH {
+      LET i = TO_I32(idx);
+      RETURN (((i >= 0) && (i < SKIN_ORDER.length)) ? SKIN_ORDER[i] : "rosetta");
+    }
+  }
+  > gradient opLabel (params: ["opId", "skinIn"], role: "diverge_view") {
+    = MESH {
+      LET d = getSkinPackTables();
+      LET op = TO_I32(opId);
+      LET sIdx = resolveSkinIndex(skinIn);
+      LET row = d.OP_NAMES[op];
+      IF ((!row)) {
+        RETURN d.OP_NAMES[3][sIdx];
+      }
+      RETURN row[sIdx];
+    }
+  }
+  > gradient subGloss (params: ["opId", "subRole", "skinIn"], role: "diverge_view") {
+    = MESH {
+      LET d = getSkinPackTables();
+      LET op = TO_I32(opId);
+      LET sIdx = resolveSkinIndex(skinIn);
+      LET mat = d.SUB_GLOSS[op];
+      IF (((!mat) || (!mat.length))) {
+        RETURN opLabel(3, sIdx);
+      }
+      LET sub = TO_I32(subRole);
+      IF (((sub < 0) || (sub >= mat.length))) {
+        SET sub = 0;
+      }
+      RETURN mat[sub][sIdx];
+    }
+  }
+  > gradient formatToken (params: ["opId", "subRole", "skinIn", "bracketNouns"], role: "diverge_view") {
+    = MESH {
+      LET op = TO_I32(opId);
+      IF (((op <= 0) || (op > 15))) {
+        RETURN ";";
+      }
+      LET g = subGloss(op, subRole, skinIn);
+      LET sym = OP_SYMBOLS[op];
+      IF ((op >= 11)) {
+        RETURN g;
+      }
+      RETURN ((bracketNouns == false) ? g : (((("[" + g) + " ") + sym) + "]"));
+    }
+  }
+  > gradient formatStream (params: ["codes", "subs", "skinIn"], role: "diverge_view") {
+    = MESH {
+      LET cArr = (IS_ARRAY(codes) ? codes : []);
+      LET sArr = (IS_ARRAY(subs) ? subs : []);
+      LET sIdx = resolveSkinIndex(skinIn);
+      LET out = [];
+      FOR i IN 0 ..< cArr.length {
+        LET op = TO_I32(cArr[i]);
+        LET sub = TO_I32(((i < sArr.length) ? sArr[i] : 0));
+        IF ((op == 0)) {
+          IF ((out.length > 0)) {
+            SET out[(out.length - 1)] = (out[(out.length - 1)] + ";");
+          } ELSE {
+            CALL out.push(";");
+          }
+        } ELSE {
+          CALL out.push(formatToken(op, sub, sIdx, true));
+        }
+      }
+      RETURN out.join(" ");
+    }
+  }
+  > gradient term (params: ["termKeyOrIdx", "skinIn"], role: "diverge_view") {
+    = MESH {
+      LET d = getSkinPackTables();
+      LET sIdx = resolveSkinIndex(skinIn);
+      LET key = ((TYPEOF(termKeyOrIdx) == "number") ? (TERM_ORDER[TO_I32(termKeyOrIdx)] || "") : STR_VAL((termKeyOrIdx || "")).trim());
+      LET row = d.TERM_TABLE[key];
+      IF ((!row)) {
+        RETURN key;
+      }
+      RETURN row[sIdx];
+    }
+  }
+  > gradient isInterpTokenValid (params: ["tok"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!tok) || (tok.length == 0))) {
+        RETURN false;
+      }
+      FOR i IN 0 ..< tok.length {
+        LET cc = tok.charCodeAt(i);
+        LET ok = ((((((cc >= 65) && (cc <= 90)) || ((cc >= 97) && (cc <= 122))) || ((cc >= 48) && (cc <= 57))) || (cc == 95)) || (cc == 58));
+        IF ((!ok)) {
+          RETURN false;
+        }
+      }
+      RETURN true;
+    }
+  }
+  > gradient interpolate (params: ["strIn", "skinIn"], role: "diverge_view") {
+    = MESH {
+      IF (((TYPEOF(strIn) != "string") || (strIn.indexOf("{{") < 0))) {
+        RETURN STR_VAL((((strIn == undefined) || (strIn == null)) ? "" : strIn));
+      }
+      LET sIdx = resolveSkinIndex(skinIn);
+      LET out = "";
+      LET pos = 0;
+      LET n = strIn.length;
+      WHILE_BOUNDED ((pos < n), 1048576) {
+        LET openIdx = strIn.indexOf("{{", pos);
+        IF ((openIdx < 0)) {
+          SET out += strIn.slice(pos);
+          BREAK;
+        }
+        SET out += strIn.slice(pos, openIdx);
+        LET closeIdx = strIn.indexOf("}}", (openIdx + 2));
+        IF ((closeIdx < 0)) {
+          SET out += strIn.slice(openIdx);
+          BREAK;
+        }
+        LET tok = strIn.slice((openIdx + 2), closeIdx).trim();
+        IF ((!isInterpTokenValid(tok))) {
+          SET out += "{";
+          SET pos = (openIdx + 1);
+          CONTINUE;
+        }
+        IF ((tok.indexOf("op:") == 0)) {
+          LET parts = tok.split(":");
+          LET opN = (PARSE_INT10(parts[1]) || 0);
+          IF (((opN >= 1) && (opN <= 15))) {
+            IF (((parts.length >= 3) && (parts[2] != ""))) {
+              SET out += subGloss(opN, (PARSE_INT10(parts[2]) || 0), sIdx);
+            } ELSE {
+              SET out += opLabel(opN, sIdx);
+            }
+          } ELSE {
+            SET out += tok;
+          }
+        } ELSE {
+          SET out += term(tok, sIdx);
+        }
+        SET pos = (closeIdx + 2);
+      }
+      RETURN out;
+    }
+  }
+  > gradient encodeCoord (params: ["spec"], primary: "encode", role: "mesh", export: false) {
+    = MESH {
+      IF ((((!spec) || (TYPEOF(spec) != "object")) || IS_ARRAY(spec))) {
+        RAISE_TYPE("dqf.domain_skin.encode: expected coordinate spec object (CLASS-39).");
+      }
+      LET d = getSkinPackTables();
+      LET s = spec;
+      LET sIdx = resolveSkinIndexStrict(s.skin);
+      LET cat = ((((s.cat == 1) || (s.cat == "term")) || (s.term != undefined)) ? 1 : 0);
+      IF ((((((s.cat != undefined) && (s.cat != 0)) && (s.cat != 1)) && (s.cat != "term")) && (s.cat != "op"))) {
+        RAISE_RANGE("dqf.domain_skin.encode: cat must be 0 or 1 (CLASS-39).");
+      }
+      LET idNum = 0;
+      LET subNum = 0;
+      IF ((cat == 1)) {
+        IF ((TYPEOF(s.term) == "string")) {
+          SET idNum = ((d.TERM_INDEX[s.term] != undefined) ? d.TERM_INDEX[s.term] : -1);
+        } ELSE {
+          IF ((!IS_SAFE_INT(s.id))) {
+            RAISE_RANGE("dqf.domain_skin.encode: term id must be integer.");
+          }
+          SET idNum = TO_I32(s.id);
+        }
+        IF (((idNum < 0) || (idNum >= TERM_ORDER.length))) {
+          RAISE_RANGE(("Unknown @dqf/domain-skin term id: " + STR_VAL((s.term || s.id))));
+        }
+        IF (((s.sub != undefined) && (s.sub != 0))) {
+          RAISE_RANGE("dqf.domain_skin.encode: term sub must be 0.");
+        }
+      } ELSE {
+        LET rawOp = ((s.op != undefined) ? s.op : s.id);
+        IF (((TYPEOF(rawOp) != "number") || (!IS_SAFE_INT(rawOp)))) {
+          RAISE_RANGE("dqf.domain_skin.encode: op/id must be integer.");
+        }
+        SET idNum = TO_I32(rawOp);
+        IF (((idNum < 1) || (idNum > 15))) {
+          RAISE_RANGE(("Out-of-range @dqf/domain-skin opId: " + idNum));
+        }
+        LET maxSub = d.SUB_GLOSS[idNum].length;
+        LET rawSub = ((s.subRole != undefined) ? s.subRole : ((s.sub != undefined) ? s.sub : 0));
+        IF (((TYPEOF(rawSub) != "number") || (!IS_SAFE_INT(rawSub)))) {
+          RAISE_RANGE("dqf.domain_skin.encode: subRole must be integer.");
+        }
+        SET subNum = TO_I32(rawSub);
+        IF (((subNum < 0) || (subNum >= maxSub))) {
+          RAISE_RANGE(((("Out-of-range subRole " + subNum) + " for op ") + idNum));
+        }
+      }
+      LET packed = (((SHL_I32((sIdx & 15), 12) | SHL_I32((cat & 3), 10)) | SHL_I32((idNum & 63), 4)) | (subNum & 15));
+      RETURN CLEAN_ZERO((SHL_I32(packed, 1) | 1));
+    }
+  }
+  > gradient decodeCoord (params: ["codeIn"], primary: "decode", role: "diverge_view", export: false) {
+    = MESH {
+      IF (((TYPEOF(codeIn) != "number") || (!IS_SAFE_INT(codeIn)))) {
+        RAISE_RANGE("Invalid @dqf/domain-skin odd sentinel code.");
+      }
+      LET code = TO_I32(codeIn);
+      IF ((((code != codeIn) || ((code & 1) != 1)) || (code < 1))) {
+        RAISE_RANGE("Invalid @dqf/domain-skin odd sentinel code.");
+      }
+      LET d = getSkinPackTables();
+      LET packed = SHR_U32(code, 1);
+      LET sIdx = (SHR_U32(packed, 12) & 15);
+      LET cat = (SHR_U32(packed, 10) & 3);
+      LET idNum = (SHR_U32(packed, 4) & 63);
+      LET subNum = (packed & 15);
+      IF ((sIdx >= SKIN_ORDER.length)) {
+        RAISE_RANGE("Out-of-range skin index in domain_skin decode.");
+      }
+      LET sId = SKIN_ORDER[sIdx];
+      IF ((cat == 1)) {
+        IF (((idNum >= TERM_ORDER.length) || (subNum != 0))) {
+          RAISE_RANGE("Invalid term coordinate in domain_skin decode.");
+        }
+        RETURN { cat: 1, id: idNum, sub: 0, skin: sId };
+      }
+      IF (((((cat != 0) || (idNum < 1)) || (idNum > 15)) || (subNum >= d.SUB_GLOSS[idNum].length))) {
+        RAISE_RANGE("Invalid opcode/subRole coordinate in domain_skin decode.");
+      }
+      RETURN { cat: 0, id: idNum, sub: subNum, skin: sId };
+    }
+  }
+  > gradient describeCoord (params: ["codeOrSpec"], role: "diverge_view", export: false) {
+    = MESH {
+      LET dPack = getSkinPackTables();
+      LET code = ((TYPEOF(codeOrSpec) == "number") ? decodeCoord(codeOrSpec) : decodeCoord(encodeCoord(codeOrSpec)));
+      LET d = code;
+      LET sIdx = resolveSkinIndex(d.skin);
+      IF ((d.cat == 1)) {
+        LET tKey = TERM_ORDER[d.id];
+        RETURN { cat: 1, id: d.id, sub: 0, skinIdx: sIdx, skin: d.skin, key: tKey, symbol: "", text: dPack.TERM_TABLE[tKey][sIdx] };
+      }
+      RETURN { cat: 0, id: d.id, sub: d.sub, skinIdx: sIdx, skin: d.skin, key: dPack.SUB_GLOSS[d.id][d.sub][6], symbol: OP_SYMBOLS[d.id], gen: OP_GENS[d.id], opName: dPack.OP_NAMES[d.id][sIdx], text: dPack.SUB_GLOSS[d.id][d.sub][sIdx] };
+    }
+  }
+  > gradient resolveDomTermText (params: ["tk", "activeSkin"], role: "diverge_view", export: false) {
+    = MESH {
+      LET dPack = getSkinPackTables();
+      IF (((!tk) || (!dPack.TERM_TABLE[tk]))) {
+        RETURN null;
+      }
+      RETURN dPack.TERM_TABLE[tk][resolveSkinIndex(activeSkin)];
+    }
+  }
+  > gradient resolveDomOpText (params: ["opAttr", "subAttr", "activeSkin"], role: "diverge_view", export: false) {
+    = MESH {
+      IF ((((subAttr != null) && (subAttr != undefined)) && (subAttr != ""))) {
+        RETURN subGloss(opAttr, TO_I32(NUM_VAL(subAttr)), activeSkin);
+      }
+      RETURN opLabel(opAttr, activeSkin);
+    }
+  }
+  > gradient getSkinShortLabel (params: ["skinId"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN (SKIN_META[skinId] ? SKIN_META[skinId].short : STR_VAL((skinId || "Rosetta")));
+    }
+  }
+  > gradient domSkinGetSkin (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET selfObj = SELF_CTX();
+      RETURN selfObj._st.activeSkin;
+    }
+  }
+  > gradient domSkinGetMeta (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET selfObj = SELF_CTX();
+      RETURN SKIN_META[selfObj._st.activeSkin];
+    }
+  }
+  > gradient domSkinAllowed (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET selfObj = SELF_CTX();
+      RETURN selfObj._st.allowed.slice();
+    }
+  }
+  > gradient domSkinRefresh (params: ["rootEl"], role: "diverge_view", export: false) {
+    = MESH {
+      LET selfObj = SELF_CTX();
+      LET st = selfObj._st;
+      IF ((st.adapter && (TYPEOF(st.adapter.applyToDom) == "function"))) {
+        RETURN st.adapter.applyToDom(rootEl);
+      }
+      RETURN st.activeSkin;
+    }
+  }
+  > gradient domSkinSetSkin (params: ["nextId", "silent"], role: "diverge_view", export: false) {
+    = MESH {
+      LET selfObj = SELF_CTX();
+      LET st = selfObj._st;
+      LET cand = STR_VAL((nextId || "")).toLowerCase().trim();
+      IF ((st.allowed.indexOf(cand) == -1)) {
+        RETURN st.activeSkin;
+      }
+      SET st.activeSkin = cand;
+      LET stOps = storagePort.ops;
+      IF (((st.storageKey && stOps) && (TYPEOF(stOps.set) == "function"))) {
+        CALL stOps.set(st.storageKey, st.activeSkin);
+      }
+      IF ((st.adapter && (TYPEOF(st.adapter.applyToDom) == "function"))) {
+        CALL st.adapter.applyToDom();
+      }
+      IF (((!silent) && (TYPEOF(st.onChange) == "function"))) {
+        CALL st.onChange(st.activeSkin, SKIN_META[st.activeSkin]);
+      }
+      RETURN st.activeSkin;
+    }
+  }
+  > gradient domSkinCycle (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET selfObj = SELF_CTX();
+      LET st = selfObj._st;
+      LET curPos = st.allowed.indexOf(st.activeSkin);
+      LET nextPos = ((curPos + 1) % st.allowed.length);
+      RETURN selfObj.setSkin(st.allowed[nextPos], false);
+    }
+  }
+  > gradient domSkinUnbind (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET selfObj = SELF_CTX();
+      LET st = selfObj._st;
+      IF ((st.adapter && (TYPEOF(st.adapter.unbind) == "function"))) {
+        CALL st.adapter.unbind();
+      }
+    }
+  }
+  > gradient bindDomSkin (params: ["opts"], role: "diverge_view") {
+    = MESH {
+      LET cfg = (opts || {});
+      LET allowed = [];
+      IF ((IS_ARRAY(cfg.allowedSkins) && (cfg.allowedSkins.length > 0))) {
+        FOR ai IN 0 ..< cfg.allowedSkins.length {
+          LET ak = cfg.allowedSkins[ai];
+          IF (SKIN_META[ak]) {
+            CALL allowed.push(ak);
+          }
+        }
+      }
+      IF ((allowed.length == 0)) {
+        SET allowed = SKIN_ORDER.slice();
+      }
+      LET storageKey = ((cfg.storageKey == null) ? "" : STR_VAL((cfg.storageKey || "dqf_domain_skin_v1")));
+      LET activeSkin = ((cfg.defaultSkin && (allowed.indexOf(cfg.defaultSkin) != -1)) ? cfg.defaultSkin : allowed[0]);
+      LET stOps = storagePort.ops;
+      IF (((storageKey && stOps) && (TYPEOF(stOps.get) == "function"))) {
+        LET saved = stOps.get(storageKey, null);
+        IF (((TYPEOF(saved) == "string") && (allowed.indexOf(saved) != -1))) {
+          SET activeSkin = saved;
+        }
+      }
+      LET optRows = [];
+      FOR oi IN 0 ..< allowed.length {
+        LET sid = allowed[oi];
+        CALL optRows.push({ id: sid, label: ((SKIN_META[sid].short + " \u2014 ") + SKIN_META[sid].title) });
+      }
+      LET stateRec = { activeSkin: activeSkin, allowed: allowed, storageKey: storageKey, onChange: ((TYPEOF(cfg.onChange) == "function") ? cfg.onChange : null), adapter: null };
+      LET ctrl = { _st: stateRec, getSkin: domSkinGetSkin, getMeta: domSkinGetMeta, allowedSkins: domSkinAllowed, setSkin: domSkinSetSkin, cycle: domSkinCycle, refresh: domSkinRefresh, unbind: domSkinUnbind };
+      IF ((stOps && (TYPEOF(stOps.mountSkinDomAdapter) == "function"))) {
+        SET stateRec.adapter = stOps.mountSkinDomAdapter({ ctrl: ctrl, selectEl: cfg.selectEl, badgeEl: cfg.badgeEl, populateSelect: cfg.populateSelect, shortcutKey: cfg.shortcutKey, options: optRows, resolveTerm: resolveDomTermText, resolveOp: resolveDomOpText, getShort: getSkinShortLabel });
+        CALL stateRec.adapter.applyToDom();
+      }
+      RETURN ctrl;
+    }
+  }
+
+  ! breaker verify_domain_skin {
+    runtime_checks {
+      LET dPack = getSkinPackTables();
+      LET skinLen = SKIN_ORDER.length;
+      LET count = 0;
+      FOR s IN 0 ..< skinLen {
+        LET sid = SKIN_ORDER[s];
+        FOR op IN 1 ..= 15 {
+          LET rows = dPack.SUB_GLOSS[op];
+          ASSERT(!((((!rows) || (!dPack.OP_NAMES[op])) || (dPack.OP_NAMES[op].length != skinLen))));
+          FOR sub IN 0 ..< rows.length {
+            ASSERT(!(((rows[sub].length != skinLen) || (!rows[sub][s]))));
+            LET c0 = encodeCoord({ cat: 0, id: op, sub: sub, skin: sid });
+            LET d0 = decodeCoord(c0);
+            LET info0 = describeCoord(c0);
+            ASSERT(!((((((d0.cat != 0) || (d0.id != op)) || (d0.sub != sub)) || (d0.skin != sid)) || (info0.text != rows[sub][s]))));
+            SET count += 1;
+          }
+        }
+        FOR ti IN 0 ..< TERM_ORDER.length {
+          LET tk = TERM_ORDER[ti];
+          ASSERT(!((((!dPack.TERM_TABLE[tk]) || (dPack.TERM_TABLE[tk].length != skinLen)) || (!dPack.TERM_TABLE[tk][s]))));
+          LET c1 = encodeCoord({ cat: 1, id: ti, sub: 0, skin: sid });
+          LET d1 = decodeCoord(c1);
+          LET info1 = describeCoord(c1);
+          ASSERT(!(((((((d1.cat != 1) || (d1.id != ti)) || (d1.sub != 0)) || (d1.skin != sid)) || (info1.key != tk)) || (info1.text != dPack.TERM_TABLE[tk][s]))));
+          SET count += 1;
+        }
+      }
+      ASSERT(!((count != 828)));
+      LET tpl = "Clamps {{preload_4142}} across {{op:9:1}} into {{op:10:0}}.";
+      ASSERT(!((interpolate(tpl, "ece") == interpolate(tpl, "mech"))));
+      ASSERT(!((interpolate(tpl, "music").indexOf("noise-gate") < 0)));
+      LET locked = bindDomSkin({ allowedSkins: ["ece", "simple"], defaultSkin: "ece", storageKey: null, shortcutKey: false });
+      CALL locked.setSkin("chem", true);
+      ASSERT(!((locked.getSkin() != "ece")));
+      CALL locked.cycle();
+      ASSERT(!((locked.getSkin() != "simple")));
+      LET threwBad = false;
+      TRY {
+        CALL decodeCoord(2);
+      } CATCH (e1) {
+        SET threwBad = (e1 INSTANCEOF RangeError);
+      }
+      ASSERT(!((!threwBad)));
+    }
+  }
+  SEAL LEN:21172 | BLK:256 | CRC16:0xB36B | F257:106 | F65537:106 | ECC62:DoI7fzBP49tx1JsCsH3Av4hU9Ag91p2jh7da3P1G3W9YN2qy18BChYBB59Q0Frl0zK8lJG0J6bm3jA9TC2nCDi6EvMFVHB263jeFRH7H90Vv8ks29BB8c2pd97l7W19IWCFi1hl7rACFX9TU3pp0Tr54I9MW4Du5aiEMx5KnEl2Er87rMDdv9whAUN0erCbKGsX1xZ1ei3wo2Qg7CBAEzEVO5qz6NmF2d0EWFcp08U3aB9gd3BhDiq9mn
+}

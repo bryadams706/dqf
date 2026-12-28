@@ -1,0 +1,17 @@
+# Atom 15: [S32] Involutive 4-Wire Codon Majority Carry Gate (Wacc <-> Wacc ^ C_stem(s1, s2, r2))
+ORBIT dqf.orbit.s32_cstem
+  RAIL        u16_rail
+  POLARITY    -1
+  ROSETTA     S32
+  DATUM       (32767, 32767, 32767, 32767)
+
+  CLAMP_IN    | Ws1: u16, Ws2: u16, Wr2: u16, Wacc: u16 | GROUND R
+  CLAMP_OUT   | Ws1Out: u16, Ws2Out: u16, Wr2Out: u16, WaccOut: u16 | GROUND R
+
+  GUARD_FWD   IN_WINDOW(Ws1, R, R + 1) && IN_WINDOW(Ws2, R, R + 1) && IN_WINDOW(Wr2, R, R + 1) && IN_WINDOW(Wacc, R, R + 1) ELSE BREAKER FUSE
+  OP_FWD      LET cb = CSTEM_BIT(Ws1, Ws2, Wr2, R) ; Ws1Out = Ws1 ; Ws2Out = Ws2 ; Wr2Out = Wr2 ; WaccOut = XOR_BIT_GROUND(Wacc, cb, R)
+
+  GUARD_REV   IN_WINDOW(Ws1Out, R, R + 1) && IN_WINDOW(Ws2Out, R, R + 1) && IN_WINDOW(Wr2Out, R, R + 1) && IN_WINDOW(WaccOut, R, R + 1) ELSE BREAKER FUSE
+  OP_REV      LET cb = CSTEM_BIT(Ws1Out, Ws2Out, Wr2Out, R) ; Ws1 = Ws1Out ; Ws2 = Ws2Out ; Wr2 = Wr2Out ; Wacc = XOR_BIT_GROUND(WaccOut, cb, R)
+  SEAL LEN:955 | BLK:256 | CRC16:0x8E80 | F257:223 | F65537:58809 | ECC62:9lm4Kd0EyCkh
+END

@@ -23,6 +23,10 @@ const { install_lattice_cover } = require(path.join(ROOT, "src/lattice_cover.js"
 const { install_vec_expr } = require(path.join(ROOT, "src/vec_expr.js"));
 const { install_pll_stencil } = require(path.join(ROOT, "src/pll_stencil.js"));
 const { install_lz62_bundle } = require(path.join(ROOT, "src/lz62_bundle.js"));
+const { install_pack_pack_domain_skin } = require(path.join(ROOT, "packs/domain_skin_data.pack.js"));
+const { install_pack_pack_kinematic_lexicon } = require(path.join(ROOT, "packs/kinematic_lexicon_data.pack.js"));
+const { install_pack_pack_bare_prose } = require(path.join(ROOT, "packs/bare_prose_data.pack.js"));
+const { install_pack_pack_style_harvester } = require(path.join(ROOT, "packs/style_harvester_data.pack.js"));
 const { install_kinematic_lexicon } = require(path.join(ROOT, "src/kinematic_lexicon.js"));
 const { install_variation_gravity } = require(path.join(ROOT, "src/variation_gravity.js"));
 const { install_bare_prose } = require(path.join(ROOT, "src/bare_prose.js"));
@@ -53,13 +57,23 @@ const { install_music_harmony_solo } = require(path.join(ROOT, "src/music_harmon
 const { install_music_lead_vocal } = require(path.join(ROOT, "src/music_lead_vocal.js"));
 const { install_music_guitar_waveguide } = require(path.join(ROOT, "src/music_guitar_waveguide.js"));
 const { install_music_ref_amp } = require(path.join(ROOT, "src/music_ref_amp.js"));
+const { install_music_dsp_filter } = require(path.join(ROOT, "src/music_dsp_filter.js"));
+const { install_music_distortion } = require(path.join(ROOT, "src/music_distortion.js"));
+const { install_music_fx_rack } = require(path.join(ROOT, "src/music_fx_rack.js"));
+const { install_music_cymbal } = require(path.join(ROOT, "src/music_cymbal.js"));
 const { install_music_lattice } = require(path.join(ROOT, "src/music_lattice.js"));
+const { install_music_gravity } = require(path.join(ROOT, "src/music_gravity.js"));
+const { install_music_chord_progression } = require(path.join(ROOT, "src/music_chord_progression.js"));
+const { install_music_genre } = require(path.join(ROOT, "src/music_genre.js"));
+const { install_music_song_producer } = require(path.join(ROOT, "src/music_song_producer.js"));
+const { install_music_orbital_song } = require(path.join(ROOT, "src/music_orbital_song.js"));
 const { install_music_guitar_tab } = require(path.join(ROOT, "src/music_guitar_tab.js"));
 const { install_music_vocal_coach } = require(path.join(ROOT, "src/music_vocal_coach.js"));
 const { install_music_tone_forge } = require(path.join(ROOT, "src/music_tone_forge.js"));
 const { install_music_writers_room } = require(path.join(ROOT, "src/music_writers_room.js"));
 const { install_music_style_harvester } = require(path.join(ROOT, "src/music_style_harvester.js"));
 const { install_prime_kernel } = require(path.join(ROOT, "src/prime_kernel.js"));
+const { install_feedback_seal } = require(path.join(ROOT, "src/feedback_seal.js"));
 const { install_ui_studio } = require(path.join(ROOT, "src/ui_studio.js"));
 const { install_ui_page_layout } = require(path.join(ROOT, "src/ui_page_layout.js"));
 const { install_sieve_kitter } = require(path.join(ROOT, "src/sieve_kitter.js"));
@@ -82,9 +96,11 @@ for (let ai = 0; ai < CLI_ARGS.length; ai++) {
 const BENCH_T0 = Date.now();
 
 // ---- 1. Lightweight 53-Bit-Only Assembly (NO zint_wasm attached!) ----
-const D53 = createDQF([install_host_bridge, install_audio_sfx, install_ui_lens, install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_kinematic_lexicon, install_variation_gravity, install_bare_prose, install_kinematic_twin, install_domain_skin, install_fermat_ecc48, install_csv_cartridge, install_problem_solver, install_agent_link, install_music_core, install_rosetta_atoms, install_rosetta_seeds, install_rosetta_bodies, install_rosetta_modifiers, install_wasm_dsp_int24, install_music_fourier_synth, install_rosetta_synth, install_music_arrangement, install_music_generators, install_music_interest, install_music_band_field, install_music_full_band, install_music_vocal_harmonics, install_music_acoustic_unplugged, install_music_chamber_palette, install_music_harmony_solo, install_music_lead_vocal, install_music_guitar_waveguide, install_music_ref_amp, install_music_lattice, install_music_guitar_tab, install_music_vocal_coach, install_music_tone_forge, install_music_writers_room, install_music_style_harvester, install_ui_studio, install_ui_page_layout, install_sieve_kitter]);
+const D53 = createDQF([install_host_bridge, install_audio_sfx, install_ui_lens, install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_lz62_bundle, install_pack_pack_domain_skin, install_pack_pack_kinematic_lexicon, install_pack_pack_bare_prose, install_pack_pack_style_harvester, install_kinematic_lexicon, install_variation_gravity, install_bare_prose, install_kinematic_twin, install_domain_skin, install_fermat_ecc48, install_csv_cartridge, install_problem_solver, install_agent_link, install_music_core, install_rosetta_atoms, install_rosetta_seeds, install_rosetta_bodies, install_rosetta_modifiers, install_wasm_dsp_int24, install_music_fourier_synth, install_rosetta_synth, install_music_arrangement, install_music_generators, install_music_interest, install_music_band_field, install_music_full_band, install_music_vocal_harmonics, install_music_acoustic_unplugged, install_music_chamber_palette, install_music_harmony_solo, install_music_lead_vocal, install_music_guitar_waveguide, install_music_ref_amp, install_music_dsp_filter, install_music_distortion, install_music_fx_rack, install_music_cymbal, install_music_lattice, install_music_gravity, install_music_chord_progression, install_music_genre, install_music_song_producer, install_music_orbital_song, install_music_guitar_tab, install_music_vocal_coach, install_music_tone_forge, install_music_writers_room, install_music_style_harvester, install_feedback_seal, install_ui_studio, install_ui_page_layout, install_sieve_kitter]);
 const v53 = D53.verifyAll();
 assert(v53.allOk, "53-bit lightweight brick suite failed: " + JSON.stringify(v53));
+const vp53 = D53.verifyPacks();
+assert(vp53.allOk && vp53.count >= 4, "53-bit NativePacks Chiral16 seal check failed: " + JSON.stringify(vp53));
 
 // Verify zero-alloc Int32Array register pins
 const regBuf = new Int32Array(4);
@@ -118,6 +134,10 @@ const DFull = createDQF([
   install_vec_expr,
   install_pll_stencil,
   install_lz62_bundle,
+  install_pack_pack_domain_skin,
+  install_pack_pack_kinematic_lexicon,
+  install_pack_pack_bare_prose,
+  install_pack_pack_style_harvester,
   install_kinematic_lexicon,
   install_variation_gravity,
   install_bare_prose,
@@ -148,19 +168,31 @@ const DFull = createDQF([
   install_music_lead_vocal,
   install_music_guitar_waveguide,
   install_music_ref_amp,
+  install_music_dsp_filter,
+  install_music_distortion,
+  install_music_fx_rack,
+  install_music_cymbal,
   install_music_lattice,
+  install_music_gravity,
+  install_music_chord_progression,
+  install_music_genre,
+  install_music_song_producer,
+  install_music_orbital_song,
   install_music_guitar_tab,
   install_music_vocal_coach,
   install_music_tone_forge,
   install_music_writers_room,
   install_music_style_harvester,
   install_prime_kernel,
+  install_feedback_seal,
   install_ui_studio,
   install_ui_page_layout,
   install_sieve_kitter
 ]);
 const vFull = DFull.verifyAll();
 assert(vFull.allOk, "Full SISO brick suite failed: " + JSON.stringify(vFull));
+const vpFull = DFull.verifyPacks();
+assert(vpFull.allOk && vpFull.count >= 4, "Full NativePacks Chiral16 seal check failed: " + JSON.stringify(vpFull));
 for (let ri = 0; ri < vFull.results.length; ri++) {
   const brRes = vFull.results[ri];
   assert(

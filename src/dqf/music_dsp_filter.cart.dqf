@@ -1,0 +1,264 @@
+-- ============================================================================
+-- src/dqf/music_dsp_filter.cart.dqf — Clamped Q10 SVF, Q18 DC Blocker, Q14 Env & Soft-Knee int24 Limiter
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, RAW_BLOCK == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.dsp_filter (
+  layer: 2,
+  kind: "stepper",
+  out: "src/music_dsp_filter.js",
+  installer: "install_music_dsp_filter",
+  inPin: "filter_cmd",
+  outPin: "filter_frame",
+  legacyAlias: "dspFilter",
+  rosetta: ["KERNEL", "L01", "S20"]
+) {
+  doc {
+    summary: "Zero-float integer 2-pole State-Variable Filter (clamped fQ10 in [8..420]), Q18 DC blocker, Q14 exponential envelope stepper & soft-knee int24 master bus limiter.",
+    in: "{ sig, fQ10, qQ10, envMul14, state } or stereo Int32Array mix buffers [mixL, mixR, gainBps]",
+    out: "{ state, receipt, low, band, high, ac, env14 } reversible DSP frame or soft-knee limited int24 master peak",
+    guards: [
+      "Clamp Chamberlin SVF fQ10 in [8..420] and qQ10 in [256..900] for unconditional 48 kHz stability.",
+      "Keep stepDcBlockQ18 #@(0,0)-grounded (0 -> [0, 0]) and stage Q10 shifts pairwise (CLASS-01)."
+    ]
+  }
+
+  / wedge rS20Dsp = rosetta_bind(S20.Window8_Cancel);
+
+  @ anchor datum #@(0, 0) {
+    bp: 0,
+    lp: 0,
+    dcAcc: 0,
+    env14: 16384
+  }
+
+  ^ incline INT24_MAX : int[8388607..8388607] = 8388607;
+
+  ^ incline DSP_PKT_ALLOWED : table = {
+    sig: 1,
+    fQ10: 1,
+    qQ10: 1,
+    envMul14: 1,
+    state: 1,
+    bp: 1,
+    lp: 1,
+    dcAcc: 1,
+    env14: 1
+  };
+
+  ^ incline DSP_STATE_ALLOWED : table = {
+    bp: 1,
+    lp: 1,
+    dcAcc: 1,
+    env14: 1
+  };
+
+  > gradient stepSvfQ10 (params: ["sigIn", "stObj", "fQ10In", "qQ10In"], role: "diverge_view") {
+    = MESH {
+      LET sig = TRUNC_INT(sigIn || 0);
+      LET fQ10 = CLAMP_INT(TRUNC_INT(fQ10In || 128), 8, 420);
+      LET qQ10 = CLAMP_INT(TRUNC_INT(qQ10In || 380), 256, 900);
+      LET bp0 = TRUNC_INT(stObj.bp || 0);
+      LET lp0 = TRUNC_INT(stObj.lp || 0);
+      LET hp = sig - lp0 - FLOOR_DIV_POW2(qQ10 * bp0, 1024);
+      LET bp1 = CLAMP_INT(bp0 + FLOOR_DIV_POW2(fQ10 * hp, 1024), -4096, 4096);
+      LET lp1 = CLAMP_INT(lp0 + FLOOR_DIV_POW2(fQ10 * bp1, 1024), -4096, 4096);
+      SET stObj.hp = CLEAN_ZERO(hp);
+      SET stObj.bp = CLEAN_ZERO(bp1);
+      SET stObj.lp = CLEAN_ZERO(lp1);
+      RETURN stObj;
+    }
+  }
+
+  > gradient stepDcBlockQ18 (params: ["sigIn", "accIn"], role: "diverge_view") {
+    = MESH {
+      LET sig = TRUNC_INT(sigIn || 0);
+      LET acc = TRUNC_INT(accIn || 0);
+      LET qDc = TRUNC_DIV(acc, 256);
+      LET nextAcc = acc + (sig - qDc);
+      RETURN [CLEAN_ZERO(sig - qDc), CLEAN_ZERO(nextAcc)];
+    }
+  }
+
+  > gradient stepEnvQ14 (params: ["env14In", "mul14In"], role: "diverge_view") {
+    = MESH {
+      RETURN CLEAN_ZERO(FLOOR_DIV_POW2(TRUNC_INT(env14In) * TRUNC_INT(mul14In), 16384));
+    }
+  }
+
+  > gradient finalizeMasterBusInt24 (params: ["mixL", "mixR", "gainBps"], role: "diverge_view") {
+    = MESH {
+      LET len = mixL.length;
+      LET gBps = CLAMP_INT(TRUNC_INT(gainBps || 7800), 500, 9900);
+      LET knee = 5200000;
+      LET peak = 0;
+      FOR i IN 0 ..< len {
+        LET vL = mixL[i];
+        LET vR = mixR[i];
+        LET aL = ABS_INT(vL);
+        LET aR = ABS_INT(vR);
+        IF (aL > knee) {
+          LET exL = aL - knee;
+          LET compL = knee + TRUNC_DIV(exL * 3100000, 3100000 + exL);
+          SET vL = vL < 0 ? -compL : compL;
+          SET mixL[i] = vL;
+          SET aL = compL;
+        }
+        IF (aR > knee) {
+          LET exR = aR - knee;
+          LET compR = knee + TRUNC_DIV(exR * 3100000, 3100000 + exR);
+          SET vR = vR < 0 ? -compR : compR;
+          SET mixR[i] = vR;
+          SET aR = compR;
+        }
+        IF (aL > peak) { SET peak = aL; }
+        IF (aR > peak) { SET peak = aR; }
+      }
+      LET targetPeak = TRUNC_DIV(INT24_MAX * gBps, 10000);
+      IF (peak > 0) {
+        FOR n IN 0 ..< len {
+          SET mixL[n] = CLAMP_INT(TRUNC_DIV(mixL[n] * targetPeak, peak), -INT24_MAX, INT24_MAX);
+          SET mixR[n] = CLAMP_INT(TRUNC_DIV(mixR[n] * targetPeak, peak), -INT24_MAX, INT24_MAX);
+        }
+        SET peak = targetPeak;
+      }
+      RETURN CLEAN_ZERO(peak);
+    }
+  }
+
+  > gradient stepFilterFwd (params: ["pkt"], primary: "stepFwd", role: "mesh", export: false) {
+    = MESH {
+      IF (!pkt || TYPEOF(pkt) != "object" || IS_ARRAY(pkt)) {
+        RAISE_TYPE("dqf.dsp_filter.stepFwd: expected packet object");
+      }
+      LET ks = MAP_KEYS(pkt);
+      FOR ki IN 0 ..< ks.length {
+        IF (!HAS_KEY(DSP_PKT_ALLOWED, ks[ki])) {
+          RAISE_TYPE("dqf.dsp_filter.stepFwd: unknown key '" + ks[ki] + "'");
+        }
+      }
+      LET isBareState = !HAS_KEY(pkt, "state") && (HAS_KEY(pkt, "bp") || HAS_KEY(pkt, "lp") || HAS_KEY(pkt, "dcAcc") || HAS_KEY(pkt, "env14"));
+      LET prev = isBareState ? pkt : (pkt.state == undefined ? { bp: 0, lp: 0, dcAcc: 0, env14: 16384 } : pkt.state);
+      IF (!prev || TYPEOF(prev) != "object" || IS_ARRAY(prev)) {
+        RAISE_TYPE("dqf.dsp_filter.stepFwd: state must be an object");
+      }
+      LET sks = MAP_KEYS(prev);
+      FOR ski IN 0 ..< sks.length {
+        IF (!HAS_KEY(DSP_STATE_ALLOWED, sks[ski])) {
+          RAISE_TYPE("dqf.dsp_filter.stepFwd: unknown state key '" + sks[ski] + "'");
+        }
+      }
+      LET prevBp = prev.bp == undefined ? 0 : ASSERT_SAFE_INT(prev.bp, "dsp_filter.bp");
+      LET prevLp = prev.lp == undefined ? 0 : ASSERT_SAFE_INT(prev.lp, "dsp_filter.lp");
+      LET prevDc = prev.dcAcc == undefined ? 0 : ASSERT_SAFE_INT(prev.dcAcc, "dsp_filter.dcAcc");
+      LET prevEnv = prev.env14 == undefined ? 16384 : ASSERT_SAFE_INT(prev.env14, "dsp_filter.env14");
+      IF (prevBp < -4096 || prevBp > 4096 || prevLp < -4096 || prevLp > 4096 || prevEnv < 0 || prevEnv > 16384) {
+        RAISE_RANGE("dqf.dsp_filter.stepFwd: state field out of bounds");
+      }
+      LET sig = pkt.sig == undefined ? 0 : ASSERT_SAFE_INT(pkt.sig, "dsp_filter.sig");
+      LET fQ10 = pkt.fQ10 == undefined ? 180 : ASSERT_SAFE_INT(pkt.fQ10, "dsp_filter.fQ10");
+      LET qQ10 = pkt.qQ10 == undefined ? 360 : ASSERT_SAFE_INT(pkt.qQ10, "dsp_filter.qQ10");
+      LET envMul14 = pkt.envMul14 == undefined ? 16368 : ASSERT_SAFE_INT(pkt.envMul14, "dsp_filter.envMul14");
+      IF (fQ10 < 8 || fQ10 > 420 || qQ10 < 256 || qQ10 > 900 || envMul14 < 0 || envMul14 > 16384) {
+        RAISE_RANGE("dqf.dsp_filter.stepFwd: filter parameter out of domain bounds");
+      }
+      LET svf = { bp: CLEAN_ZERO(prevBp), lp: CLEAN_ZERO(prevLp), hp: 0 };
+      CALL stepSvfQ10(sig, svf, fQ10, qQ10);
+      LET dcRes = stepDcBlockQ18(svf.lp, prevDc);
+      LET nextEnv = stepEnvQ14(prevEnv, envMul14);
+      LET nextState = { bp: svf.bp, lp: svf.lp, dcAcc: dcRes[1], env14: nextEnv };
+      LET receipt = {
+        dBp: CLEAN_ZERO(nextState.bp - prevBp),
+        dLp: CLEAN_ZERO(nextState.lp - prevLp),
+        dDc: CLEAN_ZERO(nextState.dcAcc - prevDc),
+        dEnv: CLEAN_ZERO(nextState.env14 - prevEnv)
+      };
+      RETURN {
+        state: nextState,
+        receipt: receipt,
+        low: svf.lp,
+        band: svf.bp,
+        high: svf.hp,
+        ac: dcRes[0],
+        env14: nextEnv
+      };
+    }
+  }
+
+  > gradient stepFilterRev (params: ["bundle"], primary: "stepRev", role: "diverge_view", export: false) {
+    = MESH {
+      IF (!bundle || TYPEOF(bundle) != "object" || IS_ARRAY(bundle)) {
+        RAISE_TYPE("dqf.dsp_filter.stepRev: expected bundle object");
+      }
+      LET rc = bundle.receipt;
+      LET st = bundle.state;
+      IF (!st || !rc || TYPEOF(st) != "object" || TYPEOF(rc) != "object" || rc.dBp == undefined) {
+        RAISE_TYPE("dqf.dsp_filter.stepRev: expected { state, receipt } with delta fields");
+      }
+      LET stBp = ASSERT_SAFE_INT(st.bp, "dsp_filter.rev.bp");
+      LET stLp = ASSERT_SAFE_INT(st.lp, "dsp_filter.rev.lp");
+      LET stDc = ASSERT_SAFE_INT(st.dcAcc, "dsp_filter.rev.dcAcc");
+      LET stEnv = st.env14 == undefined ? 16384 : ASSERT_SAFE_INT(st.env14, "dsp_filter.rev.env14");
+      LET dBp = ASSERT_SAFE_INT(rc.dBp, "dsp_filter.rev.dBp");
+      LET dLp = ASSERT_SAFE_INT(rc.dLp, "dsp_filter.rev.dLp");
+      LET dDc = ASSERT_SAFE_INT(rc.dDc, "dsp_filter.rev.dDc");
+      LET dEnv = ASSERT_SAFE_INT(rc.dEnv, "dsp_filter.rev.dEnv");
+      RETURN {
+        bp: CLEAN_ZERO(stBp - dBp),
+        lp: CLEAN_ZERO(stLp - dLp),
+        dcAcc: CLEAN_ZERO(stDc - dDc),
+        env14: CLEAN_ZERO(stEnv - dEnv)
+      };
+    }
+  }
+
+  ! breaker dsp_filter_bijection_and_stability_proofs {
+    runtime_checks {
+      LET zOut = stepFilterFwd({ sig: 0, fQ10: 240, qQ10: 320, envMul14: 16384, state: { bp: 0, lp: 0, dcAcc: 0, env14: 16384 } });
+      ASSERT(zOut.low == 0 && zOut.band == 0 && zOut.high == 0 && zOut.ac == 0);
+      ASSERT(zOut.receipt.dBp == 0 && zOut.receipt.dLp == 0 && zOut.receipt.dDc == 0 && zOut.receipt.dEnv == 0 && zOut.receipt.bp == undefined);
+      LET cur = { bp: 0, lp: 0, dcAcc: 0, env14: 16384 };
+      LET filterFrames = [];
+      FOR fi IN 0 ..< 8 {
+        LET fr = stepFilterFwd({ sig: (fi & 1) != 0 ? -680 : 512, fQ10: 340, qQ10: 320, envMul14: 16320, state: cur });
+        CALL filterFrames.push(fr);
+        SET cur = fr.state;
+      }
+      FOR stepBack IN 0 ..< filterFrames.length {
+        LET ri = filterFrames.length - 1 - stepBack;
+        SET cur = stepFilterRev({ state: cur, receipt: filterFrames[ri].receipt });
+      }
+      ASSERT(cur.bp == 0 && cur.lp == 0 && cur.dcAcc == 0 && cur.env14 == 16384);
+
+      LET st = { bp: 0, lp: 0, hp: 0 };
+      FOR i IN 0 ..< 2048 {
+        CALL stepSvfQ10((i & 15) < 8 ? 900 : -900, st, 999, 100);
+        ASSERT(ABS_INT(st.bp) <= 4096 && ABS_INT(st.lp) <= 4096);
+      }
+
+      LET dcAcc = 0;
+      LET acOut = 400;
+      FOR d IN 0 ..< 2048 {
+        LET pair = stepDcBlockQ18(400, dcAcc);
+        SET acOut = pair[0];
+        SET dcAcc = pair[1];
+      }
+      ASSERT(ABS_INT(acOut) <= 4);
+
+      LET tL = NEW_I32(4);
+      LET tR = NEW_I32(4);
+      SET tL[0] = 0; SET tL[1] = 2400000; SET tL[2] = -9500000; SET tL[3] = 6100000;
+      SET tR[0] = 0; SET tR[1] = -2400000; SET tR[2] = 9100000; SET tR[3] = -5800000;
+      LET pk = finalizeMasterBusInt24(tL, tR, 7800);
+      ASSERT(tL[0] == 0 && tR[0] == 0 && pk > 0 && pk <= INT24_MAX);
+      FOR k IN 0 ..< 4 {
+        ASSERT(ABS_INT(tL[k]) < INT24_MAX && ABS_INT(tR[k]) < INT24_MAX);
+      }
+
+      LET badF = false;
+      TRY { CALL stepFilterFwd({ sig: 100, fQ10: 999, qQ10: 360 }); } CATCH (e1) { SET badF = e1 INSTANCEOF RangeError; }
+      ASSERT(badF);
+    }
+  }
+  SEAL LEN:10603 | BLK:256 | CRC16:0x006B | F257:155 | F65537:48021 | ECC62:9T48446l02L80iR7k82R99UTEiXGfx8eBEPcByAAMk8lw1155eQ1ek6EM1x68Z9DEVGB82GPA0lGjb4ZM0Qc6qnGaDDyH6Fx1Gg2KhFKOCBdFQ2DK0AL63OL1VK9tB
+}
