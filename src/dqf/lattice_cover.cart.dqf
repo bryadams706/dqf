@@ -1,0 +1,738 @@
+-- ============================================================================
+-- src/dqf/lattice_cover.cart.dqf — Minimum Bitmask Set-Cover Solver (k <= 3)
+-- & Orthogonal Z[sqrt(2)] Lattice Ranker (v3)
+-- Brick: dqf.lattice_cover -> src/lattice_cover.js (RAW_BLOCK == 0, Closures == 0)
+-- ============================================================================
+
+CARTRIDGE dqf.lattice_cover (
+  layer: 1,
+  kind: "codec",
+  out: "src/lattice_cover.js",
+  installer: "install_lattice_cover",
+  inPin: "lattice_query",
+  outPin: "lattice_cover_set",
+  legacyAlias: "cover",
+  mirrorOpsOnBrick: true,
+  rosetta: ["KERNEL", "L01", "L02", "L11", "S08", "S27"]
+) {
+  doc {
+    summary: "Minkowski Z[sqrt(2)] bilinear coupling evaluator & minimal k<=4 gate-cover coalition solver.",
+    in: "{ targetMask, candidates: [{ id, a, b, mask }] }",
+    out: "canonical minimal coalition cover descriptor & disjunctive gate-rail score",
+    guards: [
+      "Bound coalition search to k <= 4 with deterministic tie-breaking on minimum Minkowski norm and lexical candidate IDs."
+    ]
+  }
+
+  / wedge l02Port = bind("dqf.l02_tape");
+  / wedge rKernel = rosetta_bind(KERNEL.Ceilings53);
+
+  @ anchor datum #@(0, 0) [0, 0]
+
+  ^ incline CEIL_SQ53 : int[94906265..94906265] = 94906265;
+  ^ incline KEYSTONE_PRIMES : intList (export: true) = [7, 17, 23, 31, 41, 47, 71, 73];
+  ^ incline SMALL_PRIMES : intList = [
+    3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47,
+    53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113
+  ];
+
+  > gradient isKeystonePrime (params: ["p"], role: "diverge_view", export: false) {
+    = MESH {
+      FOR i IN 0 ..< KEYSTONE_PRIMES.length {
+        IF (KEYSTONE_PRIMES[i] == p) {
+          RETURN true;
+        }
+      }
+      RETURN false;
+    }
+  }
+
+  > gradient factorKeystones (params: ["normIn"], role: "diverge_view") {
+    = MESH {
+      LET normVal = TRUNC_INT(normIn);
+      IF (normVal == 0) {
+        RETURN { pins: [], text: "0 (Null Cone)" };
+      }
+      LET signStr = normVal > 0 ? "+" : "-";
+      LET rem = ABS_INT(normVal);
+      LET parts = [];
+      LET pinsHit = [];
+      LET p2 = 0;
+      WHILE_BOUNDED((rem & 1) == 0 && rem > 0, 64) {
+        SET p2 = p2 + 1;
+        SET rem = TRUNC_DIV(rem, 2);
+      }
+      IF (p2 > 0) {
+        CALL parts.push(p2 == 1 ? "2" : ("2^" + p2));
+      }
+      FOR i IN 0 ..< SMALL_PRIMES.length {
+        LET pr = SMALL_PRIMES[i];
+        LET cnt = 0;
+        WHILE_BOUNDED(rem % pr == 0, 64) {
+          SET cnt = cnt + 1;
+          SET rem = TRUNC_DIV(rem, pr);
+        }
+        IF (cnt > 0) {
+          LET isK = isKeystonePrime(pr);
+          IF (isK) {
+            CALL pinsHit.push(pr);
+          }
+          CALL parts.push((isK ? ("*" + pr + "*") : STR_VAL(pr)) + (cnt > 1 ? ("^" + cnt) : ""));
+        }
+      }
+      IF (rem > 1) {
+        CALL parts.push(STR_VAL(rem));
+      }
+      RETURN { pins: pinsHit, text: signStr + parts.join(" * ") };
+    }
+  }
+
+  > gradient scoreGatesBps (params: ["gateStates"], role: "diverge_view") {
+    = MESH {
+      LET n = gateStates ? gateStates.length : 0;
+      IF (n <= 0) {
+        RETURN { bps: 0, taps: [], band: "red", passCnt: 0, warnCnt: 0, hasBlock: false, mask: 0 };
+      }
+      LET fullTap = TRUNC_DIV(10000, n);
+      LET warnTap = TRUNC_DIV(fullTap * 4142, 10000);
+      LET taps = [];
+      LET sum = 0;
+      LET passCnt = 0;
+      LET warnCnt = 0;
+      LET hasBlock = false;
+      LET mask = 0;
+      FOR i IN 0 ..< n {
+        LET st = TYPEOF(gateStates[i]) == "string" ? gateStates[i] : gateStates[i].st;
+        IF (st == "pass") {
+          LET tp = (i == n - 1 && passCnt == n - 1) ? (10000 - sum) : fullTap;
+          CALL taps.push(tp);
+          SET sum = sum + tp;
+          SET passCnt = passCnt + 1;
+          IF (i < 30) {
+            SET mask = mask | SHL_I32(1, i);
+          }
+        } ELIF (st == "warn") {
+          CALL taps.push(warnTap);
+          SET sum = sum + warnTap;
+          SET warnCnt = warnCnt + 1;
+        } ELIF (st == "block") {
+          CALL taps.push(0);
+          SET hasBlock = true;
+        } ELSE {
+          CALL taps.push(0);
+        }
+      }
+      LET greenPassMin = MAX_INT(1, n - 1);
+      LET band = (hasBlock || sum < fullTap)
+        ? "red"
+        : ((passCnt >= greenPassMin && sum >= fullTap * greenPassMin) ? "green" : "amber");
+      RETURN {
+        bps: sum,
+        taps: taps,
+        band: band,
+        passCnt: passCnt,
+        warnCnt: warnCnt,
+        hasBlock: hasBlock,
+        mask: hasBlock ? -1 : mask
+      };
+    }
+  }
+
+  > gradient formatMaskBits (params: ["mask", "prefix"], role: "diverge_view") {
+    = MESH {
+      LET pfx = prefix || "G";
+      LET m = TO_I32(mask);
+      IF (m <= 0) {
+        RETURN "0";
+      }
+      LET tags = [];
+      FOR b IN 0 ..< 30 {
+        IF ((m & SHL_I32(1, b)) != 0) {
+          CALL tags.push(pfx + (b + 1));
+        }
+      }
+      RETURN tags.join("+");
+    }
+  }
+
+  > gradient gateRank (params: ["st"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (st == "pass") {
+        RETURN 2;
+      }
+      IF (st == "warn") {
+        RETURN 1;
+      }
+      RETURN 0;
+    }
+  }
+
+  > gradient joinGateRails (params: ["memberGateArrays", "opts"], role: "diverge_view") {
+    = MESH {
+      LET cfg = opts || {};
+      LET rails = IS_ARRAY(memberGateArrays) ? memberGateArrays : [];
+      IF (!rails.length || !IS_ARRAY(rails[0])) {
+        RETURN { gates: [], score: scoreGatesBps([]) };
+      }
+      LET stickyMap = EMPTY_MAP();
+      LET stickyList = cfg.stickyBlockGates || [];
+      FOR s IN 0 ..< stickyList.length {
+        SET stickyMap[TRUNC_INT(stickyList[s])] = 1;
+      }
+
+      LET gateCount = rails[0].length;
+      LET joined = [];
+      FOR gi IN 0 ..< gateCount {
+        LET bestRank = -1;
+        LET bestSt = "off";
+        LET winnerIdx = 0;
+        LET passCnt = 0;
+        LET warnCnt = 0;
+        LET blockCnt = 0;
+        LET firstBlockIdx = -1;
+        LET gateId = "G" + (gi + 1);
+
+        FOR mi IN 0 ..< rails.length {
+          LET cell = (rails[mi] && rails[mi][gi] != undefined) ? rails[mi][gi] : "off";
+          LET st = TYPEOF(cell) == "string" ? cell : STR_VAL(cell.st || "off");
+          IF (TYPEOF(cell) == "object" && cell && cell.id) {
+            SET gateId = STR_VAL(cell.id);
+          }
+          IF (st == "block") {
+            SET blockCnt = blockCnt + 1;
+            IF (firstBlockIdx < 0) {
+              SET firstBlockIdx = mi;
+            }
+          } ELSE {
+            IF (st == "pass") {
+              SET passCnt = passCnt + 1;
+            } ELIF (st == "warn") {
+              SET warnCnt = warnCnt + 1;
+            }
+            LET rk = gateRank(st);
+            IF (rk > bestRank) {
+              SET bestRank = rk;
+              SET bestSt = st;
+              SET winnerIdx = mi;
+            }
+          }
+        }
+
+        IF (blockCnt > 0 && (stickyMap[gi] || bestRank <= 0)) {
+          SET bestSt = "block";
+          SET winnerIdx = firstBlockIdx;
+        }
+
+        CALL joined.push({
+          index: gi,
+          id: gateId,
+          st: bestSt,
+          winnerIndex: winnerIdx,
+          passCount: passCnt,
+          warnCount: warnCnt,
+          blockCount: blockCnt
+        });
+      }
+
+      RETURN {
+        railCount: rails.length,
+        gates: joined,
+        score: scoreGatesBps(joined)
+      };
+    }
+  }
+
+  > gradient normalizeCandidate (params: ["raw", "idx", "L02"], role: "diverge_view", export: false) {
+    = MESH {
+      LET a = TRUNC_INT(raw.a != undefined ? raw.a : (raw.pair ? raw.pair[0] : 0));
+      LET b = TRUNC_INT(raw.b != undefined ? raw.b : (raw.pair ? raw.pair[1] : 0));
+      IF (ABS_INT(a) > CEIL_SQ53 || ABS_INT(b) > CEIL_SQ53) {
+        RAISE_RANGE("53-bit ceiling 94,906,265 exceeded in lattice_cover candidate (" + a + "," + b + ").");
+      }
+      LET mask = raw.blocked ? -1 : TO_I32(raw.mask);
+      IF (raw.gates && raw.mask == undefined) {
+        LET gs = scoreGatesBps(raw.gates);
+        SET mask = gs.mask;
+      }
+      LET norm = a * a - 2 * b * b;
+      LET syr = L02 ? L02.encodeFull(a, b, false) : { crcV2: 0, dSnap: 0, lRad: 0 };
+      LET kf = factorKeystones(norm);
+      LET basalHits = raw.basalHits != undefined
+        ? TRUNC_INT(raw.basalHits)
+        : ((L02 && TYPEOF(L02.isBasal44) == "function" && L02.isBasal44(a, b)) ? 1 : 0);
+      RETURN {
+        id: STR_VAL(raw.id != undefined ? raw.id : ("C" + idx)),
+        a: a,
+        b: b,
+        mask: mask,
+        norm: norm,
+        crcV2: syr.crcV2,
+        dSnap: syr.dSnap,
+        lRad: syr.crcV2 + 2 * syr.dSnap,
+        pins: kf.pins,
+        factorsText: kf.text,
+        basalHits: basalHits,
+        warnCount: TRUNC_INT(raw.warnCount || 0),
+        cost: TRUNC_INT(raw.cost != undefined ? raw.cost : (ABS_INT(a) + ABS_INT(b)))
+      };
+    }
+  }
+
+  > gradient evaluateCompositeBundle (params: ["membersIn", "opts"], role: "diverge_view") {
+    = MESH {
+      LET cfg = opts || {};
+      LET L02 = l02Port.ops;
+      LET rawList = IS_ARRAY(membersIn) ? membersIn : [];
+      LET members = [];
+      LET gateRails = [];
+      LET allHaveGates = rawList.length > 0;
+      LET sumA = 0;
+      LET sumB = 0;
+      LET unionMask = 0;
+      LET hasNeg = false;
+      LET hasPos = false;
+      LET pinCounts = EMPTY_MAP();
+      LET sharedPins = [];
+
+      FOR i IN 0 ..< rawList.length {
+        LET normItem = normalizeCandidate(rawList[i], i, L02);
+        CALL members.push(normItem);
+        SET sumA = sumA + normItem.a;
+        SET sumB = sumB + normItem.b;
+        IF (normItem.mask > 0) {
+          SET unionMask = unionMask | normItem.mask;
+        }
+        IF (normItem.norm < 0) {
+          SET hasNeg = true;
+        }
+        IF (normItem.norm > 0) {
+          SET hasPos = true;
+        }
+        FOR p IN 0 ..< normItem.pins.length {
+          LET kp = normItem.pins[p];
+          SET pinCounts[kp] = (pinCounts[kp] || 0) + 1;
+        }
+        IF (IS_ARRAY(rawList[i].gates)) {
+          CALL gateRails.push(rawList[i].gates);
+        } ELSE {
+          SET allHaveGates = false;
+        }
+      }
+
+      IF (ABS_INT(sumA) > CEIL_SQ53 || ABS_INT(sumB) > CEIL_SQ53) {
+        RAISE_RANGE("53-bit ceiling 94,906,265 exceeded in evaluateCompositeBundle sum.");
+      }
+
+      FOR k IN 0 ..< KEYSTONE_PRIMES.length {
+        LET prm = KEYSTONE_PRIMES[k];
+        IF ((pinCounts[prm] || 0) >= 2) {
+          CALL sharedPins.push(prm);
+        }
+      }
+
+      LET sumNorm = sumA * sumA - 2 * sumB * sumB;
+      LET sumSyr = L02 ? L02.encodeFull(sumA, sumB, false) : { crcV2: 0, dSnap: 0, lRad: 0 };
+      LET sumKf = factorKeystones(sumNorm);
+      LET joinedRails = allHaveGates ? joinGateRails(gateRails, cfg) : null;
+      IF (joinedRails && joinedRails.score.mask >= 0) {
+        SET unionMask = joinedRails.score.mask;
+      }
+
+      RETURN {
+        k: members.length,
+        members: members,
+        sumPair: [CLEAN_ZERO(sumA), CLEAN_ZERO(sumB)],
+        sumNorm: CLEAN_ZERO(sumNorm),
+        sumGate: [sumSyr.crcV2, sumSyr.dSnap],
+        sumLrad: sumSyr.crcV2 + 2 * sumSyr.dSnap,
+        sumKeystones: sumKf,
+        unionMask: joinedRails && joinedRails.score.hasBlock ? -1 : unionMask,
+        straddle: BOOL_VAL(hasNeg && hasPos),
+        sharedPins: sharedPins,
+        railJoin: joinedRails
+      };
+    }
+  }
+
+  > gradient hasPairConflict (params: ["items", "conflictMap"], role: "diverge_view", export: false) {
+    = MESH {
+      FOR p IN 0 ..< items.length {
+        FOR q IN (p + 1) ..< items.length {
+          IF (conflictMap[items[p].id + "||" + items[q].id]) {
+            RETURN true;
+          }
+        }
+      }
+      RETURN false;
+    }
+  }
+
+  > gradient buildCoverSol (params: ["indices", "pool", "targetMask", "targetSumDsnap", "conflictMap", "L02"], role: "diverge_view", export: false) {
+    = MESH {
+      LET k = indices.length;
+      LET sumA = 0;
+      LET sumB = 0;
+      LET sumCost = 0;
+      LET warnCnt = 0;
+      LET sumLrad = 0;
+      LET sumAbsNorm = 0;
+      LET basalCnt = 0;
+      LET hasNeg = false;
+      LET hasPos = false;
+      LET pinCounts = EMPTY_MAP();
+      LET sharedPins = [];
+      LET items = [];
+      LET ids = [];
+
+      FOR t IN 0 ..< k {
+        LET it = pool[indices[t]];
+        CALL items.push(it);
+        CALL ids.push(it.id);
+        SET sumA = sumA + it.a;
+        SET sumB = sumB + it.b;
+        SET sumCost = sumCost + it.cost;
+        SET warnCnt = warnCnt + it.warnCount;
+        SET sumLrad = sumLrad + it.lRad;
+        SET sumAbsNorm = sumAbsNorm + ABS_INT(it.norm);
+        SET basalCnt = basalCnt + it.basalHits;
+        IF (it.norm < 0) {
+          SET hasNeg = true;
+        }
+        IF (it.norm > 0) {
+          SET hasPos = true;
+        }
+        FOR pi IN 0 ..< it.pins.length {
+          LET pv = it.pins[pi];
+          SET pinCounts[pv] = (pinCounts[pv] || 0) + 1;
+        }
+      }
+      FOR pk IN 0 ..< KEYSTONE_PRIMES.length {
+        LET kp = KEYSTONE_PRIMES[pk];
+        IF ((pinCounts[kp] || 0) >= 2) {
+          CALL sharedPins.push(kp);
+        }
+      }
+
+      LET sumSyr = (L02 && ABS_INT(sumA) <= CEIL_SQ53 && ABS_INT(sumB) <= CEIL_SQ53)
+        ? L02.encodeFull(sumA, sumB, false)
+        : { crcV2: 0, dSnap: -1 };
+      LET sumConeMatch = (sumSyr.dSnap == targetSumDsnap);
+      LET straddle = BOOL_VAL(hasNeg && hasPos);
+      LET conflicted = hasPairConflict(items, conflictMap);
+
+      RETURN {
+        k: k,
+        ids: ids,
+        items: items,
+        unionMask: targetMask,
+        sumPair: [CLEAN_ZERO(sumA), CLEAN_ZERO(sumB)],
+        sumGate: [sumSyr.crcV2, sumSyr.dSnap],
+        sumConeMatch: sumConeMatch,
+        straddle: straddle,
+        sharedPins: sharedPins,
+        sumLrad: sumLrad,
+        sumAbsNorm: sumAbsNorm,
+        basalCnt: basalCnt,
+        warnCnt: warnCnt,
+        sumCost: sumCost,
+        conflicted: conflicted
+      };
+    }
+  }
+
+  > gradient compareCoverSols (params: ["u", "v", "rankMode"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (u.k != v.k) {
+        RETURN u.k - v.k;
+      }
+      IF (u.conflicted != v.conflicted) {
+        RETURN u.conflicted ? 1 : -1;
+      }
+      IF (rankMode == "lrad") {
+        IF (u.sumLrad != v.sumLrad) {
+          RETURN u.sumLrad - v.sumLrad;
+        }
+        IF (u.sumAbsNorm != v.sumAbsNorm) {
+          RETURN u.sumAbsNorm - v.sumAbsNorm;
+        }
+        RETURN u.sumCost - v.sumCost;
+      }
+      IF (rankMode == "cost") {
+        IF (u.sumCost != v.sumCost) {
+          RETURN u.sumCost - v.sumCost;
+        }
+        IF (u.sumLrad != v.sumLrad) {
+          RETURN u.sumLrad - v.sumLrad;
+        }
+        RETURN u.sumAbsNorm - v.sumAbsNorm;
+      }
+      IF (u.straddle != v.straddle) {
+        RETURN u.straddle ? -1 : 1;
+      }
+      IF (u.sumConeMatch != v.sumConeMatch) {
+        RETURN u.sumConeMatch ? -1 : 1;
+      }
+      IF (u.sharedPins.length != v.sharedPins.length) {
+        RETURN v.sharedPins.length - u.sharedPins.length;
+      }
+      IF (u.warnCnt != v.warnCnt) {
+        RETURN u.warnCnt - v.warnCnt;
+      }
+      IF (u.sumLrad != v.sumLrad) {
+        RETURN u.sumLrad - v.sumLrad;
+      }
+      IF (u.basalCnt != v.basalCnt) {
+        RETURN v.basalCnt - u.basalCnt;
+      }
+      IF (u.sumAbsNorm != v.sumAbsNorm) {
+        RETURN u.sumAbsNorm - v.sumAbsNorm;
+      }
+      RETURN u.sumCost - v.sumCost;
+    }
+  }
+
+  > gradient solveBitmaskCover (params: ["opts"], role: "diverge_view") {
+    = MESH {
+      LET cfg = opts || {};
+      LET L02 = l02Port.ops;
+      LET targetMask = TO_I32(cfg.targetMask != undefined ? cfg.targetMask : 15);
+      IF (targetMask <= 0) {
+        RAISE_RANGE("targetMask must be a positive integer bitmask.");
+      }
+      LET minimalOnly = cfg.minimalOnly != false;
+      LET rankMode = cfg.rankMode || "rosetta";
+      LET targetSumDsnap = cfg.targetSumDsnap != undefined ? TRUNC_INT(cfg.targetSumDsnap) : 4;
+      LET maxK = CLAMP_INT(cfg.maxK || 3, 1, 3);
+      LET requireAnchor = BOOL_VAL(cfg.requireAnchor && cfg.anchorId != undefined && cfg.anchorId != null);
+      LET anchorId = requireAnchor ? STR_VAL(cfg.anchorId) : "";
+
+      LET conflictMap = EMPTY_MAP();
+      LET rawConflicts = cfg.conflicts || [];
+      FOR ci IN 0 ..< rawConflicts.length {
+        LET pair = rawConflicts[ci];
+        IF (pair && pair.length >= 2) {
+          LET kAB = STR_VAL(pair[0]) + "||" + STR_VAL(pair[1]);
+          LET kBA = STR_VAL(pair[1]) + "||" + STR_VAL(pair[0]);
+          SET conflictMap[kAB] = 1;
+          SET conflictMap[kBA] = 1;
+        }
+      }
+
+      LET rawList = cfg.candidates || [];
+      LET pool = [];
+      LET seenIds = EMPTY_MAP();
+
+      IF (requireAnchor) {
+        LET foundAnchor = null;
+        FOR ai IN 0 ..< rawList.length {
+          LET candA = normalizeCandidate(rawList[ai], ai, L02);
+          IF (candA.id == anchorId) {
+            SET foundAnchor = candA;
+            BREAK;
+          }
+        }
+        IF (!foundAnchor || foundAnchor.mask < 0) {
+          RETURN { anchorBlocked: true, targetMask: targetMask, counts: [0, 0, 0], minK: 0, solutions: [] };
+        }
+        SET foundAnchor.effMask = foundAnchor.mask & targetMask;
+        SET seenIds[foundAnchor.id] = 1;
+        CALL pool.push(foundAnchor);
+      }
+
+      FOR i IN 0 ..< rawList.length {
+        LET c = normalizeCandidate(rawList[i], i, L02);
+        IF (seenIds[c.id] || c.mask < 0) {
+          CONTINUE;
+        }
+        LET eff = c.mask & targetMask;
+        IF (eff == 0) {
+          CONTINUE;
+        }
+        SET c.effMask = eff;
+        SET seenIds[c.id] = 1;
+        CALL pool.push(c);
+      }
+
+      LET sols = [];
+      LET c1 = 0;
+      LET c2 = 0;
+      LET c3 = 0;
+      LET n = pool.length;
+
+      FOR i1 IN 0 ..< n {
+        IF (requireAnchor && i1 != 0) {
+          CONTINUE;
+        }
+        IF (pool[i1].effMask == targetMask) {
+          CALL sols.push(buildCoverSol([i1], pool, targetMask, targetSumDsnap, conflictMap, L02));
+          SET c1 = c1 + 1;
+        }
+      }
+
+      IF (maxK >= 2) {
+        FOR a IN 0 ..< n {
+          IF (requireAnchor && a != 0) {
+            BREAK;
+          }
+          LET ma = pool[a].effMask;
+          IF (minimalOnly && ma == targetMask) {
+            CONTINUE;
+          }
+          FOR b IN (a + 1) ..< n {
+            LET mb = pool[b].effMask;
+            IF (minimalOnly && mb == targetMask) {
+              CONTINUE;
+            }
+            LET mab = ma | mb;
+            IF (mab == targetMask) {
+              IF (!minimalOnly || (requireAnchor && a == 0 && ma == 0) || (mab != ma && mab != mb)) {
+                CALL sols.push(buildCoverSol([a, b], pool, targetMask, targetSumDsnap, conflictMap, L02));
+                SET c2 = c2 + 1;
+              }
+            }
+          }
+        }
+      }
+
+      IF (maxK >= 3) {
+        FOR x IN 0 ..< n {
+          IF (requireAnchor && x != 0) {
+            BREAK;
+          }
+          LET mx = pool[x].effMask;
+          IF (minimalOnly && mx == targetMask) {
+            CONTINUE;
+          }
+          FOR y IN (x + 1) ..< n {
+            LET my = pool[y].effMask;
+            IF (minimalOnly && my == targetMask) {
+              CONTINUE;
+            }
+            LET mxy = mx | my;
+            IF (minimalOnly && mxy == targetMask) {
+              CONTINUE;
+            }
+            IF (minimalOnly && !requireAnchor && (mxy == mx || mxy == my)) {
+              CONTINUE;
+            }
+            FOR z IN (y + 1) ..< n {
+              LET mz = pool[z].effMask;
+              IF ((mxy | mz) != targetMask) {
+                CONTINUE;
+              }
+              IF (minimalOnly) {
+                LET dropXOk = (requireAnchor && x == 0 && mx == 0)
+                  ? ((my | mz) == targetMask && my != targetMask && mz != targetMask)
+                  : ((my | mz) != targetMask);
+                IF (!dropXOk || (mx | mz) == targetMask || mxy == targetMask) {
+                  CONTINUE;
+                }
+              }
+              CALL sols.push(buildCoverSol([x, y, z], pool, targetMask, targetSumDsnap, conflictMap, L02));
+              SET c3 = c3 + 1;
+            }
+          }
+        }
+      }
+
+      FOR si IN 1 ..< sols.length {
+        LET curSol = sols[si];
+        LET sj = si - 1;
+        WHILE_BOUNDED(sj >= 0 && compareCoverSols(curSol, sols[sj], rankMode) < 0, 65536) {
+          SET sols[sj + 1] = sols[sj];
+          SET sj = sj - 1;
+        }
+        SET sols[sj + 1] = curSol;
+      }
+
+      LET minK = c1 > 0 ? 1 : (c2 > 0 ? 2 : (c3 > 0 ? 3 : 0));
+      RETURN {
+        anchorBlocked: false,
+        targetMask: targetMask,
+        counts: [c1, c2, c3],
+        minK: minK,
+        solutions: sols
+      };
+    }
+  }
+
+  > gradient encodeCoverSpec (params: ["problemSpec"], role: "bijective_codec", primary: "encode", export: false) {
+    % LEVER {
+      LET res = solveBitmaskCover(problemSpec);
+      IF (!res.solutions.length) {
+        RAISE_ERR("No valid bitmask cover exists for targetMask=" + res.targetMask);
+      }
+      LET top = res.solutions[0];
+      LET members = [];
+      FOR i IN 0 ..< top.items.length {
+        LET it = top.items[i];
+        CALL members.push({ id: it.id, a: it.a, b: it.b, mask: it.effMask });
+      }
+      RETURN {
+        targetMask: res.targetMask,
+        k: top.k,
+        ids: top.ids,
+        members: members,
+        straddle: top.straddle,
+        sumConeMatch: top.sumConeMatch,
+        sharedPins: top.sharedPins
+      };
+    }
+  }
+
+  > gradient decodeCoverWitness (params: ["witness"], role: "bijective_codec", primary: "decode", export: false) {
+    % LEVER {
+      LET unionMask = 0;
+      LET sumA = 0;
+      LET sumB = 0;
+      LET list = (witness && witness.members) ? witness.members : [];
+      FOR i IN 0 ..< list.length {
+        SET unionMask = unionMask | TO_I32(list[i].mask);
+        SET sumA = sumA + TRUNC_INT(list[i].a);
+        SET sumB = sumB + TRUNC_INT(list[i].b);
+      }
+      RETURN { unionMask: unionMask, sumPair: [CLEAN_ZERO(sumA), CLEAN_ZERO(sumB)], k: list.length };
+    }
+  }
+
+  ! breaker lattice_cover_proofs {
+    runtime_checks {
+      LET spec = {
+        targetMask: 15,
+        candidates: [
+          { id: "R_A", a: 5, b: 4, mask: 3 },
+          { id: "R_C", a: 9, b: 2, mask: 12 },
+          { id: "R_B", a: 21, b: 14, mask: 12 },
+          { id: "R_RED", a: 3, b: 2, mask: 1 }
+        ]
+      };
+      LET res = solveBitmaskCover(spec);
+      ASSERT res.minK == 2 && res.counts[1] == 2 && res.counts[2] == 0;
+      LET best = res.solutions[0];
+      ASSERT best.ids.join("+") == "R_A+R_B";
+      ASSERT best.straddle && best.sumConeMatch && best.sharedPins[0] == 7;
+      LET w = encodeCoverSpec(spec);
+      LET d = decodeCoverWitness(w);
+      ASSERT d.unionMask == 15 && d.sumPair[0] == 26 && d.sumPair[1] == 18;
+      LET sc = scoreGatesBps(["pass", "pass", "pass", "pass"]);
+      LET scWarn = scoreGatesBps(["pass", "warn", "off", "off"]);
+      ASSERT sc.bps == 10000 && scWarn.bps == 3535;
+      LET jr = joinGateRails([
+        ["pass", "block", "warn", "off"],
+        ["off", "pass", "off", "pass"]
+      ]);
+      ASSERT jr.score.bps == 8535 && !jr.score.hasBlock && jr.gates[1].st == "pass";
+      LET jrSticky = joinGateRails([
+        ["block", "pass", "pass", "pass"],
+        ["pass", "pass", "pass", "pass"]
+      ], { stickyBlockGates: [0] });
+      ASSERT jrSticky.score.hasBlock && jrSticky.gates[0].st == "block";
+      LET comp = evaluateCompositeBundle([
+        { id: "R_A", a: 5, b: 4, gates: ["pass", "pass", "block", "off"] },
+        { id: "R_B", a: 21, b: 14, gates: ["off", "off", "pass", "pass"] }
+      ]);
+      ASSERT comp.sumPair[0] == 26 && comp.sumPair[1] == 18 && comp.straddle && comp.unionMask == 15 && comp.railJoin.score.bps == 10000;
+    }
+  }
+  SEAL LEN:23697 | BLK:256 | CRC16:0xB4A2 | F257:139 | F65537:10920 | ECC62:3Jy66XCfjBG75AI81EE213fJ4ZA5Su8W2GYx7EJEHQGtDDyP7827eUBYi6JK0ZVCss5NXD1b9iP3FrDNg5ehEtcEfo9EEGuh0b0DRY11qCnd6Ll4IM10pFg0BiDFz7Cxu7Xq97ND867dG1K232A8Lh6obB066Gy2AV8575c62dU2FjGcK0xf6dR4xU5n05QnEfE9PxDP857X6gZFKiClt9uA2VY8j00IRAuED0G2aHARe8pv3PyFcGGr09FF3akGagGJ0ErvAmh2P45ET0nfGpC
+}

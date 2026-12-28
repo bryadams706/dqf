@@ -13,7 +13,7 @@ zero kernel/lexicon context bloat:
   01_DQF_Gemini_Mobile_Primer.md
   01A_DQF_Rosetta_Ground_Truth.txt        (verbatim 126-line docs/DQF - Rosetta.txt executable algebraic spec)
   02_DQF_Live_SISO_Catalog_and_UI_API.md  (auto-generated from DQF.catalog(), ui_studio.js, workbench.css)
-  02B_Mobile_1Page_Guardrail_Card.md      (1-page CLASS-01..43 & orbital-duplex cheat card)
+  02B_Mobile_1Page_Guardrail_Card.md      (1-page CLASS-01..46 & orbital-duplex cheat card)
   03_DQF_4Channel_Cartridge_Template.md   (canonical bidirectional orbital brick + 4-channel UI-SISO skeleton)
   04_Source_Rosetta_Studio.txt            (kernel-free canonical 4-channel source)
   05A_Digest_Music_Lab_State_and_DOM_IDs.md (fast 1-read state/DOM/pin & 31-cartridge hex digest)
@@ -124,7 +124,7 @@ def build_readme_md(brick_count: int, app_count: int) -> str:
             "| `01_DQF_Gemini_Mobile_Primer.md` | Mathematical & architectural primer: `Z[sqrt(2)]` integer pairs `(a, b)`, `L02` `P0..P7` codec, Rung 3B closed bidirectional orbital loops (`[S27]+[S38]` symplectic rotors + `DQF.duplexOrbit` + `dqf.micro_orbit`), `S20` damper, `Chiral16` 1-bit wire healing, and Rung 7A 15-Op Bilingual Term Bridge. |",
             "| `01A_DQF_Rosetta_Ground_Truth.txt` | **Verbatim 126-line executable algebraic ground-truth specification (`docs/DQF - Rosetta.txt`)**: `L01..L12` core micro-ops, `[KERNEL]` `[5858, 2426, 1005, 711] bps` unity budget, `[S08..S39]` theorems, and `[L12_EXT_4BAND]` cushion laws. Always slice and synthesize new bricks directly from this file (`ROSETTA-FIRST`). |",
             f"| `02_DQF_Live_SISO_Catalog_and_UI_API.md` | **Live machine-extracted API contract**: all `{brick_count}` `DQF.defineBrick` SISO ports (`rosettaRef`, `pins`, `requires`, `optional`, `.ops`, `in`/`out`), all `{app_count}` `DQF.registerApp` cartridges, exact `DQF.ui.*` `assertKnownKeys` option whitelists, and `workbench.css` CSS tokens & responsive view-tier classes. |",
-            "| `02B_Mobile_1Page_Guardrail_Card.md` | **Fast 1-page mobile guardrail card (~12 KB)**: `CLASS-01..43` traps, closed bidirectional orbital law (`DQF.duplexOrbit` + `DQF.assertOrbitalPort`), domain-blind Layer-0 atoms, 3-tier 53-bit `Z[sqrt(2)]` sub-ceilings, `UI-02` semantic tokens, and `DQF.ui.*` `assertKnownKeys` cheat card. |",
+            "| `02B_Mobile_1Page_Guardrail_Card.md` | **Fast 1-page mobile guardrail card (~12 KB)**: `CLASS-01..46` traps, closed bidirectional orbital law (`DQF.duplexOrbit` + `DQF.assertOrbitalPort`), domain-blind Layer-0 atoms, 3-tier 53-bit `Z[sqrt(2)]` sub-ceilings, `UI-02` semantic tokens, and `DQF.ui.*` `assertKnownKeys` cheat card. |",
             "| `03_DQF_4Channel_Cartridge_Template.md` | Copy-pasteable **Channel 0 (`0 deg` bidirectional orbital `stepper` + `DQF.duplexOrbit` + `DQF.assertOrbitalPort`)** and **4-channel (`template.html`, `data.js`, `view.html`, `controller.js` with `PG1` `data-zone` & `ui.lens` `0`-snapshot `stepFwd`/`stepRev` undo)** starter blueprints. |",
             "| `04_Source_Rosetta_Studio.txt` | Kernel-free 4-channel canonical source of **DQF Rosetta Studio** (`rosetta_solver`). |",
             "| `05A_Digest_Music_Lab_State_and_DOM_IDs.md` | **Fast 1-read Music Lab 3.8 summary (~28 KB)**: all DOM `id`s, `data-pin`s, `data-doc` topics, `createMusicDatum()` keys, and `DX1..SB1` `Chiral16` preset hex tables (read this first to save tool steps before opening the full `05_Source` bundle!). |",
@@ -172,6 +172,8 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "require('./src/prng_weyl.js');"
         "require('./src/l02_tape.js');"
         "require('./src/pll_stencil.js');"
+        "require('./src/lz62_bundle.js');"
+        "require('./packs/style_harvester_data.pack.js');"
         "require('./src/music_core.js');"
         "require('./src/rosetta_atoms.js');"
         "require('./src/wasm_dsp_int24.js');"
@@ -189,7 +191,16 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "require('./src/music_lead_vocal.js');"
         "require('./src/music_guitar_waveguide.js');"
         "require('./src/music_ref_amp.js');"
+        "require('./src/music_dsp_filter.js');"
+        "require('./src/music_distortion.js');"
+        "require('./src/music_fx_rack.js');"
+        "require('./src/music_cymbal.js');"
         "require('./src/music_lattice.js');"
+        "require('./src/music_gravity.js');"
+        "require('./src/music_chord_progression.js');"
+        "require('./src/music_genre.js');"
+        "require('./src/music_song_producer.js');"
+        "require('./src/music_orbital_song.js');"
         "require('./src/music_guitar_tab.js');"
         "require('./src/music_vocal_coach.js');"
         "require('./src/music_tone_forge.js');"
@@ -442,6 +453,8 @@ def build_one_page_guardrail_card_md(ui_whitelists: List[Tuple[str, List[str]]])
         "- **`CLASS-42` (Quarter-Wave `HELIX_SIN_Q64[65]` Out-of-Bounds `NaN` & Keyed `pcm_source_int24` vs `pcm_insert_int24` Sockets):** Clamp upper interpolation index `i0 < 64 ? i0 + 1 : 64` at $90^\\circ$/$270^\\circ$ quadrant peaks (`idx === 4096`), separate Tap-1 wave sources (`pcm_source_int24`: `FS1`, `RS1`, `GW1`) from post-source modifiers (`pcm_insert_int24`: `VF1`, `RA1`, `DX1`, `TF1`), and gate `mountTransportStrip` on `DQF.isVerifyPass()` headless dry-runs.",
         "- **`CLASS-43` (Harvester `[S09]/[S36]` `4*T0` Subharmonic Comb Sieve, 24-Bit `Phi_s` Filter Carry, Duplex `Phi_s`/`Psi_d` `L02` Miner & Universal `ESSENCE-01` Fence):** Factor out `d in {5,4,3,2}` AMDF subharmonics via `[KERNEL]` `1716 bps` + `[S36]` `8536 bps` comb gates + `Q24` rotor DFT (`[S27]` 3-cone waveform fallback on unnamed WAVs), carry `Phi_s` remainders on all integer crossover poles (`10000 bps` `L01` sum), index `L02` progressions across both `Phi_s` & `Psi_d` + `[S31]` `(4,4)` + `MX1R` lossless wires, and enforce `ESSENCE-01` recursively across all 8 `DQF-HARVEST-V1` domains.",
         "- **`CLASS-44` (Hot-Swappable Socket Active-Brick Field Projection):** Because `mountCartridgeSlot` preserves inactive bricks' fields inside `ui.lens` `store.getState().fields` for `0`-snapshot `stepRev` undo across brick swaps, always project `fieldsObj` onto the active brick's `doc.patch.fields` / `uiSpec.controls` whitelist before calling `activeBrick.encode(spec)` so strict `assertOrbitalPort` schemas never receive foreign sibling keys.",
+        "- **`CLASS-45` (Zero-Closure `SELF_CTX()` Receiver-Bound Method Dispatch):** Never extract detached method references (`var fn = bpInfo.formatInProfile`) from zero-closure `SELF_CTX()` objects; retain the owner object (`bpInfo`) and invoke `bpInfo.formatInProfile(...)` directly on the receiver (`dqfc.py` AST firewall Check `#21`).",
+        "- **`CLASS-46` (Module-Stem CommonJS `install_<stem>` Export & `180 deg` `packs/*.pack.js` CLI Loaders):** Every `src/<stem>.js` exports `install_<stem>` derived from its output file stem (`Gate 1D` + `dqfc.py` Check `#22`), and every Node/CLI loader consuming `domain_skin`, `bare_prose`, `kinematic_lexicon`, or `music_style_harvester` must load `src/lz62_bundle.js` + `packs/*.pack.js` before `src/*.js`.",
         "",
         "## 3. `UI-02` 5-Role WCAG-AA Semantic Control Tokens (`workbench.css`)",
         "- **GO / CONFIRM:** `--act-go` / `.btn-go` • **STOP / RESET:** `--act-stop` / `.btn-stop` • **EDITABLE INPUT:** `--act-edit` focus ring • **LATCH / ACTIVE:** `--act-latch` / `.btn-latch` • **SECONDARY:** `--act-neutral` / `.btn-neutral`.",
@@ -941,18 +954,22 @@ def collect_dqf_unit_files() -> List[pathlib.Path]:
 
     def tier_sort_key(p: pathlib.Path) -> Tuple[int, str]:
         name = p.name
-        if name.endswith(".orbit.dqf"):
+        if name.endswith(".edge.dqf"):
             rank = 0
-        elif name.endswith(".mod.dqf"):
+        elif name.endswith(".pack.dqf"):
             rank = 1
-        elif name.endswith(".base.dqf"):
+        elif name.endswith(".orbit.dqf"):
             rank = 2
-        elif name.endswith(".cart.dqf"):
+        elif name.endswith(".mod.dqf"):
             rank = 3
-        elif name.endswith(".page.dqf"):
+        elif name.endswith(".base.dqf"):
             rank = 4
-        else:
+        elif name.endswith(".cart.dqf"):
             rank = 5
+        elif name.endswith(".page.dqf"):
+            rank = 6
+        else:
+            rank = 7
         return (rank, p.relative_to(dqf_root).as_posix())
 
     return sorted((p for p in dqf_root.rglob("*.dqf") if p.is_file()), key=tier_sort_key)
@@ -963,7 +980,7 @@ def build_dqf_language_and_units_bundle(dqf_files: List[pathlib.Path]) -> str:
     parts: List[str] = [
         "================================================================================",
         f"DQF AOT 4-TIER UNSIGNED-RAIL LANGUAGE GRAMMAR & {len(dqf_files)} CHIRAL16-SEALED .DQF UNITS",
-        "(Ordered topologically: ORBIT -> MODULE -> BASE -> CARTRIDGE -> PAGE)",
+        "(Ordered topologically: EDGE -> PACK -> ORBIT -> MODULE -> BASE -> CARTRIDGE -> PAGE)",
         "================================================================================",
         "",
     ]
@@ -1041,7 +1058,7 @@ def build_and_sync_mobile_sdk(
             "DQF Music Lab 3.8 (app.music_lab + src/music_core.js + src/music_tone_forge.js + src/music_lattice.js)",
             "web_vault/templates/music_lab.template.html",
             "apps/music_lab",
-            ["src/music_core.js", "src/music_arrangement.js", "src/music_generators.js", "src/music_interest.js", "src/music_band_field.js", "src/music_harmony_solo.js", "src/music_lead_vocal.js", "src/music_guitar_waveguide.js", "src/music_lattice.js", "src/music_guitar_tab.js", "src/music_vocal_coach.js", "src/music_tone_forge.js", "src/music_writers_room.js", "src/music_style_harvester.js"],
+            ["src/music_core.js", "src/music_arrangement.js", "src/music_generators.js", "src/music_interest.js", "src/music_band_field.js", "src/music_harmony_solo.js", "src/music_lead_vocal.js", "src/music_guitar_waveguide.js", "src/music_dsp_filter.js", "src/music_distortion.js", "src/music_fx_rack.js", "src/music_cymbal.js", "src/music_lattice.js", "src/music_gravity.js", "src/music_chord_progression.js", "src/music_genre.js", "src/music_song_producer.js", "src/music_orbital_song.js", "src/music_guitar_tab.js", "src/music_vocal_coach.js", "src/music_tone_forge.js", "src/music_writers_room.js", "src/music_style_harvester.js"],
         ),
         (
             "06_Source_UI_Playground.txt",

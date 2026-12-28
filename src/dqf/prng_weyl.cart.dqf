@@ -1,0 +1,529 @@
+-- ============================================================================
+-- src/dqf/prng_weyl.cart.dqf — Bijective GF(2) Xorshift, S17 Weyl-2378,
+-- M31/F4 Reversible Lehmer Rotors, 8-Keystone Seed Tree & 15015-Wheel (v3)
+-- Brick: dqf.prng_weyl -> src/prng_weyl.js (RAW_BLOCK == 0, Closures == 0)
+-- ============================================================================
+
+CARTRIDGE dqf.prng_weyl (
+  layer: 0,
+  kind: "duplex",
+  out: "src/prng_weyl.js",
+  installer: "install_prng_weyl",
+  inPin: "u32_seed",
+  outPin: "u32_seed",
+  legacyAlias: "prng",
+  mirrorOpsOnBrick: true,
+  extraOps: { AMMANN_239: "ROSETTA_WORD_239" },
+  rosetta: ["KERNEL", "L04", "L05", "S15", "S17", "S27"]
+) {
+  doc {
+    summary: "Bijective GF(2) 32-bit xorshift stepper, 8-Keystone stateless seed tree, reversible M31/F4 Lehmer rotors, 15,015-wheel masks & 239-step AMMANN_239 quasicrystal.",
+    in: "uint32 seed state (1..4294967295)",
+    out: "next uint32 xorshift32 state (decode / stepRev -> exact predecessor uint32)",
+    guards: [
+      "Never pass seed 0 into xorshift32 (clamp to DEFAULT_SEED_U32); preserve exact GF(2) matrix inverse in stepRev/decode and exact 53-bit-safe M31 (*7 <-> /7) & F4 (*3 <-> *21846) reversibility.",
+      "Keep 0-deg math 100% free of direct crypto.getRandomValues calls; route optional hardware entropy strictly through host.entropy (CLASS-19)."
+    ]
+  }
+
+  / wedge entPort = bind("host.entropy", optional: true);
+  / wedge rWord239 = rosetta_bind(S17.Word_239);
+  / wedge rPell9   = rosetta_bind(S17.Pell9_Cycle2378);
+
+  @ anchor datum #@(0, 0) [0, 0]
+
+  ^ incline DEFAULT_SEED_U32 : int[1..4294967295] (export: true) = 2654435769;
+  ^ incline AMMANN_LEN : int[239..239] (export: true) = 239;
+  ^ incline WEYL_MOD : int[2378..2378] (export: true) = 2378;
+  ^ incline WEYL_STEP : int[985..985] = 985;
+  ^ incline WEYL_OFFSET : int[408..408] = 408;
+  ^ incline M31_MOD : int[2147483647..2147483647] (export: true) = 2147483647;
+  ^ incline M31_TWO31 : int[2147483648..2147483648] = 2147483648;
+  ^ incline F4_MOD : int[65537..65537] (export: true) = 65537;
+  ^ incline F4_GEN : int[3..3] = 3;
+  ^ incline F4_INV : int[21846..21846] = 21846;
+  ^ incline WHEEL_15015 : int[15015..15015] (export: true) = 15015;
+  ^ incline MIX_M1 : int[1..4294967295] = 2146121005;
+  ^ incline MIX_M2 : int[1..4294967295] = 2221713035;
+  ^ incline COPRIME_STRIDES : intList = [17, 7, 11, 13, 19, 23, 29, 31, 1];
+  ^ incline VERNIER_STRIDES_8 : intList = [17, 31, 41, 73, 23, 47, 71, 7];
+  ^ incline KEYSTONES_8 : table (export: true) = [
+    [3, 1, 7, 3],
+    [5, 2, 17, 11],
+    [5, 1, 23, 5],
+    [7, 3, 31, 23],
+    [7, 2, 41, 65],
+    [7, 1, 47, 7],
+    [11, 5, 71, 59],
+    [9, 2, 73, 41]
+  ];
+  ^ incline INV_CACHE : intList = [0, 0];
+
+  > gradient invOdd32 (params: ["mOdd"], role: "diverge_view", export: false) {
+    = MESH {
+      LET m = TO_U32(mOdd | 1);
+      LET inv = m;
+      FOR i IN 0 ..< 4 {
+        SET inv = TO_U32(IMUL32(inv, TO_I32(2 - IMUL32(m, inv))));
+      }
+      RETURN TO_U32(inv);
+    }
+  }
+
+  > gradient ensureInvMix (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      IF (INV_CACHE[0] == 0) {
+        SET INV_CACHE[0] = invOdd32(MIX_M1);
+        SET INV_CACHE[1] = invOdd32(MIX_M2);
+      }
+      RETURN INV_CACHE;
+    }
+  }
+
+  > gradient mixU32 (params: ["u32In"], role: "reversible_fwd") {
+    % LEVER {
+      LET x = TO_U32(u32In);
+      SET x = TO_U32(x ^ SHR_U32(x, 16));
+      SET x = TO_U32(IMUL32(x, MIX_M1));
+      SET x = TO_U32(x ^ SHR_U32(x, 15));
+      SET x = TO_U32(IMUL32(x, MIX_M2));
+      SET x = TO_U32(x ^ SHR_U32(x, 16));
+      RETURN TO_U32(x);
+    }
+  }
+
+  > gradient unmixU32 (params: ["u32In"], role: "reversible_rev") {
+    % LEVER {
+      LET invs = ensureInvMix();
+      LET y = TO_U32(u32In);
+      SET y = TO_U32(y ^ SHR_U32(y, 16));
+      SET y = TO_U32(IMUL32(y, invs[1]));
+      SET y = TO_U32(y ^ SHR_U32(y, 15) ^ SHR_U32(y, 30));
+      SET y = TO_U32(IMUL32(y, invs[0]));
+      SET y = TO_U32(y ^ SHR_U32(y, 16));
+      RETURN TO_U32(y);
+    }
+  }
+
+  > gradient stepWeylFwd (params: ["stateU32"], role: "reversible_fwd") {
+    % LEVER {
+      RETURN TO_U32(TO_U32(stateU32) + DEFAULT_SEED_U32);
+    }
+  }
+
+  > gradient stepWeylRev (params: ["stateU32"], role: "reversible_rev") {
+    % LEVER {
+      RETURN TO_U32(TO_U32(stateU32) - DEFAULT_SEED_U32);
+    }
+  }
+
+  > gradient seekWeyl (params: ["seedU32", "deltaSteps"], role: "diverge_view") {
+    = MESH {
+      RETURN TO_U32(TO_U32(seedU32) + IMUL32(TRUNC_INT(deltaSteps || 0), DEFAULT_SEED_U32));
+    }
+  }
+
+  > gradient drawMixed (params: ["stateU32"], role: "diverge_view") {
+    = MESH {
+      LET nxt = stepWeylFwd(stateU32);
+      RETURN { state: nxt, value: mixU32(nxt) };
+    }
+  }
+
+  > gradient gcdInt (params: ["aIn", "bIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET a = ABS_INT(TRUNC_INT(aIn));
+      LET b = ABS_INT(TRUNC_INT(bIn));
+      WHILE_BOUNDED(b != 0, 128) {
+        LET t = a % b;
+        SET a = b;
+        SET b = t;
+      }
+      RETURN a;
+    }
+  }
+
+  > gradient buildAmmannWord (params: ["itersIn"], role: "diverge_view") {
+    = MESH {
+      LET iters = CLAMP_INT(itersIn, 0, 8);
+      LET word = [1];
+      FOR iter IN 0 ..< iters {
+        LET nxt = [];
+        FOR i IN 0 ..< word.length {
+          IF (word[i] == 1) {
+            CALL nxt.push(1, 0, 1);
+          } ELSE {
+            CALL nxt.push(1);
+          }
+        }
+        SET word = nxt;
+      }
+      RETURN NEW_U8(word);
+    }
+  }
+
+  > gradient stepFwd (params: ["u32In"], role: "reversible_fwd", primary: ["stepFwd", "encode"], export: false) {
+    % LEVER {
+      LET x = TO_U32(u32In);
+      IF (x == 0) {
+        SET x = DEFAULT_SEED_U32;
+      }
+      SET x = TO_U32(x ^ SHL_I32(x, 13));
+      SET x = TO_U32(x ^ SHR_U32(x, 17));
+      SET x = TO_U32(x ^ SHL_I32(x, 5));
+      RETURN TO_U32(x);
+    }
+  }
+
+  > gradient stepRev (params: ["u32In"], role: "reversible_rev", primary: ["stepRev", "decode"], export: false) {
+    % LEVER {
+      LET x = TO_U32(u32In);
+      IF (x == 0) {
+        SET x = stepFwd(DEFAULT_SEED_U32);
+      }
+      SET x = TO_U32(x ^ SHL_I32(x, 5));
+      SET x = TO_U32(x ^ SHL_I32(x, 10));
+      SET x = TO_U32(x ^ SHL_I32(x, 20));
+      SET x = TO_U32(x ^ SHR_U32(x, 17));
+      SET x = TO_U32(x ^ SHL_I32(x, 13));
+      SET x = TO_U32(x ^ SHL_I32(x, 26));
+      RETURN TO_U32(x);
+    }
+  }
+
+  > gradient weyl2378 (params: ["seed16", "stepIdx"], role: "diverge_view") {
+    = MESH {
+      LET s = EUCLID_MOD(TRUNC_INT(seed16 || 0), WEYL_MOD);
+      LET k = EUCLID_MOD(TRUNC_INT(stepIdx || 0), WEYL_MOD);
+      RETURN EUCLID_MOD(s + IMUL32(k, WEYL_STEP) + WEYL_OFFSET, WEYL_MOD);
+    }
+  }
+
+  > gradient ammannStep (params: ["k"], role: "diverge_view") {
+    = MESH {
+      LET idx = EUCLID_MOD(TRUNC_INT(k || 0), 239);
+      RETURN ROSETTA_WORD_239[idx];
+    }
+  }
+
+  > gradient pickDisjoint (params: ["seed16", "stepIdx", "bankLen"], role: "diverge_view") {
+    = MESH {
+      LET n = TRUNC_INT(bankLen || 0);
+      IF (n <= 1) {
+        RETURN 0;
+      }
+      LET stride = 1;
+      FOR i IN 0 ..< COPRIME_STRIDES.length {
+        LET cand = COPRIME_STRIDES[i];
+        IF (gcdInt(cand, n) == 1) {
+          SET stride = cand;
+          BREAK;
+        }
+      }
+      LET offset = TO_U32(seed16) % n;
+      LET stepMod = EUCLID_MOD(TRUNC_INT(stepIdx || 0), n);
+      RETURN CLEAN_ZERO((offset + IMUL32(stepMod, stride)) % n);
+    }
+  }
+
+  > gradient pickItem (params: ["arr", "seed16", "stepIdx"], role: "diverge_view") {
+    = MESH {
+      IF (!IS_ARRAY(arr) || arr.length == 0) {
+        RETURN undefined;
+      }
+      RETURN arr[pickDisjoint(seed16, stepIdx, arr.length)];
+    }
+  }
+
+  > gradient deriveKeystoneSeed (params: ["rootSeedU32", "keystoneIdxIn", "optSlotIdx"], role: "diverge_view") {
+    = MESH {
+      LET base = (rootSeedU32 == undefined || rootSeedU32 == null)
+        ? DEFAULT_SEED_U32
+        : TO_U32(TRUNC_INT(NUM_VAL(rootSeedU32) || 0));
+      LET kIdx = EUCLID_MOD(TRUNC_INT(keystoneIdxIn || 0), 8);
+      LET slot = TO_U32(TRUNC_INT(optSlotIdx || 0));
+      LET ks = KEYSTONES_8[kIdx];
+      LET ksMix = TO_U32(
+        IMUL32(ks[0] * 257 + ks[3], MIX_M1) ^
+        IMUL32(ks[1] * 65537 + ks[2], MIX_M2) ^
+        IMUL32(TO_U32(slot + 1), DEFAULT_SEED_U32)
+      );
+      LET out = mixU32(TO_U32(base + ksMix));
+      RETURN out == 0 ? DEFAULT_SEED_U32 : out;
+    }
+  }
+
+  > gradient hashRoleTag32 (params: ["roleTag"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (TYPEOF(roleTag) == "number") {
+        RETURN mixU32(TO_U32(TO_U32(TRUNC_INT(roleTag)) ^ 2166136261));
+      }
+      LET s = STR_VAL(roleTag || "default");
+      LET h = 2166136261;
+      FOR i IN 0 ..< s.length {
+        SET h = TO_U32(h ^ (s.charCodeAt(i) & 65535));
+        SET h = TO_U32(IMUL32(h, 16777619));
+      }
+      RETURN TO_U32(h);
+    }
+  }
+
+  > gradient deriveSeed32 (params: ["rootSeedU32", "roleTag", "optSlotIdx"], role: "diverge_view") {
+    = MESH {
+      LET roleH = hashRoleTag32(roleTag);
+      LET kSeed = deriveKeystoneSeed(rootSeedU32, roleH & 7, optSlotIdx || 0);
+      LET out = mixU32(TO_U32(kSeed ^ roleH));
+      RETURN out == 0 ? DEFAULT_SEED_U32 : out;
+    }
+  }
+
+  > gradient normalizeM31 (params: ["vIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = TRUNC_INT(NUM_VAL(vIn) || 0);
+      IF (n >= 1 && n < M31_MOD) {
+        RETURN n;
+      }
+      LET u = TO_U32(n) % (M31_MOD - 1);
+      RETURN u + 1;
+    }
+  }
+
+  > gradient stepM31Fwd (params: ["xIn"], role: "reversible_fwd") {
+    % LEVER {
+      LET x = normalizeM31(xIn);
+      LET prod = 7 * x;
+      LET hi = TRUNC_DIV(prod, M31_TWO31);
+      LET lo = prod - hi * M31_TWO31;
+      LET sum = lo + hi;
+      IF (sum >= M31_MOD) {
+        SET sum = sum - M31_MOD;
+      }
+      RETURN CLEAN_ZERO(sum);
+    }
+  }
+
+  > gradient stepM31Rev (params: ["yIn"], role: "reversible_rev") {
+    % LEVER {
+      LET y = normalizeM31(yIn);
+      LET rem7 = y % 7;
+      LET k = rem7 == 0 ? 0 : (7 - rem7);
+      RETURN CLEAN_ZERO(TRUNC_DIV(y + k * M31_MOD, 7));
+    }
+  }
+
+  > gradient normalizeF4 (params: ["vIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = TRUNC_INT(NUM_VAL(vIn) || 0);
+      IF (n >= 1 && n < F4_MOD) {
+        RETURN n;
+      }
+      LET u = TO_U32(n) % (F4_MOD - 1);
+      RETURN u + 1;
+    }
+  }
+
+  > gradient stepF4Fwd (params: ["xIn"], role: "reversible_fwd") {
+    % LEVER {
+      LET x = normalizeF4(xIn);
+      RETURN CLEAN_ZERO((x * F4_GEN) % F4_MOD);
+    }
+  }
+
+  > gradient stepF4Rev (params: ["yIn"], role: "reversible_rev") {
+    % LEVER {
+      LET y = normalizeF4(yIn);
+      RETURN CLEAN_ZERO((y * F4_INV) % F4_MOD);
+    }
+  }
+
+  > gradient latticePointF4 (params: ["rootSeedU32", "elemIdxIn", "dimsIn"], role: "diverge_view") {
+    = MESH {
+      LET dims = CLAMP_INT(dimsIn || 2, 1, 8);
+      LET idx = MAX_INT(0, TRUNC_INT(elemIdxIn || 0));
+      LET pt = NEW_ARRAY(dims);
+      FOR d IN 0 ..< dims {
+        LET off = (deriveKeystoneSeed(rootSeedU32, d, 0) % (F4_MOD - 1)) + 1;
+        LET stride = VERNIER_STRIDES_8[d];
+        LET stepMod = idx % F4_MOD;
+        SET pt[d] = CLEAN_ZERO((off + stepMod * stride) % F4_MOD);
+      }
+      RETURN pt;
+    }
+  }
+
+  > gradient wheelMask64 (params: ["rootSeedU32", "optPhaseOffset"], role: "diverge_view") {
+    = MESH {
+      LET h = mixU32(TO_U32(TO_U32(TRUNC_INT(NUM_VAL(rootSeedU32) || 0)) + IMUL32(TRUNC_INT(optPhaseOffset || 0), MIX_M1)));
+      LET startOdd = 2 * (h % WHEEL_15015) + 1;
+      LET lo32 = 0;
+      LET hi32 = 0;
+      LET cnt = 0;
+      FOR s IN 0 ..< 64 {
+        LET n = startOdd + 2 * s;
+        IF ((n % 3) != 0 && (n % 5) != 0 && (n % 7) != 0 && (n % 11) != 0 && (n % 13) != 0) {
+          IF (s < 32) {
+            SET lo32 = TO_U32(lo32 | SHL_I32(1, s));
+          } ELSE {
+            SET hi32 = TO_U32(hi32 | SHL_I32(1, s - 32));
+          }
+          SET cnt = cnt + 1;
+        }
+      }
+      RETURN {
+        lo32: TO_U32(lo32),
+        hi32: TO_U32(hi32),
+        count: cnt,
+        startOdd: startOdd
+      };
+    }
+  }
+
+  > gradient cryptoU32 (params: [], role: "diverge_view") {
+    = MESH {
+      LET ep = entPort.ops;
+      IF (ep && TYPEOF(ep.drawU32) == "function") {
+        RETURN ep.drawU32(false);
+      }
+      RETURN DEFAULT_SEED_U32;
+    }
+  }
+
+  ! breaker prng_weyl_proofs {
+    runtime_checks {
+      LET edgeSeeds = [
+        1, 2, 3, 7, 17, 257, 65537, 2147483647, 2147483648,
+        4294967294, 4294967295, 1513922103, 2654435769, 305419896, 2271560481
+      ];
+      LET cur = 1513922103;
+      FOR s IN 0 ..< 64 {
+        LET x = s < edgeSeeds.length ? TO_U32(edgeSeeds[s]) : cur;
+        LET fwd = stepFwd(x);
+        ASSERT fwd != 0;
+        ASSERT stepRev(fwd) == x;
+        ASSERT stepFwd(stepRev(x)) == x;
+        SET cur = fwd;
+      }
+
+      ASSERT ROSETTA_WORD_239.length == 239;
+      LET built239 = buildAmmannWord(6);
+      ASSERT built239.length == 239;
+      LET onesCount = 0;
+      FOR ai IN 0 ..< 239 {
+        LET bit = ammannStep(ai);
+        ASSERT (bit == 0 || bit == 1) && built239[ai] == bit;
+        SET onesCount = onesCount + bit;
+        IF (bit == 0 && ai + 1 < 239) {
+          ASSERT ammannStep(ai + 1) != 0;
+        }
+      }
+      ASSERT onesCount == 169;
+
+      LET w0 = weyl2378(35192, 0);
+      LET w1 = weyl2378(35192, 1);
+      ASSERT w0 >= 0 && w0 < 2378 && w1 >= 0 && w1 < 2378 && w0 != w1;
+
+      LET testLengths = [2, 3, 4, 5, 6, 7, 8, 12];
+      LET testTags = [0, 1, 257, 35192, 65535];
+      FOR ti IN 0 ..< testLengths.length {
+        LET N = testLengths[ti];
+        FOR gi IN 0 ..< testTags.length {
+          LET seen = NEW_U8(N);
+          FOR k IN 0 ..< N {
+            LET idx = pickDisjoint(testTags[gi], k, N);
+            ASSERT idx >= 0 && idx < N && seen[idx] == 0;
+            SET seen[idx] = 1;
+          }
+        }
+      }
+
+      LET invs = ensureInvMix();
+      ASSERT TO_U32(IMUL32(MIX_M1, invs[0])) == 1 && TO_U32(IMUL32(MIX_M2, invs[1])) == 1;
+      ASSERT stepWeylFwd(0) != stepWeylFwd(DEFAULT_SEED_U32);
+      LET fullEdges = [0, 1, 2, DEFAULT_SEED_U32, 2147483648, 4294967295];
+      FOR fe IN 0 ..< fullEdges.length {
+        LET v0 = TO_U32(fullEdges[fe]);
+        ASSERT unmixU32(mixU32(v0)) == v0 && mixU32(unmixU32(v0)) == v0;
+        ASSERT stepWeylRev(stepWeylFwd(v0)) == v0 && stepWeylFwd(stepWeylRev(v0)) == v0;
+      }
+      LET skSeed = 17777;
+      LET skCur = skSeed;
+      FOR sk IN 0 ..< 37 {
+        SET skCur = stepWeylFwd(skCur);
+      }
+      ASSERT seekWeyl(skSeed, 37) == skCur && seekWeyl(skCur, -37) == skSeed;
+
+      LET avFlips = 0;
+      LET avBase = 1513922103;
+      FOR av IN 0 ..< 512 {
+        SET avBase = stepWeylFwd(avBase);
+        LET yA = mixU32(avBase);
+        LET yB = mixU32(TO_U32(avBase ^ SHL_I32(1, av & 31)));
+        LET dBits = TO_U32(yA ^ yB);
+        WHILE_BOUNDED(dBits != 0, 32) {
+          SET dBits = TO_U32(dBits & (dBits - 1));
+          SET avFlips = avFlips + 1;
+        }
+      }
+      ASSERT avFlips >= 7168 && avFlips <= 9216;
+
+      LET planeOnes = NEW_I32(32);
+      LET buck16 = NEW_I32(16);
+      LET stDraw = 0;
+      FOR dr IN 0 ..< 4096 {
+        SET stDraw = stepWeylFwd(stDraw);
+        LET val = mixU32(stDraw);
+        LET bIdx = SHR_U32(val, 28) & 15;
+        SET buck16[bIdx] = buck16[bIdx] + 1;
+        FOR bp IN 0 ..< 32 {
+          IF ((SHR_U32(val, bp) & 1) == 1) {
+            SET planeOnes[bp] = planeOnes[bp] + 1;
+          }
+        }
+      }
+      FOR bpChk IN 0 ..< 32 {
+        ASSERT planeOnes[bpChk] >= 1850 && planeOnes[bpChk] <= 2246;
+      }
+      LET chiSqNum = 0;
+      FOR bk IN 0 ..< 16 {
+        LET diffB = buck16[bk] - 256;
+        SET chiSqNum = chiSqNum + diffB * diffB;
+      }
+      ASSERT chiSqNum <= 36 * 256;
+
+      LET m31Vectors = [1, 2, 7, 306783378, 306783379, 1840700269, 2147483646];
+      FOR mi IN 0 ..< m31Vectors.length {
+        LET mx = m31Vectors[mi];
+        LET mf = stepM31Fwd(mx);
+        ASSERT mf >= 1 && mf < M31_MOD && mf != mx;
+        ASSERT stepM31Rev(mf) == mx && stepM31Fwd(stepM31Rev(mx)) == mx;
+      }
+      LET f4Vectors = [1, 2, 3, 257, 21845, 21846, 32768, 65536];
+      FOR fi IN 0 ..< f4Vectors.length {
+        LET fx = f4Vectors[fi];
+        LET ff = stepF4Fwd(fx);
+        ASSERT ff >= 1 && ff < F4_MOD && ff != fx;
+        ASSERT stepF4Rev(ff) == fx && stepF4Fwd(stepF4Rev(fx)) == fx;
+      }
+      LET roles = ["dice", "compose", "song_dice", "generators", "writers_room", "key_wheel"];
+      LET seenSeeds = EMPTY_MAP();
+      FOR ri IN 0 ..< roles.length {
+        LET ds = deriveSeed32(DEFAULT_SEED_U32, roles[ri], ri);
+        ASSERT ds != 0 && ds != DEFAULT_SEED_U32 && !seenSeeds[ds];
+        SET seenSeeds[ds] = 1;
+        ASSERT deriveSeed32(DEFAULT_SEED_U32, roles[ri], ri) == ds;
+      }
+      LET vp0 = latticePointF4(DEFAULT_SEED_U32, 0, 4);
+      LET vp1 = latticePointF4(DEFAULT_SEED_U32, 1, 4);
+      ASSERT vp0.length == 4 && vp0[0] != vp1[0] && vp0[1] != vp1[1];
+      LET wm = wheelMask64(DEFAULT_SEED_U32, 0);
+      ASSERT wm.count >= 18 && wm.count <= 30;
+      FOR ws IN 0 ..< 64 {
+        LET bitOn = ws < 32 ? ((SHR_U32(wm.lo32, ws) & 1) == 1) : ((SHR_U32(wm.hi32, ws - 32) & 1) == 1);
+        LET oddN = wm.startOdd + 2 * ws;
+        LET coprime15015 = ((oddN % 3) != 0 && (oddN % 5) != 0 && (oddN % 7) != 0 && (oddN % 11) != 0 && (oddN % 13) != 0);
+        ASSERT bitOn == coprime15015;
+      }
+    }
+  }
+  SEAL LEN:17431 | BLK:256 | CRC16:0xAB1B | F257:239 | F65537:12725 | ECC62:EaK7C3E8n0mjE9B1rOFJg1LX7ta4G8DpPGO98gX4CKAwzD2xGDcDabBIs3CBF2u6120Lg4Q33O034m2KFBd2BdM2yRB1cEgV3kP7Za3pEFprCOj1GE5JH6Oq1OX1aB5r77HT9N53Ig1bkB438N60RECkW8lM10K6cnDeXDbi0jwERGF1h7W33LAD2JGaR6J6F5E45F27L4USDgt
+}

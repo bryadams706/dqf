@@ -1,0 +1,679 @@
+CARTRIDGE dqf.csv_cartridge (layer: 2, kind: "codec", inPin: "csv_table", outPin: "utf8_text", legacyOpsAlias: "csv", legacyCopyBrickProps: ["id", "verify"], extraOps: { encode: "encodeCartridge", decode: "decodeCartridge", chiral16: "computeCsvChiral16", inspect: "inspectCartridge" }, rosetta: ["KERNEL", "L01", "S23", "S33", "S38"]) {
+  doc {
+    summary: "Bijective RFC-4180 #META/#AXIS/#GATE/#ENV/#INTERF table codec with two-way Wire48 row self-healing.",
+    in: "{ directives, headers, rows } structured cartridge table",
+    out: "Chiral16-verified RFC-4180 CSV/TSV text with 48-bit Wire48 row seals",
+    guards: [
+      "Preserve backward-compatible RFC-4180 quoting and Wire48 row 1-bit healing with zero regexes (CLASS-03).",
+      "Route browser DOM & HTTP file operations strictly through host.file_io / host.storage / host.clipboard edge adapters (DOM == 0, Closures == 0)."
+    ]
+  }
+
+  / wedge storagePort = bind("host.storage", optional: true);
+  / wedge fileIoPort = bind("host.file_io", optional: true);
+  / wedge clipboardPort = bind("host.clipboard", optional: true);
+  / wedge radix5Port = bind("wire.radix5_48", optional: true);
+
+  ^ incline KNOWN_TAGS : table = { META: 1, AXIS: 1, GATE: 1, ENV: 1, INTERF: 1, PARAM: 1, NOTE: 1 };
+
+  @ anchor datum #@(0, 0) [0, 0]
+
+  > gradient escapeCsvCell (params: ["val"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = (((val == undefined) || (val == null)) ? "" : STR_VAL(val));
+      IF (((((s.indexOf(",") != -1) || (s.indexOf("\"") != -1)) || (s.indexOf("\n") != -1)) || (s.indexOf("\r") != -1))) {
+        RETURN (("\"" + s.split("\"").join("\"\"")) + "\"");
+      }
+      RETURN s;
+    }
+  }
+  > gradient escapeTsvCell (params: ["val"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = (((val == undefined) || (val == null)) ? "" : STR_VAL(val));
+      LET out = "";
+      LET inWs = false;
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF ((((cc == 9) || (cc == 10)) || (cc == 13))) {
+          IF ((!inWs)) {
+            SET out += " ";
+            SET inWs = true;
+          }
+        } ELSE {
+          SET out += s.charAt(i);
+          SET inWs = false;
+        }
+      }
+      RETURN out.trim();
+    }
+  }
+  > gradient isUpperIdentTag (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!s) || (s.length == 0))) {
+        RETURN false;
+      }
+      LET c0 = s.charCodeAt(0);
+      IF (((c0 < 65) || (c0 > 90))) {
+        RETURN false;
+      }
+      FOR i IN 1 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        LET ok = ((((cc >= 65) && (cc <= 90)) || ((cc >= 48) && (cc <= 57))) || (cc == 95));
+        IF ((!ok)) {
+          RETURN false;
+        }
+      }
+      RETURN true;
+    }
+  }
+  > gradient is0xR5Frame16 (params: ["wHex"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!wHex) || (wHex.length != 16))) {
+        RETURN false;
+      }
+      IF ((wHex.slice(0, 4).toUpperCase() != "0XR5")) {
+        RETURN false;
+      }
+      FOR i IN 4 ..< 16 {
+        LET cc = wHex.charCodeAt(i);
+        LET ok = ((((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 70))) || ((cc >= 97) && (cc <= 102)));
+        IF ((!ok)) {
+          RETURN false;
+        }
+      }
+      RETURN true;
+    }
+  }
+  > gradient parseRfc4180Records (params: ["rawText", "delimChar"], role: "diverge_view") {
+    = MESH {
+      LET delim = ((delimChar == "\t") ? "\t" : ",");
+      LET text = STR_VAL((((rawText == undefined) || (rawText == null)) ? "" : rawText));
+      IF (((text.length > 0) && (text.charCodeAt(0) == 65279))) {
+        SET text = text.slice(1);
+      }
+      LET n = text.length;
+      LET records = [];
+      LET curRow = [];
+      LET curCell = "";
+      LET inQuotes = false;
+      LET cellStarted = false;
+      LET i = 0;
+      WHILE_BOUNDED ((i < n), 1048576) {
+        LET ch = text.charAt(i);
+        IF (inQuotes) {
+          IF ((ch == "\"")) {
+            IF ((((i + 1) < n) && (text.charAt((i + 1)) == "\""))) {
+              SET curCell += "\"";
+              SET i += 2;
+              CONTINUE;
+            }
+            SET inQuotes = false;
+            SET i += 1;
+            CONTINUE;
+          }
+          SET curCell += ch;
+          SET i += 1;
+          CONTINUE;
+        }
+        IF (((!cellStarted) && (ch == "\""))) {
+          SET inQuotes = true;
+          SET cellStarted = true;
+          SET i += 1;
+          CONTINUE;
+        }
+        IF ((ch == delim)) {
+          CALL curRow.push(curCell);
+          SET curCell = "";
+          SET cellStarted = false;
+          SET i += 1;
+          CONTINUE;
+        }
+        IF (((ch == "\r") || (ch == "\n"))) {
+          IF ((((ch == "\r") && ((i + 1) < n)) && (text.charAt((i + 1)) == "\n"))) {
+            SET i += 1;
+          }
+          CALL curRow.push(curCell);
+          IF (((curRow.length > 1) || (curRow[0] != ""))) {
+            CALL records.push(curRow);
+          }
+          SET curRow = [];
+          SET curCell = "";
+          SET cellStarted = false;
+          SET i += 1;
+          CONTINUE;
+        }
+        SET curCell += ch;
+        SET cellStarted = true;
+        SET i += 1;
+      }
+      IF ((cellStarted || (curRow.length > 0))) {
+        CALL curRow.push(curCell);
+        IF (((curRow.length > 1) || (curRow[0] != ""))) {
+          CALL records.push(curRow);
+        }
+      }
+      RETURN records;
+    }
+  }
+  > gradient computeCsvChiral16 (params: ["csvText"], role: "diverge_view", export: false) {
+    = MESH {
+      LET str = STR_VAL((csvText || ""));
+      LET crc = 32897;
+      LET r65537 = 0;
+      LET r257 = 0;
+      FOR i IN 0 ..< str.length {
+        LET code = str.charCodeAt(i);
+        LET bytes = ((code < 128) ? [code] : ((code < 2048) ? [(192 | SHR_U32(code, 6)), (128 | (code & 63))] : [(224 | SHR_U32(code, 12)), (128 | (SHR_U32(code, 6) & 63)), (128 | (code & 63))]));
+        FOR b IN 0 ..< bytes.length {
+          LET bv = (bytes[b] & 255);
+          SET crc = (crc) ^ (SHL_I32(bv, 8));
+          FOR bit IN 0 ..< 8 {
+            SET crc = (((crc & 32768) != 0) ? ((SHL_I32(crc, 1) ^ 4129) & 65535) : (SHL_I32(crc, 1) & 65535));
+          }
+          SET r65537 = (((r65537 * 131) + bv) % 65537);
+          SET r257 = (((r257 * 131) + bv) % 257);
+        }
+      }
+      LET fk = (((r65537 & 65535) ^ SHL_I32((r257 & 255), 8)) & 65535);
+      RETURN ((crc ^ fk) & 65535);
+    }
+  }
+  > gradient normalizeCartridgeInput (params: ["spec"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = (spec || {});
+      LET directives = [];
+      IF (IS_ARRAY(s.directives)) {
+        FOR i IN 0 ..< s.directives.length {
+          LET d = s.directives[i];
+          IF (((!d) || (!d.tag))) {
+            CONTINUE;
+          }
+          LET rawT = STR_VAL(d.tag);
+          IF ((rawT.charAt(0) == "#")) {
+            SET rawT = rawT.slice(1);
+          }
+          LET tag = rawT.trim().toUpperCase();
+          LET flds = [];
+          IF (IS_ARRAY(d.fields)) {
+            FOR fi IN 0 ..< d.fields.length {
+              LET fv = d.fields[fi];
+              CALL flds.push((((fv == undefined) || (fv == null)) ? "" : STR_VAL(fv)));
+            }
+          }
+          CALL directives.push({ tag: tag, fields: flds });
+        }
+      }
+      LET headers = [];
+      IF (IS_ARRAY(s.headers)) {
+        FOR hi IN 0 ..< s.headers.length {
+          LET hv = s.headers[hi];
+          CALL headers.push((((hv == undefined) || (hv == null)) ? "" : STR_VAL(hv)));
+        }
+      }
+      LET rows = [];
+      IF (IS_ARRAY(s.rows)) {
+        FOR r IN 0 ..< s.rows.length {
+          LET row = s.rows[r];
+          IF ((!IS_ARRAY(row))) {
+            CONTINUE;
+          }
+          LET rCopy = [];
+          FOR ci IN 0 ..< row.length {
+            LET cv = row[ci];
+            CALL rCopy.push((((cv == undefined) || (cv == null)) ? "" : STR_VAL(cv)));
+          }
+          CALL rows.push(rCopy);
+        }
+      }
+      RETURN { directives: directives, headers: headers, rows: rows };
+    }
+  }
+  > gradient encodeCartridge (params: ["spec"], primary: "encode", role: "mesh", export: false) {
+    = MESH {
+      IF (((spec == null) || (TYPEOF(spec) != "object"))) {
+        RAISE_TYPE("dqf.csv_cartridge.encode: expected structured table object or datum array.");
+      }
+      LET norm = normalizeCartridgeInput(spec);
+      LET lines = [];
+      FOR d IN 0 ..< norm.directives.length {
+        LET dir = norm.directives[d];
+        LET dCells = [escapeCsvCell(("#" + dir.tag))];
+        FOR f IN 0 ..< dir.fields.length {
+          CALL dCells.push(escapeCsvCell(dir.fields[f]));
+        }
+        CALL lines.push(dCells.join(","));
+      }
+      IF ((norm.headers.length > 0)) {
+        LET hCells = [];
+        FOR h IN 0 ..< norm.headers.length {
+          CALL hCells.push(escapeCsvCell(norm.headers[h]));
+        }
+        CALL lines.push(hCells.join(","));
+      }
+      FOR r IN 0 ..< norm.rows.length {
+        LET row = norm.rows[r];
+        LET rCells = [];
+        FOR c IN 0 ..< row.length {
+          CALL rCells.push(escapeCsvCell(row[c]));
+        }
+        CALL lines.push(rCells.join(","));
+      }
+      RETURN lines.join("\r\n");
+    }
+  }
+  > gradient decodeCartridge (params: ["csvText"], primary: "decode", role: "diverge_view", export: false) {
+    = MESH {
+      IF ((TYPEOF(csvText) != "string")) {
+        RAISE_TYPE("dqf.csv_cartridge.decode: expected RFC-4180 CSV string.");
+      }
+      LET records = parseRfc4180Records(csvText, ",");
+      LET directives = [];
+      LET headers = [];
+      LET rows = [];
+      LET hasHeader = false;
+      FOR i IN 0 ..< records.length {
+        LET rec = records[i];
+        IF (((!rec) || (rec.length == 0))) {
+          CONTINUE;
+        }
+        LET first = STR_VAL((rec[0] || "")).trim();
+        IF (((!first) && (rec.length == 1))) {
+          CONTINUE;
+        }
+        IF ((first.charAt(0) == "#")) {
+          LET rawTag = first.slice(1).trim().toUpperCase();
+          IF ((((rec.length > 1) && isUpperIdentTag(rawTag)) && (KNOWN_TAGS[rawTag] || (rawTag.length <= 12)))) {
+            LET rest = [];
+            FOR ri IN 1 ..< rec.length {
+              LET rv = rec[ri];
+              CALL rest.push(STR_VAL((((rv == undefined) || (rv == null)) ? "" : rv)));
+            }
+            CALL directives.push({ tag: rawTag, fields: rest });
+          }
+          CONTINUE;
+        }
+        IF ((!hasHeader)) {
+          LET hList = [];
+          FOR hi IN 0 ..< rec.length {
+            CALL hList.push(STR_VAL((rec[hi] || "")).trim());
+          }
+          SET headers = hList;
+          SET hasHeader = true;
+        } ELSE {
+          LET rList = [];
+          FOR ci IN 0 ..< rec.length {
+            LET cv = rec[ci];
+            CALL rList.push(STR_VAL((((cv == undefined) || (cv == null)) ? "" : cv)));
+          }
+          CALL rows.push(rList);
+        }
+      }
+      RETURN { directives: directives, headers: headers, rows: rows };
+    }
+  }
+  > gradient encodeTsv (params: ["specOrCsv"], role: "diverge_view") {
+    = MESH {
+      LET cart = ((TYPEOF(specOrCsv) == "string") ? decodeCartridge(specOrCsv) : normalizeCartridgeInput(specOrCsv));
+      LET lines = [];
+      IF ((cart.headers.length > 0)) {
+        LET hTsv = [];
+        FOR h IN 0 ..< cart.headers.length {
+          CALL hTsv.push(escapeTsvCell(cart.headers[h]));
+        }
+        CALL lines.push(hTsv.join("\t"));
+      }
+      FOR r IN 0 ..< cart.rows.length {
+        LET row = cart.rows[r];
+        LET rTsv = [];
+        FOR c IN 0 ..< row.length {
+          CALL rTsv.push(escapeTsvCell(row[c]));
+        }
+        CALL lines.push(rTsv.join("\t"));
+      }
+      RETURN lines.join("\n");
+    }
+  }
+  > gradient inspectCartridge (params: ["specOrCsv"], role: "diverge_view", export: false) {
+    = MESH {
+      LET rawCsv = ((TYPEOF(specOrCsv) == "string") ? specOrCsv : encodeCartridge(specOrCsv));
+      LET cart = ((TYPEOF(specOrCsv) == "string") ? decodeCartridge(specOrCsv) : normalizeCartridgeInput(specOrCsv));
+      LET meta = null;
+      LET axes = [];
+      LET gates = [];
+      LET envs = [];
+      LET interf = [];
+      FOR i IN 0 ..< cart.directives.length {
+        LET d = cart.directives[i];
+        LET f = d.fields;
+        IF ((d.tag == "META")) {
+          SET meta = { domainId: STR_VAL((f[0] || "default")).trim(), domainTitle: STR_VAL((f[1] || "")).trim(), defaultMode: STR_VAL((f[2] || "formula")).trim().toLowerCase(), unitLabel: STR_VAL((f[3] || "")).trim() };
+        } ELIF ((d.tag == "AXIS")) {
+          CALL axes.push({ idx: (PARSE_INT10(f[0]) || (axes.length + 1)), label: STR_VAL((f[1] || "")).trim(), aName: STR_VAL((f[2] || "a")).trim(), bName: STR_VAL((f[3] || "b")).trim() });
+        } ELIF ((d.tag == "GATE")) {
+          CALL gates.push({ idx: (PARSE_INT10(f[0]) || (gates.length + 1)), label: STR_VAL((f[1] || "")).trim(), ruleId: STR_VAL((f[2] || "")).trim() });
+        } ELIF ((d.tag == "ENV")) {
+          CALL envs.push({ envId: STR_VAL((f[0] || ("env" + (envs.length + 1)))).trim(), codeLabel: STR_VAL((f[1] || "")).trim(), bioLabel: STR_VAL((f[2] || "")).trim(), maxMassMda: (PARSE_INT10(f[3]) || 0), lowPolHMin: (PARSE_INT10(f[4]) || 0), lowPolHetMax: (PARSE_INT10(f[5]) || 0), blockCores: STR_VAL((f[6] || "")).trim(), warnCores: STR_VAL((f[7] || "")).trim(), warnRegisters: STR_VAL((f[8] || "")).trim(), g4ClampMode: (PARSE_INT10(f[9]) || 0), sequestMode: (PARSE_INT10(f[10]) || 0) });
+        } ELIF ((d.tag == "INTERF")) {
+          CALL interf.push({ ruleId: STR_VAL((f[0] || ("INT_" + (interf.length + 1)))).trim(), hillA: STR_VAL((f[1] || "")).trim(), hillB: STR_VAL((f[2] || "")).trim(), envScope: STR_VAL((f[3] || "all")).trim(), codeNote: STR_VAL((f[4] || "")).trim() });
+        }
+      }
+      LET colIndex = {};
+      FOR h IN 0 ..< cart.headers.length {
+        SET colIndex[cart.headers[h].toLowerCase()] = h;
+      }
+      LET records = [];
+      FOR r IN 0 ..< cart.rows.length {
+        LET row = cart.rows[r];
+        LET obj = {};
+        FOR c IN 0 ..< cart.headers.length {
+          SET obj[cart.headers[c]] = ((row[c] != undefined) ? row[c] : "");
+        }
+        CALL records.push(obj);
+      }
+      LET tag16 = computeCsvChiral16(rawCsv);
+      RETURN { cartridge: cart, meta: meta, axes: axes, gates: gates, envs: envs, interf: interf, colIndex: colIndex, records: records, rowCount: cart.rows.length, tag16: tag16, tagHex: tag16.toString(16).toUpperCase().padStart(4, "0") };
+    }
+  }
+  > gradient findAnyHeaderIdx (params: ["lowerHeaders", "names"], role: "diverge_view", export: false) {
+    = MESH {
+      FOR i IN 0 ..< names.length {
+        LET idx = lowerHeaders.indexOf(STR_VAL(names[i]).toLowerCase());
+        IF ((idx >= 0)) {
+          RETURN idx;
+        }
+      }
+      RETURN -1;
+    }
+  }
+  > gradient resolveWireColumns (params: ["headers", "opts"], role: "diverge_view", export: false) {
+    = MESH {
+      LET cfg = (opts || {});
+      LET lower = [];
+      FOR i IN 0 ..< headers.length {
+        CALL lower.push(STR_VAL((headers[i] || "")).toLowerCase());
+      }
+      LET wireIdx = (cfg.wireCol ? findAnyHeaderIdx(lower, [cfg.wireCol]) : findAnyHeaderIdx(lower, ["wire48_hex", "wire48", "wire_hex", "radix5_hex"]));
+      LET aIdx = (cfg.aCol ? findAnyHeaderIdx(lower, [cfg.aCol]) : findAnyHeaderIdx(lower, ["core_a", "a", "reg_a", "coord_a"]));
+      LET bIdx = (cfg.bCol ? findAnyHeaderIdx(lower, [cfg.bCol]) : findAnyHeaderIdx(lower, ["core_b", "b", "reg_b", "coord_b"]));
+      RETURN { wireIdx: wireIdx, aIdx: aIdx, bIdx: bIdx };
+    }
+  }
+  > gradient verifyWire48Rows (params: ["specOrCsv", "opts"], role: "ecc_healer") {
+    = MESH {
+      LET cart = ((TYPEOF(specOrCsv) == "string") ? decodeCartridge(specOrCsv) : normalizeCartridgeInput(specOrCsv));
+      LET cols = resolveWireColumns(cart.headers, opts);
+      LET r5Ops = radix5Port.ops;
+      IF ((((cols.wireIdx < 0) || (!r5Ops)) || (TYPEOF(r5Ops.unpack) != "function"))) {
+        RETURN { checked: 0, valid: 0, faults: [], hasWireColumn: (cols.wireIdx >= 0), allValid: true };
+      }
+      LET checked = 0;
+      LET valid = 0;
+      LET faults = [];
+      FOR r IN 0 ..< cart.rows.length {
+        LET row = cart.rows[r];
+        LET wHex = STR_VAL((row[cols.wireIdx] || "")).trim();
+        IF ((!wHex)) {
+          CONTINUE;
+        }
+        SET checked += 1;
+        TRY {
+          LET dec = r5Ops.unpack(wHex);
+          LET decA = STR_VAL(((dec.a && dec.a.toString) ? dec.a.toString(10) : dec.a));
+          LET decB = STR_VAL(((dec.b && dec.b.toString) ? dec.b.toString(10) : dec.b));
+          IF (((cols.aIdx >= 0) && (cols.bIdx >= 0))) {
+            LET expA = STR_VAL((row[cols.aIdx] || "")).trim();
+            LET expB = STR_VAL((row[cols.bIdx] || "")).trim();
+            IF ((((expA != "") && (expB != "")) && ((decA != expA) || (decB != expB)))) {
+              RAISE_ERR((((((((("Coordinate mismatch (" + decA) + ",") + decB) + ") !== (") + expA) + ",") + expB) + ")"));
+            }
+          }
+          SET valid += 1;
+        } CATCH (err) {
+          CALL faults.push({ rowIndex: r, wireHex: wHex, error: ((err && err.message) ? err.message : STR_VAL(err)) });
+        }
+      }
+      RETURN { checked: checked, valid: valid, faults: faults, hasWireColumn: true, allValid: (faults.length == 0) };
+    }
+  }
+  > gradient sealWire48Rows (params: ["specOrCsv", "opts"], role: "ecc_healer") {
+    = MESH {
+      LET cart = ((TYPEOF(specOrCsv) == "string") ? decodeCartridge(specOrCsv) : normalizeCartridgeInput(specOrCsv));
+      LET cols = resolveWireColumns(cart.headers, opts);
+      LET r5Enc = radix5Port.encode;
+      IF ((((cols.aIdx < 0) || (cols.bIdx < 0)) || (TYPEOF(r5Enc) != "function"))) {
+        RETURN cart;
+      }
+      IF ((cols.wireIdx < 0)) {
+        SET cols.wireIdx = cart.headers.length;
+        CALL cart.headers.push(((opts && opts.wireCol) || "wire48_hex"));
+      }
+      FOR r IN 0 ..< cart.rows.length {
+        LET row = cart.rows[r];
+        WHILE_BOUNDED ((row.length <= cols.wireIdx), 1048576) {
+          CALL row.push("");
+        }
+        LET aVal = PARSE_INT10(row[cols.aIdx]);
+        LET bVal = PARSE_INT10(row[cols.bIdx]);
+        IF (((((!IS_NAN(aVal)) && (!IS_NAN(bVal))) && (aVal >= 0)) && (bVal >= 0))) {
+          TRY {
+            LET packed = r5Enc([aVal, bVal]);
+            IF (packed) {
+              SET row[cols.wireIdx] = packed;
+            }
+          } CATCH (_e) {
+          }
+        }
+      }
+      RETURN cart;
+    }
+  }
+  > gradient healWire48Rows (params: ["specOrCsv", "opts"], role: "ecc_healer") {
+    = MESH {
+      LET cart = ((TYPEOF(specOrCsv) == "string") ? decodeCartridge(specOrCsv) : normalizeCartridgeInput(specOrCsv));
+      LET cols = resolveWireColumns(cart.headers, opts);
+      LET healedRows = [];
+      LET r5Ops = radix5Port.ops;
+      IF ((((cols.wireIdx < 0) || (!r5Ops)) || (TYPEOF(r5Ops.heal) != "function"))) {
+        RETURN { cartridge: cart, healedCount: 0, healedRows: healedRows };
+      }
+      FOR r IN 0 ..< cart.rows.length {
+        LET row = cart.rows[r];
+        LET wHex = STR_VAL((row[cols.wireIdx] || "")).trim();
+        IF ((!is0xR5Frame16(wHex))) {
+          CONTINUE;
+        }
+        TRY {
+          LET res = r5Ops.heal(wHex);
+          IF (((!res.alreadyValid) && res.healedHex)) {
+            SET row[cols.wireIdx] = res.healedHex;
+            IF (((cols.aIdx >= 0) && res.decoded)) {
+              SET row[cols.aIdx] = STR_VAL((res.decoded.a.toString ? res.decoded.a.toString(10) : res.decoded.a));
+            }
+            IF (((cols.bIdx >= 0) && res.decoded)) {
+              SET row[cols.bIdx] = STR_VAL((res.decoded.b.toString ? res.decoded.b.toString(10) : res.decoded.b));
+            }
+            CALL healedRows.push({ rowIndex: r, bitIdx: res.bitIdx, healedHex: res.healedHex });
+          }
+        } CATCH (_e) {
+        }
+      }
+      RETURN { cartridge: cart, healedCount: healedRows.length, healedRows: healedRows };
+    }
+  }
+  > gradient deliverCsvPayload (params: ["csvStr", "sourceKind", "cfg"], role: "diverge_view", export: false) {
+    = MESH {
+      LET info = inspectCartridge(csvStr);
+      LET audit = verifyWire48Rows(info.cartridge, cfg);
+      LET payload = { csv: csvStr, source: sourceKind, info: info, wireAudit: audit };
+      IF ((TYPEOF(cfg.onLoad) == "function")) {
+        CALL cfg.onLoad(payload);
+      }
+      RETURN payload;
+    }
+  }
+  > gradient onHttpCsvText (params: ["txt", "ctxRec"], role: "diverge_view", export: false) {
+    = MESH {
+      IF ((txt && txt.trim())) {
+        CALL deliverCsvPayload(txt.trim(), "http", ctxRec.cfg);
+      } ELIF (ctxRec.embeddedCsv) {
+        CALL deliverCsvPayload(ctxRec.embeddedCsv, "embedded", ctxRec.cfg);
+      }
+    }
+  }
+  > gradient onHttpCsvFail (params: ["ctxRec"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (ctxRec.embeddedCsv) {
+        CALL deliverCsvPayload(ctxRec.embeddedCsv, "embedded", ctxRec.cfg);
+      }
+    }
+  }
+  > gradient loadOfflineFirst (params: ["opts"], role: "diverge_view") {
+    = MESH {
+      LET cfg = (opts || {});
+      LET storageKey = (cfg.storageKey || "");
+      LET embeddedCsv = "";
+      IF ((cfg.embeddedEl && cfg.embeddedEl.textContent)) {
+        SET embeddedCsv = STR_VAL((cfg.embeddedEl.textContent || "")).trim();
+      } ELIF (cfg.fallbackCsv) {
+        SET embeddedCsv = STR_VAL((cfg.fallbackCsv || "")).trim();
+      }
+      LET stOps = storagePort.ops;
+      IF (((((cfg.preferStorage != false) && storageKey) && stOps) && (TYPEOF(stOps.get) == "function"))) {
+        LET cached = stOps.get(storageKey, null);
+        IF (((TYPEOF(cached) == "string") && cached.trim())) {
+          RETURN deliverCsvPayload(cached.trim(), "storage", cfg);
+        }
+      }
+      LET fOps = fileIoPort.ops;
+      IF (((cfg.url && fOps) && (TYPEOF(fOps.fetchOfflineText) == "function"))) {
+        LET started = fOps.fetchOfflineText(cfg.url, onHttpCsvText, onHttpCsvFail, { cfg: cfg, embeddedCsv: embeddedCsv });
+        IF (started) {
+          IF ((embeddedCsv && (cfg.deliverEmbeddedImmediately != false))) {
+            RETURN deliverCsvPayload(embeddedCsv, "embedded", cfg);
+          }
+          RETURN null;
+        }
+      }
+      RETURN deliverCsvPayload(embeddedCsv, "embedded", cfg);
+    }
+  }
+  > gradient csvIoGetCsv (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET selfObj = SELF_CTX();
+      RETURN selfObj._st.curCsv;
+    }
+  }
+  > gradient csvIoLoadText (params: ["rawText", "sourceLabel"], role: "diverge_view", export: false) {
+    = MESH {
+      LET selfObj = SELF_CTX();
+      LET st = selfObj._st;
+      LET cfg = st.cfg;
+      SET st.curCsv = STR_VAL((rawText || "")).trim();
+      LET info = inspectCartridge(st.curCsv);
+      LET audit = verifyWire48Rows(info.cartridge, cfg);
+      LET stOps = storagePort.ops;
+      IF ((((cfg.storageKey && st.curCsv) && stOps) && (TYPEOF(stOps.set) == "function"))) {
+        CALL stOps.set(cfg.storageKey, st.curCsv);
+      }
+      IF ((st.adapter && (TYPEOF(st.adapter.setBadgeText) == "function"))) {
+        LET wTag = (audit.hasWireColumn ? (((" \u2022 Wire48 " + audit.valid) + "/") + audit.checked) : "");
+        CALL st.adapter.setBadgeText((((((("CSV: " + info.rowCount) + " rows") + wTag) + " (#") + info.tagHex) + ")"));
+      }
+      LET ev = { csv: st.curCsv, source: (sourceLabel || "manual"), info: info, wireAudit: audit };
+      IF ((TYPEOF(cfg.onChange) == "function")) {
+        CALL cfg.onChange(ev);
+      }
+      RETURN ev;
+    }
+  }
+  > gradient csvIoExportCsv (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET selfObj = SELF_CTX();
+      LET st = selfObj._st;
+      LET cfg = st.cfg;
+      LET src = ((TYPEOF(cfg.getCsv) == "function") ? STR_VAL((cfg.getCsv() || "")) : st.curCsv);
+      LET fOps = fileIoPort.ops;
+      IF ((fOps && (TYPEOF(fOps.download) == "function"))) {
+        CALL fOps.download(st.filename, "text/csv;charset=utf-8", ("\uFEFF" + src));
+      }
+      IF ((TYPEOF(cfg.onExport) == "function")) {
+        CALL cfg.onExport("csv", src);
+      }
+      RETURN src;
+    }
+  }
+  > gradient csvIoCopyTsv (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET selfObj = SELF_CTX();
+      LET st = selfObj._st;
+      LET cfg = st.cfg;
+      LET src = ((TYPEOF(cfg.getCsv) == "function") ? STR_VAL((cfg.getCsv() || "")) : st.curCsv);
+      LET tsv = encodeTsv(src);
+      LET clipEnc = clipboardPort.encode;
+      IF ((TYPEOF(clipEnc) == "function")) {
+        CALL clipEnc(tsv);
+        IF ((TYPEOF(cfg.onExport) == "function")) {
+          CALL cfg.onExport("tsv", tsv);
+        }
+      }
+      RETURN tsv;
+    }
+  }
+  > gradient csvIoUnbind (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET selfObj = SELF_CTX();
+      LET st = selfObj._st;
+      IF ((st.adapter && (TYPEOF(st.adapter.unbind) == "function"))) {
+        CALL st.adapter.unbind();
+      }
+    }
+  }
+  > gradient bindCartridgeIo (params: ["opts"], role: "diverge_view") {
+    = MESH {
+      LET cfg = (opts || {});
+      LET stateRec = { cfg: cfg, curCsv: "", filename: (cfg.filename || "dqf_cartridge.csv"), adapter: null };
+      LET ctrl = { _st: stateRec, getCsv: csvIoGetCsv, loadText: csvIoLoadText, exportCsv: csvIoExportCsv, copyTsv: csvIoCopyTsv, unbind: csvIoUnbind };
+      LET fOps = fileIoPort.ops;
+      IF ((fOps && (TYPEOF(fOps.mountCsvIoDomAdapter) == "function"))) {
+        SET stateRec.adapter = fOps.mountCsvIoDomAdapter({ ctrl: ctrl, openButtonEl: cfg.openButtonEl, fileInputEl: cfg.fileInputEl, pasteApplyBtnEl: cfg.pasteApplyBtnEl, pasteTextareaEl: cfg.pasteTextareaEl, exportButtonEl: cfg.exportButtonEl, tsvButtonEl: cfg.tsvButtonEl, statusBadgeEl: cfg.statusBadgeEl, enableShortcuts: cfg.enableShortcuts });
+      }
+      LET bootPayload = loadOfflineFirst({ embeddedEl: cfg.embeddedEl, fallbackCsv: cfg.fallbackCsv, storageKey: cfg.storageKey, url: cfg.url, wireCol: cfg.wireCol, aCol: cfg.aCol, bCol: cfg.bCol });
+      IF (bootPayload) {
+        SET stateRec.curCsv = bootPayload.csv;
+        IF ((stateRec.adapter && (TYPEOF(stateRec.adapter.setBadgeText) == "function"))) {
+          LET wTag = (bootPayload.wireAudit.hasWireColumn ? (((" \u2022 Wire48 " + bootPayload.wireAudit.valid) + "/") + bootPayload.wireAudit.checked) : "");
+          CALL stateRec.adapter.setBadgeText((((((("CSV: " + bootPayload.info.rowCount) + " rows") + wTag) + " (#") + bootPayload.info.tagHex) + ")"));
+        }
+        IF ((TYPEOF(cfg.onChange) == "function")) {
+          CALL cfg.onChange(bootPayload);
+        }
+      }
+      RETURN ctrl;
+    }
+  }
+
+  ! breaker verify_csv_cartridge {
+    runtime_checks {
+      LET sample = { directives: [{ tag: "META", fields: ["mol_lattice", "Master Lattice, v2", "formula", "mDa"] }, { tag: "AXIS", fields: ["1", "Core Quadrature", "core_a", "core_b"] }, { tag: "GATE", fields: ["1", "Outer Envelope", "G1_MASS"] }], headers: ["id", "label", "core_a", "core_b", "wire48_hex", "note"], rows: [["R_01", "Gate \"Alpha\", Line 1", "17", "4", "", "multiline\ncell"], ["R_02", "Pell (99, 70)", "99", "70", "", "clean"]] };
+      LET sealed = sealWire48Rows(sample);
+      LET encoded = encodeCartridge(sealed);
+      LET decoded = decodeCartridge(encoded);
+      ASSERT(!(((decoded.directives.length != 3) || (decoded.rows.length != 2))));
+      ASSERT(!(((decoded.rows[0][1] != "Gate \"Alpha\", Line 1") || (decoded.rows[0][5] != "multiline\ncell"))));
+      ASSERT(!((encodeCartridge(decoded) != encoded)));
+      LET info = inspectCartridge(encoded);
+      ASSERT(!(((((!info.meta) || (info.meta.domainId != "mol_lattice")) || (info.axes.length != 1)) || (info.gates.length != 1))));
+      IF (radix5Port.ops) {
+        LET auditOk = verifyWire48Rows(decoded);
+        ASSERT(!(((!auditOk.allValid) || (auditOk.valid != 2))));
+        LET origHex = decoded.rows[0][4];
+        LET lastNib = (PARSE_INT16(origHex.charAt((origHex.length - 1))) ^ 2);
+        SET decoded.rows[0][4] = (origHex.slice(0, -1) + lastNib.toString(16).toUpperCase());
+        ASSERT(!(verifyWire48Rows(decoded).allValid));
+        LET healed = healWire48Rows(decoded);
+        ASSERT(!(((healed.healedCount != 1) || (healed.cartridge.rows[0][4] != origHex))));
+      }
+    }
+  }
+  SEAL LEN:28218 | BLK:256 | CRC16:0xA8A4 | F257:253 | F65537:4284 | ECC62:EgIEzA9z37K0GUM87G6bw8Xt47E7O44ZS7WKGHc3E71ku6vt1xuCm347d36J56sDCe9gU5neDF1FpiBGw8H12oB9pQ3376bP2ED53p3PeArzEEc3BWE6w6oJ7InA9I6DXEGzD1bFu80Sl48Y4m67eZ0Kg5lBBIg0EM0AM0WJ3Df3fQEKR20D8Pa7STC1P63M3RnBhRDzC17M4tt70h4Bk0lsFAG3NTBvE6RsEf16W4BTmCoi1Jc78L1oYG6e5R43xc4ozGql1UrBK7AA34aB4RIAMXDJH04sAVd5bJ6QkBP86huBaHA981Zv2AF3tDEr49Zh2PC2QV0VC
+}

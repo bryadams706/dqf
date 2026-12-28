@@ -1,0 +1,1006 @@
+-- ============================================================================
+-- src/dqf/music_guitar_tab.cart.dqf — Zero-Float 6-String Guitar & 4-String Bass Tablature Cartridge (TB1)
+-- Keyway: TB1 [81920..86015] (12-bit, 4,096 states, 0xC000 wire tag, 32/32 1-bit Chiral16 heal)
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, RAW_BLOCK == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.guitar_tab (
+  layer: 2,
+  kind: "codec",
+  out: "src/music_guitar_tab.js",
+  installer: "install_music_guitar_tab",
+  inPin: "xx1_spec",
+  outPin: "xx1_code",
+  rosetta: ["KERNEL", "L01", "L02", "S23"]
+) {
+  doc {
+    summary: "Zero-float 12-bit (81920..86015) 6-String Guitar & 4-String Bass dynamic-programming fretboard solver and printable/round-trip ASCII Tablature cartridge with 32/32 1-bit self-healing TB1 Chiral16 hex codes.",
+    in: "12-bit TB1 spec { tuningMode, tabTarget, neckZonePref, articLegendMode, gridDensity, capoFret } + compiled Orbital SongPlan or ASCII Tab sheet",
+    out: "TB1 Chiral16 patch hex + formatted multi-section ASCII Guitar/Bass Tablature sheet + ergonomic DP fret assignment list",
+    patch: {
+      prefix: "TB1",
+      base: 81920,
+      span: 4096,
+      fields: [
+        ["tuningMode", 3],
+        ["tabTarget", 2],
+        ["neckZonePref", 2],
+        ["articLegendMode", 2],
+        ["gridDensity", 2],
+        ["capoFret", 1]
+      ]
+    },
+    guards: [
+      "Bijective 4,096-state TB1 (81920..86015) codec returning .code on decode (CLASS-17) with 32/32 1-bit Chiral16 self-healing.",
+      "Dynamic-programming fretboard solver keeps all assigned frets within physical [0..22] integer bounds and zero-echoes external artist/title strings (CLASS-18)."
+    ]
+  }
+
+  uiSpec {
+    socketKind: "music_shaper",
+    title: "TB1 Guitar & Bass Tablature Solver",
+    patchPrefix: "TB1",
+    controls: [
+      { key: "tuningMode", label: "Guitar/Bass Tuning", kind: "range", bits: 3, min: 0, max: 7, def: 0 },
+      { key: "tabTarget", label: "Tab Track Target", kind: "range", bits: 2, min: 0, max: 3, def: 0 },
+      { key: "neckZonePref", label: "Neck Zone Box", kind: "range", bits: 2, min: 0, max: 3, def: 0 },
+      { key: "articLegendMode", label: "Articulation Symbols", kind: "range", bits: 2, min: 0, max: 3, def: 0 },
+      { key: "gridDensity", label: "Tab Grid Density", kind: "range", bits: 2, min: 0, max: 3, def: 0 },
+      { key: "capoFret", label: "Capo Fret-2", kind: "range", bits: 1, min: 0, max: 1, def: 0 }
+    ]
+  }
+
+  / wedge z2Port    = bind("z2.p0_quadrature");
+  / wedge prngPort  = bind("dqf.prng_weyl");
+  / wedge mPort     = bind("dqf.music_lattice");
+  / wedge progPort  = bind("dqf.chord_progression");
+  / wedge genrePort = bind("dqf.genre_cartridge");
+
+  @ anchor datum #@(0, 0) {
+    tuningMode: 0,
+    tabTarget: 0,
+    neckZonePref: 0,
+    articLegendMode: 0,
+    gridDensity: 0,
+    capoFret: 0
+  }
+
+  ^ incline TB1_BASE : int[81920..81920] (export: true) = 81920;
+  ^ incline TB1_SPAN : int[4096..4096] (export: true) = 4096;
+  ^ incline TB1_WIRE_TAG : int[49152..49152] = 49152;
+
+  ^ incline TUNINGS_8 : table (export: true) = [
+    { id: 0, key: "auto_genre",   title: "0 - Auto Genre-Matched Tuning", strings: [40, 45, 50, 55, 59, 64], labels: ["E", "A", "D", "G", "B", "e"] },
+    { id: 1, key: "standard_e",   title: "1 - Standard E (E A D G B e)",  strings: [40, 45, 50, 55, 59, 64], labels: ["E", "A", "D", "G", "B", "e"] },
+    { id: 2, key: "drop_d",       title: "2 - Drop-D Rock (D A D G B e)", strings: [38, 45, 50, 55, 59, 64], labels: ["D", "A", "D", "G", "B", "e"] },
+    { id: 3, key: "eb_seattle",   title: "3 - Eb Half-Step (Eb Ab Db Gb Bb eb)", strings: [39, 44, 49, 54, 58, 63], labels: ["d#", "g#", "c#", "f#", "a#", "d#"] },
+    { id: 4, key: "drop_c",       title: "4 - Drop-C Heavy (C G C F A d)", strings: [36, 43, 48, 53, 57, 62], labels: ["C", "G", "C", "F", "A", "d"] },
+    { id: 5, key: "dadgad_modal", title: "5 - DADGAD Modal (D A D G A d)", strings: [38, 45, 50, 55, 57, 62], labels: ["D", "A", "D", "G", "A", "d"] },
+    { id: 6, key: "baritone_b",   title: "6 - Baritone B (B F# B E G# c#)", strings: [35, 42, 47, 52, 56, 61], labels: ["B", "F#", "B", "E", "G#", "c#"] },
+    { id: 7, key: "bass_4str",    title: "7 - 4-String SVT Bass (E1 A1 D2 G2)", strings: [28, 33, 38, 43], labels: ["E", "A", "D", "G"] }
+  ];
+
+  ^ incline TB_PRESETS_6 : table (export: true) = [
+    {
+      id: "lead_riff_auto_tab",
+      title: "Lead Guitar 1 (Auto Drop-D / Standard E + Studio Symbols)",
+      spec: { tuningMode: 0, tabTarget: 0, neckZonePref: 0, articLegendMode: 0, gridDensity: 0, capoFret: 0 }
+    },
+    {
+      id: "rhythm_power_arp_tab",
+      title: "Rhythm Guitar L (Power Walls & Let-Ring Verse Arpeggios)",
+      spec: { tuningMode: 0, tabTarget: 1, neckZonePref: 1, articLegendMode: 2, gridDensity: 0, capoFret: 0 }
+    },
+    {
+      id: "harmony_bridge_solo_tab",
+      title: "Harmony & Bridge Solo (HX1 Mid/High-Neck Lead Box)",
+      spec: { tuningMode: 1, tabTarget: 2, neckZonePref: 2, articLegendMode: 0, gridDensity: 2, capoFret: 0 }
+    },
+    {
+      id: "svt_bass_4string_tab",
+      title: "4-String SVT Rock Bass (E1-A1-D2-G2 Root & Walkups)",
+      spec: { tuningMode: 7, tabTarget: 3, neckZonePref: 1, articLegendMode: 2, gridDensity: 0, capoFret: 0 }
+    },
+    {
+      id: "seattle_eb_sludge_tab",
+      title: "Seattle Eb Half-Step Down Riff Sheet (AIC / STP)",
+      spec: { tuningMode: 3, tabTarget: 0, neckZonePref: 0, articLegendMode: 0, gridDensity: 2, capoFret: 0 }
+    },
+    {
+      id: "unplugged_capo2_sheet",
+      title: "Unplugged Acoustic Capo-2 Open Chord & Riff Sheet",
+      spec: { tuningMode: 1, tabTarget: 1, neckZonePref: 1, articLegendMode: 2, gridDensity: 3, capoFret: 1 }
+    }
+  ];
+
+  ^ incline MIDI_HZ_TENTHS_73 : i32Table = [
+      327,   346,   367,   389,   412,   437,   462,   490,   519,   550,   583,   617,
+      654,   693,   734,   778,   824,   873,   925,   980,  1038,  1100,  1165,  1235,
+     1308,  1386,  1468,  1556,  1648,  1746,  1850,  1960,  2077,  2200,  2331,  2469,
+     2616,  2772,  2937,  3111,  3296,  3492,  3700,  3920,  4153,  4400,  4662,  4939,
+     5233,  5544,  5873,  6223,  6593,  6985,  7400,  7840,  8306,  8800,  9323,  9878,
+    10465, 11087, 11747, 12445, 13185, 13969, 14800, 15680, 16612, 17600, 18647, 19755,
+    20930
+  ];
+
+  ^ incline TB1_ALLOWED_KEYS : table = {
+    code: 1,
+    tuningMode: 1,
+    tabTarget: 1,
+    neckZonePref: 1,
+    articLegendMode: 1,
+    gridDensity: 1,
+    capoFret: 1
+  };
+
+  > gradient freqTenthsToNearestMidi (params: ["freqTenths"], role: "diverge_view") {
+    = MESH {
+      LET f = MAX_INT(300, TRUNC_INT(freqTenths || 1308));
+      LET bestIdx = 0;
+      LET bestDiff = 999999999;
+      FOR i IN 0 ..< MIDI_HZ_TENTHS_73.length {
+        LET d = ABS_INT(MIDI_HZ_TENTHS_73[i] - f);
+        IF (d < bestDiff) {
+          SET bestDiff = d;
+          SET bestIdx = i;
+        }
+      }
+      RETURN 24 + bestIdx;
+    }
+  }
+
+  > gradient midiToFreqTenths (params: ["midiNote"], role: "diverge_view") {
+    = MESH {
+      LET idx = CLAMP_INT(TRUNC_INT(midiNote || 60) - 24, 0, 72);
+      RETURN MIDI_HZ_TENTHS_73[idx];
+    }
+  }
+
+  > gradient normalizeSpec (params: ["specIn"], role: "diverge_view") {
+    = MESH {
+      LET s = (specIn && TYPEOF(specIn) == "object") ? specIn : {};
+      RETURN {
+        tuningMode: CLAMP_INT(s.tuningMode != undefined ? TRUNC_INT(s.tuningMode || 0) : 0, 0, 7),
+        tabTarget: CLAMP_INT(s.tabTarget != undefined ? TRUNC_INT(s.tabTarget || 0) : 0, 0, 3),
+        neckZonePref: CLAMP_INT(s.neckZonePref != undefined ? TRUNC_INT(s.neckZonePref || 0) : 0, 0, 3),
+        articLegendMode: CLAMP_INT(s.articLegendMode != undefined ? TRUNC_INT(s.articLegendMode || 0) : 0, 0, 3),
+        gridDensity: CLAMP_INT(s.gridDensity != undefined ? TRUNC_INT(s.gridDensity || 0) : 0, 0, 3),
+        capoFret: CLAMP_INT(s.capoFret != undefined ? TRUNC_INT(s.capoFret || 0) : 0, 0, 1)
+      };
+    }
+  }
+
+  > gradient checkTbFieldInt (params: ["s", "key", "defVal", "maxVal"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (!HAS_KEY(s, key) || s[key] == undefined) {
+        RETURN defVal;
+      }
+      LET n = ASSERT_SAFE_INT(s[key], "TB1." + key);
+      IF (n < 0 || n > maxVal) {
+        RAISE_RANGE("dqf.guitar_tab.encode: " + key + "=" + n + " outside [0.." + maxVal + "]");
+      }
+      RETURN n;
+    }
+  }
+
+  > gradient encodeTb12 (params: ["specOrCode"], primary: "encode", role: "mesh") {
+    = MESH {
+      IF (TYPEOF(specOrCode) == "number") {
+        LET c = ASSERT_SAFE_INT(specOrCode, "TB1.encode");
+        IF (c < TB1_BASE || c >= TB1_BASE + TB1_SPAN) {
+          RAISE_RANGE("dqf.guitar_tab.encode: expected 81920..86015, got " + c);
+        }
+        RETURN CLEAN_ZERO(c);
+      }
+      IF (specOrCode == undefined || specOrCode == null) {
+        RETURN TB1_BASE;
+      }
+      IF (TYPEOF(specOrCode) != "object" || IS_ARRAY(specOrCode)) {
+        RAISE_TYPE("dqf.guitar_tab.encode: expected TB1 spec object or integer code");
+      }
+      LET ks = MAP_KEYS(specOrCode);
+      FOR ki IN 0 ..< ks.length {
+        IF (!HAS_KEY(TB1_ALLOWED_KEYS, ks[ki])) {
+          RAISE_TYPE("dqf.guitar_tab.encode: unknown TB1 field '" + ks[ki] + "'");
+        }
+      }
+      IF (ks.length == 1 && HAS_KEY(specOrCode, "code")) {
+        LET cOnly = ASSERT_SAFE_INT(specOrCode.code, "TB1.encode.code");
+        IF (cOnly < TB1_BASE || cOnly >= TB1_BASE + TB1_SPAN) {
+          RAISE_RANGE("dqf.guitar_tab.encode: expected 81920..86015, got " + cOnly);
+        }
+        RETURN CLEAN_ZERO(cOnly);
+      }
+      LET fTun = checkTbFieldInt(specOrCode, "tuningMode", 0, 7);
+      LET fTrg = checkTbFieldInt(specOrCode, "tabTarget", 0, 3);
+      LET fNeck = checkTbFieldInt(specOrCode, "neckZonePref", 0, 3);
+      LET fArt = checkTbFieldInt(specOrCode, "articLegendMode", 0, 3);
+      LET fGrid = checkTbFieldInt(specOrCode, "gridDensity", 0, 3);
+      LET fCapo = checkTbFieldInt(specOrCode, "capoFret", 0, 1);
+      LET idx12 = fTun | SHL_I32(fTrg, 3) | SHL_I32(fNeck, 5) | SHL_I32(fArt, 7) | SHL_I32(fGrid, 9) | SHL_I32(fCapo, 11);
+      RETURN CLEAN_ZERO(TB1_BASE + idx12);
+    }
+  }
+
+  > gradient decodeTb12 (params: ["codeIn"], role: "diverge_view") {
+    = MESH {
+      LET w = ASSERT_SAFE_INT(codeIn, "TB1.decode");
+      IF (w < TB1_BASE || w >= TB1_BASE + TB1_SPAN) {
+        RAISE_RANGE("dqf.guitar_tab: expected 81920..86015, got " + w);
+      }
+      LET idx = (w - TB1_BASE) & 4095;
+      RETURN {
+        code: w,
+        tuningMode: idx & 7,
+        tabTarget: SHR_U32(idx, 3) & 3,
+        neckZonePref: SHR_U32(idx, 5) & 3,
+        articLegendMode: SHR_U32(idx, 7) & 3,
+        gridDensity: SHR_U32(idx, 9) & 3,
+        capoFret: SHR_U32(idx, 11) & 1
+      };
+    }
+  }
+
+  > gradient crc16Tb1 (params: ["word16"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = 65535;
+      LET bytes = [SHR_U32(word16, 8) & 255, word16 & 255];
+      FOR i IN 0 ..< 2 {
+        SET crc = crc ^ SHL_I32(bytes[i], 8);
+        FOR b IN 0 ..< 8 {
+          IF ((crc & 32768) != 0) {
+            SET crc = (SHL_I32(crc, 1) ^ 4129) & 65535;
+          } ELSE {
+            SET crc = SHL_I32(crc, 1) & 65535;
+          }
+        }
+      }
+      RETURN (crc ^ 39241) & 65535;
+    }
+  }
+
+  > gradient byteToHex2Tb (params: ["v"], role: "diverge_view", export: false) {
+    = MESH {
+      LET h = (v & 255).toString(16).toUpperCase();
+      RETURN h.length < 2 ? ("0" + h) : h;
+    }
+  }
+
+  > gradient isHex8Tb (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (s.length != 8) { RETURN false; }
+      FOR i IN 0 ..< 8 {
+        LET cc = s.charCodeAt(i);
+        LET ok = (cc >= 48 && cc <= 57) || (cc >= 65 && cc <= 70);
+        IF (!ok) { RETURN false; }
+      }
+      RETURN true;
+    }
+  }
+
+  > gradient packPatchHex (params: ["specOrCode"], role: "diverge_view") {
+    = MESH {
+      LET code = TYPEOF(specOrCode) == "number" ? encodeTb12(specOrCode) : encodeTb12(specOrCode || {});
+      LET idx12 = (code - TB1_BASE) & 4095;
+      LET word16 = TB1_WIRE_TAG | idx12;
+      LET tag16 = crc16Tb1(word16);
+      RETURN "TB1" +
+        byteToHex2Tb(SHR_U32(word16, 8) & 255) +
+        byteToHex2Tb(word16 & 255) +
+        byteToHex2Tb(SHR_U32(tag16, 8) & 255) +
+        byteToHex2Tb(tag16 & 255);
+    }
+  }
+
+  > gradient unpackPatchHex (params: ["patchStr"], role: "diverge_view") {
+    = MESH {
+      LET s = STR_VAL(patchStr || "").trim().toUpperCase();
+      IF (s.length != 11 || s.slice(0, 3) != "TB1" || !isHex8Tb(s.slice(3))) {
+        LET fb = encodeTb12({});
+        RETURN { valid: 0, healed: 0, flippedBit: -1, distance: -1, code: fb, spec: decodeTb12(fb) };
+      }
+      LET buf = NEW_U8(4);
+      FOR bi IN 0 ..< 4 {
+        SET buf[bi] = PARSE_INT16(s.slice(3 + bi * 2, 5 + bi * 2)) & 255;
+      }
+      LET w0 = (SHL_I32(buf[0], 8) | buf[1]) & 65535;
+      LET c0 = (SHL_I32(buf[2], 8) | buf[3]) & 65535;
+      IF ((w0 & 61440) == TB1_WIRE_TAG && crc16Tb1(w0) == c0) {
+        LET exactCode = TB1_BASE + (w0 & 4095);
+        RETURN { valid: 1, healed: 0, flippedBit: -1, distance: 0, code: exactCode, spec: decodeTb12(exactCode) };
+      }
+      FOR bit IN 0 ..< 32 {
+        LET byteIdx = SHR_U32(bit, 3);
+        LET mask = SHL_I32(1, 7 - (bit & 7));
+        SET buf[byteIdx] = buf[byteIdx] ^ mask;
+        LET candW = (SHL_I32(buf[0], 8) | buf[1]) & 65535;
+        LET candC = (SHL_I32(buf[2], 8) | buf[3]) & 65535;
+        SET buf[byteIdx] = buf[byteIdx] ^ mask;
+        IF ((candW & 61440) == TB1_WIRE_TAG && crc16Tb1(candW) == candC) {
+          LET healedCode = TB1_BASE + (candW & 4095);
+          RETURN { valid: 1, healed: 1, flippedBit: bit, distance: 1, code: healedCode, spec: decodeTb12(healedCode) };
+        }
+      }
+      LET defC = encodeTb12({});
+      RETURN { valid: 0, healed: 0, flippedBit: -1, distance: -1, code: defC, spec: decodeTb12(defC) };
+    }
+  }
+
+  > gradient unpackAndHealPatchHex (params: ["rawStr"], role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(rawStr) != "string") {
+        RAISE_TYPE("TB1.unpackAndHealPatchHex: expected string wire (CLASS-39)");
+      }
+      LET r = unpackPatchHex(rawStr);
+      IF (!r || !r.valid) {
+        RAISE_RANGE("TB1.unpackAndHealPatchHex: invalid or unrecoverable TB1 wire");
+      }
+      RETURN {
+        ok: true,
+        valid: 1,
+        code: r.code,
+        spec: r.spec,
+        decoded: r.spec,
+        healed: BOOL_VAL(r.healed),
+        healedBit: r.healed ? r.flippedBit : -1,
+        flippedBit: r.healed ? r.flippedBit : -1,
+        hex: packPatchHex(r.code)
+      };
+    }
+  }
+
+  > gradient decodeTbPrimary (params: ["codeOrHex"], primary: "decode", export: false, role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(codeOrHex) == "string") {
+        RETURN unpackAndHealPatchHex(codeOrHex).spec;
+      }
+      RETURN decodeTb12(codeOrHex);
+    }
+  }
+
+  > gradient getPresetById (params: ["presetId"], role: "diverge_view") {
+    = MESH {
+      LET want = STR_VAL(presetId || "").trim().toLowerCase();
+      FOR i IN 0 ..< TB_PRESETS_6.length {
+        IF (TB_PRESETS_6[i].id == want) {
+          RETURN TB_PRESETS_6[i];
+        }
+      }
+      RETURN TB_PRESETS_6[0];
+    }
+  }
+
+  > gradient resolveEffectiveTuning (params: ["tbCfg", "genreId", "tonicHz"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (tbCfg.tabTarget == 3 || tbCfg.tuningMode == 7) { RETURN TUNINGS_8[7]; }
+      IF (tbCfg.tuningMode >= 1 && tbCfg.tuningMode <= 6) { RETURN TUNINGS_8[tbCfg.tuningMode]; }
+      LET gid = STR_VAL(genreId || "").toLowerCase();
+      LET tHz = TRUNC_INT(tonicHz || 147);
+      IF (tHz <= 125 || gid.indexOf("sludge") >= 0 || gid.indexOf("baritone") >= 0 || gid.indexOf("doom") >= 0) {
+        RETURN TUNINGS_8[4];
+      }
+      IF (gid.indexOf("grunge") >= 0 || gid.indexOf("metal") >= 0 || gid.indexOf("post") >= 0 || gid.indexOf("pell") >= 0) {
+        RETURN TUNINGS_8[2];
+      }
+      IF (gid.indexOf("seattle") >= 0 || tHz == 156 || tHz == 311) {
+        RETURN TUNINGS_8[3];
+      }
+      RETURN TUNINGS_8[1];
+    }
+  }
+
+  > gradient solveSingleNoteFrettingDP (params: ["midiNotes", "tuningObj", "neckZonePref", "capoOffset"], role: "diverge_view") {
+    = MESH {
+      LET n = midiNotes.length;
+      IF (n == 0) { RETURN []; }
+      LET strs = tuningObj.strings;
+      LET nStr = strs.length;
+      LET capo = capoOffset > 0 ? 2 : 0;
+      LET zoneCenter = neckZonePref == 1 ? 3 : (neckZonePref == 2 ? 7 : (neckZonePref == 3 ? 12 : 5));
+
+      LET candsByStep = [];
+      FOR t IN 0 ..< n {
+        LET wantM = midiNotes[t];
+        LET stepCands = [];
+        FOR s IN 0 ..< nStr {
+          LET openM = strs[s] + capo;
+          LET fret = wantM - openM;
+          IF (fret >= 0 && fret <= 22) {
+            CALL stepCands.push({ strIdx: s, fret: fret + capo, relFret: fret });
+          }
+        }
+        IF (stepCands.length == 0) {
+          LET foldedM = wantM;
+          LET minOpen = strs[0] + capo;
+          LET maxPlay = strs[nStr - 1] + capo + 22;
+          WHILE_BOUNDED (foldedM < minOpen, 16) { SET foldedM = foldedM + 12; }
+          WHILE_BOUNDED (foldedM > maxPlay, 16) { SET foldedM = foldedM - 12; }
+          FOR s2 IN 0 ..< nStr {
+            LET fr2 = foldedM - (strs[s2] + capo);
+            IF (fr2 >= 0 && fr2 <= 22) {
+              CALL stepCands.push({ strIdx: s2, fret: fr2 + capo, relFret: fr2 });
+            }
+          }
+          IF (stepCands.length == 0) {
+            CALL stepCands.push({ strIdx: 0, fret: capo, relFret: 0 });
+          }
+        }
+        CALL candsByStep.push(stepCands);
+      }
+
+      LET dpCost = [];
+      LET dpPrev = [];
+      FOR i IN 0 ..< n {
+        LET curList = candsByStep[i];
+        LET costs = NEW_I32(curList.length);
+        LET prevs = NEW_I32(curList.length);
+        FOR c IN 0 ..< curList.length {
+          LET cand = curList[c];
+          LET zonePen = ABS_INT((cand.relFret == 0 ? zoneCenter : cand.fret) - zoneCenter) * (neckZonePref == 0 ? 4 : 9);
+          LET openBonus = cand.relFret == 0 ? -5 : 0;
+          LET woundBonus = (cand.strIdx <= 2 && cand.fret <= 9) ? -3 : 0;
+          LET localCost = MAX_INT(0, 20 + zonePen + openBonus + woundBonus);
+          IF (i == 0) {
+            SET costs[c] = localCost;
+            SET prevs[c] = -1;
+          } ELSE {
+            LET prevList = candsByStep[i - 1];
+            LET prevCosts = dpCost[i - 1];
+            LET bestTotal = 999999999;
+            LET bestP = 0;
+            FOR p IN 0 ..< prevList.length {
+              LET pr = prevList[p];
+              LET shiftPen = (cand.relFret == 0 || pr.relFret == 0)
+                ? 4
+                : ABS_INT(cand.fret - pr.fret) * 12;
+              LET strPen = ABS_INT(cand.strIdx - pr.strIdx) * 7;
+              LET tot = prevCosts[p] + localCost + shiftPen + strPen;
+              IF (tot < bestTotal) {
+                SET bestTotal = tot;
+                SET bestP = p;
+              }
+            }
+            SET costs[c] = bestTotal;
+            SET prevs[c] = bestP;
+          }
+        }
+        CALL dpCost.push(costs);
+        CALL dpPrev.push(prevs);
+      }
+
+      LET lastList = candsByStep[n - 1];
+      LET lastCosts = dpCost[n - 1];
+      LET bestEnd = 0;
+      FOR e IN 1 ..< lastList.length {
+        IF (lastCosts[e] < lastCosts[bestEnd]) { SET bestEnd = e; }
+      }
+      LET out = NEW_ARRAY(n);
+      LET curIdx = bestEnd;
+      FOR stepBack IN 0 ..< n {
+        LET k = n - 1 - stepBack;
+        SET out[k] = candsByStep[k][curIdx];
+        SET curIdx = dpPrev[k][curIdx];
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient solveChordVoicingFrets (params: ["voiceFreqTenths", "tuningObj", "capoOffset"], role: "diverge_view", export: false) {
+    = MESH {
+      LET strs = tuningObj.strings;
+      LET nStr = strs.length;
+      LET capo = capoOffset > 0 ? 2 : 0;
+      LET assigned = NEW_I32(nStr);
+      FOR s IN 0 ..< nStr { SET assigned[s] = -1; }
+      LET anchorFret = -1;
+      LET sorted = voiceFreqTenths.slice(0);
+      CALL SORT_BY(sorted, a, b, a - b);
+      FOR vi IN 0 ..< sorted.length {
+        LET m = freqTenthsToNearestMidi(sorted[vi]);
+        LET bestS = -1;
+        LET bestF = -1;
+        LET bestScore = 999999;
+        FOR si IN 0 ..< nStr {
+          IF (assigned[si] < 0) {
+            LET relF = m - (strs[si] + capo);
+            IF (relF >= 0 && relF <= 17) {
+              LET absF = relF + capo;
+              LET spanPen = (anchorFret >= 0 && relF > 0) ? ABS_INT(absF - anchorFret) * 14 : absF * 3;
+              IF (anchorFret >= 0 && relF > 0 && ABS_INT(absF - anchorFret) > 4) {
+                SET spanPen = spanPen + 200;
+              }
+              IF (spanPen < bestScore) {
+                SET bestScore = spanPen;
+                SET bestS = si;
+                SET bestF = absF;
+              }
+            }
+          }
+        }
+        IF (bestS >= 0) {
+          SET assigned[bestS] = bestF;
+          IF (anchorFret < 0 && bestF > capo) { SET anchorFret = bestF; }
+        }
+      }
+      RETURN assigned;
+    }
+  }
+
+  > gradient formatSecTitle (params: ["secKind"], role: "diverge_view", export: false) {
+    = MESH {
+      LET sk = STR_VAL(secKind || "verse1").toLowerCase();
+      IF (sk == "intro") { RETURN "Intro"; }
+      IF (sk == "verse1") { RETURN "Verse 1"; }
+      IF (sk == "verse2") { RETURN "Verse 2"; }
+      IF (sk == "prechorus") { RETURN "Pre-Chorus"; }
+      IF (sk == "chorus1") { RETURN "Chorus 1"; }
+      IF (sk == "chorus2") { RETURN "Chorus 2"; }
+      IF (sk == "chorus3" || sk == "climax") { RETURN "Final Chorus"; }
+      IF (sk == "bridge") { RETURN "Bridge / Solo"; }
+      IF (sk == "breakdown") { RETURN "Breakdown"; }
+      IF (sk == "outro") { RETURN "Outro"; }
+      RETURN "Section";
+    }
+  }
+
+  > gradient compileSongTab (params: ["planIn", "tbCodeOrSpec", "optTonicHz"], role: "diverge_view") {
+    = MESH {
+      LET plan = (planIn && TYPEOF(planIn) == "object") ? planIn : {};
+      LET tbCfg = (TYPEOF(tbCodeOrSpec) == "number" && tbCodeOrSpec >= TB1_BASE && tbCodeOrSpec < TB1_BASE + TB1_SPAN)
+        ? decodeTb12(tbCodeOrSpec)
+        : decodeTb12(encodeTb12(tbCodeOrSpec));
+      LET tonicHz = CLAMP_INT(optTonicHz || 264, 55, 880);
+      LET tonicT = tonicHz * 10;
+      LET tuning = resolveEffectiveTuning(tbCfg, plan.genreId, tonicHz);
+      LET nStr = tuning.strings.length;
+      LET phrases = IS_ARRAY(plan.phrases) ? plan.phrases : [];
+      LET events = IS_ARRAY(plan.events) ? plan.events : [];
+      LET barLen = MAX_INT(4, TRUNC_INT(plan.barLen || 8));
+      LET colsPerPulse = tbCfg.gridDensity == 1 ? 3 : (tbCfg.gridDensity == 2 ? 4 : 3);
+      LET colsPerBar = barLen * colsPerPulse;
+      LET barsPerRow = tbCfg.gridDensity == 3 ? 3 : 2;
+
+      LET barGrid = [];
+      FOR bi IN 0 ..< phrases.length {
+        LET ph = phrases[bi];
+        LET cells = [];
+        FOR si IN 0 ..< nStr {
+          LET row = NEW_ARRAY(colsPerBar);
+          FOR ci IN 0 ..< colsPerBar { SET row[ci] = "-"; }
+          CALL cells.push(row);
+        }
+        LET pmRow = NEW_ARRAY(colsPerBar);
+        FOR pi IN 0 ..< colsPerBar { SET pmRow[pi] = " "; }
+        CALL barGrid.push({
+          secKind: ph.secKind || "verse1",
+          chordRoman: STR_VAL(ph.chordRoman || "i"),
+          cells: cells,
+          pmRow: pmRow,
+          hasNotes: 0
+        });
+      }
+
+      IF (barGrid.length == 0) {
+        RETURN {
+          tbCode12: tbCfg.code,
+          patchHex: packPatchHex(tbCfg.code),
+          tuningTitle: tuning.title,
+          noteCount: 0,
+          barCount: 0,
+          asciiTab: "[DQF TB1 TAB - EMPTY SONG PLAN]"
+        };
+      }
+
+      LET progOps = progPort.ops;
+      LET mOps = mPort.ops;
+      LET noteJobs = [];
+
+      IF (tbCfg.tabTarget == 1) {
+        FOR ei IN 0 ..< events.length {
+          LET ev = events[ei];
+          IF (ev && ev.kind == "chord_pad") {
+            LET bIdx = CLAMP_INT(ev.phraseIdx != undefined ? ev.phraseIdx : 0, 0, barGrid.length - 1);
+            LET chSt = ev.chordStage || { rootNum: 1, rootDen: 1, minor: true };
+            LET vl = progOps.buildVoiceLedChordTenths(chSt, MAX_INT(82, TRUNC_DIV(tonicHz, 2)));
+            LET chordFreqs = ev.loud
+              ? [vl.bassTenths, TRUNC_DIV(vl.bassTenths * 3, 2), vl.bassTenths * 2]
+              : [vl.bassTenths].concat(vl.voiceTenths.slice(0, 3));
+            LET frets = solveChordVoicingFrets(chordFreqs, tuning, tbCfg.capoFret);
+            LET hitPulses = ev.loud ? [0, MIN_INT(barLen - 1, TRUNC_DIV(barLen, 2))] : [0];
+            FOR hp IN 0 ..< hitPulses.length {
+              LET col0 = hitPulses[hp] * colsPerPulse;
+              FOR s IN 0 ..< nStr {
+                IF (frets[s] >= 0 && col0 < colsPerBar) {
+                  LET fStr = STR_VAL(frets[s]);
+                  SET barGrid[bIdx].cells[s][col0] = fStr.charAt(0);
+                  IF (fStr.length > 1 && col0 + 1 < colsPerBar) {
+                    SET barGrid[bIdx].cells[s][col0 + 1] = fStr.charAt(1);
+                  }
+                  SET barGrid[bIdx].hasNotes = barGrid[bIdx].hasNotes + 1;
+                }
+              }
+            }
+          }
+        }
+      } ELSE {
+        IF (tbCfg.tabTarget == 3 || tbCfg.tuningMode == 7) {
+          LET bassMidis = [];
+          LET bassMeta = [];
+          FOR eb IN 0 ..< events.length {
+            LET evB = events[eb];
+            IF (evB && evB.kind == "chord_pad") {
+              LET bIdxB = CLAMP_INT(evB.phraseIdx != undefined ? evB.phraseIdx : 0, 0, barGrid.length - 1);
+              LET chB = evB.chordStage || { rootNum: 1, rootDen: 1, minor: true };
+              LET vlB = progOps.buildVoiceLedChordTenths(chB, tonicHz);
+              LET bRoot = vlB.bassTenths;
+              WHILE_BOUNDED (bRoot > 1180, 16) { SET bRoot = TRUNC_DIV(bRoot, 2); }
+              WHILE_BOUNDED (bRoot < 410, 16) { SET bRoot = bRoot * 2; }
+              LET stepB = evB.loud ? 1 : 2;
+              FOR bp IN 0 ..< barLen STEP stepB {
+                LET fHere = (bp >= barLen - stepB && barLen >= 6) ? TRUNC_DIV(bRoot * 3, 2) : bRoot;
+                WHILE_BOUNDED (fHere > 1320, 16) { SET fHere = TRUNC_DIV(fHere, 2); }
+                CALL bassMidis.push(freqTenthsToNearestMidi(fHere));
+                CALL bassMeta.push({ bIdx: bIdxB, col: bp * colsPerPulse });
+              }
+            }
+          }
+          LET bassFrets = solveSingleNoteFrettingDP(bassMidis, tuning, tbCfg.neckZonePref, 0);
+          FOR bmi IN 0 ..< bassFrets.length {
+            LET bf = bassFrets[bmi];
+            LET bm = bassMeta[bmi];
+            LET bsStr = STR_VAL(bf.fret);
+            SET barGrid[bm.bIdx].cells[bf.strIdx][bm.col] = bsStr.charAt(0);
+            IF (bsStr.length > 1 && bm.col + 1 < colsPerBar) {
+              SET barGrid[bm.bIdx].cells[bf.strIdx][bm.col + 1] = bsStr.charAt(1);
+            }
+            SET barGrid[bm.bIdx].hasNotes = barGrid[bm.bIdx].hasNotes + 1;
+          }
+        } ELSE {
+          LET wantHarmTrack = tbCfg.tabTarget == 2;
+          LET leadMidis = [];
+          FOR el IN 0 ..< events.length {
+            LET evL = events[el];
+            IF (evL && evL.kind == "riff_note") {
+              LET isH = BOOL_VAL(evL.overdubChannel == 6);
+              LET isG2 = BOOL_VAL(evL.overdubChannel == 5 || evL.role == "verse_g2_dyad_answer");
+              LET isLV = BOOL_VAL(evL.overdubChannel == 7);
+              LET skipEv = isLV || isG2 || (wantHarmTrack && !isH && !evL.harmonyRatio) || (!wantHarmTrack && isH);
+              IF (!skipEv) {
+                LET bIdxL = CLAMP_INT(evL.phraseIdx != undefined ? evL.phraseIdx : 0, 0, barGrid.length - 1);
+                LET chR = evL.chordStage || { rootNum: 1, rootDen: 1 };
+                LET folded = mOps.resolveMelodicRatioWithGravity(evL.ratio || [1, 1], chR, TRUNC_INT(evL.relPulse || 0), evL.durPulses || 1, BOOL_VAL(evL.palm));
+                LET fLead = TRUNC_DIV(tonicT * folded[0], folded[1]) * (evL.octaveMul || 1);
+                IF (!evL.palm && fLead < tonicT) { SET fLead = fLead * 2; }
+                LET isSoloSec = (evL.secKind == "bridge" || evL.secKind == "climax");
+                IF (!isH && !evL.palm) {
+                  SET fLead = TRUNC_DIV(fLead, 2);
+                  IF (isSoloSec && (evL.octaveMul || 1) < 2 && fLead < TRUNC_DIV(tonicT * 9, 10)) {
+                    SET fLead = fLead * 2;
+                  }
+                  IF (fLead < TRUNC_DIV(tonicT, 2)) { SET fLead = fLead * 2; }
+                }
+                IF (wantHarmTrack && !isH && evL.harmonyRatio) {
+                  LET hRel = mOps.resolveHarmonyRatioWithGravity(folded, evL.harmonyRatio, chR);
+                  SET fLead = TRUNC_DIV(fLead * hRel[0], hRel[1]);
+                }
+                LET relP = CLAMP_INT(TRUNC_INT(evL.relPulse || 0), 0, barLen - 1);
+                LET subCol = (evL.off12 && evL.off12 >= 6 && colsPerPulse >= 2) ? 1 : 0;
+                LET colL = CLAMP_INT(relP * colsPerPulse + subCol, 0, colsPerBar - 1);
+                CALL leadMidis.push(freqTenthsToNearestMidi(fLead));
+                CALL noteJobs.push({
+                  bIdx: bIdxL,
+                  col: colL,
+                  palm: BOOL_VAL(evL.palm),
+                  slide: BOOL_VAL(evL.transitionSlide || evL.graceFromRatio),
+                  vib: BOOL_VAL((evL.durPulses || 1) >= 2 && !evL.palm),
+                  pinch: BOOL_VAL(evL.pinchHarmonic),
+                  dyad5th: BOOL_VAL(!wantHarmTrack && evL.palm)
+                });
+              }
+            }
+          }
+
+          LET solved = solveSingleNoteFrettingDP(leadMidis, tuning, tbCfg.neckZonePref, tbCfg.capoFret);
+          FOR nj IN 0 ..< solved.length {
+            LET sv = solved[nj];
+            LET jb = noteJobs[nj];
+            LET barObj = barGrid[jb.bIdx];
+            LET fTxt = STR_VAL(sv.fret);
+            LET c0 = jb.col;
+            IF (tbCfg.articLegendMode == 0 && jb.slide && c0 > 0 && barObj.cells[sv.strIdx][c0 - 1] == "-") {
+              SET barObj.cells[sv.strIdx][c0 - 1] = "/";
+            }
+            SET barObj.cells[sv.strIdx][c0] = fTxt.charAt(0);
+            LET afterCol = c0 + 1;
+            IF (fTxt.length > 1 && afterCol < colsPerBar) {
+              SET barObj.cells[sv.strIdx][afterCol] = fTxt.charAt(1);
+              SET afterCol = afterCol + 1;
+            }
+            IF (tbCfg.articLegendMode == 0 && afterCol < colsPerBar && barObj.cells[sv.strIdx][afterCol] == "-") {
+              IF (jb.pinch) {
+                SET barObj.cells[sv.strIdx][afterCol] = "*";
+              } ELSE {
+                IF (jb.vib) { SET barObj.cells[sv.strIdx][afterCol] = "~"; }
+              }
+            }
+            IF (jb.dyad5th && sv.strIdx + 1 < nStr) {
+              LET fifthShift = ((tuning.id == 2 || tuning.id == 4 || tuning.id == 5 || tuning.id == 6) && sv.strIdx == 0) ? 0 : 2;
+              LET f5 = CLAMP_INT(sv.fret + fifthShift, 0, 22);
+              LET f5Txt = STR_VAL(f5);
+              SET barObj.cells[sv.strIdx + 1][c0] = f5Txt.charAt(0);
+              IF (f5Txt.length > 1 && c0 + 1 < colsPerBar) {
+                SET barObj.cells[sv.strIdx + 1][c0 + 1] = f5Txt.charAt(1);
+              }
+            }
+            IF (tbCfg.articLegendMode == 0 && jb.palm) {
+              SET barObj.pmRow[c0] = "P";
+              IF (c0 + 1 < colsPerBar) { SET barObj.pmRow[c0 + 1] = "M"; }
+            }
+            SET barObj.hasNotes = barObj.hasNotes + 1;
+          }
+        }
+      }
+
+      LET totalNoteCount = 0;
+      FOR cntI IN 0 ..< barGrid.length {
+        SET totalNoteCount = totalNoteCount + barGrid[cntI].hasNotes;
+      }
+
+      LET trackTitle = tbCfg.tabTarget == 1 ? "Ch 2 Rhythm Guitar L"
+        : (tbCfg.tabTarget == 2 ? "Ch 6 Harmony & Bridge Solo (HX1)"
+            : (tbCfg.tabTarget == 3 || tbCfg.tuningMode == 7 ? "Ch 3 4-String SVT Bass" : "Ch 1 Lead Guitar 1"));
+      LET lines = [];
+      CALL lines.push("# DQF ZERO-FLOAT TABLATURE (" + packPatchHex(tbCfg.code) + " | " + trackTitle + ")");
+      CALL lines.push("# Tuning: " + tuning.title + (tbCfg.capoFret > 0 ? " | Capo: Fret 2" : "") + " | BPM: " + TRUNC_INT(plan.bpm || 120) + " | Legend: PM=Palm Mute /=Slide ~=Vibrato *=Pinch");
+
+      LET maxLblLen = 1;
+      FOR mli IN 0 ..< nStr {
+        IF (tuning.labels[mli].length > maxLblLen) { SET maxLblLen = tuning.labels[mli].length; }
+      }
+      LET hdrPad = maxLblLen == 2 ? "   " : "  ";
+      LET curIdxBar = 0;
+      LET lastSec = "";
+      WHILE_BOUNDED (curIdxBar < barGrid.length, 4096) {
+        LET secNow = barGrid[curIdxBar].secKind;
+        IF (secNow != lastSec) {
+          CALL lines.push("");
+          CALL lines.push("[" + formatSecTitle(secNow) + "]");
+          SET lastSec = secNow;
+        }
+        LET endRowBar = curIdxBar + 1;
+        WHILE_BOUNDED (endRowBar < barGrid.length && (endRowBar - curIdxBar) < barsPerRow && barGrid[endRowBar].secKind == secNow, 64) {
+          SET endRowBar = endRowBar + 1;
+        }
+        IF (tbCfg.articLegendMode == 0 || tbCfg.articLegendMode == 2) {
+          LET hdrParts = [hdrPad];
+          LET hasPmAny = false;
+          LET pmParts = [hdrPad];
+          FOR hb IN curIdxBar ..< endRowBar {
+            LET rom = "Bar " + (hb + 1) + ": " + barGrid[hb].chordRoman;
+            WHILE_BOUNDED (rom.length < colsPerBar, 256) { SET rom = rom + " "; }
+            CALL hdrParts.push(rom.slice(0, colsPerBar) + " ");
+            LET pmStr = barGrid[hb].pmRow.join("");
+            IF (pmStr.indexOf("P") >= 0) { SET hasPmAny = true; }
+            CALL pmParts.push(pmStr + " ");
+          }
+          CALL lines.push(hdrParts.join(""));
+          IF (hasPmAny && tbCfg.articLegendMode == 0) {
+            CALL lines.push(pmParts.join(""));
+          }
+        }
+        FOR sBack IN 0 ..< nStr {
+          LET sRow = nStr - 1 - sBack;
+          LET lbl = tuning.labels[sRow];
+          WHILE_BOUNDED (lbl.length < maxLblLen, 8) { SET lbl = lbl + " "; }
+          LET rowChunks = [lbl + "|"];
+          FOR rb IN curIdxBar ..< endRowBar {
+            CALL rowChunks.push(barGrid[rb].cells[sRow].join("") + "|");
+          }
+          CALL lines.push(rowChunks.join(""));
+        }
+        SET curIdxBar = endRowBar;
+      }
+
+      RETURN {
+        tbCode12: tbCfg.code,
+        patchHex: packPatchHex(tbCfg.code),
+        tuningId: tuning.id,
+        tuningKey: tuning.key,
+        tuningTitle: tuning.title,
+        trackTitle: trackTitle,
+        noteCount: totalNoteCount,
+        barCount: barGrid.length,
+        asciiTab: lines.join("\n")
+      };
+    }
+  }
+
+  > gradient isTabStringLineTb (params: ["ln"], role: "diverge_view", export: false) {
+    = MESH {
+      LET pipePos = ln.indexOf("|");
+      IF (pipePos < 1 || pipePos > 4 || pipePos + 1 >= ln.length) {
+        RETURN false;
+      }
+      LET prefix = ln.slice(0, pipePos).trim();
+      IF (prefix.length < 1 || prefix.length > 2) {
+        RETURN false;
+      }
+      FOR pi IN 0 ..< prefix.length {
+        LET pc = prefix.charCodeAt(pi);
+        LET okP = (pc >= 65 && pc <= 90) || (pc >= 97 && pc <= 122) || pc == 35;
+        IF (!okP) { RETURN false; }
+      }
+      FOR bi IN (pipePos + 1) ..< ln.length {
+        LET bc = ln.charCodeAt(bi);
+        LET okB = bc == 45 || (bc >= 48 && bc <= 57) || bc == 47 || bc == 124 || bc == 126 || bc == 42 || bc == 104 || bc == 112 || bc == 80;
+        IF (!okB) { RETURN false; }
+      }
+      RETURN true;
+    }
+  }
+
+  > gradient parseAsciiTabToEvents (params: ["tabText", "optTuningId"], role: "diverge_view") {
+    = MESH {
+      LET rawLines = STR_VAL(tabText || "").split("\r").join("").split("\n");
+      LET tuning = TUNINGS_8[CLAMP_INT(optTuningId != undefined ? optTuningId : 1, 1, 7)];
+      LET nStr = tuning.strings.length;
+      LET strLines = [];
+      FOR i IN 0 ..< rawLines.length {
+        LET ln = rawLines[i].trim();
+        IF (isTabStringLineTb(ln)) {
+          LET pipePos = ln.indexOf("|");
+          CALL strLines.push(ln.slice(pipePos + 1));
+        }
+      }
+      LET parsed = [];
+      LET g0 = 0;
+      WHILE_BOUNDED (g0 + nStr <= strLines.length, 2048) {
+        LET maxC = strLines[g0].length;
+        FOR c IN 0 ..< maxC {
+          FOR r IN 0 ..< nStr {
+            LET sIdx = nStr - 1 - r;
+            LET lineStr = strLines[g0 + r];
+            IF (c < lineStr.length) {
+              LET cc0 = lineStr.charCodeAt(c);
+              IF (cc0 >= 48 && cc0 <= 57) {
+                LET prevCc = c > 0 ? lineStr.charCodeAt(c - 1) : 45;
+                IF (!(prevCc >= 48 && prevCc <= 57)) {
+                  LET nxtCc = (c + 1 < lineStr.length) ? lineStr.charCodeAt(c + 1) : 45;
+                  LET fretVal = (nxtCc >= 48 && nxtCc <= 57)
+                    ? ((cc0 - 48) * 10 + (nxtCc - 48))
+                    : (cc0 - 48);
+                  SET fretVal = CLAMP_INT(fretVal, 0, 24);
+                  LET midiN = tuning.strings[sIdx] + fretVal;
+                  CALL parsed.push({
+                    blockIdx: TRUNC_DIV(g0, nStr),
+                    col: c,
+                    strIdx: sIdx,
+                    fret: fretVal,
+                    midi: midiN,
+                    freqTenths: midiToFreqTenths(midiN)
+                  });
+                }
+              }
+            }
+          }
+        }
+        SET g0 = g0 + nStr;
+      }
+      RETURN parsed;
+    }
+  }
+
+  > gradient harvestTabEssence (params: ["rawTabText", "optSeedU32"], role: "diverge_view") {
+    = MESH {
+      LET evs = parseAsciiTabToEvents(rawTabText, 2);
+      LET seed = TO_U32(TRUNC_INT(optSeedU32 || 2654435769));
+      LET nxt = prngPort.stepFwd(seed);
+      LET h = prngPort.ops.mixU32(nxt);
+      LET hasDropLow = false;
+      LET highZoneCnt = 0;
+      FOR i IN 0 ..< evs.length {
+        IF (evs[i].strIdx == 0 && evs[i].fret <= 3) { SET hasDropLow = true; }
+        IF (evs[i].fret >= 9) { SET highZoneCnt = highZoneCnt + 1; }
+      }
+      LET tbCode = encodeTb12({
+        tuningMode: hasDropLow ? 2 : 1,
+        tabTarget: 0,
+        neckZonePref: highZoneCnt * 2 > evs.length ? 3 : ((h & 1) == 0 ? 0 : 1),
+        articLegendMode: 0,
+        gridDensity: SHR_U32(h, 2) & 3,
+        capoFret: 0
+      });
+      RETURN {
+        code: tbCode,
+        patchHex: packPatchHex(tbCode),
+        eventDensityBps: CLAMP_INT(evs.length * 125, 0, 4142),
+        nextSeedU32: nxt,
+        l01UnityBps: [5858, 2426, 1005, 711]
+      };
+    }
+  }
+
+  ! breaker tb1_guitar_tab_and_keyspace_proofs {
+    runtime_checks {
+      LET testCodes = [TB1_BASE, TB1_BASE + 777, TB1_BASE + 2048, TB1_BASE + TB1_SPAN - 1];
+      FOR p IN 0 ..< TB_PRESETS_6.length {
+        CALL testCodes.push(encodeTb12(TB_PRESETS_6[p].spec));
+      }
+      FOR ti IN 0 ..< testCodes.length {
+        LET tc = testCodes[ti];
+        LET dec = decodeTb12(tc);
+        ASSERT(dec.code == tc && encodeTb12(dec) == tc);
+      }
+
+      LET baseCode = encodeTb12(TB_PRESETS_6[0].spec);
+      LET cleanHex = packPatchHex(baseCode);
+      LET rawHex = cleanHex.slice(3);
+      LET origBytes = NEW_U8(4);
+      FOR bi IN 0 ..< 4 {
+        SET origBytes[bi] = PARSE_INT16(rawHex.slice(bi * 2, bi * 2 + 2)) & 255;
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mut = FROM_U8(origBytes);
+        LET bIdx = SHR_U32(bit, 3);
+        SET mut[bIdx] = mut[bIdx] ^ SHL_I32(1, 7 - (bit & 7));
+        LET mutHex = "TB1" + byteToHex2Tb(mut[0]) + byteToHex2Tb(mut[1]) + byteToHex2Tb(mut[2]) + byteToHex2Tb(mut[3]);
+        LET healed = unpackPatchHex(mutHex);
+        ASSERT(healed.valid == 1 && healed.healed == 1 && healed.code == baseCode && healed.flippedBit == bit);
+      }
+
+      LET sampleTab =
+        "Artist: Stone Temple Pilots - Interstate Love Song\n" +
+        "e|----------------|\n" +
+        "B|----------------|\n" +
+        "G|------4---2-----|\n" +
+        "D|--2---4---2---0-|\n" +
+        "A|--2-----------0-|\n" +
+        "D|--2-----------0-|\n";
+      LET hrv = harvestTabEssence(sampleTab, 987654321);
+      LET ser = JSON_ENCODE(hrv).toLowerCase();
+      ASSERT(ser.indexOf("stone") < 0 && ser.indexOf("temple") < 0 && ser.indexOf("pilots") < 0 && ser.indexOf("interstate") < 0);
+
+      LET s0 = 135792468;
+      LET s1 = prngPort.stepFwd(s0);
+      ASSERT(TO_U32(prngPort.stepRev(s1)) == TO_U32(s0));
+      LET h1 = harvestTabEssence(sampleTab, s0);
+      LET h2 = harvestTabEssence(sampleTab, s1);
+      ASSERT(!(h1.code == h2.code && h1.nextSeedU32 == h2.nextSeedU32));
+
+      LET mockPlan = {
+        genreId: "grunge_seattle",
+        bpm: 118,
+        barLen: 8,
+        phrases: [
+          { secKind: "intro", chordRoman: "i", pulses: 8 },
+          { secKind: "chorus1", chordRoman: "bVI", pulses: 8 }
+        ],
+        events: [
+          { kind: "riff_note", secKind: "intro", phraseIdx: 0, relPulse: 0, durPulses: 2, ratio: [1, 1], palm: true, chordStage: { rootNum: 1, rootDen: 1, minor: true } },
+          { kind: "riff_note", secKind: "intro", phraseIdx: 0, relPulse: 4, durPulses: 2, ratio: [3, 2], palm: false, chordStage: { rootNum: 1, rootDen: 1, minor: true } },
+          { kind: "riff_note", secKind: "chorus1", phraseIdx: 1, relPulse: 0, durPulses: 2, ratio: [8, 5], palm: false, chordStage: { rootNum: 8, rootDen: 5, minor: false } }
+        ]
+      };
+      LET tabOut = compileSongTab(mockPlan, baseCode, 264);
+      ASSERT(tabOut && tabOut.noteCount >= 3 && tabOut.asciiTab.indexOf("[Intro]") >= 0);
+      LET reparsed = parseAsciiTabToEvents(tabOut.asciiTab, tabOut.tuningId);
+      ASSERT(IS_ARRAY(reparsed) && reparsed.length >= 3);
+      FOR ri IN 0 ..< reparsed.length {
+        ASSERT(reparsed[ri].fret >= 0 && reparsed[ri].fret <= 24);
+      }
+
+      LET badCode = false;
+      TRY { CALL encodeTb12(86016); } CATCH (e1) { SET badCode = e1 INSTANCEOF RangeError; }
+      ASSERT(badCode);
+
+      LET badNegZ = false;
+      TRY { CALL decodeTbPrimary(NEG_ZERO_PROBE()); } CATCH (e2) { SET badNegZ = e2 INSTANCEOF RangeError; }
+      ASSERT(badNegZ);
+
+      LET badHex = false;
+      TRY { CALL unpackAndHealPatchHex("ZZ900000000"); } CATCH (e3) { SET badHex = e3 INSTANCEOF RangeError; }
+      ASSERT(badHex);
+    }
+  }
+  SEAL LEN:42059 | BLK:256 | CRC16:0xB010 | F257:50 | F65537:47327 | ECC62:0dI9yI6d4Eux5bAGGk8T30n6DYCBdW9W5B9K9FT0VZ4os2zr9E8GIiDf07UkBV002n2Oi7u86jbCZZ13vAkPB2qCO6AgE44y8XY2zc7bA2chAmU73C8MT356DDJ5yk9q980S7oOAxu7Fq2oeAfe8Pk8wD9BpGEUDvbEgH7Hv0HxG7qANFE0F5ss7C94XX19HC4T0bC5P36An9ZJF1e6Q28fJ7Ec3UG7vrGZ1GsD0CKF71EomClf0Wx7r8F1J8umAzp1chAhk2az9or4gQ9ux6KN4Up6rC3z32QNF4bGb92YI1Zh4rNE8dG4V8Ty7L196pAye31CAlBDiu5zfA75EnUB595xB0kk7qq8XG3LF9354vk7qw1DA2cc9kWGnwG5GA5s9br2sEAMF1Sg6MRD07E64Bg0D5UCYz8CDCCABwR0pq2ArEkS3Wl5tJ4eh9XuB4u84g8IOE8c5ap3io04P0Kl7c64GW7WfEwVEIm1DNGAnFxi
+}

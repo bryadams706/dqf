@@ -1,0 +1,2372 @@
+-- ============================================================================
+-- src/dqf/prime_kernel.cart.dqf — Modular Prime Foundry, WasmALU Montgomery /
+-- SL2(Z)-Lucas / BPSW Certifier, 15-Ring Sieve Drum & 0x00..0x4D Wire Healer (v3)
+-- Brick: dqf.prime_wire -> src/prime_kernel.js (RAW_BLOCK == 0, Regex == 0, Closures == 0)
+-- ============================================================================
+
+CARTRIDGE dqf.prime_wire (
+  layer: 1,
+  kind: "codec",
+  out: "src/prime_kernel.js",
+  installer: "install_prime_kernel",
+  inPin: "prime_wire_spec",
+  outPin: "u8_wire",
+  legacyAlias: "primeWire",
+  extraOps: {
+    WasmALU: "ensurePrimeTables().wasmAlu",
+    ProthNTT: "ensurePrimeTables().prothNtt",
+    NafRho: "ensurePrimeTables().nafCompat",
+    ZInt: "ensurePrimeTables().ZInt",
+    Z0: "ensurePrimeTables().Z0",
+    Z1: "ensurePrimeTables().Z1",
+    Z2: "ensurePrimeTables().Z2",
+    Z_M1: "ensurePrimeTables().Z_M1",
+    SMALL_Z: "ensurePrimeTables().SMALL_Z",
+    zFrom: "zintPort.ops.from",
+    zFromNum: "zintPort.ops.fromNum",
+    zFromDec: "zintPort.ops.fromDec",
+    zFromHex: "zintPort.ops.fromHex",
+    zShl1: "zintPort.ops.shl1",
+    modPowSafe53: "zintPort.ops.modPowSafe53",
+    modInvNum: "zintPort.ops.modInvNum",
+    isqrt53: "z2Port.ops.isqrt53",
+    silverStepExact: "z2Port.ops.silverStepExact",
+    ALL_8_KEYSTONES: "ensurePrimeTables().all8Keystones",
+    TOTAL_P_DRUM: "ensurePrimeTables().totalPDrum",
+    ODD_PRIMES: "ensurePrimeTables().oddPrimes",
+    SPLIT_16K: "ensurePrimeTables().split16k",
+    GUARD_SPLIT: "ensurePrimeTables().guardSplit",
+    GUARD_SEC: "ensurePrimeTables().guardSec",
+    PLL_64: "ensurePrimeTables().pll64"
+  },
+  dqfMountKeys: [
+    "WasmALU", "ProthNTT", "NafRho", "ZInt", "Z0", "Z1", "Z2", "Z_M1", "SMALL_Z",
+    "zFrom", "zFromNum", "zFromDec", "zFromHex", "zShl1",
+    "u64ToHex16", "hex64ToPair", "pairBit64", "hex64Bit",
+    "PHASE_LABELS", "ALL_8_KEYSTONES", "TOTAL_P_DRUM",
+    "ODD_PRIMES", "SPLIT_16K", "GUARD_SPLIT", "GUARD_SEC", "PLL_64",
+    "setWorkerHook", "emitHook", "extract6RingMasksFromBlk",
+    "pyMod", "bitLength", "ctzBig", "isqrt", "gcdBig",
+    "modInv", "modPow", "modPowSafe53", "modInvNum",
+    "sqrtModPNum", "mulZ2", "normZ2", "normSplitQuat",
+    "reduceToTrack", "divmodZ2",
+    "computeChiral16Tag", "beamBaseX", "spinLockAxial",
+    "spinLockOrthZ", "spinPinKeystone",
+    "encodeUleb128", "decodeUleb128", "bytesToHex", "hexToBytes",
+    "packDescriptor", "decodeDescriptor",
+    "packMersenneMode3", "decodeMersenneMode3",
+    "jacobiSym", "createMontCtx", "solinasTrinomialPow",
+    "certifyPrime", "healSisoWireBlob", "fractalProdRemFilter",
+    "resolveCycSieveLimit", "getCyc24RootPack", "injectSharedCyc24Pack",
+    "factorSmallOddInt",
+    "isqrt53", "cmpZ2Num", "satAtLeastPreload", "satAtLeastGearUp",
+    "silverStepExact", "dcZ2ToCenti", "stepZ2DcFwdZ", "stepZ2DcRevZ"
+  ],
+  rosetta: [
+    "KERNEL", "L03", "L04", "L05", "L06", "L11", "L12",
+    "L04_EXT_PROTH_Z2", "S09", "S10", "S11", "S16",
+    "S23", "S26", "S34", "S35", "S37", "S39"
+  ]
+) {
+  doc {
+    summary: "Stateless 0x00..0x56 special-form prime wire framer (L05 Pell, Solinas BLS75, Pocklington/Lucas/Proth, 56/56 Chiral16 heal).",
+    in: "{ kVal, nExp } or 0x00..0x56 prime candidate descriptor",
+    out: "Chiral16-sealed hex wire descriptor with deterministic primality certificate & 1-bit repair",
+    guards: [
+      "Keep sieve wheels <= 94,906,265 before WasmALU limb promotion and preserve 56/56 single-bit Chiral16 repair across 0x00..0x56."
+    ]
+  }
+
+  / wedge zintPort  = bind("zint.uleb128");
+  / wedge z2Port    = bind("z2.p0_quadrature");
+  / wedge nafPort   = bind("dqf.nafrho");
+  / wedge s20Port   = bind("dqf.s20_damper", optional: true);
+  / wedge storePort = bind("host.storage", optional: true);
+  / wedge rKernel   = rosetta_bind(KERNEL.Ceilings53);
+
+  @ anchor datum #@(0, 0) [0, 0]
+
+  ^ incline TWO32 : int[4294967296..4294967296] = 4294967296;
+  ^ incline DRUM_PRIMES : intList = [7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73];
+  ^ incline ORTH_DRUM_PRIMES : intList = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73];
+  ^ incline PHASE_LABELS : strList (export: true) = [
+    "8'_0deg_Fwd(+P_drum)",
+    "8'_180deg_Rev(-P_drum)",
+    "&,_90deg_Orth+(Fermat_z)",
+    "&,_270deg_Orth-(Mersenne_z)"
+  ];
+  ^ incline SMALL_PRIMES_64_NUM : intList = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61];
+  ^ incline DET_MR64_BASES_NUM : intList = [2, 325, 9375, 28178, 450775, 9780504, 1795265022];
+  ^ incline PRIM_CHUNKS_61 : intList = [255255, 1758203, 888939, 146969];
+  ^ incline L05_AR : intList = [-1, 1, -3, 3, -7, 7, -17, 17, -41, 41];
+  ^ incline L05_BR : intList = [1, 1, 2, 2, 5, 5, 12, 12, 29, 29];
+  ^ incline L05_LBL : strList = ["(1,1)-", "(1,1)+", "(3,2)-", "(3,2)+", "(7,5)-", "(7,5)+", "(17,12)-", "(17,12)+", "(41,29)-", "(41,29)+"];
+  ^ incline PK_STATE : table = {
+    init: 0,
+    hook: null,
+    cycMaxLimit: 0,
+    cycData: null,
+    cycCount: 0
+  };
+
+  > gradient computeChiral16Tag (params: ["aIn", "bIn"], role: "diverge_view") {
+    = MESH {
+      RETURN nafPort.ops.tag16(aIn, bIn);
+    }
+  }
+
+  > gradient nafFromZIntPair (params: ["a", "b"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN nafPort.ops.encode([a, b]);
+    }
+  }
+
+  > gradient setWorkerHook (params: ["fn"], role: "diverge_view") {
+    = MESH {
+      SET PK_STATE.hook = fn;
+    }
+  }
+
+  > gradient emitHook (params: ["step", "mrs", "sec", "ringMasksHex"], role: "diverge_view") {
+    = MESH {
+      LET hk = PK_STATE.hook;
+      IF (hk) {
+        CALL hk(step, mrs, sec, ringMasksHex);
+      }
+    }
+  }
+
+  > gradient stripHexPrefix (params: ["rawIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL(rawIn || "").trim();
+      IF (s.length >= 2 && s.charAt(0) == "0" && (s.charAt(1) == "x" || s.charAt(1) == "X")) {
+        RETURN s.slice(2);
+      }
+      RETURN s;
+    }
+  }
+
+  > gradient u64ToHex16 (params: ["lo", "hi"], role: "diverge_view") {
+    = MESH {
+      RETURN TO_U32(hi).toString(16).padStart(8, "0") + TO_U32(lo).toString(16).padStart(8, "0");
+    }
+  }
+
+  > gradient hex64ToPair (params: ["hex"], role: "diverge_view") {
+    = MESH {
+      LET h = stripHexPrefix(hex || "0").padStart(16, "0");
+      IF (h.length > 16) {
+        SET h = h.slice(h.length - 16);
+      }
+      RETURN [TO_U32(PARSE_INT16(h.slice(8, 16))), TO_U32(PARSE_INT16(h.slice(0, 8)))];
+    }
+  }
+
+  > gradient pairBit64 (params: ["pair", "s"], role: "diverge_view") {
+    = MESH {
+      IF (s < 0 || s >= 64) {
+        RETURN false;
+      }
+      RETURN s < 32 ? ((SHR_U32(pair[0], s) & 1) == 1) : ((SHR_U32(pair[1], s - 32) & 1) == 1);
+    }
+  }
+
+  > gradient hex64Bit (params: ["hex", "s"], role: "diverge_view") {
+    = MESH {
+      RETURN pairBit64(hex64ToPair(hex), s);
+    }
+  }
+
+  > gradient pyMod (params: ["a", "m"], role: "diverge_view") {
+    = MESH {
+      RETURN zintPort.ops.from(a).pyMod(m);
+    }
+  }
+
+  > gradient bitLength (params: ["n"], role: "diverge_view") {
+    = MESH {
+      RETURN zintPort.ops.from(n).bitLength();
+    }
+  }
+
+  > gradient ctzBig (params: ["n"], role: "diverge_view") {
+    = MESH {
+      RETURN zintPort.ops.from(n).ctz();
+    }
+  }
+
+  > gradient isqrt (params: ["nIn"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET n = Z.from(nIn);
+      IF (n.lt(Z.Z2)) {
+        RETURN n;
+      }
+      LET x = Z.shl1(SAR_I32(n.bitLength() + 1, 1));
+      WHILE_BOUNDED(true, 4096) {
+        LET y = x.add(n.div(x)).shr(1);
+        IF (y.ge(x)) {
+          RETURN x;
+        }
+        SET x = y;
+      }
+      RETURN x;
+    }
+  }
+
+  > gradient gcdNum32 (params: ["aIn", "bIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET a = TO_I32(ABS_INT(aIn));
+      LET b = TO_I32(ABS_INT(bIn));
+      WHILE_BOUNDED(b != 0, 128) {
+        LET t = a % b;
+        SET a = b;
+        SET b = t;
+      }
+      RETURN a;
+    }
+  }
+
+  > gradient gcdBig (params: ["aIn", "bIn"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET a = Z.from(aIn).abs();
+      LET b = Z.from(bIn).abs();
+      IF (a.isZero()) {
+        RETURN b;
+      }
+      IF (b.isZero()) {
+        RETURN a;
+      }
+      IF (a.lt(b)) {
+        LET sw0 = a;
+        SET a = b;
+        SET b = sw0;
+      }
+      IF (b.d.length == 1) {
+        LET bv = TO_U32(b.d[0]);
+        LET rem = a.modSmall(bv);
+        LET u = bv;
+        LET v = rem;
+        WHILE_BOUNDED(v != 0, 128) {
+          LET t0 = u % v;
+          SET u = v;
+          SET v = t0;
+        }
+        RETURN Z.fromNum(u);
+      }
+      IF (a.d.length > b.d.length) {
+        SET a = a.mod(b);
+        IF (a.isZero()) {
+          RETURN b;
+        }
+        LET sw1 = a;
+        SET a = b;
+        SET b = sw1;
+        IF (b.d.length == 1) {
+          LET bv1 = TO_U32(b.d[0]);
+          LET r1 = a.modSmall(bv1);
+          LET u1 = bv1;
+          LET v1 = r1;
+          WHILE_BOUNDED(v1 != 0, 128) {
+            LET t1 = u1 % v1;
+            SET u1 = v1;
+            SET v1 = t1;
+          }
+          RETURN Z.fromNum(u1);
+        }
+      }
+      LET sh = MIN_INT(a.ctz(), b.ctz());
+      IF (sh > 0) {
+        SET a = a.shr(sh);
+        SET b = b.shr(sh);
+      }
+      LET ta = a.ctz();
+      IF (ta > 0) {
+        SET a = a.shr(ta);
+      }
+      WHILE_BOUNDED(!b.isZero(), 131072) {
+        IF (b.d.length == 1) {
+          LET bv2 = TO_U32(b.d[0]);
+          LET r2 = a.modSmall(bv2);
+          LET u2 = bv2;
+          LET v2 = r2;
+          WHILE_BOUNDED(v2 != 0, 128) {
+            LET t2 = u2 % v2;
+            SET u2 = v2;
+            SET v2 = t2;
+          }
+          RETURN Z.fromNum(u2).shl(sh);
+        }
+        LET tb = b.ctz();
+        IF (tb > 0) {
+          SET b = b.shr(tb);
+        }
+        IF (a.gt(b)) {
+          LET sw = a;
+          SET a = b;
+          SET b = sw;
+        }
+        IF (b.d.length > a.d.length + 1) {
+          SET b = b.mod(a);
+          CONTINUE;
+        }
+        SET b = b.sub(a);
+      }
+      RETURN sh > 0 ? a.shl(sh) : a;
+    }
+  }
+
+  > gradient modInv (params: ["aIn", "mIn"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET m = Z.from(mIn);
+      LET t = Z.Z0;
+      LET nt = Z.Z1;
+      LET r = m;
+      LET nr = Z.from(aIn).pyMod(m);
+      WHILE_BOUNDED(!nr.isZero(), 131072) {
+        LET qr = r.divmod(nr);
+        LET q = qr[0];
+        LET tt = t.sub(q.mul(nt));
+        SET t = nt;
+        SET nt = tt;
+        SET r = nr;
+        SET nr = qr[1];
+      }
+      IF (r.gt(Z.Z1)) {
+        RAISE_ERR("Non-invertible");
+      }
+      RETURN t.isNeg() ? t.add(m) : t;
+    }
+  }
+
+  > gradient modPowSlow (params: ["baseIn", "expIn", "modIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET m = Z.from(modIn);
+      IF (m.eq(Z.Z1)) {
+        RETURN Z.Z0;
+      }
+      LET res = Z.Z1;
+      LET b = Z.from(baseIn).pyMod(m);
+      LET e = Z.from(expIn);
+      WHILE_BOUNDED(e.isPos(), 131072) {
+        IF (e.isOdd()) {
+          SET res = res.mul(b).mod(m);
+        }
+        SET e = e.shr(1);
+        IF (e.isPos()) {
+          SET b = b.sqr().mod(m);
+        }
+      }
+      RETURN res;
+    }
+  }
+
+  > gradient montWriteModulus (params: ["c", "u"], role: "diverge_view", export: false) {
+    = MESH {
+      CALL u.fill(0, 0, c.L + 1);
+      CALL u.set(c.n.d, 0);
+      IF (c.spTbl) {
+        CALL u.set(c.spTbl, c.L);
+      } ELSE {
+        SET u[c.L] = 0;
+      }
+    }
+  }
+
+  > gradient montWriteLimbs (params: ["L", "u", "off", "z"], role: "diverge_view", export: false) {
+    = MESH {
+      CALL u.fill(0, off, off + L);
+      LET d = z.d;
+      LET m = MIN_INT(L, d.length);
+      FOR i IN 0 ..< m {
+        SET u[off + i] = d[i];
+      }
+    }
+  }
+
+  > gradient montReadLimbs (params: ["L", "u", "off"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN NEW_ZINT(zintPort.ops, 1, u.slice(off, off + L));
+    }
+  }
+
+  > gradient montEvenAdd (params: ["a", "b"], role: "diverge_view", export: false) {
+    = MESH {
+      LET c = SELF_CTX();
+      LET s = a.add(b);
+      RETURN s.ge(c.n) ? s.sub(c.n) : s;
+    }
+  }
+
+  > gradient montEvenSub (params: ["a", "b"], role: "diverge_view", export: false) {
+    = MESH {
+      LET c = SELF_CTX();
+      RETURN a.ge(b) ? a.sub(b) : a.add(c.n).sub(b);
+    }
+  }
+
+  > gradient montEvenMul (params: ["a", "b"], role: "diverge_view", export: false) {
+    = MESH {
+      LET c = SELF_CTX();
+      RETURN a.mul(b).mod(c.n);
+    }
+  }
+
+  > gradient montEvenSqr (params: ["a"], role: "diverge_view", export: false) {
+    = MESH {
+      LET c = SELF_CTX();
+      RETURN a.sqr().mod(c.n);
+    }
+  }
+
+  > gradient montEvenToMont (params: ["a"], role: "diverge_view", export: false) {
+    = MESH {
+      LET c = SELF_CTX();
+      RETURN zintPort.ops.from(a).pyMod(c.n);
+    }
+  }
+
+  > gradient montEvenFromMont (params: ["a"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN a;
+    }
+  }
+
+  > gradient montEvenPow (params: ["baseIn", "expIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET c = SELF_CTX();
+      RETURN modPowSlow(baseIn, expIn, c.n);
+    }
+  }
+
+  > gradient montOddMul (params: ["a", "b"], role: "diverge_view", export: false) {
+    = MESH {
+      LET c = SELF_CTX();
+      LET WASM = zintPort.ops.wasmAlu;
+      LET u = WASM.u32;
+      LET ex = WASM.exports;
+      LET L = c.L;
+      LET nSpan = c.nSpan;
+      LET aO = nSpan;
+      LET bO = nSpan + L + 4;
+      LET outO = nSpan + 2 * L + 8;
+      LET scrO = (nSpan + 4 * L + 32) & (~1);
+      CALL montWriteModulus(c, u);
+      CALL montWriteLimbs(L, u, aO, a);
+      CALL montWriteLimbs(L, u, bO, b);
+      CALL ex.montMul(aO * 4, bO * 4, 0, outO * 4, L, c.np0, scrO * 4, 0);
+      RETURN montReadLimbs(L, u, outO);
+    }
+  }
+
+  > gradient montOddSqr (params: ["a"], role: "diverge_view", export: false) {
+    = MESH {
+      LET c = SELF_CTX();
+      LET WASM = zintPort.ops.wasmAlu;
+      LET u = WASM.u32;
+      LET ex = WASM.exports;
+      LET L = c.L;
+      LET nSpan = c.nSpan;
+      LET aO = nSpan;
+      LET outO = nSpan + 2 * L + 8;
+      LET scrO = (nSpan + 4 * L + 32) & (~1);
+      CALL montWriteModulus(c, u);
+      CALL montWriteLimbs(L, u, aO, a);
+      CALL ex.montSqr(aO * 4, 0, outO * 4, L, c.np0, scrO * 4);
+      RETURN montReadLimbs(L, u, outO);
+    }
+  }
+
+  > gradient montOddToMont (params: ["aIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET c = SELF_CTX();
+      RETURN zintPort.ops.from(aIn).pyMod(c.n).shl(c.rBits).mod(c.n);
+    }
+  }
+
+  > gradient montOddFromMont (params: ["aM"], role: "diverge_view", export: false) {
+    = MESH {
+      LET c = SELF_CTX();
+      LET WASM = zintPort.ops.wasmAlu;
+      LET u = WASM.u32;
+      LET ex = WASM.exports;
+      LET L = c.L;
+      LET nSpan = c.nSpan;
+      LET outO = nSpan;
+      LET tO = (nSpan + L + 16) & (~1);
+      LET accO = tO + 2 * L + 8;
+      CALL montWriteModulus(c, u);
+      CALL u.fill(0, tO, tO + 2 * L + 4);
+      LET lim = MIN_INT(L, aM.d.length);
+      FOR i IN 0 ..< lim {
+        SET u[tO + i] = aM.d[i];
+      }
+      CALL ex.montRedc(tO * 4, 0, outO * 4, L, c.np0, accO * 4);
+      RETURN montReadLimbs(L, u, outO);
+    }
+  }
+
+  > gradient montOddPowMont (params: ["bM", "expIn", "isBaseTwo"], role: "diverge_view", export: false) {
+    = MESH {
+      LET c = SELF_CTX();
+      LET Z = zintPort.ops;
+      LET expZ = Z.from(expIn);
+      IF (expZ.isZero()) {
+        RETURN c.oneM;
+      }
+      LET topBit = expZ.bitLength() - 1;
+      IF (topBit == 0) {
+        RETURN bM;
+      }
+      LET WASM = Z.wasmAlu;
+      LET u = WASM.u32;
+      LET ex = WASM.exports;
+      LET L = c.L;
+      LET nSpan = c.nSpan;
+      LET bO = nSpan;
+      LET outO = nSpan + L + 4;
+      LET expO = nSpan + 2 * L + 8;
+      LET scrO = (nSpan + 3 * L + expZ.d.length + 32) & (~1);
+      CALL montWriteModulus(c, u);
+      CALL montWriteLimbs(L, u, outO, bM);
+      CALL u.fill(0, expO, expO + expZ.d.length + 1);
+      CALL u.set(expZ.d, expO);
+      LET basePtr = 0;
+      IF (!isBaseTwo) {
+        CALL montWriteLimbs(L, u, bO, bM);
+        SET basePtr = bO * 4;
+      }
+      LET cur = topBit - 1;
+      LET rem = topBit;
+      LET chunk = L >= 64 ? 512 : rem;
+      WHILE_BOUNDED(rem > 0, 4096) {
+        LET step = rem > chunk ? chunk : rem;
+        CALL ex.montPow(basePtr, expO * 4, cur, step, 0, outO * 4, L, c.np0, scrO * 4, 0);
+        SET cur = cur - step;
+        SET rem = rem - step;
+        IF (rem > 0) {
+          CALL CHECK_CANCEL();
+        }
+      }
+      RETURN montReadLimbs(L, u, outO);
+    }
+  }
+
+  > gradient montOddPowSmall (params: ["baseIn", "expIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET c = SELF_CTX();
+      LET Z = zintPort.ops;
+      LET isTwo = TYPEOF(baseIn) == "number" ? (baseIn == 2) : Z.from(baseIn).eq(Z.Z2);
+      RETURN c.powMont(isTwo ? c.twoM : c.toMont(baseIn), expIn, isTwo);
+    }
+  }
+
+  > gradient montOddSqrChain (params: ["xMont", "iters", "tapZeta8"], role: "diverge_view", export: false) {
+    = MESH {
+      LET c = SELF_CTX();
+      LET Z = zintPort.ops;
+      IF (iters <= 0) {
+        RETURN { resM: xMont, prev1M: Z.Z0, prev2M: Z.Z0 };
+      }
+      LET WASM = Z.wasmAlu;
+      LET u = WASM.u32;
+      LET ex = WASM.exports;
+      LET L = c.L;
+      LET nSpan = c.nSpan;
+      LET xO = nSpan;
+      LET p1O = nSpan + L + 4;
+      LET p2O = nSpan + 2 * L + 8;
+      LET scrO = (nSpan + 4 * L + 32) & (~1);
+      CALL montWriteModulus(c, u);
+      CALL montWriteLimbs(L, u, xO, xMont);
+      CALL u.fill(0, p1O, p1O + L);
+      CALL u.fill(0, p2O, p2O + L);
+      LET rem = iters;
+      LET chunk = L >= 64 ? 512 : rem;
+      WHILE_BOUNDED(rem > 0, 4096) {
+        LET step = rem > chunk + 4 ? chunk : rem;
+        LET doTap = BOOL_VAL(tapZeta8 && step == rem);
+        CALL ex.montSqrChain(xO * 4, doTap ? (p1O * 4) : 0, doTap ? (p2O * 4) : 0, step, 0, L, c.np0, scrO * 4);
+        SET rem = rem - step;
+        IF (rem > 0) {
+          CALL CHECK_CANCEL();
+        }
+      }
+      RETURN {
+        resM: montReadLimbs(L, u, xO),
+        prev1M: tapZeta8 ? montReadLimbs(L, u, p1O) : Z.Z0,
+        prev2M: tapZeta8 ? montReadLimbs(L, u, p2O) : Z.Z0
+      };
+    }
+  }
+
+  > gradient montOddLucasChainPairFromM (params: ["pM", "expIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET c = SELF_CTX();
+      LET Z = zintPort.ops;
+      LET expZ = Z.from(expIn);
+      IF (expZ.isZero()) {
+        RETURN [c.twoM, pM];
+      }
+      LET topBit = expZ.bitLength() - 1;
+      LET WASM = Z.wasmAlu;
+      LET u = WASM.u32;
+      LET ex = WASM.exports;
+      LET L = c.L;
+      LET nSpan = c.nSpan;
+      LET vkO = nSpan;
+      LET vk1O = nSpan + L + 4;
+      LET pO = nSpan + 2 * L + 8;
+      LET tO = nSpan + 3 * L + 12;
+      LET expO = nSpan + 4 * L + 16;
+      LET scrO = (nSpan + 5 * L + expZ.d.length + 32) & (~1);
+      CALL montWriteModulus(c, u);
+      CALL montWriteLimbs(L, u, vkO, c.twoM);
+      CALL montWriteLimbs(L, u, vk1O, pM);
+      CALL montWriteLimbs(L, u, pO, pM);
+      CALL montWriteLimbs(L, u, tO, c.twoM);
+      CALL u.fill(0, expO, expO + expZ.d.length + 1);
+      CALL u.set(expZ.d, expO);
+      LET cur = topBit;
+      LET rem = topBit + 1;
+      LET chunk = L >= 64 ? 512 : rem;
+      WHILE_BOUNDED(rem > 0, 4096) {
+        LET step = rem > chunk ? chunk : rem;
+        CALL ex.sl2LucasChain(vkO * 4, vk1O * 4, pO * 4, tO * 4, expO * 4, cur, step, 0, L, c.np0, scrO * 4);
+        SET cur = cur - step;
+        SET rem = rem - step;
+        IF (rem > 0) {
+          CALL CHECK_CANCEL();
+        }
+      }
+      RETURN [montReadLimbs(L, u, vkO), montReadLimbs(L, u, vk1O)];
+    }
+  }
+
+  > gradient montOddLucasVFromM (params: ["pM", "expIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET c = SELF_CTX();
+      RETURN c.lucasChainPairFromM(pM, expIn)[0];
+    }
+  }
+
+  > gradient createMontCtx (params: ["nIn"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET n = Z.from(nIn);
+      IF (!n.isOdd()) {
+        RETURN {
+          n: n,
+          L: n.d.length,
+          oneM: Z.Z1,
+          twoM: Z.Z2.mod(n),
+          negOneM: n.sub(Z.Z1),
+          add: montEvenAdd,
+          sub: montEvenSub,
+          mul: montEvenMul,
+          sqr: montEvenSqr,
+          toMont: montEvenToMont,
+          fromMont: montEvenFromMont,
+          powSmall: montEvenPow,
+          powMont: montEvenPow
+        };
+      }
+      LET rawL = n.d.length;
+      LET L = Z.karPadLen(rawL);
+      LET rBits = L * 32;
+      LET n0 = TO_U32(n.d[0]);
+      LET inv = 1;
+      FOR k IN 0 ..< 5 {
+        SET inv = IMUL32(inv, TO_I32(2 - IMUL32(n0, inv)));
+      }
+      LET np0 = TO_U32(-inv);
+      LET oneM = Z.shl1(rBits).mod(n);
+      LET twoM = oneM.add(oneM);
+      IF (twoM.ge(n)) {
+        SET twoM = twoM.sub(n);
+      }
+      LET negOneM = n.sub(oneM);
+
+      LET spTbl = null;
+      IF (L >= 16) {
+        LET tmpSp = [];
+        LET carS = 0;
+        FOR ps IN 0 ..= rawL {
+          LET vs = (ps < rawL ? TO_U32(n.d[ps]) : 0) + carS;
+          LET digS = 0;
+          IF (vs >= 2147483648) {
+            SET digS = TO_I32(vs - TWO32);
+            SET carS = 1;
+          } ELSE {
+            SET digS = TO_I32(vs);
+            SET carS = 0;
+          }
+          IF (digS != 0) {
+            CALL tmpSp.push(ps, digS);
+          }
+        }
+        LET kSp = SHR_U32(tmpSp.length, 1);
+        IF (kSp >= 1 && (kSp + 4) < L && kSp <= SHR_U32(L, 1)) {
+          SET spTbl = NEW_U32(1 + tmpSp.length);
+          SET spTbl[0] = kSp;
+          FOR si IN 0 ..< tmpSp.length {
+            SET spTbl[1 + si] = TO_U32(tmpSp[si]);
+          }
+        }
+      }
+      LET nSpan = 2 * L + 8;
+      RETURN {
+        n: n,
+        L: L,
+        rBits: rBits,
+        np0: np0,
+        nSpan: nSpan,
+        spTbl: spTbl,
+        oneM: oneM,
+        twoM: twoM,
+        negOneM: negOneM,
+        add: montEvenAdd,
+        sub: montEvenSub,
+        mul: montOddMul,
+        sqr: montOddSqr,
+        toMont: montOddToMont,
+        fromMont: montOddFromMont,
+        powSmall: montOddPowSmall,
+        powMont: montOddPowMont,
+        sqrChain: montOddSqrChain,
+        lucasChainPairFromM: montOddLucasChainPairFromM,
+        lucasVFromM: montOddLucasVFromM
+      };
+    }
+  }
+
+  > gradient modPow (params: ["baseIn", "expIn", "modIn"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET m = Z.from(modIn);
+      IF (m.eq(Z.Z1)) {
+        RETURN Z.Z0;
+      }
+      IF (m.isOdd()) {
+        LET ctx = createMontCtx(m);
+        RETURN ctx.fromMont(ctx.powMont(ctx.toMont(baseIn), expIn, false));
+      }
+      RETURN modPowSlow(baseIn, expIn, m);
+    }
+  }
+
+  > gradient approxDecimalDigits53 (params: ["bits"], role: "diverge_view", export: false) {
+    = MESH {
+      LET b = MAX_INT(1, TO_I32(NUM_VAL(bits)));
+      LET hi = TRUNC_DIV(b, 10000);
+      LET lo = b - hi * 10000;
+      RETURN TRUNC_DIV(hi * 3010299957 + TRUNC_DIV(lo * 301030, 1000), 1000000) + 1;
+    }
+  }
+
+  > gradient fastOddPrimesUpto (params: ["limit"], role: "diverge_view", export: false) {
+    = MESH {
+      LET half = SAR_I32(limit, 1);
+      LET sv = NEW_U8(half + 1);
+      LET i = 1;
+      WHILE_BOUNDED((SHL_I32(i, 1) | 1) * (SHL_I32(i, 1) | 1) <= limit, 65536) {
+        IF (!sv[i]) {
+          LET p = SHL_I32(i, 1) | 1;
+          LET j = SAR_I32(p * p, 1);
+          WHILE_BOUNDED(j <= half, 131072) {
+            SET sv[j] = 1;
+            SET j = j + p;
+          }
+        }
+        SET i = i + 1;
+      }
+      LET out = [];
+      FOR k IN 1 ..= half {
+        IF (!sv[k]) {
+          CALL out.push(SHL_I32(k, 1) | 1);
+        }
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient prodTree (params: ["arr"], role: "diverge_view", export: false) {
+    = MESH {
+      LET Z = zintPort.ops;
+      IF (!arr || !arr.length) {
+        RETURN Z.Z1;
+      }
+      LET cur = [];
+      FOR i IN 0 ..< arr.length {
+        CALL cur.push(Z.from(arr[i]));
+      }
+      WHILE_BOUNDED(cur.length > 1, 64) {
+        LET nxt = [];
+        FOR j IN 0 ..< (cur.length - 1) STEP 2 {
+          CALL nxt.push(cur[j].mul(cur[j + 1]));
+        }
+        IF ((cur.length & 1) == 1) {
+          CALL nxt.push(cur[cur.length - 1]);
+        }
+        SET cur = nxt;
+      }
+      RETURN cur[0];
+    }
+  }
+
+  > gradient sqrtModPNum (params: ["aIn", "p"], role: "diverge_view") {
+    = MESH {
+      LET mp = zintPort.ops.modPowSafe53;
+      LET a = EUCLID_MOD(aIn, p);
+      IF (a == 0) {
+        RETURN 0;
+      }
+      IF (p == 2) {
+        RETURN a;
+      }
+      IF (mp(a, SHR_U32(p - 1, 1), p) != 1) {
+        RETURN null;
+      }
+      IF ((p & 3) == 3) {
+        RETURN mp(a, SHR_U32(p + 1, 2), p);
+      }
+      IF ((p & 7) == 5) {
+        LET twoA = (2 * a) % p;
+        LET v = mp(twoA, SHR_U32(p - 5, 3), p);
+        LET v2 = (v * v) % p;
+        LET inner = ((twoA * v2) % p + p - 1) % p;
+        RETURN (((a * v) % p) * inner) % p;
+      }
+      LET q = p - 1;
+      LET s = 0;
+      WHILE_BOUNDED((q & 1) == 0, 64) {
+        SET q = SHR_U32(q, 1);
+        SET s = s + 1;
+      }
+      LET z = 3;
+      WHILE_BOUNDED(mp(z, SHR_U32(p - 1, 1), p) == 1, 4096) {
+        SET z = z + 1;
+      }
+      LET m = s;
+      LET c = mp(z, q, p);
+      LET t = mp(a, q, p);
+      LET r = mp(a, SHR_U32(q + 1, 1), p);
+      WHILE_BOUNDED(t != 1, 64) {
+        LET i = 1;
+        LET tmp = (t * t) % p;
+        WHILE_BOUNDED(tmp != 1, 64) {
+          SET tmp = (tmp * tmp) % p;
+          SET i = i + 1;
+        }
+        LET b = mp(c, SHL_I32(1, m - i - 1), p);
+        SET m = i;
+        SET c = (b * b) % p;
+        SET t = (t * c) % p;
+        SET r = (r * b) % p;
+      }
+      RETURN r;
+    }
+  }
+
+  > gradient mulZ2 (params: ["u", "v"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET u0 = Z.from(u[0]);
+      LET u1 = Z.from(u[1]);
+      LET v0 = Z.from(v[0]);
+      LET v1 = Z.from(v[1]);
+      RETURN [u0.mul(v0).add(u1.mul(v1).shl(1)), u0.mul(v1).add(u1.mul(v0))];
+    }
+  }
+
+  > gradient normZ2 (params: ["u"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET u0 = Z.from(u[0]);
+      LET u1 = Z.from(u[1]);
+      RETURN u0.sqr().sub(u1.sqr().shl(1));
+    }
+  }
+
+  > gradient normSplitQuat (params: ["q"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET q0 = Z.from(q[0]);
+      LET q1 = Z.from(q[1]);
+      LET q2 = Z.from(q[2]);
+      LET q3 = Z.from(q[3]);
+      RETURN q0.sqr().add(q1.sqr()).sub(q2.sqr().add(q3.sqr()).shl(1));
+    }
+  }
+
+  > gradient reduceToTrack (params: ["aIn", "bIn"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET a = Z.from(aIn);
+      LET b = Z.from(bIn);
+      LET n = normZ2([a, b]);
+      IF (n.isZero()) {
+        RETURN [Z.Z0, Z.Z0];
+      }
+      IF (n.isNeg()) {
+        LET u = mulZ2([a, b], [Z.Z1, Z.Z1]);
+        SET a = u[0];
+        SET b = u[1];
+      }
+      IF (a.isNeg()) {
+        SET a = a.neg();
+        SET b = b.neg();
+      }
+      LET U_DN = [Z.fromNum(3), Z.fromNum(-2)];
+      LET U_UP = [Z.fromNum(3), Z.Z2];
+      WHILE_BOUNDED(b.shl(1).ge(a), 65536) {
+        LET d1 = mulZ2([a, b], U_DN);
+        SET a = d1[0];
+        SET b = d1[1];
+      }
+      WHILE_BOUNDED(b.shl(1).le(a.neg()), 65536) {
+        LET d2 = mulZ2([a, b], U_UP);
+        SET a = d2[0];
+        SET b = d2[1];
+      }
+      RETURN [a, b.isNeg() ? b.neg() : b];
+    }
+  }
+
+  > gradient divmodZ2 (params: ["u", "v"], role: "diverge_view") {
+    = MESH {
+      LET u0 = zintPort.ops.from(u[0]);
+      LET u1 = zintPort.ops.from(u[1]);
+      LET v0 = zintPort.ops.from(v[0]);
+      LET v1 = zintPort.ops.from(v[1]);
+      LET nv = normZ2([v0, v1]);
+      LET n0 = u0.mul(v0).sub(u1.mul(v1).shl(1));
+      LET n1 = u1.mul(v0).sub(u0.mul(v1));
+      IF (nv.isNeg()) {
+        SET n0 = n0.neg();
+        SET n1 = n1.neg();
+        SET nv = nv.neg();
+      }
+      LET twoNv = nv.shl(1);
+      LET q0 = !n0.isNeg() ? n0.shl(1).add(nv).div(twoNv) : n0.neg().shl(1).add(nv).div(twoNv).neg();
+      LET q1 = !n1.isNeg() ? n1.shl(1).add(nv).div(twoNv) : n1.neg().shl(1).add(nv).div(twoNv).neg();
+      LET qv = mulZ2([q0, q1], [v0, v1]);
+      RETURN [[q0, q1], [u0.sub(qv[0]), u1.sub(qv[1])]];
+    }
+  }
+
+  > gradient setBit96 (params: ["arr", "r"], role: "diverge_view", export: false) {
+    = MESH {
+      LET idx = SHR_U32(r, 5);
+      SET arr[idx] = arr[idx] | SHL_I32(1, r & 31);
+    }
+  }
+
+  > gradient hasBit96 (params: ["arr", "r"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN (SHR_U32(arr[SHR_U32(r, 5)], r & 31) & 1) != 0;
+    }
+  }
+
+  > gradient ensurePrimeTables (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      IF (PK_STATE.init != 0) {
+        RETURN PK_STATE;
+      }
+      LET Z = zintPort.ops;
+      LET Naf = nafPort.ops;
+      SET PK_STATE.wasmAlu = Z.wasmAlu;
+      SET PK_STATE.prothNtt = Z.prothNtt;
+      SET PK_STATE.ZInt = Z.ZInt;
+      SET PK_STATE.Z0 = Z.Z0;
+      SET PK_STATE.Z1 = Z.Z1;
+      SET PK_STATE.Z2 = Z.Z2;
+      SET PK_STATE.Z_M1 = Z.Z_M1;
+      SET PK_STATE.SMALL_Z = Z.SMALL_Z;
+      SET PK_STATE.nafCompat = {
+        canonicalizePairs: Naf.canonicalizePairs,
+        fromZIntPair: nafFromZIntPair,
+        chiral16: Naf.chiral16,
+        chiral16Pair: computeChiral16Tag
+      };
+      SET PK_STATE.all8Keystones = [
+        [0, 7, [Z.fromNum(3), Z.Z1], 3],
+        [1, 17, [Z.fromNum(5), Z.Z2], 11],
+        [2, 23, [Z.fromNum(5), Z.Z1], 5],
+        [3, 31, [Z.fromNum(7), Z.fromNum(3)], 23],
+        [4, 41, [Z.fromNum(7), Z.Z2], 65],
+        [5, 47, [Z.fromNum(7), Z.Z1], 7],
+        [6, 71, [Z.fromNum(11), Z.fromNum(5)], 59],
+        [7, 73, [Z.fromNum(9), Z.Z2], 41]
+      ];
+
+      LET axial = [];
+      LET totDrum = Z.Z2;
+      LET preSplit = [];
+      LET cList = [2, 8, 38, 68];
+      LET stAcc = Z.Z2;
+      FOR i IN 0 ..< DRUM_PRIMES.length {
+        LET q = DRUM_PRIMES[i];
+        LET bad = NEW_U32(3);
+        FOR ci IN 0 ..< 4 {
+          LET rm = cList[ci] % q;
+          IF (rm == 0) {
+            CALL setBit96(bad, 0);
+          } ELSE {
+            LET rt = sqrtModPNum(rm, q);
+            IF (rt != null) {
+              CALL setBit96(bad, rt);
+              CALL setBit96(bad, (q - rt) % q);
+            }
+          }
+        }
+        CALL axial.push([q, bad]);
+        SET totDrum = totDrum.mulSmall(q);
+        IF ((q & 7) == 1 || (q & 7) == 7) {
+          LET r2 = sqrtModPNum(2, q);
+          CALL preSplit.push([q, stAcc, r2, q - r2]);
+          SET stAcc = stAcc.mulSmall(q);
+        }
+      }
+      SET PK_STATE.axialTumblers = axial;
+      SET PK_STATE.totalPDrum = totDrum;
+      SET PK_STATE.preSplitTumblers = preSplit;
+
+      LET order = [0, 6];
+      LET seen = NEW_U8(64);
+      SET seen[0] = 1;
+      SET seen[6] = 1;
+      FOR b IN 0 ..< 16 {
+        FOR q4 IN 1 ..< 4 {
+          LET v = (b + 17 * q4) & 63;
+          IF (!seen[v]) {
+            SET seen[v] = 1;
+            CALL order.push(v);
+          }
+        }
+        LET v0 = (b + 1) & 63;
+        IF (!seen[v0]) {
+          SET seen[v0] = 1;
+          CALL order.push(v0);
+        }
+      }
+      FOR k IN 0 ..< 64 {
+        IF (!seen[k]) {
+          CALL order.push(k);
+        }
+      }
+      SET PK_STATE.pll64 = order;
+
+      LET qr17Mask = 0;
+      LET qr19Mask = 0;
+      FOR qk IN 1 ..< 9 {
+        SET qr17Mask = qr17Mask | SHL_I32(1, (qk * qk) % 17);
+      }
+      FOR qj IN 1 ..< 10 {
+        SET qr19Mask = qr19Mask | SHL_I32(1, (qj * qj) % 19);
+      }
+
+      LET oddPrimes = fastOddPrimesUpto(131072);
+      LET split16k = [];
+      LET hiS17 = [];
+      LET hiS3 = [];
+      LET hiS5 = [];
+      FOR pi IN 0 ..< oddPrimes.length {
+        LET p = oddPrimes[pi];
+        LET rem8 = p & 7;
+        IF (p < 7) {
+          CONTINUE;
+        }
+        IF (p <= 16384) {
+          IF (rem8 == 1 || rem8 == 7) {
+            CALL split16k.push([p, Z.modInvNum(sqrtModPNum(2, p), p)]);
+          }
+        } ELIF (p <= 65536) {
+          IF (rem8 == 1 || rem8 == 7) {
+            CALL hiS17.push(p);
+          }
+          LET pQr19 = (SAR_I32(qr19Mask, p % 19) & 1) != 0;
+          IF ((rem8 == 1 || rem8 == 7) == ((p & 3) == 1 ? pQr19 : (!pQr19))) {
+            CALL hiS3.push(p);
+          }
+          IF ((SAR_I32(qr17Mask, p % 17) & 1) != 0) {
+            CALL hiS5.push(p);
+          }
+        }
+      }
+      LET guardSplit = prodTree(hiS17);
+      SET PK_STATE.oddPrimes = oddPrimes;
+      SET PK_STATE.split16k = split16k;
+      SET PK_STATE.guardSplit = guardSplit;
+      SET PK_STATE.guardSec = { "1": guardSplit, "7": guardSplit, "3": prodTree(hiS3), "5": prodTree(hiS5) };
+      SET PK_STATE.init = 1;
+      CALL getCyc24RootPack(131072);
+      RETURN PK_STATE;
+    }
+  }
+
+  > gradient beamBaseX (params: ["halfB", "oddT", "seedOffset"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET st = ensurePrimeTables();
+      LET base = oddT ? Z.fromNum(43).shl(halfB - 5).add(Z.Z1) : Z.fromNum(3).shl(halfB - 2).add(Z.fromNum(3));
+      RETURN seedOffset ? base.add(st.totalPDrum.mulSmall(seedOffset).shl(6)) : base;
+    }
+  }
+
+  > gradient spinLockAxial (params: ["xBase"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET axial = ensurePrimeTables().axialTumblers;
+      LET x = Z.from(xBase);
+      LET stride = Z.Z2;
+      FOR i IN 0 ..< axial.length {
+        LET q = axial[i][0];
+        LET bad = axial[i][1];
+        LET r = x.modSmall(q);
+        LET sm = stride.modSmall(q);
+        LET clicks = 0;
+        WHILE_BOUNDED(hasBit96(bad, r), 128) {
+          SET r = r + sm;
+          IF (r >= q) {
+            SET r = r - q;
+          }
+          SET clicks = clicks + 1;
+        }
+        IF (clicks > 0) {
+          SET x = x.add(stride.mulSmall(clicks));
+        }
+        SET stride = stride.mulSmall(q);
+      }
+      RETURN x;
+    }
+  }
+
+  > gradient spinLockOrthZ (params: ["xOrth", "zInit"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET xo = Z.from(xOrth);
+      LET z = Z.from(zInit);
+      LET stride = Z.Z2;
+      FOR i IN 0 ..< ORTH_DRUM_PRIMES.length {
+        LET q = ORTH_DRUM_PRIMES[i];
+        LET xm = xo.modSmall(q);
+        LET inv2 = SAR_I32(q + 1, 1);
+        LET bad = NEW_U32(3);
+        IF (xm == 0) {
+          CALL setBit96(bad, 0);
+        } ELSE {
+          LET rta = sqrtModPNum((xm * xm * inv2) % q, q);
+          IF (rta != null) {
+            CALL setBit96(bad, rta);
+            CALL setBit96(bad, (q - rta) % q);
+          }
+        }
+        LET rhsB = ((xm * xm + 4) * inv2) % q;
+        IF (rhsB == 0) {
+          CALL setBit96(bad, 0);
+        } ELSE {
+          LET rtb = sqrtModPNum(rhsB, q);
+          IF (rtb != null) {
+            CALL setBit96(bad, rtb);
+            CALL setBit96(bad, (q - rtb) % q);
+          }
+        }
+        LET r = z.modSmall(q);
+        LET sm = stride.modSmall(q);
+        LET clicks = 0;
+        WHILE_BOUNDED(hasBit96(bad, r), 128) {
+          SET r = r - sm;
+          IF (r < 0) {
+            SET r = r + q;
+          }
+          SET clicks = clicks + 1;
+        }
+        IF (clicks > 0) {
+          SET z = z.sub(stride.mulSmall(clicks));
+        }
+        SET stride = stride.mulSmall(q);
+      }
+      RETURN [z, stride];
+    }
+  }
+
+  > gradient spinPinKeystone (params: ["xBase", "qPin", "rModQ2"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET st = ensurePrimeTables();
+      LET preSplit = st.preSplitTumblers;
+      LET xb = Z.from(xBase);
+      LET q2 = qPin * qPin;
+      LET remQ2 = xb.modSmall(q2);
+      LET clicks0 = (EUCLID_MOD(rModQ2 - remQ2, q2) * SHR_U32(q2 + 1, 1)) % q2;
+      LET x = xb.add(Z.fromNum(clicks0 * 2));
+      LET passed = false;
+      FOR i IN 0 ..< preSplit.length {
+        LET q = preSplit[i][0];
+        LET stAcc = preSplit[i][1];
+        LET r1 = preSplit[i][2];
+        LET r2 = preSplit[i][3];
+        IF (q == qPin) {
+          SET passed = true;
+          CONTINUE;
+        }
+        LET curSt = stAcc.mulSmall(passed ? qPin : q2);
+        LET rq = x.modSmall(q);
+        LET sq = curSt.modSmall(q);
+        LET clicks = 0;
+        WHILE_BOUNDED(rq == r1 || rq == r2, 128) {
+          SET rq = rq + sq;
+          IF (rq >= q) {
+            SET rq = rq - q;
+          }
+          SET clicks = clicks + 1;
+        }
+        IF (clicks > 0) {
+          SET x = x.add(curSt.mulSmall(clicks));
+        }
+      }
+      RETURN { xp: x, stK: st.totalPDrum.mulSmall(qPin) };
+    }
+  }
+
+  > gradient encodeUleb128 (params: ["val"], role: "diverge_view") {
+    = MESH {
+      LET v = TRUNC_INT(NUM_VAL(val) || 0);
+      LET out = [];
+      IF (v < 0) {
+        RAISE_ERR("Negative ULEB128");
+      }
+      WHILE_BOUNDED(true, 16) {
+        LET b = v & 127;
+        SET v = TRUNC_DIV(v, 128);
+        IF (v != 0) {
+          CALL out.push(b | 128);
+        } ELSE {
+          CALL out.push(b);
+          BREAK;
+        }
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient decodeUleb128 (params: ["bytes", "pos"], role: "diverge_view") {
+    = MESH {
+      LET p = pos || 0;
+      LET val = 0;
+      LET mult = 1;
+      WHILE_BOUNDED(true, 16) {
+        IF (p >= bytes.length) {
+          RAISE_ERR("Truncated ULEB128");
+        }
+        LET b = bytes[p];
+        SET p = p + 1;
+        SET val = val + (b & 127) * mult;
+        IF ((b & 128) == 0) {
+          RETURN [val, p];
+        }
+        SET mult = mult * 128;
+      }
+      RETURN [val, p];
+    }
+  }
+
+  > gradient bytesToHex (params: ["arr"], role: "diverge_view") {
+    = MESH {
+      LET s = "";
+      FOR i IN 0 ..< arr.length {
+        SET s = s + (arr[i] & 255).toString(16).padStart(2, "0");
+      }
+      RETURN s;
+    }
+  }
+
+  > gradient hexToBytes (params: ["hexStr"], role: "diverge_view") {
+    = MESH {
+      LET raw = stripHexPrefix(hexStr);
+      LET clean = "";
+      FOR i IN 0 ..< raw.length {
+        LET ch = raw.charAt(i);
+        IF (" _\n\r\t".indexOf(ch) < 0) {
+          SET clean = clean + ch;
+        }
+      }
+      IF (clean.length < 2 || (clean.length & 1) == 1) {
+        RAISE_ERR("Even hex length required");
+      }
+      LET out = NEW_U8(SAR_I32(clean.length, 1));
+      FOR j IN 0 ..< out.length {
+        LET v = PARSE_INT16(clean.slice(j * 2, j * 2 + 2));
+        IF (IS_NAN(v)) {
+          RAISE_ERR("Invalid hex");
+        }
+        SET out[j] = v;
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient packDescriptor (params: ["phaseOrKey", "sectorOrDir", "isKeystone", "targetBits", "tStep", "tag16"], role: "diverge_view") {
+    = MESH {
+      LET hdr = isKeystone
+        ? (16 | SHL_I32(sectorOrDir ? 1 : 0, 3) | (phaseOrKey & 7))
+        : (SHL_I32(SAR_I32(sectorOrDir, 1) & 3, 2) | (phaseOrKey & 3));
+      RETURN NEW_U8([SAR_I32(tag16, 8) & 255, tag16 & 255, hdr].concat(encodeUleb128(targetBits), encodeUleb128(tStep)));
+    }
+  }
+
+  > gradient decodeDescriptor (params: ["blob", "seedOffset"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      IF (blob.length < 5) {
+        RAISE_ERR("Descriptor < 5 bytes");
+      }
+      LET tag16 = SHL_I32(blob[0], 8) | blob[1];
+      LET hdr = blob[2];
+      LET u1 = decodeUleb128(blob, 3);
+      LET targetBits = u1[0];
+      LET u2 = decodeUleb128(blob, u1[1]);
+      LET tStep = u2[0];
+      IF (u2[1] != blob.length) {
+        RAISE_ERR("Trailing bytes in wire");
+      }
+      IF (hdr == 64) {
+        LET nExpP = targetBits;
+        IF (nExpP < 8 || nExpP > 131072) {
+          RAISE_ERR("Invalid Proth params");
+        }
+        IF (tag16 != 54529) {
+          LET stP = tStep;
+          LET kCompact = 513 + 2 * stP;
+          LET expTag = computeChiral16Tag(kCompact, nExpP);
+          IF (expTag == 54529) {
+            SET expTag = 54531;
+          }
+          IF (expTag != tag16) {
+            RAISE_ERR("Proth Chiral16 Mismatch");
+          }
+          LET pCandC = Z.fromNum(kCompact).shl(nExpP).add(Z.Z1);
+          RETURN {
+            prime: pCandC,
+            targetBits: pCandC.bitLength(),
+            tStep: stP,
+            kVal: kCompact,
+            tag16: tag16,
+            frameType: "Proth_" + kCompact + "*2^" + nExpP + "+1(0x40)",
+            coords: [Z.fromNum(kCompact), Z.shl1(nExpP)],
+            is2D: true
+          };
+        }
+        LET kValP = tStep;
+        IF ((kValP & 1) == 0) {
+          RAISE_ERR("Invalid Proth params");
+        }
+        LET pCand = Z.fromNum(kValP).shl(nExpP).add(Z.Z1);
+        RETURN {
+          prime: pCand,
+          targetBits: pCand.bitLength(),
+          tStep: kValP,
+          kVal: kValP,
+          tag16: tag16,
+          frameType: "Proth_" + kValP + "*2^" + nExpP + "+1(0x40)",
+          coords: [Z.fromNum(kValP), Z.shl1(nExpP)],
+          is2D: true
+        };
+      }
+      IF (hdr >= 68 && hdr <= 77) {
+        LET rIdxL = hdr - 68;
+        LET mExpL = targetBits;
+        LET qValL = tStep;
+        IF (mExpL < 4 || mExpL > 65536 || qValL < 1 || (qValL & 1) == 0) {
+          RAISE_ERR("Invalid L05 params");
+        }
+        LET aRL = L05_AR[rIdxL];
+        LET bRL = L05_BR[rIdxL];
+        LET xmL = Z.fromNum(3 * qValL).shl(mExpL);
+        LET aL05 = xmL.add(aRL);
+        LET bL05 = Z.fromNum(bRL);
+        IF (computeChiral16Tag(aL05, bL05) != tag16) {
+          RAISE_ERR("Chiral16 Mismatch");
+        }
+        LET pL05 = normZ2([aL05, bL05]);
+        RETURN {
+          prime: pL05,
+          targetBits: pL05.bitLength(),
+          tStep: qValL,
+          tag16: tag16,
+          frameType: "Rosetta_L05_" + L05_LBL[rIdxL] + "(0x" + hdr.toString(16) + ")",
+          coords: [aL05, bL05],
+          is2D: true
+        };
+      }
+      IF (hdr == 56) {
+        LET aExp38 = targetBits;
+        LET st38 = tStep;
+        IF (aExp38 < 1 || aExp38 > 32768) {
+          RAISE_ERR("Out-of-cone RevBa3 aExp");
+        }
+        LET kVal38 = 513 + 2 * st38;
+        LET Y38 = Z.fromNum(kVal38).shl(aExp38);
+        LET y2_38 = Y38.sqr();
+        LET y3_38 = y2_38.mul(Y38);
+        LET y4_38 = y2_38.sqr();
+        LET y5_38 = y4_38.mul(Y38);
+        LET y6_38 = y4_38.mul(y2_38);
+        LET u3_38 = y6_38.add(y4_38).add(y2_38).add(Z.Z1);
+        LET v3_38 = y5_38.add(y3_38).add(Y38);
+        IF (computeChiral16Tag(u3_38, v3_38) != tag16) {
+          RAISE_ERR("Chiral16 Mismatch");
+        }
+        LET n3_38 = normZ2([u3_38, v3_38]);
+        RETURN {
+          prime: n3_38,
+          targetBits: n3_38.bitLength(),
+          tStep: st38,
+          kVal: kVal38,
+          tag16: tag16,
+          frameType: "RevTape_Ba3_" + kVal38 + "*2^" + aExp38 + "(0x38)",
+          coords: [u3_38, v3_38],
+          is2D: true
+        };
+      }
+      IF (hdr == 55) {
+        LET aExp120 = targetBits;
+        LET st120 = tStep;
+        IF (aExp120 < 1 || aExp120 > 32768) {
+          RAISE_ERR("Out-of-cone Phi120 aExp");
+        }
+        LET kVal120 = 513 + 2 * st120;
+        LET Y120 = Z.fromNum(kVal120).shl(aExp120);
+        LET y2_12 = Y120.sqr();
+        LET y4_12 = y2_12.sqr();
+        LET y6_12 = y4_12.mul(y2_12);
+        LET y8_12 = y4_12.sqr();
+        LET y10_12 = y8_12.mul(y2_12);
+        LET y12_12 = y8_12.mul(y4_12);
+        LET y14_12 = y12_12.mul(y2_12);
+        LET y16_12 = y8_12.sqr();
+        LET X12 = y4_12;
+        LET X12_3 = y12_12;
+        LET X12_4 = y16_12;
+        LET X12_5 = X12_4.mul(X12);
+        LET X12_7 = X12_4.mul(X12_3);
+        LET X12_8 = X12_4.sqr();
+        LET phi120 = X12_8.add(X12_7).sub(X12_5).sub(X12_4).sub(X12_3).add(X12).add(Z.Z1);
+        LET trA120 = y16_12.add(y14_12).add(y12_12.shl(1)).add(y10_12.mulSmall(3)).add(y8_12.mulSmall(3)).add(y6_12.mulSmall(3)).add(y4_12.shl(1)).add(y2_12).add(Z.Z1);
+        LET trB120 = y14_12.add(y12_12).add(y10_12.shl(1)).add(y8_12.shl(1)).add(y6_12.shl(1)).add(y4_12.shl(1)).add(y2_12).add(Z.Z1).mul(Y120);
+        IF (computeChiral16Tag(trA120, trB120) != tag16) {
+          RAISE_ERR("Chiral16 Mismatch");
+        }
+        RETURN {
+          prime: phi120,
+          targetBits: phi120.bitLength(),
+          tStep: st120,
+          kVal: kVal120,
+          tag16: tag16,
+          frameType: "Pentadecet_Phi120_" + kVal120 + "*2^" + aExp120 + "(0x37)",
+          coords: [trA120, trB120],
+          is2D: true
+        };
+      }
+      IF (hdr == 54) {
+        LET aExp40 = targetBits;
+        LET st40 = tStep;
+        IF (aExp40 < 1 || aExp40 > 32768) {
+          RAISE_ERR("Out-of-cone Phi40 aExp");
+        }
+        LET kVal40 = 513 + 2 * st40;
+        LET Y40 = Z.fromNum(kVal40).shl(aExp40);
+        LET y2_40 = Y40.sqr();
+        LET y4_40 = y2_40.sqr();
+        LET y6_40 = y4_40.mul(y2_40);
+        LET y7_40 = y6_40.mul(Y40);
+        LET y8_40 = y4_40.sqr();
+        LET phi40 = y8_40.sqr().sub(y8_40.mul(y4_40)).add(y8_40).sub(y4_40).add(Z.Z1);
+        LET trA40 = y8_40.add(y6_40).sub(y4_40).add(y2_40).add(Z.Z1);
+        LET trB40 = y7_40.add(Y40);
+        IF (computeChiral16Tag(trA40, trB40) != tag16) {
+          RAISE_ERR("Chiral16 Mismatch");
+        }
+        RETURN {
+          prime: phi40,
+          targetBits: phi40.bitLength(),
+          tStep: st40,
+          kVal: kVal40,
+          tag16: tag16,
+          frameType: "SilverGolden_Phi40_" + kVal40 + "*2^" + aExp40 + "(0x36)",
+          coords: [trA40, trB40],
+          is2D: true
+        };
+      }
+      IF (hdr == 48) {
+        LET xbC = targetBits;
+        LET stC = tStep;
+        IF (xbC < 2 || xbC > 4096) {
+          RAISE_ERR("Out-of-cone Phi24 xb");
+        }
+        LET XC = Z.shl1(xbC - 1).add(2 + stC * 2);
+        LET x2C = XC.sqr();
+        LET x3C = x2C.mul(XC);
+        LET x4C = x2C.sqr();
+        LET phiC = x4C.sqr().sub(x4C).add(Z.Z1);
+        LET aC = x4C.add(x2C).add(Z.Z1);
+        LET bC = x3C.add(XC);
+        IF (computeChiral16Tag(aC, bC) != tag16) {
+          RAISE_ERR("Chiral16 Mismatch");
+        }
+        RETURN {
+          prime: phiC,
+          targetBits: phiC.bitLength(),
+          tStep: stC,
+          tag16: tag16,
+          frameType: "Cyclotomic_Phi24(0x30)",
+          coords: [aC, bC],
+          is2D: true
+        };
+      }
+      IF (hdr == 49 || hdr == 52 || hdr == 53) {
+        LET mSol = hdr == 49 ? 0 : (hdr == 52 ? 4 : 6);
+        LET maxExpS = SAR_I32(4096, mSol);
+        LET kBase = hdr == 49 ? 513 : 3;
+        LET aExpS = targetBits;
+        LET stS = tStep;
+        IF (aExpS < 1 || aExpS > maxExpS) {
+          RAISE_ERR("Out-of-cone Solinas aExp");
+        }
+        LET kValS = kBase + 2 * stS;
+        LET YSol = Z.fromNum(kValS).shl(aExpS);
+        FOR sqS IN 0 ..< mSol {
+          SET YSol = YSol.sqr();
+        }
+        LET y2S = YSol.sqr();
+        LET y3S = y2S.mul(YSol);
+        LET y4S = y2S.sqr();
+        LET phiS = y4S.sqr().sub(y4S).add(Z.Z1);
+        LET trAS = y4S.add(y2S).add(Z.Z1);
+        LET trBS = y3S.add(YSol);
+        IF (computeChiral16Tag(trAS, trBS) != tag16) {
+          RAISE_ERR("Chiral16 Mismatch");
+        }
+        RETURN {
+          prime: phiS,
+          targetBits: phiS.bitLength(),
+          tStep: stS,
+          tag16: tag16,
+          frameType: "Proven_Solinas_Phi" + SHL_I32(24, mSol) + "_" + kValS + "*2^" + aExpS + "(0x" + hdr.toString(16) + ")",
+          coords: [trAS, trBS],
+          is2D: true
+        };
+      }
+      IF (hdr == 50 || hdr == 51) {
+        LET mLvlT = hdr == 50 ? 4 : 6;
+        LET maxPowT = SAR_I32(4096, mLvlT);
+        LET aPowT = targetBits;
+        LET stT = tStep;
+        IF (aPowT < 1 || aPowT > maxPowT) {
+          RAISE_ERR("Out-of-cone Cyclotomic aPow");
+        }
+        LET YT = Z.shl1(aPowT).add(2 + stT * 2);
+        FOR sqT IN 0 ..< mLvlT {
+          SET YT = YT.sqr();
+        }
+        LET y2T = YT.sqr();
+        LET y3T = y2T.mul(YT);
+        LET y4T = y2T.sqr();
+        LET phiT = y4T.sqr().sub(y4T).add(Z.Z1);
+        LET trAT = y4T.add(y2T).add(Z.Z1);
+        LET trBT = y3T.add(YT);
+        IF (computeChiral16Tag(trAT, trBT) != tag16) {
+          RAISE_ERR("Chiral16 Mismatch");
+        }
+        RETURN {
+          prime: phiT,
+          targetBits: phiT.bitLength(),
+          tStep: stT,
+          tag16: tag16,
+          frameType: "Cyclotomic_Phi" + SHL_I32(24, mLvlT) + "(0x" + hdr.toString(16) + ")",
+          coords: [trAT, trBT],
+          is2D: true
+        };
+      }
+      IF (targetBits < 16 || targetBits > 131072) {
+        RAISE_ERR("Invalid target_bits");
+      }
+      LET halfB = SAR_I32(targetBits, 1);
+      LET oddT = (targetBits & 1) == 1;
+      IF ((SAR_I32(hdr, 5) & 1) == 1) {
+        IF ((hdr & 254) != 32) {
+          RAISE_ERR("Invalid Rim header");
+        }
+        LET isM = (hdr & 1) == 1;
+        LET kGen = halfB - 1;
+        LET aVal = isM ? Z.shl1(kGen + 1).sub(Z.Z1) : Z.shl1(kGen + 1).add(Z.Z1);
+        LET bVal = Z.shl1(kGen).sub(tStep);
+        IF (bVal.le(Z.Z0) || bVal.shl(1).ge(aVal) || !gcdBig(aVal, bVal).eq(Z.Z1)) {
+          RAISE_ERR("Non-canonical Track_N");
+        }
+        IF (computeChiral16Tag(aVal, bVal) != tag16) {
+          RAISE_ERR("Chiral16 Mismatch");
+        }
+        RETURN {
+          prime: normZ2([aVal, bVal]),
+          targetBits: targetBits,
+          tStep: tStep,
+          tag16: tag16,
+          frameType: isM ? "15:8_Rim_Mersenne(0x21)" : "15:8_Rim_Fermat(0x20)",
+          coords: [aVal, bVal],
+          is2D: true
+        };
+      }
+      LET xBase = beamBaseX(halfB, oddT, seedOffset || 0);
+      LET stTbl = ensurePrimeTables();
+      IF ((SAR_I32(hdr, 4) & 1) == 1) {
+        IF ((hdr & 240) != 16) {
+          RAISE_ERR("Invalid Keystone header");
+        }
+        LET kIdx = hdr & 7;
+        LET isRev = (SAR_I32(hdr, 3) & 1) == 1;
+        LET ks = stTbl.all8Keystones[kIdx];
+        LET pin = spinPinKeystone(xBase, ks[1], ks[3]);
+        LET stepK = pin.stK.mulSmall(tStep);
+        LET xt = isRev ? pin.xp.sub(stepK) : pin.xp.add(stepK);
+        LET dm = divmodZ2([xt, Z.Z1], ks[2]);
+        IF (!dm[1][0].isZero() || !dm[1][1].isZero()) {
+          RAISE_ERR("Keystone rem != 0");
+        }
+        LET trQ = reduceToTrack(dm[0][0], dm[0][1]);
+        IF (computeChiral16Tag(trQ[0], trQ[1]) != tag16) {
+          RAISE_ERR("Chiral16 Mismatch");
+        }
+        RETURN {
+          prime: normZ2(trQ),
+          targetBits: targetBits,
+          tStep: tStep,
+          tag16: tag16,
+          frameType: "Keystone_" + ks[1] + "(0x" + hdr.toString(16) + ")",
+          coords: trQ,
+          is2D: true
+        };
+      }
+      IF ((hdr & 240) != 0) {
+        RAISE_ERR("Unknown SISO frame header");
+      }
+      LET phId = hdr & 3;
+      LET secId = SHL_I32(SAR_I32(hdr, 2) & 3, 1) | 1;
+      LET q4 = null;
+      LET tPt = null;
+      IF (phId <= 1) {
+        LET xl = spinLockAxial(xBase);
+        LET stepD = stTbl.totalPDrum.mulSmall(tStep);
+        LET xh = phId == 0 ? xl.add(stepD) : xl.sub(stepD);
+        IF (secId == 7) {
+          SET q4 = [xh, Z.Z0, Z.Z1, Z.Z0];
+        } ELIF (secId == 1) {
+          SET q4 = [xh, Z.Z0, Z.Z2, Z.Z0];
+        } ELIF (secId == 3) {
+          SET q4 = [xh, Z.fromNum(6), Z.fromNum(6), Z.Z1];
+        } ELSE {
+          SET q4 = [xh, Z.Z0, Z.fromNum(5), Z.fromNum(3)];
+        }
+        SET tPt = [xh, Z.Z1];
+      } ELSE {
+        LET kRim = halfB + (oddT ? 1 : 0);
+        LET xo = phId == 2 ? Z.shl1(kRim).add(Z.Z1) : Z.shl1(kRim).sub(Z.Z1);
+        LET zI = Z.shl1(kRim - 1).sub((secId == 3 || secId == 7) ? 1 : 2);
+        LET orth = spinLockOrthZ(xo, zI);
+        LET zc = orth[0].sub(orth[1].mulSmall((tStep || 0) + (seedOffset || 0) * 128));
+        IF (zc.le(Z.Z0)) {
+          RAISE_ERR("Out-of-cone z_c <= 0");
+        }
+        SET q4 = [xo, (secId == 1 || secId == 7) ? Z.Z0 : Z.Z2, zc, Z.Z0];
+        SET tPt = [xo, zc];
+      }
+      LET mix = ((SHL_I32(phId, 2) | (SAR_I32(secId, 1) & 3)) * 40503) & 65535;
+      IF (((computeChiral16Tag(tPt[0], tPt[1]) ^ mix) & 65535) != tag16) {
+        RAISE_ERR("Chiral16 Mismatch");
+      }
+      RETURN {
+        prime: normSplitQuat(q4),
+        targetBits: targetBits,
+        tStep: tStep,
+        tag16: tag16,
+        frameType: "Sector_" + secId + "_" + PHASE_LABELS[phId],
+        coords: q4,
+        is2D: false
+      };
+    }
+  }
+
+  > gradient packMersenneMode3 (params: ["P"], role: "diverge_view") {
+    = MESH {
+      LET exp = NUM_VAL(P);
+      IF (!IS_INT(exp) || exp < 3 || (exp & 1) == 0) {
+        RAISE_ERR("Exponent P must be odd >= 3");
+      }
+      LET bytes = NEW_U8([3].concat(encodeUleb128(1), encodeUleb128(exp - 2), [158]));
+      RETURN {
+        exponent: exp,
+        hex: bytesToHex(bytes),
+        payloadBits: (bytes.length - 1) * 8 - 1,
+        wireBytes: bytes.length,
+        approxDigits: approxDecimalDigits53(exp)
+      };
+    }
+  }
+
+  > gradient decodeMersenneMode3 (params: ["blob"], role: "diverge_view") {
+    = MESH {
+      IF (blob.length < 4 || blob[0] != 3) {
+        RAISE_ERR("Not Mode-3 (0x03)");
+      }
+      LET u1 = decodeUleb128(blob, 1);
+      LET u2 = decodeUleb128(blob, u1[1]);
+      IF (u1[0] != 1 || u2[1] != blob.length - 1 || blob[u2[1]] != 158) {
+        RAISE_ERR("Corrupted Mode-3 tail");
+      }
+      LET P = u2[0] + 2;
+      RETURN {
+        exponent: P,
+        payloadBits: (blob.length - 1) * 8 - 1,
+        approxDigits: approxDecimalDigits53(P)
+      };
+    }
+  }
+
+  > gradient jacobiSym (params: ["aIn", "nIn"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET n = Z.from(nIn);
+      LET a = Z.from(aIn).pyMod(n);
+      LET res = 1;
+      WHILE_BOUNDED(!a.isZero(), 131072) {
+        LET tz = a.ctz();
+        IF (tz > 0) {
+          SET a = a.shr(tz);
+          LET nr8 = n.mod8();
+          IF ((tz & 1) == 1 && (nr8 == 3 || nr8 == 5)) {
+            SET res = -res;
+          }
+        }
+        IF (a.mod4() == 3 && n.mod4() == 3) {
+          SET res = -res;
+        }
+        IF (a.d.length == 1) {
+          LET au = TO_U32(a.d[0]);
+          IF (au == 1) {
+            RETURN res;
+          }
+          LET nu = au;
+          LET ru = n.modSmall(au);
+          WHILE_BOUNDED(ru != 0, 128) {
+            LET tz2 = 31 - CLZ32(ru & (-ru));
+            IF (tz2 > 0) {
+              SET ru = SHR_U32(ru, tz2);
+              LET n8 = nu & 7;
+              IF ((tz2 & 1) == 1 && (n8 == 3 || n8 == 5)) {
+                SET res = -res;
+              }
+            }
+            IF ((ru & 3) == 3 && (nu & 3) == 3) {
+              SET res = -res;
+            }
+            LET t2 = nu % ru;
+            SET nu = ru;
+            SET ru = t2;
+          }
+          RETURN nu == 1 ? res : 0;
+        }
+        LET t = n.mod(a);
+        SET n = a;
+        SET a = t;
+      }
+      RETURN n.eq(Z.Z1) ? res : 0;
+    }
+  }
+
+  > gradient solinasTrinomialPow (params: ["baseSmall", "expIn", "pIn"], role: "diverge_view") {
+    = MESH {
+      LET ctx = createMontCtx(pIn);
+      RETURN ctx.fromMont(ctx.powSmall(baseSmall, expIn));
+    }
+  }
+
+  > gradient certifyPrime (params: ["nIn", "fastSpp2Only"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET n = Z.from(nIn);
+      IF (n.lt(Z.Z2)) {
+        RETURN false;
+      }
+      IF (n.d.length == 1 && TO_U32(n.d[0]) < 64) {
+        LET v0 = TO_U32(n.d[0]);
+        RETURN v0 == 2 || SMALL_PRIMES_64_NUM.indexOf(v0) >= 0;
+      }
+      IF (!n.isOdd()) {
+        RETURN false;
+      }
+      LET nb = n.bitLength();
+      IF (nb <= 64) {
+        FOR i IN 0 ..< SMALL_PRIMES_64_NUM.length {
+          LET sp = SMALL_PRIMES_64_NUM[i];
+          IF (n.eq(sp)) {
+            RETURN true;
+          }
+          IF (n.modSmall(sp) == 0) {
+            RETURN false;
+          }
+        }
+        LET ctx64 = createMontCtx(n);
+        LET d64 = n.sub(Z.Z1);
+        LET s64 = d64.ctz();
+        SET d64 = d64.shr(s64);
+        FOR bi IN 0 ..< DET_MR64_BASES_NUM.length {
+          LET aNum = DET_MR64_BASES_NUM[bi];
+          IF (n.le(aNum) && n.modSmall(aNum) == 0) {
+            CONTINUE;
+          }
+          LET aM = ctx64.toMont(aNum);
+          IF (aM.isZero()) {
+            CONTINUE;
+          }
+          LET x = ctx64.powMont(aM, d64, aNum == 2);
+          IF (x.eq(ctx64.oneM) || x.eq(ctx64.negOneM)) {
+            CONTINUE;
+          }
+          LET ok = false;
+          FOR r IN 0 ..< (s64 - 1) {
+            SET x = ctx64.sqr(x);
+            IF (x.eq(ctx64.negOneM)) {
+              SET ok = true;
+              BREAK;
+            }
+            IF (x.eq(ctx64.oneM)) {
+              BREAK;
+            }
+          }
+          IF (!ok) {
+            RETURN false;
+          }
+        }
+        RETURN true;
+      }
+      FOR ci IN 0 ..< PRIM_CHUNKS_61.length {
+        LET pc = PRIM_CHUNKS_61[ci];
+        IF (gcdNum32(n.modSmall(pc), pc) != 1) {
+          RETURN false;
+        }
+      }
+      LET ctx = createMontCtx(n);
+      LET dMr = n.sub(Z.Z1);
+      LET sMr = dMr.ctz();
+      SET dMr = dMr.shr(sMr);
+      LET xm = ctx.powSmall(2, dMr);
+      IF (!xm.eq(ctx.oneM) && !xm.eq(ctx.negOneM)) {
+        LET okM = false;
+        FOR rm IN 0 ..< (sMr - 1) {
+          SET xm = ctx.sqr(xm);
+          IF (xm.eq(ctx.negOneM)) {
+            SET okM = true;
+            BREAK;
+          }
+          IF (xm.eq(ctx.oneM)) {
+            BREAK;
+          }
+        }
+        IF (!okM) {
+          RETURN false;
+        }
+      }
+      IF (fastSpp2Only) {
+        RETURN true;
+      }
+      LET pTr = 3;
+      WHILE_BOUNDED(true, 1024) {
+        LET disc = pTr * pTr - 4;
+        LET j = jacobiSym(disc, n);
+        IF (j == -1) {
+          BREAK;
+        }
+        IF (j == 0) {
+          RETURN n.eq(disc);
+        }
+        IF (pTr == 9) {
+          LET sq = isqrt(n);
+          IF (sq.sqr().eq(n)) {
+            RETURN false;
+          }
+        }
+        SET pTr = pTr + 1;
+      }
+      LET dLuc = n.add(Z.Z1);
+      LET sLuc = dLuc.ctz();
+      SET dLuc = dLuc.shr(sLuc);
+      LET pM = ctx.toMont(pTr);
+      LET pair = ctx.lucasChainPairFromM(pM, dLuc);
+      LET vk = pair[0];
+      LET vk1 = pair[1];
+      IF (vk.isZero() || ctx.add(vk1, vk1).eq(ctx.mul(pM, vk))) {
+        RETURN true;
+      }
+      FOR rL IN 0 ..< (sLuc - 1) {
+        SET vk = ctx.sub(ctx.sqr(vk), ctx.twoM);
+        IF (vk.isZero()) {
+          RETURN true;
+        }
+      }
+      RETURN false;
+    }
+  }
+
+  > gradient healSisoWireBlob (params: ["rawBytes"], role: "ecc_healer") {
+    ? DAMPER {
+      LET Z = zintPort.ops;
+      LET s0Max = (rawBytes.length >= 3 && rawBytes[2] >= 32) ? 1 : 16;
+      FOR s0 IN 0 ..< s0Max {
+        LET ok0 = false;
+        LET d0 = null;
+        TRY {
+          SET d0 = decodeDescriptor(rawBytes, s0);
+          SET ok0 = certifyPrime(d0.prime, d0.targetBits >= 4096);
+        } CATCH (err0) {
+          SET ok0 = false;
+        }
+        IF (ok0) {
+          RETURN { healedBytes: NEW_U8(rawBytes), decoded: d0, flippedByte: -1, flippedBit: -1 };
+        }
+      }
+      FOR sTry IN 0 ..< 4 {
+        FOR bIdx IN 0 ..< rawBytes.length {
+          FOR bit IN 0 ..< 8 {
+            LET trial = NEW_U8(rawBytes);
+            SET trial[bIdx] = trial[bIdx] ^ SHL_I32(1, bit);
+            IF (sTry > 0 && trial.length >= 3 && trial[2] >= 32) {
+              CONTINUE;
+            }
+            LET okH = false;
+            LET dec = null;
+            TRY {
+              SET dec = decodeDescriptor(trial, sTry);
+              LET pBits = dec.prime.bitLength();
+              LET isKs = (SAR_I32(trial[2], 4) & 1) == 1;
+              LET bitsOk = isKs ? (pBits >= dec.targetBits - 8 && pBits <= dec.targetBits) : (pBits == dec.targetBits);
+              IF (dec.prime.gt(Z.Z2) && bitsOk && certifyPrime(dec.prime, dec.targetBits >= 4096)) {
+                SET okH = true;
+              }
+            } CATCH (errH) {
+              SET okH = false;
+            }
+            IF (okH) {
+              RETURN { healedBytes: trial, decoded: dec, flippedByte: bIdx, flippedBit: bit };
+            }
+          }
+        }
+      }
+      RAISE_ERR("No valid 1-bit Chiral16 + prime neighbor found.");
+    }
+  }
+
+  > gradient fractalProdRemFilter (params: ["cands", "primGuardIn"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET n = cands.length;
+      LET primGuard = Z.from(primGuardIn);
+      IF (n == 0 || primGuard.le(Z.Z1)) {
+        RETURN cands;
+      }
+      IF (n <= 2) {
+        LET outSmall = [];
+        FOR s IN 0 ..< n {
+          IF (gcdBig(cands[s].cand, primGuard).eq(Z.Z1)) {
+            CALL outSmall.push(cands[s]);
+          }
+        }
+        RETURN outSmall;
+      }
+      LET baseLvl = [];
+      FOR c0 IN 0 ..< n {
+        CALL baseLvl.push(Z.from(cands[c0].cand));
+      }
+      LET levels = [baseLvl];
+      LET cur = baseLvl;
+      WHILE_BOUNDED(cur.length > 1, 64) {
+        LET nxt = [];
+        FOR i IN 0 ..< (cur.length - 1) STEP 2 {
+          CALL nxt.push(cur[i].mul(cur[i + 1]));
+        }
+        IF ((cur.length & 1) == 1) {
+          CALL nxt.push(cur[cur.length - 1]);
+        }
+        CALL levels.push(nxt);
+        SET cur = nxt;
+      }
+      LET rems = [primGuard.mod(levels[levels.length - 1][0])];
+      FOR li DOWN (levels.length - 2) ..= 0 {
+        LET nodes = levels[li];
+        LET nl = nodes.length;
+        LET nxtR = [];
+        FOR idx IN 0 ..< rems.length {
+          LET rp = rems[idx];
+          LET k2 = SHL_I32(idx, 1);
+          CALL nxtR.push(rp.mod(nodes[k2]));
+          IF (k2 + 1 < nl) {
+            CALL nxtR.push(rp.mod(nodes[k2 + 1]));
+          }
+        }
+        SET rems = nxtR;
+      }
+      LET out = [];
+      FOR f IN 0 ..< n {
+        IF (gcdBig(cands[f].cand, rems[f]).eq(Z.Z1)) {
+          CALL out.push(cands[f]);
+        }
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient resolveCycSieveLimit (params: ["bits", "gearOverride"], role: "diverge_view") {
+    = MESH {
+      LET g = NUM_VAL(gearOverride) || 0;
+      IF (g >= 16384) {
+        RETURN MIN_INT(67108864, TRUNC_INT(g));
+      }
+      IF (bits <= 1536) {
+        RETURN 131072;
+      }
+      IF (bits <= 3072) {
+        RETURN 524288;
+      }
+      IF (bits <= 6144) {
+        RETURN 1048576;
+      }
+      IF (bits <= 12288) {
+        RETURN 4194304;
+      }
+      IF (bits <= 24576) {
+        RETURN 16777216;
+      }
+      RETURN 33554432;
+    }
+  }
+
+  > gradient injectSharedCyc24Pack (params: ["limit", "uint32Data"], role: "diverge_view") {
+    = MESH {
+      IF (!uint32Data || PK_STATE.cycMaxLimit >= limit) {
+        RETURN;
+      }
+      SET PK_STATE.cycMaxLimit = limit;
+      SET PK_STATE.cycData = uint32Data;
+      SET PK_STATE.cycCount = TRUNC_DIV(uint32Data.length, 5);
+    }
+  }
+
+  > gradient getCyc24RootPack (params: ["targetLimit"], role: "diverge_view") {
+    = MESH {
+      LET mp = zintPort.ops.modPowSafe53;
+      LET lim = CLAMP_INT(NUM_VAL(targetLimit) || 131072, 131072, 67108864);
+      IF (PK_STATE.cycData && PK_STATE.cycMaxLimit >= lim) {
+        LET arr = PK_STATE.cycData;
+        LET lo = 0;
+        LET hi = PK_STATE.cycCount;
+        WHILE_BOUNDED(lo < hi, 64) {
+          LET mid = SHR_U32(lo + hi, 1);
+          IF (arr[mid * 5] <= lim) {
+            SET lo = mid + 1;
+          } ELSE {
+            SET hi = mid;
+          }
+        }
+        RETURN { data: arr, count: lo, limit: lim };
+      }
+      LET half = SHR_U32(lim, 1);
+      LET sv = NEW_U8(SHR_U32(half, 3) + 1);
+      LET i = 1;
+      WHILE_BOUNDED((SHL_I32(i, 1) | 1) * (SHL_I32(i, 1) | 1) <= lim, 32768) {
+        IF ((sv[SHR_U32(i, 3)] & SHL_I32(1, i & 7)) == 0) {
+          LET p0 = SHL_I32(i, 1) | 1;
+          LET j = SHR_U32(p0 * p0, 1);
+          WHILE_BOUNDED(j <= half, 33554432) {
+            LET jb = SHR_U32(j, 3);
+            SET sv[jb] = sv[jb] | SHL_I32(1, j & 7);
+            SET j = j + p0;
+          }
+        }
+        SET i = i + 1;
+      }
+      LET pList = [];
+      FOR k IN 12 ..= half STEP 12 {
+        IF ((sv[SHR_U32(k, 3)] & SHL_I32(1, k & 7)) == 0) {
+          CALL pList.push(SHL_I32(k, 1) | 1);
+        }
+      }
+      LET pack = NEW_U32(pList.length * 5);
+      FOR idx IN 0 ..< pList.length {
+        LET p = pList[idx];
+        LET e24 = TRUNC_DIV(p - 1, 24);
+        LET g = 2;
+        LET r = 1;
+        LET r2 = 1;
+        LET r4 = 1;
+        WHILE_BOUNDED(true, 4096) {
+          SET r = mp(g, e24, p);
+          SET r2 = (r * r) % p;
+          SET r4 = (r2 * r2) % p;
+          IF (((r4 * r4) % p - r4 + 1 + p) % p == 0) {
+            BREAK;
+          }
+          SET g = g + 1;
+        }
+        LET r5 = (r * r4) % p;
+        LET r7 = (r5 * r2) % p;
+        LET r11 = (r7 * r4) % p;
+        LET b5 = idx * 5;
+        SET pack[b5] = p;
+        SET pack[b5 + 1] = r;
+        SET pack[b5 + 2] = r5;
+        SET pack[b5 + 3] = r7;
+        SET pack[b5 + 4] = r11;
+      }
+      SET PK_STATE.cycMaxLimit = lim;
+      SET PK_STATE.cycData = pack;
+      SET PK_STATE.cycCount = pList.length;
+      RETURN { data: pack, count: pList.length, limit: lim };
+    }
+  }
+
+  > gradient extract6RingMasksFromBlk (params: ["blk", "segBase", "st"], role: "diverge_view") {
+    = MESH {
+      LET winOrbit = TRUNC_DIV(st, 64);
+      LET out = [];
+      FOR r IN 0 ..< 6 {
+        LET orb = MAX_INT(0, winOrbit - (5 - r));
+        LET baseStep = orb * 64;
+        LET lo = 0;
+        LET hi = 0;
+        FOR slot IN 0 ..< 64 {
+          LET idx = (baseStep + slot) - segBase;
+          LET alive = (idx >= 0 && idx < blk.length) ? (blk[idx] == 0) : (((slot + orb) & 1) == 1);
+          IF (alive) {
+            IF (slot < 32) {
+              SET lo = TO_U32(lo | SHL_I32(1, slot));
+            } ELSE {
+              SET hi = TO_U32(hi | SHL_I32(1, slot - 32));
+            }
+          }
+        }
+        CALL out.push(u64ToHex16(lo, hi));
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient factorSmallOddInt (params: ["kVal"], role: "diverge_view") {
+    = MESH {
+      LET qs = [];
+      LET d = 3;
+      LET n = kVal;
+      WHILE_BOUNDED(d * d <= n, 65536) {
+        IF (n % d == 0) {
+          CALL qs.push(d);
+          WHILE_BOUNDED(n % d == 0, 64) {
+            SET n = TRUNC_DIV(n, d);
+          }
+        }
+        SET d = d + 2;
+      }
+      IF (n > 1) {
+        CALL qs.push(n);
+      }
+      RETURN qs;
+    }
+  }
+
+  > gradient cmpZ2Num (params: ["a", "b", "c", "d"], role: "diverge_view") {
+    = MESH {
+      RETURN z2Port.ops.cmpZ2(a, b, c, d);
+    }
+  }
+
+  > gradient satAtLeastPreload (params: ["used", "cap"], role: "diverge_view") {
+    = MESH {
+      LET PllOps = s20Port.ops;
+      IF (PllOps && TYPEOF(PllOps.satAtLeastPreload) == "function") {
+        RETURN PllOps.satAtLeastPreload(used, cap);
+      }
+      LET u = TRUNC_INT(used);
+      LET c = TRUNC_INT(cap);
+      IF (c <= 0) {
+        RETURN u >= 0;
+      }
+      IF (u <= 0) {
+        RETURN false;
+      }
+      LET s = u + c;
+      RETURN (s * s) >= (2 * c * c);
+    }
+  }
+
+  > gradient satAtLeastGearUp (params: ["used", "cap"], role: "diverge_view") {
+    = MESH {
+      LET PllOps = s20Port.ops;
+      IF (PllOps && TYPEOF(PllOps.satAtLeastGearUp) == "function") {
+        RETURN PllOps.satAtLeastGearUp(used, cap);
+      }
+      LET u = TRUNC_INT(used);
+      LET c = TRUNC_INT(cap);
+      IF (c <= 0 || u >= c) {
+        RETURN true;
+      }
+      IF (u <= 0) {
+        RETURN false;
+      }
+      LET d = 6 * c - u;
+      RETURN (32 * c * c) >= (d * d);
+    }
+  }
+
+  > gradient dcZ2ToCenti (params: ["dcA", "dcB"], role: "diverge_view") {
+    = MESH {
+      LET PllOps = s20Port.ops;
+      IF (PllOps && TYPEOF(PllOps.dcZ2ToCenti) == "function") {
+        RETURN PllOps.dcZ2ToCenti(dcA, dcB);
+      }
+      IF (dcA == 0 && dcB == 0) {
+        RETURN 0;
+      }
+      LET sA = 10 * dcA;
+      LET sB = 10 * dcB;
+      LET lo = -100;
+      LET hi = 100;
+      WHILE_BOUNDED(lo < hi, 16) {
+        LET mid = SAR_I32(lo + hi + 1, 1);
+        IF (cmpZ2Num(sA, sB, 2 * mid - 1, 0) >= 0) {
+          SET lo = mid;
+        } ELSE {
+          SET hi = mid - 1;
+        }
+      }
+      RETURN lo;
+    }
+  }
+
+  > gradient stepZ2DcFwdZ (params: ["dcPair", "amp20"], role: "reversible_fwd") {
+    % LEVER {
+      LET Z = zintPort.ops;
+      LET PllOps = s20Port.ops;
+      IF (PllOps && TYPEOF(PllOps.stepDcFwd) == "function") {
+        LET rF = PllOps.stepDcFwd({ dc: [Z.from(dcPair[0]), Z.from(dcPair[1])], amp: TRUNC_INT(amp20) });
+        RETURN [Z.from(rF.dc[0]), Z.from(rF.dc[1])];
+      }
+      LET a = Z.from(dcPair[0]);
+      LET b = Z.from(dcPair[1]);
+      LET ampZ = Z.fromNum(TRUNC_INT(amp20));
+      RETURN [b.shl(2).sub(a.shl(1)).add(ampZ.mulSmall(3)), a.shl(1).sub(b.shl(1)).sub(ampZ.shl(1))];
+    }
+  }
+
+  > gradient stepZ2DcRevZ (params: ["dcPair", "amp20"], role: "reversible_rev") {
+    % LEVER {
+      LET Z = zintPort.ops;
+      LET PllOps = s20Port.ops;
+      IF (PllOps && TYPEOF(PllOps.stepDcRev) == "function") {
+        LET rR = PllOps.stepDcRev({ dc: [Z.from(dcPair[0]), Z.from(dcPair[1])], amp: TRUNC_INT(amp20) });
+        RETURN [Z.from(rR.dc[0]), Z.from(rR.dc[1])];
+      }
+      LET na = Z.from(dcPair[0]);
+      LET nb = Z.from(dcPair[1]);
+      LET ampZ = Z.fromNum(TRUNC_INT(amp20));
+      RETURN [na.add(nb.shl(1)).add(ampZ).shr(1), na.add(nb).sub(ampZ).shr(1)];
+    }
+  }
+
+  > gradient encodePrimeWireSpec (params: ["spec"], role: "bijective_codec", primary: "encode", export: false) {
+    % LEVER {
+      LET kVal = spec.kVal;
+      LET nExp = spec.nExp;
+      LET st = TRUNC_DIV(kVal - 513, 2);
+      LET tag = computeChiral16Tag(kVal, nExp);
+      IF (tag == 54529) {
+        SET tag = 54531;
+      }
+      RETURN NEW_U8([SAR_I32(tag, 8) & 255, tag & 255, 64].concat(encodeUleb128(nExp), encodeUleb128(st)));
+    }
+  }
+
+  > gradient decodePrimeWireBytes (params: ["wireBytes"], role: "bijective_codec", primary: "decode", export: false) {
+    % LEVER {
+      LET d = decodeDescriptor(wireBytes, 0);
+      RETURN { kVal: d.kVal, nExp: d.coords[1].ctz(), prime: d.prime, tag16: d.tag16 };
+    }
+  }
+
+  > gradient packSpecialFormWire (params: ["hdrIn", "expIn", "stepIn"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET hdr = TRUNC_INT(hdrIn) & 255;
+      LET exp = MAX_INT(1, TRUNC_INT(expIn));
+      LET step = MAX_INT(1, TRUNC_INT(stepIn));
+      IF (hdr == 64) {
+        LET kVal = 513 + 2 * step;
+        LET tagP = computeChiral16Tag(kVal, exp);
+        IF (tagP == 54529) {
+          SET tagP = 54531;
+        }
+        RETURN NEW_U8([SAR_I32(tagP, 8) & 255, tagP & 255, 64].concat(encodeUleb128(exp), encodeUleb128(step)));
+      }
+      IF (hdr >= 68 && hdr <= 77) {
+        LET rIdx = hdr - 68;
+        LET qOdd = (step & 1) == 1 ? step : (step + 1);
+        LET aR = L05_AR[rIdx];
+        LET bR = L05_BR[rIdx];
+        LET aL = Z.fromNum(3 * qOdd).shl(exp).add(aR);
+        LET bL = Z.fromNum(bR);
+        LET tagL = computeChiral16Tag(aL, bL);
+        RETURN NEW_U8([SAR_I32(tagL, 8) & 255, tagL & 255, hdr].concat(encodeUleb128(exp), encodeUleb128(qOdd)));
+      }
+      IF (hdr == 49) {
+        LET kSol = 513 + 2 * step;
+        LET Y = Z.fromNum(kSol).shl(exp);
+        LET y2 = Y.sqr();
+        LET y3 = y2.mul(Y);
+        LET y4 = y2.sqr();
+        LET aSol = y4.add(y2).add(Z.Z1);
+        LET bSol = y3.add(Y);
+        LET tagS = computeChiral16Tag(aSol, bSol);
+        RETURN NEW_U8([SAR_I32(tagS, 8) & 255, tagS & 255, 49].concat(encodeUleb128(exp), encodeUleb128(step)));
+      }
+      RAISE_RANGE("packSpecialFormWire: unsupported header 0x" + hdr.toString(16));
+    }
+  }
+
+  ! breaker prime_wire_proofs {
+    runtime_checks {
+      LET Z = zintPort.ops;
+      LET nExp = 64;
+      LET foundSt = -1;
+      LET foundK = 0;
+      FOR st IN 0 ..< 64 {
+        LET k = 513 + 2 * st;
+        LET cand = Z.fromNum(k).shl(nExp).add(Z.Z1);
+        IF (certifyPrime(cand, false)) {
+          SET foundSt = st;
+          SET foundK = k;
+          BREAK;
+        }
+      }
+      ASSERT foundSt >= 0;
+      LET w = encodePrimeWireSpec({ kVal: foundK, nExp: nExp });
+      LET bad = FROM_U8(w);
+      SET bad[w.length - 1] = bad[w.length - 1] ^ 2;
+      LET healed = healSisoWireBlob(bad);
+      LET dcF = stepZ2DcFwdZ([0, 0], 17);
+      LET dcR = stepZ2DcRevZ(dcF, 17);
+      ASSERT dcR && dcR[0].isZero() && dcR[1].isZero();
+      ASSERT healed.flippedByte == (w.length - 1) && healed.decoded.kVal == foundK;
+    }
+  }
+  SEAL LEN:71911 | BLK:256 | CRC16:0xCC85 | F257:248 | F65537:20782 | ECC62:0UJ3ME9AC9x7Cqf6a6BmPDcJBbf7ub2Jk5kWBuH3rHD7IF2e1KG7A8G6Z3DG98bCjO07XAwM5yfActE7BEMg6tSAXgBlgEegEB37112BAFQo8q9DWB6YMCFRCjtD6k3FwFqm5pp0GnCtxCm417pBeK28S2Ky4Uq5k97eN7cdATK8y3Gn0A1B8lHC1a5oc9Og2HB2ZdFYeFAv5qRBNt6IPCaH0FAG3E80Y36CAbmE4iGjo6FGCmLCpXCtpDD2A748Ii5QD2nEB7o6jr0Z42i38159Cq1xIA2N7suH1qE1cAfNABjFFR7VNEQo0UIASyEs6GwhCAeDPs99b5Bi0ysG2086Y3so0N34cu7lQ6hSFrmD1w8f1AbeFB95GD8Wl3MO4Tn9q09I50UCGzU66O55AEJV0hB5wZ6wmBNYGRwAoqH1v8Z94CL5NG8SC4d79byAy8C0eDON8k720fFT69kQ6OG2xmB1iGqSDbEAmbEQM0tn9IQ0hS5p216fAMl6q32al3xwEPSAcRFofAnhFvH5fP0tXE7w0t37JcBUAD5Z3PT5OrD4uDRf1yg2nF87o7OJ3oVGGE7rt7QE5cuGnXCx8GmqCNt4kCAZ36jQDpM2r068E6Eh2lQ2W66EZDygB8Z5M79YtAIL3fvEbg9gK8kPCT80xeCba7vC0otFfz0wpFdx9E832XDIf888Bt3C52FtKBCz5hq79oBYvGZn5A823T0njAxv70wGE39QXAxT8da0I58042tnCqy1uX0xRGxjEmIDEmG26FyuA0m0BH2JWCAw91IEDLAigARq8ec1SbBlq5PjEXHC7Q23Q9KjCQ7D8rGtIAPM7Fw
+}

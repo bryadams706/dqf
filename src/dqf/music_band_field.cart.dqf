@@ -1,0 +1,2466 @@
+CARTRIDGE dqf.orbital_band_field (layer: 2, kind: "duplex", out: "src/music_band_field.js", installer: "install_music_band_field", inPin: "band_bar_frame", outPin: "band_bar_frame", legacyAlias: "orbitalBandField", rosetta: ["KERNEL", "L01", "L02", "L12"]) {
+  doc {
+    summary: "Unified Z[sqrt(2)] Song Tension Orbit (L_rad) & L01 4-Tap Band Counterpoint Field ([5858, 2426, 1005, 711] bps): couples Drums/SVT, Guitar 1 Left, Galois-Conjugate Guitar 2 Right, Chorus Crash-Riding, 3-Stage Band Outro, and Chord-Consonance Phaser Gating.",
+    in: "Z[sqrt(2)] seed coordinate [a, b] or compiled song phrase list + chord stages",
+    out: "Coupled per-bar L_rad orbital field, Guitar 2 Right counterpoint events, unison outro stabs, and 64-frame phaser consonance gate map",
+    specRef: "PROC-02",
+    guards: [
+      "Conserve exact L01 4-tap band unity budget: 5858 + 2426 + 1005 + 711 === 10000 bps.",
+      "Enforce CLASS-12 zero-semitone-rub check across all Guitar 2 Right conjugate voicings.",
+      "Gate phaser wet mix strictly to 0 across dissonant intervals and 1-pulse palm-chug runs."
+    ]
+  }
+
+  / wedge z2Port = bind("z2.p0_quadrature");
+  / wedge l02Port = bind("dqf.l02_tape");
+  / wedge prngPort = bind("dqf.prng_weyl");
+
+  ^ incline CEIL_SQ53 : int[94906265..94906265] = 94906265;
+  ^ incline L01_BAND_UNITY_4 : intList (export: true) = [5858, 2426, 1005, 711];
+  ^ incline OUTRO_ARCHETYPES_6 : strList (export: true) = ["unison_ritard_stabs", "riff_breakdown_choke", "quiet_clean_deconstruct", "double_time_drum_flurry", "descending_cadence_walk", "pedal_drone_fade"];
+  ^ incline OUTRO_ARCHETYPES_9 : strList (export: true) = ["chamber_cello_fade", "organ_tube_letring", "quiet_clean_deconstruct", "riff_breakdown_choke", "descending_cadence_walk", "bass_groove_stripdown", "pedal_drone_fade", "double_time_drum_flurry", "unison_ritard_stabs"];
+  ^ incline INTRO_ARCHETYPES_6 : strList (export: true) = ["lone_motif_flam_slam", "clean_strum_hat_pocket", "picked_bass_hat_build", "clean_palm_pluck_pickup", "octave_dyad_halftime_drop", "cold_open_riff_hook"];
+
+  @ anchor datum #@(0, 0) [24, 17]
+
+  > gradient gcdInt (params: ["aIn", "bIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET a = ABS_INT(TRUNC_INT(aIn));
+      LET b = ABS_INT(TRUNC_INT(bIn));
+      WHILE_BOUNDED ((b != 0), 1048576) {
+        LET t = (a % b);
+        SET a = b;
+        SET b = t;
+      }
+      RETURN (a || 1);
+    }
+  }
+  > gradient foldOctaveRatio (params: ["numIn", "denIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET num = ABS_INT(TRUNC_INT(numIn));
+      LET den = ABS_INT(TRUNC_INT(denIn));
+      IF (((num == 0) || (den == 0))) {
+        RETURN [0, 1];
+      }
+      WHILE_BOUNDED ((num < den), 1048576) {
+        SET num = (num) * (2);
+      }
+      WHILE_BOUNDED ((num >= (2 * den)), 1048576) {
+        SET den = (den) * (2);
+      }
+      LET g = gcdInt(num, den);
+      RETURN [TRUNC_DIV(num, g), TRUNC_DIV(den, g)];
+    }
+  }
+  > gradient centsTenthsFromRatio (params: ["numIn", "denIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET f = foldOctaveRatio(numIn, denIn);
+      IF (((f[0] == 0) || (f[0] == f[1]))) {
+        RETURN 0;
+      }
+      LET x = TRUNC_DIV((f[0] * 65536), f[1]);
+      LET bits = 0;
+      FOR k IN 0 ..< 14 {
+        SET x = TRUNC_DIV((x * x), 65536);
+        SET bits = SHL_I32(bits, 1);
+        IF ((x >= 131072)) {
+          SET x = SAR_I32(x, 1);
+          SET bits = (bits) | (1);
+        }
+      }
+      RETURN TRUNC_DIV(((bits * 12000) + 8192), 16384);
+    }
+  }
+  > gradient circCentsDist (params: ["a", "b"], role: "diverge_view", export: false) {
+    = MESH {
+      LET d = (ABS_INT((TRUNC_INT(a) - TRUNC_INT(b))) % 12000);
+      RETURN ((d > 6000) ? (12000 - d) : d);
+    }
+  }
+  > gradient isConsonantIntervalTenths (params: ["d"], role: "diverge_view") {
+    = MESH {
+      RETURN (((d <= 360) || ((d >= 2620) && (d <= 4260))) || ((d >= 4680) && (d <= 5320)));
+    }
+  }
+  > gradient hasHarshSemitoneRub (params: ["candTenths", "refTenthsArr"], role: "diverge_view") {
+    = MESH {
+      IF ((!IS_ARRAY(refTenthsArr))) {
+        RETURN false;
+      }
+      FOR i IN 0 ..< refTenthsArr.length {
+        LET rF = refTenthsArr[i];
+        IF (((!rF) || (rF <= 0))) {
+          CONTINUE;
+        }
+        LET ct = centsTenthsFromRatio(candTenths, rF);
+        LET dist = (ABS_INT(ct) % 12000);
+        IF ((dist > 6000)) {
+          SET dist = (12000 - dist);
+        }
+        IF (((dist >= 150) && (dist <= 1350))) {
+          RETURN true;
+        }
+      }
+      RETURN false;
+    }
+  }
+  > gradient hashAsciiSaltU32 (params: ["strIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((strIn || ""));
+      LET h = 2166136261;
+      FOR i IN 0 ..< s.length {
+        SET h = TO_U32(IMUL32((h ^ s.charCodeAt(i)), 16777619));
+      }
+      RETURN TO_U32(h);
+    }
+  }
+  > gradient getOutroWalkdownPulses (params: ["barLenIn", "timeSigIn"], role: "diverge_view") {
+    = MESH {
+      LET len = MAX_INT(4, TRUNC_INT((barLenIn || 8)));
+      LET ts = STR_VAL((timeSigIn || "4_4"));
+      IF (((ts == "12_8") && (len >= 12))) {
+        RETURN [0, 3, 6, 9];
+      }
+      IF (((ts == "5_4") && (len >= 10))) {
+        RETURN [0, 3, 6, 8];
+      }
+      IF (((ts == "7_8") && (len >= 7))) {
+        RETURN [0, 2, 4, 6];
+      }
+      IF ((((ts == "6_8") || (ts == "3_4")) && (len >= 6))) {
+        RETURN [0, 2, 4];
+      }
+      IF ((len >= 8)) {
+        RETURN [0, 2, 4, 6];
+      }
+      RETURN [0, MAX_INT(1, TRUNC_DIV(len, 2))];
+    }
+  }
+  > gradient getOutroChugChokePulses (params: ["barLenIn"], role: "diverge_view") {
+    = MESH {
+      LET len = MAX_INT(4, TRUNC_INT((barLenIn || 8)));
+      IF ((len >= 10)) {
+        RETURN { chugs: [0, 1, 3, 4, 6], chokePulse: 8 };
+      }
+      IF ((len >= 8)) {
+        RETURN { chugs: [0, 1, 3, 4], chokePulse: 6 };
+      }
+      IF ((len >= 6)) {
+        RETURN { chugs: [0, 1, 3], chokePulse: 4 };
+      }
+      RETURN { chugs: [0, 1], chokePulse: MAX_INT(2, (len - 2)) };
+    }
+  }
+  > gradient clampFieldPair (params: ["pairIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET a = TRUNC_INT(((pairIn && pairIn[0]) || 24));
+      LET b = TRUNC_INT(((pairIn && pairIn[1]) || 17));
+      IF (((a == 0) && (b == 0))) {
+        RETURN [0, 0];
+      }
+      SET a = MAX_INT(-4096, MIN_INT(4096, a));
+      SET b = MAX_INT(-2896, MIN_INT(2896, b));
+      IF ((ABS_INT(a) == ABS_INT(b))) {
+        SET a = ((a >= 0) ? (a + 1) : (a - 1));
+      }
+      RETURN [CLEAN_ZERO(a), CLEAN_ZERO(b)];
+    }
+  }
+  > gradient stepTensionContract (params: ["pairIn"], role: "diverge_view") {
+    = MESH {
+      LET p = clampFieldPair(pairIn);
+      IF (((p[0] == 0) && (p[1] == 0))) {
+        RETURN [0, 0];
+      }
+      LET st = l02Port.stepFwd(p);
+      IF (((st && IS_ARRAY(st.next)) && (st.next.length >= 2))) {
+        LET nxA = ((TYPEOF(st.next[0]) == "number") ? st.next[0] : st.next[0].toNumber());
+        LET nxB = ((TYPEOF(st.next[1]) == "number") ? st.next[1] : st.next[1].toNumber());
+        RETURN [CLEAN_ZERO(TRUNC_INT(nxA)), CLEAN_ZERO(TRUNC_INT(nxB))];
+      }
+      RETURN [0, 0];
+    }
+  }
+  > gradient stepTensionClimb (params: ["pairIn"], role: "diverge_view") {
+    = MESH {
+      LET p = clampFieldPair(pairIn);
+      IF (((p[0] == 0) && (p[1] == 0))) {
+        RETURN [3, 2];
+      }
+      LET climbed = z2Port.ops.mul(p, [1, 1]);
+      IF (((ABS_INT(climbed[0]) > 2048) || (ABS_INT(climbed[1]) > 1448))) {
+        RETURN clampFieldPair([(TRUNC_DIV(climbed[0], 2) || 17), (TRUNC_DIV(climbed[1], 2) || 12)]);
+      }
+      RETURN clampFieldPair(climbed);
+    }
+  }
+  > gradient getOutroUnisonStabPulses (params: ["barLenIn", "timeSigIn"], role: "diverge_view") {
+    = MESH {
+      LET len = MAX_INT(4, TRUNC_INT((barLenIn || 8)));
+      LET ts = STR_VAL((timeSigIn || "4_4"));
+      IF (((ts == "12_8") && (len >= 12))) {
+        RETURN [0, 3, 6, 9];
+      }
+      IF (((ts == "5_4") && (len >= 10))) {
+        RETURN [0, 3, 6, 8];
+      }
+      IF (((ts == "7_8") && (len >= 7))) {
+        RETURN [0, 3, 5];
+      }
+      IF ((((ts == "6_8") || (ts == "3_4")) && (len >= 6))) {
+        RETURN [0, 2, 4];
+      }
+      IF ((len >= 8)) {
+        RETURN [0, 3, 6];
+      }
+      RETURN [0, MAX_INT(1, TRUNC_DIV(len, 2))];
+    }
+  }
+  > gradient compileSongTensionOrbit (params: ["phrasesIn", "seedPairIn", "genreIdIn", "cyEnergyIn", "optSeedU32", "optSongForm"], role: "diverge_view") {
+    = MESH {
+      LET phrases = (IS_ARRAY(phrasesIn) ? phrasesIn : []);
+      LET gid = STR_VAL((genreIdIn || "grunge_seattle"));
+      LET cyEnergy = MAX_INT(0, MIN_INT(3, TRUNC_INT(((cyEnergyIn == undefined) ? 2 : cyEnergyIn))));
+      LET seedU32 = ((optSeedU32 == undefined) ? 0 : TO_U32(TRUNC_INT(optSeedU32)));
+      LET seedHash = ((seedU32 > 0) ? prngPort.ops.mixU32(seedU32) : 0);
+      LET baseSeedPair = clampFieldPair((seedPairIn || [17, 12]));
+      IF (((baseSeedPair[0] == 0) && (baseSeedPair[1] == 0))) {
+        SET baseSeedPair = [17, 12];
+      }
+      LET curPair = [baseSeedPair[0], baseSeedPair[1]];
+      LET outroArchetype = "unison_ritard_stabs";
+      LET introArchetype = "lone_motif_flam_slam";
+      IF ((seedU32 > 0)) {
+        LET formSalt = hashAsciiSaltU32(((STR_VAL((optSongForm || "")) + ":") + gid));
+        LET pairSalt = TO_U32(((ABS_INT(baseSeedPair[0]) * 131) + (ABS_INT(baseSeedPair[1]) * 17)));
+        LET archMix = prngPort.ops.mixU32(TO_U32(((seedHash ^ formSalt) ^ pairSalt)));
+        SET outroArchetype = OUTRO_ARCHETYPES_9[(archMix % OUTRO_ARCHETYPES_9.length)];
+        LET introMix = prngPort.ops.mixU32(TO_U32((archMix ^ 2246822519)));
+        SET introArchetype = INTRO_ARCHETYPES_6[(introMix % INTRO_ARCHETYPES_6.length)];
+      }
+      LET isRockCrashGenre = BOOL_VAL((((gid != "synth_outrun") && (gid != "chip_arcade")) && (gid != "modal_funk_jazz")));
+      LET barsOut = [];
+      LET secLocalIdx = 0;
+      LET prevSecKind = "";
+      LET introBarCount = 0;
+      LET outroStartIdx = -1;
+      LET outroBarCount = 0;
+      FOR oi IN 0 ..< phrases.length {
+        IF ((!phrases[oi])) {
+          CONTINUE;
+        }
+        IF ((((phrases[oi].secKind == "intro") && (outroStartIdx < 0)) && (oi < 6))) {
+          SET introBarCount += 1;
+        }
+        IF ((phrases[oi].secKind == "outro")) {
+          IF ((outroStartIdx < 0)) {
+            SET outroStartIdx = oi;
+          }
+          SET outroBarCount += 1;
+        }
+      }
+      FOR i IN 0 ..< phrases.length {
+        LET ph = (phrases[i] || {});
+        LET sec = STR_VAL((ph.secKind || "verse1"));
+        IF ((sec != prevSecKind)) {
+          SET secLocalIdx = 0;
+          SET prevSecKind = sec;
+        } ELSE {
+          SET secLocalIdx += 1;
+        }
+        LET isLoud = BOOL_VAL(ph.loud);
+        LET barLen = MAX_INT(4, TRUNC_INT((ph.pulses || 8)));
+        IF ((sec == "intro")) {
+          IF (isLoud) {
+            SET curPair = ((secLocalIdx == 0) ? stepTensionClimb(baseSeedPair) : z2Port.ops.conj(curPair));
+          } ELIF ((seedU32 > 0)) {
+            SET curPair = ((secLocalIdx == 0) ? stepTensionContract(baseSeedPair) : z2Port.ops.conj(baseSeedPair));
+            IF (((curPair[0] == 0) && (curPair[1] == 0))) {
+              SET curPair = [3, 2];
+            }
+          } ELSE {
+            SET curPair = ((secLocalIdx == 0) ? [3, 2] : [7, -5]);
+          }
+        } ELIF ((((sec == "verse1") || (sec == "verse2")) || (sec == "breakdown"))) {
+          IF (((secLocalIdx & 1) == 1)) {
+            SET curPair = z2Port.ops.conj(curPair);
+          } ELIF ((ABS_INT(curPair[0]) > 48)) {
+            SET curPair = stepTensionContract(curPair);
+          }
+          IF (((curPair[0] == 0) && (curPair[1] == 0))) {
+            SET curPair = [7, 5];
+          }
+        } ELIF ((sec == "prechorus")) {
+          SET curPair = stepTensionClimb(curPair);
+        } ELIF (((((sec.indexOf("chorus") == 0) || (sec == "postchorus")) || (sec == "climax")) || (sec == "bridge"))) {
+          IF ((secLocalIdx == 0)) {
+            SET curPair = (isLoud ? stepTensionClimb(curPair) : z2Port.ops.conj(curPair));
+          } ELIF (((secLocalIdx & 1) == 1)) {
+            SET curPair = z2Port.ops.conj(curPair);
+          }
+        } ELIF ((sec == "outro")) {
+          SET curPair = stepTensionContract(curPair);
+        }
+        LET tr = (((curPair[0] == 0) && (curPair[1] == 0)) ? { crcV2: 0, dSnap: 0, lRad: 0 } : l02Port.ops.encodeFull(curPair[0], curPair[1], false));
+        LET lRad = MAX_INT(0, TRUNC_INT((tr.lRad || 0)));
+        LET baseLoad = ((sec == "intro") ? 1850 : ((sec == "breakdown") ? 1950 : (((sec == "verse1") || (sec == "verse2")) ? 2350 : ((sec == "prechorus") ? 3250 : ((sec == "outro") ? 2950 : 3650)))));
+        LET preloadBps = MIN_INT(4142, (baseLoad + MIN_INT(680, (lRad * 42))));
+        LET introStage = "none";
+        LET introStemMask4 = -1;
+        LET introStemMask8 = -1;
+        IF (((sec == "intro") && (seedU32 > 0))) {
+          LET isSecondHalfIntro = ((introBarCount >= 2) && (secLocalIdx >= TRUNC_DIV(introBarCount, 2)));
+          LET isLastIntroBar = ((introBarCount >= 1) && (secLocalIdx == (introBarCount - 1)));
+          SET introStage = introArchetype;
+          IF ((introArchetype == "lone_motif_flam_slam")) {
+            SET introStemMask4 = 11;
+          } ELIF (((introArchetype == "clean_strum_hat_pocket") || (introArchetype == "cello_noir_swell"))) {
+            SET introStemMask4 = (isSecondHalfIntro ? 14 : 10);
+          } ELIF ((introArchetype == "picked_bass_hat_build")) {
+            SET introStemMask4 = (isSecondHalfIntro ? 15 : 12);
+          } ELIF ((introArchetype == "clean_palm_pluck_pickup")) {
+            SET introStemMask4 = (isSecondHalfIntro ? 14 : 10);
+          } ELIF ((introArchetype == "octave_dyad_halftime_drop")) {
+            SET introStemMask4 = (isSecondHalfIntro ? 15 : 11);
+          } ELSE {
+            SET introStemMask4 = 15;
+          }
+          SET introStemMask8 = (((introStemMask4 & 15) | ((introStemMask4 & 2) ? 16 : 0)) | (((introStemMask4 == 15) && isLoud) ? 32 : 0));
+        }
+        LET outroStage = "none";
+        LET outroStabs = null;
+        IF ((sec == "outro")) {
+          LET isFinalOutroBar = (i == ((outroStartIdx + outroBarCount) - 1));
+          IF ((outroArchetype == "riff_breakdown_choke")) {
+            SET outroStage = (isFinalOutroBar ? "riff_breakdown_choke" : "syncopated_chug_tag");
+            IF (isFinalOutroBar) {
+              LET chkSpec = getOutroChugChokePulses(barLen);
+              SET outroStabs = chkSpec.chugs.concat([chkSpec.chokePulse]);
+            }
+          } ELIF ((outroArchetype == "quiet_clean_deconstruct")) {
+            SET outroStage = "quiet_clean_deconstruct";
+          } ELIF ((outroArchetype == "chamber_cello_fade")) {
+            SET outroStage = (isFinalOutroBar ? "chamber_cello_fade" : "quiet_clean_deconstruct");
+          } ELIF ((outroArchetype == "organ_tube_letring")) {
+            SET outroStage = "organ_tube_letring";
+          } ELIF ((outroArchetype == "bass_groove_stripdown")) {
+            SET outroStage = "bass_groove_stripdown";
+          } ELIF ((outroArchetype == "double_time_drum_flurry")) {
+            SET outroStage = (isFinalOutroBar ? "double_time_drum_flurry" : "double_time_blitz");
+          } ELIF ((outroArchetype == "descending_cadence_walk")) {
+            SET outroStage = (isFinalOutroBar ? "descending_cadence_walk" : "halftime_crash_tag");
+            IF (isFinalOutroBar) {
+              SET outroStabs = getOutroWalkdownPulses(barLen, (ph.timeSig || "4_4"));
+            }
+          } ELIF ((outroArchetype == "pedal_drone_fade")) {
+            SET outroStage = "pedal_drone_fade";
+          } ELIF (isFinalOutroBar) {
+            SET outroStage = "unison_ritard_stabs";
+            SET outroStabs = getOutroUnisonStabPulses(barLen, (ph.timeSig || "4_4"));
+          } ELSE {
+            SET outroStage = "halftime_crash_tag";
+          }
+        }
+        LET introG2EntryBar = ((seedU32 > 0) ? (SHR_U32(seedHash, 4) % 3) : 1);
+        LET guitar2Mode = "off";
+        IF (((outroStage == "unison_ritard_stabs") || (outroStage == "descending_cadence_walk"))) {
+          SET guitar2Mode = "unison_ritard_stabs";
+        } ELIF ((((outroStage == "quiet_clean_deconstruct") || (outroStage == "chamber_cello_fade")) || (outroStage == "bass_groove_stripdown"))) {
+          SET guitar2Mode = (isFinalOutroBar ? "off" : "conjugate_answer");
+        } ELIF (((outroStage == "pedal_drone_fade") || (outroStage == "organ_tube_letring"))) {
+          SET guitar2Mode = "conjugate_answer";
+        } ELIF ((((isLoud || (outroStage == "halftime_crash_tag")) || (outroStage == "double_time_blitz")) || (outroStage == "double_time_drum_flurry"))) {
+          SET guitar2Mode = "stereo_double_wall";
+        } ELIF ((sec == "intro")) {
+          SET guitar2Mode = ((secLocalIdx >= introG2EntryBar) ? "conjugate_answer" : "off");
+        } ELIF ((((((sec == "verse1") || (sec == "verse2")) || (sec == "prechorus")) || (sec == "postchorus")) || (sec == "breakdown"))) {
+          SET guitar2Mode = "conjugate_answer";
+        }
+        LET crashRideMode = "none";
+        IF ((isRockCrashGenre && (cyEnergy >= 1))) {
+          IF ((outroStage == "halftime_crash_tag")) {
+            SET crashRideMode = "quarter_wash";
+          } ELIF ((outroStage == "double_time_blitz")) {
+            SET crashRideMode = "eighth_roar";
+          } ELIF (((((((outroStage == "quiet_clean_deconstruct") || (outroStage == "chamber_cello_fade")) || (outroStage == "organ_tube_letring")) || (outroStage == "bass_groove_stripdown")) || (outroStage == "pedal_drone_fade")) || (outroStage == "riff_breakdown_choke"))) {
+            SET crashRideMode = "none";
+          } ELIF (((((sec == "chorus2") || (sec == "chorus3")) || (sec == "climax")) || (((sec == "postchorus") && isLoud) && (cyEnergy >= 2)))) {
+            SET crashRideMode = ((cyEnergy >= 3) ? "eighth_roar" : "quarter_wash");
+          } ELIF ((((sec == "chorus1") && (cyEnergy >= 2)) && ((((gid == "grunge_seattle") || (gid == "pumpkins_dream")) || (gid == "grunge_sludge")) || (gid == "staind_baritone")))) {
+            SET crashRideMode = "quarter_wash";
+          }
+        }
+        LET bypassKeysLfoChorus = BOOL_VAL((((!isLoud) && ((((sec == "intro") || (sec == "verse1")) || (sec == "verse2")) || (sec == "breakdown"))) || (outroStage == "quiet_clean_deconstruct")));
+        LET phaserSectionEligible = BOOL_VAL(((((((sec == "intro") || (sec == "breakdown")) || (outroStage == "quiet_clean_deconstruct")) || (outroStage == "pedal_drone_fade")) || ((sec == "bridge") && ((secLocalIdx & 1) == 0))) || ((sec == "verse2") && ((secLocalIdx & 3) == 1))));
+        CALL barsOut.push({ barIdx: i, secKind: sec, secLocalIdx: secLocalIdx, pair: [curPair[0], curPair[1]], lRad: lRad, preloadBps: preloadBps, unity4Bps: L01_BAND_UNITY_4, guitar2Mode: guitar2Mode, crashRideMode: crashRideMode, introArchetype: introArchetype, introStage: introStage, introStemMask4: introStemMask4, introStemMask8: introStemMask8, outroArchetype: outroArchetype, outroStage: outroStage, outroStabPulses: outroStabs, bypassKeysLfoChorus: bypassKeysLfoChorus, phaserSectionEligible: phaserSectionEligible });
+      }
+      RETURN barsOut;
+    }
+  }
+  > gradient buildGuitar2CounterpointEvents (params: ["optsIn"], role: "diverge_view") {
+    = MESH {
+      LET o = (optsIn || {});
+      LET mode = STR_VAL((o.guitar2Mode || "off"));
+      IF ((mode == "off")) {
+        RETURN [];
+      }
+      LET durPulses = MAX_INT(2, TRUNC_INT((o.durPulses || 8)));
+      LET pulseMs = MAX_INT(40, TRUNC_INT((o.pulseMs || 240)));
+      LET tonicT = MAX_INT(320, TRUNC_INT((o.tonicTenths || 1470)));
+      LET vl = (o.vlPad || { bassTenths: tonicT, voiceTenths: [TRUNC_DIV((tonicT * 3), 2), (tonicT * 2), TRUNC_DIV((tonicT * 5), 2)] });
+      LET ch = (o.chordStage || { rootNum: 1, rootDen: 1, minor: true });
+      LET gtrRootT = MAX_INT(360, TRUNC_INT((vl.bassTenths || tonicT)));
+      WHILE_BOUNDED ((gtrRootT < 1050), 1048576) {
+        SET gtrRootT = (gtrRootT) * (2);
+      }
+      WHILE_BOUNDED ((gtrRootT > 2600), 1048576) {
+        SET gtrRootT = TRUNC_DIV(gtrRootT, 2);
+      }
+      LET fifthT = TRUNC_DIV((gtrRootT * 3), 2);
+      LET octRootT = (gtrRootT * 2);
+      LET thirdNum = (ch.minor ? 6 : 5);
+      LET thirdDen = (ch.minor ? 5 : 4);
+      LET octThirdT = TRUNC_DIV((octRootT * thirdNum), thirdDen);
+      LET octFifthT = (fifthT * 2);
+      LET add9T = TRUNC_DIV((octRootT * 9), 8);
+      LET chordRef = [gtrRootT, TRUNC_DIV((gtrRootT * thirdNum), thirdDen), fifthT, octRootT];
+      IF (IS_ARRAY(vl.voiceTenths)) {
+        FOR vi IN 0 ..< vl.voiceTenths.length {
+          CALL chordRef.push(vl.voiceTenths[vi]);
+        }
+      }
+      LET topColorT = ((!hasHarshSemitoneRub(octThirdT, chordRef)) ? octThirdT : octFifthT);
+      LET shimmer9T = ((!hasHarshSemitoneRub(add9T, chordRef)) ? add9T : topColorT);
+      LET upperWallVoices = [fifthT, octRootT, topColorT];
+      LET evs = [];
+      IF ((mode == "unison_ritard_stabs")) {
+        LET stabs = ((IS_ARRAY(o.outroStabPulses) && (o.outroStabPulses.length > 0)) ? o.outroStabPulses : getOutroUnisonStabPulses(durPulses, (o.timeSig || "4_4")));
+        FOR si IN 0 ..< stabs.length {
+          LET sp = stabs[si];
+          IF ((sp >= durPulses)) {
+            CONTINUE;
+          }
+          LET nextSp = (((si + 1) < stabs.length) ? stabs[(si + 1)] : durPulses);
+          LET holdS = MAX_INT(1, MIN_INT(2, (nextSp - sp)));
+          CALL evs.push({ relPulse: sp, sampleOffset: 360, voices: upperWallVoices, durMs: ((holdS * pulseMs) + 48), velQ10: 960, gainPct: 42, pan: 1, pickAngle: -1, pickupMode: 0, isClean: false });
+        }
+        RETURN evs;
+      }
+      IF ((mode == "stereo_double_wall")) {
+        LET subStyle = STR_VAL((o.subStyle || "wall_sustain"));
+        IF ((subStyle == "wall_sustain")) {
+          CALL evs.push({ relPulse: 0, sampleOffset: 528, voices: upperWallVoices, durMs: ((durPulses * pulseMs) + MAX_INT(0, TRUNC_INT((o.tailMs || 0)))), velQ10: 915, gainPct: 38, pan: 1, pickAngle: -1, pickupMode: 0, isClean: false });
+          RETURN evs;
+        }
+        LET stepStride = ((durPulses >= 6) ? 2 : 1);
+        FOR cp IN 0 ..< durPulses STEP stepStride {
+          LET isStrong = ((cp == 0) || (cp == TRUNC_DIV(durPulses, 2)));
+          LET useVoices = (isStrong ? upperWallVoices : [fifthT, octRootT]);
+          CALL evs.push({ relPulse: cp, sampleOffset: (496 + ((cp & 1) * 64)), voices: useVoices, durMs: ((MIN_INT((durPulses - cp), stepStride) * pulseMs) + 24), velQ10: (isStrong ? 900 : 810), gainPct: (isStrong ? 36 : 29), pan: 1, pickAngle: (((cp & 1) == 0) ? -1 : 1), pickupMode: 0, isClean: false });
+        }
+        RETURN evs;
+      }
+      LET ansPulses = ((durPulses >= 8) ? [2, 6] : ((durPulses >= 6) ? [2, 4] : [TRUNC_DIV(durPulses, 2)]));
+      LET barSeed = TRUNC_INT((o.barIdx || 0));
+      LET barPreload = TRUNC_INT(((o.preloadBps == undefined) ? 2400 : o.preloadBps));
+      LET quad4Tbl = [1, 0, -1, 0];
+      FOR ai IN 0 ..< ansPulses.length {
+        LET ap = ansPulses[ai];
+        IF ((ap >= durPulses)) {
+          CONTINUE;
+        }
+        LET remA = (durPulses - ap);
+        LET nextAp = (((ai + 1) < ansPulses.length) ? ansPulses[(ai + 1)] : durPulses);
+        LET holdA = MAX_INT(1, MIN_INT(remA, (nextAp - ap)));
+        LET pickChoice = (prngPort.ops.weyl2378((1399 + (barSeed * 37)), ai) & 1);
+        LET ansVoices = (((ai == (ansPulses.length - 1)) && (pickChoice == 1)) ? [octRootT, shimmer9T] : [fifthT, topColorT]);
+        LET ansPan = ((barPreload >= 4142) ? 0 : quad4Tbl[((((barSeed + ai) % 4) + 4) % 4)]);
+        CALL evs.push({ relPulse: ap, sampleOffset: 384, voices: ansVoices, durMs: MAX_INT(90, ((holdA * pulseMs) - 10)), velQ10: ((ai == 0) ? 780 : 730), gainPct: 26, pan: ansPan, pickAngle: -1, pickupMode: 2, isClean: true });
+      }
+      RETURN evs;
+    }
+  }
+  > gradient buildPhaserConsonanceGateMap (params: ["totalSamplesIn", "noteSpansIn", "chordSpansIn", "orbitBarsIn", "phrasesIn", "pulseSamplesIn"], role: "diverge_view") {
+    = MESH {
+      LET tot = MAX_INT(1, TRUNC_INT((totalSamplesIn || 1)));
+      LET nBlocks = MAX_INT(1, TRUNC_DIV((tot + 63), 64));
+      LET gate = NEW_U8(nBlocks);
+      LET notes = (IS_ARRAY(noteSpansIn) ? noteSpansIn : []);
+      LET chords = (IS_ARRAY(chordSpansIn) ? chordSpansIn : []);
+      LET orbitBars = (IS_ARRAY(orbitBarsIn) ? orbitBarsIn : []);
+      LET phrases = (IS_ARRAY(phrasesIn) ? phrasesIn : []);
+      LET pulseS = MAX_INT(256, TRUNC_INT((pulseSamplesIn || 9600)));
+      IF (((orbitBars.length > 0) && (phrases.length == orbitBars.length))) {
+        FOR bi IN 0 ..< orbitBars.length {
+          IF (((!orbitBars[bi]) || (!orbitBars[bi].phaserSectionEligible))) {
+            CONTINUE;
+          }
+          LET ph = phrases[bi];
+          LET b0 = MAX_INT(0, TRUNC_DIV((ph.startPulse * pulseS), 64));
+          LET b1 = MIN_INT(nBlocks, TRUNC_DIV((((ph.startPulse + ph.pulses) * pulseS) + 63), 64));
+          FOR b IN b0 ..< b1 {
+            SET gate[b] = 1;
+          }
+        }
+      } ELSE {
+        CALL gate.fill(1);
+      }
+      LET chTables = [];
+      FOR c IN 0 ..< chords.length {
+        LET cs = (chords[c].chordStage || { rootNum: 1, rootDen: 1, minor: false });
+        LET rNum = (cs.rootNum || 1);
+        LET rDen = (cs.rootDen || 1);
+        LET ivs = ((IS_ARRAY(cs.intervals) && (cs.intervals.length > 0)) ? cs.intervals : (cs.minor ? [[1, 1], [6, 5], [3, 2]] : [[1, 1], [5, 4], [3, 2]]));
+        LET cArr = NEW_I32(ivs.length);
+        LET selfConsonant = true;
+        FOR k IN 0 ..< ivs.length {
+          SET cArr[k] = centsTenthsFromRatio((rNum * ivs[k][0]), (rDen * ivs[k][1]));
+          FOR prevK IN 0 ..< k {
+            IF ((!isConsonantIntervalTenths(circCentsDist(cArr[k], cArr[prevK])))) {
+              SET selfConsonant = false;
+            }
+          }
+        }
+        CALL chTables.push({ b0: MAX_INT(0, TRUNC_DIV((chords[c].startSample || 0), 64)), b1: MIN_INT(nBlocks, TRUNC_DIV(((chords[c].endSample || 0) + 63), 64)), cents: cArr, selfConsonant: selfConsonant });
+      }
+      FOR ci IN 0 ..< chTables.length {
+        IF ((!chTables[ci].selfConsonant)) {
+          FOR cb IN chTables[ci].b0 ..< chTables[ci].b1 {
+            SET gate[cb] = 0;
+          }
+        }
+      }
+      FOR ni IN 0 ..< notes.length {
+        LET ns = notes[ni];
+        LET nb0 = MAX_INT(0, TRUNC_DIV((ns.startSample || 0), 64));
+        LET nb1 = MIN_INT(nBlocks, TRUNC_DIV(((ns.endSample || 0) + 63), 64));
+        IF (ns.chugLock) {
+          FOR kChug IN nb0 ..< nb1 {
+            SET gate[kChug] = 0;
+          }
+          CONTINUE;
+        }
+        LET nc = TRUNC_INT((ns.centsTenths || 0));
+        LET hc = ((ns.harmCentsTenths != undefined) ? TRUNC_INT(ns.harmCentsTenths) : -1);
+        FOR cj IN 0 ..< chTables.length {
+          LET ct = chTables[cj];
+          LET ov0 = MAX_INT(nb0, ct.b0);
+          LET ov1 = MIN_INT(nb1, ct.b1);
+          IF ((ov0 >= ov1)) {
+            CONTINUE;
+          }
+          LET allConsonant = true;
+          FOR ti IN 0 ..< ct.cents.length {
+            IF ((!isConsonantIntervalTenths(circCentsDist(nc, ct.cents[ti])))) {
+              SET allConsonant = false;
+              BREAK;
+            }
+            IF (((hc >= 0) && (!isConsonantIntervalTenths(circCentsDist(hc, ct.cents[ti]))))) {
+              SET allConsonant = false;
+              BREAK;
+            }
+          }
+          IF ((!allConsonant)) {
+            FOR kb IN ov0 ..< ov1 {
+              SET gate[kb] = 0;
+            }
+          }
+        }
+      }
+      RETURN gate;
+    }
+  }
+  > gradient stepFieldFwd (params: ["pairIn"], primary: "stepFwd", role: "mesh", export: false) {
+    = MESH {
+      LET rawA = CLEAN_ZERO(TRUNC_INT((((pairIn && pairIn[0]) != undefined) ? pairIn[0] : 24)));
+      LET rawB = CLEAN_ZERO(TRUNC_INT((((pairIn && pairIn[1]) != undefined) ? pairIn[1] : 17)));
+      LET p = clampFieldPair([rawA, rawB]);
+      LET fw = l02Port.stepFwd(p);
+      RETURN { op: fw.op, next: [CLEAN_ZERO(TRUNC_INT(fw.next[0])), CLEAN_ZERO(TRUNC_INT(fw.next[1]))], receipt: { dA: CLEAN_ZERO((rawA - p[0])), dB: CLEAN_ZERO((rawB - p[1])) } };
+    }
+  }
+  > gradient stepFieldRev (params: ["bundleOrPair"], primary: "stepRev", role: "diverge_view", export: false) {
+    = MESH {
+      IF (((((bundleOrPair && (TYPEOF(bundleOrPair) == "object")) && (!IS_ARRAY(bundleOrPair))) && (TYPEOF(bundleOrPair.op) == "number")) && IS_ARRAY(bundleOrPair.next))) {
+        LET rv = l02Port.stepRev(bundleOrPair.op, bundleOrPair.next);
+        LET rc = (bundleOrPair.receipt || { dA: 0, dB: 0 });
+        RETURN [CLEAN_ZERO((TRUNC_INT(rv.prev[0]) + TRUNC_INT((rc.dA || 0)))), CLEAN_ZERO((TRUNC_INT(rv.prev[1]) + TRUNC_INT((rc.dB || 0))))];
+      }
+      RETURN stepTensionClimb(bundleOrPair);
+    }
+  }
+  > gradient encodeBandFieldPair (params: ["pair"], primary: "encode", role: "mesh", export: false) {
+    = MESH {
+      LET p = clampFieldPair(pair);
+      RETURN l02Port.ops.encodeFull(p[0], p[1], false).ops;
+    }
+  }
+  > gradient decodeBandFieldOps (params: ["opsArr"], primary: "decode", role: "diverge_view", export: false) {
+    = MESH {
+      RETURN l02Port.ops.decodeFull((IS_ARRAY(opsArr) ? opsArr : [7])).pair;
+    }
+  }
+
+  ! breaker verify_orbital_band_field {
+    runtime_checks {
+      ASSERT(!(((((L01_BAND_UNITY_4[0] + L01_BAND_UNITY_4[1]) + L01_BAND_UNITY_4[2]) + L01_BAND_UNITY_4[3]) != 10000)));
+      ASSERT(!((OUTRO_ARCHETYPES_6.length != 6)));
+      LET mockPhrases = [{ secKind: "intro", loud: false, pulses: 8, startPulse: 0 }, { secKind: "intro", loud: false, pulses: 8, startPulse: 8 }, { secKind: "verse1", loud: false, pulses: 8, startPulse: 16 }, { secKind: "prechorus", loud: false, pulses: 8, startPulse: 24 }, { secKind: "chorus2", loud: true, pulses: 8, startPulse: 32 }, { secKind: "outro", loud: true, pulses: 8, startPulse: 40 }, { secKind: "outro", loud: true, pulses: 8, startPulse: 48 }];
+      LET orb = compileSongTensionOrbit(mockPhrases, [17, 12], "grunge_seattle", 2);
+      ASSERT(!((orb.length != 7)));
+      ASSERT(!((((orb[0].guitar2Mode != "off") || (orb[1].guitar2Mode != "conjugate_answer")) || (!orb[0].bypassKeysLfoChorus))));
+      ASSERT(!(((orb[4].guitar2Mode != "stereo_double_wall") || (orb[4].crashRideMode == "none"))));
+      ASSERT(!(((orb[5].outroStage != "halftime_crash_tag") || (orb[6].outroStage != "unison_ritard_stabs"))));
+      LET seenOutros = EMPTY_MAP();
+      LET uniqOutroCount = 0;
+      LET oSeed = 2654435769;
+      FOR oi IN 0 ..< 18 {
+        SET oSeed = prngPort.ops.mixU32(TO_U32((oSeed + 2654435769)));
+        LET sOrb = compileSongTensionOrbit(mockPhrases, [(7 + oi), 5], "grunge_seattle", 2, oSeed, "postgrunge_hook");
+        LET arch = (sOrb[6] && sOrb[6].outroArchetype);
+        IF ((arch && (!seenOutros[arch]))) {
+          SET seenOutros[arch] = 1;
+          SET uniqOutroCount += 1;
+        }
+      }
+      ASSERT(!((uniqOutroCount < 4)));
+      LET g2Clean = buildGuitar2CounterpointEvents({ guitar2Mode: "conjugate_answer", durPulses: 8, pulseMs: 240, tonicTenths: 1470, chordStage: { rootNum: 1, rootDen: 1, minor: true } });
+      ASSERT(!(((g2Clean.length < 1) || (g2Clean[0].pan != 1))));
+      LET gMap = buildPhaserConsonanceGateMap(19200, [{ startSample: 0, endSample: 9600, centsTenths: 7020, chugLock: false }, { startSample: 9600, endSample: 19200, centsTenths: 1117, chugLock: false }], [{ startSample: 0, endSample: 19200, chordStage: { rootNum: 1, rootDen: 1, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] } }], [{ phaserSectionEligible: true }, { phaserSectionEligible: true }], [{ startPulse: 0, pulses: 1 }, { startPulse: 1, pulses: 1 }], 9600);
+      ASSERT(((((gMap[10] == 1) && (gMap[200] == 0)) && (JSON_ENCODE(stepFieldRev(stepFieldFwd([24, -17]))) == JSON_ENCODE([24, -17]))) && (JSON_ENCODE(stepFieldRev(stepFieldFwd([5000, -3100]))) == JSON_ENCODE([5000, -3100]))));
+    }
+  }
+}
+
+CARTRIDGE dqf.macro_song_form (layer: 2, kind: "codec", inPin: "macro_form_spec", outPin: "macro_form_bars", legacyAlias: "macroSongForm", rosetta: ["KERNEL", "L01", "L02", "L12"]) {
+  doc {
+    summary: "14-Archetype Macro-Form & Algebraic Harmonic-Rhythm Compiler: replaces 1-to-1 genre form pinning, identical Verse/Chorus chords, and static 1-chord/bar loops with Weyl-seeded rock/grunge/post-grunge/alt-metal architectures, Galois/Subdominant/Fifth chorus pivots, 2-bar brooding pedal verses, and split-bar turnarounds.",
+    in: "{ formId, genreId, genreCfg, totalBars, barLen, baseProgSeed, bridgeMode, seedU32 }",
+    out: "Whole-bar-quantized section plan + per-section Z[sqrt(2)] progression seed & synchronized bar/split-bar chord schedule",
+    specRef: "HRV-FORM-20261222-ALT-POSTGRUNGE-MACRO-ARCH",
+    guards: [
+      "Conserve exact L01 whole-bar section sums: sum(sec.bars) === totalBars and sum(sec.pulses) === totalBars * barLen across all 14 forms.",
+      "Synchronize split-bar turnaround chord changes across lead and rhythm stems on exact half-bar pulse boundaries (CLASS-12)."
+    ]
+  }
+
+  / wedge z2Port = bind("z2.p0_quadrature");
+  / wedge l02Port = bind("dqf.l02_tape");
+  / wedge prngPort = bind("dqf.prng_weyl");
+
+  ^ incline MACRO_FORMS_14 : table (export: true) = [
+    {
+      id: "quiet_loud",
+      shortTitle: "Quiet/Loud",
+      title: "90s Quiet/Loud Dynamic (Grunge / Alt)",
+      slots: [
+        {
+          kind: "intro",
+          baseLabel: "Intro Hook",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 6,
+          stemMask4: 14,
+          color: "#0369a1"
+        },
+        {
+          kind: "verse1",
+          baseLabel: "Verse 1 (Clean Arp)",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 14,
+          color: "#0284c7"
+        },
+        {
+          kind: "chorus1",
+          baseLabel: "Chorus 1 (Fuzz)",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#7c3aed"
+        },
+        {
+          kind: "verse2",
+          baseLabel: "Verse 2 (+8va)",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 8,
+          stemMask4: 15,
+          color: "#0ea5e9"
+        },
+        {
+          kind: "chorus2",
+          baseLabel: "Chorus 2 (+4ths)",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 6,
+          stemMask4: 15,
+          color: "#9333ea"
+        },
+        {
+          kind: "bridge",
+          baseLabel: "Pell Bridge / Solo",
+          mvt: 2,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#d97706"
+        },
+        {
+          kind: "breakdown",
+          baseLabel: "Quiet Breakdown",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 18,
+          stemMask4: 14,
+          color: "#475569"
+        },
+        {
+          kind: "chorus3",
+          baseLabel: "Double Chorus 3",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 22,
+          stemMask4: 15,
+          color: "#a855f7"
+        },
+        {
+          kind: "outro",
+          baseLabel: "Outro & #@(0,0)",
+          mvt: 3,
+          loud: true,
+          weightBars: 2,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#059669"
+        }
+      ]
+    },
+    {
+      id: "tease_slam",
+      shortTitle: "Tease->Slam",
+      title: "Lone Guitar Tease -> Full-Band Riff Slam (Pumpkins / Papa Roach / TDG)",
+      slots: [
+        {
+          kind: "intro",
+          baseLabel: "Lone Guitar Tease",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 6,
+          stemMask4: 3,
+          color: "#0369a1"
+        },
+        {
+          kind: "intro",
+          baseLabel: "Full-Band Riff Slam",
+          mvt: 1,
+          loud: true,
+          weightBars: 2,
+          minTotal: 10,
+          stemMask4: 15,
+          color: "#6d28d9"
+        },
+        {
+          kind: "verse1",
+          baseLabel: "Pocket Verse 1",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 14,
+          color: "#0284c7"
+        },
+        {
+          kind: "prechorus",
+          baseLabel: "Chug Pre-Chorus",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 14,
+          stemMask4: 15,
+          color: "#0891b2"
+        },
+        {
+          kind: "chorus1",
+          baseLabel: "Wall Chorus 1",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#7c3aed"
+        },
+        {
+          kind: "postchorus",
+          baseLabel: "Main-Riff Hook Tag",
+          mvt: 1,
+          loud: true,
+          weightBars: 2,
+          minTotal: 16,
+          stemMask4: 15,
+          color: "#c026d3"
+        },
+        {
+          kind: "verse2",
+          baseLabel: "Verse 2 Drive",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 8,
+          stemMask4: 15,
+          color: "#0ea5e9"
+        },
+        {
+          kind: "chorus2",
+          baseLabel: "Wall Chorus 2",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 6,
+          stemMask4: 15,
+          color: "#9333ea"
+        },
+        {
+          kind: "breakdown",
+          baseLabel: "Whisper Breakdown",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 20,
+          stemMask4: 3,
+          color: "#475569"
+        },
+        {
+          kind: "chorus3",
+          baseLabel: "Cathedral Climax",
+          mvt: 2,
+          loud: true,
+          weightBars: 4,
+          minTotal: 24,
+          stemMask4: 15,
+          color: "#e11d48"
+        },
+        {
+          kind: "outro",
+          baseLabel: "Unison Slam & #0",
+          mvt: 3,
+          loud: true,
+          weightBars: 2,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#059669"
+        }
+      ]
+    },
+    {
+      id: "postgrunge_hook",
+      shortTitle: "Riff-Tag Hook",
+      title: "Arena Cold-Open Riff + Post-Chorus Tag (Nickelback / Daughtry / Shinedown)",
+      slots: [
+        {
+          kind: "intro",
+          baseLabel: "Cold-Open Riff Hook",
+          mvt: 1,
+          loud: true,
+          weightBars: 2,
+          minTotal: 6,
+          stemMask4: 15,
+          color: "#6d28d9"
+        },
+        {
+          kind: "verse1",
+          baseLabel: "Tight Pocket Verse",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 14,
+          color: "#0284c7"
+        },
+        {
+          kind: "prechorus",
+          baseLabel: "Marching Ramp + Vac",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 8,
+          stemMask4: 15,
+          color: "#0891b2"
+        },
+        {
+          kind: "chorus1",
+          baseLabel: "Stadium Chorus 1",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#7c3aed"
+        },
+        {
+          kind: "postchorus",
+          baseLabel: "Post-Chorus Riff Tag",
+          mvt: 1,
+          loud: true,
+          weightBars: 2,
+          minTotal: 14,
+          stemMask4: 15,
+          color: "#c026d3"
+        },
+        {
+          kind: "verse2",
+          baseLabel: "Verse 2 (+Gtr Fills)",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 10,
+          stemMask4: 15,
+          color: "#0ea5e9"
+        },
+        {
+          kind: "prechorus",
+          baseLabel: "Pre-Chorus 2 Lift",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 22,
+          stemMask4: 15,
+          color: "#06b6d4"
+        },
+        {
+          kind: "chorus2",
+          baseLabel: "Stadium Chorus 2",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 6,
+          stemMask4: 15,
+          color: "#9333ea"
+        },
+        {
+          kind: "bridge",
+          baseLabel: "Fall-and-Rise Solo",
+          mvt: 2,
+          loud: true,
+          weightBars: 4,
+          minTotal: 12,
+          stemMask4: 15,
+          color: "#d97706"
+        },
+        {
+          kind: "breakdown",
+          baseLabel: "Breathless Half-Drop",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 20,
+          stemMask4: 3,
+          color: "#475569"
+        },
+        {
+          kind: "chorus3",
+          baseLabel: "Double Hook Payoff",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 24,
+          stemMask4: 15,
+          color: "#a855f7"
+        },
+        {
+          kind: "outro",
+          baseLabel: "Riff Tag & #@(0,0)",
+          mvt: 3,
+          loud: true,
+          weightBars: 2,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#059669"
+        }
+      ]
+    },
+    {
+      id: "nu_hybrid_drop",
+      shortTitle: "Motif->ChugDrop",
+      title: "Clean Motif -> Wall Drop -> Heavy Chug Breakdown (Linkin Park / TDG)",
+      slots: [
+        {
+          kind: "intro",
+          baseLabel: "Clean Ostinato Motif",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 6,
+          stemMask4: 3,
+          color: "#0369a1"
+        },
+        {
+          kind: "verse1",
+          baseLabel: "Bass+Hat Groove V1",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 14,
+          color: "#0284c7"
+        },
+        {
+          kind: "prechorus",
+          baseLabel: "Octave Tension Ramp",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 10,
+          stemMask4: 15,
+          color: "#0891b2"
+        },
+        {
+          kind: "chorus1",
+          baseLabel: "Drop-Wall Chorus 1",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#7c3aed"
+        },
+        {
+          kind: "verse2",
+          baseLabel: "Syncopated Groove V2",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 8,
+          stemMask4: 15,
+          color: "#0ea5e9"
+        },
+        {
+          kind: "chorus2",
+          baseLabel: "Drop-Wall Chorus 2",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 6,
+          stemMask4: 15,
+          color: "#9333ea"
+        },
+        {
+          kind: "bridge",
+          baseLabel: "Heavy Chug Breakdown",
+          mvt: 2,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#e11d48"
+        },
+        {
+          kind: "breakdown",
+          baseLabel: "Lone Motif Breather",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 18,
+          stemMask4: 2,
+          color: "#475569"
+        },
+        {
+          kind: "chorus3",
+          baseLabel: "Full Climax Release",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 22,
+          stemMask4: 15,
+          color: "#a855f7"
+        },
+        {
+          kind: "outro",
+          baseLabel: "Tight Cut & #@(0,0)",
+          mvt: 3,
+          loud: true,
+          weightBars: 2,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#059669"
+        }
+      ]
+    },
+    {
+      id: "baritone_trio",
+      shortTitle: "Pedal->CliffWall",
+      title: "2-Bar Brooding Pedal -> Sudden Cliff Chorus (Chevelle / Staind / Stone Sour)",
+      slots: [
+        {
+          kind: "intro",
+          baseLabel: "Baritone Pedal Drone",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 6,
+          stemMask4: 6,
+          color: "#0369a1"
+        },
+        {
+          kind: "verse1",
+          baseLabel: "2-Bar Brooding V1",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 14,
+          color: "#0284c7"
+        },
+        {
+          kind: "chorus1",
+          baseLabel: "Sudden Cliff Wall 1",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#7c3aed"
+        },
+        {
+          kind: "verse2",
+          baseLabel: "2-Bar Tension V2",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 8,
+          stemMask4: 15,
+          color: "#0ea5e9"
+        },
+        {
+          kind: "prechorus",
+          baseLabel: "Delayed Chug Climb",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 16,
+          stemMask4: 15,
+          color: "#0891b2"
+        },
+        {
+          kind: "chorus2",
+          baseLabel: "Seismic Wall 2",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 6,
+          stemMask4: 15,
+          color: "#9333ea"
+        },
+        {
+          kind: "bridge",
+          baseLabel: "Trio Syncopated Lock",
+          mvt: 2,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#d97706"
+        },
+        {
+          kind: "chorus3",
+          baseLabel: "Octave Apex Chorus",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 20,
+          stemMask4: 15,
+          color: "#e11d48"
+        },
+        {
+          kind: "outro",
+          baseLabel: "Baritone Stomp & #0",
+          mvt: 3,
+          loud: true,
+          weightBars: 2,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#059669"
+        }
+      ]
+    },
+    {
+      id: "sludge_doom_harmony",
+      shortTitle: "BassDrone->4ths",
+      title: "SVT Bass Drone -> Parallel 4th/3rd Harmony Stomp (Alice In Chains / Cornell)",
+      slots: [
+        {
+          kind: "intro",
+          baseLabel: "SVT Bass + Drum Hook",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 6,
+          stemMask4: 12,
+          color: "#0369a1"
+        },
+        {
+          kind: "verse1",
+          baseLabel: "Phrygian Drone V1",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 14,
+          color: "#0284c7"
+        },
+        {
+          kind: "prechorus",
+          baseLabel: "Upper-Register Ascent",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 12,
+          stemMask4: 15,
+          color: "#0891b2"
+        },
+        {
+          kind: "chorus1",
+          baseLabel: "Dual-Harmony Stomp 1",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#7c3aed"
+        },
+        {
+          kind: "postchorus",
+          baseLabel: "Heavy Riff Interlude",
+          mvt: 1,
+          loud: true,
+          weightBars: 2,
+          minTotal: 18,
+          stemMask4: 15,
+          color: "#c026d3"
+        },
+        {
+          kind: "verse2",
+          baseLabel: "Chromatic Creep V2",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 8,
+          stemMask4: 15,
+          color: "#0ea5e9"
+        },
+        {
+          kind: "chorus2",
+          baseLabel: "Dual-Harmony Stomp 2",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 6,
+          stemMask4: 15,
+          color: "#9333ea"
+        },
+        {
+          kind: "bridge",
+          baseLabel: "Modal Odd-Accent Solo",
+          mvt: 2,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#d97706"
+        },
+        {
+          kind: "chorus3",
+          baseLabel: "Doom Cathedral Finale",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 22,
+          stemMask4: 15,
+          color: "#a855f7"
+        },
+        {
+          kind: "outro",
+          baseLabel: "Half-Time Ring & #0",
+          mvt: 3,
+          loud: true,
+          weightBars: 2,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#059669"
+        }
+      ]
+    },
+    {
+      id: "funk_alt_dynamic",
+      shortTitle: "GhostPocket->Alt",
+      title: "Ghost-Pocket Groove Verse -> Wide Alt Chorus (Incubus / STP)",
+      slots: [
+        {
+          kind: "intro",
+          baseLabel: "Sus/Mediant Riff",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 6,
+          stemMask4: 7,
+          color: "#0369a1"
+        },
+        {
+          kind: "verse1",
+          baseLabel: "Ghost-Pocket Verse 1",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#0284c7"
+        },
+        {
+          kind: "prechorus",
+          baseLabel: "Clean Swell Lift",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 10,
+          stemMask4: 15,
+          color: "#0891b2"
+        },
+        {
+          kind: "chorus1",
+          baseLabel: "Soaring Wide Chorus",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#7c3aed"
+        },
+        {
+          kind: "postchorus",
+          baseLabel: "Groove Turnaround",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 16,
+          stemMask4: 15,
+          color: "#0d9488"
+        },
+        {
+          kind: "verse2",
+          baseLabel: "Interlocking Riff V2",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 8,
+          stemMask4: 15,
+          color: "#0ea5e9"
+        },
+        {
+          kind: "chorus2",
+          baseLabel: "Wide Harmony Chorus",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 6,
+          stemMask4: 15,
+          color: "#9333ea"
+        },
+        {
+          kind: "breakdown",
+          baseLabel: "Stripped Clean Pocket",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 20,
+          stemMask4: 3,
+          color: "#475569"
+        },
+        {
+          kind: "bridge",
+          baseLabel: "Mediant Solo Climb",
+          mvt: 2,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#d97706"
+        },
+        {
+          kind: "chorus3",
+          baseLabel: "Full Catharsis Hook",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 24,
+          stemMask4: 15,
+          color: "#a855f7"
+        },
+        {
+          kind: "outro",
+          baseLabel: "Cadence Tag & #@(0,0)",
+          mvt: 3,
+          loud: true,
+          weightBars: 2,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#059669"
+        }
+      ]
+    },
+    {
+      id: "pop_modern",
+      shortTitle: "Verse-Pre-Chorus",
+      title: "Modern Verse / Pre-Chorus / Chorus",
+      slots: [
+        {
+          kind: "intro",
+          baseLabel: "Intro Motif",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 6,
+          stemMask4: 11,
+          color: "#0369a1"
+        },
+        {
+          kind: "verse1",
+          baseLabel: "Verse 1",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 14,
+          color: "#0284c7"
+        },
+        {
+          kind: "prechorus",
+          baseLabel: "Pre-Chorus Lift",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 8,
+          stemMask4: 15,
+          color: "#0891b2"
+        },
+        {
+          kind: "chorus1",
+          baseLabel: "Chorus 1 Hook",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#7c3aed"
+        },
+        {
+          kind: "verse2",
+          baseLabel: "Verse 2 (+8va)",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 10,
+          stemMask4: 15,
+          color: "#0ea5e9"
+        },
+        {
+          kind: "prechorus",
+          baseLabel: "Pre-Chorus 2 Lift",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 20,
+          stemMask4: 15,
+          color: "#06b6d4"
+        },
+        {
+          kind: "chorus2",
+          baseLabel: "Chorus 2 Hook",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 6,
+          stemMask4: 15,
+          color: "#9333ea"
+        },
+        {
+          kind: "bridge",
+          baseLabel: "Pell Bridge / Solo",
+          mvt: 2,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#d97706"
+        },
+        {
+          kind: "chorus3",
+          baseLabel: "Final Chorus 3",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 24,
+          stemMask4: 15,
+          color: "#a855f7"
+        },
+        {
+          kind: "outro",
+          baseLabel: "Outro Tag & #0",
+          mvt: 3,
+          loud: true,
+          weightBars: 2,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#059669"
+        }
+      ]
+    },
+    {
+      id: "chorus_first",
+      shortTitle: "Chorus-First",
+      title: "Cold-Open Hook / Punk Anthem",
+      slots: [
+        {
+          kind: "chorus1",
+          baseLabel: "Cold-Open Chorus",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#7c3aed"
+        },
+        {
+          kind: "verse1",
+          baseLabel: "Verse 1 (Strum/Arp)",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 14,
+          color: "#0284c7"
+        },
+        {
+          kind: "chorus2",
+          baseLabel: "Chorus 2 Slam",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 6,
+          stemMask4: 15,
+          color: "#9333ea"
+        },
+        {
+          kind: "verse2",
+          baseLabel: "Verse 2 Drive",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 10,
+          stemMask4: 15,
+          color: "#0ea5e9"
+        },
+        {
+          kind: "bridge",
+          baseLabel: "Lead Solo Break",
+          mvt: 2,
+          loud: true,
+          weightBars: 4,
+          minTotal: 16,
+          stemMask4: 15,
+          color: "#d97706"
+        },
+        {
+          kind: "chorus3",
+          baseLabel: "Double Hook Finale",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#a855f7"
+        },
+        {
+          kind: "outro",
+          baseLabel: "Outro Slam & #0",
+          mvt: 3,
+          loud: true,
+          weightBars: 2,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#059669"
+        }
+      ]
+    },
+    {
+      id: "blues_12bar",
+      shortTitle: "12-Bar Blues",
+      title: "12-Bar I-IV-V7 Blues Shuffle",
+      slots: [
+        {
+          kind: "intro",
+          baseLabel: "Turnaround Intro",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 16,
+          stemMask4: 15,
+          color: "#0369a1"
+        },
+        {
+          kind: "verse1",
+          baseLabel: "12-Bar Call Blues",
+          mvt: 0,
+          loud: false,
+          weightBars: 12,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#0284c7"
+        },
+        {
+          kind: "chorus1",
+          baseLabel: "12-Bar Shuffle",
+          mvt: 1,
+          loud: true,
+          weightBars: 12,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#7c3aed"
+        },
+        {
+          kind: "bridge",
+          baseLabel: "12-Bar Lead Solo",
+          mvt: 2,
+          loud: true,
+          weightBars: 12,
+          minTotal: 28,
+          stemMask4: 15,
+          color: "#d97706"
+        },
+        {
+          kind: "chorus2",
+          baseLabel: "12-Bar Shout Chorus",
+          mvt: 1,
+          loud: true,
+          weightBars: 12,
+          minTotal: 52,
+          stemMask4: 15,
+          color: "#9333ea"
+        },
+        {
+          kind: "outro",
+          baseLabel: "V7->IV7->I7 Tag",
+          mvt: 3,
+          loud: true,
+          weightBars: 2,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#059669"
+        }
+      ]
+    },
+    {
+      id: "build_drop",
+      shortTitle: "Build->Drop",
+      title: "Electronic / Synthwave Build -> Drop",
+      slots: [
+        {
+          kind: "intro",
+          baseLabel: "Pulse & Arp Intro",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 6,
+          stemMask4: 7,
+          color: "#0369a1"
+        },
+        {
+          kind: "verse1",
+          baseLabel: "Four-on-Floor Drive",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#0284c7"
+        },
+        {
+          kind: "prechorus",
+          baseLabel: "Snare Riser Build 1",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 8,
+          stemMask4: 11,
+          color: "#0891b2"
+        },
+        {
+          kind: "chorus1",
+          baseLabel: "Full Synth Drop 1",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#7c3aed"
+        },
+        {
+          kind: "breakdown",
+          baseLabel: "Pad & Lead Breather",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 16,
+          stemMask4: 3,
+          color: "#475569"
+        },
+        {
+          kind: "prechorus",
+          baseLabel: "Snare Riser Build 2",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 22,
+          stemMask4: 11,
+          color: "#06b6d4"
+        },
+        {
+          kind: "chorus2",
+          baseLabel: "Climax Drop 2",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#9333ea"
+        },
+        {
+          kind: "outro",
+          baseLabel: "Pulse Fade & #0",
+          mvt: 3,
+          loud: false,
+          weightBars: 2,
+          minTotal: 4,
+          stemMask4: 7,
+          color: "#059669"
+        }
+      ]
+    },
+    {
+      id: "aaba_32",
+      shortTitle: "32-Bar AABA",
+      title: "Classic 32-Bar A-A-B-A Songbook / Funk",
+      slots: [
+        {
+          kind: "intro",
+          baseLabel: "Vamp Intro",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 12,
+          stemMask4: 14,
+          color: "#0369a1"
+        },
+        {
+          kind: "verse1",
+          baseLabel: "A1 Pocket Head",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#0284c7"
+        },
+        {
+          kind: "verse2",
+          baseLabel: "A2 Head Variation",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 6,
+          stemMask4: 15,
+          color: "#0ea5e9"
+        },
+        {
+          kind: "bridge",
+          baseLabel: "B Galois Bridge",
+          mvt: 2,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#d97706"
+        },
+        {
+          kind: "chorus2",
+          baseLabel: "A3 Full Return",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#9333ea"
+        },
+        {
+          kind: "outro",
+          baseLabel: "Coda Tag & #0",
+          mvt: 3,
+          loud: true,
+          weightBars: 2,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#059669"
+        }
+      ]
+    },
+    {
+      id: "arcade_loop",
+      shortTitle: "Stage Loop",
+      title: "Chiptune / Boss Stage Loop (A-A'-B-C)",
+      slots: [
+        {
+          kind: "intro",
+          baseLabel: "Stage Fanfare",
+          mvt: 0,
+          loud: true,
+          weightBars: 2,
+          minTotal: 6,
+          stemMask4: 11,
+          color: "#0369a1"
+        },
+        {
+          kind: "verse1",
+          baseLabel: "Theme A Hero",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#0284c7"
+        },
+        {
+          kind: "chorus1",
+          baseLabel: "Theme A' (+8va)",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#7c3aed"
+        },
+        {
+          kind: "bridge",
+          baseLabel: "Trio B Modulation",
+          mvt: 2,
+          loud: true,
+          weightBars: 4,
+          minTotal: 8,
+          stemMask4: 15,
+          color: "#d97706"
+        },
+        {
+          kind: "climax",
+          baseLabel: "Boss Rush C",
+          mvt: 3,
+          loud: true,
+          weightBars: 4,
+          minTotal: 18,
+          stemMask4: 15,
+          color: "#e11d48"
+        },
+        {
+          kind: "chorus2",
+          baseLabel: "Hero Theme Return",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#9333ea"
+        },
+        {
+          kind: "outro",
+          baseLabel: "Victory Cadence",
+          mvt: 3,
+          loud: true,
+          weightBars: 2,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#059669"
+        }
+      ]
+    },
+    {
+      id: "post_arch",
+      shortTitle: "Crescendo Arch",
+      title: "Post-Rock / Baritone Linear Crescendo Arch",
+      slots: [
+        {
+          kind: "intro",
+          baseLabel: "Lone Keys / Drone",
+          mvt: 0,
+          loud: false,
+          weightBars: 2,
+          minTotal: 4,
+          stemMask4: 2,
+          color: "#0369a1"
+        },
+        {
+          kind: "verse1",
+          baseLabel: "+SVT Bass Enters",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 6,
+          stemMask4: 6,
+          color: "#0284c7"
+        },
+        {
+          kind: "verse2",
+          baseLabel: "+Drum 505 Pocket",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 8,
+          stemMask4: 14,
+          color: "#0ea5e9"
+        },
+        {
+          kind: "prechorus",
+          baseLabel: "+Clean Lead Lift",
+          mvt: 0,
+          loud: false,
+          weightBars: 4,
+          minTotal: 12,
+          stemMask4: 15,
+          color: "#0891b2"
+        },
+        {
+          kind: "climax",
+          baseLabel: "Full Wall Climax 1",
+          mvt: 1,
+          loud: true,
+          weightBars: 4,
+          minTotal: 4,
+          stemMask4: 15,
+          color: "#7c3aed"
+        },
+        {
+          kind: "chorus2",
+          baseLabel: "Octave Climax 2",
+          mvt: 2,
+          loud: true,
+          weightBars: 4,
+          minTotal: 20,
+          stemMask4: 15,
+          color: "#e11d48"
+        },
+        {
+          kind: "outro",
+          baseLabel: "Lone Decay & #0",
+          mvt: 3,
+          loud: false,
+          weightBars: 2,
+          minTotal: 4,
+          stemMask4: 3,
+          color: "#059669"
+        }
+      ]
+    }
+  ];
+
+  @ anchor datum #@(0, 0) [14, 4]
+
+  > gradient floorHalfInt (params: ["x"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN FLOOR_SHR1(TRUNC_INT(x));
+    }
+  }
+  > gradient clampProgSeedZ2 (params: ["pairIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET a = TRUNC_INT(((pairIn && pairIn[0]) || -27));
+      LET b = TRUNC_INT(((pairIn && pairIn[1]) || -17));
+      IF (((a == 0) && (b == 0))) {
+        RETURN [3, 2];
+      }
+      LET guard = 0;
+      WHILE_BOUNDED ((((ABS_INT(a) > 160) || (ABS_INT(b) > 120)) && (guard < 8)), 1048576) {
+        IF ((((a & 1) == 0) && (a != 0))) {
+          LET hA = floorHalfInt(a);
+          SET a = b;
+          SET b = hA;
+        } ELSE {
+          LET nxt = (((a * b) >= 0) ? z2Port.ops.mul([a, b], [3, -2]) : z2Port.ops.mul([a, b], [3, 2]));
+          IF (((ABS_INT(nxt[0]) >= ABS_INT(a)) && (ABS_INT(nxt[1]) >= ABS_INT(b)))) {
+            SET a = (floorHalfInt(a) || 3);
+            SET b = (floorHalfInt(b) || 2);
+          } ELSE {
+            SET a = nxt[0];
+            SET b = nxt[1];
+          }
+        }
+        SET guard += 1;
+      }
+      IF (((a == 0) && (b == 0))) {
+        RETURN [3, 2];
+      }
+      RETURN [CLEAN_ZERO(a), CLEAN_ZERO(b)];
+    }
+  }
+  > gradient deriveSectionStemMask8 (params: ["kindIn", "loudIn", "mask4In"], role: "diverge_view") {
+    = MESH {
+      LET m4 = (TRUNC_INT(((mask4In == undefined) ? 15 : mask4In)) & 15);
+      LET k = STR_VAL((kindIn || "verse1"));
+      LET loud = BOOL_VAL(loudIn);
+      LET hasRhy = ((m4 & 2) != 0);
+      LET hasLead = ((m4 & 1) != 0);
+      LET hi = 0;
+      IF (((k == "intro") || (k == "breakdown"))) {
+        IF (loud) {
+          SET hi = ((hasRhy ? 16 : 0) | (hasLead ? 32 : 0));
+        } ELSE {
+          SET hi = (hasRhy ? 16 : 0);
+        }
+      } ELIF ((k == "verse1")) {
+        SET hi = ((hasRhy ? 16 : 0) | 64);
+      } ELIF ((k == "verse2")) {
+        SET hi = (((hasRhy ? 16 : 0) | (hasLead ? 32 : 0)) | 64);
+      } ELIF ((k == "prechorus")) {
+        SET hi = ((((hasRhy ? 16 : 0) | (hasLead ? 32 : 0)) | 64) | 128);
+      } ELIF ((k == "outro")) {
+        SET hi = (loud ? (((hasRhy ? 16 : 0) | (hasLead ? 32 : 0)) | 128) : (hasRhy ? 16 : 0));
+      } ELSE {
+        SET hi = ((((hasRhy ? 16 : 0) | (hasLead ? 32 : 0)) | 64) | 128);
+      }
+      RETURN CLEAN_ZERO((m4 | hi));
+    }
+  }
+  > gradient getMacroFormById (params: ["formId"], role: "diverge_view") {
+    = MESH {
+      FOR i IN 0 ..< MACRO_FORMS_14.length {
+        IF ((MACRO_FORMS_14[i].id == formId)) {
+          RETURN MACRO_FORMS_14[i];
+        }
+      }
+      RETURN MACRO_FORMS_14[0];
+    }
+  }
+  > gradient getCompatibleFormPool (params: ["genreId", "genreCfg"], role: "diverge_view") {
+    = MESH {
+      LET gid = STR_VAL((genreId || ""));
+      IF ((gid == "chicago_blues")) {
+        RETURN ["blues_12bar", "aaba_32", "funk_alt_dynamic"];
+      }
+      IF ((gid == "synth_outrun")) {
+        RETURN ["build_drop", "nu_hybrid_drop", "chorus_first", "pop_modern"];
+      }
+      IF ((gid == "modal_funk_jazz")) {
+        RETURN ["aaba_32", "funk_alt_dynamic", "pop_modern"];
+      }
+      IF ((gid == "chip_arcade")) {
+        RETURN ["arcade_loop", "chorus_first", "build_drop"];
+      }
+      IF ((gid == "grunge_odd7")) {
+        RETURN ["arcade_loop", "sludge_doom_harmony", "baritone_trio", "tease_slam"];
+      }
+      IF ((gid == "staind_baritone")) {
+        RETURN ["post_arch", "baritone_trio", "postgrunge_hook", "nu_hybrid_drop", "sludge_doom_harmony"];
+      }
+      IF ((gid == "apc_duplex12")) {
+        RETURN ["post_arch", "baritone_trio", "sludge_doom_harmony", "nu_hybrid_drop"];
+      }
+      IF ((gid == "alt_indie90s")) {
+        RETURN ["pop_modern", "funk_alt_dynamic", "postgrunge_hook", "tease_slam", "quiet_loud"];
+      }
+      IF ((gid == "pumpkins_dream")) {
+        RETURN ["quiet_loud", "tease_slam", "post_arch", "postgrunge_hook", "funk_alt_dynamic"];
+      }
+      IF ((gid == "dqf_silver_pell")) {
+        RETURN ["post_arch", "quiet_loud", "tease_slam", "postgrunge_hook", "baritone_trio"];
+      }
+      IF ((gid == "grunge_sludge")) {
+        RETURN ["quiet_loud", "sludge_doom_harmony", "baritone_trio", "tease_slam", "nu_hybrid_drop"];
+      }
+      IF ((gid == "punk_skate")) {
+        RETURN ["chorus_first", "postgrunge_hook", "tease_slam", "quiet_loud"];
+      }
+      IF ((gid == "grunge_seattle")) {
+        RETURN ["quiet_loud", "tease_slam", "postgrunge_hook", "sludge_doom_harmony", "funk_alt_dynamic", "baritone_trio"];
+      }
+      IF (genreCfg) {
+        IF (((genreCfg.voicingMode == 3) || (genreCfg.drumGroove == 2))) {
+          RETURN ["blues_12bar", "funk_alt_dynamic"];
+        }
+        IF (((genreCfg.ampProfile == 5) || (genreCfg.drumGroove == 5))) {
+          RETURN ["build_drop", "nu_hybrid_drop"];
+        }
+        IF (((genreCfg.voicingMode == 4) || (genreCfg.drumGroove == 4))) {
+          RETURN ["aaba_32", "funk_alt_dynamic"];
+        }
+        IF (((genreCfg.ampProfile == 4) || (genreCfg.drumGroove == 3))) {
+          RETURN ["arcade_loop", "sludge_doom_harmony"];
+        }
+        IF (((genreCfg.voicingMode == 6) || (genreCfg.drumGroove == 6))) {
+          RETURN ["post_arch", "baritone_trio", "postgrunge_hook"];
+        }
+        IF ((genreCfg.voicingMode == 5)) {
+          RETURN ["pop_modern", "funk_alt_dynamic", "postgrunge_hook"];
+        }
+      }
+      RETURN ["quiet_loud", "tease_slam", "postgrunge_hook", "baritone_trio", "funk_alt_dynamic"];
+    }
+  }
+  > gradient resolveAutoMacroForm (params: ["genreId", "genreCfg", "optSeedU32"], role: "diverge_view") {
+    = MESH {
+      LET pool = getCompatibleFormPool(genreId, genreCfg);
+      LET sU32 = ((optSeedU32 == undefined) ? 0 : TO_U32(TRUNC_INT(optSeedU32)));
+      IF (((sU32 == 0) || (sU32 == 2654435769))) {
+        RETURN pool[0];
+      }
+      LET h = prngPort.ops.mixU32(TO_U32((sU32 ^ 2246822519)));
+      RETURN pool[(h % pool.length)];
+    }
+  }
+  > gradient buildMacroFormSectionsInBars (params: ["formId", "totalBarsIn", "barLenIn", "optSeedU32"], role: "diverge_view") {
+    = MESH {
+      LET totalBars = MAX_INT(4, TRUNC_INT((totalBarsIn || 12)));
+      LET barLen = MAX_INT(4, TRUNC_INT((barLenIn || 8)));
+      LET sU32 = ((optSeedU32 == undefined) ? 0 : TO_U32(TRUNC_INT(optSeedU32)));
+      LET sHash = ((sU32 > 0) ? prngPort.ops.mixU32(TO_U32((sU32 ^ 3266489917))) : 0);
+      LET form = getMacroFormById(formId);
+      LET outSecs = [];
+      IF (((form.id == "blues_12bar") && (totalBars >= 16))) {
+        LET rawBlues = [];
+        IF ((totalBars >= 28)) {
+          LET introB = 2;
+          LET outroB = 2;
+          LET rem12 = ((totalBars - introB) - outroB);
+          LET nCh12 = MAX_INT(2, TRUNC_DIV(rem12, 12));
+          LET extra12 = (rem12 - (nCh12 * 12));
+          IF ((extra12 >= 2)) {
+            SET introB += 2;
+            SET extra12 -= 2;
+          }
+          CALL rawBlues.push({ kind: "intro", baseLabel: "Turnaround Intro", mvt: 0, loud: false, bars: introB, stemMask4: 15, color: "#0369a1" });
+          LET chDefs = [{ kind: "verse1", baseLabel: "12-Bar Call Blues", mvt: 0, loud: false, color: "#0284c7" }, { kind: "chorus1", baseLabel: "12-Bar Shuffle", mvt: 1, loud: true, color: "#7c3aed" }, { kind: "bridge", baseLabel: "12-Bar Lead Solo", mvt: 2, loud: true, color: "#d97706" }, { kind: "chorus2", baseLabel: "12-Bar Shout Chorus", mvt: 1, loud: true, color: "#9333ea" }];
+          FOR c12 IN 0 ..< nCh12 {
+            LET cd = chDefs[(c12 % chDefs.length)];
+            CALL rawBlues.push({ kind: cd.kind, baseLabel: cd.baseLabel, mvt: cd.mvt, loud: cd.loud, bars: 12, stemMask4: 15, color: cd.color });
+          }
+          IF ((extra12 >= 4)) {
+            CALL rawBlues.push({ kind: "bridge", baseLabel: "Turnaround Solo", mvt: 2, loud: true, bars: extra12, stemMask4: 15, color: "#e11d48" });
+            SET extra12 = 0;
+          }
+          CALL rawBlues.push({ kind: "outro", baseLabel: "V7->IV7->I7 Tag", mvt: 3, loud: true, bars: (outroB + extra12), stemMask4: 15, color: "#059669" });
+        } ELSE {
+          LET remLow = (totalBars - 12);
+          LET vLow = MAX_INT(2, (remLow - 2));
+          LET oLow = (remLow - vLow);
+          CALL rawBlues.push({ kind: "verse1", baseLabel: "Blues Call Turn", mvt: 0, loud: false, bars: vLow, stemMask4: 15, color: "#0284c7" });
+          CALL rawBlues.push({ kind: "chorus1", baseLabel: "12-Bar Shuffle", mvt: 1, loud: true, bars: 12, stemMask4: 15, color: "#7c3aed" });
+          CALL rawBlues.push({ kind: "outro", baseLabel: "V7->IV7->I7 Tag", mvt: 3, loud: true, bars: oLow, stemMask4: 15, color: "#059669" });
+        }
+        FOR bi IN 0 ..< rawBlues.length {
+          LET rb = rawBlues[bi];
+          LET rbMask8 = deriveSectionStemMask8(rb.kind, rb.loud, rb.stemMask4);
+          CALL outSecs.push({ secIdx: bi, mvt: rb.mvt, kind: rb.kind, loud: rb.loud, bars: rb.bars, pulses: (rb.bars * barLen), stemMask4: rb.stemMask4, stemMask8: rbMask8, label: (((bi + 1) + ". ") + rb.baseLabel), color: rb.color });
+        }
+        RETURN outSecs;
+      }
+      LET activeSlots = [];
+      FOR s IN 0 ..< form.slots.length {
+        IF ((totalBars >= form.slots[s].minTotal)) {
+          CALL activeSlots.push(form.slots[s]);
+        }
+      }
+      IF ((activeSlots.length < 4)) {
+        SET activeSlots = form.slots.slice(0, MIN_INT(4, form.slots.length));
+      }
+      IF ((activeSlots.length > totalBars)) {
+        SET activeSlots = [activeSlots[0], activeSlots[MIN_INT(1, (activeSlots.length - 1))], activeSlots[MIN_INT(2, (activeSlots.length - 1))], activeSlots[(activeSlots.length - 1)]];
+      }
+      LET nSlots = activeSlots.length;
+      LET barsArr = NEW_I32(nSlots);
+      LET wSum = 0;
+      FOR w IN 0 ..< nSlots {
+        SET wSum += activeSlots[w].weightBars;
+      }
+      LET barSum = 0;
+      FOR a IN 0 ..< nSlots {
+        LET rawB = MAX_INT(1, TRUNC_DIV((totalBars * activeSlots[a].weightBars), MAX_INT(1, wSum)));
+        IF ((((totalBars >= wSum) && (rawB > 2)) && ((rawB & 1) == 1))) {
+          SET rawB -= 1;
+        }
+        SET barsArr[a] = rawB;
+        SET barSum += rawB;
+      }
+      WHILE_BOUNDED ((barSum > totalBars), 1048576) {
+        LET maxIdx = -1;
+        LET maxB = 1;
+        FOR d IN 0 ..< nSlots {
+          IF ((barsArr[d] > maxB)) {
+            SET maxB = barsArr[d];
+            SET maxIdx = d;
+          }
+        }
+        IF ((maxIdx < 0)) {
+          BREAK;
+        }
+        SET barsArr[maxIdx] -= 1;
+        SET barSum -= 1;
+      }
+      LET prioOrder = [];
+      FOR p IN 0 ..< nSlots {
+        LET kd = activeSlots[p].kind;
+        IF (((((kd.indexOf("chorus") == 0) || (kd.indexOf("verse") == 0)) || (kd == "climax")) || (kd == "bridge"))) {
+          CALL prioOrder.push(p);
+        }
+      }
+      IF ((!prioOrder.length)) {
+        FOR pf IN 0 ..< nSlots {
+          CALL prioOrder.push(pf);
+        }
+      }
+      IF ((totalBars >= 36)) {
+        FOR io IN 0 ..< nSlots {
+          LET ioKind = activeSlots[io].kind;
+          IF (((((ioKind == "intro") || (ioKind == "outro")) && (barsArr[io] < 4)) && ((totalBars - barSum) >= (4 - barsArr[io])))) {
+            LET needIo = (4 - barsArr[io]);
+            SET barsArr[io] += needIo;
+            SET barSum += needIo;
+          }
+        }
+      }
+      LET rr = 0;
+      WHILE_BOUNDED ((barSum < totalBars), 1048576) {
+        LET targetSlot = prioOrder[(rr % prioOrder.length)];
+        LET stepAdd = ((((totalBars - barSum) >= 2) && (totalBars >= (nSlots * 2))) ? 2 : 1);
+        SET barsArr[targetSlot] += stepAdd;
+        SET barSum += stepAdd;
+        SET rr += 1;
+      }
+      LET INTRO_MASKS_4 = [3, 6, 12, 14];
+      FOR fIdx IN 0 ..< nSlots {
+        LET sl = activeSlots[fIdx];
+        LET sb = barsArr[fIdx];
+        LET effMask = sl.stemMask4;
+        IF ((((((sU32 > 0) && (fIdx == 0)) && (sl.kind == "intro")) && (!sl.loud)) && ((form.id == "quiet_loud") || (form.id == "pop_modern")))) {
+          SET effMask = INTRO_MASKS_4[(SHR_U32(sHash, 6) & 3)];
+        }
+        LET effMask8 = ((sl.stemMask8 != undefined) ? ((sl.stemMask8 & 240) | (effMask & 15)) : deriveSectionStemMask8(sl.kind, sl.loud, effMask));
+        CALL outSecs.push({ secIdx: fIdx, mvt: sl.mvt, kind: sl.kind, loud: sl.loud, bars: sb, pulses: (sb * barLen), stemMask4: effMask, stemMask8: effMask8, label: (((fIdx + 1) + ". ") + sl.baseLabel), color: sl.color });
+      }
+      RETURN outSecs;
+    }
+  }
+  > gradient resolveSectionHarmonyPlan (params: ["baseProgSeedIn", "secKindIn", "isLoudIn", "formIdIn", "secBarsIn", "bridgeModeIn", "optSeedU32"], role: "diverge_view") {
+    = MESH {
+      LET baseP = clampProgSeedZ2(baseProgSeedIn);
+      LET secK = STR_VAL((secKindIn || "verse1"));
+      LET isLoud = BOOL_VAL(isLoudIn);
+      LET formId = STR_VAL((formIdIn || "quiet_loud"));
+      LET secBars = MAX_INT(1, TRUNC_INT((secBarsIn || 4)));
+      LET brMode = STR_VAL((bridgeModeIn || "l01_unity"));
+      LET sU32 = ((optSeedU32 == undefined) ? 0 : TO_U32(TRUNC_INT(optSeedU32)));
+      LET h = ((sU32 > 0) ? prngPort.ops.mixU32(TO_U32((sU32 ^ 668265263))) : 0);
+      LET chorusPivotMode = 0;
+      IF ((brMode == "galois_flip")) {
+        SET chorusPivotMode = 1;
+      } ELIF ((brMode == "rho_invert")) {
+        SET chorusPivotMode = 2;
+      } ELIF ((brMode == "pell_climb")) {
+        SET chorusPivotMode = 3;
+      } ELIF ((sU32 > 0)) {
+        LET r4 = (h & 3);
+        SET chorusPivotMode = ((r4 == 0) ? 1 : ((r4 == 1) ? 2 : ((r4 == 2) ? 3 : 0)));
+      }
+      LET outSeed = [baseP[0], baseP[1]];
+      LET pivotTag = "home";
+      IF (((secK == "bridge") || (secK == "climax"))) {
+        LET climbed = clampProgSeedZ2(z2Port.ops.mul(baseP, [1, 1]));
+        IF (((ABS_INT(climbed[0]) > 48) || (ABS_INT(climbed[1]) > 36))) {
+          SET climbed = clampProgSeedZ2([(floorHalfInt(climbed[0]) || 17), (floorHalfInt(climbed[1]) || 12)]);
+        }
+        SET outSeed = climbed;
+        SET pivotTag = "pell_bridge";
+      } ELIF ((secK == "prechorus")) {
+        LET preP = ((brMode == "pell_climb") ? z2Port.ops.mul(baseP, [3, -2]) : z2Port.ops.mul(baseP, [0, 1]));
+        SET outSeed = clampProgSeedZ2(preP);
+        SET pivotTag = "pre_lift";
+      } ELIF ((isLoud && (((secK.indexOf("chorus") == 0) || (secK == "postchorus")) || ((secK == "intro") && (formId == "postgrunge_hook"))))) {
+        IF ((chorusPivotMode == 1)) {
+          LET cj = z2Port.ops.conj(baseP);
+          IF ((cj[1] == 0)) {
+            SET cj = z2Port.ops.mul(baseP, [0, 1]);
+          }
+          SET outSeed = clampProgSeedZ2(cj);
+          SET pivotTag = "galois_chorus";
+        } ELIF ((chorusPivotMode == 2)) {
+          SET outSeed = clampProgSeedZ2(z2Port.ops.mul(baseP, [0, 1]));
+          SET pivotTag = "subdom_chorus";
+        } ELIF ((chorusPivotMode == 3)) {
+          SET outSeed = clampProgSeedZ2(z2Port.ops.mul(baseP, [3, -2]));
+          SET pivotTag = "fifth_chorus";
+        } ELSE {
+          SET outSeed = [baseP[0], baseP[1]];
+          SET pivotTag = "pedal_accel_chorus";
+        }
+      }
+      LET hrMode = "driving_1bar";
+      LET isVerseLike = ((((secK == "verse1") || (secK == "verse2")) || (secK == "breakdown")) || ((secK == "intro") && (!isLoud)));
+      IF ((formId == "blues_12bar")) {
+        SET hrMode = "driving_1bar";
+      } ELIF ((isVerseLike && (secBars >= 4))) {
+        IF (((formId == "baritone_trio") || (formId == "sludge_doom_harmony"))) {
+          SET hrMode = (((sU32 > 0) && ((SHR_U32(h, 5) & 3) == 3)) ? "pedal_drone_3_1" : "slow_2bar");
+        } ELIF ((formId == "nu_hybrid_drop")) {
+          SET hrMode = (((SHR_U32(h, 5) & 1) == 0) ? "slow_2bar" : "asymmetric_1_1_2");
+        } ELIF (((chorusPivotMode == 0) && (sU32 > 0))) {
+          SET hrMode = "slow_2bar";
+        } ELIF ((sU32 > 0)) {
+          LET hrRoll = (SHR_U32(h, 7) & 7);
+          IF (((hrRoll == 1) || (hrRoll == 2))) {
+            SET hrMode = "slow_2bar";
+          } ELIF ((hrRoll == 3)) {
+            SET hrMode = "asymmetric_1_1_2";
+          } ELIF ((hrRoll == 4)) {
+            SET hrMode = "pedal_drone_3_1";
+          }
+        }
+      } ELIF ((((isLoud && (secBars >= 4)) && (sU32 > 0)) && ((SHR_U32(h, 11) & 7) == 5))) {
+        SET hrMode = "asymmetric_1_1_2";
+      }
+      LET allowSplitTurnaround = BOOL_VAL(((formId != "blues_12bar") && (((secK == "prechorus") || (formId == "funk_alt_dynamic")) || (((sU32 > 0) && ((SHR_U32(h, 14) & 3) == 1)) && (secK.indexOf("verse") == 0)))));
+      RETURN { progSeed: outSeed, pivotTag: pivotTag, harmonicRhythmMode: hrMode, allowSplitTurnaround: allowSplitTurnaround };
+    }
+  }
+  > gradient resolveBarChordIndex (params: ["hrMode", "barIdx", "nChords"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = MAX_INT(1, TRUNC_INT((nChords || 1)));
+      LET b = MAX_INT(0, TRUNC_INT((barIdx || 0)));
+      IF ((hrMode == "slow_2bar")) {
+        RETURN (TRUNC_DIV(b, 2) % n);
+      }
+      IF ((hrMode == "pedal_drone_3_1")) {
+        RETURN (((b & 3) < 3) ? 0 : (1 % n));
+      }
+      IF ((hrMode == "asymmetric_1_1_2")) {
+        LET m4 = (b & 3);
+        RETURN ((m4 == 0) ? 0 : ((m4 == 1) ? (1 % n) : (2 % n)));
+      }
+      RETURN (b % n);
+    }
+  }
+  > gradient pickSectionBarChordPair (params: ["secChordsIn", "localBarIdxIn", "secBarsIn", "hrModeIn", "allowSplitIn", "barLenIn"], role: "diverge_view") {
+    = MESH {
+      LET chs = ((IS_ARRAY(secChordsIn) && (secChordsIn.length > 0)) ? secChordsIn : [{ rootNum: 1, rootDen: 1, minor: true, roman: "i", label: "i (1:1)", intervals: [[1, 1], [6, 5], [3, 2]] }]);
+      LET n = chs.length;
+      LET bIdx = MAX_INT(0, TRUNC_INT((localBarIdxIn || 0)));
+      LET secBars = MAX_INT(1, TRUNC_INT((secBarsIn || 4)));
+      LET barLen = MAX_INT(4, TRUNC_INT((barLenIn || 8)));
+      LET hrMode = STR_VAL((hrModeIn || "driving_1bar"));
+      LET curIdx = resolveBarChordIndex(hrMode, bIdx, n);
+      LET nxtIdx = resolveBarChordIndex(hrMode, (bIdx + 1), n);
+      LET primary = (chs[curIdx] || chs[0]);
+      LET nextCh = (chs[nxtIdx] || chs[0]);
+      LET splitCh = null;
+      LET isTurnBar = ((bIdx == (secBars - 1)) || ((bIdx & 3) == 3));
+      IF (((((allowSplitIn && isTurnBar) && (n >= 3)) && (barLen >= 6)) && ((barLen & 1) == 0))) {
+        LET candSplit = chs[((curIdx + 1) % n)];
+        IF ((candSplit && ((candSplit.rootNum != primary.rootNum) || (candSplit.rootDen != primary.rootDen)))) {
+          SET splitCh = candSplit;
+        }
+      }
+      RETURN { primary: primary, split: splitCh, next: nextCh };
+    }
+  }
+  > gradient encodeMacroSongForm (params: ["formIdxOrSpec"], primary: "encode", role: "mesh", export: false) {
+    = MESH {
+      IF (((formIdxOrSpec && (TYPEOF(formIdxOrSpec) == "object")) && (!IS_ARRAY(formIdxOrSpec)))) {
+        LET fId = STR_VAL((formIdxOrSpec.formId || "tease_slam"));
+        LET gId = STR_VAL((formIdxOrSpec.genreId || "grunge_seattle"));
+        LET tBars = ((formIdxOrSpec.totalBars == undefined) ? 16 : formIdxOrSpec.totalBars);
+        LET bLen = ((formIdxOrSpec.barLen == undefined) ? 8 : formIdxOrSpec.barLen);
+        LET sU32 = ((formIdxOrSpec.seedU32 == undefined) ? 2654435769 : TO_U32(formIdxOrSpec.seedU32));
+        IF (((((((!IS_SAFE_INT(tBars)) || (tBars < 4)) || (tBars > 2048)) || (!IS_SAFE_INT(bLen))) || (bLen < 4)) || (bLen > 64))) {
+          RAISE_RANGE("dqf.macro_song_form: totalBars/barLen out of domain (CLASS-39).");
+        }
+        LET baseSeed = ((IS_ARRAY(formIdxOrSpec.baseProgSeed) && (formIdxOrSpec.baseProgSeed.length >= 2)) ? [TRUNC_INT((formIdxOrSpec.baseProgSeed[0] || 0)), TRUNC_INT((formIdxOrSpec.baseProgSeed[1] || 0))] : [-56, -50]);
+        RETURN { formId: getMacroFormById(fId).id, genreId: gId, totalBars: tBars, barLen: bLen, baseProgSeed: baseSeed, seedU32: sU32, sections: buildMacroFormSectionsInBars(fId, tBars, bLen, sU32) };
+      }
+      IF (((((TYPEOF(formIdxOrSpec) != "number") || (!IS_SAFE_INT(formIdxOrSpec))) || (formIdxOrSpec < 0)) || (formIdxOrSpec >= MACRO_FORMS_14.length))) {
+        RAISE_RANGE((("dqf.macro_song_form: formIdx must be an integer in [0.." + (MACRO_FORMS_14.length - 1)) + "] (CLASS-39)."));
+      }
+      RETURN MACRO_FORMS_14[formIdxOrSpec].id;
+    }
+  }
+  > gradient decodeMacroSongForm (params: ["formIdOrPlan"], primary: "decode", role: "diverge_view", export: false) {
+    = MESH {
+      IF (((formIdOrPlan && (TYPEOF(formIdOrPlan) == "object")) && (!IS_ARRAY(formIdOrPlan)))) {
+        RETURN { formId: STR_VAL((formIdOrPlan.formId || "tease_slam")), genreId: STR_VAL((formIdOrPlan.genreId || "grunge_seattle")), totalBars: MAX_INT(4, TRUNC_INT((formIdOrPlan.totalBars || 16))), barLen: MAX_INT(4, TRUNC_INT((formIdOrPlan.barLen || 8))), baseProgSeed: ((IS_ARRAY(formIdOrPlan.baseProgSeed) && (formIdOrPlan.baseProgSeed.length >= 2)) ? [TRUNC_INT((formIdOrPlan.baseProgSeed[0] || 0)), TRUNC_INT((formIdOrPlan.baseProgSeed[1] || 0))] : [-56, -50]), seedU32: TO_U32(TRUNC_INT(((formIdOrPlan.seedU32 == undefined) ? 2654435769 : formIdOrPlan.seedU32))) };
+      }
+      LET f = getMacroFormById(formIdOrPlan);
+      FOR i IN 0 ..< MACRO_FORMS_14.length {
+        IF ((MACRO_FORMS_14[i].id == f.id)) {
+          RETURN i;
+        }
+      }
+      RETURN 0;
+    }
+  }
+
+  ! breaker verify_macro_song_form {
+    runtime_checks {
+      ASSERT(!((MACRO_FORMS_14.length != 14)));
+      LET barCounts = [4, 6, 12, 24, 48];
+      FOR fi IN 0 ..< MACRO_FORMS_14.length {
+        LET fid = MACRO_FORMS_14[fi].id;
+        LET fSlots = MACRO_FORMS_14[fi].slots;
+        FOR fsi IN 0 ..< fSlots.length {
+          ASSERT(!(((((fSlots[fsi].kind == "verse1") || (fSlots[fsi].kind == "verse2")) && (!fSlots[fsi].loud)) && ((fSlots[fsi].stemMask4 & 2) == 0))));
+        }
+        FOR bi IN 0 ..< barCounts.length {
+          LET tb = barCounts[bi];
+          LET secs = buildMacroFormSectionsInBars(fid, tb, 8, (2654435769 + (fi * 17)));
+          LET sumB = 0;
+          LET sumP = 0;
+          FOR s IN 0 ..< secs.length {
+            ASSERT(!(((secs[s].bars < 1) || (secs[s].pulses != (secs[s].bars * 8)))));
+            ASSERT(!(((((TYPEOF(secs[s].stemMask8) != "number") || ((secs[s].stemMask8 & 15) != secs[s].stemMask4)) || (secs[s].stemMask8 < 0)) || (secs[s].stemMask8 > 255))));
+            SET sumB += secs[s].bars;
+            SET sumP += secs[s].pulses;
+          }
+          ASSERT(!(((sumB != tb) || (sumP != (tb * 8)))));
+        }
+      }
+      LET seenForms = EMPTY_MAP();
+      LET uniqForms = 0;
+      LET curS = 2654435769;
+      FOR k IN 0 ..< 16 {
+        SET curS = prngPort.ops.mixU32(TO_U32((curS + 2654435769)));
+        LET autoF = resolveAutoMacroForm("grunge_seattle", null, curS);
+        IF ((!seenForms[autoF])) {
+          SET seenForms[autoF] = 1;
+          SET uniqForms += 1;
+        }
+      }
+      ASSERT(!((uniqForms < 4)));
+      LET vPlan = resolveSectionHarmonyPlan([-27, -17], "verse1", false, "baritone_trio", 8, "l01_unity", 1513922103);
+      LET cPlan = resolveSectionHarmonyPlan([-27, -17], "chorus1", true, "baritone_trio", 8, "l01_unity", 1513922103);
+      LET seedChanged = ((vPlan.progSeed[0] != cPlan.progSeed[0]) || (vPlan.progSeed[1] != cPlan.progSeed[1]));
+      LET rhythmChanged = (vPlan.harmonicRhythmMode != cPlan.harmonicRhythmMode);
+      ASSERT((seedChanged || rhythmChanged));
+    }
+  }
+  SEAL LEN:87124 | BLK:256 | CRC16:0x7FB5 | F257:163 | F65537:64285 | ECC62:BA9CmF2k3FAc69FFTi3cTFrDDBL87fFk34hj7pzCMQ6Ux68GBc1EBBFLI10cBMnG3TF0H6GR1W7A3EGgo3XZ9ER8M9ET268CFRV44fDphAZtAJG6Vl2EdBfu6HAE9s661ATm0dg4qb5C521G0Bc43D47QConCFQBm90QT7k814yEmQ8d0Dk93aGDbxDgj4UB41d1w227YBuA22v72sFcDCYV2M26RR5Sv4o35KK8WzGBUEXHDfjCoq3Ph2Q0FsE96a4Qk72a9evFCv32FE18FAK61A4SP2ya6GE4c40my5pP76u1LF4RJGltAlL2Lq3FkCODBYdCQ7FUzA3F3cuFgT0Pl9vy2Sh8W1Csn6N82i67YMDHaCixC3yDAqAfoCYqAchAwX1KH03zERiE3p2FV4Cn3y18s0ANR1DU60TCly9SDGLq8j0Bpj5Lb8m4Btp80DEbzBJPFMR7ykFkzFMmCkD9fg8Xi0cB6xZ0sGFPsGzT0UVEOkF7rAh73yG7jM0yi67t3PiER9E0rFKQ6CIDwR1103acDqQBnn0jB3289AoBtVBWR0QR6za7ty8UzCPrBEoBCe4pv64CAH06zHDraFPw4QH8fj49G17d9R1BG23IE0n5CU7CDi0Ra43GBcaC0l1wABGD68J7eiDoJASe7uO40V5xD2Ew5J67Jg9oD5FhCQp3Td9eT2ox5WdB1cBFuF6KABa1dRD1s9ihFFUBQ0AFADtpEUkFmkATQEwfFTE8DEAF7CLx82c7QM7am9TU4rG2wW28R7pHBBXB1rCaG8oE2tM2evBZz1c31wd7sk9MJ7qKCAzEFL4a63zm6jU2KD0H24w84Vk6Ro7muF4ABjh3EYAgtCvY2YX3hu6SPF5K2Xb1vL3nLE0J4SN1ZW38G1mM4f41OT4ggFdc9433QD1tk92y7ai8DZ5N7EqeG8206oAnkE6AAUt5rnCAaFBs1ht1Lh8E93028CLFvzGVW7th0MP4U2357EVGBM2CyoBaPErMGFEAQaBL2D7ZAso
+}

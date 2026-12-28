@@ -249,9 +249,6 @@ CORE_DOM_EXEMPT_NAMES = frozenset({
     "host_bridge.js",
     "ui_studio.js",
     "ui_lens.js",
-    "ui_page_layout.js",
-    "domain_skin.js",
-    "csv_cartridge.js",
     "dqf_core.js",
 })
 CORE_ZERO_DOM_RULE = (
@@ -727,12 +724,40 @@ def audit_file(
     if suffix == ".css":
         return audit_css_source(text, label, strict_float_literals=strict_float_literals)
     if suffix in {".js", ".mjs", ".cjs"}:
-        return audit_js_source(
+        js_v = audit_js_source(
             text,
             label,
             strict_float_literals=strict_float_literals,
             check_siso_seams=check_siso_seams,
         )
+        m_gen = re.search(r"@dqf-generated-from\s+([^\s*]+)", text[:320])
+        if m_gen:
+            repo_root = pathlib.Path(__file__).resolve().parent.parent
+            gen_dqf = (repo_root / m_gen.group(1)).resolve()
+            if not gen_dqf.is_file():
+                js_v.append(
+                    AuditViolation(
+                        filepath=label,
+                        line_no=1,
+                        rule_id="DIRECT_GENERATED_JS_EDIT",
+                        token=m_gen.group(1),
+                        line_excerpt=text.splitlines()[0].strip()[:120],
+                    )
+                )
+        elif path.parent.name == "src":
+            repo_root = pathlib.Path(__file__).resolve().parent.parent
+            cand_cart = repo_root / "src" / "dqf" / (path.stem + ".cart.dqf")
+            if cand_cart.is_file():
+                js_v.append(
+                    AuditViolation(
+                        filepath=label,
+                        line_no=1,
+                        rule_id="DIRECT_GENERATED_JS_EDIT",
+                        token=cand_cart.relative_to(repo_root).as_posix(),
+                        line_excerpt="Missing /* @dqf-generated-from ... */ header on .cart.dqf-backed src/*.js target",
+                    )
+                )
+        return js_v
     if suffix == ".py":
         return audit_py_source(text, label, strict_float_literals=strict_float_literals)
     return []
@@ -820,6 +845,7 @@ RULE_FIX_HINTS = {
     "NO_INLINE_SCRIPT_OR_HANDLER_IN_VIEW": "Keep 270-deg apps/*/view.html declarative (bind listeners in 90-deg controller.js or mountCartridgeSlot).",
     "NO_FUNCTION_IN_DATA_BUNDLE": "Keep 180-deg @dqf-lz62-bundle blocks pure JSON-serializable integer/string data trees.",
     "NO_LOCAL_FILE_URI": "Replace hardcoded local machine file:/// links in mirrored docs/ and web/ files with portable repo-relative paths (e.g. ./DQF%20-%20Rosetta.txt or ../src/...).",
+    "DIRECT_GENERATED_JS_EDIT": "Do not hand-edit @dqf-generated src/*.js targets; edit the canonical src/dqf/*.cart.dqf file and run `python tools/dqfc.py compile <file.cart.dqf>`.",
 }
 
 

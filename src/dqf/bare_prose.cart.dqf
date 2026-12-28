@@ -1,0 +1,2403 @@
+CARTRIDGE dqf.bare_prose (layer: 2, kind: "codec", inPin: "prose_spec", outPin: "z2_pair", legacyAlias: "bareProse", mirrorOpsOnBrick: true, extraOps: { VX_PROSE_BANKS: "BP_CACHE.data.VX_PROSE_BANKS", encode: "encodeTopologySpec", decode: "decodeTopologyPair" }, rosetta: ["KERNEL", "L01", "L02", "S17", "S20", "S23", "S38"]) {
+  doc {
+    summary: "Zero-echo Bare (-7,5)% kinematic narrative & 10-profile conjugate *(2,-1)\\ Domain/Genre prose synthesizer.",
+    in: "15-opcode kinematic token stream (or raw passage)",
+    out: "zero-echo Vessel A..D narrative prose & re-skinned domain/genre sentences",
+    guards: [
+      "Guarantee zero source-stem lexical echo in Bare (-7,5)% mode while preserving exact 15-opcode + T0..T3 kinematic circuit topology.",
+      "Consume 180-deg Chiral16-sealed data.bare_prose Native Pack with zero closures and zero regexes."
+    ]
+  }
+  init {
+    SET BP_CACHE.data = GET_DATA("data.bare_prose");
+  }
+
+  / wedge packBare = bind("wire.pack_bare_prose");
+  / wedge z2Port = bind("z2.p0_quadrature");
+  / wedge prngPort = bind("dqf.prng_weyl");
+  / wedge pllPort = bind("dqf.s20_damper");
+  / wedge zintPort = bind("zint.uleb128", optional: true);
+  / wedge lexPort = bind("dqf.kinematic_lexicon", optional: true);
+  / wedge wirePort = bind("dqf.wire_ecc", optional: true);
+  / wedge vxPort = bind("dqf.variation_gravity", optional: true);
+
+  ^ incline CIRCUITS : strList (export: true) = ["P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7"];
+  ^ incline VESSELS : strList (export: true) = ["A", "B", "C", "D"];
+  ^ incline TERMINALS : strList (export: true) = ["T0", "T1", "T2", "T3"];
+  ^ incline MOTION_VERBS : strList (export: true) = [
+    "",
+    "anchor",
+    "brace",
+    "press",
+    "block",
+    "clamp",
+    "slip",
+    "bypass",
+    "nudge",
+    "pivot",
+    "place",
+    "uncover",
+    "yield",
+    "vent",
+    "settle",
+    "align",
+    "decouple",
+    "shield",
+    "retain"
+  ];
+  ^ incline PROSE_PROFILE_META : table (export: true) = {
+    bare: { id: "bare", short: "Bare (-7,5)%", title: "Zero-Spoiler Blind Riddle Prose" },
+    riddle_vx1: { id: "riddle_vx1", short: "VX1 Riddle", title: "Natural Conjugated Let-Ring Riddle (VX1)" },
+    simple: { id: "simple", short: "Simple", title: "Plain Everyday Physical Prose" },
+    mech: { id: "mech", short: "Mechanical", title: "Mechanical & Hydraulic Prose" },
+    ece: { id: "ece", short: "Electrical", title: "Electrical / DSP / FPGA Prose" },
+    cs: { id: "cs", short: "Computer", title: "Computer / Distributed Systems Prose" },
+    chem: { id: "chem", short: "Chemistry", title: "Chemical & Membrane Kinetics Prose" },
+    nt: { id: "nt", short: "Number Theory", title: "Algebraic Lattice & Modular Sieve Prose" },
+    sci_fi: { id: "sci_fi", short: "Sci-Fi", title: "Orbital & Cybernetic Narrative Prose" },
+    fantasy: { id: "fantasy", short: "Fantasy", title: "Mythic Citadel & Arcane Narrative Prose" },
+    modern_adventure: { id: "modern_adventure", short: "Adventure", title: "Modern Field Thriller Narrative Prose" },
+    music: { id: "music", short: "Music", title: "Harmonic & Studio Arrangement Prose" },
+    layout: { id: "layout", short: "UI Layout", title: "Responsive Cockpit & Drawer Layout Prose" }
+  };
+  ^ incline BP_CACHE : table = { data: null };
+
+  @ anchor datum #@(0, 0) [0, 0]
+
+  > gradient getZintOps (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN zintPort.ops;
+    }
+  }
+  > gradient getLexOps (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN lexPort.ops;
+    }
+  }
+  > gradient getWireOps (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN wirePort.ops;
+    }
+  }
+  > gradient getVxOps (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN vxPort.ops;
+    }
+  }
+  > gradient cutBeforeSubordinateConjBp (params: ["mainClause"], role: "diverge_view", export: false) {
+    = MESH {
+      LET conjs = ["where", "while", "when", "because", "although", "though", "which", "after", "before"];
+      LET low = mainClause.toLowerCase();
+      LET best = mainClause.length;
+      FOR c IN 0 ..< conjs.length {
+        LET w = conjs[c];
+        LET pos = 0;
+        WHILE_BOUNDED ((pos <= (low.length - w.length)), 1048576) {
+          LET idx = low.indexOf(w, pos);
+          IF ((idx < 0)) {
+            BREAK;
+          }
+          LET okL = ((idx == 0) || (!isWordCharJsBp(low.charCodeAt((idx - 1)))));
+          LET okR = (((idx + w.length) >= low.length) || (!isWordCharJsBp(low.charCodeAt((idx + w.length)))));
+          IF ((okL && okR)) {
+            IF ((idx < best)) {
+              SET best = idx;
+            }
+            BREAK;
+          }
+          SET pos = (idx + 1);
+        }
+      }
+      LET cut = mainClause.slice(0, best);
+      RETURN (cut || mainClause);
+    }
+  }
+  > gradient hasNotBecauseButBp (params: ["rawText"], role: "diverge_view", export: false) {
+    = MESH {
+      LET norm = collapseWsBp(STR_VAL((rawText || ""))).toLowerCase();
+      LET i1 = norm.indexOf("not because");
+      IF ((i1 < 0)) {
+        RETURN false;
+      }
+      LET i2 = norm.indexOf("but because", (i1 + 11));
+      RETURN (i2 > i1);
+    }
+  }
+  > gradient endsWithQuestionBp (params: ["rawText"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((rawText || ""));
+      LET j = (s.length - 1);
+      WHILE_BOUNDED ((j >= 0), 1048576) {
+        LET cc = s.charCodeAt(j);
+        IF (((((((cc <= 32) || (cc == 34)) || (cc == 39)) || (cc == 8221)) || (cc == 8217)) || (cc == 41))) {
+          SET j -= 1;
+        } ELSE {
+          BREAK;
+        }
+      }
+      RETURN ((j >= 0) && (s.charCodeAt(j) == 63));
+    }
+  }
+  > gradient hasSemiColonOrBangBp (params: ["rawText"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((rawText || ""));
+      RETURN (((s.indexOf(";") >= 0) || (s.indexOf(":") >= 0)) || (s.indexOf("!") >= 0));
+    }
+  }
+  > gradient keepAlphaNumSpaceHyphenBp (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      LET out = "";
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF ((((((cc >= 97) && (cc <= 122)) || ((cc >= 48) && (cc <= 57))) || (cc <= 32)) || (cc == 45))) {
+          SET out += s.charAt(i);
+        }
+      }
+      RETURN out;
+    }
+  }
+  > gradient evalComposeVxTakeEnv (params: ["env", "optVxCode12", "optSeedU32"], role: "diverge_view", export: false) {
+    = MESH {
+      IF ((env.tier == 0)) {
+        RETURN { prose: env.cleanProse, vxCode12: TRUNC_INT((optVxCode12 || 0)), vxHex: "", seedU32: ((optSeedU32 == undefined) ? TO_U32(env.seed16) : TO_U32(optSeedU32)), engagementBps: 0 };
+      }
+      LET rawVx = composeVxBareProse(BP_CACHE.data.VX_PROSE_BANKS, getVxOps(), { tier: env.tier, isQuestion: env.isQuestion, vessel: env.vessel, terminal: env.terminal, t3Mode: env.t3Mode, motionCodes: env.vxActCodes, topoMask: env.topoMaskNum, castFlag: env.castFlagNum, midCastShift: env.midCastShift, isIndoor: env.isIndoor, hasTactileProp: env.hasTactileProp, pursuitHits: env.pursuitHits, vxCode12: ((optVxCode12 != undefined) ? optVxCode12 : env.ctx.vxCode12), seedU32: ((optSeedU32 != undefined) ? optSeedU32 : env.ctx.seedU32), regA: ((TYPEOF(env.topoPair[0]) == "number") ? env.topoPair[0] : ((env.topoPair[0] && env.topoPair[0].toNumber) ? env.topoPair[0].toNumber() : env.seed16)), regB: ((TYPEOF(env.topoPair[1]) == "number") ? env.topoPair[1] : ((env.topoPair[1] && env.topoPair[1].toNumber) ? env.topoPair[1].toNumber() : env.seed16)), tag16: env.seed16 });
+      SET rawVx.prose = scrubBannedProse(dedupeSentences(rawVx.prose));
+      RETURN rawVx;
+    }
+  }
+  > gradient evalFormatInProfileEnv (params: ["env", "profileId", "optVxOverride"], role: "diverge_view", export: false) {
+    = MESH {
+      LET pid = normalizeProseProfileId(profileId);
+      LET hasCustomSeed = BOOL_VAL((optVxOverride && (optVxOverride.seedU32 != undefined)));
+      IF ((pid == "bare")) {
+        IF (((hasCustomSeed && (env.tier > 0)) && (!env.ctx._reseededBareGuard))) {
+          LET s32B = ((prngPort.ops && (TYPEOF(prngPort.ops.mixU32) == "function")) ? prngPort.ops.mixU32(TO_U32(((env.seed16 ^ TO_U32(optVxOverride.seedU32)) + 2654435769))) : TO_U32((env.seed16 ^ TO_U32(optVxOverride.seedU32))));
+          LET subCtx = EMPTY_MAP();
+          LET cKeys = MAP_KEYS(env.ctx);
+          FOR cki IN 0 ..< cKeys.length {
+            SET subCtx[cKeys[cki]] = env.ctx[cKeys[cki]];
+          }
+          SET subCtx.chiral16 = ((SHR_U32(s32B, 16) ^ (s32B & 65535)) & 65535);
+          SET subCtx._reseededBareGuard = 1;
+          RETURN synthesizeFromRosetta(subCtx).bareProse;
+        }
+        RETURN env.cleanProse;
+      }
+      IF ((pid == "riddle_vx1")) {
+        IF ((optVxOverride && ((optVxOverride.vxCode12 != undefined) || (optVxOverride.seedU32 != undefined)))) {
+          RETURN evalComposeVxTakeEnv(env, optVxOverride.vxCode12, optVxOverride.seedU32).prose;
+        }
+        RETURN env.vxDefault.prose;
+      }
+      RETURN composeProfiledProse(pid, env.profileCtx, (hasCustomSeed ? TO_U32(optVxOverride.seedU32) : undefined));
+    }
+  }
+  > gradient synMethodComposeVxTake (params: ["optVxCode12", "optSeedU32"], role: "diverge_view", export: false) {
+    = MESH {
+      LET selfObj = SELF_CTX();
+      RETURN evalComposeVxTakeEnv(selfObj._synEnv, optVxCode12, optSeedU32);
+    }
+  }
+  > gradient synMethodFormatInProfile (params: ["profileId", "optVxOverride"], role: "diverge_view", export: false) {
+    = MESH {
+      LET selfObj = SELF_CTX();
+      RETURN evalFormatInProfileEnv(selfObj._synEnv, profileId, optVxOverride);
+    }
+  }
+  > gradient splitDotSpacesBp (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      LET str = STR_VAL((s || ""));
+      LET out = [];
+      LET start = 0;
+      LET i = 0;
+      WHILE_BOUNDED ((i < str.length), 1048576) {
+        IF ((((str.charAt(i) == ".") && ((i + 1) < str.length)) && (str.charCodeAt((i + 1)) <= 32))) {
+          CALL out.push(str.slice(start, i));
+          SET i += 1;
+          WHILE_BOUNDED (((i < str.length) && (str.charCodeAt(i) <= 32)), 1048576) {
+            SET i += 1;
+          }
+          SET start = i;
+        } ELSE {
+          SET i += 1;
+        }
+      }
+      IF ((start < str.length)) {
+        CALL out.push(str.slice(start));
+      }
+      RETURN out;
+    }
+  }
+  > gradient checkDyadSingularMismatchBp (params: ["prose"], role: "diverge_view", export: false) {
+    = MESH {
+      LET low = prose.toLowerCase();
+      LET leads = ["two paired lives", "vulnerable companion"];
+      FOR l IN 0 ..< leads.length {
+        LET idx = low.indexOf(leads[l]);
+        IF ((idx >= 0)) {
+          LET endIdx = (idx + leads[l].length);
+          LET stop = low.length;
+          FOR k IN endIdx ..< low.length {
+            LET ch = low.charAt(k);
+            IF ((((ch == ".") || (ch == ",")) || (ch == ";"))) {
+              SET stop = k;
+              BREAK;
+            }
+          }
+          LET span = low.slice(endIdx, stop);
+          IF (hasAnyWordPhraseCiBp(span, ["works", "moves", "seeks", "sets"])) {
+            RETURN true;
+          }
+        }
+      }
+      RETURN false;
+    }
+  }
+  > gradient checkCustBeat1RuptureBp (params: ["beat1"], role: "diverge_view", export: false) {
+    = MESH {
+      LET low = collapseWsBp(beat1).toLowerCase();
+      LET prefixes = ["work to ", "works to ", "move to ", "moves to ", "seek to ", "seeks to ", "set out to ", "sets out to "];
+      LET suffixes = ["sever", "break", "cut loose", "end the contested entanglement"];
+      FOR p IN 0 ..< prefixes.length {
+        FOR u IN 0 ..< suffixes.length {
+          IF ((low.indexOf((prefixes[p] + suffixes[u])) >= 0)) {
+            RETURN true;
+          }
+        }
+      }
+      RETURN false;
+    }
+  }
+  > gradient pickDisjointIndex (params: ["seed16", "slotIdx", "bankLen"], role: "diverge_view", export: false) {
+    = MESH {
+      IF ((prngPort.ops && (TYPEOF(prngPort.ops.pickDisjoint) == "function"))) {
+        RETURN prngPort.ops.pickDisjoint(seed16, slotIdx, bankLen);
+      }
+      LET n = TRUNC_INT((bankLen || 0));
+      IF ((n <= 1)) {
+        RETURN 0;
+      }
+      LET stride = 1;
+      FOR i IN 0 ..< BP_CACHE.data.FALLBACK_STRIDES.length {
+        IF ((gcdFallback(BP_CACHE.data.FALLBACK_STRIDES[i], n) == 1)) {
+          SET stride = BP_CACHE.data.FALLBACK_STRIDES[i];
+          BREAK;
+        }
+      }
+      LET off = (TO_U32(seed16) % n);
+      LET st = (((TRUNC_INT((slotIdx || 0)) % n) + n) % n);
+      RETURN CLEAN_ZERO(((off + IMUL32(st, stride)) % n));
+    }
+  }
+  > gradient isAnimateNonPropPhrase (params: ["srcText"], role: "diverge_view", export: false) {
+    = MESH {
+      LET ws = extractClauseWordsLower(srcText);
+      IF ((ws.length == 0)) {
+        RETURN false;
+      }
+      LET last = ws[(ws.length - 1)];
+      IF (((ws.length >= 2) && (BP_CACHE.data.MECH_PROP_MODIFIER_SET[ws[0]] || BP_CACHE.data.MECH_PROP_MODIFIER_SET[last]))) {
+        RETURN false;
+      }
+      IF (BP_CACHE.data.ANIMATE_NON_PROP_SET[last]) {
+        RETURN true;
+      }
+      FOR i IN 0 ..< ws.length {
+        IF (BP_CACHE.data.ANIMATE_NON_PROP_SET[ws[i]]) {
+          RETURN true;
+        }
+      }
+      RETURN false;
+    }
+  }
+  > gradient isTactilePropNoun (params: ["nn"], role: "diverge_view", export: false) {
+    = MESH {
+      IF ((!nn)) {
+        RETURN false;
+      }
+      LET sym = (nn.sym || "@");
+      LET nr = STR_VAL((nn.role || ""));
+      LET subR = ((nn.subRole != undefined) ? TRUNC_INT(nn.subRole) : -1);
+      LET isPropRole = (nr ? BOOL_VAL(BP_CACHE.data.TACTILE_PROP_ROLES[nr]) : (((sym == "@") && ((subR == 2) || (subR == 3))) || ((sym == "/") && ((subR == 0) || (subR == 2)))));
+      IF ((!isPropRole)) {
+        RETURN false;
+      }
+      RETURN (!isAnimateNonPropPhrase((nn.src || "")));
+    }
+  }
+  > gradient computeSpanTactileProp (params: ["spanWords", "nouns", "fallbackProp"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!IS_ARRAY(nouns)) || (nouns.length == 0))) {
+        RETURN 0;
+      }
+      IF (((!IS_ARRAY(spanWords)) || (spanWords.length == 0))) {
+        RETURN (fallbackProp ? 1 : 0);
+      }
+      LET wordMap = EMPTY_MAP();
+      FOR w IN 0 ..< spanWords.length {
+        SET wordMap[spanWords[w]] = 1;
+      }
+      LET anySrcProvided = false;
+      FOR i IN 0 ..< nouns.length {
+        LET nn = nouns[i];
+        IF ((!isTactilePropNoun(nn))) {
+          CONTINUE;
+        }
+        LET nWords = extractClauseWordsLower((nn.src || ""));
+        IF ((nWords.length == 0)) {
+          CONTINUE;
+        }
+        SET anySrcProvided = true;
+        LET allInSpan = true;
+        FOR k IN 0 ..< nWords.length {
+          IF ((!wordMap[nWords[k]])) {
+            SET allInSpan = false;
+            BREAK;
+          }
+        }
+        IF (allInSpan) {
+          RETURN 1;
+        }
+      }
+      RETURN (anySrcProvided ? 0 : (fallbackProp ? 1 : 0));
+    }
+  }
+  > gradient pickRotor (params: ["arr", "seed16", "slotIdx"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN arr[pickDisjointIndex(seed16, slotIdx, arr.length)];
+    }
+  }
+  > gradient verbPhrase (params: ["verbName", "seed16", "slotIdx", "optFlags"], role: "diverge_view", export: false) {
+    = MESH {
+      LET bank = BP_CACHE.data.MOTION_PHRASE_BANK[verbName];
+      IF (optFlags) {
+        IF ((((verbName == "nudge") || (verbName == "place")) && (!optFlags.hasTactileProp))) {
+          SET bank = (BP_CACHE.data.MOTION_PHRASE_NEUTRAL_BANK[verbName] || bank);
+        } ELIF (((verbName == "pivot") && optFlags.isIndoor)) {
+          SET bank = (BP_CACHE.data.MOTION_PHRASE_NEUTRAL_BANK.pivot || bank);
+        }
+      }
+      IF ((!bank)) {
+        RETURN STR_VAL((verbName || "pivot"));
+      }
+      RETURN pickRotor(bank, seed16, slotIdx);
+    }
+  }
+  > gradient pickDistinctVerb (params: ["candidates", "fallbackList", "usedMap"], role: "diverge_view", export: false) {
+    = MESH {
+      FOR i IN 0 ..< candidates.length {
+        LET c = candidates[i];
+        IF ((c && (!usedMap[c]))) {
+          SET usedMap[c] = 1;
+          RETURN c;
+        }
+      }
+      FOR j IN 0 ..< fallbackList.length {
+        LET f = fallbackList[j];
+        IF ((f && (!usedMap[f]))) {
+          SET usedMap[f] = 1;
+          RETURN f;
+        }
+      }
+      LET last = ((candidates[0] || fallbackList[0]) || "pivot");
+      SET usedMap[last] = 1;
+      RETURN last;
+    }
+  }
+  > gradient computeTextSeed16 (params: ["str"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((str || ""));
+      LET crc = 32897;
+      FOR i IN 0 ..< s.length {
+        LET b = (s.charCodeAt(i) & 255);
+        SET crc = ((crc ^ SHL_I32(b, 8)) & 65535);
+        FOR bit IN 0 ..< 8 {
+          IF (((crc & 32768) != 0)) {
+            SET crc = ((SHL_I32(crc, 1) ^ 4129) & 65535);
+          } ELSE {
+            SET crc = (SHL_I32(crc, 1) & 65535);
+          }
+        }
+      }
+      RETURN TO_U32(crc);
+    }
+  }
+  > gradient evalS20Fir8 (params: ["ampsWindow"], role: "diverge_view") {
+    = MESH {
+      IF ((pllPort.ops && (TYPEOF(pllPort.ops.dqf8TickDcZ2) == "function"))) {
+        RETURN pllPort.ops.dqf8TickDcZ2(ampsWindow);
+      }
+      LET start = MAX_INT(0, (ampsWindow.length - 8));
+      LET dcA = 0;
+      LET dcB = 0;
+      FOR i IN start ..< ampsWindow.length {
+        LET amp = TRUNC_INT(ampsWindow[i]);
+        LET na = (((4 * dcB) - (2 * dcA)) + (3 * amp));
+        LET nb = (((2 * dcA) - (2 * dcB)) - (2 * amp));
+        SET dcA = na;
+        SET dcB = nb;
+      }
+      RETURN [CLEAN_ZERO(dcA), CLEAN_ZERO(dcB)];
+    }
+  }
+  > gradient cmpZ2PairInt (params: ["a", "b", "c", "d"], role: "diverge_view", export: false) {
+    = MESH {
+      IF ((z2Port.ops && (TYPEOF(z2Port.ops.cmpZ2) == "function"))) {
+        RETURN z2Port.ops.cmpZ2(a, b, c, d);
+      }
+      LET da = (TRUNC_INT(a) - TRUNC_INT(c));
+      LET db = (TRUNC_INT(b) - TRUNC_INT(d));
+      IF (((da == 0) && (db == 0))) {
+        RETURN 0;
+      }
+      IF (((da >= 0) && (db >= 0))) {
+        RETURN 1;
+      }
+      IF (((da <= 0) && (db <= 0))) {
+        RETURN -1;
+      }
+      LET lhs = (da * da);
+      LET rhs = ((2 * db) * db);
+      IF ((lhs == rhs)) {
+        RETURN 0;
+      }
+      IF ((da > 0)) {
+        RETURN ((lhs > rhs) ? 1 : -1);
+      }
+      RETURN ((lhs > rhs) ? -1 : 1);
+    }
+  }
+  > gradient clampAmp20 (params: ["v"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = TRUNC_INT(v);
+      RETURN ((n > 20) ? 20 : ((n < -20) ? -20 : CLEAN_ZERO(n)));
+    }
+  }
+  > gradient isWordCoreCharBp (params: ["cc"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN ((((((cc >= 65) && (cc <= 90)) || ((cc >= 97) && (cc <= 122))) || ((cc >= 48) && (cc <= 57))) || ((cc >= 192) && (cc <= 591))) || (cc == 36));
+    }
+  }
+  > gradient isWordCharJsBp (params: ["cc"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN (((((cc >= 65) && (cc <= 90)) || ((cc >= 97) && (cc <= 122))) || ((cc >= 48) && (cc <= 57))) || (cc == 95));
+    }
+  }
+  > gradient stripEdgePunct (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      LET str = STR_VAL((s || ""));
+      LET n = str.length;
+      LET a = 0;
+      WHILE_BOUNDED (((a < n) && (!isWordCoreCharBp(str.charCodeAt(a)))), 1048576) {
+        SET a += 1;
+      }
+      LET b = n;
+      WHILE_BOUNDED ((b > a), 1048576) {
+        LET cc = str.charCodeAt((b - 1));
+        IF ((((isWordCoreCharBp(cc) || (cc == 39)) || (cc == 8217)) || (cc == 45))) {
+          BREAK;
+        }
+        SET b -= 1;
+      }
+      RETURN str.slice(a, b);
+    }
+  }
+  > gradient hasPossessiveTailBp (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = s.length;
+      IF ((n < 2)) {
+        RETURN false;
+      }
+      LET c0 = s.charCodeAt((n - 2));
+      LET c1 = s.charCodeAt((n - 1));
+      LET q0 = (((c0 == 39) || (c0 == 8217)) && ((c1 == 115) || (c1 == 83)));
+      LET q1 = (((c0 == 115) || (c0 == 83)) && ((c1 == 39) || (c1 == 8217)));
+      RETURN (q0 || q1);
+    }
+  }
+  > gradient stripPossessiveTailBp (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN (hasPossessiveTailBp(s) ? s.slice(0, (s.length - 2)) : s);
+    }
+  }
+  > gradient foldAccentsAscii (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      LET str = STR_VAL((s || ""));
+      LET out = "";
+      FOR i IN 0 ..< str.length {
+        LET cc = str.charCodeAt(i);
+        IF (((cc >= 224) && (cc <= 229))) {
+          SET out += "a";
+        } ELIF (((cc >= 232) && (cc <= 235))) {
+          SET out += "e";
+        } ELIF (((cc >= 236) && (cc <= 239))) {
+          SET out += "i";
+        } ELIF (((cc >= 242) && (cc <= 246))) {
+          SET out += "o";
+        } ELIF (((cc >= 249) && (cc <= 252))) {
+          SET out += "u";
+        } ELIF ((cc == 231)) {
+          SET out += "c";
+        } ELIF ((cc == 241)) {
+          SET out += "n";
+        } ELSE {
+          SET out += str.charAt(i);
+        }
+      }
+      RETURN out;
+    }
+  }
+  > gradient splitWsBp (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      LET str = STR_VAL((s || ""));
+      LET out = [];
+      LET n = str.length;
+      LET i = 0;
+      WHILE_BOUNDED ((i < n), 1048576) {
+        WHILE_BOUNDED (((i < n) && ((str.charCodeAt(i) <= 32) || (str.charCodeAt(i) == 160))), 1048576) {
+          SET i += 1;
+        }
+        IF ((i >= n)) {
+          BREAK;
+        }
+        LET s0 = i;
+        WHILE_BOUNDED ((((i < n) && (str.charCodeAt(i) > 32)) && (str.charCodeAt(i) != 160)), 1048576) {
+          SET i += 1;
+        }
+        CALL out.push(str.slice(s0, i));
+      }
+      RETURN out;
+    }
+  }
+  > gradient collapseWsBp (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN splitWsBp(s).join(" ");
+    }
+  }
+  > gradient hasAnyWordPhraseCiBp (params: ["rawText", "phrases"], role: "diverge_view", export: false) {
+    = MESH {
+      LET norm = collapseWsBp(STR_VAL((rawText || ""))).toLowerCase();
+      IF ((!norm)) {
+        RETURN false;
+      }
+      LET nLen = norm.length;
+      FOR p IN 0 ..< phrases.length {
+        LET ph = phrases[p].toLowerCase();
+        LET pLen = ph.length;
+        IF ((pLen == 0)) {
+          CONTINUE;
+        }
+        LET leftIsW = isWordCharJsBp(ph.charCodeAt(0));
+        LET rightIsW = isWordCharJsBp(ph.charCodeAt((pLen - 1)));
+        LET pos = 0;
+        WHILE_BOUNDED ((pos <= (nLen - pLen)), 1048576) {
+          LET idx = norm.indexOf(ph, pos);
+          IF ((idx < 0)) {
+            BREAK;
+          }
+          LET okL = (((!leftIsW) || (idx == 0)) || (!isWordCharJsBp(norm.charCodeAt((idx - 1)))));
+          LET okR = (((!rightIsW) || ((idx + pLen) >= nLen)) || (!isWordCharJsBp(norm.charCodeAt((idx + pLen)))));
+          IF ((okL && okR)) {
+            RETURN true;
+          }
+          SET pos = (idx + 1);
+        }
+      }
+      RETURN false;
+    }
+  }
+  > gradient hasAnyWordPhraseCsBp (params: ["rawText", "phrases"], role: "diverge_view", export: false) {
+    = MESH {
+      LET norm = collapseWsBp(STR_VAL((rawText || "")));
+      IF ((!norm)) {
+        RETURN false;
+      }
+      LET nLen = norm.length;
+      FOR p IN 0 ..< phrases.length {
+        LET ph = phrases[p];
+        LET pLen = ph.length;
+        IF ((pLen == 0)) {
+          CONTINUE;
+        }
+        LET leftIsW = isWordCharJsBp(ph.charCodeAt(0));
+        LET rightIsW = isWordCharJsBp(ph.charCodeAt((pLen - 1)));
+        LET pos = 0;
+        WHILE_BOUNDED ((pos <= (nLen - pLen)), 1048576) {
+          LET idx = norm.indexOf(ph, pos);
+          IF ((idx < 0)) {
+            BREAK;
+          }
+          LET okL = (((!leftIsW) || (idx == 0)) || (!isWordCharJsBp(norm.charCodeAt((idx - 1)))));
+          LET okR = (((!rightIsW) || ((idx + pLen) >= nLen)) || (!isWordCharJsBp(norm.charCodeAt((idx + pLen)))));
+          IF ((okL && okR)) {
+            RETURN true;
+          }
+          SET pos = (idx + 1);
+        }
+      }
+      RETURN false;
+    }
+  }
+  > gradient stemTokenLower (params: ["rawWord"], role: "diverge_view", export: false) {
+    = MESH {
+      LET w = foldAccentsAscii(stripPossessiveTailBp(stripEdgePunct(rawWord)).toLowerCase());
+      IF ((!w)) {
+        RETURN "";
+      }
+      IF (BP_CACHE.data.STEM_TO_MOTION[w]) {
+        RETURN w;
+      }
+      IF (((w.length > 4) && (w.slice(-3) == "ing"))) {
+        LET b1 = w.slice(0, -3);
+        IF (BP_CACHE.data.STEM_TO_MOTION[b1]) {
+          RETURN b1;
+        }
+        IF (BP_CACHE.data.STEM_TO_MOTION[(b1 + "e")]) {
+          RETURN (b1 + "e");
+        }
+        IF ((((b1.length > 2) && (b1.charAt((b1.length - 1)) == b1.charAt((b1.length - 2)))) && BP_CACHE.data.STEM_TO_MOTION[b1.slice(0, -1)])) {
+          RETURN b1.slice(0, -1);
+        }
+      }
+      IF (((w.length > 4) && (w.slice(-2) == "ed"))) {
+        LET b2 = w.slice(0, -2);
+        IF (BP_CACHE.data.STEM_TO_MOTION[b2]) {
+          RETURN b2;
+        }
+        IF (BP_CACHE.data.STEM_TO_MOTION[w.slice(0, -1)]) {
+          RETURN w.slice(0, -1);
+        }
+        IF (((b2.slice(-1) == "i") && BP_CACHE.data.STEM_TO_MOTION[(b2.slice(0, -1) + "y")])) {
+          RETURN (b2.slice(0, -1) + "y");
+        }
+        IF ((((b2.length > 2) && (b2.charAt((b2.length - 1)) == b2.charAt((b2.length - 2)))) && BP_CACHE.data.STEM_TO_MOTION[b2.slice(0, -1)])) {
+          RETURN b2.slice(0, -1);
+        }
+      }
+      IF (((w.length > 4) && (w.slice(-2) == "es"))) {
+        IF (BP_CACHE.data.STEM_TO_MOTION[w.slice(0, -2)]) {
+          RETURN w.slice(0, -2);
+        }
+        IF (((w.slice(-3) == "ies") && BP_CACHE.data.STEM_TO_MOTION[(w.slice(0, -3) + "y")])) {
+          RETURN (w.slice(0, -3) + "y");
+        }
+      }
+      IF ((((w.length > 3) && (w.slice(-1) == "s")) && (w.slice(-2) != "ss"))) {
+        IF (BP_CACHE.data.STEM_TO_MOTION[w.slice(0, -1)]) {
+          RETURN w.slice(0, -1);
+        }
+      }
+      RETURN w;
+    }
+  }
+  > gradient isAsciiDigitsOnlyBp (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!s) || (s.length == 0))) {
+        RETURN false;
+      }
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF (((cc < 48) || (cc > 57))) {
+          RETURN false;
+        }
+      }
+      RETURN true;
+    }
+  }
+  > gradient isDegUnitWordBp (params: ["lw"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN (((lw == "deg") || (lw == "degree")) || (lw == "degrees"));
+    }
+  }
+  > gradient stripCoordPairsBp (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      LET out = "";
+      LET i = 0;
+      LET n = s.length;
+      WHILE_BOUNDED ((i < n), 1048576) {
+        IF ((s.charAt(i) == "(")) {
+          LET j = (i + 1);
+          WHILE_BOUNDED (((j < n) && (s.charCodeAt(j) <= 32)), 1048576) {
+            SET j += 1;
+          }
+          IF (((j < n) && (s.charAt(j) == "-"))) {
+            SET j += 1;
+          }
+          LET d1 = j;
+          WHILE_BOUNDED ((((j < n) && (s.charCodeAt(j) >= 48)) && (s.charCodeAt(j) <= 57)), 1048576) {
+            SET j += 1;
+          }
+          IF ((j > d1)) {
+            WHILE_BOUNDED (((j < n) && (s.charCodeAt(j) <= 32)), 1048576) {
+              SET j += 1;
+            }
+            IF (((j < n) && (s.charAt(j) == ","))) {
+              SET j += 1;
+              WHILE_BOUNDED (((j < n) && (s.charCodeAt(j) <= 32)), 1048576) {
+                SET j += 1;
+              }
+              IF (((j < n) && (s.charAt(j) == "-"))) {
+                SET j += 1;
+              }
+              LET d2 = j;
+              WHILE_BOUNDED ((((j < n) && (s.charCodeAt(j) >= 48)) && (s.charCodeAt(j) <= 57)), 1048576) {
+                SET j += 1;
+              }
+              IF ((j > d2)) {
+                WHILE_BOUNDED (((j < n) && (s.charCodeAt(j) <= 32)), 1048576) {
+                  SET j += 1;
+                }
+                IF (((j < n) && (s.charAt(j) == ")"))) {
+                  SET i = (j + 1);
+                  CONTINUE;
+                }
+              }
+            }
+          }
+        }
+        SET out += s.charAt(i);
+        SET i += 1;
+      }
+      RETURN out;
+    }
+  }
+  > gradient scrubBannedProse (params: ["text"], role: "diverge_view") {
+    = MESH {
+      LET s0 = stripCoordPairsBp(STR_VAL((text || "")));
+      LET out1 = "";
+      LET i = 0;
+      LET n = s0.length;
+      WHILE_BOUNDED ((i < n), 1048576) {
+        IF (isWordCharJsBp(s0.charCodeAt(i))) {
+          LET w0 = i;
+          WHILE_BOUNDED (((i < n) && isWordCharJsBp(s0.charCodeAt(i))), 1048576) {
+            SET i += 1;
+          }
+          LET word = s0.slice(w0, i);
+          LET lw = word.toLowerCase();
+          IF (BP_CACHE.data.BANNED_MAP[lw]) {
+            LET rep = BP_CACHE.data.BANNED_MAP[lw];
+            LET cFirst = word.charCodeAt(0);
+            IF (((cFirst >= 65) && (cFirst <= 90))) {
+              SET out1 += (rep.charAt(0).toUpperCase() + rep.slice(1));
+            } ELSE {
+              SET out1 += rep;
+            }
+          } ELSE {
+            SET out1 += word;
+          }
+        } ELSE {
+          SET out1 += s0.charAt(i);
+          SET i += 1;
+        }
+      }
+      LET toks = splitWsBp(out1);
+      LET kept = [];
+      LET ti = 0;
+      WHILE_BOUNDED ((ti < toks.length), 1048576) {
+        LET tCur = toks[ti];
+        LET leadP = "";
+        LET trailP = "";
+        LET a = 0;
+        WHILE_BOUNDED ((((a < tCur.length) && (!isWordCharJsBp(tCur.charCodeAt(a)))) && (tCur.charAt(a) != "-")), 1048576) {
+          SET leadP += tCur.charAt(a);
+          SET a += 1;
+        }
+        LET b = tCur.length;
+        WHILE_BOUNDED (((b > a) && (!isWordCharJsBp(tCur.charCodeAt((b - 1))))), 1048576) {
+          SET trailP = (tCur.charAt((b - 1)) + trailP);
+          SET b -= 1;
+        }
+        LET coreCur = tCur.slice(a, b).toLowerCase();
+        LET hIdx = coreCur.lastIndexOf("-");
+        IF (((hIdx > 0) && isDegUnitWordBp(coreCur.slice((hIdx + 1))))) {
+          LET numPart = coreCur.slice(0, hIdx);
+          IF ((((numPart == "0") || (numPart == "180")) || (numPart == "zero"))) {
+            CALL kept.push(((leadP + "head-on") + trailP));
+            SET ti += 1;
+            CONTINUE;
+          }
+          IF ((((numPart == "forty-five") || (numPart == "ninety")) || isAsciiDigitsOnlyBp(numPart))) {
+            CALL kept.push(((leadP + "sideways") + trailP));
+            SET ti += 1;
+            CONTINUE;
+          }
+        }
+        IF (((ti + 1) < toks.length)) {
+          LET tNxt = toks[(ti + 1)];
+          LET b2 = tNxt.length;
+          LET tr2 = "";
+          WHILE_BOUNDED (((b2 > 0) && (!isWordCharJsBp(tNxt.charCodeAt((b2 - 1))))), 1048576) {
+            SET tr2 = (tNxt.charAt((b2 - 1)) + tr2);
+            SET b2 -= 1;
+          }
+          LET coreNxt = tNxt.slice(0, b2).toLowerCase();
+          IF (isDegUnitWordBp(coreNxt)) {
+            IF ((((coreCur == "0") || (coreCur == "180")) || (coreCur == "zero"))) {
+              CALL kept.push(((leadP + "head-on") + tr2));
+              SET ti += 2;
+              CONTINUE;
+            }
+            IF ((((coreCur == "forty-five") || (coreCur == "ninety")) || isAsciiDigitsOnlyBp(coreCur))) {
+              CALL kept.push(((leadP + "sideways") + tr2));
+              SET ti += 2;
+              CONTINUE;
+            }
+          }
+        }
+        CALL kept.push(tCur);
+        SET ti += 1;
+      }
+      RETURN kept.join(" ").trim();
+    }
+  }
+  > gradient endsSentenceTokBp (params: ["orig"], role: "diverge_view", export: false) {
+    = MESH {
+      LET j = (orig.length - 1);
+      WHILE_BOUNDED ((j >= 0), 1048576) {
+        LET cc = orig.charCodeAt(j);
+        IF (((((((cc == 34) || (cc == 39)) || (cc == 8221)) || (cc == 8217)) || (cc == 41)) || (cc == 93))) {
+          SET j -= 1;
+        } ELSE {
+          BREAK;
+        }
+      }
+      IF ((j < 0)) {
+        RETURN false;
+      }
+      LET cEnd = orig.charCodeAt(j);
+      RETURN (((((cEnd == 46) || (cEnd == 33)) || (cEnd == 63)) || (cEnd == 58)) || (cEnd == 59));
+    }
+  }
+  > gradient hasLeadQuoteBp (params: ["orig"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!orig) || (orig.length == 0))) {
+        RETURN false;
+      }
+      LET cc = orig.charCodeAt(0);
+      RETURN (((((cc == 34) || (cc == 39)) || (cc == 8220)) || (cc == 8216)) || (cc == 40));
+    }
+  }
+  > gradient hasDigitOrDollarPctBp (params: ["orig"], role: "diverge_view", export: false) {
+    = MESH {
+      FOR i IN 0 ..< orig.length {
+        LET cc = orig.charCodeAt(i);
+        IF (((((cc >= 48) && (cc <= 57)) || (cc == 36)) || (cc == 37))) {
+          RETURN true;
+        }
+      }
+      RETURN false;
+    }
+  }
+  > gradient isAllCapsAcronymBp (params: ["stem"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!stem) || (stem.length < 2))) {
+        RETURN false;
+      }
+      FOR i IN 0 ..< stem.length {
+        LET cc = stem.charCodeAt(i);
+        LET ok = ((((cc >= 65) && (cc <= 90)) || ((cc >= 48) && (cc <= 57))) || (cc == 45));
+        IF ((!ok)) {
+          RETURN false;
+        }
+      }
+      RETURN true;
+    }
+  }
+  > gradient startsUpperAsciiBp (params: ["stem"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!stem) || (stem.length == 0))) {
+        RETURN false;
+      }
+      LET cc = stem.charCodeAt(0);
+      RETURN ((cc >= 65) && (cc <= 90));
+    }
+  }
+  > gradient collectExclusionFence (params: ["rawText", "nouns"], role: "diverge_view") {
+    = MESH {
+      LET fence = [];
+      LET seen = EMPTY_MAP();
+      LET rawWords = splitWsBp(STR_VAL((rawText || "")));
+      LET atStart = true;
+      FOR i IN 0 ..< rawWords.length {
+        LET orig = rawWords[i];
+        LET endsSent = endsSentenceTokBp(orig);
+        LET quotesLead = hasLeadQuoteBp(orig);
+        LET clean = stripEdgePunct(orig);
+        LET stem = stripPossessiveTailBp(clean);
+        LET lw = stem.toLowerCase();
+        IF ((!stem)) {
+          IF (endsSent) {
+            SET atStart = true;
+          }
+          CONTINUE;
+        }
+        LET isPoss = hasPossessiveTailBp(clean);
+        LET hasDigitOrSym = hasDigitOrDollarPctBp(orig);
+        LET isAllCapsAcronym = isAllCapsAcronymBp(stem);
+        LET isMidCap = (((!atStart) && (!quotesLead)) && startsUpperAsciiBp(stem));
+        LET isUncommonStartCap = ((((atStart || quotesLead) && startsUpperAsciiBp(stem)) && (!BP_CACHE.data.COMMON_STARTERS[lw])) && (!BP_CACHE.data.STEM_TO_MOTION[stemTokenLower(stem)]));
+        IF ((((((BP_CACHE.data.BANNED_MAP[lw] || hasDigitOrSym) || isAllCapsAcronym) || isMidCap) || isPoss) || isUncommonStartCap)) {
+          IF (((stem.length >= 2) && (!seen[lw]))) {
+            SET seen[lw] = 1;
+            CALL fence.push(stem);
+          }
+        }
+        SET atStart = endsSent;
+      }
+      LET nList = (IS_ARRAY(nouns) ? nouns : []);
+      FOR ni IN 0 ..< nList.length {
+        LET parts = splitWsBp(STR_VAL((nList[ni].src || "")));
+        FOR pi IN 0 ..< parts.length {
+          LET pw = parts[pi];
+          LET plw = pw.toLowerCase();
+          IF ((((pw.length >= 4) && (!BP_CACHE.data.COMMON_STARTERS[plw])) && (!BP_CACHE.data.PHATIC_SET[plw]))) {
+            LET pClean = stripPossessiveTailBp(stripEdgePunct(pw));
+            LET pKey = pClean.toLowerCase();
+            IF (((pClean && (pClean.length >= 2)) && (!seen[pKey]))) {
+              SET seen[pKey] = 1;
+              CALL fence.push(pClean);
+            }
+          }
+        }
+      }
+      RETURN fence;
+    }
+  }
+  > gradient mapVerbToMotion (params: ["vEntry"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((vEntry && vEntry.motionId) && MOTION_VERBS[vEntry.motionId])) {
+        RETURN MOTION_VERBS[vEntry.motionId];
+      }
+      LET stem = stemTokenLower((vEntry.src || ""));
+      IF ((stem && BP_CACHE.data.STEM_TO_MOTION[stem])) {
+        RETURN BP_CACHE.data.STEM_TO_MOTION[stem];
+      }
+      LET role = STR_VAL((vEntry.role || "")).toLowerCase();
+      LET roleParts = role.split("_");
+      FOR i DOWN (roleParts.length - 1) ..= 0 {
+        IF (BP_CACHE.data.STEM_TO_MOTION[roleParts[i]]) {
+          RETURN BP_CACHE.data.STEM_TO_MOTION[roleParts[i]];
+        }
+      }
+      LET sym = (vEntry.sym || "");
+      IF ((sym == "=")) {
+        RETURN "align";
+      }
+      IF ((sym == "+")) {
+        RETURN "pivot";
+      }
+      IF ((sym == "%")) {
+        RETURN "nudge";
+      }
+      IF ((sym == "?")) {
+        RETURN "brace";
+      }
+      IF ((sym == "-")) {
+        RETURN "vent";
+      }
+      RETURN "pivot";
+    }
+  }
+  > gradient matchSentenceChunksBp (params: ["norm"], role: "diverge_view", export: false) {
+    = MESH {
+      LET out = [];
+      LET i = 0;
+      LET n = norm.length;
+      WHILE_BOUNDED ((i < n), 1048576) {
+        WHILE_BOUNDED (((i < n) && (((norm.charAt(i) == ".") || (norm.charAt(i) == "!")) || (norm.charAt(i) == "?"))), 1048576) {
+          SET i += 1;
+        }
+        IF ((i >= n)) {
+          BREAK;
+        }
+        LET s0 = i;
+        WHILE_BOUNDED (((((i < n) && (norm.charAt(i) != ".")) && (norm.charAt(i) != "!")) && (norm.charAt(i) != "?")), 1048576) {
+          SET i += 1;
+        }
+        WHILE_BOUNDED (((i < n) && (((norm.charAt(i) == ".") || (norm.charAt(i) == "!")) || (norm.charAt(i) == "?"))), 1048576) {
+          SET i += 1;
+        }
+        CALL out.push(norm.slice(s0, i));
+      }
+      RETURN out;
+    }
+  }
+  > gradient splitParagraphs (params: ["rawText"], role: "diverge_view", export: false) {
+    = MESH {
+      LET lines = STR_VAL((rawText || "")).split("\n");
+      LET out = [];
+      LET cur = [];
+      FOR i IN 0 ..< lines.length {
+        LET ln = lines[i].trim();
+        IF ((!ln)) {
+          IF ((cur.length > 0)) {
+            CALL out.push(cur.join(" ").trim());
+            SET cur = [];
+          }
+        } ELSE {
+          CALL cur.push(ln);
+        }
+      }
+      IF ((cur.length > 0)) {
+        CALL out.push(cur.join(" ").trim());
+      }
+      RETURN out;
+    }
+  }
+  > gradient splitClauses (params: ["rawText"], role: "diverge_view", export: false) {
+    = MESH {
+      LET norm = collapseWsBp(STR_VAL((rawText || ""))).trim();
+      IF ((!norm)) {
+        RETURN [];
+      }
+      LET matches = matchSentenceChunksBp(norm);
+      IF ((matches.length == 0)) {
+        SET matches = [norm];
+      }
+      LET out = [];
+      FOR i IN 0 ..< matches.length {
+        LET sub = matches[i].split(";");
+        FOR j IN 0 ..< sub.length {
+          LET s = sub[j].trim();
+          IF (s) {
+            CALL out.push(s);
+          }
+        }
+      }
+      RETURN out;
+    }
+  }
+  > gradient splitSentences (params: ["rawText"], role: "diverge_view", export: false) {
+    = MESH {
+      LET paras = splitParagraphs(rawText);
+      LET sents = [];
+      FOR p IN 0 ..< paras.length {
+        LET m = matchSentenceChunksBp(collapseWsBp(paras[p]));
+        FOR i IN 0 ..< m.length {
+          LET st = m[i].trim();
+          IF (st) {
+            CALL sents.push(st);
+          }
+        }
+      }
+      RETURN sents;
+    }
+  }
+  > gradient extractClauseWordsLower (params: ["clauseStr"], role: "diverge_view", export: false) {
+    = MESH {
+      LET raw = STR_VAL((clauseStr || "")).trim();
+      IF ((!raw)) {
+        RETURN [];
+      }
+      LET parts = splitWsBp(raw);
+      LET out = [];
+      FOR i IN 0 ..< parts.length {
+        LET cl = foldAccentsAscii(stripPossessiveTailBp(stripEdgePunct(parts[i])).toLowerCase());
+        IF (cl) {
+          CALL out.push(cl);
+        }
+      }
+      RETURN out;
+    }
+  }
+  > gradient extractSpanMotionVerbs (params: ["spanWords"], role: "diverge_view", export: false) {
+    = MESH {
+      LET found = [];
+      FOR i IN 0 ..< spanWords.length {
+        LET w = spanWords[i];
+        IF ((BP_CACHE.data.COMMON_STARTERS[w] && (!BP_CACHE.data.STEM_TO_MOTION[w]))) {
+          CONTINUE;
+        }
+        LET st = stemTokenLower(w);
+        LET mv = (BP_CACHE.data.STEM_TO_MOTION[w] || (st ? BP_CACHE.data.STEM_TO_MOTION[st] : ""));
+        LET lexOps = getLexOps();
+        IF (((!mv) && lexOps)) {
+          LET lx = lexOps.resolveCompositional(w);
+          IF ((lx.code >= 0)) {
+            LET ld = lexOps.decode(lx.code);
+            IF ((((ld.tap == 3) || (ld.tap == 4)) && (ld.motionId > 0))) {
+              SET mv = MOTION_VERBS[ld.motionId];
+            }
+          }
+        }
+        IF ((mv && (found.indexOf(mv) == -1))) {
+          CALL found.push(mv);
+        }
+      }
+      RETURN found;
+    }
+  }
+  > gradient extractActMotionVerbs (params: ["spanText", "spanWords", "ctxVerbs"], role: "diverge_view", export: false) {
+    = MESH {
+      LET ignoredIdx = EMPTY_MAP();
+      LET ignoredTok = EMPTY_MAP();
+      LET activeTok = EMPTY_MAP();
+      FOR i IN 0 ..< spanWords.length {
+        IF (((((i + 2) < spanWords.length) && BP_CACHE.data.BACKSTORY_PARTICIPLE_HEADS[spanWords[i]]) && BP_CACHE.data.BACKSTORY_PARTICIPLE_PREPS[spanWords[(i + 1)]])) {
+          LET pIdx = (i + 2);
+          IF (((((spanWords[pIdx] == "having") || (spanWords[pIdx] == "not")) || (spanWords[pIdx] == "being")) && ((pIdx + 1) < spanWords.length))) {
+            SET ignoredIdx[pIdx] = 1;
+            SET pIdx = (pIdx + 1);
+          }
+          SET ignoredIdx[pIdx] = 1;
+          SET ignoredTok[spanWords[pIdx]] = 1;
+          IF ((((pIdx + 2) < spanWords.length) && (spanWords[(pIdx + 1)] == "and"))) {
+            SET ignoredIdx[(pIdx + 2)] = 1;
+            SET ignoredTok[spanWords[(pIdx + 2)]] = 1;
+          }
+        }
+      }
+      FOR j IN 0 ..< spanWords.length {
+        IF ((!ignoredIdx[j])) {
+          SET activeTok[spanWords[j]] = 1;
+        }
+      }
+      LET found = [];
+      LET vList = (IS_ARRAY(ctxVerbs) ? ctxVerbs : []);
+      LET lowerSpan = STR_VAL((spanText || "")).toLowerCase();
+      FOR vi IN 0 ..< vList.length {
+        LET ve = vList[vi];
+        LET roleStr = STR_VAL((ve.role || ""));
+        IF ((((roleStr == "negate_diverge") || (roleStr == "without_diverge")) || (roleStr.indexOf("query_") == 0))) {
+          CONTINUE;
+        }
+        LET vTok = foldAccentsAscii(stripPossessiveTailBp(stripEdgePunct((ve.src || ""))).toLowerCase());
+        IF ((!vTok)) {
+          CONTINUE;
+        }
+        IF (((!activeTok[vTok]) && (ignoredTok[vTok] || (lowerSpan.indexOf(vTok) == -1)))) {
+          CONTINUE;
+        }
+        LET cmv = mapVerbToMotion(ve);
+        IF ((cmv && (found.indexOf(cmv) == -1))) {
+          CALL found.push(cmv);
+        }
+      }
+      LET filteredWords = [];
+      FOR k IN 0 ..< spanWords.length {
+        IF ((!ignoredIdx[k])) {
+          CALL filteredWords.push(spanWords[k]);
+        }
+      }
+      LET lexFound = extractSpanMotionVerbs(filteredWords);
+      FOR li IN 0 ..< lexFound.length {
+        IF ((found.indexOf(lexFound[li]) == -1)) {
+          CALL found.push(lexFound[li]);
+        }
+      }
+      RETURN found;
+    }
+  }
+  > gradient countSetHits (params: ["words", "dict"], role: "diverge_view", export: false) {
+    = MESH {
+      LET cnt = 0;
+      FOR i IN 0 ..< words.length {
+        LET w = words[i];
+        LET st = stemTokenLower(w);
+        IF ((dict[w] || (st && dict[st]))) {
+          SET cnt += 1;
+        }
+      }
+      RETURN cnt;
+    }
+  }
+  > gradient detectPrimarySubjectNumber (params: ["sentences"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!IS_ARRAY(sentences)) || (sentences.length == 0))) {
+        RETURN "singular";
+      }
+      LET s0 = STR_VAL((sentences[0] || "")).trim();
+      IF ((!s0)) {
+        RETURN "singular";
+      }
+      LET segs = s0.split(",");
+      LET mainIdx = 0;
+      WHILE_BOUNDED ((mainIdx < (segs.length - 1)), 1048576) {
+        LET fw = extractClauseWordsLower(segs[mainIdx]);
+        IF (((fw.length > 0) && BP_CACHE.data.INTRO_PREPS[fw[0]])) {
+          SET mainIdx += 1;
+        } ELSE {
+          BREAK;
+        }
+      }
+      LET mainClause = segs.slice(mainIdx).join(" ");
+      LET subCut = cutBeforeSubordinateConjBp(mainClause);
+      LET words = extractClauseWordsLower(subCut);
+      IF ((words.length == 0)) {
+        RETURN "singular";
+      }
+      LET subjWords = [];
+      LET verbWord = "";
+      LET i = 0;
+      WHILE_BOUNDED (((i < words.length) && (i < 12)), 1048576) {
+        LET w = words[i];
+        IF ((BP_CACHE.data.FINITE_AUX_SING[w] || BP_CACHE.data.FINITE_AUX_PLUR[w])) {
+          SET verbWord = w;
+          BREAK;
+        }
+        IF ((((((i > 0) && (w.length > 3)) && BP_CACHE.data.STEM_TO_MOTION[stemTokenLower(w)]) && (!BP_CACHE.data.SINGULAR_DETS[w])) && (!BP_CACHE.data.PLURAL_SUBJ_TOKENS[w]))) {
+          SET verbWord = w;
+          BREAK;
+        }
+        CALL subjWords.push(w);
+        SET i += 1;
+      }
+      LET hasAndInSubj = (subjWords.indexOf("and") > 0);
+      FOR j IN 0 ..< subjWords.length {
+        IF (BP_CACHE.data.DUAL_SUBJ_TOKENS[subjWords[j]]) {
+          RETURN "dual";
+        }
+      }
+      FOR k IN 0 ..< subjWords.length {
+        IF (BP_CACHE.data.PLURAL_SUBJ_TOKENS[subjWords[k]]) {
+          RETURN "plural";
+        }
+      }
+      IF (hasAndInSubj) {
+        RETURN "dual";
+      }
+      IF (BP_CACHE.data.FINITE_AUX_PLUR[verbWord]) {
+        RETURN "plural";
+      }
+      IF (BP_CACHE.data.FINITE_AUX_SING[verbWord]) {
+        RETURN "singular";
+      }
+      IF (((subjWords.length > 0) && BP_CACHE.data.SINGULAR_DETS[subjWords[0]])) {
+        RETURN "singular";
+      }
+      IF ((((verbWord && (verbWord.length > 3)) && (verbWord.slice(-1) == "s")) && (verbWord.slice(-2) != "ss"))) {
+        RETURN "singular";
+      }
+      RETURN "singular";
+    }
+  }
+  > gradient filterOutBackstorySpanWords (params: ["spanWords"], role: "diverge_view", export: false) {
+    = MESH {
+      LET out = [];
+      LET skipLeft = 0;
+      FOR i IN 0 ..< spanWords.length {
+        LET w = spanWords[i];
+        IF ((skipLeft > 0)) {
+          IF (BP_CACHE.data.BACKSTORY_STOP_CONJ[w]) {
+            SET skipLeft = 0;
+            CALL out.push(w);
+          } ELSE {
+            SET skipLeft -= 1;
+          }
+          CONTINUE;
+        }
+        IF (((((i + 2) < spanWords.length) && BP_CACHE.data.BACKSTORY_PARTICIPLE_HEADS[w]) && BP_CACHE.data.BACKSTORY_PARTICIPLE_PREPS[spanWords[(i + 1)]])) {
+          SET skipLeft = 6;
+          CONTINUE;
+        }
+        CALL out.push(w);
+      }
+      RETURN out;
+    }
+  }
+  > gradient detectCastArchetype (params: ["earlyWords", "transitHits", "sentences"], role: "diverge_view", export: false) {
+    = MESH {
+      LET subjNum = detectPrimarySubjectNumber(sentences);
+      LET cleanEarly = filterOutBackstorySpanWords(earlyWords);
+      LET dyadHits = countSetHits(cleanEarly, BP_CACHE.data.DYAD_SET);
+      LET partnerHits = countSetHits(cleanEarly, BP_CACHE.data.BONDED_PARTNER_SET);
+      LET crewHits = countSetHits(cleanEarly, BP_CACHE.data.CREW_SET);
+      LET rivalHits = countSetHits(cleanEarly, BP_CACHE.data.RIVAL_SET);
+      IF ((subjNum == "dual")) {
+        RETURN "dyad";
+      }
+      IF ((subjNum == "singular")) {
+        IF ((partnerHits > 0)) {
+          RETURN "dyad";
+        }
+        RETURN ((transitHits > 0) ? "transit_operator" : "solitary");
+      }
+      IF (((dyadHits > 0) && (dyadHits >= crewHits))) {
+        RETURN "dyad";
+      }
+      IF (((rivalHits > 0) && (rivalHits >= crewHits))) {
+        RETURN "rivals";
+      }
+      IF ((crewHits > 0)) {
+        RETURN "crew";
+      }
+      RETURN ((transitHits > 0) ? "transit_operator" : "solitary");
+    }
+  }
+  > gradient dedupeSentences (params: ["proseStr"], role: "diverge_view", export: false) {
+    = MESH {
+      LET sents = matchSentenceChunksBp(STR_VAL((proseStr || "")));
+      LET seen = EMPTY_MAP();
+      LET kept = [];
+      FOR i IN 0 ..< sents.length {
+        LET s = sents[i].trim();
+        IF ((!s)) {
+          CONTINUE;
+        }
+        LET key = s.toLowerCase();
+        IF ((!seen[key])) {
+          SET seen[key] = 1;
+          CALL kept.push(s);
+        }
+      }
+      RETURN kept.join(" ");
+    }
+  }
+  > gradient hasCrossSentenceFourgramEcho (params: ["proseStr"], role: "diverge_view") {
+    = MESH {
+      LET sents = matchSentenceChunksBp(STR_VAL((proseStr || "")));
+      IF ((sents.length < 2)) {
+        RETURN false;
+      }
+      LET globalSeen = EMPTY_MAP();
+      FOR si IN 0 ..< sents.length {
+        LET words = extractClauseWordsLower(sents[si]);
+        LET localSeen = EMPTY_MAP();
+        LET wi = 0;
+        WHILE_BOUNDED (((wi + 3) < words.length), 1048576) {
+          LET gram = ((((((words[wi] + " ") + words[(wi + 1)]) + " ") + words[(wi + 2)]) + " ") + words[(wi + 3)]);
+          IF ((gram.length < 15)) {
+            SET wi += 1;
+            CONTINUE;
+          }
+          IF (globalSeen[gram]) {
+            RETURN true;
+          }
+          SET localSeen[gram] = 1;
+          SET wi += 1;
+        }
+        LET keys = MAP_KEYS(localSeen);
+        FOR ki IN 0 ..< keys.length {
+          SET globalSeen[keys[ki]] = 1;
+        }
+      }
+      RETURN false;
+    }
+  }
+  > gradient normalizeSpec (params: ["spec"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = (spec || {});
+      LET tier = MAX_INT(0, MIN_INT(2, TRUNC_INT((s.tier || 0))));
+      LET cIdx = ((TYPEOF(s.circuit) == "number") ? (s.circuit & 7) : MAX_INT(0, CIRCUITS.indexOf(STR_VAL((s.circuit || "P0")))));
+      LET vIdx = ((TYPEOF(s.vessel) == "number") ? (s.vessel & 3) : MAX_INT(0, VESSELS.indexOf(STR_VAL((s.vessel || "A")))));
+      LET tIdx = ((TYPEOF(s.terminal) == "number") ? (s.terminal & 3) : MAX_INT(0, TERMINALS.indexOf(STR_VAL((s.terminal || "T0")))));
+      LET rawCodes = (IS_ARRAY(s.verbCodes) ? s.verbCodes : []);
+      LET maxVerbs = (getZintOps() ? 16 : 8);
+      LET codes = [];
+      LET i = 0;
+      WHILE_BOUNDED (((i < rawCodes.length) && (codes.length < maxVerbs)), 1048576) {
+        LET item = rawCodes[i];
+        LET c = ((TYPEOF(item) == "string") ? (BP_CACHE.data.VERB_NAME_TO_CODE[item] || 0) : TRUNC_INT((item || 0)));
+        IF (((c >= 1) && (c <= 18))) {
+          CALL codes.push(c);
+        }
+        SET i += 1;
+      }
+      RETURN { tier: tier, circuitIdx: cIdx, vesselIdx: vIdx, terminalIdx: tIdx, circuit: CIRCUITS[cIdx], vessel: VESSELS[vIdx], terminal: TERMINALS[tIdx], verbCodes: codes, verbNames: verbNamesForCodes(codes) };
+    }
+  }
+  > gradient stepRotor65537 (params: ["rA", "rB", "g0", "g1"], role: "diverge_view", export: false) {
+    = MESH {
+      LET nA = (((((rA * g0) + ((2 * rB) * g1)) % 65537) + 65537) % 65537);
+      LET nB = (((((rA * g1) + (rB * g0)) % 65537) + 65537) % 65537);
+      RETURN [CLEAN_ZERO(nA), CLEAN_ZERO(nB)];
+    }
+  }
+  > gradient encodeTopologySpec (params: ["specIn"], primary: "encode", role: "mesh", export: false) {
+    = MESH {
+      IF (((specIn == null) || (TYPEOF(specIn) != "object"))) {
+        RAISE_TYPE("dqf.bare_prose.encode: expected topology spec object or datum array.");
+      }
+      LET ns = normalizeSpec(specIn);
+      LET hdr9 = (((SHL_I32((ns.tier & 3), 7) | SHL_I32((ns.circuitIdx & 7), 4)) | SHL_I32((ns.vesselIdx & 3), 2)) | (ns.terminalIdx & 3));
+      LET rA = 1;
+      LET rB = 0;
+      LET hStep = stepRotor65537(rA, rB, ((hdr9 % 31) + 3), (((ns.circuitIdx + 1) * 2) + ns.vesselIdx));
+      SET rA = hStep[0];
+      SET rB = hStep[1];
+      FOR i IN 0 ..< ns.verbCodes.length {
+        LET vc = ns.verbCodes[i];
+        LET gv = BP_CACHE.data.VERB_GENS[vc];
+        LET st = stepRotor65537(rA, rB, gv[0], gv[1]);
+        SET rA = st[0];
+        SET rB = st[1];
+      }
+      LET bNum = CLEAN_ZERO(((rA * 257) + rB));
+      LET Z = getZintOps();
+      IF (Z) {
+        LET acc = Z.Z1.shl(9).add(Z.fromNum(hdr9));
+        FOR j IN 0 ..< ns.verbCodes.length {
+          SET acc = acc.shl(5).add(Z.fromNum(ns.verbCodes[j]));
+        }
+        LET aZ = acc.shl(1).add(Z.Z1);
+        RETURN [aZ, Z.fromNum(bNum)];
+      }
+      LET acc53 = (512 + hdr9);
+      FOR k IN 0 ..< ns.verbCodes.length {
+        SET acc53 = ((acc53 * 32) + ns.verbCodes[k]);
+      }
+      LET a53 = ((acc53 * 2) + 1);
+      RETURN [CLEAN_ZERO(a53), bNum];
+    }
+  }
+  > gradient decodeTopologyPair (params: ["pair"], primary: "decode", role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!IS_ARRAY(pair)) || (pair.length < 2))) {
+        RAISE_RANGE("Invalid bare_prose register pair.");
+      }
+      LET codesRev = [];
+      LET hdr9 = 0;
+      LET bNum = 0;
+      LET Z = getZintOps();
+      IF (Z) {
+        LET a = Z.from(pair[0]);
+        LET b = Z.from(pair[1]);
+        IF (((!a.isOdd()) || a.lt(Z.fromNum(1025)))) {
+          RAISE_ERR("Invalid bare_prose sentinel in aTrack.");
+        }
+        SET bNum = b.toNumber();
+        LET cur = a.shr(1);
+        WHILE_BOUNDED (cur.ge(Z.fromNum(1024)), 1048576) {
+          LET vCode = (cur.low32() & 31);
+          IF (((vCode < 1) || (vCode > 18))) {
+            RAISE_ERR((("Out-of-range motion verb code " + vCode) + " in bare_prose."));
+          }
+          CALL codesRev.push(vCode);
+          SET cur = cur.shr(5);
+        }
+        IF ((cur.lt(Z.fromNum(512)) || cur.ge(Z.fromNum(1024)))) {
+          RAISE_ERR("Corrupted 9-bit bare_prose header sentinel.");
+        }
+        SET hdr9 = (cur.low32() & 511);
+      } ELSE {
+        LET aN = TRUNC_INT(pair[0]);
+        LET bN = TRUNC_INT(pair[1]);
+        IF ((((aN % 2) == 0) || (aN < 1025))) {
+          RAISE_ERR("Invalid 53-bit bare_prose sentinel.");
+        }
+        SET bNum = bN;
+        LET cur53 = TRUNC_DIV((aN - 1), 2);
+        WHILE_BOUNDED ((cur53 >= 1024), 1048576) {
+          LET vc53 = (cur53 % 32);
+          IF (((vc53 < 1) || (vc53 > 18))) {
+            RAISE_ERR("Out-of-range 53-bit motion verb code.");
+          }
+          CALL codesRev.push(vc53);
+          SET cur53 = TRUNC_DIV(cur53, 32);
+        }
+        IF (((cur53 < 512) || (cur53 >= 1024))) {
+          RAISE_ERR("Corrupted 53-bit bare_prose header sentinel.");
+        }
+        SET hdr9 = (cur53 - 512);
+      }
+      CALL codesRev.reverse();
+      LET tier = (SHR_U32(hdr9, 7) & 3);
+      LET cIdx = (SHR_U32(hdr9, 4) & 7);
+      LET vIdx = (SHR_U32(hdr9, 2) & 3);
+      LET tIdx = (hdr9 & 3);
+      IF ((tier > 2)) {
+        RAISE_ERR(("Invalid bare_prose tier " + tier));
+      }
+      LET rA = 1;
+      LET rB = 0;
+      LET hStep = stepRotor65537(rA, rB, ((hdr9 % 31) + 3), (((cIdx + 1) * 2) + vIdx));
+      SET rA = hStep[0];
+      SET rB = hStep[1];
+      FOR i IN 0 ..< codesRev.length {
+        LET gv = BP_CACHE.data.VERB_GENS[codesRev[i]];
+        LET st = stepRotor65537(rA, rB, gv[0], gv[1]);
+        SET rA = st[0];
+        SET rB = st[1];
+      }
+      IF ((CLEAN_ZERO(((rA * 257) + rB)) != bNum)) {
+        RAISE_ERR("Fermat-65537 phase-rotor mismatch in bare_prose decode.");
+      }
+      RETURN { tier: tier, circuit: CIRCUITS[cIdx], vessel: VESSELS[vIdx], terminal: TERMINALS[tIdx], verbCodes: codesRev };
+    }
+  }
+  > gradient verbNamesForCodes (params: ["codes"], role: "diverge_view") {
+    = MESH {
+      LET list = (IS_ARRAY(codes) ? codes : []);
+      LET out = [];
+      FOR i IN 0 ..< list.length {
+        LET c = TRUNC_INT((list[i] || 0));
+        IF (((c >= 1) && (c < MOTION_VERBS.length))) {
+          CALL out.push(MOTION_VERBS[c]);
+        }
+      }
+      RETURN out;
+    }
+  }
+  > gradient synthesizeFromRosetta (params: ["inputCtx"], role: "diverge_view") {
+    = MESH {
+      LET ctx = (inputCtx || {});
+      IF ((TYPEOF(inputCtx) == "string")) {
+        LET wOps = getWireOps();
+        IF ((wOps && (TYPEOF(wOps.encodeTextToRosetta) == "function"))) {
+          SET ctx = wOps.encodeTextToRosetta(inputCtx, "kinematic_uleb");
+        } ELSE {
+          SET ctx = { rawText: inputCtx, wordCount: splitWsBp(inputCtx).length, nouns: [], verbs: [] };
+        }
+      }
+      LET rawText = STR_VAL((ctx.rawText || "")).trim();
+      LET paragraphs = splitParagraphs(rawText);
+      LET sentences = splitSentences(rawText);
+      LET clauses = splitClauses(rawText);
+      LET allWords = extractClauseWordsLower(rawText);
+      LET wordCount = ((TYPEOF(ctx.wordCount) == "number") ? ctx.wordCount : allWords.length);
+      LET nouns = (IS_ARRAY(ctx.nouns) ? ctx.nouns : []);
+      LET verbs = (IS_ARRAY(ctx.verbs) ? ctx.verbs : []);
+      LET exclusionFence = collectExclusionFence(rawText, nouns);
+      LET seed16 = ((TYPEOF(ctx.chiral16) == "number") ? (ctx.chiral16 & 65535) : computeTextSeed16(rawText));
+      LET motionVerbs = [];
+      LET motionCodes = [];
+      FOR i IN 0 ..< verbs.length {
+        LET ve = verbs[i];
+        LET roleStr = STR_VAL((ve.role || ""));
+        IF ((((roleStr == "negate_diverge") || (roleStr == "without_diverge")) || (roleStr.indexOf("query_") == 0))) {
+          CONTINUE;
+        }
+        LET mvA = mapVerbToMotion(ve);
+        IF (((mvA && BP_CACHE.data.VERB_NAME_TO_CODE[mvA]) && (motionVerbs.indexOf(mvA) == -1))) {
+          CALL motionVerbs.push(mvA);
+          CALL motionCodes.push(BP_CACHE.data.VERB_NAME_TO_CODE[mvA]);
+        }
+      }
+      LET lexicalVerbs = extractSpanMotionVerbs(allWords);
+      FOR lvi IN 0 ..< lexicalVerbs.length {
+        LET mvB = lexicalVerbs[lvi];
+        IF (((mvB && BP_CACHE.data.VERB_NAME_TO_CODE[mvB]) && (motionVerbs.indexOf(mvB) == -1))) {
+          CALL motionVerbs.push(mvB);
+          CALL motionCodes.push(BP_CACHE.data.VERB_NAME_TO_CODE[mvB]);
+        }
+      }
+      LET symCounts = EMPTY_MAP();
+      LET hasSpeechWedge = false;
+      LET hasShearSpectrum = false;
+      LET hasOrderLattice = false;
+      LET hasTargetAnchor = false;
+      LET hasTactileProp = 0;
+      LET terrainSpanHits = 0;
+      LET enclosureRoomHits = 0;
+      LET busMediumHits = 0;
+      LET transitGradHits = 0;
+      FOR ni IN 0 ..< nouns.length {
+        LET nn = nouns[ni];
+        LET sym = (nn.sym || "@");
+        SET symCounts[sym] = ((symCounts[sym] || 0) + 1);
+        LET nr = STR_VAL((nn.role || ""));
+        IF (isTactilePropNoun(nn)) {
+          SET hasTactileProp = 1;
+        }
+        IF ((nr == "speech_wedge")) {
+          SET hasSpeechWedge = true;
+        }
+        IF ((nr == "shear_spectrum")) {
+          SET hasShearSpectrum = true;
+        }
+        IF ((nr == "order_lattice")) {
+          SET hasOrderLattice = true;
+        }
+        IF ((nr == "target_anchor")) {
+          SET hasTargetAnchor = true;
+        }
+        IF ((nr == "terrain_span")) {
+          SET terrainSpanHits += 1;
+        }
+        IF ((nr == "enclosure_room")) {
+          SET enclosureRoomHits += 1;
+        }
+        IF ((nr == "bus_medium")) {
+          SET busMediumHits += 1;
+        }
+        IF ((nr == "transit_gradient")) {
+          SET transitGradHits += 1;
+        }
+      }
+      LET hasNotBecauseBut = hasNotBecauseButBp(rawText);
+      LET hasContrast = (hasNotBecauseBut || hasAnyWordPhraseCiBp(rawText, ["instead of", "rather than", "neither", "without", "pretext"]));
+      LET hasIfWhen = hasAnyWordPhraseCiBp(rawText, ["if", "when", "whenever", "unless", "provided", "once"]);
+      LET hasBefore = hasAnyWordPhraseCiBp(rawText, ["before"]);
+      LET hasWhile = hasAnyWordPhraseCiBp(rawText, ["while", "meanwhile", "whereas", "against"]);
+      LET isQuestion = endsWithQuestionBp(rawText);
+      LET useThreeActArc = ((paragraphs.length >= 2) || (sentences.length >= 3));
+      LET tier = 2;
+      IF (((!rawText) || ((wordCount <= 6) && (motionVerbs.length == 0)))) {
+        SET tier = 0;
+      } ELIF ((((((!useThreeActArc) && (wordCount <= 14)) && (motionVerbs.length <= 2)) && (!hasSemiColonOrBangBp(rawText))) && (!hasNotBecauseBut))) {
+        SET tier = 1;
+      }
+      LET finalSentWords = ((sentences.length > 0) ? extractClauseWordsLower(sentences[(sentences.length - 1)]) : []);
+      LET finalClauseWords = ((clauses.length > 0) ? extractClauseWordsLower(clauses[(clauses.length - 1)]) : finalSentWords);
+      LET tailWords = ((finalSentWords.length >= 8) ? finalSentWords : ((clauses.length >= 2) ? extractClauseWordsLower(clauses.slice((clauses.length - 2)).join(" ")) : ((finalClauseWords.length > 0) ? finalClauseWords : allWords)));
+      LET pursuitHits = countSetHits(allWords, BP_CACHE.data.PURSUIT_SET);
+      LET clockStrainHits = countSetHits(allWords, BP_CACHE.data.CLOCK_STRAIN_SET);
+      LET terrainWeatherHits = countSetHits(allWords, BP_CACHE.data.TERRAIN_WEATHER_SET);
+      LET hazardHits = (clockStrainHits + terrainWeatherHits);
+      LET transitHits = countSetHits(allWords, BP_CACHE.data.TRANSIT_SET);
+      LET stealthHits = countSetHits(allWords, BP_CACHE.data.STEALTH_P1_SET);
+      LET pressureP6Hits = countSetHits(allWords, BP_CACHE.data.PRESSURE_P6_SET);
+      LET driftAllHits = countSetHits(allWords, BP_CACHE.data.TEMPORAL_DRIFT_SET);
+      LET strictGateHits = countSetHits(allWords, BP_CACHE.data.GATE_STRICT_SET);
+      LET tailHardRupture = countSetHits(tailWords, BP_CACHE.data.HARD_RUPTURE_SET);
+      LET tailDrift = countSetHits(tailWords, BP_CACHE.data.TEMPORAL_DRIFT_SET);
+      LET tailResonance = countSetHits(tailWords, BP_CACHE.data.RESONANCE_T1_SET);
+      LET tailSafeDrain = countSetHits(tailWords, BP_CACHE.data.SAFE_DRAIN_T0_SET);
+      LET tailCharged = countSetHits(tailWords, BP_CACHE.data.CHARGED_T2_SET);
+      LET bondTicks = [];
+      LET strainTicks = [];
+      LET clList = ((clauses.length > 0) ? clauses : (rawText ? [rawText] : []));
+      LET hasLateRecovery = (((tailResonance + tailSafeDrain) > 0) && (tailHardRupture == 0));
+      FOR ci IN 0 ..< clList.length {
+        LET cw = extractClauseWordsLower(clList[ci]);
+        LET isLastCl = (ci == (clList.length - 1));
+        LET cHard = countSetHits(cw, BP_CACHE.data.HARD_RUPTURE_SET);
+        LET cDrift = countSetHits(cw, BP_CACHE.data.TEMPORAL_DRIFT_SET);
+        LET cRes = countSetHits(cw, BP_CACHE.data.RESONANCE_T1_SET);
+        LET cSafe = countSetHits(cw, BP_CACHE.data.SAFE_DRAIN_T0_SET);
+        LET cChg = countSetHits(cw, BP_CACHE.data.CHARGED_T2_SET);
+        LET cHaz = countSetHits(cw, BP_CACHE.data.HAZARD_ENV_SET);
+        LET cP6 = countSetHits(cw, BP_CACHE.data.PRESSURE_P6_SET);
+        LET hazBondDrag = (((!isLastCl) && hasLateRecovery) ? 0 : (((cHaz > 0) && (cHard > 0)) ? -2 : 0));
+        LET endRecoveryBoost = (((isLastCl && ((cRes + cSafe) > 0)) && (cHard == 0)) ? 4 : 0);
+        LET bAmp = clampAmp20(((((((cRes * 8) + (cSafe * 3)) - (cHard * 11)) - (cDrift * 5)) + hazBondDrag) + endRecoveryBoost));
+        LET sAmp = clampAmp20((((((((cChg * 6) + (cP6 * 6)) + ((isLastCl && hasLateRecovery) ? 0 : (cHaz * 4))) + (cHard * 4)) - (cSafe * 8)) - (cRes * 3)) - endRecoveryBoost));
+        CALL bondTicks.push(bAmp, bAmp, bAmp);
+        CALL strainTicks.push(sAmp, sAmp, sAmp);
+      }
+      LET dcBond = evalS20Fir8(bondTicks);
+      LET dcStrain = evalS20Fir8(strainTicks);
+      LET vessel = "B";
+      LET hasStrictCustodial = hasAnyWordPhraseCiBp(rawText, ["prison", "penitentiary", "cell", "cellblock", "asylum", "bunker", "submarine", "vault", "deliberation", "jury"]);
+      LET hasSoftStationWard = hasAnyWordPhraseCiBp(rawText, ["ward", "station"]);
+      LET hasPocketCue = hasAnyWordPhraseCiBp(rawText, ["barn", "cabin", "apartment", "loft", "rooftop", "cathedral", "church", "club", "diner", "restaurant", "tavern", "bar", "warehouse", "compound", "hideout", "corner", "trap", "posse", "mob", "margin", "pocket", "siege", "beset", "city"]);
+      LET gateIsDominant = ((strictGateHits > 0) && ((strictGateHits * 45) >= MAX_INT(1, wordCount)));
+      LET hasWideGeoLex = hasAnyWordPhraseCiBp(rawText, ["across", "ranch", "ranches", "valley", "road", "highway", "channel", "strait", "open", "network", "field", "fields", "land", "summit", "north", "country", "coast", "ocean", "sea", "jungle", "river", "desert", "wilderness", "frontier", "island", "shore", "miles", "overseas", "abroad", "homeward"]);
+      LET hasOpenRouteCue = ((((transitHits >= 2) || hasWideGeoLex) || ((terrainSpanHits > enclosureRoomHits) && ((terrainSpanHits + transitGradHits) >= 1))) || ((transitHits >= 1) && (((terrainSpanHits >= 1) || (transitGradHits >= 1)) || (driftAllHits >= 2))));
+      LET hasCustodialEnclosure = (hasStrictCustodial || (hasSoftStationWard && (!hasOpenRouteCue)));
+      IF ((gateIsDominant && (!transitHits))) {
+        SET vessel = "B";
+      } ELIF ((hasCustodialEnclosure && (pursuitHits <= 1))) {
+        SET vessel = "A";
+      } ELIF ((hasPocketCue || (((pressureP6Hits >= 2) && (pursuitHits > 0)) && (!hasOpenRouteCue)))) {
+        SET vessel = "C";
+      } ELIF (hasOpenRouteCue) {
+        SET vessel = "D";
+      } ELIF ((((enclosureRoomHits > 0) && (pursuitHits <= 1)) && (terrainSpanHits == 0))) {
+        SET vessel = "A";
+      } ELIF ((((wordCount <= 45) && (((symCounts["|"] || 0) > 0) || (busMediumHits > 0))) && ((hasBefore || hasIfWhen) || (stealthHits > 0)))) {
+        SET vessel = "B";
+      } ELIF (((((((((symCounts["^"] || 0) > 0) || (pressureP6Hits > 0)) || (pursuitHits > 0)) || (hazardHits > 0)) || (tailHardRupture > 0)) || (motionVerbs.indexOf("clamp") != -1)) || hasShearSpectrum)) {
+        SET vessel = "C";
+      } ELIF (((((driftAllHits > 0) || (transitHits > 0)) || (terrainSpanHits > 0)) || (transitGradHits > 0))) {
+        SET vessel = "D";
+      }
+      LET circuit = "P0";
+      LET terminal = "T2";
+      LET t3Mode = "none";
+      IF ((tier == 0)) {
+        SET circuit = "P0";
+        SET vessel = "A";
+        SET terminal = "T0";
+      } ELSE {
+        LET scoreP = [2, -1000, 0, 0, 0, 0, 0, 0];
+        IF (((motionVerbs.length <= 1) && (clList.length <= 1))) {
+          SET scoreP[0] += 8;
+        }
+        LET nonHazardStealth = (((((hazardHits > 0) && (stealthHits <= 1)) && hasAnyWordPhraseCiBp(rawText, ["slip", "slipped", "slipping"])) && (!hasAnyWordPhraseCiBp(rawText, ["bypass", "feint", "decoy", "sneak", "smuggle", "distract", "diversion"]))) ? 0 : stealthHits);
+        IF (((nonHazardStealth > 0) && ((nonHazardStealth * 60) >= MAX_INT(1, wordCount)))) {
+          SET scoreP[1] = (((nonHazardStealth * 9) + (((symCounts["|"] || 0) > 0) ? 3 : 0)) + (((symCounts["~"] || 0) > 0) ? 2 : 0));
+        }
+        IF ((hasIfWhen && (wordCount <= 60))) {
+          SET scoreP[2] += 6;
+        }
+        IF ((hasBefore && (wordCount <= 60))) {
+          SET scoreP[2] += 3;
+        }
+        IF (((transitHits > 0) && (hazardHits > 0))) {
+          SET scoreP[2] += ((transitHits + hazardHits) * 4);
+        }
+        IF (((tailSafeDrain > 0) && (wordCount <= 80))) {
+          SET scoreP[2] += (tailSafeDrain * 3);
+        }
+        IF (hasNotBecauseBut) {
+          SET scoreP[3] += 18;
+        }
+        IF ((hasContrast && (wordCount <= 80))) {
+          SET scoreP[3] += 7;
+        }
+        IF (((motionVerbs.indexOf("retain") != -1) || (motionVerbs.indexOf("uncover") != -1))) {
+          SET scoreP[3] += 3;
+        }
+        IF ((hasWhile && (wordCount <= 70))) {
+          SET scoreP[4] += 5;
+        }
+        IF ((((tailResonance > 0) && (transitHits == 0)) && (pursuitHits == 0))) {
+          SET scoreP[4] += (tailResonance * 5);
+        }
+        IF (((motionVerbs.indexOf("align") != -1) && ((motionVerbs.indexOf("pivot") != -1) || (motionVerbs.indexOf("brace") != -1)))) {
+          SET scoreP[4] += 4;
+        }
+        IF ((((driftAllHits > 0) && (tailHardRupture == 0)) && (pursuitHits == 0))) {
+          SET scoreP[5] += (driftAllHits * 6);
+        }
+        IF (((((motionVerbs.indexOf("decouple") != -1) && (pressureP6Hits == 0)) && (hazardHits == 0)) && (pursuitHits == 0))) {
+          SET scoreP[5] += 7;
+        }
+        IF ((pressureP6Hits > 0)) {
+          SET scoreP[6] += (pressureP6Hits * 6);
+        }
+        IF ((pursuitHits > 0)) {
+          SET scoreP[6] += (pursuitHits * 5);
+        }
+        IF ((hasSpeechWedge && ((symCounts["^"] || 0) > 0))) {
+          SET scoreP[6] += 7;
+        }
+        IF (((tailHardRupture > 0) && (pressureP6Hits > 0))) {
+          SET scoreP[6] += 8;
+        }
+        IF ((((motionVerbs.length >= 3) && (tailHardRupture == 0)) && (nonHazardStealth == 0))) {
+          SET scoreP[7] += 5;
+        }
+        IF (hasAnyWordPhraseCiBp(rawText, ["step", "steps", "stage", "stages", "climb", "climbs", "ratchet", "sequence", "layer"])) {
+          SET scoreP[7] += 5;
+        }
+        LET pPriority = [6, 3, 5, 2, 1, 4, 7, 0];
+        LET bestP = 0;
+        LET bestPScore = -9999;
+        FOR pi IN 0 ..< pPriority.length {
+          LET candP = pPriority[pi];
+          IF ((scoreP[candP] > bestPScore)) {
+            SET bestPScore = scoreP[candP];
+            SET bestP = candP;
+          }
+        }
+        SET circuit = CIRCUITS[bestP];
+        LET bondStronglyNeg = (cmpZ2PairInt(dcBond[0], dcBond[1], -2, 0) <= 0);
+        LET bondModeratelyPos = (cmpZ2PairInt(dcBond[0], dcBond[1], 3, 0) >= 0);
+        LET strainDrainedOrCalm = (cmpZ2PairInt(dcStrain[0], dcStrain[1], 1, 0) <= 0);
+        IF (((tailHardRupture > 0) && (bondStronglyNeg || (tailHardRupture > (tailResonance + tailSafeDrain))))) {
+          SET terminal = "T3";
+          SET t3Mode = "hard";
+        } ELIF (((((tailDrift > 0) && (tailHardRupture == 0)) && (tailDrift > tailResonance)) && (bondStronglyNeg || (circuit == "P5")))) {
+          SET terminal = "T3";
+          SET t3Mode = "drift";
+        } ELIF ((((tailResonance > 0) && ((tailHardRupture == 0) || ((tailResonance + tailSafeDrain) > tailHardRupture))) && (bondModeratelyPos || (tailResonance >= 1)))) {
+          SET terminal = "T1";
+        } ELIF ((((tailSafeDrain > 0) && ((tailHardRupture == 0) || (tailSafeDrain >= tailHardRupture))) && (strainDrainedOrCalm || (tailSafeDrain > tailCharged)))) {
+          SET terminal = "T0";
+        } ELIF ((bondStronglyNeg && (!hasLateRecovery))) {
+          SET terminal = "T3";
+          SET t3Mode = (((tailDrift > 0) || ((driftAllHits > 0) && (pursuitHits == 0))) ? "drift" : "hard");
+        } ELIF (((((strainDrainedOrCalm && (!isQuestion)) && (tailCharged == 0)) && (!hasNotBecauseBut)) && (circuit == "P2"))) {
+          SET terminal = "T0";
+        } ELSE {
+          SET terminal = "T2";
+        }
+      }
+      LET isOutdoorTransitHazard = ((pursuitHits == 0) && (((terrainWeatherHits > 0) || (transitHits >= 2)) || ((transitHits == 1) && (vessel == "D"))));
+      LET verbFlags = { hasTactileProp: hasTactileProp, isIndoor: ((((vessel == "A") || (vessel == "B")) && (transitHits == 0)) ? 1 : 0) };
+      LET vb = BP_CACHE.data.VESSEL_BANK[vessel];
+      LET vLead = pickRotor(vb.lead, seed16, 0);
+      LET vMid = pickRotor(vb.mid, seed16, 1);
+      LET vClose = pickRotor(vb.close, seed16, 2);
+      LET tailBankKey = ((terminal == "T3") ? ((t3Mode == "drift") ? "T3_DRIFT" : "T3_HARD") : terminal);
+      LET prose = "";
+      IF ((tier == 0)) {
+        LET t0Idle = ["An unloaded opening signal registers across a quiet baseline without introducing frontal resistance, settling immediately back to neutral equilibrium.", "A brief sub-threshold pulse crosses an uncontested floor with zero active preload, resting cleanly at baseline equilibrium.", "Across an idle boundary channel, a minimal contact marker registers without shear or lockup and settles at quiet equilibrium.", "A light baseline ping touches an open floor without contested load and returns directly to rest."];
+        SET prose = (rawText ? pickRotor(t0Idle, seed16, 0) : "No active collision vector is loaded; the baseline field rests at quiet zero-preload equilibrium.");
+      } ELIF ((tier == 1)) {
+        LET mv0 = (motionVerbs[0] || "pivot");
+        LET mv1 = ((motionVerbs[1] && (motionVerbs[1] != mv0)) ? motionVerbs[1] : "");
+        IF (isQuestion) {
+          SET prose = ((((vLead + ", a directed inquiry probes whether active agencies can ") + verbPhrase(mv0, seed16, 0, verbFlags)) + (mv1 ? (" and " + verbPhrase(mv1, seed16, 1, verbFlags)) : "")) + " before committing durable state.");
+        } ELIF (mv1) {
+          SET prose = (((((((vLead + ", an initiating vector moves to ") + verbPhrase(mv0, seed16, 0, verbFlags)) + " before acting to ") + verbPhrase(mv1, seed16, 1, verbFlags)) + ", clearing ") + vMid) + " without residual lockup.");
+        } ELSE {
+          SET prose = (((vLead + ", a focused impulse acts to ") + verbPhrase(mv0, seed16, 0, verbFlags)) + " before settling cleanly onto the baseline floor.");
+        }
+      } ELIF (useThreeActArc) {
+        LET nSent = sentences.length;
+        LET cut1 = MAX_INT(1, TRUNC_DIV(nSent, 3));
+        LET cut2 = MAX_INT((cut1 + 1), TRUNC_DIV((nSent * 2), 3));
+        IF ((cut2 >= nSent)) {
+          SET cut2 = MAX_INT(1, (nSent - 1));
+        }
+        LET act1Span = sentences.slice(0, cut1).join(" ");
+        LET act2Span = sentences.slice(cut1, cut2).join(" ");
+        LET act3Span = sentences.slice(cut2).join(" ");
+        LET act1Words = extractClauseWordsLower(act1Span);
+        LET act2Words = extractClauseWordsLower(act2Span);
+        LET act3Words = extractClauseWordsLower(act3Span);
+        LET act1HardRupture = countSetHits(act1Words, BP_CACHE.data.HARD_RUPTURE_SET);
+        LET castKey = detectCastArchetype((act1Words.length ? act1Words : allWords), transitHits, sentences);
+        LET castSlot = pickDisjointIndex(seed16, 0, BP_CACHE.data.CAST_BANK[castKey].length);
+        LET castPhrase = BP_CACHE.data.CAST_BANK[castKey][castSlot];
+        LET castIsPlural = BOOL_VAL((BP_CACHE.data.CAST_PLURAL_MASK[castKey] && BP_CACHE.data.CAST_PLURAL_MASK[castKey][castSlot]));
+        LET act1Verbs = extractActMotionVerbs(act1Span, act1Words, verbs);
+        LET act2Verbs = extractActMotionVerbs(act2Span, act2Words, verbs);
+        LET act3Verbs = extractActMotionVerbs(act3Span, act3Words, verbs);
+        LET act1VerbFlags = { hasTactileProp: computeSpanTactileProp(act1Words, nouns, hasTactileProp), isIndoor: verbFlags.isIndoor };
+        LET act2VerbFlags = { hasTactileProp: computeSpanTactileProp(act2Words, nouns, hasTactileProp), isIndoor: verbFlags.isIndoor };
+        LET act3VerbFlags = { hasTactileProp: computeSpanTactileProp(act3Words, nouns, hasTactileProp), isIndoor: verbFlags.isIndoor };
+        LET usedVerbs = EMPTY_MAP();
+        LET hasExplicitCounterHunt = hasAnyWordPhraseCiBp(rawText, ["avenge", "avenges", "avenging", "revenge", "vengeance", "hunts down", "hunting down"]);
+        LET earlyLossRevengeArc = (((act1HardRupture >= 2) && (nSent >= 4)) && hasExplicitCounterHunt);
+        LET act1CustodialLead = "";
+        IF (((!earlyLossRevengeArc) && (act1Verbs.indexOf("decouple") != -1))) {
+          FOR cvi IN 0 ..< act1Verbs.length {
+            IF (BP_CACHE.data.CUSTODIAL_STABILIZE_VERBS[act1Verbs[cvi]]) {
+              SET act1CustodialLead = act1Verbs[cvi];
+              BREAK;
+            }
+          }
+        }
+        LET vAct1 = pickDistinctVerb((earlyLossRevengeArc ? ["uncover", "anchor", act1Verbs[0]] : [act1CustodialLead, act1Verbs[0], motionVerbs[0]]), ["anchor", "press", "pivot"], usedVerbs);
+        LET vAct1b = "";
+        IF (((!earlyLossRevengeArc) && (((act1Verbs.indexOf("shield") != -1) || (castKey == "dyad")) || (act1Verbs.length >= 2)))) {
+          LET cand1b = ((act1Verbs.indexOf("shield") != -1) ? "shield" : (((act1Verbs[1] == "decouple") && act1CustodialLead) ? "" : act1Verbs[1]));
+          SET vAct1b = pickDistinctVerb([cand1b, ((castKey == "dyad") ? "shield" : "")], ["brace", "retain"], usedVerbs);
+        }
+        LET vAct2 = pickDistinctVerb([((((circuit == "P6") && (!earlyLossRevengeArc)) && (act2Verbs.indexOf("clamp") != -1)) ? "clamp" : ""), (earlyLossRevengeArc ? "press" : ""), (((transitHits > 0) && (act2Verbs.indexOf("pivot") != -1)) ? "pivot" : ""), act2Verbs[0], act2Verbs[1], motionVerbs[1]], [((circuit == "P6") ? "clamp" : ((circuit == "P1") ? "slip" : "pivot")), "nudge", "brace"], usedVerbs);
+        LET vAct3 = pickDistinctVerb([(((terminal == "T1") && (act3Verbs.indexOf("align") != -1)) ? "align" : ""), (((terminal == "T0") && (act3Verbs.indexOf("settle") != -1)) ? "settle" : ""), (((terminal == "T0") && (act3Verbs.indexOf("anchor") != -1)) ? "anchor" : ""), (((t3Mode == "drift") && (act3Verbs.indexOf("yield") != -1)) ? "yield" : ""), act3Verbs[(act3Verbs.length - 1)], act3Verbs[0]], [((terminal == "T3") ? "decouple" : ((terminal == "T1") ? "align" : ((terminal == "T0") ? "settle" : "brace"))), "retain", "vent"], usedVerbs);
+        LET beat1Templates = undefined;
+        IF (earlyLossRevengeArc) {
+          SET beat1Templates = [(((((vLead + ", a brutal opening assault shatters ") + castPhrase) + ", leaving a returning survivor to ") + verbPhrase(vAct1, seed16, 0, act1VerbFlags)) + "."), (((((vLead + ", sudden violent rupture tears apart ") + castPhrase) + " before a revived counter-force rises to ") + verbPhrase(vAct1, seed16, 0, act1VerbFlags)) + "."), (((((("After an ambush violently severs " + castPhrase) + " inside ") + vMid) + ", a relentless returning agent emerges to ") + verbPhrase(vAct1, seed16, 0, act1VerbFlags)) + "."), (((((vLead + ", catastrophic early loss fractures ") + castPhrase) + " and sets a lone avenging vector in motion to ") + verbPhrase(vAct1, seed16, 0, act1VerbFlags)) + ".")];
+        } ELSE {
+          LET vWorks = (castIsPlural ? "work" : "works");
+          LET vMoves = (castIsPlural ? "move" : "moves");
+          LET vSeeks = (castIsPlural ? "seek" : "seeks");
+          LET vSetsOut = (castIsPlural ? "set out" : "sets out");
+          LET b1TailHorizon = ((vessel == "A") ? " under sustained internal watch" : " beneath an unforgiving outer horizon");
+          LET b1TailGround = ((vessel == "A") ? " across a tightly bounded floor" : " across shifting ground");
+          SET beat1Templates = [((((((((vLead + ", ") + castPhrase) + " ") + vWorks) + " to ") + verbPhrase(vAct1, seed16, 0, act1VerbFlags)) + (vAct1b ? (" while acting to " + verbPhrase(vAct1b, seed16, 1, act1VerbFlags)) : " along a committed forward course")) + "."), ((((((((vLead + ", baseline momentum takes shape as ") + castPhrase) + " ") + vMoves) + " to ") + verbPhrase(vAct1, seed16, 0, act1VerbFlags)) + (vAct1b ? (" and " + verbPhrase(vAct1b, seed16, 1, act1VerbFlags)) : b1TailHorizon)) + "."), ((((((((vLead + ", an opening trajectory unfolds as ") + castPhrase) + " ") + vSeeks) + " to ") + verbPhrase(vAct1, seed16, 0, act1VerbFlags)) + (vAct1b ? (" while keeping readiness to " + verbPhrase(vAct1b, seed16, 1, act1VerbFlags)) : " without tripping early resistance")) + "."), ((((((((vLead + ", ") + castPhrase) + " ") + vSetsOut) + " to ") + verbPhrase(vAct1, seed16, 0, act1VerbFlags)) + (vAct1b ? (" while working to " + verbPhrase(vAct1b, seed16, 1, act1VerbFlags)) : b1TailGround)) + ".")];
+        }
+        LET beat1 = pickRotor(beat1Templates, seed16, 0);
+        LET midPressureHits = (countSetHits(act2Words, BP_CACHE.data.PRESSURE_P6_SET) + pressureP6Hits);
+        LET midStealthHits = countSetHits(act2Words, BP_CACHE.data.STEALTH_P1_SET);
+        LET v2Phrase = verbPhrase(vAct2, seed16, 2, act2VerbFlags);
+        LET beat2Templates = undefined;
+        IF (earlyLossRevengeArc) {
+          SET beat2Templates = [(("Methodically dismantling entrenched adversaries one tier at a time, the counter-campaign moves to " + v2Phrase) + " even when a counter-threat targets a remaining ally."), (("Advancing through the opposing hierarchy step by step, the returning force acts to " + v2Phrase) + " while shielding vulnerable bystanders caught in the crossfire."), (("As entrenched adversaries rally around a central instigator and seize leverage, the advancing counter-force refuses to stall, moving to " + v2Phrase) + "."), (("Cutting upward through the opposing network, sustained counter-pressure acts to " + v2Phrase) + " despite a desperate counter-clamp.")];
+        } ELIF ((((circuit == "P6") || (midPressureHits >= 2)) && (pursuitHits > 0))) {
+          SET beat2Templates = ((vessel == "D") ? [(("Midway across the exposed span, sudden converging pressure forces a hard defensive turn to " + v2Phrase) + " while active pursuers close the flanks."), (("Along the contested middle stretch, an escalating surge forces an urgent move to " + v2Phrase) + " as outside pursuers close the gap."), (("When acute cross-shear spikes along the open corridor, reactive force acts to " + v2Phrase) + " under converging pursuit."), (("An abrupt mid-journey shock compels the forward track to " + v2Phrase) + " while hostile chasers converge across the field.")] : [(("Midway through the arc, unintended over-force triggers an abrupt inward squeeze to " + v2Phrase) + ", drawing converging external pursuit."), (("As containment tightens, an escalating surge trips a hard inward lock to " + v2Phrase) + " while active pursuers close the perimeter."), (("When sudden panic spikes local preload past the safety limit, reactive force acts to " + v2Phrase) + " and draws outside pursuit."), (("An irreversible mid-course misstep acts to " + v2Phrase) + ", collapsing safe clearance as outside chasers converge.")]);
+        } ELIF (isOutdoorTransitHazard) {
+          SET beat2Templates = [(("Midway along the route, escalating environmental shear and a shrinking timing window force an urgent maneuver to " + v2Phrase) + "."), (("As surface traction falters under steepening grade and clock pressure, corrective control acts to " + v2Phrase) + " before the deadline expires."), (("Confronted by mechanical strain and severe weather shear, an active recovery stroke moves to " + v2Phrase) + " without losing forward registration."), (("When terrain hazards and a narrowing schedule threaten the run, coordinated steering acts to " + v2Phrase) + ".")];
+        } ELIF ((((pursuitHits == 0) && (!isOutdoorTransitHazard)) && (clockStrainHits > 0))) {
+          SET beat2Templates = [(("As the remaining timing window narrows inside the enclosure, mounting internal strain forces a focused move to " + v2Phrase) + "."), (("With scheduled hours running short and internal tension climbing, steady custodial control acts to " + v2Phrase) + " before the deadline closes."), (("Under a shrinking countdown and heavy procedural weight, a measured internal turn moves to " + v2Phrase) + " without breaking composure."), (("When late-hour strain tightens against the closing schedule, deliberate restraint acts to " + v2Phrase) + ".")];
+        } ELIF (((circuit == "P6") || (midPressureHits >= 2))) {
+          SET beat2Templates = ((vessel == "D") ? [(("Along the exposed middle stretch, an escalating surge forces a decisive move to " + v2Phrase) + " before narrowing margins stall the run."), (("Midway across the open span, acute cross-load spikes and compels the carrier to " + v2Phrase) + "."), (("Under mounting headwinds across the open track, unbuffered strain acts to " + v2Phrase) + " without losing forward footing."), (("Rising friction along the extended route compresses clearance, forcing active control to " + v2Phrase) + ".")] : [(("As containment tightens, an escalating surge trips a hard inward lock to " + v2Phrase) + ", narrowing the remaining safety margin."), (("Midway through the sequence, acute internal preload spikes and forces a decisive move to " + v2Phrase) + "."), (("Under mounting confinement, unbuffered pressure acts to " + v2Phrase) + " against the surrounding walls."), (("Rising internal friction compresses available room, compelling the trapped vector to " + v2Phrase) + ".")]);
+        } ELIF (((circuit == "P1") && (midStealthHits > 0))) {
+          SET beat2Templates = [(("Rather than contesting the rigid frontal barrier head-on, an oblique feint diverts scrutiny while a compact probe moves to " + v2Phrase) + "."), (("As surface distraction occupies the primary guard, a low-profile sideways pass threads underneath to " + v2Phrase) + "."), (("Side-stepping direct collision, a staged diversion opens just enough clearance to " + v2Phrase) + "."), (("While noisy foreground motion holds attention, an indirect maneuver slips laterally to " + v2Phrase) + ".")];
+        } ELIF (((circuit == "P5") && (t3Mode == "drift"))) {
+          SET beat2Templates = [(("Across the middle span, passing cycles gradually stretch the shared cadence and prompt the paired tracks to " + v2Phrase) + " along widening arcs."), (("Through successive seasons, diverging momentum softly shifts baseline alignment to " + v2Phrase) + " without abrupt collision."), (("As ongoing motion matures, natural phase drift nudges each trajectory to " + v2Phrase) + " onto its own lane."), (("Gradual distance accumulates across the middle phase, leading both paths to " + v2Phrase) + " without friction.")];
+        } ELIF (((circuit == "P3") || hasContrast)) {
+          SET beat2Templates = [(("At the hinge point, visible compliance diverges from quiet leverage as an asymmetric check acts to " + v2Phrase) + "."), (("Instead of forcing a blunt frontal exchange, a contrastive turn separates surface routine from underlying custody to " + v2Phrase) + "."), (("Mid-course friction exposes a hidden dependency, prompting an indirect move to " + v2Phrase) + " without surrendering leverage."), (("Beneath outward procedure, a quiet counter-lever steps in to " + v2Phrase) + ".")];
+        } ELSE {
+          SET beat2Templates = [(("As mounting strain tests the middle stretch, converging paths adjust course to " + v2Phrase) + " before pressure reaches a breaking point."), (("Through the middle phase, rising directional shear compels the coupled tracks to " + v2Phrase) + " along an indirect rail."), (("Under mounting friction, a mid-course correction shifts laterally to " + v2Phrase) + "."), (("To keep rising strain from stalling forward progress, intermediate control moves to " + v2Phrase) + ".")];
+        }
+        LET beat2 = pickRotor(beat2Templates, seed16, 1);
+        LET v3Phrase = verbPhrase(vAct3, seed16, 3, act3VerbFlags);
+        LET beat3Raw = pickRotor(BP_CACHE.data.ACT3_CLIMAX_BANK[tailBankKey], seed16, 2);
+        LET beat3 = beat3Raw.split("{V3}").join(v3Phrase).split("{CLOSE}").join(vClose);
+        SET prose = dedupeSentences(((((beat1 + " ") + beat2) + " ") + beat3));
+      } ELSE {
+        LET usedCompact = EMPTY_MAP();
+        LET vFirst = pickDistinctVerb([motionVerbs[0]], ["brace", "anchor"], usedCompact);
+        LET vSecond = pickDistinctVerb([motionVerbs[1]], [((terminal == "T0") ? "vent" : ((terminal == "T3") ? "decouple" : "pivot")), "nudge"], usedCompact);
+        LET vThird = pickDistinctVerb([motionVerbs[2]], [((terminal == "T0") ? "settle" : ((terminal == "T2") ? "clamp" : "align")), "retain"], usedCompact);
+        LET tailClosure = pickRotor(BP_CACHE.data.TERMINAL_TAILS[tailBankKey], seed16, 2);
+        LET p1f = verbPhrase(vFirst, seed16, 0, verbFlags);
+        LET p2f = verbPhrase(vSecond, seed16, 1, verbFlags);
+        LET p3f = verbPhrase(vThird, seed16, 3, verbFlags);
+        IF ((circuit == "P5")) {
+          LET p5PlacePhrase = (hasTactileProp ? "place a tangible token into custody" : verbPhrase("place", seed16, 1, verbFlags));
+          LET p5Bank = [((((vLead + ", prolonged holding tension stretches until shared cadence prepares to loosen at the boundary. Pausing to ") + ((motionVerbs.indexOf("place") != -1) ? p5PlacePhrase : p2f)) + " without frontal dispute, the coupled tracks separate cleanly, ") + tailClosure), ((((((vLead + ", an outgrown tether strains across ") + vMid) + " as sustained coupling reaches its natural horizon. Stepping aside to ") + p2f) + ", the paired anchors release their hold without collision, ") + tailClosure), ((((vLead + ", accumulated proximity yields at the outer margin rather than forcing a rigid lockup. With a measured move to ") + p2f) + ", both paths part at the boundary, ") + tailClosure), ((((((vLead + ", long-held attachment reaches quiet completion across ") + vMid) + ". Acting gently to ") + p2f) + ", the paired trajectories part without impact, ") + tailClosure)];
+          SET prose = pickRotor(p5Bank, seed16, 0);
+        } ELIF (((hasSpeechWedge && ((symCounts["^"] || 0) > 0)) && (motionVerbs.indexOf("clamp") != -1))) {
+          LET p6SpeechBank = [((((("Before executing an impending strike against " + (hasTargetAnchor ? "a marked target anchor" : "a stationary counter-anchor")) + ", an initiating agency projects a solemn oblique invocation that pairs") + (hasOrderLattice ? " strict structural order" : " formal cadence")) + " with rising directional pressure. Along the contested forward path, a lone upright figure stands hemmed in on every flank as asymmetric cross-currents clamp inward, ") + tailClosure), ((((vLead + ", a formal spoken framing precedes a decisive strike, binding measured cadence against mounting coercive load. Across ") + vMid) + ", a solitary traveler remains surrounded on every side as converging pressures tighten inward, ") + tailClosure), ((((("Prior to delivering a terminal blow against " + (hasTargetAnchor ? "a cornered target" : "an opposing anchor")) + ", an initiating voice fuses solemn doctrine with escalating threat. Within ") + vMid) + ", an upright path is besieged from all sides by encroaching shear, ") + tailClosure), ((((vLead + ", measured rhetorical authority frames an imminent strike while coercive pressure climbs. Across ") + vMid) + ", a lone principled path stands encircled by hostile shear, ") + tailClosure)];
+          SET prose = pickRotor(p6SpeechBank, seed16, 0);
+        } ELIF (hasNotBecauseBut) {
+          LET p3ContrastBank = [(((((vLead + ", a solitary custodian acts to ") + p1f) + " not for outward routine utility, but because asymmetric leverage rests in knowing how to ") + p2f) + ". By separating visible surface conduct from quiet procedural custody, the anchor preserves an indispensable standing floor without provoking a head-on clash."), (((((vLead + ", an operator maintains firm custody over a finicky physical mechanism not out of blind habit, but because exclusive recovery skill acts to ") + p2f) + ". Keeping true leverage understated beneath routine tasks, the guardian secures ") + vMid) + " across a charged standing floor."), (((((vLead + ", outward deference masks an asymmetric foothold as a lone anchor moves to ") + p1f) + " rather than surrender unique diagnostic control. Quiet mastery over the bottleneck keeps ") + vMid) + " balanced without open confrontation."), (((((vLead + ", routine surface upkeep conceals decisive leverage because only the stationed operator knows how to ") + p2f) + ". Holding that quiet advantage keeps ") + vMid) + " stable without a frontal dispute.")];
+          SET prose = pickRotor(p3ContrastBank, seed16, 0);
+        } ELIF (((circuit == "P2") && isOutdoorTransitHazard)) {
+          LET p2TransitBank = [((((((((vLead + ", a guiding transit operator steers through escalating environmental shear and a shrinking timing window to ") + p1f) + ". Recovering traction across ") + vMid) + " to ") + p2f) + ", the carrier completes the scheduled run, ") + tailClosure), ((((((vLead + ", mechanical and terrain hazards narrow the active clearance window while route control moves to ") + p1f) + ". Pivoting around peak shear to ") + p2f) + ", forward transit reaches safe harbor, ") + tailClosure), ((((((((vLead + ", steepening grade and deadline pressure test the carrier as onboard guidance acts to ") + p1f) + ". Stabilizing motion across ") + vMid) + " to ") + p2f) + ", the journey clears the hazard band, ") + tailClosure), ((((((vLead + ", severe route shear and a closing clock challenge the vehicle as the helm moves to ") + p1f) + ". Regaining clean control to ") + p2f) + ", the run finishes on time, ") + tailClosure)];
+          SET prose = pickRotor(p2TransitBank, seed16, 0);
+        } ELIF ((circuit == "P6")) {
+          LET p6Bank = [((((((((vLead + ", escalating pressure drives an inward squeeze as active forces move to ") + p1f) + ". As surrounding resistance closes off direct retreat across ") + vMid) + ", a sharp terminal impulse acts to ") + p2f) + ", ") + tailClosure), (((((((((vLead + ", tightening boundary load overwhelms local clearance when an unbuffered surge acts to ") + p1f) + ". ") + ((vessel == "D") ? "Pressed along " : "Caught inside ")) + vMid) + " with no room for gradual cooldown, the compressed vector moves to ") + p2f) + ", ") + tailClosure), ((((((((vLead + ", converging shear hems in the active track as rising preload acts to ") + p1f) + ". Under acute confinement across ") + vMid) + ", the final stroke triggers to ") + p2f) + ", ") + tailClosure), ((((((vLead + ", acute inward load compresses the available margin as contending forces act to ") + p1f) + ". With safe clearance exhausted, a decisive closing move acts to ") + p2f) + ", ") + tailClosure)];
+          SET prose = pickRotor(p6Bank, seed16, 0);
+        } ELIF (((circuit == "P2") && (hasIfWhen || hasBefore))) {
+          LET p2Bank = [((((((((vLead + ", arriving traffic must first ") + p1f) + " before verified state commits inward across ") + vMid) + ". Whenever rising load nears the ceiling, a protective detour acts to ") + p2f) + ", ") + tailClosure), ((((((vLead + ", a conditional threshold holds incoming impulses until an outer check acts to ") + p1f) + ". Once throughput approaches saturation, an overflow path triggers to ") + p2f) + ", ") + tailClosure), ((((((((vLead + ", staged boundary rules require every stream to ") + p1f) + " prior to durable entry. When peak demand climbs across ") + vMid) + ", secondary channels open to ") + p2f) + ", ") + tailClosure), ((((((vLead + ", guarded admission requires each vector to ") + p1f) + " before crossing inward. Under excess surge, an auxiliary vent opens to ") + p2f) + ", ") + tailClosure)];
+          SET prose = pickRotor(p2Bank, seed16, 0);
+        } ELIF ((circuit == "P1")) {
+          LET p1Bank = [((((((((vLead + ", surface diversion draws outer resistance away while a low-profile probe acts to ") + p1f) + ". Threading sideways around frontal blockage to ") + p2f) + ", the indirect pass clears ") + vMid) + ", ") + tailClosure), ((((((((vLead + ", an oblique feint occupies the rigid frontal guard as a compact bypass moves to ") + p1f) + ". Skirting direct collision across ") + vMid) + " to ") + p2f) + ", the lateral route crosses cleanly, ") + tailClosure), ((((((vLead + ", staged foreground motion deflects scrutiny from an under-threshold channel that acts to ") + p1f) + ". Slipping past the congested choke point to ") + p2f) + ", the maneuver completes its pass, ") + tailClosure), ((((((((vLead + ", an indirect decoy holds the main line busy while an angled runner moves to ") + p1f) + ". Clearing ") + vMid) + " laterally to ") + p2f) + ", the bypass succeeds without frontal clash, ") + tailClosure)];
+          SET prose = pickRotor(p1Bank, seed16, 0);
+        } ELIF (((circuit == "P3") && hasContrast)) {
+          LET p3Bank = [((((((((vLead + ", strict boundary rules forbid any agency to ") + p1f) + " without prior clearance across ") + vMid) + ". Provided an independent check steps in to ") + p2f) + ", local preload stays bounded, ") + tailClosure), ((((((((vLead + ", contrastive guardrails block unverified attempts to ") + p1f) + " inside ") + vMid) + ". Only after a scrubbed audit path acts to ") + p2f) + " does flow proceed, ") + tailClosure), ((((((vLead + ", direct actuation cannot ") + p1f) + " until outer constraints clear. Separating raw impulse from verified custody allows a secondary lever to ") + p2f) + ", ") + tailClosure), ((((((vLead + ", operational rules bar raw attempts to ") + p1f) + " ahead of verification. Once an isolated check moves to ") + p2f) + ", throughput stays within safe bounds, ") + tailClosure)];
+          SET prose = pickRotor(p3Bank, seed16, 0);
+        } ELIF ((circuit == "P4")) {
+          LET p4Bank = [((((((((((vLead + ", parallel active streams advance together as a primary carrier acts to ") + p1f) + " across ") + vMid) + ". While counter-balancing control moves to ") + p2f) + ", the coupled rails converge to ") + p3f) + ", ") + tailClosure), ((((((((vLead + ", initially separate vectors test the boundary as a counter-anchor steps in to ") + p1f) + ". Pivoting laterally to ") + p2f) + ", opposing motion shifts to ") + p3f) + ", ") + tailClosure), ((((((((((vLead + ", concurrent impulses share ") + vMid) + " while an initiating probe acts to ") + p1f) + ". Reciprocal steering moves to ") + p2f) + " and ") + p3f) + ", ") + tailClosure), ((((((((vLead + ", contending voices press along parallel tracks until a quiet counter-move acts to ") + p1f) + ". Adjusting angle to ") + p2f) + ", the group moves to ") + p3f) + ", ") + tailClosure)];
+          SET prose = pickRotor(p4Bank, seed16, 0);
+        } ELIF (isQuestion) {
+          SET prose = (((((((vLead + ", a structured inquiry tests whether incoming vectors can ") + p1f) + " at the outer guard and ") + p2f) + " before committing durable state inside ") + vMid) + ".");
+        } ELSE {
+          LET p7Bank = [((((((((((vLead + ", stepped agencies first move to ") + p1f) + " while baseline preload stays below the lockup threshold. Building leverage stage by stage across ") + vMid) + ", subsequent strokes act to ") + p2f) + " and ") + p3f) + ", ") + tailClosure), ((((((((vLead + ", sequential impulses accumulate controlled momentum by acting first to ") + p1f) + ". Advancing across ") + vMid) + " without head-on stall, follow-on links move to ") + p2f) + ", ") + tailClosure), ((((((((vLead + ", an ordered progression establishes footing to ") + p1f) + " before climbing higher. Coupled intermediate steps then act to ") + p2f) + " and ") + p3f) + ", ") + tailClosure), ((((((((((vLead + ", layered actions ratchet forward by moving first to ") + p1f) + ". Extending reach across ") + vMid) + ", the next stages act to ") + p2f) + " and ") + p3f) + ", ") + tailClosure)];
+          SET prose = pickRotor(p7Bank, seed16, 0);
+        }
+        SET prose = dedupeSentences(prose);
+      }
+      LET cleanProse = scrubBannedProse(prose);
+      LET topoSpec = normalizeSpec({ tier: tier, circuit: circuit, vessel: vessel, terminal: terminal, verbCodes: motionCodes });
+      LET topoPair = encodeTopologySpec(topoSpec);
+      LET resolvedCastKey = (useThreeActArc ? castKey : detectCastArchetype(allWords, transitHits, sentences));
+      LET castFlagNum = ((resolvedCastKey == "dyad") ? 1 : ((resolvedCastKey == "crew") ? 2 : ((resolvedCastKey == "rivals") ? 3 : 0)));
+      LET midCastShift = 0;
+      IF (((useThreeActArc && (castFlagNum == 0)) && (!earlyLossRevengeArc))) {
+        LET midLateText = ((act2Span + " ") + act3Span);
+        LET midLateLower = midLateText.toLowerCase();
+        LET midLateClean = filterOutBackstorySpanWords(act2Words.concat(act3Words));
+        LET midAllyNouns = countSetHits(midLateClean, BP_CACHE.data.ALLY_SHIFT_SET);
+        LET midCastVerbFlag = 0;
+        FOR mvi IN 0 ..< verbs.length {
+          LET mve = verbs[mvi];
+          LET mvCf = TRUNC_INT(((mve && mve.castFlag) ? mve.castFlag : 0));
+          IF (((mvCf == 1) || (mvCf == 2))) {
+            LET mvSrc = STR_VAL((mve.src || "")).trim().toLowerCase();
+            IF ((mvSrc && (midLateLower.indexOf(mvSrc) != -1))) {
+              IF ((mvCf > midCastVerbFlag)) {
+                SET midCastVerbFlag = mvCf;
+              }
+            }
+          }
+        }
+        LET hasAlliancePhrase = hasAnyWordPhraseCiBp(midLateText, ["team up", "teams up", "teamed up", "teaming up", "join forces", "joins forces", "joined forces", "band together", "bands together", "banded together", "rally around", "rallied around", "side with", "sides with", "sided with", "bond with", "bonds with", "bonded with", "stand with", "stands with", "stood with", "stick with", "sticks with", "stuck with", "ally with", "allies with", "allied with", "befriend", "befriends", "befriended", "take in", "takes in", "took in", "shelter with", "shelters with", "newfound friend", "newfound friends", "newfound allies", "newfound companion", "newfound companions", "head off together", "heads off together", "headed off together", "set out together", "sets out together", "ride off together", "drive off together", "drives off together", "drove off together"]);
+        IF (((midCastVerbFlag == 2) || (hasAlliancePhrase && (midAllyNouns >= 2)))) {
+          SET midCastShift = 2;
+        } ELIF ((((midCastVerbFlag == 1) || hasAlliancePhrase) || (midAllyNouns >= 2))) {
+          SET midCastShift = 1;
+        }
+      }
+      LET topoMaskNum = (((((((((midStealthHits > 0) ? 1 : 0) | ((transitHits > 0) ? 2 : 0)) | ((hazardHits > 0) ? 4 : 0)) | (((circuit == "P6") || (midPressureHits > 0)) ? 8 : 0)) | ((pursuitHits > 0) ? 16 : 0)) | ((terminal == "T1") ? 32 : 0)) | ((terminal == "T0") ? 64 : 0)) | (((terminal == "T3") && (t3Mode == "hard")) ? 128 : 0));
+      IF ((topoMaskNum == 0)) {
+        SET topoMaskNum = ((vessel == "D") ? 2 : 8);
+      }
+      LET dcBondCenti = ((pllPort.ops && (TYPEOF(pllPort.ops.dcZ2ToCenti) == "function")) ? MAX_INT(0, MIN_INT(100, CLEAN_ZERO((50 + TRUNC_DIV(pllPort.ops.dcZ2ToCenti(dcBond[0], dcBond[1]), 2))))) : 45);
+      LET dcStrainCenti = ((pllPort.ops && (TYPEOF(pllPort.ops.dcZ2ToCenti) == "function")) ? MAX_INT(0, MIN_INT(100, CLEAN_ZERO((50 + TRUNC_DIV(pllPort.ops.dcZ2ToCenti(dcStrain[0], dcStrain[1]), 2))))) : 50);
+      LET fenceLower = EMPTY_MAP();
+      FOR fli IN 0 ..< exclusionFence.length {
+        SET fenceLower[STR_VAL((exclusionFence[fli] || "")).toLowerCase()] = 1;
+      }
+      LET peeledProps = [];
+      FOR pni IN 0 ..< nouns.length {
+        LET candN = nouns[pni];
+        IF ((!isTactilePropNoun(candN))) {
+          CONTINUE;
+        }
+        LET pRaw = keepAlphaNumSpaceHyphenBp(STR_VAL((candN.src || "")).trim().toLowerCase());
+        IF ((((!pRaw) || (pRaw.length < 3)) || fenceLower[pRaw])) {
+          CONTINUE;
+        }
+        IF ((peeledProps.indexOf(pRaw) == -1)) {
+          CALL peeledProps.push(pRaw);
+        }
+        IF ((peeledProps.length >= 2)) {
+          BREAK;
+        }
+      }
+      LET propHintStr = ((peeledProps.length > 0) ? peeledProps.join(" & ") : (verbFlags.isIndoor ? "guarded chamber threshold" : "contested route marker"));
+      LET vxActCodes = [];
+      IF (useThreeActArc) {
+        IF (BP_CACHE.data.VERB_NAME_TO_CODE[vAct1]) {
+          CALL vxActCodes.push(BP_CACHE.data.VERB_NAME_TO_CODE[vAct1]);
+        }
+        IF (BP_CACHE.data.VERB_NAME_TO_CODE[vAct2]) {
+          CALL vxActCodes.push(BP_CACHE.data.VERB_NAME_TO_CODE[vAct2]);
+        }
+        IF (BP_CACHE.data.VERB_NAME_TO_CODE[vAct3]) {
+          CALL vxActCodes.push(BP_CACHE.data.VERB_NAME_TO_CODE[vAct3]);
+        }
+      }
+      IF ((vxActCodes.length == 0)) {
+        SET vxActCodes = topoSpec.verbCodes.slice(0, 3);
+      }
+      LET profileCtx = { rawText: rawText, tier: tier, circuit: circuit, vessel: vessel, terminal: terminal, t3Mode: t3Mode, tailBankKey: tailBankKey, seed16: seed16, isQuestion: isQuestion, useThreeActArc: useThreeActArc, hasIfWhen: hasIfWhen, hasBefore: hasBefore, hasContrast: hasContrast, pursuitHits: pursuitHits, hazardHits: hazardHits, transitHits: transitHits, motionVerbs: topoSpec.verbNames, castKey: resolvedCastKey, earlyLossRevengeArc: (useThreeActArc ? earlyLossRevengeArc : false), vAct1: (useThreeActArc ? vAct1 : ""), vAct1b: (useThreeActArc ? vAct1b : ""), vAct2: (useThreeActArc ? vAct2 : ""), vAct3: (useThreeActArc ? vAct3 : "") };
+      LET synEnv = { tier: tier, cleanProse: cleanProse, seed16: seed16, isQuestion: isQuestion, vessel: vessel, terminal: terminal, t3Mode: t3Mode, vxActCodes: vxActCodes, topoMaskNum: topoMaskNum, castFlagNum: castFlagNum, midCastShift: midCastShift, isIndoor: verbFlags.isIndoor, hasTactileProp: hasTactileProp, pursuitHits: pursuitHits, ctx: ctx, topoPair: topoPair, profileCtx: profileCtx, vxDefault: null };
+      LET vxDefault = evalComposeVxTakeEnv(synEnv, ctx.vxCode12, ctx.seedU32);
+      SET synEnv.vxDefault = vxDefault;
+      LET requestedProfile = ((ctx && ctx.profile) ? normalizeProseProfileId(ctx.profile) : "bare");
+      RETURN { _synEnv: synEnv, prose: ((requestedProfile == "bare") ? cleanProse : evalFormatInProfileEnv(synEnv, requestedProfile, undefined)), bareProse: cleanProse, vxProse: vxDefault.prose, vxCode12: vxDefault.vxCode12, vxHex: vxDefault.vxHex, vxSeedU32: vxDefault.seedU32, vxEngagementBps: vxDefault.engagementBps, composeVxTake: synMethodComposeVxTake, profile: requestedProfile, formatInProfile: synMethodFormatInProfile, tier: tier, circuit: circuit, vessel: vessel, terminal: terminal, t3Mode: t3Mode, castFlag: castFlagNum, topoMask: topoMaskNum, dcBondCenti: dcBondCenti, dcStrainCenti: dcStrainCenti, propHint: propHintStr, s20Bond: dcBond, s20Strain: dcStrain, topologyAddr: (((((("[" + circuit) + " | Vessel ") + vessel) + " | ") + terminal) + "]"), verbCodes: topoSpec.verbCodes, motionCodes: vxActCodes, motionVerbs: topoSpec.verbNames, exclusionFence: exclusionFence, pair: topoPair };
+    }
+  }
+  > gradient filterIndoorAndPursuitPool (params: ["pool", "isIndoor", "pursuitHits", "optVessel"], role: "diverge_view", export: false) {
+    = MESH {
+      LET out = [];
+      FOR i IN 0 ..< pool.length {
+        LET c = pool[i];
+        IF ((c.requiresPursuit && (!(pursuitHits > 0)))) {
+          CONTINUE;
+        }
+        IF ((isIndoor && (c.motifFamily == "road"))) {
+          CONTINUE;
+        }
+        IF (((optVessel == "D") && (c.motifFamily == "room"))) {
+          CONTINUE;
+        }
+        CALL out.push(c);
+      }
+      RETURN ((out.length > 0) ? out : pool);
+    }
+  }
+  > gradient composeVxBareProse (params: ["banks", "vxOps", "spec"], role: "diverge_view") {
+    = MESH {
+      LET s = (spec || {});
+      LET vessel = (HAS_KEY(banks.OPENERS, s.vessel) ? s.vessel : "D");
+      LET terminal = (HAS_KEY(banks.TERMINAL_TAILS, s.terminal) ? s.terminal : "T1");
+      LET isIndoor = BOOL_VAL(s.isIndoor);
+      LET pursuitHits = TRUNC_INT((s.pursuitHits || 0));
+      LET codes = ((IS_ARRAY(s.motionCodes) && (s.motionCodes.length > 0)) ? s.motionCodes : [3, 15, 18]);
+      LET v1 = filterIndoorAndPursuitPool((banks.VERB_BANKS[codes[0]] || banks.VERB_BANKS[3]), isIndoor, pursuitHits, vessel);
+      LET v2 = filterIndoorAndPursuitPool((banks.VERB_BANKS[((codes.length > 1) ? codes[1] : codes[0])] || banks.VERB_BANKS[15]), isIndoor, pursuitHits, vessel);
+      LET v3 = ((codes.length > 2) ? filterIndoorAndPursuitPool((banks.VERB_BANKS[codes[2]] || banks.VERB_BANKS[18]), isIndoor, pursuitHits, vessel) : null);
+      LET openerPool = filterIndoorAndPursuitPool(banks.OPENERS[vessel], isIndoor, pursuitHits, vessel);
+      LET hingePool = filterIndoorAndPursuitPool(banks.ACT2_HINGES, isIndoor, pursuitHits, vessel);
+      LET tailPool = filterIndoorAndPursuitPool(banks.TERMINAL_TAILS[terminal], isIndoor, pursuitHits, vessel);
+      LET topoMask = TRUNC_INT((s.topoMask || 2));
+      LET castFlag = TRUNC_INT((s.castFlag || 0));
+      LET midCastShift = ((((!BOOL_VAL(s.isQuestion)) && (TRUNC_INT((s.tier || 2)) >= 2)) && (castFlag == 0)) ? MAX_INT(0, MIN_INT(2, TRUNC_INT((s.midCastShift || 0)))) : 0);
+      IF ((midCastShift >= 1)) {
+        LET soloOpeners = [];
+        FOR soi IN 0 ..< openerPool.length {
+          IF (((openerPool[soi].plural == 0) && ((openerPool[soi].castMask & 1) != 0))) {
+            CALL soloOpeners.push(openerPool[soi]);
+          }
+        }
+        IF ((soloOpeners.length > 0)) {
+          SET openerPool = soloOpeners;
+        }
+        LET soloV1 = [];
+        FOR sv1 IN 0 ..< v1.length {
+          IF (((v1[sv1].castMask & 1) != 0)) {
+            CALL soloV1.push(v1[sv1]);
+          }
+        }
+        IF ((soloV1.length > 0)) {
+          SET v1 = soloV1;
+        }
+      }
+      LET effectiveCastFlag = ((midCastShift >= 1) ? midCastShift : castFlag);
+      LET vxCode12 = TRUNC_INT((s.vxCode12 || 0));
+      IF (((!vxOps) || (TYPEOF(vxOps.stabilizeRiddlePlan) != "function"))) {
+        LET op0 = openerPool[MIN_INT((openerPool.length - 1), castFlag)];
+        LET p1 = (op0.plural ? v1[0].plText : v1[0].text);
+        LET p2 = ((op0.plural || (midCastShift >= 1)) ? v2[0].plText : v2[0].text);
+        LET fbCarry = (op0.plural ? "the counterparts " : ((midCastShift >= 1) ? "joined by newfound allies, they " : "the lone figure "));
+        RETURN { prose: (((((((((op0.lead + " ") + p1) + ". ") + hingePool[0].lead) + " ") + fbCarry) + p2) + ". ") + tailPool[0].clause), vxCode12: vxCode12, vxHex: "", seedU32: ((s.seedU32 == undefined) ? TO_U32(TRUNC_INT((s.tag16 || 0))) : TO_U32(s.seedU32)), engagementBps: 3000 };
+      }
+      LET baseSeed = ((s.seedU32 != undefined) ? TO_U32(s.seedU32) : vxOps.deriveSeedU32((s.regA || 0), (s.regB || 0), (s.tag16 || 0)));
+      LET beatList = (v3 ? [openerPool, v1, hingePool, v2, v3, tailPool] : [openerPool, v1, hingePool, v2, tailPool]);
+      LET plan = vxOps.stabilizeRiddlePlan({ context: { topoMask: topoMask, castFlag: effectiveCastFlag }, beats: beatList }, ((vxCode12 > 0) ? vxCode12 : vxOps.encodeVx12({})), baseSeed);
+      LET picks = plan.picks;
+      LET op = openerPool[(picks[0] % openerPool.length)];
+      LET isPl = (op.plural == 1);
+      LET isPlAct2 = (isPl || (midCastShift >= 1));
+      LET act1Verb = v1[(picks[1] % v1.length)];
+      LET hinge2 = hingePool[(picks[2] % hingePool.length)];
+      LET act2VerbA = v2[(picks[3] % v2.length)];
+      LET carryRot = (TO_U32((SHR_U32(plan.seedU32, 3) + plan.vxCode12)) & 3);
+      LET plCarries = ((castFlag == 3) ? ["the rivals ", "both camps ", "neither side flinches as they ", "the contenders "] : ((castFlag == 2) ? ["they ", "the teammates ", "shoulder to shoulder, they ", "the companions "] : ["they ", "the two ", "side by side, they ", "both partners "]));
+      LET midShiftCarries = ["joined by newfound allies, they ", "teaming up with trusted company, they ", "side by side with new companions, they ", "newly joined allies "];
+      LET sgCarries = (isIndoor ? ["that lone lead ", "one steady hand ", "without backing down, the lead ", "holding poise, one quiet figure "] : ["the lone figure ", "that lone lead ", "without slowing down, the traveler ", "holding course, one steady hand "]);
+      LET pron = (isPl ? plCarries[carryRot] : ((midCastShift >= 1) ? midShiftCarries[carryRot] : sgCarries[carryRot]));
+      IF (BOOL_VAL(s.isQuestion)) {
+        LET qParts = op.lead.split(", ");
+        LET qScene = ((qParts.length > 1) ? qParts[0] : "At the decisive moment");
+        LET qSubj = ((qParts.length > 1) ? qParts.slice(1).join(", ") : op.lead.toLowerCase());
+        LET qHasSecond = BOOL_VAL(((codes.length > 1) && (act2VerbA.sig != act1Verb.sig)));
+        LET qSecond = (qHasSecond ? (" and still " + act2VerbA.plText) : "");
+        LET qTemplates = [((((((qScene + ", can ") + qSubj) + " ") + act1Verb.plText) + qSecond) + " before the window closes?"), ((((((qScene + ", what does it take for ") + qSubj) + " to ") + act1Verb.plText) + (qHasSecond ? (" without failing to " + act2VerbA.plText) : " when pressure rises")) + "?"), (((((((("When push comes to shove " + qScene.charAt(0).toLowerCase()) + qScene.slice(1)) + ", can ") + qSubj) + " ") + act1Verb.plText) + qSecond) + " in time?"), ((((((qScene + ", is there still room for ") + qSubj) + " to ") + act1Verb.plText) + (qHasSecond ? (" while moving to " + act2VerbA.plText) : " cleanly")) + "?")];
+        RETURN { prose: qTemplates[(SHR_U32(plan.seedU32, 1) & 3)], vxCode12: plan.vxCode12, vxHex: plan.vxHex, seedU32: plan.seedU32, engagementBps: (plan.audit ? plan.audit.scoreBps : 3100) };
+      }
+      IF ((TRUNC_INT((s.tier || 2)) == 1)) {
+        LET hasT1Second = BOOL_VAL(((codes.length > 1) && (act2VerbA.sig != act1Verb.sig)));
+        LET t1Act1 = (isPl ? act1Verb.plText : act1Verb.text);
+        LET t1Close = ((terminal == "T0") ? "keeping the space calm and unstrained." : ((terminal == "T2") ? "holding the line poised without giving ground." : ((terminal == "T3") ? "making a clean break before tension locks up." : "bringing the moment cleanly into stride.")));
+        LET t1Templates = (hasT1Second ? [((((((op.lead + " ") + t1Act1) + " before moving to ") + act2VerbA.plText) + ", ") + t1Close), ((((((op.lead + " ") + t1Act1) + ", then steps up to ") + act2VerbA.plText) + "\u2014") + t1Close), ((((((op.lead + " moves first to ") + act1Verb.plText) + " and ") + act2VerbA.plText) + ", ") + t1Close), ((((((op.lead + " ") + t1Act1) + " while staying ready to ") + act2VerbA.plText) + ", ") + t1Close)] : [((((op.lead + " ") + t1Act1) + ", ") + t1Close), ((((op.lead + " moves decisively to ") + act1Verb.plText) + ", ") + t1Close), ((((op.lead + " ") + t1Act1) + " without wasted motion, ") + t1Close), ((((op.lead + " takes a steady beat to ") + act1Verb.plText) + ", ") + t1Close)]);
+        RETURN { prose: t1Templates[(SHR_U32(plan.seedU32, 2) & 3)], vxCode12: plan.vxCode12, vxHex: plan.vxHex, seedU32: plan.seedU32, engagementBps: (plan.audit ? plan.audit.scoreBps : 3000) };
+      }
+      LET sent1 = (((op.lead + " ") + (isPl ? act1Verb.plText : act1Verb.text)) + ".");
+      LET sent2 = undefined;
+      LET tail = undefined;
+      IF (v3) {
+        LET act2VerbB = v3[(picks[4] % v3.length)];
+        SET tail = tailPool[(picks[5] % tailPool.length)];
+        LET jPick = ((carryRot == 0) ? (" and " + (isPlAct2 ? act2VerbB.plText : act2VerbB.text)) : ((carryRot == 1) ? (" while moving to " + act2VerbB.plText) : ((carryRot == 2) ? (" before acting to " + act2VerbB.plText) : (" and " + (isPlAct2 ? act2VerbB.plText : act2VerbB.text)))));
+        LET joiner = ((act2VerbA.sig == act2VerbB.sig) ? "" : jPick);
+        SET sent2 = (((((hinge2.lead + " ") + pron) + (isPlAct2 ? act2VerbA.plText : act2VerbA.text)) + joiner) + ".");
+      } ELSE {
+        SET tail = tailPool[(picks[4] % tailPool.length)];
+        SET sent2 = ((((hinge2.lead + " ") + pron) + (isPlAct2 ? act2VerbA.plText : act2VerbA.text)) + ".");
+      }
+      RETURN { prose: ((((sent1 + " ") + sent2) + " ") + tail.clause), vxCode12: plan.vxCode12, vxHex: plan.vxHex, seedU32: plan.seedU32, engagementBps: (plan.audit ? plan.audit.scoreBps : 3200) };
+    }
+  }
+  > gradient normalizeProseProfileId (params: ["profileId"], role: "diverge_view") {
+    = MESH {
+      LET raw = STR_VAL((profileId || "")).toLowerCase().trim();
+      IF (((((!raw) || (raw == "bare")) || (raw == "rosetta")) || (raw == "riddle"))) {
+        RETURN "bare";
+      }
+      IF ((((raw == "riddle_vx1") || (raw == "vx1")) || (raw == "natural_riddle"))) {
+        RETURN "riddle_vx1";
+      }
+      IF ((raw == "physics_ece")) {
+        RETURN "ece";
+      }
+      IF ((raw == "chemistry")) {
+        RETURN "chem";
+      }
+      IF ((raw == "general_narrative")) {
+        RETURN "simple";
+      }
+      RETURN (BP_CACHE.data.PROSE_PROFILES[raw] ? raw : "bare");
+    }
+  }
+  > gradient pickProfVerb (params: ["prof", "verbName", "seed16", "slotIdx"], role: "diverge_view", export: false) {
+    = MESH {
+      LET list = (prof.verbs[verbName] || BP_CACHE.data.MOTION_PHRASE_BANK[verbName]);
+      IF (((!list) || (!list.length))) {
+        RETURN STR_VAL((verbName || "pivot"));
+      }
+      RETURN list[((TO_U32(seed16) + ABS_INT(TRUNC_INT((slotIdx || 0)))) % list.length)];
+    }
+  }
+  > gradient composeProfiledProse (params: ["profileId", "ctx", "optSeedU32"], role: "diverge_view", export: false) {
+    = MESH {
+      LET prof = BP_CACHE.data.PROSE_PROFILES[profileId];
+      IF ((!prof)) {
+        RETURN "";
+      }
+      LET vTuple = (prof.vessels[ctx.vessel] || prof.vessels.A);
+      LET vLead = vTuple[0];
+      LET vMid = vTuple[1].toLowerCase();
+      LET vClose = vTuple[2];
+      LET tm = prof.terms;
+      LET rawSeed = TO_U32(ctx.seed16);
+      LET seed16 = ((optSeedU32 != undefined) ? ((prngPort.ops && (TYPEOF(prngPort.ops.mixU32) == "function")) ? prngPort.ops.mixU32(TO_U32(((rawSeed ^ TO_U32(optSeedU32)) + 2654435769))) : TO_U32(((rawSeed ^ TO_U32(optSeedU32)) + 2654435769))) : rawSeed);
+      LET rotShift = ((optSeedU32 != undefined) ? (SHR_U32(seed16, 5) & 7) : 0);
+      IF ((ctx.tier == 0)) {
+        RETURN (ctx.rawText ? tm.idle : (("No active input vector is loaded; " + vMid) + " rests at zero-preload equilibrium."));
+      }
+      LET mVerbs = (ctx.motionVerbs || []);
+      IF ((ctx.tier == 1)) {
+        LET mv0 = (mVerbs[0] || "pivot");
+        LET mv1 = ((mVerbs[1] && (mVerbs[1] != mv0)) ? mVerbs[1] : "");
+        IF (ctx.isQuestion) {
+          RETURN ((((((((vLead + ", a targeted check asks whether ") + tm.carrier) + " can ") + pickProfVerb(prof, mv0, seed16, rotShift)) + (mv1 ? (" and " + pickProfVerb(prof, mv1, seed16, (rotShift + 1))) : "")) + " before committing state ") + vClose) + ".");
+        }
+        IF (mv1) {
+          RETURN (((((((((vLead + ", ") + tm.carrier) + " moves to ") + pickProfVerb(prof, mv0, seed16, rotShift)) + " before acting to ") + pickProfVerb(prof, mv1, seed16, (rotShift + 1))) + ", clearing ") + vMid) + " without lockup.");
+        }
+        RETURN (((((((vLead + ", ") + tm.checker) + " acts to ") + pickProfVerb(prof, mv0, seed16, rotShift)) + " before returning cleanly to baseline ") + vClose) + ".");
+      }
+      LET tailArr = (prof.tails[ctx.tailBankKey] || prof.tails.T0);
+      LET tailTxt = tailArr[((seed16 + rotShift) % tailArr.length)];
+      IF (ctx.useThreeActArc) {
+        LET cArr = (prof.cast[ctx.castKey] || prof.cast.solitary);
+        LET castSubj = cArr[((SHR_U32(seed16, 2) + rotShift) % cArr.length)];
+        LET pA1 = pickProfVerb(prof, (ctx.vAct1 || "anchor"), seed16, rotShift);
+        LET pA1b = (ctx.vAct1b ? pickProfVerb(prof, ctx.vAct1b, seed16, (rotShift + 1)) : "");
+        LET pA2 = pickProfVerb(prof, (ctx.vAct2 || "pivot"), (seed16 + 1), (rotShift + 1));
+        LET pA3 = pickProfVerb(prof, (ctx.vAct3 || "settle"), (seed16 + 2), rotShift);
+        LET leadVerbs4 = ["works to ", "moves steadily to ", "steps forward to ", "commits early effort to "];
+        LET leadVerbPick = ((optSeedU32 != undefined) ? leadVerbs4[(SHR_U32(seed16, 4) & 3)] : "works to ");
+        LET b1 = (ctx.earlyLossRevengeArc ? (((((vLead + ", an acute opening disruption fractures ") + castSubj) + ", prompting a determined recovery effort to ") + pA1) + ".") : (((((((vLead + ", ") + castSubj) + " ") + leadVerbPick) + pA1) + (pA1b ? (" while acting to " + pA1b) : ((" as " + tm.flow) + " engage"))) + "."));
+        LET b2 = undefined;
+        IF ((ctx.circuit == "P6")) {
+          SET b2 = (((((((("Midway across " + vMid) + ", rising ") + tm.load) + " triggers an inward squeeze and forces ") + tm.carrier) + " to ") + pA2) + ".");
+        } ELIF ((ctx.circuit == "P1")) {
+          SET b2 = (((((((("Rather than contesting " + tm.guard) + " head-on across ") + vMid) + ", ") + tm.bypass) + " opens laterally to ") + pA2) + ".");
+        } ELIF (((ctx.circuit == "P5") && (ctx.t3Mode == "drift"))) {
+          SET b2 = (((((("Across " + vMid) + ", sustained operating cycles stretch shared coupling and nudge ") + tm.carrier) + " to ") + pA2) + " without abrupt clash.");
+        } ELIF (((ctx.circuit == "P3") || ctx.hasContrast)) {
+          SET b2 = (((((((("Across " + vMid) + ", ") + tm.guard) + " separates raw impulse from verified control while ") + tm.checker) + " steps in to ") + pA2) + ".");
+        } ELSE {
+          SET b2 = (((((((((("As " + tm.load) + " climbs across ") + vMid) + ", ") + tm.checker) + " intervenes to ") + pA2) + " before ") + tm.peak) + ".");
+        }
+        LET b3 = ((((("In the closing phase " + vClose) + ", final control acts to ") + pA3) + ", ") + tailTxt);
+        RETURN dedupeSentences(((((b1 + " ") + b2) + " ") + b3));
+      }
+      LET usedC = EMPTY_MAP();
+      LET vf1 = pickDistinctVerb([mVerbs[0]], ["brace", "anchor"], usedC);
+      LET vf2 = pickDistinctVerb([mVerbs[1]], [((ctx.terminal == "T0") ? "vent" : ((ctx.terminal == "T3") ? "decouple" : "pivot")), "nudge"], usedC);
+      LET vf3 = pickDistinctVerb([mVerbs[2]], [((ctx.terminal == "T0") ? "settle" : ((ctx.terminal == "T2") ? "clamp" : "align")), "retain"], usedC);
+      LET pf1 = pickProfVerb(prof, vf1, seed16, 0);
+      LET pf2 = pickProfVerb(prof, vf2, (seed16 + 1), 1);
+      LET pf3 = pickProfVerb(prof, vf3, (seed16 + 2), 0);
+      LET compactOut = undefined;
+      IF (ctx.isQuestion) {
+        SET compactOut = (((((((((((vLead + ", a structured diagnostic tests whether ") + tm.flow) + " can ") + pf1) + " via ") + tm.checker) + " and ") + pf2) + " before committing state across ") + vMid) + ".");
+      } ELIF (((ctx.circuit == "P2") && (ctx.hasIfWhen || ctx.hasBefore))) {
+        SET compactOut = ((((((((((((((((vLead + ", ") + tm.guard) + " holds ") + tm.flow) + " until ") + tm.checker) + " acts to ") + pf1) + ". Once ") + tm.peak) + ", ") + tm.bypass) + " triggers to ") + pf2) + ", ") + tailTxt);
+      } ELIF ((ctx.circuit == "P1")) {
+        SET compactOut = ((((((((((((((vLead + ", ") + tm.guard) + " absorbs direct load while ") + tm.bypass) + " moves obliquely to ") + pf1) + ". Clearing ") + vMid) + " to ") + pf2) + ", ") + tm.carrier) + " completes the pass, ") + tailTxt);
+      } ELIF ((ctx.circuit == "P6")) {
+        SET compactOut = ((((((((((((vLead + ", escalating ") + tm.load) + " drives an inward squeeze as ") + tm.carrier) + " moves to ") + pf1) + ". With headroom exhausted across ") + vMid) + ", a decisive stroke triggers to ") + pf2) + ", ") + tailTxt);
+      } ELIF ((ctx.circuit == "P5")) {
+        SET compactOut = ((((((((((vLead + ", sustained coupling strains across ") + vMid) + " as ") + tm.load) + " reaches its horizon. Acting cleanly to ") + pf2) + " without frontal collision, ") + tm.carrier) + " releases the hold, ") + tailTxt);
+      } ELIF (((ctx.circuit == "P3") && ctx.hasContrast)) {
+        SET compactOut = ((((((((((((vLead + ", ") + tm.guard) + " blocks raw attempts to ") + pf1) + " ahead of clearance across ") + vMid) + ". Once ") + tm.checker) + " steps in to ") + pf2) + ", ") + tailTxt);
+      } ELIF ((ctx.circuit == "P4")) {
+        SET compactOut = ((((((((((((((vLead + ", parallel streams engage across ") + vMid) + " as ") + tm.carrier) + " moves to ") + pf1) + ". While ") + tm.checker) + " counter-steers to ") + pf2) + ", coupled tracks act to ") + pf3) + ", ") + tailTxt);
+      } ELSE {
+        SET compactOut = ((((((((((((((vLead + ", ") + tm.carrier) + " first acts to ") + pf1) + " while ") + tm.load) + " stays bounded. Advancing across ") + vMid) + " to ") + pf2) + " and ") + pf3) + ", ") + tailTxt);
+      }
+      RETURN dedupeSentences(compactOut);
+    }
+  }
+
+  ! breaker verify_bare_prose {
+    runtime_checks {
+      LET samples = [{ tier: 0, circuit: "P0", vessel: "A", terminal: "T0", verbCodes: [] }, { tier: 1, circuit: "P1", vessel: "B", terminal: "T1", verbCodes: [6, 7] }, { tier: 2, circuit: "P6", vessel: "C", terminal: "T3", verbCodes: [3, 5, 17, 16] }];
+      FOR i IN 0 ..< samples.length {
+        LET s = samples[i];
+        LET encPair = encodeTopologySpec(s);
+        LET dec = decodeTopologyPair(encPair);
+        ASSERT(!(((((dec.tier != s.tier) || (dec.circuit != s.circuit)) || (dec.vessel != s.vessel)) || (dec.terminal != s.terminal))));
+        ASSERT(!((dec.verbCodes.join(",") != s.verbCodes.join(","))));
+      }
+      LET dirty = "He wanted a 90 degrees wedge and feared the manifold click hiss relief at 180 degrees.";
+      LET scrubbed = scrubBannedProse(dirty);
+      ASSERT(!(hasAnyWordPhraseCiBp(scrubbed, ["wanted", "feared", "wedge", "manifold", "click", "hiss", "relief", "degrees"])));
+      ASSERT(!(((scrubbed.indexOf("sideways") == -1) || (scrubbed.indexOf("head-on") == -1))));
+      LET syn = synthesizeFromRosetta({ rawText: "Jules's intense 25:17 declaration in Zurich before executing $1400 target Marcus, blending pulp justice with menace: The path is beset on all sides.", wordCount: 24, nouns: [{ src: "Jules's", sym: "@", role: "agent_anchor" }, { src: "declaration", sym: "/", role: "speech_wedge" }, { src: "target", sym: "@", role: "target_anchor" }, { src: "justice", sym: "#", role: "order_lattice" }, { src: "menace", sym: "^", role: "pressure_incline" }, { src: "path", sym: ">", role: "drive_gradient" }, { src: "sides", sym: "|", role: "barrier_interface" }], verbs: [{ src: "executing", sym: "%", role: "lever_execute" }, { src: "blending", sym: "=", role: "mesh_blend" }, { src: "beset", sym: "-", role: "diverge_beset" }] });
+      ASSERT(!(hasAnyWordPhraseCiBp(syn.prose, ["Jules", "Zurich", "Marcus", "1400", "25"])));
+      ASSERT(!(((syn.exclusionFence.indexOf("Jules") == -1) || (syn.exclusionFence.indexOf("Zurich") == -1))));
+      ASSERT(!(((syn.circuit == "P1") || (syn.terminal == "T1"))));
+      ASSERT(!(hasCrossSentenceFourgramEcho(syn.prose)));
+      LET coop = synthesizeFromRosetta({ rawText: "Validate incoming payloads at the threshold gate before committing records; once both peer nodes verify state, align and sync the shared ledger.", wordCount: 22, nouns: [{ src: "gate", sym: "|", role: "barrier_interface" }], verbs: [{ src: "validate", sym: "?", role: "damper_check" }, { src: "align", sym: "=", role: "mesh_align" }] });
+      ASSERT(!(((coop.terminal != "T1") && (coop.terminal != "T0"))));
+      ASSERT(!(hasCrossSentenceFourgramEcho(coop.prose)));
+      LET tragicArc = synthesizeFromRosetta({ rawText: "Two displaced companions travel across open ranches pursuing a shared refuge where the caretaker shields his impulsive partner from trouble.\n\nInside a quiet barn, accidental panic makes a heavy grip clamp too hard and fatally crush a struggling visitor while an armed posse hunts him down. Before the converging mob can trap his friend, the custodian delivers a merciful shot that severs their bond forever.", wordCount: 65, nouns: [{ src: "companions", sym: "@", role: "agent_anchor" }, { src: "barn", sym: "|", role: "barrier_interface" }, { src: "panic", sym: "^", role: "pressure_incline" }, { src: "posse", sym: "~", role: "shear_spectrum" }], verbs: [{ src: "shields", sym: "?", role: "damper_shield" }, { src: "clamp", sym: "-", role: "diverge_clamp" }, { src: "severs", sym: "-", role: "diverge_sever" }] });
+      ASSERT(!(((((tragicArc.circuit != "P6") && (tragicArc.circuit != "P5")) || (tragicArc.terminal != "T3")) || (tragicArc.t3Mode != "hard"))));
+      ASSERT(!(hasCrossSentenceFourgramEcho(tragicArc.prose)));
+      LET transitSafe = synthesizeFromRosetta({ rawText: "Guided by a watchful conductor aboard a midnight train, an uncertain traveler heads north along steep mountain tracks. Midway across cracked lake ice, a lost ticket and a snapped brake pin threaten the schedule.\n\nSteering across the ice before midnight, the train delivers a small gift and returns the traveler safely home, where he wakes to hear the silver bell ring and believes.", wordCount: 64, nouns: [{ src: "train", sym: ">", role: "drive_gradient" }, { src: "ice", sym: "~", role: "shear_spectrum" }], verbs: [{ src: "steering", sym: "+", role: "torque_steer" }, { src: "returns", sym: "=", role: "mesh_return" }] });
+      ASSERT(!(((transitSafe.terminal != "T0") && (transitSafe.terminal != "T1"))));
+      ASSERT(!(hasAnyWordPhraseCiBp(transitSafe.prose, ["pursuit", "pursuers", "encirclement", "rupture"])));
+      ASSERT(!(hasCrossSentenceFourgramEcho(transitSafe.prose)));
+      LET earlyLossPlot = synthesizeFromRosetta({ rawText: "In a crime-ravaged city, a young woman is mortally wounded while her musician fiance is shot and thrown to his death from their loft apartment window, and she soon dies at the hospital.\n\nOne year later, the slain partner revives and hunts down the gang members one by one across the city while healing a friend's pain. When the crime warlord abducts a young ally inside a church to seize his power, the returning fighter confronts and defeats the warlord on the rooftop before returning peacefully to his resting place beside his lost partner.", wordCount: 95, nouns: [{ src: "city", sym: "_", role: "datum_base" }], verbs: [{ src: "hunts", sym: "%", role: "lever_hunt" }, { src: "returning", sym: "=", role: "mesh_return" }] });
+      ASSERT(!(((earlyLossPlot.vessel == "B") || hasCrossSentenceFourgramEcho(earlyLossPlot.prose))));
+      LET soloVsCrowd = synthesizeFromRosetta({ rawText: "A lone detective infiltrates an abandoned warehouse where gang members and corrupt company workers guard stolen crates. Moving floor by floor, he disables the alarms, confronts the syndicate leader, and secures the evidence before dawn.", wordCount: 36, nouns: [{ src: "warehouse", sym: "|", role: "barrier_interface" }], verbs: [{ src: "confronts", sym: "%", role: "lever_press" }] });
+      ASSERT(!(hasAnyWordPhraseCiBp(soloVsCrowd.prose, ["multi-voice", "working crew", "peer agencies", "interconnected group"])));
+      ASSERT(!(hasCrossSentenceFourgramEcho(soloVsCrowd.prose)));
+      FOR ds IN 0 ..< 8 {
+        LET dyadDiner = synthesizeFromRosetta({ rawText: "Two partners share a booth inside a crowded diner while trying to keep a volatile standoff calm. Midway through the confrontation, rising tension and a ticking clock force a methodical push against armed rivals. At the final threshold, mutual restraint uses a spoken warning to align a peaceful exit.", wordCount: 49, chiral16: ds, nouns: [{ src: "partners", sym: "@", role: "group_anchor" }, { src: "diner", sym: "_", role: "enclosure_room" }, { src: "warning", sym: "/", role: "speech_wedge" }], verbs: [{ src: "share", sym: "=", role: "mesh_align" }, { src: "push", sym: "+", role: "torque_climb" }, { src: "align", sym: "=", role: "mesh_align" }] });
+        ASSERT(!(((dyadDiner.vessel == "A") || hasCrossSentenceFourgramEcho(dyadDiner.prose))));
+        ASSERT(!(checkDyadSingularMismatchBp(dyadDiner.prose)));
+      }
+      LET openArc = synthesizeFromRosetta({ rawText: "Across wide country roads and coastal waters, a lone caretaker keeps a promised token safe while weaving through years of converging streams. During a jungle ambush, sudden enemy pressure forces an urgent move to pull wounded allies clear as hostile pursuers close in. Years later, quiet devotion preserves that core custody across the homeward floor.", wordCount: 55, nouns: [{ src: "country", sym: "_", role: "terrain_span" }, { src: "waters", sym: "_", role: "terrain_span" }, { src: "caretaker", sym: "@", role: "agent_anchor" }], verbs: [{ src: "keeps", sym: "?", role: "damper_hold" }, { src: "weaving", sym: "%", role: "lever_slip" }, { src: "preserves", sym: "?", role: "damper_hold" }] });
+      ASSERT(!(((openArc.vessel != "D") || hasCrossSentenceFourgramEcho(openArc.prose))));
+      ASSERT(!(hasAnyWordPhraseCiBp(openArc.prose, ["sealed enclosure", "self-contained vault", "self-contained chamber", "containment tightens", "surrounding walls", "slam shut"])));
+      LET profIds = ["simple", "mech", "ece", "cs", "chem", "nt", "sci_fi", "fantasy", "modern_adventure", "music", "layout"];
+      LET seenProse = EMPTY_MAP();
+      SET seenProse[coop.prose] = 1;
+      FOR pi IN 0 ..< profIds.length {
+        LET pid = profIds[pi];
+        LET pCompact = coop.formatInProfile(pid);
+        LET pArc = openArc.formatInProfile(pid);
+        ASSERT(!((((!pCompact) || (pCompact.length < 40)) || seenProse[pCompact])));
+        ASSERT(!((hasCrossSentenceFourgramEcho(pCompact) || hasCrossSentenceFourgramEcho(pArc))));
+        ASSERT(!((hasAnyWordPhraseCsBp(pCompact, ["Damaged", "Floodlit", "backupusters", "boldy"]) || hasAnyWordPhraseCsBp(pArc, ["Damaged", "Floodlit", "backupusters", "boldy"]))));
+        ASSERT(!(((pCompact.toLowerCase().indexOf("mexican standoff") >= 0) || (pArc.toLowerCase().indexOf("mexican standoff") >= 0))));
+        SET seenProse[pCompact] = 1;
+      }
+      ASSERT(!((BP_CACHE.data.PROSE_PROFILES.modern_adventure.tails.T2[0].toLowerCase().indexOf("mexican standoff") >= 0)));
+      FOR cs IN 0 ..< 4 {
+        LET custArc = synthesizeFromRosetta({ rawText: "On a prison cellblock before a midnight deadline, the head officer and his guards watch over an inmate convicted of killing two young sisters while offering a gentle gesture of mercy. When the inmate revives a pet mouse as the clock nears the scheduled hour, mounting pressure tests the wardens as they try to preserve calm inside the room. At the final threshold, prompting from the order forces the custodians to carry out the sentence and sever the bond.", wordCount: 79, chiral16: cs, nouns: [{ src: "cellblock", sym: "_", role: "enclosure_room", subRole: 1 }, { src: "guards", sym: "@", role: "group_anchor", subRole: 5 }, { src: "pet mouse", sym: "@", role: "fixture_prop", subRole: 3 }, { src: "prompting", sym: "/", role: "speech_wedge", subRole: 1 }], verbs: [{ src: "watch over", sym: "?", role: "damper_shield" }, { src: "offering", sym: "%", role: "lever_place" }, { src: "revives", sym: "%", role: "lever_open" }, { src: "preserve", sym: "?", role: "damper_hold" }, { src: "sever", sym: "-", role: "diverge_cut" }] });
+        ASSERT(!(((custArc.vessel != "A") || hasCrossSentenceFourgramEcho(custArc.prose))));
+        ASSERT(!(hasAnyWordPhraseCiBp(custArc.prose, ["vault", "deck", "route", "weather", "grade", "traction", "mechanical advantage", "vulnerable joint", "tangible token", "key physical piece", "wreckage", "outer horizon", "shifting ground", "steer sharply", "two paired lives"])));
+        LET custBeat1 = STR_VAL((custArc.prose.split(".")[0] || ""));
+        ASSERT(!(checkCustBeat1RuptureBp(custBeat1)));
+      }
+      FOR ps IN 0 ..< 4 {
+        LET perActArc = synthesizeFromRosetta({ rawText: "Inside a quiet prison ward, a weary guard lights a brass lantern to steady his nerve. Rising onto his feet and gritting his teeth as a wild wolf howls outside, he uses calm restraint to keep the room peaceful. At dawn, the custodian offers forgiveness across the threshold to settle the vigil.", wordCount: 53, chiral16: ps, nouns: [{ src: "ward", sym: "_", role: "enclosure_room", subRole: 1 }, { src: "brass lantern", sym: "@", role: "fixture_prop", subRole: 3 }, { src: "feet", sym: "@", role: "fixture_prop", subRole: 3 }, { src: "teeth", sym: "@", role: "rotor_anchor", subRole: 2 }, { src: "wolf", sym: "@", role: "fixture_prop", subRole: 3 }], verbs: [{ src: "lights", sym: "%", role: "lever_open" }, { src: "uses", sym: "%", role: "lever_nudge" }, { src: "offers", sym: "%", role: "lever_place" }] });
+        ASSERT(!(hasCrossSentenceFourgramEcho(perActArc.prose)));
+        LET perActSents = splitDotSpacesBp(perActArc.prose);
+        LET perActMidEnd = perActSents.slice(1).join(". ");
+        ASSERT(!(hasAnyWordPhraseCiBp(perActMidEnd, ["mechanical advantage", "vulnerable joint", "tangible token", "key physical piece", "precise contact point", "designated resting slot"])));
+      }
+      LET vxRival = composeVxBareProse(BP_CACHE.data.VX_PROSE_BANKS, getVxOps(), { vessel: "C", terminal: "T2", motionCodes: [17, 2, 3], topoMask: 28, castFlag: 3, isIndoor: false, pursuitHits: 1, regA: 15, regB: 8, tag16: 12001 });
+      LET vxOdyssey = composeVxBareProse(BP_CACHE.data.VX_PROSE_BANKS, getVxOps(), { vessel: "D", terminal: "T1", motionCodes: [3, 15, 18], topoMask: 34, castFlag: 1, isIndoor: false, pursuitHits: 0, regA: 38, regB: -25, tag16: 24002 });
+      ASSERT(!((((!vxRival.prose) || (!vxOdyssey.prose)) || (vxRival.prose == vxOdyssey.prose))));
+      ASSERT(!(hasAnyWordPhraseCiBp(vxOdyssey.prose, ["dragnet", "pursuit", "pursuers", "chase", "chasers", "fugitive", "fugitives", "hunted"])));
+      LET vxSoloOpenT2 = composeVxBareProse(BP_CACHE.data.VX_PROSE_BANKS, getVxOps(), { vessel: "D", terminal: "T2", motionCodes: [2, 4, 17], topoMask: 13, castFlag: 0, isIndoor: false, pursuitHits: 0, regA: 17, regB: 4, tag16: 31003 });
+      ASSERT(!(hasAnyWordPhraseCiBp(vxSoloOpenT2.prose, ["defenders hold", "survivors abandon", "compromised shelter", "guarded doors", "dragnet", "pursuit", "pursuers", "chase", "fugitive"])));
+      ASSERT(!(hasAnyWordPhraseCiBp(((vxRival.prose + " ") + vxOdyssey.prose), ["interacting vectors", "lockup ceiling", "sets out to", "while working to", "wanted", "feared", "wedge", "manifold", "relief", "click", "hiss"])));
+      ASSERT(!((hasCrossSentenceFourgramEcho(vxRival.prose) || hasCrossSentenceFourgramEcho(vxOdyssey.prose))));
+      LET qRes = synthesizeFromRosetta({ rawText: "Can a lone operator bypass the blocked front door and vent pressure before midnight?", wordCount: 14, nouns: [{ src: "operator", sym: "@", role: "agent_anchor" }, { src: "door", sym: "|", role: "barrier_interface" }], verbs: [{ src: "bypass", sym: "%", role: "lever_bypass" }, { src: "vent", sym: "?", role: "damper_vent" }] });
+      LET qVx = qRes.formatInProfile("riddle_vx1");
+      ASSERT(!((qVx.indexOf("?") == -1)));
+      LET seenVxTakes = EMPTY_MAP();
+      LET seenSciTakes = EMPTY_MAP();
+      LET uniqVx = 0;
+      LET uniqSci = 0;
+      LET rollS = 2654435769;
+      FOR rt IN 0 ..< 6 {
+        SET rollS = TO_U32((rollS + 2654435769));
+        LET tkV = openArc.formatInProfile("riddle_vx1", { seedU32: rollS });
+        LET tkS = openArc.formatInProfile("sci_fi", { seedU32: rollS });
+        IF ((!seenVxTakes[tkV])) {
+          SET seenVxTakes[tkV] = 1;
+          SET uniqVx += 1;
+        }
+        IF ((!seenSciTakes[tkS])) {
+          SET seenSciTakes[tkS] = 1;
+          SET uniqSci += 1;
+        }
+      }
+      ASSERT(!(((uniqVx < 2) || (uniqSci < 2))));
+      LET vxBannedWords = ["wanted", "feared", "wedge", "wedged", "manifold", "relief", "click", "clicked", "hiss", "hissed", "wait", "interacting vectors", "lockup ceiling", "sets out to", "while working to"];
+      LET vxPursuitWords = ["dragnet", "pursuit", "pursuers", "chase", "chasers", "fugitive", "fugitives", "hunted", "runaway"];
+      LET opVessels = MAP_KEYS(BP_CACHE.data.VX_PROSE_BANKS.OPENERS);
+      FOR ovi IN 0 ..< opVessels.length {
+        LET opArr = BP_CACHE.data.VX_PROSE_BANKS.OPENERS[opVessels[ovi]];
+        FOR oai IN 0 ..< opArr.length {
+          ASSERT(!(hasAnyWordPhraseCiBp(opArr[oai].lead, vxBannedWords)));
+          ASSERT(!((hasAnyWordPhraseCiBp(opArr[oai].lead, vxPursuitWords) && (!opArr[oai].requiresPursuit))));
+        }
+      }
+      LET vKeys = MAP_KEYS(BP_CACHE.data.VX_PROSE_BANKS.VERB_BANKS);
+      FOR vki IN 0 ..< vKeys.length {
+        LET vArr = BP_CACHE.data.VX_PROSE_BANKS.VERB_BANKS[vKeys[vki]];
+        FOR vai IN 0 ..< vArr.length {
+          ASSERT(!((((!vArr[vai].verbRoot) || hasAnyWordPhraseCiBp(vArr[vai].text, vxBannedWords)) || hasAnyWordPhraseCiBp(vArr[vai].plText, vxBannedWords))));
+          ASSERT(!(hasAnyWordPhraseCsBp(vArr[vai].text, ["Dragnet"])));
+          ASSERT(!(((hasAnyWordPhraseCiBp(vArr[vai].text, vxPursuitWords) || hasAnyWordPhraseCiBp(vArr[vai].plText, vxPursuitWords)) && (!vArr[vai].requiresPursuit))));
+        }
+      }
+      LET tKeys = MAP_KEYS(BP_CACHE.data.VX_PROSE_BANKS.TERMINAL_TAILS);
+      FOR tki IN 0 ..< tKeys.length {
+        LET tArr = BP_CACHE.data.VX_PROSE_BANKS.TERMINAL_TAILS[tKeys[tki]];
+        FOR tai IN 0 ..< tArr.length {
+          ASSERT(!(((!tArr[tai].verbRoot) || hasAnyWordPhraseCiBp(tArr[tai].clause, vxBannedWords))));
+          ASSERT(!((hasAnyWordPhraseCiBp(tArr[tai].clause, vxPursuitWords) && (!tArr[tai].requiresPursuit))));
+        }
+      }
+      FOR hi IN 0 ..< BP_CACHE.data.VX_PROSE_BANKS.ACT2_HINGES.length {
+        ASSERT(!(hasAnyWordPhraseCiBp(BP_CACHE.data.VX_PROSE_BANKS.ACT2_HINGES[hi].lead, vxBannedWords)));
+        ASSERT(!((hasAnyWordPhraseCiBp(BP_CACHE.data.VX_PROSE_BANKS.ACT2_HINGES[hi].lead, vxPursuitWords) && (!BP_CACHE.data.VX_PROSE_BANKS.ACT2_HINGES[hi].requiresPursuit))));
+      }
+      LET runawayAllyPlot = synthesizeFromRosetta((("After a lightning bolt sparks unexpected life inside Lab 5, prototype robot Number 5 rolls away across open countryside while Nova Robotics patrols give chase. " + "Taken in by Stephanie and Newton, he teams up with his newfound friends to fake out the military convoy using a decoy switch and escape the blockade. ") + "Cleared of pursuit at last, the trio drive off together to start over peacefully in the Montana countryside."));
+      ASSERT(!(((runawayAllyPlot.terminal != "T1") && (runawayAllyPlot.terminal != "T0"))));
+      ASSERT(!(hasAnyWordPhraseCiBp(runawayAllyPlot.vxProse, ["Stephanie", "Newton", "Montana", "Nova", "Number"])));
+      LET raSents = splitDotSpacesBp(runawayAllyPlot.vxProse);
+      ASSERT(!((raSents.length < 3)));
+      ASSERT(!((!hasAnyWordPhraseCiBp(raSents[1], ["newfound allies", "trusted company", "new companions", "newly joined allies"]))));
+      ASSERT(!((hasAnyWordPhraseCiBp(runawayAllyPlot.vxProse, ["digs in"]) && hasAnyWordPhraseCiBp(runawayAllyPlot.vxProse, ["dig in"]))));
+      ASSERT(!(hasCrossSentenceFourgramEcho(runawayAllyPlot.vxProse)));
+      ASSERT(((syn.tier == 2) && (syn.prose.length > 40)));
+    }
+  }
+  SEAL LEN:140265 | BLK:256 | CRC16:0x76DD | F257:52 | F65537:54858 | ECC62:44OAMW4Vf3OQ9u21Gi8d5DfWDkk7ylGPr2rk5Du00ICJF6iR55X3ZYEQg460DJ5F1wDJgCk4GsZB5sAQC3sGCJL1b00aPCNpAkV8BeGls85F15S5oYEuc0Ra3BsC5X0lKE1ZA9W8SW0wgGdz7b08yT2mkCi77PvANVGZFGU8CdP9NA5sWDki2HyEug25i1O19kl8z03kS3A6FY3AJN88X95L7Rp01aBqy4LSFej3nz1CU5FS02G70h2XlAL693d2q34pi6Yz3eC3x944U9w8EvlCkL6zeCGHAzX7ZS6ot2LuBjKFULDfxEFaA2Y2yRFeyAjJDHICNL1zdD4CCLg1E4EV59mV77789UGGPBFP3rw5rg3Nd2HrAuBERy8tn6LJ59R8n4DbQ9viEnb8ZGGjX4NqETD3Ks4bPA7p5AF4c45pMEVa8sO40EFF69fR9WB0NrECp07Y7TJ3kJ7Ir9CE1996CkAW3B8v5Ji7MaCvd5vyD3YEl8DGYB2FEai5fJ2vf1cA79W2T1GnQAw3DmeD0t2ypCxK4nyC1k6N105Q4Ax7uq0N8CHT0go3aJE5UD6tFFvGhS73o9jFBnLDLp8Vz8eT8FK1Tq9H507T4Dz9LcB764ou2LP8QJFSCBG42TBDzU9sqDCa7D90G80lg6oMFlo7wY77708LFG98Jm2xW85RELfBJQFN49ip3G3DQ17Sg4wK1bCBJ927UEGLAAM77p5TcDK00ZA3Vt2Hz39y8lH2WrCLH6LeG7U0hQBzj2Hv9WP3ht1k639a7grDTZ4lXBfA7RfDVEAXD5IS2nbCUa10Y3ba0mrC1h6VAH0j1843JHGZH2M89BM3QeDnz0sW9eW4BJCdv7WQ91p2DI23PGFkE1vB7K2gNArsCTo1YM6dqD3zBzJ5KX8vdAfU8PVDFrBSQG1xASt58x8H3AymD8R9qO2mQB7c2SF8ZKDah3ou73NESl8phGcV9nRBvUEBV7ADFMuFjC8H17WkCjGDvt3dKDg76iV0F0FCb4g9DjqAT752yAXgA134SQ0hmEcuEWRBoP5CF9G14xD5f3FCt0028rL9qDG1t1hz8sI7LF0pI8uO2sF18y12SG82CZ18fUDUG8FWGug3UT5bb2zK4KJ3gl7N98lj0LsBLo18uGJgFPoGCrGV13x801EAr21JVGfNA83EwQET008W6y00OtAK352w3YXCgP4OL49Y2zxAh34yT9NH2UL8eU6UKGHgFeAAQZ5SZBMiGoW5ic4VZBPzCR8CEEEctBx88L441W2RXDDU1g5CP27IY1cL3fR7uXDECDt1D9O7uN84c6577oK9bHBE42DZG5k6irErSCGS9n04k82jYAJN9zdEci1kfDco9Lg5Yq7Jl2JADSqDMI2Aj3WVFOb4s4BDN4K8Cxs3zW9mV8FCAd7DoXEVO0cA7STFLG2NyE4B6735ye9qw5atFM427u6oDGDq2719ITEnL7Fi8OKFuI137Cja48a2rmAA17VxD253Xr4ZGFcS1jlAf0Gwf7Pc66a6zO78R6PN2SxBSI6bQ60q3rmEXT4j27XN2A05bM95i9iF3Uz80o9d6AMV4eTA6GDGHAhPFZz3PT98v7v8ANV4u74nk6IO35vCg76TrAQhEi12w1H1wEhH
+}

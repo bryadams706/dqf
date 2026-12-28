@@ -57,7 +57,7 @@ def run_node_harvester(payload: Dict[str, Any]) -> Dict[str, Any]:
         "const fs = require('fs');"
         "const tpl = fs.readFileSync('./src/apps/dqf_core_bundle.template.js', 'utf8');"
         "const mods = [];"
-        "tpl.replace(/@dqf-import\\s+(src\\/[A-Za-z0-9_]+\\.js)/g, (_, m) => { mods.push('./' + m); return ''; });"
+        "tpl.replace(/@dqf-import\\s+((?:src|packs)\\/[A-Za-z0-9_.]+\\.js)/g, (_, m) => { mods.push('./' + m); return ''; });"
         "mods.forEach((f) => require(f));"
         "const H = globalThis.DQF.bindPort('tool.harvest_music_atlas', 'dqf.style_harvester').ops;"
         "const P = globalThis.DQF.bindPort('tool.harvest_music_atlas', 'dqf.chord_progression').ops;"

@@ -1,0 +1,18 @@
+-- ============================================================================
+-- src/dqf/edges/zint_wasm.edge.dqf — Tier-0 Byte-Assembled Wasm Multi-Limb ALU Lock
+-- ============================================================================
+
+EDGE zint_wasm (
+  target: "src/zint_wasm.js",
+  sha256: "0cf0bc1ad08a4cdb22a21bec14a0af6c02e67a836c47232b1198d892905c593b",
+  role: "inline_wasm_alu_microcode",
+  wasmParity: true,
+  rosetta: ["KERNEL", "L02", "L05", "S09", "S10", "S23", "S38"]
+) {
+  doc {
+    summary: "Byte-assembled inline WebAssembly i64 + pure-JS fallback arbitrary-precision Uint32Array limb ALU and ULEB128 wire codec."
+  }
+  PROVIDES_BRICKS ["zint.uleb128"]
+  CAPABILITIES ["WebAssembly_i64_Limb_ALU", "JS_Uint32Array_Parity_Fallback"]
+  SEAL LEN:762 | BLK:256 | CRC16:0xDB56 | F257:13 | F65537:10730 | ECC62:H1BAv4CDR
+}

@@ -1,0 +1,608 @@
+CARTRIDGE dqf.variation_gravity (layer: 2, kind: "duplex", inPin: "xx1_spec", outPin: "xx1_code", legacyAlias: "variationGravity", extraOps: { packPatchHex: "packVx1Hex", unpackAndHealPatchHex: "healVx1Hex" }, rosetta: ["KERNEL", "L01", "L12", "S17", "S23", "S38"]) {
+  doc {
+    title: "12-Bit Bounded-Creativity, Topological Gravity & Prose Consonance Engine (VX1)",
+    summary: "Bijective 12-bit VX1 Variation, Gravity & Prose Consonance Brick (40960..45055): steers phrase selection via L01 [5858,2426,1005,711] topological gravity, blocks bench-jargon rubs on human cast narratives, damps verbatim repeats, and stabilizes 3-act engagement in [2426..4142 bps].",
+    in: "12-bit VX1 spec {freedomLevel, gravityPull, cadenceMode, rubGuard, delayEcho, limiterLook} or {beats, context, vxCode12, seedU32}",
+    out: "Stabilized candidate selections, engagementBps receipt, reversible Weyl take state & 32-bit 1-bit self-healing VX1 patch hex",
+    specRef: "PROC-02",
+    patch: {
+      prefix: "VX1",
+      base: 40960,
+      span: 4096,
+      fields: [["freedomLevel", 2], ["gravityPull", 2], ["cadenceMode", 3], ["rubGuard", 2], ["delayEcho", 2], ["limiterLook", 1]]
+    },
+    guards: [
+      "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, Extended_Pictographic == 0.",
+      "Echo code: c on decodeVx12 (CLASS-17), maintain 4096-state bijection across [40960..45055], and repair all 32/32 MSB-first 1-bit VX1 flips.",
+      "Block bench-telemetry jargon rubs on human-cast narratives when rubGuard >= 1 (prose CLASS-12 equivalent) and preserve stepRev(stepFwd(s)) === s (CLASS-21)."
+    ]
+  }
+  uiSpec {
+    socketKind: "prose_shaper",
+    title: "VX1 Natural Prose & Creativity Shaper",
+    patchPrefix: "VX1",
+    controls: [
+      {
+        key: "freedomLevel",
+        label: "Roam Freedom",
+        kind: "select",
+        offset: 0,
+        min: 0,
+        max: 3,
+        def: 2,
+        options: [[0, "0 - Top Lock"], [1, "1 - Top-2 Tight"], [2, "2 - Top-3 Balanced"], [3, "3 - Top-5 Wide"]]
+      },
+      {
+        key: "gravityPull",
+        label: "Topology Pull",
+        kind: "range",
+        offset: 1,
+        min: 0,
+        max: 3,
+        def: 2
+      },
+      {
+        key: "cadenceMode",
+        label: "Clause Cadence",
+        kind: "select",
+        offset: 2,
+        min: 0,
+        max: 7,
+        def: 1,
+        options: [[0, "0 - Short-Long-Short"], [1, "1 - Ammann-239"], [2, "2 - Odyssey Sweep"], [3, "3 - Crisp Noir"], [4, "4 - Flowing Stride"], [5, "5 - Ammann-Inv"], [6, "6 - Rising Build"], [7, "7 - Hook-Pivot-Close"]]
+      },
+      {
+        key: "rubGuard",
+        label: "Jargon Rub Guard",
+        kind: "select",
+        offset: 3,
+        min: 0,
+        max: 3,
+        def: 2,
+        options: [[0, "0 - Off (Bench OK)"], [1, "1 - Cast-Gated"], [2, "2 - Strict Physical"], [3, "3 - Genre-Strict"]]
+      },
+      {
+        key: "delayEcho",
+        label: "Act-3 Callback",
+        kind: "select",
+        offset: 4,
+        min: 0,
+        max: 3,
+        def: 1,
+        options: [[0, "0 - Dry"], [1, "1 - (3,-2)% Motif Echo"], [2, "2 - Wide Conjugate"], [3, "3 - Strong Anchor"]]
+      },
+      {
+        key: "limiterLook",
+        label: "Clue-Spike Limiter",
+        kind: "select",
+        offset: 5,
+        min: 0,
+        max: 1,
+        def: 1,
+        options: [[0, "0 - Bypass"], [1, "1 - Guard Back-to-Back"]]
+      }
+    ]
+  }
+
+  / wedge z2Port = bind("z2.p0_quadrature");
+  / wedge prngPort = bind("dqf.prng_weyl");
+
+  ^ incline CEIL_SQ53 : int[94906265..94906265] = 94906265;
+  ^ incline VX1_BASE : int[40960..40960] (export: true) = 40960;
+  ^ incline VX1_SPAN : int[4096..4096] (export: true) = 4096;
+  ^ incline VX1_LIMIT : int[45056..45056] = 45056;
+  ^ incline FLOOR_BPS : int[2426..2426] = 2426;
+  ^ incline CEILING_BPS : int[4142..4142] = 4142;
+  ^ incline WEYL_STRIDE_U32 : int[2654435769..2654435769] = 2654435769;
+  ^ incline PRESETS : table (export: true) = [
+    {
+      id: "natural_riddle_studio",
+      label: "Natural Riddle Studio (Balanced Gravity + Human Consonance + Damped Act-3 Callback + Clue Limiter)",
+      spec: { freedomLevel: 2, gravityPull: 2, cadenceMode: 1, rubGuard: 2, delayEcho: 1, limiterLook: 1 }
+    },
+    {
+      id: "noir_thriller_tight",
+      label: "Tight Noir / Heist (High Root Pull + Crisp Short Cadence + Zero-Spoiler Clamp)",
+      spec: { freedomLevel: 1, gravityPull: 3, cadenceMode: 3, rubGuard: 2, delayEcho: 0, limiterLook: 1 }
+    },
+    {
+      id: "sweeping_odyssey_arc",
+      label: "Sweeping Odyssey Arc (Wide Roam + Let-Ring Subject Carry + Conjugate Callback)",
+      spec: { freedomLevel: 3, gravityPull: 3, cadenceMode: 2, rubGuard: 2, delayEcho: 2, limiterLook: 1 }
+    },
+    {
+      id: "ece_bench_literal",
+      label: "Raw Engineering Bench (Locked Canonical + Technical Register Allowed)",
+      spec: { freedomLevel: 0, gravityPull: 0, cadenceMode: 0, rubGuard: 0, delayEcho: 0, limiterLook: 0 }
+    }
+  ];
+
+  @ anchor datum #@(0, 0) { freedomLevel: 2, gravityPull: 2, cadenceMode: 1, rubGuard: 2, delayEcho: 1, limiterLook: 1 }
+
+  > gradient clampInt (params: ["v", "lo", "hi"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = TRUNC_INT((v || 0));
+      RETURN ((n < lo) ? lo : ((n > hi) ? hi : CLEAN_ZERO(n)));
+    }
+  }
+  > gradient popcount8 (params: ["x"], role: "diverge_view", export: false) {
+    = MESH {
+      LET m = (x & 255);
+      LET c = 0;
+      WHILE_BOUNDED ((m != 0), 1048576) {
+        SET m = (m) & ((m - 1));
+        SET c += 1;
+      }
+      RETURN c;
+    }
+  }
+  > gradient crc16Vx1 (params: ["word16"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = 65535;
+      LET w = (word16 & 65535);
+      FOR b IN 0 ..< 16 {
+        LET bit = ((SHR_U32(w, b) ^ crc) & 1);
+        SET crc = SHR_U32(crc, 1);
+        IF (bit) {
+          SET crc = (crc) ^ (40961);
+        }
+      }
+      RETURN ((crc ^ 54613) & 65535);
+    }
+  }
+  > gradient byteToHex2 (params: ["bv"], role: "diverge_view", export: false) {
+    = MESH {
+      LET h = (bv & 255).toString(16).toUpperCase();
+      RETURN ((h.length < 2) ? ("0" + h) : h);
+    }
+  }
+  > gradient buildLocalAmmann239 (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET word = [1];
+      FOR it IN 0 ..< 6 {
+        LET nxt = [];
+        FOR i IN 0 ..< word.length {
+          IF ((word[i] == 1)) {
+            CALL nxt.push(1, 0, 1);
+          } ELSE {
+            CALL nxt.push(1);
+          }
+        }
+        SET word = nxt;
+      }
+      RETURN NEW_U8(word);
+    }
+  }
+  > gradient encodeVx12 (params: ["specIn"], primary: "encode", role: "mesh") {
+    = MESH {
+      IF ((((TYPEOF(specIn) == "number") && (specIn >= VX1_BASE)) && (specIn < VX1_LIMIT))) {
+        RETURN TRUNC_INT(specIn);
+      }
+      LET s = (specIn || {});
+      LET free = clampInt(((s.freedomLevel == undefined) ? 2 : s.freedomLevel), 0, 3);
+      LET grav = clampInt(((s.gravityPull == undefined) ? 2 : s.gravityPull), 0, 3);
+      LET cad = clampInt(((s.cadenceMode == undefined) ? 1 : s.cadenceMode), 0, 7);
+      LET rub = clampInt(((s.rubGuard == undefined) ? 2 : s.rubGuard), 0, 3);
+      LET dly = clampInt(((s.delayEcho == undefined) ? 1 : s.delayEcho), 0, 3);
+      LET lim = clampInt(((s.limiterLook == undefined) ? 1 : s.limiterLook), 0, 1);
+      LET off12 = ((((((free & 3) | SHL_I32((grav & 3), 2)) | SHL_I32((cad & 7), 4)) | SHL_I32((rub & 3), 7)) | SHL_I32((dly & 3), 9)) | SHL_I32((lim & 1), 11));
+      RETURN (VX1_BASE + off12);
+    }
+  }
+  > gradient extractCleanPatchHex8 (params: ["patchStr", "pfxUpper"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((patchStr || "")).trim();
+      IF ((s.slice(0, 3).toUpperCase() == pfxUpper)) {
+        SET s = s.slice(3);
+      }
+      LET out = "";
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF (((((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 70))) || ((cc >= 97) && (cc <= 102)))) {
+          SET out += s.charAt(i);
+        }
+      }
+      RETURN out;
+    }
+  }
+  > gradient decodeVx12 (params: ["codeIn"], role: "diverge_view") {
+    = MESH {
+      IF (((TYPEOF(codeIn) != "number") || (!IS_SAFE_INT(codeIn)))) {
+        RAISE_RANGE(("VX1 descriptor must be an integer in [40960..45055]: " + STR_VAL(codeIn)));
+      }
+      LET c = TRUNC_INT(codeIn);
+      IF ((((c < VX1_BASE) || (c >= VX1_LIMIT)) || (c > CEIL_SQ53))) {
+        RAISE_RANGE(("VX1 descriptor out of [40960..45055] range: " + c));
+      }
+      LET off = (c - VX1_BASE);
+      RETURN { code: c, freedomLevel: (off & 3), gravityPull: (SHR_U32(off, 2) & 3), cadenceMode: (SHR_U32(off, 4) & 7), rubGuard: (SHR_U32(off, 7) & 3), delayEcho: (SHR_U32(off, 9) & 3), limiterLook: (SHR_U32(off, 11) & 1) };
+    }
+  }
+  > gradient packVx1Hex (params: ["code12In"], role: "diverge_view") {
+    = MESH {
+      LET c = (((TYPEOF(code12In) == "object") && (code12In != null)) ? encodeVx12(code12In) : TRUNC_INT(code12In));
+      IF (((c < VX1_BASE) || (c >= VX1_LIMIT))) {
+        RAISE_RANGE("packVx1Hex expects code in [40960..45055].");
+      }
+      LET tag = crc16Vx1(c);
+      RETURN (((("VX1" + byteToHex2((SHR_U32(c, 8) & 255))) + byteToHex2((c & 255))) + byteToHex2((SHR_U32(tag, 8) & 255))) + byteToHex2((tag & 255)));
+    }
+  }
+  > gradient healVx1Hex__checkBuf (params: ["_ctx_healVx1Hex", "b"], role: "diverge_view", export: false) {
+    = MESH {
+      LET w = ((SHL_I32(b[0], 8) | b[1]) & 65535);
+      LET t = ((SHL_I32(b[2], 8) | b[3]) & 65535);
+      RETURN (((w >= VX1_BASE) && (w < VX1_LIMIT)) && (crc16Vx1(w) == t));
+    }
+  }
+  > gradient healVx1Hex (params: ["patchStr"], role: "diverge_view") {
+    = MESH {
+      LET _ctx_healVx1Hex = {};
+      LET clean = extractCleanPatchHex8(patchStr, "VX1");
+      IF ((clean.length != 8)) {
+        RETURN { ok: false, code: VX1_BASE, decoded: decodeVx12(VX1_BASE), healedBit: -1, hex: "" };
+      }
+      LET buf = NEW_U8(4);
+      FOR i IN 0 ..< 4 {
+        SET buf[i] = (PARSE_INT16(clean.slice((i * 2), ((i * 2) + 2))) & 255);
+      }
+      LET healedBit = -1;
+      IF ((!healVx1Hex__checkBuf(_ctx_healVx1Hex, buf))) {
+        FOR bit IN 0 ..< 32 {
+          LET byteIdx = SHR_U32(bit, 3);
+          LET mask = SHL_I32(1, (7 - (bit & 7)));
+          SET buf[byteIdx] = (buf[byteIdx]) ^ (mask);
+          IF (healVx1Hex__checkBuf(_ctx_healVx1Hex, buf)) {
+            SET healedBit = bit;
+            BREAK;
+          }
+          SET buf[byteIdx] = (buf[byteIdx]) ^ (mask);
+        }
+        IF ((healedBit < 0)) {
+          LET dVxF = decodeVx12(VX1_BASE);
+          RETURN { ok: false, valid: 0, healed: false, code: VX1_BASE, spec: dVxF, decoded: dVxF, healedBit: -1, flippedBit: -1, hex: "" };
+        }
+      }
+      LET validCode = ((SHL_I32(buf[0], 8) | buf[1]) & 65535);
+      LET dVxOk = decodeVx12(validCode);
+      RETURN { ok: true, valid: 1, healed: (healedBit >= 0), code: validCode, spec: dVxOk, decoded: dVxOk, healedBit: healedBit, flippedBit: healedBit, hex: packVx1Hex(validCode) };
+    }
+  }
+  > gradient mixLocalU32 (params: ["u32In"], role: "diverge_view", export: false) {
+    = MESH {
+      IF ((TYPEOF(prngPort.ops.mixU32) == "function")) {
+        RETURN prngPort.ops.mixU32(TO_U32(u32In));
+      }
+      LET x = TO_U32(u32In);
+      SET x = TO_U32((x ^ SHR_U32(x, 16)));
+      SET x = TO_U32(IMUL32(x, 2146121005));
+      SET x = TO_U32((x ^ SHR_U32(x, 15)));
+      SET x = TO_U32(IMUL32(x, 2221713035));
+      RETURN TO_U32((x ^ SHR_U32(x, 16)));
+    }
+  }
+  > gradient deriveSeedU32 (params: ["aIn", "bIn", "tag16In"], role: "diverge_view") {
+    = MESH {
+      LET a = TRUNC_INT(((TYPEOF(aIn) == "number") ? aIn : ((aIn && aIn.toNumber) ? aIn.toNumber() : 0)));
+      LET b = TRUNC_INT(((TYPEOF(bIn) == "number") ? bIn : ((bIn && bIn.toNumber) ? bIn.toNumber() : 0)));
+      LET tg = TO_U32((TRUNC_INT((tag16In || 0)) & 65535));
+      LET folded = TO_U32(((IMUL32(TO_I32(a), 2246822519) ^ IMUL32(TO_I32(b), 3266489917)) ^ IMUL32(tg, 668265263)));
+      RETURN mixLocalU32((folded ^ WEYL_STRIDE_U32));
+    }
+  }
+  > gradient stepTakeFwd (params: ["stateIn"], primary: "stepFwd", role: "mesh", export: false) {
+    = MESH {
+      IF ((TYPEOF(stateIn) == "number")) {
+        RETURN ((TYPEOF(prngPort.stepFwd) == "function") ? prngPort.stepFwd(TO_U32(stateIn)) : TO_U32((TO_U32(stateIn) + WEYL_STRIDE_U32)));
+      }
+      LET s = (stateIn || { seedU32: WEYL_STRIDE_U32, step: 0 });
+      LET nxt = ((TYPEOF(prngPort.stepFwd) == "function") ? prngPort.stepFwd(TO_U32(s.seedU32)) : TO_U32((TO_U32(s.seedU32) + WEYL_STRIDE_U32)));
+      RETURN { seedU32: nxt, step: CLEAN_ZERO((TRUNC_INT((s.step || 0)) + 1)) };
+    }
+  }
+  > gradient stepTakeRev (params: ["stateIn"], primary: "stepRev", role: "diverge_view", export: false) {
+    = MESH {
+      IF ((TYPEOF(stateIn) == "number")) {
+        RETURN ((TYPEOF(prngPort.stepRev) == "function") ? prngPort.stepRev(TO_U32(stateIn)) : TO_U32((TO_U32(stateIn) - WEYL_STRIDE_U32)));
+      }
+      LET s = (stateIn || { seedU32: WEYL_STRIDE_U32, step: 0 });
+      LET prv = ((TYPEOF(prngPort.stepRev) == "function") ? prngPort.stepRev(TO_U32(s.seedU32)) : TO_U32((TO_U32(s.seedU32) - WEYL_STRIDE_U32)));
+      RETURN { seedU32: prv, step: CLEAN_ZERO((TRUNC_INT((s.step || 0)) - 1)) };
+    }
+  }
+  > gradient hasRegisterRub (params: ["cand", "ctx", "rubGuard"], role: "diverge_view", export: false) {
+    = MESH {
+      IF ((rubGuard <= 0)) {
+        RETURN false;
+      }
+      LET reg = STR_VAL(((cand && cand.registerTag) || "physical"));
+      LET hasHumanCast = (TRUNC_INT(((ctx && ctx.castFlag) || 0)) > 0);
+      IF (((rubGuard >= 2) && ((reg == "bench") || (reg == "legalese")))) {
+        RETURN true;
+      }
+      IF ((((rubGuard == 1) && hasHumanCast) && ((reg == "bench") || (reg == "legalese")))) {
+        RETURN true;
+      }
+      IF (((((((rubGuard == 3) && ctx) && ctx.genreTag) && cand) && cand.genreTag) && (cand.genreTag != ctx.genreTag))) {
+        RETURN true;
+      }
+      RETURN false;
+    }
+  }
+  > gradient preferredClausePulse (params: ["cfg", "seedU32", "beatIdx"], role: "diverge_view", export: false) {
+    = MESH {
+      LET m = cfg.cadenceMode;
+      IF ((m == 3)) {
+        RETURN 0;
+      }
+      IF ((m == 4)) {
+        RETURN 1;
+      }
+      IF ((m == 0)) {
+        RETURN ((beatIdx == 1) ? 1 : 0);
+      }
+      IF ((m == 6)) {
+        RETURN ((beatIdx >= 1) ? 1 : 0);
+      }
+      IF ((m == 7)) {
+        RETURN ((beatIdx == 1) ? 0 : 1);
+      }
+      LET aIdx = ((TO_U32(seedU32) + (beatIdx * 17)) % prngPort.ops.AMMANN_239.length);
+      RETURN ((m == 5) ? ((prngPort.ops.AMMANN_239[aIdx] == 1) ? 0 : 1) : ((prngPort.ops.AMMANN_239[aIdx] == 1) ? 1 : 0));
+    }
+  }
+  > gradient selectWeightedSlot (params: ["candidates", "contextIn", "vxCode12In", "seedU32In", "beatIdxIn"], role: "diverge_view") {
+    = MESH {
+      IF (((!IS_ARRAY(candidates)) || (candidates.length == 0))) {
+        RETURN null;
+      }
+      LET cfg = ((((TYPEOF(vxCode12In) == "number") && (vxCode12In >= VX1_BASE)) && (vxCode12In < VX1_LIMIT)) ? decodeVx12(vxCode12In) : decodeVx12(encodeVx12({})));
+      LET ctx = (contextIn || {});
+      LET beatIdx = clampInt((beatIdxIn || 0), 0, 15);
+      LET seed = mixLocalU32(TO_U32((TO_U32(seedU32In) + IMUL32((beatIdx + 1), 1640531527))));
+      LET wL01 = ((z2Port.ops && z2Port.ops.L01_WEIGHTS_BPS) ? z2Port.ops.L01_WEIGHTS_BPS : [5858, 2426, 1005, 711]);
+      LET pullScale = (1 + cfg.gravityPull);
+      LET wantLong = preferredClausePulse(cfg, seed, beatIdx);
+      LET usedSigs = (IS_ARRAY(ctx.usedSigs) ? ctx.usedSigs : []);
+      LET usedRoots = (IS_ARRAY(ctx.usedRoots) ? ctx.usedRoots : []);
+      LET act1Motif = STR_VAL((ctx.act1Motif || ""));
+      LET prevClueBps = TRUNC_INT((ctx.prevClueBps || 0));
+      LET eligible = [];
+      FOR i IN 0 ..< candidates.length {
+        IF ((!hasRegisterRub(candidates[i], ctx, cfg.rubGuard))) {
+          CALL eligible.push({ idx: i, cand: candidates[i] });
+        }
+      }
+      IF ((eligible.length == 0)) {
+        FOR fb IN 0 ..< candidates.length {
+          CALL eligible.push({ idx: fb, cand: candidates[fb] });
+        }
+      }
+      LET scored = [];
+      FOR e IN 0 ..< eligible.length {
+        LET item = eligible[e];
+        LET c = (item.cand || {});
+        LET topoHits = popcount8(((c.topoMask || 0) & (ctx.topoMask || 0)));
+        LET castHit = ((((c.castMask || 0) != 0) && ((c.castMask & SHL_I32(1, (ctx.castFlag || 0))) != 0)) ? 1 : 0);
+        LET lenPulse = ((TRUNC_INT((c.wordCount || 6)) >= 8) ? 1 : 0);
+        LET cadHit = ((lenPulse == wantLong) ? 1 : 0);
+        LET gravScore = wL01[3];
+        IF ((topoHits > 0)) {
+          SET gravScore += TRUNC_DIV(((wL01[0] + (MIN_INT(2, (topoHits - 1)) * 600)) * pullScale), 3);
+        }
+        IF (castHit) {
+          SET gravScore += TRUNC_DIV((wL01[1] * pullScale), 3);
+        }
+        IF (cadHit) {
+          SET gravScore += wL01[2];
+        }
+        LET sig = STR_VAL(((c.sig || c.id) || item.idx));
+        LET vRoot = (c.verbRoot ? STR_VAL(c.verbRoot) : "");
+        LET hasRootEcho = BOOL_VAL((vRoot && (usedRoots.indexOf(vRoot) >= 0)));
+        IF (((usedSigs.indexOf(sig) >= 0) || hasRootEcho)) {
+          SET gravScore = MAX_INT(100, (gravScore - 5858));
+        } ELIF (((((cfg.delayEcho >= 1) && (beatIdx >= 2)) && act1Motif) && (c.motifFamily == act1Motif))) {
+          SET gravScore += (1716 * cfg.delayEcho);
+        }
+        LET clueBps = clampInt((c.clueBps || 1600), 200, 6000);
+        IF ((((cfg.limiterLook == 1) && (prevClueBps >= 2500)) && (clueBps >= 2500))) {
+          SET gravScore = MAX_INT(120, (gravScore - 3431));
+        }
+        CALL scored.push({ idx: item.idx, cand: c, weight: MAX_INT(64, gravScore), sig: sig, verbRoot: vRoot, clueBps: clueBps });
+      }
+      FOR si IN 1 ..< scored.length {
+        LET curItem = scored[si];
+        LET sj = (si - 1);
+        WHILE_BOUNDED (((sj >= 0) && ((scored[sj].weight < curItem.weight) || ((scored[sj].weight == curItem.weight) && (scored[sj].idx > curItem.idx)))), 1048576) {
+          SET scored[(sj + 1)] = scored[sj];
+          SET sj -= 1;
+        }
+        SET scored[(sj + 1)] = curItem;
+      }
+      LET poolCaps = [1, 2, 3, 5];
+      LET cap = MIN_INT(scored.length, poolCaps[cfg.freedomLevel]);
+      IF ((cap <= 1)) {
+        RETURN scored[0];
+      }
+      LET totalW = 0;
+      FOR k IN 0 ..< cap {
+        SET totalW += scored[k].weight;
+      }
+      LET draw = (seed % totalW);
+      LET acc = 0;
+      FOR pick IN 0 ..< cap {
+        SET acc += scored[pick].weight;
+        IF ((draw < acc)) {
+          RETURN scored[pick];
+        }
+      }
+      RETURN scored[0];
+    }
+  }
+  > gradient scoreProseWindowBps (params: ["beatSigs", "wordCounts", "clueBpsArr", "optVerbRoots"], role: "diverge_view") {
+    = MESH {
+      LET sigs = (IS_ARRAY(beatSigs) ? beatSigs : []);
+      LET lens = (IS_ARRAY(wordCounts) ? wordCounts : []);
+      LET clues = (IS_ARRAY(clueBpsArr) ? clueBpsArr : []);
+      LET roots = (IS_ARRAY(optVerbRoots) ? optVerbRoots : []);
+      LET n = sigs.length;
+      IF ((n == 0)) {
+        RETURN { scoreBps: 0, cloneHits: 0, spoilerSpike: 0, inBand: false };
+      }
+      LET cloneHits = 0;
+      LET seen = EMPTY_MAP();
+      LET seenRoots = EMPTY_MAP();
+      FOR i IN 0 ..< n {
+        LET k = STR_VAL((sigs[i] || ""));
+        IF ((k && seen[k])) {
+          SET cloneHits += 1;
+        }
+        IF (k) {
+          SET seen[k] = 1;
+        }
+        LET rk = (roots[i] ? STR_VAL(roots[i]) : "");
+        IF ((rk && seenRoots[rk])) {
+          SET cloneHits += 1;
+        }
+        IF (rk) {
+          SET seenRoots[rk] = 1;
+        }
+      }
+      LET noveltyBps = ((cloneHits == 0) ? 3600 : MAX_INT(800, (3600 - (cloneHits * 1600))));
+      LET contourMoves = 0;
+      FOR j IN 1 ..< lens.length {
+        IF ((ABS_INT((TRUNC_INT(lens[j]) - TRUNC_INT(lens[(j - 1)]))) >= 2)) {
+          SET contourMoves += 1;
+        }
+      }
+      LET rhythmBps = MIN_INT(3900, (2100 + (contourMoves * 850)));
+      LET spoilerSpike = 0;
+      LET peakClue = 0;
+      FOR c IN 0 ..< clues.length {
+        LET cb = TRUNC_INT((clues[c] || 1600));
+        IF ((cb > peakClue)) {
+          SET peakClue = cb;
+        }
+        IF ((((c > 0) && (cb >= 2600)) && (TRUNC_INT((clues[(c - 1)] || 0)) >= 2600))) {
+          SET spoilerSpike += 1;
+        }
+      }
+      LET clueContourBps = ((spoilerSpike > 0) ? 4800 : clampInt((peakClue + 900), 1800, 3800));
+      LET cadenceBps = ((n >= 3) ? 3400 : 2400);
+      LET w = ((z2Port.ops && z2Port.ops.L01_WEIGHTS_BPS) ? z2Port.ops.L01_WEIGHTS_BPS : [5858, 2426, 1005, 711]);
+      LET rawScore = TRUNC_DIV(((((noveltyBps * w[0]) + (rhythmBps * w[1])) + (clueContourBps * w[2])) + (cadenceBps * w[3])), 10000);
+      IF ((spoilerSpike > 0)) {
+        SET rawScore = MAX_INT(rawScore, (CEILING_BPS + 450));
+      }
+      LET scoreBps = clampInt(rawScore, 0, 10000);
+      RETURN { scoreBps: scoreBps, cloneHits: cloneHits, spoilerSpike: spoilerSpike, inBand: ((((scoreBps >= FLOOR_BPS) && (scoreBps <= CEILING_BPS)) && (cloneHits == 0)) && (spoilerSpike == 0)) };
+    }
+  }
+  > gradient stabilizeRiddlePlan (params: ["planSpec", "vxCode12In", "seedU32In"], role: "diverge_view") {
+    = MESH {
+      LET beats = ((planSpec && IS_ARRAY(planSpec.beats)) ? planSpec.beats : []);
+      LET baseCtx = ((planSpec && planSpec.context) || {});
+      LET vxCode = ((((TYPEOF(vxCode12In) == "number") && (vxCode12In >= VX1_BASE)) && (vxCode12In < VX1_LIMIT)) ? TRUNC_INT(vxCode12In) : encodeVx12((vxCode12In || {})));
+      LET curState = { seedU32: ((seedU32In == undefined) ? WEYL_STRIDE_U32 : TO_U32(seedU32In)), step: 0 };
+      LET bestOut = null;
+      FOR attempt IN 0 ..< 8 {
+        LET picks = [];
+        LET sigs = [];
+        LET roots = [];
+        LET lens = [];
+        LET clues = [];
+        LET act1Motif = "";
+        LET prevClue = 0;
+        FOR b IN 0 ..< beats.length {
+          LET slotPick = selectWeightedSlot(beats[b], { topoMask: (baseCtx.topoMask || 0), castFlag: (baseCtx.castFlag || 0), genreTag: (baseCtx.genreTag || ""), usedSigs: sigs, usedRoots: roots, act1Motif: act1Motif, prevClueBps: prevClue }, vxCode, curState.seedU32, b);
+          IF (slotPick) {
+            CALL picks.push(slotPick.idx);
+            CALL sigs.push(slotPick.sig);
+            CALL roots.push((slotPick.verbRoot || ""));
+            CALL lens.push(TRUNC_INT(((slotPick.cand && slotPick.cand.wordCount) || ((b == 1) ? 10 : 7))));
+            CALL clues.push(slotPick.clueBps);
+            IF ((((b == 0) && slotPick.cand) && slotPick.cand.motifFamily)) {
+              SET act1Motif = STR_VAL(slotPick.cand.motifFamily);
+            }
+            SET prevClue = slotPick.clueBps;
+          } ELSE {
+            CALL picks.push(0);
+          }
+        }
+        LET audit = scoreProseWindowBps(sigs, lens, clues, roots);
+        LET candidateOut = { picks: picks, seedU32: curState.seedU32, attemptsUsed: (attempt + 1), vxCode12: vxCode, vxHex: packVx1Hex(vxCode), audit: audit };
+        IF (audit.inBand) {
+          RETURN candidateOut;
+        }
+        IF (((!bestOut) || (audit.cloneHits < bestOut.audit.cloneHits))) {
+          SET bestOut = candidateOut;
+        }
+        SET curState = stepTakeFwd(curState);
+      }
+      RETURN bestOut;
+    }
+  }
+  > gradient decodeVx12OrHex (params: ["codeOrHex"], primary: "decode", role: "diverge_view", export: false) {
+    = MESH {
+      IF ((TYPEOF(codeOrHex) == "string")) {
+        LET h = healVx1Hex(codeOrHex);
+        IF ((!h.ok)) {
+          RAISE_RANGE(("Invalid VX1 patch hex: " + codeOrHex));
+        }
+        RETURN h.decoded;
+      }
+      RETURN decodeVx12(codeOrHex);
+    }
+  }
+
+  ! breaker verify_variation_gravity {
+    runtime_checks {
+      FOR c IN VX1_BASE ..< VX1_LIMIT {
+        LET dec = decodeVx12(c);
+        ASSERT(!(((dec.code != c) || (encodeVx12(dec) != c))));
+      }
+      LET refCode = (VX1_BASE + 2202);
+      LET refHex = packVx1Hex(refCode);
+      LET raw4 = NEW_U8(4);
+      FOR bi IN 0 ..< 4 {
+        SET raw4[bi] = PARSE_INT16(refHex.slice((3 + (bi * 2)), (5 + (bi * 2))));
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mut = NEW_U8(raw4);
+        SET mut[SHR_U32(bit, 3)] = (mut[SHR_U32(bit, 3)]) ^ (SHL_I32(1, (7 - (bit & 7))));
+        LET badHex = (((("VX1" + byteToHex2(mut[0])) + byteToHex2(mut[1])) + byteToHex2(mut[2])) + byteToHex2(mut[3]));
+        LET healed = healVx1Hex(badHex);
+        ASSERT(!(((((!healed.ok) || (healed.code != refCode)) || (healed.healedBit != bit)) || (healed.hex != refHex))));
+      }
+      LET st0 = { seedU32: deriveSeedU32(17, 12, 23441), step: 0 };
+      LET cur = st0;
+      FOR s IN 0 ..< 16 {
+        SET cur = stepTakeFwd(cur);
+      }
+      FOR r IN 0 ..< 16 {
+        SET cur = stepTakeRev(cur);
+      }
+      ASSERT(!(((cur.seedU32 != st0.seedU32) || (cur.step != 0))));
+      LET rubPick = selectWeightedSlot([{ id: "bench_vec", sig: "vec", registerTag: "bench", topoMask: 2, castMask: 2, wordCount: 8, clueBps: 1800 }, { id: "human_path", sig: "path", registerTag: "physical", topoMask: 2, castMask: 2, wordCount: 8, clueBps: 1800 }], { topoMask: 2, castFlag: 1 }, encodeVx12({ rubGuard: 2, freedomLevel: 0 }), st0.seedU32, 0);
+      ASSERT(!(((!rubPick) || (rubPick.cand.id != "human_path"))));
+      LET sampleSpec = { context: { topoMask: 2, castFlag: 1 }, beats: [[{ id: "a0", sig: "dup_open", registerTag: "physical", topoMask: 2, wordCount: 7, motifFamily: "road", clueBps: 1700 }, { id: "a1", sig: "stride_open", registerTag: "physical", topoMask: 2, wordCount: 7, motifFamily: "road", clueBps: 1700 }, { id: "a2", sig: "trail_open", registerTag: "physical", topoMask: 2, wordCount: 6, motifFamily: "road", clueBps: 1650 }], [{ id: "b0", sig: "dup_open", registerTag: "physical", topoMask: 2, wordCount: 11, clueBps: 1900 }, { id: "b1", sig: "turn_mid", registerTag: "physical", topoMask: 2, wordCount: 11, clueBps: 1900 }, { id: "b2", sig: "miles_mid", registerTag: "physical", topoMask: 2, wordCount: 10, clueBps: 1850 }], [{ id: "c0", sig: "home_close", registerTag: "physical", topoMask: 34, wordCount: 8, motifFamily: "road", clueBps: 1800 }, { id: "c1", sig: "horizon_close", registerTag: "physical", topoMask: 34, wordCount: 9, motifFamily: "road", clueBps: 1750 }]] };
+      LET wideCode = encodeVx12({ freedomLevel: 3, gravityPull: 2, cadenceMode: 1, rubGuard: 2, delayEcho: 1, limiterLook: 1 });
+      LET planA = stabilizeRiddlePlan(sampleSpec, wideCode, st0.seedU32);
+      ASSERT(!(((((!planA) || (!planA.audit)) || (!planA.audit.inBand)) || (planA.audit.cloneHits != 0))));
+      LET diverged = false;
+      LET walk = st0;
+      FOR w IN 0 ..< 6 {
+        SET walk = stepTakeFwd(walk);
+        LET planB = stabilizeRiddlePlan(sampleSpec, wideCode, walk.seedU32);
+        ASSERT(!((((!planB) || (!planB.audit)) || (!planB.audit.inBand))));
+        IF ((planB.picks.join(",") != planA.picks.join(","))) {
+          SET diverged = true;
+        }
+      }
+      LET rootGuardPick = selectWeightedSlot([{ id: "t2_dig", sig: "t2_dig", verbRoot: "dig_in", registerTag: "physical", topoMask: 12, wordCount: 16, clueBps: 1800 }, { id: "t2_hold", sig: "t2_hold", verbRoot: "stand_locked", registerTag: "physical", topoMask: 12, wordCount: 16, clueBps: 1800 }], { topoMask: 12, castFlag: 3, usedSigs: ["v02_rv"], usedRoots: ["dig_in"] }, encodeVx12({ freedomLevel: 0, gravityPull: 2, rubGuard: 2 }), st0.seedU32, 2);
+      ASSERT(!(((!rootGuardPick) || (rootGuardPick.cand.id != "t2_hold"))));
+      ASSERT(diverged);
+    }
+  }
+  SEAL LEN:27527 | BLK:256 | CRC16:0x7555 | F257:141 | F65537:19822 | ECC62:9G60DLAL64PG8OM9FG9CT2R0AnZ1GQFLwBbaESC5Tr68d8367ui6Qx4RS6XK11LCQEGDXD3F6XkA8J6oo2u25eu3Df7V71ImFNO8GY9fp6eL9VU9gh65t44lFHO5TG6g7EVMBJB7YdE9bGwf2BG0wX6SLFkX5Zi6CM3iECwaECrDyL5CY8lO51aBqs3tSAXH292ANnDbPE6x8cF2k02oyDV20YGB1SChAFMO83zESa5PUCdv0ZaCiG1uP37H3sg4HyCit0by0vmEn10RfCWL8CL96y3Ib0ds5gQ9qZE113Do04zACT0o488V5l90326Ic2h0
+}

@@ -1,0 +1,1007 @@
+-- ============================================================================
+-- src/dqf/ui_page_layout.cart.dqf — 12-Bit Use-Case Page Layout & Zone Budget Ranker (PG1)
+-- Keyway: PG1 [28672..32767] (4,096 states, 32/32 1-bit Chiral16 self-healing)
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, RAW_BLOCK == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.page_cartridge (
+  layer: 2,
+  kind: "codec",
+  out: "src/ui_page_layout.js",
+  installer: "install_ui_page_layout",
+  inPin: "xx1_spec",
+  outPin: "xx1_code",
+  legacyAlias: "pageCartridge",
+  rosetta: ["KERNEL", "L01", "S23"]
+) {
+  doc {
+    title: "12-Bit Use-Case Page Layout & Zone Budget Ranker (PG1)",
+    summary: "Bijective 12-bit PG1 Use-Case-First Page Cartridge Layout & Relevance-Ordering Brick (28672..32767): partitions controls into Zone 1 Above-the-Fold Cockpit, Zone 2 Daily Shapers, and Zone 3 Progressive-Disclosure Cartridge Drawers with 32/32 1-bit PG1 healing.",
+    in: "12-bit PG1 spec {archetype, cockpitCapIdx, shaperColsIdx, drawerPolicy, feedbackPlacement, mobileStackFirst} or control relevance manifest",
+    out: "Relevance-ordered 3-zone control partitions, zero-float HTML page cartridge skeletons, DOM zone hierarchy audits & 32-bit PG1 patch hex",
+    l1: "Allocates {{skin_tap}} to Zone-1 Cockpit, {{conn_tap}} to Zone-2 Shapers, {{mod_tap}} to Zone-3 Drawers, and {{kern_tap}} to Zone-4 Feedback.",
+    eq: "code12 = 28672 | archetype | (cap * 8) | (cols * 32) | (drawer * 128) | (fbk * 512) | (mobile * 2048)",
+    l3: "Freezes #NN pins during live sessions while surfacing PG1 frequency promotions in Alt+F, sealed with {{ecc_chiral16}}.",
+    specRef: "PROC-02",
+    patch: {
+      prefix: "PG1",
+      base: 28672,
+      span: 4096,
+      fields: [
+        ["archetype", 3],
+        ["cockpitCapIdx", 2],
+        ["shaperColsIdx", 2],
+        ["drawerPolicy", 2],
+        ["feedbackPlacement", 2],
+        ["mobileStackFirst", 1]
+      ]
+    },
+    guards: [
+      "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, Extended_Pictographic == 0 (CLASS-09)",
+      "Maintain 4096-state bijection across [28672..32767] and 32/32 MSB-first 1-bit PG1 healing",
+      "Keep Zone 1 focused on primary use-case transport, top everyday dials, and live visual feedback; house raw Chiral16 patch hex inputs in Zone 3 drawers"
+    ]
+  }
+
+  uiSpec {
+    socketKind: "layout_shaper",
+    title: "PG1 Page Layout & Zone Budget",
+    patchPrefix: "PG1",
+    controls: [
+      { key: "archetype", label: "Page Archetype", kind: "select", offset: 0, def: 0, options: [[0, "Studio Composer"], [1, "Solver Workbench"], [2, "Board & Coach"], [3, "Daily Planner"], [4, "Socket Inspector"], [5, "Single-Discipline Note"], [6, "Multi-Cartridge Deck"], [7, "Guided Step Flow"]] },
+      { key: "cockpitCapIdx", label: "Zone-1 Cockpit Cap", kind: "select", offset: 1, def: 1, options: [[0, "4 Primary Controls"], [1, "5 Primary Controls"], [2, "6 Primary Controls"], [3, "8 Primary Controls"]] },
+      { key: "shaperColsIdx", label: "Zone-2 Shaper Cols", kind: "select", offset: 2, def: 1, options: [[0, "1 Column"], [1, "2 Columns"], [2, "3 Columns"], [3, "4 Columns"]] },
+      { key: "drawerPolicy", label: "Zone-3 Drawer Mode", kind: "range", offset: 3, min: 0, max: 3, def: 0 }
+    ]
+  }
+
+  / wedge z2Port = bind("z2.p0_quadrature");
+
+  @ anchor datum #@(0, 0) {
+    archetype: 0,
+    cockpitCapIdx: 1,
+    shaperColsIdx: 1,
+    drawerPolicy: 0,
+    feedbackPlacement: 0,
+    mobileStackFirst: 1
+  }
+
+  ^ incline CEIL_SQ53 : int[94906265..94906265] = 94906265;
+  ^ incline PG1_BASE : int[28672..28672] (export: true) = 28672;
+  ^ incline PG1_SPAN : int[4096..4096] (export: true) = 4096;
+  ^ incline COCKPIT_CAPS_4 : intList = [4, 5, 6, 8];
+  ^ incline SHAPER_COLS_4 : intList = [1, 2, 3, 4];
+
+  ^ incline ARCHETYPE_NAMES_8 : strList (export: true) = [
+    "0 - Studio Player & Composer (Play + Style/Length + Live Scope)",
+    "1 - Solver & Transducer Workbench (Input + Solve + Output Proof)",
+    "2 - Interactive Board & Coach (Board + Difficulty/New + S20 Review)",
+    "3 - Daily Meal / Habit Planner (Today Plan + Quick Swap + Checklist)",
+    "4 - Signal & Socket Inspector (Target Brick + Probe + Telemetry)",
+    "5 - Single-Discipline App Note (Abstract + Interactive Figure + Proof)",
+    "6 - Multi-Cartridge Deck Hub (App Switcher + Active Stage + Wiring)",
+    "7 - Guided Step-by-Step Flow (Step Goal + Primary Action + Receipt)"
+  ];
+
+  ^ incline PAGE_PRESETS_4 : table (export: true) = [
+    {
+      id: "music_studio_cockpit",
+      label: "Music Studio Cockpit (5 Primary Dials + 2-Col Shapers + Collapsed Deep Racks)",
+      spec: { archetype: 0, cockpitCapIdx: 1, shaperColsIdx: 1, drawerPolicy: 0, feedbackPlacement: 0, mobileStackFirst: 1 }
+    },
+    {
+      id: "family_daily_planner",
+      label: "Family Mobile Planner (4 Primary Actions + 1-Col Cards + Sticky Feedback)",
+      spec: { archetype: 3, cockpitCapIdx: 0, shaperColsIdx: 0, drawerPolicy: 0, feedbackPlacement: 2, mobileStackFirst: 1 }
+    },
+    {
+      id: "board_coach_arena",
+      label: "Game & Coach Arena (4 Primary Controls + 2-Col Review + Collapsed Engine Stats)",
+      spec: { archetype: 2, cockpitCapIdx: 0, shaperColsIdx: 1, drawerPolicy: 0, feedbackPlacement: 1, mobileStackFirst: 1 }
+    },
+    {
+      id: "engineering_bench_open",
+      label: "Engineering Socket Bench (8 Primary Controls + 2-Col Shapers + Open Drawers)",
+      spec: { archetype: 4, cockpitCapIdx: 3, shaperColsIdx: 1, drawerPolicy: 3, feedbackPlacement: 0, mobileStackFirst: 0 }
+    }
+  ];
+
+  ^ incline PG1_ALLOWED_KEYS : table = {
+    code: 1,
+    archetype: 1,
+    archetypeName: 1,
+    cockpitCapIdx: 1,
+    maxCockpitDials: 1,
+    shaperColsIdx: 1,
+    shaperColumns: 1,
+    drawerPolicy: 1,
+    feedbackPlacement: 1,
+    mobileStackFirst: 1
+  };
+
+  > gradient crc16Pg1 (params: ["word16"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = 65535;
+      LET w = word16 & 65535;
+      FOR b IN 0 ..< 16 {
+        LET bit = (SHR_U32(w, b) ^ crc) & 1;
+        SET crc = SHR_U32(crc, 1);
+        IF (bit != 0) {
+          SET crc = crc ^ 40961;
+        }
+      }
+      RETURN (crc ^ 50531) & 65535;
+    }
+  }
+
+  > gradient toHex8UpperPg (params: ["u32"], role: "diverge_view", export: false) {
+    = MESH {
+      LET h = TO_U32(u32).toString(16).toUpperCase();
+      WHILE_BOUNDED (h.length < 8, 16) {
+        SET h = "0" + h;
+      }
+      RETURN h;
+    }
+  }
+
+  > gradient escHtmlPg (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      LET raw = STR_VAL(s == undefined || s == null ? "" : s);
+      RETURN raw.split("&").join("&amp;").split("<").join("&lt;").split(">").join("&gt;").split("\"").join("&quot;");
+    }
+  }
+
+  > gradient checkPgFieldInt (params: ["s", "key", "defVal", "maxVal"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (!HAS_KEY(s, key) || s[key] == undefined) {
+        RETURN defVal;
+      }
+      LET n = ASSERT_SAFE_INT(s[key], "PG1." + key);
+      IF (n < 0 || n > maxVal) {
+        RAISE_RANGE("dqf.page_cartridge.encode: " + key + "=" + n + " outside [0.." + maxVal + "]");
+      }
+      RETURN n;
+    }
+  }
+
+  > gradient encodePg12 (params: ["specIn"], primary: "encode", role: "mesh") {
+    = MESH {
+      IF (TYPEOF(specIn) == "number") {
+        LET cNum = ASSERT_SAFE_INT(specIn, "PG1.encode");
+        IF (cNum < 28672 || cNum >= 32768) {
+          RAISE_RANGE("dqf.page_cartridge.encode: code " + cNum + " outside [28672..32767]");
+        }
+        RETURN cNum;
+      }
+      IF (specIn == undefined || specIn == null) {
+        RETURN 28672 | 8 | 32 | 2048;
+      }
+      IF (TYPEOF(specIn) != "object" || IS_ARRAY(specIn)) {
+        RAISE_TYPE("dqf.page_cartridge.encode: expected PG1 spec object or integer code");
+      }
+      LET ks = MAP_KEYS(specIn);
+      FOR ki IN 0 ..< ks.length {
+        IF (!HAS_KEY(PG1_ALLOWED_KEYS, ks[ki])) {
+          RAISE_TYPE("dqf.page_cartridge.encode: unknown PG1 field '" + ks[ki] + "'");
+        }
+      }
+      IF (ks.length == 1 && HAS_KEY(specIn, "code")) {
+        LET cOnly = ASSERT_SAFE_INT(specIn.code, "PG1.encode.code");
+        IF (cOnly < 28672 || cOnly >= 32768) {
+          RAISE_RANGE("dqf.page_cartridge.encode: code " + cOnly + " outside [28672..32767]");
+        }
+        RETURN cOnly;
+      }
+      LET arch = checkPgFieldInt(specIn, "archetype", 0, 7);
+      LET cap = checkPgFieldInt(specIn, "cockpitCapIdx", 1, 3);
+      LET cols = checkPgFieldInt(specIn, "shaperColsIdx", 1, 3);
+      LET drw = checkPgFieldInt(specIn, "drawerPolicy", 0, 3);
+      LET fbk = checkPgFieldInt(specIn, "feedbackPlacement", 0, 3);
+      LET mob = checkPgFieldInt(specIn, "mobileStackFirst", 1, 1);
+      LET bits12 = arch | SHL_I32(cap, 3) | SHL_I32(cols, 5) | SHL_I32(drw, 7) | SHL_I32(fbk, 9) | SHL_I32(mob, 11);
+      RETURN 28672 | (bits12 & 4095);
+    }
+  }
+
+  > gradient decodePg12 (params: ["codeIn"], role: "diverge_view") {
+    = MESH {
+      LET w = ASSERT_SAFE_INT(codeIn, "PG1.decode");
+      IF (w < 28672 || w >= 32768) {
+        RAISE_RANGE("dqf.page_cartridge.decode: expected 12-bit PG1 word in [28672..32767], got " + STR_VAL(codeIn));
+      }
+      LET b = w & 4095;
+      LET arch = b & 7;
+      LET cap = SHR_U32(b, 3) & 3;
+      LET cols = SHR_U32(b, 5) & 3;
+      LET drw = SHR_U32(b, 7) & 3;
+      LET fbk = SHR_U32(b, 9) & 3;
+      LET mob = SHR_U32(b, 11) & 1;
+      RETURN {
+        code: w,
+        archetype: arch,
+        archetypeName: ARCHETYPE_NAMES_8[arch],
+        cockpitCapIdx: cap,
+        maxCockpitDials: COCKPIT_CAPS_4[cap],
+        shaperColsIdx: cols,
+        shaperColumns: SHAPER_COLS_4[cols],
+        drawerPolicy: drw,
+        feedbackPlacement: fbk,
+        mobileStackFirst: mob
+      };
+    }
+  }
+
+  > gradient packPatchHex (params: ["codeOrSpec"], role: "diverge_view") {
+    = MESH {
+      LET w = TYPEOF(codeOrSpec) == "number" ? encodePg12(codeOrSpec) : encodePg12(codeOrSpec);
+      CALL decodePg12(w);
+      LET tag = crc16Pg1(w);
+      LET u32 = TO_U32(SHL_I32(w & 65535, 16) | (tag & 65535));
+      RETURN "PG1" + toHex8UpperPg(u32);
+    }
+  }
+
+  > gradient isHex8Pg (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (s.length != 8) { RETURN false; }
+      FOR i IN 0 ..< 8 {
+        LET cc = s.charCodeAt(i);
+        LET ok = (cc >= 48 && cc <= 57) || (cc >= 65 && cc <= 70);
+        IF (!ok) { RETURN false; }
+      }
+      RETURN true;
+    }
+  }
+
+  > gradient unpackAndHealPatchHex (params: ["rawHex"], role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(rawHex) != "string") {
+        RAISE_TYPE("PG1 patch expected string wire (CLASS-39)");
+      }
+      LET clean = rawHex.trim().toUpperCase();
+      IF (clean.slice(0, 2) == "0X") {
+        SET clean = clean.slice(2);
+      }
+      IF (clean.indexOf("PG1") != 0) {
+        RAISE_RANGE("PG1 patch expected PG1 + 8 hex digits");
+      }
+      SET clean = clean.slice(3);
+      IF (!isHex8Pg(clean)) {
+        RAISE_RANGE("PG1 patch expected PG1 + 8 hex digits");
+      }
+      LET u32 = TO_U32(PARSE_INT16(clean));
+      LET w0 = SHR_U32(u32, 16) & 65535;
+      LET t0 = u32 & 65535;
+      IF (w0 >= 28672 && w0 < 32768 && crc16Pg1(w0) == t0) {
+        LET dPg0 = decodePg12(w0);
+        RETURN { ok: true, valid: 1, healed: false, healedBit: -1, flippedBit: -1, code: w0, spec: dPg0, decoded: dPg0, hex: "PG1" + toHex8UpperPg(u32) };
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mask = TO_U32(SHL_I32(1, 31 - bit));
+        LET cand = TO_U32(u32 ^ mask);
+        LET cw = SHR_U32(cand, 16) & 65535;
+        LET ct = cand & 65535;
+        IF (cw >= 28672 && cw < 32768 && crc16Pg1(cw) == ct) {
+          LET dPgc = decodePg12(cw);
+          RETURN { ok: true, valid: 1, healed: true, healedBit: bit, flippedBit: bit, code: cw, spec: dPgc, decoded: dPgc, hex: "PG1" + toHex8UpperPg(cand) };
+        }
+      }
+      RAISE_RANGE("Unrecoverable multi-bit corruption in PG1 patch hex");
+    }
+  }
+
+  > gradient decodePgPrimary (params: ["codeOrHex"], primary: "decode", export: false, role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(codeOrHex) == "string") {
+        RETURN unpackAndHealPatchHex(codeOrHex).spec;
+      }
+      RETURN decodePg12(codeOrHex);
+    }
+  }
+
+  > gradient endsWithPatchHexIgnoreCase (params: ["idStr"], role: "diverge_view", export: false) {
+    = MESH {
+      LET low = STR_VAL(idStr || "").toLowerCase();
+      RETURN low.length >= 8 && low.slice(low.length - 8) == "patchhex";
+    }
+  }
+
+  > gradient rankControlsByUseCase (params: ["controlsIn", "pgCodeOrSpec"], role: "mesh") {
+    = MESH {
+      LET cfg = TYPEOF(pgCodeOrSpec) == "number"
+        ? decodePg12(pgCodeOrSpec)
+        : decodePg12(encodePg12(pgCodeOrSpec || {}));
+      LET list = IS_ARRAY(controlsIn) ? controlsIn : [];
+      LET indexed = [];
+      FOR i IN 0 ..< list.length {
+        LET c = list[i] || {};
+        LET isHexWire = BOOL_VAL(c.isPatchWire || endsWithPatchHexIgnoreCase(c.id));
+        LET tier = isHexWire ? 3 : CLAMP_INT(c.tier == undefined ? 2 : TRUNC_INT(c.tier), 1, 3);
+        LET usage = CLAMP_INT(c.usageBps == undefined ? 5000 : TRUNC_INT(c.usageBps), 0, 10000);
+        LET step = MAX_INT(0, c.workflowOrder == undefined ? i : TRUNC_INT(c.workflowOrder));
+        CALL indexed.push({
+          id: STR_VAL(c.id || ("ctrl_" + i)),
+          label: STR_VAL(c.label || c.id || ("Control " + i)),
+          role: STR_VAL(c.role || "dial"),
+          tier: tier,
+          usageBps: usage,
+          workflowOrder: step,
+          isPatchWire: isHexWire,
+          origIdx: i
+        });
+      }
+
+      CALL SORT_BY(
+        indexed,
+        a,
+        b,
+        a.tier != b.tier
+          ? (a.tier - b.tier)
+          : (a.usageBps != b.usageBps
+              ? (b.usageBps - a.usageBps)
+              : (a.workflowOrder != b.workflowOrder ? (a.workflowOrder - b.workflowOrder) : (a.origIdx - b.origIdx)))
+      );
+
+      LET z1Actions = [];
+      LET z1Dials = [];
+      LET z2Shapers = [];
+      LET z3Drawers = [];
+      FOR k IN 0 ..< indexed.length {
+        LET item = indexed[k];
+        IF (item.tier == 1 && item.role == "action") {
+          CALL z1Actions.push(item);
+        } ELIF (item.tier == 1 && z1Dials.length < cfg.maxCockpitDials) {
+          CALL z1Dials.push(item);
+        } ELIF (item.tier <= 2 && !item.isPatchWire) {
+          CALL z2Shapers.push(item);
+        } ELSE {
+          CALL z3Drawers.push(item);
+        }
+      }
+      CALL SORT_BY(
+        z1Dials,
+        a,
+        b,
+        a.workflowOrder != b.workflowOrder ? (a.workflowOrder - b.workflowOrder) : (b.usageBps - a.usageBps)
+      );
+      RETURN {
+        pgCode12: cfg.code,
+        pgHex: packPatchHex(cfg.code),
+        zone1Actions: z1Actions,
+        zone1Dials: z1Dials,
+        zone2Shapers: z2Shapers,
+        zone3Drawers: z3Drawers
+      };
+    }
+  }
+
+  > gradient auditPageZones (params: ["rootEl"], role: "diverge_view") {
+    = MESH {
+      IF (!rootEl || TYPEOF(rootEl.querySelectorAll) != "function") {
+        RETURN { ok: true, headless: true, zoneCount: 0, issues: [] };
+      }
+      LET zones = rootEl.querySelectorAll("[data-zone]");
+      LET issues = [];
+      LET lastRank = 0;
+      LET prevPanel = null;
+      FOR i IN 0 ..< zones.length {
+        LET zEl = zones[i];
+        LET curPanel = TYPEOF(zEl.closest) == "function" ? zEl.closest("[id^='tab-'], [data-pg1]") : null;
+        IF (curPanel != prevPanel) {
+          SET lastRank = 0;
+          SET prevPanel = curPanel;
+        }
+        LET zAttr = STR_VAL(zEl.getAttribute("data-zone") || "");
+        LET rank = zAttr.indexOf("1-") == 0 ? 1 : (zAttr.indexOf("2-") == 0 ? 2 : (zAttr.indexOf("3-") == 0 ? 3 : 4));
+        IF (rank < lastRank && rank <= 3 && lastRank <= 3) {
+          CALL issues.push("Zone order inversion: " + zAttr + " appeared after higher zone " + lastRank);
+        }
+        IF (rank == 1) {
+          LET hexInputs = zEl.querySelectorAll("input[id$='PatchHex']");
+          IF (hexInputs && hexInputs.length > 0) {
+            CALL issues.push("Zone 1 Cockpit contains " + hexInputs.length + " raw PatchHex input(s); move deep hex wires to Zone 3 drawers");
+          }
+        }
+        IF (rank <= 3) {
+          SET lastRank = rank;
+        }
+      }
+      RETURN { ok: issues.length == 0, headless: false, zoneCount: zones.length, issues: issues };
+    }
+  }
+
+  > gradient isTagBoundaryPg (params: ["cc"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN cc <= 32 || cc == 62 || cc == 47;
+    }
+  }
+
+  > gradient extractAttrValPg (params: ["tagLow", "tagRaw", "attrLow"], role: "diverge_view", export: false) {
+    = MESH {
+      LET pos = 0;
+      LET n = tagLow.length;
+      WHILE_BOUNDED (pos < n, 4096) {
+        LET idx = tagLow.indexOf(attrLow, pos);
+        IF (idx < 0) { RETURN ""; }
+        LET prevOk = idx == 0 || tagLow.charCodeAt(idx - 1) <= 32 || tagLow.charCodeAt(idx - 1) == 34 || tagLow.charCodeAt(idx - 1) == 39;
+        LET p = idx + attrLow.length;
+        WHILE_BOUNDED (p < n && tagLow.charCodeAt(p) <= 32, 256) { SET p = p + 1; }
+        IF (prevOk && p < n && tagLow.charCodeAt(p) == 61) {
+          SET p = p + 1;
+          WHILE_BOUNDED (p < n && tagLow.charCodeAt(p) <= 32, 256) { SET p = p + 1; }
+          IF (p < n && (tagLow.charCodeAt(p) == 34 || tagLow.charCodeAt(p) == 39)) {
+            LET qCh = tagRaw.charAt(p);
+            LET endQ = tagRaw.indexOf(qCh, p + 1);
+            IF (endQ > p) {
+              RETURN tagRaw.slice(p + 1, endQ);
+            }
+          }
+        }
+        SET pos = idx + attrLow.length;
+      }
+      RETURN "";
+    }
+  }
+
+  > gradient stripHtmlRangePg (params: ["src", "openPatLow", "closePatLow"], role: "diverge_view", export: false) {
+    = MESH {
+      LET cur = STR_VAL(src || "");
+      LET guard = 0;
+      WHILE_BOUNDED (guard < 128, 129) {
+        LET low = cur.toLowerCase();
+        LET sIdx = low.indexOf(openPatLow);
+        IF (sIdx < 0) { BREAK; }
+        IF (openPatLow.charAt(0) == "<" && openPatLow != "<!--") {
+          LET afterOpen = sIdx + openPatLow.length;
+          IF (afterOpen < low.length && !isTagBoundaryPg(low.charCodeAt(afterOpen))) {
+            SET cur = cur.slice(0, sIdx) + " " + cur.slice(sIdx + 1);
+            SET guard = guard + 1;
+            CONTINUE;
+          }
+        }
+        LET eIdx = low.indexOf(closePatLow, sIdx + openPatLow.length);
+        IF (eIdx < 0) { BREAK; }
+        SET cur = cur.slice(0, sIdx) + " " + cur.slice(eIdx + closePatLow.length);
+        SET guard = guard + 1;
+      }
+      RETURN cur;
+    }
+  }
+
+  > gradient stripTagWithClassPg (params: ["src", "tagNameLow", "clsTokenLow"], role: "diverge_view", export: false) {
+    = MESH {
+      LET cur = STR_VAL(src || "");
+      LET openTok = "<" + tagNameLow;
+      LET closeTok = "</" + tagNameLow + ">";
+      LET pos = 0;
+      LET guard = 0;
+      WHILE_BOUNDED (guard < 64, 65) {
+        LET low = cur.toLowerCase();
+        LET sIdx = low.indexOf(openTok, pos);
+        IF (sIdx < 0) { BREAK; }
+        LET gtIdx = low.indexOf(">", sIdx);
+        IF (gtIdx < 0) { BREAK; }
+        LET tagLow = low.slice(sIdx, gtIdx + 1);
+        LET clsVal = " " + extractAttrValPg(tagLow, cur.slice(sIdx, gtIdx + 1), "class").toLowerCase() + " ";
+        IF (clsVal.indexOf(" " + clsTokenLow + " ") >= 0) {
+          LET eIdx = low.indexOf(closeTok, gtIdx + 1);
+          IF (eIdx >= 0) {
+            SET cur = cur.slice(0, sIdx) + " " + cur.slice(eIdx + closeTok.length);
+            SET guard = guard + 1;
+            CONTINUE;
+          }
+        }
+        SET pos = gtIdx + 1;
+        SET guard = guard + 1;
+      }
+      RETURN cur;
+    }
+  }
+
+  > gradient countControlsInHtml (params: ["chunk"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL(chunk || "");
+      LET low = s.toLowerCase();
+      LET n = low.length;
+      LET total = 0;
+      LET i = 0;
+      WHILE_BOUNDED (i < n, 262144) {
+        LET lt = low.indexOf("<", i);
+        IF (lt < 0) { BREAK; }
+        LET gt = low.indexOf(">", lt + 1);
+        IF (gt < 0) { BREAK; }
+        LET tagLow = low.slice(lt, gt + 1);
+        IF ((tagLow.slice(0, 7) == "<button" && isTagBoundaryPg(tagLow.charCodeAt(7))) ||
+            (tagLow.slice(0, 7) == "<select" && isTagBoundaryPg(tagLow.charCodeAt(7))) ||
+            (tagLow.slice(0, 9) == "<textarea" && isTagBoundaryPg(tagLow.charCodeAt(9)))) {
+          SET total = total + 1;
+        } ELIF (tagLow.slice(0, 6) == "<input" && isTagBoundaryPg(tagLow.charCodeAt(6))) {
+          LET tVal = extractAttrValPg(tagLow, s.slice(lt, gt + 1), "type").toLowerCase();
+          IF (tVal != "hidden") {
+            SET total = total + 1;
+          }
+        }
+        SET i = gt + 1;
+      }
+      RETURN total;
+    }
+  }
+
+  > gradient auditHtmlFormat (params: ["htmlIn", "optSpec"], role: "diverge_view") {
+    = MESH {
+      LET cfg = optSpec || {};
+      LET maxUndrawered = CLAMP_INT(cfg.maxUndrawered == undefined ? 14 : TRUNC_INT(cfg.maxUndrawered), 4, 32);
+      LET clean = stripHtmlRangePg(htmlIn, "<!--", "-->");
+      SET clean = stripHtmlRangePg(clean, "<script", "</script>");
+      SET clean = stripHtmlRangePg(clean, "<style", "</style>");
+      LET bodyOnly = stripTagWithClassPg(clean, "header", "cmd-bar");
+      SET bodyOnly = stripTagWithClassPg(bodyOnly, "nav", "cmd-tabs");
+
+      LET lowBody = bodyOnly.toLowerCase();
+      LET starts = [];
+      LET scanIdx = 0;
+      WHILE_BOUNDED (scanIdx < lowBody.length, 262144) {
+        LET lt = lowBody.indexOf("<", scanIdx);
+        IF (lt < 0) { BREAK; }
+        LET gt = lowBody.indexOf(">", lt + 1);
+        IF (gt < 0) { BREAK; }
+        LET tLow = lowBody.slice(lt, gt + 1);
+        LET isSecOrDiv = (tLow.slice(0, 8) == "<section" && isTagBoundaryPg(tLow.charCodeAt(8))) ||
+                         (tLow.slice(0, 4) == "<div" && isTagBoundaryPg(tLow.charCodeAt(4)));
+        IF (isSecOrDiv) {
+          LET idVal = extractAttrValPg(tLow, bodyOnly.slice(lt, gt + 1), "id");
+          IF (idVal.slice(0, 4) == "tab-" && idVal.length > 4) {
+            CALL starts.push({ id: idVal, idx: lt });
+          }
+        }
+        SET scanIdx = gt + 1;
+      }
+
+      LET panels = [];
+      IF (starts.length > 0) {
+        FOR s IN 0 ..< starts.length {
+          LET endIdx = (s + 1 < starts.length) ? starts[s + 1].idx : bodyOnly.length;
+          LET sliceRaw = bodyOnly.slice(starts[s].idx, endIdx);
+          LET sliceLow = sliceRaw.toLowerCase();
+          LET mScan = 0;
+          WHILE_BOUNDED (mScan < sliceLow.length, 131072) {
+            LET mLt = sliceLow.indexOf("<", mScan);
+            IF (mLt < 0) { BREAK; }
+            LET mGt = sliceLow.indexOf(">", mLt + 1);
+            IF (mGt < 0) { BREAK; }
+            LET mTagLow = sliceLow.slice(mLt, mGt + 1);
+            LET mCls = " " + extractAttrValPg(mTagLow, sliceRaw.slice(mLt, mGt + 1), "class").toLowerCase() + " ";
+            IF (mLt > 0 && mCls.indexOf(" modal-backdrop ") >= 0) {
+              SET sliceRaw = sliceRaw.slice(0, mLt);
+              BREAK;
+            }
+            SET mScan = mGt + 1;
+          }
+          CALL panels.push({ id: starts[s].id, html: sliceRaw });
+        }
+      } ELSE {
+        LET mOpen = lowBody.indexOf("<main");
+        LET mClose = mOpen >= 0 ? lowBody.indexOf("</main>", mOpen) : -1;
+        IF (mOpen >= 0 && mClose > mOpen) {
+          LET mGt0 = lowBody.indexOf(">", mOpen);
+          CALL panels.push({ id: "main", html: mGt0 >= 0 ? bodyOnly.slice(mGt0 + 1, mClose) : bodyOnly });
+        } ELSE {
+          CALL panels.push({ id: "main", html: bodyOnly });
+        }
+      }
+
+      LET hardIssues = [];
+      LET panelReports = [];
+      LET convertedCount = 0;
+      LET compactOkCount = 0;
+      LET needsConversionCount = 0;
+
+      FOR p IN 0 ..< panels.length {
+        LET pan = panels[p];
+        LET h = pan.html;
+        LET hLow = h.toLowerCase();
+        LET pg1Hex = "";
+        LET z1 = 0;
+        LET z2 = 0;
+        LET z3 = 0;
+        LET z4 = 0;
+        LET lastRank = 0;
+        LET orderOk = true;
+        LET drawerCount = 0;
+        LET semanticBtns = 0;
+        LET dataDocCount = 0;
+
+        LET tCursor = 0;
+        WHILE_BOUNDED (tCursor < hLow.length, 262144) {
+          LET lt = hLow.indexOf("<", tCursor);
+          IF (lt < 0) { BREAK; }
+          LET gt = hLow.indexOf(">", lt + 1);
+          IF (gt < 0) { BREAK; }
+          LET tagLow = hLow.slice(lt, gt + 1);
+          LET tagRaw = h.slice(lt, gt + 1);
+
+          IF (tagLow.slice(0, 8) == "<details" && isTagBoundaryPg(tagLow.charCodeAt(8))) {
+            SET drawerCount = drawerCount + 1;
+          }
+          IF (pg1Hex == "") {
+            LET candPg = extractAttrValPg(tagLow, tagRaw, "data-pg1").toUpperCase();
+            IF (candPg.slice(0, 3) == "PG1" && isHex8Pg(candPg.slice(3))) {
+              SET pg1Hex = candPg;
+            }
+          }
+          LET zv = extractAttrValPg(tagLow, tagRaw, "data-zone");
+          IF (zv != "") {
+            LET r = zv.indexOf("1-") == 0 ? 1 : (zv.indexOf("2-") == 0 ? 2 : (zv.indexOf("3-") == 0 ? 3 : 4));
+            IF (r == 1) { SET z1 = z1 + 1; }
+            ELIF (r == 2) { SET z2 = z2 + 1; }
+            ELIF (r == 3) { SET z3 = z3 + 1; }
+            ELSE { SET z4 = z4 + 1; }
+            IF (r < lastRank && r <= 3 && lastRank <= 3) {
+              SET orderOk = false;
+              CALL hardIssues.push(pan.id + ": zone order inversion (" + zv + " after zone " + lastRank + ")");
+            }
+            IF (r <= 3) { SET lastRank = r; }
+          }
+          LET clsStr = " " + extractAttrValPg(tagLow, tagRaw, "class") + " ";
+          IF (clsStr.indexOf(" btn-go ") >= 0 || clsStr.indexOf(" btn-stop ") >= 0 || clsStr.indexOf(" btn-latch ") >= 0 || clsStr.indexOf(" btn-warn ") >= 0) {
+            SET semanticBtns = semanticBtns + 1;
+          }
+          LET docStr = extractAttrValPg(tagLow, tagRaw, "data-doc").toLowerCase();
+          IF (docStr.slice(0, 4) == "dqf.") {
+            SET dataDocCount = dataDocCount + 1;
+          }
+          SET tCursor = gt + 1;
+        }
+
+        LET undrawered = stripHtmlRangePg(h, "<details", "</details>");
+        LET totalControls = countControlsInHtml(h);
+        LET undraweredControls = countControlsInHtml(undrawered);
+
+        LET exposedHexInputs = 0;
+        LET uLow = undrawered.toLowerCase();
+        LET uCur = 0;
+        WHILE_BOUNDED (uCur < uLow.length, 262144) {
+          LET uLt = uLow.indexOf("<input", uCur);
+          IF (uLt < 0) { BREAK; }
+          LET uGt = uLow.indexOf(">", uLt + 6);
+          IF (uGt < 0) { BREAK; }
+          IF (isTagBoundaryPg(uLow.charCodeAt(uLt + 6))) {
+            LET inpId = extractAttrValPg(uLow.slice(uLt, uGt + 1), undrawered.slice(uLt, uGt + 1), "id");
+            IF (endsWithPatchHexIgnoreCase(inpId)) {
+              SET exposedHexInputs = exposedHexInputs + 1;
+            }
+          }
+          SET uCur = uGt + 1;
+        }
+
+        IF (z1 > 0 && exposedHexInputs > 0) {
+          CALL hardIssues.push(pan.id + ": " + exposedHexInputs + " raw *PatchHex input(s) exposed outside Zone-3 <details> drawers");
+        }
+
+        LET status = "COMPACT_ARCHETYPE_OK";
+        LET recs = [];
+        IF (!orderOk || (z1 > 0 && exposedHexInputs > 0)) {
+          SET status = "PG1_ZONE_VIOLATION";
+          SET needsConversionCount = needsConversionCount + 1;
+          CALL recs.push("Restore monotonic 1-cockpit -> 2-shapers -> 3-drawers order and move *PatchHex inputs into Zone-3 <details>.");
+        } ELIF (z1 > 0) {
+          SET status = "CONVERTED_PG1";
+          SET convertedCount = convertedCount + 1;
+          IF (!pg1Hex) {
+            CALL recs.push("Optional: stamp data-pg1=\"PG1...\" on tab root to lock cockpit dial cap.");
+          }
+        } ELIF ((z2 + z3 + z4) > 0) {
+          SET status = "PARTIAL_PG1";
+          SET needsConversionCount = needsConversionCount + 1;
+          CALL recs.push("Wrap primary transport + top <= 6 everyday controls in data-zone=\"1-cockpit\" and secondary controls in data-zone=\"2-shapers\".");
+        } ELIF (undraweredControls > maxUndrawered || exposedHexInputs > 0) {
+          SET status = "NEEDS_PG1_CONVERSION";
+          SET needsConversionCount = needsConversionCount + 1;
+          CALL recs.push("Partition " + undraweredControls + " undrawered controls into 1-cockpit (<= 6 dials), 2-shapers, and 3-drawers (<details>).");
+          IF (exposedHexInputs > 0) {
+            CALL recs.push("Move " + exposedHexInputs + " raw *PatchHex wire input(s) into a collapsed Zone-3 <details> drawer.");
+          }
+        } ELSE {
+          SET compactOkCount = compactOkCount + 1;
+        }
+
+        CALL panelReports.push({
+          panelId: pan.id,
+          status: status,
+          pg1Hex: pg1Hex,
+          zones: { z1: z1, z2: z2, z3: z3, z4: z4 },
+          totalControls: totalControls,
+          undraweredControls: undraweredControls,
+          drawerCount: drawerCount,
+          exposedHexInputs: exposedHexInputs,
+          semanticBtns: semanticBtns,
+          dataDocCount: dataDocCount,
+          needsConversion: (status == "PARTIAL_PG1" || status == "NEEDS_PG1_CONVERSION" || status == "PG1_ZONE_VIOLATION"),
+          recommendations: recs
+        });
+      }
+
+      LET readyPanels = convertedCount + compactOkCount;
+      LET readinessBps = panels.length > 0 ? TRUNC_DIV(readyPanels * 10000, panels.length) : 10000;
+
+      RETURN {
+        ok: hardIssues.length == 0,
+        hardIssues: hardIssues,
+        panelCount: panels.length,
+        convertedCount: convertedCount,
+        compactOkCount: compactOkCount,
+        needsConversionCount: needsConversionCount,
+        readinessBps: readinessBps,
+        panels: panelReports
+      };
+    }
+  }
+
+  > gradient compilePageTemplateHtml (params: ["specIn"], role: "diverge_view") {
+    = MESH {
+      LET s = specIn || {};
+      LET title = escHtmlPg(s.title || "DQF Use-Case Studio");
+      LET primaryLabel = escHtmlPg(s.primaryActionLabel || "Run Primary Action");
+      LET ranked = rankControlsByUseCase(s.controls || [], s.pgSpec || PAGE_PRESETS_4[0].spec);
+      LET cfg = decodePg12(ranked.pgCode12);
+      LET openAttr = cfg.drawerPolicy == 3 ? " open" : "";
+
+      LET z1Html = [];
+      FOR i IN 0 ..< ranked.zone1Dials.length {
+        LET d = ranked.zone1Dials[i];
+        CALL z1Html.push("        <div><label class=\"lbl\" for=\"" + escHtmlPg(d.id) + "\">" + escHtmlPg(d.label) + "</label><select id=\"" + escHtmlPg(d.id) + "\"></select></div>");
+      }
+      LET z2Html = [];
+      FOR j IN 0 ..< ranked.zone2Shapers.length {
+        LET sh = ranked.zone2Shapers[j];
+        CALL z2Html.push("      <div><label class=\"lbl\" for=\"" + escHtmlPg(sh.id) + "\">" + escHtmlPg(sh.label) + "</label><select id=\"" + escHtmlPg(sh.id) + "\"></select></div>");
+      }
+      LET z3Html = [];
+      FOR m IN 0 ..< ranked.zone3Drawers.length {
+        LET dr = ranked.zone3Drawers[m];
+        CALL z3Html.push("      <div><label class=\"lbl\" for=\"" + escHtmlPg(dr.id) + "\">" + escHtmlPg(dr.label) + "</label><input type=\"text\" id=\"" + escHtmlPg(dr.id) + "\" /></div>");
+      }
+
+      RETURN [
+        "<!-- PG1 Page Cartridge Blueprint (" + ranked.pgHex + ") -->",
+        "<section class=\"grid-12\" data-pg1=\"" + ranked.pgHex + "\">",
+        "  <!-- ZONE 1: ABOVE-THE-FOLD PRIMARY USE-CASE COCKPIT -->",
+        "  <div class=\"col-12 card\" data-zone=\"1-cockpit\">",
+        "    <div style=\"display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;\">",
+        "      <h2>" + title + "</h2>",
+        "      <div style=\"display:flex;gap:6px;flex-wrap:wrap;\">",
+        "        <button type=\"button\" id=\"btnPrimaryGo\" class=\"btn-go mono\">" + primaryLabel + "</button>",
+        "        <button type=\"button\" id=\"btnPrimaryStop\" class=\"btn-stop mono\">Stop</button>",
+        "        <button type=\"button\" id=\"btnOpenFeedback\" class=\"btn-latch mono\" data-zone=\"4-feedback\">Feedback [Alt+F]</button>",
+        "      </div>",
+        "    </div>",
+        "    <div class=\"row-4 mono\">",
+        z1Html.join("\n"),
+        "    </div>",
+        "  </div>",
+        "  <!-- ZONE 2: FREQUENT SHAPERS & PRESETS -->",
+        "  <div class=\"col-12 card\" data-zone=\"2-shapers\">",
+        "    <div class=\"row-" + MIN_INT(4, MAX_INT(2, cfg.shaperColumns)) + " mono\">",
+        z2Html.join("\n"),
+        "    </div>",
+        "  </div>",
+        "  <!-- ZONE 3: PROGRESSIVE-DISCLOSURE DEEP CARTRIDGE DRAWERS -->",
+        "  <div class=\"col-12 card\" data-zone=\"3-drawers\">",
+        "    <details class=\"sub dqf-cart-drawer\"" + openAttr + ">",
+        "      <summary class=\"mono\">Advanced Cartridge Parameters &amp; Chiral16 Patch Wires</summary>",
+        "      <div class=\"row-3 mono\" style=\"margin-top:8px;\">",
+        z3Html.join("\n"),
+        "      </div>",
+        "    </details>",
+        "  </div>",
+        "</section>"
+      ].join("\n");
+    }
+  }
+
+  > gradient renderRankedCtrlPg (params: ["ctrl", "defaultKind"], role: "diverge_view", export: false) {
+    = MESH {
+      LET cid = escHtmlPg(ctrl.id);
+      LET clbl = escHtmlPg(ctrl.label);
+      IF (ctrl.isPatchWire || defaultKind == "text") {
+        RETURN "        <div><label class=\"lbl\" for=\"" + cid + "\">" + clbl + "</label><input type=\"text\" id=\"" + cid + "\" class=\"mono\" /></div>";
+      }
+      RETURN "        <div><label class=\"lbl\" for=\"" + cid + "\">" + clbl + "</label><select id=\"" + cid + "\" class=\"mono\"></select></div>";
+    }
+  }
+
+  > gradient sanitizeSlotIdPg (params: ["rawSlot"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL(rawSlot || "");
+      LET out = "";
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        LET ok = (cc >= 65 && cc <= 90) || (cc >= 97 && cc <= 122) || (cc >= 48 && cc <= 57) || cc == 95 || cc == 45;
+        SET out = out + (ok ? s.charAt(i) : "_");
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient compileModulePageHtml (params: ["blueprintIn"], role: "diverge_view") {
+    = MESH {
+      LET bp = blueprintIn || {};
+      LET secIdAttr = bp.sectionId ? (" id=\"" + escHtmlPg(bp.sectionId) + "\"") : "";
+      LET title = escHtmlPg(bp.title || "DQF Plug-and-Play Studio");
+      LET subtitle = bp.subtitle ? escHtmlPg(bp.subtitle) : "";
+      LET goId = escHtmlPg(bp.primaryActionId || "btnPrimaryGo");
+      LET primaryLabel = escHtmlPg(bp.primaryActionLabel || "Run Primary Action");
+      LET stopId = escHtmlPg(bp.stopActionId || "btnPrimaryStop");
+      LET includeFeedback = bp.includeFeedback != false;
+      LET ranked = rankControlsByUseCase(bp.controls || [], bp.pgSpec || PAGE_PRESETS_4[0].spec);
+      LET cfg = decodePg12(ranked.pgCode12);
+      LET openDefault = cfg.drawerPolicy == 3 ? " open" : "";
+      LET basePinCursor = MAX_INT(20, bp.basePinStart == undefined ? 90 : TRUNC_INT(bp.basePinStart));
+
+      LET z1ExtraBtns = [];
+      FOR a IN 0 ..< ranked.zone1Actions.length {
+        LET act = ranked.zone1Actions[a];
+        CALL z1ExtraBtns.push("        <button type=\"button\" id=\"" + escHtmlPg(act.id) + "\" class=\"btn-sec mono\">" + escHtmlPg(act.label) + "</button>");
+      }
+
+      LET z1DialsHtml = [];
+      FOR i IN 0 ..< ranked.zone1Dials.length {
+        CALL z1DialsHtml.push(renderRankedCtrlPg(ranked.zone1Dials[i], "select"));
+      }
+
+      LET z2ShapersHtml = [];
+      FOR j IN 0 ..< ranked.zone2Shapers.length {
+        CALL z2ShapersHtml.push(renderRankedCtrlPg(ranked.zone2Shapers[j], "select"));
+      }
+
+      LET slotList = IS_ARRAY(bp.cartridgeSlots) ? bp.cartridgeSlots : [];
+      LET z3DrawersHtml = [];
+      FOR s IN 0 ..< slotList.length {
+        LET sl = slotList[s] || {};
+        LET slotId = sanitizeSlotIdPg(sl.slotId || ("slot_" + s));
+        LET sockKind = escHtmlPg(sl.socketKind || "any");
+        LET defBid = escHtmlPg(sl.defaultBrickId || "");
+        LET slotTitle = escHtmlPg(sl.title || ("Cartridge Module: " + (sl.defaultBrickId || slotId)));
+        LET slotPin = MAX_INT(10, sl.basePin == undefined ? (basePinCursor + s * 10) : TRUNC_INT(sl.basePin));
+        LET slotOpen = sl.open == true ? " open" : (sl.open == false ? "" : openDefault);
+        CALL z3DrawersHtml.push(
+          "    <details class=\"sub dqf-cart-drawer\"" + slotOpen + ">\n" +
+          "      <summary class=\"mono\">" + slotTitle + "</summary>\n" +
+          "      <div id=\"dqfModuleSlot_" + escHtmlPg(slotId) + "\" data-dqf-slot=\"" + escHtmlPg(slotId) + "\" data-socket-kind=\"" + sockKind + "\" data-default-brick=\"" + defBid + "\" data-base-pin=\"" + slotPin + "\" style=\"margin-top:8px;\"></div>\n" +
+          "    </details>"
+        );
+      }
+
+      IF (ranked.zone3Drawers.length > 0) {
+        LET z3Ctrls = [];
+        FOR m IN 0 ..< ranked.zone3Drawers.length {
+          CALL z3Ctrls.push(renderRankedCtrlPg(ranked.zone3Drawers[m], "text"));
+        }
+        CALL z3DrawersHtml.push(
+          "    <details class=\"sub dqf-cart-drawer\"" + openDefault + ">\n" +
+          "      <summary class=\"mono\">Advanced Telemetry &amp; Chiral16 Patch Wires</summary>\n" +
+          "      <div class=\"row-3 mono\" style=\"margin-top:8px;\">\n" +
+          z3Ctrls.join("\n") + "\n" +
+          "      </div>\n" +
+          "    </details>"
+        );
+      }
+
+      LET lines = [
+        "<!-- PG1 Plug-and-Play Module Page (" + ranked.pgHex + ") -->",
+        "<section" + secIdAttr + " class=\"grid-12\" data-pg1=\"" + ranked.pgHex + "\">",
+        "  <!-- ZONE 1: ABOVE-THE-FOLD PRIMARY USE-CASE COCKPIT -->",
+        "  <div class=\"col-12 card\" data-zone=\"1-cockpit\">",
+        "    <div style=\"display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;\">",
+        "      <div><h2>" + title + "</h2>" + (subtitle ? ("<div class=\"mono\" style=\"font-size:11px;color:var(--muted);\">" + subtitle + "</div>") : "") + "</div>",
+        "      <div style=\"display:flex;gap:6px;flex-wrap:wrap;\">",
+        "        <button type=\"button\" id=\"" + goId + "\" class=\"btn-go mono\">" + primaryLabel + "</button>",
+        "        <button type=\"button\" id=\"" + stopId + "\" class=\"btn-stop mono\">Stop</button>"
+      ];
+      FOR eb IN 0 ..< z1ExtraBtns.length {
+        CALL lines.push(z1ExtraBtns[eb]);
+      }
+      CALL lines.push("      </div>");
+      CALL lines.push("    </div>");
+      IF (z1DialsHtml.length > 0) {
+        CALL lines.push("    <div class=\"row-4 mono\">");
+        CALL lines.push(z1DialsHtml.join("\n"));
+        CALL lines.push("    </div>");
+      }
+      CALL lines.push("  </div>");
+
+      IF (z2ShapersHtml.length > 0) {
+        CALL lines.push("  <!-- ZONE 2: FREQUENT SHAPERS & PRESETS -->");
+        CALL lines.push("  <div class=\"col-12 card\" data-zone=\"2-shapers\">");
+        CALL lines.push("    <div class=\"row-" + MIN_INT(4, MAX_INT(2, cfg.shaperColumns)) + " mono\">");
+        CALL lines.push(z2ShapersHtml.join("\n"));
+        CALL lines.push("    </div>");
+        CALL lines.push("  </div>");
+      }
+
+      IF (z3DrawersHtml.length > 0) {
+        CALL lines.push("  <!-- ZONE 3: PLUG-IN CARTRIDGE MODULE SLOTS & DEEP HEX DRAWERS -->");
+        CALL lines.push("  <div class=\"col-12 card\" data-zone=\"3-drawers\">");
+        CALL lines.push(z3DrawersHtml.join("\n"));
+        CALL lines.push("  </div>");
+      }
+
+      IF (includeFeedback) {
+        CALL lines.push("  <!-- ZONE 4: 1-CLICK FBK1 FEEDBACK & ALT+F WIRING INSPECTOR -->");
+        CALL lines.push("  <div class=\"col-12 card\" data-zone=\"4-feedback\">");
+        CALL lines.push("    <div data-dqf-feedback-mount=\"1\" style=\"display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;\">");
+        CALL lines.push("      <span class=\"mono\" style=\"font-size:11px;color:var(--muted);\">Rate Output or Inspect Live SISO Wiring (Alt+F)</span>");
+        CALL lines.push("      <button type=\"button\" id=\"btnOpenFeedback\" class=\"btn-latch mono\">Feedback &amp; Wiring [Alt+F]</button>");
+        CALL lines.push("    </div>");
+        CALL lines.push("  </div>");
+      }
+
+      CALL lines.push("</section>");
+      RETURN lines.join("\n");
+    }
+  }
+
+  ! breaker pg1_keyspace_and_format_proofs {
+    runtime_checks {
+      ASSERT(CEIL_SQ53 == 94906265);
+      FOR c IN 28672 ..< 32768 {
+        ASSERT(encodePg12(decodePg12(c)) == c);
+      }
+      LET sample = encodePg12(PAGE_PRESETS_4[0].spec);
+      LET hx = packPatchHex(sample);
+      LET rawU = TO_U32(PARSE_INT16(hx.slice(3)));
+      FOR b IN 0 ..< 32 {
+        LET bad = "PG1" + toHex8UpperPg(TO_U32(rawU ^ TO_U32(SHL_I32(1, 31 - b))));
+        LET h = unpackAndHealPatchHex(bad);
+        ASSERT(h.healed && h.healedBit == b && h.hex == hx);
+      }
+
+      LET ranked = rankControlsByUseCase([
+        { id: "inpDistPatchHex", label: "DX1 Hex", tier: 1, usageBps: 9900 },
+        { id: "selSongDur", label: "Song Length", tier: 1, usageBps: 9200, workflowOrder: 2 },
+        { id: "selGenrePreset", label: "Style & Genre", tier: 1, usageBps: 9600, workflowOrder: 1 },
+        { id: "selFxChorus", label: "Chorus Depth", tier: 2, usageBps: 4200, workflowOrder: 8 }
+      ], sample);
+      ASSERT(ranked.zone1Dials.length == 2 && ranked.zone1Dials[0].id == "selGenrePreset" && ranked.zone3Drawers.length == 1);
+
+      LET tpl = compilePageTemplateHtml({ title: "Test Studio", controls: [{ id: "selGenre", label: "Genre", tier: 1 }, { id: "inpDistPatchHex", label: "DX1 Hex", tier: 3 }] });
+      LET audGood = auditHtmlFormat("<section id=\"tab-main\">" + tpl + "</section>");
+      ASSERT(audGood.ok && audGood.convertedCount == 1 && audGood.needsConversionCount == 0);
+
+      LET legacyControls = [];
+      FOR li IN 0 ..< 16 {
+        CALL legacyControls.push("<button type=\"button\" id=\"b" + li + "\">B</button>");
+      }
+      LET audLegacy = auditHtmlFormat("<section id=\"tab-legacy\">" + legacyControls.join("") + "</section>");
+      ASSERT(audLegacy.ok && audLegacy.panels[0].status == "NEEDS_PG1_CONVERSION");
+
+      LET audBadOrder = auditHtmlFormat("<section id=\"tab-bad\"><div data-zone=\"3-drawers\"></div><div data-zone=\"1-cockpit\"></div></section>");
+      ASSERT(!audBadOrder.ok && audBadOrder.panels[0].status == "PG1_ZONE_VIOLATION");
+
+      LET modHtml = compileModulePageHtml({
+        sectionId: "tab-plug",
+        title: "Plug-and-Play Studio",
+        controls: [
+          { id: "selPrimaryStyle", label: "Style", tier: 1, usageBps: 9800, workflowOrder: 1 },
+          { id: "selQuickPreset", label: "Preset", tier: 2, usageBps: 6500, workflowOrder: 2 },
+          { id: "inpRawPatchHex", label: "Raw Patch Hex", tier: 1, usageBps: 9900 }
+        ],
+        cartridgeSlots: [
+          { slotId: "main_fx", title: "FX1 Studio Rack", socketKind: "studio_fx", defaultBrickId: "dqf.fx_rack", basePin: 90 }
+        ]
+      });
+      LET audMod = auditHtmlFormat(modHtml);
+      ASSERT(audMod.ok && audMod.readinessBps == 10000 && audMod.convertedCount == 1 && modHtml.indexOf("data-dqf-slot=\"main_fx\"") >= 0);
+      ASSERT(tpl.indexOf("data-zone=\"1-cockpit\"") >= 0 && tpl.indexOf("data-zone=\"3-drawers\"") >= 0);
+
+      LET badCode = false;
+      TRY { CALL decodePg12(32768); } CATCH (e1) { SET badCode = e1 INSTANCEOF RangeError; }
+      ASSERT(badCode);
+
+      LET badForeign = false;
+      TRY { CALL encodePg12({ foreignKey: 1 }); } CATCH (e2) { SET badForeign = e2 INSTANCEOF TypeError; }
+      ASSERT(badForeign);
+    }
+  }
+  SEAL LEN:43515 | BLK:256 | CRC16:0x7E0C | F257:212 | F65537:9608 | ECC62:94C82Q1eFCHfAoX8kvCPq70z5KE2Ac7eT7jS9Wr9PMGl3DmPBnDEsX11qAlyGUa5nP4iu20o9Ge6y07NY4vs45L3GXGB8Acs6taGDfDN2Gw69gSFCVBg4Cez6Ut4Sr9sdEcW6Kl3xP6qNF9B2IdFE99cg7eX5Lt6Nv9Lt2cMAlnDhlFHdE4F2xmArA0NZBDyFdXB9fETy9ib1o1GukD2573M7vc6Qi737CAID92GvP1jrG6T9ug4lJ4edE2TFTm6WfA5A3YDDh8GtlCQB7F658j7pu7qEAR52P85W07L274f7Y00IdEQ80DOEmoH2sFSQC7kGhx4uI7dU8l4D8iFUwBdT6Od5IoBFI9fI9Zs6w69oi9qpBeQDqx37J07yCS82XEFn5FMvC3P26n8t82CFACZGLHD7s9tgEl58RzFyED4l6UJBZN7l11VbB4C5cX0zuAf59sN8WL0536F2AAuBdF78G9SV3XuGgG4jD4B23OjAAt0yyEqdBY05Np23S
+}

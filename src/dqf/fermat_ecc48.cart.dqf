@@ -1,0 +1,410 @@
+-- ============================================================================
+-- src/dqf/fermat_ecc48.cart.dqf — 48-Bit Hardware FermatECC16 & Q64 Canvas (v3)
+-- Bricks: wire.fermat_ecc48, dqf.q64_canvas -> src/fermat_ecc48.js (RAW_BLOCK == 0)
+-- ============================================================================
+
+CARTRIDGE wire.fermat_ecc48 (
+  layer: 1,
+  kind: "codec",
+  out: "src/fermat_ecc48.js",
+  installer: "install_fermat_ecc48",
+  inPin: "ecc48_frame_spec",
+  outPin: "u8_wire6",
+  extraOps: { ECC_COLS: "getEccCols32()", packFrame48: "packEcc48", healFrame48: "healEcc48" },
+  rosetta: ["KERNEL", "L04", "S23", "S35"]
+) {
+  doc {
+    summary: "Single-cycle 48-bit {tag16, hdr8, a12, b12} Fermat-65537 syndrome hardware wire codec (48/48 1-bit repair parity with rtl/z2_datapath_ip.v).",
+    in: "{ hdr, a, b } signed 12-bit register spec (-2048..2047)",
+    out: "6-byte (48-bit) Uint8Array hardware frame with 48/48 single-bit XOR syndrome recovery",
+    guards: [
+      "Maintain bit-exact column generator parity (g = (g * 3) % 65537, popcount < 5 ^ 29155) with rtl/z2_datapath_ip.v and z2_reversible_physics.py (CLASS-34)."
+    ]
+  }
+
+  @ anchor datum #@(0, 0) { hdr: 68, a: 0, b: 0 }
+
+  ^ incline ECC_STATE : table = { init: 0 };
+
+  > gradient ensureEccTables48 (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      IF (ECC_STATE.init == 0) {
+        LET cols = NEW_U16(32);
+        LET synMap = EMPTY_MAP();
+        LET g = 1;
+        FOR i IN 0 ..< 32 {
+          SET g = (g * 3) % 65537;
+          LET col = (g ^ SHR_U32(g * 257, 8) ^ SHR_U32(40235, i & 7)) & 65535;
+          LET pc = 0;
+          FOR k IN 0 ..< 16 {
+            SET pc = pc + (SHR_U32(col, k) & 1);
+          }
+          IF (pc < 5) {
+            SET col = col ^ 29155;
+          }
+          SET cols[i] = col;
+        }
+        FOR tb IN 0 ..< 16 {
+          SET synMap[SHL_I32(1, 15 - tb)] = tb;
+        }
+        FOR pb IN 0 ..< 32 {
+          SET synMap[cols[31 - pb]] = 16 + pb;
+        }
+        SET ECC_STATE.cols = cols;
+        SET ECC_STATE.synMap = synMap;
+        SET ECC_STATE.init = 1;
+      }
+      RETURN ECC_STATE;
+    }
+  }
+
+  > gradient getEccCols32 (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN ensureEccTables48().cols;
+    }
+  }
+
+  > gradient computeFermatTag16 (params: ["b2", "b3", "b4", "b5"], role: "diverge_view") {
+    = MESH {
+      LET cols = ensureEccTables48().cols;
+      LET w = TO_U32(SHL_I32(b2 & 255, 24) | SHL_I32(b3 & 255, 16) | SHL_I32(b4 & 255, 8) | (b5 & 255));
+      LET s = 0;
+      FOR i IN 0 ..< 32 {
+        IF ((SHR_U32(w, i) & 1) == 1) {
+          SET s = s ^ cols[i];
+        }
+      }
+      RETURN s & 65535;
+    }
+  }
+
+  > gradient packEcc48 (params: ["hdrIn", "aIn", "bIn"], role: "diverge_view") {
+    = MESH {
+      LET hdr = TRUNC_INT(hdrIn == undefined ? 68 : hdrIn) & 255;
+      LET a = CLAMP_INT(aIn || 0, -2048, 2047);
+      LET b = CLAMP_INT(bIn || 0, -2048, 2047);
+      LET ua = a & 4095;
+      LET ub = b & 4095;
+      LET b2 = hdr;
+      LET b3 = SHR_U32(ua, 4) & 255;
+      LET b4 = SHL_I32(ua & 15, 4) | (SHR_U32(ub, 8) & 15);
+      LET b5 = ub & 255;
+      LET tag = computeFermatTag16(b2, b3, b4, b5);
+      RETURN NEW_U8([SHR_U32(tag, 8) & 255, tag & 255, b2, b3, b4, b5]);
+    }
+  }
+
+  > gradient unpackPayload48 (params: ["f6"], role: "diverge_view") {
+    = MESH {
+      IF (!f6 || f6.length < 6) {
+        RAISE_RANGE("wire.fermat_ecc48: expected 6-byte frame.");
+      }
+      LET ua = SHL_I32(f6[3] & 255, 4) | SHR_U32(f6[4] & 255, 4);
+      LET ub = SHL_I32(f6[4] & 15, 8) | (f6[5] & 255);
+      RETURN {
+        hdr: f6[2] & 255,
+        a: CLEAN_ZERO((ua & 2048) != 0 ? (ua - 4096) : ua),
+        b: CLEAN_ZERO((ub & 2048) != 0 ? (ub - 4096) : ub)
+      };
+    }
+  }
+
+  > gradient healEcc48 (params: ["raw6"], role: "diverge_view") {
+    = MESH {
+      IF (!raw6 || raw6.length < 6) {
+        RETURN {
+          ok: false,
+          clean: false,
+          healed: false,
+          bitIndex: -1,
+          healedBit: -1,
+          syndrome: 0,
+          repaired: NEW_U8(6),
+          frame: NEW_U8(6),
+          decoded: null
+        };
+      }
+      LET st = ensureEccTables48();
+      LET rxTag = SHL_I32(raw6[0] & 255, 8) | (raw6[1] & 255);
+      LET calcTag = computeFermatTag16(raw6[2], raw6[3], raw6[4], raw6[5]);
+      LET syn = (rxTag ^ calcTag) & 65535;
+      IF (syn == 0) {
+        LET cleanCopy = NEW_U8(raw6);
+        LET decClean = unpackPayload48(cleanCopy);
+        RETURN {
+          ok: true,
+          clean: true,
+          healed: false,
+          bitIndex: -1,
+          healedBit: -1,
+          syndrome: 0,
+          repaired: cleanCopy,
+          frame: cleanCopy,
+          decoded: decClean,
+          hdr: decClean.hdr,
+          a: decClean.a,
+          b: decClean.b
+        };
+      }
+      LET synMap = st.synMap;
+      LET bitIdx = synMap[syn] != undefined ? synMap[syn] : -1;
+      IF (bitIdx < 0) {
+        LET badCopy = NEW_U8(raw6);
+        LET decRaw = unpackPayload48(badCopy);
+        RETURN {
+          ok: false,
+          clean: false,
+          healed: false,
+          bitIndex: -1,
+          healedBit: -1,
+          syndrome: syn,
+          repaired: badCopy,
+          frame: badCopy,
+          decoded: null,
+          hdr: decRaw.hdr,
+          a: decRaw.a,
+          b: decRaw.b
+        };
+      }
+      LET out = NEW_U8(raw6);
+      LET bPos = SHR_U32(bitIdx, 3);
+      SET out[bPos] = out[bPos] ^ SHL_I32(1, 7 - (bitIdx & 7));
+      LET decHealed = unpackPayload48(out);
+      RETURN {
+        ok: true,
+        clean: false,
+        healed: true,
+        bitIndex: bitIdx,
+        healedBit: bitIdx,
+        syndrome: syn,
+        repaired: out,
+        frame: out,
+        decoded: decHealed,
+        hdr: decHealed.hdr,
+        a: decHealed.a,
+        b: decHealed.b
+      };
+    }
+  }
+
+  > gradient sweepAll48Bits (params: ["aIn", "bIn", "optHdr"], role: "diverge_view") {
+    = MESH {
+      LET hdr = optHdr == undefined ? 68 : (TRUNC_INT(optHdr) & 255);
+      LET clean = packEcc48(hdr, aIn, bIn);
+      LET exp = unpackPayload48(clean);
+      LET healed = 0;
+      FOR bit IN 0 ..< 48 {
+        LET bad = NEW_U8(clean);
+        LET bPos = SHR_U32(bit, 3);
+        SET bad[bPos] = bad[bPos] ^ SHL_I32(1, 7 - (bit & 7));
+        LET res = healEcc48(bad);
+        IF (res.ok && !res.clean && res.bitIndex == bit && res.decoded.hdr == exp.hdr && res.decoded.a == exp.a && res.decoded.b == exp.b) {
+          SET healed = healed + 1;
+        }
+      }
+      RETURN { total: 48, healed: healed, pass: healed == 48 };
+    }
+  }
+
+  > gradient encodeEcc48Spec (params: ["specIn"], role: "bijective_codec", primary: "encode", export: false) {
+    % LEVER {
+      LET s = specIn || {};
+      LET hdr = s.hdr == undefined ? 68 : s.hdr;
+      RETURN packEcc48(hdr, s.a || 0, s.b || 0);
+    }
+  }
+
+  > gradient decodeEcc48Bytes (params: ["raw6"], role: "bijective_codec", primary: "decode", export: false) {
+    % LEVER {
+      LET h = healEcc48(raw6);
+      IF (!h.ok || !h.decoded) {
+        RAISE_ERR("wire.fermat_ecc48.decode: unrecoverable >1-bit fault.");
+      }
+      RETURN h.decoded;
+    }
+  }
+
+  ! breaker fermat_ecc48_proofs {
+    runtime_checks {
+      LET pairs = [[15, 8], [512, -256], [-2048, 2047], [0, 0]];
+      FOR i IN 0 ..< pairs.length {
+        LET sw = sweepAll48Bits(pairs[i][0], pairs[i][1], 68);
+        ASSERT sw.pass && sw.healed == 48;
+      }
+    }
+  }
+}
+
+CARTRIDGE dqf.q64_canvas (
+  layer: 1,
+  kind: "stepper",
+  inPin: "angle_u8",
+  outPin: "angle_u8",
+  extraOps: { HELIX_SIN_Q64: "getHelixSinQuad65()" },
+  rosetta: ["KERNEL", "L01", "S25"]
+) {
+  doc {
+    summary: "Zero-DOM 256-step HELIX_SIN_Q64 quarter-wave rotor & 2D canvas polygon ring/dot primitive brick.",
+    in: "discrete angle tick 0..255",
+    out: "+90 deg stepped discrete angle ((ang + 64) & 255) & scale-1024 integer canvas geometry",
+    guards: [
+      "Keep HELIX_SIN_QUAD65 0-LSB identical across all bricks and free of DOM/window dependencies so AN-02 compiles without 241 KB ui_studio.js."
+    ]
+  }
+
+  @ anchor datum #@(0, 0) 0
+
+  ^ incline HELIX_SIN_LIST65 : intList = [
+       0,   25,   50,   75,  100,  125,  150,  175,
+     200,  224,  249,  273,  297,  321,  345,  369,
+     392,  415,  438,  460,  483,  505,  526,  548,
+     569,  590,  610,  630,  650,  669,  688,  706,
+     724,  742,  759,  775,  792,  807,  822,  837,
+     851,  865,  878,  891,  903,  915,  926,  936,
+     946,  955,  964,  972,  980,  987,  993,  999,
+    1004, 1009, 1013, 1016, 1019, 1021, 1023, 1024, 1024
+  ];
+  ^ incline QUAD_CACHE : table = { arr: null };
+
+  > gradient getHelixSinQuad65 (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      IF (!QUAD_CACHE.arr) {
+        SET QUAD_CACHE.arr = NEW_I32(HELIX_SIN_LIST65);
+      }
+      RETURN QUAD_CACHE.arr;
+    }
+  }
+
+  > gradient sin256 (params: ["stepIn"], role: "diverge_view") {
+    = MESH {
+      LET tbl = getHelixSinQuad65();
+      LET s = EUCLID_MOD(TRUNC_INT(stepIn || 0), 256);
+      LET q = SHR_U32(s, 6);
+      LET r = s & 63;
+      IF (q == 0) {
+        RETURN tbl[r];
+      }
+      IF (q == 1) {
+        RETURN tbl[64 - r];
+      }
+      IF (q == 2) {
+        RETURN CLEAN_ZERO(-tbl[r]);
+      }
+      RETURN CLEAN_ZERO(-tbl[64 - r]);
+    }
+  }
+
+  > gradient cos256 (params: ["stepIn"], role: "diverge_view") {
+    = MESH {
+      RETURN sin256((TRUNC_INT(stepIn || 0) + 64) & 255);
+    }
+  }
+
+  > gradient polyRing256 (params: ["ctx", "cx", "cy", "rad", "segments"], role: "diverge_view") {
+    = MESH {
+      LET segs = MAX_INT(8, TRUNC_INT(segments || 16));
+      LET step = MAX_INT(1, TRUNC_DIV(256, segs));
+      CALL ctx.beginPath();
+      FOR i IN 0 ..= segs {
+        LET ang = i * step;
+        LET px = cx + TRUNC_DIV(rad * cos256(ang), 1024);
+        LET py = cy + TRUNC_DIV(rad * sin256(ang), 1024);
+        IF (i == 0) {
+          CALL ctx.moveTo(px, py);
+        } ELSE {
+          CALL ctx.lineTo(px, py);
+        }
+      }
+      CALL ctx.stroke();
+    }
+  }
+
+  > gradient polyDot (params: ["ctx", "cx", "cy", "rad", "fillStyle"], role: "diverge_view") {
+    = MESH {
+      SET ctx.fillStyle = fillStyle;
+      CALL ctx.beginPath();
+      FOR i IN 0 ..< 12 {
+        LET ang = TRUNC_DIV(i * 256, 12);
+        LET px = cx + TRUNC_DIV(rad * cos256(ang), 1024);
+        LET py = cy + TRUNC_DIV(rad * sin256(ang), 1024);
+        IF (i == 0) {
+          CALL ctx.moveTo(px, py);
+        } ELSE {
+          CALL ctx.lineTo(px, py);
+        }
+      }
+      CALL ctx.closePath();
+      CALL ctx.fill();
+    }
+  }
+
+  > gradient stepAngleFwd (params: ["ang"], role: "reversible_fwd", primary: "stepFwd", export: false) {
+    % LEVER {
+      RETURN (TRUNC_INT(ang || 0) + 64) & 255;
+    }
+  }
+
+  > gradient stepAngleRev (params: ["ang"], role: "reversible_rev", primary: "stepRev", export: false) {
+    % LEVER {
+      RETURN (TRUNC_INT(ang || 0) - 64) & 255;
+    }
+  }
+
+  > gradient mockNoop (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN;
+    }
+  }
+
+  > gradient mockMoveTo (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET c = SELF_CTX();
+      SET c.moves = c.moves + 1;
+    }
+  }
+
+  > gradient mockLineTo (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET c = SELF_CTX();
+      SET c.lines = c.lines + 1;
+    }
+  }
+
+  > gradient mockStroke (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET c = SELF_CTX();
+      SET c.stroked = c.stroked + 1;
+    }
+  }
+
+  > gradient mockFill (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET c = SELF_CTX();
+      SET c.filled = c.filled + 1;
+    }
+  }
+
+  ! breaker q64_canvas_proofs {
+    runtime_checks {
+      ASSERT sin256(0) == 0 && sin256(64) == 1024 && sin256(128) == 0 && sin256(192) == -1024;
+      ASSERT cos256(0) == 1024 && cos256(64) == 0 && cos256(128) == -1024;
+      LET mockCtx = {
+        fillStyle: "",
+        moves: 0,
+        lines: 0,
+        stroked: 0,
+        filled: 0,
+        beginPath: mockNoop,
+        moveTo: mockMoveTo,
+        lineTo: mockLineTo,
+        closePath: mockNoop,
+        stroke: mockStroke,
+        fill: mockFill
+      };
+      CALL polyRing256(mockCtx, 100, 100, 12, 16);
+      CALL polyDot(mockCtx, 100, 100, 8, "#22d3eeff");
+      ASSERT mockCtx.moves == 2 && mockCtx.lines == 27 && mockCtx.stroked == 1 && mockCtx.filled == 1;
+    }
+  }
+  SEAL LEN:12428 | BLK:256 | CRC16:0xA47B | F257:131 | F65537:36502 | ECC62:EX82vq5ld5XyCiqAO08pCFqsBzb3BQ6cyBBxC2tFQd5iC2OrCyKGu0FdsCBXBxU6xi4LQ2uE6pt1ppGE00Ab0iM8Vs9hWAlr1PX4jzCaRALO0Nx3agE8S1j4EHp53NGBW6tw5FB1S7DWZFqU7uO
+}

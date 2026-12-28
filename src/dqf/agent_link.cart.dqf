@@ -1,0 +1,1309 @@
+-- ============================================================================
+-- src/dqf/agent_link.cart.dqf — 0xDB Duplex Inter-Agent SISO Bus, Causal Chiral16 Chain & S20 Rollback
+-- Bricks: dqf.agent_turn (stepper) + wire.agent_0xdb (codec) -> src/agent_link.js
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, RAW_BLOCK == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.agent_turn (
+  layer: 2,
+  kind: "stepper",
+  out: "src/agent_link.js",
+  installer: "install_agent_link",
+  inPin: "agent_turn_in",
+  outPin: "agent_turn_bundle",
+  legacyAlias: "agentTurn",
+  rosetta: ["KERNEL", "S20", "S38"]
+) {
+  doc {
+    summary: "Reversible multi-agent turn stepper with causal prevTag16 chaining, Tick-3 breaker & zero-snapshot S20 rollback.",
+    in: "{ state, tokens, amp, addGateMask, commitDatum }",
+    out: "{ state, receipt } causal agent turn bundle (stepRev rewinds hop & S20 DC register bit-for-bit)",
+    guards: [
+      "Trip Tick-3 (135 deg) breaker after > 3 unanchored hops without commitDatum and restore exact prevTag16 + S20 DC on stepRev."
+    ]
+  }
+
+  / wedge pllPort = bind("dqf.s20_damper");
+
+  @ anchor datum #@(0, 0) {
+    hop: 0,
+    prevTag16: 0,
+    dc: [0, 0],
+    preloadCap: 8388607,
+    gateMask: 0
+  }
+
+  ^ incline INT24_PRELOAD_CAP_T : int[8388607..8388607] = 8388607;
+  ^ incline MAX_GATE_MASK_T : int[1073741823..1073741823] = 1073741823;
+  ^ incline MAX_DC50_T : int[1125899906842623..1125899906842623] = 1125899906842623;
+
+  > gradient datumTurn (params: [], exportAs: "datum", role: "mesh") {
+    = MESH {
+      RETURN {
+        hop: 0,
+        prevTag16: 0,
+        dc: [0, 0],
+        preloadCap: INT24_PRELOAD_CAP_T,
+        gateMask: 0
+      };
+    }
+  }
+
+  > gradient clampAmp20Turn (params: ["v"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = ASSERT_SAFE_INT(v, "agent_turn.amp");
+      IF (n < -20 || n > 20) {
+        RAISE_RANGE("dqf.agent_turn: amp=" + n + " outside [-20..20]");
+      }
+      RETURN CLEAN_ZERO(n);
+    }
+  }
+
+  > gradient toSafeDcIntTurn (params: ["v"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (TYPEOF(v) == "number") {
+        LET n = ASSERT_SAFE_INT(v, "agent_turn.dc");
+        IF (ABS_INT(n) > MAX_DC50_T) {
+          RAISE_RANGE("0xDB S20 DC limb exceeds 50-bit linear envelope.");
+        }
+        RETURN CLEAN_ZERO(n);
+      }
+      IF (v && TYPEOF(v.bitLength) == "function") {
+        IF (v.bitLength() > 50) {
+          RAISE_RANGE("0xDB S20 DC limb exceeds 50-bit linear envelope.");
+        }
+        RETURN CLEAN_ZERO(TRUNC_INT(v.toNumber()));
+      }
+      LET parsed = PARSE_INT10(STR_VAL(v || "0"));
+      RETURN IS_NAN(parsed) ? 0 : CLEAN_ZERO(parsed);
+    }
+  }
+
+  > gradient normalizeTurnState (params: ["stIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET st = stIn || datumTurn();
+      IF (TYPEOF(st) != "object" || IS_ARRAY(st)) {
+        RAISE_TYPE("dqf.agent_turn: state must be an object");
+      }
+      LET dcArr = IS_ARRAY(st.dc) ? st.dc : [0, 0];
+      LET hopVal = st.hop != undefined ? ASSERT_SAFE_INT(st.hop, "agent_turn.hop") : 0;
+      IF (hopVal < 0) {
+        RAISE_RANGE("dqf.agent_turn: hop cannot be negative");
+      }
+      LET pTag = st.prevTag16 != undefined ? ASSERT_SAFE_INT(st.prevTag16, "agent_turn.prevTag16") : 0;
+      IF (pTag < 0 || pTag > 65535) {
+        RAISE_RANGE("dqf.agent_turn: prevTag16 outside [0..65535]");
+      }
+      LET capVal = st.preloadCap != undefined ? ASSERT_SAFE_INT(st.preloadCap, "agent_turn.preloadCap") : INT24_PRELOAD_CAP_T;
+      IF (capVal <= 0) {
+        SET capVal = INT24_PRELOAD_CAP_T;
+      }
+      LET gmVal = st.gateMask != undefined ? ASSERT_SAFE_INT(st.gateMask, "agent_turn.gateMask") : 0;
+      IF (gmVal < 0 || gmVal > MAX_GATE_MASK_T) {
+        RAISE_RANGE("dqf.agent_turn: gateMask outside 30-bit bounds");
+      }
+      RETURN {
+        hop: hopVal,
+        prevTag16: pTag & 65535,
+        dc: [toSafeDcIntTurn(dcArr[0]), toSafeDcIntTurn(dcArr[1])],
+        preloadCap: capVal,
+        gateMask: gmVal & MAX_GATE_MASK_T
+      };
+    }
+  }
+
+  > gradient stepTurnFwd (params: ["input"], primary: "stepFwd", exportAs: "stepFwd", role: "damper") {
+    ? DAMPER {
+      IF (input == undefined || input == null || TYPEOF(input) != "object" || IS_ARRAY(input)) {
+        RAISE_TYPE("dqf.agent_turn.stepFwd requires an input object");
+      }
+      LET pllOps = pllPort.ops;
+      LET st = normalizeTurnState(input.state);
+      LET amp = input.amp != undefined ? clampAmp20Turn(input.amp) : 0;
+      LET commitAnchor = BOOL_VAL(input.commitAnchor || input.commitDatum);
+      LET addMask = 0;
+      IF (input.addGateMask != undefined) {
+        LET rawMask = ASSERT_SAFE_INT(input.addGateMask, "agent_turn.addGateMask");
+        IF (rawMask < 0 || rawMask > MAX_GATE_MASK_T) {
+          RAISE_RANGE("dqf.agent_turn: addGateMask outside 30-bit bounds");
+        }
+        SET addMask = rawMask & MAX_GATE_MASK_T;
+      }
+
+      LET fwd = pllOps.stepDcFwd({ dc: st.dc, amp: amp });
+      LET nextDc = [toSafeDcIntTurn(fwd.dc[0]), toSafeDcIntTurn(fwd.dc[1])];
+
+      IF (!commitAnchor) {
+        LET wd = pllOps.phaseWatchdog135(st.hop, nextDc[0], nextDc[1], st.preloadCap);
+        IF (wd.tripped) {
+          RAISE_RANGE("Agent Turn Blocked: " + wd.reason + " (require #@(0,0) commitAnchor or stepRev rollback)");
+        }
+      }
+
+      LET nextHop = commitAnchor ? 0 : (st.hop + 1);
+      LET nextTag16 = st.prevTag16;
+      IF (input.wireTag16 != undefined) {
+        LET wTag = ASSERT_SAFE_INT(input.wireTag16, "agent_turn.wireTag16");
+        IF (wTag < 0 || wTag > 65535) {
+          RAISE_RANGE("dqf.agent_turn: wireTag16 outside [0..65535]");
+        }
+        SET nextTag16 = wTag & 65535;
+      }
+      LET nextGateMask = (st.gateMask | addMask) & MAX_GATE_MASK_T;
+
+      RETURN {
+        state: {
+          hop: nextHop,
+          prevTag16: nextTag16,
+          dc: nextDc,
+          preloadCap: st.preloadCap,
+          gateMask: nextGateMask
+        },
+        receipt: {
+          dHop: nextHop - st.hop,
+          dTag16: nextTag16 - st.prevTag16,
+          addedBits: nextGateMask ^ st.gateMask,
+          amp: amp
+        }
+      };
+    }
+  }
+
+  > gradient stepTurnRev (params: ["bundle"], primary: "stepRev", exportAs: "stepRev", role: "damper") {
+    ? DAMPER {
+      IF (!bundle || TYPEOF(bundle) != "object" || !bundle.state || !bundle.receipt) {
+        RAISE_TYPE("stepTurnRev requires { state, receipt }.");
+      }
+      LET pllOps = pllPort.ops;
+      LET st = normalizeTurnState(bundle.state);
+      LET rc = bundle.receipt;
+      LET amp = clampAmp20Turn(rc.amp != undefined ? rc.amp : 0);
+      LET rev = pllOps.stepDcRev({ dc: st.dc, amp: amp });
+      LET prevHop = rc.dHop != undefined ? (st.hop - ASSERT_SAFE_INT(rc.dHop, "receipt.dHop")) : ASSERT_SAFE_INT(rc.prevHop || 0, "receipt.prevHop");
+      LET prevTag = rc.dTag16 != undefined ? ((st.prevTag16 - ASSERT_SAFE_INT(rc.dTag16, "receipt.dTag16")) & 65535) : (ASSERT_SAFE_INT(rc.prevTag16 || 0, "receipt.prevTag16") & 65535);
+      LET prevMask = rc.addedBits != undefined ? ((st.gateMask ^ ASSERT_SAFE_INT(rc.addedBits, "receipt.addedBits")) & MAX_GATE_MASK_T) : (ASSERT_SAFE_INT(rc.prevGateMask || 0, "receipt.prevGateMask") & MAX_GATE_MASK_T);
+      RETURN {
+        hop: MAX_INT(0, prevHop),
+        prevTag16: prevTag,
+        dc: [toSafeDcIntTurn(rev.dc[0]), toSafeDcIntTurn(rev.dc[1])],
+        preloadCap: st.preloadCap,
+        gateMask: prevMask
+      };
+    }
+  }
+
+  ! breaker agent_turn_stepper_proofs {
+    runtime_checks {
+      LET st0 = datumTurn();
+      LET t1 = stepTurnFwd({ state: st0, amp: 12, addGateMask: 3 });
+      LET t2 = stepTurnFwd({ state: t1.state, amp: -8, addGateMask: 4 });
+      LET t3 = stepTurnFwd({ state: t2.state, amp: 15, addGateMask: 8 });
+      ASSERT(t3.state.hop == 3 && t3.state.gateMask == 15);
+
+      LET trippedHop4 = false;
+      TRY { CALL stepTurnFwd({ state: t3.state, amp: 5, commitAnchor: false }); } CATCH (e1) { SET trippedHop4 = e1 INSTANCEOF RangeError; }
+      ASSERT(trippedHop4);
+
+      LET tCommit = stepTurnFwd({ state: t3.state, amp: 0, commitAnchor: true });
+      ASSERT(tCommit.state.hop == 0);
+
+      LET r2 = stepTurnRev(t3);
+      LET r1 = stepTurnRev({ state: r2, receipt: t2.receipt });
+      LET r0 = stepTurnRev({ state: r1, receipt: t1.receipt });
+      ASSERT(r0.dc[0] == 0 && r0.dc[1] == 0 && r0.hop == 0 && r0.gateMask == 0);
+
+      LET badAmp = false;
+      TRY { CALL stepTurnFwd({ state: st0, amp: 25 }); } CATCH (e2) { SET badAmp = e2 INSTANCEOF RangeError; }
+      ASSERT(badAmp);
+    }
+  }
+}
+
+CARTRIDGE wire.agent_0xdb (
+  layer: 2,
+  kind: "codec",
+  out: "src/agent_link.js",
+  installer: "install_agent_link",
+  inPin: "agent_0xdb_spec",
+  outPin: "utf8_wire",
+  legacyAlias: "agentLink",
+  mirrorOpsOnBrick: true,
+  rosetta: ["KERNEL", "S20", "S23"]
+) {
+  doc {
+    summary: "Isolated 0xDB Duplex Inter-Agent wire codec with temporal/negation sub-role recovery, 1-bit heal & ZLQ-12 packets.",
+    in: "15-opcode causal agent turn descriptor (uncapped >64-opcode multi-segment)",
+    out: "0xDB Chiral16 hex segment frame(s) & zero-letter ZLQ-12 causal packet",
+    guards: [
+      "Preserve >64-op multi-segment reassembly, 100% 1-bit Chiral16 healing, and 0 [A-Za-z] letters in ZLQ-12 causal packets."
+    ]
+  }
+
+  / wedge turnPort  = bind("dqf.agent_turn");
+  / wedge l02Port   = bind("dqf.l02_tape");
+  / wedge pllPort   = bind("dqf.s20_damper");
+  / wedge zintPort  = bind("zint.uleb128", optional: true);
+  / wedge nafPort   = bind("dqf.nafrho", optional: true);
+  / wedge coverPort = bind("dqf.lattice_cover", optional: true);
+  / wedge lexPort   = bind("dqf.kinematic_lexicon", optional: true);
+  / wedge bpPort    = bind("dqf.bare_prose", optional: true);
+  / wedge skinPort  = bind("dqf.domain_skin", optional: true);
+  / wedge wirePort  = bind("dqf.wire_ecc", optional: true);
+
+  @ anchor datum #@(0, 0) {
+    hop: 0,
+    prevTag16: 0,
+    segIdx: 0,
+    segCount: 1,
+    amp: 0,
+    dc: [0, 0],
+    gateMask: 0,
+    commitAnchor: false,
+    isQuestion: false,
+    isDirective: false,
+    hasNeg: false,
+    hasCond: false,
+    blindFence: true,
+    tokens: []
+  }
+
+  ^ incline HDR_AGENT_DB : int[219..219] (export: true) = 219;
+  ^ incline INT24_PRELOAD_CAP : int[8388607..8388607] (export: true) = 8388607;
+  ^ incline MAX_SEG_OPS : int[64..64] (export: true) = 64;
+  ^ incline MAX_SEG_COUNT : int[15..15] (export: true) = 15;
+  ^ incline MAX_GATE_MASK : int[1073741823..1073741823] = 1073741823;
+  ^ incline MAX_DC50 : int[1125899906842623..1125899906842623] = 1125899906842623;
+  ^ incline DB_REG_STATE : table = { registered: 0 };
+
+  ^ incline EXT_GLOSS_9 : table = {
+    "0": "frontal-wall",
+    "1": "threshold-gate",
+    "2": "ceiling-limit",
+    "3": "IF-guard",
+    "4": "UNLESS-guard",
+    "5": "BEFORE-guard",
+    "6": "AFTER-guard",
+    "7": "UNTIL-guard"
+  };
+  ^ incline EXT_GLOSS_15 : table = {
+    "0": "CLAMP",
+    "1": "BLOCK",
+    "2": "VENT",
+    "3": "DECOUPLE",
+    "4": "STRIP",
+    "5": "YIELD",
+    "6": "NOT",
+    "7": "WITHOUT"
+  };
+  ^ incline COND_WORD_SUB : table = {
+    "if": 3, "when": 3, "whenever": 3, "provided": 3, "once": 3, "whether": 3,
+    "unless": 4,
+    "before": 5, "prior": 5,
+    "after": 6,
+    "until": 7, "till": 7
+  };
+  ^ incline NEG_WORD_SUB : table = {
+    "not": 6, "never": 6, "neither": 6, "nor": 6, "no": 6,
+    "none": 6, "cannot": 6, "cant": 6, "don't": 6, "dont": 6, "nobody": 6, "nothing": 6,
+    "without": 7
+  };
+
+  init {
+    LET wOps = wirePort.ops;
+    IF (wOps && TYPEOF(wOps.registerFrame) == "function") {
+      SET DB_REG_STATE.registered = 1;
+      CALL wOps.registerFrame(HDR_AGENT_DB, {
+        encode: encodeSegmentFrame,
+        decode: unpackSegmentBytes
+      });
+    }
+  }
+
+  > gradient ensureDbRegistered (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET wOps = wirePort.ops;
+      IF (wOps && DB_REG_STATE.registered == 0 && TYPEOF(wOps.registerFrame) == "function") {
+        SET DB_REG_STATE.registered = 1;
+        CALL wOps.registerFrame(HDR_AGENT_DB, {
+          encode: encodeSegmentFrame,
+          decode: unpackSegmentBytes
+        });
+      }
+      RETURN wOps;
+    }
+  }
+
+  > gradient toSafeDcIntDb (params: ["v"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (TYPEOF(v) == "number") {
+        LET n = ASSERT_SAFE_INT(v, "wire.agent_0xdb.dc");
+        IF (ABS_INT(n) > MAX_DC50) {
+          RAISE_RANGE("0xDB S20 DC limb exceeds 50-bit linear envelope.");
+        }
+        RETURN CLEAN_ZERO(n);
+      }
+      IF (v && TYPEOF(v.bitLength) == "function") {
+        IF (v.bitLength() > 50) {
+          RAISE_RANGE("0xDB S20 DC limb exceeds 50-bit linear envelope.");
+        }
+        RETURN CLEAN_ZERO(TRUNC_INT(v.toNumber()));
+      }
+      LET parsed = PARSE_INT10(STR_VAL(v || "0"));
+      RETURN IS_NAN(parsed) ? 0 : CLEAN_ZERO(parsed);
+    }
+  }
+
+  > gradient normalizeTokensListDb (params: ["rawTokens"], role: "diverge_view", export: false) {
+    = MESH {
+      LET list = IS_ARRAY(rawTokens) ? rawTokens : [];
+      LET out = [];
+      FOR i IN 0 ..< list.length {
+        LET t = list[i] || {};
+        LET opVal = t.op != undefined ? ASSERT_SAFE_INT(t.op, "0xDB.token.op") : 0;
+        LET subVal = t.subRole != undefined ? ASSERT_SAFE_INT(t.subRole, "0xDB.token.subRole") : 0;
+        IF (opVal < 0 || opVal > 15 || subVal < 0 || subVal > 15) {
+          RAISE_RANGE("0xDB token nibble out of 0..15 bounds");
+        }
+        CALL out.push({ op: opVal & 15, subRole: subVal & 15 });
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient packTokensToAB (params: ["tokensIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET Wire = ensureDbRegistered();
+      IF (!Z || !Wire) {
+        RAISE_ERR("@dqf/agent-link wire packing requires @dqf/zint-wasm and @dqf/wire-ecc.");
+      }
+      LET tokens = normalizeTokensListDb(tokensIn);
+      IF (tokens.length > MAX_SEG_OPS) {
+        RAISE_RANGE("Single 0xDB segment accepts 0.." + MAX_SEG_OPS + " kinematic tokens.");
+      }
+      LET nibbles = Z.Z2;
+      LET rotorA = 1;
+      LET rotorB = 0;
+      FOR i IN 0 ..< tokens.length {
+        LET opId = tokens[i].op & 15;
+        LET subId = tokens[i].subRole & 15;
+        SET nibbles = nibbles.shl(8).add(Z.fromNum(SHL_I32(opId, 4) | subId));
+        LET pm = Wire.ROS_PRIMITIVES[opId] || Wire.ROS_PRIMITIVES[0];
+        LET gv = pm.gen;
+        LET nextRA = EUCLID_MOD(rotorA * gv[0] + 2 * rotorB * gv[1], 65537);
+        LET nextRB = EUCLID_MOD(rotorA * gv[1] + rotorB * gv[0], 65537);
+        SET rotorA = nextRA;
+        SET rotorB = nextRB;
+        IF (subId > 0) {
+          LET sG0 = subId + 2;
+          LET sRA = EUCLID_MOD(rotorA * sG0 + 2 * rotorB, 65537);
+          LET sRB = EUCLID_MOD(rotorA + rotorB * sG0, 65537);
+          SET rotorA = sRA;
+          SET rotorB = sRB;
+        }
+      }
+      LET aTrack = nibbles.shl(1).add(Z.Z1);
+      LET bTrack = Z.fromNum(rotorA).mulSmall(257).add(Z.fromNum(rotorB));
+      RETURN [aTrack, bTrack];
+    }
+  }
+
+  > gradient formatAgentTokensInSkin (params: ["codes", "subs", "optSkinId"], exportAs: "formatInSkin", role: "diverge_view") {
+    = MESH {
+      LET Wire = ensureDbRegistered();
+      LET Lex = lexPort.ops;
+      LET Skin = skinPort.ops;
+      LET skinId = optSkinId || (Skin && Skin.DEFAULT_SKIN) || "rosetta";
+      LET useSkin = BOOL_VAL(Skin && skinId != "rosetta");
+      LET items = [];
+      FOR i IN 0 ..< codes.length {
+        LET opId = codes[i] & 15;
+        LET subId = (subs[i] || 0) & 15;
+        LET subKey = STR_VAL(subId);
+        IF (opId == 0) {
+          CALL items.push(";");
+        } ELSE {
+          LET pm = (Wire && Wire.ROS_PRIMITIVES[opId]) || { kind: "noun", kin: "anchor", sym: "@" };
+          LET gloss = "";
+          IF (opId == 9 && subId >= 3 && HAS_KEY(EXT_GLOSS_9, subKey)) {
+            SET gloss = EXT_GLOSS_9[subKey];
+          } ELIF (opId == 15 && subId >= 6 && HAS_KEY(EXT_GLOSS_15, subKey)) {
+            SET gloss = EXT_GLOSS_15[subKey];
+          } ELIF (useSkin && TYPEOF(Skin.subGloss) == "function") {
+            SET gloss = pm.kind == "verb" ? Skin.subGloss(opId, subId, skinId).toUpperCase() : Skin.subGloss(opId, subId, skinId);
+          } ELIF (opId == 9 && HAS_KEY(EXT_GLOSS_9, subKey)) {
+            SET gloss = EXT_GLOSS_9[subKey];
+          } ELIF (opId == 15 && HAS_KEY(EXT_GLOSS_15, subKey)) {
+            SET gloss = EXT_GLOSS_15[subKey];
+          } ELIF (Lex) {
+            SET gloss = Lex.reverseGloss(opId, subId);
+          } ELSE {
+            SET gloss = pm.kind == "verb" ? pm.kin.toUpperCase() : pm.kin;
+          }
+          CALL items.push(pm.kind == "verb" ? gloss : ("[" + gloss + " " + pm.sym + "]"));
+        }
+      }
+      RETURN items.join(" ").split(" ;").join(";");
+    }
+  }
+
+  > gradient streamFormatInSkinDb (params: ["skinId"], role: "diverge_view", export: false) {
+    = MESH {
+      LET ctx = SELF_CTX();
+      RETURN ctx._metaPrefix + formatAgentTokensInSkin(ctx.codes, ctx.subs, skinId);
+    }
+  }
+
+  > gradient turnFormatInSkinDb (params: ["skinId"], role: "diverge_view", export: false) {
+    = MESH {
+      LET ctx = SELF_CTX();
+      RETURN formatAgentTokensInSkin(ctx._codes, ctx._subs, skinId);
+    }
+  }
+
+  > gradient renderAgentGloss (params: ["codes", "subs"], role: "diverge_view", export: false) {
+    = MESH {
+      LET Wire = ensureDbRegistered();
+      LET dslItems = [];
+      LET tokens = [];
+      FOR i IN 0 ..< codes.length {
+        LET opId = codes[i] & 15;
+        LET subId = (subs[i] || 0) & 15;
+        CALL tokens.push({ op: opId, subRole: subId });
+        IF (opId == 0) {
+          CALL dslItems.push(";");
+        } ELSE {
+          LET pm = (Wire && Wire.ROS_PRIMITIVES[opId]) || { kin: "anchor", sym: "@" };
+          CALL dslItems.push(pm.kin + "(" + pm.sym + ":" + subId + ")");
+        }
+      }
+      RETURN {
+        tokens: tokens,
+        gloss: formatAgentTokensInSkin(codes, subs, "rosetta"),
+        dsl: dslItems.join(" -> ").split("-> ; ->").join(" ; ")
+      };
+    }
+  }
+
+  > gradient computeDbTag16 (params: ["baseChiral16", "bytes"], role: "diverge_view", export: false) {
+    = MESH {
+      LET Wire = ensureDbRegistered();
+      LET crc = Wire.crc16CcittSlice(bytes, 3);
+      LET r65537 = 0;
+      LET r257 = 0;
+      FOR i IN 3 ..< bytes.length {
+        LET b = bytes[i] & 255;
+        SET r65537 = (r65537 * 131 + b) % 65537;
+        SET r257 = (r257 * 131 + b) % 257;
+      }
+      LET fk = ((r65537 & 65535) ^ SHL_I32(r257 & 255, 8)) & 65535;
+      RETURN TO_U32((baseChiral16 ^ crc ^ fk) & 65535);
+    }
+  }
+
+  > gradient normalizeSegmentSpec (params: ["spec"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (spec == undefined || spec == null || TYPEOF(spec) != "object" || IS_ARRAY(spec)) {
+        RAISE_TYPE("wire.agent_0xdb.encode expects a segment spec object");
+      }
+      LET hop = spec.hop != undefined ? ASSERT_SAFE_INT(spec.hop, "0xDB.hop") : 0;
+      IF (hop < 0 || hop > 3) {
+        RAISE_RANGE("0xDB Tick-3 (135 deg) violation: hop (" + hop + ") outside 0..3.");
+      }
+      LET segIdx = spec.segIdx != undefined ? ASSERT_SAFE_INT(spec.segIdx, "0xDB.segIdx") : 0;
+      LET segCount = spec.segCount != undefined ? ASSERT_SAFE_INT(spec.segCount, "0xDB.segCount") : 1;
+      IF (segCount < 1 || segCount > MAX_SEG_COUNT || segIdx < 0 || segIdx >= segCount) {
+        RAISE_RANGE("Invalid 0xDB segment bounds (" + segIdx + ":" + segCount + ").");
+      }
+      LET amp = spec.amp != undefined ? ASSERT_SAFE_INT(spec.amp, "0xDB.amp") : 0;
+      IF (amp < -20 || amp > 20) {
+        RAISE_RANGE("0xDB S20 amplitude (" + amp + ") outside signed int24 input rail -20..+20.");
+      }
+      LET dcPair = IS_ARRAY(spec.dc) ? spec.dc : [0, 0];
+      LET dcA = toSafeDcIntDb(dcPair[0]);
+      LET dcB = toSafeDcIntDb(dcPair[1]);
+      LET gateMask = spec.gateMask != undefined ? ASSERT_SAFE_INT(spec.gateMask, "0xDB.gateMask") : 0;
+      IF (gateMask < 0 || gateMask > MAX_GATE_MASK) {
+        RAISE_RANGE("0xDB gateMask out of 30-bit bounds.");
+      }
+      LET pTag = spec.prevTag16 != undefined ? ASSERT_SAFE_INT(spec.prevTag16, "0xDB.prevTag16") : 0;
+      IF (pTag < 0 || pTag > 65535) {
+        RAISE_RANGE("0xDB prevTag16 out of 16-bit bounds.");
+      }
+      RETURN {
+        hop: hop,
+        prevTag16: pTag & 65535,
+        segIdx: segIdx,
+        segCount: segCount,
+        amp: CLEAN_ZERO(amp),
+        dc: [dcA, dcB],
+        gateMask: gateMask,
+        commitAnchor: BOOL_VAL(spec.commitAnchor),
+        isQuestion: BOOL_VAL(spec.isQuestion),
+        isDirective: BOOL_VAL(spec.isDirective),
+        hasNeg: BOOL_VAL(spec.hasNeg),
+        hasCond: BOOL_VAL(spec.hasCond),
+        blindFence: BOOL_VAL(spec.blindFence),
+        tokens: normalizeTokensListDb(spec.tokens)
+      };
+    }
+  }
+
+  > gradient encodeSegmentFrame (params: ["specIn"], primary: "encode", export: false, role: "mesh") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET Naf = nafPort.ops;
+      LET Wire = ensureDbRegistered();
+      IF (!Z || !Naf || !Wire) {
+        RAISE_ERR("@dqf/agent-link requires zint, nafrho, and wire_ecc.");
+      }
+      LET s = normalizeSegmentSpec(specIn);
+      LET ab = packTokensToAB(s.tokens);
+      LET aTrack = ab[0];
+      LET bTrack = ab[1];
+
+      LET hopFlags = SHL_I32(s.hop & 3, 6) |
+        SHL_I32(s.commitAnchor ? 1 : 0, 5) |
+        SHL_I32(s.isQuestion ? 1 : 0, 4) |
+        SHL_I32(s.isDirective ? 1 : 0, 3) |
+        SHL_I32(s.hasNeg ? 1 : 0, 2) |
+        SHL_I32(s.hasCond ? 1 : 0, 1) |
+        (s.blindFence ? 1 : 0);
+
+      LET segByte = (SHL_I32(s.segIdx & 15, 4) | (s.segCount & 15)) & 255;
+      LET ampByte = (s.amp + 20) & 255;
+
+      LET bytes = [
+        HDR_AGENT_DB, 0, 0,
+        hopFlags & 255,
+        SHR_U32(s.prevTag16, 8) & 255,
+        s.prevTag16 & 255,
+        segByte,
+        ampByte
+      ];
+
+      LET fields = [
+        Z.ulebBrick.encode(Z.fromNum(s.dc[0])),
+        Z.ulebBrick.encode(Z.fromNum(s.dc[1])),
+        Z.ulebBrick.encode(Z.fromNum(s.gateMask)),
+        Z.ulebBrick.encode(aTrack),
+        Z.ulebBrick.encode(bTrack)
+      ];
+      FOR f IN 0 ..< fields.length {
+        LET u8 = fields[f];
+        FOR k IN 0 ..< u8.length {
+          CALL bytes.push(u8[k]);
+        }
+      }
+
+      LET baseChiral = Naf.tag16(aTrack, bTrack);
+      LET tag16 = computeDbTag16(baseChiral, bytes);
+      SET bytes[1] = SHR_U32(tag16, 8) & 255;
+      SET bytes[2] = tag16 & 255;
+      RETURN "0x" + Wire.bytesToHex(bytes);
+    }
+  }
+
+  > gradient unpackSegmentBytes (params: ["bytes"], exportAs: "unpackBytes", role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET Naf = nafPort.ops;
+      LET L02 = l02Port.ops;
+      LET Wire = ensureDbRegistered();
+      IF (!bytes || bytes.length < 13 || bytes[0] != HDR_AGENT_DB) {
+        RAISE_RANGE("Invalid 0xDB Duplex Agent-Bus header or frame length.");
+      }
+      LET wireTag16 = TO_U32(SHL_I32(bytes[1], 8) | bytes[2]);
+      LET hopFlags = bytes[3] & 255;
+      LET prevTag16 = TO_U32(SHL_I32(bytes[4], 8) | bytes[5]);
+      LET segByte = bytes[6] & 255;
+      LET ampByte = bytes[7] & 255;
+
+      LET segIdx = SHR_U32(segByte, 4) & 15;
+      LET segCount = segByte & 15;
+      IF (segCount < 1 || segIdx >= segCount) {
+        RAISE_RANGE("Corrupted 0xDB segment counter byte.");
+      }
+      IF (ampByte > 40) {
+        RAISE_RANGE("Corrupted 0xDB S20 amplitude byte (> 40).");
+      }
+      LET amp = CLEAN_ZERO(ampByte - 20);
+
+      LET dDcA = Z.ulebBrick.decodeAt(bytes, 8);
+      LET dDcB = Z.ulebBrick.decodeAt(bytes, dDcA.next);
+      LET dMask = Z.ulebBrick.decodeAt(bytes, dDcB.next);
+      LET dATrack = Z.ulebBrick.decodeAt(bytes, dMask.next);
+      LET dBTrack = Z.ulebBrick.decodeAt(bytes, dATrack.next);
+      IF (dBTrack.next != bytes.length) {
+        RAISE_RANGE("Trailing byte mismatch in 0xDB frame.");
+      }
+      IF (dMask.val.isNeg() || dMask.val.bitLength() > 30) {
+        RAISE_RANGE("Out-of-bounds 0xDB capability gateMask.");
+      }
+      LET dcAInt = toSafeDcIntDb(dDcA.val);
+      LET dcBInt = toSafeDcIntDb(dDcB.val);
+
+      LET aT = dATrack.val;
+      LET bT = dBTrack.val;
+      LET stream = Wire.decodeKinematicStreamFromAB(aT, bT);
+      IF (!stream.phaseVerified || !stream.dualNibble) {
+        RAISE_RANGE("Fermat-65537 Z[sqrt(2)] phase rotor mismatch on 0xDB frame.");
+      }
+      IF (stream.codes.length > MAX_SEG_OPS) {
+        RAISE_RANGE("0xDB segment exceeds 64-opcode ceiling.");
+      }
+
+      LET calcTag16 = computeDbTag16(Naf.tag16(aT, bT), bytes);
+      IF (calcTag16 != wireTag16) {
+        RAISE_RANGE(
+          "0xDB Chiral16 mismatch (wire #" +
+          wireTag16.toString(16).toUpperCase().padStart(4, "0") +
+          " != calc #" +
+          calcTag16.toString(16).toUpperCase().padStart(4, "0") +
+          ")."
+        );
+      }
+
+      LET hop = SHR_U32(hopFlags, 6) & 3;
+      LET commitAnchor = (SHR_U32(hopFlags, 5) & 1) != 0;
+      LET isQuestion = (SHR_U32(hopFlags, 4) & 1) != 0;
+      LET isDirective = (SHR_U32(hopFlags, 3) & 1) != 0;
+      LET hasNeg = (SHR_U32(hopFlags, 2) & 1) != 0;
+      LET hasCond = (SHR_U32(hopFlags, 1) & 1) != 0;
+      LET blindFence = (hopFlags & 1) != 0;
+      LET gateMask = dMask.val.toNumber();
+      LET ag = renderAgentGloss(stream.codes, stream.subs);
+      LET syr = (aT.bitLength() + bT.bitLength() <= 2048 && L02) ? L02.encodeFull(aT, bT, false) : null;
+      LET coverOps = coverPort.ops;
+      LET maskLbl = (coverOps && TYPEOF(coverOps.formatMaskBits) == "function")
+        ? coverOps.formatMaskBits(gateMask, "G")
+        : ("0x" + gateMask.toString(16).toUpperCase());
+      LET prevHex = prevTag16.toString(16).toUpperCase().padStart(4, "0");
+      LET codesCopy = COPY_INT_VEC(stream.codes);
+      LET subsCopy = COPY_INT_VEC(stream.subs);
+      LET bulletCh = CHAR_FROM_CODE(8226);
+      LET metaPrefix = "[prev:#" + prevHex + " | hop:" + hop + (commitAnchor ? "->#@(0,0)" : ":3") +
+        " | dc:(" + dcAInt + "," + dcBInt + ") | amp:" + amp + " | gates:" + maskLbl + "] ";
+
+      RETURN {
+        frameKind: "0xDB (Agent-Link Causal SISO " + bulletCh + " Hop " + hop + ":3 " + bulletCh + " Seg " + (segIdx + 1) + ":" + segCount + ")",
+        tag16: wireTag16,
+        prevTag16: prevTag16,
+        hop: hop,
+        commitAnchor: commitAnchor,
+        isQuestion: isQuestion,
+        isDirective: isDirective,
+        hasNeg: hasNeg,
+        hasCond: hasCond,
+        blindFence: blindFence,
+        segIdx: segIdx,
+        segCount: segCount,
+        amp: amp,
+        dc: [dcAInt, dcBInt],
+        gateMask: gateMask,
+        a: aT,
+        b: bT,
+        opsCount: syr ? syr.ops.length : -1,
+        exactText: null,
+        suiteSummary: null,
+        tokens: ag.tokens,
+        agentGloss: ag.gloss,
+        agentDsl: ag.dsl,
+        canonicalSpec: {
+          hop: hop,
+          prevTag16: prevTag16,
+          segIdx: segIdx,
+          segCount: segCount,
+          amp: amp,
+          dc: [dcAInt, dcBInt],
+          gateMask: gateMask,
+          commitAnchor: commitAnchor,
+          isQuestion: isQuestion,
+          isDirective: isDirective,
+          hasNeg: hasNeg,
+          hasCond: hasCond,
+          blindFence: blindFence,
+          tokens: ag.tokens
+        },
+        stream: {
+          phaseVerified: true,
+          dualNibble: true,
+          codes: codesCopy,
+          subs: subsCopy,
+          _metaPrefix: metaPrefix,
+          dsl: ag.dsl,
+          functional: stream.functional,
+          kinematic: stream.kinematic,
+          classified: metaPrefix + ag.gloss,
+          formatInSkin: streamFormatInSkinDb
+        }
+      };
+    }
+  }
+
+  > gradient unpackSegmentHex (params: ["hexOrBytes"], exportAs: "unpack", role: "diverge_view") {
+    = MESH {
+      IF (hexOrBytes INSTANCEOF Uint8Array) {
+        RETURN unpackSegmentBytes(hexOrBytes);
+      }
+      IF (TYPEOF(hexOrBytes) != "string") {
+        RAISE_TYPE("wire.agent_0xdb.decode expects a hex string or Uint8Array");
+      }
+      LET Wire = ensureDbRegistered();
+      RETURN unpackSegmentBytes(Wire.hexToBytes(hexOrBytes));
+    }
+  }
+
+  > gradient decodeSegmentCanonical (params: ["hexOrBytes"], primary: "decode", export: false, role: "diverge_view") {
+    = MESH {
+      RETURN unpackSegmentHex(hexOrBytes).canonicalSpec;
+    }
+  }
+
+  > gradient splitWhitespaceWordsDb (params: ["txt"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL(txt || "");
+      LET words = [];
+      LET n = s.length;
+      LET i = 0;
+      WHILE_BOUNDED (i < n, 65536) {
+        WHILE_BOUNDED (i < n && s.charCodeAt(i) <= 32, 65536) {
+          SET i = i + 1;
+        }
+        IF (i >= n) {
+          BREAK;
+        }
+        LET s0 = i;
+        WHILE_BOUNDED (i < n && s.charCodeAt(i) > 32, 65536) {
+          SET i = i + 1;
+        }
+        CALL words.push(s.slice(s0, i));
+      }
+      RETURN words;
+    }
+  }
+
+  > gradient splitTextIntoSafeChunks (params: ["cleanText"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL(cleanText || "");
+      LET clauses = [];
+      LET cur = "";
+      LET n = s.length;
+      LET i = 0;
+      WHILE_BOUNDED (i < n, 65536) {
+        LET cc = s.charCodeAt(i);
+        LET isTerm = cc == 46 || cc == 59 || cc == 33 || cc == 63;
+        IF (isTerm) {
+          WHILE_BOUNDED (i < n && (s.charCodeAt(i) == 46 || s.charCodeAt(i) == 59 || s.charCodeAt(i) == 33 || s.charCodeAt(i) == 63), 1024) {
+            SET cur = cur + s.charAt(i);
+            SET i = i + 1;
+          }
+          IF (i >= n || s.charCodeAt(i) <= 32) {
+            WHILE_BOUNDED (i < n && s.charCodeAt(i) <= 32, 4096) {
+              SET i = i + 1;
+            }
+            IF (cur.trim()) {
+              CALL clauses.push(cur.trim());
+            }
+            SET cur = "";
+          }
+        } ELSE {
+          SET cur = cur + s.charAt(i);
+          SET i = i + 1;
+        }
+      }
+      IF (cur.trim()) {
+        CALL clauses.push(cur.trim());
+      }
+
+      LET safeChunks = [];
+      FOR c IN 0 ..< clauses.length {
+        LET words = splitWhitespaceWordsDb(clauses[c]);
+        IF (words.length <= 28) {
+          CALL safeChunks.push(clauses[c]);
+        } ELSE {
+          FOR w IN 0 ..< words.length STEP 24 {
+            CALL safeChunks.push(words.slice(w, w + 24).join(" "));
+          }
+        }
+      }
+      RETURN safeChunks;
+    }
+  }
+
+  > gradient endsWithQuestionDb (params: ["clean"], role: "diverge_view", export: false) {
+    = MESH {
+      LET i = clean.length - 1;
+      WHILE_BOUNDED (i >= 0, 65536) {
+        LET cc = clean.charCodeAt(i);
+        IF (cc <= 32 || cc == 34 || cc == 39 || cc == 41 || cc == 8221 || cc == 8217) {
+          SET i = i - 1;
+        } ELSE {
+          RETURN cc == 63;
+        }
+      }
+      RETURN false;
+    }
+  }
+
+  > gradient stripOuterNonAlphaQuoteDb (params: ["rawWord"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL(rawWord || "");
+      LET lo = 0;
+      LET hi = s.length;
+      WHILE_BOUNDED (lo < hi, 1024) {
+        LET c0 = s.charCodeAt(lo);
+        LET ok0 = (c0 >= 65 && c0 <= 90) || (c0 >= 97 && c0 <= 122) || c0 == 39;
+        IF (ok0) { BREAK; }
+        SET lo = lo + 1;
+      }
+      WHILE_BOUNDED (hi > lo, 1024) {
+        LET c1 = s.charCodeAt(hi - 1);
+        LET ok1 = (c1 >= 65 && c1 <= 90) || (c1 >= 97 && c1 <= 122) || c1 == 39;
+        IF (ok1) { BREAK; }
+        SET hi = hi - 1;
+      }
+      RETURN s.slice(lo, hi).toLowerCase();
+    }
+  }
+
+  > gradient extractAgentTokens (params: ["rawText"], exportAs: "extractTokens", role: "mesh") {
+    = MESH {
+      LET Wire = ensureDbRegistered();
+      LET clean = STR_VAL(rawText || "").trim();
+      IF (!clean || !Wire || TYPEOF(Wire.encodeTextToRosetta) != "function") {
+        RETURN { tokens: [], isQuestion: false, isDirective: false, hasNeg: false, hasCond: false };
+      }
+
+      LET isQuestion = endsWithQuestionDb(clean);
+      LET isDirective = false;
+      LET hasNeg = false;
+      LET hasCond = false;
+      LET allTokens = [];
+      LET chunks = splitTextIntoSafeChunks(clean);
+
+      FOR c IN 0 ..< chunks.length {
+        LET chRes = Wire.encodeTextToRosetta(chunks[c], "kinematic_uleb");
+        IF (c == 0 && (chRes.flagsByte & 2) != 0) { SET isDirective = true; }
+        IF ((chRes.flagsByte & 1) != 0) { SET isQuestion = true; }
+        IF ((chRes.flagsByte & 4) != 0) { SET hasNeg = true; }
+        IF ((chRes.flagsByte & 8) != 0) { SET hasCond = true; }
+
+        LET speechWords = [];
+        FOR v IN 0 ..< chRes.visualTokens.length {
+          LET vt = chRes.visualTokens[v];
+          IF (vt.role == "speech") {
+            CALL speechWords.push(stripOuterNonAlphaQuoteDb(vt.raw));
+          }
+        }
+        LET spCursor = 0;
+
+        FOR k IN 0 ..< chRes.seqCodes.length {
+          LET opId = chRes.seqCodes[k] & 15;
+          LET subId = (chRes.seqSubs[k] || 0) & 15;
+          IF (opId == 9 && subId == 3 && spCursor < speechWords.length) {
+            LET sw9 = speechWords[spCursor];
+            SET spCursor = spCursor + 1;
+            IF (HAS_KEY(COND_WORD_SUB, sw9)) {
+              SET subId = COND_WORD_SUB[sw9];
+              SET hasCond = true;
+            }
+          } ELIF (opId == 15 && subId == 1 && spCursor < speechWords.length) {
+            LET sw15 = speechWords[spCursor];
+            IF (HAS_KEY(NEG_WORD_SUB, sw15)) {
+              SET subId = NEG_WORD_SUB[sw15];
+              SET spCursor = spCursor + 1;
+              SET hasNeg = true;
+            }
+          }
+          CALL allTokens.push({ op: opId, subRole: subId });
+        }
+        IF (c < chunks.length - 1 && allTokens.length > 0 && allTokens[allTokens.length - 1].op != 0) {
+          CALL allTokens.push({ op: 0, subRole: 0 });
+        }
+      }
+
+      WHILE_BOUNDED (allTokens.length > 0 && allTokens[allTokens.length - 1].op == 0, 4096) {
+        CALL allTokens.pop();
+      }
+      RETURN {
+        tokens: allTokens,
+        isQuestion: isQuestion,
+        isDirective: isDirective,
+        hasNeg: hasNeg,
+        hasCond: hasCond
+      };
+    }
+  }
+
+  > gradient packFlags7Db (params: ["seg"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN SHL_I32(seg.commitAnchor ? 1 : 0, 5) |
+        SHL_I32(seg.isQuestion ? 1 : 0, 4) |
+        SHL_I32(seg.isDirective ? 1 : 0, 3) |
+        SHL_I32(seg.hasNeg ? 1 : 0, 2) |
+        SHL_I32(seg.hasCond ? 1 : 0, 1) |
+        (seg.blindFence ? 1 : 0);
+    }
+  }
+
+  > gradient encodeZ12TurnPacket (params: ["unpackedSegments"], exportAs: "encodeZ12Turn", role: "mesh") {
+    = MESH {
+      LET lines = [];
+      FOR i IN 0 ..< unpackedSegments.length {
+        LET seg = unpackedSegments[i];
+        LET fl7 = packFlags7Db(seg);
+        CALL lines.push(
+          "[ @ (" + seg.hop + "," + seg.prevTag16 + ") -> (" + seg.dc[0] + "," + seg.dc[1] + ") : (" +
+          seg.amp + "," + seg.gateMask + ") => # (" + seg.segIdx + "," + seg.segCount + ") : (" +
+          seg.tag16 + "," + fl7 + ") -> # @ (0,0) . ]"
+        );
+        CALL lines.push(
+          "[ / (" + seg.a.toString(10) + "," + seg.b.toString(10) + ") : @ (" +
+          seg.segIdx + "," + seg.tag16 + ") -> # @ (0,0) . ]"
+        );
+      }
+      RETURN lines.join("\n");
+    }
+  }
+
+  > gradient extractParenPairsZ12 (params: ["lineStr"], role: "diverge_view", export: false) {
+    = MESH {
+      LET pairs = [];
+      LET n = lineStr.length;
+      LET i = 0;
+      WHILE_BOUNDED (i < n, 65536) {
+        LET openIdx = lineStr.indexOf("(", i);
+        IF (openIdx < 0) { BREAK; }
+        LET closeIdx = lineStr.indexOf(")", openIdx + 1);
+        IF (closeIdx < 0) { BREAK; }
+        LET inner = lineStr.slice(openIdx + 1, closeIdx);
+        LET commaIdx = inner.indexOf(",");
+        IF (commaIdx > 0) {
+          CALL pairs.push([inner.slice(0, commaIdx).trim(), inner.slice(commaIdx + 1).trim()]);
+        }
+        SET i = closeIdx + 1;
+      }
+      RETURN pairs;
+    }
+  }
+
+  > gradient decodeZ12TurnPacket (params: ["z12Text"], exportAs: "decodeZ12Turn", role: "diverge_view") {
+    = MESH {
+      LET Wire = ensureDbRegistered();
+      LET Z = zintPort.ops;
+      IF (!Wire || !Z) {
+        RAISE_ERR("decodeZ12Turn requires @dqf/wire-ecc and @dqf/zint-wasm.");
+      }
+      LET lint = Wire.lintZ12Packet(z12Text);
+      IF (!lint.valid) {
+        RAISE_RANGE("ZLQ-12 Lint Failure: " + lint.issues.join("; "));
+      }
+
+      LET rawLines = STR_VAL(z12Text || "").split("\n");
+      LET headers = [];
+      LET tracks = EMPTY_MAP();
+      FOR li IN 0 ..< rawLines.length {
+        LET ln = rawLines[li].trim();
+        IF (ln.length >= 8 && ln.charAt(0) == "[") {
+          LET bodyLead = ln.slice(1).trim();
+          LET pairs = extractParenPairsZ12(ln);
+          IF (bodyLead.charAt(0) == "@" && pairs.length >= 5) {
+            CALL headers.push({
+              hop: PARSE_INT10(pairs[0][0]),
+              prevTag16: PARSE_INT10(pairs[0][1]),
+              dc: [PARSE_INT10(pairs[1][0]), PARSE_INT10(pairs[1][1])],
+              amp: PARSE_INT10(pairs[2][0]),
+              gateMask: PARSE_INT10(pairs[2][1]),
+              segIdx: PARSE_INT10(pairs[3][0]),
+              segCount: PARSE_INT10(pairs[3][1]),
+              tag16: PARSE_INT10(pairs[4][0]),
+              flags7: PARSE_INT10(pairs[4][1])
+            });
+          } ELIF (bodyLead.charAt(0) == "/" && pairs.length >= 2) {
+            LET tSeg = PARSE_INT10(pairs[1][0]);
+            SET tracks[STR_VAL(tSeg)] = {
+              a: Z.fromDec(pairs[0][0]),
+              b: Z.fromDec(pairs[0][1]),
+              tag16: PARSE_INT10(pairs[1][1])
+            };
+          }
+        }
+      }
+      IF (!headers.length) {
+        RAISE_RANGE("Missing @dqf/agent-link causal ZLQ-12 header line.");
+      }
+
+      LET frames = [];
+      FOR i IN 0 ..< headers.length {
+        LET h = headers[i];
+        LET tr = tracks[STR_VAL(h.segIdx)];
+        IF (!tr || tr.tag16 != h.tag16) {
+          RAISE_RANGE("Missing or mismatched ZLQ-12 track line for segment " + h.segIdx + ".");
+        }
+        LET st = Wire.decodeKinematicStreamFromAB(tr.a, tr.b);
+        IF (!st.phaseVerified || !st.dualNibble) {
+          RAISE_RANGE("Fermat-65537 phase rotor mismatch in ZLQ-12 agent track.");
+        }
+        LET segTokens = [];
+        FOR k IN 0 ..< st.codes.length {
+          CALL segTokens.push({ op: st.codes[k] & 15, subRole: (st.subs[k] || 0) & 15 });
+        }
+        LET rebuiltHex = encodeSegmentFrame({
+          hop: h.hop,
+          prevTag16: h.prevTag16,
+          segIdx: h.segIdx,
+          segCount: h.segCount,
+          amp: h.amp,
+          dc: h.dc,
+          gateMask: h.gateMask,
+          commitAnchor: (SHR_U32(h.flags7, 5) & 1) != 0,
+          isQuestion: (SHR_U32(h.flags7, 4) & 1) != 0,
+          isDirective: (SHR_U32(h.flags7, 3) & 1) != 0,
+          hasNeg: (SHR_U32(h.flags7, 2) & 1) != 0,
+          hasCond: (SHR_U32(h.flags7, 1) & 1) != 0,
+          blindFence: (h.flags7 & 1) != 0,
+          tokens: segTokens
+        });
+        LET unp = unpackSegmentHex(rebuiltHex);
+        IF (unp.tag16 != h.tag16) {
+          RAISE_RANGE("ZLQ-12 causal Chiral16 mismatch on segment " + h.segIdx + ".");
+        }
+        CALL frames.push(rebuiltHex);
+      }
+      LET received = receiveTurn(frames, headers[0].prevTag16);
+      SET received.lint = lint;
+      SET received.frames = frames;
+      RETURN received;
+    }
+  }
+
+  > gradient sendTurn (params: ["rawTextOrTokens", "turnState", "opts"], role: "mesh") {
+    = MESH {
+      LET cfg = opts || {};
+      LET parsed = IS_ARRAY(rawTextOrTokens)
+        ? { tokens: normalizeTokensListDb(rawTextOrTokens), isQuestion: false, isDirective: false, hasNeg: false, hasCond: false }
+        : extractAgentTokens(rawTextOrTokens);
+      LET allTokens = parsed.tokens;
+      LET totalLen = allTokens.length;
+      IF (totalLen > MAX_SEG_OPS * MAX_SEG_COUNT) {
+        RAISE_RANGE("Agent plan (" + totalLen + " opcodes) exceeds 15-segment 960-opcode envelope.");
+      }
+
+      LET segCount = totalLen == 0 ? 1 : TRUNC_DIV(totalLen + MAX_SEG_OPS - 1, MAX_SEG_OPS);
+      LET rawAmp = cfg.amp != undefined ? TRUNC_INT(cfg.amp) : MIN_INT(20, MAX_INT(1, totalLen));
+      LET amp = CLAMP_INT(rawAmp, -20, 20);
+      LET commitAnchor = BOOL_VAL(cfg.commitAnchor);
+      LET blindFence = cfg.blindFence != false;
+      LET bpOps = bpPort.ops;
+      LET fenceTokens = (blindFence && TYPEOF(rawTextOrTokens) == "string" && bpOps && TYPEOF(bpOps.collectExclusionFence) == "function")
+        ? bpOps.collectExclusionFence(rawTextOrTokens, [])
+        : [];
+
+      LET tOps = turnPort.ops;
+      LET initSt = (turnState && TYPEOF(turnState) == "object" && !IS_ARRAY(turnState)) ? turnState : tOps.datum();
+      LET prevTagBefore = initSt.prevTag16 || 0;
+      LET stepped = turnPort.stepFwd({
+        state: initSt,
+        amp: amp,
+        commitAnchor: commitAnchor,
+        addGateMask: cfg.addGateMask || 0
+      });
+
+      LET frames = [];
+      LET unpackedSegs = [];
+      LET chainPrevTag = prevTagBefore;
+      LET lastTag16 = chainPrevTag;
+
+      FOR sIdx IN 0 ..< segCount {
+        LET slice = allTokens.slice(sIdx * MAX_SEG_OPS, (sIdx + 1) * MAX_SEG_OPS);
+        LET hex = encodeSegmentFrame({
+          hop: stepped.state.hop,
+          prevTag16: chainPrevTag,
+          segIdx: sIdx,
+          segCount: segCount,
+          amp: amp,
+          dc: stepped.state.dc,
+          gateMask: stepped.state.gateMask,
+          commitAnchor: commitAnchor,
+          isQuestion: parsed.isQuestion,
+          isDirective: parsed.isDirective,
+          hasNeg: parsed.hasNeg,
+          hasCond: parsed.hasCond,
+          blindFence: blindFence,
+          tokens: slice
+        });
+        LET unp = unpackSegmentHex(hex);
+        CALL frames.push(hex);
+        CALL unpackedSegs.push(unp);
+        SET chainPrevTag = unp.tag16;
+        SET lastTag16 = unp.tag16;
+      }
+
+      SET stepped.state.prevTag16 = lastTag16;
+      SET stepped.receipt.dTag16 = lastTag16 - prevTagBefore;
+      LET allCodes = [];
+      LET allSubs = [];
+      FOR t IN 0 ..< allTokens.length {
+        CALL allCodes.push(allTokens[t].op);
+        CALL allSubs.push(allTokens[t].subRole);
+      }
+
+      RETURN {
+        frames: frames,
+        state: stepped.state,
+        receipt: stepped.receipt,
+        tag16: lastTag16,
+        tagHex: lastTag16.toString(16).toUpperCase().padStart(4, "0"),
+        prevTag16: prevTagBefore,
+        prevTagHex: prevTagBefore.toString(16).toUpperCase().padStart(4, "0"),
+        segCount: segCount,
+        tokenCount: totalLen,
+        tokens: allTokens,
+        _codes: allCodes,
+        _subs: allSubs,
+        gloss: formatAgentTokensInSkin(allCodes, allSubs, "rosetta"),
+        formatInSkin: turnFormatInSkinDb,
+        fencedTokens: fenceTokens,
+        z12Packet: encodeZ12TurnPacket(unpackedSegs)
+      };
+    }
+  }
+
+  > gradient receiveTurn (params: ["framesIn", "expectedPrevTag16"], role: "diverge_view") {
+    = MESH {
+      LET list = IS_ARRAY(framesIn) ? framesIn : [framesIn];
+      IF (!list.length) {
+        RAISE_RANGE("Empty 0xDB frame list.");
+      }
+      LET combinedTokens = [];
+      LET allCodes = [];
+      LET allSubs = [];
+      LET curPrev = expectedPrevTag16;
+      LET first = null;
+      LET last = null;
+
+      FOR i IN 0 ..< list.length {
+        LET dec = unpackSegmentHex(list[i]);
+        IF (i == 0) { SET first = dec; }
+        SET last = dec;
+        IF (dec.segIdx != i || dec.segCount != list.length) {
+          RAISE_RANGE("Out-of-order or incomplete 0xDB segment (" + dec.segIdx + ":" + dec.segCount + ").");
+        }
+        IF (curPrev != undefined && curPrev != null && dec.prevTag16 != (TO_U32(curPrev) & 65535)) {
+          RAISE_RANGE(
+            "Broken causal Chiral16 chain at segment " +
+            i +
+            " (expected #" +
+            (TO_U32(curPrev) & 65535).toString(16).toUpperCase().padStart(4, "0") +
+            ")."
+          );
+        }
+        SET curPrev = dec.tag16;
+        FOR t IN 0 ..< dec.tokens.length {
+          CALL combinedTokens.push(dec.tokens[t]);
+          CALL allCodes.push(dec.tokens[t].op);
+          CALL allSubs.push(dec.tokens[t].subRole);
+        }
+      }
+
+      RETURN {
+        hop: last.hop,
+        commitAnchor: last.commitAnchor,
+        prevTag16: first.prevTag16,
+        tag16: last.tag16,
+        tagHex: last.tag16.toString(16).toUpperCase().padStart(4, "0"),
+        dc: last.dc,
+        amp: last.amp,
+        gateMask: last.gateMask,
+        segCount: list.length,
+        tokens: combinedTokens,
+        _codes: allCodes,
+        _subs: allSubs,
+        gloss: formatAgentTokensInSkin(allCodes, allSubs, "rosetta"),
+        formatInSkin: turnFormatInSkinDb
+      };
+    }
+  }
+
+  > gradient routeCoalition (params: ["agentRoster", "targetMask", "opts"], role: "mesh") {
+    = MESH {
+      LET coverOps = coverPort.ops;
+      IF (!coverOps) {
+        RAISE_ERR("routeCoalition requires @dqf/lattice-cover.");
+      }
+      LET cfg = opts || {};
+      RETURN coverOps.solveBitmaskCover({
+        candidates: agentRoster,
+        targetMask: targetMask,
+        maxK: cfg.maxK || 3,
+        minimalOnly: cfg.minimalOnly != false,
+        rankMode: cfg.rankMode || "rosetta",
+        conflicts: cfg.conflicts || []
+      });
+    }
+  }
+
+  ! breaker wire_agent_0xdb_proofs {
+    runtime_checks {
+      LET Z = zintPort.ops;
+      LET Wire = ensureDbRegistered();
+      IF (!Z || !Wire) {
+        RETURN true;
+      }
+
+      LET sampleSpec = {
+        hop: 2,
+        prevTag16: 10863,
+        segIdx: 0,
+        segCount: 1,
+        amp: -7,
+        dc: [30, -20],
+        gateMask: 11,
+        commitAnchor: false,
+        isQuestion: false,
+        isDirective: true,
+        hasNeg: true,
+        hasCond: true,
+        blindFence: true,
+        tokens: [{ op: 14, subRole: 0 }, { op: 6, subRole: 2 }, { op: 9, subRole: 5 }, { op: 15, subRole: 7 }]
+      };
+      LET hexSample = encodeSegmentFrame(sampleSpec);
+      LET recSpec = decodeSegmentCanonical(hexSample);
+      ASSERT(DEEP_EQ(recSpec, sampleSpec));
+
+      LET datum0 = turnPort.ops.datum();
+      LET txBefore = sendTurn("Validate incoming API payloads before writing records without exposing keys.", datum0, { addGateMask: 3 });
+      LET txAfter = sendTurn("Validate incoming API payloads after writing records; do not expose keys.", datum0, { addGateMask: 3 });
+      ASSERT(txBefore.tag16 != txAfter.tag16);
+      LET rxBefore = receiveTurn(txBefore.frames, 0);
+      LET rxAfter = receiveTurn(txAfter.frames, 0);
+      ASSERT(rxBefore.gloss.indexOf("BEFORE-guard") >= 0 && rxBefore.gloss.indexOf("WITHOUT") >= 0);
+      ASSERT(rxAfter.gloss.indexOf("AFTER-guard") >= 0 && rxAfter.gloss.indexOf("NOT") >= 0);
+
+      LET longTokens = [];
+      FOR k IN 0 ..< 75 {
+        CALL longTokens.push({ op: (k % 15) + 1, subRole: k & 3 });
+      }
+      LET txMulti = sendTurn(longTokens, txBefore.state, { amp: 9, addGateMask: 12 });
+      ASSERT(txMulti.segCount == 2 && txMulti.frames.length == 2);
+      LET rxMulti = receiveTurn(txMulti.frames, txBefore.tag16);
+      ASSERT(rxMulti.tokens.length == 75 && rxMulti.tokens[74].op == longTokens[74].op);
+
+      LET zMulti = decodeZ12TurnPacket(txMulti.z12Packet);
+      ASSERT(zMulti.lint.valid && zMulti.tokens.length == 75 && zMulti.tag16 == txMulti.tag16);
+
+      LET rawBytes = Wire.hexToBytes(txBefore.frames[0]);
+      FOR bIdx IN 0 ..< rawBytes.length {
+        FOR bit DOWN 7 ..= 0 {
+          LET corrupt = FROM_U8(rawBytes);
+          SET corrupt[bIdx] = corrupt[bIdx] ^ SHL_I32(1, bit);
+          LET healed = Wire.healWireBytes(corrupt);
+          ASSERT(!healed.alreadyValid);
+          ASSERT(Wire.bytesToHex(healed.healedBytes) == Wire.bytesToHex(rawBytes));
+        }
+      }
+    }
+  }
+  SEAL LEN:47791 | BLK:256 | CRC16:0xC643 | F257:217 | F65537:60077 | ECC62:FMMDQ2Aks9Lt29c0GMGXb0gd1TREdWDrDB3wDjY9an8ac1qa3203ix9CL0DG3Ai1Pa3nj20y1wQ8SeD5D5Ac8BK2Ja8Ue0zV4yq75N5gO0BFDNcAoq7zNC0G02z9vB62X2LrGmOGljC3xFE1ET752qEwPFGK1M7G31BSu4ub96D4Hy8teGQv4Az61B5eJ3h94uH9wxDHo1YlFrjE596nx45w7x8Ca197U9yQCK528eCySC4l6VA67T0JCGdE06zD7nAe2CXAFkmAsnFj83U45mb0iG90S4mT02w9Bj6ZWGB3Bn7EGSCqv29zAcY1Eh3l84VlDYk4VlBA95po5PgGxW3ki5ymFCR2oP5Mv4iq2T43UTB0RBtb5ew2p2A6N7iN6eU27AG49D6Y5rvCj21VY22Z3Ry4rb5X59uk8ZQAsJ5jPFfZGtx1aI9w5CamB7y2KwCG66OpBqr2U75Hr7fiFh376nEVM3Vi3Kx6nICPx9Re07j6Xv2JB59R30kDIx71Y4MWDERDdVB1h7wIAld4M0ABzBssA5ABfMFel5nA0y78RbBA5
+}

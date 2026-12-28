@@ -1,0 +1,883 @@
+-- ============================================================================
+-- src/dqf/music_song_producer.cart.dqf — 12-Bit PX1 Staged Multi-Track Producer, Psi_d Stitch & S20 QA (PX1)
+-- Keyway: PX1 [16384..20479] (4,096 states, 32/32 1-bit Chiral16 heal)
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, RAW_BLOCK == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.song_producer (
+  layer: 2,
+  kind: "codec",
+  out: "src/music_song_producer.js",
+  installer: "install_music_song_producer",
+  inPin: "xx1_spec",
+  outPin: "xx1_code",
+  legacyAlias: "songProducer",
+  rosetta: ["KERNEL", "L01", "L02", "S20", "S23", "S38"]
+) {
+  doc {
+    summary: "Bijective 12-bit (16384..20479) Staged Multi-Track Song Producer (Drum+Bass -> Rhythm -> Lead), L02 stepRev (Psi_d) Backward Destination Stitch & Pre-Release S20 4142 bps / CLASS-12 QA Auto-Fixer with 32-bit 1-bit self-healing PX1 hex codes.",
+    in: "{ passCount, drumBassGravity, rhythmGravity, leadGravityRole, fillStitchMode, qaStrictness }",
+    out: "12-bit domain-tagged integer descriptor (16384..20479) + PX1 Chiral16/CRC16 patch hex + produced multi-track SongPlan with QA receipt",
+    patch: {
+      prefix: "PX1",
+      base: 16384,
+      span: 4096,
+      fields: [
+        ["passCount", 2],
+        ["drumBassGravity", 2],
+        ["rhythmGravity", 2],
+        ["leadGravityRole", 2],
+        ["fillStitchMode", 2],
+        ["qaStrictness", 2]
+      ]
+    },
+    guards: [
+      "Preserve exact L01 section pulse sums (sum(mvtBoundaries) === targetPulses) and zero [A-Za-z] letters in ZLQ-12 packets across all 4096 PX1 states.",
+      "Enforce S20 4142 bps rhythmic density ceiling and CLASS-12 zero-detune consonance before release when passCount >= 2."
+    ]
+  }
+
+  uiSpec {
+    socketKind: "music_shaper",
+    title: "PX1 Multi-Pass Song Producer & QA",
+    patchPrefix: "PX1",
+    controls: [
+      { key: "passCount", label: "Producer Passes", kind: "range", bits: 2, min: 0, max: 3, def: 2 },
+      { key: "drumBassGravity", label: "Drum+Bass Lock", kind: "range", bits: 2, min: 0, max: 3, def: 0 },
+      { key: "rhythmGravity", label: "Rhythm Pocket", kind: "range", bits: 2, min: 0, max: 3, def: 0 },
+      { key: "leadGravityRole", label: "Lead Role", kind: "range", bits: 2, min: 0, max: 3, def: 0 },
+      { key: "fillStitchMode", label: "Psi_d Stitch", kind: "range", bits: 2, min: 0, max: 3, def: 0 },
+      { key: "qaStrictness", label: "S20 QA Guard", kind: "range", bits: 2, min: 0, max: 3, def: 1 }
+    ]
+  }
+
+  / wedge z2Port    = bind("z2.p0_quadrature");
+  / wedge l02Port   = bind("dqf.l02_tape");
+  / wedge s20Port   = bind("dqf.s20_damper");
+  / wedge mPort     = bind("dqf.music_lattice");
+  / wedge gravPort  = bind("dqf.gravity_cartridge");
+  / wedge genrePort = bind("dqf.genre_cartridge");
+
+  @ anchor datum #@(0, 0) {
+    passCount: 2,
+    drumBassGravity: 0,
+    rhythmGravity: 0,
+    leadGravityRole: 0,
+    fillStitchMode: 0,
+    qaStrictness: 1
+  }
+
+  ^ incline FILL_TAGS_8 : strList = [
+    "Tick-3 Fill !", "Psi_d Swell !", "AMMANN 3:2 !", "L01 Accel !",
+    "Chug Build !", "Pick-Scrape !", "Linear 3x !", "Fdbk Bloom !"
+  ];
+
+  ^ incline PRODUCER_PRESETS_6 : table (export: true) = [
+    {
+      id: "full_band_producer",
+      title: "3-Pass Full Band Producer + Dynamic Fill Arc + 4142 bps QA",
+      spec: { passCount: 2, drumBassGravity: 0, rhythmGravity: 0, leadGravityRole: 0, fillStitchMode: 0, qaStrictness: 1 }
+    },
+    {
+      id: "call_response_air",
+      title: "Deep Lead <-> Keys Call & Response + 3600 bps Open Air",
+      spec: { passCount: 3, drumBassGravity: 0, rhythmGravity: 0, leadGravityRole: 1, fillStitchMode: 0, qaStrictness: 2 }
+    },
+    {
+      id: "tight_riff_machine",
+      title: "Drum+Bass+Guitar Unison Riff Lock + Arena 3:2 / Accel Fills",
+      spec: { passCount: 2, drumBassGravity: 0, rhythmGravity: 1, leadGravityRole: 2, fillStitchMode: 3, qaStrictness: 1 }
+    },
+    {
+      id: "psi_reverse_cinematic",
+      title: "Psi_d StepRev Walking Bass + Open Wall + Reverse Swells",
+      spec: { passCount: 2, drumBassGravity: 3, rhythmGravity: 2, leadGravityRole: 1, fillStitchMode: 2, qaStrictness: 2 }
+    },
+    {
+      id: "funk_push_pocket",
+      title: "Syncopated Funk Bass Push + Off-Beat Upstrokes + Call/Resp",
+      spec: { passCount: 3, drumBassGravity: 1, rhythmGravity: 3, leadGravityRole: 0, fillStitchMode: 0, qaStrictness: 1 }
+    },
+    {
+      id: "raw_1pass_bypass",
+      title: "1-Pass Raw Streaming Draft (A/B Bypass Producer & QA)",
+      spec: { passCount: 0, drumBassGravity: 0, rhythmGravity: 0, leadGravityRole: 0, fillStitchMode: 1, qaStrictness: 0 }
+    }
+  ];
+
+  ^ incline PX1_ALLOWED_KEYS : table = {
+    code: 1,
+    passCount: 1,
+    drumBassGravity: 1,
+    rhythmGravity: 1,
+    leadGravityRole: 1,
+    fillStitchMode: 1,
+    qaStrictness: 1
+  };
+
+  > gradient checkPxFieldInt (params: ["s", "key", "defVal", "maxVal"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (!HAS_KEY(s, key) || s[key] == undefined) {
+        RETURN defVal;
+      }
+      LET n = ASSERT_SAFE_INT(s[key], "PX1." + key);
+      IF (n < 0 || n > maxVal) {
+        RAISE_RANGE("dqf.song_producer.encode: " + key + "=" + n + " outside [0.." + maxVal + "]");
+      }
+      RETURN n;
+    }
+  }
+
+  > gradient encodeProducer12 (params: ["specIn"], primary: "encode", role: "mesh") {
+    = MESH {
+      IF (TYPEOF(specIn) == "number") {
+        LET cNum = ASSERT_SAFE_INT(specIn, "PX1.encode");
+        IF (cNum < 16384 || cNum >= 20480) {
+          RAISE_RANGE("dqf.song_producer.encode: expected 16384..20479, got " + cNum);
+        }
+        RETURN CLEAN_ZERO(cNum);
+      }
+      IF (specIn == undefined || specIn == null) {
+        RETURN CLEAN_ZERO(16384 | 2 | SHL_I32(1, 10));
+      }
+      IF (TYPEOF(specIn) != "object" || IS_ARRAY(specIn)) {
+        RAISE_TYPE("dqf.song_producer.encode: expected PX1 spec object or integer code");
+      }
+      LET ks = MAP_KEYS(specIn);
+      FOR ki IN 0 ..< ks.length {
+        IF (!HAS_KEY(PX1_ALLOWED_KEYS, ks[ki])) {
+          RAISE_TYPE("dqf.song_producer.encode: unknown PX1 field '" + ks[ki] + "'");
+        }
+      }
+      IF (ks.length == 1 && HAS_KEY(specIn, "code")) {
+        LET cOnly = ASSERT_SAFE_INT(specIn.code, "PX1.encode.code");
+        IF (cOnly < 16384 || cOnly >= 20480) {
+          RAISE_RANGE("dqf.song_producer.encode: expected 16384..20479, got " + cOnly);
+        }
+        RETURN CLEAN_ZERO(cOnly);
+      }
+      LET pc = checkPxFieldInt(specIn, "passCount", 2, 3);
+      LET db = checkPxFieldInt(specIn, "drumBassGravity", 0, 3);
+      LET rg = checkPxFieldInt(specIn, "rhythmGravity", 0, 3);
+      LET lg = checkPxFieldInt(specIn, "leadGravityRole", 0, 3);
+      LET fs = checkPxFieldInt(specIn, "fillStitchMode", 0, 3);
+      LET qa = checkPxFieldInt(specIn, "qaStrictness", 1, 3);
+      RETURN CLEAN_ZERO(16384 | pc | SHL_I32(db, 2) | SHL_I32(rg, 4) | SHL_I32(lg, 6) | SHL_I32(fs, 8) | SHL_I32(qa, 10));
+    }
+  }
+
+  > gradient decodeProducer12 (params: ["codeIn"], role: "diverge_view") {
+    = MESH {
+      LET w = ASSERT_SAFE_INT(codeIn, "PX1.decode");
+      IF (w < 16384 || w >= 20480) {
+        RAISE_RANGE("dqf.song_producer.decode: expected 16384..20479, got " + codeIn);
+      }
+      LET v = w & 4095;
+      RETURN {
+        code: w,
+        passCount: v & 3,
+        drumBassGravity: SHR_U32(v, 2) & 3,
+        rhythmGravity: SHR_U32(v, 4) & 3,
+        leadGravityRole: SHR_U32(v, 6) & 3,
+        fillStitchMode: SHR_U32(v, 8) & 3,
+        qaStrictness: SHR_U32(v, 10) & 3
+      };
+    }
+  }
+
+  > gradient crc16Px (params: ["code16"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = 65535;
+      LET arr = [SHR_U32(code16, 8) & 255, code16 & 255];
+      FOR i IN 0 ..< 2 {
+        SET crc = crc ^ SHL_I32(arr[i], 8);
+        FOR b IN 0 ..< 8 {
+          IF ((crc & 32768) != 0) {
+            SET crc = (SHL_I32(crc, 1) ^ 4129) & 65535;
+          } ELSE {
+            SET crc = SHL_I32(crc, 1) & 65535;
+          }
+        }
+      }
+      RETURN (crc ^ 27961) & 65535;
+    }
+  }
+
+  > gradient byteToHex2Px (params: ["v"], role: "diverge_view", export: false) {
+    = MESH {
+      LET h = (v & 255).toString(16).toUpperCase();
+      RETURN h.length < 2 ? ("0" + h) : h;
+    }
+  }
+
+  > gradient isHex8Px (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (s.length != 8) { RETURN false; }
+      FOR i IN 0 ..< 8 {
+        LET cc = s.charCodeAt(i);
+        LET ok = (cc >= 48 && cc <= 57) || (cc >= 65 && cc <= 70);
+        IF (!ok) { RETURN false; }
+      }
+      RETURN true;
+    }
+  }
+
+  > gradient stripAlnumPx (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      LET out = "";
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF ((cc >= 48 && cc <= 57) || (cc >= 65 && cc <= 90)) {
+          SET out = out + s.charAt(i);
+        }
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient packPatchHex (params: ["codeOrSpec"], role: "diverge_view") {
+    = MESH {
+      LET c = encodeProducer12(codeOrSpec);
+      LET tag = crc16Px(c);
+      RETURN "PX1" +
+        byteToHex2Px(SHR_U32(c, 8) & 255) +
+        byteToHex2Px(c & 255) +
+        byteToHex2Px(SHR_U32(tag, 8) & 255) +
+        byteToHex2Px(tag & 255);
+    }
+  }
+
+  > gradient unpackAndHealPatchHex (params: ["hexIn"], role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(hexIn) != "string") {
+        RAISE_TYPE("PX1.unpackAndHealPatchHex: expected string wire (CLASS-39)");
+      }
+      LET s = stripAlnumPx(hexIn.trim().toUpperCase());
+      IF (s.slice(0, 3) == "PX1") { SET s = s.slice(3); }
+      IF (!isHex8Px(s)) {
+        RAISE_RANGE("Invalid PX1 producer patch hex (expected PX1 + 8 hex digits).");
+      }
+      LET bytes = NEW_U8(4);
+      FOR i IN 0 ..< 4 {
+        SET bytes[i] = PARSE_INT16(s.slice(i * 2, i * 2 + 2)) & 255;
+      }
+      LET c0 = (SHL_I32(bytes[0], 8) | bytes[1]) & 65535;
+      LET t0 = (SHL_I32(bytes[2], 8) | bytes[3]) & 65535;
+      IF (c0 >= 16384 && c0 < 20480 && crc16Px(c0) == t0) {
+        LET decP0 = decodeProducer12(c0);
+        RETURN { ok: true, valid: 1, healed: false, code: c0, spec: decP0, decoded: decP0, healedBit: -1, flippedBit: -1, hex: packPatchHex(c0) };
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mut = FROM_U8(bytes);
+        LET bIdx = SHR_U32(bit, 3);
+        SET mut[bIdx] = mut[bIdx] ^ SHL_I32(1, 7 - (bit & 7));
+        LET cm = (SHL_I32(mut[0], 8) | mut[1]) & 65535;
+        LET tm = (SHL_I32(mut[2], 8) | mut[3]) & 65535;
+        IF (cm >= 16384 && cm < 20480 && crc16Px(cm) == tm) {
+          LET decPm = decodeProducer12(cm);
+          RETURN { ok: true, valid: 1, healed: true, code: cm, spec: decPm, decoded: decPm, healedBit: bit, flippedBit: bit, hex: packPatchHex(cm) };
+        }
+      }
+      RAISE_RANGE("Unrecoverable multi-bit corruption in PX1 producer patch.");
+    }
+  }
+
+  > gradient decodePxPrimary (params: ["codeOrHex"], primary: "decode", export: false, role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(codeOrHex) == "string") {
+        RETURN unpackAndHealPatchHex(codeOrHex).spec;
+      }
+      RETURN decodeProducer12(codeOrHex);
+    }
+  }
+
+  > gradient getPresetById (params: ["id"], role: "diverge_view") {
+    = MESH {
+      FOR i IN 0 ..< PRODUCER_PRESETS_6.length {
+        IF (PRODUCER_PRESETS_6[i].id == id) {
+          RETURN PRODUCER_PRESETS_6[i];
+        }
+      }
+      RETURN PRODUCER_PRESETS_6[0];
+    }
+  }
+
+  > gradient circDist12000Px (params: ["a", "b"], role: "diverge_view", export: false) {
+    = MESH {
+      LET d = ABS_INT(a - b);
+      RETURN d < (12000 - d) ? d : (12000 - d);
+    }
+  }
+
+  > gradient toNumPlainPx (params: ["v"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (TYPEOF(v) == "number") { RETURN TRUNC_INT(v); }
+      RETURN PARSE_INT10(STR_VAL(v)) || 0;
+    }
+  }
+
+  > gradient chordHasRubWithRatio (params: ["chStage", "ratioPair"], role: "diverge_view", export: false) {
+    = MESH {
+      LET mOps = mPort.ops;
+      LET ch = chStage || { rootNum: 1, rootDen: 1, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] };
+      LET ivs = (IS_ARRAY(ch.intervals) && ch.intervals.length > 0)
+        ? ch.intervals
+        : [[1, 1], ch.minor ? [6, 5] : [5, 4], [3, 2]];
+      LET foldN = mOps.foldOctaveRatio(ratioPair[0], ratioPair[1]);
+      LET nc = mOps.centsTenthsFromRatio(foldN[0], foldN[1]);
+      FOR i IN 0 ..< ivs.length {
+        LET cf = mOps.foldOctaveRatio((ch.rootNum || 1) * ivs[i][0], (ch.rootDen || 1) * ivs[i][1]);
+        LET cc = mOps.centsTenthsFromRatio(cf[0], cf[1]);
+        LET cd = circDist12000Px(nc, cc);
+        LET above = (nc - cc + 12000) % 12000;
+        IF ((cd >= 160 && cd <= 890) || (above >= 450 && above <= 1380)) {
+          RETURN true;
+        }
+      }
+      RETURN false;
+    }
+  }
+
+  > gradient measureBarLoadBps (params: ["ph", "barNotes", "mainPad"], role: "diverge_view") {
+    = MESH {
+      LET bLen = MAX_INT(4, TRUNC_INT(ph.pulses || 8));
+      LET activeMask = ph.stemMask4 == undefined ? 15 : (ph.stemMask4 & 15);
+      LET leadHits = 0;
+      LET shortLeadHits = 0;
+      FOR i IN 0 ..< barNotes.length {
+        SET leadHits = leadHits + 1;
+        IF ((barNotes[i].durPulses || 1) == 1) {
+          SET shortLeadHits = shortLeadHits + 1;
+        }
+      }
+      LET rhyHits = 0;
+      LET accM = mainPad ? TRUNC_INT(mainPad.l02AccentMask || 0) : 0;
+      LET chgM = mainPad ? TRUNC_INT(mainPad.l02ChugMask || 0) : 0;
+      IF ((activeMask & 2) != 0) {
+        IF (mainPad && mainPad.rhythmCompRole == "open_wall") {
+          SET rhyHits = 2;
+        } ELSE {
+          IF (accM > 0 || chgM > 0) {
+            LET unionM = accM | chgM;
+            FOR b IN 0 ..< bLen {
+              IF ((SHR_U32(unionM, b) & 1) == 1) { SET rhyHits = rhyHits + 1; }
+            }
+          } ELSE {
+            SET rhyHits = ph.loud ? MAX_INT(2, TRUNC_DIV(bLen, 2)) : MAX_INT(2, TRUNC_DIV(bLen, 3));
+          }
+        }
+      }
+      LET bassHits = (activeMask & 4) != 0
+        ? (accM > 0 ? MAX_INT(2, rhyHits) : MAX_INT(2, TRUNC_DIV(bLen * 2, 3)))
+        : 0;
+      LET drumHits = (activeMask & 8) != 0 ? MAX_INT(2, TRUNC_DIV(bLen * 3, 4)) : 0;
+      LET rawUnits = shortLeadHits * 2 + (leadHits - shortLeadHits) + rhyHits + TRUNC_DIV(bassHits, 2) + TRUNC_DIV(drumHits, 2);
+      RETURN CLEAN_ZERO(MIN_INT(10000, TRUNC_DIV(rawUnits * 10000, bLen * 4)));
+    }
+  }
+
+  > gradient produceSongPlan (params: ["planObj", "producerCodeIn", "optGenreCode29"], role: "diverge_view") {
+    = MESH {
+      IF (!planObj || !IS_ARRAY(planObj.phrases) || !IS_ARRAY(planObj.events)) {
+        RETURN planObj;
+      }
+      LET l02Ops = l02Port.ops;
+      LET mOps = mPort.ops;
+      LET genreOps = genrePort.ops;
+      LET pCode = encodeProducer12(producerCodeIn == undefined ? 16898 : producerCodeIn);
+      LET cfg = decodeProducer12(pCode);
+      LET phrases = planObj.phrases;
+      LET events = planObj.events;
+      LET gCode29 = TRUNC_INT(optGenreCode29 != undefined ? optGenreCode29 : (planObj.genreCode29 || 0));
+      LET gCfg = gCode29 > 0 ? genreOps.decodeCartridge29(gCode29) : null;
+      LET degs = gCfg
+        ? genreOps.extractScaleDegrees(gCfg.scaleMask18)
+        : [{ ratio: [1, 1], centsTenths: 0 }, { ratio: [9, 8], centsTenths: 2039 }, { ratio: [5, 4], centsTenths: 3863 }, { ratio: [3, 2], centsTenths: 7020 }];
+      LET nDeg = MAX_INT(1, degs.length);
+
+      LET notesByPh = [];
+      LET padsByPh = [];
+      FOR pInit IN 0 ..< phrases.length {
+        CALL notesByPh.push([]);
+        CALL padsByPh.push([]);
+      }
+      FOR eIdx IN 0 ..< events.length {
+        LET ev0 = events[eIdx];
+        LET pIdx0 = TRUNC_INT(ev0.phraseIdx || 0);
+        IF (pIdx0 >= 0 && pIdx0 < phrases.length) {
+          IF (ev0.kind == "riff_note") {
+            CALL notesByPh[pIdx0].push(ev0);
+          } ELSE {
+            IF (ev0.kind == "chord_pad") { CALL padsByPh[pIdx0].push(ev0); }
+          }
+        }
+      }
+
+      IF (cfg.passCount == 0 || !planObj.useCyclicRiff) {
+        LET rawMaxLoad = 0;
+        FOR rp IN 0 ..< phrases.length {
+          LET ld0 = measureBarLoadBps(phrases[rp], notesByPh[rp], padsByPh[rp][0] || null);
+          IF (ld0 > rawMaxLoad) { SET rawMaxLoad = ld0; }
+        }
+        SET planObj.producerCode12 = pCode;
+        SET planObj.producerQa = {
+          producerCode12: pCode,
+          passes: 1,
+          reverseAnchors: 0,
+          pocketLocks: 0,
+          fillUpgrades: 0,
+          callResponseRests: 0,
+          mudThinned: 0,
+          registerLifts: 0,
+          cliffSmoothed: 0,
+          clashRepairs: 0,
+          peakLoadBps: rawMaxLoad,
+          totalFixes: 0,
+          summary: "1-Pass Raw Draft \u2022 Peak " + rawMaxLoad + " bps (QA Bypass)"
+        };
+        RETURN planObj;
+      }
+
+      LET reverseAnchors = 0;
+      LET pocketLocks = 0;
+      LET fillUpgrades = 0;
+      LET callResponseRests = 0;
+      LET mudThinned = 0;
+      LET registerLifts = 0;
+      LET cliffSmoothed = 0;
+      LET clashRepairs = 0;
+      LET removedEvents = 0;
+
+      FOR p1 IN 0 ..< phrases.length {
+        LET ph1 = phrases[p1];
+        LET bLen1 = MAX_INT(4, TRUNC_INT(ph1.pulses || 8));
+        LET mainPad1 = padsByPh[p1][0] || null;
+        LET notes1 = notesByPh[p1];
+        LET fullMask1 = SHL_I32(1, bLen1) - 1;
+        LET midSlot1 = FLOOR_SHR1(bLen1);
+
+        LET baseAcc = TRUNC_INT(ph1.l02AccentMask || 0) & fullMask1;
+        LET baseChg = TRUNC_INT(ph1.l02ChugMask || 0) & fullMask1;
+        IF (baseAcc == 0) { SET baseAcc = 1 | SHL_I32(1, midSlot1); }
+        IF (cfg.drumBassGravity == 0) {
+          SET baseAcc = baseAcc | 1;
+          SET pocketLocks = pocketLocks + 1;
+        } ELSE {
+          IF (cfg.drumBassGravity == 1) {
+            LET pushMid = MAX_INT(1, midSlot1 - 1);
+            LET pushEnd = MAX_INT(2, bLen1 - 1);
+            SET baseAcc = (baseAcc & (SHL_I32(1, midSlot1) ^ -1)) | 1 | SHL_I32(1, pushMid) | SHL_I32(1, pushEnd);
+            SET pocketLocks = pocketLocks + 1;
+          } ELSE {
+            IF (cfg.drumBassGravity == 2 && !ph1.isFillBar) {
+              SET baseAcc = 1 | SHL_I32(1, midSlot1);
+              IF (!ph1.loud) { SET baseChg = 0; }
+              SET pocketLocks = pocketLocks + 1;
+            } ELSE {
+              IF (cfg.drumBassGravity == 3) {
+                IF (mainPad1) { SET mainPad1.psiBassWalk = true; }
+                SET pocketLocks = pocketLocks + 1;
+              }
+            }
+          }
+        }
+        SET ph1.l02AccentMask = CLEAN_ZERO(baseAcc & fullMask1);
+        SET ph1.l02ChugMask = CLEAN_ZERO(baseChg & (ph1.l02AccentMask ^ -1) & fullMask1);
+        IF (mainPad1) {
+          SET mainPad1.l02AccentMask = ph1.l02AccentMask;
+          SET mainPad1.l02ChugMask = ph1.l02ChugMask;
+        }
+
+        LET ansMask1 = (ph1.l02AccentMask ^ -1) & fullMask1;
+        LET compRole1 = "pocket_answer";
+        IF (cfg.rhythmGravity == 1) {
+          SET compRole1 = "unison_lock";
+        } ELSE {
+          IF (cfg.rhythmGravity == 2) {
+            SET compRole1 = "open_wall";
+            SET ph1.l02ChugMask = 0;
+            IF (mainPad1) { SET mainPad1.l02ChugMask = 0; }
+          } ELSE {
+            IF (cfg.rhythmGravity == 3) { SET compRole1 = "upstroke_off"; }
+          }
+        }
+        IF (mainPad1) {
+          SET mainPad1.rhythmCompRole = compRole1;
+          SET mainPad1.rhythmAnswerMask = CLEAN_ZERO(ansMask1);
+        }
+
+        LET isLyricBar = notes1.length > 0 && BOOL_VAL(notes1[0].lyricProsody);
+        IF (!isLyricBar && notes1.length > 0) {
+          LET wantCallResp = (cfg.passCount >= 2 || cfg.leadGravityRole == 0 || cfg.leadGravityRole == 1);
+          IF (wantCallResp && !ph1.loud && !ph1.isFillBar && notes1.length >= (cfg.passCount == 3 ? 3 : 4)) {
+            LET hasRhyBedHere = (((ph1.stemMask4 == undefined ? 15 : ph1.stemMask4) & 2) != 0);
+            LET maxVerseDrops = (hasRhyBedHere && notes1.length >= 5) ? 2 : 1;
+            LET stopDrops = false;
+            FOR vd IN 0 ..< maxVerseDrops {
+              IF (!stopDrops) {
+                LET candDrop = -1;
+                FOR stepNi IN 0 ..< (notes1.length - 1) {
+                  LET ni = notes1.length - 1 - stepNi;
+                  IF (candDrop < 0) {
+                    LET rn = notes1[ni];
+                    LET rp = TRUNC_INT(rn.relPulse || 0);
+                    IF ((rn.durPulses || 1) == 1 && rp >= midSlot1 && !rn.anticipateNext && ((SHR_U32(ansMask1, rp) & 1) == 1 || rp >= bLen1 - 3)) {
+                      SET candDrop = ni;
+                    }
+                  }
+                }
+                IF (candDrop < 1) {
+                  SET stopDrops = true;
+                } ELSE {
+                  LET prevN = notes1[candDrop - 1];
+                  LET dropN = notes1[candDrop];
+                  IF (prevN && !prevN.palm && (prevN.relPulse + prevN.durPulses == dropN.relPulse)) {
+                    SET prevN.durPulses = MIN_INT(3, prevN.durPulses + 1);
+                  }
+                  SET dropN._removedByProducer = true;
+                  CALL notes1.splice(candDrop, 1);
+                  SET removedEvents = removedEvents + 1;
+                  SET callResponseRests = callResponseRests + 1;
+                }
+              }
+            }
+          }
+          IF ((cfg.leadGravityRole == 1 || cfg.qaStrictness == 3) && ph1.loud && STR_VAL(ph1.secKind || "").indexOf("chorus") == 0 && !ph1.isFillBar) {
+            LET firstN = notes1[0];
+            IF (firstN && TRUNC_INT(firstN.relPulse || 0) == 0 && !firstN.palm) {
+              IF (notes1.length >= 2 && TRUNC_INT(notes1[1].relPulse || 0) == 1 && (notes1[1].durPulses || 1) == 1) {
+                SET notes1[1]._removedByProducer = true;
+                CALL notes1.splice(1, 1);
+                SET removedEvents = removedEvents + 1;
+              }
+              IF ((firstN.durPulses || 1) < 2 && bLen1 >= 4 && (notes1.length < 2 || TRUNC_INT(notes1[1].relPulse || 99) >= 2)) {
+                SET firstN.durPulses = 2;
+              }
+            }
+          } ELSE {
+            IF (cfg.leadGravityRole == 2 && !ph1.loud && !ph1.isFillBar) {
+              FOR ui IN 1 ..< notes1.length {
+                LET un = notes1[ui];
+                LET urp = TRUNC_INT(un.relPulse || 0);
+                IF (urp > 0 && urp + 1 < bLen1 && (SHR_U32(ph1.l02AccentMask, urp) & 1) == 0 && (SHR_U32(ph1.l02AccentMask, urp - 1) & 1) == 1) {
+                  LET prevEnd = notes1[ui - 1].relPulse + (notes1[ui - 1].durPulses || 1);
+                  IF (prevEnd <= urp - 1) {
+                    SET un.relPulse = urp - 1;
+                    SET un.pulse = ph1.startPulse + un.relPulse;
+                    SET pocketLocks = pocketLocks + 1;
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      IF (phrases.length >= 2) {
+        FOR stepP2 IN 0 ..< (phrases.length - 1) {
+          LET p2 = phrases.length - 2 - stepP2;
+          LET ph2 = phrases[p2];
+          LET nxtPh2 = phrases[p2 + 1];
+          LET mainPad2 = padsByPh[p2][0] || null;
+          LET notes2 = notesByPh[p2];
+          LET nxtNotes2 = notesByPh[p2 + 1];
+          LET isSecBoundary = BOOL_VAL(ph2.isSectionEndBar || ph2.secKind != nxtPh2.secKind);
+          IF (isSecBoundary) {
+            IF (cfg.fillStitchMode != 1 && !planObj.fillExplicit) {
+              LET nxtKind = STR_VAL(nxtPh2.secKind || "");
+              LET chosenTr = ph2.transitionMode || 0;
+              IF (cfg.fillStitchMode == 0) {
+                IF (nxtKind == "chorus1") { SET chosenTr = 0; }
+                ELSE {
+                  IF (nxtKind == "prechorus") { SET chosenTr = 4; }
+                  ELSE {
+                    IF (nxtKind == "chorus2") { SET chosenTr = (p2 & 1) == 0 ? 5 : 1; }
+                    ELSE {
+                      IF (nxtKind == "verse1" || nxtKind == "verse2") { SET chosenTr = 6; }
+                      ELSE {
+                        IF (nxtKind == "bridge" || nxtKind == "breakdown") { SET chosenTr = 2; }
+                        ELSE {
+                          IF (nxtKind == "chorus3" || nxtKind == "climax") { SET chosenTr = 7; }
+                          ELSE {
+                            IF (nxtKind == "outro") { SET chosenTr = 3; }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              } ELSE {
+                IF (cfg.fillStitchMode == 2) {
+                  SET chosenTr = nxtKind == "chorus1" ? 0 : ((nxtKind == "chorus3" || nxtKind == "climax") ? 7 : 1);
+                } ELSE {
+                  IF (cfg.fillStitchMode == 3) {
+                    SET chosenTr = nxtKind == "chorus1" ? 0 : (nxtKind == "prechorus" ? 4 : ((p2 & 1) == 0 ? 2 : 3));
+                  }
+                }
+              }
+              IF (chosenTr != ph2.transitionMode) {
+                SET ph2.transitionMode = chosenTr;
+                IF (mainPad2) { SET mainPad2.transitionMode = chosenTr; }
+                SET fillUpgrades = fillUpgrades + 1;
+              }
+              LET bLen2 = MAX_INT(4, TRUNC_INT(ph2.pulses || 8));
+              LET hasAnticPad = padsByPh[p2].length > 1;
+              IF ((chosenTr == 0 || chosenTr == 5) && nxtPh2.loud && nxtKind.indexOf("chorus") == 0 && bLen2 >= 4) {
+                LET wantDrop = chosenTr == 5 ? 1 : 2;
+                SET ph2.stopTimeDrop = wantDrop;
+                IF (mainPad2) {
+                  SET mainPad2.stopTimeDrop = wantDrop;
+                  SET mainPad2.durPulses = MAX_INT(2, bLen2 - wantDrop);
+                }
+                LET n2Len = notes2.length;
+                FOR stepVd IN 0 ..< n2Len {
+                  LET vdIdx = n2Len - 1 - stepVd;
+                  LET vn = notes2[vdIdx];
+                  IF (!vn.lyricProsody) {
+                    IF (vn.relPulse >= bLen2 - wantDrop) {
+                      SET vn._removedByProducer = true;
+                      CALL notes2.splice(vdIdx, 1);
+                      SET removedEvents = removedEvents + 1;
+                    } ELSE {
+                      IF (vn.relPulse + vn.durPulses > bLen2 - wantDrop) {
+                        SET vn.durPulses = MAX_INT(1, (bLen2 - wantDrop) - vn.relPulse);
+                      }
+                    }
+                  }
+                }
+              } ELSE {
+                IF (chosenTr != 0 && chosenTr != 5 && ph2.stopTimeDrop > 0) {
+                  SET ph2.stopTimeDrop = 0;
+                  IF (mainPad2) {
+                    SET mainPad2.stopTimeDrop = hasAnticPad ? 1 : 0;
+                    SET mainPad2.durPulses = MAX_INT(2, bLen2 - (hasAnticPad ? 1 : 0));
+                  }
+                }
+              }
+              IF (ph2.isFillBar) {
+                SET ph2.dir = FILL_TAGS_8[chosenTr & 7] || "Tick-3 Fill !";
+              }
+            }
+
+            IF (notes2.length > 0 && !(notes2[0] && notes2[0].lyricProsody)) {
+              LET lastLead2 = notes2[notes2.length - 1];
+              IF (lastLead2 && !lastLead2.palm) {
+                LET nxtCh = nxtPh2.chordStage || { rootNum: 1, rootDen: 1 };
+                LET targetRatio = (nxtNotes2.length > 0 && nxtNotes2[0].ratio)
+                  ? nxtNotes2[0].ratio
+                  : [nxtCh.rootNum || 1, nxtCh.rootDen || 1];
+                LET revOp = (p2 & 3) + 1;
+                LET tOps = l02Ops.encodeFull(targetRatio[0] || 1, targetRatio[1] || 1, false).ops;
+                LET revRes = l02Ops.decodeFull([revOp].concat(tOps));
+                LET revA = toNumPlainPx(revRes.a) || 3;
+                LET revB = toNumPlainPx(revRes.b) || 2;
+                LET revDegIdx = gCfg ? genreOps.quantizePairToScale([revA, revB], gCfg.scaleMask18).degIdx : 0;
+                LET targetFold = mOps.foldOctaveRatio(targetRatio[0] || 1, targetRatio[1] || 1);
+                LET targetCents = mOps.centsTenthsFromRatio(targetFold[0], targetFold[1]);
+                LET bestLaunch = degs[revDegIdx] || degs[0];
+                LET bestLaunchScore = -99999;
+                FOR dl IN 0 ..< nDeg {
+                  LET candD = degs[dl];
+                  IF (!chordHasRubWithRatio(ph2.chordStage, candD.ratio)) {
+                    LET distToTarget = circDist12000Px(candD.centsTenths, targetCents);
+                    LET distToRev = ABS_INT(dl - revDegIdx) * 180;
+                    LET sc = 2400 - ABS_INT(distToTarget - 1900) - distToRev;
+                    IF (distToTarget < 120) { SET sc = sc - 500; }
+                    IF (sc > bestLaunchScore) {
+                      SET bestLaunchScore = sc;
+                      SET bestLaunch = candD;
+                    }
+                  }
+                }
+                SET lastLead2.ratio = [bestLaunch.ratio[0], bestLaunch.ratio[1]];
+                IF (ph2.transitionMode == 3 && ph2.secKind != "intro") {
+                  SET lastLead2.transitionSlide = true;
+                  SET lastLead2.octaveMul = 2;
+                  SET lastLead2.graceFromRatio = [degs[0].ratio[0], degs[0].ratio[1]];
+                }
+                SET reverseAnchors = reverseAnchors + 1;
+              }
+            }
+          }
+        }
+      }
+
+      LET maxBarLoadBps = 0;
+      LET loadCeiling = cfg.qaStrictness >= 2 ? 3600 : 4142;
+
+      IF (cfg.passCount >= 2) {
+        FOR p3 IN 0 ..< phrases.length {
+          LET ph3 = phrases[p3];
+          LET mainPad3 = padsByPh[p3][0] || null;
+          LET notes3 = notesByPh[p3];
+          LET isLyric3 = notes3.length > 0 && BOOL_VAL(notes3[0].lyricProsody);
+          LET loadHere = measureBarLoadBps(ph3, notes3, mainPad3);
+
+          IF (cfg.qaStrictness >= 1 && !ph3.isFillBar && !isLyric3 && loadHere > loadCeiling && notes3.length >= 4) {
+            LET mIdx = notes3.length - 1;
+            WHILE_BOUNDED (mIdx >= 1 && loadHere > loadCeiling && notes3.length > 2, 64) {
+              LET nCur = notes3[mIdx];
+              LET nPrv = notes3[mIdx - 1];
+              IF ((nCur.durPulses || 1) == 1 && (nPrv.durPulses || 1) == 1 && !nPrv.palm && (nPrv.relPulse + 1 == nCur.relPulse)) {
+                SET nPrv.durPulses = 2;
+                SET nCur._removedByProducer = true;
+                CALL notes3.splice(mIdx, 1);
+                SET removedEvents = removedEvents + 1;
+                SET mudThinned = mudThinned + 1;
+                SET loadHere = measureBarLoadBps(ph3, notes3, mainPad3);
+              }
+              SET mIdx = mIdx - 1;
+            }
+          }
+          IF (loadHere > maxBarLoadBps) { SET maxBarLoadBps = loadHere; }
+
+          LET mask4Here = ph3.stemMask4 == undefined ? 15 : (ph3.stemMask4 & 15);
+          IF (cfg.qaStrictness >= 2 && ph3.loud && mask4Here == 15 && !isLyric3 && notes3.length > 0) {
+            LET hasUpper = false;
+            LET bestHookNote = null;
+            FOR ri IN 0 ..< notes3.length {
+              LET rNote = notes3[ri];
+              LET rc = mOps.centsTenthsFromRatio(rNote.ratio[0], rNote.ratio[1]) + ((rNote.octaveMul || 1) > 1 ? 12000 : 0);
+              IF (rc >= 3600) { SET hasUpper = true; }
+              IF (!rNote.palm && (!bestHookNote || (rNote.durPulses || 1) > (bestHookNote.durPulses || 1))) {
+                SET bestHookNote = rNote;
+              }
+            }
+            IF (!hasUpper && bestHookNote) {
+              SET bestHookNote.octaveMul = 2;
+              SET registerLifts = registerLifts + 1;
+            }
+          }
+        }
+
+        LET prevMelodicNote = null;
+        FOR p4 IN 0 ..< phrases.length {
+          LET ph4 = phrases[p4];
+          LET notes4 = notesByPh[p4];
+          FOR qi IN 0 ..< notes4.length {
+            LET qEv = notes4[qi];
+            IF (!qEv._removedByProducer) {
+              LET qCh = qEv.chordStage || ph4.chordStage || { rootNum: 1, rootDen: 1 };
+              LET resolvedR = mOps.resolveMelodicRatioWithGravity(qEv.ratio, qCh, TRUNC_INT(qEv.relPulse || 0), qEv.durPulses || 1, BOOL_VAL(qEv.palm));
+              IF (!qEv.palm && chordHasRubWithRatio(qCh, resolvedR)) {
+                SET qEv.ratio = [qCh.rootNum || 1, qCh.rootDen || 1];
+                SET resolvedR = mOps.foldOctaveRatio(qEv.ratio[0], qEv.ratio[1]);
+                SET clashRepairs = clashRepairs + 1;
+              }
+              IF (qEv.harmonyRatio) {
+                LET hValid = mOps.resolveHarmonyRatioWithGravity(resolvedR, qEv.harmonyRatio, qCh);
+                IF (!hValid) {
+                  SET qEv.harmonyRatio = null;
+                  SET clashRepairs = clashRepairs + 1;
+                }
+              }
+              IF (!qEv.palm && !qEv.lyricProsody) {
+                LET curAbsC = mOps.centsTenthsFromRatio(resolvedR[0], resolvedR[1]) + ((qEv.octaveMul || 1) > 1 ? 12000 : 0);
+                IF (prevMelodicNote && cfg.qaStrictness >= 1) {
+                  LET roleStr = STR_VAL(qEv.role || "");
+                  LET intentionalOct = (roleStr.indexOf("octave") >= 0 || roleStr.indexOf("peak") >= 0 || roleStr.indexOf("slide") >= 0 || roleStr.indexOf("pinch") >= 0);
+                  IF (!intentionalOct && (qEv.durPulses || 1) == 1 && (qEv.octaveMul || 1) > 1 && (curAbsC - prevMelodicNote.absCents) > 13500) {
+                    SET qEv.octaveMul = 1;
+                    SET curAbsC = curAbsC - 12000;
+                    SET cliffSmoothed = cliffSmoothed + 1;
+                  }
+                }
+                SET prevMelodicNote = { absCents: curAbsC };
+              }
+            }
+          }
+        }
+      } ELSE {
+        FOR mp IN 0 ..< phrases.length {
+          LET mLd = measureBarLoadBps(phrases[mp], notesByPh[mp], padsByPh[mp][0] || null);
+          IF (mLd > maxBarLoadBps) { SET maxBarLoadBps = mLd; }
+        }
+      }
+
+      IF (removedEvents > 0) {
+        LET kept = [];
+        FOR ke IN 0 ..< events.length {
+          IF (!events[ke]._removedByProducer) { CALL kept.push(events[ke]); }
+        }
+        SET planObj.events = kept;
+      }
+
+      LET activePasses = cfg.passCount == 1 ? 2 : 3;
+      LET totalFixes = reverseAnchors + fillUpgrades + callResponseRests + mudThinned + registerLifts + cliffSmoothed + clashRepairs;
+      SET planObj.producerCode12 = pCode;
+      SET planObj.producerQa = {
+        producerCode12: pCode,
+        passes: activePasses,
+        reverseAnchors: CLEAN_ZERO(reverseAnchors),
+        pocketLocks: CLEAN_ZERO(pocketLocks),
+        fillUpgrades: CLEAN_ZERO(fillUpgrades),
+        callResponseRests: CLEAN_ZERO(callResponseRests),
+        mudThinned: CLEAN_ZERO(mudThinned),
+        registerLifts: CLEAN_ZERO(registerLifts),
+        cliffSmoothed: CLEAN_ZERO(cliffSmoothed),
+        clashRepairs: CLEAN_ZERO(clashRepairs),
+        peakLoadBps: CLEAN_ZERO(maxBarLoadBps),
+        totalFixes: CLEAN_ZERO(totalFixes),
+        summary: activePasses + "-Pass Phi<->Psi \u2022 " + reverseAnchors + " Psi_d Anchors \u2022 " + fillUpgrades + " Arc Fills \u2022 Peak " + maxBarLoadBps + " bps \u2022 " + (mudThinned + callResponseRests + registerLifts + cliffSmoothed + clashRepairs) + " QA Polishes"
+      };
+      RETURN planObj;
+    }
+  }
+
+  ! breaker px1_producer_and_keyspace_proofs {
+    runtime_checks {
+      FOR c IN 16384 ..< 20480 {
+        LET d = decodeProducer12(c);
+        ASSERT(d.code == c && encodeProducer12(d) == c);
+      }
+
+      LET pSample = encodeProducer12(PRODUCER_PRESETS_6[0].spec);
+      LET pxHex = packPatchHex(pSample);
+      LET rawB = NEW_U8(4);
+      FOR bi IN 0 ..< 4 {
+        SET rawB[bi] = PARSE_INT16(pxHex.slice(3 + bi * 2, 5 + bi * 2)) & 255;
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mut = FROM_U8(rawB);
+        LET bIdx = SHR_U32(bit, 3);
+        SET mut[bIdx] = mut[bIdx] ^ SHL_I32(1, 7 - (bit & 7));
+        LET bad = "PX1" + byteToHex2Px(mut[0]) + byteToHex2Px(mut[1]) + byteToHex2Px(mut[2]) + byteToHex2Px(mut[3]);
+        LET healed = unpackAndHealPatchHex(bad);
+        ASSERT(healed.healedBit == bit && healed.code == pSample && healed.hex == pxHex);
+      }
+
+      LET genreOps = genrePort.ops;
+      LET mockG = genreOps.encodeCartridge29(genreOps.GENRE_LIBRARY_9[0]);
+      LET mockPlan = {
+        useCyclicRiff: true,
+        genreCode29: mockG,
+        phrases: [
+          { idx: 1, secKind: "verse1", loud: false, pulses: 8, startPulse: 0, isFillBar: true, isSectionEndBar: true, transitionMode: 0, stopTimeDrop: 0, stemMask4: 15, l02AccentMask: 9, l02ChugMask: 4, chordStage: { rootNum: 8, rootDen: 5, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] }, dir: "Tick-3 Fill !" },
+          { idx: 2, secKind: "chorus1", loud: true, pulses: 8, startPulse: 8, isFillBar: false, isSectionEndBar: false, transitionMode: 0, stopTimeDrop: 0, stemMask4: 15, l02AccentMask: 17, l02ChugMask: 0, chordStage: { rootNum: 1, rootDen: 1, minor: true, intervals: [[1, 1], [6, 5], [3, 2]] }, dir: "Phi_s L_rad" }
+        ],
+        events: [
+          { kind: "riff_note", phraseIdx: 0, pulse: 0, relPulse: 0, durPulses: 2, ratio: [1, 1], octaveMul: 1, palm: false, chordStage: { rootNum: 8, rootDen: 5, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] } },
+          { kind: "riff_note", phraseIdx: 0, pulse: 4, relPulse: 4, durPulses: 2, ratio: [3, 2], octaveMul: 1, palm: false, chordStage: { rootNum: 8, rootDen: 5, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] } },
+          { kind: "chord_pad", phraseIdx: 0, pulse: 0, durPulses: 8, isFillBar: true, isSectionEndBar: true, stopTimeDrop: 0, chordStage: { rootNum: 8, rootDen: 5, minor: false, intervals: [[1, 1], [5, 4], [3, 2]] } },
+          { kind: "riff_note", phraseIdx: 1, pulse: 8, relPulse: 0, durPulses: 2, ratio: [3, 2], octaveMul: 1, palm: false, chordStage: { rootNum: 1, rootDen: 1, minor: true, intervals: [[1, 1], [6, 5], [3, 2]] } },
+          { kind: "chord_pad", phraseIdx: 1, pulse: 8, durPulses: 8, isFillBar: false, isSectionEndBar: false, stopTimeDrop: 0, chordStage: { rootNum: 1, rootDen: 1, minor: true, intervals: [[1, 1], [6, 5], [3, 2]] } }
+        ]
+      };
+      CALL produceSongPlan(mockPlan, pSample, mockG);
+      ASSERT(mockPlan.producerQa && mockPlan.producerQa.passes == 3 && mockPlan.producerQa.reverseAnchors >= 1 && mockPlan.phrases[0].stopTimeDrop == 2);
+
+      LET badCode = false;
+      TRY { CALL encodeProducer12(20480); } CATCH (e1) { SET badCode = e1 INSTANCEOF RangeError; }
+      ASSERT(badCode);
+
+      LET badNegZ = false;
+      TRY { CALL decodePxPrimary(NEG_ZERO_PROBE()); } CATCH (e2) { SET badNegZ = e2 INSTANCEOF RangeError; }
+      ASSERT(badNegZ);
+
+      LET badHex = false;
+      TRY { CALL unpackAndHealPatchHex("ZZ900000000"); } CATCH (e3) { SET badHex = e3 INSTANCEOF RangeError; }
+      ASSERT(badHex);
+    }
+  }
+  SEAL LEN:38594 | BLK:256 | CRC16:0xE09C | F257:63 | F65537:7876 | ECC62:1pvAkV7N10C20L97Wf0aG3xO8lJ2In6tRDjN2u419MFBs8uJCroDxc4woCFgFMP8W9DG367Y9v1DZm9Ig7O80wt1Sj3dHFR6GOW5VP9Ui0ZY5KOCWj7QF42E5t3GRA79E2OY1iUA4K0qtBRC4CQBfj9019Fw6sbDceGNU1z5CbsFIzBmJBLoEZx5b6ECQFFb6u97cE5wp4gk6BoE5x5FN7Tg8ep7aa7qDGI04zL3f58Aq5rV2js7ve9npDyn2MWBqCBJv9fKFVTCBgAd74i074Q3ZU5yAAwQBEK3v0GQLBZr21W3Lt9g2GEk3VpBuLGYU80m2ry9yxBkN8ti8cz9fU580BCU8sO3we4jM8oMCFL4QW19xC4N1Ho2zYA1hCACAu80nf5ya92Z1Q232d5JV5OC8ht7166Ka1Ye3140Ig2XSBoEAGGDwA0CxC1yEEe3kTBPo
+}

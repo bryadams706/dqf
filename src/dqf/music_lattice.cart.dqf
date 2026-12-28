@@ -1,0 +1,2814 @@
+-- ============================================================================
+-- src/dqf/music_lattice.cart.dqf - Pure v3 Zero-Raw-JS Harmonic Lattice & Drum Synth
+--
+-- Compiles to: src/music_lattice.js (dqf.music_lattice)
+-- Zero-Float Z[sqrt(2)] Harmonic Lattice, Audible Galois Otonal/Utonal Dual,
+-- 14-Step Shift-Square Cents Codec, 256-Slot L01 Plucked String, S20 Pell-(19601, 13860)
+-- Stereo int24 Synthesizer, AMMANN_239 Rhombic Polyrhythm, and Rosetta Motif Transducer.
+-- Invariants: RAW_BLOCK == 0, FloatLiteral == 0, ContinuousMath == 0, BigInt == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.music_lattice (
+  layer: 2,
+  kind: "codec",
+  out: "src/music_lattice.js",
+  installer: "install_music_lattice",
+  inPin: "z2_pitch_or_cents",
+  outPin: "cents_or_ratio",
+  legacyAlias: "music",
+  rosetta: ["KERNEL", "L01", "L02", "S17", "S20", "S27", "S38"]
+) {
+  doc {
+    summary: "Micro-Orbit zero-float harmonic lattice, 14-step integer cents, S20 plucked waveguide & AMMANN_239 rhombic drum.",
+    in: "[a, b] pitch coordinate or 7,801-stem Rosetta passage",
+    out: "Otonal/Utonal ratio + centsTenths, 48 kHz int24 stereo PCM, and zero-letter ZLQ-12 motif packet",
+    guards: [
+      "Single canonical resolveMelodicRatioWithGravity shared across wav, mid, Riff Audition & Riff Highway.",
+      "Phase-modulate hi-hat/ride clusters and stage all Q10 multiplications pairwise (CLASS-01)."
+    ]
+  }
+
+  / wedge z2Port   = bind("z2.p0_quadrature");
+  / wedge l02Port  = bind("dqf.l02_tape");
+  / wedge prngPort = bind("dqf.prng_weyl");
+  / wedge s20Port  = bind("dqf.s20_damper");
+  / wedge dspPort  = bind("dqf.dsp_filter");
+  / wedge distPort = bind("dqf.distortion_cartridge");
+  / wedge cymPort  = bind("dqf.cymbal_cartridge");
+  / wedge gwPort   = bind("dqf.guitar_waveguide");
+  / wedge fsPort   = bind("dqf.fourier_synth");
+  / wedge raPort   = bind("dqf.ref_amp");
+  / wedge lexPort  = bind("dqf.kinematic_lexicon", optional: true);
+  / wedge r5Port   = bind("wire.radix5_48", optional: true);
+  / wedge tfPort   = bind("dqf.tone_forge", optional: true);
+  / wedge rL01Lat  = rosetta_bind(L01.Unity4);
+
+  @ anchor datum #@(0, 0) [0, 0]
+
+  ^ incline SAMPLE_RATE  : int[48000..48000] (export: true) = 48000;
+  ^ incline INT24_MAX    : int[8388607..8388607] (export: true) = 8388607;
+  ^ incline CEIL_SQ53    : int[94906265..94906265] (export: true) = 94906265;
+  ^ incline PELL_SQ2_NUM : int[19601..19601] (export: true) = 19601;
+  ^ incline PELL_SQ2_DEN : int[13860..13860] (export: true) = 13860;
+
+  ^ incline HELIX_SIN_Q64 : intList = [
+       0,   25,   50,   75,  100,  125,  150,  175,
+     200,  224,  249,  273,  297,  321,  345,  369,
+     392,  415,  438,  460,  483,  505,  526,  548,
+     569,  590,  610,  630,  650,  669,  688,  706,
+     724,  742,  759,  775,  792,  807,  822,  837,
+     851,  865,  878,  891,  903,  915,  926,  936,
+     946,  955,  964,  972,  980,  987,  993,  999,
+    1004, 1009, 1013, 1016, 1019, 1021, 1023, 1024, 1024
+  ];
+
+  ^ incline CANONICAL_18 : table (export: true) = [
+    { name: "Unison (Pell \u03B5)",  pair: [1, 1],   ratio: [1, 1],   chiral: "unit" },
+    { name: "Diatonic Semitone",     pair: [16, 15], ratio: [16, 15], chiral: "tens" },
+    { name: "Minor Whole Tone",      pair: [10, 9],  ratio: [10, 9],  chiral: "pin" },
+    { name: "Major Whole Tone (~)",  pair: [9, 8],   ratio: [9, 8],   chiral: "pin" },
+    { name: "Septimal 3rd (S09)",    pair: [7, 6],   ratio: [7, 6],   chiral: "pin" },
+    { name: "Just Minor 3rd (L)",    pair: [6, 5],   ratio: [6, 5],   chiral: "left" },
+    { name: "Just Major 3rd (R)",    pair: [5, 4],   ratio: [5, 4],   chiral: "right" },
+    { name: "Perfect Fourth (*1)",   pair: [4, 3],   ratio: [4, 3],   chiral: "unit" },
+    { name: "Undecimal 4th (q=71)",  pair: [11, 8],  ratio: [11, 8],  chiral: "pin" },
+    { name: "Counter-Anchor &,",     pair: [24, 17], ratio: [24, 17], chiral: "tri" },
+    { name: "Lead-Arbor 8'",         pair: [17, 12], ratio: [17, 12], chiral: "tri" },
+    { name: "Perfect Fifth (*0)",    pair: [3, 2],   ratio: [3, 2],   chiral: "unit" },
+    { name: "Just Minor 6th (R)",    pair: [8, 5],   ratio: [8, 5],   chiral: "right" },
+    { name: "Just Major 6th (L)",    pair: [5, 3],   ratio: [5, 3],   chiral: "left" },
+    { name: "Harmonic 7th (q=41)",   pair: [7, 4],   ratio: [7, 4],   chiral: "pin" },
+    { name: "Minor 7th (T1)",        pair: [16, 9],  ratio: [16, 9],  chiral: "pin" },
+    { name: "Leading Tone @*7",      pair: [15, 8],  ratio: [15, 8],  chiral: "tens" },
+    { name: "Binary Octave",         pair: [2, 1],   ratio: [2, 1],   chiral: "unit" }
+  ];
+
+  ^ incline KEYSTONES_8 : table (export: true) = [
+    { idx: 0, wire: "0x10", q: 7,  track: [3, 1],  ratio: [3, 2],  title: "3rd Harmonic Fifth" },
+    { idx: 1, wire: "0x11", q: 17, track: [5, 2],  ratio: [5, 4],  title: "5th Harmonic Major 3rd" },
+    { idx: 2, wire: "0x12", q: 23, track: [5, 1],  ratio: [5, 2],  title: "Compound 5th Tenth" },
+    { idx: 3, wire: "0x13", q: 31, track: [7, 3],  ratio: [7, 6],  title: "Septimal Subminor 3rd (S09)" },
+    { idx: 4, wire: "0x14", q: 41, track: [7, 2],  ratio: [7, 4],  title: "7th Harmonic Barbershop 7th" },
+    { idx: 5, wire: "0x15", q: 47, track: [7, 1],  ratio: [9, 8],  title: "9th Harmonic Tone *(1,1)" },
+    { idx: 6, wire: "0x16", q: 71, track: [11, 5], ratio: [11, 8], title: "11th Harmonic Alphorn Fa" },
+    { idx: 7, wire: "0x17", q: 73, track: [9, 2],  ratio: [9, 4],  title: "9th Harmonic Major 9th" }
+  ];
+
+  ^ incline COIN_MULTIPLIERS : table (export: true) = [
+    { k: 1,  ratio: [1, 1], label: "Unison" },
+    { k: 2,  ratio: [2, 1], label: "Octave" },
+    { k: 3,  ratio: [3, 2], label: "Fifth" },
+    { k: 5,  ratio: [5, 4], label: "Maj 3rd" },
+    { k: 6,  ratio: [3, 2], label: "6->3:2" },
+    { k: 7,  ratio: [7, 4], label: "Harm 7th" },
+    { k: 15, ratio: [5, 3], label: "Maj 6th" },
+    { k: 21, ratio: [7, 3], label: "Sept 10th" },
+    { k: 35, ratio: [7, 5], label: "Sept Tri" }
+  ];
+
+  ^ incline ROSETTA_15 : table (export: true) = {
+    "1":  { op: 1,  sym: "_", name: "base",      kind: "noun", gen: [2, -1],  ratio: [1, 1],  role: "Substrate Floor / Chamber" },
+    "2":  { op: 2,  sym: "#", name: "lattice",   kind: "noun", gen: [3, 2],   ratio: [3, 2],  role: "Baseline Cycle / Equilibrium" },
+    "3":  { op: 3,  sym: "@", name: "anchor",    kind: "noun", gen: [17, 12], ratio: [5, 4],  role: "Stateful Agent / Custodian" },
+    "4":  { op: 4,  sym: "/", name: "wedge",     kind: "noun", gen: [4, 3],   ratio: [4, 3],  role: "45 deg Oblique Valve / Lever" },
+    "5":  { op: 5,  sym: "^", name: "incline",   kind: "noun", gen: [6, 4],   ratio: [5, 3],  role: "Stepped Load / Pressure Climb" },
+    "6":  { op: 6,  sym: "~", name: "spectrum",  kind: "noun", gen: [9, 8],   ratio: [9, 8],  role: "Wave Stream / Crosstalk Shear" },
+    "7":  { op: 7,  sym: ">", name: "gradient",  kind: "noun", gen: [15, 8],  ratio: [15, 8], role: "Forward Route / Vector Path" },
+    "8":  { op: 8,  sym: "!", name: "breaker",   kind: "noun", gen: [8, 6],   ratio: [7, 4],  role: "135 deg Tick-3 Safety Breaker" },
+    "9":  { op: 9,  sym: "|", name: "interface", kind: "noun", gen: [12, 8],  ratio: [16, 9], role: "0 deg Threshold Gate / Ceiling" },
+    "10": { op: 10, sym: "$", name: "becklin",   kind: "noun", gen: [-4, 3],  ratio: [6, 5],  role: "Passive Relief / Heat Sink" },
+    "11": { op: 11, sym: "=", name: "MESH",      kind: "verb", gen: [3, 2],   ratio: [3, 2],  role: "1:1 Phase-Lock / Align / Sync" },
+    "12": { op: 12, sym: "+", name: "TORQUE",    kind: "verb", gen: [6, 4],   ratio: [4, 3],  role: "90 deg Orthogonal Climb / Steer" },
+    "13": { op: 13, sym: "%", name: "LEVER",     kind: "verb", gen: [3, -2],  ratio: [5, 4],  role: "1716 bps Pilot Actuate / Open" },
+    "14": { op: 14, sym: "?", name: "DAMPER",    kind: "verb", gen: [-4, 3],  ratio: [9, 8],  role: "2426 bps Cushion Hold / Brace" },
+    "15": { op: 15, sym: "-", name: "DIVERGE",   kind: "verb", gen: [-7, 5],  ratio: [6, 5],  role: "180 deg Bleed / Bar / Sever" }
+  };
+
+  ^ incline SYM_TO_OP15 : table = {
+    "_": 1, "#": 2, "@": 3, "/": 4, "^": 5, "~": 6, ">": 7, "!": 8, "|": 9, "$": 10,
+    "=": 11, "+": 12, "%": 13, "?": 14, "-": 15
+  };
+
+  ^ incline ROS_DUAL_LEX : table = {
+    "vault": [1, 0], "chamber": [1, 0], "room": [1, 0], "range": [1, 0], "floor": [1, 0], "channel": [1, 13], "station": [1, 14], "corridor": [1, 0],
+    "clock": [2, 11], "lattice": [2, 0], "rule": [2, 0], "schedule": [2, 12], "cadence": [2, 0], "equilibrium": [2, 0], "harmony": [2, 0],
+    "partner": [3, 11], "partners": [3, 0], "lives": [3, 0], "custodian": [3, 0], "guard": [3, 14], "guards": [3, 14], "node": [3, 0], "nodes": [3, 0], "token": [3, 0], "anchor": [3, 14], "resolve": [3, 11],
+    "valve": [4, 0], "lever": [4, 13], "bypass": [4, 13], "clamp": [4, 15], "probe": [4, 13], "wedge": [4, 13], "advantage": [4, 0],
+    "pressure": [5, 12], "surge": [5, 12], "shear": [5, 15], "strain": [5, 12], "load": [5, 12], "menace": [5, 0], "resistance": [5, 0],
+    "stream": [6, 13], "streams": [6, 0], "wave": [6, 0], "signal": [6, 13], "payload": [6, 0], "telemetry": [6, 0], "crosstalk": [6, 0],
+    "route": [7, 13], "path": [7, 0], "track": [7, 14], "horizon": [7, 0], "vector": [7, 0], "vectors": [7, 0], "link": [7, 11],
+    "window": [8, 0], "deadline": [8, 0], "margin": [8, 0], "latch": [8, 13], "snap": [8, 15], "stroke": [8, 13],
+    "wall": [9, 0], "walls": [9, 0], "gate": [9, 0], "gateway": [9, 0], "threshold": [9, 0], "ceiling": [9, 0], "junction": [9, 0], "when": [9, 0], "before": [9, 0], "if": [9, 0],
+    "heat": [10, 12], "drain": [10, 15], "void": [10, 15], "rest": [10, 14], "silence": [10, 15], "sink": [10, 15], "entanglement": [10, 0],
+    "lock": [8, 11], "align": [0, 11], "sync": [0, 11], "synchronize": [0, 11], "couple": [3, 11], "unite": [0, 11], "mesh": [2, 11],
+    "advance": [5, 12], "climb": [5, 12], "climbs": [0, 12], "steer": [0, 12], "pivot": [4, 12], "build": [0, 12], "write": [0, 12], "escalate": [0, 12],
+    "open": [0, 13], "work": [3, 13], "works": [0, 13], "working": [0, 13], "unlatch": [0, 13], "slip": [4, 13], "actuate": [0, 13], "drive": [7, 13], "unlock": [0, 13],
+    "hold": [3, 14], "holds": [0, 14], "keep": [0, 14], "preserve": [0, 14], "verify": [0, 14], "validate": [0, 14], "inspect": [0, 14], "brace": [4, 14], "braces": [0, 14], "shield": [9, 14],
+    "bar": [9, 15], "bleed": [0, 15], "vent": [10, 15], "shed": [0, 15], "sever": [0, 15], "cut": [0, 15], "block": [9, 15], "drop": [10, 15], "traps": [0, 15], "force": [5, 12], "acts": [0, 13]
+  };
+
+  ^ incline ROS_DETS : table = {
+    "the": 1, "a": 1, "an": 1, "this": 1, "that": 1, "these": 1, "those": 1, "shared": 1, "frontal": 1, "excess": 1, "oblique": 1,
+    "sealed": 1, "lone": 1, "incoming": 1, "rival": 1, "charged": 1, "hostile": 1, "swift": 1, "terminal": 1, "durable": 1, "mutual": 1, "final": 1, "baseline": 1, "rising": 1, "two": 1
+  };
+
+  ^ incline ROS_MODALS : table = {
+    "to": 1, "will": 1, "must": 1, "can": 1, "shall": 1, "may": 1, "should": 1, "would": 1, "could": 1, "do": 1, "does": 1
+  };
+
+  ^ incline ROS_PASSAGES : table (export: true) = {
+    vault: "Inside a sealed vault, two partners lock shared streams into harmony while working to bar frontal walls. Midway along the route, rising shear and a deadline window force an advance; at the final junction, mutual resolve works a lever to align durable rest.",
+    valve: "When chamber pressure climbs toward the ceiling gate, open the bypass valve to bleed excess heat back to baseline equilibrium.",
+    standoff: "At the threshold gate, a lone guard braces against incoming load and holds rival vectors across a charged margin.",
+    sever: "Before hostile surge traps the corridor, a swift stroke acts to sever the link and cut entanglement at the terminal margin."
+  };
+
+  ^ incline SNARE_PROFILES_4 : table (export: true) = [
+    { id: 0, key: "seattle_arena_live", title: "0 - Seattle / Arena Deep Wood (380 ms Live Room)", durMs: 380, ghostMs: 114, baseHz: 172, snapHz: 58, besselHz: 348, rimHzA: 518, rimHzB: 658, rimGain: 185, shellMul: 16378, wireTau: 4650, svfCut: 296, wireGain: 550, monoPcm: false },
+    { id: 1, key: "crisp_maple_crack",  title: "1 - Crisp Maple & Brass Rim Crack (305 ms Studio)", durMs: 305, ghostMs: 106, baseHz: 216, snapHz: 54, besselHz: 354, rimHzA: 542, rimHzB: 658, rimGain: 272, shellMul: 16377, wireTau: 3050, svfCut: 342, wireGain: 525, monoPcm: false },
+    { id: 2, key: "tr707_pcm_tight",    title: "2 - Vintage TR-707 80s Tight PCM (148 ms Mono)", durMs: 148, ghostMs: 92, baseHz: 154, snapHz: 42, besselHz: 218, rimHzA: 282, rimHzB: 466, rimGain: 130, shellMul: 16375, wireTau: 1620, svfCut: 368, wireGain: 485, monoPcm: true },
+    { id: 3, key: "tight_piccolo_funk", title: "3 - Tight Dry Piccolo & Funk Pocket (182 ms)", durMs: 182, ghostMs: 98, baseHz: 194, snapHz: 62, besselHz: 338, rimHzA: 546, rimHzB: 682, rimGain: 225, shellMul: 16376, wireTau: 1920, svfCut: 376, wireGain: 500, monoPcm: false },
+    { id: 4, key: "sizzle_thick_room",  title: "4 - Sizzle-Thick Big Chest Room (480 ms Arena Slap)", durMs: 480, ghostMs: 118, baseHz: 162, snapHz: 64, besselHz: 324, rimHzA: 498, rimHzB: 642, rimGain: 215, shellMul: 16380, wireTau: 6150, svfCut: 282, wireGain: 565, monoPcm: false }
+  ];
+
+  > gradient toNum53Lat (params: ["v"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (TYPEOF(v) == "number") { RETURN CLEAN_ZERO(TRUNC_INT(v)); }
+      RETURN CLEAN_ZERO(PARSE_INT10(STR_VAL(v)) || 0);
+    }
+  }
+
+  > gradient sin256 (params: ["step"], role: "diverge_view") {
+    = MESH {
+      LET idx = ((TRUNC_INT(step) % 256) + 256) & 255;
+      LET q = SHR_U32(idx, 6);
+      LET r = idx & 63;
+      IF (q == 0) { RETURN HELIX_SIN_Q64[r]; }
+      IF (q == 1) { RETURN HELIX_SIN_Q64[64 - r]; }
+      IF (q == 2) { RETURN CLEAN_ZERO(-HELIX_SIN_Q64[r]); }
+      RETURN CLEAN_ZERO(-HELIX_SIN_Q64[64 - r]);
+    }
+  }
+
+  > gradient cos256 (params: ["step"], role: "diverge_view") {
+    = MESH {
+      RETURN sin256(TRUNC_INT(step) + 64);
+    }
+  }
+
+  > gradient sin16384 (params: ["phase14"], role: "diverge_view") {
+    = MESH {
+      LET p = phase14 & 16383;
+      LET idx = SHR_U32(p, 6);
+      LET frac = p & 63;
+      LET s0 = sin256(idx);
+      LET s1 = sin256(idx + 1);
+      RETURN s0 + TRUNC_DIV((s1 - s0) * frac, 64);
+    }
+  }
+
+  > gradient project3D (params: ["xQ", "yQ", "zQ", "yaw256", "pitch256", "cx", "cy"], role: "diverge_view") {
+    = MESH {
+      LET cyaw = cos256(yaw256);
+      LET syaw = sin256(yaw256);
+      LET cp = cos256(pitch256);
+      LET sp = sin256(pitch256);
+      LET rx = TRUNC_DIV(xQ * cyaw - yQ * syaw, 1024);
+      LET ry = TRUNC_DIV(xQ * syaw + yQ * cyaw, 1024);
+      LET rz = TRUNC_DIV(ry * sp + zQ * cp, 1024);
+      RETURN [cx + rx, cy - rz];
+    }
+  }
+
+  > gradient gcdIntLat (params: ["aIn", "bIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET a = ABS_INT(TRUNC_INT(aIn));
+      LET b = ABS_INT(TRUNC_INT(bIn));
+      WHILE_BOUNDED (b != 0, 128) {
+        LET t = a % b;
+        SET a = b;
+        SET b = t;
+      }
+      RETURN a || 1;
+    }
+  }
+
+  > gradient foldOctaveRatio (params: ["numIn", "denIn"], role: "diverge_view") {
+    = MESH {
+      LET num = ABS_INT(TRUNC_INT(numIn));
+      LET den = ABS_INT(TRUNC_INT(denIn));
+      IF (num == 0 || den == 0) { RETURN [0, 1]; }
+      WHILE_BOUNDED (num < den, 64) { SET num = num * 2; }
+      WHILE_BOUNDED (num >= 2 * den, 64) { SET den = den * 2; }
+      LET g = gcdIntLat(num, den);
+      RETURN [TRUNC_DIV(num, g), TRUNC_DIV(den, g)];
+    }
+  }
+
+  > gradient centsTenthsFromRatio (params: ["numIn", "denIn"], role: "diverge_view") {
+    = MESH {
+      LET f = foldOctaveRatio(numIn, denIn);
+      IF (f[0] == 0 || f[0] == f[1]) { RETURN 0; }
+      LET x = TRUNC_DIV(f[0] * 65536, f[1]);
+      LET bits = 0;
+      FOR i IN 0 ..< 14 {
+        SET x = TRUNC_DIV(x * x, 65536);
+        SET bits = bits * 2;
+        IF (x >= 131072) {
+          SET x = TRUNC_DIV(x, 2);
+          SET bits = bits + 1;
+        }
+      }
+      RETURN TRUNC_DIV(bits * 12000 + 8192, 16384);
+    }
+  }
+
+  > gradient ratioFromCentsTenths (params: ["ctIn"], role: "diverge_view") {
+    = MESH {
+      LET ct = ((TRUNC_INT(ctIn) % 12000) + 12000) % 12000;
+      LET lo = 10000;
+      LET hi = 20000;
+      FOR i IN 0 ..< 15 {
+        LET mid = TRUNC_DIV(lo + hi, 2);
+        IF (centsTenthsFromRatio(mid, 10000) < ct) {
+          SET lo = mid;
+        } ELSE {
+          SET hi = mid;
+        }
+      }
+      RETURN [TRUNC_DIV(lo + hi, 2), 10000];
+    }
+  }
+
+  > gradient fmtTenths (params: ["valTenths", "suffix"], role: "diverge_view") {
+    = MESH {
+      LET v = TRUNC_INT(valTenths);
+      LET sg = v < 0 ? "-" : "";
+      LET av = ABS_INT(v);
+      RETURN sg + TRUNC_DIV(av, 10) + "." + (av % 10) + (suffix || "");
+    }
+  }
+
+  > gradient resolveFallbackStemLat (params: ["w"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (HAS_KEY(ROS_DUAL_LEX, w)) { RETURN ROS_DUAL_LEX[w]; }
+      IF (w == "writing") { RETURN ROS_DUAL_LEX["write"]; }
+      IF (w.length > 4 && w.slice(w.length - 3) == "ing") {
+        LET s0 = w.slice(0, w.length - 3);
+        IF (HAS_KEY(ROS_DUAL_LEX, s0)) { RETURN ROS_DUAL_LEX[s0]; }
+        LET s1 = s0 + "e";
+        IF (HAS_KEY(ROS_DUAL_LEX, s1)) { RETURN ROS_DUAL_LEX[s1]; }
+      }
+      IF (w.length > 3 && w.slice(w.length - 1) == "s") {
+        LET s2 = w.slice(0, w.length - 1);
+        IF (HAS_KEY(ROS_DUAL_LEX, s2)) { RETURN ROS_DUAL_LEX[s2]; }
+      }
+      RETURN null;
+    }
+  }
+
+  > gradient pairToRatioInfo (params: ["aIn", "bIn"], role: "diverge_view") {
+    = MESH {
+      LET a = TRUNC_INT(aIn);
+      LET b = TRUNC_INT(bIn);
+      IF (a == 0 && b == 0) {
+        RETURN { isRest: true, utonal: false, num: 0, den: 1, centsTenths: 0, label: "#@(0,0) Rest" };
+      }
+      IF (b != 0 && ((a > 0 && b > 0) || (a < 0 && b < 0)) && ABS_INT(a) == 2 * ABS_INT(b)) {
+        RETURN { isRest: false, utonal: false, num: 2, den: 1, centsTenths: 12000, label: "2 : 1" };
+      }
+      IF (a == 0) {
+        RETURN { isRest: false, utonal: false, num: PELL_SQ2_NUM, den: PELL_SQ2_DEN, centsTenths: 6000, label: "\u221A2 : 1" };
+      }
+      IF (b == 0) {
+        RETURN { isRest: false, utonal: false, num: 1, den: 1, centsTenths: 0, label: "1 : 1" };
+      }
+      LET isUtonal = (a > 0 && b < 0) || (a < 0 && b > 0);
+      LET rawNum = isUtonal ? ABS_INT(b) : ABS_INT(a);
+      LET rawDen = isUtonal ? ABS_INT(a) : ABS_INT(b);
+      LET f = foldOctaveRatio(rawNum, rawDen);
+      RETURN {
+        isRest: false,
+        utonal: isUtonal,
+        num: f[0],
+        den: f[1],
+        centsTenths: centsTenthsFromRatio(f[0], f[1]),
+        label: f[0] + " : " + f[1] + (isUtonal ? " (U)" : "")
+      };
+    }
+  }
+
+  > gradient resolveMelodicRatioWithGravity (params: ["evRatio", "chStage", "relPulseIn", "durPIn", "forceParallel"], role: "diverge_view") {
+    = MESH {
+      LET evR = IS_ARRAY(evRatio) ? evRatio : [1, 1];
+      LET chS = chStage || { rootNum: 1, rootDen: 1 };
+      LET rNum = chS.rootNum || 1;
+      LET rDen = chS.rootDen || 1;
+      LET ints = (IS_ARRAY(chS.intervals) && chS.intervals.length >= 2)
+        ? chS.intervals
+        : [[1, 1], chS.minor ? [6, 5] : [5, 4], [3, 2]];
+      IF (forceParallel) {
+        LET parFold = foldOctaveRatio(evR[0] * rNum, evR[1] * rDen);
+        LET parCents = centsTenthsFromRatio(parFold[0], parFold[1]);
+        FOR pi IN 0 ..< ints.length {
+          LET pCt = foldOctaveRatio(rNum * ints[pi][0], rDen * ints[pi][1]);
+          LET pCtCents = centsTenthsFromRatio(pCt[0], pCt[1]);
+          LET pRaw = ABS_INT(parCents - pCtCents);
+          LET pDist = MIN_INT(pRaw, 12000 - pRaw);
+          IF (pDist >= 160 && pDist <= 1380) {
+            RETURN foldOctaveRatio(rNum, rDen);
+          }
+        }
+        RETURN parFold;
+      }
+      LET relPulse = TRUNC_INT(relPulseIn || 0);
+      LET durP = TRUNC_INT(durPIn || 1);
+      LET homeFold = foldOctaveRatio(evR[0], evR[1]);
+      LET homeCents = centsTenthsFromRatio(homeFold[0], homeFold[1]);
+      LET bestTone = null;
+      LET bestDist = 99999;
+      LET hasMicroDetune = false;
+      LET hasAvoidRub = false;
+      LET hasChordTritone = false;
+      FOR ti IN 0 ..< ints.length {
+        LET ctFold = foldOctaveRatio(rNum * ints[ti][0], rDen * ints[ti][1]);
+        LET ctCents = centsTenthsFromRatio(ctFold[0], ctFold[1]);
+        LET above = (homeCents - ctCents + 12000) % 12000;
+        LET circD = above <= 6000 ? above : (12000 - above);
+        IF (circD >= 160 && circD <= 1380) {
+          SET hasMicroDetune = true;
+          SET hasAvoidRub = true;
+        }
+        IF (circD >= 5620 && circD <= 6380) {
+          SET hasChordTritone = true;
+        }
+        IF (circD < bestDist) {
+          SET bestDist = circD;
+          SET bestTone = ctFold;
+        }
+      }
+      IF (bestTone) {
+        LET isDownbeat = relPulse == 0;
+        LET isRawTritone = (homeFold[0] == 17 && homeFold[1] == 12) || (homeFold[0] == 24 && homeFold[1] == 17) || (homeFold[0] == 7 && homeFold[1] == 5);
+        IF (
+          bestDist <= 420 ||
+          hasMicroDetune ||
+          hasAvoidRub ||
+          (hasChordTritone && (durP >= 2 || isDownbeat)) ||
+          (isDownbeat && bestDist <= 1450) ||
+          (isRawTritone && durP >= 2 && bestDist > 300)
+        ) {
+          RETURN bestTone;
+        }
+      }
+      RETURN homeFold;
+    }
+  }
+
+  > gradient resolveHarmonyRatioWithGravity (params: ["foldedLeadR", "rawHarmRatio", "chStage"], role: "diverge_view") {
+    = MESH {
+      IF (!rawHarmRatio || !IS_ARRAY(foldedLeadR)) { RETURN null; }
+      LET leadCents = centsTenthsFromRatio(foldedLeadR[0], foldedLeadR[1]);
+      LET chS = chStage || { rootNum: 1, rootDen: 1 };
+      LET rNum = chS.rootNum || 1;
+      LET rDen = chS.rootDen || 1;
+      LET ints = (IS_ARRAY(chS.intervals) && chS.intervals.length >= 2)
+        ? chS.intervals
+        : [[1, 1], chS.minor ? [6, 5] : [5, 4], [3, 2]];
+      LET cands = [rawHarmRatio, [5, 4], [6, 5], [4, 3], [3, 2]];
+      FOR ci IN 0 ..< cands.length {
+        LET cR = cands[ci];
+        IF (cR && cR[0] && cR[1]) {
+          LET rawTarget = foldOctaveRatio(foldedLeadR[0] * cR[0], foldedLeadR[1] * cR[1]);
+          LET snapped = resolveMelodicRatioWithGravity(rawTarget, chS, 0, 2, false);
+          LET hCents = centsTenthsFromRatio(snapped[0], snapped[1]);
+          LET dLeadRaw = ABS_INT(hCents - leadCents);
+          LET dLead = MIN_INT(dLeadRaw, 12000 - dLeadRaw);
+          IF (!(dLead < 2450 || (dLead >= 5550 && dLead <= 6450))) {
+            LET chordClash = false;
+            FOR ti IN 0 ..< ints.length {
+              LET ctF = foldOctaveRatio(rNum * ints[ti][0], rDen * ints[ti][1]);
+              LET ctC = centsTenthsFromRatio(ctF[0], ctF[1]);
+              LET dChRaw = ABS_INT(hCents - ctC);
+              LET dCh = MIN_INT(dChRaw, 12000 - dChRaw);
+              IF ((dCh >= 160 && dCh <= 1380) || (dCh >= 5620 && dCh <= 6380)) {
+                SET chordClash = true;
+              }
+            }
+            IF (!chordClash) {
+              LET hfOut = foldOctaveRatio(snapped[0] * foldedLeadR[1], snapped[1] * foldedLeadR[0]);
+              RETURN (hfOut[0] == 1 && hfOut[1] == 1) ? [2, 1] : hfOut;
+            }
+          }
+        }
+      }
+      RETURN null;
+    }
+  }
+
+  > gradient gatePulseWeight (params: ["op", "useLrad"], role: "diverge_view") {
+    = MESH {
+      IF (!useLrad) { RETURN 1; }
+      IF (op == 0) { RETURN 1; }
+      IF (op == 7) { RETURN 3; }
+      RETURN 2;
+    }
+  }
+
+  > gradient projectDc8PellQ10 (params: ["dcPair", "scaleNum"], role: "diverge_view") {
+    = MESH {
+      LET sc = TRUNC_INT(scaleNum || 44);
+      LET d0 = toNum53Lat(dcPair[0]);
+      LET d1 = toNum53Lat(dcPair[1]);
+      LET num = d0 * PELL_SQ2_DEN + d1 * PELL_SQ2_NUM;
+      RETURN TRUNC_DIV(num * sc, PELL_SQ2_DEN);
+    }
+  }
+
+  > gradient encodeOrbit53 (params: ["aIn", "bIn"], role: "diverge_view") {
+    = MESH {
+      LET a = TRUNC_INT(aIn);
+      LET b = TRUNC_INT(bIn);
+      CALL z2Port.ops.guardSq53(a, b);
+      LET cur = [a, b];
+      LET ops = [];
+      LET states = [];
+      LET crcV2 = 0;
+      LET dSnap = 0;
+      LET lspin = 0;
+      LET guard = 0;
+      WHILE_BOUNDED ((cur[0] != 0 || cur[1] != 0) && guard < 1024, 1025) {
+        LET before = [cur[0], cur[1]];
+        LET st = l02Port.stepFwd(before);
+        LET opCode = toNum53Lat(st.op);
+        CALL ops.push(opCode);
+        IF (opCode == 0) {
+          SET crcV2 = crcV2 + 1;
+        } ELSE {
+          IF (opCode >= 1 && opCode <= 4) {
+            SET dSnap = dSnap + 1;
+            IF (opCode >= 3) { SET lspin = lspin + 1; }
+          }
+        }
+        CALL states.push({ step: guard + 1, op: opCode, pair: before });
+        SET cur = [toNum53Lat(st.next[0]), toNum53Lat(st.next[1])];
+        SET guard = guard + 1;
+      }
+      CALL ops.push(7);
+      CALL states.push({ step: guard + 1, op: 7, pair: [0, 0] });
+      RETURN {
+        ops: ops,
+        states: states,
+        crcV2: crcV2,
+        dSnap: dSnap,
+        lRad: crcV2 + 2 * dSnap,
+        lspin: lspin,
+        reachedZero: (cur[0] == 0 && cur[1] == 0),
+        formatted: l02Port.ops.format(ops)
+      };
+    }
+  }
+
+  > gradient createPianoWaveguide256 (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET tbl = NEW_I32(256);
+      FOR m IN 0 ..< 256 {
+        LET p = m * 64;
+        LET harm = TRUNC_DIV(
+          sin16384(p) * 560 +
+          sin16384((p * 2) & 16383) * 290 +
+          sin16384((p * 3) & 16383) * 175 +
+          sin16384((p * 4) & 16383) * 104 +
+          sin16384((p * 5) & 16383) * 58 +
+          sin16384((p * 6) & 16383) * 32,
+          1024
+        );
+        SET tbl[m] = CLAMP_INT(harm, -1024, 1024);
+      }
+      RETURN tbl;
+    }
+  }
+
+  > gradient createPickupWaveguide256 (params: ["voiceIdx", "pickupModeIn", "optPickAngle", "optPickPosDelta"], role: "diverge_view") {
+    = MESH {
+      LET prngOps = prngPort.ops;
+      LET pickupMode = CLAMP_INT(TRUNC_INT(pickupModeIn == undefined ? 1 : pickupModeIn), 0, 2);
+      LET isUpstroke = TRUNC_INT(optPickAngle || 0) == 1;
+      LET pickDelta = CLAMP_INT(TRUNC_INT(optPickPosDelta || 0), -3, 3) * 3;
+      LET basePickPos = pickupMode == 1 ? 42 : (pickupMode == 2 ? 36 : 30);
+      LET pickPos = CLAMP_INT(basePickPos + (isUpstroke ? 6 : 0) + ((voiceIdx & 3) * 2) + pickDelta, 16, 78);
+      LET tri = NEW_I32(256);
+      FOR m IN 0 ..< 256 {
+        IF (m <= pickPos) {
+          SET tri[m] = -1024 + TRUNC_DIV(m * 2048, pickPos);
+        } ELSE {
+          SET tri[m] = 1024 - TRUNC_DIV((m - pickPos) * 2048, 256 - pickPos);
+        }
+      }
+      LET disp = NEW_I32(256);
+      FOR b IN 0 ..< 256 {
+        LET bm2 = tri[(b + 254) & 255];
+        LET bm1 = tri[(b + 255) & 255];
+        LET b0 = tri[b];
+        LET bp1 = tri[(b + 1) & 255];
+        LET bp2 = tri[(b + 2) & 255];
+        SET disp[b] = isUpstroke
+          ? TRUNC_DIV(bm2 + bm1 * 3 + b0 * 4 + bp1 * 3 + bp2, 12)
+          : FLOOR_DIV_POW2(bm1 + b0 * 2 + bp1, 4);
+      }
+      LET tbl = NEW_I32(256);
+      LET rawBuf = NEW_I32(256);
+      LET sumDC = 0;
+      FOR n IN 0 ..< 256 {
+        LET edgeVel = 0;
+        LET bodyFlux = disp[n] - disp[(n + 128) & 255];
+        IF (pickupMode == 1) {
+          LET cNeck = disp[n] - disp[(n + 192) & 255];
+          SET edgeVel = TRUNC_DIV(cNeck * 680 + bodyFlux * 344, 1024);
+        } ELSE {
+          IF (pickupMode == 2) {
+            LET cN = disp[n] - disp[(n + 192) & 255];
+            LET cM = disp[n] - disp[(n + 214) & 255];
+            SET edgeVel = TRUNC_DIV(FLOOR_SHR1(cN + cM) * 760 + bodyFlux * 264, 1024);
+          } ELSE {
+            LET bA = disp[n] - disp[(n + 222) & 255];
+            LET bB = disp[(n + 240) & 255] - disp[(n + 206) & 255];
+            SET edgeVel = TRUNC_DIV(FLOOR_SHR1(bA + bB) * 640 + bodyFlux * 384, 1024);
+          }
+        }
+        LET scaled = TRUNC_DIV(edgeVel * 620, 1024);
+        LET asym = scaled + TRUNC_DIV(scaled * scaled, 3584);
+        LET windJit = TRUNC_DIV(prngOps.weyl2378(257 + voiceIdx * 73, n) - 1189, 32);
+        LET wSample = asym + windJit;
+        SET rawBuf[n] = wSample;
+        SET sumDC = sumDC + wSample;
+      }
+      LET meanDC = TRUNC_DIV(sumDC, 256);
+      LET maxAbs = 1;
+      FOR c IN 0 ..< 256 {
+        SET rawBuf[c] = rawBuf[c] - meanDC;
+        LET aVal = ABS_INT(rawBuf[c]);
+        IF (aVal > maxAbs) { SET maxAbs = aVal; }
+      }
+      FOR k IN 0 ..< 256 {
+        SET tbl[k] = CLAMP_INT(TRUNC_DIV(rawBuf[k] * 940, maxAbs), -1024, 1024);
+      }
+      RETURN tbl;
+    }
+  }
+
+  > gradient stepSteelGuitarCycle (params: ["srcTbl", "dstTbl", "dampBps", "brightAlpha10", "optStiffQ10"], role: "diverge_view", export: false) {
+    = MESH {
+      LET damp = TRUNC_INT(dampBps || 9958);
+      LET alpha = CLAMP_INT(TRUNC_INT(brightAlpha10 || 128), 24, 360);
+      LET stiff = CLAMP_INT(TRUNC_INT(optStiffQ10 == undefined ? 28 : optStiffQ10), 0, 72);
+      LET stiffQ = stiff > 0 ? MAX_INT(2, FLOOR_DIV_POW2(stiff * stiff, 64)) : 0;
+      LET sumOut = 0;
+      FOR m IN 0 ..< 256 {
+        LET um2 = srcTbl[(m + 254) & 255];
+        LET um1 = srcTbl[(m + 255) & 255];
+        LET u0 = srcTbl[m];
+        LET up1 = srcTbl[(m + 1) & 255];
+        LET up2 = srcTbl[(m + 2) & 255];
+        LET disp = u0 + TRUNC_DIV((um1 + up1 - SHL_I32(u0, 1)) * alpha, 2048);
+        IF (stiff > 0) {
+          LET d3 = up2 - SHL_I32(up1, 1) + SHL_I32(um1, 1) - um2;
+          LET d4 = up2 - SHL_I32(up1, 2) + 6 * u0 - SHL_I32(um1, 2) + um2;
+          SET disp = disp + TRUNC_DIV(d3 * stiff - d4 * stiffQ, 1024);
+        }
+        LET y = TRUNC_DIV(disp * damp, 10000);
+        SET dstTbl[m] = y;
+        SET sumOut = sumOut + y;
+      }
+      LET meanShift = TRUNC_DIV(sumOut, 256);
+      IF (meanShift != 0) {
+        FOR z IN 0 ..< 256 {
+          SET dstTbl[z] = dstTbl[z] - meanShift;
+        }
+      }
+      RETURN dstTbl;
+    }
+  }
+
+  > gradient createBassWaveguide256 (params: ["freqTenthsIn"], role: "diverge_view") {
+    = MESH {
+      LET fT = CLAMP_INT(TRUNC_INT(freqTenthsIn || 734), 320, 2400);
+      LET tiltQ10 = CLAMP_INT(TRUNC_DIV((fT - 412) * 1024, 568), 0, 1024);
+      LET h1 = 680 - TRUNC_DIV(140 * tiltQ10, 1024);
+      LET h2 = 310 + TRUNC_DIV(130 * tiltQ10, 1024);
+      LET h3 = 180 + TRUNC_DIV(90 * tiltQ10, 1024);
+      LET h4 = 95 + TRUNC_DIV(35 * tiltQ10, 1024);
+      LET h5 = 36;
+      LET tbl = NEW_I32(256);
+      LET rawBuf = NEW_I32(256);
+      LET sumDC = 0;
+      FOR m IN 0 ..< 256 {
+        LET p = m * 64;
+        LET sig = TRUNC_DIV(
+          sin16384(p) * h1 +
+          sin16384((p * 2) & 16383) * h2 +
+          sin16384((p * 3) & 16383) * h3 +
+          sin16384((p * 4) & 16383) * h4 +
+          sin16384((p * 5) & 16383) * h5,
+          1448
+        );
+        SET rawBuf[m] = sig;
+        SET sumDC = sumDC + sig;
+      }
+      LET meanDC = TRUNC_DIV(sumDC, 256);
+      FOR k IN 0 ..< 256 {
+        SET tbl[k] = CLAMP_INT(rawBuf[k] - meanDC, -1024, 1024);
+      }
+      RETURN tbl;
+    }
+  }
+
+  > gradient createVocalGlottal256 (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET tbl = NEW_I32(256);
+      LET rawBuf = NEW_I32(256);
+      LET sumDC = 0;
+      FOR m IN 0 ..< 256 {
+        LET p = m * 64;
+        LET sig = TRUNC_DIV(
+          sin16384(p) * 520 +
+          sin16384((p * 2) & 16383) * 390 +
+          sin16384((p * 3) & 16383) * 270 +
+          sin16384((p * 4) & 16383) * 185 +
+          sin16384((p * 5) & 16383) * 128 +
+          sin16384((p * 6) & 16383) * 86 +
+          sin16384((p * 7) & 16383) * 56 +
+          sin16384((p * 8) & 16383) * 36,
+          1280
+        );
+        SET rawBuf[m] = sig;
+        SET sumDC = sumDC + sig;
+      }
+      LET meanDC = TRUNC_DIV(sumDC, 256);
+      FOR k IN 0 ..< 256 {
+        SET tbl[k] = CLAMP_INT(rawBuf[k] - meanDC, -1024, 1024);
+      }
+      RETURN tbl;
+    }
+  }
+
+  > gradient resolveAutoPickupModeLat (params: ["distCfg", "waveMode"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (distCfg) {
+        IF (distCfg.topology == 1 && distCfg.driveIdx <= 3) { RETURN 1; }
+        RETURN 0;
+      }
+      IF (waveMode == "chorus") { RETURN 2; }
+      IF (waveMode == "tube") { RETURN 1; }
+      RETURN 0;
+    }
+  }
+
+  > gradient createPluckedWaveguide256 (params: ["voiceIdx"], role: "diverge_view") {
+    = MESH {
+      LET prngOps = prngPort.ops;
+      LET tbl = NEW_I32(256);
+      FOR m IN 0 ..< 256 {
+        LET p = m * 64;
+        LET harm = TRUNC_DIV(
+          sin16384(p) * 480 +
+          sin16384((p * 2) & 16383) * 250 +
+          sin16384((p * 3) & 16383) * 160 +
+          sin16384((p * 4) & 16383) * 105 +
+          sin16384((p * 5) & 16383) * 70 +
+          sin16384((p * 6) & 16383) * 46 +
+          sin16384((p * 7) & 16383) * 30,
+          1024
+        );
+        LET pickJit = TRUNC_DIV(prngOps.weyl2378(257 + voiceIdx * 73, m) - 1189, 14);
+        SET tbl[m] = CLAMP_INT(harm + pickJit, -1024, 1024);
+      }
+      RETURN tbl;
+    }
+  }
+
+  > gradient stepWaveguideIntoL01 (params: ["srcTbl", "dstTbl", "dampBps"], role: "diverge_view") {
+    = MESH {
+      LET damp = TRUNC_INT(dampBps || 9920);
+      FOR m IN 0 ..< 256 {
+        LET u0  = srcTbl[m];
+        LET um1 = srcTbl[(m + 255) & 255];
+        LET up1 = srcTbl[(m + 1) & 255];
+        LET um2 = srcTbl[(m + 254) & 255];
+        LET disp = TRUNC_DIV(5858 * u0 + 2426 * um1 + 1005 * up1 + 711 * um2, 10000);
+        SET dstTbl[m] = TRUNC_DIV(disp * damp, 10000);
+      }
+      RETURN dstTbl;
+    }
+  }
+
+  > gradient stepWaveguideCycleL01 (params: ["tblIn"], role: "diverge_view") {
+    = MESH {
+      LET nxt = NEW_I32(256);
+      CALL stepWaveguideIntoL01(tblIn, nxt, 9920);
+      RETURN nxt;
+    }
+  }
+
+  > gradient renderStudioInstrumentInt24 (params: ["freqTenthsArr", "durationMs", "mode", "gainBps", "panBias", "optArtic"], role: "diverge_view", export: false) {
+    = MESH {
+      LET dspOps = dspPort.ops;
+      LET distOps = distPort.ops;
+      LET raOps = raPort.ops;
+      LET prngOps = prngPort.ops;
+      LET nSamples = MAX_INT(256, TRUNC_DIV(SAMPLE_RATE * durationMs, 1000));
+      LET pcmL = NEW_I32(nSamples);
+      LET pcmR = NEW_I32(nSamples);
+      LET nV = freqTenthsArr ? freqTenthsArr.length : 0;
+      IF (nV == 0) { RETURN { pcmL: pcmL, pcmR: pcmR, peak: 0 }; }
+      LET artic = optArtic || {};
+      IF (mode == "dqf_dist" || mode == "tube" || mode == "fuzz" || mode == "wall_fuzz" || mode == "palm" || mode == "chorus" || mode == "wah") {
+        LET isPalmGtr = BOOL_VAL(mode == "palm" || artic.palmMute);
+        LET isLegatoGtr = BOOL_VAL(!isPalmGtr && artic.legatoSlur);
+        LET hasExplicitDist = (artic.distCode != undefined && artic.distCode > 0);
+        LET distCfgGtr = (mode == "dqf_dist" || hasExplicitDist)
+          ? distOps.decodeDist13(artic.distCode || distOps.encodeDist13(distOps.DISTORTION_PRESETS_6[0]))
+          : null;
+        LET isCleanGtr = BOOL_VAL(!isPalmGtr && (mode == "chorus" || (distCfgGtr && distCfgGtr.topology == 1 && distCfgGtr.driveIdx <= 2)));
+        LET effDriveIdx = distCfgGtr
+          ? distCfgGtr.driveIdx
+          : (isCleanGtr ? 1 : (mode == "tube" ? 3 : (mode == "wall_fuzz" ? 6 : 5)));
+        LET isLeadMicGtr = BOOL_VAL(artic.isLeadMic || (!isCleanGtr && !isPalmGtr && nV == 1));
+        LET outGtr = raOps.renderIdealGuitarMikedInt24(freqTenthsArr, durationMs, {
+          palmMute: isPalmGtr,
+          legatoSlur: isLegatoGtr,
+          isClean: isCleanGtr,
+          isLeadMic: isLeadMicGtr,
+          driveIdx: effDriveIdx,
+          panBias: panBias,
+          gainBps: gainBps,
+          velQ10: CLAMP_INT(TRUNC_INT(artic.velQ10 || 900), 380, 1024),
+          slideFromTenths: artic.slideFromTenths > 0 ? TRUNC_INT(artic.slideFromTenths) : 0,
+          rollSamples: artic.rollSamples,
+          fretMute: BOOL_VAL(artic.fretMute),
+          fsCode12: artic.fsCode12,
+          vfCode12: artic.vfCode12
+        });
+        IF (mode == "dqf_dist" && TYPEOF(artic.tfCode12) == "number" && artic.tfCode12 >= 86016 && artic.tfCode12 < 90112) {
+          LET tfBlend = SHR_U32(TRUNC_INT(artic.tfCode12) - 86016, 10) & 3;
+          IF (tfBlend > 0 && tfPort && tfPort.ops) {
+            LET tmRes = tfPort.ops.applyToneMatchStereoInt24(outGtr.pcmL, outGtr.pcmR, artic.tfCode12);
+            IF (tmRes && tmRes.applied && tmRes.peak > 0) {
+              SET outGtr.peak = tmRes.peak;
+            }
+          }
+        }
+        RETURN outGtr;
+      }
+
+      LET isPiano = mode == "piano_grand";
+      LET isRhodes = mode == "ep_rhodes";
+      LET isChoir = mode == "vocal_choir";
+      LET rollStep = (isPiano || isRhodes)
+        ? (artic.rollSamples != undefined ? TRUNC_INT(artic.rollSamples) : (nV > 1 ? 320 : 0))
+        : 0;
+      LET velQ10 = CLAMP_INT(TRUNC_INT(artic.velQ10 || 900), 380, 1024);
+      LET phC = NEW_I32(nV);
+      LET phL = NEW_I32(nV);
+      LET phR = NEW_I32(nV);
+      LET incC = NEW_I32(nV);
+      LET onset = NEW_I32(nV);
+      LET hamEnv14 = NEW_I32(nV);
+      LET fastEnv14 = NEW_I32(nV);
+      LET slowEnv14 = NEW_I32(nV);
+      LET wgA = [];
+      LET wgB = [];
+      LET wgFlip = NEW_U8(nV);
+      LET wgDamp = isPiano ? 9974 : 9954;
+      LET baseTbl = isPiano ? createPianoWaveguide256() : (isChoir ? createVocalGlottal256() : null);
+      FOR v IN 0 ..< nV {
+        LET fTenthsV = MAX_INT(300, TRUNC_INT(freqTenthsArr[v] || 2200));
+        LET step = TRUNC_DIV(fTenthsV * 16777216, SAMPLE_RATE * 10);
+        SET incC[v] = step;
+        SET phL[v] = ((v + 1) * 2097152) & 16777215;
+        SET phR[v] = ((v + 2) * 3145728) & 16777215;
+        SET onset[v] = v * rollStep;
+        SET hamEnv14[v] = 16384;
+        SET fastEnv14[v] = 16384;
+        SET slowEnv14[v] = 16384;
+        IF (isPiano || isChoir) {
+          LET cpTbl = NEW_I32(256);
+          CALL cpTbl.set(baseTbl);
+          CALL wgA.push(cpTbl);
+          CALL wgB.push(NEW_I32(256));
+        }
+      }
+      LET atkSamples = isChoir
+        ? MAX_INT(24, MIN_INT(TRUNC_DIV(nSamples, 3), TRUNC_DIV(SAMPLE_RATE * 92, 1000)))
+        : MAX_INT(12, TRUNC_DIV(SAMPLE_RATE * (isPiano ? 3 : 4), 1000));
+      LET tailFade = MAX_INT(128, TRUNC_DIV(SAMPLE_RATE * (isChoir ? 42 : 20), 1000));
+      LET normDiv = nV <= 1 ? 1024 : (nV == 2 ? 1448 : (nV == 3 ? 1774 : 2048));
+      LET hammerSvfL = { bp: 0, lp: 0, hp: 0 };
+      LET hammerSvfR = { bp: 0, lp: 0, hp: 0 };
+      LET choirF1L = { bp: 0, lp: 0, hp: 0 };
+      LET choirF2L = { bp: 0, lp: 0, hp: 0 };
+      LET choirF3L = { bp: 0, lp: 0, hp: 0 };
+      LET choirF1R = { bp: 0, lp: 0, hp: 0 };
+      LET choirF2R = { bp: 0, lp: 0, hp: 0 };
+      LET choirF3R = { bp: 0, lp: 0, hp: 0 };
+      LET breathEnv14 = 16384;
+      LET rhodesDcAccL = 0;
+      LET rhodesDcAccR = 0;
+      LET firRing = NEW_I32(8);
+      LET firPtr = 0;
+      LET dcA = 0;
+      LET dcB = 0;
+      LET rngPick = 2271560481;
+      LET panL = panBias < 0 ? 1024 : (panBias > 0 ? 780 : 960);
+      LET panR = panBias > 0 ? 1024 : (panBias < 0 ? 780 : 960);
+      LET vibRamp = MAX_INT(1, TRUNC_DIV(SAMPLE_RATE * 185, 1000));
+      LET peak = 0;
+
+      FOR i IN 0 ..< nSamples {
+        LET sumL = 0;
+        LET sumR = 0;
+        LET maxHam14 = 0;
+        LET vibPpm = 0;
+        IF (isChoir) {
+          LET cVibDelay = TRUNC_DIV(SAMPLE_RATE * 85, 1000);
+          IF (i > cVibDelay) {
+            LET cAge = i - cVibDelay;
+            LET cScale10 = cAge < vibRamp ? TRUNC_DIV(cAge * 1024, vibRamp) : 1024;
+            SET vibPpm = FLOOR_DIV_POW2(sin256(TRUNC_DIV(cAge * 1340, SAMPLE_RATE) & 255) * cScale10, 1024);
+          }
+        }
+        FOR k IN 0 ..< nV {
+          LET localI = i - onset[k];
+          IF (localI >= 0) {
+            LET vAtk10 = localI < atkSamples ? TRUNC_DIV(localI * 1024, atkSamples) : 1024;
+            LET h14 = hamEnv14[k];
+            IF (h14 > maxHam14) { SET maxHam14 = h14; }
+            LET cInc = incC[k];
+            LET lInc = cInc - MAX_INT(1, FLOOR_DIV_POW2(cInc, isChoir ? 512 : 2048));
+            LET rInc = cInc + MAX_INT(1, FLOOR_DIV_POW2(cInc, isChoir ? 256 : 1024));
+            IF (vibPpm != 0) {
+              LET dInc = TRUNC_DIV(cInc * vibPpm, 122880);
+              SET cInc = cInc + dInc;
+              SET lInc = lInc + dInc;
+              SET rInc = rInc + dInc;
+            }
+            LET pC = SHR_U32(phC[k], 10) & 16383;
+            LET pL = SHR_U32(phL[k], 10) & 16383;
+            LET pR = SHR_U32(phR[k], 10) & 16383;
+            LET vSigL = 0;
+            LET vSigR = 0;
+            IF (isPiano) {
+              LET tbl = wgFlip[k] == 0 ? wgA[k] : wgB[k];
+              LET iC = SHR_U32(pC, 6);
+              LET fC = pC & 63;
+              LET sC = tbl[iC] + TRUNC_DIV((tbl[(iC + 1) & 255] - tbl[iC]) * fC, 64);
+              LET iL = SHR_U32(pL, 6);
+              LET fL = pL & 63;
+              LET sL = tbl[iL] + TRUNC_DIV((tbl[(iL + 1) & 255] - tbl[iL]) * fL, 64);
+              LET iR = SHR_U32(pR, 6);
+              LET fR = pR & 63;
+              LET sR = tbl[iR] + TRUNC_DIV((tbl[(iR + 1) & 255] - tbl[iR]) * fR, 64);
+              LET knock = FLOOR_DIV_POW2(sin16384((pC * 4) & 16383) * FLOOR_DIV_POW2(h14, 16), 2048);
+              LET pEnv10 = FLOOR_DIV_POW2(FLOOR_DIV_POW2(fastEnv14[k], 16) * 380 + FLOOR_DIV_POW2(slowEnv14[k], 16) * 644, 1024);
+              LET rawPL = FLOOR_DIV_POW2(sC * 540 + sL * 364 + sR * 120, 1024) + knock;
+              LET rawPR = FLOOR_DIV_POW2(sC * 540 + sR * 364 + sL * 120, 1024) + knock;
+              SET vSigL = FLOOR_DIV_POW2(FLOOR_DIV_POW2(rawPL * pEnv10, 1024) * vAtk10, 1024);
+              SET vSigR = FLOOR_DIV_POW2(FLOOR_DIV_POW2(rawPR * pEnv10, 1024) * vAtk10, 1024);
+              SET hamEnv14[k] = FLOOR_DIV_POW2(h14 * 16180, 16384);
+              SET fastEnv14[k] = FLOOR_DIV_POW2(fastEnv14[k] * 16372, 16384);
+              SET slowEnv14[k] = FLOOR_DIV_POW2(slowEnv14[k] * 16382, 16384);
+            } ELSE {
+              IF (isRhodes) {
+                LET reed = FLOOR_DIV_POW2(sin16384(pC) * 760 + sin16384((pC * 2) & 16383) * 264, 1024);
+                LET tine = FLOOR_DIV_POW2(FLOOR_DIV_POW2(sin16384((pC * 4) & 16383) * 300 + sin16384((pC * 6) & 16383) * 190, 1024) * FLOOR_DIV_POW2(h14, 16), 1024);
+                LET rEnv10 = FLOOR_DIV_POW2(FLOOR_DIV_POW2(fastEnv14[k], 16) * 280 + FLOOR_DIV_POW2(slowEnv14[k], 16) * 744, 1024);
+                LET rRaw = FLOOR_DIV_POW2(FLOOR_DIV_POW2((reed + tine) * rEnv10, 1024) * vAtk10, 1024);
+                LET rWarm = TRUNC_DIV((rRaw + 60) * 1360, 920 + ABS_INT(rRaw + 60)) - 83;
+                SET vSigL = rWarm;
+                SET vSigR = rWarm;
+                SET hamEnv14[k] = FLOOR_DIV_POW2(h14 * 16260, 16384);
+                SET fastEnv14[k] = FLOOR_DIV_POW2(fastEnv14[k] * 16375, 16384);
+                SET slowEnv14[k] = FLOOR_DIV_POW2(slowEnv14[k] * 16382, 16384);
+              } ELSE {
+                LET tblV = wgA[k];
+                LET ivC = SHR_U32(pC, 6);
+                LET fvC = pC & 63;
+                LET svC = tblV[ivC] + TRUNC_DIV((tblV[(ivC + 1) & 255] - tblV[ivC]) * fvC, 64);
+                LET ivL = SHR_U32(pL, 6);
+                LET fvL = pL & 63;
+                LET svL = tblV[ivL] + TRUNC_DIV((tblV[(ivL + 1) & 255] - tblV[ivL]) * fvL, 64);
+                LET ivR = SHR_U32(pR, 6);
+                LET fvR = pR & 63;
+                LET svR = tblV[ivR] + TRUNC_DIV((tblV[(ivR + 1) & 255] - tblV[ivR]) * fvR, 64);
+                LET glotL = FLOOR_DIV_POW2(svC * 440 + svL * 440 + svR * 144, 1024);
+                LET glotR = FLOOR_DIV_POW2(svC * 440 + svR * 440 + svL * 144, 1024);
+                SET vSigL = FLOOR_DIV_POW2(glotL * vAtk10, 1024);
+                SET vSigR = FLOOR_DIV_POW2(glotR * vAtk10, 1024);
+              }
+            }
+            SET sumL = sumL + vSigL;
+            SET sumR = sumR + vSigR;
+            LET nxtC = phC[k] + cInc;
+            IF (isPiano && nxtC >= 16777216) {
+              IF (wgFlip[k] == 0) {
+                CALL stepWaveguideIntoL01(wgA[k], wgB[k], wgDamp);
+                SET wgFlip[k] = 1;
+              } ELSE {
+                CALL stepWaveguideIntoL01(wgB[k], wgA[k], wgDamp);
+                SET wgFlip[k] = 0;
+              }
+            }
+            SET phC[k] = nxtC & 16777215;
+            SET phL[k] = (phL[k] + lInc) & 16777215;
+            SET phR[k] = (phR[k] + rInc) & 16777215;
+          }
+        }
+        LET avgL = TRUNC_DIV(sumL * 1024, normDiv);
+        LET avgR = TRUNC_DIV(sumR * 1024, normDiv);
+        IF (isPiano) {
+          LET fCutQ10 = 118 + TRUNC_DIV(FLOOR_DIV_POW2(FLOOR_DIV_POW2(maxHam14, 16) * 230 * velQ10, 1024), 1024);
+          CALL dspOps.stepSvfQ10(avgL, hammerSvfL, fCutQ10, 420);
+          CALL dspOps.stepSvfQ10(avgR, hammerSvfR, fCutQ10 + 4, 420);
+          SET avgL = hammerSvfL.lp;
+          SET avgR = hammerSvfR.lp;
+          LET mono20 = CLAMP_INT(TRUNC_DIV(avgL + avgR, 88), -20, 20);
+          LET old20 = firRing[firPtr];
+          SET firRing[firPtr] = mono20;
+          SET firPtr = (firPtr + 1) & 7;
+          LET na = 4 * dcB - 2 * dcA + 3 * mono20 - 860928 * old20;
+          LET nb = 2 * dcA - 2 * dcB - 2 * mono20 + 608768 * old20;
+          SET dcA = na;
+          SET dcB = nb;
+          LET sbQ10 = projectDc8PellQ10([dcA, dcB], 44);
+          SET avgL = FLOOR_DIV_POW2(FLOOR_DIV_POW2(avgL * 640 + sbQ10 * 384, 1024) * velQ10, 1024);
+          SET avgR = FLOOR_DIV_POW2(FLOOR_DIV_POW2(avgR * 640 + sbQ10 * 384, 1024) * velQ10, 1024);
+        } ELSE {
+          IF (isRhodes) {
+            LET rDcL = dspOps.stepDcBlockQ18(avgL, rhodesDcAccL);
+            LET rDcR = dspOps.stepDcBlockQ18(avgR, rhodesDcAccR);
+            SET rhodesDcAccL = rDcL[1];
+            SET rhodesDcAccR = rDcR[1];
+            LET trem = sin256(TRUNC_DIV(i * 1024, SAMPLE_RATE) & 255);
+            LET gL = 880 + FLOOR_DIV_POW2(trem * 144, 1024);
+            LET gR = 880 - FLOOR_DIV_POW2(trem * 144, 1024);
+            SET avgL = FLOOR_DIV_POW2(FLOOR_DIV_POW2(rDcL[0] * gL, 1024) * velQ10, 1024);
+            SET avgR = FLOOR_DIV_POW2(FLOOR_DIV_POW2(rDcR[0] * gR, 1024) * velQ10, 1024);
+          } ELSE {
+            LET morphQ10 = MIN_INT(1024, TRUNC_DIV(i * 1024, MAX_INT(1, nSamples)));
+            LET f1Cut = 100 - FLOOR_DIV_POW2(38 * morphQ10, 1024);
+            LET f2Cut = 156 - FLOOR_DIV_POW2(42 * morphQ10, 1024);
+            LET f3Cut = 338 - FLOOR_DIV_POW2(32 * morphQ10, 1024);
+            LET breathL = 0;
+            LET breathR = 0;
+            IF (breathEnv14 > 64) {
+              SET rngPick = prngPort.stepFwd(rngPick);
+              LET bMix = prngOps.mixU32(rngPick);
+              LET bAir = FLOOR_DIV_POW2(((bMix & 1023) - 512) * FLOOR_DIV_POW2(breathEnv14, 16), 1024);
+              LET bAtk = i < 32 ? TRUNC_DIV(i * 1024, 32) : 1024;
+              SET breathL = FLOOR_DIV_POW2(FLOOR_DIV_POW2(bAir * 130, 1024) * bAtk, 1024);
+              SET breathR = FLOOR_DIV_POW2(FLOOR_DIV_POW2((-bAir) * 130, 1024) * bAtk, 1024);
+              SET breathEnv14 = FLOOR_DIV_POW2(breathEnv14 * 16270, 16384);
+            }
+            LET vInL = avgL + breathL;
+            LET vInR = avgR + breathR;
+            CALL dspOps.stepSvfQ10(vInL, choirF1L, f1Cut, 290);
+            CALL dspOps.stepSvfQ10(vInL, choirF2L, f2Cut, 320);
+            CALL dspOps.stepSvfQ10(vInL, choirF3L, f3Cut, 360);
+            CALL dspOps.stepSvfQ10(vInR, choirF1R, f1Cut + 3, 290);
+            CALL dspOps.stepSvfQ10(vInR, choirF2R, f2Cut - 4, 320);
+            CALL dspOps.stepSvfQ10(vInR, choirF3R, f3Cut + 5, 360);
+            LET vowL = FLOOR_DIV_POW2(choirF1L.bp * 620 + choirF2L.bp * 440 + choirF3L.bp * 240 + choirF1L.lp * 220, 1024);
+            LET vowR = FLOOR_DIV_POW2(choirF1R.bp * 620 + choirF2R.bp * 440 + choirF3R.bp * 240 + choirF1R.lp * 220, 1024);
+            SET avgL = FLOOR_DIV_POW2(TRUNC_DIV(vowL * 1320, 920 + ABS_INT(vowL)) * velQ10, 1024);
+            SET avgR = FLOOR_DIV_POW2(TRUNC_DIV(vowR * 1320, 920 + ABS_INT(vowR)) * velQ10, 1024);
+          }
+        }
+        LET remTail = nSamples - i;
+        LET endEnv10 = remTail < tailFade ? TRUNC_DIV(remTail * 1024, tailFade) : 1024;
+        LET rawL24 = TRUNC_DIV(TRUNC_DIV(avgL * endEnv10 * 7600, 1024) * gainBps, 10000);
+        LET rawR24 = TRUNC_DIV(TRUNC_DIV(avgR * endEnv10 * 7600, 1024) * gainBps, 10000);
+        LET outSL = CLAMP_INT(TRUNC_DIV(rawL24 * panL, 1024), -INT24_MAX, INT24_MAX);
+        LET outSR = CLAMP_INT(TRUNC_DIV(rawR24 * panR, 1024), -INT24_MAX, INT24_MAX);
+        SET pcmL[i] = outSL;
+        SET pcmR[i] = outSR;
+        LET mag = MAX_INT(ABS_INT(outSL), ABS_INT(outSR));
+        IF (mag > peak) { SET peak = mag; }
+      }
+      RETURN { pcmL: pcmL, pcmR: pcmR, peak: peak };
+    }
+  }
+
+  > gradient renderVoicesInt24 (params: ["freqTenthsArr", "durationMs", "waveMode", "gainBps", "panBias", "optArtic"], role: "diverge_view") {
+    = MESH {
+      LET raOps = raPort.ops;
+      LET dspOps = dspPort.ops;
+      LET distOps = distPort.ops;
+      LET prngOps = prngPort.ops;
+      IF (waveMode == "bass_svt") {
+        RETURN raOps.renderIdealBassSvtInt24(freqTenthsArr, durationMs, {
+          gainBps: gainBps,
+          velQ10: optArtic && optArtic.velQ10,
+          articMode: optArtic && optArtic.bassArticMode,
+          vfCode12: optArtic && optArtic.bassVfCode12
+        });
+      }
+      IF (
+        waveMode == "piano_grand" || waveMode == "ep_rhodes" || waveMode == "vocal_choir" ||
+        waveMode == "dqf_dist" || waveMode == "tube" || waveMode == "fuzz" ||
+        waveMode == "wall_fuzz" || waveMode == "palm" || waveMode == "chorus" ||
+        waveMode == "wah"
+      ) {
+        RETURN renderStudioInstrumentInt24(freqTenthsArr, durationMs, waveMode, gainBps, panBias, optArtic);
+      }
+
+      LET nSamples = MAX_INT(256, TRUNC_DIV(SAMPLE_RATE * durationMs, 1000));
+      LET pcmL = NEW_I32(nSamples);
+      LET pcmR = NEW_I32(nSamples);
+      LET nV = freqTenthsArr ? freqTenthsArr.length : 0;
+      IF (nV == 0) { RETURN { pcmL: pcmL, pcmR: pcmR, peak: 0 }; }
+
+      LET artic = optArtic || null;
+      LET slideFromT = (artic && artic.slideFromTenths > 0) ? TRUNC_INT(artic.slideFromTenths) : 0;
+      LET isObliqueBendV = BOOL_VAL(artic && artic.obliqueBend && nV >= 2 && slideFromT > 0);
+      LET slideSamples = slideFromT > 0
+        ? MIN_INT(TRUNC_DIV(nSamples * (isObliqueBendV ? 3 : 1), isObliqueBendV ? 5 : 3), TRUNC_DIV(SAMPLE_RATE * (isObliqueBendV ? 112 : 52), 1000))
+        : 0;
+
+      LET isPalm = waveMode == "palm";
+      LET isBass = waveMode == "bass_svt";
+      LET isWah = waveMode == "wah";
+      LET isFuzz = waveMode == "fuzz";
+      LET isWallFuzz = waveMode == "wall_fuzz";
+      LET isTube = waveMode == "tube";
+      LET isHighGain = isFuzz || isWallFuzz || isPalm || isWah;
+      LET isWg = waveMode == "s20" || isHighGain || waveMode == "chorus" || isTube || isBass;
+      LET isStereoDetune = waveMode == "chorus" || waveMode == "detune_saw" || isWallFuzz || isPalm;
+      LET wgDamp = isPalm ? 9680 : (isBass ? 9870 : (isHighGain ? 9948 : 9920));
+
+      LET phases = NEW_I32(nV);
+      LET phases2 = isStereoDetune ? NEW_I32(nV) : null;
+      LET phases3 = isWallFuzz ? NEW_I32(nV) : null;
+      LET inc = NEW_I32(nV);
+      LET incStart = slideSamples > 0 ? NEW_I32(nV) : null;
+      LET inc2 = isStereoDetune ? NEW_I32(nV) : null;
+      LET inc3 = isWallFuzz ? NEW_I32(nV) : null;
+      LET wgA = [];
+      LET wgB = [];
+      LET wgFlip = NEW_U8(nV);
+      LET wgAR = (isWallFuzz || isPalm) ? [] : null;
+      LET wgBR = (isWallFuzz || isPalm) ? [] : null;
+      LET wgFlipR = (isWallFuzz || isPalm) ? NEW_U8(nV) : null;
+      LET wgAC = isWallFuzz ? [] : null;
+      LET wgBC = isWallFuzz ? [] : null;
+      LET wgFlipC = isWallFuzz ? NEW_U8(nV) : null;
+
+      FOR v IN 0 ..< nV {
+        LET stepInc = TRUNC_DIV(freqTenthsArr[v] * 16777216, SAMPLE_RATE * 10);
+        SET inc[v] = stepInc;
+        IF (incStart) {
+          LET sTenths = v == 0
+            ? slideFromT
+            : (isObliqueBendV ? freqTenthsArr[v] : MAX_INT(80, TRUNC_DIV(freqTenthsArr[v] * slideFromT, MAX_INT(1, freqTenthsArr[0]))));
+          SET incStart[v] = TRUNC_DIV(sTenths * 16777216, SAMPLE_RATE * 10);
+        }
+        IF (isStereoDetune) {
+          LET fDiv = isWallFuzz ? 341 : (isPalm ? 513 : 257);
+          SET inc2[v] = stepInc + MAX_INT(1, TRUNC_DIV(stepInc, fDiv));
+          SET phases2[v] = ((v + 1) * 3145728) & 16777215;
+          IF (isWallFuzz) {
+            SET inc3[v] = MAX_INT(1, stepInc - MAX_INT(1, TRUNC_DIV(stepInc, 341)));
+            SET phases3[v] = ((v + 2) * 5242880) & 16777215;
+          }
+        }
+        IF (isWg) {
+          LET gPick = (artic && artic.pickupMode != undefined && artic.pickupMode >= 0)
+            ? TRUNC_INT(artic.pickupMode)
+            : resolveAutoPickupModeLat(null, waveMode);
+          IF (isBass) {
+            CALL wgA.push(createBassWaveguide256(freqTenthsArr[v]));
+          } ELSE {
+            IF (waveMode == "s20") {
+              CALL wgA.push(createPluckedWaveguide256(v));
+            } ELSE {
+              CALL wgA.push(createPickupWaveguide256(v, gPick));
+            }
+          }
+          CALL wgB.push(NEW_I32(256));
+          IF (isWallFuzz || isPalm) {
+            CALL wgAR.push(createPickupWaveguide256(v + 5, gPick));
+            CALL wgBR.push(NEW_I32(256));
+            IF (isWallFuzz) {
+              CALL wgAC.push(createPickupWaveguide256(v + 11, gPick));
+              CALL wgBC.push(NEW_I32(256));
+            }
+          }
+        }
+      }
+
+      LET atk = MAX_INT(16, TRUNC_DIV(SAMPLE_RATE * (isPalm ? 2 : (isBass ? 4 : 6)), 1000));
+      LET relStart = TRUNC_DIV(nSamples * 76, 100);
+      LET tailFade = MAX_INT(96, TRUNC_DIV(SAMPLE_RATE * 16, 1000));
+      LET velQ10 = (artic && artic.velQ10 != undefined) ? CLAMP_INT(TRUNC_INT(artic.velQ10), 256, 1024) : 960;
+      LET palmDecayMul = 16356 + MIN_INT(18, MAX_INT(0, FLOOR_DIV_POW2(velQ10 - 780, 16)));
+      LET palmEnv14 = 16384;
+      LET bassEnv20 = 1048576;
+      LET wgEnv20 = 1048576;
+      LET wgPunch14 = 16384;
+      LET wgTauSamples = isHighGain ? 28000 : 42000;
+      LET wgRakeStep = (isWg && !isBass && nV > 1 && slideSamples == 0)
+        ? MIN_INT(340, MAX_INT(0, TRUNC_DIV(TRUNC_DIV(nSamples, 5), nV - 1)))
+        : 0;
+      LET bassPickLp = 0;
+      LET pickSnap14 = 16384;
+      LET wahEnv14 = 16384;
+      LET normDiv = nV <= 1 ? 1024 : (nV == 2 ? 1448 : (nV == 3 ? 1774 : 2048));
+      LET preLpL = 0;
+      LET preLpR = 0;
+      LET preLpC = 0;
+      LET dcAccL = 0;
+      LET dcAccR = 0;
+      LET dcAccC = 0;
+      LET tubeBPlusQ16 = 65536;
+      LET muffState = { muffLpL: 0, muffHpLpL: 0, muffLpR: 0, muffHpLpR: 0 };
+      LET wahSvfL = { bp: 0, lp: 0, hp: 0 };
+      LET wahSvfR = { bp: 0, lp: 0, hp: 0 };
+      LET thBpL = 0;
+      LET thLpL = 0;
+      LET thBpR = 0;
+      LET thLpR = 0;
+      LET prBpL = 0;
+      LET prLpL = 0;
+      LET prBpR = 0;
+      LET prLpR = 0;
+      LET cone1L = 0;
+      LET cone2L = 0;
+      LET cone1R = 0;
+      LET cone2R = 0;
+      LET hgCabRingL = isHighGain ? NEW_I32(256) : null;
+      LET hgCabRingR = isHighGain ? NEW_I32(256) : null;
+      LET hgCabPtr = 0;
+      LET firRing = NEW_I32(8);
+      LET firPtr = 0;
+      LET dcA = 0;
+      LET dcB = 0;
+      LET rngPick = 2271560481;
+      LET peak = 0;
+      LET panL = panBias < 0 ? 1024 : (panBias > 0 ? 780 : 960);
+      LET panR = panBias > 0 ? 1024 : (panBias < 0 ? 780 : 960);
+      LET allowVoiceVib = BOOL_VAL(artic && artic.allowVibrato);
+      LET vibDelay = TRUNC_DIV(SAMPLE_RATE * 300, 1000);
+      LET vibRampV = MAX_INT(1, TRUNC_DIV(SAMPLE_RATE * 180, 1000));
+
+      FOR i IN 0 ..< nSamples {
+        LET envQ10 = 1024;
+        IF (i < atk) {
+          SET envQ10 = TRUNC_DIV(i * 1024, atk);
+        } ELSE {
+          IF (isPalm) {
+            SET palmEnv14 = FLOOR_DIV_POW2(palmEnv14 * palmDecayMul, 16384);
+            SET envQ10 = FLOOR_DIV_POW2(palmEnv14, 16);
+            IF (nSamples - i < tailFade) { SET envQ10 = TRUNC_DIV(envQ10 * (nSamples - i), tailFade); }
+          } ELSE {
+            IF (isBass) {
+              IF (bassEnv20 > 450560) { SET bassEnv20 = bassEnv20 - FLOOR_DIV_POW2(bassEnv20 - 450560, 4096); }
+              SET bassEnv20 = bassEnv20 - FLOOR_DIV_POW2(bassEnv20, 65536);
+              SET envQ10 = FLOOR_DIV_POW2(bassEnv20, 1024);
+              IF (nSamples - i < tailFade) { SET envQ10 = TRUNC_DIV(envQ10 * (nSamples - i), tailFade); }
+            } ELSE {
+              IF (isWg) {
+                SET wgEnv20 = MAX_INT(0, wgEnv20 - MAX_INT(1, TRUNC_DIV(wgEnv20, wgTauSamples)));
+                LET wgBase10 = 330 + FLOOR_DIV_POW2(FLOOR_DIV_POW2(wgEnv20, 1024) * 694, 1024) + FLOOR_DIV_POW2(FLOOR_DIV_POW2(wgPunch14, 16) * 185, 1024);
+                IF (wgPunch14 > 32) { SET wgPunch14 = FLOOR_DIV_POW2(wgPunch14 * 16170, 16384); }
+                SET envQ10 = MIN_INT(1120, wgBase10);
+                IF (nSamples - i < tailFade) { SET envQ10 = TRUNC_DIV(envQ10 * (nSamples - i), tailFade); }
+              } ELSE {
+                IF (waveMode == "fir8") {
+                  LET remP = nSamples - i;
+                  LET linP = TRUNC_DIV(remP * 1024, MAX_INT(1, nSamples - atk));
+                  SET envQ10 = TRUNC_DIV(linP * linP, 1024);
+                } ELSE {
+                  IF (i > relStart) {
+                    SET envQ10 = TRUNC_DIV((nSamples - i) * 1024, MAX_INT(1, nSamples - relStart));
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        LET pickQ10 = 0;
+        IF ((isHighGain || isTube || isBass) && pickSnap14 > 64) {
+          SET rngPick = prngPort.stepFwd(rngPick);
+          LET mixedPickV = prngOps.mixU32(rngPick);
+          SET pickQ10 = FLOOR_DIV_POW2(((mixedPickV & 1023) - 512) * FLOOR_DIV_POW2(pickSnap14, 16), 1024);
+          LET snapMulV = isBass ? 15600 : (isTube ? 15880 : 16260);
+          SET pickSnap14 = FLOOR_DIV_POW2(pickSnap14 * snapMulV, 16384);
+        }
+        LET effPickQ10 = pickQ10;
+        IF (isBass) {
+          SET bassPickLp = bassPickLp + FLOOR_DIV_POW2(pickQ10 - bassPickLp, 4);
+          SET effPickQ10 = bassPickLp;
+        }
+
+        LET slidePermil = 1000;
+        IF (slideSamples > 0 && i < slideSamples) {
+          LET remSl = slideSamples - i;
+          LET remPct = TRUNC_DIV(remSl * 100, slideSamples);
+          SET slidePermil = 1000 - TRUNC_DIV(remPct * remPct * remPct, 1000);
+        }
+        LET vibPpm = 0;
+        IF (allowVoiceVib && !isPalm && !isBass && nV == 1 && i > vibDelay) {
+          LET vibAgeV = i - vibDelay;
+          LET vibScaleV = vibAgeV < vibRampV ? TRUNC_DIV(vibAgeV * 1024, vibRampV) : 1024;
+          LET vibStep = TRUNC_DIV(vibAgeV * 1280, SAMPLE_RATE) & 255;
+          SET vibPpm = FLOOR_DIV_POW2(sin256(vibStep) * vibScaleV, 1024);
+        }
+
+        LET sumL = 0;
+        LET sumR = 0;
+        LET sumC = 0;
+        LET wgDriveEnv10 = 260 + FLOOR_DIV_POW2(FLOOR_DIV_POW2(wgEnv20, 1024) * 764, 1024);
+        FOR k IN 0 ..< nV {
+          IF (!(wgRakeStep > 0 && i < k * wgRakeStep)) {
+            IF (wgRakeStep > 0 && i == k * wgRakeStep && k > 0) {
+              SET pickSnap14 = MAX_INT(pickSnap14, 7200);
+            }
+            LET curInc = inc[k];
+            IF (incStart && slidePermil < 1000) {
+              SET curInc = incStart[k] + TRUNC_DIV((inc[k] - incStart[k]) * slidePermil, 1000);
+            }
+            IF (vibPpm != 0) {
+              SET curInc = curInc + TRUNC_DIV(curInc * vibPpm, 131072);
+            }
+            LET ph24 = phases[k];
+            LET p14 = SHR_U32(ph24, 10) & 16383;
+            LET sigL = 0;
+            LET sigR = 0;
+            LET sigC = 0;
+
+            IF (isWg) {
+              LET curTbl = wgFlip[k] == 0 ? wgA[k] : wgB[k];
+              LET idxW = SHR_U32(p14, 6);
+              LET fracW = p14 & 63;
+              LET y0 = curTbl[idxW];
+              LET y1 = curTbl[(idxW + 1) & 255];
+              SET sigL = y0 + TRUNC_DIV((y1 - y0) * fracW, 64);
+              IF (waveMode == "chorus") {
+                LET p14b = SHR_U32(phases2[k], 10) & 16383;
+                LET idxB = SHR_U32(p14b, 6);
+                LET fracB = p14b & 63;
+                LET b0 = curTbl[idxB];
+                LET b1 = curTbl[(idxB + 1) & 255];
+                LET detuned = b0 + TRUNC_DIV((b1 - b0) * fracB, 64);
+                SET sigR = TRUNC_DIV(sigL * 360 + detuned * 664, 1024);
+                SET sigL = TRUNC_DIV(sigL * 664 + detuned * 360, 1024);
+                SET phases2[k] = (phases2[k] + inc2[k]) & 16777215;
+              } ELSE {
+                IF (isWallFuzz || isPalm) {
+                  LET curTblR = wgFlipR[k] == 0 ? wgAR[k] : wgBR[k];
+                  LET p14w = SHR_U32(phases2[k], 10) & 16383;
+                  LET idxWR = SHR_U32(p14w, 6);
+                  LET fracWR = p14w & 63;
+                  LET r0 = curTblR[idxWR];
+                  LET r1 = curTblR[(idxWR + 1) & 255];
+                  LET rawR2 = r0 + TRUNC_DIV((r1 - r0) * fracWR, 64);
+                  LET biteWeight10 = FLOOR_DIV_POW2(165 * FLOOR_DIV_POW2(wgEnv20, 1024), 1024);
+                  LET wgWeight10 = 1024 - biteWeight10;
+                  LET biteL = sin16384((p14 * 2) & 16383);
+                  LET biteR = sin16384((p14w * 2) & 16383);
+                  IF (isWallFuzz) {
+                    SET sigC = TRUNC_DIV(FLOOR_DIV_POW2(sigL * wgWeight10 + biteL * biteWeight10, 1024) * wgDriveEnv10, 1024);
+                    LET curTblL3 = wgFlipC[k] == 0 ? wgAC[k] : wgBC[k];
+                    LET p14l3 = SHR_U32(phases3[k], 10) & 16383;
+                    LET idxWL3 = SHR_U32(p14l3, 6);
+                    LET fracWL3 = p14l3 & 63;
+                    LET l0 = curTblL3[idxWL3];
+                    LET l1 = curTblL3[(idxWL3 + 1) & 255];
+                    LET rawL3 = l0 + TRUNC_DIV((l1 - l0) * fracWL3, 64);
+                    LET biteL3 = sin16384((p14l3 * 2) & 16383);
+                    SET sigL = TRUNC_DIV(FLOOR_DIV_POW2(rawL3 * wgWeight10 + biteL3 * biteWeight10, 1024) * wgDriveEnv10, 1024);
+                    SET sigR = TRUNC_DIV(FLOOR_DIV_POW2(rawR2 * wgWeight10 + biteR * biteWeight10, 1024) * wgDriveEnv10, 1024);
+                    LET curInc3 = inc3[k];
+                    IF (incStart && slidePermil < 1000) {
+                      SET curInc3 = MAX_INT(1, curInc - MAX_INT(1, TRUNC_DIV(curInc, 341)));
+                    }
+                    LET nxtPh3 = phases3[k] + curInc3;
+                    IF (nxtPh3 >= 16777216) {
+                      IF (wgFlipC[k] == 0) {
+                        CALL stepWaveguideIntoL01(wgAC[k], wgBC[k], wgDamp);
+                        SET wgFlipC[k] = 1;
+                      } ELSE {
+                        CALL stepWaveguideIntoL01(wgBC[k], wgAC[k], wgDamp);
+                        SET wgFlipC[k] = 0;
+                      }
+                    }
+                    SET phases3[k] = nxtPh3 & 16777215;
+                  } ELSE {
+                    SET sigL = TRUNC_DIV(FLOOR_DIV_POW2(sigL * wgWeight10 + biteL * biteWeight10, 1024) * wgDriveEnv10, 1024);
+                    SET sigR = TRUNC_DIV(FLOOR_DIV_POW2(rawR2 * wgWeight10 + biteR * biteWeight10, 1024) * wgDriveEnv10, 1024);
+                  }
+                  LET curInc2 = inc2[k];
+                  IF (incStart && slidePermil < 1000) {
+                    SET curInc2 = curInc + MAX_INT(1, TRUNC_DIV(curInc, isWallFuzz ? 341 : 513));
+                  }
+                  LET nxtPh2 = phases2[k] + curInc2;
+                  IF (nxtPh2 >= 16777216) {
+                    IF (wgFlipR[k] == 0) {
+                      CALL stepWaveguideIntoL01(wgAR[k], wgBR[k], wgDamp);
+                      SET wgFlipR[k] = 1;
+                    } ELSE {
+                      CALL stepWaveguideIntoL01(wgBR[k], wgAR[k], wgDamp);
+                      SET wgFlipR[k] = 0;
+                    }
+                  }
+                  SET phases2[k] = nxtPh2 & 16777215;
+                } ELSE {
+                  IF (isBass) {
+                    SET sigR = sigL;
+                  } ELSE {
+                    IF (isFuzz || isWah) {
+                      LET biteF10 = FLOOR_DIV_POW2(155 * FLOOR_DIV_POW2(wgEnv20, 1024), 1024);
+                      LET bite = sin16384((p14 * 2) & 16383);
+                      SET sigL = TRUNC_DIV(FLOOR_DIV_POW2(sigL * (1024 - biteF10) + bite * biteF10, 1024) * wgDriveEnv10, 1024);
+                    } ELSE {
+                      IF (isTube) { SET sigL = FLOOR_DIV_POW2(sigL * wgDriveEnv10, 1024); }
+                    }
+                    SET sigR = sigL;
+                  }
+                }
+              }
+            } ELSE {
+              IF (waveMode == "pulse25") {
+                LET c1 = sin16384((p14 + 4096) & 16383);
+                LET c2 = sin16384(((p14 * 2) + 4096) & 16383);
+                LET c3 = sin16384(((p14 * 3) + 4096) & 16383);
+                LET c5 = sin16384(((p14 * 5) + 4096) & 16383);
+                LET c6 = sin16384(((p14 * 6) + 4096) & 16383);
+                LET c7 = sin16384(((p14 * 7) + 4096) & 16383);
+                SET sigL = TRUNC_DIV(c1 * 504 + c2 * 356 + c3 * 168 - c5 * 101 - c6 * 119 - c7 * 72, 1024);
+                SET sigR = sigL;
+              } ELSE {
+                IF (waveMode == "detune_saw") {
+                  LET hs1 = TRUNC_DIV(sin16384(p14) * 520 + sin16384((p14 * 2) & 16383) * 250 + sin16384((p14 * 3) & 16383) * 140 + sin16384((p14 * 4) & 16383) * 114, 1024);
+                  LET p14s = SHR_U32(phases2[k], 10) & 16383;
+                  LET hs2 = TRUNC_DIV(sin16384(p14s) * 520 + sin16384((p14s * 2) & 16383) * 250 + sin16384((p14s * 3) & 16383) * 140 + sin16384((p14s * 4) & 16383) * 114, 1024);
+                  SET sigL = TRUNC_DIV(hs1 * 680 + hs2 * 344, 1024);
+                  SET sigR = TRUNC_DIV(hs1 * 344 + hs2 * 680, 1024);
+                  SET phases2[k] = (phases2[k] + inc2[k]) & 16777215;
+                } ELSE {
+                  LET h1 = sin16384(p14);
+                  SET sigL = h1;
+                  IF (waveMode == "saw") {
+                    SET sigL = TRUNC_DIV(h1 * 540 + sin16384((p14 * 2) & 16383) * 240 + sin16384((p14 * 3) & 16383) * 130 + sin16384((p14 * 4) & 16383) * 70 + sin16384((p14 * 5) & 16383) * 44, 1024);
+                  } ELSE {
+                    IF (waveMode == "fir8") {
+                      LET sawQ10 = (SHR_U32(p14, 3) & 2047) - 1024;
+                      SET sigL = TRUNC_DIV(h1 * 560 + TRUNC_DIV(sawQ10 * envQ10, 1024) * 464, 1024);
+                    } ELSE {
+                      IF (waveMode == "perc_crest") {
+                        SET sigL = sin16384((p14 + TRUNC_DIV(envQ10 * 900, 1024)) & 16383);
+                      } ELSE {
+                        IF (waveMode == "perc_ret") {
+                          LET tri = (SHR_U32(p14, 2) & 2047) - 1024;
+                          SET sigL = TRUNC_DIV(tri * 500 + sin16384((p14 * 3) & 16383) * 524, 1024);
+                        }
+                      }
+                    }
+                  }
+                  SET sigR = sigL;
+                }
+              }
+            }
+
+            SET sumL = sumL + sigL;
+            SET sumR = sumR + sigR;
+            IF (isWallFuzz) { SET sumC = sumC + sigC; }
+            LET nxtPh = ph24 + curInc;
+            IF (isWg && nxtPh >= 16777216) {
+              IF (wgFlip[k] == 0) {
+                CALL stepWaveguideIntoL01(wgA[k], wgB[k], wgDamp);
+                SET wgFlip[k] = 1;
+              } ELSE {
+                CALL stepWaveguideIntoL01(wgB[k], wgA[k], wgDamp);
+                SET wgFlip[k] = 0;
+              }
+            }
+            SET phases[k] = nxtPh & 16777215;
+          }
+        }
+
+        LET avgL = isHighGain ? (TRUNC_DIV(sumL * 1024, normDiv) + FLOOR_DIV_POW2(pickQ10 * 320, 1024))
+          : (isTube ? TRUNC_DIV(sumL * 1024, normDiv) : TRUNC_DIV(sumL, nV));
+        LET avgR = isHighGain ? (TRUNC_DIV(sumR * 1024, normDiv) - FLOOR_DIV_POW2(pickQ10 * 280, 1024))
+          : (isTube ? TRUNC_DIV(sumR * 1024, normDiv) : TRUNC_DIV(sumR, nV));
+        LET avgC = isWallFuzz ? (TRUNC_DIV(sumC * 1024, normDiv) + FLOOR_DIV_POW2(pickQ10 * 140, 1024)) : 0;
+
+        IF (isWah) {
+          LET wahLfo = sin256(TRUNC_DIV(i * 880, SAMPLE_RATE) & 255);
+          LET wahFreqQ10 = 68 + TRUNC_DIV(FLOOR_DIV_POW2(wahEnv14, 16) * 230, 1024) + TRUNC_DIV((wahLfo + 1024) * 44, 1024);
+          CALL dspOps.stepSvfQ10(avgL, wahSvfL, wahFreqQ10, 280);
+          CALL dspOps.stepSvfQ10(avgR, wahSvfR, wahFreqQ10 + 12, 280);
+          SET avgL = TRUNC_DIV(avgL * 260 + wahSvfL.bp * 960, 1024);
+          SET avgR = TRUNC_DIV(avgR * 260 + wahSvfR.bp * 960, 1024);
+          SET wahEnv14 = FLOOR_DIV_POW2(wahEnv14 * 16379, 16384);
+        }
+
+        IF (isHighGain) {
+          LET acL = 0;
+          LET acR = 0;
+          IF (isWallFuzz) {
+            SET preLpL = preLpL + FLOOR_DIV_POW2(avgL - preLpL, 64);
+            SET preLpR = preLpR + FLOOR_DIV_POW2(avgR - preLpR, 64);
+            SET preLpC = preLpC + FLOOR_DIV_POW2(avgC - preLpC, 64);
+            LET mInL = avgL - FLOOR_DIV_POW2(preLpL * 380, 1024);
+            LET mInR = avgR - FLOOR_DIV_POW2(preLpR * 380, 1024);
+            LET mInC = avgC - FLOOR_DIV_POW2(preLpC * 380, 1024);
+            LET mSatL = distOps.shapeOpAmpMuff3StageQ10(mInL, 16800);
+            LET mSatR = distOps.shapeOpAmpMuff3StageQ10(mInR, 16800);
+            LET mSatC = distOps.shapeOpAmpMuff3StageQ10(mInC, 15200);
+            LET dcML = dspOps.stepDcBlockQ18(mSatL, dcAccL);
+            LET dcMR = dspOps.stepDcBlockQ18(mSatR, dcAccR);
+            LET dcMC = dspOps.stepDcBlockQ18(mSatC, dcAccC);
+            SET dcAccL = dcML[1];
+            SET dcAccR = dcMR[1];
+            SET dcAccC = dcMC[1];
+            LET wallMixL = TRUNC_DIV(dcML[0] * 780 + dcMC[0] * 380, 1024);
+            LET wallMixR = TRUNC_DIV(dcMR[0] * 780 + dcMC[0] * 380, 1024);
+            SET acL = distOps.stepBigMuffToneStackQ10(wallMixL, muffState, false, 1);
+            SET acR = distOps.stepBigMuffToneStackQ10(wallMixR, muffState, true, 1);
+          } ELSE {
+            IF (isFuzz) {
+              SET preLpL = preLpL + FLOOR_DIV_POW2(avgL - preLpL, 32);
+              SET preLpR = preLpR + FLOOR_DIV_POW2(avgR - preLpR, 32);
+              LET gInL = avgL - FLOOR_DIV_POW2(preLpL * 850, 1024);
+              LET gInR = avgR - FLOOR_DIV_POW2(preLpR * 850, 1024);
+              LET gSatL = distOps.shapeSeattleGrungeAsymQ10(gInL, 10800);
+              LET gSatR = distOps.shapeSeattleGrungeAsymQ10(gInR, 10800);
+              LET dcGL = dspOps.stepDcBlockQ18(gSatL, dcAccL);
+              LET dcGR = dspOps.stepDcBlockQ18(gSatR, dcAccR);
+              SET dcAccL = dcGL[1];
+              SET dcAccR = dcGR[1];
+              SET acL = dcGL[0];
+              SET acR = dcGR[0];
+            } ELSE {
+              IF (isPalm) {
+                SET preLpL = preLpL + FLOOR_DIV_POW2(avgL - preLpL, 32);
+                SET preLpR = preLpR + FLOOR_DIV_POW2(avgR - preLpR, 32);
+                LET pInL = avgL - FLOOR_DIV_POW2(preLpL * 820, 1024);
+                LET pInR = avgR - FLOOR_DIV_POW2(preLpR * 820, 1024);
+                LET palmDrive = 7400 + MAX_INT(0, (velQ10 - 680) * 14);
+                LET pSatL = distOps.shapeSeattleGrungeAsymQ10(pInL, palmDrive);
+                LET pSatR = distOps.shapeSeattleGrungeAsymQ10(pInR, palmDrive);
+                LET dcPLm = dspOps.stepDcBlockQ18(pSatL, dcAccL);
+                LET dcPRm = dspOps.stepDcBlockQ18(pSatR, dcAccR);
+                SET dcAccL = dcPLm[1];
+                SET dcAccR = dcPRm[1];
+                SET acL = dcPLm[0];
+                SET acR = dcPRm[0];
+              } ELSE {
+                SET preLpL = preLpL + FLOOR_DIV_POW2(avgL - preLpL, 64);
+                SET preLpR = preLpR + FLOOR_DIV_POW2(avgR - preLpR, 64);
+                LET tightL = avgL - FLOOR_DIV_POW2(preLpL * 740, 1024);
+                LET tightR = avgR - FLOOR_DIV_POW2(preLpR * 740, 1024);
+                LET u1L = TRUNC_DIV(tightL * 1980, 1024) + 64;
+                LET u1R = TRUNC_DIV(tightR * 1980, 1024) + 64;
+                LET st1L = TRUNC_DIV(u1L * 1664, 768 + ABS_INT(u1L)) - 128;
+                LET st1R = TRUNC_DIV(u1R * 1664, 768 + ABS_INT(u1R)) - 128;
+                LET st2L = TRUNC_DIV(st1L * 1760, 768 + ABS_INT(st1L));
+                LET st2R = TRUNC_DIV(st1R * 1760, 768 + ABS_INT(st1R));
+                LET dcPL = dspOps.stepDcBlockQ18(st2L, dcAccL);
+                LET dcPR = dspOps.stepDcBlockQ18(st2R, dcAccR);
+                SET dcAccL = dcPL[1];
+                SET dcAccR = dcPR[1];
+                SET acL = dcPL[0];
+                SET acR = dcPR[0];
+              }
+            }
+          }
+
+          LET thHiL = acL - thLpL - FLOOR_DIV_POW2(420 * thBpL, 1024);
+          SET thBpL = thBpL + FLOOR_DIV_POW2(15 * thHiL, 1024);
+          SET thLpL = thLpL + FLOOR_DIV_POW2(15 * thBpL, 1024);
+          LET thHiR = acR - thLpR - FLOOR_DIV_POW2(420 * thBpR, 1024);
+          SET thBpR = thBpR + FLOOR_DIV_POW2(15 * thHiR, 1024);
+          SET thLpR = thLpR + FLOOR_DIV_POW2(15 * thBpR, 1024);
+
+          LET prF = (isFuzz || isPalm) ? 215 : 295;
+          LET prHiL = acL - prLpL - FLOOR_DIV_POW2(560 * prBpL, 1024);
+          SET prBpL = prBpL + FLOOR_DIV_POW2(prF * prHiL, 1024);
+          SET prLpL = prLpL + FLOOR_DIV_POW2(prF * prBpL, 1024);
+          LET prHiR = acR - prLpR - FLOOR_DIV_POW2(560 * prBpR, 1024);
+          SET prBpR = prBpR + FLOOR_DIV_POW2(prF * prHiR, 1024);
+          SET prLpR = prLpR + FLOOR_DIV_POW2(prF * prBpR, 1024);
+
+          LET useFirCabHere = BOOL_VAL(isWallFuzz || isFuzz || isPalm);
+          LET thGain = useFirCabHere ? (isPalm ? 260 : 185) : 410;
+          LET prGainV = useFirCabHere ? 0 : 340;
+          LET cabInL = acL + FLOOR_DIV_POW2(thBpL * thGain + prBpL * prGainV, 1024);
+          LET cabInR = acR + FLOOR_DIV_POW2(thBpR * thGain + prBpR * prGainV, 1024);
+          LET cAlpha = isWallFuzz ? 430 : 420;
+          IF (useFirCabHere) {
+            LET hgTapsL = isPalm ? distOps.CAB_FIR128_TIGHT_MODERN_Q14 : distOps.CAB_FIR128_V30_SM57_Q14;
+            LET hgTapsR = isWallFuzz ? distOps.CAB_FIR128_GREENBACK_R121_Q14 : hgTapsL;
+            LET hgCab = distOps.convolveCabFir128Stereo(cabInL, cabInR, hgCabRingL, hgCabRingR, hgCabPtr, hgTapsL, hgTapsR);
+            SET hgCabPtr = hgCab[2];
+            LET wTrim = isWallFuzz ? 790 : (isPalm ? 810 : 760);
+            LET wRawL = TRUNC_DIV(hgCab[0] * wTrim, 1024);
+            LET wRawR = TRUNC_DIV(hgCab[1] * wTrim, 1024);
+            SET avgL = ABS_INT(wRawL) > 940 ? TRUNC_DIV(wRawL * 1130, 300 + ABS_INT(wRawL)) : wRawL;
+            SET avgR = ABS_INT(wRawR) > 940 ? TRUNC_DIV(wRawR * 1130, 300 + ABS_INT(wRawR)) : wRawR;
+          } ELSE {
+            SET cone1L = cone1L + FLOOR_DIV_POW2((cabInL - cone1L) * cAlpha, 1024);
+            SET cone2L = cone2L + FLOOR_DIV_POW2((cone1L - cone2L) * cAlpha, 1024);
+            SET cone1R = cone1R + FLOOR_DIV_POW2((cabInR - cone1R) * cAlpha, 1024);
+            SET cone2R = cone2R + FLOOR_DIV_POW2((cone1R - cone2R) * cAlpha, 1024);
+            SET avgL = TRUNC_DIV(cone2L * 820, 1024);
+            SET avgR = TRUNC_DIV(cone2R * 820, 1024);
+          }
+        } ELSE {
+          IF (isTube) {
+            SET preLpL = preLpL + FLOOR_DIV_POW2(avgL - preLpL, 32);
+            SET preLpR = preLpR + FLOOR_DIV_POW2(avgR - preLpR, 32);
+            LET tInL = avgL - FLOOR_DIV_POW2(preLpL * 420, 1024) + FLOOR_DIV_POW2(effPickQ10 * 115, 1024);
+            LET tInR = avgR - FLOOR_DIV_POW2(preLpR * 420, 1024) - FLOOR_DIV_POW2(effPickQ10 * 95, 1024);
+            LET ccTL = distOps.shapeColdClipper39kQ10(TRUNC_DIV(tInL * 1580, 1024));
+            LET ccTR = distOps.shapeColdClipper39kQ10(TRUNC_DIV(tInR * 1580, 1024));
+            LET dcTL = dspOps.stepDcBlockQ18(ccTL, dcAccL);
+            LET dcTR = dspOps.stepDcBlockQ18(ccTR, dcAccR);
+            SET dcAccL = dcTL[1];
+            SET dcAccR = dcTR[1];
+            LET pwrDrawT = MAX_INT(ABS_INT(dcTL[0]), ABS_INT(dcTR[0]));
+            LET wantRailT16 = SHL_I32(pwrDrawT > 260 ? MAX_INT(750, 1024 - TRUNC_DIV((pwrDrawT - 260) * 190, 1024)) : 1024, 6);
+            IF (wantRailT16 < tubeBPlusQ16) {
+              SET tubeBPlusQ16 = MAX_INT(48000, tubeBPlusQ16 - MAX_INT(1, FLOOR_DIV_POW2(tubeBPlusQ16 - wantRailT16, 512)));
+            } ELSE {
+              IF (tubeBPlusQ16 < 65536) {
+                SET tubeBPlusQ16 = MIN_INT(65536, tubeBPlusQ16 + MAX_INT(1, FLOOR_DIV_POW2(wantRailT16 - tubeBPlusQ16, 2048)));
+              }
+            }
+            LET ppTL = distOps.stepPushPullPowerAmpQ10(dcTL[0], 1160, FLOOR_DIV_POW2(tubeBPlusQ16, 64));
+            LET ppTR = distOps.stepPushPullPowerAmpQ10(dcTR[0], 1160, FLOOR_DIV_POW2(tubeBPlusQ16, 64));
+            LET thHiTL = ppTL - thLpL - FLOOR_DIV_POW2(440 * thBpL, 1024);
+            SET thBpL = thBpL + FLOOR_DIV_POW2(15 * thHiTL, 1024);
+            SET thLpL = thLpL + FLOOR_DIV_POW2(15 * thBpL, 1024);
+            LET thHiTR = ppTR - thLpR - FLOOR_DIV_POW2(440 * thBpR, 1024);
+            SET thBpR = thBpR + FLOOR_DIV_POW2(15 * thHiTR, 1024);
+            SET thLpR = thLpR + FLOOR_DIV_POW2(15 * thBpR, 1024);
+            LET cabTL = ppTL + FLOOR_DIV_POW2(thBpL * 320, 1024);
+            LET cabTR = ppTR + FLOOR_DIV_POW2(thBpR * 320, 1024);
+            SET cone1L = cone1L + FLOOR_DIV_POW2((cabTL - cone1L) * 440, 1024);
+            SET cone2L = cone2L + FLOOR_DIV_POW2((cone1L - cone2L) * 460, 1024);
+            SET cone1R = cone1R + FLOOR_DIV_POW2((cabTR - cone1R) * 440, 1024);
+            SET cone2R = cone2R + FLOOR_DIV_POW2((cone1R - cone2R) * 460, 1024);
+            LET tRawL = TRUNC_DIV(cone2L * 840, 1024);
+            LET tRawR = TRUNC_DIV(cone2R * 840, 1024);
+            SET avgL = ABS_INT(tRawL) > 940 ? TRUNC_DIV(tRawL * 1130, 300 + ABS_INT(tRawL)) : tRawL;
+            SET avgR = ABS_INT(tRawR) > 940 ? TRUNC_DIV(tRawR * 1130, 300 + ABS_INT(tRawR)) : tRawR;
+          } ELSE {
+            IF (isBass) {
+              LET inBL = avgL + FLOOR_DIV_POW2(effPickQ10 * 96, 1024);
+              LET inBR = avgR + FLOOR_DIV_POW2(effPickQ10 * 96, 1024);
+              LET satL = TRUNC_DIV(inBL * 1320, 1024 + ABS_INT(inBL));
+              LET satR = TRUNC_DIV(inBR * 1320, 1024 + ABS_INT(inBR));
+              SET cone1L = cone1L + FLOOR_DIV_POW2((satL - cone1L) * 185, 1024);
+              SET cone1R = cone1R + FLOOR_DIV_POW2((satR - cone1R) * 185, 1024);
+              SET cone2L = cone2L + FLOOR_DIV_POW2((cone1L - cone2L) * 185, 1024);
+              SET cone2R = cone2R + FLOOR_DIV_POW2((cone1R - cone2R) * 185, 1024);
+              LET dcBL = dspOps.stepDcBlockQ18(cone2L, dcAccL);
+              LET dcBR = dspOps.stepDcBlockQ18(cone2R, dcAccR);
+              SET dcAccL = dcBL[1];
+              SET dcAccR = dcBR[1];
+              SET avgL = TRUNC_DIV(dcBL[0] * 1060, 1024);
+              SET avgR = TRUNC_DIV(dcBR[0] * 1060, 1024);
+            } ELSE {
+              IF (isWg || waveMode == "fir8") {
+                LET mono20 = CLAMP_INT(TRUNC_DIV(avgL + avgR, 88), -20, 20);
+                LET old20 = firRing[firPtr];
+                SET firRing[firPtr] = mono20;
+                SET firPtr = (firPtr + 1) & 7;
+                LET na = 4 * dcB - 2 * dcA + 3 * mono20 - 860928 * old20;
+                LET nb = 2 * dcA - 2 * dcB - 2 * mono20 + 608768 * old20;
+                SET dcA = na;
+                SET dcB = nb;
+                LET bodyQ10 = projectDc8PellQ10([dcA, dcB], 44);
+                IF (waveMode == "fir8") {
+                  SET avgL = bodyQ10;
+                  SET avgR = bodyQ10;
+                } ELSE {
+                  SET avgL = TRUNC_DIV(avgL * 640 + bodyQ10 * 384, 1024);
+                  SET avgR = TRUNC_DIV(avgR * 640 + bodyQ10 * 384, 1024);
+                }
+              }
+            }
+          }
+        }
+
+        LET vOutL = velQ10 == 960 ? avgL : TRUNC_DIV(avgL * velQ10, 960);
+        LET vOutR = velQ10 == 960 ? avgR : TRUNC_DIV(avgR * velQ10, 960);
+        LET rawL = TRUNC_DIV(TRUNC_DIV(vOutL * envQ10 * 7600, 1024) * gainBps, 10000);
+        LET rawR = TRUNC_DIV(TRUNC_DIV(vOutR * envQ10 * 7600, 1024) * gainBps, 10000);
+        LET sL = CLAMP_INT(TRUNC_DIV(rawL * panL, 1024), -INT24_MAX, INT24_MAX);
+        LET sR = CLAMP_INT(TRUNC_DIV(rawR * panR, 1024), -INT24_MAX, INT24_MAX);
+        SET pcmL[i] = sL;
+        SET pcmR[i] = sR;
+        LET mag = MAX_INT(ABS_INT(sL), ABS_INT(sR));
+        IF (mag > peak) { SET peak = mag; }
+      }
+      RETURN { pcmL: pcmL, pcmR: pcmR, peak: peak };
+    }
+  }
+
+  > gradient resolveGenreSnareStyle (params: ["genreId", "genreCfg", "optBpm"], role: "diverge_view") {
+    = MESH {
+      LET gid = STR_VAL(genreId || "");
+      LET bpmVal = TRUNC_INT(optBpm || 120);
+      IF (gid == "synth_outrun" || gid == "chip_arcade") { RETURN 2; }
+      IF (genreCfg && (genreCfg.ampProfile == 4 || genreCfg.ampProfile == 5 || genreCfg.drumGroove == 5)) { RETURN 2; }
+      IF (gid == "modal_funk_jazz" || (genreCfg && (genreCfg.voicingMode == 4 || genreCfg.drumGroove == 4))) { RETURN 3; }
+      IF (bpmVal >= 215) { RETURN 3; }
+      IF (gid == "alt_indie90s" || gid == "chicago_blues" || gid == "dqf_orbital_ji") { RETURN 1; }
+      IF (genreCfg && (genreCfg.voicingMode == 3 || genreCfg.drumGroove == 2 || genreCfg.ampProfile == 0 || genreCfg.ampProfile == 3)) { RETURN 1; }
+      RETURN 0;
+    }
+  }
+
+  > gradient sin24FromPh24Lat (params: ["p24"], role: "diverge_view", export: false) {
+    = MESH {
+      LET idx14 = SHR_U32(p24, 10) & 16383;
+      LET sub10 = p24 & 1023;
+      LET y0 = sin16384(idx14);
+      LET y1 = sin16384((idx14 + 1) & 16383);
+      RETURN y0 * 2048 + TRUNC_DIV((y1 - y0) * 2048 * sub10, 1024);
+    }
+  }
+
+  > gradient synthDrumVoiceInt24 (params: ["kind", "gainBps", "optCymbalCode", "optSnareStyle"], role: "diverge_view") {
+    = MESH {
+      LET cymOps = cymPort.ops;
+      LET fsOps = fsPort.ops;
+      LET prngOps = prngPort.ops;
+      LET gBps = TRUNC_INT(gainBps || 7800);
+      LET baseCyCode = (TYPEOF(optCymbalCode) == "number" && optCymbalCode >= 12288 && optCymbalCode < 16384)
+        ? TRUNC_INT(optCymbalCode)
+        : 12969;
+      IF (kind == "crash" || kind == "crash_accent" || kind == "crash_ride") {
+        LET effCyCode = kind == "crash_accent" ? cymOps.deriveAccentCode12(baseCyCode) : baseCyCode;
+        RETURN cymOps.renderCrashInt24(effCyCode, gBps, kind == "crash_ride");
+      }
+      IF (kind == "cymbal_roll") {
+        RETURN cymOps.renderCymbalRollInt24(baseCyCode, gBps, 1280);
+      }
+      LET sIdx = (TYPEOF(optSnareStyle) == "number" && optSnareStyle >= 0 && optSnareStyle <= 4)
+        ? TRUNC_INT(optSnareStyle)
+        : 0;
+      LET snProf = SNARE_PROFILES_4[sIdx] || SNARE_PROFILES_4[0];
+      IF (kind == "snare_flam") {
+        LET graceSn = synthDrumVoiceInt24("snare", TRUNC_DIV(gBps * 62, 100), baseCyCode, sIdx == 0 ? 4 : sIdx);
+        LET mainSn = synthDrumVoiceInt24("snare", gBps, baseCyCode, sIdx == 0 ? 4 : sIdx);
+        LET flamOff = 720;
+        LET flLen = MAX_INT(graceSn.pcmL.length, mainSn.pcmL.length + flamOff);
+        LET flL = NEW_I32(flLen);
+        LET flR = NEW_I32(flLen);
+        LET flPeak = 0;
+        FOR fi IN 0 ..< flLen {
+          LET gL = fi < graceSn.pcmL.length ? TRUNC_DIV(graceSn.pcmL[fi] * 980, 1024) : 0;
+          LET gR = fi < graceSn.pcmR.length ? TRUNC_DIV(graceSn.pcmR[fi] * 780, 1024) : 0;
+          LET mi = fi - flamOff;
+          LET mL = (mi >= 0 && mi < mainSn.pcmL.length) ? TRUNC_DIV(mainSn.pcmL[mi] * 940, 1024) : 0;
+          LET mR = (mi >= 0 && mi < mainSn.pcmR.length) ? mainSn.pcmR[mi] : 0;
+          LET sFL = CLAMP_INT(gL + mL, -INT24_MAX, INT24_MAX);
+          LET sFR = CLAMP_INT(gR + mR, -INT24_MAX, INT24_MAX);
+          SET flL[fi] = fi == 0 ? 0 : sFL;
+          SET flR[fi] = fi == 0 ? 0 : sFR;
+          LET fm = MAX_INT(ABS_INT(flL[fi]), ABS_INT(flR[fi]));
+          IF (fm > flPeak) { SET flPeak = fm; }
+        }
+        RETURN { pcmL: flL, pcmR: flR, peak: flPeak };
+      }
+
+      LET isBigRoomTom = (kind == "tom_room_hi" || kind == "tom_room_mid" || kind == "tom_room_lo");
+      LET durMs = kind == "crash_elec" ? 920
+        : (kind == "ride_shoulder" ? 920
+        : (kind == "ride" ? 780
+        : (kind == "hat_sizzle" ? 740
+        : (kind == "ride_bell" ? 680
+        : (kind == "tom_room_lo" ? 640
+        : (kind == "tom_room_mid" ? 580
+        : (kind == "tom_room_hi" ? 520
+        : (kind == "ride_elec" ? 500
+        : (kind == "hat_open_close" ? 420
+        : (kind == "hat_o" ? 390
+        : (kind == "snare_off" ? 360
+        : (kind == "snare" ? snProf.durMs
+        : (kind == "hat_15_warm" ? 240
+        : (kind == "kick_metal" ? 195
+        : (kind == "hat_bark" ? 175
+        : (kind == "kick" ? 155
+        : (kind == "kick_r" ? 132
+        : (kind == "hat_c" ? 76
+        : (kind == "hat_pedal" ? 72
+        : (kind == "hat_c_tip" ? 56
+        : (kind == "ghost" ? snProf.ghostMs : 235)))))))))))))))))))));
+      LET nSamples = TRUNC_DIV(SAMPLE_RATE * durMs, 1000);
+      LET pcmL = NEW_I32(nSamples);
+      LET pcmR = NEW_I32(nSamples);
+      LET rng = 1513922103;
+      LET ph24 = 0;
+      LET ph2_24 = 0;
+      LET ph3_24 = 0;
+      LET ph4_24 = 0;
+      LET ridePingEnv = 16384;
+      LET peak = 0;
+      LET cymHaasRing = NEW_I32(32);
+      LET snareHaasRing = NEW_I32(32);
+      LET envSnap = 16384;
+      LET envShell = 16384;
+      LET envTail = 16384;
+      LET envWire20 = 1048576;
+      LET envCym20 = 1048576;
+      LET envTom20 = 1048576;
+      LET tomTau = kind == "tom_room_lo" ? 12400 : (kind == "tom_room_mid" ? 9800 : 7600);
+      LET envCymRise20 = (kind == "hat_sizzle" || kind == "hat_o" || kind == "hat_open_close" || kind == "ride_shoulder") ? 820000 : 0;
+      LET cymTau = kind == "crash_elec" ? 18240
+        : (kind == "ride_shoulder" ? 19600
+        : (kind == "ride" ? 13600
+        : (kind == "hat_sizzle" ? 12800
+        : (kind == "ride_bell" ? 11200
+        : (kind == "hat_open_close" ? 9200
+        : (kind == "ride_elec" ? 8640
+        : (kind == "hat_15_warm" ? 5600
+        : (kind == "hat_bark" ? 4800 : 6400))))))));
+      LET cymRiseTau = kind == "ride_shoulder" ? 2600 : (kind == "hat_sizzle" ? 760 : 420);
+      LET snapMul = (kind == "kick" || kind == "kick_r" || kind == "kick_metal") ? (kind == "kick_metal" ? 16120 : 16180) : (kind == "hat_c_tip" ? 16260 : (sIdx == 3 ? 16295 : 16325));
+      LET shellMul = kind == "kick_metal" ? 16358 : (kind == "kick" ? 16363 : (kind == "kick_r" ? 16356 : ((kind == "ride" || kind == "ride_shoulder" || kind == "ride_bell") ? 16240 : ((kind == "snare" || kind == "snare_off" || kind == "ghost") ? snProf.shellMul : 16360))));
+      LET tailMul = (kind == "hat_c" || kind == "hat_c_tip" || kind == "hat_pedal") ? (kind == "hat_pedal" ? 16210 : 16296)
+        : ((kind == "tom_hi" || kind == "tom_mid" || kind == "tom_lo" || isBigRoomTom) ? 16368 : 16326);
+      LET svfCut = (kind == "snare" || kind == "snare_off" || kind == "ghost") ? snProf.svfCut : 340;
+      LET isMonoElecCym = (kind == "ride_elec" || kind == "crash_elec");
+      LET isAnyHat = (kind == "hat_c" || kind == "hat_c_tip" || kind == "hat_o" || kind == "hat_sizzle" || kind == "hat_bark" || kind == "hat_pedal" || kind == "hat_open_close" || kind == "hat_15_warm");
+      LET isAnyRide = (kind == "ride" || kind == "ride_shoulder" || kind == "ride_bell");
+
+      LET panL = isMonoElecCym ? 1024
+        : (isAnyHat ? 820
+        : (kind == "ride_shoulder" ? 1024
+        : (isAnyRide ? 1010
+        : (kind == "kick_r" ? 952
+        : ((kind == "tom_hi" || kind == "tom_room_hi") ? 1024 : (kind == "tom_room_lo" ? 690 : (kind == "tom_lo" ? 660 : 980)))))));
+      LET panR = isMonoElecCym ? 1024
+        : (isAnyHat ? 1024
+        : (kind == "ride_shoulder" ? 940
+        : (isAnyRide ? 830
+        : (kind == "kick_r" ? 1008
+        : ((kind == "tom_lo" || kind == "tom_room_lo") ? 1024 : (kind == "tom_room_hi" ? 690 : (kind == "tom_hi" ? 660 : 980)))))));
+
+      LET besselShellModal = (kind == "snare" || kind == "snare_off" || kind == "ghost" || kind == "tom_hi" || kind == "tom_mid" || kind == "tom_lo" || isBigRoomTom)
+        ? fsOps.getDrumModalWaves16384(0)
+        : null;
+      LET bronzePlateModal = (isAnyHat || isAnyRide || isMonoElecCym)
+        ? fsOps.getDrumModalWaves16384(isAnyHat ? 1 : 2)
+        : null;
+      LET remDrum = NEW_I32(12);
+      LET prevWhite24 = 0;
+      LET prevHp24 = 0;
+      LET bp24 = 0;
+      LET lp24 = 0;
+      LET beaterLp24 = 0;
+      LET cymLp1L24 = 0;
+      LET cymLp2L24 = 0;
+      LET cymLp1R24 = 0;
+      LET cymLp2R24 = 0;
+      LET cymLowL24 = 0;
+      LET cymLowR24 = 0;
+      LET cymLow2L24 = 0;
+      LET cymLow2R24 = 0;
+      LET pcmHold24 = 0;
+
+      FOR i IN 0 ..< nSamples {
+        SET rng = prngPort.stepFwd(rng);
+        LET mixedNoise = prngOps.mixU32(rng);
+        LET white24 = ((mixedNoise & 8191) - 4096) * 512;
+        LET hp24 = CLAMP_INT(white24 - prevWhite24, -2097152, 2097152);
+        SET prevWhite24 = white24;
+        LET air24 = CLAMP_INT(hp24 - prevHp24, -2097152, 2097152);
+        SET prevHp24 = hp24;
+
+        LET highSvf24 = white24 - lp24 - fsOps.phiCarryDivInto(380 * bp24, 1024, remDrum, 0);
+        SET bp24 = CLAMP_INT(bp24 + fsOps.phiCarryDivInto(svfCut * highSvf24, 1024, remDrum, 1), -3145728, 3145728);
+        SET lp24 = CLAMP_INT(lp24 + fsOps.phiCarryDivInto(svfCut * bp24, 1024, remDrum, 2), -3145728, 3145728);
+        SET beaterLp24 = beaterLp24 + fsOps.phiCarryDivInto(110 * (lp24 - beaterLp24), 1024, remDrum, 3);
+
+        LET eSnap14 = envSnap;
+        LET eShell14 = envShell;
+        LET eTail14 = envTail;
+        LET eWire14 = SHR_U32(envWire20, 6);
+        LET endFade10 = MIN_INT(1024, TRUNC_DIV((nSamples - i) * 1024, 192));
+        LET sigL24 = 0;
+        LET sigR24 = 0;
+
+        IF (kind == "kick" || kind == "kick_r" || kind == "kick_metal") {
+          LET kAtk10 = i < 44 ? TRUNC_DIV(i * 1024, 44) : 1024;
+          LET baseKHz = kind == "kick_metal" ? 50 : (kind == "kick_r" ? 56 : 54);
+          LET snapKHz = kind == "kick_metal" ? 156 : (kind == "kick_r" ? 140 : 130);
+          LET fHz = baseKHz + TRUNC_DIV(snapKHz * eSnap14, 16384) + TRUNC_DIV(28 * eShell14, 16384);
+          LET kInc24 = TRUNC_DIV(fHz * 16777216, SAMPLE_RATE);
+          SET ph24 = (ph24 + kInc24) & 16777215;
+          LET clickHz = kind == "kick_metal" ? 520 : 468;
+          SET ph2_24 = (ph2_24 + TRUNC_DIV(clickHz * 16777216, SAMPLE_RATE)) & 16777215;
+          LET rawSin24 = sin24FromPh24Lat(ph24);
+          LET punchDrive = 2097152 + TRUNC_DIV(320000 * eSnap14, 16384);
+          LET punchBody24 = TRUNC_DIV(rawSin24 * punchDrive, 2097152 + TRUNC_DIV(ABS_INT(rawSin24) * eSnap14, 98304));
+          LET woodKnock24 = TRUNC_DIV(sin24FromPh24Lat(ph2_24) * eSnap14, 16384);
+          LET leatherClick24 = kind == "kick_metal"
+            ? TRUNC_DIV(TRUNC_DIV(bp24 * 340, 1024) * eSnap14, 16384)
+            : TRUNC_DIV(TRUNC_DIV(beaterLp24 * 260, 1024) * eSnap14, 16384);
+          LET knockW = kind == "kick_metal" ? 235 : 165;
+          LET body24 = TRUNC_DIV(TRUNC_DIV(punchBody24 * eShell14, 16384) * (kind == "kick_metal" ? 820 : 770), 1024);
+          LET rawKick24 = TRUNC_DIV((body24 + TRUNC_DIV(woodKnock24 * knockW, 1024) + TRUNC_DIV(leatherClick24 * 170, 1024)) * kAtk10, 1024);
+          SET sigL24 = TRUNC_DIV(rawKick24 * 4600000, 1650000 + ABS_INT(rawKick24));
+          SET sigR24 = sigL24;
+        } ELSE {
+          IF (kind == "snare" || kind == "snare_off" || kind == "ghost") {
+            LET atkSmp = sIdx == 3 ? 8 : (sIdx == 2 ? 6 : 12);
+            LET sAtk10 = i < atkSmp ? TRUNC_DIV(i * 1024, atkSmp) : 1024;
+            LET sHz = snProf.baseHz + TRUNC_DIV(snProf.snapHz * eSnap14, 16384) + (sIdx == 0 ? TRUNC_DIV(14 * eShell14, 16384) : (sIdx == 4 ? TRUNC_DIV(16 * eShell14, 16384) : 0));
+            SET ph24 = (ph24 + TRUNC_DIV(sHz * 16777216, SAMPLE_RATE)) & 16777215;
+            SET ph2_24 = (ph2_24 + TRUNC_DIV(snProf.besselHz * 16777216, SAMPLE_RATE)) & 16777215;
+            SET ph3_24 = (ph3_24 + TRUNC_DIV(snProf.rimHzA * 16777216, SAMPLE_RATE)) & 16777215;
+            SET ph4_24 = (ph4_24 + TRUNC_DIV(snProf.rimHzB * 16777216, SAMPLE_RATE)) & 16777215;
+            LET shMask = besselShellModal.tableSize - 1;
+            LET shPosQ10 = TRUNC_DIV(i * sHz * 1024, 188);
+            LET iSh = SHR_U32(shPosQ10, 10) & shMask;
+            LET fSh = shPosQ10 & 1023;
+            LET modalShell24 = fsOps.readHermiteWaveInt24(besselShellModal.waveL, shMask, iSh, fSh);
+            LET wFund = sIdx == 4 ? 710 : (sIdx == 2 ? 580 : 660);
+            LET wBess = sIdx == 4 ? 210 : (sIdx == 2 ? 360 : 230);
+            LET shell24 = TRUNC_DIV(sin24FromPh24Lat(ph24) * wFund + sin24FromPh24Lat(ph2_24) * wBess + modalShell24 * 180, 1024);
+            LET rimEnv14 = TRUNC_DIV(eSnap14 * (sIdx == 1 ? 690 : 580) + eShell14 * (sIdx == 2 ? 80 : 190), 1024);
+            LET rimWave24 = sIdx == 2
+              ? sin24FromPh24Lat(ph3_24)
+              : TRUNC_DIV(sin24FromPh24Lat(ph3_24) * 580 + sin24FromPh24Lat(ph4_24) * 444, 1024);
+            LET rimHoop24 = TRUNC_DIV(rimWave24 * rimEnv14, 16384);
+            LET effRimGain = kind == "ghost" ? TRUNC_DIV(snProf.rimGain, 3) : snProf.rimGain;
+            LET shellHit24 = TRUNC_DIV(shell24 * eShell14, 16384) + TRUNC_DIV(rimHoop24 * effRimGain, 1024);
+            LET wireBodyL24 = 0;
+            IF (kind == "snare_off") {
+              SET wireBodyL24 = TRUNC_DIV(beaterLp24 * 220, 1024);
+            } ELSE {
+              IF (snProf.monoPcm) {
+                IF ((i & 1) == 0) {
+                  SET pcmHold24 = TRUNC_DIV(bp24 * 390 + hp24 * 340 + air24 * 220, 1024);
+                }
+                SET wireBodyL24 = pcmHold24;
+              } ELSE {
+                IF (kind == "ghost") {
+                  SET wireBodyL24 = TRUNC_DIV(beaterLp24 * 360 + bp24 * 664, 1024);
+                } ELSE {
+                  IF (sIdx == 4) {
+                    SET wireBodyL24 = TRUNC_DIV(beaterLp24 * 330 + bp24 * 540 + hp24 * 170 + air24 * 80, 1024);
+                  } ELSE {
+                    IF (sIdx == 0) {
+                      SET wireBodyL24 = TRUNC_DIV(bp24 * 540 + hp24 * 250 + air24 * 120, 1024);
+                    } ELSE {
+                      SET wireBodyL24 = TRUNC_DIV(bp24 * 510 + hp24 * 240 + air24 * 165, 1024);
+                    }
+                  }
+                }
+              }
+            }
+            LET wireMod10 = snProf.monoPcm ? 920 : (600 + TRUNC_DIV(ABS_INT(shell24) * 424, 2097152));
+            LET wiresL24 = kind == "snare_off"
+              ? wireBodyL24
+              : TRUNC_DIV(TRUNC_DIV(wireBodyL24 * wireMod10, 1024) * eWire14, 16384);
+            SET snareHaasRing[i & 31] = wiresL24;
+            LET wiresR24 = wiresL24;
+            IF (!snProf.monoPcm && kind != "ghost" && kind != "snare_off") {
+              LET airDiff24 = TRUNC_DIV(TRUNC_DIV(air24 * eWire14, 16384) * 240, 1024);
+              IF (sIdx == 4) {
+                SET wiresR24 = TRUNC_DIV(snareHaasRing[(i - 17) & 31] * 640 + snareHaasRing[(i - 31) & 31] * 320, 1024) - airDiff24;
+              } ELSE {
+                IF (sIdx == 0) {
+                  SET wiresR24 = TRUNC_DIV(snareHaasRing[(i - 13) & 31] * 680 + snareHaasRing[(i - 29) & 31] * 240, 1024) - airDiff24;
+                } ELSE {
+                  SET wiresR24 = TRUNC_DIV(snareHaasRing[(i - 11) & 31] * 860, 1024) - airDiff24;
+                }
+              }
+            }
+            LET stickCrack24 = kind == "ghost"
+              ? TRUNC_DIV(TRUNC_DIV(beaterLp24 * 460 + bp24 * 564, 1024) * eSnap14, 16384)
+              : TRUNC_DIV(TRUNC_DIV(bp24 * 660 + air24 * 290, 1024) * eSnap14, 16384);
+            LET wGain = kind == "snare_off" ? 110 : (kind == "ghost" ? 250 : snProf.wireGain);
+            LET shWeight = kind == "snare_off" ? 920 : (kind == "ghost" ? 830 : (sIdx == 4 ? 850 : (sIdx == 2 ? 810 : 775)));
+            LET ckWeight = kind == "ghost" ? 280 : (sIdx == 1 ? 420 : 385);
+            LET mixSL24 = TRUNC_DIV(TRUNC_DIV(shellHit24 * shWeight + wiresL24 * wGain + stickCrack24 * ckWeight, 1024) * sAtk10, 1024);
+            LET mixSR24 = snProf.monoPcm
+              ? mixSL24
+              : TRUNC_DIV(TRUNC_DIV(shellHit24 * shWeight + wiresR24 * wGain + stickCrack24 * (ckWeight - 10), 1024) * sAtk10, 1024);
+            IF (kind == "ghost") {
+              SET mixSL24 = TRUNC_DIV(mixSL24 * 490, 1024);
+              SET mixSR24 = TRUNC_DIV(mixSR24 * 490, 1024);
+            }
+            SET sigL24 = TRUNC_DIV(mixSL24 * 5600000, 1900000 + ABS_INT(mixSL24));
+            SET sigR24 = TRUNC_DIV(mixSR24 * 5600000, 1900000 + ABS_INT(mixSR24));
+          } ELSE {
+            IF (kind == "ride_elec" || kind == "crash_elec") {
+              LET eAtk10 = i < 10 ? TRUNC_DIV(i * 1024, 10) : 1024;
+              LET eCym14 = SHR_U32(envCym20, 6);
+              SET ph24 = (ph24 + TRUNC_DIV(504 * 16777216, SAMPLE_RATE)) & 16777215;
+              LET rim504_24 = TRUNC_DIV(sin24FromPh24Lat(ph24) * eShell14, 16384);
+              LET eMask = bronzePlateModal.tableSize - 1;
+              LET chElec24 = bronzePlateModal.waveL[i & eMask];
+              IF ((i & 1) == 0) {
+                SET pcmHold24 = kind == "crash_elec"
+                  ? TRUNC_DIV(hp24 * 380 + air24 * 280 + chElec24 * 480 + bp24 * 160, 1024)
+                  : TRUNC_DIV(hp24 * 290 + air24 * 340 + chElec24 * 560, 1024);
+              }
+              SET ph2_24 = (ph2_24 + TRUNC_DIV(4368 * 16777216, SAMPLE_RATE)) & 16777215;
+              LET pingElec24 = kind == "ride_elec"
+                ? TRUNC_DIV(TRUNC_DIV(sin24FromPh24Lat(ph2_24) * eSnap14, 16384) * 320, 1024)
+                : TRUNC_DIV(TRUNC_DIV(hp24 * eSnap14, 16384) * 260, 1024);
+              LET bodyElec24 = TRUNC_DIV(TRUNC_DIV(pcmHold24 * eCym14, 16384) * (kind == "crash_elec" ? 840 : 760), 1024);
+              LET rawElec24 = bodyElec24 + pingElec24 + TRUNC_DIV(rim504_24 * (kind == "crash_elec" ? 180 : 105), 1024);
+              SET cymLowL24 = cymLowL24 + fsOps.phiCarryDivInto((rawElec24 - cymLowL24) * (kind == "crash_elec" ? 130 : 240), 1024, remDrum, 4);
+              LET hpElec24 = TRUNC_DIV((rawElec24 - cymLowL24) * eAtk10, 1024);
+              SET sigL24 = TRUNC_DIV(hpElec24 * 5200000, 1750000 + ABS_INT(hpElec24));
+              SET sigR24 = sigL24;
+            } ELSE {
+              IF (isAnyHat || isAnyRide) {
+                LET isHat = isAnyHat;
+                LET isTipHat = kind == "hat_c_tip";
+                LET isWarm15 = kind == "hat_15_warm";
+                LET cAtk10 = i < 12 ? TRUNC_DIV(i * 1024, 12) : 1024;
+                LET brMask = bronzePlateModal.tableSize - 1;
+                LET pitchRate10 = isWarm15 ? 890 : (isAnyRide ? (kind == "ride_shoulder" ? 910 : 960) : (isTipHat ? 1140 : 1036));
+                LET posQ10 = i * pitchRate10 + TRUNC_DIV(air24, 8192);
+                LET idxB = SHR_U32(posQ10, 10) & brMask;
+                LET fracB = posQ10 & 1023;
+                LET metalHiL24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveL, brMask, idxB, fracB);
+                LET metalHiR24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveR, brMask, (idxB + 97) & brMask, fracB);
+
+                LET bronzeWashL24 = (kind == "hat_sizzle" || kind == "hat_bark")
+                  ? TRUNC_DIV(bp24 * (kind == "hat_bark" ? 260 : 130) + hp24 * 370 + air24 * 290 + metalHiL24 * 580, 1024)
+                  : (isHat
+                    ? TRUNC_DIV(hp24 * 400 + air24 * 350 + metalHiL24 * 560, 1024)
+                    : TRUNC_DIV(bp24 * (kind == "ride_shoulder" ? 310 : 185) + hp24 * 310 + air24 * 170 + metalHiL24 * 610, 1024));
+                LET bronzeWashR24 = (kind == "hat_sizzle" || kind == "hat_bark")
+                  ? TRUNC_DIV(bp24 * (kind == "hat_bark" ? 245 : 120) + hp24 * 355 + air24 * 275 + metalHiR24 * 595, 1024)
+                  : (isHat
+                    ? TRUNC_DIV(hp24 * 385 + air24 * 335 + metalHiR24 * 575, 1024)
+                    : TRUNC_DIV(bp24 * (kind == "ride_shoulder" ? 295 : 170) + hp24 * 295 - air24 * 150 + metalHiR24 * 615, 1024));
+                SET cymHaasRing[i & 31] = bronzeWashR24;
+                LET haasTap = (kind == "hat_open_close" || kind == "ride_shoulder") ? 29 : (kind == "hat_o" ? 17 : (kind == "hat_sizzle" ? 13 : 19));
+                LET haasWashR24 = cymHaasRing[(i - haasTap) & 31];
+                LET eLongCym14 = MAX_INT(0, SHR_U32(envCym20 - envCymRise20, 6));
+                LET rawCymL24 = 0;
+                LET rawCymR24 = 0;
+
+                IF (isAnyRide) {
+                  LET bellF1 = kind == "ride_bell" ? 1520 : 1460;
+                  SET ph24 = (ph24 + TRUNC_DIV(bellF1 * 16777216, SAMPLE_RATE) + TRUNC_DIV(metalHiL24, 1024)) & 16777215;
+                  LET eRidePing14 = ridePingEnv;
+                  SET ridePingEnv = FLOOR_DIV_POW2(ridePingEnv * (kind == "ride_bell" ? 16290 : 16230), 16384);
+                  LET cupTick24 = TRUNC_DIV(sin24FromPh24Lat(ph24) * eRidePing14, 16384);
+                  LET washL24 = TRUNC_DIV(bronzeWashL24 * eLongCym14, 16384);
+                  LET washR24 = TRUNC_DIV(haasWashR24 * eLongCym14, 16384);
+                  LET tipClick24 = TRUNC_DIV(TRUNC_DIV(hp24 * 580 + air24 * 444, 1024) * eSnap14, 16384);
+                  IF (kind == "ride_shoulder") {
+                    SET rawCymL24 = TRUNC_DIV(cupTick24 * 105 + washL24 * 895 + tipClick24 * 235, 1024);
+                    SET rawCymR24 = TRUNC_DIV(cupTick24 * 90 + washR24 * 915 + tipClick24 * 215, 1024);
+                  } ELSE {
+                    IF (kind == "ride_bell") {
+                      SET rawCymL24 = TRUNC_DIV(cupTick24 * 295 + washL24 * 635 + tipClick24 * 355, 1024);
+                      SET rawCymR24 = TRUNC_DIV(cupTick24 * 270 + washR24 * 665 + tipClick24 * 335, 1024);
+                    } ELSE {
+                      SET rawCymL24 = TRUNC_DIV(cupTick24 * 145 + washL24 * 790 + tipClick24 * 305, 1024);
+                      SET rawCymR24 = TRUNC_DIV(cupTick24 * 130 + washR24 * 825 + tipClick24 * 285, 1024);
+                    }
+                  }
+                } ELSE {
+                  IF (kind == "hat_open_close") {
+                    LET clutchIdx = 12000;
+                    LET choke10 = 1024;
+                    LET chick14 = 0;
+                    IF (i >= clutchIdx) {
+                      LET dt = i - clutchIdx;
+                      SET choke10 = MAX_INT(96, 1024 - TRUNC_DIV(dt * 860, 2640));
+                      IF (dt < 520) { SET chick14 = TRUNC_DIV((520 - dt) * 10880, 520); }
+                    }
+                    SET ph2_24 = (ph2_24 + TRUNC_DIV(97 * 16777216, SAMPLE_RATE)) & 16777215;
+                    LET ocMod10 = 870 + TRUNC_DIV(sin16384(SHR_U32(ph2_24, 10) & 16383) * 154, 1024);
+                    LET ocTip24 = TRUNC_DIV(TRUNC_DIV(hp24 * 540 + air24 * 484, 1024) * MAX_INT(eSnap14, chick14), 16384);
+                    LET ocEnv14 = TRUNC_DIV(eLongCym14 * choke10, 1024);
+                    SET rawCymL24 = TRUNC_DIV(TRUNC_DIV(bronzeWashL24 * ocMod10, 1024) * ocEnv14, 16384) + TRUNC_DIV(ocTip24 * 410, 1024);
+                    SET rawCymR24 = TRUNC_DIV(TRUNC_DIV((-haasWashR24) * (1740 - ocMod10), 1024) * ocEnv14, 16384) + TRUNC_DIV(ocTip24 * 430, 1024);
+                  } ELSE {
+                    IF (kind == "hat_pedal") {
+                      SET ph2_24 = (ph2_24 + TRUNC_DIV(146 * 16777216, SAMPLE_RATE)) & 16777215;
+                      LET cupThump24 = TRUNC_DIV(sin24FromPh24Lat(ph2_24) * eSnap14, 16384);
+                      LET chickAir24 = TRUNC_DIV(TRUNC_DIV(bp24 * 360 + hp24 * 480 + air24 * 320, 1024) * eTail14, 16384);
+                      SET rawCymL24 = TRUNC_DIV(TRUNC_DIV(bronzeWashL24 * eTail14, 16384) * 620 + chickAir24 * 460 + cupThump24 * 220, 1024);
+                      SET rawCymR24 = TRUNC_DIV(TRUNC_DIV(bronzeWashR24 * eTail14, 16384) * 650 + chickAir24 * 480 + cupThump24 * 200, 1024);
+                    } ELSE {
+                      IF (kind == "hat_bark" || kind == "hat_15_warm") {
+                        SET ph2_24 = (ph2_24 + TRUNC_DIV((isWarm15 ? 79 : 113) * 16777216, SAMPLE_RATE)) & 16777215;
+                        LET bkMod10 = 860 + TRUNC_DIV(sin16384(SHR_U32(ph2_24, 10) & 16383) * 164, 1024);
+                        LET bkTip24 = TRUNC_DIV(TRUNC_DIV(bp24 * 260 + hp24 * 480 + air24 * 390, 1024) * eSnap14, 16384);
+                        LET eBark14 = SHR_U32(envCym20, 6);
+                        SET rawCymL24 = TRUNC_DIV(TRUNC_DIV(bronzeWashL24 * bkMod10, 1024) * eBark14, 16384) + TRUNC_DIV(bkTip24 * 420, 1024);
+                        SET rawCymR24 = TRUNC_DIV(TRUNC_DIV(haasWashR24 * (1720 - bkMod10), 1024) * eBark14, 16384) + TRUNC_DIV(bkTip24 * 440, 1024);
+                      } ELSE {
+                        IF (kind == "hat_sizzle") {
+                          SET ph2_24 = (ph2_24 + TRUNC_DIV(83 * 16777216, SAMPLE_RATE)) & 16777215;
+                          SET ph3_24 = (ph3_24 + TRUNC_DIV(131 * 16777216, SAMPLE_RATE)) & 16777215;
+                          LET snakeModL10 = 820 + TRUNC_DIV(sin16384(SHR_U32(ph2_24, 10) & 16383) * 140 + sin16384(SHR_U32(ph3_24, 10) & 16383) * 96, 1024);
+                          LET snakeModR10 = 820 - TRUNC_DIV(sin16384(SHR_U32(ph2_24, 10) & 16383) * 110 - sin16384(SHR_U32(ph3_24, 10) & 16383) * 116, 1024);
+                          LET tipSiz24 = TRUNC_DIV(TRUNC_DIV(hp24 * 500 + air24 * 524, 1024) * eSnap14, 16384);
+                          SET rawCymL24 = TRUNC_DIV(TRUNC_DIV(bronzeWashL24 * snakeModL10, 1024) * eLongCym14, 16384) + TRUNC_DIV(tipSiz24 * 310, 1024);
+                          SET rawCymR24 = TRUNC_DIV(TRUNC_DIV(haasWashR24 * snakeModR10, 1024) * eLongCym14, 16384) + TRUNC_DIV(tipSiz24 * 330, 1024);
+                        } ELSE {
+                          IF (kind == "hat_o") {
+                            SET ph2_24 = (ph2_24 + TRUNC_DIV(97 * 16777216, SAMPLE_RATE)) & 16777215;
+                            LET plateMod10 = 870 + TRUNC_DIV(sin16384(SHR_U32(ph2_24, 10) & 16383) * 154, 1024);
+                            LET tipAirO24 = TRUNC_DIV(TRUNC_DIV(hp24 * 540 + air24 * 484, 1024) * eSnap14, 16384);
+                            SET rawCymL24 = TRUNC_DIV(TRUNC_DIV(bronzeWashL24 * plateMod10, 1024) * eLongCym14, 16384) + TRUNC_DIV(tipAirO24 * 380, 1024);
+                            SET rawCymR24 = TRUNC_DIV(TRUNC_DIV(haasWashR24 * (1740 - plateMod10), 1024) * eLongCym14, 16384) + TRUNC_DIV(tipAirO24 * 400, 1024);
+                          } ELSE {
+                            LET tipAirC24 = TRUNC_DIV(TRUNC_DIV(hp24 * (isTipHat ? 430 : 510) + air24 * (isTipHat ? 594 : 514), 1024) * eSnap14, 16384);
+                            LET bodyW = isTipHat ? 720 : 880;
+                            LET tipW = isTipHat ? 520 : 440;
+                            SET rawCymL24 = TRUNC_DIV(TRUNC_DIV(bronzeWashL24 * eTail14, 16384) * bodyW, 1024) + TRUNC_DIV(tipAirC24 * tipW, 1024);
+                            SET rawCymR24 = TRUNC_DIV(TRUNC_DIV(bronzeWashR24 * eTail14, 16384) * (bodyW + 30), 1024) + TRUNC_DIV(tipAirC24 * (tipW + 20), 1024);
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+                LET lpCutCym = isTipHat ? 850 : (isWarm15 ? 730 : (isHat ? 790 : (kind == "ride_shoulder" ? 650 : 700)));
+                SET cymLp1L24 = cymLp1L24 + fsOps.phiCarryDivInto((rawCymL24 - cymLp1L24) * lpCutCym, 1024, remDrum, 4);
+                SET cymLp2L24 = cymLp2L24 + fsOps.phiCarryDivInto((cymLp1L24 - cymLp2L24) * lpCutCym, 1024, remDrum, 5);
+                SET cymLp1R24 = cymLp1R24 + fsOps.phiCarryDivInto((rawCymR24 - cymLp1R24) * lpCutCym, 1024, remDrum, 6);
+                SET cymLp2R24 = cymLp2R24 + fsOps.phiCarryDivInto((cymLp1R24 - cymLp2R24) * lpCutCym, 1024, remDrum, 7);
+                LET hpAlpha = isTipHat ? 446 : (kind == "hat_pedal" ? 210 : ((kind == "hat_bark" || isWarm15) ? 260 : (kind == "hat_sizzle" ? 310 : (isHat ? 402 : (kind == "ride_shoulder" ? 225 : 250)))));
+                SET cymLowL24 = cymLowL24 + fsOps.phiCarryDivInto((cymLp2L24 - cymLowL24) * hpAlpha, 1024, remDrum, 8);
+                SET cymLowR24 = cymLowR24 + fsOps.phiCarryDivInto((cymLp2R24 - cymLowR24) * hpAlpha, 1024, remDrum, 9);
+                LET hiStage1L24 = cymLp2L24 - cymLowL24;
+                LET hiStage1R24 = cymLp2R24 - cymLowR24;
+                IF (isHat || isAnyRide) {
+                  LET hpAlpha2 = kind == "hat_sizzle" ? 290 : (isAnyRide ? 210 : hpAlpha);
+                  SET cymLow2L24 = cymLow2L24 + TRUNC_DIV((hiStage1L24 - cymLow2L24) * hpAlpha2, 1024);
+                  SET cymLow2R24 = cymLow2R24 + TRUNC_DIV((hiStage1R24 - cymLow2R24) * hpAlpha2, 1024);
+                  SET hiStage1L24 = hiStage1L24 - cymLow2L24;
+                  SET hiStage1R24 = hiStage1R24 - cymLow2R24;
+                }
+                LET smCymL24 = TRUNC_DIV(hiStage1L24 * cAtk10, 1024);
+                LET smCymR24 = TRUNC_DIV(hiStage1R24 * cAtk10, 1024);
+                SET sigL24 = TRUNC_DIV(smCymL24 * 5400000, 1650000 + ABS_INT(smCymL24));
+                SET sigR24 = TRUNC_DIV(smCymR24 * 5400000, 1650000 + ABS_INT(smCymR24));
+              } ELSE {
+                LET tAtk10 = i < 16 ? TRUNC_DIV(i * 1024, 16) : 1024;
+                LET tBase = (kind == "tom_hi" || kind == "tom_room_hi") ? 156 : ((kind == "tom_mid" || kind == "tom_room_mid") ? 117 : (isBigRoomTom ? 86 : 88));
+                LET bendSnap = isBigRoomTom ? 96 : 68;
+                LET bendShell = isBigRoomTom ? 38 : 22;
+                LET tHz = tBase + TRUNC_DIV(bendSnap * eSnap14, 16384) + TRUNC_DIV(bendShell * eShell14, 16384);
+                LET tBesselHz = TRUNC_DIV(tHz * 19, 12);
+                SET ph24 = (ph24 + TRUNC_DIV(tHz * 16777216, SAMPLE_RATE)) & 16777215;
+                SET ph2_24 = (ph2_24 + TRUNC_DIV(tBesselHz * 16777216, SAMPLE_RATE)) & 16777215;
+                SET ph3_24 = (ph3_24 + TRUNC_DIV(tHz * 2 * 16777216, SAMPLE_RATE)) & 16777215;
+                LET eTomBody14 = isBigRoomTom ? SHR_U32(envTom20, 6) : eTail14;
+                LET tmMask = besselShellModal.tableSize - 1;
+                LET tmPosQ10 = TRUNC_DIV(i * tHz * 1024, 188);
+                LET modalTom24 = fsOps.readHermiteWaveInt24(besselShellModal.waveL, tmMask, SHR_U32(tmPosQ10, 10) & tmMask, tmPosQ10 & 1023);
+                LET tomFund24 = TRUNC_DIV(sin24FromPh24Lat(ph24) * eTomBody14, 16384);
+                LET tomBessEnv14 = isBigRoomTom ? TRUNC_DIV(eShell14 * 580 + eTomBody14 * 444, 1024) : eShell14;
+                LET tomBessel24 = TRUNC_DIV(TRUNC_DIV(sin24FromPh24Lat(ph2_24) * 720 + modalTom24 * 304, 1024) * tomBessEnv14, 16384);
+                LET tomReso24 = TRUNC_DIV(sin24FromPh24Lat(ph3_24) * TRUNC_DIV(eSnap14 * 520 + eShell14 * 240, 1024), 16384);
+                LET stickT24 = TRUNC_DIV(TRUNC_DIV(bp24 * 540 + beaterLp24 * 484, 1024) * eSnap14, 16384);
+                LET rawTomL24 = TRUNC_DIV(TRUNC_DIV(tomFund24 * (isBigRoomTom ? 810 : 730) + tomBessel24 * (isBigRoomTom ? 230 : 220) + tomReso24 * (isBigRoomTom ? 160 : 150) + stickT24 * 370, 1024) * tAtk10, 1024);
+                IF (isBigRoomTom) {
+                  SET snareHaasRing[i & 31] = rawTomL24;
+                } ELSE {
+                  SET snareHaasRing[i & 15] = rawTomL24;
+                }
+                LET rawTomR24 = isBigRoomTom
+                  ? (TRUNC_DIV(rawTomL24 * 710, 1024) + TRUNC_DIV(snareHaasRing[(i - 19) & 31] * 210 + snareHaasRing[(i - 29) & 31] * 140, 1024))
+                  : (TRUNC_DIV(rawTomL24 * 820, 1024) + TRUNC_DIV(snareHaasRing[(i - 13) & 15] * 204, 1024));
+                SET sigL24 = TRUNC_DIV(rawTomL24 * 5400000, 1850000 + ABS_INT(rawTomL24));
+                SET sigR24 = TRUNC_DIV(rawTomR24 * 5400000, 1850000 + ABS_INT(rawTomR24));
+              }
+            }
+          }
+        }
+
+        IF (i == 0) {
+          SET sigL24 = 0;
+          SET sigR24 = 0;
+        }
+        LET fadedL24 = TRUNC_DIV(sigL24 * endFade10, 1024);
+        LET fadedR24 = TRUNC_DIV(sigR24 * endFade10, 1024);
+        LET rawL24 = fsOps.phiCarryDivInto(fadedL24 * gBps, 10000, remDrum, 10);
+        LET rawR24 = fsOps.phiCarryDivInto(fadedR24 * gBps, 10000, remDrum, 11);
+        LET sL = CLAMP_INT(TRUNC_DIV(rawL24 * panL, 1024), -INT24_MAX, INT24_MAX);
+        LET sR = CLAMP_INT(TRUNC_DIV(rawR24 * panR, 1024), -INT24_MAX, INT24_MAX);
+        SET pcmL[i] = sL;
+        SET pcmR[i] = sR;
+        LET mag = MAX_INT(ABS_INT(sL), ABS_INT(sR));
+        IF (mag > peak) { SET peak = mag; }
+        SET envSnap = FLOOR_DIV_POW2(envSnap * snapMul, 16384);
+        SET envShell = FLOOR_DIV_POW2(envShell * shellMul, 16384);
+        LET curTailMul = kind == "hat_c_tip"
+          ? (16366 - MIN_INT(104, TRUNC_DIV(i, 10)))
+          : (kind == "hat_c" ? (16374 - MIN_INT(86, TRUNC_DIV(i, 14))) : tailMul);
+        SET envTail = FLOOR_DIV_POW2(envTail * curTailMul, 16384);
+        IF (envCym20 > 0) {
+          SET envCym20 = MAX_INT(0, envCym20 - MAX_INT(1, TRUNC_DIV(envCym20, cymTau)));
+        }
+        IF (envTom20 > 0 && isBigRoomTom) {
+          SET envTom20 = MAX_INT(0, envTom20 - MAX_INT(1, TRUNC_DIV(envTom20, tomTau)));
+        }
+        IF (envCymRise20 > 0) {
+          SET envCymRise20 = MAX_INT(0, envCymRise20 - MAX_INT(1, TRUNC_DIV(envCymRise20, cymRiseTau)));
+        }
+        IF (envWire20 > 0) {
+          LET wireTauNow = kind == "ghost" ? MAX_INT(720, TRUNC_DIV(snProf.wireTau, 2)) : snProf.wireTau;
+          SET envWire20 = MAX_INT(0, envWire20 - MAX_INT(1, TRUNC_DIV(envWire20, wireTauNow)));
+        }
+      }
+      RETURN { pcmL: pcmL, pcmR: pcmR, peak: peak };
+    }
+  }
+
+  > gradient buildRhombicClave (params: ["preset", "strideIn", "useTick3"], role: "diverge_view") {
+    = MESH {
+      LET prngOps = prngPort.ops;
+      LET stride = MAX_INT(1, TRUNC_INT(strideIn || 3));
+      LET word = null;
+      IF (preset == "iter1") { SET word = prngOps.buildAmmannWord(1); }
+      ELSE {
+        IF (preset == "iter2") { SET word = prngOps.buildAmmannWord(2); }
+        ELSE {
+          IF (preset == "iter3") { SET word = prngOps.buildAmmannWord(3); }
+          ELSE {
+            IF (preset == "s30") { SET word = prngOps.buildAmmannWord(4).slice(0, 29); }
+            ELSE {
+              IF (preset == "full239" || preset == "word239") {
+                SET word = [];
+                FOR fi IN 0 ..< prngOps.AMMANN_239.length { CALL word.push(prngOps.AMMANN_239[fi]); }
+              } ELSE {
+                IF (preset == "weyl239") {
+                  SET word = [];
+                  FOR wk IN 0 ..< 239 {
+                    LET wVal = ((985 * wk) + 408) % 2378;
+                    CALL word.push(wVal < 1682 ? 1 : 0);
+                  }
+                } ELSE {
+                  SET word = prngOps.AMMANN_239.slice(0, 32);
+                }
+              }
+            }
+          }
+        }
+      }
+      LET len = word.length;
+      LET crest = [];
+      LET ret = [];
+      LET fill = [];
+      LET consec = 0;
+      LET crestHits = 0;
+      LET retHits = 0;
+      LET pinches = [];
+      FOR i IN 0 ..< len {
+        LET cHit = word[i];
+        IF (cHit) {
+          SET consec = consec + 1;
+          SET crestHits = crestHits + 1;
+        } ELSE {
+          SET consec = 0;
+        }
+        LET rHit = ((len - 1 - i) % stride == 0) ? 1 : 0;
+        LET fHit = (useTick3 && consec >= 3) ? 1 : 0;
+        IF (fHit) { SET rHit = 1; }
+        IF (rHit) { SET retHits = retHits + 1; }
+        IF (cHit && rHit) { CALL pinches.push(i + 1); }
+        CALL crest.push(cHit);
+        CALL ret.push(rHit);
+        CALL fill.push(fHit);
+      }
+      RETURN { len: len, crest: crest, ret: ret, fill135: fill, crestHits: crestHits, retHits: retHits, pinches: pinches };
+    }
+  }
+
+  > gradient synthClaveStepInt24 (params: ["claveObj", "stepIdx", "tonicHz", "gainBps"], role: "diverge_view") {
+    = MESH {
+      LET len = (claveObj && claveObj.crest) ? claveObj.crest.length : 0;
+      IF (!len) {
+        RETURN { pcmL: NEW_I32(0), pcmR: NEW_I32(0), peak: 0, label: "Empty", ratio: "1:1", centsTenths: 0 };
+      }
+      LET i = ((TRUNC_INT(stepIdx) % len) + len) % len;
+      LET c = claveObj.crest[i];
+      LET r = claveObj.ret[i];
+      LET f = claveObj.fill135[i];
+      LET tonicT = TRUNC_INT(tonicHz || 264) * 10;
+      LET gBps = TRUNC_INT(gainBps || 7800);
+      IF (c && r) {
+        LET bell = [TRUNC_DIV(tonicT, 2), TRUNC_DIV(tonicT * 3, 2), TRUNC_DIV(tonicT * 7, 4)];
+        LET bPcm = renderVoicesInt24(bell, 240, "s20", gBps, 0);
+        RETURN { pcmL: bPcm.pcmL, pcmR: bPcm.pcmR, peak: bPcm.peak, label: "Moir\u00E9 Pinch Chime 8'\u2229&, (Step " + (i + 1) + ")", ratio: "3:2 + 7:4", centsTenths: 9688, hit: true };
+      }
+      IF (c) {
+        LET crestF = [TRUNC_DIV(tonicT, 2), tonicT];
+        LET cPcm = renderVoicesInt24(crestF, 150, "perc_crest", gBps, -1);
+        RETURN { pcmL: cPcm.pcmL, pcmR: cPcm.pcmR, peak: cPcm.peak, label: "Axial Crest 8' Hit (Step " + (i + 1) + ")", ratio: "1:1", centsTenths: 0, hit: true };
+      }
+      IF (r) {
+        LET retF = f ? [TRUNC_DIV(tonicT * 15, 8), TRUNC_DIV(tonicT * 4, 3)] : [TRUNC_DIV(tonicT * 4, 3)];
+        LET rPcm = renderVoicesInt24(retF, 150, "perc_ret", gBps, 1);
+        RETURN { pcmL: rPcm.pcmL, pcmR: rPcm.pcmR, peak: rPcm.peak, label: (f ? "Tick-3 135\u00B0 Breaker ! " : "Orthogonal Return &, ") + "(Step " + (i + 1) + ")", ratio: f ? "15:8" : "4:3", centsTenths: 4980, hit: true };
+      }
+      RETURN { pcmL: NEW_I32(2400), pcmR: NEW_I32(2400), peak: 0, label: "Rest", ratio: "1:1", centsTenths: 0, hit: false };
+    }
+  }
+
+  > gradient tokenizeLowerWordsLat (params: ["raw"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL(raw || "").toLowerCase();
+      LET words = [];
+      LET cur = "";
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF ((cc >= 97 && cc <= 122) || (cc >= 48 && cc <= 57) || cc == 45) {
+          SET cur = cur + s.charAt(i);
+        } ELSE {
+          IF (cur != "") {
+            CALL words.push(cur);
+            SET cur = "";
+          }
+        }
+      }
+      IF (cur != "") { CALL words.push(cur); }
+      RETURN words;
+    }
+  }
+
+  > gradient transduceTextToMotif (params: ["rawPassage"], role: "diverge_view") {
+    = MESH {
+      LET words = tokenizeLowerWordsLat(rawPassage);
+      LET list = [];
+      LET hasT3 = false;
+      LET hasT1 = false;
+      LET hasT0 = false;
+      LET prevKind = "";
+      LET inNp = false;
+      LET clauseHasVerb = false;
+      LET i = 0;
+
+      WHILE_BOUNDED (i < words.length, 8192) {
+        LET w = words[i];
+        IF (w != "") {
+          IF (w == "sever" || w == "cut" || w == "stroke" || w == "rupture" || w == "shatter") { SET hasT3 = true; }
+          IF (w == "harmony" || w == "align" || w == "sync" || w == "synchronize" || w == "unite") { SET hasT1 = true; }
+          IF (w == "equilibrium" || w == "bleed" || w == "drain" || w == "subside") { SET hasT0 = true; }
+          IF (HAS_KEY(ROS_DETS, w) && ROS_DETS[w] == 1) {
+            SET inNp = true;
+          } ELSE {
+            IF (HAS_KEY(ROS_MODALS, w) && ROS_MODALS[w] == 1) {
+              SET inNp = false;
+            } ELSE {
+              LET prev = i > 0 ? words[i - 1] : "";
+              LET next = (i + 1 < words.length) ? words[i + 1] : "";
+              LET opId = 0;
+              LET subRoleId = 0;
+              LET tokLabel = w;
+              LET entry = resolveFallbackStemLat(w);
+              LET nextEntry = next != "" ? resolveFallbackStemLat(next) : null;
+              LET nextStartsArg = (HAS_KEY(ROS_DETS, next) && ROS_DETS[next] == 1) || BOOL_VAL(nextEntry && nextEntry[0] > 0);
+              IF (!nextStartsArg && lexPort && lexPort.ops && next != "") {
+                LET nxtStem = lexPort.ops.resolveStem(next);
+                IF (nxtStem && nxtStem.code >= 0) { SET nextStartsArg = true; }
+              }
+
+              IF (entry) {
+                LET nOp = entry[0];
+                LET vOp = entry[1];
+                LET prevIsModal = HAS_KEY(ROS_MODALS, prev) && ROS_MODALS[prev] == 1;
+                LET prevIsDet = HAS_KEY(ROS_DETS, prev) && ROS_DETS[prev] == 1;
+                LET useVerb = (nOp == 0) || (vOp > 0 && (
+                  prevIsModal ||
+                  (!prevIsDet && i == 0 && nextStartsArg) ||
+                  (!prevIsDet && prevKind == "noun" && (nextStartsArg || next == "against" || next == "toward" || next == "into" || next == "at"))
+                ));
+                IF (!(nOp == 0 && prevIsDet)) {
+                  SET opId = useVerb ? vOp : nOp;
+                }
+              } ELSE {
+                IF (lexPort && lexPort.ops) {
+                  LET cls = lexPort.ops.classifyInContext(prev, w, next, {
+                    atClauseStart: (i == 0),
+                    inNounPhrase: inNp,
+                    subjectSeen: (prevKind == "noun"),
+                    clauseHasVerb: clauseHasVerb,
+                    nextStartsArg: nextStartsArg
+                  });
+                  IF (cls && cls.matched && cls.op >= 1 && cls.op <= 15) {
+                    SET opId = cls.op;
+                    SET subRoleId = cls.subRole || 0;
+                    IF (cls.consumedNext && next != "") {
+                      SET tokLabel = w + " " + next;
+                      SET i = i + 1;
+                    }
+                  }
+                }
+              }
+
+              LET opKey = STR_VAL(opId);
+              IF (opId > 0 && HAS_KEY(ROSETTA_15, opKey)) {
+                LET meta = ROSETTA_15[opKey];
+                SET prevKind = meta.kind;
+                IF (meta.kind == "verb") {
+                  SET clauseHasVerb = true;
+                  SET inNp = false;
+                } ELSE {
+                  SET inNp = false;
+                }
+                CALL list.push({
+                  idx: list.length,
+                  op: opId,
+                  subRole: subRoleId,
+                  text: tokLabel,
+                  sym: meta.sym,
+                  opName: meta.name,
+                  kind: meta.kind,
+                  roleDesc: meta.role,
+                  gen: [meta.gen[0], meta.gen[1]],
+                  ratio: [meta.ratio[0], meta.ratio[1]]
+                });
+              }
+            }
+          }
+        }
+        SET i = i + 1;
+      }
+
+      LET cadSteps = [
+        { op: 2, text: "T2_cad1", sym: "#", opName: "HALF_CAD_1", kind: "verb", roleDesc: "T2 Half-Cadence Subdominant", gen: [4, 3], ratio: [4, 3] },
+        { op: 3, text: "T2_cad2", sym: "@", opName: "HALF_CAD_2", kind: "verb", roleDesc: "T2 Charged Tritone Suspension", gen: [17, 12], ratio: [17, 12] }
+      ];
+      LET terminalId = "T2";
+      LET badgeTxt = "[T2 Half-Cadence Suspension @(17,12)]";
+
+      IF (hasT3) {
+        SET terminalId = "T3";
+        SET badgeTxt = "[T3 Terminal Rupture (15,8)\u2192(6,5)]";
+        SET cadSteps = [
+          { op: 8,  text: "T3_cad1", sym: "!", opName: "RUPTURE_1", kind: "verb", roleDesc: "T3 Leading-Tone Snap", gen: [15, 8], ratio: [15, 8] },
+          { op: 15, text: "T3_cad2", sym: "-", opName: "RUPTURE_2", kind: "verb", roleDesc: "T3 Left-Chiral Minor Collapse", gen: [-7, 5], ratio: [6, 5] }
+        ];
+      } ELSE {
+        IF (hasT1) {
+          SET terminalId = "T1";
+          SET badgeTxt = "[T1 Authentic Octave Lock @(2,1)]";
+          SET cadSteps = [
+            { op: 9,  text: "T1_cad1", sym: "|", opName: "AUTH_CAD_1", kind: "verb", roleDesc: "T1 Dominant Seventh Prep", gen: [16, 9], ratio: [16, 9] },
+            { op: 11, text: "T1_cad2", sym: "=", opName: "AUTH_CAD_2", kind: "verb", roleDesc: "T1 Perfect Fifth Dominant", gen: [3, 2], ratio: [3, 2] },
+            { op: 2,  text: "T1_cad3", sym: "#", opName: "AUTH_CAD_3", kind: "verb", roleDesc: "T1 Octave Tonic Unification", gen: [2, 1], ratio: [2, 1] }
+          ];
+        } ELSE {
+          IF (hasT0) {
+            SET terminalId = "T0";
+            SET badgeTxt = "[T0 Plagal Baseline Reset #0]";
+            SET cadSteps = [
+              { op: 2, text: "T0_cad1", sym: "#", opName: "PLAGAL_IV", kind: "verb", roleDesc: "T0 Subdominant Fourth Cushion", gen: [4, 3], ratio: [4, 3] },
+              { op: 2, text: "T0_cad2", sym: "#", opName: "PLAGAL_I",  kind: "verb", roleDesc: "T0 Baseline Datum Unison #0", gen: [1, 1], ratio: [1, 1] }
+            ];
+          }
+        }
+      }
+
+      FOR c IN 0 ..< cadSteps.length {
+        LET cs = cadSteps[c];
+        SET cs.idx = list.length;
+        CALL list.push(cs);
+      }
+
+      LET zLines = [];
+      LET chunk = [];
+      FOR z IN 0 ..< list.length {
+        LET item = list[z];
+        CALL chunk.push(item.sym + "(" + item.ratio[0] + "," + item.ratio[1] + ")");
+        IF (chunk.length == 6 || z == list.length - 1) {
+          LET g1 = chunk.slice(0, 3).join(" -> ");
+          LET g2 = chunk.slice(3).join(" -> ");
+          LET body = g2 != "" ? (g1 + " : " + g2) : g1;
+          LET tail = (z == list.length - 1) ? " : -> # @ (0,0) . ]" : " -> \\ $ (0,0) ]";
+          CALL zLines.push("[ " + body + tail);
+          SET chunk = [];
+        }
+      }
+      LET z12Packet = zLines.join("\n");
+      LET letters = 0;
+      FOR li IN 0 ..< z12Packet.length {
+        LET lc = z12Packet.charCodeAt(li);
+        IF ((lc >= 65 && lc <= 90) || (lc >= 97 && lc <= 122)) { SET letters = letters + 1; }
+      }
+      LET maxHops = 0;
+      FOR ln IN 0 ..< zLines.length {
+        LET h = 0;
+        LET rowS = zLines[ln];
+        FOR ri IN 0 ..< rowS.length {
+          IF (rowS.charCodeAt(ri) == 58) { SET h = h + 1; }
+        }
+        IF (h > maxHops) { SET maxHops = h; }
+      }
+
+      RETURN {
+        tokens: list,
+        terminal: terminalId,
+        terminalBadge: badgeTxt,
+        z12Packet: z12Packet,
+        z12Valid: (letters == 0 && maxHops <= 3),
+        maxColons: maxHops
+      };
+    }
+  }
+
+  > gradient parseZ12MotifPacket (params: ["z12Text"], role: "diverge_view") {
+    = MESH {
+      LET src = STR_VAL(z12Text || "");
+      LET tokens = [];
+      LET n = src.length;
+      LET i = 0;
+      WHILE_BOUNDED (i < n, 16384) {
+        LET sym = src.charAt(i);
+        IF (HAS_KEY(SYM_TO_OP15, sym)) {
+          LET j = i + 1;
+          WHILE_BOUNDED (j < n && (src.charCodeAt(j) == 32 || src.charCodeAt(j) == 9), 64) { SET j = j + 1; }
+          IF (j < n && src.charCodeAt(j) == 40) {
+            SET j = j + 1;
+            WHILE_BOUNDED (j < n && src.charCodeAt(j) == 32, 64) { SET j = j + 1; }
+            LET s0 = j;
+            IF (j < n && src.charCodeAt(j) == 45) { SET j = j + 1; }
+            LET d0Start = j;
+            WHILE_BOUNDED (j < n && src.charCodeAt(j) >= 48 && src.charCodeAt(j) <= 57, 32) { SET j = j + 1; }
+            IF (j > d0Start) {
+              LET r0 = PARSE_INT10(src.slice(s0, j));
+              WHILE_BOUNDED (j < n && src.charCodeAt(j) == 32, 64) { SET j = j + 1; }
+              IF (j < n && src.charCodeAt(j) == 44) {
+                SET j = j + 1;
+                WHILE_BOUNDED (j < n && src.charCodeAt(j) == 32, 64) { SET j = j + 1; }
+                LET s1 = j;
+                IF (j < n && src.charCodeAt(j) == 45) { SET j = j + 1; }
+                LET d1Start = j;
+                WHILE_BOUNDED (j < n && src.charCodeAt(j) >= 48 && src.charCodeAt(j) <= 57, 32) { SET j = j + 1; }
+                IF (j > d1Start) {
+                  LET r1 = PARSE_INT10(src.slice(s1, j));
+                  WHILE_BOUNDED (j < n && src.charCodeAt(j) == 32, 64) { SET j = j + 1; }
+                  IF (j < n && src.charCodeAt(j) == 41) {
+                    IF (!(r0 == 0 && r1 == 0)) {
+                      LET opId = SYM_TO_OP15[sym] || 2;
+                      LET meta = ROSETTA_15[STR_VAL(opId)];
+                      CALL tokens.push({
+                        idx: tokens.length,
+                        op: opId,
+                        text: meta.name,
+                        sym: sym,
+                        opName: meta.name,
+                        kind: meta.kind,
+                        roleDesc: meta.role,
+                        gen: [meta.gen[0], meta.gen[1]],
+                        ratio: [r0, r1]
+                      });
+                    }
+                    SET i = j + 1;
+                  } ELSE {
+                    SET i = i + 1;
+                  }
+                } ELSE {
+                  SET i = i + 1;
+                }
+              } ELSE {
+                SET i = i + 1;
+              }
+            } ELSE {
+              SET i = i + 1;
+            }
+          } ELSE {
+            SET i = i + 1;
+          }
+        } ELSE {
+          SET i = i + 1;
+        }
+      }
+      RETURN tokens;
+    }
+  }
+
+  > gradient resolveQuasicrystalStepMs (params: ["baseStepMsIn", "isLongTile", "ratioId"], role: "diverge_view") {
+    = MESH {
+      LET baseMs = MAX_INT(16, TRUNC_INT(baseStepMsIn || 120));
+      LET rId = STR_VAL(ratioId || "1:1");
+      LET lNum = 1;
+      LET sNum = 1;
+      IF (rId == "5:2") { SET lNum = 5; SET sNum = 2; }
+      ELSE {
+        IF (rId == "7:3") { SET lNum = 7; SET sNum = 3; }
+        ELSE {
+          IF (rId == "3:2") { SET lNum = 3; SET sNum = 2; }
+          ELSE { RETURN baseMs; }
+        }
+      }
+      LET w = isLongTile ? lNum : sNum;
+      RETURN MAX_INT(14, TRUNC_DIV(2 * baseMs * w, lNum + sNum));
+    }
+  }
+
+  > gradient renderIsoLradCanonInt24 (params: ["tonicHzIn", "pulseMsIn", "waveModeIn", "gainBpsIn", "optSeeds3"], role: "diverge_view") {
+    = MESH {
+      LET dspOps = dspPort.ops;
+      LET tonicHz = MAX_INT(55, TRUNC_INT(tonicHzIn || 147));
+      LET tonicT = tonicHz * 10;
+      LET pulseMs = MAX_INT(40, TRUNC_INT(pulseMsIn || 170));
+      LET wMode = waveModeIn || "s20";
+      LET gBps = TRUNC_INT(gainBpsIn || 7800);
+      LET c44 = l02Port.ops.expandPreimages(4, 4);
+      LET bw = c44.basalWindow;
+      LET seeds = (IS_ARRAY(optSeeds3) && optSeeds3.length == 3)
+        ? optSeeds3
+        : [bw[2] || [12, 2], bw[14] || [23, 5], bw[26] || [34, 6]];
+      LET orbits = [
+        encodeOrbit53(seeds[0][0], seeds[0][1]),
+        encodeOrbit53(seeds[1][0], seeds[1][1]),
+        encodeOrbit53(seeds[2][0], seeds[2][1])
+      ];
+      LET convergePulse = orbits[0].lRad;
+      LET totalPulses = convergePulse + 4;
+      LET pulseSamples = TRUNC_DIV(SAMPLE_RATE * pulseMs, 1000);
+      LET totalSamples = totalPulses * pulseSamples + TRUNC_DIV(SAMPLE_RATE * 500, 1000);
+      LET mixL = NEW_I32(totalSamples);
+      LET mixR = NEW_I32(totalSamples);
+      LET pans = [-1, 0, 1];
+      LET octaves = [1, 1, 2];
+
+      FOR v IN 0 ..< 3 {
+        LET states = orbits[v].states;
+        LET curP = 0;
+        FOR sIdx IN 0 ..< states.length {
+          LET st = states[sIdx];
+          LET isGround = (st.pair[0] == 0 && st.pair[1] == 0);
+          LET pw = isGround ? 4 : gatePulseWeight(st.op, true);
+          LET durMs = pw * pulseMs + (isGround ? 240 : 65);
+          LET freqs = null;
+          IF (isGround) {
+            SET freqs = v == 0 ? [TRUNC_DIV(tonicT, 2), tonicT]
+              : (v == 1 ? [tonicT, TRUNC_DIV(tonicT * 3, 2)] : [TRUNC_DIV(tonicT * 5, 4), tonicT * 2]);
+          } ELSE {
+            LET info = pairToRatioInfo(st.pair[0], st.pair[1]);
+            LET fT = TRUNC_DIV(tonicT * info.num * octaves[v], info.den);
+            WHILE_BOUNDED (fT > tonicT * 4, 32) { SET fT = TRUNC_DIV(fT, 2); }
+            SET freqs = [fT];
+          }
+          LET seg = renderVoicesInt24(freqs, durMs, isGround ? "s20" : wMode, 8200, pans[v]);
+          LET startS = curP * pulseSamples;
+          LET maxK = MIN_INT(seg.pcmL.length, totalSamples - startS);
+          FOR k IN 0 ..< maxK {
+            SET mixL[startS + k] = mixL[startS + k] + TRUNC_DIV(seg.pcmL[k] * 56, 100);
+            SET mixR[startS + k] = mixR[startS + k] + TRUNC_DIV(seg.pcmR[k] * 56, 100);
+          }
+          SET curP = curP + pw;
+        }
+      }
+      LET peak = dspOps.finalizeMasterBusInt24(mixL, mixR, gBps);
+      RETURN { pcmL: mixL, pcmR: mixR, peak: peak, seeds: seeds, convergePulse: convergePulse, totalPulses: totalPulses };
+    }
+  }
+
+  > gradient encodeLatticePair (params: ["pair"], primary: "encode", role: "mesh") {
+    = MESH {
+      IF (!IS_ARRAY(pair) || pair.length != 2) {
+        RAISE_TYPE("dqf.music_lattice.encode: expected [a, b] integer pair");
+      }
+      CALL ASSERT_SAFE_INT(pair[0], "dqf.music_lattice.encode(a)");
+      CALL ASSERT_SAFE_INT(pair[1], "dqf.music_lattice.encode(b)");
+      IF (ABS_INT(pair[0]) > CEIL_SQ53 || ABS_INT(pair[1]) > CEIL_SQ53) {
+        RAISE_RANGE("dqf.music_lattice.encode: coordinate exceeds 53-bit square ceiling");
+      }
+      RETURN pairToRatioInfo(pair[0], pair[1]).centsTenths;
+    }
+  }
+
+  > gradient decodeLatticeCents (params: ["ctIn"], primary: "decode", role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(ctIn) != "number") {
+        RAISE_TYPE("dqf.music_lattice.decode: expected integer centsTenths");
+      }
+      CALL ASSERT_SAFE_INT(ctIn, "dqf.music_lattice.decode");
+      IF (ctIn < 0 || ctIn > 12000) {
+        RAISE_RANGE("dqf.music_lattice.decode: centsTenths out of [0..12000]");
+      }
+      RETURN ratioFromCentsTenths(ctIn);
+    }
+  }
+
+  ! breaker music_lattice_cents_drums_and_voices_proofs {
+    runtime_checks {
+      LET s20Ops = s20Port.ops;
+      LET distOps = distPort.ops;
+      ASSERT(ABS_INT(centsTenthsFromRatio(3, 2) - 7020) <= 2);
+      ASSERT(ABS_INT(centsTenthsFromRatio(5, 4) - 3863) <= 2);
+      LET o5 = pairToRatioInfo(3, 2);
+      LET u4 = pairToRatioInfo(3, -2);
+      ASSERT(o5.num == 3 && o5.den == 2 && u4.num == 4 && u4.den == 3 && u4.utonal);
+      LET oM3 = pairToRatioInfo(5, 4);
+      LET uM6 = pairToRatioInfo(5, -4);
+      ASSERT(oM3.num == 5 && oM3.den == 4 && uM6.num == 8 && uM6.den == 5);
+      ASSERT(pairToRatioInfo(-2, -1).centsTenths == 12000 && pairToRatioInfo(4, 2).centsTenths == 12000);
+      LET altWorst = s20Ops.dqf8TickDcZ2([20, -20, 20, -20, 20, -20, 20, -20]);
+      ASSERT(ABS_INT(projectDc8PellQ10(altWorst, 44)) < 100);
+
+      LET ringChk = NEW_I32(8);
+      LET ptrChk = 0;
+      LET swA = 0;
+      LET swB = 0;
+      LET histChk = [0, 0, 0, 0, 0, 0, 0, 0];
+      FOR tChk IN 0 ..< 24 {
+        LET aChk = ((tChk * 17 + 7) % 41) - 20;
+        LET oldChk = ringChk[ptrChk];
+        SET ringChk[ptrChk] = aChk;
+        SET ptrChk = (ptrChk + 1) & 7;
+        LET nSwA = 4 * swB - 2 * swA + 3 * aChk - 860928 * oldChk;
+        LET nSwB = 2 * swA - 2 * swB - 2 * aChk + 608768 * oldChk;
+        SET swA = nSwA;
+        SET swB = nSwB;
+        CALL histChk.shift();
+        CALL histChk.push(aChk);
+        LET ref8 = s20Ops.dqf8TickDcZ2(histChk);
+        ASSERT(swA == ref8[0] && swB == ref8[1]);
+      }
+
+      LET drumKinds14 = ["kick", "snare", "ghost", "hat_c", "hat_c_tip", "hat_o", "hat_sizzle", "ride", "ride_elec", "crash", "crash_elec", "cymbal_roll", "tom_hi", "tom_lo"];
+      FOR dk IN 0 ..< drumKinds14.length {
+        LET dkName = drumKinds14[dk];
+        LET dChk = synthDrumVoiceInt24(dkName, 8600);
+        ASSERT(dChk.pcmL.length > 0 && dChk.peak > 900000 && dChk.peak < INT24_MAX);
+        IF (dkName == "kick") {
+          ASSERT(dChk.pcmL[0] == 0);
+          LET maxKickStep = 0;
+          FOR ksi IN 1 ..< dChk.pcmL.length {
+            LET kd = ABS_INT(dChk.pcmL[ksi] - dChk.pcmL[ksi - 1]);
+            IF (kd > maxKickStep) { SET maxKickStep = kd; }
+          }
+          ASSERT(maxKickStep <= 450000);
+        } ELSE {
+          IF (dkName == "hat_c" || dkName == "hat_c_tip") {
+            LET hatZc = 0;
+            LET hLim = MIN_INT(1600, dChk.pcmL.length);
+            FOR hzi IN 64 ..< hLim {
+              IF ((dChk.pcmL[hzi] >= 0) != (dChk.pcmL[hzi - 1] >= 0)) { SET hatZc = hatZc + 1; }
+            }
+            ASSERT(hatZc >= 260);
+          } ELSE {
+            IF (dkName == "ride_elec" || dkName == "crash_elec") {
+              ASSERT(dChk.pcmL[0] == 0 && dChk.pcmL[640] == dChk.pcmR[640]);
+            } ELSE {
+              IF (dkName == "hat_sizzle") {
+                ASSERT(dChk.pcmL[0] == 0 && dChk.pcmL.length >= 32000);
+              }
+            }
+          }
+        }
+      }
+
+      LET snLens = [];
+      FOR spI IN 0 ..< 4 {
+        LET snOut = synthDrumVoiceInt24("snare", 8600, undefined, spI);
+        ASSERT(snOut.pcmL.length > 0 && snOut.pcmL[0] == 0 && snOut.pcmR[0] == 0 && snOut.peak > 1500000 && snOut.peak < INT24_MAX);
+        CALL snLens.push(snOut.pcmL.length);
+        IF (spI == 2) { ASSERT(snOut.pcmL[320] == snOut.pcmR[320]); }
+        IF (spI == 0) { ASSERT(snOut.pcmL[480] != snOut.pcmR[480]); }
+        LET snLp = 0;
+        LET shBodyE = 0;
+        LET shFizzE = 0;
+        LET snWinEnd = MIN_INT(2160, snOut.pcmL.length);
+        FOR sbi IN 0 ..< snWinEnd {
+          LET sx = snOut.pcmL[sbi];
+          SET snLp = snLp + FLOOR_DIV_POW2((sx - snLp) * 110, 1024);
+          IF (sbi >= 480) {
+            SET shBodyE = shBodyE + ABS_INT(snLp);
+            SET shFizzE = shFizzE + ABS_INT(sx - snLp);
+          }
+        }
+        ASSERT(shBodyE * 100 >= shFizzE * 45);
+      }
+      ASSERT(snLens[0] > snLens[1] && snLens[1] > snLens[3] && snLens[3] > snLens[2]);
+      ASSERT(resolveGenreSnareStyle("grunge_seattle", null, 118) == 0 && resolveGenreSnareStyle("alt_indie90s", null, 126) == 1 && resolveGenreSnareStyle("synth_outrun", null, 122) == 2 && resolveGenreSnareStyle("modal_funk_jazz", null, 116) == 3);
+
+      FOR pmChk IN 0 ..= 2 {
+        LET pkTbl = createPickupWaveguide256(0, pmChk);
+        ASSERT(pkTbl.length == 256);
+        LET pkSum = 0;
+        LET earlySlope = 0;
+        LET initEnergy = 0;
+        FOR pki IN 0 ..< 256 {
+          SET pkSum = pkSum + pkTbl[pki];
+          SET earlySlope = earlySlope + ABS_INT(pkTbl[(pki + 1) & 255] - pkTbl[pki]);
+          SET initEnergy = initEnergy + ABS_INT(pkTbl[pki]);
+        }
+        ASSERT(ABS_INT(pkSum) <= 512);
+        LET wCur = NEW_I32(256);
+        CALL wCur.set(pkTbl);
+        LET wNxt = NEW_I32(256);
+        FOR cyc IN 0 ..< 120 {
+          CALL stepSteelGuitarCycle(wCur, wNxt, 9958, 128, 36);
+          LET tmpW = wCur;
+          SET wCur = wNxt;
+          SET wNxt = tmpW;
+        }
+        LET lateSlope = 0;
+        LET lateEnergy = 0;
+        LET lateDcSum = 0;
+        FOR pkj IN 0 ..< 256 {
+          SET lateSlope = lateSlope + ABS_INT(wCur[(pkj + 1) & 255] - wCur[pkj]);
+          SET lateEnergy = lateEnergy + ABS_INT(wCur[pkj]);
+          SET lateDcSum = lateDcSum + wCur[pkj];
+        }
+        ASSERT(earlySlope > lateSlope && lateEnergy > 0 && lateEnergy < initEnergy && ABS_INT(lateDcSum) < 256);
+      }
+
+      LET bassLow = createBassWaveguide256(412);
+      LET bassHigh = createBassWaveguide256(980);
+      ASSERT(bassLow.length == 256 && bassHigh.length == 256);
+      LET pnoChk = renderVoicesInt24([1470, 1837, 2205], 120, "piano_grand", 8200, -1);
+      LET pnoLoud4 = renderVoicesInt24([1320, 1650, 1980, 2640], 120, "piano_grand", 8500, -1, { velQ10: 1024 });
+      ASSERT(pnoLoud4.peak > 0 && pnoLoud4.peak < INT24_MAX);
+      FOR pli IN 1 ..< pnoLoud4.pcmL.length {
+        ASSERT(ABS_INT(pnoLoud4.pcmL[pli] - pnoLoud4.pcmL[pli - 1]) <= 2500000);
+      }
+      LET rhoChk = renderVoicesInt24([1320, 1650, 1980, 2640], 160, "ep_rhodes", 8500, 0, { velQ10: 1024 });
+      LET rhoDcSum = 0;
+      FOR rdi IN 2400 ..< rhoChk.pcmL.length { SET rhoDcSum = rhoDcSum + rhoChk.pcmL[rdi]; }
+      ASSERT(ABS_INT(TRUNC_DIV(rhoDcSum, MAX_INT(1, rhoChk.pcmL.length - 2400))) <= 280000);
+      LET tubeChord4 = renderVoicesInt24([1470, 1837, 2205, 2940], 120, "tube", 9200, 0);
+      ASSERT(tubeChord4.peak > 0 && tubeChord4.peak < INT24_MAX);
+      LET dstChk = renderVoicesInt24([2940], 120, "dqf_dist", 8500, 1, { pickupMode: 1 });
+      LET moltenCode = distOps.encodeDist13({ topology: 4, driveIdx: 7, midFocus: 2, cabBody: 3, sustainComp: 3 });
+      LET dstHiChk = renderVoicesInt24([2940], 120, "dqf_dist", 8500, 1, { distCode: moltenCode, pickupMode: 0 });
+      ASSERT(pnoChk.peak > 0 && pnoChk.peak < INT24_MAX && rhoChk.peak > 0 && rhoChk.peak < INT24_MAX && dstChk.peak > 0 && dstChk.peak < INT24_MAX && dstHiChk.peak > 0 && dstHiChk.peak < INT24_MAX);
+      LET svtChk = renderVoicesInt24([550], 120, "bass_svt", 8200, 0);
+      LET wahChk = renderVoicesInt24([2940], 120, "wah", 8200, 0, { slideFromTenths: 2640 });
+      ASSERT(svtChk.peak > 0 && svtChk.peak < INT24_MAX && wahChk.peak > 0 && wahChk.peak < INT24_MAX);
+      LET canonChk = renderIsoLradCanonInt24(147, 90, "s20", 7800);
+      ASSERT(canonChk.convergePulse == 12 && canonChk.peak > 0 && canonChk.peak <= INT24_MAX);
+      ASSERT(resolveQuasicrystalStepMs(140, true, "5:2") + resolveQuasicrystalStepMs(140, false, "5:2") == 280);
+      LET motif = transduceTextToMotif("inspect the clamp before valves clamp the bypass valve");
+      ASSERT(motif.z12Valid && motif.tokens.length >= 5);
+      ASSERT(motif.tokens[1].kind == "noun" && motif.tokens[1].sym == "/");
+      LET backToks = parseZ12MotifPacket(motif.z12Packet);
+      ASSERT(backToks.length == motif.tokens.length);
+      LET rt = decodeLatticeCents(4980);
+      ASSERT(ABS_INT(centsTenthsFromRatio(rt[0], rt[1]) - 4980) <= 3);
+
+      LET badRange = false;
+      TRY { CALL decodeLatticeCents(-1); } CATCH (e1) { SET badRange = e1 INSTANCEOF RangeError; }
+      ASSERT(badRange);
+    }
+  }
+  SEAL LEN:141083 | BLK:256 | CRC16:0x6D29 | F257:0 | F65537:29664 | ECC62:FmQ5ovBMjGF2CMV7RYBPR6DQAde1jCF0sApxAoH9376sf3UA8NU0MZ5J4CRd6R38YuDy4136ERY7Q76xD7hiFCz0yWGDzEwLAKQCwnAmF56nDyRFLo7eZE54DWHAZA4pH4U3GMXCw193b2iU5iu2W29xd5UG5urB8H99RGIl0Sb2bh0FMBix4CiEzf35KAbg9Gd60c9d43TSDdf5YK2u68znGDl1eL98OA6M3j2AXg9Ik1W21YBEkY5SQ08I7j68DC78t24P7oaFO3CwX5lG9fc7bj6LIBIuCdlDVFCtK4Kt9YWAp25PH8lC6Cd1Yo8wr7J6EId93QDlCErN5uG2CEACgGDF4JxD0D59gEjp6mIA4L52oE588vEBId7d7ECRDaaELq7chC6QDCRBu74QR8YqARN4YoGNF1wb0cPCfL4RNCdc3LAGzY3eiC7cDIg43e8OO7ETCwM6Qe2ts5dEBEM2QkDrEFC55XU1DC5Mp4C8DXM7JSCm4Afx8qh8IT97p244FO04WSATeEAtC5R1fp0MAEZ9BT717f1eJDnn6kXAItBcJ3Vz2vo1cv8yQ7w2DhN8F56CdGkMCBl1xVEjf0Lw2raGoLBDk8S70oFDct3ldEuL2VMCluF563Ga415DD6BUd4SF5EN2MWCnUBwBBoRCzi55k066Gg57OS6Uc65RBxC18E1oDGH22oQ7ZMEzo5OP8VPDuz3E3ESK4lk0g15f35T6F5q57wFrM2R56863rhE3BFDt17U2dC3ay1tp432Gd018tE9wCMIFo0DQDB251jA6SIFzUDb4FIn0Pf0xuGaRGKZ5v5BpaB5XEGp9jABkK6PFEUtBq1EYB0G5CzR1iHELwE556vM1B65QtCX52yY3p40c42w68L39ag5wkFG3BRr2819PgH0iBgSFoi5InGIL9l16AgDfN2TVDkf9eW6w9GwT6JW4E1Gy5B2mCjBA8EDhk3xRGbf5moACW0214k73jh93K0GX2Hw6SP9CO0MU6md3zoDVO6BC4wk5q6GX02P1DEFFC0FNeDGDFldFKe1lz4Op47N2SB5AJ31a4LPBoE2JoBzIGdcBA60YZGD27PE0GbBxf3SW0cv8Z64nM4yT22iFi40sc5LXEDN87R0LL5fqCDPEaKBouC2LF6t2YMGoKA4wB8g1yG0X04Qp4AwA2BCC642b685D6S0axDIdBCY8foGve1mF1lG3kUCHEBL8BEr8lf1Ml0fpEDV4OvDclAxsF5M3iwC5p17Q8V50Qu2IOGyx8xiASSE3P2Mi6beFmk0YP2C9D1aDhT3mIBN769wC4J80fG4w5u33GuG8g1RY1u8EyGFjK2Z13L0F2B22GDvr1K48Y37bbDhY7jNC6SDYe0VmGya4MQ72W6Zn3g5AXv3FA0kT7I2DLDCSWEwK2tTBYaA4Y2JNFQ7Gm2BcO7Hg3bW7yNAa6EvyETR8PI6iv3c61Yf2yXCTW8bJ6sT3RNDAWFEgCPX6Lk7sP6EnBOWEvW3Rj2XY6AOAuz2s6GJH5mgFVmFi08n83Ud2B1AWe6pz7JH54qFNZ59YDktFeD2Sn0v22Xw535BUN8DK9SZ88G3PWAmh17TFTCC5Q2vsCpF9hw4XC7mk0LXGpBAVzDGl39v5aaAc421H9qc5O3GytAM1
+}

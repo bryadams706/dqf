@@ -1,0 +1,17 @@
+# Atom 16: [S21]+[S27]+[S38] Symplectic 0-LSB Chebyshev-U Standing-Wave Harmonic Recurrence (det == 1)
+ORBIT dqf.orbit.chebyshev_recur
+  RAIL        u27_mul_rail
+  POLARITY    -1
+  ROSETTA     S21 S27 S38
+  DATUM       (54794158, 54794158, 54794158)
+
+  CLAMP_IN    | Wu0: u27, Wu1: u27, WcosQ20: u27 | GROUND R
+  CLAMP_OUT   | Wu1Out: u27, Wu2Out: u27, WcosOut: u27 | GROUND R
+
+  GUARD_FWD   IN_WINDOW(WcosQ20, R - 1048576, R + 1048576) && IN_WINDOW(Wu1, R - 33554432, R + 33554432) && IN_RAIL((CHEB_STEP_Q20(Wu1, WcosQ20, R) + R) - Wu0) ELSE BREAKER FUSE
+  OP_FWD      Wu1Out = Wu1 ; Wu2Out = (CHEB_STEP_Q20(Wu1, WcosQ20, R) + R) - Wu0 ; WcosOut = WcosQ20
+
+  GUARD_REV   IN_WINDOW(WcosOut, R - 1048576, R + 1048576) && IN_WINDOW(Wu1Out, R - 33554432, R + 33554432) && IN_RAIL((CHEB_STEP_Q20(Wu1Out, WcosOut, R) + R) - Wu2Out) ELSE BREAKER FUSE
+  OP_REV      Wu0 = (CHEB_STEP_Q20(Wu1Out, WcosOut, R) + R) - Wu2Out ; Wu1 = Wu1Out ; WcosQ20 = WcosOut
+  SEAL LEN:953 | BLK:256 | CRC16:0xD774 | F257:236 | F65537:9645 | ECC62:FdaAhD8zZ95d
+END

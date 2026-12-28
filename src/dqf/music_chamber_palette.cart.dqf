@@ -1,0 +1,1015 @@
+CARTRIDGE dqf.chamber_rock_palette (layer: 2, kind: "codec", inPin: "xx1_spec", outPin: "xx1_code", legacyAlias: "chamberRockPalette", rosetta: ["KERNEL", "L01", "L02", "S17", "S20", "S23"]) {
+  doc {
+    title: "12-Bit Chamber Cello, Hammond B3 Rotary Organ, Picked Rock Bass & Syncopated Pluck Cartridge (ZX1)",
+    summary: "Bijective 12-bit ZX1 Chamber-Rock Palette Brick (57344..61439): synthesizes 2-part rosin cello harmony & 4-voice bowed/pizzicato chamber quartet, Hammond B3 tonewheel drawbars with stereo Doppler Leslie horn, midrange-articulated picked & palm-muted 8th rock bass (zero < 135 Hz sub excursion boost), and syncopated clean palm-mute / banjo membrane plucks.",
+    in: "12-bit ZX1 spec {celloMode, hammondMode, bassArticMode, pluckTextureMode, sectionStaging, stereoRoomDepth} or bar synthesis request",
+    out: "Bijective ZX1 integer [57344..61439], 32-bit 1-bit self-healing ZX1 hex, zero-echo scrubbed essence & 48 kHz signed int24 stereo PCM",
+    specRef: "ESSENCE-01",
+    patch: {
+      prefix: "ZX1",
+      base: 57344,
+      span: 4096,
+      fields: [["celloMode", 2], ["hammondMode", 2], ["bassArticMode", 2], ["pluckTextureMode", 2], ["sectionStaging", 2], ["stereoRoomDepth", 2]]
+    },
+    guards: [
+      "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, Extended_Pictographic == 0.",
+      "Echo code: c on decodeZx12 (CLASS-17), maintain 4096-state bijection across [57344..61439], and repair all 32/32 MSB-first 1-bit ZX1 flips.",
+      "Scrub all external pack/artist names at the Exclusion Fence (ESSENCE-01), stage Q10 shifts pairwise (CLASS-01), use Q20 tails (CLASS-02), and keep picked/palm-muted bass < 135 Hz sub-energy at or below unity fingered baseline (Pass 62 excursion guard)."
+    ]
+  }
+  uiSpec {
+    socketKind: "music_shaper",
+    title: "ZX1 Chamber Cello, Hammond B3, Picked Bass & Pluck",
+    patchPrefix: "ZX1",
+    controls: [
+      {
+        key: "celloMode",
+        label: "Chamber & Solo Cello",
+        kind: "select",
+        offset: 0,
+        min: 0,
+        max: 3,
+        def: 1,
+        options: [[0, "0 - Off"], [1, "1 - Rosin 2-Part Cello Harmony (Bridge/Outro)"], [2, "2 - 4-Voice Chamber Cello Quartet"], [3, "3 - Pizzicato Verse -> Bowed Quartet"]]
+      },
+      {
+        key: "hammondMode",
+        label: "Hammond B3 & Leslie",
+        kind: "select",
+        offset: 1,
+        min: 0,
+        max: 3,
+        def: 1,
+        options: [[0, "0 - Off"], [1, "1 - Warm Chorale B3 Cushion"], [2, "2 - Fast Rotary Leslie Rock B3"], [3, "3 - Overdriven B3 + Key-Click"]]
+      },
+      {
+        key: "bassArticMode",
+        label: "Rock Bass Articulation",
+        kind: "select",
+        offset: 2,
+        min: 0,
+        max: 3,
+        def: 1,
+        options: [[0, "0 - Classic Fingered SVT"], [1, "1 - Verse Palm-Mute 8ths -> Chorus Pick"], [2, "2 - Bright Plectrum Alt-Rock Bass"], [3, "3 - Gritty Drop-Rock Pick Bass"]]
+      },
+      {
+        key: "pluckTextureMode",
+        label: "Syncopated Pluck & Twang",
+        kind: "select",
+        offset: 3,
+        min: 0,
+        max: 3,
+        def: 1,
+        options: [[0, "0 - Off"], [1, "1 - Clean Palm-Mute Chord Pulse"], [2, "2 - Shimmer Chorus Hook Pick"], [3, "3 - Resonant Membrane Banjo Pluck"]]
+      },
+      {
+        key: "sectionStaging",
+        label: "Ensemble Staging Arc",
+        kind: "select",
+        offset: 4,
+        min: 0,
+        max: 3,
+        def: 1,
+        options: [[0, "0 - Subtle Intro/Bridge/Outro Accents"], [1, "1 - Dynamic Song Arc (Default)"], [2, "2 - Lush 90s Chamber-Rock Wall"], [3, "3 - Full Studio Ensemble"]]
+      },
+      {
+        key: "stereoRoomDepth",
+        label: "Quartet & Leslie Stage",
+        kind: "select",
+        offset: 5,
+        min: 0,
+        max: 3,
+        def: 1,
+        options: [[0, "0 - Close-Mic Studio"], [1, "1 - Wide Quartet & Leslie (4900 bps)"], [2, "2 - Warm Tape Chamber"], [3, "3 - Concert Wood Hall"]]
+      }
+    ]
+  }
+  init {
+    SET ZX_CACHE.tables = [buildChamberWaveTable256(0), buildChamberWaveTable256(1), buildChamberWaveTable256(2), buildChamberWaveTable256(3), buildChamberWaveTable256(4)];
+  }
+
+  / wedge z2Port = bind("z2.p0_quadrature");
+  / wedge prngPort = bind("dqf.prng_weyl");
+  / wedge corePort = bind("dqf.music_core", optional: true);
+
+  ^ incline CEIL_SQ53 : int[94906265..94906265] = 94906265;
+  ^ incline SAMPLE_RATE : int[48000..48000] = 48000;
+  ^ incline INT24_MAX : int[8388607..8388607] = 8388607;
+  ^ incline ZX1_BASE : int[57344..57344] (export: true) = 57344;
+  ^ incline ZX1_SPAN : int[4096..4096] (export: true) = 4096;
+  ^ incline ZX1_LIMIT : int[61440..61440] = 61440;
+  ^ incline HELIX_SIN_Q64 : intList = [
+    0,
+    25,
+    50,
+    75,
+    100,
+    125,
+    150,
+    175,
+    200,
+    224,
+    249,
+    273,
+    297,
+    321,
+    345,
+    369,
+    392,
+    415,
+    438,
+    460,
+    483,
+    505,
+    526,
+    548,
+    569,
+    590,
+    610,
+    630,
+    650,
+    669,
+    688,
+    706,
+    724,
+    742,
+    759,
+    775,
+    792,
+    807,
+    822,
+    837,
+    851,
+    865,
+    878,
+    891,
+    903,
+    915,
+    926,
+    936,
+    946,
+    955,
+    964,
+    972,
+    980,
+    987,
+    993,
+    999,
+    1004,
+    1009,
+    1013,
+    1016,
+    1019,
+    1021,
+    1023,
+    1024,
+    1024
+  ];
+  ^ incline ZX_PRESETS_6 : table (export: true) = [
+    {
+      id: "dynamic_90s_chamber_rock",
+      label: "Dynamic 90s Alt-Rock Arc (Verse Palm-Mute Bass & Pluck + Chorus B3 Glue + Bridge/Outro Cello)",
+      spec: { celloMode: 1, hammondMode: 1, bassArticMode: 1, pluckTextureMode: 1, sectionStaging: 1, stereoRoomDepth: 1 }
+    },
+    {
+      id: "tonight_cello_quartet_wall",
+      label: "Soaring 4-Voice Chamber Cello Quartet & Pizzicato Verse + Chorus Hook Pick",
+      spec: { celloMode: 3, hammondMode: 0, bassArticMode: 2, pluckTextureMode: 2, sectionStaging: 2, stereoRoomDepth: 3 }
+    },
+    {
+      id: "leslie_b3_gritty_pick_rock",
+      label: "Fast Rotary Leslie Hammond B3 Organ + Gritty Picked Rock Bass & Chorus Shimmer",
+      spec: { celloMode: 0, hammondMode: 3, bassArticMode: 3, pluckTextureMode: 2, sectionStaging: 2, stereoRoomDepth: 1 }
+    },
+    {
+      id: "acoustic_roots_cello_banjo",
+      label: "Unplugged Roots Crossover (2-Part Cello Harmony + Resonant Banjo Pluck + Warm Chorale B3)",
+      spec: { celloMode: 1, hammondMode: 1, bassArticMode: 1, pluckTextureMode: 3, sectionStaging: 2, stereoRoomDepth: 2 }
+    },
+    {
+      id: "tight_plectrum_palm_groove",
+      label: "Tight Guitar/Bass Pocket (Verse Palm-Mute 8ths -> Chorus Pick Bass + Clean Palm-Mute Plucks, 0 Synth/Organ)",
+      spec: { celloMode: 0, hammondMode: 0, bassArticMode: 1, pluckTextureMode: 1, sectionStaging: 1, stereoRoomDepth: 0 }
+    },
+    {
+      id: "raw_four_piece_bypass",
+      label: "Off \u2014 Raw 4-Piece Guitar/Bass/Drums Only (Zero Cello, Hammond, or Extra Pluck Layers)",
+      spec: { celloMode: 0, hammondMode: 0, bassArticMode: 0, pluckTextureMode: 0, sectionStaging: 0, stereoRoomDepth: 0 }
+    }
+  ];
+  ^ incline ZX_CACHE : table = { tables: null };
+
+  @ anchor datum #@(0, 0) { celloMode: 1, hammondMode: 1, bassArticMode: 1, pluckTextureMode: 1, sectionStaging: 1, stereoRoomDepth: 1 }
+
+  > gradient extractCleanPatchHex8 (params: ["patchStr", "pfxUpper"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((patchStr || "")).trim();
+      IF ((s.slice(0, 3).toUpperCase() == pfxUpper)) {
+        SET s = s.slice(3);
+      }
+      LET out = "";
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF (((((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 70))) || ((cc >= 97) && (cc <= 102)))) {
+          SET out += s.charAt(i);
+        }
+      }
+      RETURN out;
+    }
+  }
+  > gradient isWordCharCodeV3 (params: ["cc"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN (((((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 90))) || ((cc >= 97) && (cc <= 122))) || (cc == 95));
+    }
+  }
+  > gradient hasAnyWordCiV3 (params: ["text", "words"], role: "diverge_view", export: false) {
+    = MESH {
+      LET low = STR_VAL((text || "")).toLowerCase();
+      LET n = low.length;
+      FOR w IN 0 ..< words.length {
+        LET pat = words[w];
+        LET m = pat.length;
+        LET pos = 0;
+        WHILE_BOUNDED ((pos <= (n - m)), 1048576) {
+          LET idx = low.indexOf(pat, pos);
+          IF ((idx < 0)) {
+            BREAK;
+          }
+          LET beforeOk = ((idx == 0) || (!isWordCharCodeV3(low.charCodeAt((idx - 1)))));
+          LET afterOk = (((idx + m) >= n) || (!isWordCharCodeV3(low.charCodeAt((idx + m)))));
+          IF ((beforeOk && afterOk)) {
+            RETURN true;
+          }
+          SET pos = (idx + 1);
+        }
+      }
+      RETURN false;
+    }
+  }
+  > gradient hasAnySubCiV3 (params: ["text", "subs"], role: "diverge_view", export: false) {
+    = MESH {
+      LET low = STR_VAL((text || "")).toLowerCase();
+      FOR i IN 0 ..< subs.length {
+        IF ((low.indexOf(subs[i]) >= 0)) {
+          RETURN true;
+        }
+      }
+      RETURN false;
+    }
+  }
+  > gradient clampInt (params: ["v", "lo", "hi"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = TRUNC_INT((v || 0));
+      RETURN ((n < lo) ? lo : ((n > hi) ? hi : CLEAN_ZERO(n)));
+    }
+  }
+  > gradient sin256Q10 (params: ["idx256"], role: "diverge_view", export: false) {
+    = MESH {
+      LET k = (idx256 & 255);
+      LET q = SHR_U32(k, 6);
+      LET off = (k & 63);
+      IF ((q == 0)) {
+        RETURN HELIX_SIN_Q64[off];
+      }
+      IF ((q == 1)) {
+        RETURN HELIX_SIN_Q64[(64 - off)];
+      }
+      IF ((q == 2)) {
+        RETURN CLEAN_ZERO((-HELIX_SIN_Q64[off]));
+      }
+      RETURN CLEAN_ZERO((-HELIX_SIN_Q64[(64 - off)]));
+    }
+  }
+  > gradient sin16384Q10 (params: ["ph14"], role: "diverge_view", export: false) {
+    = MESH {
+      LET p = (ph14 & 16383);
+      LET idx = SHR_U32(p, 6);
+      LET frac = (p & 63);
+      LET y0 = sin256Q10(idx);
+      LET y1 = sin256Q10(((idx + 1) & 255));
+      RETURN CLEAN_ZERO((y0 + TRUNC_DIV(((y1 - y0) * frac), 64)));
+    }
+  }
+  > gradient stepSvfQ10 (params: ["sigIn", "stObj", "fQ10In", "qQ10In"], role: "diverge_view", export: false) {
+    = MESH {
+      LET sig = TRUNC_INT((sigIn || 0));
+      LET fQ10 = clampInt((fQ10In || 128), 8, 440);
+      LET qQ10 = clampInt((qQ10In || 340), 240, 900);
+      LET bp0 = TRUNC_INT((stObj.bp || 0));
+      LET lp0 = TRUNC_INT((stObj.lp || 0));
+      LET hp = ((sig - lp0) - SAR_I32((qQ10 * bp0), 10));
+      LET bp1 = clampInt((bp0 + SAR_I32((fQ10 * hp), 10)), -4096, 4096);
+      LET lp1 = clampInt((lp0 + SAR_I32((fQ10 * bp1), 10)), -4096, 4096);
+      SET stObj.hp = CLEAN_ZERO(hp);
+      SET stObj.bp = CLEAN_ZERO(bp1);
+      SET stObj.lp = CLEAN_ZERO(lp1);
+      RETURN stObj;
+    }
+  }
+  > gradient stepDcBlockQ18 (params: ["sigIn", "accQ18In"], role: "diverge_view", export: false) {
+    = MESH {
+      LET sig = TRUNC_INT((sigIn || 0));
+      LET acc = TRUNC_INT((accQ18In || 0));
+      LET diff18 = ((sig * 256) - acc);
+      LET step = ((diff18 >= 0) ? TRUNC_DIV((diff18 + 1024), 2048) : (-TRUNC_DIV(((-diff18) + 1024), 2048)));
+      IF (((step == 0) && (diff18 != 0))) {
+        SET step = ((diff18 > 0) ? 1 : -1);
+      }
+      LET nextAcc = (acc + step);
+      LET dcEst = ((nextAcc >= 0) ? TRUNC_DIV((nextAcc + 128), 256) : (-TRUNC_DIV(((-nextAcc) + 128), 256)));
+      RETURN [CLEAN_ZERO((sig - dcEst)), CLEAN_ZERO(nextAcc)];
+    }
+  }
+  > gradient crc16Zx1 (params: ["word16"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = 65535;
+      LET w = (word16 & 65535);
+      FOR b IN 0 ..< 16 {
+        LET bit = ((SHR_U32(w, b) ^ crc) & 1);
+        SET crc = SHR_U32(crc, 1);
+        IF (bit) {
+          SET crc = (crc) ^ (40961);
+        }
+      }
+      RETURN ((crc ^ 60917) & 65535);
+    }
+  }
+  > gradient byteToHex2 (params: ["bv"], role: "diverge_view", export: false) {
+    = MESH {
+      LET h = (bv & 255).toString(16).toUpperCase();
+      RETURN ((h.length < 2) ? ("0" + h) : h);
+    }
+  }
+  > gradient buildChamberWaveTable256 (params: ["modeIdx"], role: "diverge_view", export: false) {
+    = MESH {
+      LET tbl = NEW_I32(256);
+      LET raw = NEW_I32(256);
+      LET sumDC = 0;
+      FOR m IN 0 ..< 256 {
+        LET p = (m * 64);
+        LET sig = 0;
+        IF ((modeIdx == 0)) {
+          SET sig = TRUNC_DIV(((((((((sin16384Q10(p) * 520) + (sin16384Q10(((p * 2) & 16383)) * 390)) + (sin16384Q10(((p * 3) & 16383)) * 310)) + (sin16384Q10(((p * 4) & 16383)) * 235)) + (sin16384Q10(((p * 5) & 16383)) * 180)) + (sin16384Q10(((p * 6) & 16383)) * 130)) + (sin16384Q10(((p * 7) & 16383)) * 95)) + (sin16384Q10(((p * 8) & 16383)) * 68)), 1480);
+        } ELIF ((modeIdx == 1)) {
+          SET sig = TRUNC_DIV((((((sin16384Q10(p) * 680) + (sin16384Q10(((p * 2) & 16383)) * 340)) + (sin16384Q10(((p * 3) & 16383)) * 180)) + (sin16384Q10(((p * 4) & 16383)) * 75)) + (sin16384Q10(((p * 5) & 16383)) * 32)), 1160);
+        } ELIF ((modeIdx == 2)) {
+          SET sig = TRUNC_DIV(((((((sin16384Q10(p) * 240) + (sin16384Q10(((p * 2) & 16383)) * 560)) + (sin16384Q10(((p * 3) & 16383)) * 360)) + (sin16384Q10(((p * 4) & 16383)) * 340)) + (sin16384Q10(((p * 6) & 16383)) * 210)) + (sin16384Q10(((p * 8) & 16383)) * 145)), 1420);
+        } ELIF ((modeIdx == 3)) {
+          SET sig = TRUNC_DIV((((((((sin16384Q10(p) * 410) + (sin16384Q10(((p * 2) & 16383)) * 480)) + (sin16384Q10(((p * 3) & 16383)) * 370)) + (sin16384Q10(((p * 4) & 16383)) * 260)) + (sin16384Q10(((p * 5) & 16383)) * 185)) + (sin16384Q10(((p * 6) & 16383)) * 130)) + (sin16384Q10(((p * 7) & 16383)) * 85)), 1460);
+        } ELSE {
+          SET sig = TRUNC_DIV((((((((sin16384Q10(p) * 420) + (sin16384Q10(((p * 2) & 16383)) * 410)) + (sin16384Q10(((p * 3) & 16383)) * 340)) + (sin16384Q10(((p * 4) & 16383)) * 270)) + (sin16384Q10(((p * 5) & 16383)) * 210)) + (sin16384Q10(((p * 6) & 16383)) * 150)) + (sin16384Q10(((p * 7) & 16383)) * 105)), 1450);
+        }
+        SET raw[m] = sig;
+        SET sumDC += sig;
+      }
+      LET meanDC = TRUNC_DIV(sumDC, 256);
+      FOR k IN 0 ..< 256 {
+        SET tbl[k] = clampInt((raw[k] - meanDC), -1024, 1024);
+      }
+      RETURN tbl;
+    }
+  }
+  > gradient encodeZx12 (params: ["specIn"], primary: "encode", role: "mesh") {
+    = MESH {
+      IF ((((TYPEOF(specIn) == "number") && (specIn >= ZX1_BASE)) && (specIn < ZX1_LIMIT))) {
+        RETURN TRUNC_INT(specIn);
+      }
+      LET s = (specIn || {});
+      LET cm = clampInt(((s.celloMode == undefined) ? 1 : s.celloMode), 0, 3);
+      LET hm = clampInt(((s.hammondMode == undefined) ? 1 : s.hammondMode), 0, 3);
+      LET bm = clampInt(((s.bassArticMode == undefined) ? 1 : s.bassArticMode), 0, 3);
+      LET pm = clampInt(((s.pluckTextureMode == undefined) ? 1 : s.pluckTextureMode), 0, 3);
+      LET st = clampInt(((s.sectionStaging == undefined) ? 1 : s.sectionStaging), 0, 3);
+      LET sr = clampInt(((s.stereoRoomDepth == undefined) ? 1 : s.stereoRoomDepth), 0, 3);
+      LET off12 = ((((((cm & 3) | SHL_I32((hm & 3), 2)) | SHL_I32((bm & 3), 4)) | SHL_I32((pm & 3), 6)) | SHL_I32((st & 3), 8)) | SHL_I32((sr & 3), 10));
+      RETURN (ZX1_BASE + off12);
+    }
+  }
+  > gradient decodeZx12 (params: ["codeIn"], role: "diverge_view") {
+    = MESH {
+      IF (((TYPEOF(codeIn) != "number") || (!IS_SAFE_INT(codeIn)))) {
+        RAISE_RANGE(("ZX1 descriptor out of [57344..61439] range: " + STR_VAL(codeIn)));
+      }
+      LET c = TRUNC_INT(codeIn);
+      IF ((((c < ZX1_BASE) || (c >= ZX1_LIMIT)) || (c > CEIL_SQ53))) {
+        RAISE_RANGE(("ZX1 descriptor out of [57344..61439] range: " + c));
+      }
+      LET off = (c - ZX1_BASE);
+      RETURN { code: c, celloMode: (off & 3), hammondMode: (SHR_U32(off, 2) & 3), bassArticMode: (SHR_U32(off, 4) & 3), pluckTextureMode: (SHR_U32(off, 6) & 3), sectionStaging: (SHR_U32(off, 8) & 3), stereoRoomDepth: (SHR_U32(off, 10) & 3) };
+    }
+  }
+  > gradient packPatchHex (params: ["codeOrSpec"], role: "diverge_view") {
+    = MESH {
+      LET c = (((TYPEOF(codeOrSpec) == "object") && (codeOrSpec != null)) ? encodeZx12(codeOrSpec) : TRUNC_INT(codeOrSpec));
+      IF (((c < ZX1_BASE) || (c >= ZX1_LIMIT))) {
+        RAISE_RANGE("packPatchHex expects ZX1 code in [57344..61439].");
+      }
+      LET tag = crc16Zx1(c);
+      RETURN (((("ZX1" + byteToHex2((SHR_U32(c, 8) & 255))) + byteToHex2((c & 255))) + byteToHex2((SHR_U32(tag, 8) & 255))) + byteToHex2((tag & 255)));
+    }
+  }
+  > gradient unpackAndHealPatchHex__checkBuf (params: ["_ctx_unpackAndHealPatchHex", "b"], role: "diverge_view", export: false) {
+    = MESH {
+      LET w = ((SHL_I32(b[0], 8) | b[1]) & 65535);
+      LET t = ((SHL_I32(b[2], 8) | b[3]) & 65535);
+      RETURN (((w >= ZX1_BASE) && (w < ZX1_LIMIT)) && (crc16Zx1(w) == t));
+    }
+  }
+  > gradient unpackAndHealPatchHex (params: ["patchStr"], role: "diverge_view") {
+    = MESH {
+      LET _ctx_unpackAndHealPatchHex = {};
+      LET clean = extractCleanPatchHex8(patchStr, "ZX1");
+      IF ((clean.length != 8)) {
+        LET d0 = encodeZx12(ZX_PRESETS_6[0].spec);
+        LET dec0 = decodeZx12(d0);
+        RETURN { ok: false, valid: 0, healed: false, code: d0, spec: dec0, decoded: dec0, healedBit: -1, flippedBit: -1, hex: "" };
+      }
+      LET buf = NEW_U8(4);
+      FOR i IN 0 ..< 4 {
+        SET buf[i] = (PARSE_INT16(clean.slice((i * 2), ((i * 2) + 2))) & 255);
+      }
+      LET healedBit = -1;
+      IF ((!unpackAndHealPatchHex__checkBuf(_ctx_unpackAndHealPatchHex, buf))) {
+        FOR bit IN 0 ..< 32 {
+          LET byteIdx = SHR_U32(bit, 3);
+          LET mask = SHL_I32(1, (7 - (bit & 7)));
+          SET buf[byteIdx] = (buf[byteIdx]) ^ (mask);
+          IF (unpackAndHealPatchHex__checkBuf(_ctx_unpackAndHealPatchHex, buf)) {
+            SET healedBit = bit;
+            BREAK;
+          }
+          SET buf[byteIdx] = (buf[byteIdx]) ^ (mask);
+        }
+      }
+      IF ((!unpackAndHealPatchHex__checkBuf(_ctx_unpackAndHealPatchHex, buf))) {
+        LET df = encodeZx12(ZX_PRESETS_6[0].spec);
+        LET decF = decodeZx12(df);
+        RETURN { ok: false, valid: 0, healed: false, code: df, spec: decF, decoded: decF, healedBit: -1, flippedBit: -1, hex: "" };
+      }
+      LET word = ((SHL_I32(buf[0], 8) | buf[1]) & 65535);
+      LET decW = decodeZx12(word);
+      RETURN { ok: true, valid: 1, healed: (healedBit >= 0), code: word, spec: decW, decoded: decW, healedBit: healedBit, flippedBit: healedBit, hex: packPatchHex(word) };
+    }
+  }
+  > gradient getPresetById (params: ["idIn"], role: "diverge_view") {
+    = MESH {
+      LET key = STR_VAL((idIn || ""));
+      FOR i IN 0 ..< ZX_PRESETS_6.length {
+        IF ((ZX_PRESETS_6[i].id == key)) {
+          RETURN ZX_PRESETS_6[i];
+        }
+      }
+      RETURN ZX_PRESETS_6[0];
+    }
+  }
+  > gradient peelSpecimenEssence (params: ["rawDescIn"], role: "diverge_view") {
+    = MESH {
+      LET s = STR_VAL((rawDescIn || "")).toLowerCase();
+      LET hasPizz = hasAnyWordCiV3(s, ["pizz", "pizzicato"]);
+      LET hasQuartet = hasAnyWordCiV3(s, ["fourvoices", "ensemble", "doubled", "quartet"]);
+      LET hasCello = ((hasPizz || hasQuartet) || hasAnyWordCiV3(s, ["cello", "bowed", "strings"]));
+      LET hasHammond = hasAnyWordCiV3(s, ["hammond", "organ", "leslie", "drawbar"]);
+      LET hasDropBass = hasAnyWordCiV3(s, ["dropdirty", "gritty", "overdrive_bass"]);
+      LET hasPickBass = hasAnyWordCiV3(s, ["picked", "pickedclassic", "palm_muted_eighths", "plectrum"]);
+      LET hasBanjo = hasAnyWordCiV3(s, ["banjo", "twang"]);
+      LET hasChorusPick = hasAnyWordCiV3(s, ["chorus_pick", "hook_pick"]);
+      LET hasPalmPluck = hasAnyWordCiV3(s, ["palm_mutes", "pluck", "clean_chords"]);
+      LET code = encodeZx12({ celloMode: (hasPizz ? 3 : (hasQuartet ? 2 : (hasCello ? 1 : 0))), hammondMode: (hasHammond ? (hasAnyWordCiV3(s, ["hardchords", "riff"]) ? 3 : 2) : 1), bassArticMode: (hasDropBass ? 3 : (hasPickBass ? 2 : 1)), pluckTextureMode: (hasBanjo ? 3 : (hasChorusPick ? 2 : (hasPalmPluck ? 1 : 0))), sectionStaging: ((hasQuartet || hasHammond) ? 2 : 1), stereoRoomDepth: (hasQuartet ? 3 : (hasHammond ? 1 : 1)) });
+      RETURN { zxCode12: code, zxHex: packPatchHex(code), unityPartitionBps: [5858, 2426, 1005, 711], decoded: decodeZx12(code) };
+    }
+  }
+  > gradient planBarChamberCue (params: ["zxCodeIn", "barCtxIn", "seedU32In"], role: "diverge_view") {
+    = MESH {
+      LET cfg = ((((TYPEOF(zxCodeIn) == "number") && (zxCodeIn >= ZX1_BASE)) && (zxCodeIn < ZX1_LIMIT)) ? decodeZx12(zxCodeIn) : decodeZx12(encodeZx12((zxCodeIn || ZX_PRESETS_6[0].spec))));
+      LET ctx = (barCtxIn || {});
+      LET barIdx = MAX_INT(0, TRUNC_INT((ctx.barIdx || 0)));
+      LET secKind = STR_VAL((ctx.secKind || "verse1"));
+      LET isLoud = BOOL_VAL(ctx.loud);
+      LET pulses = MAX_INT(4, TRUNC_INT((ctx.pulses || 8)));
+      LET outroStage = STR_VAL((ctx.outroStage || "none"));
+      LET introStage = STR_VAL((ctx.introStage || "none"));
+      LET mix = prngPort.ops.mixU32(TO_U32((TO_U32(seedU32In) ^ ((barIdx + 1) * 2246822519))));
+      IF (((((cfg.celloMode == 0) && (cfg.hammondMode == 0)) && (cfg.bassArticMode == 0)) && (cfg.pluckTextureMode == 0))) {
+        RETURN { active: false, zxCode12: cfg.code, useCello: false, celloPizz: false, useHammond: false, leslieFast: false, bassArtic: 0, usePluck: false, celloGainPct: 0, hammondGainPct: 0, pluckGainPct: 0, pluckMask: 0 };
+      }
+      LET isIntro = (secKind == "intro");
+      LET isVerse = ((secKind == "verse1") || (secKind == "verse2"));
+      LET isPre = (secKind == "prechorus");
+      LET isBridgeOrBreak = ((secKind == "bridge") || (secKind == "breakdown"));
+      LET isClimaxChorus = (((secKind == "chorus2") || (secKind == "chorus3")) || (secKind == "climax"));
+      LET isAnyChorus = (isLoud && (((secKind == "chorus1") || isClimaxChorus) || (secKind == "postchorus")));
+      LET isOutro = (secKind == "outro");
+      LET isChokeOutro = ((outroStage == "riff_breakdown_choke") || (outroStage == "syncopated_chug_tag"));
+      LET useCello = false;
+      LET celloPizz = false;
+      IF (((cfg.celloMode > 0) && (!isChokeOutro))) {
+        IF ((((introStage == "cello_noir_swell") || (outroStage == "chamber_cello_fade")) || (outroStage == "quiet_clean_deconstruct"))) {
+          SET useCello = true;
+        } ELIF ((((cfg.celloMode == 3) && isVerse) && (!isLoud))) {
+          SET useCello = ((cfg.sectionStaging >= 2) || ((barIdx & 1) == 0));
+          SET celloPizz = true;
+        } ELIF (((isBridgeOrBreak || isOutro) || ((isIntro && (!isLoud)) && (cfg.sectionStaging >= 1)))) {
+          SET useCello = true;
+        } ELIF ((isClimaxChorus && (cfg.sectionStaging >= 1))) {
+          SET useCello = true;
+        } ELIF ((isAnyChorus && (cfg.sectionStaging >= 2))) {
+          SET useCello = true;
+        }
+      }
+      LET useHammond = false;
+      IF (((cfg.hammondMode > 0) && (!isChokeOutro))) {
+        IF (((outroStage == "organ_tube_letring") || (outroStage == "pedal_drone_fade"))) {
+          SET useHammond = true;
+        } ELIF ((cfg.sectionStaging == 0)) {
+          SET useHammond = (isBridgeOrBreak || isClimaxChorus);
+        } ELIF ((cfg.sectionStaging == 1)) {
+          SET useHammond = ((isClimaxChorus || (isBridgeOrBreak && isLoud)) || (isPre && ((barIdx & 1) == 1)));
+        } ELSE {
+          SET useHammond = (((isAnyChorus || isBridgeOrBreak) || isPre) || (isOutro && (outroStage != "quiet_clean_deconstruct")));
+        }
+      }
+      LET leslieFast = BOOL_VAL(((cfg.hammondMode >= 2) && (isLoud || isClimaxChorus)));
+      LET bassArtic = cfg.bassArticMode;
+      IF ((cfg.bassArticMode == 1)) {
+        SET bassArtic = (isLoud ? 2 : 1);
+      }
+      LET usePluck = false;
+      IF (((cfg.pluckTextureMode > 0) && (!isChokeOutro))) {
+        IF ((cfg.pluckTextureMode == 2)) {
+          SET usePluck = (isAnyChorus || (isPre && (cfg.sectionStaging >= 2)));
+        } ELIF ((cfg.pluckTextureMode == 3)) {
+          SET usePluck = (((!isLoud) && (((isIntro || isVerse) || isBridgeOrBreak) || isOutro)) || ((cfg.sectionStaging >= 3) && isAnyChorus));
+        } ELSE {
+          SET usePluck = ((!isLoud) && (((isIntro || isVerse) || isPre) || isBridgeOrBreak));
+        }
+      }
+      LET PLUCK_MASKS_8 = [149, 73, 165, 85];
+      LET pMask = PLUCK_MASKS_8[(SHR_U32(mix, 3) & 3)];
+      IF ((pulses > 8)) {
+        SET pMask = (pMask) | (SHL_I32((pMask & 15), 8));
+      }
+      RETURN { active: BOOL_VAL((((useCello || useHammond) || (bassArtic > 0)) || usePluck)), zxCode12: cfg.code, useCello: useCello, celloPizz: celloPizz, useHammond: useHammond, leslieFast: leslieFast, bassArtic: bassArtic, usePluck: usePluck, celloGainPct: (celloPizz ? 30 : (isLoud ? 26 : 32)), hammondGainPct: (isLoud ? 25 : 22), pluckGainPct: ((cfg.pluckTextureMode == 3) ? 26 : (isLoud ? 22 : 27)), pluckMask: pMask };
+    }
+  }
+  > gradient renderChamberCelloInt24 (params: ["freqTenthsArr", "durationMsIn", "zxCodeIn", "isPizzIn", "gainBpsIn", "seedU32In"], role: "diverge_view") {
+    = MESH {
+      LET cfg = ((((TYPEOF(zxCodeIn) == "number") && (zxCodeIn >= ZX1_BASE)) && (zxCodeIn < ZX1_LIMIT)) ? decodeZx12(zxCodeIn) : decodeZx12(encodeZx12((zxCodeIn || ZX_PRESETS_6[0].spec))));
+      LET durMs = clampInt((durationMsIn || 900), 90, 12000);
+      LET nSamples = MAX_INT(256, TRUNC_DIV((SAMPLE_RATE * durMs), 1000));
+      LET pcmL = NEW_I32(nSamples);
+      LET pcmR = NEW_I32(nSamples);
+      LET nIn = (IS_ARRAY(freqTenthsArr) ? MIN_INT(4, freqTenthsArr.length) : 0);
+      IF ((nIn == 0)) {
+        RETURN { pcmL: pcmL, pcmR: pcmR, peak: 0 };
+      }
+      LET isPizz = BOOL_VAL(isPizzIn);
+      LET gainBps = clampInt((gainBpsIn || 7400), 800, 9800);
+      LET waveTbl = ZX_CACHE.tables[(isPizz ? 1 : 0)];
+      LET maxVoices = (((cfg.celloMode == 1) && (!isPizz)) ? MIN_INT(2, nIn) : nIn);
+      LET incsL = NEW_I32(maxVoices);
+      LET incsR = NEW_I32(maxVoices);
+      LET phL = NEW_I32(maxVoices);
+      LET phR = NEW_I32(maxVoices);
+      LET panL = NEW_I32(maxVoices);
+      LET panR = NEW_I32(maxVoices);
+      LET rng = TO_U32((TO_U32((seedU32In || 2654435769)) ^ 1357924681));
+      FOR v IN 0 ..< maxVoices {
+        LET srcIdx = (((cfg.celloMode == 1) && (nIn > 2)) ? ((nIn - maxVoices) + v) : v);
+        LET fT = MAX_INT(680, TRUNC_INT((freqTenthsArr[srcIdx] || 1470)));
+        IF (((cfg.celloMode == 1) && (!isPizz))) {
+          WHILE_BOUNDED ((fT < 1450), 1048576) {
+            SET fT = (fT) * (2);
+          }
+          WHILE_BOUNDED ((fT > 4400), 1048576) {
+            SET fT = TRUNC_DIV(fT, 2);
+          }
+        } ELSE {
+          IF (((v == 0) && (fT >= 1460))) {
+            SET fT = TRUNC_DIV(fT, 2);
+          }
+          WHILE_BOUNDED ((fT < 740), 1048576) {
+            SET fT = (fT) * (2);
+          }
+          WHILE_BOUNDED ((fT > 3800), 1048576) {
+            SET fT = TRUNC_DIV(fT, 2);
+          }
+        }
+        LET baseInc = MAX_INT(16, TRUNC_DIV((fT * 16777216), (SAMPLE_RATE * 10)));
+        LET spread = (((!isPizz) && (cfg.stereoRoomDepth >= 1)) ? MAX_INT(1, SHR_U32(baseInc, 10)) : 0);
+        SET incsL[v] = (baseInc - spread);
+        SET incsR[v] = (baseInc + spread);
+        SET rng = prngPort.stepFwd(rng);
+        SET phL[v] = (prngPort.ops.mixU32(rng) & 16777215);
+        SET phR[v] = (((phL[v] + 4194304) + (v * 2097152)) & 16777215);
+        LET seatPan = ((maxVoices == 1) ? 0 : ((v == 0) ? -240 : ((v == 1) ? 240 : ((v == 2) ? -380 : 380))));
+        SET panL[v] = (740 - seatPan);
+        SET panR[v] = (740 + seatPan);
+      }
+      LET bowAtkSamples = (isPizz ? TRUNC_DIV((SAMPLE_RATE * 4), 1000) : MIN_INT(TRUNC_DIV(nSamples, 3), TRUNC_DIV((SAMPLE_RATE * 78), 1000)));
+      LET relSamples = (isPizz ? TRUNC_DIV((SAMPLE_RATE * 24), 1000) : MIN_INT(TRUNC_DIV(nSamples, 3), TRUNC_DIV((SAMPLE_RATE * 90), 1000)));
+      LET env20 = 1048576;
+      LET bodySvfL = { bp: 0, lp: 0, hp: 0 };
+      LET bodySvfR = { bp: 0, lp: 0, hp: 0 };
+      LET bridgeSvfL = { bp: 0, lp: 0, hp: 0 };
+      LET bridgeSvfR = { bp: 0, lp: 0, hp: 0 };
+      LET dcAccL = 0;
+      LET dcAccR = 0;
+      LET vibPh = (SHR_U32(rng, 4) & 16383);
+      LET vibInc = 18;
+      LET peak = 0;
+      FOR i IN 0 ..< nSamples {
+        LET vibMod = (((!isPizz) && (i > bowAtkSamples)) ? TRUNC_DIV(sin16384Q10(vibPh), 340) : 0);
+        SET vibPh = ((vibPh + vibInc) & 16383);
+        LET sumL = 0;
+        LET sumR = 0;
+        FOR c IN 0 ..< maxVoices {
+          LET pL = (SHR_U32(phL[c], 10) & 16383);
+          LET pR = (SHR_U32(phR[c], 10) & 16383);
+          LET iL = SHR_U32(pL, 6);
+          LET fL = (pL & 63);
+          LET iR = SHR_U32(pR, 6);
+          LET fR = (pR & 63);
+          LET wL = (waveTbl[iL] + TRUNC_DIV(((waveTbl[((iL + 1) & 255)] - waveTbl[iL]) * fL), 64));
+          LET wR = (waveTbl[iR] + TRUNC_DIV(((waveTbl[((iR + 1) & 255)] - waveTbl[iR]) * fR), 64));
+          SET sumL += SAR_I32((wL * panL[c]), 10);
+          SET sumR += SAR_I32((wR * panR[c]), 10);
+          SET phL[c] = (((phL[c] + incsL[c]) + vibMod) & 16777215);
+          SET phR[c] = (((phR[c] + incsR[c]) + vibMod) & 16777215);
+        }
+        LET normDiv = (960 + ((maxVoices - 1) * 460));
+        LET rawL = TRUNC_DIV((sumL * 1024), normDiv);
+        LET rawR = TRUNC_DIV((sumR * 1024), normDiv);
+        CALL stepSvfQ10(rawL, bodySvfL, 32, 380);
+        CALL stepSvfQ10(rawR, bodySvfR, 33, 380);
+        CALL stepSvfQ10(rawL, bridgeSvfL, (isPizz ? 96 : 150), 420);
+        CALL stepSvfQ10(rawR, bridgeSvfR, (isPizz ? 98 : 154), 420);
+        LET resL = (isPizz ? (SAR_I32((bodySvfL.lp * 760), 10) + SAR_I32((bridgeSvfL.bp * 460), 10)) : ((SAR_I32((bodySvfL.lp * 520), 10) + SAR_I32((bodySvfL.bp * 360), 10)) + SAR_I32((bridgeSvfL.bp * 540), 10)));
+        LET resR = (isPizz ? (SAR_I32((bodySvfR.lp * 760), 10) + SAR_I32((bridgeSvfR.bp * 460), 10)) : ((SAR_I32((bodySvfR.lp * 520), 10) + SAR_I32((bodySvfR.bp * 360), 10)) + SAR_I32((bridgeSvfR.bp * 540), 10)));
+        IF (isPizz) {
+          SET env20 = MAX_INT(0, (env20 - MAX_INT(1, TRUNC_DIV(env20, 8900))));
+        } ELSE {
+          SET env20 = MAX_INT(262144, (env20 - MAX_INT(1, TRUNC_DIV(env20, 160000))));
+        }
+        LET atk10 = ((i < bowAtkSamples) ? TRUNC_DIV((i * 1024), MAX_INT(1, bowAtkSamples)) : 1024);
+        LET rel10 = (((nSamples - i) < relSamples) ? TRUNC_DIV(((nSamples - i) * 1024), MAX_INT(1, relSamples)) : 1024);
+        LET env10 = SAR_I32((SAR_I32((SAR_I32(env20, 10) * atk10), 10) * rel10), 10);
+        LET dcL = stepDcBlockQ18(resL, dcAccL);
+        LET dcR = stepDcBlockQ18(resR, dcAccR);
+        SET dcAccL = dcL[1];
+        SET dcAccR = dcR[1];
+        LET shapedL = SAR_I32((dcL[0] * env10), 10);
+        LET shapedR = SAR_I32((dcR[0] * env10), 10);
+        LET outL = clampInt(TRUNC_DIV(((shapedL * 6800) * gainBps), 10000), (-INT24_MAX), INT24_MAX);
+        LET outR = clampInt(TRUNC_DIV(((shapedR * 6800) * gainBps), 10000), (-INT24_MAX), INT24_MAX);
+        SET pcmL[i] = outL;
+        SET pcmR[i] = outR;
+        LET mag = MAX_INT(ABS_INT(outL), ABS_INT(outR));
+        IF ((mag > peak)) {
+          SET peak = mag;
+        }
+      }
+      RETURN { pcmL: pcmL, pcmR: pcmR, peak: peak };
+    }
+  }
+  > gradient renderHammondLeslieInt24 (params: ["freqTenthsArr", "durationMsIn", "zxCodeIn", "leslieFastIn", "gainBpsIn", "seedU32In"], role: "diverge_view") {
+    = MESH {
+      LET cfg = ((((TYPEOF(zxCodeIn) == "number") && (zxCodeIn >= ZX1_BASE)) && (zxCodeIn < ZX1_LIMIT)) ? decodeZx12(zxCodeIn) : decodeZx12(encodeZx12((zxCodeIn || ZX_PRESETS_6[0].spec))));
+      LET durMs = clampInt((durationMsIn || 900), 90, 12000);
+      LET nSamples = MAX_INT(256, TRUNC_DIV((SAMPLE_RATE * durMs), 1000));
+      LET pcmL = NEW_I32(nSamples);
+      LET pcmR = NEW_I32(nSamples);
+      LET nIn = (IS_ARRAY(freqTenthsArr) ? MIN_INT(4, freqTenthsArr.length) : 0);
+      IF ((nIn == 0)) {
+        RETURN { pcmL: pcmL, pcmR: pcmR, peak: 0 };
+      }
+      LET gainBps = clampInt((gainBpsIn || 7200), 800, 9800);
+      LET b3Tbl = ZX_CACHE.tables[2];
+      LET incs = NEW_I32(nIn);
+      LET ph = NEW_I32(nIn);
+      LET rng = TO_U32((TO_U32((seedU32In || 2654435769)) ^ 2049581733));
+      FOR v IN 0 ..< nIn {
+        LET fT = MAX_INT(800, TRUNC_INT((freqTenthsArr[v] || 2200)));
+        WHILE_BOUNDED ((fT < 1650), 1048576) {
+          SET fT = (fT) * (2);
+        }
+        WHILE_BOUNDED ((fT > 6400), 1048576) {
+          SET fT = TRUNC_DIV(fT, 2);
+        }
+        SET incs[v] = MAX_INT(16, TRUNC_DIV((fT * 8388608), (SAMPLE_RATE * 10)));
+        SET rng = prngPort.stepFwd(rng);
+        SET ph[v] = (prngPort.ops.mixU32(rng) & 16777215);
+      }
+      LET fastHorn = BOOL_VAL((leslieFastIn || (cfg.hammondMode >= 2)));
+      LET hornPh = (SHR_U32(rng, 5) & 16383);
+      LET hornInc = (fastHorn ? 20 : 3);
+      LET clickEnv20 = ((cfg.hammondMode == 3) ? 820000 : 380000);
+      LET cabSvfL = { bp: 0, lp: 0, hp: 0 };
+      LET cabSvfR = { bp: 0, lp: 0, hp: 0 };
+      LET hornWoodLpL = 0;
+      LET hornWoodLpR = 0;
+      LET dcAccL = 0;
+      LET dcAccR = 0;
+      LET atkSamples = TRUNC_DIV((SAMPLE_RATE * 14), 1000);
+      LET relSamples = MIN_INT(TRUNC_DIV(nSamples, 3), TRUNC_DIV((SAMPLE_RATE * 46), 1000));
+      LET noiseReg = TO_U32((rng | 1));
+      LET peak = 0;
+      FOR i IN 0 ..< nSamples {
+        LET mono = 0;
+        LET doppler = (fastHorn ? TRUNC_DIV(sin16384Q10(((hornPh + 4096) & 16383)), 180) : 0);
+        FOR k IN 0 ..< nIn {
+          LET p14 = (SHR_U32(ph[k], 10) & 16383);
+          LET idx = SHR_U32(p14, 6);
+          LET fr = (p14 & 63);
+          SET mono += (b3Tbl[idx] + TRUNC_DIV(((b3Tbl[((idx + 1) & 255)] - b3Tbl[idx]) * fr), 64));
+          SET ph[k] = (((ph[k] + incs[k]) + doppler) & 16777215);
+        }
+        LET normMono = TRUNC_DIV((mono * 1024), (980 + ((nIn - 1) * 430)));
+        IF ((clickEnv20 > 2048)) {
+          SET noiseReg = (noiseReg) ^ (SHL_I32(noiseReg, 13));
+          SET noiseReg = (noiseReg) ^ (SHR_U32(noiseReg, 17));
+          SET noiseReg = (noiseReg) ^ (SHL_I32(noiseReg, 5));
+          LET clk = ((noiseReg & 1023) - 512);
+          SET normMono += SAR_I32((clk * SAR_I32(clickEnv20, 10)), 11);
+          SET clickEnv20 = MAX_INT(0, (clickEnv20 - MAX_INT(1, TRUNC_DIV(clickEnv20, 260))));
+        }
+        LET drvGain = ((cfg.hammondMode == 3) ? 1760 : 1220);
+        LET driven = TRUNC_DIV((normMono * drvGain), 1024);
+        LET sat = TRUNC_DIV((driven * 1360), (980 + ABS_INT(driven)));
+        LET lfoL = sin16384Q10(hornPh);
+        LET lfoR = sin16384Q10(((hornPh + 6800) & 16383));
+        SET hornPh = ((hornPh + hornInc) & 16383);
+        LET cutL = (148 + TRUNC_DIV((lfoL * 44), 1024));
+        LET cutR = (148 + TRUNC_DIV((lfoR * 44), 1024));
+        CALL stepSvfQ10(sat, cabSvfL, cutL, 580);
+        CALL stepSvfQ10(sat, cabSvfR, cutR, 580);
+        LET amL = (780 + TRUNC_DIV((lfoL * 220), 1024));
+        LET amR = (780 + TRUNC_DIV((lfoR * 220), 1024));
+        LET rawRotL = SAR_I32(((cabSvfL.lp + SAR_I32((cabSvfL.bp * 205), 10)) * amL), 10);
+        LET rawRotR = SAR_I32(((cabSvfR.lp + SAR_I32((cabSvfR.bp * 205), 10)) * amR), 10);
+        SET hornWoodLpL += SAR_I32(((rawRotL - hornWoodLpL) * 460), 10);
+        SET hornWoodLpR += SAR_I32(((rawRotR - hornWoodLpR) * 460), 10);
+        LET rotL = hornWoodLpL;
+        LET rotR = hornWoodLpR;
+        LET dcL = stepDcBlockQ18(rotL, dcAccL);
+        LET dcR = stepDcBlockQ18(rotR, dcAccR);
+        SET dcAccL = dcL[1];
+        SET dcAccR = dcR[1];
+        LET atk10 = ((i < atkSamples) ? TRUNC_DIV((i * 1024), MAX_INT(1, atkSamples)) : 1024);
+        LET rel10 = (((nSamples - i) < relSamples) ? TRUNC_DIV(((nSamples - i) * 1024), MAX_INT(1, relSamples)) : 1024);
+        LET env10 = SAR_I32((atk10 * rel10), 10);
+        LET shapedL = SAR_I32((dcL[0] * env10), 10);
+        LET shapedR = SAR_I32((dcR[0] * env10), 10);
+        LET outL = clampInt(TRUNC_DIV(((shapedL * 6400) * gainBps), 10000), (-INT24_MAX), INT24_MAX);
+        LET outR = clampInt(TRUNC_DIV(((shapedR * 6400) * gainBps), 10000), (-INT24_MAX), INT24_MAX);
+        SET pcmL[i] = outL;
+        SET pcmR[i] = outR;
+        LET mag = MAX_INT(ABS_INT(outL), ABS_INT(outR));
+        IF ((mag > peak)) {
+          SET peak = mag;
+        }
+      }
+      RETURN { pcmL: pcmL, pcmR: pcmR, peak: peak };
+    }
+  }
+  > gradient renderPickedRockBassNoteInt24 (params: ["freqTenthsIn", "durationMsIn", "articModeIn", "gainBpsIn", "seedU32In"], role: "diverge_view") {
+    = MESH {
+      LET durMs = clampInt((durationMsIn || 240), 40, 4000);
+      LET nSamples = MAX_INT(128, TRUNC_DIV((SAMPLE_RATE * durMs), 1000));
+      LET pcmL = NEW_I32(nSamples);
+      LET pcmR = NEW_I32(nSamples);
+      LET artic = clampInt(((articModeIn == undefined) ? 2 : articModeIn), 1, 3);
+      LET gainBps = clampInt((gainBpsIn || 7400), 800, 9600);
+      LET fT = MAX_INT(360, TRUNC_INT((freqTenthsIn || 735)));
+      WHILE_BOUNDED ((fT > 1480), 1048576) {
+        SET fT = TRUNC_DIV(fT, 2);
+      }
+      WHILE_BOUNDED ((fT < 380), 1048576) {
+        SET fT = (fT) * (2);
+      }
+      LET inc = MAX_INT(12, TRUNC_DIV((fT * 16777216), (SAMPLE_RATE * 10)));
+      LET pickTbl = ZX_CACHE.tables[3];
+      LET rng = TO_U32((TO_U32((seedU32In || 2654435769)) ^ 1773991245));
+      LET ph = (prngPort.ops.mixU32(rng) & 16777215);
+      LET noiseReg = TO_U32((rng | 1));
+      LET env20 = 1048576;
+      LET pickClickEnv20 = 1048576;
+      LET subLp = 0;
+      LET clankSvf = { bp: 0, lp: 0, hp: 0 };
+      LET bodySvf = { bp: 0, lp: 0, hp: 0 };
+      LET dcAcc = 0;
+      LET relSamples = MIN_INT(TRUNC_DIV(nSamples, 3), TRUNC_DIV((SAMPLE_RATE * 16), 1000));
+      LET peak = 0;
+      LET envTau = ((artic == 1) ? 5600 : 26000);
+      LET clankFreqQ10 = ((artic == 1) ? 92 : ((artic == 3) ? 156 : 138));
+      FOR i IN 0 ..< nSamples {
+        LET p14 = (SHR_U32(ph, 10) & 16383);
+        LET idx = SHR_U32(p14, 6);
+        LET fr = (p14 & 63);
+        LET raw = (pickTbl[idx] + TRUNC_DIV(((pickTbl[((idx + 1) & 255)] - pickTbl[idx]) * fr), 64));
+        SET ph = ((ph + inc) & 16777215);
+        IF ((pickClickEnv20 > 2048)) {
+          SET noiseReg = (noiseReg) ^ (SHL_I32(noiseReg, 13));
+          SET noiseReg = (noiseReg) ^ (SHR_U32(noiseReg, 17));
+          SET noiseReg = (noiseReg) ^ (SHL_I32(noiseReg, 5));
+          LET pNoise = ((noiseReg & 1023) - 512);
+          SET raw += SAR_I32((pNoise * SAR_I32(pickClickEnv20, 10)), ((artic == 1) ? 11 : 10));
+          SET pickClickEnv20 = MAX_INT(0, (pickClickEnv20 - MAX_INT(1, TRUNC_DIV(pickClickEnv20, 165))));
+        }
+        SET subLp += SAR_I32(((raw - subLp) * 16), 10);
+        LET midHigh = (raw - subLp);
+        IF ((artic == 3)) {
+          LET drvMid = TRUNC_DIV((midHigh * 2850), 1024);
+          SET midHigh = TRUNC_DIV((drvMid * 1340), (860 + ABS_INT(drvMid)));
+        } ELIF ((artic == 2)) {
+          LET drvPick = TRUNC_DIV((midHigh * 1720), 1024);
+          SET midHigh = TRUNC_DIV((drvPick * 1280), (940 + ABS_INT(drvPick)));
+        }
+        CALL stepSvfQ10(midHigh, bodySvf, 42, 420);
+        CALL stepSvfQ10(midHigh, clankSvf, clankFreqQ10, 390);
+        LET clankAmt = ((artic == 1) ? 300 : ((artic == 3) ? 520 : 460));
+        LET combined = ((SAR_I32((subLp * 430), 10) + SAR_I32((bodySvf.bp * 560), 10)) + SAR_I32((clankSvf.bp * clankAmt), 10));
+        SET env20 = MAX_INT(0, (env20 - MAX_INT(1, TRUNC_DIV(env20, envTau))));
+        LET atk10 = ((i < 48) ? TRUNC_DIV((i * 1024), 48) : 1024);
+        LET rel10 = (((nSamples - i) < relSamples) ? TRUNC_DIV(((nSamples - i) * 1024), MAX_INT(1, relSamples)) : 1024);
+        LET env10 = SAR_I32((SAR_I32((SAR_I32(env20, 10) * atk10), 10) * rel10), 10);
+        LET dc = stepDcBlockQ18(combined, dcAcc);
+        SET dcAcc = dc[1];
+        LET shaped = SAR_I32((dc[0] * env10), 10);
+        LET outS = clampInt(TRUNC_DIV(((shaped * 5900) * gainBps), 10000), (-INT24_MAX), INT24_MAX);
+        SET pcmL[i] = outS;
+        SET pcmR[i] = outS;
+        LET mag = ABS_INT(outS);
+        IF ((mag > peak)) {
+          SET peak = mag;
+        }
+      }
+      RETURN { pcmL: pcmL, pcmR: pcmR, peak: peak };
+    }
+  }
+  > gradient renderSyncopatedPluckBarInt24 (params: ["freqTenthsArr", "durationMsIn", "pulsesIn", "zxCodeIn", "maskIn", "gainBpsIn", "seedU32In"], role: "diverge_view") {
+    = MESH {
+      LET cfg = ((((TYPEOF(zxCodeIn) == "number") && (zxCodeIn >= ZX1_BASE)) && (zxCodeIn < ZX1_LIMIT)) ? decodeZx12(zxCodeIn) : decodeZx12(encodeZx12((zxCodeIn || ZX_PRESETS_6[0].spec))));
+      LET durMs = clampInt((durationMsIn || 800), 90, 12000);
+      LET nSamples = MAX_INT(256, TRUNC_DIV((SAMPLE_RATE * durMs), 1000));
+      LET pcmL = NEW_I32(nSamples);
+      LET pcmR = NEW_I32(nSamples);
+      LET nIn = (IS_ARRAY(freqTenthsArr) ? MIN_INT(4, freqTenthsArr.length) : 0);
+      IF ((nIn == 0)) {
+        RETURN { pcmL: pcmL, pcmR: pcmR, peak: 0 };
+      }
+      LET mode = (cfg.pluckTextureMode || 1);
+      LET pulses = clampInt((pulsesIn || 8), 2, 16);
+      LET pulseSamples = MAX_INT(384, TRUNC_DIV(nSamples, pulses));
+      LET gainBps = clampInt((gainBpsIn || 7200), 800, 9600);
+      LET pluckTbl = ZX_CACHE.tables[4];
+      LET hitMask = ((maskIn && (maskIn > 0)) ? TRUNC_INT(maskIn) : 149);
+      LET incs = NEW_I32(nIn);
+      LET ph = NEW_I32(nIn);
+      LET rng = TO_U32((TO_U32((seedU32In || 2654435769)) ^ 991827365));
+      FOR v IN 0 ..< nIn {
+        LET fT = MAX_INT(1100, TRUNC_INT((freqTenthsArr[v] || 2200)));
+        WHILE_BOUNDED ((fT < ((mode == 2) ? 2600 : 1800)), 1048576) {
+          SET fT = (fT) * (2);
+        }
+        WHILE_BOUNDED ((fT > 8800), 1048576) {
+          SET fT = TRUNC_DIV(fT, 2);
+        }
+        SET incs[v] = MAX_INT(20, TRUNC_DIV((fT * 16777216), (SAMPLE_RATE * 10)));
+        SET rng = prngPort.stepFwd(rng);
+        SET ph[v] = (prngPort.ops.mixU32(rng) & 16777215);
+      }
+      LET resSvfL = { bp: 0, lp: 0, hp: 0 };
+      LET resSvfR = { bp: 0, lp: 0, hp: 0 };
+      LET dcAccL = 0;
+      LET dcAccR = 0;
+      LET env20 = 0;
+      LET snapEnv20 = 0;
+      LET curSlot = -1;
+      LET activeVoiceIdx = 0;
+      LET tauDecay = ((mode == 3) ? 4100 : ((mode == 1) ? 13500 : 10200));
+      LET peak = 0;
+      FOR i IN 0 ..< nSamples {
+        LET slot = MIN_INT((pulses - 1), TRUNC_DIV(i, pulseSamples));
+        IF ((slot != curSlot)) {
+          SET curSlot = slot;
+          LET fires = ((mode == 2) ? true : ((SHR_U32(hitMask, slot) & 1) == 1));
+          IF (fires) {
+            SET env20 = 1048576;
+            SET snapEnv20 = 1048576;
+            SET activeVoiceIdx = ((slot + (rng & 3)) % nIn);
+          }
+        }
+        IF ((env20 <= 512)) {
+          SET pcmL[i] = 0;
+          SET pcmR[i] = 0;
+          CONTINUE;
+        }
+        LET sigL = 0;
+        LET sigR = 0;
+        IF (((mode == 2) || (mode == 3))) {
+          LET vIdx = activeVoiceIdx;
+          LET p14 = (SHR_U32(ph[vIdx], 10) & 16383);
+          LET idx = SHR_U32(p14, 6);
+          LET fr = (p14 & 63);
+          LET w = (pluckTbl[idx] + TRUNC_DIV(((pluckTbl[((idx + 1) & 255)] - pluckTbl[idx]) * fr), 64));
+          SET ph[vIdx] = ((ph[vIdx] + incs[vIdx]) & 16777215);
+          LET panAlt = (((curSlot & 1) == 0) ? 180 : -180);
+          SET sigL = SAR_I32((w * (740 + panAlt)), 10);
+          SET sigR = SAR_I32((w * (740 - panAlt)), 10);
+        } ELSE {
+          LET acc = 0;
+          FOR c IN 0 ..< nIn {
+            LET pc = (SHR_U32(ph[c], 10) & 16383);
+            LET ic = SHR_U32(pc, 6);
+            LET fc = (pc & 63);
+            SET acc += (pluckTbl[ic] + TRUNC_DIV(((pluckTbl[((ic + 1) & 255)] - pluckTbl[ic]) * fc), 64));
+            SET ph[c] = ((ph[c] + incs[c]) & 16777215);
+          }
+          LET normC = TRUNC_DIV((acc * 1024), (980 + ((nIn - 1) * 440)));
+          SET sigL = SAR_I32((normC * 820), 10);
+          SET sigR = SAR_I32((normC * 680), 10);
+        }
+        LET cutQ10 = ((mode == 3) ? (82 + SAR_I32((SAR_I32(snapEnv20, 10) * 110), 10)) : ((mode == 1) ? (64 + SAR_I32((SAR_I32(snapEnv20, 10) * 96), 10)) : 180));
+        CALL stepSvfQ10(sigL, resSvfL, cutQ10, ((mode == 3) ? 280 : 420));
+        CALL stepSvfQ10(sigR, resSvfR, (cutQ10 + 3), ((mode == 3) ? 280 : 420));
+        LET bodyL = ((mode == 3) ? (resSvfL.bp + SAR_I32((resSvfL.lp * 420), 10)) : (resSvfL.lp + SAR_I32((resSvfL.bp * 320), 10)));
+        LET bodyR = ((mode == 3) ? (resSvfR.bp + SAR_I32((resSvfR.lp * 420), 10)) : (resSvfR.lp + SAR_I32((resSvfR.bp * 320), 10)));
+        SET env20 = MAX_INT(0, (env20 - MAX_INT(1, TRUNC_DIV(env20, tauDecay))));
+        SET snapEnv20 = MAX_INT(0, (snapEnv20 - MAX_INT(1, TRUNC_DIV(snapEnv20, 1200))));
+        LET dcL = stepDcBlockQ18(bodyL, dcAccL);
+        LET dcR = stepDcBlockQ18(bodyR, dcAccR);
+        SET dcAccL = dcL[1];
+        SET dcAccR = dcR[1];
+        LET env10 = SAR_I32(env20, 10);
+        LET shapedL = SAR_I32((dcL[0] * env10), 10);
+        LET shapedR = SAR_I32((dcR[0] * env10), 10);
+        LET outL = clampInt(TRUNC_DIV(((shapedL * 6400) * gainBps), 10000), (-INT24_MAX), INT24_MAX);
+        LET outR = clampInt(TRUNC_DIV(((shapedR * 6400) * gainBps), 10000), (-INT24_MAX), INT24_MAX);
+        SET pcmL[i] = outL;
+        SET pcmR[i] = outR;
+        LET mag = MAX_INT(ABS_INT(outL), ABS_INT(outR));
+        IF ((mag > peak)) {
+          SET peak = mag;
+        }
+      }
+      RETURN { pcmL: pcmL, pcmR: pcmR, peak: peak };
+    }
+  }
+  > gradient decodeZx12OrHex (params: ["codeOrHex"], primary: "decode", role: "diverge_view", export: false) {
+    = MESH {
+      IF ((TYPEOF(codeOrHex) == "string")) {
+        RETURN unpackAndHealPatchHex(codeOrHex).spec;
+      }
+      RETURN decodeZx12(codeOrHex);
+    }
+  }
+
+  ! breaker verify_chamber_rock_palette {
+    runtime_checks {
+      FOR c IN ZX1_BASE ..< ZX1_LIMIT {
+        LET dec = decodeZx12(c);
+        ASSERT(!(((dec.code != c) || (encodeZx12(dec) != c))));
+      }
+      LET refCode = encodeZx12(ZX_PRESETS_6[0].spec);
+      LET refHex = packPatchHex(refCode);
+      LET raw4 = NEW_U8(4);
+      FOR bi IN 0 ..< 4 {
+        SET raw4[bi] = PARSE_INT16(refHex.slice((3 + (bi * 2)), (5 + (bi * 2))));
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mut = NEW_U8(raw4);
+        SET mut[SHR_U32(bit, 3)] = (mut[SHR_U32(bit, 3)]) ^ (SHL_I32(1, (7 - (bit & 7))));
+        LET badHex = (((("ZX1" + byteToHex2(mut[0])) + byteToHex2(mut[1])) + byteToHex2(mut[2])) + byteToHex2(mut[3]));
+        LET healed = unpackAndHealPatchHex(badHex);
+        ASSERT(!((((((!healed.ok) || (!healed.healed)) || (healed.code != refCode)) || (healed.healedBit != bit)) || (healed.hex != refHex))));
+      }
+      LET peeled = peelSpecimenEssence("WillowCreek Aquamarine StarsAndPaisley Moonshine Mustang cello_pizz hammond pickedclassic banjo");
+      LET ser = JSON_ENCODE(peeled);
+      ASSERT(!(hasAnySubCiV3(ser, ["willowcreek", "aquamarine", "starsandpaisley", "moonshine", "mustang"])));
+      ASSERT(!(((((peeled.unityPartitionBps[0] + peeled.unityPartitionBps[1]) + peeled.unityPartitionBps[2]) + peeled.unityPartitionBps[3]) != 10000)));
+      LET s0 = 2654435769;
+      LET s1 = prngPort.stepFwd(s0);
+      ASSERT(!((prngPort.stepRev(s1) != s0)));
+      LET cueA = planBarChamberCue(refCode, { barIdx: 0, secKind: "verse1", loud: false, pulses: 8 }, s0);
+      LET diverged = false;
+      LET cur = s0;
+      FOR w IN 0 ..< 8 {
+        SET cur = prngPort.stepFwd(cur);
+        LET cueB = planBarChamberCue(refCode, { barIdx: 0, secKind: "verse1", loud: false, pulses: 8 }, cur);
+        IF ((cueB.pluckMask != cueA.pluckMask)) {
+          SET diverged = true;
+        }
+      }
+      LET pcmCello = renderChamberCelloInt24([1470, 1838, 2205], 220, refCode, false, 7400, s0);
+      LET pcmB3 = renderHammondLeslieInt24([1470, 1838, 2205], 220, encodeZx12(ZX_PRESETS_6[2].spec), true, 7200, s1);
+      LET pcmBass = renderPickedRockBassNoteInt24(735, 180, 2, 7400, s0);
+      LET pcmPluck = renderSyncopatedPluckBarInt24([1470, 2205, 2940], 220, 4, encodeZx12(ZX_PRESETS_6[3].spec), 149, 7200, s0);
+      ASSERT(!((((!pcmCello) || (pcmCello.peak <= 50000)) || (pcmCello.peak > INT24_MAX))));
+      ASSERT(!((((!pcmB3) || (pcmB3.peak <= 50000)) || (pcmB3.peak > INT24_MAX))));
+      ASSERT(!((((!pcmBass) || (pcmBass.peak <= 50000)) || (pcmBass.peak > INT24_MAX))));
+      ASSERT(!((((!pcmPluck) || (pcmPluck.peak <= 50000)) || (pcmPluck.peak > INT24_MAX))));
+      ASSERT((diverged && (CEIL_SQ53 == 94906265)));
+    }
+  }
+  SEAL LEN:48252 | BLK:256 | CRC16:0x22A5 | F257:55 | F65537:23109 | ECC62:2lT9GyFRc0Cb4GF6ZI8qeBElBIrDyqBlJGPN0PRA9EDYYBstB7cE6kE1o2KLCYICLTDkABd24MSH0o5fG0566GhAFIBERBLoAsRFn43XC8t4AWjACt6zQ5rKCGm2DbFRl5gp7rCCPNBL06t19vCFfN55nC2G0F4G34FBEETs9aeBK945Q7bi4WT3LwD7Z3GG6OA04gCk35cAGce8C0Cf2CSOEWwF6oBiIA8xEFmGTb5M61Ao5vPAb9AwuGOq95oFGDAvr7OL6Yr61H4dZ0kP2XR5FQFDt5eq18E6UA08nD6Z8pA3SEBCPB8h77f5ZRDELA9HCOuCH68DR0Sh3MZ1ljEyN87GAsUEpC8fw0bm2NF5VxEjV58d0H4CZr80i3WT8I8D8v9Cy5XMD4ABYX0fYBaF2ZQ2Q2ELYCr24D492J2fl0xsEZB69V3jm79Y3fGA6tDpp3op2yHD6MDZHABtG8aAvwDNP8U13hq0sN6qO9vW2i195JCKX80U4OY9Y4CAc3812zW3JH6aX6cQ7UV5eu27PE1u7rPEWIFdTAeh3sTEGFAtn21uAmX
+}

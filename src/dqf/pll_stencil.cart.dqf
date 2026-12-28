@@ -1,6 +1,6 @@
 -- ============================================================================
--- src/dqf/pll_stencil.cart.dqf — Bennett-Reversible [S20]+[S38] Damper & Stencil
--- Brick: dqf.s20_damper -> src/pll_stencil.js
+-- src/dqf/pll_stencil.cart.dqf — Bennett-Reversible [S20]+[S38] Damper (v3)
+-- Brick: dqf.s20_damper -> src/pll_stencil.js (RAW_BLOCK == 0)
 -- ============================================================================
 
 CARTRIDGE dqf.s20_damper (
@@ -33,6 +33,8 @@ CARTRIDGE dqf.s20_damper (
 
   @ anchor datum #@(0, 0) [0, 0]
 
+  ^ incline CHAMBER_STEP_ENV : int[1..9000000] = 9000000;
+  ^ incline CHAMBER_REV_ENV : int[1..18000000] = 18000000;
   ^ incline LINEAR_CEIL50 : int[1..1125899906842623] = 1125899906842623;
   ^ incline CENTI_CEIL53 : int[1..900719925474099] = 900719925474099;
   ^ incline WC_COMP : table (export: true) = {
@@ -49,340 +51,417 @@ CARTRIDGE dqf.s20_damper (
   };
 
   > gradient isZIntObj (params: ["x"], role: "diverge_view", export: false) {
-    = MESH {{{
-      return Boolean(x && typeof x === "object" && x.d instanceof Uint32Array);
-    }}}
+    = MESH {
+      RETURN BOOL_VAL(x && TYPEOF(x) == "object" && (x.d INSTANCEOF Uint32Array));
+    }
   }
 
   > gradient stepDcFwd (params: ["stateAndAmp"], role: "reversible_fwd", primary: "stepFwd") {
-    ? DAMPER {{{
-      var dcPair = stateAndAmp.dc, amp20 = Math.trunc(stateAndAmp.amp);
-      var a = dcPair[0], b = dcPair[1];
-      if (!isZIntObj(a) && !isZIntObj(b) && typeof a === "number" && typeof b === "number") {
-        if (Math.abs(a) <= LINEAR_CEIL50 && Math.abs(b) <= LINEAR_CEIL50) {
-          var na53 = cleanZero(4 * b - 2 * a + 3 * amp20);
-          var nb53 = cleanZero(2 * a - 2 * b - 2 * amp20);
-          return { dc: [na53, nb53], amp: cleanZero(amp20) };
+    ? DAMPER {
+      LET dcPair = stateAndAmp.dc;
+      LET amp20 = TRUNC_INT(stateAndAmp.amp);
+      LET a = dcPair[0];
+      LET b = dcPair[1];
+      IF (!isZIntObj(a) && !isZIntObj(b) && TYPEOF(a) == "number" && TYPEOF(b) == "number") {
+        IF (IS_SAFE_INT(a) && IS_SAFE_INT(b) && ABS_INT(a) <= CHAMBER_STEP_ENV && ABS_INT(b) <= CHAMBER_STEP_ENV && ABS_INT(amp20) <= CHAMBER_STEP_ENV) {
+          LET chOut = STEP_CHAMBER_FWD(s20_bus, [a, b, amp20]);
+          RETURN { dc: [chOut[0], chOut[1]], amp: amp20 };
+        }
+        IF (ABS_INT(a) <= LINEAR_CEIL50 && ABS_INT(b) <= LINEAR_CEIL50) {
+          LET na53 = CLEAN_ZERO(4 * b - 2 * a + 3 * amp20);
+          LET nb53 = CLEAN_ZERO(2 * a - 2 * b - 2 * amp20);
+          RETURN { dc: [na53, nb53], amp: amp20 };
         }
       }
-      var Z = zintPort.ops;
-      if (!Z) throw new RangeError("S20 damper register exceeded 50-bit linear ceiling — attach zint_wasm brick.");
-      var az = Z.from(a), bz = Z.from(b), ampZ = Z.fromNum(amp20);
-      var na = bz.shl(2).sub(az.shl(1)).add(ampZ.mulSmall(3));
-      var nb = az.shl(1).sub(bz.shl(1)).sub(ampZ.shl(1));
-      return { dc: [na, nb], amp: cleanZero(amp20) };
-    }}}
+      LET Z = zintPort.ops;
+      IF (!Z) {
+        RAISE_RANGE("S20 damper register exceeded 50-bit linear ceiling — attach zint_wasm brick.");
+      }
+      LET az = Z.from(a);
+      LET bz = Z.from(b);
+      LET ampZ = Z.fromNum(amp20);
+      LET na = bz.shl(2).sub(az.shl(1)).add(ampZ.mulSmall(3));
+      LET nb = az.shl(1).sub(bz.shl(1)).sub(ampZ.shl(1));
+      RETURN { dc: [na, nb], amp: amp20 };
+    }
   }
 
   > gradient stepDcRev (params: ["stateAndAmp"], role: "reversible_rev", primary: "stepRev") {
-    ? DAMPER {{{
-      var dcPair = stateAndAmp.dc, amp20 = Math.trunc(stateAndAmp.amp);
-      var na = dcPair[0], nb = dcPair[1];
-      if (!isZIntObj(na) && !isZIntObj(nb) && typeof na === "number" && typeof nb === "number") {
-        if (Math.abs(na) <= LINEAR_CEIL50 && Math.abs(nb) <= LINEAR_CEIL50) {
-          var prevA53 = floorShr1(na + 2 * nb + amp20);
-          var prevB53 = floorShr1(na + nb - amp20);
-          return { dc: [prevA53, prevB53], amp: cleanZero(amp20) };
+    ? DAMPER {
+      LET dcPair = stateAndAmp.dc;
+      LET amp20 = TRUNC_INT(stateAndAmp.amp);
+      LET na = dcPair[0];
+      LET nb = dcPair[1];
+      IF (!isZIntObj(na) && !isZIntObj(nb) && TYPEOF(na) == "number" && TYPEOF(nb) == "number") {
+        IF (IS_SAFE_INT(na) && IS_SAFE_INT(nb) && ABS_INT(na) <= CHAMBER_REV_ENV && ABS_INT(nb) <= CHAMBER_REV_ENV && ABS_INT(amp20) <= CHAMBER_REV_ENV && ((na & 1) == (amp20 & 1)) && ((nb & 1) == 0)) {
+          LET chPrev = STEP_CHAMBER_REV(s20_bus, [na, nb, amp20]);
+          RETURN { dc: [chPrev[0], chPrev[1]], amp: amp20 };
+        }
+        IF (ABS_INT(na) <= LINEAR_CEIL50 && ABS_INT(nb) <= LINEAR_CEIL50) {
+          LET prevA53 = FLOOR_SHR1(na + 2 * nb + amp20);
+          LET prevB53 = FLOOR_SHR1(na + nb - amp20);
+          RETURN { dc: [prevA53, prevB53], amp: amp20 };
         }
       }
-      var Z = zintPort.ops;
-      if (!Z) throw new RangeError("S20 damper reverse register exceeded 50-bit linear ceiling — attach zint_wasm brick.");
-      var naz = Z.from(na), nbz = Z.from(nb), ampZ = Z.fromNum(amp20);
-      var prevA = naz.add(nbz.shl(1)).add(ampZ).shr(1);
-      var prevB = naz.add(nbz).sub(ampZ).shr(1);
-      return { dc: [prevA, prevB], amp: cleanZero(amp20) };
-    }}}
+      LET Z = zintPort.ops;
+      IF (!Z) {
+        RAISE_RANGE("S20 damper reverse register exceeded 50-bit linear ceiling — attach zint_wasm brick.");
+      }
+      LET naz = Z.from(na);
+      LET nbz = Z.from(nb);
+      LET ampZ = Z.fromNum(amp20);
+      LET prevA = naz.add(nbz.shl(1)).add(ampZ).shr(1);
+      LET prevB = naz.add(nbz).sub(ampZ).shr(1);
+      RETURN { dc: [prevA, prevB], amp: amp20 };
+    }
   }
 
   > gradient dqf8TickDcZ2 (params: ["ampsWindow"], role: "diverge_view") {
-    ? DAMPER {{{
-      var start = Math.max(0, ampsWindow.length - 8);
-      var dc = [0, 0];
-      for (var i = start; i < ampsWindow.length; i++) {
-        var a = dc[0], b = dc[1], amp = Math.trunc(ampsWindow[i]);
-        dc = [cleanZero(4 * b - 2 * a + 3 * amp), cleanZero(2 * a - 2 * b - 2 * amp)];
+    ? DAMPER {
+      LET start = MAX_INT(0, ampsWindow.length - 8);
+      LET dc = [0, 0];
+      FOR i IN start ..< ampsWindow.length {
+        LET a = dc[0];
+        LET b = dc[1];
+        LET amp = TRUNC_INT(ampsWindow[i]);
+        IF (ABS_INT(a) <= CHAMBER_STEP_ENV && ABS_INT(b) <= CHAMBER_STEP_ENV && ABS_INT(amp) <= CHAMBER_STEP_ENV) {
+          LET chStep = STEP_CHAMBER_FWD(s20_bus, [a, b, amp]);
+          SET dc = [chStep[0], chStep[1]];
+        } ELSE {
+          SET dc = [CLEAN_ZERO(4 * b - 2 * a + 3 * amp), CLEAN_ZERO(2 * a - 2 * b - 2 * amp)];
+        }
       }
-      return dc;
-    }}}
+      RETURN dc;
+    }
   }
 
   > gradient dcZ2ToCenti (params: ["dcA", "dcB"], role: "diverge_view") {
-    = MESH {{{
-      if (dcA === 0 && dcB === 0) return 0;
-      var z2Ops = z2Port.ops;
-      var cmp = z2Ops ? z2Ops.cmpZ2 : null;
-      if (!cmp) throw new Error("dcZ2ToCenti requires @dqf/z2-alu.");
-      var sA, sB;
-      if (isZIntObj(dcA) || isZIntObj(dcB)) {
-        var Z0 = zintPort.ops;
-        sA = Z0.from(dcA).mulSmall(10);
-        sB = Z0.from(dcB).mulSmall(10);
-      } else if (Math.abs(dcA) <= CENTI_CEIL53 && Math.abs(dcB) <= CENTI_CEIL53) {
-        sA = 10 * dcA;
-        sB = 10 * dcB;
-      } else {
-        var ZHi = zintPort.ops;
-        if (!ZHi) throw new RangeError("dcZ2ToCenti coordinate exceeded 53-bit *10 ceiling — attach zint_wasm brick.");
-        sA = ZHi.from(dcA).mulSmall(10);
-        sB = ZHi.from(dcB).mulSmall(10);
+    = MESH {
+      IF (dcA == 0 && dcB == 0) {
+        RETURN 0;
       }
-      var lo = -100, hi = 100;
-      while (lo < hi) {
-        var mid = (lo + hi + 1) >> 1;
-        if (cmp(sA, sB, 2 * mid - 1, 0) >= 0) lo = mid;
-        else hi = mid - 1;
+      LET z2Ops = z2Port.ops;
+      LET cmp = z2Ops ? z2Ops.cmpZ2 : null;
+      IF (!cmp) {
+        RAISE_ERR("dcZ2ToCenti requires @dqf/z2-alu.");
       }
-      return lo;
-    }}}
+      LET sA = 0;
+      LET sB = 0;
+      IF (isZIntObj(dcA) || isZIntObj(dcB)) {
+        LET Z0 = zintPort.ops;
+        SET sA = Z0.from(dcA).mulSmall(10);
+        SET sB = Z0.from(dcB).mulSmall(10);
+      } ELIF (ABS_INT(dcA) <= CENTI_CEIL53 && ABS_INT(dcB) <= CENTI_CEIL53) {
+        SET sA = 10 * dcA;
+        SET sB = 10 * dcB;
+      } ELSE {
+        LET ZHi = zintPort.ops;
+        IF (!ZHi) {
+          RAISE_RANGE("dcZ2ToCenti coordinate exceeded 53-bit *10 ceiling — attach zint_wasm brick.");
+        }
+        SET sA = ZHi.from(dcA).mulSmall(10);
+        SET sB = ZHi.from(dcB).mulSmall(10);
+      }
+      LET lo = -100;
+      LET hi = 100;
+      WHILE_BOUNDED (lo < hi, 16) {
+        LET mid = FLOOR_SHR1(lo + hi + 1);
+        IF (cmp(sA, sB, 2 * mid - 1, 0) >= 0) {
+          SET lo = mid;
+        } ELSE {
+          SET hi = mid - 1;
+        }
+      }
+      RETURN lo;
+    }
   }
 
   > gradient satAtLeastPreload (params: ["used", "cap"], role: "diverge_view") {
-    = MESH {{{
-      var u = Math.trunc(used), c = Math.trunc(cap);
-      if (c <= 0) return u >= 0;
-      if (u <= 0) return false;
-      var z2Ops = z2Port.ops;
-      if (z2Ops && typeof z2Ops.cmpZ2 === "function" && u <= 4503599627370495 && c <= 4503599627370495) {
-        return z2Ops.cmpZ2(u, 0, -c, c) >= 0;
+    = MESH {
+      LET u = TRUNC_INT(used);
+      LET c = TRUNC_INT(cap);
+      IF (c <= 0) {
+        RETURN u >= 0;
       }
-      var Z = zintPort.ops;
-      if (Z) {
-        var sZ = Z.fromNum(u).add(Z.fromNum(c));
-        var cZ = Z.fromNum(c);
-        return sZ.sqr().ge(cZ.sqr().shl(1));
+      IF (u <= 0) {
+        RETURN false;
       }
-      if ((u + c) > 94906265 || c > 67108863) {
-        throw new RangeError("53-bit satAtLeastPreload ceiling exceeded — attach zint.uleb128 brick.");
+      LET z2Ops = z2Port.ops;
+      IF (z2Ops && TYPEOF(z2Ops.cmpZ2) == "function" && u <= 4503599627370495 && c <= 4503599627370495) {
+        RETURN z2Ops.cmpZ2(u, 0, -c, c) >= 0;
       }
-      var s = u + c;
-      return (s * s) >= (2 * c * c);
-    }}}
+      LET Z = zintPort.ops;
+      IF (Z) {
+        LET sZ = Z.fromNum(u).add(Z.fromNum(c));
+        LET cZ = Z.fromNum(c);
+        RETURN sZ.sqr().ge(cZ.sqr().shl(1));
+      }
+      IF ((u + c) > 94906265 || c > 67108863) {
+        RAISE_RANGE("53-bit satAtLeastPreload ceiling exceeded — attach zint.uleb128 brick.");
+      }
+      LET s = u + c;
+      RETURN (s * s) >= (2 * c * c);
+    }
   }
 
   > gradient satAtLeastGearUp (params: ["used", "cap"], role: "diverge_view") {
-    = MESH {{{
-      var u = Math.trunc(used), c = Math.trunc(cap);
-      if (c <= 0 || u >= c) return true;
-      if (u <= 0) return false;
-      var z2Ops = z2Port.ops;
-      if (z2Ops && typeof z2Ops.cmpZ2 === "function" && u <= 1125899906842623 && c <= 1125899906842623) {
-        return z2Ops.cmpZ2(u, 0, 6 * c, -4 * c) >= 0;
+    = MESH {
+      LET u = TRUNC_INT(used);
+      LET c = TRUNC_INT(cap);
+      IF (c <= 0 || u >= c) {
+        RETURN true;
       }
-      var Z = zintPort.ops;
-      if (Z) {
-        var dZ = Z.fromNum(c).mulSmall(6).sub(Z.fromNum(u));
-        var cZ2 = Z.fromNum(c);
-        return cZ2.sqr().shl(5).ge(dZ.sqr());
+      IF (u <= 0) {
+        RETURN false;
       }
-      var d = 6 * c - u;
-      if (d > 94906265 || c > 16777215) {
-        throw new RangeError("53-bit satAtLeastGearUp ceiling exceeded — attach zint.uleb128 brick.");
+      LET z2Ops = z2Port.ops;
+      IF (z2Ops && TYPEOF(z2Ops.cmpZ2) == "function" && u <= 1125899906842623 && c <= 1125899906842623) {
+        RETURN z2Ops.cmpZ2(u, 0, 6 * c, -4 * c) >= 0;
       }
-      return (32 * c * c) >= (d * d);
-    }}}
+      LET Z = zintPort.ops;
+      IF (Z) {
+        LET dZ = Z.fromNum(c).mulSmall(6).sub(Z.fromNum(u));
+        LET cZ2 = Z.fromNum(c);
+        RETURN cZ2.sqr().shl(5).ge(dZ.sqr());
+      }
+      LET d = 6 * c - u;
+      IF (d > 94906265 || c > 16777215) {
+        RAISE_RANGE("53-bit satAtLeastGearUp ceiling exceeded — attach zint.uleb128 brick.");
+      }
+      RETURN (32 * c * c) >= (d * d);
+    }
   }
 
   > gradient satAtLeastHalfNull (params: ["used", "cap"], role: "diverge_view") {
-    = MESH {{{
-      var u = Math.trunc(used), c = Math.trunc(cap);
-      if (c <= 0) return u >= 0;
-      if (u <= 0) return false;
-      var z2Ops = z2Port.ops;
-      if (z2Ops && typeof z2Ops.cmpZ2 === "function" && u <= 4503599627370495 && c <= 9007199254740991) {
-        return z2Ops.cmpZ2(2 * u, 0, 0, c) >= 0;
+    = MESH {
+      LET u = TRUNC_INT(used);
+      LET c = TRUNC_INT(cap);
+      IF (c <= 0) {
+        RETURN u >= 0;
       }
-      var Z = zintPort.ops;
-      if (Z) {
-        var uZ = Z.fromNum(u), cZ = Z.fromNum(c);
-        return uZ.sqr().shl(1).ge(cZ.sqr());
+      IF (u <= 0) {
+        RETURN false;
       }
-      if (u > 47453132 || c > 94906265) {
-        throw new RangeError("53-bit satAtLeastHalfNull ceiling exceeded — attach zint.uleb128 brick.");
+      LET z2Ops = z2Port.ops;
+      IF (z2Ops && TYPEOF(z2Ops.cmpZ2) == "function" && u <= 4503599627370495 && c <= 9007199254740991) {
+        RETURN z2Ops.cmpZ2(2 * u, 0, 0, c) >= 0;
       }
-      return (2 * u * u) >= (c * c);
-    }}}
+      LET Z = zintPort.ops;
+      IF (Z) {
+        LET uZ = Z.fromNum(u);
+        LET cZ = Z.fromNum(c);
+        RETURN uZ.sqr().shl(1).ge(cZ.sqr());
+      }
+      IF (u > 47453132 || c > 94906265) {
+        RAISE_RANGE("53-bit satAtLeastHalfNull ceiling exceeded — attach zint.uleb128 brick.");
+      }
+      RETURN (2 * u * u) >= (c * c);
+    }
   }
 
   > gradient evaluateL12Preload (params: ["used", "cap"], role: "diverge_view") {
-    = MESH {{{
-      var u = Math.trunc(used), c = Math.trunc(cap);
-      if (u <= 0) {
-        return { band: 0, sym: "\\-$->#0", label: "#@(0,0) [0 bps] ⇒ \\-$->#0 (Datum Equilibrium)" };
+    = MESH {
+      LET u = TRUNC_INT(used);
+      LET c = TRUNC_INT(cap);
+      IF (u <= 0) {
+        RETURN { band: 0, sym: "\\-$->#0", label: "#@(0,0) [0 bps] ⇒ \\-$->#0 (Datum Equilibrium)" };
       }
-      if (c > 0 && u <= 2251799813685247 && (4 * u) < c) {
-        return { band: 0, sym: "\\-$->#0", label: "< (1,0)/4 [2500 bps] ⇒ \\-$->#0 (Nominal Zero-Diff Drain)" };
+      IF (c > 0 && u <= 2251799813685247 && (4 * u) < c) {
+        RETURN { band: 0, sym: "\\-$->#0", label: "< (1,0)/4 [2500 bps] ⇒ \\-$->#0 (Nominal Zero-Diff Drain)" };
       }
-      if (c > 0 && u > 2251799813685247) {
-        var Z = zintPort.ops;
-        if (Z && Z.fromNum(u).shl(2).lt(Z.fromNum(c))) {
-          return { band: 0, sym: "\\-$->#0", label: "< (1,0)/4 [2500 bps] ⇒ \\-$->#0 (Nominal Zero-Diff Drain)" };
+      IF (c > 0 && u > 2251799813685247) {
+        LET Z = zintPort.ops;
+        IF (Z && Z.fromNum(u).shl(2).lt(Z.fromNum(c))) {
+          RETURN { band: 0, sym: "\\-$->#0", label: "< (1,0)/4 [2500 bps] ⇒ \\-$->#0 (Nominal Zero-Diff Drain)" };
         }
       }
-      if (!satAtLeastGearUp(u, c)) {
-        return { band: 1, sym: "+*2(6,4)=>@(16,9).", label: "< (6,-4) [3431 bps] ⇒ +*2(6,4)=>@(16,9). (Octave Latch)" };
+      IF (!satAtLeastGearUp(u, c)) {
+        RETURN { band: 1, sym: "+*2(6,4)=>@(16,9).", label: "< (6,-4) [3431 bps] ⇒ +*2(6,4)=>@(16,9). (Octave Latch)" };
       }
-      if (!satAtLeastPreload(u, c)) {
-        return { band: 2, sym: "@,(4,3)!>$.(0,0)", label: "< (-1,1) [4142 bps] ⇒ @,(4,3)!>$.(0,0) (Cushion Clamp)" };
+      IF (!satAtLeastPreload(u, c)) {
+        RETURN { band: 2, sym: "@,(4,3)!>$.(0,0)", label: "< (-1,1) [4142 bps] ⇒ @,(4,3)!>$.(0,0) (Cushion Clamp)" };
       }
-      return { band: 3, sym: "!>/(*1)=>!*4(12,8)->$0", label: "≥ (-1,1) [4142 bps] ⇒ !>/(*1)=>!*4(12,8)->$0 (Fresh Band / Breaker)" };
-    }}}
+      RETURN { band: 3, sym: "!>/(*1)=>!*4(12,8)->$0", label: "≥ (-1,1) [4142 bps] ⇒ !>/(*1)=>!*4(12,8)->$0 (Fresh Band / Breaker)" };
+    }
   }
 
   > gradient phaseWatchdog135 (params: ["consecHops", "dcA", "dcB", "cap"], role: "diverge_view") {
-    | interface {{{
-      if (consecHops >= 3) return { tripped: true, reason: "Tick-3 (135°) 3-hop clamp" };
-      var z2Ops = z2Port.ops;
-      if (z2Ops && cap > 0) {
-        var sgn = z2Ops.cmpZ2(dcA, dcB, 0, 0);
-        var absA = sgn >= 0 ? dcA : (isZIntObj(dcA) ? dcA.neg() : (dcA === 0 ? 0 : -dcA));
-        var absB = sgn >= 0 ? dcB : (isZIntObj(dcB) ? dcB.neg() : (dcB === 0 ? 0 : -dcB));
-        if (z2Ops.cmpZ2(absA, absB, -cap, cap) >= 0) {
-          return { tripped: true, reason: "Preload >= (-1,1) ceiling" };
+    | interface {
+      IF (consecHops >= 3) {
+        RETURN { tripped: true, reason: "Tick-3 (135°) 3-hop clamp" };
+      }
+      LET z2Ops = z2Port.ops;
+      IF (z2Ops && cap > 0) {
+        LET sgn = z2Ops.cmpZ2(dcA, dcB, 0, 0);
+        LET absA = sgn >= 0 ? dcA : (isZIntObj(dcA) ? dcA.neg() : (dcA == 0 ? 0 : -dcA));
+        LET absB = sgn >= 0 ? dcB : (isZIntObj(dcB) ? dcB.neg() : (dcB == 0 ? 0 : -dcB));
+        IF (z2Ops.cmpZ2(absA, absB, -cap, cap) >= 0) {
+          RETURN { tripped: true, reason: "Preload >= (-1,1) ceiling" };
         }
       }
-      return { tripped: false, reason: "Nominal" };
-    }}}
+      RETURN { tripped: false, reason: "Nominal" };
+    }
   }
 
   > gradient evaluateL12Band (params: ["aIn", "bIn"], role: "diverge_view") {
-    = MESH {{{
-      var band = 3;
-      var z2Ops = z2Port.ops;
-      var Z = zintPort.ops;
-      if (Z) {
-        var aAbs = Z.from(aIn).abs(), bAbs = Z.from(bIn).abs();
-        if (aAbs.isZero() && bAbs.isZero()) {
-          return { band: 0, sym: "\\-$->#0", label: "#@(0,0) [0 bps] ⇒ \\-$->#0 (Datum Equilibrium)" };
+    = MESH {
+      LET band = 3;
+      LET z2Ops = z2Port.ops;
+      LET Z = zintPort.ops;
+      IF (Z) {
+        LET aAbs = Z.from(aIn).abs();
+        LET bAbs = Z.from(bIn).abs();
+        IF (aAbs.isZero() && bAbs.isZero()) {
+          RETURN { band: 0, sym: "\\-$->#0", label: "#@(0,0) [0 bps] ⇒ \\-$->#0 (Datum Equilibrium)" };
         }
-        if (!aAbs.isZero()) {
-          var D = aAbs, a2 = aAbs.sqr();
-          var b2_32 = bAbs.sqr().shl(5);
-          if (b2_32.gt(D.mulSmall(3).sqr()) && b2_32.lt(D.mulSmall(5).sqr())) {
-            band = 0;
-          } else {
-            var fourA = D.shl(2);
-            var lowOk1 = bAbs.ge(fourA) || a2.mulSmall(25).gt(fourA.sub(bAbs).sqr().shl(1));
-            var highOk1 = bAbs.add(fourA).sqr().shl(1).lt(a2.mulSmall(49));
-            if (lowOk1 && highOk1) band = 1;
-            else if (bAbs.add(D).sqr().gt(a2.shl(1)) && bAbs.lt(D)) band = 2;
-          }
-        }
-      } else {
-        var a53 = Math.abs(Math.trunc(aIn)), b53 = Math.abs(Math.trunc(bIn));
-        if (a53 === 0 && b53 === 0) {
-          return { band: 0, sym: "\\-$->#0", label: "#@(0,0) [0 bps] ⇒ \\-$->#0 (Datum Equilibrium)" };
-        }
-        if (a53 > 1286742750677284 || b53 > 2251799813685247 || (b53 + 4 * a53) > 9007199254740991) {
-          throw new RangeError("53-bit evaluateL12Band ceiling exceeded — attach zint.uleb128 brick.");
-        }
-        if (a53 > 0 && z2Ops && typeof z2Ops.cmpZ2 === "function") {
-          if (z2Ops.cmpZ2(0, 4 * b53, 3 * a53, 0) > 0 && z2Ops.cmpZ2(0, 4 * b53, 5 * a53, 0) < 0) {
-            band = 0;
-          } else {
-            var lowOk53 = (b53 >= 4 * a53) || (z2Ops.cmpZ2(5 * a53, 0, 0, 4 * a53 - b53) > 0);
-            if (lowOk53 && z2Ops.cmpZ2(0, b53 + 4 * a53, 7 * a53, 0) < 0) {
-              band = 1;
-            } else if (b53 < a53 && z2Ops.cmpZ2(b53 + a53, 0, 0, a53) > 0) {
-              band = 2;
+        IF (!aAbs.isZero()) {
+          LET D = aAbs;
+          LET a2 = aAbs.sqr();
+          LET b2_32 = bAbs.sqr().shl(5);
+          IF (b2_32.gt(D.mulSmall(3).sqr()) && b2_32.lt(D.mulSmall(5).sqr())) {
+            SET band = 0;
+          } ELSE {
+            LET fourA = D.shl(2);
+            LET lowOk1 = bAbs.ge(fourA) || a2.mulSmall(25).gt(fourA.sub(bAbs).sqr().shl(1));
+            LET highOk1 = bAbs.add(fourA).sqr().shl(1).lt(a2.mulSmall(49));
+            IF (lowOk1 && highOk1) {
+              SET band = 1;
+            } ELIF (bAbs.add(D).sqr().gt(a2.shl(1)) && bAbs.lt(D)) {
+              SET band = 2;
             }
           }
-        } else if (a53 > 0 && a53 <= 13421772) {
-          var b2_32n = 32 * b53 * b53;
-          if (b2_32n > 9 * a53 * a53 && b2_32n < 25 * a53 * a53) band = 0;
-          else if ((b53 >= 4 * a53 || 25 * a53 * a53 > 2 * (4 * a53 - b53) * (4 * a53 - b53)) && 2 * (b53 + 4 * a53) * (b53 + 4 * a53) < 49 * a53 * a53) band = 1;
-          else if ((b53 + a53) * (b53 + a53) > 2 * a53 * a53 && b53 < a53) band = 2;
+        }
+      } ELSE {
+        LET a53 = ABS_INT(TRUNC_INT(aIn));
+        LET b53 = ABS_INT(TRUNC_INT(bIn));
+        IF (a53 == 0 && b53 == 0) {
+          RETURN { band: 0, sym: "\\-$->#0", label: "#@(0,0) [0 bps] ⇒ \\-$->#0 (Datum Equilibrium)" };
+        }
+        IF (a53 > 1286742750677284 || b53 > 2251799813685247 || (b53 + 4 * a53) > 9007199254740991) {
+          RAISE_RANGE("53-bit evaluateL12Band ceiling exceeded — attach zint.uleb128 brick.");
+        }
+        IF (a53 > 0 && z2Ops && TYPEOF(z2Ops.cmpZ2) == "function") {
+          IF (z2Ops.cmpZ2(0, 4 * b53, 3 * a53, 0) > 0 && z2Ops.cmpZ2(0, 4 * b53, 5 * a53, 0) < 0) {
+            SET band = 0;
+          } ELSE {
+            LET lowOk53 = (b53 >= 4 * a53) || (z2Ops.cmpZ2(5 * a53, 0, 0, 4 * a53 - b53) > 0);
+            IF (lowOk53 && z2Ops.cmpZ2(0, b53 + 4 * a53, 7 * a53, 0) < 0) {
+              SET band = 1;
+            } ELIF (b53 < a53 && z2Ops.cmpZ2(b53 + a53, 0, 0, a53) > 0) {
+              SET band = 2;
+            }
+          }
+        } ELIF (a53 > 0 && a53 <= 13421772) {
+          LET b2_32n = 32 * b53 * b53;
+          IF (b2_32n > 9 * a53 * a53 && b2_32n < 25 * a53 * a53) {
+            SET band = 0;
+          } ELIF ((b53 >= 4 * a53 || 25 * a53 * a53 > 2 * (4 * a53 - b53) * (4 * a53 - b53)) && 2 * (b53 + 4 * a53) * (b53 + 4 * a53) < 49 * a53 * a53) {
+            SET band = 1;
+          } ELIF ((b53 + a53) * (b53 + a53) > 2 * a53 * a53 && b53 < a53) {
+            SET band = 2;
+          }
         }
       }
-      if (band === 0) return { band: 0, sym: "\\-$->#0", label: "< (1,0)/4 [2500 bps] ⇒ \\-$->#0 (Nominal Zero-Diff Drain)" };
-      if (band === 1) return { band: 1, sym: "+*2(6,4)=>@(16,9).", label: "< (6,-4) [3431 bps] ⇒ +*2(6,4)=>@(16,9). (Octave Latch)" };
-      if (band === 2) return { band: 2, sym: "@,(4,3)!>$.(0,0)", label: "< (-1,1) [4142 bps] ⇒ @,(4,3)!>$.(0,0) (Cushion Clamp)" };
-      return { band: 3, sym: "!>/(*1)=>!*4(12,8)->$0", label: "≥ (-1,1) [4142 bps] ⇒ !>/(*1)=>!*4(12,8)->$0 (Fresh Band / Breaker)" };
-    }}}
+      IF (band == 0) {
+        RETURN { band: 0, sym: "\\-$->#0", label: "< (1,0)/4 [2500 bps] ⇒ \\-$->#0 (Nominal Zero-Diff Drain)" };
+      }
+      IF (band == 1) {
+        RETURN { band: 1, sym: "+*2(6,4)=>@(16,9).", label: "< (6,-4) [3431 bps] ⇒ +*2(6,4)=>@(16,9). (Octave Latch)" };
+      }
+      IF (band == 2) {
+        RETURN { band: 2, sym: "@,(4,3)!>$.(0,0)", label: "< (-1,1) [4142 bps] ⇒ @,(4,3)!>$.(0,0) (Cushion Clamp)" };
+      }
+      RETURN { band: 3, sym: "!>/(*1)=>!*4(12,8)->$0", label: "≥ (-1,1) [4142 bps] ⇒ !>/(*1)=>!*4(12,8)->$0 (Fresh Band / Breaker)" };
+    }
   }
 
   > gradient classifyStencil16 (params: ["l2", "l1", "r1", "r2"], role: "diverge_view") {
-    = MESH {{{
-      var bL2 = l2 ? 1 : 0, bL1 = l1 ? 1 : 0, bR1 = r1 ? 1 : 0, bR2 = r2 ? 1 : 0;
-      var gate, sub;
-      if (bL1 && bR1) {
-        gate = 1;
-        sub = (!bL2 && !bR2) ? 11 : (bL2 && !bR2 ? 12 : (!bL2 && bR2 ? 13 : 14));
-      } else if (bL1 && !bR1) {
-        gate = 2;
-        sub = (bL2 && bR2) ? 21 : (!bL2 && bR2 ? 22 : (!bL2 && !bR2 ? 23 : 24));
-      } else if (!bL1 && bR1) {
-        gate = 3;
-        sub = (bL2 && bR2) ? 31 : (bL2 && !bR2 ? 32 : (!bL2 && bR2 ? 33 : 34));
-      } else {
-        gate = 4;
-        sub = (bL2 && bR2) ? 41 : (!bL2 && bR2 ? 42 : (bL2 && !bR2 ? 43 : 44));
+    = MESH {
+      LET bL2 = l2 ? 1 : 0;
+      LET bL1 = l1 ? 1 : 0;
+      LET bR1 = r1 ? 1 : 0;
+      LET bR2 = r2 ? 1 : 0;
+      LET gate = 4;
+      LET sub = 44;
+      IF (bL1 == 1 && bR1 == 1) {
+        SET gate = 1;
+        SET sub = (bL2 == 0 && bR2 == 0) ? 11 : ((bL2 == 1 && bR2 == 0) ? 12 : ((bL2 == 0 && bR2 == 1) ? 13 : 14));
+      } ELIF (bL1 == 1 && bR1 == 0) {
+        SET gate = 2;
+        SET sub = (bL2 == 1 && bR2 == 1) ? 21 : ((bL2 == 0 && bR2 == 1) ? 22 : ((bL2 == 0 && bR2 == 0) ? 23 : 24));
+      } ELIF (bL1 == 0 && bR1 == 1) {
+        SET gate = 3;
+        SET sub = (bL2 == 1 && bR2 == 1) ? 31 : ((bL2 == 1 && bR2 == 0) ? 32 : ((bL2 == 0 && bR2 == 0) ? 33 : 34));
+      } ELSE {
+        SET gate = 4;
+        SET sub = (bL2 == 1 && bR2 == 1) ? 41 : ((bL2 == 0 && bR2 == 1) ? 42 : ((bL2 == 1 && bR2 == 0) ? 43 : 44));
       }
-      return { gate: gate, subtype: sub, wcComp: WC_COMP[sub], label: GATE_SUBTYPE_NAMES[sub] };
-    }}}
+      RETURN { gate: gate, subtype: sub, wcComp: WC_COMP[sub], label: GATE_SUBTYPE_NAMES[sub] };
+    }
   }
 
   > gradient cissLock (params: ["jumpDir", "edgeSpin"], role: "diverge_view") {
-    = MESH {{{
-      return (Math.trunc(jumpDir) * Math.trunc(edgeSpin)) === 1;
-    }}}
+    = MESH {
+      RETURN (TRUNC_INT(jumpDir) * TRUNC_INT(edgeSpin)) == 1;
+    }
   }
 
   ! breaker pll_s20_gate {
     prove_s20_sliding_bijection: 1000,
     prove_chamber_roundtrip_ticks: 1000,
-    runtime_checks {{{
-      var amps = [20, -15, 7, 0, 19, -20, 12, -8, 5, 14, -11, 3, -18, 9, 0, -4];
-      var cur = [0, 0];
-      var busCur = [0, 0];
-      var ring8 = [0, 0, 0, 0, 0, 0, 0, 0];
-      var evictedHist = [];
-      for (var i = 0; i < amps.length; i++) {
-        cur = stepDcFwd({ dc: cur, amp: amps[i] }).dc;
-        var oldAmp = ring8[i & 7];
-        ring8[i & 7] = amps[i];
-        evictedHist.push(oldAmp);
-        var bOut = chamber_s20_bus.stepSignedFwd([busCur[0], busCur[1], amps[i]]);
-        busCur = [
-          cleanZero(bOut[0] - ROSETTA_S20_CANCEL8_A * oldAmp),
-          cleanZero(bOut[1] - ROSETTA_S20_CANCEL8_B * oldAmp)
+    runtime_checks {
+      LET amps = [20, -15, 7, 0, 19, -20, 12, -8, 5, 14, -11, 3, -18, 9, 0, -4];
+      LET cur = [0, 0];
+      LET busCur = [0, 0];
+      LET ring8 = [0, 0, 0, 0, 0, 0, 0, 0];
+      LET evictedHist = [];
+      FOR i IN 0 ..< amps.length {
+        SET cur = stepDcFwd({ dc: cur, amp: amps[i] }).dc;
+        LET oldAmp = ring8[i & 7];
+        SET ring8[i & 7] = amps[i];
+        CALL evictedHist.push(oldAmp);
+        LET bOut = STEP_CHAMBER_FWD(s20_bus, [busCur[0], busCur[1], amps[i]]);
+        SET busCur = [
+          CLEAN_ZERO(bOut[0] - ROSETTA_S20_CANCEL8_A * oldAmp),
+          CLEAN_ZERO(bOut[1] - ROSETTA_S20_CANCEL8_B * oldAmp)
         ];
-        if (Math.abs(busCur[0]) > 8388607 || Math.abs(busCur[1]) > 8388607) return false;
+        ASSERT (ABS_INT(busCur[0]) <= 8388607 && ABS_INT(busCur[1]) <= 8388607);
       }
-      for (var j = amps.length - 1; j >= 0; j--) {
-        cur = stepDcRev({ dc: cur, amp: amps[j] }).dc;
-        var revOld = evictedHist[j];
-        var uncancelled = [
-          cleanZero(busCur[0] + ROSETTA_S20_CANCEL8_A * revOld),
-          cleanZero(busCur[1] + ROSETTA_S20_CANCEL8_B * revOld),
+      FOR j DOWN (amps.length - 1) ..= 0 {
+        SET cur = stepDcRev({ dc: cur, amp: amps[j] }).dc;
+        LET revOld = evictedHist[j];
+        LET uncancelled = [
+          CLEAN_ZERO(busCur[0] + ROSETTA_S20_CANCEL8_A * revOld),
+          CLEAN_ZERO(busCur[1] + ROSETTA_S20_CANCEL8_B * revOld),
           amps[j]
         ];
-        var bPrev = chamber_s20_bus.stepSignedRev(uncancelled);
-        busCur = [bPrev[0], bPrev[1]];
+        LET bPrev = STEP_CHAMBER_REV(s20_bus, uncancelled);
+        SET busCur = [bPrev[0], bPrev[1]];
       }
-      var zeroOk = isZIntObj(cur[0]) ? (cur[0].isZero() && cur[1].isZero()) : (cur[0] === 0 && cur[1] === 0);
-      if (!zeroOk || busCur[0] !== 0 || busCur[1] !== 0) return false;
-      for (var mask = 0; mask < 16; mask++) {
-        var st = classifyStencil16((mask >>> 3) & 1, (mask >>> 2) & 1, (mask >>> 1) & 1, mask & 1);
-        if (WC_COMP[st.wcComp] !== st.subtype) return false;
+      LET zeroOk = isZIntObj(cur[0]) ? (cur[0].isZero() && cur[1].isZero()) : (cur[0] == 0 && cur[1] == 0);
+      ASSERT (zeroOk && busCur[0] == 0 && busCur[1] == 0);
+      FOR mask IN 0 ..< 16 {
+        LET st = classifyStencil16(SHR_U32(mask, 3) & 1, SHR_U32(mask, 2) & 1, SHR_U32(mask, 1) & 1, mask & 1);
+        ASSERT (WC_COMP[st.wcComp] == st.subtype);
       }
-      var fir8 = dqf8TickDcZ2([20, 20, 20, 20, 20, 20, 20, 20]);
-      if (Math.abs(fir8[0]) >= 8388607 || Math.abs(fir8[1]) >= 8388607) return false;
-      var hiB0 = evaluateL12Band(20000000, 14000000);
-      var hiB1 = evaluateL12Band(20000000, 10000000);
-      var hiB2 = evaluateL12Band(20000000, 8800000);
-      if (!hiB0 || hiB0.band !== 0 || !hiB1 || hiB1.band !== 1 || !hiB2 || hiB2.band !== 2) return false;
-      if (phaseWatchdog135(0, 3, -2, 10).tripped || phaseWatchdog135(0, -3, 2, 10).tripped) return false;
-      if (phaseWatchdog135(0, 4497540, -3180240, 20).tripped) return false;
-      if (!phaseWatchdog135(0, 5, 0, 10).tripped || !phaseWatchdog135(0, -5, 0, 10).tripped) return false;
-      if (!satAtLeastPreload(41421357, 100000000) || satAtLeastPreload(41421356, 100000000)) return false;
-      if (!satAtLeastGearUp(34314576, 100000000) || satAtLeastGearUp(34314575, 100000000)) return false;
-      if (!satAtLeastHalfNull(70710679, 100000000) || satAtLeastHalfNull(70710678, 100000000)) return false;
-      if (evaluateL12Band(0, 0).band !== 0) return false;
-      if (evaluateL12Preload(0, 100).band !== 0 || evaluateL12Preload(20, 100).band !== 0) return false;
-      if (evaluateL12Preload(30, 100).band !== 1 || evaluateL12Preload(38, 100).band !== 2 || evaluateL12Preload(45, 100).band !== 3) return false;
-      if (satAtLeastPreload(-300, 100) || satAtLeastGearUp(-300, 100) || satAtLeastHalfNull(-300, 100)) return false;
-      if (!satAtLeastPreload(415, 1000) || satAtLeastPreload(414, 1000)) return false;
-    }}}
+      LET fir8 = dqf8TickDcZ2([20, 20, 20, 20, 20, 20, 20, 20]);
+      ASSERT (ABS_INT(fir8[0]) < 8388607 && ABS_INT(fir8[1]) < 8388607);
+      LET hiB0 = evaluateL12Band(20000000, 14000000);
+      LET hiB1 = evaluateL12Band(20000000, 10000000);
+      LET hiB2 = evaluateL12Band(20000000, 8800000);
+      ASSERT (hiB0 && hiB0.band == 0 && hiB1 && hiB1.band == 1 && hiB2 && hiB2.band == 2);
+      ASSERT (!phaseWatchdog135(0, 3, -2, 10).tripped && !phaseWatchdog135(0, -3, 2, 10).tripped);
+      ASSERT (!phaseWatchdog135(0, 4497540, -3180240, 20).tripped);
+      ASSERT (phaseWatchdog135(0, 5, 0, 10).tripped && phaseWatchdog135(0, -5, 0, 10).tripped);
+      ASSERT (satAtLeastPreload(41421357, 100000000) && !satAtLeastPreload(41421356, 100000000));
+      ASSERT (satAtLeastGearUp(34314576, 100000000) && !satAtLeastGearUp(34314575, 100000000));
+      ASSERT (satAtLeastHalfNull(70710679, 100000000) && !satAtLeastHalfNull(70710678, 100000000));
+      ASSERT (evaluateL12Band(0, 0).band == 0);
+      ASSERT (evaluateL12Preload(0, 100).band == 0 && evaluateL12Preload(20, 100).band == 0);
+      ASSERT (evaluateL12Preload(30, 100).band == 1 && evaluateL12Preload(38, 100).band == 2 && evaluateL12Preload(45, 100).band == 3);
+      ASSERT (!satAtLeastPreload(-300, 100) && !satAtLeastGearUp(-300, 100) && !satAtLeastHalfNull(-300, 100));
+      ASSERT (satAtLeastPreload(415, 1000) && !satAtLeastPreload(414, 1000));
+    }
   }
-  SEAL LEN:17696 | BLK:256 | CRC16:0xADCD | F257:40 | F65537:33638 | ECC62:DugC6w87U3eKGFbBOqF8pCmJC8NE410Nt7Xh2ys1qSG7d4bs8EH2T84Wc26p2bo8pB2V90bS9eV7Ge2r85lG7Xg3PyF4KDVD55p9J70H45oz4EfBl55dy1bK7lx2ufEUz0sn4ak2al9BQ8bSElV4nrEyK9qJEtrBmn5BxGRq5XZ2L55My1iA9fa7SO5AGCIM0EW6T3CAl1JR890BWJ
+  SEAL LEN:19271 | BLK:256 | CRC16:0x1A09 | F257:129 | F65537:58080 | ECC62:2499z417x2hm1zQFUZDGN8bKBh0FzQ9aP3Yx6HM4VFFQ65hv8WG5tB1ORGsI7wQ04V4JV6tDENn9nr2BGA1dGD80QzC5FC4O9q09KGGHj6LNEWP9p14reB1bCTUBfX3a8EikB7oGuG8ib9ub7nm60O0KHD247gt22R2qEGKD1HV3on0GcGT750x3CiCaABNO7E39rr2Qq2Xa8DH16b3tgDmg7N50ov1BM9PA
 }

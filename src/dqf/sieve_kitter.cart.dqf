@@ -2,6 +2,7 @@
 -- src/dqf/sieve_kitter.cart.dqf — Tier-4 Keyed Cartridge (SB1 • 106496..110591)
 -- 4-Tier Lineage: s20_damper.orbit.dqf -> sieve_s20_cell.mod.dqf
 --                 -> sb1_conveyor_chamber.base.dqf -> sieve_kitter.cart.dqf
+-- Authoritative dqfc v3 Zero-Raw-JS Source (RAW_BLOCK == 0).
 -- USPTO Provisional 64/109,394 & 64/228,166.
 -- ============================================================================
 
@@ -56,7 +57,6 @@ CARTRIDGE dqf.sieve_kitter (
     }
   }
 
-  -- Bound upstream SISO ports & Rosetta.txt algebraic clauses
   / wedge l02Port = bind("dqf.l02_tape")
   / wedge s20Port = bind("dqf.s20_damper")
   / wedge rKernel = rosetta_bind(KERNEL.Ceilings53)
@@ -66,7 +66,6 @@ CARTRIDGE dqf.sieve_kitter (
   / wedge rS20    = rosetta_bind(S20.Window8_Cancel)
   / wedge rS32    = rosetta_bind(S32.C_stem)
 
-  -- Bounded integer constants & exported domain tables
   ^ incline INT24_MAX : int[1..8388607] = 8388607
   ^ incline F11_PALETTE_NAMES : strList (export: true) = [
     "Black", "Brown", "Red", "Orange", "Yellow", "Green", "Blue", "Violet", "Slate", "White", "Cyan"
@@ -75,7 +74,6 @@ CARTRIDGE dqf.sieve_kitter (
     "Metric_mm", "Metric_tenth_mm", "SAE_16th_in", "SAE_32nd_in"
   ]
 
-  -- Typed SISO Orbital Port Schemas (`DQF.assertOrbitalPort`)
   ~ spectrum SIEVE_SPLIT_IN_SCHEMA (tag: "SIEVE_SPLIT_IN") {
     dcA     : int[-8388607..8388607] (required),
     dcB     : int[-8388607..8388607] (required),
@@ -154,74 +152,82 @@ CARTRIDGE dqf.sieve_kitter (
   }
 
   > gradient itemToParityAmp20 (inParam: "itemVal", role: "reversible_fwd", export: false) {
-    = MESH {{{
-      return cleanZero(((itemVal - 1) % 20) + 1);
-    }}}
+    = MESH {
+      RETURN CLEAN_ZERO(((itemVal - 1) % 20) + 1);
+    }
   }
 
   > gradient computeLine4PreloadBps (params: ["dcA", "dcB"], role: "diverge_view", export: true) {
-    | interface {{{
-      var a = assertSafeNonNegZeroInt(dcA, "dqf.sieve_kitter.computeLine4PreloadBps.dcA");
-      var b = assertSafeNonNegZeroInt(dcB, "dqf.sieve_kitter.computeLine4PreloadBps.dcB");
-      var realScaled = Math.abs(ROSETTA_L04_PELL_A * a + ROSETTA_L04_TWO_PELL_B * b);
-      var bps = Math.trunc((realScaled * ROSETTA_L12_BAND2_BPS) / ROSETTA_L04_REF_REAL_8X20);
-      return bps > 10000 ? 10000 : cleanZero(bps);
-    }}}
+    | interface {
+      LET a = ASSERT_SAFE_INT(dcA, "dqf.sieve_kitter.computeLine4PreloadBps.dcA");
+      LET b = ASSERT_SAFE_INT(dcB, "dqf.sieve_kitter.computeLine4PreloadBps.dcB");
+      LET realScaled = ABS_INT(ROSETTA_L04_PELL_A * a + ROSETTA_L04_TWO_PELL_B * b);
+      LET bps = TRUNC_DIV(realScaled * ROSETTA_L12_BAND2_BPS, ROSETTA_L04_REF_REAL_8X20);
+      RETURN bps > 10000 ? 10000 : CLEAN_ZERO(bps);
+    }
   }
 
-  -- Single-tick bidirectional [S20]+[S38] splitter stepping across the enclosed Uint32Array u27_mul_rail `conveyor` chamber
   > gradient stepSieveSplitFwd (inParam: "frameIn", schema: "SIEVE_SPLIT_IN_SCHEMA", tag: "SIEVE_SPLIT_IN", role: "reversible_fwd", export: true) {
-    = MESH {{{
-      var evenIn = copyIntArray(frameIn.evenBin);
-      var oddIn = copyIntArray(frameIn.oddBin);
-      var evenOut = evenIn.slice();
-      var oddOut = oddIn.slice();
-      var itemVal = frameIn.itemVal;
-      var isOdd = (itemVal & 1) !== 0 ? 1 : 0;
-      if (isOdd === 1) oddOut.push(itemVal);
-      else evenOut.push(itemVal);
-      var amp = itemToParityAmp20(itemVal);
-    }}}
-    + TORQUE {{{
-      var chNext = chamber_conveyor.stepSignedFwd([frameIn.dcA, frameIn.dcB, amp]);
-      var nextA = chNext[0];
-      var nextB = chNext[1];
-    }}}
-    $ becklin {{{
-      var evictedAmp = 0;
-    }}}
-    ? DAMPER {{{
-      if ((evenIn.length + oddIn.length) >= 8) {
-        var eTmp = evenIn.slice();
-        var oTmp = oddIn.slice();
-        var curA = frameIn.dcA;
-        var curB = frameIn.dcB;
-        var oldestU = 0;
-        var validWindow = true;
-        for (var s = 0; s < 8; s++) {
-          var pullOdd = (curA & 1) !== 0;
-          if (pullOdd) {
-            if (oTmp.length === 0) { validWindow = false; break; }
-            oldestU = itemToParityAmp20(oTmp.pop());
-          } else {
-            if (eTmp.length === 0) { validWindow = false; break; }
-            oldestU = itemToParityAmp20(eTmp.pop());
+    = MESH {
+      LET evenIn = COPY_INT_VEC(frameIn.evenBin);
+      LET oddIn = COPY_INT_VEC(frameIn.oddBin);
+      LET evenOut = evenIn.slice();
+      LET oddOut = oddIn.slice();
+      LET itemVal = frameIn.itemVal;
+      LET isOdd = (itemVal & 1) != 0 ? 1 : 0;
+      IF (isOdd == 1) {
+        CALL oddOut.push(itemVal);
+      } ELSE {
+        CALL evenOut.push(itemVal);
+      }
+      LET amp = itemToParityAmp20(itemVal);
+    }
+    + TORQUE {
+      LET chNext = STEP_CHAMBER_FWD(conveyor, [frameIn.dcA, frameIn.dcB, amp]);
+      LET nextA = chNext[0];
+      LET nextB = chNext[1];
+    }
+    $ becklin {
+      LET evictedAmp = 0;
+    }
+    ? DAMPER {
+      IF ((evenIn.length + oddIn.length) >= 8) {
+        LET eTmp = evenIn.slice();
+        LET oTmp = oddIn.slice();
+        LET curA = frameIn.dcA;
+        LET curB = frameIn.dcB;
+        LET oldestU = 0;
+        LET validWindow = true;
+        FOR s IN 0..<8 {
+          LET pullOdd = (curA & 1) != 0;
+          IF (pullOdd) {
+            IF (oTmp.length == 0) {
+              SET validWindow = false;
+              BREAK;
+            }
+            SET oldestU = itemToParityAmp20(oTmp.pop());
+          } ELSE {
+            IF (eTmp.length == 0) {
+              SET validWindow = false;
+              BREAK;
+            }
+            SET oldestU = itemToParityAmp20(eTmp.pop());
           }
-          var pStep = chamber_conveyor.stepSignedRev([curA, curB, oldestU]);
-          curA = pStep[0];
-          curB = pStep[1];
+          LET pStep = STEP_CHAMBER_REV(conveyor, [curA, curB, oldestU]);
+          SET curA = pStep[0];
+          SET curB = pStep[1];
         }
-        if (validWindow && curA === 0 && curB === 0 && oldestU > 0) {
-          evictedAmp = oldestU;
-          nextA = cleanZero(nextA - ROSETTA_S20_CANCEL8_A * evictedAmp);
-          nextB = cleanZero(nextB - ROSETTA_S20_CANCEL8_B * evictedAmp);
+        IF (validWindow && curA == 0 && curB == 0 && oldestU > 0) {
+          SET evictedAmp = oldestU;
+          SET nextA = CLEAN_ZERO(nextA - ROSETTA_S20_CANCEL8_A * evictedAmp);
+          SET nextB = CLEAN_ZERO(nextB - ROSETTA_S20_CANCEL8_B * evictedAmp);
         }
       }
-      if (Math.abs(nextA) > INT24_MAX || Math.abs(nextB) > INT24_MAX) {
-        throw new RangeError("dqf.sieve_kitter: S20 int24 register ceiling exceeded on ungrounded arbitrary DC state.");
+      IF (ABS_INT(nextA) > INT24_MAX || ABS_INT(nextB) > INT24_MAX) {
+        RAISE_RANGE("dqf.sieve_kitter: S20 int24 register ceiling exceeded on ungrounded arbitrary DC state.");
       }
-      var preloadBps = computeLine4PreloadBps(nextA, nextB);
-      var outFrame = {
+      LET preloadBps = computeLine4PreloadBps(nextA, nextB);
+      LET outFrame = {
         frameTag: "SIEVE_SPLIT_OUT",
         dcA: nextA,
         dcB: nextB,
@@ -231,294 +237,308 @@ CARTRIDGE dqf.sieve_kitter (
         evenBin: evenOut,
         oddBin: oddOut
       };
-      if (evictedAmp > 0) {
-        outFrame.evictedAmp = cleanZero(evictedAmp);
+      IF (evictedAmp > 0) {
+        SET outFrame.evictedAmp = CLEAN_ZERO(evictedAmp);
       }
-      return outFrame;
-    }}}
+      RETURN outFrame;
+    }
   }
 
   > gradient stepSieveSplitRev (inParam: "frameOut", schema: "SIEVE_SPLIT_OUT_SCHEMA", tag: "SIEVE_SPLIT_OUT", role: "reversible_rev", export: true) {
-    = MESH {{{
-      var evenPrev = copyIntArray(frameOut.evenBin);
-      var oddPrev = copyIntArray(frameOut.oddBin);
-      var evAmp = frameOut.evictedAmp !== undefined ? frameOut.evictedAmp : 0;
-      var workA = cleanZero(frameOut.dcA + ROSETTA_S20_CANCEL8_A * evAmp);
-      var workB = cleanZero(frameOut.dcB + ROSETTA_S20_CANCEL8_B * evAmp);
-      var pullOdd = (workA & 1) !== 0 ? 1 : 0;
-      var itemVal = 0;
-    }}}
-    | interface {{{
-      if (pullOdd === 1) {
-        if (oddPrev.length === 0) {
-          throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: oddBin empty on odd dcA parity.");
+    = MESH {
+      LET evenPrev = COPY_INT_VEC(frameOut.evenBin);
+      LET oddPrev = COPY_INT_VEC(frameOut.oddBin);
+      LET evAmp = frameOut.evictedAmp != undefined ? frameOut.evictedAmp : 0;
+      LET workA = CLEAN_ZERO(frameOut.dcA + ROSETTA_S20_CANCEL8_A * evAmp);
+      LET workB = CLEAN_ZERO(frameOut.dcB + ROSETTA_S20_CANCEL8_B * evAmp);
+      LET pullOdd = (workA & 1) != 0 ? 1 : 0;
+      LET itemVal = 0;
+    }
+    | interface {
+      IF (pullOdd == 1) {
+        IF (oddPrev.length == 0) {
+          RAISE_RANGE("dqf.sieve_kitter.stepSieveSplitRev: oddBin empty on odd dcA parity.");
         }
-        itemVal = oddPrev.pop();
-        if ((itemVal & 1) === 0) {
-          throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: corrupted even item inside oddBin.");
+        SET itemVal = oddPrev.pop();
+        IF ((itemVal & 1) == 0) {
+          RAISE_RANGE("dqf.sieve_kitter.stepSieveSplitRev: corrupted even item inside oddBin.");
         }
-      } else {
-        if (evenPrev.length === 0) {
-          throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: evenBin empty on even dcA parity.");
+      } ELSE {
+        IF (evenPrev.length == 0) {
+          RAISE_RANGE("dqf.sieve_kitter.stepSieveSplitRev: evenBin empty on even dcA parity.");
         }
-        itemVal = evenPrev.pop();
-        if ((itemVal & 1) !== 0) {
-          throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: corrupted odd item inside evenBin.");
+        SET itemVal = evenPrev.pop();
+        IF ((itemVal & 1) != 0) {
+          RAISE_RANGE("dqf.sieve_kitter.stepSieveSplitRev: corrupted odd item inside evenBin.");
         }
       }
-    }}}
-    + TORQUE {{{
-      var amp = itemToParityAmp20(itemVal);
-      var chPrev = chamber_conveyor.stepSignedRev([workA, workB, amp]);
-      return {
+    }
+    + TORQUE {
+      LET amp = itemToParityAmp20(itemVal);
+      LET chPrev = STEP_CHAMBER_REV(conveyor, [workA, workB, amp]);
+      RETURN {
         frameTag: "SIEVE_SPLIT_IN",
         dcA: chPrev[0],
         dcB: chPrev[1],
-        itemVal: cleanZero(itemVal),
+        itemVal: CLEAN_ZERO(itemVal),
         evenBin: evenPrev,
         oddBin: oddPrev
       };
-    }}}
+    }
   }
 
   > gradient splitStreamZeroMask (inParam: "cmdIn", schema: "STREAM_SPLIT_SCHEMA", tag: "SIEVE_STREAM_IN", role: "reversible_fwd", export: true) {
-    + TORQUE {{{
-      var items = copyIntArray(cmdIn.items);
-      var evenBin = [];
-      var oddBin = [];
-      var dcFramesFlat = [];
-      var n = items.length;
-      var idx = 0;
-      var peakPreloadBps = 0;
-      while (idx < n) {
-        var winEnd = Math.min(n, idx + 8);
-        var dcA = 0;
-        var dcB = 0;
-        for (var k = idx; k < winEnd; k++) {
-          var v = items[k];
-          if (v < 1 || v > 65535) {
-            throw new RangeError("dqf.sieve_kitter.splitStreamZeroMask: item " + v + " outside [1..65535] (CLASS-39).");
+    + TORQUE {
+      LET items = COPY_INT_VEC(cmdIn.items);
+      LET evenBin = [];
+      LET oddBin = [];
+      LET dcFramesFlat = [];
+      LET n = items.length;
+      LET idx = 0;
+      LET peakPreloadBps = 0;
+      WHILE_BOUNDED (idx < n, 4096) {
+        LET winEnd = MIN_INT(n, idx + 8);
+        LET dcA = 0;
+        LET dcB = 0;
+        FOR k IN idx..<winEnd {
+          LET v = items[k];
+          IF (v < 1 || v > 65535) {
+            RAISE_RANGE("dqf.sieve_kitter.splitStreamZeroMask: item " + v + " outside [1..65535] (CLASS-39).");
           }
-          if ((v & 1) !== 0) oddBin.push(v);
-          else evenBin.push(v);
-          var chOut = chamber_conveyor.stepSignedFwd([dcA, dcB, itemToParityAmp20(v)]);
-          dcA = chOut[0];
-          dcB = chOut[1];
-          var pBps = computeLine4PreloadBps(dcA, dcB);
-          if (pBps > peakPreloadBps) peakPreloadBps = pBps;
+          IF ((v & 1) != 0) {
+            CALL oddBin.push(v);
+          } ELSE {
+            CALL evenBin.push(v);
+          }
+          LET chOut = STEP_CHAMBER_FWD(conveyor, [dcA, dcB, itemToParityAmp20(v)]);
+          SET dcA = chOut[0];
+          SET dcB = chOut[1];
+          LET pBps = computeLine4PreloadBps(dcA, dcB);
+          IF (pBps > peakPreloadBps) {
+            SET peakPreloadBps = pBps;
+          }
         }
-        dcFramesFlat.push(dcA, dcB);
-        idx = winEnd;
+        CALL dcFramesFlat.push(dcA, dcB);
+        SET idx = winEnd;
       }
-      return {
+      RETURN {
         frameTag: "SIEVE_STREAM_SPLIT",
         evenBin: evenBin,
         oddBin: oddBin,
         dcFramesFlat: dcFramesFlat,
-        totalCount: cleanZero(n),
-        peakPreloadBps: cleanZero(peakPreloadBps),
+        totalCount: CLEAN_ZERO(n),
+        peakPreloadBps: CLEAN_ZERO(peakPreloadBps),
         peakBand: classifyPreloadBand4(peakPreloadBps)
       };
-    }}}
+    }
   }
 
   > gradient rejoinStreamZeroMask (inParam: "splitIn", role: "reversible_rev", export: true) {
-    | interface {{{
-      var probe = {
+    | interface {
+      LET probe = {
         evenBin: splitIn && splitIn.evenBin,
         oddBin: splitIn && splitIn.oddBin,
         dcFramesFlat: splitIn && splitIn.dcFramesFlat,
         totalCount: splitIn && splitIn.totalCount
       };
-      if (splitIn && splitIn.frameTag !== undefined) probe.frameTag = splitIn.frameTag;
-      assertOrbitalPort("dqf.sieve_kitter", probe, "SIEVE_STREAM_SPLIT", STREAM_REJOIN_SCHEMA);
-      var evenStack = copyIntArray(probe.evenBin);
-      var oddStack = copyIntArray(probe.oddBin);
-      var dcFlat = copyIntArray(probe.dcFramesFlat);
-      var total = probe.totalCount;
-      if (evenStack.length + oddStack.length !== total) {
-        throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: bin count sum !== totalCount.");
+      IF (splitIn && splitIn.frameTag != undefined) {
+        SET probe.frameTag = splitIn.frameTag;
       }
-      var expectedWins = total === 0 ? 0 : Math.trunc((total + 7) / 8);
-      if (dcFlat.length !== expectedWins * 2) {
-        throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: dcFramesFlat length mismatch.");
+      CALL ASSERT_PORT(probe, "SIEVE_STREAM_SPLIT", STREAM_REJOIN_SCHEMA);
+      LET evenStack = COPY_INT_VEC(probe.evenBin);
+      LET oddStack = COPY_INT_VEC(probe.oddBin);
+      LET dcFlat = COPY_INT_VEC(probe.dcFramesFlat);
+      LET total = probe.totalCount;
+      IF (evenStack.length + oddStack.length != total) {
+        RAISE_RANGE("dqf.sieve_kitter.rejoinStreamZeroMask: bin count sum !== totalCount.");
       }
-    }}}
-    + TORQUE {{{
-      var out = new Array(total);
-      for (var w = expectedWins - 1; w >= 0; w--) {
-        var winStart = w * 8;
-        var winEnd = Math.min(total, winStart + 8);
-        var dcA = dcFlat[w * 2];
-        var dcB = dcFlat[w * 2 + 1];
-        for (var pos = winEnd - 1; pos >= winStart; pos--) {
-          var isOdd = (dcA & 1) !== 0;
-          var val = 0;
-          if (isOdd) {
-            if (oddStack.length === 0) throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: oddBin underflow.");
-            val = oddStack.pop();
-          } else {
-            if (evenStack.length === 0) throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: evenBin underflow.");
-            val = evenStack.pop();
+      LET expectedWins = total == 0 ? 0 : TRUNC_DIV(total + 7, 8);
+      IF (dcFlat.length != expectedWins * 2) {
+        RAISE_RANGE("dqf.sieve_kitter.rejoinStreamZeroMask: dcFramesFlat length mismatch.");
+      }
+    }
+    + TORQUE {
+      LET out = NEW_ARRAY(total);
+      FOR w DOWN (expectedWins - 1)..=0 {
+        LET winStart = w * 8;
+        LET winEnd = MIN_INT(total, winStart + 8);
+        LET dcA = dcFlat[w * 2];
+        LET dcB = dcFlat[w * 2 + 1];
+        FOR pos DOWN (winEnd - 1)..=winStart {
+          LET isOdd = (dcA & 1) != 0;
+          LET val = 0;
+          IF (isOdd) {
+            IF (oddStack.length == 0) {
+              RAISE_RANGE("dqf.sieve_kitter.rejoinStreamZeroMask: oddBin underflow.");
+            }
+            SET val = oddStack.pop();
+          } ELSE {
+            IF (evenStack.length == 0) {
+              RAISE_RANGE("dqf.sieve_kitter.rejoinStreamZeroMask: evenBin underflow.");
+            }
+            SET val = evenStack.pop();
           }
-          out[pos] = cleanZero(val);
-          var prevCh = chamber_conveyor.stepSignedRev([dcA, dcB, itemToParityAmp20(val)]);
-          dcA = prevCh[0];
-          dcB = prevCh[1];
+          SET out[pos] = CLEAN_ZERO(val);
+          LET prevCh = STEP_CHAMBER_REV(conveyor, [dcA, dcB, itemToParityAmp20(val)]);
+          SET dcA = prevCh[0];
+          SET dcB = prevCh[1];
         }
-        if (dcA !== 0 || dcB !== 0) {
-          throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: S38 window did not ground to #@(0,0).");
+        IF (dcA != 0 || dcB != 0) {
+          RAISE_RANGE("dqf.sieve_kitter.rejoinStreamZeroMask: S38 window did not ground to #@(0,0).");
         }
       }
-      return { frameTag: "SIEVE_STREAM_IN", items: out };
-    }}}
+      RETURN { frameTag: "SIEVE_STREAM_IN", items: out };
+    }
   }
 
   > gradient dispenseBomKit (inParam: "cmdIn", schema: "BOM_DISPENSE_SCHEMA", tag: "BOM_KIT_CMD", role: "reversible_fwd", export: true) {
-    $ becklin {{{
-      var evenPool = copyIntArray(cmdIn.evenBin);
-      var oddPool = copyIntArray(cmdIn.oddBin);
-      var reqs = copyIntArray(cmdIn.requiredItems);
-      var totalBefore = evenPool.length + oddPool.length;
-      var kitTray = [];
-      var pulledSlots = [];
-      var missingItems = [];
-    }}}
-    % LEVER {{{
-      for (var i = 0; i < reqs.length; i++) {
-        var reqId = reqs[i];
-        if (reqId < 1 || reqId > 65535) {
-          throw new RangeError("dqf.sieve_kitter.dispenseBomKit: required item " + reqId + " outside [1..65535] (CLASS-39).");
+    $ becklin {
+      LET evenPool = COPY_INT_VEC(cmdIn.evenBin);
+      LET oddPool = COPY_INT_VEC(cmdIn.oddBin);
+      LET reqs = COPY_INT_VEC(cmdIn.requiredItems);
+      LET totalBefore = evenPool.length + oddPool.length;
+      LET kitTray = [];
+      LET pulledSlots = [];
+      LET missingItems = [];
+    }
+    % LEVER {
+      FOR i IN 0..<reqs.length {
+        LET reqId = reqs[i];
+        IF (reqId < 1 || reqId > 65535) {
+          RAISE_RANGE("dqf.sieve_kitter.dispenseBomKit: required item " + reqId + " outside [1..65535] (CLASS-39).");
         }
-        var targetBin = (reqId & 1) !== 0 ? oddPool : evenPool;
-        var hitIdx = targetBin.indexOf(reqId);
-        if (hitIdx >= 0) {
-          kitTray.push(targetBin[hitIdx]);
-          pulledSlots.push(hitIdx);
-          targetBin.splice(hitIdx, 1);
-        } else {
-          missingItems.push(reqId);
+        LET targetBin = (reqId & 1) != 0 ? oddPool : evenPool;
+        LET hitIdx = targetBin.indexOf(reqId);
+        IF (hitIdx >= 0) {
+          CALL kitTray.push(targetBin[hitIdx]);
+          CALL pulledSlots.push(hitIdx);
+          CALL targetBin.splice(hitIdx, 1);
+        } ELSE {
+          CALL missingItems.push(reqId);
         }
       }
-      return {
+      RETURN {
         frameTag: "BOM_KIT_TRAY",
         kitTray: kitTray,
         pulledSlots: pulledSlots,
         missingItems: missingItems,
         evenBinRem: evenPool,
         oddBinRem: oddPool,
-        kitComplete: missingItems.length === 0 ? 1 : 0,
-        conservedTotal: cleanZero(totalBefore)
+        kitComplete: missingItems.length == 0 ? 1 : 0,
+        conservedTotal: CLEAN_ZERO(totalBefore)
       };
-    }}}
+    }
   }
 
   > gradient restockBomKit (inParam: "trayIn", schema: "BOM_RESTOCK_SCHEMA", tag: "BOM_KIT_TRAY", role: "reversible_rev", export: true) {
-    $ becklin {{{
-      var evenOut = copyIntArray(trayIn.evenBinRem);
-      var oddOut = copyIntArray(trayIn.oddBinRem);
-      var kit = copyIntArray(trayIn.kitTray);
-      var slots = Array.isArray(trayIn.pulledSlots) ? copyIntArray(trayIn.pulledSlots) : null;
-      if (slots !== null && slots.length !== kit.length) {
-        throw new RangeError("dqf.sieve_kitter.restockBomKit: pulledSlots length mismatch (CLASS-39).");
+    $ becklin {
+      LET evenOut = COPY_INT_VEC(trayIn.evenBinRem);
+      LET oddOut = COPY_INT_VEC(trayIn.oddBinRem);
+      LET kit = COPY_INT_VEC(trayIn.kitTray);
+      LET slots = IS_ARRAY(trayIn.pulledSlots) ? COPY_INT_VEC(trayIn.pulledSlots) : null;
+      IF (slots != null && slots.length != kit.length) {
+        RAISE_RANGE("dqf.sieve_kitter.restockBomKit: pulledSlots length mismatch (CLASS-39).");
       }
-    }}}
-    % LEVER {{{
-      if (slots !== null) {
-        for (var r = kit.length - 1; r >= 0; r--) {
-          var tid = kit[r];
-          if (tid < 1 || tid > 65535) {
-            throw new RangeError("dqf.sieve_kitter.restockBomKit: tray item " + tid + " outside [1..65535] (CLASS-39).");
+    }
+    % LEVER {
+      IF (slots != null) {
+        FOR r DOWN (kit.length - 1)..=0 {
+          LET tid = kit[r];
+          IF (tid < 1 || tid > 65535) {
+            RAISE_RANGE("dqf.sieve_kitter.restockBomKit: tray item " + tid + " outside [1..65535] (CLASS-39).");
           }
-          var dstBin = (tid & 1) !== 0 ? oddOut : evenOut;
-          var insIdx = slots[r];
-          if (insIdx < 0 || insIdx > dstBin.length) {
-            throw new RangeError("dqf.sieve_kitter.restockBomKit: pulledSlots index " + insIdx + " out of bounds.");
+          LET dstBin = (tid & 1) != 0 ? oddOut : evenOut;
+          LET insIdx = slots[r];
+          IF (insIdx < 0 || insIdx > dstBin.length) {
+            RAISE_RANGE("dqf.sieve_kitter.restockBomKit: pulledSlots index " + insIdx + " out of bounds.");
           }
-          dstBin.splice(insIdx, 0, tid);
+          CALL dstBin.splice(insIdx, 0, tid);
         }
-      } else {
-        for (var i = 0; i < kit.length; i++) {
-          var tid2 = kit[i];
-          if (tid2 < 1 || tid2 > 65535) {
-            throw new RangeError("dqf.sieve_kitter.restockBomKit: tray item " + tid2 + " outside [1..65535] (CLASS-39).");
+      } ELSE {
+        FOR i IN 0..<kit.length {
+          LET tid2 = kit[i];
+          IF (tid2 < 1 || tid2 > 65535) {
+            RAISE_RANGE("dqf.sieve_kitter.restockBomKit: tray item " + tid2 + " outside [1..65535] (CLASS-39).");
           }
-          if ((tid2 & 1) !== 0) oddOut.push(tid2);
-          else evenOut.push(tid2);
+          IF ((tid2 & 1) != 0) {
+            CALL oddOut.push(tid2);
+          } ELSE {
+            CALL evenOut.push(tid2);
+          }
         }
       }
-      return {
+      RETURN {
         frameTag: "BOM_RESTOCK_OUT",
         evenBin: evenOut,
         oddBin: oddOut,
-        restockedCount: cleanZero(kit.length),
-        totalItems: cleanZero(evenOut.length + oddOut.length)
+        restockedCount: CLEAN_ZERO(kit.length),
+        totalItems: CLEAN_ZERO(evenOut.length + oddOut.length)
       };
-    }}}
+    }
   }
 
   > gradient computeF11CheckBand (params: ["b1", "b2", "b3"], role: "bijective_codec", export: false) {
-    % LEVER {{{
-      return cleanZero((b1 + 5 * b2 + 6 * b3 + 1) % 11);
-    }}}
+    % LEVER {
+      RETURN CLEAN_ZERO((b1 + 5 * b2 + 6 * b3 + 1) % 11);
+    }
   }
 
   > gradient encodeToolBands4 (inParam: "specIn", schema: "TOOL_BAND_SPEC_SCHEMA", tag: "TOOL_BAND_SPEC", role: "bijective_codec", export: true) {
-    % LEVER {{{
-      var b1 = specIn.b1;
-      var b2 = specIn.b2;
-      var b3 = specIn.b3;
-      var c = computeF11CheckBand(b1, b2, b3);
-      var sizeVal = b1 * 11 + b2;
-      return {
+    % LEVER {
+      LET b1 = specIn.b1;
+      LET b2 = specIn.b2;
+      LET b3 = specIn.b3;
+      LET c = computeF11CheckBand(b1, b2, b3);
+      LET sizeVal = b1 * 11 + b2;
+      RETURN {
         frameTag: "TOOL_BAND_CODE",
         bands4: [b1, b2, b3, c],
         colors4: [F11_PALETTE_NAMES[b1], F11_PALETTE_NAMES[b2], F11_PALETTE_NAMES[b3], F11_PALETTE_NAMES[c]],
-        sizeIndex: cleanZero(sizeVal),
-        unitSystem: cleanZero(b3),
+        sizeIndex: CLEAN_ZERO(sizeVal),
+        unitSystem: CLEAN_ZERO(b3),
         unitLabel: UNIT_MODE_LABELS[b3],
         freeRollSafe: b2 >= 4 ? 1 : 0
       };
-    }}}
+    }
   }
 
   > gradient decodeOrHealToolBands4 (inParam: "obsIn", schema: "TOOL_BAND_OBS_SCHEMA", tag: "TOOL_BAND_OBS", role: "bijective_codec", export: true) {
-    | interface {{{
-      var raw4 = copyIntArray(obsIn.bands4);
-      var driveAnchor = obsIn.driveAnchor !== undefined ? obsIn.driveAnchor : 0;
-      var erasureCount = 0;
-      var erasurePos = -1;
-      for (var i = 0; i < 4; i++) {
-        if (raw4[i] < -1 || raw4[i] > 10) {
-          throw new RangeError("dqf.sieve_kitter.decodeOrHealToolBands4: band[" + i + "]=" + raw4[i] + " outside [-1..10] (CLASS-39).");
+    | interface {
+      LET raw4 = COPY_INT_VEC(obsIn.bands4);
+      LET driveAnchor = obsIn.driveAnchor != undefined ? obsIn.driveAnchor : 0;
+      LET erasureCount = 0;
+      LET erasurePos = -1;
+      FOR i IN 0..<4 {
+        IF (raw4[i] < -1 || raw4[i] > 10) {
+          RAISE_RANGE("dqf.sieve_kitter.decodeOrHealToolBands4: band[" + i + "]=" + raw4[i] + " outside [-1..10] (CLASS-39).");
         }
-        if (raw4[i] === -1) {
-          erasureCount++;
-          erasurePos = i;
+        IF (raw4[i] == -1) {
+          SET erasureCount += 1;
+          SET erasurePos = i;
         }
       }
-      if (erasureCount > 1) {
-        return { ok: 0, status: "MULTI_ERASURE_REJECT", bands4: raw4, orientation: 0, healedBand: -1, syndrome: -1 };
+      IF (erasureCount > 1) {
+        RETURN { ok: 0, status: "MULTI_ERASURE_REJECT", bands4: raw4, orientation: 0, healedBand: -1, syndrome: -1 };
       }
-    }}}
-    ? DAMPER {{{
-      if (erasureCount === 1) {
-        var h4 = raw4.slice();
-        if (erasurePos === 3) {
-          h4[3] = computeF11CheckBand(h4[0], h4[1], h4[2]);
-        } else if (erasurePos === 0) {
-          h4[0] = ((h4[3] - 5 * h4[1] - 6 * h4[2] - 1) % 11 + 11) % 11;
-        } else if (erasurePos === 1) {
-          var rhs1 = ((h4[3] - h4[0] - 6 * h4[2] - 1) % 11 + 11) % 11;
-          h4[1] = (rhs1 * 9) % 11;
-        } else {
-          var rhs2 = ((h4[3] - h4[0] - 5 * h4[1] - 1) % 11 + 11) % 11;
-          h4[2] = (rhs2 * 2) % 11;
+    }
+    ? DAMPER {
+      IF (erasureCount == 1) {
+        LET h4 = raw4.slice();
+        IF (erasurePos == 3) {
+          SET h4[3] = computeF11CheckBand(h4[0], h4[1], h4[2]);
+        } ELIF (erasurePos == 0) {
+          SET h4[0] = ((h4[3] - 5 * h4[1] - 6 * h4[2] - 1) % 11 + 11) % 11;
+        } ELIF (erasurePos == 1) {
+          LET rhs1 = ((h4[3] - h4[0] - 6 * h4[2] - 1) % 11 + 11) % 11;
+          SET h4[1] = (rhs1 * 9) % 11;
+        } ELSE {
+          LET rhs2 = ((h4[3] - h4[0] - 5 * h4[1] - 1) % 11 + 11) % 11;
+          SET h4[2] = (rhs2 * 2) % 11;
         }
-        if (h4[2] < 0 || h4[2] > 3) {
-          return { ok: 0, status: "UNIT_DOMAIN_FAULT", bands4: h4, orientation: 0, healedBand: erasurePos, syndrome: -1 };
+        IF (h4[2] < 0 || h4[2] > 3) {
+          RETURN { ok: 0, status: "UNIT_DOMAIN_FAULT", bands4: h4, orientation: 0, healedBand: erasurePos, syndrome: -1 };
         }
-        return {
+        RETURN {
           ok: 1,
           status: "HEALED_1BAND_ERASURE",
           bands4: h4,
@@ -526,7 +546,7 @@ CARTRIDGE dqf.sieve_kitter (
           b2: h4[1],
           b3: h4[2],
           checkBand: h4[3],
-          sizeIndex: cleanZero(h4[0] * 11 + h4[1]),
+          sizeIndex: CLEAN_ZERO(h4[0] * 11 + h4[1]),
           orientation: 1,
           flipped180: 0,
           healedBand: erasurePos,
@@ -534,10 +554,10 @@ CARTRIDGE dqf.sieve_kitter (
         };
       }
 
-      var expC = computeF11CheckBand(raw4[0], raw4[1], raw4[2]);
-      var synd = ((expC - raw4[3]) % 11 + 11) % 11;
-      if (synd === 0 && raw4[2] <= 3) {
-        return {
+      LET expC = computeF11CheckBand(raw4[0], raw4[1], raw4[2]);
+      LET synd = ((expC - raw4[3]) % 11 + 11) % 11;
+      IF (synd == 0 && raw4[2] <= 3) {
+        RETURN {
           ok: 1,
           status: "UPRIGHT_VALID",
           bands4: raw4,
@@ -545,7 +565,7 @@ CARTRIDGE dqf.sieve_kitter (
           b2: raw4[1],
           b3: raw4[2],
           checkBand: raw4[3],
-          sizeIndex: cleanZero(raw4[0] * 11 + raw4[1]),
+          sizeIndex: CLEAN_ZERO(raw4[0] * 11 + raw4[1]),
           orientation: 1,
           flipped180: 0,
           healedBand: -1,
@@ -553,10 +573,10 @@ CARTRIDGE dqf.sieve_kitter (
         };
       }
 
-      if (driveAnchor === 0 && synd === 2) {
-        var inv4 = [raw4[3], raw4[2], raw4[1], raw4[0]];
-        if (inv4[1] >= 4 && inv4[2] <= 3 && computeF11CheckBand(inv4[0], inv4[1], inv4[2]) === inv4[3]) {
-          return {
+      IF (driveAnchor == 0 && synd == 2) {
+        LET inv4 = [raw4[3], raw4[2], raw4[1], raw4[0]];
+        IF (inv4[1] >= 4 && inv4[2] <= 3 && computeF11CheckBand(inv4[0], inv4[1], inv4[2]) == inv4[3]) {
+          RETURN {
             ok: 1,
             status: "INVERTED_180_CORRECTED",
             bands4: inv4,
@@ -564,15 +584,15 @@ CARTRIDGE dqf.sieve_kitter (
             b2: inv4[1],
             b3: inv4[2],
             checkBand: inv4[3],
-            sizeIndex: cleanZero(inv4[0] * 11 + inv4[1]),
+            sizeIndex: CLEAN_ZERO(inv4[0] * 11 + inv4[1]),
             orientation: -1,
             flipped180: 1,
             healedBand: -1,
             syndrome: 2
           };
         }
-        if (inv4[1] <= 3 && inv4[2] <= 3) {
-          return {
+        IF (inv4[1] <= 3 && inv4[2] <= 3) {
+          RETURN {
             ok: 0,
             status: "COLOR_SUBSTITUTION_OR_AMBIGUOUS_ANCHOR_REQUIRED",
             bands4: raw4,
@@ -583,67 +603,70 @@ CARTRIDGE dqf.sieve_kitter (
         }
       }
 
-      return { ok: 0, status: "COLOR_SUBSTITUTION_FAULT", bands4: raw4, orientation: 0, healedBand: -1, syndrome: synd };
-    }}}
+      RETURN { ok: 0, status: "COLOR_SUBSTITUTION_FAULT", bands4: raw4, orientation: 0, healedBand: -1, syndrome: synd };
+    }
   }
 
   > gradient routeS32CodonCarry (inParam: "bitsIn", schema: "S32_CARRY_SCHEMA", tag: "S32_CARRY_IN", role: "bijective_codec", export: true) {
-    = MESH {{{
-      var cStem = rosettaCStemCarry(bitsIn.s1, bitsIn.s2, bitsIn.r2);
-      var rumerFlip = rosettaCStemCarry(1 - bitsIn.s1, 1 - bitsIn.s2, 1 - bitsIn.r2);
-      var unitBin4 = ((cStem << 1) | (bitsIn.s1 & 1)) & 3;
-      return {
+    = MESH {
+      LET cStem = rosettaCStemCarry(bitsIn.s1, bitsIn.s2, bitsIn.r2);
+      LET rumerFlip = rosettaCStemCarry(1 - bitsIn.s1, 1 - bitsIn.s2, 1 - bitsIn.r2);
+      LET unitBin4 = (SHL_I32(cStem, 1) | (bitsIn.s1 & 1)) & 3;
+      RETURN {
         frameTag: "S32_CARRY_OUT",
         cStem: cStem,
         rumerFlip: rumerFlip,
-        involutionOk: (rumerFlip === (1 - cStem)) ? 1 : 0,
-        unitBin4: cleanZero(unitBin4),
+        involutionOk: (rumerFlip == (1 - cStem)) ? 1 : 0,
+        unitBin4: CLEAN_ZERO(unitBin4),
         unitLabel: UNIT_MODE_LABELS[unitBin4]
       };
-    }}}
+    }
   }
 
   > gradient classifyL02Geometry (inParam: "pairIn", schema: "GEOM_PAIR_SCHEMA", tag: "GEOM_PAIR_IN", role: "diverge_view", export: true) {
-    - DIVERGE {{{
-      var normA = pairIn.a;
-      var normB = pairIn.b;
-      var chiralSign = 1;
-      if (normA < 0 || (normA === 0 && normB < 0)) {
-        normA = -normA;
-        normB = -normB;
-        chiralSign = -1;
+    - DIVERGE {
+      LET normA = pairIn.a;
+      LET normB = pairIn.b;
+      LET chiralSign = 1;
+      IF (normA < 0 || (normA == 0 && normB < 0)) {
+        SET normA = -normA;
+        SET normB = -normB;
+        SET chiralSign = -1;
       }
-      var enc = l02Port.ops.encodeFull(normA, normB, false);
-      var leadP0 = 0;
-      for (var i = 0; i < enc.ops.length; i++) {
-        if (enc.ops[i] === 0) leadP0++;
-        else break;
+      LET enc = l02Port.ops.encodeFull(normA, normB, false);
+      LET leadP0 = 0;
+      FOR i IN 0..<enc.ops.length {
+        IF (enc.ops[i] == 0) {
+          SET leadP0 += 1;
+        } ELSE {
+          BREAK;
+        }
       }
-      var coreA = Array.isArray(enc.oddCore) ? Number(enc.oddCore[0]) : 0;
-      var coreB = Array.isArray(enc.oddCore) ? Number(enc.oddCore[1]) : 0;
-      var shapeClass = enc.dSnap === 0 ? "GROUND_DATUM" : (enc.dSnap <= 2 ? "SUPERHIGHWAY_FASTENER" : (enc.dSnap <= 4 ? "COMPACT_SOCKET_HEX" : "ELONGATED_WRENCH_SHAFT"));
-      return {
+      LET coreA = IS_ARRAY(enc.oddCore) ? NUM_VAL(enc.oddCore[0]) : 0;
+      LET coreB = IS_ARRAY(enc.oddCore) ? NUM_VAL(enc.oddCore[1]) : 0;
+      LET shapeClass = enc.dSnap == 0 ? "GROUND_DATUM" : (enc.dSnap <= 2 ? "SUPERHIGHWAY_FASTENER" : (enc.dSnap <= 4 ? "COMPACT_SOCKET_HEX" : "ELONGATED_WRENCH_SHAFT"));
+      RETURN {
         frameTag: "GEOM_CLASS_OUT",
-        a: cleanZero(pairIn.a),
-        b: cleanZero(pairIn.b),
+        a: CLEAN_ZERO(pairIn.a),
+        b: CLEAN_ZERO(pairIn.b),
         chiralSign: chiralSign,
-        leadP0: cleanZero(leadP0),
-        crcV2: cleanZero(enc.crcV2),
-        dSnap: cleanZero(enc.dSnap),
-        lRad: cleanZero(enc.lRad),
-        oddCore: [cleanZero(coreA), cleanZero(coreB)],
+        leadP0: CLEAN_ZERO(leadP0),
+        crcV2: CLEAN_ZERO(enc.crcV2),
+        dSnap: CLEAN_ZERO(enc.dSnap),
+        lRad: CLEAN_ZERO(enc.lRad),
+        oddCore: [CLEAN_ZERO(coreA), CLEAN_ZERO(coreB)],
         shapeClass: shapeClass
       };
-    }}}
+    }
   }
 
   > gradient detectZone2Tumble (inParam: "dimIn", schema: "TUMBLE_SCHEMA", tag: "TUMBLE_DIM_IN", role: "diverge_view", export: true) {
-    - DIVERGE {{{
-      var L = dimIn.lengthMm10;
-      var D = dimIn.diamMm10;
-      var inZone2 = (L >= D && L < 2 * D) ? 1 : 0;
-      var regime = L < D ? "PANCAKE_WASHER_FLAT" : (inZone2 === 1 ? "ZONE_II_STUBBY_TUMBLE" : "AXIAL_STABLE_DEEP");
-      return {
+    - DIVERGE {
+      LET L = dimIn.lengthMm10;
+      LET D = dimIn.diamMm10;
+      LET inZone2 = (L >= D && L < 2 * D) ? 1 : 0;
+      LET regime = L < D ? "PANCAKE_WASHER_FLAT" : (inZone2 == 1 ? "ZONE_II_STUBBY_TUMBLE" : "AXIAL_STABLE_DEEP");
+      RETURN {
         frameTag: "TUMBLE_AUDIT_OUT",
         lengthMm10: L,
         diamMm10: D,
@@ -651,52 +674,52 @@ CARTRIDGE dqf.sieve_kitter (
         requireVGrooveTrack: inZone2,
         regime: regime
       };
-    }}}
+    }
   }
 
   > gradient routeL12FeedBand (inParam: "feedIn", schema: "FEED_BAND_SCHEMA", tag: "FEED_LOAD_IN", role: "diverge_view", export: true) {
-    - DIVERGE {{{
-      var bps = feedIn.loadBps;
-      var band = classifyPreloadBand4(bps);
-      var action = band === 0 ? "FULL_FEED_ADVANCE" : (band === 1 ? "SQUEEZE_FLOAT_NOMINAL" : (band === 2 ? "POLARIZED_THROTTLE_50" : "TICK3_BYPASS_RECIRCULATE"));
-      return {
+    - DIVERGE {
+      LET bps = feedIn.loadBps;
+      LET band = classifyPreloadBand4(bps);
+      LET action = band == 0 ? "FULL_FEED_ADVANCE" : (band == 1 ? "SQUEEZE_FLOAT_NOMINAL" : (band == 2 ? "POLARIZED_THROTTLE_50" : "TICK3_BYPASS_RECIRCULATE"));
+      RETURN {
         frameTag: "FEED_ROUTE_OUT",
         loadBps: bps,
         band: band,
         recirculate: band >= 3 ? 1 : 0,
         action: action
       };
-    }}}
+    }
   }
 
   > gradient runConfiguredSieve (params: ["sb1SpecOrCode", "payloadIn"], role: "diverge_view", export: true) {
-    - DIVERGE {{{
-      var cfg = decodeSB1Strict(encodeSB1Strict(sb1SpecOrCode));
-      if (cfg.sieveMode === 1) {
-        return decodeOrHealToolBands4({
+    - DIVERGE {
+      LET cfg = decodeSB1Strict(encodeSB1Strict(sb1SpecOrCode));
+      IF (cfg.sieveMode == 1) {
+        RETURN decodeOrHealToolBands4({
           bands4: payloadIn && payloadIn.bands4 ? payloadIn.bands4 : [1, 5, cfg.unitSystem, computeF11CheckBand(1, 5, cfg.unitSystem)],
           driveAnchor: cfg.driveAnchor
         });
       }
-      if (cfg.sieveMode === 2) {
-        return dispenseBomKit(payloadIn);
+      IF (cfg.sieveMode == 2) {
+        RETURN dispenseBomKit(payloadIn);
       }
-      if (cfg.sieveMode === 3) {
-        var geom = classifyL02Geometry(payloadIn && payloadIn.a !== undefined ? payloadIn : { a: 172, b: 120 });
-        var tum = cfg.tumbleGuard === 1
-          ? detectZone2Tumble({ lengthMm10: Math.max(1, Math.abs(geom.a)), diamMm10: Math.max(1, Math.abs(geom.b)) })
+      IF (cfg.sieveMode == 3) {
+        LET geom = classifyL02Geometry(payloadIn && payloadIn.a != undefined ? payloadIn : { a: 172, b: 120 });
+        LET tum = cfg.tumbleGuard == 1
+          ? detectZone2Tumble({ lengthMm10: MAX_INT(1, ABS_INT(geom.a)), diamMm10: MAX_INT(1, ABS_INT(geom.b)) })
           : null;
-        return { geom: geom, tumble: tum, unitSystem: cfg.unitSystem };
+        RETURN { geom: geom, tumble: tum, unitSystem: cfg.unitSystem };
       }
-      var splitRes = splitStreamZeroMask(payloadIn && payloadIn.items ? payloadIn : { items: [10, 13, 14, 17] });
-      var feed = routeL12FeedBand({ loadBps: splitRes.peakPreloadBps });
-      return {
+      LET splitRes = splitStreamZeroMask(payloadIn && payloadIn.items ? payloadIn : { items: [10, 13, 14, 17] });
+      LET feed = routeL12FeedBand({ loadBps: splitRes.peakPreloadBps });
+      RETURN {
         split: splitRes,
         feed: feed,
         targetBand: cfg.preloadBand,
-        autoRecirculated: (cfg.recircAuto === 1 && feed.recirculate === 1) ? 1 : 0
+        autoRecirculated: (cfg.recircAuto == 1 && feed.recirculate == 1) ? 1 : 0
       };
-    }}}
+    }
   }
 
   ! breaker verify_sb1_rosetta {
@@ -706,31 +729,31 @@ CARTRIDGE dqf.sieve_kitter (
     prove_f11_free_roll_dmin2    : true,
     prove_l02_scale_invariance   : true
 
-    runtime_checks {{{
-      // 0. Verify compiled Uint32Array u27_mul_rail chamber matches reference s20Port to 0 LSB & inspectBus() dual readout!
-      var refStep = s20Port.stepFwd({ dc: [19, -13], amp: 11 });
-      var chStep = chamber_conveyor.stepSignedFwd([19, -13, 11]);
-      if (chStep[0] !== refStep.dc[0] || chStep[1] !== refStep.dc[1]) return false;
-      var busSnap = chamber_conveyor.inspectBus();
-      if (busSnap.railR !== 54794158 || busSnap.tripped !== 0 || busSnap.stages[0].delta[0] !== 19) return false;
+    runtime_checks {
+      -- [0] Verify compiled Uint32Array u27_mul_rail chamber matches reference s20Port to 0 LSB & inspectBus() dual readout
+      LET refStep = s20Port.stepFwd({ dc: [19, -13], amp: 11 });
+      LET chStep = STEP_CHAMBER_FWD(conveyor, [19, -13, 11]);
+      ASSERT (chStep[0] == refStep.dc[0] && chStep[1] == refStep.dc[1]);
+      LET busSnap = INSPECT_CHAMBER(conveyor);
+      ASSERT (busSnap.railR == 54794158 && busSnap.tripped == 0 && busSnap.stages[0].delta[0] == 19);
 
-      // 1. Zero-Bitmask 19-Item Stream Split <-> Rejoin & Primary-Rail Preload Band Reachability
-      var stream19 = [10, 13, 8, 17, 12, 19, 14, 11, 21, 6, 15, 4, 9, 22, 7, 18, 5, 16, 3];
-      var sp = splitStreamZeroMask({ items: stream19 });
-      if (sp.evenBin.length + sp.oddBin.length !== 19 || sp.dcFramesFlat.length !== 6) return false;
-      if (sp.peakPreloadBps <= 0) return false;
-      var rj = rejoinStreamZeroMask(sp);
-      if (!DQF.deepEq(rj.items, stream19)) return false;
+      -- [1] Zero-Bitmask 19-Item Stream Split <-> Rejoin & Primary-Rail Preload Band Reachability
+      LET stream19 = [10, 13, 8, 17, 12, 19, 14, 11, 21, 6, 15, 4, 9, 22, 7, 18, 5, 16, 3];
+      LET sp = splitStreamZeroMask({ items: stream19 });
+      ASSERT (sp.evenBin.length + sp.oddBin.length == 19 && sp.dcFramesFlat.length == 6);
+      ASSERT (sp.peakPreloadBps > 0);
+      LET rj = rejoinStreamZeroMask(sp);
+      ASSERT (DEEP_EQ(rj.items, stream19));
 
-      var max8 = splitStreamZeroMask({ items: [20, 20, 20, 20, 20, 20, 20, 20] });
-      if (max8.peakPreloadBps !== 4142 || max8.peakBand !== 3) return false;
+      LET max8 = splitStreamZeroMask({ items: [20, 20, 20, 20, 20, 20, 20, 20] });
+      ASSERT (max8.peakPreloadBps == 4142 && max8.peakBand == 3);
 
-      // 2. Continuous 16-Tick Conveyor Rollover & Exact 0-LSB Reverse Rewind to #@(0, 0)
-      var conv = { frameTag: "SIEVE_SPLIT_IN", dcA: 0, dcB: 0, itemVal: 20, evenBin: [], oddBin: [] };
-      var outs = [];
-      for (var t = 0; t < 16; t++) {
-        var stepItem = ((t * 7 + 5) % 20) + 1;
-        var fOut = stepSieveSplitFwd({
+      -- [2] Continuous 16-Tick Conveyor Rollover & Exact 0-LSB Reverse Rewind to #@(0, 0)
+      LET conv = { frameTag: "SIEVE_SPLIT_IN", dcA: 0, dcB: 0, itemVal: 20, evenBin: [], oddBin: [] };
+      LET outs = [];
+      FOR t IN 0..<16 {
+        LET stepItem = ((t * 7 + 5) % 20) + 1;
+        LET fOut = stepSieveSplitFwd({
           frameTag: "SIEVE_SPLIT_IN",
           dcA: conv.dcA,
           dcB: conv.dcB,
@@ -738,12 +761,12 @@ CARTRIDGE dqf.sieve_kitter (
           evenBin: conv.evenBin,
           oddBin: conv.oddBin
         });
-        outs.push(fOut);
-        conv = fOut;
+        CALL outs.push(fOut);
+        SET conv = fOut;
       }
-      var revCur = outs[outs.length - 1];
-      for (var rt = outs.length - 1; rt >= 0; rt--) {
-        var stepIn = stepSieveSplitRev({
+      LET revCur = outs[outs.length - 1];
+      FOR rt DOWN (outs.length - 1)..=0 {
+        LET stepIn = stepSieveSplitRev({
           frameTag: "SIEVE_SPLIT_OUT",
           dcA: revCur.dcA,
           dcB: revCur.dcB,
@@ -751,62 +774,62 @@ CARTRIDGE dqf.sieve_kitter (
           evenBin: revCur.evenBin,
           oddBin: revCur.oddBin
         });
-        revCur = stepIn;
+        SET revCur = stepIn;
       }
-      if (revCur.dcA !== 0 || revCur.dcB !== 0 || revCur.evenBin.length !== 0 || revCur.oddBin.length !== 0) return false;
+      ASSERT (revCur.dcA == 0 && revCur.dcB == 0 && revCur.evenBin.length == 0 && revCur.oddBin.length == 0);
 
-      // 3. Closed Multi-Op Loop: splitStreamZeroMask -> dispenseBomKit -> restockBomKit -> rejoinStreamZeroMask === items!
-      var sp4 = splitStreamZeroMask({ items: [10, 14, 13, 17] });
-      var kit4 = dispenseBomKit({ evenBin: sp4.evenBin, oddBin: sp4.oddBin, requiredItems: [10, 13, 99] });
-      if (kit4.kitTray.length !== 2 || kit4.missingItems.length !== 1 || kit4.kitComplete !== 0) return false;
-      var rest4 = restockBomKit(kit4);
-      var rej4 = rejoinStreamZeroMask({
+      -- [3] Closed Multi-Op Loop: splitStreamZeroMask -> dispenseBomKit -> restockBomKit -> rejoinStreamZeroMask === items
+      LET sp4 = splitStreamZeroMask({ items: [10, 14, 13, 17] });
+      LET kit4 = dispenseBomKit({ evenBin: sp4.evenBin, oddBin: sp4.oddBin, requiredItems: [10, 13, 99] });
+      ASSERT (kit4.kitTray.length == 2 && kit4.missingItems.length == 1 && kit4.kitComplete == 0);
+      LET rest4 = restockBomKit(kit4);
+      LET rej4 = rejoinStreamZeroMask({
         evenBin: rest4.evenBin,
         oddBin: rest4.oddBin,
         dcFramesFlat: sp4.dcFramesFlat,
         totalCount: sp4.totalCount
       });
-      if (!DQF.deepEq(rej4.items, [10, 14, 13, 17])) return false;
+      ASSERT (DEEP_EQ(rej4.items, [10, 14, 13, 17]));
 
-      // 4. Exhaustive 484-Tool F_11 Codec: Upright + 1,936 Single Erasures + 308 Free-Roll d_min=2 Flips + 0 Smudge Aliases
-      for (var b1 = 0; b1 < 11; b1++) {
-        for (var b2 = 0; b2 < 11; b2++) {
-          for (var b3 = 0; b3 < 4; b3++) {
-            var enc = encodeToolBands4({ b1: b1, b2: b2, b3: b3 });
-            var cleanDec = decodeOrHealToolBands4({ bands4: enc.bands4, driveAnchor: 0 });
-            if (cleanDec.ok !== 1 || cleanDec.orientation !== 1 || cleanDec.b1 !== b1 || cleanDec.b2 !== b2 || cleanDec.b3 !== b3) return false;
+      -- [4] Exhaustive 484-Tool F_11 Codec: Upright + 1,936 Single Erasures + 308 Free-Roll d_min=2 Flips + 0 Smudge Aliases
+      FOR b1 IN 0..<11 {
+        FOR b2 IN 0..<11 {
+          FOR b3 IN 0..<4 {
+            LET enc = encodeToolBands4({ b1: b1, b2: b2, b3: b3 });
+            LET cleanDec = decodeOrHealToolBands4({ bands4: enc.bands4, driveAnchor: 0 });
+            ASSERT (cleanDec.ok == 1 && cleanDec.orientation == 1 && cleanDec.b1 == b1 && cleanDec.b2 == b2 && cleanDec.b3 == b3);
 
-            for (var ep = 0; ep < 4; ep++) {
-              var erased = enc.bands4.slice();
-              erased[ep] = -1;
-              var healed = decodeOrHealToolBands4({ bands4: erased, driveAnchor: 1 });
-              if (healed.ok !== 1 || healed.healedBand !== ep || healed.b1 !== b1 || healed.b2 !== b2 || healed.b3 !== b3) return false;
+            FOR ep IN 0..<4 {
+              LET erased = enc.bands4.slice();
+              SET erased[ep] = -1;
+              LET healed = decodeOrHealToolBands4({ bands4: erased, driveAnchor: 1 });
+              ASSERT (healed.ok == 1 && healed.healedBand == ep && healed.b1 == b1 && healed.b2 == b2 && healed.b3 == b3);
             }
 
-            var smudged = [b1, b2, b3, (enc.bands4[3] + 9) % 11];
-            if (decodeOrHealToolBands4({ bands4: smudged, driveAnchor: 0 }).ok !== 0) return false;
-            if (decodeOrHealToolBands4({ bands4: smudged, driveAnchor: 1 }).ok !== 0) return false;
+            LET smudged = [b1, b2, b3, (enc.bands4[3] + 9) % 11];
+            ASSERT (decodeOrHealToolBands4({ bands4: smudged, driveAnchor: 0 }).ok == 0);
+            ASSERT (decodeOrHealToolBands4({ bands4: smudged, driveAnchor: 1 }).ok == 0);
 
-            var flipped = [enc.bands4[3], enc.bands4[2], enc.bands4[1], enc.bands4[0]];
-            var flipDec = decodeOrHealToolBands4({ bands4: flipped, driveAnchor: 0 });
-            if (b2 >= 4) {
-              if (flipDec.ok !== 1 || flipDec.orientation !== -1 || flipDec.flipped180 !== 1 || flipDec.b1 !== b1 || flipDec.b2 !== b2 || flipDec.b3 !== b3) return false;
-            } else {
-              if (flipDec.ok !== 0) return false;
+            LET flipped = [enc.bands4[3], enc.bands4[2], enc.bands4[1], enc.bands4[0]];
+            LET flipDec = decodeOrHealToolBands4({ bands4: flipped, driveAnchor: 0 });
+            IF (b2 >= 4) {
+              ASSERT (flipDec.ok == 1 && flipDec.orientation == -1 && flipDec.flipped180 == 1 && flipDec.b1 == b1 && flipDec.b2 == b2 && flipDec.b3 == b3);
+            } ELSE {
+              ASSERT (flipDec.ok == 0);
             }
           }
         }
       }
 
-      // 5. [S08] Sign-Symmetric Scale Invariance, [S32] Rumer Involution & [S38] Zone-II' Tumble
-      var gPos = classifyL02Geometry({ a: 172, b: 120 });
-      var gNeg = classifyL02Geometry({ a: -172, b: -120 });
-      if (gPos.dSnap !== 4 || gNeg.dSnap !== 4 || gPos.leadP0 !== 4 || gPos.lRad !== 13 || gPos.oddCore[0] !== 43 || gNeg.oddCore[0] !== 43) return false;
-      if (routeS32CodonCarry({ s1: 1, s2: 0, r2: 1 }).involutionOk !== 1) return false;
-      if (detectZone2Tumble({ lengthMm10: 140, diamMm10: 100 }).tumbleRisk !== 1) return false;
-      if (routeL12FeedBand({ loadBps: 2450 }).band !== 1 || routeL12FeedBand({ loadBps: 4200 }).recirculate !== 1) return false;
-      if (runConfiguredSieve(SB1_PRESETS[0].spec, { items: [20, 20, 20, 20, 20, 20, 20, 20] }).autoRecirculated !== 1) return false;
-    }}}
+      -- [5] [S08] Sign-Symmetric Scale Invariance, [S32] Rumer Involution & [S38] Zone-II' Tumble
+      LET gPos = classifyL02Geometry({ a: 172, b: 120 });
+      LET gNeg = classifyL02Geometry({ a: -172, b: -120 });
+      ASSERT (gPos.dSnap == 4 && gNeg.dSnap == 4 && gPos.leadP0 == 4 && gPos.lRad == 13 && gPos.oddCore[0] == 43 && gNeg.oddCore[0] == 43);
+      ASSERT (routeS32CodonCarry({ s1: 1, s2: 0, r2: 1 }).involutionOk == 1);
+      ASSERT (detectZone2Tumble({ lengthMm10: 140, diamMm10: 100 }).tumbleRisk == 1);
+      ASSERT (routeL12FeedBand({ loadBps: 2450 }).band == 1 && routeL12FeedBand({ loadBps: 4200 }).recirculate == 1);
+      ASSERT (runConfiguredSieve(SB1_PRESETS[0].spec, { items: [20, 20, 20, 20, 20, 20, 20, 20] }).autoRecirculated == 1);
+    }
   }
-  SEAL LEN:34111 | BLK:256 | CRC16:0x1A44 | F257:9 | F65537:18132 | ECC62:9hu9fHE9lA9IGo39l9FPDFjB3Jp6FT1nQ462Cht0ruCnL9YMB2V4JaERSEnI0GXGSFBPC42lFIZ5N467X7BsGSv4ZP1wx79IAeY8Ng67lGTx8z1GC52QyEdU1f15ix5PG775FNQDT8A4cCiX820Ei28J04oEBTr9xiDr9CA149b3mG3nl9181vLFFfBh0AZ14Ia37xCxqDGb9na3Ni5DxBua3cT3W71OnGUmGIs2rbEF93Gk0jCEZG0jG3PuEF9EROEDz3C1GMjFlzFmR89LDVe9Qz43z9wj8sy4vjG156S1BP31tG03Y0l2BThB7A2s45LV0NV8uw7Rl6Hd4o33kc9CVEXd0X95Ne2GlC3CCZUE8k7041o34ciC0zBFsDyoGcr1hFEJm9iz1LUEII
+  SEAL LEN:33617 | BLK:256 | CRC16:0x624E | F257:88 | F65537:10943 | ECC62:9hu1kR5OHG3oD0P9z87M3GkNFVE7Wu3ILBWwBP6FyhC3PEDa9CKFOPE8J0Pk8Bb6D377RBoPB5S159GyS6qn8D798nAwe22T9Ya2JF4RkA0s6jT5srAkM1Zm8T03fN0vN5JW6OU68c5LKBTq8K7DYP0nz3AH7DUAmG9pv21v9ZdGqn35J8nZ6ac9EI7eqCgKEXD0K6Fp3Gx7ELQ0t2ApX6VJ2mj2XtBo340CFrG0re61Q22o3QgB0o3ffDuO6ec5Fc8D9Brt7tP3qB0Eo2Z52T33Yp5nM5Jk6V17L9AKsFiV3UZBAOGttFGDD5M4KtDCICOXC2O1tN4Pr6222UN21D89t0mB1WWERc0In4QG6LI43n9rE7uFA1lCnJDWC4RoG0H8IJ9Ft4Nr
 }

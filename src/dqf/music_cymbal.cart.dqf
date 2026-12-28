@@ -1,0 +1,1005 @@
+-- ============================================================================
+-- src/dqf/music_cymbal.cart.dqf — 12-Bit B20 Bronze Physical-Modal Crash & Swell (CY1)
+-- Keyway: CY1 [12288..16383] (4,096 states, 32/32 1-bit Chiral16 heal)
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, RAW_BLOCK == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.cymbal_cartridge (
+  layer: 2,
+  kind: "codec",
+  out: "src/music_cymbal.js",
+  installer: "install_music_cymbal",
+  inPin: "xx1_spec",
+  outPin: "xx1_code",
+  legacyAlias: "cymbalCartridge",
+  rosetta: ["KERNEL", "L01", "S17", "S23"]
+) {
+  doc {
+    summary: "Zero-float 4-branch Hadamard waveguide plate (FDN-4) + Chladni B20 bronze crash cymbal cartridge with time-darkening air absorption & 1-bit self-healing CY1 patch hex.",
+    in: "12-bit cymbal code (12288..16383) or { alloyDiameter, bloomSwell, decayIdx, shimmerCut, turbulence, bellEdge }",
+    out: "48 kHz signed 24-bit stereo B20 crash PCM { pcmL, pcmR, peak } & 32-bit Chiral16 CY1 patch code",
+    patch: {
+      prefix: "CY1",
+      base: 12288,
+      span: 4096,
+      fields: [
+        ["alloyDiameter", 3],
+        ["bloomSwell", 2],
+        ["decayIdx", 2],
+        ["shimmerCut", 2],
+        ["turbulence", 2],
+        ["bellEdge", 1]
+      ]
+    },
+    guards: [
+      "Use Q20 (1,048,576) accumulators for long >250 ms cymbal envelopes so 2350 ms tails never floor-truncate (CLASS-02).",
+      "Keep dry low/mid bow+cup mix <= 760 bps (wash-dominant 10,000-bps unity sum) so pure sines never ring like a pitched gong.",
+      "Preserve pcmL[0] === 0, bloom swell (20..50 ms > 0..5 ms), crest >= 4x mean500, tail zero-crossings >= 220, and lateHF < earlyHF."
+    ]
+  }
+
+  uiSpec {
+    socketKind: "audio_fx_shaper",
+    title: "CY1 B20 Bronze Plate Crash & Swell",
+    patchPrefix: "CY1",
+    controls: [
+      { key: "alloyDiameter", label: "B20 Diameter", kind: "range", bits: 3, min: 0, max: 7, def: 1 },
+      { key: "bloomSwell", label: "Plate Bloom", kind: "range", bits: 2, min: 0, max: 3, def: 1 },
+      { key: "decayIdx", label: "Bronze Sustain", kind: "range", bits: 2, min: 0, max: 3, def: 1 },
+      { key: "shimmerCut", label: "Air Shimmer", kind: "range", bits: 2, min: 0, max: 3, def: 1 },
+      { key: "turbulence", label: "FDN-4 Wash", kind: "range", bits: 2, min: 0, max: 3, def: 1 },
+      { key: "bellEdge", label: "Bell / Edge", kind: "range", bits: 1, min: 0, max: 1, def: 0 }
+    ]
+  }
+
+  / wedge prngPort = bind("dqf.prng_weyl");
+  / wedge dspPort  = bind("dqf.dsp_filter");
+  / wedge fsPort   = bind("dqf.fourier_synth");
+
+  @ anchor datum #@(0, 0) {
+    alloyDiameter: 1,
+    bloomSwell: 1,
+    decayIdx: 1,
+    shimmerCut: 1,
+    turbulence: 1,
+    bellEdge: 0
+  }
+
+  ^ incline SAMPLE_RATE : int[48000..48000] = 48000;
+  ^ incline INT24_MAX : int[8388607..8388607] = 8388607;
+
+  ^ incline HELIX_SIN_Q64 : i16Table = [
+       0,   25,   50,   75,  100,  125,  150,  175,
+     200,  224,  249,  273,  297,  321,  345,  369,
+     392,  415,  438,  460,  483,  505,  526,  548,
+     569,  590,  610,  630,  650,  669,  688,  706,
+     724,  742,  759,  775,  792,  807,  822,  837,
+     851,  865,  878,  891,  903,  915,  926,  936,
+     946,  955,  964,  972,  980,  987,  993,  999,
+    1004, 1009, 1013, 1016, 1019, 1021, 1023, 1024, 1024
+  ];
+
+  ^ incline ALLOY_SPECS_8 : table (export: true) = [
+    { id: 0, label: "14in Fast Studio Thin Crash",          pitchScale: 1180, durMs: 980 },
+    { id: 1, label: "16in Seattle B20 Medium-Thin Crash",   pitchScale: 1024, durMs: 1380 },
+    { id: 2, label: "18in Arena B20 Rock Crash",            pitchScale: 890,  durMs: 1780 },
+    { id: 3, label: "20in Dark Hand-Hammered Crash-Ride",   pitchScale: 780,  durMs: 2150 },
+    { id: 4, label: "18in Trash China / Swish Pang",        pitchScale: 940,  durMs: 1460 },
+    { id: 5, label: "10in Quick B20 Splash",                pitchScale: 1440, durMs: 640 },
+    { id: 6, label: "19in Siamese Swell / Orchestra Crash", pitchScale: 830,  durMs: 2350 },
+    { id: 7, label: "16in Tight Choked Stack / FX Crash",   pitchScale: 1100, durMs: 520 }
+  ];
+
+  ^ incline CYMBAL_PRESETS_6 : table (export: true) = [
+    { id: "seattle_b20_16",   title: "16in Seattle B20 Medium-Thin", alloyDiameter: 1, bloomSwell: 1, decayIdx: 1, shimmerCut: 1, turbulence: 1, bellEdge: 0 },
+    { id: "arena_rock_18",    title: "18in Arena B20 Rock Crash",    alloyDiameter: 2, bloomSwell: 1, decayIdx: 2, shimmerCut: 2, turbulence: 2, bellEdge: 1 },
+    { id: "dark_hammer_20",   title: "20in Dark Hand-Hammered",      alloyDiameter: 3, bloomSwell: 2, decayIdx: 2, shimmerCut: 0, turbulence: 1, bellEdge: 0 },
+    { id: "trash_china_18",   title: "18in Trash China / Pang",      alloyDiameter: 4, bloomSwell: 0, decayIdx: 1, shimmerCut: 3, turbulence: 3, bellEdge: 1 },
+    { id: "fast_splash_10",   title: "10in Quick B20 Splash",        alloyDiameter: 5, bloomSwell: 0, decayIdx: 0, shimmerCut: 2, turbulence: 1, bellEdge: 0 },
+    { id: "siamese_swell_19", title: "19in Siamese Orchestra Swell", alloyDiameter: 6, bloomSwell: 3, decayIdx: 3, shimmerCut: 1, turbulence: 2, bellEdge: 0 }
+  ];
+
+  ^ incline BOW_HZ_4 : intList = [193, 283, 419, 571];
+  ^ incline MID_HZ_4 : intList = [1327, 1879, 2543, 3313];
+  ^ incline HI_HZ_4 : intList = [3671, 4933, 6577, 8713];
+  ^ incline FDN_BASE_PRIMES_4 : intList = [157, 241, 367, 509];
+  ^ incline BLOOM_RISE_TAU_4 : intList = [384, 1056, 2112, 3744];
+  ^ incline DECAY_PCT_4 : intList = [70, 100, 130, 160];
+  ^ incline ROLL_HZ_8 : intList = [397, 541, 1193, 2213, 2640, 3600, 4704, 5472];
+
+  ^ incline CY1_ALLOWED_KEYS : table = {
+    code: 1,
+    id: 1,
+    title: 1,
+    alloyDiameter: 1,
+    bloomSwell: 1,
+    decayIdx: 1,
+    shimmerCut: 1,
+    turbulence: 1,
+    bellEdge: 1
+  };
+
+  > gradient sin256Cy (params: ["step"], role: "diverge_view", export: false) {
+    = MESH {
+      LET idx = ((TRUNC_INT(step) % 256) + 256) & 255;
+      LET q = SHR_U32(idx, 6);
+      LET r = idx & 63;
+      IF (q == 0) { RETURN HELIX_SIN_Q64[r]; }
+      IF (q == 1) { RETURN HELIX_SIN_Q64[64 - r]; }
+      IF (q == 2) { RETURN CLEAN_ZERO(-HELIX_SIN_Q64[r]); }
+      RETURN CLEAN_ZERO(-HELIX_SIN_Q64[64 - r]);
+    }
+  }
+
+  > gradient sin16384Cy (params: ["phase14"], role: "diverge_view", export: false) {
+    = MESH {
+      LET p = phase14 & 16383;
+      LET idx = SHR_U32(p, 6);
+      LET frac = p & 63;
+      LET s0 = sin256Cy(idx);
+      LET s1 = sin256Cy(idx + 1);
+      RETURN s0 + TRUNC_DIV((s1 - s0) * frac, 64);
+    }
+  }
+
+  > gradient checkCyFieldInt (params: ["s", "key", "defVal", "maxVal"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (!HAS_KEY(s, key) || s[key] == undefined) {
+        RETURN defVal;
+      }
+      LET n = ASSERT_SAFE_INT(s[key], "CY1." + key);
+      IF (n < 0 || n > maxVal) {
+        RAISE_RANGE("dqf.cymbal_cartridge.encode: " + key + "=" + n + " outside [0.." + maxVal + "]");
+      }
+      RETURN n;
+    }
+  }
+
+  > gradient encodeCymbal12 (params: ["spec"], primary: "encode", role: "mesh") {
+    = MESH {
+      IF (TYPEOF(spec) == "number") {
+        LET cNum = ASSERT_SAFE_INT(spec, "CY1.encode");
+        IF (cNum < 12288 || cNum >= 16384) {
+          RAISE_RANGE("dqf.cymbal_cartridge.encode: invalid 12-bit CY1 code " + cNum);
+        }
+        RETURN CLEAN_ZERO(cNum);
+      }
+      IF (spec == undefined || spec == null) {
+        RETURN CLEAN_ZERO(12288 | 1 | SHL_I32(1, 3) | SHL_I32(1, 5) | SHL_I32(1, 7) | SHL_I32(1, 9));
+      }
+      IF (TYPEOF(spec) != "object" || IS_ARRAY(spec)) {
+        RAISE_TYPE("dqf.cymbal_cartridge.encode: expected CY1 spec object or integer code");
+      }
+      LET ks = MAP_KEYS(spec);
+      FOR ki IN 0 ..< ks.length {
+        IF (!HAS_KEY(CY1_ALLOWED_KEYS, ks[ki])) {
+          RAISE_TYPE("dqf.cymbal_cartridge.encode: unknown CY1 field '" + ks[ki] + "'");
+        }
+      }
+      IF (ks.length == 1 && HAS_KEY(spec, "code")) {
+        LET cOnly = ASSERT_SAFE_INT(spec.code, "CY1.encode.code");
+        IF (cOnly < 12288 || cOnly >= 16384) {
+          RAISE_RANGE("dqf.cymbal_cartridge.encode: invalid 12-bit CY1 code " + cOnly);
+        }
+        RETURN CLEAN_ZERO(cOnly);
+      }
+      LET alloy = checkCyFieldInt(spec, "alloyDiameter", 1, 7);
+      LET bloom = checkCyFieldInt(spec, "bloomSwell", 1, 3);
+      LET decay = checkCyFieldInt(spec, "decayIdx", 1, 3);
+      LET shimmer = checkCyFieldInt(spec, "shimmerCut", 1, 3);
+      LET turb = checkCyFieldInt(spec, "turbulence", 1, 3);
+      LET bell = checkCyFieldInt(spec, "bellEdge", 0, 1);
+      RETURN CLEAN_ZERO(12288 | alloy | SHL_I32(bloom, 3) | SHL_I32(decay, 5) | SHL_I32(shimmer, 7) | SHL_I32(turb, 9) | SHL_I32(bell, 11));
+    }
+  }
+
+  > gradient decodeCymbal12 (params: ["code"], role: "diverge_view") {
+    = MESH {
+      LET w = ASSERT_SAFE_INT(code, "CY1.decode");
+      IF (w < 12288 || w >= 16384) {
+        RAISE_RANGE("dqf.cymbal_cartridge: invalid 12-bit CY1 code " + code + " (expected 12288..16383).");
+      }
+      RETURN {
+        code: w,
+        alloyDiameter: w & 7,
+        bloomSwell: SHR_U32(w, 3) & 3,
+        decayIdx: SHR_U32(w, 5) & 3,
+        shimmerCut: SHR_U32(w, 7) & 3,
+        turbulence: SHR_U32(w, 9) & 3,
+        bellEdge: SHR_U32(w, 11) & 1
+      };
+    }
+  }
+
+  > gradient crc16Cy1 (params: ["b0", "b1"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = 65535;
+      LET arr = [b0 & 255, b1 & 255];
+      FOR i IN 0 ..< 2 {
+        SET crc = crc ^ SHL_I32(arr[i], 8);
+        FOR b IN 0 ..< 8 {
+          IF ((crc & 32768) != 0) {
+            SET crc = (SHL_I32(crc, 1) ^ 4129) & 65535;
+          } ELSE {
+            SET crc = SHL_I32(crc, 1) & 65535;
+          }
+        }
+      }
+      RETURN (crc ^ 32897) & 65535;
+    }
+  }
+
+  > gradient byteToHex2Cy (params: ["v"], role: "diverge_view", export: false) {
+    = MESH {
+      LET h = (v & 255).toString(16).toUpperCase();
+      RETURN h.length < 2 ? ("0" + h) : h;
+    }
+  }
+
+  > gradient stripHexOnlyCy (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      LET out = "";
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF ((cc >= 48 && cc <= 57) || (cc >= 65 && cc <= 70)) {
+          SET out = out + s.charAt(i);
+        }
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient packPatchHex (params: ["codeOrSpec"], role: "diverge_view") {
+    = MESH {
+      LET w = TYPEOF(codeOrSpec) == "number" ? encodeCymbal12(codeOrSpec) : encodeCymbal12(codeOrSpec);
+      CALL decodeCymbal12(w);
+      LET b0 = SHR_U32(w, 8) & 255;
+      LET b1 = w & 255;
+      LET tag = crc16Cy1(b0, b1);
+      RETURN "CY1" +
+        byteToHex2Cy(b0) +
+        byteToHex2Cy(b1) +
+        byteToHex2Cy(SHR_U32(tag, 8) & 255) +
+        byteToHex2Cy(tag & 255);
+    }
+  }
+
+  > gradient validCyBytes4 (params: ["b"], role: "diverge_view", export: false) {
+    = MESH {
+      LET wChk = SHL_I32(b[0], 8) | b[1];
+      IF (wChk < 12288 || wChk >= 16384) {
+        RETURN false;
+      }
+      RETURN crc16Cy1(b[0], b[1]) == (SHL_I32(b[2], 8) | b[3]);
+    }
+  }
+
+  > gradient unpackAndHealPatchHex (params: ["hexStr"], role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(hexStr) != "string") {
+        RAISE_TYPE("CY1.unpackAndHealPatchHex: expected string wire (CLASS-39)");
+      }
+      LET up = hexStr.trim().toUpperCase();
+      IF (up.slice(0, 3) == "CY1") {
+        SET up = up.slice(3);
+      } ELSE {
+        IF (up.length >= 3 && up.charCodeAt(0) >= 65 && up.charCodeAt(0) <= 90 && up.charCodeAt(1) >= 65 && up.charCodeAt(1) <= 90) {
+          RAISE_RANGE("dqf.cymbal_cartridge: foreign prefix on CY1 wire.");
+        }
+      }
+      LET clean = stripHexOnlyCy(up);
+      IF (clean.length != 8) {
+        RAISE_RANGE("dqf.cymbal_cartridge: expected 8 hex digits after CY1.");
+      }
+      LET buf = NEW_U8(4);
+      FOR i IN 0 ..< 4 {
+        SET buf[i] = PARSE_INT16(clean.slice(i * 2, i * 2 + 2)) & 255;
+      }
+      LET healedBit = -1;
+      IF (!validCyBytes4(buf)) {
+        FOR bit IN 0 ..< 32 {
+          IF (healedBit < 0) {
+            LET bIdx = SHR_U32(bit, 3);
+            LET m = SHL_I32(1, 7 - (bit & 7));
+            SET buf[bIdx] = buf[bIdx] ^ m;
+            IF (validCyBytes4(buf)) {
+              SET healedBit = bit;
+            } ELSE {
+              SET buf[bIdx] = buf[bIdx] ^ m;
+            }
+          }
+        }
+        IF (healedBit < 0) {
+          RAISE_RANGE("dqf.cymbal_cartridge: unrecoverable >1-bit CY1 fault.");
+        }
+      }
+      LET wOk = SHL_I32(buf[0], 8) | buf[1];
+      LET decCy = decodeCymbal12(wOk);
+      RETURN {
+        ok: true,
+        valid: 1,
+        healed: healedBit >= 0,
+        code: wOk,
+        spec: decCy,
+        decoded: decCy,
+        healedBit: healedBit,
+        flippedBit: healedBit,
+        hex: packPatchHex(wOk)
+      };
+    }
+  }
+
+  > gradient decodeCyPrimary (params: ["codeOrHex"], primary: "decode", export: false, role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(codeOrHex) == "string") {
+        RETURN unpackAndHealPatchHex(codeOrHex).spec;
+      }
+      RETURN decodeCymbal12(codeOrHex);
+    }
+  }
+
+  > gradient getPresetById (params: ["id"], role: "diverge_view") {
+    = MESH {
+      FOR i IN 0 ..< CYMBAL_PRESETS_6.length {
+        IF (CYMBAL_PRESETS_6[i].id == id) {
+          RETURN CYMBAL_PRESETS_6[i];
+        }
+      }
+      RETURN CYMBAL_PRESETS_6[0];
+    }
+  }
+
+  > gradient deriveAccentCode12 (params: ["baseCodeIn"], role: "diverge_view") {
+    = MESH {
+      LET baseW = (TYPEOF(baseCodeIn) == "number" && baseCodeIn >= 12288 && baseCodeIn < 16384)
+        ? TRUNC_INT(baseCodeIn)
+        : encodeCymbal12(CYMBAL_PRESETS_6[0]);
+      LET d = decodeCymbal12(baseW);
+      LET nextAlloy = d.alloyDiameter == 1 ? 2 : (d.alloyDiameter == 2 ? 1 : ((d.alloyDiameter + 1) & 7));
+      RETURN encodeCymbal12({
+        alloyDiameter: nextAlloy,
+        bloomSwell: d.bloomSwell,
+        decayIdx: MIN_INT(3, d.decayIdx + 1),
+        shimmerCut: MIN_INT(3, d.shimmerCut + 1),
+        turbulence: MIN_INT(3, d.turbulence + 1),
+        bellEdge: d.bellEdge ^ 1
+      });
+    }
+  }
+
+  > gradient renderCrashInt24 (params: ["codeOrSpec", "gainBpsIn", "optRideWash"], role: "diverge_view") {
+    = MESH {
+      LET code = TYPEOF(codeOrSpec) == "number"
+        ? ((codeOrSpec >= 12288 && codeOrSpec < 16384) ? TRUNC_INT(codeOrSpec) : encodeCymbal12(CYMBAL_PRESETS_6[0]))
+        : encodeCymbal12(codeOrSpec);
+      LET cfg = decodeCymbal12(code);
+      LET isRideWash = BOOL_VAL(optRideWash);
+      LET gBps = CLAMP_INT(TRUNC_INT(gainBpsIn || 7800), 500, 9600);
+      LET alloyMeta = ALLOY_SPECS_8[cfg.alloyDiameter] || ALLOY_SPECS_8[1];
+      LET pitchScale = alloyMeta.pitchScale;
+      LET rawDurMs = TRUNC_DIV(alloyMeta.durMs * DECAY_PCT_4[cfg.decayIdx], 100);
+      LET durMs = isRideWash ? CLAMP_INT(TRUNC_DIV(rawDurMs * 58, 100), 620, 880) : CLAMP_INT(rawDurMs, 420, 2600);
+      LET nSamples = TRUNC_DIV(SAMPLE_RATE * durMs, 1000);
+      LET pcmL = NEW_I32(nSamples);
+      LET pcmR = NEW_I32(nSamples);
+
+      LET prngOps = prngPort.ops;
+      LET dspOps = dspPort.ops;
+      LET fsOps = fsPort.ops;
+
+      LET inc24 = NEW_I32(12);
+      LET ph24 = NEW_I32(12);
+      FOR m IN 0 ..< 12 {
+        LET baseHz = m < 4 ? BOW_HZ_4[m] : (m < 8 ? MID_HZ_4[m - 4] : HI_HZ_4[m - 8]);
+        LET effHz = CLAMP_INT(TRUNC_DIV(baseHz * pitchScale, 1024), 120, 19400);
+        SET inc24[m] = TRUNC_DIV(effHz * 16777216, SAMPLE_RATE);
+        SET ph24[m] = SHL_I32((prngOps.weyl2378(4161, m) * 6) & 16383, 10);
+      }
+
+      LET envStick14 = isRideWash ? 11200 : 16384;
+      LET stickMul14 = 16260;
+      LET envFlexRise20 = isRideWash ? 320000 : 1048576;
+      LET flexRiseTau = 280;
+      LET isChina = cfg.alloyDiameter == 4;
+      LET isStack = cfg.alloyDiameter == 7;
+      LET envBowDry20 = 1048576;
+      LET bowDryTau = MAX_INT(960, TRUNC_DIV(nSamples * 3, 100));
+      LET envBowMod20 = 1048576;
+      LET bowModTau = MAX_INT(3200, TRUNC_DIV(nSamples * 18, 100));
+      LET envCup20 = 1048576;
+      LET cupTau = MAX_INT(1200, TRUNC_DIV(nSamples * (cfg.bellEdge == 1 ? 6 : 4), 100));
+      LET envHiModal20 = 1048576;
+      LET hiModalTau = MAX_INT(1350, TRUNC_DIV(nSamples * 4, 100));
+      LET envSlow20 = 1048576;
+      LET slowTau = MAX_INT(6800, TRUNC_DIV(nSamples * 34, 100));
+      LET envRise20 = isRideWash ? 380000 : 1048576;
+      LET riseTau = isRideWash ? 640 : (BLOOM_RISE_TAU_4[cfg.bloomSwell] || 1056);
+
+      IF (isStack) {
+        SET bowDryTau = MAX_INT(640, TRUNC_DIV(bowDryTau, 2));
+        SET bowModTau = MAX_INT(1800, TRUNC_DIV(bowModTau, 2));
+        SET cupTau = MAX_INT(760, TRUNC_DIV(cupTau, 2));
+        SET hiModalTau = MAX_INT(820, TRUNC_DIV(hiModalTau, 2));
+        SET slowTau = MAX_INT(3200, TRUNC_DIV(slowTau, 2));
+      }
+      LET midGain10 = (cfg.bellEdge == 1 || isChina) ? 840 : 540;
+      LET turbDepth = 24 + cfg.turbulence * 18 + (isChina ? 20 : 0);
+      LET airSvfFreq = 295 + cfg.shimmerCut * 24;
+      LET airSvfQ = 790 - cfg.shimmerCut * 22;
+      LET hiShelfMix10 = 360 + cfg.shimmerCut * 90;
+      LET outCutQ10 = 510 + cfg.shimmerCut * 46;
+      LET midBusW = cfg.bellEdge == 1 ? 340 : 180;
+      LET edgeBusW = 10000 - 780 - 110 - midBusW;
+
+      LET fdn0 = NEW_I32(1024);
+      LET fdn1 = NEW_I32(1024);
+      LET fdn2 = NEW_I32(1024);
+      LET fdn3 = NEW_I32(1024);
+      LET tap0 = CLAMP_INT(TRUNC_DIV(FDN_BASE_PRIMES_4[0] * 1024, pitchScale), 88, 920);
+      LET tap1 = CLAMP_INT(TRUNC_DIV(FDN_BASE_PRIMES_4[1] * 1024, pitchScale), 97, 928);
+      LET tap2 = CLAMP_INT(TRUNC_DIV(FDN_BASE_PRIMES_4[2] * 1024, pitchScale), 109, 936);
+      LET tap3 = CLAMP_INT(TRUNC_DIV(FDN_BASE_PRIMES_4[3] * 1024, pitchScale), 127, 948);
+      LET fPtr = 0;
+      LET lfoPhA = 1365;
+      LET lfoPhB = 5461;
+      LET dPrev0 = 0;
+      LET dPrev1 = 0;
+      LET dPrev2 = 0;
+      LET dPrev3 = 0;
+      LET apPrev0 = 0;
+      LET apPrev1 = 0;
+      LET apPrev2 = 0;
+      LET apPrev3 = 0;
+      LET lp0 = 0;
+      LET lp1 = 0;
+      LET lp2 = 0;
+      LET lp3 = 0;
+      LET fb14 = isStack ? 8800 : CLAMP_INT(10300 + cfg.decayIdx * 360 + (cfg.alloyDiameter == 6 ? 240 : 0), 8600, 11800);
+      LET prevPlate = 0;
+
+      LET apL1 = NEW_I32(149);
+      LET apL2 = NEW_I32(389);
+      LET apR1 = NEW_I32(257);
+      LET apR2 = NEW_I32(521);
+      LET pL1 = 0;
+      LET pL2 = 0;
+      LET pR1 = 0;
+      LET pR2 = 0;
+      LET bpExciteSvf = { hp: 0, bp: 0, lp: 0 };
+      LET hiExciteSvf = { hp: 0, bp: 0, lp: 0 };
+      LET midBodySvf = { hp: 0, bp: 0, lp: 0 };
+      LET svfL = { hp: 0, bp: 0, lp: 0 };
+      LET svfR = { hp: 0, bp: 0, lp: 0 };
+      LET lowMudL = 0;
+      LET lowMudR = 0;
+      LET outLp1L = 0;
+      LET outLp2L = 0;
+      LET outLp1R = 0;
+      LET outLp2R = 0;
+      LET dcAccL = 0;
+      LET dcAccR = 0;
+      LET rng = TO_U32(1513922103 ^ IMUL32(code, 2654435761));
+      LET prevWhite = 0;
+      LET targetCeil = TRUNC_DIV(INT24_MAX * gBps, 10000);
+      LET peak = 0;
+      LET cymModal = fsOps.getDrumModalWaves16384(2);
+      LET cymMask = cymModal.tableSize - 1;
+
+      FOR i IN 0 ..< nSamples {
+        LET atk10 = i < 24 ? TRUNC_DIV(i * 1024, 24) : 1024;
+        LET envSlow14 = FLOOR_DIV_POW2(envSlow20, 64);
+        LET envRise14 = FLOOR_DIV_POW2(envRise20, 64);
+        LET bloom10 = MAX_INT(0, FLOOR_DIV_POW2(envSlow14 - envRise14, 16));
+        LET flexOnset10 = MAX_INT(0, FLOOR_DIV_POW2(1048576 - envFlexRise20, 1024));
+        LET envBowDry10 = FLOOR_DIV_POW2(FLOOR_DIV_POW2(envBowDry20, 1024) * flexOnset10, 1024);
+        LET envBowMod10 = FLOOR_DIV_POW2(FLOOR_DIV_POW2(envBowMod20, 1024) * flexOnset10, 1024);
+        LET cupEnv10 = FLOOR_DIV_POW2(FLOOR_DIV_POW2(envCup20, 1024) * flexOnset10, 1024);
+        LET hiModalEnv10 = FLOOR_DIV_POW2(envHiModal20, 1024);
+        LET stickEnv10 = FLOOR_DIV_POW2(envStick14, 16);
+        LET endFade10 = MIN_INT(1024, TRUNC_DIV((nSamples - i) * 1024, 384));
+
+        SET rng = prngPort.stepFwd(rng);
+        LET mixed = prngOps.mixU32(rng);
+        LET whiteQ10 = (mixed & 2047) - 1024;
+        LET hpQ10 = CLAMP_INT(whiteQ10 - prevWhite, -1024, 1024);
+        SET prevWhite = whiteQ10;
+        CALL dspOps.stepSvfQ10(whiteQ10, midBodySvf, 165, 780);
+        CALL dspOps.stepSvfQ10(whiteQ10, bpExciteSvf, 275, 770);
+        CALL dspOps.stepSvfQ10(hpQ10, hiExciteSvf, 385, 760);
+        LET bpNoise = bpExciteSvf.bp;
+        LET bronzeNoiseL = FLOOR_DIV_POW2(midBodySvf.bp * 310 + bpNoise * 470 + hiExciteSvf.bp * 440 + hpQ10 * 140, 1024);
+        LET bronzeNoiseR = FLOOR_DIV_POW2(hiExciteSvf.bp * 460 - bpNoise * 430 + midBodySvf.bp * 290 - hpQ10 * 140, 1024);
+
+        LET bowJitter24 = SHL_I32(bpNoise, 9) + SHL_I32(prevPlate, 8);
+        SET ph24[0] = (ph24[0] + inc24[0] + bowJitter24) & 16777215;
+        SET ph24[1] = (ph24[1] + inc24[1] - bowJitter24) & 16777215;
+        SET ph24[2] = (ph24[2] + inc24[2] + FLOOR_SHR1(bowJitter24)) & 16777215;
+        SET ph24[3] = (ph24[3] + inc24[3] - FLOOR_SHR1(bowJitter24)) & 16777215;
+        LET bowRaw = FLOOR_DIV_POW2(
+          sin16384Cy(SHR_U32(ph24[0], 10) & 16383) * 310 +
+          sin16384Cy(SHR_U32(ph24[1], 10) & 16383) * 275 +
+          sin16384Cy(SHR_U32(ph24[2], 10) & 16383) * 235 +
+          sin16384Cy(SHR_U32(ph24[3], 10) & 16383) * 204,
+          1024
+        );
+        LET bowDryQ10 = FLOOR_DIV_POW2(bowRaw * envBowDry10, 1024);
+        LET bowModQ10 = FLOOR_DIV_POW2(bowRaw * envBowMod10, 1024);
+
+        LET midFm24 = bowRaw * turbDepth * 52 + SHL_I32(bpNoise, 10);
+        SET ph24[4] = (ph24[4] + inc24[4] + midFm24) & 16777215;
+        LET s4 = sin16384Cy(SHR_U32(ph24[4], 10) & 16383);
+        SET ph24[5] = (ph24[5] + inc24[5] - midFm24) & 16777215;
+        LET s5 = sin16384Cy((SHR_U32(ph24[5], 10) + SHL_I32(s4, 1)) & 16383);
+        SET ph24[6] = (ph24[6] + inc24[6] + FLOOR_SHR1(midFm24)) & 16777215;
+        LET s6 = sin16384Cy((SHR_U32(ph24[6], 10) - SHL_I32(s5, 1)) & 16383);
+        SET ph24[7] = (ph24[7] + inc24[7] - FLOOR_SHR1(midFm24)) & 16777215;
+        LET s7 = sin16384Cy((SHR_U32(ph24[7], 10) + SHL_I32(s6, 1)) & 16383);
+        LET midRaw = FLOOR_DIV_POW2(s4 * 300 + s5 * 270 + s6 * 240 + s7 * 214, 1024);
+        LET midQ10 = FLOOR_DIV_POW2(FLOOR_DIV_POW2(midRaw * cupEnv10, 1024) * midGain10, 1024);
+
+        LET plateMod = bowModQ10 + FLOOR_DIV_POW2(midRaw * cupEnv10, 1024);
+        IF (isChina) {
+          LET xc = CLAMP_INT(plateMod, -1536, 1536);
+          LET x2 = FLOOR_DIV_POW2(xc * xc, 1024);
+          LET t2 = SHL_I32(x2, 1) - 512;
+          LET t3 = FLOOR_DIV_POW2((SHL_I32(x2, 2) - 3072) * xc, 2048);
+          SET plateMod = FLOOR_DIV_POW2(plateMod * 620, 1024) + FLOOR_DIV_POW2(t2 * 220 + t3 * 340, 1024);
+        }
+
+        LET cymPosQ10 = TRUNC_INT(i * pitchScale + FLOOR_DIV_POW2(plateMod * turbDepth, 8));
+        LET cymIdxL = SHR_U32(cymPosQ10, 10) & cymMask;
+        LET cymFrac = cymPosQ10 & 1023;
+        LET chL24 = fsOps.readHermiteWaveInt24(cymModal.waveL, cymMask, cymIdxL, cymFrac);
+        LET chR24 = fsOps.readHermiteWaveInt24(cymModal.waveR, cymMask, (cymIdxL + 137) & cymMask, cymFrac);
+        LET hiModalL = TRUNC_DIV(TRUNC_DIV(chL24, 2048) * hiModalEnv10, 1024);
+        LET hiModalR = TRUNC_DIV(TRUNC_DIV(chR24, 2048) * hiModalEnv10, 1024);
+        LET ringBurst = TRUNC_DIV(TRUNC_DIV((hiModalL - hiModalR) * FLOOR_DIV_POW2(hiModalEnv10 * 540 + 320, 1024), 1024) * 520, 1024);
+
+        LET plateAbs = ABS_INT(plateMod);
+        LET crestGate10 = 310 + FLOOR_DIV_POW2(plateAbs * (520 + cfg.turbulence * 150), 1024) + FLOOR_DIV_POW2(plateAbs * plateAbs, 2048) * (1 + cfg.turbulence);
+        LET washMod10 = 720 + FLOOR_DIV_POW2(plateAbs * 520, 1024);
+        LET airBurstL = FLOOR_DIV_POW2(FLOOR_DIV_POW2(bronzeNoiseL * washMod10, 1024) * 840 + hiModalL * 360 + ringBurst * 260, 1024);
+        LET airBurstR = FLOOR_DIV_POW2(FLOOR_DIV_POW2(bronzeNoiseR * washMod10, 1024) * 820 + hiModalR * 360 - ringBurst * 260, 1024);
+        LET edgeInL = FLOOR_DIV_POW2(FLOOR_DIV_POW2(airBurstL * bloom10, 1024) * crestGate10, 512);
+        LET edgeInR = FLOOR_DIV_POW2(FLOOR_DIV_POW2(airBurstR * bloom10, 1024) * crestGate10, 512);
+
+        SET lfoPhA = (lfoPhA + 3) & 16383;
+        SET lfoPhB = (lfoPhB + 5) & 16383;
+        LET tapModA = FLOOR_DIV_POW2(sin16384Cy(lfoPhA) * 6, 1024);
+        LET tapModB = FLOOR_DIV_POW2(sin16384Cy(lfoPhB) * 6, 1024);
+        LET d0 = fdn0[(fPtr - (tap0 + tapModA)) & 1023];
+        LET d1 = fdn1[(fPtr - (tap1 - tapModB)) & 1023];
+        LET d2 = fdn2[(fPtr - (tap2 + tapModB)) & 1023];
+        LET d3 = fdn3[(fPtr - (tap3 - tapModA)) & 1023];
+        LET disp0 = FLOOR_DIV_POW2((apPrev0 - d0) * 420, 1024) + dPrev0;
+        SET dPrev0 = d0;
+        SET apPrev0 = CLAMP_INT(disp0, -16384, 16384);
+        LET disp1 = FLOOR_DIV_POW2((apPrev1 - d1) * 420, 1024) + dPrev1;
+        SET dPrev1 = d1;
+        SET apPrev1 = CLAMP_INT(disp1, -16384, 16384);
+        LET disp2 = FLOOR_DIV_POW2((apPrev2 - d2) * 420, 1024) + dPrev2;
+        SET dPrev2 = d2;
+        SET apPrev2 = CLAMP_INT(disp2, -16384, 16384);
+        LET disp3 = FLOOR_DIV_POW2((apPrev3 - d3) * 420, 1024) + dPrev3;
+        SET dPrev3 = d3;
+        SET apPrev3 = CLAMP_INT(disp3, -16384, 16384);
+
+        LET slowQ10 = FLOOR_DIV_POW2(envSlow14, 16);
+        LET loopCutQ10 = 260 + cfg.shimmerCut * 40 + FLOOR_DIV_POW2((200 + cfg.shimmerCut * 26) * slowQ10, 1024);
+        SET lp0 = lp0 + FLOOR_DIV_POW2((apPrev0 - lp0) * loopCutQ10, 1024);
+        SET lp1 = lp1 + FLOOR_DIV_POW2((apPrev1 - lp1) * loopCutQ10, 1024);
+        SET lp2 = lp2 + FLOOR_DIV_POW2((apPrev2 - lp2) * loopCutQ10, 1024);
+        SET lp3 = lp3 + FLOOR_DIV_POW2((apPrev3 - lp3) * loopCutQ10, 1024);
+
+        LET s01 = lp0 + lp1;
+        LET d01 = lp0 - lp1;
+        LET s23 = lp2 + lp3;
+        LET d23 = lp2 - lp3;
+        LET h0 = FLOOR_SHR1(s01 + s23);
+        LET h1 = FLOOR_SHR1(d01 + d23);
+        LET h2 = FLOOR_SHR1(s01 - s23);
+        LET h3 = FLOOR_SHR1(d01 - d23);
+        LET exL = FLOOR_SHR1(edgeInL);
+        LET exR = FLOOR_SHR1(edgeInR);
+        SET fdn0[fPtr] = CLAMP_INT(FLOOR_DIV_POW2(h0 * fb14, 16384) + exL, -16384, 16384);
+        SET fdn1[fPtr] = CLAMP_INT(FLOOR_DIV_POW2(h1 * fb14, 16384) - exR, -16384, 16384);
+        SET fdn2[fPtr] = CLAMP_INT(FLOOR_DIV_POW2(h2 * fb14, 16384) + exR, -16384, 16384);
+        SET fdn3[fPtr] = CLAMP_INT(FLOOR_DIV_POW2(h3 * fb14, 16384) - exL, -16384, 16384);
+        SET fPtr = (fPtr + 1) & 1023;
+        SET prevPlate = FLOOR_DIV_POW2(lp0 + lp1, 4);
+
+        LET fdnOutL = FLOOR_SHR1(lp0 + lp2 - FLOOR_SHR1(lp1)) + FLOOR_DIV_POW2(edgeInL * 640, 1024);
+        LET fdnOutR = FLOOR_SHR1(lp1 + lp3 - FLOOR_SHR1(lp0)) + FLOOR_DIV_POW2(edgeInR * 640, 1024);
+
+        LET dL1 = apL1[pL1];
+        LET vL1 = CLAMP_INT(fdnOutL + FLOOR_DIV_POW2(dL1 * 520, 1024), -16384, 16384);
+        SET apL1[pL1] = vL1;
+        LET uL1 = dL1 - FLOOR_DIV_POW2(vL1 * 520, 1024);
+        SET pL1 = pL1 + 1;
+        IF (pL1 == 149) { SET pL1 = 0; }
+
+        LET dL2 = apL2[pL2];
+        LET vL2 = CLAMP_INT(uL1 + FLOOR_DIV_POW2(dL2 * 520, 1024), -16384, 16384);
+        SET apL2[pL2] = vL2;
+        LET diffL = dL2 - FLOOR_DIV_POW2(vL2 * 520, 1024);
+        SET pL2 = pL2 + 1;
+        IF (pL2 == 389) { SET pL2 = 0; }
+
+        LET dR1 = apR1[pR1];
+        LET vR1 = CLAMP_INT(fdnOutR + FLOOR_DIV_POW2(dR1 * 520, 1024), -16384, 16384);
+        SET apR1[pR1] = vR1;
+        LET uR1 = dR1 - FLOOR_DIV_POW2(vR1 * 520, 1024);
+        SET pR1 = pR1 + 1;
+        IF (pR1 == 257) { SET pR1 = 0; }
+
+        LET dR2 = apR2[pR2];
+        LET vR2 = CLAMP_INT(uR1 + FLOOR_DIV_POW2(dR2 * 520, 1024), -16384, 16384);
+        SET apR2[pR2] = vR2;
+        LET diffR = dR2 - FLOOR_DIV_POW2(vR2 * 520, 1024);
+        SET pR2 = pR2 + 1;
+        IF (pR2 == 521) { SET pR2 = 0; }
+
+        CALL dspOps.stepSvfQ10(diffL, svfL, airSvfFreq, airSvfQ);
+        CALL dspOps.stepSvfQ10(diffR, svfR, airSvfFreq, airSvfQ);
+        LET formL = diffL + FLOOR_DIV_POW2(svfL.bp * 130 + svfL.hp * hiShelfMix10, 1024);
+        LET formR = diffR + FLOOR_DIV_POW2(svfR.bp * 130 + svfR.hp * hiShelfMix10, 1024);
+        SET lowMudL = lowMudL + FLOOR_DIV_POW2((formL - lowMudL) * 46, 1024);
+        SET lowMudR = lowMudR + FLOOR_DIV_POW2((formR - lowMudR) * 46, 1024);
+        SET formL = formL - lowMudL;
+        SET formR = formR - lowMudR;
+        LET dynOutCut = CLAMP_INT(outCutQ10 - FLOOR_DIV_POW2((1024 - slowQ10) * 190, 1024), 290, 780);
+        SET outLp1L = outLp1L + FLOOR_DIV_POW2((formL - outLp1L) * dynOutCut, 1024);
+        SET outLp2L = outLp2L + FLOOR_DIV_POW2((outLp1L - outLp2L) * dynOutCut, 1024);
+        SET outLp1R = outLp1R + FLOOR_DIV_POW2((formR - outLp1R) * dynOutCut, 1024);
+        SET outLp2R = outLp2R + FLOOR_DIV_POW2((outLp1R - outLp2R) * dynOutCut, 1024);
+        LET edgeDiffL = outLp2L;
+        LET edgeDiffR = outLp2R;
+        LET stickQ10 = FLOOR_DIV_POW2(bpNoise * 580 + hpQ10 * 280, 1024);
+        SET stickQ10 = FLOOR_DIV_POW2(stickQ10 * stickEnv10, 2048);
+
+        LET sumLQ10 = TRUNC_DIV(edgeDiffL * edgeBusW + stickQ10 * 780 + midQ10 * midBusW + bowDryQ10 * 110, 10000);
+        LET sumRQ10 = TRUNC_DIV(edgeDiffR * edgeBusW + stickQ10 * 780 + midQ10 * midBusW - bowDryQ10 * 110, 10000);
+        LET dcL = dspOps.stepDcBlockQ18(sumLQ10, dcAccL);
+        LET dcR = dspOps.stepDcBlockQ18(sumRQ10, dcAccR);
+        SET dcAccL = dcL[1];
+        SET dcAccR = dcR[1];
+        LET acL = FLOOR_DIV_POW2(FLOOR_DIV_POW2(dcL[0] * atk10, 1024) * endFade10, 1024);
+        LET acR = FLOOR_DIV_POW2(FLOOR_DIV_POW2(dcR[0] * atk10, 1024) * endFade10, 1024);
+
+        LET absL = ABS_INT(acL);
+        IF (absL > 1800) {
+          LET exLimL = absL - 1800;
+          LET cL = 1800 + TRUNC_DIV(exLimL * 1400, 1400 + exLimL);
+          SET acL = acL < 0 ? -cL : cL;
+        }
+        LET absR = ABS_INT(acR);
+        IF (absR > 1800) {
+          LET exLimR = absR - 1800;
+          LET cR = 1800 + TRUNC_DIV(exLimR * 1400, 1400 + exLimR);
+          SET acR = acR < 0 ? -cR : cR;
+        }
+
+        LET outL = CLAMP_INT(TRUNC_DIV(acL * targetCeil, 2850), -targetCeil, targetCeil);
+        LET outR = CLAMP_INT(TRUNC_DIV(acR * targetCeil, 2850), -targetCeil, targetCeil);
+        SET pcmL[i] = outL;
+        SET pcmR[i] = outR;
+        LET mag = MAX_INT(ABS_INT(outL), ABS_INT(outR));
+        IF (mag > peak) { SET peak = mag; }
+
+        SET envStick14 = FLOOR_DIV_POW2(envStick14 * stickMul14, 16384);
+        IF (envFlexRise20 > 0) { SET envFlexRise20 = envFlexRise20 - MAX_INT(1, TRUNC_DIV(envFlexRise20, flexRiseTau)); }
+        IF (envRise20 > 0) { SET envRise20 = envRise20 - MAX_INT(1, TRUNC_DIV(envRise20, riseTau)); }
+        IF (envBowDry20 > 0) { SET envBowDry20 = envBowDry20 - MAX_INT(1, TRUNC_DIV(envBowDry20, bowDryTau)); }
+        IF (envBowMod20 > 0) { SET envBowMod20 = envBowMod20 - MAX_INT(1, TRUNC_DIV(envBowMod20, bowModTau)); }
+        IF (envCup20 > 0) { SET envCup20 = envCup20 - MAX_INT(1, TRUNC_DIV(envCup20, cupTau)); }
+        IF (envHiModal20 > 0) { SET envHiModal20 = envHiModal20 - MAX_INT(1, TRUNC_DIV(envHiModal20, hiModalTau)); }
+        IF (envSlow20 > 0) { SET envSlow20 = envSlow20 - MAX_INT(1, TRUNC_DIV(envSlow20, slowTau)); }
+      }
+
+      LET minFloorPeak = MIN_INT(targetCeil, 2400000);
+      IF (peak > 0 && peak < minFloorPeak) {
+        LET boostNum = MIN_INT(targetCeil, 4800000);
+        LET newPeak = 0;
+        FOR n IN 0 ..< nSamples {
+          SET pcmL[n] = CLAMP_INT(TRUNC_DIV(pcmL[n] * boostNum, peak), -targetCeil, targetCeil);
+          SET pcmR[n] = CLAMP_INT(TRUNC_DIV(pcmR[n] * boostNum, peak), -targetCeil, targetCeil);
+          LET mn = MAX_INT(ABS_INT(pcmL[n]), ABS_INT(pcmR[n]));
+          IF (mn > newPeak) { SET newPeak = mn; }
+        }
+        SET peak = newPeak;
+      }
+      RETURN { pcmL: pcmL, pcmR: pcmR, peak: CLEAN_ZERO(peak) };
+    }
+  }
+
+  > gradient renderCymbalRollInt24 (params: ["codeOrSpec", "gainBpsIn", "optDurMs"], role: "diverge_view") {
+    = MESH {
+      LET cfg = TYPEOF(codeOrSpec) == "number"
+        ? decodeCymbal12(codeOrSpec)
+        : (codeOrSpec && TYPEOF(codeOrSpec) == "object" ? decodeCymbal12(encodeCymbal12(codeOrSpec)) : decodeCymbal12(encodeCymbal12(CYMBAL_PRESETS_6[0])));
+      LET alloy = ALLOY_SPECS_8[cfg.alloyDiameter] || ALLOY_SPECS_8[1];
+      LET gainBps = CLAMP_INT(gainBpsIn == undefined ? 8200 : TRUNC_INT(gainBpsIn), 500, 10000);
+      LET targetCeil = MIN_INT(8180000, MAX_INT(1200000, TRUNC_DIV(INT24_MAX * gainBps, 10000)));
+      LET durMs = CLAMP_INT(optDurMs == undefined ? 1280 : TRUNC_INT(optDurMs), 480, 2400);
+      LET nSamples = MAX_INT(4096, TRUNC_DIV(SAMPLE_RATE * durMs, 1000));
+      LET crestIdx = TRUNC_DIV(nSamples * 630, 1000);
+      LET strokePeriod = 3264;
+      LET pcmL = NEW_I32(nSamples);
+      LET pcmR = NEW_I32(nSamples);
+
+      LET prngOps = prngPort.ops;
+      LET dspOps = dspPort.ops;
+
+      LET inc24 = NEW_I32(8);
+      LET ph24 = NEW_I32(8);
+      FOR m IN 0 ..< 8 {
+        LET hz = CLAMP_INT(TRUNC_DIV(ROLL_HZ_8[m] * alloy.pitchScale, 1024), 220, 16800);
+        SET inc24[m] = MAX_INT(16, TRUNC_DIV(hz * 16777216, SAMPLE_RATE));
+        SET ph24[m] = (prngOps.weyl2378(5119, m + 1) * 6151) & 16777215;
+      }
+
+      LET ap1L = NEW_I32(179);
+      LET ap2L = NEW_I32(419);
+      LET ap1R = NEW_I32(263);
+      LET ap2R = NEW_I32(547);
+      LET p1L = 0;
+      LET p2L = 0;
+      LET p1R = 0;
+      LET p2R = 0;
+      LET rng = TO_U32(1891125337 ^ IMUL32(cfg.code, 40503));
+      LET prevN = 0;
+      LET lpL = 0;
+      LET lpR = 0;
+      LET dcL = 0;
+      LET dcR = 0;
+      LET swellEnv20 = 0;
+      LET strokeEnv14 = 0;
+      LET strokeHand = 0;
+      LET peak = 0;
+
+      FOR i IN 0 ..< nSamples {
+        IF (i <= crestIdx && (i % strokePeriod) == 0) {
+          SET strokeHand = strokeHand ^ 1;
+          LET prog10 = TRUNC_DIV(i * 1024, MAX_INT(1, crestIdx));
+          LET quad10 = 140 + TRUNC_DIV(prog10 * prog10 * 884, 1048576);
+          SET strokeEnv14 = MIN_INT(16384, SHL_I32(quad10, 4));
+          SET swellEnv20 = MIN_INT(1048576, swellEnv20 + quad10 * 245);
+        }
+        IF (i > crestIdx) {
+          SET swellEnv20 = MAX_INT(0, swellEnv20 - MAX_INT(1, TRUNC_DIV(swellEnv20, 12200)));
+        } ELSE {
+          SET swellEnv20 = MIN_INT(1048576, swellEnv20 + TRUNC_DIV(strokeEnv14 * 9, 64));
+          SET strokeEnv14 = FLOOR_DIV_POW2(strokeEnv14 * 16362, 16384);
+        }
+
+        SET rng = prngOps.mixU32(TO_U32(rng + 2654435769));
+        LET wQ10 = (rng & 2047) - 1024;
+        LET hpQ10 = CLAMP_INT(wQ10 - prevN, -1024, 1024);
+        SET prevN = wQ10;
+
+        LET bowSum = 0;
+        FOR b IN 0 ..< 4 {
+          SET ph24[b] = (ph24[b] + inc24[b]) & 16777215;
+          SET bowSum = bowSum + sin16384Cy(SHR_U32(ph24[b], 10) & 16383);
+        }
+        LET bowQ10 = FLOOR_DIV_POW2(bowSum, 4);
+        LET fmShift = SHL_I32(bowQ10 * 7 + hpQ10 * 5, 7);
+        LET hiL = 0;
+        LET hiR = 0;
+        FOR h IN 4 ..< 8 {
+          SET ph24[h] = (ph24[h] + inc24[h] + ((h & 1) == 0 ? fmShift : -fmShift)) & 16777215;
+          LET shV = sin16384Cy(SHR_U32(ph24[h], 10) & 16383);
+          IF ((h & 1) == 0) {
+            SET hiL = hiL + shV;
+            SET hiR = hiR - FLOOR_SHR1(shV);
+          } ELSE {
+            SET hiR = hiR + shV;
+            SET hiL = hiL + FLOOR_SHR1(shV);
+          }
+        }
+        LET swell10 = FLOOR_DIV_POW2(swellEnv20, 1024);
+        LET mallet10 = FLOOR_DIV_POW2(strokeEnv14, 16);
+        LET airMod10 = 420 + FLOOR_DIV_POW2(ABS_INT(bowQ10) * 520, 1024);
+        LET washAir = FLOOR_DIV_POW2(FLOOR_DIV_POW2(hpQ10 * airMod10, 1024) * swell10, 1024);
+        LET plateL = FLOOR_DIV_POW2((FLOOR_SHR1(hiL) + bowQ10) * swell10, 1024) + washAir;
+        LET plateR = FLOOR_DIV_POW2((FLOOR_SHR1(hiR) + bowQ10) * swell10, 1024) - washAir;
+        LET panMalL = strokeHand == 0 ? 1140 : 720;
+        LET panMalR = strokeHand == 1 ? 1140 : 720;
+        LET malBody = FLOOR_DIV_POW2(bowQ10 * mallet10, 1024);
+        LET inL = FLOOR_DIV_POW2((FLOOR_DIV_POW2(plateL * 780, 1024) + FLOOR_DIV_POW2(malBody * 340, 1024)) * panMalL, 1024);
+        LET inR = FLOOR_DIV_POW2((FLOOR_DIV_POW2(plateR * 780, 1024) + FLOOR_DIV_POW2(malBody * 340, 1024)) * panMalR, 1024);
+
+        LET d1L = ap1L[p1L];
+        LET v1L = CLAMP_INT(inL + FLOOR_DIV_POW2(d1L * 580, 1024), -16384, 16384);
+        SET ap1L[p1L] = v1L;
+        SET p1L = p1L + 1;
+        IF (p1L >= 179) { SET p1L = 0; }
+        LET y1L = d1L - FLOOR_DIV_POW2(v1L * 580, 1024);
+
+        LET d2L = ap2L[p2L];
+        LET v2L = CLAMP_INT(y1L + FLOOR_DIV_POW2(d2L * 540, 1024), -16384, 16384);
+        SET ap2L[p2L] = v2L;
+        SET p2L = p2L + 1;
+        IF (p2L >= 419) { SET p2L = 0; }
+        LET y2L = d2L - FLOOR_DIV_POW2(v2L * 540, 1024);
+
+        LET d1R = ap1R[p1R];
+        LET v1R = CLAMP_INT(inR + FLOOR_DIV_POW2(d1R * 580, 1024), -16384, 16384);
+        SET ap1R[p1R] = v1R;
+        SET p1R = p1R + 1;
+        IF (p1R >= 263) { SET p1R = 0; }
+        LET y1R = d1R - FLOOR_DIV_POW2(v1R * 580, 1024);
+
+        LET d2R = ap2R[p2R];
+        LET v2R = CLAMP_INT(y1R + FLOOR_DIV_POW2(d2R * 540, 1024), -16384, 16384);
+        SET ap2R[p2R] = v2R;
+        SET p2R = p2R + 1;
+        IF (p2R >= 547) { SET p2R = 0; }
+        LET y2R = d2R - FLOOR_DIV_POW2(v2R * 540, 1024);
+
+        SET lpL = lpL + FLOOR_DIV_POW2((y2L - lpL) * 520, 1024);
+        SET lpR = lpR + FLOOR_DIV_POW2((y2R - lpR) * 520, 1024);
+        LET dcOutL = dspOps.stepDcBlockQ18(lpL, dcL);
+        LET dcOutR = dspOps.stepDcBlockQ18(lpR, dcR);
+        SET dcL = dcOutL[1];
+        SET dcR = dcOutR[1];
+
+        LET atk10 = i < 48 ? TRUNC_DIV(i * 1024, 48) : 1024;
+        LET end10 = i > nSamples - 384 ? TRUNC_DIV((nSamples - i) * 1024, 384) : 1024;
+        LET win10 = FLOOR_DIV_POW2(atk10 * end10, 1024);
+        LET sL10 = FLOOR_DIV_POW2(dcOutL[0] * win10, 1024);
+        LET sR10 = FLOOR_DIV_POW2(dcOutR[0] * win10, 1024);
+        LET softL = TRUNC_DIV(sL10 * 1460, 1024 + FLOOR_SHR1(ABS_INT(sL10)));
+        LET softR = TRUNC_DIV(sR10 * 1460, 1024 + FLOOR_SHR1(ABS_INT(sR10)));
+        LET outL = CLAMP_INT(TRUNC_DIV(softL * targetCeil, 1460), -targetCeil, targetCeil);
+        LET outR = CLAMP_INT(TRUNC_DIV(softR * targetCeil, 1460), -targetCeil, targetCeil);
+        SET pcmL[i] = outL;
+        SET pcmR[i] = outR;
+        LET mag = MAX_INT(ABS_INT(outL), ABS_INT(outR));
+        IF (mag > peak) { SET peak = mag; }
+      }
+      RETURN { pcmL: pcmL, pcmR: pcmR, peak: CLEAN_ZERO(peak) };
+    }
+  }
+
+  ! breaker cy1_b20_cymbal_and_keyspace_proofs {
+    runtime_checks {
+      LET total = 0;
+      FOR al IN 0 ..< 8 {
+        FOR bl IN 0 ..< 4 {
+          FOR dc IN 0 ..< 4 {
+            FOR sh IN 0 ..< 4 {
+              FOR tb IN 0 ..< 4 {
+                FOR be IN 0 ..< 2 {
+                  LET c = encodeCymbal12({
+                    alloyDiameter: al,
+                    bloomSwell: bl,
+                    decayIdx: dc,
+                    shimmerCut: sh,
+                    turbulence: tb,
+                    bellEdge: be
+                  });
+                  ASSERT(c >= 12288 && c < 16384);
+                  LET u = decodeCymbal12(c);
+                  ASSERT(u.code == c && u.alloyDiameter == al && u.bloomSwell == bl && u.decayIdx == dc && u.shimmerCut == sh && u.turbulence == tb && u.bellEdge == be);
+                  SET total = total + 1;
+                }
+              }
+            }
+          }
+        }
+      }
+      ASSERT(total == 4096);
+
+      LET cyHex = packPatchHex(CYMBAL_PRESETS_6[0]);
+      LET raw = NEW_U8(4);
+      FOR bi IN 0 ..< 4 {
+        SET raw[bi] = PARSE_INT16(cyHex.slice(3 + bi * 2, 5 + bi * 2)) & 255;
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mut = FROM_U8(raw);
+        LET bIdx = SHR_U32(bit, 3);
+        SET mut[bIdx] = mut[bIdx] ^ SHL_I32(1, 7 - (bit & 7));
+        LET bad = "CY1" + byteToHex2Cy(mut[0]) + byteToHex2Cy(mut[1]) + byteToHex2Cy(mut[2]) + byteToHex2Cy(mut[3]);
+        LET healed = unpackAndHealPatchHex(bad);
+        ASSERT(healed.healedBit == bit && healed.hex == cyHex);
+      }
+
+      LET rollRes = renderCymbalRollInt24(CYMBAL_PRESETS_6[0], 8200, 960);
+      LET rollAlt = renderCymbalRollInt24(CYMBAL_PRESETS_6[3], 8200, 960);
+      ASSERT(decodeCymbal12(12969).code == 12969);
+      ASSERT(rollRes.pcmL[0] == 0 && rollRes.pcmR[0] == 0 && rollRes.peak > 1200000 && rollRes.peak < INT24_MAX);
+      ASSERT(!(rollRes.pcmL[4096] == rollAlt.pcmL[4096] && rollRes.pcmR[4096] == rollAlt.pcmR[4096]));
+      LET rollEarly = 0;
+      LET rollCrest = 0;
+      LET rollStereoDiff = 0;
+      FOR ri IN 960 ..< 5760 {
+        SET rollEarly = rollEarly + ABS_INT(rollRes.pcmL[ri]);
+      }
+      LET rcEnd = MIN_INT(26800, rollRes.pcmL.length);
+      FOR rc IN 22000 ..< rcEnd {
+        SET rollCrest = rollCrest + ABS_INT(rollRes.pcmL[rc]);
+        SET rollStereoDiff = rollStereoDiff + ABS_INT(rollRes.pcmL[rc] - rollRes.pcmR[rc]);
+      }
+      ASSERT(rollCrest > rollEarly * 2 && rollStereoDiff > 0);
+
+      LET testIds = ["seattle_b20_16", "trash_china_18"];
+      FOR ti IN 0 ..< testIds.length {
+        LET pr = getPresetById(testIds[ti]);
+        LET res = renderCrashInt24(pr, 8400);
+        ASSERT(res.pcmL[0] == 0 && res.pcmR[0] == 0 && res.peak > 2000000 && res.peak < INT24_MAX);
+        LET sumOnset = 0;
+        FOR i0 IN 0 ..< 240 { SET sumOnset = sumOnset + ABS_INT(res.pcmL[i0]); }
+        LET meanOnset = TRUNC_DIV(sumOnset, 240);
+        LET sumBloom = 0;
+        FOR ib IN 960 ..< 2400 { SET sumBloom = sumBloom + ABS_INT(res.pcmL[ib]); }
+        LET meanBloom = TRUNC_DIV(sumBloom, 1440);
+        ASSERT(meanBloom > meanOnset);
+        LET win500 = MIN_INT(24000, res.pcmL.length);
+        LET sum500 = 0;
+        LET diffSum = 0;
+        FOR k IN 0 ..< win500 {
+          SET sum500 = sum500 + MAX_INT(ABS_INT(res.pcmL[k]), ABS_INT(res.pcmR[k]));
+          SET diffSum = diffSum + ABS_INT(res.pcmL[k] - res.pcmR[k]);
+        }
+        LET mean500 = MAX_INT(1, TRUNC_DIV(sum500, win500));
+        ASSERT(res.peak >= 4 * mean500 && diffSum > 0);
+        LET zcTail = 0;
+        LET zEnd = MIN_INT(24000, res.pcmL.length);
+        FOR z IN 14401 ..< zEnd {
+          IF ((res.pcmL[z] >= 0 && res.pcmL[z - 1] < 0) || (res.pcmL[z] < 0 && res.pcmL[z - 1] >= 0)) {
+            SET zcTail = zcTail + 1;
+          }
+        }
+        ASSERT(zcTail >= 220);
+        LET earlyDiff = 0;
+        LET earlyAbs = 0;
+        FOR eh IN 961 ..< 3360 {
+          SET earlyDiff = earlyDiff + ABS_INT(res.pcmL[eh] - res.pcmL[eh - 1]);
+          SET earlyAbs = earlyAbs + ABS_INT(res.pcmL[eh]);
+        }
+        LET lateDiff = 0;
+        LET lateAbs = 0;
+        LET lateEnd = MIN_INT(28800, res.pcmL.length);
+        FOR lh IN 19201 ..< lateEnd {
+          SET lateDiff = lateDiff + ABS_INT(res.pcmL[lh] - res.pcmL[lh - 1]);
+          SET lateAbs = lateAbs + ABS_INT(res.pcmL[lh]);
+        }
+        LET earlyHfPermil = TRUNC_DIV(earlyDiff * 1000, MAX_INT(1, earlyAbs));
+        LET lateHfPermil = TRUNC_DIV(lateDiff * 1000, MAX_INT(1, lateAbs));
+        ASSERT(earlyHfPermil < 1450 && lateHfPermil < earlyHfPermil);
+        LET acStart = MIN_INT(8640, MAX_INT(0, res.pcmL.length - 4600));
+        LET acLen = MIN_INT(3600, res.pcmL.length - acStart - 245);
+        IF (acLen > 1000) {
+          LET e0 = 0;
+          FOR an IN 0 ..< acLen {
+            LET sv0 = FLOOR_DIV_POW2(res.pcmL[acStart + an], 1024);
+            SET e0 = e0 + sv0 * sv0;
+          }
+          IF (e0 > 0) {
+            FOR lag IN 6 ..= 240 STEP 3 {
+              LET cov = 0;
+              FOR al2 IN 0 ..< acLen {
+                SET cov = cov + FLOOR_DIV_POW2(res.pcmL[acStart + al2], 1024) * FLOOR_DIV_POW2(res.pcmL[acStart + al2 + lag], 1024);
+              }
+              ASSERT(TRUNC_DIV(ABS_INT(cov) * 1000, e0) <= 420);
+            }
+          }
+        }
+      }
+
+      LET badCode = false;
+      TRY { CALL encodeCymbal12(16384); } CATCH (e1) { SET badCode = e1 INSTANCEOF RangeError; }
+      ASSERT(badCode);
+
+      LET badNegZ = false;
+      TRY { CALL decodeCyPrimary(NEG_ZERO_PROBE()); } CATCH (e2) { SET badNegZ = e2 INSTANCEOF RangeError; }
+      ASSERT(badNegZ);
+
+      LET badHex = false;
+      TRY { CALL unpackAndHealPatchHex("ZZ900000000"); } CATCH (e3) { SET badHex = e3 INSTANCEOF RangeError; }
+      ASSERT(badHex);
+    }
+  }
+  SEAL LEN:44194 | BLK:256 | CRC16:0xC9F4 | F257:67 | F65537:57170 | ECC62:95PGvq5BJD550Ws80W0aq8LP4lh7Kv15777eFQk03RCA88G48vWG6c7QV18CC1N5es8WD1UWBbGCsP8cQ8Ym3FX8ug7pp6hg6rvBt9ElE5o08RzG0sG6Y8dpBH18zNDL91F0BnfGAq8MiCPd9nT4Ka5xq8d1DnE9N9CLqCH5ESY0WD6bI4Rq8Yp5SH0LfDsyEUO8Nn05BFZuBQM2ykAxnDOZ6XrDrT6phDPTAC50QA1ux6OZ5Je4EmE8p1BT3H8DbVCjS5vNDfo1iN97aAQv7DZ2pW24DAAg9sM8DKEsHDfTF7iEWqBSU5eQ7SM4XL0sOGUm1WkFF94L17lZ43j5Kd0h424d86WBb56oh1kJ3Vk6GF5HH0Rq08IAko3ODCCa5Zj8Zu1hu2C653U0nnB0WGZSAUVFV2CMGAd8D1D5n96eg51HDZw2Tk6haDrLGmzCZtAo0AxA7p66zE8sGDyx8ED1WB5KYCMP2rzGSLBa7AQY7TYEtv2FiAUrFSl3gcDtgFrY4rS
+}

@@ -44,6 +44,10 @@ const CORE_BRICK_FILES = [
   "vec_expr.js",
   "pll_stencil.js",
   "lz62_bundle.js",
+  "../packs/domain_skin_data.pack.js",
+  "../packs/kinematic_lexicon_data.pack.js",
+  "../packs/bare_prose_data.pack.js",
+  "../packs/style_harvester_data.pack.js",
   "kinematic_lexicon.js",
   "variation_gravity.js",
   "bare_prose.js",
@@ -74,13 +78,23 @@ const CORE_BRICK_FILES = [
   "music_lead_vocal.js",
   "music_guitar_waveguide.js",
   "music_ref_amp.js",
+  "music_dsp_filter.js",
+  "music_distortion.js",
+  "music_fx_rack.js",
+  "music_cymbal.js",
   "music_lattice.js",
+  "music_gravity.js",
+  "music_chord_progression.js",
+  "music_genre.js",
+  "music_song_producer.js",
+  "music_orbital_song.js",
   "music_guitar_tab.js",
   "music_vocal_coach.js",
   "music_tone_forge.js",
   "music_writers_room.js",
   "music_style_harvester.js",
   "prime_kernel.js",
+  "feedback_seal.js",
   "ui_studio.js",
   "ui_page_layout.js",
   "sieve_kitter.js"
@@ -203,10 +217,26 @@ function loadLiveCatalog() {
   ctx.globalThis = ctx;
   ctx.self = ctx;
   vm.createContext(ctx);
+  const fileSources = Object.create(null);
+  const brickAotSource = Object.create(null);
   for (let i = 0; i < CORE_BRICK_FILES.length; i++) {
     const fp = path.join(REPO_ROOT, "src", CORE_BRICK_FILES[i]);
     if (fs.existsSync(fp)) {
-      vm.runInContext(fs.readFileSync(fp, "utf8"), ctx, { filename: CORE_BRICK_FILES[i] });
+      const srcTxt = fs.readFileSync(fp, "utf8");
+      const prevCount = ctx.DQF.brickOrder ? ctx.DQF.brickOrder.length : 0;
+      vm.runInContext(srcTxt, ctx, { filename: CORE_BRICK_FILES[i] });
+      const nextOrder = ctx.DQF.brickOrder || [];
+      const mGen = srcTxt.slice(0, 320).match(/@dqf-generated-from\s+([^\s*]+)/);
+      const stem = CORE_BRICK_FILES[i].replace(/\.js$/, "");
+      const edgeRel = "src/dqf/edges/" + stem + ".edge.dqf";
+      const hasEdge = fs.existsSync(path.join(REPO_ROOT, edgeRel));
+      const aotTag = mGen ? ("CART:" + mGen[1]) : (hasEdge ? ("EDGE:" + edgeRel) : "");
+      fileSources[CORE_BRICK_FILES[i]] = aotTag;
+      if (aotTag) {
+        for (let bi = prevCount; bi < nextOrder.length; bi++) {
+          brickAotSource[nextOrder[bi]] = aotTag;
+        }
+      }
     }
   }
   const appRoots = [
@@ -227,6 +257,7 @@ function loadLiveCatalog() {
   }
   return {
     cat: ctx.DQF.catalog(),
+    brickAotSource: brickAotSource,
     pgOps: (ctx.DQF.pageCartridge && ctx.DQF.pageCartridge.ops) ? ctx.DQF.pageCartridge.ops : null,
     auditSignalWiring: typeof ctx.DQF.auditSignalWiring === "function" ? ctx.DQF.auditSignalWiring : null,
     formatWiringMapAscii: typeof ctx.DQF.formatWiringMapAscii === "function" ? ctx.DQF.formatWiringMapAscii : null
@@ -404,6 +435,14 @@ for (let m = 0; m < matched.length; m++) {
     ? " rosetta=[" + it.doc.rosettaRef.join(",") + "]"
     : "";
   console.log("   * " + it.id + " (" + (it.kind || it.type) + ")" + rRefs + (it.requires && it.requires.length ? " req=[" + it.requires.join(",") + "]" : ""));
+  if (live.brickAotSource && live.brickAotSource[it.id]) {
+    const aotInfo = live.brickAotSource[it.id];
+    if (aotInfo.indexOf("CART:") === 0) {
+      console.log("     [AOT .DQF]: " + aotInfo.slice(5) + " (READ-ONLY JS TARGET — edit .cart.dqf & run `python tools/dqfc.py compile`)");
+    } else if (aotInfo.indexOf("EDGE:") === 0) {
+      console.log("     [BEDROCK ]: " + aotInfo.slice(5) + " (SHA-256 locked Tier-0 bedrock JS/Wasm)");
+    }
+  }
   if (it.doc && it.doc.in) console.log("     in/out : " + it.doc.in + "  -->  " + it.doc.out);
   if (it.ops && it.ops.length) console.log("     ops    : " + it.ops.slice(0, 12).join(", ") + (it.ops.length > 12 ? ", ..." : ""));
   if (it.doc && Array.isArray(it.doc.guards) && it.doc.guards.length) {

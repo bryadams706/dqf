@@ -1,0 +1,379 @@
+-- ============================================================================
+-- src/dqf/feedback_seal.cart.dqf — Keyed 14-Bit Chiral16 Testing-Feedback Seal (FBK1)
+-- Extracted from src/ui_studio.js so ui_studio.js remains pure 90/270-deg UI bedrock.
+-- Keyway: FBK1 [327680..344063] (16,384 states, 32/32 1-bit Chiral16 self-healing)
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, RAW_BLOCK == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.feedback_seal (
+  layer: 1,
+  kind: "codec",
+  out: "src/feedback_seal.js",
+  installer: "install_feedback_seal",
+  inPin: "xx1_spec",
+  outPin: "xx1_code",
+  rosetta: ["KERNEL", "S23"]
+) {
+  doc {
+    summary: "Keyed 14-bit (327680..344063) 32-bit Chiral16-sealed 6-section thumbs Keep/Tweak & feature-request testing feedback codec.",
+    in: "{ votes: number[6] (-1|0|1), hasNotes: boolean, hasFeature: boolean }",
+    out: "Keyed FBK1 integer code (327680..344063) & 'FBK1' + 8-hex-char self-healing feedback packet (32/32 1-bit repair)",
+    patch: {
+      prefix: "FBK1",
+      base: 327680,
+      span: 16384,
+      fields: [
+        ["v0", 2], ["v1", 2], ["v2", 2], ["v3", 2], ["v4", 2], ["v5", 2],
+        ["hasNotes", 1], ["hasFeature", 1]
+      ]
+    },
+    guards: [
+      "Repair all 32/32 single-bit flips in FBK1 hex packets and reject out-of-keyway integer codes outside 327680..344063."
+    ]
+  }
+
+  uiSpec {
+    socketKind: "telemetry_seal",
+    patchPrefix: "FBK1",
+    controls: [
+      { key: "v0", label: "Section 1 Vote", bits: 2, min: 0, max: 2, def: 0, options: ["0: Neutral", "1: Keep (+1)", "2: Tweak (-1)"] },
+      { key: "v1", label: "Section 2 Vote", bits: 2, min: 0, max: 2, def: 0, options: ["0: Neutral", "1: Keep (+1)", "2: Tweak (-1)"] },
+      { key: "v2", label: "Section 3 Vote", bits: 2, min: 0, max: 2, def: 0, options: ["0: Neutral", "1: Keep (+1)", "2: Tweak (-1)"] },
+      { key: "hasNotes", label: "Has Notes Flag", bits: 1, min: 0, max: 1, def: 0 },
+      { key: "hasFeature", label: "Has Feature Req", bits: 1, min: 0, max: 1, def: 0 }
+    ]
+  }
+
+  @ anchor datum #@(0, 0) {
+    votes: [0, 0, 0, 0, 0, 0],
+    hasNotes: false,
+    hasFeature: false
+  }
+
+  ^ incline FBK1_BASE : int[327680..327680] (export: true) = 327680;
+  ^ incline FBK1_SPAN : int[16384..16384] (export: true) = 16384;
+  ^ incline FBK1_LIMIT : int[344064..344064] (export: true) = 344064;
+  ^ incline FBK1_ALLOWED_KEYS : table = {
+    code: 1,
+    votes: 1,
+    v0: 1,
+    v1: 1,
+    v2: 1,
+    v3: 1,
+    v4: 1,
+    v5: 1,
+    hasNotes: 1,
+    hasFeature: 1,
+    healedBit: 1
+  };
+
+  > gradient crc16ChiralFbk2 (params: ["b0", "b1"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = 65535;
+      LET pair = [b0 & 255, b1 & 255];
+      FOR i IN 0 ..< 2 {
+        SET crc = crc ^ SHL_I32(pair[i], 8);
+        FOR b IN 0 ..< 8 {
+          IF ((crc & 32768) != 0) {
+            SET crc = (SHL_I32(crc, 1) ^ 4129) & 65535;
+          } ELSE {
+            SET crc = SHL_I32(crc, 1) & 65535;
+          }
+        }
+      }
+      RETURN (crc ^ 32897) & 65535;
+    }
+  }
+
+  > gradient byteHex2Fbk (params: ["v"], role: "diverge_view", export: false) {
+    = MESH {
+      LET h = (v & 255).toString(16).toUpperCase();
+      RETURN h.length < 2 ? ("0" + h) : h;
+    }
+  }
+
+  > gradient encodeFbk14 (params: ["specIn"], primary: "encode", role: "mesh") {
+    = MESH {
+      IF (TYPEOF(specIn) == "number") {
+        LET cNum = ASSERT_SAFE_INT(specIn, "FBK1.encode");
+        IF (cNum < FBK1_BASE || cNum >= FBK1_LIMIT) {
+          RAISE_RANGE("dqf.feedback_seal: out-of-keyway FBK1 code " + specIn + " (expected 327680..344063)");
+        }
+        RETURN cNum;
+      }
+      IF (specIn == undefined || specIn == null) {
+        RETURN FBK1_BASE;
+      }
+      IF (TYPEOF(specIn) != "object" || IS_ARRAY(specIn)) {
+        RAISE_TYPE("dqf.feedback_seal: expected FBK1 spec object or integer code (CLASS-39)");
+      }
+      LET ks = MAP_KEYS(specIn);
+      FOR ki IN 0 ..< ks.length {
+        LET kn = ks[ki];
+        IF (!HAS_KEY(FBK1_ALLOWED_KEYS, kn)) {
+          RAISE_TYPE("dqf.feedback_seal: unknown FBK1 spec field '" + kn + "' (CLASS-39)");
+        }
+      }
+      IF (ks.length == 1 && HAS_KEY(specIn, "code")) {
+        LET cOnly = ASSERT_SAFE_INT(specIn.code, "FBK1.encode.code");
+        IF (cOnly < FBK1_BASE || cOnly >= FBK1_LIMIT) {
+          RAISE_RANGE("dqf.feedback_seal: out-of-keyway FBK1 code " + cOnly);
+        }
+        RETURN cOnly;
+      }
+
+      LET word14 = 0;
+      LET hasVotesArr = HAS_KEY(specIn, "votes") && specIn.votes != undefined;
+      IF (hasVotesArr) {
+        IF (!IS_ARRAY(specIn.votes)) {
+          RAISE_TYPE("dqf.feedback_seal: votes must be an integer array");
+        }
+        IF (specIn.votes.length > 6) {
+          RAISE_RANGE("dqf.feedback_seal: votes array length exceeds 6");
+        }
+        FOR i IN 0 ..< specIn.votes.length {
+          LET v = ASSERT_SAFE_INT(specIn.votes[i], "FBK1.votes");
+          IF (v < -1 || v > 1) {
+            RAISE_RANGE("dqf.feedback_seal: vote entry " + v + " outside [-1..1]");
+          }
+          LET c2 = v > 0 ? 1 : (v < 0 ? 2 : 0);
+          SET word14 = word14 | SHL_I32(c2, i * 2);
+        }
+      } ELSE {
+        FOR j IN 0 ..< 6 {
+          LET vk = "v" + j;
+          IF (HAS_KEY(specIn, vk) && specIn[vk] != undefined) {
+            LET vc = ASSERT_SAFE_INT(specIn[vk], "FBK1." + vk);
+            IF (vc < 0 || vc > 2) {
+              RAISE_RANGE("dqf.feedback_seal: " + vk + "=" + vc + " outside [0..2]");
+            }
+            SET word14 = word14 | SHL_I32(vc, j * 2);
+          }
+        }
+      }
+
+      IF (HAS_KEY(specIn, "hasNotes") && specIn.hasNotes != undefined) {
+        IF (TYPEOF(specIn.hasNotes) == "number") {
+          LET hn = ASSERT_SAFE_INT(specIn.hasNotes, "FBK1.hasNotes");
+          IF (hn < 0 || hn > 1) {
+            RAISE_RANGE("dqf.feedback_seal: hasNotes must be 0 or 1");
+          }
+          IF (hn == 1) {
+            SET word14 = word14 | 4096;
+          }
+        } ELIF (TYPEOF(specIn.hasNotes) == "boolean") {
+          IF (specIn.hasNotes) {
+            SET word14 = word14 | 4096;
+          }
+        } ELSE {
+          RAISE_TYPE("dqf.feedback_seal: hasNotes must be boolean or 0|1");
+        }
+      }
+
+      IF (HAS_KEY(specIn, "hasFeature") && specIn.hasFeature != undefined) {
+        IF (TYPEOF(specIn.hasFeature) == "number") {
+          LET hf = ASSERT_SAFE_INT(specIn.hasFeature, "FBK1.hasFeature");
+          IF (hf < 0 || hf > 1) {
+            RAISE_RANGE("dqf.feedback_seal: hasFeature must be 0 or 1");
+          }
+          IF (hf == 1) {
+            SET word14 = word14 | 8192;
+          }
+        } ELIF (TYPEOF(specIn.hasFeature) == "boolean") {
+          IF (specIn.hasFeature) {
+            SET word14 = word14 | 8192;
+          }
+        } ELSE {
+          RAISE_TYPE("dqf.feedback_seal: hasFeature must be boolean or 0|1");
+        }
+      }
+
+      RETURN FBK1_BASE + (word14 & 16383);
+    }
+  }
+
+  > gradient decodeFbk14 (params: ["codeIn"], role: "diverge_view") {
+    = MESH {
+      LET w = ASSERT_SAFE_INT(codeIn, "FBK1.decode");
+      IF (w < FBK1_BASE || w >= FBK1_LIMIT) {
+        RAISE_RANGE("dqf.feedback_seal: out-of-keyway FBK1 code " + codeIn + " (expected 327680..344063)");
+      }
+      LET word14 = (w - FBK1_BASE) & 16383;
+      LET votes = [];
+      LET c2s = [];
+      FOR s IN 0 ..< 6 {
+        LET c2 = SHR_U32(word14, s * 2) & 3;
+        LET normC2 = c2 == 3 ? 0 : c2;
+        CALL c2s.push(normC2);
+        CALL votes.push(normC2 == 1 ? 1 : (normC2 == 2 ? -1 : 0));
+      }
+      RETURN {
+        code: w,
+        votes: votes,
+        v0: c2s[0],
+        v1: c2s[1],
+        v2: c2s[2],
+        v3: c2s[3],
+        v4: c2s[4],
+        v5: c2s[5],
+        hasNotes: BOOL_VAL(word14 & 4096),
+        hasFeature: BOOL_VAL(word14 & 8192),
+        healedBit: -1
+      };
+    }
+  }
+
+  > gradient packFbkPatchHex (params: ["codeOrSpec"], exportAs: "packPatchHex", role: "diverge_view") {
+    = MESH {
+      LET code = TYPEOF(codeOrSpec) == "number" ? encodeFbk14(codeOrSpec) : encodeFbk14(codeOrSpec || {});
+      CALL decodeFbk14(code);
+      LET word16 = (code - FBK1_BASE) & 16383;
+      LET p0 = SHR_U32(word16, 8) & 255;
+      LET p1 = word16 & 255;
+      LET tag = crc16ChiralFbk2(p0, p1);
+      RETURN "FBK1" + byteHex2Fbk(p0) + byteHex2Fbk(p1) + byteHex2Fbk(SHR_U32(tag, 8) & 255) + byteHex2Fbk(tag & 255);
+    }
+  }
+
+  > gradient encodeFeedbackSeal (params: ["spec"], role: "mesh") {
+    = MESH {
+      RETURN packFbkPatchHex(spec);
+    }
+  }
+
+  > gradient checkFbkBuf (params: ["b"], role: "diverge_view", export: false) {
+    = MESH {
+      LET wChk = (SHL_I32(b[0], 8) | b[1]) & 65535;
+      IF (wChk >= 16384) {
+        RETURN false;
+      }
+      LET wantTag = (SHL_I32(b[2], 8) | b[3]) & 65535;
+      IF (crc16ChiralFbk2(b[0], b[1]) != wantTag) {
+        RETURN false;
+      }
+      FOR s IN 0 ..< 6 {
+        IF ((SHR_U32(wChk, s * 2) & 3) == 3) {
+          RETURN false;
+        }
+      }
+      RETURN true;
+    }
+  }
+
+  > gradient unpackAndHealFbkPatchHex (params: ["codeStr"], exportAs: "unpackAndHealPatchHex", role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(codeStr) != "string") {
+        RAISE_TYPE("dqf.feedback_seal: expected FBK1 patch string (CLASS-39)");
+      }
+      LET rawUp = codeStr.trim().toUpperCase();
+      IF (rawUp.slice(0, 2) == "0X") {
+        SET rawUp = rawUp.slice(2);
+      }
+      IF (rawUp.slice(0, 4) != "FBK1") {
+        RAISE_RANGE("dqf.feedback_seal: expected FBK1 prefix");
+      }
+      LET rest = rawUp.slice(4);
+      LET hexDigits = "";
+      FOR ci IN 0 ..< rest.length {
+        LET cc = rest.charCodeAt(ci);
+        LET isHex = (cc >= 48 && cc <= 57) || (cc >= 65 && cc <= 70);
+        IF (isHex) {
+          SET hexDigits = hexDigits + rest.charAt(ci);
+        } ELIF (cc != 45 && cc != 32 && cc != 95) {
+          RAISE_RANGE("dqf.feedback_seal: invalid hex character in FBK1 wire");
+        }
+      }
+      IF (hexDigits.length != 8) {
+        RAISE_RANGE("dqf.feedback_seal: expected 8 hex digits after FBK1");
+      }
+      LET buf = NEW_U8(4);
+      FOR i IN 0 ..< 4 {
+        SET buf[i] = PARSE_INT16(hexDigits.slice(i * 2, i * 2 + 2)) & 255;
+      }
+      LET healedBit = -1;
+      IF (!checkFbkBuf(buf)) {
+        FOR bit IN 0 ..< 32 {
+          LET bIdx = SHR_U32(bit, 3);
+          LET mask = SHL_I32(1, 7 - (bit & 7));
+          SET buf[bIdx] = buf[bIdx] ^ mask;
+          IF (checkFbkBuf(buf)) {
+            SET healedBit = bit;
+            BREAK;
+          }
+          SET buf[bIdx] = buf[bIdx] ^ mask;
+        }
+        IF (healedBit < 0) {
+          RAISE_RANGE("dqf.feedback_seal: unrecoverable >1-bit Chiral16 fault");
+        }
+      }
+      LET word14 = (SHL_I32(buf[0], 8) | buf[1]) & 16383;
+      LET code = FBK1_BASE + word14;
+      LET dec = decodeFbk14(code);
+      SET dec.healedBit = healedBit;
+      LET hex = packFbkPatchHex(code);
+      RETURN {
+        ok: true,
+        valid: 1,
+        healed: healedBit >= 0,
+        healedBit: healedBit,
+        flippedBit: healedBit,
+        code: code,
+        spec: dec,
+        decoded: dec,
+        hex: hex
+      };
+    }
+  }
+
+  > gradient decodeFeedbackSeal (params: ["codeOrStr"], primary: "decode", role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(codeOrStr) == "string") {
+        RETURN unpackAndHealFbkPatchHex(codeOrStr).spec;
+      }
+      RETURN decodeFbk14(codeOrStr);
+    }
+  }
+
+  ! breaker fbk1_keyspace_and_heal_proofs {
+    runtime_checks {
+      LET sample = { votes: [1, 0, -1, 1, -1, 0], hasNotes: true, hasFeature: true };
+      LET code0 = encodeFbk14(sample);
+      LET dec0 = decodeFbk14(code0);
+      ASSERT(dec0.code == code0 && encodeFbk14(dec0) == code0);
+      LET hex = encodeFeedbackSeal(sample);
+      LET raw = NEW_U8(4);
+      FOR i IN 0 ..< 4 {
+        SET raw[i] = PARSE_INT16(hex.slice(4 + i * 2, 6 + i * 2)) & 255;
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mut = FROM_U8(raw);
+        LET bIdx = SHR_U32(bit, 3);
+        SET mut[bIdx] = mut[bIdx] ^ SHL_I32(1, 7 - (bit & 7));
+        LET s = "FBK1" + byteHex2Fbk(mut[0]) + byteHex2Fbk(mut[1]) + byteHex2Fbk(mut[2]) + byteHex2Fbk(mut[3]);
+        LET dec = decodeFeedbackSeal(s);
+        ASSERT(dec.healedBit == bit && dec.votes[0] == 1 && dec.votes[2] == -1 && dec.hasNotes && dec.hasFeature);
+      }
+
+      LET badRange = false;
+      TRY { CALL encodeFbk14(344064); } CATCH (e1) { SET badRange = e1 INSTANCEOF RangeError; }
+      ASSERT(badRange);
+
+      LET badNegZ = false;
+      TRY { CALL decodeFbk14(NEG_ZERO_PROBE()); } CATCH (e2) { SET badNegZ = e2 INSTANCEOF RangeError; }
+      ASSERT(badNegZ);
+
+      LET badNaN = false;
+      TRY { CALL encodeFbk14(NaN); } CATCH (e3) { SET badNaN = e3 INSTANCEOF RangeError; }
+      ASSERT(badNaN);
+
+      LET badKey = false;
+      TRY { CALL encodeFbk14({ foreignKey: 1 }); } CATCH (e4) { SET badKey = e4 INSTANCEOF TypeError; }
+      ASSERT(badKey);
+
+      LET badPrefix = false;
+      TRY { CALL unpackAndHealFbkPatchHex("ZZ900000000"); } CATCH (e5) { SET badPrefix = e5 INSTANCEOF RangeError; }
+      ASSERT(badPrefix);
+    }
+  }
+  SEAL LEN:13148 | BLK:256 | CRC16:0x6C77 | F257:85 | F65537:55722 | ECC62:32Q0ZB5tS100DXM0a9B9i3OO3RYFfJ6p0AszGJb9egAD9FnGEc9C9pGM9CJI0AyD2P29N6H7H1o8MYFRk6qo2IOBxJ9YI28jD3Z3S2AeY4ma6NJ8cq9w38E09LND3SBJu5W21gxGKNAAG44D1Sm3X83oUCo6
+}

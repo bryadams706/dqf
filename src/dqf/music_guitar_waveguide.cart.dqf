@@ -1,0 +1,1041 @@
+-- ============================================================================
+-- src/dqf/music_guitar_waveguide.cart.dqf — Pitch-Locked Dispersive Steel-String Waveguide (GW1)
+-- Keyway: GW1 [77824..81919] (12-bit, 4,096 states, 0xB000 wire tag, 32/32 1-bit Chiral16 heal)
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, RAW_BLOCK == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.guitar_waveguide (
+  layer: 2,
+  kind: "codec",
+  out: "src/music_guitar_waveguide.js",
+  installer: "install_music_guitar_waveguide",
+  inPin: "xx1_spec",
+  outPin: "xx1_code",
+  rosetta: ["KERNEL", "L01", "L02", "S23"]
+) {
+  doc {
+    summary: "Pitch-locked 12-bit (77824..81919) dispersive modal steel-string electric guitar waveguide (3-tap symmetric linear-phase wooden bridge + 1st-order Thiran fractional delay, <= 25 cent-tenths pitch accuracy across 82..880 Hz, GW1 Chiral16 1-bit self-healing).",
+    in: "12-bit GW1 guitar physics spec { stringGauge, pickMaterial, bridgeWoodDamp, pickupCoilVoicing, doubleTrackMode, sympatheticCoupling } or GW1 hex + [freqTenths] note array",
+    out: "GW1 Chiral16 self-healing patch hex + 48 kHz Q10 dual-jack electric guitar string signal { jackL, jackR, tailEnv10, postPickQ10 }",
+    patch: {
+      prefix: "GW1",
+      base: 77824,
+      span: 4096,
+      fields: [
+        ["stringGauge", 2],
+        ["pickMaterial", 2],
+        ["bridgeWoodDamp", 2],
+        ["pickupCoilVoicing", 2],
+        ["doubleTrackMode", 2],
+        ["sympatheticCoupling", 2]
+      ]
+    },
+    guards: [
+      "Exact linear-phase 3-tap symmetric wooden bridge FIR (b, 1024-2b, b) + 1st-order Thiran fractional delay preserves <= 25 cent-tenths fundamental pitch lock across 82..880 Hz across all bridgeWoodDamp 0..3 settings (CLASS-33).",
+      "Bijective 4,096-state GW1 (77824..81919) codec returning .code on decode (CLASS-17), 32/32 1-bit Chiral16 self-healing, zero-echo Exclusion Fence (CLASS-18), and zero amplitude-to-pitch sag wobble."
+    ]
+  }
+
+  uiSpec {
+    socketKind: "pcm_source_int24",
+    title: "GW1 Dispersive Steel-String Waveguide",
+    patchPrefix: "GW1",
+    controls: [
+      { key: "stringGauge", label: "String Gauge", kind: "select", bits: 2, min: 0, max: 3, def: 1, options: [[0, "0: Light 9-42 Slinky"], [1, "1: Studio 10-46 Nickel"], [2, "2: Medium 11-49 Wound"], [3, "3: Heavy 12-54 Drop"]] },
+      { key: "pickMaterial", label: "Pick Material", kind: "select", bits: 2, min: 0, max: 3, def: 2, options: [[0, "0: Thumb & Felt"], [1, "1: Warm 60-mil Nylon"], [2, "2: Crisp 73-mil Tortex"], [3, "3: Heavy 114-mil Attack"]] },
+      { key: "bridgeWoodDamp", label: "Bridge Wood Damp", kind: "select", bits: 2, min: 0, max: 3, def: 1, options: [[0, "0: Bright Brass Saddle"], [1, "1: Balanced Alder Bridge"], [2, "2: Warm Mahogany Sustain"], [3, "3: Muted Hollowbody"]] },
+      { key: "pickupCoilVoicing", label: "Pickup Voicing", kind: "select", bits: 2, min: 0, max: 3, def: 0, options: [[0, "0: Bridge PAF Humbucker"], [1, "1: Neck Alnico Single"], [2, "2: Pos-4 Dual-Coil Quack"], [3, "3: Hot Ceramic Rock Wall"]] },
+      { key: "doubleTrackMode", label: "Double-Track Lock", kind: "select", bits: 2, min: 0, max: 3, def: 1, options: [[0, "0: Mono Direct Jack"], [1, "1: Tight Studio Double"], [2, "2: Wide Stereo Comb"], [3, "3: Quad Track Wall"]] },
+      { key: "sympatheticCoupling", label: "Bridge Resonance", kind: "select", bits: 2, min: 0, max: 3, def: 1, options: [[0, "0: Isolated Dry String"], [1, "1: Subtle Wood Coupling"], [2, "2: Open Sympathetic Halo"], [3, "3: Full Tailpiece Ring"]] }
+    ]
+  }
+
+  / wedge z2Port   = bind("z2.p0_quadrature");
+  / wedge prngPort = bind("dqf.prng_weyl");
+  / wedge corePort = bind("dqf.music_core", optional: true);
+
+  @ anchor datum #@(0, 0) {
+    stringGauge: 1,
+    pickMaterial: 2,
+    bridgeWoodDamp: 1,
+    pickupCoilVoicing: 0,
+    doubleTrackMode: 1,
+    sympatheticCoupling: 1
+  }
+
+  ^ incline SAMPLE_RATE : int[48000..48000] = 48000;
+  ^ incline GW1_BASE : int[77824..77824] (export: true) = 77824;
+  ^ incline GW1_SPAN : int[4096..4096] (export: true) = 4096;
+  ^ incline GW1_WIRE_TAG : int[45056..45056] = 45056;
+
+  ^ incline HELIX_SIN_QUAD65 : i16Table = [
+       0,   25,   50,   75,  100,  125,  150,  175,
+     200,  224,  249,  273,  297,  321,  345,  369,
+     392,  415,  438,  460,  483,  505,  526,  548,
+     569,  590,  610,  630,  650,  669,  688,  706,
+     724,  742,  759,  775,  792,  807,  822,  837,
+     851,  865,  878,  891,  903,  915,  926,  936,
+     946,  955,  964,  972,  980,  987,  993,  999,
+    1004, 1009, 1013, 1016, 1019, 1021, 1023, 1024, 1024
+  ];
+
+  ^ incline GW_PRESETS_6 : table (export: true) = [
+    {
+      id: "studio_nickel_balanced",
+      title: "Studio .010 Nickel + Alder/PAF Pitch-Locked Standard",
+      spec: { stringGauge: 1, pickMaterial: 2, bridgeWoodDamp: 1, pickupCoilVoicing: 0, doubleTrackMode: 1, sympatheticCoupling: 1 }
+    },
+    {
+      id: "lavier_alnico_clean_bell",
+      title: "Alnico-V Clean Bell (.009 Slinky + Finger/Felt Chime)",
+      spec: { stringGauge: 0, pickMaterial: 0, bridgeWoodDamp: 0, pickupCoilVoicing: 1, doubleTrackMode: 0, sympatheticCoupling: 0 }
+    },
+    {
+      id: "les_paul_mahogany_sing",
+      title: "Mahogany .011 Woman-Tone Singing Lead (Neck/PAF)",
+      spec: { stringGauge: 2, pickMaterial: 3, bridgeWoodDamp: 2, pickupCoilVoicing: 0, doubleTrackMode: 1, sympatheticCoupling: 1 }
+    },
+    {
+      id: "pos4_strat_quack_sparkle",
+      title: "Pos-4 Dual-Coil Strat/JM Clean & Edge-Breakup Quack",
+      spec: { stringGauge: 0, pickMaterial: 1, bridgeWoodDamp: 1, pickupCoilVoicing: 2, doubleTrackMode: 2, sympatheticCoupling: 0 }
+    },
+    {
+      id: "seattle_drop_heavy_wall",
+      title: "Heavy .012 Wound Riff + Wide Double-Track Rock Wall",
+      spec: { stringGauge: 3, pickMaterial: 2, bridgeWoodDamp: 1, pickupCoilVoicing: 3, doubleTrackMode: 3, sympatheticCoupling: 2 }
+    },
+    {
+      id: "warm_jazz_hollow_velvet",
+      title: "Hollowbody Velvet Thumb (.011 Flatwound + Muted Bridge)",
+      spec: { stringGauge: 2, pickMaterial: 0, bridgeWoodDamp: 3, pickupCoilVoicing: 1, doubleTrackMode: 0, sympatheticCoupling: 0 }
+    }
+  ];
+
+  ^ incline GW1_ALLOWED_KEYS : table = {
+    code: 1,
+    stringGauge: 1,
+    pickMaterial: 1,
+    bridgeWoodDamp: 1,
+    pickupCoilVoicing: 1,
+    doubleTrackMode: 1,
+    sympatheticCoupling: 1
+  };
+
+  ^ incline STEEL_MODAL_V256 : i32Table (export: true) = [0];
+  ^ incline STEEL_MODAL_H256 : i32Table (export: true) = [0];
+
+  init {
+    SET STEEL_MODAL_V256 = buildSteelModalTable256(false);
+    SET STEEL_MODAL_H256 = buildSteelModalTable256(true);
+  }
+
+  > gradient sin16384Q10Gw (params: ["ph14In"], role: "diverge_view", export: false) {
+    = MESH {
+      LET p = ph14In & 16383;
+      LET quad = SHR_U32(p, 12);
+      LET rem = p & 4095;
+      LET idx = (quad == 1 || quad == 3) ? (4096 - rem) : rem;
+      LET i0 = SHR_U32(idx, 6);
+      LET frac = idx & 63;
+      LET v0 = HELIX_SIN_QUAD65[i0];
+      LET v1 = HELIX_SIN_QUAD65[i0 < 64 ? (i0 + 1) : 64];
+      LET mag = v0 + FLOOR_DIV_POW2((v1 - v0) * frac, 64);
+      RETURN mag == 0 ? 0 : (quad >= 2 ? -mag : mag);
+    }
+  }
+
+  > gradient buildSteelModalTable256 (params: ["isTakeR"], role: "diverge_view", export: false) {
+    = MESH {
+      LET tbl = NEW_I32(256);
+      LET ph12 = isTakeR
+        ? [0, 4096, 9871, 2315, 13421, 5912, 14890, 1123, 8432, 12109, 3765, 15102, 6821]
+        : [0, 0, 6151, 12937, 3419, 10783, 1987, 14561, 7613, 4911, 11827, 2671, 9319];
+      LET tapR = isTakeR ? 184 : 150;
+      LET sum = 0;
+      FOR i IN 0 ..< 256 {
+        LET baseAng = i * 64;
+        LET acc = 0;
+        FOR h IN 1 ..= 12 {
+          LET nodeAng = TRUNC_DIV(h * 8192 * tapR, 1024) & 16383;
+          LET nodeSin = MAX_INT(170, ABS_INT(sin16384Q10Gw(nodeAng)));
+          LET amp = TRUNC_DIV(nodeSin * 760, 820 + (h - 1) * 485);
+          SET acc = acc + FLOOR_DIV_POW2(sin16384Q10Gw(((baseAng * h) + ph12[h]) & 16383) * amp, 1024);
+        }
+        SET tbl[i] = acc;
+        SET sum = sum + acc;
+      }
+      LET mean = TRUNC_DIV(sum, 256);
+      FOR k IN 0 ..< 256 {
+        SET tbl[k] = tbl[k] - mean;
+      }
+      RETURN tbl;
+    }
+  }
+
+  > gradient checkGwField2b (params: ["s", "key", "defVal"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (!HAS_KEY(s, key) || s[key] == undefined) {
+        RETURN defVal;
+      }
+      LET n = ASSERT_SAFE_INT(s[key], "GW1." + key);
+      IF (n < 0 || n > 3) {
+        RAISE_RANGE("dqf.guitar_waveguide: " + key + "=" + n + " outside [0..3]");
+      }
+      RETURN n;
+    }
+  }
+
+  > gradient normalizeSpec (params: ["specIn"], role: "mesh") {
+    = MESH {
+      LET s = specIn || {};
+      RETURN {
+        stringGauge: CLAMP_INT(s.stringGauge != undefined ? TRUNC_INT(s.stringGauge) : 1, 0, 3),
+        pickMaterial: CLAMP_INT(s.pickMaterial != undefined ? TRUNC_INT(s.pickMaterial) : 2, 0, 3),
+        bridgeWoodDamp: CLAMP_INT(s.bridgeWoodDamp != undefined ? TRUNC_INT(s.bridgeWoodDamp) : 1, 0, 3),
+        pickupCoilVoicing: CLAMP_INT(s.pickupCoilVoicing != undefined ? TRUNC_INT(s.pickupCoilVoicing) : 0, 0, 3),
+        doubleTrackMode: CLAMP_INT(s.doubleTrackMode != undefined ? TRUNC_INT(s.doubleTrackMode) : 1, 0, 3),
+        sympatheticCoupling: CLAMP_INT(s.sympatheticCoupling != undefined ? TRUNC_INT(s.sympatheticCoupling) : 1, 0, 3)
+      };
+    }
+  }
+
+  > gradient encodeGw12 (params: ["specOrCode"], primary: "encode", role: "mesh") {
+    = MESH {
+      IF (TYPEOF(specOrCode) == "number") {
+        LET c = ASSERT_SAFE_INT(specOrCode, "GW1.encode");
+        IF (c < GW1_BASE || c >= GW1_BASE + GW1_SPAN) {
+          RAISE_RANGE("dqf.guitar_waveguide.encode: code " + c + " outside [77824..81919]");
+        }
+        RETURN CLEAN_ZERO(c);
+      }
+      IF (specOrCode == undefined || specOrCode == null) {
+        RETURN GW1_BASE + 1317;
+      }
+      IF (TYPEOF(specOrCode) != "object" || IS_ARRAY(specOrCode)) {
+        RAISE_TYPE("dqf.guitar_waveguide.encode: expected GW1 spec object or integer code");
+      }
+      LET ks = MAP_KEYS(specOrCode);
+      FOR ki IN 0 ..< ks.length {
+        IF (!HAS_KEY(GW1_ALLOWED_KEYS, ks[ki])) {
+          RAISE_TYPE("dqf.guitar_waveguide.encode: unknown GW1 field '" + ks[ki] + "'");
+        }
+      }
+      IF (ks.length == 1 && HAS_KEY(specOrCode, "code")) {
+        LET cOnly = ASSERT_SAFE_INT(specOrCode.code, "GW1.encode.code");
+        IF (cOnly < GW1_BASE || cOnly >= GW1_BASE + GW1_SPAN) {
+          RAISE_RANGE("dqf.guitar_waveguide.encode: code " + cOnly + " outside [77824..81919]");
+        }
+        RETURN CLEAN_ZERO(cOnly);
+      }
+      LET g0 = checkGwField2b(specOrCode, "stringGauge", 1);
+      LET g1 = checkGwField2b(specOrCode, "pickMaterial", 2);
+      LET g2 = checkGwField2b(specOrCode, "bridgeWoodDamp", 1);
+      LET g3 = checkGwField2b(specOrCode, "pickupCoilVoicing", 0);
+      LET g4 = checkGwField2b(specOrCode, "doubleTrackMode", 1);
+      LET g5 = checkGwField2b(specOrCode, "sympatheticCoupling", 1);
+      LET idx12 = g0 | SHL_I32(g1, 2) | SHL_I32(g2, 4) | SHL_I32(g3, 6) | SHL_I32(g4, 8) | SHL_I32(g5, 10);
+      RETURN CLEAN_ZERO(GW1_BASE + idx12);
+    }
+  }
+
+  > gradient decodeGw12 (params: ["codeIn"], role: "diverge_view") {
+    = MESH {
+      LET w = ASSERT_SAFE_INT(codeIn, "GW1.decode");
+      IF (w < GW1_BASE || w >= GW1_BASE + GW1_SPAN) {
+        RAISE_RANGE("dqf.guitar_waveguide: expected 77824..81919, got " + w);
+      }
+      LET idx = (w - GW1_BASE) & 4095;
+      RETURN {
+        code: w,
+        stringGauge: idx & 3,
+        pickMaterial: SHR_U32(idx, 2) & 3,
+        bridgeWoodDamp: SHR_U32(idx, 4) & 3,
+        pickupCoilVoicing: SHR_U32(idx, 6) & 3,
+        doubleTrackMode: SHR_U32(idx, 8) & 3,
+        sympatheticCoupling: SHR_U32(idx, 10) & 3
+      };
+    }
+  }
+
+  > gradient crc16Gw1 (params: ["word16"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = 65535;
+      LET bytes = [SHR_U32(word16, 8) & 255, word16 & 255];
+      FOR i IN 0 ..< 2 {
+        SET crc = crc ^ SHL_I32(bytes[i], 8);
+        FOR b IN 0 ..< 8 {
+          IF ((crc & 32768) != 0) {
+            SET crc = (SHL_I32(crc, 1) ^ 4129) & 65535;
+          } ELSE {
+            SET crc = SHL_I32(crc, 1) & 65535;
+          }
+        }
+      }
+      RETURN (crc ^ 23155) & 65535;
+    }
+  }
+
+  > gradient byteToHex2Gw (params: ["v"], role: "diverge_view", export: false) {
+    = MESH {
+      LET h = (v & 255).toString(16).toUpperCase();
+      RETURN h.length < 2 ? ("0" + h) : h;
+    }
+  }
+
+  > gradient isHex8Gw (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (s.length != 8) { RETURN false; }
+      FOR i IN 0 ..< 8 {
+        LET cc = s.charCodeAt(i);
+        LET ok = (cc >= 48 && cc <= 57) || (cc >= 65 && cc <= 70);
+        IF (!ok) { RETURN false; }
+      }
+      RETURN true;
+    }
+  }
+
+  > gradient packPatchHex (params: ["specOrCode"], role: "diverge_view") {
+    = MESH {
+      LET code = TYPEOF(specOrCode) == "number" ? encodeGw12(specOrCode) : encodeGw12(specOrCode || {});
+      LET idx12 = (code - GW1_BASE) & 4095;
+      LET word16 = GW1_WIRE_TAG | idx12;
+      LET tag16 = crc16Gw1(word16);
+      RETURN "GW1" +
+        byteToHex2Gw(SHR_U32(word16, 8) & 255) +
+        byteToHex2Gw(word16 & 255) +
+        byteToHex2Gw(SHR_U32(tag16, 8) & 255) +
+        byteToHex2Gw(tag16 & 255);
+    }
+  }
+
+  > gradient unpackPatchHex (params: ["patchStr"], role: "diverge_view") {
+    = MESH {
+      LET s = STR_VAL(patchStr || "").trim().toUpperCase();
+      IF (s.length != 11 || s.slice(0, 3) != "GW1" || !isHex8Gw(s.slice(3))) {
+        LET fb = encodeGw12({});
+        RETURN { valid: 0, healed: 0, flippedBit: -1, distance: -1, code: fb, spec: decodeGw12(fb) };
+      }
+      LET buf = NEW_U8(4);
+      FOR bi IN 0 ..< 4 {
+        SET buf[bi] = PARSE_INT16(s.slice(3 + bi * 2, 5 + bi * 2)) & 255;
+      }
+      LET w0 = (SHL_I32(buf[0], 8) | buf[1]) & 65535;
+      LET c0 = (SHL_I32(buf[2], 8) | buf[3]) & 65535;
+      IF ((w0 & 61440) == GW1_WIRE_TAG && crc16Gw1(w0) == c0) {
+        LET exactCode = GW1_BASE + (w0 & 4095);
+        RETURN { valid: 1, healed: 0, flippedBit: -1, distance: 0, code: exactCode, spec: decodeGw12(exactCode) };
+      }
+      FOR bit IN 0 ..< 32 {
+        LET byteIdx = SHR_U32(bit, 3);
+        LET mask = SHL_I32(1, 7 - (bit & 7));
+        SET buf[byteIdx] = buf[byteIdx] ^ mask;
+        LET candW = (SHL_I32(buf[0], 8) | buf[1]) & 65535;
+        LET candC = (SHL_I32(buf[2], 8) | buf[3]) & 65535;
+        SET buf[byteIdx] = buf[byteIdx] ^ mask;
+        IF ((candW & 61440) == GW1_WIRE_TAG && crc16Gw1(candW) == candC) {
+          LET healedCode = GW1_BASE + (candW & 4095);
+          RETURN { valid: 1, healed: 1, flippedBit: bit, distance: 1, code: healedCode, spec: decodeGw12(healedCode) };
+        }
+      }
+      LET defC = encodeGw12({});
+      RETURN { valid: 0, healed: 0, flippedBit: -1, distance: -1, code: defC, spec: decodeGw12(defC) };
+    }
+  }
+
+  > gradient unpackAndHealPatchHex (params: ["rawStr"], role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(rawStr) != "string") {
+        RAISE_TYPE("GW1.unpackAndHealPatchHex: expected string wire (CLASS-39)");
+      }
+      LET r = unpackPatchHex(rawStr);
+      IF (!r || !r.valid) {
+        RAISE_RANGE("GW1.unpackAndHealPatchHex: invalid or unrecoverable GW1 wire");
+      }
+      RETURN {
+        ok: true,
+        valid: 1,
+        code: r.code,
+        spec: r.spec,
+        decoded: r.spec,
+        healed: BOOL_VAL(r.healed),
+        healedBit: r.healed ? r.flippedBit : -1,
+        flippedBit: r.healed ? r.flippedBit : -1,
+        hex: packPatchHex(r.code)
+      };
+    }
+  }
+
+  > gradient decodeGwPrimary (params: ["codeOrHex"], primary: "decode", export: false, role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(codeOrHex) == "string") {
+        RETURN unpackAndHealPatchHex(codeOrHex).spec;
+      }
+      RETURN decodeGw12(codeOrHex);
+    }
+  }
+
+  > gradient getPresetById (params: ["presetId"], role: "diverge_view") {
+    = MESH {
+      LET want = STR_VAL(presetId || "").trim().toLowerCase();
+      FOR i IN 0 ..< GW_PRESETS_6.length {
+        IF (GW_PRESETS_6[i].id == want) {
+          RETURN GW_PRESETS_6[i];
+        }
+      }
+      RETURN GW_PRESETS_6[0];
+    }
+  }
+
+  > gradient harvestToneDescriptor (params: ["rawSummary", "optSeedU32"], role: "mesh") {
+    = MESH {
+      LET txt = STR_VAL(rawSummary || "").toLowerCase();
+      LET seed = TO_U32(TRUNC_INT(optSeedU32 || 2654435769));
+      LET stepped = prngPort.stepFwd(seed);
+      LET h = prngPort.ops.mixU32(stepped);
+      LET gauge = (txt.indexOf("baritone") >= 0 || txt.indexOf("drop") >= 0) ? 3
+        : ((txt.indexOf("les paul") >= 0 || txt.indexOf("mahogany") >= 0) ? 2
+            : ((txt.indexOf("clean") >= 0 || txt.indexOf("strat") >= 0) ? 0 : 1));
+      LET pick = (txt.indexOf("finger") >= 0 || txt.indexOf("dry") >= 0) ? 0
+        : (txt.indexOf("lead") >= 0 ? 3 : ((h & 1) == 0 ? 2 : 1));
+      LET wood = txt.indexOf("hollow") >= 0 ? 3
+        : ((txt.indexOf("warm") >= 0 || txt.indexOf("mahogany") >= 0) ? 2
+            : ((txt.indexOf("tele") >= 0 || txt.indexOf("bell") >= 0) ? 0 : 1));
+      LET coil = txt.indexOf("quack") >= 0 ? 2
+        : ((txt.indexOf("neck") >= 0 || txt.indexOf("clean") >= 0) ? 1
+            : (txt.indexOf("wall") >= 0 ? 3 : (SHR_U32(h, 2) & 3)));
+      LET dbl = (txt.indexOf("mono") >= 0 || txt.indexOf("dry") >= 0) ? 0 : (1 + (SHR_U32(h, 4) % 2));
+      LET symp = txt.indexOf("clean") >= 0 ? 0 : 1;
+      LET code = encodeGw12({
+        stringGauge: gauge,
+        pickMaterial: pick,
+        bridgeWoodDamp: wood,
+        pickupCoilVoicing: coil,
+        doubleTrackMode: dbl,
+        sympatheticCoupling: symp
+      });
+      RETURN {
+        code: code,
+        patchHex: packPatchHex(code),
+        nextSeedU32: stepped,
+        l01UnityBps: [5858, 2426, 1005, 711]
+      };
+    }
+  }
+
+  > gradient stepSvfLocalQ10Gw (params: ["xIn", "st", "fQ10", "qQ10"], role: "damper", export: false) {
+    ? DAMPER {
+      LET hp = xIn - st.lp - FLOOR_DIV_POW2(qQ10 * st.bp, 1024);
+      LET bp = st.bp + FLOOR_DIV_POW2(fQ10 * hp, 1024);
+      LET lp = st.lp + FLOOR_DIV_POW2(fQ10 * bp, 1024);
+      SET st.bp = bp;
+      SET st.lp = lp;
+      SET st.hp = hp;
+      RETURN st;
+    }
+  }
+
+  > gradient renderGuitarJackQ10 (params: ["freqTenthsArr", "nSamplesIn", "gwCodeOrSpec", "optArtic"], role: "damper") {
+    ? DAMPER {
+      LET nSamples = MAX_INT(128, TRUNC_INT(nSamplesIn || 4800));
+      LET jackL = NEW_I32(nSamples);
+      LET jackR = NEW_I32(nSamples);
+      LET tailEnv10 = NEW_I32(nSamples);
+      LET postPickQ10 = NEW_I32(nSamples);
+      LET nV = freqTenthsArr ? freqTenthsArr.length : 0;
+      IF (nV == 0) {
+        RETURN { jackL: jackL, jackR: jackR, tailEnv10: tailEnv10, postPickQ10: postPickQ10, useDualTake: 0, peakQ10: 0 };
+      }
+      LET gwCfg = (TYPEOF(gwCodeOrSpec) == "number" && gwCodeOrSpec >= GW1_BASE && gwCodeOrSpec < GW1_BASE + GW1_SPAN)
+        ? decodeGw12(gwCodeOrSpec)
+        : decodeGw12(encodeGw12(normalizeSpec(gwCodeOrSpec)));
+      LET artic = optArtic || {};
+      LET isPalm = BOOL_VAL(artic.palmMute);
+      LET isLegato = BOOL_VAL(!isPalm && artic.legatoSlur);
+      LET isPinch = BOOL_VAL(!isPalm && artic.pinchHarmonic);
+      LET isCleanTopology = BOOL_VAL(artic.isCleanTopology);
+      LET isDrivenCart = BOOL_VAL(artic.isDrivenCart);
+      LET sustainComp = CLAMP_INT(artic.sustainComp != undefined ? TRUNC_INT(artic.sustainComp) : 2, 0, 3);
+      LET velQ10 = CLAMP_INT(artic.velQ10 != undefined ? TRUNC_INT(artic.velQ10) : 900, 380, 1024);
+      LET pickAngle = TRUNC_INT(artic.pickAngle || 0);
+      LET pickCombShift = CLAMP_INT(artic.pickCombShift || 0, -3, 3);
+      LET residualCarry10 = isLegato ? 184 : (artic.residualCarry ? 123 : 0);
+
+      LET effCoil = (artic.pickupMode != undefined && artic.pickupMode >= 0)
+        ? CLAMP_INT(artic.pickupMode, 0, 2)
+        : (gwCfg.pickupCoilVoicing == 1 ? 1
+            : (gwCfg.pickupCoilVoicing == 2 ? 2
+                : (gwCfg.pickupCoilVoicing == 3 ? 0 : (isCleanTopology ? 1 : 0))));
+
+      LET slideFromT = artic.slideFromTenths > 0 ? TRUNC_INT(artic.slideFromTenths) : 0;
+      LET isObliqueBend = BOOL_VAL(artic.obliqueBend && nV >= 2 && slideFromT > 0);
+      LET slideSamples = slideFromT > 0
+        ? MIN_INT(TRUNC_DIV(nSamples * (isObliqueBend ? 3 : 1), isObliqueBend ? 5 : 3), TRUNC_DIV(SAMPLE_RATE * (isObliqueBend ? 105 : 44), 1000))
+        : 0;
+      LET rollStep = MAX_INT(0, TRUNC_INT(artic.rollSamples || 0));
+      LET onset = NEW_I32(nV);
+
+      LET useDualTake = (gwCfg.doubleTrackMode > 0 && nV <= 2 && nSamples >= 3600) ? 1 : 0;
+      LET doubleTrackDelaySmp = gwCfg.doubleTrackMode == 3 ? 288 : (nV == 1 && !isPalm ? 204 : 96);
+      LET takeRDelayRing = useDualTake ? NEW_I32(512) : null;
+      LET takeRDelayPtr = 0;
+
+      LET ksRingV = [];
+      LET ksRingH = [];
+      LET ksMaskArr = NEW_I32(nV);
+      LET ksPtrV = NEW_I32(nV);
+      LET ksPtrH = NEW_I32(nV);
+      LET ksPeriodQ10 = NEW_I32(nV);
+      LET ksStartPeriodQ10 = slideSamples > 0 ? NEW_I32(nV) : null;
+      LET ksPrevBrV = NEW_I32(nV);
+      LET ksFracApV = NEW_I32(nV);
+      LET ksPrevBrH = NEW_I32(nV);
+      LET ksFracApH = NEW_I32(nV);
+      LET ksBridgeBeta10 = NEW_I32(nV);
+      LET ksGain14V = NEW_I32(nV);
+      LET ksGain14H = NEW_I32(nV);
+      LET ksPickTapRatio10 = NEW_I32(nV);
+      LET ksPluckDrive14 = NEW_I32(nV);
+      LET ksNoiseLp = NEW_I32(nV);
+      LET ksAttackCrest14 = NEW_I32(nV);
+      LET chirpEnv14 = NEW_I32(nV);
+      LET strEnv20 = NEW_I32(nV);
+      LET strEnvH20 = NEW_I32(nV);
+      LET ksSympPh24 = NEW_I32(nV);
+      LET ksSympInc24 = NEW_I32(nV);
+      LET ksSympEnv14 = NEW_I32(nV);
+
+      LET gaugeTauBonus = gwCfg.stringGauge * 8000;
+      LET pickHardness = TRUNC_DIV((velQ10 - 380) * 12, 644) + (gwCfg.pickMaterial - 1) * 6;
+      LET woodBetaBase = gwCfg.bridgeWoodDamp == 0 ? 52 : (gwCfg.bridgeWoodDamp == 1 ? 82 : (gwCfg.bridgeWoodDamp == 2 ? 114 : 156));
+      LET prngOps = prngPort.ops;
+
+      FOR v IN 0 ..< nV {
+        LET fTenthsV = MAX_INT(300, TRUNC_INT(freqTenthsArr[v] || 2200));
+        SET onset[v] = ((pickAngle < 0) ? (nV - 1 - v) : v) * rollStep;
+        LET perQ10 = CLAMP_INT(TRUNC_DIV(SAMPLE_RATE * 10 * 1024 + FLOOR_SHR1(fTenthsV), fTenthsV), 12288, 2000 * 1024);
+        SET ksPeriodQ10[v] = perQ10;
+        IF (ksStartPeriodQ10) {
+          LET sT = v == 0
+            ? slideFromT
+            : (isObliqueBend ? fTenthsV : MAX_INT(80, TRUNC_DIV(fTenthsV * slideFromT, MAX_INT(1, freqTenthsArr[0]))));
+          SET ksStartPeriodQ10[v] = CLAMP_INT(TRUNC_DIV(SAMPLE_RATE * 10 * 1024 + FLOOR_SHR1(sT), MAX_INT(250, sT)), 12288, 2000 * 1024);
+        }
+        LET dLen = CLAMP_INT(FLOOR_DIV_POW2(perQ10 + 512, 1024), 12, 1980);
+        LET maxStartD = ksStartPeriodQ10 ? FLOOR_DIV_POW2(ksStartPeriodQ10[v] + 512, 1024) : dLen;
+        LET needRing = MAX_INT(dLen, maxStartD) + 16;
+        LET ringPow2 = 64;
+        WHILE_BOUNDED (ringPow2 < needRing && ringPow2 < 2048, 16) {
+          SET ringPow2 = ringPow2 * 2;
+        }
+        LET rMask = ringPow2 - 1;
+        SET ksMaskArr[v] = rMask;
+
+        LET tauStrSamples = isPalm
+          ? (9400 + sustainComp * 2200)
+          : (isCleanTopology ? (132000 + sustainComp * 32000 + gaugeTauBonus) : (44000 + sustainComp * 13000 + gaugeTauBonus));
+        SET ksGain14V[v] = 16384 - MAX_INT(1, TRUNC_DIV(dLen * 16384, tauStrSamples));
+        SET ksGain14H[v] = 16384 - MAX_INT(1, TRUNC_DIV(dLen * 16384, TRUNC_DIV(tauStrSamples * 132, 100)));
+
+        LET isHighPlainLead = BOOL_VAL(nV == 1 && !isPalm && !isPinch && fTenthsV >= 2450);
+        LET rawBeta = isPalm
+          ? 228
+          : (isPinch
+              ? 26
+              : (isLegato
+                  ? (woodBetaBase + 46)
+                  : (isCleanTopology ? MAX_INT(24, woodBetaBase - 24) : (isHighPlainLead ? (woodBetaBase + 48) : woodBetaBase))));
+        SET ksBridgeBeta10[v] = CLAMP_INT(rawBeta - pickHardness, 18, 244);
+
+        LET baseTap10 = isPinch ? 512 : (isPalm ? 128 : (isHighPlainLead ? 256 : (effCoil == 1 ? 256 : (effCoil == 2 ? 204 : 148))));
+        SET ksPickTapRatio10[v] = CLAMP_INT(baseTap10 + pickCombShift * 18 + (pickAngle == 1 ? 14 : 0), 92, 512);
+        SET ksPluckDrive14[v] = isLegato ? 4800 : (gwCfg.pickMaterial == 0 ? 5200 : 16384);
+        SET ksAttackCrest14[v] = isLegato ? 6800 : 16384;
+        SET chirpEnv14[v] = (isLegato || gwCfg.pickMaterial == 0) ? 0 : 16384;
+        SET strEnv20[v] = 1048576;
+        SET strEnvH20[v] = 819200;
+
+        LET allowSymp = BOOL_VAL(gwCfg.sympatheticCoupling > 0 && nV == 1 && !isCleanTopology && !isLegato && fTenthsV < 2450);
+        LET sympTenths = TRUNC_DIV(fTenthsV, 2) >= 650 ? TRUNC_DIV(fTenthsV, 2) : TRUNC_DIV(fTenthsV * 2, 3);
+        SET ksSympInc24[v] = TRUNC_DIV(MAX_INT(410, sympTenths) * 16777216, SAMPLE_RATE * 10);
+        SET ksSympPh24[v] = ((v + 1) * 4194304) & 16777215;
+        SET ksSympEnv14[v] = allowSymp ? (6200 + gwCfg.sympatheticCoupling * 3200) : 0;
+
+        LET ringV = NEW_I32(ringPow2);
+        LET ringH = useDualTake ? NEW_I32(ringPow2) : null;
+        LET seedState = TO_U32(2166136261 ^ IMUL32(fTenthsV + v * 977, 16777619) ^ IMUL32((effCoil + 1) * 131, 2246822519));
+        LET lpN1 = 0;
+        LET lpN2 = 0;
+        LET sumInitV = 0;
+        LET sumInitH = 0;
+        LET wireTexGain = gwCfg.pickMaterial == 0 ? 75 : (isPalm ? 215 : (isLegato ? 75 : (125 + gwCfg.pickMaterial * 22)));
+        LET phaseShift256 = (fTenthsV * 7 + v * 53 + (effCoil + 1) * 29) & 255;
+
+        FOR sIdx IN 0 ..< dLen {
+          LET qPos = TRUNC_DIV(sIdx * 16384, dLen);
+          LET idx0 = (SHR_U32(qPos, 6) + phaseShift256) & 255;
+          LET frac6 = qPos & 63;
+          LET accModV = 0;
+          LET accModH = 0;
+          IF (isPinch) {
+            SET accModV = TRUNC_DIV(sin16384Q10Gw((qPos * 3) & 16383) * 560 + sin16384Q10Gw((qPos * 4) & 16383) * 390, 1024);
+            SET accModH = accModV;
+          } ELSE {
+            LET m0V = STEEL_MODAL_V256[idx0];
+            LET m1V = STEEL_MODAL_V256[(idx0 + 1) & 255];
+            SET accModV = m0V + FLOOR_DIV_POW2((m1V - m0V) * frac6, 64);
+            IF (useDualTake) {
+              LET m0H = STEEL_MODAL_H256[idx0];
+              LET m1H = STEEL_MODAL_H256[(idx0 + 1) & 255];
+              SET accModH = m0H + FLOOR_DIV_POW2((m1H - m0H) * frac6, 64);
+            }
+          }
+          SET seedState = prngPort.stepFwd(seedState);
+          LET nRaw = (prngOps.mixU32(seedState) & 2047) - 1024;
+          SET lpN1 = lpN1 + FLOOR_DIV_POW2((nRaw - lpN1) * 340, 1024);
+          SET lpN2 = lpN2 + FLOOR_DIV_POW2((lpN1 - lpN2) * 340, 1024);
+          LET excV = accModV + TRUNC_DIV(lpN2 * wireTexGain, 1024);
+          SET ringV[sIdx] = excV;
+          SET sumInitV = sumInitV + excV;
+          IF (useDualTake) {
+            LET excH = accModH + TRUNC_DIV(lpN1 * wireTexGain, 1024);
+            SET ringH[sIdx] = excH;
+            SET sumInitH = sumInitH + excH;
+          }
+        }
+        IF (isLegato || gwCfg.pickMaterial == 0) {
+          LET firstSlV = ringV[0];
+          LET prevSlV = ringV[dLen - 1];
+          FOR slI IN 0 ..< dLen {
+            LET nxtSlV = (slI + 1 < dLen) ? ringV[slI + 1] : firstSlV;
+            LET curSlV = ringV[slI];
+            SET ringV[slI] = TRUNC_DIV(prevSlV + curSlV * 2 + nxtSlV, 4);
+            SET prevSlV = curSlV;
+          }
+        }
+        LET meanInitV = TRUNC_DIV(sumInitV, dLen);
+        LET meanInitH = useDualTake ? TRUNC_DIV(sumInitH, dLen) : 0;
+        FOR zIdx IN 0 ..< dLen {
+          SET ringV[zIdx] = ringV[zIdx] - meanInitV;
+          IF (useDualTake) {
+            SET ringH[zIdx] = ringH[zIdx] - meanInitH;
+          }
+        }
+        LET initWPtr = dLen & rMask;
+        LET dIntInit = MAX_INT(2, FLOOR_DIV_POW2(perQ10 - 512, 1024));
+        LET initPrevV = ringV[(initWPtr - dIntInit - 1) & rMask];
+        SET ksPrevBrV[v] = initPrevV;
+        SET ksFracApV[v] = initPrevV;
+        IF (useDualTake && ringH) {
+          LET initPrevH = ringH[(initWPtr - dIntInit - 1) & rMask];
+          SET ksPrevBrH[v] = initPrevH;
+          SET ksFracApH[v] = initPrevH;
+        }
+        CALL ksRingV.push(ringV);
+        CALL ksRingH.push(ringH);
+        SET ksPtrV[v] = initWPtr;
+        SET ksPtrH[v] = initWPtr;
+      }
+
+      LET atkSamples = isLegato
+        ? MAX_INT(24, TRUNC_DIV(SAMPLE_RATE * 46, 10000))
+        : MAX_INT(12, TRUNC_DIV(SAMPLE_RATE * 15, 10000));
+      LET normDiv = nV <= 1 ? 1024 : (nV == 2 ? 1448 : (nV == 3 ? 1774 : 2048));
+      LET isCleanClassAChord = BOOL_VAL(isCleanTopology && nV >= 3);
+      LET f0LeadTenths = TRUNC_INT(freqTenthsArr[0] || 2200);
+      LET isCreamyNeckLead = BOOL_VAL(isDrivenCart && nV == 1 && !isPalm && !isPinch && f0LeadTenths >= 2450);
+
+      LET bodyWoodSvf = { bp: 0, lp: 0, hp: 0 };
+      LET pickupLcSvfL = { bp: 0, lp: 0, hp: 0 };
+      LET pickupLcSvfR = { bp: 0, lp: 0, hp: 0 };
+      LET cableLpL = 0;
+      LET cableLpR = 0;
+      LET cableCutQ10 = isPalm ? 460 : (isCreamyNeckLead ? 360 : 660);
+      LET bodyWoodGain = isPalm ? 225 : (isCreamyNeckLead ? 145 : (isDrivenCart ? 90 : 165));
+      LET lcFreqQ10 = isCreamyNeckLead ? 292 : (effCoil == 0 ? 392 : (effCoil == 2 ? 418 : 404));
+      LET lcDampQ10 = isCreamyNeckLead ? 780 : (effCoil == 0 ? (isDrivenCart ? 690 : 580) : (isDrivenCart ? 640 : 530));
+      LET lcPeakGain = isCreamyNeckLead ? 48 : (isDrivenCart ? (effCoil == 0 ? 92 : 108) : (effCoil == 0 ? 175 : 198));
+
+      LET allowVib = BOOL_VAL(artic.allowVibrato);
+      LET autoSustainedFingerVib = BOOL_VAL(!allowVib && !isPinch && !artic.fretMute && nV == 1 && nSamples >= TRUNC_DIV(SAMPLE_RATE * 430, 1000));
+      LET vibDelay = TRUNC_DIV(SAMPLE_RATE * (allowVib ? 255 : 320), 1000);
+      LET vibRamp = MAX_INT(1, TRUNC_DIV(SAMPLE_RATE * 210, 1000));
+
+      LET rngPick = 2271560481;
+      LET pickSnap14 = (isLegato || gwCfg.pickMaterial == 0) ? 3200 : 16384;
+      LET woodSnap14 = isLegato ? 5400 : 14800;
+      LET woodPh = 0;
+      LET pickPrev = 0;
+      LET pickBp = 0;
+      LET peakQ10 = 0;
+
+      LET wgCore = corePort.ops;
+      LET hasBridgeFn = BOOL_VAL(wgCore && TYPEOF(wgCore.stepBridgeFir3SymQ10) == "function");
+      LET hasThCoeffFn = BOOL_VAL(wgCore && TYPEOF(wgCore.thiranCoeffQ10) == "function");
+      LET hasThStepFn = BOOL_VAL(wgCore && TYPEOF(wgCore.stepThiranAllpassQ10) == "function");
+
+      FOR i IN 0 ..< nSamples {
+        LET sumL = 0;
+        LET sumR = 0;
+        LET maxStrTail10 = 0;
+        LET slidePermil = 1000;
+        IF (slideSamples > 0 && i < slideSamples) {
+          LET remSl = slideSamples - i;
+          LET remPct = TRUNC_DIV(remSl * 100, slideSamples);
+          SET slidePermil = 1000 - TRUNC_DIV(remPct * remPct * remPct, 1000);
+        }
+        LET vibPpm = 0;
+        IF ((allowVib || isPinch || autoSustainedFingerVib) && (nV == 1 || isPinch)) {
+          LET vStart = isPinch ? TRUNC_DIV(SAMPLE_RATE * 75, 1000) : vibDelay;
+          IF (i > vStart) {
+            LET vibAge = i - vStart;
+            LET vibScale10 = vibAge < vibRamp ? TRUNC_DIV(vibAge * 1024, vibRamp) : 1024;
+            LET vibRate = isPinch ? 280 : (autoSustainedFingerVib ? 225 : 245);
+            LET rawVib = FLOOR_DIV_POW2(sin16384Q10Gw(TRUNC_DIV(vibAge * vibRate * 64, SAMPLE_RATE) & 16383) * vibScale10, 1024);
+            LET vibDepth = isPinch ? 920 : (allowVib ? 480 : 190);
+            SET vibPpm = TRUNC_DIV(rawVib * vibDepth, 1024);
+          }
+        }
+
+        FOR k IN 0 ..< nV {
+          LET localI = i - onset[k];
+          IF (localI < 0) {
+            CONTINUE;
+          }
+          IF (localI == 0 && k > 0 && rollStep > 0) {
+            SET pickSnap14 = MAX_INT(pickSnap14, isCleanClassAChord ? 3800 : 8200);
+          }
+          LET vAtk10 = localI < atkSamples ? TRUNC_DIV(localI * 1024, atkSamples) : 1024;
+          LET ringVk = ksRingV[k];
+          LET ringHk = ksRingH[k];
+          LET rMaskK = ksMaskArr[k];
+          LET wPtrV = ksPtrV[k] & rMaskK;
+          LET curPerQ10 = ksPeriodQ10[k];
+          IF (ksStartPeriodQ10 && slidePermil < 1000) {
+            SET curPerQ10 = ksStartPeriodQ10[k] + TRUNC_DIV((ksPeriodQ10[k] - ksStartPeriodQ10[k]) * slidePermil, 1000);
+          }
+          IF (chirpEnv14[k] > 128 && slideSamples == 0) {
+            LET chScale = FLOOR_DIV_POW2(FLOOR_DIV_POW2(chirpEnv14[k], 16) * velQ10, 1024);
+            SET curPerQ10 = curPerQ10 - TRUNC_DIV(curPerQ10 * chScale, 620000);
+            SET chirpEnv14[k] = FLOOR_DIV_POW2(chirpEnv14[k] * 14650, 16384);
+          }
+          IF (vibPpm != 0) {
+            SET curPerQ10 = curPerQ10 - TRUNC_DIV(curPerQ10 * vibPpm, 122880);
+          }
+          SET curPerQ10 = CLAMP_INT(curPerQ10, 8192, 2000 * 1024);
+
+          LET dIntV = MAX_INT(2, FLOOR_DIV_POW2(curPerQ10 - 512, 1024));
+          LET deltaVQ10 = curPerQ10 - dIntV * 1024;
+          LET thCoeffV10 = hasThCoeffFn ? wgCore.thiranCoeffQ10(deltaVQ10) : TRUNC_DIV((1024 - deltaVQ10) * 1024, 1024 + deltaVQ10);
+          LET beta10 = ksBridgeBeta10[k];
+          LET rVm1 = ringVk[(wPtrV - dIntV + 1) & rMaskK];
+          LET rV0 = ringVk[(wPtrV - dIntV) & rMaskK];
+          LET rVp1 = ringVk[(wPtrV - dIntV - 1) & rMaskK];
+          LET brV = hasBridgeFn
+            ? wgCore.stepBridgeFir3SymQ10(rVm1, rV0, rVp1, beta10)
+            : TRUNC_DIV(beta10 * (rVm1 + rVp1) + (1024 - beta10 * 2) * rV0, 1024);
+          LET delV = hasThStepFn
+            ? wgCore.stepThiranAllpassQ10(brV, ksPrevBrV[k], ksFracApV[k], thCoeffV10)
+            : (ksPrevBrV[k] + TRUNC_DIV(thCoeffV10 * (brV - ksFracApV[k]), 1024));
+          SET ksPrevBrV[k] = brV;
+          SET ksFracApV[k] = delV;
+
+          LET pluckInject = 0;
+          IF (ksPluckDrive14[k] > 64) {
+            SET rngPick = prngPort.stepFwd(rngPick);
+            LET pNoise = (prngOps.mixU32(rngPick) & 2047) - 1024;
+            SET ksNoiseLp[k] = ksNoiseLp[k] + FLOOR_DIV_POW2((pNoise - ksNoiseLp[k]) * (isPalm ? 280 : 410), 1024);
+            SET pluckInject = TRUNC_DIV(ksNoiseLp[k] * FLOOR_DIV_POW2(ksPluckDrive14[k], 16) * (isPalm ? 200 : (isLegato ? 95 : 240)), 1048576);
+            SET ksPluckDrive14[k] = FLOOR_DIV_POW2(ksPluckDrive14[k] * (isPalm ? 15050 : 15480), 16384);
+          }
+
+          LET bodySigV = delV;
+          IF (bodySigV < -420 && !isCleanTopology) {
+            SET bodySigV = -420 + TRUNC_DIV((bodySigV + 420) * 680, 680 - (bodySigV + 420));
+          }
+          LET nextV = CLAMP_INT(TRUNC_DIV(bodySigV * ksGain14V[k], 16384) + pluckInject, -2400, 2400);
+          SET ringVk[wPtrV] = nextV;
+          SET ksPtrV[k] = (wPtrV + 1) & rMaskK;
+
+          LET tapLag = MAX_INT(2, TRUNC_DIV(dIntV * ksPickTapRatio10[k], 1024));
+          LET coilFluxV = TRUNC_DIV(ringVk[wPtrV] + ringVk[(wPtrV - 1) & rMaskK] * 2 + ringVk[(wPtrV - 2) & rMaskK], 4);
+          LET tapV1 = TRUNC_DIV(ringVk[(wPtrV - tapLag) & rMaskK] + ringVk[(wPtrV - tapLag - 1) & rMaskK], 2);
+          LET pickupSigV = 0;
+          IF (effCoil == 0) {
+            LET bobSpan = MAX_INT(1, FLOOR_DIV_POW2(tapLag, 4));
+            LET tapV2 = ringVk[(wPtrV - tapLag - bobSpan) & rMaskK];
+            LET combHumbuck = coilFluxV - TRUNC_DIV(tapV1 * 320 + tapV2 * 240, 1024);
+            SET pickupSigV = TRUNC_DIV(delV * 720 + combHumbuck * 360, 1024);
+          } ELIF (effCoil == 2) {
+            LET tapMid = ringVk[(wPtrV - MAX_INT(2, FLOOR_DIV_POW2(tapLag * 3, 4))) & rMaskK];
+            LET combQuack = coilFluxV - TRUNC_DIV((tapV1 + tapMid) * 290, 1024);
+            SET pickupSigV = TRUNC_DIV(delV * 685 + combQuack * 395, 1024);
+          } ELSE {
+            LET combNeck = coilFluxV - TRUNC_DIV(tapV1 * 510, 1024);
+            SET pickupSigV = TRUNC_DIV(delV * 755 + combNeck * 325, 1024);
+          }
+
+          LET pickupSigH = pickupSigV;
+          IF (useDualTake && ringHk) {
+            LET wPtrH = ksPtrH[k] & rMaskK;
+            LET splitDiv = gwCfg.doubleTrackMode == 3 ? 2048 : 4096;
+            LET microSplitQ10 = gwCfg.doubleTrackMode >= 2 ? MAX_INT(1, FLOOR_DIV_POW2(curPerQ10, splitDiv)) : 0;
+            LET perHQ10 = MAX_INT(8192, curPerQ10 - microSplitQ10);
+            LET dIntH = MAX_INT(2, FLOOR_DIV_POW2(perHQ10 - 512, 1024));
+            LET deltaHQ10 = perHQ10 - dIntH * 1024;
+            LET thCoeffH10 = TRUNC_DIV((1024 - deltaHQ10) * 1024, 1024 + deltaHQ10);
+            LET betaH10 = CLAMP_INT(beta10 - 8, 14, 240);
+            LET centerWH10 = 1024 - betaH10 * 2;
+            LET rHm1 = ringHk[(wPtrH - dIntH + 1) & rMaskK];
+            LET rH0 = ringHk[(wPtrH - dIntH) & rMaskK];
+            LET rHp1 = ringHk[(wPtrH - dIntH - 1) & rMaskK];
+            LET brH = TRUNC_DIV(betaH10 * (rHm1 + rHp1) + centerWH10 * rH0, 1024);
+            LET delH = ksPrevBrH[k] + TRUNC_DIV(thCoeffH10 * (brH - ksFracApH[k]), 1024);
+            SET ksPrevBrH[k] = brH;
+            SET ksFracApH[k] = delH;
+            LET nextH = CLAMP_INT(TRUNC_DIV(delH * ksGain14H[k], 16384) + TRUNC_DIV(pluckInject, 2), -2400, 2400);
+            SET ringHk[wPtrH] = nextH;
+            SET ksPtrH[k] = (wPtrH + 1) & rMaskK;
+            LET tapLagH = MAX_INT(2, TRUNC_DIV(dIntH * MIN_INT(512, ksPickTapRatio10[k] + 32), 1024));
+            LET tapH1 = ringHk[(wPtrH - tapLagH) & rMaskK];
+            SET pickupSigH = TRUNC_DIV(delH * 725 + (nextH - TRUNC_DIV(tapH1 * 480, 1024)) * 355, 1024);
+          }
+
+          LET sympChunk = 0;
+          IF (ksSympEnv14[k] > 64) {
+            SET ksSympPh24[k] = (ksSympPh24[k] + ksSympInc24[k]) & 16777215;
+            LET pSymp14 = SHR_U32(ksSympPh24[k], 10) & 16383;
+            LET sympWave = FLOOR_DIV_POW2(sin16384Q10Gw(pSymp14) * 740 + sin16384Q10Gw((pSymp14 * 2) & 16383) * 284, 1024);
+            SET sympChunk = TRUNC_DIV(sympWave * FLOOR_DIV_POW2(ksSympEnv14[k], 16) * (isPalm ? 220 : 105), 1048576);
+            SET ksSympEnv14[k] = FLOOR_DIV_POW2(ksSympEnv14[k] * 16290, 16384);
+          }
+
+          LET strTauSamples = isCleanTopology
+            ? (78000 + sustainComp * 18000)
+            : (23500 + sustainComp * 8500);
+          LET strTauHSamples = TRUNC_DIV(strTauSamples * 138, 100);
+          SET strEnv20[k] = MAX_INT(0, strEnv20[k] - MAX_INT(1, TRUNC_DIV(strEnv20[k], strTauSamples)));
+          SET strEnvH20[k] = MAX_INT(0, strEnvH20[k] - MAX_INT(1, TRUNC_DIV(strEnvH20[k], strTauHSamples)));
+          IF (ksAttackCrest14[k] > 32) {
+            SET ksAttackCrest14[k] = FLOOR_DIV_POW2(ksAttackCrest14[k] * (isPalm ? 16180 : 16316), 16384);
+          }
+          LET envV10 = FLOOR_DIV_POW2(strEnv20[k], 1024);
+          LET envH10 = FLOOR_DIV_POW2(strEnvH20[k], 1024);
+          LET sustainTail10 = FLOOR_DIV_POW2(envV10 * 640 + envH10 * 384, 1024);
+          IF (sustainTail10 > maxStrTail10) {
+            SET maxStrTail10 = sustainTail10;
+          }
+
+          LET preJackEnv10 = isCleanTopology
+            ? (825 + FLOOR_DIV_POW2(sustainTail10 * 235, 1024))
+            : (265 + FLOOR_DIV_POW2(sustainTail10 * 715, 1024) + FLOOR_DIV_POW2(FLOOR_DIV_POW2(ksAttackCrest14[k], 16) * (isPalm ? 530 : 465), 1024));
+          LET effAtk10 = residualCarry10 > 0 ? MAX_INT(residualCarry10, vAtk10) : vAtk10;
+          LET velScale10 = 440 + FLOOR_DIV_POW2(velQ10 * 640, 1024);
+
+          IF (useDualTake && takeRDelayRing) {
+            LET rawTakeL = TRUNC_DIV((FLOOR_DIV_POW2(pickupSigV * 740 + pickupSigH * 300, 1024) + sympChunk) * velScale10, 1024);
+            LET rawTakeRNow = TRUNC_DIV((FLOOR_DIV_POW2(pickupSigH * 740 + pickupSigV * 300, 1024) + FLOOR_SHR1(sympChunk)) * velScale10, 1024);
+            LET sigLPre = FLOOR_DIV_POW2(TRUNC_DIV(rawTakeL * preJackEnv10, 1024) * effAtk10, 1024);
+            LET sigRPre = FLOOR_DIV_POW2(TRUNC_DIV(rawTakeRNow * preJackEnv10, 1024) * effAtk10, 1024);
+            IF (k == 0) {
+              LET delayedR = takeRDelayRing[(takeRDelayPtr + 512 - doubleTrackDelaySmp) & 511];
+              SET takeRDelayRing[takeRDelayPtr] = sigRPre;
+              SET takeRDelayPtr = (takeRDelayPtr + 1) & 511;
+              SET sumL = sumL + sigLPre;
+              SET sumR = sumR + (localI >= doubleTrackDelaySmp ? delayedR : FLOOR_DIV_POW2(sigRPre * residualCarry10, 1024));
+            } ELSE {
+              SET sumL = sumL + sigLPre;
+              SET sumR = sumR + sigRPre;
+            }
+          } ELSE {
+            LET rawMono = TRUNC_DIV((pickupSigV + sympChunk) * velScale10, 1024);
+            LET wireMono = FLOOR_DIV_POW2(TRUNC_DIV(rawMono * preJackEnv10, 1024) * effAtk10, 1024);
+            SET sumL = sumL + wireMono;
+            SET sumR = sumR + wireMono;
+          }
+        }
+
+        LET avgL = TRUNC_DIV(sumL * 1024, normDiv);
+        LET avgR = TRUNC_DIV(sumR * 1024, normDiv);
+        LET pickAtk10 = i < 16 ? TRUNC_DIV(i * 1024, 16) : 1024;
+        LET monoTransient = 0;
+        IF (pickSnap14 > 64) {
+          SET rngPick = prngPort.stepFwd(rngPick);
+          LET mixedPick = prngOps.mixU32(rngPick);
+          LET rawPick = FLOOR_DIV_POW2(((mixedPick & 1023) - 512) * FLOOR_DIV_POW2(pickSnap14, 16), 1024);
+          LET pickDiff = rawPick - pickPrev;
+          SET pickPrev = rawPick;
+          SET pickBp = pickBp + FLOOR_DIV_POW2((pickDiff - pickBp) * 235, 1024);
+          LET scrapeBase = gwCfg.pickMaterial == 0 ? 78 : (isCleanClassAChord ? 98 : (pickAngle == 1 ? 118 : (132 + gwCfg.pickMaterial * 14)));
+          LET scrapeGain = FLOOR_DIV_POW2(scrapeBase * velQ10, 1024);
+          SET monoTransient = monoTransient + FLOOR_DIV_POW2(FLOOR_DIV_POW2(pickBp * scrapeGain, 1024) * pickAtk10, 1024);
+          IF (!isCleanClassAChord && !isLegato && pickSnap14 > 256) {
+            LET ppGain = FLOOR_DIV_POW2((isPalm ? 90 : 128) * velQ10, 1024);
+            SET postPickQ10[i] = FLOOR_DIV_POW2(FLOOR_DIV_POW2(pickBp * ppGain, 1024) * pickAtk10, 1024);
+          }
+          SET pickSnap14 = FLOOR_DIV_POW2(pickSnap14 * 15360, 16384);
+        }
+        IF (woodSnap14 > 64) {
+          SET woodPh = (woodPh + TRUNC_DIV(258 * 16384, SAMPLE_RATE)) & 16383;
+          LET woodSin = sin16384Q10Gw(woodPh);
+          LET woodHit = FLOOR_DIV_POW2(FLOOR_DIV_POW2(woodSin * FLOOR_DIV_POW2(woodSnap14, 16), 1024) * FLOOR_DIV_POW2(185 * velQ10, 1024), 1024);
+          SET monoTransient = monoTransient + FLOOR_DIV_POW2(woodHit * pickAtk10, 1024);
+          SET woodSnap14 = FLOOR_DIV_POW2(woodSnap14 * 16090, 16384);
+        }
+
+        CALL stepSvfLocalQ10Gw(avgL, bodyWoodSvf, 56, 620);
+        LET bodyWarmL = avgL + FLOOR_DIV_POW2(bodyWoodSvf.bp * bodyWoodGain, 1024) + monoTransient;
+        LET bodyWarmR = avgR + FLOOR_DIV_POW2(bodyWoodSvf.bp * bodyWoodGain, 1024) + monoTransient;
+        SET cableLpL = cableLpL + FLOOR_DIV_POW2((bodyWarmL - cableLpL) * cableCutQ10, 1024);
+        CALL stepSvfLocalQ10Gw(cableLpL, pickupLcSvfL, lcFreqQ10, lcDampQ10);
+        LET outJL = cableLpL + FLOOR_DIV_POW2(pickupLcSvfL.bp * lcPeakGain, 1024);
+        LET outJR = outJL;
+        IF (useDualTake) {
+          SET cableLpR = cableLpR + FLOOR_DIV_POW2((bodyWarmR - cableLpR) * cableCutQ10, 1024);
+          CALL stepSvfLocalQ10Gw(cableLpR, pickupLcSvfR, MIN_INT(420, lcFreqQ10 + 4), lcDampQ10);
+          SET outJR = cableLpR + FLOOR_DIV_POW2(pickupLcSvfR.bp * lcPeakGain, 1024);
+        }
+        SET jackL[i] = outJL;
+        SET jackR[i] = outJR;
+        SET tailEnv10[i] = maxStrTail10;
+        LET mpk = MAX_INT(ABS_INT(outJL), ABS_INT(outJR));
+        IF (mpk > peakQ10) {
+          SET peakQ10 = mpk;
+        }
+      }
+
+      RETURN {
+        jackL: jackL,
+        jackR: jackR,
+        tailEnv10: tailEnv10,
+        postPickQ10: postPickQ10,
+        useDualTake: useDualTake,
+        peakQ10: CLEAN_ZERO(peakQ10)
+      };
+    }
+  }
+
+  > gradient measureAutocorrCentsErrorTenths (params: ["pcmBuf", "startSample", "endSample", "targetFreqTenths"], role: "diverge_view") {
+    = MESH {
+      LET s0 = MAX_INT(0, TRUNC_INT(startSample || 0));
+      LET s1 = MIN_INT(pcmBuf.length, TRUNC_INT(endSample || pcmBuf.length));
+      LET expLagQ10 = TRUNC_DIV(SAMPLE_RATE * 10 * 1024 + FLOOR_SHR1(targetFreqTenths), targetFreqTenths);
+      LET centerLag = MAX_INT(8, FLOOR_DIV_POW2(expLagQ10 + 512, 1024));
+      LET minLag = MAX_INT(6, centerLag - MAX_INT(4, FLOOR_DIV_POW2(centerLag, 8)));
+      LET maxLag = MIN_INT(s1 - s0 - 64, centerLag + MAX_INT(4, FLOOR_DIV_POW2(centerLag, 8)));
+      IF (maxLag <= minLag + 2) {
+        RETURN 9999;
+      }
+
+      LET winLen = MIN_INT(4096, s1 - s0 - maxLag - 2);
+      IF (winLen < 512) {
+        RETURN 9999;
+      }
+      LET bestLag = centerLag;
+      LET bestCorr = -9007199254740991;
+      LET corrByOff = NEW_ARRAY(maxLag - minLag + 1);
+
+      FOR lag IN minLag ..= maxLag {
+        LET corr = 0;
+        FOR n IN 0 ..< winLen STEP 2 {
+          LET a = pcmBuf[s0 + n];
+          LET b = pcmBuf[s0 + n + lag];
+          SET corr = corr + a * b;
+        }
+        SET corrByOff[lag - minLag] = corr;
+        IF (corr > bestCorr) {
+          SET bestCorr = corr;
+          SET bestLag = lag;
+        }
+      }
+
+      LET fracQ10 = 0;
+      IF (bestLag > minLag && bestLag < maxLag) {
+        LET cPrev = corrByOff[bestLag - 1 - minLag];
+        LET cZero = corrByOff[bestLag - minLag];
+        LET cNext = corrByOff[bestLag + 1 - minLag];
+        LET denom = cPrev - 2 * cZero + cNext;
+        IF (denom < 0) {
+          SET fracQ10 = CLAMP_INT(TRUNC_DIV((cPrev - cNext) * 512, denom), -512, 512);
+        }
+      }
+      LET measLagQ10 = bestLag * 1024 + fracQ10;
+      LET diffQ10 = expLagQ10 - measLagQ10;
+      RETURN CLEAN_ZERO(TRUNC_DIV(diffQ10 * 17312, MAX_INT(1, measLagQ10)));
+    }
+  }
+
+  ! breaker gw1_pitch_lock_and_keyspace_proofs {
+    runtime_checks {
+      LET testCodes = [GW1_BASE, GW1_BASE + 1365, GW1_BASE + 2730, GW1_BASE + GW1_SPAN - 1];
+      FOR p IN 0 ..< GW_PRESETS_6.length {
+        CALL testCodes.push(encodeGw12(GW_PRESETS_6[p].spec));
+      }
+      FOR ti IN 0 ..< testCodes.length {
+        LET tc = testCodes[ti];
+        LET dec = decodeGw12(tc);
+        ASSERT(dec.code == tc && encodeGw12(dec) == tc);
+      }
+
+      LET baseCode = encodeGw12(GW_PRESETS_6[0].spec);
+      LET cleanHex = packPatchHex(baseCode);
+      LET rawHex = cleanHex.slice(3);
+      LET origBytes = NEW_U8(4);
+      FOR bi IN 0 ..< 4 {
+        SET origBytes[bi] = PARSE_INT16(rawHex.slice(bi * 2, bi * 2 + 2)) & 255;
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mut = FROM_U8(origBytes);
+        LET bIdx = SHR_U32(bit, 3);
+        SET mut[bIdx] = mut[bIdx] ^ SHL_I32(1, 7 - (bit & 7));
+        LET mutHex = "GW1" + byteToHex2Gw(mut[0]) + byteToHex2Gw(mut[1]) + byteToHex2Gw(mut[2]) + byteToHex2Gw(mut[3]);
+        LET healed = unpackPatchHex(mutHex);
+        ASSERT(healed.valid == 1 && healed.healed == 1 && healed.code == baseCode && healed.flippedBit == bit);
+      }
+
+      LET hrvA = harvestToneDescriptor("Lavier Fender Stratocaster B3 Clean Dry Specimen 12/24", 123456789);
+      LET serA = JSON_ENCODE(hrvA).toLowerCase();
+      ASSERT(serA.indexOf("lavier") < 0 && serA.indexOf("fender") < 0 && serA.indexOf("stratocaster") < 0 && serA.indexOf("b3") < 0);
+
+      LET s0 = 2654435769;
+      LET s1 = prngPort.stepFwd(s0);
+      ASSERT(TO_U32(prngPort.stepRev(s1)) == TO_U32(s0));
+      LET hrv1 = harvestToneDescriptor(" studio guitar ", s0);
+      LET hrv2 = harvestToneDescriptor(" studio guitar ", s1);
+      ASSERT(!(hrv1.code == hrv2.code && hrv1.nextSeedU32 == hrv2.nextSeedU32));
+
+      LET pitchSet = [1100, 1648, 2469, 3296, 4400, 6593, 8800];
+      LET woodSet = [0, 2];
+      FOR wi IN 0 ..< woodSet.length {
+        LET gCode = encodeGw12({
+          stringGauge: 1,
+          pickMaterial: 2,
+          bridgeWoodDamp: woodSet[wi],
+          pickupCoilVoicing: 0,
+          doubleTrackMode: 1,
+          sympatheticCoupling: 0
+        });
+        FOR pi IN 0 ..< pitchSet.length {
+          LET fT = pitchSet[pi];
+          LET jack = renderGuitarJackQ10([fT], 16000, gCode, { isDrivenCart: true, velQ10: 900 });
+          ASSERT(jack.peakQ10 > 50);
+          LET errTenths = ABS_INT(measureAutocorrCentsErrorTenths(jack.jackL, 2800, 14500, fT));
+          ASSERT(errTenths <= 25);
+        }
+      }
+
+      LET badCode = false;
+      TRY { CALL encodeGw12(81920); } CATCH (e1) { SET badCode = e1 INSTANCEOF RangeError; }
+      ASSERT(badCode);
+
+      LET badNegZ = false;
+      TRY { CALL decodeGw12(NEG_ZERO_PROBE()); } CATCH (e2) { SET badNegZ = e2 INSTANCEOF RangeError; }
+      ASSERT(badNegZ);
+
+      LET badHex = false;
+      TRY { CALL unpackAndHealPatchHex("ZZ900000000"); } CATCH (e3) { SET badHex = e3 INSTANCEOF RangeError; }
+      ASSERT(badHex);
+    }
+  }
+  SEAL LEN:48569 | BLK:256 | CRC16:0x649B | F257:109 | F65537:15035 | ECC62:9RP36P5R0DZ5Cs45wV2NW2I89F50UuGNlFBnCLF6bs2zE7vCAqC70n8RyETi5gM2B88RDGlGFRxEzSD7M9QS8eMGBt7YlGQ19fF7Dw8s76V88eP5iyD91FjyFG5Blo3Xe5Xj0DP7ISAh41xbCnXGE04CJA6m5itBDB01K3Cr2Ei22864e9Wt9ewA8l9PO4TZGMCGAp16Z6F30K99QJ8y5CTN19FEz3C8J9uBEvUDPMCml54FEUP1afEYb5AN1ki8Vn0XL1GF7is5am77S4FCDrW79E1oh4Ej0XU4Lp9xdC7T6Tt8qi0ed2zx0wF4qeDqEA773OMAxfEyv50X1Qo4ygG257xIFIa1LA4Tq2xY4UjDqxAy50Pu9r40nkAP5GMs6Bg9BJ3VRElZ336A8RCYQAdPCcy916FnTDuZ9Mt6aN6ZyFikG6G8TjA3V8QhGlG4OV4BwBsS77PFTF1509FY9jw83dEkN9Ag3cGFew3FW7T28UE2ns4BJEma9CgC7bF8i42tDAM3wA3Jo1lGCFa6Hi8SC8NhAH75oIFAR6vZEWZ4LbFDo1r6C9F8bR
+}

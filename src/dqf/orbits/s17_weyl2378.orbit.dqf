@@ -1,0 +1,17 @@
+# Atom 14: [S17] Pell-Involutive Weyl(-1, 1) Step on Z/2378Z ((985*k + 408) % 2378 <-> (985*kNext + 2) % 2378)
+ORBIT dqf.orbit.s17_weyl2378
+  RAIL        u27_mul_rail
+  POLARITY    -1
+  ROSETTA     S17
+  DATUM       (54794158)
+
+  CLAMP_IN    | Wk: u27 | GROUND R
+  CLAMP_OUT   | WkOut: u27 | GROUND R
+
+  GUARD_FWD   IN_WINDOW(Wk, R, R + 2377) ELSE BREAKER FUSE
+  OP_FWD      WkOut = WEYL2378_FWD(Wk, R)
+
+  GUARD_REV   IN_WINDOW(WkOut, R, R + 2377) ELSE BREAKER FUSE
+  OP_REV      Wk = WEYL2378_REV(WkOut, R)
+  SEAL LEN:512 | BLK:256 | CRC16:0xA6EC | F257:130 | F65537:20635 | ECC62:4ELGFM
+END

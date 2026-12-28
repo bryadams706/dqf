@@ -1,6 +1,6 @@
 -- ============================================================================
--- src/dqf/l02_tape.cart.dqf — Bijective 4-Quadrant [L02] (P0..P7) Syracuse Codec
--- Brick: dqf.l02_tape -> src/l02_tape.js
+-- src/dqf/l02_tape.cart.dqf — Bijective 4-Quadrant [L02] (P0..P7) Codec (v3)
+-- Brick: dqf.l02_tape -> src/l02_tape.js (RAW_BLOCK == 0, Regex == 0)
 -- ============================================================================
 
 CARTRIDGE dqf.l02_tape (
@@ -32,209 +32,294 @@ CARTRIDGE dqf.l02_tape (
   @ anchor datum #@(0, 0) [0, 0]
 
   ^ incline CEIL_SQ53 : int[1..94906265] = 94906265;
+  ^ incline CEIL_MUL53 : int[1..54794158] = 54794158;
+  ^ incline HALF_CH_P0 : int[1..27397079] = 27397079;
   ^ incline PREIMAGE_CACHE : table = {};
 
   > gradient stepFwd53Raw (params: ["aIn", "bIn"], role: "reversible_fwd", export: false) {
-    % LEVER {{{
-      if (Math.abs(aIn) > CEIL_SQ53 || Math.abs(bIn) > CEIL_SQ53) {
-        throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepFwd53Raw.");
+    % LEVER {
+      IF (ABS_INT(aIn) > CEIL_SQ53 || ABS_INT(bIn) > CEIL_SQ53) {
+        RAISE_RANGE("53-bit ceiling 94,906,265 exceeded in L02 stepFwd53Raw.");
       }
-      if (aIn === 0 && bIn === 0) return [7, 0, 0];
-      if ((aIn & 1) === 0) return [0, cleanZero(bIn), floorShr1(aIn)];
-      var aNeg = aIn < 0 ? 1 : 0;
-      var bLe0 = bIn <= 0 ? 1 : 0;
-      var s = 1 - 2 * (aNeg ^ bLe0);
-      var d0 = 1 ^ (bIn & 1);
-      var op = 1 + (1 - s) + d0;
-      var c = cleanZero(s * bIn - floorShr1(aIn));
-      var d = floorShr1(s * aIn - bIn + 1);
-      return [op, c, d];
-    }}}
+      IF (aIn == 0 && bIn == 0) {
+        RETURN [7, 0, 0];
+      }
+      IF ((aIn & 1) == 0) {
+        IF (ABS_INT(aIn) <= CEIL_MUL53 && ABS_INT(bIn) <= CEIL_MUL53) {
+          LET p0Ch = STEP_CHAMBER_FWD(p0_bus, [aIn, bIn]);
+          RETURN [0, p0Ch[0], p0Ch[1]];
+        }
+        RETURN [0, CLEAN_ZERO(bIn), FLOOR_SHR1(aIn)];
+      }
+      IF (ABS_INT(aIn) <= CEIL_MUL53 && ABS_INT(bIn) <= CEIL_MUL53) {
+        RETURN STEP_CHAMBER_FWD(odd_bus, [aIn, bIn]);
+      }
+      LET aNeg = aIn < 0 ? 1 : 0;
+      LET bLe0 = bIn <= 0 ? 1 : 0;
+      LET s = 1 - 2 * (aNeg ^ bLe0);
+      LET d0 = 1 ^ (bIn & 1);
+      LET op = 1 + (1 - s) + d0;
+      LET c = CLEAN_ZERO(s * bIn - FLOOR_SHR1(aIn));
+      LET d = FLOOR_SHR1(s * aIn - bIn + 1);
+      RETURN [op, c, d];
+    }
   }
 
   > gradient stepRev53Raw (params: ["op", "c53", "d53"], role: "reversible_rev", export: false) {
-    % LEVER {{{
-      if (Math.abs(c53) > CEIL_SQ53 || Math.abs(d53) > CEIL_SQ53) {
-        throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepRev53Raw.");
+    % LEVER {
+      IF (ABS_INT(c53) > CEIL_SQ53 || ABS_INT(d53) > CEIL_SQ53) {
+        RAISE_RANGE("53-bit ceiling 94,906,265 exceeded in L02 stepRev53Raw.");
       }
-      if (op === 0) return [cleanZero(2 * d53), cleanZero(c53)];
-      if (op >= 1 && op <= 4) {
-        var idx = op - 1, s = idx < 2 ? 1 : -1, d0 = idx & 1;
-        var u = 2 * c53 - 1, v = 2 * d53 - d0;
-        return [cleanZero(u + 2 * v * s), cleanZero(u * s + v)];
+      IF (op == 0) {
+        IF (ABS_INT(c53) <= CEIL_MUL53 && ABS_INT(d53) <= HALF_CH_P0) {
+          RETURN STEP_CHAMBER_REV(p0_bus, [c53, d53]);
+        }
+        RETURN [CLEAN_ZERO(2 * d53), CLEAN_ZERO(c53)];
       }
-      if (op === 5) return [cleanZero(3 * c53 + 4 * d53), cleanZero(2 * c53 + 3 * d53)];
-      if (op === 6) return [cleanZero(c53 + 2 * d53), cleanZero(c53 + d53)];
-      if (op === 7) return [0, 0];
-      throw new Error("Illegal L02 opcode P" + op);
-    }}}
+      IF (op >= 1 && op <= 4) {
+        LET idx = op - 1;
+        LET s = idx < 2 ? 1 : -1;
+        LET d0 = idx & 1;
+        LET u = 2 * c53 - 1;
+        LET v = 2 * d53 - d0;
+        RETURN [CLEAN_ZERO(u + 2 * v * s), CLEAN_ZERO(u * s + v)];
+      }
+      IF (op == 5) {
+        RETURN [CLEAN_ZERO(3 * c53 + 4 * d53), CLEAN_ZERO(2 * c53 + 3 * d53)];
+      }
+      IF (op == 6) {
+        RETURN [CLEAN_ZERO(c53 + 2 * d53), CLEAN_ZERO(c53 + d53)];
+      }
+      IF (op == 7) {
+        RETURN [0, 0];
+      }
+      RAISE_ERR("Illegal L02 opcode P" + op);
+    }
   }
 
   > gradient s38ForcedSign53 (params: ["c", "d", "d0"], role: "diverge_view", export: false) {
-    = MESH {{{
-      var u = 2 * c - 1;
-      var v = 2 * d - d0;
-      if (v === 0) return 0;
-      var uPos = u > 0, vPos = v > 0;
-      var au = Math.abs(u), av = Math.abs(v), av2 = 2 * av;
-      if (uPos === vPos) {
-        if (uPos && au >= av && au < av2) return 1;
-        if (!uPos && au > av && au < av2) return 1;
-      } else {
-        if (!uPos && au >= av && au < av2) return -1;
-        if (uPos && au > av && au < av2) return -1;
+    = MESH {
+      LET u = 2 * c - 1;
+      LET v = 2 * d - d0;
+      IF (v == 0) {
+        RETURN 0;
       }
-      return 0;
-    }}}
+      LET uPos = u > 0;
+      LET vPos = v > 0;
+      LET au = ABS_INT(u);
+      LET av = ABS_INT(v);
+      LET av2 = 2 * av;
+      IF (uPos == vPos) {
+        IF (uPos && au >= av && au < av2) {
+          RETURN 1;
+        }
+        IF (!uPos && au > av && au < av2) {
+          RETURN 1;
+        }
+      } ELSE {
+        IF (!uPos && au >= av && au < av2) {
+          RETURN -1;
+        }
+        IF (uPos && au > av && au < av2) {
+          RETURN -1;
+        }
+      }
+      RETURN 0;
+    }
   }
 
   > gradient s38ForcedSignZ (params: ["cIn", "dIn", "d0"], role: "diverge_view", export: false) {
-    = MESH {{{
-      var Z = zintPort.ops;
-      var c = Z.from(cIn), d = Z.from(dIn);
-      var u = c.shl(1).sub(Z.Z1);
-      var v = d.shl(1).sub(d0 === 1 ? Z.Z1 : Z.Z0);
-      if (v.isZero()) return 0;
-      var uPos = u.isPos(), vPos = v.isPos();
-      var au = u.abs(), av = v.abs(), av2 = av.shl(1);
-      if (uPos === vPos) {
-        if (uPos && au.ge(av) && au.lt(av2)) return 1;
-        if (!uPos && au.gt(av) && au.lt(av2)) return 1;
-      } else {
-        if (!uPos && au.ge(av) && au.lt(av2)) return -1;
-        if (uPos && au.gt(av) && au.lt(av2)) return -1;
+    = MESH {
+      LET Z = zintPort.ops;
+      LET c = Z.from(cIn);
+      LET d = Z.from(dIn);
+      LET u = c.shl(1).sub(Z.Z1);
+      LET v = d.shl(1).sub(d0 == 1 ? Z.Z1 : Z.Z0);
+      IF (v.isZero()) {
+        RETURN 0;
       }
-      return 0;
-    }}}
+      LET uPos = u.isPos();
+      LET vPos = v.isPos();
+      LET au = u.abs();
+      LET av = v.abs();
+      LET av2 = av.shl(1);
+      IF (uPos == vPos) {
+        IF (uPos && au.ge(av) && au.lt(av2)) {
+          RETURN 1;
+        }
+        IF (!uPos && au.gt(av) && au.lt(av2)) {
+          RETURN 1;
+        }
+      } ELSE {
+        IF (!uPos && au.ge(av) && au.lt(av2)) {
+          RETURN -1;
+        }
+        IF (uPos && au.gt(av) && au.lt(av2)) {
+          RETURN -1;
+        }
+      }
+      RETURN 0;
+    }
   }
 
   > gradient stepFwd (params: ["pair"], role: "reversible_fwd", primary: "stepFwd", export: false) {
-    % LEVER {{{
-      var aIn = pair[0], bIn = pair[1];
-      var Z = zintPort.ops;
-      if (!Z && typeof aIn === "number" && typeof bIn === "number") {
-        if (Math.abs(aIn) > CEIL_SQ53 || Math.abs(bIn) > CEIL_SQ53) {
-          throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepFwd — attach zint_wasm brick.");
+    % LEVER {
+      LET aIn = pair[0];
+      LET bIn = pair[1];
+      LET Z = zintPort.ops;
+      IF (!Z && TYPEOF(aIn) == "number" && TYPEOF(bIn) == "number") {
+        LET st53 = stepFwd53Raw(aIn, bIn);
+        LET op53 = st53[0];
+        IF (op53 == 7) {
+          RETURN { op: 7, next: [0, 0], note: "P7: #@(0,0) Datum Ground" };
         }
-        if (aIn === 0 && bIn === 0) return { op: 7, next: [0, 0], note: "P7: #@(0,0) Datum Ground" };
-        if ((aIn & 1) === 0) {
-          return { op: 0, next: [cleanZero(bIn), floorShr1(aIn)], note: "P0: /(0,1) -> (b, a>>1)" };
+        IF (op53 == 0) {
+          RETURN { op: 0, next: [st53[1], st53[2]], note: "P0: /(0,1) -> (b, a>>1)" };
         }
-        var aNeg53 = aIn < 0 ? 1 : 0;
-        var bLe0_53 = bIn <= 0 ? 1 : 0;
-        var s53 = 1 - 2 * (aNeg53 ^ bLe0_53);
-        var d0_53 = 1 ^ (bIn & 1);
-        var op53 = 1 + (1 - s53) + d0_53;
-        var c53 = cleanZero(s53 * bIn - floorShr1(aIn));
-        var d53 = floorShr1(s53 * aIn - bIn + 1);
-        return { op: op53, next: [c53, d53], note: "P" + op53 + ": Φ_{" + (s53 > 0 ? "+1" : "-1") + "} (d0=" + d0_53 + ")" };
+        LET sLbl = op53 <= 2 ? "+1" : "-1";
+        LET d0_53 = (op53 - 1) & 1;
+        RETURN { op: op53, next: [st53[1], st53[2]], note: "P" + op53 + ": Φ_{" + sLbl + "} (d0=" + d0_53 + ")" };
       }
-      if (!Z) throw new RangeError("Non-number input in L02 stepFwd requires zint_wasm brick.");
-      var a = Z.from(aIn), b = Z.from(bIn);
-      if (a.isZero() && b.isZero()) return { op: 7, next: [Z.Z0, Z.Z0], note: "P7: #@(0,0) Datum Ground" };
-      if (!a.isOdd()) {
-        return { op: 0, next: [b, a.shr(1)], note: "P0: /(0,1) -> (b, a>>1)" };
+      IF (!Z) {
+        RAISE_RANGE("Non-number input in L02 stepFwd requires zint_wasm brick.");
       }
-      var aNeg = a.isNeg() ? 1 : 0;
-      var bLe0 = (b.isNeg() || b.isZero()) ? 1 : 0;
-      var sNum = 1 - 2 * (aNeg ^ bLe0);
-      var d0 = 1 ^ (b.isOdd() ? 1 : 0);
-      var opCode = 1 + (1 - sNum) + d0;
-      var sb = sNum < 0 ? b.neg() : b;
-      var sa = sNum < 0 ? a.neg() : a;
-      var c = sb.sub(a.shr(1));
-      var d = sa.sub(b).add(Z.Z1).shr(1);
-      return { op: opCode, next: [c, d], note: "P" + opCode + ": Φ_{" + (sNum > 0 ? "+1" : "-1") + "} (d0=" + d0 + ")" };
-    }}}
+      LET a = Z.from(aIn);
+      LET b = Z.from(bIn);
+      IF (a.isZero() && b.isZero()) {
+        RETURN { op: 7, next: [Z.Z0, Z.Z0], note: "P7: #@(0,0) Datum Ground" };
+      }
+      IF (!a.isOdd()) {
+        RETURN { op: 0, next: [b, a.shr(1)], note: "P0: /(0,1) -> (b, a>>1)" };
+      }
+      LET aNeg = a.isNeg() ? 1 : 0;
+      LET bLe0 = (b.isNeg() || b.isZero()) ? 1 : 0;
+      LET sNum = 1 - 2 * (aNeg ^ bLe0);
+      LET d0 = 1 ^ (b.isOdd() ? 1 : 0);
+      LET opCode = 1 + (1 - sNum) + d0;
+      LET sb = sNum < 0 ? b.neg() : b;
+      LET sa = sNum < 0 ? a.neg() : a;
+      LET c = sb.sub(a.shr(1));
+      LET d = sa.sub(b).add(Z.Z1).shr(1);
+      RETURN { op: opCode, next: [c, d], note: "P" + opCode + ": Φ_{" + (sNum > 0 ? "+1" : "-1") + "} (d0=" + d0 + ")" };
+    }
   }
 
   > gradient stepRev (params: ["op", "pair"], role: "reversible_rev", primary: "stepRev", export: false) {
-    % LEVER {{{
-      if (op && typeof op === "object" && pair === undefined) {
-        pair = op.next || op.pair;
-        op = op.op;
+    % LEVER {
+      LET opUse = op;
+      LET pairUse = pair;
+      IF (opUse && TYPEOF(opUse) == "object" && pairUse == undefined) {
+        SET pairUse = opUse.next || opUse.pair;
+        SET opUse = opUse.op;
       }
-      var Z = zintPort.ops;
-      if (!Z && typeof pair[0] === "number" && typeof pair[1] === "number") {
-        var c53 = pair[0], d53 = pair[1];
-        if (Math.abs(c53) > CEIL_SQ53 || Math.abs(d53) > CEIL_SQ53) {
-          throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepRev — attach zint_wasm brick.");
+      LET Z = zintPort.ops;
+      IF (!Z && TYPEOF(pairUse[0]) == "number" && TYPEOF(pairUse[1]) == "number") {
+        LET c53 = pairUse[0];
+        LET d53 = pairUse[1];
+        IF (ABS_INT(c53) > CEIL_SQ53 || ABS_INT(d53) > CEIL_SQ53) {
+          RAISE_RANGE("53-bit ceiling 94,906,265 exceeded in L02 stepRev — attach zint_wasm brick.");
         }
-        if (op === 0) return { prev: [cleanZero(2 * d53), cleanZero(c53)], s38Ok: true };
-        if (op >= 1 && op <= 4) {
-          var idx53 = op - 1, s53 = idx53 < 2 ? 1 : -1, d0_53 = idx53 & 1;
-          var f53 = s38ForcedSign53(c53, d53, d0_53);
-          var u53 = 2 * c53 - 1, v53 = 2 * d53 - d0_53;
-          return { prev: [cleanZero(u53 + 2 * v53 * s53), cleanZero(u53 * s53 + v53)], s38Ok: (f53 === 0 || f53 === s53) };
+        IF (opUse == 0) {
+          RETURN { prev: stepRev53Raw(0, c53, d53), s38Ok: true };
         }
-        if (op === 5) return { prev: [cleanZero(3 * c53 + 4 * d53), cleanZero(2 * c53 + 3 * d53)], s38Ok: true };
-        if (op === 6) return { prev: [cleanZero(c53 + 2 * d53), cleanZero(c53 + d53)], s38Ok: true };
-        if (op === 7) return { prev: [0, 0], s38Ok: true };
-        throw new Error("Illegal L02 opcode P" + op);
+        IF (opUse >= 1 && opUse <= 4) {
+          LET idx53 = opUse - 1;
+          LET s53 = idx53 < 2 ? 1 : -1;
+          LET d0_53 = idx53 & 1;
+          LET f53 = s38ForcedSign53(c53, d53, d0_53);
+          LET candPrev = stepRev53Raw(opUse, c53, d53);
+          RETURN { prev: candPrev, s38Ok: (f53 == 0 || f53 == s53) };
+        }
+        IF (opUse >= 5 && opUse <= 7) {
+          RETURN { prev: stepRev53Raw(opUse, c53, d53), s38Ok: true };
+        }
+        RAISE_ERR("Illegal L02 opcode P" + opUse);
       }
-      if (!Z) throw new RangeError("Non-number input in L02 stepRev requires zint_wasm brick.");
-      var c = Z.from(pair[0]), d = Z.from(pair[1]);
-      if (op === 0) return { prev: [d.shl(1), c], s38Ok: true };
-      if (op >= 1 && op <= 4) {
-        var idx = op - 1, sNum = idx < 2 ? 1 : -1, d0 = idx & 1;
-        var forced = s38ForcedSignZ(c, d, d0);
-        var u = c.shl(1).sub(Z.Z1);
-        var v = d.shl(1).sub(d0 === 1 ? Z.Z1 : Z.Z0);
-        var prod = Z.mulZ2([u, v], [Z.Z1, Z.fromNum(sNum)]);
-        return { prev: prod, s38Ok: (forced === 0 || forced === sNum) };
+      IF (!Z) {
+        RAISE_RANGE("Non-number input in L02 stepRev requires zint_wasm brick.");
       }
-      if (op === 5) return { prev: Z.mulZ2([c, d], [Z.fromNum(3), Z.Z2]), s38Ok: true };
-      if (op === 6) return { prev: Z.mulZ2([c, d], [Z.Z1, Z.Z1]), s38Ok: true };
-      if (op === 7) return { prev: [Z.Z0, Z.Z0], s38Ok: true };
-      throw new Error("Illegal L02 opcode P" + op);
-    }}}
+      LET c = Z.from(pairUse[0]);
+      LET d = Z.from(pairUse[1]);
+      IF (opUse == 0) {
+        RETURN { prev: [d.shl(1), c], s38Ok: true };
+      }
+      IF (opUse >= 1 && opUse <= 4) {
+        LET idx = opUse - 1;
+        LET sNum = idx < 2 ? 1 : -1;
+        LET d0 = idx & 1;
+        LET forced = s38ForcedSignZ(c, d, d0);
+        LET u = c.shl(1).sub(Z.Z1);
+        LET v = d.shl(1).sub(d0 == 1 ? Z.Z1 : Z.Z0);
+        LET prod = Z.mulZ2([u, v], [Z.Z1, Z.fromNum(sNum)]);
+        RETURN { prev: prod, s38Ok: (forced == 0 || forced == sNum) };
+      }
+      IF (opUse == 5) {
+        RETURN { prev: Z.mulZ2([c, d], [Z.fromNum(3), Z.Z2]), s38Ok: true };
+      }
+      IF (opUse == 6) {
+        RETURN { prev: Z.mulZ2([c, d], [Z.Z1, Z.Z1]), s38Ok: true };
+      }
+      IF (opUse == 7) {
+        RETURN { prev: [Z.Z0, Z.Z0], s38Ok: true };
+      }
+      RAISE_ERR("Illegal L02 opcode P" + opUse);
+    }
   }
 
   > gradient encodeFull (params: ["aIn", "bIn", "recordTrace"], role: "bijective_codec") {
-    $ becklin {{{
-      var Z = zintPort.ops;
-      var use53 = !Z && typeof aIn === "number" && typeof bIn === "number";
-      var cur = use53 ? [cleanZero(Math.trunc(aIn)), cleanZero(Math.trunc(bIn))] : [Z.from(aIn), Z.from(bIn)];
-      if (use53 && (Math.abs(cur[0]) > CEIL_SQ53 || Math.abs(cur[1]) > CEIL_SQ53)) {
-        throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 encode — attach zint_wasm brick.");
+    $ becklin {
+      LET Z = zintPort.ops;
+      LET use53 = !Z && TYPEOF(aIn) == "number" && TYPEOF(bIn) == "number";
+      LET cur = use53 ? [TRUNC_INT(aIn), TRUNC_INT(bIn)] : [Z.from(aIn), Z.from(bIn)];
+      IF (use53 && (ABS_INT(cur[0]) > CEIL_SQ53 || ABS_INT(cur[1]) > CEIL_SQ53)) {
+        RAISE_RANGE("53-bit ceiling 94,906,265 exceeded in L02 encode — attach zint_wasm brick.");
       }
-      var ops = [];
-      var trace = recordTrace ? [] : null;
-      var crcV2 = 0, dSnap = 0, lspin = 0;
-      var zeroTouches = [];
-      var oddCore = null;
-      var guard = 0;
+      LET ops = [];
+      LET trace = recordTrace ? [] : null;
+      LET crcV2 = 0;
+      LET dSnap = 0;
+      LET lspin = 0;
+      LET zeroTouches = [];
+      LET oddCore = null;
+      LET guard = 0;
 
-      while (!(use53 ? (cur[0] === 0 && cur[1] === 0) : (cur[0].isZero() && cur[1].isZero())) && guard < 16384) {
-        if (!oddCore && (use53 ? ((cur[0] & 1) !== 0) : cur[0].isOdd())) oddCore = [cur[0], cur[1]];
-        guard++;
-        var before = cur;
-        var st = stepFwd(cur);
-        cur = st.next;
-        ops.push(st.op);
-        if (st.op === 0) crcV2++;
-        else if (st.op >= 1 && st.op <= 4) {
-          dSnap++;
-          if (st.op >= 3) lspin++;
+      WHILE_BOUNDED (!(use53 ? (cur[0] == 0 && cur[1] == 0) : (cur[0].isZero() && cur[1].isZero())) && guard < 16384, 16385) {
+        IF (!oddCore && (use53 ? ((cur[0] & 1) != 0) : cur[0].isOdd())) {
+          SET oddCore = [cur[0], cur[1]];
         }
-        if (trace && trace.length < 256) {
-          trace.push({ step: guard, op: "P" + st.op, before: before, after: cur, note: st.note });
+        SET guard += 1;
+        LET before = cur;
+        LET st = stepFwd(cur);
+        SET cur = st.next;
+        CALL ops.push(st.op);
+        IF (st.op == 0) {
+          SET crcV2 += 1;
+        } ELIF (st.op >= 1 && st.op <= 4) {
+          SET dSnap += 1;
+          IF (st.op >= 3) {
+            SET lspin += 1;
+          }
         }
-        var oneZero = use53
-          ? ((cur[0] === 0 || cur[1] === 0) && !(cur[0] === 0 && cur[1] === 0))
+        IF (trace && trace.length < 256) {
+          CALL trace.push({ step: guard, op: "P" + st.op, before: before, after: cur, note: st.note });
+        }
+        LET oneZero = use53
+          ? ((cur[0] == 0 || cur[1] == 0) && !(cur[0] == 0 && cur[1] == 0))
           : ((cur[0].isZero() || cur[1].isZero()) && !(cur[0].isZero() && cur[1].isZero()));
-        if (oneZero && zeroTouches.length < 4) {
-          zeroTouches.push("@(" + cur[0].toString(10) + "," + cur[1].toString(10) + ")");
+        IF (oneZero && zeroTouches.length < 4) {
+          CALL zeroTouches.push("@(" + cur[0].toString(10) + "," + cur[1].toString(10) + ")");
         }
       }
-      ops.push(7);
-      var reached = use53 ? (cur[0] === 0 && cur[1] === 0) : (cur[0].isZero() && cur[1].isZero());
-      if (trace) {
-        var zZero = use53 ? [0, 0] : [Z.Z0, Z.Z0];
-        trace.push({ step: guard + 1, op: "P7", before: zZero, after: zZero, note: "P7: #@(0,0) Datum Ground" });
+      CALL ops.push(7);
+      LET reached = use53 ? (cur[0] == 0 && cur[1] == 0) : (cur[0].isZero() && cur[1].isZero());
+      IF (trace) {
+        LET zZero = use53 ? [0, 0] : [Z.Z0, Z.Z0];
+        CALL trace.push({ step: guard + 1, op: "P7", before: zZero, after: zZero, note: "P7: #@(0,0) Datum Ground" });
       }
-      if (!oddCore) oddCore = use53 ? [0, 0] : [Z.Z0, Z.Z0];
-      return {
+      IF (!oddCore) {
+        SET oddCore = use53 ? [0, 0] : [Z.Z0, Z.Z0];
+      }
+      RETURN {
         ops: ops,
         crcV2: crcV2,
         dSnap: dSnap,
@@ -245,159 +330,247 @@ CARTRIDGE dqf.l02_tape (
         reachedZero: reached,
         trace: trace
       };
-    }}}
+    }
   }
 
   > gradient decodeFull (params: ["opsIn"], role: "bijective_codec") {
-    $ becklin {{{
-      var list = Array.isArray(opsIn) ? opsIn.slice() : opsIn.ops.slice();
-      if (list.length > 0 && list[list.length - 1] === 7) list.pop();
-      var Z = zintPort.ops;
-      var use53 = !Z;
-      var cur = use53 ? [0, 0] : [Z.Z0, Z.Z0];
-      var s38Violations = 0;
-      var unitOps = 0;
-      for (var i = list.length - 1; i >= 0; i--) {
-        var opCode = list[i];
-        if (opCode >= 5) unitOps++;
-        var r = stepRev(opCode, cur);
-        if (!r.s38Ok) s38Violations++;
-        cur = r.prev;
+    $ becklin {
+      LET list = IS_ARRAY(opsIn) ? opsIn.slice() : opsIn.ops.slice();
+      IF (list.length > 0 && list[list.length - 1] == 7) {
+        CALL list.pop();
       }
-      return {
+      LET Z = zintPort.ops;
+      LET use53 = !Z;
+      LET cur = use53 ? [0, 0] : [Z.Z0, Z.Z0];
+      LET s38Violations = 0;
+      LET unitOps = 0;
+      FOR i DOWN (list.length - 1) ..= 0 {
+        LET opCode = list[i];
+        IF (opCode >= 5) {
+          SET unitOps += 1;
+        }
+        LET r = stepRev(opCode, cur);
+        IF (!r.s38Ok) {
+          SET s38Violations += 1;
+        }
+        SET cur = r.prev;
+      }
+      RETURN {
         a: cur[0],
         b: cur[1],
         pair: cur,
-        s38ZoneOk: s38Violations === 0,
-        s38Canonical: (s38Violations === 0 && unitOps === 0),
+        s38ZoneOk: s38Violations == 0,
+        s38Canonical: (s38Violations == 0 && unitOps == 0),
         s38Violations: s38Violations,
         unitOps: unitOps
       };
-    }}}
+    }
   }
 
   > gradient encodePairToOps (params: ["pair"], role: "bijective_codec", primary: "encode", export: false) {
-    = MESH {{{
-      return encodeFull(pair[0], pair[1], false).ops;
-    }}}
+    = MESH {
+      RETURN encodeFull(pair[0], pair[1], false).ops;
+    }
   }
 
   > gradient decodeOpsToPair (params: ["ops"], role: "bijective_codec", primary: "decode", export: false) {
-    = MESH {{{
-      return decodeFull(ops).pair;
-    }}}
+    = MESH {
+      RETURN decodeFull(ops).pair;
+    }
   }
 
   > gradient formatCompact (params: ["ops"], role: "diverge_view", exportAs: "format") {
-    = MESH {{{
-      if (!ops || !ops.length) return "[P7]";
-      var parts = [], i = 0;
-      while (i < ops.length) {
-        var op = ops[i], run = 1;
-        while (i + run < ops.length && ops[i + run] === op) run++;
-        if (run >= 4) {
-          parts.push("P" + op + "^" + run);
-        } else {
-          for (var k = 0; k < run; k++) parts.push("P" + op);
-        }
-        i += run;
+    = MESH {
+      IF (!ops || !ops.length) {
+        RETURN "[P7]";
       }
-      return "[" + parts.join(", ") + "]";
-    }}}
+      LET parts = [];
+      LET i = 0;
+      WHILE_BOUNDED (i < ops.length, 32768) {
+        LET op = ops[i];
+        LET run = 1;
+        WHILE_BOUNDED ((i + run) < ops.length && ops[i + run] == op, 32768) {
+          SET run += 1;
+        }
+        IF (run >= 4) {
+          CALL parts.push("P" + op + "^" + run);
+        } ELSE {
+          FOR k IN 0 ..< run {
+            CALL parts.push("P" + op);
+          }
+        }
+        SET i += run;
+      }
+      RETURN "[" + parts.join(", ") + "]";
+    }
   }
 
   > gradient parseText (params: ["raw"], role: "diverge_view", exportAs: "parse") {
-    = MESH {{{
-      var s = String(raw || "").trim();
-      if (!s) throw new Error("Empty L02 tape input.");
-      var tokens = s.replace(/^\[|\]$/g, "").split(/[\s,;]+/).filter(Boolean);
-      var ops = [];
-      for (var i = 0; i < tokens.length; i++) {
-        var t = tokens[i].replace(/#.*$/, "");
-        if (!t) continue;
-        var m = /^P?([0-7])(?:\^(\d+))?$/i.exec(t);
-        if (!m) throw new Error("Unrecognized L02 opcode token: " + tokens[i]);
-        var code = parseInt(m[1], 10);
-        var count = m[2] ? parseInt(m[2], 10) : 1;
-        if (count < 1 || count > 16384) throw new Error("Opcode repeat count out of bounds: " + count);
-        for (var c = 0; c < count; c++) ops.push(code);
+    = MESH {
+      LET s = STR_VAL(raw || "").trim();
+      IF (s.length == 0) {
+        RAISE_ERR("Empty L02 tape input.");
       }
-      if (!ops.length) throw new Error("No P0..P7 opcodes found.");
-      if (ops[ops.length - 1] !== 7) ops.push(7);
-      return ops;
-    }}}
+      LET ops = [];
+      LET n = s.length;
+      LET idx = 0;
+      WHILE_BOUNDED (idx < n, 131072) {
+        LET ch = s.charCodeAt(idx);
+        IF (ch <= 32 || ch == 44 || ch == 59 || ch == 91 || ch == 93) {
+          SET idx += 1;
+          CONTINUE;
+        }
+        IF (ch == 35) {
+          WHILE_BOUNDED (idx < n && s.charCodeAt(idx) != 10, 131072) {
+            SET idx += 1;
+          }
+          CONTINUE;
+        }
+        LET tokStart = idx;
+        WHILE_BOUNDED (idx < n, 131072) {
+          LET tc = s.charCodeAt(idx);
+          IF (tc <= 32 || tc == 44 || tc == 59 || tc == 91 || tc == 93 || tc == 35) {
+            BREAK;
+          }
+          SET idx += 1;
+        }
+        LET tok = s.slice(tokStart, idx);
+        LET pPos = 0;
+        LET firstCh = tok.charCodeAt(0);
+        IF (firstCh == 80 || firstCh == 112) {
+          SET pPos = 1;
+        }
+        IF (pPos >= tok.length) {
+          RAISE_ERR("Unrecognized L02 opcode token: " + tok);
+        }
+        LET opCh = tok.charCodeAt(pPos);
+        IF (opCh < 48 || opCh > 55) {
+          RAISE_ERR("Unrecognized L02 opcode token: " + tok);
+        }
+        LET code = opCh - 48;
+        SET pPos += 1;
+        LET count = 1;
+        IF (pPos < tok.length) {
+          IF (tok.charCodeAt(pPos) != 94 || (pPos + 1) >= tok.length) {
+            RAISE_ERR("Unrecognized L02 opcode token: " + tok);
+          }
+          SET pPos += 1;
+          SET count = 0;
+          WHILE_BOUNDED (pPos < tok.length, 64) {
+            LET dc = tok.charCodeAt(pPos);
+            IF (dc < 48 || dc > 57) {
+              RAISE_ERR("Unrecognized L02 opcode token: " + tok);
+            }
+            SET count = count * 10 + (dc - 48);
+            SET pPos += 1;
+          }
+        }
+        IF (count < 1 || count > 16384) {
+          RAISE_ERR("Opcode repeat count out of bounds: " + count);
+        }
+        FOR c IN 0 ..< count {
+          CALL ops.push(code);
+        }
+      }
+      IF (ops.length == 0) {
+        RAISE_ERR("No P0..P7 opcodes found.");
+      }
+      IF (ops[ops.length - 1] != 7) {
+        CALL ops.push(7);
+      }
+      RETURN ops;
+    }
   }
 
   > gradient expandPreimages (params: ["targetCrcIn", "targetDsnapIn"], role: "diverge_view") {
-    = MESH {{{
-      var targetCrc = Math.trunc(targetCrcIn);
-      var targetDsnap = Math.trunc(targetDsnapIn);
-      if (targetCrc < 0 || targetDsnap < 0 || targetCrc + targetDsnap > 14) {
-        throw new RangeError("L02 preimage tree depth must satisfy 0 <= CRC_v2 + D_snap <= 14.");
+    = MESH {
+      LET targetCrc = TRUNC_INT(targetCrcIn);
+      LET targetDsnap = TRUNC_INT(targetDsnapIn);
+      IF (targetCrc < 0 || targetDsnap < 0 || (targetCrc + targetDsnap) > 14) {
+        RAISE_RANGE("L02 preimage tree depth must satisfy 0 <= CRC_v2 + D_snap <= 14.");
       }
-      var cacheKey = targetCrc + ":" + targetDsnap;
-      if (Object.prototype.hasOwnProperty.call(PREIMAGE_CACHE, cacheKey)) return PREIMAGE_CACHE[cacheKey];
+      LET cacheKey = targetCrc + ":" + targetDsnap;
+      IF (HAS_KEY(PREIMAGE_CACHE, cacheKey)) {
+        RETURN PREIMAGE_CACHE[cacheKey];
+      }
 
-      var states = [[0, 0, 0, 0]];
-      var totalSteps = targetCrc + targetDsnap;
-      for (var depth = 0; depth < totalSteps; depth++) {
-        var nextMap = Object.create(null);
-        var nextList = [];
-        for (var i = 0; i < states.length; i++) {
-          var s = states[i];
-          var ca = s[0], cb = s[1], g = s[2], d = s[3];
-          if (g < targetCrc) {
-            var p0 = stepRev53Raw(0, ca, cb);
-            if (p0[0] !== 0 || p0[1] !== 0) {
-              var fw0 = stepFwd53Raw(p0[0], p0[1]);
-              if (fw0[0] === 0 && fw0[1] === ca && fw0[2] === cb) {
-                var k0 = p0[0] + "," + p0[1] + "," + (g + 1) + "," + d;
-                if (!nextMap[k0]) { nextMap[k0] = 1; nextList.push([p0[0], p0[1], g + 1, d]); }
+      LET states = [[0, 0, 0, 0]];
+      LET totalSteps = targetCrc + targetDsnap;
+      FOR depth IN 0 ..< totalSteps {
+        LET nextMap = EMPTY_MAP();
+        LET nextList = [];
+        FOR i IN 0 ..< states.length {
+          LET s = states[i];
+          LET ca = s[0];
+          LET cb = s[1];
+          LET g = s[2];
+          LET d = s[3];
+          IF (g < targetCrc) {
+            LET p0 = stepRev53Raw(0, ca, cb);
+            IF (p0[0] != 0 || p0[1] != 0) {
+              LET fw0 = stepFwd53Raw(p0[0], p0[1]);
+              IF (fw0[0] == 0 && fw0[1] == ca && fw0[2] == cb) {
+                LET k0 = p0[0] + "," + p0[1] + "," + (g + 1) + "," + d;
+                IF (!nextMap[k0]) {
+                  SET nextMap[k0] = 1;
+                  CALL nextList.push([p0[0], p0[1], g + 1, d]);
+                }
               }
             }
           }
-          if (d < targetDsnap) {
-            for (var op = 1; op <= 4; op++) {
-              var px = stepRev53Raw(op, ca, cb);
-              var fwx = stepFwd53Raw(px[0], px[1]);
-              if (fwx[0] === op && fwx[1] === ca && fwx[2] === cb) {
-                var kx = px[0] + "," + px[1] + "," + g + "," + (d + 1);
-                if (!nextMap[kx]) { nextMap[kx] = 1; nextList.push([px[0], px[1], g, d + 1]); }
+          IF (d < targetDsnap) {
+            FOR op IN 1 ..= 4 {
+              LET px = stepRev53Raw(op, ca, cb);
+              LET fwx = stepFwd53Raw(px[0], px[1]);
+              IF (fwx[0] == op && fwx[1] == ca && fwx[2] == cb) {
+                LET kx = px[0] + "," + px[1] + "," + g + "," + (d + 1);
+                IF (!nextMap[kx]) {
+                  SET nextMap[kx] = 1;
+                  CALL nextList.push([px[0], px[1], g, d + 1]);
+                }
               }
             }
           }
         }
-        states = nextList;
+        SET states = nextList;
       }
 
-      var unique = Object.create(null);
-      var all = [];
-      for (var j = 0; j < states.length; j++) {
-        if (states[j][2] === targetCrc && states[j][3] === targetDsnap) {
-          var uk = states[j][0] + "," + states[j][1];
-          if (!unique[uk]) { unique[uk] = 1; all.push([states[j][0], states[j][1]]); }
+      LET unique = EMPTY_MAP();
+      LET all = [];
+      FOR j IN 0 ..< states.length {
+        IF (states[j][2] == targetCrc && states[j][3] == targetDsnap) {
+          LET uk = states[j][0] + "," + states[j][1];
+          IF (!unique[uk]) {
+            SET unique[uk] = 1;
+            CALL all.push([states[j][0], states[j][1]]);
+          }
         }
       }
 
-      var orderedCone = [];
-      for (var m = 0; m < all.length; m++) {
-        if (all[m][0] >= all[m][1] && all[m][1] >= 1) orderedCone.push([all[m][0], all[m][1]]);
+      LET orderedCone = [];
+      FOR m IN 0 ..< all.length {
+        IF (all[m][0] >= all[m][1] && all[m][1] >= 1) {
+          CALL orderedCone.push([all[m][0], all[m][1]]);
+        }
       }
-      orderedCone.sort(function (x, y) { return x[0] !== y[0] ? (x[0] - y[0]) : (x[1] - y[1]); });
+      CALL SORT_BY(orderedCone, x, y, x[0] != y[0] ? (x[0] - y[0]) : (x[1] - y[1]));
 
-      var evenEven = [];
-      var basalWindow = [];
-      var basalSet = Object.create(null);
-      for (var c = 0; c < orderedCone.length; c++) {
-        var pa = orderedCone[c][0], pb = orderedCone[c][1];
-        if ((pa & 1) === 0 && (pb & 1) === 0) evenEven.push([pa, pb]);
-        if (pa >= 5 && pa <= 39 && pb >= 1 && pb <= 7) {
-          basalWindow.push([pa, pb]);
-          basalSet[pa + "," + pb] = 1;
+      LET evenEven = [];
+      LET basalWindow = [];
+      LET basalSet = EMPTY_MAP();
+      FOR c IN 0 ..< orderedCone.length {
+        LET pa = orderedCone[c][0];
+        LET pb = orderedCone[c][1];
+        IF ((pa & 1) == 0 && (pb & 1) == 0) {
+          CALL evenEven.push([pa, pb]);
+        }
+        IF (pa >= 5 && pa <= 39 && pb >= 1 && pb <= 7) {
+          CALL basalWindow.push([pa, pb]);
+          SET basalSet[pa + "," + pb] = 1;
         }
       }
 
-      var census = {
+      LET census = {
         targetCrc: targetCrc,
         targetDsnap: targetDsnap,
         lRad: targetCrc + 2 * targetDsnap,
@@ -407,48 +580,52 @@ CARTRIDGE dqf.l02_tape (
         basalWindow: basalWindow,
         basalSet: basalSet
       };
-      PREIMAGE_CACHE[cacheKey] = census;
-      return census;
-    }}}
+      SET PREIMAGE_CACHE[cacheKey] = census;
+      RETURN census;
+    }
   }
 
   > gradient rankNearestSubset (params: ["a0", "b0", "pairs", "limit"], role: "diverge_view", export: false) {
-    = MESH {{{
-      var cap = Math.max(1, Math.trunc(limit || 5));
-      var scored = [];
-      for (var i = 0; i < pairs.length; i++) {
-        var pa = pairs[i][0], pb = pairs[i][1];
-        var da = pa - a0, db = pb - b0;
-        if (Math.abs(da) > CEIL_SQ53 || Math.abs(db) > CEIL_SQ53 || Math.abs(pa) > CEIL_SQ53 || Math.abs(pb) > CEIL_SQ53) {
-          throw new RangeError("53-bit ceiling 94,906,265 exceeded in solveNearestGate.");
+    = MESH {
+      LET cap = MAX_INT(1, TRUNC_INT(limit || 5));
+      LET scored = [];
+      FOR i IN 0 ..< pairs.length {
+        LET pa = pairs[i][0];
+        LET pb = pairs[i][1];
+        LET da = pa - a0;
+        LET db = pb - b0;
+        IF (ABS_INT(da) > CEIL_SQ53 || ABS_INT(db) > CEIL_SQ53 || ABS_INT(pa) > CEIL_SQ53 || ABS_INT(pb) > CEIL_SQ53) {
+          RAISE_RANGE("53-bit ceiling 94,906,265 exceeded in solveNearestGate.");
         }
-        var dist2 = da * da + db * db;
-        var norm = pa * pa - 2 * pb * pb;
-        scored.push({ a: pa, b: pb, da: da, db: db, dist2: dist2, norm: norm });
+        LET dist2 = da * da + db * db;
+        LET norm = pa * pa - 2 * pb * pb;
+        CALL scored.push({ a: pa, b: pb, da: da, db: db, dist2: dist2, norm: norm });
       }
-      scored.sort(function (x, y) {
-        if (x.dist2 !== y.dist2) return x.dist2 - y.dist2;
-        var ax = Math.abs(x.norm), ay = Math.abs(y.norm);
-        if (ax !== ay) return ax - ay;
-        return x.a !== y.a ? (x.a - y.a) : (x.b - y.b);
-      });
-      return scored.slice(0, cap);
-    }}}
+      CALL SORT_BY(
+        scored,
+        x,
+        y,
+        x.dist2 != y.dist2
+          ? (x.dist2 - y.dist2)
+          : (ABS_INT(x.norm) != ABS_INT(y.norm) ? (ABS_INT(x.norm) - ABS_INT(y.norm)) : (x.a != y.a ? (x.a - y.a) : (x.b - y.b)))
+      );
+      RETURN scored.slice(0, cap);
+    }
   }
 
   > gradient solveNearestGate (params: ["aIn", "bIn", "opts"], role: "diverge_view") {
-    = MESH {{{
-      var cfg = opts || {};
-      var a0 = Math.trunc(typeof aIn === "number" ? aIn : Number(aIn));
-      var b0 = Math.trunc(typeof bIn === "number" ? bIn : Number(bIn));
-      if (Math.abs(a0) > CEIL_SQ53 || Math.abs(b0) > CEIL_SQ53) {
-        throw new RangeError("53-bit ceiling 94,906,265 exceeded in solveNearestGate.");
+    = MESH {
+      LET cfg = opts || {};
+      LET a0 = TRUNC_INT(TYPEOF(aIn) == "number" ? aIn : NUM_VAL(aIn));
+      LET b0 = TRUNC_INT(TYPEOF(bIn) == "number" ? bIn : NUM_VAL(bIn));
+      IF (ABS_INT(a0) > CEIL_SQ53 || ABS_INT(b0) > CEIL_SQ53) {
+        RAISE_RANGE("53-bit ceiling 94,906,265 exceeded in solveNearestGate.");
       }
-      var tCrc = cfg.targetCrc !== undefined ? cfg.targetCrc : 4;
-      var tDsnap = cfg.targetDsnap !== undefined ? cfg.targetDsnap : 4;
-      var lim = cfg.limit || 5;
-      var census = expandPreimages(tCrc, tDsnap);
-      return {
+      LET tCrc = cfg.targetCrc != undefined ? cfg.targetCrc : 4;
+      LET tDsnap = cfg.targetDsnap != undefined ? cfg.targetDsnap : 4;
+      LET lim = cfg.limit || 5;
+      LET census = expandPreimages(tCrc, tDsnap);
+      RETURN {
         origin: [a0, b0],
         targetGate: [census.targetCrc, census.targetDsnap],
         censusCounts: {
@@ -462,91 +639,109 @@ CARTRIDGE dqf.l02_tape (
         nearestEvenEven: rankNearestSubset(a0, b0, census.evenEven, lim),
         nearestBasal: rankNearestSubset(a0, b0, census.basalWindow, lim)
       };
-    }}}
+    }
   }
 
   > gradient toSafe53OrNull (params: ["val"], role: "diverge_view", export: false) {
-    = MESH {{{
-      if (typeof val === "number") {
-        if (!Number.isInteger(val) || Math.abs(val) > CEIL_SQ53) return null;
-        return val;
+    = MESH {
+      IF (TYPEOF(val) == "number") {
+        IF (!IS_INT(val) || ABS_INT(val) > CEIL_SQ53) {
+          RETURN null;
+        }
+        RETURN val;
       }
-      if (val && typeof val.toString === "function") {
-        var s = val.toString(10);
-        if (s.length <= 8) {
-          var parsed = parseInt(s, 10);
-          if (Math.abs(parsed) <= CEIL_SQ53) return parsed;
+      IF (val && TYPEOF(val.toString) == "function") {
+        LET s = val.toString(10);
+        IF (s.length <= 8) {
+          LET parsed = PARSE_INT10(s);
+          IF (ABS_INT(parsed) <= CEIL_SQ53) {
+            RETURN parsed;
+          }
         }
       }
-      return null;
-    }}}
+      RETURN null;
+    }
   }
 
   > gradient pairKeyStr (params: ["p"], role: "diverge_view", export: false) {
-    = MESH {{{
-      return p[0].toString(10) + "," + p[1].toString(10);
-    }}}
+    = MESH {
+      RETURN p[0].toString(10) + "," + p[1].toString(10);
+    }
   }
 
   > gradient computeNormKey (params: ["aIn", "bIn", "a53", "b53"], role: "diverge_view", export: false) {
-    = MESH {{{
-      if (a53 !== null && b53 !== null) {
-        var n53 = a53 * a53 - 2 * b53 * b53;
-        return { val: n53, str: String(n53), negStr: n53 === 0 ? "0" : String(-n53), isZero: n53 === 0 };
+    = MESH {
+      IF (a53 != null && b53 != null) {
+        LET n53 = a53 * a53 - 2 * b53 * b53;
+        RETURN { val: n53, str: STR_VAL(n53), negStr: n53 == 0 ? "0" : STR_VAL(-n53), isZero: n53 == 0 };
       }
-      var Z = zintPort.ops;
-      if (Z) {
-        var nz = Z.normZ2([aIn, bIn]);
-        return { val: nz, str: nz.toString(10), negStr: nz.neg().toString(10), isZero: nz.isZero() };
+      LET Z = zintPort.ops;
+      IF (Z) {
+        LET nz = Z.normZ2([aIn, bIn]);
+        RETURN { val: nz, str: nz.toString(10), negStr: nz.neg().toString(10), isZero: nz.isZero() };
       }
-      throw new RangeError("53-bit ceiling 94,906,265 exceeded in scanCollisions — attach zint_wasm brick.");
-    }}}
+      RAISE_RANGE("53-bit ceiling 94,906,265 exceeded in scanCollisions — attach zint_wasm brick.");
+    }
   }
 
   > gradient formatRhoScaleTag (params: ["diffCrc"], role: "diverge_view", export: false) {
-    = MESH {{{
-      if (diffCrc === 2) return "(2,0)x Binary Octave";
-      if (diffCrc === -2) return "1/2x Binary Half-Octave";
-      if (diffCrc === 1) return "(0,1)x Rho Partner";
-      if (diffCrc === -1) return "1/(0,1) Rho Partner";
-      return "Rho^" + diffCrc + " Core Partner";
-    }}}
+    = MESH {
+      IF (diffCrc == 2) {
+        RETURN "(2,0)x Binary Octave";
+      }
+      IF (diffCrc == -2) {
+        RETURN "1/2x Binary Half-Octave";
+      }
+      IF (diffCrc == 1) {
+        RETURN "(0,1)x Rho Partner";
+      }
+      IF (diffCrc == -1) {
+        RETURN "1/(0,1) Rho Partner";
+      }
+      RETURN "Rho^" + diffCrc + " Core Partner";
+    }
   }
 
   > gradient scanCollisions (params: ["pairIn", "refBank", "opts"], role: "diverge_view") {
-    = MESH {{{
-      var cfg = opts || {};
-      var aIn = pairIn[0], bIn = pairIn[1];
-      var a53 = toSafe53OrNull(aIn), b53 = toSafe53OrNull(bIn);
-      var enc = encodeFull(aIn, bIn, false);
-      var originKey = (a53 !== null ? String(a53) : aIn.toString(10)) + "," + (b53 !== null ? String(b53) : bIn.toString(10));
-      var coreKey = pairKeyStr(enc.oddCore);
-      var coreNonZero = coreKey !== "0,0";
-      var normInfo = computeNormKey(aIn, bIn, a53, b53);
-      var basalSet = cfg.checkBasal44 === false ? null : expandPreimages(4, 4).basalSet;
-      var inBasal = Boolean(basalSet && a53 !== null && b53 !== null && basalSet[a53 + "," + b53]);
-      var excludeId = cfg.excludeId !== undefined && cfg.excludeId !== null ? String(cfg.excludeId) : null;
+    = MESH {
+      LET cfg = opts || {};
+      LET aIn = pairIn[0];
+      LET bIn = pairIn[1];
+      LET a53 = toSafe53OrNull(aIn);
+      LET b53 = toSafe53OrNull(bIn);
+      LET enc = encodeFull(aIn, bIn, false);
+      LET originKey = (a53 != null ? STR_VAL(a53) : aIn.toString(10)) + "," + (b53 != null ? STR_VAL(b53) : bIn.toString(10));
+      LET coreKey = pairKeyStr(enc.oddCore);
+      LET coreNonZero = coreKey != "0,0";
+      LET normInfo = computeNormKey(aIn, bIn, a53, b53);
+      LET basalSet = cfg.checkBasal44 == false ? null : expandPreimages(4, 4).basalSet;
+      LET inBasal = BOOL_VAL(basalSet && a53 != null && b53 != null && basalSet[a53 + "," + b53]);
+      LET excludeId = (cfg.excludeId != undefined && cfg.excludeId != null) ? STR_VAL(cfg.excludeId) : null;
 
-      var list = Array.isArray(refBank) ? refBank : [];
-      var hits = [];
-      var counts = { iso_twin: 0, rho_octave: 0, norm_conjugate: 0, shared_basal44: 0 };
+      LET list = IS_ARRAY(refBank) ? refBank : [];
+      LET hits = [];
+      LET counts = { iso_twin: 0, rho_octave: 0, norm_conjugate: 0, shared_basal44: 0 };
 
-      for (var i = 0; i < list.length; i++) {
-        var ref = list[i];
-        if (!ref) continue;
-        var refId = String(ref.id !== undefined ? ref.id : ("R" + i));
-        if (excludeId !== null && refId === excludeId) continue;
-        var ra = ref.a !== undefined ? ref.a : (ref.pair ? ref.pair[0] : 0);
-        var rb = ref.b !== undefined ? ref.b : (ref.pair ? ref.pair[1] : 0);
-        var ra53 = toSafe53OrNull(ra), rb53 = toSafe53OrNull(rb);
-        var refKey = (ra53 !== null ? String(ra53) : ra.toString(10)) + "," + (rb53 !== null ? String(rb53) : rb.toString(10));
-        var rEnc = encodeFull(ra, rb, false);
-        var rNorm = computeNormKey(ra, rb, ra53, rb53);
-        var isExact = (originKey === refKey);
+      FOR i IN 0 ..< list.length {
+        LET ref = list[i];
+        IF (!ref) {
+          CONTINUE;
+        }
+        LET refId = STR_VAL(ref.id != undefined ? ref.id : ("R" + i));
+        IF (excludeId != null && refId == excludeId) {
+          CONTINUE;
+        }
+        LET ra = ref.a != undefined ? ref.a : (ref.pair ? ref.pair[0] : 0);
+        LET rb = ref.b != undefined ? ref.b : (ref.pair ? ref.pair[1] : 0);
+        LET ra53 = toSafe53OrNull(ra);
+        LET rb53 = toSafe53OrNull(rb);
+        LET refKey = (ra53 != null ? STR_VAL(ra53) : ra.toString(10)) + "," + (rb53 != null ? STR_VAL(rb53) : rb.toString(10));
+        LET rEnc = encodeFull(ra, rb, false);
+        LET rNorm = computeNormKey(ra, rb, ra53, rb53);
 
-        if (isExact) {
-          counts.iso_twin++;
-          hits.push({
+        IF (originKey == refKey) {
+          SET counts.iso_twin += 1;
+          CALL hits.push({
             kind: "iso_twin",
             id: refId,
             label: ref.label || refId,
@@ -557,13 +752,13 @@ CARTRIDGE dqf.l02_tape (
             norm: rNorm.val,
             tag: "Exact Register Twin"
           });
-          continue;
+          CONTINUE;
         }
 
-        if (coreNonZero && pairKeyStr(rEnc.oddCore) === coreKey) {
-          var diff = enc.crcV2 - rEnc.crcV2;
-          counts.rho_octave++;
-          hits.push({
+        IF (coreNonZero && pairKeyStr(rEnc.oddCore) == coreKey) {
+          LET diff = enc.crcV2 - rEnc.crcV2;
+          SET counts.rho_octave += 1;
+          CALL hits.push({
             kind: "rho_octave",
             id: refId,
             label: ref.label || refId,
@@ -576,9 +771,9 @@ CARTRIDGE dqf.l02_tape (
           });
         }
 
-        if (!normInfo.isZero && rNorm.str === normInfo.negStr) {
-          counts.norm_conjugate++;
-          hits.push({
+        IF (!normInfo.isZero && rNorm.str == normInfo.negStr) {
+          SET counts.norm_conjugate += 1;
+          CALL hits.push({
             kind: "norm_conjugate",
             id: refId,
             label: ref.label || refId,
@@ -591,9 +786,9 @@ CARTRIDGE dqf.l02_tape (
           });
         }
 
-        if (inBasal && ra53 !== null && rb53 !== null && basalSet[ra53 + "," + rb53]) {
-          counts.shared_basal44++;
-          hits.push({
+        IF (inBasal && ra53 != null && rb53 != null && basalSet[ra53 + "," + rb53]) {
+          SET counts.shared_basal44 += 1;
+          CALL hits.push({
             kind: "shared_basal44",
             id: refId,
             label: ref.label || refId,
@@ -607,7 +802,7 @@ CARTRIDGE dqf.l02_tape (
         }
       }
 
-      return {
+      RETURN {
         origin: [aIn, bIn],
         crcV2: enc.crcV2,
         dSnap: enc.dSnap,
@@ -617,58 +812,66 @@ CARTRIDGE dqf.l02_tape (
         counts: counts,
         hits: hits
       };
-    }}}
+    }
   }
 
   > gradient isBasal44 (params: ["a", "b"], role: "diverge_view") {
-    = MESH {{{
-      return Boolean(expandPreimages(4, 4).basalSet[Math.trunc(a) + "," + Math.trunc(b)]);
-    }}}
+    = MESH {
+      RETURN BOOL_VAL(expandPreimages(4, 4).basalSet[TRUNC_INT(a) + "," + TRUNC_INT(b)]);
+    }
   }
 
   > gradient s38ForcedSign (params: ["c", "d", "d0"], role: "diverge_view") {
-    = MESH {{{
-      return zintPort.ops ? s38ForcedSignZ(c, d, d0) : s38ForcedSign53(c, d, d0);
-    }}}
+    = MESH {
+      RETURN zintPort.ops ? s38ForcedSignZ(c, d, d0) : s38ForcedSign53(c, d, d0);
+    }
   }
 
   ! breaker l02_tape_gate {
     prove_l02_scale_invariance: true,
-    runtime_checks {{{
-      var s08 = encodeFull(17, 4, false);
-      if (s08.ops.join(",") !== "2,0,4,2,3,7" || s08.crcV2 !== 1 || s08.dSnap !== 4) return false;
-      var oddBus = chamber_odd_bus.stepSignedFwd([17, 4]);
-      var oddRev = chamber_odd_bus.stepSignedRev(oddBus);
-      if (oddBus[0] !== 2 || oddBus[1] !== -4 || oddBus[2] !== 7 || oddRev[0] !== 17 || oddRev[1] !== 4) return false;
-      var p0Bus = chamber_p0_bus.stepSignedFwd([-4, 7]);
-      var p0Rev = chamber_p0_bus.stepSignedRev(p0Bus);
-      if (p0Bus[0] !== 7 || p0Bus[1] !== -2 || p0Rev[0] !== -4 || p0Rev[1] !== 7) return false;
-      var s09 = encodeFull(255, 127, false);
-      if (s09.crcV2 !== 13 || s09.dSnap !== 2) return false;
-      var s10 = encodeFull(4161, 520, false);
-      if (s10.crcV2 !== 8 || s10.dSnap !== 9) return false;
-      var c44 = expandPreimages(4, 4);
-      if (c44.all.length !== 2762 || c44.orderedCone.length !== 351 || c44.evenEven.length !== 94 || c44.basalWindow.length !== 31) return false;
-      var b0 = c44.basalWindow[0], b1 = c44.basalWindow[1];
-      var radar = scanCollisions([14, 10], [
+    runtime_checks {
+      LET s08 = encodeFull(17, 4, false);
+      ASSERT (s08.ops.join(",") == "2,0,4,2,3,7" && s08.crcV2 == 1 && s08.dSnap == 4);
+      LET parsedS08 = parseText(formatCompact([0, 0, 0, 0, 2, 4]) + " # trailing comment");
+      ASSERT (parsedS08.join(",") == "0,0,0,0,2,4,7");
+      LET oddBus = STEP_CHAMBER_FWD(odd_bus, [17, 4]);
+      LET oddRev = STEP_CHAMBER_REV(odd_bus, oddBus);
+      ASSERT (oddBus[0] == 2 && oddBus[1] == -4 && oddBus[2] == 7 && oddRev[0] == 17 && oddRev[1] == 4);
+      LET threwZone2 = false;
+      TRY {
+        CALL STEP_CHAMBER_REV(odd_bus, [3, 2, 1]);
+      } CATCH (ez) {
+        SET threwZone2 = (ez INSTANCEOF RangeError);
+      }
+      ASSERT (threwZone2);
+      LET s09 = encodeFull(255, 127, false);
+      ASSERT (s09.crcV2 == 13 && s09.dSnap == 2);
+      LET s10 = encodeFull(4161, 520, false);
+      ASSERT (s10.crcV2 == 8 && s10.dSnap == 9);
+      LET c44 = expandPreimages(4, 4);
+      ASSERT (c44.all.length == 2762 && c44.orderedCone.length == 351 && c44.evenEven.length == 94 && c44.basalWindow.length == 31);
+      LET b0 = c44.basalWindow[0];
+      LET b1 = c44.basalWindow[1];
+      LET radar = scanCollisions([14, 10], [
         { id: "R_ISO", a: 14, b: 10 },
         { id: "R_CORE", a: 7, b: 5 },
         { id: "R_RHO", a: 10, b: 7 },
         { id: "R_CONJ", a: 2, b: 0 }
       ]);
-      if (radar.counts.iso_twin !== 1 || radar.counts.rho_octave !== 2 || radar.counts.norm_conjugate !== 1) return false;
-      var bRadar = scanCollisions(b0, [{ id: "R_BASAL", a: b1[0], b: b1[1] }]);
-      if (bRadar.counts.shared_basal44 !== 1) return false;
-      var quads = [[-14, 12], [38, -25], [-38, 25], [-17, -4], [0, -9], [-15, 0], [-99, 70], [-1, 1], [-7, 5]];
-      var Z = zintPort.ops;
-      for (var i = 0; i < quads.length; i++) {
-        var qa = quads[i][0], qb = quads[i][1];
-        var enc = encodeFull(qa, qb, false);
-        var dec = decodeFull(enc.ops);
-        var okEq = Z ? (dec.a.eq(qa) && dec.b.eq(qb)) : (dec.a === qa && dec.b === qb);
-        if (!enc.reachedZero || !okEq || !dec.s38Canonical) return false;
+      ASSERT (radar.counts.iso_twin == 1 && radar.counts.rho_octave == 2 && radar.counts.norm_conjugate == 1);
+      LET bRadar = scanCollisions(b0, [{ id: "R_BASAL", a: b1[0], b: b1[1] }]);
+      ASSERT (bRadar.counts.shared_basal44 == 1);
+      LET quads = [[-14, 12], [38, -25], [-38, 25], [-17, -4], [0, -9], [-15, 0], [-99, 70], [-1, 1], [-7, 5]];
+      LET Z = zintPort.ops;
+      FOR i IN 0 ..< quads.length {
+        LET qa = quads[i][0];
+        LET qb = quads[i][1];
+        LET enc = encodeFull(qa, qb, false);
+        LET dec = decodeFull(enc.ops);
+        LET okEq = Z ? (dec.a.eq(qa) && dec.b.eq(qb)) : (dec.a == qa && dec.b == qb);
+        ASSERT (enc.reachedZero && okEq && dec.s38Canonical);
       }
-    }}}
+    }
   }
-  SEAL LEN:27048 | BLK:256 | CRC16:0x72C1 | F257:159 | F65537:28341 | ECC62:AYN0nZ7Zf4taAZg5TU0gB6Wp8Zc0mO8bV2yB0AcBWpAIZ7Op5YXBvUEkhECDGesEJEFAN8nK9iXCuj2cU83ICGRCV33yo5XXAod0q889w6QO0pv2gW1yY9eK7LN9UIFty4hq7av1wk8qkEfSAiH3zt95kCppAoeAHfEiW5ulE6E22YCUD4gABfY7qN4iPGsu5bbDFd55a0utBifBVuCzT0uq9jS9f9AMrCTU2qKG2WA8eEyq3oE5xEEMG4a04L65gP0foC0t86vAZQB7CEBDDTP0ucCsYGa9GmRBX28c9ErqDSdELWCntDJpDIZ5Lf
+  SEAL LEN:29733 | BLK:256 | CRC16:0xEE72 | F257:32 | F65537:24819 | ECC62:1JQ23E4pGAtp3403b01Rg5XvCIvF0U2qkE7KAKV7fp6No3Vb3RH1TB9mJ2JmE5h23wByr5S67ajCVx8Hi3cc9Ud3jz18y16wG1632P2uYF9g9d757Y8Tw8cb5F1Fe28jT9Wp0OzF4y4omBRH8emBebG9t7xW0PsFf4BBAEOZ96B5dh8DJArb5XR3FuEAGA2w3q8DHUCxLGt88TN8wVE8AAtY5rbE975AeGMS6xe43s8YP1QAGuJ2uO6Wv4cc4mzFtlCVvCHgAzn7bo8my85pEQe6RcGzN00CAdeGtZFGMGHv8fK76ODb7CItC0V3mz8GhDuPEOU7bk9Wh8E15qw0FOAxC04f9Yq
 }

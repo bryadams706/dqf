@@ -1,0 +1,885 @@
+CARTRIDGE dqf.kinematic_lexicon (layer: 2, kind: "codec", inPin: "lex_descriptor", outPin: "u32_lex_word", legacyAlias: "lexicon", mirrorOpsOnBrick: true, extraOps: { encode: "packDesc", decode: "unpackDesc", atlasPacks: "getAtlasPacks", setAtlasPacks: "setAtlasPacks", exportBundle: "exportExternalBundle", loadBundle: "loadExternalBundle", resetBuiltIn: "resetToBuiltIn" }, rosetta: ["KERNEL", "L01", "L02", "S23", "S33", "S38"]) {
+  doc {
+    summary: "29-bit Int32 10-Noun / 5-Verb kinematic stem classifier (1,889 built-in + 6-pack 7,801-stem Master Atlas).",
+    in: "English token / sentence stream",
+    out: "classified 15-opcode + 68-sub-role kinematic token descriptors",
+    guards: [
+      "Recompute subsetMask dynamically in applySubsetMask so live lexicon subset toggles reflect immediately in stats and classification.",
+      "Consume 180-deg Chiral16-sealed data.kinematic_lexicon Native Pack with zero closures and zero regexes."
+    ]
+  }
+  init {
+    CALL loadBuiltInCore();
+  }
+
+  / wedge packLex = bind("wire.pack_kinematic_lexicon");
+  / wedge lz62Port = bind("wire.lz62_bundle", optional: true);
+
+  ^ incline TAP_NOUN : int[0..0] (export: true) = 0;
+  ^ incline TAP_CONN : int[1..1] (export: true) = 1;
+  ^ incline TAP_MOD : int[2..2] (export: true) = 2;
+  ^ incline TAP_VERB : int[3..3] (export: true) = 3;
+  ^ incline TAP_DUAL : int[4..4] (export: true) = 4;
+  ^ incline TAP_PHATIC : int[5..5] (export: true) = 5;
+  ^ incline TOPO_STEALTH : int[1..1] (export: true) = 1;
+  ^ incline TOPO_TRANSIT : int[2..2] (export: true) = 2;
+  ^ incline TOPO_HAZARD : int[4..4] (export: true) = 4;
+  ^ incline TOPO_CLAMP : int[8..8] (export: true) = 8;
+  ^ incline TOPO_PURSUIT : int[16..16] (export: true) = 16;
+  ^ incline TOPO_RESON : int[32..32] (export: true) = 32;
+  ^ incline TOPO_DRAIN : int[64..64] (export: true) = 64;
+  ^ incline TOPO_RUPTURE : int[128..128] (export: true) = 128;
+  ^ incline CAST_NONE : int[0..0] = 0;
+  ^ incline CAST_DYAD : int[1..1] = 1;
+  ^ incline CAST_CREW : int[2..2] = 2;
+  ^ incline CAST_RIVAL : int[3..3] = 3;
+  ^ incline SUBROLE_TABLE : table (export: true) = {
+    "1": ["datum_base", "enclosure_room", "bus_medium", "terrain_span"],
+    "2": ["order_lattice", "cycle_clock", "policy_rule", "ledger_grid"],
+    "3": ["state_anchor", "agent_anchor", "rotor_anchor", "fixture_prop", "target_anchor", "group_anchor"],
+    "4": ["tool_wedge", "speech_wedge", "adapter_wedge", "oblique_wedge"],
+    "5": ["phase_incline", "pressure_incline", "load_incline", "thermal_incline"],
+    "6": ["wave_spectrum", "shear_spectrum", "payload_spectrum", "lexical_spectrum"],
+    "7": ["drive_gradient", "transit_gradient", "wire_gradient", "intent_gradient"],
+    "8": ["snap_breaker", "commit_breaker", "rupture_breaker", "deadline_breaker"],
+    "9": ["barrier_interface", "gate_interface", "limit_interface", "if_interface"],
+    "10": ["exhaust_becklin", "thermal_becklin", "void_becklin", "relief_becklin"],
+    "11": ["mesh_align", "mesh_couple", "mesh_transduce", "mesh_sync"],
+    "12": ["torque_pivot", "torque_build", "torque_commit", "torque_climb"],
+    "13": ["lever_actuate", "lever_drive", "lever_route", "lever_open", "lever_slip", "lever_repair"],
+    "14": ["damper_verify", "damper_buffer", "damper_hold", "damper_shield", "damper_settle", "damper_query"],
+    "15": ["diverge_clamp", "diverge_block", "diverge_drain", "diverge_part", "diverge_strip", "diverge_yield"]
+  };
+  ^ incline REVERSE_GLOSS : table (export: true) = {
+    "1": ["baseline-floor", "bounded-chamber", "shared-channel", "open-terrain"],
+    "2": ["order-lattice", "cycle-clock", "rule-protocol", "schedule-grid"],
+    "3": ["state-node", "active-agent", "flywheel-rotor", "physical-fixture", "marked-target", "collective-group"],
+    "4": ["hand-tool", "spoken-wedge", "valve-adapter", "oblique-probe"],
+    "5": ["gain-ramp", "rising-menace", "load-surge", "thermal-climb"],
+    "6": ["signal-wave", "crosstalk-shear", "data-payload", "token-stream"],
+    "7": ["forward-path", "transit-route", "carrier-wire", "target-vector"],
+    "8": ["safety-latch", "atomic-commit", "terminal-snap", "hard-deadline"],
+    "9": ["frontal-wall", "threshold-gate", "ceiling-limit", "branch-guard"],
+    "10": ["drain-sink", "excess-heat", "quiet-void", "pressure-vent"],
+    "11": ["ALIGN", "COUPLE", "TRANSDUCE", "SYNC"],
+    "12": ["PIVOT", "CONSTRUCT", "COMMIT", "ESCALATE"],
+    "13": ["ACTUATE", "DRIVE", "ROUTE", "UNLATCH", "SLIP", "REPAIR"],
+    "14": ["VERIFY", "BUFFER", "RETAIN", "SHIELD", "SETTLE", "QUERY"],
+    "15": ["CLAMP", "BLOCK", "VENT", "DECOUPLE", "STRIP", "YIELD"]
+  };
+  ^ incline DETERMINER_SET : table = {
+    "the": 1, "a": 1, "an": 1, "this": 1, "that": 1, "these": 1, "those": 1,
+    "my": 1, "our": 1, "your": 1, "his": 1, "her": 1, "its": 1, "their": 1,
+    "each": 1, "every": 1, "either": 1, "neither": 1, "any": 1, "some": 1,
+    "all": 1, "both": 1, "many": 1, "most": 1, "few": 1, "several": 1, "another": 1
+  };
+  ^ incline MODAL_OR_INF_SET : table = {
+    "to": 1, "can": 1, "could": 1, "will": 1, "would": 1, "shall": 1, "should": 1,
+    "may": 1, "might": 1, "must": 1, "do": 1, "does": 1, "did": 1, "please": 1,
+    "not": 1, "never": 1
+  };
+  ^ incline PREP_NON_TO : table = {
+    "of": 1, "on": 1, "in": 1, "at": 1, "by": 1, "with": 1, "from": 1, "into": 1,
+    "onto": 1, "across": 1, "through": 1, "under": 1, "beneath": 1, "over": 1,
+    "between": 1, "around": 1, "against": 1, "toward": 1, "towards": 1, "via": 1,
+    "for": 1, "without": 1, "inside": 1, "within": 1, "outside": 1, "along": 1,
+    "underneath": 1, "upon": 1, "throughout": 1, "amid": 1, "amidst": 1, "near": 1
+  };
+  ^ incline FINITE_AUX_NEXT : table = {
+    "is": 1, "are": 1, "was": 1, "were": 1, "has": 1, "have": 1, "had": 1,
+    "can": 1, "will": 1, "must": 1, "shall": 1, "should": 1, "may": 1, "of": 1
+  };
+  ^ incline LEX_STATE : table = {
+    stems: {}, dualVerbSub: {}, coreLocked: {}, phrasals: {}, irregulars: {},
+    customOverlayCount: 0, activeAtlas: null, enabledAtlasPacks: {},
+    flatMask: 0, flatCount: 0, flatOffsets32: [], flatLens8: [], flatCodes32: [], flatDualSub8: [], flatArenaU8: []
+  };
+
+  @ anchor datum #@(0, 0) [0, 0]
+
+  > gradient packDesc (params: ["spec"], primary: "encode", role: "mesh", export: false) {
+    = MESH {
+      IF ((TYPEOF(spec) == "number")) {
+        IF ((((!IS_SAFE_INT(spec)) || (spec < 0)) || (spec > 536870911))) {
+          RAISE_RANGE("dqf.kinematic_lexicon.encode: 29-bit descriptor out of [0..536870911].");
+        }
+        RETURN CLEAN_ZERO(TO_I32(spec));
+      }
+      IF (((!spec) || (TYPEOF(spec) != "object"))) {
+        RAISE_TYPE("dqf.kinematic_lexicon.encode: expected descriptor object or datum array.");
+      }
+      IF (IS_ARRAY(spec)) {
+        RETURN 0;
+      }
+      LET s = spec;
+      LET w = (((((((s.tap & 7) | SHL_I32((s.nounOp & 15), 3)) | SHL_I32((s.verbOp & 15), 7)) | SHL_I32((s.motionId & 31), 11)) | SHL_I32((s.subRole & 7), 16)) | SHL_I32((s.topoMask & 255), 19)) | SHL_I32((s.castFlag & 3), 27));
+      RETURN CLEAN_ZERO(TO_I32(w));
+    }
+  }
+  > gradient unpackDesc (params: ["code"], primary: "decode", role: "diverge_view", export: false) {
+    = MESH {
+      IF (((((TYPEOF(code) != "number") || (!IS_SAFE_INT(code))) || (code < 0)) || (code > 536870911))) {
+        RAISE_RANGE("dqf.kinematic_lexicon.decode: expected 29-bit integer descriptor in [0..536870911].");
+      }
+      LET w = TO_I32(code);
+      RETURN { tap: (w & 7), nounOp: (SHR_U32(w, 3) & 15), verbOp: (SHR_U32(w, 7) & 15), motionId: (SHR_U32(w, 11) & 31), subRole: (SHR_U32(w, 16) & 7), topoMask: (SHR_U32(w, 19) & 255), castFlag: (SHR_U32(w, 27) & 3) };
+    }
+  }
+  > gradient foldAscii (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      LET str = STR_VAL((s || ""));
+      LET out = "";
+      FOR i IN 0 ..< str.length {
+        LET cc = str.charCodeAt(i);
+        IF (((cc >= 224) && (cc <= 229))) {
+          SET out += "a";
+        } ELIF (((cc >= 232) && (cc <= 235))) {
+          SET out += "e";
+        } ELIF (((cc >= 236) && (cc <= 239))) {
+          SET out += "i";
+        } ELIF (((cc >= 242) && (cc <= 246))) {
+          SET out += "o";
+        } ELIF (((cc >= 249) && (cc <= 252))) {
+          SET out += "u";
+        } ELIF ((cc == 231)) {
+          SET out += "c";
+        } ELIF ((cc == 241)) {
+          SET out += "n";
+        } ELSE {
+          SET out += str.charAt(i);
+        }
+      }
+      RETURN out;
+    }
+  }
+  > gradient fnv1aStemAscii (params: ["str"], role: "diverge_view", export: false) {
+    = MESH {
+      LET h = 2166136261;
+      FOR i IN 0 ..< str.length {
+        SET h = (h) ^ ((str.charCodeAt(i) & 255));
+        SET h = TO_U32(IMUL32(h, 16777619));
+      }
+      RETURN TO_U32(h);
+    }
+  }
+  > gradient rebuildFlatStemTable (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET stems = LEX_STATE.stems;
+      LET dualVerbSub = LEX_STATE.dualVerbSub;
+      LET keys = MAP_KEYS(stems);
+      LET n = keys.length;
+      SET LEX_STATE.flatCount = n;
+      IF ((n == 0)) {
+        SET LEX_STATE.flatMask = 0;
+        SET LEX_STATE.flatOffsets32 = NEW_I32(0);
+        SET LEX_STATE.flatLens8 = NEW_U8(0);
+        SET LEX_STATE.flatCodes32 = NEW_I32(0);
+        SET LEX_STATE.flatDualSub8 = NEW_U8(0);
+        SET LEX_STATE.flatArenaU8 = NEW_U8(0);
+        RETURN;
+      }
+      LET cap = 64;
+      WHILE_BOUNDED ((cap < (n * 2)), 1048576) {
+        SET cap = SHL_I32(cap, 1);
+      }
+      LET mask = (cap - 1);
+      LET totalBytes = 0;
+      FOR i IN 0 ..< n {
+        SET totalBytes += MIN_INT(255, keys[i].length);
+      }
+      LET offsets = NEW_I32(cap);
+      LET lens = NEW_U8(cap);
+      LET codes = NEW_I32(cap);
+      LET duals = NEW_U8(cap);
+      LET arena = NEW_U8(totalBytes);
+      FOR s IN 0 ..< cap {
+        SET codes[s] = -1;
+      }
+      LET writePos = 0;
+      FOR k IN 0 ..< n {
+        LET w = keys[k];
+        LET wLen = MIN_INT(255, w.length);
+        IF ((wLen == 0)) {
+          CONTINUE;
+        }
+        LET off = writePos;
+        FOR c IN 0 ..< wLen {
+          SET arena[writePos] = (w.charCodeAt(c) & 255);
+          SET writePos = (writePos + 1);
+        }
+        LET slot = (fnv1aStemAscii(w) & mask);
+        WHILE_BOUNDED ((codes[slot] != -1), 1048576) {
+          SET slot = ((slot + 1) & mask);
+        }
+        SET offsets[slot] = off;
+        SET lens[slot] = wLen;
+        SET codes[slot] = TO_I32(stems[w]);
+        SET duals[slot] = ((dualVerbSub[w] != undefined) ? (dualVerbSub[w] & 7) : 255);
+      }
+      SET LEX_STATE.flatMask = mask;
+      SET LEX_STATE.flatOffsets32 = offsets;
+      SET LEX_STATE.flatLens8 = lens;
+      SET LEX_STATE.flatCodes32 = codes;
+      SET LEX_STATE.flatDualSub8 = duals;
+      SET LEX_STATE.flatArenaU8 = arena;
+    }
+  }
+  > gradient lookupFlatStem (params: ["w"], role: "diverge_view") {
+    = MESH {
+      LET len = (w ? w.length : 0);
+      IF ((((len == 0) || (len > 255)) || (LEX_STATE.flatCount == 0))) {
+        RETURN -1;
+      }
+      LET mask = LEX_STATE.flatMask;
+      LET flatCodes32 = LEX_STATE.flatCodes32;
+      LET flatLens8 = LEX_STATE.flatLens8;
+      LET flatOffsets32 = LEX_STATE.flatOffsets32;
+      LET flatArenaU8 = LEX_STATE.flatArenaU8;
+      LET slot = (fnv1aStemAscii(w) & mask);
+      WHILE_BOUNDED (true, 1048576) {
+        LET code = flatCodes32[slot];
+        IF ((code == -1)) {
+          RETURN -1;
+        }
+        IF ((flatLens8[slot] == len)) {
+          LET off = flatOffsets32[slot];
+          LET eq = true;
+          FOR i IN 0 ..< len {
+            IF ((flatArenaU8[(off + i)] != (w.charCodeAt(i) & 255))) {
+              SET eq = false;
+              BREAK;
+            }
+          }
+          IF (eq) {
+            RETURN code;
+          }
+        }
+        SET slot = ((slot + 1) & mask);
+      }
+      RETURN -1;
+    }
+  }
+  > gradient packFlatTrie (params: [], role: "diverge_view") {
+    = MESH {
+      IF ((LEX_STATE.flatCount != MAP_KEYS(LEX_STATE.stems).length)) {
+        CALL rebuildFlatStemTable();
+      }
+      RETURN { format: "dqf.lexicon.flat_v1", stemCount: LEX_STATE.flatCount, capacity: ((LEX_STATE.flatMask > 0) ? (LEX_STATE.flatMask + 1) : 0), arenaBytes: LEX_STATE.flatArenaU8.length, offsets: NEW_I32(LEX_STATE.flatOffsets32), lens: NEW_U8(LEX_STATE.flatLens8), codes: NEW_I32(LEX_STATE.flatCodes32), dualSub: NEW_U8(LEX_STATE.flatDualSub8), arena: NEW_U8(LEX_STATE.flatArenaU8) };
+    }
+  }
+  > gradient loadFlatTrie (params: ["flatObj"], role: "diverge_view") {
+    = MESH {
+      IF (((((!flatObj) || (flatObj.format != "dqf.lexicon.flat_v1")) || (!flatObj.codes)) || (!flatObj.arena))) {
+        RAISE_ERR("Invalid dqf.lexicon.flat_v1 binary stem table.");
+      }
+      LET cap = flatObj.codes.length;
+      IF (((cap < 2) || ((cap & (cap - 1)) != 0))) {
+        RAISE_ERR("dqf.lexicon.flat_v1 capacity must be a power of 2.");
+      }
+      SET LEX_STATE.flatMask = (cap - 1);
+      SET LEX_STATE.flatCount = TRUNC_INT((flatObj.stemCount || 0));
+      SET LEX_STATE.flatOffsets32 = NEW_I32(flatObj.offsets);
+      SET LEX_STATE.flatLens8 = NEW_U8(flatObj.lens);
+      SET LEX_STATE.flatCodes32 = NEW_I32(flatObj.codes);
+      SET LEX_STATE.flatDualSub8 = NEW_U8(flatObj.dualSub);
+      SET LEX_STATE.flatArenaU8 = NEW_U8(flatObj.arena);
+      LET nextStems = EMPTY_MAP();
+      LET nextDual = EMPTY_MAP();
+      FOR s IN 0 ..< cap {
+        LET code = LEX_STATE.flatCodes32[s];
+        IF ((code == -1)) {
+          CONTINUE;
+        }
+        LET off = LEX_STATE.flatOffsets32[s];
+        LET len = LEX_STATE.flatLens8[s];
+        LET chars = "";
+        FOR i IN 0 ..< len {
+          SET chars += CHAR_FROM_CODE(LEX_STATE.flatArenaU8[(off + i)]);
+        }
+        SET nextStems[chars] = code;
+        IF ((LEX_STATE.flatDualSub8[s] != 255)) {
+          SET nextDual[chars] = LEX_STATE.flatDualSub8[s];
+        }
+      }
+      SET LEX_STATE.stems = nextStems;
+      SET LEX_STATE.dualVerbSub = nextDual;
+      RETURN stats();
+    }
+  }
+  > gradient mergeStemEntry (params: ["w", "spec", "fromOverlay"], role: "diverge_view", export: false) {
+    = MESH {
+      IF ((!w)) {
+        RETURN;
+      }
+      LET stems = LEX_STATE.stems;
+      LET dualVerbSub = LEX_STATE.dualVerbSub;
+      LET coreLocked = LEX_STATE.coreLocked;
+      IF ((fromOverlay && coreLocked[w])) {
+        RETURN;
+      }
+      LET tap = (spec.tap & 7);
+      LET nOp = (spec.nounOp & 15);
+      LET vOp = (spec.verbOp & 15);
+      LET mot = (spec.motionId & 31);
+      LET sub = (spec.subRole & 7);
+      LET topo = (spec.topoMask & 255);
+      LET cast = (spec.castFlag & 3);
+      IF ((stems[w] == undefined)) {
+        SET stems[w] = packDesc(spec);
+        IF ((tap == TAP_DUAL)) {
+          SET dualVerbSub[w] = ((spec.verbSub != undefined) ? (spec.verbSub & 7) : sub);
+        }
+        RETURN;
+      }
+      IF ((((tap == TAP_MOD) || (tap == TAP_PHATIC)) || (tap == TAP_CONN))) {
+        RETURN;
+      }
+      LET prev = unpackDesc(stems[w]);
+      IF ((((prev.tap == TAP_MOD) || (prev.tap == TAP_PHATIC)) || (prev.tap == TAP_CONN))) {
+        SET stems[w] = packDesc(spec);
+        IF ((tap == TAP_DUAL)) {
+          SET dualVerbSub[w] = ((spec.verbSub != undefined) ? (spec.verbSub & 7) : sub);
+        }
+        RETURN;
+      }
+      IF ((((prev.tap == TAP_NOUN) && (tap == TAP_VERB)) && (vOp >= 11))) {
+        SET dualVerbSub[w] = sub;
+        SET stems[w] = packDesc({ tap: TAP_DUAL, nounOp: prev.nounOp, verbOp: vOp, motionId: (mot || prev.motionId), subRole: prev.subRole, topoMask: (prev.topoMask | topo), castFlag: (prev.castFlag || cast) });
+        RETURN;
+      }
+      IF ((((prev.tap == TAP_VERB) && (tap == TAP_NOUN)) && (nOp >= 1))) {
+        SET dualVerbSub[w] = prev.subRole;
+        SET stems[w] = packDesc({ tap: TAP_DUAL, nounOp: nOp, verbOp: prev.verbOp, motionId: (prev.motionId || mot), subRole: sub, topoMask: (prev.topoMask | topo), castFlag: (cast || prev.castFlag) });
+        RETURN;
+      }
+      IF ((tap == TAP_DUAL)) {
+        SET stems[w] = packDesc({ tap: TAP_DUAL, nounOp: (nOp || prev.nounOp), verbOp: (vOp || prev.verbOp), motionId: (mot || prev.motionId), subRole: sub, topoMask: (prev.topoMask | topo), castFlag: (cast || prev.castFlag) });
+        IF ((spec.verbSub != undefined)) {
+          SET dualVerbSub[w] = (spec.verbSub & 7);
+        }
+        RETURN;
+      }
+      SET stems[w] = packDesc({ tap: prev.tap, nounOp: (prev.nounOp || nOp), verbOp: (prev.verbOp || vOp), motionId: (prev.motionId || mot), subRole: prev.subRole, topoMask: (prev.topoMask | topo), castFlag: (prev.castFlag || cast) });
+    }
+  }
+  > gradient loadBuiltInCore (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET core = GET_DATA("data.kinematic_lexicon");
+      IF ((!core)) {
+        RAISE_ERR("dqf.kinematic_lexicon: missing data.kinematic_lexicon Native Pack.");
+      }
+      LET nextStems = EMPTY_MAP();
+      LET nextDual = EMPTY_MAP();
+      LET nextLocked = EMPTY_MAP();
+      LET nextPhrasals = EMPTY_MAP();
+      LET nextIrreg = EMPTY_MAP();
+      LET sKeys = MAP_KEYS(core.stems);
+      FOR i IN 0 ..< sKeys.length {
+        LET sk = sKeys[i];
+        SET nextStems[sk] = TO_I32(core.stems[sk]);
+        SET nextLocked[sk] = 1;
+      }
+      LET dKeys = MAP_KEYS(core.dualVerbSub);
+      FOR d IN 0 ..< dKeys.length {
+        LET dk = dKeys[d];
+        SET nextDual[dk] = TO_I32(core.dualVerbSub[dk]);
+      }
+      LET pKeys = MAP_KEYS(core.phrasals);
+      FOR p IN 0 ..< pKeys.length {
+        LET pk = pKeys[p];
+        SET nextPhrasals[pk] = TO_I32(core.phrasals[pk]);
+      }
+      LET iKeys = MAP_KEYS(core.irregulars);
+      FOR r IN 0 ..< iKeys.length {
+        LET ik = iKeys[r];
+        SET nextIrreg[ik] = core.irregulars[ik];
+      }
+      SET LEX_STATE.stems = nextStems;
+      SET LEX_STATE.dualVerbSub = nextDual;
+      SET LEX_STATE.coreLocked = nextLocked;
+      SET LEX_STATE.phrasals = nextPhrasals;
+      SET LEX_STATE.irregulars = nextIrreg;
+      CALL rebuildFlatStemTable();
+    }
+  }
+  > gradient hasSibilantEsSuffix (params: ["lw"], role: "diverge_view", export: false) {
+    = MESH {
+      IF ((lw.length <= 4)) {
+        RETURN false;
+      }
+      LET t3 = lw.slice(-3);
+      IF (((t3 == "xes") || (t3 == "zes"))) {
+        RETURN true;
+      }
+      LET t4 = lw.slice(-4);
+      RETURN (((t4 == "shes") || (t4 == "ches")) || (t4 == "sses"));
+    }
+  }
+  > gradient resolveStem (params: ["rawLw"], role: "diverge_view") {
+    = MESH {
+      LET lw = foldAscii(STR_VAL((rawLw || "")).toLowerCase());
+      IF ((!lw)) {
+        RETURN { stem: "", code: -1, inflectedVerb: false, pluralNoun: false };
+      }
+      LET irregulars = LEX_STATE.irregulars;
+      IF (irregulars[lw]) {
+        LET ir = irregulars[lw];
+        LET irCode = lookupFlatStem(ir);
+        IF ((irCode != -1)) {
+          RETURN { stem: ir, code: irCode, inflectedVerb: (ir != lw), pluralNoun: false };
+        }
+        RETURN { stem: ir, code: -1, inflectedVerb: (ir != lw), pluralNoun: false };
+      }
+      LET directCode = lookupFlatStem(lw);
+      IF ((directCode != -1)) {
+        RETURN { stem: lw, code: directCode, inflectedVerb: false, pluralNoun: false };
+      }
+      IF (((lw.length > 4) && (lw.slice(-3) == "ing"))) {
+        LET b1 = lw.slice(0, -3);
+        LET cB1 = lookupFlatStem(b1);
+        IF ((cB1 != -1)) {
+          RETURN { stem: b1, code: cB1, inflectedVerb: true, pluralNoun: false };
+        }
+        LET cB1e = lookupFlatStem((b1 + "e"));
+        IF ((cB1e != -1)) {
+          RETURN { stem: (b1 + "e"), code: cB1e, inflectedVerb: true, pluralNoun: false };
+        }
+        IF (((b1.length > 2) && (b1.charAt((b1.length - 1)) == b1.charAt((b1.length - 2))))) {
+          LET cB1d = lookupFlatStem(b1.slice(0, -1));
+          IF ((cB1d != -1)) {
+            RETURN { stem: b1.slice(0, -1), code: cB1d, inflectedVerb: true, pluralNoun: false };
+          }
+        }
+      }
+      IF (((lw.length > 3) && (lw.slice(-2) == "ed"))) {
+        LET b2 = lw.slice(0, -2);
+        LET cB2 = lookupFlatStem(b2);
+        IF ((cB2 != -1)) {
+          RETURN { stem: b2, code: cB2, inflectedVerb: true, pluralNoun: false };
+        }
+        LET cEd1 = lookupFlatStem(lw.slice(0, -1));
+        IF ((cEd1 != -1)) {
+          RETURN { stem: lw.slice(0, -1), code: cEd1, inflectedVerb: true, pluralNoun: false };
+        }
+        IF ((b2.slice(-1) == "i")) {
+          LET cB2y = lookupFlatStem((b2.slice(0, -1) + "y"));
+          IF ((cB2y != -1)) {
+            RETURN { stem: (b2.slice(0, -1) + "y"), code: cB2y, inflectedVerb: true, pluralNoun: false };
+          }
+        }
+        IF (((b2.length > 2) && (b2.charAt((b2.length - 1)) == b2.charAt((b2.length - 2))))) {
+          LET cB2d = lookupFlatStem(b2.slice(0, -1));
+          IF ((cB2d != -1)) {
+            RETURN { stem: b2.slice(0, -1), code: cB2d, inflectedVerb: true, pluralNoun: false };
+          }
+        }
+      }
+      IF (((lw.length > 4) && (lw.slice(-3) == "ies"))) {
+        LET yStem = (lw.slice(0, -3) + "y");
+        LET cYs = lookupFlatStem(yStem);
+        IF ((cYs != -1)) {
+          RETURN { stem: yStem, code: cYs, inflectedVerb: false, pluralNoun: true };
+        }
+      }
+      LET sibilantEs = hasSibilantEsSuffix(lw);
+      IF (((((!sibilantEs) && (lw.length > 3)) && (lw.slice(-1) == "s")) && (lw.slice(-2) != "ss"))) {
+        LET sStem0 = lw.slice(0, -1);
+        LET cS0 = lookupFlatStem(sStem0);
+        IF ((cS0 != -1)) {
+          RETURN { stem: sStem0, code: cS0, inflectedVerb: false, pluralNoun: true };
+        }
+      }
+      IF (((lw.length > 4) && (lw.slice(-2) == "es"))) {
+        LET esStem = lw.slice(0, -2);
+        LET cEs = lookupFlatStem(esStem);
+        IF ((cEs != -1)) {
+          RETURN { stem: esStem, code: cEs, inflectedVerb: false, pluralNoun: true };
+        }
+      }
+      IF (((sibilantEs && (lw.length > 3)) && (lw.slice(-1) == "s"))) {
+        LET sStem1 = lw.slice(0, -1);
+        IF ((LEX_STATE.stems[sStem1] != undefined)) {
+          RETURN { stem: sStem1, code: LEX_STATE.stems[sStem1], inflectedVerb: false, pluralNoun: true };
+        }
+      }
+      RETURN { stem: lw, code: -1, inflectedVerb: false, pluralNoun: false };
+    }
+  }
+  > gradient resolveCompositional (params: ["rawLw"], role: "diverge_view") {
+    = MESH {
+      LET lw = foldAscii(STR_VAL((rawLw || "")).toLowerCase());
+      LET direct = resolveStem(lw);
+      IF ((direct.code >= 0)) {
+        RETURN direct;
+      }
+      IF ((lw.indexOf("-") > 0)) {
+        LET parts = lw.split("-");
+        LET head = parts[(parts.length - 1)];
+        IF ((head && (head.length >= 3))) {
+          LET hRes = resolveStem(head);
+          IF ((hRes.code >= 0)) {
+            RETURN hRes;
+          }
+        }
+      }
+      LET invPrefixes = ["un", "de", "dis"];
+      FOR pi IN 0 ..< invPrefixes.length {
+        LET pfx = invPrefixes[pi];
+        IF (((lw.length >= (pfx.length + 4)) && (lw.slice(0, pfx.length) == pfx))) {
+          LET base = resolveStem(lw.slice(pfx.length));
+          IF ((base.code >= 0)) {
+            LET d = unpackDesc(base.code);
+            IF ((((d.verbOp == 11) || (d.verbOp == 12)) || (d.tap == TAP_DUAL))) {
+              RETURN { stem: lw, inflectedVerb: base.inflectedVerb, pluralNoun: false, code: packDesc({ tap: TAP_VERB, nounOp: 0, verbOp: ((pfx == "un") ? 13 : 15), motionId: ((pfx == "un") ? 11 : 16), subRole: 3, topoMask: d.topoMask, castFlag: 0 }) };
+            }
+          }
+        }
+      }
+      IF (((lw.length >= 6) && (lw.slice(0, 2) == "re"))) {
+        LET rBase = resolveStem(lw.slice(2));
+        IF ((rBase.code >= 0)) {
+          RETURN rBase;
+        }
+      }
+      IF (((lw.length >= 8) && (lw.slice(0, 4) == "over"))) {
+        LET oBase = resolveStem(lw.slice(4));
+        IF ((oBase.code >= 0)) {
+          LET od = unpackDesc(oBase.code);
+          SET od.topoMask = (od.topoMask | (TOPO_CLAMP | TOPO_HAZARD));
+          RETURN { stem: lw, code: packDesc(od), inflectedVerb: oBase.inflectedVerb, pluralNoun: oBase.pluralNoun };
+        }
+      }
+      IF (((lw.length >= 6) && (lw.slice(0, 2) == "co"))) {
+        LET cBase = resolveStem(lw.slice(2));
+        IF ((cBase.code >= 0)) {
+          LET cd = unpackDesc(cBase.code);
+          SET cd.topoMask = (cd.topoMask | TOPO_RESON);
+          RETURN { stem: lw, code: packDesc(cd), inflectedVerb: cBase.inflectedVerb, pluralNoun: cBase.pluralNoun };
+        }
+      }
+      RETURN direct;
+    }
+  }
+  > gradient subRoleLabel (params: ["opId", "subIdx"], role: "diverge_view") {
+    = MESH {
+      LET list = SUBROLE_TABLE[opId];
+      IF (((!list) || (!list.length))) {
+        RETURN "state_anchor";
+      }
+      RETURN list[((subIdx < list.length) ? subIdx : 0)];
+    }
+  }
+  > gradient reverseGloss (params: ["opId", "subIdx"], role: "diverge_view") {
+    = MESH {
+      LET list = REVERSE_GLOSS[opId];
+      IF (((!list) || (!list.length))) {
+        RETURN "node";
+      }
+      RETURN list[((subIdx < list.length) ? subIdx : 0)];
+    }
+  }
+  > gradient classifyInContext (params: ["prevLw", "curLw", "nextLw", "ctx"], role: "diverge_view") {
+    = MESH {
+      LET opts = (ctx || {});
+      LET pLw = foldAscii(STR_VAL((prevLw || "")).toLowerCase());
+      LET cLw = foldAscii(STR_VAL((curLw || "")).toLowerCase());
+      LET nLw = foldAscii(STR_VAL((nextLw || "")).toLowerCase());
+      LET inNP = BOOL_VAL((((opts.inNounPhrase || opts.prevWasPoss) || DETERMINER_SET[pLw]) || (opts.hasPendingMod && (!opts.passiveAux))));
+      IF (((!inNP) && nLw)) {
+        LET baseCur = resolveStem(cLw);
+        LET candStem = (baseCur.stem || cLw);
+        LET phKey = ((candStem + "_") + nLw);
+        IF ((LEX_STATE.phrasals[phKey] != undefined)) {
+          LET phD = unpackDesc(LEX_STATE.phrasals[phKey]);
+          RETURN { matched: true, consumedNext: true, kind: "verb", op: phD.verbOp, subRole: phD.subRole, label: subRoleLabel(phD.verbOp, phD.subRole), motionId: phD.motionId, topoMask: phD.topoMask, castFlag: (phD.castFlag || 0), tap: TAP_VERB };
+        }
+      }
+      LET res = resolveCompositional(cLw);
+      IF ((res.code < 0)) {
+        RETURN { matched: false };
+      }
+      LET d = unpackDesc(res.code);
+      IF ((((d.tap == TAP_MOD) || (d.tap == TAP_PHATIC)) || (d.tap == TAP_CONN))) {
+        RETURN { matched: true, consumedNext: false, kind: ((d.tap == TAP_MOD) ? "mod" : ((d.tap == TAP_PHATIC) ? "phatic" : "conn")), op: 0, subRole: 0, label: "", motionId: 0, topoMask: d.topoMask, castFlag: d.castFlag, tap: d.tap };
+      }
+      LET chooseVerb = (d.tap == TAP_VERB);
+      IF ((d.tap == TAP_VERB)) {
+        IF ((inNP && (!res.inflectedVerb))) {
+          RETURN { matched: false };
+        }
+      } ELIF ((d.tap == TAP_DUAL)) {
+        LET nounVotes = 0;
+        LET verbVotes = 0;
+        IF (inNP) {
+          SET nounVotes += 4;
+        }
+        IF ((opts.prevWasPoss || DETERMINER_SET[pLw])) {
+          SET nounVotes += 3;
+        }
+        IF ((PREP_NON_TO[pLw] && (!res.inflectedVerb))) {
+          SET nounVotes += 3;
+        }
+        IF ((FINITE_AUX_NEXT[nLw] || opts.nextIsVerb)) {
+          SET nounVotes += 3;
+        }
+        IF (((((opts.clauseHasVerb && (!MODAL_OR_INF_SET[pLw])) && (!opts.passiveAux)) && (!res.inflectedVerb)) && (!opts.afterConj))) {
+          SET nounVotes += 2;
+        }
+        IF (MODAL_OR_INF_SET[pLw]) {
+          SET verbVotes += 5;
+        }
+        IF ((opts.atClauseStart && (!DETERMINER_SET[nLw]))) {
+          SET verbVotes += 2;
+        }
+        IF (((!inNP) && (DETERMINER_SET[nLw] || opts.nextStartsArg))) {
+          SET verbVotes += 3;
+        }
+        IF ((res.inflectedVerb && (!inNP))) {
+          SET verbVotes += 3;
+        }
+        IF (((((!inNP) && opts.subjectSeen) && (!opts.clauseHasVerb)) && (!PREP_NON_TO[pLw]))) {
+          SET verbVotes += 3;
+        }
+        IF ((((!inNP) && opts.afterConj) && ((DETERMINER_SET[nLw] || opts.nextStartsArg) || res.inflectedVerb))) {
+          SET verbVotes += 3;
+        }
+        SET chooseVerb = (verbVotes > nounVotes);
+      }
+      IF ((chooseVerb && (d.verbOp >= 11))) {
+        LET vSub = (((d.tap == TAP_DUAL) && (LEX_STATE.dualVerbSub[res.stem] != undefined)) ? LEX_STATE.dualVerbSub[res.stem] : d.subRole);
+        RETURN { matched: true, consumedNext: false, kind: "verb", op: d.verbOp, subRole: vSub, label: subRoleLabel(d.verbOp, vSub), motionId: d.motionId, topoMask: d.topoMask, castFlag: d.castFlag, tap: TAP_VERB, pluralNoun: false, inflectedVerb: BOOL_VAL(res.inflectedVerb) };
+      }
+      RETURN { matched: true, consumedNext: false, kind: "noun", op: (d.nounOp || 3), subRole: d.subRole, label: subRoleLabel((d.nounOp || 3), d.subRole), motionId: d.motionId, topoMask: d.topoMask, castFlag: d.castFlag, tap: TAP_NOUN, pluralNoun: BOOL_VAL(res.pluralNoun), inflectedVerb: BOOL_VAL(res.inflectedVerb) };
+    }
+  }
+  > gradient applyRawTable (params: ["tableObj", "allowCoreOverride"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!tableObj) || (TYPEOF(tableObj) != "object"))) {
+        RETURN;
+      }
+      LET fromOverlay = (!allowCoreOverride);
+      LET stems = LEX_STATE.stems;
+      LET coreLocked = LEX_STATE.coreLocked;
+      IF ((tableObj.stems && (TYPEOF(tableObj.stems) == "object"))) {
+        LET sKeys = MAP_KEYS(tableObj.stems);
+        FOR i IN 0 ..< sKeys.length {
+          LET k = foldAscii(sKeys[i].toLowerCase().trim());
+          LET val = tableObj.stems[sKeys[i]];
+          IF ((!k)) {
+            CONTINUE;
+          }
+          IF (((fromOverlay && (k.length > 4)) && (k.slice(-3) == "ing"))) {
+            LET gBase = k.slice(0, -3);
+            IF (((coreLocked[gBase] || coreLocked[(gBase + "e")]) || (((gBase.length > 2) && (gBase.charAt((gBase.length - 1)) == gBase.charAt((gBase.length - 2)))) && coreLocked[gBase.slice(0, -1)]))) {
+              CONTINUE;
+            }
+          }
+          LET specObj = ((TYPEOF(val) == "number") ? unpackDesc(TO_I32(val)) : val);
+          LET existed = (stems[k] != undefined);
+          CALL mergeStemEntry(k, specObj, fromOverlay);
+          IF (((!existed) && (stems[k] != undefined))) {
+            SET LEX_STATE.customOverlayCount = (LEX_STATE.customOverlayCount + 1);
+          }
+        }
+      }
+      IF ((tableObj.phrasals && (TYPEOF(tableObj.phrasals) == "object"))) {
+        LET pKeys = MAP_KEYS(tableObj.phrasals);
+        FOR p IN 0 ..< pKeys.length {
+          LET pk = foldAscii(pKeys[p].toLowerCase().trim());
+          LET pv = tableObj.phrasals[pKeys[p]];
+          IF (pk) {
+            SET LEX_STATE.phrasals[pk] = ((TYPEOF(pv) == "number") ? TO_I32(pv) : packDesc(pv));
+          }
+        }
+      }
+      IF ((tableObj.irregulars && (TYPEOF(tableObj.irregulars) == "object"))) {
+        LET iKeys = MAP_KEYS(tableObj.irregulars);
+        FOR r IN 0 ..< iKeys.length {
+          LET ik = foldAscii(iKeys[r].toLowerCase().trim());
+          IF (ik) {
+            SET LEX_STATE.irregulars[ik] = foldAscii(STR_VAL(tableObj.irregulars[iKeys[r]]).toLowerCase().trim());
+          }
+        }
+      }
+      CALL rebuildFlatStemTable();
+    }
+  }
+  > gradient getAtlasPacks (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET activeAtlas = LEX_STATE.activeAtlas;
+      IF (((!activeAtlas) || (!activeAtlas.packs))) {
+        RETURN [];
+      }
+      LET order = (IS_ARRAY(activeAtlas.packOrder) ? activeAtlas.packOrder : MAP_KEYS(activeAtlas.packs));
+      LET out = [];
+      FOR i IN 0 ..< order.length {
+        LET pid = order[i];
+        LET pk = activeAtlas.packs[pid];
+        IF ((!pk)) {
+          CONTINUE;
+        }
+        CALL out.push({ id: pid, title: (pk.title || pid), category: (pk.category || "domain"), description: (pk.description || ""), stemCount: (pk.stems ? MAP_KEYS(pk.stems).length : 0), phrasalCount: (pk.phrasals ? MAP_KEYS(pk.phrasals).length : 0), irregularCount: (pk.irregulars ? MAP_KEYS(pk.irregulars).length : 0), enabled: BOOL_VAL(LEX_STATE.enabledAtlasPacks[pid]) });
+      }
+      RETURN out;
+    }
+  }
+  > gradient stats (params: [], role: "diverge_view") {
+    = MESH {
+      LET ap = getAtlasPacks();
+      LET enabledCnt = 0;
+      FOR i IN 0 ..< ap.length {
+        IF (ap[i].enabled) {
+          SET enabledCnt += 1;
+        }
+      }
+      LET activeAtlas = LEX_STATE.activeAtlas;
+      RETURN { stemCount: MAP_KEYS(LEX_STATE.stems).length, phrasalCount: MAP_KEYS(LEX_STATE.phrasals).length, irregularCount: MAP_KEYS(LEX_STATE.irregulars).length, customOverlayCount: LEX_STATE.customOverlayCount, hasAtlas: (activeAtlas != null), atlasTitle: (activeAtlas ? (activeAtlas.title || "DQF Master Lexicon Atlas") : ""), atlasTotalPacks: ap.length, atlasEnabledPacks: enabledCnt };
+    }
+  }
+  > gradient rebuildFromActiveAtlas (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      SET LEX_STATE.customOverlayCount = 0;
+      CALL loadBuiltInCore();
+      LET activeAtlas = LEX_STATE.activeAtlas;
+      IF ((activeAtlas && activeAtlas.packs)) {
+        LET order = (IS_ARRAY(activeAtlas.packOrder) ? activeAtlas.packOrder : MAP_KEYS(activeAtlas.packs));
+        FOR i IN 0 ..< order.length {
+          LET pid = order[i];
+          IF ((LEX_STATE.enabledAtlasPacks[pid] && activeAtlas.packs[pid])) {
+            CALL applyRawTable(activeAtlas.packs[pid], false);
+          }
+        }
+      }
+      RETURN stats();
+    }
+  }
+  > gradient setAtlasPacks (params: ["packIdsArray"], role: "diverge_view", export: false) {
+    = MESH {
+      LET activeAtlas = LEX_STATE.activeAtlas;
+      IF (((!activeAtlas) || (!activeAtlas.packs))) {
+        RETURN stats();
+      }
+      LET nextEn = EMPTY_MAP();
+      LET arr = (IS_ARRAY(packIdsArray) ? packIdsArray : []);
+      FOR i IN 0 ..< arr.length {
+        LET pid = STR_VAL((arr[i] || ""));
+        IF (activeAtlas.packs[pid]) {
+          SET nextEn[pid] = 1;
+        }
+      }
+      SET LEX_STATE.enabledAtlasPacks = nextEn;
+      RETURN rebuildFromActiveAtlas();
+    }
+  }
+  > gradient exportExternalBundle (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET payload = { format: "dqf.kinematic_lexicon.v1", stems: LEX_STATE.stems, phrasals: LEX_STATE.phrasals, irregulars: LEX_STATE.irregulars };
+      LET bEnc = lz62Port.encode;
+      IF ((TYPEOF(bEnc) == "function")) {
+        RETURN bEnc(payload);
+      }
+      RETURN payload;
+    }
+  }
+  > gradient loadExternalBundle (params: ["bundleOrObj", "mergeMode", "optEnabledPacks"], role: "diverge_view", export: false) {
+    = MESH {
+      LET data = bundleOrObj;
+      LET bOps = lz62Port.ops;
+      IF ((((((data && (TYPEOF(data) == "object")) && ((data.v == 1) || (data.v == 2))) && (data.t != undefined)) && bOps) && (TYPEOF(bOps.unpack) == "function"))) {
+        SET data = bOps.unpack(data).value;
+      }
+      IF ((((data && (TYPEOF(data) == "object")) && data.packs) && (TYPEOF(data.packs) == "object"))) {
+        SET LEX_STATE.activeAtlas = data;
+        LET initIds = (IS_ARRAY(optEnabledPacks) ? optEnabledPacks : (IS_ARRAY(data.defaultPacks) ? data.defaultPacks : MAP_KEYS(data.packs)));
+        RETURN setAtlasPacks(initIds);
+      }
+      IF ((((!data) || (TYPEOF(data) != "object")) || (!data.stems))) {
+        RAISE_ERR("Invalid external DQF lexicon JSON (expected stems or packs table).");
+      }
+      IF ((!mergeMode)) {
+        SET LEX_STATE.activeAtlas = null;
+        SET LEX_STATE.enabledAtlasPacks = EMPTY_MAP();
+        SET LEX_STATE.stems = EMPTY_MAP();
+        SET LEX_STATE.dualVerbSub = EMPTY_MAP();
+        SET LEX_STATE.coreLocked = EMPTY_MAP();
+        SET LEX_STATE.phrasals = EMPTY_MAP();
+        SET LEX_STATE.irregulars = EMPTY_MAP();
+        SET LEX_STATE.customOverlayCount = 0;
+      }
+      CALL applyRawTable(data, true);
+      RETURN stats();
+    }
+  }
+  > gradient resetToBuiltIn (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      SET LEX_STATE.activeAtlas = null;
+      SET LEX_STATE.enabledAtlasPacks = EMPTY_MAP();
+      SET LEX_STATE.customOverlayCount = 0;
+      CALL loadBuiltInCore();
+      RETURN stats();
+    }
+  }
+
+  ! breaker verify_kinematic_lexicon {
+    runtime_checks {
+      LET sample = { tap: TAP_DUAL, nounOp: 4, verbOp: 15, motionId: 5, subRole: 2, topoMask: (TOPO_CLAMP | TOPO_HAZARD), castFlag: CAST_RIVAL };
+      LET packed = packDesc(sample);
+      LET unp = unpackDesc(packed);
+      ASSERT(!((((((((unp.tap != sample.tap) || (unp.nounOp != 4)) || (unp.verbOp != 15)) || (unp.motionId != 5)) || (unp.subRole != 2)) || (unp.topoMask != 12)) || (unp.castFlag != 3))));
+      LET st = stats();
+      ASSERT(!((((st.stemCount < 1100) || (st.phrasalCount < 80)) || (st.irregularCount < 100))));
+      LET flatSnap = packFlatTrie();
+      ASSERT(!((((flatSnap.stemCount != st.stemCount) || (lookupFlatStem("valve") != LEX_STATE.stems.valve)) || (lookupFlatStem("__nonexistent_dqf_stem__") != -1))));
+      LET ph = classifyInContext("to", "bleed", "off", {});
+      LET td = classifyInContext("to", "touch", "down", {});
+      ASSERT(!(((((!ph.matched) || (!ph.consumedNext)) || (ph.op != 15)) || (ph.motionId != 13))));
+      ASSERT(!(((((!td.matched) || (!td.consumedNext)) || (td.op != 11)) || (td.motionId != 1))));
+      LET asNoun = classifyInContext("the", "clamp", "of", {});
+      LET asVerb = classifyInContext("to", "clamp", "the", {});
+      LET impOpen = classifyInContext("", "open", "the", { atClauseStart: true });
+      LET recObj = classifyInContext("writing", "records", "to", { clauseHasVerb: true });
+      LET bendNP = classifyInContext("mountain", "bend", "while", { inNounPhrase: true });
+      LET drainN = classifyInContext("open", "drain", "and", { inNounPhrase: true });
+      LET drainV = classifyInContext("valves", "drain", "heat", { subjectSeen: true, clauseHasVerb: false, nextStartsArg: true });
+      ASSERT(!(((asNoun.kind != "noun") || (asNoun.op != 4))));
+      ASSERT(!(((asVerb.kind != "verb") || (asVerb.op != 15))));
+      ASSERT(!((((impOpen.kind != "verb") || (impOpen.op != 13)) || (impOpen.subRole != 3))));
+      ASSERT(!(((recObj.kind != "noun") || (recObj.op != 3))));
+      ASSERT(!(((bendNP.kind != "noun") || (bendNP.op != 4))));
+      ASSERT(!((((drainN.kind != "noun") || (drainN.op != 10)) || (drainN.subRole != 0))));
+      ASSERT(!((((drainV.kind != "verb") || (drainV.op != 15)) || (drainV.subRole != 2))));
+      LET comp = classifyInContext("the", "spool-valve", "at", {});
+      LET prefUn = classifyInContext("to", "unweld", "the", {});
+      LET prefDe = classifyInContext("to", "deconstruct", "the", {});
+      LET directUnc = classifyInContext("to", "uncouple", "the", {});
+      ASSERT(!((((!comp.matched) || (comp.op != 4)) || (comp.subRole != 2))));
+      ASSERT(!(((((!prefUn.matched) || (prefUn.kind != "verb")) || (prefUn.op != 13)) || (prefUn.motionId != 11))));
+      ASSERT(!(((((!prefDe.matched) || (prefDe.kind != "verb")) || (prefDe.op != 15)) || (prefDe.motionId != 16))));
+      ASSERT(!(((((!directUnc.matched) || (directUnc.kind != "verb")) || (directUnc.op != 15)) || (directUnc.motionId != 16))));
+      ASSERT(!(((resolveStem("lit").stem != "light") || (resolveStem("rode").stem != "ride"))));
+      IF ((!st.hasAtlas)) {
+        LET miniAtlas = { format: "dqf.kinematic_lexicon.atlas.v1", packOrder: ["p_chem", "p_scifi"], defaultPacks: ["p_chem"], packs: { p_chem: { title: "Chem", stems: { __test_enantiomer__: packDesc({ tap: TAP_NOUN, nounOp: 2, subRole: 0 }) } }, p_scifi: { title: "SciFi", stems: { __test_hyperdrive__: packDesc({ tap: TAP_NOUN, nounOp: 3, subRole: 2 }) } } } };
+        CALL loadExternalBundle(miniAtlas, true);
+        IF (((resolveStem("__test_enantiomer__").code < 0) || (resolveStem("__test_hyperdrive__").code >= 0))) {
+          CALL resetToBuiltIn();
+          ASSERT(false);
+        }
+        CALL setAtlasPacks(["p_scifi"]);
+        IF (((resolveStem("__test_enantiomer__").code >= 0) || (resolveStem("__test_hyperdrive__").code < 0))) {
+          CALL resetToBuiltIn();
+          ASSERT(false);
+        }
+        CALL resetToBuiltIn();
+        ASSERT(!((stats().stemCount != st.stemCount)));
+      }
+      IF ((lz62Port.ops && (!stats().hasAtlas))) {
+        LET bnd = exportExternalBundle();
+        LET beforeCnt = st.stemCount;
+        CALL loadExternalBundle(bnd, true);
+        ASSERT(!((stats().stemCount != beforeCnt)));
+        SET LEX_STATE.customOverlayCount = 0;
+      }
+    }
+  }
+  SEAL LEN:40266 | BLK:256 | CRC16:0x8B1C | F257:35 | F65537:4446 | ECC62:Bly17q8mHBIj8NG3Ty1g4EFy5IFG6DD669KRGBKBb7CSU5SxEhB46QCxh8ab9euADk2kW8Kj9fOA8n9sEA5L5UX77k7wcEj9Cw3Bau0v6C87DoYF5D23T30w2bdFkm6jMAtM20R82T61YB8JBuyA00GZB5AtFdEDlQ4riBozELBGRa6WM4Ky9E3F6kC6E4Wk8yA6oO60t56ADe1EPEF2TCghARzFeB9NpFLy5PI3Fn9lR4kf91bEyaBVc7j64eo5lC4hn2tDG4j7sqDPd5xy6U6Ext9OM2Sk9ZkFvt8ys75r8jb5Kt7X788eDvr2J5AVsGcl38z5O35oYAwiAR7C9KEimD4p0hX6GJE7BCyj1itANiE3t9MM9gk9tRBEVD5s9jXA877ZiAo4BYOBh68Qb2fA3R7FSj8MS1Ab9f81pEC7237YEOa03D37uGofEto6IEFxY23k7Wq4JA0rh6Ye3tT7LC
+}

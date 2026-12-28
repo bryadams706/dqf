@@ -1,0 +1,18 @@
+-- ============================================================================
+-- src/dqf/edges/host_bridge.edge.dqf — Tier-0 Browser/Node Hardware Edge Lock
+-- ============================================================================
+
+EDGE host_bridge (
+  target: "src/host_bridge.js",
+  sha256: "c9928cf428538c402879464728f0bd44485ee33ca04da4035943715fb97faa9e",
+  role: "hardware_io_quarantine",
+  wasmParity: false,
+  rosetta: ["KERNEL", "L01", "S23"]
+) {
+  doc {
+    summary: "Quarantined host platform I/O edge ports (storage, clipboard, file_io, 24-bit 48 kHz PCM audio, 16-bit mic capture, and CSPRNG entropy) with headless Node fallbacks."
+  }
+  PROVIDES_BRICKS ["host.storage", "host.clipboard", "host.file_io", "host.pcm_int24", "host.mic_int16", "host.entropy"]
+  CAPABILITIES ["localStorage", "navigator.clipboard", "Blob_URL", "AudioContext_Int24", "MediaDevices_Int16", "crypto.getRandomValues"]
+  SEAL LEN:919 | BLK:256 | CRC16:0x7BE8 | F257:215 | F65537:43648 | ECC62:FohBBM2bj6qB
+}

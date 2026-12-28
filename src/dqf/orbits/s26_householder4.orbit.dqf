@@ -1,0 +1,17 @@
+# Atom 17: [S26]+[S38] Involutive 4x4 Householder Reflection on Even-Sum u24_pcm_rail Vectors (H_4^2 == I)
+ORBIT dqf.orbit.s26_householder4
+  RAIL        u24_pcm_rail
+  POLARITY    -1
+  ROSETTA     S26 S38
+  DATUM       (8388607, 8388607, 8388607, 8388607)
+
+  CLAMP_IN    | Wx0: u24, Wx1: u24, Wx2: u24, Wx3: u24 | GROUND R
+  CLAMP_OUT   | Wy0: u24, Wy1: u24, Wy2: u24, Wy3: u24 | GROUND R
+
+  GUARD_FWD   LET sumW = Wx0 + Wx1 + Wx2 + Wx3 ; EVEN_DELTA(sumW, SHL1(R)) && IN_RAIL((Wx0 + SHL1(R)) - SHR1_EXACT(sumW)) && IN_RAIL((Wx1 + SHL1(R)) - SHR1_EXACT(sumW)) && IN_RAIL((Wx2 + SHL1(R)) - SHR1_EXACT(sumW)) && IN_RAIL((Wx3 + SHL1(R)) - SHR1_EXACT(sumW)) ELSE BREAKER FUSE
+  OP_FWD      LET halfW = SHR1_EXACT(Wx0 + Wx1 + Wx2 + Wx3) ; Wy0 = (Wx0 + SHL1(R)) - halfW ; Wy1 = (Wx1 + SHL1(R)) - halfW ; Wy2 = (Wx2 + SHL1(R)) - halfW ; Wy3 = (Wx3 + SHL1(R)) - halfW
+
+  GUARD_REV   LET sumY = Wy0 + Wy1 + Wy2 + Wy3 ; EVEN_DELTA(sumY, SHL1(R)) && IN_RAIL((Wy0 + SHL1(R)) - SHR1_EXACT(sumY)) && IN_RAIL((Wy1 + SHL1(R)) - SHR1_EXACT(sumY)) && IN_RAIL((Wy2 + SHL1(R)) - SHR1_EXACT(sumY)) && IN_RAIL((Wy3 + SHL1(R)) - SHR1_EXACT(sumY)) ELSE BREAKER FUSE
+  OP_REV      LET halfY = SHR1_EXACT(Wy0 + Wy1 + Wy2 + Wy3) ; Wx0 = (Wy0 + SHL1(R)) - halfY ; Wx1 = (Wy1 + SHL1(R)) - halfY ; Wx2 = (Wy2 + SHL1(R)) - halfY ; Wx3 = (Wy3 + SHL1(R)) - halfY
+  SEAL LEN:1334 | BLK:256 | CRC16:0x13DC | F257:142 | F65537:13847 | ECC62:BQQ1bt5kl6BLEpo1cq
+END

@@ -1,0 +1,941 @@
+-- ============================================================================
+-- src/dqf/audio_sfx.cart.dqf — Lightweight Sound Effects & Ambient Loop Pack
+-- Bricks (2): dqf.sfx_cartridge (SX1), dqf.ambient_loop
+-- Authoritative dqfc v3 Zero-Raw-JS Source (RAW_BLOCK == 0, Closures == 0).
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, ExternalDeps == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.sfx_cartridge (
+  layer: 2,
+  kind: "codec",
+  out: "src/audio_sfx.js",
+  installer: "install_audio_sfx",
+  legacyAlias: "sfx",
+  inPin: "xx1_spec",
+  outPin: "xx1_code",
+  rosetta: ["KERNEL", "L01", "S20"]
+) {
+  doc {
+    title: "11-Bit Tactile UI, Board-Game & Timer SFX Cartridge (SX1)",
+    summary: "Bijective 10-bit (1024-state) zero-float 48 kHz stereo int24 UI, Board-Game & Timer SFX cartridge with SX1 Chiral16 1-bit self-healing patch codes.",
+    in: "{ cueId (or cueIdx 0..15), tonicIdx: 0..7, gainIdx: 0..7 } or 11-bit code (2048..3071)",
+    out: "{ pcmL: Int32Array, pcmR: Int32Array, peak, cueId, code11 } & 1-call cached host.pcm_int24 playback",
+    l1: "Synthesizes zero-float 48 kHz stereo UI, chess, and wellness cues bounded by {{s20_fir}} and 32x16 lookahead limiting.",
+    eq: "code11 = 2048 | cueIdx | (tonicIdx << 4) | (gainIdx << 7)",
+    l3: "Seals 1,024 cue/tonic/gain states into SX1 {{ecc_chiral16}} patch strings with 32/32 single-bit self-healing.",
+    patch: {
+      prefix: "SX1",
+      base: 2048,
+      span: 1024,
+      fields: [
+        ["cueIdx", 4],
+        ["tonicIdx", 3],
+        ["gainIdx", 3]
+      ]
+    },
+    guards: [
+      "Keep HELIX_SIN_Q64 identical across bricks (Gate 1), preserve 32x16 block-slope limiter parity (CLASS-04), and keep pcmL[0] === 0."
+    ]
+  }
+
+  uiSpec {
+    socketKind: "audio_fx_shaper",
+    title: "SX1 Tactile Audio Cue Cartridge",
+    patchPrefix: "SX1",
+    controls: [
+      { key: "cueIdx", label: "SFX Cue", kind: "select", offset: 0, def: 1, options: [[0, "Rosewood Tick"], [1, "Rhodes 1:1->3:2 Confirm"], [2, "Chiral16 4:5:6 Heal"], [3, "Tick-3 Guard Thud"], [4, "9:8->3:2 View Glide"], [5, "Staunton Piece Settle"]] },
+      { key: "tonicIdx", label: "Tonic Register", kind: "range", offset: 1, min: 0, max: 7, def: 3 },
+      { key: "gainIdx", label: "Output Level", kind: "range", offset: 2, min: 0, max: 7, def: 5 }
+    ]
+  }
+
+  / wedge pcmPort = bind("host.pcm_int24", optional: true);
+  / wedge weylPort = bind("dqf.prng_weyl", optional: true);
+
+  @ anchor datum #@(0, 0) [0, 0]
+
+  ^ incline SAMPLE_RATE : int[8000..192000] (export: true) = 48000;
+  ^ incline INT24_MAX : int[1..8388607] (export: true) = 8388607;
+  ^ incline HELIX_SIN_Q64 : i32Table = [
+       0,   25,   50,   75,  100,  125,  150,  175,
+     200,  224,  249,  273,  297,  321,  345,  369,
+     392,  415,  438,  460,  483,  505,  526,  548,
+     569,  590,  610,  630,  650,  669,  688,  706,
+     724,  742,  759,  775,  792,  807,  822,  837,
+     851,  865,  878,  891,  903,  915,  926,  936,
+     946,  955,  964,  972,  980,  987,  993,  999,
+    1004, 1009, 1013, 1016, 1019, 1021, 1023, 1024, 1024
+  ];
+  ^ incline TONIC_TENTHS_8 : intList (export: true) = [2200, 2475, 2640, 2970, 3300, 3520, 3960, 4400];
+  ^ incline GAIN_BPS_8 : intList (export: true) = [2800, 3800, 4800, 5800, 6800, 7600, 8400, 9200];
+  ^ incline CUE_LIBRARY_16 : table (export: true) = [
+    { idx: 0,  id: "ui_tick",        group: "ui",       title: "Tactile Rosewood Tick",      durMs: 24  },
+    { idx: 1,  id: "ui_confirm",     group: "ui",       title: "Rhodes 1:1->3:2 Confirm",    durMs: 175 },
+    { idx: 2,  id: "wire_heal",      group: "ui",       title: "Chiral16 4:5:6 Wire Heal",   durMs: 230 },
+    { idx: 3,  id: "fault_thud",     group: "ui",       title: "Tick-3 135-deg Guard Thud",  durMs: 145 },
+    { idx: 4,  id: "tab_glide",      group: "ui",       title: "9:8->3:2 View Glide",        durMs: 120 },
+    { idx: 5,  id: "chess_move",     group: "chess",    title: "Staunton Piece Settle",      durMs: 72  },
+    { idx: 6,  id: "chess_capture",  group: "chess",    title: "Dual-Piece Capture Snap",    durMs: 95  },
+    { idx: 7,  id: "chess_castle",   group: "chess",    title: "King+Rook Castle Knock",     durMs: 175 },
+    { idx: 8,  id: "chess_check",    group: "chess",    title: "3:2->2:1 Bronze Check Bell", durMs: 195 },
+    { idx: 9,  id: "chess_victory",  group: "chess",    title: "4:5:6:8 Checkmate Fanfare",  durMs: 490 },
+    { idx: 10, id: "chess_defeat",   group: "chess",    title: "15:12:10 Minor Cadence",     durMs: 420 },
+    { idx: 11, id: "timer_count",    group: "wellness", title: "Woodblock Countdown Tick",   durMs: 54  },
+    { idx: 12, id: "timer_rest",     group: "wellness", title: "5:4->1:1 Warm Rest Exhale",  durMs: 260 },
+    { idx: 13, id: "timer_complete", group: "wellness", title: "4-Step Workout Complete",    durMs: 520 },
+    { idx: 14, id: "level_up",       group: "wellness", title: "Pell (1,1)->(17,12) Climb",  durMs: 360 },
+    { idx: 15, id: "coin_pin",       group: "ui",       title: "7:4 Keystone Bell Ping",     durMs: 190 }
+  ];
+  ^ incline HEX16_DIGITS : str = "0123456789ABCDEF";
+  ^ incline CUE_CACHE : table = { map: {}, keys: [] };
+
+  > gradient sin256 (params: ["step"], role: "diverge_view", export: false) {
+    = MESH {
+      LET idx = EUCLID_MOD(TRUNC_INT(step), 256) & 255;
+      LET q = SHR_U32(idx, 6);
+      LET r = idx & 63;
+      IF (q == 0) {
+        RETURN HELIX_SIN_Q64[r];
+      }
+      IF (q == 1) {
+        RETURN HELIX_SIN_Q64[64 - r];
+      }
+      IF (q == 2) {
+        RETURN -HELIX_SIN_Q64[r];
+      }
+      RETURN -HELIX_SIN_Q64[64 - r];
+    }
+  }
+
+  > gradient sin16384 (params: ["phase14"], role: "diverge_view", export: false) {
+    = MESH {
+      LET p = phase14 & 16383;
+      LET idx = SHR_U32(p, 6);
+      LET frac = p & 63;
+      LET s0 = sin256(idx);
+      LET s1 = sin256(idx + 1);
+      RETURN s0 + TRUNC_DIV((s1 - s0) * frac, 64);
+    }
+  }
+
+  > gradient stepXorshift32 (params: ["u32In"], role: "diverge_view", export: false) {
+    + TORQUE {
+      LET x = TO_U32(u32In) || 2463534242;
+      SET x = TO_U32(x ^ SHL_I32(x, 13));
+      SET x = TO_U32(x ^ SHR_U32(x, 17));
+      SET x = TO_U32(x ^ SHL_I32(x, 5));
+      RETURN TO_U32(x);
+    }
+  }
+
+  > gradient computeSfxTag16 (params: ["u16Payload"], role: "diverge_view", export: false) {
+    = MESH {
+      LET w = u16Payload & 65535;
+      LET b0 = SHR_U32(w, 8) & 255;
+      LET b1 = w & 255;
+      LET crc = 32897;
+      LET bytes = [83, 88, b0, b1];
+      FOR i IN 0..<4 {
+        SET crc = crc ^ SHL_I32(bytes[i], 8);
+        FOR b IN 0..<8 {
+          IF ((crc & 32768) != 0) {
+            SET crc = (SHL_I32(crc, 1) ^ 4129) & 65535;
+          } ELSE {
+            SET crc = SHL_I32(crc, 1) & 65535;
+          }
+        }
+      }
+      LET fermat = ((w * 257 + 19601) % 65537) & 65535;
+      RETURN (crc ^ fermat) & 65535;
+    }
+  }
+
+  > gradient byteToHex2 (params: ["bIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET b = bIn & 255;
+      RETURN HEX16_DIGITS.charAt(SHR_U32(b, 4)) + HEX16_DIGITS.charAt(b & 15);
+    }
+  }
+
+  > gradient isHex8Ascii (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (s.length != 8) {
+        RETURN false;
+      }
+      FOR i IN 0..<8 {
+        LET c = s.charCodeAt(i);
+        LET ok = (c >= 48 && c <= 57) || (c >= 65 && c <= 70);
+        IF (!ok) {
+          RETURN false;
+        }
+      }
+      RETURN true;
+    }
+  }
+
+  > gradient limitStereoInt24 (params: ["mixL", "mixR", "gainBpsIn"], role: "diverge_view") {
+    ? DAMPER {
+      LET n = mixL ? mixL.length : 0;
+      IF (n == 0) {
+        RETURN 0;
+      }
+      LET gBps = CLAMP_INT(gainBpsIn || 7600, 500, 9800);
+      LET targetPeak = TRUNC_DIV(INT24_MAX * gBps, 10000);
+      LET rawPeak = 0;
+      FOR i IN 0..<n {
+        LET m = MAX_INT(ABS_INT(mixL[i]), ABS_INT(mixR[i]));
+        IF (m > rawPeak) {
+          SET rawPeak = m;
+        }
+      }
+      IF (rawPeak == 0) {
+        RETURN 0;
+      }
+      IF (rawPeak <= targetPeak) {
+        RETURN CLEAN_ZERO(rawPeak);
+      }
+      LET LOOK = 256;
+      LET HOLD = 680;
+      LET dlyL = NEW_I32(512);
+      LET dlyR = NEW_I32(512);
+      LET ringReq = NEW_I32(512);
+      LET bMin = NEW_I32(32);
+      FOR k IN 0..<512 {
+        SET ringReq[k] = 16384;
+      }
+      FOR b IN 0..<32 {
+        SET bMin[b] = 16384;
+      }
+      LET gain14 = 16384;
+      LET holdLeft = 0;
+      LET outPeak = 0;
+      LET total = n + LOOK;
+      FOR t IN 0..<total {
+        LET xL = 0;
+        LET xR = 0;
+        LET req14 = 16384;
+        IF (t < n) {
+          SET xL = mixL[t];
+          SET xR = mixR[t];
+          LET mag = MAX_INT(ABS_INT(xL), ABS_INT(xR));
+          SET req14 = mag > targetPeak ? MAX_INT(256, TRUNC_DIV(targetPeak * 16384, mag)) : 16384;
+        }
+        LET wIdx = t & 511;
+        SET dlyL[wIdx] = xL;
+        SET dlyR[wIdx] = xR;
+        SET ringReq[wIdx] = req14;
+        LET bIn = SHR_U32(t, 4) & 31;
+        IF ((t & 15) == 0 || req14 < bMin[bIn]) {
+          SET bMin[bIn] = req14;
+        }
+        LET outIdx = t - LOOK;
+        LET s0 = outIdx > 0 ? outIdx : 0;
+        LET frontEnd = MIN_INT(t, s0 | 15);
+        LET winMin14 = 16384;
+        LET maxStepDn = 0;
+        FOR f IN s0..=frontEnd {
+          LET rf = ringReq[f & 511];
+          IF (rf < winMin14) {
+            SET winMin14 = rf;
+          }
+          IF (rf < gain14) {
+            LET remF = MAX_INT(1, f - outIdx + 1);
+            LET stF = TRUNC_DIV(gain14 - rf + remF - 1, remF);
+            IF (stF > maxStepDn) {
+              SET maxStepDn = stF;
+            }
+          }
+        }
+        FOR blk IN (frontEnd + 1)..=t STEP 16 {
+          LET rb = bMin[SHR_U32(blk, 4) & 31];
+          IF (rb < winMin14) {
+            SET winMin14 = rb;
+          }
+          IF (rb < gain14) {
+            LET remB = MAX_INT(1, blk - outIdx + 1);
+            LET stB = TRUNC_DIV(gain14 - rb + remB - 1, remB);
+            IF (stB > maxStepDn) {
+              SET maxStepDn = stB;
+            }
+          }
+        }
+        IF (maxStepDn > 0) {
+          SET gain14 = MAX_INT(winMin14, gain14 - maxStepDn);
+          SET holdLeft = HOLD;
+        } ELIF (winMin14 <= gain14 + 32 && gain14 < 16384) {
+          SET holdLeft = HOLD;
+        } ELIF (holdLeft > 0) {
+          SET holdLeft -= 1;
+        } ELIF (gain14 < 16384) {
+          LET stepUp = MAX_INT(1, FLOOR_DIV_POW2(16384 - gain14, 2048));
+          SET gain14 = MIN_INT(winMin14, MIN_INT(16384, gain14 + stepUp));
+        }
+        IF (outIdx >= 0) {
+          LET rIdx = outIdx & 511;
+          LET oldReq = ringReq[rIdx];
+          LET eff14 = gain14 <= oldReq ? gain14 : oldReq;
+          LET yL = CLAMP_INT(TRUNC_DIV(dlyL[rIdx] * eff14, 16384), -targetPeak, targetPeak);
+          LET yR = CLAMP_INT(TRUNC_DIV(dlyR[rIdx] * eff14, 16384), -targetPeak, targetPeak);
+          SET mixL[outIdx] = yL;
+          SET mixR[outIdx] = yR;
+          LET ym = MAX_INT(ABS_INT(yL), ABS_INT(yR));
+          IF (ym > outPeak) {
+            SET outPeak = ym;
+          }
+        }
+      }
+      RETURN CLEAN_ZERO(outPeak);
+    }
+  }
+
+  > gradient mixHarmonicNoteInt24 (params: ["mixL", "mixR", "startSample", "durMs", "freqTenths", "ampInt24", "timbre", "panDir"], role: "diverge_view") {
+    = MESH {
+      LET nTotal = mixL.length;
+      IF (startSample >= nTotal) {
+        RETURN 0;
+      }
+      LET frames = MAX_INT(64, TRUNC_DIV(SAMPLE_RATE * durMs, 1000));
+      LET endS = MIN_INT(nTotal, startSample + frames);
+      LET count = endS - startSample;
+      LET inc24 = MAX_INT(16, TRUNC_DIV(freqTenths * 16777216, SAMPLE_RATE * 10));
+      LET ph1 = 0;
+      LET ph2 = 0;
+      LET ph3 = 0;
+      LET phBell = 0;
+      LET envBody14 = 16384;
+      LET envTine14 = 16384;
+      LET bodyMul14 = timbre == "bell" ? 16372 : (timbre == "pluck" ? 16358 : 16375);
+      LET tineMul14 = timbre == "bell" ? 16340 : 16295;
+      LET haasL = panDir > 0 ? 14 : 0;
+      LET haasR = panDir < 0 ? 14 : 0;
+      LET gL10 = panDir > 0 ? 840 : 1024;
+      LET gR10 = panDir < 0 ? 840 : 1024;
+      FOR i IN 0..<count {
+        LET atk10 = i < 24 ? TRUNC_DIV(i * 1024, 24) : 1024;
+        LET rel10 = (count - i) < 160 ? TRUNC_DIV((count - i) * 1024, 160) : 1024;
+        LET win10 = FLOOR_DIV_POW2(atk10 * rel10, 1024);
+        SET ph1 = (ph1 + inc24) & 16777215;
+        SET ph2 = (ph2 + (inc24 * 2)) & 16777215;
+        SET ph3 = (ph3 + (inc24 * 3)) & 16777215;
+        SET phBell = (phBell + (inc24 * 7)) & 16777215;
+        LET s1 = sin16384(SHR_U32(ph1, 10) & 16383);
+        LET s2 = sin16384(SHR_U32(ph2, 10) & 16383);
+        LET s3 = sin16384(SHR_U32(ph3, 10) & 16383);
+        LET sB = sin16384(SHR_U32(phBell, 10) & 16383);
+        LET eBody10 = FLOOR_DIV_POW2(envBody14, 16);
+        LET eTine10 = FLOOR_DIV_POW2(envTine14, 16);
+        LET rawQ10 = 0;
+        IF (timbre == "piano") {
+          LET bodyPart = FLOOR_DIV_POW2(FLOOR_DIV_POW2(s1 * 640 + s2 * 250 + s3 * 110, 1024) * eBody10, 1024);
+          LET tinePart = FLOOR_DIV_POW2(FLOOR_DIV_POW2(sB * 180, 1024) * eTine10, 1024);
+          SET rawQ10 = bodyPart + tinePart;
+        } ELIF (timbre == "bell") {
+          LET s175 = sin16384(FLOOR_DIV_POW2(ph1 * 7, 4096) & 16383);
+          LET bodyPartB = FLOOR_DIV_POW2(FLOOR_DIV_POW2(s1 * 560 + s175 * 420, 1024) * eBody10, 1024);
+          LET tinePartB = FLOOR_DIV_POW2(FLOOR_DIV_POW2(sB * 240, 1024) * eTine10, 1024);
+          SET rawQ10 = bodyPartB + tinePartB;
+        } ELIF (timbre == "pluck") {
+          LET bodyPartP = FLOOR_DIV_POW2(FLOOR_DIV_POW2(s1 * 520 + s2 * 340 + s3 * 180, 1024) * eBody10, 1024);
+          LET tinePartP = FLOOR_DIV_POW2(FLOOR_DIV_POW2(s3 * 220, 1024) * eTine10, 1024);
+          SET rawQ10 = bodyPartP + tinePartP;
+        } ELSE {
+          LET fmPhase = (SHR_U32(ph1, 10) + FLOOR_DIV_POW2(s2 * eTine10, 2048)) & 16383;
+          LET reed = sin16384(fmPhase);
+          LET bodyPartR = FLOOR_DIV_POW2(FLOOR_DIV_POW2(reed * 720 + s2 * 190, 1024) * eBody10, 1024);
+          LET tinePartR = FLOOR_DIV_POW2(FLOOR_DIV_POW2(sB * 150, 1024) * eTine10, 1024);
+          SET rawQ10 = bodyPartR + tinePartR;
+        }
+        LET sample24 = TRUNC_DIV(FLOOR_DIV_POW2(rawQ10 * win10, 1024) * ampInt24, 1024);
+        LET idxL = startSample + i + haasL;
+        LET idxR = startSample + i + haasR;
+        IF (idxL < nTotal) {
+          SET mixL[idxL] += FLOOR_DIV_POW2(sample24 * gL10, 1024);
+        }
+        IF (idxR < nTotal) {
+          SET mixR[idxR] += FLOOR_DIV_POW2(sample24 * gR10, 1024);
+        }
+        SET envBody14 = FLOOR_DIV_POW2(envBody14 * bodyMul14, 16384);
+        SET envTine14 = FLOOR_DIV_POW2(envTine14 * tineMul14, 16384);
+      }
+      RETURN count;
+    }
+  }
+
+  > gradient mixWoodKnockInt24 (params: ["mixL", "mixR", "startSample", "durMs", "pitchHz", "snapQ10", "ampInt24", "rngSeed"], role: "diverge_view") {
+    = MESH {
+      LET nTotal = mixL.length;
+      IF (startSample >= nTotal) {
+        RETURN 0;
+      }
+      LET frames = MAX_INT(48, TRUNC_DIV(SAMPLE_RATE * durMs, 1000));
+      LET endS = MIN_INT(nTotal, startSample + frames);
+      LET count = endS - startSample;
+      LET ph24 = 0;
+      LET bp = 0;
+      LET lp = 0;
+      LET feltLp = 0;
+      LET envSnap14 = 16384;
+      LET envBody14 = 16384;
+      LET rng = TO_U32(rngSeed) || 1513922103;
+      LET svfFQ10 = CLAMP_INT(TRUNC_DIV(pitchHz * 64, 180), 48, 360);
+      FOR i IN 0..<count {
+        LET atk10 = i < 20 ? TRUNC_DIV(i * 1024, 20) : 1024;
+        LET rel10 = (count - i) < 96 ? TRUNC_DIV((count - i) * 1024, 96) : 1024;
+        SET rng = stepXorshift32(rng);
+        LET whiteQ10 = (SHR_U32(rng, 9) & 2047) - 1024;
+        LET hp = whiteQ10 - lp - FLOOR_DIV_POW2(340 * bp, 1024);
+        SET bp = CLAMP_INT(bp + FLOOR_DIV_POW2(svfFQ10 * hp, 1024), -1536, 1536);
+        SET lp = CLAMP_INT(lp + FLOOR_DIV_POW2(svfFQ10 * bp, 1024), -1536, 1536);
+        SET feltLp = feltLp + FLOOR_DIV_POW2(140 * (lp - feltLp), 1024);
+        LET eSnap10 = FLOOR_DIV_POW2(envSnap14, 16);
+        LET eBody10 = FLOOR_DIV_POW2(envBody14, 16);
+        LET fNow = pitchHz + FLOOR_DIV_POW2(pitchHz * eSnap10, 1024);
+        SET ph24 = (ph24 + TRUNC_DIV(fNow * 16777216, SAMPLE_RATE)) & 16777215;
+        LET bodySin = sin16384(SHR_U32(ph24, 10) & 16383);
+        LET mode2Sin = sin16384(SHR_U32(ph24, 9) & 16383);
+        LET woodModal = FLOOR_DIV_POW2(FLOOR_DIV_POW2(bodySin * 620 + mode2Sin * 260, 1024) * eBody10, 1024);
+        LET malletClick = FLOOR_DIV_POW2(FLOOR_DIV_POW2(feltLp * 640 + bp * snapQ10, 1024) * eSnap10, 1024);
+        LET rawQ10 = FLOOR_DIV_POW2(FLOOR_DIV_POW2((woodModal + malletClick) * atk10, 1024) * rel10, 1024);
+        LET sample24 = TRUNC_DIV(rawQ10 * ampInt24, 1024);
+        SET mixL[startSample + i] += sample24;
+        SET mixR[startSample + i] += sample24;
+        SET envSnap14 = FLOOR_DIV_POW2(envSnap14 * 16120, 16384);
+        SET envBody14 = FLOOR_DIV_POW2(envBody14 * 16292, 16384);
+      }
+      RETURN count;
+    }
+  }
+
+  > gradient resolveCueIdx (params: ["idOrIdx"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (TYPEOF(idOrIdx) == "number") {
+        RETURN CLAMP_INT(idOrIdx, 0, 15);
+      }
+      LET s = STR_VAL(idOrIdx || "ui_tick").trim().toLowerCase();
+      FOR i IN 0..<CUE_LIBRARY_16.length {
+        IF (CUE_LIBRARY_16[i].id == s) {
+          RETURN i;
+        }
+      }
+      RETURN 0;
+    }
+  }
+
+  > gradient encodeSfx11 (params: ["specIn"], role: "bijective_codec", primary: "encode") {
+    | interface {
+      IF (TYPEOF(specIn) == "number" && specIn >= 2048 && specIn < 3072) {
+        RETURN CLEAN_ZERO(TRUNC_INT(specIn));
+      }
+      LET s = (TYPEOF(specIn) == "string" || TYPEOF(specIn) == "number")
+        ? { cueId: specIn }
+        : (specIn || EMPTY_MAP());
+      LET cIdx = s.cueIdx != undefined ? CLAMP_INT(s.cueIdx, 0, 15) : resolveCueIdx(s.cueId);
+      LET tIdx = CLAMP_INT(s.tonicIdx != undefined ? s.tonicIdx : 2, 0, 7);
+      LET gIdx = CLAMP_INT(s.gainIdx != undefined ? s.gainIdx : 5, 0, 7);
+      RETURN CLEAN_ZERO(2048 | cIdx | SHL_I32(tIdx, 4) | SHL_I32(gIdx, 7));
+    }
+  }
+
+  > gradient decodeSfx11 (params: ["codeIn"], role: "bijective_codec") {
+    | interface {
+      LET w = TRUNC_INT(codeIn || 0);
+      IF (w < 2048 || w >= 3072) {
+        RAISE_RANGE("dqf.sfx_cartridge: invalid 11-bit descriptor " + w);
+      }
+      LET cIdx = w & 15;
+      LET tIdx = SHR_U32(w, 4) & 7;
+      LET gIdx = SHR_U32(w, 7) & 7;
+      RETURN {
+        code: w,
+        cueIdx: cIdx,
+        cueId: CUE_LIBRARY_16[cIdx].id,
+        title: CUE_LIBRARY_16[cIdx].title,
+        tonicIdx: tIdx,
+        tonicTenths: TONIC_TENTHS_8[tIdx],
+        gainIdx: gIdx,
+        gainBps: GAIN_BPS_8[gIdx]
+      };
+    }
+  }
+
+  > gradient packPatchHex (params: ["specOrCode"], role: "diverge_view") {
+    = MESH {
+      LET code11 = (TYPEOF(specOrCode) == "number" && specOrCode >= 2048 && specOrCode < 3072)
+        ? TRUNC_INT(specOrCode)
+        : encodeSfx11(specOrCode);
+      LET tag16 = computeSfxTag16(code11);
+      RETURN "SX1" +
+        byteToHex2(SHR_U32(code11, 8) & 255) +
+        byteToHex2(code11 & 255) +
+        byteToHex2(SHR_U32(tag16, 8) & 255) +
+        byteToHex2(tag16 & 255);
+    }
+  }
+
+  > gradient trySfxBytes (params: ["arr"], role: "diverge_view", export: false) {
+    = MESH {
+      LET code = (SHL_I32(arr[0], 8) | arr[1]) & 65535;
+      LET tag = (SHL_I32(arr[2], 8) | arr[3]) & 65535;
+      IF (code >= 2048 && code < 3072 && computeSfxTag16(code) == tag) {
+        RETURN code;
+      }
+      RETURN -1;
+    }
+  }
+
+  > gradient unpackAndHealPatchHex (params: ["hexIn"], role: "ecc_healer") {
+    | interface {
+      LET raw = STR_VAL(hexIn || "").trim().toUpperCase();
+      IF (raw.length != 11 || raw.slice(0, 3) != "SX1" || !isHex8Ascii(raw.slice(3))) {
+        RAISE_ERR("dqf.sfx_cartridge: expected 11-char SX1xxxxxxxx hex code.");
+      }
+      LET bytes = NEW_U8(4);
+      FOR i IN 0..<4 {
+        SET bytes[i] = PARSE_INT16(raw.slice(3 + i * 2, 5 + i * 2));
+      }
+      LET direct = trySfxBytes(bytes);
+      IF (direct >= 0) {
+        LET decD = decodeSfx11(direct);
+        RETURN {
+          ok: true,
+          valid: 1,
+          healed: false,
+          healedBit: -1,
+          flippedBit: -1,
+          code: direct,
+          code11: direct,
+          spec: decD,
+          decoded: decD,
+          hex: packPatchHex(direct)
+        };
+      }
+      FOR bit IN 0..<32 {
+        LET mut = NEW_U8(4);
+        FOR bi IN 0..<4 {
+          SET mut[bi] = bytes[bi];
+        }
+        LET byteOff = SHR_U32(bit, 3);
+        SET mut[byteOff] = mut[byteOff] ^ SHL_I32(1, 7 - (bit & 7));
+        LET healed = trySfxBytes(mut);
+        IF (healed >= 0) {
+          LET decH = decodeSfx11(healed);
+          RETURN {
+            ok: true,
+            valid: 1,
+            healed: true,
+            healedBit: bit,
+            flippedBit: bit,
+            code: healed,
+            code11: healed,
+            spec: decH,
+            decoded: decH,
+            hex: packPatchHex(healed)
+          };
+        }
+      }
+      RAISE_ERR("dqf.sfx_cartridge: uncorrectable multi-bit fault in " + raw);
+    }
+  }
+
+  > gradient decodeSfxOrHex (params: ["codeOrHex"], role: "bijective_codec", primary: "decode", export: false) {
+    | interface {
+      IF (TYPEOF(codeOrHex) == "string") {
+        RETURN unpackAndHealPatchHex(codeOrHex).spec;
+      }
+      RETURN decodeSfx11(codeOrHex);
+    }
+  }
+
+  > gradient msToSamples (params: ["ms"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN TRUNC_DIV(SAMPLE_RATE * ms, 1000);
+    }
+  }
+
+  > gradient renderCueInt24 (params: ["cueOrSpec", "optOverrides"], role: "diverge_view") {
+    | interface {
+      LET code11 = 0;
+      IF (TYPEOF(cueOrSpec) == "number" && cueOrSpec >= 2048 && cueOrSpec < 3072) {
+        SET code11 = TRUNC_INT(cueOrSpec);
+      } ELIF (optOverrides) {
+        SET code11 = encodeSfx11({
+          cueId: (cueOrSpec && cueOrSpec.cueId != undefined) ? cueOrSpec.cueId : cueOrSpec,
+          tonicIdx: optOverrides.tonicIdx != undefined ? optOverrides.tonicIdx : (cueOrSpec && cueOrSpec.tonicIdx),
+          gainIdx: optOverrides.gainIdx != undefined ? optOverrides.gainIdx : (cueOrSpec && cueOrSpec.gainIdx)
+        });
+      } ELSE {
+        SET code11 = encodeSfx11(cueOrSpec);
+      }
+      IF (HAS_KEY(CUE_CACHE.map, code11)) {
+        RETURN CUE_CACHE.map[code11];
+      }
+      LET dec = decodeSfx11(code11);
+      LET meta = CUE_LIBRARY_16[dec.cueIdx];
+      LET nSamples = MAX_INT(256, TRUNC_DIV(SAMPLE_RATE * meta.durMs, 1000));
+      LET mixL = NEW_I32(nSamples);
+      LET mixR = NEW_I32(nSamples);
+      LET f0 = dec.tonicTenths * 2;
+      IF (dec.cueIdx == 0) {
+        CALL mixWoodKnockInt24(mixL, mixR, 0, 22, 640, 240, 4800000, 1779033703);
+      } ELIF (dec.cueIdx == 1) {
+        CALL mixHarmonicNoteInt24(mixL, mixR, 0, 130, f0, 4200000, "rhodes", -1);
+        CALL mixHarmonicNoteInt24(mixL, mixR, msToSamples(48), 125, TRUNC_DIV(f0 * 3, 2), 4600000, "rhodes", 1);
+      } ELIF (dec.cueIdx == 2) {
+        CALL mixHarmonicNoteInt24(mixL, mixR, 0, 150, f0, 3800000, "bell", -1);
+        CALL mixHarmonicNoteInt24(mixL, mixR, msToSamples(42), 150, TRUNC_DIV(f0 * 5, 4), 4000000, "bell", 0);
+        CALL mixHarmonicNoteInt24(mixL, mixR, msToSamples(84), 145, TRUNC_DIV(f0 * 3, 2), 4400000, "bell", 1);
+      } ELIF (dec.cueIdx == 3) {
+        CALL mixWoodKnockInt24(mixL, mixR, 0, 75, 135, 140, 5200000, 3144134277);
+        CALL mixHarmonicNoteInt24(mixL, mixR, 0, 135, TRUNC_DIV(dec.tonicTenths * 16, 15), 3400000, "rhodes", 0);
+      } ELIF (dec.cueIdx == 4) {
+        CALL mixHarmonicNoteInt24(mixL, mixR, 0, 80, TRUNC_DIV(f0 * 9, 8), 3400000, "pluck", -1);
+        CALL mixHarmonicNoteInt24(mixL, mixR, msToSamples(32), 85, TRUNC_DIV(f0 * 3, 2), 3800000, "pluck", 1);
+      } ELIF (dec.cueIdx == 5) {
+        CALL mixWoodKnockInt24(mixL, mixR, 0, 68, 210, 220, 5600000, 1013904242);
+      } ELIF (dec.cueIdx == 6) {
+        CALL mixWoodKnockInt24(mixL, mixR, 0, 42, 420, 380, 5200000, 2773480762);
+        CALL mixWoodKnockInt24(mixL, mixR, msToSamples(14), 78, 165, 240, 6000000, 1359893119);
+      } ELIF (dec.cueIdx == 7) {
+        CALL mixWoodKnockInt24(mixL, mixR, 0, 64, 198, 210, 5400000, 1013904242);
+        CALL mixWoodKnockInt24(mixL, mixR, msToSamples(82), 68, 236, 250, 5600000, 2600822924);
+      } ELIF (dec.cueIdx == 8) {
+        CALL mixWoodKnockInt24(mixL, mixR, 0, 45, 310, 260, 3600000, 1779033703);
+        CALL mixHarmonicNoteInt24(mixL, mixR, 0, 140, TRUNC_DIV(f0 * 3, 2), 4200000, "bell", -1);
+        CALL mixHarmonicNoteInt24(mixL, mixR, msToSamples(46), 145, f0 * 2, 4600000, "bell", 1);
+      } ELIF (dec.cueIdx == 9) {
+        LET cBase = dec.tonicTenths;
+        CALL mixHarmonicNoteInt24(mixL, mixR, 0, 440, cBase, 3800000, "piano", 0);
+        CALL mixHarmonicNoteInt24(mixL, mixR, msToSamples(55), 410, TRUNC_DIV(cBase * 5, 4), 3800000, "rhodes", -1);
+        CALL mixHarmonicNoteInt24(mixL, mixR, msToSamples(110), 370, TRUNC_DIV(cBase * 3, 2), 4100000, "rhodes", 1);
+        CALL mixHarmonicNoteInt24(mixL, mixR, msToSamples(165), 320, cBase * 2, 4600000, "piano", 0);
+      } ELIF (dec.cueIdx == 10) {
+        LET mBase = dec.tonicTenths;
+        CALL mixHarmonicNoteInt24(mixL, mixR, 0, 240, TRUNC_DIV(mBase * 3, 2), 3600000, "rhodes", 1);
+        CALL mixHarmonicNoteInt24(mixL, mixR, msToSamples(95), 260, TRUNC_DIV(mBase * 6, 5), 3800000, "rhodes", -1);
+        CALL mixHarmonicNoteInt24(mixL, mixR, msToSamples(190), 225, mBase, 4200000, "piano", 0);
+      } ELIF (dec.cueIdx == 11) {
+        CALL mixWoodKnockInt24(mixL, mixR, 0, 46, 520, 180, 4600000, 950546653);
+        CALL mixHarmonicNoteInt24(mixL, mixR, 0, 48, 8800, 2600000, "pluck", 0);
+      } ELIF (dec.cueIdx == 12) {
+        CALL mixHarmonicNoteInt24(mixL, mixR, 0, 170, TRUNC_DIV(f0 * 5, 4), 3800000, "rhodes", 1);
+        CALL mixHarmonicNoteInt24(mixL, mixR, msToSamples(80), 175, f0, 4000000, "rhodes", -1);
+      } ELIF (dec.cueIdx == 13) {
+        CALL mixHarmonicNoteInt24(mixL, mixR, 0, 360, f0, 3600000, "rhodes", -1);
+        CALL mixHarmonicNoteInt24(mixL, mixR, msToSamples(75), 340, TRUNC_DIV(f0 * 5, 4), 3800000, "rhodes", 1);
+        CALL mixHarmonicNoteInt24(mixL, mixR, msToSamples(150), 310, TRUNC_DIV(f0 * 3, 2), 4000000, "rhodes", -1);
+        CALL mixHarmonicNoteInt24(mixL, mixR, msToSamples(225), 290, f0 * 2, 4500000, "bell", 1);
+      } ELIF (dec.cueIdx == 14) {
+        CALL mixHarmonicNoteInt24(mixL, mixR, 0, 180, f0, 3500000, "pluck", -1);
+        CALL mixHarmonicNoteInt24(mixL, mixR, msToSamples(55), 180, TRUNC_DIV(f0 * 7, 5), 3700000, "pluck", 1);
+        CALL mixHarmonicNoteInt24(mixL, mixR, msToSamples(110), 180, TRUNC_DIV(f0 * 3, 2), 3900000, "bell", -1);
+        CALL mixHarmonicNoteInt24(mixL, mixR, msToSamples(165), 190, f0 * 2, 4300000, "bell", 1);
+      } ELSE {
+        CALL mixHarmonicNoteInt24(mixL, mixR, 0, 185, TRUNC_DIV(f0 * 7, 4), 4400000, "bell", 0);
+      }
+      LET pk = limitStereoInt24(mixL, mixR, dec.gainBps);
+      LET built = {
+        code11: code11,
+        cueId: dec.cueId,
+        title: dec.title,
+        sampleRate: SAMPLE_RATE,
+        pcmL: mixL,
+        pcmR: mixR,
+        peak: pk
+      };
+      IF (CUE_CACHE.keys.length >= 32) {
+        LET oldK = CUE_CACHE.keys.shift();
+        CALL DEL_KEY(CUE_CACHE.map, oldK);
+      }
+      CALL CUE_CACHE.keys.push(code11);
+      SET CUE_CACHE.map[code11] = built;
+      RETURN built;
+    }
+  }
+
+  > gradient playCue (params: ["cueOrSpec", "optOverrides"], role: "diverge_view") {
+    | interface {
+      LET pcmOps = pcmPort.ops;
+      LET rendered = renderCueInt24(cueOrSpec, optOverrides);
+      IF (!pcmOps || TYPEOF(pcmOps.playInt24) != "function") {
+        RETURN { played: false, cueId: rendered.cueId, peak: rendered.peak };
+      }
+      LET ok = pcmOps.playInt24(rendered.pcmL, rendered.pcmR, SAMPLE_RATE);
+      RETURN { played: BOOL_VAL(ok), cueId: rendered.cueId, peak: rendered.peak, code11: rendered.code11 };
+    }
+  }
+
+  > gradient stopAll (params: ["dummy"], role: "diverge_view") {
+    | interface {
+      LET pcmOps = pcmPort.ops;
+      IF (pcmOps && TYPEOF(pcmOps.stopAll) == "function") {
+        RETURN pcmOps.stopAll();
+      }
+      RETURN false;
+    }
+  }
+
+  ! breaker sfx_cartridge_gate {
+    runtime_checks {
+      LET total = 0;
+      FOR c IN 0..<16 {
+        FOR t IN 0..<8 {
+          FOR g IN 0..<8 {
+            LET w = encodeSfx11({ cueIdx: c, tonicIdx: t, gainIdx: g });
+            LET d = decodeSfx11(w);
+            ASSERT (d.cueIdx == c && d.tonicIdx == t && d.gainIdx == g);
+            SET total += 1;
+          }
+        }
+      }
+      ASSERT (total == 1024);
+      LET sxHex = packPatchHex({ cueId: "chess_victory", tonicIdx: 2, gainIdx: 5 });
+      LET raw = NEW_U8(4);
+      FOR bi IN 0..<4 {
+        SET raw[bi] = PARSE_INT16(sxHex.slice(3 + bi * 2, 5 + bi * 2));
+      }
+      FOR bit IN 0..<32 {
+        LET mut = NEW_U8(4);
+        FOR mj IN 0..<4 {
+          SET mut[mj] = raw[mj];
+        }
+        LET bo = SHR_U32(bit, 3);
+        SET mut[bo] = mut[bo] ^ SHL_I32(1, 7 - (bit & 7));
+        LET bad = "SX1" + byteToHex2(mut[0]) + byteToHex2(mut[1]) + byteToHex2(mut[2]) + byteToHex2(mut[3]);
+        LET healed = unpackAndHealPatchHex(bad);
+        ASSERT (healed.healedBit == bit && healed.hex == sxHex);
+      }
+      FOR k IN 0..<16 {
+        LET ren = renderCueInt24({ cueIdx: k, tonicIdx: 2, gainIdx: 5 });
+        ASSERT (ren.pcmL.length > 0 && ren.pcmL[0] == 0 && ren.peak > 500000 && ren.peak < INT24_MAX);
+      }
+    }
+  }
+}
+
+CARTRIDGE dqf.ambient_loop (
+  layer: 2,
+  kind: "codec",
+  out: "src/audio_sfx.js",
+  installer: "install_audio_sfx",
+  legacyAlias: "ambient",
+  inPin: "ambient_spec",
+  outPin: "ambient_code",
+  rosetta: ["KERNEL", "L01", "S20"]
+) {
+  doc {
+    summary: "Bijective 7-bit (128-state) zero-storage generative Just-Intonation background music loop cartridge for games, timers & studios.",
+    in: "{ moodId (or moodIdx 0..3), tempoIdx: 0..3, tonicIdx: 0..3, pulseOn: bool } or 8-bit code (256..383)",
+    out: "Seamless zero-crossing 4-bar 48 kHz stereo int24 ambient loop & repeatable timer/AudioBuffer transport",
+    guards: [
+      "Ensure loop boundaries cross fade to 0 at sample 0 and n-1 and clear active loop timers inside cartridge destroy/teardown."
+    ]
+  }
+
+  / wedge sfxPort = bind("dqf.sfx_cartridge");
+  / wedge pcmPort = bind("host.pcm_int24", optional: true);
+
+  @ anchor datum #@(0, 0) [0, 0]
+
+  ^ incline SAMPLE_RATE : int[8000..192000] = 48000;
+  ^ incline INT24_MAX : int[1..8388607] = 8388607;
+  ^ incline MOOD_LIBRARY_4 : table (export: true) = [
+    {
+      idx: 0,
+      id: "calm_focus",
+      title: "Calm Focus (Rhodes I-vi-IV-V)",
+      timbre: "rhodes",
+      chords: [[1, 1, 5, 4, 3, 2], [5, 6, 1, 1, 5, 4], [4, 3, 5, 3, 2, 1], [3, 2, 15, 8, 9, 4]]
+    },
+    {
+      idx: 1,
+      id: "zen_garden",
+      title: "Zen Garden (L01 Pentatonic Pluck)",
+      timbre: "pluck",
+      chords: [[1, 1, 9, 8, 3, 2], [5, 4, 3, 2, 5, 3], [4, 3, 3, 2, 2, 1], [3, 2, 5, 3, 9, 4]]
+    },
+    {
+      idx: 2,
+      id: "tactical_pulse",
+      title: "Tactical Pulse (Chess / Solver i-bVI-bIII-bVII)",
+      timbre: "rhodes",
+      chords: [[1, 1, 6, 5, 3, 2], [4, 5, 1, 1, 6, 5], [6, 5, 3, 2, 9, 5], [9, 10, 9, 8, 27, 20]]
+    },
+    {
+      idx: 3,
+      id: "orbital_drift",
+      title: "Orbital Drift (Septimal 7:4 Keystone Bell)",
+      timbre: "bell",
+      chords: [[1, 1, 7, 6, 3, 2], [4, 3, 3, 2, 7, 4], [3, 2, 7, 4, 9, 4], [7, 6, 7, 5, 7, 4]]
+    }
+  ];
+  ^ incline LOOP_STEP_MS_4 : intList = [340, 280, 230, 190];
+  ^ incline LOOP_TONICS_4 : intList = [1980, 2200, 2640, 2970];
+  ^ incline LOOP_STATE : table = { active: false };
+
+  > gradient resolveMoodIdx (params: ["idOrIdx"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (TYPEOF(idOrIdx) == "number") {
+        RETURN CLAMP_INT(idOrIdx, 0, 3);
+      }
+      LET s = STR_VAL(idOrIdx || "calm_focus").trim().toLowerCase();
+      FOR i IN 0..<MOOD_LIBRARY_4.length {
+        IF (MOOD_LIBRARY_4[i].id == s) {
+          RETURN i;
+        }
+      }
+      RETURN 0;
+    }
+  }
+
+  > gradient encodeAmbient8 (params: ["specIn"], role: "bijective_codec", primary: "encode") {
+    | interface {
+      IF (TYPEOF(specIn) == "number" && specIn >= 256 && specIn < 384) {
+        RETURN CLEAN_ZERO(TRUNC_INT(specIn));
+      }
+      LET s = (TYPEOF(specIn) == "string" || TYPEOF(specIn) == "number")
+        ? { moodId: specIn }
+        : (specIn || EMPTY_MAP());
+      LET mIdx = s.moodIdx != undefined ? CLAMP_INT(s.moodIdx, 0, 3) : resolveMoodIdx(s.moodId);
+      LET tpIdx = CLAMP_INT(s.tempoIdx != undefined ? s.tempoIdx : 1, 0, 3);
+      LET tnIdx = CLAMP_INT(s.tonicIdx != undefined ? s.tonicIdx : 2, 0, 3);
+      LET pulse = s.pulseOn ? 1 : 0;
+      RETURN CLEAN_ZERO(256 | mIdx | SHL_I32(tpIdx, 2) | SHL_I32(tnIdx, 4) | SHL_I32(pulse, 6));
+    }
+  }
+
+  > gradient decodeAmbient8 (params: ["codeIn"], role: "bijective_codec", primary: "decode") {
+    | interface {
+      LET w = TRUNC_INT(codeIn || 0);
+      IF (w < 256 || w >= 384) {
+        RAISE_RANGE("dqf.ambient_loop: invalid 8-bit descriptor " + w);
+      }
+      LET mIdx = w & 3;
+      LET tpIdx = SHR_U32(w, 2) & 3;
+      LET tnIdx = SHR_U32(w, 4) & 3;
+      LET pulse = (SHR_U32(w, 6) & 1) == 1;
+      RETURN {
+        moodIdx: mIdx,
+        moodId: MOOD_LIBRARY_4[mIdx].id,
+        title: MOOD_LIBRARY_4[mIdx].title,
+        tempoIdx: tpIdx,
+        stepMs: LOOP_STEP_MS_4[tpIdx],
+        tonicIdx: tnIdx,
+        tonicTenths: LOOP_TONICS_4[tnIdx],
+        pulseOn: pulse
+      };
+    }
+  }
+
+  > gradient renderLoopInt24 (params: ["moodOrSpec", "optBars"], role: "diverge_view") {
+    | interface {
+      LET sfxOps = sfxPort.ops;
+      LET code8 = (TYPEOF(moodOrSpec) == "number" && moodOrSpec >= 256 && moodOrSpec < 384)
+        ? TRUNC_INT(moodOrSpec)
+        : encodeAmbient8(moodOrSpec);
+      LET dec = decodeAmbient8(code8);
+      LET mood = MOOD_LIBRARY_4[dec.moodIdx];
+      LET bars = CLAMP_INT(optBars || 4, 1, 8);
+      LET stepsPerBar = 4;
+      LET totalSteps = bars * stepsPerBar;
+      LET durMs = totalSteps * dec.stepMs;
+      LET totalSamples = TRUNC_DIV(SAMPLE_RATE * durMs, 1000);
+      LET stepSamples = TRUNC_DIV(SAMPLE_RATE * dec.stepMs, 1000);
+      LET mixL = NEW_I32(totalSamples);
+      LET mixR = NEW_I32(totalSamples);
+      FOR b IN 0..<bars {
+        LET ch = mood.chords[b & 3];
+        LET barStart = b * stepsPerBar * stepSamples;
+        LET fRoot = TRUNC_DIV(dec.tonicTenths * ch[0], ch[1]);
+        LET fThird = TRUNC_DIV(dec.tonicTenths * ch[2], ch[3]);
+        LET fFifth = TRUNC_DIV(dec.tonicTenths * ch[4], ch[5]);
+        CALL sfxOps.mixHarmonicNoteInt24(mixL, mixR, barStart, dec.stepMs * 4, fRoot, 2400000, mood.timbre, 0);
+        CALL sfxOps.mixHarmonicNoteInt24(mixL, mixR, barStart + stepSamples, dec.stepMs * 3, fThird, 2100000, mood.timbre, -1);
+        CALL sfxOps.mixHarmonicNoteInt24(mixL, mixR, barStart + stepSamples * 2, dec.stepMs * 2, fFifth, 2200000, mood.timbre, 1);
+        CALL sfxOps.mixHarmonicNoteInt24(mixL, mixR, barStart + stepSamples * 3, dec.stepMs, fThird * 2, 1700000, mood.timbre, 0);
+        IF (dec.pulseOn || dec.moodIdx == 2) {
+          CALL sfxOps.mixWoodKnockInt24(mixL, mixR, barStart, 38, 170, 140, 2100000, 1513922103 + b * 73);
+          CALL sfxOps.mixWoodKnockInt24(mixL, mixR, barStart + stepSamples * 2, 28, 380, 170, 1500000, 2654435769 + b * 37);
+        }
+      }
+      LET fadeN = MIN_INT(192, TRUNC_DIV(totalSamples, 8));
+      FOR f IN 0..<fadeN {
+        LET w10 = TRUNC_DIV(f * 1024, fadeN);
+        SET mixL[f] = FLOOR_DIV_POW2(mixL[f] * w10, 1024);
+        SET mixR[f] = FLOOR_DIV_POW2(mixR[f] * w10, 1024);
+        LET eIdx = totalSamples - 1 - f;
+        SET mixL[eIdx] = FLOOR_DIV_POW2(mixL[eIdx] * w10, 1024);
+        SET mixR[eIdx] = FLOOR_DIV_POW2(mixR[eIdx] * w10, 1024);
+      }
+      LET pk = sfxOps.limitStereoInt24(mixL, mixR, 5800);
+      RETURN {
+        code8: code8,
+        moodId: dec.moodId,
+        title: dec.title,
+        durMs: durMs,
+        sampleRate: SAMPLE_RATE,
+        pcmL: mixL,
+        pcmR: mixR,
+        peak: pk
+      };
+    }
+  }
+
+  > gradient stopLoop (params: ["dummy"], role: "diverge_view") {
+    | interface {
+      SET LOOP_STATE.active = false;
+      LET pcmOps = pcmPort.ops;
+      IF (pcmOps && TYPEOF(pcmOps.stopAll) == "function") {
+        CALL pcmOps.stopAll();
+      }
+      RETURN true;
+    }
+  }
+
+  > gradient playLoop (params: ["moodOrSpec", "optRepeat"], role: "diverge_view") {
+    | interface {
+      CALL stopLoop(0);
+      LET pcmOps = pcmPort.ops;
+      LET clip = renderLoopInt24(moodOrSpec, 4);
+      IF (!pcmOps || TYPEOF(pcmOps.playInt24) != "function") {
+        RETURN { playing: false, moodId: clip.moodId, durMs: clip.durMs };
+      }
+      LET repeatOn = BOOL_VAL(optRepeat);
+      SET LOOP_STATE.active = repeatOn;
+      LET started = pcmOps.playInt24(clip.pcmL, clip.pcmR, SAMPLE_RATE, null, repeatOn);
+      IF (!started) {
+        SET LOOP_STATE.active = false;
+        RETURN { playing: false, moodId: clip.moodId, durMs: clip.durMs };
+      }
+      RETURN { playing: true, moodId: clip.moodId, title: clip.title, durMs: clip.durMs, repeat: repeatOn };
+    }
+  }
+
+  > gradient isPlaying (params: ["dummy"], role: "diverge_view") {
+    = MESH {
+      RETURN BOOL_VAL(LOOP_STATE.active);
+    }
+  }
+
+  ! breaker ambient_loop_gate {
+    runtime_checks {
+      LET count = 0;
+      FOR m IN 0..<4 {
+        FOR tp IN 0..<4 {
+          FOR tn IN 0..<4 {
+            FOR p IN 0..<2 {
+              LET c = encodeAmbient8({ moodIdx: m, tempoIdx: tp, tonicIdx: tn, pulseOn: p == 1 });
+              LET d = decodeAmbient8(c);
+              ASSERT (d.moodIdx == m && d.tempoIdx == tp && d.tonicIdx == tn && d.pulseOn == (p == 1));
+              SET count += 1;
+            }
+          }
+        }
+      }
+      ASSERT (count == 128);
+      LET lp = renderLoopInt24({ moodId: "tactical_pulse", tempoIdx: 2, pulseOn: true }, 2);
+      ASSERT (lp.pcmL.length > 0 && lp.pcmL[0] == 0 && lp.pcmL[lp.pcmL.length - 1] == 0);
+      ASSERT (lp.peak > 500000 && lp.peak < INT24_MAX);
+    }
+  }
+  SEAL LEN:38180 | BLK:256 | CRC16:0x162F | F257:186 | F65537:17219 | ECC62:ErpGel58C64q2QuCpGEM50ehFTw9Q7CfO5FK44x4SMCSd2kFAhFEHl60cEn0CYSDC7EQ3FfM8pDDFRCCSB3b7zBBy52Up91K2ZR6qV3w32w9DIiExg7JZBBdEHn4uzARP7k56nnEmiFpVFew0cuBXa8fM4KF2LJ4Zc7JL7773Lc0L1APq4mk55H0LW6UB9sJ5I14ft6rOEax9msBjFDpC86U4a76LaA384sKBUZ12K7Kt1Tu28fEYQEHBAEqFBx8Ug9j8Bsx3O84dO2coDJA0qN2gN62dAfu0E2AXL1mUA3655DBoIF2YH2q1Mr3to9L68TDBZ0DWMBYZ18E4RO2pUH1367tCd4DH92yQ2OG2kR24zARzH1iDpoGjeABq1suDVyExZBbp6P17lL5Go1897cm1uBBMr0y41u3C0mFZnAFE3ljDmuFQT94r6bG9ZHEtf
+}

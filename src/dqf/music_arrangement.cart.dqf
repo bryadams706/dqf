@@ -1,0 +1,1308 @@
+CARTRIDGE dqf.guitar_arranger (layer: 2, kind: "codec", inPin: "xx1_spec", outPin: "xx1_code", legacyAlias: "guitarArranger", rosetta: ["KERNEL", "L01", "L02", "S17", "S23", "S38"]) {
+  doc {
+    title: "12-Bit Polyphonic Let-Ring Arranger & 8-Mode Fill Engine (AX1)",
+    summary: "Bijective 12-bit AX1 Guitar Arranger & 8-Mode Fill Cartridge (20480..24575): polyphonic let-ring verse arpeggios, 8-bar A-A'-A-B guitarist phrase arc with ascending low-to-high string-chug risers, and 8 zero-float DQF drum/guitar transitions.",
+    in: "12-bit AX1 spec {verseArpMode, phraseArc8Mode, fillEngineMode, chugBuildLevel, flareStyle} or chord/bar schedule",
+    out: "Polyphonic let-ring string schedules (.wav/.mid aligned), 8-bar riff/chug risers, and int24 pick-scrape / feedback-bloom transition buffers",
+    l1: "Replaces static block chords with picked let-ring strings across {{conn_tap}} while enforcing {{preload_4142}} headroom.",
+    eq: "code12 = 20480 | arp | (arc << 3) | (fill << 5) | (chug << 8) | (flare << 10)",
+    l3: "Applies an 8-bar A-A'-A-B phrase arc with Bar-2/6 flares, Bar-4 walkups, and Bar-8 string-chug risers sealed via {{ecc_chiral16}}.",
+    patch: {
+      prefix: "AX1",
+      base: 20480,
+      span: 4096,
+      fields: [["verseArpMode", 3], ["phraseArc8Mode", 2], ["fillEngineMode", 3], ["chugBuildLevel", 2], ["flareStyle", 2]]
+    },
+    guards: [
+      "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0 (Worker-safe)",
+      "CLASS-01: split multi-factor Q10 scaling into staged >> 10 shifts (zero >> 20 Int32 wraps)",
+      "CLASS-02: use Q20 (1048576) envelope state on feedback bloom tails > 250 ms",
+      "CLASS-12: filter open pedal-drone strings and sus2/sus4 flares against 150..1350 cent-tenth rubs",
+      "Click-free onset/tail: pcmL[0] === 0 && pcmR[0] === 0 and 0 < peak <= 8388607"
+    ]
+  }
+  uiSpec {
+    socketKind: "music_shaper",
+    title: "AX1 Guitar Arranger & Fill Shaper",
+    patchPrefix: "AX1",
+    controls: [
+      {
+        key: "verseArpMode",
+        label: "Verse Picking",
+        kind: "select",
+        offset: 0,
+        def: 0,
+        options: [[0, "Auto by Genre"], [1, "Grunge Cross-Pick"], [2, "Pedal-Drone 1:1/3:2"], [3, "Pell 4-String Roll"], [4, "Palm-Damped 8ths"], [5, "Travis Inside-Out"], [6, "Aksak 3+3+2"], [7, "Block Sustain"]]
+      },
+      {
+        key: "phraseArc8Mode",
+        label: "Phrase Arc",
+        kind: "select",
+        offset: 1,
+        def: 0,
+        options: [[0, "8-Bar Guitarist Arc"], [1, "4-Bar Anthem Arc"], [2, "8-Bar Double-Build"], [3, "Classic 3+1 Loop"]]
+      },
+      {
+        key: "fillEngineMode",
+        label: "Transition Fill",
+        kind: "select",
+        offset: 2,
+        def: 4,
+        options: [[0, "Stop-Time Vacuum"], [1, "Reverse B20 Swell"], [2, "Ammann 3:2 Stabs"], [3, "L01 Accelerando"], [4, "8th Snare + Chug"], [5, "Karplus Pick-Scrape"], [6, "Linear Triplet"], [7, "Feedback Bloom"]]
+      },
+      {
+        key: "chugBuildLevel",
+        label: "Bar-8 Chug Riser",
+        kind: "range",
+        offset: 3,
+        min: 0,
+        max: 3,
+        def: 2
+      }
+    ]
+  }
+
+  / wedge z2Port = bind("z2.p0_quadrature");
+  / wedge prngPort = bind("dqf.prng_weyl");
+  / wedge l02Port = bind("dqf.l02_tape");
+  / wedge corePort = bind("dqf.music_core");
+
+  ^ incline SAMPLE_RATE : int[48000..48000] = 48000;
+  ^ incline INT24_MAX : int[8388607..8388607] = 8388607;
+  ^ incline CEIL_SQ53 : int[94906265..94906265] = 94906265;
+  ^ incline PELL_SQ2_NUM : int[19601..19601] = 19601;
+  ^ incline PELL_SQ2_DEN : int[13860..13860] = 13860;
+  ^ incline HELIX_SIN_Q64 : intList = [
+    0,
+    25,
+    50,
+    75,
+    100,
+    125,
+    150,
+    175,
+    200,
+    224,
+    249,
+    273,
+    297,
+    321,
+    345,
+    369,
+    392,
+    415,
+    438,
+    460,
+    483,
+    505,
+    526,
+    548,
+    569,
+    590,
+    610,
+    630,
+    650,
+    669,
+    688,
+    706,
+    724,
+    742,
+    759,
+    775,
+    792,
+    807,
+    822,
+    837,
+    851,
+    865,
+    878,
+    891,
+    903,
+    915,
+    926,
+    936,
+    946,
+    955,
+    964,
+    972,
+    980,
+    987,
+    993,
+    999,
+    1004,
+    1009,
+    1013,
+    1016,
+    1019,
+    1021,
+    1023,
+    1024,
+    1024
+  ];
+  ^ incline VERSE_ARP_NAMES_8 : strList (export: true) = ["Auto by Genre (Let-Ring Guitar Pick)", "Grunge / Alt Cross-Pick [0-1-2-3-1-3-2-1]", "Open Pedal-Drone Shimmer (Home 1:1 & 3:2)", "Pell Rising 4-String Roll + Breathing Hold", "Palm-Damped Pop-Rock 8th Pick", "Unplugged Travis Inside-Out [0-2-1-3-0-2-1-2]", "Aksak 3+3+2 Baritone Cross-Accent", "Block Sustain Pad (1-Chord Hold)"];
+  ^ incline PHRASE_ARC_NAMES_4 : strList (export: true) = ["8-Bar Guitarist Arc (1,3,5,7 Basic | 2,6 Flare | 4 Tie | 8 High-Chug Riser)", "4-Bar Anthem Arc (1,3 Basic | 2 Flare | 4 High-Chug Riser)", "8-Bar Progressive Double-Build (2,6 Flare + 2-Bar Chug Climb)", "Classic 3+1 Riff Loop (Minimal Flare)"];
+  ^ incline FILL_MODE_NAMES_8 : strList (export: true) = ["0 - Stop-Time Vacuum (4142 bps) + 135-Deg L-C-R Toms", "1 - Psi_d Reverse B20 Swell + Chiral Wedge", "2 - AMMANN_239 3:2 Metric Shear Unison Stabs", "3 - L01 Geometric Accelerando + Neck Slide", "4 - 8th Snare + Floor-Tom + Climbing String-Chug Build", "5 - Karplus Bridge Pick-Scrape + Stereo Flam Choke", "6 - Linear Grohl/Bonham Triplet Crossover (H-H-F)", "7 - Cabinet-Feedback Harmonic Bloom (H2/H3 Swell)"];
+  ^ incline ARRANGER_PRESETS_6 : table (export: true) = {
+    seattle_verse_let_ring: {
+      id: "seattle_verse_let_ring",
+      label: "Seattle Quiet/Loud (Cross-Pick Verse + 8-Bar High-Chug Riser)",
+      verseArpMode: 1,
+      phraseArc8Mode: 0,
+      fillEngineMode: 4,
+      chugBuildLevel: 2,
+      flareStyle: 0
+    },
+    siamese_drone_shimmer: {
+      id: "siamese_drone_shimmer",
+      label: "Siamese Drone Shimmer (Open 1:1/3:2 Arp + Feedback Bloom)",
+      verseArpMode: 2,
+      phraseArc8Mode: 0,
+      fillEngineMode: 7,
+      chugBuildLevel: 3,
+      flareStyle: 1
+    },
+    unplugged_pell_travis: {
+      id: "unplugged_pell_travis",
+      label: "Unplugged Acoustic Fingerpick (Travis Arp + Linear Triplets)",
+      verseArpMode: 5,
+      phraseArc8Mode: 0,
+      fillEngineMode: 6,
+      chugBuildLevel: 1,
+      flareStyle: 1
+    },
+    arena_scrape_anthem: {
+      id: "arena_scrape_anthem",
+      label: "Arena Punk/Rock Launch (Palm 8th Arp + Pick-Scrape Choke)",
+      verseArpMode: 4,
+      phraseArc8Mode: 1,
+      fillEngineMode: 5,
+      chugBuildLevel: 3,
+      flareStyle: 2
+    },
+    baritone_aksak_prog: {
+      id: "baritone_aksak_prog",
+      label: "Baritone 3+3+2 Odd-Pocket (Aksak Let-Ring + 3:2 Shear)",
+      verseArpMode: 6,
+      phraseArc8Mode: 2,
+      fillEngineMode: 2,
+      chugBuildLevel: 2,
+      flareStyle: 3
+    },
+    classic_block_pad: {
+      id: "classic_block_pad",
+      label: "Classic Block Sustain (1-Chord Pad + Stop-Time Toms)",
+      verseArpMode: 7,
+      phraseArc8Mode: 3,
+      fillEngineMode: 0,
+      chugBuildLevel: 0,
+      flareStyle: 0
+    }
+  };
+
+  @ anchor datum #@(0, 0) { verseArpMode: 0, phraseArc8Mode: 0, fillEngineMode: 4, chugBuildLevel: 2, flareStyle: 0 }
+
+  > gradient sin256 (params: ["step"], role: "diverge_view", export: false) {
+    = MESH {
+      LET idx = (((TRUNC_INT(step) % 256) + 256) & 255);
+      LET q = SHR_U32(idx, 6);
+      LET r = (idx & 63);
+      IF ((q == 0)) {
+        RETURN HELIX_SIN_Q64[r];
+      }
+      IF ((q == 1)) {
+        RETURN HELIX_SIN_Q64[(64 - r)];
+      }
+      IF ((q == 2)) {
+        RETURN (-HELIX_SIN_Q64[r]);
+      }
+      RETURN (-HELIX_SIN_Q64[(64 - r)]);
+    }
+  }
+  > gradient sin16384 (params: ["phase14"], role: "diverge_view", export: false) {
+    = MESH {
+      LET p = (phase14 & 16383);
+      LET idx = SHR_U32(p, 6);
+      LET frac = (p & 63);
+      LET s0 = sin256(idx);
+      LET s1 = sin256((idx + 1));
+      RETURN (s0 + TRUNC_DIV(((s1 - s0) * frac), 64));
+    }
+  }
+  > gradient gcdInt (params: ["aIn", "bIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET a = ABS_INT(TRUNC_INT(aIn));
+      LET b = ABS_INT(TRUNC_INT(bIn));
+      WHILE_BOUNDED ((b != 0), 1048576) {
+        LET t = (a % b);
+        SET a = b;
+        SET b = t;
+      }
+      RETURN (a || 1);
+    }
+  }
+  > gradient foldOctaveRatio (params: ["numIn", "denIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET num = ABS_INT(TRUNC_INT(numIn));
+      LET den = ABS_INT(TRUNC_INT(denIn));
+      IF (((num == 0) || (den == 0))) {
+        RETURN [0, 1];
+      }
+      WHILE_BOUNDED ((num < den), 1048576) {
+        SET num = (num) * (2);
+      }
+      WHILE_BOUNDED ((num >= (2 * den)), 1048576) {
+        SET den = (den) * (2);
+      }
+      LET g = gcdInt(num, den);
+      RETURN [TRUNC_DIV(num, g), TRUNC_DIV(den, g)];
+    }
+  }
+  > gradient centsTenthsFromRatio (params: ["numIn", "denIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET f = foldOctaveRatio(numIn, denIn);
+      IF (((f[0] == 0) || (f[0] == f[1]))) {
+        RETURN 0;
+      }
+      LET x = TRUNC_DIV((f[0] * 65536), f[1]);
+      LET bits = 0;
+      FOR k IN 0 ..< 14 {
+        SET x = TRUNC_DIV((x * x), 65536);
+        SET bits = SHL_I32(bits, 1);
+        IF ((x >= 131072)) {
+          SET x = SAR_I32(x, 1);
+          SET bits = (bits) | (1);
+        }
+      }
+      RETURN TRUNC_DIV(((bits * 12000) + 8192), 16384);
+    }
+  }
+  > gradient circCentsTenthsBetweenFreqs (params: ["fAIn", "fBIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET fA = MAX_INT(10, TRUNC_INT((fAIn || 10)));
+      LET fB = MAX_INT(10, TRUNC_INT((fBIn || 10)));
+      LET ct = centsTenthsFromRatio(fA, fB);
+      LET d = (ABS_INT(ct) % 12000);
+      RETURN ((d > 6000) ? (12000 - d) : d);
+    }
+  }
+  > gradient hasHarshSemitoneRub (params: ["candTenths", "refTenthsArr"], role: "diverge_view") {
+    = MESH {
+      IF ((!IS_ARRAY(refTenthsArr))) {
+        RETURN false;
+      }
+      FOR i IN 0 ..< refTenthsArr.length {
+        LET rF = refTenthsArr[i];
+        IF (((!rF) || (rF <= 0))) {
+          CONTINUE;
+        }
+        LET dist = circCentsTenthsBetweenFreqs(candTenths, rF);
+        IF (((dist >= 150) && (dist <= 1400))) {
+          RETURN true;
+        }
+      }
+      RETURN false;
+    }
+  }
+  > gradient floorDivPow2 (params: ["val", "divPow2"], role: "diverge_view", export: false) {
+    = MESH {
+      LET q = TRUNC_DIV(val, divPow2);
+      RETURN (((val < 0) && ((val % divPow2) != 0)) ? (q - 1) : q);
+    }
+  }
+  > gradient stepDcBlockQ18 (params: ["xIn", "accQ18"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN corePort.ops.stepDcBlockQ18(xIn, accQ18);
+    }
+  }
+  > gradient crc16Ax1 (params: ["word16"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = 65535;
+      LET w = (word16 & 65535);
+      FOR b IN 0 ..< 16 {
+        LET bit = ((SHR_U32(w, b) ^ crc) & 1);
+        SET crc = SHR_U32(crc, 1);
+        IF (bit) {
+          SET crc = (crc) ^ (40961);
+        }
+      }
+      RETURN ((crc ^ 42273) & 65535);
+    }
+  }
+  > gradient toHex8Upper (params: ["u32"], role: "diverge_view", export: false) {
+    = MESH {
+      LET h = TO_U32(u32).toString(16).toUpperCase();
+      WHILE_BOUNDED ((h.length < 8), 1048576) {
+        SET h = ("0" + h);
+      }
+      RETURN h;
+    }
+  }
+  > gradient isHex8UpperAx (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!s) || (s.length != 8))) {
+        RETURN false;
+      }
+      FOR i IN 0 ..< 8 {
+        LET cc = s.charCodeAt(i);
+        IF ((!(((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 70))))) {
+          RETURN false;
+        }
+      }
+      RETURN true;
+    }
+  }
+  > gradient sortAscIntsAx (params: ["arr"], role: "diverge_view", export: false) {
+    = MESH {
+      FOR i IN 1 ..< arr.length {
+        LET cur = arr[i];
+        LET j = (i - 1);
+        WHILE_BOUNDED (((j >= 0) && (arr[j] > cur)), 1048576) {
+          SET arr[(j + 1)] = arr[j];
+          SET j -= 1;
+        }
+        SET arr[(j + 1)] = cur;
+      }
+      RETURN arr;
+    }
+  }
+  > gradient decodeAx12OrHex (params: ["codeOrHex"], primary: "decode", role: "diverge_view", export: false) {
+    = MESH {
+      IF ((TYPEOF(codeOrHex) == "string")) {
+        RETURN unpackAndHealPatchHex(codeOrHex).spec;
+      }
+      RETURN decodeAx12(codeOrHex);
+    }
+  }
+  > gradient encodeAx12 (params: ["specIn"], primary: "encode", role: "mesh") {
+    = MESH {
+      LET s = (specIn || {});
+      LET arp = MAX_INT(0, MIN_INT(7, TRUNC_INT(((s.verseArpMode == undefined) ? 0 : s.verseArpMode))));
+      LET arc = MAX_INT(0, MIN_INT(3, TRUNC_INT(((s.phraseArc8Mode == undefined) ? 0 : s.phraseArc8Mode))));
+      LET fil = MAX_INT(0, MIN_INT(7, TRUNC_INT(((s.fillEngineMode == undefined) ? 4 : s.fillEngineMode))));
+      LET chg = MAX_INT(0, MIN_INT(3, TRUNC_INT(((s.chugBuildLevel == undefined) ? 2 : s.chugBuildLevel))));
+      LET flr = MAX_INT(0, MIN_INT(3, TRUNC_INT(((s.flareStyle == undefined) ? 0 : s.flareStyle))));
+      LET bits12 = ((((arp | SHL_I32(arc, 3)) | SHL_I32(fil, 5)) | SHL_I32(chg, 8)) | SHL_I32(flr, 10));
+      RETURN (20480 | (bits12 & 4095));
+    }
+  }
+  > gradient decodeAx12 (params: ["codeIn"], role: "diverge_view") {
+    = MESH {
+      IF (((TYPEOF(codeIn) != "number") || (!IS_SAFE_INT(codeIn)))) {
+        RAISE_RANGE(("dqf.guitar_arranger.decode: expected 12-bit AX1 word in [20480..24575], got " + STR_VAL(codeIn)));
+      }
+      LET w = TRUNC_INT(codeIn);
+      IF (((w < 20480) || (w >= 24576))) {
+        RAISE_RANGE(("dqf.guitar_arranger.decode: expected 12-bit AX1 word in [20480..24575], got " + STR_VAL(codeIn)));
+      }
+      LET bits = (w & 4095);
+      LET arp = (bits & 7);
+      LET arc = (SHR_U32(bits, 3) & 3);
+      LET fil = (SHR_U32(bits, 5) & 7);
+      LET chg = (SHR_U32(bits, 8) & 3);
+      LET flr = (SHR_U32(bits, 10) & 3);
+      RETURN { code: w, verseArpMode: arp, verseArpName: VERSE_ARP_NAMES_8[arp], phraseArc8Mode: arc, phraseArcName: PHRASE_ARC_NAMES_4[arc], fillEngineMode: fil, fillEngineName: FILL_MODE_NAMES_8[fil], chugBuildLevel: chg, flareStyle: flr };
+    }
+  }
+  > gradient packPatchHex (params: ["codeOrSpec"], role: "diverge_view") {
+    = MESH {
+      LET code16 = ((TYPEOF(codeOrSpec) == "number") ? TRUNC_INT(codeOrSpec) : encodeAx12(codeOrSpec));
+      CALL decodeAx12(code16);
+      LET tag = crc16Ax1(code16);
+      LET u32 = TO_U32((SHL_I32((code16 & 65535), 16) | (tag & 65535)));
+      RETURN ("AX1" + toHex8Upper(u32));
+    }
+  }
+  > gradient unpackAndHealPatchHex (params: ["rawHex"], role: "diverge_view") {
+    = MESH {
+      LET clean = STR_VAL((rawHex || "")).trim().toUpperCase();
+      IF ((clean.slice(0, 2) == "0X")) {
+        SET clean = clean.slice(2);
+      }
+      IF ((clean.indexOf("AX1") == 0)) {
+        SET clean = clean.slice(3);
+      }
+      IF ((!isHex8UpperAx(clean))) {
+        RAISE_ERR("AX1 patch expected AX1 + 8 hex digits");
+      }
+      LET u32 = TO_U32(PARSE_INT16(clean));
+      LET w0 = (SHR_U32(u32, 16) & 65535);
+      LET t0 = (u32 & 65535);
+      IF ((((w0 >= 20480) && (w0 < 24576)) && (crc16Ax1(w0) == t0))) {
+        LET d0 = decodeAx12(w0);
+        RETURN { ok: true, valid: 1, healed: false, healedBit: -1, flippedBit: -1, code: w0, spec: d0, decoded: d0, hex: ("AX1" + toHex8Upper(u32)) };
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mask = TO_U32(SHL_I32(1, (31 - bit)));
+        LET cand = TO_U32((u32 ^ mask));
+        LET cw = (SHR_U32(cand, 16) & 65535);
+        LET ct = (cand & 65535);
+        IF ((((cw >= 20480) && (cw < 24576)) && (crc16Ax1(cw) == ct))) {
+          LET dc = decodeAx12(cw);
+          RETURN { ok: true, valid: 1, healed: true, healedBit: bit, flippedBit: bit, code: cw, spec: dc, decoded: dc, hex: ("AX1" + toHex8Upper(cand)) };
+        }
+      }
+      RAISE_ERR("Unrecoverable multi-bit corruption in AX1 patch hex");
+    }
+  }
+  > gradient resolveEffectiveVerseArpMode (params: ["arpSettingIn", "genreIdIn", "usePedalDrone", "timeSigIn", "optSeedU32"], role: "diverge_view") {
+    = MESH {
+      LET m = TRUNC_INT((NUM_VAL(arpSettingIn) || 0));
+      IF (((m >= 1) && (m <= 7))) {
+        RETURN m;
+      }
+      LET gid = STR_VAL((genreIdIn || "grunge_seattle"));
+      LET ts = STR_VAL((timeSigIn || "4_4"));
+      IF ((((gid == "synth_outrun") || (gid == "chip_arcade")) || (gid == "classic_l02"))) {
+        RETURN 7;
+      }
+      IF (usePedalDrone) {
+        RETURN 2;
+      }
+      IF (((((ts == "7_8") || (ts == "5_4")) || (gid == "apc_duplex12")) || (gid == "grunge_odd7"))) {
+        RETURN 6;
+      }
+      LET sU32 = ((optSeedU32 == undefined) ? 0 : TO_U32(TRUNC_INT(optSeedU32)));
+      IF ((sU32 > 0)) {
+        LET h = prngPort.ops.mixU32(TO_U32((sU32 ^ 19349663)));
+        IF ((gid == "punk_skate")) {
+          LET punkPool = [4, 4, 1, 2];
+          RETURN punkPool[(h % punkPool.length)];
+        }
+        IF (((gid == "alt_indie90s") || (gid == "modal_funk_jazz"))) {
+          LET altPool = [4, 5, 1, 2, 3];
+          RETURN altPool[(h % altPool.length)];
+        }
+        IF (((gid == "staind_baritone") || (gid == "grunge_sludge"))) {
+          LET barPool = [2, 1, 4, 3, 5];
+          RETURN barPool[(h % barPool.length)];
+        }
+        LET rockPool = [1, 4, 2, 3, 5, 4];
+        RETURN rockPool[(h % rockPool.length)];
+      }
+      IF ((gid == "alt_indie90s")) {
+        RETURN 5;
+      }
+      IF ((gid == "punk_skate")) {
+        RETURN 4;
+      }
+      IF ((gid == "dqf_orbital_ji")) {
+        RETURN 3;
+      }
+      RETURN 1;
+    }
+  }
+  > gradient buildLetRingArpEvents (params: ["optsIn"], role: "diverge_view") {
+    = MESH {
+      LET o = (optsIn || {});
+      LET vl = (o.vlPad || { bassTenths: 1470, voiceTenths: [2205, 2940, 3675] });
+      LET durPulses = MAX_INT(1, TRUNC_INT((o.durPulses || 8)));
+      LET pulseMs = MAX_INT(40, TRUNC_INT((o.pulseMs || 240)));
+      LET padTailMs = MAX_INT(0, TRUNC_INT(((o.padTailMs == undefined) ? 70 : o.padTailMs)));
+      LET tonicTenths = MAX_INT(320, TRUNC_INT((o.tonicTenths || 1470)));
+      LET usePedalDrone = BOOL_VAL(o.usePedalDrone);
+      LET effMode = resolveEffectiveVerseArpMode(o.verseArpMode, o.genreId, usePedalDrone, o.timeSig, o.generatorSeedU32);
+      IF ((effMode == 7)) {
+        RETURN [];
+      }
+      LET vt = ((IS_ARRAY(vl.voiceTenths) && (vl.voiceTenths.length > 0)) ? vl.voiceTenths : [2205, 2940, 3675]);
+      LET s0 = MAX_INT(320, TRUNC_INT((vl.bassTenths || tonicTenths)));
+      LET rawPool = [];
+      FOR vi IN 0 ..< vt.length {
+        LET vCand = TRUNC_INT((vt[vi] || 0));
+        IF ((vCand > 0)) {
+          CALL rawPool.push(vCand);
+        }
+      }
+      LET fifthFromBass = TRUNC_DIV((s0 * 3), 2);
+      IF ((!hasHarshSemitoneRub(fifthFromBass, [s0].concat(rawPool)))) {
+        CALL rawPool.push(fifthFromBass);
+      }
+      CALL rawPool.push((s0 * 2));
+      LET lifted = [];
+      FOR li IN 0 ..< rawPool.length {
+        LET fc = rawPool[li];
+        WHILE_BOUNDED ((fc <= s0), 1048576) {
+          SET fc = (fc) * (2);
+        }
+        WHILE_BOUNDED ((fc > 13200), 1048576) {
+          SET fc = TRUNC_DIV(fc, 2);
+        }
+        IF ((fc > s0)) {
+          CALL lifted.push(fc);
+        }
+      }
+      CALL sortAscIntsAx(lifted);
+      LET strCands = [s0];
+      LET si = 0;
+      WHILE_BOUNDED (((si < lifted.length) && (strCands.length < 4)), 1048576) {
+        LET sc = lifted[si];
+        LET topSoFar = strCands[(strCands.length - 1)];
+        WHILE_BOUNDED (((sc <= (topSoFar + TRUNC_DIV(topSoFar, 14))) && ((sc * 2) <= 13200)), 1048576) {
+          SET sc = (sc) * (2);
+        }
+        IF (((sc > (topSoFar + TRUNC_DIV(topSoFar, 14))) && (!hasHarshSemitoneRub(sc, strCands)))) {
+          CALL strCands.push(sc);
+          CALL sortAscIntsAx(strCands);
+        }
+        SET si += 1;
+      }
+      LET fillStep = 0;
+      WHILE_BOUNDED (((strCands.length < 4) && (fillStep < 8)), 1048576) {
+        LET baseTone = strCands[(fillStep % strCands.length)];
+        LET lastTop = strCands[(strCands.length - 1)];
+        LET octCand = (baseTone * 2);
+        WHILE_BOUNDED (((octCand <= (lastTop + TRUNC_DIV(lastTop, 14))) && ((octCand * 2) <= 14080)), 1048576) {
+          SET octCand = (octCand) * (2);
+        }
+        IF ((((octCand > lastTop) && (octCand <= 14080)) && (!hasHarshSemitoneRub(octCand, strCands)))) {
+          CALL strCands.push(octCand);
+        } ELSE {
+          LET safeOct = (s0 * 2);
+          WHILE_BOUNDED (((safeOct <= lastTop) && ((safeOct * 2) <= 14080)), 1048576) {
+            SET safeOct = (safeOct) * (2);
+          }
+          CALL strCands.push(safeOct);
+        }
+        SET fillStep += 1;
+      }
+      LET s1 = strCands[1];
+      LET s2 = strCands[2];
+      LET s3 = strCands[3];
+      LET allChordRef = [s0, s1, s2, s3].concat(vt);
+      IF (((effMode == 2) || usePedalDrone)) {
+        LET homeFifth = (tonicTenths * 3);
+        LET homeOct = (tonicTenths * 4);
+        WHILE_BOUNDED ((homeFifth <= (s1 + TRUNC_DIV(s1, 14))), 1048576) {
+          SET homeFifth = (homeFifth) * (2);
+        }
+        WHILE_BOUNDED (((homeFifth > (s3 + 1200)) && (TRUNC_DIV(homeFifth, 2) > s1)), 1048576) {
+          SET homeFifth = TRUNC_DIV(homeFifth, 2);
+        }
+        IF ((!hasHarshSemitoneRub(homeFifth, allChordRef))) {
+          SET s2 = homeFifth;
+          SET allChordRef = [s0, s1, s2, s3].concat(vt);
+        }
+        WHILE_BOUNDED ((homeOct <= (s2 + TRUNC_DIV(s2, 14))), 1048576) {
+          SET homeOct = (homeOct) * (2);
+        }
+        WHILE_BOUNDED (((homeOct > 13200) && (TRUNC_DIV(homeOct, 2) > s2)), 1048576) {
+          SET homeOct = TRUNC_DIV(homeOct, 2);
+        }
+        IF ((!hasHarshSemitoneRub(homeOct, [s0, s1, s2].concat(vt)))) {
+          SET s3 = homeOct;
+          SET allChordRef = [s0, s1, s2, s3].concat(vt);
+        }
+      }
+      LET strings4 = [s0, s1, s2, s3];
+      LET barIn8 = (MAX_INT(0, TRUNC_INT((o.barIn8 || 0))) & 7);
+      IF ((((barIn8 == 1) || (barIn8 == 5)) && (effMode != 4))) {
+        LET add9Cand = TRUNC_DIV((s0 * 9), 4);
+        WHILE_BOUNDED ((add9Cand <= (s2 + TRUNC_DIV(s2, 14))), 1048576) {
+          SET add9Cand = (add9Cand) * (2);
+        }
+        WHILE_BOUNDED (((add9Cand > 13200) && (TRUNC_DIV(add9Cand, 2) > s2)), 1048576) {
+          SET add9Cand = TRUNC_DIV(add9Cand, 2);
+        }
+        IF ((!hasHarshSemitoneRub(add9Cand, [s0, s1, s2].concat(vt)))) {
+          SET strings4 = [s0, s1, s2, add9Cand];
+        }
+      }
+      LET PAT_CROSS_8 = [0, 1, 2, 3, 1, 3, 2, 1];
+      LET PAT_DRONE_8 = [0, 2, 3, 2, 1, 3, 2, 3];
+      LET PAT_PELL_8 = [0, 1, 2, 3, -1, 2, 1, -1];
+      LET PAT_STRUM_A_8 = [0, -1, 1, 2, -1, 2, 0, 1];
+      LET PAT_STRUM_B_8 = [0, -1, 1, -1, 0, 2, -1, 3];
+      LET PAT_TRAVIS_8 = [0, 2, 1, 3, 0, 2, 1, 2];
+      LET PAT_AKSAK_8 = [0, 1, 3, 0, 2, 3, 1, 2];
+      LET pat = PAT_CROSS_8;
+      IF ((effMode == 2)) {
+        SET pat = PAT_DRONE_8;
+      } ELIF ((effMode == 3)) {
+        SET pat = PAT_PELL_8;
+      } ELIF ((effMode == 4)) {
+        SET pat = (((barIn8 & 1) == 1) ? PAT_STRUM_A_8 : PAT_STRUM_B_8);
+      } ELIF ((effMode == 5)) {
+        SET pat = PAT_TRAVIS_8;
+      } ELIF ((effMode == 6)) {
+        SET pat = PAT_AKSAK_8;
+      }
+      LET fastSkipOdd = BOOL_VAL((o.bpm && (o.bpm > 250)));
+      LET effChordTail = (o.chordChangesNextBar ? 0 : padTailMs);
+      LET events = [];
+      FOR p IN 0 ..< durPulses {
+        IF ((fastSkipOdd && ((p & 1) == 1))) {
+          CONTINUE;
+        }
+        LET sIdx = pat[(p % pat.length)];
+        IF ((sIdx < 0)) {
+          CONTINUE;
+        }
+        LET isStrumChordMode = (effMode == 4);
+        LET nextSameStrP = durPulses;
+        FOR np IN (p + 1) ..< durPulses {
+          IF ((fastSkipOdd && ((np & 1) == 1))) {
+            CONTINUE;
+          }
+          LET nxtIdx = pat[(np % pat.length)];
+          IF ((nxtIdx == sIdx)) {
+            SET nextSameStrP = np;
+            BREAK;
+          }
+        }
+        LET isRePicked = (nextSameStrP < durPulses);
+        LET maxRingPulses = (nextSameStrP - p);
+        LET holdPulses = maxRingPulses;
+        LET allowDottedArp = BOOL_VAL((((((!fastSkipOdd) && ((!o.bpm) || (o.bpm <= 185))) && (durPulses >= 8)) && ((barIn8 & 1) == 1)) && (((effMode == 1) || (effMode == 2)) || (effMode == 5))));
+        LET off12 = ((allowDottedArp && ((p == 3) || (((p == 5) && (durPulses >= 8)) && (nextSameStrP > (p + 1))))) ? 6 : 0);
+        LET offMs = ((off12 > 0) ? TRUNC_DIV((off12 * pulseMs), 12) : 0);
+        LET hold12 = MAX_INT(6, ((holdPulses * 12) - off12));
+        LET spanMs = TRUNC_DIV((hold12 * pulseMs), 12);
+        LET durMs = (isRePicked ? MAX_INT(44, (spanMs - 4)) : (o.chordChangesNextBar ? MAX_INT(44, (spanMs - 6)) : (spanMs + effChordTail)));
+        IF ((o.chordChangesNextBar && ((((p * pulseMs) + offMs) + durMs) > (durPulses * pulseMs)))) {
+          SET durMs = MAX_INT(36, (((durPulses * pulseMs) - (p * pulseMs)) - offMs));
+        }
+        LET isDownbeat = (p == 0);
+        LET isGroupAccent = ((effMode == 6) ? (((p == 0) || (p == 3)) || (p == 6)) : ((p & 1) == 0));
+        LET velQ10 = (isDownbeat ? 950 : ((off12 > 0) ? 785 : (isGroupAccent ? 850 : 755)));
+        LET pan = (isStrumChordMode ? (((p & 1) == 1) ? 1 : -1) : ((sIdx == 0) ? 0 : (((sIdx & 1) == 1) ? -1 : 1)));
+        LET isBellChime = BOOL_VAL((((((!isStrumChordMode) && ((barIn8 == 3) || (barIn8 == 7))) && (p == (durPulses - 1))) && (sIdx >= 2)) && ((((effMode == 1) || (effMode == 2)) || (effMode == 3)) || (effMode == 5))));
+        LET outFreqT = (isBellChime ? MIN_INT(14080, (strings4[sIdx] * 2)) : strings4[sIdx]);
+        LET chordVoices = (isStrumChordMode ? ((sIdx == 0) ? [strings4[0], strings4[1], strings4[2], strings4[3]] : [strings4[1], strings4[2], strings4[3]]) : [outFreqT]);
+        CALL events.push({ relPulse: p, off12: off12, hold12: hold12, stringIdx: sIdx, freqTenths: outFreqT, voicesTenths: chordVoices, holdPulses: holdPulses, durMs: durMs, velQ10: (isBellChime ? 680 : velQ10), gainPct: (isStrumChordMode ? (isDownbeat ? 39 : ((sIdx == 0) ? 35 : 26)) : (isBellChime ? 23 : (isDownbeat ? 38 : (isGroupAccent ? 33 : 28)))), pan: pan, damped: false, strumChord: isStrumChordMode, bellHarmonic: isBellChime, isUpstroke: ((off12 > 0) ? true : ((p & 1) == 1)) });
+      }
+      RETURN events;
+    }
+  }
+  > gradient apply8BarGuitarPhraseArc (params: ["optsIn"], role: "diverge_view") {
+    = MESH {
+      LET o = (optsIn || {});
+      LET srcNotes = (IS_ARRAY(o.barNotes) ? o.barNotes : []);
+      LET barLen = MAX_INT(2, TRUNC_INT((o.barLen || 8)));
+      LET barIn8 = (MAX_INT(0, TRUNC_INT((o.barIn8 || 0))) & 7);
+      LET arcMode = MAX_INT(0, MIN_INT(3, TRUNC_INT(((o.phraseArc8Mode == undefined) ? 0 : o.phraseArc8Mode))));
+      LET chugLevel = MAX_INT(0, MIN_INT(3, TRUNC_INT(((o.chugBuildLevel == undefined) ? 2 : o.chugBuildLevel))));
+      LET flareStyle = MAX_INT(0, MIN_INT(3, TRUNC_INT(((o.flareStyle == undefined) ? 0 : o.flareStyle))));
+      LET isPreSectionTransition = BOOL_VAL((o.isSectionEndBar && o.leadsIntoLoud));
+      LET chStage = (o.chordStage || { rootNum: 1, rootDen: 1, minor: true });
+      LET nextStage = (o.nextChordStage || chStage);
+      LET role = "basic_a";
+      IF ((arcMode == 3)) {
+        SET role = (isPreSectionTransition ? "tie_b1" : "basic_a");
+      } ELIF ((arcMode == 1)) {
+        LET b4 = (barIn8 & 3);
+        IF ((isPreSectionTransition || (b4 == 3))) {
+          SET role = "riser_b2";
+        } ELIF ((b4 == 1)) {
+          SET role = "flare_ap";
+        }
+      } ELIF ((arcMode == 2)) {
+        IF (((isPreSectionTransition || (barIn8 == 7)) || (barIn8 == 6))) {
+          SET role = "riser_b2";
+        } ELIF (((barIn8 == 1) || (barIn8 == 5))) {
+          SET role = "flare_ap";
+        } ELIF ((barIn8 == 3)) {
+          SET role = "tie_b1";
+        }
+      } ELIF ((isPreSectionTransition || (barIn8 == 7))) {
+        SET role = "riser_b2";
+      } ELIF (((barIn8 == 1) || (barIn8 == 5))) {
+        SET role = "flare_ap";
+      } ELIF ((barIn8 == 3)) {
+        SET role = "tie_b1";
+      }
+      LET notes = [];
+      FOR i IN 0 ..< srcNotes.length {
+        LET n0 = srcNotes[i];
+        LET baseOct = ((n0.octaveMul || n0.octMul) || 1);
+        CALL notes.push({ relPulse: n0.relPulse, durPulses: n0.durPulses, ratio: [n0.ratio[0], n0.ratio[1]], octaveMul: baseOct, octMul: baseOct, accent: BOOL_VAL(n0.accent), role: (n0.role || "pocket"), gate: ((n0.gate != undefined) ? n0.gate : 0), palm: BOOL_VAL(n0.palm), lyricProsody: BOOL_VAL(n0.lyricProsody), anticipateNext: BOOL_VAL(n0.anticipateNext), transitionSlide: BOOL_VAL(n0.transitionSlide), graceFromRatio: (n0.graceFromRatio ? [n0.graceFromRatio[0], n0.graceFromRatio[1]] : null), harmonyRatio: (n0.harmonyRatio ? [n0.harmonyRatio[0], n0.harmonyRatio[1]] : null), chugRiserStep: -1 });
+      }
+      LET chRootNum = (chStage.rootNum || 1);
+      LET chRootDen = (chStage.rootDen || 1);
+      LET thirdNum = (chStage.minor ? 6 : 5);
+      LET thirdDen = (chStage.minor ? 5 : 4);
+      LET refTriad = [1000, TRUNC_DIV((1000 * thirdNum), thirdDen), 1500];
+      IF ((IS_ARRAY(chStage.intervals) && (chStage.intervals.length > 0))) {
+        SET refTriad = [];
+        FOR rti IN 0 ..< chStage.intervals.length {
+          LET ivF = foldOctaveRatio(chStage.intervals[rti][0], chStage.intervals[rti][1]);
+          CALL refTriad.push(TRUNC_DIV((1000 * ivF[0]), ivF[1]));
+        }
+      }
+      IF (((role == "flare_ap") && (notes.length > 0))) {
+        LET halfBar = TRUNC_DIV(barLen, 2);
+        LET effFlare = ((flareStyle == 0) ? ((barIn8 == 5) ? 2 : 1) : flareStyle);
+        FOR fi DOWN (notes.length - 1) ..= 0 {
+          LET fn = notes[fi];
+          IF ((fn.relPulse < halfBar)) {
+            BREAK;
+          }
+          IF ((effFlare == 1)) {
+            LET susCand = ((barIn8 == 1) ? [9, 8] : [4, 3]);
+            LET susF = TRUNC_DIV((1000 * susCand[0]), susCand[1]);
+            LET targetThird = (hasHarshSemitoneRub(TRUNC_DIV((1000 * thirdNum), thirdDen), refTriad) ? [3, 2] : [thirdNum, thirdDen]);
+            IF ((!hasHarshSemitoneRub(susF, refTriad))) {
+              SET fn.graceFromRatio = foldOctaveRatio((susCand[0] * chRootNum), (susCand[1] * chRootDen));
+              SET fn.ratio = foldOctaveRatio((targetThird[0] * chRootNum), (targetThird[1] * chRootDen));
+              SET fn.palm = false;
+              SET fn.gate = 3;
+              SET fn.accent = true;
+              SET fn.role = "bar2_sus_flare";
+            }
+          } ELIF ((effFlare == 2)) {
+            LET bend89Ok = (!hasHarshSemitoneRub(TRUNC_DIV((1000 * 8), 9), refTriad));
+            SET fn.graceFromRatio = (bend89Ok ? foldOctaveRatio((8 * chRootNum), (9 * chRootDen)) : null);
+            SET fn.ratio = foldOctaveRatio((1 * chRootNum), (1 * chRootDen));
+            SET fn.octaveMul = 2;
+            SET fn.octMul = 2;
+            SET fn.palm = false;
+            SET fn.obliquePedalBend = bend89Ok;
+            SET fn.accent = true;
+            SET fn.role = "bar6_doublestop_flare";
+          } ELSE {
+            LET harmRel = (hasHarshSemitoneRub(1500, refTriad) ? [1, 1] : [3, 2]);
+            SET fn.ratio = foldOctaveRatio((harmRel[0] * chRootNum), (harmRel[1] * chRootDen));
+            SET fn.graceFromRatio = null;
+            SET fn.octaveMul = 2;
+            SET fn.octMul = 2;
+            SET fn.palm = false;
+            SET fn.pinchHarmonic = true;
+            SET fn.durPulses = MAX_INT(1, MIN_INT(2, (barLen - fn.relPulse)));
+            SET fn.accent = true;
+            SET fn.role = "harmonic_chime_flare";
+          }
+          BREAK;
+        }
+      } ELIF (((role == "tie_b1") && (notes.length > 0))) {
+        LET lastTie = notes[(notes.length - 1)];
+        LET relTie = (((nextStage.rootNum != chStage.rootNum) || (nextStage.rootDen != chStage.rootDen)) ? [9, 8] : [3, 2]);
+        IF (hasHarshSemitoneRub(TRUNC_DIV((1000 * relTie[0]), relTie[1]), refTriad)) {
+          SET relTie = (hasHarshSemitoneRub(1500, refTriad) ? [1, 1] : [3, 2]);
+        }
+        SET lastTie.ratio = (lastTie.palm ? relTie : foldOctaveRatio((relTie[0] * chRootNum), (relTie[1] * chRootDen)));
+        SET lastTie.graceFromRatio = null;
+        SET lastTie.octaveMul = 1;
+        SET lastTie.octMul = 1;
+        SET lastTie.accent = true;
+        SET lastTie.role = "bar4_walkup_tie";
+      } ELIF (((role == "riser_b2") && (chugLevel > 0))) {
+        LET startRiserP = (isPreSectionTransition ? 0 : TRUNC_DIV(barLen, 2));
+        LET kept = [];
+        FOR ki IN 0 ..< notes.length {
+          IF ((notes[ki].relPulse < startRiserP)) {
+            IF (((notes[ki].relPulse + notes[ki].durPulses) > startRiserP)) {
+              SET notes[ki].durPulses = MAX_INT(1, (startRiserP - notes[ki].relPulse));
+            }
+            CALL kept.push(notes[ki]);
+          }
+        }
+        LET CLIMB_LADDER_8 = [{ ratio: [1, 1], octMul: 1 }, { ratio: [1, 1], octMul: 1 }, { ratio: [3, 2], octMul: 1 }, { ratio: [3, 2], octMul: 1 }, { ratio: [1, 1], octMul: 2 }, { ratio: [9, 8], octMul: 2 }, { ratio: [thirdNum, thirdDen], octMul: 2 }, { ratio: [3, 2], octMul: 2 }];
+        LET spanP = MAX_INT(1, (barLen - startRiserP));
+        FOR rp IN startRiserP ..< barLen {
+          LET stepIdx = MIN_INT(7, TRUNC_DIV(((rp - startRiserP) * 8), spanP));
+          LET rung = CLIMB_LADDER_8[stepIdx];
+          LET candF = TRUNC_DIV((1000 * rung.ratio[0]), rung.ratio[1]);
+          LET relRung = (hasHarshSemitoneRub(candF, refTriad) ? (hasHarshSemitoneRub(1500, refTriad) ? [1, 1] : [3, 2]) : [rung.ratio[0], rung.ratio[1]]);
+          LET isStepPalm = (stepIdx <= 4);
+          LET useRatio = (isStepPalm ? relRung : foldOctaveRatio((relRung[0] * chRootNum), (relRung[1] * chRootDen)));
+          CALL kept.push({ relPulse: rp, durPulses: 1, ratio: useRatio, octaveMul: rung.octMul, octMul: rung.octMul, palm: isStepPalm, gate: ((stepIdx >= 6) ? 2 : 0), accent: ((stepIdx >= 4) || ((rp & 1) == 0)), role: ((stepIdx >= 6) ? "octave_pop" : "fill"), lyricProsody: false, anticipateNext: false, transitionSlide: false, graceFromRatio: null, harmonyRatio: null, chugRiserStep: stepIdx });
+        }
+        SET notes = kept;
+      }
+      LET chugSteps = [];
+      IF (((role == "riser_b2") && (chugLevel > 0))) {
+        FOR cp IN 0 ..< barLen {
+          LET cProg = MIN_INT(7, TRUNC_DIV((cp * 8), barLen));
+          LET waveStage = ((cProg <= 2) ? "palm" : ((cProg <= 4) ? "palm_high" : ((cProg <= 6) ? "half_open" : "open_launch")));
+          IF (((chugLevel == 1) && (waveStage == "open_launch"))) {
+            SET waveStage = "half_open";
+          }
+          CALL chugSteps.push({ relPulse: cp, stageIdx: cProg, waveStage: waveStage, gainBoostPct: (100 + (cProg * ((chugLevel >= 3) ? 6 : 4))) });
+        }
+      }
+      RETURN { barRole: role, notes: notes, chugRiserSteps: chugSteps };
+    }
+  }
+  > gradient resolveSectionFillMode8 (params: ["fillSettingIn", "secIdxIn", "totalSecsIn", "leadsIntoLoud", "fallbackGxMode"], role: "diverge_view") {
+    = MESH {
+      LET fs = TRUNC_INT(NUM_VAL(fillSettingIn));
+      IF ((((!IS_NAN(fs)) && (fs >= 0)) && (fs <= 7))) {
+        RETURN fs;
+      }
+      LET sIdx = MAX_INT(0, TRUNC_INT((secIdxIn || 0)));
+      LET tot = MAX_INT(1, TRUNC_INT((totalSecsIn || 4)));
+      IF ((((sIdx + 2) >= tot) && leadsIntoLoud)) {
+        RETURN 7;
+      }
+      IF (leadsIntoLoud) {
+        LET loudCycle = [4, 5, 1, 3];
+        RETURN loudCycle[((sIdx + MAX_INT(0, TRUNC_INT((fallbackGxMode || 0)))) & 3)];
+      }
+      LET midCycle = [0, 6, 2, 4];
+      RETURN midCycle[(sIdx & 3)];
+    }
+  }
+  > gradient buildClimbingBuildDrumHits (params: ["barPulses", "dScalePct"], role: "diverge_view") {
+    = MESH {
+      LET len = MAX_INT(2, TRUNC_INT((barPulses || 8)));
+      LET sc = MAX_INT(40, MIN_INT(140, TRUNC_INT((dScalePct || 100))));
+      LET startP = ((len >= 8) ? TRUNC_DIV(len, 2) : MAX_INT(0, (len - 4)));
+      LET span = MAX_INT(1, (len - startP));
+      LET hits = [];
+      FOR p IN startP ..< len {
+        LET idx = (p - startP);
+        LET velBase = (48 + TRUNC_DIV((idx * 28), span));
+        LET isFinal = (p == (len - 1));
+        CALL hits.push({ relPulse: p, subOffsetDiv: 0, voices: (isFinal ? ["kick", "snare", "tom_lo", "hat_o"] : ["kick", "snare", "tom_lo"]), velPct: TRUNC_DIV((velBase * sc), 100) });
+        IF ((idx >= (span - 2))) {
+          CALL hits.push({ relPulse: p, subOffsetDiv: 2, voices: ["ghost"], velPct: TRUNC_DIV(((velBase - 8) * sc), 100) });
+        }
+      }
+      RETURN hits;
+    }
+  }
+  > gradient buildLinearCrossoverDrumHits (params: ["barPulses", "dScalePct"], role: "diverge_view") {
+    = MESH {
+      LET len = MAX_INT(2, TRUNC_INT((barPulses || 8)));
+      LET sc = MAX_INT(40, MIN_INT(140, TRUNC_INT((dScalePct || 100))));
+      LET startP = MAX_INT(0, (len - 4));
+      LET PATTERN_6 = [{ v: "tom_hi", vel: 60 }, { v: "tom_mid", vel: 58 }, { v: "kick", vel: 66 }, { v: "snare", vel: 68 }, { v: "tom_lo", vel: 66 }, { v: "snare", vel: 74 }];
+      LET hits = [];
+      LET pSpan = (len - startP);
+      LET nGroups = ((pSpan >= 4) ? 2 : 1);
+      FOR g IN 0 ..< nGroups {
+        LET baseP = (startP + (g * 2));
+        FOR sub IN 0 ..< 3 {
+          LET pat = PATTERN_6[((g * 3) + sub)];
+          LET numPulses3 = (sub * 2);
+          CALL hits.push({ relPulse: (baseP + TRUNC_DIV(numPulses3, 3)), tripletNumer: (numPulses3 % 3), voices: [pat.v], velPct: TRUNC_DIV((pat.vel * sc), 100) });
+        }
+      }
+      RETURN hits;
+    }
+  }
+  > gradient synthPickScrapeInt24 (params: ["durationMsIn", "gainBpsIn"], role: "diverge_view") {
+    = MESH {
+      LET durMs = MAX_INT(120, MIN_INT(1600, TRUNC_INT((durationMsIn || 360))));
+      LET gainBps = MAX_INT(500, MIN_INT(10000, TRUNC_INT((gainBpsIn || 7200))));
+      LET totalSamples = MAX_INT(256, TRUNC_DIV((SAMPLE_RATE * durMs), 1000));
+      LET pcmL = NEW_I32(totalSamples);
+      LET pcmR = NEW_I32(totalSamples);
+      LET ring = NEW_I32(256);
+      LET wPtr = 0;
+      LET seedU32 = 2463534242;
+      LET bpState = 0;
+      LET lpState = 0;
+      LET dcAccL = 0;
+      LET dcAccR = 0;
+      LET peak = 0;
+      LET peakScale = TRUNC_DIV((INT24_MAX * gainBps), 14500);
+      FOR i IN 0 ..< totalSamples {
+        LET progQ10 = TRUNC_DIV((i * 1024), totalSamples);
+        LET dlyLen = (22 + TRUNC_DIV((162 * progQ10), 1024));
+        LET raspPeriod = (900 + TRUNC_DIV((1100 * progQ10), 1024));
+        LET isWindingTick = ((i % raspPeriod) < 42);
+        SET seedU32 = prngPort.ops.mixU32(TO_U32(((seedU32 + 2654435769) + i)));
+        LET nzQ10 = ((seedU32 & 2047) - 1024);
+        LET excQ10 = (isWindingTick ? nzQ10 : SAR_I32(nzQ10, 3));
+        LET rPtr = (((wPtr - dlyLen) + 256) & 255);
+        LET fb = ring[rPtr];
+        SET lpState = TRUNC_DIV(((lpState * 420) + (fb * 604)), 1024);
+        LET nextComb = MAX_INT(-2048, MIN_INT(2048, (excQ10 + TRUNC_DIV((lpState * 870), 1024))));
+        SET ring[wPtr] = nextComb;
+        SET wPtr = ((wPtr + 1) & 255);
+        SET bpState = TRUNC_DIV(((bpState * 560) + (nextComb * 464)), 1024);
+        LET asym = (bpState + 84);
+        LET satQ10 = (TRUNC_DIV((asym * 1680), (920 + ABS_INT(asym))) - 72);
+        LET atk10 = ((i < 64) ? TRUNC_DIV((i * 1024), 64) : 1024);
+        LET tail10 = ((((totalSamples - 1) - i) < 128) ? TRUNC_DIV((((totalSamples - 1) - i) * 1024), 128) : 1024);
+        LET env10 = SAR_I32((atk10 * tail10), 10);
+        LET panR10 = (320 + TRUNC_DIV((460 * progQ10), 1024));
+        LET panL10 = (1100 - TRUNC_DIV((460 * progQ10), 1024));
+        LET sigL10 = SAR_I32((SAR_I32((satQ10 * env10), 10) * panL10), 10);
+        LET sigR10 = SAR_I32((SAR_I32((satQ10 * env10), 10) * panR10), 10);
+        LET dcL = stepDcBlockQ18(sigL10, dcAccL);
+        LET dcR = stepDcBlockQ18(sigR10, dcAccR);
+        SET dcAccL = dcL[1];
+        SET dcAccR = dcR[1];
+        LET outL = ((i == 0) ? 0 : MAX_INT((-INT24_MAX), MIN_INT(INT24_MAX, TRUNC_DIV((dcL[0] * peakScale), 1024))));
+        LET outR = ((i == 0) ? 0 : MAX_INT((-INT24_MAX), MIN_INT(INT24_MAX, TRUNC_DIV((dcR[0] * peakScale), 1024))));
+        SET pcmL[i] = outL;
+        SET pcmR[i] = outR;
+        LET m = MAX_INT(ABS_INT(outL), ABS_INT(outR));
+        IF ((m > peak)) {
+          SET peak = m;
+        }
+      }
+      RETURN { pcmL: pcmL, pcmR: pcmR, peak: peak, sampleRate: SAMPLE_RATE };
+    }
+  }
+  > gradient synthFeedbackBloomInt24 (params: ["freqTenthsIn", "durationMsIn", "gainBpsIn"], role: "diverge_view") {
+    = MESH {
+      LET fTenths = MAX_INT(550, MIN_INT(8800, TRUNC_INT((freqTenthsIn || 1470))));
+      LET durMs = MAX_INT(160, MIN_INT(2400, TRUNC_INT((durationMsIn || 480))));
+      LET gainBps = MAX_INT(500, MIN_INT(10000, TRUNC_INT((gainBpsIn || 7000))));
+      LET totalSamples = MAX_INT(256, TRUNC_DIV((SAMPLE_RATE * durMs), 1000));
+      LET pcmL = NEW_I32(totalSamples);
+      LET pcmR = NEW_I32(totalSamples);
+      LET inc1Q10 = MAX_INT(16, TRUNC_DIV(((fTenths * 16384) * 1024), (SAMPLE_RATE * 10)));
+      LET inc2Q10 = (inc1Q10 * 2);
+      LET inc3Q10 = TRUNC_DIV((inc1Q10 * 3), 2);
+      LET ph1Q10 = 0;
+      LET ph2Q10 = 0;
+      LET ph3Q10 = 0;
+      LET bloomQ20 = 0;
+      LET targetQ20 = 1048576;
+      LET riseStepQ20 = MAX_INT(4, TRUNC_DIV(targetQ20, MAX_INT(64, TRUNC_DIV((totalSamples * 72), 100))));
+      LET cabLpL = 0;
+      LET cabLpR = 0;
+      LET dcAccL = 0;
+      LET dcAccR = 0;
+      LET peak = 0;
+      LET peakScale = TRUNC_DIV((INT24_MAX * gainBps), 15000);
+      FOR i IN 0 ..< totalSamples {
+        IF ((bloomQ20 < targetQ20)) {
+          SET bloomQ20 = MIN_INT(targetQ20, (bloomQ20 + riseStepQ20));
+        }
+        LET bloom10 = SAR_I32(bloomQ20, 10);
+        LET fund10 = (1024 - TRUNC_DIV((bloom10 * 640), 1024));
+        LET vibStep = (SHR_U32(i, 7) & 255);
+        LET vibMod = ((bloom10 > 360) ? TRUNC_DIV((inc2Q10 * sin256(vibStep)), 92000) : 0);
+        SET ph1Q10 = ((ph1Q10 + inc1Q10) & 16777215);
+        SET ph2Q10 = (((ph2Q10 + inc2Q10) + vibMod) & 16777215);
+        SET ph3Q10 = (((ph3Q10 + inc3Q10) - vibMod) & 16777215);
+        LET s1 = sin16384((SHR_U32(ph1Q10, 10) & 16383));
+        LET s2 = sin16384((SHR_U32(ph2Q10, 10) & 16383));
+        LET s3 = sin16384((SHR_U32(ph3Q10, 10) & 16383));
+        LET s2R = sin16384(((SHR_U32(ph2Q10, 10) + 1800) & 16383));
+        LET rawL = (SAR_I32((s1 * fund10), 10) + SAR_I32((SAR_I32(((s2 * 640) + (s3 * 420)), 10) * bloom10), 10));
+        LET rawR = (SAR_I32((s1 * fund10), 10) + SAR_I32((SAR_I32(((s2R * 640) + (s3 * 420)), 10) * bloom10), 10));
+        LET tubeL = TRUNC_DIV((rawL * 1560), (960 + ABS_INT(rawL)));
+        LET tubeR = TRUNC_DIV((rawR * 1560), (960 + ABS_INT(rawR)));
+        SET cabLpL += SAR_I32(((tubeL - cabLpL) * 360), 10);
+        SET cabLpR += SAR_I32(((tubeR - cabLpR) * 360), 10);
+        LET atk10 = ((i < 64) ? TRUNC_DIV((i * 1024), 64) : 1024);
+        LET tail10 = ((((totalSamples - 1) - i) < 96) ? TRUNC_DIV((((totalSamples - 1) - i) * 1024), 96) : 1024);
+        LET env10 = SAR_I32((atk10 * tail10), 10);
+        LET envL = SAR_I32((cabLpL * env10), 10);
+        LET envR = SAR_I32((cabLpR * env10), 10);
+        LET dcL = stepDcBlockQ18(envL, dcAccL);
+        LET dcR = stepDcBlockQ18(envR, dcAccR);
+        SET dcAccL = dcL[1];
+        SET dcAccR = dcR[1];
+        LET outL = ((i == 0) ? 0 : MAX_INT((-INT24_MAX), MIN_INT(INT24_MAX, TRUNC_DIV((dcL[0] * peakScale), 1024))));
+        LET outR = ((i == 0) ? 0 : MAX_INT((-INT24_MAX), MIN_INT(INT24_MAX, TRUNC_DIV((dcR[0] * peakScale), 1024))));
+        SET pcmL[i] = outL;
+        SET pcmR[i] = outR;
+        LET m = MAX_INT(ABS_INT(outL), ABS_INT(outR));
+        IF ((m > peak)) {
+          SET peak = m;
+        }
+      }
+      RETURN { pcmL: pcmL, pcmR: pcmR, peak: peak, sampleRate: SAMPLE_RATE };
+    }
+  }
+  > gradient synthFretChuckInt24 (params: ["isElectricIn", "gainBpsIn"], role: "diverge_view") {
+    = MESH {
+      LET isElec = BOOL_VAL(isElectricIn);
+      LET totalSamples = TRUNC_DIV((SAMPLE_RATE * 54), 1000);
+      LET pcmL = NEW_I32(totalSamples);
+      LET pcmR = NEW_I32(totalSamples);
+      LET gainBps = MAX_INT(1000, MIN_INT(10000, TRUNC_INT((gainBpsIn || 7400))));
+      LET peakScale = TRUNC_DIV((INT24_MAX * gainBps), 12800);
+      LET hitOffsets = [16, 352, 688, 992];
+      LET rng = 198491317;
+      LET envStr14 = 0;
+      LET envWood14 = 16384;
+      LET prevN = 0;
+      LET bp1 = 0;
+      LET lp1 = 0;
+      LET woodPh = 0;
+      LET dcAccL = 0;
+      LET dcAccR = 0;
+      LET peak = 0;
+      LET haasRing = NEW_I32(16);
+      FOR i IN 0 ..< totalSamples {
+        FOR h IN 0 ..< 4 {
+          IF ((i == hitOffsets[h])) {
+            SET envStr14 = (16384 - (h * 1500));
+          }
+        }
+        SET rng = TO_U32((rng + 2654435769));
+        LET mixed = prngPort.ops.mixU32(rng);
+        LET wQ10 = ((mixed & 2047) - 1024);
+        LET hpQ10 = (wQ10 - prevN);
+        SET prevN = wQ10;
+        LET fCut = (isElec ? 310 : 390);
+        LET highSvf = ((hpQ10 - lp1) - SAR_I32((420 * bp1), 10));
+        SET bp1 = MAX_INT(-1536, MIN_INT(1536, (bp1 + SAR_I32((fCut * highSvf), 10))));
+        SET lp1 = MAX_INT(-1536, MIN_INT(1536, (lp1 + SAR_I32((fCut * bp1), 10))));
+        SET woodPh = ((woodPh + TRUNC_DIV(((isElec ? 268 : 214) * 16384), SAMPLE_RATE)) & 16383);
+        LET woodThump = SAR_I32((sin16384(woodPh) * SAR_I32(envWood14, 4)), 10);
+        LET scratch = SAR_I32((bp1 * SAR_I32(envStr14, 4)), 10);
+        LET rawM = SAR_I32(((scratch * (isElec ? 740 : 820)) + (woodThump * (isElec ? 340 : 440))), 10);
+        IF (isElec) {
+          SET rawM = TRUNC_DIV((rawM * 1480), (960 + ABS_INT(rawM)));
+        }
+        LET atk10 = ((i < 16) ? TRUNC_DIV((i * 1024), 16) : 1024);
+        LET tail10 = ((((totalSamples - 1) - i) < 96) ? TRUNC_DIV((((totalSamples - 1) - i) * 1024), 96) : 1024);
+        LET env10 = SAR_I32((atk10 * tail10), 10);
+        LET sigL = SAR_I32((rawM * env10), 10);
+        SET haasRing[(i & 15)] = sigL;
+        LET sigR = (SAR_I32((sigL * 780), 10) + SAR_I32((haasRing[((i - 9) & 15)] * 244), 10));
+        LET dcL = stepDcBlockQ18(sigL, dcAccL);
+        LET dcR = stepDcBlockQ18(sigR, dcAccR);
+        SET dcAccL = dcL[1];
+        SET dcAccR = dcR[1];
+        LET outL = ((i == 0) ? 0 : MAX_INT((-INT24_MAX), MIN_INT(INT24_MAX, TRUNC_DIV((dcL[0] * peakScale), 1024))));
+        LET outR = ((i == 0) ? 0 : MAX_INT((-INT24_MAX), MIN_INT(INT24_MAX, TRUNC_DIV((dcR[0] * peakScale), 1024))));
+        SET pcmL[i] = outL;
+        SET pcmR[i] = outR;
+        LET m = MAX_INT(ABS_INT(outL), ABS_INT(outR));
+        IF ((m > peak)) {
+          SET peak = m;
+        }
+        SET envStr14 = SAR_I32((envStr14 * 15820), 14);
+        SET envWood14 = SAR_I32((envWood14 * 16060), 14);
+      }
+      RETURN { pcmL: pcmL, pcmR: pcmR, peak: peak, sampleRate: SAMPLE_RATE };
+    }
+  }
+  > gradient synthBellHarmonicInt24 (params: ["freqTenthsIn", "durMsIn", "gainBpsIn"], role: "diverge_view") {
+    = MESH {
+      LET fTenths = MAX_INT(550, MIN_INT(24000, TRUNC_INT((freqTenthsIn || 2940))));
+      LET durMs = MAX_INT(180, MIN_INT(2600, TRUNC_INT((durMsIn || 680))));
+      LET totalSamples = TRUNC_DIV((SAMPLE_RATE * durMs), 1000);
+      LET pcmL = NEW_I32(totalSamples);
+      LET pcmR = NEW_I32(totalSamples);
+      LET gainBps = MAX_INT(1000, MIN_INT(10000, TRUNC_INT((gainBpsIn || 7200))));
+      LET peakScale = TRUNC_DIV((INT24_MAX * gainBps), 15200);
+      LET inc1 = MAX_INT(8, TRUNC_DIV((fTenths * 16777216), (SAMPLE_RATE * 10)));
+      LET inc2 = MIN_INT(6000000, (inc1 * 2));
+      LET ph1 = 0;
+      LET ph2 = 4096;
+      LET envMain20 = 1048576;
+      LET envOvertone20 = 1048576;
+      LET tauMain = MAX_INT(4800, TRUNC_DIV((totalSamples * 58), 100));
+      LET tauOver = MAX_INT(2400, TRUNC_DIV((totalSamples * 28), 100));
+      LET haasRing = NEW_I32(32);
+      LET dcAccL = 0;
+      LET dcAccR = 0;
+      LET peak = 0;
+      FOR i IN 0 ..< totalSamples {
+        SET ph1 = ((ph1 + inc1) & 16777215);
+        SET ph2 = ((ph2 + inc2) & 16777215);
+        LET s1 = sin16384((SHR_U32(ph1, 10) & 16383));
+        LET s2 = sin16384((SHR_U32(ph2, 10) & 16383));
+        LET eMain10 = SAR_I32(envMain20, 10);
+        LET eOver10 = SAR_I32(envOvertone20, 10);
+        LET bell = SAR_I32(((SAR_I32((s1 * 810), 10) * eMain10) + (SAR_I32((s2 * 260), 10) * eOver10)), 10);
+        LET atk10 = ((i < 144) ? TRUNC_DIV((i * 1024), 144) : 1024);
+        LET end10 = ((((totalSamples - 1) - i) < 256) ? TRUNC_DIV((((totalSamples - 1) - i) * 1024), 256) : 1024);
+        LET win10 = SAR_I32((atk10 * end10), 10);
+        LET sigL = SAR_I32((bell * win10), 10);
+        SET haasRing[(i & 31)] = sigL;
+        LET sigR = (SAR_I32((sigL * 810), 10) + SAR_I32((haasRing[((i - 23) & 31)] * 260), 10));
+        LET dcL = stepDcBlockQ18(sigL, dcAccL);
+        LET dcR = stepDcBlockQ18(sigR, dcAccR);
+        SET dcAccL = dcL[1];
+        SET dcAccR = dcR[1];
+        LET outL = ((i == 0) ? 0 : MAX_INT((-INT24_MAX), MIN_INT(INT24_MAX, TRUNC_DIV((dcL[0] * peakScale), 1024))));
+        LET outR = ((i == 0) ? 0 : MAX_INT((-INT24_MAX), MIN_INT(INT24_MAX, TRUNC_DIV((dcR[0] * peakScale), 1024))));
+        SET pcmL[i] = outL;
+        SET pcmR[i] = outR;
+        LET m = MAX_INT(ABS_INT(outL), ABS_INT(outR));
+        IF ((m > peak)) {
+          SET peak = m;
+        }
+        IF ((envMain20 > 0)) {
+          SET envMain20 -= MAX_INT(1, TRUNC_DIV(envMain20, tauMain));
+        }
+        IF ((envOvertone20 > 0)) {
+          SET envOvertone20 -= MAX_INT(1, TRUNC_DIV(envOvertone20, tauOver));
+        }
+      }
+      RETURN { pcmL: pcmL, pcmR: pcmR, peak: peak, sampleRate: SAMPLE_RATE };
+    }
+  }
+  > gradient synthAmbientVolumeSwellInt24 (params: ["voicesTenthsIn", "durMsIn", "gainBpsIn"], role: "diverge_view") {
+    = MESH {
+      LET rawV = ((IS_ARRAY(voicesTenthsIn) && (voicesTenthsIn.length > 0)) ? voicesTenthsIn : [1470, 2205, 2940]);
+      LET nV = MIN_INT(4, rawV.length);
+      LET durMs = MAX_INT(360, MIN_INT(3600, TRUNC_INT((durMsIn || 1100))));
+      LET totalSamples = TRUNC_DIV((SAMPLE_RATE * durMs), 1000);
+      LET crestIdx = MAX_INT(2400, TRUNC_DIV((totalSamples * 58), 100));
+      LET pcmL = NEW_I32(totalSamples);
+      LET pcmR = NEW_I32(totalSamples);
+      LET gainBps = MAX_INT(1000, MIN_INT(10000, TRUNC_INT((gainBpsIn || 7000))));
+      LET peakScale = TRUNC_DIV((INT24_MAX * gainBps), 15600);
+      LET incs = NEW_I32(nV);
+      LET phs = NEW_I32(nV);
+      FOR v IN 0 ..< nV {
+        LET ft = MAX_INT(450, MIN_INT(18000, TRUNC_INT((rawV[v] || 1470))));
+        SET incs[v] = MAX_INT(8, TRUNC_DIV((ft * 16777216), (SAMPLE_RATE * 10)));
+        SET phs[v] = ((v * 3917) & 16777215);
+      }
+      LET apL = NEW_I32(149);
+      LET apR = NEW_I32(263);
+      LET pL = 0;
+      LET pR = 0;
+      LET tailEnv20 = 1048576;
+      LET tailTau = MAX_INT(4800, TRUNC_DIV(((totalSamples - crestIdx) * 68), 100));
+      LET lpL = 0;
+      LET lpR = 0;
+      LET dcAccL = 0;
+      LET dcAccR = 0;
+      LET lfoPh = 0;
+      LET peak = 0;
+      FOR i IN 0 ..< totalSamples {
+        SET lfoPh = ((lfoPh + 29) & 16777215);
+        LET vibShift = SAR_I32(sin16384((SHR_U32(lfoPh, 10) & 16383)), 4);
+        LET sumL = 0;
+        LET sumR = 0;
+        FOR k IN 0 ..< nV {
+          LET incK = (incs[k] + (((k & 1) == 0) ? vibShift : (-vibShift)));
+          SET phs[k] = ((phs[k] + incK) & 16777215);
+          LET p14 = (SHR_U32(phs[k], 10) & 16383);
+          LET h1 = sin16384(p14);
+          LET h2 = sin16384(((p14 * 2) & 16383));
+          LET rawTone = ((k == 0) ? SAR_I32((((h1 * 720) + (h2 * 224)) + (sin16384(((p14 * 3) & 16383)) * 80)), 10) : SAR_I32(((h1 * 790) + (h2 * 234)), 10));
+          LET tone = TRUNC_DIV((rawTone * 1240), (980 + ABS_INT(rawTone)));
+          IF (((k & 1) == 0)) {
+            SET sumL += tone;
+            SET sumR += SAR_I32((tone * 720), 10);
+          } ELSE {
+            SET sumR += tone;
+            SET sumL += SAR_I32((tone * 720), 10);
+          }
+        }
+        LET satL = TRUNC_DIV(sumL, nV);
+        LET satR = TRUNC_DIV(sumR, nV);
+        LET swell10 = 1024;
+        IF ((i <= crestIdx)) {
+          LET lin10 = TRUNC_DIV((i * 1024), crestIdx);
+          SET swell10 = SAR_I32((lin10 * lin10), 10);
+        } ELSE {
+          SET tailEnv20 = MAX_INT(0, (tailEnv20 - MAX_INT(1, TRUNC_DIV(tailEnv20, tailTau))));
+          SET swell10 = SAR_I32(tailEnv20, 10);
+        }
+        LET end10 = ((((totalSamples - 1) - i) < 320) ? TRUNC_DIV((((totalSamples - 1) - i) * 1024), 320) : 1024);
+        LET env10 = SAR_I32((swell10 * end10), 10);
+        LET inSL = SAR_I32((satL * env10), 10);
+        LET inSR = SAR_I32((satR * env10), 10);
+        LET dL = apL[pL];
+        LET vL = MAX_INT(-16384, MIN_INT(16384, (inSL + SAR_I32((dL * 560), 10))));
+        SET apL[pL] = vL;
+        SET pL += 1;
+        IF ((pL == 149)) {
+          SET pL = 0;
+        }
+        LET diffL = (dL - SAR_I32((vL * 560), 10));
+        LET dR = apR[pR];
+        LET vR = MAX_INT(-16384, MIN_INT(16384, (inSR + SAR_I32((dR * 560), 10))));
+        SET apR[pR] = vR;
+        SET pR += 1;
+        IF ((pR == 263)) {
+          SET pR = 0;
+        }
+        LET diffR = (dR - SAR_I32((vR * 560), 10));
+        SET lpL += SAR_I32(((diffL - lpL) * 420), 10);
+        SET lpR += SAR_I32(((diffR - lpR) * 420), 10);
+        LET mixL = SAR_I32(((inSL * 660) + (lpL * 480)), 10);
+        LET mixR = SAR_I32(((inSR * 660) + (lpR * 480)), 10);
+        LET dcL = stepDcBlockQ18(mixL, dcAccL);
+        LET dcR = stepDcBlockQ18(mixR, dcAccR);
+        SET dcAccL = dcL[1];
+        SET dcAccR = dcR[1];
+        LET outL = ((i == 0) ? 0 : MAX_INT((-INT24_MAX), MIN_INT(INT24_MAX, TRUNC_DIV((dcL[0] * peakScale), 1024))));
+        LET outR = ((i == 0) ? 0 : MAX_INT((-INT24_MAX), MIN_INT(INT24_MAX, TRUNC_DIV((dcR[0] * peakScale), 1024))));
+        SET pcmL[i] = outL;
+        SET pcmR[i] = outR;
+        LET m = MAX_INT(ABS_INT(outL), ABS_INT(outR));
+        IF ((m > peak)) {
+          SET peak = m;
+        }
+      }
+      RETURN { pcmL: pcmL, pcmR: pcmR, peak: peak, sampleRate: SAMPLE_RATE };
+    }
+  }
+
+  ! breaker verify_guitar_arranger {
+    runtime_checks {
+      LET total = 0;
+      FOR c IN 20480 ..< 24576 {
+        LET dec = decodeAx12(c);
+        LET re = encodeAx12(dec);
+        ASSERT(!((re != c)));
+        SET total += 1;
+      }
+      ASSERT(!((total != 4096)));
+      LET defHex = packPatchHex(ARRANGER_PRESETS_6.seattle_verse_let_ring);
+      LET rawU32 = TO_U32(PARSE_INT16(defHex.slice(3)));
+      FOR b IN 0 ..< 32 {
+        LET corHex = ("AX1" + toHex8Upper(TO_U32((rawU32 ^ TO_U32(SHL_I32(1, (31 - b)))))));
+        LET healed = unpackAndHealPatchHex(corHex);
+        ASSERT(!((((!healed.healed) || (healed.healedBit != b)) || (healed.hex != defHex))));
+      }
+      LET clashChord = { bassTenths: 1568, voiceTenths: [2352, 3136, 3920] };
+      FOR m IN 1 ..= 6 {
+        LET evs = buildLetRingArpEvents({ vlPad: clashChord, durPulses: 8, pulseMs: 240, padTailMs: 70, tonicTenths: 1470, verseArpMode: m, usePedalDrone: (m == 2) });
+        ASSERT(!((evs.length < 4)));
+        ASSERT(!(((m != 4) && (evs[0].durMs < 460))));
+        LET strEndMs = [-1, -1, -1, -1];
+        FOR si IN 0 ..< evs.length {
+          LET eNow = evs[si];
+          LET startMs = (eNow.relPulse * 240);
+          ASSERT(!(((!eNow.damped) && (strEndMs[eNow.stringIdx] > startMs))));
+          SET strEndMs[eNow.stringIdx] = (startMs + eNow.durMs);
+        }
+        IF ((m == 2)) {
+          LET refAll = [clashChord.bassTenths].concat(clashChord.voiceTenths);
+          FOR ei IN 0 ..< evs.length {
+            ASSERT(!(hasHarshSemitoneRub(evs[ei].freqTenths, refAll)));
+          }
+        }
+      }
+      LET dupChords = [{ bassTenths: 926, voiceTenths: [926, 1390, 1853] }, { bassTenths: 926, voiceTenths: [1853, 1853, 2780] }, { bassTenths: 868, voiceTenths: [1737, 2085, 2606] }];
+      FOR dci IN 0 ..< dupChords.length {
+        LET dcVl = dupChords[dci];
+        LET dcRef = [dcVl.bassTenths].concat(dcVl.voiceTenths);
+        FOR dm IN 1 ..= 6 {
+          FOR db8 IN 0 ..= 1 {
+            LET dEvs = buildLetRingArpEvents({ vlPad: dcVl, durPulses: 7, pulseMs: 254, padTailMs: 120, tonicTenths: 1390, verseArpMode: dm, usePedalDrone: (dm == 2), barIn8: db8, chordChangesNextBar: true });
+            FOR dei IN 0 ..< dEvs.length {
+              ASSERT(!(hasHarshSemitoneRub(dEvs[dei].freqTenths, dcRef)));
+              LET vChk = (IS_ARRAY(dEvs[dei].voicesTenths) ? dEvs[dei].voicesTenths : [dEvs[dei].freqTenths]);
+              ASSERT(!(((dm == 4) && (vChk.length < 3))));
+              FOR vci IN 0 ..< vChk.length {
+                ASSERT(!(hasHarshSemitoneRub(vChk[vci], dcRef)));
+              }
+              ASSERT(!(((!dEvs[dei].damped) && (((dEvs[dei].relPulse * 254) + dEvs[dei].durMs) > (7 * 254)))));
+            }
+          }
+        }
+      }
+      LET dummyBar = [{ relPulse: 0, durPulses: 2, ratio: [1, 1], octMul: 1, accent: true }, { relPulse: 2, durPulses: 2, ratio: [3, 2], octMul: 1, accent: false }, { relPulse: 4, durPulses: 2, ratio: [1, 1], octMul: 1, accent: true }, { relPulse: 6, durPulses: 2, ratio: [6, 5], octMul: 1, accent: false }];
+      LET bar2 = apply8BarGuitarPhraseArc({ barNotes: dummyBar, barIn8: 1, barLen: 8, chordStage: { rootNum: 1, rootDen: 1, minor: true } });
+      LET bar8 = apply8BarGuitarPhraseArc({ barNotes: dummyBar, barIn8: 7, barLen: 8, isSectionEndBar: true, leadsIntoLoud: true, chordStage: { rootNum: 1, rootDen: 1, minor: true } });
+      ASSERT(!((((bar2.barRole != "flare_ap") || (bar8.barRole != "riser_b2")) || (bar8.chugRiserSteps.length != 8))));
+      LET scr = synthPickScrapeInt24(260, 7200);
+      LET blm = synthFeedbackBloomInt24(1470, 360, 7000);
+      ASSERT(!(((((scr.pcmL[0] != 0) || (scr.pcmR[0] != 0)) || (scr.peak <= 100000)) || (scr.peak > INT24_MAX))));
+      ASSERT(!(((((blm.pcmL[0] != 0) || (blm.pcmR[0] != 0)) || (blm.peak <= 100000)) || (blm.peak > INT24_MAX))));
+      LET chk = synthFretChuckInt24(true, 7400);
+      ASSERT(!(((((chk.pcmL[0] != 0) || (chk.pcmR[0] != 0)) || (chk.peak <= 100000)) || (chk.peak > INT24_MAX))));
+      LET bh = synthBellHarmonicInt24(2940, 420, 7200);
+      ASSERT(!(((((bh.pcmL[0] != 0) || (bh.pcmR[0] != 0)) || (bh.peak <= 100000)) || (bh.peak > INT24_MAX))));
+      LET swl = synthAmbientVolumeSwellInt24([1470, 2205, 2940], 680, 7000);
+      ASSERT(!(((((swl.pcmL[0] != 0) || (swl.pcmR[0] != 0)) || (swl.peak <= 100000)) || (swl.peak > INT24_MAX))));
+      LET hiWrapChk = stepDcBlockQ18(12000000, -700000000);
+      ASSERT(!(((hiWrapChk[1] <= -700000000) || (hiWrapChk[1] >= 0))));
+      LET dcRelax = [0, -180];
+      FOR dr IN 0 ..< 256 {
+        SET dcRelax = stepDcBlockQ18(0, dcRelax[1]);
+      }
+      ASSERT(!(((dcRelax[0] != 0) || (dcRelax[1] != 0))));
+    }
+  }
+  SEAL LEN:58588 | BLK:256 | CRC16:0x2083 | F257:113 | F65537:3158 | ECC62:CGM8mxBktCMXGJx8CA00V5Zy7iJCO677h7HUACw3pLFAqDV53M1B40DQl4sf99w1gC2Vv03SFxGBiX8fx1VhCyk9WBGJ837D91o1FJDfd0SY1Of5Qh5BhEoPAJdH06BpxAV35ozCWG6X12uS8UPDWhESC1ccEhd46XG1mGrFDwv2xv2ge7Vb5BQ4cz8rH9QvAmh3Kt8tP2OoDkOAMe41gFNzCm76Cd3wc3DE2403bhGq9E9YFAp7zrEwUBf0C2E29I3L88grA4F4M2CGFElPG2TCldFPV4K86Ls3d698x0l1EybDLb2y63498fd44B8ocCKf0EX48O1gS5Zt4d0A5R4KGDBj1aDBPJDrB8W53lq19I3GKCnXDoN1jz9BWFlF1rZ0Hd8vUFBQCX01ju4Ei3J49Bm9D4GuFGUb2lL8EL4SAFAmB4G0Y92gU1gQBqKD9o6HO0Re9bQFs99B111nGjv1QDF687l00RiAAkFmlA564XUFsn4zh1JSEJqGGHBdQ7Zr8mAErWCjbBVW4GR330GGgDEiEDM0jB7Hj163EYH1qUDLh83d2gMGh567HFrs0A9EL04ZO4LqAHg6ie2IYCIa9QA4P22c5DRE14gB1GF1g3vr5XcG9D6PnCnxA2a1tv2UN4q67B41ZT4Od01O6yS2I39jDH0I8ybDPZ6JzGEl47S
+}

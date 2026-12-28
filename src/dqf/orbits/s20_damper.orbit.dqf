@@ -8,9 +8,10 @@ ORBIT dqf.orbit.s20_damper
   CLAMP_IN    | WdcA: u27, WdcB: u27, Wamp: u27 | GROUND R
   CLAMP_OUT   | WnextA: u27, WnextB: u27, WampOut: u27 | GROUND R
 
+  GUARD_FWD   LET candNextA = (SHL2(WdcB) + SHL1(Wamp) + Wamp) - (SHL1(WdcA) + SHL2(R)) ; LET candNextB = (SHL1(WdcA) + SHL1(R) + R) - (SHL1(WdcB) + SHL1(Wamp)) ; IN_RAIL(candNextA) && IN_RAIL(candNextB) ELSE BREAKER FUSE
   OP_FWD      WnextA = (SHL2(WdcB) + SHL1(Wamp) + Wamp) - (SHL1(WdcA) + SHL2(R)) ; WnextB = (SHL1(WdcA) + SHL1(R) + R) - (SHL1(WdcB) + SHL1(Wamp)) ; WampOut = Wamp
 
-  GUARD_REV   (PARITY_DELTA(WnextA, R) == PARITY_DELTA(WampOut, R)) && EVEN_DELTA(WnextB, R) && ((WnextA + SHL1(WnextB) + WampOut) >= SHL1(R)) && ((WnextA + WnextB + R) >= WampOut) ELSE BREAKER FUSE
+  GUARD_REV   LET numA = (WnextA + SHL1(WnextB) + WampOut) - SHL1(R) ; LET numB = (WnextA + WnextB + R) - WampOut ; (PARITY_DELTA(WnextA, R) == PARITY_DELTA(WampOut, R)) && EVEN_DELTA(WnextB, R) && (numA >= 0) && (numB >= 0) && IN_RAIL(SHR1_EXACT(numA)) && IN_RAIL(SHR1_EXACT(numB)) ELSE BREAKER FUSE
   OP_REV      WdcA = SHR1_EXACT((WnextA + SHL1(WnextB) + WampOut) - SHL1(R)) ; WdcB = SHR1_EXACT((WnextA + WnextB + R) - WampOut) ; Wamp = WampOut
-  SEAL LEN:861 | BLK:256 | CRC16:0x8626 | F257:198 | F65537:18581 | ECC62:EFH4n54zP1o7
+  SEAL LEN:1185 | BLK:256 | CRC16:0x6C5D | F257:163 | F65537:49174 | ECC62:EFHEyiFAR3Qz2tf
 END

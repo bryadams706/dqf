@@ -1,0 +1,1294 @@
+-- ============================================================================
+-- src/dqf/music_vocal_coach.cart.dqf — Bijective 12-Bit Call-and-Response Vocal Dojo & AMDF Pitch Strobe (VC1)
+-- Keyway: VC1 [73728..77823] (12-bit, 4,096 states, 0x4000 wire tag, 32/32 1-bit Chiral16 heal)
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, RAW_BLOCK == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.vocal_coach (
+  layer: 2,
+  kind: "codec",
+  out: "src/music_vocal_coach.js",
+  installer: "install_music_vocal_coach",
+  inPin: "xx1_spec",
+  outPin: "xx1_code",
+  rosetta: ["KERNEL", "L01", "L02", "S20", "S23"]
+) {
+  doc {
+    summary: "Bijective 12-bit VC1 (73728..77823) Call-and-Response Vocal Dojo: 4-bar Show-and-Echo auto-duck schedule, zero-float AMDF pitch tracker, S20 needle damper, 4-bit observability abstain gate, 3-second personal 'Ahhh' calibrator, Auto-Range Key Finder, and Take-1-vs-Take-2 A/B delta coach.",
+    in: "{ dojoMode, octaveForgive, coachStrictness, confidenceGate, guideVoice, latencyCompIdx } (or VC1 hex / 48 kHz Int16Array mic slabs + target melody notes)",
+    out: "12-bit VC1 code (73728..77823), 4-bar Show/Echo mix schedule, zero-float AMDF pitch/cent receipts, [5858, 2426, 1005, 711] == 10000 bps phrase score & A/B delta coaching cue",
+    patch: {
+      prefix: "VC1",
+      base: 73728,
+      span: 4096,
+      fields: [
+        ["dojoMode", 2],
+        ["octaveForgive", 1],
+        ["coachStrictness", 2],
+        ["confidenceGate", 2],
+        ["guideVoice", 2],
+        ["latencyCompIdx", 3]
+      ]
+    },
+    guards: [
+      "Keep all pitch detection (coarse-to-fine AMDF) and SVF posture probes 100% zero-float (0 FFT floats, 0 continuous logs) using dqf.music_lattice.ops.centsTenthsFromRatio.",
+      "Scale Q15 Int16 mic samples down by 16 (-2048..2047) before 2-pole Chamberlin SVF energy sums so multi-slab accumulators stay strictly within 53-bit integer limits.",
+      "Enforce the 4-bit observabilityMask4 abstain gate: never emit jaw/mouth posture cues unless SNR, >= 350 ms voiced sustain, personal 'Ahhh' baseline calibration, and target vowel are all observed."
+    ]
+  }
+
+  uiSpec {
+    socketKind: "music_shaper",
+    title: "VC1 Call-and-Response Vocal Dojo",
+    patchPrefix: "VC1",
+    controls: [
+      { key: "dojoMode", label: "Vocal Dojo Mode", kind: "select", bits: 2, min: 0, max: 3, def: 0, options: [[0, "0: Off (Normal Playback)"], [1, "1: 4-Bar Show & Echo (2b Guide -> 2b You)"], [2, "2: Ghost-Guide Sing-Along (16% Ooh)"], [3, "3: Controlled Vowel Drill (Ooh -> Ahh)"]] },
+      { key: "octaveForgive", label: "Octave Folding", kind: "select", bits: 1, min: 0, max: 1, def: 1, options: [[0, "0: Strict Target Octave"], [1, "1: Auto-Fold Singer Octave (2:1)"]] },
+      { key: "coachStrictness", label: "JI Lock Window", kind: "select", bits: 2, min: 0, max: 3, def: 1, options: [[0, "0: Relaxed (+/-35c)"], [1, "1: Studio JI (+/-18c)"], [2, "2: Tight Choir (+/-12c)"], [3, "3: Strobe (+/-8c)"]] },
+      { key: "confidenceGate", label: "Coaching Gate", kind: "select", bits: 2, min: 0, max: 3, def: 1, options: [[0, "0: Pitch & Timing Only"], [1, "1: High-Confidence Support/Air"], [2, "2: Calibrated Baseline + Vowel"], [3, "3: Full Studio Telemetry"]] },
+      { key: "guideVoice", label: "Guide Teacher", kind: "select", bits: 2, min: 0, max: 3, def: 0, options: [[0, "0: LV1 Singer + LX1 Cushion"], [1, "1: Pure LX1 Vowel Pad"], [2, "2: Clean Class-A Guitar"], [3, "3: Dual Singer + Guitar"]] },
+      { key: "latencyCompIdx", label: "Mic Latency Offset", kind: "select", bits: 3, min: 0, max: 7, def: 1, options: [[0, "0: 0 ms (Direct)"], [1, "1: 20 ms (Wired Jack)"], [2, "2: 40 ms (USB Interface)"], [3, "3: 60 ms (Desktop OS)"], [4, "4: 85 ms (Mobile Mic)"], [5, "5: 115 ms"], [6, "6: 150 ms"], [7, "7: 200 ms"]] }
+    ]
+  }
+
+  / wedge z2Port   = bind("z2.p0_quadrature");
+  / wedge l02Port  = bind("dqf.l02_tape");
+  / wedge prngPort = bind("dqf.prng_weyl");
+  / wedge s20Port  = bind("dqf.s20_damper");
+  / wedge mPort    = bind("dqf.music_lattice");
+  / wedge rS20Vc   = rosetta_bind(S20.Window8_Cancel);
+
+  @ anchor datum #@(0, 0) {
+    dojoMode: 0,
+    octaveForgive: 1,
+    coachStrictness: 1,
+    confidenceGate: 1,
+    guideVoice: 0,
+    latencyCompIdx: 1
+  }
+
+  ^ incline SAMPLE_RATE : int[48000..48000] = 48000;
+  ^ incline VC1_BASE : int[73728..73728] (export: true) = 73728;
+  ^ incline VC1_SPAN : int[4096..4096] (export: true) = 4096;
+  ^ incline VC1_LIMIT : int[77824..77824] (export: true) = 77824;
+  ^ incline VC1_WIRE_TAG : int[16384..16384] = 16384;
+
+  ^ incline LATENCY_MS_8 : intList (export: true) = [0, 20, 40, 60, 85, 115, 150, 200];
+  ^ incline LOCK_WINDOW_CENTS_TENTHS_4 : intList = [350, 180, 120, 80];
+  ^ incline CLOSE_WINDOW_CENTS_TENTHS_4 : intList = [650, 450, 320, 220];
+  ^ incline STUDIO_TONICS_17 : intList (export: true) = [110, 117, 123, 131, 139, 147, 156, 165, 175, 185, 196, 208, 220, 233, 247, 262, 294];
+
+  ^ incline HELIX_SIN_Q64 : i16Table = [
+       0,   25,   50,   75,  100,  125,  150,  175,
+     200,  224,  249,  273,  297,  321,  345,  369,
+     392,  415,  438,  460,  483,  505,  526,  548,
+     569,  590,  610,  630,  650,  669,  688,  706,
+     724,  742,  759,  775,  792,  807,  822,  837,
+     851,  865,  878,  891,  903,  915,  926,  936,
+     946,  955,  964,  972,  980,  987,  993,  999,
+    1004, 1009, 1013, 1016, 1019, 1021, 1023, 1024, 1024
+  ];
+
+  ^ incline VC_PRESETS_6 : table (export: true) = [
+    {
+      id: "dojo_bypass_off",
+      title: "Off -- Standard Band Playback (Vocal Dojo Inactive)",
+      spec: { dojoMode: 0, octaveForgive: 1, coachStrictness: 1, confidenceGate: 1, guideVoice: 0, latencyCompIdx: 1 }
+    },
+    {
+      id: "show_and_echo_studio",
+      title: "4-Bar Show & Echo Dojo (Bars 1-2 Guide Shows -> Bars 3-4 You Echo, +/-18c JI Lock)",
+      spec: { dojoMode: 1, octaveForgive: 1, coachStrictness: 1, confidenceGate: 2, guideVoice: 0, latencyCompIdx: 1 }
+    },
+    {
+      id: "ghost_cushion_beginner",
+      title: "Beginner Ghost-Guide Sing-Along (16% Ooh Cushion + +/-35c Octave-Forgiving)",
+      spec: { dojoMode: 2, octaveForgive: 1, coachStrictness: 0, confidenceGate: 1, guideVoice: 1, latencyCompIdx: 2 }
+    },
+    {
+      id: "controlled_vowel_drill",
+      title: "Controlled Vowel & Jaw Drill (Ooh Cord Closure -> Ahh Open-Jaw Resonance)",
+      spec: { dojoMode: 3, octaveForgive: 1, coachStrictness: 1, confidenceGate: 2, guideVoice: 1, latencyCompIdx: 1 }
+    },
+    {
+      id: "guitar_topline_ear_dojo",
+      title: "Clean Guitar Hook Ear-Trainer (Guitar Shows Melody -> Pure Pitch & Timing Echo)",
+      spec: { dojoMode: 1, octaveForgive: 1, coachStrictness: 2, confidenceGate: 0, guideVoice: 2, latencyCompIdx: 1 }
+    },
+    {
+      id: "strict_strobe_master",
+      title: "Strict Octave Strobe Master (+/-8c Pure Just Intonation & Full Support Telemetry)",
+      spec: { dojoMode: 1, octaveForgive: 0, coachStrictness: 3, confidenceGate: 3, guideVoice: 3, latencyCompIdx: 1 }
+    }
+  ];
+
+  ^ incline VC1_ALLOWED_KEYS : table = {
+    code: 1,
+    dojoMode: 1,
+    octaveForgive: 1,
+    coachStrictness: 1,
+    confidenceGate: 1,
+    guideVoice: 1,
+    latencyCompIdx: 1,
+    latencyOffsetMs: 1,
+    lockWindowCentsTenths: 1,
+    closeWindowCentsTenths: 1
+  };
+
+  > gradient sin256Q10Vc (params: ["idx256"], role: "diverge_view", export: false) {
+    = MESH {
+      LET k = idx256 & 255;
+      LET q = SHR_U32(k, 6);
+      LET off = k & 63;
+      IF (q == 0) { RETURN HELIX_SIN_Q64[off]; }
+      IF (q == 1) { RETURN HELIX_SIN_Q64[64 - off]; }
+      IF (q == 2) { RETURN CLEAN_ZERO(-HELIX_SIN_Q64[off]); }
+      RETURN CLEAN_ZERO(-HELIX_SIN_Q64[64 - off]);
+    }
+  }
+
+  > gradient sin16384Q10Vc (params: ["ph14"], role: "diverge_view", export: false) {
+    = MESH {
+      LET p = ph14 & 16383;
+      LET idx = SHR_U32(p, 6);
+      LET frac = p & 63;
+      LET y0 = sin256Q10Vc(idx);
+      LET y1 = sin256Q10Vc((idx + 1) & 255);
+      RETURN CLEAN_ZERO(y0 + TRUNC_DIV((y1 - y0) * frac, 64));
+    }
+  }
+
+  > gradient stepSvfQ10Vc (params: ["sigIn", "stObj", "fQ10In", "qQ10In"], role: "diverge_view", export: false) {
+    = MESH {
+      LET sig = TRUNC_INT(sigIn || 0);
+      LET fQ10 = CLAMP_INT(fQ10In || 128, 8, 420);
+      LET qQ10 = CLAMP_INT(qQ10In || 360, 240, 900);
+      LET bp0 = TRUNC_INT(stObj.bp || 0);
+      LET lp0 = TRUNC_INT(stObj.lp || 0);
+      LET hp = sig - lp0 - FLOOR_DIV_POW2(qQ10 * bp0, 1024);
+      LET bp1 = CLAMP_INT(bp0 + FLOOR_DIV_POW2(fQ10 * hp, 1024), -8192, 8192);
+      LET lp1 = CLAMP_INT(lp0 + FLOOR_DIV_POW2(fQ10 * bp1, 1024), -8192, 8192);
+      SET stObj.hp = CLEAN_ZERO(hp);
+      SET stObj.bp = CLEAN_ZERO(bp1);
+      SET stObj.lp = CLEAN_ZERO(lp1);
+      RETURN stObj;
+    }
+  }
+
+  > gradient crc16Vc1 (params: ["word16"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = 65535;
+      LET w = word16 & 65535;
+      FOR b IN 0 ..< 16 {
+        LET bit = (SHR_U32(w, b) ^ crc) & 1;
+        SET crc = SHR_U32(crc, 1);
+        IF (bit != 0) {
+          SET crc = crc ^ 40961;
+        }
+      }
+      RETURN (crc ^ 23715) & 65535;
+    }
+  }
+
+  > gradient byteToHex2Vc (params: ["bv"], role: "diverge_view", export: false) {
+    = MESH {
+      LET h = (bv & 255).toString(16).toUpperCase();
+      RETURN h.length < 2 ? ("0" + h) : h;
+    }
+  }
+
+  > gradient isHex8Vc (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (s.length != 8) { RETURN false; }
+      FOR i IN 0 ..< 8 {
+        LET cc = s.charCodeAt(i);
+        LET ok = (cc >= 48 && cc <= 57) || (cc >= 65 && cc <= 70);
+        IF (!ok) { RETURN false; }
+      }
+      RETURN true;
+    }
+  }
+
+  > gradient normalizeSpecVc (params: ["specIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = (specIn && TYPEOF(specIn) == "object") ? specIn : {};
+      RETURN {
+        dojoMode: CLAMP_INT(s.dojoMode == undefined ? 0 : TRUNC_INT(s.dojoMode || 0), 0, 3),
+        octaveForgive: CLAMP_INT(s.octaveForgive == undefined ? 1 : TRUNC_INT(s.octaveForgive || 0), 0, 1),
+        coachStrictness: CLAMP_INT(s.coachStrictness == undefined ? 1 : TRUNC_INT(s.coachStrictness || 0), 0, 3),
+        confidenceGate: CLAMP_INT(s.confidenceGate == undefined ? 1 : TRUNC_INT(s.confidenceGate || 0), 0, 3),
+        guideVoice: CLAMP_INT(s.guideVoice == undefined ? 0 : TRUNC_INT(s.guideVoice || 0), 0, 3),
+        latencyCompIdx: CLAMP_INT(s.latencyCompIdx == undefined ? 1 : TRUNC_INT(s.latencyCompIdx || 0), 0, 7)
+      };
+    }
+  }
+
+  > gradient checkVcFieldInt (params: ["s", "key", "defVal", "maxVal"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (!HAS_KEY(s, key) || s[key] == undefined) {
+        RETURN defVal;
+      }
+      LET n = ASSERT_SAFE_INT(s[key], "VC1." + key);
+      IF (n < 0 || n > maxVal) {
+        RAISE_RANGE("dqf.vocal_coach.encode: " + key + "=" + n + " outside [0.." + maxVal + "]");
+      }
+      RETURN n;
+    }
+  }
+
+  > gradient encodeVc12 (params: ["specIn"], primary: "encode", role: "mesh") {
+    = MESH {
+      IF (TYPEOF(specIn) == "number") {
+        LET cNum = ASSERT_SAFE_INT(specIn, "VC1.encode");
+        IF (cNum < VC1_BASE || cNum >= VC1_LIMIT) {
+          RAISE_RANGE("dqf.vocal_coach: out-of-keyway VC1 code " + specIn + " (expected 73728..77823)");
+        }
+        RETURN CLEAN_ZERO(cNum);
+      }
+      IF (specIn == undefined || specIn == null) {
+        RETURN VC1_BASE + 556;
+      }
+      IF (TYPEOF(specIn) != "object" || IS_ARRAY(specIn)) {
+        RAISE_TYPE("dqf.vocal_coach.encode: expected VC1 spec object or integer code");
+      }
+      LET ks = MAP_KEYS(specIn);
+      FOR ki IN 0 ..< ks.length {
+        IF (!HAS_KEY(VC1_ALLOWED_KEYS, ks[ki])) {
+          RAISE_TYPE("dqf.vocal_coach.encode: unknown VC1 field '" + ks[ki] + "'");
+        }
+      }
+      IF (ks.length == 1 && HAS_KEY(specIn, "code")) {
+        LET cOnly = ASSERT_SAFE_INT(specIn.code, "VC1.encode.code");
+        IF (cOnly < VC1_BASE || cOnly >= VC1_LIMIT) {
+          RAISE_RANGE("dqf.vocal_coach: out-of-keyway VC1 code " + cOnly + " (expected 73728..77823)");
+        }
+        RETURN CLEAN_ZERO(cOnly);
+      }
+      LET fDojo = checkVcFieldInt(specIn, "dojoMode", 0, 3);
+      LET fOct = checkVcFieldInt(specIn, "octaveForgive", 1, 1);
+      LET fStrict = checkVcFieldInt(specIn, "coachStrictness", 1, 3);
+      LET fGate = checkVcFieldInt(specIn, "confidenceGate", 1, 3);
+      LET fGuide = checkVcFieldInt(specIn, "guideVoice", 0, 3);
+      LET fLat = checkVcFieldInt(specIn, "latencyCompIdx", 1, 7);
+      LET idx12 = (fDojo & 3) | SHL_I32(fOct & 1, 2) | SHL_I32(fStrict & 3, 3) | SHL_I32(fGate & 3, 5) | SHL_I32(fGuide & 3, 7) | SHL_I32(fLat & 7, 9);
+      RETURN CLEAN_ZERO(VC1_BASE + (idx12 & 4095));
+    }
+  }
+
+  > gradient decodeVc12 (params: ["codeIn"], role: "diverge_view") {
+    = MESH {
+      LET raw = ASSERT_SAFE_INT(codeIn, "VC1.decode");
+      IF (raw < VC1_BASE || raw >= VC1_LIMIT) {
+        RAISE_RANGE("dqf.vocal_coach: out-of-keyway VC1 code " + codeIn + " (expected 73728..77823)");
+      }
+      LET idx12 = raw - VC1_BASE;
+      LET w = VC1_BASE + idx12;
+      LET dojoMode = idx12 & 3;
+      LET octaveForgive = SHR_U32(idx12, 2) & 1;
+      LET coachStrictness = SHR_U32(idx12, 3) & 3;
+      LET confidenceGate = SHR_U32(idx12, 5) & 3;
+      LET guideVoice = SHR_U32(idx12, 7) & 3;
+      LET latencyCompIdx = SHR_U32(idx12, 9) & 7;
+      RETURN {
+        code: w,
+        dojoMode: dojoMode,
+        octaveForgive: octaveForgive,
+        coachStrictness: coachStrictness,
+        confidenceGate: confidenceGate,
+        guideVoice: guideVoice,
+        latencyCompIdx: latencyCompIdx,
+        latencyOffsetMs: LATENCY_MS_8[latencyCompIdx],
+        lockWindowCentsTenths: LOCK_WINDOW_CENTS_TENTHS_4[coachStrictness],
+        closeWindowCentsTenths: CLOSE_WINDOW_CENTS_TENTHS_4[coachStrictness]
+      };
+    }
+  }
+
+  > gradient packPatchHex (params: ["specOrCode"], role: "diverge_view") {
+    = MESH {
+      LET code = TYPEOF(specOrCode) == "number" ? encodeVc12(specOrCode) : encodeVc12(specOrCode || {});
+      LET idx12 = (code - VC1_BASE) & 4095;
+      LET word16 = VC1_WIRE_TAG | idx12;
+      LET tag16 = crc16Vc1(word16);
+      RETURN "VC1" +
+        byteToHex2Vc(SHR_U32(word16, 8) & 255) +
+        byteToHex2Vc(word16 & 255) +
+        byteToHex2Vc(SHR_U32(tag16, 8) & 255) +
+        byteToHex2Vc(tag16 & 255);
+    }
+  }
+
+  > gradient unpackPatchHex (params: ["patchStr"], role: "diverge_view") {
+    = MESH {
+      LET s = STR_VAL(patchStr || "").trim().toUpperCase();
+      IF (s.length != 11 || s.slice(0, 3) != "VC1" || !isHex8Vc(s.slice(3))) {
+        LET fb = encodeVc12({});
+        RETURN { ok: 0, valid: 0, healed: 0, flippedBit: -1, distance: -1, code: fb, spec: normalizeSpecVc({}) };
+      }
+      LET buf = NEW_U8(4);
+      FOR bi IN 0 ..< 4 {
+        SET buf[bi] = PARSE_INT16(s.slice(3 + bi * 2, 5 + bi * 2)) & 255;
+      }
+      LET w0 = (SHL_I32(buf[0], 8) | buf[1]) & 65535;
+      LET c0 = (SHL_I32(buf[2], 8) | buf[3]) & 65535;
+      IF ((w0 & 61440) == VC1_WIRE_TAG && crc16Vc1(w0) == c0) {
+        LET exactCode = VC1_BASE + (w0 & 4095);
+        RETURN { ok: 1, valid: 1, healed: 0, flippedBit: -1, distance: 0, code: exactCode, spec: decodeVc12(exactCode) };
+      }
+      FOR bit IN 0 ..< 32 {
+        LET byteIdx = SHR_U32(bit, 3);
+        LET mask = SHL_I32(1, 7 - (bit & 7));
+        SET buf[byteIdx] = buf[byteIdx] ^ mask;
+        LET candW = (SHL_I32(buf[0], 8) | buf[1]) & 65535;
+        LET candC = (SHL_I32(buf[2], 8) | buf[3]) & 65535;
+        SET buf[byteIdx] = buf[byteIdx] ^ mask;
+        IF ((candW & 61440) == VC1_WIRE_TAG && crc16Vc1(candW) == candC) {
+          LET healedCode = VC1_BASE + (candW & 4095);
+          RETURN { ok: 1, valid: 1, healed: 1, flippedBit: bit, distance: 1, code: healedCode, spec: decodeVc12(healedCode) };
+        }
+      }
+      LET defC = encodeVc12({});
+      RETURN { ok: 0, valid: 0, healed: 0, flippedBit: -1, distance: -1, code: defC, spec: normalizeSpecVc({}) };
+    }
+  }
+
+  > gradient unpackAndHealPatchHex (params: ["rawStr"], role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(rawStr) != "string") {
+        RAISE_TYPE("VC1.unpackAndHealPatchHex: expected string wire (CLASS-39)");
+      }
+      LET r = unpackPatchHex(rawStr);
+      IF (!r || !r.valid) {
+        RAISE_RANGE("VC1.unpackAndHealPatchHex: invalid or unrecoverable VC1 wire");
+      }
+      LET hb = r.healed ? r.flippedBit : -1;
+      RETURN {
+        ok: true,
+        valid: 1,
+        healed: BOOL_VAL(r.healed),
+        healedBit: hb,
+        flippedBit: hb,
+        code: r.code,
+        spec: r.spec,
+        decoded: r.spec,
+        hex: packPatchHex(r.code)
+      };
+    }
+  }
+
+  > gradient decodeVcPrimary (params: ["codeOrHex"], primary: "decode", export: false, role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(codeOrHex) == "string") {
+        RETURN unpackAndHealPatchHex(codeOrHex).spec;
+      }
+      RETURN decodeVc12(codeOrHex);
+    }
+  }
+
+  > gradient getPresetById (params: ["presetId"], role: "diverge_view") {
+    = MESH {
+      LET want = STR_VAL(presetId || "").trim().toLowerCase();
+      FOR i IN 0 ..< VC_PRESETS_6.length {
+        IF (VC_PRESETS_6[i].id == want) {
+          RETURN VC_PRESETS_6[i];
+        }
+      }
+      RETURN VC_PRESETS_6[0];
+    }
+  }
+
+  > gradient resolveDojoBarMixSchedule (params: ["vcCodeIn", "barIdxIn"], role: "diverge_view") {
+    = MESH {
+      LET effCode = vcCodeIn == undefined ? (VC1_BASE + 549) : vcCodeIn;
+      LET cfg = decodeVc12(effCode);
+      LET barIn4 = ABS_INT(TRUNC_INT(barIdxIn || 0)) & 3;
+      IF (cfg.dojoMode == 0) {
+        RETURN {
+          active: 0,
+          phase: "normal",
+          barIn4: barIn4,
+          micListenOpen: 0,
+          targetVowel: "any",
+          leadMixPct: 100,
+          leadVoxMixPct: 100,
+          backupVoxMixPct: 100,
+          bannerText: "Vocal Dojo Off -- Normal 8-Bus Playback"
+        };
+      }
+      LET isEchoHalf = barIn4 >= 2;
+      LET targetVowel = cfg.dojoMode == 3
+        ? ((TRUNC_DIV(TRUNC_INT(barIdxIn || 0), 4) & 1) == 0 ? "ooh" : "ahh")
+        : "ahh";
+      LET vowelTag = targetVowel == "ooh" ? "'Oooh' (Gentle Cord Closure)" : "'Ahhh' (Open Jaw Resonance)";
+      IF (!isEchoHalf) {
+        LET guideLeadPct = (cfg.guideVoice == 2 || cfg.guideVoice == 3) ? 116 : 82;
+        LET guideLvPct = (cfg.guideVoice == 0 || cfg.guideVoice == 3) ? 124 : 0;
+        LET guideBvPct = cfg.guideVoice == 1 ? 122 : 96;
+        RETURN {
+          active: 1,
+          phase: "show",
+          barIn4: barIn4,
+          micListenOpen: 0,
+          targetVowel: targetVowel,
+          leadMixPct: guideLeadPct,
+          leadVoxMixPct: guideLvPct,
+          backupVoxMixPct: guideBvPct,
+          bannerText: "IT SHOWS YOU (Bar " + (barIn4 + 1) + "/2) -- Listen to Target Phrase " + (cfg.dojoMode == 3 ? vowelTag : "")
+        };
+      }
+      LET ghostPct = cfg.dojoMode == 2 ? 16 : 0;
+      LET echoLeadPct = cfg.guideVoice == 2 ? ghostPct : 72;
+      RETURN {
+        active: 1,
+        phase: "echo",
+        barIn4: barIn4,
+        micListenOpen: 1,
+        targetVowel: targetVowel,
+        leadMixPct: echoLeadPct,
+        leadVoxMixPct: ghostPct,
+        backupVoxMixPct: cfg.dojoMode == 2 ? 18 : 0,
+        bannerText: "YOU SHOW IT (Bar " + (barIn4 - 1) + "/2) -- Sing Echo Over Band Wall " + (cfg.dojoMode == 3 ? vowelTag : "")
+      };
+    }
+  }
+
+  > gradient computeSignedCentOffsetTenths (params: ["detectedHzTenthsIn", "targetHzTenthsIn", "octaveForgiveIn"], role: "diverge_view") {
+    = MESH {
+      LET det = MAX_INT(1, TRUNC_INT(detectedHzTenthsIn || 1));
+      LET trg = MAX_INT(1, TRUNC_INT(targetHzTenthsIn || 1));
+      LET forgive = BOOL_VAL(octaveForgiveIn);
+      LET octaveShift = 0;
+      IF (forgive) {
+        WHILE_BOUNDED (det * 3 < trg * 2 && octaveShift < 4, 8) {
+          SET det = det * 2;
+          SET octaveShift = octaveShift - 1;
+        }
+        WHILE_BOUNDED (det * 2 > trg * 3 && octaveShift > -4, 8) {
+          SET trg = trg * 2;
+          SET octaveShift = octaveShift + 1;
+        }
+      }
+      IF (det == trg) {
+        RETURN { centsTenths: 0, foldedDetectedTenths: det, octaveShift: octaveShift };
+      }
+      LET sign = 1;
+      LET hi = det;
+      LET lo = trg;
+      IF (det < trg) {
+        SET sign = -1;
+        SET hi = trg;
+        SET lo = det;
+      }
+      LET octs = 0;
+      WHILE_BOUNDED (hi >= lo * 2 && octs < 6, 8) {
+        SET lo = lo * 2;
+        SET octs = octs + 1;
+      }
+      LET remCentsTenths = mPort.ops.centsTenthsFromRatio(hi, lo);
+      LET totalMag = octs * 12000 + remCentsTenths;
+      IF (forgive && totalMag > 6000) {
+        LET altMag = 12000 - (totalMag % 12000);
+        SET sign = -sign;
+        SET totalMag = altMag;
+      }
+      RETURN {
+        centsTenths: CLEAN_ZERO(sign * totalMag),
+        foldedDetectedTenths: det,
+        octaveShift: octaveShift
+      };
+    }
+  }
+
+  > gradient amdfAtLagVc (params: ["slab16", "winLen", "tau", "stride"], role: "diverge_view", export: false) {
+    = MESH {
+      LET diffSum = 0;
+      LET cnt = 0;
+      FOR j IN 0 ..< winLen STEP stride {
+        LET d = TRUNC_INT(slab16[j]) - TRUNC_INT(slab16[j + tau]);
+        SET diffSum = diffSum + (d < 0 ? -d : d);
+        SET cnt = cnt + 1;
+      }
+      RETURN cnt > 0 ? TRUNC_DIV(diffSum, cnt) : 65535;
+    }
+  }
+
+  > gradient detectPitchAmdfInt16 (params: ["slab16", "sampleRateIn", "optNoiseFloor16"], role: "diverge_view") {
+    = MESH {
+      LET sr = MAX_INT(8000, TRUNC_INT(sampleRateIn || SAMPLE_RATE));
+      LET n = slab16 ? slab16.length : 0;
+      IF (n < 512) {
+        RETURN { voiced: 0, freqTenths: 0, tauSamples: 0, dipBps: 0, peak16: 0, meanAbs16: 0, snrDb: 0, clipped: 0 };
+      }
+      LET peak16 = 0;
+      LET sumAbs = 0;
+      FOR i IN 0 ..< n {
+        LET v = TRUNC_INT(slab16[i] || 0);
+        LET av = v < 0 ? -v : v;
+        IF (av > peak16) { SET peak16 = av; }
+        SET sumAbs = sumAbs + av;
+      }
+      LET meanAbs16 = TRUNC_DIV(sumAbs, n);
+      LET clipped = peak16 >= 31800 ? 1 : 0;
+      LET floor16 = MAX_INT(48, TRUNC_INT(optNoiseFloor16 || 96));
+      LET snrRatio = TRUNC_DIV(meanAbs16 * 100, MAX_INT(1, floor16));
+      LET snrDb = snrRatio >= 1600 ? 24 : (snrRatio >= 800 ? 18 : (snrRatio >= 400 ? 12 : (snrRatio >= 200 ? 6 : 0)));
+      IF (meanAbs16 < MAX_INT(140, floor16 * 2)) {
+        RETURN { voiced: 0, freqTenths: 0, tauSamples: 0, dipBps: 0, peak16: peak16, meanAbs16: meanAbs16, snrDb: snrDb, clipped: clipped };
+      }
+
+      LET minTau = MAX_INT(24, TRUNC_DIV(sr, 800));
+      LET maxTau = MIN_INT(FLOOR_SHR1(n), TRUNC_DIV(sr, 72));
+      LET winLen = MIN_INT(n - maxTau - 2, MAX_INT(256, TRUNC_DIV(sr, 60)));
+      IF (winLen < 128 || maxTau <= minTau) {
+        RETURN { voiced: 0, freqTenths: 0, tauSamples: 0, dipBps: 0, peak16: peak16, meanAbs16: meanAbs16, snrDb: snrDb, clipped: clipped };
+      }
+
+      LET dArr = NEW_I32(maxTau + 3);
+      LET cmndBps = NEW_I32(maxTau + 3);
+      LET cumSum = 0;
+      LET countLags = 0;
+      LET globalBestTau = minTau;
+      LET globalMinCmnd = 100000;
+
+      FOR tau IN minTau ..= maxTau {
+        LET dVal = (tau <= 180 || (tau & 1) == 0)
+          ? amdfAtLagVc(slab16, winLen, tau, 2)
+          : dArr[tau - 1];
+        SET dArr[tau] = dVal;
+        SET cumSum = cumSum + dVal;
+        SET countLags = countLags + 1;
+        LET normBps = cumSum > 0 ? TRUNC_DIV(dVal * countLags * 10000, cumSum) : 10000;
+        SET cmndBps[tau] = normBps;
+        IF (normBps < globalMinCmnd) {
+          SET globalMinCmnd = normBps;
+          SET globalBestTau = tau;
+        }
+      }
+
+      LET chosenCoarseTau = globalBestTau;
+      LET yinThresh = MAX_INT(2200, TRUNC_DIV(globalMinCmnd * 1280, 1024));
+      LET foundDip = false;
+      FOR tScan IN (minTau + 1) ..= (maxTau - 2) {
+        IF (!foundDip && cmndBps[tScan] <= yinThresh) {
+          LET curScan = tScan;
+          WHILE_BOUNDED (curScan + 1 <= maxTau - 1 && cmndBps[curScan + 1] <= cmndBps[curScan], 1024) {
+            SET curScan = curScan + 1;
+          }
+          SET chosenCoarseTau = curScan;
+          SET foundDip = true;
+        }
+      }
+
+      LET fineStart = MAX_INT(minTau, chosenCoarseTau - 3);
+      LET fineEnd = MIN_INT(maxTau, chosenCoarseTau + 3);
+      LET bestTau = chosenCoarseTau;
+      LET bestFineD = 2147483647;
+      FOR tf IN fineStart ..= fineEnd {
+        LET df = amdfAtLagVc(slab16, winLen, tf, 1);
+        IF (df < bestFineD) {
+          SET bestFineD = df;
+          SET bestTau = tf;
+        }
+      }
+
+      LET halfTau = FLOOR_SHR1(bestTau);
+      IF (halfTau >= minTau) {
+        LET halfD = amdfAtLagVc(slab16, winLen, halfTau, 1);
+        IF (halfD * 1024 <= bestFineD * 1080) {
+          SET bestTau = halfTau;
+          SET bestFineD = halfD;
+        }
+      }
+
+      LET refScale = MAX_INT(1, meanAbs16 * 2);
+      LET dipBps = CLAMP_INT(10000 - TRUNC_DIV(bestFineD * 10000, refScale), 0, 10000);
+      LET voiced = (dipBps >= 5200 && bestTau > 0) ? 1 : 0;
+      LET tau16 = bestTau * 16;
+      IF (voiced != 0 && bestTau > minTau && bestTau < maxTau) {
+        LET dMinus = amdfAtLagVc(slab16, winLen, bestTau - 1, 1);
+        LET dPlus = amdfAtLagVc(slab16, winLen, bestTau + 1, 1);
+        LET denom = 2 * (dMinus + dPlus - 2 * bestFineD);
+        IF (denom > 8) {
+          LET delta16 = CLAMP_INT(TRUNC_DIV((dMinus - dPlus) * 16, denom), -8, 8);
+          SET tau16 = MAX_INT(minTau * 16, bestTau * 16 + delta16);
+        }
+      }
+      LET freqTenths = voiced != 0 ? TRUNC_DIV(sr * 160, MAX_INT(16, tau16)) : 0;
+      RETURN {
+        voiced: voiced,
+        freqTenths: freqTenths,
+        tauSamples: bestTau,
+        tau16: tau16,
+        dipBps: dipBps,
+        peak16: peak16,
+        meanAbs16: meanAbs16,
+        snrDb: snrDb,
+        clipped: clipped
+      };
+    }
+  }
+
+  > gradient createPostureSvfState (params: [], role: "diverge_view") {
+    = MESH {
+      RETURN {
+        fund: { bp: 0, lp: 0, hp: 0 },
+        open: { bp: 0, lp: 0, hp: 0 },
+        ring: { bp: 0, lp: 0, hp: 0 }
+      };
+    }
+  }
+
+  > gradient probeVocalPostureInt16 (params: ["slab16", "tauSamplesIn", "optSvfState", "sampleRateIn"], role: "diverge_view") {
+    = MESH {
+      LET sr = MAX_INT(8000, TRUNC_INT(sampleRateIn || SAMPLE_RATE));
+      LET nFrames = slab16 ? slab16.length : 0;
+      LET svf = optSvfState || createPostureSvfState();
+      IF (nFrames <= 0) {
+        RETURN { fundBps: 0, openBps: 0, ringBps: 0, airBps: 0, attackRatioBps: 10000, posPeak: 0, negPeak: 0 };
+      }
+      LET tau = MAX_INT(24, TRUNC_INT(tauSamplesIn || 240));
+      LET f0Hz = TRUNC_DIV(sr, tau);
+      LET fFundQ10 = CLAMP_INT(TRUNC_DIV(f0Hz * 134, 1000), 12, 220);
+      LET fOpenQ10 = 104;
+      LET fRingQ10 = 388;
+      LET eFund = 0;
+      LET eOpen = 0;
+      LET eRing = 0;
+      LET eAir = 0;
+      LET peakOnset = 0;
+      LET sumBody = 0;
+      LET bodyCnt = 0;
+      LET posPeak = 0;
+      LET negPeak = 0;
+      LET onsetLim = MIN_INT(512, TRUNC_DIV(nFrames, 3));
+
+      FOR i IN 0 ..< nFrames {
+        LET x = FLOOR_DIV_POW2(TRUNC_INT(slab16[i] || 0), 16);
+        IF (x > posPeak) { SET posPeak = x; }
+        IF (-x > negPeak) { SET negPeak = -x; }
+        LET ax = x < 0 ? -x : x;
+        IF (i < onsetLim) {
+          IF (ax > peakOnset) { SET peakOnset = ax; }
+        } ELSE {
+          SET sumBody = sumBody + ax;
+          SET bodyCnt = bodyCnt + 1;
+        }
+        CALL stepSvfQ10Vc(x, svf.fund, fFundQ10, 360);
+        CALL stepSvfQ10Vc(x, svf.open, fOpenQ10, 380);
+        CALL stepSvfQ10Vc(x, svf.ring, fRingQ10, 420);
+
+        LET bFund = svf.fund.bp;
+        LET bOpen = svf.open.bp;
+        LET bRing = svf.ring.bp;
+        LET hAir = svf.ring.hp;
+        SET eFund = eFund + (bFund < 0 ? -bFund : bFund);
+        SET eOpen = eOpen + (bOpen < 0 ? -bOpen : bOpen);
+        SET eRing = eRing + (bRing < 0 ? -bRing : bRing);
+        SET eAir = eAir + (hAir < 0 ? -hAir : hAir);
+      }
+      LET tot = MAX_INT(1, eFund + eOpen + eRing + eAir);
+      LET meanBody = MAX_INT(1, bodyCnt > 0 ? TRUNC_DIV(sumBody, bodyCnt) : peakOnset);
+      RETURN {
+        fundBps: TRUNC_DIV(eFund * 10000, tot),
+        openBps: TRUNC_DIV(eOpen * 10000, tot),
+        ringBps: TRUNC_DIV(eRing * 10000, tot),
+        airBps: TRUNC_DIV(eAir * 10000, tot),
+        attackRatioBps: TRUNC_DIV(peakOnset * 10000, meanBody),
+        posPeak: posPeak,
+        negPeak: negPeak
+      };
+    }
+  }
+
+  > gradient calibrateVoiceBaseline (params: ["slabsIn", "sampleRateIn"], role: "diverge_view") {
+    = MESH {
+      LET slabs = IS_ARRAY(slabsIn) ? slabsIn : (slabsIn ? [slabsIn] : []);
+      LET sr = MAX_INT(8000, TRUNC_INT(sampleRateIn || SAMPLE_RATE));
+      LET svf = createPostureSvfState();
+      LET voicedCnt = 0;
+      LET sumFreqT = 0;
+      LET minFreqT = 999999;
+      LET maxFreqT = 0;
+      LET sumFund = 0;
+      LET sumOpen = 0;
+      LET sumRing = 0;
+      LET sumAir = 0;
+      LET sumDip = 0;
+      LET maxSilenceAbs = 48;
+
+      FOR s IN 0 ..< slabs.length {
+        LET sl = slabs[s];
+        LET det = detectPitchAmdfInt16(sl, sr, 80);
+        IF (!det.voiced) {
+          IF (det.meanAbs16 > maxSilenceAbs && det.meanAbs16 < 900) {
+            SET maxSilenceAbs = det.meanAbs16;
+          }
+        } ELSE {
+          LET post = probeVocalPostureInt16(sl, det.tauSamples, svf, sr);
+          SET voicedCnt = voicedCnt + 1;
+          SET sumFreqT = sumFreqT + det.freqTenths;
+          IF (det.freqTenths < minFreqT) { SET minFreqT = det.freqTenths; }
+          IF (det.freqTenths > maxFreqT) { SET maxFreqT = det.freqTenths; }
+          SET sumFund = sumFund + post.fundBps;
+          SET sumOpen = sumOpen + post.openBps;
+          SET sumRing = sumRing + post.ringBps;
+          SET sumAir = sumAir + post.airBps;
+          SET sumDip = sumDip + det.dipBps;
+        }
+      }
+
+      IF (voicedCnt < 1) {
+        RETURN {
+          calibrated: 0,
+          voicedFrames: 0,
+          homeFreqTenths: 1470,
+          lowFreqTenths: 1100,
+          highFreqTenths: 2940,
+          noiseFloor16: maxSilenceAbs,
+          fundBps: 3600,
+          openBps: 3400,
+          ringBps: 1800,
+          airBps: 1200,
+          dipBps: 7500
+        };
+      }
+      LET avgF = TRUNC_DIV(sumFreqT, voicedCnt);
+      RETURN {
+        calibrated: 1,
+        voicedFrames: voicedCnt,
+        homeFreqTenths: avgF,
+        lowFreqTenths: minFreqT,
+        highFreqTenths: maxFreqT,
+        noiseFloor16: CLAMP_INT(maxSilenceAbs, 48, 900),
+        fundBps: TRUNC_DIV(sumFund, voicedCnt),
+        openBps: TRUNC_DIV(sumOpen, voicedCnt),
+        ringBps: TRUNC_DIV(sumRing, voicedCnt),
+        airBps: TRUNC_DIV(sumAir, voicedCnt),
+        dipBps: TRUNC_DIV(sumDip, voicedCnt)
+      };
+    }
+  }
+
+  > gradient recommendTonicForVocalRange (params: ["lowHzTenthsIn", "highHzTenthsIn", "currentTonicHzIn"], role: "diverge_view") {
+    = MESH {
+      LET loT = CLAMP_INT(lowHzTenthsIn || 1100, 650, 6000);
+      LET hiT = CLAMP_INT(highHzTenthsIn || MAX_INT(loT * 2, 2600), loT + 200, 12000);
+      LET curHz = CLAMP_INT(currentTonicHzIn || 147, 110, 294);
+      LET idealTonicTenths = TRUNC_DIV(hiT * 52, 100);
+      WHILE_BOUNDED (idealTonicTenths > 2940, 16) { SET idealTonicTenths = TRUNC_DIV(idealTonicTenths, 2); }
+      WHILE_BOUNDED (idealTonicTenths < 1100, 16) { SET idealTonicTenths = idealTonicTenths * 2; }
+      IF (idealTonicTenths < loT) {
+        SET idealTonicTenths = CLAMP_INT(TRUNC_DIV(loT * 112, 100), 1100, 2940);
+      }
+      LET bestHz = STUDIO_TONICS_17[0];
+      LET bestDist = 999999;
+      FOR i IN 0 ..< STUDIO_TONICS_17.length {
+        LET candT = STUDIO_TONICS_17[i] * 10;
+        LET d = ABS_INT(candT - idealTonicTenths);
+        IF (d < bestDist) {
+          SET bestDist = d;
+          SET bestHz = STUDIO_TONICS_17[i];
+        }
+      }
+      LET off = computeSignedCentOffsetTenths(bestHz * 10, curHz * 10, false);
+      LET semitoneShift = TRUNC_DIV(off.centsTenths + (off.centsTenths >= 0 ? 500 : -500), 1000);
+      LET voiceClass = hiT < 2650 ? "Baritone / Low Chest"
+        : (hiT < 3700 ? "Tenor / Mid-Rock"
+        : (hiT < 5200 ? "High Tenor / Alto" : "Soprano / High Belt"));
+      RETURN {
+        recommendedTonicHz: bestHz,
+        currentTonicHz: curHz,
+        semitoneShift: CLEAN_ZERO(semitoneShift),
+        voiceClass: voiceClass,
+        comfortableLowHz: TRUNC_DIV(loT, 10),
+        comfortableHighHz: TRUNC_DIV(hiT, 10)
+      };
+    }
+  }
+
+  > gradient evaluatePhraseTake (params: ["takeInput"], role: "diverge_view") {
+    = MESH {
+      LET inp = (takeInput && TYPEOF(takeInput) == "object") ? takeInput : {};
+      LET effVcCode = inp.vcCode12 == undefined ? (VC1_BASE + 549) : inp.vcCode12;
+      LET cfg = decodeVc12(effVcCode);
+      LET sr = MAX_INT(8000, TRUNC_INT(inp.sampleRate || SAMPLE_RATE));
+      LET slabs = IS_ARRAY(inp.slabs) ? inp.slabs : [];
+      LET targets = IS_ARRAY(inp.targetNotes) ? inp.targetNotes : [];
+      LET baseline = (inp.baseline && inp.baseline.calibrated) ? inp.baseline : null;
+      LET targetVowel = STR_VAL(inp.targetVowel || "any").toLowerCase();
+      LET prevTake = inp.prevTake || null;
+      LET noiseFloor16 = baseline ? baseline.noiseFloor16 : 96;
+
+      LET z2Ops = z2Port.ops;
+      LET s20Ops = s20Port.ops;
+      LET svf = createPostureSvfState();
+      LET trail = [];
+      LET ampRing8 = [];
+      LET voicedCount = 0;
+      LET lockedCount = 0;
+      LET closeCount = 0;
+      LET clippedCount = 0;
+      LET snrGoodCount = 0;
+      LET sumAbsCentsT = 0;
+      LET sumSignedCentsT = 0;
+      LET firstHalfCentsSum = 0;
+      LET firstHalfCnt = 0;
+      LET backHalfCentsSum = 0;
+      LET backHalfCnt = 0;
+      LET firstHalfEnvSum = 0;
+      LET backHalfEnvSum = 0;
+      LET sumFundBps = 0;
+      LET sumOpenBps = 0;
+      LET sumRingBps = 0;
+      LET sumAirBps = 0;
+      LET sumDipBps = 0;
+      LET maxAttackRatioBps = 10000;
+      LET minSungFreqT = 999999;
+      LET maxSungFreqT = 0;
+      LET firstVoicedSlabIdx = -1;
+
+      LET nSlabs = slabs.length;
+      FOR s IN 0 ..< nSlabs {
+        LET rec = slabs[s];
+        LET slabArr = (rec && rec.slab16) ? rec.slab16 : rec;
+        LET slabMs = (rec && rec.timeMs != undefined)
+          ? MAX_INT(0, TRUNC_INT(rec.timeMs) - cfg.latencyOffsetMs)
+          : MAX_INT(0, TRUNC_DIV(s * 2048 * 1000, sr) - cfg.latencyOffsetMs);
+        LET targetHzT = TRUNC_INT(inp.fallbackTargetTenths || 2200);
+        LET matchedTarget = false;
+        FOR ti IN 0 ..< targets.length {
+          IF (!matchedTarget) {
+            LET tn = targets[ti];
+            IF (slabMs >= TRUNC_INT(tn.startMs || 0) && slabMs <= TRUNC_INT(tn.endMs || 999999)) {
+              SET targetHzT = MAX_INT(300, TRUNC_INT(tn.freqTenths || targetHzT));
+              SET matchedTarget = true;
+            }
+          }
+        }
+
+        LET det = detectPitchAmdfInt16(slabArr, sr, noiseFloor16);
+        IF (det.clipped != 0) { SET clippedCount = clippedCount + 1; }
+        IF (!det.voiced) {
+          CALL trail.push({ idx: s, timeMs: slabMs, voiced: 0, freqTenths: 0, targetTenths: targetHzT, centsTenths: 0, zone: "rest" });
+        } ELSE {
+          IF (firstVoicedSlabIdx < 0) { SET firstVoicedSlabIdx = s; }
+          SET voicedCount = voicedCount + 1;
+          IF (det.snrDb >= 18) { SET snrGoodCount = snrGoodCount + 1; }
+          IF (det.freqTenths < minSungFreqT) { SET minSungFreqT = det.freqTenths; }
+          IF (det.freqTenths > maxSungFreqT) { SET maxSungFreqT = det.freqTenths; }
+
+          LET cOff = computeSignedCentOffsetTenths(det.freqTenths, targetHzT, cfg.octaveForgive == 1);
+          LET rawCentsT = cOff.centsTenths;
+          LET ampStep = CLAMP_INT(TRUNC_DIV(rawCentsT, 25), -48, 48);
+          CALL ampRing8.push(ampStep);
+          IF (ampRing8.length > 8) {
+            CALL ampRing8.shift();
+          }
+          LET s20Dc = s20Ops.dqf8TickDcZ2(ampRing8);
+          LET sgnS20 = z2Ops.cmpZ2(s20Dc[0], s20Dc[1], 0, 0);
+          LET magCenti = sgnS20 == 0 ? 0 : s20Ops.dcZ2ToCenti(sgnS20 < 0 ? -s20Dc[0] : s20Dc[0], sgnS20 < 0 ? -s20Dc[1] : s20Dc[1]);
+          LET smoothCentsT = TRUNC_DIV(rawCentsT * 65 + (sgnS20 < 0 ? -magCenti : magCenti) * 25 * 35, 100);
+
+          LET absC = ABS_INT(rawCentsT);
+          SET sumAbsCentsT = sumAbsCentsT + absC;
+          SET sumSignedCentsT = sumSignedCentsT + rawCentsT;
+          LET zone = absC <= cfg.lockWindowCentsTenths ? "emerald" : (absC <= cfg.closeWindowCentsTenths ? "amber" : "rose");
+          IF (zone == "emerald") {
+            SET lockedCount = lockedCount + 1;
+          } ELSE {
+            IF (zone == "amber") { SET closeCount = closeCount + 1; }
+          }
+
+          LET post = probeVocalPostureInt16(slabArr, det.tauSamples, svf, sr);
+          SET sumFundBps = sumFundBps + post.fundBps;
+          SET sumOpenBps = sumOpenBps + post.openBps;
+          SET sumRingBps = sumRingBps + post.ringBps;
+          SET sumAirBps = sumAirBps + post.airBps;
+          SET sumDipBps = sumDipBps + det.dipBps;
+          IF (voicedCount <= 2 && post.attackRatioBps > maxAttackRatioBps) {
+            SET maxAttackRatioBps = post.attackRatioBps;
+          }
+
+          IF (s < TRUNC_DIV(nSlabs, 2)) {
+            SET firstHalfCentsSum = firstHalfCentsSum + rawCentsT;
+            SET firstHalfEnvSum = firstHalfEnvSum + det.meanAbs16;
+            SET firstHalfCnt = firstHalfCnt + 1;
+          } ELSE {
+            SET backHalfCentsSum = backHalfCentsSum + rawCentsT;
+            SET backHalfEnvSum = backHalfEnvSum + det.meanAbs16;
+            SET backHalfCnt = backHalfCnt + 1;
+          }
+
+          CALL trail.push({
+            idx: s,
+            timeMs: slabMs,
+            voiced: 1,
+            freqTenths: det.freqTenths,
+            foldedTenths: cOff.foldedDetectedTenths,
+            targetTenths: targetHzT,
+            centsTenths: CLEAN_ZERO(smoothCentsT),
+            rawCentsTenths: CLEAN_ZERO(rawCentsT),
+            zone: zone
+          });
+        }
+      }
+
+      LET slabDurMs = MAX_INT(10, TRUNC_DIV(2048 * 1000, sr));
+      LET voicedMs = voicedCount * slabDurMs;
+      LET snrOk = (voicedCount > 0 && clippedCount == 0 && snrGoodCount * 2 >= voicedCount) ? 1 : 0;
+      LET sustainOk = (voicedMs >= 340 && voicedCount >= 6 && TRUNC_DIV(sumDipBps, MAX_INT(1, voicedCount)) >= 5800) ? 1 : 0;
+      LET calibratedOk = baseline ? 1 : 0;
+      LET vowelKnownOk = (targetVowel == "ahh" || targetVowel == "ooh") ? 1 : 0;
+      LET observabilityMask4 = (snrOk != 0 ? 1 : 0) | (sustainOk != 0 ? 2 : 0) | (calibratedOk != 0 ? 4 : 0) | (vowelKnownOk != 0 ? 8 : 0);
+
+      IF (voicedCount == 0) {
+        RETURN {
+          voiced: 0,
+          scoreBps: 0,
+          pitchLockBps: 0,
+          onsetTimingBps: 0,
+          sustainSteadinessBps: 0,
+          cleanCutoffBps: 0,
+          meanAbsCentsTenths: 0,
+          meanSignedCentsTenths: 0,
+          sagCentsTenths: 0,
+          openBps: 0,
+          fundBps: 0,
+          ringBps: 0,
+          airBps: 0,
+          observabilityMask4: observabilityMask4,
+          postureAbstained: 1,
+          cueId: "no_voice_detected",
+          coachingCue: "No clean voice signal heard during the echo bars -- plug in wired headphones and sing clearly into the mic.",
+          delta: null,
+          trail: trail
+        };
+      }
+
+      LET meanAbsCentsT = TRUNC_DIV(sumAbsCentsT, voicedCount);
+      LET meanSignedCentsT = TRUNC_DIV(sumSignedCentsT, voicedCount);
+      LET firstMeanCents = firstHalfCnt > 0 ? TRUNC_DIV(firstHalfCentsSum, firstHalfCnt) : meanSignedCentsT;
+      LET backMeanCents = backHalfCnt > 0 ? TRUNC_DIV(backHalfCentsSum, backHalfCnt) : meanSignedCentsT;
+      LET sagCentsTenths = CLEAN_ZERO(backMeanCents - firstMeanCents);
+      LET firstMeanEnv = firstHalfCnt > 0 ? TRUNC_DIV(firstHalfEnvSum, firstHalfCnt) : 1;
+      LET backMeanEnv = backHalfCnt > 0 ? TRUNC_DIV(backHalfEnvSum, backHalfCnt) : firstMeanEnv;
+      LET envDropBps = firstMeanEnv > 0 ? CLAMP_INT(TRUNC_DIV((firstMeanEnv - backMeanEnv) * 10000, firstMeanEnv), 0, 10000) : 0;
+
+      LET avgFundBps = TRUNC_DIV(sumFundBps, voicedCount);
+      LET avgOpenBps = TRUNC_DIV(sumOpenBps, voicedCount);
+      LET avgRingBps = TRUNC_DIV(sumRingBps, voicedCount);
+      LET avgAirBps = TRUNC_DIV(sumAirBps, voicedCount);
+      LET avgDipBps = TRUNC_DIV(sumDipBps, voicedCount);
+
+      LET lockRatio1000 = TRUNC_DIV(lockedCount * 1000 + closeCount * 550, voicedCount);
+      LET centPenalty1000 = CLAMP_INT(1000 - TRUNC_DIV(meanAbsCentsT * 12, 10), 0, 1000);
+      LET pitchLockBps = CLAMP_INT(TRUNC_DIV(5858 * (lockRatio1000 * 60 + centPenalty1000 * 40), 100000), 0, 5858);
+
+      LET expectedStartMs = targets.length > 0 ? TRUNC_INT(targets[0].startMs || 0) : 0;
+      LET actualStartMs = firstVoicedSlabIdx >= 0 ? MAX_INT(0, firstVoicedSlabIdx * slabDurMs - cfg.latencyOffsetMs) : 0;
+      LET timingErrMs = ABS_INT(actualStartMs - expectedStartMs);
+      LET onsetTimingBps = CLAMP_INT(2426 - TRUNC_DIV(timingErrMs * 2426, 480), 0, 2426);
+
+      LET sagPenalty = MAX_INT(0, -sagCentsTenths - 120);
+      LET sustainSteadinessBps = CLAMP_INT(1005 - TRUNC_DIV(sagPenalty * 1005, 480) - TRUNC_DIV(envDropBps * 220, 10000), 0, 1005);
+      LET cleanCutoffBps = clippedCount > 0 ? 250 : CLAMP_INT(711 - (maxAttackRatioBps > 24000 ? 280 : 0), 0, 711);
+      LET scoreBps = pitchLockBps + onsetTimingBps + sustainSteadinessBps + cleanCutoffBps;
+
+      LET cueId = "locked_ji_pocket";
+      LET coachingCue = "Locked right into pure Just Intonation (+/-" + TRUNC_DIV(meanAbsCentsT, 10) + "c) -- zero acoustic beating against the guitar wall!";
+      LET postureAbstained = 1;
+
+      IF (clippedCount > 0) {
+        SET cueId = "mic_clipping";
+        SET coachingCue = "Mic input clipped -- step back 4 to 6 inches from the microphone so vowel peaks stay clean.";
+      } ELSE {
+        IF (cfg.confidenceGate >= 1 && snrOk != 0 && sustainOk != 0 && sagCentsTenths <= -220 && envDropBps >= 3600) {
+          SET cueId = "diaphragm_breath_support";
+          SET coachingCue = "Note sagged " + ABS_INT(TRUNC_DIV(sagCentsTenths, 10)) + "c flat near the cutoff -- take a low belly/diaphragm breath and keep steady air moving through the final beat.";
+          SET postureAbstained = 0;
+        } ELSE {
+          IF (cfg.confidenceGate >= 1 && snrOk != 0 && maxAttackRatioBps >= 24500) {
+            SET cueId = "glottal_attack_slam";
+            SET coachingCue = "Hard glottal pop on note start -- ease airflow into the vowel like a gentle 'Haa' instead of holding breath against closed cords.";
+            SET postureAbstained = 0;
+          } ELSE {
+            IF (cfg.confidenceGate >= 1 && snrOk != 0 && sustainOk != 0 && avgAirBps >= 2700 && avgDipBps < 6500) {
+              SET cueId = "breathy_cord_closure";
+              SET coachingCue = "Extra unvoiced air escaping -- connect your cords gently (like humming into the note) so less breath leaks out.";
+              SET postureAbstained = 0;
+            } ELSE {
+              IF (cfg.confidenceGate >= 2 && observabilityMask4 == 15 && targetVowel == "ahh" && baseline && (baseline.openBps - avgOpenBps) >= 1150) {
+                SET cueId = "open_jaw_wider";
+                SET coachingCue = "Tone sounded tucked vs. your calibrated 'Ahhh' -- drop your jaw a finger-width wider (like the start of a yawn) on the next pass.";
+                SET postureAbstained = 0;
+              } ELSE {
+                IF (cfg.confidenceGate >= 2 && observabilityMask4 == 15 && baseline && avgFundBps + 1200 < baseline.fundBps && avgRingBps > baseline.ringBps + 1100 && meanSignedCentsT > 140) {
+                  SET cueId = "relax_throat_squeeze";
+                  SET coachingCue = "Upper throat sounded pinched and pulled sharp -- relax your neck/chin and anchor from low breath support.";
+                  SET postureAbstained = 0;
+                } ELSE {
+                  IF (meanAbsCentsT > cfg.lockWindowCentsTenths) {
+                    IF (meanSignedCentsT < -cfg.lockWindowCentsTenths) {
+                      SET cueId = "pitch_flat";
+                      SET coachingCue = "Pulled " + ABS_INT(TRUNC_DIV(meanSignedCentsT, 10)) + "c flat on the phrase -- energize breath support or try Auto-Fit Key if the chorus sits too high.";
+                    } ELSE {
+                      IF (meanSignedCentsT > cfg.lockWindowCentsTenths) {
+                        SET cueId = "pitch_sharp";
+                        SET coachingCue = "Pushed " + TRUNC_DIV(meanSignedCentsT, 10) + "c sharp -- ease back throat pressure and let the vowel lock into the chord fifth/third.";
+                      } ELSE {
+                        SET cueId = "pitch_wander";
+                        SET coachingCue = "Pitch drifted +/-" + TRUNC_DIV(meanAbsCentsT, 10) + "c around center -- hold each vowel steady before stepping to the next syllable.";
+                      }
+                    }
+                  } ELSE {
+                    IF (timingErrMs > 180) {
+                      SET cueId = "onset_timing";
+                      SET coachingCue = "Entered " + timingErrMs + " ms off the downbeat -- breathe on Beat 4 of the guide bar so your vowel lands right on Beat 1.";
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      LET delta = null;
+      IF (prevTake && prevTake.voiced) {
+        LET dScoreBps = CLEAN_ZERO(scoreBps - TRUNC_INT(prevTake.scoreBps || 0));
+        LET dAbsCentsT = CLEAN_ZERO(TRUNC_INT(prevTake.meanAbsCentsTenths || 0) - meanAbsCentsT);
+        LET dOpenBps = CLEAN_ZERO(avgOpenBps - TRUNC_INT(prevTake.openBps || 0));
+        LET dSagCentsT = CLEAN_ZERO(sagCentsTenths - TRUNC_INT(prevTake.sagCentsTenths || 0));
+        LET improvedPitch = dAbsCentsT >= 40 ? 1 : 0;
+        LET improvedOpenness = dOpenBps >= 450 ? 1 : 0;
+        LET improvedSupport = (prevTake.sagCentsTenths <= -220 && sagCentsTenths > prevTake.sagCentsTenths + 90) ? 1 : 0;
+        LET deltaMsg = "";
+        IF (improvedPitch != 0 && improvedOpenness != 0) {
+          SET deltaMsg = "Take 2 locked +" + TRUNC_DIV(dAbsCentsT, 10) + "c closer to pure JI and open-jaw resonance jumped +" + TRUNC_DIV(dOpenBps, 100) + "%!";
+        } ELSE {
+          IF (improvedPitch != 0) {
+            SET deltaMsg = "Nice adjustment -- Take 2 tightened pitch lock by +" + TRUNC_DIV(dAbsCentsT, 10) + "c (" + TRUNC_DIV(scoreBps, 100) + "% unity score)!";
+          } ELSE {
+            IF (improvedSupport != 0) {
+              SET deltaMsg = "Much steadier breath support -- end-of-phrase pitch sag improved by +" + TRUNC_DIV(dSagCentsT, 10) + "c!";
+            } ELSE {
+              IF (improvedOpenness != 0) {
+                SET deltaMsg = "Warmer open vowel -- mid-body resonance opened up +" + TRUNC_DIV(dOpenBps, 100) + "% vs. Take 1!";
+              } ELSE {
+                IF (meanSignedCentsT <= -220 && prevTake.meanSignedCentsTenths <= -220) {
+                  SET deltaMsg = "Still pulling flat across both takes -- click Auto-Fit Key to drop the song tonic into your natural vocal sweet spot.";
+                } ELSE {
+                  SET deltaMsg = "Take-to-Take Delta: " + (dScoreBps >= 0 ? "+" : "") + TRUNC_DIV(dScoreBps, 100) + "% score (" + TRUNC_DIV(meanAbsCentsT, 10) + "c avg offset).";
+                }
+              }
+            }
+          }
+        }
+        SET delta = {
+          dScoreBps: dScoreBps,
+          dAbsCentsTenths: dAbsCentsT,
+          dOpenBps: dOpenBps,
+          dSagCentsTenths: dSagCentsT,
+          improvedPitch: improvedPitch,
+          improvedOpenness: improvedOpenness,
+          improvedSupport: improvedSupport,
+          summary: deltaMsg
+        };
+      }
+
+      RETURN {
+        voiced: 1,
+        scoreBps: scoreBps,
+        pitchLockBps: pitchLockBps,
+        onsetTimingBps: onsetTimingBps,
+        sustainSteadinessBps: sustainSteadinessBps,
+        cleanCutoffBps: cleanCutoffBps,
+        lockedFrames: lockedCount,
+        voicedFrames: voicedCount,
+        minFreqTenths: minSungFreqT,
+        maxFreqTenths: maxSungFreqT,
+        meanAbsCentsTenths: CLEAN_ZERO(meanAbsCentsT),
+        meanSignedCentsTenths: CLEAN_ZERO(meanSignedCentsT),
+        sagCentsTenths: sagCentsTenths,
+        envDropBps: envDropBps,
+        fundBps: avgFundBps,
+        openBps: avgOpenBps,
+        ringBps: avgRingBps,
+        airBps: avgAirBps,
+        observabilityMask4: observabilityMask4,
+        postureAbstained: postureAbstained,
+        advanceReady: scoreBps >= 7500 ? 1 : 0,
+        cueId: cueId,
+        coachingCue: coachingCue,
+        delta: delta,
+        trail: trail
+      };
+    }
+  }
+
+  > gradient synthesizeDemoVoiceSlabsInt16 (params: ["specIn"], role: "diverge_view") {
+    = MESH {
+      LET s = (specIn && TYPEOF(specIn) == "object") ? specIn : {};
+      LET sr = MAX_INT(8000, TRUNC_INT(s.sampleRate || SAMPLE_RATE));
+      LET nSlabs = CLAMP_INT(s.slabCount == undefined ? 10 : TRUNC_INT(s.slabCount || 0), 1, 64);
+      LET slabLen = CLAMP_INT(s.slabFrames == undefined ? 2048 : TRUNC_INT(s.slabFrames || 0), 512, 4096);
+      LET baseFreqT = CLAMP_INT(s.freqTenths || 2200, 750, 7800);
+      LET endSagCentsT = CLAMP_INT(s.endSagCentsTenths || 0, -900, 900);
+      LET openWeight = CLAMP_INT(s.openWeight == undefined ? 520 : TRUNC_INT(s.openWeight || 0), 40, 900);
+      LET ringWeight = CLAMP_INT(s.ringWeight == undefined ? 240 : TRUNC_INT(s.ringWeight || 0), 20, 800);
+      LET airNoise = CLAMP_INT(s.airNoise == undefined ? 40 : TRUNC_INT(s.airNoise || 0), 0, 900);
+      LET envDropPct = CLAMP_INT(s.envDropPct || 0, 0, 85);
+      LET out = [];
+      LET ph24 = 0;
+      LET phOpen24 = 0;
+      LET phRing24 = 0;
+      LET rng = 2246822519;
+
+      FOR b IN 0 ..< nSlabs {
+        LET slab = NEW_I16(slabLen);
+        LET prog1000 = nSlabs > 1 ? TRUNC_DIV(b * 1000, nSlabs - 1) : 0;
+        LET curSagC = b >= TRUNC_DIV(nSlabs, 2)
+          ? TRUNC_DIV(endSagCentsT * (prog1000 - 500), 500)
+          : 0;
+        LET curFreqT = MAX_INT(600, TRUNC_DIV(baseFreqT * (12000 + TRUNC_DIV(curSagC * 693, 1000)), 12000));
+        LET ampScale10 = 1024 - TRUNC_DIV(1024 * envDropPct * prog1000, 100000);
+        LET inc24 = MAX_INT(1024, TRUNC_DIV(curFreqT * 16777216, sr * 10));
+        LET openMult = MAX_INT(2, TRUNC_DIV(7800 + TRUNC_DIV(curFreqT, 2), curFreqT));
+        LET ringMult = MAX_INT(5, TRUNC_DIV(29000 + TRUNC_DIV(curFreqT, 2), curFreqT));
+
+        FOR i IN 0 ..< slabLen {
+          LET p14 = SHR_U32(ph24, 10) & 16383;
+          LET h1 = sin16384Q10Vc(p14);
+          LET h2 = sin16384Q10Vc((p14 * 2) & 16383);
+          LET hOpen = sin16384Q10Vc(SHR_U32(phOpen24, 10) & 16383);
+          LET hRing = sin16384Q10Vc(SHR_U32(phRing24, 10) & 16383);
+          SET rng = TO_U32(IMUL32(rng, 1664525) + 1013904223);
+          LET hiss = ((SHR_U32(rng, 16) & 1023) - 512) - ((SHR_U32(rng, 6) & 1023) - 512);
+          LET mixQ10 = TRUNC_DIV(h1 * 620 + h2 * 240 + hOpen * openWeight + hRing * ringWeight + TRUNC_DIV(hiss * airNoise, 2), 1400);
+          LET scaled16 = CLAMP_INT(FLOOR_DIV_POW2(mixQ10 * ampScale10, 1024) * 14, -32767, 32767);
+          SET slab[i] = scaled16;
+          SET ph24 = (ph24 + inc24) & 16777215;
+          SET phOpen24 = (phOpen24 + inc24 * openMult) & 16777215;
+          SET phRing24 = (phRing24 + inc24 * ringMult) & 16777215;
+        }
+        CALL out.push({
+          slab16: slab,
+          timeMs: TRUNC_DIV(b * slabLen * 1000, sr) + 20
+        });
+      }
+      RETURN out;
+    }
+  }
+
+  ! breaker vc1_vocal_dojo_and_keyspace_proofs {
+    runtime_checks {
+      FOR idx IN 0 ..< VC1_SPAN {
+        LET code = VC1_BASE + idx;
+        LET dec = decodeVc12(code);
+        ASSERT(dec.code == code && encodeVc12(dec) == code);
+      }
+
+      FOR p IN 0 ..< VC_PRESETS_6.length {
+        LET pCode = encodeVc12(VC_PRESETS_6[p].spec);
+        LET hx = packPatchHex(pCode);
+        LET clean = unpackPatchHex(hx);
+        ASSERT(clean.ok == 1 && clean.valid == 1 && clean.healed == 0 && clean.code == pCode);
+        LET raw4 = NEW_U8(4);
+        FOR b IN 0 ..< 4 {
+          SET raw4[b] = PARSE_INT16(hx.slice(3 + b * 2, 5 + b * 2)) & 255;
+        }
+        FOR bit IN 0 ..< 32 {
+          LET bi = SHR_U32(bit, 3);
+          LET m = SHL_I32(1, 7 - (bit & 7));
+          SET raw4[bi] = raw4[bi] ^ m;
+          LET badHex = "VC1" + byteToHex2Vc(raw4[0]) + byteToHex2Vc(raw4[1]) + byteToHex2Vc(raw4[2]) + byteToHex2Vc(raw4[3]);
+          SET raw4[bi] = raw4[bi] ^ m;
+          LET healed = unpackPatchHex(badHex);
+          ASSERT(healed.ok == 1 && healed.valid == 1 && healed.healed == 1 && healed.flippedBit == bit && healed.code == pCode);
+        }
+      }
+
+      LET testFreqs = [1100, 2200, 4400];
+      FOR tf IN 0 ..< testFreqs.length {
+        LET wantF = testFreqs[tf];
+        LET demoSlabs = synthesizeDemoVoiceSlabsInt16({ freqTenths: wantF, slabCount: 1 });
+        LET detRes = detectPitchAmdfInt16(demoSlabs[0].slab16, 48000, 80);
+        ASSERT(detRes.voiced == 1);
+        LET errC = computeSignedCentOffsetTenths(detRes.freqTenths, wantF, false);
+        ASSERT(ABS_INT(errC.centsTenths) <= 25);
+      }
+      LET octFold = computeSignedCentOffsetTenths(1100, 2200, true);
+      ASSERT(octFold.centsTenths == 0 && octFold.octaveShift == -1);
+
+      LET vcStudio = encodeVc12(VC_PRESETS_6[1].spec);
+      LET schShow = resolveDojoBarMixSchedule(vcStudio, 0);
+      LET schEcho = resolveDojoBarMixSchedule(vcStudio, 2);
+      ASSERT(schShow.phase == "show" && schShow.micListenOpen == 0 && schEcho.phase == "echo" && schEcho.micListenOpen == 1 && schEcho.leadVoxMixPct == 0);
+
+      LET shortSlabs = synthesizeDemoVoiceSlabsInt16({ freqTenths: 2160, slabCount: 2, openWeight: 90 });
+      LET uncalRes = evaluatePhraseTake({
+        vcCode12: vcStudio,
+        slabs: shortSlabs,
+        targetNotes: [{ startMs: 0, endMs: 800, freqTenths: 2200 }],
+        targetVowel: "ahh",
+        baseline: null
+      });
+      ASSERT(uncalRes.voiced == 1 && uncalRes.postureAbstained == 1 && uncalRes.cueId != "open_jaw_wider");
+
+      LET calSlabs = synthesizeDemoVoiceSlabsInt16({ freqTenths: 1470, slabCount: 10, openWeight: 620, ringWeight: 240 });
+      LET rawCalSlabs = [];
+      FOR ci IN 0 ..< calSlabs.length {
+        CALL rawCalSlabs.push(calSlabs[ci].slab16);
+      }
+      LET baseDatum = calibrateVoiceBaseline(rawCalSlabs, 48000);
+      ASSERT(baseDatum.calibrated == 1 && baseDatum.openBps >= 2200);
+
+      LET take1Slabs = synthesizeDemoVoiceSlabsInt16({ freqTenths: 2158, slabCount: 10, openWeight: 80, ringWeight: 160 });
+      LET take1 = evaluatePhraseTake({
+        vcCode12: vcStudio,
+        slabs: take1Slabs,
+        targetNotes: [{ startMs: 0, endMs: 900, freqTenths: 2200 }],
+        targetVowel: "ahh",
+        baseline: baseDatum
+      });
+      ASSERT(take1.voiced == 1 && take1.observabilityMask4 == 15 && take1.cueId == "open_jaw_wider" && take1.postureAbstained == 0);
+
+      LET take2Slabs = synthesizeDemoVoiceSlabsInt16({ freqTenths: 2200, slabCount: 10, openWeight: 620, ringWeight: 250 });
+      LET take2 = evaluatePhraseTake({
+        vcCode12: vcStudio,
+        slabs: take2Slabs,
+        targetNotes: [{ startMs: 0, endMs: 900, freqTenths: 2200 }],
+        targetVowel: "ahh",
+        baseline: baseDatum,
+        prevTake: take1
+      });
+      ASSERT(take2.voiced == 1 && take2.delta && take2.delta.dScoreBps > 0 && take2.delta.improvedPitch == 1 && take2.delta.improvedOpenness == 1);
+
+      LET sagSlabs = synthesizeDemoVoiceSlabsInt16({ freqTenths: 2200, slabCount: 12, endSagCentsTenths: -520, envDropPct: 68 });
+      LET sagTake = evaluatePhraseTake({
+        vcCode12: vcStudio,
+        slabs: sagSlabs,
+        targetNotes: [{ startMs: 0, endMs: 1200, freqTenths: 2200 }],
+        targetVowel: "ahh",
+        baseline: baseDatum
+      });
+      ASSERT(sagTake.cueId == "diaphragm_breath_support");
+
+      LET keyRec = recommendTonicForVocalRange(980, 2470, 165);
+      ASSERT(keyRec.recommendedTonicHz < 165 && keyRec.semitoneShift < 0);
+
+      LET badCode = false;
+      TRY { CALL encodeVc12(77824); } CATCH (e1) { SET badCode = e1 INSTANCEOF RangeError; }
+      ASSERT(badCode);
+
+      LET badNegZ = false;
+      TRY { CALL decodeVcPrimary(NEG_ZERO_PROBE()); } CATCH (e2) { SET badNegZ = e2 INSTANCEOF RangeError; }
+      ASSERT(badNegZ);
+
+      LET badHex = false;
+      TRY { CALL unpackAndHealPatchHex("ZZ900000000"); } CATCH (e3) { SET badHex = e3 INSTANCEOF RangeError; }
+      ASSERT(badHex);
+    }
+  }
+  SEAL LEN:56450 | BLK:256 | CRC16:0x2807 | F257:220 | F65537:53949 | ECC62:76a3LtEYzE355aY6fu2HWCCp8MXBhVGDvCJK73KFHz75A3uq7fcBSFCMhA636dh5MhEbA9ex2b1107EpzFv40DqAzg72Y0zwEGE7CH2ib38t9k9GtPGAe3mz4tyGw5GsnDh2EH6C7ZC3ABGY8hhG72F6nDD7BRRG0YDHV5ik1Ve3QuASO8ZZ5ET8s38QV6UL38U3JzGeVGRQ8Os9x6Fk11MqBhcBwXGei9UAGiC8pG0jAGGzERM0SnGKgBhz7dvDZM64z4lw9aKBMV07N6ip0Xa1tG5ivDjUFNN25z6E44yFAes5EZ22S19I51L7hG22EAAv8QwC3qAveDncEcNAAf3ktGR57sU5dP95AAr34o31Ma1NnDMiGIOGU2Efz06S7vsFf406fBZA18YCyi1c0E8L11Z3j04Mc2i92XZDdjAoc3Pi35B5k8EJxAyJEO00piA3fFofGzk1PhB5l9qhCkU7UgF4iAVQFdDEN37ma0fHG4IE8P23AGv523y0YYB5k3JH2fv7WIET35k53VZEXm4ccDwP13sGHC1UN9DC3YS2CY3cbBHd2y200m9EZEPc16mAMVDUKCYZ3j4E5T86u1EX29L9G851I92AAfx4WlGeZE7M6DcDTe7Hb4272yv7jO6JVALX8o952mEoz5l33wt
+}

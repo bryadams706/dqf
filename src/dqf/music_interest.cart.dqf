@@ -1,0 +1,944 @@
+CARTRIDGE dqf.channel_interest (layer: 2, kind: "codec", out: "src/music_interest.js", installer: "install_music_interest", inPin: "xx1_spec", outPin: "xx1_code", legacyAlias: "channelInterest", rosetta: ["KERNEL", "L01", "S20", "S38"]) {
+  doc {
+    title: "12-Bit 5-Channel Interest Mixer & S20 Ear-Trainer Learning Cartridge (IX1)",
+    summary: "Bijective 12-bit Multi-Channel Interest & S20 Preference Learning Cartridge (IX1 61440..65535): controls Rhythm/Groove, Chord/Tone Motion, Melody/Hook, Section Arrangement/Contrast, and Fill Intensity (0..3 each) coupled to Bennett-reversible S20 squeeze-film +/- listener ratings across Band, Drums, Bass, Rhythm Gtr 1, and Lead Gtr 2.",
+    in: "12-bit IX1 descriptor [61440..65535], spec { rhythmLevel, chordToneLevel, melodyHookLevel, arrangementLevel, fillLevel, learnCoupling }, or listener vote { vote, axis, part, secKind, barInterestBps }",
+    out: "Bijective IX1 code + 32/32 1-bit self-healing IX1XXXXXXXX patch hex + S20-biased channel levels + Chiral16-sealed [DQF-IX1-FEEDBACK] training packet",
+    specRef: "PROC-AUDIO-STUDIO",
+    patch: {
+      prefix: "IX1",
+      base: 61440,
+      span: 4096,
+      fields: [["rhythmLevel", 2], ["chordToneLevel", 2], ["melodyHookLevel", 2], ["arrangementLevel", 2], ["fillLevel", 2], ["learnCoupling", 2]]
+    },
+    guards: [
+      "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, DOM == 0 (Worker-safe).",
+      "Echo code: w on decodeIx12 (CLASS-17), maintain 4096-state bijection across [61440..65535], and repair all 32/32 MSB-first 1-bit IX1 flips.",
+      "Bound all S20 preference accumulators strictly inside (-1,1) == 4142 bps and preserve Bennett stepRev reversibility (Rosetta S20/S38)."
+    ]
+  }
+  uiSpec {
+    title: "IX1 5-Channel Interest Mixer & S20 Auto-Learn",
+    patchPrefix: "IX1",
+    socketKind: "music_shaper",
+    controls: [
+      {
+        key: "rhythmLevel",
+        label: "1. Rhythm & Groove",
+        kind: "select",
+        def: 2,
+        options: [[0, "0: Straight Tight"], [1, "1: Pocket Walk"], [2, "2: Dotted Groove"], [3, "3: Cranked Sync"]]
+      },
+      {
+        key: "chordToneLevel",
+        label: "2. Chords & Tone",
+        kind: "select",
+        def: 2,
+        options: [[0, "0: Pure Triads"], [1, "1: Sus/Add9 Color"], [2, "2: Strum+Arp Move"], [3, "3: Cranked Voicing"]]
+      },
+      {
+        key: "melodyHookLevel",
+        label: "3. Melody & Hook",
+        kind: "select",
+        def: 2,
+        options: [[0, "0: Minimal Motif"], [1, "1: Call & Resp"], [2, "2: Singing Hooks"], [3, "3: Cranked Flares"]]
+      },
+      {
+        key: "arrangementLevel",
+        label: "4. Arrangement Arch",
+        kind: "select",
+        def: 2,
+        options: [[0, "0: Steady Loop"], [1, "1: Basic V->C"], [2, "2: V1->V2 + HookMem"], [3, "3: Dramatic Drops"]]
+      },
+      {
+        key: "fillLevel",
+        label: "5. Fills & Pickups",
+        kind: "select",
+        def: 2,
+        options: [[0, "0: Minimal"], [1, "1: Section Ends"], [2, "2: Studio Fills"], [3, "3: Arena Showcase"]]
+      },
+      {
+        key: "learnCoupling",
+        label: "6. S20 Auto-Learn",
+        kind: "select",
+        def: 2,
+        options: [[0, "0: Manual Locked"], [1, "1: Gentle +-1"], [2, "2: Active Trainer"], [3, "3: Bold Explore"]]
+      }
+    ]
+  }
+
+  / wedge z2Port = bind("z2.p0_quadrature");
+  / wedge s20Port = bind("dqf.s20_damper");
+  / wedge prngPort = bind("dqf.prng_weyl");
+
+  ^ incline CEIL_SQ53 : int[94906265..94906265] = 94906265;
+  ^ incline IX1_BASE : int[61440..61440] (export: true) = 61440;
+  ^ incline IX1_SPAN : int[4096..4096] (export: true) = 4096;
+  ^ incline IX1_LIMIT : int[65536..65536] = 65536;
+  ^ incline IX1_CRC_XOR : int[63127..63127] = 63127;
+  ^ incline IX_PRESETS_6 : table (export: true) = [
+    {
+      id: "dynamic_studio_band",
+      label: "Dynamic Studio Album (Balanced 5-Ch Interest + Active S20 Learn)",
+      spec: { rhythmLevel: 2, chordToneLevel: 2, melodyHookLevel: 2, arrangementLevel: 2, fillLevel: 2, learnCoupling: 2 }
+    },
+    {
+      id: "riff_and_hook_showcase",
+      label: "Riff & Hook Showcase (Soaring Melody + Vivid Verse->Chorus Contrast)",
+      spec: { rhythmLevel: 2, chordToneLevel: 2, melodyHookLevel: 3, arrangementLevel: 3, fillLevel: 2, learnCoupling: 2 }
+    },
+    {
+      id: "storyteller_verse_build",
+      label: "Storyteller Verse Build (Rich Chord Motion + 4-Bar Arch + Tasteful Fills)",
+      spec: { rhythmLevel: 1, chordToneLevel: 3, melodyHookLevel: 2, arrangementLevel: 3, fillLevel: 1, learnCoupling: 2 }
+    },
+    {
+      id: "cranked_arena_energy",
+      label: "Cranked Arena Showcase (High Syncopation, Flares, Harmonies & Fills)",
+      spec: { rhythmLevel: 3, chordToneLevel: 3, melodyHookLevel: 3, arrangementLevel: 3, fillLevel: 3, learnCoupling: 2 }
+    },
+    {
+      id: "tight_pocket_minimal",
+      label: "Tight Pocket Band (Locked Straight Groove, Sparse Lead, Clean Fills)",
+      spec: { rhythmLevel: 1, chordToneLevel: 1, melodyHookLevel: 1, arrangementLevel: 2, fillLevel: 1, learnCoupling: 1 }
+    },
+    {
+      id: "manual_flat_baseline",
+      label: "Manual Locked Baseline (Bypass Auto-Learn Nudges \u2022 Pure Manual Dials)",
+      spec: { rhythmLevel: 1, chordToneLevel: 1, melodyHookLevel: 1, arrangementLevel: 1, fillLevel: 1, learnCoupling: 0 }
+    }
+  ];
+
+  @ anchor datum #@(0, 0) { rhythmLevel: 2, chordToneLevel: 2, melodyHookLevel: 2, arrangementLevel: 2, fillLevel: 2, learnCoupling: 2 }
+
+  > gradient cleanZeroInt (params: ["x"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN ((x == 0) ? 0 : x);
+    }
+  }
+  > gradient clampIxInt (params: ["v", "lo", "hi"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = TRUNC_INT((NUM_VAL(v) || 0));
+      RETURN ((n < lo) ? lo : ((n > hi) ? hi : n));
+    }
+  }
+  > gradient keepAlphaNumUpperIx (params: ["raw"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((raw || "")).trim().toUpperCase();
+      LET out = "";
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF ((((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 90)))) {
+          SET out += s.charAt(i);
+        }
+      }
+      RETURN out;
+    }
+  }
+  > gradient isHex8UpperIx (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!s) || (s.length != 8))) {
+        RETURN false;
+      }
+      FOR i IN 0 ..< 8 {
+        LET cc = s.charCodeAt(i);
+        IF ((!(((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 70))))) {
+          RETURN false;
+        }
+      }
+      RETURN true;
+    }
+  }
+  > gradient isHex4CiIx (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!s) || (s.length != 4))) {
+        RETURN false;
+      }
+      FOR i IN 0 ..< 4 {
+        LET cc = s.charCodeAt(i);
+        IF ((!((((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 70))) || ((cc >= 97) && (cc <= 102))))) {
+          RETURN false;
+        }
+      }
+      RETURN true;
+    }
+  }
+  > gradient stripCrLfPipeIx (params: ["raw"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((raw || ""));
+      LET out = "";
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF ((((cc != 10) && (cc != 13)) && (cc != 124))) {
+          SET out += s.charAt(i);
+        }
+      }
+      RETURN out;
+    }
+  }
+  > gradient keepSafeIdCharsIx (params: ["raw"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((raw || ""));
+      LET out = "";
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF (((((((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 90))) || ((cc >= 97) && (cc <= 122))) || (cc == 95)) || (cc == 45))) {
+          SET out += s.charAt(i);
+        }
+      }
+      RETURN out;
+    }
+  }
+  > gradient collapseCrLfToSpaceIx (params: ["raw"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((raw || ""));
+      LET out = "";
+      LET inBr = false;
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF (((cc == 10) || (cc == 13))) {
+          IF ((!inBr)) {
+            SET out += " ";
+            SET inBr = true;
+          }
+        } ELSE {
+          SET out += s.charAt(i);
+          SET inBr = false;
+        }
+      }
+      RETURN out;
+    }
+  }
+  > gradient startsWithDigitsPipeIx (params: ["ln"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!ln) || (ln.length < 2))) {
+        RETURN false;
+      }
+      LET i = 0;
+      WHILE_BOUNDED ((i < ln.length), 1048576) {
+        LET cc = ln.charCodeAt(i);
+        IF (((cc >= 48) && (cc <= 57))) {
+          SET i += 1;
+        } ELSE {
+          BREAK;
+        }
+      }
+      RETURN (((i > 0) && (i < ln.length)) && (ln.charCodeAt(i) == 124));
+    }
+  }
+  > gradient decodeIx12OrHex (params: ["codeOrHex"], primary: "decode", role: "diverge_view", export: false) {
+    = MESH {
+      IF ((TYPEOF(codeOrHex) == "string")) {
+        RETURN unpackAndHealPatchHex(codeOrHex).spec;
+      }
+      RETURN decodeIx12(codeOrHex);
+    }
+  }
+  > gradient crc16Ix1 (params: ["word16"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = 65535;
+      LET b0 = (SHR_U32(word16, 8) & 255);
+      LET b1 = (word16 & 255);
+      LET bytes = [b0, b1];
+      FOR i IN 0 ..< 2 {
+        SET crc = (crc) ^ (SHL_I32(bytes[i], 8));
+        FOR b IN 0 ..< 8 {
+          SET crc = (((crc & 32768) != 0) ? ((SHL_I32(crc, 1) ^ 4129) & 65535) : (SHL_I32(crc, 1) & 65535));
+        }
+      }
+      RETURN ((crc ^ IX1_CRC_XOR) & 65535);
+    }
+  }
+  > gradient byteToHex2 (params: ["v"], role: "diverge_view", export: false) {
+    = MESH {
+      LET h = (v & 255).toString(16).toUpperCase();
+      RETURN ((h.length < 2) ? ("0" + h) : h);
+    }
+  }
+  > gradient hex4 (params: ["v"], role: "diverge_view", export: false) {
+    = MESH {
+      LET h = (v & 65535).toString(16).toUpperCase();
+      WHILE_BOUNDED ((h.length < 4), 1048576) {
+        SET h = ("0" + h);
+      }
+      RETURN h;
+    }
+  }
+  > gradient computePacketTag16 (params: ["strIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET s = STR_VAL((strIn || ""));
+      LET crc = 47806;
+      FOR i IN 0 ..< s.length {
+        SET crc = (crc) ^ (SHL_I32((s.charCodeAt(i) & 255), 8));
+        FOR b IN 0 ..< 8 {
+          SET crc = (((crc & 32768) != 0) ? ((SHL_I32(crc, 1) ^ 4129) & 65535) : (SHL_I32(crc, 1) & 65535));
+        }
+      }
+      RETURN ((crc ^ 21930) & 65535);
+    }
+  }
+  > gradient encodeIx12 (params: ["specIn"], primary: "encode", role: "mesh") {
+    = MESH {
+      IF ((((TYPEOF(specIn) == "number") && (specIn >= IX1_BASE)) && (specIn < IX1_LIMIT))) {
+        RETURN cleanZeroInt(TRUNC_INT(specIn));
+      }
+      LET s = (specIn || {});
+      LET rL = clampIxInt(((s.rhythmLevel == undefined) ? 2 : s.rhythmLevel), 0, 3);
+      LET cL = clampIxInt(((s.chordToneLevel == undefined) ? 2 : s.chordToneLevel), 0, 3);
+      LET mL = clampIxInt(((s.melodyHookLevel == undefined) ? 2 : s.melodyHookLevel), 0, 3);
+      LET aL = clampIxInt(((s.arrangementLevel == undefined) ? 2 : s.arrangementLevel), 0, 3);
+      LET fL = clampIxInt(((s.fillLevel == undefined) ? 2 : s.fillLevel), 0, 3);
+      LET lC = clampIxInt(((s.learnCoupling == undefined) ? 2 : s.learnCoupling), 0, 3);
+      LET pay = (((((rL | SHL_I32(cL, 2)) | SHL_I32(mL, 4)) | SHL_I32(aL, 6)) | SHL_I32(fL, 8)) | SHL_I32(lC, 10));
+      RETURN cleanZeroInt((IX1_BASE | pay));
+    }
+  }
+  > gradient decodeIx12 (params: ["codeIn"], role: "diverge_view") {
+    = MESH {
+      IF (((TYPEOF(codeIn) != "number") || (!IS_SAFE_INT(codeIn)))) {
+        RAISE_RANGE(("dqf.channel_interest.decodeIx12: expected 61440..65535, got " + STR_VAL(codeIn)));
+      }
+      LET w = TRUNC_INT(codeIn);
+      IF (((w < IX1_BASE) || (w >= IX1_LIMIT))) {
+        RAISE_RANGE(("dqf.channel_interest.decodeIx12: expected 61440..65535, got " + codeIn));
+      }
+      LET pay = (w - IX1_BASE);
+      RETURN { code: w, rhythmLevel: (pay & 3), chordToneLevel: (SHR_U32(pay, 2) & 3), melodyHookLevel: (SHR_U32(pay, 4) & 3), arrangementLevel: (SHR_U32(pay, 6) & 3), fillLevel: (SHR_U32(pay, 8) & 3), learnCoupling: (SHR_U32(pay, 10) & 3) };
+    }
+  }
+  > gradient packPatchHex (params: ["codeOrSpec"], role: "diverge_view") {
+    = MESH {
+      LET c = encodeIx12(codeOrSpec);
+      LET tag = crc16Ix1(c);
+      RETURN (((("IX1" + byteToHex2((SHR_U32(c, 8) & 255))) + byteToHex2((c & 255))) + byteToHex2((SHR_U32(tag, 8) & 255))) + byteToHex2((tag & 255)));
+    }
+  }
+  > gradient unpackAndHealPatchHex (params: ["hexIn"], role: "diverge_view") {
+    = MESH {
+      LET s = keepAlphaNumUpperIx(hexIn);
+      IF ((s.slice(0, 3) == "IX1")) {
+        SET s = s.slice(3);
+      }
+      IF ((!isHex8UpperIx(s))) {
+        RAISE_ERR("Invalid IX1 patch hex (expected IX1 + 8 hex digits).");
+      }
+      LET bytes = NEW_U8(4);
+      FOR i IN 0 ..< 4 {
+        SET bytes[i] = PARSE_INT16(s.slice((i * 2), ((i * 2) + 2)));
+      }
+      LET c0 = ((SHL_I32(bytes[0], 8) | bytes[1]) & 65535);
+      LET t0 = ((SHL_I32(bytes[2], 8) | bytes[3]) & 65535);
+      IF ((((c0 >= IX1_BASE) && (c0 < IX1_LIMIT)) && (crc16Ix1(c0) == t0))) {
+        LET dec0 = decodeIx12(c0);
+        RETURN { ok: true, valid: 1, healed: false, healedBit: -1, flippedBit: -1, code: c0, spec: dec0, decoded: dec0, hex: packPatchHex(c0) };
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mut = NEW_U8(bytes);
+        SET mut[SHR_U32(bit, 3)] = (mut[SHR_U32(bit, 3)]) ^ (SHL_I32(1, (7 - (bit & 7))));
+        LET cm = ((SHL_I32(mut[0], 8) | mut[1]) & 65535);
+        LET tm = ((SHL_I32(mut[2], 8) | mut[3]) & 65535);
+        IF ((((cm >= IX1_BASE) && (cm < IX1_LIMIT)) && (crc16Ix1(cm) == tm))) {
+          LET decM = decodeIx12(cm);
+          RETURN { ok: true, valid: 1, healed: true, healedBit: bit, flippedBit: bit, code: cm, spec: decM, decoded: decM, hex: packPatchHex(cm) };
+        }
+      }
+      RAISE_ERR("Unrecoverable multi-bit corruption in IX1 patch hex.");
+    }
+  }
+  > gradient getPresetById (params: ["idIn"], role: "diverge_view") {
+    = MESH {
+      LET s = STR_VAL((idIn || ""));
+      FOR i IN 0 ..< IX_PRESETS_6.length {
+        IF ((IX_PRESETS_6[i].id == s)) {
+          RETURN IX_PRESETS_6[i];
+        }
+      }
+      RETURN IX_PRESETS_6[0];
+    }
+  }
+  > gradient createEmptyTasteState (params: [], role: "diverge_view") {
+    = MESH {
+      RETURN { version: 1, voteCount: 0, posCount: 0, negCount: 0, mutationSaltU32: 0, s20: { rhythm: [0, 0], chordTone: [0, 0], melodyHook: [0, 0], arrangement: [0, 0], fill: [0, 0] }, partBias: { band: [0, 0, 0], drums: [0, 0, 0], bass: [0, 0, 0], rhythm1: [0, 0, 0], lead2: [0, 0, 0], harm: [0, 0, 0], vocals: [0, 0, 0] }, secBias: { intro: [0, 0, 0], verse: [0, 0, 0], chorus: [0, 0, 0], bridge: [0, 0, 0], outro: [0, 0, 0] }, log: [] };
+    }
+  }
+  > gradient normalizeSecBucket (params: ["secKindIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET sk = STR_VAL((secKindIn || "song")).toLowerCase();
+      IF ((sk.indexOf("intro") == 0)) {
+        RETURN "intro";
+      }
+      IF ((((sk.indexOf("verse") == 0) || (sk == "prechorus")) || (sk == "breakdown"))) {
+        RETURN "verse";
+      }
+      IF ((((sk.indexOf("chorus") == 0) || (sk == "postchorus")) || (sk == "climax"))) {
+        RETURN "chorus";
+      }
+      IF ((sk.indexOf("bridge") == 0)) {
+        RETURN "bridge";
+      }
+      IF ((sk.indexOf("outro") == 0)) {
+        RETURN "outro";
+      }
+      RETURN "verse";
+    }
+  }
+  > gradient normalizePartId (params: ["partIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET p = STR_VAL((partIn || "band")).toLowerCase();
+      IF (((((((p == "drums") || (p == "bass")) || (p == "rhythm1")) || (p == "lead2")) || (p == "harm")) || (p == "vocals"))) {
+        RETURN p;
+      }
+      RETURN "band";
+    }
+  }
+  > gradient normalizeAxisId (params: ["axisIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET a = STR_VAL((axisIn || "tone")).toLowerCase();
+      IF (((a == "arr") || (a == "arrangement"))) {
+        RETURN "arr";
+      }
+      IF (((a == "rhy") || (a == "rhythm"))) {
+        RETURN "rhy";
+      }
+      RETURN "tone";
+    }
+  }
+  > gradient s20PairToLevelDelta (params: ["pairIn", "boldMode"], role: "diverge_view", export: false) {
+    = MESH {
+      LET a = TRUNC_INT(((pairIn && pairIn[0]) || 0));
+      LET b = TRUNC_INT(((pairIn && pairIn[1]) || 0));
+      IF (((a == 0) && (b == 0))) {
+        RETURN 0;
+      }
+      LET lim = (boldMode ? 2 : 1);
+      IF ((z2Port.ops.cmpZ2(a, b, 8, 0) >= 0)) {
+        RETURN lim;
+      }
+      IF ((z2Port.ops.cmpZ2(a, b, 3, 0) >= 0)) {
+        RETURN 1;
+      }
+      IF ((z2Port.ops.cmpZ2(a, b, -8, 0) <= 0)) {
+        RETURN (-lim);
+      }
+      IF ((z2Port.ops.cmpZ2(a, b, -3, 0) <= 0)) {
+        RETURN -1;
+      }
+      RETURN 0;
+    }
+  }
+  > gradient recordTasteVote__impulseForLevel (params: ["_ctx_recordTasteVote", "lvl", "sgn", "bBps"], role: "diverge_view", export: false) {
+    = MESH {
+      IF ((sgn > 0)) {
+        RETURN ((lvl >= 2) ? 10 : ((lvl == 0) ? -8 : 6));
+      }
+      RETURN (((lvl >= 3) || (bBps >= 3650)) ? -20 : 20);
+    }
+  }
+  > gradient recordTasteVote (params: ["stateIn", "voteSpecIn"], role: "diverge_view") {
+    = MESH {
+      LET _ctx_recordTasteVote = {};
+      LET base = ((stateIn && stateIn.s20) ? JSON_DECODE(JSON_ENCODE(stateIn)) : createEmptyTasteState());
+      LET v = (voteSpecIn || {});
+      LET sign = ((NUM_VAL(v.vote) >= 0) ? 1 : -1);
+      LET axis = normalizeAxisId(v.axis);
+      LET part = normalizePartId(v.part);
+      LET secB = normalizeSecBucket(v.secKind);
+      LET axisIdx = ((axis == "arr") ? 0 : ((axis == "tone") ? 1 : 2));
+      LET curIx = decodeIx12(((v.ixCode12 != undefined) ? v.ixCode12 : IX1_BASE));
+      LET barBps = clampIxInt(((v.barInterestBps == undefined) ? 2600 : v.barInterestBps), 0, 10000);
+      IF ((axis == "rhy")) {
+        SET base.s20.rhythm = s20Port.stepFwd({ dc: base.s20.rhythm, amp: recordTasteVote__impulseForLevel(_ctx_recordTasteVote, curIx.rhythmLevel, sign, barBps) }).dc;
+        IF (((part == "drums") || (part == "band"))) {
+          SET base.s20.fill = s20Port.stepFwd({ dc: base.s20.fill, amp: recordTasteVote__impulseForLevel(_ctx_recordTasteVote, curIx.fillLevel, sign, barBps) }).dc;
+        }
+      } ELIF ((axis == "tone")) {
+        IF ((((part == "lead2") || (part == "harm")) || (part == "vocals"))) {
+          SET base.s20.melodyHook = s20Port.stepFwd({ dc: base.s20.melodyHook, amp: recordTasteVote__impulseForLevel(_ctx_recordTasteVote, curIx.melodyHookLevel, sign, barBps) }).dc;
+        } ELIF (((part == "rhythm1") || (part == "bass"))) {
+          SET base.s20.chordTone = s20Port.stepFwd({ dc: base.s20.chordTone, amp: recordTasteVote__impulseForLevel(_ctx_recordTasteVote, curIx.chordToneLevel, sign, barBps) }).dc;
+        } ELSE {
+          SET base.s20.chordTone = s20Port.stepFwd({ dc: base.s20.chordTone, amp: recordTasteVote__impulseForLevel(_ctx_recordTasteVote, curIx.chordToneLevel, sign, barBps) }).dc;
+          SET base.s20.melodyHook = s20Port.stepFwd({ dc: base.s20.melodyHook, amp: recordTasteVote__impulseForLevel(_ctx_recordTasteVote, curIx.melodyHookLevel, sign, barBps) }).dc;
+        }
+      } ELSE {
+        SET base.s20.arrangement = s20Port.stepFwd({ dc: base.s20.arrangement, amp: recordTasteVote__impulseForLevel(_ctx_recordTasteVote, curIx.arrangementLevel, sign, barBps) }).dc;
+        IF ((secB == "verse")) {
+          SET base.s20.chordTone = s20Port.stepFwd({ dc: base.s20.chordTone, amp: recordTasteVote__impulseForLevel(_ctx_recordTasteVote, curIx.chordToneLevel, sign, barBps) }).dc;
+        } ELIF ((secB == "chorus")) {
+          SET base.s20.melodyHook = s20Port.stepFwd({ dc: base.s20.melodyHook, amp: recordTasteVote__impulseForLevel(_ctx_recordTasteVote, curIx.melodyHookLevel, sign, barBps) }).dc;
+        }
+      }
+      IF ((!IS_ARRAY(base.partBias[part]))) {
+        SET base.partBias[part] = [0, 0, 0];
+      }
+      SET base.partBias[part][axisIdx] = clampIxInt((base.partBias[part][axisIdx] + sign), -12, 12);
+      SET base.secBias[secB][axisIdx] = clampIxInt((base.secBias[secB][axisIdx] + sign), -12, 12);
+      SET base.voteCount = (TRUNC_INT((base.voteCount || 0)) + 1);
+      IF ((sign > 0)) {
+        SET base.posCount = (TRUNC_INT((base.posCount || 0)) + 1);
+      } ELSE {
+        SET base.negCount = (TRUNC_INT((base.negCount || 0)) + 1);
+        SET base.mutationSaltU32 = prngPort.ops.mixU32(TO_U32((TO_U32(base.mutationSaltU32) ^ TO_U32((base.voteCount * 2654435761)))));
+      }
+      LET row = { seq: base.voteCount, ts: stripCrLfPipeIx((v.isoTime || "2026-12-23T00:00:00Z")), vote: sign, axis: axis, part: part, sec: keepSafeIdCharsIx((v.secKind || "song")), bar: clampIxInt((v.barIdx || 1), 1, 999), bps: barBps, genre: keepSafeIdCharsIx((v.genreId || "grunge_seattle")), hz: clampIxInt((v.tonicHz || 147), 40, 880), bpm: clampIxInt((v.bpm || 120), 40, 800), riff: [TRUNC_INT(((v.riffSeed && v.riffSeed[0]) || 7)), TRUNC_INT(((v.riffSeed && v.riffSeed[1]) || 5))], prog: [TRUNC_INT(((v.progSeed && v.progSeed[0]) || -27)), TRUNC_INT(((v.progSeed && v.progSeed[1]) || -17))], ix1: packPatchHex(curIx.code), patches: stripCrLfPipeIx((v.patchBundle || "")) };
+      IF ((!IS_ARRAY(base.log))) {
+        SET base.log = [];
+      }
+      CALL base.log.push(row);
+      IF ((base.log.length > 64)) {
+        SET base.log = base.log.slice((base.log.length - 64));
+      }
+      RETURN base;
+    }
+  }
+  > gradient resolveEffectiveInterestProfile (params: ["ixCodeIn", "tasteStateIn"], role: "diverge_view") {
+    = MESH {
+      LET baseCfg = decodeIx12(((ixCodeIn != undefined) ? ixCodeIn : encodeIx12(IX_PRESETS_6[0].spec)));
+      LET ts = ((tasteStateIn && tasteStateIn.s20) ? tasteStateIn : null);
+      IF ((((!ts) || (baseCfg.learnCoupling == 0)) || ((ts.voteCount || 0) == 0))) {
+        RETURN { baseCode: baseCfg.code, effectiveCode: baseCfg.code, effectiveHex: packPatchHex(baseCfg.code), rhythmLevel: baseCfg.rhythmLevel, chordToneLevel: baseCfg.chordToneLevel, melodyHookLevel: baseCfg.melodyHookLevel, arrangementLevel: baseCfg.arrangementLevel, fillLevel: baseCfg.fillLevel, learnCoupling: baseCfg.learnCoupling, writersHookBonusBps: 0, writersPocketBonusBps: 0, writersContrastBonusBps: 0, mutationSaltU32: 0 };
+      }
+      LET bold = (baseCfg.learnCoupling == 3);
+      LET rEff = clampIxInt((baseCfg.rhythmLevel + s20PairToLevelDelta(ts.s20.rhythm, bold)), 0, 3);
+      LET cEff = clampIxInt((baseCfg.chordToneLevel + s20PairToLevelDelta(ts.s20.chordTone, bold)), 0, 3);
+      LET mEff = clampIxInt((baseCfg.melodyHookLevel + s20PairToLevelDelta(ts.s20.melodyHook, bold)), 0, 3);
+      LET aEff = clampIxInt((baseCfg.arrangementLevel + s20PairToLevelDelta(ts.s20.arrangement, bold)), 0, 3);
+      LET fEff = clampIxInt((baseCfg.fillLevel + s20PairToLevelDelta(ts.s20.fill, bold)), 0, 3);
+      LET effCode = encodeIx12({ rhythmLevel: rEff, chordToneLevel: cEff, melodyHookLevel: mEff, arrangementLevel: aEff, fillLevel: fEff, learnCoupling: baseCfg.learnCoupling });
+      RETURN { baseCode: baseCfg.code, effectiveCode: effCode, effectiveHex: packPatchHex(effCode), rhythmLevel: rEff, chordToneLevel: cEff, melodyHookLevel: mEff, arrangementLevel: aEff, fillLevel: fEff, learnCoupling: baseCfg.learnCoupling, writersHookBonusBps: ((mEff - 1) * 180), writersPocketBonusBps: ((rEff - 1) * 180), writersContrastBonusBps: ((aEff - 1) * 200), mutationSaltU32: TO_U32(ts.mutationSaltU32) };
+    }
+  }
+  > gradient formatFeedbackPacket (params: ["tasteStateIn", "optMeta"], role: "diverge_view") {
+    = MESH {
+      LET ts = ((tasteStateIn && tasteStateIn.s20) ? tasteStateIn : createEmptyTasteState());
+      LET meta = (optMeta || {});
+      LET eff = resolveEffectiveInterestProfile(meta.ixCode12, ts);
+      LET bodyLines = [("STUDIO=" + STR_VAL((meta.studioVersion || "DQF_Music_Lab_3.7.56"))), ((((("VOTES=" + TRUNC_INT((ts.voteCount || 0))) + " POS=") + TRUNC_INT((ts.posCount || 0))) + " NEG=") + TRUNC_INT((ts.negCount || 0))), ((("IX1_BASE=" + packPatchHex(eff.baseCode)) + " IX1_LEARNED=") + eff.effectiveHex), (((((((((((((((((((("S20_RHY=(" + ts.s20.rhythm[0]) + ",") + ts.s20.rhythm[1]) + ") S20_TONE=(") + ts.s20.chordTone[0]) + ",") + ts.s20.chordTone[1]) + ") S20_MEL=(") + ts.s20.melodyHook[0]) + ",") + ts.s20.melodyHook[1]) + ") S20_ARR=(") + ts.s20.arrangement[0]) + ",") + ts.s20.arrangement[1]) + ") S20_FILL=(") + ts.s20.fill[0]) + ",") + ts.s20.fill[1]) + ")"), ((((((((((((("PART_BIAS=band:" + (ts.partBias.band || [0, 0, 0]).join("/")) + ",drums:") + (ts.partBias.drums || [0, 0, 0]).join("/")) + ",bass:") + (ts.partBias.bass || [0, 0, 0]).join("/")) + ",rhythm1:") + (ts.partBias.rhythm1 || [0, 0, 0]).join("/")) + ",lead2:") + (ts.partBias.lead2 || [0, 0, 0]).join("/")) + ",harm:") + (ts.partBias.harm || [0, 0, 0]).join("/")) + ",vocals:") + (ts.partBias.vocals || [0, 0, 0]).join("/")), ((((((((("SEC_BIAS=intro:" + ts.secBias.intro.join("/")) + ",verse:") + ts.secBias.verse.join("/")) + ",chorus:") + ts.secBias.chorus.join("/")) + ",bridge:") + ts.secBias.bridge.join("/")) + ",outro:") + ts.secBias.outro.join("/")), "COLUMNS=seq|ts|vote|axis|part|sec|bar|bps|genre|hz|bpm|riff|prog|ix1|patches"];
+      LET rows = (IS_ARRAY(ts.log) ? ts.log : []);
+      LET startIdx = MAX_INT(0, (rows.length - 32));
+      FOR i IN startIdx ..< rows.length {
+        LET r = rows[i];
+        CALL bodyLines.push([r.seq, r.ts, ((r.vote > 0) ? "+1" : "-1"), r.axis, r.part, r.sec, r.bar, r.bps, r.genre, r.hz, r.bpm, (((("(" + r.riff[0]) + ",") + r.riff[1]) + ")"), (((("(" + r.prog[0]) + ",") + r.prog[1]) + ")"), r.ix1, (r.patches || "-")].join("|"));
+      }
+      IF ((meta.note && STR_VAL(meta.note).trim())) {
+        CALL bodyLines.push(("NOTE=" + collapseCrLfToSpaceIx(meta.note).trim()));
+      }
+      LET corePayload = bodyLines.join("\n");
+      LET tag16 = computePacketTag16(corePayload);
+      RETURN (((("[DQF-IX1-FEEDBACK v1 TAG16=0x" + hex4(tag16)) + "]\n") + corePayload) + "\n[/DQF-IX1-FEEDBACK]");
+    }
+  }
+  > gradient parseFeedbackPacket (params: ["textIn"], role: "diverge_view") {
+    = MESH {
+      LET raw = STR_VAL((textIn || ""));
+      LET hdrPfx = "[DQF-IX1-FEEDBACK v1 TAG16=0x";
+      LET ftrTag = "[/DQF-IX1-FEEDBACK]";
+      LET hIdx = raw.indexOf(hdrPfx);
+      IF ((hIdx < 0)) {
+        RETURN { ok: false, reason: "Missing [DQF-IX1-FEEDBACK v1] envelope" };
+      }
+      LET tagStart = (hIdx + hdrPfx.length);
+      LET tagHex4 = raw.slice(tagStart, (tagStart + 4));
+      IF (((!isHex4CiIx(tagHex4)) || (raw.charAt((tagStart + 4)) != "]"))) {
+        RETURN { ok: false, reason: "Missing [DQF-IX1-FEEDBACK v1] envelope" };
+      }
+      LET bodyStart = (tagStart + 5);
+      IF ((raw.charAt(bodyStart) == "\r")) {
+        SET bodyStart += 1;
+      }
+      IF ((raw.charAt(bodyStart) != "\n")) {
+        RETURN { ok: false, reason: "Missing [DQF-IX1-FEEDBACK v1] envelope" };
+      }
+      SET bodyStart += 1;
+      LET fIdx = raw.indexOf(ftrTag, bodyStart);
+      IF ((fIdx < 0)) {
+        RETURN { ok: false, reason: "Missing [DQF-IX1-FEEDBACK v1] envelope" };
+      }
+      LET bodyEnd = fIdx;
+      IF (((bodyEnd > bodyStart) && (raw.charAt((bodyEnd - 1)) == "\n"))) {
+        SET bodyEnd -= 1;
+      }
+      IF (((bodyEnd > bodyStart) && (raw.charAt((bodyEnd - 1)) == "\r"))) {
+        SET bodyEnd -= 1;
+      }
+      LET expTag = (PARSE_INT16(tagHex4) & 65535);
+      LET normBody = raw.slice(bodyStart, bodyEnd).split("\r\n").join("\n");
+      LET gotTag = computePacketTag16(normBody);
+      IF ((gotTag != expTag)) {
+        RETURN { ok: false, reason: ((("TAG16 integrity mismatch: expected 0x" + hex4(expTag)) + ", got 0x") + hex4(gotTag)) };
+      }
+      LET lines = normBody.split("\n");
+      LET parsedRows = [];
+      LET ixLearned = "";
+      FOR i IN 0 ..< lines.length {
+        LET ln = lines[i].trim();
+        IF ((ln.indexOf("IX1_BASE=") == 0)) {
+          LET lrnIdx = ln.indexOf("IX1_LEARNED=IX1");
+          IF ((lrnIdx >= 0)) {
+            LET candHex = ln.slice((lrnIdx + 12), (lrnIdx + 23));
+            IF (((candHex.length == 11) && isHex8UpperIx(candHex.slice(3)))) {
+              SET ixLearned = candHex;
+            }
+          }
+        } ELIF (startsWithDigitsPipeIx(ln)) {
+          LET cols = ln.split("|");
+          IF ((cols.length >= 14)) {
+            CALL parsedRows.push({ seq: (PARSE_INT10(cols[0]) || 0), vote: ((cols[2] == "+1") ? 1 : -1), axis: cols[3], part: cols[4], sec: cols[5], bar: (PARSE_INT10(cols[6]) || 1), bps: (PARSE_INT10(cols[7]) || 0), genre: cols[8], hz: (PARSE_INT10(cols[9]) || 147), bpm: (PARSE_INT10(cols[10]) || 120), ix1: cols[13] });
+          }
+        }
+      }
+      RETURN { ok: true, tag16: gotTag, ixLearnedHex: ixLearned, rows: parsedRows };
+    }
+  }
+
+  ! breaker verify_channel_interest {
+    runtime_checks {
+      FOR c IN IX1_BASE ..< IX1_LIMIT {
+        LET d = decodeIx12(c);
+        ASSERT(!(((d.code != c) || (encodeIx12(d) != c))));
+      }
+      LET refCode = encodeIx12(IX_PRESETS_6[0].spec);
+      LET refHex = packPatchHex(refCode);
+      LET raw4 = NEW_U8(4);
+      FOR bi IN 0 ..< 4 {
+        SET raw4[bi] = PARSE_INT16(refHex.slice((3 + (bi * 2)), (5 + (bi * 2))));
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mut = NEW_U8(raw4);
+        SET mut[SHR_U32(bit, 3)] = (mut[SHR_U32(bit, 3)]) ^ (SHL_I32(1, (7 - (bit & 7))));
+        LET badHex = (((("IX1" + byteToHex2(mut[0])) + byteToHex2(mut[1])) + byteToHex2(mut[2])) + byteToHex2(mut[3]));
+        LET h = unpackAndHealPatchHex(badHex);
+        ASSERT(!((((((!h.ok) || (!h.healed)) || (h.healedBit != bit)) || (h.code != refCode)) || (h.hex != refHex))));
+      }
+      LET st0 = createEmptyTasteState();
+      SET st0 = recordTasteVote(st0, { vote: -1, axis: "tone", part: "rhythm1", secKind: "verse1", barIdx: 2, barInterestBps: 2100, ixCode12: refCode, genreId: "grunge_seattle", tonicHz: 147, bpm: 118 });
+      SET st0 = recordTasteVote(st0, { vote: -1, axis: "arr", part: "band", secKind: "verse1", barIdx: 3, barInterestBps: 2200, ixCode12: refCode, genreId: "grunge_seattle", tonicHz: 147, bpm: 118 });
+      LET prof = resolveEffectiveInterestProfile(refCode, st0);
+      ASSERT(!((((prof.chordToneLevel <= 2) || (prof.arrangementLevel <= 2)) || (prof.mutationSaltU32 == 0))));
+      LET pkt = formatFeedbackPacket(st0, { ixCode12: refCode, studioVersion: "DQF_Music_Lab_3.7.56" });
+      LET parsed = parseFeedbackPacket(pkt);
+      ASSERT(!((((!parsed.ok) || (parsed.rows.length != 2)) || (parsed.rows[0].part != "rhythm1"))));
+      LET tampered = pkt.split("grunge_seattle").join("grunge_tamper");
+      ASSERT(!(parseFeedbackPacket(tampered).ok));
+    }
+  }
+}
+
+CARTRIDGE dqf.interest_scanner (layer: 3, kind: "stepper", inPin: "song_plan_v3", outPin: "interest_report", legacyAlias: "interestScanner", rosetta: ["KERNEL", "L01", "S20", "S38"]) {
+  doc {
+    summary: "Continuous zero-float musical interest scanner: scores 8-bar engagement in basis points and injects allowed BX1 generator micro-variations (double-kick triplets, chorus cymbal shimmer, octave/flare lifts) between the 2426 bps floor and 4142 bps S20 ceiling.",
+    in: "{ planObj, baselineCode12, seedU32 }",
+    out: "Engagement-stabilized song plan with pure-integer interestReport telemetry",
+    specRef: "PROC-AUDIO-STUDIO",
+    guards: [
+      "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0 (Worker-safe)",
+      "Never introduce sub-140-cent harmonic rubs when lifting static bars (CLASS-12: stick to 2:1 octave or 3:2 chord fifth)"
+    ]
+  }
+
+  / wedge z2Port = bind("z2.p0_quadrature");
+  / wedge prngPort = bind("dqf.prng_weyl");
+  / wedge bxPort = bind("dqf.gravity_baseline");
+  / wedge genPort = bind("dqf.part_generators");
+  / wedge ixPort = bind("dqf.channel_interest");
+
+  ^ incline CEIL_SQ53 : int[94906265..94906265] = 94906265;
+
+  @ anchor datum #@(0, 0) [2426, 4142]
+
+  > gradient notesSignature (params: ["notes"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!IS_ARRAY(notes)) || (notes.length == 0))) {
+        RETURN "empty";
+      }
+      LET parts = [];
+      FOR i IN 0 ..< notes.length {
+        LET n = notes[i];
+        CALL parts.push((((((((n.relPulse || 0) + ":") + (n.ratio ? n.ratio[0] : 1)) + "/") + (n.ratio ? n.ratio[1] : 1)) + "x") + (n.octaveMul || 1)));
+      }
+      RETURN parts.join(",");
+    }
+  }
+  > gradient scanBarEngagementBps (params: ["ph", "barNotes", "prevSig", "hasExtraPerc"], role: "diverge_view") {
+    = MESH {
+      LET bLen = MAX_INT(4, TRUNC_INT(((ph && ph.pulses) || 8)));
+      LET nCnt = (IS_ARRAY(barNotes) ? barNotes.length : 0);
+      LET syncHits = 0;
+      LET pitchSpread = 0;
+      LET hasOctOrFlare = 0;
+      FOR i IN 0 ..< nCnt {
+        LET n = barNotes[i];
+        IF ((((n.relPulse || 0) & 1) == 1)) {
+          SET syncHits += 1;
+        }
+        IF (((((n.octaveMul || 1) > 1) || n.graceFromRatio) || n.harmonyRatio)) {
+          SET hasOctOrFlare = 1;
+        }
+        IF ((((i > 0) && barNotes[(i - 1)].ratio) && n.ratio)) {
+          IF (((n.ratio[0] != barNotes[(i - 1)].ratio[0]) || (n.ratio[1] != barNotes[(i - 1)].ratio[1]))) {
+            SET pitchSpread += 1;
+          }
+        }
+      }
+      LET curSig = notesSignature(barNotes);
+      LET noveltyBps = (((curSig != prevSig) && (curSig != "empty")) ? 3400 : 1200);
+      LET rhythmBps = MIN_INT(4000, TRUNC_DIV((((nCnt * 420) + (syncHits * 520)) * 8), bLen));
+      LET contourBps = MIN_INT(3600, ((pitchSpread * 720) + (hasOctOrFlare ? 1100 : 0)));
+      LET percBps = ((((ph && ph.isFillBar) ? 3800 : 1400) + (hasExtraPerc ? 1400 : 0)) + ((ph && ph.loud) ? 700 : 0));
+      LET w = (z2Port.ops.L01_WEIGHTS_BPS || [5858, 2426, 1005, 711]);
+      LET weighted = TRUNC_DIV(((((rhythmBps * w[0]) + (noveltyBps * w[1])) + (contourBps * w[2])) + (percBps * w[3])), 10000);
+      RETURN { scoreBps: MAX_INT(0, MIN_INT(10000, weighted)), sig: curSig };
+    }
+  }
+  > gradient cloneJsonVal (params: ["v"], role: "diverge_view", export: false) {
+    = MESH {
+      IF ((v == undefined)) {
+        RETURN undefined;
+      }
+      RETURN JSON_DECODE(JSON_ENCODE(v));
+    }
+  }
+  > gradient stabilizeSongInterest (params: ["planObj", "bxCode12In", "seedU32In", "optIxCode12"], role: "diverge_view") {
+    = MESH {
+      IF ((((!planObj) || (!IS_ARRAY(planObj.phrases))) || (!IS_ARRAY(planObj.events)))) {
+        RETURN planObj;
+      }
+      LET bxCode = ((((TYPEOF(bxCode12In) == "number") && (bxCode12In >= 24576)) && (bxCode12In < 28672)) ? TRUNC_INT(bxCode12In) : 25488);
+      LET bxCfg = bxPort.ops.decodeBx12(bxCode);
+      LET hasIxArg = (((TYPEOF(optIxCode12) == "number") && (optIxCode12 >= ixPort.ops.IX1_BASE)) && (optIxCode12 < (ixPort.ops.IX1_BASE + ixPort.ops.IX1_SPAN)));
+      LET ixCfg = (hasIxArg ? ixPort.ops.decodeIx12(optIxCode12) : { code: 0, rhythmLevel: 2, chordToneLevel: 2, melodyHookLevel: 2, arrangementLevel: 2, fillLevel: 2, learnCoupling: 2 });
+      LET seedU32 = ((seedU32In == undefined) ? 2654435769 : TO_U32(seedU32In));
+      LET hadBaseline = HAS_KEY(planObj, "baselineCode12");
+      LET prevBaseline = planObj.baselineCode12;
+      LET hadReport = HAS_KEY(planObj, "interestReport");
+      LET prevReport = cloneJsonVal(planObj.interestReport);
+      LET phraseDiffs = [];
+      LET noteDiffs = [];
+      LET phrases = planObj.phrases;
+      LET notesByPh = [];
+      LET padsByPh = [];
+      LET noteGlobalIdxByPh = [];
+      FOR p IN 0 ..< phrases.length {
+        CALL notesByPh.push([]);
+        CALL padsByPh.push([]);
+        CALL noteGlobalIdxByPh.push([]);
+      }
+      FOR e IN 0 ..< planObj.events.length {
+        LET ev = planObj.events[e];
+        LET pIdx = TRUNC_INT((ev.phraseIdx || 0));
+        IF (((pIdx >= 0) && (pIdx < phrases.length))) {
+          IF ((ev.kind == "riff_note")) {
+            CALL notesByPh[pIdx].push(ev);
+            CALL noteGlobalIdxByPh[pIdx].push(e);
+          } ELIF ((ev.kind == "chord_pad")) {
+            CALL padsByPh[pIdx].push(ev);
+          }
+        }
+      }
+      LET rawFloorBps = bxCfg.interestFloorBps;
+      LET ixSum4 = (((ixCfg.rhythmLevel + ixCfg.chordToneLevel) + ixCfg.melodyHookLevel) + ixCfg.fillLevel);
+      LET floorBps = (((rawFloorBps > 0) && hasIxArg) ? MIN_INT(3431, MAX_INT(1650, (rawFloorBps + ((ixSum4 - 8) * 145)))) : rawFloorBps);
+      LET leadContract = bxPort.ops.getPartBaselineContract(bxCode, "lead");
+      LET liftsApplied = 0;
+      LET chorusCymbalBoosts = 0;
+      LET doubleKickTripletBars = 0;
+      LET minBps = 10000;
+      LET maxBps = 0;
+      LET sumBps = 0;
+      LET prevSig = "";
+      LET repeatStreak = 0;
+      FOR i IN 0 ..< phrases.length {
+        LET ph = phrases[i];
+        LET pNotes = notesByPh[i];
+        LET mainPad = (padsByPh[i][0] || null);
+        LET isSecEntry = ((i == 0) || (phrases[(i - 1)].secKind != ph.secKind));
+        LET phKeys = ["doubleKickHits", "tribalTomHits", "dualEntryCrash", "chorusSizzleMode", "extraCymbalHits", "interestBps"];
+        LET phPrev = EMPTY_MAP();
+        LET phExisted = EMPTY_MAP();
+        FOR pk IN 0 ..< phKeys.length {
+          LET pKey = phKeys[pk];
+          SET phExisted[pKey] = HAS_KEY(ph, pKey);
+          IF (phExisted[pKey]) {
+            SET phPrev[pKey] = cloneJsonVal(ph[pKey]);
+          }
+        }
+        CALL phraseDiffs.push({ idx: i, existed: phExisted, prev: phPrev });
+        LET percPlan = genPort.ops.genPercussiveBarPlan({ baselineCode12: bxCode, barPulses: (ph.pulses || 8), barIdx: i, secKind: (ph.secKind || "verse1"), isLoud: BOOL_VAL(ph.loud), isSecEntry: isSecEntry, isFillBar: BOOL_VAL(ph.isFillBar), genreId: (planObj.genreId || "grunge_seattle"), bpm: (planObj.bpm || 124) });
+        SET ph.doubleKickHits = ((ixCfg.fillLevel == 0) ? [] : percPlan.doubleKickHits);
+        SET ph.tribalTomHits = ((ixCfg.fillLevel == 0) ? [] : (percPlan.tribalTomHits || []));
+        SET ph.dualEntryCrash = ((ixCfg.arrangementLevel == 0) ? false : percPlan.dualEntryCrash);
+        SET ph.chorusSizzleMode = percPlan.chorusSizzleMode;
+        SET ph.extraCymbalHits = ((ixCfg.fillLevel == 0) ? [] : percPlan.extraCymbalHits);
+        IF ((percPlan.dualEntryCrash || (percPlan.extraCymbalHits.length > 0))) {
+          SET chorusCymbalBoosts += 1;
+        }
+        FOR dki IN 0 ..< percPlan.doubleKickHits.length {
+          IF ((percPlan.doubleKickHits[dki].subDenom == 3)) {
+            SET doubleKickTripletBars += 1;
+            BREAK;
+          }
+        }
+        LET hasPercEnergy = (((percPlan.doubleKickHits.length > 0) || (percPlan.extraCymbalHits.length > 0)) || (percPlan.tribalTomHits && (percPlan.tribalTomHits.length > 0)));
+        LET scan = scanBarEngagementBps(ph, pNotes, prevSig, hasPercEnergy);
+        IF (((scan.sig == prevSig) && (scan.sig != "empty"))) {
+          SET repeatStreak += 1;
+        } ELSE {
+          SET repeatStreak = 0;
+        }
+        IF (((((floorBps > 0) && planObj.useCyclicRiff) && (ph.secKind != "intro")) && ((scan.scoreBps < floorBps) || (repeatStreak >= 2)))) {
+          SET seedU32 = prngPort.stepFwd(seedU32);
+          IF (((((ixCfg.melodyHookLevel >= 1) && leadContract.allowRegisterLift) && (pNotes.length > 0)) && (!(pNotes[0] && pNotes[0].lyricProsody)))) {
+            LET lastLocalIdx = (pNotes.length - 1);
+            LET targetN = pNotes[lastLocalIdx];
+            IF (((!targetN.palm) && ((targetN.octaveMul || 1) == 1))) {
+              CALL noteDiffs.push({ evIdx: noteGlobalIdxByPh[i][lastLocalIdx], hadOct: HAS_KEY(targetN, "octaveMul"), prevOct: targetN.octaveMul, hadRole: HAS_KEY(targetN, "role"), prevRole: targetN.role, hadHarm: HAS_KEY(targetN, "harmonyRatio"), prevHarm: (targetN.harmonyRatio ? [targetN.harmonyRatio[0], targetN.harmonyRatio[1]] : null) });
+              SET targetN.octaveMul = 2;
+              SET targetN.role = "octave_pop";
+              IF ((((ixCfg.melodyHookLevel >= 3) && ph.loud) && (!targetN.harmonyRatio))) {
+                SET targetN.harmonyRatio = [3, 2];
+              }
+              SET liftsApplied += 1;
+            } ELIF ((((((ixCfg.fillLevel >= 2) && (ph.doubleKickHits.length == 0)) && ((planObj.bpm || 124) <= 230)) && ((ph.pulses || 8) >= 6)) && ((ph.loud || ph.isSectionEndBar) || (ixCfg.fillLevel == 3)))) {
+              LET tp = MAX_INT(1, ((ph.pulses || 8) - 2));
+              SET ph.doubleKickHits = [{ relPulse: tp, subNumer: 1, subDenom: 3, rightFoot: true, velPct: (ph.loud ? 56 : 46) }, { relPulse: tp, subNumer: 2, subDenom: 3, rightFoot: false, velPct: (ph.loud ? 59 : 49) }];
+              SET doubleKickTripletBars += 1;
+              SET liftsApplied += 1;
+            }
+          } ELIF (((((ixCfg.fillLevel >= 1) && mainPad) && ph.loud) && (ph.extraCymbalHits.length == 0))) {
+            SET ph.extraCymbalHits = [{ relPulse: 0, kind: "crash_accent", velPct: 46 }];
+            SET chorusCymbalBoosts += 1;
+            SET liftsApplied += 1;
+          }
+          SET scan = scanBarEngagementBps(ph, pNotes, prevSig, ((ph.doubleKickHits.length > 0) || (ph.extraCymbalHits.length > 0)));
+          SET repeatStreak = 0;
+        }
+        SET ph.interestBps = scan.scoreBps;
+        SET prevSig = scan.sig;
+        IF ((scan.scoreBps < minBps)) {
+          SET minBps = scan.scoreBps;
+        }
+        IF ((scan.scoreBps > maxBps)) {
+          SET maxBps = scan.scoreBps;
+        }
+        SET sumBps += scan.scoreBps;
+      }
+      LET avgBps = ((phrases.length > 0) ? TRUNC_DIV(sumBps, phrases.length) : 0);
+      IF ((minBps > maxBps)) {
+        SET minBps = 0;
+      }
+      SET planObj.baselineCode12 = bxCode;
+      SET planObj.interestReport = { baselineCode12: bxCode, floorBps: floorBps, minBarBps: minBps, avgBarBps: avgBps, maxBarBps: maxBps, liftsApplied: liftsApplied, chorusCymbalBoosts: chorusCymbalBoosts, doubleKickTripletBars: doubleKickTripletBars, summary: (((((((("Interest " + avgBps) + " bps \u2022 ") + doubleKickTripletBars) + " 3-Let Kick Bars \u2022 ") + chorusCymbalBoosts) + " Cym Layers \u2022 ") + liftsApplied) + " Lifts") };
+      SET planObj.interestReceipt = { hadBaseline: hadBaseline, prevBaseline: prevBaseline, hadReport: hadReport, prevReport: prevReport, phraseDiffs: phraseDiffs, noteDiffs: noteDiffs };
+      RETURN planObj;
+    }
+  }
+  > gradient unapplySongInterest (params: ["planObj", "optReceipt"], role: "diverge_view") {
+    = MESH {
+      IF ((((!planObj) || (!IS_ARRAY(planObj.phrases))) || (!IS_ARRAY(planObj.events)))) {
+        RETURN planObj;
+      }
+      LET rc = (optReceipt || planObj.interestReceipt);
+      IF ((!rc)) {
+        RETURN planObj;
+      }
+      LET nd = (IS_ARRAY(rc.noteDiffs) ? rc.noteDiffs : []);
+      FOR ni DOWN (nd.length - 1) ..= 0 {
+        LET dN = nd[ni];
+        LET ev = planObj.events[dN.evIdx];
+        IF ((!ev)) {
+          CONTINUE;
+        }
+        IF (dN.hadOct) {
+          SET ev.octaveMul = dN.prevOct;
+        } ELSE {
+          CALL DEL_KEY(ev, "octaveMul");
+        }
+        IF (dN.hadRole) {
+          SET ev.role = dN.prevRole;
+        } ELSE {
+          CALL DEL_KEY(ev, "role");
+        }
+        IF (HAS_KEY(dN, "hadHarm")) {
+          IF (dN.hadHarm) {
+            SET ev.harmonyRatio = dN.prevHarm;
+          } ELSE {
+            CALL DEL_KEY(ev, "harmonyRatio");
+          }
+        }
+      }
+      LET pd = (IS_ARRAY(rc.phraseDiffs) ? rc.phraseDiffs : []);
+      LET phKeys = ["doubleKickHits", "tribalTomHits", "dualEntryCrash", "chorusSizzleMode", "extraCymbalHits", "interestBps"];
+      FOR pi IN 0 ..< pd.length {
+        LET dP = pd[pi];
+        LET ph = planObj.phrases[dP.idx];
+        IF ((!ph)) {
+          CONTINUE;
+        }
+        FOR pk IN 0 ..< phKeys.length {
+          LET pKey = phKeys[pk];
+          IF ((dP.existed && dP.existed[pKey])) {
+            SET ph[pKey] = cloneJsonVal(dP.prev[pKey]);
+          } ELSE {
+            CALL DEL_KEY(ph, pKey);
+          }
+        }
+      }
+      IF (rc.hadBaseline) {
+        SET planObj.baselineCode12 = rc.prevBaseline;
+      } ELSE {
+        CALL DEL_KEY(planObj, "baselineCode12");
+      }
+      IF (rc.hadReport) {
+        SET planObj.interestReport = cloneJsonVal(rc.prevReport);
+      } ELSE {
+        CALL DEL_KEY(planObj, "interestReport");
+      }
+      CALL DEL_KEY(planObj, "interestReceipt");
+      RETURN planObj;
+    }
+  }
+  > gradient stepInterestFwd (params: ["input"], primary: "stepFwd", role: "mesh", export: false) {
+    = MESH {
+      LET isObj = BOOL_VAL(((input && (TYPEOF(input) == "object")) && (!IS_ARRAY(input))));
+      LET s = (IS_ARRAY(input) ? input : ((isObj && IS_ARRAY(input.state)) ? input.state : [2426, 4142]));
+      LET prev0 = TRUNC_INT(((s[0] == undefined) ? 2426 : s[0]));
+      LET ceil = MAX_INT(1, TRUNC_INT(((s[1] == undefined) ? 4142 : s[1])));
+      LET stepD = TRUNC_INT(((isObj && (input.deltaBps != undefined)) ? input.deltaBps : 250));
+      LET next0 = MAX_INT(0, MIN_INT(ceil, (prev0 + stepD)));
+      RETURN { state: [((next0 == 0) ? 0 : next0), ceil], receipt: { deltaApplied: (((next0 - prev0) == 0) ? 0 : (next0 - prev0)) } };
+    }
+  }
+  > gradient stepInterestRev (params: ["bundleOrPair"], primary: "stepRev", role: "diverge_view", export: false) {
+    = MESH {
+      IF (((((bundleOrPair && (TYPEOF(bundleOrPair) == "object")) && (!IS_ARRAY(bundleOrPair))) && IS_ARRAY(bundleOrPair.state)) && bundleOrPair.receipt)) {
+        LET cur0 = TRUNC_INT((bundleOrPair.state[0] || 0));
+        LET ceil = MAX_INT(1, TRUNC_INT(((bundleOrPair.state[1] == undefined) ? 4142 : bundleOrPair.state[1])));
+        LET dApp = TRUNC_INT((bundleOrPair.receipt.deltaApplied || 0));
+        LET prev0 = (cur0 - dApp);
+        RETURN [((prev0 == 0) ? 0 : prev0), ceil];
+      }
+      LET s = (IS_ARRAY(bundleOrPair) ? bundleOrPair : [2676, 4142]);
+      LET fb0 = MAX_INT(0, (TRUNC_INT(s[0]) - 250));
+      RETURN [((fb0 == 0) ? 0 : fb0), MAX_INT(1, TRUNC_INT(((s[1] == undefined) ? 4142 : s[1])))];
+    }
+  }
+
+  ! breaker verify_interest_scanner {
+    runtime_checks {
+      LET fClampHi = stepInterestFwd([4100, 4142]);
+      LET rClampHi = stepInterestRev(fClampHi);
+      ASSERT(!(((((fClampHi.state[0] != 4142) || (fClampHi.receipt.deltaApplied != 42)) || (rClampHi[0] != 4100)) || (rClampHi[1] != 4142))));
+      LET fClampLo = stepInterestFwd({ state: [90, 4142], deltaBps: -250 });
+      LET rClampLo = stepInterestRev(fClampLo);
+      ASSERT(!(((((fClampLo.state[0] != 0) || (fClampLo.receipt.deltaApplied != -90)) || (rClampLo[0] != 90)) || (rClampLo[1] != 4142))));
+      LET bx = bxPort.ops.encodeBx12({ doubleKickMode: 3, chorusCymbalEnergy: 2, partFreedomLevel: 2, interestFloorMode: 3, generatorMask3: 7 });
+      LET mock = { useCyclicRiff: true, bpm: 124, genreId: "grunge_seattle", phrases: [{ idx: 1, secKind: "verse1", loud: false, pulses: 8, isFillBar: false }, { idx: 2, secKind: "verse1", loud: false, pulses: 8, isFillBar: false }, { idx: 3, secKind: "chorus1", loud: true, pulses: 8, isFillBar: false }], events: [{ kind: "riff_note", phraseIdx: 0, relPulse: 0, durPulses: 2, ratio: [1, 1], octaveMul: 1, palm: false }, { kind: "riff_note", phraseIdx: 1, relPulse: 0, durPulses: 2, ratio: [1, 1], octaveMul: 1, palm: false }, { kind: "riff_note", phraseIdx: 2, relPulse: 0, durPulses: 2, ratio: [3, 2], octaveMul: 1, palm: false }, { kind: "chord_pad", phraseIdx: 2, durPulses: 8, loud: true }] };
+      LET snapBefore = JSON_ENCODE(mock);
+      CALL stabilizeSongInterest(mock, bx, 17);
+      LET reportOk = BOOL_VAL(((((mock.interestReport && mock.interestReceipt) && (mock.interestReport.doubleKickTripletBars >= 1)) && (mock.interestReport.chorusCymbalBoosts >= 1)) && (mock.interestReport.liftsApplied >= 1)));
+      CALL unapplySongInterest(mock);
+      ASSERT(BOOL_VAL(((reportOk && (JSON_ENCODE(mock) == snapBefore)) && (CEIL_SQ53 == 94906265))));
+    }
+  }
+  SEAL LEN:47744 | BLK:256 | CRC16:0xB306 | F257:122 | F65537:32200 | ECC62:DUa4Ie8KJ1AJEVADYEDO40L6FE41lIBIpDi72Oh4ezG9JDbH3rZ3tA4bG3hM6ne5Ol20OEwMDSO9Wo0YGEGfEfNBRf3OBAwPGynGsW66ZFQ4EBGGVFCpcFNJ7aOFnQC8F76ZFi76sJFCY5SICdj4PA4YADyzDmk44p0VN71RGCPGhP3TI40R14bCt8A4VDklEiZ5fGCXb6Kb88M53AGgoGaU9tw7tX1e4EOtGaL7BT6xaDuo3xr8HH4NB3NT4QR16TC0nAQqAZi0R20iQGxT1uvEdkDWcC94AcLAg67ZSBQH06k0ao7jzEF71Jo6yd5Zo1Mx31GDJd3vMFny9MNBmW1eEBTPCaC0216xe5tw2K62kp1Ld7k4FKNCKtCqD8e5GiJ7nVBfvDt533g666GK2GosEDlGJg2j2Btk8Ci84Q3ggAriF2z0sb2fK1Ui0Hs6aS69oARy3wj3x0Crr0e8ExD8CK1KOAtiG6P3diDafEtxF6K5WjF1y3Vh7Xy7bkGlyBKdEmR5DJDyfBit8U04Wt8pSFgI61MB137FMCZPBn55CABPo
+}

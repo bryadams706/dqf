@@ -1,0 +1,594 @@
+CARTRIDGE dqf.gravity_baseline (layer: 2, kind: "codec", out: "src/music_generators.js", installer: "install_music_generators", inPin: "xx1_spec", outPin: "xx1_code", legacyAlias: "gravityBaseline", rosetta: ["KERNEL", "L01", "S17", "S23"]) {
+  doc {
+    title: "12-Bit Per-Part Gravity Baseline & Twin-Pedal Cartridge (BX1)",
+    summary: "Bijective 12-bit BX1 Per-Part Gravity Baseline Cartridge (24576..28671): defines allowed and encouraged generator dimensions per part, double-kick pedal triplets/gallops, chorus B20 cymbal layering, and interest floor.",
+    in: "12-bit BX1 spec {doubleKickMode, chorusCymbalEnergy, partFreedomLevel, interestFloorMode, generatorMask3}",
+    out: "Per-part allowed/encouraged baseline contracts & 32-bit 1-bit self-healing BX1 patch hex",
+    l1: "Shapes per-part {{mod_tap}} generator freedom, twin-pedal double-kick triplets, and chorus bronze wash without dictating fixed loops.",
+    eq: "code12 = 24576 | doubleKick | (cymbal << 3) | (freedom << 5) | (interest << 7) | (genMask << 9)",
+    l3: "Maintains 4,096-state bijection across [24576..28671] with 32/32 1-bit {{ecc_chiral16}} self-healing.",
+    patch: {
+      prefix: "BX1",
+      base: 24576,
+      span: 4096,
+      fields: [["doubleKickMode", 3], ["chorusCymbalEnergy", 2], ["partFreedomLevel", 2], ["interestFloorMode", 2], ["generatorMask3", 3]]
+    },
+    specRef: "PROC-AUDIO-STUDIO",
+    guards: [
+      "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0 (Worker-safe)",
+      "Maintain 4096-state bijection across [24576..28671] and 32/32 MSB-first 1-bit BX1 healing"
+    ]
+  }
+  uiSpec {
+    socketKind: "music_shaper",
+    title: "BX1 Gravity Baseline & Twin-Kick",
+    patchPrefix: "BX1",
+    controls: [
+      {
+        key: "doubleKickMode",
+        label: "Double-Kick Mode",
+        kind: "select",
+        offset: 0,
+        def: 0,
+        options: [[0, "Auto Twin-Pedal"], [1, "Single Studio Pocket"], [2, "16th Pre-Snare"], [3, "3-Let Triplet Burst"], [4, "Iron Gallop 16ths"], [5, "Ammann 3+3+2"], [6, "Chorus Arena Slam"], [7, "Tribal Tom + Kick"]]
+      },
+      {
+        key: "chorusCymbalEnergy",
+        label: "Chorus Bronze",
+        kind: "select",
+        offset: 1,
+        def: 2,
+        options: [[0, "Single Beat-1 Crash"], [1, "Rich Chorus Bronze"], [2, "Arena Shimmer"], [3, "Cathedral B20 Wash"]]
+      },
+      {
+        key: "partFreedomLevel",
+        label: "Part Freedom",
+        kind: "range",
+        offset: 2,
+        min: 0,
+        max: 3,
+        def: 1
+      },
+      {
+        key: "interestFloorMode",
+        label: "Interest Floor",
+        kind: "range",
+        offset: 3,
+        min: 0,
+        max: 3,
+        def: 2
+      }
+    ]
+  }
+
+  / wedge z2Port = bind("z2.p0_quadrature");
+  / wedge prngPort = bind("dqf.prng_weyl");
+
+  ^ incline DOUBLE_KICK_NAMES_8 : strList (export: true) = ["0 - Auto by Genre (Dynamic Twin-Pedal)", "1 - Single-Pedal Studio Pocket", "2 - Twin-Pedal 16th Pre-Snare Pickups", "3 - Double-Kick Triplet Bursts (3-Let L-R-L)", "4 - Iron Gallop 16ths (1-e-& Drive)", "5 - AMMANN_239 3+3+2 Quasicrystal Twin-Kick", "6 - Chorus-Only Arena Twin-Pedal Slam", "7 - Tribal Tom + Twin-Kick Gladiator"];
+  ^ incline CHORUS_CYMBAL_NAMES_4 : strList (export: true) = ["0 - Single Beat-1 Crash", "1 - Rich Chorus Bronze (Dual Crash + Open-Hat/Ride Sizzle)", "2 - High-Energy Arena Shimmer (Dual Crash + Mid Splash/China + Sizzle)", "3 - Cathedral B20 Wash (Dual Crash + Syncopated Push Crashes)"];
+  ^ incline BASELINE_PRESETS_6 : table (export: true) = [
+    {
+      id: "seattle_dynamic_band",
+      label: "Seattle Dynamic Band (Auto Twin-Kick + Arena Chorus Shimmer + 2426 bps Interest)",
+      spec: { doubleKickMode: 0, chorusCymbalEnergy: 2, partFreedomLevel: 1, interestFloorMode: 2, generatorMask3: 7 }
+    },
+    {
+      id: "double_kick_triplet_driver",
+      label: "Double-Bass Triplet Driver (3-Let L-R-L Twin-Pedal + High Chorus Bronze)",
+      spec: { doubleKickMode: 3, chorusCymbalEnergy: 2, partFreedomLevel: 2, interestFloorMode: 2, generatorMask3: 7 }
+    },
+    {
+      id: "siamese_cymbal_cathedral",
+      label: "Siamese B20 Cathedral (Chorus Twin-Pedal + Cathedral B20 Wash + Tone/FX Morph)",
+      spec: { doubleKickMode: 6, chorusCymbalEnergy: 3, partFreedomLevel: 2, interestFloorMode: 2, generatorMask3: 7 }
+    },
+    {
+      id: "iron_gallop_thrash",
+      label: "Tribal Tom & Twin-Kick Gladiator (2-Head Bessel Toms + 3-Let Kick + Ghost Snare)",
+      spec: { doubleKickMode: 7, chorusCymbalEnergy: 2, partFreedomLevel: 2, interestFloorMode: 3, generatorMask3: 7 }
+    },
+    {
+      id: "prog_aksak_explorer",
+      label: "3+3+2 Quasicrystal Explorer (AMMANN Twin-Kick + High Adventure Jam)",
+      spec: { doubleKickMode: 5, chorusCymbalEnergy: 2, partFreedomLevel: 3, interestFloorMode: 3, generatorMask3: 7 }
+    },
+    {
+      id: "tight_pocket_minimal",
+      label: "Locked Single-Pedal Studio Baseline (Strict Anchor + Standard Crash)",
+      spec: { doubleKickMode: 1, chorusCymbalEnergy: 1, partFreedomLevel: 0, interestFloorMode: 1, generatorMask3: 1 }
+    }
+  ];
+
+  @ anchor datum #@(0, 0) { doubleKickMode: 0, chorusCymbalEnergy: 2, partFreedomLevel: 1, interestFloorMode: 2, generatorMask3: 7 }
+
+  > gradient crc16Bx1 (params: ["word16"], role: "diverge_view", export: false) {
+    = MESH {
+      LET crc = 65535;
+      LET w = (word16 & 65535);
+      FOR b IN 0 ..< 16 {
+        LET bit = ((SHR_U32(w, b) ^ crc) & 1);
+        SET crc = SHR_U32(crc, 1);
+        IF (bit) {
+          SET crc = (crc) ^ (40961);
+        }
+      }
+      RETURN ((crc ^ 46419) & 65535);
+    }
+  }
+  > gradient toHex8Upper (params: ["u32"], role: "diverge_view", export: false) {
+    = MESH {
+      LET h = TO_U32(u32).toString(16).toUpperCase();
+      WHILE_BOUNDED ((h.length < 8), 1048576) {
+        SET h = ("0" + h);
+      }
+      RETURN h;
+    }
+  }
+  > gradient isHex8UpperBx (params: ["s"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!s) || (s.length != 8))) {
+        RETURN false;
+      }
+      FOR i IN 0 ..< 8 {
+        LET cc = s.charCodeAt(i);
+        IF ((!(((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 70))))) {
+          RETURN false;
+        }
+      }
+      RETURN true;
+    }
+  }
+  > gradient decodeBx12OrHex (params: ["codeOrHex"], primary: "decode", role: "diverge_view", export: false) {
+    = MESH {
+      IF ((TYPEOF(codeOrHex) == "string")) {
+        RETURN unpackAndHealPatchHex(codeOrHex).spec;
+      }
+      RETURN decodeBx12(codeOrHex);
+    }
+  }
+  > gradient encodeBx12 (params: ["specIn"], primary: "encode", role: "mesh") {
+    = MESH {
+      LET s = (specIn || {});
+      LET dk = MAX_INT(0, MIN_INT(7, TRUNC_INT(((s.doubleKickMode == undefined) ? 0 : s.doubleKickMode))));
+      LET cy = MAX_INT(0, MIN_INT(3, TRUNC_INT(((s.chorusCymbalEnergy == undefined) ? 2 : s.chorusCymbalEnergy))));
+      LET fr = MAX_INT(0, MIN_INT(3, TRUNC_INT(((s.partFreedomLevel == undefined) ? 1 : s.partFreedomLevel))));
+      LET fl = MAX_INT(0, MIN_INT(3, TRUNC_INT(((s.interestFloorMode == undefined) ? 2 : s.interestFloorMode))));
+      LET gm = MAX_INT(0, MIN_INT(7, TRUNC_INT(((s.generatorMask3 == undefined) ? 7 : s.generatorMask3))));
+      LET bits12 = ((((dk | SHL_I32(cy, 3)) | SHL_I32(fr, 5)) | SHL_I32(fl, 7)) | SHL_I32(gm, 9));
+      RETURN (24576 | (bits12 & 4095));
+    }
+  }
+  > gradient decodeBx12 (params: ["codeIn"], role: "diverge_view") {
+    = MESH {
+      IF (((TYPEOF(codeIn) != "number") || (!IS_SAFE_INT(codeIn)))) {
+        RAISE_RANGE(("dqf.gravity_baseline.decode: expected BX1 word in [24576..28671], got " + STR_VAL(codeIn)));
+      }
+      LET w = TRUNC_INT(codeIn);
+      IF (((w < 24576) || (w >= 28672))) {
+        RAISE_RANGE(("dqf.gravity_baseline.decode: expected BX1 word in [24576..28671], got " + STR_VAL(codeIn)));
+      }
+      LET bits = (w & 4095);
+      LET dk = (bits & 7);
+      LET cy = (SHR_U32(bits, 3) & 3);
+      LET fr = (SHR_U32(bits, 5) & 3);
+      LET fl = (SHR_U32(bits, 7) & 3);
+      LET gm = (SHR_U32(bits, 9) & 7);
+      LET floorBps = ((fl == 0) ? 0 : ((fl == 1) ? 2000 : ((fl == 2) ? 2426 : 3000)));
+      RETURN { code: w, doubleKickMode: dk, doubleKickName: DOUBLE_KICK_NAMES_8[dk], chorusCymbalEnergy: cy, chorusCymbalName: CHORUS_CYMBAL_NAMES_4[cy], partFreedomLevel: fr, interestFloorMode: fl, interestFloorBps: floorBps, generatorMask3: gm };
+    }
+  }
+  > gradient packPatchHex (params: ["codeOrSpec"], role: "diverge_view") {
+    = MESH {
+      LET code16 = ((TYPEOF(codeOrSpec) == "number") ? TRUNC_INT(codeOrSpec) : encodeBx12(codeOrSpec));
+      CALL decodeBx12(code16);
+      LET tag = crc16Bx1(code16);
+      LET u32 = TO_U32((SHL_I32((code16 & 65535), 16) | (tag & 65535)));
+      RETURN ("BX1" + toHex8Upper(u32));
+    }
+  }
+  > gradient unpackAndHealPatchHex (params: ["rawHex"], role: "diverge_view") {
+    = MESH {
+      LET clean = STR_VAL((rawHex || "")).trim().toUpperCase();
+      IF ((clean.slice(0, 2) == "0X")) {
+        SET clean = clean.slice(2);
+      }
+      IF ((clean.indexOf("BX1") == 0)) {
+        SET clean = clean.slice(3);
+      }
+      IF ((!isHex8UpperBx(clean))) {
+        RAISE_ERR("BX1 patch expected BX1 + 8 hex digits");
+      }
+      LET u32 = TO_U32(PARSE_INT16(clean));
+      LET w0 = (SHR_U32(u32, 16) & 65535);
+      LET t0 = (u32 & 65535);
+      IF ((((w0 >= 24576) && (w0 < 28672)) && (crc16Bx1(w0) == t0))) {
+        LET d0 = decodeBx12(w0);
+        RETURN { ok: true, valid: 1, healed: false, healedBit: -1, flippedBit: -1, code: w0, spec: d0, decoded: d0, hex: ("BX1" + toHex8Upper(u32)) };
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mask = TO_U32(SHL_I32(1, (31 - bit)));
+        LET cand = TO_U32((u32 ^ mask));
+        LET cw = (SHR_U32(cand, 16) & 65535);
+        LET ct = (cand & 65535);
+        IF ((((cw >= 24576) && (cw < 28672)) && (crc16Bx1(cw) == ct))) {
+          LET dc = decodeBx12(cw);
+          RETURN { ok: true, valid: 1, healed: true, healedBit: bit, flippedBit: bit, code: cw, spec: dc, decoded: dc, hex: ("BX1" + toHex8Upper(cand)) };
+        }
+      }
+      RAISE_ERR("Unrecoverable multi-bit corruption in BX1 patch hex");
+    }
+  }
+  > gradient getPresetById (params: ["pid"], role: "diverge_view") {
+    = MESH {
+      FOR i IN 0 ..< BASELINE_PRESETS_6.length {
+        IF ((BASELINE_PRESETS_6[i].id == pid)) {
+          RETURN BASELINE_PRESETS_6[i];
+        }
+      }
+      RETURN BASELINE_PRESETS_6[0];
+    }
+  }
+  > gradient getPartBaselineContract (params: ["codeOrSpec", "partName"], role: "diverge_view") {
+    = MESH {
+      LET cfg = ((TYPEOF(codeOrSpec) == "number") ? decodeBx12(codeOrSpec) : decodeBx12(encodeBx12(codeOrSpec)));
+      LET p = STR_VAL((partName || "lead"));
+      LET frScale = (5858 + (cfg.partFreedomLevel * 1380));
+      LET allowRhy = ((cfg.generatorMask3 & 1) != 0);
+      LET allowTon = ((cfg.generatorMask3 & 2) != 0);
+      LET allowArr = ((cfg.generatorMask3 & 4) != 0);
+      IF ((p == "drum")) {
+        RETURN { part: "drum", allowDoubleKick: (allowRhy && (cfg.doubleKickMode != 1)), allowChorusCymbalLayer: (allowRhy && (cfg.chorusCymbalEnergy > 0)), allowFillGenerator: allowArr, encouragedSyncopationBps: MIN_INT(10000, TRUNC_DIV((frScale * 72), 100)) };
+      }
+      IF ((p == "bass")) {
+        RETURN { part: "bass", allowWalkupPassing: (allowRhy && (cfg.partFreedomLevel >= 1)), allowOctavePop: (allowRhy && (cfg.partFreedomLevel >= 2)), lockKickDownbeatBps: (10000 - (cfg.partFreedomLevel * 800)), encouragedMotionBps: MIN_INT(10000, TRUNC_DIV((frScale * 58), 100)) };
+      }
+      IF ((p == "rhythm")) {
+        RETURN { part: "rhythm", allowLetRingArp: allowArr, allow8BarChugRiser: allowArr, allowToneFxMorph: allowTon, encouragedAccentBps: MIN_INT(10000, TRUNC_DIV((frScale * 78), 100)) };
+      }
+      RETURN { part: "lead", allowToneFxMorph: allowTon, allowRegisterLift: allowArr, allowGraceFlare: (allowRhy && (cfg.partFreedomLevel >= 1)), encouragedHookGravityBps: (8200 - (cfg.partFreedomLevel * 600)) };
+    }
+  }
+
+  ! breaker verify_gravity_baseline {
+    runtime_checks {
+      FOR c IN 24576 ..< 28672 {
+        ASSERT(!((encodeBx12(decodeBx12(c)) != c)));
+      }
+      LET sample = encodeBx12(BASELINE_PRESETS_6[1].spec);
+      LET hx = packPatchHex(sample);
+      LET rawU = TO_U32(PARSE_INT16(hx.slice(3)));
+      FOR b IN 0 ..< 32 {
+        LET bad = ("BX1" + toHex8Upper(TO_U32((rawU ^ TO_U32(SHL_I32(1, (31 - b)))))));
+        LET h = unpackAndHealPatchHex(bad);
+        ASSERT(!((((!h.healed) || (h.healedBit != b)) || (h.hex != hx))));
+      }
+      LET dc = getPartBaselineContract(sample, "drum");
+      ASSERT(BOOL_VAL(((dc && dc.allowDoubleKick) && dc.allowChorusCymbalLayer)));
+    }
+  }
+}
+
+CARTRIDGE dqf.part_generators (layer: 3, kind: "stepper", inPin: "part_gen_frame", outPin: "part_gen_frame", legacyAlias: "partGenerators", rosetta: ["KERNEL", "L02", "S17", "S38"]) {
+  doc {
+    summary: "10-dimension reversible zero-float studio generator suite (Rhythm, Tone+FX, Percussive/Double-Kick Triplets/Chorus Cymbals, Arrangement, Fill, Accent, TimeSig, Key, Progression, Tempo) governed by BX1 per-part gravity baselines.",
+    in: "32-bit Weyl generator seed + BX1 baseline code + section/genre context",
+    out: "Deterministic zero-float generator schedules, DX1/FX1 tone morphs, twin-pedal double-kick triplet bursts & chorus cymbal energy layers",
+    specRef: "PROC-AUDIO-STUDIO",
+    guards: [
+      "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0 (Worker-safe)",
+      "Invertible stepRev(stepFwd(seed)) === seed via dqf.prng_weyl across all 32-bit states"
+    ]
+  }
+
+  / wedge z2Port = bind("z2.p0_quadrature");
+  / wedge prngPort = bind("dqf.prng_weyl");
+  / wedge l02Port = bind("dqf.l02_tape");
+  / wedge bxPort = bind("dqf.gravity_baseline");
+
+  ^ incline SAMPLE_RATE : int[48000..48000] = 48000;
+  ^ incline INT24_MAX : int[8388607..8388607] = 8388607;
+  ^ incline CEIL_SQ53 : int[94906265..94906265] = 94906265;
+  ^ incline STUDIO_KEYS_17 : intList = [110, 117, 124, 132, 139, 147, 156, 165, 176, 185, 198, 208, 220, 234, 264, 297, 440];
+  ^ incline METERS_6 : strList = ["4_4", "3_4", "6_8", "7_8", "5_4", "12_8"];
+
+  @ anchor datum #@(0, 0) 2654435769
+
+  > gradient genRhythm (params: ["seedU32", "barLenIn", "freedomIn"], role: "diverge_view") {
+    = MESH {
+      LET h = prngPort.ops.mixU32(TO_U32(seedU32));
+      LET barLen = MAX_INT(4, MIN_INT(16, TRUNC_INT((barLenIn || 8))));
+      LET fr = MAX_INT(0, MIN_INT(3, TRUNC_INT(((freedomIn == undefined) ? 1 : freedomIn))));
+      LET pocket8 = (((SHR_U32(h, 3) & 126) | 129) & 255);
+      IF ((fr == 0)) {
+        SET pocket8 = 181;
+      }
+      LET amm = prngPort.ops.buildAmmannWord((2 + (fr & 1)));
+      LET accentMask = 1;
+      FOR p IN 1 ..< barLen {
+        IF (amm[((p + (h & 7)) % amm.length)]) {
+          SET accentMask = (accentMask) | (SHL_I32(1, p));
+        }
+      }
+      RETURN { pocket8: pocket8, accentMask: accentMask, syncopateBass: BOOL_VAL(((fr >= 1) && ((SHR_U32(h, 11) & 1) == 1))) };
+    }
+  }
+  > gradient genTone (params: ["seedU32", "baseDistCode13", "baseFxCode12", "secKindIn", "bxCode12"], role: "diverge_view") {
+    = MESH {
+      LET bx = bxPort.ops.decodeBx12((((bxCode12 >= 24576) && (bxCode12 < 28672)) ? bxCode12 : 25488));
+      LET dCode = (((baseDistCode13 >= 4096) && (baseDistCode13 < 8192)) ? TRUNC_INT(baseDistCode13) : 7082);
+      LET fCode = (((baseFxCode12 >= 8192) && (baseFxCode12 < 10240)) ? TRUNC_INT(baseFxCode12) : 9013);
+      IF (((bx.generatorMask3 & 2) == 0)) {
+        RETURN { distCode13: dCode, fxCode12: fCode, phaserMode: 0 };
+      }
+      LET sec = STR_VAL((secKindIn || "verse1"));
+      LET h = prngPort.ops.mixU32(TO_U32((seedU32 ^ 1513922103)));
+      LET dBits = (dCode & 4095);
+      LET topo = (dBits & 7);
+      LET drv = (SHR_U32(dBits, 3) & 7);
+      LET mid = (SHR_U32(dBits, 6) & 3);
+      LET cab = (SHR_U32(dBits, 8) & 3);
+      LET cmp = (SHR_U32(dBits, 10) & 3);
+      LET fBits = (fCode & 2047);
+      LET cho = (fBits & 3);
+      LET dlySub = (SHR_U32(fBits, 2) & 7);
+      LET dlyMix = (SHR_U32(fBits, 5) & 3);
+      LET lim = (SHR_U32(fBits, 7) & 3);
+      LET rtg = (SHR_U32(fBits, 9) & 3);
+      IF ((((sec == "intro") || (sec == "verse1")) || (sec == "breakdown"))) {
+        SET drv = MIN_INT(2, drv);
+        IF (((cho == 0) && (bx.partFreedomLevel >= 1))) {
+          SET cho = (1 + (h & 1));
+        }
+      } ELIF (((sec == "bridge") || (sec == "climax"))) {
+        SET drv = MIN_INT(7, (drv + 1));
+        SET mid = MIN_INT(3, (mid + 1));
+        IF (((dlySub == 0) && (bx.partFreedomLevel >= 1))) {
+          SET dlySub = 5;
+          SET dlyMix = 1;
+        }
+      } ELIF ((sec.indexOf("chorus") == 0)) {
+        SET drv = MAX_INT(4, drv);
+        SET cmp = MAX_INT(2, cmp);
+      }
+      LET nextDist = (4096 | ((((topo | SHL_I32(drv, 3)) | SHL_I32(mid, 6)) | SHL_I32(cab, 8)) | SHL_I32(cmp, 10)));
+      LET nextFx = (8192 | ((((cho | SHL_I32(dlySub, 2)) | SHL_I32(dlyMix, 5)) | SHL_I32(lim, 7)) | SHL_I32(rtg, 9)));
+      LET phaserM = (((sec == "bridge") && (bx.partFreedomLevel >= 2)) ? (1 + (h & 1)) : 0);
+      RETURN { distCode13: nextDist, fxCode12: nextFx, phaserMode: phaserM };
+    }
+  }
+  > gradient genPercussiveBarPlan (params: ["optsIn"], role: "diverge_view") {
+    = MESH {
+      LET o = (optsIn || {});
+      LET bx = ((((TYPEOF(o.baselineCode12) == "number") && (o.baselineCode12 >= 24576)) && (o.baselineCode12 < 28672)) ? bxPort.ops.decodeBx12(o.baselineCode12) : bxPort.ops.decodeBx12(25488));
+      LET barPulses = MAX_INT(4, TRUNC_INT((o.barPulses || 8)));
+      LET barIdx = MAX_INT(0, TRUNC_INT((o.barIdx || 0)));
+      LET sec = STR_VAL((o.secKind || "verse1"));
+      LET isLoud = BOOL_VAL(o.isLoud);
+      LET isSecEntry = BOOL_VAL(o.isSecEntry);
+      LET isBarEnd = BOOL_VAL((o.isFillBar || ((barIdx & 3) == 3)));
+      LET gid = STR_VAL((o.genreId || "grunge_seattle"));
+      LET bpm = MAX_INT(40, MIN_INT(800, TRUNC_INT((o.bpm || 124))));
+      LET dkMode = bx.doubleKickMode;
+      IF (((bx.generatorMask3 & 1) == 0)) {
+        SET dkMode = 1;
+      } ELIF ((dkMode == 0)) {
+        IF (((((((!isLoud) || (sec == "intro")) || (sec == "verse1")) || (sec == "verse2")) || (sec == "prechorus")) || (sec == "breakdown"))) {
+          SET dkMode = 1;
+        } ELIF ((gid == "grunge_sludge")) {
+          SET dkMode = ((((sec == "bridge") || (sec == "climax")) || (sec == "chorus3")) ? (((barIdx & 1) == 0) ? 3 : 4) : 2);
+        } ELIF ((gid == "grunge_odd7")) {
+          SET dkMode = ((((sec == "bridge") || (sec == "climax")) || (sec == "chorus3")) ? 5 : 1);
+        } ELIF ((((gid == "staind_baritone") || (gid == "apc_duplex12")) && (((sec == "climax") || (sec == "bridge")) || ((sec == "chorus3") && isBarEnd)))) {
+          SET dkMode = 6;
+        } ELSE {
+          SET dkMode = 1;
+        }
+      } ELIF (((dkMode == 6) && (!isLoud))) {
+        SET dkMode = 1;
+      }
+      LET doubleKickHits = [];
+      LET barIn4 = (barIdx & 3);
+      LET allowKickTriplet = (bpm <= 148);
+      IF (((dkMode > 1) && (bpm <= 210))) {
+        LET midSnareP = TRUNC_DIV(barPulses, 2);
+        LET lateSnareP = MAX_INT(2, (barPulses - 2));
+        IF (((dkMode == 2) || (dkMode == 7))) {
+          LET preP = MAX_INT(1, (lateSnareP - 1));
+          IF (((barIn4 == 0) || (barIn4 == 2))) {
+            CALL doubleKickHits.push({ relPulse: 0, subNumer: 1, subDenom: 2, rightFoot: true, velPct: (isLoud ? 57 : 48) });
+            CALL doubleKickHits.push({ relPulse: preP, subNumer: 1, subDenom: 2, rightFoot: true, velPct: (isLoud ? 56 : 47) });
+          } ELIF (((barIn4 == 3) || isBarEnd)) {
+            CALL doubleKickHits.push({ relPulse: MAX_INT(1, (barPulses - 2)), subNumer: 1, subDenom: 2, rightFoot: true, velPct: 56 });
+            CALL doubleKickHits.push({ relPulse: (barPulses - 1), subNumer: 0, subDenom: 2, rightFoot: false, velPct: 59 });
+            CALL doubleKickHits.push({ relPulse: (barPulses - 1), subNumer: 1, subDenom: 2, rightFoot: true, velPct: 62 });
+          } ELSE {
+            CALL doubleKickHits.push({ relPulse: preP, subNumer: 1, subDenom: 2, rightFoot: true, velPct: (isLoud ? 54 : 46) });
+          }
+        }
+        IF (((dkMode == 3) || (dkMode == 7))) {
+          IF (((!allowKickTriplet) || (((barIn4 == 2) && (dkMode == 3)) && (barPulses >= 8)))) {
+            CALL doubleKickHits.push({ relPulse: 0, subNumer: 1, subDenom: 2, rightFoot: true, velPct: 58 });
+            CALL doubleKickHits.push({ relPulse: 1, subNumer: 0, subDenom: 2, rightFoot: false, velPct: 60 });
+            CALL doubleKickHits.push({ relPulse: 1, subNumer: 1, subDenom: 2, rightFoot: true, velPct: 57 });
+          } ELSE {
+            LET tripP = (isBarEnd ? MAX_INT(1, (barPulses - 2)) : MAX_INT(1, (midSnareP - 1)));
+            CALL doubleKickHits.push({ relPulse: tripP, subNumer: 0, subDenom: 3, rightFoot: false, velPct: (isLoud ? 62 : 54) });
+            CALL doubleKickHits.push({ relPulse: tripP, subNumer: 1, subDenom: 3, rightFoot: true, velPct: (isLoud ? 57 : 49) });
+            CALL doubleKickHits.push({ relPulse: tripP, subNumer: 2, subDenom: 3, rightFoot: false, velPct: (isLoud ? 60 : 52) });
+          }
+          IF ((((allowKickTriplet && (dkMode == 7)) && (barPulses >= 8)) && ((barIdx & 1) == 1))) {
+            LET tripP2 = (barPulses - 1);
+            CALL doubleKickHits.push({ relPulse: tripP2, subNumer: 1, subDenom: 3, rightFoot: true, velPct: 58 });
+            CALL doubleKickHits.push({ relPulse: tripP2, subNumer: 2, subDenom: 3, rightFoot: false, velPct: 61 });
+          }
+        } ELIF ((dkMode == 4)) {
+          LET galSlots = ((barPulses >= 8) ? ((barIn4 == 3) ? [0, 3, 5, 7] : [0, 3, 5]) : [0, MAX_INT(1, (barPulses - 2))]);
+          FOR gi IN 0 ..< galSlots.length {
+            LET gp = galSlots[gi];
+            IF ((gp < barPulses)) {
+              CALL doubleKickHits.push({ relPulse: gp, subNumer: 1, subDenom: 2, rightFoot: true, velPct: 55 });
+            }
+          }
+        } ELIF ((dkMode == 5)) {
+          LET ammW = prngPort.ops.AMMANN_239;
+          FOR ap IN 0 ..< barPulses {
+            IF ((ammW[(((barIdx * barPulses) + ap) % 32)] && ((ap % 3) == 1))) {
+              IF (allowKickTriplet) {
+                CALL doubleKickHits.push({ relPulse: ap, subNumer: 1, subDenom: 3, rightFoot: true, velPct: 55 });
+                CALL doubleKickHits.push({ relPulse: ap, subNumer: 2, subDenom: 3, rightFoot: false, velPct: 58 });
+              } ELSE {
+                CALL doubleKickHits.push({ relPulse: ap, subNumer: 1, subDenom: 2, rightFoot: true, velPct: 56 });
+              }
+            }
+          }
+        } ELIF (((dkMode == 6) && isLoud)) {
+          LET chTripP = (barPulses - 1);
+          IF ((allowKickTriplet && (isBarEnd || (barIn4 == 3)))) {
+            CALL doubleKickHits.push({ relPulse: chTripP, subNumer: 1, subDenom: 3, rightFoot: true, velPct: 58 });
+            CALL doubleKickHits.push({ relPulse: chTripP, subNumer: 2, subDenom: 3, rightFoot: false, velPct: 62 });
+          } ELIF ((isBarEnd || ((barIdx & 1) == 1))) {
+            CALL doubleKickHits.push({ relPulse: chTripP, subNumer: 1, subDenom: 2, rightFoot: true, velPct: 56 });
+          }
+        }
+      }
+      LET cyEnergy = (((bx.generatorMask3 & 1) != 0) ? bx.chorusCymbalEnergy : 0);
+      LET dualEntryCrash = BOOL_VAL(((isLoud && isSecEntry) && (cyEnergy >= 1)));
+      LET extraCymbalHits = [];
+      LET chorusSizzleMode = "standard";
+      IF ((isLoud && (cyEnergy >= 1))) {
+        SET chorusSizzleMode = (((((sec == "chorus2") || (sec == "chorus3")) || (sec == "climax")) || (cyEnergy == 3)) ? "ride_and_open_shimmer" : "sloshy_open_hats");
+        IF ((((cyEnergy >= 2) && (!isSecEntry)) && ((barIdx & 3) == 2))) {
+          CALL extraCymbalHits.push({ relPulse: 0, kind: "crash_accent", velPct: 48 });
+        }
+        IF ((((cyEnergy == 3) && (barPulses >= 8)) && ((barIdx & 1) == 1))) {
+          CALL extraCymbalHits.push({ relPulse: MIN_INT((barPulses - 2), 5), kind: "crash_accent", velPct: 44 });
+        }
+      }
+      LET tribalTomHits = [];
+      LET useTribalPocket = BOOL_VAL(((bpm <= 148) && (((dkMode == 7) && (!isLoud)) || ((dkMode == 5) && (sec == "breakdown")))));
+      IF (useTribalPocket) {
+        CALL tribalTomHits.push({ relPulse: MIN_INT((barPulses - 1), 3), subNumer: 0, subDenom: 1, kind: "tom_lo", velPct: 46 });
+        IF (((barPulses >= 8) && ((barIdx & 1) == 1))) {
+          CALL tribalTomHits.push({ relPulse: 7, subNumer: 0, subDenom: 1, kind: "tom_mid", velPct: 44 });
+        }
+      } ELIF ((((((((((dkMode == 1) && ((bx.generatorMask3 & 1) != 0)) && (bpm <= 164)) && (barPulses >= 7)) && (!o.isFillBar)) && (sec != "intro")) && (sec != "outro")) && (gid != "synth_outrun")) && (gid != "chip_arcade"))) {
+        IF (((barIn4 == 0) || (barIn4 == 2))) {
+          IF (((bpm <= 152) && (isLoud || (barIn4 == 2)))) {
+            CALL tribalTomHits.push({ relPulse: 1, subNumer: 1, subDenom: 2, kind: "kick", velPct: (isLoud ? 52 : 44) });
+          } ELSE {
+            CALL tribalTomHits.push({ relPulse: 1, subNumer: 1, subDenom: 2, kind: "ghost", velPct: (isLoud ? 30 : 26) });
+          }
+        } ELSE {
+          CALL tribalTomHits.push({ relPulse: 3, subNumer: 1, subDenom: 2, kind: "ghost", velPct: (isLoud ? 32 : 27) });
+        }
+      }
+      RETURN { doubleKickMode: dkMode, doubleKickHits: doubleKickHits, tribalTomHits: tribalTomHits, dualEntryCrash: dualEntryCrash, chorusSizzleMode: chorusSizzleMode, extraCymbalHits: extraCymbalHits };
+    }
+  }
+  > gradient genArrangement (params: ["seedU32", "secKindIn", "freedomIn"], role: "diverge_view") {
+    = MESH {
+      LET h = prngPort.ops.mixU32(TO_U32((seedU32 ^ 2246822519)));
+      LET fr = MAX_INT(0, MIN_INT(3, TRUNC_INT(((freedomIn == undefined) ? 1 : freedomIn))));
+      LET sec = STR_VAL((secKindIn || "verse1"));
+      LET arpMode = ((sec == "breakdown") ? 3 : ((fr == 0) ? 1 : (1 + (h % 6))));
+      RETURN { verseArpMode: arpMode, phraseArc8Mode: ((fr >= 2) ? 2 : 0), chugBuildLevel: MIN_INT(3, (1 + fr)) };
+    }
+  }
+  > gradient genFill (params: ["seedU32", "secIdx", "totalSecs", "leadsIntoLoud"], role: "diverge_view") {
+    = MESH {
+      LET h = prngPort.ops.mixU32(TO_U32((seedU32 + (secIdx * 2654435769))));
+      IF ((((secIdx + 2) >= totalSecs) && leadsIntoLoud)) {
+        RETURN 7;
+      }
+      LET loudPool = [0, 4, 5, 1, 3, 7];
+      LET midPool = [6, 2, 4, 0];
+      RETURN (leadsIntoLoud ? loudPool[(h % loudPool.length)] : midPool[(h % midPool.length)]);
+    }
+  }
+  > gradient genAccent (params: ["seedU32", "barPulses", "timeSigIn"], role: "diverge_view") {
+    = MESH {
+      LET len = MAX_INT(4, TRUNC_INT((barPulses || 8)));
+      LET ts = STR_VAL((timeSigIn || "4_4"));
+      LET curveQ10 = [];
+      FOR p IN 0 ..< len {
+        LET isStrong = ((p == 0) || ((ts == "7_8") ? ((p == 3) || (p == 5)) : ((ts == "6_8") ? (p == 3) : (((p & 3) == 0) || (p == 3)))));
+        CALL curveQ10.push((isStrong ? 980 : (((p & 1) == 0) ? 860 : 770)));
+      }
+      RETURN curveQ10;
+    }
+  }
+  > gradient genTimeSig (params: ["seedU32", "genreDrumGroove", "freedomIn"], role: "diverge_view") {
+    = MESH {
+      IF ((genreDrumGroove == 6)) {
+        RETURN "12_8";
+      }
+      IF ((genreDrumGroove == 3)) {
+        RETURN "7_8";
+      }
+      LET fr = MAX_INT(0, MIN_INT(3, TRUNC_INT((freedomIn || 0))));
+      IF ((fr <= 1)) {
+        RETURN "4_4";
+      }
+      LET h = prngPort.ops.mixU32(TO_U32(seedU32));
+      RETURN METERS_6[(h % ((fr == 2) ? 4 : METERS_6.length))];
+    }
+  }
+  > gradient genKey (params: ["seedU32", "lowBaritone"], role: "diverge_view") {
+    = MESH {
+      LET h = prngPort.ops.mixU32(TO_U32(seedU32));
+      LET pool = (lowBaritone ? STUDIO_KEYS_17.slice(0, 7) : STUDIO_KEYS_17.slice(3, 13));
+      RETURN pool[(h % pool.length)];
+    }
+  }
+  > gradient genProgression (params: ["seedU32"], role: "diverge_view") {
+    = MESH {
+      LET h = prngPort.ops.mixU32(TO_U32((seedU32 ^ 3266489917)));
+      LET a = (-((h & 31) + 7));
+      LET b = (((SHR_U32(h, 6) & 1) ? 1 : -1) * ((SHR_U32(h, 7) & 23) + 5));
+      IF ((ABS_INT(a) == ABS_INT(b))) {
+        SET a -= 2;
+      }
+      LET tr = l02Port.ops.encodeFull(a, b, false);
+      RETURN { seed: [a, b], lRad: tr.lRad };
+    }
+  }
+  > gradient genTempo (params: ["seedU32", "baseBpmIn", "freedomIn"], role: "diverge_view") {
+    = MESH {
+      LET base = MAX_INT(40, MIN_INT(800, TRUNC_INT((baseBpmIn || 124))));
+      LET fr = MAX_INT(0, MIN_INT(3, TRUNC_INT((freedomIn || 1))));
+      LET h = prngPort.ops.mixU32(TO_U32((seedU32 ^ 668265263)));
+      LET span = (fr * 8);
+      LET delta = ((span > 0) ? ((h % ((span * 2) + 1)) - span) : 0);
+      RETURN MAX_INT(40, MIN_INT(800, (base + delta)));
+    }
+  }
+  > gradient stepPartGenFwd (params: ["u32"], primary: "stepFwd", role: "mesh", export: false) {
+    = MESH {
+      RETURN prngPort.stepFwd(TO_U32(u32));
+    }
+  }
+  > gradient stepPartGenRev (params: ["u32"], primary: "stepRev", role: "diverge_view", export: false) {
+    = MESH {
+      RETURN prngPort.stepRev(TO_U32(u32));
+    }
+  }
+
+  ! breaker verify_part_generators {
+    runtime_checks {
+      LET s0 = 2654435769;
+      LET s1 = prngPort.stepFwd(s0);
+      ASSERT(!((prngPort.stepRev(s1) != s0)));
+      LET bxTrip = bxPort.ops.encodeBx12({ doubleKickMode: 3, chorusCymbalEnergy: 2, partFreedomLevel: 2, interestFloorMode: 2, generatorMask3: 7 });
+      LET pPlan = genPercussiveBarPlan({ baselineCode12: bxTrip, barPulses: 8, barIdx: 3, secKind: "chorus1", isLoud: true, isSecEntry: true, bpm: 124 });
+      LET hasTriplet = false;
+      FOR i IN 0 ..< pPlan.doubleKickHits.length {
+        IF ((pPlan.doubleKickHits[i].subDenom == 3)) {
+          SET hasTriplet = true;
+        }
+      }
+      LET tMorph = genTone(s1, 7082, 9013, "bridge", bxTrip);
+      ASSERT(BOOL_VAL(((((((((((hasTriplet && pPlan.dualEntryCrash) && (tMorph.distCode13 >= 4096)) && (tMorph.distCode13 < 8192)) && (tMorph.fxCode12 >= 8192)) && (tMorph.fxCode12 < 10240)) && (genKey(s1, true) >= 110)) && (genTempo(s1, 124, 2) >= 40)) && (SAMPLE_RATE == 48000)) && (INT24_MAX == 8388607)) && (CEIL_SQ53 == 94906265))));
+    }
+  }
+  SEAL LEN:30119 | BLK:256 | CRC16:0xF403 | F257:77 | F65537:58497 | ECC62:DztEOACuv8bL6wC0pX5MZ9eB6qP9aq2US6yq3WI32p0oWGESGcqBuG40c9U68T59AZ7uZAGo7lE3CpBiK4VL4eu1QQ1euB9r6SBGtb2FV1LpH215v9EYYGot003FMT7gKDXL1M17GMCVp0cR0PGATn2LJ2Sw3AZ5hQCks2JO14tESE7k53eLBI37sUFioB218Za2PS0SvE723ZK43pD9HBHk6qr0rV0Tm0vtEWsDav9EP70T6zlD3e2OqF6JB3u7km6BT41ACRb3uX1nFFkyFy4E4m5KS76e6vRBYE9lMBYfCIcCp33z82uK6FA3ja1BhAu1Dtg24u5BU4ix93DFA7Eto67D61wEnp
+}

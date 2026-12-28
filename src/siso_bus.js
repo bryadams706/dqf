@@ -2453,6 +2453,287 @@
   root.DQF.install_siso_bus = install_siso_bus;
   root.DQF.createDQF = createDQF;
 
+  // ---- Zero-Closure Modular Worker Bootstrap & DQFCore Bridge ----
+  function getCoreInstallers() {
+    var D = root.DQF;
+    if (D && Array.isArray(D.installers) && D.installers.length > 0) {
+      return D.installers.filter(function (fn) {
+        return fn.name !== "install_ui_studio";
+      });
+    }
+    return [install_siso_bus];
+  }
+
+  function buildCoreKernelSource(targetGlobalExpr) {
+    var tgt = targetGlobalExpr || "self";
+    var list = getCoreInstallers();
+    var lines = ["var __dqfObj = " + tgt + ".DQF || {}; " + tgt + ".DQF = __dqfObj;"];
+    for (var i = 0; i < list.length; i++) {
+      lines.push("(" + list[i].toString() + ")(__dqfObj);");
+    }
+    return lines.join("\n");
+  }
+
+  function installCoreKernel(env) {
+    var target = env || root;
+    var dObj = target.DQF || {};
+    target.DQF = dObj;
+    var list = getCoreInstallers();
+    for (var i = 0; i < list.length; i++) list[i](dObj);
+    return dObj;
+  }
+
+  function fmtScaled2IntCore(num, den) {
+    var scaled = Math.trunc((num * 100 + Math.trunc(den / 2)) / Math.max(1, den));
+    return Math.trunc(scaled / 100) + "." + String(scaled % 100).padStart(2, "0");
+  }
+
+  function fmtScaled1IntCore(num, den) {
+    var scaled = Math.trunc((num * 10 + Math.trunc(den / 2)) / Math.max(1, den));
+    return Math.trunc(scaled / 10) + "." + String(scaled % 10);
+  }
+
+  function buildCoreWorkerSource(expInstallerFn) {
+    return (
+      '"use strict";\n' +
+      buildCoreKernelSource("self") + '\n' +
+      (expInstallerFn ? '(' + expInstallerFn.toString() + ')(self.DQF);\n' : '') +
+      '(function(){\n' +
+      '  var D = self.DQF;\n' +
+      '  self.onmessage = function(e){\n' +
+      '    var d = e.data || {}, taskId = d.taskId;\n' +
+      '    try {\n' +
+      '      if (d.cmd === "ping") { self.postMessage({ type: "done", taskId: taskId, result: { ok: true } }); return; }\n' +
+      '      if (d.cmd === "build_sieve") {\n' +
+      '        var t0 = Date.now(), pk = D.getCyc24RootPack(d.limit);\n' +
+      '        self.postMessage({ type: "done", taskId: taskId, result: { limit: pk.limit, count: pk.count, ms: Date.now() - t0, pack: pk.data.slice(0, pk.count * 5) } });\n' +
+      '        return;\n' +
+      '      }\n' +
+      '      if (d.cmd === "inject_sieve") { D.injectSharedCyc24Pack(d.limit, d.pack); self.postMessage({ type: "done", taskId: taskId, result: { ok: true } }); return; }\n' +
+      '      if (d.cmd === "call") {\n' +
+      '        var lastP = Date.now();\n' +
+      '        D.setWorkerHook(function(step, mrs, sec, ringMasks){\n' +
+      '          var now = Date.now();\n' +
+      '          if (now - lastP >= 38) { lastP = now; self.postMessage({ type: "prog", taskId: taskId, step: step, mrs: mrs, sec: sec, ringMasks: ringMasks || null }); }\n' +
+      '        });\n' +
+      '        var res = D[d.fn].apply(D, d.args || []);\n' +
+      '        D.setWorkerHook(null);\n' +
+      '        self.postMessage({ type: "done", taskId: taskId, result: res });\n' +
+      '        return;\n' +
+      '      }\n' +
+      '      if (d.cmd === "upgrade_bpsw") {\n' +
+      '        var tu = Date.now(), okU = D.certifyPrime(D.zFromDec(d.primeStr), false);\n' +
+      '        self.postMessage({ type: "done", taskId: taskId, result: { ok: okU, ms: Date.now() - tu } });\n' +
+      '        return;\n' +
+      '      }\n' +
+      '      if (d.cmd === "decode_wire") {\n' +
+      '        var rawW = D.hexToBytes(d.hex);\n' +
+      '        if (rawW[0] === 0x03 && rawW[rawW.length - 1] === 0x9E) {\n' +
+      '          var m3 = D.decodeMersenneMode3(rawW);\n' +
+      '          var ratio10 = Math.trunc((m3.exponent * 10) / Math.max(1, m3.payloadBits));\n' +
+      '          self.postMessage({ type: "done", taskId: taskId, result: { text: "[MODE-3 MERSENNE VERIFIED ✓]\\nExponent P : " + m3.exponent.toLocaleString() + " (~" + m3.approxDigits.toLocaleString() + " digits)\\nPayload    : " + m3.payloadBits + " bits (" + Math.trunc(ratio10 / 10) + "." + (ratio10 % 10) + ":1)" } });\n' +
+      '          return;\n' +
+      '        }\n' +
+      '        var dec = null, lErr = null;\n' +
+      '        for (var s = 0; s < 16; s++) { try { dec = D.decodeDescriptor(rawW, s); break; } catch (ex) { if (s === 0) lErr = ex; } }\n' +
+      '        if (!dec) throw (lErr || new Error("Chiral16 Mismatch"));\n' +
+      '        var cOk = D.certifyPrime(dec.prime, dec.targetBits >= 4096);\n' +
+      '        self.postMessage({ type: "done", taskId: taskId, result: { text: "[STATELESS WIRE & CHIRAL16 VERIFIED ✓]\\nFrame   : " + dec.frameType + "\\nSize    : " + dec.targetBits + " bits | Step t = " + dec.tStep + "\\nTag16   : 0x" + dec.tag16.toString(16).padStart(4, "0").toUpperCase() + " | Certified Prime: " + cOk + "\\nPrime p : " + dec.prime.toString(10) } });\n' +
+      '        return;\n' +
+      '      }\n' +
+      '      if (d.cmd === "heal_wire") {\n' +
+      '        var h = D.healSisoWireBlob(new Uint8Array(d.bytes));\n' +
+      '        self.postMessage({ type: "done", taskId: taskId, result: { healedHex: D.bytesToHex(h.healedBytes), flippedByte: h.flippedByte, flippedBit: h.flippedBit } });\n' +
+      '        return;\n' +
+      '      }\n' +
+      '      throw new Error("Unknown cmd: " + d.cmd);\n' +
+      '    } catch (err) {\n' +
+      '      D.setWorkerHook(null);\n' +
+      '      self.postMessage({ type: "err", taskId: taskId, error: err && err.message ? err.message : String(err) });\n' +
+      '    }\n' +
+      '  };\n' +
+      '})();\n'
+    );
+  }
+
+  function createCoreVaultManager() {
+    var D = root.DQF;
+    var storePort = (D && typeof D.bindPort === "function") ? D.bindPort("dqf.prime_vault", "host.storage", true) : null;
+    var vault = [], logMode = "all_runs", seq = 0;
+    function syncFromStorage() {
+      if (storePort && storePort.ops) {
+        var savedList = storePort.ops.get("dqf_prime_vault_v72", null);
+        if (Array.isArray(savedList)) {
+          vault = savedList;
+          if (vault.length > seq) seq = vault.length;
+        }
+        var sm = storePort.ops.get("dqf_vault_log_mode_v72", "");
+        if (sm === "all_runs" || sm === "best_bump" || sm === "strict") logMode = sm;
+      }
+      return vault;
+    }
+    syncFromStorage();
+
+    function save() {
+      if (storePort && storePort.ops) {
+        storePort.ops.set("dqf_prime_vault_v72", vault);
+      }
+    }
+    function setMode(m) {
+      logMode = m;
+      if (storePort && storePort.ops) storePort.ops.set("dqf_vault_log_mode_v72", m);
+    }
+    function getMode() { return logMode; }
+    function getList() { return vault; }
+    function clear() { vault = []; save(); }
+
+    function formatMs(ms) {
+      if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return "—";
+      var msInt = Math.round(ms);
+      if (msInt === 0) return "0 ms";
+      return msInt >= 1000 ? (fmtScaled2IntCore(msInt, 1000) + " s") : (msInt + " ms");
+    }
+    function formatKbps(bps) {
+      if (typeof bps !== "number" || !Number.isFinite(bps) || bps <= 0) return "—";
+      var bInt = Math.round(bps);
+      return bInt >= 1000 ? (fmtScaled1IntCore(bInt, 1000) + " kb/s") : (bInt + " b/s");
+    }
+    function telemetry(res) {
+      var bits = Number(res.bits) || (res.primeStr && /^[0-9]+$/.test(String(res.primeStr)) && D && D.zFromDec ? D.zFromDec(res.primeStr).bitLength() : 0);
+      var digits = Number(res.digits) || (res.primeStr ? String(res.primeStr).length : 0);
+      var wBits = Number(res.wireBits) || (res.wireHex ? (String(res.wireHex).replace(/^0x/i, "").length >> 1) * 8 : 48) || 48;
+      var hasT = typeof res.wallMs === "number" && Number.isFinite(res.wallMs) && res.wallMs >= 0;
+      var wallMs = hasT ? Math.max(1, Math.round(res.wallMs)) : null;
+      var mrCalls = (typeof res.mrCalls === "number" && res.mrCalls > 0) ? Math.round(res.mrCalls) : null;
+      var msPerMr = (wallMs !== null && mrCalls !== null) ? Math.max(1, Math.round(wallMs / mrCalls)) : null;
+      var bitsPerSec = (wallMs !== null && bits > 0) ? Math.trunc((bits * 1000) / wallMs) : null;
+      var digitsPerSec = (wallMs !== null && digits > 0) ? Math.trunc((digits * 1000) / wallMs) : null;
+      var wireRatio = (bits > 0 && wBits > 0) ? Math.trunc(bits / wBits) : null;
+      return { bits: bits, digits: digits, wireBits: wBits, wallMs: wallMs, mrCalls: mrCalls, msPerMr: msPerMr, bitsPerSec: bitsPerSec, digitsPerSec: digitsPerSec, wireRatio: wireRatio };
+    }
+
+    function logRun(res, opts) {
+      if (!res || !res.primeStr) return;
+      var o = opts || {}; if (o.skipVault) return;
+      if (!o._batchSyncDone) syncFromStorage();
+      var cleanHex = String(res.wireHex || "").replace(/^0x/i, "");
+      var tm = telemetry(res), mode = o.forceMode || logMode;
+      var nowStr = (res.time && o.keepTime) ? res.time : new Date().toLocaleTimeString();
+      var exIdx = -1;
+      for (var i = 0; i < vault.length; i++) if (vault[i].primeStr === res.primeStr) { exIdx = i; break; }
+
+      if (mode === "all_runs" && !o.isImportDedup) {
+        var ph = 0; for (var j = 0; j < vault.length; j++) if (vault[j].primeStr === res.primeStr) ph++;
+        vault.unshift({
+          runId: ++seq, hits: ph + 1, time: nowStr, bits: tm.bits, digits: tm.digits,
+          wallMs: tm.wallMs, mrCalls: tm.mrCalls, msPerMr: tm.msPerMr, bitsPerSec: tm.bitsPerSec, digitsPerSec: tm.digitsPerSec,
+          wireRatio: tm.wireRatio, sector: res.sector, phase: res.phase, wireHex: cleanHex, wireBits: tm.wireBits,
+          tag16: res.tag16 || 0, tStep: res.tStep || 0, is2D: Boolean(res.is2D), isProven: Boolean(res.isProven),
+          fastCert: Boolean(res.fastCert), coordsStr: res.coordsStr || [], freeSqrt2Str: res.freeSqrt2Str || null,
+          ringMasks: res.ringMasks || null, gateEdgeStr: res.gateEdgeStr || null,
+          primeStr: res.primeStr, primePreview: res.primeStr.slice(0, 26)
+        });
+        if (vault.length > 500) vault.pop();
+        save(); return;
+      }
+      if (exIdx < 0) {
+        vault.unshift({
+          runId: ++seq, hits: res.hits || 1, time: nowStr, bits: tm.bits, digits: tm.digits,
+          wallMs: tm.wallMs, mrCalls: tm.mrCalls, msPerMr: tm.msPerMr, bitsPerSec: tm.bitsPerSec, digitsPerSec: tm.digitsPerSec,
+          wireRatio: tm.wireRatio, sector: res.sector, phase: res.phase, wireHex: cleanHex, wireBits: tm.wireBits,
+          tag16: res.tag16 || 0, tStep: res.tStep || 0, is2D: Boolean(res.is2D), isProven: Boolean(res.isProven),
+          fastCert: Boolean(res.fastCert), coordsStr: res.coordsStr || [], freeSqrt2Str: res.freeSqrt2Str || null,
+          ringMasks: res.ringMasks || null, gateEdgeStr: res.gateEdgeStr || null,
+          primeStr: res.primeStr, primePreview: res.primeStr.slice(0, 26)
+        });
+        if (vault.length > 500) vault.pop();
+      } else {
+        var ex = vault[exIdx]; ex.hits = (ex.hits || 1) + 1;
+        if (tm.wallMs !== null && (!ex.wallMs || (mode === "best_bump" && tm.wallMs < ex.wallMs) || o.isCertUpgrade)) {
+          ex.wallMs = tm.wallMs; ex.mrCalls = tm.mrCalls; ex.msPerMr = tm.msPerMr; ex.bitsPerSec = tm.bitsPerSec;
+        }
+        if (ex.fastCert && res.fastCert === false) ex.fastCert = false;
+        if (!ex.isProven && res.isProven) ex.isProven = true;
+        if (mode === "best_bump" && exIdx > 0) { ex.time = nowStr; vault.splice(exIdx, 1); vault.unshift(ex); }
+      }
+      save();
+    }
+
+    function deduplicate() {
+      syncFromStorage();
+      var before = vault.length, uniq = [], seen = {};
+      for (var i = 0; i < vault.length; i++) {
+        var v = vault[i]; if (!v || !v.primeStr) continue;
+        if (seen[v.primeStr] === undefined) { v.hits = v.hits || 1; seen[v.primeStr] = uniq.length; uniq.push(v); }
+        else {
+          var ex = uniq[seen[v.primeStr]]; ex.hits = (ex.hits || 1) + (v.hits || 1);
+          if (v.wallMs && (!ex.wallMs || v.wallMs < ex.wallMs)) { ex.wallMs = v.wallMs; ex.mrCalls = v.mrCalls; ex.msPerMr = v.msPerMr; ex.bitsPerSec = v.bitsPerSec; }
+          if (!ex.isProven && v.isProven) ex.isProven = true;
+        }
+      }
+      vault = uniq; save(); return before - uniq.length;
+    }
+
+    function exportTxt() {
+      var hdr = "=========================================================================\nDQF-V12_48 ZERO-BIGINT MODULAR SISO PRIME VAULT & SIEVE-GATE LEDGER\nExported : " + new Date().toLocaleString() + "\nCaptured : " + vault.length + " Primes\n=========================================================================\n\n";
+      return hdr + vault.map(function (v, idx) {
+        var tm = telemetry(v), cert = v.isProven ? "100% PROVEN" : (v.fastCert ? "SPP-2" : "SL2(Z) BPSW");
+        var stL = tm.wallMs !== null ? ("Harvest: " + formatMs(tm.wallMs) + " (" + Math.round(tm.wallMs) + " ms) | Speed: " + formatKbps(tm.bitsPerSec) + (tm.mrCalls ? " | Tests: " + tm.mrCalls + " MR (" + tm.msPerMr + " ms/MR)" : "")) : "Harvest: untimed";
+        return "#" + (idx + 1) + " [" + tm.bits + "b (" + tm.digits + "d) | Sector " + v.sector + " mod 8 | " + cert + " | Logged " + v.time + "]\nPhase : " + v.phase + " | Wire: 0x" + v.wireHex + " (" + tm.wireBits + "b, " + (tm.wireRatio || "—") + ":1)\n" + stL + "\n" + v.primeStr + "\n";
+      }).join("\n");
+    }
+
+    function exportCsv() {
+      var hdr = "time,bits,digits,harvest_ms,mr_calls,ms_per_mr,bits_per_sec,wire_bits,wire_ratio,sector,cert,phase,t_step,gate_edge,wireHex,prime\n";
+      return hdr + vault.map(function (v) {
+        var tm = telemetry(v), cert = v.isProven ? "100%_PROVEN" : (v.fastCert ? "SPP-2" : "SL2(Z)_BPSW");
+        return ['"' + (v.time || "") + '"', tm.bits, tm.digits, tm.wallMs || "", tm.mrCalls || "", tm.msPerMr || "", tm.bitsPerSec || "", tm.wireBits, tm.wireRatio || "", v.sector, cert, '"' + String(v.phase || "") + '"', v.tStep || 0, '"' + (v.gateEdgeStr || "") + '"', "0x" + v.wireHex, v.primeStr].join(",");
+      }).join("\n");
+    }
+
+    function importRaw(rawText) {
+      var tr = String(rawText || "").trim(), arr = [];
+      if (tr.charAt(0) === "[") arr = JSON.parse(tr);
+      else {
+        var lines = tr.split("\n"), i = 0;
+        while (i < lines.length) {
+          var ln = lines[i].trim();
+          if (ln.charAt(0) === "#" && ln.indexOf(" | Sector ") > 0) {
+            var lb = ln.indexOf("["), rb = ln.lastIndexOf("]");
+            var pLn = (lines[i + 1] || "").trim(), dLn = (lines[i + 3] || "").trim();
+            if (lb > 0 && rb > lb && pLn.indexOf("Phase") === 0 && dLn.length > 5) {
+              var pts = ln.slice(lb + 1, rb).split("|").map(function (s) { return s.trim(); });
+              var pPts = pLn.split("|"), wRaw = (pPts[1] || "").trim(), ox = wRaw.indexOf("0x"), sp = wRaw.indexOf(" ", ox + 2);
+              var wh = ox >= 0 ? wRaw.slice(ox + 2, sp > 0 ? sp : undefined).trim().toLowerCase() : "";
+              arr.push({ bits: parseInt(pts[0], 10) || 0, digits: dLn.length, sector: parseInt(pts[1].replace("Sector", ""), 10) || 1, isProven: (pts[2] || "").indexOf("PROVEN") >= 0, fastCert: (pts[2] || "").indexOf("SPP-2") >= 0, time: (pts[3] || "").replace("Logged", "").trim(), phase: (pPts[0] || "").replace("Phase", "").replace(":", "").trim(), wireHex: wh, primeStr: dLn });
+              i += 4; continue;
+            }
+          }
+          i++;
+        }
+      }
+      if (!arr.length) throw new Error("No valid prime entries found");
+      syncFromStorage();
+      var added = 0, ded = (logMode !== "all_runs");
+      for (var k = arr.length - 1; k >= 0; k--) { var b = vault.length; logRun(arr[k], { keepTime: true, isImportDedup: ded, _batchSyncDone: true }); if (vault.length > b) added++; }
+      return added;
+    }
+
+    return {
+      getList: getList, getMode: getMode, setMode: setMode, clear: clear, syncFromStorage: syncFromStorage,
+      formatMs: formatMs, formatKbps: formatKbps, telemetry: telemetry,
+      logRun: logRun, deduplicate: deduplicate, exportTxt: exportTxt, exportCsv: exportCsv, importRaw: importRaw
+    };
+  }
+
+  root.DQFCore = {
+    version: "12.48.0",
+    installKernel: installCoreKernel,
+    buildKernelSource: buildCoreKernelSource,
+    buildWorkerSource: buildCoreWorkerSource,
+    createVaultManager: createCoreVaultManager
+  };
+
   if (typeof module !== "undefined" && module.exports) {
     module.exports = { install_siso_bus: install_siso_bus, createDQF: createDQF };
   }
