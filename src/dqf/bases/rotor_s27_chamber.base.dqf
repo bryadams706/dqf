@@ -1,0 +1,17 @@
+# Tier-3 Enclosing b3 Chamber: Layer-0A [S27]+[S38] Symplectic Rotor Shear Chamber (R = 54794158)
+BASE dqf.base.rotor_s27_chamber
+  MOUNT_BASE    dqf.osc_rotor
+  RAIL          u27_mul_rail
+  POLARITY      +1
+  ROSETTA       S27 S38
+  DATUM         (54794158, 54794158, 54794158)
+  LATTICE       1 : 1
+
+  BULKHEAD_IN   rot_in  | Wx: u27, Wy: u27, WkQ24: u27 | POLARITY +1
+  BULKHEAD_OUT  rot_out | WxOut: u27, WyOut: u27, WkOut: u27 | POLARITY +1
+
+  REF_ORBIT     shear = "../orbits/s27_rotor_shear.orbit.dqf"
+
+  CLAMP_CHAIN   SELF.rot_in -> shear -> SELF.rot_out
+  SEAL LEN:567 | BLK:256 | CRC16:0x3F80 | F257:4 | F65537:17545 | ECC62:6rl0JR4yg
+END
