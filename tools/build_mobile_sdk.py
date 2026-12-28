@@ -130,7 +130,9 @@ def build_readme_md(brick_count: int, app_count: int) -> str:
             "| `05A_Digest_Music_Lab_State_and_DOM_IDs.md` | **Fast 1-read Music Lab 3.8 summary (~28 KB)**: all DOM `id`s, `data-pin`s, `data-doc` topics, `createMusicDatum()` keys, and `DX1..SB1` `Chiral16` preset hex tables (read this first to save tool steps before opening the full `05_Source` bundle!). |",
             "| `05_Source_Music_Lab_2_3.txt` | Full kernel-free 4-channel canonical source of **DQF Music Lab 3.8** (`dqf_music_lab`, plus `src/music_lattice.js`). |",
             "| `06_Source_UI_Playground.txt` | Kernel-free 4-channel canonical source of **DQF UI & Control Playground** (`dqf_ui_playground`). |",
-            "| `07_Source_Studio_v4.txt` | Kernel-free 4-channel canonical source of **DQF Reference Rock Studio v4** (`studio_v4`) + the 4-tier `L0..L3` `Rosetta.txt` wave-processing stack (`rosetta_atoms.js`..`rosetta_modifiers.js`) and `SB1` `sieve_kitter.js`. |",
+            "| `07_Source_Studio_v4.txt` | Kernel-free 4-channel canonical source of **DQF Reference Rock Studio v4** (`studio_v4`) + the 4-tier `L0..L3` `Rosetta.txt` wave-processing stack (`rosetta_atoms.js`..`rosetta_modifiers.js`), `RS1` `rosetta_synth.js`, and `SB1` `sieve_kitter.js`. |",
+            "| `08_Source_DQF_AOT_Language_and_Units.txt` | **Complete `.dqf` AOT 4-Tier Unsigned-Rail Grammar (`docs/DQF_LANGUAGE_GRAMMAR.md`) + all `Chiral16`-sealed `.dqf` units** (`ORBIT -> MODULE -> BASE -> CARTRIDGE -> PAGE`) in one consolidated `.txt` bundle for Gems & NotebookLM. |",
+            "| `*.orbit.dqf.txt` / `*.mod.dqf.txt` / `*.base.dqf.txt` / `*.cart.dqf.txt` / `*.page.dqf.txt` | **Exact byte-preserving `.txt` exports of every individual `src/dqf/**/*.dqf` unit** (including live `Chiral16` `SEAL` footers) for direct 1-tap mobile Drive viewing and attachment. |",
             "",
             "*(Compiled single-file `.html` deliverables ready to open on mobile live in sibling Google Drive folder **`DQF - Mobile HTML`** `1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`.)*",
             "",
@@ -171,8 +173,10 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "require('./src/l02_tape.js');"
         "require('./src/pll_stencil.js');"
         "require('./src/music_core.js');"
+        "require('./src/rosetta_atoms.js');"
         "require('./src/wasm_dsp_int24.js');"
         "require('./src/music_fourier_synth.js');"
+        "require('./src/rosetta_synth.js');"
         "require('./src/music_arrangement.js');"
         "require('./src/music_generators.js');"
         "require('./src/music_interest.js');"
@@ -278,7 +282,7 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
     return parsed
 
 
-def build_music_lab_digest_md(cheat: Dict[str, Any]) -> str:
+def build_music_lab_digest_md(cheat: Dict[str, Any], apps_list: List[Dict[str, Any]] | None = None) -> str:
     research_root = REPO_ROOT.parent / "dqf-research"
     if not research_root.is_dir():
         research_root = REPO_ROOT / "research_private"
@@ -304,9 +308,15 @@ def build_music_lab_digest_md(cheat: Dict[str, Any]) -> str:
         if m_dat:
             datum_block = m_dat.group(0)
 
+    app_titles = [
+        f"`{a.get('id')}`: {a.get('title')}"
+        for a in (apps_list or [])
+        if a.get("id") in ("app.music_lab", "app.studio_v4")
+    ]
     lines: List[str] = [
-        "# DQF Music Lab 3.8 & Studio v4 1.0 — Compact 1-Read Architecture, State & DOM Digest (`05A`)",
+        "# DQF Music Lab & Studio v4 — Compact 1-Read Architecture, State & DOM Digest (`05A`)",
         "",
+        *(["- **Live Builds:** " + " • ".join(app_titles), ""] if app_titles else []),
         "> Read this lightweight ~10 KB digest first to design Music Lab features in 1 tool step without loading the full ~400 KB `05_Source` bundle.",
         "",
         "## 1. `app.music_lab` Ground-State Datum (`createMusicDatum()`)",
@@ -431,6 +441,7 @@ def build_one_page_guardrail_card_md(ui_whitelists: List[Tuple[str, List[str]]])
         "- **`CLASS-41` (Closed-Feedback `DQF.duplexOrbit`, Canonical `[L02]` Standalone Parity & Zero-Bitmask `[S20]` Sieve/Kitter):** Use `DQF.duplexOrbit` whenever `CLK_beta` `(3,-2)%` (`1716 bps`) `S20` pilot feedback steers live `plantState` (`0-LSB` reversible via `state.dc` with `0` receipt snapshots); keep standalone `reduceL02` implementations 100% canonical `[L02]` `Phi_s <-> Psi_d` (`L02(172,120) -> crc=5, leadP0=4, dsnap=4`, never greedy `+-1` search); and reconstruct `SB1` (`106496..110591`, `dqf.sieve_kitter`) parity-split arrival sequences from `dcA % 2` + `[S38]` rewind with `0` bitmask arrays.",
         "- **`CLASS-42` (Quarter-Wave `HELIX_SIN_Q64[65]` Out-of-Bounds `NaN` & Keyed `pcm_source_int24` vs `pcm_insert_int24` Sockets):** Clamp upper interpolation index `i0 < 64 ? i0 + 1 : 64` at $90^\\circ$/$270^\\circ$ quadrant peaks (`idx === 4096`), separate Tap-1 wave sources (`pcm_source_int24`: `FS1`, `RS1`, `GW1`) from post-source modifiers (`pcm_insert_int24`: `VF1`, `RA1`, `DX1`, `TF1`), and gate `mountTransportStrip` on `DQF.isVerifyPass()` headless dry-runs.",
         "- **`CLASS-43` (Harvester `[S09]/[S36]` `4*T0` Subharmonic Comb Sieve, 24-Bit `Phi_s` Filter Carry, Duplex `Phi_s`/`Psi_d` `L02` Miner & Universal `ESSENCE-01` Fence):** Factor out `d in {5,4,3,2}` AMDF subharmonics via `[KERNEL]` `1716 bps` + `[S36]` `8536 bps` comb gates + `Q24` rotor DFT (`[S27]` 3-cone waveform fallback on unnamed WAVs), carry `Phi_s` remainders on all integer crossover poles (`10000 bps` `L01` sum), index `L02` progressions across both `Phi_s` & `Psi_d` + `[S31]` `(4,4)` + `MX1R` lossless wires, and enforce `ESSENCE-01` recursively across all 8 `DQF-HARVEST-V1` domains.",
+        "- **`CLASS-44` (Hot-Swappable Socket Active-Brick Field Projection):** Because `mountCartridgeSlot` preserves inactive bricks' fields inside `ui.lens` `store.getState().fields` for `0`-snapshot `stepRev` undo across brick swaps, always project `fieldsObj` onto the active brick's `doc.patch.fields` / `uiSpec.controls` whitelist before calling `activeBrick.encode(spec)` so strict `assertOrbitalPort` schemas never receive foreign sibling keys.",
         "",
         "## 3. `UI-02` 5-Role WCAG-AA Semantic Control Tokens (`workbench.css`)",
         "- **GO / CONFIRM:** `--act-go` / `.btn-go` • **STOP / RESET:** `--act-stop` / `.btn-stop` • **EDITABLE INPUT:** `--act-edit` focus ring • **LATCH / ACTIVE:** `--act-latch` / `.btn-latch` • **SECONDARY:** `--act-neutral` / `.btn-neutral`.",
@@ -923,6 +934,61 @@ def build_app_source_bundle(title: str, tpl_rel: str, app_dir_rel: str, extra_re
     return "\n".join(parts) if found_any else ""
 
 
+def collect_dqf_unit_files() -> List[pathlib.Path]:
+    dqf_root = REPO_ROOT / "src" / "dqf"
+    if not dqf_root.is_dir():
+        return []
+
+    def tier_sort_key(p: pathlib.Path) -> Tuple[int, str]:
+        name = p.name
+        if name.endswith(".orbit.dqf"):
+            rank = 0
+        elif name.endswith(".mod.dqf"):
+            rank = 1
+        elif name.endswith(".base.dqf"):
+            rank = 2
+        elif name.endswith(".cart.dqf"):
+            rank = 3
+        elif name.endswith(".page.dqf"):
+            rank = 4
+        else:
+            rank = 5
+        return (rank, p.relative_to(dqf_root).as_posix())
+
+    return sorted((p for p in dqf_root.rglob("*.dqf") if p.is_file()), key=tier_sort_key)
+
+
+def build_dqf_language_and_units_bundle(dqf_files: List[pathlib.Path]) -> str:
+    grammar_path = REPO_ROOT / "docs" / "DQF_LANGUAGE_GRAMMAR.md"
+    parts: List[str] = [
+        "================================================================================",
+        f"DQF AOT 4-TIER UNSIGNED-RAIL LANGUAGE GRAMMAR & {len(dqf_files)} CHIRAL16-SEALED .DQF UNITS",
+        "(Ordered topologically: ORBIT -> MODULE -> BASE -> CARTRIDGE -> PAGE)",
+        "================================================================================",
+        "",
+    ]
+    if grammar_path.is_file():
+        g_body = grammar_path.read_text(encoding="utf-8")
+        parts.extend(
+            [
+                f"/* ==================== FILE: docs/DQF_LANGUAGE_GRAMMAR.md ({len(g_body):,} chars) ==================== */",
+                g_body.rstrip(),
+                "",
+            ]
+        )
+    for dp in dqf_files:
+        rel = dp.relative_to(REPO_ROOT).as_posix()
+        body = dp.read_text(encoding="utf-8")
+        parts.extend(
+            [
+                f"/* ==================== FILE: {rel} ({len(body):,} chars) ==================== */",
+                body.rstrip(),
+                "",
+            ]
+        )
+    return "\n".join(parts)
+
+
 def build_and_sync_mobile_sdk(
     out_dir: pathlib.Path = SDK_OUT_DIR,
     folder_id: str = "",
@@ -957,7 +1023,8 @@ def build_and_sync_mobile_sdk(
     write_if_changed("02B_Mobile_1Page_Guardrail_Card.md", build_one_page_guardrail_card_md(ui_whitelists))
     write_if_changed("03_DQF_4Channel_Cartridge_Template.md", build_cartridge_template_md())
 
-    music_digest = build_music_lab_digest_md(cheat)
+    cat_full = query_live_siso_catalog()
+    music_digest = build_music_lab_digest_md(cheat, cat_full.get("apps", []))
     if music_digest:
         write_if_changed("05A_Digest_Music_Lab_State_and_DOM_IDs.md", music_digest)
 
@@ -985,16 +1052,32 @@ def build_and_sync_mobile_sdk(
         ),
         (
             "07_Source_Studio_v4.txt",
-            "DQF Reference Rock Studio v4 1.0 (app.studio_v4 + L0..L3 Rosetta Wave Stack + SB1 src/sieve_kitter.js)",
+            "DQF Reference Rock Studio v4 (app.studio_v4 + L0..L3 Rosetta Wave Stack + RS1 src/rosetta_synth.js + SB1 src/sieve_kitter.js)",
             "web_vault/templates/studio_v4.template.html",
             "apps/studio_v4",
-            ["src/rosetta_atoms.js", "src/rosetta_seeds.js", "src/rosetta_bodies.js", "src/rosetta_modifiers.js", "src/sieve_kitter.js"],
+            ["src/rosetta_atoms.js", "src/rosetta_seeds.js", "src/rosetta_bodies.js", "src/rosetta_modifiers.js", "src/rosetta_synth.js", "src/sieve_kitter.js"],
         ),
     ]
     for out_name, title, tpl_rel, app_rel, extras in studio_specs:
         bundle_txt = build_app_source_bundle(title, tpl_rel, app_rel, extras)
         if bundle_txt:
             write_if_changed(out_name, bundle_txt)
+
+    dqf_files = collect_dqf_unit_files()
+    if dqf_files:
+        write_if_changed("08_Source_DQF_AOT_Language_and_Units.txt", build_dqf_language_and_units_bundle(dqf_files))
+        seen_txt_names: Dict[str, int] = {}
+        for dp in dqf_files:
+            base_txt = f"{dp.name}.txt"
+            if base_txt in seen_txt_names:
+                rel_slug = dp.relative_to(REPO_ROOT / "src" / "dqf").as_posix().replace("/", "__")
+                base_txt = f"{rel_slug}.txt"
+            seen_txt_names[base_txt] = 1
+            dest_txt = out_dir / base_txt
+            exact_norm = dp.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
+            if not dest_txt.is_file() or dest_txt.read_text(encoding="utf-8") != exact_norm:
+                dest_txt.write_text(exact_norm, encoding="utf-8", newline="\n")
+            written.append(dest_txt)
 
     print(
         f"[DQF MOBILE SDK] Built {len(written)} SDK pack(s) ({brick_cnt} bricks, {app_cnt} apps) -> {out_dir}"

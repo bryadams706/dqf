@@ -59,6 +59,7 @@ const BRICK_TO_FILE = {
   "dqf.q64_canvas": "fermat_ecc48.js",
   "wire.radix5_48": "wire_ecc.js",
   "dqf.wire_ecc": "wire_ecc.js",
+  "pipe.pair_l02_radix5": "wire_ecc.js",
   "dqf.csv_cartridge": "csv_cartridge.js",
   "dqf.problem_solver": "problem_solver.js",
   "dqf.agent_turn": "agent_link.js",
@@ -105,7 +106,7 @@ const BRICK_TO_FILE = {
   "dqf.tone_forge": "music_tone_forge.js",
   "dqf.fourier_synth": "music_fourier_synth.js",
   "dqf.voice_foundry": "music_fourier_synth.js",
-  "dqf.rosetta_synth": "music_fourier_synth.js",
+  "dqf.rosetta_synth": "rosetta_synth.js",
   "dqf.ref_amp": "music_ref_amp.js",
   "dqf.writers_room": "music_writers_room.js",
   "dqf.style_harvester": "music_style_harvester.js",
@@ -171,14 +172,15 @@ const FILE_DEPS = {
   "music_harmony_solo.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "music_core.js"],
   "music_lead_vocal.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "music_core.js", "music_fourier_synth.js", "music_harmony_solo.js"],
   "music_guitar_waveguide.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js"],
-  "music_lattice.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "wire_ecc.js", "music_core.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js"],
-  "music_guitar_tab.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "music_core.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js"],
-  "music_vocal_coach.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "music_core.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js"],
-  "music_tone_forge.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "music_core.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js", "music_vocal_coach.js"],
+  "music_lattice.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "wire_ecc.js", "music_core.js", "rosetta_atoms.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js"],
+  "music_guitar_tab.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "music_core.js", "rosetta_atoms.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js"],
+  "music_vocal_coach.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "music_core.js", "rosetta_atoms.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js"],
+  "music_tone_forge.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "music_core.js", "rosetta_atoms.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js", "music_vocal_coach.js"],
   "music_fourier_synth.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "music_core.js"],
-  "music_ref_amp.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "music_core.js", "wasm_dsp_int24.js", "music_guitar_waveguide.js", "music_fourier_synth.js"],
-  "music_writers_room.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "wire_ecc.js", "music_core.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js"],
-  "music_style_harvester.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "wire_ecc.js", "music_core.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js"],
+  "rosetta_synth.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "music_core.js", "rosetta_atoms.js"],
+  "music_ref_amp.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "music_core.js", "rosetta_atoms.js", "wasm_dsp_int24.js", "music_guitar_waveguide.js", "music_fourier_synth.js", "rosetta_synth.js"],
+  "music_writers_room.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "wire_ecc.js", "music_core.js", "rosetta_atoms.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js"],
+  "music_style_harvester.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "wire_ecc.js", "music_core.js", "rosetta_atoms.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js"],
   "prime_kernel.js": ["siso_bus.js", "z2_alu.js", "zint_wasm.js", "nafrho.js"],
   "ui_studio.js": ["siso_bus.js", "host_bridge.js", "pll_stencil.js", "wire_ecc.js"],
   "ui_page_layout.js": ["siso_bus.js", "z2_alu.js"],
@@ -191,7 +193,7 @@ const ALL_CORE_FILES = [
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
   "lz62_bundle.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js", "domain_skin.js",
   "fermat_ecc48.js", "wire_ecc.js", "csv_cartridge.js", "problem_solver.js", "agent_link.js",
-  "music_core.js", "rosetta_atoms.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "prime_kernel.js", "ui_studio.js", "ui_page_layout.js", "sieve_kitter.js"
+  "music_core.js", "rosetta_atoms.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "prime_kernel.js", "ui_studio.js", "ui_page_layout.js", "sieve_kitter.js"
 ];
 
 function assertPureIntegerTree(val, label, seenOpt, depthOpt) {

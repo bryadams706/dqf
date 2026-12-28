@@ -1,0 +1,18 @@
+# Tier-2 Module: SB1 [S20]+[S38] Parity Conveyor Cell mounted strictly on sb1_conveyor_chamber
+MODULE dqf.mod.sieve_s20_cell
+  MOUNT_BASE    dqf.base.sb1_conveyor_chamber
+  RAIL          u27_mul_rail
+  POLARITY      +1
+  ROSETTA       S20 S38
+  DATUM         (54794158, 54794158, 54794158)
+  LATTICE       1 : 1
+  STATE         reg_dc: u27[2] = DATUM
+
+  BULKHEAD_IN   cell_in  | WdcA: u27, WdcB: u27, Wamp: u27 | POLARITY +1
+  BULKHEAD_OUT  cell_out | WnextA: u27, WnextB: u27, WampOut: u27 | POLARITY +1
+
+  REF_ORBIT     damper = "../orbits/s20_damper.orbit.dqf"
+
+  CLAMP_CHAIN   SELF.cell_in -> damper -> SELF.cell_out
+  SEAL LEN:625 | CRC16:0xDC6D | F257:12 | F65537:10321 | ECC62:D7CFBW9VmApiBTi0OEDtWAvkEn6FYaB0G3hdGiiAjz5peBAM1r51lUCeI3ua643BCk9coGFjE0N2w1E2j8TD06q0uX8ZGAhUFcy5nlBAnA2RDIICJY3ua643BCk9co4rU3Iw5du4Q24nWGD68bc1NjEL07979L94Q2CrvAmE1nv4Q20qICJyCuA0GT6kO4Q2D0Y6eR97EAsZ1dB4vr6eR97EFzi09zEn94Q27bA8nw2DPAT14Q24Q23gx5DyGCJFnw0GT0cT04i8dIDohCNK8ZG84Y6tN2m6G1f9ukBdFGrrCH4CMJFWV2xM5ej32k5Pz6vq4Si3jL8NW8YFC8c8Q2CcJGrr2kuFtDG1fD4R62w7gUFWV2xM5ej32k6AuBvoFZNDVaEd9CzE6bW5Sq0KDFWR3TRCzEDy77vA0u64MQGiSFVy6xlAJn6v4DV00kN2RLBJV7HK0dF8ZG0xO70BCNt
+END

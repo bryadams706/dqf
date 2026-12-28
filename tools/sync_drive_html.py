@@ -112,7 +112,7 @@ def save_hash_cache(cache: Dict[str, str]) -> None:
 
 
 def list_existing_folder_files(gdrive_bin: str, folder_id: str) -> Dict[str, str]:
-    proc = run_gdrive_with_retry([gdrive_bin, "readonly", "ls", folder_id, "--json"])
+    proc = run_gdrive_with_retry([gdrive_bin, "readonly", "ls", folder_id, "--max", "0", "--json"])
     if proc.returncode != 0:
         raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or "gdrive readonly ls failed")
     raw = proc.stdout.strip()

@@ -2052,6 +2052,57 @@
         return wireBrick;
       }
     }, install_wire_ecc);
+
+    DQF.defineBrick({
+      id: "pipe.pair_l02_radix5",
+      pins: { in: "z2_pair", out: "utf8_wire" },
+      requires: ["zint.uleb128", "dqf.l02_tape", "wire.radix5_48"],
+      doc: {
+        summary: "Composite Rosetta coordinate-to-48-bit 0xR5 wire pipeline (dqf.l02_tape -> wire.radix5_48).",
+        in: "[a, b] integer or ZInt pair in Z[sqrt(2)]",
+        out: "'0xR5XXXXXXXXXXXX' self-healing 48-bit FermatECC16 hex frame",
+        rosettaRef: ["L02", "S35"],
+        guards: ["Verify end-to-end [a, b] -> L02 tape -> 0xR5 48-bit hex -> L02 tape -> [a, b] bijection across radix5, direct15, and signed_gap banks."]
+      },
+      datum: function () { return [17, 4]; },
+      create: function (ports) {
+        var zOps = ports["zint.uleb128"].ops;
+        var l02P = ports["dqf.l02_tape"];
+        var r5P = ports["wire.radix5_48"];
+        var pairPipe = DQF.pipe("pipe.pair_l02_radix5.inner", [
+          l02P,
+          {
+            id: "wire.ops_to_r5",
+            pins: { in: "l02_ops", out: "utf8_wire" },
+            encode: function (ops) {
+              var h = r5P.ops.packOps(ops);
+              if (h) return h;
+              return r5P.encode(l02P.decode(ops));
+            },
+            decode: function (hex) {
+              var u = r5P.ops.unpack(hex);
+              if (Array.isArray(u.ops) && u.ops.length > 0) return u.ops;
+              return l02P.encode([u.a, u.b]);
+            },
+            verify: function () { return true; }
+          }
+        ]);
+        return {
+          encode: pairPipe.encode,
+          decode: pairPipe.decode,
+          ops: {},
+          verify: function () {
+            return pairPipe.verify([
+              [zOps.fromNum(17), zOps.fromNum(4)],
+              [zOps.fromNum(15), zOps.fromNum(8)],
+              [zOps.fromNum(-14), zOps.fromNum(12)],
+              [zOps.fromNum(4161), zOps.fromNum(520)],
+              [zOps.fromNum(-4161), zOps.fromNum(520)]
+            ]);
+          }
+        };
+      }
+    }, install_wire_ecc);
     return DQF;
   }
 

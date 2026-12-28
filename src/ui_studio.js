@@ -4467,7 +4467,12 @@
           if (srcSlot.getPatchHex() !== "FS101008D03") return false;
           // Ensure post-source inserts (RA1, VF1) are rejected from pcm_source_int24 socket
           if (srcSlot.setBrick("dqf.ref_amp") !== "dqf.fourier_synth") return false;
-          if (DQF.describe("dqf.rosetta_synth") && srcSlot.setBrick("dqf.rosetta_synth") !== "dqf.rosetta_synth") return false;
+          if (DQF.describe("dqf.rosetta_synth")) {
+            if (srcSlot.setBrick("dqf.rosetta_synth") !== "dqf.rosetta_synth") return false;
+            var rsSlotHex = srcSlot.getPatchHex();
+            if (rsSlotHex.indexOf("RS1") !== 0) return false;
+            if (srcSlot.undo() !== "FS101008D03" || srcSlot.redo() !== rsSlotHex) return false;
+          }
           srcSlot.unmount();
         }
 
@@ -4692,16 +4697,40 @@
         return store ? store.getState().fields : fallbackFields;
       }
 
+      function projectActiveBrickFields(bid, fieldsObj) {
+        var cleanSpec = Object.create(null);
+        var desc = (typeof DQF.describe === "function") ? DQF.describe(bid) : null;
+        var allowed = null;
+        if (desc && desc.doc && desc.doc.patch && Array.isArray(desc.doc.patch.fields)) {
+          allowed = Object.create(null);
+          var pFields = desc.doc.patch.fields;
+          for (var pf = 0; pf < pFields.length; pf++) {
+            allowed[String(pFields[pf][0])] = 1;
+          }
+        }
+        var meta = resolveBrickSlotMeta(desc);
+        if (meta.controls.length > 0) {
+          if (!allowed) allowed = Object.create(null);
+          for (var c = 0; c < meta.controls.length; c++) {
+            allowed[String(meta.controls[c].key)] = 1;
+          }
+        }
+        var ks = Object.keys(fieldsObj);
+        for (var i = 0; i < ks.length; i++) {
+          var k = ks[i];
+          if (k === "__brickId" || fieldsObj[k] === undefined) continue;
+          if (allowed && !allowed[k]) continue;
+          cleanSpec[k] = Math.trunc(Number(fieldsObj[k]) || 0);
+        }
+        return cleanSpec;
+      }
+
       function computePatchHex(fieldsObj) {
         var bid = String(fieldsObj.__brickId || initialBrick);
         if (!bid || typeof DQF.bindPort !== "function") return "";
         var bPort = DQF.bindPort("dqf.ui_slot." + slotId, bid, true);
         if (!bPort) return "";
-        var spec = Object.create(null);
-        var ks = Object.keys(fieldsObj);
-        for (var i = 0; i < ks.length; i++) {
-          if (ks[i] !== "__brickId") spec[ks[i]] = Math.trunc(Number(fieldsObj[ks[i]]) || 0);
-        }
+        var spec = projectActiveBrickFields(bid, fieldsObj);
         if (bPort.ops && typeof bPort.ops.packPatchHex === "function") {
           var code = typeof bPort.encode === "function" ? bPort.encode(spec) : spec;
           return String(bPort.ops.packPatchHex(code));
@@ -4803,7 +4832,8 @@
         renderSlotDom();
         if (!silent && typeof cfg.onChange === "function") {
           var fNow = getFields();
-          cfg.onChange({ slotId: slotId, brickId: fNow.__brickId, patchHex: computePatchHex(fNow), fields: fNow });
+          var bNow = String(fNow.__brickId || initialBrick);
+          cfg.onChange({ slotId: slotId, brickId: bNow, patchHex: computePatchHex(fNow), fields: projectActiveBrickFields(bNow, fNow) });
         }
       }
 
@@ -4881,7 +4911,8 @@
         renderSlotDom();
         if (typeof cfg.onChange === "function") {
           var fNow = getFields();
-          cfg.onChange({ slotId: slotId, brickId: fNow.__brickId, patchHex: computePatchHex(fNow), fields: fNow, undone: true });
+          var bNow = String(fNow.__brickId || initialBrick);
+          cfg.onChange({ slotId: slotId, brickId: bNow, patchHex: computePatchHex(fNow), fields: projectActiveBrickFields(bNow, fNow), undone: true });
         }
         return computePatchHex(getFields());
       }
@@ -4900,7 +4931,8 @@
         renderSlotDom();
         if (typeof cfg.onChange === "function") {
           var fNow = getFields();
-          cfg.onChange({ slotId: slotId, brickId: fNow.__brickId, patchHex: computePatchHex(fNow), fields: fNow, redone: true });
+          var bNow = String(fNow.__brickId || initialBrick);
+          cfg.onChange({ slotId: slotId, brickId: bNow, patchHex: computePatchHex(fNow), fields: projectActiveBrickFields(bNow, fNow), redone: true });
         }
         return computePatchHex(getFields());
       }
@@ -4959,7 +4991,10 @@
         getBrickId: function () { return String(getFields().__brickId || ""); },
         getPatchHex: function () { return computePatchHex(getFields()); },
         getState: function () { return getFields(); },
-        getFields: function () { return getFields(); },
+        getFields: function () {
+          var f = getFields();
+          return projectActiveBrickFields(String(f.__brickId || initialBrick), f);
+        },
         historyDepth: function () { return store ? store.historyDepth() : fallbackHistory.length; },
         redoDepth: function () { return store ? store.redoDepth() : fallbackFuture.length; },
         canUndo: function () { return store ? store.canUndo() : fallbackHistory.length > 0; },

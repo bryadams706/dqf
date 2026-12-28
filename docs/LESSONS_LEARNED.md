@@ -246,6 +246,13 @@ Every time a runtime bug, DSP artifact, layout wrap, or verification fault occur
   3. Index `L02` preimages across both `Phi_s` contraction and `Psi_d` tension expansion + cyclic bar rotations + `[S31]` `(4, 4)` funnels (`c + d <= 7` + `S31_SEEDS_8` + 2-arc duplex dyads), use canonical `SEMI_TO_ROMAN_MAJOR_12` (`IV = 9`) in `peelDadaGpTokens`, and support lossless `MX1R` `Chiral16` `wire.lz62_bundle` full-rig round-trips in `dqf.style_harvester`; and
   4. Enforce `assert_zero_echo_fence` recursively across all 8 `DQF-HARVEST-V1` domains in `tools/validate_harvest.py`, compile listener feedback via `[S20]+[S38]` `0-LSB`-reversible 8-tick dampers + `[L12_EXT_4BAND]` saturation cushions + `blend_l01_wref` in `tools/harvest_ix1_feedback.py`, and walk WordNet `@` hypernym chains under the `[L12]` `<= 3431 bps` single-op quota guard in `tools/mine_kinematic_lexicon.py`.
 
+## CLASS-44: Hot-Swap Socket Stale-Key Bleed Across Shared `ui.lens` Delta Stores (`mountCartridgeSlot`) (`2026-12-27`)
+- **Symptom:** When a `DQF.ui.mountCartridgeSlot` socket hot-swapped between sibling cartridges (e.g. `FS1` `dqf.fourier_synth` -> `RS1` `dqf.rosetta_synth` in `pcm_source_int24`), `ui.lens` retained the previous cartridge's keys (`voiceFamily`, `bwSpread`, etc.) inside `store.getState().fields` so `stepRev` undo could restore them. `computePatchHex` and `cfg.onChange` copied *all* non-`__brickId` keys from `store.getState().fields` into the newly mounted brick's `encode(spec)` input—causing AOT `.dqf`-compiled `CLASS-35` strict ingress firewalls (`DQF.assertOrbitalPort`) to immediately throw `TypeError: rejected foreign key 'voiceFamily' outside [RS1_SPEC] schema`.
+- **Permanent Guard:**
+  1. Project `store.getState().fields` strictly onto the active brick's declared `doc.patch.fields` / `uiSpec.controls` keyset (`projectActiveBrickFields(bid, fieldsObj)` in `src/ui_studio.js`) before invoking `bPort.encode(spec)`, `onChange({ fields })`, or `slot.getFields()`, preserving full `ui.lens` `stepRev` undo/redo across cartridge swaps while guaranteeing zero foreign-key bleed across `CLASS-35` socket bulkheads; and
+  2. Assert `srcSlot.setBrick("dqf.rosetta_synth")` -> `srcSlot.getPatchHex()` -> `srcSlot.undo() === "FS101008D03"` -> `srcSlot.redo()` inside both `dqf.ui_q64_trig.verify()` (`src/ui_studio.js`) and `Gate 4N` (`tools/dqf_build_gate.js`).
+
+
 
 
 

@@ -83,6 +83,7 @@
         in: "Z[sqrt(2)] seed coordinate [a, b] or compiled song phrase list + chord stages",
         out: "Coupled per-bar L_rad orbital field, Guitar 2 Right counterpoint events, unison outro stabs, and 64-frame phaser consonance gate map",
         specRef: "PROC-02",
+        rosettaRef: ["KERNEL", "L01", "L02", "L12"],
         guards: [
           "Conserve exact L01 4-tap band unity budget: 5858 + 2426 + 1005 + 711 === 10000 bps.",
           "Enforce CLASS-12 zero-semitone-rub check across all Guitar 2 Right conjugate voicings.",

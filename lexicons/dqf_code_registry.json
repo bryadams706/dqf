@@ -20,7 +20,7 @@
       { "prefix": "HX1", "brickId": "dqf.harmony_solo", "socketKind": "music_shaper", "base": 65536, "span": 4096, "bits": 12 },
       { "prefix": "LV1", "brickId": "dqf.lead_vocal", "socketKind": "music_shaper", "base": 69632, "span": 4096, "bits": 12 },
       { "prefix": "VC1", "brickId": "dqf.vocal_coach", "socketKind": "music_shaper", "base": 73728, "span": 4096, "bits": 12 },
-      { "prefix": "GW1", "brickId": "dqf.guitar_waveguide", "socketKind": "pcm_insert_int24", "base": 77824, "span": 4096, "bits": 12 },
+      { "prefix": "GW1", "brickId": "dqf.guitar_waveguide", "socketKind": "pcm_source_int24", "base": 77824, "span": 4096, "bits": 12 },
       { "prefix": "TB1", "brickId": "dqf.guitar_tab", "socketKind": "music_shaper", "base": 81920, "span": 4096, "bits": 12 },
       { "prefix": "TF1", "brickId": "dqf.tone_forge", "socketKind": "pcm_insert_int24", "base": 86016, "span": 4096, "bits": 12 },
       { "prefix": "GX1", "brickId": "dqf.gravity_cartridge", "socketKind": "music_shaper", "base": 131072, "span": 65536, "bits": 16 },
@@ -29,9 +29,9 @@
     ],
     "studio_v4": [
       { "prefix": "RA1", "brickId": "dqf.ref_amp", "socketKind": "pcm_insert_int24", "base": 90112, "span": 4096, "bits": 12 },
-      { "prefix": "FS1", "brickId": "dqf.fourier_synth", "socketKind": "pcm_insert_int24", "base": 94208, "span": 4096, "bits": 12 },
+      { "prefix": "FS1", "brickId": "dqf.fourier_synth", "socketKind": "pcm_source_int24", "base": 94208, "span": 4096, "bits": 12 },
       { "prefix": "VF1", "brickId": "dqf.voice_foundry", "socketKind": "pcm_insert_int24", "base": 98304, "span": 4096, "bits": 12 },
-      { "prefix": "RS1", "brickId": "dqf.rosetta_synth", "socketKind": "pcm_insert_int24", "base": 102400, "span": 4096, "bits": 12 }
+      { "prefix": "RS1", "brickId": "dqf.rosetta_synth", "socketKind": "pcm_source_int24", "base": 102400, "span": 4096, "bits": 12 }
     ],
     "layout": [
       { "prefix": "PG1", "brickId": "dqf.page_cartridge", "socketKind": "layout_shaper", "base": 28672, "span": 4096, "bits": 12 },

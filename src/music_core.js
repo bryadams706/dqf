@@ -291,10 +291,10 @@
       return QUAD4_TARGETS[p];
     }
 
-    // Rosetta.txt [L12] / [L12_EXT_4BAND]: 4-Band Saturation Classifier (<2500 | <3431 (6,-4) | <4142 (-1,1) | >=4142)
+    // Rosetta.txt [L12] / [L12_EXT_4BAND]: 4-Band Saturation Classifier (<2426 (-4,3)? | <3431 (6,-4) | <4142 (-1,1) | >=4142)
     function evalL12PreloadBand(loadBpsIn) {
       var bps = Math.max(0, Math.trunc(loadBpsIn || 0));
-      if (bps < 2500) return 0;
+      if (bps < 2426) return 0;
       if (bps < 3431) return 1;
       if (bps < 4142) return 2;
       return 3;

@@ -30,7 +30,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 ROSETTA_PATH = REPO_ROOT / "docs" / "DQF - Rosetta.txt"
 RTL_PATH = REPO_ROOT / "rtl" / "z2_datapath_ip.v"
 
-SECTION_HDR_RE = re.compile(r"^\[([A-Za-z0-9_]+)\s*::\s*([^\]]+)\]\s*$")
+SECTION_HDR_RE = re.compile(r"^\[([A-Za-z0-9_]+)\s*::\s*(.+)\]\s*$")
 DECIMAL_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_])\d+\.\d+(?![A-Za-z0-9_])")
 
 KERNEL_ISA_OP_TABLE: List[Dict[str, Any]] = [

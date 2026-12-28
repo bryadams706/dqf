@@ -93,10 +93,10 @@
       return e > d ? cleanZero(e - d) : 0;
     }
 
-    // Rosetta.txt [L12] / [L12_EXT_4BAND]: 4-Band Pressure Cushion Classifier (<2500 | <3431 (6,-4) | <4142 (-1,1) | >=4142 bps)
+    // Rosetta.txt [L12] / [L12_EXT_4BAND]: 4-Band Pressure Cushion Classifier (<2426 (-4,3)? | <3431 (6,-4) | <4142 (-1,1) | >=4142 bps)
     function evalCushionBand(loadBpsIn) {
       var bps = Math.max(0, Math.trunc(loadBpsIn || 0));
-      if (bps < 2500) return 0;
+      if (bps < 2426) return 0;
       if (bps < 3431) return 1;
       if (bps < 4142) return 2;
       return 3;
@@ -1074,10 +1074,10 @@
             nextModes[off + 2] = xn;
             nextModes[off + 3] = yn;
           }
-          var nextK = stepWeyl2378(s.weylK);
+          var nextK = (s.weylK + 985) % 2378;
           var nextW = (s.wordIdx + 1) % 239;
-          if (s.coupleTopology === 2 && AMMANN_239[nextW] === 1 && (nextK & 31) === 0) {
-            for (var pOff = 0; pOff < nextModes.length; pOff += 4) {
+          if (s.coupleTopology === 2 && (nextW % 17) === 0 && AMMANN_239[nextW] === 1) {
+            for (var pOff = 4; pOff < nextModes.length; pOff += 4) {
               var tx = nextModes[pOff + 2];
               nextModes[pOff + 2] = cleanZero(-nextModes[pOff + 3]);
               nextModes[pOff + 3] = cleanZero(tx);
@@ -1101,15 +1101,15 @@
         function stepRev(stateIn) {
           var s = normalizeCoupleState(stateIn);
           var prevModes = s.modes.slice();
-          if (s.coupleTopology === 2 && AMMANN_239[s.wordIdx] === 1 && (s.weylK & 31) === 0) {
-            for (var pOff = 0; pOff < prevModes.length; pOff += 4) {
+          if (s.coupleTopology === 2 && (s.wordIdx % 17) === 0 && AMMANN_239[s.wordIdx] === 1) {
+            for (var pOff = 4; pOff < prevModes.length; pOff += 4) {
               var curX = prevModes[pOff + 2];
               var curY = prevModes[pOff + 3];
               prevModes[pOff + 2] = cleanZero(curY);
               prevModes[pOff + 3] = cleanZero(-curX);
             }
           }
-          var prevK = stepWeyl2378Rev(s.weylK);
+          var prevK = (s.weylK + 1393) % 2378;
           var prevW = (s.wordIdx + 238) % 239;
           for (var off = 0; off < prevModes.length; off += 4) {
             var w = prevModes[off];
@@ -1219,6 +1219,9 @@
       regRailA: { kind: "intVec", maxLen: 9600000 },
       regRailB: { kind: "intVec", maxLen: 9600000 },
       regBSqrt2: { kind: "intVec", maxLen: 9600000 },
+      widthRemB: { kind: "intVec", maxLen: 9600000, elemMin: -1024, elemMax: 1024 },
+      scaleRemA: { kind: "intVec", maxLen: 9600000, elemMin: -16384, elemMax: 16384 },
+      scaleRemB: { kind: "intVec", maxLen: 9600000, elemMin: -16384, elemMax: 16384 },
       peakInt24: { kind: "int", min: 0, max: FULL_SCALE_24 },
       headroomScaleQ14: { kind: "int", min: 1, max: 16384 },
       widthQ10: { kind: "int", min: 0, max: 1024 },
@@ -1320,6 +1323,8 @@
 
           var maxJoint = 0;
           var quadPhase = 0;
+          var emitLosslessRem = (fadeIn === 0 && fadeOut === 0 && quadOrbit === 0);
+          var widthRemB = (emitLosslessRem && widthQ10 > 0 && widthQ10 < ONE_Q10) ? new Int16Array(n) : null;
           for (var i = 0; i < n; i++) {
             var a = Math.trunc(railA[i] || 0);
             var b = (railB && i < railB.length) ? Math.trunc(railB[i] || 0) : 0;
@@ -1332,7 +1337,12 @@
               a = Math.trunc((a * rem) / (fadeOut - 1));
               b = Math.trunc((b * rem) / (fadeOut - 1));
             }
-            var bScaled = widthQ10 === ONE_Q10 ? b : Math.trunc((b * widthQ10) / ONE_Q10);
+            var bScaled = b;
+            if (widthQ10 !== ONE_Q10) {
+              var prodW = b * widthQ10;
+              bScaled = Math.trunc(prodW / ONE_Q10);
+              if (widthRemB) widthRemB[i] = cleanZero(prodW - bScaled * ONE_Q10);
+            }
             if (quadOrbit === 1) {
               quadPhase = (quadPhase + 1) % 26666;
               var qTri = quadPhase < 13333 ? (quadPhase - 6666) : (20000 - quadPhase);
@@ -1351,12 +1361,24 @@
           if (maxJoint > FULL_SCALE_24) {
             scaleQ14 = Math.max(1, Math.trunc(((FULL_SCALE_24 - 2) * 16384) / maxJoint));
           }
+          var scaleRemA = (emitLosslessRem && scaleQ14 < 16384) ? new Int16Array(n) : null;
+          var scaleRemB = (emitLosslessRem && scaleQ14 < 16384) ? new Int16Array(n) : null;
 
           var peakInt24 = 0;
           var wave2 = [0, 0];
           for (var k = 0; k < n; k++) {
-            var aUse = scaleQ14 < 16384 ? cleanZero(Math.trunc((regA[k] * scaleQ14) / 16384)) : regA[k];
-            var bReg = scaleQ14 < 16384 ? cleanZero(Math.trunc((regRailB[k] * scaleQ14) / 16384)) : regRailB[k];
+            var aPre = regA[k];
+            var bPre = regRailB[k];
+            var aUse = aPre;
+            var bReg = bPre;
+            if (scaleQ14 < 16384) {
+              var prodA = aPre * scaleQ14;
+              var prodB = bPre * scaleQ14;
+              aUse = cleanZero(Math.trunc(prodA / 16384));
+              bReg = cleanZero(Math.trunc(prodB / 16384));
+              if (scaleRemA) scaleRemA[k] = cleanZero(prodA - aUse * 16384);
+              if (scaleRemB) scaleRemB[k] = cleanZero(prodB - bReg * 16384);
+            }
             tapWavePairInto(aUse, bReg, shearMode, wave2);
             var vL = wave2[0];
             var vR = wave2[1];
@@ -1383,6 +1405,9 @@
             widthQ10: widthQ10,
             galoisExact: 1
           };
+          if (widthRemB) outFrame.widthRemB = widthRemB;
+          if (scaleRemA) outFrame.scaleRemA = scaleRemA;
+          if (scaleRemB) outFrame.scaleRemB = scaleRemB;
           if (shearMode !== 0) outFrame.shearMode = shearMode;
           return outFrame;
         }
@@ -1394,6 +1419,10 @@
           var n = pcmL.length;
           var widthQ10 = stereoIn.widthQ10 === undefined ? 512 : stereoIn.widthQ10;
           var shearMode = stereoIn.shearMode === undefined ? 0 : stereoIn.shearMode;
+          var scaleQ14 = stereoIn.headroomScaleQ14 === undefined ? 16384 : stereoIn.headroomScaleQ14;
+          var sRemA = (scaleQ14 < 16384 && stereoIn.scaleRemA && stereoIn.scaleRemA.length >= n) ? stereoIn.scaleRemA : null;
+          var sRemB = (scaleQ14 < 16384 && stereoIn.scaleRemB && stereoIn.scaleRemB.length >= n) ? stereoIn.scaleRemB : null;
+          var wRemB = (widthQ10 > 0 && widthQ10 < ONE_Q10 && stereoIn.widthRemB && stereoIn.widthRemB.length >= n) ? stereoIn.widthRemB : null;
           var outA = new Int32Array(n);
           var outB = new Int32Array(n);
           var orb2 = [0, 0];
@@ -1403,9 +1432,17 @@
             untapWavePairInto(vL, vR, shearMode, orb2);
             var aRec = orb2[0];
             var bRegRec = orb2[1];
+            if (sRemA) {
+              aRec = Math.trunc((aRec * 16384 + Math.trunc(sRemA[i] || 0)) / scaleQ14);
+            }
+            if (sRemB) {
+              bRegRec = Math.trunc((bRegRec * 16384 + Math.trunc(sRemB[i] || 0)) / scaleQ14);
+            }
             outA[i] = cleanZero(aRec);
             if (widthQ10 === ONE_Q10) {
               outB[i] = cleanZero(bRegRec);
+            } else if (wRemB) {
+              outB[i] = cleanZero(Math.trunc((bRegRec * ONE_Q10 + Math.trunc(wRemB[i] || 0)) / widthQ10));
             } else if (widthQ10 > 0) {
               outB[i] = cleanZero(
                 Math.trunc((bRegRec * ONE_Q10 + (bRegRec >= 0 ? Math.trunc(widthQ10 / 2) : -Math.trunc(widthQ10 / 2))) / widthQ10)

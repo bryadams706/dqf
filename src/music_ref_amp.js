@@ -679,6 +679,7 @@
           if (nV === 0) return outBuf;
 
           var cfg = opts || {};
+          var gw = cfg.gwSpec && typeof cfg.gwSpec === "object" ? cfg.gwSpec : null;
           var isPalm = Boolean(cfg.palmMute);
           var isLegato = Boolean(!isPalm && cfg.legatoSlur);
           var isClean = Boolean(cfg.isClean);
@@ -686,6 +687,12 @@
           var rollStep = Math.max(0, Math.trunc(cfg.rollSamples || 0));
           var slideFromT = cfg.slideFromTenths > 0 ? Math.trunc(cfg.slideFromTenths) : 0;
           var slideSamples = slideFromT > 0 ? Math.min(Math.trunc(nSamples / 3), 2400) : 0;
+          var gwGauge = gw ? clampInt(gw.stringGauge, 0, 3) : -1;
+          var gwPick = gw ? clampInt(gw.pickMaterial, 0, 3) : -1;
+          var gwWood = gw ? clampInt(gw.bridgeWoodDamp, 0, 3) : -1;
+          var gwCoil = gw ? clampInt(gw.pickupCoilVoicing, 0, 3) : -1;
+          var gwDbl = gw ? clampInt(gw.doubleTrackMode, 0, 3) : 0;
+          var gwSymp = gw ? clampInt(gw.sympatheticCoupling, 0, 3) : -1;
 
           // Target 24-bit per-string amplitude (scaled by voice count so dyads/triads/6-string arps keep ~1.7M..2.4M int24 dry headroom)
           var polyDiv = cfg.isArp6 ? 2 : 1;
@@ -727,29 +734,31 @@
             var rMask = ringPow2 - 1;
             maskArr[v] = rMask;
 
-            // Physical sustain time constants (palm-mute damps in ~170 ms; wound open strings ring 1.8..3.4 s)
-            var tauSamples = isPalm ? 8200 : (isClean ? 156000 : 108000);
+            // Physical sustain time constants (palm-mute damps in ~170 ms; wound open strings ring long)
+            var baseTau = isPalm ? 8200 : (isClean ? 156000 : 108000);
+            var tauSamples = gwGauge >= 0 ? Math.trunc((baseTau * [84, 96, 108, 124][gwGauge]) / 100) : baseTau;
             gain14VArr[v] = 16384 - Math.max(1, Math.trunc((dLen * 16384) / tauSamples));
             gain14HArr[v] = 16384 - Math.max(1, Math.trunc((dLen * 16384) / Math.trunc((tauSamples * 145) / 100)));
 
-            // Symmetric 3-tap metal-saddle + wooden-body absorption beta in [6..196] Q10 (0.000c linear-phase!):
-            // Scale beta proportional to period dLen so plain high steel strings (311+ trips/s) ring bright like real .010 wire
-            // instead of dying 6x faster than low wound strings (78 trips/s)!
+            // Symmetric 3-tap metal-saddle + wooden-body absorption beta in [6..220] Q10 (0-cent linear-phase!):
             var saddleRate = isPalm ? 156 : (isLegato ? 44 : (isClean ? 16 : 22));
             var baseBeta = isPalm ? clampInt(Math.trunc((dLen * saddleRate) / 384), 72, 196) : clampInt(Math.trunc((dLen * saddleRate) / 512), 6, 42);
+            if (gwWood >= 0) {
+              baseBeta = clampInt(baseBeta + [-6, 0, 10, 24][gwWood], 4, 220);
+            }
             beta10Arr[v] = baseBeta;
             chirp14Arr[v] = (isLegato || isClean) ? 0 : 16384;
             scrapeEnv14Arr[v] = isLegato ? 2600 : 16384;
 
-            // Build 24-bit Hybrid Splice-Modal + Faraday Pick-Velocity Excitation Ring across [0 .. dLen - 1]:
-            // 74% 1,024-point 24-bit Splice 32-harmonic dry-guitar modal wave (real pickup comb trough + Alnico/PAF coil formants!)
-            // + 26% asymmetric bridge-side pick-release velocity step + wound-nickel edge friction!
             var initPeriod = Math.max(dLen, maxStartD);
             var rv = new Int32Array(ringPow2);
             var rh = new Int32Array(ringPow2);
             var modalTblV = fT <= 1750 ? MODAL1024_WOUND_V : (fT <= 3400 ? MODAL1024_MID_V : MODAL1024_PLAIN_V);
-            var phOff1024 = ((fT * 7 + v * 173) & 1023);
+            var phOff1024 = ((fT * 7 + v * 173 + gwDbl * 43) & 1023);
             var pickRatio10 = isPalm ? 132 : (isClean ? 212 : 146);
+            if (gwPick >= 0) {
+              pickRatio10 = clampInt(pickRatio10 + [-36, -12, 0, 28][gwPick], 64, 340);
+            }
             var snapLen = clampInt(Math.trunc((initPeriod * pickRatio10) / 1024), 4, Math.max(5, Math.trunc(initPeriod / 2)));
             var pullLen = Math.max(4, initPeriod - snapLen);
             var vSnap24 = ampVel24;
@@ -776,13 +785,14 @@
               var nearEdge = s >= pullLen ? 1024 : 150;
               var tex24 = Math.trunc(((wLp * wrapTexAmp) / 1024) * nearEdge / 1024);
 
+              var sympH = gwSymp >= 0 ? (200 + gwSymp * 60) : 260;
               rv[s] = Math.trunc((modV24 * (isPalm ? 580 : 756) + stepVel24 * (isPalm ? 444 : 268)) / 1024) + tex24;
-              rh[s] = Math.trunc((modH24 * 260 + stepVel24 * 90) / 1024);
+              rh[s] = Math.trunc((modH24 * sympH + stepVel24 * 90) / 1024);
             }
 
             // Smooth ONLY across the physical pick-tip bevel radius (1 smp crisp Tortex rock pick; 9 smp fleshy palm heel)
             var bevelPasses = isPalm ? 3 : (isLegato ? 2 : 1);
-            var bevelHalf = isPalm ? 5 : (isLegato ? 4 : (isClean ? 2 : 1));
+            var bevelHalf = isPalm ? 5 : (isLegato ? 4 : (gwPick >= 0 ? [3, 2, 1, 1][gwPick] : (isClean ? 2 : 1)));
             var tmpS = new Int32Array(initPeriod);
             for (var bp = 0; bp < bevelPasses; bp++) {
               var winW = 2 * bevelHalf + 1;
@@ -821,10 +831,10 @@
           // Passive Pickup + 15-ft Cable Capacitance 2-Pole RLC Load (24-bit Phi_s-conserving!):
           // Because MODAL1024_* already carries the real Splice magnetic-pickup harmonic comb & coil formants (#24H3),
           // keep unity R_dc flux (lcFloor10 ~ 940) + gentle cable LC resonance peak (lcFaraday10 ~ 240..440) -> 0 double-differentiation!
-          var lcFreq10 = isPalm ? 290 : (isClean ? 456 : 378);
+          var lcFreq10 = gwCoil >= 0 ? [378, 456, 312, 512][gwCoil] : (isPalm ? 290 : (isClean ? 456 : 378));
           var lcDamp10 = isPalm ? 740 : (isClean ? 540 : 590);
           var lcFloor10 = isPalm ? 980 : (isClean ? 920 : 940);
-          var lcFaraday10 = isPalm ? 220 : (isClean ? 460 : 380);
+          var lcFaraday10 = gwCoil >= 0 ? [380, 460, 290, 510][gwCoil] : (isPalm ? 220 : (isClean ? 460 : 380));
           var lcBp24 = 0, lcLp24 = 0, cablePole24 = 0;
           var remOut = new Int32Array(5); // [lcDamp, lcBp, lcLp, lcMix, cablePole]
           var rngScrape = 2271560481;
@@ -875,9 +885,11 @@
                 curPerQ10 -= Math.trunc((curPerQ10 * vibPpm) / 131072);
               }
 
-              // Stiffness dispersion allpass (-148/1024 on wound strings adds ~0.29 samples low-freq delay; subtract 296 Q10 so f0 stays pitch-locked <= 1.5c!)
+              // Stiffness dispersion allpass (a = 148/1024 adds exact round(1024*(1024-a)/(1024+a)) = 765 Q10 low-freq phase delay; compensate so f0 locks < 1c!)
               var useDisp = perQ10Arr[k] >= 180 * 1024; // wound strings <= 266 Hz
-              var effPerQ10 = clampInt(curPerQ10 - (useDisp ? 296 : 0), 8192, 2000 * 1024);
+              var dispCoeff10 = gwGauge >= 0 ? [108, 132, 148, 176][gwGauge] : 148;
+              var dispCompQ10 = useDisp ? Math.trunc(((1024 - dispCoeff10) * 1024 + Math.trunc((1024 + dispCoeff10) / 2)) / (1024 + dispCoeff10)) : 0;
+              var effPerQ10 = clampInt(curPerQ10 - dispCompQ10, 8192, 2000 * 1024);
               var dIntV = Math.max(4, (effPerQ10 - 512) >> 10);
               var deltaVQ10 = effPerQ10 - (dIntV << 10);
               var thCoeffV10 = Math.trunc(((1024 - deltaVQ10) * 1024) / (1024 + deltaVQ10));
@@ -898,8 +910,7 @@
               // 3. Wound-String Core Stiffness Dispersion Allpass (piano-wire harmonic richness on low Eb2/Db2 strings)
               var dispV = delV;
               if (useDisp) {
-                // y[n] = -a * x[n] + x[n-1] + a * y[n-1], a = -148/1024 -> +148*(x[n] - y[n-1])/1024 + x[n-1]
-                dispV = dispPrevInV[k] + phiCarryDivInto(148 * (delV - dispPrevOutV[k]), 1024, remStr, rBase + 2);
+                dispV = dispPrevInV[k] + phiCarryDivInto(dispCoeff10 * (delV - dispPrevOutV[k]), 1024, remStr, rBase + 2);
                 dispPrevInV[k] = delV;
                 dispPrevOutV[k] = dispV;
               }
@@ -1017,14 +1028,19 @@
           var hintFreqT = (phrase.events.length > 0 && phrase.events[0].freqs && phrase.events[0].freqs.length > 0)
             ? phrase.events[0].freqs[0]
             : stringFretTenths(cfg.tuningMode, 0, 0);
-          var gwCode = gwOps.encodeGw12({
+          var defaultGwSpec = {
             stringGauge: (cfg.tuningMode === 1 || cfg.tuningMode === 3) ? 3 : 2,
             pickMaterial: isClean ? 1 : 2,
             bridgeWoodDamp: cfg.phraseIdx === 3 ? 2 : 1,
             pickupCoilVoicing: isClean ? 1 : 0,
             doubleTrackMode: 0,
             sympatheticCoupling: isClean ? 0 : 1
-          });
+          };
+          var hasExplicitGw = (typeof sOpts.gwCode12 === "number") || Boolean(sOpts.gwSpec && typeof sOpts.gwSpec === "object");
+          var gwCode = typeof sOpts.gwCode12 === "number"
+            ? gwOps.encodeGw12(gwOps.decodeGw12(sOpts.gwCode12))
+            : gwOps.encodeGw12(hasExplicitGw ? sOpts.gwSpec : defaultGwSpec);
+          var gwDecoded = gwOps.decodeGw12(gwCode);
 
           // Separate per-stringGroup lanes (0..5) so re-picking the SAME string group damps the old note in 3 ms (144 smp),
           // while open cross-string arpeggios ring freely across all 6 strings!
@@ -1064,6 +1080,7 @@
               fsSpec: (sOpts.fsSpec || hasVfActive) ? fsDecoded : null,
               vfSpec: hasVfActive ? vfDecoded : null,
               rsSpec: rsDecoded,
+              gwSpec: hasExplicitGw ? gwDecoded : null,
               skipVfEq: true
             };
             var note24 = null;
@@ -1203,7 +1220,7 @@
             var cHalf24 = shapeColdClipperEl34Int24(midGrid24, isClean);
             var cFull24 = shapeColdClipperEl34Int24(curGrid24, isClean);
             var dec24 = phiCarryDivInto(prevPrevClipped24 + 2 * cHalf24 + cFull24, 4, remPre, 4);
-            prevPrevClipped24 = cHalf24;
+            prevPrevClipped24 = cFull24;
 
             // Inverse-gain energy compensation in 53-bit wide arithmetic (single Phi_s divide)
             var rawTube24 = phiCarryDivInto(dec24 * trimQ10, 1024, remPre, 5);
@@ -1290,16 +1307,19 @@
             eBite += sBite * sBite;
             eAir += sAir * sAir;
 
-            if ((i & 7) === 0) {
+            if ((i % 7) === 0) {
               var b0 = v & 255;
               var b1 = (v >>> 8) & 255;
               var b2 = (v >>> 16) & 255;
               fnv = Math.imul(fnv ^ b0, 16777619) >>> 0;
               fnv = Math.imul(fnv ^ b1, 16777619) >>> 0;
               fnv = Math.imul(fnv ^ b2, 16777619) >>> 0;
-              crc ^= (b1 << 8);
-              for (var bit = 0; bit < 8; bit++) {
-                crc = (crc & 32768) ? (((crc << 1) ^ 4129) & 65535) : ((crc << 1) & 65535);
+              var bytes3 = [b0, b1, b2];
+              for (var bi = 0; bi < 3; bi++) {
+                crc ^= (bytes3[bi] << 8);
+                for (var bit = 0; bit < 8; bit++) {
+                  crc = (crc & 32768) ? (((crc << 1) ^ 4129) & 65535) : ((crc << 1) & 65535);
+                }
               }
             }
           }
@@ -1520,7 +1540,7 @@
             var cHalf = shapeColdClipperEl34Int24(midIn, false);
             var cFull = shapeColdClipperEl34Int24(gritIn, false);
             var hiTube = phiCarryDivInto(prevClip + 2 * cHalf + cFull, 4, remB, 2);
-            prevClip = cHalf;
+            prevClip = cFull;
             // Ampeg 8x10 sealed paper-cone cabinet roll-off (~2750 Hz, alpha=310/1024)
             cabLp += phiCarryDivInto((hiTube - cabLp) * 310, 1024, remB, 3);
             var combined = Math.trunc((subLp * 1360 + cabLp * 920) / 1024);
@@ -1631,13 +1651,14 @@
           var raCfg = codec.decode(codec.encode(bIn.raSpec || {}));
           var fsCfg = fsOps.decodeFs12(fsOps.encodeFs12(bIn.fsSpec || {}));
           var vfCfg = vfOps.decodeVf12(vfOps.encodeVf12(bIn.vfSpec || {}));
-          var eng = clampInt(bIn.engineMode === undefined ? 1 : bIn.engineMode, 0, 2);
-          var fam = eng === 0 ? 0 : fsCfg.voiceFamily;
+          var rsCfg = rsOps.decodeRs12(rsOps.encodeRs12(bIn.rsSpec || {}));
+          var eng = clampInt(bIn.engineMode === undefined ? 1 : bIn.engineMode, 0, 3);
+          var fam = eng === 0 ? 0 : (eng === 3 ? (rsCfg.seedKind === 2 ? 5 : (rsCfg.seedKind === 3 ? 6 : 0)) : fsCfg.voiceFamily);
           var useTap = (fam >= 4) ? 1 : (bIn.selectedTap === 1 ? 1 : 3);
           var isCleanGtr = Boolean(fam <= 3 && (useTap === 1 || raCfg.preampGain <= 2));
           var corr = getAcousticCorridorForFamily(fam, isCleanGtr);
 
-          var probeBefore = renderRung1PhraseInt24(raCfg, probeSamples, { engineMode: eng, fsSpec: fsCfg, vfSpec: vfCfg });
+          var probeBefore = renderRung1PhraseInt24(raCfg, probeSamples, { engineMode: eng, fsSpec: fsCfg, vfSpec: vfCfg, rsSpec: rsCfg });
           var pBuf0 = useTap === 1 ? probeBefore.tap1StringPcm : probeBefore.tap3CabPcm;
           var pTel0 = useTap === 1 ? probeBefore.tap1Telem : probeBefore.tap3Telem;
           var cyc0 = fsOps.analyzeSingleCycleAndHarmonics32(pBuf0, probeBefore.hintFreqTenths);
@@ -1701,10 +1722,12 @@
           var raCodeOut = codec.encode(raCfg);
           var fsCodeOut = fsOps.encodeFs12(fsCfg);
           var vfCodeOut = vfOps.encodeVf12(vfCfg);
+          var rsCodeOut = rsOps.encodeRs12(rsCfg);
           var probeAfter = renderRung1PhraseInt24(raCodeOut, probeSamples, {
             engineMode: eng,
             fsSpec: fsOps.decodeFs12(fsCodeOut),
-            vfSpec: vfOps.decodeVf12(vfCodeOut)
+            vfSpec: vfOps.decodeVf12(vfCodeOut),
+            rsSpec: rsOps.decodeRs12(rsCodeOut)
           });
           var pBuf1 = useTap === 1 ? probeAfter.tap1StringPcm : probeAfter.tap3CabPcm;
           var pTel1 = useTap === 1 ? probeAfter.tap1Telem : probeAfter.tap3Telem;
@@ -1724,6 +1747,9 @@
             vfCode12: vfCodeOut,
             vfPatchHex: vfOps.packPatchHex(vfCodeOut),
             vfSpec: vfOps.decodeVf12(vfCodeOut),
+            rsCode12: rsCodeOut,
+            rsPatchHex: rsOps.packPatchHex(rsCodeOut),
+            rsSpec: rsOps.decodeRs12(rsCodeOut),
             beforeBands: pTel0.bandBps4,
             afterBands: pTel1.bandBps4,
             beforeH2Permil: cyc0.h2ToH1Permil,
@@ -1737,9 +1763,10 @@
           var bIn = bundleIn || {};
           var baseRa = codec.decode(codec.encode(bIn.raSpec || {}));
           var baseFs = fsOps.decodeFs12(fsOps.encodeFs12(bIn.fsSpec || {}));
-          var eng = clampInt(bIn.engineMode === undefined ? 1 : bIn.engineMode, 0, 2);
+          var baseRs = rsOps.decodeRs12(rsOps.encodeRs12(bIn.rsSpec || {}));
+          var eng = clampInt(bIn.engineMode === undefined ? 1 : bIn.engineMode, 0, 3);
           if (eng === 0) eng = 1;
-          var fam = baseFs.voiceFamily;
+          var fam = eng === 3 ? (baseRs.seedKind === 2 ? 5 : (baseRs.seedKind === 3 ? 6 : 0)) : baseFs.voiceFamily;
           var useTap = (fam >= 4) ? 1 : (bIn.selectedTap === 1 ? 1 : 3);
           var isCleanGtr = Boolean(fam <= 3 && (useTap === 1 || baseRa.preampGain <= 2));
           var corr = getAcousticCorridorForFamily(fam, isCleanGtr);
@@ -1789,6 +1816,7 @@
               raSpec: candRa,
               fsSpec: candFs,
               vfSpec: candVf,
+              rsSpec: baseRs,
               engineMode: eng,
               selectedTap: useTap
             });

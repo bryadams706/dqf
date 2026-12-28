@@ -29,6 +29,7 @@
     "VX1_natural_riddle": "VX1AB1ABA1E",
     "KT1_classic_twin": "KT1B12641B0",
     "PG1_studio_cockpit": "PG17828577C",
+    "RS1_hyper_wall_90s": "RS105A0E3F3",
     "SB1_bench_kitter": "SB10E10FAB4",
     "SX1_wire_heal": "SX10AA24B90",
     "MX1_harvest_dropd": "MX1C800F1A7",
@@ -43,9 +44,9 @@
     },
     "pcm_alnico_tube_chord": {
       "frames": 13440,
-      "peak": 3824489,
-      "hostFp": "48000:13440:53142:256",
-      "exactLsbFnv32": "0x09B782CA"
+      "peak": 3857626,
+      "hostFp": "48000:13440:7213:236",
+      "exactLsbFnv32": "0x7E187F23"
     },
     "pcm_snare_profile0": {
       "frames": 18240,
@@ -70,9 +71,9 @@
       "z12Fnv32": "0xA10589D0",
       "audio": {
         "frames": 645600,
-        "peak": 6543077,
-        "hostFp": "48000:645600:54790:51",
-        "exactLsbFnv32": "0xD06A053E"
+        "peak": 6543101,
+        "hostFp": "48000:645600:41442:237",
+        "exactLsbFnv32": "0x3541370F"
       }
     },
     "pcm_kx1_snare_flam": {
@@ -83,7 +84,7 @@
     },
     "pcm_l0_orbit_couple_4topo": {
       "rewindDelta": 0,
-      "exactLsbFnv32": "0x5532F967"
+      "exactLsbFnv32": "0xD006006F"
     },
     "pcm_l1_orbital_wave_transducer_4topo": {
       "rewindDelta": 0,

@@ -54,7 +54,7 @@ SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
     "problem_solver.js": ("problem_solver", "domain_skin", "wire_ecc"),
     "agent_link.js": ("agent_turn", "agent_0xdb", "wire_ecc"),
     "music_core.js": ("music_core", "osc_rotor", "env_s20", "air_s17", "galois_dac", "lead_vocal", "tone_forge", "music_lattice", "orbital_song"),
-    "rosetta_atoms.js": ("osc_rotor", "env_s20", "air_s17", "galois_dac", "sub_transient_air", "sub_periodic_attack", "sub_periodic_sustain", "sub_dual_decay", "base_string", "base_glottis", "base_membrane", "base_plate"),
+    "rosetta_atoms.js": ("osc_rotor", "env_s20", "air_s17", "galois_dac", "rosetta_synth", "sub_transient_air", "sub_periodic_attack", "sub_periodic_sustain", "sub_dual_decay", "base_string", "base_glottis", "base_membrane", "base_plate"),
     "rosetta_seeds.js": ("sub_transient_air", "sub_periodic_attack", "sub_periodic_sustain", "sub_dual_decay", "base_string", "base_glottis", "base_membrane", "base_plate", "poly_string_deck", "vocal_tract_l2", "drum_shell_snare_l2", "bronze_cymbal_l2"),
     "rosetta_bodies.js": ("poly_string_deck", "vocal_tract_l2", "drum_shell_snare_l2", "bronze_cymbal_l2", "l12_amp_cabinet", "s26_timber_room", "s31_band_turnaround"),
     "rosetta_modifiers.js": ("l12_amp_cabinet", "s26_timber_room", "s31_band_turnaround"),
@@ -74,6 +74,7 @@ SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
     "music_vocal_coach.js": ("vocal_coach", "tone_forge"),
     "music_tone_forge.js": ("tone_forge", "music_lattice", "orbital_song"),
     "music_fourier_synth.js": ("fourier_synth", "ref_amp", "vocal_harmonics", "lead_vocal", "cymbal_cartridge", "music_lattice", "orbital_song"),
+    "rosetta_synth.js": ("rosetta_synth", "ref_amp", "music_lattice", "orbital_song"),
     "music_ref_amp.js": ("ref_amp", "music_lattice", "orbital_song"),
     "music_writers_room.js": ("writers_room", "orbital_song"),
     "music_style_harvester.js": ("style_harvester",),
@@ -157,7 +158,14 @@ def detect_git_changed() -> Tuple[List[str], List[str]]:
                 if fstr not in seen_paths:
                     seen_paths.add(fstr)
                     audit_files.append(fstr)
-            if fpath.parent.name == "src" and fpath.name in SISO_IMPACT_MAP:
+            if ext == ".dqf":
+                dqf_js = fpath.name.split(".", 1)[0] + ".js"
+                if dqf_js in SISO_IMPACT_MAP:
+                    for b_tok in SISO_IMPACT_MAP[dqf_js]:
+                        add_brick(b_tok)
+                else:
+                    add_brick("sieve_kitter")
+            elif fpath.parent.name == "src" and fpath.name in SISO_IMPACT_MAP:
                 for b_tok in SISO_IMPACT_MAP[fpath.name]:
                     add_brick(b_tok)
             elif "rosetta" in fpath.name.lower():
@@ -239,6 +247,17 @@ def main(argv: List[str] | None = None) -> int:
     )
     if rc != 0:
         return rc
+
+    # Gear 1B: DQFC Ahead-of-Time (.dqf -> src/*.js) Zero-Drift & Rosetta.txt Proof Gate
+    dqfc_path = REPO_ROOT / "tools" / "dqfc.py"
+    if dqfc_path.is_file():
+        rc = run_step(
+            "Gear_1B_DQFC_AOT_Source_Sync",
+            [sys.executable, str(dqfc_path), "check"],
+            gear_timings,
+        )
+        if rc != 0:
+            return rc
 
     # Gear 2: Node SISO Bricks + Seam / Fuzzer Verification
     node_cmd = ["node", str(REPO_ROOT / "tests" / "verify_siso_bricks.js")]

@@ -739,7 +739,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
 
   <!-- MODULAR SISO BRICK IMPORTS (Compiled by tools/build_standalone.py) -->
   <script>
-/* @dqf-brick src/siso_bus.js (105602 B) */
+/* @dqf-brick src/siso_bus.js (109602 B) */
 /* ============================================================================
  * @dqf/siso-bus (src/siso_bus.js) — Base (_) Router & Interface (|) Port Gate v2
  * Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
@@ -822,10 +822,10 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       "dqf.agent_turn": ["KERNEL", "S20", "S38"],
       "wire.agent_0xdb": ["KERNEL", "S20", "S23"],
       "dqf.guitar_arranger": ["KERNEL", "L01", "L02", "S17"],
-      "dqf.gravity_baseline": ["KERNEL", "L01", "S20"],
+      "dqf.gravity_baseline": ["KERNEL", "L01", "S17", "S23"],
       "dqf.part_generators": ["KERNEL", "L02", "S17", "S38"],
       "dqf.interest_scanner": ["KERNEL", "L01", "L12", "S20"],
-      "dqf.orbital_band_field": ["KERNEL", "L01", "L12", "S20"],
+      "dqf.orbital_band_field": ["KERNEL", "L01", "L02", "L12"],
       "dqf.macro_song_form": ["KERNEL", "L01", "L12"],
       "dqf.full_band_kit": ["KERNEL", "L01", "L02", "S17", "S20", "S23"],
       "dqf.dsp_filter": ["KERNEL", "L01", "S20"],
@@ -855,7 +855,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       "dqf.tone_forge": ["KERNEL", "L01", "L02", "S20", "S23"],
       "dqf.fourier_synth": ["KERNEL", "L01", "L04_EXT_PROTH_Z2", "S17", "S23", "S27", "S35", "S36"],
       "dqf.voice_foundry": ["KERNEL", "L01", "L12", "S17", "S20", "S36"],
-      "dqf.rosetta_synth": ["KERNEL", "L01", "L02", "L10_EXT_QUAD4", "L12", "L12_EXT_4BAND", "S17", "S20", "S27", "S36", "S38"],
+      "dqf.rosetta_synth": ["KERNEL", "L01", "L02", "L04", "L10_EXT_QUAD4", "L12", "L12_EXT_4BAND", "S17", "S20", "S26", "S27", "S34", "S36", "S38"],
       "dqf.osc_rotor": ["KERNEL", "S27", "S36", "S38"],
       "dqf.env_s20": ["KERNEL", "L01", "L12_EXT_4BAND", "S19", "S20", "S38"],
       "dqf.air_s17": ["KERNEL", "S17"],
@@ -883,10 +883,12 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       "dqf.feedback_seal": ["KERNEL", "S23"],
       "dqf.ui_q64_trig": ["KERNEL", "L01", "S25"],
       "dqf.page_cartridge": ["KERNEL", "L01", "S23"],
-      "dqf.sieve_kitter": ["KERNEL", "L01", "L02", "L04", "L12_EXT_4BAND", "S08", "S20", "S23", "S28", "S38"],
+      "dqf.sieve_kitter": ["KERNEL", "L01", "L02", "L04", "L12_EXT_4BAND", "S08", "S20", "S23", "S28", "S32", "S38"],
+      "pipe.pair_l02_radix5": ["KERNEL", "L02", "L10", "L12", "S23"],
       "app.rosetta_solver": ["KERNEL", "L01", "L02", "L12", "S08", "S20", "S38"],
       "app.music_lab": ["KERNEL", "L01", "L02", "L12", "S17", "S20", "S38"],
-      "app.ui_playground": ["KERNEL", "L01", "S20", "S23"]
+      "app.ui_playground": ["KERNEL", "L01", "S20", "S23"],
+      "app.studio_v4": ["KERNEL", "L01", "L04", "L12", "L12_EXT_4BAND", "S17", "S20", "S26", "S27", "S31", "S34", "S36", "S38"]
     };
 
     var ROSETTA_TOKEN_RE = /\b(?:KERNEL|L0[1-9]|L1[0-2]|L04_EXT_PROTH_Z2|L10_EXT_QUAD4|L12_EXT_4BAND|S0[89]|S[1-3][0-9])\b/g;
@@ -912,9 +914,11 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
           for (var m = 0; m < mList.length; m++) pushTok(mList[m]);
         }
       }
-      var defaults = optEntityId && ROSETTA_ENTITY_REFS[optEntityId];
-      if (Array.isArray(defaults)) {
-        for (var k = 0; k < defaults.length; k++) pushTok(defaults[k]);
+      if (out.length === 0) {
+        var defaults = optEntityId && ROSETTA_ENTITY_REFS[optEntityId];
+        if (Array.isArray(defaults)) {
+          for (var k = 0; k < defaults.length; k++) pushTok(defaults[k]);
+        }
       }
       return out;
     }
@@ -1457,11 +1461,82 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       }
     }
 
+    function applyPatchPortFirewall(brick) {
+      if (!brick || brick._xx1FirewallApplied) return;
+      var normD = brick.doc ? normalizeDoc(brick.doc, brick.id) : null;
+      var pSpec = normD && normD.patch;
+      if (!pSpec || typeof pSpec.prefix !== "string" || !pSpec.prefix) return;
+      if (!Number.isSafeInteger(pSpec.base) || !Number.isSafeInteger(pSpec.span) || pSpec.span <= 0) return;
+      var pPrefix = pSpec.prefix.trim().toUpperCase();
+      var pBase = pSpec.base;
+      var pSpan = pSpec.span;
+      var pMax = pBase + pSpan - 1;
+
+      if (typeof brick.encode === "function") {
+        var origEnc = brick.encode;
+        brick.encode = function (arg0) {
+          if (typeof arg0 === "number") {
+            if (!isSafeNonNegZeroInt(arg0) || arg0 < pBase || arg0 > pMax) {
+              throw new RangeError(
+                brick.id + ".encode (" + pPrefix + "): integer code " + (Object.is(arg0, -0) ? "-0" : String(arg0)) +
+                " outside keyway [" + pBase + ".." + pMax + "] or non-integer (CLASS-35/39)."
+              );
+            }
+          }
+          return origEnc.apply(this, arguments);
+        };
+      }
+      if (typeof brick.decode === "function") {
+        var origDec = brick.decode;
+        brick.decode = function (arg0) {
+          if (typeof arg0 === "number") {
+            if (!isSafeNonNegZeroInt(arg0) || arg0 < pBase || arg0 > pMax) {
+              throw new RangeError(
+                brick.id + ".decode (" + pPrefix + "): integer code " + (Object.is(arg0, -0) ? "-0" : String(arg0)) +
+                " outside keyway [" + pBase + ".." + pMax + "] or non-integer (CLASS-35/39)."
+              );
+            }
+          } else if (typeof arg0 === "string") {
+            var cleanD = arg0.trim().toUpperCase().replace(/[^0-9A-Z]/g, "");
+            if (cleanD.length > 8 && cleanD.slice(0, pPrefix.length) !== pPrefix) {
+              throw new RangeError(
+                brick.id + ".decode (" + pPrefix + "): foreign patch prefix in '" + arg0 + "' (CLASS-35)."
+              );
+            }
+          }
+          return origDec.apply(this, arguments);
+        };
+      }
+      if (brick.ops && typeof brick.ops === "object") {
+        var healKeys = ["unpackAndHealPatchHex", "unpackAndHealStyleHex", "healVx1Hex"];
+        for (var hi = 0; hi < healKeys.length; hi++) {
+          var hk = healKeys[hi];
+          if (typeof brick.ops[hk] === "function") {
+            (function wrapHeal(fnName, origHeal) {
+              brick.ops[fnName] = function (hexArg) {
+                if (typeof hexArg === "string") {
+                  var cleanH = hexArg.trim().toUpperCase().replace(/[^0-9A-Z]/g, "");
+                  if (cleanH.length > 8 && cleanH.slice(0, pPrefix.length) !== pPrefix) {
+                    throw new RangeError(
+                      brick.id + "." + fnName + ": expected prefix " + pPrefix + ", got '" + hexArg + "' (CLASS-35)."
+                    );
+                  }
+                }
+                return origHeal.apply(this, arguments);
+              };
+            })(hk, brick.ops[hk]);
+          }
+        }
+      }
+      brick._xx1FirewallApplied = true;
+    }
+
     function registerBrick(brick, optInstallerFn, optRequires) {
       if (Array.isArray(optRequires) && !Array.isArray(brick.requires)) {
         brick.requires = optRequires.slice();
       }
       assertSisoBrick(brick);
+      applyPatchPortFirewall(brick);
       var bPins = normalizePins(brick.pins, brick.id);
       if (bPins) brick.pins = bPins;
       if (!bricks[brick.id]) brickOrder.push(brick.id);
@@ -1788,7 +1863,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
           rosettaRef: ["L12_EXT_4BAND", "S20", "S38"],
           guards: [
             "Enforce CLASS-21 state-coupled Bennett stepRev(stepFwd(x)) === x without storing full plantState or dc snapshots in receipt.",
-            "Classify S20 preload across Rosetta [L12_EXT_4BAND] thresholds (<2500 | <3431 | <4142 | >=4142 autoFresh)."
+            "Classify S20 preload across Rosetta [L12_EXT_4BAND] thresholds (<2426 | <3431 | <4142 | >=4142 autoFresh)."
           ]
         },
         datum: function () {
@@ -1816,7 +1891,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
           var dOut = damperPort.stepFwd({ dc: dc0, amp: ampVal });
           var nextDc = (dOut && Array.isArray(dOut.dc)) ? [cleanZero(Math.trunc(dOut.dc[0])), cleanZero(Math.trunc(dOut.dc[1]))] : [0, 0];
           var loadBps = Math.min(10000, Math.trunc((Math.abs(nextDc[0]) * 4142) / satCapA));
-          var band = loadBps < 2500 ? 0 : (loadBps < 3431 ? 1 : (loadBps < 4142 ? 2 : 3));
+          var band = loadBps < 2426 ? 0 : (loadBps < 3431 ? 1 : (loadBps < 4142 ? 2 : 3));
           return {
             state: {
               plantState: nextPlant,
@@ -2108,16 +2183,23 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
 
       function encode(input) {
         if (typeof input === "number") {
-          var n = Math.trunc(input);
-          if (n < base || n >= base + span) {
-            throw new RangeError(prefix + ".encode: integer code " + input + " outside keyway [" + base + ".." + (base + span - 1) + "] (CLASS-35).");
+          if (!isSafeNonNegZeroInt(input) || input < base || input >= base + span) {
+            throw new RangeError(
+              prefix + ".encode: integer code " + (Object.is(input, -0) ? "-0" : String(input)) +
+              " outside keyway [" + base + ".." + (base + span - 1) + "] or non-integer (CLASS-35/39)."
+            );
           }
-          return cleanZero(n);
+          return cleanZero(input);
         }
         var obj = (input && typeof input === "object") ? input : defaults;
         if (typeof obj.code === "number" && Object.keys(obj).length === 1) {
-          var cn = Math.trunc(obj.code);
-          if (cn >= base && cn < base + span) return cleanZero(cn);
+          if (!isSafeNonNegZeroInt(obj.code) || obj.code < base || obj.code >= base + span) {
+            throw new RangeError(
+              prefix + ".encode: obj.code " + (Object.is(obj.code, -0) ? "-0" : String(obj.code)) +
+              " outside keyway [" + base + ".." + (base + span - 1) + "] (CLASS-35/39)."
+            );
+          }
+          return cleanZero(obj.code);
         }
         var rel = 0;
         for (var i = 0; i < fields.length; i++) {
@@ -2134,10 +2216,13 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       }
 
       function decodeInt(codeIn) {
-        var c = Math.trunc(codeIn);
-        if (!Number.isFinite(codeIn) || c < base || c >= base + span) {
-          throw new RangeError(prefix + ".decode: integer code " + codeIn + " outside keyway [" + base + ".." + (base + span - 1) + "] (CLASS-35).");
+        if (typeof codeIn !== "number" || !isSafeNonNegZeroInt(codeIn) || codeIn < base || codeIn >= base + span) {
+          throw new RangeError(
+            prefix + ".decode: integer code " + (Object.is(codeIn, -0) ? "-0" : String(codeIn)) +
+            " outside keyway [" + base + ".." + (base + span - 1) + "] or non-integer (CLASS-35/39)."
+          );
         }
+        var c = cleanZero(codeIn);
         var rel = (c - base) >>> 0;
         var out = { code: cleanZero(c) };
         for (var i = 0; i < fields.length; i++) {

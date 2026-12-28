@@ -1,0 +1,42 @@
+-- Declarative 4-Channel Quadrature Studio Page Manifest: Studio v4
+PAGE app.studio_v4 (deck_slot: true, pg1: "PG17828577C") {
+  doc {
+    summary: "6-tab Rung-1 Keyed pcm_source_int24 Guitar/Voice Cockpit & L0..L3 Rosetta Wave-Processing Studio."
+  }
+
+  UI_LAYOUT L01_4TAP [5858, 2426, 1005, 711] BG #050912FF FG #E2E8F0FF
+
+  CH_0_BRICKS [
+    "dqf.ref_amp",
+    "dqf.fourier_synth",
+    "dqf.rosetta_synth",
+    "dqf.guitar_waveguide",
+    "dqf.voice_foundry",
+    "dqf.galois_dac",
+    "dqf.orbital_wave_transducer",
+    "dqf.orbit_couple",
+    "ui.lens"
+  ]
+
+  CH_90_CONTROLLER "../dqf-research/apps/studio_v4/controller.js" {
+    loop_seam_fade: 0,
+    safe_int_bridge: true
+  }
+
+  CH_180_DATA "../dqf-research/apps/studio_v4/data.js"
+
+  CH_270_VIEW "../dqf-research/apps/studio_v4/view.html" {
+    sockets: [
+      { id: "slotTap1Source", socketKind: "pcm_source_int24", defaultBrick: "dqf.fourier_synth" }
+    ],
+    select_domains: [
+      { id: "selV4Engine", values: [0, 1, 2, 3] },
+      { id: "selV4Tuning", values: [0, 1, 2, 3] },
+      { id: "selV4Gain", values: [0, 1, 2, 3, 4, 5, 6, 7] },
+      { id: "selV4Contour", values: [0, 1, 2, 3] },
+      { id: "selV4Cab", values: [0, 1, 2, 3] },
+      { id: "selV4Phrase", values: [0, 1, 2, 3] }
+    ]
+  }
+  SEAL LEN:1267 | CRC16:0xE67D | F257:210 | F65537:45105 | ECC62:1RTD4IFeQBzY6kdGCT0JlG7V4uNEyp9de3E2H1tCYl7rt4XaFEF0Ba41x3AvGU10xDBoM2Jl6bv6A29FL2lz3frCmp46W0LsFLK0Ls2iOGUbGRW3Nw7x8DLmEyyGCV91E1WK8Zl3wQ7j05D1EVZ7yn9OS5o2EBw15U1b0ETx9xU5iK1P65sf5Lb01fCl33Qn33y9RBBXDGDM9zo4GF9lJ0bR2dMCBb4pw63N8wE1iI2OP4RM5dG4MQFLhBaN50Z1ylBBC6S65vKACm4Q28FL5u7Dy3DkUFsc1ylBBCCtg8ic4A3BEX55X2xgGNU9kwF3382EDcx55X2xgGVU3zS7DeFmO3QY6X6DPdB7QDK0CLV1ylBBC7vrEO05rQFENC2P1KN7jc4Q28FLDy745rDVl4Ac4Q256ADyyFrV9gt9QkBXbECW5XQ77X4mv3qI22g52vD1sEMnDcL6IPEk48lm4Na0LsDWY4pDGsS59p0P655X4Ln4208HvAf40xA1beCl34MQDO91VZ4iBF9HF43473FgI6Qj5vZGU1A410U7Ahh4MQ7IvGA4EWRF9HF43473FgI6Qj5vZGU1B0c6KUEVTGXT4Q2405Gek8l84Q23Z64RvD38FmC2EgFMT2AXEb8BPm60E0FOGkC6bz9Nc5vcCcq0e9A0LDPdBnmDjp5si54j1yl1cA4Q20fs2Tf4JM6m66L54Q2A1846Y0X3FlrErT1hN9z0BD67gOF9u8Ze1ylBIuBvN7RDGa49qM5mk81o8ET1c26wxGHOAYW4Q29b1G8mE6j7bt8SF1hN9z0BD67gOF9u0DnBhA7318Ze1ylBIuBvN7RDAGY8uW1tA1hN9z0BD67gOF9u8Ze1ylBIuBvN7RDAGY9Th1hN9z0BD67gOF9u8Ze1ylBIuBvN7RDCHgDhcCUM81o8ET1c26wxGHOCFQFoCA31Dc3
+}

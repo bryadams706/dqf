@@ -510,7 +510,10 @@
               var sNum = baseNum * multNum;
               var sDen = baseDen * multDen;
               if (2 * sNum >= sDen) {
-                sNum = Math.max(1, Math.trunc((sDen * 45) / 100));
+                throw new RangeError(
+                  "SISO Orbital Port Gate at 'dqf.orbital_wave_transducer': overtone ratio " +
+                  sNum + ":" + sDen + " exceeds Nyquist (CLASS-39/40)."
+                );
               }
               return oscOps.tuneRotor(sNum, sDen);
             }
@@ -1145,6 +1148,11 @@
             bellGainQ10: bellGain,
             gainQ10: gainQ10
           };
+          if (pitchMult) {
+            var pmCopy = new Array(pitchMult.length);
+            for (var pi = 0; pi < pitchMult.length; pi++) pmCopy[pi] = cleanZero(Math.trunc(pitchMult[pi]));
+            cmdMeta.pitchMultQ14 = pmCopy;
+          }
           var railA = new Int32Array(n);
           var railB = new Int32Array(n);
           if (n === 0 || gainQ10 === 0) {
@@ -1296,6 +1304,7 @@
           if (m.pressedQ10 !== undefined && out.familyId === 1) out.pressedQ10 = m.pressedQ10;
           if (m.strikePosQ10 !== undefined && out.familyId === 2) out.strikePosQ10 = m.strikePosQ10;
           if (m.bellGainQ10 !== undefined && out.familyId === 3) out.bellGainQ10 = m.bellGainQ10;
+          if (Array.isArray(m.pitchMultQ14)) out.pitchMultQ14 = m.pitchMultQ14.slice();
           return out;
         }
         function verifySubAttack() {
